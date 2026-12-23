@@ -1,0 +1,25 @@
+{
+ "lib/_sage_rdf.py ::  :: _PRECISE_EIG_MAX, _PRECISE_SVD_MAX = 10, 20 #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "where a matrix of 53-bit entries goes to double arithmetic instead of a higher precision, for speed; refuses nothing"
+ },
+ "lib/_sage_rdf.py :: _field_eigenvalues :: raise NotImplementedError(\"eigenvalues(algorithm='pari') of a matrix with complex eigenvalues is not available in sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "Sage numerics"
+ },
+ "lib/_sage_rdf.py :: _precise_entries :: raise NotImplementedError(\"eigenvalues and singular values of a matrix whose entries' exponents are more than 8192 apart are not available in sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "Sage numerics"
+ },
+ "lib/_sage_rdf.py :: _precise_singular_values :: elif k > _PRECISE_SVD_MAX and int(M._base.precision()) <= 53: #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "where a matrix of 53-bit entries goes to double arithmetic instead of a higher precision, for speed; refuses nothing"
+ },
+ "lib/_sage_rdf.py :: _precise_spectrum :: if n > _PRECISE_EIG_MAX and int(M._base.precision()) <= 53: #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "where a matrix of 53-bit entries goes to double arithmetic instead of a higher precision, for speed; refuses nothing"
+ }
+}

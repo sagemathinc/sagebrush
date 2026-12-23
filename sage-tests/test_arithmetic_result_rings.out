@@ -1,0 +1,94 @@
+singular CDF inverse | ERR ZeroDivisionError
+singular CDF solve | ERR LinAlgError
+CDF rank | 1
+CDF 3x3 singular inverse | ERR ZeroDivisionError
+CDF regular | True
+CDF det | True
+least squares | True
+least squares, wide | True
+least squares | True
+least squares, wide | True
+symmetric blocks | True
+Hermitian blocks | True
+symmetric blocks | True
+Hermitian blocks | True
+symmetric blocks | True
+Hermitian blocks | True
+symmetric blocks | True
+Hermitian blocks | True
+lower triangle only | True
+lower triangle only, CDF | True
+graded singular values | True
+norm of a string | [6.0]
+norm '2' | 1.0
+CC singular value ring | Real Field with 64 bits of precision
+CC eigenvalue ring | Complex Field with 64 bits of precision
+CC eigenvalues | [1.0000000000, 3.0000000000]
+RealField(100), 12 rows | (True, Complex Field with 64 bits of precision, Real Field with 64 bits of precision)
+RR eigenvalues, positional | ERR TypeError
+CC solve at 1e-310 | (1.00000000000000)
+CC solve at 1e200 | (1.00000000000000, 1.00000000000000)
+CC solve at 1e300 | (0.500000000000000, 0.500000000000000)
+ZZ augment 1/2 | ERR TypeError
+ZZ augment y | ERR TypeError
+ZZ augment QQ 2 | Integer Ring
+ZZ augment RR 2.5 | ERR TypeError
+ZZ augment RR 2 | Integer Ring
+ZZ augment GF(5) 3 | Integer Ring
+QQ augment 1/2 | [  1 1/2]
+scalar GF(5)(3) | [(3, 0), (0, 3)]
+scalar '3' | [(3, 0), (0, 3)]
+scalar GF(5)(3) | [(3, 0), (0, 3)]
+scalar '3' | [(3, 0), (0, 3)]
+scalar '1/2' over ZZ | ERR TypeError
+scalar GF(5)(3), 2 x 3 | ERR TypeError
+GF(5, modulus) | (4, 1, 1, 4, 4, 1)
+GF(5, modulus) | (2, 1, 1, 2, 2, 1)
+GF(5, modulus) | (3, 1, 1, 3, 3, 1)
+conway | [True, True, True, True, True]
+first_lexicographic | [x^3 + x + 1, x^2 + 1, x^2 + 2, x^4 + x + 2]
+minimal_weight | x^8 + x^4 + x^3 + x + 1
+primitive | 124
+random | True
+unknown modulus name | ERR ValueError
+unnamed, with a modulus | ERR ValueError
+Mod(x, 0) | [(1/2, Rational Field), (3, Integer Ring)]
+power_mod(2.0, 3, 5) | ERR TypeError
+power_mod(2, 3, 5.0) | ERR TypeError
+power_mod(1/2, 3, 5.00000000000000) | 2.00000000000000
+power_mod(2.00000000000000, 3, 5) | -2.00000000000000
+power_mod(2, 3, 5.00000000000000) | -2.00000000000000
+power_mod(2, 10, t) | 1024
+power_mod(t, 5, t^2 + 1) | t
+power_mod(t, -1, t^2 + 1) | -t
+power_mod(1/2, 3, 5) | 2
+power_mod(2, 3, 7) | 1
+power_mod(2, -1, 7) | 4
+power_mod(2, 3, 0) | ERR ZeroDivisionError
+inverse_mod(2, t^2) | ERR TypeError
+inverse_mod(2, z) | ERR TypeError
+inverse_mod(1, t) | ERR TypeError
+inverse_mod(t, t^2 + 1) | -t
+inverse_mod(t + 1, t^2) | -t + 1
+inverse_mod(t, t^2) | ERR ArithmeticError
+inverse_mod(2, 7) | 4
+inverse_mod(2, 6) | ERR ZeroDivisionError
+repeated prime | (24, 4, 8, 8)
+as given | (2 * 2^2, 2 * 2^2, 2^2 * 2^4, 2^-2 * 2^-4, -1 * 2 * 2^2, 2^-3, 2^6, 1)
+unit | (36, 1/6, 1, 1/36, 9, 27)
+rational gcd | (3, 1, 2^-2, 3)
+rational scalars | (6, 2/3, 3/2)
+sums | (22, 13, -11, 0, 10)
+gcd with a number | ERR NotImplementedError
+number over factorization | ERR TypeError
+real exponent | ERR TypeError
+factor(QQ, limit) | ERR TypeError
+factor(algorithm, limit) | ERR ValueError
+factor(polynomial, limit) | ERR TypeError
+factor, third argument | 7^2
+lcm of a real list | [6.00000000000000, 1.00000000000000, 12.0, 1.00000000000000, 1.00000000000000]
+their rings | [Real Field with 53 bits of precision, Real Double Field]
+lcm of a rational list | (1, 2, 1/2, 3)
+gcd of a real list | [1.00000000000000, 2.00000000000000, 2.0]
+xgcd of a real list | [(1.00000000000000, -2.00000000000000), (3.00000000000000, -1.00000000000000), (0.000000000000000, 0.000000000000000), (2.00000000000000, 1.00000000000000)]
+xgcd, real and rational | ((1.00000000000000, 0.500000000000000, 0.000000000000000), (1.00000000000000, 2.00000000000000, 0.000000000000000), (1.00000000000000, 0.000000000000000, 2.00000000000000), (2.00000000000000, -1.00000000000000, 1.00000000000000))

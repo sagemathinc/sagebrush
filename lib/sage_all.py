@@ -3495,10 +3495,18 @@ class Factorization(_parents.FactorizationOrder, list):
 
         sage: Factorization([(3, 1), (2, 1), (2, 2)])
         2^3 * 3
+
+    Products, quotients, gcd and lcm add the exponents of a repeated prime
+    up; a power, an inverse and a copy keep the list as it is::
+
+        sage: B = Factorization([(2, 1), (2, 2)], simplify=False); B, copy(B), B^2
+        (2 * 2^2, 2 * 2^2, 2^2 * 2^4)
+        sage: B * factor(3), B / factor(2), B.gcd(factor(8)), B.radical()
+        (2^3 * 3, 2^2, 2^3, 2)
     """
     def __init__(self, pairs, unit=1, sort=True, simplify=True):
         pairs = [(p, e if type(e) is int else _int_arg(e)) for p, e in pairs]
-        if sort and all(isinstance(p, int) for p, _ in pairs):
+        if sort and all(isinstance(p, (int, _Fraction)) for p, _ in pairs):
             pairs.sort(key=lambda t: t[0])
         if simplify:
             out = []
@@ -3512,7 +3520,8 @@ class Factorization(_parents.FactorizationOrder, list):
         self._unit = unit
 
     def __reduce__(self):
-        return Factorization, (list(self), self._unit)
+        # (as it is, neither sorted nor simplified)
+        return Factorization, (list(self), self._unit, False, False)
 
     def unit(self):
         """The unit of the factorization: 1 or -1 for a rational number's.
@@ -3543,9 +3552,9 @@ class Factorization(_parents.FactorizationOrder, list):
             sage: factor(-12).radical(), factor(-12).radical_value()
             (2 * 3, 6)
         """
-        if not self.is_integral():
+        if any(e <= 0 for _, e in self):
             raise ValueError("all exponents in the factorization must be positive")
-        return Factorization([(p, Integer(1)) for p, _ in self])
+        return Factorization([(p, Integer(1)) for p in self._exponents()])
 
     def radical_value(self):
         """The product of the primes, each once.
@@ -3560,9 +3569,22 @@ class Factorization(_parents.FactorizationOrder, list):
     def _merged(self, other, op):
         """The primes of both, each with the exponent op(e, f), 0 where one
         of the two does not have it; without the unit."""
-        a, b = dict(self), dict(other)
-        pairs = [(p, op(a.get(p, 0), b.get(p, 0))) for p in sorted(set(a) | set(b))]
+        a, b = self._exponents(), other._exponents()
+        primes = [*a, *(p for p in b if p not in a)]
+        try:
+            primes.sort()
+        except (TypeError, ValueError, NotImplementedError):
+            pass  # (primes without an order stay as they came)
+        pairs = [(p, op(a.get(p, 0), b.get(p, 0))) for p in primes]
         return [(p, Integer(e)) for p, e in pairs if e]
+
+    def _exponents(self):
+        """{prime: exponent}, the exponents of a repeated prime added up and
+        those that are 0 left out."""
+        d = {}
+        for p, e in self:
+            d[p] = d.get(p, 0) + e
+        return {p: e for p, e in d.items() if e}
 
     def __mul__(self, other):
         """The factorization of the product.
@@ -3571,10 +3593,10 @@ class Factorization(_parents.FactorizationOrder, list):
 
             sage: factor(-12) * factor(10), factor(12) / factor(10), factor(-12)^3
             (-1 * 2^3 * 3 * 5, 2 * 3 * 5^-1, -1 * 2^6 * 3^3)
-            sage: 2 * factor(12), factor(12) / 2
-            (2^3 * 3, 2 * 3)
+            sage: 2 * factor(12), factor(12) / 2, factor(2) * QQ(3/4)
+            (2^3 * 3, 2 * 3, 2^-1 * 3)
         """
-        if isinstance(other, int):
+        if isinstance(other, (int, _Fraction)):
             other = factor(other)
         if not isinstance(other, Factorization):
             return NotImplemented
@@ -3583,18 +3605,66 @@ class Factorization(_parents.FactorizationOrder, list):
     __rmul__ = __mul__
 
     def __truediv__(self, other):
-        if isinstance(other, int):
+        if isinstance(other, (int, _Fraction)):
             other = factor(other)
         if not isinstance(other, Factorization):
             return NotImplemented
-        return Factorization(self._merged(other, lambda e, f: e - f), self._unit * other._unit)
+        return Factorization(self._merged(other, lambda e, f: e - f), self._unit * other._unit_power(-1))
+
+    def _unit_power(self, n):
+        u = self._unit
+        if isinstance(u, (int, _Fraction)):
+            if u in (1, -1):
+                return u if n % 2 else u * u
+            u = QQ(u)  # (exactly, for a negative n)
+        return u ** n
 
     def __pow__(self, n):
-        n = _integer_exactly(n)
-        return Factorization([(p, Integer(e * n)) for p, e in self] if n else [], self._unit if n % 2 else 1)
+        """The factorization of the n-th power, its unit's n-th power too.
+
+        EXAMPLES::
+
+            sage: J = Factorization([(QQ(2), 1)], unit=QQ(3)); (J^2).value(), (~J).value(), (J / J).value()
+            (36, 1/6, 1)
+        """
+        # (an integral real number too, as Sage: F^2.0)
+        n = Integer(n) if _real_kind(n) is not None and n == int(n) else _integer_exactly(n)
+        if not n:
+            return Factorization([])
+        return Factorization([(p, Integer(e * n)) for p, e in self], self._unit_power(n), False, False)
+
+    def __neg__(self):
+        return Factorization(list(self), -self._unit, False, False)
 
     def __invert__(self):
-        return self ** -1
+        return Factorization([(p, -e) for p, e in self._exponents().items()], self._unit_power(-1))
+
+    def __add__(self, other):
+        """The sum of the values, a number (as the difference is).
+
+        EXAMPLES::
+
+            sage: factor(12) + factor(10), factor(12) + 1, 1 - factor(12), factor(12) - factor(12)
+            (22, 13, -11, 0)
+        """
+        if isinstance(other, Factorization):
+            other = other.value()
+        elif isinstance(other, list):
+            return NotImplemented
+        return self.value() + other
+
+    def __radd__(self, other):
+        return NotImplemented if isinstance(other, list) else other + self.value()
+
+    def __sub__(self, other):
+        if isinstance(other, Factorization):
+            other = other.value()
+        elif isinstance(other, list):
+            return NotImplemented
+        return self.value() - other
+
+    def __rsub__(self, other):
+        return NotImplemented if isinstance(other, list) else other - self.value()
 
     def gcd(self, other):
         """The common part of two factorizations, without a unit.
@@ -3603,10 +3673,20 @@ class Factorization(_parents.FactorizationOrder, list):
 
             sage: factor(12).gcd(factor(18)), factor(12).lcm(factor(18))
             (2 * 3, 2^2 * 3^2)
+
+        Only a prime that both have is in the gcd::
+
+            sage: factor(3/2).gcd(factor(3)), factor(1/2).gcd(factor(1/3)), factor(3/2).gcd(factor(5/4))
+            (3, 1, 2^-2)
         """
-        return Factorization(self._merged(other, min))
+        if not isinstance(other, Factorization):
+            raise NotImplementedError("can't take gcd of factorization and non-factorization")
+        a, b = self._exponents(), other._exponents()
+        return Factorization([(p, e) for p, e in self._merged(other, min) if p in a and p in b])
 
     def lcm(self, other):
+        if not isinstance(other, Factorization):
+            raise NotImplementedError("can't take lcm of factorization and non-factorization")
         return Factorization(self._merged(other, max))
 
     def _parts(self, show, power):
@@ -3714,7 +3794,7 @@ class Factorization(_parents.FactorizationOrder, list):
         return self.value()
 
 
-def factor(n, proof=None, **kwds):
+def factor(n, proof=None, *int_, **kwds):
     """The prime factorization of a nonzero integer (or Rational), or of a
     polynomial.  Prime factors above 3.3e24 are primes by BPSW, not proven;
     with proof=True each must be proven (see is_prime).
@@ -3753,7 +3833,24 @@ def factor(n, proof=None, **kwds):
 
         sage: factor(2*3*49, limit=3), factor(49, limit=7)
         (2 * 3 * 49, 7^2)
+
+    It is an option for integers, not for rational numbers, and excludes
+    algorithm=::
+
+        sage: factor(QQ(49), limit=3)
+        Traceback (most recent call last):
+        ...
+        TypeError: factor() got an unexpected keyword argument 'limit'
+        sage: factor(49, algorithm='pari', limit=3)
+        Traceback (most recent call last):
+        ...
+        ValueError: trial division will always be used when limit is provided
     """
+    if int_:
+        # (Sage's third positional argument, int_: the primes as ints)
+        if len(int_) > 1 or "int_" in kwds:
+            raise TypeError("factor() takes from 1 to 3 positional arguments but %d were given" % (2 + len(int_)))
+        kwds["int_"] = int_[0]
     if kwds:
         from _sagebrush_lib import records as _records
         _records.refuse_later_options("factor", kwds)
@@ -3764,12 +3861,14 @@ def factor(n, proof=None, **kwds):
         # (the integer algorithm's options are accepted and unused, as Sage's)
         return n.factor(**{k: v for k, v in kwds.items() if k not in ("algorithm", "int_", "verbose")})
     if kwds:
-        if isinstance(n, int) or isinstance(n, _Fraction) and n.denominator == 1:
+        if isinstance(n, int):
             for k in kwds:
                 if k not in ("limit", "algorithm", "int_", "verbose"):
                     raise TypeError("factor() got an unexpected keyword argument '%s'" % k)
             if n == 0:
                 raise ArithmeticError("factorization of 0 is not defined")
+            if kwds.get("limit") is not None and kwds.get("algorithm") is not None:
+                raise ValueError("trial division will always be used when limit is provided")
             if kwds.get("algorithm") not in (None, "pari", "flint", "kash", "magma", "qsieve", "ecm"):
                 raise ValueError("algorithm is not known")
             if kwds.get("limit") is not None:
@@ -3780,6 +3879,9 @@ def factor(n, proof=None, **kwds):
             for k in kwds:
                 if k not in ("algorithm", "int_", "verbose"):
                     raise TypeError("factor() got an unexpected keyword argument '%s'" % k)
+        elif isinstance(n, _Polynomial) or type(n).__name__ == "Polynomial_ff":
+            if "limit" in kwds:
+                raise TypeError("factor() got an unexpected keyword argument 'limit'")
     if isinstance(n, (_Polynomial, _Expr)) or (not isinstance(n, (int, _Fraction)) and hasattr(n, "factor")):
         F = n.factor()
         if proof:
@@ -4166,13 +4268,22 @@ def _poly_like(a):
     return isinstance(a, _Polynomial) or type(a).__name__ in ("MPolynomial", "Polynomial_ff", "Polynomial_nf")
 
 
+def _rdf_number(x):
+    """x, a Python float as the RDF number Sage takes it for."""
+    if type(x) is float:
+        from _sage_rdf import RDF
+        return RDF(x)
+    return x
+
+
 def _real_bezout(a, b):
     """(g, s, t) with g = s*a + t*b for a real a or b, in the field where
     they meet: the integers' when both are integral, else that of a field,
     where any nonzero element generates the unit ideal: (1, 1/a, 0), or
     (1, 0, 1/b) for a = 0 (Sage's choice)."""
+    a, b = _rdf_number(a), _rdf_number(b)
     s = a + b
-    F = float if type(s) is float else s.parent()
+    F = s.parent()
     try:
         u, v = _int_value(a), _int_value(b)
     except (TypeError, ValueError, OverflowError):
@@ -4226,6 +4337,7 @@ def gcd(*args):
             r = r.gcd(a) if hasattr(r, "gcd") and not isinstance(r, int) else a.gcd(r)
         return r
     if any(_real_kind(a) is not None for a in args):
+        args = [_rdf_number(a) for a in args]
         r = args[0]
         for a in args[1:] or (0,):
             r = _real_bezout(r, a)[0]
@@ -4270,12 +4382,24 @@ def lcm(*args):
             r = r.lcm(a) if hasattr(r, "lcm") and not isinstance(r, int) else a.lcm(r)
         return r
     if any(_real_kind(a) is not None for a in args):
+        if listed:
+            # (Sage folds a list from the integer 1, each entry first: lcm([0.5, 2, 3]) is 6.0)
+            r = Integer(1)
+            for a in args:
+                r = lcm(_rdf_number(a), r)
+            return r
+        if len(args) == 2 and (type(args[0]) is float or type(args[1]) is float and (
+                isinstance(args[0], _Fraction) or hasattr(args[0], "prec") and args[0].prec() > 53)):
+            # (no parent takes a Python float in here, as in Sage: integers, or no lcm)
+            try:
+                return lcm(*(_int_arg(a) for a in args))
+            except (TypeError, ValueError):
+                raise TypeError("unable to find lcm of %s and %s" % args) from None
+        args = [_rdf_number(a) for a in args]
         r = args[0]
         for a in args[1:] or (1,):
             if any(type(x).__name__ == "Expression" for x in (r, a)) and r and a:
                 # (in SR, where 4.0 and s have no common factor)
-                if _real_kind(r) == "float":
-                    raise TypeError("unable to find lcm of %s and %s" % (r, a))
                 r = r * a
                 continue
             g = _real_bezout(r, a)[0]
@@ -4289,8 +4413,9 @@ def lcm(*args):
     if nf is not None:
         return nf
     if any(isinstance(a, _Fraction) for a in args):
-        r = QQ(args[0])
-        for a in args[1:] or (1,):
+        # (a list from the integer 1: lcm([1/2, 1/2]) is 1, lcm(1/2, 1/2) is 1/2)
+        r = QQ(1 if listed else args[0])
+        for a in args if listed else args[1:]:
             r = QQ(r).lcm(a)
         return r
     k = next((a for a in args if hasattr(a, "_is_rational")), None)
@@ -4408,7 +4533,10 @@ def xgcd(a, b=None):
         if not v:
             return (Integer(0),)
         g, cs = v[0], [1]
-        if isinstance(g, (int, _Fraction)) or _real_kind(g) is not None:
+        if _real_kind(g) is not None:
+            g, _, c = _real_bezout(Integer(0), g)
+            cs = [c]
+        elif isinstance(g, (int, _Fraction)):
             # (the gcd of one number is not negative: xgcd([-4]) is (4, -1))
             if g < 0:
                 g, cs = -g, [-1]
@@ -4422,14 +4550,14 @@ def xgcd(a, b=None):
         return a.xgcd(b) if hasattr(a, "_is_rational") else b.parent()(a).xgcd(b)
     if _poly_like(a) or _poly_like(b):
         return a.xgcd(b) if _poly_like(a) else b.parent()(a).xgcd(b)
+    if _real_kind(a) is not None or _real_kind(b) is not None:
+        return _real_bezout(a, b)
     if isinstance(a, _Fraction) or isinstance(b, _Fraction):
         # QQ is not Euclidean under // and %: Rational.xgcd scales the
         # numerators' xgcd (xgcd(1/3, 2) is (1/3, 1, 0))
         return QQ(a).xgcd(b)
     if isinstance(a, int) and isinstance(b, int):
         return _xgcd_int(int(a), int(b))
-    if _real_kind(a) is not None or _real_kind(b) is not None:
-        return _real_bezout(a, b)
     x0, x1, y0, y1 = 1, 0, 0, 1
     while b:
         q, a, b = a // b, b, a % b
@@ -4671,8 +4799,16 @@ def inverse_mod(a, m):
         sage: R.<t> = QQ[]; inverse_mod(t + 1, t^2)
         -t + 1
     """
-    if _poly_like(m) and isinstance(a, (_sage_ff_mod().IntegerMod, _sage_ff_mod().FiniteFieldElement)):
-        return a ** -1  # (a constant: its inverse in its own ring)
+    if not _modulus_poly(a) and (_modulus_poly(m) or type(m).__name__ == "Expression"):
+        if isinstance(a, int) or _real_kind(a) in ("rr", "float"):
+            # (an integer has its inverse modulo an integer, so a constant)
+            m = _constant_modulus(m)
+        elif isinstance(a, _Fraction) or hasattr(a, "parent") and type(a).__name__ != "NumberFieldElement":
+            if not _modulus_poly(m):
+                raise _no_remainder(a, m)
+            if not a:
+                raise ZeroDivisionError("inverse of Mod(%s, %s) does not exist" % (a, m))
+            return a ** -1  # (a constant: its inverse in its own ring)
     a, m, P = _modular_operands(a, m)
     if P is not None:
         return P(inverse_mod(a, m)) if isinstance(m, int) else _poly_inverse_mod(a, m)
@@ -4705,16 +4841,22 @@ def _modular_operands(a, m):
     polynomial ring when a or m is a polynomial; P = None otherwise."""
     if type(a) is int and type(m) is int:
         return a, m, None
-    if _poly_like(a) or _poly_like(m):
+    if _modulus_poly(a) or _modulus_poly(m):
         if isinstance(a, str) or isinstance(m, str):
             raise TypeError("unable to convert %r to a polynomial" % (a if isinstance(a, str) else m,))
-        P = (a if _poly_like(a) else m).parent()
-        if _poly_like(a) and _poly_like(m) and m.parent() is not P:
+        P = (a if _modulus_poly(a) else m).parent()
+        if _modulus_poly(a) and _modulus_poly(m):
+            if m.parent() is not P:
+                # (the rings' own sum, not the elements': constants of unrelated rings add)
+                P = (P.gen(0) + m.parent().gen(0)).parent()
+        elif not isinstance(a, int) and not isinstance(m, int):
             P = (a + m).parent()
+        if not hasattr(P, "gen") or not _modulus_poly(P.gen(0)):
+            raise _no_remainder(a, m)
         return P(a), P(m), P
     ff = _sage_ff_mod()
     if isinstance(a, ff.IntegerMod):
-        m = _int_arg(m)
+        m = _int_arg(m.real() if _inexact_number(m) and hasattr(m, "imag") and callable(m.imag) and not m.imag() else m)
         if m == 0 or int(a.modulus()) % m:
             raise ArithmeticError("reduction modulo %s not defined" % m)
         return int(a.lift()), m, a.parent() if abs(m) == int(a.modulus()) else ff.IntegerModRing(m)
@@ -4729,10 +4871,44 @@ def _modular_operands(a, m):
     return a, m, None
 
 
+def _modulus_poly(x):
+    return _poly_like(x) or type(x).__name__ == "PolynomialInexact"
+
+
+def _constant_modulus(m):
+    """The integer that the polynomial or symbolic modulus m is, for a number
+    that has to be reduced modulo it (Sage's TypeError where it is none)."""
+    if _modulus_poly(m):
+        if m.degree() > 0:
+            raise TypeError("cannot convert nonconstant polynomial")
+        m = m.constant_coefficient()
+    return _int_arg(m)
+
+
+def _constant_power_mod(a, k, m):
+    """a^k modulo the polynomial m for a constant polynomial a, whose powers
+    are constants (0 where m is one too, a unit); None where a is not one, or
+    k < 0 and it is not a unit of the coefficients."""
+    if a.degree() > 0:
+        return None
+    P, c, u = a.parent(), a.constant_coefficient(), m.constant_coefficient() if m.degree() == 0 else 0
+    field = P.base_ring().is_field()
+    if u and (field or u == 1 or u == -1):
+        return P(0)
+    if u or k < 0 and not (c and field or c == 1 or c == -1):
+        return None
+    if isinstance(c, (int, _Fraction)):
+        c = QQ(c)
+    return P(c ** k)
+
+
 def _poly_inverse_mod(a, m):
     """The inverse of the polynomial a modulo m, reduced modulo m."""
     if not m:
         raise ZeroDivisionError("modulus must be nonzero")
+    x = _constant_power_mod(a, -1, m)
+    if x is not None:
+        return x
     g, s, _ = a.xgcd(m)
     try:
         if g.degree() != 0:
@@ -4740,7 +4916,7 @@ def _poly_inverse_mod(a, m):
         c = g[0]
         u = a.parent()(QQ(1) / c if isinstance(c, (int, _Fraction)) else c ** -1)
     except (TypeError, ZeroDivisionError):
-        raise ZeroDivisionError("inverse of Mod(%s, %s) does not exist" % (a, m)) from None
+        raise ArithmeticError("element is non-invertible") from None
     return s * u % m
 
 
@@ -4748,8 +4924,9 @@ def power_mod(a, k, m):
     """a^k modulo m, for an integer k (negative when a is invertible), as
     Sage: 0 for m = 1 and else 1 for k = 0; for k = -1 the inverse in 0,
     ..., |m| - 1, and other powers have the sign of m.  a may be a rational,
-    a residue modulo a multiple of m, a polynomial, or a real number (for
-    k >= 0 the result is then real too, by the % of its field).
+    a residue modulo a multiple of m, a polynomial, or an element of RR or
+    a RealField, or a Python float (for k >= 0 the result is then real too,
+    by the % of its field; the elements of RDF have no %).
 
     EXAMPLES::
 
@@ -4763,6 +4940,12 @@ def power_mod(a, k, m):
         Traceback (most recent call last):
         ...
         ArithmeticError: reduction modulo 5 not defined
+        sage: power_mod(2.0, 3, 5), power_mod(1/2, 3, RR(5)), power_mod(2.0, 2, t)
+        (-2.00000000000000, 2.00000000000000, 4.00000000000000)
+        sage: power_mod(RDF(2), 3, 5)
+        Traceback (most recent call last):
+        ...
+        TypeError: unsupported operand parent(s) for %: 'Real Double Field' and 'Integer Ring'
     """
     if type(a) is int and type(k) is int and type(m) is int and m > 1 and (k > 0 or k and m.bit_length() < 512):
         try:
@@ -4773,26 +4956,18 @@ def power_mod(a, k, m):
     if isinstance(k, (ff.IntegerMod, ff.FiniteFieldElement)):
         raise ff._ring_exponent_error(k)
     k = _int_arg(k)
-    if isinstance(a, int) and k >= 0 and _real_kind(m) in ("rr", "rdf"):
-        a = m.parent()(a)
-    kind = _real_kind(a)
-    if kind is not None and k >= 0 and (isinstance(m, (int, _Fraction)) or _real_kind(m) is not None):
-        # in a's field, by its %: in RR the absolutely smallest remainder
-        if not m:
-            raise ZeroDivisionError("modulus must be nonzero")
-        R = float if kind == "float" else a.parent()
-        if k == 0 or m == 1:
-            return R(0 if m == 1 else 1)
-        try:
-            n, q = _int_arg(a), _int_arg(m)
-        except (TypeError, ValueError, OverflowError):
-            n = None
-        if n is not None and (kind == "rdf" or q.bit_length() * 2 > (R.precision() if kind == "rr" else 53)):
-            # (exactly, where the products would be rounded)
-            x = pow(n, k, q)
-            return R(x - q if kind == "rr" and 2 * abs(x) > abs(q) else x)
-        m = R(m)
-        return _power_by_squaring(a % m, k, m)
+    if not m:
+        raise ZeroDivisionError("modulus must be nonzero")
+    if _modulus_poly(a) or _modulus_poly(m):
+        if not _modulus_poly(a):
+            if isinstance(a, ff.IntegerMod) and m.degree() <= 0:
+                return power_mod(a, k, _constant_modulus(m))
+            if type(a) in (float, bool, complex) or isinstance(a, str) or isinstance(a, _Fraction) and m.degree() > 0 or type(a).__name__ == "Expression":
+                raise _no_remainder(a, m)
+    elif not isinstance(a, ff.IntegerMod):
+        x = _real_power_mod(a, k, m)
+        if x is not None:
+            return x
     a, m, P = _modular_operands(a, m)
     if isinstance(m, int) and isinstance(a, int):
         if m == 0:
@@ -4810,12 +4985,82 @@ def power_mod(a, k, m):
         return pow(a, k, m)
     if not m:
         raise ZeroDivisionError("modulus must be nonzero")
+    x = _constant_power_mod(a, k, m)
+    if x is not None:
+        return x
     if k <= 0:
         if k == 0:
             return P(0) if m == 1 else P(1)
         a, k = _poly_inverse_mod(a, m), -k
     if type(a).__name__ == "Polynomial_ff":
         return pow(a, k, m)  # (the engine's)
+    return _power_by_squaring(a % m, k, m)
+
+
+def _no_remainder(a, m):
+    def name(x):
+        return str(x.parent()) if hasattr(x, "parent") else type(x).__name__
+    return TypeError("unsupported operand parent(s) for %%: '%s' and '%s'" % (name(a), name(m)))
+
+
+def _real_power_mod(a, k, m):
+    """power_mod(a, k, m) for numbers a and m, m nonzero, where one of them
+    is not an integer or a rational; None where both are.  The rule is that
+    of %: the elements of RR and of the RealFields have it, with each other
+    and with rational numbers, and a Python float has Python's; RDF, the
+    complex fields, SR and QQbar have none."""
+    exact = [isinstance(x, (int, _Fraction)) for x in (a, m)]
+    ka, km = _real_kind(a), _real_kind(m)
+    if all(exact):
+        return None
+    if not exact[0] and ka in (None, "rdf") or not exact[1] and km is None:
+        raise _no_remainder(a, m)
+    if exact[0]:
+        if isinstance(a, _Fraction):
+            # (a residue modulo the integer that m is)
+            n, d = _int_arg(m), a.denominator
+            a = int(a.numerator) if d == 1 else int(a.numerator) * inverse_mod(int(d), n) % n
+            if k in (-1, 0, 1):
+                return power_mod(a, k, n)
+        if km != "rr":
+            raise _no_remainder(a, m)
+        a = m.parent()(a)
+    elif km == "rdf":
+        if ka != "rr" or a.parent() is not RR:
+            raise _no_remainder(a, m)
+        m = RR(m)
+    elif ka == "float":
+        if isinstance(m, _Fraction):
+            return power_mod(_int_arg(a), k, _int_arg(m))
+        if km == "rr":
+            a = m.parent()(a)
+        elif k < 0 and m == 1:
+            return 0.0
+    elif km == "float":
+        if a.parent() is RR:
+            m = RR(m)
+        else:
+            a = float(a)
+    elif km == "rr" and m.parent() is not a.parent():
+        R = (a + m).parent()  # (the lower precision)
+        a, m = R(a), R(m)
+    ka = _real_kind(a)
+    R = float if ka == "float" else a.parent()
+    if k == 0 or m == 1:
+        return R(0 if m == 1 else 1)
+    if k < 0:
+        x = inverse_mod(_int_arg(a), _int_arg(m))
+        return x if k == -1 else power_mod(x, -k, m)
+    # in a's field, by its %: in RR the absolutely smallest remainder
+    try:
+        n, q = _int_arg(a), _int_arg(m)
+    except (TypeError, ValueError, OverflowError):
+        n = None
+    if n is not None and q.bit_length() * 2 > (R.precision() if ka == "rr" else 53):
+        # (exactly, where the products would be rounded)
+        x = pow(n, k, q)
+        return R(x - q if ka == "rr" and 2 * abs(x) > abs(q) else x)
+    m = R(m)
     return _power_by_squaring(a % m, k, m)
 
 

@@ -1506,6 +1506,23 @@ def _set_column(M, j, values):
                             % (parent(values[i]), M.base_ring())) from None
 
 
+def _integral_entry(x):
+    """x converted into ZZ, for a matrix over ZZ (Sage's TypeErrors, or the
+    ValueError of an irrational algebraic number, where it is no integer)."""
+    Z = _sa().ZZ
+    if type(x) is int or type(x) is _sa().Integer:
+        return Z(x)
+    if isinstance(x, _F):
+        if x.denominator != 1:
+            raise TypeError("matrix has denominators so can't change to ZZ.")
+        return Z(x)
+    P = getattr(x, "parent", None)
+    if isinstance(x, complex) or P is not None and (_ffmat()._num_kind(P()) or (False,))[0]:
+        # (a complex number, even an integral one, as Sage)
+        raise TypeError("unable to coerce %r to an integer" % (type(x),))
+    return Z(x)
+
+
 def _joins(A, B):
     """Whether A.augment(B) and A.stack(B) go through _sage_ffmat._joined: B
     over a field or Z/nZ of its own, or either over SR (which stands for
@@ -2059,7 +2076,8 @@ class Matrix:
 
     def augment(self, right, subdivide=False):
         """[self | right] (right a matrix or a vector, as a column), over the
-        common ring of the two (Sage's over ZZ keep ZZ and refuse 1/2).
+        common ring of the two; over ZZ a vector is converted into ZZ, as in
+        Sage.
 
         EXAMPLES::
 
@@ -2070,13 +2088,20 @@ class Matrix:
             sage: F1.augment(vector([7, 8]))
             [0 1 7]
             [1 0 8]
-            sage: matrix(ZZ, [[1]]).augment(vector([1/2]))  # sagebrush only
-            [  1 1/2]
+            sage: matrix(ZZ, [[1]]).augment(vector(QQ, [2])).base_ring()
+            Integer Ring
+            sage: matrix(ZZ, [[1]]).augment(vector([1/2]))
+            Traceback (most recent call last):
+            ...
+            TypeError: matrix has denominators so can't change to ZZ.
         """
         if type(right) in (list, tuple, range, int):
             raise TypeError("a matrix must be augmented with another matrix, or a vector")
         if isinstance(right, Vector) or _is_ffvector(right):
-            right = _ffmat()._vector_matrix(right, True)
+            if self._base is _sa().ZZ:
+                right = Matrix(self._base, [[_integral_entry(x)] for x in right], 1)
+            else:
+                right = _ffmat()._vector_matrix(right, True)
         if _joins(self, right):
             m = _ffmat()._joined(self, right, "augment")
             if subdivide:
@@ -5722,7 +5747,7 @@ def matrix(*args, **kwds):
             inferred = _inferred_field([[ent]])
             if _sage_ffmat._is_ff(inferred):
                 return _sage_ffmat.matrix(inferred, r, c, ent)
-        if (base is sa.QQ or base is sa.ZZ) and (ent is None or type(ent).__name__ == "MPolynomial" or _inexact_parent(ent) is not None or _is_sr_scalar(ent)):
+        if (base is sa.QQ or base is sa.ZZ) and (ent is None or isinstance(ent, str) or type(ent).__name__ in ("MPolynomial", "FiniteFieldElement") or any(k.__name__ == "IntegerMod" for k in type(ent).__mro__) or _inexact_parent(ent) is not None or _is_sr_scalar(ent)):
             # (matrix(QQ, 2, 2, 0.1) is 1/10 times the identity)
             ent = _norm(_exact_entry(base, ent))
         if isinstance(ent, (int, _F)) or type(ent).__name__ == "Rational":

@@ -3118,7 +3118,7 @@ class FFMatrix:
         if getattr(base, "_numeric", False):
             import _sage_rdf
             f = _sage_rdf.NUMERIC.get(name)
-            if f is not None and not _double_field(base):
+            if f is not None and not _double_field(base) and name not in ("eigenvalues", "singular_values"):
                 if name == "is_symmetric":
                     # (exactly, in the field: numpy compared doubles)
                     return lambda tol=0: self.is_square() and all(

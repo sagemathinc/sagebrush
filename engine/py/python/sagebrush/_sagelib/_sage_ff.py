@@ -16,6 +16,7 @@ Cantor-Zassenhaus, sagebrush.poly); the others by Cantor-Zassenhaus here.
 """
 
 import array as _array
+import itertools
 import math as _m
 import random as _random
 import collections as _collections
@@ -420,6 +421,21 @@ class IntegerModRing_(_ParentMethods):
 
             sage: GF(7).prime_subfield()
             Finite Field of size 7
+
+        That of a field with a modulus of its own is the default one::
+
+            sage: F = GF(5, modulus=[1, 1]); F.gen(), F.prime_subfield().gen()
+            (4, 1)
+        """
+        return self if self._gen_value == 1 else GF(self._n)
+
+    def base_ring(self):
+        """The ring itself.
+
+        EXAMPLES::
+
+            sage: F = GF(5, modulus=[1, 1]); F.base_ring() is F, F.base_ring().gen()
+            (True, 4)
         """
         return self
 
@@ -568,8 +584,17 @@ class IntegerModRing_(_ParentMethods):
 
             sage: GF(7).gen(), Integers(12).gen(), GF(5, modulus=[1, 1]).gen()
             (1, 1, 4)
+
+        That root is an element of the default GF(p), as in Sage::
+
+            sage: GF(5, modulus=[1, 1]).gen().parent() is GF(5)
+            True
         """
-        return _elt(self, self._gen_value % self._n)
+        if self._gen_value == 1:
+            return _elt(self, 1 % self._n)
+        if i != 0:
+            raise IndexError("only one generator")
+        return _elt(GF(self._n), self._gen_value % self._n)
 
     def gens(self):
         """(gen(),).
@@ -1687,7 +1712,14 @@ def Mod(a, n):
 
         sage: Mod(23, 5), mod(-1, 7), mod(1/3, 7)
         (3, 6, 5)
+
+    Modulo 0 a number is itself::
+
+        sage: Mod(1/2, 0), Mod(3, 0).parent()
+        (1/2, Integer Ring)
     """
+    if n == 0 and not isinstance(a, (int, str)) and hasattr(a, "parent"):
+        return a
     return IntegerModRing(n)(a)
 
 
@@ -3657,6 +3689,44 @@ def _named_linear_modulus(name, p):
     raise ValueError("no such algorithm for finding an irreducible polynomial: %s" % name)
 
 
+def _named_modulus(name, p, n):
+    """The monic irreducible polynomial of degree n > 1 that
+    GF(p^n, modulus=name) uses: the Conway polynomial for 'conway' and
+    'primitive', the least one, the leading coefficients compared first, for
+    'first_lexicographic', one with the fewest terms (then the least) for
+    'minimal_weight', any for 'random'."""
+    if name in ("conway", "primitive"):
+        return list(_conway(p, n))
+    if name in ("adleman-lenstra", "ffprimroot"):
+        raise NotImplementedError("GF(p^n, modulus=%r) for n > 1 is not available in sagebrush yet" % name)
+    if name == "random":
+        import random
+        while True:
+            f = [random.randrange(p) for _ in range(n)] + [1]
+            if f[0] and _is_irreducible_poly(f, p, n):
+                return f
+    if name == "first_lexicographic":
+        k = 0
+        while True:
+            k, f, t = k + 1, [], k + 1
+            while t:
+                t, c = divmod(t, p)
+                f.append(c)
+            f += [0] * (n - len(f)) + [1]
+            if f[0] and _is_irreducible_poly(f, p, n):
+                return f
+    if name == "minimal_weight":
+        if p != 2:
+            raise NotImplementedError("'minimal_weight' option only implemented for p = 2")
+        # (an odd number of terms: 1 would be a root otherwise)
+        for w in range(1, n, 2):
+            for es in sorted(itertools.combinations(range(1, n), w), key=lambda es: es[::-1]):
+                f = [1] + [int(e in es) for e in range(1, n)] + [1]
+                if _is_irreducible_poly(f, p, n):
+                    return f
+    raise ValueError("no such algorithm for finding an irreducible polynomial: %s" % name)
+
+
 def _is_conway_modulus(f, p, n):
     """Whether the monic irreducible f is the Conway polynomial of GF(p^n),
     so that GF(q, name, modulus=f) is GF(q, name).  A Conway polynomial is
@@ -3711,6 +3781,12 @@ def GF(order, name=None, modulus=None, names=None, impl=None, proof=None, **kwds
         x^2 + 1
         sage: GF(9, 'b', modulus=[2, 2, 1]) is GF(9, 'b'), GF(5, modulus=[1, 1]).gen()
         (True, 4)
+        sage: GF(9, 'b', modulus='conway') is GF(9, 'b'), GF(9, 'b', modulus='first_lexicographic').modulus()
+        (True, x^2 + 1)
+        sage: GF(4, modulus=[1, 1, 1])
+        Traceback (most recent call last):
+        ...
+        ValueError: no modulus may be specified if variable name not given
         sage: GF(4, 'a', modulus=[0, 0, 1])
         Traceback (most recent call last):
         ...
@@ -3753,9 +3829,9 @@ def GF(order, name=None, modulus=None, names=None, impl=None, proof=None, **kwds
     prefix = None if given is not None else str(kwds.get("prefix") or "z")
     name = given if given is not None else "%s%d" % (prefix, n)
     if modulus is not None:
-        if isinstance(modulus, str):
-            raise NotImplementedError("named moduli (%r)" % modulus)
-        f = _monic_modulus(modulus, p, n)
+        if given is None:
+            raise ValueError("no modulus may be specified if variable name not given")
+        f = _named_modulus(modulus, p, n) if isinstance(modulus, str) else _monic_modulus(modulus, p, n)
         if not _is_irreducible_poly(f, p, n):
             raise ValueError("finite field modulus must be irreducible but it is not")
         # (the default modulus given explicitly: the same field)

@@ -74,6 +74,21 @@
   "owner": "Sage numerics",
   "reason": "The symbolic maximum is a mathematical operation."
  },
+ "lib/sage_all.py :: Factorization._merged :: except (TypeError, ValueError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "integer factorization",
+  "reason": "primes without an order keep the order they came in; refuses nothing"
+ },
+ "lib/sage_all.py :: Factorization.gcd :: raise NotImplementedError(\"can't take gcd of factorization and non-factorization\") #0": {
+  "class": "none",
+  "owner": "integer factorization",
+  "reason": "the error Sage gives for an argument that is not a factorization; no size limit"
+ },
+ "lib/sage_all.py :: Factorization.lcm :: raise NotImplementedError(\"can't take lcm of factorization and non-factorization\") #0": {
+  "class": "none",
+  "owner": "integer factorization",
+  "reason": "the error Sage gives for an argument that is not a factorization; no size limit"
+ },
  "lib/sage_all.py :: Factorization.lcm :: return Factorization(self._merged(other, max)) #0": {
   "class": "none",
   "owner": "Sage kernel",
@@ -396,6 +411,11 @@
   "owner": "sage",
   "reason": "an unsupported case, not a cap: deciding needs the element's valuations at the primes above p"
  },
+ "lib/sage_all.py :: _no_remainder :: return TypeError(\"unsupported operand parent(s) for %%: '%s' and '%s'\" % (name(a), name(m))) #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "the TypeError for a real field that has no remainder, as Sage; no size limit"
+ },
  "lib/sage_all.py :: _pocklington :: except NotImplementedError: #0": {
   "class": "coverage",
   "owner": "sage layer (is_prime proofs)",
@@ -463,15 +483,35 @@
   "owner": "Sage layer (binomial)",
   "reason": "a real k whose exact rational can't be had (exact_rational's exponent limit) counts as not fractional, as Sage's binomial(True, RR(2)^-2097152): catches, refuses nothing"
  },
+ "lib/sage_all.py :: factor :: TypeError: factor() got an unexpected keyword argument 'limit' #0": {
+  "class": "none",
+  "owner": "integer factorization",
+  "reason": "the keyword limit of factor(), the bound on the trial division that the caller asks for, and its checks; no size limit"
+ },
+ "lib/sage_all.py :: factor :: ValueError: trial division will always be used when limit is provided #0": {
+  "class": "none",
+  "owner": "integer factorization",
+  "reason": "the keyword limit of factor(), the bound on the trial division that the caller asks for, and its checks; no size limit"
+ },
  "lib/sage_all.py :: factor :: _int_arg(kwds[\"limit\"]) #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "factor's limit= argument, the function max, a docstring's words, or an except clause that passes to another reading: refuses nothing"
  },
+ "lib/sage_all.py :: factor :: if \"limit\" in kwds: #0": {
+  "class": "none",
+  "owner": "integer factorization",
+  "reason": "the keyword limit of factor(), the bound on the trial division that the caller asks for, and its checks; no size limit"
+ },
  "lib/sage_all.py :: factor :: if k not in (\"limit\", \"algorithm\", \"int_\", \"verbose\"): #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "factor's limit= argument, the function max, a docstring's words, or an except clause that passes to another reading: refuses nothing"
+ },
+ "lib/sage_all.py :: factor :: if kwds.get(\"limit\") is not None and kwds.get(\"algorithm\") is not None: #0": {
+  "class": "none",
+  "owner": "integer factorization",
+  "reason": "the keyword limit of factor(), the bound on the trial division that the caller asks for, and its checks; no size limit"
  },
  "lib/sage_all.py :: factor :: if kwds.get(\"limit\") is not None: #0": {
   "class": "none",
@@ -483,6 +523,16 @@
   "owner": "Sage kernel",
   "reason": "factor's limit= argument, the function max, a docstring's words, or an except clause that passes to another reading: refuses nothing"
  },
+ "lib/sage_all.py :: factor :: raise TypeError(\"factor() got an unexpected keyword argument 'limit'\") #0": {
+  "class": "none",
+  "owner": "integer factorization",
+  "reason": "the keyword limit of factor(), the bound on the trial division that the caller asks for, and its checks; no size limit"
+ },
+ "lib/sage_all.py :: factor :: raise ValueError(\"trial division will always be used when limit is provided\") #0": {
+  "class": "none",
+  "owner": "integer factorization",
+  "reason": "the keyword limit of factor(), the bound on the trial division that the caller asks for, and its checks; no size limit"
+ },
  "lib/sage_all.py :: factor :: return _factor_limited(int(n), kwds[\"limit\"]) #0": {
   "class": "none",
   "owner": "Sage kernel",
@@ -493,10 +543,25 @@
   "owner": "Sage kernel",
   "reason": "factor's limit= argument, the function max, a docstring's words, or an except clause that passes to another reading: refuses nothing"
  },
+ "lib/sage_all.py :: factor :: sage: factor(49, algorithm='pari', limit=3) #0": {
+  "class": "none",
+  "owner": "integer factorization",
+  "reason": "the keyword limit of factor(), the bound on the trial division that the caller asks for, and its checks; no size limit"
+ },
+ "lib/sage_all.py :: factor :: sage: factor(QQ(49), limit=3) #0": {
+  "class": "none",
+  "owner": "integer factorization",
+  "reason": "the keyword limit of factor(), the bound on the trial division that the caller asks for, and its checks; no size limit"
+ },
  "lib/sage_all.py :: is_prime :: raises a resource error. #0": {
   "class": "none",
   "owner": "number theory",
   "reason": "Primality documentation (is_prime's docstring names the resource error), not a site"
+ },
+ "lib/sage_all.py :: power_mod :: TypeError: unsupported operand parent(s) for %: 'Real Double Field' and 'Integer Ring' #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "the TypeError for a real field that has no remainder, as Sage; no size limit"
  },
  "lib/sage_all.py :: prime_pi :: if _PRIME_PI_ENGINE_MIN <= n <= _PRIME_PI_ENGINE_MAX and _prime_pi_engine_bytes(n) <= _prime_cells(): #0": {
   "class": "none",

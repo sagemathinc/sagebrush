@@ -29,6 +29,11 @@
   "owner": "finite fields + configuration",
   "reason": "routing only: GF(p)[x] power_mod and is_irreducible take the engine's one-call op within its caps and otherwise the existing Python path, with the same answer; refuses nothing"
  },
+ "lib/_sage_ff.py ::  :: _ENGINE_RESULTANT_MAX = ((1 << 28) - 100) // 16 #0": {
+  "class": "none",
+  "owner": "univariate polynomials (engine)",
+  "reason": "Select the binary route within the SBW1 frame. Larger inputs retain the Python algorithm."
+ },
  "lib/_sage_ff.py ::  :: _SQRT_ALL_MAX = 1 << 22 #0": {
   "class": "coverage",
   "owner": "Sage finite rings",
@@ -38,11 +43,6 @@
   "class": "none",
   "owner": "Sage finite rings",
   "reason": "routing only: up to 2^12 combinations of local roots are compared for the least root modulo a composite, past that sqrt() returns another valid root (design/sage-deviations.md); refuses nothing"
- },
- "lib/_sage_ff.py ::  :: _ENGINE_RESULTANT_MAX = ((1 << 28) - 100) // 16 #0": {
-  "class": "none",
-  "owner": "univariate polynomials (engine)",
-  "reason": "Select the binary route within the SBW1 frame. Larger inputs retain the Python algorithm."
  },
  "lib/_sage_ff.py ::  :: import _limits #0": {
   "class": "3",
@@ -244,11 +244,19 @@
   "class": "none",
   "owner": "finite fields + configuration",
   "reason": "Operands with no common parent (a series in another variable, or no p-adic scalar), independent of input size."
-  },
+ },
  "lib/_sage_ff.py :: _named_linear_modulus :: raise NotImplementedError(\"'minimal_weight' option only implemented for p = 2\") #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "Sage's own refusal, with its exception type and message: GF(p, modulus='minimal_weight') is defined only for p = 2"
+ },
+ "lib/_sage_ff.py :: _named_modulus :: raise NotImplementedError(\"'minimal_weight' option only implemented for p = 2\") #0": {
+  "class": "coverage",
+  "owner": "finite fields"
+ },
+ "lib/_sage_ff.py :: _named_modulus :: raise NotImplementedError(\"GF(p^n, modulus=%r) for n > 1 is not available in sagebrush yet\" % name) #0": {
+  "class": "coverage",
+  "owner": "finite fields"
  },
  "lib/_sage_ff.py :: _sqrt_mod_all :: if count <= _SQRT_LEAST_MAX: #0": {
   "class": "none",

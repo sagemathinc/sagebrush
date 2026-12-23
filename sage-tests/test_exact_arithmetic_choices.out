@@ -20,3 +20,11 @@ gcd of a NaN | ERR ValueError gcd of NaN is not defined
 GF(1000003, modulus='conway').gen() | 2
 a singular system over RR off by 0.01 | ERR ValueError matrix equation has no solutions
 power_mod(7.0, 1000, 10^18 + 9) | -1.80256572260099e17
+(2, 1) over SR in the span of (2, 1) | (True, False)
+radical with a repeated prime | (2, 2)
+a prime that cancels | (2, 2, 1/2)
+F/F with an integer unit | 1
+QQ(1) modulo a polynomial | 1
+r modulo t^2 | 1/2*r
+a small eigenvalue beside large entries | [False, True, False]
+eigenvalues over CC of a singular matrix | [True, False]

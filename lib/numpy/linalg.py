@@ -378,12 +378,12 @@ def eigh(a, UPLO="L"):
 
 
 def _eigh1(m, upper):
-    # (scaled as _svd1 scales: subnormal entries beside ordinary ones gave NaN, entries near 1e308 overflowed)
-    m, k = _graded(m)
-    if k:
-        # (an entry off the diagonal whose square underflows, 2^-900 of the largest or less, is far below the
-        # rounding of every eigenvalue, but the reduction to tridiagonal form divides by its square)
-        m = _np.where((_np.abs(m) < 2.0 ** -500) & ~_np.eye(m.shape[0], dtype=bool), 0.0, m)
+    # (the host takes a matrix apart into its blocks and scales each; only sums at the very top of the range overflow
+    # there.  The triangle that is not read has no say, neither in the scale)
+    k, big = 0, float(_np.max(_np.abs(_np.triu(m) if upper else _np.tril(m)))) if m.size else 0.0
+    if 2.0 ** 1000 < big < float("inf"):
+        k = -24 - m.shape[0].bit_length()
+        m = _ldexp(m, k)
     w, v = _L.eigh(m, upper)
     return (_ldexp(w, -k) if k else w), v
 
@@ -403,10 +403,14 @@ def eigvalsh(a, UPLO="L"):
 
 
 def _graded(m):
-    """_scaled(m), or m * 2^k with its subnormal entries at full precision
-    where it has some beside ordinary ones."""
-    m, k = _scaled(m)
-    if m.size and not k:
+    """m * 2^k with its largest entry near 2^480 when _scaled would scale it (its small entries are kept: at 1, the
+    1e-200 beside 1e200 underflowed), and with its subnormal entries at full precision where it has some beside
+    ordinary ones."""
+    k = _scaled(m)[1]
+    if k:
+        k += 480
+        m = _ldexp(m, k)
+    elif m.size:
         a = _np.abs(m)
         big = float(_np.max(a))
         if 0.0 < big < 2.0 ** 500 and bool(_np.any((a > 0) & (a < 2.0 ** -900))):

@@ -35,3 +35,17 @@ The `.out` file is Sagebrush's output. Sage's is quoted below; each entry says w
 - `power_mod(7.0, 1000, 10^18 + 9)`: Sage gives -3.05803805175054e17, squaring in RR, where the products of 19-digit
   numbers are rounded. 7^1000 is congruent to -180256572260099281 modulo 10^18 + 9; Sagebrush computes with integers when
   the squares of the modulus do not fit the real field's precision.
+- `vector(SR, [2, 1]) in (QQ^2).subspace([[2, 1]])`: Sage gives False in a new session, and True for the same line
+  once other spaces have been made in it. The vector is the basis vector, so it is in the span; (2, 2) is not.
+- `Factorization([(2, 1), (2, 2)], simplify=False).radical()`: Sage gives `2 * 2` with the value 4. The radical is the
+  product of the distinct primes; the only one is 2.
+- `3 * 2 * 3^-1` as given, times or divided into the empty factorization: Sage gives 2/3 and 3/2, dropping the first
+  3 and keeping 3^-1. The product with 1 has the same value, 2, and the quotient is 1/2.
+- `F/F` with the integer unit 5: Sage fails to find a common ring for 5 and 1/5. Every number over itself is 1.
+- `inverse_mod(QQ(1), t^2)` and `inverse_mod(r, t^2)`, r^2 = 2: Sage reads the modulus as an ideal of the constants'
+  ring and fails. 1*1 = 1 and r*(r/2) = 1 hold already before the reduction modulo t^2.
+- The symmetric matrix [[0, 1, 1e308], [1, 1e150, 0], [1e308, 0, 1e300]]: Sage's middle eigenvalue is 0.0. The two
+  others are near -1e308 and 1e308, and the determinant is -1e150*1e616 up to a relative 1e-100, so their product
+  -1e616 leaves 1e150 for the middle one.
+- `matrix(CC, [[1, 2], [2, 4]]).eigenvalues()`: the determinant is 0 exactly, so 0 is an eigenvalue; Sage's own first
+  value is 0 as well, and the test pins that ours is not a rounding residue.
