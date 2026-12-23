@@ -379,7 +379,9 @@ for name, v in (("scalar", np.complex128(nan)), ("scalar-im", np.complex128(comp
                 ("object1-inf", held1(np.complex128(complex(inf, 0)))), ("object1-float-inf", held1(np.float64(inf))),
                 ("object1-3", held1(np.complex128(3 + 1j))), ("object1-half", held1(np.complex128(.5 + 1j))),
                 ("object1-complex", held1(3 + 1j)), ("object1-str", held1("7")), ("object1-big", held1(2 ** 70))):
-    for how in ("warn", "raise", "ignore"):
+    # (a Python float's NaN in an object array: whether its comparison is reported depends on the compiler CPython was built
+    # with, GCC's yes, Clang's no.  So only without reports here; test/scipy-signal-ties.test.ts has the others)
+    for how in ("ignore",) if name == "object-python" else ("warn", "raise", "ignore"):
         for kind, f in (("distance", lambda: find_peaks([0, 1, 0, 3, 1, 2, 0], distance=v)),
                         ("wlen", lambda: peak_prominences(y, [2], wlen=v)), ("wlen-fp", lambda: find_peaks(y, width=0, wlen=v)),
                         ("wlen-widths", lambda: peak_widths(y, [2], wlen=v)), ("rel", lambda: peak_widths(y, [2], rel_height=v))):

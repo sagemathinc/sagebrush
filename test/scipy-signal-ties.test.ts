@@ -94,3 +94,25 @@ print(len(ws))
 `);
   assert.equal(got, "[(True, True)]\n".repeat(17) + "2\n");
 });
+
+// (SciPy's own answer depends on the compiler its CPython was built with: GCC's reports an invalid comparison, Clang's none)
+test("scipy.signal: a Python float's NaN in an object array is compared without a warning or an error of np.errstate", () => {
+  const got = py(`
+import warnings
+import numpy as np
+from scipy.signal import find_peaks, peak_prominences, peak_widths
+nan = np.empty((), dtype=object)
+nan[()] = float("nan")
+y = [0, 1, 3, 1, 0]
+warnings.simplefilter("error")
+for how in ("warn", "raise"):
+    with np.errstate(invalid=how):
+        print(find_peaks([0, 1, 0, 3, 1, 2, 0], distance=nan)[0].tolist())
+        for call in (lambda: peak_prominences(y, [2], wlen=nan), lambda: find_peaks(y, width=0, wlen=nan), lambda: peak_widths(y, [2], wlen=nan)):
+            try:
+                print(call())
+            except ValueError as e:
+                print(e)
+`);
+  assert.equal(got, ("[1, 3, 5]\n" + "`wlen` must be larger than 1, was nan\n".repeat(3)).repeat(2));
+});
