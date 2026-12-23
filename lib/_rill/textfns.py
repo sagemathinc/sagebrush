@@ -187,6 +187,8 @@ def preflight(call, plan):
         return None if v is None else _flag({name: v}, name, fn)
     if shown("useBytes"):
         raise NotSupported("%s(useBytes = TRUE)" % fn)
+    if fn == "regexec" and shown("perl"):
+        raise NotSupported("regexec(perl = TRUE)")
     if shown("fixed") is not False:
         return
     fold = shown("ignore.case")
@@ -868,6 +870,9 @@ def regmatches_assign(sess, call, a):
         return _assign_each(v, m, len(texts), lambda j: texts[j:j + 1])
     at, lengths = _match_data(m)
     with mem.reserve(0, "character", (n, "integer")):
+        if any(i is not None and i < -1 for i in at):
+            # (R 4.5.3 leaves out only -1, and takes any other place as one)
+            raise NotSupported("regmatches(x, m) <- with a match before the text's start")
         keep = [i for i in range(n) if at[i] is not None and at[i] > -1]
         if not keep:
             return v
@@ -877,11 +882,12 @@ def regmatches_assign(sess, call, a):
             raise NotSupported("regmatches(x, m) <- with a match in NA")
         k = len(texts)
         size = sum(len(s) for s in x if s is not None) + sum(len(texts[j % k]) for j in range(len(keep)))
+        size += max(len(x[i]) for i in keep)  # (the pieces of one text beside the new one)
         with mem.reserve(n, "character", extra_bytes=CHAR_BYTES * size):
             out = list(x)
             for j, i in enumerate(keep):
                 b, e = _cut(x[i], at[i], at[i] + lengths[i] - 1)
-                out[i] = x[i][:b] + texts[j % k] + x[i][e:]
+                out[i] = "".join((x[i][:b], texts[j % k], x[i][e:]))
             return chr_(out, _kept(v))
 
 
