@@ -46,6 +46,10 @@ def _path(d):
             continue
         if op in "ML":
             x, y = args.split()
+        elif op == "C":
+            *bend, x, y = args.split()
+            out.append(_nums(*bend, x, y) + " c")
+            continue
         elif op in "Hh":
             x = args if op == "H" else float(x) + float(args)
         elif op in "Vv":
@@ -136,26 +140,39 @@ def _show(s, size):
     return "".join(out), width * size / 1000
 
 
+# The characters no taller than an x; the others are taken as a capital's height.
+_LOW = frozenset("acegmnopqrsuvwxyzαγεϵηικμνπρςστυχωϖ−-=~·≈∞→,.:;_")
+
+
+def _height(s):
+    """How high above their baseline the letters of s reach, in em."""
+    return max([0.52 if c in _LOW else 0.73 for c in s if not (c.isspace() or c == "\u200b")] or [0])
+
+
 def _layout(e, size, show):
-    """A text element's pieces, its width, and its bars, each (left, height
-    above the baseline, width, thickness): \\bar and \\overline. show(s, em,
-    face) is one piece, its width and its height, face its (font-weight,
-    font-family)."""
+    """A text element's pieces, its width, and the marks over its letters
+    (\\bar, \\hat): each a shape, its foot's middle from the text's origin,
+    and its scale across and up. show(s, em, face) is one piece, its width and
+    how far its letters lean at their middle, for each em of their height;
+    face its (font-weight, font-family, font-style)."""
     out = []
-    rise = width = top = 0
-    bars = []
+    rise = width = top = lean = 0
+    marks = []
 
     def put(text, em, face):
-        nonlocal width, top
-        ops, w, h = show(text, em, face)
+        nonlocal width, top, lean
+        ops, w, slant = show(text, em, face)
         out.append(ops)
         width += w
-        top = max(top, rise + h)
+        high = _height(text) * em
+        if high:
+            top = max(top, rise + high)
+            lean = slant
 
     def span(node, em, face):
         nonlocal rise, top
         start, above, top = width, top, 0
-        face = tuple(node.get(k, v) for k, v in zip(("font-weight", "font-family"), face))
+        face = tuple(node.get(k, v) for k, v in zip(("font-weight", "font-family", "font-style"), face))
         # _graphics uses relative tspan sizes and shifts for scripts.
         if node.text:
             put(node.text, em, face)
@@ -169,15 +186,29 @@ def _layout(e, size, show):
             span(child, em * scale, face)
             if child.tail:
                 put(child.tail, em, face)
-        if node.get("text-decoration") == "overline" and width > start:
-            # one line over all of it, above its tallest part, a line over
-            # that included
-            top += 0.1 * em
-            bars.append((start, top, width - start, 0.05 * em))
+        shape = node.get("data-over")
+        if shape and width > start:
+            # over all of it, above its tallest part, a mark over that
+            # included: in the middle where its letters lean to, or as wide
+            points = _POINT.findall(shape)
+            wide = node.get("data-wide")
+            scale = em / 1000
+            marks.append((shape, (start + width) / 2 + (0 if wide else lean * (top - rise)), -top - 0.09 * em,
+                          max(scale, (width - start) / 2 / max(float(p[0]) for p in points)) if wide else scale, scale))
+            top += 0.09 * em - scale * min(float(p[1]) for p in points)
         top = max(top, above)
 
-    span(e, size, ("", ""))
-    return out, width, bars
+    span(e, size, ("", "", ""))
+    return out, width, marks
+
+
+_POINT = re.compile(r"(-?\d+) (-?\d+)")
+
+
+def _marks(marks, x, y):
+    """_layout's marks over a text that starts at (x, y), as one path."""
+    return "".join(_POINT.sub(lambda p: "%s %s" % (_num(x + dx + float(p[1]) * sx), _num(y + dy + float(p[2]) * sy)), shape)
+                   for shape, dx, dy, sx, sy in marks)
 
 
 def _origin(e, size, width, shift):
@@ -187,11 +218,11 @@ def _origin(e, size, width, shift):
 
 
 def _text(e, size):
-    out, width, bars = _layout(e, size, lambda s, em, face: (*_show(s, em), 0.72 * em))
+    out, width, marks = _layout(e, size, lambda s, em, face: (*_show(s, em), 0))
     x, y = _origin(e, size, width, {"central": 0.35, "middle": 0.35, "hanging": 0.8})
     # Undo the page's y reflection for the glyphs.
-    return "BT 1 0 0 -1 %s Tm %s ET" % (_nums(x, y), " ".join(out)) + "".join(
-        "\n%s re f" % _nums(x + dx, y - top, w, h) for dx, top, w, h in bars)
+    return "BT 1 0 0 -1 %s Tm %s ET" % (_nums(x, y), " ".join(out)) + (
+        "\n%s\nf" % _path(_marks(marks, x, y)) if marks else "")
 
 
 # Arial's widths in thousandths of an em (Liberation Sans's, made to be the
@@ -217,13 +248,9 @@ for _face, _w, _chars in (
     _face.update(dict.fromkeys(_chars, _w))
 
 
-# The characters no taller than an x, with room for other fonts' (0.52 em in
-# Arial, 0.55 in DejaVu Sans).
-_LOW = frozenset("acegmnopqrsuvwxyzαγεϵηικμνπρςστυχωϖ−-=~·≈∞→,.:;_")
-
-
 def _measure(s, em, face):
-    weight, family = face
+    """_layout's show for a label drawn in Arial: only sizes, no pieces."""
+    weight, family, style = face
     bold = weight == "bold" or weight.isdigit() and int(weight) >= 600
 
     def one(c):
@@ -236,23 +263,14 @@ def _measure(s, em, face):
         if "\u2e80" <= c < "\U0001d400" or c > "\U0001d7ff":
             return 1000  # (CJK and emoji; between them are the mathematical alphabets)
         return _ARIAL.get(c, _WIDTH["F"].get(c, 556))
-    high = 0
-    for c in s:
-        if "\u0300" <= c <= "\u036f" or "\u20d0" <= c <= "\u20ff":
-            high += 0.24  # (an accent stands on its letter)
-        elif not (c.isspace() or c == "\u200b"):
-            high = max(high, 0.56 if c in _LOW else 0.77)
-    return "", sum(map(one, s)) * em / 1000, high * em
+    return "", sum(map(one, s)) * em / 1000, 0.106 if style == "italic" else 0
 
 
-_BAR = ' text-decoration="overline"'
-
-
-def draw_bars(svg):
-    """SVG drawing with the bars of its labels (\\bar, \\overline) as shapes,
-    as Sage's are: a text-decoration on a tspan with others inside it is not
-    drawn by every renderer (librsvg), nor two of them as two lines. Such a
-    label names the font its bars are measured in."""
+def draw_marks(svg):
+    """SVG drawing with the marks over its labels' letters (\\bar, \\hat) as
+    shapes, as Sage's are: a renderer draws neither every text-decoration nor
+    every combining character where it belongs. Such a label names the font
+    they are measured in."""
     sizes = [11.0]  # (the groups' around it, whose font size a label without its own has)
 
     def label(m):
@@ -263,25 +281,19 @@ def draw_bars(svg):
             fs = re.search(r' font-size="([^"]*)"', text)
             if not text.endswith("/>"):
                 sizes.append(float(fs.group(1)) if fs else sizes[-1])
-        if _BAR not in text:
+        if ' data-over="' not in text:
             return text
         e = fromstring(text)
         size = float(e.get("font-size", sizes[-1]))
-        _, width, bars = _layout(e, size, _measure)
+        _, width, marks = _layout(e, size, _measure)
         x, y = _origin(e, size, width, {k: float(v[:-2]) for k, v in _BASELINES.items()})
-        d = "".join("M%s %sh%sv%sh-%sz" % tuple(map(_num, (x + dx, y - top, w, h, w))) for dx, top, w, h in bars)
-        # The bars are painted and turned as the label is. (Their own
-        # text-decoration draws nothing: the PNG module, whose font is
-        # another, refuses it rather than misplace them.)
-        i = text.index(">")
-        tag, text = text[:i], text[i:].replace(_BAR, "")
+        # Painted and turned as the label is. (The PNG and PDF writers skip
+        # these shapes and draw the marks over their own fonts' letters.)
+        tag = text[:text.index(">")]
         keep = re.findall(r' (?:transform|fill|fill-opacity|opacity|clip-path|style|class)="[^"]*"', tag)
-        # (the letters' baseline is given itself: librsvg 2.58
-        # ignores dominant-baseline, and they would run into the bar)
-        tag = re.sub(r' y="[^"]*"', ' y="%s"' % _num(y), re.sub(r' dominant-baseline="[^"]*"', "", tag))
         if e.get("font-family") is None:
-            tag = tag.replace("<text", '<text font-family="Helvetica, Arial, Liberation Sans, sans-serif"', 1)
-        return '%s%s<path d="%s"%s%s/>' % (tag, text, d, "".join(keep), _BAR)
+            text = text.replace("<text", '<text font-family="Helvetica, Arial, Liberation Sans, sans-serif"', 1)
+        return '%s<path data-drawn="1" d="%s"%s/>' % (text, _marks(marks, x, y), "".join(keep))
     return re.sub(r"<g\b[^>]*>|</g>|<text\b[^>]*>.*?</text>", label, svg, flags=re.S)
 
 
@@ -292,7 +304,7 @@ def _drawing(svg, transparent):
 
     def draw(e, size, fill, alpha, opacity):
         tag = e.tag.rsplit("}", 1)[-1]
-        if tag == "title":
+        if tag == "title" or e.get("data-drawn"):
             return
         if tag == "clipPath":
             clips["url(#%s)" % e.get("id")] = _rect(e[0])

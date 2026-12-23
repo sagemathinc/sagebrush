@@ -378,8 +378,25 @@ _TEX_ATOMS = {"alpha", "beta", "gamma", "delta", "epsilon", "varepsilon", "zeta"
               "infty", "partial", "nabla", "ell", "hbar", "Re", "Im", "aleph", "wp", "emptyset", "varnothing", "imath", "jmath"}
 # (commands that take one argument)
 _TEX_ONE_ARG = {"mathrm", "rm", "text", "textrm", "operatorname", "mathsf", "mathbf", "bf", "textbf", "boldsymbol", "mathit",
-                "textit", "it", "overline", "bar", "widebar", "hat", "widehat", "tilde", "widetilde", "vec", "dot", "ddot", "sqrt",
-                "mathbb", "mathcal", "mathscr", "mathfrak", "mathtt"}
+                "textit", "it", "overline", "bar", "widebar", "hat", "widehat", "tilde", "widetilde", "vec", "dot", "ddot", "check",
+                "breve", "acute", "grave", "sqrt", "mathbb", "mathcal", "mathscr", "mathfrak", "mathtt"}
+# What each accent draws over its letters: the character a text has for it, and its shape, in thousandths of an em about
+# its middle, from its foot up (y down, as SVG's). A wide one is stretched over all its letters.
+_TEX_BAR = "M-1 0L1 0L1 -50L-1 -50Z"
+_TEX_ACCENTS = {
+    "hat": ("\u0302", "M-170 0L0 -160L170 0L110 0L0 -105L-110 0Z"),
+    "check": ("\u030c", "M-170 -160L-110 -160L0 -55L110 -160L170 -160L0 0Z"),
+    "tilde": ("\u0303", "M-180 0C-170 -80 -130 -130 -80 -130C-20 -130 20 -65 80 -65C110 -65 130 -90 140 -130L180 -130"
+              "C170 -50 130 0 80 0C20 0 -20 -65 -80 -65C-110 -65 -130 -40 -140 0Z"),
+    "vec": ("\u20d7", "M-220 -50L110 -50L110 0L230 -70L110 -140L110 -90L-220 -90Z"),
+    "breve": ("\u0306", "M-160 -140C-150 -50 -80 0 0 0C80 0 150 -50 160 -140L115 -140C105 -80 60 -50 0 -50"
+              "C-60 -50 -105 -80 -115 -140Z"),
+    "acute": ("\u0301", "M-60 0L40 -160L110 -160L-15 0Z"),
+    "grave": ("\u0300", "M60 0L-40 -160L-110 -160L15 0Z"),
+    "dot": ("\u0307", "M55 -55C55 -25 30 0 0 0C-30 0 -55 -25 -55 -55C-55 -85 -30 -110 0 -110C30 -110 55 -85 55 -55Z"),
+    "ddot": ("\u0308", "M-60 -50C-60 -22 -82 0 -110 0C-138 0 -160 -22 -160 -50C-160 -78 -138 -100 -110 -100C-82 -100 -60 -78 -60 -50Z"
+             "M160 -50C160 -22 138 0 110 0C82 0 60 -22 60 -50C60 -78 82 -100 110 -100C138 -100 160 -78 160 -50Z"),
+}
 # (what may follow a fraction without grouping it: operators and relations)
 _TEX_AFTER_FRAC = set("+-=<>,;)]}|") | {"\\" + n for n in _TEX_REL | _TEX_BIN | {"right"}}
 # (spacing: invisible to a fraction's neighbours, which are looked for past it)
@@ -434,7 +451,7 @@ def _tex_text(tex):
         ('1/(a/b)', '(a/b)c', '2(1/3)', '-(a + b)/π + 1')
     """
     import re
-    s = re.sub(r"<[^>]*>", "", _tex_svg(tex))
+    s = re.sub(r"<[^>]*>", "", _tex_svg(tex, marks=True))
     for a, b in (("&lt;", "<"), ("&gt;", ">"), ("&amp;", "&"), ("\u2005", " "), ("\u2004", " "), ("\u200b", ""), ("\u2212", "-")):
         s = s.replace(a, b)
     return s
@@ -460,7 +477,7 @@ def _tex_tokens(s):
     return out
 
 
-def _tex_svg(tex):
+def _tex_svg(tex, marks=False):
     """A TeX math string (matplotlib's mathtext subset) as SVG tspans:
     italic letters, symbols, sub- and superscripts, \\overline, \\mathrm,
     \\mathbf, \\frac and \\sqrt (inline)."""
@@ -554,11 +571,13 @@ def _tex_svg(tex):
                     out.append(render(group(), dict(style, it=False, font=name)))
                 elif name in ("overline", "bar", "widebar"):
                     # (one line over all of it, its signs and scripts too: \overline{x+y} is not \bar{x} + \bar{y})
-                    out.append('<tspan text-decoration="overline">%s</tspan>' % render(group(), style))
-                elif name in ("hat", "widehat", "tilde", "widetilde", "vec", "dot", "ddot"):
-                    mark = {"hat": "\u0302", "widehat": "\u0302", "tilde": "\u0303", "widetilde": "\u0303",
-                            "vec": "\u20d7", "dot": "\u0307", "ddot": "\u0308"}[name]
-                    out.append(render(group(), style) + mark)
+                    out.append('<tspan data-over="%s" data-wide="1">%s</tspan>' % (_TEX_BAR, render(group(), style)))
+                elif name in _TEX_ACCENTS or name in ("widehat", "widetilde"):
+                    # (drawn by _pdf.draw_marks: a combining character runs into a capital or a bar, or is a box)
+                    mark, shape = _TEX_ACCENTS[name.removeprefix("wide")]
+                    inner = render(group(), style)
+                    out.append(inner + mark if marks else '<tspan data-over="%s"%s>%s</tspan>' % (
+                        shape, ' data-wide="1"' if name.startswith("wide") else "", inner))
                 elif name == "frac":
                     # inline, as a/b, grouped wherever a slash alone would
                     # read as another expression (the correctness review's CORR-578-1:
@@ -1047,8 +1066,7 @@ _FOR_PDF = False
 def for_pdf(on):
     """Sets whether an SVG is drawn for the PDF writer; returns what it was.
     Alphas are then as given, not the renderer's byte, as matplotlib's PDF
-    writer has them (0.001 is not 0 there), and a label's bars are marked
-    only (the PDF writer draws them, in its own font's widths)."""
+    writer has them (0.001 is not 0 there)."""
     global _FOR_PDF
     old, _FOR_PDF = _FOR_PDF, on
     return old
@@ -4039,9 +4057,9 @@ def render_frame(panels, width=640, height=480, title=None, markup=None):
     kind = "Plot" if len(descs) == 1 else "Figure with %d plots" % len(descs)
     desc = kind + (' "%s"' % (markup.plain(title) if markup else title) if title else "") + ": " + " | ".join(descs)
     body = "".join(body)
-    if not _FOR_PDF and ' text-decoration="overline"' in body:
-        from _pdf import draw_bars
-        body = draw_bars(body)
+    if ' data-over="' in body:
+        from _pdf import draw_marks
+        body = draw_marks(body)
     return shift_text(body), desc
 
 
