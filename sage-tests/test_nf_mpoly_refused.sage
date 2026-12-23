@@ -1,5 +1,5 @@
-# a rational element of a number field K beside a polynomial in several variables or a series over QQ: refused, not kept
-# over QQ (in Sage it is over K, where u^2 - 2 factors)
+# a rational element of a number field K beside a polynomial in several variables over QQ: over K, as in Sage (u^2 - 2
+# factors); beside a series over QQ: refused, not kept over QQ (in Sage it is over K)
 R.<u,v> = QQ[]; p = ZZ["p,q"].gen(0); w = PowerSeriesRing(QQ, "w").gen()
 def t(s, f):
     try: print(s, "|", f())
@@ -13,4 +13,5 @@ for K in (QuadraticField(2, "a"), CyclotomicField(3), NumberField(polygen(QQ)^3 
             t(nm + ": " + op, f)
 # a rational function stays over QQ, as in Sage
 x = polygen(QQ); K = QuadraticField(2, "a")
+print((u + K(2)).base_ring(), (K(2)*v).base_ring(), (K(2) + u/v).parent().base_ring(), (K(2) + 1/x).parent().base_ring())
 print(K(2)*(1/x), u/v + K(-2), (u^2/v^2 + K(-2)).numerator().factor())

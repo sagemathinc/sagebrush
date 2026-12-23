@@ -33,6 +33,7 @@ for f in (lambda: a + b, lambda: b + a):
 a, b = quo(Zmod(6), z^3 + 2), quo(Zmod(14), z^3 + 2)
 for e in (a + b, b + a): print(e, e.parent().base_ring())
 a, b = quo(GF(7), (z + 1)*(z^2 + 2)), quo(Zmod(14), (z + 1)*(z^3 + 2)); print(a == b, b == a, a - b)
+s = K.gen(); x = QQ['x'].gen(); print(s + 1/x, s*(1/x) == s/x, (K(2) + 1/x).parent().base_ring())
 x, y = QQ['x,y'].gens(); I = ideal(x/y); print(x in I, 1 in I, x/y in I, 0 in ideal(x/y - x/y), x in ideal(x/y - x/y))
 `], { encoding: "utf8", timeout: 120000 });
   assert.deepEqual(output.trim().split("\n"), [
@@ -54,6 +55,7 @@ x, y = QQ['x,y'].gens(); I = ideal(x/y); print(x in I, 1 in I, x/y in I, 0 in id
     "0 Ring of integers modulo 2",
     "0 Ring of integers modulo 2",
     "True True 0",
+    "(s*x + 1)/x True Rational Field",
     "True True True True False",
   ]);
 });

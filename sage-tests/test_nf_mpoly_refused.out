@@ -1,22 +1,22 @@
-factor(u^2 + K(-2)) | TypeError
-factor(u^2 + K(-2)*v^2) | TypeError
-irreducible | TypeError
-u: b + 2 | TypeError
-u: 2 + b | TypeError
-u: b - 2 | TypeError
-u: 2 - b | TypeError
-u: b*2 | TypeError
-u: 2*b | TypeError
-u: b/2 | TypeError
-u: 2/b | TypeError
-p: b + 2 | TypeError
-p: 2 + b | TypeError
-p: b - 2 | TypeError
-p: 2 - b | TypeError
-p: b*2 | TypeError
-p: 2*b | TypeError
-p: b/2 | TypeError
-p: 2/b | TypeError
+factor(u^2 + K(-2)) | (u + (-a)) * (u + a)
+factor(u^2 + K(-2)*v^2) | (u + (-a)*v) * (u + a*v)
+irreducible | False
+u: b + 2 | u + 2
+u: 2 + b | u + 2
+u: b - 2 | u - 2
+u: 2 - b | -u + 2
+u: b*2 | 2*u
+u: 2*b | 2*u
+u: b/2 | 1/2*u
+u: 2/b | 2/u
+p: b + 2 | p + 2
+p: 2 + b | p + 2
+p: b - 2 | p - 2
+p: 2 - b | -p + 2
+p: b*2 | 2*p
+p: 2*b | 2*p
+p: b/2 | 1/2*p
+p: 2/b | 2/p
 w: b + 2 | TypeError
 w: 2 + b | TypeError
 w: b - 2 | TypeError
@@ -33,25 +33,25 @@ w: 2/b | TypeError
 1/w: 2*b | TypeError
 1/w: b/2 | TypeError
 1/w: 2/b | TypeError
-factor(u^2 + K(-2)) | TypeError
-factor(u^2 + K(-2)*v^2) | TypeError
-irreducible | TypeError
-u: b + 2 | TypeError
-u: 2 + b | TypeError
-u: b - 2 | TypeError
-u: 2 - b | TypeError
-u: b*2 | TypeError
-u: 2*b | TypeError
-u: b/2 | TypeError
-u: 2/b | TypeError
-p: b + 2 | TypeError
-p: 2 + b | TypeError
-p: b - 2 | TypeError
-p: 2 - b | TypeError
-p: b*2 | TypeError
-p: 2*b | TypeError
-p: b/2 | TypeError
-p: 2/b | TypeError
+factor(u^2 + K(-2)) | u^2 - 2
+factor(u^2 + K(-2)*v^2) | u^2 - 2*v^2
+irreducible | True
+u: b + 2 | u + 2
+u: 2 + b | u + 2
+u: b - 2 | u - 2
+u: 2 - b | -u + 2
+u: b*2 | 2*u
+u: 2*b | 2*u
+u: b/2 | 1/2*u
+u: 2/b | 2/u
+p: b + 2 | p + 2
+p: 2 + b | p + 2
+p: b - 2 | p - 2
+p: 2 - b | -p + 2
+p: b*2 | 2*p
+p: 2*b | 2*p
+p: b/2 | 1/2*p
+p: 2/b | 2/p
 w: b + 2 | TypeError
 w: 2 + b | TypeError
 w: b - 2 | TypeError
@@ -68,25 +68,25 @@ w: 2/b | TypeError
 1/w: 2*b | TypeError
 1/w: b/2 | TypeError
 1/w: 2/b | TypeError
-factor(u^2 + K(-2)) | TypeError
-factor(u^2 + K(-2)*v^2) | TypeError
-irreducible | TypeError
-u: b + 2 | TypeError
-u: 2 + b | TypeError
-u: b - 2 | TypeError
-u: 2 - b | TypeError
-u: b*2 | TypeError
-u: 2*b | TypeError
-u: b/2 | TypeError
-u: 2/b | TypeError
-p: b + 2 | TypeError
-p: 2 + b | TypeError
-p: b - 2 | TypeError
-p: 2 - b | TypeError
-p: b*2 | TypeError
-p: 2*b | TypeError
-p: b/2 | TypeError
-p: 2/b | TypeError
+factor(u^2 + K(-2)) | u^2 - 2
+factor(u^2 + K(-2)*v^2) | u^2 - 2*v^2
+irreducible | True
+u: b + 2 | u + 2
+u: 2 + b | u + 2
+u: b - 2 | u - 2
+u: 2 - b | -u + 2
+u: b*2 | 2*u
+u: 2*b | 2*u
+u: b/2 | 1/2*u
+u: 2/b | 2/u
+p: b + 2 | p + 2
+p: 2 + b | p + 2
+p: b - 2 | p - 2
+p: 2 - b | -p + 2
+p: b*2 | 2*p
+p: 2*b | 2*p
+p: b/2 | 1/2*p
+p: 2/b | 2/p
 w: b + 2 | TypeError
 w: 2 + b | TypeError
 w: b - 2 | TypeError
@@ -103,4 +103,5 @@ w: 2/b | TypeError
 1/w: 2*b | TypeError
 1/w: b/2 | TypeError
 1/w: 2/b | TypeError
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? Rational Field Rational Field
 2/x (u - 2*v)/v u^2 - 2*v^2

@@ -1392,6 +1392,8 @@ def _fraction_operands(F, o, strict=False):
     if _tower(o):
         return None
     R = F._num._ring
+    if type(o).__name__ in ("NumberFieldElement", "_RelativeElement") and not R.characteristic() and o._is_rational():
+        o = o._rational_()  # (u/v + K(2) is over QQ, as Sage)
     if isinstance(o, MFraction):
         S, n, d = o._num._ring, o._num, o._den
         if S is R:

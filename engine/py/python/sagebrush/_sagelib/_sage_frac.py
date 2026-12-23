@@ -233,6 +233,8 @@ def _pair(a, b, op, reverse=False):
     if isinstance(a, FractionFieldElement) and type(b).__name__ in ("NumberFieldElement", "_RelativeElement"):
         R = a._num.parent()
         K, k = b.parent(), R.base_ring()
+        if (k is _sa().QQ or k is _sa().ZZ) and b._is_rational():
+            return _meet_fraction(a, b._rational_())  # (over QQ, as Sage: K(2)/X is 2/X)
         if k is _sa().QQ or k is _sa().ZZ or type(b).__name__ == "_RelativeElement" and k is K.base_field():
             # (an element b of K and a fraction over QQ meet in Frac(K[X]): b/X is b*(1/X))
             P = K[R.variable_name()]
@@ -358,7 +360,7 @@ def _meet_quotient(a, b):
         from _sage_frac_more import _meet_quotients
         return _meet_quotients(a, b)
     if isinstance(b, (FractionFieldElement, MFraction)):
-        return False
+        return False if type(Q) is QuotientRing_ else None  # (an element of a relative number field: b's own arithmetic)
     if isinstance(b, MPolynomial):
         return (a, a._coerce(b)) if _exact_meet(B, b._ring._base) in (B,) else False
     S = _univariate_ring(b)
@@ -1720,6 +1722,8 @@ class QuotientElement:
         return type(self)(self._S, r)
 
     def __invert__(self):
+        if not self._p and type(self._S) is not QuotientRing_:
+            raise ZeroDivisionError("number field element division by zero")
         return type(self)(self._S, _inverse_in(self._p, self._S._f))
 
     def _divide(self, o, reverse):

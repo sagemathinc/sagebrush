@@ -23,7 +23,7 @@ class NumberField_relative(QuotientRing_, _ParentMethods):
     __getitem__ = NumberField_absolute.__getitem__
 
     def __call__(self, x=0):
-        if getattr(x, "_is_ffmatrix", False) or type(x).__name__ == "Polynomial_ff":
+        if getattr(x, "_is_ffmatrix", False) or type(x).__name__ in ("Polynomial_ff", "Series"):
             raise TypeError("not a scalar in this number field")
         if isinstance(x, (list, tuple)):
             if len(x) != self.relative_degree():
