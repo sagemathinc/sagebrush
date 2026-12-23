@@ -152,6 +152,7 @@ for f in (lambda: 1/Y + vector([c,1]), lambda: vector([c,1]) - 1/Y, lambda: (1/Y
     try: print(f())
     except TypeError: print("TypeError")
 print(1/Y == vector([c,1]), vector([c,1]) == 1/Y)
+print("constant vector", (1/Y)*vector([1,2]), vector([1,2])*(1/Y), vector([1,2])/Y, (1/Y)*vector(QQ,[1/2,0]))
 print("dictionaries", [(v, v.base_ring()) for v in (vector({0:c,1:1}), vector({0:RR(2),2:1}), vector({0:GF(5)(2),2:1}), vector({1:1/2}), vector({3:7}), vector({}), vector(QQ,{0:1,2:3}), vector(GF(5),{1:7}), vector(RDF,{1:2}))])
 
 from sympy import Function, symbols

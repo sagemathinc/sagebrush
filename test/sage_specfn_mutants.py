@@ -42,7 +42,7 @@ if __name__ == "__main__":
                            "if kwds and args and isinstance(args[0], _FractionField)")),
         ("sparse dictionary", fault("matrix.vector", "isinstance(args[-1], dict)", "False")),
         ("inferred", fault("matrix.Vector.__init__", "_refused_entries(items)", "False")),
-        ("left product", fault("frac.FractionFieldElement.__mul__", "_is_vector(o)", "False")),
+        ("constant vector", fault("frac.FractionFieldElement.__mul__", "_is_vector(o)", "False")),
         ("unrelated finite fields", fault("frac.FractionFieldElement.__mul__", "o.base_ring() is self._num.base_ring()", "True")),
         ("symbols", fault("ff._symbolic_list", "str(v) != R.variable_name()", "False")),
         ("symbols", fault("nfpoly.PolynomialRing_nf_.__call__", '"Vector", "FFVector"', '"no vector"')),

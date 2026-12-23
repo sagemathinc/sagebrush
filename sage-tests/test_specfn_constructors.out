@@ -97,6 +97,7 @@ TypeError
 TypeError
 TypeError
 False False
+constant vector (1/Y, 2/Y) (1/Y, 2/Y) (1/Y, 2/Y) (1/2/Y, 0)
 dictionaries [((a, 1), Number Field in a with defining polynomial x^2 - 2), ((2.00000000000000, 0.000000000000000, 1.00000000000000), Real Field with 53 bits of precision), ((2, 0, 1), Finite Field of size 5), ((0, 1/2), Rational Field), ((0, 0, 0, 7), Integer Ring), ((), Integer Ring), ((1, 0, 3), Rational Field), ((0, 2), Finite Field of size 5), ((0.0, 2.0), Real Double Field)]
 abs(-1) False sqrt(4)
 sin(0) add(2) sqrt(4)
