@@ -86,7 +86,56 @@ rev(summary(c(1, 2, 4)))
 #-- stats-sum-own-format-strings-refused
 format.summaryDefault <- function(x, ...) "own"
 format(summary(c("a", "b")))
-#-- stats-sum-rev-missing-refused
+#-- stats-sum-rev
 rev(summary(numeric(0)))
-#-- stats-sum-rev-strings-refused
 rev(summary(c("a", "b")))
+rev(summary(c(TRUE, FALSE, NA)))
+rev(rev(summary("a")))
+names(rev(summary("a")))
+rev(summary("a"))[["Class"]]
+length(rev(summary(numeric(0))))
+#-- stats-sum-digits
+s <- summary(c(1e-7, 1))
+format(s, digits = 2.4)
+format(s, digits = 2.5)
+format(s, digits = 1.5)
+format(summary(c(0, 0.00718, 681.5)), digits = 2.4)
+format(summary(c(0, 0.00718, 681.5)), digits = 2.3)
+format(summary(1:3), digits = TRUE)
+format(summary(c(1.5, 30)), 2, trim = TRUE)
+m <- function(...) tryCatch(format(summary(1:3), ...), error = function(e) cat(conditionMessage(e), "\n"))
+m(digits = 0)
+m(digits = 23)
+m(digits = NA)
+m(digits = "3")
+m(digits = quote(x))
+m(digits = numeric(0))
+m(digits = 2i)
+m(nsmall = 50)
+m(width = NA)
+m(trim = NA)
+#-- stats-sum-count
+s <- summary(c(1, NA))
+s[7] <- 1e-12
+s
+format(s)
+s[["SD"]] <- 0.25
+format(s)
+s <- summary(c(1, NA))
+s[7] <- NaN
+format(s)
+s[7] <- NA
+format(s)
+format(summary(c(NA_real_, NA)), nsmall = 3)
+#-- stats-sum-own-table-format-refused
+format.table <- function(x, ...) rep("mine", length(x))
+print(summary(c(1, NA)))
+#-- stats-sum-own-table-frame-refused
+format.table <- function(x, ...) rep("mine", length(x))
+paste0("[", summary(data.frame(a = c(1.5, NA, 3))), "]")
+#-- stats-sum-own-date-print-refused
+print.summaryDefault <- function(x, ...) cat("mine\n")
+print(summary(as.Date("2001-01-01")))
+#-- stats-sum-own-date-format-refused
+format.summaryDefault <- function(x, ...) "mine"
+format(summary(as.Date("2001-01-01")))

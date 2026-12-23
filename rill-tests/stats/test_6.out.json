@@ -109,16 +109,46 @@
    "stdout": "[1] \"own\"\n"
   },
   {
-   "id": "stats-sum-rev-missing-refused",
+   "id": "stats-sum-rev",
    "status": 0,
    "stderr": "",
-   "stdout": "   Max. 3rd Qu.    Mean  Median 1st Qu.    Min. \n                                                \n"
+   "stdout": "   Max. 3rd Qu.    Mean  Median 1st Qu.    Min. \n                                                \n     Mode     Class    Length \ncharacter character         2 \n   NA's    TRUE   FALSE    Mode \n      1       1       1 logical \n   Length     Class      Mode \n        1 character character \n[1] \"Mode\"   \"Class\"  \"Length\"\n[1] \"character\"\n[1] 6\n"
   },
   {
-   "id": "stats-sum-rev-strings-refused",
+   "id": "stats-sum-digits",
    "status": 0,
    "stderr": "",
-   "stdout": "     Mode     Class    Length \ncharacter character         2 \n"
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n \"0.00\"  \"0.25\"  \"0.50\"  \"0.50\"  \"0.75\"  \"1.00\" \n     Min.   1st Qu.    Median      Mean   3rd Qu.      Max. \n\"1.0e-07\" \"2.5e-01\" \"5.0e-01\" \"5.0e-01\" \"7.5e-01\" \"1.0e+00\" \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n  \"0.0\"   \"0.2\"   \"0.5\"   \"0.5\"   \"0.8\"   \"1.0\" \n     Min.   1st Qu.    Median      Mean   3rd Qu.      Max. \n\"0.0e+00\" \"3.6e-03\" \"7.2e-03\" \"2.3e+02\" \"3.4e+02\" \"6.8e+02\" \n     Min.   1st Qu.    Median      Mean   3rd Qu.      Max. \n\"  0.000\" \"  0.004\" \"  0.007\" \"227.169\" \"340.754\" \"681.500\" \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    \"1\"     \"2\"     \"2\"     \"2\"     \"2\"     \"3\" \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n  \"1.5\"   \"8.6\"  \"15.8\"  \"15.8\"  \"22.9\"  \"30.0\" \ninvalid value 0 for 'digits' argument \ninvalid value 23 for 'digits' argument \ninvalid value -2147483648 for 'digits' argument \nnon-numeric argument to binary operator \nnon-numeric argument to binary operator \ninvalid 'digits' \ninvalid 'type' (complex) of argument \ninvalid 'nsmall' argument \ninvalid 'width' argument \ninvalid 'trim' argument \n"
+  },
+  {
+   "id": "stats-sum-count",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.    NA's \n      1       1       1       1       1       1       0 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.    NA's \n    \"1\"     \"1\"     \"1\"     \"1\"     \"1\"     \"1\"     \"0\" \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.      SD    NA's \n \"1.00\"  \"1.00\"  \"1.00\"  \"1.00\"  \"1.00\"  \"1.00\"  \"0.25\"     \"0\" \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.    NA's \n    \"1\"     \"1\"     \"1\"     \"1\"     \"1\"     \"1\"   \"NaN\" \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.    NA's \n    \"1\"     \"1\"     \"1\"     \"1\"     \"1\"     \"1\"      NA \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.    NA's \n  \" NA\"   \" NA\"   \" NA\"   \"NaN\"   \" NA\"   \" NA\"     \"2\" \n"
+  },
+  {
+   "id": "stats-sum-own-table-format-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "                              NA's \nmine mine mine mine mine mine    1 \n"
+  },
+  {
+   "id": "stats-sum-own-table-frame-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[    :mine  ]\" \"[    :mine  ]\" \"[    :mine  ]\" \"[    :mine  ]\"\n[5] \"[    :mine  ]\" \"[    :mine  ]\" \"[NA's:1  ]\"   \n"
+  },
+  {
+   "id": "stats-sum-own-date-print-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\n"
+  },
+  {
+   "id": "stats-sum-own-date-format-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
   }
  ],
  "file": "rill-tests/stats/test_6.R",
