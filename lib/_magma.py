@@ -6600,7 +6600,7 @@ def _gen(R, i, pos=None):
 
 def _coerce(R, x, pos=None):
     try:
-        if isinstance(R, _MFFMatSpace) and R.m == R.n and _int(x):
+        if isinstance(R, _MFFMatSpace) and R.m == R.n and (_int(x) or _is_ff(x)):
             return _matrix_coerce(R, x)
         if isinstance(R, _MATRIX_SPACES) and isinstance(x, (_smat.Matrix, _MFFMat)):
             return _matrix_coerce(R, x)
@@ -7167,7 +7167,7 @@ def _str1(v, indent, col, tail):
         # Sagebrush's summary (not a Python function's repr)
         import _magma_docsearch
         return _magma_docsearch.intrinsic_text(v.__name__), False
-    if isinstance(v, _smat.Matrix) and (v.nrows() == 0 or v.ncols() == 0):
+    if isinstance(v, (_smat.Matrix, _MFFMat)) and (v.nrows() == 0 or v.ncols() == 0):
         m, n = v.nrows(), v.ncols()
         return "Matrix with %d row%s and %d column%s" % (m, "" if m == 1 else "s", n, "" if n == 1 else "s"), False  # (as Magma prints one)
     if isinstance(v, _smat.Matrix) and indent:
@@ -7584,6 +7584,8 @@ def _format_line(vals):
                 out += " " if len(out) - (out.rfind("\n") + 1) < WIDTH else ""
             else:
                 out += "\n"
+            if isinstance(vals[k - 1], (_smat.Matrix, _MFFMat)) and isinstance(v, _MSubspace):
+                out += "\n"  # IsConsistent separates the solution and its kernel
             if getattr(v, "_magma_block", False) and _atomic(vals[k - 1]):
                 out += "\n"  # a group starts on its own line
         col = len(out) - (out.rfind("\n") + 1)
@@ -10132,7 +10134,7 @@ def _ffp_eval(f, x, where):
         # matrix, including for the zero polynomial. Admit all products
         # before the first one, starting with a scalar multiplication.
         n, d = x.nrows(), f.p.degree()
-        _ffm_admit(n * n + max(d - 1, 0) * n ** 3, x.F, "evaluation", where)
+        _matrix_admit(n * n + max(d - 1, 0) * n ** 3, x.F, "evaluation", where)
         cs = f.p._c
         if d < 1:
             return _ffm_like(x, cs[0] if cs else 0)
@@ -11211,6 +11213,8 @@ _CALL_POS_NAMES = frozenset((
     "NthPrime PrimesInInterval PrimesUpTo "
     "Index Normalise Normalize Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization "
     "Stabiliser Stabilizer Submatrix Subsets Sym Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation Determinant Factorization Factorisation Matrix Divisors "
+    "IdentityMatrix ZeroMatrix ScalarMatrix DiagonalMatrix MatrixRing MatrixAlgebra HorizontalJoin VerticalJoin "
+    "DirectSum InsertBlock BlockMatrix IsSymmetric Minors Adjoint NullspaceMatrix IsConsistent "
     "ModularSymbols Newforms Polynomial PolynomialRing RSpace DihedralGroup Evaluate NumberField"
     " MaximalOrder Signature IntegralBasis ClassNumber ClassGroup UnitGroup Regulator UnitRank Decomposition").split())
 _CALLPOS = []
@@ -14912,16 +14916,8 @@ def _solution(A, w):
 @_signature("Submatrix", "Mtrx", "RngIntElt", "RngIntElt", "RngIntElt", "RngIntElt", ret="Mtrx")
 def _submatrix(A, i, j, p, q):
     """The p by q submatrix of A whose top left entry is A[i][j]."""
-    m, n = A.nrows(), A.ncols()
-    for k, (v, lo, hi) in enumerate([(i, 1, m + 1), (j, 1, n + 1)], 2):
-        if not lo <= v <= hi:
-            raise _arg_error("Submatrix", "Argument %d (%d) should be in the range [%d .. %d]" % (k, v, lo, hi))
-    for k, (v, hi) in enumerate([(p, m - i + 1), (q, n - j + 1)], 4):
-        if not 0 <= v <= hi:
-            raise _arg_error("Submatrix", "Argument %d (%d) should be in the range [0 .. %d]" % (k, v, hi))
-    if p == 0 or q == 0:
-        raise MagmaError("Submatrix with no rows or no columns is not supported yet", "'Submatrix'")
-    return _MMatrix(A._base, [r[j - 1:j - 1 + q] for r in A._rows[i - 1:i - 1 + p]])
+    import _magma_matrix
+    return _magma_matrix._submatrix(A, i, j, p, q)
 
 
 def _mmat(M):
@@ -15101,18 +15097,23 @@ def Matrix(*args):
 
 # ------------------------------------------------------------------ matrices over finite fields
 
-# The work one operation on matrices over a finite field may take, in
-# products of entries (one over an extension field counting as
+# The work one matrix operation may take, in products of entries
+# (one over an extension field counting as
 # _FFPOLY_EXT of them), admitted before it starts: a product's m n p, an
 # elimination's (Determinant, Rank, an inverse) n^3, a power's n^3 for each
 # squaring and multiplication.
-_FFMAT_WORK = 2 * 10 ** 6
+_MATRIX_WORK = 2 * 10 ** 6
 
 
-def _ffm_admit(work, F, what, where):
-    if work * (1 if F.n == 1 else _FFPOLY_EXT) > _FFMAT_WORK:
-        raise MagmaError("%s of matrices over a finite field of more than %d entry products is not supported yet"
-                         % (what, _FFMAT_WORK), where, True)
+def _matrix_admit(work, base, what, where):
+    finite = isinstance(base, _MFinField)
+    if finite and base.n != 1:
+        work *= _FFPOLY_EXT
+    if work > _MATRIX_WORK:
+        if finite:
+            raise MagmaError("%s of matrices over a finite field of more than %d entry products is not supported yet"
+                             % (what, _MATRIX_WORK), where, True)
+        raise MagmaError("%s exceeds the matrix work limit of %d entry products" % (what, _MATRIX_WORK), where, True)
 
 
 class _MFFMatSpace:
@@ -15148,12 +15149,12 @@ def _matrix_space_data(s):
     return s.base_ring(), s.nrows(), s.ncols()
 
 
-def _matrix_scalar(base, m, n, x):
+def _matrix_scalar(base, m, n, x, paid=None, where="'!'"):
     """The diagonal entry for a scalar in this space, or None."""
     if m != n:
         return None
     if isinstance(base, _MFinField):
-        return _ffm_scalar(base, x)
+        return _ff_into(base, x, paid, where) if _ff_scalar(x) else None
     return x if _matrix_fits(_QQ if base is _sa.QQ else _ZZ, x) else None
 
 
@@ -15197,6 +15198,63 @@ def _matrix_coerce(s, x):
         raise MagmaError("Illegal coercion", "'!'")
     cls = _MModMat if isinstance(s, _MModSpace) else _MMatrix
     return cls(base, x._rows, n)
+
+
+# ------------------------------------------------------------------ matrix constructors and blocks
+
+def MatrixRing(R, n):
+    import _magma_matrix
+    return _magma_matrix.MatrixRing(R, n)
+
+
+def MatrixAlgebra(R, n):
+    import _magma_matrix
+    return _magma_matrix.MatrixAlgebra(R, n)
+
+
+def IdentityMatrix(R, n=None):
+    import _magma_matrix
+    return _magma_matrix.IdentityMatrix(R, n)
+
+
+def ScalarMatrix(R, n, c=None):
+    import _magma_matrix
+    return _magma_matrix.ScalarMatrix(R, n, c)
+
+
+def ZeroMatrix(R, m=None, n=None):
+    import _magma_matrix
+    return _magma_matrix.ZeroMatrix(R, m, n)
+
+
+def DiagonalMatrix(R, Q=None):
+    import _magma_matrix
+    return _magma_matrix.DiagonalMatrix(R, Q)
+
+
+def BlockMatrix(m, n, Q):
+    import _magma_matrix
+    return _magma_matrix.BlockMatrix(m, n, Q)
+
+
+def HorizontalJoin(A, B):
+    import _magma_matrix
+    return _magma_matrix.HorizontalJoin(A, B)
+
+
+def VerticalJoin(A, B):
+    import _magma_matrix
+    return _magma_matrix.VerticalJoin(A, B)
+
+
+def DirectSum(A, B):
+    import _magma_matrix
+    return _magma_matrix.DirectSum(A, B)
+
+
+def InsertBlock(A, B, i, j):
+    import _magma_matrix
+    return _magma_matrix.InsertBlock(A, B, i, j)
 
 
 class _MFFVecSpace:
@@ -15462,7 +15520,7 @@ def _vector_subspace(V, gens, pos):
     gens = [g for g in gens if any(x != 0 for x in g.v)]
     if isinstance(V, _MSubspace):
         check = [g for g in gens if _space_of(g) is not V]
-        _ffm_admit(len(check) * V.d * V.n, A.F, "sub< ... >", "sub< ... >")
+        _matrix_admit(len(check) * V.d * V.n, A.F, "sub< ... >", "sub< ... >")
         if any(not V._reduce(g.v) for g in check):
             raise MagmaError("sub< ... > with generators outside the given space is not supported yet", "sub< ... >", True, pos)
     rows = []
@@ -15821,7 +15879,7 @@ def _ffmat_op(o, a, b, pos):
         if isinstance(a, _MFFVec) and isinstance(b, _MFFVec):
             return _ffv(a.F, [s + t if o == "+" else s - t for s, t in zip(a.v, b.v)], _space_of(a, b))
         if isinstance(a, _MFFVec) and isinstance(b, _MFFMat):
-            _ffm_admit(len(a.v) * b.ncols(), a.F, "a product", "'*'")
+            _matrix_admit(len(a.v) * b.ncols(), a.F, "a product", "'*'")
             rows = b.M._rows
             z = a.F.K(0)
             return _MFFVec(a.F, [sum((a.v[i] * rows[i][j] for i in range(len(a.v))), z) for j in range(b.ncols())])
@@ -15833,7 +15891,7 @@ def _ffmat_op(o, a, b, pos):
     if o == "^":
         n, e = x.nrows(), b
         steps = 2 * max(abs(e), 1).bit_length()
-        _ffm_admit(n ** 3 * (steps + (1 if e < 0 else 0)), F, "a power", "'^'")
+        _matrix_admit(n ** 3 * (steps + (1 if e < 0 else 0)), F, "a power", "'^'")
         if e < 0:
             try:
                 return _MFFMat(F, x.M.inverse() ** (-e))
@@ -15846,7 +15904,7 @@ def _ffmat_op(o, a, b, pos):
             # binary route's memory admission, its refusal the memory
             # guards' error; the loop's work admitted otherwise)
             if _sffmat._mul_bin(a.M._base, a.nrows(), a.ncols(), b.ncols()) is None:
-                _ffm_admit(a.nrows() * a.ncols() * b.ncols(), F, "a product", "'*'")
+                _matrix_admit(a.nrows() * a.ncols() * b.ncols(), F, "a product", "'*'")
             if a.nrows() == b.ncols() and (a.nrows() != a.ncols() or b.nrows() != b.ncols()):
                 # (Magma's is a square matrix of a KMatrixSpace, ModMatFldElt,
                 # not of the matrix algebra: not modelled over a finite
@@ -15935,7 +15993,7 @@ def _ffm_elim(A, name):
     prime field the engine's (lib/_sage_ffmat.py: nmod_charpoly up to its
     dimension, else the binary nmod_echelon under its memory admission,
     whose refusal is the memory guards' error), so the Python loops' work
-    bound _FFMAT_WORK applies to the rest."""
+    bound _MATRIX_WORK applies to the rest."""
     n, m = A.nrows(), A.ncols()
     base = A.M._base
     if name == "CharacteristicPolynomial":
@@ -15943,7 +16001,7 @@ def _ffm_elim(A, name):
             return
     elif _sffmat._ech_bin(base, n, m) is not None:
         return
-    _ffm_admit(n * m * min(n, m), A.F, name, "'%s'" % name)
+    _matrix_admit(n * m * min(n, m), A.F, name, "'%s'" % name)
 
 
 # ------------------------------------------------------------------ finite fields' structures at intrinsics
@@ -16055,6 +16113,8 @@ _P1 = lambda a: len(a) == 1 and isinstance(a[0], _MFFPoly)
 # (a vector given where a matrix goes: Magma reads it as a matrix of one
 # row, Determinant(A[1]) is "not square", not modelled: refused in words)
 _M1 = lambda a: (len(a) == 1 and isinstance(a[0], _MFFMat)) or (None if any(isinstance(x, _MFFVec) for x in a) else False)
+# Let the block and system operations diagnose different coefficient rings.
+_M2 = lambda a: (len(a) == 2 and all(isinstance(x, (_smat.Matrix, _MFFMat)) for x in a)) or None
 # Each intrinsic taught these structures, with what it takes: True if the
 # arguments are of a signature it has, False if Magma has none for them
 # ("Bad argument types"), None if Magma has one Sagebrush doesn't (refused
@@ -16072,6 +16132,12 @@ _FF_SIGS = {
     "Integral": _P1,  # (refused in Magma's words: the characteristic is not 0)
     "Evaluate": lambda a: (len(a) == 2 and isinstance(a[0], _MFFPoly) and (isinstance(a[1], (_MFFPoly, _MFFMat)) or _held(1) is None)) or None,
     "Matrix": _ff_matrix_sig,
+    "IsSymmetric": _M1, "Adjoint": _M1, "NullspaceMatrix": _M1,
+    "Submatrix": lambda a: len(a) == 5 and isinstance(a[0], _MFFMat),
+    "Minors": lambda a: len(a) == 2 and isinstance(a[0], _MFFMat),
+    "BlockMatrix": lambda a: len(a) == 3 and isinstance(a[2], MSeq) and isinstance(_held(2), _MFFMat),
+    "HorizontalJoin": _M2, "VerticalJoin": _M2, "DirectSum": _M2, "IsConsistent": _M2,
+    "InsertBlock": lambda a: len(a) == 4 and _M2(a[:2]),
     "Roots": lambda a: (1 <= len(a) <= 2 and isinstance(a[0], _MFFPoly) and (len(a) == 1 or _held(1) is None)) or None,
     "Quotrem": _ff_poly_or_scalars, "Resultant": lambda a: len(a) == 2 and _ff_poly_or_scalars(a),
     # (of a matrix, or of a sequence of them, Magma has these: refused in words)
@@ -16184,6 +16250,32 @@ def Kernel(A):
 
 
 NullSpace = Nullspace = Kernel
+
+
+def IsSymmetric(A):
+    import _magma_matrix
+    return _magma_matrix.IsSymmetric(A)
+
+
+def Minors(A, k):
+    import _magma_matrix
+    return _magma_matrix.Minors(A, k)
+
+
+def Adjoint(A):
+    import _magma_matrix
+    return _magma_matrix.Adjoint(A)
+
+
+def NullspaceMatrix(A):
+    import _magma_matrix
+    return _magma_matrix.NullspaceMatrix(A)
+
+
+def IsConsistent(A, B):
+    """Solve X A = B. The third return value is the left kernel of A."""
+    import _magma_matrix
+    return _magma_matrix.IsConsistent(A, B)
 
 
 def _echelon_t_refused():
