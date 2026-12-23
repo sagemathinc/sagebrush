@@ -172,12 +172,13 @@ class _Layout:
     where what follows it does. show(s, em, face) is one piece, its width and
     how far its letters lean at their middle, for each em of their height; face
     its (font-weight, font-family, font-style); skip(em, x) is a piece that
-    moves on by x."""
+    moves on by x. loose(s) is by how much, in em, s may be wider than show
+    says: a place is that much further on, so that it is past what's before it."""
 
-    def __init__(self, e, size, show, skip=lambda em, x: ""):
+    def __init__(self, e, size, show, skip=lambda em, x: "", loose=lambda s: 0):
         self.out, self.marks, self.places = [], [], []
-        self.show, self.skip = show, skip
-        self.width = self.rise = self.lean = 0
+        self.show, self.skip, self.loose = show, skip, loose
+        self.width = self.rise = self.lean = self.slack = 0  # (slack: loose's, since the last place)
         self.top = -math.inf
         self.first = None  # where the letters of the span at hand start, and end: the room beside them left out
         self.last = 0
@@ -186,6 +187,7 @@ class _Layout:
     def put(self, text, em, face):
         ops, w, slant = self.show(text, em, face)
         self.out.append(ops)
+        self.slack += self.loose(text) * em
         if w:
             if self.first is None:
                 self.first = self.width
@@ -196,8 +198,14 @@ class _Layout:
             self.top = max(self.top, self.rise + high)
             self.lean = slant
 
+    def take_slack(self):
+        self.width += self.slack
+        self.slack = 0
+
     def span(self, node, em, face):
         shape = node.get("data-over")
+        if shape:
+            self.take_slack()
         begin, piece, mark, place = self.width, len(self.out), len(self.marks), len(self.places)
         above, self.top, before, self.first = self.top, -math.inf, self.first, None
         if shape:
@@ -219,6 +227,7 @@ class _Layout:
         if shape:
             if self.first is not None and self.top > -math.inf:
                 self.over(shape, node.get("data-wide"), em, begin, piece, mark, place)
+            self.take_slack()
             self.places[place][1] = self.width
         self.top = max(self.top, above)
         if before is not None:
@@ -320,6 +329,14 @@ def _measure(s, em, face):
     return "", sum(map(one, s)) * em / 1000, 0.106 if style == "italic" else 0
 
 
+def _loose(s):
+    """By how much, in em, s may be wider than _measure says. Letters are as
+    wide in each font like Helvetica, but many signs are not: a sum is 0.72 em
+    wide in Arial and 1 in Nimbus Sans, which Linux has for Helvetica."""
+    return sum(max(0, (780 if c < "\u2190" else 722 if c in "∣∥" else 1000) - 1000 * _measure(c, 1, ("", "", ""))[1])
+               for c in s if "\u2100" <= c < "\u2c00" and c not in "ℏ←↑→↓−√∂∞∫≈≠≡≤≥⋯⟨⟩⌈⌉⌊⌋") / 1000
+
+
 def draw_marks(svg):
     """SVG drawing with the marks over its labels' letters (\\bar, \\hat) as
     shapes, as Sage's are: a renderer draws neither every text-decoration nor
@@ -339,7 +356,7 @@ def draw_marks(svg):
             return text
         e = fromstring(text)
         size = float(e.get("font-size", sizes[-1]))
-        t = _Layout(e, size, _measure)
+        t = _Layout(e, size, _measure, loose=_loose)
         x, y = _origin(e, size, t.width, {k: float(v[:-2]) for k, v in _BASELINES.items()})
         # Painted and turned as the label is. (The PNG and PDF writers skip
         # these shapes and draw the marks over their own fonts' letters.)

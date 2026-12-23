@@ -347,6 +347,38 @@ test("an SVG's marked letters are placed where their mark is", () => {
   assert.doesNotMatch(svgs[4], /<tspan x=|data-anchor=|data-x=/);
 });
 
+test("an SVG's marked letters start past the text before them", () => {
+  // Linux often has Nimbus Sans for Helvetica: its sum, product and "in" are 1 em wide, Arial's sum 0.72.
+  const narrow: Record<string, number> = { i: 0.222, n: 0.556, 1: 0.556, "=": 0.584, " ": 0.278, "\u2004": 0.333, x: 0.5, A: 0.667, "\u200b": 0 };
+  const fonts = [{ ...narrow, "∑": 0.996, "∏": 0.996, "∈": 1 }, { ...narrow, "∑": 0.713, "∏": 0.823, "∈": 0.725 }];
+  const labels = ["\\sum_i\\bar{x}_i", "\\sum_{i=1}^n\\dot{x}_i", "\\prod_i\\hat{x}", "\\bar{x}\\in\\bar{A}", "\\overline{\\sum x}\\,n"];
+  const svgs = execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), "--sage", "-c",
+    labels.map(s => `print(text(r"$${s}$", (0, 0), fontsize=36, axes=False)._sagebrush_svg_())`).join("\n")], { encoding: "utf8" }).trim().split("\n");
+  assert.equal(svgs.length, labels.length);
+  const em = 50;
+  svgs.forEach((svg, n) => fonts.forEach((font, f) => {
+    const [, start, body] = /<text [^>]*? x="([^"]*)" text-anchor="start"[^>]*>(.*?)<\/text>/.exec(svg)!;
+    let at = Number(start), placed = 0;
+    const sizes = [em];
+    for (const [piece, tag] of body.matchAll(/<(\/?tspan)[^>]*>|[^<]+/g)) {
+      if (tag === "/tspan") sizes.pop();
+      else if (tag) {
+        sizes.push(sizes[sizes.length - 1] * Number(/ font-size="(\d+)%"/.exec(piece)?.[1] ?? 100) / 100);
+        const x = / x="([^"]*)"/.exec(piece);
+        if (!x) continue;
+        placed++;
+        assert.ok(Number(x[1]) > at - 0.02 * em, `${labels[n]}, font ${f}: a place at ${x[1]}, the text before it ends at ${at}`);
+        assert.ok(Number(x[1]) < at + 0.4 * em, `${labels[n]}, font ${f}: a place at ${x[1]}, far from the text before it, which ends at ${at}`);
+        at = Number(x[1]);
+      } else for (const c of piece.replace(/\u2009/g, "")) {
+        assert.ok(c in font, `${labels[n]}: no width for ${JSON.stringify(c)}`);
+        at += font[c as keyof typeof font] * sizes[sizes.length - 1];
+      }
+    }
+    assert.ok(placed > 0);
+  }));
+});
+
 test("a PDF draws a label's accents", () => {
   const marks = (pdf: string) => [...pdf.matchAll(/ET\n((?:[-\d. ]+ [mlc]\n|h\n)+)f\n/g)].flatMap(m => boxes(m[1].split("h\n").slice(0, -1)));
   const [dot, capital, two, wide] = drawings(...["\\dot{x}", "\\dot{X}", "\\hat{\\ddot{x}}", "\\widehat{xyz}"].map(s => `text(r"$${s}$", (0, 0), fontsize=36)`)).map(marks);
