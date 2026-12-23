@@ -4,7 +4,8 @@ QRPM book corpus uses (norm, t, f, chi2, cauchy, levy and binom), as SciPy
 the support's ends and nan for an invalid parameter.  The statistics
 functions (skew, kurtosis, pearsonr, spearmanr, linregress, rankdata,
 ttest_ind, levene, bartlett, fligner, fisher_exact, jarque_bera, describe,
-zscore, iqr, sem, kendalltau) are lib/_scipy_stats_py.py's,
+zscore, iqr, sem, kendalltau, tests of normality, Kolmogorov-Smirnov
+tests and multiscale graph correlation) are lib/_scipy_stats_py.py's,
 a chunk of its own, imported at the first call of one of them.  (Under CPython, use SciPy
 itself.)
 
@@ -29,7 +30,9 @@ __all__ = ["norm", "t", "f", "chi2", "cauchy", "levy", "binom",
            "rv_continuous", "rv_discrete", "rv_frozen", "levy_stable", "genextreme", "genpareto",
            "skew", "kurtosis", "pearsonr", "spearmanr", "linregress", "rankdata", "ttest_ind", "levene", "bartlett",
            "fligner", "fisher_exact", "jarque_bera", "describe", "zscore", "iqr", "sem", "kendalltau", "bootstrap", "BootstrapResult",
-           "DegenerateDataWarning", "gaussian_kde"]
+           "DegenerateDataWarning", "skewtest", "kurtosistest", "normaltest", "shapiro", "anderson",
+           "ks_1samp", "ks_2samp", "kstest", "kstwo", "kstwobign", "multiscale_graphcorr",
+           "gaussian_kde"]
 
 _NAN = float("nan")
 _INF = float("inf")
@@ -496,12 +499,21 @@ class t_gen(rv_continuous):
     def _tail(self, z, df):
         # (P(T > |z|): the one-sided tail)
         z2 = z * z
-        near = z2 < df
+        # At df=2, I_x(1, 1/2) = 1 - sqrt(1-x). Use expm1 as in
+        # stdtr, retaining the last bits that decide ties in KS tests.
+        two = df == 2
+        near = (z2 < df) & ~two
         w = np.empty(z.shape)
+        if np.any(two):
+            v = z2[two]
+            x = 2 / (2 + v)
+            with np.errstate(divide="ignore", invalid="ignore"):
+                u = np.where(v < 1, v / (2 + v), 1 - x)
+                w[two] = -0.5 * np.expm1(0.5 * np.where(x < 0.5, np.log1p(-x), np.log(u)))
         if np.any(near):
             u = z2[near] / (df[near] + z2[near])
             w[near] = 0.5 * _sc.betaincc(0.5, df[near] / 2, u)
-        far = ~near
+        far = ~(near | two)
         if np.any(far):
             v = df[far] / (df[far] + z2[far])
             w[far] = 0.5 * _sc.betainc(df[far] / 2, 0.5, v)
@@ -1065,7 +1077,7 @@ class cauchy_gen(rv_continuous):
             return np.where(az < 1e150, -np.log(np.pi) - np.log1p(z * z), -np.log(np.pi) - 2 * np.log(az))
 
     def _cdf(self, z):
-        return np.where(z < -1, np.arctan(-1.0 / z) / np.pi, 0.5 + np.arctan(z) / np.pi)
+        return np.arctan2(1., -z) / np.pi
 
     def _sf(self, z):
         return self._cdf(-z)
@@ -1452,6 +1464,52 @@ class binom_gen(rv_discrete):
 binom = binom_gen()
 
 
+# ------------------------------------------------------------------ two-sided Kolmogorov-Smirnov
+
+class _KSTwo(rv_continuous):
+    name = "kstwo"
+    shapes = ("n",)
+
+    def _argcheck(self, n):
+        return np.isfinite(n) & (n >= 1) & (n == np.floor(n))
+
+    def _support(self, n):
+        return 0.5/n, 1.
+
+    def _cdf(self, z, *args):
+        return _py("_ks_dist")("cdf", z, *args)
+
+    def _sf(self, z, *args):
+        return _py("_ks_dist")("sf", z, *args)
+
+    def _pdf(self, z, *args):
+        return _py("_ks_dist")("pdf", z, *args)
+
+    def _ppf(self, q, *args):
+        return _py("_ks_dist")("ppf", q, *args)
+
+    def _isf(self, q, *args):
+        return _py("_ks_dist")("isf", q, *args)
+
+    def _stats(self, *args):
+        raise NotImplementedError("scipy.stats.%s.stats is not supported in Sagebrush" % self.name)
+
+
+class _KSTwoBigN(_KSTwo):
+    name = "kstwobign"
+    shapes = ()
+
+    def _argcheck(self):
+        return True
+
+    def _support(self):
+        return 0., _INF
+
+
+kstwo = _KSTwo()
+kstwobign = _KSTwoBigN()
+
+
 # ------------------------------------------------------------------ not in Sagebrush yet
 
 class _NotYet:
@@ -1810,6 +1868,15 @@ iqr = _py("iqr")
 sem = _py("sem")
 kendalltau = _py("kendalltau")
 bootstrap = _py("bootstrap")
+skewtest = _py("skewtest")
+kurtosistest = _py("kurtosistest")
+normaltest = _py("normaltest")
+shapiro = _py("shapiro")
+anderson = _py("anderson")
+ks_1samp = _py("ks_1samp")
+ks_2samp = _py("ks_2samp")
+kstest = _py("kstest")
+multiscale_graphcorr = _py("multiscale_graphcorr")
 
 
 def __getattr__(name):
