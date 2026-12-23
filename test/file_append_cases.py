@@ -756,3 +756,11 @@ for enc, cases in (("utf-8", (("'one\\r' + 9000 x + '\\r\\n', readlines(1024)", 
                                 ("'ab\\r' + '\u00e9' * 5000 + '\\n', read(3)", "ab\r" + "\u00e9" * 5000 + "\n", "3", 8192))),):
     for label, text, ops, k in cases:
         show("append a+ %s, a missing file: %s, truncate(): keeps at least CPython's bytes" % (enc, label), lambda: keeps_cpython(enc, text, ops, k))
+# (no bytes written: an unbuffered appender's position stays, so its truncate cuts there)
+def writes_nothing_unbuffered():
+    p = seeded("nothing")
+    with open(p, "ab", buffering=0) as f:
+        f.seek(1)
+        r = f.write(b""), f.tell(), f.truncate(), f.write(b"z"), f.tell()
+    return r, got(p)
+show("append ab, buffering=0: seek(1), write(b''), truncate(), write(b'z')", writes_nothing_unbuffered)

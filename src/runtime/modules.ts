@@ -2752,6 +2752,9 @@ newBuiltinModule("_fs", (m) => {
       // refuse. A browser's has no links)
       const path = lent ? null : typeof p !== "string" ? (p[0] === 47 ? p : B.concat([B.from(cwd() + "/"), p])) : p.startsWith("/") || p === "" ? p : cwd() + "/" + p;
       if (shim && !lent && fs.existsSync(path) && fs.statSync(path).isDirectory()) throw Object.assign(new Error("EISDIR"), { code: "EISDIR", errno: -21 });
+      // (an append changes nothing at the open, so a browser's file the document may not change is refused here, as
+      // CPython's open is, not at a write that a dropped file never makes)
+      if (shim && !lent && k === "a" && fs.existsSync(path)) fs.accessSync(path, 2);
       const fd: number = lent ? p : openHeld(path, flags);
       if (shim && !lent) fs.holdFd(fd);
       let st: any = null;
@@ -2806,6 +2809,8 @@ newBuiltinModule("_fs", (m) => {
   };
   op("hwrite", (f, data: any) => {
     const b = O.bufferOf(data)!, c = f.at;
+    // (no bytes: an appender's position stays too)
+    if (b.length === 0) return 0;
     if (shim) return fs.writeSync(f.fd, b), b.length;
     const n = put(f, b, c === null || c.append || f.seq ? null : c.pos);
     if (c !== null) c.pos = c.append ? fs.fstatSync(f.fd).size : f.key === null ? 0 : c.pos + n;
