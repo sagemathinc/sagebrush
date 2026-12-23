@@ -2700,7 +2700,12 @@ def _arc_points(eta1, eta2, per=8):
 
 def _rc_margins(opts):
     """an Axes' margins as rcParams' axes.xmargin and axes.ymargin give them when it is made or cleared (as
-    matplotlib's Axes.clear reads them), recorded only where they differ from the default 0.05"""
+    matplotlib's Axes.clear reads them), recorded only where they differ from the default 0.05; its labels' distance
+    likewise, axes.labelpad"""
+    pad = rcParams._given("axes.labelpad")
+    if pad is not None:
+        for a in ("x", "y"):
+            opts["_%slabelpad" % a], opts[a + "label_pad"] = float(pad), (float(pad) - 4) * PT
     for a in ("x", "y"):
         m = rcParams.get("axes.%smargin" % a, 0.05)
         if m is not None and float(m) != 0.05:
@@ -6847,6 +6852,9 @@ class Axes:
         heavy, weight = _weight_arg(fontdict, kw, update=False)
         weight = weight if heavy else _font_weight(rcParams["axes.titleweight"])
         t._ha, t._va, t._size, t._weight = loc, "baseline", pt, weight
+        tc = rcParams._given("axes.titlecolor")
+        if tc not in (None, "auto") and to_color(tc) != self._style.get("title_color"):
+            t._color, t._page_color = tc, False  # (set after the Axes was made)
         for d in (fontdict, {k: v for k, v in kw.items() if k not in ("pad", "y")}):
             if isinstance(d, dict):
                 _set_props(t, d, "Text.set() got an unexpected keyword argument %r", box_last=d is fontdict)

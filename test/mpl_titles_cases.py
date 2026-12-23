@@ -97,6 +97,27 @@ case("suptitle changed", lambda f, ax: change(f.suptitle("Hxg"), color="red", po
 case("text changed", lambda f, ax: change(ax.text(.4, .5, "Hxg"), alpha=.5, color="red", visible=True))
 case("label cleared", lambda f, ax: (ax.set_xlabel("Hxg", color="red", rotation=20), ax.cla(), ax.set_xlabel("Hxg")))
 case("math", lambda f, ax: (ax.set_xlabel("$x^2$", color="red"), ax.set_title(r"$\alpha$", loc="right")))
+case("suptitle, two lines", lambda f, ax: f.suptitle("two\nlines", color="red"))
+def rc(name, d, fn):
+    def make(on):
+        with plt.rc_context(d):
+            f = plt.figure(figsize=(4, 4), dpi=100); ax = f.add_axes([.2, .2, .6, .6])
+        if on:
+            fn(ax)
+        return f
+    print("rc", name, ink(make, "rc " + name))
+rc("labelpad", {"axes.labelpad": 20}, lambda ax: ax.set_xlabel("Hxg"))
+rc("labelpad, own", {"axes.labelpad": 20}, lambda ax: ax.set_xlabel("Hxg", labelpad=4))
+rc("labelpad, y", {"axes.labelpad": 20}, lambda ax: ax.set_ylabel("Hxg"))
+rc("labelpad, cleared", {"axes.labelpad": 20}, lambda ax: (ax.cla(), ax.set_xlabel("Hxg")))
+rc("label color", {"axes.labelcolor": "red"}, lambda ax: ax.set_xlabel("Hxg", labelpad=20))
+rc("title location", {"axes.titlelocation": "right"}, lambda ax: ax.set_title("Hxg"))
+def later(ax):
+    with plt.rc_context({"axes.titlecolor": "red", "axes.titlelocation": "left"}):
+        ax.set_title("Hxg")
+rc("title color set later", {}, later)
+with plt.rc_context({"axes.labelpad": 20}):
+    print("bar, rc labelpad", ink(bar("horizontal"), "horizontal"))
 f, ax = plt.subplots(); t = ax.set_title("A", color="red", loc="left")
 print(t.get_color(), t.get_position(), t.get_ha(), t.get_rotation(), t.get_alpha(), t.get_style())
 change(t, color="blue", x=.3, style="italic"); print(t.get_position(), t.get_color(), t.get_style())

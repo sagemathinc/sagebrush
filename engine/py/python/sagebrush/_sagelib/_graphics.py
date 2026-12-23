@@ -4196,14 +4196,13 @@ def render_frame(panels, width=640, height=480, title=None, markup=None, title_s
             hosts[id(panel)] = len(descs)
             descs.append(d)
     if title:
-        # (title_own: pyplot's figure title with a place, color, turn or box of its own)
-        # (over the plots, as matplotlib's)
+        # (title_own: pyplot's figure title with a place, color, turn or box of its own; over the plots, as matplotlib's)
         if title_own:
             body.append(title_own.svg(width, height, title_y))
         else:
             body.insert(0, '<text x="%s" y="%s" text-anchor="middle" font-size="%s"%s>%s</text>' % (
-            _fmt(width / 2), _fmt(title_y), _fmt(title_size), "" if title_weight == "normal" else ' font-weight="%s"' % title_weight,
-            markup.svg(title, title_size) if markup else _rich(title, title_weight == "bold")))
+                _fmt(width / 2), _fmt(title_y), _fmt(title_size), "" if title_weight == "normal" else ' font-weight="%s"' % title_weight,
+                markup.svg(title, title_size) if markup else _rich(title, title_weight == "bold")))
     kind = "Plot" if len(descs) == 1 else "Figure with %d plots" % len(descs)
     desc = kind + (' "%s"' % (markup.plain(title) if markup else title) if title else "") + ": " + " | ".join(descs)
     body = "".join(body)

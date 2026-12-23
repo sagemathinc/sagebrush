@@ -184,6 +184,15 @@ suptitle changed [184, 200, 216, 217] #ff0000 #ff0000
 text changed [177, 190, 203, 203] #ff7f7f #ff7f7f
 label cleared [187, 349, 213, 363] #000000 #000000
 math [192, 61, 320, 362] #000000 #000000
+suptitle, two lines [181, 10, 219, 43] #ff0000 #ff0000
+rc labelpad [187, 372, 213, 385] #000000 #000000
+rc labelpad, own [187, 349, 213, 363] #000000 #000000
+rc labelpad, y [7, 187, 20, 213] #000000 #000000
+rc labelpad, cleared [187, 349, 213, 363] #000000 #000000
+rc label color [187, 372, 213, 385] #ff0000 #ff0000
+rc title location [184, 59, 216, 76] #000000 #000000
+rc title color set later [81, 59, 113, 76] #ff0000 #ff0000
+bar, rc labelpad [187, 252, 213, 265] #000000 #000000
 red (0.0, 1.0) left 0.0 None normal
 (0.3, 1.0) blue italic
 0.0 (0, 0.5)

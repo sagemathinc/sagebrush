@@ -186,7 +186,8 @@ class Colorbar:
                 # above it where an x label above is drawn, #4881)
                 self._label_shift = 0 if cax._opts.get("xaxis_side") == "top" else _CB_XLABEL_SHIFT
                 cax._opts.update({"xmin": lo, "xmax": hi, "ymin": 0.0, "ymax": 1.0, "margins": 0, "yticks": [],
-                                  "_colorbar": True, "xlabel_pad": self._label_shift})
+                                  "_colorbar": True,
+                                  "xlabel_pad": self._label_shift + (float(cax._opts.get("_xlabelpad", 4)) - 4) * PT})
             else:
                 cax._opts.update({"xmin": 0.0, "xmax": 1.0, "ymin": lo, "ymax": hi, "margins": 0, "xticks": [],
                                   "yaxis_side": "right", "_colorbar": True})

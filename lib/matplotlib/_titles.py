@@ -1,6 +1,6 @@
 """An Axes' titles and axis labels drawn with the properties their Texts have beyond the string, size and weight: their
-place (loc, x, y, pad, labelpad), color, alpha, rotation, style and box, as matplotlib places and draws them. Loaded when
-an Axes has such a Text."""
+place (loc, x, y, pad, labelpad), color, alpha, rotation, style and box, as matplotlib places and draws them. Loaded with
+an Axes' first title or label."""
 
 import math
 
@@ -117,7 +117,7 @@ class figure_title:
 
     def svg(self, width, height, base):
         t = self.text
-        usual = (t._y, t._va, t._rotation) == (0.98, "top", 0)
+        usual = (t._y, t._va, t._rotation) == (0.98, "top", 0) and "\n" not in self.string
         return _text_svg(t, self.string, t._x * width, base if usual else (1 - t._y) * height, None,
                          "baseline" if usual else t._va, t._mode)
 
