@@ -47,6 +47,7 @@ import { codeDigest, runnableOf, mayRun, approve, allowOnce, forget, wasStopped,
 import type { DocEntry } from "../docsearch";
 import { BoardCodes } from "./codes";
 import { overCap, sameOutputs } from "./preview";
+import { REFUSED_SHOWN } from "./refused";
 import { sizeOf, type CachedOutputs, type OutputCache } from "./outcache";
 import { PixelBudget } from "../image-size";
 import { loadRemotePicture } from "../safe-html";
@@ -1184,6 +1185,8 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   // (fonts that came after notes were measured, KaTeX's among them: the
   // notes measured again, or their text would overflow them)
   if (document.fonts) on(document.fonts, "loadingdone", () => { heights.clear(); relayout(); });
+  // (and a downloaded file's pictures that became a line: its note as tall as the line needs)
+  on(document, REFUSED_SHOWN, () => { heights.clear(); relayout(); });
 
   /** Show a document from the start: the whole board, or the page and step in the address (#N, #pP, #pP-N). */
   async function load(d: BoardDoc, stored = false) {

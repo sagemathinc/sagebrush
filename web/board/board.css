@@ -64,6 +64,7 @@
 /* a picture a downloaded file couldn't load: its address (refused.ts) */
 .board-refused { font-size: 13px; overflow-wrap: anywhere; }
 .board-refused.board-img { box-sizing: border-box; overflow: auto; }
+.board-item:has(.board-refused) { overflow: auto; }
 .board-item > b { display: block; margin-bottom: 4px; font-size: 15px; }
 .board-item p { margin: 0 0 6px; }
 .board-item p:last-child { margin-bottom: 0; }

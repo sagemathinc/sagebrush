@@ -88,25 +88,32 @@ const formsBoard = {
   images: { far: { w: 40, h: 40, src: "https://images.example/p.png" }, back: { w: 40, h: 40, src: "https://background.example/p.png" }, spare: { w: 40, h: 40, src: "https://spare.example/p.png" } },
   pages: [
     { intro: at_("intro"), nodes: [...Object.entries(FORMS).map(([id, text]) => ({ id, text })), { id: "detail", text: "d", detail: at_("detail") }, { id: "g", kind: "group", text: at_("group"), children: [{ id: "child", text: at_("child") }, { id: "named", image: "far" }] },
-      { id: "q", kind: "ask", input: "radio", text: at_("question"), options: [at_("option"), { value: "b", label: at_("label") }], check: "'![a](https://check.example/p.png)'", hints: [at_("hint")], result: "wrong", attempts: 1, wrongAttempts: 1 }, { id: "not", text: NOT_PICTURES }, { id: "c", code: "s = '![a](https://code.example/p.png)'" }],
+      { id: "q", kind: "ask", input: "radio", text: at_("question"), options: [at_("option"), { value: "b", label: at_("label") }], check: "'![a](https://check.example/p.png)'", hints: [at_("hint")], result: "wrong", attempts: 1, wrongAttempts: 1 },
+      { id: "own", kind: "ask", input: "text", text: "In words", answer: "$x$ " + at_("answer"), note: "$y$ " + at_("words") }, { id: "not", text: NOT_PICTURES }, { id: "c", code: "s = '![a](https://code.example/p.png)'", preview: { at: "2026-12-23T00:00:00Z", ms: 11000, total: 11000, outputs: [{ output_type: "stream", name: "stdout", text: at_("printed") }] } }],
       steps: [{ focus: "inline", say: at_("say") }] },
     { slide: { x: 0, y: 0, w: 800, h: 450 }, background: { image: "back" }, nodes: [{ id: "second", text: at_("second") }] },
   ],
 };
-const FIRST = [...Object.keys(FORMS), "detail", "group", "child", "images", "question", "option", "label", "hint"], ALL = [...FIRST, "intro", "say", "second"];
+const FIRST = [...Object.keys(FORMS), "detail", "group", "child", "images", "question", "option", "label", "hint", "answer", "words"], ALL = [...FIRST, "intro", "say", "second"];
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 const board = {
   format: "sagebrush-board", version: 1, title: "Page policy", images: { far: { w: 40, h: 40, src: "https://named.example/far.png" }, near: { w: 40, h: 40, src: "data:image/png;base64," + PNG } },
   nodes: [{ id: "m", title: "Math", text: "Euler: $e^{i\\pi} + 1 = 0$" }, { id: "far", image: "far" }, { id: "near", image: "near" }, { id: "c", title: "Code", code: "print(sum(range(10)), 'is the sum')" }],
 };
 // (pictures the file's policy refuses: at an address that leads to another site, at an http address, at one a policy can't
-// name; and one that is only missing)
-const REFUSED = { redirects: "https://redirects.example/p.png", plain: "http://plain.example/p.png", under: "https://my_bucket.example/p.png" }, MISSING = "https://missing.example/p.png";
+// name; one that is only missing; and one at an address that leads to a site another of its pictures is at, which shows)
+const REFUSED = { redirects: "https://redirects.example/p.png", plain: "http://plain.example/p.png", under: "https://my_bucket.example/p.png" }, MISSING = "https://missing.example/p.png", LEADS = "https://leads.example/p.png";
 const refusedBoard = {
   format: "sagebrush-board", version: 1, title: "Refused",
-  images: Object.fromEntries([...Object.entries(REFUSED), ["missing", MISSING]].map(([k, src]) => [k, { w: 300, h: 200, src }])),
-  nodes: [...Object.entries(REFUSED), ["missing", MISSING]].flatMap(([k, u]) => [{ id: "t-" + k, text: `Text ![a](${u})` }, { id: "n-" + k, image: k }]),
+  images: Object.fromEntries([...Object.entries(REFUSED).filter(([k]) => k !== "plain"), ["missing", MISSING]].map(([k, src]) => [k, { w: 300, h: 200, src }])),
+  // (an http picture of a note's own is no part of a board: it is left out as the board is read)
+  nodes: [...[...Object.entries(REFUSED), ["missing", MISSING]].flatMap(([k, u]) => [{ id: "t-" + k, title: "t-" + k, text: `Text ![a](${u})` }, ...(k === "plain" ? [] : [{ id: "n-" + k, title: "n-" + k, image: k }])]),
+    { id: "leads", title: "leads", text: `![a](${LEADS})` },
+    { id: "two", title: "two", text: "![a](http://one.example/a/picture.png)\n\n![b](http://two.example/a/picture.png)" }, { id: "low", title: "low", h: 85, w: 260, text: "![a](http://one.example/a/picture.png)\n\n![b](http://two.example/a/picture.png)" }],
 };
+// (what has code, and what only seems to: a question's check alone, and a picture by the name of `code`)
+const CHECK_ONLY = { format: "sagebrush-board", version: 1, title: "Check", nodes: [{ id: "q", kind: "ask", title: "Two and two", input: "text", answer: "4", check: "answer == '4'" }] };
+const PICTURE_ONLY = { format: "sagebrush-board", version: 1, title: "Picture", images: { code: { w: 40, h: 40, src: "https://named.example/code.png" } }, nodes: [{ id: "p", image: "code" }] };
 // (texts that take long to render, on a page not shown: long ones with no picture, and many with one)
 const longBoard = {
   format: "sagebrush-board", version: 1, title: "Long",
@@ -121,8 +128,10 @@ const PLOTS = {
 };
 const plotsBoard = { format: "sagebrush-board", version: 1, title: "Plots", layout: "grid", nodes: Object.values(PLOTS).flatMap(([show, print], i) => [{ id: "plot" + i, code: show, hideCode: true, w: 700 }, { id: "page" + i, code: print, hideCode: true, h: 100 }]) };
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".wasm": "application/wasm", ".css": "text/css", ".woff2": "font/woff2" };
+let noWasm = false; // (the engine's WASM not to be had, at either of its addresses)
 const server = createServer((req, res) => {
   const path = decodeURIComponent(req.url.split("?")[0]);
+  if (noWasm && /\.wasm$/.test(path)) { res.writeHead(404); return res.end(); }
   const f = normalize(join(dist, path.endsWith("/") ? path + "index.html" : path));
   let body;
   if (path === "/board/examples/policy.board.json") body = JSON.stringify(board);
@@ -158,6 +167,7 @@ ws.onmessage = (e) => {
     pictures.push(request.url);
     if (request.url === MISSING) void send("Fetch.fulfillRequest", { requestId, responseCode: 404 });
     else if (request.url === REFUSED.redirects) void send("Fetch.fulfillRequest", { requestId, responseCode: 302, responseHeaders: [{ name: "Location", value: "https://elsewhere.example/p.png" }] });
+    else if (request.url === LEADS) void send("Fetch.fulfillRequest", { requestId, responseCode: 302, responseHeaders: [{ name: "Location", value: "https://missing.example/there.png" }] });
     else void send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "image/png" }], body: PNG });
   }
 };
@@ -241,7 +251,7 @@ try {
   await ev("window.sagebrush.board.step(0)");
   check(await shows(["say"]), "a step's caption shows its picture");
   for (const h of FIRST) {
-    await ev(`window.board.focus([${JSON.stringify({ group: "g", images: "named", question: "q", option: "q", label: "q", hint: "q" }[h] ?? h)}], true)`);
+    await ev(`window.board.focus([${JSON.stringify({ group: "g", images: "named", question: "q", option: "q", label: "q", hint: "q", answer: "own", words: "own" }[h] ?? h)}], true)`);
     check(await shows([h]), `a picture in the form "${h}" shows: missing ${await missing([h])}`);
   }
   await ev("window.sagebrush.board.page(1)");
@@ -282,20 +292,43 @@ try {
   check(await goto(`${site}board/?doc=${encodeURIComponent("examples/refused.board.json")}`), "a board of pictures at such addresses opens on the site");
   const refusedFile = await ev("window.sagebrush.board.exportHtml()");
   check(await goto(save("h.html", refusedFile)), "its file opens");
-  for (const [k, u] of [...Object.entries(REFUSED), ["missing", MISSING]]) for (const id of ["t-" + k, "n-" + k]) {
+  // (an item's own element, by its title; its remote pictures asked for)
+  const card = (id) => `[...document.querySelectorAll(".board-item")].find((x) => x.querySelector("b")?.textContent === ${JSON.stringify(id)})`;
+  const press = async (id) => {
     await ev(`window.board.focus([${JSON.stringify(id)}], true)`);
-    await until('!!document.querySelector(".board-item button.remote-picture, .board-item img, .board-refused")', 5000);
-    await ev('(() => { for (const b of document.querySelectorAll("button.remote-picture")) b.click(); return 1; })()');
-    const found = `[...document.querySelectorAll(".board-refused a")].filter((a) => a.href === ${JSON.stringify(u)}).length`;
+    await until(`!!${card(id)}?.querySelector("button.remote-picture, img, .board-refused")`, 5000);
+    await ev(`(() => { for (const b of ${card(id)}?.querySelectorAll("button.remote-picture") ?? []) b.click(); return 1; })()`);
+  };
+  for (const { id } of refusedBoard.nodes.filter((x) => /^[tn]-/.test(x.id))) {
+    const k = id.slice(2), u = REFUSED[k] ?? MISSING;
+    await press(id);
     if (u === MISSING) {
       await sleep(800);
-      check((await ev(found)) === 0 && (await ev(`[...document.images].some((i) => i.src === ${JSON.stringify(u)} && !i.naturalWidth)`)), `${id}: a picture that is only missing stays as the browser shows it`);
+      check(await ev(`(() => { const c = ${card(id)}, i = c?.querySelector("img"); return !!i && !c.querySelector(".board-refused") && i.src === ${JSON.stringify(u)} && !i.naturalWidth; })()`), `${id}: a picture that is only missing stays as the browser shows it`);
       continue;
     }
-    check(await until(found + " > 0", 5000), `${id}: a line is in the picture's place`);
-    const l = await ev(`(() => { const a = [...document.querySelectorAll(".board-refused a")].find((a) => a.href === ${JSON.stringify(u)}); if (!a) return null; const l = a.parentElement, r = l.getBoundingClientRect(); return [l.textContent, a.target, a.rel, r.width > 40 && r.height > 10]; })()`);
-    check(JSON.stringify(l) === JSON.stringify([`This picture couldn't be loaded in this file. Open it: ${u}`, "_blank", "noopener noreferrer", true]), `${id}: ...which says so, its address a link: ${JSON.stringify(l)}`);
+    check(await until(`!!${card(id)}?.querySelector(".board-refused a")`, 5000), `${id}: a line is in the picture's place`);
+    const l = await ev(`(() => { const c = ${card(id)}, l = c?.querySelector(".board-refused"), a = l?.querySelector("a"); if (!a) return null; const r = l.getBoundingClientRect(); return [l.textContent, a.href, a.target, a.rel, r.width > 40 && r.height > 10, c.querySelectorAll("img, button.remote-picture").length]; })()`);
+    check(JSON.stringify(l) === JSON.stringify([`This picture couldn't be loaded in this file. Open it: ${u}`, u, "_blank", "noopener noreferrer", true, 0]), `${id}: ...which says so, its address a link: ${JSON.stringify(l)}`);
   }
+  check(!refusedFile.includes('"n-plain"') && Object.keys(JSON.parse(/id="sb-doc">([^]*?)<\/script>/.exec(refusedFile)[1]).images).join() === "redirects,under,missing", "a note's own picture is at an https address, or carried");
+  // (every link can be pressed: its note made as tall as they need, or, of a height of its own, scrolled to them)
+  const atPoint = (id, i) => ev(`(() => { const a = ${card(id)}.querySelectorAll(".board-refused a")[${i}], r = a?.getClientRects()[0]; return !!r && a.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })()`);
+  await press("two");
+  check(await until(`(() => { const c = ${card("two")}; return c?.querySelectorAll(".board-refused a").length === 2 && c.scrollHeight <= c.clientHeight + 1; })()`, 5000), "a note is as tall as its lines need: " + (await ev(`(() => { const c = ${card("two")}; return [c?.clientHeight, c?.scrollHeight].join(); })()`)));
+  await ev("window.board.focus(['two'], true)");
+  await sleep(300);
+  check((await atPoint("two", 0)) && (await atPoint("two", 1)), "...and each of its links can be pressed");
+  await press("low");
+  await until(`${card("low")}?.querySelectorAll(".board-refused a").length === 2`, 5000);
+  await sleep(300);
+  const [x, y, z] = await ev(`(() => { const r = ${card("low")}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2, r.y]; })()`);
+  await send("Input.dispatchMouseEvent", { type: "mouseWheel", x, y, deltaX: 0, deltaY: 400 });
+  check(await until(`${card("low")}.scrollTop > 0`, 3000), "a note of a height of its own scrolls to them");
+  await sleep(300);
+  check((await atPoint("low", 1)) && Math.abs((await ev(`${card("low")}.getBoundingClientRect().y`)) - z) < 1, "...and its last link can be pressed, the board where it was");
+  await press("leads");
+  check(await until(`${card("leads")}?.querySelector("img")?.naturalWidth > 0`, 5000), "a picture at an address that leads to a site the policy names shows");
   check(!pictures.some((u) => /elsewhere/.test(u)), "the site an address leads to isn't asked");
   await ev("localStorage.clear(), 1");
 
@@ -315,6 +348,26 @@ try {
   await until("!!document.querySelector('dialog[open] [data-sbb=html-go]')", 10000);
   await ev("document.querySelector('dialog[open] [data-sbb=html-go]').click(), 1");
   check(await until(`/Downloaded in offline mode.*can't fetch Sagebrush from this address \\(my_host:\\d+\\)/.test(${says})`, 60000), "...and the page says so: " + (await ev(says)));
+  // (what has code: a question's check, not a picture's name)
+  const exportOf = (d) => ev(`window.sagebrush.board.load(${JSON.stringify(d)}).then(() => window.sagebrush.board.exportHtml()).catch((e) => "failed: " + e)`);
+  const checkOnly = await exportOf(CHECK_ONLY), pictureOnly = await exportOf(PICTURE_ONLY);
+  check(/<script[^>]* data-sb-engine="sagebrush-worker\.js"/.test(checkOnly), "...so does the file of a board whose only code is a question's check");
+  check(/^<!doctype html>/i.test(pictureOnly) && !/<script[^>]* data-sb-engine="sagebrush/.test(pictureOnly), "...and that of a board with no code but a picture named code doesn't");
+  // (a part of the engine not to be had: the file without it, unless it was asked for)
+  noWasm = true;
+  const partless = await exportOf(board);
+  check(/^<!doctype html>/i.test(partless) && !/<script[^>]* data-sb-engine="sagebrush/.test(partless), "...with a part of the engine missing, the board is downloaded without it: " + partless.slice(0, 80));
+  check(/^failed: /.test(await ev("window.sagebrush.board.exportHtml({ python: true }).catch((e) => 'failed: ' + e)")), "...and in offline mode, which asks for it, says that it can't be");
+  noWasm = false;
+  await ev("localStorage.clear(), 1");
+  check(await goto(save("m.html", partless)), "...the file without it opens");
+  check(await until(`/can't run here/.test(${says})`, 30000), "...and says why its code can't run: " + (await ev(says)));
+  await ev("localStorage.clear(), 1");
+  check(await goto(save("n.html", checkOnly)), "the file of the question opens");
+  await ev("window.board.focus(['q'], true)");
+  await until("!!document.querySelector('.board-ask-foot .board-ask-check:not(:disabled)')", 60000);
+  await ev("document.querySelector('.board-ask-foot .board-ask-check').click(), 1");
+  check(await until("!!document.querySelector('.board-ask-result.board-ask-right')", 60000), "...and its check runs: " + (await ev("document.querySelector('.board-ask')?.textContent ?? ''")));
   await ev("localStorage.clear(), 1");
   check(await goto(save("j.html", carries)), "...the file opens");
   await works("from such a site");

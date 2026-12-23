@@ -20,21 +20,44 @@ export async function refusedByPolicy(url: string): Promise<boolean> {
   return has(url);
 }
 
-/** In a downloaded file: a picture its policy refuses (at an http address, at one that leads to another site, or at one a
- * policy can't name) is a line in its place that says so, with its address as a link.  Any other that fails stays as the
- * browser shows it. */
-export function explainRefusedPictures(root: HTMLElement): void {
-  const explain = (i: unknown) => {
-    if (!(i instanceof HTMLImageElement) || !has(i.src)) return;
+/** Said on the document once pictures have become lines, for their notes to be laid out again (mount.ts). */
+export const REFUSED_SHOWN = "sb-refused-shown";
+let explaining = false;
+const SCROLLS = ".board-refused.board-img, .board-item";
+
+/** In a downloaded file: each picture in `el` that its policy refuses (at an http address, at one that leads to a site
+ * the policy doesn't name, or at one a policy can't name) is a line in its place that says so, with its address as a
+ * link; one still to be asked for (safe-html.ts remotePicture) too, once that is known.  Any other that fails stays as
+ * the browser shows it.  Whether there was one. */
+export function explainRefused(el: ParentNode): boolean {
+  let any = false;
+  if (!explaining || !refused.size) return any;
+  for (const i of el.querySelectorAll<HTMLElement>("img, button.remote-picture")) {
+    const src = i instanceof HTMLImageElement ? i.src : i.dataset.loadSrc ?? "";
+    if (!has(src)) continue;
     const line = document.createElement("span"), a = document.createElement("a");
     line.className = "board-refused";
     // (a note's own picture: in the room its shape has, as the note was measured)
     if (i.classList.contains("board-img")) { line.classList.add("board-img"); line.style.aspectRatio = i.style.aspectRatio; }
-    Object.assign(a, { href: i.src, textContent: i.src, target: "_blank", rel: "noopener noreferrer" });
+    Object.assign(a, { href: src, textContent: src, target: "_blank", rel: "noopener noreferrer" });
     line.append("This picture couldn't be loaded in this file. Open it: ", a);
     i.replaceWith(line);
-  };
-  root.addEventListener("error", (e) => explain(e.target), true);
+    any = true;
+  }
+  return any;
+}
+
+/** A downloaded file's page does so from here on, for the pictures in `root`. */
+export function explainRefusedPictures(root: HTMLElement): void {
+  explaining = true;
+  const explain = () => { if (explainRefused(root)) document.dispatchEvent(new Event(REFUSED_SHOWN)); };
+  root.addEventListener("error", (e) => { if (e.target instanceof HTMLImageElement && has(e.target.src)) explain(); }, true);
   // (in Safari's engine, an http picture's failure can come before the event)
-  then = () => { for (const i of root.querySelectorAll("img")) explain(i); };
+  then = explain;
+  // (a note of a height of its own, too low for the line: it scrolls, the board staying where it is)
+  root.addEventListener("wheel", (e) => {
+    for (let s = (e.target as Element).closest?.(SCROLLS); s && !e.ctrlKey; s = s.parentElement?.closest(SCROLLS) ?? null) {
+      if (s.scrollHeight > s.clientHeight + 1 && getComputedStyle(s).overflowY === "auto") { e.stopPropagation(); return; }
+    }
+  }, { capture: true, passive: true });
 }
