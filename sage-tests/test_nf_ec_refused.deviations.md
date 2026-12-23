@@ -1,0 +1,3 @@
+# test_nf_ec_refused: recorded deviations from Sage 10.10
+
+Sage makes every curve in this file, over the number field of its coefficients. Sagebrush has no elliptic curves over number fields yet: `EllipticCurve(K, [0, 1])` is refused with a NotImplementedError, and so is each form here. A curve over QQ in its place would be a different object with different answers: `EllipticCurve([K(0), K(1)])` over K = QuadraticField(-3) has 12 torsion points in Sage and 6 over QQ, and `EllipticCurve([K(-1), K(0)])` has 8 over QuadraticField(-1) and over QuadraticField(2), and 4 over QQ. The last line (QQ given explicitly; a point of a curve over QQ with a rational coordinate from a number field) is over QQ.
