@@ -6,7 +6,9 @@ multimodular and p-adic, certified; sagebrush.nf for the lattice algorithms).
 Dense; entries are Python ints or Sage Rationals."""
 
 import cmath as _cmath
+import functools as _ft
 import math as _math
+import operator as _operator
 import sys as _sys
 from fractions import Fraction as _F
 
@@ -77,6 +79,40 @@ def _symbolic_entry(x):
         return x
 
 
+def _symbolic_equal(u, v):
+    """u == v in SR; an algebraic number that SR doesn't take and an inexact
+    one compare in the inexact one's field, as Sage's.
+
+    TESTS::
+
+        sage: s = AA(3).sqrt(); A = matrix(SR, [[s]])
+        sage: A == RR(s), A == matrix(RR, [[s]]), A == matrix(RR, [[2]]), vector(SR, [s]) == vector(RR, [s])
+        (True, True, False, True)
+    """
+    if type(u) is type(v):
+        return bool(u == v)
+    try:
+        u, v = _symbolic_entry(u), _symbolic_entry(v)
+    except TypeError:
+        # (an element of a tower, which has no symbolic form)
+        try:
+            return bool(u == v)
+        except TypeError:
+            return False
+    a, b = type(u).__name__ == "Expression", type(v).__name__ == "Expression"
+    if a != b:
+        e, x = (u, v) if a else (v, u)
+        try:
+            e = e.pyobject()
+        except TypeError:
+            return bool(u == v)
+        P = _inexact_parent(e)
+        if P is not None:
+            P = _ffmat()._meet_ring(x.parent(), P)
+            return bool(P(x) == P(e))
+    return bool(u == v)
+
+
 def _sr_rational(x):
     """x, or the int or Rational it is when x is an exact rational of SR
     (SR(2), SR(3)/4: the engine's n<p>/<q>; encoding)."""
@@ -88,6 +124,99 @@ def _sr_rational(x):
 def _is_sr_scalar(x):
     """A symbolic expression (not a relation): a scalar of M + c, c - M."""
     return type(x).__name__ == "Expression" and hasattr(x, "_s") and not x.is_relational()
+
+
+def _symbolic_pair(a, b):
+    """The operands a and b over SR when one is symbolic (a matrix or vector
+    over SR, a symbolic expression) and the other a matrix or vector over AA,
+    QQbar or a numerical field, as they meet in Sage; else None.
+
+    TESTS::
+
+        sage: s = AA(2).sqrt(); A = matrix(SR, [[s]]); C = matrix([[s]])
+        sage: A == C, C == A, [M.base_ring() for M in (A*C, C*A, A + C, C - A, C*pi/pi)] == 5*[SR]
+        (True, True, True)
+        sage: (vector([s])*A).base_ring(), A*matrix(RR, [[2]]), pi*matrix(QQbar, [[I]])
+        (Symbolic Ring, [2.82842712474619], [I*pi])
+    """
+    first = getattr(a, "_is_ffmatrix", False) or _is_ffvector(a)
+    if not first and not (getattr(b, "_is_ffmatrix", False) or _is_ffvector(b)):
+        return None
+    F, S = (a, b) if first else (b, a)
+    if _ffmat()._ring_class(F._base) not in ("num", "AA", "QQbar") or not (_sr_operand(S) or _is_sr_scalar(S)):
+        return None
+
+    F = _symbolic_over(F)
+    return (F, S) if first else (S, F)
+
+
+def _symbolic_over(M):
+    """The matrix or vector M over SR."""
+    into = _symbolic_entry
+    if _is_ffvector(M) or isinstance(M, Vector):
+        w = Vector(into(x) for x in (M._e if _is_ffvector(M) else list.__iter__(M)))
+        w._ring = _sa().SR
+        return w
+    return Matrix(_sa().SR, [[into(x) for x in r] for r in M._rows], M.ncols())
+
+
+def _symbolic_and_number(M, c):
+    """The symbolic matrix or vector M and the scalar c of AA, QQbar or a
+    numerical field, both over SR; else None.
+
+    TESTS::
+
+        sage: s = AA(2).sqrt(); A = matrix(SR, [[s]]); A + RR(1), 1/2 - A/s, A == s
+        ([2.41421356237309], [-1/2], True)
+    """
+    if not isinstance(M, (Matrix, Vector)) or isinstance(c, (int, _F, Matrix, Vector)) or type(c).__name__ in ("Expression", "Rational"):
+        return None
+    if type(c) is float or type(c) is complex:
+        c = _inexact_parent(c)(c)
+    P = getattr(c, "parent", None)
+    if not callable(P) or getattr(c, "_is_ffmatrix", False) or _is_ffvector(c):
+        return None
+    if _ffmat()._ring_class(P()) not in ("num", "AA", "QQbar") or not _sr_operand(M):
+        return None
+    return M, _symbolic_entry(c)
+
+
+def _meet_symbolic(cls):
+    """cls with its arithmetic taking _symbolic_pair's or _symbolic_and_number's
+    operands where they are not None (a quotient only by a scalar)."""
+    def wrap(f, op, reflected):
+        @_ft.wraps(f)
+        def method(self, other):
+            p = _symbolic_pair(self, other)
+            if p is None:
+                p = _symbolic_and_number(self, other)
+                if p is None:
+                    return f(self, other)
+                M, c = p
+                if op is _operator.mul:
+                    return f(M, c)
+                if isinstance(M, Vector) or M.nrows() != M.ncols():
+                    return NotImplemented
+                p = M, M._scalar_matrix(c, "+" if op is _operator.add else "-")
+            return op(p[1], p[0]) if reflected else op(*p)
+        return method
+    for name in ("add", "sub", "mul"):
+        for r in ("", "r"):
+            key = "__%s%s__" % (r, name)
+            f = cls.__dict__.get(key)
+            if f is not None:
+                setattr(cls, key, wrap(f, getattr(_operator, name), bool(r)))
+    divide = cls.__truediv__
+
+    @_ft.wraps(divide)
+    def __truediv__(self, other):
+        p = _symbolic_pair(self, other) if _is_sr_scalar(other) else None
+        if p is not None:
+            return p[0] / other
+        p = _symbolic_and_number(self, other)
+        return divide(self, other) if p is None else p[0] * (1 / p[1])
+    cls.__truediv__ = __truediv__
+    return cls
 
 
 def _is_scalar(x):
@@ -229,6 +358,7 @@ def _vector_operand(a, b, op, reverse=False):
         raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" % (op, _sa().parent(a), _sa().parent(b)))
 
 
+@_meet_symbolic
 class Vector(list):
     """A row of a matrix, printed as Sage prints vectors: (1, 2, 3).
 
@@ -342,7 +472,7 @@ class Vector(list):
         _vector_operand(self, other, "-")
         if len(other) != len(self):
             _different_degrees(self, other, "-")
-        return _over_qq(self + (-Vector(other)), self, other)
+        return _over_qq(Vector(_norm(a - b) for a, b in zip(self, other)), self, other)
 
     def __neg__(self):
         return _over_qq(Vector(-a for a in self), self)
@@ -370,7 +500,7 @@ class Vector(list):
         # (over SR, as a vector of polynomials is: entry by entry)
         poly = _poly_scalar(other) and self.base_ring() is not _sa().SR
         if _sr_operand(self) and _poly_scalar(other):
-            other = other * _sa().SR(1)
+            other = _symbolic_entry(other)
         if poly:
             other = _poly_action(self, other)
             if other is NotImplemented:
@@ -394,10 +524,10 @@ class Vector(list):
                 return _over_polynomials(w, self._ring, other._base)
             # (over QQ when either factor is, integral entries too, as in
             # Sage: the correctness review's CORR-DE2-2)
-            if _sr_operand(self) or other._base is _sa().SR and not _ffmat()._loose(other):
-                w._ring = _sa().SR
-            elif (other._base is _sa().QQ or self.base_ring() is _sa().QQ) and _rational_entries(w):
+            if (other._base is _sa().QQ or self.base_ring() is _sa().QQ) and _rational_entries(w):
                 w._ring = _sa().QQ
+            if _sr_operand(self) or _sr_operand(other):
+                w._ring = _sa().SR
             return w
         if isinstance(other, (list, tuple)):
             # the dot product
@@ -471,7 +601,7 @@ class Vector(list):
         if w is not None:
             # (a quotient of rationals is a vector over QQ, integral entries
             # too: vector([2, 4]) / 2 is (1, 2) over QQ, the correctness review's CORR-DE2-2)
-            w._ring = _sa().QQ
+            w._ring = _sa().SR if _sr_operand(self) else _sa().QQ
             return w
         else:
             if _is_symbolic_function(other):
@@ -907,14 +1037,21 @@ def _rational_entries(v):
 
 
 def _sr_operand(o):
-    return isinstance(o, Vector) and not isinstance(o, SeriesVector) and getattr(o, "_ring", None) is _sa().SR
+    # (a vector or matrix over SR; not a matrix of polynomials, whose SR
+    # stands for a ring that isn't recorded)
+    if isinstance(o, Matrix):
+        return o._base is _sa().SR and not _ffmat()._loose(o)
+    if not isinstance(o, Vector) or isinstance(o, SeriesVector):
+        return False
+    R = getattr(o, "_ring", None)
+    return R is _sa().SR or R is None and any(type(x).__name__ == "Expression" for x in list.__iter__(o))
 
 
 def _qq_scalar(x, *operands):
     """x, in QQ when it is rational and either vector is over QQ; in SR
     when either is over SR."""
     if any(_sr_operand(o) for o in operands):
-        return _sa().SR(x)
+        return _symbolic_entry(x)
     if (isinstance(x, int) or type(x).__name__ == "Rational") and any(_qq_operand(o) for o in operands if isinstance(o, Vector)):
         return _sa().QQ(x)
     return x
@@ -1427,6 +1564,7 @@ def _joins(A, B):
     return isinstance(B, Matrix) and _sa().SR in (A._base, B._base)
 
 
+@_meet_symbolic
 class Matrix:
     """A dense matrix over ZZ or QQ.
 
@@ -2451,7 +2589,7 @@ class Matrix:
                 v = Vector(_norm(sum((a * b for a, b in zip(r, ov)), 0)) for r in self._rows)
             if _poly_base(other._ring) and self._base in (_sa().ZZ, _sa().QQ):
                 return _over_polynomials(v, other._ring, self._base)
-            if self._base is _sa().SR and _poly_base(other._ring) and not _ffmat()._loose(self):
+            if _sr_operand(self) or _sr_operand(other):
                 v._ring = _sa().SR
                 return v
             return _over_qq(v, other) if self._base is not _sa().QQ or not _rational_entries(v) else self._vector(v)

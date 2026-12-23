@@ -22,7 +22,7 @@ symbolic workspace), and the total size of the working expressions is
 checked after each row operation (_SR_MAX_CHARS).
 """
 
-from _sage_matrix import Matrix, FreeModule_, Vector, _shape, _sa, _norm, _bounded_list
+from _sage_matrix import Matrix, FreeModule_, Vector, _shape, _sa, _norm, _bounded_list, _symbolic_entry
 
 # the most rows or columns of a workspace the symbolic paths admit (the
 # augmented width included: inverse admits n <= 8, its n x 2n workspace)
@@ -60,7 +60,18 @@ def _sr(x):
     return _sa().SR(x)
 
 
-_sage_sr = _sr
+def _entry(x):
+    """x in SR; an algebraic number that SR doesn't take as it is.
+
+    TESTS::
+
+        sage: s = AA(3).sqrt(); A = matrix(SR, [[s, 0], [3, s]]); (A + matrix(RR, [[0, 1], [0, 0]])).det(), A.rank()
+        (0.000000000000000, 2)
+    """
+    return _symbolic_entry(x)
+
+
+_sage_sr = _entry
 
 
 # the functions the zero-proof stage can rewrite
@@ -149,7 +160,7 @@ def _echelon(rows, ncols):
         for r in range(start, nr):
             if _nonzero(A[r][c]):
                 pivots.append(c)
-                inv = 1 / _sr(A[r][c])
+                inv = 1 / _entry(A[r][c])
                 A[r] = A[r][:c] + [_norm(x * inv) for x in A[r][c:]]
                 A[r], A[start] = A[start], A[r]
                 _size_check(A)
@@ -284,7 +295,7 @@ def solve_right(a, B):
     for i, p in enumerate(piv):
         X[p] = E[i][n:]
     if is_vec:
-        v = Vector(_sr(r[0]) for r in X)
+        v = Vector(_entry(r[0]) for r in X)
         v._ring = _sa().SR
         return v
     return _sr_matrix(X, k)

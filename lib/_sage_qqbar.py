@@ -1033,10 +1033,43 @@ class AlgebraicNumber:
     def _result_type(self, o):
         return AlgebraicReal if type(self) is AlgebraicReal and type(o) is AlgebraicReal else AlgebraicNumber
 
+    def _inexact_symbolic(self, o, op, rev):
+        """self op o (o op self when rev) for an inexact number o of SR, as
+        Sage's SR(self) op o: rounded to o's field, except that adding or
+        subtracting an inexact zero leaves self exact; else NotImplemented.
+
+        TESTS::
+
+            sage: s = AA(2).sqrt(); A = matrix(SR, [[s, 0], [2, s]]); B = matrix(RR, [[0, 1], [0, 0]])
+            sage: (A + B).rank(), (B + A).rank(), (A + zero_matrix(RR, 2))[0, 0]^2 == 2, (A - B)[0, 0]
+            (1, 1, True, 1.414213562373095?)
+        """
+        if type(o).__name__ != "Expression":
+            return NotImplemented
+        try:
+            v = o.pyobject()
+        except TypeError:
+            return NotImplemented
+        from _sage_matrix import _inexact_parent, _ffmat, _sa
+        P = _inexact_parent(v)
+        if P is None:
+            return NotImplemented
+        if not v:
+            if op in "+-":
+                return -self if rev and op == "-" else self
+            if op == "/" and not rev:
+                raise ZeroDivisionError("symbolic division by zero")
+        P = _ffmat()._meet_ring(self.parent(), P)
+        a, b = (P(v), P(self)) if rev else (P(self), P(v))
+        return _sa().SR(a + b if op == "+" else a - b if op == "-" else a * b if op == "*" else a / b)
+
     def _binop(self, o, op, rev=False):
         from _sage_expr import _unembedded
         if _unembedded(o):
             return NotImplemented
+        r = self._inexact_symbolic(o, op, rev)
+        if r is not NotImplemented:
+            return r
         o = self._coerce(o)
         if o is None:
             return NotImplemented

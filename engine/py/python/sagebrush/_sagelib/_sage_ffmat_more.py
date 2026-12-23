@@ -60,6 +60,50 @@ class FFMatrixMethods:
             raise IndexError("matrix column index out of range")
         return j
 
+    def apply_map(self, phi, R=None):
+        """The matrix of phi(e) for each entry e, over R or the ring where
+        the images meet.
+
+        EXAMPLES::
+
+            sage: matrix(GF(7), [[1, 2]]).apply_map(lambda e: e^2), matrix([[AA(2).sqrt()]]).apply_map(lambda e: e + 1)
+            ([1 4], [2.414213562373095?])
+        """
+        if not self._rows or not self._ncols:
+            return self if R is None else FFMatrix.change_ring(self, R)
+        rows = [[phi(e) for e in r] for r in self._rows]
+        return _sa().matrix(rows) if R is None else _sa().matrix(R, rows)
+
+    def dense_matrix(self):
+        """The matrix itself (matrices are dense).
+
+        EXAMPLES::
+
+            sage: matrix([[AA(2).sqrt()]]).dense_matrix()
+            [1.414213562373095?]
+        """
+        return self
+
+    def dict(self):
+        """The nonzero entries, by (row, column).
+
+        EXAMPLES::
+
+            sage: matrix(GF(7), [[1, 0], [0, 4]]).dict()
+            {(0, 0): 1, (1, 1): 4}
+        """
+        return {(i, j): x for i, r in enumerate(self._rows) for j, x in enumerate(r) if x}
+
+    def is_mutable(self):
+        """Whether the matrix can be changed.
+
+        EXAMPLES::
+
+            sage: matrix(GF(7), [[1]]).is_mutable()
+            True
+        """
+        return not self.is_immutable()
+
     def add_multiple_of_row(self, i, j, s, start_col=0):
         """Row i += s * row j, from column start_col on (in place).
 
@@ -1056,6 +1100,38 @@ class FFMatrixMethods:
 
 class FFVectorMethods:
     """FFVector's methods loaded on first use (copied onto FFVector)."""
+
+    def numerical_approx(self, prec=None, digits=None, algorithm=None):
+        """The vector of the entries' numerical approximations (also n, N).
+
+        EXAMPLES::
+
+            sage: vector([AA(2).sqrt(), 1]).n(20)
+            (1.4142, 1.0000)
+        """
+        return _sa().vector([_sa().numerical_approx(x, prec=prec, digits=digits) for x in self._e])
+
+    n = N = numerical_approx
+
+    def dict(self):
+        """The nonzero entries, by position.
+
+        EXAMPLES::
+
+            sage: vector(GF(7), [1, 0, 3]).dict()
+            {0: 1, 2: 3}
+        """
+        return {i: x for i, x in enumerate(self._e) if x}
+
+    def subs(self, *args, **kwds):
+        """The vector itself: no entry has a variable.
+
+        EXAMPLES::
+
+            sage: vector([AA(2).sqrt(), 1]).subs(x=1)
+            (1.414213562373095?, 1)
+        """
+        return FFVector(self._base, self._e)
 
     def inner_product(self, other):
         """sum self[i] * other[i] (no conjugation over a finite field).
