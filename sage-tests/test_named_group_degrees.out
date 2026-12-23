@@ -207,6 +207,22 @@ a product of 29 undecided ones: [120, 60, 5, 10, 5, 5]
 a product of 29 undecided ones in PGL and PSL: [120, 12]
 ((one + 1)/2)^(10^6)*5: [120, 60, 5, 10, 5, 5]
 ((one + 1)/2)^(10^6)*5 in PGL and PSL: [120, 12]
+floor(5*one): [120, 60, 5, 10, 5, 5]
+floor(5*one) in PGL and PSL: [120, 12]
+floor(5*one)*one: [120, 60, 5, 10, 5, 5]
+floor(5*one)*one in PGL and PSL: [120, 12]
+floor(5*one) + 1/2: TypeError
+floor(5*one) + 1/2 in PGL and PSL: GAPError
+floor(5*one) + 10^-20*pi: TypeError
+floor(5*one) + 10^-20*pi in PGL and PSL: GAPError
+ceil(5*one): [120, 60, 5, 10, 5, 5]
+ceil(5*one) in PGL and PSL: [120, 12]
+factorial(5*one)/24: [120, 60, 5, 10, 5, 5]
+factorial(5*one)/24 in PGL and PSL: [120, 12]
+log(100000)/log(10): [120, 60, 5, 10, 5, 5]
+log(100000)/log(10) in PGL and PSL: [120, 12]
+5 + 10^-400*I: TypeError
+5 + 10^-400*I in PGL and PSL: GAPError
 x: TypeError
 x in PGL and PSL: GAPError
 MathieuGroup of a symbolic 12: 95040

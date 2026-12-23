@@ -37,7 +37,8 @@ for s in ('0x+2', '0x2'): row('TransitiveGroup(4, %r)' % (s,), lambda: Transitiv
 # symbolic integers that == does not decide, and near ones that are none
 one = sqrt(e^2)/e; un = sqrt(pi^2)/pi
 for name, v in (('sqrt(e^2)/e*5', 5*one), ('sqrt(pi^2)/pi*5', 5*un), ('5 + 10^-40', SR(5) + 10^-40), ('5 + 10^-40*pi', 5 + 10^-40*pi), ('5 + 10^-400*pi', 5 + SR(10)^-400*pi), ('sqrt(25 + 10^-30)', sqrt(SR(25) + 10^-30)), ('one + 1/2', one + 1/2), ('sqrt(2)*sqrt(8) + 1', sqrt(2)*sqrt(8) + 1), ('floor(pi) + 2', floor(pi) + 2), ('log(e^5)', log(e^5)), ('5 + I', 5 + I),
-                ('5 + 10^-700', SR(5) + 10^-700), ('a product of 29 undecided ones', 5*prod(one + k for k in range(1, 30))/factorial(30)), ('((one + 1)/2)^(10^6)*5', 5*((one + 1)/2)^(10^6)), ('x', SR.var('x'))):
+                ('5 + 10^-700', SR(5) + 10^-700), ('a product of 29 undecided ones', 5*prod(one + k for k in range(1, 30))/factorial(30)), ('((one + 1)/2)^(10^6)*5', 5*((one + 1)/2)^(10^6)), ('floor(5*one)', floor(5*one)), ('floor(5*one)*one', floor(5*one)*one), ('floor(5*one) + 1/2', floor(5*one) + 1/2), ('floor(5*one) + 10^-20*pi', floor(5*one) + 10^-20*pi),
+                ('ceil(5*one)', ceil(5*one)), ('factorial(5*one)/24', factorial(5*one)/24), ('log(100000)/log(10)', log(SR(100000))/log(SR(10))), ('5 + 10^-400*I', 5 + SR(10)^-400*I), ('x', SR.var('x'))):
     row(name, lambda: [SymmetricGroup(v).order(), AlternatingGroup(v).order(), CyclicPermutationGroup(v).order(), DihedralGroup(v).order(), TransitiveGroup(v, 1).order(), TransitiveGroups(v).cardinality()])
     row(name + ' in PGL and PSL', lambda: [PGL(2, v).order(), PSL(v - 3, 3).order()])
 row('MathieuGroup of a symbolic 12', lambda: MathieuGroup(12*one).order())
