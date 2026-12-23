@@ -7303,6 +7303,9 @@ class Axes:
             # the axis's tick space as its get_tick_space estimates it: the axes' length in points over three
             # (x) or two (y) tick label sizes, 10 points)
             lo, hi = sorted(view)
+            if lo <= 0 < hi:
+                # (from the smallest positive value of its data)
+                lo, hi = sorted((owner._minpos(axis, [owner]), hi))
             if lo > 0 and math.isfinite(hi):
                 pos = self.get_position()
                 fw, fh = self.figure._size
@@ -7440,7 +7443,10 @@ class Axes:
             elif self.get_adjustable() == "datalim":
                 o.pop("aspect_ratio", None)
         for a in ("x", "y"):
-            o[a + "min"], o[a + "max"] = self._drawn_view(a, a in ticks) if read else self._shown(a)
+            view = o[a + "min"], o[a + "max"] = self._drawn_view(a, a in ticks) if read else self._shown(a)
+            if view != self._shown(a) and a in ticks and o.get(a + "ticks") is None and not self._opts.get("_" + a + "linloc"):
+                # (a log axis' limit at or below 0, drawn as 1e-300: no ticks down there, but the locator's)
+                o[a + "ticks"] = [t for t in self._ticks(a).tolist() if t <= max(view)]
         for k, v in self._style.items():
             if not k.startswith("_"):
                 o.setdefault(k, v)

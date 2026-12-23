@@ -495,3 +495,23 @@ state("another figure's data, another dpi", lambda: after(lambda a: a.plot([5, 3
 state("a width not finite in an object array", lambda: after(lambda a: a.scatter([1, 5], [1, 5], lw=np.array([np.nan, 3], dtype=object), edgecolors=["r", "b"]) and None))
 a = plt.figure().add_subplot(projection="3d")
 print("3-D margins", float(a.get_xmargin()), float(a.get_ymargin()))
+
+
+# A log axis whose limits reach 0 or below: its ticks, drawn and read, begin at the smallest positive value of its data.
+def log_ticks(k, data, lims, more=lambda a: None):
+    a = one()
+    getattr(a, "plot" if k == "y" else "bar")(*data)
+    more(a)
+    getattr(a, "set_%slim" % k)(*lims)
+    getattr(a, "set_%sscale" % k)("log")
+    a.figure.savefig(io.BytesIO(), format="svg")
+    lo, hi = sorted(getattr(a, "get_%slim" % k)())
+    print("log ticks", k, data, lims, (lo, hi), [float("%.6g" % t) for t in getattr(a, "get_%sticks" % k)() if lo <= t <= hi])
+
+
+import io
+for data, lims in ((([1, 9],), (0, 9)), (([1, 9],), (-1, 9)), (([.003, 9000],), (0, 9000)), (([20, 90],), (0, 9)), (([1, 1e30],), (0, 1e30)),
+                   (([.5, .7],), (0, .8)), (([0, 1, 9],), (0, 9)), (([1e-3, 5],), (0, 2000))):
+    log_ticks("y", data, lims)
+log_ticks("x", ([1, 5, 9], [3, 5, 2]), (0, 9))
+log_ticks("y", ([1, 9],), (0, 9), lambda a: a.autoscale(False))
