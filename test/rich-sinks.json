@@ -191,7 +191,19 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/workspace/agent-chat/view.ts :: turnNode :: div.innerHTML = `<div class=\"who\"><span class=\"avatar\" data-agent=\"${/^Codex/.test(name) ? \"codex\" : /^Claude/.test(name) ? \"claude\" : \"\"}\">✳</span>${esc(name)}${tag ? \" \" + tag : \"\"}</div>${info ? `<div class=\"who-info\">${esc(info)}</div>` : \"\"}${parts.join(\"\")}${status}`; #0": {
+  "web/agents/copy-code.ts :: show :: if (!doneTimer) btn.innerHTML = COPY_ICON; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/copy-code.ts :: show :: btn.innerHTML = DONE_ICON; btn.title = \"Copied\"; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/agents/copy-code.ts :: show :: doneTimer = window.setTimeout(() => { doneTimer = 0; btn.innerHTML = COPY_ICON; btn.title = \"Copy\"; }, 1500); #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/workspace/agent-chat/view.ts :: turnNode :: div.innerHTML = `<div class=\"who\"><span class=\"avatar\" data-agent=\"${kind}\"${kind === \"open\" ? ` title=\"${PI_TITLE}\"` : \"\"}>${kind === \"open\" ? PI_MARK : \"✳\"}</span>${esc(name)}${tag ? \" \" + tag : \"\"}</div>${info ? `<div class=\"who-info\">${esc(info)}</div>` : \"\"}${parts.join(\"\")}${status}${retryLine}`; #0": {
    "kind": "host",
    "owner": "host"
   },
@@ -932,6 +944,26 @@
    "kind": "rich",
    "owner": "terminal",
    "readers": []
+  },
+  "web/agents/chat-search-ui.ts :: iconButton :: b.innerHTML = ICON; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/workspace/agent-chat/reader.ts :: mountReader :: bar.innerHTML = `<button type=\"button\" class=\"rb-back\" title=\"Back to the list (Esc)\">← Turns</button><button type=\"button\" class=\"rb-prev\" title=\"The previous turn (↑ or k)\" aria-label=\"Previous turn\">↑</button><button type=\"button\" class=\"rb-next\" title=\"The next turn (↓ or j)\" aria-label=\"Next turn\">↓</button><span class=\"rb-pos\"></span><span class=\"rb-state\"></span><span class=\"grow\"></span><button type=\"button\" class=\"rb-unreadn\" hidden title=\"The next unread turn (u)\"></button><button type=\"button\" class=\"rb-star\" title=\"Star it (s)\">☆ Star</button><button type=\"button\" class=\"rb-mark\" title=\"Mark it unread and go back to the list (m)\">Mark unread</button>`; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/workspace/agent-chat/reader.ts :: mountReader :: list.innerHTML = `<div class=\"rl-head\"><span class=\"rl-count\"></span><button type=\"button\" class=\"rl-unread\" title=\"Go to the first unread turn (u)\"></button><span class=\"grow\"></span><button type=\"button\" class=\"rl-allread\">Mark all read</button><label class=\"rl-high\" title=\"Only the turns the agent marked high, and those that need you\"><input type=\"checkbox\" class=\"rl-hi\"> High only</label><label title=\"In this browser, open every chat you haven't set either way in the Turns view\"><input type=\"checkbox\" class=\"rl-dflt\"> Open chats in Turns</label></div><div class=\"rl-body\"></div><div class=\"rl-none\" hidden>No high-priority turns. <button type=\"button\" class=\"rl-showall\">Show all</button></div>`; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/workspace/agent-chat/reader.ts :: drawBar :: (bar.querySelector(\".rb-state\") as HTMLElement).innerHTML = chip(it, true); #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/workspace/agent-chat/reader.ts :: rows :: body.innerHTML = html.join(\"\"); #0": {
+   "kind": "host",
+   "owner": "host"
   }
  }
 }
