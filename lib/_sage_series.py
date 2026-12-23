@@ -952,6 +952,10 @@ class Series:
         """
         return self._R
 
+    def base_ring(self):
+        """The coefficient ring of the series."""
+        return self._R.base_ring()
+
     def prec(self):
         """The absolute precision (+Infinity for an exact series).
 

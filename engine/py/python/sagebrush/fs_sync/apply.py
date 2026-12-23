@@ -756,7 +756,9 @@ def _one(step, k, scan, listing, root_fd, ws, base, hold, report, computer, hook
             base.undo_destructive(step.path, old)
         _hook(hooks, "after_base_commit", step)
     else:
-        if out.result == DONE:
+        if step.kind == P.RENAME_ROW:
+            base.rename(step.old, step.path)
+        elif out.result == DONE:
             base.record(step.path, out.row)
         if out.copy_row is not None:
             base.record(step.copy, out.copy_row)        # (a conflict's copy, uploaded, whatever became of the rest)
@@ -820,7 +822,7 @@ def _act(step, k, scan, listing, root_fd, ws, hold, report, computer, hooks):
     snapshot = P.is_snapshot_name(step.path)
     if step.kind == P.RECORD:
         return Outcome(step, DONE, row=_scan_row(loc, listing[step.path].fid))
-    if step.kind == P.FORGET:
+    if step.kind in (P.FORGET, P.RENAME_ROW):
         return Outcome(step, DONE)
     if step.kind == P.UPLOAD:
         wbase = WBase(step.fid, step.base) if step.base is not None else None
