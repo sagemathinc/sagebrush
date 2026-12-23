@@ -1,0 +1,735 @@
+{
+  "generated": "2026-12-17T06:17:29.340Z",
+  "integrity": "sha384-o8SQQvpVlZnOl04+3dFTJipKxul9GbViVusA379wlOrfHSgxbzt0yPiqCTxOiYES",
+  "pyodide": "v314.0.8",
+  "browser_python": "3.14.2",
+  "versions": {
+    "numpy": "2.4.6",
+    "pandas": "3.0.2",
+    "matplotlib": "3.10.8",
+    "scipy": "1.18.0",
+    "sympy": "1.14.0"
+  },
+  "corpus_sha256": "7bdf92d6d185d1e3aa911b59d47d186823ed41ea22f5345026b0475f9b6fcad8",
+  "python": "3.14.10",
+  "ipykernel": "7.4.0",
+  "jupyter_client": "8.10.0",
+  "expected": {
+    "import-numpy": {
+      "cells": [
+        [
+          {
+            "stdout": "2.4.6\n"
+          }
+        ],
+        [
+          {
+            "text/plain": "[0, 1, 2, 3]"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "import-pandas": {
+      "cells": [
+        [
+          {
+            "stdout": "3.0.2\n"
+          }
+        ],
+        [
+          {
+            "text/plain": "6"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "import-matplotlib": {
+      "cells": [
+        [
+          {
+            "stdout": "3.10.8\n"
+          }
+        ],
+        [
+          {
+            "text/plain": "'#ff7f50'"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "import-scipy": {
+      "cells": [
+        [
+          {
+            "stdout": "1.18.0\n"
+          }
+        ],
+        [
+          {
+            "text/plain": "120"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "import-sympy": {
+      "cells": [
+        [
+          {
+            "stdout": "1.14.0\n"
+          }
+        ],
+        [
+          {
+            "text/plain": "{2: 3, 3: 1, 5: 1}"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "reshape": {
+      "cells": [
+        [
+          {
+            "text/plain": "array([[0, 1, 2],\n       [3, 4, 5]])"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "broadcast": {
+      "cells": [
+        [
+          {
+            "text/plain": "[[1, 2, 3], [10, 11, 12]]"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "strided-view": {
+      "cells": [
+        [
+          {
+            "text/plain": "[0, 1, -2, 3, -4, 5, -6, 7]"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "boolean-mask": {
+      "cells": [
+        [
+          {
+            "text/plain": "[1, 4, 7]"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "matmul": {
+      "cells": [
+        [
+          {
+            "text/plain": "[0, 1, 2]"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "linear-solve": {
+      "cells": [
+        [
+          {
+            "text/plain": "[2.0, 3.0]"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "singular": {
+      "cells": [
+        [
+          {
+            "error": "LinAlgError",
+            "message": "Singular matrix"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "svd": {
+      "cells": [
+        [
+          {
+            "text/plain": "[5.4649857042190435, 0.3659661906262578]"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "seeded-random": {
+      "cells": [
+        [
+          {
+            "text/plain": "[8, 77, 65, 43, 43, 85]"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "seeded-normal": {
+      "cells": [
+        [
+          {
+            "text/plain": "[0.0012301533574825742,\n 0.2987455375084699,\n -0.2741378553622176,\n -0.8905918387572742]"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "int-width": {
+      "cells": [
+        [
+          {
+            "text/plain": "'int64'"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "large-int": {
+      "cells": [
+        [
+          {
+            "text/plain": "[1099511627776]"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "unsigned-wrap": {
+      "cells": [
+        [
+          {
+            "text/plain": "[255, 0]"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "nan-mean": {
+      "cells": [
+        [
+          {
+            "text/plain": "2.5"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "dict-frame": {
+      "cells": [
+        [
+          {
+            "text/plain": "  key  n\n0   b  3\n1   a  2\n2   b  5",
+            "text/html": "<div>\n<style scoped>\n    .dataframe tbody tr th:only-of-type {\n        vertical-align: middle;\n    }\n\n    .dataframe tbody tr th {\n        vertical-align: top;\n    }\n\n    .dataframe thead th {\n        text-align: right;\n    }\n</style>\n<table border=\"1\" class=\"dataframe\">\n  <thead>\n    <tr style=\"text-align: right;\">\n      <th></th>\n      <th>key</th>\n      <th>n</th>\n    </tr>\n  </thead>\n  <tbody>\n    <tr>\n      <th>0</th>\n      <td>b</td>\n      <td>3</td>\n    </tr>\n    <tr>\n      <th>1</th>\n      <td>a</td>\n      <td>2</td>\n    </tr>\n    <tr>\n      <th>2</th>\n      <td>b</td>\n      <td>5</td>\n    </tr>\n  </tbody>\n</table>\n</div>"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "read-csv": {
+      "cells": [
+        [
+          {
+            "text/plain": "{'city': ['A', 'B'], 'n': [3, 5]}"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "groupby": {
+      "cells": [
+        [
+          {
+            "text/plain": "{'a': 2, 'b': 8}"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "describe": {
+      "cells": [
+        [
+          {
+            "text/plain": "[3.0, 3.3333333333333335, 1.5275252316519465, 2.0, 2.5, 3.0, 4.0, 5.0]"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "filter": {
+      "cells": [
+        [
+          {
+            "text/plain": "[3, 5]"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "merge": {
+      "cells": [
+        [
+          {
+            "text/plain": "[['a', 2, 9]]"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "nullable": {
+      "cells": [
+        [
+          {
+            "text/plain": "[1, -1, 3]"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "dates": {
+      "cells": [
+        [
+          {
+            "text/plain": "['2024-02-28', '2024-02-29', '2024-03-01']"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "write-csv": {
+      "cells": [
+        [],
+        [
+          {
+            "stdout": "key,n\nb,3\na,2\nb,5\n"
+          }
+        ]
+      ],
+      "writes": {
+        "out.csv": "9bd8c6069a966f502671c22c062f8f886dbde550999cd2a50e8688877a439cea"
+      }
+    },
+    "line": {
+      "cells": [
+        [
+          {
+            "image": {
+              "width": 361,
+              "height": 274,
+              "nonblank": true
+            }
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "scatter": {
+      "cells": [
+        [
+          {
+            "image": {
+              "width": 361,
+              "height": 274,
+              "nonblank": true
+            }
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "subplots": {
+      "cells": [
+        [
+          {
+            "image": {
+              "width": 522,
+              "height": 274,
+              "nonblank": true
+            }
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "savefig": {
+      "cells": [
+        [],
+        [
+          {
+            "text/plain": "(200, 300, 4)"
+          }
+        ]
+      ],
+      "writes": {
+        "plot.png": {
+          "width": 300,
+          "height": 200,
+          "nonblank": true
+        }
+      }
+    },
+    "brentq": {
+      "cells": [
+        [
+          {
+            "text/plain": "1.4142135623731364"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "minimum": {
+      "cells": [
+        [
+          {
+            "text/plain": "3.0"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "quadrature": {
+      "cells": [
+        [
+          {
+            "text/plain": "0.33333333333333337"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "ode": {
+      "cells": [
+        [
+          {
+            "text/plain": "[0.36809007647621717]"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "normal-cdf": {
+      "cells": [
+        [
+          {
+            "text/plain": "0.9750021048517795"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "ttest": {
+      "cells": [
+        [
+          {
+            "text/plain": "0.4950253460597111"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "gamma": {
+      "cells": [
+        [
+          {
+            "text/plain": "1.7724538509055159"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "fft": {
+      "cells": [
+        [
+          {
+            "text/plain": "[10.0, 2.8284271247461903, 2.0, 2.8284271247461903]"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "solve": {
+      "cells": [
+        [
+          {
+            "text/plain": "[-2, 2]"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "integral": {
+      "cells": [
+        [
+          {
+            "text/plain": "-cos(x)",
+            "text/latex": "$\\displaystyle - \\cos{\\left(x \\right)}$"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "definite": {
+      "cells": [
+        [
+          {
+            "text/plain": "1/3",
+            "text/latex": "$\\displaystyle \\frac{1}{3}$"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "latex": {
+      "cells": [
+        [
+          {
+            "stdout": "\\frac{\\sqrt{x}}{3}\n"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "factor": {
+      "cells": [
+        [
+          {
+            "text/plain": "(x - 1)*(x**2 + x + 1)",
+            "text/latex": "$\\displaystyle \\left(x - 1\\right) \\left(x^{2} + x + 1\\right)$"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "derivative": {
+      "cells": [
+        [
+          {
+            "text/plain": "2*x*exp(x**2)",
+            "text/latex": "$\\displaystyle 2 x e^{x^{2}}$"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "matrix": {
+      "cells": [
+        [
+          {
+            "text/plain": "Matrix([\n[ -2,    1],\n[3/2, -1/2]])",
+            "text/latex": "$\\displaystyle \\left[\\begin{matrix}-2 & 1\\\\\\frac{3}{2} & - \\frac{1}{2}\\end{matrix}\\right]$"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "limit": {
+      "cells": [
+        [
+          {
+            "text/plain": "1",
+            "text/latex": "$\\displaystyle 1$"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "read-text": {
+      "cells": [
+        [
+          {
+            "stdout": "π and λ\n"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "path-read": {
+      "cells": [
+        [
+          {
+            "text/plain": "'sample'"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "listdir": {
+      "cells": [
+        [
+          {
+            "text/plain": "['a.dat', 'b.dat']"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "write-text": {
+      "cells": [
+        [],
+        [
+          {
+            "text/plain": "'42'"
+          }
+        ]
+      ],
+      "writes": {
+        "answer.txt": "73475cb40a568e8da8a045ced110137e159f890ac4da883b6b17dc651b3a8049"
+      }
+    },
+    "append": {
+      "cells": [
+        [],
+        [
+          {
+            "text/plain": "'before after'"
+          }
+        ]
+      ],
+      "writes": {
+        "log.txt": "f5fbd28f77098cd3e707b7b4e5b73327fdfa7c8cf8fddaafaa2bcc1766eeac51"
+      }
+    },
+    "binary": {
+      "cells": [
+        [],
+        [
+          {
+            "text/plain": "[0, 1, 2, 3, 4, 5, 6, 7]"
+          }
+        ]
+      ],
+      "writes": {
+        "bytes.bin": "8a851ff82ee7048ad09ec3847f1ddf44944104d2cbd17ef4e3db22c6785a0d45"
+      }
+    },
+    "missing": {
+      "cells": [
+        [
+          {
+            "error": "FileNotFoundError",
+            "message": "[Errno 2] No such file or directory: 'absent.txt'"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "busy-stop": {
+      "cells": [
+        [
+          {
+            "stdout": "running\n"
+          },
+          {
+            "error": "KeyboardInterrupt",
+            "message": ""
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "huge-array": {
+      "cells": [
+        [],
+        [
+          {
+            "error": "MemoryError",
+            "message": "Unable to allocate 1.00 PiB for an array with shape (33554432, 33554432) and data type uint8"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "uncached": {
+      "cells": [
+        [
+          {
+            "stdout": "42\n"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "cached": {
+      "cells": [
+        [
+          {
+            "stdout": "42\n"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "perf-cold": {
+      "cells": [
+        [
+          {
+            "stdout": "42\n"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "perf-cached": {
+      "cells": [
+        [
+          {
+            "stdout": "42\n"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "perf-restart": {
+      "cells": [
+        [
+          {
+            "stdout": "42\n"
+          }
+        ],
+        [
+          {
+            "stdout": "42\n"
+          }
+        ]
+      ],
+      "writes": {}
+    },
+    "perf-refusal": {
+      "cells": [
+        [
+          {
+            "stdout": "42\n"
+          }
+        ],
+        [
+          {
+            "stdout": "refused\n"
+          }
+        ],
+        [
+          {
+            "stdout": "42\n"
+          }
+        ]
+      ],
+      "writes": {}
+    }
+  }
+}
