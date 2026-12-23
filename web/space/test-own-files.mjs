@@ -443,10 +443,15 @@ ok(await ev(`${F}.space3d.room === null`) && arrived.every((x, k) => Math.abs(x 
 await closePair();
 // (walking, Back is a blink that is there from its middle on: a refresh with 40 more in the folder, in the blink's
 //  second half and once it is over. The frames go by a clock of the test's own, 50 ms each, and stand still until the
-//  refresh is there: a slow machine can take longer than the blink. And the page's own refresh of the folder, which
-//  comes once its 101 small files are read and would take the 40 away again, is kept out)
+//  refresh, sent once, is there: a slow machine can take longer than the blink. The page's own refresh of the folder,
+//  which comes once its 101 small files are read and would take the 40 away again, waits for one of them until Close)
 await ev(`localStorage.setItem("space3d:move", "walk")`);
 const backAndMore = async (over) => {
+  await ev(`(async () => {
+    const { SPACE3D_TESTING } = await import("/sagebrush-space3d.js"), was = SPACE3D_TESTING.reading;
+    const closed = new Promise((r) => window.__closed = () => { SPACE3D_TESTING.reading = was; r(); });
+    SPACE3D_TESTING.reading = async (p, d) => { if (d >= 0 && p === "/pair/a.txt") await closed; };
+  })()`);
   await openPair();
   ok(await until(inPair), "the notebook opened once more");
   await landed();
@@ -454,23 +459,24 @@ const backAndMore = async (over) => {
     const f = ${F}, raf = f.requestAnimationFrame, held = [];
     const m = structuredClone(window.__refresh), one = m.space.nodes[0];
     m.space.nodes.push(...Array.from({ length: 40 }, (_, k) => ({ ...one, id: "more" + k, title: "more" + k })));
-    f.addEventListener("message", (e) => {
-      if (e.data?.sagebrush === "space-load" && !e.data.space.nodes.some((n) => n.id === "more0")) e.stopImmediatePropagation();
-    }, true);
     const fade = f.document.querySelector('[data-c="fade"]');
-    let clock = f.performance.now(), hold = false, dark = 0, last = 0;
+    let clock = f.performance.now(), frame = 0, hold = false, done = false, dark = 0, last = 0;
     f.performance.now = () => clock;
     const applied = () => {
       if (!f.space3d.space.nodes.some((n) => n.id === "more0")) return setTimeout(applied, 20);
       hold = false;
+      done = true;
       f.requestAnimationFrame = raf;
       delete f.performance.now;
       for (const g of held) f.requestAnimationFrame(g);
       r(true);
     };
-    f.requestAnimationFrame = (g) => raf.call(f, () => {
+    f.requestAnimationFrame = (g) => raf.call(f, (t) => {
+      if (done) return g(t);
       if (hold) return void held.push(g);
-      g(clock += 50);
+      // (one step for all that is asked for in one frame)
+      if (t !== frame) { frame = t; clock += 50; }
+      g(clock);
       if (hold) return;
       // (the fade tells how far the blink is: darkest at its middle, gone at its end)
       const now = +fade.style.opacity;
@@ -492,14 +498,15 @@ const backAndMore = async (over) => {
   await landed();
   const more = await ev(seen), nodes = await ev(`${F}.space3d.space.nodes.length`);
   await closePair();
+  await ev(`window.__closed()`);
   return { sent, late, more, all, nodes };
 };
 const same = (a, b) => a.every((x, k) => Math.abs(x - b[k]) < 0.01);
 const during = await backAndMore(false);
-ok(during.sent && same(during.late, during.more) && !same(during.more, all), "...also when it comes in the second half of the way", during);
+ok(during.sent && during.nodes === 43 && same(during.late, during.more) && !same(during.more, all), "...also when it comes in the second half of the way", during);
 // (someone who has arrived is standing there: the folder written again leaves them where they are, and Home goes to all)
 const after = await backAndMore(true);
-ok(after.sent && same(after.late, all) && same(after.more, during.more), "...and once arrived, a refresh leaves you where you stand", after);
+ok(after.sent && after.nodes === 43 && same(after.late, all) && same(after.more, during.more), "...and once arrived, a refresh leaves you where you stand", after);
 
 // ---- a notebook with more output than a text of a space may have: Back leads out all the same; one too long to enter
 //      says so, also when the folder's refresh comes while it is read
