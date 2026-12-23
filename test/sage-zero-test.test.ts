@@ -135,7 +135,7 @@ test("what isn't zero is never called zero, and never proved zero", () => {
   answers(rows).forEach((a, i) => assert.match(a, /^False False True (False|None)$/, rows[i]));
 });
 test("floating-point coefficients: zero, but not proved", () => {
-  const rows = ["0.1*sin(x)^2 + 0.1*cos(x)^2 - 0.1", "0.3*exp(x)*cosh(x) - 0.3*exp(x)*sinh(x) - 0.3", "1.0*sin(x)^2 + cos(x)^2 - 1", "0.1*sin(2*x) - 0.2*sin(x)*cos(x)", "(x^2 - 0.3^2)/(x - 0.3) - x - 0.3"];
+  const rows = ["0.1*sin(x)^2 + 0.1*cos(x)^2 - 0.1", "0.3*exp(x)*cosh(x) - 0.3*exp(x)*sinh(x) - 0.3", "1.0*sin(x)^2 + cos(x)^2 - 1", "0.1*sin(2*x) - 0.2*sin(x)*cos(x)", "(x^2 - 0.3^2)/(x - 0.3) - x - 0.3", "(x^2 - 3.3^2)/(x - 3.3) - x - 3.3"];
   assert.deepEqual(answers(rows), rows.map(() => "True True False None"));
 });
 // Sage 10.10 raises an error here too

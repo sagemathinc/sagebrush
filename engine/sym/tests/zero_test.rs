@@ -272,7 +272,7 @@ fn floats_prove_nothing() {
     ] {
         assert_eq!((is_zero(&parse(s)), zero_test(&parse(s))), (false, Zero::Unknown), "{s}");
     }
-    for s in ["0.1*sin(x)^2 + 0.1*cos(x)^2 - 0.1", "0.1*sin(2*x) - 0.2*sin(x)*cos(x)", "(x^2 - 0.09)/(x - 0.3) - x - 0.3", "9.313225746154785e-10*sin(x)^2 + cos(x)^2/2^30 - 1/2^30", "0.3*exp(x)*cosh(x) - 0.3*exp(x)*sinh(x) - 0.3", "1.0*sin(x)^2 + cos(x)^2 - 1"] {
+    for s in ["0.1*sin(x)^2 + 0.1*cos(x)^2 - 0.1", "0.1*sin(2*x) - 0.2*sin(x)*cos(x)", "(x^2 - 0.09)/(x - 0.3) - x - 0.3", "(x^2 - 10.889999999999999)/(x - 3.3) - x - 3.3", "9.313225746154785e-10*sin(x)^2 + cos(x)^2/2^30 - 1/2^30", "0.3*exp(x)*cosh(x) - 0.3*exp(x)*sinh(x) - 0.3", "1.0*sin(x)^2 + cos(x)^2 - 1"] {
         assert!(is_zero(&parse(s)), "{s}");
     }
 }

@@ -382,7 +382,7 @@ In the other direction, Sage 10.10 answers `True` for these, which are not zero:
 | `f` in `f.is_zero()` and `bool(f == 0)` | Sage 10.10 | Sagebrush | why |
 |---|---|---|---|
 | `(sin(2*x) - 2*sin(x)*cos(x))/(sin(x)^2 + cos(x)^2 - 1)` | `True` | `False` | 0/0 for every x: defined nowhere |
-| `1e20*sin(x)^2 + 1e20*cos(x)^2 - 1e20 + tan(x)*cot(x)` | `True` | `False` | it is 1; a rounded sum absorbs the 1, so doubles are replaced by exact numbers first: the decimals they print as, or their binary values |
+| `1e20*sin(x)^2 + 1e20*cos(x)^2 - 1e20 + tan(x)*cot(x)` | `True` | `False` | it is 1; a rounded sum absorbs the 1, so a zero made of doubles is confirmed with the decimals they were written as |
 
 Ruling: December 22, 2026 (which identities Sage misses is not imitated). Pinned by `test/sage-zero-test.test.ts`.
 

@@ -92,17 +92,20 @@ pub fn zero_test(e: &Expr) -> Zero {
 }
 
 /// Whether e is taken for identically zero: proved zero, or made 0 by
-/// `simplify_full` and not proved to be defined nowhere. Doubles are replaced
-/// by exact numbers, so that no term is absorbed: all by the decimals they
-/// print as, for which 0.3^2 is 0.09, or else all by their binary values.
+/// `simplify_full` and not proved to be defined nowhere. A 0 made of doubles
+/// is confirmed with the decimals they were written as, so that no term is
+/// absorbed (1e20 + 1); there is nothing to confirm it with when one of them
+/// is the rounded result of a computation (3.3^2).
 pub fn is_zero(e: &Expr) -> bool {
-    if e.is_zero() {
-        return true;
+    if e.is_zero() || exact(e) {
+        return is_zero_as_it_is(e);
     }
-    match exactly(e, decimal) {
-        Some(d) => is_zero_as_it_is(&d) || exactly(e, |x| Some(q_from_f64(x))).is_some_and(|b| b != d && is_zero_as_it_is(&b)),
-        None => is_zero_as_it_is(e),
+    if crate::simplify::simplify_full(e).is_zero() {
+        return exactly(e, decimal).is_none_or(|d| is_zero_as_it_is(&d));
     }
+    // (not simplify_full: it can take a thousand times longer with exact numbers)
+    let proved = |x: Expr| x.is_zero() || has_kernel(&x) && by_normal_form(&x, &Work::new()) == Some(Zero::Proved);
+    exactly(e, decimal).is_some_and(proved) || exactly(e, |x| Some(q_from_f64(x))).is_some_and(proved)
 }
 
 fn is_zero_as_it_is(e: &Expr) -> bool {
@@ -133,11 +136,18 @@ fn divides_by_zero(e: &Expr, w: &Work) -> bool {
         }
 }
 
-/// The shortest decimal that rounds to the double x, the one it prints as.
+/// The number of digits every decimal keeps when it is read as a double.
+const DIGITS: usize = 15;
+
+/// The decimal x was written as: the shortest that rounds to x. None when it
+/// takes more than DIGITS digits, as most results of a computation do.
 fn decimal(x: f64) -> Option<Q> {
     let s = format!("{x:e}");
     let (m, e) = s.split_once('e')?;
     let (whole, part) = m.split_once('.').unwrap_or((m, ""));
+    if whole.trim_start_matches('-').len() + part.len() > DIGITS {
+        return None;
+    }
     let digits: i64 = format!("{whole}{part}").parse().ok()?;
     let e = e.parse::<i64>().ok()? - part.len() as i64;
     let ten = num_traits::pow(BigInt::from(10), e.unsigned_abs() as usize);
