@@ -8,12 +8,18 @@
 // whole board: pages, the tour, printing, even editing (kept in that
 // browser) and exporting again.
 //
+// The file states its own page policy (../csp-policy.mts boardFilePolicy).
+//
 // The parts are fetched from the site (/board/index.html, board.js,
 // ../sagebrush-math.js, ../katex/), or, in an exported file, taken from its
 // own copies (#sb-template, #sb-board, #sb-math, #sb-katex).
 
-import type { BoardDoc } from "./doc";
+import { getOwn, type BoardDoc } from "./doc";
 import type { CachedOutputs } from "./outcache";
+import { sha256Hex } from "../../src/runtime/sha256";
+import { render as markdown } from "../markdown";
+import { boardFilePolicy, inlineScripts, policyOrigins } from "../csp-policy.mts";
+import { FILES_RUNNER_SCRIPT } from "../notebook/files-runner.js";
 import { OWN_ENGINE, checked, embeddedText, engineFiles, fetched, pack, type EngineRef } from "./engine";
 
 /** Where a file exported from the desktop app finds its engine: the public site, by the engine's id.  The app's own
@@ -31,6 +37,10 @@ async function published(id: string): Promise<boolean> {
     return false;
   }
 }
+
+/** Whether a downloaded file can fetch its engine from `site`, in every browser: its policy can name it (a host with a "."
+ * at its end, Firefox doesn't take). */
+const nameable = (site: string) => policyOrigins([site]).some((o) => !/\.(:\d+)?$/.test(o));
 
 /** Whether this page is an exported file (its document embedded). */
 export const embedded = () => document.getElementById("sb-doc");
@@ -62,6 +72,9 @@ const inline = (s: string) => s.replace(/<\/(script|style)/gi, "<\\/$1").replace
 // a template and a regular expression alike (where "\!" may not be), and
 // stays as it is when exported again
 const inlineJs = (s: string) => s.replace(/<(\/script|!--)/gi, "\\x3C$1");
+
+// a script's hash, as a page policy names it (of its UTF-8; in step, and where there is no crypto.subtle, a page on plain http)
+const scriptHash = (s: string) => `'sha256-${btoa(sha256Hex(new TextEncoder().encode(s)).replace(/../g, (x) => String.fromCharCode(parseInt(x, 16))))}'`;
 
 async function text(url: URL): Promise<string> {
   const r = await fetch(url);
@@ -98,9 +111,39 @@ export function katexFontsInline(css: string, font: (path: string) => string): s
   });
 }
 
+// the texts a board shows as Markdown (doc.ts), on every page, drawn yet or not (a hint as its question shows it), and the
+// names of its notes' pictures (a page's background shows only a picture the board carries)
+const MARKDOWN = new Set(["text", "detail", "intro", "say", "about"]);
+function shownIn(x: any, texts: string[] = [], names = new Set<string>()): { texts: string[]; names: Set<string> } {
+  for (const [k, v] of Object.entries(x ?? {}) as [string, any][]) {
+    if (typeof v === "string") { if (MARKDOWN.has(k)) texts.push(v); else if (k === "image") names.add(v); }
+    else if (k === "options" && Array.isArray(v)) texts.push(...v.map((o) => (typeof o === "string" ? o : o?.label ?? o?.value)).filter((s) => typeof s === "string"));
+    else if (k === "hints" && Array.isArray(v)) texts.push(...v.filter((h) => typeof h === "string").map((h) => `**Hint 1.** ${h}`));
+    else if (v && typeof v === "object" && k !== "background" && k !== "points") shownIn(v, texts, names);
+  }
+  return { texts, names };
+}
+/** Whether a text can show a picture at all: each form of one, in Markdown and in HTML, has one of these in it. */
+export const canShowPicture = (s: string) => /!\[|<img/i.test(s);
+/** The addresses of a board's pictures at other sites: those in its texts, as they are shown (rendered and cleaned, then
+ * read in a document of their own, which loads nothing), and its notes' own.  `doc` is read at once, its texts rendered
+ * one by one, the page having its turn between them. */
+export async function pictureUrls(doc: BoardDoc): Promise<string[]> {
+  const { texts, names } = shownIn(doc);
+  const urls = [...names].map((n) => getOwn(doc.images, n)?.src ?? "");
+  let since = performance.now();
+  for (const s of texts) {
+    if (!canShowPicture(s)) continue;
+    if (performance.now() - since > 30) { await new Promise((r) => setTimeout(r)); since = performance.now(); }
+    const read = new DOMParser().parseFromString(markdown(s, { remote: true }), "text/html");
+    for (const i of read.images) urls.push(i.getAttribute("src") ?? "");
+  }
+  return urls.filter((u) => /^https:/i.test(u));
+}
+
 /** The board page as one HTML file holding `doc`; with `python`, the code's
  * engine too (engine.ts), compressed, so its code runs without the network. */
-export async function exportHtml(doc: BoardDoc, o: { python?: boolean; outputs?: CachedOutputs[]; carried?: () => void } = {}): Promise<string> {
+export async function exportHtml(doc: BoardDoc, o: { python?: boolean; outputs?: CachedOutputs[]; carried?: (site?: string) => void } = {}): Promise<string> {
   const own = (id: string) => document.getElementById(id)?.textContent ?? null;
   const here = new URL(".", location.href); // (the board's directory: /board/)
   const site = new URL("..", here);
@@ -119,10 +162,14 @@ export async function exportHtml(doc: BoardDoc, o: { python?: boolean; outputs?:
   const named = engineRef();
   const ref: EngineRef | null = ex ? named : named ?? (OWN_ENGINE ? { site: inDesktopApp() ? PUBLIC_ENGINE_SITE : site.href, id: OWN_ENGINE.id } : null);
   // (the desktop app's engine not known to be on the public site, unpublished or not checkable: a board with code
-  // carries it, so that its code runs, and the caller says so (`carried`))
-  if (!o.python && !ex && ref && OWN_ENGINE && ref.site === PUBLIC_ENGINE_SITE && inDesktopApp() && /"code"\s*:/.test(JSON.stringify(doc)) && !(await published(OWN_ENGINE.id))) {
-    o = { ...o, python: true };
-    o.carried?.();
+  // carries it, so that its code runs, and the caller says so (`carried`); and so does one from a site a downloaded file
+  // can't fetch from (`carried` given its host))
+  if (!o.python && !ex && ref && OWN_ENGINE && /"code"\s*:/.test(JSON.stringify(doc))) {
+    const far = !nameable(ref.site);
+    if (far || (ref.site === PUBLIC_ENGINE_SITE && inDesktopApp() && !(await published(OWN_ENGINE.id)))) {
+      o = { ...o, python: true };
+      o.carried?.(far ? new URL(ref.site).host : undefined);
+    }
   }
   const engine: string[] = [];
   if (ref) engine.push(`<script type="application/json" id="sb-engine-ref">${JSON.stringify(ref).replace(/</g, "\\u003c")}</script>`);
@@ -137,18 +184,27 @@ export async function exportHtml(doc: BoardDoc, o: { python?: boolean; outputs?:
   }
   // (the slow items' outputs, keyed by what produced them: outcache.ts, carriedOutputs())
   const outputs = o.outputs?.length ? JSON.stringify(o.outputs.map(({ where: _w, ...e }) => e)).replace(/</g, "\\u003c") : null;
-  return assemble(template, { doc: JSON.stringify(doc).replace(/</g, "\\u003c"), outputs, mathJs, mathCss, engine, board, title: doc.title ?? "Board", generator: `exported ${new Date().toISOString().slice(0, 10)}` });
+  const json = JSON.stringify(doc).replace(/</g, "\\u003c"), pictures = await pictureUrls(doc);
+  return assemble(template, { doc: json, outputs, mathJs, mathCss, engine, site: ref?.site, pictures, board, title: doc.title ?? "Board", generator: `exported ${new Date().toISOString().slice(0, 10)}` });
 }
 
 /** The board page's template with its parts inline in place of its script:
  * an exported file (exportHtml), or the frame other sites show a board in
- * (frameHtml).  `doc` is the document's JSON, its "<"s escaped. */
+ * (frameHtml).  `doc` is the document's JSON, its "<"s escaped; `site`, its
+ * engine's; `pictures`, its pictures' addresses.  A file states its page policy, for the scripts it has; the
+ * frame's (`from`) is its server's to state. */
 /** The site's early-alpha notice, as web/build.ts puts it in the site's own board page (web/alpha-banner.js). */
 export const ALPHA_BANNER_TAG = '<script src="/alpha-banner.js" defer></script>\n';
-export function assemble(template: string, p: { doc: string; from?: "parent"; outputs?: string | null; mathJs?: string | null; mathCss?: string | null; engine?: string[]; board: string; title: string; generator: string }): string {
+export function assemble(template: string, p: { doc: string; from?: "parent"; outputs?: string | null; mathJs?: string | null; mathCss?: string | null; engine?: string[]; site?: string; pictures?: string[]; board: string; title: string; generator: string }): string {
   // (never the site's early-alpha notice: a downloaded board, the frame other sites embed and a file
   // exported again from either are not the site's pages, whichever copy of the page they were made from)
   template = template.split(ALPHA_BANNER_TAG).join("");
+  const script = `<script type="module" id="sb-board">${inlineJs(p.board)}</script>`;
+  const policy = p.from ? "" : boardFilePolicy(
+    [...inlineScripts(template + script), FILES_RUNNER_SCRIPT].map(scriptHash),
+    p.site ? policyOrigins([p.site, PUBLIC_ENGINE_SITE]) : [],
+    policyOrigins(p.pictures ?? []),
+  );
   // (the template rides along for exporting again, its scripts' ends escaped
   // as everything inline is, and unescaped when used)
   const parts = [
@@ -158,14 +214,16 @@ export function assemble(template: string, p: { doc: string; from?: "parent"; ou
     p.mathJs ? `<script type="text/plain" id="sb-math">${inlineJs(p.mathJs)}</script>` : "",
     p.mathCss ? `<style id="sb-katex">${inline(p.mathCss)}</style>` : "",
     ...(p.engine ?? []),
-    `<script type="module" id="sb-board">${inlineJs(p.board)}</script>`,
+    script,
   ].join("\n");
   const title = p.title.replace(/[<&]/g, (c) => (c === "<" ? "&lt;" : "&amp;"));
   return template
     .replace(/<title>[^<]*<\/title>/, () => `<title>${title}</title>`)
     .replace(/<link rel="canonical"[^>]*>\n?/, "")
     .replace(/<meta name="generator"[^>]*>\n?/, "")
-    .replace(/<head>/, () => `<head>\n<meta name="generator" content="Sagebrush boards (sagebrush.space/board), ${p.generator}">`)
+    // (the encoding first: a browser looks for it in the first 1024 bytes only, and the policy can be long)
+    .replace(/<meta charset="utf-8">\n?/, "")
+    .replace(/<head>/, () => `<head>\n<meta charset="utf-8">\n<meta name="generator" content="Sagebrush boards (sagebrush.space/board), ${p.generator}">${policy && `\n<meta http-equiv="Content-Security-Policy" content="${policy}">`}`)
     .replace(/<script type="module" src="[^"]*board\.js"><\/script>/, () => parts);
 }
 

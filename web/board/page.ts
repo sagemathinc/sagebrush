@@ -48,6 +48,7 @@ import { IdbOutputCache, MemoryOutputCache, carriedOutputs } from "./outcache";
 import { boardFromText, fromMermaid } from "./mermaid";
 import { localFollow } from "./local-follow";
 import { embedded, engineRef, exportHtml, fileOutputs } from "./export";
+import { explainRefusedPictures } from "./refused";
 import { Images, keepHere } from "./images";
 import { boardPictureFiles, copyBoardPictures, filePictureNames } from "../workspace/board-pictures";
 import { BoardHistory, type HistoryModule } from "./history";
@@ -495,6 +496,7 @@ async function journalHistory(docId: string | null): Promise<BoardTimeTravel | n
 }
 const bench = q.has("items") || q.has("strokes");
 const file = !!embedded();
+if (file) explainRefusedPictures(document.body);
 // (whether this page holds the person's storage, which unconfined code could reach: Sagebrush's own board page, not a
 // downloaded file (its own origin) nor a sandboxed frame (no storage at all: reading it throws))
 // (?gate=0, for tests of the engine in a plain worker, the gate not theirs to test: only on an http: page of a loopback

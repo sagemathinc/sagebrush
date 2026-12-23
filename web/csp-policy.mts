@@ -198,6 +198,53 @@ export function outputShellPolicy(scriptHashes: string[], styleHashes: string[],
   ].join("; ");
 }
 
+/** The text of each inline script a page runs, as the browser reads it (a line ending is a newline, a NUL is U+FFFD);
+ * data blocks, such as JSON-LD, never run. */
+export function inlineScripts(html: string): string[] {
+  const out: string[] = [];
+  for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+    if (/\bsrc\s*=/i.test(m[1])) continue;
+    const type = /\btype\s*=\s*["']?([^"'\s>]+)/i.exec(m[1])?.[1].toLowerCase();
+    if (type && !["module", "text/javascript", "application/javascript"].includes(type)) continue;
+    out.push(m[2].replace(/\r\n?/g, "\n").replace(/\0/g, "\uFFFD"));
+  }
+  return out;
+}
+
+// A board downloaded as one HTML file (web/board/export.ts), which states its policy itself, in a <meta>: everything
+// is in the file, so no source is 'self'.  Its scripts are its own inline ones and the runner's files-mode frame's (a
+// srcdoc, which inherits this policy), by their hashes, and the modules and workers it makes from its parts (blob:);
+// Python is compiled to JavaScript and WebAssembly (eval).  Styles are inline (KaTeX's, the board's), fonts and
+// pictures data: or blob:.  `sites`: where its engine is fetched from; `pictures`: the sites its board's pictures are at.
+export function boardFilePolicy(scriptHashes: string[], sites: string[] = [], pictures: string[] = []): string {
+  return [
+    "default-src 'none'",
+    ["script-src blob: 'unsafe-eval' 'wasm-unsafe-eval'", ...scriptHashes].join(" "),
+    "style-src 'unsafe-inline'",
+    ["img-src data: blob:", ...pictures].join(" "),
+    "font-src data:",
+    ["connect-src blob:", ...sites].join(" "),
+    "worker-src blob:",
+    "media-src data: blob:",
+    "frame-src 'none'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'none'",
+  ].join("; ");
+}
+/** The origins of `urls` that a policy can name, each once, in order: http(s), the host letters, digits, "." and "-", all
+ * that a policy's host may have (an address with "_" or "~" in its host, or an IPv6 one, no browser takes there). A "." at
+ * the host's end is part of its name (Chrome and Safari take it, Firefox doesn't). */
+export function policyOrigins(urls: Iterable<string>): string[] {
+  const out = new Set<string>();
+  for (const url of urls) {
+    let u: URL;
+    try { u = new URL(url); } catch { continue; }
+    if (/^https?:$/.test(u.protocol) && /^[a-z0-9-]+(\.[a-z0-9-]+)*\.?$/.test(u.hostname)) out.add(u.origin);
+  }
+  return [...out].sort();
+}
+
 // The frame other sites show a board in (/frame/board/; design/frame.md): a
 // downloaded board's page, served by this site, sandboxed without
 // allow-same-origin, so that it has an opaque origin however a page embeds

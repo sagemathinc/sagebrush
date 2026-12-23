@@ -1,0 +1,341 @@
+// ci: web-browser/board-a order=75 runner=bun
+// A downloaded board states its own page policy (web/board/export.ts assemble(), web/csp-policy.mts boardFilePolicy):
+// a <meta> at the head's start, naming the file's own scripts by their hashes, its engine's sites, and the https sites
+// its pictures are at, in whichever form and on whichever page.  Opened from file:, with the engine in it and without:
+// its code runs, its math draws, a picture it names shows, and it exports again to a file that does the same.  A script
+// that isn't the file's own doesn't run, nor does a picture from a site it doesn't name load: a line with its address says
+// so.  From a site a policy can't name, a file carries its engine.  The frame's page
+// (frameHtml) states none: its server does.  The site here is this test's own server; pictures' sites are answered by the test, so nothing leaves
+// the machine.  Build web/dist first, then
+//   bun web/board/test-export-policy.mjs
+import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { createServer } from "node:http";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, extname, join, normalize } from "node:path";
+import { fileURLToPath } from "node:url";
+import { devtoolsPort } from "../test-port.mjs";
+import { inlineScripts, policyOrigins } from "../csp-policy.mts";
+import { FILES_RUNNER_SCRIPT } from "../notebook/files-runner.js";
+import { assemble, canShowPicture, frameHtml } from "./export.ts";
+import { render as markdown } from "../markdown.ts";
+import { boardFromHtml } from "./fromhtml.ts";
+
+const here = dirname(fileURLToPath(import.meta.url)), dist = join(here, "..", "dist");
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let checks = 0;
+const fails = [];
+const check = (ok, what) => { checks++; if (!ok) { fails.push(what); console.log("  not: " + what); } };
+const hash = (s) => `'sha256-${createHash("sha256").update(s).digest("base64")}'`;
+const META = /<meta http-equiv="Content-Security-Policy" content="([^"]*)">/;
+const policyOf = (html) => META.exec(html.slice(0, html.indexOf("</head>")))?.[1] ?? null;
+const directive = (html, name) => (policyOf(html) ?? "").split("; ").find((d) => d.startsWith(name + " "));
+
+// ---- the file as text
+{
+  const template = readFileSync(join(here, "index.html"), "utf8");
+  const make = (t, pictures = [], site = "https://boards.example/x/") => assemble(t, { pictures, doc: "{}", site, board: "/*b*/ let s = '</script><!--\u00e9\u{1F600}';", title: "t", generator: "test" });
+  const html = make(template), head = html.slice(html.indexOf("<head>") + 6), own = hash(FILES_RUNNER_SCRIPT);
+  check(/^\n<meta charset="utf-8">\n<meta name="generator" [^>]*>\n<meta http-equiv="Content-Security-Policy" /.test(head), "the policy is at the head's start, after the encoding and the generator, before every script and style");
+  // (and with many sites in the policy: the encoding still in the first 1024 bytes, the generator where fromhtml.ts looks)
+  const many = make(template, Array.from({ length: 500 }, (_, i) => `https://h${i}.example/x.png`));
+  for (const h of [html, many]) check(Buffer.byteLength(h.slice(0, h.indexOf('<meta charset="utf-8">') + 22)) < 1024 && boardFromHtml(h), "the encoding is in the first 1024 bytes, and the file reads as a board");
+  const scripts = inlineScripts(html);
+  check(scripts.length === 2 && policyOf(html).match(/'sha256-[^']+'/g).join() === [...scripts.map(hash), own].join(), "script-src names exactly the file's two scripts and the runner frame's");
+  check(!/script-src[^;]*'(unsafe-inline|self|unsafe-hashes)'|https?:/.test(directive(html, "script-src")), "script-src has no 'unsafe-inline', 'self' or site");
+  check(policyOf(html).replace(/ 'sha256-[^']+'/g, "") === "default-src 'none'; script-src blob: 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src blob: https://boards.example https://sagebrush.space; worker-src blob:; media-src data: blob:; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'", "the whole policy: " + policyOf(html));
+  // (a carriage return is read as a newline: the same hashes)
+  check(policyOf(make(template.replace(/\n/g, "\r\n"))) === policyOf(html), "a template with CRLF line endings: the same policy");
+  check(directive(make(template, ["https://Pics.example:8443/a.png", "https://b.example/", "https://pics.example:8443/b", "https://dot.example./a.png", "https://*.star.example/", "https://a;b.example/", "https://a_b.example/", "https://a~b.example/", "https://a,b.example/", "https://a'b.example/", 'https://a"b.example/', "https://a&b.example/", "https://[::1]/"]), "img-src") === "img-src data: blob: https://b.example https://dot.example. https://pics.example:8443", "img-src names the pictures' sites, each once, and nothing a policy can't name");
+  check(directive(make(template, [], null), "connect-src") === "connect-src blob:", "a file with no engine fetches from nowhere");
+  check(policyOrigins(["https://u:p@h.example/a", "javascript:1", "", "https://h.example; script-src *"]).join() === "https://h.example", "policyOrigins: origins only");
+  check(!META.test(frameHtml(template, "/*b*/", "/*m*/", "/*c*/")), "the frame's page states no policy: its server does");
+  // (a file runs the latest engine only if its api is the file's, and allows that engine's runner frame by the hash of
+  // the script it was made with: so that script and ENGINE_API change together, with this line)
+  const api = Number(/const ENGINE_API = (\d+);/.exec(readFileSync(join(here, "..", "build.ts"), "utf8"))?.[1]);
+  check({ 3: "'sha256-4x8HR1pAwwTaEGJYN3k49k95+vAs5w9jmNj1IrNPyRo='" }[api] === own, `the runner frame's script is the one ENGINE_API ${api} has: changed (${own}), it takes a new ENGINE_API (web/build.ts)`);
+  // (an editor that trims lines leaves the scripts as they are)
+  check([...scripts, FILES_RUNNER_SCRIPT].every((x) => !/[^\S\n]$/m.test(x)), "no line of the page's own script or the runner frame's ends in white space");
+}
+
+// ---- which texts are read for pictures: each that shows one, by many texts made of Markdown's and HTML's pieces
+{
+  const PIECES = ["!", "[", "]", "(", ")", "![", "![a](https://p.example/a.png)", "](https://p.example/b.png)", "[r]", "[r]: https://p.example/r.png", "<", ">", "<img", "<IMG", "<Img ", "<image", " src=https://p.example/c.png>", " src='https://p.example/d.png'", "/>", "<picture>", "<svg>", "<b", "&lt;img", "&#33;", "&#60;img", "\\", "\\!", "`", "```\n", "~~~", "$", "$$", "*", "**", "_", "|", "\n|---|---|\n", "\n", "\n\n", "    ", "\t", "> ", "- ", "1. ", "# ", "<!--", "-->", "<div>", "</div>", "<a href='x'>", "</a>", "<td ", "\0", "\u200b", "\u00a0", "\r", "x", "img", "https://p.example/e.png", "<https://p.example/f.png>", '"t"'];
+  let seed = 20261223, shown = 0, missed = null;
+  const next = (n) => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return Math.floor((seed / 2 ** 32) * n); };
+  for (let i = 0; i < 40000 && missed === null; i++) {
+    const t = Array.from({ length: 2 + next(12) }, () => PIECES[next(PIECES.length)]).join("");
+    if (!/<img\b/i.test(markdown(t, { remote: true }))) continue;
+    shown++;
+    if (!canShowPicture(t)) missed = t;
+  }
+  check(missed === null && shown > 2000, `every text that shows a picture is read for its address (${shown} of 40000 made texts show one): ${JSON.stringify(missed)}`);
+}
+
+// ---- in the browser
+// (a picture in each form a board shows one in, each at a site of its own; and addresses no picture is shown from: a
+// background shows only a picture the board carries, and srcset, poster and a style's url() are cleaned out)
+const FORMS = {
+  inline: "![a](https://inline.example/p.png)", titled: '![a](<https://titled.example/p.png> "t")', reference: "![a][r]\n\n[r]: https://reference.example/p.png", collapsed: "![r][]\n\n[r]: https://collapsed.example/p.png", shortcut: "![r]\n\n[r]: https://shortcut.example/p.png",
+  linked: "[![a](https://linked.example/p.png)](https://target.example/)", html: '<img src="https://html.example/p.png" srcset="https://srcset.example/p.png 2x">', entity: "<IMG SRC='&#104;ttps://entity.example/p.png'>", table: "| a |\n|---|\n| ![a](https://table.example/p.png) |",
+};
+const NOT_PICTURES = "[a](https://link.example/) https://bare.example/x.png `![a](https://span.example/p.png)`\n\n```\n![a](https://fence.example/p.png)\n```\n\n<span style=\"background-image:url(https://css.example/p.png)\">s</span> <video poster=\"https://poster.example/p.png\" src=\"https://video.example/v\"></video> <picture><source srcset=\"https://source.example/p.png\"></picture> <!-- <img src=\"https://comment.example/p.png\"> --> ![a](http://plain.example/p.png)\n\n[unused]: https://unused.example/p.png";
+const at_ = (h) => `![a](https://${h}.example/p.png)`;
+const formsBoard = {
+  format: "sagebrush-board", version: 1, title: "Pictures",
+  images: { far: { w: 40, h: 40, src: "https://images.example/p.png" }, back: { w: 40, h: 40, src: "https://background.example/p.png" }, spare: { w: 40, h: 40, src: "https://spare.example/p.png" } },
+  pages: [
+    { intro: at_("intro"), nodes: [...Object.entries(FORMS).map(([id, text]) => ({ id, text })), { id: "detail", text: "d", detail: at_("detail") }, { id: "g", kind: "group", text: at_("group"), children: [{ id: "child", text: at_("child") }, { id: "named", image: "far" }] },
+      { id: "q", kind: "ask", input: "radio", text: at_("question"), options: [at_("option"), { value: "b", label: at_("label") }], check: "'![a](https://check.example/p.png)'", hints: [at_("hint")], result: "wrong", attempts: 1, wrongAttempts: 1 }, { id: "not", text: NOT_PICTURES }, { id: "c", code: "s = '![a](https://code.example/p.png)'" }],
+      steps: [{ focus: "inline", say: at_("say") }] },
+    { slide: { x: 0, y: 0, w: 800, h: 450 }, background: { image: "back" }, nodes: [{ id: "second", text: at_("second") }] },
+  ],
+};
+const FIRST = [...Object.keys(FORMS), "detail", "group", "child", "images", "question", "option", "label", "hint"], ALL = [...FIRST, "intro", "say", "second"];
+const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+const board = {
+  format: "sagebrush-board", version: 1, title: "Page policy", images: { far: { w: 40, h: 40, src: "https://named.example/far.png" }, near: { w: 40, h: 40, src: "data:image/png;base64," + PNG } },
+  nodes: [{ id: "m", title: "Math", text: "Euler: $e^{i\\pi} + 1 = 0$" }, { id: "far", image: "far" }, { id: "near", image: "near" }, { id: "c", title: "Code", code: "print(sum(range(10)), 'is the sum')" }],
+};
+// (pictures the file's policy refuses: at an address that leads to another site, at an http address, at one a policy can't
+// name; and one that is only missing)
+const REFUSED = { redirects: "https://redirects.example/p.png", plain: "http://plain.example/p.png", under: "https://my_bucket.example/p.png" }, MISSING = "https://missing.example/p.png";
+const refusedBoard = {
+  format: "sagebrush-board", version: 1, title: "Refused",
+  images: Object.fromEntries([...Object.entries(REFUSED), ["missing", MISSING]].map(([k, src]) => [k, { w: 300, h: 200, src }])),
+  nodes: [...Object.entries(REFUSED), ["missing", MISSING]].flatMap(([k, u]) => [{ id: "t-" + k, text: `Text ![a](${u})` }, { id: "n-" + k, image: k }]),
+};
+// (texts that take long to render, on a page not shown: long ones with no picture, and many with one)
+const longBoard = {
+  format: "sagebrush-board", version: 1, title: "Long",
+  pages: [{ nodes: [{ id: "a", text: "short" }] }, { nodes: [{ id: "stars", text: "*a **b ".repeat(6000) }, { id: "log", text: "2026-12-23 [info] step _one_ of *many\n".repeat(13000) }] }],
+};
+const manyBoard = { ...longBoard, pages: [longBoard.pages[0], { nodes: Array.from({ length: 60 }, (_, i) => ({ id: "p" + i, text: `![a](https://p${i}.example/p.png) ` + "*a **b ".repeat(500) })) }] };
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".wasm": "application/wasm", ".css": "text/css", ".woff2": "font/woff2" };
+const server = createServer((req, res) => {
+  const path = decodeURIComponent(req.url.split("?")[0]);
+  const f = normalize(join(dist, path.endsWith("/") ? path + "index.html" : path));
+  let body;
+  if (path === "/board/examples/policy.board.json") body = JSON.stringify(board);
+  else if (path === "/board/examples/forms.board.json") body = JSON.stringify(formsBoard);
+  else if (path === "/board/examples/refused.board.json") body = JSON.stringify(refusedBoard);
+  else if (path === "/board/examples/long.board.json") body = JSON.stringify(longBoard);
+  else if (path === "/board/examples/many.board.json") body = JSON.stringify(manyBoard);
+  else try { if (!f.startsWith(dist)) throw 0; body = readFileSync(f); } catch { res.writeHead(404); return res.end(); }
+  res.writeHead(200, { "content-type": TYPES[extname(f)] ?? "application/octet-stream", "access-control-allow-origin": "*" });
+  res.end(body);
+});
+await new Promise((r) => server.listen(0, "127.0.0.1", r));
+const site = `http://127.0.0.1:${server.address().port}/`;
+const dir = mkdtempSync(join(tmpdir(), "sb-export-policy-")), profile = mkdtempSync(join(tmpdir(), "sb-export-policy-prof-"));
+const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--remote-debugging-port=0", "--window-size=1280,800", "--host-resolver-rules=MAP my_host 127.0.0.1", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore" });
+process.on("exit", () => { try { chrome.kill("SIGKILL"); } catch {} });
+let at = "starting Chrome";
+const DEADLINE = Number(process.env.SB_TEST_DEADLINE) || 300_000;
+setTimeout(() => { console.log(`FAIL\n  the test did not end within ${DEADLINE / 1000} s; it was at: ${at}`); process.exit(1); }, DEADLINE).unref();
+const port = await devtoolsPort(profile);
+let targets;
+for (let i = 0; i < 300; i++) { try { targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); break; } catch { await sleep(100); } }
+const ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
+await new Promise((r) => (ws.onopen = r));
+let n = 0, pictures = [];
+const waiting = new Map();
+ws.onmessage = (e) => {
+  const m = JSON.parse(e.data);
+  if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); }
+  if (m.method === "Fetch.requestPaused") {
+    const { requestId, request } = m.params;
+    pictures.push(request.url);
+    if (request.url === MISSING) void send("Fetch.fulfillRequest", { requestId, responseCode: 404 });
+    else if (request.url === REFUSED.redirects) void send("Fetch.fulfillRequest", { requestId, responseCode: 302, responseHeaders: [{ name: "Location", value: "https://elsewhere.example/p.png" }] });
+    else void send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "image/png" }], body: PNG });
+  }
+};
+const send = (method, params = {}, ms = 60000) => new Promise((resolve, reject) => { const id = ++n, timer = setTimeout(() => { waiting.delete(id); reject(new Error(`${method}: no answer within ${ms / 1000} s, at: ${at}`)); }, ms); waiting.set(id, (r) => { clearTimeout(timer); resolve(r); }); ws.send(JSON.stringify({ id, method, params })); });
+const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 400)); return r.result.value; };
+const until = async (expr, ms = 30000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(100); } return false; };
+const SHOWN = "window.sagebrush?.board?.snapshot().items.length > 0";
+// (the frame's page with no page around it: a board with nothing on it)
+const EMPTY = "!!window.sagebrush?.board?.snapshot()";
+const goto = async (url, shown = SHOWN) => {
+  await send("Page.navigate", { url: "about:blank" });
+  await until("location.href === 'about:blank'", 5000);
+  await sleep(200);
+  pictures = [];
+  await send("Page.navigate", { url });
+  return until(shown, 60000);
+};
+const save = (name, html) => { const f = join(dir, name); writeFileSync(f, html); return "file://" + f; };
+const undated = (html) => html.replace(/(<meta name="generator" content="[^"]*, exported )\d{4}-\d{2}-\d{2}"/, '$1(day)"');
+const refusals = () => ev("window.__refused.map((v) => v.directive + ' ' + v.uri)");
+const addPicture = (src) => ev(`new Promise((ok) => { const i = new Image(); i.onload = () => ok(true); i.onerror = () => ok(false); i.src = ${JSON.stringify(src)}; document.body.append(i); })`);
+// all a board does, in the file open now
+const works = async (what) => {
+  check(await until("window.sagebrush.board.outputs().then((os) => os.some((o) => /45 is the sum/.test(o.output)))", 90000), `${what}: its code runs: ` + (await ev("document.querySelector('[data-sbb=say]').textContent")));
+  await ev("window.board.focus(['m'], true)");
+  check(await until("document.querySelectorAll('.board-note .katex').length > 0", 15000), `${what}: its math is typeset`);
+  await ev("document.fonts.ready.then(() => 1)");
+  check(await until("[...document.fonts].some((f) => f.family.includes('KaTeX') && f.status === 'loaded')", 10000), `${what}: in KaTeX's fonts, the file's own`);
+  await ev("window.board.focus(['far', 'near'], true)");
+  check(await until("(() => { const i = [...document.querySelectorAll('.board-img')]; return i.length === 2 && i.every((x) => x.complete && x.naturalWidth > 0); })()", 15000), `${what}: its pictures show, the one it carries and the one it names`);
+  const r = await refusals();
+  check(r.length === 0, `${what}: nothing of its own is refused: ${r.slice(0, 4).join(", ")}`);
+};
+try {
+  for (const m of ["Page.enable", "Runtime.enable", "Network.enable"]) await send(m);
+  await send("Fetch.enable", { patterns: [{ urlPattern: "https://*" }] });
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: "window.__refused = []; addEventListener('securitypolicyviolation', (e) => window.__refused.push({ directive: e.effectiveDirective, uri: e.blockedURI }));" });
+  at = "the site";
+  check(await goto(`${site}board/?doc=${encodeURIComponent("examples/policy.board.json")}`), "the board opens on the site");
+  const files = { "with Python": await ev("window.sagebrush.board.exportHtml({ python: true })"), "without Python": await ev("window.sagebrush.board.exportHtml()") };
+  for (const [what, html] of Object.entries(files)) {
+    at = what;
+    const python = what === "with Python";
+    check(inlineScripts(html).length === 2 && inlineScripts(html).every((x) => !/[^\S\n]$/m.test(x)), `${what}: no line of its scripts ends in white space`);
+    check(directive(html, "img-src") === "img-src data: blob: https://named.example" && directive(html, "connect-src").includes(site.slice(0, -1)), `${what}: its policy names its picture's site and its engine's`);
+    check(await goto(save("a.html", html)), `${what}: the file opens`);
+    await works(what);
+    check(!(await addPicture("https://other.example/x.png")) && !pictures.some((u) => /other\.example/.test(u)), `${what}: a picture from a site it doesn't name isn't asked for`);
+    check(await addPicture("https://named.example/x.png"), `${what}: another from the site it names is`);
+    // exported again, from the file: the same, and that copy works
+    const again = await ev(`window.sagebrush.board.exportHtml({ python: ${python} })`);
+    check(undated(again) === undated(html), `${what}: exported again, the same file`);
+    check(inlineScripts(again).every((s) => policyOf(again).includes(hash(s))), `${what}: the copy's policy names the copy's own scripts`);
+    // (and with an edit made in the file)
+    await ev("window.sagebrush.board.edit((d) => { d.images.far.src = 'https://second.example/far.png'; }).then(() => 1)");
+    const edited = await ev(`window.sagebrush.board.exportHtml({ python: ${python} })`);
+    check(directive(edited, "img-src") === "img-src data: blob: https://second.example", `${what}: edited in the file and exported, the copy names the new picture's site: ${directive(edited, "img-src")}`);
+    await ev("localStorage.clear(), 1");
+    check(await goto(save("b.html", edited)), `${what}: the copy opens`);
+    await works(`${what}, the copy`);
+    await ev("localStorage.clear(), 1");
+  }
+
+  // every form of picture shows, on every page, and only pictures' sites are named; the export itself loads none
+  at = "forms of pictures";
+  check(await goto(`${site}board/?doc=${encodeURIComponent("examples/forms.board.json")}`), "a board with pictures in every form opens on the site");
+  await sleep(1000);
+  pictures = [];
+  const forms = await ev("window.sagebrush.board.exportHtml()"), named = (h) => directive(h, "img-src").split(" ").slice(3).join();
+  check(!pictures.length, "exporting loads no picture: " + pictures.join(", "));
+  check(named(forms) === ALL.map((h) => `https://${h}.example`).sort().join(), "the policy names every picture's site and no other: " + named(forms));
+  await ev("window.sagebrush.board.edit((d) => { d.pages[1].nodes[0].text = '![a](https://changed.example/p.png)'; }).then(() => 1)");
+  const changed = named(await ev("window.sagebrush.board.exportHtml()"));
+  check(/changed\.example/.test(changed) && !/second\.example/.test(changed), "a text changed on a page not shown: its picture's site now: " + changed);
+  await ev("localStorage.clear(), 1");
+  check(await goto(save("g.html", forms)), "its file opens");
+  // (a picture from another site is a button until it is pressed)
+  const shows = (hosts) => until(`(() => { for (const b of document.querySelectorAll("button.remote-picture")) b.click(); const s = new Set([...document.images].filter((i) => i.complete && i.naturalWidth).map((i) => i.src)); return ${JSON.stringify(hosts)}.every((h) => s.has("https://" + h + ".example/p.png")); })()`, 15000);
+  const missing = (hosts) => ev(`${JSON.stringify(hosts)}.filter((h) => ![...document.images].some((i) => i.naturalWidth && i.src === "https://" + h + ".example/p.png")).join()`);
+  check(await shows(["intro"]), "the page's intro shows its picture");
+  await ev("window.sagebrush.board.step(0)");
+  check(await shows(["say"]), "a step's caption shows its picture");
+  for (const h of FIRST) {
+    await ev(`window.board.focus([${JSON.stringify({ group: "g", images: "named", question: "q", option: "q", label: "q", hint: "q" }[h] ?? h)}], true)`);
+    check(await shows([h]), `a picture in the form "${h}" shows: missing ${await missing([h])}`);
+  }
+  await ev("window.sagebrush.board.page(1)");
+  await ev("window.board.focus(['second'], true)");
+  check(await shows(["second"]), "a picture on the second page shows");
+  check((await refusals()).every((x) => x === "img-src http://plain.example/p.png"), "none of its https pictures is refused (one at an http: address is): " + (await refusals()).slice(0, 4).join(", "));
+  await ev("localStorage.clear(), 1");
+
+  // what isn't the file's own: refused, the board as before
+  at = "additions";
+  const added = '<script>window.__added = ["script"]</script><img src="data:," onerror="(window.__added ??= []).push(\'handler\')"><base href="https://other.example/">';
+  const withAdded = files["with Python"].replace("<body>", "<body>" + added);
+  check(await goto(save("c.html", withAdded)), "a file with markup added opens");
+  await sleep(300);
+  check((await ev("window.__added ?? null")) === null, "an inline script and an event handler that aren't the file's own don't run");
+  check(await ev("document.baseURI === location.href"), "nor is a <base> taken");
+  check((await refusals()).filter((r) => /^script-src-(elem|attr) inline$/.test(r)).length === 2, "...each refused by the file's policy: " + (await refusals()).join(", "));
+  check(await ev("(() => { const a = document.createElement('a'); a.href = 'javascript:window.__added=1'; document.body.append(a); a.click(); return new Promise((ok) => setTimeout(() => ok(window.__added === undefined), 300)); })()"), "nor does a javascript: link");
+  await ev("localStorage.clear(), 1");
+  // (a check of the test itself)
+  check(await goto(save("d.html", withAdded.replace(META, ""))) && (await ev("window.__added?.sort().join()")) === "handler,script", "the same file without its policy, so that the checks above are known to see what they look for");
+
+  // a file as an editor or a mail program saves it again
+  const EDITS = {
+    "CRLF line endings": (h) => h.replace(/\n/g, "\r\n"), "its lines trimmed": (h) => h.replace(/[^\S\n]+$/gm, ""), "a newline added at its end": (h) => h + "\n", "a byte order mark": (h) => "\ufeff" + h,
+    "its lines trimmed, CRLF and a byte order mark": (h) => "\ufeff" + h.replace(/[^\S\n]+$/gm, "").replace(/\n/g, "\r\n") + "\r\n",
+  };
+  for (const [what, edit] of Object.entries(EDITS)) {
+    at = what;
+    await ev("localStorage.clear(), 1");
+    check(await goto(save("e.html", edit(files["without Python"]))), `a file saved again with ${what} opens`);
+    await works(`with ${what}`);
+  }
+
+  // a picture the policy refuses: a line in its place, with its address; one that is only missing isn't said to be
+  at = "refused pictures";
+  await ev("localStorage.clear(), 1");
+  check(await goto(`${site}board/?doc=${encodeURIComponent("examples/refused.board.json")}`), "a board of pictures at such addresses opens on the site");
+  const refusedFile = await ev("window.sagebrush.board.exportHtml()");
+  check(await goto(save("h.html", refusedFile)), "its file opens");
+  for (const [k, u] of [...Object.entries(REFUSED), ["missing", MISSING]]) for (const id of ["t-" + k, "n-" + k]) {
+    await ev(`window.board.focus([${JSON.stringify(id)}], true)`);
+    await until('!!document.querySelector(".board-item button.remote-picture, .board-item img, .board-refused")', 5000);
+    await ev('(() => { for (const b of document.querySelectorAll("button.remote-picture")) b.click(); return 1; })()');
+    const found = `[...document.querySelectorAll(".board-refused a")].filter((a) => a.href === ${JSON.stringify(u)}).length`;
+    if (u === MISSING) {
+      await sleep(800);
+      check((await ev(found)) === 0 && (await ev(`[...document.images].some((i) => i.src === ${JSON.stringify(u)} && !i.naturalWidth)`)), `${id}: a picture that is only missing stays as the browser shows it`);
+      continue;
+    }
+    check(await until(found + " > 0", 5000), `${id}: a line is in the picture's place`);
+    const l = await ev(`(() => { const a = [...document.querySelectorAll(".board-refused a")].find((a) => a.href === ${JSON.stringify(u)}); if (!a) return null; const l = a.parentElement, r = l.getBoundingClientRect(); return [l.textContent, a.target, a.rel, r.width > 40 && r.height > 10]; })()`);
+    check(JSON.stringify(l) === JSON.stringify([`This picture couldn't be loaded in this file. Open it: ${u}`, "_blank", "noopener noreferrer", true]), `${id}: ...which says so, its address a link: ${JSON.stringify(l)}`);
+  }
+  check(!pictures.some((u) => /elsewhere/.test(u)), "the site an address leads to isn't asked");
+  await ev("localStorage.clear(), 1");
+
+  // the engine: a file that may not ask its site says so; at a site a policy can't name, a file carries it
+  at = "the engine's site";
+  const other = files["without Python"].replace(`"site":"${site}"`, `"site":"${site.replace("127.0.0.1", "localhost")}"`);
+  check(other !== files["without Python"] && (await goto(save("i.html", other))), "a file whose engine is at a site its policy doesn't name opens");
+  const says = "document.querySelector('[data-sbb=say]').textContent";
+  check(await until(`/can't run here/.test(${says})`, 30000) && /a downloaded file can't fetch them from localhost:\d+\. Download it again in offline mode/.test(await ev(says)) && !/can't be reached/.test(await ev(says)), "...and says why its code can't run: " + (await ev(says)));
+  await ev("localStorage.clear(), 1");
+  await goto(`${site.replace("127.0.0.1", "my_host")}board/?new=python`, EMPTY);
+  await ev(`window.sagebrush.board.load(${JSON.stringify(board)}).then(() => 1)`);
+  check(await until(SHOWN, 30000), "a site whose name a policy can't hold: a board opens");
+  const carries = await ev("window.sagebrush.board.exportHtml()");
+  check(/data-sb-engine="sagebrush-worker\.js"/.test(carries), "...its file carries the engine");
+  await ev("document.querySelector('[data-sbb=sharehtml], [data-sbb=html]').click(), 1");
+  await until("!!document.querySelector('dialog[open] [data-sbb=html-go]')", 10000);
+  await ev("document.querySelector('dialog[open] [data-sbb=html-go]').click(), 1");
+  check(await until(`/Downloaded in offline mode.*can't fetch Sagebrush from this address \\(my_host:\\d+\\)/.test(${says})`, 60000), "...and the page says so: " + (await ev(says)));
+  await ev("localStorage.clear(), 1");
+  check(await goto(save("j.html", carries)), "...the file opens");
+  await works("from such a site");
+  await ev("localStorage.clear(), 1");
+
+  // long texts: exporting doesn't render those that can't show a picture, and gives the page its turn between the others
+  at = "long texts";
+  const timed = "(async () => { let last = performance.now(), gap = 0; const t = setInterval(() => { const n = performance.now(); gap = Math.max(gap, n - last); last = n; }, 5); const from = last, html = await window.sagebrush.board.exportHtml(); await new Promise((r) => setTimeout(r, 20)); clearInterval(t); return { ms: Math.round(performance.now() - from), gap: Math.round(gap), html }; })()";
+  check(await goto(`${site}board/?doc=${encodeURIComponent("examples/long.board.json")}`), "a board with long texts opens");
+  const long = await ev(timed);
+  check(long.ms < 3000, `exporting it takes no time to speak of: ${long.ms} ms`);
+  check(await goto(`${site}board/?doc=${encodeURIComponent("examples/many.board.json")}`), "a board with many texts with pictures opens");
+  const many = await ev(timed);
+  check(directive(many.html, "img-src").split(" ").length === 63 && many.gap < Math.max(500, many.ms / 3), `exporting it names each site, the page answering meanwhile: ${many.ms} ms, at most ${many.gap} ms at a time`);
+  await ev("localStorage.clear(), 1");
+
+  // the frame's page: no policy of its own, and a file downloaded from it has one
+  at = "the frame";
+  check(!META.test((await (await fetch(site + "frame/board/")).text()).split("</head>")[0]), "the frame as built states no policy");
+  check(await goto(site + "frame/board/", EMPTY), "the frame's page opens");
+  const fromFrame = await ev("window.sagebrush.board.exportHtml()");
+  check(inlineScripts(fromFrame).every((s) => policyOf(fromFrame)?.includes(hash(s))) && !/data-sb-from="parent">/.test(fromFrame), "a file downloaded from the frame states its own");
+  check(await goto(save("f.html", fromFrame), EMPTY) && !(await refusals()).length, "...and opens");
+} catch (e) {
+  fails.push(`at ${at}: ${e?.stack ?? e}`);
+} finally {
+  server.close();
+  chrome.kill("SIGKILL");
+  await sleep(200);
+  for (const d of [dir, profile]) try { rmSync(d, { recursive: true, force: true }); } catch {}
+}
+console.log(fails.length ? `FAIL (${fails.length} of ${checks})\n  ` + fails.join("\n  ") : `ok: ${checks} checks`);
+process.exit(fails.length ? 1 : 0);
