@@ -344,3 +344,72 @@ for method in methods[:2]:
     r = minimize(lambda x: float(np.sum(x)), x, method=method, jac=lambda x: np.broadcast_to(1 / 3, 21),
                  hessp=lambda x, p: p / 7, options={'maxiter': 3})
     print('broadcast', method, r.nit, r.fun, r.x.tolist())
+
+
+# A Hessian of a small integer type is factored in single precision.
+def banded(n, dtype, seed, x):
+    rng = np.random.default_rng(seed)
+    d = rng.integers(1, 9, n) if seed % 2 else rng.integers(-3, 9, n)
+    o = rng.integers(0, 3, n - 1)
+    H = (np.diag(d) + np.diag(o, 1) + np.diag(o, -1)).astype(dtype)
+    K, v = H.astype(float), rng.standard_normal(n)
+    r = minimize(lambda x: float(np.sum(x**4)) / 100 + float(np.sum(x * v)), x, method='trust-exact',
+                 jac=lambda x: K.dot(x) + v + .04 * x**3, hess=lambda x: H, options={'maxiter': 4})
+    print(dtype, n, seed, r.status, r.nit, r.x.tolist(), r.fun)
+
+
+for dtype in ('b', 'h', 'i', 'l'):
+    for n in (1, 2, 3, 8, 33):
+        for seed in range(4):
+            banded(n, dtype, seed, np.full(n, .5))
+r = minimize(lambda x: float(np.sum(x*x)), [.3, .4], method='trust-exact', jac=lambda x: 2*x,
+             hess=lambda x: 2*np.eye(2, dtype=np.int16), options={'gtol': 1e-10, 'maxiter': 1})
+print(r.success, r.status, r.x.tolist(), r.fun)
+
+# Gradients of every wrong shape
+half = [lambda x: float(.5 * np.sum(x*x)), lambda x: np.eye(len(x))]
+for method in methods:
+    for x in ([1.], [2., 3.]):
+        for shape in ((), (0,), (1,), (3,), (1, 1), (1, 2), (2, 1), (2, 2), (3, 3), (1, 3), (3, 1), (2, 0),
+                      (1, 1, 1), (2, 1, 1), (1, 2, 2), (2, 1, 2), (2, 2, 2)):
+            for product in (None, lambda x, p: p)[:1 if method == 'trust-exact' else 2]:
+                try:
+                    r = minimize(half[0], x, method=method, jac=lambda x: np.ones(shape),
+                                 hess=None if product else half[1], hessp=product, options={'maxiter': 3})
+                    print(method, len(x), shape, r.success, r.status, r.x.tolist())
+                except Exception as exc:
+                    # (NumPy names the output's shape too in this one message)
+                    print(method, len(x), shape, type(exc).__name__, str(exc).replace('(2,) (3,) (2,)', '(2,) (3,)'))
+
+from scipy.optimize import line_search
+try:
+    line_search(lambda x: x[0]**2, lambda x: 2*x, np.ones(1), -np.ones(1), _dot=np.dot)
+except TypeError as exc:
+    print('unexpected' in str(exc))
+
+# Under CPython each method's peak is traced against what it admits, as in test_optimize_assignment.
+try:
+    import tracemalloc
+    import importlib.util
+    import os
+except ImportError:
+    pass
+else:
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib", "scipy", "optimize.py")
+    spec = importlib.util.spec_from_file_location("sb_optimize", path)
+    opt = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(opt)
+    charged = []
+    opt._admit = lambda nbytes, what: charged.append(nbytes)
+    for method in methods:
+        for n in (2, 16, 150) + ((8192,) if method != 'trust-exact' else ()):
+            for x in (np.random.default_rng(1).standard_normal(n), np.full(n, 1e-300)):
+                for given in ({'hess': half[1]}, {'hessp': lambda x, p: p.copy()}):
+                    if ('hess' in given) == (n == 8192) or method == 'trust-exact' and 'hessp' in given:
+                        continue
+                    charged.clear()
+                    tracemalloc.start()
+                    opt.minimize(half[0], x, method=method, jac=lambda x: x.copy(), options={'maxiter': 3}, **given)
+                    peak = tracemalloc.get_traced_memory()[1]
+                    tracemalloc.stop()
+                    assert peak <= max(charged), (method, n, peak, max(charged))
