@@ -19,7 +19,7 @@ import math
 
 from . import fmt, mem
 from .eval import NotSupported, RError
-from .values import MATCH_ATTRS, MISSING, NULL, RList, RVector
+from .values import MISSING, NULL, PLAIN_MATCH, RList, RVector
 
 TYPE = {"integer": "int", "double": "num", "character": "chr", "logical": "logi", "complex": "cplx"}
 SHOWN = {"integer": 10, "double": 10, "logical": 6, "complex": 3}
@@ -187,7 +187,7 @@ def _vector_line(v, in_df, depth, scipen, width=WIDTH, attribute=False):
         raise NotSupported("str() of a %s vector" % v.type)
     n = len(v.data)
     names = v.attrs.get("names") if v.attrs else None
-    matched = bool(v.attrs) and set(v.attrs) == MATCH_ATTRS and not in_df
+    matched = bool(v.attrs) and set(v.attrs) == PLAIN_MATCH and not in_df
     if v.attrs and set(v.attrs) != {"names"} and not matched:
         raise NotSupported("str() of a vector with attributes other than names")
     nested = depth > 0 or attribute or in_df
