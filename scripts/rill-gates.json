@@ -590,6 +590,10 @@
    "decision": "internal",
    "why": "exact arithmetic only (mean's exact sum)"
   },
+  "import:copy": {
+   "decision": "internal",
+   "why": "a shallow copy of a call already read, to tell it from an equal one; no I/O"
+  },
   "import:contextlib": {
    "decision": "internal",
    "why": "ExitStack holding the dplyr verbs' memory reservations; no I/O"
