@@ -204,6 +204,10 @@ CALL = r"""((?:"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`[^`\n]*`|[^"'`\n])*?|.*?
 ERROR_HEADER = re.compile(r"Error(?:(?: in " + CALL + r")? : (?:\n  )?|: )")
 WARNING_REPORT = re.compile(r"(?:In addition: )?Warning message(s?):\n")
 WARNING_HEADER = re.compile(r"In " + CALL + r" :(?: |\n  )")
+# (options(warn = 1), or warning(immediate. = TRUE); one without a call is "Warning: <message>")
+WARNING_NOW = re.compile(r"(?m)^Warning in " + CALL + r" :(?: |\n  )")
+# (rlang's error header, the lines of its message, and its backtrace, which lists calls inside packages)
+BACKTRACE = re.compile(r"(?m)^(Error(?: in [^\n]*)?:\n(?:(?!Error\b|Backtrace:$)[^\n]*\n)+?)Backtrace:\n(?: [^\n]*\n)*")
 REPORT_END = re.compile(r"(?m)^(?:Error\b|In addition: |Warning message|Execution halted$)")
 CONDITION = re.compile(r"<simple\w+ in (.*?): ")
 CALL_START = re.compile(r"(?<![\w.`$@])(?:`[^`\n]+`|[^\W\d][\w.]*|\.[A-Za-z][\w.]*)\(")
@@ -217,8 +221,11 @@ ASSIGNMENTS = {"<-", "<<-", "=", "->", "->>"}
 # (calls that a case's printed output may hold without the program's writing them, each read and judged: print()'s and
 # str()'s notation, an lm summary's Pr(>|t|), the note at max.print; and calls that R's own messages name)
 NOTATION = ("attr", "Pr", "getOption", "factor", "num", "chr", "cplx", "int", "logi")
-MESSAGE_CALLS = ("is.numeric(x)", "is.logical(x)", "length(n)")
+MESSAGE_CALLS = ("is.numeric(x)", "is.logical(x)", "length(n)", "is.atomic(x)", "as.environment(NULL)")
 VECTORS = ("raw", "logical", "integer", "numeric", "character", "complex", "c")
+HELP_PAGE = re.compile(r"(?m)^(\S+) +package:([\w.]+) +R Documentation$|^(?:Help files|Vignettes|Demos) with [^\u2018\u2019]{1,200}\u2018([^\u2018\u2019]*)\u2019")
+# (demo(echo = FALSE) and example(echo = FALSE) print nothing of their own)
+HELP_CALLS = ("?", "help", "help.search", "example", "demo")
 LOOPS = ("for", "if", "while", "repeat")
 OPERATORS = {"+", "-", "*", "/", "^", "%%", "%/%", "==", "!=", "<", ">", "<=", ">=", "&", "|", "!"}
 CLOSING = {")": "(", "]": "["}
@@ -260,6 +267,25 @@ def _tokens(text):
     return [t for t in out if t != ";"]
 
 
+def _strings(code):
+    """The program's strings, as it prints them."""
+    marks = {"n": "\n", "t": "\t"}
+    return [re.sub(r"\\(.)", lambda e: marks.get(e.group(1), e.group(1)), m.group(0)[1:-1], flags=re.S)
+            for m in TOKEN.finditer(_code_of(code)) if len(m.group(0)) > 1 and m.group(0)[0] in "'\""]
+
+
+def _own_header(code, m):
+    """Whether m, a header found in a program's output, may stay as it is: its call is the program's, or the program has
+    the header's text in a string, which it prints itself."""
+    return m.group(1) is None or own_call(code, m.group(1)) or any(m.group(0).rstrip() in s for s in _strings(code))
+
+
+def _writes_header(code, words):
+    """Whether the program has words in a string: a header in its output may be its own text, put together from parts.
+    One that _own_header doesn't find stays then, and the case is refused (shows_r_source), as nothing tells whose it is."""
+    return any(words in s for s in _strings(code))
+
+
 def _within(theirs, mine):
     """Whether theirs stands in mine, token for token."""
     n = len(theirs)
@@ -289,6 +315,23 @@ def _arguments(tokens):
 def _targets(mine):
     """The tokens of each assignment's target in the program."""
     for k, t in enumerate(mine):
+        if t in ("->", "->>"):
+            # (value -> x[i]: the name after the arrow, with the brackets and $ names that follow it)
+            i = k + 2
+            while i < len(mine):
+                if mine[i] in ("$", "@", "::"):
+                    i += 2
+                    continue
+                if mine[i] not in ("(", "["):
+                    break
+                depth = 0
+                while i < len(mine):
+                    depth += (mine[i] in ("(", "[")) - (mine[i] in CLOSING)
+                    i += 1
+                    if depth == 0:
+                        break
+            yield mine[k + 1:i]
+            continue
         if t not in ASSIGNMENTS or not k:
             continue
         i = k
@@ -327,6 +370,12 @@ def own_call(code, call):
     mine, theirs = _tokens(code), _tokens(call)
     if _is_value(theirs) or _within(theirs, mine):
         return True
+    for arrow, written in (("<-", "->"), ("<<-", "->>")):
+        # (R keeps value -> x[1] as x[1] <- value)
+        if arrow in theirs and written in mine:
+            k = theirs.index(arrow)
+            if _within([*theirs[k + 1:], written, *theirs[:k]], mine):
+                return True
     words = set(mine) | {t[1:] for t in mine if t[0] == '"'} | {w for t in mine if t[0] == '"' for w in re.findall(r"[^\W\d][\w.]*", t)}
     verb = re.fullmatch(r"`([\w.]+)\(\)`:?", call)
     if verb:
@@ -380,7 +429,7 @@ def plain_headers(code, text, failed=True):
         end = text.find("\n", m.end())
         m = ERROR_HEADER.search(text, len(text) if end < 0 else end)
     for m in marks:
-        if m.group(1) is None or own_call(code, m.group(1)) or "Error in " in code:
+        if _own_header(code, m) or _writes_header(code, "Error in"):
             continue
         out.append(text[at:m.start()])
         at = m.end()
@@ -396,9 +445,27 @@ def plain_headers(code, text, failed=True):
         if len(lines) > 1 and lines[-1].startswith("Calls: "):
             out.append("".join(lines[:-1]))
             at += len(body)
-    # (rlang's backtrace lists calls inside packages)
-    text = re.sub(r"(?m)^Backtrace:\n(?: [^\n]*\n)*", "", "".join(out) + text[at:])
+    text = "".join(out) + text[at:]
+    if not _writes_header(code, "Backtrace"):
+        text = BACKTRACE.sub(r"\1", text)
+    if not _writes_header(code, "Warning in"):
+        text = WARNING_NOW.sub(lambda m: m.group(0) if _own_header(code, m) else "Warning: ", text)
     return _plain_warnings(code, text)
+
+
+def _message_end(code, entry):
+    """Where the message of a report's last warning ends, in a program that writes to stderr itself: its first line, the
+    lines after it that are indented, and those that a string of the program's has in the same place."""
+    n = re.match(r"[^\n]*(?:\n  [^\n]*)*", entry).end()
+    strings = _strings(code)
+    while n + 1 < len(entry):
+        start, end = entry.rfind("\n", 0, n) + 1, entry.find("\n", n + 1)
+        end = len(entry) if end < 0 else end
+        # (R indents the first line by two when it stands on its own)
+        if not any(entry[start:end].lstrip() in s for s in strings):
+            break
+        n = end
+    return n
 
 
 def _plain_warnings(code, text):
@@ -416,18 +483,19 @@ def _plain_warnings(code, text):
                 if k is None:
                     break
                 starts.append(k.end())
-        out.append(text[at:m.end()] + body[:starts[0] if starts else 0])
+        # (without numbered entries it is no report: a message of the program's, kept whole)
+        out.append(text[at:m.end()] + (body[:starts[0]] if starts else body))
         for i, s in enumerate(starts):
             last = i + 1 == len(starts)
             e = len(body) if last else body.rindex("\n", 0, starts[i + 1]) + 1
             entry = body[s:e]
             h = WARNING_HEADER.match(entry)
-            if h and not own_call(code, h.group(1)):
+            if h and not _own_header(code, h) and not _writes_header(code, "Warning message"):
                 entry = entry[h.end():]
                 # (R ends a warning that has no call with a space.  A message's further lines run to the report's end,
                 # or, where the program writes to stderr itself, as far as they are indented)
-                n = entry.rfind("\n") if not last or not re.search(r"\bmessage\b|\bstderr\b|\bwarnings\b", code) else re.match(
-                    r"[^\n]*(?:\n  [^\n]*)*", entry).end()
+                n = entry.rfind("\n") if not last or not re.search(r"\bmessage\b|\bstderr\b|\bwarnings\b", code) else _message_end(
+                    code, entry)
                 n = len(entry) if n < 0 else n
                 entry = entry[:n] + " " + entry[n:]
             out.append(entry)
@@ -436,6 +504,37 @@ def _plain_warnings(code, text):
         at = end
         m = WARNING_REPORT.search(text, max(end, m.end()))
     return "".join(out) + text[at:]
+
+
+def _help_last(code):
+    """Whether the program's last expression is what asks for help."""
+    depth, statements = 0, [[]]
+    for m in TOKEN.finditer(_code_of(code)):
+        t = m.group(0)
+        depth += (t in ("(", "[", "{")) - (t in (")", "]", "}"))
+        if depth == 0 and t in ("\n", ";"):
+            statements.append([])
+        else:
+            statements[-1].append(t)
+    last = [x for x in statements if any(t.strip() for t in x)][-1:]
+    return bool(last) and any(t in HELP_CALLS for t in last[0])
+
+
+def plain_pages(output):
+    """output with each help page it shows as one line, its topic and package, and the list ??topic finds as one line
+    too.  Their end can't be told from what the program prints next, so each runs to the next one or to the end: help()
+    comes last in a case (_help_last).  A search finds vignettes, demos and pages: one line for all."""
+    heads = list(HELP_PAGE.finditer(output))
+    if not heads:
+        return output
+    lines = ["[help page: %s, package %s]\n" % m.groups()[:2] if m.group(1) else "[help search: %s]\n" % " ".join(m.group(3).split()) for m in heads]
+    return output[:heads[0].start()] + "".join(x for k, x in enumerate(lines) if not k or x != lines[k - 1])
+
+
+def shows_page(output):
+    """Whether output still shows R's documentation: overstruck headings, a page's title line, a package's
+    information page, or a list of vignettes, demos or data sets."""
+    return "_\b" in output or re.search(r"R Documentation *$|^\s*Information on package |^(?:Vignettes|Demos|Data sets) in package ", output, re.M) is not None
 
 
 def shown_calls(output):
@@ -482,7 +581,10 @@ def shows_r_source(code, stdout, stderr=""):
         return True
     return any(m in both and m not in code for m in PRINTED) or \
         any(not own_call(code, c) for c in CONDITION.findall(both)) or \
-        "Error in " not in code and any(m.group(1) and not own_call(code, m.group(1)) for m in ERROR_HEADER.finditer(both)) or \
+        any(not _own_header(code, m) for h in (ERROR_HEADER, WARNING_NOW) for m in h.finditer(both)) or \
+        _writes_header(code, "Backtrace") and BACKTRACE.search(stderr) is not None or \
+        _writes_header(code, "Warning message") and any(
+            not _own_header(code, h) for m in WARNING_REPORT.finditer(stderr) for h in re.finditer(r"(?m)^(?: ?\d+: )?" + WARNING_HEADER.pattern, stderr[m.end():])) or \
         any(not own_call(code, c) and not _notation(code, c) for c in shown_calls(stdout))
 
 
@@ -500,7 +602,7 @@ def record_results(prov, paths, cases, results, everything):
         raise SystemExit("the oracle's environment changed (an oracle bump): re-record everything with --regen --all")
     by_file, codes = {}, {rel(p): dict(parse_cases(p)) for p in paths}
     for r in results:
-        by_file.setdefault(r["file"], []).append({"id": r["id"], "stdout": r["stdout"], "stderr": plain_headers(
+        by_file.setdefault(r["file"], []).append({"id": r["id"], "stdout": plain_pages(r["stdout"]), "stderr": plain_headers(
             codes[r["file"]].get(r["id"], ""), r["stderr"], r["status"] != 0), "status": r["status"]})
     # (every selected file is checked before any output is written: a rejected regeneration leaves every output and
     # PROVENANCE.json as they were, #16065)
@@ -517,9 +619,9 @@ def record_results(prov, paths, cases, results, everything):
             if need:
                 raise SystemExit("%s needs %s installed in the oracle" % (f, ", ".join(need)))
             packaged[f] = {"packages": more["packages"], "glibc": more["glibc"], "locale": more["locale"]}
-    # (the message names the cases only, never the text; the introduction's cases show help pages)
+    # (the message names the cases only, never the text)
     shown = ["%s#%s" % (f, c["id"]) for f, cs in by_file.items() for c in cs
-             if not f.startswith("rill-tests/intro/") and shows_r_source(codes[f].get(c["id"], ""), c["stdout"], c["stderr"])]
+             if shows_page(c["stdout"]) or re.search(r"(?m)^\[help (?:page|search): ", c["stdout"]) and not _help_last(codes[f].get(c["id"], "")) or shows_r_source(codes[f].get(c["id"], ""), c["stdout"], c["stderr"])]
     if shown:
         raise SystemExit("nothing recorded: R's output may show source of its own functions; use conditionMessage(e) in: %s" % ", ".join(shown))
     if everything:

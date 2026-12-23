@@ -1,0 +1,163 @@
+{
+ "cases": [
+  {
+   "id": "structure-attr",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\nattr(,\"myattr\")\n[1] \"k\"\n"
+  },
+  {
+   "id": "structure-dim-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\na b c \n1 2 3 \n"
+  },
+  {
+   "id": "structure-class",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\nattr(,\"class\")\n[1] \"foo\"\n"
+  },
+  {
+   "id": "structure-names-note-class",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b \n1 2 \nattr(,\"note\")\n[1] \"hi\"\nattr(,\"class\")\n[1] \"bar\"\n"
+  },
+  {
+   "id": "structure-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$b\n[1] 2\n\n$a\n[1] 1\n\n$names\n[1] \"x\" \"y\" \"z\"\n\n[1] \"b\"     \"a\"     \"names\"\n"
+  },
+  {
+   "id": "structure-list-class",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$a\n[1] 1\n\nattr(,\"class\")\n[1] \"rec\"\n"
+  },
+  {
+   "id": "structure-null-removes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n[1] 1 2 3\n"
+  },
+  {
+   "id": "attr-assign",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\nattr(,\"u\")\n[1] \"a\"\n[1] \"a\"\n[1] 1 2 3\nNULL\n"
+  },
+  {
+   "id": "class-assign",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"foo\"\n[1] TRUE\n[1] 1 2 3\n[1] \"foo\"\nNULL\n[1] TRUE\n[1] FALSE\n"
+  },
+  {
+   "id": "attributes-assign",
+   "status": 0,
+   "stderr": "",
+   "stdout": "q \n1 \nattr(,\"myx\")\n[1] 5\n$myx\n[1] 5\n\n$names\n[1] \"q\"\n\n[1] 1\n"
+  },
+  {
+   "id": "attributes-builtin",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n$dim\n[1] 2 2\n\n$levels\n[1] \"a\"\n\n$class\n[1] \"factor\"\n\n"
+  },
+  {
+   "id": "unclass-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\nattr(,\"levels\")\n[1] \"a\" \"b\"\n"
+  },
+  {
+   "id": "user-class-reaches",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] \"integer\"\n[1] TRUE\n[1] 1\n[1] 2\n[1] 3\n[1] 1 2 3\nattr(,\"class\")\n[1] \"foo\"\n"
+  },
+  {
+   "id": "user-class-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] \"q\"\n[1] 2\n[1] \"a\" \"b\"\n"
+  },
+  {
+   "id": "oldclass-assign",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\nattr(,\"class\")\n[1] \"bar\"\n[1] 1 2\n"
+  },
+  {
+   "id": "attr-assign-named-arguments",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\nattr(,\"tag\")\n[1] \"v\"\n"
+  },
+  {
+   "id": "dim-keeps-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" \"b\"\n[1] \"a\" \"b\"\n[1] \"a\" \"b\"\n"
+  },
+  {
+   "id": "structure-aliases-dim-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"dim\"      \"dimnames\"\n[1] \"dim\" \"a\"  \n[1] \"dim\" \"a\"  \n"
+  },
+  {
+   "id": "attributes-assign-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "dimnames-attr",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] \"r\"\n\n[[2]]\nNULL\n\n"
+  },
+  {
+   "id": "class-replaced",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"b\"\n[1] \"c\"\n"
+  },
+  {
+   "id": "print-attrs-width",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n[4] 4 5\nattr(,\"a\")\n[1] 1\n"
+  },
+  {
+   "id": "class-assign-arity",
+   "status": 1,
+   "stderr": "Error in `class<-`(1, \"foo\", \"bar\") : \n  3 arguments passed to 'class<-' which requires 2\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "attr-assign-empty-name",
+   "status": 1,
+   "stderr": "Error in attr(x, \"\") <- 2 : attempt to use zero-length variable name\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "attributes-assign-unnamed",
+   "status": 1,
+   "stderr": "Error in attributes(x) <- list(a = 1, 2) : \n  all attributes must have names [2 does not]\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "r-classes-not-users",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n[1] FALSE\n"
+  }
+ ],
+ "file": "rill-tests/attr/test_1.R",
+ "format": "rill-out",
+ "v": 1
+}
