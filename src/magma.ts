@@ -2710,7 +2710,7 @@ class Parser {
   /**
    * name< ... >: a constructor (Magma has no `<` operator, so an identifier
    * followed by `<` always starts one).  Records are implemented; the
-   * others (sub, quo, ext, ideal, map, hom, Group, ...) are parsed and
+   * others (quo, Group, ...) are parsed and
    * raise a runtime error until Sagebrush has them.
    */
   ctorExpr(): string {
@@ -2753,8 +2753,8 @@ class Parser {
       const m = this.mapCtor(t.v, `(${lt.line}, ${lt.col})`);
       if (m !== null) return m;
     }
-    if (t.v === "ext") {
-      // ext< F | k, ... >: lib/_magma.py _ext checks the right-hand side
+    if (t.v === "ext" || t.v === "ideal") {
+      // ext< F | k, ... > or ideal< P | f, ... >: the runtime checks the right-hand side
       // (Magma points at the '<')
       const start = this.i, startW = this.witnessDepths.length;
       const base = this.expr();
@@ -2768,7 +2768,7 @@ class Parser {
         }
         const params = this.ctorParams();
         this.expect(">");
-        return this.firstValue(`_m._ext(${base}, [${args.join(", ")}], (${lt.line}, ${lt.col})${params})`);
+        return this.firstValue(`_m._${t.v}(${base}, [${args.join(", ")}], (${lt.line}, ${lt.col})${params})`);
       }
       this.i = start; this.witnessDepths.length = startW;
     }

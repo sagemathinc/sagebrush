@@ -1,4 +1,9 @@
 {
+ "lib/_scipy_stats_py.py ::  :: @_functools.lru_cache(maxsize=256, typed=True) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "The size of a cache of Lanczos sums refuses nothing."
+ },
  "lib/_scipy_stats_py.py ::  :: DescribeResult = _namedtuple(\"DescribeResult\", [\"nobs\", \"minmax\", \"mean\", \"variance\", \"skewness\", \"kurtosis\"]) #0": {
   "class": "none",
   "owner": "python",
@@ -14,25 +19,20 @@
   "owner": "python",
   "reason": "an option of SciPy's function that Sagebrush doesn't implement (a method object, more than two variables, a dtype, an interpolation)"
  },
- "lib/_scipy_stats_py.py :: _describe_masked :: for out in (mins, maxs, means, vars_, sks, kus): #0": {
+ "lib/_scipy_stats_py.py :: _describe_masked :: maxs = np.where(mask, nan, np.max(np.where(invalid, -np.inf, arr), axis=-1))[()] #0": {
   "class": "none",
   "owner": "scipy.stats",
-  "reason": "matched text (max as a statistic, minmax, method names, docstrings) that refuses nothing"
+  "reason": "The extrema, with an infinity as the reduction identity of an omitted value, refuse nothing."
  },
- "lib/_scipy_stats_py.py :: _describe_masked :: maxs.append(float(np.max(r))) #0": {
+ "lib/_scipy_stats_py.py :: _describe_masked :: return DescribeResult(n[()], (mins, maxs), mean[()], var[()], sk[()], ku[()]) #0": {
   "class": "none",
   "owner": "scipy.stats",
-  "reason": "matched text (max as a statistic, minmax, method names, docstrings) that refuses nothing"
+  "reason": "The extrema, with an infinity as the reduction identity of an omitted value, refuse nothing."
  },
- "lib/_scipy_stats_py.py :: _describe_masked :: nobs, mins, maxs, means, vars_, sks, kus = [], [], [], [], [], [], [] #0": {
+ "lib/_scipy_stats_py.py :: _floating_sample :: except NotImplementedError as exc: #0": {
   "class": "none",
   "owner": "scipy.stats",
-  "reason": "matched text (max as a statistic, minmax, method names, docstrings) that refuses nothing"
- },
- "lib/_scipy_stats_py.py :: _describe_masked :: return DescribeResult(n_out[()] if n_out.ndim == 0 else n_out, (_out(mins, shape), _out(maxs, shape)), #0": {
-  "class": "none",
-  "owner": "scipy.stats",
-  "reason": "matched text (max as a statistic, minmax, method names, docstrings) that refuses nothing"
+  "reason": "Integer extrema or recovery from inexact array storage. No input size limit."
  },
  "lib/_scipy_stats_py.py :: _hg_pdf :: if (P > 1 and _DBL_MAX / P < chain[-1]) or (P < 1 and _DBL_MIN / P > chain[-1]): #0": {
   "class": "none",
@@ -119,10 +119,35 @@
   "owner": "python",
   "reason": "matched text (max as a statistic, minmax, method names, docstrings) that refuses nothing"
  },
- "lib/_scipy_stats_py.py :: describe :: maxs = _out([float(np.max(r)) for r in rows], shape) #0": {
+ "lib/_scipy_stats_py.py :: describe :: except NotImplementedError as exc: #0": {
   "class": "none",
-  "owner": "python",
-  "reason": "matched text (max as a statistic, minmax, method names, docstrings) that refuses nothing"
+  "owner": "scipy.stats",
+  "reason": "Integer extrema or recovery from inexact array storage. No input size limit."
+ },
+ "lib/_scipy_stats_py.py :: describe :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "The extrema, a mask on a maximum, and recovery from unsupported array storage refuse nothing."
+ },
+ "lib/_scipy_stats_py.py :: describe :: maxs = np.array([max(row) for row in rows], dtype=integer).reshape(shape) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "Integer extrema or recovery from inexact array storage. No input size limit."
+ },
+ "lib/_scipy_stats_py.py :: describe :: mins, maxs = integer(min(values)), integer(max(values)) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "Integer extrema or recovery from inexact array storage. No input size limit."
+ },
+ "lib/_scipy_stats_py.py :: describe :: mins, maxs = np.min(arr, axis=-1), np.max(arr, axis=-1) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "Integer extrema or recovery from inexact array storage. No input size limit."
+ },
+ "lib/_scipy_stats_py.py :: describe :: raise NotImplementedError(\"scipy.stats.describe: extrema do not fit exact integer array storage\") from None #0": {
+  "class": "coverage",
+  "owner": "scipy.stats",
+  "reason": "Numeric integer arrays cannot store every int64 exactly."
  },
  "lib/_scipy_stats_py.py :: describe :: return DescribeResult(n, (mins, maxs), means, vars_, sk, ku) #0": {
   "class": "none",
@@ -138,16 +163,6 @@
   "class": "coverage",
   "owner": "python",
   "reason": "an unsupported feature (Boost's Lanczos hypergeometric path; r x c tables and methods), not a cap"
- },
- "lib/_scipy_stats_py.py :: jarque_bera :: raise NotImplementedError(\"scipy.stats.jarque_bera: an axis of a 2-d array is not supported in Sagebrush\") #0": {
-  "class": "coverage",
-  "owner": "python",
-  "reason": "an option of SciPy's function that Sagebrush doesn't implement (keepdims, axis of a 2-d input, method=, permutations, trim): raised before any work, never a guessed result; not a cap"
- },
- "lib/_scipy_stats_py.py :: jarque_bera :: raise NotImplementedError(\"scipy.stats.jarque_bera: keepdims=True is not supported in Sagebrush\") #0": {
-  "class": "coverage",
-  "owner": "python",
-  "reason": "an option of SciPy's function that Sagebrush doesn't implement (keepdims, axis of a 2-d input, method=, permutations, trim): raised before any work, never a guessed result; not a cap"
  },
  "lib/_scipy_stats_py.py :: multiscale_graphcorr :: threshold = float(_sc.betaincinv(t, t, 1 - 0.02/(n-1))) * 2 - 1 #0": {
   "class": "none",
