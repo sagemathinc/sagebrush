@@ -16,6 +16,7 @@ import {
   parseMessage, PERSON_ONLY, attempt, attemptAsync, randomHex, same, TICKET_MS, LIMITS_TTL_MS, isSha, isKeyedAddress, isSealedSlice, checkRelease, NO_RELEASE, type Batch, type DocKind, type Head, type Result,
   type Release,
 } from "../../sync-protocol/protocol.ts";
+import { EMPTY_LOG, STEP, checkMarks, commonOf, nextDigest, type Mark } from "../../sync-protocol/marks.ts";
 import { FloorCache, admitted, floorWire, floorResult, isStaleBuild, releaseOf } from "./floors.ts";
 import { ackBatch, docCheck, patchRef, unwrap, type BatchOut, type ClaimOut, type FenceOut, type SessionIn, type SnapshotOut } from "./doc.ts";
 import { MAX_CK_HOLDS, RESERVE_MS as CK_RESERVE_MS } from "./checkpoint.ts";
@@ -102,6 +103,19 @@ const SCHEMA = [
   // answer's hold stays until its attempt can no longer commit, then the document's total replaces it (§6.1)
   "CREATE TABLE IF NOT EXISTS batch_holds (id TEXT PRIMARY KEY, doc TEXT NOT NULL, bytes INTEGER NOT NULL, due INTEGER NOT NULL)",
 ];
+
+/** The index log's entries as a page gives them, but a sealed op's envelope */
+const LOG_COLUMNS = 'seq, device, dseq, t, by, op, path, "to", kind, ref, fid, sha256, size, base, parent, head, adds, releases, chain_gen, signer, sig';
+/** The log's digest after every STEP entries (marks.ts), computed from the log when a hello first needs it */
+const LOG_DIGESTS = "CREATE TABLE IF NOT EXISTS log_digests (seq INTEGER PRIMARY KEY, digest TEXT NOT NULL)";
+/** How many entries one hello may add to them: a log from before them is caught up over a few connections */
+const DIGEST_CATCH_UP = 16_384;
+/** An entry as a page gives it: its empty columns left out, a sealed op's references as the lists they were sent as */
+function shownEntry(r: Row): Record<string, unknown> {
+  const o: Record<string, unknown> = Object.fromEntries(Object.entries(r).filter(([, v]) => v !== null));
+  for (const k of ["adds", "releases"]) if (typeof o[k] === "string") o[k] = JSON.parse(o[k] as string);
+  return o;
+}
 
 /** The least time between two purge steps of one account when a step stops at a full page (§6.2). */
 const PURGE_PACE_MS = 250;
@@ -715,7 +729,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   private async handle(ws: WebSocket, att: Attachment, m: Record<string, unknown>) {
     const t = m.t;
     if (t === "hello") {
-      const h = fields(m, ["t", "v", "device", "name", "index_after", "docs", "account", "generation", "release"], "hello");
+      const h = fields(m, ["t", "v", "device", "name", "index_after", "docs", "account", "generation", "release", "marks"], "hello");
       const release = checkRelease(h.release);
       // (hello is checked against the floors before the device is registered: its check is hello's first statement)
       // (tests only: each hello's time, device and whether the floors refused it: T2's server-side count)
@@ -823,6 +837,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     if (typeof m.name !== "string" || m.name.length > 100) throw new SyncError("invalid", "name");
     if (!isNat(m.index_after)) throw new SyncError("invalid", "index_after");
     if (has(m, "docs") && (!Array.isArray(m.docs) || m.docs.length > LIMITS.helloDocs)) throw new SyncError("limit", "hello: too many docs", { limit: "hello_docs", max: LIMITS.helloDocs });
+    const marks = has(m, "marks") ? checkMarks(m.marks) : null;
     this.admit(att.account, false);
     // (the client's binding: the account and generation whose outbox it sends.  A socket whose session is another
     // account's, or another generation, is refused before anything is sent on it (CORR-PR58-1))
@@ -835,7 +850,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     ws.serializeAttachment({ ...att, device: m.device, release, conn: att.conn ?? randomHex(16) } satisfies Attachment);
     const next = Number(this.one("SELECT next_dseq FROM devices WHERE device = ?", m.device)!.next_dseq);
     const head = this.indexHead();
-    send(ws, { t: "welcome", v: VERSION, state: this.state(), generation: Number(this.get("generation")), index_head: head, next_dseq: next, server_time: now });
+    send(ws, { t: "welcome", v: VERSION, state: this.state(), generation: Number(this.get("generation")), index_head: head, next_dseq: next, server_time: now, ...(marks ? this.placeIn(marks, m.index_after, head) : {}) });
     send(ws, { t: "index", ...this.index(m.index_after) });
     // (welcome carried the head: this socket knows it)
     this.known.set(ws, head);
@@ -1148,19 +1163,48 @@ export class SyncAccount extends DurableObject<SyncEnv> {
 
   /** The log after `after`, a page at a time (§5.2, §8). */
   private index(after: number): { ops: Row[]; more: boolean } {
-    const rows = this.sql.exec('SELECT seq, device, dseq, t, by, op, path, "to", kind, ref, fid, sha256, size, base, parent, env, head, adds, releases, chain_gen, signer, sig FROM ops WHERE seq > ? ORDER BY seq LIMIT ?', after, LIMITS.indexPage + 1).toArray() as Row[];
+    const rows = this.sql.exec(`SELECT ${LOG_COLUMNS}, env FROM ops WHERE seq > ? ORDER BY seq LIMIT ?`, after, LIMITS.indexPage + 1).toArray() as Row[];
     const ops: Row[] = [];
     let bytes = 0;
     for (const r of rows.slice(0, LIMITS.indexPage)) {
-      const o: Record<string, unknown> = Object.fromEntries(Object.entries(r).filter(([, v]) => v !== null));
-      // (a sealed op: its references as the lists they were sent as)
-      for (const k of ["adds", "releases"]) if (typeof o[k] === "string") o[k] = JSON.parse(o[k] as string);
+      const o = shownEntry(r);
       const n = JSON.stringify(o).length;
       if (ops.length > 0 && bytes + n > LIMITS.indexPageBytes) return { ops, more: true };
       bytes += n;
       ops.push(o);
     }
     return { ops, more: rows.length > LIMITS.indexPage };
+  }
+
+  /** What welcome says of a device's marks and of its place (marks.ts): nothing while the digests are being caught up. */
+  private placeIn(marks: readonly Mark[], after: number, head: number): { common?: number; place?: string } {
+    this.sql.exec(LOG_DIGESTS);
+    for (let left = DIGEST_CATCH_UP; ; left -= STEP) {
+      const last = this.digestUpTo(head, STEP);
+      if (last.seq === head) break;
+      if (left <= 0) return {};
+      this.sql.exec("INSERT INTO log_digests (seq, digest) VALUES (?, ?)", last.seq, last.digest);
+    }
+    const known = new Map<number, string | undefined>();
+    const at = (seq: number) => {
+      if (!known.has(seq)) {
+        const d = this.digestUpTo(seq);
+        known.set(seq, d.seq === seq && seq > 0 ? d.digest : undefined);
+      }
+      return known.get(seq);
+    };
+    const place = at(after);
+    return { common: commonOf(marks, at), ...(place ? { place } : {}) };
+  }
+  /** The log's digest at its newest entry up to `seq`, from the newest one kept and at most `most` entries after it. */
+  private digestUpTo(seq: number, most = -1): { seq: number; digest: string } {
+    const kept = this.one("SELECT seq, digest FROM log_digests WHERE seq <= ? ORDER BY seq DESC LIMIT 1", seq);
+    let at = kept ? Number(kept.seq) : 0, digest = kept ? String(kept.digest) : EMPTY_LOG;
+    for (const r of this.sql.exec(`SELECT ${LOG_COLUMNS} FROM ops WHERE seq > ? AND seq <= ? ORDER BY seq LIMIT ?`, at, seq, most).toArray() as Row[]) {
+      digest = nextDigest(digest, shownEntry(r));
+      at = Number(r.seq);
+    }
+    return { seq: at, digest };
   }
 
   // ---- batches (§4.3, §5.3)
@@ -3871,6 +3915,18 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     if (!testMode(this.env)) return false;
     this.sql.exec("DROP TABLE IF EXISTS index_refs");
     return !this.one("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'index_refs'");
+  }
+  /** Tests only: this object's log as an older copy of it, up to `seq`, then with entries of a device `fill` up to `to`. */
+  async testLog(a: { seq?: number; to?: number }): Promise<number> {
+    if (!testMode(this.env)) return 0;
+    this.ctx.storage.transactionSync(() => {
+      if (a.seq !== undefined) {
+        for (const t of ["ops", "log_digests"]) this.sql.exec(`DELETE FROM ${t} WHERE seq > ?`, a.seq);
+        this.sql.exec("UPDATE devices SET next_dseq = COALESCE((SELECT MAX(dseq) FROM ops WHERE ops.device = devices.device), 0) + 1");
+      }
+      for (let n = this.indexHead() + 1; n <= (a.to ?? 0); n++) this.sql.exec("INSERT INTO ops (seq, device, dseq, t, by, op, path, kind, recv) VALUES (?, 'fill', ?, ?, 'person', 'mkdir', ?, 'folder', 0)", n, n, n, `/fill ${n}`);
+    });
+    return this.indexHead();
   }
   /** Tests only: a holding's stored ct_sha256, as stored (null for a row from before the column). */
   async testHeldCt(a: { sha256: string }): Promise<string | null | undefined> {

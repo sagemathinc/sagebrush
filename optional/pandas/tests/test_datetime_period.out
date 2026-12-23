@@ -1,0 +1,1155 @@
+== reduce.some.min
+Timestamp('2020-01-01 00:00:00')
+== reduce.some.min.keep
+NaT
+== reduce.some.max
+Timestamp('2020-01-02 05:00:00')
+== reduce.some.max.keep
+NaT
+== reduce.some.sum
+!! TypeError: 'DatetimeArray' with dtype datetime64[us] does not support operation 'sum'
+== reduce.some.sum.keep
+!! TypeError: 'DatetimeArray' with dtype datetime64[us] does not support operation 'sum'
+== reduce.all.min
+Timestamp('2020-01-01 00:00:00')
+== reduce.all.min.keep
+Timestamp('2020-01-01 00:00:00')
+== reduce.all.max
+Timestamp('2020-01-02 00:00:00')
+== reduce.all.max.keep
+Timestamp('2020-01-02 00:00:00')
+== reduce.all.sum
+!! TypeError: 'DatetimeArray' with dtype datetime64[us] does not support operation 'sum'
+== reduce.all.sum.keep
+!! TypeError: 'DatetimeArray' with dtype datetime64[us] does not support operation 'sum'
+== reduce.nat.min
+NaT
+== reduce.nat.min.keep
+NaT
+== reduce.nat.max
+NaT
+== reduce.nat.max.keep
+NaT
+== reduce.none.min
+NaT
+== reduce.none.min.keep
+NaT
+== reduce.none.max
+NaT
+== reduce.none.max.keep
+NaT
+== reduce.frame
+
+t    2020-01-01 00:00:00
+v                      1
+dtype: object
+== reduce.frame.times
+
+t   2020-01-02
+dtype: datetime64[us]
+== reduce.frame.sum
+!! TypeError: 'DatetimeArray' with dtype datetime64[us] does not support operation 'sum'
+== hours.2020-01-01.loc
+
+2020-01-01 00:00:00    1
+2020-01-01 12:00:00    2
+dtype: int64
+== hours.2020-01-01.getitem
+
+2020-01-01 00:00:00    1
+2020-01-01 12:00:00    2
+dtype: int64
+== hours.2020-01-01.frame
+
+                     x    y
+2020-01-01 00:00:00  1  2.5
+2020-01-01 12:00:00  2  5.0
+== hours.2020-01-01.cell
+
+2020-01-01 00:00:00    1
+2020-01-01 12:00:00    2
+Name: x, dtype: int64
+== hours.2020-01-01.in
+True
+== hours.2020-01-01.set
+
+2020-01-01 00:00:00    9
+2020-01-01 12:00:00    9
+2020-01-02 00:00:00    3
+dtype: int64
+== hours.2020-01-02.loc
+
+2020-01-02    3
+dtype: int64
+== hours.2020-01-02.getitem
+
+2020-01-02    3
+dtype: int64
+== hours.2020-01-02.frame
+
+            x    y
+2020-01-02  3  7.5
+== hours.2020-01-02.cell
+
+2020-01-02    3
+Name: x, dtype: int64
+== hours.2020-01-02.in
+True
+== hours.2020-01-02.set
+
+2020-01-01 00:00:00    1
+2020-01-01 12:00:00    2
+2020-01-02 00:00:00    9
+dtype: int64
+== hours.2020-01.loc
+
+2020-01-01 00:00:00    1
+2020-01-01 12:00:00    2
+2020-01-02 00:00:00    3
+dtype: int64
+== hours.2020-01.getitem
+
+2020-01-01 00:00:00    1
+2020-01-01 12:00:00    2
+2020-01-02 00:00:00    3
+dtype: int64
+== hours.2020-01.frame
+
+                     x    y
+2020-01-01 00:00:00  1  2.5
+2020-01-01 12:00:00  2  5.0
+2020-01-02 00:00:00  3  7.5
+== hours.2020-01.cell
+
+2020-01-01 00:00:00    1
+2020-01-01 12:00:00    2
+2020-01-02 00:00:00    3
+Name: x, dtype: int64
+== hours.2020-01.in
+True
+== hours.2020-01.set
+
+2020-01-01 00:00:00    9
+2020-01-01 12:00:00    9
+2020-01-02 00:00:00    9
+dtype: int64
+== hours.2020.loc
+
+2020-01-01 00:00:00    1
+2020-01-01 12:00:00    2
+2020-01-02 00:00:00    3
+dtype: int64
+== hours.2020.getitem
+
+2020-01-01 00:00:00    1
+2020-01-01 12:00:00    2
+2020-01-02 00:00:00    3
+dtype: int64
+== hours.2020.frame
+
+                     x    y
+2020-01-01 00:00:00  1  2.5
+2020-01-01 12:00:00  2  5.0
+2020-01-02 00:00:00  3  7.5
+== hours.2020.cell
+
+2020-01-01 00:00:00    1
+2020-01-01 12:00:00    2
+2020-01-02 00:00:00    3
+Name: x, dtype: int64
+== hours.2020.in
+True
+== hours.2020.set
+
+2020-01-01 00:00:00    9
+2020-01-01 12:00:00    9
+2020-01-02 00:00:00    9
+dtype: int64
+== hours.2021.loc
+!! KeyError: '2021'
+== hours.2021.getitem
+!! KeyError: '2021'
+== hours.2021.frame
+!! KeyError: '2021'
+== hours.2021.cell
+!! KeyError: '2021'
+== hours.2021.in
+False
+== hours.2021.set
+
+2020-01-01 00:00:00    1
+2020-01-01 12:00:00    2
+2020-01-02 00:00:00    3
+2021-01-01 00:00:00    9
+dtype: int64
+== hours.2020-01-01 10:00.loc
+!! KeyError: '2020-01-01 10:00'
+== hours.2020-01-01 10:00.getitem
+!! KeyError: '2020-01-01 10:00'
+== hours.2020-01-01 10:00.frame
+!! KeyError: '2020-01-01 10:00'
+== hours.2020-01-01 10:00.cell
+!! KeyError: '2020-01-01 10:00'
+== hours.2020-01-01 10:00.in
+False
+== hours.2020-01-01 10:00.set
+
+2020-01-01 00:00:00    1
+2020-01-01 12:00:00    2
+2020-01-02 00:00:00    3
+2020-01-01 10:00:00    9
+dtype: int64
+== hours.2020-01-01 12:00:00.loc
+np.int64(2)
+== hours.2020-01-01 12:00:00.getitem
+np.int64(2)
+== hours.2020-01-01 12:00:00.frame
+
+x    2.0
+y    5.0
+Name: 2020-01-01 12:00:00, dtype: float64
+== hours.2020-01-01 12:00:00.cell
+np.int64(2)
+== hours.2020-01-01 12:00:00.in
+True
+== hours.2020-01-01 12:00:00.set
+
+2020-01-01 00:00:00    1
+2020-01-01 12:00:00    9
+2020-01-02 00:00:00    3
+dtype: int64
+== falling.2020-01-01.loc
+
+2020-01-01 12:00:00    2
+2020-01-01 00:00:00    3
+dtype: int64
+== falling.2020-01-01.getitem
+
+2020-01-01 12:00:00    2
+2020-01-01 00:00:00    3
+dtype: int64
+== falling.2020-01-01.frame
+
+                     x    y
+2020-01-01 12:00:00  2  5.0
+2020-01-01 00:00:00  3  7.5
+== falling.2020-01-01.cell
+
+2020-01-01 12:00:00    2
+2020-01-01 00:00:00    3
+Name: x, dtype: int64
+== falling.2020-01-01.in
+True
+== falling.2020-01-01.set
+
+2020-01-02 00:00:00    1
+2020-01-01 12:00:00    9
+2020-01-01 00:00:00    9
+dtype: int64
+== falling.2020-01-02.loc
+
+2020-01-02    1
+dtype: int64
+== falling.2020-01-02.getitem
+
+2020-01-02    1
+dtype: int64
+== falling.2020-01-02.frame
+
+            x    y
+2020-01-02  1  2.5
+== falling.2020-01-02.cell
+
+2020-01-02    1
+Name: x, dtype: int64
+== falling.2020-01-02.in
+True
+== falling.2020-01-02.set
+
+2020-01-02 00:00:00    9
+2020-01-01 12:00:00    2
+2020-01-01 00:00:00    3
+dtype: int64
+== falling.2020-01.loc
+
+2020-01-02 00:00:00    1
+2020-01-01 12:00:00    2
+2020-01-01 00:00:00    3
+dtype: int64
+== falling.2020-01.getitem
+
+2020-01-02 00:00:00    1
+2020-01-01 12:00:00    2
+2020-01-01 00:00:00    3
+dtype: int64
+== falling.2020-01.frame
+
+                     x    y
+2020-01-02 00:00:00  1  2.5
+2020-01-01 12:00:00  2  5.0
+2020-01-01 00:00:00  3  7.5
+== falling.2020-01.cell
+
+2020-01-02 00:00:00    1
+2020-01-01 12:00:00    2
+2020-01-01 00:00:00    3
+Name: x, dtype: int64
+== falling.2020-01.in
+True
+== falling.2020-01.set
+
+2020-01-02 00:00:00    9
+2020-01-01 12:00:00    9
+2020-01-01 00:00:00    9
+dtype: int64
+== falling.2020.loc
+
+2020-01-02 00:00:00    1
+2020-01-01 12:00:00    2
+2020-01-01 00:00:00    3
+dtype: int64
+== falling.2020.getitem
+
+2020-01-02 00:00:00    1
+2020-01-01 12:00:00    2
+2020-01-01 00:00:00    3
+dtype: int64
+== falling.2020.frame
+
+                     x    y
+2020-01-02 00:00:00  1  2.5
+2020-01-01 12:00:00  2  5.0
+2020-01-01 00:00:00  3  7.5
+== falling.2020.cell
+
+2020-01-02 00:00:00    1
+2020-01-01 12:00:00    2
+2020-01-01 00:00:00    3
+Name: x, dtype: int64
+== falling.2020.in
+True
+== falling.2020.set
+
+2020-01-02 00:00:00    9
+2020-01-01 12:00:00    9
+2020-01-01 00:00:00    9
+dtype: int64
+== falling.2021.loc
+!! KeyError: '2021'
+== falling.2021.getitem
+!! KeyError: '2021'
+== falling.2021.frame
+!! KeyError: '2021'
+== falling.2021.cell
+!! KeyError: '2021'
+== falling.2021.in
+False
+== falling.2021.set
+
+2020-01-02 00:00:00    1
+2020-01-01 12:00:00    2
+2020-01-01 00:00:00    3
+2021-01-01 00:00:00    9
+dtype: int64
+== falling.2020-01-01 10:00.loc
+!! KeyError: '2020-01-01 10:00'
+== falling.2020-01-01 10:00.getitem
+!! KeyError: '2020-01-01 10:00'
+== falling.2020-01-01 10:00.frame
+!! KeyError: '2020-01-01 10:00'
+== falling.2020-01-01 10:00.cell
+!! KeyError: '2020-01-01 10:00'
+== falling.2020-01-01 10:00.in
+False
+== falling.2020-01-01 10:00.set
+
+2020-01-02 00:00:00    1
+2020-01-01 12:00:00    2
+2020-01-01 00:00:00    3
+2020-01-01 10:00:00    9
+dtype: int64
+== falling.2020-01-01 12:00:00.loc
+np.int64(2)
+== falling.2020-01-01 12:00:00.getitem
+np.int64(2)
+== falling.2020-01-01 12:00:00.frame
+
+x    2.0
+y    5.0
+Name: 2020-01-01 12:00:00, dtype: float64
+== falling.2020-01-01 12:00:00.cell
+np.int64(2)
+== falling.2020-01-01 12:00:00.in
+True
+== falling.2020-01-01 12:00:00.set
+
+2020-01-02 00:00:00    1
+2020-01-01 12:00:00    9
+2020-01-01 00:00:00    3
+dtype: int64
+== mixed.2020-01-01.loc
+
+2020-01-01    2
+dtype: int64
+== mixed.2020-01-01.getitem
+
+2020-01-01    2
+dtype: int64
+== mixed.2020-01-01.frame
+
+            x    y
+2020-01-01  2  5.0
+== mixed.2020-01-01.cell
+
+2020-01-01    2
+Name: x, dtype: int64
+== mixed.2020-01-01.in
+True
+== mixed.2020-01-01.set
+
+2020-01-02 01:00:00    1
+2020-01-01 00:00:00    9
+2020-01-02 03:00:00    3
+dtype: int64
+== mixed.2020-01-02.loc
+
+2020-01-02 01:00:00    1
+2020-01-02 03:00:00    3
+dtype: int64
+== mixed.2020-01-02.getitem
+
+2020-01-02 01:00:00    1
+2020-01-02 03:00:00    3
+dtype: int64
+== mixed.2020-01-02.frame
+
+                     x    y
+2020-01-02 01:00:00  1  2.5
+2020-01-02 03:00:00  3  7.5
+== mixed.2020-01-02.cell
+
+2020-01-02 01:00:00    1
+2020-01-02 03:00:00    3
+Name: x, dtype: int64
+== mixed.2020-01-02.in
+True
+== mixed.2020-01-02.set
+
+2020-01-02 01:00:00    9
+2020-01-01 00:00:00    2
+2020-01-02 03:00:00    9
+dtype: int64
+== mixed.2020-01.loc
+
+2020-01-02 01:00:00    1
+2020-01-01 00:00:00    2
+2020-01-02 03:00:00    3
+dtype: int64
+== mixed.2020-01.getitem
+
+2020-01-02 01:00:00    1
+2020-01-01 00:00:00    2
+2020-01-02 03:00:00    3
+dtype: int64
+== mixed.2020-01.frame
+
+                     x    y
+2020-01-02 01:00:00  1  2.5
+2020-01-01 00:00:00  2  5.0
+2020-01-02 03:00:00  3  7.5
+== mixed.2020-01.cell
+
+2020-01-02 01:00:00    1
+2020-01-01 00:00:00    2
+2020-01-02 03:00:00    3
+Name: x, dtype: int64
+== mixed.2020-01.in
+True
+== mixed.2020-01.set
+
+2020-01-02 01:00:00    9
+2020-01-01 00:00:00    9
+2020-01-02 03:00:00    9
+dtype: int64
+== mixed.2020.loc
+
+2020-01-02 01:00:00    1
+2020-01-01 00:00:00    2
+2020-01-02 03:00:00    3
+dtype: int64
+== mixed.2020.getitem
+
+2020-01-02 01:00:00    1
+2020-01-01 00:00:00    2
+2020-01-02 03:00:00    3
+dtype: int64
+== mixed.2020.frame
+
+                     x    y
+2020-01-02 01:00:00  1  2.5
+2020-01-01 00:00:00  2  5.0
+2020-01-02 03:00:00  3  7.5
+== mixed.2020.cell
+
+2020-01-02 01:00:00    1
+2020-01-01 00:00:00    2
+2020-01-02 03:00:00    3
+Name: x, dtype: int64
+== mixed.2020.in
+True
+== mixed.2020.set
+
+2020-01-02 01:00:00    9
+2020-01-01 00:00:00    9
+2020-01-02 03:00:00    9
+dtype: int64
+== mixed.2021.loc
+
+Series([], dtype: int64)
+== mixed.2021.getitem
+
+Series([], dtype: int64)
+== mixed.2021.frame
+
+Empty DataFrame
+Columns: [x, y]
+Index: []
+== mixed.2021.cell
+
+Series([], Name: x, dtype: int64)
+== mixed.2021.in
+True
+== mixed.2021.set
+
+2020-01-02 01:00:00    1
+2020-01-01 00:00:00    2
+2020-01-02 03:00:00    3
+dtype: int64
+== mixed.2020-01-01 10:00.loc
+!! KeyError: '2020-01-01 10:00'
+== mixed.2020-01-01 10:00.getitem
+!! KeyError: '2020-01-01 10:00'
+== mixed.2020-01-01 10:00.frame
+!! KeyError: '2020-01-01 10:00'
+== mixed.2020-01-01 10:00.cell
+!! KeyError: '2020-01-01 10:00'
+== mixed.2020-01-01 10:00.in
+False
+== mixed.2020-01-01 10:00.set
+
+2020-01-02 01:00:00    1
+2020-01-01 00:00:00    2
+2020-01-02 03:00:00    3
+2020-01-01 10:00:00    9
+dtype: int64
+== mixed.2020-01-01 12:00:00.loc
+!! KeyError: '2020-01-01 12:00:00'
+== mixed.2020-01-01 12:00:00.getitem
+!! KeyError: '2020-01-01 12:00:00'
+== mixed.2020-01-01 12:00:00.frame
+!! KeyError: '2020-01-01 12:00:00'
+== mixed.2020-01-01 12:00:00.cell
+!! KeyError: '2020-01-01 12:00:00'
+== mixed.2020-01-01 12:00:00.in
+False
+== mixed.2020-01-01 12:00:00.set
+
+2020-01-02 01:00:00    1
+2020-01-01 00:00:00    2
+2020-01-02 03:00:00    3
+2020-01-01 12:00:00    9
+dtype: int64
+== days.2020-01-01.loc
+!! KeyError: '2020-01-01'
+== days.2020-01-01.getitem
+!! KeyError: '2020-01-01'
+== days.2020-01-01.frame
+!! KeyError: '2020-01-01'
+== days.2020-01-01.cell
+!! KeyError: '2020-01-01'
+== days.2020-01-01.in
+False
+== days.2020-01-01.set
+
+2019-12-31    1
+2020-01-31    2
+2020-02-01    3
+2020-01-01    9
+dtype: int64
+== days.2020-01-02.loc
+!! KeyError: '2020-01-02'
+== days.2020-01-02.getitem
+!! KeyError: '2020-01-02'
+== days.2020-01-02.frame
+!! KeyError: '2020-01-02'
+== days.2020-01-02.cell
+!! KeyError: '2020-01-02'
+== days.2020-01-02.in
+False
+== days.2020-01-02.set
+
+2019-12-31    1
+2020-01-31    2
+2020-02-01    3
+2020-01-02    9
+dtype: int64
+== days.2020-01.loc
+
+2020-01-31    2
+dtype: int64
+== days.2020-01.getitem
+
+2020-01-31    2
+dtype: int64
+== days.2020-01.frame
+
+            x    y
+2020-01-31  2  5.0
+== days.2020-01.cell
+
+2020-01-31    2
+Name: x, dtype: int64
+== days.2020-01.in
+True
+== days.2020-01.set
+
+2019-12-31    1
+2020-01-31    9
+2020-02-01    3
+dtype: int64
+== days.2020.loc
+
+2020-01-31    2
+2020-02-01    3
+dtype: int64
+== days.2020.getitem
+
+2020-01-31    2
+2020-02-01    3
+dtype: int64
+== days.2020.frame
+
+            x    y
+2020-01-31  2  5.0
+2020-02-01  3  7.5
+== days.2020.cell
+
+2020-01-31    2
+2020-02-01    3
+Name: x, dtype: int64
+== days.2020.in
+True
+== days.2020.set
+
+2019-12-31    1
+2020-01-31    9
+2020-02-01    9
+dtype: int64
+== days.2021.loc
+!! KeyError: '2021'
+== days.2021.getitem
+!! KeyError: '2021'
+== days.2021.frame
+!! KeyError: '2021'
+== days.2021.cell
+!! KeyError: '2021'
+== days.2021.in
+False
+== days.2021.set
+
+2019-12-31    1
+2020-01-31    2
+2020-02-01    3
+2021-01-01    9
+dtype: int64
+== days.2020-01-01 10:00.loc
+!! KeyError: '2020-01-01 10:00'
+== days.2020-01-01 10:00.getitem
+!! KeyError: '2020-01-01 10:00'
+== days.2020-01-01 10:00.frame
+!! KeyError: '2020-01-01 10:00'
+== days.2020-01-01 10:00.cell
+!! KeyError: '2020-01-01 10:00'
+== days.2020-01-01 10:00.in
+False
+== days.2020-01-01 10:00.set
+
+2019-12-31 00:00:00    1
+2020-01-31 00:00:00    2
+2020-02-01 00:00:00    3
+2020-01-01 10:00:00    9
+dtype: int64
+== days.2020-01-01 12:00:00.loc
+!! KeyError: '2020-01-01 12:00:00'
+== days.2020-01-01 12:00:00.getitem
+!! KeyError: '2020-01-01 12:00:00'
+== days.2020-01-01 12:00:00.frame
+!! KeyError: '2020-01-01 12:00:00'
+== days.2020-01-01 12:00:00.cell
+!! KeyError: '2020-01-01 12:00:00'
+== days.2020-01-01 12:00:00.in
+False
+== days.2020-01-01 12:00:00.set
+
+2019-12-31 00:00:00    1
+2020-01-31 00:00:00    2
+2020-02-01 00:00:00    3
+2020-01-01 12:00:00    9
+dtype: int64
+== nat.2020-01-01.loc
+
+2020-01-01 05:00:00    1
+dtype: int64
+== nat.2020-01-01.getitem
+
+2020-01-01 05:00:00    1
+dtype: int64
+== nat.2020-01-01.frame
+
+                     x    y
+2020-01-01 05:00:00  1  2.5
+== nat.2020-01-01.cell
+
+2020-01-01 05:00:00    1
+Name: x, dtype: int64
+== nat.2020-01-01.in
+True
+== nat.2020-01-01.set
+
+2020-01-01 05:00:00    9
+NaT                    2
+dtype: int64
+== nat.2020-01-02.loc
+
+Series([], dtype: int64)
+== nat.2020-01-02.getitem
+
+Series([], dtype: int64)
+== nat.2020-01-02.frame
+
+Empty DataFrame
+Columns: [x, y]
+Index: []
+== nat.2020-01-02.cell
+
+Series([], Name: x, dtype: int64)
+== nat.2020-01-02.in
+True
+== nat.2020-01-02.set
+
+2020-01-01 05:00:00    1
+NaT                    2
+dtype: int64
+== nat.2020-01.loc
+
+2020-01-01 05:00:00    1
+dtype: int64
+== nat.2020-01.getitem
+
+2020-01-01 05:00:00    1
+dtype: int64
+== nat.2020-01.frame
+
+                     x    y
+2020-01-01 05:00:00  1  2.5
+== nat.2020-01.cell
+
+2020-01-01 05:00:00    1
+Name: x, dtype: int64
+== nat.2020-01.in
+True
+== nat.2020-01.set
+
+2020-01-01 05:00:00    9
+NaT                    2
+dtype: int64
+== nat.2020.loc
+
+2020-01-01 05:00:00    1
+dtype: int64
+== nat.2020.getitem
+
+2020-01-01 05:00:00    1
+dtype: int64
+== nat.2020.frame
+
+                     x    y
+2020-01-01 05:00:00  1  2.5
+== nat.2020.cell
+
+2020-01-01 05:00:00    1
+Name: x, dtype: int64
+== nat.2020.in
+True
+== nat.2020.set
+
+2020-01-01 05:00:00    9
+NaT                    2
+dtype: int64
+== nat.2021.loc
+
+Series([], dtype: int64)
+== nat.2021.getitem
+
+Series([], dtype: int64)
+== nat.2021.frame
+
+Empty DataFrame
+Columns: [x, y]
+Index: []
+== nat.2021.cell
+
+Series([], Name: x, dtype: int64)
+== nat.2021.in
+True
+== nat.2021.set
+
+2020-01-01 05:00:00    1
+NaT                    2
+dtype: int64
+== nat.2020-01-01 10:00.loc
+!! KeyError: '2020-01-01 10:00'
+== nat.2020-01-01 10:00.getitem
+!! KeyError: '2020-01-01 10:00'
+== nat.2020-01-01 10:00.frame
+!! KeyError: '2020-01-01 10:00'
+== nat.2020-01-01 10:00.cell
+!! KeyError: '2020-01-01 10:00'
+== nat.2020-01-01 10:00.in
+False
+== nat.2020-01-01 10:00.set
+
+2020-01-01 05:00:00    1
+NaT                    2
+2020-01-01 10:00:00    9
+dtype: int64
+== nat.2020-01-01 12:00:00.loc
+!! KeyError: '2020-01-01 12:00:00'
+== nat.2020-01-01 12:00:00.getitem
+!! KeyError: '2020-01-01 12:00:00'
+== nat.2020-01-01 12:00:00.frame
+!! KeyError: '2020-01-01 12:00:00'
+== nat.2020-01-01 12:00:00.cell
+!! KeyError: '2020-01-01 12:00:00'
+== nat.2020-01-01 12:00:00.in
+False
+== nat.2020-01-01 12:00:00.set
+
+2020-01-01 05:00:00    1
+NaT                    2
+2020-01-01 12:00:00    9
+dtype: int64
+== seconds.2020-01-01.loc
+
+2020-01-01 10:00:30    1
+dtype: int64
+== seconds.2020-01-01.getitem
+
+2020-01-01 10:00:30    1
+dtype: int64
+== seconds.2020-01-01.frame
+
+                     x    y
+2020-01-01 10:00:30  1  2.5
+== seconds.2020-01-01.cell
+
+2020-01-01 10:00:30    1
+Name: x, dtype: int64
+== seconds.2020-01-01.in
+True
+== seconds.2020-01-01.set
+
+2020-01-01 10:00:30    9
+dtype: int64
+== seconds.2020-01-02.loc
+!! KeyError: '2020-01-02'
+== seconds.2020-01-02.getitem
+!! KeyError: '2020-01-02'
+== seconds.2020-01-02.frame
+!! KeyError: '2020-01-02'
+== seconds.2020-01-02.cell
+!! KeyError: '2020-01-02'
+== seconds.2020-01-02.in
+False
+== seconds.2020-01-02.set
+
+2020-01-01 10:00:30    1
+2020-01-02 00:00:00    9
+dtype: int64
+== seconds.2020-01.loc
+
+2020-01-01 10:00:30    1
+dtype: int64
+== seconds.2020-01.getitem
+
+2020-01-01 10:00:30    1
+dtype: int64
+== seconds.2020-01.frame
+
+                     x    y
+2020-01-01 10:00:30  1  2.5
+== seconds.2020-01.cell
+
+2020-01-01 10:00:30    1
+Name: x, dtype: int64
+== seconds.2020-01.in
+True
+== seconds.2020-01.set
+
+2020-01-01 10:00:30    9
+dtype: int64
+== seconds.2020.loc
+
+2020-01-01 10:00:30    1
+dtype: int64
+== seconds.2020.getitem
+
+2020-01-01 10:00:30    1
+dtype: int64
+== seconds.2020.frame
+
+                     x    y
+2020-01-01 10:00:30  1  2.5
+== seconds.2020.cell
+
+2020-01-01 10:00:30    1
+Name: x, dtype: int64
+== seconds.2020.in
+True
+== seconds.2020.set
+
+2020-01-01 10:00:30    9
+dtype: int64
+== seconds.2021.loc
+!! KeyError: '2021'
+== seconds.2021.getitem
+!! KeyError: '2021'
+== seconds.2021.frame
+!! KeyError: '2021'
+== seconds.2021.cell
+!! KeyError: '2021'
+== seconds.2021.in
+False
+== seconds.2021.set
+
+2020-01-01 10:00:30    1
+2021-01-01 00:00:00    9
+dtype: int64
+== seconds.2020-01-01 10:00.loc
+
+2020-01-01 10:00:30    1
+dtype: int64
+== seconds.2020-01-01 10:00.getitem
+
+2020-01-01 10:00:30    1
+dtype: int64
+== seconds.2020-01-01 10:00.frame
+
+                     x    y
+2020-01-01 10:00:30  1  2.5
+== seconds.2020-01-01 10:00.cell
+
+2020-01-01 10:00:30    1
+Name: x, dtype: int64
+== seconds.2020-01-01 10:00.in
+True
+== seconds.2020-01-01 10:00.set
+
+2020-01-01 10:00:30    9
+dtype: int64
+== seconds.2020-01-01 12:00:00.loc
+!! KeyError: '2020-01-01 12:00:00'
+== seconds.2020-01-01 12:00:00.getitem
+!! KeyError: '2020-01-01 12:00:00'
+== seconds.2020-01-01 12:00:00.frame
+!! KeyError: '2020-01-01 12:00:00'
+== seconds.2020-01-01 12:00:00.cell
+!! KeyError: '2020-01-01 12:00:00'
+== seconds.2020-01-01 12:00:00.in
+False
+== seconds.2020-01-01 12:00:00.set
+
+2020-01-01 10:00:30    1
+2020-01-01 12:00:00    9
+dtype: int64
+== gap.2020-01-01.loc
+
+2020-01-01    1
+dtype: int64
+== gap.2020-01-01.getitem
+
+2020-01-01    1
+dtype: int64
+== gap.2020-01-01.frame
+
+            x    y
+2020-01-01  1  2.5
+== gap.2020-01-01.cell
+
+2020-01-01    1
+Name: x, dtype: int64
+== gap.2020-01-01.in
+True
+== gap.2020-01-01.set
+
+2020-01-01 00:00:00    9
+2020-01-03 01:00:00    2
+dtype: int64
+== gap.2020-01-02.loc
+
+Series([], dtype: int64)
+== gap.2020-01-02.getitem
+
+Series([], dtype: int64)
+== gap.2020-01-02.frame
+
+Empty DataFrame
+Columns: [x, y]
+Index: []
+== gap.2020-01-02.cell
+
+Series([], Name: x, dtype: int64)
+== gap.2020-01-02.in
+True
+== gap.2020-01-02.set
+
+2020-01-01 00:00:00    1
+2020-01-03 01:00:00    2
+dtype: int64
+== gap.2020-01.loc
+
+2020-01-01 00:00:00    1
+2020-01-03 01:00:00    2
+dtype: int64
+== gap.2020-01.getitem
+
+2020-01-01 00:00:00    1
+2020-01-03 01:00:00    2
+dtype: int64
+== gap.2020-01.frame
+
+                     x    y
+2020-01-01 00:00:00  1  2.5
+2020-01-03 01:00:00  2  5.0
+== gap.2020-01.cell
+
+2020-01-01 00:00:00    1
+2020-01-03 01:00:00    2
+Name: x, dtype: int64
+== gap.2020-01.in
+True
+== gap.2020-01.set
+
+2020-01-01 00:00:00    9
+2020-01-03 01:00:00    9
+dtype: int64
+== gap.2020.loc
+
+2020-01-01 00:00:00    1
+2020-01-03 01:00:00    2
+dtype: int64
+== gap.2020.getitem
+
+2020-01-01 00:00:00    1
+2020-01-03 01:00:00    2
+dtype: int64
+== gap.2020.frame
+
+                     x    y
+2020-01-01 00:00:00  1  2.5
+2020-01-03 01:00:00  2  5.0
+== gap.2020.cell
+
+2020-01-01 00:00:00    1
+2020-01-03 01:00:00    2
+Name: x, dtype: int64
+== gap.2020.in
+True
+== gap.2020.set
+
+2020-01-01 00:00:00    9
+2020-01-03 01:00:00    9
+dtype: int64
+== gap.2021.loc
+!! KeyError: '2021'
+== gap.2021.getitem
+!! KeyError: '2021'
+== gap.2021.frame
+!! KeyError: '2021'
+== gap.2021.cell
+!! KeyError: '2021'
+== gap.2021.in
+False
+== gap.2021.set
+
+2020-01-01 00:00:00    1
+2020-01-03 01:00:00    2
+2021-01-01 00:00:00    9
+dtype: int64
+== gap.2020-01-01 10:00.loc
+!! KeyError: '2020-01-01 10:00'
+== gap.2020-01-01 10:00.getitem
+!! KeyError: '2020-01-01 10:00'
+== gap.2020-01-01 10:00.frame
+!! KeyError: '2020-01-01 10:00'
+== gap.2020-01-01 10:00.cell
+!! KeyError: '2020-01-01 10:00'
+== gap.2020-01-01 10:00.in
+False
+== gap.2020-01-01 10:00.set
+
+2020-01-01 00:00:00    1
+2020-01-03 01:00:00    2
+2020-01-01 10:00:00    9
+dtype: int64
+== gap.2020-01-01 12:00:00.loc
+!! KeyError: '2020-01-01 12:00:00'
+== gap.2020-01-01 12:00:00.getitem
+!! KeyError: '2020-01-01 12:00:00'
+== gap.2020-01-01 12:00:00.frame
+!! KeyError: '2020-01-01 12:00:00'
+== gap.2020-01-01 12:00:00.cell
+!! KeyError: '2020-01-01 12:00:00'
+== gap.2020-01-01 12:00:00.in
+False
+== gap.2020-01-01 12:00:00.set
+
+2020-01-01 00:00:00    1
+2020-01-03 01:00:00    2
+2020-01-01 12:00:00    9
+dtype: int64
+== grow.2020-01-03.series
+DatetimeIndex(['2020-01-01', '2020-01-02', '2020-01-03'],
+              dtype='datetime64[us]', name='when', freq=None)
+== grow.2020-01-03.cell
+DatetimeIndex(['2020-01-01', '2020-01-02', '2020-01-03'],
+              dtype='datetime64[us]', name='when', freq=None)
+== grow.2020-01-03.row
+Index([2020-01-01 00:00:00, 2020-01-02 00:00:00, '2020-01-03'], dtype='object',
+      name='when')
+== grow. 2020-01-03.series
+DatetimeIndex(['2020-01-01', '2020-01-02', '2020-01-03'],
+              dtype='datetime64[us]', name='when', freq=None)
+== grow. 2020-01-03.cell
+DatetimeIndex(['2020-01-01', '2020-01-02', '2020-01-03'],
+              dtype='datetime64[us]', name='when', freq=None)
+== grow. 2020-01-03.row
+Index([2020-01-01 00:00:00, 2020-01-02 00:00:00, ' 2020-01-03'], dtype='object',
+      name='when')
+== grow.bad.series
+Index([2020-01-01 00:00:00, 2020-01-02 00:00:00, 'bad'], dtype='object',
+      name='when')
+== grow.bad.cell
+Index([2020-01-01 00:00:00, 2020-01-02 00:00:00, 'bad'], dtype='object',
+      name='when')
+== grow.bad.row
+Index([2020-01-01 00:00:00, 2020-01-02 00:00:00, 'bad'], dtype='object',
+      name='when')
+== compare.nat
+[False, False]
+== months.loc
+[10.0, 20.0]
+== months.ctor
+[10, 20]
+== months.repeat
+[10, 10]
