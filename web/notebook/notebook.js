@@ -1977,8 +1977,9 @@ export function createNotebook(root, opts = {}) {
     const own = out && cell.errorRun?.out === out && cell.errorRun.errors === JSON.stringify(cell.problem);
     if (said === null || own) { was?.remove(); return; }
     // (a saved output that has this error, as the interpreter's own lines about it do: said once, only its fixes over it)
-    const text = [...cell.out.querySelectorAll(":scope > pre")].map((p) => p.textContent).join("");
-    const same = cell.problem.every((e) => text.includes(errorText(e).replace(/^SyntaxError: /, "")));
+    // (whole lines: not text a cell printed that happens to hold the error's words)
+    const text = `\n${[...cell.out.querySelectorAll(":scope > pre")].map((p) => p.textContent).join("")}\n`;
+    const same = cell.problem.every((e) => { const m = errorText(e).trim().replace(/^SyntaxError: /, ""); return text.includes(`\n${m}\n`) || text.includes(`\nSyntaxError: ${m}\n`); });
     if (!same) cell.el.classList.toggle("stale", !!out);
     if (was?.sbSaid === said && was.sbSame === same) return;
     was?.remove();
@@ -2013,6 +2014,11 @@ export function createNotebook(root, opts = {}) {
       // (an R cell whose last run raised (setFailed) keeps its mark: its output is still that error, stale)
       cls.remove("cancelled");
       if (cell.metadata?.sagebrush?.failed !== true) cls.remove("error");
+      // (an error drawn in the output's place, mended, and the cell not run again by itself (opts.errorInOutput: a board's
+      // held or slow item): the output it was drawn over is back, stale, unless something else has been drawn since)
+      const over = cell.drawnOver;
+      cell.drawnOver = null;
+      if (over && over.at === cell.out.firstChild) cell.out.replaceChildren(...over.nodes);
       const ms = kernel?.reactive?.times.get(cell.id);
       const why = { budget: `not rerun automatically${ms ? ` (it takes about ${secs(ms)})` : ""}`, manual: "a manual cell: run it yourself", ancestor: "a cell it depends on is stale", raised: "a cell above it raised an error, so it wasn't run after it", interrupted: "interrupted", loaded: "not computed in this session", restart: "the interpreter restarted", approval: st.note?.trim() || "not run on the remote kernel: run it to approve it" }[st.why] ?? "";
       cls.add("stale");
@@ -2040,16 +2046,21 @@ export function createNotebook(root, opts = {}) {
       markEdited(cell);
       return;
     }
+    // (what this is drawn over, kept while the page shows it here: not an interact's, which ends with it)
+    const was = cell.drawnOver, first = cell.out.firstChild;
+    const nodes = !opts.errorInOutput || !first ? null : was && was.at === first ? was.nodes : cell.out.querySelector(".interact") ? null : [...cell.out.childNodes];
     forgetInteracts(cell.out);
     cell.out.textContent = "";
     cell.time.textContent = "";
     freshen(cell);
     setPrompt(cell, "[ ]");
+    const drawnOver = () => { cell.drawnOver = nodes && { at: cell.out.firstChild, nodes }; };
     if (st.state === "cancelled") {
       cls.remove("error");
       cls.add("cancelled");
       const what = { exception: "raised an error", error: "has an error", interrupted: "was interrupted" }[st.why];
       diagnostic(cell, () => `Not run: ${label(st.by)}, which this cell depends on, ${what}.`);
+      drawnOver();
     } else if (st.state === "error") {
       // (its output is now this error)
       const ownError = () => { cell.problem = st.errors; cell.errorRun = { errors: JSON.stringify(st.errors), out: cell.out.firstChild }; sayProblem(cell); };
@@ -2067,6 +2078,7 @@ export function createNotebook(root, opts = {}) {
       for (const e of st.errors) diagnostic(cell, () => errorText(e));
       sayRename(cell, st.errors, cell.out);
       ownError();
+      drawnOver();
       markEdited(cell);
     }
   }

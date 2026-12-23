@@ -23,6 +23,8 @@ try {
     { id: "h", type: "markdown", code: "# Exercise 1." },
     { id: "x", code: "x = (1 +", n: 1, outputs: [{ output_type: "stream", name: "stdout", text: "SAVED-x\n" }] },
     { id: "y", code: "y = )", n: 2, outputs: [{ output_type: "stream", name: "stdout", text: "SAVED-y\n" }] },
+    // (it printed the error's own words, among others)
+    { id: "v", code: "v = )", n: 4, outputs: [{ output_type: "stream", name: "stdout", text: "read: invalid syntax, unmatched ')', or another\n" }] },
     { id: "z", code: "print(1)", n: 3, outputs: [{ output_type: "stream", name: "stdout", text: "1\n" }] },
   ];
   const ref = await t.ev(`sagebrush.workspace.create("/note.ipynb", { mode: "python", content: { mode: "python", cells: ${J(cells)} } }).then((e) => e.ref)`);
@@ -35,6 +37,9 @@ try {
   const got = await read(t), x = got.find((c) => c.id === "x"), z = got.find((c) => c.id === "z");
   said(/SyntaxError/.test(x.error), `read_notebook gives the error: ${J(x)}`);
   said(/SAVED-x/.test(x.output) && !("error" in z), `...beside the saved output, and none for a cell without: ${J([x.output, z])}`);
+
+  const v = got.find((c) => c.id === "v"), over = await t.ev(`${cell("v")}.el.querySelector(".problem")?.textContent ?? ""`);
+  said(v.output.includes(String(v.error).replace(/^SyntaxError: /, "").trim()) && over.includes(String(v.error).trim()), `an output that only mentions the error's words: the error is said over it: ${J([v, over])}`);
 
   // (the PDF's pages, as they are given to print)
   const pdf = await t.ev(`(async () => {
@@ -50,7 +55,7 @@ try {
 
   // the first tab mends both cells: x's new output is another, y's the same as was saved
   const notes = `[...document.querySelectorAll("#cells .problem")].map((e) => e.textContent)`;
-  said((await t2.ev(notes)).length === 2, `the second tab says both errors: ${J(await t2.ev(notes))}`);
+  said((await t2.ev(notes)).length === 3, `the second tab says the errors: ${J(await t2.ev(notes))}`);
   await t.until(`${NB}.kernel.ready === true`, 60000);
   for (const [id, code, want] of [["x", "print('NEW-x')", "NEW-x"], ["y", "print('SAVED-y')", "SAVED-y"]]) {
     await t.ev(`(async () => { const c = ${cell(id)}; ${NB}.setInput(c, ${J(code)}); await ${NB}.run(c); ${NB}.flush(); await ${NB}.saved(); })()`, 60000);
