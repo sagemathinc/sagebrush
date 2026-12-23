@@ -24,8 +24,8 @@ export { decodeEntities, safeLink } from "./safe-markup";
 
 
 export interface SafeOptions {
-  /** a cell's attachments (`attachment:name` images), name -> {mime: base64} */
-  attachments?: Record<string, Record<string, string>> | null;
+  /** a cell's attachments (`attachment:name` images), name -> {mime: base64, or a list of its lines} */
+  attachments?: Record<string, Record<string, string | string[]>> | null;
   /** whether images may come from other sites (https:); false for what code
    * produced, which could otherwise send data away in an image's address;
    * "click": each shown only when clicked (a document not written in this
@@ -141,9 +141,15 @@ export function safeImage(src: string, o: SafeOptions = {}): string | null {
       const p = filePathOf(att, o.fileFolder ?? null), got = p && o.fileImage ? o.fileImage(p) : null;
       return got && /^blob:/.test(got.url) && (o.pixels ?? new PixelBudget(Infinity)).take(got, "file\n" + p) === null ? got.url : null;
     }
-    const [mime, b64] = Object.entries(att)[0] ?? [];
-    const url = `data:${mime};base64,${b64}`;
-    return DATA_IMG.test(url) && shownSize(url, o) ? url : null;
+    // (the bundle's picture wherever it is in it, PNG and then JPEG before the rest as nbconvert's, its base64 maybe
+    //  split into lines, as nbformat allows)
+    const pictures = Object.keys(att).filter((mime) => DATA_IMG.test(`data:${mime};`));
+    const mime = ["image/png", "image/jpeg"].find((m) => pictures.includes(m)) ?? pictures[0];
+    if (mime === undefined) return null;
+    const data: unknown = att[mime], b64 = Array.isArray(data) ? data.join("") : data;
+    if (typeof b64 !== "string") return null;
+    const url = `data:${mime};base64,${b64.replace(/\s+/g, "")}`;
+    return shownSize(url, o) ? url : null;
   }
   if (DATA_IMG.test(s)) return shownSize(s, o) ? s : null;
   if (o.remote !== false && /^https?:\/\/[^\s"'<>\\]+$/i.test(s)) return s;

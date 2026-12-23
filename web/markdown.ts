@@ -17,8 +17,8 @@ export interface Options {
   html?: boolean;
   // syntax highlighting of fenced code (Python and Sage), as HTML
   highlight?: (code: string, lang: string) => string | null;
-  // a cell's attachments: name -> {mime: base64}
-  attachments?: Record<string, Record<string, string>> | null;
+  // a cell's attachments: name -> {mime: base64, or a list of its lines}
+  attachments?: Record<string, Record<string, string | string[]>> | null;
   // false for what code produced: no images from other sites (an image's
   // address could carry away what the code read)
   remote?: boolean | "click";
@@ -32,6 +32,9 @@ export interface Options {
   // itself for its bodies, with these same options one level deeper (`depth`), and the inline renderer for titles
   myst?: MystHook;
   depth?: number;
+  // for the headings' text as nbconvert's ids have it (web/notebook/heading-links.js), not to be shown: math as it is
+  // written, a picture without its alternative text, ~x~ with its tildes
+  headingIds?: boolean;
   // CoCalc's site, on the per-project entry only: a CoCalc notebook's pasted pictures are shown from there (safe-html.ts
   // SafeOptions.cocalcBlobs)
   cocalcBlobs?: string | null;
@@ -41,7 +44,9 @@ export interface MystHook {
   extension(r: { render(src: string): string; inline(src: string): string; depth: number }): object;
 }
 
-function mathExtension() {
+function mathExtension(ids = false) {
+  // (nbconvert reads \( and \[ as escaped brackets)
+  const written = (raw: string) => esc(ids && raw[0] === "\\" ? raw.replace(/\\([!-/:-@[-`{-~])/g, "$1") : raw);
   const inline = (re: RegExp, display: boolean) => ({
     name: display ? "mathDisplayInline" : "mathInline",
     level: "inline" as const,
@@ -54,7 +59,7 @@ function mathExtension() {
       if (m) return { type: display ? "mathDisplayInline" : "mathInline", raw: m[0], tex: m[1] ?? m[2] };
       return undefined;
     },
-    renderer: (t: any) => `<span class="math${display ? " display" : ""}" data-tex="${esc(t.tex.trim())}">${esc(t.raw)}</span>`,
+    renderer: (t: any) => `<span class="math${display ? " display" : ""}" data-tex="${esc(t.tex.trim())}">${written(t.raw)}</span>`,
   });
   return {
     extensions: [
@@ -92,7 +97,7 @@ const escText = (s: string) => s.replace(/&(?!(?:#\d{1,7}|#[Xx][a-fA-F0-9]{1,6}|
 
 export function render(src: string, opts: Options = {}): string {
   const md = new Marked({ gfm: true, breaks: false });
-  md.use(mathExtension());
+  md.use(mathExtension(opts.headingIds));
   let quotes = 0, bounded = false;
   md.use({
     tokenizer: {
@@ -127,7 +132,11 @@ export function render(src: string, opts: Options = {}): string {
         const ext = /^https?:/i.test(href);
         return `<a href="${esc(href)}"${t.title ? ` title="${esc(t.title)}"` : ""}${ext ? ' target="_blank" rel="noopener noreferrer"' : ""}>${text}</a>`;
       },
+      del(t: Tokens.Del) {
+        return opts.headingIds && !t.raw.startsWith("~~") ? `~${this.parser.parseInline(t.tokens)}~` : false;
+      },
       image(t: Tokens.Image) {
+        if (opts.headingIds) return "";
         // (Marked leaves references in an image's address as written, for the browser to read as an attribute value:
         // read the same way before the check)
         const href = cocalcBlobSrc(t.href);
