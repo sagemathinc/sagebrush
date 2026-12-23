@@ -1,0 +1,28 @@
+plot report True
+save report True
+array report True
+sphere report True
+plot .pdf True
+save .pdf True
+array .pdf True
+sphere .pdf True
+plot .svg True
+save .svg True
+array .svg True
+sphere .svg True
+plot v1.2/report True
+save v1.2/report True
+array v1.2/report True
+sphere v1.2/report True
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError expected str, bytes or os.PathLike object, not NoneType
+ValueError allowed file extensions for images are '.eps', '.pdf', '.pgf', '.png', '.ps', '.sobj', '.svg'!
+ValueError allowed file extensions for images are '.eps', '.pdf', '.pgf', '.png', '.ps', '.sobj', '.svg'!
+False
+True True
+[0.0, 0.0, 460.8, 345.6]
+[0.0, 0.0, 460.8, 345.6]
+[0.0, 0.0, 576.0, 216.0]

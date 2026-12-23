@@ -56,7 +56,7 @@ export interface SyncServerOptions {
    * AUTH_PROVIDER "local", and DEV's sign-in can't be on.  `origin`: the site's public origin (every change must come
    * from it).  Unset: no built-in sign-in (the tests' and the bench's /auth/dev).
    */
-  auth?: { mode: "builtin"; origin: string };
+  auth?: { mode: "builtin"; origin: string; signup?: boolean };
   /**
    * The whole site, as sagebrush.space serves it (a self-hosted site, design selfhost-package-design.md): its public
    * origin, its static assets (assets.ts) answered first as Cloudflare's asset worker does, then the site Worker's own
@@ -285,6 +285,7 @@ export async function startSyncServer(opts: SyncServerOptions) {
   };
   const authDeps: AuthDeps | null = opts.auth ? {
     db: d1.db, revoke, origin: opts.auth.origin, addr: (req) => req.headers.get("cf-connecting-ip") ?? "unknown",
+    signup: opts.auth.signup === true,
     next: async (req) => (await coreRoutes(req)) ?? new Response("not found", { status: 404 }),
   } : null;
   const clientIp = (req: Request, peer: string) => {

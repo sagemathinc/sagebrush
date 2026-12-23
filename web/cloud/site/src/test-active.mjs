@@ -289,12 +289,19 @@ async function cases() {
     const conf = readFileSync(join(R.dir, "cloud/site/cloudflare.config.ts"), "utf8");
     c("T-B4", logged.length === 0 && !/observability/.test(conf), `logged ${J(logged).slice(0, 200)}; observability ${/observability/.test(conf)}`); }
 
-  // T-B5: with D1 failing the answer is 503, never 200; with D1 delayed, the 200 comes only after the row exists
-  { await wipe(); await site("/__test/d1?mode=fail"); const r1 = await ping(); await site("/__test/d1?mode=delay");
-    let seenRow = null; const p = ping().then((r) => { seenRow = r; return r; });
+  // T-B5: with D1 failing the answer is 503, never 200; with D1 delayed, the 200 comes only after the row exists: for a
+  // browser's ping and for a signed-in one, which are written apart (every other case gets its answer after the
+  // handler's late work, ./test-active-entry.ts, so the order is checked only here)
+  for (const pop of ["browser", "account"]) {
+    await wipe(); const o = pop === "account" ? { cookie: (await devSession(randomUUID())).cookie } : {}, counted = async () => (await row(ymd(T0), pop))?.first_day === 1;
+    await site("/__test/d1?mode=fail"); const r1 = await ping(o); const none = !(await counted()); await site("/__test/d1?mode=delay");
+    let seenRow = null; const p = ping(o).then((r) => { seenRow = r; return r; });
     await sleep(500); const early = seenRow; const r2 = await p; await site("/__test/d1?mode=ok");
-    const b = await row(ymd(T0), "browser");
-    c("T-B5", r1.status === 503 && !early && r2.status === 200 && b?.first_day === 1, `failing ${r1.status}; delayed: answered early ${!!early}, ${r2.status}, ${J(b)}`); }
+    const b = await row(ymd(T0), pop);
+    c("T-B5", r1.status === 503 && none && !early && r2.status === 200 && JSON.parse(r2.text).as === pop[0] && b?.first_day === 1, `${pop}: failing ${r1.status}; delayed: answered early ${!!early}, ${r2.status} ${r2.text}, ${J(b)}`);
+    // (a write that came after its answer (K-12) lands up to 1.5 s later: here, not in the next case's empty tables)
+    for (let i = 0; i < 60 && !(await counted()); i++) await sleep(50);
+  }
 
   // T-B7 (a reviewer's R2): a cookie-bearing ping whose session read fails (D1 failing at every statement, "readfail") is 503 and counts nothing: no account
   // row and no browser row (no fallback to the browser count), in either table
@@ -460,11 +467,13 @@ const CONTROLS = [
   ["K-7v", [["A", "  if (!(o.v === 1 && o.day === 1 && (o.week === 0 || o.week === 1) && (o.month === 0 || o.month === 1))) return no(400); // M-values\n", ""]], ["T-B1.values", "T-B1.version.zero", "T-B1.version.two", "T-B1.version.str"]],
   ["K-7ver", [["A", "  if (!(o.v === 1 && o.day === 1 &&", "  if (!(o.day === 1 &&"]], ["T-B1.version.zero", "T-B1.version.two", "T-B1.version.str"]],
   ["K-7l", [["A", '  if (o.client !== "web") return no(400); // M-client\n', ""]], ["T-B1.client"]],
-  ["K-8", [["A", "    who = await sessionOf(req, env);\n", "    who = (await sessionOf(req, env)) && null;\n"]], ["T-B2"]],
+  ["K-8", [["A", "    who = await sessionOf(req, env);\n", "    who = (await sessionOf(req, env)) && null;\n"]], ["T-B2", "T-B5"]],
   ["K-9", [["A", "  if (!env.ACTIVE_LIMIT || !(await env.ACTIVE_LIMIT.limit({ key: ip })).success) return no(429); // M-rate\n", ""]], ["T-B3"]],
   ["K-10", [["A", "  if (!env.ACTIVE_LIMIT || !(await env.ACTIVE_LIMIT.limit({ key: ip })).success) return no(429); // M-rate\n", "  if (!env.ACTIVE_LIMIT || !(await env.ACTIVE_LIMIT.limit({ key: ip })).success) return Response.json({ as: \"b\", nd: 1, nw: 1, nm: 1 }); // M-rate\n"]], ["T-B3"]],
   ["K-11", [["A", "  let v: unknown;\n", "  console.log(\"ping\", text);\n  let v: unknown;\n"]], ["T-B4"]],
   ["K-12", [["A", "    if (who) await db.batch(activityBatch(db, who.id, who.session, ms, cty));\n    else await db.batch([db.prepare(BROWSER).bind(p.day, o.week, o.month), db.prepare(BROWSER_C).bind(p.day, cty, o.week, o.month)]);", "    _ctx.waitUntil((who ? db.batch(activityBatch(db, who.id, who.session, ms, cty)) : db.batch([db.prepare(BROWSER).bind(p.day, o.week, o.month), db.prepare(BROWSER_C).bind(p.day, cty, o.week, o.month)])).catch(() => {}));"]], ["T-B5"]],
+  // (the signed-in ping's write alone after its answer: T-B5's second half)
+  ["K-12s", [["A", "    if (who) await db.batch(activityBatch(db, who.id, who.session, ms, cty));", "    if (who) _ctx.waitUntil(db.batch(activityBatch(db, who.id, who.session, ms, cty)).catch(() => {}));"]], ["T-B5"]],
   ["K-13", [["A", "nw: p.nextWeek - s,", "nw: p.nextDay - s,"]], ["T-B6", "T-CLOCK.pinned"]],
   ["K-14", [["H", '  await db.prepare("DELETE FROM sessions WHERE expires < ?1").bind(t).run();\n', '  await db.prepare("DELETE FROM sessions WHERE expires < ?1").bind(t).run();\n  await db.prepare("DELETE FROM activity_days WHERE day < ?1").bind("2020-01-01").run();\n']], ["T-R1"]],
   ["K-15", [["Q", "  ACT1: `SELECT day, population,", "  ACT1: `SELECT 1 AS extra, day, population,"]], ["T-P1"]],

@@ -4,7 +4,7 @@
 // crash finished at the next start, except a reset, which stays locked until the admin asks for it again.
 //   SAGEBRUSH_OVERLAY=worktree scripts/with-core.sh -- bun web/cloud/portable/test/auth-cli.ts <run-dir>
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, constants, existsSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Database } from "bun:sqlite";
 import { sampleRecord } from "../cli.ts";
@@ -182,6 +182,76 @@ writeFileSync(join(half2, "config.json"), JSON.stringify({ ...JSON.parse(readFil
 const resumed = run("init", "--data", half2, "--admin-email", "admin@example.org");
 ok(resumed.status === 0 && otpOf(resumed.stdout) && JSON.parse(readFileSync(join(half2, "config.json"), "utf8")).session_key === "kept-session-key", "init after a crash past the config resumes with the same secrets");
 
+
+// ---- sign-up: off unless init says so, changed by its own command; with WorkOS there is none
+{
+  const cfg = (d: string) => JSON.parse(readFileSync(join(d, "config.json"), "utf8")) as { signup?: boolean; session_key: string };
+  ok(cfg(dir).signup === undefined, "a site's sign-up is off unless init says so");
+  const open = join(root, "open");
+  const made = run("init", "--data", open, "--admin-email", "admin@example.org", "--signup"), key = cfg(open).session_key;
+  ok(made.status === 0 && cfg(open).signup === true, "init --signup turns it on");
+  ok(run("signup", "--data", open, "off").status === 0 && cfg(open).signup === false, "signup off turns it off");
+  ok(run("signup", "--data", open, "on").status === 0 && cfg(open).signup === true && cfg(open).session_key === key, "signup on turns it on again, the rest of the config kept");
+  ok(run("signup", "--data", open).status === 2 && run("signup", "--data", open, "maybe").status === 2 && cfg(open).signup === true, "neither on nor off: refused, nothing changed");
+  const w = run("init", "--data", join(root, "wk"), "--admin-email", "admin@example.org", "--auth", "workos", "--signup");
+  ok(w.status === 2 && /built-in sign-in/.test(w.stderr) && !existsSync(join(root, "wk")) && !existsSync(join(root, "wk.backup-key")), "with WorkOS, --signup is refused before anything is written (no directory, no lock, no backup key)");
+  // (an unfinished restore: either marker stops it, as it stops admin)
+  for (const marker of [join(open, "RESTORE-INCOMPLETE"), `${open}.RESTORE-INCOMPLETE`]) {
+    const before = readFileSync(join(open, "config.json"), "utf8");
+    writeFileSync(marker, "{}");
+    const s = run("signup", "--data", open, "off"), a = run("admin", "--data", open, "list");
+    ok(s.status === 2 && a.status === 2 && s.stderr === a.stderr && /a restore into .* was interrupted/.test(s.stderr) && readFileSync(join(open, "config.json"), "utf8") === before, `an unfinished restore (${marker.slice(root.length + 1)}): signup refuses as admin does, nothing changed`);
+    unlinkSync(marker);
+  }
+}
+
+// ---- two commands that change the config at once: neither loses the other's change.  The first is stopped at its read of
+//      the config (a FIFO in its place, which its open waits on), the second is run to its end, then the first goes on
+{
+  const site = join(root, "both"), file = join(site, "config.json");
+  type Cfg = { signup?: boolean; relay?: { accounts: unknown }; backup_recipient: string; session_key: string };
+  const cfg = () => JSON.parse(readFileSync(file, "utf8")) as Cfg;
+  ok(run("init", "--data", site, "--admin-email", "admin@example.org", "--signup").status === 0, "(a site with sign-up on)");
+  const race = async (first: string[], second: string[]) => {
+    const before = readFileSync(file, "utf8");
+    rmSync(file);
+    if (spawnSync("mkfifo", ["-m", "600", file]).status !== 0) throw new Error("mkfifo failed");
+    const p = spawn(process.execPath, [CLI, ...first], { stdio: "ignore" });
+    // (opened without waiting, it is refused until the command has it open to read)
+    let fd = -1;
+    for (const t = Date.now(); fd < 0 && p.exitCode === null && Date.now() - t < 20_000; ) {
+      try { fd = openSync(file, constants.O_WRONLY | constants.O_NONBLOCK); } catch { await new Promise((r) => setTimeout(r, 5)); }
+    }
+    // (the config back at its path for the second; the first still reads what the FIFO gives it: the same config)
+    writeFileSync(file + ".back", before, { mode: 0o600 });
+    renameSync(file + ".back", file);
+    const s = run(...second);
+    if (fd >= 0) { writeFileSync(fd, before); closeSync(fd); } else p.kill("SIGKILL");
+    await exitOf(p);
+    return { stopped: fd >= 0, first: p.exitCode, second: s.status, says: s.stderr };
+  };
+  const key = (n: number) => ["backup-key", "--data", site, "--out", join(root, `both.key${n}`)], sign = (v: string) => ["signup", "--data", site, v];
+  const c0 = cfg();
+  let r = await race(key(1), sign("off"));
+  let c1 = cfg();
+  ok(r.stopped && r.first === 0 && c1.backup_recipient !== c0.backup_recipient && r.second === 2 && /nothing was changed, try again/.test(r.says) && c1.signup === true, `signup off during a backup-key: refused, never done and then lost (${JSON.stringify(r)}, signup ${c1.signup})`);
+  ok(run(...sign("off")).status === 0 && cfg().signup === false && cfg().backup_recipient === c1.backup_recipient, "...and run again after it, both changes are there");
+  c1 = cfg();
+  r = await race(sign("on"), key(2));
+  ok(r.stopped && r.first === 0 && cfg().signup === true && r.second === 2 && !existsSync(join(root, "both.key2")) && cfg().backup_recipient === c1.backup_recipient, `backup-key during a signup on: refused, no key file left that the config doesn't name (${JSON.stringify(r)})`);
+  ok(run(...key(2)).status === 0 && cfg().signup === true && cfg().backup_recipient !== c1.backup_recipient && cfg().session_key === c0.session_key, "...and run again after it, both changes are there");
+  // (the relay's command too, on and off, either one first)
+  const rel = (v: string) => ["relay", "--data", site, v], now = () => `signup ${cfg().signup}, relay ${JSON.stringify(cfg().relay)}`;
+  for (const [relay, was] of [["on", undefined], ["off", { accounts: "*" }]] as const) {
+    const other = cfg().signup ? "off" : "on", s0 = cfg().signup, same = () => JSON.stringify(cfg().relay) === JSON.stringify(was);
+    ok(same(), `(the relay before relay ${relay}: ${now()})`);
+    r = await race(sign(other), rel(relay));
+    ok(r.stopped && r.first === 0 && cfg().signup === !s0 && r.second === 2 && /nothing was changed, try again/.test(r.says) && same(), `relay ${relay} during a signup ${other}: refused, never done and then lost (${JSON.stringify(r)}, ${now()})`);
+    r = await race(rel(relay), sign(s0 ? "on" : "off"));
+    ok(r.stopped && r.first === 0 && !same() && r.second === 2 && /nothing was changed, try again/.test(r.says) && cfg().signup === !s0, `signup during a relay ${relay}: refused, never done and then lost (${JSON.stringify(r)}, ${now()})`);
+  }
+  ok(cfg().relay === undefined && cfg().session_key === c0.session_key, `...and with no other running each is done (${now()})`);
+}
 
 // ---- serve: the lock, the control socket
 const port = await new Promise<number>((res) => {
