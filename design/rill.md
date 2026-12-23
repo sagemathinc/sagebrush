@@ -617,6 +617,8 @@ R 4.5.3 in the corpus oracle (C.UTF-8, glibc 2.43, ICU 78.3) is the single sourc
 | Decimal literals and `as.numeric` | `2.374371854141803e175 == 0x1.7fffffffffffep582` | `TRUE` (parsed to a neighbouring double) | `FALSE` (correctly rounded) |
 | `as.character` at 15 significant digits | `as.character(8.0383074817840944e-11)` | `"8.0383074817841e-11"` | `"8.03830748178409e-11"` |
 | Binomial and Poisson tails at a quantile's jump (with the binom and pois functions, #2630) | `qbinom(2e-15, 2, 1e-15, lower.tail = FALSE)` | `1` | `0` |
+| `qbinom` where a tail is exactly halfway between two doubles | `qbinom(0.641, 1, 0.35900000000000115)` | `1` | `0` |
+| `qbinom` and `qpois` for `p` near $2^{-1074}$ | `qbinom(2^-1074, 215, 2^-5, lower.tail = FALSE)` | `215` | `214` |
 | The sign of a zero quantile of `qbinom` and `qpois` | `1 / qbinom(0.5, 1, 0.125)` | `-Inf` (`-0` for some probabilities) | `Inf` (`+0`) |
 | `gamma`, and `choose` with `k >= 30` (plan80 family 2) | `sprintf("%.17g", gamma(30))` | `"8.8417619937397008e+30"` (1 ulp off 29!) | `"8.8417619937397019e+30"` (correctly rounded) |
 | `formatC` with the `0` flag and a negative width (#22297) | `formatC(5, width = -8, flag = "0")` | `"50000000"` | `"5       "` (spaces) |
@@ -626,6 +628,8 @@ R 4.5.3 in the corpus oracle (C.UTF-8, glibc 2.43, ICU 78.3) is the single sourc
 | A connection's output seen before it is closed (R-80 #9) | `f <- file("x", "w"); writeLines("a", f); readLines("x")` | `character(0)` (still in R's buffer) | `"a"` |
 
 In the binomial and Poisson row, R's tail probability at the jump is 15 ulps above a high-precision (200-bit) reference value (`0x1.203af9ee75622p-49` against `...613`), and that is enough for its quantile search to land one step away; the other named cases are 143 ulps off (R's `ppois` at a mean of 1e-300). Reproducing those values would need R's implementation, which the clean room rules out. Rill's binomial and Poisson tails are within an ulp or two of the reference, so a quantile exactly at a jump may differ from R's by one step.
+
+A quantile compares `p`, less its allowance, with the exact tail rounded once to a double (twice for `qbinom` above 3/4, as measured in R). A tail that is exactly halfway between two doubles goes to the even one. R does the same wherever its own `pbinom()` gives that double (15,026 of 24,000 such calls with sizes 1 to 6 and `p` below 3/4). At the others R's tail is an ulp or so off, and its answer can be one step from Rill's; in all, Rill gives R's answer at 17,315 of the 24,000. Next to $2^{-1074}$, the smallest double, R's binomial tails can be a whole multiple of it off: `pbinom(1, 2, sqrt(1.3) * 2^-537, lower.tail = FALSE)` is 2 of them in R and exactly 1.3, so 1 in Rill. There a quantile can differ by a step too.
 
 For a probability very close to 1, a quantile follows R's doubles, which resolve the tail only to multiples of $2^{-53}$, and so can be off the exact smallest $x$: `qbinom(1 - 2^-53, 1000, 0.5)` is 624 in both, exactly 629. The difference shrinks as $1 - p$ grows (it is gone by 64 units of $2^{-53}$ at size 1000, by about $2^{15}$ units at size $10^6$) and grows with the size (175 for the same `p` at size $10^6$). The other tail, `qbinom(2^-53, 1000, 0.5, lower.tail = FALSE)`, gives the exact one.
 
