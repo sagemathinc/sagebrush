@@ -3061,16 +3061,18 @@ export function createNotebook(root, opts = {}) {
   // { refused, message }, passed to the page so that what it names and says is what happened)
   async function keepDetached(key, doc, theirs, why = null) {
     if (discarded.has(key)) return;
-    const what = why ? `couldn't be saved after it was closed here (${why.refused ? "refused" : "failed"}: ${why.message})` : "changed elsewhere after it was closed here";
+    const what = why ? `couldn't be saved${why.shown ? "" : " after it was closed here"} (${why.refused ? "refused" : "failed"}: ${why.message})` : "changed elsewhere after it was closed here";
     try {
       if (!detachedConflict) throw new Error(`${what}, and not kept`);
       await detachedConflict(doc, theirs, key, why);
       unkept.delete(key);
       leftSettled(key);
+      guard();
     } catch (e) {
       unkept.set(key, { doc, theirs, why, error: e ?? new Error("not kept") });
       outstanding.add(key);
       leftChanged();
+      guard();
       emit("saved", `not saved: ${doc.name ?? "a notebook"} ${what}, and your changes to it couldn't be kept (${e?.message ?? e})`);
     }
   }
@@ -3258,6 +3260,9 @@ export function createNotebook(root, opts = {}) {
     // Serialize with the edits, but give each cell write its own retry state. It cannot
     // supersede a whole document (or another cell), even when it succeeds.
     queueSave({ departure: mine, release }, destination, next, JSON.stringify(next));
+    const pending = unsettled.get(doc.id);
+    lateSaves.set(doc.id, pending);
+    pending.then(() => { if (lateSaves.get(doc.id) === pending) lateSaves.delete(doc.id); });
   }
   // A journal compares the live document with its actual revision and must also write a
   // requested replacement verbatim. Neither uses classic run order or projected positions.
@@ -3338,6 +3343,7 @@ export function createNotebook(root, opts = {}) {
   // (each stored notebook's latest save not yet answered, whichever showing of it asked: its next save runs after it,
   // and attach() reads after it; never another notebook's, whose save may be waiting for a connection)
   const unsettled = new Map();
+  const lateSaves = new Map(); // (those of a late result, by notebook: saveParked)
   // (how many saves of each file have succeeded: a file has no revision to check, so one that failed before another
   // succeeded, a Save As over it or a later showing's, is never sent again over that one)
   const landed = new Map();
@@ -3563,10 +3569,12 @@ export function createNotebook(root, opts = {}) {
   // still to save keeps it armed. So a script that hasn't set `typed` (a test, an automation) isn't held by the
   // prompt; one that sends trusted input (CDP Input.*, as a person types) sets it, and must answer the prompt or let
   // its saves finish first. Notebooks left are the page's own prompt's, as before)
-  const unsaved = (dirty) => typed && !!store && !store.readOnly && !!(savesPending || failed.has(shown) || busy.size || dirty());
+  // (`lost`: the shown notebook's last save failed, or was refused with its text kept nowhere else)
+  const lost = () => failed.has(shown) || unkept.has(shown);
+  const unsaved = (dirty) => typed && !!store && !store.readOnly && !!(savesPending || lost() || busy.size || dirty());
   root.addEventListener("input", (e) => { if (e.isTrusted) typed = true; }, true);
   // (armed at once: such a key or click may change nothing that schedules a save, so nothing else would call guard())
-  for (const t of ["keydown", "pointerdown", "paste", "drop"]) root.addEventListener(t, (e) => { if (e.isTrusted && store && (failed.has(shown) || busy.size)) { typed = true; guard(); } }, true);
+  for (const t of ["keydown", "pointerdown", "paste", "drop"]) root.addEventListener(t, (e) => { if (e.isTrusted && store && (lost() || busy.size)) { typed = true; guard(); } }, true);
   function onBeforeUnload(ev) {
     if (!unsaved(() => timer && JSON.stringify(snapshot()) !== lastJson)) return;
     if (timer) flush();
@@ -3576,7 +3584,7 @@ export function createNotebook(root, opts = {}) {
   // (the listener there only while something may be unsaved, and taken away once nothing is: a page with any
   // beforeunload listener is navigated away from more slowly, so a clean notebook's page reloads exactly as before)
   function guard() {
-    if (!(savesPending || failed.has(shown) || busy.size || timer)) typed = false; // (all saved: the person's typing kept)
+    if (!(savesPending || lost() || busy.size || timer)) typed = false; // (all saved: the person's typing kept)
     const want = unsaved(() => timer);
     if (want === guarded) return;
     guarded = want;
@@ -4220,7 +4228,12 @@ export function createNotebook(root, opts = {}) {
       // journal lock), else what they hold is shown as it was before, as saved, and the next edit saved over it. A store
       // told of what is queued (noteQueued) shows that itself, and a save to a project may take long, or be offline.
       // (Until a result ends that waits for this opening to finish: it can't be waited for here.)
-      for (let own; !s.noteQueued && !opening.late && (own = unsettled.get(saveKey(s)));) {
+      // (A notebook kept in this browser waits only for a late result, which nothing applies here once it has landed: an
+      // edit's save is applied to the notebook shown when it lands (subscribe), its revision checked by the next one, and
+      // it may wait long for the lock another tab holds, with nothing opened meanwhile. A store isn't told of its own
+      // saves: the one shown opened again itself waits for them)
+      const pending = s.appliesSaves && s !== store ? lateSaves : unsettled;
+      for (let own; !s.noteQueued && !opening.late && (own = pending.get(saveKey(s)));) {
         // (the notebook shown opened again itself is held too: what was typed into it would be replaced by the read; what
         // changes it all the same, a run's output, is saved, and waited for, before the read)
         if (!endHold && (!store || saveKey(store) === saveKey(s))) holdEdits();

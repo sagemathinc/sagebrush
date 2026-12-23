@@ -59,7 +59,8 @@ try {
   await new Promise((r) => (cdp.onopen = r));
   let n = 0;
   const waiting = new Map();
-  cdp.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); } };
+  const dialogs = [];
+  cdp.onmessage = (e) => { const m = JSON.parse(e.data); if (m.method === "Page.javascriptDialogOpening") dialogs.push(m.params.type); if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); } };
   const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
   const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 500)); return r.result?.value; };
   const until = async (expression, ms = 30000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await ev(expression).catch(() => false)) return true; await sleep(100); } return false; };
@@ -662,6 +663,23 @@ try {
   await sleep(500);
   const savedAs = await ev(`({ name: document.querySelector("#nbname")?.value, cells: sagebrush.notebook.snapshot().cells.map((c) => c.code), file: (window.__phone.files.get(${JSON.stringify(at + "46")}) ?? "").includes("nbformat") })`);
   check(savedAs.name === "foo" && savedAs.file && savedAs.cells.join().includes("print(x)") && !savedAs.cells.join().includes("nbformat"), "Save As under a name without .ipynb stays the notebook: " + JSON.stringify(savedAs));
+
+  // the page reloaded while the text shown is nowhere but here (its file changed since, its copy refused by the browser):
+  // the browser asks first, and staying keeps it; once its copy is kept, a reload asks nothing
+  await begin("total = 42"); await fsSet(`fs.writeTextFile = window.__w11; window.__phone.files.set(${JSON.stringify(FILE)}, "newer"); window.__here = 1; window.__keep = sagebrush.notebook.onDetachedConflict(async () => { throw new Error("browser storage full"); })`);
+  await ev(`(() => { const t = document.querySelector(".cell textarea"); t.focus(); t.setSelectionRange(t.value.length, t.value.length); return 1; })()`);
+  await send("Input.insertText", { text: "0" });
+  const refused15 = await until(`/couldn't be kept/.test(document.querySelector("#saved")?.textContent ?? "")`, 10000);
+  const says15 = await ev(`document.querySelector("#saved").textContent`);
+  const said15 = await savedSays();
+  const reload = async () => { const from = dialogs.length; void send("Page.reload"); for (let i = 0; i < 50 && dialogs.length === from; i++) { await sleep(100); } const asked = dialogs.length > from; if (asked) await send("Page.handleJavaScriptDialog", { accept: false }); await sleep(300); return asked; };
+  const asked15 = await reload();
+  const here15 = await ev(`window.__here ? ${NBOPEN}.join() : "reloaded"`);
+  check(refused15 && said15 === "browser storage full" && asked15 && here15 === "total = 420", "reloading while the text shown is neither in its file nor kept: the browser asks, and staying keeps it: " + JSON.stringify({ refused15, said15, asked15, here15 }));
+  check(!/closed here/.test(says15), "…the notebook on screen isn't said to be closed: " + says15);
+  await ev("(sagebrush.notebook.onDetachedConflict(window.__keep), 1)").catch(() => {});
+  const then15 = asked15 ? [await savedSays(), await kept4("total = 420"), await reload(), await ev("!window.__here")] : [];
+  check(then15.join() === "saved,1,false,true", "…its copy kept: a reload asks nothing: " + JSON.stringify(then15));
 
   const fails = results.filter(([ok]) => !ok);
   console.log(fails.length ? `FAIL: ${fails.length} of ${results.length} checks` : `ok: a phone's notebook opened and saved by its path, ${results.length} checks`);

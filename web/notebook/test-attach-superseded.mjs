@@ -88,6 +88,17 @@ window.run = async () => {
   await nb.attach(new MemoryStore({ mode: "python", cells: [] }));
   const beside = await Promise.race([nb.attach(local).then(() => codes()[0]), new Promise((r) => setTimeout(() => r("waited"), 1000))]);
   cloud.letSave();
+  // (…nor does one in this browser wait for its own edit's save: another tab may hold the lock that save needs for long.
+  //  The save is told to the notebook shown when it lands)
+  const subs = new Set(), kept = { doc: { name: "kept", mode: "python", cells: [{ id: "c", code: "2 pages" }] }, rev: 1 };
+  let land; const lock = new Promise((r) => (land = r));
+  const idb = () => ({ id: "kept", appliesSaves: true, load: async () => ({ ...kept.doc, rev: kept.rev }), subscribe(f) { subs.add(f); return () => subs.delete(f); },
+    async save(d) { await lock; if (d.baseRev !== kept.rev) return { conflict: { ...kept.doc, rev: kept.rev } }; const { baseRev: _b, ...doc } = d; kept.doc = doc; kept.rev++; for (const f of [...subs]) f({ ...doc, rev: kept.rev }); return { saved: "saved", rev: kept.rev }; } });
+  await nb.attach(idb()); nb.setInput(nb.cells()[0], "7 pages"); nb.flush();
+  await nb.attach(new MemoryStore({ mode: "python", cells: [] }));
+  const locked = [await Promise.race([nb.attach(idb()).then(() => "opened"), new Promise((r) => setTimeout(() => r("waited"), 1000))])];
+  land(); await settle(); await settle(); locked.push(codes()[0]);
+  nb.setInput(nb.cells()[0], "8 pages"); nb.flush(); await nb.saved(); locked.push(kept.doc.cells[0].code);
   // (the page lets go the notebook shown first: nothing can be typed into it while the wait lasts, and the next one is
   //  editable; one overtaken meanwhile is never read)
   const slowSave = held("2 pages"); let reads = 0; const load = slowSave.load.bind(slowSave); slowSave.load = () => { reads++; return load(); };
@@ -124,7 +135,7 @@ window.run = async () => {
   const failed = await nb.replaceStored(file2, async () => { throw new Error("disk full"); }).then(() => "saved", (e) => e.message);
   await nb.attach(file2);
   const saveAs = { overShown, end: code(over), failed, then: codes()[0] };
-  const r6 = { plain, byId, quick, beside, hold, itself, saveAs };
+  const r6 = { plain, byId, quick, beside, locked, hold, itself, saveAs };
   nb.destroy(); root.remove();
   return { r1, r2, r3, r4, r5, r6 };
 };
@@ -171,6 +182,7 @@ try {
   }
   check(r?.r6?.quick === "opened", "a store that shows its queued edits itself opens without waiting for its save", r?.r6?.quick);
   check(r?.r6?.beside === "7 pages", "another notebook's save still out holds up neither this one's save nor its opening", r?.r6?.beside);
+  check(J(r?.r6?.locked) === J(["opened", "7 pages", "8 pages"]), "a notebook in this browser opens again at once while its own save waits for a lock, shows that save once it lands, and is edited from there", r?.r6?.locked);
   check(J(r?.r6?.hold) === J({ during: true, another: false, first: "navWon", second: "attached", reads: 2, after: false, code: "7 pages" }), "opened again during its save: read-only meanwhile, editable once shown, as is another opened instead at once; an opening overtaken never reads", r?.r6?.hold);
   check(J(r?.r6?.itself) === J({ selfHeld: true, selfEarly: false, selfShown: "second", end: "second!", after: false }), "the notebook shown opened again during its own save: held read-only, then shown with all that was saved meanwhile", r?.r6?.itself);
   check(J(r?.r6?.saveAs) === J({ overShown: "newer", end: "newer!", failed: "disk full", then: "newer!" }), "Save As over a file with saves under way: the replacement lands after them and is what opens", r?.r6?.saveAs);
