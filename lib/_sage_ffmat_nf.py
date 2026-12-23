@@ -28,6 +28,35 @@ def _nf_meet(R, S, a, b):
     raise NotImplementedError("vectors over %r and %r are not available together in sagebrush yet" % (R, S))
 
 
+def _i_of(K):
+    """The square root of -1 above the real axis in the number field K, by K's embedding; None where K has none."""
+    import _sage_nf
+    if _rel_base(K):
+        i = _i_of(K.base_field())
+        return None if i is None else K(i)
+    if not _sage_nf._nf_embedded(K):
+        return None
+    n = _sage_nf._cyclo_order(K)
+    if n is not None:
+        return None if n % 4 else K.gen() ** (n // 4)
+    if K.degree() != 2:
+        return None
+    p, q, D = _sage_nf._more()._quadratic_parts(K.gen())
+    if D >= 0 or not _sa().QQ(-D).is_square():
+        return None
+    return (K.gen() - p) / (q * _sa().QQ(-D).sqrt())
+
+
+def _i_scalar(K, o):
+    """The scalar o beside a vector or matrix over the number field K. The built-in I is an element of its own field,
+    Q(I): it is K's own square root of -1 where K has one, as in Sage, else the symbolic I (Sage has no product there)."""
+    import _sage_nf
+    if o is not _sa().I or not (_rel_base(K) or _sage_nf._nf_embedded(K)):
+        return o
+    i = _i_of(K)
+    return _sa().SR(o) if i is None else i
+
+
 def _nf_pushout(R, S):
     """Where two number fields R and S meet, as Sage: the one of two
     cyclotomic fields the other maps into (R when each does); a relative

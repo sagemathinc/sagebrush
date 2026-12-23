@@ -1602,6 +1602,11 @@ class NumberFieldElement(_RationalValue):
             return NotImplemented  # (N(3) == 3*x/x in Frac(N[x]))
         if _is_expression(other) and not _nf_embedded(self._K):
             return False  # (no common parent, as Sage: also N(3) == SR(3))
+        if other is _sa().I:
+            # (the built-in I is an element of its own field, not of SR: b == I is True or False)
+            from _sage_ffmat_nf import _i_of
+            i = _i_of(self._K)
+            return i is not None and self._c == i._c
         if _inexact_number(other) or _nf_embedded(self._K) and (_is_expression(other) or _is_algebraic(other)):
             return _more()._embedded_value_eq(self, other)
         try:

@@ -1,0 +1,91 @@
+v*I | (j, -1) | Number Field in j with defining polynomial x^2 + 1 with j = 1*I
+I*v | (j, -1) | Number Field in j with defining polynomial x^2 + 1 with j = 1*I
+v/I | (-j, 1) | Number Field in j with defining polynomial x^2 + 1 with j = 1*I
+A*I | [ j -1]
+[ 0  j] | Number Field in j with defining polynomial x^2 + 1 with j = 1*I
+I*A | [ j -1]
+[ 0  j] | Number Field in j with defining polynomial x^2 + 1 with j = 1*I
+A/I | [-j  1]
+[ 0 -j] | Number Field in j with defining polynomial x^2 + 1 with j = 1*I
+v*I | (1/2*j, -2) | Number Field in j with defining polynomial x^2 + 4 with j = 2*I
+I*v | (1/2*j, -2) | Number Field in j with defining polynomial x^2 + 4 with j = 2*I
+v/I | (-1/2*j, 2) | Number Field in j with defining polynomial x^2 + 4 with j = 2*I
+A*I | [1/2*j    -2]
+[    0 1/2*j] | Number Field in j with defining polynomial x^2 + 4 with j = 2*I
+I*A | [1/2*j    -2]
+[    0 1/2*j] | Number Field in j with defining polynomial x^2 + 4 with j = 2*I
+A/I | [-1/2*j      2]
+[     0 -1/2*j] | Number Field in j with defining polynomial x^2 + 4 with j = 2*I
+v*I | (1/3*j, -3) | Number Field in j with defining polynomial x^2 + 9 with j = 3*I
+I*v | (1/3*j, -3) | Number Field in j with defining polynomial x^2 + 9 with j = 3*I
+v/I | (-1/3*j, 3) | Number Field in j with defining polynomial x^2 + 9 with j = 3*I
+A*I | [1/3*j    -3]
+[    0 1/3*j] | Number Field in j with defining polynomial x^2 + 9 with j = 3*I
+I*A | [1/3*j    -3]
+[    0 1/3*j] | Number Field in j with defining polynomial x^2 + 9 with j = 3*I
+A/I | [-1/3*j      3]
+[     0 -1/3*j] | Number Field in j with defining polynomial x^2 + 9 with j = 3*I
+v*I | (zeta4, -1) | Cyclotomic Field of order 4 and degree 2
+I*v | (zeta4, -1) | Cyclotomic Field of order 4 and degree 2
+v/I | (-zeta4, 1) | Cyclotomic Field of order 4 and degree 2
+A*I | [zeta4    -1]
+[    0 zeta4] | Cyclotomic Field of order 4 and degree 2
+I*A | [zeta4    -1]
+[    0 zeta4] | Cyclotomic Field of order 4 and degree 2
+A/I | [-zeta4      1]
+[     0 -zeta4] | Cyclotomic Field of order 4 and degree 2
+v*I | (zeta12^3, zeta12^2 - 1) | Cyclotomic Field of order 12 and degree 4
+I*v | (zeta12^3, zeta12^2 - 1) | Cyclotomic Field of order 12 and degree 4
+v/I | (-zeta12^3, -zeta12^2 + 1) | Cyclotomic Field of order 12 and degree 4
+A*I | [    zeta12^3 zeta12^2 - 1]
+[           0     zeta12^3] | Cyclotomic Field of order 12 and degree 4
+I*A | [    zeta12^3 zeta12^2 - 1]
+[           0     zeta12^3] | Cyclotomic Field of order 12 and degree 4
+A/I | [    -zeta12^3 -zeta12^2 + 1]
+[            0     -zeta12^3] | Cyclotomic Field of order 12 and degree 4
+v*I | (zeta20^5, zeta20^6) | Cyclotomic Field of order 20 and degree 8
+I*v | (zeta20^5, zeta20^6) | Cyclotomic Field of order 20 and degree 8
+v/I | (-zeta20^5, -zeta20^6) | Cyclotomic Field of order 20 and degree 8
+A*I | [zeta20^5 zeta20^6]
+[       0 zeta20^5] | Cyclotomic Field of order 20 and degree 8
+I*A | [zeta20^5 zeta20^6]
+[       0 zeta20^5] | Cyclotomic Field of order 20 and degree 8
+A/I | [-zeta20^5 -zeta20^6]
+[        0 -zeta20^5] | Cyclotomic Field of order 20 and degree 8
+v*I | (-c - 1, c + 2) | Number Field in c with defining polynomial x^2 + 2*x + 2 with c = -1 - 1*I
+I*v | (-c - 1, c + 2) | Number Field in c with defining polynomial x^2 + 2*x + 2 with c = -1 - 1*I
+v/I | (c + 1, -c - 2) | Number Field in c with defining polynomial x^2 + 2*x + 2 with c = -1 - 1*I
+A*I | [-c - 1  c + 2]
+[     0 -c - 1] | Number Field in c with defining polynomial x^2 + 2*x + 2 with c = -1 - 1*I
+I*A | [-c - 1  c + 2]
+[     0 -c - 1] | Number Field in c with defining polynomial x^2 + 2*x + 2 with c = -1 - 1*I
+A/I | [ c + 1 -c - 2]
+[     0  c + 1] | Number Field in c with defining polynomial x^2 + 2*x + 2 with c = -1 - 1*I
+v*I | (1/2*c + 1/2, -1/2*c - 5/2) | Number Field in c with defining polynomial x^2 + 2*x + 5 with c = -1 + 2*I
+I*v | (1/2*c + 1/2, -1/2*c - 5/2) | Number Field in c with defining polynomial x^2 + 2*x + 5 with c = -1 + 2*I
+v/I | (-1/2*c - 1/2, 1/2*c + 5/2) | Number Field in c with defining polynomial x^2 + 2*x + 5 with c = -1 + 2*I
+A*I | [ 1/2*c + 1/2 -1/2*c - 5/2]
+[           0  1/2*c + 1/2] | Number Field in c with defining polynomial x^2 + 2*x + 5 with c = -1 + 2*I
+I*A | [ 1/2*c + 1/2 -1/2*c - 5/2]
+[           0  1/2*c + 1/2] | Number Field in c with defining polynomial x^2 + 2*x + 5 with c = -1 + 2*I
+A/I | [-1/2*c - 1/2  1/2*c + 5/2]
+[           0 -1/2*c - 1/2] | Number Field in c with defining polynomial x^2 + 2*x + 5 with c = -1 + 2*I
+v*I | ERR TypeError
+I*v | ERR TypeError
+v/I | ERR TypeError
+A*I | ERR TypeError
+I*A | ERR TypeError
+A/I | ERR TypeError
+relative | (j*l, j) | Number Field in l with defining polynomial Y^2 - 3 over its base field
+relative, matrix | [j*l] | Number Field in l with defining polynomial Y^2 - 3 over its base field
+2 [True, True, False, False, False, False, False] bool bool
+2 [False, False, True, True, False, False, False] bool bool
+2 [False, False, True, True, False, False, False] bool bool
+2 [True, True, False, False, False, False, False] bool bool
+4 [False, False, True, True, False, False, False] bool bool
+8 [False, False, True, True, False, False, False] bool bool
+2 [False, False, True, True, False, False, False] bool bool
+2 [False, False, True, True, False, False, False] bool bool
+2 [False, False, True, True, False, False, False] bool bool
+2 [False, False, True, True, False, False, False] bool bool
+True True False True
