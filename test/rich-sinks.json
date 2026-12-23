@@ -60,11 +60,11 @@
    "owner": "phase-2",
    "role": "host"
   },
-  "web/notebook/notebook.js :: outputText :: function outputText(box) { #0": {
+  "web/notebook/notebook.js :: outputText :: function outputText(box, htmlMax = HTML_TEXT_MAX) { #0": {
    "owner": "phase-2",
    "role": "agent-text"
   },
-  "web/notebook/notebook.js :: outputText :: parts.push(`[interact ${it?.name ?? \"\"} id=${el.dataset.key} values=${JSON.stringify(it?.values ?? {})}]\\n` + outputText(el.querySelector(\".iout\"))); #0": {
+  "web/notebook/notebook.js :: outputText :: parts.push(`[interact ${it?.name ?? \"\"} id=${el.dataset.key} values=${JSON.stringify(it?.values ?? {})}]\\n` + outputText(el.querySelector(\".iout\"), htmlMax)); #0": {
    "owner": "phase-2",
    "role": "agent-text"
   },
@@ -92,11 +92,15 @@
    "owner": "phase-2",
    "role": "host"
   },
-  "web/notebook/notebook.js :: whole :: const after = outputText(c.out), [beforeText, beforeWhole] = before.get(c.id) ?? [\"\", \"\"]; #0": {
+  "web/notebook/notebook.js :: whole :: const after = outputText(c.out), [beforeText, beforeWhole, beforeFull] = before.get(c.id) ?? [\"\", \"\", \"\"]; #0": {
    "owner": "phase-2",
    "role": "agent-text"
   },
-  "web/notebook/notebook.js :: whole :: const before = new Map(cells().filter((c) => c.type === \"code\").map((c) => [c.id, [outputText(c.out), whole(c)]])); #0": {
+  "web/notebook/notebook.js :: whole :: const before = new Map(cells().filter((c) => c.type === \"code\").map((c) => [c.id, [outputText(c.out), whole(c), outputText(c.out, Infinity)]])); #0": {
+   "owner": "phase-2",
+   "role": "agent-text"
+  },
+  "web/notebook/notebook.js :: whole :: else changed.push({ id: c.id, before: beforeText, after, ...(after !== beforeText ? {} : outputText(c.out, Infinity) === beforeFull ? { pictures: true } : { left_out: true }) }); // (left_out: they differ in the part shortText left out) #0": {
    "owner": "phase-2",
    "role": "agent-text"
   },

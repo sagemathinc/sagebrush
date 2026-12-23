@@ -98,6 +98,18 @@ export const GRAPH = "application/vnd.sagebrush.graph+json";
 // (a remote kernel's 3D scene, as text, past which it isn't parsed on this page: its picture is shown in the isolated
 //  frame instead; the viewer's own limits, web/viewer3d.js LIMITS, then bound what a parsed scene may draw)
 const REMOTE_SCENE_MAX = 64_000_000;
+// the most characters of a cell's HTML outputs that outputText gives (a page of a large table would fill an agent's context)
+const HTML_TEXT_MAX = 10_000;
+// t in at most about max characters: its start and its end, in whole lines where they are short, and what was left out.
+function shortText(t, max) {
+  if (t.length <= max) return t;
+  const half = max >> 1;
+  let a = t.slice(0, half).replace(/[\ud800-\udbff]$/, ""), b = t.slice(-half).replace(/^[\udc00-\udfff]/, "");
+  const i = a.lastIndexOf("\n"), j = b.indexOf("\n");
+  if (i > half / 2) a = a.slice(0, i);
+  if (j >= 0 && j < half / 2) b = b.slice(j + 1);
+  return `${a}\n[... ${t.length - a.length - b.length} of ${t.length} characters left out: print the part you need ...]\n${b}`;
+}
 const STOP_MESSAGE = "\nStopped: it did not stop when interrupted, so the interpreter was restarted; variables are gone.\n";
 
 // ------------------------------------------------------------ highlighting
@@ -3977,7 +3989,7 @@ export function createNotebook(root, opts = {}) {
       return new XMLSerializer().serializeToString(doc);
     };
     const whole = (c) => outputKey(saveOutputs(c.out).map((o) => (typeof o.data?.["image/svg+xml"] === "string" ? { ...o, data: { ...o.data, "image/svg+xml": ids(o.data["image/svg+xml"]) } } : o)));
-    const before = new Map(cells().filter((c) => c.type === "code").map((c) => [c.id, [outputText(c.out), whole(c)]]));
+    const before = new Map(cells().filter((c) => c.type === "code").map((c) => [c.id, [outputText(c.out), whole(c), outputText(c.out, Infinity)]]));
     const ready = new Promise((resolve) => { const off = kernel.on("ready", () => { off(); resolve(); }); });
     kernel.restart();
     await ready;
@@ -3985,15 +3997,17 @@ export function createNotebook(root, opts = {}) {
     const same = [], changed = [];
     for (const c of cells()) {
       if (c.type !== "code") continue;
-      const after = outputText(c.out), [beforeText, beforeWhole] = before.get(c.id) ?? ["", ""];
+      const after = outputText(c.out), [beforeText, beforeWhole, beforeFull] = before.get(c.id) ?? ["", "", ""];
       if (whole(c) === beforeWhole) same.push(c.id);
-      else changed.push({ id: c.id, before: beforeText, after, ...(after === beforeText ? { pictures: true } : {}) });
+      else changed.push({ id: c.id, before: beforeText, after, ...(after !== beforeText ? {} : outputText(c.out, Infinity) === beforeFull ? { pictures: true } : { left_out: true }) }); // (left_out: they differ in the part shortText left out)
     }
     return { same, changed, report };
   }
-  // A cell's output as text: pictures by their descriptions, controls by their values.
-  function outputText(box) {
+  // A cell's output as text: pictures by their descriptions, controls by their values, HTML in at most htmlMax characters
+  // for all of the cell's HTML outputs.
+  function outputText(box, htmlMax = HTML_TEXT_MAX) {
     const parts = [];
+    let left = htmlMax, skipped = 0;
     for (const el of box.children) {
       if (el.tagName === "PRE") parts.push(el.textContent);
       else if (el.tagName === "FIGURE") parts.push(`[picture: ${el.querySelector("svg")?.getAttribute("aria-label") ?? el.querySelector("img")?.alt ?? ""}]\n`);
@@ -4002,16 +4016,21 @@ export function createNotebook(root, opts = {}) {
       // object, as IPython's HTML has ("<IPython.core.display.HTML object>"), says nothing of what is shown)
       else if (el.classList.contains("html-out")) {
         const plain = el.sbBundle?.["text/plain"];
-        parts.push((typeof plain === "string" && plain.trim() && !/^<[\w.]+ object( at 0x[\da-f]+)?>$/i.test(plain.trim()) ? plain : el.innerText).replace(/\n$/, "") + "\n");
+        const t = (typeof plain === "string" && plain.trim() && !/^<[\w.]+ object( at 0x[\da-f]+)?>$/i.test(plain.trim()) ? plain : el.innerText).replace(/\n$/, "");
+        // (too little room left for a useful part of it: only counted)
+        if (t.length > left && left < 200) { skipped++; continue; }
+        parts.push(shortText(t, left) + "\n");
+        left -= Math.min(t.length, left);
       }
       // (a remote kernel's isolated markup: its text only; what the frame drew isn't readable from here, by design)
       // (a host's output: its text form; a math one with none, its TeX, as a page-drawn one's text was before #3601)
       else if (el.classList.contains("host-out")) parts.push((el.sbBundle?.["text/plain"] ?? el.sbOutputs?.find((o) => o.kind === "math")?.body ?? "[output from a remote kernel]") + "\n");
       else if (el.classList.contains("interact")) {
         const it = interacts.get(el.dataset.key);
-        parts.push(`[interact ${it?.name ?? ""} id=${el.dataset.key} values=${JSON.stringify(it?.values ?? {})}]\n` + outputText(el.querySelector(".iout")));
+        parts.push(`[interact ${it?.name ?? ""} id=${el.dataset.key} values=${JSON.stringify(it?.values ?? {})}]\n` + outputText(el.querySelector(".iout"), htmlMax));
       }
     }
+    if (skipped) parts.push(`[... ${skipped} more HTML output${skipped > 1 ? "s" : ""} left out ...]\n`);
     return parts.join("");
   }
   // Pictures in an output as PNG (what multimodal agents take), drawn from the SVG.
