@@ -7,7 +7,7 @@
 // role, the session-token form); Range, ListObjectsV2 paging, DeleteObjects, the usage record.
 //   bun web/cloud/store/test/test-store-unit.mjs
 import { createHmac } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { handle } from "../handler.ts";
@@ -19,9 +19,12 @@ const ok = (c, m, d) => { console.log((c ? "ok   " : "FAIL ") + m + (!c && d !==
 const T = mkdtempSync(join(tmpdir(), "sbstore-u-"));
 const B = "http://store.test";
 let clock = Date.UTC(2026, 11, 18, 12, 0, 0);
+// (the disk backend's objects report an old LastModified here, so prune's age guard (48 h) stays out of the rows that
+//  aren't about it; the age guard's own rows use the plain backend)
+const aged = (be) => Object.assign(Object.create(be), { metaOf: async (p, k) => { const h = await be.metaOf(p, k); return h && { ...h, lastModified: new Date(0) }; } });
 const mkEnv = (extra = {}) => ({
   STORE_KEY: Buffer.alloc(32, 7).toString("base64url"), ADMIN_KEY: Buffer.alloc(32, 9).toString("base64url"), OPEN_CREATE: "1",
-  backend: new DiskBackend(join(T, "data-" + Math.random().toString(36).slice(2))), now: () => clock, ...extra,
+  backend: aged(new DiskBackend(join(T, "data-" + Math.random().toString(36).slice(2)))), now: () => clock, ...extra,
 });
 
 // ---- the independent signer (web/cloud/store/test/store-sign.mjs) ----
@@ -69,6 +72,22 @@ try {
 
   // ---------- SigV4 ----------
   const V = `vols/${vol.volume}`;
+  {
+    const root = join(T, "upgrade"), dir = join(root, "buckets", "sb", V);
+    mkdirSync(dir, { recursive: true });
+    const header = ("SBO1" + JSON.stringify({ etag: sha("abc") })).padEnd(256);
+    writeFileSync(join(dir, "HEAD~"), header + "abc");
+    const upgraded = mkEnv({ backend: new DiskBackend(root) });
+    const get = await s3(upgraded, rw, "GET", V + "/HEAD");
+    const put = await s3(upgraded, rw, "PUT", V + "/HEAD", { body: "xyz", headers: { "if-none-match": "*" } });
+    ok(get.status === 200 && await get.text() === "abc" && put.status === 412, "pre-upgrade HEAD is readable and still protected by create-only");
+    if (upgraded.backend.encSeg("A") === "A") {
+      const long = await s3(upgraded, rw, "PUT", V + "/" + "A".repeat(85), { body: "long" });
+      ok(long.status === 200, "an 85-letter uppercase segment still fits on a case-sensitive disk");
+    }
+    const lower = await s3(upgraded, rw, "PUT", V + "/head", { body: "lower" });
+    ok(lower.status === 200 && await (await s3(upgraded, rw, "GET", V + "/HEAD")).text() === "abc", "case-distinct keys remain independent");
+  }
   r = await s3(env, rw, "GET", `${V}/nothing`);
   ok(r.status === 404 && (await code(r)) === "NoSuchKey", "a signed GET of a missing key: 404 NoSuchKey");
   r = await s3(env, rw, "PUT", `${V}/repo/config`, { body: "cfg" });
@@ -349,7 +368,7 @@ try {
     // (5) the object quota counts bases/ records too
     {
       const e2 = mkEnv({ QUOTA_OBJECTS: 2 });
-      const v2 = await newVolume(e2), t2 = await mint(e2, v2, "rw");
+      const v2 = await newVolume(e2), t2 = await mint(e2, v2, "rw", { extra: { host: "laptop" } });
       const st = [];
       for (let i = 0; i < 4; i++) st.push((await s3(e2, t2, "PUT", `vols/${v2.volume}/bases/${i}.json`, { body: "" })).status);
       ok(st[0] === 200 && st[1] === 200 && st[2] === 403 && st[3] === 403, "the object quota applies to new bases/ records", st);
@@ -398,6 +417,12 @@ try {
       r = await handle(sign(p4, "POST", "/s3/sb/?delete", { body: xml }), e4);
       const t = await r.text();
       ok(r.status === 200 && /<Error><Key>[^<]*\/a<\/Key><Code>InternalError/.test(t) && /<Deleted><Key>[^<]*\/b<\/Key>/.test(t), "DeleteObjects: a failing key is its own <Error>, the rest deleted", t.slice(0, 300));
+      // (its delete was sent, and may still land: a write on it now could be the one deleted)
+      disk.delete = del;
+      const put = () => s3(e4, w4, "PUT", `vols/${v4.volume}/repo/data/aa/a`, { body: "a", headers: { "if-none-match": "*" } });
+      r = await put();
+      ok(r.status === 503 && (await code(r)) === "SlowDown", "…and a write on that key is told to come back, while the delete may still land", r.status);
+      ok((await s3(e4, w4, "PUT", `vols/${v4.volume}/repo/data/aa/b`, { body: "b", headers: { "if-none-match": "*" } })).status === 200, "…while a key whose delete was answered is written again at once");
     }
 
     // (11) the owner's mint signature binds the body
@@ -501,6 +526,165 @@ try {
     const u = await (await handle(new Request(B + `/v1/usage?volume=${vol.volume}`, { headers: { "x-sb-time": String(ts), authorization: "SBOwner " + ownerSig(vol.ownerKey, `sb-usage\n${vol.volume}\n${ts}`) } }), env)).json();
     ok(u.stored?.outstanding === 0 && u.stored?.bytes === 0, "…and the ledger holds nothing for them (released, not left outstanding)", u.stored);
   }
+  // ---------- part 3: prune's age guard, records bound to their writer, budgets ----------
+  {
+    {
+      const { RateLimiter } = await import("../usage.ts");
+      let t = 1_000_000;
+      const rl = new RateLimiter(() => t);
+      rl.take("k", 1, 1);
+      t -= 10_000;
+      rl.take("k", 1, 1);
+      t += 1000;
+      ok(rl.take("k", 1, 1), "a rate limit after the clock stepped back: refills from where it stands (never below zero)");
+    }
+    let offset = 0;
+    const realNow = () => Date.now() + offset;
+    const env = mkEnv({ backend: new DiskBackend(join(T, "age-" + Math.random().toString(36).slice(2))), now: realNow });
+    const at = () => realNow();
+    const mintAt = async (vol, mode, extra = {}) => {
+      const t = Math.floor(at() / 1000), body = JSON.stringify({ volume: vol.volume, mode, ...extra });
+      return (await handle(new Request(B + "/v1/tokens", { method: "POST", headers: { "x-sb-time": String(t), authorization: "SBOwner " + ownerSig(vol.ownerKey, `sb-mint\n${vol.volume}\n${mode}\n${t}\n${sha(body)}`) }, body }), env)).json();
+    };
+    const s3at = (cred, method, path, o = {}) => handle(sign(cred, method, "/s3/sb/" + path, { at: at(), ...o }), env);
+    const vol = await (await handle(new Request(B + "/v1/volumes", { method: "POST", body: "{}" }), env)).json();
+    const P = `vols/${vol.volume}/`;
+    let rw = await mintAt(vol, "rw", { host: "laptop" }), pr = await mintAt(vol, "prune", { ttlSec: 21600 });
+    ok(pr.expires <= Math.floor(at() / 1000) + 3600, "a prune token lives at most 1 h (a longer ttl is cut)", pr.expires - Math.floor(at() / 1000));
+    await s3at(rw, "PUT", P + "repo/data/aa/fresh", { body: "f", headers: { "if-none-match": "*" } });
+    let r = await s3at(pr, "DELETE", P + "repo/data/aa/fresh");
+    ok(r.status === 403 && /younger than 48 h/.test(await r.text()), "prune: a repository object younger than 48 h isn't deleted", r.status);
+    r = await handle(sign(pr, "POST", "/s3/sb/?delete", { at: at(), body: `<Delete><Object><Key>${P}repo/data/aa/fresh</Key></Object></Delete>` }), env);
+    ok(/<Error><Key>[^<]*fresh<\/Key><Code>AccessDenied<\/Code><Message>prune deletes no repository object younger/.test(await r.text()), "…nor through DeleteObjects");
+    // (a write between prune's look at an old object and its delete: told to retry, so the delete can't take the new one)
+    for (const how of ["DELETE", "DeleteObjects"]) {
+      const k = P + "repo/data/aa/again-" + how, put = () => s3at(rw, "PUT", k, { body: "new", headers: { "if-none-match": "*" } });
+      await s3at(rw, "PUT", k, { body: "old", headers: { "if-none-match": "*" } });
+      const head = env.backend.head.bind(env.backend);
+      let mid;
+      env.backend.head = async (b, key) => {
+        const h = await head(b, key);
+        if (key !== k || mid) return h;
+        mid = 1; mid = (await put()).status;
+        return { ...h, lastModified: new Date(0) };
+      };
+      const d = how === "DELETE" ? await s3at(pr, "DELETE", k) : await handle(sign(pr, "POST", "/s3/sb/?delete", { at: at(), body: `<Delete><Object><Key>${k}</Key></Object></Delete>` }), env);
+      env.backend.head = head;
+      const after = (await put()).status, twice = await s3at(pr, "DELETE", k);
+      ok(d.status < 300 && mid === 503 && after === 200 && twice.status === 403 && (await (await s3at(rw, "GET", k)).text()) === "new",
+        `prune (${how}): a write on the key meanwhile is told to retry, and what it then stores stays`, [d.status, mid, after, twice.status]);
+    }
+    await s3at(pr, "PUT", P + "prune.lock", { body: "{}", headers: { "if-none-match": "*" } });
+    ok((await s3at(pr, "DELETE", P + "prune.lock")).status === 204, "…while prune.lock, fresh, is released as before");
+    offset = 49 * 3600_000;
+    pr = await mintAt(vol, "prune");
+    ok((await s3at(pr, "DELETE", P + "repo/data/aa/fresh")).status === 204, "…and 49 h later the object is deleted");
+    offset = 0;
+    rw = await mintAt(vol, "rw", { host: "laptop" });
+
+    // bases/<client>.json: bound to the host that first wrote it
+    const other = await mintAt(vol, "rw", { host: "desktop" }), anon = await mintAt(vol, "rw");
+    r = await s3at(rw, "PUT", P + "bases/c1.json", { body: "{\"a\":1}" });
+    ok(r.status === 200, "bases/c1.json written by its first host (laptop)", r.status);
+    r = await s3at(other, "PUT", P + "bases/c1.json", { body: "{\"b\":2}" });
+    ok(r.status === 403 && /another host/.test(await r.text()), "…another host can't overwrite it", r.status);
+    r = await s3at(anon, "PUT", P + "bases/c1.json", { body: "{}" });
+    ok(r.status === 403, "…nor a token with no host", r.status);
+    r = await s3at(anon, "PUT", P + "bases/c3.json", { body: "{}" });
+    ok(r.status === 403 && /another host/.test(await r.text()) && (await s3at(rw, "GET", P + "bases/c3.json")).status === 404,
+      "a token with no host can't write a new bases/ record either: refused, nothing stored", r.status);
+    ok((await s3at(other, "PUT", P + "bases/c3.json", { body: "{\"c\":3}" })).status === 200 && (await s3at(rw, "PUT", P + "bases/c3.json", { body: "{}" })).status === 403,
+      "…and it's still unbound: the first write with a host (desktop) claims it");
+    r = await s3at(rw, "PUT", P + "bases/c1.json", { body: "{\"a\":2}" });
+    ok(r.status === 200, "…while its own host overwrites it", r.status);
+    ok((await s3at(rw, "GET", P + "bases/c1.json").then((x) => x.text())) === "{\"a\":2}", "…and the record is its host's");
+    const [x, y] = await Promise.all([
+      s3at(rw, "PUT", P + "bases/c2.json", { body: "{}" }),
+      s3at(other, "PUT", P + "bases/c2.json", { body: "{}" }),
+    ]);
+    ok([x.status, y.status].sort().join() === "200,403", "two hosts writing a new bases/ record at once: one owns it, the other is refused", [x.status, y.status]);
+
+    // budgets: B admits; null clears; the usage answer shows them
+    const adminSig = (what, body) => createHmac("sha256", Buffer.from(env.ADMIN_KEY, "base64url")).update(`${what}\n${Math.floor(at() / 1000)}\n${sha(body)}`).digest("base64url");
+    const budget = (obj) => { const body = JSON.stringify(obj); return handle(new Request(B + "/v1/budget", { method: "POST", headers: { "x-sb-time": String(Math.floor(at() / 1000)), authorization: "SBAdmin " + adminSig("sb-admin-budget", body) }, body }), env); };
+    const bv = await (await handle(new Request(B + "/v1/volumes", { method: "POST", body: "{}" }), env)).json();
+    const brw = await mintAt(bv, "rw");
+    let j = await (await budget({ volume: bv.volume, b: 500, q: 100, l: 90, snapshot: "abcdef0123" })).json();
+    ok(j.ceiling === 500 && j.budget.q === 100 && j.budget.l === 90, "the admin sets a volume's B (and Q, L, the snapshot)", j);
+    r = await handle(sign(brw, "PUT", `/s3/sb/vols/${bv.volume}/big`, { at: at(), body: "x".repeat(600), headers: { "if-none-match": "*" } }), env);
+    ok(r.status === 403 && (await code(r)) === "QuotaExceeded", "a 600-byte write over B = 500: refused", r.status);
+    r = await handle(sign(brw, "PUT", `/s3/sb/vols/${bv.volume}/small`, { at: at(), body: "x".repeat(400), headers: { "if-none-match": "*" } }), env);
+    ok(r.status === 200, "…a 400-byte one fits", r.status);
+    j = await (await budget({ volume: bv.volume, b: null })).json();
+    ok(j.ceiling === 4 * 100 + 64 * 2 ** 20 && j.budget.b === undefined, "B cleared: the ceiling is 4 Q plus the allowance", j);
+    j = await (await budget({ volume: bv.volume, q: -1 })).json();
+    ok(j.error === "InvalidArgument", "a negative size is refused", j);
+    const owner = JSON.stringify({ volume: bv.volume, b: 1 });
+    r = await handle(new Request(B + "/v1/budget", { method: "POST", headers: { "x-sb-time": String(Math.floor(at() / 1000)), authorization: "SBOwner " + ownerSig(bv.ownerKey, "x") }, body: owner }), env);
+    ok(r.status === 403, "an owner can't set a budget (admin only)", r.status);
+  }
+  // ---------- part 3's pre-review: the epoch before the age guard; one key's failed look in DeleteObjects ----------
+  {
+    const env = mkEnv({ backend: new DiskBackend(join(T, "pr3-" + Math.random().toString(36).slice(2))), now: () => Date.now() });
+    const t = () => Math.floor(Date.now() / 1000);
+    const mintNow = async (vol, mode, extra = {}) => { const tt = t(), body = JSON.stringify({ volume: vol.volume, mode, ...extra }); return (await handle(new Request(B + "/v1/tokens", { method: "POST", headers: { "x-sb-time": String(tt), authorization: "SBOwner " + ownerSig(vol.ownerKey, `sb-mint\n${vol.volume}\n${mode}\n${tt}\n${sha(body)}`) }, body }), env)).json(); };
+    const vol = await (await handle(new Request(B + "/v1/volumes", { method: "POST", body: "{}" }), env)).json();
+    const P = `vols/${vol.volume}/`;
+    const rw = await mintNow(vol, "rw", { host: "h1" }), pr = await mintNow(vol, "prune");
+    const sNow = (cred, method, path, o = {}) => handle(sign(cred, method, path, { at: Date.now(), ...o }), env);
+    await sNow(rw, "PUT", "/s3/sb/" + P + "repo/data/aa/f", { body: "f", headers: { "if-none-match": "*" } });
+    const adminBody = JSON.stringify({ volume: vol.volume }), tt = t();
+    const eb = await handle(new Request(B + "/v1/epoch", { method: "POST", headers: { "x-sb-time": String(tt), authorization: "SBAdmin " + createHmac("sha256", Buffer.from(env.ADMIN_KEY, "base64url")).update(`sb-admin-epoch\n${tt}\n${sha(adminBody)}`).digest("base64url") }, body: adminBody }), env);
+    ok(eb.status === 200, "(the admin starts a new epoch)", eb.status);
+    const r = await sNow(pr, "DELETE", "/s3/sb/" + P + "repo/data/aa/f");
+    ok(r.status === 403 && /predates the volume/.test(await r.text()), "a pre-epoch prune token is told about the epoch, not the object's age");
+    {
+      const { MemLedgers } = await import("../ledger.ts");
+      const ledgers = new MemLedgers(() => clock);
+      const batch = mkEnv({ ledger: (b, v) => ledgers.for(b, v) });
+      const v = await newVolume(batch), token = await mint(batch, v, "prune");
+      const key = `vols/${v.volume}/repo/data/aa/`;
+      const disk = batch.backend, del = disk.delete.bind(disk);
+      disk.delete = async (...args) => {
+        const size = await del(...args);
+        await ledgers.for("sb", v.volume).fence();
+        return size;
+      };
+      disk.head = async (_, k) => k.endsWith("/b") ? { lastModified: new Date(clock) } : null;
+      const body = `<Delete><Object><Key>${key}a</Key></Object><Object><Key>${key}b</Key></Object></Delete>`;
+      const resp = await handle(sign(token, "POST", "/s3/sb/?delete", { body }), batch);
+      ok(/predates the volume/.test(await resp.text()), "a mid-batch fence takes priority over age on the next key");
+    }
+    // (DeleteObjects: a look that fails for one key is that key's error)
+    // (an upgrade of a disk store that can't be finished renames nothing)
+    {
+      const { upgradeNames } = await import("../backend-disk.ts");
+      const { mkdirSync, writeFileSync, readdirSync } = await import("node:fs");
+      const dir = join(T, "fold"), long = "Q".repeat(100) + "~";
+      mkdirSync(dir); writeFileSync(join(dir, "HEAD~"), "h"); writeFileSync(join(dir, long), "q");
+      let why = "";
+      try { for (const check of [true, false]) upgradeNames(dir, check); } catch (e) { why = e.message; }
+      ok(/too long/.test(why) && readdirSync(dir).sort().join() === ["HEAD~", long].join(), "disk upgrade: a name that can't be converted stops it before anything is renamed", [why, readdirSync(dir)]);
+      rmSync(join(dir, long)); for (const check of [true, false]) upgradeNames(dir, check);
+      ok(readdirSync(dir).join() === "%48%45%41%44~", "…and without it the names are converted", readdirSync(dir));
+    }
+    // (forgetting snapshots is what frees space: prune may write that list over the ceiling)
+    {
+      const e = mkEnv({ QUOTA_BYTES: 100 }), v = await newVolume(e), w = await mint(e, v, "rw"), p = await mint(e, v, "prune");
+      await s3(e, w, "PUT", `vols/${v.volume}/repo/data/aa/x`, { body: "x".repeat(100), headers: { "if-none-match": "*" } });
+      const f = await s3(e, p, "PUT", `vols/${v.volume}/forgotten.json`, { body: "[1,2,3]", headers: { "if-none-match": "*" } });
+      ok(f.status === 200, "prune writes forgotten.json on a volume that is full", f.status);
+    }
+    const env2 = mkEnv();
+    const v2 = await newVolume(env2), w2 = await mint(env2, v2, "rw"), p2 = await mint(env2, v2, "prune");
+    for (const n of ["a", "b", "c"]) await s3(env2, w2, "PUT", `vols/${v2.volume}/repo/data/aa/${n}`, { body: n, headers: { "if-none-match": "*" } });
+    const be = env2.backend, head = be.head.bind(be);
+    be.head = (b, k) => (k.endsWith("/b") ? Promise.reject(new Error("look failed")) : head(b, k));
+    const xml = `<Delete>${["a", "b", "c"].map((n) => `<Object><Key>vols/${v2.volume}/repo/data/aa/${n}</Key></Object>`).join("")}</Delete>`;
+    const d = await handle(sign(p2, "POST", "/s3/sb/?delete", { body: xml }), env2);
+    const txt = await d.text();
+    ok(d.status === 200 && /<Error><Key>[^<]*\/b<\/Key><Code>InternalError/.test(txt) && /<Deleted><Key>[^<]*\/a</.test(txt) && /<Deleted><Key>[^<]*\/c</.test(txt), "DeleteObjects: a key whose look fails is its own error; the others are deleted", txt.slice(0, 300));
+  }
   // ---------- the ledger's mechanisms at the handler: the deadline, an unknown outcome, the length check ----------
   {
     const { MemLedgers } = await import("../ledger.ts");
@@ -548,6 +732,29 @@ try {
       const r = await handle(new Request(u, { ...init, body: new ReadableStream({ start(c) { c.enqueue(new Uint8Array(40)); c.enqueue(new Uint8Array(60)); c.close(); } }), duplex: "half" }), env);
       ok(r.status === 400 && (await code(r)) === "IncompleteBody" && stored === null && received <= 50, "a body longer than its Content-Length, to a backend that doesn't check: cut off at its length (nothing past it passed on), 400, nothing stored", { status: r.status, stored, received });
     }
+  }
+  // ---------- the inventory: objects written before the ledger existed are counted once ----------
+  {
+    const env = mkEnv();
+    const vol = await newVolume(env);
+    const P = `vols/${vol.volume}/`;
+    for (let i = 0; i < 1003; i++) await env.backend.put("sb", `${P}old/${String(i).padStart(4, "0")}`, new Uint8Array(10), { size: 10, ifNoneMatch: true });
+    const inv = async (cursor) => {
+      const t = Math.floor(clock / 1000), body = JSON.stringify({ volume: vol.volume, ...(cursor ? { cursor } : {}) });
+      return (await handle(new Request(B + "/v1/inventory", { method: "POST", headers: { "x-sb-time": String(t), authorization: "SBAdmin " + createHmac("sha256", Buffer.from(env.ADMIN_KEY, "base64url")).update(`sb-admin-inventory\n${t}\n${sha(body)}`).digest("base64url") }, body }), env)).json();
+    };
+    const a = await inv();
+    const b = await inv(a.cursor);
+    const usage = async () => { const t = Math.floor(clock / 1000); return (await handle(new Request(B + `/v1/usage?volume=${vol.volume}`, { headers: { "x-sb-time": String(t), authorization: "SBOwner " + ownerSig(vol.ownerKey, `sb-usage\n${vol.volume}\n${t}`) } }), env)).json(); };
+    let u = await usage();
+    ok(a.seen === 1000 && a.adopted === 1000 && a.cursor && b.seen === 3 && b.adopted === 3 && !b.cursor && u.stored.bytes === 10030 && u.stored.objects === 1003,
+      "the admin's inventory counts the 1003 objects written before the ledger, a page of 1000 at a time", { a: { ...a, cursor: !!a.cursor }, b, stored: u.stored });
+    const again = await inv();
+    u = await usage();
+    ok(again.adopted === 0 && u.stored.bytes === 10030, "…and run again, counts nothing twice", { again, stored: u.stored });
+    const t = Math.floor(clock / 1000), body = JSON.stringify({ volume: vol.volume });
+    const r = await handle(new Request(B + "/v1/inventory", { method: "POST", headers: { "x-sb-time": String(t), authorization: "SBOwner " + ownerSig(vol.ownerKey, "x") }, body }), env);
+    ok(r.status === 403, "the inventory is the admin's only", r.status);
   }
 } finally {
   rmSync(T, { recursive: true, force: true });
