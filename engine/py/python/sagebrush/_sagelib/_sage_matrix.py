@@ -363,7 +363,8 @@ def _over_residues(M, c, op, left=False):
     if ff is None or not isinstance(c, (ff.IntegerMod, ff.FiniteFieldElement)):
         return None
     F = c.parent()
-    if (op in "+-" and M.nrows() != M.ncols() or
+    if (type(F).__name__ == "ResidueField" or  # (of a prime of a number field: Sage has no common parent with ZZ^n)
+            op in "+-" and M.nrows() != M.ncols() or
             M.base_ring() is _sa().QQ and (op in "+-" or (op == "/" and left) or not F.is_field())):
         P, Q = (F, M.parent()) if left else (M.parent(), F)
         raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" % (op, P, Q))

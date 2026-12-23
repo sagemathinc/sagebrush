@@ -23,3 +23,11 @@ N = GF(11)(3)*matrix(2, [1, 2, 3, 4])
 print(N.det(), N.rank(), N.charpoly('t'), N == matrix(GF(11), 2, [3, 6, 9, 1]), N^-1)
 v = vector([1, 2, 3])*GF(5)(2)
 print(v*v, v.parent(), v == vector(GF(5), [2, 4, 1]), sum(v))
+K = NumberField(polygen(QQ, 'x')^2 + 5, 'a')
+for F in (K.prime_above(11).residue_field(), K.prime_above(3).residue_field()):
+    for m in (matrix(2, [1, 2, 3, 4]), matrix(QQ, 1, [2]), vector([1, 2]), vector(QQ, [1/2, 3])):
+        for f in (lambda: F(2)*m, lambda: m*F(2), lambda: m/F(2), lambda: m + F(2)):
+            try:
+                print(f())
+            except TypeError:
+                print('refused')
