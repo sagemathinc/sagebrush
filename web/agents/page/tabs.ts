@@ -5,7 +5,7 @@
 import type { Artifact, Thread } from "../../workspace/agent-chat/events";
 import type { Released } from "./files";
 import { fileOpened } from "./hooks";
-import { FILES, fileMode, paneOf, saveHome } from "./home";
+import { FILES, fileMode, goHome, paneOf, saveHome } from "./home";
 import { hostKey, renderArtifacts } from "./pane";
 import { save, state } from "./session";
 import { delegateUi, hosts, openArtifact, setHeadKey, setOpenArtifact } from "./state";
@@ -16,10 +16,17 @@ import { uiNext } from "./ui-flag";
 export type TabHow = { preview?: boolean; pin?: boolean; agent?: boolean };
 /** Where a file the person opened goes: the chat (or Home's tabs) it was opened from. */
 export type OpenInto = Thread;
-/** The chat (or Home) shown now, for an open that answers later; none while a task is shown (it has no pane of its own:
- *  the open goes Home then), nor for a chat deleted meanwhile (`stillThere`). */
-export const openInto = (): OpenInto | undefined => (!fileMode && delegateUi.showing() !== null ? undefined : paneOf());
-export const stillThere = (t: OpenInto | undefined) => !t || t === FILES || state.threads.includes(t);
+const taskShown = () => uiNext() && !fileMode && delegateUi.showing() !== null;
+/** The chat (or Home) shown now, for an open that answers later; Home while a task is shown (it has no pane of its own). */
+export const openInto = (): OpenInto => (taskShown() ? FILES : paneOf());
+/** Whether that chat is still there (not deleted meanwhile). */
+export const stillThere = (t: OpenInto) => t === FILES || state.threads.includes(t);
+/** Where a file the person opened goes now: `into`, else the place shown; a task shown is left for Home first. Null if
+ *  it couldn't be left. */
+export async function placeFor(into?: OpenInto): Promise<Thread | null> {
+  if (taskShown() && (!into || into === FILES)) { await goHome(); return fileMode ? FILES : null; }
+  return into ?? paneOf();
+}
 export type TabArt = Artifact & { preview?: boolean };
 const keep = (t: Thread) => (t === FILES ? saveHome() : save());
 
@@ -61,6 +68,8 @@ async function addTabNow(thread: Thread, art: Artifact, how: TabHow) {
       else thread.artifacts.push(a);
     }
   } else if (a.preview && !how.preview) delete a.preview;
+  // (in a chat that isn't the one shown: its tab open there again, as renderArtifacts does for the one shown)
+  if (paneOf() !== thread && !how.agent && Array.isArray(thread.closed)) thread.closed = thread.closed.filter((x) => x !== a!.id);
   keep(thread);
   // (once it's among the tabs, where what follows the person's opens looks it up)
   if (!how.agent) fileOpened(thread, a.id);
@@ -85,7 +94,7 @@ async function dropPreview(thread: Thread, old: TabArt): Promise<boolean> {
   if (old.turn_id) { const c = new Set(Array.isArray(thread.closed) ? thread.closed : []); c.add(old.id); thread.closed = [...c]; return true; }
   thread.artifacts = thread.artifacts.filter((x) => x !== old);
   if (Array.isArray(thread.closed)) thread.closed = thread.closed.filter((x) => x !== old.id);
-  if (openArtifact === old.id) setOpenArtifact(null);
+  if (openArtifact === old.id && paneOf() === thread) setOpenArtifact(null);
   return true;
 }
 

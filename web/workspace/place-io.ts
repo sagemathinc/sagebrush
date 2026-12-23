@@ -70,7 +70,7 @@ export function placeIOOf(loc: FileLocation, o: PlaceIOOptions = {}): PlaceIO {
       return { bytes: r.bytes, etag: r.sha256 };
     },
     ...(loc.readOut ? { readOut: (path: string) => loc.readOut!(path) } : {}),
-    ...(loc.duplicate && !o.by ? { duplicate: async (from: string, to: string) => ({ bytes: (await loc.duplicate!(from, to)).size }) } : {}),
+    ...(loc.duplicate && !o.by ? { duplicate: async (from: string, to: string) => { const e = await loc.duplicate!(from, to); return { bytes: e.size, missing: e.missing ?? 0 }; } } : {}),
     async write(path, bytes, w = {}) {
       gate(path);
       if (w.create) {

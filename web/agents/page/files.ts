@@ -429,12 +429,15 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
           const now = to.path + art.path.slice(from.path.length), was = art.id;
           // (in another place, or named as another kind of file (.txt to .md): the tab that file has there)
           const next = movedArtifact(to.place, now);
-          const there = from.place !== to.place || next.kind !== art.kind || next.lang !== art.lang || !next.location !== !art.location ? next : null;
-          const id = there ? there.id : art.location ? `loc:${art.location}:${now}` : art.id === art.path ? now : art.id;
+          const there = from.place !== to.place || next.kind !== art.kind || !next.location !== !art.location ? next : null;
+          // (an agent's artifact renamed where it is stays that artifact: its id, by which its card finds it, and its text)
+          const its = from.place === to.place && !art.location && art.id !== art.path;
+          const id = there && !its ? there.id : art.location ? `loc:${art.location}:${now}` : art.id === art.path ? now : art.id;
           if (t.artifacts.some((x) => x.id === id && x !== art)) { const h = hosts.get(hostKey(t.id, was)); if (h) h.el.inert = false; continue; }
           const k = hostKey(t.id, was), h = hosts.get(k);
           if (h) { hosts.delete(k); h.el.remove(); void letGo(h, art, to.place, now); }
-          if (there) { delete art.location; delete art.lang; Object.assign(art, there, { turn_id: art.turn_id }); }
+          if (there) { delete art.location; delete art.lang; Object.assign(art, there, { turn_id: art.turn_id, ...(its ? { body: art.body } : {}) }); }
+          else if (next.lang && next.path!.split(".").pop() !== art.path.split(".").pop()) art.lang = next.lang;
           art.id = id; art.path = now; art.title = now.split("/").pop() || now;
           if (Array.isArray(t.closed)) t.closed = t.closed.map((x) => (x === was ? id : x));
           if (openArtifact === was && paneOf() === t) setOpenArtifact(id);

@@ -86,19 +86,27 @@ function atFile(loc: FileLocation | undefined, path: string, dir: boolean, why?:
   const text = addressOf(loc, path), addr = text ? tryParse(text) : null;
   return text && addr && opens(addr) ? { addr, text, dir, ...(why ? { why } : {}) } : null;
 }
-/** The recent files that aren't there any more (renamed or deleted elsewhere) dropped, where their place can say. */
-async function checkRecent() {
+/** What's open beside the chat (or in Home's tabs), in the tabs' order, as the prototype lists them. */
+function openHere(): AtFile[] {
+  const pane = paneOf(), closed = closedOf(pane);
+  return pane.artifacts.flatMap((x) => (!x.path || closed.has(x.id) ? [] : [atFile(locById(x.location ?? "browser"), x.path, false, "open")])).filter((f): f is AtFile => !!f);
+}
+/** The files the @ menu lists first that aren't there any more (renamed or deleted elsewhere), as their places last said. */
+let gone = new Set<string>();
+/** The open and recent files looked for, where their place can say; the recent ones that are gone dropped. */
+async function checkFirst() {
   const by = new Map<FileLocation, { t: string; path: string }[]>();
-  for (const t of recentFiles()) {
+  for (const t of new Set([...openHere().map((f) => f.text), ...recentFiles()])) {
     const a = tryParse(t);
     if (!a) continue;
     try { const { loc, path } = resolve(a); if (loc.status() === "online") by.set(loc, [...(by.get(loc) ?? []), { t, path }]); } catch {}
   }
-  const gone = new Set<string>();
+  const away = new Set<string>();
   await Promise.all([...by].map(async ([loc, xs]) => {
     const v = await loc.versions(xs.map((x) => x.path)).catch(() => null);
-    if (v && v.length === xs.length) xs.forEach((x, i) => { if ("missing" in v[i]) gone.add(x.t); });
+    if (v && v.length === xs.length) xs.forEach((x, i) => { if ("missing" in v[i]) away.add(x.t); });
   }));
+  gone = away;
   if (gone.size) changeRecent((t) => (gone.has(t) ? null : t));
 }
 const locById = (id: string) => locations().find((l) => l.id === id);
@@ -153,22 +161,15 @@ function start() {
   const box = document.getElementById("editor");
   if (box) atMenu = mountAtMenu(box, {
     first: () => {
-      const out: AtFile[] = [];
-      // (what's open beside the chat (or in Home's tabs), in the tabs' order, as the prototype lists them)
-      const pane = paneOf(), closed = closedOf(pane);
-      for (const x of pane.artifacts) {
-        if (!x.path || closed.has(x.id)) continue;
-        const f = atFile(x.location ? locById(x.location) : locById("browser"), x.path, false, "open");
-        if (f) out.push(f);
-      }
+      const out = openHere().filter((f) => !gone.has(f.text));
       for (const t of recentFiles()) {
         const addr = tryParse(t);
-        if (addr && opens(addr)) out.push({ addr, text: t, dir: false, why: "recent" });
+        if (addr && opens(addr) && !gone.has(t)) out.push({ addr, text: t, dir: false, why: "recent" });
       }
       return out;
     },
     all: async () => {
-      await checkRecent();
+      await checkFirst();
       const tree = filesTree();
       if (!tree) return [];
       const found = await tree.search("");

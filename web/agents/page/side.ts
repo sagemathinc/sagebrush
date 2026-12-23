@@ -14,9 +14,9 @@ import { draftsPending, readDrafts } from "./drafts";
 import { mayLeaveThread, renderArtifacts } from "./pane";
 import { renderAll } from "./render";
 import { current, isRunning, save, session, state } from "./session";
-import { FILES, fileMode, goHome, leaveFiles, paneOf, saveHome } from "./home";
+import { FILES, fileMode, leaveFiles, paneOf, saveHome } from "./home";
 import { delegateUi, editor, pairing, setOpenArtifact, workspace } from "./state";
-import { addTab, type OpenInto, type TabHow } from "./tabs";
+import { addTab, type OpenInto, placeFor, type TabHow } from "./tabs";
 
 // (the LaTeX editor, in builds that have it: web/build.ts's define)
 declare const __SB_LATEX__: boolean | undefined;
@@ -118,8 +118,8 @@ export async function openFromSide(e: Entry, how: "here" | "tab", tab: TabHow = 
   if (!inPane) { if (url) window.open(url, "_blank", "noopener"); return; }
   // (the next UI, A7: in the place shown: Home's tabs, or beside the chat shown, so its agent can be asked about it; a
   //  task's view has no pane of its own: Home)
-  if (!into && uiNext() && !fileMode && delegateUi.showing() !== null) { await goHome(); if (!fileMode) return; }
-  const thread = into ?? paneOf();
+  const thread = await placeFor(into);
+  if (!thread) return;
   // (no copy of the file in the chat's record: the pane reads it from the workspace by its path (mountFile), and a
   //  large file kept in the record would overflow the browser's storage and stop the chat being saved)
   const body = e.kind === "notebook" ? "notebook" : "";

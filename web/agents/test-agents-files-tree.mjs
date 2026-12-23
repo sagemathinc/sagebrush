@@ -58,9 +58,11 @@ try {
   const fresh = async (query) => {
     // (&chat: the chat view, where the next UI opens on Home (N1); harmless where it doesn't)
     const url = `${origin}/agents/?speed=20&chat${query}`;
-    await send("Page.navigate", { url });
-    await until(`location.origin === ${JSON.stringify(origin)} && document.readyState === 'complete'`);
-    await ev(`(async () => { localStorage.clear(); for (const d of (await indexedDB.databases?.()) ?? []) await new Promise((r) => { const q = indexedDB.deleteDatabase(d.name); q.onsuccess = q.onerror = q.onblocked = () => r(); }); })()`);
+    // (cleared from a page of this origin with no app in it, which would write its workspace's marks again as it's left)
+    await send("Page.navigate", { url: `${origin}/agents/no-such-page` });
+    await until(`location.pathname === '/agents/no-such-page' && document.readyState === 'complete'`);
+    await send("Storage.clearDataForOrigin", { origin, storageTypes: "all" });
+    await ev(`(sessionStorage.clear(), true)`);
     exceptions = [];
     await send("Page.navigate", { url });
     await sleep(300);
@@ -196,7 +198,7 @@ try {
       async versions(ps) { return ps.map((p) => files.has(p) || dirs.has(p) ? { path: p, version: "1" } : { path: p, missing: true }); },
       async writeIfUnchanged() { return { missing: true }; },
       async create(p, b) { if (window.__slowMs) await new Promise((r) => setTimeout(r, window.__slowMs)); if (files.has(p) || dirs.has(p)) throw Object.assign(new Error("exists"), { code: "exists" }); files.set(p, { b: b.slice(), v: ++gen }); tell(); return ent(p); },
-      async rename() { throw new Error("no"); }, async trash(p) { const e = ent(p); files.delete(p); tell(); return { ...e, path: "/.trash" + p }; }, async unlink() {},
+      async rename() { throw new Error("no"); }, async trash(p) { const e = ent(p); for (const q of [...files.keys()]) if (q === p || q.startsWith(p + "/")) files.delete(q); for (const q of [...dirs]) if (q === p || q.startsWith(p + "/")) dirs.delete(q); tell(); return { ...e, path: "/.trash" + p }; }, async unlink() {},
       ["mk" + "dir"]: async (p) => { dirs.add(p); tell(); return ent(p); },
     };
     window.__testLoc = { files, text: (p) => files.has(p) ? dec.decode(files.get(p).b) : null };
@@ -261,6 +263,25 @@ try {
   await focusRow(placeRow("machine:test"));
   await key("v", { code: "KeyV", vk: 86, modifiers: 2 });
   ok("FT-cancel-rest", await until(`window.__testLoc.text("/m2.txt") === "m2.txt" && window.__testLoc.text("/m3.txt") === "m3.txt" && window.__testLoc.text("/m1 (copy).txt") === null`, 10000).catch(() => false), "…and pasted again: the others go, the first not again");
+
+  // (a folder's move cancelled partway, then made again: whole there, once; no half of it left beside it)
+  await ev(`(async () => { for (let i = 0; i < 9; i++) await ${REG}.create('/proj/f' + i + '.txt', new Uint8Array([65])); return true; })()`);
+  await until(`!!${row("/proj")}`, 10000);
+  await focusRow(row("/proj"));
+  await key("x", { code: "KeyX", vk: 88, modifiers: 2 });
+  await ev(`(window.__slowMs = 900, true)`);
+  await focusRow(placeRow("machine:test"));
+  await key("v", { code: "KeyV", vk: 86, modifiers: 2 });
+  await until(`!!document.querySelector('.ft-transfer-cancel')`, 5000);
+  await click(`document.querySelector('.ft-transfer-cancel')`);
+  await until(`/Cancelled: proj stays where it was/.test(document.querySelector('#toast:not([hidden])')?.textContent ?? "")`, 10000).catch(() => {});
+  const half = await ev(`[...window.__testLoc.files.keys()].filter((p) => p.startsWith("/proj")).length`);
+  await ev(`(window.__slowMs = 0, true)`);
+  await focusRow(placeRow("machine:test"));
+  await key("v", { code: "KeyV", vk: 86, modifiers: 2 });
+  await until(`${REG}.versions(['/proj']).then((v) => 'missing' in v[0])`, 10000).catch(() => {});
+  const whole = await ev(`[...window.__testLoc.files.keys()].filter((p) => p.startsWith("/proj")).sort()`);
+  ok("FT-cancel-folder", half === 0 && whole.length === 9 && whole.every((p) => p.startsWith("/proj/")) && !(await there("/proj")), "a folder's move cancelled: no half of it left there; made again: whole, once", { half, whole });
 
   // ---- drag and drop onto a folder: moved; with Ctrl, copied
   await make("/drag.txt", "dragged");

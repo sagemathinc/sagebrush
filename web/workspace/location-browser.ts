@@ -81,7 +81,7 @@ export function browserLocation(ws: Workspace, label = "This browser"): FileLoca
       return { bytes: n.bytes, version: n.version, sha256: n.sha256 };
     },
     readOut: (path) => bytesOut(ws, norm(path)),
-    async duplicate(from, to) { return sized(await ws.duplicate(norm(from), norm(to))); },
+    async duplicate(from, to) { const e = await ws.duplicate(norm(from), norm(to)); return { ...(await sized(e)), ...(e.picturesLeft ? { missing: e.picturesLeft } : {}) }; },
     async versions(paths) {
       return Promise.all(paths.map(async (path) => { const e = await ws.stat(path); return e ? { path, version: versionOf(e) } : { path, missing: true as const }; }));
     },

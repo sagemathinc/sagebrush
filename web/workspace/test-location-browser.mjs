@@ -155,11 +155,13 @@ try {
     const od = (await w.read("/out.ipynb"));
     await w.write("/out.ipynb", { ...od.content, cells: [...od.content.cells, { id: "a3", type: "markdown", code: "![p](attachment:p.png)", attachments: { "p.png": { "sagebrush/file": at } } }] }, { base: od.rev });
     const pics = (nbj) => nbj.cells.map((c) => c.attachments?.["p.png"]?.["image/png"] ?? null).filter(Boolean).length;
-    const o = JSON.parse(dec.decode(await loc.readOut("/out.ipynb")));
+    const o = JSON.parse(dec.decode((await loc.readOut("/out.ipynb")).bytes));
     r.out = { nbformat: o.nbformat, types: o.cells.map((c) => c.cell_type).join(), kernel: o.metadata.kernelspec?.name, text: [o.cells[0].outputs?.[0]?.text].flat().join(""), n: o.cells[0].execution_count, pics: pics(o) };
     await loc.duplicate("/out.ipynb", "/out2.ipynb");
-    r.outCopy = pics(JSON.parse(dec.decode(await loc.readOut("/out2.ipynb"))));
-    r.outBoard = JSON.parse(dec.decode(await loc.readOut("/b.board.json"))).nodes?.length === 0;
+    r.outCopy = pics(JSON.parse(dec.decode((await loc.readOut("/out2.ipynb")).bytes)));
+    await w.remove(at);
+    r.outMissing = (await loc.readOut("/out.ipynb")).missing;
+    r.outBoard = JSON.parse(dec.decode((await loc.readOut("/b.board.json")).bytes)).nodes?.length === 0;
     await loc.create("/v3.ipynb", enc.encode(JSON.stringify({ nbformat: 3, nbformat_minor: 0, metadata: { name: "" }, worksheets: [{ cells: [{ cell_type: "code", input: "1 + 1", outputs: [], language: "python", collapsed: false, metadata: {} }] }, { cells: [{ cell_type: "markdown", source: "two", metadata: {} }] }] })));
     r.v3 = (await w.read("/v3.ipynb")).content.cells.map((c) => c.code).join();
     await loc.create("/touched.ipynb", new Uint8Array());
@@ -188,6 +190,7 @@ try {
   check(r.docVersions, "a document made again at a path: a new version");
   check(JSON.stringify(r.out) === JSON.stringify({ nbformat: 4, types: "code,raw,markdown", kernel: "sagemath", text: "8\n", n: 3, pics: 1 }), "as another place keeps it: a notebook is its .ipynb, with its cells' types, kernel, outputs and pictures: " + JSON.stringify(r.out));
   check(r.outCopy === 1, "a notebook copied in this browser: its pictures with it: " + r.outCopy);
+  check(r.outMissing === 1, "a picture whose file is gone: counted, so a move isn't made without it: " + r.outMissing);
   check(r.outBoard, "a board as another place keeps it: its .board.json");
   check(r.v3 === "1 + 1,two" && r.touched && r.notNb === "invalid", "in from another place: an nbformat 3 notebook's cells kept, an empty .ipynb a notebook, JSON with no cells refused: " + JSON.stringify([r.v3, r.touched, r.notNb]));
   check(r.writableBefore === true && r.writableQuarantined === false, "a quarantined workspace isn't writable: " + JSON.stringify({ before: r.writableBefore, quarantined: r.writableQuarantined }));

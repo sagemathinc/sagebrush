@@ -27,7 +27,7 @@ import { save, state } from "./session";
 import { FILES, paneOf, saveHome } from "./home";
 import { kindOf } from "../../workspace/paths";
 import { hosts, setHeadKey, workspace } from "./state";
-import { addTab, type OpenInto, type TabHow, pinTab, threadOfKey } from "./tabs";
+import { addTab, type OpenInto, placeFor, type TabHow, pinTab, threadOfKey } from "./tabs";
 import { uiNext } from "./ui-flag";
 import { mountPlaceBoard, mountPlaceTexFrame, mountShownFile, placeAddress, placeHead } from "./place-views";
 // (?cloud=: the word as data (the license fence, scripts/check-no-server-imports.mjs))
@@ -100,17 +100,18 @@ function following(l: FileLocation): FileLocation {
  *  `into`: the chat the person opened it from, where another may be shown by now. */
 export function openLocationFile(loc: FileLocation, e: LocationEntry, threadId?: string, how: TabHow = {}, into?: OpenInto) {
   // (the Files tree's open: in the place shown, Home's tabs or the chat's pane, page/home.ts)
-  const thread = threadId === undefined ? into ?? paneOf() : state.threads.find((t) => t.id === threadId);
+  const art = placeArtifact(loc.id, e.path);
+  // (the person's: through addTab, which leaves the chat shown as it is where that isn't the one it was opened in)
+  if (threadId === undefined) return void placeFor(into).then((t) => t && addTab(t, art, how));
+  const thread = state.threads.find((t) => t.id === threadId);
   if (!thread) return;
   const shown = thread === paneOf();
-  const art = placeArtifact(loc.id, e.path);
-  // (an agent's, in a chat that isn't shown; the person's goes through addTab, which leaves the chat shown as it is)
-  if (!shown && threadId !== undefined) {
+  if (!shown) {
     if (!thread.artifacts.some((a) => a.id === art.id)) { thread.artifacts.push(art); thread === FILES ? saveHome() : save(); }
     return;
   }
   // (an agent's open isn't the person's)
-  void addTab(thread, art, threadId === undefined ? how : { ...how, agent: true });
+  void addTab(thread, art, { ...how, agent: true });
 }
 
 const SAY: Record<DocState["kind"], string> = { loading: "Loading…", gone: "", away: "Can't reach it", clean: "Saved", saving: "Saving…", conflict: "Not saved", failed: "Not saved" };

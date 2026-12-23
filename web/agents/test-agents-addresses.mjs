@@ -263,11 +263,11 @@ try {
 
   // ==== files that aren't text, a slow computer, and a file renamed
   {
-  const pics = { current: "c3", threads: [{ id: "c3", title: "Pictures", applied_seq: 4, artifacts: [], entries: [
+  const pics = { current: "c3", threads: [{ id: "c3", title: "Pictures", applied_seq: 4, artifacts: [{ id: "a1", kind: "code", title: "agent-made.py", path: "/agent-made.py", body: "x = 1\n", turn_id: "T0", lang: "python" }], entries: [
     { kind: "user", id: "u1", text: "See browser:/photo.png and browser:/paper.pdf and browser:/plain.csv and testbox:/home/u/fit.py", mode: "sent", time: 1 }] },
     { id: "c4", title: "Elsewhere", applied_seq: 4, artifacts: [], entries: [{ kind: "user", id: "u2", text: "another chat", mode: "sent", time: 2 }] }] };
   await fresh({ threads: pics });
-  await browserFiles({ "/photo.png": "not really a picture", "/paper.pdf": "%PDF-1.4", "/plain.csv": "a,b\n1,2\n", "/draft-one.md": "# One\n" });
+  await browserFiles({ "/photo.png": "not really a picture", "/paper.pdf": "%PDF-1.4", "/plain.csv": "a,b\n1,2\n", "/draft-one.md": "# One\n", "/agent-made.py": "x = 1\n" });
   await machine();
   await maybe(`document.querySelectorAll('#log .user .sb-chip').length === 4`, 10000);
   for (const [p, id] of [["/photo.png", "PNG"], ["/paper.pdf", "PDF"], ["/plain.csv", "CSV"]]) {
@@ -283,6 +283,18 @@ try {
   const slow = await ev(`(async () => { await window.__sbChatStore.flush(); const r = await window.__sbChatStore.read(); return { shown: /another chat/.test(document.querySelector('#log').textContent), at: r.threads.filter((t) => (t.artifacts ?? []).some((a) => a.path === "/home/u/fit.py")).map((t) => t.id) }; })()`);
   ok("OPEN-slow", slow.shown && slow.at.join() === "c3", "a chip's file that opens after another chat is shown: beside the chat clicked in, not that one", slow);
 
+  // (…again, its tab there closed since: open there once more)
+  const back = (id) => ev(`(document.querySelector('#threads .thread[data-thread="${id}"]').click(), true)`);
+  const fit = "loc:machine:test:/home/u/fit.py";
+  await back("c3");
+  await maybe(`!!document.querySelector('#artifacts [data-tab="${fit}"]')`, 5000);
+  await ev(`(document.querySelector('#artifacts [data-tab="${fit}"]').dispatchEvent(new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 })), true)`);
+  const shut = await maybe(`!document.querySelector('#artifacts [data-tab="${fit}"]')`, 5000);
+  await click(`(document.querySelector('#log .user .sb-chip[data-addr="testbox:/home/u/fit.py"]'))`);
+  await back("c4");
+  await sleep(2000);
+  await back("c3");
+  ok("OPEN-slow-again", shut && await maybe(`!!document.querySelector('#artifacts [data-tab="${fit}"]')`, 3000), "…and one whose tab was closed there: open there again", { shut, tabs: await ev(`[...document.querySelectorAll('#artifacts [data-tab]')].map((t) => t.dataset.tab)`) });
   await ev(`(window.__quick(), true)`);
   // (a file opened, closed, then renamed: @ has its new name, never the old one; and one renamed elsewhere)
   const at = async (q) => { await field(); await clearField(); await type("see @" + q); await maybe(`[...document.querySelectorAll('.at-menu button.at-file')].length > 0`, 4000); await sleep(400); const r = (await menuRows()).map((x) => x.addr); await ESC(); await clearField(); return r; };
@@ -307,6 +319,26 @@ try {
   await at("draft");
   const again = await at("draft");
   ok("AT-renamed-elsewhere", again.join() === "browser:/draft-three.md", "…and one renamed by an agent or another tab, the next time @ is asked", again);
+  // (a file open beside the chat, deleted: @ doesn't offer it)
+  await click(treeRow("/draft-three.md"));
+  await maybe(`!!document.querySelector('#artifacts [data-tab="/draft-three.md"]')`, 10000);
+  const there = await at("draft");
+  await ev(`${REG}.get('browser').trash("/draft-three.md").then(() => true)`);
+  await sleep(300);
+  await at("draft");
+  const left = await at("draft");
+  ok("AT-deleted", there.join() === "browser:/draft-three.md" && !left.some((x) => /draft-three/.test(x)), "a file open beside the chat, deleted: @ doesn't offer it any more", { there, left });
+  // (an agent's file renamed: still that artifact, by which its card in the chat finds it)
+  await ev(`(${treeRow("/agent-made.py")}.focus(), true)`);
+  await key("F2", 0, "F2", 113);
+  await until(`!!document.querySelector('#side-files-body input.ft-input')`, 5000);
+  await ev(`(document.querySelector('#side-files-body input.ft-input').select(), true)`);
+  await type("agent-named.py");
+  await key("Enter", 0, "Enter", 13);
+  await until(`!!${treeRow("/agent-named.py")}`, 10000);
+  await sleep(300);
+  const arts = await ev(`(async () => { await window.__sbChatStore.flush(); const r = await window.__sbChatStore.read(); return r.threads.find((t) => t.id === "c3").artifacts.filter((a) => /agent/.test(a.path)).map((a) => [a.id, a.path, a.body]); })()`);
+  ok("REN-agents", JSON.stringify(arts) === JSON.stringify([["a1", "/agent-named.py", "x = 1\n"]]), "an agent's file renamed: the same artifact, at its new path", arts);
   ok("PIC-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
   }
 
