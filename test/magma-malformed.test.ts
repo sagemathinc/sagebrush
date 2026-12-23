@@ -133,6 +133,15 @@ test("the review's reproducers, at the default stack and 250 KB, through every r
   }
 });
 
+// (each level of nested for loops costs the parser's stack little enough that the nesting bound comes first)
+test("nested for loops: 89 levels (87 in a function) are translated and 100 refused in words, at the default stack and 250 KB", () => {
+  const fors = (n: number) => "for i in [1] do\n".repeat(n) + "print i;\n" + "end for;\n".repeat(n);
+  const inside = (n: number) => `function F()\n${fors(n)}return 0;\nend function;\nF();\n`;
+  for (const stack of [undefined, 250]) {
+    assert.deepEqual(translate([fors(89), inside(87), fors(100), inside(100)], stack), ["py", "py", "refused", "refused"], `stack ${stack}`);
+  }
+});
+
 test("malformed Magma, through the CLI: the lone quote ends in a small heap with Magma's words", () => {
   const dir = mkdtempSync(join(tmpdir(), "magma-malformed-"));
   try {

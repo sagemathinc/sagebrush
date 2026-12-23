@@ -3131,7 +3131,11 @@ def _assigned(x, name):
 
 def _spelled(py):
     """A variable's Magma name from its Python one (src/magma.ts pyName): a Python name ending in "_" is the
-    Magma name with one "_" more (abs_ is abs, list__ is list_, _mx_ is _mx)."""
+    Magma name with one "_" more (abs_ is abs, list__ is list_, _mx_ is _mx); a function's for loop variable
+    is _ml<its name>_<number>, which no Magma name becomes."""
+    m = _re.match(r"_ml(.+)_[0-9]+$", py)
+    if m:
+        py = m.group(1)
     return py[:-1] if py.endswith("_") else py
 
 

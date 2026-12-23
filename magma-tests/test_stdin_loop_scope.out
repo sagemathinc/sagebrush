@@ -1,0 +1,77 @@
+5 5
+5
+5 1
+5 1
+7 7
+7
+false false
+false
+false true
+false 1
+7 7 8
+7 8
+8 8 8
+8 8
+7 8 8
+8 7
+seen
+7 3 3 3
+3
+3 1
+3 1
+3 1
+3 1
+0
+
+>>   s := [1 : z in [1] | exists(a){j : j in [3]}];
+                                 ^
+User error: Bad use of identifier 'a'
+false
+
+F(
+)
+>>     i;
+       ^
+Runtime error: Variable 'i' has not been initialized
+
+
+>>     z := Q(~a[1]);
+              ^
+User error: References are only allowed as procedure call arguments (function 
+call attempted)
+
+>>   z := [Q(~a[1])];
+             ^
+User error: References are only allowed as procedure call arguments (function 
+call attempted)
+
+>>   z := Q(~a);
+            ^
+User error: References are only allowed as procedure call arguments (function 
+call attempted)
+
+>> y := [9]; z := Q(~y);
+                    ^
+User error: References are only allowed as procedure call arguments (function 
+call attempted)
+
+>> y := [9]; u, v := Q(~y);
+                       ^
+User error: References are only allowed as procedure call arguments (function 
+call attempted)
+[ 9 ]
+
+>>   a := 2; for b in [1] do b := 3; end for;
+     ^
+User error: Bad use of identifier 'a'
+4 5
+
+>> function F() for a in [1] do a := 2; end for; return 0; end function;
+                                ^
+User error: Bad use of identifier 'a'
+6 7
+
+>>   x := ;
+          ^
+User error: bad syntax
+8
