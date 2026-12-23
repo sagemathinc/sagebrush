@@ -147,8 +147,6 @@ SKIP = {
     'binomial(5,v)': ['zeta5'],
     'divisors(v)': ['c5(2)', 'zeta5'],
     'v*pi': ['zeta5'],
-    'matrix([[v]]).det()': ['c5(2)', 'zeta5'],
-    'matrix([[v,1],[1,v]]).det()': ['zeta5'],
     'abs(v)': ['c3(2)', 'c3(0)', 'c5(2)', 'Z5(3)', 'Z5(-3/2)', 'zeta5'],
     "QQ['a,b'](v)": ['c3(2)', 'c3(0)', 'c5(4)', 'c7(6)', 'Z5(3)', 'Z5(-3/2)', 'Q(sqrt2)(3/4)'],
     'floor(v)': ['c5(2)', 'zeta5'],

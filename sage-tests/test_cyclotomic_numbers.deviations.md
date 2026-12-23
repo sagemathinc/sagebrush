@@ -17,7 +17,7 @@ Ours is the same number, written differently:
 
 - `abs(c(2))`, `abs(K(-3/2))`. Sage: 1.00000000000000, 1.50000000000000. Ours: 1, 3/2, exact.
 - `exp(c(2))` is 1/e (Sage e^(-1)), `sqrt(K(-3/2))` is I*sqrt(3/2) (Sage sqrt(-3/2)), and `SR(K.gen())` has its terms in another order: the symbolic ring's own printing.
-- `z + I` is 2*I in SR (Sage 2*zeta4), and `matrix([[z]]).det()` is I in SR (Sage zeta4).
+- `z + I` is 2*I in SR (Sage 2*zeta4).
 - `K(3) + 2.0r` is a Python float (Sage: an element of CDF), and `c(2)/2.0jr` is (-0+0.5j) (Sage 0.5j).
 
 Ours refuses (an exception) what Sage computes:

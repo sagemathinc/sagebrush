@@ -75,7 +75,7 @@ except TypeError:
 `, `True [-1, -1, 0, 0, 1, 1] 1 True
 sqrt(3) I 0 True I + 3
 zeta4*t/(t + 1) zeta4*t/(t + 1) 1/e I*sqrt(3/2)
-2*I I 50
+2*I zeta4 50
 irrational`],
   ["a field without an embedding has no arithmetic with SR or real numbers", `
 v = NumberField(polygen(QQ)^3 - 2, 'u')(3)

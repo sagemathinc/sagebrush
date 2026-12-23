@@ -364,6 +364,7 @@ c5(2) :: v==QQbar(1) | False
 c5(2) :: v+1/3 | zeta4 + 1/3
 c5(2) :: v*c5(2) | NameError
 c5(2) :: v*matrix([[1,2],[3,4]]) | [  zeta4 2*zeta4] ; [3*zeta4 4*zeta4]
+c5(2) :: matrix([[v]]).det() | zeta4
 c5(2) :: matrix([[v,1],[1,v]]).det() | -2
 c5(2) :: range(10)[v] | TypeError
 c5(2) :: [1,2,3][v] | TypeError
@@ -736,6 +737,8 @@ zeta5 :: v==QQbar(1) | False
 zeta5 :: v+1/3 | zeta5 + 1/3
 zeta5 :: v*c5(2) | NameError
 zeta5 :: v*matrix([[1,2],[3,4]]) | [  zeta5 2*zeta5] ; [3*zeta5 4*zeta5]
+zeta5 :: matrix([[v]]).det() | zeta5
+zeta5 :: matrix([[v,1],[1,v]]).det() | zeta5^2 - 1
 zeta5 :: range(10)[v] | TypeError
 zeta5 :: [1,2,3][v] | TypeError
 zeta5 :: latex(v) | \zeta_{5}
