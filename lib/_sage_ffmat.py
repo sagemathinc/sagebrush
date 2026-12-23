@@ -614,6 +614,8 @@ def _admit(B, o):
             # field, CDF(0)*matrix(RDF, ...) over CDF as Sage: _pushout; not
             # converted into the real field, which dropped a zero imaginary part)
             return None
+        if k is not None and hasattr(o, "parent") and _mod_ring(o.parent()):
+            return None  # (a residue is no real number: matrix(RR, [[1]])*GF(11)(3) was over RR)
         try:
             return B(o)
         except (TypeError, ValueError):

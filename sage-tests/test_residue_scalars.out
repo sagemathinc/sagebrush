@@ -1,0 +1,721 @@
+GF(11)(3) ZZ True add [4 2];[3 7] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 11
+GF(11)(3) ZZ True sub [ 2  9];[ 8 10] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 11
+GF(11)(3) ZZ True mul [3 6];[9 1] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 11
+GF(11)(3) ZZ True truediv [ 5  3];[10  4] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 11
+GF(11)(3) ZZ True eq False | <class 'bool'>
+GF(11)(3) ZZ False add [4 2];[3 7] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 11
+GF(11)(3) ZZ False sub [9 2];[3 1] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 11
+GF(11)(3) ZZ False mul [3 6];[9 1] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 11
+GF(11)(3) ZZ False truediv [4 8];[1 5] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 11
+GF(11)(3) ZZ False eq False | <class 'bool'>
+GF(11)(3) QQ True add refused
+GF(11)(3) QQ True sub refused
+GF(11)(3) QQ True mul [7 6];[9 1] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 11
+GF(11)(3) QQ True truediv refused
+GF(11)(3) QQ True eq False | <class 'bool'>
+GF(11)(3) QQ False add refused
+GF(11)(3) QQ False sub refused
+GF(11)(3) QQ False mul [7 6];[9 1] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 11
+GF(11)(3) QQ False truediv [2 8];[1 5] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 11
+GF(11)(3) QQ False eq False | <class 'bool'>
+GF(11)(3) QQ/11 True add refused
+GF(11)(3) QQ/11 True sub refused
+GF(11)(3) QQ/11 True mul refused
+GF(11)(3) QQ/11 True truediv refused
+GF(11)(3) QQ/11 True eq False | <class 'bool'>
+GF(11)(3) QQ/11 False add refused
+GF(11)(3) QQ/11 False sub refused
+GF(11)(3) QQ/11 False mul refused
+GF(11)(3) QQ/11 False truediv refused
+GF(11)(3) QQ/11 False eq False | <class 'bool'>
+GF(11)(3) 2x3 True add refused
+GF(11)(3) 2x3 True sub refused
+GF(11)(3) 2x3 True mul [0 3 6];[9 1 4] | Full MatrixSpace of 2 by 3 dense matrices over Finite Field of size 11
+GF(11)(3) 2x3 True truediv refused
+GF(11)(3) 2x3 True eq False | <class 'bool'>
+GF(11)(3) 2x3 False add refused
+GF(11)(3) 2x3 False sub refused
+GF(11)(3) 2x3 False mul [0 3 6];[9 1 4] | Full MatrixSpace of 2 by 3 dense matrices over Finite Field of size 11
+GF(11)(3) 2x3 False truediv [0 4 8];[1 5 9] | Full MatrixSpace of 2 by 3 dense matrices over Finite Field of size 11
+GF(11)(3) 2x3 False eq False | <class 'bool'>
+GF(11)(3) singular True add [4 2];[2 7] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 11
+GF(11)(3) singular True sub [ 2  9];[ 9 10] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 11
+GF(11)(3) singular True mul [3 6];[6 1] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 11
+GF(11)(3) singular True truediv refused
+GF(11)(3) singular True eq False | <class 'bool'>
+GF(11)(3) singular False add [4 2];[2 7] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 11
+GF(11)(3) singular False sub [9 2];[2 1] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 11
+GF(11)(3) singular False mul [3 6];[6 1] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 11
+GF(11)(3) singular False truediv [4 8];[8 5] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 11
+GF(11)(3) singular False eq False | <class 'bool'>
+GF(11)(3) 0x0 True add [] | Full MatrixSpace of 0 by 0 dense matrices over Finite Field of size 11
+GF(11)(3) 0x0 True sub [] | Full MatrixSpace of 0 by 0 dense matrices over Finite Field of size 11
+GF(11)(3) 0x0 True mul [] | Full MatrixSpace of 0 by 0 dense matrices over Finite Field of size 11
+GF(11)(3) 0x0 True truediv [] | Full MatrixSpace of 0 by 0 dense matrices over Finite Field of size 11
+GF(11)(3) 0x0 True eq True | <class 'bool'>
+GF(11)(3) 0x0 False add [] | Full MatrixSpace of 0 by 0 dense matrices over Finite Field of size 11
+GF(11)(3) 0x0 False sub [] | Full MatrixSpace of 0 by 0 dense matrices over Finite Field of size 11
+GF(11)(3) 0x0 False mul [] | Full MatrixSpace of 0 by 0 dense matrices over Finite Field of size 11
+GF(11)(3) 0x0 False truediv [] | Full MatrixSpace of 0 by 0 dense matrices over Finite Field of size 11
+GF(11)(3) 0x0 False eq True | <class 'bool'>
+GF(11)(3) RR True add refused
+GF(11)(3) RR True sub refused
+GF(11)(3) RR True mul refused
+GF(11)(3) RR True truediv refused
+GF(11)(3) RR True eq False | <class 'bool'>
+GF(11)(3) RR False add refused
+GF(11)(3) RR False sub refused
+GF(11)(3) RR False mul refused
+GF(11)(3) RR False truediv refused
+GF(11)(3) RR False eq False | <class 'bool'>
+GF(11)(3) RDF True add refused
+GF(11)(3) RDF True sub refused
+GF(11)(3) RDF True mul refused
+GF(11)(3) RDF True truediv refused
+GF(11)(3) RDF True eq False | <class 'bool'>
+GF(11)(3) RDF False add refused
+GF(11)(3) RDF False sub refused
+GF(11)(3) RDF False mul refused
+GF(11)(3) RDF False truediv refused
+GF(11)(3) RDF False eq False | <class 'bool'>
+GF(11)(3) vZZ True add refused
+GF(11)(3) vZZ True sub refused
+GF(11)(3) vZZ True mul (3, 6) | Vector space of dimension 2 over Finite Field of size 11
+GF(11)(3) vZZ True truediv refused
+GF(11)(3) vZZ True eq False | <class 'bool'>
+GF(11)(3) vZZ False add refused
+GF(11)(3) vZZ False sub refused
+GF(11)(3) vZZ False mul (3, 6) | Vector space of dimension 2 over Finite Field of size 11
+GF(11)(3) vZZ False truediv (4, 8) | Vector space of dimension 2 over Finite Field of size 11
+GF(11)(3) vZZ False eq False | <class 'bool'>
+GF(11)(3) vQQ True add refused
+GF(11)(3) vQQ True sub refused
+GF(11)(3) vQQ True mul (7, 9) | Vector space of dimension 2 over Finite Field of size 11
+GF(11)(3) vQQ True truediv refused
+GF(11)(3) vQQ True eq False | <class 'bool'>
+GF(11)(3) vQQ False add refused
+GF(11)(3) vQQ False sub refused
+GF(11)(3) vQQ False mul (7, 9) | Vector space of dimension 2 over Finite Field of size 11
+GF(11)(3) vQQ False truediv (2, 1) | Vector space of dimension 2 over Finite Field of size 11
+GF(11)(3) vQQ False eq False | <class 'bool'>
+GF(11)(3) vempty True add refused
+GF(11)(3) vempty True sub refused
+GF(11)(3) vempty True mul () | Vector space of dimension 0 over Finite Field of size 11
+GF(11)(3) vempty True truediv refused
+GF(11)(3) vempty True eq False | <class 'bool'>
+GF(11)(3) vempty False add refused
+GF(11)(3) vempty False sub refused
+GF(11)(3) vempty False mul () | Vector space of dimension 0 over Finite Field of size 11
+GF(11)(3) vempty False truediv () | Vector space of dimension 0 over Finite Field of size 11
+GF(11)(3) vempty False eq False | <class 'bool'>
+GF(11)(3) vRR True add refused
+GF(11)(3) vRR True sub refused
+GF(11)(3) vRR True mul refused
+GF(11)(3) vRR True truediv refused
+GF(11)(3) vRR True eq False | <class 'bool'>
+GF(11)(3) vRR False add refused
+GF(11)(3) vRR False sub refused
+GF(11)(3) vRR False mul refused
+GF(11)(3) vRR False truediv refused
+GF(11)(3) vRR False eq False | <class 'bool'>
+GF(11)(0) ZZ True add [1 2];[3 4] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 11
+GF(11)(0) ZZ True sub [10  9];[ 8  7] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 11
+GF(11)(0) ZZ True mul [0 0];[0 0] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 11
+GF(11)(0) ZZ True truediv [0 0];[0 0] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 11
+GF(11)(0) ZZ True eq False | <class 'bool'>
+GF(11)(0) ZZ False add [1 2];[3 4] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 11
+GF(11)(0) ZZ False sub [1 2];[3 4] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 11
+GF(11)(0) ZZ False mul [0 0];[0 0] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 11
+GF(11)(0) ZZ False truediv refused
+GF(11)(0) ZZ False eq False | <class 'bool'>
+GF(11)(0) QQ True add refused
+GF(11)(0) QQ True sub refused
+GF(11)(0) QQ True mul [0 0];[0 0] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 11
+GF(11)(0) QQ True truediv refused
+GF(11)(0) QQ True eq False | <class 'bool'>
+GF(11)(0) QQ False add refused
+GF(11)(0) QQ False sub refused
+GF(11)(0) QQ False mul [0 0];[0 0] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 11
+GF(11)(0) QQ False truediv refused
+GF(11)(0) QQ False eq False | <class 'bool'>
+GF(11)(0) QQ/11 True add refused
+GF(11)(0) QQ/11 True sub refused
+GF(11)(0) QQ/11 True mul refused
+GF(11)(0) QQ/11 True truediv refused
+GF(11)(0) QQ/11 True eq False | <class 'bool'>
+GF(11)(0) QQ/11 False add refused
+GF(11)(0) QQ/11 False sub refused
+GF(11)(0) QQ/11 False mul refused
+GF(11)(0) QQ/11 False truediv refused
+GF(11)(0) QQ/11 False eq False | <class 'bool'>
+GF(11)(0) 2x3 True add refused
+GF(11)(0) 2x3 True sub refused
+GF(11)(0) 2x3 True mul [0 0 0];[0 0 0] | Full MatrixSpace of 2 by 3 dense matrices over Finite Field of size 11
+GF(11)(0) 2x3 True truediv refused
+GF(11)(0) 2x3 True eq False | <class 'bool'>
+GF(11)(0) 2x3 False add refused
+GF(11)(0) 2x3 False sub refused
+GF(11)(0) 2x3 False mul [0 0 0];[0 0 0] | Full MatrixSpace of 2 by 3 dense matrices over Finite Field of size 11
+GF(11)(0) 2x3 False truediv refused
+GF(11)(0) 2x3 False eq False | <class 'bool'>
+GF(11)(0) singular True add [1 2];[2 4] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 11
+GF(11)(0) singular True sub [10  9];[ 9  7] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 11
+GF(11)(0) singular True mul [0 0];[0 0] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 11
+GF(11)(0) singular True truediv [0 0];[0 0] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 11
+GF(11)(0) singular True eq False | <class 'bool'>
+GF(11)(0) singular False add [1 2];[2 4] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 11
+GF(11)(0) singular False sub [1 2];[2 4] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 11
+GF(11)(0) singular False mul [0 0];[0 0] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 11
+GF(11)(0) singular False truediv refused
+GF(11)(0) singular False eq False | <class 'bool'>
+GF(11)(0) 0x0 True add [] | Full MatrixSpace of 0 by 0 dense matrices over Finite Field of size 11
+GF(11)(0) 0x0 True sub [] | Full MatrixSpace of 0 by 0 dense matrices over Finite Field of size 11
+GF(11)(0) 0x0 True mul [] | Full MatrixSpace of 0 by 0 dense matrices over Finite Field of size 11
+GF(11)(0) 0x0 True truediv [] | Full MatrixSpace of 0 by 0 dense matrices over Finite Field of size 11
+GF(11)(0) 0x0 True eq True | <class 'bool'>
+GF(11)(0) 0x0 False add [] | Full MatrixSpace of 0 by 0 dense matrices over Finite Field of size 11
+GF(11)(0) 0x0 False sub [] | Full MatrixSpace of 0 by 0 dense matrices over Finite Field of size 11
+GF(11)(0) 0x0 False mul [] | Full MatrixSpace of 0 by 0 dense matrices over Finite Field of size 11
+GF(11)(0) 0x0 False truediv refused
+GF(11)(0) 0x0 False eq True | <class 'bool'>
+GF(11)(0) RR True add refused
+GF(11)(0) RR True sub refused
+GF(11)(0) RR True mul refused
+GF(11)(0) RR True truediv refused
+GF(11)(0) RR True eq False | <class 'bool'>
+GF(11)(0) RR False add refused
+GF(11)(0) RR False sub refused
+GF(11)(0) RR False mul refused
+GF(11)(0) RR False truediv refused
+GF(11)(0) RR False eq False | <class 'bool'>
+GF(11)(0) RDF True add refused
+GF(11)(0) RDF True sub refused
+GF(11)(0) RDF True mul refused
+GF(11)(0) RDF True truediv refused
+GF(11)(0) RDF True eq False | <class 'bool'>
+GF(11)(0) RDF False add refused
+GF(11)(0) RDF False sub refused
+GF(11)(0) RDF False mul refused
+GF(11)(0) RDF False truediv refused
+GF(11)(0) RDF False eq False | <class 'bool'>
+GF(11)(0) vZZ True add refused
+GF(11)(0) vZZ True sub refused
+GF(11)(0) vZZ True mul (0, 0) | Vector space of dimension 2 over Finite Field of size 11
+GF(11)(0) vZZ True truediv refused
+GF(11)(0) vZZ True eq False | <class 'bool'>
+GF(11)(0) vZZ False add refused
+GF(11)(0) vZZ False sub refused
+GF(11)(0) vZZ False mul (0, 0) | Vector space of dimension 2 over Finite Field of size 11
+GF(11)(0) vZZ False truediv refused
+GF(11)(0) vZZ False eq False | <class 'bool'>
+GF(11)(0) vQQ True add refused
+GF(11)(0) vQQ True sub refused
+GF(11)(0) vQQ True mul (0, 0) | Vector space of dimension 2 over Finite Field of size 11
+GF(11)(0) vQQ True truediv refused
+GF(11)(0) vQQ True eq False | <class 'bool'>
+GF(11)(0) vQQ False add refused
+GF(11)(0) vQQ False sub refused
+GF(11)(0) vQQ False mul (0, 0) | Vector space of dimension 2 over Finite Field of size 11
+GF(11)(0) vQQ False truediv refused
+GF(11)(0) vQQ False eq False | <class 'bool'>
+GF(11)(0) vempty True add refused
+GF(11)(0) vempty True sub refused
+GF(11)(0) vempty True mul () | Vector space of dimension 0 over Finite Field of size 11
+GF(11)(0) vempty True truediv refused
+GF(11)(0) vempty True eq False | <class 'bool'>
+GF(11)(0) vempty False add refused
+GF(11)(0) vempty False sub refused
+GF(11)(0) vempty False mul () | Vector space of dimension 0 over Finite Field of size 11
+GF(11)(0) vempty False truediv refused
+GF(11)(0) vempty False eq False | <class 'bool'>
+GF(11)(0) vRR True add refused
+GF(11)(0) vRR True sub refused
+GF(11)(0) vRR True mul refused
+GF(11)(0) vRR True truediv refused
+GF(11)(0) vRR True eq False | <class 'bool'>
+GF(11)(0) vRR False add refused
+GF(11)(0) vRR False sub refused
+GF(11)(0) vRR False mul refused
+GF(11)(0) vRR False truediv refused
+GF(11)(0) vRR False eq False | <class 'bool'>
+c ZZ True add [c + 1     2];[    0 c + 1] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field in c of size 3^2
+c ZZ True sub [c + 2     1];[    0 c + 2] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field in c of size 3^2
+c ZZ True mul [  c 2*c];[  0   c] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field in c of size 3^2
+c ZZ True truediv [c c];[0 c] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field in c of size 3^2
+c ZZ True eq False | <class 'bool'>
+c ZZ False add [c + 1     2];[    0 c + 1] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field in c of size 3^2
+c ZZ False sub [2*c + 1       2];[      0 2*c + 1] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field in c of size 3^2
+c ZZ False mul [  c 2*c];[  0   c] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field in c of size 3^2
+c ZZ False truediv [  c + 2 2*c + 1];[      0   c + 2] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field in c of size 3^2
+c ZZ False eq False | <class 'bool'>
+c QQ True add refused
+c QQ True sub refused
+c QQ True mul [2*c 2*c];[  0   c] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field in c of size 3^2
+c QQ True truediv refused
+c QQ True eq False | <class 'bool'>
+c QQ False add refused
+c QQ False sub refused
+c QQ False mul [2*c 2*c];[  0   c] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field in c of size 3^2
+c QQ False truediv [2*c + 1 2*c + 1];[      0   c + 2] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field in c of size 3^2
+c QQ False eq False | <class 'bool'>
+c QQ/11 True add refused
+c QQ/11 True sub refused
+c QQ/11 True mul refused
+c QQ/11 True truediv refused
+c QQ/11 True eq False | <class 'bool'>
+c QQ/11 False add refused
+c QQ/11 False sub refused
+c QQ/11 False mul refused
+c QQ/11 False truediv refused
+c QQ/11 False eq False | <class 'bool'>
+c 2x3 True add refused
+c 2x3 True sub refused
+c 2x3 True mul [  0   c 2*c];[  0   c 2*c] | Full MatrixSpace of 2 by 3 dense matrices over Finite Field in c of size 3^2
+c 2x3 True truediv refused
+c 2x3 True eq False | <class 'bool'>
+c 2x3 False add refused
+c 2x3 False sub refused
+c 2x3 False mul [  0   c 2*c];[  0   c 2*c] | Full MatrixSpace of 2 by 3 dense matrices over Finite Field in c of size 3^2
+c 2x3 False truediv [      0   c + 2 2*c + 1];[      0   c + 2 2*c + 1] | Full MatrixSpace of 2 by 3 dense matrices over Finite Field in c of size 3^2
+c 2x3 False eq False | <class 'bool'>
+c singular True add [c + 1     2];[    2 c + 1] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field in c of size 3^2
+c singular True sub [c + 2     1];[    1 c + 2] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field in c of size 3^2
+c singular True mul [  c 2*c];[2*c   c] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field in c of size 3^2
+c singular True truediv refused
+c singular True eq False | <class 'bool'>
+c singular False add [c + 1     2];[    2 c + 1] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field in c of size 3^2
+c singular False sub [2*c + 1       2];[      2 2*c + 1] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field in c of size 3^2
+c singular False mul [  c 2*c];[2*c   c] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field in c of size 3^2
+c singular False truediv [  c + 2 2*c + 1];[2*c + 1   c + 2] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field in c of size 3^2
+c singular False eq False | <class 'bool'>
+c 0x0 True add [] | Full MatrixSpace of 0 by 0 dense matrices over Finite Field in c of size 3^2
+c 0x0 True sub [] | Full MatrixSpace of 0 by 0 dense matrices over Finite Field in c of size 3^2
+c 0x0 True mul [] | Full MatrixSpace of 0 by 0 dense matrices over Finite Field in c of size 3^2
+c 0x0 True truediv [] | Full MatrixSpace of 0 by 0 dense matrices over Finite Field in c of size 3^2
+c 0x0 True eq True | <class 'bool'>
+c 0x0 False add [] | Full MatrixSpace of 0 by 0 dense matrices over Finite Field in c of size 3^2
+c 0x0 False sub [] | Full MatrixSpace of 0 by 0 dense matrices over Finite Field in c of size 3^2
+c 0x0 False mul [] | Full MatrixSpace of 0 by 0 dense matrices over Finite Field in c of size 3^2
+c 0x0 False truediv [] | Full MatrixSpace of 0 by 0 dense matrices over Finite Field in c of size 3^2
+c 0x0 False eq True | <class 'bool'>
+c RR True add refused
+c RR True sub refused
+c RR True mul refused
+c RR True truediv refused
+c RR True eq False | <class 'bool'>
+c RR False add refused
+c RR False sub refused
+c RR False mul refused
+c RR False truediv refused
+c RR False eq False | <class 'bool'>
+c RDF True add refused
+c RDF True sub refused
+c RDF True mul refused
+c RDF True truediv refused
+c RDF True eq False | <class 'bool'>
+c RDF False add refused
+c RDF False sub refused
+c RDF False mul refused
+c RDF False truediv refused
+c RDF False eq False | <class 'bool'>
+c vZZ True add refused
+c vZZ True sub refused
+c vZZ True mul (c, 2*c) | Vector space of dimension 2 over Finite Field in c of size 3^2
+c vZZ True truediv refused
+c vZZ True eq False | <class 'bool'>
+c vZZ False add refused
+c vZZ False sub refused
+c vZZ False mul (c, 2*c) | Vector space of dimension 2 over Finite Field in c of size 3^2
+c vZZ False truediv (c + 2, 2*c + 1) | Vector space of dimension 2 over Finite Field in c of size 3^2
+c vZZ False eq False | <class 'bool'>
+c vQQ True add refused
+c vQQ True sub refused
+c vQQ True mul (2*c, 0) | Vector space of dimension 2 over Finite Field in c of size 3^2
+c vQQ True truediv refused
+c vQQ True eq False | <class 'bool'>
+c vQQ False add refused
+c vQQ False sub refused
+c vQQ False mul (2*c, 0) | Vector space of dimension 2 over Finite Field in c of size 3^2
+c vQQ False truediv (2*c + 1, 0) | Vector space of dimension 2 over Finite Field in c of size 3^2
+c vQQ False eq False | <class 'bool'>
+c vempty True add refused
+c vempty True sub refused
+c vempty True mul () | Vector space of dimension 0 over Finite Field in c of size 3^2
+c vempty True truediv refused
+c vempty True eq False | <class 'bool'>
+c vempty False add refused
+c vempty False sub refused
+c vempty False mul () | Vector space of dimension 0 over Finite Field in c of size 3^2
+c vempty False truediv () | Vector space of dimension 0 over Finite Field in c of size 3^2
+c vempty False eq False | <class 'bool'>
+c vRR True add refused
+c vRR True sub refused
+c vRR True mul refused
+c vRR True truediv refused
+c vRR True eq False | <class 'bool'>
+c vRR False add refused
+c vRR False sub refused
+c vRR False mul refused
+c vRR False truediv refused
+c vRR False eq False | <class 'bool'>
+Zmod(9)(2) ZZ True add [3 2];[3 6] | Full MatrixSpace of 2 by 2 dense matrices over Ring of integers modulo 9
+Zmod(9)(2) ZZ True sub [1 7];[6 7] | Full MatrixSpace of 2 by 2 dense matrices over Ring of integers modulo 9
+Zmod(9)(2) ZZ True mul [2 4];[6 8] | Full MatrixSpace of 2 by 2 dense matrices over Ring of integers modulo 9
+Zmod(9)(2) ZZ True truediv [5 2];[3 8] | Full MatrixSpace of 2 by 2 dense matrices over Ring of integers modulo 9
+Zmod(9)(2) ZZ True eq False | <class 'bool'>
+Zmod(9)(2) ZZ False add [3 2];[3 6] | Full MatrixSpace of 2 by 2 dense matrices over Ring of integers modulo 9
+Zmod(9)(2) ZZ False sub [8 2];[3 2] | Full MatrixSpace of 2 by 2 dense matrices over Ring of integers modulo 9
+Zmod(9)(2) ZZ False mul [2 4];[6 8] | Full MatrixSpace of 2 by 2 dense matrices over Ring of integers modulo 9
+Zmod(9)(2) ZZ False truediv [5 1];[6 2] | Full MatrixSpace of 2 by 2 dense matrices over Ring of integers modulo 9
+Zmod(9)(2) ZZ False eq False | <class 'bool'>
+Zmod(9)(2) QQ True add refused
+Zmod(9)(2) QQ True sub refused
+Zmod(9)(2) QQ True mul refused
+Zmod(9)(2) QQ True truediv refused
+Zmod(9)(2) QQ True eq False | <class 'bool'>
+Zmod(9)(2) QQ False add refused
+Zmod(9)(2) QQ False sub refused
+Zmod(9)(2) QQ False mul refused
+Zmod(9)(2) QQ False truediv refused
+Zmod(9)(2) QQ False eq False | <class 'bool'>
+Zmod(9)(2) QQ/11 True add refused
+Zmod(9)(2) QQ/11 True sub refused
+Zmod(9)(2) QQ/11 True mul refused
+Zmod(9)(2) QQ/11 True truediv refused
+Zmod(9)(2) QQ/11 True eq False | <class 'bool'>
+Zmod(9)(2) QQ/11 False add refused
+Zmod(9)(2) QQ/11 False sub refused
+Zmod(9)(2) QQ/11 False mul refused
+Zmod(9)(2) QQ/11 False truediv refused
+Zmod(9)(2) QQ/11 False eq False | <class 'bool'>
+Zmod(9)(2) 2x3 True add refused
+Zmod(9)(2) 2x3 True sub refused
+Zmod(9)(2) 2x3 True mul [0 2 4];[6 8 1] | Full MatrixSpace of 2 by 3 dense matrices over Ring of integers modulo 9
+Zmod(9)(2) 2x3 True truediv refused
+Zmod(9)(2) 2x3 True eq False | <class 'bool'>
+Zmod(9)(2) 2x3 False add refused
+Zmod(9)(2) 2x3 False sub refused
+Zmod(9)(2) 2x3 False mul [0 2 4];[6 8 1] | Full MatrixSpace of 2 by 3 dense matrices over Ring of integers modulo 9
+Zmod(9)(2) 2x3 False eq False | <class 'bool'>
+Zmod(9)(2) singular True add [3 2];[2 6] | Full MatrixSpace of 2 by 2 dense matrices over Ring of integers modulo 9
+Zmod(9)(2) singular True sub [1 7];[7 7] | Full MatrixSpace of 2 by 2 dense matrices over Ring of integers modulo 9
+Zmod(9)(2) singular True mul [2 4];[4 8] | Full MatrixSpace of 2 by 2 dense matrices over Ring of integers modulo 9
+Zmod(9)(2) singular True truediv refused
+Zmod(9)(2) singular True eq False | <class 'bool'>
+Zmod(9)(2) singular False add [3 2];[2 6] | Full MatrixSpace of 2 by 2 dense matrices over Ring of integers modulo 9
+Zmod(9)(2) singular False sub [8 2];[2 2] | Full MatrixSpace of 2 by 2 dense matrices over Ring of integers modulo 9
+Zmod(9)(2) singular False mul [2 4];[4 8] | Full MatrixSpace of 2 by 2 dense matrices over Ring of integers modulo 9
+Zmod(9)(2) singular False truediv [5 1];[1 2] | Full MatrixSpace of 2 by 2 dense matrices over Ring of integers modulo 9
+Zmod(9)(2) singular False eq False | <class 'bool'>
+Zmod(9)(2) 0x0 True add [] | Full MatrixSpace of 0 by 0 dense matrices over Ring of integers modulo 9
+Zmod(9)(2) 0x0 True sub [] | Full MatrixSpace of 0 by 0 dense matrices over Ring of integers modulo 9
+Zmod(9)(2) 0x0 True mul [] | Full MatrixSpace of 0 by 0 dense matrices over Ring of integers modulo 9
+Zmod(9)(2) 0x0 True truediv [] | Full MatrixSpace of 0 by 0 dense matrices over Ring of integers modulo 9
+Zmod(9)(2) 0x0 True eq True | <class 'bool'>
+Zmod(9)(2) 0x0 False add [] | Full MatrixSpace of 0 by 0 dense matrices over Ring of integers modulo 9
+Zmod(9)(2) 0x0 False sub [] | Full MatrixSpace of 0 by 0 dense matrices over Ring of integers modulo 9
+Zmod(9)(2) 0x0 False mul [] | Full MatrixSpace of 0 by 0 dense matrices over Ring of integers modulo 9
+Zmod(9)(2) 0x0 False truediv [] | Full MatrixSpace of 0 by 0 dense matrices over Ring of integers modulo 9
+Zmod(9)(2) 0x0 False eq True | <class 'bool'>
+Zmod(9)(2) RR True add refused
+Zmod(9)(2) RR True sub refused
+Zmod(9)(2) RR True mul refused
+Zmod(9)(2) RR True truediv refused
+Zmod(9)(2) RR True eq False | <class 'bool'>
+Zmod(9)(2) RR False add refused
+Zmod(9)(2) RR False sub refused
+Zmod(9)(2) RR False mul refused
+Zmod(9)(2) RR False truediv refused
+Zmod(9)(2) RR False eq False | <class 'bool'>
+Zmod(9)(2) RDF True add refused
+Zmod(9)(2) RDF True sub refused
+Zmod(9)(2) RDF True mul refused
+Zmod(9)(2) RDF True truediv refused
+Zmod(9)(2) RDF True eq False | <class 'bool'>
+Zmod(9)(2) RDF False add refused
+Zmod(9)(2) RDF False sub refused
+Zmod(9)(2) RDF False mul refused
+Zmod(9)(2) RDF False truediv refused
+Zmod(9)(2) RDF False eq False | <class 'bool'>
+Zmod(9)(2) vZZ True add refused
+Zmod(9)(2) vZZ True sub refused
+Zmod(9)(2) vZZ True mul (2, 4) | Ambient free module of rank 2 over Ring of integers modulo 9
+Zmod(9)(2) vZZ True truediv refused
+Zmod(9)(2) vZZ True eq False | <class 'bool'>
+Zmod(9)(2) vZZ False add refused
+Zmod(9)(2) vZZ False sub refused
+Zmod(9)(2) vZZ False mul (2, 4) | Ambient free module of rank 2 over Ring of integers modulo 9
+Zmod(9)(2) vZZ False truediv (5, 1) | Ambient free module of rank 2 over Ring of integers modulo 9
+Zmod(9)(2) vZZ False eq False | <class 'bool'>
+Zmod(9)(2) vQQ True add refused
+Zmod(9)(2) vQQ True sub refused
+Zmod(9)(2) vQQ True mul refused
+Zmod(9)(2) vQQ True truediv refused
+Zmod(9)(2) vQQ True eq False | <class 'bool'>
+Zmod(9)(2) vQQ False add refused
+Zmod(9)(2) vQQ False sub refused
+Zmod(9)(2) vQQ False mul refused
+Zmod(9)(2) vQQ False truediv refused
+Zmod(9)(2) vQQ False eq False | <class 'bool'>
+Zmod(9)(2) vempty True add refused
+Zmod(9)(2) vempty True sub refused
+Zmod(9)(2) vempty True mul () | Ambient free module of rank 0 over Ring of integers modulo 9
+Zmod(9)(2) vempty True truediv refused
+Zmod(9)(2) vempty True eq False | <class 'bool'>
+Zmod(9)(2) vempty False add refused
+Zmod(9)(2) vempty False sub refused
+Zmod(9)(2) vempty False mul () | Ambient free module of rank 0 over Ring of integers modulo 9
+Zmod(9)(2) vempty False truediv () | Ambient free module of rank 0 over Ring of integers modulo 9
+Zmod(9)(2) vempty False eq False | <class 'bool'>
+Zmod(9)(2) vRR True add refused
+Zmod(9)(2) vRR True sub refused
+Zmod(9)(2) vRR True mul refused
+Zmod(9)(2) vRR True truediv refused
+Zmod(9)(2) vRR True eq False | <class 'bool'>
+Zmod(9)(2) vRR False add refused
+Zmod(9)(2) vRR False sub refused
+Zmod(9)(2) vRR False mul refused
+Zmod(9)(2) vRR False truediv refused
+Zmod(9)(2) vRR False eq False | <class 'bool'>
+Zmod(6)(5) ZZ True add [0 2];[3 3] | Full MatrixSpace of 2 by 2 dense matrices over Ring of integers modulo 6
+Zmod(6)(5) ZZ True sub [4 4];[3 1] | Full MatrixSpace of 2 by 2 dense matrices over Ring of integers modulo 6
+Zmod(6)(5) ZZ True mul [5 4];[3 2] | Full MatrixSpace of 2 by 2 dense matrices over Ring of integers modulo 6
+Zmod(6)(5) ZZ True truediv refused
+Zmod(6)(5) ZZ True eq False | <class 'bool'>
+Zmod(6)(5) ZZ False add [0 2];[3 3] | Full MatrixSpace of 2 by 2 dense matrices over Ring of integers modulo 6
+Zmod(6)(5) ZZ False sub [2 2];[3 5] | Full MatrixSpace of 2 by 2 dense matrices over Ring of integers modulo 6
+Zmod(6)(5) ZZ False mul [5 4];[3 2] | Full MatrixSpace of 2 by 2 dense matrices over Ring of integers modulo 6
+Zmod(6)(5) ZZ False truediv [5 4];[3 2] | Full MatrixSpace of 2 by 2 dense matrices over Ring of integers modulo 6
+Zmod(6)(5) ZZ False eq False | <class 'bool'>
+Zmod(6)(5) QQ True add refused
+Zmod(6)(5) QQ True sub refused
+Zmod(6)(5) QQ True mul refused
+Zmod(6)(5) QQ True truediv refused
+Zmod(6)(5) QQ True eq False | <class 'bool'>
+Zmod(6)(5) QQ False add refused
+Zmod(6)(5) QQ False sub refused
+Zmod(6)(5) QQ False mul refused
+Zmod(6)(5) QQ False truediv refused
+Zmod(6)(5) QQ False eq False | <class 'bool'>
+Zmod(6)(5) QQ/11 True add refused
+Zmod(6)(5) QQ/11 True sub refused
+Zmod(6)(5) QQ/11 True mul refused
+Zmod(6)(5) QQ/11 True truediv refused
+Zmod(6)(5) QQ/11 True eq False | <class 'bool'>
+Zmod(6)(5) QQ/11 False add refused
+Zmod(6)(5) QQ/11 False sub refused
+Zmod(6)(5) QQ/11 False mul refused
+Zmod(6)(5) QQ/11 False truediv refused
+Zmod(6)(5) QQ/11 False eq False | <class 'bool'>
+Zmod(6)(5) 2x3 True add refused
+Zmod(6)(5) 2x3 True sub refused
+Zmod(6)(5) 2x3 True mul [0 5 4];[3 2 1] | Full MatrixSpace of 2 by 3 dense matrices over Ring of integers modulo 6
+Zmod(6)(5) 2x3 True truediv refused
+Zmod(6)(5) 2x3 True eq False | <class 'bool'>
+Zmod(6)(5) 2x3 False add refused
+Zmod(6)(5) 2x3 False sub refused
+Zmod(6)(5) 2x3 False mul [0 5 4];[3 2 1] | Full MatrixSpace of 2 by 3 dense matrices over Ring of integers modulo 6
+Zmod(6)(5) 2x3 False eq False | <class 'bool'>
+Zmod(6)(5) singular True add [0 2];[2 3] | Full MatrixSpace of 2 by 2 dense matrices over Ring of integers modulo 6
+Zmod(6)(5) singular True sub [4 4];[4 1] | Full MatrixSpace of 2 by 2 dense matrices over Ring of integers modulo 6
+Zmod(6)(5) singular True mul [5 4];[4 2] | Full MatrixSpace of 2 by 2 dense matrices over Ring of integers modulo 6
+Zmod(6)(5) singular True truediv refused
+Zmod(6)(5) singular True eq False | <class 'bool'>
+Zmod(6)(5) singular False add [0 2];[2 3] | Full MatrixSpace of 2 by 2 dense matrices over Ring of integers modulo 6
+Zmod(6)(5) singular False sub [2 2];[2 5] | Full MatrixSpace of 2 by 2 dense matrices over Ring of integers modulo 6
+Zmod(6)(5) singular False mul [5 4];[4 2] | Full MatrixSpace of 2 by 2 dense matrices over Ring of integers modulo 6
+Zmod(6)(5) singular False truediv [5 4];[4 2] | Full MatrixSpace of 2 by 2 dense matrices over Ring of integers modulo 6
+Zmod(6)(5) singular False eq False | <class 'bool'>
+Zmod(6)(5) 0x0 True add [] | Full MatrixSpace of 0 by 0 dense matrices over Ring of integers modulo 6
+Zmod(6)(5) 0x0 True sub [] | Full MatrixSpace of 0 by 0 dense matrices over Ring of integers modulo 6
+Zmod(6)(5) 0x0 True mul [] | Full MatrixSpace of 0 by 0 dense matrices over Ring of integers modulo 6
+Zmod(6)(5) 0x0 True truediv [] | Full MatrixSpace of 0 by 0 dense matrices over Ring of integers modulo 6
+Zmod(6)(5) 0x0 True eq True | <class 'bool'>
+Zmod(6)(5) 0x0 False add [] | Full MatrixSpace of 0 by 0 dense matrices over Ring of integers modulo 6
+Zmod(6)(5) 0x0 False sub [] | Full MatrixSpace of 0 by 0 dense matrices over Ring of integers modulo 6
+Zmod(6)(5) 0x0 False mul [] | Full MatrixSpace of 0 by 0 dense matrices over Ring of integers modulo 6
+Zmod(6)(5) 0x0 False truediv [] | Full MatrixSpace of 0 by 0 dense matrices over Ring of integers modulo 6
+Zmod(6)(5) 0x0 False eq True | <class 'bool'>
+Zmod(6)(5) RR True add refused
+Zmod(6)(5) RR True sub refused
+Zmod(6)(5) RR True mul refused
+Zmod(6)(5) RR True truediv refused
+Zmod(6)(5) RR True eq False | <class 'bool'>
+Zmod(6)(5) RR False add refused
+Zmod(6)(5) RR False sub refused
+Zmod(6)(5) RR False mul refused
+Zmod(6)(5) RR False truediv refused
+Zmod(6)(5) RR False eq False | <class 'bool'>
+Zmod(6)(5) RDF True add refused
+Zmod(6)(5) RDF True sub refused
+Zmod(6)(5) RDF True mul refused
+Zmod(6)(5) RDF True truediv refused
+Zmod(6)(5) RDF True eq False | <class 'bool'>
+Zmod(6)(5) RDF False add refused
+Zmod(6)(5) RDF False sub refused
+Zmod(6)(5) RDF False mul refused
+Zmod(6)(5) RDF False truediv refused
+Zmod(6)(5) RDF False eq False | <class 'bool'>
+Zmod(6)(5) vZZ True add refused
+Zmod(6)(5) vZZ True sub refused
+Zmod(6)(5) vZZ True mul (5, 4) | Ambient free module of rank 2 over Ring of integers modulo 6
+Zmod(6)(5) vZZ True truediv refused
+Zmod(6)(5) vZZ True eq False | <class 'bool'>
+Zmod(6)(5) vZZ False add refused
+Zmod(6)(5) vZZ False sub refused
+Zmod(6)(5) vZZ False mul (5, 4) | Ambient free module of rank 2 over Ring of integers modulo 6
+Zmod(6)(5) vZZ False truediv (5, 4) | Ambient free module of rank 2 over Ring of integers modulo 6
+Zmod(6)(5) vZZ False eq False | <class 'bool'>
+Zmod(6)(5) vQQ True add refused
+Zmod(6)(5) vQQ True sub refused
+Zmod(6)(5) vQQ True mul refused
+Zmod(6)(5) vQQ True truediv refused
+Zmod(6)(5) vQQ True eq False | <class 'bool'>
+Zmod(6)(5) vQQ False add refused
+Zmod(6)(5) vQQ False sub refused
+Zmod(6)(5) vQQ False mul refused
+Zmod(6)(5) vQQ False truediv refused
+Zmod(6)(5) vQQ False eq False | <class 'bool'>
+Zmod(6)(5) vempty True add refused
+Zmod(6)(5) vempty True sub refused
+Zmod(6)(5) vempty True mul () | Ambient free module of rank 0 over Ring of integers modulo 6
+Zmod(6)(5) vempty True truediv refused
+Zmod(6)(5) vempty True eq False | <class 'bool'>
+Zmod(6)(5) vempty False add refused
+Zmod(6)(5) vempty False sub refused
+Zmod(6)(5) vempty False mul () | Ambient free module of rank 0 over Ring of integers modulo 6
+Zmod(6)(5) vempty False truediv () | Ambient free module of rank 0 over Ring of integers modulo 6
+Zmod(6)(5) vempty False eq False | <class 'bool'>
+Zmod(6)(5) vRR True add refused
+Zmod(6)(5) vRR True sub refused
+Zmod(6)(5) vRR True mul refused
+Zmod(6)(5) vRR True truediv refused
+Zmod(6)(5) vRR True eq False | <class 'bool'>
+Zmod(6)(5) vRR False add refused
+Zmod(6)(5) vRR False sub refused
+Zmod(6)(5) vRR False mul refused
+Zmod(6)(5) vRR False truediv refused
+Zmod(6)(5) vRR False eq False | <class 'bool'>
+GF(p)(5) ZZ True add [6 2];[3 9] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 1180591620717411303449
+GF(p)(5) ZZ True sub [                     4 1180591620717411303447];[1180591620717411303446                      1] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 1180591620717411303449
+GF(p)(5) ZZ True mul [ 5 10];[15 20] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 1180591620717411303449
+GF(p)(5) ZZ True truediv [1180591620717411303439                      5];[ 590295810358705651732  590295810358705651722] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 1180591620717411303449
+GF(p)(5) ZZ True eq False | <class 'bool'>
+GF(p)(5) ZZ False add [6 2];[3 9] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 1180591620717411303449
+GF(p)(5) ZZ False sub [1180591620717411303445                      2];[                     3 1180591620717411303448] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 1180591620717411303449
+GF(p)(5) ZZ False mul [ 5 10];[15 20] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 1180591620717411303449
+GF(p)(5) ZZ False truediv [236118324143482260690 472236648286964521380];[708354972430446782070 944473296573929042760] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 1180591620717411303449
+GF(p)(5) ZZ False eq False | <class 'bool'>
+GF(p)(5) QQ True add refused
+GF(p)(5) QQ True sub refused
+GF(p)(5) QQ True mul [590295810358705651727                    10];[                   15                    20] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 1180591620717411303449
+GF(p)(5) QQ True truediv refused
+GF(p)(5) QQ True eq False | <class 'bool'>
+GF(p)(5) QQ False add refused
+GF(p)(5) QQ False sub refused
+GF(p)(5) QQ False mul [590295810358705651727                    10];[                   15                    20] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 1180591620717411303449
+GF(p)(5) QQ False truediv [118059162071741130345 472236648286964521380];[708354972430446782070 944473296573929042760] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 1180591620717411303449
+GF(p)(5) QQ False eq False | <class 'bool'>
+GF(p)(5) QQ/11 True add refused
+GF(p)(5) QQ/11 True sub refused
+GF(p)(5) QQ/11 True mul [751285576820170829468 787061080478274202301];[590295810358705651727                     5] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 1180591620717411303449
+GF(p)(5) QQ/11 True truediv refused
+GF(p)(5) QQ/11 True eq False | <class 'bool'>
+GF(p)(5) QQ/11 False add refused
+GF(p)(5) QQ/11 False sub refused
+GF(p)(5) QQ/11 False mul [751285576820170829468 787061080478274202301];[590295810358705651727                     5] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 1180591620717411303449
+GF(p)(5) QQ/11 False truediv [880077389989342971662  78706108047827420230];[118059162071741130345 236118324143482260690] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 1180591620717411303449
+GF(p)(5) QQ/11 False eq False | <class 'bool'>
+GF(p)(5) 2x3 True add refused
+GF(p)(5) 2x3 True sub refused
+GF(p)(5) 2x3 True mul [ 0  5 10];[15 20 25] | Full MatrixSpace of 2 by 3 dense matrices over Finite Field of size 1180591620717411303449
+GF(p)(5) 2x3 True truediv refused
+GF(p)(5) 2x3 True eq False | <class 'bool'>
+GF(p)(5) 2x3 False add refused
+GF(p)(5) 2x3 False sub refused
+GF(p)(5) 2x3 False mul [ 0  5 10];[15 20 25] | Full MatrixSpace of 2 by 3 dense matrices over Finite Field of size 1180591620717411303449
+GF(p)(5) 2x3 False truediv [                    0 236118324143482260690 472236648286964521380];[708354972430446782070 944473296573929042760                     1] | Full MatrixSpace of 2 by 3 dense matrices over Finite Field of size 1180591620717411303449
+GF(p)(5) 2x3 False eq False | <class 'bool'>
+GF(p)(5) singular True add [6 2];[2 9] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 1180591620717411303449
+GF(p)(5) singular True sub [                     4 1180591620717411303447];[1180591620717411303447                      1] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 1180591620717411303449
+GF(p)(5) singular True mul [ 5 10];[10 20] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 1180591620717411303449
+GF(p)(5) singular True truediv refused
+GF(p)(5) singular True eq False | <class 'bool'>
+GF(p)(5) singular False add [6 2];[2 9] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 1180591620717411303449
+GF(p)(5) singular False sub [1180591620717411303445                      2];[                     2 1180591620717411303448] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 1180591620717411303449
+GF(p)(5) singular False mul [ 5 10];[10 20] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 1180591620717411303449
+GF(p)(5) singular False truediv [236118324143482260690 472236648286964521380];[472236648286964521380 944473296573929042760] | Full MatrixSpace of 2 by 2 dense matrices over Finite Field of size 1180591620717411303449
+GF(p)(5) singular False eq False | <class 'bool'>
+GF(p)(5) 0x0 True add [] | Full MatrixSpace of 0 by 0 dense matrices over Finite Field of size 1180591620717411303449
+GF(p)(5) 0x0 True sub [] | Full MatrixSpace of 0 by 0 dense matrices over Finite Field of size 1180591620717411303449
+GF(p)(5) 0x0 True mul [] | Full MatrixSpace of 0 by 0 dense matrices over Finite Field of size 1180591620717411303449
+GF(p)(5) 0x0 True truediv [] | Full MatrixSpace of 0 by 0 dense matrices over Finite Field of size 1180591620717411303449
+GF(p)(5) 0x0 True eq True | <class 'bool'>
+GF(p)(5) 0x0 False add [] | Full MatrixSpace of 0 by 0 dense matrices over Finite Field of size 1180591620717411303449
+GF(p)(5) 0x0 False sub [] | Full MatrixSpace of 0 by 0 dense matrices over Finite Field of size 1180591620717411303449
+GF(p)(5) 0x0 False mul [] | Full MatrixSpace of 0 by 0 dense matrices over Finite Field of size 1180591620717411303449
+GF(p)(5) 0x0 False truediv [] | Full MatrixSpace of 0 by 0 dense matrices over Finite Field of size 1180591620717411303449
+GF(p)(5) 0x0 False eq True | <class 'bool'>
+GF(p)(5) RR True add refused
+GF(p)(5) RR True sub refused
+GF(p)(5) RR True mul refused
+GF(p)(5) RR True truediv refused
+GF(p)(5) RR True eq False | <class 'bool'>
+GF(p)(5) RR False add refused
+GF(p)(5) RR False sub refused
+GF(p)(5) RR False mul refused
+GF(p)(5) RR False truediv refused
+GF(p)(5) RR False eq False | <class 'bool'>
+GF(p)(5) RDF True add refused
+GF(p)(5) RDF True sub refused
+GF(p)(5) RDF True mul refused
+GF(p)(5) RDF True truediv refused
+GF(p)(5) RDF True eq False | <class 'bool'>
+GF(p)(5) RDF False add refused
+GF(p)(5) RDF False sub refused
+GF(p)(5) RDF False mul refused
+GF(p)(5) RDF False truediv refused
+GF(p)(5) RDF False eq False | <class 'bool'>
+GF(p)(5) vZZ True add refused
+GF(p)(5) vZZ True sub refused
+GF(p)(5) vZZ True mul (5, 10) | Vector space of dimension 2 over Finite Field of size 1180591620717411303449
+GF(p)(5) vZZ True truediv refused
+GF(p)(5) vZZ True eq False | <class 'bool'>
+GF(p)(5) vZZ False add refused
+GF(p)(5) vZZ False sub refused
+GF(p)(5) vZZ False mul (5, 10) | Vector space of dimension 2 over Finite Field of size 1180591620717411303449
+GF(p)(5) vZZ False truediv (236118324143482260690, 472236648286964521380) | Vector space of dimension 2 over Finite Field of size 1180591620717411303449
+GF(p)(5) vZZ False eq False | <class 'bool'>
+GF(p)(5) vQQ True add refused
+GF(p)(5) vQQ True sub refused
+GF(p)(5) vQQ True mul (590295810358705651727, 15) | Vector space of dimension 2 over Finite Field of size 1180591620717411303449
+GF(p)(5) vQQ True truediv refused
+GF(p)(5) vQQ True eq False | <class 'bool'>
+GF(p)(5) vQQ False add refused
+GF(p)(5) vQQ False sub refused
+GF(p)(5) vQQ False mul (590295810358705651727, 15) | Vector space of dimension 2 over Finite Field of size 1180591620717411303449
+GF(p)(5) vQQ False truediv (118059162071741130345, 708354972430446782070) | Vector space of dimension 2 over Finite Field of size 1180591620717411303449
+GF(p)(5) vQQ False eq False | <class 'bool'>
+GF(p)(5) vempty True add refused
+GF(p)(5) vempty True sub refused
+GF(p)(5) vempty True mul () | Vector space of dimension 0 over Finite Field of size 1180591620717411303449
+GF(p)(5) vempty True truediv refused
+GF(p)(5) vempty True eq False | <class 'bool'>
+GF(p)(5) vempty False add refused
+GF(p)(5) vempty False sub refused
+GF(p)(5) vempty False mul () | Vector space of dimension 0 over Finite Field of size 1180591620717411303449
+GF(p)(5) vempty False truediv () | Vector space of dimension 0 over Finite Field of size 1180591620717411303449
+GF(p)(5) vempty False eq False | <class 'bool'>
+GF(p)(5) vRR True add refused
+GF(p)(5) vRR True sub refused
+GF(p)(5) vRR True mul refused
+GF(p)(5) vRR True truediv refused
+GF(p)(5) vRR True eq False | <class 'bool'>
+GF(p)(5) vRR False add refused
+GF(p)(5) vRR False sub refused
+GF(p)(5) vRR False mul refused
+GF(p)(5) vRR False truediv refused
+GF(p)(5) vRR False eq False | <class 'bool'>
+4 2 t^2 + 7*t + 4 True [3 4]
+[6 9]
+1 Vector space of dimension 3 over Finite Field of size 5 True 2
