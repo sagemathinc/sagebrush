@@ -863,12 +863,9 @@ def _target(p, lower, log_p, binom):
     # is the even neighbour (d7-tie-midpoint, d13-tie-*).  At the other 8,974 its tail is an ulp or so off: R's answer is this
     # one's at 2,289 and the one that never counts a midpoint at 4,503 (d13-tie-inexact), but no property of the arguments
     # marks them; over all 24,000 it is 17,315 against 11,956.
-    # Next to 2^-1074 it is the same rule (d7-subnormal-p).  R's own binomial tails are farther off there: P(X >= k) for even k
-    # goes the wrong way up to 2^-1074 / (2 k) from a midpoint, as if k P were rounded to a multiple of 2^-1074 first and its
-    # k-th part again (that gives all of 3,543 random tails of sizes to 25, and all but 54 of 1,501 larger ones;
-    # pbinom(1, 2, sqrt(1.3) * 2^-537, FALSE) is 2 * 2^-1074).  For odd k a tail on a midpoint goes either way in R (sizes 5 and
-    # 215 up, 25 and 43 down, all P = 2^-1075), so no such rule gives them all, and the exact tail rounded once stands:
-    # d13-subnormal-*.
+    # Next to 2^-1074 it is the same rule (d7-subnormal-p).  R's own binomial tails are farther off there
+    # (pbinom(1, 2, sqrt(1.3) * 2^-537, FALSE) is 2 * 2^-1074), and a tail of exactly 2^-1075 goes either way: sizes 5 and 215
+    # up, 25 and 43 down.  So no one rule gives them all, and the exact tail rounded once stands: d13-subnormal-*.
     n, d = p.as_integer_ratio()
     n1, d1 = math.nextafter(p, -INF).as_integer_ratio()
     n, d = n * d1 + n1 * d, 2 * d * d1
