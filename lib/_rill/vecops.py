@@ -309,16 +309,8 @@ def _cumulative(sess, call, args, op):
         from .sumfactor import math_error
         raise math_error(op, call)
     if has_class(x, "Date") or has_class(x, "difftime"):
-        # (Math.Date's and Math.difftime's errors, the argument as written, whatever its name: R 4.5.3,
-        # cumsum(z = as.Date(0)) is 'cumsum not defined for "Date" objects' in Math.Date(z = as.Date(0)); #16668)
-        from .values import Lang, sym
-        if has_class(x, "Date"):
-            err = RError('%s not defined for "Date" objects' % op, Lang(sym("Math.Date"), call.args))
-            err.frames = ["Math.Date"]
-        else:
-            err = RError("'%s' not defined for \"difftime\" objects" % op, Lang(sym("Math.difftime"), call.args))
-            err.frames = ["Math.difftime"]
-        raise err
+        from .dates import math_error
+        raise math_error(op, call, x)
     if x.attrs and "class" in x.attrs:
         raise NotSupported("%s() of a classed value" % op)
     if x.type in ("character", "complex"):
@@ -984,6 +976,14 @@ def _order_method(sess, v, call):
     return _match_arg(sess, v, ("auto", "shell", "radix"), "method", "order")
 
 
+def _order_error(message, call):
+    """An error of order()'s own, its frame on the "Calls:" line (R 4.5.3: f <- function(x) order(x, 1:3); f(1) is
+    under "Calls: f -> order")."""
+    e = RError(message, call)
+    e.frames = ["order"]
+    return e
+
+
 def order(sess, call, args):
     keys = [v for name, v in args if name is None]
     decreasing = _flag(_arg(args, "decreasing"), "decreasing", call)
@@ -1007,7 +1007,7 @@ def order(sess, call, args):
     for k, v in enumerate(keys):
         # (NULL or no vector at all, a function, symbol or environment, R 4.5.3: order(rank) with no rank column)
         if v is NULL or not isinstance(v, (RVector, RList)):
-            raise RError("argument %d is not a vector" % (k + 1), call)
+            raise _order_error("argument %d is not a vector" % (k + 1), call)
     # (R 4.5.3's radix sort takes no unclassed list or complex first key, checked after a NULL key and before or
     # after the lengths: order(list(1), method = "radix"), order(1i, method = "radix"); a classed one, I(1i) or a
     # data frame, goes by its class)
@@ -1015,13 +1015,16 @@ def order(sess, call, args):
     radix_bad = method == "radix" and isinstance(k0, (RList, RVector)) and not (k0.attrs or {}).get("class") and (
         isinstance(k0, RList) or k0.type == "complex")
     if radix_bad and isinstance(keys[0], RList):
-        raise RError("First arg is type 'list', not yet supported", call)
+        raise _order_error("First arg is type 'list', not yet supported", call)
     vs = [_vec(v, "order") for v in keys]
     n = len(vs[0].data)
     if any(len(v.data) != n for v in vs):
-        raise RError("argument lengths differ", call)
+        raise _order_error("argument lengths differ", call)
     if radix_bad:
-        raise RError("First arg is type 'complex', not yet supported", call)
+        raise _order_error("First arg is type 'complex', not yet supported", call)
+    if method == "radix":
+        from .vecchecks import radix_checked
+        radix_checked(vs, na_where == "drop", call)
     if len(vs) == 1:
         # (the result, the positions and the sort keys, one per element but NA; NA last, first or dropped)
         keyed = _keyed(vs[0])

@@ -19,7 +19,7 @@ import math
 
 from . import fmt, mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, RList, RVector, has_class
+from .values import MATCH_ATTRS, MISSING, NULL, RList, RVector, has_class
 
 TYPE = {"integer": "int", "double": "num", "character": "chr", "logical": "logi", "complex": "cplx"}
 SHOWN = {"integer": 10, "double": 10, "logical": 6, "complex": 3}
@@ -256,6 +256,7 @@ def _vector_line(v, in_df, depth, scipen, width=WIDTH, attribute=False):
             raise NotSupported("str() of an empty time difference")
         text = " ".join("NA" if s is None else s for s in coerce(RVector("double", v.data[:4]), "character"))
         size = "" if n == 1 else " " if in_df else " [1:%d]" % n
+        text = _clipped(text)
         unit, _ = _vector_line(RVector("character", v.attrs["units"].data), False, depth, scipen, attribute=True)
         return "'difftime' num%s %s%s" % (size, text, " ..." if n > 4 else ""), \
             [_names_lead(depth) + '(*, "units")= ' + unit]
@@ -263,7 +264,8 @@ def _vector_line(v, in_df, depth, scipen, width=WIDTH, attribute=False):
         return _dim_line(v, depth, scipen, width)
     if v.attrs and has_class(v, "Date"):
         return _date_line(v, in_df, depth, width)
-    if v.attrs and set(v.attrs) != {"names"}:
+    matched = bool(v.attrs) and set(v.attrs) == MATCH_ATTRS and not in_df
+    if v.attrs and set(v.attrs) != {"names"} and not matched:
         raise NotSupported("str() of a vector with attributes other than names")
     nested = depth > 0 or attribute or in_df
     budget = _chr_budget(n, names is not None, width)
@@ -279,13 +281,20 @@ def _vector_line(v, in_df, depth, scipen, width=WIDTH, attribute=False):
     if names is not None:
         line = "Named " + line
         after.append(_names_line(names, depth, scipen))
+    if matched:
+        # (regexpr()'s and gregexpr()'s value: a line for each of its attributes, R 4.5.3, rill-tests/attr/)
+        after.extend(_attribute_line(k, a, depth, scipen) for k, a in v.attrs.items())
     return line, after
 
 
 def _names_line(names, depth, scipen):
     """The names attribute's line: its first 4 names, at any depth, as R shows an attribute's strings."""
-    nm_line, _ = _vector_line(RVector("character", names.data), False, depth, scipen, attribute=True)
-    return _names_lead(depth) + '(*, "names")= ' + nm_line
+    return _attribute_line("names", names, depth, scipen)
+
+
+def _attribute_line(name, value, depth, scipen):
+    line, _ = _vector_line(RVector(value.type, value.data), False, depth, scipen, attribute=True)
+    return _names_lead(depth) + '(*, "%s")= ' % name + line
 
 
 def _factor_line(f):
@@ -464,6 +473,11 @@ def _vector_bound(v, depth, scipen, width=WIDTH):
     if v.attrs and "class" in v.attrs:
         # (a Date's: at the top as many as fit the line)
         chars += width + VALUE_WIDTH
+    if v.attrs and "match.length" in v.attrs:
+        # (the lines of regexpr()'s attributes)
+        for a in v.attrs.values():
+            chars += 3 * depth + _vector_bound(RVector(a.type, a.data), 1, scipen, width)[1]
+        return 1 + len(v.attrs), chars + extra
     return (2 if extra else 1), chars + extra
 
 

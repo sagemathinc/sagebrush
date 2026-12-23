@@ -30,7 +30,8 @@ What R does, observed with the corpus oracle (R 4.5.3) as a black box:
   set: their order doesn't count), lists compared element by element: 1 and 1L differ, NA and NaN differ, NaN and
   NaN, 0 and -0 don't, NULL is only NULL. A data frame's row names are their values: the automatic ones are 1..n
   (R 4.5.3: data.frame(a = 1:2) is identical to data.frame(a = 1:2, row.names = 1:2)). Two environments are
-  identical when they are the same one. Refused: functions, language objects and complex values, and the flags
+  identical when they are the same one, two calls when they have the same parts. Refused: two closures that aren't the
+  same object, formulas made inside functions, complex values, and the flags
   (num.eq and the rest) other than at their defaults.
 - all.equal: lists, factors, matrices and other attributes, complex values, other arguments, a NaN or NA tolerance or scale,
   finite numbers whose summed differences overflow, and a missing current are refused, not guessed.
@@ -43,7 +44,7 @@ import math
 
 from . import fmt, mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, RList, RVector
+from .values import GLOBAL_ENV, MISSING, NULL, Formals, Lang, Missing, RBuiltin, RClosure, REnv, RList, RVector, Sym
 
 TOLERANCE = math.sqrt(2.220446049250313e-16)
 
@@ -337,18 +338,27 @@ def _same_row_names(x, y):
     return x.type == y.type and _same_elements(x.type, x.data, y.data)
 
 
+_KINDS = (RVector, RList, Lang, Sym, Missing, RBuiltin, RClosure)
+
+
 def _identical(x, y):
     """identical() of two values, walked with a stack of its own (no host recursion), a shared part compared once."""
-    from .values import REnv
     todo = [(x, y)]
     while todo:
         x, y = todo.pop()
-        if x is y:
+        if x is y and not isinstance(x, REnv):
             continue
         if x is NULL or y is NULL:
             return False
         if isinstance(x, REnv) or isinstance(y, REnv):
-            if not (isinstance(x, REnv) and isinstance(y, REnv) and x.frame is y.frame):
+            if not (isinstance(x, REnv) and isinstance(y, REnv)):
+                return False
+            if x.frame is y.frame is None and (x is not GLOBAL_ENV or y is not GLOBAL_ENV):
+                if x is GLOBAL_ENV or y is GLOBAL_ENV:
+                    return False
+                # (formula.LEXICAL_ENV stands for the environment of any function, with()'s for one of its own)
+                raise NotSupported("identical() of formulas made in a function or in with()")
+            if x.frame is not y.frame:
                 return False
             continue
         vx, vy = isinstance(x, RVector), isinstance(y, RVector)
@@ -361,7 +371,22 @@ def _identical(x, y):
             if len(x.data) != len(y.data):
                 return False
             todo.extend(zip(x.data, y.data))
-        elif isinstance(x, (RVector, RList)) and isinstance(y, (RVector, RList)):
+        elif type(x) is Lang and type(y) is Lang:
+            # (calls, formulas and terms: the same function and arguments, each under the same name, R 4.5.3)
+            if [k for k, _ in x.args] != [k for k, _ in y.args]:
+                return False
+            todo.append((x.fn, y.fn))
+            todo.extend((a, b) for (_, a), (_, b) in zip(x.args, y.args))
+        elif isinstance(x, Sym) and isinstance(y, Sym) or isinstance(x, RBuiltin) and isinstance(y, RBuiltin) and x.name == y.name:
+            if x.name != y.name:
+                return False
+            continue
+        elif type(x) is Formals and type(y) is Formals:
+            if [k for k, _ in x.items] != [k for k, _ in y.items]:
+                return False
+            todo.extend((a, b) for (_, a), (_, b) in zip(x.items, y.items))
+            continue
+        elif isinstance(x, _KINDS) and isinstance(y, _KINDS) and type(x) is not type(y):
             return False
         else:
             raise NotSupported("identical() of this kind of value")

@@ -308,7 +308,7 @@ def _bound_function(sess, name, global_only=False):
             target = sess.evaluate(target)
         if isinstance(target, (RClosure, RBuiltin)):
             return target
-        if owner is None:
+        if owner is None or target is None:
             return None
         frame = owner.parent
 

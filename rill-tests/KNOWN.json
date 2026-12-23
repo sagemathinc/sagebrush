@@ -300,11 +300,6 @@
    "reason": "R 4.5.3 is 23.016 ulps from the 200-bit reference 6.863022597203201393574917570267148e-28",
    "sha256": "ba5653d806da5eef4d67bf73d755b5a5444b45fa8c33d7dfe3d64913c5e24dcc"
   },
-  "rill-tests/dplyr/test_6.R#dots-refused-selection": {
-   "class": "not-implemented",
-   "reason": "a selection helper forwarded through a caller's `...`: only column names are taken from there yet; refused (phase D's tidyselect)",
-   "sha256": "1935aed3388eb694d6df16dd5ce381e004c884a24e20ce481afbf633a22f3c8b"
-  },
   "rill-tests/errfmt/test_7.R#dots-forward-alias": {
    "class": "not-implemented",
    "reason": "R's Calls: line also lists the closure-in-R builtin a forwarded ... reaches (f -> mean); Rill omits that frame; the header matches R (A1.3: S3 dispatch frames)",
@@ -579,11 +574,6 @@
    "class": "not-implemented",
    "reason": "pretty() of a Date is R's pretty.Date, calendar breaks returned as Dates; refused until fitted rather than answered in days (B)",
    "sha256": "0ed81343f3c5eee83de15549f8f81255440264205bf62d135533386e6b19cfcd"
-  },
-  "rill-tests/dates/test_1.R#date-print-max-refused": {
-   "class": "not-implemented",
-   "reason": "printing Dates beyond max.print: R prints the first max.print dates and counts the rest; refused rather than printed in full (B)",
-   "sha256": "2996540c8d6872687409ea797a598f632f83752147d0657c120ee55508e5fda3"
   },
   "rill-tests/dates/test_1.R#plot-date-refused": {
    "class": "not-implemented",
@@ -950,6 +940,61 @@
    "reason": "phase B: quoted code in mapply()'s MoreArgs that the function uses, evaluated by R in mapply's own frame; refused",
    "sha256": "9824961df5a5e080a409df2f632232bae136237ae338abd227747d9bda0ee902"
   },
+  "rill-tests/attr/test_2.R#empty-index-keeps-attributes": {
+   "class": "not-implemented",
+   "reason": "x[] of a value with the user's own attributes is refused; R keeps them all (B)",
+   "sha256": "14c30b5d5715659b4693dfbecf6992a68bc93b327af5ba2f99469dc3f1a2b8bb"
+  },
+  "rill-tests/attr/test_2.R#c-date-then-user-class": {
+   "class": "not-implemented",
+   "reason": "c() of a Date and a user-classed value is refused; R's error is as.Date.default's, through c.Date (B)",
+   "sha256": "b63fd7ac3d31e845705d4658afb9dbf90135518d2edee4ee39e031ff5c86f22f"
+  },
+  "rill-tests/attr/test_2.R#user-method-any-binding": {
+   "class": "not-implemented",
+   "reason": "the user's method is rev() itself, which Rill refuses for a value with a class of the user's (B)",
+   "sha256": "bc6accb4dbd8ead8e07ff5dac4333e59c61858a3aada689daea278b9d664cde2"
+  },
+  "rill-tests/attr/test_2.R#attr-assign-x-not-first": {
+   "class": "not-implemented",
+   "reason": "attr<- called with another argument before x: R takes the first one as x whatever its name; refused (A1.1's evaluator)",
+   "sha256": "aa573b145d9f79e04860ec69575b8d7043a275264728455a091fe51d13e1644f"
+  },
+  "rill-tests/attr/test_2.R#class-of-r-socket": {
+   "class": "not-implemented",
+   "reason": "the class \"socket\" is R's own (print.socket); setting it by structure() is refused, as other classes of R's are (A1.1's evaluator)",
+   "sha256": "3a0a10e6d2309479643e4effedc3be627c376dd637ff9da7f84010eb23b121b5"
+  },
+  "rill-tests/attr/test_2.R#method-among-data": {
+   "class": "not-implemented",
+   "reason": "a method bound among with()'s data: refused, Rill looks for methods in environments only (A1.1's evaluator)",
+   "sha256": "89adca689c3844f982e2a740435ebb467f904ee6e71278b441df18f55ce96941"
+  },
+  "rill-tests/attr/test_2.R#method-is-a-builtin": {
+   "class": "not-implemented",
+   "reason": "a method that is a builtin given a value with a class of the user's own: refused until sum() takes one (A1.1's evaluator)",
+   "sha256": "d5fac5473554a32ab518f0c8b6c85874fe87f3f53be66de527d21f9236fabbcd"
+  },
+  "rill-tests/s3/test_1.R#nextmethod-from-own-method-skips-groups": {
+   "class": "not-implemented",
+   "reason": "sum.foo's NextMethod() passes Summary.bar over as R does, then sum() of a value with a class of its own is refused (A1.1's evaluator)",
+   "sha256": "d5fac5473554a32ab518f0c8b6c85874fe87f3f53be66de527d21f9236fabbcd"
+  },
+  "rill-tests/s3/test_1.R#group-variable": {
+   "class": "not-implemented",
+   "reason": ".Group in a group's method is refused (A1.1's evaluator)",
+   "sha256": "58f18d5cc3974aabe68e8941b2ac4f330552b32866d8f58b91cc4e32f2d2f55d"
+  },
+  "rill-tests/s3/test_1.R#method-variable": {
+   "class": "not-implemented",
+   "reason": ".Method in a method is refused (A1.1's evaluator)",
+   "sha256": "5bb8c1adaede0f81cbc066389e403c09513fb7b75687ccf5f4c9195671bbee2f"
+  },
+  "rill-tests/attr/test_2.R#attr-assign-later-x": {
+   "class": "not-implemented",
+   "reason": "attr<- called with a later argument named x: R takes the first one as x and this one's value; refused (A1.1's evaluator)",
+   "sha256": "97c2448023360570b8375707b660372715ee9ca2e7b13cc4be03fa071a9151f4"
+  },
   "rill-tests/dates/test_31.R#difftime-as-numeric-bad-unit": {
    "class": "not-implemented",
    "reason": "R's error header names a call in its own code; Rill gives the message alone (clean room, B)",
@@ -1005,11 +1050,6 @@
    "reason": "R's error header names a call in its own code; Rill gives the message alone (clean room, B)",
    "sha256": "d76710e8b3f45d1aee1013fb8d913d115bd8a5fd646ccfa65628f08f485f3b26"
   },
-  "rill-tests/dates/test_31.R#date-abs": {
-   "class": "not-implemented",
-   "reason": "R's error header names a call in its own code; Rill gives the message alone (clean room, B)",
-   "sha256": "c02be949b4cc92bda978e7be97f5ad4b3fb36282dc563fdbe9586aa64727591a"
-  },
   "rill-tests/dates/test_61.R#header-power": {
    "class": "not-implemented",
    "reason": "R's error header names a call in its own code; Rill gives the message alone (clean room, B)",
@@ -1029,11 +1069,6 @@
    "class": "not-implemented",
    "reason": "R's error header names a call in its own code; Rill gives the message alone (clean room, B)",
    "sha256": "7468bc9402f96343b17d7284bad8dcfb45b9c257fb3b5ab300764358812073cc"
-  },
-  "rill-tests/dates/test_61.R#header-sqrt": {
-   "class": "not-implemented",
-   "reason": "R's error header names a call in its own code; Rill gives the message alone (clean room, B)",
-   "sha256": "0a93f0c10020eb7d8a79088a75e425fc7cce289e775607c466f6ef5730b1cf53"
   },
   "rill-tests/dates/test_61.R#header-units-assign": {
    "class": "not-implemented",
@@ -1089,61 +1124,6 @@
    "class": "not-implemented",
    "reason": "R's error header names a call in its own code; Rill gives the message alone (clean room, B)",
    "sha256": "3284fd7da09e558d08ec4061b0fb0e9fe83aeadf4cc13807e739abf21e314b34"
-  },
-  "rill-tests/attr/test_2.R#empty-index-keeps-attributes": {
-   "class": "not-implemented",
-   "reason": "x[] of a value with the user's own attributes is refused; R keeps them all (B)",
-   "sha256": "14c30b5d5715659b4693dfbecf6992a68bc93b327af5ba2f99469dc3f1a2b8bb"
-  },
-  "rill-tests/attr/test_2.R#c-date-then-user-class": {
-   "class": "not-implemented",
-   "reason": "c() of a Date and a user-classed value is refused; R's error is as.Date.default's, through c.Date (B)",
-   "sha256": "b63fd7ac3d31e845705d4658afb9dbf90135518d2edee4ee39e031ff5c86f22f"
-  },
-  "rill-tests/attr/test_2.R#user-method-any-binding": {
-   "class": "not-implemented",
-   "reason": "the user's method is rev() itself, which Rill refuses for a value with a class of the user's (B)",
-   "sha256": "bc6accb4dbd8ead8e07ff5dac4333e59c61858a3aada689daea278b9d664cde2"
-  },
-  "rill-tests/attr/test_2.R#attr-assign-x-not-first": {
-   "class": "not-implemented",
-   "reason": "attr<- called with another argument before x: R takes the first one as x whatever its name; refused (A1.1's evaluator)",
-   "sha256": "aa573b145d9f79e04860ec69575b8d7043a275264728455a091fe51d13e1644f"
-  },
-  "rill-tests/attr/test_2.R#class-of-r-socket": {
-   "class": "not-implemented",
-   "reason": "the class \"socket\" is R's own (print.socket); setting it by structure() is refused, as other classes of R's are (A1.1's evaluator)",
-   "sha256": "3a0a10e6d2309479643e4effedc3be627c376dd637ff9da7f84010eb23b121b5"
-  },
-  "rill-tests/attr/test_2.R#method-among-data": {
-   "class": "not-implemented",
-   "reason": "a method bound among with()'s data: refused, Rill looks for methods in environments only (A1.1's evaluator)",
-   "sha256": "89adca689c3844f982e2a740435ebb467f904ee6e71278b441df18f55ce96941"
-  },
-  "rill-tests/attr/test_2.R#method-is-a-builtin": {
-   "class": "not-implemented",
-   "reason": "a method that is a builtin given a value with a class of the user's own: refused until sum() takes one (A1.1's evaluator)",
-   "sha256": "d5fac5473554a32ab518f0c8b6c85874fe87f3f53be66de527d21f9236fabbcd"
-  },
-  "rill-tests/s3/test_1.R#nextmethod-from-own-method-skips-groups": {
-   "class": "not-implemented",
-   "reason": "sum.foo's NextMethod() passes Summary.bar over as R does, then sum() of a value with a class of its own is refused (A1.1's evaluator)",
-   "sha256": "d5fac5473554a32ab518f0c8b6c85874fe87f3f53be66de527d21f9236fabbcd"
-  },
-  "rill-tests/s3/test_1.R#group-variable": {
-   "class": "not-implemented",
-   "reason": ".Group in a group's method is refused (A1.1's evaluator)",
-   "sha256": "58f18d5cc3974aabe68e8941b2ac4f330552b32866d8f58b91cc4e32f2d2f55d"
-  },
-  "rill-tests/s3/test_1.R#method-variable": {
-   "class": "not-implemented",
-   "reason": ".Method in a method is refused (A1.1's evaluator)",
-   "sha256": "5bb8c1adaede0f81cbc066389e403c09513fb7b75687ccf5f4c9195671bbee2f"
-  },
-  "rill-tests/attr/test_2.R#attr-assign-later-x": {
-   "class": "not-implemented",
-   "reason": "attr<- called with a later argument named x: R takes the first one as x and this one's value; refused (A1.1's evaluator)",
-   "sha256": "97c2448023360570b8375707b660372715ee9ca2e7b13cc4be03fa071a9151f4"
   }
  },
  "format": 1

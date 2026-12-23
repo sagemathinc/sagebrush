@@ -494,9 +494,9 @@ def _round_like(name, default, one):
         _factor_round(x, call, name, d)
         x = _values(x, call, name, arg_expr=False)
         if d is not None:
+            # (where digits is the longer its attributes are the result's, a table's or time difference's class too:
+            # round(1.235, table(c("a", "b"))) is a table, R 4.5.3)
             d = _digits(d, call)
-            if d.attrs and "class" in d.attrs:
-                d = RVector(d.type, d.data)
         nd = 1 if d is None else len(d.data)
         n = 0 if not x.data else max(len(x.data), nd)
         temporaries = _copy(x) + ([] if d is None else _copy(d)) + [(nd, "integer")]

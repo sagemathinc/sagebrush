@@ -820,9 +820,9 @@ def _pick(df, i, j, drop, call):
     picked_names = [names[c] for c in cs]
     keep = j is MISSING and i is not MISSING
     out = make_df(picked, picked_names if keep else make_unique(picked_names), new_rn)
-    kept = {k: v for k, v in df.attrs.items() if keep and k in ("terms", "na.action", "out.attrs")}
-    if i is not MISSING:
-        # (rows of a model frame are one, with its terms, unless columns are selected too: R 4.5.3)
+    kept = {k: v for k, v in df.attrs.items() if j is MISSING and k in ("terms", "na.action") or keep and k == "out.attrs"}
+    if kept or i is not MISSING:
+        # (rows of a model frame, m[, ] too, are one, with its terms, unless columns are selected: R 4.5.3)
         out.attrs = {"names": out.attrs["names"], **kept, "row.names": new_rn, "class": out.attrs["class"]}
     return out
 

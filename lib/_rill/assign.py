@@ -27,7 +27,7 @@ import math
 
 from . import mem
 from .access import _positions, names_or_1d
-from .eval import PLAIN, NotSupported, RError
+from .eval import PLAIN, NotSupported, RError, plain_error
 from .values import MISSING, NULL, Lang, REnv, RList, RVector, Sym, has_class, sym
 
 ORDER = ("logical", "integer", "double", "complex", "character", "list")
@@ -322,14 +322,16 @@ def _raise(err):
 
 def subassign2(sess, call, args):
     """`[[<-`(x, i, value): one element."""
-    if len(args) != 3:
+    if len(args) not in (2, 3):
         raise NotSupported("[[<- with these arguments")
+    if (len(args) == 2 or args[1][1] is MISSING) and not isinstance(args[0][1], REnv):
+        raise plain_error("missing subscript")
+    if len(args) == 2:
+        raise NotSupported("[[<- with no subscript")
     if isinstance(args[0][1], REnv):
         from .envs import env_subassign2
         return env_subassign2(sess, args[0][1], args[1][1], args[2][1], call)
     i, value = args[1][1], args[2][1]
-    if i is MISSING:
-        raise NotSupported("[[<- with no subscript")
     if args[0][1] is NULL or isinstance(args[0][1], RList):
         from .listassign import _list_assign2
         return _list_assign2(sess, call, args[0][1], i, value)

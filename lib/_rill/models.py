@@ -133,7 +133,8 @@ def _eval_variable(sess, expr, columns):
 def model_frame(sess, call, args):
     """model.frame(formula, data = NULL, na.action): see the module's docstring."""
     from .formula import is_formula, terms_formula
-    from .frames import _auto_rows, is_df, make_df, nrow_of
+    from .frames import _auto_rows, is_df, make_df, make_unique, nrow_of
+    from .lists import names_of
     formula, data, action = MISSING, NULL, "na.omit"
     for name, v in args:
         if name == "formula":
@@ -188,10 +189,15 @@ def model_frame(sess, call, args):
     # (the rows kept, a flag each; the columns, the row names and the dropped rows' positions and names, each at
     # most n; the frame's and the terms' attribute lists)
     k = len(values)
-    with mem.reserve(n, "logical", *[(n, v.type) for v in values], (2 * n, "integer"), (2 * n, "character"),
+    with mem.reserve(n, "logical", *[(n, v.type) for v in values], (2 * n, "integer"), (5 * n, "character"),
                      (2 * k + 16, "list")):
         # (the frame's own row names, 1..n, built within the reservation)
-        rows = data.attrs["row.names"] if data_rows else _auto_rows(n)
+        own = names_of(values[0]) if data is NULL and values and t.attrs["response"].data[0] else None
+        if own is not None:
+            # (without data, a response's names are the rows', R 4.5.3)
+            rows = RVector("character", make_unique(["NA" if s is None else s for s in own.data]))
+        else:
+            rows = data.attrs["row.names"] if data_rows else _auto_rows(n)
         keep = [True] * n
         if kind is not None:
             for v in values:

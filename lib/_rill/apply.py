@@ -1,5 +1,6 @@
 """Apply-family calls over R values, with callbacks evaluated by the trampoline."""
 
+import itertools
 import math
 
 from . import fmt, mem
@@ -251,10 +252,13 @@ def _target(sess, value, call, expr=MISSING, callback=None):
                 target = yield target
             if isinstance(target, (RClosure, RBuiltin)):
                 return target
-            if owner is None:
+            if owner is None or target is None:
                 break
             frame = owner.parent
         target = sess.attached_function(name)
+        while isinstance(target, _Promise):
+            yield target
+            target = sess.attached_function(name)
         if target is not None:
             return target
         if name != "ifelse" and name not in sess.builtins:
@@ -454,10 +458,14 @@ def _na_tag_target(sess, target, frame, what):
             if isinstance(bound, (RClosure, RBuiltin)):
                 resolved = bound
                 break
-            if owner is None:
+            if owner is None or bound is None:
                 break
             frame = owner.parent
-        target = resolved or sess.attached_function(name) or RBuiltin(name)
+        attached = None if resolved else sess.attached_function(name)
+        while isinstance(attached, _Promise):
+            yield attached
+            attached = sess.attached_function(name)
+        target = resolved or attached or RBuiltin(name)
     if isinstance(target, RBuiltin) and target.name not in _NA_TAG_BUILTINS:
         raise NotSupported("%s with an argument named NA to %s()" % (what, target.name))
     return True
@@ -779,7 +787,7 @@ def _reduce(sess, call, vals, callback):
 def Reduce(sess, call, args):
     # (an error forcing an argument is under Reduce's call, R 4.5.3: Reduce(sum, stop("x")) is "Error in
     # Reduce(sum, stop("x")) : x")
-    callback = Callback(None, frame_call=call)
+    callback = Callback(None, frame_call=call, depth=1)
     callback.steps = _reduce(sess, call, dict(args), callback)
     return callback
 
@@ -797,36 +805,57 @@ def _filter(sess, call, vals, callback):
         # (its error is under the call Filter's lapply() makes, R 4.5.3)
         callback.frame_call, callback.frame_names = PLAIN, _own_frames(call, "unlist", "lapply")
     with mem.reserve(len(values), kind, (len(values), "character") if names is not None else (0, "list")):
-        from .access import _to
-        flags, types = [], set()
+        results = []
         for i in range(len(values)):
-            keep = yield _invoke(target, [(None, _element(values, i))], written=FUN_ARGS)
-            if keep is NULL:
-                continue
-            if not isinstance(keep, RVector) or keep.type == "complex" or keep.attrs and not set(keep.attrs) <= {"names", "dim", "dimnames"}:
-                raise NotSupported("Filter() with a function that returns this kind of value")
-            types.add(keep.type == "character")
-            flags.extend(keep.data if keep.type == "logical" else _to(keep, "logical", call, sess))
-        if len(types) > 1:
-            raise NotSupported("Filter() with a function that returns strings and other values")
+            results.append((yield _invoke(target, [(None, _element(values, i))], written=FUN_ARGS)))
+        flags = _flags(sess, results, call)
         # (the results as one logical vector, whose TRUEs are positions: one of two values shifts those after it, and
         # one past the end is NULL or NA, R 4.5.3)
-        at = [i for i, e in enumerate(flags) if e]
-        n = len(values)
-        from .frames import is_df
-        if is_df(x):
-            # (x[these], a data frame, R 4.5.3)
-            if at and at[-1] >= n:
-                raise NotSupported("Filter() with a function that returns several values, on a data frame")
-            from .dfops import picked
-            return picked(x, at)
-        selected = [values.data[i] if i < n else NULL if isinstance(values, RList) else None for i in at]
-        attrs = _names(chr_([names.data[i] if i < n else None for i in at]) if names is not None else None)
-        return RList(selected, attrs) if isinstance(values, RList) else RVector(kind, selected, attrs)
+        n, m = len(values), sum(map(len, flags))
+        with mem.reserve(m, kind, (m, "integer"), (m, "list"), (0 if names is None else m, "character")):
+            at = [i for i, e in enumerate(itertools.chain.from_iterable(flags)) if e]
+            from .frames import is_df
+            if is_df(x):
+                # (x[these], a data frame, R 4.5.3)
+                if at and at[-1] >= n:
+                    raise NotSupported("Filter() with a function that returns several values, on a data frame")
+                from .dfops import picked
+                return picked(x, at)
+            selected = [values.data[i] if i < n else NULL if isinstance(values, RList) else None for i in at]
+            attrs = _names(chr_([names.data[i] if i < n else None for i in at]) if names is not None else None)
+            return RList(selected, attrs) if isinstance(values, RList) else RVector(kind, selected, attrs)
+
+
+def _flags(sess, results, call):
+    """Filter()'s logical vector, in parts, of what its function returned, as as.logical(unlist(results)) gives it
+    (R 4.5.3): values of several types take their common type first (1 beside "TRUE" is "1", so NA), factors alone
+    are their labels, else their codes."""
+    results = [v for v in results if v is not NULL]
+    if all(isinstance(v, RVector) and v.type == "logical" for v in results):
+        return [v.data for v in results]
+    if any(isinstance(v, (Lang, Sym, RClosure, RBuiltin, REnv)) for v in results):
+        raise RError("'list' object cannot be coerced to type 'logical'", call)
+    from .access import as_logical
+    from .factors import is_factor, labels_of
+    from .lists import unlist_
+    coded = [is_factor(v) for v in results]
+    if any(coded) and any(isinstance(v, RList) for v in results):
+        raise NotSupported("Filter() with a function that returns factors and lists")
+    if all(coded):
+        # (one level given twice, or levels, are matched by their text)
+        with mem.reserve(sum(map(len, results)), "list"):
+            parts = [chr_(labels_of(v)) for v in results]
+    else:
+        parts = [RVector(v.type, v.data) if isinstance(v, RVector) else v for v in results]
+    v = unlist_(sess, None, [("x", RList(parts)), ("use.names", lgl([False]))])
+    if isinstance(v, RVector) and v.type == "complex":
+        return [[z is not None and z == z and z != 0 for z in v.data]]
+    return [] if v is NULL else [as_logical(sess, PLAIN, [("x", v)]).data]
 
 
 def Filter(sess, call, args):
-    callback = Callback(None)
+    # (Filter, unlist and lapply, R 4.5.3)
+    callback = Callback(None, depth=3)
     callback.steps = _filter(sess, call, dict(args), callback)
     return callback
 
@@ -904,9 +933,10 @@ def apply(sess, call, args):
 
 def ifelse(sess, call):
     from .base import coerce_elt
+    from .callfns import supplied
     sig = Closure("test", "yes", "no")
     args = sess._expand_dots(call.args)
-    plan = match(Lang(call.fn, args), sig, "ifelse")
+    args, plan = supplied(args, match(Lang(call.fn, args), sig, "ifelse"))
     vals = {formal: value for (_, value), formal in zip(args, plan)}
     if vals.get("test", MISSING) is MISSING:
         raise RError('argument "test" is missing, with no default', call)
@@ -938,8 +968,10 @@ def ifelse(sess, call):
                 # (R repeats the branch, which warns, then finds nothing to put there, R 4.5.3)
                 from .dates import _bare
                 sess.warn("'x' is NULL so the result will be NULL", None)
-                raise _bare("replacement has length zero")
-            if not isinstance(value, (RVector, RList)):
+                if which or not isinstance(used.get(True), RList):
+                    raise _bare("replacement has length zero")
+                # (a list so far: its elements removed, R 4.5.3)
+            elif not isinstance(value, (RVector, RList)):
                 raise NotSupported("ifelse with a non-atomic branch")
             used[which] = value
         if any(isinstance(v, RList) for v in used.values()):

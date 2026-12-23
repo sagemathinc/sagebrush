@@ -11,7 +11,7 @@ import math
 import re
 
 from . import fmt, mem, seqrep, strings
-from .eval import PLAIN, NotSupported, RError, Shortened, method_call, plain_call, plain_error
+from .eval import PLAIN, Callback, LazyArg, NotSupported, RError, Shortened, method_call, plain_call, plain_error
 from .values import NULL, Lang, RList, RVector, chr_, dbl, has_class, sym
 
 EPOCH = datetime.date(1970, 1, 1)
@@ -76,7 +76,8 @@ def elements(x):
     """as.list() of a Date or time difference: each element of its class and unit, the names on the list (R 4.5.3)."""
     kept = {k: v for k, v in x.attrs.items() if k in ("class", "units")}
     names = one_extent_names(x)
-    with mem.reserve(len(x.data), "list", (len(x.data), "list")):
+    # (each element a vector of its own, with its data and attributes)
+    with mem.reserve(len(x.data), x.type, (len(x.data), "list"), extra_bytes=512 * len(x.data)):
         return RList([RVector(x.type, [e], dict(kept)) for e in x.data], {"names": names} if names is not None else None)
 
 
@@ -556,6 +557,25 @@ def calendar_name(sess, call, args):
     return _formatted(x, (code,))
 
 
+def print_prefix(sess, x, opts, limit, quote):
+    """print() of more dates or time differences than max.print: the first of them, then how many are left out."""
+    from .base import OMITTED, _print_prefix
+    names = one_extent_names(x)
+    if not _is_date(x):
+        sess.write_out("Time differences in " + x.attrs["units"].data[0] + "\n")
+        _print_prefix(sess, _unclassed(x), opts, limit)
+        return
+    if limit:
+        with mem.reserve(limit, x.type, (0 if names is None else limit, "character")):
+            attrs = {"class": x.attrs["class"]}
+            if names is not None:
+                attrs["names"] = RVector("character", names.data[:limit])
+            print_value(RVector(x.type, x.data[:limit], attrs), sess.write_out, opts, quote)
+    else:
+        sess.write_out("character(0)\n" if names is None else "named character(0)\n")
+    sess.write_out(OMITTED % (len(x.data) - limit))
+
+
 def print_value(x, write, opts, quote=True):
     from .base import _print_reservation
     if _is_date(x):
@@ -1015,6 +1035,10 @@ def as_difftime(sess, call, args):
         raise error("'tim' is not character or numeric")
     if cls not in ([], ["AsIs"], ["table"]):
         raise NotSupported("as.difftime() of a value of this class")
+    if isinstance(u, LazyArg):
+        def steps():
+            return as_difftime(sess, call, [("tim", x), ("units", (yield u.expr))])
+        return Callback(steps(), frame_call=call)
     unit = "auto" if u is None else _checked_unit(u)
     if unit == "auto":
         raise error("need explicit units for numeric conversion")
@@ -1179,7 +1203,8 @@ def summary(sess, call, args, which):
     if date and which in ("max", "min"):
         return extreme(sess, call, args, which)
     if date or which not in ("sum", "max", "min", "range"):
-        raise math_error(which, call, data[0][1])
+        # (under a call of Summary's own, not shown)
+        raise _bare(math_error(which, call, data[0][1]).message)
     if not all(has_class(v, "difftime") for _, v in data):
         # (a plain number, and NULL, too: max(d, 40) for a time difference d)
         raise _bare("comparison of these types is not implemented")
@@ -1210,9 +1235,14 @@ def summary(sess, call, args, which):
 
 
 def math_error(name, call, x):
-    """R's error for a function Math.Date or Math.difftime doesn't take."""
-    return _bare(("%s not defined for \"Date\" objects" if _is_date(x) else
-                  "'%s' not defined for \"difftime\" objects") % name)
+    """R's error for a function Math.Date or Math.difftime doesn't take, under the method's call with the arguments as
+    written (R 4.5.3: cumsum(z = as.Date(0)) is 'cumsum not defined for "Date" objects' in Math.Date(z = as.Date(0)))."""
+    date = _is_date(x)
+    method = "Math.Date" if date else "Math.difftime"
+    err = RError(("%s not defined for \"Date\" objects" if date else "'%s' not defined for \"difftime\" objects") % name,
+                 method_call(call, method))
+    err.frames = [method]
+    return err
 
 
 def _numbers(x, unit):

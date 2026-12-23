@@ -54,9 +54,9 @@ def _eval_error(message):
     return err
 
 
-def _closure_frames(calls):
+def _closure_frames(sess, calls):
     """The frames R adds for the calls whose arguments were being evaluated, outermost first: a primitive adds
-    none, a generic its own name (its argument is forced where it dispatches); any other closure is refused."""
+    none, a generic or another closure its own name (its argument is forced where it dispatches)."""
     from .base import METHODS
     out = []
     for c in calls:
@@ -66,9 +66,9 @@ def _closure_frames(calls):
         name = getattr(c.fn, "name", None)
         if name in PRIMITIVES:
             continue
-        if name not in METHODS:
+        if name not in METHODS and not sess._r_closure(name):
             raise NotSupported("an error or warning inside with() while %s()'s arguments are evaluated" % name)
-        out.append(METHODS[name][0])
+        out.append(METHODS[name][0] if name in METHODS else name)
     return out
 
 
@@ -77,22 +77,23 @@ def _pending(sess, base):
     return [c for konts in sess.stacks[base:] for c in pending_calls(konts)]
 
 
-def warning_call(sess):
+def warning_call(sess, scopes=None):
     """The call R names for a warning raised inside with() without a call of its own: the innermost closure whose
     argument is being evaluated, else eval's; None where a builtin forces its own formal, whose warnings are named
     as outside with() (Session._context_call)."""
     from .base import METHODS
-    for c in reversed(_pending(sess, sess.scopes[-1][1])):
+    scopes = scopes or sess.scopes
+    for c in reversed(_pending(sess, scopes[-1][1])):
         if isinstance(c, Forcing):
             return None
         name = getattr(c.fn, "name", None)
         if name in PRIMITIVES:
             continue
-        if name not in METHODS:
+        if name not in METHODS and not sess._r_closure(name):
             raise NotSupported("a warning inside with() while %s()'s arguments are evaluated" % name)
         # (a copy: the generic's own call, which its method's renaming of its warnings doesn't reach)
         return Lang(c.fn, c.args)
-    scope = sess.scopes[-1][0]
+    scope = scopes[-1][0]
     # (subset()'s scopes name their own eval() call: subset.py)
     own = getattr(scope, "eval_call", None)
     if own is not None:
@@ -227,7 +228,10 @@ def with_(sess, call, args):
             err.frames = FRAMES
             raise err
         except RError as err:
-            frames = list(FRAMES) + _closure_frames(getattr(err, "pending", None) or ())
+            if err.outside and err.call is None and err.message.startswith("object '"):
+                raise
+            pending = getattr(err, "pending", None) or ()
+            frames = list(FRAMES) + _closure_frames(sess, pending)
             if err.call is None:
                 if not err.message.startswith("object '"):
                     raise NotSupported("this error inside with()")
@@ -236,7 +240,9 @@ def with_(sess, call, args):
                 # (Rill leaves frames unset where R's only frame is the call's function: a closure is one, a
                 # primitive none, and a function that isn't found none)
                 name = getattr(err.call.fn, "name", None)
-                if name not in PRIMITIVES and not err.message.startswith("could not find function"):
+                if name not in PRIMITIVES and not err.message.startswith("could not find function") and not any(
+                        c is err.call or getattr(c, "written", None) is err.call for c in pending):
+                    # (a stop() in an argument is under the call it is the argument of, pending already)
                     frames.append(name)
             frames += list(err.frames or ())
             from . import _calls_line

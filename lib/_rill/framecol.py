@@ -189,7 +189,7 @@ def _str_lines(sess, x):
         if not isinstance(c, RList):
             out.append(line)
             continue
-        out.append(line[:line.rindex(": logi")] + ":List of %d" % len(c.data))
+        out.append(line[:line.rindex(": logi")] + (":List of %d" % len(c.data) if c.data else ": list()"))
         if len(c.data) > 99 or any(isinstance(e, RList) or isinstance(e, RVector) and e.attrs or
                                    not isinstance(e, RVector) and e is not NULL for e in c.data):
             raise NotSupported("str() of this list column")
@@ -237,6 +237,9 @@ def _rows(sess, f, e, x, rest):
         if isinstance(r, RVector) and not r.data:
             raise NotSupported("no rows of a data frame with a list column")
         return back(r)
+    if "row.names" not in r.attrs:
+        # (a single row with drop = TRUE: the list of its values, a list column's a list of one, R 4.5.3)
+        return RList([back(c) for c in r.data], r.attrs)
     if nrow_of(r):
         cols = [back(c) for c in r.data]
     else:

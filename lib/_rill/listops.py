@@ -18,7 +18,7 @@ Where R's error names a call inside its own code, the error here names none ("Er
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import NULL, Lang, RBuiltin, RClosure, RList, RVector, ShownCall, Sym, cplx_parts, has_class
+from .values import GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, RList, RVector, ShownCall, Sym, cplx_parts, has_class
 
 # (an element's text made from its parts: refused past this many, a list shared many times over deparses to more)
 _PARTS = 100000
@@ -45,36 +45,94 @@ def _names(x):
 
 def _deparsed(v, budget):
     """v as deparsed inside a list element's text: an integer range as a:b, integers without L, NA of every type as NA,
-    a string quoted."""
+    a string quoted, attributes but names ignored.  A line of more than 500 bytes ends before the next element, or
+    before a vector's ")"; a list's elements then go on one level deeper, 4 spaces each up to the fourth level, then 2,
+    a vector's at the level it is in (R 4.5.3).  By an explicit stack: a list may be nested thousands deep."""
     from . import fmt
-    if v is NULL:
-        return "NULL"
-    if isinstance(v, Sym):
-        return fmt.deparse_symbol(v.name)
-    if not isinstance(v, (RVector, RList)) or not _plain(v):
-        raise _Keep
-    n = len(v.data)
-    budget[0] -= n + 1
-    if budget[0] < 0:
-        raise _Keep
-    names = _names(v)
-    if isinstance(v, RList):
-        parts, head = [_deparsed(e, budget) for e in v.data], "list("
-    else:
-        if not n:
-            return {"double": "numeric"}.get(v.type, v.type) + "(0)"
-        if v.type == "integer" and n > 1 and None not in v.data:
-            step = v.data[1] - v.data[0]
-            if step in (1, -1) and all(b - a == step for a, b in zip(v.data, v.data[1:])):
-                return "%d:%d" % (v.data[0], v.data[-1])
-        parts, head = [_quoted(e, v.type) for e in v.data], "c("
-        if n == 1 and names is None:
-            return parts[0]
-    if names is not None:
-        if None in names.data:
+    out, width, level = [], 0, 0
+
+    def put(s):
+        nonlocal width
+        out.append(s)
+        width += len(s) if s.isascii() else len(s.encode("utf-8", "surrogatepass"))
+
+    def newline():
+        nonlocal width
+        width = 4 * min(level, 4) + 2 * max(level - 4, 0)
+        out.append("\n" + " " * width)
+
+    # (each entry: a value, or [list, its next element, whether a line ended in it])
+    stack = [v]
+    while stack:
+        v = stack.pop()
+        if isinstance(v, list):
+            x, i, broken = v
+            if i == len(x.data):
+                put(")")
+                level -= broken
+                continue
+            if i:
+                put(", ")
+            if width > _LINE:
+                level += not broken
+                broken = True
+                newline()
+            nm = _tag(x, i, fmt)
+            if nm:
+                put(nm)
+            stack += [x, i + 1, broken], x.data[i]
+        elif v is NULL:
+            put("NULL")
+        elif isinstance(v, Sym):
+            put(fmt.deparse_symbol(v.name))
+        elif isinstance(v, RList) and _plain(v):
+            budget[0] -= len(v.data) + 1
+            if budget[0] < 0:
+                raise _Keep
+            put("list(")
+            stack.append([v, 0, False])
+        elif isinstance(v, RVector):
+            n = len(v.data)
+            budget[0] -= n + 1
+            if budget[0] < 0:
+                raise _Keep
+            if not n:
+                put({"double": "numeric"}.get(v.type, v.type) + "(0)")
+                continue
+            if v.type == "integer" and n > 1 and None not in v.data:
+                step = v.data[1] - v.data[0]
+                if step in (1, -1) and all(b - a == step for a, b in zip(v.data, v.data[1:])):
+                    put("%d:%d" % (v.data[0], v.data[-1]))
+                    continue
+            if n == 1 and _names(v) is None:
+                put(_quoted(v.data[0], v.type))
+                continue
+            put("c(")
+            for i, e in enumerate(v.data):
+                if i:
+                    put(", ")
+                    if width > _LINE:
+                        newline()
+                put(_tag(v, i, fmt) + _quoted(e, v.type))
+            if width > _LINE:
+                newline()
+            put(")")
+        else:
             raise _Keep
-        parts = ["%s = %s" % (fmt.deparse_symbol(nm), p) if nm else p for nm, p in zip(names.data, parts)]
-    return head + ", ".join(parts) + ")"
+    return "".join(out)
+
+
+_LINE = 500
+
+
+def _tag(v, i, fmt):
+    names = _names(v)
+    if names is None:
+        return ""
+    nm = names.data[i]
+    if nm is None:
+        raise _Keep
+    return fmt.deparse_symbol(nm) + " = " if nm else ""
 
 
 def _quoted(e, t):
@@ -93,18 +151,16 @@ def _single(e, t):
 
 
 def element_text(v, budget):
-    """The text of one list element: a single value's own (NA_character_ stays NA), a class or dim ignored."""
+    """The text of one list element: a single value's own (NA_character_ stays NA; a string's with a name too, R 4.5.3:
+    as.character(list(c(a = "x"), c(a = 1))) is "x" "c(a = 1)"), a class or dim ignored."""
     from . import fmt
-    if isinstance(v, RVector) and v.attrs:
-        names = _names(v)
-        v = RVector(v.type, v.data, {"names": names} if names is not None else None)
-    if isinstance(v, RVector) and len(v.data) == 1 and not v.attrs:
+    if isinstance(v, RVector) and len(v.data) == 1 and (v.type == "character" or _names(v) is None):
         e = v.data[0]
         return e if v.type == "character" else "NA" if e is None else _single(e, v.type)
     if isinstance(v, Sym):
         return v.name
     if isinstance(v, Lang) and v.attrs is None:
-        lines = fmt.deparse_lines(v)
+        lines = fmt.deparse_lines(v, cutoff=_LINE)
         if len(lines) == 1:
             return lines[0]
     return _deparsed(v, budget)
@@ -113,7 +169,7 @@ def element_text(v, budget):
 def text_of(x, names=False):
     """List x as a character vector, as as.character() gives it (with names, x's names kept)."""
     n = len(x.data)
-    with mem.reserve(n, "character"):
+    with mem.reserve(n, "character", extra_bytes=_room(x, True) if any(len(getattr(v, "data", "")) != 1 for v in x.data) else 0):
         budget = [_PARTS + n]
         out = RVector("character", [element_text(v, budget) for v in x.data])
         if names and _names(x) is not None:
@@ -230,7 +286,14 @@ def _compare(sess, name, f, e, args):
         raise _Keep
     m, n = len(a.data), len(b.data)
     if not m or not n:
-        return RVector("logical", [])
+        if isinstance(other, RList):
+            return RVector("logical", [])
+        # (no values, with the attributes a vector of the list's length would give: list(1, 2) == matrix(numeric(), 2, 0)
+        # has the matrix's dim, R 4.5.3)
+        x = a if other is b else b
+        with mem.reserve(len(x.data), "logical"):
+            v = RVector("logical", [None] * len(x.data), {"names": _names(x)} if _names(x) is not None else None)
+            return f(sess, e, [(k, v if o is x else o) for k, o in args])
     uneven = max(m, n) % min(m, n)
     longer = "longer object length is not a multiple of shorter object length"
     if isinstance(other, RList):
@@ -332,34 +395,37 @@ def _sprintf(sess, name, f, e, args):
         return RVector("character", [])
     if any(max(lens) % k for k in lens):
         raise _error("arguments cannot be recycled to the same length", e, "sprintf")
-    uses = [set() for _ in vals]
-    for s in fmt_v.data:
+    # (a list is converted, as a whole, where the first format uses it first; a later format can't, R 4.5.3:
+    # sprintf(c("%s", "x"), list("a", "b")) is "a" "x", sprintf(c("x", "%s"), list("a", "b")) an error)
+    uses = [None] * len(vals)
+    for j, s in enumerate(fmt_v.data):
         if s is None:
             continue
         for p in _sprintf_parse(s, len(vals), e)[0]:
             if isinstance(p, tuple):
                 spec, k, star = p
-                uses[k].add(spec.group("conv"))
-                if star is not None:
-                    uses[star].add("*")
+                if star is not None and uses[star] is None:
+                    uses[star] = "" if j else "*"
+                if uses[k] is None:
+                    uses[k] = "" if j else spec.group("conv")
             elif not isinstance(p, str):
                 raise _Keep
     out, i = [], 0
     for k, v in args:
         if k != "fmt":
             if isinstance(v, RList):
-                if uses[i] <= {"s"}:
+                if uses[i] in (None, "s"):
                     v = text_of(v)
-                elif uses[i] <= set("feEgGaA"):
+                elif uses[i] == "*":
+                    raise _error("argument for '*' conversion specification must be a number", e, "sprintf")
+                elif uses[i] and uses[i] in "feEgGaA":
                     try:
                         v = numbers_of(sess, v, "double", e)
                     except RError as err:
                         err.frames = ["sprintf"]
                         raise
-                elif uses[i] <= set("dixXo") and sum(1 for u in uses if u) == 1:
-                    raise _error("unsupported type", e, "sprintf")
                 else:
-                    raise _Keep
+                    raise _error("unsupported type", e, "sprintf")
             i += 1
         out.append((k, v))
     return f(sess, e, out)
@@ -387,8 +453,9 @@ def format_list(sess, f, e, x, extra):
                 out.append("")
             elif isinstance(v, RVector):
                 s = f(sess, e, [("x", RVector(v.type, v.data))] + extra)
-                # (numbers trimmed, strings as wide as each other: "1.5, 2.0, 100.0" but "a , bb")
-                out.append(", ".join("NA" if t is None else t if v.type == "character" else t.strip() for t in s.data))
+                # (numbers trimmed, a complex's two parts each, strings as wide as each other: "1.5, 2.0, 100.0",
+                # "1+1i, 200+300i" but "a , bb")
+                out.append(", ".join("NA" if t is None else t if v.type == "character" else t.replace(" ", "") for t in s.data))
             else:
                 raise NotSupported("format() of a list holding this value")
         return RVector("character", out, {"names": _names(x)} if _names(x) is not None else None)
@@ -511,9 +578,18 @@ def _order(sess, name, f, e, args):
 
 
 def _factor(sess, name, f, e, args):
-    if len(args) != 1 or len(args[0][1].data) < 2 or all(_is_na(v) for v in args[0][1].data):
+    """factor() of a list by its elements' text; without levels =, it sorts the distinct ones, which R 4.5.3 does for
+    one of them alone: factor(list(1, 1)) has the level "1", factor(list(1, 2)) is an error."""
+    given = dict(args)
+    x = given.get("x")
+    if not isinstance(x, RList) or any(isinstance(v, RList) for k, v in args if k != "x") or "exclude" in given:
         raise _Keep
-    raise _own("unimplemented type 'list' in 'orderVector1'\n")
+    text = text_of(x, True)
+    if "levels" not in given:
+        if len(_distinct(x).data) > 1:
+            raise _own("unimplemented type 'list' in 'orderVector1'\n")
+        args = args + [("levels", RVector("character", [t for t in text.data[:1] if t is not None]))]
+    return f(sess, e, [(k, text if v is x else v) for k, v in args])
 
 
 def _diff(sess, name, f, e, args):
@@ -616,31 +692,78 @@ def _c(sess, name, f, e, args):
     return join(args)
 
 
+def _nodes(v, budget):
+    """v and every value in it, attributes too, in one order for values with one structure; by an explicit stack of
+    iterators (a list may be nested thousands deep)."""
+    stack = [iter((v,))]
+    while stack:
+        v = next(stack[-1], None)
+        if v is None:
+            stack.pop()
+            continue
+        budget[0] -= 1 + (len(v.data) if isinstance(v, (RVector, RList)) else 0)
+        if budget[0] < 0:
+            raise _Keep
+        yield v
+        if isinstance(v, RList):
+            stack.append(iter(v.data))
+        elif isinstance(v, Lang):
+            stack.append(a for _, a in v.args)
+            stack.append(iter((v.fn,)))
+        if isinstance(v, (RVector, RList, Lang)) and v.attrs:
+            stack.append(iter([v.attrs[k] for k in _attrs(v)]))
+
+
+def _attrs(v):
+    """v's attributes, sorted (but the mark of automatic row names, equal to 1:n, R 4.5.3)."""
+    return sorted(k for k in v.attrs or () if k != "automatic")
+
+
+def _room(x, text=False):
+    """Bytes for the values in list x, one by one, and (text) their strings quoted and joined."""
+    room = 0
+    for v in _nodes(x, [_PARTS + 10 * len(x.data)]):
+        room += 256
+        if isinstance(v, RVector):
+            room += len(v.data) * mem.ELEMENT_BYTES["character"]
+            if text and v.type == "character":
+                room += sum(8 * len(e) for e in v.data if e is not None)
+    return room
+
+
 def _key(v, budget):
     """A hashable value equal for two elements exactly when identical() is TRUE of them."""
-    budget[0] -= 1
-    if budget[0] < 0:
-        raise _Keep
-    if v is NULL:
-        return None
-    if isinstance(v, Sym):
-        return ("symbol", v.name)
-    if not isinstance(v, (RVector, RList)):
-        raise _Keep
-    attrs = tuple(sorted((k, _key(a, budget)) for k, a in v.attrs.items())) if v.attrs else ()
-    budget[0] -= len(v.data)
-    if isinstance(v, RList):
-        return ("list", tuple(_key(x, budget) for x in v.data), attrs)
-    if v.type == "complex":
-        raise _Keep
-    data = tuple("NaN" if v.type == "double" and x is not None and x != x else x for x in v.data)
-    return (v.type, data, attrs)
+    out = []
+    for v in _nodes(v, budget):
+        if v is NULL or v is MISSING or v is GLOBAL_ENV:
+            out.append(id(v))
+            continue
+        if isinstance(v, Sym):
+            out.append(("symbol", v.name))
+            continue
+        if type(v) is Lang:
+            kind, data = "call", tuple(nm for nm, _ in v.args)
+        elif isinstance(v, RList):
+            kind, data = "list", len(v.data)
+        elif isinstance(v, RVector):
+            kind, data = v.type, v.data
+            if kind == "complex":
+                data = [None if z is None else cplx_parts(z) for z in data]
+                data = [z and tuple("NaN" if e is not None and e != e else e for e in z) for z in data]
+            data = tuple("NaN" if kind == "double" and x is not None and x != x else x for x in data)
+        else:
+            raise _Keep
+        out.append((kind, data, tuple(_attrs(v))))
+    return tuple(out)
 
 
 def _seen(x, last=False):
     """Whether each of list x's elements came before (last: comes after)."""
     n = len(x.data)
-    with mem.reserve(n, "logical", (2 * n, "character")):
+    if n < 2:
+        return [False] * n
+    # (each element's key holds its vectors' values and a tuple for each value, sized before any is made)
+    with mem.reserve(n, "logical", (2 * n, "character"), extra_bytes=_room(x)):
         budget, seen, out = [_PARTS + 10 * n], set(), [False] * n
         for i in (range(n - 1, -1, -1) if last else range(n)):
             k = _key(x.data[i], budget)
@@ -734,6 +857,8 @@ def _data_frame(sess, name, f, e, args):
     then v.<name>, or their own where there is one."""
     from . import fmt
     from .factors import is_factor
+    from .framecol import _MARK
+    from .frames import FORMALS
     strings = [(k, v) for k, v in args if k == "stringsAsFactors"]
 
     def framed(x, depth=0):
@@ -750,9 +875,13 @@ def _data_frame(sess, name, f, e, args):
                 if not (_bare(c) or _is_time(c) or is_factor(c)):
                     raise _Keep
                 nm = _column_text(c)
-            items.append((nm or None, c))
+            # (an element named like one of data.frame()'s own arguments is a column: data.frame(list(row.names = 1:2)),
+            # R 4.5.3; marked while data.frame() reads its arguments)
+            items.append((_MARK + nm if nm in FORMALS else nm or None, c))
         inner = Lang(Sym(name), items)
-        return _within(sess, inner, lambda: f(sess, inner, items + [("check.names", RVector("logical", [False]))] + strings))
+        out = _within(sess, inner, lambda: f(sess, inner, items + [("check.names", RVector("logical", [False]))] + strings))
+        return type(out)(out.data, dict(out.attrs, names=RVector("character", [
+            nm.replace(_MARK, "") for nm in out.attrs["names"].data])))
 
     out = []
     for i, (k, v) in enumerate(args):
@@ -782,23 +911,29 @@ def _as_date(sess, name, f, e, args):
 def choose(test, mask, used):
     """ifelse()'s value where a branch it takes is a list: a list, a vector's elements each a vector of one without its
     class, an NA of the first branch's type while that is a vector's (R 4.5.3); of the test's attributes only its
-    names."""
+    names.  A NULL second branch leaves its elements out."""
     if test.attrs and not set(test.attrs) <= {"names", "dim", "dimnames"}:
         raise NotSupported("ifelse with a test of this class and a list")
     if any(isinstance(v, RList) and not _plain(v) for v in used.values()):
         raise NotSupported("ifelse with a branch of this class")
     n, yes = len(mask), used.get(True)
     na = yes.type if isinstance(yes, RVector) else "logical"
-    with mem.reserve(n, "list", extra_bytes=256 * n):
+    names = _names(test)
+    with mem.reserve(n, "list", (0 if names is None else n, "character"), extra_bytes=256 * n):
         out = []
+        if used.get(False) is NULL:
+            kept = [i for i, flag in enumerate(mask) if flag is not False]
+            names = names and RVector("character", [names.data[i] for i in kept])
         for i, flag in enumerate(mask):
             v = used.get(flag)
+            if v is NULL:
+                continue
             if isinstance(v, RList):
                 out.append(v.data[i % len(v.data)] if v.data else NULL)
             else:
                 out.append(RVector(na, [None]) if v is None else
                            RVector(v.type, [v.data[i % len(v.data)] if v.data else None]))
-        return RList(out, {"names": _names(test)} if _names(test) is not None else None)
+        return RList(out, {"names": names} if names is not None else None)
 
 
 def leaves_of(x):
@@ -823,7 +958,7 @@ _HANDLERS = {
     "nchar": _text_first("x", True), "sum": _summary, "prod": _summary, "min": _summary, "max": _summary,
     "any": _any_all, "all": _any_all, "mean": _mean, "range": _range, "which.max": _which_extreme,
     "which.min": _which_extreme, "which": _which, "sort": _atomic_only, "median": _atomic_only, "quantile": _atomic_only,
-    "sd": _spread, "var": _spread, "order": _order, "rank": _order, "factor": _factor, "diff": _diff,
+    "sd": _spread, "var": _spread, "order": _order, "rank": _order, "factor": _factor, "ordered": _factor, "diff": _diff,
     "is.na": _is_na_of, "is.nan": _no_default, "is.finite": _no_default, "is.infinite": _no_default,
     "rev": _pick("x"), "rep": _pick("x"), "head": _pick("x"), "tail": _pick("x"), "rep_len": _pick("x", False),
     "c": _c, "unique": _unique, "duplicated": _duplicated, "match": _match, "%in%": _match, "seq_along": _seq, "seq": _seq, "data.frame": _data_frame,
