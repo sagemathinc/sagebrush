@@ -17,8 +17,6 @@ The `.out` file is Sagebrush's output. Sage's is quoted below; each entry says w
   equal objects must have equal hashes.
 - `matrix(GF(4), ...).augment(matrix(GF(2), ...))`: Sage fails inside with "object of type 'Matrix_mod2_dense' has no
   len()". GF(2) is a subfield of GF(4), so the entries have one image there.
-- `matrix(GF(2), ...).augment(matrix(GF(5), ...))`: Sage gives `[1 1]`. There is no ring homomorphism from GF(5) to
-  GF(2), and Sage's own `stack`, sum and product of the two matrices, and `augment` over GF(7), are TypeErrors.
 - `solve_right` over RR of (1, 1)^T x = (1, 3) and of [[1, 1], [1, 1]] x = (1, 2): Sage returns (1) and (1, 0). Every
   number here is exact in RR, and neither vector solves its system: the second equations read 1 = 3 and 1 = 2.
 - Singular values of `t*[[1, 1], [1, 1]]`: the matrix has rank 1, so the second one is exactly 0; Sage's is a rounding

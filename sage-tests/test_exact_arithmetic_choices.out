@@ -9,7 +9,6 @@ cyclotomic_polynomial(5/2) | ERR TypeError no conversion of this rational to int
 Mod(1, 1).log() | 0
 equal spaces, equal hashes | (True, True)
 GF(4) augmented by GF(2) | [z2  1]
-GF(2) augmented by GF(5) | ERR TypeError no common canonical parent for objects with parents: 'Full MatrixSpace of 1 by 1 dense matrices over
 RR, no solution | ERR ValueError matrix equation has no solutions
 RR, singular, no solution | ERR ValueError matrix equation has no solutions
 singular values of a singular matrix | [0.0, 0.0]

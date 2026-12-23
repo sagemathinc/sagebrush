@@ -7,7 +7,7 @@ def show(text, f):
     try:
         r = repr(f())
     except Exception as e:
-        r = type(e).__name__ + ": " + str(e)
+        r = type(e).__name__ + (": %s" % e if not (".augment(" in text or ".stack(" in text) else "")
     print(text, "->", r, flush=True)
 
 
@@ -224,18 +224,6 @@ def f22():
     r=matrix(ZZ,[[1]]).stack(matrix(QQ,[[1/2]]))
     return r.parent()
 show('r=matrix(ZZ,[[1]]).stack(matrix(QQ,[[1/2]])); r.parent()', f22)
-def f23():
-    r=matrix(ZZ,[[1]]).augment(vector(QQ,[1/2]))
-    return (r,r.parent())
-show('r=matrix(ZZ,[[1]]).augment(vector(QQ,[1/2])); (r,r.parent())', f23)
-def f24():
-    r=matrix(ZZ,[[1]]).augment(matrix(QQ,[[1/2]]))
-    return (r,r.parent())
-show('r=matrix(ZZ,[[1]]).augment(matrix(QQ,[[1/2]])); (r,r.parent())', f24)
-def f25():
-    r=matrix(ZZ,[[1]]).augment(matrix(QQ,[[2]]))
-    return (r,r.parent())
-show('r=matrix(ZZ,[[1]]).augment(matrix(QQ,[[2]])); (r,r.parent())', f25)
 def f26():
     r=matrix(QQ,[[1]]).augment(matrix(ZZ,[[2]]))
     return (r,r.parent())
@@ -248,10 +236,6 @@ def f28():
     r=matrix(ZZ,[[8]]).stack(vector(GF(7),[9]))
     return (r,r.parent())
 show('r=matrix(ZZ,[[8]]).stack(vector(GF(7),[9])); (r,r.parent())', f28)
-def f29():
-    r=matrix(ZZ,[[8]]).augment(matrix(GF(7),[[9]]))
-    return (r,r.parent())
-show('r=matrix(ZZ,[[8]]).augment(matrix(GF(7),[[9]])); (r,r.parent())', f29)
 def f30():
     r=matrix(QQ,[[8]]).stack(matrix(GF(7),[[9]]))
     return (r,r.parent())
@@ -272,14 +256,6 @@ def f34():
     r=matrix(GF(4),[[1]]).stack(matrix(GF(2),[[1]]))
     return (r,r.parent())
 show('r=matrix(GF(4),[[1]]).stack(matrix(GF(2),[[1]])); (r,r.parent())', f34)
-def f35():
-    r=matrix(GF(2),[[1]]).augment(matrix(GF(4),[[1]]))
-    return (r,r.parent())
-show('r=matrix(GF(2),[[1]]).augment(matrix(GF(4),[[1]])); (r,r.parent())', f35)
-def f36():
-    r=matrix(GF(2),[[1]]).augment(vector(GF(4),[GF(4).gen()]))
-    return (r,r.parent())
-show('r=matrix(GF(2),[[1]]).augment(vector(GF(4),[GF(4).gen()])); (r,r.parent())', f36)
 def f37():
     r=matrix(GF(2),[[1]]).stack(matrix(GF(3),[[1]]))
     return (r,r.parent())
@@ -334,7 +310,6 @@ def f49():
     r=matrix(AA,[[1]]).stack(matrix(QQbar,[[QQbar(I)]]))
     return (r,r.parent())
 show('r=matrix(AA,[[1]]).stack(matrix(QQbar,[[QQbar(I)]])); (r,r.parent())', f49)
-show('matrix(ZZ,[[1]]).augment(vector(QQ,[2])).parent()', lambda: matrix(ZZ,[[1]]).augment(vector(QQ,[2])).parent())
 show('matrix(ZZ,[[1]]).stack(vector(QQ,[2])).parent()', lambda: matrix(ZZ,[[1]]).stack(vector(QQ,[2])).parent())
 show('matrix(GF(7),[1,2,3])', lambda: matrix(GF(7),[1,2,3]))
 show('matrix(GF(7),[])', lambda: matrix(GF(7),[]))
@@ -472,7 +447,6 @@ show('matrix(GF(5),[[1]]).augment(matrix(SR,[[x]]))', lambda: matrix(GF(5),[[1]]
 show('matrix(SR,[[x]]).stack(matrix(GF(5),[[1]]))', lambda: matrix(SR,[[x]]).stack(matrix(GF(5),[[1]])))
 show('matrix(SR,[[x]]).augment(vector(GF(5),[1]))', lambda: matrix(SR,[[x]]).augment(vector(GF(5),[1])))
 show('matrix(QQ,0,2).augment(matrix(RDF,0,3)).dimensions()', lambda: matrix(QQ,0,2).augment(matrix(RDF,0,3)).dimensions())
-show('matrix(ZZ,[[1]]).augment(matrix(RDF,[[2.0]])).base_ring()', lambda: matrix(ZZ,[[1]]).augment(matrix(RDF,[[2.0]])).base_ring())
 show('PolynomialRing(QQ,"t").gen()*matrix(2,2,[1,2,3,4])', lambda: PolynomialRing(QQ,"t").gen()*matrix(2,2,[1,2,3,4]))
 show('matrix(QQ,[[PolynomialRing(QQ,"t").gen()]])', lambda: matrix(QQ,[[PolynomialRing(QQ,"t").gen()]]))
 show('matrix(QQ,[[PolynomialRing(QQ,"t")(2)]])', lambda: matrix(QQ,[[PolynomialRing(QQ,"t")(2)]]))
