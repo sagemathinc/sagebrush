@@ -368,6 +368,12 @@ apply to these portions, with the following copyright notices.
 
 ### SciPy (BSD 3-Clause)
 
+The filters, filter design, windows, splines, linear systems, waveforms
+and spectral analysis in `lib/scipy/signal` adapt SciPy 1.18.1's
+`scipy/signal` Python modules, identified at the top of each file.
+The array operations use NumPy, including its FFTs. The compiled signal
+kernels are replaced by Python and NumPy implementations.
+
 `lib/scipy/fft.py` follows SciPy 1.18.1's `scipy/fft/_duccfft` wrappers
 for argument handling, normalization and errors. `test/scipy_fft_examples.py`
 adapts the FFT tutorial, its example plots and scipy.fft docstring examples.
