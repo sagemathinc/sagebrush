@@ -751,3 +751,20 @@ refused
 refused
 refused
 refused
+4 2 [[2]] True Ring of integers modulo 4
+4 2 [[2]] True Ring of integers modulo 4
+4 2 [[1]] ValueError
+4 2 [[1]] True Ring of integers modulo 4
+6 2 [[4]] True Ring of integers modulo 6
+6 2 [[4]] True Ring of integers modulo 6
+6 4 [[2, 0], [0, 4]] True Ring of integers modulo 6
+6 4 [[2, 0], [0, 4]] True Ring of integers modulo 6
+9 3 [[3]] True Ring of integers modulo 9
+9 3 [[3]] True Ring of integers modulo 9
+9 3 [[1, 2], [3, 4]] ValueError
+9 3 [[1, 2], [3, 4]] True Ring of integers modulo 9
+6 5 [[1, 2], [3, 4]] True Ring of integers modulo 6
+6 5 [[1, 2], [3, 4]] ValueError
+8 6 [[2, 4], [6, 8]] True Ring of integers modulo 8
+8 6 [[2, 4], [6, 8]] ValueError
+[42, 42, 42, 42]

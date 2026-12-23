@@ -371,6 +371,25 @@ def _over_residues(M, c, op, left=False):
     return _sa().vector(F, M) if isinstance(M, Vector) else M.change_ring(F)
 
 
+def _residue_divide(M, c, left=False):
+    """M/c, or c/M when left, for the matrix M over the ring of c, a residue.  Over Z/n for n not a prime c stands for
+    c times the identity, and the quotient X solves X*c = M (X*M = c), as Sage: 2/2 is 1 over Z/4, no inverse asked.
+
+    TESTS::
+
+        sage: c = Zmod(4)(2); matrix([[2]])/c, c/matrix([[2]])
+        ([1], [1])
+        sage: matrix([[1]])/c
+        Traceback (most recent call last):
+        ...
+        ValueError: matrix equation has no solutions
+    """
+    if c.parent().is_field() or M.nrows() != M.ncols():
+        return c / M if left else M / c
+    C = _sa().matrix(M.base_ring(), M.nrows(), M.nrows(), lambda i, j: c if i == j else 0)
+    return M.solve_left(C) if left else C.solve_left(M)
+
+
 @_meet_symbolic
 class Vector(list):
     """A row of a matrix, printed as Sage prints vectors: (1, 2, 3).
@@ -2249,7 +2268,7 @@ class Matrix:
         if L is not None:
             # (by the inverse, as Sage's M/RR(1.5))
             F = _scalar_field(other)
-            return L / other if F is None else L * (F(1) / other)
+            return _residue_divide(L, other) if F is None else L * (F(1) / other)
         if isinstance(other, bool):
             return NotImplemented
         if (type(other) is float or type(other) is complex):
@@ -2288,7 +2307,7 @@ class Matrix:
         if F is None and self._base in (_sa().ZZ, _sa().QQ):
             L = _over_residues(self, other, "/", True)
             if L is not None:
-                return other / L
+                return _residue_divide(L, other, True)
         if not _is_scalar(other):
             return NotImplemented
         if F is not None and type(F).__name__ == "RealDoubleField_" and self._base is not _sa().SR:

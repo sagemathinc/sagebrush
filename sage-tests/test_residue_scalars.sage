@@ -31,3 +31,16 @@ for F in (K.prime_above(11).residue_field(), K.prime_above(3).residue_field()):
                 print(f())
             except TypeError:
                 print('refused')
+# (quotients over Z/n: X with X*c = M, or X*M = c, where one exists, 2/2 = 1 over Z/4; the only solution, or checked)
+for n, c, L in ((4, 2, [[2]]), (4, 2, [[1]]), (6, 2, [[4]]), (6, 4, [[2, 0], [0, 4]]), (9, 3, [[3]]), (9, 3, [[1, 2], [3, 4]]), (6, 5, [[1, 2], [3, 4]]), (8, 6, [[2, 4], [6, 8]])):
+    m = matrix(ZZ, L); d = Zmod(n)(c); C = d*identity_matrix(m.nrows())
+    for f, A, B in ((lambda: m/d, C, m), (lambda: d/m, m, C)):
+        try:
+            q = f()
+            print(n, c, L, q*A == B.change_ring(Zmod(n)), q.base_ring())
+        except (ValueError, ZeroDivisionError) as e:
+            print(n, c, L, type(e).__name__)
+class Item:
+    parent = None
+    __rmul__ = lambda self, m: 42
+print([matrix(R, [[1]])*Item() for R in (RR, RDF, CC, CDF)])
