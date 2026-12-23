@@ -102,8 +102,13 @@ try {
     const url = `${origin}/agents/?speed=${speed}${query}`;
     await send("Page.navigate", { url });
     await until(`location.origin === ${JSON.stringify(origin)} && document.readyState === 'complete'`);
-    // (a turn left running, ended as this load found it: that write done first, or it would come back after the clearing)
-    await ev(`(async () => { await window.__sbChatStore?.flush(); localStorage.clear(); sessionStorage.clear(); ${threads ? `localStorage.setItem(${JSON.stringify(STORE)}, ${JSON.stringify(JSON.stringify(threads))});` : ""} localStorage.setItem("sb-open-model-openrouter", "http://127.0.0.1:${stub.address().port}/api/v1"); localStorage.setItem("sb-open-model-keys-v1", JSON.stringify({ openrouter: "sk-or-v1-${"0123456789abcdef".repeat(4)}" })); await new Promise((r) => { const q = indexedDB.deleteDatabase("sagebrush-agents-chats"); q.onsuccess = q.onerror = q.onblocked = () => r(); }); })()`);
+    // (a turn left running, ended as this load found it: that write done first; then a page of the site without chats is
+    //  where the storage is cleared: a page of chats keeps, as it goes, what it hasn't written yet, and the chat put
+    //  here under the same id would be merged with it)
+    await ev(`window.__sbChatStore?.flush().then(() => true)`);
+    await send("Page.navigate", { url: `${origin}/sagebrush-math.js` });
+    await until(`location.pathname === "/sagebrush-math.js" && document.readyState === "complete"`);
+    await ev(`(async () => { localStorage.clear(); sessionStorage.clear(); ${threads ? `localStorage.setItem(${JSON.stringify(STORE)}, ${JSON.stringify(JSON.stringify(threads))});` : ""} localStorage.setItem("sb-open-model-openrouter", "http://127.0.0.1:${stub.address().port}/api/v1"); localStorage.setItem("sb-open-model-keys-v1", JSON.stringify({ openrouter: "sk-or-v1-${"0123456789abcdef".repeat(4)}" })); await new Promise((r) => { const q = indexedDB.deleteDatabase("sagebrush-agents-chats"); q.onsuccess = q.onerror = q.onblocked = () => r(); }); })()`);
     exceptions = [];
     await send("Page.navigate", { url });
     await sleep(300);
