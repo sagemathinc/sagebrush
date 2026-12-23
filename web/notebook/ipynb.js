@@ -97,7 +97,10 @@ export function isNotebookText(text) {
     return Array.isArray(j.cells) || (Array.isArray(j.worksheets) && (j.nbformat != null || j.worksheets.some((w) => Array.isArray(w?.cells))));
   } catch { return false; }
 }
-/** A document from a file's name and text; `mode` for files that do not say (.py). */
+/** The language a .py opens in from a notebook in `mode`: that one if it is a Python (`cpython`: whether CPython runs
+ * here), else Python. A .py never opens in another language: x = 3^2 is 1 in Python, 9 in MATLAB. */
+export const pyMode = (mode, cpython = true) => (mode === "sage" || (mode === "cpython" && cpython) ? mode : "python");
+/** A document from a file's name and text; `mode` for files that do not say (for a .py, only which Python: pyMode). */
 export function fromFile(name, text, mode = "python") {
   const base = name.replace(/\.[^.]*$/, "");
   if (/\.ipynb$/i.test(name)) {
@@ -120,7 +123,7 @@ export function fromFile(name, text, mode = "python") {
   // not a cell; a cell a marker starts is kept even if empty, as jupytext keeps it
   text = text.replace(/\r\n?/g, "\n");
   const lang = /\.sage$/i.test(name) ? "sage" : /\.mag$/i.test(name) ? "magma" : /\.r$/i.test(name) ? "r"
-    : /\.m$/i.test(name) ? (/^\/\/ ?%%/m.test(text) || looksLikeMagma(text) ? "magma" : "matlab") : mode;
+    : /\.m$/i.test(name) ? (/^\/\/ ?%%/m.test(text) || looksLikeMagma(text) ? "magma" : "matlab") : /\.py$/i.test(name) ? pyMode(mode) : mode;
   const marker = lang === "matlab" ? /^%%(.*)$/ : lang === "magma" ? /^(?:#|\/\/) ?%%(.*)$/ : /^# ?%%(.*)$/;
   const comment = lang === "matlab" ? /^% ?/ : lang === "magma" ? /^(?:#|\/\/) ?/ : /^# ?/;
   let lines = text.split("\n");
