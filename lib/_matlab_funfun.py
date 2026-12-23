@@ -1092,6 +1092,12 @@ def quad_(nargout, fun, *args):
             return [complex(v) for v in y]
         return [float(v.real) if np.iscomplexobj(y) else float(v) for v in y]
 
+    def scale(fs):
+        # (an exact power of two that keeps the weighted sums of fs from overflowing, or from losing digits below the
+        # normal range, before they are multiplied by the width; 1 for values of ordinary size)
+        big = max(max(abs(v.real), abs(v.imag)) for v in fs)
+        return 2.0 ** -8 if big > 2.0 ** 1015 else 2.0 ** 60 if 0 < big < 2.0 ** -960 else 1.0
+
     a, b = ends
     fa, fm, fb = values([a, (a + b) / 2, b])
     warned = set()
@@ -1115,19 +1121,23 @@ def quad_(nargout, fun, *args):
         if count[0] + 2 > _QUAD_MAX_EVALS:
             # (no evaluations left for this interval's step: its Simpson
             # value from the three it has)
-            value = w * ((f0 + f4 + 4 * f2) / 6)
+            c = scale((f0, f2, f4))
+            value = w * ((c * f0 + c * f4 + 4 * (c * f2)) / 6) / c
             finite = all(_math.isfinite(abs(v)) for v in (f0, f2, f4))
             met = tiny = False
             full = True
         else:
             f1, f3 = values([lo + w / 4, hi - w / 4])
-            simpson = w * ((f0 + f4 + 4 * f2) / 6)
-            halves = w * ((f0 + f4 + 4 * (f1 + f3) + 2 * f2) / 12)
+            c = scale((f0, f1, f2, f3, f4))
+            g0, g1, g2, g3, g4 = (f0, f1, f2, f3, f4) if c == 1 else [c * v for v in (f0, f1, f2, f3, f4)]
+            simpson = w * ((g0 + g4 + 4 * g2) / 6)
+            halves = w * ((g0 + g4 + 4 * (g1 + g3) + 2 * g2) / 12)
             value = halves + (halves - simpson) / 15
             finite = all(_math.isfinite(abs(v)) for v in (f0, f1, f2, f3, f4))
             # (the correction as it was added, so 0 once it is below the
             # last digit of T: with tol = 0 that is where the halving ends)
-            met = abs(value - halves) <= tol
+            met = abs(value - halves) / c <= tol
+            value = value / c
             tiny = m <= min(lo, hi) or max(lo, hi) <= m
             # (no evaluations left for its halves' steps: this value)
             full = count[0] + 2 > _QUAD_MAX_EVALS

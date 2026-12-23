@@ -83,3 +83,19 @@ test("integral, quadgk and integral2: a waypoint matrix, a flag of 2 and an int8
     "0.5 0.5 0.5",
   ]);
 });
+
+test("quad: values at the ends of the double range, the evaluation limit there, and the counts for tol = 0", () => {
+  const out = lines(run([
+    // (exact: 2^1023/12; 2^-54; (1-cos(7))/7)
+    "[q, n] = quad(@(x) 2^1023*(1-x.*(1-x).*(2.5+6*x)), 0, 1); fprintf('%.15g %d\\n', q/2^1019, n);",
+    "[q, n] = quad(@(x) 2^(-1074)*((x<2^1019)+(x<=2^1019)), 0, 2^1022, 1e-24); fprintf('%.17g %d\\n', q*2^54, n);",
+    "[q, n] = quad(@(x) 2^1023*sin(7*x), 0, 1, 1e300); fprintf('%.10f %d\\n', q/2^1023, n < 5000);",
+    "lastwarn(''); [q, n] = quad(@(x) 2^1022*(1.9+0.05*sin(1e5*x)), 0, 1, 1); fprintf('%d %d %d\\n', abs(q/2^1022 - 1.9) < 0.05, n, contains(lastwarn, 'evaluations'));",
+    "lastwarn(''); [q, n] = quad(@(x) exp(x), 0, 1, 0); fprintf('%.14f %d %d\\n', q, n, isempty(lastwarn));",
+    "lastwarn(''); [q, n] = quad(@(x) exp(1.5*x), -0.5, 1, 0); fprintf('%.14f %d %d\\n', q, n, isempty(lastwarn));",
+  ].join("\n")));
+  assert.deepEqual(out.filter((l) => !l.startsWith("Warning")), [
+    "1.33333333333333 5", "1 13", ((1 - Math.cos(7)) / 7).toFixed(10) + " 1", "1 10001 1",
+    ((Math.E - 1)).toFixed(14) + " 4097 1", ((Math.exp(1.5) - Math.exp(-0.75)) / 1.5).toFixed(14) + " 8193 1",
+  ]);
+});
