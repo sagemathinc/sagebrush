@@ -2752,9 +2752,9 @@ newBuiltinModule("_fs", (m) => {
       // refuse. A browser's has no links)
       const path = lent ? null : typeof p !== "string" ? (p[0] === 47 ? p : B.concat([B.from(cwd() + "/"), p])) : p.startsWith("/") || p === "" ? p : cwd() + "/" + p;
       if (shim && !lent && fs.existsSync(path) && fs.statSync(path).isDirectory()) throw Object.assign(new Error("EISDIR"), { code: "EISDIR", errno: -21 });
-      // (an append changes nothing at the open, so a browser's file the document may not change is refused here, as
-      // CPython's open is, not at a write that a dropped file never makes)
-      if (shim && !lent && k === "a" && fs.existsSync(path)) fs.accessSync(path, 2);
+      // (opening to append or to update changes nothing yet, so a browser's file the document may not change is refused
+      // here, as CPython's open is, not at a write that a dropped file never makes)
+      if (shim && !lent && (k === "a" || k === "r") && fs.existsSync(path)) fs.accessSync(path, 2);
       const fd: number = lent ? p : openHeld(path, flags);
       if (shim && !lent) fs.holdFd(fd);
       let st: any = null;
