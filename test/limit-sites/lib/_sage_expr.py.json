@@ -224,6 +224,11 @@
   "owner": "Sage-mode assumptions (implied relations)",
   "reason": "_implied_offset skips an assumption it cannot compare (an operation refused or undefined): it refuses nothing, not a limit"
  },
+ "lib/_sage_expr.py :: _inexact_parts :: \"\"\"(precision, real part, imaginary part) of a serialized inexact number, None if it isn't finite or is too large to compare.\"\"\" #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "a docstring: numbers past 2^20000 in size are compared as they are printed when two assumptions are matched; nothing is refused"
+ },
  "lib/_sage_expr.py :: _integer_if_constant :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
   "class": "none",
   "owner": "sage kernel",
