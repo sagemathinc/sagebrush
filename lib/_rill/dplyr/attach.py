@@ -23,7 +23,7 @@ from ..tibble import head_tbl_df, index_tbl_df, print_tbl_df, tail_tbl_df
 from .rlang import RlangError
 from .frame import TBL_CLASS, classed, columns, like, take, tibble_of
 from .mask import Dot, Forwarded, Mask, column_name, evaluate, forwarded, pronoun_get
-from .tidyselect import SelectError, select_columns
+from .tidyselect import Names, SelectError, select_columns
 
 
 def _unevaluated(f):
@@ -158,7 +158,7 @@ def filter_(sess, call, args):
 def select_(sess, call, args):
     data, dots = yield from _data_and_dots(sess, call, args, "select")
     cols = columns(data)
-    names = [k for k, _ in cols]
+    names = Names([k for k, _ in cols], [c for _, c in cols], sess.frame)
     try:
         chosen = select_columns(sess, dots, names)
     except SelectError as err:
@@ -187,16 +187,41 @@ def mutate_(sess, call, args):
         return mutate_columns(sess, call, data, dots, "mutate", hold)
 
 
-def mutate_columns(sess, call, data, dots, verb, hold=None):
+def spliced(v, n, verb):
+    """The columns of an unnamed argument that gave a data frame (across()'s), which join the verb's own, each a
+    vector without names of n elements or one."""
+    out = []
+    for k, c in columns(v):
+        if not isinstance(c, RVector) or c.attrs and "dim" in c.attrs or len(c.data) not in (1, n):
+            raise NotSupported("%s() of a data frame with these columns" % verb)
+        if c.attrs and "names" in c.attrs:
+            c = RVector(c.type, c.data, {a: b for a, b in c.attrs.items() if a != "names"} or None)
+        out.append((k, c))
+    return out
+
+
+def mutate_columns(sess, call, data, dots, verb, hold=None, made=None):
     """data with the columns dots make, as mutate() makes them (group_by() and count() make theirs so too).  With
-    `hold`, the recycled columns' reservations stay open until the caller's result is built (_recycled)."""
+    `hold`, the recycled columns' reservations stay open until the caller's result is built (_recycled).  made, a
+    list, gets the names of the columns each argument made."""
     n = nrow_of(data)
     mask = Mask(columns(data))
     for name, e in dots:
         if name in (".by", ".keep", ".before", ".after"):
             raise NotSupported("mutate(%s =)" % name)
         v = evaluate(sess, mask, e, verb, call, name)
+        if name is None and is_df(v):
+            new = spliced(v, n, verb)
+            for k, c in new:
+                mask.set(k, _recycled(c, n, hold))
+            if hold is not None:
+                hold.prune(mask.cols.values())
+            if made is not None:
+                made.append([k for k, _ in new])
+            continue
         col = column_name(name, e)
+        if made is not None:
+            made.append([col])
         if v is NULL:
             mask.drop(col)
             if hold is not None:
@@ -256,6 +281,9 @@ def _arranged(sess, call, data, dots, n):
         if descending:
             e = Forwarded(key.args[0][1], e.env) if isinstance(e, Forwarded) else key.args[0][1]
         v = evaluate(sess, mask, e, "arrange", call)
+        if is_df(v):
+            keys += [(_key(_recycled(c, n)), descending) for _, c in spliced(v, n, "arrange")]
+            continue
         if not isinstance(v, RVector):
             raise NotSupported("arrange() by something other than a vector")
         keys.append((_key(_recycled(v, n)), descending))
@@ -273,10 +301,16 @@ def _arranged(sess, call, data, dots, n):
 
 
 def desc_(sess, call, args):
-    """desc(x) outside arrange(): -xtfrm(x), numbers only here."""
+    """desc(x) outside arrange(): -xtfrm(x), where a factor's is its codes and strings' is their least ranks."""
     if len(args) != 1:
         raise RError("unused argument", call)
     x = args[0][1]
+    if is_factor(x):
+        x = RVector("integer", [None if v is None else int(v) for v in x.data])
+    elif isinstance(x, RVector) and x.type == "character" and not x.attrs:
+        from ..vecops import rank
+        x = rank(sess, call, [("x", x), ("na.last", RVector("character", ["keep"])),
+                              ("ties.method", RVector("character", ["min"]))])
     if not (isinstance(x, RVector) and x.type in ("double", "integer", "logical") and not x.attrs):
         raise NotSupported("desc() of something other than numbers outside arrange()")
     return RVector("double" if x.type == "double" else "integer",
@@ -422,7 +456,7 @@ ENTRIES = {
     "as_tibble": as_tibble_,
 }
 
-from . import glimpse, groups, vecs
+from . import across, glimpse, groups, vecs
 ENTRIES.update(vecs.ENTRIES)
 ENTRIES.update({
     "group_by": _trampolined(groups.group_by_steps),
@@ -436,6 +470,7 @@ ENTRIES.update({
     "n_distinct": groups.n_distinct_,
     "glimpse": glimpse.glimpse_,
 })
+ENTRIES.update(across.entries(_trampolined))
 
 METHODS = {
     "print.tbl_df": print_tbl_df,

@@ -19,8 +19,20 @@ from ..rregex import translate
 from ..values import Lang, RVector, Sym
 
 
+class Names(list):
+    """The columns' names, with the columns and the caller's frame for where()."""
+
+    def __init__(self, names, cols, frame):
+        list.__init__(self, names)
+        self.cols, self.frame = cols, frame
+
+
 class SelectError(RError):
     """tidyselect's error: its lines after the first are rlang's bullets."""
+
+
+def _bound(sess, name, frame):
+    return sess._binding(name, frame)[0] is not None
 
 
 def _missing_column(name):
@@ -68,6 +80,9 @@ def positions(sess, e, names):
     if isinstance(e, Sym):
         if e.name in names:
             return [names.index(e.name)]
+        if isinstance(names, Names) and _bound(sess, e.name, names.frame):
+            # (a variable's value selects too, with a warning)
+            raise NotSupported("a selection by a variable outside all_of()")
         raise _missing_column(e.name)
     if isinstance(e, RVector) and not e.attrs:
         if e.type == "character":
@@ -144,6 +159,8 @@ def positions(sess, e, names):
                 if hit and i not in out:
                     out.append(i)
         return out
+    if name == "character" and not e.args:
+        return []
     if name == "everything" and not e.args:
         return list(range(n))
     if name == "last_col":
@@ -171,6 +188,17 @@ def positions(sess, e, names):
                 out.append(names.index(s))
             elif name == "all_of":
                 raise SelectError("Can't subset elements that don't exist.\n✖ Element `%s` doesn't exist." % s)
+        return out
+    if name == "where" and len(e.args) == 1 and isinstance(names, Names):
+        from .across import call_function, function_of
+        f = function_of(sess, e.args[0][1], names.frame)
+        out = []
+        for i, c in enumerate(names.cols):
+            v = call_function(sess, f, [c])
+            if not (isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None):
+                raise NotSupported("where() whose function gives something other than TRUE or FALSE")
+            if v.data[0]:
+                out.append(i)
         return out
     raise NotSupported("this selection in select()")
 

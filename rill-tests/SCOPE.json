@@ -15,6 +15,7 @@
   "rill-tests/dplyr/test_4.R",
   "rill-tests/dplyr/test_5.R",
   "rill-tests/dplyr/test_6.R",
+  "rill-tests/dplyr/test_7.R",
   "rill-tests/fuzz/test_1.R",
   "rill-tests/mem/test_16963.R",
   "rill-tests/apply/test_16661.R",

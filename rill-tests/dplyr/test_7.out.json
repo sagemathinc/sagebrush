@@ -1,0 +1,127 @@
+{
+ "cases": [
+  {
+   "id": "across-functions",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   x   y\n1 NA 3.5\n  x   y\n1 2 3.5\n  g  x y\n1 a  2 5\n2 b NA 7\n3 a  6 9\n  g    x         y\n1 a 0.25 0.2380952\n2 b   NA 0.3333333\n3 a 0.75 0.4285714\n  g  x    y\n1 a  1 1.25\n2 b NA 1.75\n3 a  3 2.25\n  g  x y\n1 a  2 5\n2 b NA 7\n3 a  6 9\n  g  x   y\n1 a  1 2.5\n2 b NA 3.5\n3 a  3 4.5\n"
+  },
+  {
+   "id": "across-lists-of-functions",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x_mean x_sd y_mean y_sd\n1      2    1    3.5    1\n  x_1 x_2 y_1 y_2\n1   1   3 2.5 4.5\n  x_lo x_2 y_lo y_2\n1    1   3  2.5 4.5\n  x_a x_b  y_a y_b\n1   6   3 10.5   3\n  g x   y\n1 a 1 2.5\n2 b 2 3.5\n3 a 3 4.5\n  a a_1\n1 1  10\n2 2  20\n"
+  },
+  {
+   "id": "across-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x   y x_twice y_twice\n1 a 1 2.5       2       5\n2 b 2 3.5       4       7\n3 a 3 4.5       6       9\n  g x   y xx yy\n1 a 1 2.5  2  5\n2 b 2 3.5  4  7\n3 a 3 4.5  6  9\n  min.x max.x min.y max.y\n1     1     3   2.5   4.5\n[1] \"g\" \"x\" \"y\"\n[1] \"g\"     \"x\"     \"y\"     \"a b x\" \"a b y\"\n[1] \"g\" \"x\" \"y\" \"n\"\n"
+  },
+  {
+   "id": "across-selections",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x y\n1 a 1 2\n2 b 2 4\n3 a 3 4\n  g x   y\n1 A 1 2.5\n2 B 2 3.5\n3 A 3 4.5\n  g        x        y\n1 a 1.000000 1.581139\n2 b 1.414214 1.870829\n3 a 1.732051 2.121320\n  g         x         y\n1 a 0.1666667 0.2380952\n2 b 0.3333333 0.3333333\n3 a 0.5000000 0.4285714\n  g x   y\n1 a 0 1.5\n2 b 1 2.5\n3 a 2 3.5\n  g x y\n1 a 2 5\n2 b 4 7\n3 a 6 9\n  g x   y\n1 a 2 2.5\n2 b 4 3.5\n3 a 6 4.5\n  g x y\n1 a 2 5\n2 b 4 7\n3 a 6 9\n  g x   y\n1 a 0 2.5\n2 b 0 3.5\n3 a 0 4.5\n  g x y\n1 a 1 5\n2 b 2 7\n3 a 3 9\n[1] \"x\" \"y\"\n[1] \"g\"\n"
+  },
+  {
+   "id": "across-in-groups",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 5\n  g     x_mean   x_n y_mean   y_n\n  <chr>  <dbl> <int>  <dbl> <int>\n1 a          2     2    3.5     2\n2 b        NaN     1    3.5     1\n# A tibble: 2 × 3\n  g         x     y\n  <chr> <int> <int>\n1 a         0     0\n2 b         1     0\n# A tibble: 3 × 5\n# Groups:   g [2]\n  g         x     y   x_c   y_c\n  <chr> <dbl> <dbl> <dbl> <dbl>\n1 a         1   2.5    -1    -1\n2 b        NA   3.5    NA     0\n3 a         3   4.5     1     1\n# A tibble: 2 × 5\n  g         n     x     y   y_l\n  <chr> <int> <dbl> <dbl> <dbl>\n1 a         2     1   2.5   2.5\n2 b         1    NA   3.5   3.5\n# A tibble: 2 × 3\n  g         y     z\n  <chr> <dbl> <dbl>\n1 a       7      14\n2 b       3.5     7\n# A tibble: 2 × 2\n  g     x      \n  <chr> <chr>  \n1 a     numeric\n2 b     numeric\n"
+  },
+  {
+   "id": "across-everything-at-once",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x   y\n1 2 3.5\n2 4 5.5\n3 6 7.5\n     x y\n1 -1.5 0\n2 -1.5 0\n3 -1.5 0\n    x y t\n1 3.5 5 5\n2 5.5 7 7\n3 7.5 9 9\n   x   y\n1 11 3.5\n2 21 4.5\n3 31 5.5\n  x   y\n1 k 2.5\n2 k 3.5\n3 k 4.5\n  x   y\n1 5 2.5\n2 5 3.5\n3 5 4.5\n  x   y total\n1 1 2.5   3.5\n2 2 3.5   5.5\n3 3 4.5   7.5\n  x   y total\n1 1 2.5  1.75\n2 2 3.5  2.75\n3 3 4.5  3.75\n  x   y k\n1 1 2.5 1\n2 2 3.5 2\n3 3 4.5 3\n  x   y k\n1 1 2.5 2\n2 2 3.5 4\n3 3 4.5 6\n  x   y        m\n1 1 2.5 2.581139\n2 2 3.5 3.285042\n3 3 4.5 3.853371\n"
+  },
+  {
+   "id": "across-environments",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   x  y\n1 10 25\n2 20 35\n3 30 45\n    x   y\n1 100 250\n2 200 350\n3 300 450\n  x    y\n1 1 52.5\n2 2 53.5\n3 3 54.5\n  x   y\n1 1 3.5\n2 2 5.5\n3 3 7.5\n  x   y x_1\n1 1 2.5   6\n2 2 3.5   7\n3 3 4.5   8\n  x   y\n1 2 3.5\n2 3 4.5\n3 4 5.5\n  x   y\n1 0 0.0\n2 2 3.5\n3 3 4.5\n   x    y\n1  8  9.5\n2  9 10.5\n3 10 11.5\n[1] 7\n"
+  },
+  {
+   "id": "across-a-column-named-as-the-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x   y mean\n1 2 3.5    1\n2 2 3.5    2\n3 2 3.5    3\n  x   y sum x_s x_t  y_s  y_t\n1 1 2.5   1   6   6 10.5 10.5\n2 2 3.5   1   6   6 10.5 10.5\n3 3 4.5   1   6   6 10.5 10.5\n  x y twice\n1 2 5     1\n2 4 7     1\n3 6 9     1\n  x   y sum    m\n1 1 2.5   1 16.5\n2 2 3.5   1 16.5\n3 3 4.5   1 16.5\n"
+  },
+  {
+   "id": "cur-column",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    x   y\n1 x 1 y 3\n2 x 2 y 4\n  x y n\n1 1 3 x\n2 2 4 x\n   x   y\n1 10 300\n2 20 400\n  x  y\n1 1 y!\n2 2 y!\n"
+  },
+  {
+   "id": "if-any-if-all",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x   y\n1 a 3 4.5\n  g  x   y\n1 b NA 3.5\n2 a  3 4.5\n  g x   y\n1 a 1 2.5\n2 a 3 4.5\n  g x   y\n1 a 1 2.5\n2 a 3 4.5\n     g  x   y\n1    b NA 3.5\n2 <NA>  2 0.0\n     g  x   y     k\n1    a  1 2.5  TRUE\n2    b NA 3.5  TRUE\n3    a  3 4.5  TRUE\n4 <NA>  2 0.0 FALSE\n     g  x   y     k\n1    a  1 2.5 FALSE\n2    b NA 3.5    NA\n3    a  3 4.5  TRUE\n4 <NA>  2 0.0 FALSE\n# A tibble: 3 × 3\n# Groups:   g [3]\n  g         x     y\n  <chr> <dbl> <dbl>\n1 b        NA   3.5\n2 a         3   4.5\n3 <NA>      2   0  \n"
+  },
+  {
+   "id": "arrange-group-count",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     g  x   y\n1    B NA 3.5\n2    b  2 1.0\n3    a  3 4.5\n4    a  1 2.5\n5 <NA>  2 0.0\n     g  x   y\n1    B NA 3.5\n2    b  2 1.0\n3    a  1 2.5\n4    a  3 4.5\n5 <NA>  2 0.0\n     g  x   y\n1    B NA 3.5\n2    a  1 2.5\n3    a  3 4.5\n4    b  2 1.0\n5 <NA>  2 0.0\n     g  x   y\n1    a  1 2.5\n2    b  2 1.0\n3 <NA>  2 0.0\n4    a  3 4.5\n5    B NA 3.5\n     g  x   y\n1    b  2 1.0\n2    a  1 2.5\n3    a  3 4.5\n4    B NA 3.5\n5 <NA>  2 0.0\n# A tibble: 4 × 2\n  g         n\n  <chr> <int>\n1 B         1\n2 a         2\n3 b         1\n4 <NA>      1\n# A tibble: 4 × 2\n  g         m\n  <chr> <dbl>\n1 B       3.5\n2 a       3.5\n3 b       1  \n4 <NA>    0  \n     g  x n\n1    B NA 1\n2    a  1 1\n3    a  3 1\n4    b  2 1\n5 <NA>  2 1\n# A tibble: 3 × 2\n  g         n\n  <chr> <int>\n1 A         2\n2 B         2\n3 <NA>      1\n     g  x   y k\n1    a  1 2.5 5\n2    B NA 3.5 5\n3    a  3 4.5 5\n4    b  2 1.0 5\n5 <NA>  2 0.0 5\n"
+  },
+  {
+   "id": "desc-of-strings",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -2 -1 NA -2 -4\n[1] -2 -1 NA\n[1] -1 -2\ninteger(0)\n"
+  },
+  {
+   "id": "group-modify",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 3\n# Groups:   g [2]\n  g         m     n\n  <chr> <dbl> <int>\n1 a       3.5     2\n2 b       3.5     1\n# A tibble: 2 × 3\n# Groups:   g [2]\n  g         x     y\n  <chr> <dbl> <dbl>\n1 a         1   2.5\n2 b         2   3.5\n# A tibble: 2 × 3\n# Groups:   g [2]\n  g         x     y\n  <chr> <dbl> <dbl>\n1 a         3   4.5\n2 b         2   3.5\n# A tibble: 2 × 3\n# Groups:   g [2]\n  g     k         s\n  <chr> <chr> <dbl>\n1 a     a!      7  \n2 b     b!      3.5\n# A tibble: 2 × 2\n# Groups:   g [2]\n  g         z\n  <chr> <dbl>\n1 a        12\n2 b         6\n"
+  },
+  {
+   "id": "group-map-and-walk",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7.0 3.5\n[1] \"g\" \"y\" \"g\" \"y\"\na 2 \nb 1 \n"
+  },
+  {
+   "id": "errors",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `across(zz, mean)`.\nCaused by error in `across()`:\n! Can't select columns that don't exist.\n✖ Column `zz` doesn't exist. \nℹ In argument: `across(x, 5)`.\nCaused by error in `across()`:\n! `.fns` must be a function, a formula, or a list of functions/formulas. \nℹ In argument: `across(x, ~nosuch + 1)`.\nCaused by error in `across()`:\n! Can't compute column `x`.\nCaused by error:\n! object 'nosuch' not found \nℹ In argument: `across(x, NULL)`.\nCaused by error in `across()`:\n! `.fns` must be a function, a formula, or a list of functions/formulas. \nℹ In argument: `across(c(x, y), list(k = ~stop(\"no\")))`.\nCaused by error in `across()`:\n! Can't compute column `x_k`.\nCaused by error:\n! no \nℹ In argument: `across(zz, sum)`.\nCaused by error in `across()`:\n! Can't select columns that don't exist.\n✖ Column `zz` doesn't exist. \nℹ In argument: `pick(a = x)`.\nCaused by error in `pick()`:\n! Can't rename variables in this context. \nℹ In argument: `z = cur_column()`.\nCaused by error in `cur_column()`:\n! Must only be used inside `across()`. \nMust only be used inside `across()`. \nMust only be used inside data-masking verbs like `mutate()`, `filter()`,\nand `group_by()`. \nMust only be used inside data-masking verbs like `mutate()`, `filter()`,\nand `group_by()`. \n"
+  },
+  {
+   "id": "the-callers-dots",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x   y\n1 2 3.5\n   x   y\n1 NA 3.5\n     y\n1 10.5\n# A tibble: 2 × 2\n  g         y\n  <chr> <dbl>\n1 u      107 \n2 v      104.\n  x   y\n1 2 3.5\n"
+  },
+  {
+   "id": "order-in-groups",
+   "status": 0,
+   "stderr": "",
+   "stdout": "w 3 \nw 3 \ns 1 3 \ns 2 \ns 2.5 4.5 \ns 3.5 \nz\nz\n# A tibble: 2 × 4\n  g         x     y     z\n  <chr> <int> <dbl> <dbl>\n1 u         4   7       1\n2 v         2   3.5     1\ns 1 3 \ns 2 \nt\nt\ns 2.5 4.5 \ns 3.5 \nt\nt\n# A tibble: 3 × 7\n# Groups:   g [2]\n  g         x     y   x_1   x_2   y_1   y_2\n  <chr> <int> <dbl> <int> <dbl> <dbl> <dbl>\n1 u         1   2.5     4     1   7       1\n2 v         2   3.5     2     1   3.5     1\n3 u         3   4.5     4     1   7       1\nw 3 \nw 3 \nf 1 3 \nf 2.5 4.5 \nf 2 \nf 3.5 \n# A tibble: 1 × 3\n# Groups:   g [1]\n  g         x     y\n  <chr> <int> <dbl>\n1 u         3   4.5\ns 1 3 \ns 2.5 4.5 \ns 2 \ns 3.5 \n# A tibble: 3 × 4\n# Groups:   g [2]\n  g         x     y     k\n  <chr> <int> <dbl> <dbl>\n1 u         1   2.5  11  \n2 v         2   3.5   5.5\n3 u         3   4.5  11  \n# A tibble: 2 × 3\n  g         x     y\n  <chr> <dbl> <dbl>\n1 u         1     3\n2 v         2     4\n# A tibble: 3 × 3\n# Groups:   g [2]\n  g         x     y\n  <chr> <dbl> <dbl>\n1 u         5     7\n2 v         6     8\n3 u         5     7\n"
+  },
+  {
+   "id": "assigning-a-column-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    x y\n1 101 5\n2 101 6\n3 101 7\n"
+  },
+  {
+   "id": "inner-function-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `across(x, ~sapply(1:3, function(i) .x[i]))`.\nCaused by error in `across()`:\n! Can't compute column `x`.\nCaused by error in `FUN()`:\n! object '.x' not found \n"
+  },
+  {
+   "id": "more-arguments-refused",
+   "status": 0,
+   "stderr": "Warning message:\nThere was 1 warning in `summarise()`.\nℹ In argument: `across(x, mean, na.rm = TRUE)`.\nCaused by warning:\n! The `...` argument of `across()` is deprecated as of dplyr 1.1.0.\nSupply arguments directly to `.fns` through an anonymous function instead.\n\n  # Previously\n  across(a:b, mean, na.rm = TRUE)\n\n  # Now\n  across(a:b, \\(x) mean(x, na.rm = TRUE)) \n",
+   "stdout": "  x\n1 1\n"
+  }
+ ],
+ "file": "rill-tests/dplyr/test_7.R",
+ "format": "rill-out",
+ "v": 1
+}

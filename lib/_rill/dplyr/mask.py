@@ -18,13 +18,15 @@ from .rlang import RlangError
 class Mask:
     """The columns an argument sees: the data's, then those an earlier argument of the same call made."""
 
-    def __init__(self, cols, size=None):
+    def __init__(self, cols, size=None, full=None, keys=()):
         self.cols = dict()
         self.order = []
         for name, col in cols:
             self.set(name, col)
         # (the rows the expression sees, which n() gives: the data's, or a group's)
         self.size = size if size is not None or not cols else len(cols[0][1].data)
+        # (for a group's part: the whole columns by name, and the grouping variables, which across() reads)
+        self.full, self.keys = full, keys
 
     def set(self, name, col):
         if name not in self.cols:
@@ -288,6 +290,8 @@ def pronoun_get(sess, call, args):
 
 # (the size of the mask each running expression sees, innermost last: n()'s answer)
 SIZES = []
+# (and that mask, None where across() and pick() can't be used)
+MASKS = []
 
 
 def evaluate(sess, mask, expr, verb=None, call=None, argname=None, group=None):
@@ -305,10 +309,12 @@ def evaluate(sess, mask, expr, verb=None, call=None, argname=None, group=None):
         # where the expression assigned x itself, dplyr 1.2.1: mutate(d, z = {x <- 9; .data$x}) is d$x)
         sess.scopes.append((mask.scope(), len(sess.stacks)))
         SIZES.append(mask.size)
+        MASKS.append(mask if verb is not None else None)
         try:
             return sess.evaluate(expr)
         finally:
             SIZES.pop()
+            MASKS.pop()
             sess.scopes.pop()
     except RlangError:
         raise
@@ -324,6 +330,6 @@ def evaluate(sess, mask, expr, verb=None, call=None, argname=None, group=None):
         if where:
             # (rlang quotes a call with a backtick in it in two)
             where = " in `` %s ``" % where if "`" in where else " in `%s`" % where
-        within = "" if group is None else "\u2139 In group %s.\n" % group
+        within = "" if group is None or getattr(err, "ungrouped", False) else "\u2139 In group %s.\n" % group
         raise RlangError("\u2139 In argument: `%s`.\n%sCaused by error%s:\n! %s" % (arg, within, where, err.message),
                          call, verb)
