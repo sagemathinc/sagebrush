@@ -216,6 +216,8 @@ class RealDoubleField_(_ParentMethods):
         return RealDoubleElement(_r.uniform(float(min), float(max)))
 
     def __contains__(self, x):
+        if getattr(x, "_is_enclosure", False):
+            return False
         try:
             self(x)
             return True
