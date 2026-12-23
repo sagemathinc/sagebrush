@@ -6,6 +6,8 @@ import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import "../src/compile";
+import { BUILTINS, CONSTANTS, INLINE, TESTS } from "../src/jit/matlab-ops";
 
 const CLI = join(__dirname, "..", "src", "cli.js"), FUZZ = join(__dirname, "..", "..", "scripts", "matlab-jit-fuzz.mjs");
 
@@ -66,6 +68,29 @@ test("loops, conditions, indexing and calls: the interpreter's answers, compiled
   assert.match(r.report, /s16: 0 compiled calls, 1 interpreted.*\n.*not compiled: it changes an array's size/);
 });
 
+test("every built-in it compiles, with no argument to four: the interpreter's answer or error", async () => {
+  // (the names from the compiler's own table, so that a new one is tested too; numbers, arrays, integers, and a text last)
+  const names = [...new Set([...Object.keys(BUILTINS), ...Object.keys(CONSTANTS), ...Object.keys(INLINE), ...Object.keys(TESTS)])];
+  assert.ok(names.length > 40, `${names.length} built-ins`);
+  const args = [["2.5", "3", "2", "1"], ["[1 -2 3]", "2", "3", "1"], ["int8(7)", "int8(2)", "2", "1"], ["3", "2", "'int32'"], ["int8(7)", "2", "'floor'", "3"], ["2", "'int32'"], ["'int32'"], ["true", "2", "1"]];
+  const calls: string[] = [], fns: string[] = [];
+  for (const f of names) {
+    const seen = new Set<string>();
+    for (const a of args) for (let n = 0; n <= a.length; n++) {
+      const list = a.slice(0, n).join(", ");
+      if (seen.has(list)) continue;
+      seen.add(list);
+      const g = `t${fns.length}`;
+      calls.push(`try, fprintf('${f} ${n}: '); sh(${g}()); catch e, disp(e.message); end`);
+      fns.push(`function r = ${g}() %#jit\nr = ${f}(${list});\nend`);
+    }
+  }
+  const r = await both(calls.join("\n") + "\n" + fns.join("\n") + "\n" + show);
+  assert.equal(lines(r).filter((l) => /^\w+ \d: /.test(l)).length, calls.length);
+  const compiled = new Set([...r.report.matchAll(/^t(\d+): 1 compiled calls/gm)].map((m) => /\nr = (\w+)/.exec(fns[+m[1]])![1]));
+  assert.deepEqual(names.filter((f) => !compiled.has(f)), []);
+});
+
 test("arguments keep their values, and outputs are arrays of their own", async () => {
   const r = await both(`A = [1 2 3]; [B, C] = g(A); B(1) = 50; sh(A); sh(B); sh(C);
 D = h(A); D(2) = 7; sh(A); sh(D);
@@ -120,7 +145,7 @@ test("what is not compiled is refused with a reason, and runs as written", async
 
 test("only marked functions are compiled", async () => {
   const src = (mark: string) => `sh(f(3));\nfunction r = f(n)\n${mark}\nr = 0; for k = 1:n, r = r + k; end\nend\n` + show;
-  for (const mark of ["", "% jit", "%#jitter", "% %#jit", "r = 1; %#jit"]) assert.equal((await both(src(mark))).report.trim(), "", mark);
+  await Promise.all(["", "% jit", "%#jitter", "% %#jit", "r = 1; %#jit"].map(async (mark) => assert.equal((await both(src(mark))).report.trim(), "", mark)));
   assert.match((await both(src("%#jit"))).report, /^f: 1 compiled/);
   assert.match((await both(src(""), "force")).report, /^f: 1 compiled/m);
 });
@@ -167,7 +192,8 @@ test("random programs: compiled and interpreted agree", async () => {
   let compiled = 0;
   await Promise.all([1, 2, 3, 4].map(async (seed) => {
     const src = spawnSync(process.execPath, [FUZZ, String(seed), "8"], { encoding: "utf8" }).stdout;
-    compiled += (await both(src)).report.match(/compiled, giving/g)?.length ?? 0;
+    const { report } = await both(src);
+    compiled += report.match(/compiled, giving/g)?.length ?? 0;
   }));
-  assert.ok(compiled >= 15, `${compiled} signatures compiled`);
+  assert.ok(compiled > 50, `${compiled} signatures compiled`);
 });

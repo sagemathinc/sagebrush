@@ -11,6 +11,8 @@ const all = new Set<WeakRef<MatlabDispatcher>>();
 const remove = new FinalizationRegistry<WeakRef<MatlabDispatcher>>((ref) => all.delete(ref));
 let enabled = typeof process === "undefined" || process.env.SAGEBRUSH_MATLAB_JIT !== "0";
 let count = 0;
+// (SAGEBRUSH_JIT_REPORT=1: the report is written when the process ends, and every function is kept until then)
+const kept: MatlabDispatcher[] | null = typeof process !== "undefined" && process.env?.SAGEBRUSH_JIT_REPORT ? [] : null;
 
 newBuiltinModule("_mjit", (m) => {
   // (fn: lib/_matlab.py's Function; py: the generated Python, called as py(nargout, *args))
@@ -25,6 +27,7 @@ newBuiltinModule("_mjit", (m) => {
     byFunction.set(fn, d);
     const ref = new WeakRef(d);
     all.add(ref);
+    kept?.push(d);
     remove.register(d, ref);
     return Obj.builtin((nargout: any, ...args: any[]) => {
       if (enabled) {
@@ -55,5 +58,4 @@ function report(): string {
   }
   return lines.join("\n");
 }
-// (SAGEBRUSH_JIT_REPORT=1: written when the process ends)
-if (typeof process !== "undefined" && process.env?.SAGEBRUSH_JIT_REPORT) process.on("exit", () => console.error(report()));
+if (kept) process.on("exit", () => console.error(report()));
