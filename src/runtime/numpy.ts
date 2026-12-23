@@ -9305,9 +9305,11 @@ function objFromPy(x: any, discovered = false, seen?: { obj: boolean }): ObjArra
     // (the views the next level makes, of arrays with two dimensions or more, and the values it takes from
     // one-dimensional arrays: counted before it is built)
     let views = 0, values = 0, rangeBytes = 0;
+    const flats: [number, FlatIter][] = [];
     for (let k = 0; k < level.length; k++) {
       poll();
       if (level[k] instanceof FlatIter && inArr[k] !== 2) {
+        flats.push([k, level[k]]);
         level[k] = flatArray(level[k]);
         inArr[k] = 1;
       }
@@ -9332,6 +9334,11 @@ function objFromPy(x: any, discovered = false, seen?: { obj: boolean }): ObjArra
       // (a discovered dtype: ragged data is NumPy's inhomogeneous-shape error; a given object dtype keeps its
       // differing sequences as elements)
       if (discovered && some(nested)) inhomogeneous(shape.length, shape);
+      // (a .flat the walk doesn't go into stays the element itself)
+      for (const [k, f] of flats) {
+        level[k] = f;
+        inArr[k] = 0;
+      }
       cutArray();
       break;
     }

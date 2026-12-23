@@ -88,6 +88,35 @@ for key in [(), ...]:
   ]);
 });
 
+// (a .flat inside the data is a one-dimensional array where the shape goes into it, and stays the element itself
+// where the shape stops: NumPy 2.5.1's answers)
+test("object arrays: a .flat inside the data", () => {
+  const code = `import numpy as np
+def show(s, *dt):
+    try:
+        r = np.array(s, *dt)
+        print(r.shape, [type(x).__name__ if type(x).__name__ in ("flatiter", "ndarray") else x for x in r.ravel().tolist()])
+    except ValueError as e: print(e)
+a, b, e = np.zeros((2, 2)), np.array([[5, 6]]), np.zeros((0, 2))
+show([a, b[0:1, 0:1].flat], object)
+show([b.flat, [1, 2, 3]], object)
+show([a, e.flat], object)
+show([e.flat, 7], object)
+show([[b.flat], [1]], object)
+show([b.flat, ["x", None]], object)
+show([b.flat, a.flat])`;
+  const out = execFileSync(process.execPath, [CLI, "-c", code], { encoding: "utf8" }).trim().split("\n");
+  assert.deepEqual(out, [
+    "(2,) ['ndarray', 'flatiter']",
+    "(2,) ['flatiter', [1, 2, 3]]",
+    "(2,) ['ndarray', 'flatiter']",
+    "(2,) ['flatiter', 7]",
+    "(2, 1) ['flatiter', 1]",
+    "(2, 2) [5, 6, 'x', None]",
+    "setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.",
+  ]);
+});
+
 // (shared sublists make the walk's levels grow as 2**depth from a few bytes: each level is admitted, as the
 // array it becomes, before it is built, so a lowered element limit refuses at once, with MemoryError)
 test("object arrays: discovery of shared sublists is admitted level by level (elements lowered to 2**16)", { timeout: 60_000 }, async () => {
