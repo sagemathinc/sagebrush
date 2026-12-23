@@ -1243,9 +1243,11 @@ function inTime(work: Promise<unknown>): Promise<boolean> {
 async function unsettled(): Promise<string | null> {
   for (let i = 0; ; i++) {
     try { if (!(await inTime(mounted.keepWriting()))) return "this board's last change is still being drawn (a picture or the math in it is slow to load), so it stays open. Try again in a moment."; } catch (err) { return `what was being written here couldn't be kept (${String((err as Error)?.message ?? err).slice(0, 200)}), so this board stays open.`; }
-    if (!(await inTime(wsFlush()))) return "this board's last changes are still being saved (your files are busy), so it stays open. Try again in a moment.";
+    const saves = wsFlush();
+    if (!(await inTime(saves))) return "this board's last changes are still being saved (your files are busy), so it stays open. Try again in a moment.";
     if (local && ws && wsRefused) return `this board's last changes aren't kept in your files (${String(wsRefused.message).slice(0, 200)}), so it stays open. Download it (File) to keep them.`;
-    if (!mounted.writing()) return null;
+    // (nothing changed meanwhile, being drawn or waiting to be saved: only then is everything kept)
+    if (!mounted.writing() && !mounted.unkept() && wsFlush() === saves) return null;
     // (someone writing on and on as the page tries to go: after 10 passes it stays, nothing lost)
     if (i >= 9) return "";
   }
@@ -1890,9 +1892,10 @@ if (ws && !inPane) {
       saveOpen: async () => {
         for (let i = 0; ; i++) {
           if (!(await inTime(mounted.keepWriting()))) throw new Error("this board's last change is still being drawn (a picture or the math in it is slow to load); try again in a moment");
-          if (!(await inTime(wsFlush()))) throw new Error("this board's last changes are still being saved (your files are busy); try again in a moment");
+          const saves = wsFlush();
+          if (!(await inTime(saves))) throw new Error("this board's last changes are still being saved (your files are busy); try again in a moment");
           if (local && ws && wsRefused) throw new Error(`this board's last changes aren't kept in your files (${String(wsRefused.message).slice(0, 200)}), so it isn't exported as it is now`);
-          if (!mounted.writing()) return;
+          if (!mounted.writing() && !mounted.unkept() && wsFlush() === saves) return;
           if (i >= 9) throw new Error("this board is still being written; try again in a moment");
         }
       },

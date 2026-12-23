@@ -36,6 +36,9 @@ export type NotebookHost = {
   ready: Promise<void>;
   /** Saves made and kept (or an error). */
   flush(): Promise<void>;
+  /** Whether everything shown is in the store (or was kept as a copy), its pending save made first. The notebook stays
+   * as it is either way. */
+  leave(): Promise<boolean>;
   /** Closing (ART-C2 r3): what was edited is saved (CLOSE_SAVE_MS at most), then nothing more is written from here; if
    * the latest content isn't in the store (not saved, refused, let go), it is kept as a copy first. True: closed;
    * false: neither saved nor kept, so the notebook stays, with its bar saying so (the only copy is never dropped). */
@@ -199,6 +202,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
   let frozen = false; // (closing, or a close that couldn't keep the content: no edit, no Run, ever again here)
   let guard: Guard = "open";
   let kept: any = null; // (the content a failed close kept frozen, for Download a copy)
+  let copied: any = null; // (the content last saved as a copy, by Save as a copy…)
   let toIpynb: ((doc: any) => string) | null = null;
   // (gestures inside the notebook stopped at its root, before any cell's own handler, as the guard says: inert alone
   // doesn't stop a script's click() in every browser)
@@ -233,6 +237,19 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       if (!nb || !bound || !attached) return;
       nb.flush(); // (its pending save goes out now, the notebook still attached)
       await nb.saved(); // (and is made, or said why not)
+    },
+    async leave() {
+      if (releasing) await releasing;
+      const comp = nb;
+      if (!alive || !comp || !attached || !stored) return true;
+      if (bound) {
+        comp.flush();
+        try { await comp.saved(); } catch { return false; }
+        if (bound) return true;
+      }
+      // (let go: moved, removed or replaced elsewhere, or a close that couldn't keep it: what the store has decides)
+      const snap = comp.snapshot(), rec = await stored().catch(() => null);
+      return (!!rec && sameContent(rec, snap)) || (!!copied && sameContent(copied, snap));
     },
     release() {
       // (one at a time: a Close, a thread switch and a Try again share the one under way)
@@ -801,6 +818,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       if (!snap) return;
       try {
         const name = await keepCopy!(snap);
+        copied = snap;
         if (alive) ui.bar({ kind: "readonly", text: `Saved as ${name}.` });
       } catch (e) {
         if (alive) ui.bar({ kind: "refused", text: `Couldn't save a copy: ${(e as Error).message}`, actions: [{ label: "Save as a copy…", run: () => void saveCopy() }] });

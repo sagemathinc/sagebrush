@@ -57,6 +57,7 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     h.nb = nb;
     h.copy = nb.copyText;
     h.flush = nb.flush;
+    h.leave = nb.leave;
     h.release = nb.release;
     h.dispose = nb.dispose;
     h.download = nb.download;
@@ -89,10 +90,8 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
       host.append(frame);
       body.append(host);
       // (this page about to load afresh, back from the browser's cache: a board whose last changes aren't kept in the
-      //  files says no, and until it has said yes the browser asks before a reload by hand)
-      let kept = true;
-      h.leave = async () => (kept = await askFrame(frame, "html[data-asks]"));
-      h.unsaved = () => !kept;
+      //  files says no)
+      h.leave = () => askFrame(frame, "html[data-asks]");
     });
     let json: string | null = null;
     void ws.read(path).then((r) => { json = JSON.stringify(r.content, null, 2); }, () => {});
@@ -139,9 +138,13 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     const ws = workspace, path = a.path;
     let m: SpaceHost | null = null, gone = false;
     h.copy = () => m?.copy() ?? "";
+    // (the object last selected is written a moment after; and edits in the view that aren't saved)
+    h.leave = async () => !m || (await m.leave());
+    h.unsaved = () => !!m?.unsaved();
     h.dispose = async () => { gone = true; await m?.dispose(); };
     h.release = async () => {
       if (m?.dirty()) return { ok: false, why: "Unsaved changes in the 3D view. Save the space before closing." };
+      if (m) await Promise.race([m.leave(), new Promise((r) => setTimeout(r, 3000))]);
       await h.dispose();
       return { ok: true };
     };

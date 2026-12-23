@@ -1192,6 +1192,39 @@ export async function runA14({ site, ok, want = () => true }) {
     ok(quiet && A.hellos === h + 1 && !(await P.connected()) && !(await recordFacts(P)) && bar.status === COPY.kept && bar.act === "Connect", "A14-11f: at 10 min and 1 ms: no hello, the record gone, the bar offers Connect", { quiet, bar });
   });
 
+  /** Requests for the page itself, each let go by `how(n)`: ms to wait, "never", "fail", or an answer's status in words
+   *  ("401"). */
+  const pageAnswers = async (B, P, how) => {
+    const A = { n: 0, how };
+    B.handlers.add((m) => {
+      if (m.sessionId !== P.sessionId || m.method !== "Fetch.requestPaused") return;
+      const { requestId, request } = m.params, h = new URL(request.url).pathname === "/agents/" ? (A.n++, A.how(A.n)) : 0;
+      if (h === "never") return;
+      if (h === "fail") return void P.send("Fetch.failRequest", { requestId, errorReason: "InternetDisconnected" }).catch(() => {});
+      if (typeof h === "string") return void P.send("Fetch.fulfillRequest", { requestId, responseCode: +h, responseHeaders: [{ name: "content-type", value: "text/html" }], body: Buffer.from(`<!doctype html><title>answer ${h}</title><p>answer ${h}</p>`).toString("base64") }).catch(() => {});
+      setTimeout(() => void P.send("Fetch.continueRequest", { requestId }).catch(() => {}), h);
+    });
+    await P.send("Fetch.enable", { patterns: [{ urlPattern: "*/agents/*" }] });
+    return A;
+  };
+
+  // A14-11fa: shown again just within the 10 min, the new page starting just past them: the age
+  // counts when the new page starts
+  await run("A14-11fa", async (B, A) => {
+    const T = 1_900_000_000_000, P = await B.tab({ clock: true, retry: true });
+    await P.clock(site, T);
+    await pair(P, A, site, "page");
+    await chat(P, A);
+    await cacheIt(P, A);
+    const h = A.hellos;
+    // (the clock moved on before anything of the new page's own runs)
+    await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `if (window === top) window.__sbAdvance(${T + 600001});` });
+    await uncache(P, T + 599900);
+    await P.until(`document.querySelector('#conn-status').textContent !== ''`);
+    const quiet = await A.quiet(2000), bar = await P.bar(), seen = await P.seen();
+    ok(seen.leftAt === T && quiet && A.hellos === h && !(await recordFacts(P)) && bar.act === "Connect", "A14-11fa: shown at 9 min 59.9 s, started at 10 min and 1 ms: no hello, the record gone, Connect offered (never Reconnect)", { left: seen.leftAt - T, hellos: A.hellos - h, bar });
+  });
+
   // A14-11g: the overdue return with another agent remembered here: that one is not tried in its place (S1)
   await run("A14-11g", async (B, A) => {
     const T = 1_900_000_000_000;
@@ -1431,6 +1464,8 @@ export async function runA14({ site, ok, want = () => true }) {
   /** The workspace's lock held by the page, so a save waits, until window.__letGo(). */
   const HOLD_WS = `new Promise((held) => void navigator.locks.request("sagebrush-workspace", () => (held(true), new Promise((r) => (window.__letGo = r)))))`;
 
+  const saysTop = (P) => P.ev(`(() => { const m = document.querySelector("#older-copy"); return m.hidden ? "" : m.textContent; })()`);
+
   // A14-11p: a text or Markdown edit in the pane that isn't saved and can't be (changed elsewhere since; the store
   // refusing the write), its only copy in the cached document: that document stays, the text in it byte for byte, and
   // says so for as long as it does; a reload by hand is asked about first, and past 10 min gives no grant back
@@ -1540,6 +1575,165 @@ export async function runA14({ site, ok, want = () => true }) {
     await A.newGrant(n0);
     const text = await fileText(A, path);
     ok(!st.early && st.doc && st.said && st.same && text === TEXT, "A14-11q: a save slower than a second: the page waits for it and says so, then loads afresh by itself, the text in the file", { ...st, text });
+  });
+
+  // A14-11ta: a file only opened, whose editor shows it a little differently (a Markdown file's blank first lines, a code
+  // file's CRLF line ends): neither Back nor a close writes it, or keeps a copy
+  await run("A14-11ta", async (B, A) => {
+    const P = await B.tab({ retry: true });
+    await pair(P, A, site, "page");
+    const c = await chat(P, A);
+    for (const [path, text] of [["/blank.md", "\n# Hello\n\n"], ["/crlf.py", "a = 1\r\nb = 2\r\n"]]) {
+      await showFile(P, A, c, path, text);
+      if (path.endsWith(".py")) { await click(P, "#artifacts .mode-toggle"); await P.until(`!!document.querySelector('${FILE_TA}')`); }
+      const rev = (await does(A, "workspace.read", { path })).rev;
+      await markDoc(P);
+      await P.ev(`(${HIDE}, ${SHOW}, true)`).catch(() => {});
+      await freshDoc(P);
+      await connectedNow(P);
+      const r = await does(A, "workspace.read", { path });
+      ok(r.content.text === text && r.rev === rev, `A14-11ta: ${path}, opened and not edited: back from the cache its bytes are as they were`, { text: r.content.text, rev, now: r.rev });
+      await P.until(`document.querySelector('#artifacts .file-path')?.textContent.includes(${JSON.stringify(path)}) && document.querySelector('#artifacts .saved')?.textContent === "Saved"`);
+      if (path.endsWith(".py") && !(await P.ev(`!!document.querySelector('${FILE_TA}')`))) await click(P, "#artifacts .mode-toggle");
+      await sleep(300);
+      await P.ev(`(document.querySelector('#artifacts [data-close="a${path}"]').click(), true)`);
+      await sleep(1200);
+      const l = await does(A, "workspace.list", { folder: "/" });
+      ok((await fileText(A, path)) === text && !/\(copy\)/.test(JSON.stringify(l)), `A14-11ta: ${path}: nor does closing it write it, or keep a copy`, { text: await fileText(A, path), l: JSON.stringify(l).slice(0, 300) });
+    }
+  });
+
+  // A14-11tb: typed back to what the file had while the save of what was typed before is still under way: Back waits for
+  // it, and the file ends as the editor has it
+  await run("A14-11tb", async (B, A) => {
+    const P = await B.tab({ retry: true }), path = "/undo.py", FIRST = "original = 1\n";
+    await pair(P, A, site, "page");
+    await showFile(P, A, await chat(P, A), path, FIRST);
+    // (each write of the store acknowledged 2.5 s after it is made)
+    await P.ev(`(() => {
+      const T = IDBTransaction.prototype, d = Object.getOwnPropertyDescriptor(T, "oncomplete"), add = T.addEventListener;
+      window.__acks = 0;
+      const late = (t, f) => t.mode !== "readwrite" || !f || !/workspace/.test(t.db.name) ? f : (e) => { window.__acks++; setTimeout(() => (f.handleEvent ?? f).call(t, e), 2500); };
+      Object.defineProperty(T, "oncomplete", { ...d, set(f) { d.set.call(this, late(this, f)); } });
+      T.addEventListener = function (k, f, ...r) { return add.call(this, k, k === "complete" ? late(this, f) : f, ...r); };
+      return true;
+    })()`);
+    await typeFile(P, path, "intermediate = 2\n");
+    await P.until(`window.__acks > 0`);
+    await typeFile(P, path, FIRST);
+    const mid = await P.ev(`document.querySelector('#artifacts .saved').textContent`);
+    await markDoc(P);
+    await P.ev(`(${HIDE}, ${SHOW}, true)`).catch(() => {});
+    await freshDoc(P);
+    await connectedNow(P);
+    ok(mid === "Saving…" && (await fileText(A, path)) === FIRST, "A14-11tb: an edit taken back while its save is under way: back from the cache the file is as the editor had it", { mid, text: await fileText(A, path) });
+  });
+
+  // A14-11tc: a notebook moved elsewhere with a change in it not saved: what is shown is in this page alone, and it stays
+  await run("A14-11tc", async (B, A) => {
+    const P = await B.tab({ retry: true });
+    let asked = 0;
+    B.handlers.add((m) => { if (m.sessionId === P.sessionId && m.method === "Page.javascriptDialogOpening") { asked++; void P.send("Page.handleJavaScriptDialog", { accept: false }); } });
+    await pair(P, A, site, "page");
+    const conversation = await chat(P, A), T = "#artifacts .file-body textarea";
+    await does(A, "workspace.create", { path: "/moved.ipynb", content: { json: { cells: [{ id: "c1", type: "code", code: "1 + 1" }] } } });
+    for (const event of [{ type: "turn_started" }, { type: "artifact", id: "a1", kind: "notebook", title: "moved", path: "/moved.ipynb" }, { type: "turn_finished", outcome: "completed" }]) A.page.send(JSON.stringify({ jsonrpc: "2.0", method: "turn.event", params: { conversation, turn_id: "t-nb", event } }));
+    await P.until(`!!document.querySelector('${T}')`);
+    await sleep(1000);
+    await click(P, T);
+    await P.send("Input.insertText", { text: "# in this page alone\n" });
+    await does(A, "workspace.rename", { from: "/moved.ipynb", to: "/there.ipynb" });
+    const let_go = await until2(() => P.ev(`/moved or removed/.test(document.querySelector('#artifacts').innerText)`), 5000);
+    const stored = JSON.stringify(await does(A, "workspace.read", { path: "/there.ipynb" })).includes("in this page alone");
+    await markDoc(P);
+    await P.ev(`(${HIDE}, ${SHOW}, true)`).catch(() => {});
+    await until2(() => olderCopy(P), 8000);
+    await sleep(1000);
+    const st = { let_go, stored, doc: await P.ev(`!!window.__a14doc`), said: await olderCopy(P).catch(() => false), has: await P.ev(`!!document.querySelector('${T}')?.value.includes("in this page alone")`) };
+    void P.send("Page.reload", {}).catch(() => {});
+    await until2(async () => asked === 1, 8000);
+    ok(let_go && !stored && st.doc && st.said && st.has && asked === 1, "A14-11tc: a notebook let go with a change not saved: back from the cache the page stays with it, says so, and a reload by hand is asked about", { ...st, asked });
+  });
+
+  // A14-11td: a board's change still being drawn as the page is shown again (KaTeX on its way, which its math needs): the
+  // page waits for it, whichever way it ends
+  const board = async (P, A, name) => {
+    const path = `/${name}.board.json`, F = "document.querySelector('#artifacts .board-frame')", row = `#side-files-body .frow[data-path="${path}"]`;
+    await does(A, "workspace.create", { path, content: { json: { title: name, nodes: [{ id: "n", x: 40, y: 40, text: "first" }], edges: [] } } });
+    await P.until(`!!document.querySelector('${row}')`);
+    await click(P, row);
+    await P.until(`!!${F}?.contentDocument?.documentElement?.dataset.asks && /"n"/.test(JSON.stringify(${F}.contentWindow.sagebrush?.board?.snapshot?.()?.doc ?? null))`, 30000);
+    return {
+      F,
+      edit: (text, more = "") => `${F}.contentWindow.sagebrush.board.edit((d) => { const x = (d.pages ? d.pages[0].nodes : d.nodes).find((x) => x.id === "n"); x.text = ${JSON.stringify(text)}; ${more} }).catch?.(() => {})`,
+      saved: async () => JSON.stringify((await does(A, "workspace.read", { path })).content),
+    };
+  };
+  /** The page's math held until `go(how)`: "load" or "fail". */
+  const holdMath = async (B, P) => {
+    const M = { n: 0, how: null, waiting: [] };
+    const end = (id) => void P.send(...(M.how === "fail" ? ["Fetch.failRequest", { requestId: id, errorReason: "ConnectionFailed" }] : ["Fetch.continueRequest", { requestId: id }])).catch(() => {});
+    B.handlers.add((m) => { if (m.sessionId === P.sessionId && m.method === "Fetch.requestPaused") { M.n++; if (M.how) end(m.params.requestId); else M.waiting.push(m.params.requestId); } });
+    M.go = (how) => { M.how = how; for (const id of M.waiting.splice(0)) end(id); };
+    await P.send("Fetch.enable", { patterns: [{ urlPattern: "*sagebrush-math*" }] });
+    return M;
+  };
+  for (const [id, what] of [["A14-11td", "a reload by hand meanwhile"], ["A14-11td.second", "a second edit meanwhile"], ["A14-11td.other", "an edit made once the board had answered, a file beside it still being saved"], ["A14-11td.fail", "its math can't be loaded"], ["A14-11td.draw", "it can't be drawn"]]) await run(id, async (B, A) => {
+    const P = await B.tab({ retry: true }), LAST = "important $y^2$", way = id.slice(8);
+    let asked = 0;
+    B.handlers.add((m) => { if (m.sessionId === P.sessionId && m.method === "Page.javascriptDialogOpening") { asked++; void P.send("Page.handleJavaScriptDialog", { accept: false }); } });
+    await pair(P, A, site, "page");
+    const c = await chat(P, A);
+    if (way === ".other") await showFile(P, A, c, "/beside.py", "first = 1\n");
+    const b = await board(P, A, "math"), M = await holdMath(B, P);
+    await click(P, "#editor"); // (a person's press: the browser asks only of a page that was used)
+    await markDoc(P);
+    if (way === ".second" || way === ".other") {
+      if (way === ".other") { await P.ev(`(document.querySelector('#artifacts [data-tab="a/beside.py"]').click(), true)`); await P.until(`!document.querySelector('#artifacts .mode-toggle').hidden && document.querySelector('#artifacts .mode-toggle').offsetParent`); }
+      await P.ev(HOLD_WS);
+      if (way === ".other") await typeFile(P, "/beside.py", "last = 2\n"); else await P.ev(`(${b.edit("first edit")}, true)`);
+      await sleep(300);
+      await P.ev(`(${HIDE}, ${SHOW}, true)`);
+      await sleep(1500); // (the frame takes input again: its page may ask)
+      await P.ev(`(${b.edit(LAST)}, true)`);
+      await until2(async () => M.n > 0, 5000);
+      await P.ev(`(window.__letGo(), true)`);
+      await sleep(2000);
+      const here = await P.ev(`!!window.__a14doc`);
+      M.go("load");
+      await freshDoc(P);
+      await connectedNow(P);
+      ok(here && (await b.saved()).includes(LAST) && asked === 0, `${id}: ${what}${way === ".second" ? ", the first still being saved" : ""}: the page waits for both`, { here, saved: (await b.saved()).slice(0, 200), asked });
+      return;
+    }
+    // (.draw: the drawing fails after its math came, however often it is tried)
+    if (way === ".draw") await P.ev(`(${b.F}.contentDocument.createElement = () => { throw new Error("can't draw"); }, true)`);
+    await P.ev(`(${b.edit(LAST)}, ${HIDE}, ${SHOW}, true)`);
+    if (way !== ".draw") await until2(async () => M.n > 0, 5000);
+    await sleep(1800);
+    const says = await saysTop(P), here = await P.ev(`!!window.__a14doc`);
+    if (way === "") {
+      void P.send("Page.reload", {}).catch(() => {});
+      await until2(async () => asked === 1, 5000);
+      const stays = asked === 1 && (await P.ev(`!!window.__a14doc`));
+      M.go("load");
+      await freshDoc(P);
+      await connectedNow(P);
+      ok(here && /being|Checking/.test(says) && stays && (await b.saved()).includes(LAST), `${id}: ${what}: the browser asks first; then it loads afresh by itself, the change in the file`, { says, here, asked, saved: (await b.saved()).slice(0, 200) });
+      return;
+    }
+    M.go(way === ".draw" ? "load" : "fail");
+    if (way === ".fail") {
+      await freshDoc(P);
+      await connectedNow(P);
+      return ok(here && (await b.saved()).includes(LAST), `${id}: ${what}: the change is kept all the same, and the page loads afresh`, { here, says, saved: (await b.saved()).slice(0, 200) });
+    }
+    const said = await until2(() => olderCopy(P), 8000);
+    await sleep(1500);
+    const still = await P.ev(`!!window.__a14doc`);
+    void P.send("Page.reload", {}).catch(() => {});
+    await until2(async () => asked === 1, 5000);
+    ok(said && still && asked === 1, `${id}: ${what}, so it isn't saved: the page stays, says so, and a reload by hand is asked about`, { said, still, asked });
   });
 
   // A14-11r: a persisted pagehide with no pageshow after it, the document going on: at its first use (typed in, focused, pressed,
@@ -1904,22 +2098,6 @@ export async function runA14({ site, ok, want = () => true }) {
   // A14-11na: Back while the site answers slowly, never, or can't be reached: the page says which, never that something
   // isn't saved; it can be read and copied from, takes nothing that would be lost, and does nothing of its own; it loads
   // afresh when the site answers
-  /** Requests for the page itself, each let go by `how(n)`: ms to wait, "never", "fail", or an answer's status in words
-   *  ("401"). */
-  const pageAnswers = async (B, P, how) => {
-    const A = { n: 0, how };
-    B.handlers.add((m) => {
-      if (m.sessionId !== P.sessionId || m.method !== "Fetch.requestPaused") return;
-      const { requestId, request } = m.params, h = new URL(request.url).pathname === "/agents/" ? (A.n++, A.how(A.n)) : 0;
-      if (h === "never") return;
-      if (h === "fail") return void P.send("Fetch.failRequest", { requestId, errorReason: "InternetDisconnected" }).catch(() => {});
-      if (typeof h === "string") return void P.send("Fetch.fulfillRequest", { requestId, responseCode: +h, responseHeaders: [{ name: "content-type", value: "text/html" }], body: Buffer.from(`<!doctype html><title>answer ${h}</title><p>answer ${h}</p>`).toString("base64") }).catch(() => {});
-      setTimeout(() => void P.send("Fetch.continueRequest", { requestId }).catch(() => {}), h);
-    });
-    await P.send("Fetch.enable", { patterns: [{ urlPattern: "*/agents/*" }] });
-    return A;
-  };
-  const saysTop = (P) => P.ev(`(() => { const m = document.querySelector("#older-copy"); return m.hidden ? "" : m.textContent; })()`);
   /** What a person tries on the page: typing, pasting, sending, another chat, a rename; and reading: scroll, select. */
   const tryOut = async (P) => {
     const was = await P.ev(`JSON.stringify([document.querySelector("#editor").textContent, document.querySelector("#editor textarea")?.value, location.search, document.querySelectorAll("#log .turn").length, document.querySelector("#log").textContent.length])`);
@@ -1976,6 +2154,24 @@ export async function runA14({ site, ok, want = () => true }) {
     const one = byId(await storedNext(P), "one"), top = await saysTop(P), draft = await P.composer();
     ok(one.title === "Named as it left" && top === "" && draft === "a draft kept" && /chat=one/.test(await P.ev(`location.search`)), `${id}: once the site answers it loads afresh by itself: the same chat, its name and its draft`, { one, top, draft });
     if (long) ok(A.hellos === hellos && (await P.bar()).act === "Connect", `${id}: over 10 min by then since it left: no hello, Connect offered`, { hellos: A.hellos - hellos, bar: await P.bar() });
+  });
+
+  // A14-11te: one return asks the site for the page once, though the page is seen before its pageshow; left and shown
+  // again while it waits, once more
+  await run("A14-11te", async (B) => {
+    const P = await B.tab({ retry: true });
+    await seedNext(P, THREE);
+    await openNext(P, "ui=next&chat=one");
+    await markDoc(P);
+    let slow = true;
+    const R = await pageAnswers(B, P, () => (slow ? "never" : 0)), SEEN = `document.dispatchEvent(new Event("visibilitychange"))`;
+    await P.ev(`(${HIDE}, ${SEEN}, setTimeout(() => { ${SHOW}; }, 20), true)`);
+    await sleep(2000);
+    const once = R.n;
+    slow = false;
+    await P.ev(`(${HIDE}, ${SHOW}, true)`).catch(() => {});
+    await freshDoc(P);
+    ok(once === 1 && R.n === 3, "A14-11te: a return asks for the page once, and once more when it was left meanwhile", { once, all: R.n });
   });
 
   // A14-11nb: something in the page asks as it reloads, and the person stays; or the load is stopped (the browser's Stop):

@@ -2,7 +2,7 @@
 // loaded in its place. The site is asked for the page first, and the reload made only on its answer: a reload without a
 // network ends on the browser's own error page, with nothing left to read. Until then the page says what it's doing and
 // can be read, scrolled and copied from, and takes nothing typed, pasted or pressed: it would be lost.
-import { endOverdueReturn } from "../../workspace/agent-pair";
+import { markCameBack } from "../../workspace/agent-pair";
 
 const RETRY_MS = 5000, SLOW_MS = 10_000, GIVE_UP_MS = 60_000;
 const LOADING = "Loading the current version of this page…";
@@ -80,12 +80,13 @@ function asks(): boolean {
   return documents().some((d) => { const e = new Event("beforeunload", { cancelable: true }); d.defaultView?.dispatchEvent(e); return e.defaultPrevented; });
 }
 
-/** The current version of the page, in this one's place, once the site answers. */
-export function loadAfresh() {
+/** The current version of the page, in this one's place, once the site answers, and `kept` says then that nothing would
+ * be lost with this one (else it stays). */
+export function loadAfresh(kept?: () => Promise<boolean>) {
   if (begun) return;
   begun = true;
   setHold("all");
-  let answered = false, retry: ReturnType<typeof setTimeout> | 0 = 0, failed = false;
+  let answered = false, retry: ReturnType<typeof setTimeout> | 0 = 0, failed = false, round = 0, hidden = false;
   // (not for the moment it mostly takes)
   const soon = setTimeout(() => say(LOADING, false), document.getElementById("older-copy")!.hidden ? 300 : 0);
   const slow = setTimeout(() => { if (!failed) say(SLOW, false); }, SLOW_MS);
@@ -112,19 +113,29 @@ export function loadAfresh() {
   // (left again while it waited, or as its reload was under way, which that ended, and shown again from the cache: from
   //  the start)
   let drop = () => {};
-  const shown = (e: PageTransitionEvent) => { if (!e.persisted) return; drop(); answered = false; addEventListener("online", online); void ask(); };
+  const left = () => { hidden = true; };
+  // (only if it was left since: this return's own pageshow may still be to come, the page visible before it)
+  const shown = (e: PageTransitionEvent) => { if (!e.persisted || !hidden) return; hidden = false; round++; drop(); answered = false; addEventListener("online", online); void ask(); };
+  addEventListener("pagehide", left);
   addEventListener("pageshow", shown);
-  const go = () => {
+  const end = (asked: boolean) => { drop(); begun = false; clearTimeout(soon); clearTimeout(slow); removeEventListener("online", online); removeEventListener("pagehide", left); removeEventListener("pageshow", shown); calledOff(asked); };
+  const go = async () => {
     answered = true;
+    const now = round;
     removeEventListener("online", online);
     if (retry) clearTimeout(retry);
     if (failed) say(LOADING, false);
     failed = false;
-    // (a grant's age counted up to now, however long the wait was)
-    try { endOverdueReturn(sessionStorage, Date.now(), location.origin + location.pathname); } catch {} // (no sessionStorage: no record)
+    if (kept) {
+      const all = await kept();
+      if (now !== round) return; // (left and shown again meanwhile: asked anew)
+      if (!all) return end(true);
+    }
+    // (a grant's age counts when the new page starts)
+    try { markCameBack(sessionStorage, location.origin + location.pathname); } catch {} // (no sessionStorage: no record)
     const asked = asks();
     let done = false;
-    const off = () => { if (done) return; drop(); begun = false; clearTimeout(soon); clearTimeout(slow); removeEventListener("pageshow", shown); calledOff(asked); };
+    const off = () => { if (!done) end(asked); };
     // (called off, never merely slow: the browser says which. One that doesn't: something asked, and the page is still
     //  here a while after the question was closed, which holds up its timers)
     const nav = (globalThis as { navigation?: EventTarget }).navigation;

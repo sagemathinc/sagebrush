@@ -347,6 +347,7 @@ try {
     await ev(hide);
     await new Promise((r) => setTimeout(r, 4500));
     ok(R.upgrades === u0 + 1, "cached while it waits: not tried again", R.upgrades - u0);
+    ok(!(await ev(`document.querySelector('#conn-alert').textContent`)), "…and no loss said, once its wait has run out", await bar());
     ok(await back(), "…back: not connected");
   }
 

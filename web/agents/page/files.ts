@@ -49,8 +49,14 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
   let fid: string | undefined; // (the file's identity: a write goes only to this file, never to another at its path, ART-C3)
   let text = a.body; // (the editor's text as last told)
   let savedText: string | null = null; // (the text the file has, as far as this host knows)
+  // (what the editor makes of that text by itself: its own line ends, a Markdown file's blank first lines dropped; no
+  //  edit of the person's, so never written)
+  let savedShown: string | null = null;
+  const isSaved = (value: string) => value === savedText || value === savedShown;
+  const shownAs = () => { if (text === savedText) savedShown = latest(); };
   let timer = 0;
   let inflight: Promise<void> = Promise.resolve();
+  let writes = 0; // (those not ended yet: until then, what the file has isn't known)
   let stopped = false; // (a conflict or refusal: nothing more is written from here)
   let latest: () => string = () => text; // (the editor's current text, its unsent edits included)
   let destroyEditor: () => void = () => {};
@@ -62,14 +68,16 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
   const write = () => {
     clearTimeout(timer);
     const value = latest(); // (the text as it is now: what this write writes, whenever its turn comes)
+    writes++;
     inflight = inflight.then(async () => {
       if (!open || stopped || rev < 0) return;
       // (nothing new to write: said as saved once the text shown is the file's, so no "Saving…" stays, #1617)
-      if (value === savedText) return void (latest() === savedText && guard === "open" && say("Saved"));
+      if (isSaved(value)) return void (isSaved(latest()) && guard === "open" && say("Saved"));
       try {
         const r = await workspace!.write(path, value, { base: rev, ...(fid ? { fid } : {}), admit });
         rev = r.rev;
         savedText = value;
+        savedShown = null;
         if (guard === "open") say(latest() === value ? "Saved" : "Saving…");
       } catch (e) {
         if (!open) return; // (closed meanwhile: refused by design)
@@ -77,7 +85,7 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
         const code = (e as { code?: string }).code;
         say(code === "conflict" ? "Not saved: changed or replaced elsewhere since (your text stays here; reopen to see that version)" : `Not saved: ${(e as Error).message}`);
       }
-    });
+    }).finally(() => { writes--; });
     return inflight;
   };
   const changed = (value: string) => {
@@ -115,12 +123,14 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
         ed.el.classList.add("doc");
         box.append(ed.el);
         latest = () => ed.value;
+        shownAs();
       } else if (m?.mountEditor) {
         const host = document.createElement("div");
         host.className = "tex-host";
         box.append(host);
         const ed = m.mountEditor(host, { text, onChange: changed, layout: "split" });
         latest = () => ed.getText();
+        shownAs();
         destroyEditor = () => ed.destroy();
       } else {
         // (code and text: in colour by its language, read only, with ✎ Edit to write in it here, the colours behind the
@@ -161,6 +171,7 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
           toggle.title = mode === "edit" ? "Back to reading it" : "Edit it here (saved as you type)";
           if (mode === "edit") {
             ta.value = text;
+            shownAs();
             paint(hl, text + "\n");
             box.replaceChildren(wrap);
             fit();
@@ -211,20 +222,22 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
     say("Closing…");
   };
   let releasing: Promise<Released> | null = null; // (one release at a time)
-  const unsaved = () => alive && rev >= 0 && latest() !== savedText;
+  // (a write under way counts, whatever the editor has now: typed back to what the file had, it's still to be written
+  //  again over what that write leaves)
+  const unsaved = () => alive && rev >= 0 && (writes > 0 || !isSaved(latest()));
   const doRelease = async (): Promise<Released> => {
     {
       if (!alive) return { ok: true };
       // (0) frozen first, before anything is awaited: the text kept below is the text shown
       freeze();
       // (1) the latest text, edits inside the editor's own debounce included, written: 3 s at most
-      if (open && !stopped && rev >= 0 && latest() !== savedText) await Promise.race([write(), new Promise((r) => setTimeout(r, 3000))]);
+      if (open && !stopped && unsaved()) await Promise.race([write(), new Promise((r) => setTimeout(r, 3000))]);
       // (2) then this host's writer is closed: a write still queued or waiting for the lock is refused where it would write
       open = false;
       clearTimeout(timer);
       // (3) text the file doesn't have is kept as a copy before the editor goes; if it can't be, the editor stays
       const value = latest();
-      if (rev >= 0 && value !== savedText) {
+      if (rev >= 0 && (writes > 0 || !isSaved(value))) {
         const ctl = new AbortController();
         const t = setTimeout(() => ctl.abort(), 5000);
         try {
@@ -248,7 +261,7 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
   };
   return {
     text: () => latest(),
-    flush: () => (alive && open && latest() !== savedText ? write() : inflight),
+    flush: () => (open && unsaved() ? write() : inflight),
     unsaved,
     // (for as long as the write takes, and again for what is typed meanwhile; a conflict or a refusal ends it, unsaved)
     async leave() {
@@ -270,10 +283,13 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
 // of this very origin. The file is the editor's to write: nothing here writes it.
 const TEX_CLOSE_MS = 30_000;
 /** Whether the page in `frame` (the LaTeX editor's, a board's) has everything kept, asked of it once `ready` is there
- * (before that there is nothing in it to keep); no answer within 30 seconds counts as no. */
+ * (before that there is nothing in it to keep); no answer within 30 seconds counts as no, and so does another page
+ * there than the one it was given: nothing says what that one has. */
 export const askFrame = (frame: HTMLIFrameElement | null, ready: string): Promise<boolean> => new Promise((done) => {
   const w = frame?.contentWindow;
-  if (!w || !frame?.contentDocument?.querySelector(ready)) return done(true);
+  if (!w) return done(true);
+  const d = frame!.contentDocument, at = d?.location.href;
+  if (!d?.querySelector(ready)) return done(at === "about:blank" || (!!at && new URL(at).searchParams.get("embed") === "1"));
   const id = crypto.randomUUID();
   const t = setTimeout(() => { removeEventListener("message", on); done(false); }, TEX_CLOSE_MS);
   const on = (e: MessageEvent) => {

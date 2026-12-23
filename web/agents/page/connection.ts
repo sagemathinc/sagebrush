@@ -12,6 +12,7 @@ import { agentMade, agentRuns, editNotebook, madeAt } from "./agent-pane";
 import { $, setText } from "./dom";
 import { renderHeader } from "./header";
 import { renderComposer } from "./render";
+import { over } from "./left";
 import { cards, current, live, session } from "./session";
 import { chatHereSection, connectedHere, delegateTasks, editor, pairing, setConnectedHere, setConnectingTo, setPairing } from "./state";
 
@@ -79,6 +80,7 @@ let rememberedGrant: Kept["grant"] | null = null;
 export let agentUi: ReturnType<typeof mountAgentPairing> | null = null;
 
 export function setConn(b: ConnBar | null) {
+  if (over) return; // (its page left: its connection ended with it, and nothing of that is a loss to say)
   connBar = b;
   connShown = !!b;
   renderConn();

@@ -30,7 +30,7 @@ import "../workspace/agent-chat/session";
 import { turnNode as viewTurnNode } from "../workspace/agent-chat/view";
 import { mountDictation } from "./dictation";
 import "./fake-agent";
-import { endOverdueReturn, RELOAD_KEY } from "../workspace/agent-pair";
+import { markCameBack, RELOAD_KEY } from "../workspace/agent-pair";
 import "../workspace/agent-ui";
 import "../workspace/agent-made";
 import "../workspace/run-holder";
@@ -68,7 +68,7 @@ import { LATEX_URL } from "./page/files";
 import { mountWhoPopover, renderHeader } from "./page/header";
 import { hooks } from "./page/hooks";
 import { offerLinuxClaude } from "./page/linux";
-import { artifactBrowser, lastOpen, mayLeaveThread, renderArtifacts } from "./page/pane";
+import { type Host, artifactBrowser, lastOpen, mayLeaveThread, renderArtifacts } from "./page/pane";
 import { copyText, fileLinks, md, renderAll, renderComposer, scrollToEnd, typeset } from "./page/render";
 import { submit } from "./page/send";
 import { agentName, chatStore, current, interrupt, isRunning, live, save, session, state, stopSession, storeFailed, storeWaiting } from "./page/session";
@@ -117,8 +117,9 @@ addEventListener("pagehide", (e) => {
       refused = false;
     } catch { refused = true; }
   }
-  // (one that stayed, below, then left or reloaded by the person: the grant's age counted up to now)
-  if (over) endOverdue();
+  // (one that stayed, below, then left or reloaded by the person: a return too, its grant's age counted as the new page
+  //  starts)
+  if (over) try { markCameBack(sessionStorage, location.origin + location.pathname); } catch {} // (no sessionStorage: no record)
   if (!e.persisted || over) return;
   setOver();
   if (refused || draftsPending.size) chatsHere = true;
@@ -141,7 +142,28 @@ addEventListener("pageshow", (e) => {
   if (stopped) stopped = back = false;
   void comeBack();
 });
-const endOverdue = () => { try { endOverdueReturn(sessionStorage, Date.now(), location.origin + location.pathname); } catch {} }; // (no sessionStorage: no record)
+/** The pane's hosts that haven't said, surely, that everything in them is kept: asked and still to answer, or answered no. */
+const unsure = new Set<Host>();
+const knownUnsaved = () => [...hosts.values()].some((h) => h.unsaved?.()) || locationsUnsaved() || chatsHere;
+const unsavedText = () => knownUnsaved() || [...hosts.values()].some((h) => unsure.has(h));
+/** Everything in the pane and the chats, saved now if need be: true once each has said so. Until then, and after a no,
+ * the browser asks before the page goes. */
+async function allKept(): Promise<boolean> {
+  askFirst(true);
+  // (the next UI's chats, where storage was full as it left: neither written nor in the journal, tried again now)
+  const saved = await Promise.all([chatStore?.shownAgain().catch(() => false) ?? true, ...[...hosts.values()].map(async (h) => {
+    unsure.add(h);
+    try { if (h.leave) { if (!(await h.leave())) return false; } else await h.flush?.(); } catch { return false; }
+    unsure.delete(h);
+    return true;
+  })]);
+  if (!saved.every(Boolean) || unsavedText()) return false;
+  askFirst(false);
+  return true;
+}
+// (a listener only while something may be unsaved: a page that has one is reloaded differently by the browser)
+const asksFirst = (e: BeforeUnloadEvent) => { if (unsavedText()) { e.preventDefault(); e.returnValue = ""; } };
+const askFirst = (on: boolean) => { if (on) addEventListener("beforeunload", asksFirst); else removeEventListener("beforeunload", asksFirst); };
 /** A cached document shown again: the page loads afresh (page/afresh.ts), once what is typed in the pane is saved. Text
  * that can't be saved (a conflict, a write refused) is in this document alone: then it stays, and says what it is, as it
  * also does while a save takes over a second. Once: a document that stayed stays. */
@@ -150,29 +172,24 @@ async function comeBack() {
   back = true;
   setHold("all");
   const slow = setTimeout(() => {
-    if (unsavedText()) older(true); else say("Checking that what was changed in the pane is saved…", false);
+    if (knownUnsaved()) older(true); else say("Checking that what was changed in the pane is saved…", false);
     setHold("text"); // (Copy works, and what the pane may ask)
   }, 1000);
-  // (the next UI's chats, where storage was full as it left: neither written nor in the journal, tried again now)
-  const saved = await Promise.all([chatStore?.shownAgain() ?? true, ...[...hosts.values()].map(async (h) => {
-    try { return h.leave ? await h.leave() : (await h.flush?.(), true); } catch { return false; }
-  })]);
+  const kept = await allKept();
   clearTimeout(slow);
-  if (!saved.every(Boolean) || unsavedText()) return stay(true);
-  loadAfresh();
+  if (!kept) return stay(true);
+  // (and once more with everything held, right before it goes: what was changed while the others answered)
+  loadAfresh(allKept);
 }
-const unsavedText = () => [...hosts.values()].some((h) => h.unsaved?.()) || locationsUnsaved() || chatsHere;
 /** What a document that stays says of itself: `unsaved`, that a change is in it alone. */
 function older(unsaved: boolean) {
   const why = unsaved ? `kept because a change in ${chatsHere || chatStore?.leaveAtRisk() ? "a chat" : "the pane"} isn't saved. Copy what you need from it, then reload.` : "kept because loading the current version was stopped. Reload to get it.";
   say(`This is an older copy of the page, ${why} Chats and drafts changed here aren't saved.`);
 }
-let staying = false;
 function stay(unsaved: boolean) {
   setHold("");
   older(unsaved);
-  if (!staying) addEventListener("beforeunload", (e) => { if (unsavedText()) { e.preventDefault(); e.returnValue = ""; } });
-  staying = true;
+  askFirst(true);
 }
 onCalledOff((asked) => { const unsaved = asked || unsavedText(); stay(unsaved); back = true; stopped = !unsaved; });
 // (the chat list's press, which holds its redraws: page/sidebar.ts; the connection bar's buttons: page/connection.ts)
