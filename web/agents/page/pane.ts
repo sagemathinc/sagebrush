@@ -149,15 +149,15 @@ export async function mayLeaveThread(): Promise<boolean> {
   if (!(await mayClosePane(from)) || current().id !== from) return false;
   // (its hosts close first: one that can't keep its content keeps the thread; meanwhile the thread is being left, so
   //  an agent's run its pane let go knows it was a switch, not a close (paneRun's `left`))
-  leavingThread = from;
-  try {
-    return (await releaseHosts(from)) && current().id === from;
-  } finally {
-    leavingThread = null;
-  }
+  return (await leaveHosts(from)) && current().id === from;
 }
-/** The thread being left while its hosts are let go (mayLeaveThread), else null. */
+/** The thread (or Home, its files as one) being left while its hosts are let go (leaveHosts), else null. */
 export let leavingThread: string | null = null;
+/** A thread's or Home's hosts let go as it's left, its tabs kept: whether it may be left. */
+export async function leaveHosts(id: string): Promise<boolean> {
+  leavingThread = id;
+  try { return await releaseHosts(id); } finally { leavingThread = null; }
+}
 
 /** Before a pane or thread closes: a running cell is stopped only if the person says so. */
 export async function mayClosePane(threadId: string | null): Promise<boolean> {

@@ -11,7 +11,7 @@ import { freePath } from "../../workspace/paths";
 import { spaceOffered } from "../../workspace/space-gate";
 import { $, toast } from "./dom";
 import { hooks } from "./hooks";
-import { artifactBrowser, lastOpen, mayClosePane, mayLeaveThread, releaseHosts, renderArtifacts } from "./pane";
+import { artifactBrowser, lastOpen, leaveHosts, mayClosePane, mayLeaveThread, renderArtifacts } from "./pane";
 import { renderAll } from "./render";
 import { current, save, state } from "./session";
 import { openFromSide, refreshSideFiles } from "./side";
@@ -61,7 +61,7 @@ if (uiNext()) {
 export async function leaveFiles(): Promise<boolean> {
   if (!fileMode) return true;
   if (!(await mayClosePane(FILES.id)) || !fileMode) return false;
-  if (!(await releaseHosts(FILES.id))) return false;
+  if (!(await leaveHosts(FILES.id))) return false;
   homeOpen = openArtifact;
   fileMode = false; setFullscreen(false);
   document.body.classList.remove("file-main", "home-empty");

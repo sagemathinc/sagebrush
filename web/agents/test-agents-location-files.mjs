@@ -365,6 +365,37 @@ try {
   await settle(`!${other}`);
   ok("LF-no-leak-away", (await ev(watchers)) === listening - 1 && !(await ev(`!!${closeX}`)), "a tab whose place isn't connected, closed: gone, its listener with it", { listening, now: await ev(watchers) });
   ok("LF-review-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
+  // ---- Home's files, as a chat's: its place gone with text unsaved, a chat is still a click away, and the text is there
+  //      when Home and the place are back
+  const inHome = `document.body.classList.contains("file-main")`;
+  await tap(`document.getElementById("brand")`);
+  await settle(inHome);
+  await register("home");
+  await until(`!!${row("notes.md", "machine:test")}`, 10000);
+  await tap(row("notes.md", "machine:test"));
+  await settle(`!!${toggle}`);
+  await tap(toggle);
+  await settle(`!!${TA}`);
+  await typeEnd(" unsaved");
+  await ev(`(window.__testLoc.theirs("/notes.md", "home, changed there"), true)`);
+  await settle(`/changed elsewhere/.test(${bar})`);
+  const homeText = await ev(`${TA}?.value ?? ""`), wasHome = await ev(inHome);
+  await unregister();
+  await settle(`/isn't connected here now/.test(document.querySelector('#artifacts').textContent)`);
+  await tap(`document.querySelector("#threads [data-thread]")`);
+  await settle(`!${inHome}`);
+  ok("LF-home-gone-place-leave", wasHome && homeText === "home unsaved" && !(await ev(inHome)) && (await asksToLeave()), "Home's file with unsaved text, its place gone: a chat's click leaves Home, and leaving the page still asks", { wasHome, homeText, bar: await ev(bar) });
+  await tap(`document.getElementById("brand")`);
+  await settle(inHome);
+  await register("home, changed there");
+  await settle(`${TA}?.value === "home unsaved"`);
+  ok("LF-home-gone-place-back", (await ev(`${TA}?.value`)) === "home unsaved" && (await ev(`${NOTES}.t`)) === "home, changed there", "…Home and the place back: the text put back, theirs untouched", await ev(`({ ta: ${TA}?.value, now: ${NOTES}.t })`));
+  await tap(barBtn("/Reload theirs/"));
+  await settle(`${TA}?.value === "home, changed there"`);
+  await tap(closeX);
+  await settle(`!${closeX}`);
+  await tap(`document.querySelector("#threads [data-thread]")`);
+  await settle(`!${inHome}`);
   // (a tab of it again, for the classic UI's case)
   await register("# Notes\n\nthere now");
   await until(`!!${row("notes.md", "machine:test")}`, 10000);
