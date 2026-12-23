@@ -1,6 +1,7 @@
 # scipy.signal's peak finding: find_peaks, peak_prominences, peak_widths.
 # Every value printed (to the last bit: tolist()), the properties' keys in
 # their order and dtypes, the warnings and the errors must be SciPy's.
+import sys
 import warnings
 from array import array
 from decimal import Decimal
@@ -284,6 +285,140 @@ show("data-left-memoryview-q", lambda: peak_widths([0, 2, 0], [1], prominence_da
                                                                                     memoryview(bytes(8)).cast("q"), R)))
 show("data-left-none", lambda: peak_widths([0, 2, 0], [1], prominence_data=(np.array([2.0]), None, R)))
 show("data-right-list", lambda: peak_widths([0, 2, 0], [1], prominence_data=(np.array([2.0]), L, [2])))
+
+# A prominence below 0: the height is above the peak, and a neighbour as high
+# as the peak is no crossing.  (A peak at either end of x is not here: SciPy
+# reads outside x.  test/scipy-signal-ties.test.ts has those.)
+for name, x, peak, prominence in (("steep", [0, 2, 0], 1, -1.0), ("flat", [1, 1, 1], 1, -1.0),
+                                  ("flat-left", [1, 1, 0], 1, -1.0), ("flat-right", [0, 1, 1], 1, -1.0),
+                                  ("valley", [5, 1, 3], 1, -1.0), ("plateau", [0, 2, 2, 2, 0], 2, -3.0),
+                                  ("tiny", [0, 10, 0], 1, -4.0), ("minus-inf", [1, 1, 1], 1, -np.inf),
+                                  ("nan", [1, 1, 1], 1, np.nan), ("inf-sides", [np.inf, 1, np.inf], 1, -1.0),
+                                  ("inf-all", [-np.inf] * 3, 1, -1.0)):
+    show("data-below-0-" + name, lambda: peak_widths(x, [peak], prominence_data=(
+        np.array([prominence]), np.array([0]), np.array([len(x) - 1]))))
+
+# A NumPy complex wlen or distance: compared as NumPy orders complex numbers
+# (the real part, then the imaginary), then cast to its real part with a
+# ComplexWarning.  A Python complex has no order, and a 0-d complex array is
+# no C double (distance).  A 0-d object array is the number it holds.
+def held(v):
+    a = np.empty((), dtype=object)
+    a[()] = v
+    return a
+
+
+for name, v in (("128", np.complex128(3)), ("64", np.complex64(3 + 2j)), ("2.5", np.complex128(2.5)),
+                ("half", np.complex128(0.5)), ("half-im", np.complex128(0.5 + 9j)), ("1", np.complex128(1)),
+                ("1-below", np.complex128(1 - 1j)), ("1-above", np.complex128(1 + 1j)),
+                ("nan", np.complex128(complex(np.nan, 0))), ("nan-im", np.complex128(complex(3, np.nan))),
+                ("nan-im-half", np.complex128(complex(0.5, np.nan))), ("inf", np.complex128(complex(np.inf, 0))),
+                ("0d-nan-im", np.array(complex(3, np.nan))), ("0d-nan-im-half", np.array(complex(0.5, np.nan))),
+                ("0d-1-below", np.array(1 - 1j)), ("0d-1-above", np.array(1 + 1j)), ("0d-1", np.array(1 + 0j)),
+                ("0d", np.array(3 + 0j)), ("0d-64", np.array(3 + 1j, np.complex64)), ("1d", np.array([3 + 0j])),
+                ("1d-half", np.array([0.5 + 0j])), ("1d-two", np.array([3 + 0j, 3])), ("python", 3 + 0j),
+                ("object", held(np.complex128(3 + 1j))), ("object-half", held(np.complex64(0.5))),
+                ("object-python", held(3 + 0j)), ("object-uint64", held(np.uint64(2 ** 63))),
+                ("object-inf", held(np.float32(np.inf))), ("object-float", held(np.float32(3.5)))):
+    show("complex-distance-" + name, lambda: find_peaks([0, 1, 0, 3, 1, 2, 0], distance=v))
+    show("complex-wlen-" + name, lambda: peak_prominences(y, [2], wlen=v))
+    show("complex-wlen-fp-" + name, lambda: find_peaks(y, prominence=0, wlen=v))
+    show("complex-wlen-widths-" + name, lambda: peak_widths(y, [2], wlen=v))
+
+# rel_height is a C double: a NumPy complex number is cast with a
+# ComplexWarning, a 0-d array is its item's float() (a string's number, no
+# complex one)
+for name, v in (("128", np.complex128(0.5)), ("64", np.complex64(0.5 + 3j)), ("0d-128", np.array(0.5 + 0j)),
+                ("0d-64", np.array(0.5 + 1j, np.complex64)), ("1d-128", np.array([0.5 + 0j])), ("python", 0.5 + 0j),
+                ("0d-str", np.array("0.5")), ("0d-str-spaces", np.array(" 5e-1 ")), ("0d-not-number", np.array("x")),
+                ("0d-bytes", np.array(b"0.5")), ("0d-object-str", np.array("0.5", object)),
+                ("0d-object", np.array(Fraction(1, 2), object)), ("0d-none", np.array(None)),
+                ("1d-str", np.array(["0.5"])), ("str", "0.5"), ("np-str", np.str_("0.5")), ("bytes", b"0.5"),
+                ("none", None), ("true", np.True_), ("0d-object-128", held(np.complex128(0.5 + 1j))),
+                ("0d-object-64", held(np.complex64(0.5))), ("0d-object-complex", held(0.5 + 1j))):
+    show("rel-" + name, lambda: peak_widths(y, [2], rel_height=v))
+    show("rel-fp-" + name, lambda: find_peaks(y, width=0, rel_height=v))
+    show("rel-data-two-" + name, lambda: peak_widths(y, [2], rel_height=v, prominence_data=(1, 2)))
+
+# A wlen out of intp's range follows np.errstate; distance's cast is C's and
+# doesn't
+def with_errstate(how, f):
+    with np.errstate(**how):
+        return f()
+
+
+for name, how in (("raise", {"invalid": "raise"}), ("ignore", {"invalid": "ignore"}), ("warn", {"invalid": "warn"}),
+                  ("all-raise", {"all": "raise"}), ("over-raise", {"over": "raise"})):
+    for kind, v in (("f32", np.float32(np.inf)), ("0d", np.array(1e30)), ("complex", np.complex128(np.inf))):
+        show("errstate-%s-%s" % (name, kind), lambda: with_errstate(how, lambda: peak_prominences(y, [2], wlen=v)))
+        show("errstate-fp-%s-%s" % (name, kind), lambda: with_errstate(how, lambda: find_peaks(y, width=0, wlen=v)))
+    show("errstate-distance-" + name, lambda: with_errstate(how, lambda: find_peaks(y, distance=np.inf)))
+
+# A NaN compared with the bound of distance or wlen is an invalid operation in
+# a complex array, and for a NumPy number in an object array; an array of one
+# item is cast to intp before its dimensions are refused
+def held1(v):
+    return held(v).reshape(1)
+
+
+nan, inf = np.nan, np.inf
+for name, v in (("scalar", np.complex128(nan)), ("scalar-im", np.complex128(complex(1, nan))), ("0d", np.array(complex(nan, 0))),
+                ("0d-64", np.array(np.complex64(nan))), ("0d-im", np.array(complex(3, nan))),
+                ("0d-1-im", np.array(complex(1, nan))), ("1d", np.array([complex(nan, 0)])),
+                ("float", np.float64(nan)), ("0d-float", np.array(nan)), ("1d-float", np.array([nan])),
+                ("object", held(np.complex128(nan))), ("object-64", held(np.complex64(nan))),
+                ("object-im", held(np.complex128(complex(3, nan)))), ("object-1-im", held(np.complex128(complex(1, nan)))),
+                ("object-half-im", held(np.complex128(complex(.5, nan)))), ("object-float", held(np.float64(nan))),
+                ("object-float32", held(np.float32(nan))), ("object-python", held(nan)),
+                ("object1", held1(np.complex128(nan))), ("object1-im", held1(np.complex128(complex(3, nan)))),
+                ("object1-float", held1(np.float64(nan))),
+                ("1d-inf", np.array([complex(inf, 0)])), ("2d-inf", np.array([[complex(inf, 0)]])),
+                ("1d-float-inf", np.array([inf])), ("1d-float32-inf", np.array([inf], np.float32)),
+                ("1d-float-1e30", np.array([1e30])), ("1d-float-3", np.array([3.5])), ("1d-complex-3", np.array([3 + 1j])),
+                ("1d-int", np.array([3])), ("1d-uint64", np.array([2 ** 63], np.uint64)), ("1d-bool", np.array([True])),
+                ("object1-inf", held1(np.complex128(complex(inf, 0)))), ("object1-float-inf", held1(np.float64(inf))),
+                ("object1-3", held1(np.complex128(3 + 1j))), ("object1-half", held1(np.complex128(.5 + 1j))),
+                ("object1-complex", held1(3 + 1j)), ("object1-str", held1("7")), ("object1-big", held1(2 ** 70))):
+    for how in ("warn", "raise", "ignore"):
+        for kind, f in (("distance", lambda: find_peaks([0, 1, 0, 3, 1, 2, 0], distance=v)),
+                        ("wlen", lambda: peak_prominences(y, [2], wlen=v)), ("wlen-fp", lambda: find_peaks(y, width=0, wlen=v)),
+                        ("wlen-widths", lambda: peak_widths(y, [2], wlen=v)), ("rel", lambda: peak_widths(y, [2], rel_height=v))):
+            show("invalid-%s-%s-%s" % (kind, name, how), lambda: with_errstate({"invalid": how}, f))
+
+# (an array of strings has no C type at all)
+show("data-unicode", lambda: peak_widths([0, 2, 0], [1], prominence_data=(np.array(["2"]), L, R)))
+show("data-unicode-long", lambda: peak_widths([0, 2, 0], [1], prominence_data=(np.array(["2.25"], dtype="U9"), L, R)))
+show("data-unicode-2d", lambda: peak_widths([0, 2, 0], [1], prominence_data=(np.array([["2"]]), L, R)))
+show("data-left-unicode", lambda: peak_widths([0, 2, 0], [1], prominence_data=(np.array([2.0]), np.array(["0"]), R)))
+show("data-right-unicode", lambda: peak_widths([0, 2, 0], [1], prominence_data=(np.array([2.0]), L, np.array(["2"]))))
+
+# A wrong width argument: its error comes after the widths' own warning or error
+for name, w in (("short", np.ones(5)), ("short-max", (None, np.ones(5)))):
+    show("width-%s-warns" % name, lambda: find_peaks([0, 2, 0], width=w, rel_height=0))
+    show("width-%s-rel_height" % name, lambda: find_peaks([0, 2, 0], width=w, rel_height=-1))
+    show("width-%s-prominence" % name, lambda: find_peaks([0, 2, 0], width=w, prominence=5))
+
+# Strings as x or peaks
+show("x-strings", lambda: find_peaks(np.array(["0", "2", "0"]), height=0))
+show("x-not-numbers", lambda: find_peaks(np.array(["a", "b", "c"])))
+show("peaks-strings", lambda: peak_prominences(y, ["2"]))
+show("peaks-strings-array", lambda: peak_widths(y, np.array(["2"])))
+show("peaks-string", lambda: peak_prominences(y, "2"))
+show("peaks-bytes", lambda: peak_prominences(y, [b"2"]))
+
+# The line a warning names: the caller's
+def line(name, f):
+    with warnings.catch_warnings(record=True) as ws:
+        warnings.simplefilter("always")
+        f()
+    print(name, [(w.filename == __file__, w.lineno - sys._getframe(1).f_lineno) for w in ws])
+
+
+line("line-prominences", lambda: peak_prominences([1, 0, 1], [1]))
+line("line-widths", lambda: peak_widths([0, 2, 0], [1], rel_height=0))
+line("line-widths-prominences", lambda: peak_widths([1, 0, 1], [1]))
+line("line-find_peaks-prominence", lambda: find_peaks([0, 2, 2, 2, 0], prominence=0, wlen=2.0))
+line("line-find_peaks-width", lambda: find_peaks([0, 2, 0], width=0, rel_height=0))
 
 # The warning's class, as SciPy names it
 with warnings.catch_warnings(record=True) as ws:
