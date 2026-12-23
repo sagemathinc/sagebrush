@@ -1619,6 +1619,30 @@
    "status": 0,
    "stderr": "",
    "stdout": "is.list(x) is not TRUE \n"
+  },
+  {
+   "id": "everyday-271",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"NA..1\" \"NA.\"   \"NA..2\"\n"
+  },
+  {
+   "id": "everyday-272",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"NA..1\" \"NA.\"  \n[1] \"NA.\"   \"NA..1\"\n[1] \"NA..1\" \"NA.\"   \"NA..2\"\n"
+  },
+  {
+   "id": "everyday-273",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"NA..2\" \"NA..1\" \"NA.\"  \n[1] \"NA..1\" \"NA.\"  \n[1] \"NA.\" \"X1\" \n"
+  },
+  {
+   "id": "everyday-274",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"NA..1\" \"NA..2\" \"NA..3\" \"NA.\"  \n"
   }
  ],
  "file": "rill-tests/everyday/test_1.R",

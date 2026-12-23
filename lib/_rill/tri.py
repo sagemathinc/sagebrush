@@ -49,6 +49,9 @@ def _numbering(name, which):
         factor = "as.factor" in given and _condition(given["as.factor"], call)
         labels = _labels(x, which) if factor else None
         k = shape[which]
+        if factor and k and not nr * nc:
+            # (R's factor() has no values to give the labels to, and stops)
+            raise NotSupported("%s(as.factor = TRUE) of a matrix without elements" % name)
         with mem.reserve(nr * nc, "integer", (3 * k if factor else 0, "character")):
             codes = range(1, k + 1)
             if factor:
@@ -61,10 +64,8 @@ def _numbering(name, which):
                     if len(levels) < k:
                         at = {s: i + 1 for i, s in enumerate(levels)}
                         codes = [at[s] for s in labels]
-                if k and not nr * nc:
-                    # (R's factor() has no values to give the labels to, and stops)
-                    raise NotSupported("%s(as.factor = TRUE) of a matrix without elements" % name)
-            data = [i for i in codes for _ in range(nr)] if which else list(codes) * nc
+            # (an extent of 0 beside a large one: no elements, and no numbers made for them)
+            data = [] if not nr * nc else [i for i in codes for _ in range(nr)] if which else list(codes) * nc
             dim = int_([nr, nc])
             return int_(data, {"levels": chr_(levels), "class": chr_(["factor"]), "dim": dim} if factor else {"dim": dim})
     return run
@@ -85,7 +86,7 @@ def _triangle(name, upper):
         diag = yield from flag(call, given, "diag", name, False)
         with mem.reserve(nr * nc, "logical"):
             data = []
-            for j in range(nc):
+            for j in range(nc if nr else 0):
                 # (the elements above the diagonal, with it when diag is what is asked of this side)
                 k = min(nr, j + 1 if diag == upper else j)
                 data += [upper] * k + [not upper] * (nr - k)

@@ -16,7 +16,6 @@ Memory (design §8.5): the result is reserved, sized by the count of combination
 """
 
 import itertools
-import math
 
 from . import mem
 from .apply import _invoke
@@ -45,6 +44,17 @@ def _size(m, call):
     if k < 0:
         raise RError("m < 0", call)
     return k
+
+
+def _count(n, k):
+    """The number of combinations of n things k at a time, or None when it is above INT_MAX."""
+    count, k = 1, min(k, n - k)
+    for i in range(1, k + 1):
+        # (exact: after step i it is the binomial coefficient of n - k + i and i, which only grows)
+        count = count * (n - k + i) // i
+        if count > INT_MAX:
+            return None
+    return count
 
 
 def _source(x, call):
@@ -121,7 +131,11 @@ def _steps(sess, call, args):
     fun = (yield given["FUN"]) if "FUN" in given else NULL
     if fun is not NULL and not isinstance(fun, (RClosure, RBuiltin)):
         raise RError("'FUN' must be a function or NULL", call)
-    count = math.comb(n, k)
+    count = _count(n, k)
+    if count is None:
+        if fun is NULL and simplify and x is not NULL:
+            raise RError("invalid 'ncol' value (too large or NA)", call)
+        raise NotSupported("combn() with more than %d combinations" % INT_MAX)
     t = "integer" if isinstance(x, range) else "list" if x is NULL else x.type
     if fun is NULL and simplify:
         if x is NULL:

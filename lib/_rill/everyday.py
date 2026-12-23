@@ -7,8 +7,8 @@ manual's pages of those names).  Loaded at the first call of one.
 - modifyList(x, val) is x with val's named elements in place of its own of the same name or added after them: a NULL takes
   the element out (keep.null = TRUE stores it), and where both are lists the one is modified by the other in turn.
   Elements of val without a name do nothing; of two with one name the first one's value counts.
-Refused: lists with a name that is NA, with a class or attributes of their own, and data frames changed by lists or with
-keep.null = TRUE.
+Refused: lists of more than MOST elements in all, lists with a name that is NA, with a class or attributes of their own,
+and data frames changed by lists or with keep.null = TRUE.
 
 Memory (design §8.5): each reserves its result before it builds it.
 """
@@ -19,6 +19,10 @@ from .frames import _repair_names, dollar_assign, is_df, make_name, unique_bytes
 from .onneed import flag, on_need, value
 from .strings import CHAR_BYTES, _as_chars, _trim_value
 from .values import NULL, RList, RVector, Sym, chr_
+
+
+# (modifyList() counts what its lists hold before it changes them; about 0.1 s for as many as this)
+MOST = 1000000
 
 
 def _strings(v, what):
@@ -41,7 +45,8 @@ def _make_names(sess, call, args):
     n = _count(x)
     with mem.reserve(n, "character", (n, "character"),
                      extra_bytes=mem.text_extra(x) if isinstance(x, RVector) and x.type != "character" else 0):
-        old = ["NA." if s is None else s for s in _strings(x, "make.names()")]
+        given_names = _strings(x, "make.names()")
+        old = ["NA." if s is None else s for s in given_names]
         allow = True
         if "allow_" in given:
             allow = _trim_value((yield from value(given["allow_"], "make.names")))
@@ -51,7 +56,7 @@ def _make_names(sess, call, args):
         longest = max(map(len, old), default=0) + 2
         chars = CHAR_BYTES * (sum(map(len, old)) + 2 * n)
         with mem.reserve(n, "character", extra_bytes=chars + (unique_bytes(n, longest) if unique else 0)):
-            return chr_(_repair_names(old, allow) if unique else [make_name(s, allow) for s in old])
+            return chr_(_repair_names(old, allow, given_names) if unique else [make_name(s, allow) for s in old])
 
 
 def file_path(sess, call, args):
@@ -141,12 +146,14 @@ def _modified(sess, call, x, val, keep, depth=0):
     return RList(data, {"names": chr_(names)} if named else None)
 
 
-def _elements(v):
-    """How many elements list v and the lists in it hold."""
+def _elements(v, most):
+    """How many elements list v and the lists in it hold, a shared one counted each time; refused above most."""
     n, todo = 0, [v]
     while todo:
         v = todo.pop()
         n += len(v.data)
+        if n > most:
+            raise NotSupported("modifyList() of lists with more than %d elements in all" % most)
         todo.extend(e for e in v.data if isinstance(e, RList))
     return n
 
@@ -158,7 +165,7 @@ def _modify_list(sess, call, args):
         if not isinstance(v, RList):
             raise RError("is.list(%s) is not TRUE" % name, call)
         lists.append(_checked(v))
-    n = sum(_elements(v) for v in lists)
+    n = sum(_elements(v, MOST) for v in lists)
     with mem.reserve(2 * n, "list", (2 * n, "character")):
         keep = yield from flag(call, given, "keep.null", "modifyList", False)
         return _modified(sess, call, *lists, keep)

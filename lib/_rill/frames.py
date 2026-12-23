@@ -102,12 +102,14 @@ def make_name(s, allow=True):
     return t
 
 
-def _repair_names(names, allow=True):
+def _repair_names(names, allow=True, given=None):
     """make.names(names, unique = TRUE) as R 4.5.3 gives it: each made syntactic, then made unique with the names
     that were already syntactic first, so a repaired name gets the suffix and an existing valid name keeps its own
     (`a-b`, a.b gives a.b.1, a.b)."""
     made = [make_name(s, allow) for s in names]
-    order = [k for k, s in enumerate(names) if made[k] == s] + [k for k, s in enumerate(names) if made[k] != s]
+    # (given: the names with None for an NA, written "NA." in names: those are served last, R 4.5.3)
+    given = names if given is None else given
+    order = sorted(range(len(names)), key=lambda k: 2 if given[k] is None else made[k] != given[k])
     unique = make_unique([made[k] for k in order])
     out = [None] * len(names)
     for k, u in zip(order, unique):

@@ -316,3 +316,7 @@ x <- m; x[upper.tri(x)] <- 0; print(x); x[lower.tri(x)] <- c(7); print(x); x[row
 #-- tri-122
 d <- matrix(1:4, 2, dimnames=list(c("a","b"), c("p","q")))
 x <- d; x[upper.tri(x)] <- NA; print(x); x[is.na(x)] <- 0L; print(x)
+#-- tri-123
+dim(row(matrix(0, 1e9, 0))); dim(col(matrix(0, 0, 1e9))); dim(col(matrix(0, 1e9, 0))); dim(row(matrix(0, 0, 1e9)))
+#-- tri-124
+dim(upper.tri(matrix(0, 1e9, 0))); dim(lower.tri(matrix(0, 0, 1e9)))

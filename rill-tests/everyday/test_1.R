@@ -538,3 +538,11 @@ print(file.path(fsep = NA))
 tryCatch({ print(file.path(character(0), fsep = NA)) }, error = function(e) cat(conditionMessage(e), "\n"))
 #-- everyday-270
 tryCatch({ print(modifyList(sum, 1)) }, error = function(e) cat(conditionMessage(e), "\n"))
+#-- everyday-271
+make.names(c(NA, "NA.", NA), unique = TRUE)
+#-- everyday-272
+make.names(c(NA, "NA."), unique = TRUE); make.names(c(NA, NA), unique = TRUE); make.names(c("NA", "NA.", NA), TRUE)
+#-- everyday-273
+make.names(c(NA, "NA", "NA."), TRUE); make.names(factor(c(NA, "NA.")), TRUE); make.names(c(NA, 1), TRUE)
+#-- everyday-274
+make.names(c("NA..1", NA, NA, "NA."), TRUE)

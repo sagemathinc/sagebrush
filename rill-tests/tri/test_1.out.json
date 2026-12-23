@@ -725,6 +725,18 @@
    "status": 0,
    "stderr": "",
    "stdout": "  p  q\na 1 NA\nb 2  4\n  p q\na 1 0\nb 2 4\n"
+  },
+  {
+   "id": "tri-123",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1000000000          0\n[1]          0 1000000000\n[1] 1000000000          0\n[1]          0 1000000000\n"
+  },
+  {
+   "id": "tri-124",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1000000000          0\n[1]          0 1000000000\n"
   }
  ],
  "file": "rill-tests/tri/test_1.R",

@@ -1103,6 +1103,42 @@
    "status": 0,
    "stderr": "",
    "stdout": "missing value where TRUE/FALSE needed \n"
+  },
+  {
+   "id": "combn-185",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'ncol' value (too large or NA) \n"
+  },
+  {
+   "id": "combn-186",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'ncol' value (too large or NA) \n"
+  },
+  {
+   "id": "combn-187",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'ncol' value (too large or NA) \n"
+  },
+  {
+   "id": "combn-188",
+   "status": 0,
+   "stderr": "",
+   "stdout": "f \n"
+  },
+  {
+   "id": "combn-189",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'ncol' value (too large or NA) \n"
+  },
+  {
+   "id": "combn-190",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2000\n[1] 1\n[1] 1\n[1] 4950\n"
   }
  ],
  "file": "rill-tests/combn/test_1.R",

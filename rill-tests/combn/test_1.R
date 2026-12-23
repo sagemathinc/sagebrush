@@ -366,3 +366,15 @@ tryCatch({ print(combn(NaN, "b")) }, error = function(e) cat(conditionMessage(e)
 tryCatch({ print(combn(NaN, -1)) }, error = function(e) cat(conditionMessage(e), "\n"))
 #-- combn-184
 tryCatch({ print(combn(NaN, 1, 3)) }, error = function(e) cat(conditionMessage(e), "\n"))
+#-- combn-185
+suppressWarnings(tryCatch(combn(60, 30), error = function(e) cat(conditionMessage(e), "\n")))
+#-- combn-186
+suppressWarnings(tryCatch(combn(1200, 600), error = function(e) cat(conditionMessage(e), "\n")))
+#-- combn-187
+suppressWarnings(tryCatch(combn(20000, 10000), error = function(e) cat(conditionMessage(e), "\n")))
+#-- combn-188
+tryCatch(combn(1200, 600, FUN = stop("f")), error = function(e) cat(conditionMessage(e), "\n"))
+#-- combn-189
+suppressWarnings(tryCatch(combn(65537, 2), error = function(e) cat(conditionMessage(e), "\n")))
+#-- combn-190
+ncol(combn(2000, 1999)); ncol(combn(5, 5)); ncol(combn(1000, 0)); ncol(combn(100, 2))
