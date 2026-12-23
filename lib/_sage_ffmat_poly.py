@@ -846,7 +846,7 @@ def _entry_by_entry(x, y, op, R, S, P):
         return _held_vector(P, r[0]) if vector else _held(P, r, n)
     c = None
     if op == "/" and P is not None:
-        if not P.is_integral_domain():
+        if not (_is_fraction_ring(P) or P.is_integral_domain()):
             raise TypeError("self must be an integral domain")
         c = _reciprocal(P, y)
         P = c.parent() if getattr(c, "_sb_ring_element", False) else P  # (the fractions, unless y has an inverse in P)
