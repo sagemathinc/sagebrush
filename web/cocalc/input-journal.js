@@ -48,11 +48,15 @@ function nearest(now, was) {
     for (let i = 0, j = 0; i < n && j < m; i++) if (can(i, j)) pairs.push([i, j++]);
     return pairs;
   }
+  // (how much differs between two: by characters, in larger cells by lines, in very long ones by their two ends)
+  const lines = (l) => l.reduce((s, c) => s + c.code.split("\n").length, 0);
+  const apart = size(now) * size(was) <= 2e7 ? (a, b) => distance(a, b, () => 1, () => 1)
+    : lines(now) * lines(was) > 2e6 ? between : (a, b) => distance(a.split("\n"), b.split("\n"), (l) => l.length + 1, between);
   // (cost[i][j]: of what comes after; a cell counts as one character, so of two equal ways the one with fewer cells)
   const alone = (c) => c.code.length + 1, cost = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0)), both = cost.map((l) => [...l]);
   for (let i = n; i >= 0; i--) for (let j = m; j >= 0; j--) {
     if (i === n && j === m) continue;
-    both[i][j] = i < n && j < m && can(i, j) ? between(now[i].code, was[j].code) + 1 + cost[i + 1][j + 1] : Infinity;
+    both[i][j] = i < n && j < m && can(i, j) ? apart(now[i].code, was[j].code) + 1 + cost[i + 1][j + 1] : Infinity;
     cost[i][j] = Math.min(both[i][j], i < n ? alone(now[i]) + cost[i + 1][j] : Infinity, j < m ? alone(was[j]) + cost[i][j + 1] : Infinity);
   }
   for (let i = 0, j = 0; i < n && j < m;) {
@@ -60,6 +64,26 @@ function nearest(now, was) {
     else if (cost[i][j] === alone(now[i]) + cost[i + 1][j]) i++; else j++;
   }
   return pairs;
+}
+// The least that turns a into b (texts, or lists of lines): each part put in or taken out as `size` says, one in place of
+// another as `swap` does. What both begin and end with is left aside first.
+function distance(a, b, size, swap) {
+  let s = 0, x = a.length, y = b.length;
+  while (s < x && s < y && a[s] === b[s]) s++;
+  while (x > s && y > s && a[x - 1] === b[y - 1]) { x--; y--; }
+  const row = [0];
+  for (let j = s; j < y; j++) row.push(row[j - s] + size(b[j]));
+  for (let i = s; i < x; i++) {
+    let up = row[0]; // (row[j] as it was a line of the table before)
+    const out = size(a[i]);
+    row[0] += out;
+    for (let j = s; j < y; j++) {
+      const k = j - s + 1, was = row[k];
+      row[k] = a[i] === b[j] ? up : Math.min(was + out, row[k - 1] + size(b[j]), up + swap(a[i], b[j]));
+      up = was;
+    }
+  }
+  return row[y - s];
 }
 // (the length left of the longer text once what both begin and end with is taken off)
 function between(a, b) {

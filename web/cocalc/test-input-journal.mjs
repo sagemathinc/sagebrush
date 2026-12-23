@@ -518,6 +518,8 @@ await row("#16228 #14046 cells matched without ids; moved cells", async () => {
     [raw(["x"], ["y"], ["x"], ["z"]), raw(["y", "a"], ["x", "b"], ["z", "c"], ["x", "d"]), [1, 0]],
     [raw(["x"], ["y"], ["z"]), raw(["z"], ["y"], ["x!"]), [2, 1]],
     [raw(["d"], ["a long cell"]), raw(["a long cell!"]), [2, 2]], // (without ids: one deleted, the other edited)
+    [raw(["import numpy as np"]), raw(["# Imports\nimport numpy as np\nimport math"], ["import pandas as pd"]), [2, 41]], // (put around it: still that cell)
+    [raw(["import numpy as np\n" + "x = 1\n".repeat(800)]), raw(["# Imports\nimport numpy as np\n" + "x = 1\n".repeat(800) + "y"], ["import pandas as pd\n" + "z = 2\n".repeat(800)]), [2, 11 + 4820]],
     [raw(["intro"], ["a long cell"]), raw(["new"], ["intro"], ["a long cell!"]), [2, 4]],
   ];
   for (const [from, to, want] of cases) {
@@ -596,6 +598,18 @@ for (const how of ["lands", "lands, its reply lost"]) await row("a save that " +
   assert.deepEqual(outsides(t), []);
   t.fake.touch(path, new TextDecoder().decode(t.fake.disk.get(path).bytes).replace('"cd"', '"cXd"')); await t.store.check();
   assert.deepEqual(outsides(t), [outside(1, 1)]);
+});
+for (const first of ["load", "attach"]) await row("a conflict cancelled, the notebook opened again (" + first + " first), Reload, then an outside edit before any check: recorded", async () => {
+  const t = await setup();
+  t.store.markEdited(); t.fake.touch(path, file("aXb", "cd")); await t.store.check(); t.store.hold(); await soon();
+  assert.deepEqual(outsides(t), [outside(1, 1)]);
+  t.store.detachHistory(); t.fake.touch(path, file("aXXXb", "cd"));
+  const attach = () => t.store.attachHistory(Promise.resolve(t.history), t.root);
+  if (first === "attach") attach();
+  await t.store.load(); if (first === "load") attach(); await soon();
+  await t.store.reload(); await soon();
+  t.fake.touch(path, file("aXXXbYZ", "cd")); await t.store.check(); await soon();
+  assert.deepEqual(outsides(t), [outside(1, 1), outside(1, 2)]);
 });
 await row("an outside edit seen while a save is out, then the notebook closed: recorded", async () => {
   const t = await lossy();
