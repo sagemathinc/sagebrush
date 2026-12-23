@@ -160,11 +160,15 @@ export async function syncConfirmDocs(origin: string, fetchFn: typeof fetch, all
  * false, and asked again at most every STAY_GAP_MS. */
 export const STAY_GAP_MS = 60_000;
 export function stayAsker(origin: string, fetchFn: typeof fetch, allowed: readonly string[] = DOC_SYNC_ORIGINS, now: () => number = Date.now): () => Promise<boolean> {
-  let last: Promise<"yes" | "no" | "unknown"> | null = null, at = 0;
+  let last: Promise<string> | null = null, at = 0, unknown = false;
   return async () => {
     if (docSyncOrigin(origin, allowed)) return false;
-    if (last && now() - at >= STAY_GAP_MS && (await last) === "unknown") last = null;
-    if (!last) { at = now(); last = selfHostedAnswer(origin, fetchFn); }
+    // (decided with nothing awaited, so however many ask at once share one request)
+    if (!last || (unknown && now() - at >= STAY_GAP_MS)) {
+      at = now();
+      unknown = false;
+      last = selfHostedAnswer(origin, fetchFn).then((a) => (unknown = a === "unknown", a));
+    }
     return (await last) === "no";
   };
 }

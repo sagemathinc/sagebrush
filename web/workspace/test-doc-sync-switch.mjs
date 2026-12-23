@@ -178,7 +178,8 @@ check(/notebooks' code and text sync too, but not their outputs/.test(SYNC_CONFI
   const b = stayAsker(SELF, status, DOC_SYNC_ORIGINS, () => t);
   check((await b()) === false && (t += STAY_GAP_MS - 1, await b()) === false && asked === 1, "…a status that can't be read: no, and not asked again within a minute: " + asked);
   body = { available: true };
-  check((t += 1, await b()) === true && asked === 2, "…then asked again: " + asked);
+  t += 1;
+  check((await Promise.all([b(), b(), b()])).join() === "true,true,true" && asked === 2, "…then asked again, once however many ask at the same time: " + asked);
   body = { available: true, public_url: SELF };
   check((await stayAsker(SELF, status)()) === false, "…a site that syncs notebooks: no");
 }

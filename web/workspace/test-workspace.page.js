@@ -3000,30 +3000,85 @@ async function rowWords() {
 // (a site whose server doesn't sync notebooks' contents (a self-hosted one, today): another device's notebook never
 // arrives.  Its row's hover and a click say so, and nothing is opened; where it can't be told, all is as before)
 async function notebookStays() {
-  const J = JSON.stringify, real = globalThis.fetch;
-  const at = (body, status = 200) => ({ redirected: false, type: "basic", status, url: location.origin + "/api/sync/v1/status", json: async () => body });
-  const seen = {};
-  for (const [name, answer] of [["files only", () => at({ available: true })], ["synced", () => at({ available: true, public_url: location.origin })], ["not known", () => at({}, 503)]]) {
+  const J = JSON.stringify, seen = {}, away = "is only on another device: notebooks aren't synced on this site yet. To have it here, download it there and upload it here.";
+  const files = async () => {
     const w = await fresh();
-    const own = await w.create("/own.ipynb"), there = await w.create("/there.ipynb"), board = await w.create("/there.board.json");
-    for (const e of [there, board]) await rawPut(w.ws, "entries", { ...(await w.stat(e.path)), ref: "elsewhere-" + e.kind, remote: true });
-    let asked = 0;
-    globalThis.fetch = async (u, init) => String(u).endsWith("/api/sync/v1/status") ? (asked++, answer()) : real(u, init);
+    await w.create("/own.ipynb");
+    for (const p of ["/there.ipynb", "/there.board.json"]) { const e = await w.create(p); await rawPut(w.ws, "entries", { ...(await w.stat(p)), ref: "elsewhere-" + e.kind, remote: true }); }
+    return w;
+  };
+  const mount = (w, stays) => {
     const opened = [], box = document.body.appendChild(document.createElement("div"));
-    const b = W.mountBrowser(box, { ws: w, open: (e) => void opened.push(e.path) });
+    const b = W.mountBrowser(box, { ws: w, open: (e, how) => void opened.push(e.path + (how === "tab" ? " in a tab" : "")), notebooksStay: stays });
+    const row = (p) => box.querySelector(`.frow[data-path="${p}"][data-sel]`);
+    const show = async () => { await b.refresh(); await b.refresh(); await new Promise((r) => setTimeout(r, 100)); };
+    return { b, box, opened, row, show, title: (p) => row(p)?.querySelector(".n").title.split("\n")[0], said: () => box.querySelector(".ftoast span")?.textContent ?? "", end: () => { b.destroy(); box.remove(); } };
+  };
+  for (const [name, stays] of [["files only", async () => true], ["synced or not known", async () => false]]) {
+    const w = await files(), m = mount(w, stays);
     try {
-      await b.refresh(); await b.refresh();
-      await new Promise((r) => setTimeout(r, 200));
-      const row = (p) => box.querySelector(`.frow[data-path="${p}"][data-sel]`), title = (p) => row(p)?.querySelector(".n").title.split("\n")[0];
-      row("/there.ipynb").click();
-      const said = box.querySelector(".ftoast")?.textContent ?? "";
-      row("/own.ipynb").click(); row("/there.board.json").click();
-      seen[name] = { there: title("/there.ipynb"), own: title("/own.ipynb"), board: title("/there.board.json"), said, opened: opened.join(), asked };
-    } finally { b.destroy(); box.remove(); globalThis.fetch = real; w.close(); }
+      await m.show();
+      m.row("/there.ipynb").click();
+      const said = m.said();
+      m.row("/own.ipynb").click(); m.row("/there.board.json").click();
+      seen[name] = { there: m.title("/there.ipynb"), own: m.title("/own.ipynb"), board: m.title("/there.board.json"), said, opened: m.opened.join() };
+    } finally { m.end(); w.close(); }
   }
-  const f = seen["files only"], words = "is only on another device: notebooks aren't synced on this site yet. To have it here, download it there and upload it here.";
-  check(f.there === "/there.ipynb " + words && f.own === "/own.ipynb" && f.said === "there.ipynb " + words && f.opened === "/own.ipynb,/there.board.json" && f.asked >= 1, "a site that syncs files only: another device's notebook says that it stays there, on its row and when clicked, and isn't opened; others are: " + J(f));
-  for (const k of ["synced", "not known"]) check(/arrives once that device syncs it/.test(seen[k].there) && seen[k].said === "" && seen[k].opened === "/there.ipynb,/own.ipynb,/there.board.json", `…${k}: as before: ` + J(seen[k]));
+  const f = seen["files only"], k = seen["synced or not known"];
+  check(f.there === "/there.ipynb " + away && f.own === "/own.ipynb" && f.said === "there.ipynb " + away && f.opened === "/own.ipynb,/there.board.json", "a site that syncs files only: another device's notebook says that it stays there, on its row and when clicked, and isn't opened; others are: " + J(f));
+  check(/arrives once that device syncs it/.test(k.there) && k.said === "" && k.opened === "/there.ipynb,/own.ipynb,/there.board.json", "…where notebooks sync, or it can't be told: as before: " + J(k));
+
+  {
+    const w = await files(), m = mount(w, async () => true), realTimeout = globalThis.setTimeout, ids = w.contentIds;
+    try {
+      await m.show();
+      // (every other way to open it)
+      const ways = {};
+      const menu = async (label) => {
+        m.row("/there.ipynb").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+        for (let i = 0; i < 100; i++) {
+          const item = [...document.querySelectorAll("button, [role=menuitem]")].find((x) => x.textContent === label);
+          if (item) return item.click();
+          await new Promise((r) => realTimeout(r, 10));
+        }
+        throw new Error("no menu item " + label);
+      };
+      for (const [name, act] of [["middle click", () => m.row("/there.ipynb").dispatchEvent(new MouseEvent("auxclick", { bubbles: true, button: 1 }))], ["Ctrl-click", () => m.row("/there.ipynb").dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true }))], ["Open", () => menu("Open")], ["Open in a new tab", () => menu("Open in a new tab")]]) {
+        m.b.say("");
+        await act();
+        ways[name] = m.said();
+      }
+      check(Object.values(ways).every((x) => x === "there.ipynb " + away) && m.opened.length === 0, "…so do a middle click, a Ctrl-click and the menu's Open and Open in a new tab: " + J({ ways, opened: m.opened }));
+      // (a warning kept until dismissed: covered by it, however often it is clicked, and there again after)
+      globalThis.setTimeout = (fn, ms, ...a) => realTimeout(fn, ms === 10_000 ? 50 : ms, ...a);
+      m.b.say("Not added: big.csv", true);
+      m.row("/there.ipynb").click(); m.row("/there.ipynb").click();
+      const over = m.said();
+      for (let i = 0; i < 300 && m.said() === over; i++) await new Promise((r) => realTimeout(r, 10));
+      check(over === "there.ipynb " + away && m.said() === "Not added: big.csv" && !!m.box.querySelector('.ftoast [aria-label="Dismiss"]'), "…and a warning kept until dismissed is there again after it: " + J([over, m.said()]));
+      globalThis.setTimeout = realTimeout;
+      // (what this browser holds can't be read: the notebook may be here, so it is opened, as before)
+      w.contentIds = async () => { throw new Error("aborted (test)"); };
+      await m.show();
+      const title = m.title("/there.ipynb");
+      m.row("/there.ipynb").click();
+      w.contentIds = ids;
+      await m.show();
+      check(/arrives once that device syncs it/.test(title) && m.opened.join() === "/there.ipynb" && m.title("/there.ipynb") === "/there.ipynb " + away, "…but when what this browser holds can't be read, it is opened as before, until it can: " + J({ title, opened: m.opened }));
+    } finally { globalThis.setTimeout = realTimeout; m.end(); w.close(); }
+  }
+  {
+    // (the page's own asker, a minute on from any earlier answer: one request, however many file browsers are mounted)
+    const real = globalThis.fetch, now = Date.now, w = await files();
+    let asked = 0;
+    globalThis.fetch = async (u, init) => String(u).endsWith("/api/sync/v1/status") ? (asked++, { redirected: false, type: "basic", status: 200, url: location.origin + "/api/sync/v1/status", json: async () => ({ available: true }) }) : real(u, init);
+    Date.now = () => now() + 120_000;
+    const titles = [];
+    try {
+      for (let i = 0; i < 2; i++) { const m = mount(w); await m.show(); titles.push(m.title("/there.ipynb")); m.end(); }
+    } finally { globalThis.fetch = real; Date.now = now; w.close(); }
+    check(asked === 1 && titles.every((t) => t === "/there.ipynb " + away), "…the site's server is asked once a page, not once a file browser: " + J({ asked, titles }));
+  }
 }
 
 // (the coordinator's ruling on the delete-on repro's (2): the Files sidebar's sync line, once sync was used here, is never blank
