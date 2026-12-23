@@ -128,7 +128,8 @@
       "title": "Polynomial rings",
       "catalog": {
         "files": [
-          "polynomials.json"
+          "polynomials.json",
+          "multivariate.json"
         ],
         "tags": []
       },

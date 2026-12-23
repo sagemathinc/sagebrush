@@ -1,0 +1,27 @@
+{
+ "lib/_matlab_ode.py :: _checked_options :: it, and MinStep is not above MaxStep\"\"\" #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "numerical method: the largest double, the step sizes odeset's MinStep and MaxStep allow, and the smallest step at t"
+ },
+ "lib/_matlab_ode.py :: _checked_options :: lo, hi = _opt(opts, \"MinStep\"), _opt(opts, \"MaxStep\") #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "numerical method: the largest double, the step sizes odeset's MinStep and MaxStep allow, and the smallest step at t"
+ },
+ "lib/_matlab_ode.py :: _checked_options :: raise _err(\"%s: MinStep must not be greater than MaxStep.\" % solver) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "numerical method: the largest double, the step sizes odeset's MinStep and MaxStep allow, and the smallest step at t"
+ },
+ "lib/_matlab_ode.py :: _solve :: h = min(0.01 * span, maxstep) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "numerical method: the largest double, the step sizes odeset's MinStep and MaxStep allow, and the smallest step at t"
+ },
+ "lib/_matlab_ode.py :: _solve :: min_step = max(min(100 * ulp, max(16 * ulp, maxstep / 4)), minstep) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "numerical method: the largest double, the step sizes odeset's MinStep and MaxStep allow, and the smallest step at t"
+ }
+}

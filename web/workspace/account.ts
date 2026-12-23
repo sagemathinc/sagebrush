@@ -40,12 +40,17 @@ const signedIn = (a: { name?: unknown; email?: unknown; account_id?: unknown } |
 export const accountFrom = (s: ShareStatus): AccountState => (!s.enabled ? { state: "none" } : s.me ? signedIn(s.me) : { state: "out" });
 
 export interface AccountHost {
+  /** Finish pending edits before leaving this page for sign-in or starting sign-out. False cancels both. */
+  beforeNavigate?: () => Promise<boolean>;
   /** Sync and storage: the page's Storage panel (its sync section first), where the page has one */
   storage?: () => void;
   /** The page's own first check of the endpoint, where it makes one (the notebook page's sharing): its answer is the
    * account's too, so the endpoint is asked once as the page loads, not twice.  This control's own 10 s abort doesn't
    * cancel it: that check's own timeout bounds it */
   status?: Promise<ShareStatus>;
+  /** At the foot of a side panel (the Agents page's): Sign in across the panel; signed in, the initial and the name,
+   *  across the panel, its menu opening up */
+  side?: boolean;
 }
 
 const CSS = `
@@ -80,6 +85,15 @@ const CSS = `
 @media (max-width: 520px) { .sbacct-row code { white-space: normal; word-break: break-all; } }
 .sbacct-dlg .sbacct-foot { display: flex; justify-content: flex-end; padding-top: 6px; }
 .sbacct-dlg .sbacct-foot button { border-color: var(--accent, var(--board-accent, #4a6b49)); background: var(--accent, var(--board-accent, #4a6b49)); color: var(--on-accent, var(--board-on-accent, #fff)); }
+.sbacct.sbacct-side:not([hidden]) { display: flex; width: 100%; }
+.sbacct-side .sbacct-in { flex: 1; justify-content: center; padding: 7px 11px; }
+.sbacct-side .sbacct-btn { width: 100%; height: auto; border-radius: 9px; padding: 6px 8px; display: flex; align-items: center; gap: 9px; justify-content: flex-start;
+  background: none; color: var(--ink, var(--fg, inherit)); font: 500 13.5px/1.25 system-ui, sans-serif; text-align: left; }
+.sbacct-side .sbacct-btn:hover, .sbacct-side .sbacct-btn[aria-expanded="true"] { background: rgba(0, 0, 0, .06); }
+.sbacct-side .sbacct-av { flex: none; width: 28px; height: 28px; border-radius: 50%; display: inline-grid; place-items: center; font: 600 13.5px/1 system-ui, sans-serif;
+  background: var(--accent2, var(--accent, #4a6b49)); color: var(--on-accent, #fff); }
+.sbacct-side .sbacct-nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sbacct-side .sbacct-menu { right: auto; left: 0; top: auto; bottom: calc(100% + 6px); width: 100%; box-sizing: border-box; }
 `;
 
 /** One row of the Account dialog: a label, its value, and an optional copy button for the value. */
@@ -165,9 +179,21 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
     document.head.append(st);
   }
   slot.classList.add("sbacct");
+  if (host.side) slot.classList.add("sbacct-side");
   slot.hidden = true;
   const abort = new AbortController(), timer = setTimeout(() => abort.abort(), 10_000);
   let gone = false, offDoc: (() => void) | null = null;
+  let leaving = false;
+  const navigate = async (go: () => void | Promise<void>) => {
+    if (leaving || gone) return;
+    leaving = true;
+    try {
+      if (host.beforeNavigate && !(await host.beforeNavigate())) return;
+      if (!gone) await go();
+    } finally {
+      leaving = false;
+    }
+  };
   const draw = (a: AccountState) => {
     slot.replaceChildren();
     slot.hidden = a.state === "none";
@@ -176,13 +202,24 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
       link.className = "sbacct-in";
       link.href = signInUrl(location.pathname + location.search + location.hash);
       link.textContent = "Sign in";
+      if (host.beforeNavigate) link.onclick = (event) => {
+        if (event.defaultPrevented || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        void navigate(() => location.assign(link.href));
+      };
       slot.append(link);
     }
     if (a.state !== "in") return;
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "sbacct-btn";
-    btn.textContent = a.name.charAt(0).toUpperCase() || "?";
+    if (host.side) {
+      // (the initial in its circle, then the name, as ChatGPT, Claude and CoCalc show it at the foot of theirs)
+      const av = document.createElement("span"), nm = document.createElement("span");
+      av.className = "sbacct-av"; av.textContent = a.name.charAt(0).toUpperCase() || "?"; av.setAttribute("aria-hidden", "true");
+      nm.className = "sbacct-nm"; nm.textContent = a.name;
+      btn.append(av, nm);
+    } else btn.textContent = a.name.charAt(0).toUpperCase() || "?";
     btn.title = a.email ? `${a.name} (${a.email})` : a.name;
     btn.setAttribute("aria-label", `Account: ${btn.title}`);
     btn.setAttribute("aria-haspopup", "menu");
@@ -209,7 +246,7 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
     };
     item("Account…", () => void openAccountDialog(a, { parent: slot, returnFocus: btn }));
     if (host.storage) item("Sync and storage…", host.storage);
-    item("Sign out", () => void signOut());
+    item("Sign out", () => void navigate(signOut));
     btn.onclick = () => {
       if (!menu.hidden) return close();
       menu.hidden = false;
