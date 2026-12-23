@@ -4968,7 +4968,12 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
     ok((await dd(da).purge({ expires: later() }))?.ok?.state === "deleting", "2b-5: (A's document still deleting, its alarm held)");
     // (an account restart mid-purge: its rows are durable, and it goes on)
     await acct().crash().catch(() => {});
-    await acct().holdPurge({ on: true });
+    await until(async () => (await acct().lifecycle().catch(() => null)) !== null);
+    await acct().wakeNow();
+    const woke = Date.now();
+    // (an alarm that finds the account deleting sets the next one as it ends: one set for later than this means it ran)
+    ok(await until(async () => ((await acct().lifecycle())?.alarm ?? 0) > woke), "2b-5: (the restarted account's alarm ran)");
+    ok((await acct().purgeStepTimes()).length === 0 && (await acct().lifecycle())?.state === "deleting", "2b-5: a held purge stays held through the restart: its alarm took no step, the account still deleting");
     ok(await until(async () => { await acct().purgeStepOnce(); return (await acct().inspect({ doc: db2 }))?.doc == null; }), "2b-5: after an account restart, B's document answers done and its row goes, in the transaction that records it");
     ok((await acct().inspect({ doc: da }))?.doc?.deleted != null, "2b-5: …while A's row stays deleting: it hasn't answered done");
     await dd(da).testHoldAlarm({ on: false });
@@ -5139,6 +5144,13 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   ok(b2.outbox === 3 * M && b2.outbox_rows.every((r) => r.bytes === null), "2b-6: with R2's delete and HEAD failing, the rows stay unknown and still count MAX_PUT each: never under: " + JSON.stringify(b2.outbox_rows));
   // ---- a restart mid-backfill; then HEAD works (delete still failing): sizes learned, absent objects' rows gone
   await acct().crash().catch(() => {});
+  // (its first alarm comes while R2 still fails, as before it: nothing deleted, nothing learned)
+  await until(async () => (await acct().budget().catch(() => null)) !== null, 8_000);
+  await acct().wakeNow();
+  // (alarms: counted at an alarm's end, from 0 in the restarted object)
+  ok(await until(async () => (await acct().inspect({})).alarms > 0), "2b-6: (the restarted object's first alarm ran to its end)");
+  const br = await acct().budget();
+  ok(br.outbox === 3 * M && br.outbox_rows.length === 3 && br.outbox_rows.every((r) => r.bytes === null) && (await bucket.head("s/test/0")) !== null, "2b-6: after a restart, with R2 still failing, the rows and the object stay: " + JSON.stringify({ outbox: br.outbox, rows: br.outbox_rows }));
   await acct().testFailR2({ delete: true, head: false });
   await acct().wakeNow();
   // (rows listed again and all sized: an empty list, before the backfill has relisted them, isn't done)
