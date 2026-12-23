@@ -766,12 +766,29 @@ _Z_DEFAULT = {"image": 0, "table": 0, "points": 1, "polygon": 1, "bars": 1, "pat
               "segments": 2, "axline": 2, "text": 3}
 
 
-def _z_order(prims):
+def _z_of(p):
+    # (_z_line: a line's markers alone, or errorbar's data line, at a line's zorder and not its kind's)
+    z = p.options.get("zorder")
+    return z if z is not None else getattr(p, "_z_line", None) or _Z_DEFAULT.get(p.kind, 2)
+
+
+def _z_order(prims, always=False):
     """The order a panel's primitives are drawn in: as they were added, or, when one has a zorder given (its
     "zorder" option), by zorder, matplotlib's default for the others (_Z_DEFAULT), ties as added."""
-    if not any(p.options.get("zorder") is not None for p in prims):
+    if not always and not any(p.options.get("zorder") is not None for p in prims):
         return prims
-    return sorted(prims, key=lambda p: p.options["zorder"] if p.options.get("zorder") is not None else _Z_DEFAULT.get(p.kind, 2))
+    return sorted(prims, key=_z_of)
+
+
+class _GridAt:
+    """a panel's grid lines, drawn among its primitives at a zorder"""
+    kind = "grid"
+
+    def __init__(self, svg, z):
+        self._svg, self.options = svg, {"zorder": z}
+
+    def svg(self, P):
+        return self._svg
 
 
 class Line(Primitive):
@@ -3270,6 +3287,8 @@ class Panel:
         floor = 1e-9 if o.get("exact") else 20
         pw, ph = max(floor, w - left - right), max(floor, h - top - bottom)
         ar = o.get("aspect_ratio")
+        # (anchor: where the plot area shrunk to a shape is in its room, from the bottom left; the middle by default)
+        cx, cy = o.get("anchor") or (0.5, 0.5)
         if o.get("fit_aspect") and ar not in (None, "automatic", "auto"):
             # keep the ranges (given or autoscaled) and shrink the plot area
             # to their shape instead
@@ -3279,9 +3298,15 @@ class Panel:
             xr, yr = span(bx[0], bx[1], bx[4]), span(bx[2], bx[3], bx[5]) * float(ar)
             if xr > 0 and yr > 0:
                 k = min(pw / xr, ph / yr)
-                left += (pw - xr * k) / 2
-                top += (ph - yr * k) / 2
+                left += (pw - xr * k) * cx
+                top += (ph - yr * k) * (1 - cy)
                 pw, ph = xr * k, yr * k
+        elif o.get("box_aspect") is not None:
+            # (matplotlib's set_box_aspect: the plot area as high as this times its width, whatever the ranges)
+            k = min(pw, ph / o["box_aspect"])
+            left += (pw - k) * cx
+            top += (ph - k * o["box_aspect"]) * (1 - cy)
+            pw, ph = k, k * o["box_aspect"]
         H = getattr(getattr(self, "_host_panel", None), "_plot_box", None) if o.get("twin_host") else None
         if H is not None:
             # (a twin (matplotlib's twinx): its host's plot area and x axis, the host drawn already; its own y axis)
@@ -3323,7 +3348,12 @@ class Panel:
             out.append('<rect x="%s" y="%s" width="%s" height="%s" fill="%s" stroke="none"/>' % (
                 _fmt(P.left), _fmt(P.top), _fmt(pw), _fmt(ph), _esc(o["facecolor"])))
         # (what draws under the rest, unclipped: matplotlib's tables, zorder 0)
-        z_mode = _z_order(self.primitives) is not self.primitives
+        # (grid_z: the grid among the primitives by its zorder, matplotlib's axisbelow='line')
+        grid_z = o.get("grid_z") if o.get("grid") else None
+        z_mode = _z_order(self.primitives) is not self.primitives or grid_z is not None
+        if z_mode and grid_z is None and o.get("grid"):
+            # (a zorder given: the grid at its own level, pyplot's 0.5 under everything or 2.5 over the lines)
+            grid_z = o.get("grid_level")
         if not z_mode:
             out += [p.svg(P) for p in self.primitives if p.options.get("under")]
         grid = ""
@@ -3345,7 +3375,7 @@ class Panel:
                     _fmt(o.get("grid_width", 1)), ' stroke-dasharray="%s"' % _esc(o["grid_dash"]) if o.get("grid_dash") else "")
             else:
                 grid = '<path d="%s" stroke="currentColor" stroke-opacity="0.15" stroke-width="1"/>' % "".join(g)
-            if not o.get("grid_above"):
+            if not o.get("grid_above") and grid_z is None:
                 out.append(grid)
         if show_axes:
             out.append(self._axes_svg(P, xt, yt, frame))
@@ -3356,8 +3386,8 @@ class Panel:
                 b = '<g data-nolayout="1">' + b + '<!--/nolayout--></g>'
             return b
 
-        order = _z_order(self.primitives)
-        if order is self.primitives:
+        order = _z_order(self.primitives, z_mode)
+        if not z_mode:
             out.append('<g clip-path="url(#%s)">' % cid)
             free = []  # (what is drawn unclipped: matplotlib's text, unless clip_on=True)
             for p in order:
@@ -3370,6 +3400,8 @@ class Panel:
             # an annotation's zorder among them, text's default 3, as matplotlib's)
             # (what is drawn under the rest (a table) taking its place by its zorder, unclipped)
             clipped = False
+            if grid_z is not None:
+                order = sorted(order + [_GridAt(grid, grid_z)], key=_z_of)
             for p in order:
                 c = p.options.get("clip") is not False and not p.options.get("under")
                 if c != clipped:
@@ -3378,7 +3410,7 @@ class Panel:
                 out.append(body(p))
             if clipped:
                 out.append("</g>")
-        if grid and o.get("grid_above"):
+        if grid and o.get("grid_above") and grid_z is None:
             out.append(grid)
         if show_axes and frame and any(isinstance(p, Patches) for p in self.primitives):
             # filled regions reach the frame: draw it again on top
@@ -3435,7 +3467,7 @@ class Panel:
         o = self.options
         if frame:
             # (frame_hidden: matplotlib's frame off, its ticks still drawn, as a pie's set afterwards)
-            if not o.get("frame_hidden"):
+            if not o.get("frame_hidden") and not o.get("frame_off"):
                 out.append('<rect x="%s" y="%s" width="%s" height="%s" fill="none" stroke="%s" stroke-width="%s"/>' % (
                     _fmt(P.left), _fmt(P.top), _fmt(P.w), _fmt(P.h), _esc(o.get("edgecolor") or "currentColor"), _fmt(o.get("frame_width", 0.8))))
             ax_y, ax_x = P.top + P.h, P.left
@@ -4069,7 +4101,9 @@ def render_frame(panels, width=640, height=480, title=None, markup=None, title_s
             for k in flips:
                 panel.options[k] = not panel.options.get(k)
             panel._mirror = (False, False)
-        body.append(s)
+        if panel.options.get("panel_hidden"):
+            continue  # (a matplotlib Axes not visible: laid out, for a twin drawn in its place, and not drawn)
+        body.append((panel.options.get("panel_z", 0), s))
         if panel.options.get("overlay"):
             continue  # (a figure's legend (Figure.legend), over the plots: not a plot of its own)
         # (a twin's (twinx) description goes with its host's: one plot with a second y axis)
@@ -4079,6 +4113,8 @@ def render_frame(panels, width=640, height=480, title=None, markup=None, title_s
         else:
             hosts[id(panel)] = len(descs)
             descs.append(d)
+    # (drawn in the order of matplotlib's zorders (panel_z), in the order given where they are equal)
+    body = [s for _, s in sorted(body, key=lambda b: b[0])]
     if title:
         body.insert(0, '<text x="%s" y="%s" text-anchor="middle" font-size="%s"%s>%s</text>' % (
             _fmt(width / 2), _fmt(title_y), _fmt(title_size), "" if title_weight == "normal" else ' font-weight="%s"' % title_weight,
@@ -4089,7 +4125,33 @@ def render_frame(panels, width=640, height=480, title=None, markup=None, title_s
     if not _FOR_PDF and ' text-decoration="overline"' in body:
         from _pdf import draw_bars
         body = draw_bars(body)
-    return body, desc
+    return shift_text(body), desc
+
+
+# Where a text's letters stand below its y for each dominant-baseline, in Arial: half its x-height, half its ascent
+# less its descent, 0.8 of its ascent.
+_BASELINES = {"middle": "0.26em", "central": "0.346em", "hanging": "0.724em"}
+
+
+def shift_text(svg):
+    """SVG drawing with its texts' dominant-baseline as a dy, which every renderer follows (librsvg 2.58, Ubuntu
+    24.04's, ignores dominant-baseline). A text that starts with a shifted tspan, a script, gets a zero-width space
+    first: a browser would take the tspan's dy in place of the text's."""
+    import re
+
+    def shifted(m):
+        dy = _BASELINES.get(m.group(2))
+        return m.group(1) + (' dy="%s"' % dy if dy else "") + m.group(3) + (
+            "\u200b" if dy and ' dy="' in m.group(4) else "") + m.group(4)
+    return re.sub(r'(<text\b[^>]*) dominant-baseline="(\w+)"([^>]*>)((?:<tspan[^>]*>)*)', shifted, svg)
+
+
+def unshift_text(svg):
+    """shift_text undone, for the PNG and PDF writers: they place a text in their own fonts."""
+    import re
+    names = {v: k for k, v in _BASELINES.items()}
+    return re.sub(r'(<text\b[^>]*) dy="([\d.]+em)"', lambda m: '%s dominant-baseline="%s"' % (m.group(1), names[m.group(2)])
+                  if m.group(2) in names else m.group(), svg)
 
 
 def _svg_open(width, height, desc, cls="sb-plot", extra="", x0=0.0, y0=0.0):

@@ -169,7 +169,11 @@ def load(name):
             _m._file_lines[k] = lines
         _m._path_loaded[name] = (p, mt, "script", ())
         return f
-    ns = {"__name__": "_matlab_file_" + name}
+    old = _m._path_loaded.get(name)
+    if old is not None and old[0] == p and old[1][1] != mt[1]:
+        # (read again after a change, whatever cleared the cache: its persistent variables start again)
+        _m.forget_file(p)
+    ns = {"__name__": "_matlab_file_" + name, "_mpath": p}
     exec(body, ns)
     # (MATLAB names the function by its file; the file's first function)
     first = None
@@ -197,7 +201,7 @@ def function_file(p):
     head, _, body = py.partition("\n")
     if not head.startswith("#function"):
         return None
-    ns = {"__name__": "_matlab_file_" + _os.path.basename(p)[:-2]}
+    ns = {"__name__": "_matlab_file_" + _os.path.basename(p)[:-2], "_mpath": p}
     exec(body, ns)
     for v in ns.values():
         if type(v) is _m.Function:
@@ -229,7 +233,10 @@ def load_private(folder, name):
     # (its lines by file, for its functions' frames (_m.pframe): never by function name, where the path's functions of
     # the name keep theirs, Codex round 1 on #18631)
     _m._private_lines[p] = lines
-    ns = {"__name__": "_matlab_private_" + name}
+    old = _m._path_loaded.get((folder, name))
+    if old is not None and old[1][1] != mt[1]:
+        _m.forget_file(p)
+    ns = {"__name__": "_matlab_private_" + name, "_mpath": p}
     exec(body, ns)
     fns = [v for v in ns.values() if type(v) is _m.Function]
     if not fns:
@@ -280,15 +287,19 @@ def script_in_function(name):
     return _m.Builtin(refuse, name, (0, None))
 
 
-def imported(name, imports):
-    """the function an import list gives a name: an entry naming it (ns.name) first, then the
+def imported(name, imports, wild=True):
+    """the function an import list gives a name: an entry naming it (ns.name) first, then (wild) the
     entries importing a whole namespace (ns.*), in order"""
     for e in imports:
         if e.endswith("." + name):
-            f = _m._from_path(e)
-            if f is not None:
-                return f
-    for e in imports:
+            f = _m._B.get(e) or _m._from_path(e)
+            if f is None:
+                # (never another function of the name: MATLAB's error since R2019b)
+                raise _m._err("The import '%s' was not found: no function or class file of a namespace folder has that "
+                              "name (importing a class's static method is not supported in Sagebrush yet)." % e,
+                              "MATLAB:UndefinedFunction")
+            return f
+    for e in imports if wild else ():
         if e.endswith(".*"):
             f = _m._from_path(e[:-1] + name)
             if f is not None:
@@ -319,18 +330,38 @@ def import_(nargout, *args):
     """import ns.name or import ns.*: the workspace's code may then call ns.name as name; import alone
     shows the list, L = import gives it.  (A function's or a script's own imports are its own: the
     translator gives them to its names, src/matlab.ts.)"""
+    names = _import_names(args)
+    if not args:
+        return _import_list(_m._base_imports, nargout)
+    _m.hoist_imports(names)
+    return _m.NOVAL
+
+
+def import_own(args, names, nargout):
+    """import in a function or a script file, but for the statements the translator reads (src/matlab.ts importCall):
+    import alone, that code's own list"""
+    if _import_names(args):
+        raise _m._err("In a function or a script file, import is supported in Sagebrush only as a statement with literal names.",
+                      "Sagebrush:import:computed")
+    return _import_list(names or (), nargout)
+
+
+def _import_names(args):
+    out = []
     for a in args:
         t = _m._text(a, "import")
         parts = t[:-2].split(".") if t.endswith(".*") else t.split(".")
         if len(parts) < (1 if t.endswith(".*") else 2) or not all(_isvarname(p) for p in parts):
             raise _m._err("Invalid import: '%s'. Use import ns.name or import ns.*." % t, "MATLAB:import:InvalidImport")
-        if t not in _m._base_imports:
-            _m._base_imports.append(t)
-    if not args:
-        if nargout >= 1:
-            return _m.Cell([_m.Char(e) for e in _m._base_imports], (len(_m._base_imports), 1))
-        for e in _m._base_imports:
-            _m._write(e + "\n")
+        out.append(t)
+    return out
+
+
+def _import_list(names, nargout):
+    if nargout >= 1:
+        return _m.Cell([_m.Char(e) for e in names], (len(names), 1))
+    for e in names:
+        _m._write(e + "\n")
     return _m.NOVAL
 
 
