@@ -5512,6 +5512,10 @@ def _function(name, numeric=None, cnumeric=None):
             h = getattr(args[0], name, None)
             if h is not None:
                 return h()
+        if len(args) == 1 and not kw and isinstance(args[0], _EnclosureAtom):
+            v = args[0]._elementary(name)
+            if v is not None:
+                return v
         try:
             ss = [_expr(a)._s for a in args]
         except TypeError:

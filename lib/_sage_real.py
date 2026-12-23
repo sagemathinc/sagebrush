@@ -27,6 +27,12 @@ class _EnclosureAtom:
     __slots__ = ()
 
 
+def _enclosed(x):
+    """The enclosure that a symbolic expression with one stands for (SR(RIF(1, 2)), pi + RIF(1, 2)); x itself for
+    anything else, and for a point, which the engine holds exactly."""
+    return x._enclosure() if isinstance(x, _EnclosureAtom) else x
+
+
 class _Enclosure:
     """Use one common parent for both operands, in either order.
 
@@ -6313,6 +6319,7 @@ class RealIntervalField_:
             if len(x) != 2:
                 raise TypeError("a pair of interval endpoints is required")
             return self(*x)
+        x = _enclosed(x)
         if isinstance(x, float) and not math.isfinite(x):
             return self._mk(float(x), float(x))
         if isinstance(x, RealIntervalElement) and x._F_ is self:

@@ -10,7 +10,96 @@ from _sage_expr import _REL_OPS, Expression, _call, _expr, _py_number, _to_s, in
 from _sage_real import _Enclosure, _EnclosureAtom
 
 
-class _EnclosureExpression(Expression, _EnclosureAtom):
+def _point(v):
+    """Whether the engine can hold the enclosure v: a finite point."""
+    return v.is_exact() and not any(isinstance(x._lo, float) for x in (v.real(), v.imag()))
+
+
+def _around(a, c):
+    """(a, the enclosure of the symbolic constant c) in one field: a's, or its complex field for a c that is not real."""
+    try:
+        return a, a.parent()(c)
+    except (TypeError, ValueError, NotImplementedError):
+        if a._complex:
+            raise
+    from _sage_balls import ComplexBallField, ComplexIntervalField
+    field = (ComplexBallField if a._ball else ComplexIntervalField)(a.parent()._prec)
+    return field(a), field(c)
+
+
+class _EnclosureConstant(_EnclosureAtom):
+    """What an expression with a non-point enclosure and no variable does by its value, an element of the enclosure's
+    field: its numerical values, elementary functions, hash and LaTeX. (A point goes to the engine.)
+
+    EXAMPLES::
+
+        sage: v = RIF(3, 4) + pi; w = sqrt(2)*RIF(3, 4)
+        sage: 6 < RIF(v).lower(), 4 < w, bool(v > 6), hash(w) == hash(w)
+        (True, 4 < 5.?, True, True)
+        sage: RIF(sin(SR(RIF(1, 1.5)))).lower() > 0.84
+        True
+    """
+    __slots__ = ()
+
+    def _number(self):
+        """The enclosure, None where the engine holds the expression or it has a variable."""
+        v = self._enclosure()
+        return None if v is self else v
+
+    def __float__(self):
+        v = self._number()
+        return Expression.__float__(self) if v is None else float(v)
+
+    def __complex__(self):
+        v = self._number()
+        return Expression.__complex__(self) if v is None else complex(v) if v._complex else complex(float(v))
+
+    def n(self, prec=None, digits=None):
+        v = self._number()
+        if v is None:
+            return Expression.n(self, prec, digits)
+        from _sage_real import N
+        return N(v, prec, digits)
+
+    numerical_approx = N = n
+
+    def _elementary(self, name):
+        """The function of that name at the enclosure, None where the engine is asked."""
+        v = self._number()
+        if v is None:
+            return None
+        h = getattr(v, name, None)
+        if h is None:
+            raise NotImplementedError("%s of an enclosure has no certified value in sagebrush yet" % name)
+        return _expr(h())
+
+    def __abs__(self):
+        v = self._number()
+        if v is None:
+            return Expression.__abs__(self)
+        if v._complex or v._ball:
+            return self._elementary("abs")
+        if v._lo >= 0 or v._hi <= 0:
+            return _EnclosureExpression(v if v._lo >= 0 else -v)
+        return _EnclosureExpression(v.parent()(0, max(-v._lo, v._hi)))
+
+    def exp(self):
+        r = self._elementary("exp")
+        return Expression.exp(self) if r is None else r
+
+    def sqrt(self):
+        r = self._elementary("sqrt")
+        return Expression.sqrt(self) if r is None else r
+
+    def __hash__(self):
+        v = self._number()
+        return Expression.__hash__(self) if v is None else hash(v)
+
+    def _latex_(self):
+        return Expression._latex_(self) if self._number() is None else str(self).replace("pi", "\\pi")
+
+
+class _EnclosureExpression(_EnclosureConstant, Expression):
     """An SR numeric atom. Preserve the enclosure, including precision,
     through arithmetic and pyobject(). Only finite points can also be
     serialized as exact coefficients for the symbolic engine.
@@ -25,7 +114,7 @@ class _EnclosureExpression(Expression, _EnclosureAtom):
     def _s(self):
         v = self._value
         x, y = v.real()._lo, v.imag()._lo
-        if not v.is_exact() or isinstance(x, float) or isinstance(y, float):
+        if not _point(v):
             raise NotImplementedError("a non-point enclosure as a symbolic coefficient")
         if not y:
             return _to_s(x)
@@ -42,6 +131,9 @@ class _EnclosureExpression(Expression, _EnclosureAtom):
     def pyobject(self):
         return self._value
 
+    def _enclosure(self):
+        return self if _point(self._value) else self._value
+
     def __bool__(self):
         if self._value and self._value.contains_zero():
             raise TypeError("indeterminate symbolic enclosure")
@@ -55,6 +147,8 @@ class _EnclosureExpression(Expression, _EnclosureAtom):
         a = self._value
         if rev and op == "div" and not a:
             raise ZeroDivisionError("symbolic division by zero")
+        if isinstance(other, _EnclosureFormula):
+            other = other._plain()
         if isinstance(other, _EnclosureExpression):
             b = other._value
         elif isinstance(other, _Enclosure):
@@ -81,7 +175,11 @@ class _EnclosureExpression(Expression, _EnclosureAtom):
                         return _enclosure_power(a, a.parent()(other))
                     if other.is_symbol() or other._s in ("cp", "ce"):
                         return _EnclosureFormula(self, op, other, rev)
-                    return Expression(self._s)._bin(op, other, rev)
+                    if other._names() or _point(a):
+                        return Expression(self._s)._bin(op, other, rev)
+                    # (a constant beside inner points: by its enclosure, as the engine has no coefficient for a)
+                    a, q = _around(a, other)
+                    return _EnclosureExpression(a)._bin(op, _EnclosureExpression(q), rev)
                 if op != "pow" and not isinstance(q, (int, _Fraction)):
                     raise TypeError("no common parent for an enclosure and a symbolic floating-point value")
                 if op == "div" and not rev and isinstance(q, (int, _Fraction)) and q:
@@ -172,7 +270,7 @@ def _enclosure_power(a, b):
     return (a.parent()(abs(a).log(), a.arg()) * b).exp()
 
 
-class _EnclosureFormula(Expression):
+class _EnclosureFormula(_EnclosureConstant, Expression):
     """A symbolic term with an enclosure coefficient. Substitution
     reuses the original field rather than an approximate midpoint."""
     __slots__ = ("_atom", "_operation", "_symbol", "_reverse")
@@ -183,6 +281,32 @@ class _EnclosureFormula(Expression):
 
     def __reduce__(self):
         return (_EnclosureFormula, (self._atom, self._operation, self._symbol, self._reverse))
+
+    def _enclosure(self):
+        a = self._atom._value
+        if _point(a) or self._symbol._names():
+            return self
+        a, b = _around(a, self._symbol)
+        return _EnclosureExpression(a)._bin(self._operation, _EnclosureExpression(b), self._reverse)._value
+
+    def _plain(self):
+        """This term as an atom, or the engine's expression."""
+        v = self._number()
+        return Expression(self._s) if v is None else _EnclosureExpression(v)
+
+    def _bin(self, op, other, rev=False):
+        if isinstance(other, _EnclosureFormula):
+            other = other._plain()
+        return self._plain()._bin(op, other, rev)
+
+    def _rel(self, op, other, left=False):
+        return self._plain()._rel(op, other, left)
+
+    def __neg__(self):
+        return -self._plain()
+
+    def __pow__(self, other, mod=None):
+        return self._plain().__pow__(other, mod)
 
     @property
     def _s(self):
@@ -273,7 +397,9 @@ class _EnclosureRelation(Expression):
     substitute = subs
 
     def __bool__(self):
-        a, b = self._sides
+        a, b = [x._plain() if isinstance(x, _EnclosureFormula) else x for x in self._sides]
+        if not isinstance(a, _EnclosureExpression) and not isinstance(b, _EnclosureExpression):
+            return bool(a._rel(self._comparison, b))
         rev = not isinstance(a, _EnclosureExpression)
         atom, other = (b, a) if rev else (a, b)
         v = atom._value

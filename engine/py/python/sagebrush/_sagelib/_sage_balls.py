@@ -5,7 +5,7 @@ import operator
 from fractions import Fraction as _F
 
 from _sage_enclosure import _Enclosure, _RealEnclosure, _admit, _is_symbolic, _magnitude, _pi_bounds, _round, _series
-from _sage_real import ComplexNumberMP, RealField, RealIntervalElement, RealIntervalField, RealNumberMP, _is_algebraic
+from _sage_real import ComplexNumberMP, RealField, RealIntervalElement, RealIntervalField, RealNumberMP, _enclosed, _is_algebraic
 
 
 def _ulp(x, p):
@@ -145,6 +145,7 @@ class RealBallField_:
             if isinstance(b._mid, float):
                 raise ValueError("expected a finite radius")
             return RealBall(self, a._mid, a._rad + _radius(abs(b._mid) + b._rad))
+        x = _enclosed(x)
         if isinstance(x, RealBall):
             return x if x._F_ is self else RealBall(self, x._mid, x._rad)
         if isinstance(x, ComplexEnclosure):
@@ -564,6 +565,7 @@ class _ComplexField:
             return self._element(self, r(x), r(y))
         if isinstance(x, tuple) and len(x) == 2 and self._element is _ComplexInterval:
             return self(*x)
+        x = _enclosed(x)
         if _is_algebraic(x):
             return self(x.real(), x.imag())
         if isinstance(x, ComplexNumberMP):
