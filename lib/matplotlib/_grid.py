@@ -241,16 +241,19 @@ def _tens(ticks):
 
 
 def _minor(ax, a):
-    """where the minor ticks of an axis are when none are set, a function of its view and major ticks: a log axis's"""
-    if ax._opts.get("_" + a + "minor") is not None or (ax.get_xscale() if a == "x" else ax.get_yscale()) != "log":
+    """where the minor ticks of a log axis are, those set too, a function of its view and major ticks; None for another
+    axis, and for minor ticks set beside major ones set, at the panel's own"""
+    fixed = ax._opts.get("_" + a + "minor")
+    if (ax.get_xscale() if a == "x" else ax.get_yscale()) != "log" or fixed is not None and not _own_log(ax, a):
         return None
     from matplotlib.pyplot import _minor_kept
 
     def places(lo, hi, major):
         if not 0 < lo <= hi < math.inf:
             return []
-        return _minor_kept(_log_minor(ax, a, lo, hi), _decades(ax, a, lo, hi) + _tens(major) if _own_log(ax, a) else major,
-                           lo, hi, True)
+        # (only a decade takes a minor tick's place, not Sagebrush's other major ticks)
+        at = _decades(ax, a, lo, hi) + _tens(major) if _own_log(ax, a) else major
+        return _minor_kept(_log_minor(ax, a, lo, hi) if fixed is None else fixed, at, lo, hi, True)
     return places
 
 

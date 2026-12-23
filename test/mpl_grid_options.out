@@ -159,3 +159,28 @@ one decade in view 1 #ffffff
 reset, the other kind's lines [False, True]
 reset, the other kind's color ['#ff0000', '#ffffff']
 many decades True
+minor set (2, 8) [3, 4, 5, 6, 7] both x None 5
+minor set (2, 8) [3, 4, 5, 6, 7] minor x None 5
+minor set (2, 8) [3, 4, 5, 6, 7] both y None 5
+minor set (1.1, 1.9) [1.5] both x None 1
+minor set (1.1, 1.9) [1.5] minor x None 1
+minor set (1.1, 1.9) [1.5] both y None 1
+minor set (1.01, 4) [2, 3] both x None 2
+minor set (1.01, 4) [2, 3] minor x None 2
+minor set (1.01, 4) [2, 3] both y None 2
+minor set (1.01, 1.7) [1.2, 1.5] both x None 2
+minor set (1.01, 1.7) [1.2, 1.5] minor x None 2
+minor set (1.01, 1.7) [1.2, 1.5] both y None 2
+minor set (0.05, 0.45) [0.1, 0.15] both x None 2
+minor set (0.05, 0.45) [0.1, 0.15] minor x None 1
+minor set (0.05, 0.45) [0.1, 0.15] both y None 2
+minor set (8, 2) [3, 4, 5] both x None 3
+minor set (8, 2) [3, 4, 5] minor x None 3
+minor set (8, 2) [3, 4, 5] both y None 3
+minor set (3, 70) [10, 20, 100] both x None 2
+minor set (3, 70) [10, 20, 100] minor x None 1
+minor set (3, 70) [10, 20, 100] both y None 2
+minor set (2, 8) [3, 4, 5] both x [4] 3
+minor set (2, 8) [3, 4, 5] minor x [4] 2
+minor set (1, 4) [2, 3] minor x None 2
+minor set (1, 1.7) [1.2, 1.5] minor x None 2
