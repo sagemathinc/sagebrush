@@ -34,7 +34,7 @@ function keyvals(s) {
 const two = (v) => { const p = String(v ?? "").split(",").map((x) => x.trim()); return [p[0], p.length > 1 ? p[1] : p[0]]; };
 const ratio = (v) => { const m = /^\s*([\d.]+)\s*:\s*([\d.]+)\s*$/.exec(v ?? ""); return m && +m[1] + +m[2] > 0 ? +m[1] / (+m[1] + +m[2]) : null; };
 
-const LATE = /paper|^(head(height|sep)?|foot(skip)?|marginpar(width|sep)?|columnsep|no(head|foot|headfoot|marginpar))$/;
+const LATE = /paper|^(head(height|sep)?|foot(skip)?|marginpar(width|sep)?|columnsep|bindingoffset|no(head|foot|headfoot|marginpar))$/;
 /** Called once by render.mjs installGeometry: the page geometry's options give, from the class's (c: geom, the options'
  * strings in order; co, the class's options; known, whether its layout is; pt; hf, [headheight, headsep, footskip, marginparsep]; land and side2, the
  * class's; pw, ph, tw, left, th, top, the class's page; mp(), its marginal note width; par, the AMS classes' \parindent), in pt:
@@ -94,6 +94,7 @@ export function install() {
         case "footskip": case "foot": s.fskip = L(v) ?? s.fskip; break;
         case "marginparwidth": case "marginpar": s.mpw = L(v); break;
         case "marginparsep": s.mpsep = L(v) ?? s.mpsep; break;
+        case "bindingoffset": s.bo = L(v) ?? s.bo; break;
         case "columnsep": s.csep = L(v) ?? s.csep; break;
         case "nohead": if (on(v)) s.hh = s.hsep = 0; break;
         case "nofoot": if (on(v)) s.fskip = 0; break;
@@ -102,7 +103,7 @@ export function install() {
         default: if ((m = /^(\w+)paper$/.exec(key)) && PAPER[m[1]]) { s.size = PAPER[m[1]].map((x) => x * MM); s.named = true; }
       }
     };
-    const base = { L: null, R: null, T: null, B: null, W: null, H: null, TW: null, TH: null, hs: null, vs: null, hr: null, vr: null, head: false, foot: false, mp: false, pass: false, hh: c.hf[0], hsep: c.hf[1], fskip: c.hf[2], mpsep: c.hf[3], mpw: null, csep: 10, size: [c.pw, c.ph], named: false, land: c.land, two: c.side2, cols: false };
+    const base = { L: null, R: null, T: null, B: null, W: null, H: null, TW: null, TH: null, hs: null, vs: null, hr: null, vr: null, head: false, foot: false, mp: false, pass: false, hh: c.hf[0], hsep: c.hf[1], fskip: c.hf[2], mpsep: c.hf[3], mpw: null, csep: 10, bo: 0, size: [c.pw, c.ph], named: false, land: c.land, two: c.side2, cols: false };
     for (const o of c.co) if (o && !o.includes("=") && o !== "landscape" && o !== "portrait") step(base, o, null);
     const layout = (s) => {
       const side2 = s.two;
@@ -125,11 +126,12 @@ export function install() {
         }
         return [0.7 * P, 0.3 * P * r];
       };
+      // (bindingoffset: the page laid out on the paper less it, and moved right by it)
       // (the marginal notes on one side of the text; in two columns, on both)
       const mp1 = s.mp ? (s.mpw ?? c.mp()) + s.mpsep : 0, mp = s.cols ? 2 * mp1 : mp1, hd = s.head ? s.hh + s.hsep : 0, ft = s.foot ? s.fskip : 0;
-      const [tot, l] = side(pw, s.L, s.R, s.W != null ? s.W + mp : s.TW, s.hs, s.hr ?? (side2 ? 0.4 : 0.5), s.hr);
+      const [tot, l] = side(pw - s.bo, s.L, s.R, s.W != null ? s.W + mp : s.TW, s.hs, s.hr ?? (side2 ? 0.4 : 0.5), s.hr);
       const [totH, t] = side(ph, s.T, s.B, s.H != null ? s.H + hd + ft : s.TH, s.vs, s.vr ?? 0.4, s.vr);
-      return { pw, ph, tw: tot - mp, left: s.cols ? l + mp1 : l, th: totH - hd - ft, top: t + hd };
+      return { pw, ph, tw: tot - mp, left: s.bo + (s.cols ? l + mp1 : l), th: totH - hd - ft, top: t + hd };
     };
     // (the registers an option can be a factor of: the class's, then what each \usepackage or \geometry sets for the
     //  next; reset, the class's again. The columns' width (\columnwidth, \linewidth, \hsize) stays the class's, 0 in the
@@ -149,19 +151,21 @@ export function install() {
     //  not yet turned)
     const late = (s, reg, own = { paperwidth: s.size[0], paperheight: s.size[1] }) => (c.known ? { ...reg, ...own, headheight: s.hh, headsep: s.hsep, footskip: s.fskip, marginparwidth: s.mpw ?? c.mp(), marginparsep: s.mpsep, columnsep: s.csep } : { ...reg, ...own });
     const reg0 = regs(c, base);
-    let s = { ...base }, page = null, again = [];
+    let s = { ...base }, page = null, again = [], work = 0;
     reg = reg0;
     for (const o of c.geom) {
-      // (the head's, foot's and notes' options so far are read again: headsep=2\headsep doubles it at each \geometry)
-      let after = again.some(([, v]) => v?.includes("\\")) ? again.slice(-99) : [], { L: L0, R, T, B } = s;
+      // (the options so far that set a register are read again, from the class's paper: headsep=2\headsep doubles it at each
+      //  \geometry, headsep=.1\paperwidth stays; needed only when one is a factor, and to a bound)
+      let { L: L0, R, T, B } = s, after = (work += again.length) < 2e5 && again.some(([, v]) => v?.includes("\\")) ? [...again] : [];
+      if (after.length) { s.size = base.size; s.named = base.named; }
       for (const [key, v] of keyvals(o)) {
         if (key === "reset") { if (on(v)) { s = { ...base }; reg = reg0; after = []; again = []; } }
-        else if (LATE.test(key)) { after.push([key, v]); if (!/paper|col/.test(key)) again = [...again.slice(-99), [key, v]]; } else step(s, key, v);
+        else if (LATE.test(key)) { after.push([key, v]); if (key !== "columnsep") again.push([key, v]); } else step(s, key, v);
       }
       for (const [key, v] of after) { reg = late(s, reg); step(s, key, v); }
       page = s.pass ? null : layout(s);
       // (a scale is the body's size from there on, whatever the paper or scale given later)
-      if (page && s.hs != null) { if (s.W == null) s.TW ??= s.hs * page.pw; s.hs = null; }
+      if (page && s.hs != null) { if (s.W == null) s.TW ??= s.hs * (page.pw - s.bo); s.hs = null; }
       if (page && s.vs != null) { if (s.H == null) s.TH ??= s.vs * page.ph; s.vs = null; }
       // (with pass its margins are dropped, the rest kept for a later pass=false)
       if (s.pass) Object.assign(s, { L: L0, R, T, B });

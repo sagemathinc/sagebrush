@@ -16,7 +16,7 @@ const AMS = /^ams(art|proc|book)$/;
  * \usepackage{geometry} or \geometry, in order), or null without geometry. */
 export function pageOf(cls, clsOpt, geom, geometry = null) {
   const ams = AMS.test(cls), co = String(clsOpt || "").split(",").map((x) => x.trim());
-  let pt = 10, paper = "letter", land = false, two = false, side2 = ams || /^(book|amsbook)$/.test(cls);
+  let pt = 10, paper = /^scr/.test(cls) ? "a4" : "letter", land = false, two = false, side2 = ams || /^(book|amsbook)$/.test(cls);
   for (const o of co) {
     let m;
     if ((m = /^(\d+)pt$/.exec(o))) pt = +m[1];
@@ -32,7 +32,7 @@ export function pageOf(cls, clsOpt, geom, geometry = null) {
   const bk = /^book$/.test(cls), k = pt - 10;
   const hf = ams ? [8, 14, /^amsbook$/.test(cls) ? 18 : 12, 11] : bk ? [12, [18.06749, 19.8738, 19.8738][k] ?? 19.8738, [25.29494, 27.46295, 30][k] ?? 30, two ? 10 : 7] : [12, 25, 30, pt === 10 && !two ? 11 : 10];
   let [pw, ph] = PAPER[paper].map((x) => x * MM);
-  if (land) [pw, ph] = [ph, pw];
+  if (land && cls !== "IEEEtran") [pw, ph] = [ph, pw];   // (IEEEtran's own page stays upright)
   // ---- the class's own layout: article, report and book (and a class not known here, as article): the width the
   //  size's, no wider than the paper less 2in (in two columns, twice the size's); the height whole lines less 3.5in, and the
   //  first line's; the odd page's margin half the rest (one-sided) or 2/5 of it (two-sided), less 1in; head and foot
