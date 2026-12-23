@@ -39,11 +39,6 @@
   "owner": "number fields",
   "reason": "The embedding lattice must yield a unit with the expected regulator before a generator can be returned."
  },
- "lib/_sage_nf.py :: NumberField_absolute._roots_in :: raise NotImplementedError(\"maps from a number field to %r are not available in sagebrush yet\" % (L,)) #0": {
-  "class": "coverage",
-  "owner": "number fields",
-  "reason": "a codomain or field type that number-field maps do not handle yet: refused, not a cap"
- },
  "lib/_sage_nf.py :: NumberField_absolute.class_group :: By default it has no limit on M or that index bound; the opt-in #0": {
   "class": "3",
   "owner": "number fields"
@@ -62,25 +57,10 @@
   "owner": "number fields",
   "reason": "K.coerce(x) for x other than the field's own elements, integers and rationals (Sage has more maps, e.g. from an order): not available yet; another number field's element is refused with Sage's TypeError"
  },
- "lib/_sage_nf.py :: NumberField_absolute.embeddings :: raise NotImplementedError(\"embeddings of a number field into %r are not available in sagebrush yet\" % (K,)) #0": {
-  "class": "coverage",
-  "owner": "number fields",
-  "reason": "a codomain or field type that number-field maps do not handle yet: refused, not a cap"
- },
  "lib/_sage_nf.py :: NumberField_absolute.has_coerce_map_from :: raise NotImplementedError(\"has_coerce_map_from: a number field knows its maps from itself, ZZ, QQ and other number fields\") #0": {
   "class": "coverage",
   "owner": "number fields",
   "reason": "K.has_coerce_map_from(S) for S other than the field, ZZ, QQ and number fields (Sage answers for orders and more): not available yet, rather than a guessed False"
- },
- "lib/_sage_nf.py :: NumberField_absolute.hom :: raise NotImplementedError(\"maps from a number field to %r are not available in sagebrush yet\" % (codomain,)) #0": {
-  "class": "coverage",
-  "owner": "number fields",
-  "reason": "a codomain or field type that number-field maps do not handle yet: refused, not a cap"
- },
- "lib/_sage_nf.py :: NumberField_absolute.is_isomorphic :: raise NotImplementedError(\"is_isomorphic of a number field and %r is not available in sagebrush yet\" % (other,)) #0": {
-  "class": "coverage",
-  "owner": "number fields",
-  "reason": "a codomain or field type that number-field maps do not handle yet: refused, not a cap"
  },
  "lib/_sage_nf.py :: NumberField_absolute.regulator :: raise NotImplementedError(\"regulator with proof=True needs more than ERH.\\nThe maximal order assumes %s\" % \"; \".join(order)) #0": {
   "class": "coverage",
@@ -101,11 +81,6 @@
   "class": "none",
   "owner": "Sage compatibility",
   "reason": "the word Maximal (the maximal order's name as Sage prints it), not a limit: nothing is refused"
- },
- "lib/_sage_nf.py :: _padic_roots :: of degree 1 of the maximal order, whose residue field is F_p: the roots #0": {
-  "class": "none",
-  "owner": "number fields",
-  "reason": "docstring text (the maximal order), refuses nothing"
  },
  "lib/_sage_nf.py :: _real_to_q :: except (TypeError, ValueError, NotImplementedError): #0": {
   "class": "none",
