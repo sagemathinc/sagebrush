@@ -1,0 +1,14 @@
+labels, aspect (0.0, 1.0) (0.0, 1.0)
+aspect, labels, draw (0.0, 1.0) (0.0, 1.0)
+labels, imshow (-0.5, 1.5) (1.5, -0.5)
+add_subplot (0.0, 1.0) (0.0, 1.0)
+imshow, ticks, labels (-0.5, 2.5) (1.5, -0.5)
+  labels ['u', 'v', 'w'] ['−0.50', '−0.25', '0.00']
+log, labels, aspect (0.7943, 125.8925) (0.7943, 125.8925)
+ylim=(1, None), yinverted (0.0, 1.0) (1.05, 0.95)
+  inverted True
+autoscale (-0.055, 0.055) (1.05, 0.95)
+  inverted True
+xlim=(None, 2), xinverted (2.0, 0.95) (2.9, 5.1)
+and back (0.95, 2.0) (2.9, 5.1)
+ylim(1, None), invert_yaxis (0.0, 1.0) (1.05, 0.95)

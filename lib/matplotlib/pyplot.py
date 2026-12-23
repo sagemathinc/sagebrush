@@ -6439,6 +6439,8 @@ class Axes:
             self._xlim() if a == "x" else self._ylim()
             lo, hi = self._opts.get(a + "min"), self._opts.get(a + "max")
         if lo is not None and hi is not None:
+            if lo == hi:
+                lo, hi = self._view_now(a)  # (one value: the limits drawn either side of it, turned)
             self._opts[a + "min"], self._opts[a + "max"] = hi, lo
         else:
             if self._opts.get("_" + a + "view") is None and not self._has_data(a):
@@ -7706,13 +7708,17 @@ class Axes:
                     o[a + "minor"] = list(zip(mn, _format_ticks(fmt, mn) if fmt is not None else [None] * len(mn)))
                 if self._opts.get("_" + a + "minor_rotation"):
                     o[a + "minor_rotation"] = self._opts["_" + a + "minor_rotation"]
-            if self._opts.get(a + "ticklabels_pos") is not None or (
-                    self._opts.get(a + "tick_strfmt") is not None
-                    and (self.get_xscale() if a == "x" else self.get_yscale()) == "log"):
+            if (self._opts.get(a + "ticklabels_pos") is not None or self._opts.get(a + "tick_strfmt") is not None) \
+                    and self._opts.get(a + "scale") == "log" and not self.__dict__.get("_in_space"):
                 # (how many log decades the axis has room for, for labels set by position, or a colorbar's format=,
                 # on a log axis)
                 from matplotlib._axes_geometry import _tick_space
-                o[a + "tick_space"] = _tick_space(self, a)
+                # (not asked again by the position's own reading of the limits, under a fixed aspect)
+                self._in_space = True
+                try:
+                    o[a + "tick_space"] = _tick_space(self, a)
+                finally:
+                    self._in_space = False
         # (the axes matplotlib's "no positive values" warning was given for, until the data or the scale changes)
         o["log_warned"] = _GroupWarned(self)
         # (turned tick labels measured as matplotlib's Agg renderer measures them, for their place and room alike)
