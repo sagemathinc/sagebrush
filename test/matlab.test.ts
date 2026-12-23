@@ -1481,6 +1481,19 @@ test("ellipke, ellipj and legendre keep their documented domains", () => {
   ]);
 });
 
+test("MATLAB stem keeps its series color, markers and legend without a pyplot baseline", async () => {
+  const { notebookSession } = require("../src/notebook-session");
+  const msgs: any[] = [];
+  const s = notebookSession((m: any) => msgs.push(m), { captureStreams: true });
+  await s.ready;
+  await s.handle({ id: 1, code: "close all; stem([1 2], [-1 2]); legend('samples')", matlab: true });
+  const svg = msgs.find((m) => m.id === 1 && m.display).display["image/svg+xml"];
+  assert.doesNotMatch(svg, /stroke="#d62728"/);
+  assert.match(svg, /<path d="M[\d. ]+L[\d. ]+M[\d. ]+L[\d. ]+" fill="none" stroke="#0072bd" stroke-width="1\.2"/);
+  assert.equal((svg.match(/<circle [^>]*r="4" fill="#0072bd"/g) ?? []).length, 2);
+  assert.match(svg, /<g class="sb-legend">.*>samples<\/text>/);
+});
+
 test("a legend in 3-D axes is drawn: surfaces' swatches (colormapped at the middle of CLim), lines, markers, stems", async () => {
   const { notebookSession } = require("../src/notebook-session");
   const msgs: any[] = [];

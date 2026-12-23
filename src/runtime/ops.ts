@@ -1389,6 +1389,12 @@ export function richCompare(a: any, b: any, op: string): any {
     return f === undefined ? NotImplemented : f(a, b);
   };
   const right = () => {
+    // (Sage's symbolic expressions keep a relation's sides as typed, 2 == x and 1/2 < x: the class gets the
+    // comparison itself, not its mirror image, and answers NotImplemented to have the usual one)
+    if (tb.$mro.length > 1 && lookupType(tb, "_sage_rel_from_left_") !== undefined) {
+      const v = typeDunder(tb, "_sage_rel_from_left_")(b, a, op);
+      if (v !== NotImplemented) return v;
+    }
     const f = typeDunder(tb, rop);
     return f === undefined ? NotImplemented : f(b, a);
   };
