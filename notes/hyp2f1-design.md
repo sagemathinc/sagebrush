@@ -92,6 +92,8 @@ whose size is checked; what a factor loses is lost in the product.
 
 - Doubles: a power outside [1e-290, 1e290] is taken as the square of o^(q/2), and one half multiplies last (`pow2`).
   No other factor or value below 1e-290 (`LOW`) is accepted. 1 - x has to be below 2^990.
+- A term that underflows is not the end of the series: only a factor a + k or b + k that is 0 is. A term below 1e-260 counts
+  as 1e-260 where the bound on the later terms multiplies it.
 - Pairs: the powers and the gammas carry their exponents apart. For a or b below 1e-60 the gammas at 1 - x are not used, and
   for |c| below 1e-40 neither doubles nor pairs are: the first terms' products would be subnormal and then grow.
 - (1 - x)^p with an exponent p log(1 - x) past 1e15 is taken at 1e15: 0 or infinite either way, where the exponential in

@@ -105,7 +105,7 @@ Where SciPy's value is wrong and the mathematical one is defined, Sagebrush give
 | `hyp2f1(-2, -1, -2, 1)`, `hyp2f1(1, -5, -5, -1)`: a polynomial or a truncated series that is exactly 0 | nan, nan | 0, 0 |
 | `hyp2f1(3, -3, 0.5, 1)`, `hyp2f1(3, -3, -1.5, 1)`: polynomials, b = -a | inf, nan | -1, -105 |
 | `hyp2f1(-5, -inf, -2.75, x)`: Cephes's recurrence in the degree on infinite terms | an infinity | nan |
-| `hyp2f1(3, -3, -1.5, +-inf)`: b = -a, of degree 3 and more | nan or either infinity | the limit: -inf, +inf |
+| `hyp2f1(3, -3, -1.5, +-inf)`: b = -a, of any degree from 3 on | nan or either infinity | the limit: -inf, +inf |
 
 The rows for `logsumexp`, `softmax`, `log_softmax` and `comb` are checked in test/python-upstream-issues.test.ts.
 

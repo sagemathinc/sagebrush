@@ -227,7 +227,26 @@ test("hyp2f1: b = -a at infinity", () => {
       assert.equal(hyp2f1(...t, -Infinity), down * Infinity, t.join(", "));
     }
   }
+  // of any degree, and with the sign of the factors c + k < 0
+  for (const [a, c, up, down] of [[9999, 0.5, -1, 1], [10000, 10001.5, 1, 1], [10000, 0.5, 1, 1], [10001, 0.5, -1, 1], [10001, -3.5, -1, 1], [10001, -4.5, 1, -1], [1e17, 2.5, 1, 1]])
+    for (const t of [[a, -a, c], [-a, a, c]] as [number, number, number][])
+      assert.deepEqual([hyp2f1(...t, Infinity), hyp2f1(...t, -Infinity)], [up * Infinity, down * Infinity], t.join(", "));
   assert.ok(Number.isNaN(hyp2f1(3, -3, Infinity, Infinity))); // (no limit)
+});
+
+// Values from Arb. A first term that underflows and grows back; 1/Gamma(c) at a subnormal c; parameters whose sum
+// overflows, where the value is a polynomial of degree 1 or refused.
+test("hyp2f1: factors past the ends of the doubles", () => {
+  for (const [t, ref] of [
+    [[1e-200, 1e-125, -750.5, 0.75], -3.7689234595121774e30], [[-1.63429139967244e-151, 3.1587014853196676e-197, -1062.7151194892267, 0.7004372908328003], 1.420928852781172e42],
+    [[8.237707549790993e-191, -8.192470360852541e-148, -1012.5283953763571, 0.7435776382172978], 2.2755935854003707e128],
+    [[1e-200, 1e-125, 2.5, 0.75], 1], [[233, -233.5, 5e-324, 1], -27.069852370267346], [[-1, 1e308, 9e307, 0.9], 1.9680384109101405e-17],
+  ] as [[number, number, number, number], number][])
+    for (const mode of [0, 1]) {
+      const y = hyp2f1(...t, mode) as number;
+      assert.ok(Math.abs(y / ref - 1) < 1e-13, `${t.join(", ")}: ${String(y)} for ${ref}`);
+    }
+  for (const t of [[2, 1e308, 9e307, 0.5], [1e308, 1e308, 1e308, 0.5]] as [number, number, number, number][]) assert.equal(typeof hyp2f1(...t), "symbol", t.join(", "));
 });
 
 // An interrupt is seen between elements, and inside one that takes long in the integers.

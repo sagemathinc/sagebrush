@@ -158,8 +158,12 @@ function rgamNew(n: number, f: number, fl: number): number {
   yl = L[0];
   let p = 1, pl = 0, e = 0;
   for (let j = n > 0 ? 1 : n; n > 0 ? j < n : j <= 0; j++) {
-    const q = add(j, 0, f, fl);
-    p = mul(p, pl, q, L[0]);
+    // (the zero's own factor f may be subnormal, or give a product that is)
+    if (j === 0 && abs(f) < 2 ** -500) p = mul(p, pl, f * 2 ** 600, fl * 2 ** 600), e -= 600;
+    else {
+      const q = add(j, 0, f, fl);
+      p = mul(p, pl, q, L[0]);
+    }
     pl = L[0];
     if (abs(p) > 2 ** 500) p *= 2 ** -500, pl *= 2 ** -500, e += 500;
   }
@@ -192,7 +196,9 @@ function tail(a: number, al: number, b: number, bl: number, c: number, cl: numbe
   const k0 = settled(a, b, c);
   let t = 1, e = 0, s = 2 ** -400, w = 2 ** -380;
   for (let i = 0; i < 30000; i++, k++) {
-    t *= abs((a + k + al) * (b + k + bl) * z / ((k === near ? u0 : c + k + cl) * (k + 1)));
+    const p = a + k + al, q = b + k + bl, r = abs(p * q * z / ((k === near ? u0 : c + k + cl) * (k + 1)));
+    if (r === 0 && p !== 0 && q !== 0 && z !== 0) break; // (underflow is no end)
+    t *= r;
     if (t < 2 ** -500) t *= 2 ** 500, e++;
     else if (e > 0 && t > 1) t *= 2 ** -500, e--;
     if (e === 0) {
@@ -212,25 +218,26 @@ function tail(a: number, al: number, b: number, bl: number, c: number, cl: numbe
   return Infinity;
 }
 
+const TINY = 1e-260; // a term or its factors may have underflowed below this (|c| >= 1e-40): its size is not known
 let S = 0, Sl = 0, M = 0, D = 0; // the sum, the sum of |t_k| and the sum of k t_k
 // Doubles. b and c may carry a low part (from c - b in Pfaff's transformation).
 function series(a: number, al: number, b: number, bl: number, c: number, cl: number, z: number, terms: number): boolean {
   const k0 = settled(a, b, c), az = abs(z), tol = 4e-17 * (1 - az);
   let s = 1, m = 1, d = 0, t = 1, tried = false;
   for (let k = 0; k < terms; k++) {
-    const r = (a + k + al) * (b + k + bl) * z / ((c + k + cl) * (k + 1));
-    t *= r;
+    const p = a + k + al, q = b + k + bl;
+    t *= p * q * z / ((c + k + cl) * (k + 1));
     s += t;
     m += abs(t);
     d += (k + 1) * t;
     if (abs(t) <= tol * abs(s)) {
-      if (r !== 0) { // (r = 0 is the end of a polynomial)
+      if (p !== 0 && q !== 0) { // (else the polynomial ends; a term that underflowed ends nothing)
         // (the ratio can still rise past 1: a factor of it that has just turned positive starts near 0)
         const rho = k < k0 ? 1 : ratioBound(a, b, c, z, k + 1);
         if (!(rho < 1 && abs(t) * rho <= 4e-17 * abs(s) * (1 - rho))) {
-          const far = !tried && rho >= 1 && abs(t) * tail(a, al, b, bl, c, cl, z, k + 1) <= 4e-17 * abs(s);
+          const far = !tried && rho >= 1 && max(abs(t), TINY) * tail(a, al, b, bl, c, cl, z, k + 1) <= 4e-17 * abs(s);
           tried = rho >= 1;
-          if (!far && abs(t) < 1e-290) return false;
+          if (!far && abs(t) < TINY) return false;
           if (!far) continue;
         }
       }
@@ -280,7 +287,7 @@ function seriesPair(a: number, al: number, b: number, bl: number, c: number, cl:
     if (k < k0) {
       if (!tried && abs(t) <= 1e-32 * m) {
         tried = true;
-        const far = abs(t) * tail(a, al, b, bl, c, cl, z, k + 1, near, u0);
+        const far = max(abs(t), TINY) * tail(a, al, b, bl, c, cl, z, k + 1, near, u0);
         if (far <= 2 ** -70 * abs(s)) {
           TAIL = far;
           t = 0;
@@ -568,7 +575,8 @@ function integers(a: number, al: number, b: number, bl: number, c: number, X: bi
       }
       const q = (C + K) * BigInt(k + 1) * den;
       t = ((t * p * Xn) >> e) / q;
-      et = et * abs((a + k + al) * (b + k + bl) * z0 / ((c + k) * (k + 1))) * (1 + 1e-14) + 2 * unit; // (at k = 0, et = 0)
+      // (at k = 0, et = 0; a product that underflows is bounded by 1e-290)
+      et = et * (max(abs((a + k + al) * (b + k + bl) * z0), 1e-290) / abs((c + k) * (k + 1))) * (1 + 1e-14) + 2 * unit;
       s += t;
       es += et;
       d += BigInt(k + 1) * t;
@@ -631,7 +639,7 @@ function integers(a: number, al: number, b: number, bl: number, c: number, X: bi
           if (!spend(P + ux - 1000)) return false;
           const K = BigInt(n) * one, n1 = BigInt(n + 1);
           const T = (((w1 * (K + A) * (K + B) * Y) >> e) - w2 * n1 * (r1 * BigInt(n) + r0) * W) / (w3 * n1 * (n1 + 1n));
-          const al0 = abs(v * v * im * (n + a + al) * (n + b + bl) / ((n + 1) * (n + 2))), be = abs(v * (sf * n + rf) / (n + 2)) + slack;
+          const al0 = abs(v * v * im * (n + a + al) * (n + b + bl) / ((n + 1) * (n + 2))) + 1e-290, be = abs(v * (sf * n + rf) / (n + 2)) + slack;
           const eT = (al0 * eY + be * eW) * (1 + 1e-13) + 3 * unit;
           Y = W, eY = eW, W = T, eW = eT;
           s += T, es += eT, d += BigInt(n + 2) * T, ed += (n + 2) * eT;
@@ -962,7 +970,7 @@ export function hyp2f1(a: number, b: number, c: number, x: number, mode = 0): nu
   // SciPy's values at the special points, in its order (xsf's cephes/hyp2f1.h),
   // with exact tests where it takes 1e-13 for an integer
   if (x === 0 || ((a === 0 || b === 0) && c !== 0)) return 1;
-  const ea = ends(a, 0), eb = ends(b, 0), poly = ea || eb, finite = abs(a) + abs(b) + abs(c) < Infinity;
+  const ea = ends(a, 0), eb = ends(b, 0), poly = ea || eb, finite = max(abs(a), abs(b), abs(c)) < Infinity;
   const inside = abs(x) < 1 || x === -1;
   if (!finite || !(abs(x) < Infinity)) return special(a, b, c, x);
   if (a === -1 && c !== 0) return linear(b, c, x);
@@ -1073,17 +1081,16 @@ function special(a: number, b: number, c: number, x: number): number {
 function first(a: number, b: number, c: number, x: number): number {
   let p = a, q = b, flag = false;
   if (abs(q) > abs(p)) p = b, q = a;
-  if (ends(q, 0) && (abs(q) < abs(p) || q === -p && p <= 1e4)) {
+  if (ends(q, 0) && (abs(q) < abs(p) || q === -p)) {
     const t = p;
     p = q;
     q = t;
     flag = abs(p) !== abs(q);
   }
-  // (b = -a: cephes gives a NaN or the right infinity)
-  if (q === -p && abs(p) > 2 && abs(p) < 1e4 && abs(x) === Infinity && abs(c) < Infinity) {
-    let y = x > 0 || p % 2 === 0 ? 1 : -1;
-    for (let k = 0; k < abs(p); k++) y *= Math.sign((p + k) * (q + k) * (c + k));
-    return y * Infinity;
+  // (b = -a = +-n: cephes gives a NaN or either infinity. The limit has the sign of (n)_n (-n)_n x^n / (c)_n)
+  if (q === -p && abs(p) > 2 && abs(x) === Infinity && abs(c) < Infinity) {
+    const n = abs(p), below = min(n, max(0, Math.ceil(-c))); // factors c + k < 0
+    return ((x > 0 ? n % 2 : 0) + below % 2) % 2 ? -Infinity : Infinity;
   }
   return (abs(p) > abs(c) + 1 || flag) && abs(c - p) > 2 && abs(p) > 2 ? NaN : 1 + a * b / c * x;
 }
