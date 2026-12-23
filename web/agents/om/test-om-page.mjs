@@ -52,6 +52,13 @@ const stub = createServer((req, res) => {
     if (/CREDIT/.test(last)) { res.writeHead(402, { ...CORS, "content-type": "application/json" }); return res.end(JSON.stringify({ error: { code: 402, message: "This request requires more credits, or fewer max_tokens. You requested up to 1024 tokens, but can only afford 3. To increase, visit https://openrouter.ai/settings/keys and create a key with a higher total limit" } })); }
     res.writeHead(200, { ...CORS, "content-type": "text/event-stream" });
     if (/SLOW/.test(last)) { res.write(chunk({ role: "assistant", content: "thinking slowly" })); await sleep(15000); if (!res.writableEnded) res.end("data: [DONE]\n\n"); return; }
+    // ("WRITE name": the model writes that file in the working folder it was told of, then answers)
+    const w = /WRITE (\S+)$/.exec(last), dir = /Your working folder is (browser:\/Agents\/[^:]*?)\/?(?:[:.] )/.exec(body)?.[1];
+    if (w && j.messages.at(-1).role !== "tool") {
+      res.write(chunk({ role: "assistant", content: "", tool_calls: [{ index: 0, id: `c${seen.length}`, type: "function", function: { name: "write", arguments: JSON.stringify({ path: `${dir}/${w[1]}`, content: `words of ${w[1]}` }) } }] }));
+      res.write(`data: ${JSON.stringify({ id: "sb", object: "chat.completion.chunk", model: "stand-in", choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }] })}\n\n`);
+      return void res.end("data: [DONE]\n\n");
+    }
     if (/SEARCH/.test(last)) res.write(chunk({ role: "assistant", content: "", annotations: [{ type: "url_citation", url_citation: { url: "https://www.python.org/downloads/", title: "Python downloads", start_index: 0, end_index: 0, content: "x" } }] }));
     // (the reply says what it was given: the message, and how many person's messages the request carried)
     res.write(chunk({ role: "assistant", content: `hello: ${last.split("\n").at(-1).slice(0, 40)}` }));
@@ -172,6 +179,43 @@ try {
   const c2 = seen.slice(before2).find((s) => s.method === "POST" && s.url === "/api/v1/chat/completions");
   ok("OM-history", !!c2 && /hello there/.test(c2.body), "the next turn carries the conversation so far");
 
+  // ---- Clear context: the old folder's files aren't told to the model, until the person opens one again in Files (each
+  //      kind of tab: one of this browser's own editors, one of a location's)
+  const idle = `document.querySelector('#stop').hidden`;
+  for (const f of ["kept.md", "plain.csv"]) await say(`WRITE ${f}`, `document.getElementById('log').innerText.includes("hello: WRITE ${f}") && ${idle}`);
+  const row = (end) => `[...document.querySelectorAll('#side-files [data-path]')].find((r) => r.dataset.path.endsWith(${JSON.stringify(end)}))`;
+  const told = () => ["kept.md", "plain.csv"].filter((f) => (notes.at(-1) ?? "").includes(f)).join();
+  const artIds = async () => JSON.parse(await store()).threads.flatMap((t) => t.artifacts).filter((a) => /^\/Agents\//.test(a.path ?? "")).map((a) => a.id);
+  // (its folders opened in the tree, then a file: a single click)
+  const pickFile = async (f) => {
+    await until(`!!${row("/Agents")}`, 5000);
+    if (!(await ev(`!!${row("/" + f)}`))) await ev(`(${row("/Agents")}.click(), true)`);
+    await until(`[...document.querySelectorAll('#side-files [data-path^="/Agents/"]')].length > 0`, 5000);
+    if (!(await ev(`!!${row("/" + f)}`))) await ev(`(document.querySelector('#side-files [data-path^="/Agents/"]').click(), true)`);
+    await until(`!!${row("/" + f)}`, 5000);
+    await ev(`(${row("/" + f)}.click(), true)`);
+    await until(`document.getElementById('artifacts').innerText.includes("${f}")`, 8000);
+    await sleep(400);
+  };
+  await pickFile("plain.csv"); await pickFile("kept.md");
+  await say("before it", `document.getElementById('log').innerText.includes("hello: before it") && ${idle}`);
+  const told0 = told(), n0 = notes.at(-1);
+  await say("/clear");
+  await until(`!!document.querySelector('.cl-clear-go')`, 5000);
+  await ev(`(document.querySelector('.cl-clear-go').click(), true)`);
+  await until(`/Context cleared/.test(document.getElementById('log').innerText)`, 5000);
+  await say("after it", `document.getElementById('log').innerText.includes("hello: after it") && ${idle}`);
+  const told1 = told();
+  // (a tab there already, then one that isn't)
+  await pickFile("kept.md");
+  await say("one again", `document.getElementById('log').innerText.includes("hello: one again") && ${idle}`);
+  const told2 = told(), id2 = await artIds();
+  await pickFile("plain.csv");
+  await say("other again", `document.getElementById('log').innerText.includes("hello: other again") && ${idle}`);
+  const told3 = told(), id3 = await artIds();
+  ok("OM-clear-left", told0 === "kept.md" && told1 === "", "Clear context: a file of the old folder open beside the chat isn't told to the model any more", { told0, told1 });
+  ok("OM-clear-again", told2 === "kept.md" && told3 === "plain.csv" && id3.some((x) => x.startsWith("loc:")), "…opened again from Files, its tab there already or not: told", { told2, told3, id2, id3 });
+
   // ---- stop using it, while a turn runs: the turn stopped at once, and its transcript never saved back
   await say("SLOW once more", `/thinking slowly/.test(document.getElementById('log').innerText.split('SLOW once more').at(-1))`);
   await ev(`(document.getElementById('who').click(), document.querySelector('#who-info .om-who-stop').click(), true)`);
@@ -203,30 +247,29 @@ try {
   })()`);
   ok("OM-key-carry", carried.shown && carried.filled === "" && !carried.shownAfter && carried.after === "" && !Object.values(carried.keys).filter((k) => k === "sk-A-SAVED").slice(1).length && !carried.keys["https://other.example.net/v1"], "an endpoint's kept key shown as kept (never put in the field) for its URL only, and never saved for another", carried);
 
-  // ---- the chat's agent changed by the status's chooser (lp-proto, its in-browser agents not on this site): a line says
+  // ---- the chat's agent changed by the status's chooser (lp-proto, with a Linux origin given): a line says
   //  each change of model, also between two whose names are the same, and none when the same one is chosen again
-  await open("&ui=next", `localStorage.setItem('lp-proto', '1'); localStorage.setItem('sb-open-model-last-tab', 'endpoint');`);
-  const choose = async (model, opener) => {
-    await ev(`(${opener}, true)`);
+  await open("&ui=next", `localStorage.setItem('lp-proto', '1'); localStorage.setItem('lp-linux-origin', 'http://127.0.0.1:1'); localStorage.setItem('sb-open-model-last-tab', 'endpoint');`);
+  const choose = async (model) => {
+    await ev(`(document.getElementById('who').click(), true)`);
+    await until(`!!document.querySelector('.om-open-opt')`);
+    await ev(`(document.querySelector('.om-open-opt').click(), true)`);
     await until(`!!document.querySelector('.om-dlg .om-model')`);
     await ev(`(() => { const set = (s, v) => { const e = document.querySelector('.om-dlg ' + s); e.value = v; e.dispatchEvent(new Event('input')); }; set('.om-url', ${JSON.stringify(`${STUB}/api/v1`)}); set('.om-model', ${JSON.stringify(model)}); document.querySelector('.om-dlg .om-use').click(); return true; })()`);
     await until(`!document.querySelector('.om-dlg')`);
     await sleep(300);
   };
   const lines = async () => { const s = JSON.parse(await store()); return s.threads.find((t) => t.id === s.current).entries.filter((e) => e.marker === "agent-switched").map((e) => e.text); };
-  await ev(`(document.getElementById('who').click(), true)`);
-  await until(`!document.getElementById('who-info').hidden && !!document.querySelector('#who-info .om-who-use')`);
-  await choose("a/small", `document.querySelector('#who-info .om-who-use').click()`);
-  // (the message that those agents couldn't be loaded lies over the composer for a while)
+  await choose("a/small");
+  // (a message may lie over the composer for a while)
   await until(`!!document.querySelector('#agent-opts .om-line') && document.getElementById('toast').hidden`, 30000);
   await say("hi small", `/hello: hi small/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
-  const status = `document.getElementById('who').click()`;
-  await choose("b/small", status);
+  await choose("b/small");
   const l1 = await lines();
   ok("OM-switch-same-name", l1.length === 1 && l1[0].includes("b/small") && /given the conversation so far/.test(l1[0]) && (await logText()).includes(l1[0]), "a/small changed for b/small at one endpoint: a line says so, by the model's id", l1);
-  await choose("b/small", status);
+  await choose("b/small");
   ok("OM-switch-none", (await lines()).length === l1.length, "the same model chosen again: no line", await lines());
-  await choose("b/medium", status);
+  await choose("b/medium");
   const l3 = await lines();
   ok("OM-switch-name", l3.length === l1.length + 1 && /^Switched to medium · [^(]*, which was given/.test(l3.at(-1)), "a model of another name: its name alone", l3);
 

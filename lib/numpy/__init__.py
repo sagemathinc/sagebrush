@@ -337,10 +337,39 @@ def _plain(x):
     return x
 
 
+_LOOP_CMP = {"equal": _operator.eq, "not_equal": _operator.ne, "less": _operator.lt, "less_equal": _operator.le,
+             "greater": _operator.gt, "greater_equal": _operator.ge}
+
+
+def _complex_order(op, x, y, where=True):
+    """<, <=, > or >= with a complex number: by the real part, then the imaginary part, a NaN reported as invalid (where
+    where= computes)."""
+    from numpy._ufunc_loops import _complex_bool_loop
+    # (a Python number takes the other operand's precision: complex64(0.1) > 0.1 is False)
+    dt = result_type(x, y)
+    x, y = (asarray(v).astype(dt).astype(complex128) for v in (x, y))
+    r, bad = _complex_bool_loop(op, x, y)
+    _fp_report(op, invalid=_builtins.bool(asarray(bad if where is True else logical_and(bad, where)).any()))
+    return r[()] if isinstance(r, ndarray) and r.ndim == 0 else r
+
+
+def _scalar_compare(name, self, other):
+    """A NumPy number compared with a string or bytes (equal to none, no order), or with a sequence or an object with
+    __array__, as its 0-d array is: an array, of one answer for each value."""
+    if not isinstance(other, (list, tuple, range, str, bytes, bytearray, memoryview, type)):
+        t = type(other)
+        if _builtins.any(hasattr(t, a) for a in ("__array_ufunc__", "__array_priority__")) or not hasattr(t, "__array__"):
+            return NotImplemented
+    return _np.compare(name, self, other)
+
+
 def _binop(name, rev=False, py=None):
     pyop = _PYOPS.get(name)
+    compares = name in _LOOP_CMP
 
     def f(self, other):
+        if compares and isinstance(other, ndarray) and (other.ndim == 0 or other.dtype.kind == "U"):
+            return _np.compare(name, self, other)
         if type(other) in _NO_HOOK:
             return _np.binary(name, other, self, True) if rev else _np.binary(name, self, other, True)
         if type(other) not in (_builtins.list, _builtins.tuple, _builtins.range) \
@@ -353,16 +382,16 @@ def _binop(name, rev=False, py=None):
                 return NotImplemented
             if hook is not _NoValue and py is not None:
                 return getattr(array(self), py)(other)
+        if compares:
+            if isinstance(other, (str, _builtins.list, _builtins.tuple, _builtins.range)):
+                return _scalar_compare(name, self, other)
+            if isinstance(other, _np.flatiter):
+                return _np.compare(name, self, other)
         if py is not None and isinstance(other, (_builtins.list, _builtins.tuple, _builtins.range)):
-            # (a list, tuple or range as NumPy's scalar takes it: converted and broadcast, the scalar's 0-d array's operator,
-            # so np.int64(2) == [2, 3] is array([True, False]) and a ufunc's 0-d result compares as its array did)
+            # (a list, tuple or range as NumPy's scalar takes it: converted and broadcast, the scalar's 0-d array's operator)
             o = asarray(other)
             if o.dtype.kind in "US":
-                # (a sequence of strings: no loop with a number, so == and != are elementwise False and True, as
-                # NumPy's, and any other operator the TypeError)
-                if py in ("__eq__", "__ne__"):
-                    return full(o.shape, py == "__ne__")
-                return NotImplemented
+                return NotImplemented  # (a sequence of strings: no loop with a number, the TypeError)
             return getattr(array(self), py)(o)
         if py is None and isinstance(other, _builtins.range):
             # (*: a list or tuple is Python's repetition, a range an array)
@@ -374,7 +403,7 @@ def _binop(name, rev=False, py=None):
             if pyop is not None and not no_loop and _object_operand(other):
                 v = _plain(self)
                 return pyop(other, v) if rev else pyop(v, other)
-            return NotImplemented
+            return _scalar_compare(name, self, other) if compares else NotImplemented
         return _np.binary(name, other, self, True) if rev else _np.binary(name, self, other, True)
     f.__name__ = name
     return f
@@ -2670,10 +2699,6 @@ def _f32_cast_flags(x, dt):
     return _builtins.bool(asarray(over).any()), _builtins.bool(asarray(under).any())
 
 
-_LOOP_CMP = {"equal": _operator.eq, "not_equal": _operator.ne, "less": _operator.lt, "less_equal": _operator.le,
-             "greater": _operator.gt, "greater_equal": _operator.ge}
-
-
 def _array_wrap(x):
     if type(x) in _NO_HOOK or type(x) in (list, tuple):
         return None
@@ -2776,7 +2801,7 @@ class ufunc:
                 r = _call_override(self, args, _omitted, _omitted, _omitted, _omitted, _omitted, kw)
                 if r is not _NOOVR:
                     return r
-                r = self._apply(args)
+                r = self._apply(args, where=True)
             return _ufunc_result(self, args, r)
         given = (out, dtype, where, casting, signature)
         if out is _omitted:
@@ -2796,7 +2821,7 @@ class ufunc:
                 r = _call_override(self, args, *given, kw)
                 if r is not _NOOVR:
                     return r
-                r = self._apply(args)
+                r = self._apply(args, where=True)
             return _ufunc_result(self, args, r)
         # (any other call: NumPy's __array_ufunc__ override (NEP 13), one native check of the operands and outputs, the
         # arguments as given)
@@ -2840,6 +2865,10 @@ class ufunc:
         # conversion. Keep weak Python scalars weak and the context intact.
         inputs = args
         args = _default_operands(args)
+        if self._op in _LOOP_CMP:
+            # (a bytes operand, or a list of them, compared as itself: as an object array it would no longer be known for bytes)
+            args = _builtins.tuple(x if isinstance(x, (_builtins.bytes, _builtins.list, _builtins.tuple)) and isinstance(y, ndarray)
+                                   and y.dtype.kind == "O" else y for x, y in zip(inputs, args))
         scalars = not _builtins.any(isinstance(x, ndarray) for x in args)
         if where is None:
             where = False  # (NumPy's: None computes no lane, out left as it is)
@@ -2934,6 +2963,24 @@ class ufunc:
             sources = None if pairs is None else [x for x, _ in pairs]
             _np.out_hint(out[0] if isinstance(out, tuple) else out,
                          None if where is True else asarray(where), order, sources)
+        mask = None
+        if pairs is None and self._op in _LOOP_CMP:
+            # (a comparison of objects: the numbers beside them are cast to object, which casting='no' and 'equiv'
+            # refuse, and an element where= leaves out is never compared)
+            if casting in ("no", "equiv"):
+                # (a Python number is weak: it is made an object without a cast)
+                dts = [x.dtype if isinstance(x, (ndarray, generic))
+                       else None if isinstance(x, (_builtins.int, _builtins.float, _builtins.complex)) else self._try_dtype(x) for x in args]
+                if _builtins.any(d is not None and d.kind == "O" for d in dts):
+                    for i, (x, d) in enumerate(zip(args, dts)):
+                        if d is not None and (d.kind != "O" or isinstance(x, _builtins.bytes)):
+                            raise _UFuncTypeError("Cannot cast ufunc '%s' input %d from %s to dtype('O') with casting rule '%s'" % (
+                                self.__name__, i, repr(d) if d.kind != "O" else "dtype('S%d')" % _builtins.max(1, _builtins.len(x)), casting))
+            if where is not True:
+                mask = asarray(where)
+                mask = mask if mask.dtype.kind == "b" else None
+            if mask is None:
+                mask = True  # (the ufunc's own call, not a loop chosen by dtype=: complex numbers have an order here)
         try:
             if (self._op == "add" and out is not None and pairs is None and where is True
                     and casting in ("same_kind", "unsafe")):
@@ -2941,7 +2988,7 @@ class ufunc:
                 r = _np.binary(self._op, args[0], args[1], False, False, order, out)
             else:
                 r = (compute_loop(self, pairs, where) if loop is not None
-                     else self._apply_cast(pairs) if pairs is not None else self._apply(args, order=order))
+                     else self._apply_cast(pairs) if pairs is not None else self._apply(args, order=order, where=mask))
         finally:
             if hint:
                 _np.out_hint(None)
@@ -2985,7 +3032,7 @@ class ufunc:
             if weak and isinstance(x, (_builtins.bool, _builtins.int, _builtins.float, _builtins.complex)) and not isinstance(x, generic):
                 return x
             return empty((0,), asarray(x).dtype)
-        return asarray(self._apply([dummy(x) for x in args])).dtype
+        return asarray(self._apply([dummy(x) for x in args], where=True)).dtype
 
     def _bool_loop(self, args):
         """bool operands (a list or tuple of bools too) as NumPy's loops take them: square, conjugate (the ufunc), the
@@ -3136,12 +3183,20 @@ class ufunc:
                 raise
             return x
 
-    def _apply(self, args, ufunc=False, order="K"):
+    @staticmethod
+    def _try_dtype(x):
+        # (a list of ints no array here holds is int64 or uint64)
+        try:
+            return asarray(x).dtype
+        except NotImplementedError:
+            return _dtype_of("int64")
+
+    def _apply(self, args, ufunc=False, order="K", where=None):
         # (ufunc: the call's own, NotImplemented where an operand overrides, NEP 13)
         if self.nin == 1:
             return getattr(_np, "u_" + self._op)(args[0], False, ufunc, order)
         try:
-            return _np.binary(self._op, args[0], args[1], False, ufunc, order)
+            return _np.binary(self._op, args[0], args[1], False, ufunc, order, None, where)
         except NotImplementedError:
             r = _no_string_loop(self, args)
             if r is None:
@@ -8559,7 +8614,7 @@ def isclose(a, b, rtol=1e-05, atol=1e-08, equal_nan=False):
     r = logical_or(less_equal(absolute(a - b), atol + rtol * absolute(b)), equal(a, b))
     if equal_nan:
         r = logical_or(r, logical_and(isnan(a), isnan(b)))
-    return r if r.ndim else r[()]
+    return r[()] if isinstance(r, ndarray) and not r.ndim else r
 
 
 def allclose(a, b, rtol=1e-05, atol=1e-08, equal_nan=False):

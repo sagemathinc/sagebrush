@@ -9,7 +9,8 @@ import katex from "katex";
 import { Engine } from "./engine/pipeline.mjs";
 import { packageCommands, IMPLIED as IMPLIED_TABLE } from "./engine/implied.mjs";
 import { setImplied, registerPackageCommands, URL_CLASSES, URL_PACKAGES } from "./engine/demo-machine.mjs";
-import { setKatex } from "./engine/render.mjs";
+import { setKatex, installTables } from "./engine/render.mjs";
+installTables(await import("./engine/tables.mjs"));
 import { SUPPORTED, HARMLESS, ENV_PACKAGE, needsNames, unclassified } from "./engine/packages.mjs";
 import { classify } from "./engine/classify.mjs";
 import * as NAMES from "./tex-names.ts";
@@ -368,6 +369,23 @@ check(NAMES.COMMANDS.has("c" + "up") && NAMES.COMMANDS.has("usepackage") && NAME
   ]) {
     const h = run(cls, pre + "\\usepackage" + opt + "{m}", { "m.sty": D + sty, "n.sty": "\\DeclareOption{a}{\\add{n}}\\ProcessOptions\\relax" });
     check(h === "R: " + want + "." || (!want && h === "R: ."), "options " + cls + pre + opt + " " + sty + ": " + want, h);
+  }
+  // (\AtEndOfPackage: run when the package's file ends, before what follows \usepackage; pdflatex's outputs)
+  for (const [use, m, n, want] of [
+    ["\\usepackage[a]{m}", "\\DeclareOption{a}{\\AtEndOfPackage{\\add{L}}}" + P + "\\add{e}", "", "eL"],
+    ["\\usepackage{m}\\add{o}", "\\AtEndOfPackage{\\add{1}}\\AtEndOfPackage{\\add{2}}\\add{e}", "", "e12o"],
+    ["\\usepackage{m}\\add{o}", "\\AtEndOfPackage{\\add{1}\\AtEndOfPackage{\\add{3}}\\add{2}}\\add{m}", "", "m12o"],
+    ["\\usepackage{m}", "\\AtEndOfPackage{\\add{L}}\\add{e}\n\\endinput\n\\add{x}", "", "eL"],
+    ["\\usepackage{m}", "\\AtEndOfPackage{\\def\\q#1{\\add{(#1)}}\\q{b}}\\add{m}", "", "m(b)"],
+    ["\\usepackage[u]{m}", "\\DeclareOption*{\\AtEndOfPackage{\\add{[\\CurrentOption]}}}" + P + "\\add{e}", "", "e[]"],
+    ["\\usepackage{m}", "\\AtEndOfPackage{\\def\\x@y{at}\\add{\\x@y}}", "", "at"],
+    ["\\usepackage{m}\\add{o}", "\\AtEndOfPackage{\\RequirePackage{n}\\add{z}}\\add{m}", "\\add{n}\\AtEndOfPackage{\\add{N}}", "mnNzo"],
+    ["\\usepackage{m}", "\\AtEndOfPackage{\\add{M}}\\RequirePackage{n}\\add{m}", "\\AtEndOfPackage{\\add{N}}\\add{n}", "nNmM"],
+    ["\\usepackage{m,n}", "\\AtEndOfPackage{\\add{M}}\\add{m}", "\\AtEndOfPackage{\\add{N}}\\add{n}", "mMnN"],
+    ["\\usepackage{m}\\AtEndOfPackage{\\add{D}}\\add{o}", "\\add{m}", "", "mo"],
+  ]) {
+    const h = run("", D + use, { "m.sty": m, "n.sty": n });
+    check(h === "R: " + want + ".", "at the package's end " + use + " " + m + ": " + want, h);
   }
 }
 // (Codex round 1 on #18131: @ restored by an assignment, not as literal characters; \let to KaTeX's command and back
