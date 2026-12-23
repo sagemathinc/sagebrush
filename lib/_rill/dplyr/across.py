@@ -56,6 +56,17 @@ class _Written:
 _GROUP_READERS = {"n", "row_number", "cur_group", "cur_group_id", "cur_group_rows", "cur_column", "pick"}
 
 
+def _hidden(sess):
+    """The program's own functions and variables that have the name of one of base's or dplyr's, which .fns' leftovers
+    find first (dplyr 1.2.1: with mean <- function(v) 42 and h <- function(g) function(v) g(v), across(x, h(mean)) uses
+    base's mean): refused when one is read."""
+    from ..base_names import BASE
+    from .attach import ENTRIES
+    from .mask import Refused
+    return {k: _Promise(Refused("a function of the program's named like one of R's, as an argument in .fns"), None)
+            for k in sess.globals if k in BASE or k in ENTRIES}
+
+
 def _detached(sess, e):
     """.fns' value.  What its call leaves unevaluated sees only the global environment once .fns has been read, neither
     the caller's variables nor the columns (dplyr 1.2.1: with h <- function(k) function(v) v + k, w <- function(d, k)
@@ -73,6 +84,7 @@ def _detached(sess, e):
         v = sess.evaluate(e)
     finally:
         sess.frame, frame.parent = held, None
+        frame.bindings.update(_hidden(sess))
     written = lambda f: _Written(f.definition) if isinstance(f, RClosure) and f.enclosing is frame else f
     if isinstance(v, RList) and any(written(f) is not f for f in v.data):
         return RList([written(f) for f in v.data], v.attrs)
@@ -550,9 +562,10 @@ def across_(sess, call, args):
     plan = _plan(call)
     top = _apart(mask, call)
     with _before_groups(top):
-        chosen = _selected(sess, mask, _spread(given[".cols"]), "across", plan, top,
-                               _calls(given[".cols"], "c"), call.args)
+        # (.fns first: dplyr 1.2.1 reports a wrong one before a wrong selection)
         fns, in_list = _planned_functions(sess, mask, given.get(".fns"), "across", plan, call)
+        chosen = _selected(sess, mask, _spread(given[".cols"]), "across", plan, top,
+                           _calls(given[".cols"], "c"), call.args)
     if fns is None:
         fns = [("1", None)]
     if plan is None or plan.name_of is None:
@@ -614,9 +627,9 @@ def _if(fn, start, join):
         plan = _plan(call)
         top = _apart(mask, call)
         with _before_groups(top):
+            fns, _ = _planned_functions(sess, mask, given.get(".fns"), fn, plan, call)
             chosen = _selected(sess, mask, _spread(given[".cols"]), fn, plan, top,
                                _calls(given[".cols"], "c"), call.args)
-            fns, _ = _planned_functions(sess, mask, given.get(".fns"), fn, plan, call)
         values = []
         for new, col, value in chosen:
             for _, f in [(None, None)] if fns is None else fns:

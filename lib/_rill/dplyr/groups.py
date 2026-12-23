@@ -310,6 +310,8 @@ def grouped_mutate(sess, call, data, dots, verb="mutate", made=None):
     groups = groups_of(data)
     order = [k for k, _ in columns(data)]
     full = dict(columns(data))
+    # (each name's place: that of its first column or NULL, dplyr 1.2.1)
+    places = dict.fromkeys(order)
     for name, e in dots:
         if name in (".by", ".keep", ".before", ".after"):
             raise NotSupported("mutate(%s =)" % name)
@@ -325,6 +327,7 @@ def grouped_mutate(sess, call, data, dots, verb="mutate", made=None):
                     full[k] = _empty_of(c)
                     if k not in order:
                         order.append(k)
+                        places.setdefault(k)
                 continue
             if v is NULL:
                 parts = None
@@ -336,6 +339,7 @@ def grouped_mutate(sess, call, data, dots, verb="mutate", made=None):
                 full[col] = _empty_of(v)
                 if col not in order:
                     order.append(col)
+                    places.setdefault(col)
                 continue
         nulls, frames = [], []
         plan = planned(name, e)
@@ -371,6 +375,7 @@ def grouped_mutate(sess, call, data, dots, verb="mutate", made=None):
                     raise NotSupported("mutate() of a grouping variable")
                 if k not in full:
                     order.append(k)
+                    places.setdefault(k)
                 full[k] = combine([f[j][1] for f in frames], [rows for _, rows in groups], n)
             continue
         if nulls and parts:
@@ -381,16 +386,18 @@ def grouped_mutate(sess, call, data, dots, verb="mutate", made=None):
         if nulls:
             parts = None
         if parts is None:
+            places.setdefault(col)
             if col in full:
                 del full[col]
                 order.remove(col)
             continue
         if col not in full:
             order.append(col)
+            places.setdefault(col)
         full[col] = combine(parts, [rows for _, rows in groups], n)
     if any(k not in full for k in names):
         raise NotSupported("mutate() removing a grouping variable")
-    return regroup(like(data, [(k, full[k]) for k in order], n), names)
+    return regroup(like(data, [(k, full[k]) for k in places if k in full], n), names)
 
 
 def regroup_like(data, out):

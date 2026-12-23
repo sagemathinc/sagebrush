@@ -38,6 +38,9 @@ class Mask:
     def __init__(self, cols, size=None, full=None, keys=()):
         self.cols = dict()
         self.order = []
+        # (every name it has had a column of, or a NULL for, in the order of the first: a column that mutate() removes and
+        # adds again keeps its place, dplyr 1.2.1)
+        self.places = {}
         for name, col in cols:
             self.set(name, col)
         # (the rows the expression sees, which n() gives: the data's, or a group's)
@@ -53,11 +56,13 @@ class Mask:
         self.frames = []
 
     def set(self, name, col):
+        self.places.setdefault(name)
         if name not in self.cols:
             self.order.append(name)
         self.cols[name] = col
 
     def drop(self, name):
+        self.places.setdefault(name)
         if name in self.cols:
             del self.cols[name]
             self.order.remove(name)
@@ -141,8 +146,8 @@ def quosures(sess, args, verb):
     for i, (name, e) in enumerate(args):
         q = quosure(sess, e, name, verb)
         if q is EMPTY_DOT or q is MISSING and e is not MISSING:
-            if name is not None or verb == "tibble" and i < len(args) - 1:
-                # (tibble() leaves out only its last one)
+            if name is not None or verb == "pull" or verb == "tibble" and i < len(args) - 1:
+                # (tibble() leaves out only its last one; pull()'s is an error)
                 raise NotSupported("an empty argument of %s()" % verb)
             continue
         out.append((name, q))
@@ -808,6 +813,17 @@ def enclosing(sess, own=None):
         if mask is not None:
             mask.frames.append(frame)
     return frame
+
+
+class Refused(_Entry):
+    """A binding that is refused when it is read."""
+    __slots__ = ("what",)
+
+    def __init__(self, what):
+        self.what = what
+
+    def enter(self, sess, konts):
+        raise NotSupported(self.what)
 
 
 class _Gone(_Entry):

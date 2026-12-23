@@ -144,6 +144,8 @@ def distinct_(sess, call, args):
 
 def transmute_(sess, call, args):
     from .attach import _Held, mutate_columns
+    if not args:
+        raise NotSupported("transmute() without a data frame")
     data, dots = yield from _data_and_dots(sess, call, args, "mutate")
     for name, _ in dots:
         if name in (".keep", ".before", ".after"):

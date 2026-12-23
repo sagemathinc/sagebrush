@@ -247,7 +247,7 @@ def mutate_columns(sess, call, data, dots, verb, hold=None, made=None):
         if hold is not None:
             # (after the set: a replaced buffer stays reserved while its replacement is built)
             hold.prune(mask.cols.values())
-    return like(data, [(k, mask.cols[k]) for k in mask.order], n)
+    return like(data, [(k, mask.cols[k]) for k in mask.places if k in mask.cols], n)
 
 
 # ---------------------------------------------------------------- arrange()
@@ -523,10 +523,39 @@ ENTRIES.update({k: _trampolined(_by_group(k), preserve_visibility=k == "group_wa
                 for k in ("group_modify", "group_map", "group_walk")})
 ENTRIES.update({k: _verb(k) for k in VERBS})
 
+
+def _part_of_list(sess, call, args):
+    # (group_split()'s list of tibbles: a part of it is one too)
+    raise NotSupported("[ of group_split()'s result")
+
+
+def _absent(name):
+    def f(sess, call, args):
+        raise NotSupported("dplyr's %s()" % name)
+    f.unevaluated = True
+    return f
+
+
+# (functions dplyr 1.2.1 exports that Rill doesn't have: refused by name, not "could not find function")
+ENTRIES.update({k: _absent(k) for k in """
+    add_count add_row add_tally anti_join arrange_all arrange_at arrange_if as_data_frame bind_cols bind_rows
+    c_across case_match combine consecutive_id cross_join cumall cumany cummean cur_data cur_data_all cur_group
+    cur_group_id cur_group_rows data_frame distinct_all distinct_at distinct_if do explain filter_all filter_at
+    filter_if filter_out full_join group_cols group_data group_nest group_rows group_trim groups inner_join
+    is.grouped_df is.tbl is_grouped_df join_by left_join lst mutate_all mutate_at mutate_if near nest_by
+    nest_join ntile order_by recode recode_factor recode_values reframe rename_all rename_at rename_if
+    replace_values replace_when right_join rows_append rows_delete rows_insert rows_patch rows_update
+    rows_upsert rowwise sample_frac sample_n select_all select_at select_if semi_join slice_sample summarise_all
+    summarise_at summarise_each summarise_if summarize_all summarize_at summarize_if symdiff tbl_df tbl_vars
+    top_frac top_n transmute_all transmute_at transmute_if tribble type_sum union_all vars when_all when_any
+    with_groups
+    """.split()})
+
 METHODS = {
     "print.tbl_df": print_tbl_df,
     "print.grouped_df": print_tbl_df,
     "[.tbl_df": index_tbl_df,
+    "[.vctrs_list_of": _part_of_list,
     "head.tbl_df": head_tbl_df,
     "tail.tbl_df": tail_tbl_df,
     "$.rlang_data_pronoun": pronoun_get,
