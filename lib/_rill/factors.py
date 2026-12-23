@@ -14,7 +14,7 @@ import math
 
 from . import collate, mem
 from .eval import PLAIN, NotSupported, RError
-from .values import MISSING, NULL, RVector, unmatched
+from .values import MISSING, NULL, RVector, has_class, unmatched
 
 
 def is_factor(v):
@@ -177,6 +177,9 @@ def as_vector(sess, call, args):
         return NULL if to == "any" else RVector(to, [])
     if not isinstance(x, RVector):
         raise NotSupported("as.vector() of this kind of value")
+    if x.attrs and "class" in x.attrs and not is_factor(x):
+        from .dates import numbers
+        x = numbers(x)
     n = len(x.data)
     if is_factor(x) and to in ("any", "character"):
         with mem.reserve(n, "character"):

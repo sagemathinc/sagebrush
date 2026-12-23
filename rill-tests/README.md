@@ -13,7 +13,7 @@ Rill is Sagebrush's R mode (the design: `design/rill.md`). This directory holds 
 
 **Dataset values.** With the local oracle configured, `python3 rill-tests/check-datasets.py` checks the stored data frames against R 4.5.3's default and full-precision `dput()` bytes.
 
-**Clean room.** R is used only by calling functions and recording what they print. No R source is read, and no function's code is printed. An error or warning header names the call that failed, and for an error inside one of R's functions that is a line of its code. `--regen` therefore records such a header without its call (`Error: <message>`), and Rill shows the message alone too; a header whose call is the program's own stays as R writes it. A case whose output holds a function of R's own, or any call that is neither in the program nor in `run.py`'s short list of R's notation, is refused: use `conditionMessage(e)`.
+**Clean room.** R is used only by calling functions and recording what they print. No R source is read, and no function's code is printed. An error or warning header names the call that failed, and for an error inside one of R's functions that is a line of its code. `--regen` therefore records such a header without its call (`Error: <message>`), and Rill shows the message alone too; a header whose call is the program's own stays as R writes it. So does one whose text stands in a string of the program (`message("Error in f(x) : no")`). If a program puts such text together from parts, a header that can't be told from R's own is refused. A case whose output holds a function of R's own, or any call that is neither in the program nor in `run.py`'s short list of R's notation, is refused: use `conditionMessage(e)`. A help page is recorded as one line, `[help page: solve, package base]` (a search as `[help search: solve]`), and the call that shows it must be the case's last; any other documentation text is refused.
 
 ## Distribution accuracy
 
@@ -37,7 +37,7 @@ The central t and F references use regularized incomplete beta probabilities and
 Their grids cover finite positive degrees of freedom, both tails and both probability scales. Noncentral
 parameters and infinite degrees of freedom are not included. All 818 t/F grid points meet the 2/4-ulp target,
 including two appended nonzero subnormal Cauchy-density witnesses where directly squaring the input overflows.
-The other families retain 264 individually pinned pre-existing outliers; these are regression tolerances,
+The other families retain 107 individually pinned pre-existing outliers; these are regression tolerances,
 not claims that those results meet the mathematical accuracy target. Ten pins annotated
 `r_matched_inexactness` are oracle-confirmed R 4.5.3 results, not Rill compatibility errors. Their exact
 digits-17 outputs are guarded by `dist-inexact/test_1.R`, so a mathematical improvement cannot silently

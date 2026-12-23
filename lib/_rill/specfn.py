@@ -8,7 +8,7 @@ What R does, observed with the corpus oracle (R 4.5.3 on x86-64 glibc 2.43) as a
   rounded once, which is R's value for x up to 28 (and 9 of the integers above); R's others are an ulp or so off.
   Elsewhere R's values differ from the correctly rounded gamma by up to 2e-13 relatively; Rill uses Python's, within
   an ulp or so of the correctly rounded value, so the two agree to 12 significant digits (a documented deviation,
-  design/rill.md section 14).  Below -170.5674972726612 R gives +0, and so does Rill (Python's gamma is subnormal
+  design/rill.md section 14).  Below a limit R gives +0, and so does Rill (Python's gamma is subnormal
   there).  Nearer 0 than 2.25e-308 R gives a signed Inf with a "value out of range" warning; Rill refuses those.
 - factorial(x) is gamma(x + 1): a non-numeric x is x + 1's error, and the NaN warning names gamma(x + 1).
 - choose(n, k) recycles n and k (no warning for unequal lengths) and keeps the attributes of the argument as long as
@@ -38,11 +38,15 @@ from .values import NULL, RList, RVector
 
 NAN = float("nan")
 INF = float("inf")
-# (R's gamma is +0 below this, observed: gamma(-170.567) is subnormal, gamma(-170.568) is 0)
-GAMMA_ZERO_BELOW = -170.5674972726612
-# (R's gamma is Inf with a warning between 0 and this, observed: gamma(2.3e-308) is finite, gamma(2.2e-308) Inf)
+# (R's gamma is +0 at -170.56749727266123 (-0x1.55228f00a54c6p+7) and at every value tried below, even close to a pole,
+# and -0x1.138bbd2bcd074p-1022 at the next double up, this one: rill-tests/math/test_8.R, gamma-zero-*)
+GAMMA_ZERO_BELOW = float.fromhex("-0x1.55228f00a54c5p+7")
+# (R's gamma is finite at 2.2474362225598545e-308 and Inf with a warning at the next double down: rill-tests/math/test_9.R,
+# gamma-tiny-bracket.  Rill refuses from a little above that, both signs, and gives a finite value from here up: test_8.R,
+# gamma-tiny-finite)
 GAMMA_TINY = 2.25e-308
-# (R's gamma is finite up to this and Inf from the next double, observed: Python's is finite a little further)
+# (R's gamma is finite up to this and Inf from the next double, 171.614478871823: rill-tests/math/test_8.R,
+# gamma-max-bracket; Python's is finite a little further)
 GAMMA_MAX = 171.61447887182297
 
 
@@ -113,6 +117,8 @@ def factorial(sess, call, args):
         return _gamma_values(sess, x1, PLAIN)
 
 
+# (choose takes n and k within 1e-9, relatively above 1, as integers: R's switch is between 5.0000000049999995 and
+# 5.0000000050000004, and as tight at 1 to 1000: rill-tests/math/test_8.R, choose-tolerance-*)
 def _near_int(v):
     return abs(v - round(v)) <= 1e-9 * max(1.0, abs(v))
 
@@ -124,7 +130,7 @@ def _product(n, k):
     return r
 
 
-# (an exact binomial coefficient is built only for this many factors; beyond, Rill refuses)
+# (an exact binomial coefficient is built only for this many factors; beyond, Rill refuses: Rill's own limit, for time)
 COMB_MAX_K = 100000
 
 
@@ -135,6 +141,7 @@ def _choose1(n, k):
     if k == 0:
         return 1.0, False
     if math.isinf(n):
+        # (R multiplies out k < 30 factors: choose(Inf, 29) is Inf, choose(Inf, 30) NaN: test_8.R, choose-factors)
         return (_product(n, int(k)), False) if k < 30 else (NAN, True)
     if _near_int(n):
         # (R 4.5.3 takes an n within 1e-9 of an integer as that integer for its tests and for k = 1, but multiplies
@@ -149,6 +156,7 @@ def _choose1(n, k):
         if k < 30:
             v = _product(n, int(k))
             return (float(round(v)) if math.isfinite(v) else v), False
+        # (past 2^53 a double n has no integer neighbours, so the exact coefficient isn't what R's would be)
         if k > COMB_MAX_K or abs(r) > 2.0 ** 53:
             raise NotSupported("choose() of an n or k this large")
         ni, ki = int(r), int(k)
@@ -235,7 +243,10 @@ def zapsmall(sess, call, args):
     for name in ("mFUN", "min.d"):
         if _arg(args, name) is not None:
             raise NotSupported("zapsmall() with %s" % name)
-    if x is NULL or isinstance(x, RList) or (isinstance(x, RVector) and x.type == "character"):
+    if x is NULL or (isinstance(x, (RList, RVector)) and not x.data and not x.attrs):
+        # (R 4.5.3: nothing to round, zapsmall(NULL) is NULL)
+        return x
+    if isinstance(x, RList) or (isinstance(x, RVector) and x.type == "character"):
         err = RError(NONNUM, PLAIN)
         err.frames = ["zapsmall", "mFUN"]
         raise err
