@@ -10112,7 +10112,10 @@ class Colorbar:
         if self._strip not in self.ax._prims:
             return
         a = self._long()
-        self.ax._opts[a + "min"], self.ax._opts[a + "max"] = lo, hi
+        # (the bar's limits set, as matplotlib's _draw_all sets them: an inverted axis stays so)
+        was = self.ax._shown(a)
+        self.ax._set_lim(a, *((hi, lo) if was[0] > was[1] else (lo, hi)))
+        self.ax._set_lim("y" if a == "x" else "x", 0, 1)
         strip = self._strip
         strip.options["what"] = "colorbar from %s to %s" % (_short(lo), _short(hi))
         if a == "x":

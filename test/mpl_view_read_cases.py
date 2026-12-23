@@ -142,3 +142,20 @@ fig.tight_layout()
 a.autoscale(False)
 b.autoscale(False)
 print("add_axes, twinx, tight_layout()", v(a), v(b))
+from matplotlib.collections import LineCollection
+for where in ("vertical", "horizontal"):
+    for step in ("pass", "bar.invert_yaxis(); bar.invert_xaxis()", "bar.set_ylim(.2, .8)", "bar.set_xlim(.2, .8)", "f.tight_layout()"):
+        f, a = plt.subplots()
+        lines = a.add_collection(LineCollection([[(0, 0), (1, 1)], [(1, 0), (2, 1)]], array=[0, 1]))
+        bar = f.colorbar(lines, orientation=where).ax
+        exec(step)
+        out = [v(bar)]
+        lines.set_clim(-1, 3)
+        out.append(v(bar))
+        f.canvas.draw()
+        out.append(v(bar))
+        lines.set_clim(5, 5)
+        out.append(v(bar))
+        lines.autoscale()
+        bar.autoscale(False)
+        print("colorbar", where, "|", step, "|", *out, v(bar))
