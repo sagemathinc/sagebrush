@@ -221,7 +221,7 @@ export const LATEX_LAZY_CAPS = {
   //  measured + 64)
   //  60,533 / 23,217: Dec 23, coordinates' labels, every label, labels' own anchors, tips turned round and tripled (60,469 / 23,153
   //  measured + 64)
-  //  60,572 / 23,198: Dec 23, the default tips with and without arrows.meta (60,508 / 23,134 measured + 64)
+  //  60,663 / 23,269: Dec 23, the default tips with and without arrows.meta (60,599 / 23,205 measured + 64)
   //  61,424 / 23,781: Dec 23, nodes' shifts and distances in their scale and unit, which libraries and packages change tips and
   //  distances (61,360 / 23,717 measured + 64)
   FIGURES: { label: "the LaTeX figures chunk", raw: 61424, gzip: 23781 },

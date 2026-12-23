@@ -258,9 +258,9 @@ function parseCss(css) {
 }
 
 // what loads arrows.meta, and positioning: libraries and packages, each measured (TeX Live 2025)
-const BOTH = String.raw`:((tikz-|hep-)?feyn(hand|man)|quantikz2?|zx-calculus|bondgraphs|chemschemex|kinematikz|memorygraphs|spectralsequences|tikz-(imagelabels|network)|tikzpeople|tkz-(base|euclide|fct)|wargame(\.(chit|natoapp6c))?`;
-const META = RegExp(BOTH + String.raw`|arrows\.meta|ext\.arrows|cd|nef|nfold|trackschematic\.(electrics|measures)|wargame\.hex|causets|chem(fig|formula|macros)|circuitikz|dynkin-diagrams|genealogytree|relaycircuit|tikz-(cd|trackschematic)|witharrows|yquant)$`);
-const POSITIONING = RegExp(BOTH + String.raw`|positioning|ext\.positioning-plus|aiplans|bayesnet|chains|commutative-diagrams|switching-architectures|kodi|pgfgantt|sa-tikz|schemabloc|tikz-(dependency|inet|page)|tkz-orm)$`);
+const BOTH = String.raw`:((tikz-|hep-)?feyn(hand|man)|quantikz2?|zx-calculus|bondgraphs|chemschemex|codeanatomy|istgame|kinematikz|lie-hasse|memorygraphs|milsymb|rank-2-roots|spectralsequences|tikz-(decofonts|imagelabels|network)|tikz(codeblocks|people)|tkz-(base|euclide|fct)|wargame(\.(chit|natoapp6c))?`;
+const META = RegExp(BOTH + String.raw`|arrows\.meta|ext\.arrows|cd|nef|nfold|trackschematic\.(electrics|measures)|wargame\.hex|causets|chem(fig|formula|macros)|circuitikz|dynkin-diagrams|genealogytree|quiver|relaycircuit|scratch3?|tikz-(cd|trackschematic)|witharrows|yquant)$`);
+const POSITIONING = RegExp(BOTH + String.raw`|positioning|ext\.positioning-plus|aiplans|bayesnet|chains|commutative-diagrams|switching-architectures|kodi|optikz|pgfgantt|prisma-flow-diagram|sa-tikz|schemabloc|tikz-(dependency|inet|opm|osci|page|palattice)|tkz-orm|todonotes|worldflags)$`);
 // arrow tips TikZ names: ">" (to), "<", "|", ">>", ">>>", "Stealth", "Latex", "to", "latex", "stealth"
 const TIPS = { ">": "to", "<": "to", to: "to", "|": "bar", ">>": "to", "<<": "to", ">>>": "to", "<<<": "to", Stealth: "stealth", stealth: "stealth", Latex: "latex", latex: "latex", Triangle: "tri" };
 // (which tips widen the picture's box across the line, #18040, pdflatex 3.1.11a: arrows.meta's (Stealth, Latex, Triangle,

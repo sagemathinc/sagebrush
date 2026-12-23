@@ -1236,7 +1236,7 @@ section("plot", () => {
       ["", ""], ["\\usetikzlibrary" + "[arrows.meta]", "m"], ["\\usepgflibrary" + "{arrows.meta}", "m"], ["\\usepgflibrary" + "[arrows.meta]", "m"], ["\\usetikzlibrary" + "[calc,\n positioning]", "p"],
       ...Object.entries({ calc: "", arrows: "", quotes: "", "ext.arrows": "m", cd: "m", nef: "m", quantikz: "mp", quantikz2: "mp", "zx-calculus": "mp", chains: "p", "calc,cd, positioning": "mp" }).map(([k, w]) => ["\\usetikzlibrary" + "{" + k + "}", w]),
       ...Object.entries({ pgfplots: "", forest: "", "tikz-cd": "m", circuitikz: "m", quantikz: "mp", yquant: "m", "tikz-feynman": "mp", "zx-calculus": "mp", "tkz-euclide": "mp", "tkz-base": "mp", "tkz-fct": "mp", chemfig: "m", "tikz-network": "mp",
-        "dynkin-diagrams": "m", witharrows: "m", causets: "m", kinematikz: "mp", "tikz-trackschematic": "m", "tikz-imagelabels": "mp", pgfgantt: "p", "tikz-dependency": "p" }).map(([k, w]) => ["\\usepackage" + "{" + k + "}", w]),
+        "dynkin-diagrams": "m", witharrows: "m", causets: "m", kinematikz: "mp", "tikz-trackschematic": "m", "tikz-imagelabels": "mp", pgfgantt: "p", "tikz-dependency": "p", quiver: "m", scratch3: "m", istgame: "mp", "rank-2-roots": "mp", todonotes: "p", worldflags: "p" }).map(([k, w]) => ["\\usepackage" + "{" + k + "}", w]),
     ]) {
       const bx = boxOf(doc(l, String.raw`\coordinate[above=1](a);\draw[->] (0,0)--(1,0);\draw (0,0)--(a);`)), got = (bx[1] < -1 ? "m" : "") + (bx[3] > 20 ? "p" : "");
       check("loads-" + (l.replace(/\s+/g, " ") || "nothing"), got === want, bx);
@@ -1279,9 +1279,13 @@ section("plot", () => {
   {
     const doc = (pre, o) => new Engine().update(String.raw`\documentclass{article}\usepackage{tikz}` + pre + String.raw`\begin{document}\begin{tikzpicture}\draw[` + o + String.raw`] (0,0)--(1,0);\end{tikzpicture}\end{document}`, { cold: true }).chunks.join("");
     const gap = (h) => +/<marker .*?translate\(-([\d.]+) 0\)/s.exec(h)?.[1];
-    for (const [n, pre, want] of [["none", "", "1.82 2.59"], ["others", String.raw`\usetikzlibrary{calc,positioning}`, "1.82 2.59"], ["tikz", String.raw`\usetikzlibrary{calc, arrows.meta}`, "2.48 3.36"], ["pgf", String.raw`\usepgflibrary{arrows.meta}`, "2.48 3.36"], ["cd", String.raw`\usetikzlibrary[cd]`, "2.48 3.36"], ["tikz-cd", String.raw`\usepackage{tikz-cd}`, "2.48 3.36"]]) {
+    for (const [n, pre, want] of [["none", "", "1.82 2.59"], ["others", String.raw`\usetikzlibrary{calc,positioning}`, "1.82 2.59"], ["tikz", String.raw`\usetikzlibrary{calc, arrows.meta}`, "2.48 3.36"], ["pgf", String.raw`\usepgflibrary{arrows.meta}`, "2.48 3.36"], ["cd", String.raw`\usetikzlibrary[cd]`, "2.48 3.36"], ["tikz-cd", String.raw`\usepackage{tikz-cd}`, "2.48 3.36"],
+      ...["quiver", "istgame", "scratch3", "milsymb", "tikz-decofonts", "rank-2-roots"].map((p) => [p, "\\usepackage{" + p + "}", "2.48 3.36"]), ["todonotes", String.raw`\usepackage{todonotes}`, "1.82 2.59"]]) {
       const got = gap(doc(pre, "->>")) + " " + gap(doc(pre, "->>,thick")); check("tip-gap-loaded-" + n, got === want, got);
     }
+    // (| widens the box only with arrows.meta)
+    const box = (pre) => /data-box="([^"]*)"/.exec(doc(pre, "|-|"))?.[1].split(" ").map((x) => Math.abs(+x).toFixed(1)).slice(1).join(" "), bars = [box(""), box("\\usetikzlibrary" + "{arrows.meta}")];
+    check("bar-box-loaded", bars[0]?.startsWith("0.2 ") && bars[0].endsWith(" 0.2") && bars[1] !== undefined && !bars[1].startsWith("0.2 "), bars);
   }
   { const h = page("", String.raw`\draw[<->] (0,0) -- (1,0) (2,0) -- (3,0);`), m = [...h.matchAll(/<path d="([^"]*)"[^>]*marker-end[^>]*marker-start/g)].map((x) => x[1]); check("tips-on-the-last-part", m.length === 1 && m[0] === "M57.11,2.6L85.56,2.6", m); }
   // (#16390: + is from the last point that wasn't a +, a move's too, and from the origin at a path's start; #16396: a
