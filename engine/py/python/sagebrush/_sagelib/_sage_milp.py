@@ -484,8 +484,12 @@ class MIPVariable:
     def __repr__(self):
         kind = {"binary": "binary", "integer": "integer", "real": "real"}[self._type]
         s = "MIPVariable%s with %d %s component%s" % (" " + self._name if self._name else "", len(self._dict), kind, "" if len(self._dict) == 1 else "s")
-        if self._nonneg and self._type != "binary":
-            s += ", >= 0"
+        if self._type != "binary":
+            # (the bounds of the components to come, a binary family's kept when its type is changed)
+            if self._nonneg or self._unit_bounds:
+                s += ", >= 0"
+            if self._unit_bounds:
+                s += ", <= 1"
         return s
 
     def keys(self):
@@ -552,6 +556,12 @@ def _keystr(k):
 
 # ------------------------------------------------------------------ programs
 
+_BAD_BOUNDS = "GLPK: Some variables (auxiliary or structural) have incorrect bounds"
+
+# (the names Sage knows; a name chooses the arithmetic, the presolving and the wording of the errors)
+_SOLVERS = ("highs", "glpk", "glpk/exact", "coin", "cplex", "cvxopt", "cvxpy", "gurobi", "ppl", "scip", "interactivelp")
+
+
 class MixedIntegerLinearProgram:
     """A (mixed integer) linear program.
 
@@ -589,6 +599,9 @@ class MixedIntegerLinearProgram:
                 raise NotImplementedError(
                     "linear programs over %s are not supported: use base_ring=QQ (exact) "
                     "or base_ring=RDF (floating point)" % (base_ring,))
+        if isinstance(solver, str) and solver.lower() not in _SOLVERS:
+            raise ValueError("'solver' should be set to 'HiGHS', 'GLPK', 'GLPK/exact', 'Coin', 'CPLEX', 'CVXOPT', 'CVXPY', 'Gurobi', 'PPL', 'SCIP', "
+                             "'InteractiveLP', None (in which case the default one is used), or a callable.")
         self._solver = str(solver).lower()
         self._highs = self._solver == "highs"
         self._ppl = self._solver == "ppl"
@@ -1165,6 +1178,15 @@ class MixedIntegerLinearProgram:
         ints = [i for i, t in enumerate(self._types) if t != "real"]
         if self._highs:
             _presolve(rows, lo, hi, ints)
+        elif self._solver in ("glpk", "glpk/exact"):
+            # (GLPK refuses an integer variable with a bound that is not an integer, and a lower bound above
+            # the upper one, before it solves: set_max(b, 1/2) on a binary b)
+            for a, b in list(zip(lo, hi)) + [(a, b) for _, a, b in rows]:
+                if a is not None and b is not None and a > b:
+                    raise MIPSolverException(_BAD_BOUNDS)
+            for i in ints:
+                if any(b is not None and b.denominator != 1 for b in (lo[i], hi[i])):
+                    raise MIPSolverException(_BAD_BOUNDS)
         try:
             best = _branch_and_bound(c, rows, lo, hi, ints, solver=self._solver)
         except _Unbounded:
