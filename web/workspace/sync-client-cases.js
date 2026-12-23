@@ -2530,6 +2530,18 @@ const agreeing = (a, b, last, ok = () => true, of = (o) => o) => async () => {
   [last.a, last.b] = [await filesOf(a), await filesOf(b)];
   return J(of(last.a)) === J(of(last.b)) && ok(last.a) && ok(last.b);
 };
+/** A file /f.txt and a folder whose identity comes before it (`order` "folder first") or after it: ids are random, so a
+ * file that has no such folder within four is drawn again (else, once in a while, more than a thousand folders go up). */
+async function fileAndFolder(w, content, order) {
+  let f = await w.create("/f.txt", { content });
+  for (let i = 0; ; i++) {
+    const d = await w.mkdir("/d" + i);
+    if (d.fid < f.fid === (order === "folder first")) return { f, dir: d.path };
+    if (i % 4 < 3) continue;
+    await w.forget("/f.txt");
+    f = await w.create("/f.txt", { content });
+  }
+}
 async function readoptedFolder() {
   // (#22868: a folder put in Trash on A, with a file in it that has other bytes on B.  A folder's file has no Trash mark of
   // its own, and once A's removal has reached B, its place there is inside Trash, where nothing can be made.  In both
@@ -2538,9 +2550,7 @@ async function readoptedFolder() {
     const what = `readopted, a folder in Trash on A (${order}${deep ? ", a folder in it" : ""}, ${how})`;
     let { a, b, ca, cb } = await twoDevices();
     try {
-      const f = await a.create("/f.txt", { content: "init" });
-      let dir = "";
-      for (let i = 0; !dir; i++) { const d = await a.mkdir("/d" + i); if (d.fid < f.fid === (order === "folder first")) dir = d.path; }
+      const { dir } = await fileAndFolder(a, "init", order);
       const at = dir + (deep ? "/in" : "") + "/f.txt";
       if (deep) await a.mkdir(dir + "/in");
       await a.rename("/f.txt", at);
