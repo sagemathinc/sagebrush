@@ -168,8 +168,9 @@ export interface Turn {
   finished?: number;
   // set for a turn of an agent on the person's computer (else the scripted demo's)
   agent?: string;
-  /** the person's message it answers (its id), as the page sent it (session.ts); absent in a chat kept from before, and
-   *  in a turn the agent began on its own */
+  /** the person's message it answers (its id): of a turn of the page's own, the one it was started for; of a paired
+   *  agent's, the one the agent says (session.ts). "": none said (a turn the agent began on its own). Absent in a chat
+   *  kept from before turns said it */
   answers?: string;
   // the connection to its agent was lost while it ran (a reload, a navigation, a dropped pairing); the agent's log
   // says how it went once the page is paired again (chat.resume), and its turn_finished clears this

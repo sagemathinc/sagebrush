@@ -664,18 +664,55 @@ def integer_of(x):
     return v
 
 
-def in_integers(x):
-    if isinstance(x, _smat.Matrix) or not (ring_element(x) or _eq_kind(x) in ("bool", "str", "cat", "seq", "set", "mset", "tup", "struct")):
-        return False
-    if not ring_element(x):
+def in_zq(x, integers):
+    """x in Integers(), else x in Rationals(), as Magma's."""
+    r = _zq_value(x, integers)
+    if r is None:
         raise MagmaError("Bad argument types", "'in'", True)
-    try:
-        _ZZ(x)
-    except MagmaError as e:
-        if "not supported yet" in str(e):
-            raise
+    return r
+
+
+def _zq_value(x, integers):
+    """Whether x is in the integers, else in the rationals, or None where Magma has no such membership ("Bad argument
+    types"): x's value decides, whatever ring it is in, a constant polynomial of Q[x] or a residue; but only rings that
+    Q contains or that contain Q compare with it, and no real is one of its elements (checked against Magma 2.18-5)."""
+    if _int(x):
+        return True
+    if isinstance(x, _Fraction):
+        return not integers or x.denominator == 1
+    if isinstance(x, MReal):
+        return integers and (x.e >= 0 or real_int(x) is not None)
+    if _m._zq_poly(x):
+        if not integers and x._ring._base is _sp.ZZ:
+            return None
+        return x.degree() < 1 and (x.is_zero() or _zq_value(x._c[0], integers))
+    if isinstance(x, _MFFPoly) or _is_ff(x) or isinstance(x, _MResElt):
+        if not integers:
+            return None
+        if isinstance(x, _MFFPoly):
+            return x.p.degree() < 1 and (not x.p._c or _zq_value(x.p._c[0], True))
+        return isinstance(x, _MResElt) or _m._ffsub.prime_value(x) is not None
+    if isinstance(x, _m._MMPoly):
+        if not integers and x.R.base is not _QQ:
+            return None
+        return x.p.is_constant() and _zq_value(x.p.constant_coefficient(), integers)
+    if isinstance(x, _m._MNFElt):
+        c = x.list()
+        return not any(c[1:]) and _zq_value(c[0], integers)
+    if isinstance(x, (_MFunRatElt, _m._sfrac.FractionFieldElement)):
+        # (a FractionFieldElement: a quotient of two polynomials over Z or Q)
+        v, ground = (x.v, x.F._ground) if isinstance(x, _MFunRatElt) else (x, _QQ)
+        if ground is not _ZZ and ground is not _QQ and not integers:
+            return None
+        n, d = v.numerator(), v.denominator()
+        if not v:
+            return True
+        if n.degree() > 0 or d.degree() > 0:
+            return False
+        return True if isinstance(ground, _MFinField) else _zq_value(_Fraction(n.leading_coefficient()) / _Fraction(d.leading_coefficient()), integers)
+    if isinstance(x, (_smat.Matrix, _m._MFFMat)):
         return False
-    return True
+    return None
 
 
 def rational_of(x):
@@ -704,12 +741,6 @@ def rational_of(x):
         return _sa._q(_Fraction(v))
     except (TypeError, ValueError):
         raise MagmaError("coercion of a %s into the rationals is not supported yet" % _type_of(x), "'!'", False)
-
-
-def in_rationals(x):
-    if isinstance(x, _MResElt) or _is_ff(x) or _eq_kind(x) in ("bool", "str", "cat", "seq", "set", "mset", "tup", "struct"):
-        raise MagmaError("Bad argument types", "'in'", True)
-    return isinstance(x, (_MFunRatElt, _sp.Polynomial, _NFElt)) and constant(x) is not None
 
 
 def residue_of(x, R):

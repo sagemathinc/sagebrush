@@ -214,7 +214,7 @@ T := [P|] cat [1..10^15];
   assert.match(out, /multivariate values in this universe are not supported yet/);
   assert.equal(out.match(/comparison of these polynomial rings or ideals is not supported yet/g)?.length, 2, out);
   assert.match(out, /ordering multivariate values is not supported yet/);
-  assert.match(out, /membership of a constant polynomial in this ring is not supported yet/);
+  assert.match(out, /Runtime error in 'in': Bad argument types/);
   assert.match(out, /A multivariate polynomial computation needs/);
   assert.doesNotMatch(out, /TypeError|_MM/);
 });
@@ -403,4 +403,16 @@ S := PolynomialRing(K, 2);
 `);
   assert.match(out, /^Univariate Polynomial Ring in y over K\ntrue\nUnivariate Polynomial Ring in z over K\n/);
   assert.equal(out.match(/a multivariate polynomial ring over this base\s+is not supported yet/g)?.length, 2);
+});
+
+test("a constant polynomial in several variables is in Integers() or Rationals() by its value, as in Magma", () => {
+  // (Magma 2.18-5's answers)
+  const out = session(`P<x,y> := PolynomialRing(Rationals(),2); Z<u,v> := PolynomialRing(Integers(),2); F<a,b> := PolynomialRing(GF(5),2);
+P!3 in Integers(), P!3 in Rationals(), P!(1/2) in Integers(), P!(1/2) in Rationals(), P!0 in Integers(), P!0 in Rationals();
+Z!3 in Integers(), Z!0 in Integers(), x in Integers(), x in Rationals(), u in Integers(), F!3 in Integers(), a in Integers(), F!0 in Integers();
+P!3 notin Integers(), x notin Rationals();
+Z!3 in Rationals();
+`);
+  assert.match(out, /true true false true true true\s+true true false false false true false true\s+false true\s/);
+  assert.match(out, /Runtime error in 'in': Bad argument types/);
 });
