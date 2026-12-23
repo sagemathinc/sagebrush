@@ -35,6 +35,8 @@ export const hooks = {
   sideMenuItems: [] as SideMenuItem[],
   /** After the person opened a file beside a chat (its tab, its card in the log, the Files tree), with the artifact's id. */
   fileOpened: [] as ((thread: Thread, id: string) => void)[],
+  /** a file or folder the person moved or renamed in the Files tree (a folder: everything in it) */
+  fileMoved: [] as ((from: { place: string; path: string }, to: { place: string; path: string }) => void)[],
   /** The pane's hosts for kinds of artifact. */
   paneHosts: [] as PaneHost[],
   /** Each time the pane is drawn (renderArtifacts), with the artifact it shows (null: none). */

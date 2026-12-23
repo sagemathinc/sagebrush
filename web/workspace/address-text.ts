@@ -35,7 +35,8 @@ export function findAddresses(text: string, known: (place: string) => boolean): 
     let t = m[0];
     for (;;) {
       const c = t.at(-1)!;
-      if (/[.,;:!?'"\]}>]/.test(c) || (c === ")" && !t.includes("("))) t = t.slice(0, -1);
+      // (a ")" the path itself doesn't open is the sentence's: "(browser:/example(1).md)" is example(1).md)
+      if (/[.,;:!?'"\]}>]/.test(c) || (c === ")" && t.split(")").length > t.split("(").length)) t = t.slice(0, -1);
       else break;
     }
     const addr = parseKnown(t, known);

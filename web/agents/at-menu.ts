@@ -76,7 +76,8 @@ export function rankFiles(q: string, first: AtFile[], all: AtFile[]): AtFile[] {
 export function mountAtMenu(box: HTMLElement, h: AtHooks) {
   let menu: HTMLDivElement | null = null, items: AtFile[] = [], on = 0, ta: HTMLTextAreaElement | null = null;
   // (the places' files, kept a little; asked again after)
-  let index: { at: number; list: AtFile[] } | null = null, asking: Promise<void> | null = null;
+  //  (`turn`: counts the changes to files told, so a list asked for before one is asked for again)
+  let index: { at: number; list: AtFile[] } | null = null, asking: Promise<void> | null = null, turn = 0;
   // (the @word it's open for: where it starts, how much of the field comes after it, and the field and its caret as the
   //  list was drawn for them)
   let at: { start: number; after: number; text: string; caret: number } | null = null;
@@ -106,7 +107,8 @@ export function mountAtMenu(box: HTMLElement, h: AtHooks) {
   const div = (cls: string, text: string) => Object.assign(document.createElement("div"), { className: cls, textContent: text });
   const fetchAll = () => {
     if (asking || (index && Date.now() - index.at < 15_000)) return;
-    asking = h.all().then((list) => { index = { at: Date.now(), list }; }, () => { index = { at: Date.now(), list: [] }; }).finally(() => { asking = null; if (menu) draw(); });
+    const n = turn, at = () => (n === turn ? Date.now() : 0);
+    asking = h.all().then((list) => { index = { at: at(), list }; }, () => { index = { at: at(), list: [] }; }).finally(() => { asking = null; if (menu) draw(); });
   };
   const draw = () => {
     const w = word();
@@ -166,5 +168,10 @@ export function mountAtMenu(box: HTMLElement, h: AtHooks) {
     if (index) index = { at: 0, list: index.list.filter(still) };
     if (menu) draw();
   };
-  return { shut, isOpen: () => !!menu, placesChanged };
+  /** Files changed: the list is asked for again when next drawn; `f`: what it has till then, each made `f` of it. */
+  const filesChanged = (f?: (x: AtFile) => AtFile) => {
+    turn++;
+    if (index) index = { at: 0, list: f ? index.list.map(f) : index.list };
+  };
+  return { shut, isOpen: () => !!menu, placesChanged, filesChanged };
 }

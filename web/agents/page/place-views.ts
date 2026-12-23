@@ -70,7 +70,8 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
   const reply = (id: unknown, r: { value?: unknown; error?: string; code?: string }) => frame.contentWindow?.postMessage({ t: "place-reply", fid, id, ...r }, location.origin);
   const missing = (e: unknown) => (e as { code?: string })?.code === "missing" || (e as { code?: string })?.code === "not_found" || /no such|not found|isn't there|missing/i.test(String((e as Error)?.message ?? e));
   /** the entry at `p` in its folder's listing (a folder or a file), or null */
-  const entryAt = async (p: string) => (await loc.list(folderOf(p)).catch(() => [])).find((e) => e.path === p) ?? null;
+  // (a listing that fails, the place away, says nothing about the file: thrown, never read as "it's gone")
+  const entryAt = async (p: string) => (await loc.list(folderOf(p))).find((e) => e.path === p) ?? null;
   const ops: Record<string, (d: any) => Promise<unknown>> = {
     hello: async () => ({ path: o.path, address: o.address, place: loc.id, label: loc.label, acts: [] }),
     read: async (d) => {
@@ -120,7 +121,7 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
   addEventListener("message", onMessage);
   // (the place says something changed, not which file: the document's folder told, so what the page read there is looked
   //  at again)
-  const unwatch = loc.onChange(() => { if (alive) frame.contentWindow?.postMessage({ t: "place-changed", fid, path: folder }, location.origin); });
+  const unwatch = loc.onChange(() => { if (alive && loc.status() === "online") frame.contentWindow?.postMessage({ t: "place-changed", fid, path: folder }, location.origin); });
   const mayClose = (): Promise<boolean> => new Promise((done) => {
     const w = frame.contentWindow;
     if (!w || !frame.contentDocument?.querySelector(".tex-page .tex-main")) return done(true);
@@ -175,7 +176,8 @@ export function mountPlaceBoard(box: HTMLElement, o: { loc: FileLocation; path: 
   const read = async () => {
     try {
       const r = await o.loc.read(o.path);
-      if (!alive || r.version === version) return;
+      if (!alive) return;
+      if (r.version === version) return o.say("Shown live from the file: edits here aren't saved");
       version = r.version;
       text = new TextDecoder().decode(r.bytes);
       o.say("Shown live from the file: edits here aren't saved");

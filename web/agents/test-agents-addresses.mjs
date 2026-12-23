@@ -46,6 +46,7 @@ const ok = (id, cond, msg, detail) => {
   ok("AD-linelike", !parseKnown("sb://browser/plan.md%3A10", known) && parseKnown("sb://browser/plan.md#L10", known)?.lines?.[0] === 10 && !found("sb://browser/plan.md%3A10").length, "a file named plan.md:10 is no address (written out, it's a line of plan.md); a line reference is one");
   ok("AD-url", !parseKnown("browser://foo/bar", known) && !found("see browser://foo/bar").length && found("see browser:/foo/bar.").join() === "browser:/foo/bar", "browser://… is a URL, never an address");
   const as = (t) => written?.(t);
+  ok("AD-paren", found("See (browser:/example(1).md) and (browser:/a.md), browser:/f(2)/x(3).txt.").join("|") === "browser:/example(1).md|browser:/a.md|browser:/f(2)/x(3).txt", "a sentence's closing parenthesis isn't the address's; the path's own are", found("See (browser:/example(1).md) and (browser:/a.md), browser:/f(2)/x(3).txt."));
   ok("WR-plain", ["browser:/notes/plan.md", "browser:/a_b/fit_2 (1).py".replace(" ", "-"), "testbox:/home/u/été.py"].every((t) => as(t) === t), "an ordinary address is written as it is");
   ok("WR-code", ["browser:/my notes.md", "browser:/note.md'bak", "browser:/__init__.py", "browser:/a*b*.md", "browser:/end.", "browser:/$x$.md", "browser:/a&amp;b.md", "testbox:~/x.py"].every((t) => as(t) === "`" + t + "`") && as("browser:/a`b.md") === "`` browser:/a`b.md ``", "one that wouldn't be read back whole, or that Markdown would draw as something else, as inline code");
 }
@@ -260,6 +261,55 @@ try {
   await clearField();
   ok("NO-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
+  // ==== files that aren't text, a slow computer, and a file renamed
+  {
+  const pics = { current: "c3", threads: [{ id: "c3", title: "Pictures", applied_seq: 4, artifacts: [], entries: [
+    { kind: "user", id: "u1", text: "See browser:/photo.png and browser:/paper.pdf and browser:/plain.csv and testbox:/home/u/fit.py", mode: "sent", time: 1 }] },
+    { id: "c4", title: "Elsewhere", applied_seq: 4, artifacts: [], entries: [{ kind: "user", id: "u2", text: "another chat", mode: "sent", time: 2 }] }] };
+  await fresh({ threads: pics });
+  await browserFiles({ "/photo.png": "not really a picture", "/paper.pdf": "%PDF-1.4", "/plain.csv": "a,b\n1,2\n", "/draft-one.md": "# One\n" });
+  await machine();
+  await maybe(`document.querySelectorAll('#log .user .sb-chip').length === 4`, 10000);
+  for (const [p, id] of [["/photo.png", "PNG"], ["/paper.pdf", "PDF"], ["/plain.csv", "CSV"]]) {
+    await click(`(document.querySelector('#log .user .sb-chip[data-addr="browser:${p}"]'))`);
+    ok(`OPEN-${id}`, await maybe(`!!document.querySelector('#artifacts .tab.on[data-tab="loc:browser:${p}"]')`, 5000), `a click on ${p}'s chip: opened beside the chat, as Files opens it`, await ev(`[...document.querySelectorAll('#artifacts [data-tab]')].map((t) => t.dataset.tab)`));
+  }
+  // (its folder answers after another chat is shown: the file goes to the chat clicked in)
+  await ev(`(() => { const l = ${REG}.get('machine:test'), list = l.list; window.__quick = () => { l.list = list; }; l.list = async (d) => { await new Promise((r) => setTimeout(r, 1300)); return list(d); }; return true; })()`);
+  await click(`(document.querySelector('#log .user .sb-chip[data-addr="testbox:/home/u/fit.py"]'))`);
+  await ev(`([...document.querySelectorAll('#threads .thread[data-thread="c4"]')][0].click(), true)`);
+  await until(`/another chat/.test(document.querySelector('#log').textContent)`, 5000);
+  await sleep(2500);
+  const slow = await ev(`(async () => { await window.__sbChatStore.flush(); const r = await window.__sbChatStore.read(); return { shown: /another chat/.test(document.querySelector('#log').textContent), at: r.threads.filter((t) => (t.artifacts ?? []).some((a) => a.path === "/home/u/fit.py")).map((t) => t.id) }; })()`);
+  ok("OPEN-slow", slow.shown && slow.at.join() === "c3", "a chip's file that opens after another chat is shown: beside the chat clicked in, not that one", slow);
+
+  await ev(`(window.__quick(), true)`);
+  // (a file opened, closed, then renamed: @ has its new name, never the old one; and one renamed elsewhere)
+  const at = async (q) => { await field(); await clearField(); await type("see @" + q); await maybe(`[...document.querySelectorAll('.at-menu button.at-file')].length > 0`, 4000); await sleep(400); const r = (await menuRows()).map((x) => x.addr); await ESC(); await clearField(); return r; };
+  const treeRow = (p) => `([...document.querySelectorAll('#side-files-body .ft-row')].find((r) => r.dataset.place === 'browser' && r.dataset.path === ${JSON.stringify(p)}))`;
+  await until(`!!${treeRow("/draft-one.md")}`, 10000);
+  await click(treeRow("/draft-one.md"));
+  await maybe(`!!document.querySelector('#artifacts [data-tab="/draft-one.md"]')`, 10000);
+  await ev(`(document.querySelector('#artifacts [data-tab="/draft-one.md"]').dispatchEvent(new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 })), true)`);
+  await maybe(`!document.querySelector('#artifacts [data-tab="/draft-one.md"]')`, 5000);
+  const before = await at("draft");
+  await ev(`(${treeRow("/draft-one.md")}.focus(), true)`);
+  await key("F2", 0, "F2", 113);
+  await until(`!!document.querySelector('#side-files-body input.ft-input')`, 5000);
+  await ev(`(document.querySelector('#side-files-body input.ft-input').select(), true)`);
+  await type("draft-two.md");
+  await key("Enter", 0, "Enter", 13);
+  await until(`!!${treeRow("/draft-two.md")}`, 10000);
+  const renamed = await at("draft");
+  ok("AT-renamed", before.join() === "browser:/draft-one.md" && renamed.join() === "browser:/draft-two.md", "a file renamed in Files: @ offers its new name, never the old", { before, renamed });
+  await ev(`${REG}.get('browser').rename("/draft-two.md", "/draft-three.md").then(() => true)`);
+  await sleep(300);
+  await at("draft");
+  const again = await at("draft");
+  ok("AT-renamed-elsewhere", again.join() === "browser:/draft-three.md", "…and one renamed by an agent or another tab, the next time @ is asked", again);
+  ok("PIC-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
+  }
+
   // ==== code, URLs and odd names in a message; Find over chips; a root folder's chip
   const tick = "`";
   const odd = { current: "c2", threads: [{ id: "c2", title: "Odd names", applied_seq: 4, artifacts: [], entries: [
@@ -319,7 +369,7 @@ try {
   await maybe(`document.querySelectorAll('#log .user').length === 2 && !!document.querySelectorAll('#log .user')[1].querySelector('.sb-chip')`, 10000);
   await click(`(document.querySelectorAll('#log .user')[1].querySelector('.sb-chip'))`);
   await sleep(600);
-  ok("AT-odd-opens", bakChip === bak && (await recents())[0] === bak && !(await tabs()).includes("/note.md"), "…and sent, its chip opens that file, never the one its name starts with", { bakChip, recents: await recents(), tabs: await tabs() });
+  ok("AT-odd-opens", bakChip === bak && (await recents())[0] === bak && (await tabs()).includes("loc:browser:/note.md'bak") && !(await tabs()).includes("/note.md"), "…and sent, its chip opens that file, never the one its name starts with", { bakChip, recents: await recents(), tabs: await tabs() });
   await until(`document.querySelector('#stop').hidden`, 30000).catch(() => {});
   const spaced = await choose("see @my", "browser:/my notes.md"), spacedMarks = await marks();
   ok("AT-spaces", spaced === "see `browser:/my notes.md` " && spacedMarks === "browser:/my notes.md", "a name with a space: the whole address marked", { spaced, spacedMarks });
@@ -369,7 +419,7 @@ try {
   await say("@");
   await maybe(`!!document.querySelector('.at-menu button.at-file')`, 3000);
   const kinds = (await menuRows()).map((r) => `${r.addr} ${/ · (\w+)$/.exec(r.text)?.[1]}`);
-  ok("AT-closed", kinds[0] === "browser:/plan.md open" && kinds.includes("browser:/note.md recent") && !kinds.includes("browser:/note.md open"), "a tab closed: its file is a recent one, the open one first", kinds);
+  ok("AT-closed", kinds.includes("browser:/plan.md open") && kinds.indexOf("browser:/note.md recent") > kinds.findLastIndex((k) => / open$/.test(k)) && kinds.includes("browser:/note.md recent") && !kinds.includes("browser:/note.md open"), "a tab closed: its file is a recent one, the open ones first", kinds);
   await clearField();
 
   // ---- two places of one name: neither's files offered, and their chips say why

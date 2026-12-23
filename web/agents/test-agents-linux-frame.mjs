@@ -273,6 +273,11 @@ try {
   await ev(`${REG}.create("/check.ipynb", new TextEncoder().encode(${JSON.stringify(JSON.stringify(nb))})).then(() => true)`);
   r = await call({ chat, actor: "agent:claude-in-browser", name: "notebook_check", args: { path: "browser:/check.ipynb" } }, 120000);
   ok("LF-nb-check", /code cells run on a copy: 1 failed/.test(r.content?.[0]?.text ?? "") && /code cell 2: .*ZeroDivisionError/.test(r.content[0].text), "notebook_check: its code cells run on a copy, the failing one said with its error", r.content?.[0]?.text?.slice(0, 300));
+  // (in the notebook's own language: in Sage, 2^3 is 8; in Python it's 1)
+  const sage = { ...nb, metadata: { kernelspec: { name: "sagemath", display_name: "SageMath", language: "sage" } }, cells: [{ ...nb.cells[0], source: ["assert 2^3 == 8\n"] }] };
+  await ev(`${REG}.create("/sage.ipynb", new TextEncoder().encode(${JSON.stringify(JSON.stringify(sage))})).then(() => true)`);
+  r = await call({ chat, actor: "agent:claude-in-browser", name: "notebook_check", args: { path: "browser:/sage.ipynb" } }, 120000);
+  ok("LF-nb-check-sage", /code cells run on a copy: none failed/.test(r.content?.[0]?.text ?? ""), "a Sage notebook's cells run as Sage", r.content?.[0]?.text?.slice(0, 300));
   await fe(`(() => { __f.send({ steerable: { turn: ${t5.id}, on: true } }); __f.send({ event: { turn: ${t5.id}, draft: { type: "turn_finished", outcome: "completed" } } }); return true; })()`);
   await sleep(300);
 

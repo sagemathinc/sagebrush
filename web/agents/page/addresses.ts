@@ -7,7 +7,7 @@
 // the classic UI nothing here runs.
 import { addressable, addressOf, BROWSER_PLACE, CLOUD_PLACE, placeNames, resolve, tryParse, type Address } from "../../workspace/address";
 import { locations, onLocations, type FileLocation } from "../../workspace/locations";
-import { noteRecent, recentFiles } from "../../workspace/files-tree";
+import { changeRecent, noteRecent, recentFiles } from "../../workspace/files-tree";
 import { highlightMarkdown } from "../../notebook/highlight.js";
 import { chipify, chipHtml, folderText, installChipCopy, markAddresses, paintChips, type ChipPlaces } from "../chips";
 import { mountAtMenu, type AtFile } from "../at-menu";
@@ -18,7 +18,8 @@ import { hooks } from "./hooks";
 import { openLocationFile } from "./location-file";
 import { md } from "./render";
 import { closedOf } from "./pane";
-import { openFromSide } from "./side";
+import { openFromSide, sideShows } from "./side";
+import { openInto, stillThere } from "./tabs";
 import { workspace } from "./state";
 import { uiNext } from "./ui-flag";
 
@@ -44,13 +45,14 @@ export const composerHighlight = (src: string) => markAddresses(highlightMarkdow
 
 /** Open the file at an address beside the chat (or in Home's tabs, where they're shown), as the Files tree opens it:
  *  This browser's as the Files section does (a notebook as a notebook, …), another place's as the pane's location
- *  file. What can't be opened is said, never guessed: an address of no place here, a place offline, a folder. */
+ *  file; into the chat it was clicked in, though another may be shown by the time its folder answers. What can't be
+ *  opened is said, never guessed: an address of no place here, a place offline, a folder. */
 export async function openAddress(text: string): Promise<void> {
   const a = tryParse(text);
   if (!a) return;
   let r: ReturnType<typeof resolve>;
   try { r = resolve(a); } catch (e) { toast(`Can't open ${text}: ${(e as Error).message}`, 5000); return; }
-  const { loc, path, shown } = r;
+  const { loc, path, shown } = r, into = openInto();
   if (loc.status() !== "online") { toast(`${loc.label} is ${loc.status() === "locked" ? "locked" : "offline"}: its files open when it's back`, 4000); return; }
   // (a place's own root, or a home folder: no folder lists it)
   if (path === "/" || path === "~") { toast(`${shown} is a folder`, 3000); return; }
@@ -60,8 +62,11 @@ export async function openAddress(text: string): Promise<void> {
     const e = await ws.stat(path).catch(() => null);
     if (!e) { toast(`${shown} isn't there`, 4000); return; }
     if (e.kind === "folder") { toast(`${shown} is a folder`, 3000); return; }
+    if (!stillThere(into)) return;
     noteRecent(shown);
-    await openFromSide(e, "here");
+    // (a picture, a PDF, any other file: as a place's file, as the Files tree opens it)
+    if (sideShows(e)) await openFromSide(e, "here", {}, into);
+    else openLocationFile(loc, { path, kind: "file", size: 0, mtime_ms: 0, version: "" }, undefined, {}, into);
     return;
   }
   // (another place's: its entry as its folder lists it, so a folder isn't opened as a file; where the listing can't be
@@ -70,8 +75,9 @@ export async function openAddress(text: string): Promise<void> {
   const entry = await loc.list(parent).then((es) => es.find((x) => x.path === path) ?? null, () => undefined);
   if (entry === null) { toast(`${shown} isn't there`, 4000); return; }
   if (entry?.kind === "folder") { toast(`${shown} is a folder`, 3000); return; }
+  if (!stillThere(into)) return;
   noteRecent(shown);
-  openLocationFile(loc, entry ?? { path, kind: "file", size: 0, mtime_ms: 0, version: "" });
+  openLocationFile(loc, entry ?? { path, kind: "file", size: 0, mtime_ms: 0, version: "" }, undefined, {}, into);
 }
 
 /** A file's address and its parsed form, if it has one here that opens it. */
@@ -79,6 +85,21 @@ function atFile(loc: FileLocation | undefined, path: string, dir: boolean, why?:
   if (!loc) return null;
   const text = addressOf(loc, path), addr = text ? tryParse(text) : null;
   return text && addr && opens(addr) ? { addr, text, dir, ...(why ? { why } : {}) } : null;
+}
+/** The recent files that aren't there any more (renamed or deleted elsewhere) dropped, where their place can say. */
+async function checkRecent() {
+  const by = new Map<FileLocation, { t: string; path: string }[]>();
+  for (const t of recentFiles()) {
+    const a = tryParse(t);
+    if (!a) continue;
+    try { const { loc, path } = resolve(a); if (loc.status() === "online") by.set(loc, [...(by.get(loc) ?? []), { t, path }]); } catch {}
+  }
+  const gone = new Set<string>();
+  await Promise.all([...by].map(async ([loc, xs]) => {
+    const v = await loc.versions(xs.map((x) => x.path)).catch(() => null);
+    if (v && v.length === xs.length) xs.forEach((x, i) => { if ("missing" in v[i]) gone.add(x.t); });
+  }));
+  if (gone.size) changeRecent((t) => (gone.has(t) ? null : t));
 }
 const locById = (id: string) => locations().find((l) => l.id === id);
 
@@ -111,11 +132,23 @@ function start() {
     atMenu?.placesChanged((f) => opens(f.addr));
     const now = new Set(locations());
     for (const [l, off] of watched) if (!now.has(l)) (off(), watched.delete(l));
-    for (const l of now) if (!watched.has(l)) watched.set(l, l.onChange(repaint));
+    for (const l of now) if (!watched.has(l)) watched.set(l, l.onChange(() => { atMenu?.filesChanged(); repaint(); }));
     repaint();
   };
   onLocations(watch);
   watch();
+  // (a file or folder renamed or moved here: the @ menu and the recent files have its new address at once)
+  hooks.fileMoved.push((from, to) => {
+    const f = (t: string, dir: boolean): AtFile | null => {
+      const a = tryParse(t);
+      let r: ReturnType<typeof resolve> | null = null;
+      try { r = a && resolve(a); } catch {}
+      if (!r || r.loc.id !== from.place || !(r.path === from.path || r.path.startsWith(from.path + "/"))) return null;
+      return atFile(locById(to.place), to.path + r.path.slice(from.path.length), dir);
+    };
+    changeRecent((t) => f(t, false)?.text ?? t);
+    atMenu?.filesChanged((x) => ({ ...x, ...f(x.text, x.dir) }));
+  });
   // (@ in the composer: the files menu)
   const box = document.getElementById("editor");
   if (box) atMenu = mountAtMenu(box, {
@@ -135,6 +168,7 @@ function start() {
       return out;
     },
     all: async () => {
+      await checkRecent();
       const tree = filesTree();
       if (!tree) return [];
       const found = await tree.search("");

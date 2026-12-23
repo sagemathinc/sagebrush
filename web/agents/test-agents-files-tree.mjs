@@ -367,6 +367,49 @@ try {
 
   ok("FT-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
+  // ---- a computer that goes and comes back (registered anew under its id): its open folder listed again, and a picture
+  //      shown from it read again: one deleted meanwhile isn't there, nor shown
+  await fresh("&ui=next");
+  await until(`!!${placeRow()}`, 20000);
+  await ev(`(() => {
+    const R = globalThis[Symbol.for("sagebrush.file-locations.v1")], enc = new TextEncoder();
+    const png = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAEElEQVR4nGM4IScHQQxwFgBBAAYZPEVBlgAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
+    const files = new Map([["/pics/a.png", png], ["/pics/b.txt", enc.encode("b")], ["/shut/c.txt", enc.encode("c")]]);
+    window.__back = { files, on: () => {
+      const ent = (p) => files.has(p) ? { path: p, kind: "file", size: files.get(p).length, mtime_ms: 0, version: "1" } : { path: p, kind: "folder", size: 0, mtime_ms: 0, version: "d" };
+      const dirs = ["/pics", "/shut"], kids = (d) => [...files.keys(), ...dirs].filter((p) => p.slice(0, p.lastIndexOf("/") || 1) === d);
+      const loc = { id: "machine:back", label: "Laptop", kind: "machine", caps: {}, place: { name: "laptop" }, writable: () => false, status: () => "online", onChange: () => () => {},
+        async list(d) { return kids(d).map(ent); }, async read(p) { const b = files.get(p); if (!b) throw new Error("no such file"); return { bytes: b, version: "1", sha256: "x" }; },
+        async versions(ps) { return ps.map((p) => files.has(p) || dirs.includes(p) ? { path: p, version: "1" } : { path: p, missing: true }); } };
+      R.registered.set(loc.id, loc); for (const f of [...R.watchers]) f(); },
+      off: () => { R.registered.delete("machine:back"); for (const f of [...R.watchers]) f(); } };
+    window.__back.on(); return true;
+  })()`);
+  const on = "machine:back";
+  await until(`!!${row("/pics", on)}`, 10000);
+  await click(row("/shut", on)); await until(`!!${row("/shut/c.txt", on)}`, 10000); await click(row("/shut", on));
+  await click(row("/pics", on)); await until(`!!${row("/pics/a.png", on)}`, 10000);
+  await click(row("/pics/a.png", on));
+  await until(`!!document.querySelector('#artifacts img')`, 10000);
+  await ev(`(window.__back.off(), true)`);
+  await until(`!${placeRow(on)}`, 10000);
+  await ev(`(() => { const f = window.__back.files, t = new TextEncoder().encode("n"); f.delete("/pics/a.png"); f.set("/pics/new.txt", t); f.set("/shut/new.txt", t); window.__back.on(); return true; })()`);
+  ok("FT-back-listed", await until(`!!${row("/pics/new.txt", on)} && !${row("/pics/a.png", on)}`, 10000).catch(() => false), "back again: its open folder as it is now, the picture deleted meanwhile gone, a new file there", await names(on));
+  ok("FT-back-picture", await until(`!document.querySelector('#artifacts img') && /Couldn't read it/.test(document.querySelector('#artifacts').textContent)`, 10000).catch(() => false), "…and its picture isn't shown beside the chat any more: said it can't be read", await ev(`document.querySelector('#artifacts').textContent.slice(0, 200)`));
+  await click(row("/shut", on));
+  ok("FT-back-closed", await until(`!!${row("/shut/new.txt", on)}`, 10000).catch(() => false), "…and a folder that was closed, opened now: as it is now", await names(on));
+
+  // ---- an open file renamed to another kind: shown as that kind
+  await make("/readme.txt", "# Big title\n\nwords\n");
+  await until(`!!${row("/readme.txt")}`, 10000);
+  await click(row("/readme.txt"));
+  await until(`!!document.querySelector('#artifacts [data-tab="/readme.txt"], #artifacts [data-tab="loc:browser:/readme.txt"]')`, 10000);
+  await focusRow(row("/readme.txt"));
+  await key("F2", { vk: 113 });
+  await typeName("readme.md", true);
+  ok("FT-rename-kind", await until(`!!document.querySelector('#artifacts [data-tab="/readme.md"]') && [...document.querySelectorAll('#artifacts h1')].some((h) => h.textContent.trim() === "Big title")`, 10000).catch(() => false), "readme.txt, open, renamed to readme.md: shown as Markdown, its heading a heading", await ev(`[[...document.querySelectorAll('#artifacts [data-tab]')].map((t) => t.dataset.tab), document.querySelector('#artifacts').textContent.slice(0, 200)]`));
+  ok("FT-back-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
+
   // ---- the classic UI: its file browser, as before; no tree
   await fresh("&ui=classic");
   await until(`!!document.querySelector('#side-files-body .sbfiles')`, 20000);

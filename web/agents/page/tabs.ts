@@ -5,15 +5,21 @@
 import type { Artifact, Thread } from "../../workspace/agent-chat/events";
 import type { Released } from "./files";
 import { fileOpened } from "./hooks";
-import { FILES, paneOf, saveHome } from "./home";
+import { FILES, fileMode, paneOf, saveHome } from "./home";
 import { hostKey, renderArtifacts } from "./pane";
 import { save, state } from "./session";
-import { hosts, openArtifact, setHeadKey, setOpenArtifact } from "./state";
+import { delegateUi, hosts, openArtifact, setHeadKey, setOpenArtifact } from "./state";
 import { uiNext } from "./ui-flag";
 
 /** How a file is opened: a preview tab (the tree's single click), or kept (`pin`: a double click); `agent`: by the chat's
  *  agent, not the person. */
 export type TabHow = { preview?: boolean; pin?: boolean; agent?: boolean };
+/** Where a file the person opened goes: the chat (or Home's tabs) it was opened from. */
+export type OpenInto = Thread;
+/** The chat (or Home) shown now, for an open that answers later; none while a task is shown (it has no pane of its own:
+ *  the open goes Home then), nor for a chat deleted meanwhile (`stillThere`). */
+export const openInto = (): OpenInto | undefined => (!fileMode && delegateUi.showing() !== null ? undefined : paneOf());
+export const stillThere = (t: OpenInto | undefined) => !t || t === FILES || state.threads.includes(t);
 export type TabArt = Artifact & { preview?: boolean };
 const keep = (t: Thread) => (t === FILES ? saveHome() : save());
 

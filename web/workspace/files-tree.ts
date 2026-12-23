@@ -79,6 +79,11 @@ function keep() {
 }
 /** The files opened last (addresses, newest first): the @ picker shows them first. */
 export function recentFiles(): string[] { const v = readJSON<string[]>(RECENT, []); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : []; }
+/** The recent files' addresses, each made `f` of it (null: dropped): a file renamed, or gone. */
+export function changeRecent(f: (t: string) => string | null) {
+  const was = recentFiles(), now = [...new Set(was.map(f).filter((x): x is string => x !== null))];
+  if (now.length !== was.length || now.some((x, i) => x !== was[i])) try { localStorage.setItem(RECENT, JSON.stringify(now)); } catch {}
+}
 /** A file opened: its address (the canonical text) first among the recent ones. */
 export function noteRecent(t: string) {
   try { localStorage.setItem(RECENT, JSON.stringify([t, ...recentFiles().filter((x) => x !== t)].slice(0, 30))); } catch {}
@@ -406,7 +411,7 @@ export function createFiles(hooks: TreeHooks) {
       for (const [pk, pn] of pendingNew) if (pn.place === place && pn.dir === path && !pn.what && (has(pn.entry.name) || Date.now() - pn.at > 120_000)) pendingNew.delete(pk);
       for (const [mk, until] of movingAway) { const i = mk.lastIndexOf("/"); if ((mk.slice(0, i) === key || (path === "/" && mk.slice(0, i + 1) === k(place, "/"))) && (Date.now() > until || !has(mk.slice(i + 1)))) movingAway.delete(mk); }
       if (placeOf(place)?.pl.kind !== "browser") { kept.lists[key] = { at: Date.now(), entries: r.entries.filter((e) => !e.name.startsWith(".")).slice(0, 300).map((e) => ({ name: e.name, kind: e.kind, size: e.size })) }; keep(); }
-    } catch (e) { lists.set(key, { error: errText(e) }); }
+    } catch (e) { if (placeOf(place)?.io === p.io) lists.set(key, { error: errText(e) }); }
     drawSoon();
   }
   /** Page `i` of a folder listed by pages, fetched (once); a folder changed meanwhile (another version): listed again. */
@@ -455,15 +460,18 @@ export function createFiles(hooks: TreeHooks) {
       now.add(place);
       const w = watched.get(place);
       if (w && w.io === io) continue;
+      // (registered anew under its id, a computer reconnected: what was listed may have changed while it was away)
+      wasLive.set(place, false);
       w?.off();
       const off = io.onChange?.(() => placeChanged(place)) ?? (() => {});
       watched.set(place, { io, off });
     }
-    for (const [place, w] of watched) if (!now.has(place)) { w.off(); watched.delete(place); }
+    for (const [place, w] of watched) if (!now.has(place)) { w.off(); watched.delete(place); wasLive.set(place, false); }
   }
   /** A place changed: its folders that are listed or open listed again (one that went offline: drawn as it is now). */
   function placeChanged(place: string) {
     const pre = place + "\u0000";
+    indexOf.delete(place);
     for (const key of new Set([...lists.keys(), ...open])) if (key.startsWith(pre) && (lists.has(key) || placeOf(place)?.io.live())) relist(place, key.slice(pre.length));
     for (const f of fileWatchers) f(place, "/");
     // (its state may have changed too: back online, its open folders listed again)
@@ -1513,6 +1521,7 @@ export function createFiles(hooks: TreeHooks) {
   const seenPlaces = new Set<string>(readJSON<string[]>(SEEN, []));
   const wasLive = new Map<string, boolean>();
   function refresh() {
+    syncHosts();
     for (const { place, io } of hooks.places()) {
       // (a place starts open, the first time it's seen)
       if (!seenPlaces.has(place)) { seenPlaces.add(place); open.add(k(place, "/")); saveOpen(); try { localStorage.setItem(SEEN, JSON.stringify([...seenPlaces].slice(-100))); } catch {} }
@@ -1520,6 +1529,8 @@ export function createFiles(hooks: TreeHooks) {
       const on = io.live(), before = wasLive.get(place);
       wasLive.set(place, on);
       if (!on) continue;
+      // (back: a closed folder's listing from before is let go, so it's listed again when it's opened)
+      if (before === false) { indexOf.delete(place); for (const key of [...lists.keys()]) if (key.startsWith(place + "\u0000") && !open.has(key)) lists.delete(key); }
       for (const key of open) {
         if (!key.startsWith(place + "\u0000")) continue;
         const l = lists.get(key), failed = !!l && typeof l === "object" && "error" in l;

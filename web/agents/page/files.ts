@@ -16,6 +16,7 @@ import { movedArtifact, movedKept } from "./location-file";
 import { save, state } from "./session";
 import { setHeadKey, setOpenArtifact } from "./state";
 import { hooks } from "./hooks";
+import { type OpenInto, openInto, stillThere, type TabHow } from "./tabs";
 import { LIMITS, type Entry } from "../../workspace/api";
 import { createFiles, type Files, type PlaceIO, type TreeAddr, type TreePlace } from "../../workspace/files-tree";
 import { placeIOOf } from "../../workspace/place-io";
@@ -344,8 +345,7 @@ export function mountTexFrame(path: string, box: HTMLElement, wide = false): Fil
 //      browser's as the Files section opens it (`openEntry`: a notebook as a notebook, Markdown, code, a .tex in the
 //      LaTeX editor, the rest on its own page), another place's as the pane's location file (`openLocation`).
 // (`tab`: the tree's single click (a preview tab) or double click (kept), page/tabs.ts)
-type TabHow = { preview?: boolean; pin?: boolean };
-type TreeOpen = { openEntry: (e: Entry, how: "here" | "tab", tab?: TabHow) => void; openLocation: (loc: FileLocation, e: LocationEntry, tab?: TabHow) => void; shows?: (e: Entry) => boolean };
+type TreeOpen = { openEntry: (e: Entry, how: "here" | "tab", tab?: TabHow, into?: OpenInto) => void; openLocation: (loc: FileLocation, e: LocationEntry, tab?: TabHow, into?: OpenInto) => void; shows?: (e: Entry) => boolean };
 let tree: Files | null = null;
 /** The tree, once mounted (tests and later slices: its search, the shown row). */
 export const filesTree = () => tree;
@@ -397,10 +397,12 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
       const loc = locations().find((l) => l.id === a.place);
       if (!loc) return;
       const tab = { ...(o?.preview ? { preview: true } : {}), ...(o?.pin ? { pin: true } : {}) };
-      const asPlace = (l: FileLocation) => how.openLocation(l, { path: a.path, kind: "file", size: 0, mtime_ms: 0, version: "" }, tab);
+      // (into the chat clicked in: another may be shown once the file is looked up)
+      const into = openInto();
+      const asPlace = (l: FileLocation) => how.openLocation(l, { path: a.path, kind: "file", size: 0, mtime_ms: 0, version: "" }, tab, into);
       // (this browser's: as the Files section opens it (a notebook, a board, Markdown, code, a .tex); a picture, a PDF or
       //  any other file as a place's file, shown as it is)
-      if (loc.kind === "browser") void ws.stat(a.path).then((e) => !e ? treeToast(`${a.path} isn't there any more`, { ms: 4000 }) : !how.shows || how.shows(e) ? how.openEntry(e, "here", tab) : asPlace(loc), (e) => treeToast(`Couldn't open it: ${String(e?.message ?? e)}`, { ms: 5000 }));
+      if (loc.kind === "browser") void ws.stat(a.path).then((e) => !stillThere(into) ? undefined : !e ? treeToast(`${a.path} isn't there any more`, { ms: 4000 }) : !how.shows || how.shows(e) ? how.openEntry(e, "here", tab, into) : asPlace(loc), (e) => treeToast(`Couldn't open it: ${String(e?.message ?? e)}`, { ms: 5000 }));
       else asPlace(loc);
     },
     // (a file or folder about to move: what's open of it beside the chat saved first)
@@ -419,17 +421,20 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
     moved: (from, to) => {
       const under = (p: string) => p === from.path || p.startsWith(from.path === "/" ? "/" : from.path + "/");
       movedKept(from, to);
+      for (const f of hooks.fileMoved) f(from, to);
       for (const t of [FILES, ...state.threads]) {
         let changed = false;
         for (const art of t.artifacts) {
           if (!art.path || (art.location ?? "browser") !== from.place || !under(art.path)) continue;
           const now = to.path + art.path.slice(from.path.length), was = art.id;
-          const there = from.place === to.place ? null : movedArtifact(to.place, now);
+          // (in another place, or named as another kind of file (.txt to .md): the tab that file has there)
+          const next = movedArtifact(to.place, now);
+          const there = from.place !== to.place || next.kind !== art.kind || next.lang !== art.lang || !next.location !== !art.location ? next : null;
           const id = there ? there.id : art.location ? `loc:${art.location}:${now}` : art.id === art.path ? now : art.id;
           if (t.artifacts.some((x) => x.id === id && x !== art)) { const h = hosts.get(hostKey(t.id, was)); if (h) h.el.inert = false; continue; }
           const k = hostKey(t.id, was), h = hosts.get(k);
           if (h) { hosts.delete(k); h.el.remove(); void letGo(h, art, to.place, now); }
-          if (there) { delete art.location; Object.assign(art, there, { turn_id: art.turn_id }); }
+          if (there) { delete art.location; delete art.lang; Object.assign(art, there, { turn_id: art.turn_id }); }
           art.id = id; art.path = now; art.title = now.split("/").pop() || now;
           if (Array.isArray(t.closed)) t.closed = t.closed.map((x) => (x === was ? id : x));
           if (openArtifact === was && paneOf() === t) setOpenArtifact(id);

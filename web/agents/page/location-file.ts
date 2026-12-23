@@ -27,7 +27,7 @@ import { save, state } from "./session";
 import { FILES, paneOf, saveHome } from "./home";
 import { kindOf } from "../../workspace/paths";
 import { hosts, setHeadKey, workspace } from "./state";
-import { addTab, type TabHow, pinTab, threadOfKey } from "./tabs";
+import { addTab, type OpenInto, type TabHow, pinTab, threadOfKey } from "./tabs";
 import { uiNext } from "./ui-flag";
 import { mountPlaceBoard, mountPlaceTexFrame, mountShownFile, placeAddress, placeHead } from "./place-views";
 // (?cloud=: the word as data (the license fence, scripts/check-no-server-imports.mjs))
@@ -62,7 +62,7 @@ export function placeArtifact(place: string, path: string): Artifact {
   return TEXT_KINDS.has(ext) ? { id, kind: "markdown", title, path: path, location: place, body: "", turn_id: "" } : ext === "ipynb" ? { id, kind: "notebook", title, path: path, location: place, body: "", turn_id: "" } : /\.board\.json$/i.test(path) ? { id, kind: "board", title, path: path, location: place, body: "", turn_id: "" } : { id, kind: "code", title, path: path, location: place, body: "", turn_id: "", lang: ext };
 }
 
-/** The tab of a file moved to `path` of `place` from another place: as the Files tree opens it there (This browser's
+/** The tab of a file moved to `path` of `place` (or renamed there): as the Files tree opens it there (This browser's
  *  Markdown, code and .tex in its own editors: side.ts openFromSide). */
 export function movedArtifact(place: string, path: string): Artifact {
   const ext = extOf(path), a = placeArtifact(place, path);
@@ -81,17 +81,31 @@ function awayPlace(l: FileLocation): FileLocation {
   return p;
 }
 
+/** `l`'s place as it's registered now, whichever FileLocation that is: a computer that reconnects is registered anew
+ *  under its id; away meanwhile, all asked of it says so. Its onChange tells of each coming and going too. */
+function following(l: FileLocation): FileLocation {
+  const here = () => locations().find((x) => x.id === l.id), away = awayPlace(l), now = () => here() ?? away;
+  const onChange = (cb: () => void) => {
+    let at = here(), off = at?.onChange(cb);
+    const offAll = onLocations(() => { const n = here(); if (n === at) return; off?.(); at = n; off = n?.onChange(cb); cb(); });
+    return () => { offAll(); off?.(); };
+  };
+  return new Proxy({} as FileLocation, { get: (_, k) => { if (k === "onChange") return onChange; const at = now(), v = Reflect.get(at, k); return typeof v === "function" ? v.bind(at) : v; } });
+}
+
 /** Open a location's file beside a chat: the chat shown (the Files tree's open action, BrowserHost.openLocation), or
  *  `threadId`'s (an agent's open: the chat whose agent asked, even if another is shown by the time it answers; its
  *  tab is there when that chat is shown again). This browser's notebook or board opens as the Files section opens it
- *  (the notebook itself), never as its document's JSON. `how`: the tree's single click (a preview tab) or double click. */
-export function openLocationFile(loc: FileLocation, e: LocationEntry, threadId?: string, how: TabHow = {}) {
+ *  (the notebook itself), never as its document's JSON. `how`: the tree's single click (a preview tab) or double click.
+ *  `into`: the chat the person opened it from, where another may be shown by now. */
+export function openLocationFile(loc: FileLocation, e: LocationEntry, threadId?: string, how: TabHow = {}, into?: OpenInto) {
   // (the Files tree's open: in the place shown, Home's tabs or the chat's pane, page/home.ts)
-  const thread = threadId === undefined ? paneOf() : state.threads.find((t) => t.id === threadId);
+  const thread = threadId === undefined ? into ?? paneOf() : state.threads.find((t) => t.id === threadId);
   if (!thread) return;
   const shown = thread === paneOf();
   const art = placeArtifact(loc.id, e.path);
-  if (!shown) {
+  // (an agent's, in a chat that isn't shown; the person's goes through addTab, which leaves the chat shown as it is)
+  if (!shown && threadId !== undefined) {
     if (!thread.artifacts.some((a) => a.id === art.id)) { thread.artifacts.push(art); thread === FILES ? saveHome() : save(); }
     return;
   }
@@ -140,9 +154,9 @@ const viewOf = (a: Artifact): "text" | "notebook" | null => {
 /** The person's unsaved text of a file that's at `path` of `place` now: to the view opened for it there, which asks or
  *  writes; where that view can't take it (another kind of file now, or this browser's own editors), kept as a copy
  *  beside the file, said. `out`: the text as the file would have it. */
-async function handOn(place: string, path: string, v: Kept, view: "text" | "notebook", same: boolean, out = v.text): Promise<void> {
+async function handOn(place: string, path: string, v: Kept, view: "text" | "notebook", out = v.text): Promise<void> {
   v = { ...v, as: view };
-  if (viewOf(same ? placeArtifact(place, path) : movedArtifact(place, path)) === view) return handTo(keptKey(place, path), v);
+  if (viewOf(movedArtifact(place, path)) === view) return handTo(keptKey(place, path), v);
   // (with this page, which asks before it's left, till the copy is made)
   const k = keptKey(place, path);
   handTo(k, v);
@@ -167,7 +181,7 @@ export function movedKept(from: { place: string; path: string }, to: { place: st
     // (one with a view open hands its own over; one still waiting is one its view couldn't take)
     if (!handed.has(k) && [...hosts.keys()].some((h) => h.endsWith("\u0000" + locationArtifactId(place, path)))) continue;
     const v = letWait(k);
-    if (v) void handOn(to.place, to.path + path.slice(from.path.length), v, v.as ?? (extOf(path) === "ipynb" ? "notebook" : "text"), from.place === to.place);
+    if (v) void handOn(to.place, to.path + path.slice(from.path.length), v, v.as ?? (extOf(path) === "ipynb" ? "notebook" : "text"));
   }
   guardLeave();
 }
@@ -313,13 +327,12 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
       runCreated: () => false, canRun: () => false, pageRun: () => { throw new Error("not here"); },
     } as unknown as NotebookHost;
     use({ text: nb.text, flush: nb.flush, release: async () => { const r = await nb.release(); if (r.ok) gone(); else guardLeave(); return r; }, dispose: async () => { gone(); await nb.dispose(); }, download: nb.download });
-    const from = a.location;
-    h.handOver = async (place, to) => { const v = nbNow(); gone(); const kept = v && handOn(place, to, v, "notebook", place === from); await nb.dispose(); await kept; };
+    h.handOver = async (place, to) => { const v = nbNow(); gone(); const kept = v && handOn(place, to, v, "notebook"); await nb.dispose(); await kept; };
     return;
   }
   // (a .tex: the LaTeX editor's own page in a frame, its source and PDF side by side)
   if (ext === "tex" && other && __SB_LATEX__) {
-    const tex = mountPlaceTexFrame(box, { loc, path, address, edited: () => { const t = threadOfKey(h.key); if (t) pinTab(t, a.id); } });
+    const tex = mountPlaceTexFrame(box, { loc: following(loc), path, address, edited: () => { const t = threadOfKey(h.key); if (t) pinTab(t, a.id); } });
     use(tex);
     h.settle = tex.settle;
     h.stay = tex.stay;
@@ -327,12 +340,12 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
   }
   // (a board: the board frame, live from the file)
   if (/\.board\.json$/i.test(path) && other) {
-    use(mountPlaceBoard(box, { loc, path, say: head.say }));
+    use(mountPlaceBoard(box, { loc: following(loc), path, say: head.say }));
     return;
   }
   // (a picture, a PDF: shown as it is, read only, with Download)
   if (SHOWN.test(ext)) {
-    use(mountShownFile(box, { loc, path, head }));
+    use(mountShownFile(box, { loc: following(loc), path, head }));
     return;
   }
   mountText(a, h, loc, head, box, setBar, before, carry, again);
@@ -444,7 +457,7 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
       toggle.hidden = true;
       head.reloadB.hidden = true;
       unsavedDocs.delete(isUnsaved);
-      shownAsIs = mountShownFile(box, { loc, path, head });
+      shownAsIs = mountShownFile(box, { loc: following(loc), path, head });
       return;
     }
     if (shownAsIs) return;
@@ -499,7 +512,7 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
   h.handOver = async (place, to) => {
     const v = !shownAsIs && isUnsaved() ? keptNow() : null, out = doc.fileText();
     letGo(); writeKept(key, null); doc.dispose();
-    if (v) await handOn(place, to, v, "text", place === loc.id, out);
+    if (v) await handOn(place, to, v, "text", out);
     await shownAsIs?.dispose();
   };
   h.download = () => (notKept ? { name: copyName(path), text: doc.fileText(), type: "text/plain;charset=utf-8" } : null);
