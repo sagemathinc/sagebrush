@@ -987,7 +987,7 @@ export class Editor {
         m.a = a; m.f = f;
         this.edit("type", (m) => { m.T = v; m.a = m.f = p; });
       };
-      ta.addEventListener("compositionstart", () => { keep(); this.comp = { a: m.a, f: m.f }; });
+      ta.addEventListener("compositionstart", () => { keep(); this.comp = { a: m.a, f: m.f, pend: null }; });
       // (as in the page itself: a change made elsewhere meanwhile first, then what was composed, at the caret's place)
       ta.addEventListener("compositionend", () => {
         const k = this.comp, late = this.later, v = ta.value, p = ta.selectionEnd;
