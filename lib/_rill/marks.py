@@ -7,6 +7,8 @@ INTERNAL_ATTRS = frozenset((
     "term.labels", "response", "groups", "factors", "terms", "order", "predvars", "origin", "offset", "na.action",
     "dataClasses", "contrasts", "tzone", "tsp", "assign", "qr", "comment", "label", "rank", "call", "specials",
     "srcref", "contrasts.arg", "xlevels", "scaled:center", "scaled:scale",
+    # (ftable()'s, ftables.py)
+    "row.vars", "col.vars",
     # (the datasets' own: Puromycin's reference, ...; datasets.py)
     "reference", "automatic",
     # (expand.grid()'s, dfops.py)
