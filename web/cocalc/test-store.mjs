@@ -2080,6 +2080,21 @@ for (const write of [true, false]) {
   ok(undone && unsynced && code === "UNSYNCED" && !t.store.unsynced(), `#14003, writes ${write ? "on" : "off"}: an edit made after the refusal's snapshot stays unsaved until its own: ` + JSON.stringify({ undone, unsynced, code, then: t.store.unsynced() }));
   t.store.close();
 }
+// ... nor does an older snapshot of it, saved again late, undo an edit made since: a document typed in its place, or a cell
+// added to it, whether or not the snapshot came with a stamp
+for (const write of [true, false]) for (const how of ["stamped", "unstamped"]) {
+  const t = await open(nb("first"), { write, writes: write });
+  t.p.edit("{bad"); const ph = await t.store.load(), old = structuredClone(ph), stamp = t.store.stamp();
+  if (how === "stamped") t.store.noteQueued(old, stamp); else await t.store.save(old).catch(() => {});
+  t.store.markEdited();
+  await t.store.save(how === "stamped" ? docOf("mine") : { ...ph, cells: [...ph.cells, ...docOf("mine").cells] }, { stamp: t.store.stamp() }).catch(() => {});
+  if (how === "stamped") await t.store.save(old, { stamp }).catch(() => {}); else t.store.noteQueued(old);
+  const held = t.store.heldEdits(), kept = t.store.refusedDoc?.cells.at(-1).code;
+  t.p.edit(nb("second")); t.s.emit("reconnected"); await t.c.settle();
+  const code = await t.store.clearOrigin().then(() => "ok", (e) => e.code);
+  ok(held && kept === "mine" && t.store.heldEdits() && t.store.unsynced() && code === "UNSYNCED", `#14003, writes ${write ? "on" : "off"}: an older snapshot of the refusal (${how}) saved again leaves a newer edit held: ` + JSON.stringify({ held, kept, code }));
+  t.store.close();
+}
 // ... unedited is the very text shown, not one another file's refusal could have
 {
   const t = await open(nb("first"), { writes: true, size: 51 * 2 ** 20 }), ph = t.doc;

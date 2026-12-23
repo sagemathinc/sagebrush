@@ -354,8 +354,8 @@ export class CocalcProjectStore {
   keepPlaceholder(doc, stamp, saved = false) {
     // (its first stamp, as documentStamp's, with writes off too: an older snapshot asked for again, late, never replaces
     //  an edit made since)
-    if (Number.isSafeInteger(stamp) && !this.docStamps.has(doc)) this.docStamps.set(doc, stamp);
-    const st = this.docStamps.get(doc) ?? this.stamp();
+    if (!this.docStamps.has(doc)) this.docStamps.set(doc, Number.isSafeInteger(stamp) ? stamp : this.stamp());
+    const st = this.docStamps.get(doc);
     if (st < this.placeholderStamp) return;
     if (this.uneditedPlaceholder(doc)) return this.settlePlaceholder(st, exactText(doc), saved);
     if ((this.state !== "refused" && !this.placeholderShown) || st < this.newestStamp) return;
@@ -378,8 +378,8 @@ export class CocalcProjectStore {
     if (undone) this.refusedDoc = this.placeholderOver;
     this.placeholderEdit = this.placeholderOver = null;
     // (a document typed in its place, then undone: still unsaved here, so sign-out asks, but a reconnect may read the file
-    //  (#7736). One from before the placeholder was shown was never undone)
-    if (saved && this.refusedDoc && !this.pending && this.refusedStamp > this.placeholderSince) this.refusedUndone = this.refusedDoc;
+    //  (#7736). One from before the placeholder was shown was never undone, nor one newer than this snapshot)
+    if (saved && this.refusedDoc && !this.pending && this.refusedStamp > this.placeholderSince && this.refusedStamp < st) this.refusedUndone = this.refusedDoc;
     if (this.refusedDoc || this.pending || this.inflight || this.queuedDoc || this.savedGen < this.placeholderGen) return;
     const later = this.placeholderEdits.find((e) => e.at >= st), gen = later ? later.gen - 1 : this.editGen;
     if (!undone && gen <= this.savedGen) return;
