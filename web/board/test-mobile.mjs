@@ -224,6 +224,20 @@ try {
   }
   // Help on a phone (B5): not in the crowded top bar, but in ⋯
   check(await ev("!document.querySelector('[data-sbb=help]').offsetParent && !!document.querySelector('[data-sbb=menu] [data-sbb=helpitem]')"), "B5: on a phone Help is in ⋯, not the top bar");
+  // the top bar at every width, with and without a page menu and a paused board's Run, signed out (#10720, #10884): its
+  // last button, Sign in, ends inside the window
+  await send("Emulation.setEmulatedMedia", { media: "" });
+  await ev(`(() => { const top = document.querySelector("[data-sbb=top]"), q = (n) => top.querySelector("[data-sbb=" + n + "]");
+    if (!top.querySelector(".sbacct-in")) { const s = document.createElement("span"); s.className = "sbacct"; s.innerHTML = '<a class="sbacct-in" href="#">Sign in</a>'; top.append(s); }
+    q("pgsel").replaceChildren(...["East", "West", "North"].map((x) => new Option(x))); q("sharebtn").hidden = false;
+    window.__bar = (pages, paused) => { q("pages").hidden = !pages; q("runpaused").hidden = !paused; return Math.max(...[...top.querySelectorAll("*")].filter((e) => e.getClientRects().length).map((e) => e.getBoundingClientRect().right)); };
+    return 1; })()`);
+  const over = [];
+  for (const w of [280, 320, 360, 400, 440, 459, 460, 480, 500, 520, 540, 559, 560, 580, 600, 601, 620, 659, 660, 700, 768, 800, 829, 830, 900, 1024]) {
+    await send("Emulation.setDeviceMetricsOverride", { width: w, height: 800, deviceScaleFactor: 1, mobile: false });
+    for (const [pages, paused] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const r = await ev(`window.__bar(${pages}, ${paused})`); if (r > w) over.push(`${w}${pages ? " pages" : ""}${paused ? " paused" : ""}: ${Math.round(r)}`); }
+  }
+  check(!over.length, "the top bar, signed out, ends inside the window at every width: " + over.join(", "));
   check(!errors.length, "errors: " + errors.join(" | "));
 } catch (e) {
   fails.push(String(e?.stack ?? e));
