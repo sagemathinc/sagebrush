@@ -389,6 +389,75 @@ go in product code verbatim. The facts both texts share are pinned against Sage 
 `sage-tests/test_latex_mathjax.sage`, and Sagebrush's own first line by the doctest of `LatexExamples` in
 `lib/_sage_expr.py`.
 
+## Negative powers modulo a polynomial over AA, QQbar and relative number fields
+
+`pow(f, -n, m)` is the inverse of $f^n$ modulo $m$. Over AA, QQbar and a
+relative number field, Sage 10.10 ignores the modulus when the exponent is negative and gives the fraction $1/f^n$. Sagebrush gives the inverse, and a ZeroDivisionError where $f$
+and $m$ have a common factor, since then no inverse exists.
+
+| Input, with `t = AA['t'].gen()` | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `pow(t, -1, t^2 + 1)` | `1/t` | `-t` |
+| `pow(t, -2, t^2 + 1)` | `1/t^2` | `-1` |
+| `pow(t, -1, t)` | `1/t` | ZeroDivisionError |
+| `pow(t - 1, -1, t^2 - 1)` | `1/(t - 1)` | ZeroDivisionError |
+| `pow(t, -1, AA['t'](1))` | `1/t` | `0` |
+
+The proof is a multiplication: $t \cdot (-t) = 1 - (t^2 + 1)$, so $-t$ is the inverse of $t$ modulo $t^2 + 1$. Modulo a
+nonzero constant every polynomial is 0, and $0 \cdot 0 = 0 = 1$ there, so the inverse is 0. A
+zero base raises ZeroDivisionError in both, whatever the modulus. Pinned by
+`test/sage-deviations.test.ts`.
+
+## Equality of algebraic and inexact numbers
+
+Over AA and QQbar, a constant polynomial equals an element of RR, RDF, CC, CDF, `RealField(p)` or
+`ComplexField(p)` when the two are the same number: the inexact one stands for its exact binary value.
+Sage 10.10 does this for most numbers (`AA['t'](1/3) == RR(1/3)` is False in both), but it rounds some algebraic
+numbers first, and then calls unequal numbers equal.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `AA['t'](2^21 + 1) == RealField(20)(2^21 + 1)` | True | False |
+| `AA['t'](1/2^1100) == RDF(1/2^1100)` | True | False |
+| `AA['t'](10^400) == RDF(10^400)` | True | False |
+
+The right-hand sides are $2^{21}$, $0$ and infinity. The first number has 22 significant bits and `RealField(20)`
+keeps 20 of them, and $2^{-1100} \ne 0$. Pinned by `test/sage-deviations.test.ts`, and the cases where both agree by
+`sage-tests/test_algebraic_conversions.sage`.
+
+## Named constants read from strings
+
+`SR('golden_ratio')` and `SR('log2')` are constants, as in Sage, and Sagebrush writes them by their exact values.
+It refuses the constants that it can't compute yet, where it used to make a free variable of the name.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `SR('golden_ratio')` | `golden_ratio` | `1/2*sqrt(5) + 1/2` |
+| `SR('log2')` | `log2` | `log(2)` |
+| `SR('catalan')`, and `khinchin`, `glaisher`, `twinprime`, `mertens` | the constant | NotImplementedError |
+
+The values are equal: the golden ratio is $(1 + \sqrt5)/2$. The numbers and equalities are pinned by
+`sage-tests/test_algebraic_conversions.sage`, and the texts by
+`test/sage-deviations.test.ts`. A name the user declared, as `var('catalan')`, stays that variable.
+
+## Integers from exact constants
+
+`Integer(x)` and `ZZ(x)` of a symbolic constant give an integer only when the constant is proved equal to it, and a
+TypeError otherwise, never a truncation. Sagebrush also proves equalities that Sage 10.10 refuses to look for, and it
+takes a number of another Python library (`decimal.Decimal`, `fractions.Fraction`, `mpmath.mpf`, `sympy.Integer`)
+when it equals an integer.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `Integer((sqrt(2) + 1)^2 - 2*sqrt(2))` | TypeError | `3` |
+| `Integer(log(12)/log(2) - log(3)/log(2))` | TypeError | `2` |
+| `Integer(Decimal('2'))` | TypeError | `2` |
+| `Integer(Decimal('2.5'))`, `Integer(pi)` | TypeError | TypeError |
+
+The first row is exact: $(\sqrt2 + 1)^2 - 2\sqrt2 = 2 + 2\sqrt2 + 1 - 2\sqrt2 = 3$. An irrational constant is compared with an integer up to 16384 bits; a
+larger one is a TypeError unless it simplifies to an integer. Pinned by
+`test/sage-deviations.test.ts`, and the TypeErrors by `sage-tests/test_algebraic_conversions.sage`.
+
 ## Roots that Sage rounds below its own precision
 
 For a root far below 1 that is exactly representable in the target field, Sage 10.10's `roots(RR)` and `roots(CC)` return 0.0: an accuracy loss, more than Sage's own working precision away from the true root. Sagebrush returns the correctly rounded root.

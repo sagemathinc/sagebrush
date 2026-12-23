@@ -115,8 +115,12 @@ class _RelativeElement(_RationalValue, QuotientElement):
     def __eq__(self, other):
         if getattr(other, "_is_ffmatrix", False) or type(other).__name__ == "Polynomial_ff":
             return NotImplemented
+        # (no common parent, as Sage: L(2) == RR(2) is False)
         if isinstance(other, (str, list, tuple, dict)) or _is_expression(other) or _inexact_number(other):
-            return False  # (no common parent, as Sage)
+            return False
+        import _sage_ff
+        if _sage_ff._inexact(other) is not None or _sage_ff._inexact_polynomial(other):
+            return False
         from _sage_poly import Polynomial
         if isinstance(other, Polynomial) or _is_nf_polynomial(other):
             return other.degree() <= 0 and self == other[0]

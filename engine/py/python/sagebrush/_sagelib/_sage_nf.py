@@ -22,6 +22,12 @@ from _erh import unproven as _unproven
 import sys as _sys
 
 
+def _is_quotient_element(x):
+    """Whether x is an element of a quotient ring R/(f) or of a relative extension."""
+    m = _sys.modules.get("_sage_frac")
+    return m is not None and isinstance(x, m.QuotientElement)
+
+
 def _is_nf_polynomial(x):
     """Whether x is a polynomial over a number field (_sage_nfpoly, loaded on demand)."""
     m = _sys.modules.get("_sage_nfpoly")
@@ -238,6 +244,10 @@ class NumberField_absolute(_ParentMethods):
             u^2 + (2*a)*u*v + 2*v^2
         """
         import _sage_poly
+        if isinstance(names, list):
+            # [['t']]: power series
+            import _sage_series
+            return _sage_series._series_ring_from_list(self, names)
         return _sage_poly._bracket_ring(self, names)
 
     def gen(self, i=0):
@@ -324,6 +334,19 @@ class NumberField_absolute(_ParentMethods):
                     raise ValueError("Element %s has no image in the codomain" % (x,))
                 raise TypeError("No compatible natural embeddings found for %s and %s" % (self, x._K))
             return x
+        S = getattr(x, "_S", None)
+        if S is not None and hasattr(x, "lift"):
+            from _sage_frac import QuotientElement, _same_number_field
+            if isinstance(x, QuotientElement):
+                p = x.lift()
+                if S.base_ring() is self:
+                    # (a relative extension's element converts when it is rational, as Sage)
+                    if p.degree() > 0 or any(p[0].list()[1:]):
+                        raise ValueError("cannot convert %s to %s (regardless of embeddings)" % (x, self))
+                    return self(p[0])
+                if _same_number_field(S, self):
+                    return self(p.list())
+                raise TypeError("unable to convert %s to %s" % (x, self))
         if isinstance(x, (list, tuple)):
             c = self._from_user([_real_to_q(a) for a in x])
             c += [_F(0)] * (self._n - len(c))
@@ -426,14 +449,20 @@ class NumberField_absolute(_ParentMethods):
         # same object (_unique) and their elements, ideals and coercions agree
         # (a cyclotomic field, with its canonical embedding, is likewise not
         # NumberField of the cyclotomic polynomial)
-        return (isinstance(other, NumberField_absolute) and other._uf == self._uf and other._name == self._name
+        return (isinstance(other, NumberField_absolute) and other._uf == self._uf and other._var == self._var and other._name == self._name
                 and getattr(other, "_emb", None) == getattr(self, "_emb", None)
                 and getattr(other, "_cyclotomic_order", None) == getattr(self, "_cyclotomic_order", None))
 
     def __hash__(self):
-        return hash((self._uf, self._name, getattr(self, "_emb", None), getattr(self, "_cyclotomic_order", None)))
+        return hash((self._uf, self._var, self._name, getattr(self, "_emb", None), getattr(self, "_cyclotomic_order", None)))
 
     def __contains__(self, x):
+        if _is_quotient_element(x):
+            # (QQ[X]/(f)'s element when this is the same field; a relative extension's rational one)
+            try:
+                return bool(self(x) == x)
+            except (TypeError, ValueError):
+                return False
         return isinstance(x, NumberFieldElement) and (x._K is self or bool(_cyclo_order(self) and _cyclo_order(x._K)) and _more()._cyclo_convert(x, self) is not None)
 
     def _latex_(self):
@@ -1504,9 +1533,8 @@ class NumberFieldElement(_RationalValue):
     def __eq__(self, other):
         if getattr(other, "_is_ffmatrix", False):
             return NotImplemented  # (the matrix compares: a == A as A == a)
-        rel = _sys.modules.get("_sage_nf_relative")
-        if rel is not None and isinstance(other, rel.QuotientElement) and isinstance(other.parent(), rel.NumberField_relative):
-            return NotImplemented  # compare in the extension
+        if _is_quotient_element(other):
+            return NotImplemented  # compare in the extension, or in the quotient ring
         # elements of equal fields compare by coordinates; a nonconstant
         # polynomial is not implicitly a field element. Explicit K(x^2)
         # conversion is allowed, but equality must preserve matching hashes.
@@ -1562,6 +1590,9 @@ class NumberFieldElement(_RationalValue):
             raise TypeError("cannot coerce %r into %r" % (other, self._K))
         if _is_expression(other) or _nf_embedded(self._K) and _is_algebraic(other):
             # (the two meet in SR, AA or QQbar, or nowhere)
+            raise TypeError("cannot coerce %r into %r" % (other, self._K))
+        if _is_quotient_element(other):
+            # (K(w) converts, but arithmetic is the quotient's or the extension's)
             raise TypeError("cannot coerce %r into %r" % (other, self._K))
         try:
             return self._K(other)
@@ -2408,7 +2439,7 @@ _FIELDS = {}
 
 
 def _unique(K):
-    key = (type(K).__name__, K._uf, K._name, repr(getattr(K, "_emb", None)), getattr(K, "_cyclotomic_order", None))
+    key = (type(K).__name__, K._uf, K._var, K._name, repr(getattr(K, "_emb", None)), getattr(K, "_cyclotomic_order", None))
     old = _FIELDS.get(key)
     if old is not None:
         return old
