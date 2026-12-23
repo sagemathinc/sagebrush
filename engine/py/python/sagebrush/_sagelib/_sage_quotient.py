@@ -36,8 +36,8 @@ def _coerces(P, B):
     if n and p:
         # (Z/n -> Z/p for p | n; not from a larger field of characteristic p)
         return n % p == 0 and P.order() == n
-    # (from QQ to every field of characteristic 0; between larger ones, equality only)
-    return not n and not p and P is sa.QQ
+    # (from QQ to every field of characteristic 0, so not to ZZ; between larger ones, equality only)
+    return not n and not p and P is sa.QQ and bool(B.is_field())
 
 
 def operand(Q, o):
@@ -115,11 +115,15 @@ def lift_quotient(Q, a, b):
     gens.append(at(b, 0) + at(R(1), 1))
     for g in Q._I._groebner():
         gens += [at(g, 0), at(g, 1)]
-    rest = _m._divide(at(a, 0), list(_m.groebner_basis(gens, T)))[1]
+    if R._base is _sa().ZZ:
+        # (by the strong basis over ZZ: that over QQ divides by 2 and 3 too)
+        rest = _m.MPolynomialIdeal(T, gens)._residue(at(a, 0))
+    else:
+        rest = _m._divide(at(a, 0), list(_m.groebner_basis(gens, T)))[1]
     if any(e[0] for e in rest._d):
         return None
-    c = Q._I.reduce(_m.MPolynomial(R, {e[2:]: v for e, v in (-rest)._d.items()}))
-    if Q._I.reduce(b * c - a)._d:
+    c = Q._I._residue(_m.MPolynomial(R, {e[2:]: v for e, v in (-rest)._d.items()}))
+    if Q._I._residue(b * c - a)._d:
         raise RuntimeError("division in a quotient ring: internal error, the quotient found is wrong")
     return c
 
@@ -174,7 +178,7 @@ class QuotientIdeal:
 
     def __contains__(self, f):
         try:
-            return not self.reduce(f)
+            return not self._up._residue(self._Q(f)._f)._d
         except (TypeError, ValueError):
             return False
 
@@ -202,7 +206,7 @@ class QuotientIdeal:
         return not self.is_zero()
 
     def _inside(self, o):
-        return all(not o._up.reduce(g._f)._d for g in self._gens)
+        return all(not o._up._residue(g._f)._d for g in self._gens)
 
     def _order(self, o, test):
         I = self._ideal(o)
