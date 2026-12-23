@@ -1958,6 +1958,8 @@ for setup, code, cap in CASES:
     # (the modules it loads aren't part of what it builds: compiling mkfactor.py alone takes 0.7 MB)
     _rill._run(s, "w <- factor(1, levels = 1)", out.append)
     _rill._run(s, setup, out.append)
+    # (the modules the case imports at their first call, compiled outside the measure)
+    _rill._run(s, "w <- factor(1); w <- as.character(1i)", out.append)
     mem._allowance = lambda: (cap, None)
     tracemalloc.start()
     st = _rill._run(s, code, out.append)
