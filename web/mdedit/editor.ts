@@ -12,7 +12,10 @@ const ui = (e) => { e.contentEditable = "false"; e.dataset.ui = ""; return e; };
 const btn = (text, title, f) => { const b = h("button", "", text); b.type = "button"; b.title = title; b.tabIndex = -1; b.onmousedown = (e) => e.preventDefault(); b.onclick = (e) => { e.stopPropagation(); f(e); }; return b; };
 const TAG = { strong: "strong", em: "em", del: "del", code: "code", a: "a", u: "u", sub: "sub", sup: "sup", kbd: "kbd", color: "span", mark: "mark", small: "small", mention: "span" };
 // (an address as the browser itself will read it: it drops tabs, line ends and control characters, "java\tscript:" too)
-const safe = (u) => { u = u.replace(/[\t\n\r]/g, "").replace(/^[\0- ]+|[\0- ]+$/g, ""); try { return /^(https?|mailto):$/.test(new URL(u, "https://page.invalid/").protocol) ? u : null; } catch { return null; } };
+const clean = (u) => u.replace(/[\t\n\r]/g, "").replace(/^[\0- ]+|[\0- ]+$/g, "");
+// (the site of a whole web address, "" if it has none; null: another kind of address)
+const site = (u) => { if (!/^(https?:|[\\/]{2})/i.test(u)) return null; try { return new URL(u, document.baseURI).host; } catch { return ""; } };
+const safe = (u) => { u = clean(u); try { return /^(https?|mailto):$/.test(new URL(u, "https://page.invalid/").protocol) ? u : null; } catch { return null; } };
 // (the name in "attachment:name": as it is written, or with its %20 and the like read)
 const namesIn = (src) => { const n = src.slice(11); try { return [n, decodeURIComponent(n)]; } catch { return [n, n]; } };
 
@@ -43,7 +46,8 @@ export interface Options {
   /** Pictures from other sites: true shows them at once; else each has a button that does, so its server doesn't learn that
    *  the text was opened. */
   remote?: boolean;
-  /** what to show for a picture with any other address, like "plots/a.png"; null: nothing is known of it */
+  /** what to show for a picture with any other address, like "plots/a.png" (never another site's: it is fetched at once);
+   *  null: nothing is known of it */
   picture?(src: string): string | null;
   openFile?(name: string, at: HTMLElement, back: (text: string) => void): void;
   /** draws a formula into an element; false: it can't be read, and is shown as it was typed */
@@ -493,12 +497,12 @@ export class Editor {
       };
     } else {
       el.classList.add("me-im");
-      const img = h("img"), src = /^attachment:/.test(x.src) ? namesIn(x.src).map((n) => this.o.file?.(n)?.url).find(Boolean) : /^(https?:|data:image\/)/i.test(x.src) ? x.src : this.o.picture?.(x.src) ?? null;
-      const held = /^https?:/i.test(x.src) && !this.o.remote && !this.shown.has(x.src);
+      const img = h("img"), to = clean(x.src), at = site(to), src = /^attachment:/.test(x.src) ? namesIn(x.src).map((n) => this.o.file?.(n)?.url).find(Boolean) : at !== null ? at && to : /^data:image\//i.test(to) ? to : this.o.picture?.(x.src) ?? null;
+      const held = at && !this.o.remote && !this.shown.has(x.src);
       img.alt = x.alt; img.draggable = false;
       if (held) {
         el.classList.add("me-held");
-        const show = btn(`Show the picture from ${/^https?:[\\/]*([^\\/?#]*)/i.exec(x.src)![1].replace(/^.*@/, "") || "another site"}`, x.src, () => { this.shown.add(x.src); img.src = src; el.classList.remove("me-held"); show.remove(); });
+        const show = btn(`Show the picture from ${at}`, x.src, () => { this.shown.add(x.src); img.src = src; el.classList.remove("me-held"); show.remove(); });
         el.append(ui(show));
       } else if (src) img.src = src; else el.classList.add("me-lost");
       if (x.width) img.style.width = /^\d+$/.test(x.width) ? x.width + "px" : x.width;
@@ -713,7 +717,7 @@ export class Editor {
     }, { signal });
     on("click", (e) => {
       const a = e.target.closest?.("a[href]");
-      if (a) { e.preventDefault(); if (e.ctrlKey || e.metaKey) window.open(a.href, "_blank", "noopener"); }
+      if (a) { e.preventDefault(); if (e.ctrlKey || e.metaKey) window.open(a.href, "_blank", "noopener,noreferrer"); }
       else if (e.target === c) { // (below the last block: its end, or a new paragraph after code and the like)
         // (between two blocks like code, or beside one at an end: the place there; else below all: the end)
         const ks = this.root.kids, m = this.m, i = ks.findLastIndex((k) => k.el.getBoundingClientRect().bottom <= e.clientY), ls = m.leaves;
@@ -920,7 +924,8 @@ export class Editor {
     try { lang = JSON.parse(d.getData("vscode-editor-data") || "{}").mode ?? ""; } catch {}
     const L = this.m.leafAt(this.m.lo), n = text.split("\n").length;
     if (L.type === "code" || L.type === "cell") { if (text) this.edit("paste", (m) => m.paste(text)); return; }
-    const md = !lang && html && this.o.fromHtml ? this.o.fromHtml(html) : "";
+    let md = "";
+    try { if (!lang && html) md = this.o.fromHtml?.(html) ?? ""; } catch {} // (a page that can't be read: its plain text)
     if (!text && !md) return;
     const as = lang && n > 1 ? "code" : md && md !== text.trim() ? "rich" : guess(text);
     this.pasteAs(as, { text, md, lang, n });
