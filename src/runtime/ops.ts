@@ -3390,23 +3390,42 @@ export function setitem(o: any, k: any, v: any): void {
   raise(T.TypeError, `'${typeName(o)}' object does not support item assignment`);
 }
 
+// (o[k] = v, in list_ass_subscript's order: the slice's step, start and stop converted, the new items collected, then
+// the slice adjusted to o's length as it is now)
 function setSlice(o: any[], k: PySlice, v: any) {
-  const items = toArray(v);
-  const [start, step, n] = sliceIndices(k, () => o.length);
+  const by = k.step === null ? null : sliceIndex(k.step, 1);
+  if (by === 0) raise(T.ValueError, "slice step cannot be zero");
+  const from = k.start === null ? null : sliceIndex(k.start, 0), to = k.stop === null ? null : sliceIndex(k.stop, 0);
+  const items = sliceItems(o, v);
+  const [start, step, n] = sliceIndices(new PySlice(from, to, by), o.length);
   if (step === 1) {
     if (items.length < 10000) o.splice(start, n, ...items);
     else {
       // (each argument of a JS call takes stack: 130,000 items were a RecursionError)
-      const src = items === o ? items.slice() : items;
       const tail = o.slice(start + n);
       o.length = start;
-      for (let i = 0; i < src.length; i++) o.push(src[i]);
+      for (let i = 0; i < items.length; i++) o.push(items[i]);
       for (let i = 0; i < tail.length; i++) o.push(tail[i]);
     }
     return;
   }
   if (items.length !== n) raise(T.ValueError, `attempt to assign sequence of size ${items.length} to extended slice of size ${n}`);
   for (let i = 0, j = start; i < n; i++, j += step) o[j] = items[i];
+}
+
+// The new items of a slice of o, always a new array: o's own for o itself, whatever its __iter__; else as
+// PySequence_Fast, whose iterator is asked its length hint before o changes
+function sliceItems(o: any[], v: any): any[] {
+  if (v === o) return o.slice();
+  if (arrayByItems(v)) return toArray(v);
+  let it: any;
+  try {
+    it = iter(v);
+  } catch (e) {
+    if (!isExc(e, T.TypeError)) throw e;
+    raise(T.TypeError, "must assign iterable to extended slice");
+  }
+  return listItems(it);
 }
 
 export function delitem(o: any, k: any): void {
