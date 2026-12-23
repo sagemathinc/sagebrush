@@ -184,3 +184,41 @@ show("lfilter zi too deep", lambda: S.lfilter([1.], [1., .5], line, zi=np.ones((
 show("lfilter ints, axis", lambda: S.lfilter([1], [1, 2], [1, 2], axis=3))
 for k in [2, 3.0, (3, 3), (3, 3.0), True, False, (True,), -3, None]:
     show("medfilt kernel_size=%r" % (k,), lambda: S.medfilt(line, k))
+
+
+# An axis that is no int, an AxisError's attributes, and cval in the signal's precision
+class Index:
+    def __init__(self, v):
+        self.v = v
+
+    def __index__(self):
+        return self.v
+
+
+def error(name, f):
+    try:
+        print(name, f().tolist())
+    except Exception as e:
+        print(name, type(e).__name__, e, getattr(e, "axis", "-"), getattr(e, "ndim", "-"))
+
+
+samples = [1., 2., 4., 4.]
+calls = {
+    "detrend": lambda k: S.detrend(samples, type="constant", axis=k),
+    "lfilter": lambda k: S.lfilter([1., .5], [1.], samples, axis=k),
+    "lfilter iir": lambda k: S.lfilter([1.], [1., .5], samples, axis=k),
+    "upfirdn": lambda k: S.upfirdn([1.], samples, axis=k),
+    "resample_poly": lambda k: S.resample_poly(samples, 2, 1, axis=k, window=[1., 2., 1.]),
+    "savgol_filter": lambda k: S.savgol_filter(np.zeros(4), 3, 1, axis=k),
+}
+for name, f in calls.items():
+    for k in (0, 2, -3, np.int8(0), np.uint64(0), np.array(0), np.float32(0), np.float64(0), 0., Index(0), Index(5), None, "0", [0], 2**70):
+        error("%s axis=%s %s" % (name, type(k).__name__, k if not isinstance(k, Index) else k.v), lambda: f(k))
+pads = [1e-60, 1e60, -0., np.nan, .1, 1 / 3, "3", "3+5j", np.array("3+5j", object), np.array("3", object), np.array("x", object), np.array("3"),
+        np.array(2.), np.array(None), np.float32(.1), np.complex64(1 + 2j), np.array(1j, object), 10**400]
+for pad in pads:
+    for x in (np.array([1, np.inf], np.float32), np.array([.1, .7], np.float32), np.array([1., 2.]), np.array([1, 2j], np.complex64), np.array([1, 2j])):
+        for h in (np.ones(1, np.float32), np.array([1, .3, 2], np.float32), [1, 1j]):
+            for mode in ("constant", "symmetric"):
+                error("upfirdn cval=%r %s %s %d %s" % (pad, x.dtype, np.asarray(h).dtype, len(h), mode), lambda: S.upfirdn(h, x, mode=mode, cval=pad))
+error("upfirdn cval, complex taps", lambda: S.upfirdn([1, 1], [1j], cval=np.array("3+5j", object)))

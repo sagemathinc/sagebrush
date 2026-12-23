@@ -6,7 +6,7 @@ import numpy as np
 
 
 def _axis_error(axis, ndim):
-    return np.exceptions.AxisError(f"axis {axis} is out of bounds for array of dimension {ndim}")
+    return np.exceptions.AxisError(axis, ndim)  # (its axis and ndim attributes, as NumPy's)
 
 
 def _index_check(axis, kind="tuple"):
@@ -37,7 +37,9 @@ def _int_axis(axis, large="Python int too large to convert to C int", small="Pyt
 
 def _numpy_axis(axis, ndim):
     """NumPy's normalize_axis_index."""
-    if isinstance(axis, (float, np.floating)):
+    if isinstance(axis, np.floating) and not isinstance(axis, np.float64):
+        raise TypeError(f"'numpy.{type(axis).__name__}' object cannot be interpreted as an integer")
+    if isinstance(axis, float):
         raise TypeError("integer argument expected, got float")
     axis = _int_axis(axis)
     if not -ndim <= axis < ndim:

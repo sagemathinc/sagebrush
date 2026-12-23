@@ -860,6 +860,7 @@ def resample_poly(x, up, down, axis=0, window=("kaiser", 5.0), padtype="constant
     n_out = n_in * up
     n_out = n_out // down + bool(n_out % down)
     if not isinstance(axis, bool):
+        axis % x.ndim  # (as upfirdn's axis: an object with __index__ alone is refused)
         axis = operator.index(axis)
     if isinstance(window, list) or isinstance(window, np.ndarray):
         window = np.asarray(window, copy=True)
@@ -1286,6 +1287,7 @@ def savgol_filter(x, window_length, polyorder, deriv=0, delta=1.0, axis=-1, mode
     if mode == "interp":
         if window_length > _axis_len(x, axis):
             raise ValueError("If mode is 'interp', window_length must be less than or equal to the size of x.")
+        axis < 0  # (as SciPy's convolve1d asks: an object with __index__ alone is refused)
         axis = int(operator.index(axis))
         y = convolve1d(x, coeffs, axis=axis, mode="constant")
         if deriv <= polyorder:
@@ -1500,7 +1502,7 @@ def _upfirdn_cval(cval, dtype):
             return float(value)
         if value is None:
             raise TypeError("complex() argument must be a string or a number, not NoneType")
-        if isinstance(value, (str, bytes)):
+        if isinstance(value, (str, bytes)) and cval.dtype.kind != "O":
             raise TypeError(f"Unable to convert {cval.dtype!r} to complex")
         return complex(value)
     if wide:
@@ -1529,6 +1531,7 @@ def upfirdn(h, x, up=1, down=1, axis=-1, mode="constant", cval=0):
         raise TypeError("an integer is required")
     n = _output_len(len(h), n_x, up, down)
     shape = list(x.shape)
+    given = axis
     if axis is True:
         # SciPy sets the output's shape through a boolean index: True sets
         # every length and False none, so that False keeps the input's.
@@ -1538,12 +1541,17 @@ def upfirdn(h, x, up=1, down=1, axis=-1, mode="constant", cval=0):
         shape[axis] = n
     if n < 0 and axis is not False:
         raise ValueError("negative dimensions are not allowed")
+    given % x.ndim  # (SciPy's axis takes %: an object with __index__ alone is refused)
     mode = mode.lower()
     if mode not in _upfirdn_modes:
         raise ValueError("Unknown mode: " + mode)
     if dtype.char not in "fdFD":
         raise TypeError("No matching signature found")
     cval = _upfirdn_cval(cval, dtype)
+    if dtype.char in "fF" and cval:
+        # (in the loop's own precision, where 1e-60 is 0 and 1e60 infinite)
+        with np.errstate(all="ignore"):
+            cval = dtype.type(cval).item()
     if 0 in shape:
         return np.zeros(shape, dtype=dtype)
     if axis is True:
