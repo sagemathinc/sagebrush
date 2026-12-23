@@ -1136,6 +1136,15 @@ export class SyncDoc extends DurableObject<SyncEnv> {
     if (!testMode(this.env)) return;
     this.frozenExpiry = a.on ? (a.at ?? Date.now()) : null;
   }
+  /** Tests only (SYNC_TEST_PIN_MS bound): the clock a checkpoint's commit judges its session's end by runs `ms` ahead
+   * of the real one (as the account's testCkSessionSkew); 0 restores the real clock. */
+  private ckSessionSkew = 0;
+  async testCkSessionSkew(a: { ms: number }): Promise<void> {
+    if (!testMode(this.env)) return;
+    // (refused, never taken as 0: a test would then run on the real clock without knowing it)
+    if (!Number.isSafeInteger(a.ms)) throw new Error(`testCkSessionSkew: ms is ${a.ms}, not an integer`);
+    this.ckSessionSkew = a.ms;
+  }
 
   // ---- test seams (SYNC_TEST_PIN_MS bound, in web/cloud/sync/test-sync.mjs only): gates that hold one
   // batch before it is decided, or after it is decided and before it answers, for interleavings
@@ -1522,7 +1531,7 @@ export class SyncDoc extends DurableObject<SyncEnv> {
     // table's overflow stands (fence_all_before: a revoked session past the rows' cap has no row of its own), so is any
     // forward the account sent at or before it, plus the skew margin, as an attach's ticket is (fail closed).  The
     // overflow is kept longer than a forward's pin window (PIN_MS), so a forward sent before it can't outlive it)
-    if (!(typeof a.session_expires === "number" && now < a.session_expires)) return refuse(new SyncError("forbidden", "this session has expired"));
+    if (!(typeof a.session_expires === "number" && now + this.ckSessionSkew < a.session_expires)) return refuse(new SyncError("forbidden", "this session has expired"));
     const fa = Number(this.get("fence_all_before") ?? 0);
     if (fa && !(typeof a.sent === "number" && a.sent > fa + this.skewMs())) return refuse(new SyncError("forbidden", "this session may have been ended; send again"));
     // (and a forward the account says it sent later than this document's clock, past the margin, is refused: a wrong
