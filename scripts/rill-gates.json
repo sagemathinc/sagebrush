@@ -1886,6 +1886,22 @@
    "decision": "refused",
    "why": "unsupported connection, refused before arguments run"
   },
+  "builtin:union": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:setdiff": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:intersect": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:is.element": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:lengths": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"

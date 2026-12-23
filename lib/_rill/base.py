@@ -1794,6 +1794,8 @@ def _lazy(module, name):
             from .lengths import ENTRIES
         elif module == "setnames":
             from .setnames import ENTRIES
+        elif module == "setops":
+            from .setops import ENTRIES
         elif module == "subset":
             from .subset import ENTRIES
         elif module == "rowcol":
@@ -1906,6 +1908,11 @@ message_ = _lazy("messages", "message")
 try_ = _lazy("tries", "try")
 # (setNames(): setnames.py, loaded at the first call)
 set_names_ = _lazy("setnames", "setNames")
+# (setops.py, loaded at the first call: the set functions)
+union_ = _lazy("setops", "union")
+setdiff_ = _lazy("setops", "setdiff")
+intersect_ = _lazy("setops", "intersect")
+is_element_ = _lazy("setops", "is.element")
 # (subset(): subset.py, loaded at the first call)
 subset_ = _lazy("subset", "subset")
 # (assertions.py, loaded at the first call: stopifnot)
@@ -2300,6 +2307,10 @@ FORMALS = {
     "transform": Closure("_data", DOTS, required=("_data",)),
     "lengths": Closure("x", "use.names", required=("x",)),
     "setNames": Closure("object", "nm", required=("nm",)),
+    "union": Closure("x", "y", required=("x", "y")),
+    "setdiff": Closure("x", "y", required=("x", "y")),
+    "intersect": Closure("x", "y", required=("x", "y")),
+    "is.element": Closure("el", "set", required=("el", "set")),
     "subset": Closure("x", DOTS, required=("x",)),
     "median": Closure("x", "na.rm", DOTS, required=("x",)),
     "quantile": Closure("x", "probs", "na.rm", "names", "type", "digits", "fuzz", DOTS, required=("x",)),
@@ -2561,6 +2572,10 @@ BUILTINS["lengths"] = lengths_
 BUILTINS["message"] = message_
 BUILTINS["try"] = try_
 BUILTINS["setNames"] = set_names_
+BUILTINS["union"] = union_
+BUILTINS["setdiff"] = setdiff_
+BUILTINS["intersect"] = intersect_
+BUILTINS["is.element"] = is_element_
 BUILTINS["subset"] = subset_
 BUILTINS["stopifnot"] = stopifnot_
 BUILTINS["colSums"] = col_sums_
@@ -3035,6 +3050,7 @@ TABLE_BUILTINS = frozenset((
     "pretty", ".pretty", "nclass.Sturges",
     "rep_len", "seq", "seq_along", "seq_len", "startsWith", "substr", "substring", "sum", "table", "terms",
     "tolower", "toupper", "trimws", "typeof", "unique", "unlist", "which", "which.max", "which.min", "%in%", "$",
+    "union", "setdiff", "intersect", "is.element",
     # (the mathematical functions: a table's counts, its dim, dimnames and class kept, mathfn.py)
     "sqrt", "exp", "expm1", "log", "log10", "log2", "log1p", "floor", "ceiling", "trunc", "round", "signif",
     "sin", "cos", "tan", "asin", "acos", "atan", "sinpi", "cospi", "tanpi", "sign",
@@ -3048,7 +3064,7 @@ ARRAY_BUILTINS = frozenset((
     "min", "max", "mean", "is.numeric", "is.integer", "is.double", "is.character", "is.logical", "array", "names",
     "==", "!=", "<", ">", "<=", ">=", "!", "nrow", "ncol", "any", "all", "as.numeric", "as.double", "as.integer",
     "as.logical", "as.character", "which.max", "which.min", "seq_along", "isTRUE", "isFALSE", "paste", "invisible",
-    "toupper", "order", "median", "names<-", "rev", "as.vector"))
+    "toupper", "order", "median", "names<-", "rev", "as.vector", "union", "setdiff", "intersect", "is.element"))
 
 METHODS = {"seq": ("seq", "seq.default"), "str": ("str", "str.default"), "mean": ("mean", "mean.default"),
            "diff": ("diff", "diff.default"), "cut": ("cut", "cut.default"),
