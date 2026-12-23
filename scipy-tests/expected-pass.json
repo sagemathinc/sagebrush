@@ -6,6 +6,7 @@
   "test_ivp_implicit.py",
   "test_ivp_live.py",
   "test_linalg_edges.py",
+  "test_lu_empty.py",
   "test_ndimage.py",
   "test_ndimage_examples.py",
   "test_ndimage_guide.py",
