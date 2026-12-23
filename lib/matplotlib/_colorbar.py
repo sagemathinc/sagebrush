@@ -156,7 +156,11 @@ class Colorbar:
             steps = not log
         else:
             self._bounds, colors = self._boundary_bands(boundaries, values)
-            steps = self._bounds is not None and (values is None or boundaries is not None)
+            steps = self._bounds is not None and (values is None or boundaries is not None or isinstance(norm, BoundaryNorm))
+        # (how the lengths of its bands are measured for extendfrac='auto': in equal steps between boundaries, a log
+        # contour set's too, else on a scale of those values, or of values= alone by the norm)
+        self._measure = (None if self._bounds is None else "norm" if not (steps or contours) else
+                         "steps" if self.spacing != "proportional" else "values")
         if self._bounds is not None:
             L = self._bounds
             lo, hi = L[0], L[-1]
@@ -271,6 +275,14 @@ class Colorbar:
             if L is None:
                 L = [(p + q) / 2 for p, q in zip(at, at[1:])]
                 L = [2 * L[0] - L[1]] + L + [2 * L[-1] - L[-2]]
+            if norm is not None and (norm.vmin is None or norm.vmax is None):
+                # (limits the norm has none of: matplotlib calls it first with the boundaries values= has, or with
+                # boundaries= too with the color of an extension's end, else with the values)
+                busy, self._busy = self._busy, True
+                try:
+                    norm.autoscale_None(L if boundaries is None else at[:1] if lower else at[-1:] if upper else at)
+                finally:
+                    self._busy = busy
             L = L[lower:len(L) - upper]
         elif isinstance(norm, BoundaryNorm) or boundaries is not None:
             L = [float(v) for v in norm.boundaries] if isinstance(norm, BoundaryNorm) else boundaries
@@ -295,9 +307,11 @@ class Colorbar:
     def _band_ends(self):
         """the lengths of the first and the last band of the bar, in its length (extendfrac='auto')"""
         L = self._bounds
-        if self.ax._opts.get("%swarp" % self._long()):
+        if self._measure == "steps" and L[0] <= L[-1]:
             from _graphics import _even_steps
             L = [_even_steps(L, v) for v in L]
+        elif self._measure == "norm" and getattr(self.mappable, "norm", None) is not None:
+            L = [float(self.mappable.norm(v)) for v in L]
         whole = L[-1] - L[0]
         return ((L[1] - L[0]) / whole, (L[-1] - L[-2]) / whole) if len(L) > 1 and whole else (1.0, 1.0)
 
