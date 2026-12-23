@@ -1,0 +1,27 @@
+{
+ "lib/_sage_member.py :: _maps_to :: except (TypeError, NotImplementedError, AttributeError): #0": {
+  "class": "none",
+  "owner": "membership",
+  "reason": "an operation that a ring doesn't have, or a conversion it refuses, means that the element is not in it; refuses nothing"
+ },
+ "lib/_sage_member.py :: _one :: except (AttributeError, TypeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "membership",
+  "reason": "an operation that a ring doesn't have, or a conversion it refuses, means that the element is not in it; refuses nothing"
+ },
+ "lib/_sage_member.py :: _tower_member :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "membership",
+  "reason": "an operation that a ring doesn't have, or a conversion it refuses, means that the element is not in it; refuses nothing"
+ },
+ "lib/_sage_member.py :: number_field_member :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "membership",
+  "reason": "an operation that a ring doesn't have, or a conversion it refuses, means that the element is not in it; refuses nothing"
+ },
+ "lib/_sage_member.py :: polynomial_member :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "membership",
+  "reason": "an operation that a ring doesn't have, or a conversion it refuses, means that the element is not in it; refuses nothing"
+ }
+}

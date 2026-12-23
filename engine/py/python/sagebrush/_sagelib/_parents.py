@@ -44,6 +44,8 @@ EXAMPLES::
 """
 
 import operator as _op
+from fractions import Fraction as _Fraction
+from sys import modules as _modules
 from weakref import ref as _ref
 
 __all__ = ["CoercionException", "Parent", "Element", "Map", "IdentityMorphism", "CompositeMap",
@@ -183,10 +185,164 @@ def parent_of(x):
     p = getattr(x, "parent", None)
     if p is not None and callable(p) and not isinstance(x, type):
         try:
-            return p()
+            P = p()
+            # (an element of an order of a number field counts as one of the field)
+            return x._K if T.__name__ == "NumberFieldElement" else P
         except TypeError:
             pass
     return T
+
+
+_POLYNOMIALS = (("_sage_poly", "Polynomial"), ("_sage_ff", "Polynomial_ff"), ("_sage_nfpoly", "Polynomial_nf"),
+                ("_sage_rpoly", "PolynomialInexact"), ("_sage_mpoly", "MPolynomial"), ("_sage_tower", "_TowerPolynomial"))
+_TOWER = (("_sage_tower", "_TowerPolynomial"),)
+_FRACTIONS = (("_sage_frac", "FractionFieldElement"), ("_sage_mpoly", "MFraction"))
+_SERIES = (("_sage_series", "Series"),)
+_SEVERAL = (("_sage_mpoly", "MPolynomial"), ("_sage_mpoly", "MFraction"))
+_NUMBER_FIELD = (("_sage_nf", "NumberFieldElement"),)
+_ALGEBRAIC = (("_sage_qqbar", "AlgebraicNumber"),)
+_INTERVAL = (("_sage_real", "RealIntervalElement"),)
+_BIG_FLOAT = (("_sage_real", "RealNumberMP"),)
+_POLYNOMIALS_SERIES = _POLYNOMIALS + _SERIES
+
+_KINDS = {}  # (a type, id of one of the tuples above): whether it is one of the classes
+
+
+def _is_a(x, classes):
+    """Whether x is of one of the classes (module, name; one of the tuples
+    above), a module not yet imported having no elements."""
+    T = type(x)
+    r = _KINDS.get((T, id(classes)))
+    if r is None:
+        # (a type of a module that isn't imported yet has no elements, so the answer for a type is final)
+        r = _KINDS[T, id(classes)] = any(
+            c is not None and issubclass(T, c) for c in (getattr(_modules.get(mod), name, None) for mod, name in classes))
+    return r
+
+
+def _series_value(x):
+    """x, or the constant that a series over other rings is, exactly."""
+    while _is_a(x, _SERIES) and x._prec is None and (not x._c or x._v == 0 and len(x._c) == 1):
+        x = x._c[0] if x._c else x._R._base(0)
+    return x
+
+
+def _characteristic(x):
+    """The characteristic of x's parent, 0 when it has none."""
+    return _ring_characteristic(parent_of(x))
+
+
+def _ring_characteristic(R):
+    try:
+        if not hasattr(R, "characteristic") and hasattr(R, "ring"):
+            R = R.ring()  # (a field of fractions)
+        return int(getattr(R, "characteristic", int)())
+    except (TypeError, NotImplementedError):
+        return 0
+
+
+def _is_real(x):
+    """Whether x is a real number of a limited precision (a float, an element
+    of RR, RDF or RealField(p); not an interval)."""
+    return isinstance(x, float) or _is_a(x, _BIG_FLOAT)
+
+
+def _finite(x):
+    return bool(x - x == 0)
+
+
+def _rational(x):
+    """x as an element of QQ when x is a rational number of a number field,
+    of AA or QQbar, or of the symbolic ring, else None."""
+    if _is_a(x, _NUMBER_FIELD) or _is_a(x, _ALGEBRAIC) or getattr(parent_of(x), "_symbolic_ring", False):
+        try:
+            return _parent_QQ()(x._rational_())
+        except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+            pass
+    return None
+
+
+def _layer(x):
+    """(kind, constant): what x is among the elements of rings over another
+    ring: "constant" with its value there, "other" for a polynomial, a
+    fraction or a series that is not constant, and None for a number."""
+    if type(x) is int:
+        return None, None
+    if _is_a(x, _POLYNOMIALS):
+        return ("constant", x.constant_coefficient()) if x.degree() <= 0 else ("other", None)
+    if _is_a(x, _FRACTIONS):
+        n, d = x.numerator(), x.denominator()
+        if n.degree() > 0 or d.degree() > 0:
+            return "other", None
+        n, d = n.constant_coefficient(), d.constant_coefficient()
+        if d == 1:
+            return "constant", n
+        return "constant", (_parent_QQ()(n) / d if isinstance(n, int) else n / d)
+    if _is_a(x, _SERIES):
+        if x._prec is None and (not x._c or x._v == 0 and len(x._c) == 1):
+            return "constant", x._c[0] if x._c else x._R._base(0)
+        return "other", None
+    return None, None
+
+
+def _has_embedding(K):
+    """Whether the number field K has an embedding in the complex numbers."""
+    return getattr(K, "_emb", None) is not None or getattr(K, "_cyclotomic_order", None) is not None
+
+
+def _embedded(x, real):
+    """Whether x, an element of a number field, has a value in the real
+    (real=True) or the complex numbers: its field has an embedding, and x is
+    rational or the embedding is a real one for the real numbers."""
+    K = x._K  # (x may be an element of an order)
+    if not _has_embedding(K):
+        return False
+    return not real or _rational(x) is not None or getattr(K, "_cyclotomic_order", None) is None and "I" not in str(K._emb)
+
+
+def _parent_QQ():
+    return _modules["_sage_poly"].QQ
+
+
+def _rules():
+    """lib/_sage_member.py, the rules of `x in R`, loaded at the first one
+    that needs them."""
+    global _member_rules
+    if _member_rules is None:
+        import _sage_member
+        _member_rules = _sage_member
+    return _member_rules
+
+
+_member_rules = None
+
+
+def member(R, x):
+    return _rules().member(R, x)
+
+
+def number_field_member(K, x):
+    return _rules().number_field_member(K, x)
+
+
+def value_member(R, x):
+    return _rules().value_member(R, x)
+
+
+def polynomial_member(R, x, B=None):
+    return _rules().polynomial_member(R, x, B)
+
+
+def fraction_member(F, x):
+    return _rules().fraction_member(F, x)
+
+
+def series_member(R, x):
+    return _rules().series_member(R, x)
+
+
+def matrix_member(M, x):
+    return _rules().matrix_member(M, x)
 
 
 def _in_one_parent(a, b):
@@ -222,39 +378,122 @@ def _same_value(a, b):
         raise
 
 
+def _is_vector(x):
+    """Whether x is a vector: no list of coefficients, as Sage's conversion
+    into a polynomial ring has it (list(v) is one)."""
+    for mod, name in (("_sage_matrix", "Vector"), ("_sage_ffmat", "FFVector")):
+        c = getattr(_modules.get(mod), name, None)
+        if c is not None and isinstance(x, c):
+            return True
+    return False
+
+
+class _NotOfFactorization:
+    """A list method that a factorization doesn't have."""
+
+    def __init__(self, name):
+        self._name = name
+
+    def __get__(self, F, cls=None):
+        raise AttributeError("'%s' object has no attribute '%s'" % ((cls or type(F)).__name__, self._name))
+
+
+def _remake_factorization(cls, pairs, state):
+    F = cls.__new__(cls)
+    list.extend(F, pairs)
+    F.__dict__.update(state)
+    return F
+
+
+def _arithmetic():
+    import _sage_factorization
+    return _sage_factorization
+
+
 class FactorizationOrder:
-    """Sage's comparison of two factorizations, for the classes that are
-    lists of (factor, exponent) pairs with a unit and value(): by the values,
-    then by the units, then by the lists.  What isn't such a factorization,
-    a list too, is never equal to one and has no order with one.
+    """How the factorizations (lists of (factor, exponent) pairs with a
+    unit) compare, as Sage's: equal when their units and their pairs are,
+    and only to another factorization, never to a list; ordered by their
+    values.  They don't change once made, so they can be the keys of a dict.
 
     EXAMPLES::
 
-        sage: factor(12) == factor(12), factor(12) == list(factor(12)), factor(12.0) == factor(12)
+        sage: factor(6) == factor(6), factor(6) == factor(-6), factor(6) == [(2, 1), (3, 1)]
         (True, False, False)
-        sage: factor(7) < factor(12), sorted([factor(3.0), factor(1), factor(2.5)])
-        (True, [1, 2.50000000000000, 3.00000000000000])
+        sage: factor(12) == list(factor(12)), factor(12.0) == factor(12), sorted([factor(3.0), factor(1), factor(2.5)])
+        (False, False, [1, 2.50000000000000, 3.00000000000000])
         sage: factor(12) < [(13, 1)]
         Traceback (most recent call last):
         ...
         TypeError: '<' not supported between instances of 'Factorization' and 'list'
+        sage: factor(9) < factor(10), len({factor(6), factor(6), factor(-6)})
+        (True, 2)
+        sage: R.<x> = ZZ[]; sorted([(x^2 - 1).factor(), (x - 1).factor(), (2*x).factor()])
+        [x - 1, 2 * x, (x - 1) * (x + 1)]
+        sage: K.<a> = QuadraticField(5); K.ideal(2).factor() < K.ideal(3).factor(), factor(K['x'].gen() - a) < factor(x)
+        (True, True)
+        sage: factor(12) * 2, 2 * factor(12), factor(12) * factor(2/3), factor(6) + factor(6), factor(x + 1) * (x - 1)
+        (2^3 * 3, 2^3 * 3, 2^3, 12, (x - 1) * (x + 1))
+        sage: factor(QQ['x'].gen()) < factor(GF(7)['x'].gen())
+        Traceback (most recent call last):
+        ...
+        TypeError: unsupported operand parent(s) for <: 'Univariate Polynomial Ring in x over Rational Field' and 'Univariate Polynomial Ring in x over Finite Field of size 7'
+        sage: factor(6).append((5, 1))
+        Traceback (most recent call last):
+        ...
+        AttributeError: 'Factorization' object has no attribute 'append'
     """
-    __slots__ = ()
+
+    _unit = 1
+
+    append, extend, insert, pop, remove, clear, reverse = map(
+        _NotOfFactorization, ("append", "extend", "insert", "pop", "remove", "clear", "reverse"))
+
+    def __reduce_ex__(self, protocol):
+        # (a list's copy or pickle is filled by append)
+        return _remake_factorization, (type(self), list(self), self.__dict__)
+
+    def __setitem__(self, i, v):
+        raise TypeError("'Factorization' object does not support item assignment")
+
+    def __delitem__(self, i):
+        raise AttributeError("__delitem__")
+
+    def _same(self, other):
+        # (all three must agree; the values, the most work, last)
+        return list.__eq__(self, other) and _same_value(self.unit(), other.unit()) and _same_value(self.value(), other.value())
 
     def __eq__(self, other):
-        if not issubclass(type(other), FactorizationOrder):
-            # (not NotImplemented for a list: its own comparison would answer)
-            return False if issubclass(type(other), list) else NotImplemented
-        # (all three must agree; the values, the most work, last)
-        if not list.__eq__(self, other):
-            return False
-        return _same_value(self.unit(), other.unit()) and _same_value(self.value(), other.value())
+        if hasattr(self, "unit") and hasattr(other, "unit"):
+            return self._same(other)
+        if isinstance(other, FactorizationOrder):
+            # (of ideals)
+            return self._unit == other._unit and list.__eq__(self, other)
+        return False if isinstance(other, list) else NotImplemented
 
     def __ne__(self, other):
         r = self.__eq__(other)
         return r if r is NotImplemented else not r
 
-    __hash__ = None
+    def __hash__(self):
+        # (equal factorizations have equal pairs; sort() may reorder them)
+        return hash(frozenset(self))
+
+    def __add__(self, other):
+        return _arithmetic()._add(self, other)
+
+    __radd__ = __iadd__ = __add__
+
+    def __mul__(self, other):
+        return _arithmetic()._multiply(self, other)
+
+    __rmul__ = __imul__ = __mul__
+
+    def __pow__(self, n):
+        return _arithmetic()._power(self, n)
+
+    def __invert__(self):
+        return _arithmetic()._invert(self)
 
     def _ordered(self, other, op, sign):
         if not issubclass(type(other), FactorizationOrder):
@@ -273,17 +512,24 @@ class FactorizationOrder:
         raise TypeError("'%s' not supported between instances of '%s' and '%s'" % (
             sign, type(a).__name__, type(b).__name__))
 
+    def _order(self, other, op):
+        return _arithmetic()._order(self, other, op)
+
     def __lt__(self, other):
-        return self._ordered(other, _op.lt, "<")
+        r = self._order(other, "<")
+        return NotImplemented if r is None else r < 0
 
     def __le__(self, other):
-        return self._ordered(other, _op.le, "<=")
+        r = self._order(other, "<=")
+        return NotImplemented if r is None else r <= 0
 
     def __gt__(self, other):
-        return self._ordered(other, _op.gt, ">")
+        r = self._order(other, ">")
+        return NotImplemented if r is None else r > 0
 
     def __ge__(self, other):
-        return self._ordered(other, _op.ge, ">=")
+        r = self._order(other, ">=")
+        return NotImplemented if r is None else r >= 0
 
 
 class SetPythonType:
@@ -1574,3 +1820,38 @@ def pushout(R, S):
         if not isinstance(P, Parent):
             raise NotImplementedError("pushout with %r is not available in sagebrush yet" % (P,))
     return coercion_model.pushout(R, S)
+
+
+def _complex_order(op):
+    """The comparison op of complex numbers, as Sage's: by the real part, then the imaginary part, in the
+    field where the two meet (the one of less precision)."""
+    def compare(self, o):
+        P = self.parent()
+        if not isinstance(o, (int, _Fraction)) and not _is_a(o, _ALGEBRAIC):
+            from _sage_ffmat import _num_kind, _num_pushout, _scalar_parent
+            Q = _scalar_parent(o)  # (RDF for a Python float, CDF for a complex)
+            if Q is None or _num_kind(Q) is None or _num_kind(P) is None:
+                return NotImplemented  # (no number that converts to P by itself, GF(5)(2); SR and number fields compare)
+            P = _num_pushout(P, Q)
+        a = P(self)
+        if _is_a(o, _ALGEBRAIC) and a - a == 0:
+            # (exactly: the number stands for its binary value)
+            return op(tuple(c.exact_rational() if hasattr(c, "exact_rational") else _Fraction(float(c)) for c in (a.real(), a.imag())), (o.real(), o.imag()))
+        try:
+            b = P(o)
+        except OverflowError:
+            b = P(float("inf") if o > 0 else -float("inf"))
+        return op((a.real(), a.imag()), (b.real(), b.imag()))
+    return compare
+
+
+class ComplexOrder:
+    """<, <=, > and >= of an element of CC, CDF or ComplexField(p).
+
+    EXAMPLES::
+
+        sage: CC(2) < 3, CDF(1, 2) < CDF(1, 3), ComplexField(100)(1, 1) > 1, max(CC(1), CC(3)), sorted([CC(1, 2), CC(1, 1), CC(0, 5)])
+        (True, True, True, 3.00000000000000, [5.00000000000000*I, 1.00000000000000 + 1.00000000000000*I, 1.00000000000000 + 2.00000000000000*I])
+    """
+    __slots__ = ()
+    __lt__, __le__, __gt__, __ge__ = map(_complex_order, (_op.lt, _op.le, _op.gt, _op.ge))

@@ -19,6 +19,28 @@
   "owner": "ideals/varieties",
   "row": "inv-12"
  },
+ "lib/_sage_mpoly.py :: MPolynomial._symbolic_ :: if cells * len(self._d) > _limits.finalize()[\"poly.work\"]: #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "poly.work"
+   }
+  },
+  "owner": "Sage polynomial matrices"
+ },
+ "lib/_sage_mpoly.py :: MPolynomial._symbolic_ :: import _limits #0": {
+  "class": "none",
+  "owner": "Sage polynomial matrices"
+ },
+ "lib/_sage_mpoly.py :: MPolynomial._symbolic_ :: raise NotImplementedError(\"symbolic polynomial conversion exceeds the poly.work budget\") #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "poly.work"
+   }
+  },
+  "owner": "Sage polynomial matrices"
+ },
  "lib/_sage_mpoly.py :: AffineSpace :: raise NotImplementedError(\"AffineSpace is available only for the affine plane over QQ\") #0": {
   "class": "coverage",
   "owner": "affine plane curves"
@@ -173,10 +195,6 @@
   "class": "coverage",
   "owner": "ideals/varieties",
   "reason": "The exact point solver requires rational input. Nonreal complex doubles cannot descend to QQ."
- },
- "lib/_sage_mpoly.py :: MPolynomialRing_.__contains__ :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
-  "class": "none",
-  "owner": "multivariate polynomials"
  },
  "lib/_sage_mpoly.py :: _PlaneCurve._check_plane :: raise NotImplementedError(\"curve operations require the same affine plane over QQ\") #0": {
   "class": "coverage",

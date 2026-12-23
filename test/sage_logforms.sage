@@ -187,12 +187,13 @@ for field in [complex, CC, CDF]:
     for a, b, c in permutations((I*u, QQbar(3*I), t)):
         assert len({a, b, c}) == 2
 # Ordinary algebraic comparisons bypass log certificates in both orders.
-# Sage 10.10 also gives True for the imaginary CDF pair. The rounded
-# third retains the existing CDF coercion (False in Sage 10.10).
-for a, b in [(QQbar(3*I), CDF(0, 3)), (QQbar(1/3), CDF(float(1/3)))]:
+# Sage 10.10 also gives True for the imaginary CDF pair, and False for
+# the rounded third, in both orders.
+for a, b in [(QQbar(3*I), CDF(0, 3)), (QQbar(1/4), CDF(0.25))]:
     assert a == b and b == a and not (a != b or b != a)
+for field in [complex, CC, CDF]:
+    assert not bool(QQbar(1/3) == field(float(1/3))) and not bool(field(float(1/3)) == QQbar(1/3))
 for field in [complex, CC]:
-    assert not bool(QQbar(1/3) == field(float(1/3)))
     assert not bool(QQbar(3*I) == field(0, 3)) and not bool(field(0, 3) == QQbar(3*I))
 for t in [3, int(3), Integer(3), Rational(3), QQ(3), Fraction(int(3)), AA(3), QQbar(3)]:
     triple(u, v, t)

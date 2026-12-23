@@ -22,9 +22,11 @@ is negative (_element_key).
 """
 
 from fractions import Fraction as _F
+from _parents import polynomial_member as _member
+from _parents import _is_vector
+from _parents import FactorizationOrder as _FactorizationOrder
 from functools import cmp_to_key as _cmp_to_key
 import sys as _sys
-from _parents import FactorizationOrder as _FactorizationOrder
 
 
 def _inexact_polynomial(x):
@@ -252,6 +254,9 @@ class PolynomialRing_nf_:
             if x._ring is self:
                 return x
             return Polynomial_nf(self, x._c)
+        if _is_vector(x):
+            # (the coordinates of a number of the field, as in Sage)
+            return Polynomial_nf(self, [self._base(x)])
         if isinstance(x, (list, tuple)):
             return Polynomial_nf(self, list(x))
         if isinstance(x, str):
@@ -261,9 +266,23 @@ class PolynomialRing_nf_:
             import _sage_ff
             K = self._base
             return self(_sage_ff._eval_str(x, self._name, self.gen(), K, {K._name: K.gen()}, decimals=True))
+        import _sage_ff
+        if _sage_ff._is_symbolic(x):
+            return Polynomial_nf(self, [self._base(c) for c in x._coefficients_in(self)])
         if hasattr(x, "list") and hasattr(x, "degree") and not isinstance(x, _nfe()):
             return Polynomial_nf(self, x.list())
         return Polynomial_nf(self, [x])
+
+    def __contains__(self, x):
+        """Whether x equals an element of the ring.
+
+        EXAMPLES::
+
+            sage: K.<a> = QuadraticField(2); R.<y> = K[]
+            sage: a in R, 1/2 in R, y^2 in R, QQ['z'].gen() in R, "y" in R
+            (True, True, True, False, False)
+        """
+        return _member(self, x)
 
     def is_integral_domain(self, proof=None):
         """A polynomial ring over a number field is a domain.
@@ -627,7 +646,9 @@ class Polynomial_nf:
         # (an element of another number field doesn't coerce, though K(x)
         # converts a rational one: mixed arithmetic is coercion, as Sage;
         # an element of a cyclotomic field inside R's does)
-        if isinstance(b, _sage_nf.NumberFieldElement) and b._K is not R._base and not _sage_nf._cyclo_maps(b._K, R._base):
+        if (isinstance(b, _sage_nf.NumberFieldElement) and b._K is not R._base and not _sage_nf._cyclo_maps(b._K, R._base)
+                or _sage_nf._is_quotient_element(b) or _is_vector(b) or type(b).__name__ == "Polynomial_ff"):
+            # (K(v) and K(f) convert a vector's coordinates or residue coefficients; arithmetic doesn't)
             return None
         try:
             return Polynomial_nf(R, [R._base(b)])
@@ -837,18 +858,15 @@ class Polynomial_nf:
             sage: K.<a> = NumberField(x^2 - 5)
             sage: R.<y> = K[]; (y^2 + a*y + 1)(a), (y + a)(y^2)
             (11, y^2 + a)
+            sage: (y + a)([1]), (y + a)()
+            (a + 1, y + a)
         """
-        if args:
-            # (a value given by position wins over a keyword, as Sage: f(2, x=None)
-            # is f(2) (Codex's review of #11295))
-            (x,) = args
-        elif kwds:
-            x = kwds.get(self._ring._name, self._ring.gen())
-        else:
-            (x,) = args
+        from _sage_poly import _matrix_over, _point, _polynomial_over
+        x = _point(self, args, kwds, one_value=True)
         if x is None:
             # (Sage: f(None) is f, a constant or not)
             return self
+        x = _polynomial_over(self._ring._base, _matrix_over(self._ring._base, x))
         _refuse_inexact(self, x, "call")
         if _inexact_polynomial(x):
             _sys.modules["_sage_rpoly"].refuse_value(self, x)
@@ -862,7 +880,7 @@ class Polynomial_nf:
             r = r * x + c
         return r
 
-    def subs(self, x=None, **kwds):
+    def subs(self, *args, **kwds):
         """Substitute for the variable.
 
         EXAMPLES::
@@ -872,11 +890,8 @@ class Polynomial_nf:
             sage: R.<y> = K[]; (y^2 + 1).subs(y=a), (y^2 + 1).subs(a + 1)
             (6, 2*a + 7)
         """
-        if kwds:
-            x = kwds.get(self._ring._name, x)
-        if x is None:
-            return self
-        return self(x)
+        from _sage_poly import _subs_args
+        return self(*_subs_args(self, args), **kwds)
 
     substitute = subs
 

@@ -1,0 +1,106 @@
+Full MatrixSpace of 4 by 1 dense matrices over Multivariate Polynomial Ring in x, y, z, t over Rational Field [x, y, z, t]
+[  2  -3   2 -12  33|  x]
+[  6   1  26 -16  69|  y]
+[ 10 -29 -18 -53  32|  z]
+[  2   0   8 -18  84|  t]
+Full MatrixSpace of 4 by 6 dense matrices over Multivariate Polynomial Ring in x, y, z, t over Rational Field True
+(-517/700*x + 27/100*y + 3/35*z, 79/350*x + 1/50*y - 2/35*z, -46/175*x + 1/25*y + 1/35*z, -1139/350*x + 9/50*y + 12/35*z + t)
+-1139*x + 63*y + 120*z + 350*t
+[       1        x]
+[       0 -x^2 + 1]
+[       x        1]
+[-3*x + y        0]
+ValueError
+3 -1/2 0 7 3 Rational Field
+ValueError
+TypeError
+3*x*y - 1/2*y + 7
+[  0   0   0   0   0 1/4   0   0]
+[  1   0   0   0   0   0   0   0]
+[  0   0   0   0   0   0   0 1/4]
+[  0   0   1   0   0   0   0   0]
+[  0  -1   0   0   0   1   0   0]
+[  0   0   0   0   1   0   0   0]
+[  0   0   0  -1   0   0   0   1]
+[  0   0   0   0   0   0   1   0]
+x^8 - 2*x^6 + 3/2*x^4 - 1/2*x^2 + 1/16
+[x == -1/2*sqrt(2), x == 1/2*sqrt(2)]
+2
+2
+Full MatrixSpace of 3 by 3 dense matrices over Univariate Polynomial Ring in x over Finite Field of size 5 (3, 3) True
+True
+Full MatrixSpace of 2 by 3 dense matrices over Univariate Polynomial Ring in x over Finite Field of size 5 (2, 3) True
+True
+Full MatrixSpace of 2 by 1 dense matrices over Univariate Polynomial Ring in x over Finite Field of size 5 (2, 1) True
+True
+True
+Full MatrixSpace of 3 by 1 dense matrices over Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+[(3*x^4 + x^2 + 2*x + 1)/(x^4 + 4*x^2 + 4*x + 2)]
+[          (x^4 + 4*x^2)/(x^4 + 4*x^2 + 4*x + 2)]
+[                                              0]
+True
+[              1/(u + 1) (u^2 + u + 5)/(u^2 + u)]
+[              1/(u + 1)               2/(u + 1)]
+[                      0                       0]
+(1/(u^2 + u), u/(u + 1), 0)
+(0, 1/u, 0)
+Fraction Field of Univariate Polynomial Ring in u over Finite Field of size 7
+ValueError
+ValueError
+TypeError
+Univariate Polynomial Ring in u over Finite Field of size 7 (1, 0)
+((5*u + 1)/(u^2 + 5*u), (u^2 + 6)/(u^2 + 5*u))
+TypeError
+[u, 1, 2, 3]
+[u, 1, 2, 3]
+(2, 3)
+TypeError
+(1, 2) [x, 1]
+(1, 2) (2, 1)
+[x, y] [1, y/x]
+Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field True
+[1, 0, 1/x, 0, 1, y/x]
+[1, y/x, 0, 0]
+(0, 3)
+[1, 1/u]
+True
+True
+True
+True
+ValueError
+True
+TypeError
+TypeError
+[1/u]
+(0, 3)
+(0, 4)
+[x, a] [x, a] [x, x]
+[x + 1] [x + 1] [x] [x]
+[4*u] True [1] True
+[u] [1] ValueError
+ValueError [1]
+[u, 1] (2, 1) TypeError True [0, 1, 0, 1]
+[x + y, 0, 0, x + y] [1/u, 0, 0, 1/u]
+(1/u)
+TypeError TypeError [u]
+ValueError [u]
+True True
+OverflowError 2 TypeError
+True TypeError
+False
+Full MatrixSpace of 1 by 2 sparse matrices over Univariate Polynomial Ring in u over Finite Field of size 7 True [u, 1] True
+(0, 10000000)
+1/2 [1/2, 0, 0, 1/2] 1/4
+[1, 0, 0, 1] [-1/2, 0, 0, -1/2]
+[0, 0, 0, 0, 0, 0] TypeError
+TypeError TypeError TypeError
+[0, 1, 1, 2]
+[1/2, 1/2, 1/2, 1/2] 0
+[x/y, 0, 0, x/y] [2, 0, 0, 2]
+[2/3, 0, 0, 2/3] ArithmeticError
+[2, 0, 0, 2] TypeError ValueError ValueError
+TypeError TypeError TypeError [2, 0, 0, 2]
+[1, y/x, 1, y/x] Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+[1, y/x, 1, 2] [1, y/x, 1, y/x]
+[1, y/x, 0, 0, 0, 0, 1, y/x] [1, y/x, 1, y/x] [1, y/x, 1, y/x]
+[0, 0, 5, 0, 7]

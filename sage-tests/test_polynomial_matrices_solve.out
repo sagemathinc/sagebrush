@@ -1,0 +1,163 @@
+w right (0, 1)
+w left (0, 1)
+none right ValueError
+none left ValueError
+two right (4, 1)
+two left (4, 1)
+div right (x)
+div left (x)
+square right (4*x^2 + 1, x^3)
+square left (4*x^2 + 1, x^3)
+over right ValueError
+over left ValueError
+QQ right (0, 1)
+QQ left (0, 1)
+QQ2 right (x^2, 0)
+QQ2 left (x^2, 0)
+QQ3 right ValueError
+QQ3 left ValueError
+ZZ right (2)
+ZZ left (2)
+ZZ2 right ValueError
+ZZ2 left ValueError
+XY right ValueError
+XY left ValueError
+XY2 right (y)
+XY2 left (y)
+pq right ValueError
+pq left ValueError
+pq2 right (y, y)
+pq2 left (y, y)
+frac right (x)
+frac left (x)
+extend (1/x)
+extend XY (1/x)
+Q (1/2)
+Z ValueError
+matrix [1]/[x]
+matrix QQ [1 x]/[0 1]
+1/x x=2 [3]
+1/x {x:2} [3]
+1/x x=0 ZeroDivisionError
+1/x {x:0} ZeroDivisionError
+1/x x=x + 1 [1/(x + 1)]
+1/x {x:x + 1} [1/(x + 1)]
+1/x y [1/x]
+1/x t [1/x]
+1/x {t} TypeError
+row x=2 [3 2]
+row {x:2} [3 2]
+row x=0 ZeroDivisionError
+row {x:0} ZeroDivisionError
+row x=x + 1 [1/(x + 1)     x + 1]
+row {x:x + 1} [1/(x + 1)     x + 1]
+row y [1/x   x]
+row t [1/x   x]
+row {t} TypeError
+t x=2 [      t t^2 + 1]
+t {x:2} TypeError
+t x=0 [      t t^2 + 1]
+t {x:0} TypeError
+t x=x + 1 [      t t^2 + 1]
+t {x:x + 1} TypeError
+t y [      t t^2 + 1]
+t t [2 0]
+t {t} [2 0]
+one x=2 [2]
+one {x:2} [2]
+one x=0 [0]
+one {x:0} [0]
+one x=x + 1 [x + 1]
+one {x:x + 1} [x + 1]
+one y [x]
+one t [x]
+one {t} TypeError
+vec x=2 (3, 2)
+vec {x:2} (3, 2)
+vec x=0 ZeroDivisionError
+vec {x:0} ZeroDivisionError
+vec x=x + 1 (1/(x + 1), x + 1)
+vec {x:x + 1} (1/(x + 1), x + 1)
+vec y (1/x, x)
+vec t (1/x, x)
+vec {t} TypeError
+vec t x=2 (t)
+vec t {x:2} TypeError
+vec t x=0 (t)
+vec t {x:0} TypeError
+vec t x=x + 1 (t)
+vec t {x:x + 1} TypeError
+vec t y (t)
+vec t t (2)
+vec t {t} (2)
+X [1/2   y]
+X [1/2   y]
+X [1/y   x]
+X [1/2   x]
+XY [2 y]
+XY [2 y]
+XY [y x]
+XY [2 x]
+v (2, y)
+v (2, y)
+v (y, x)
+v (2, x)
+X 0 ZeroDivisionError
+scalar (3, 1/2, 2/y, 1/x)
+scalar 0 ZeroDivisionError
+x T^2 + 2*x*T + 2*x^2 + 4 | Univariate Polynomial Ring in x over Finite Field of size 5
+t T^2 + 3*t*T + t^2 + 4 | Univariate Polynomial Ring in t over Finite Field of size 5
+U T^2 - 2*x*T + x^2 - 1 | Univariate Polynomial Ring in x over Rational Field
+Z T^2 + (-x - 2)*T + 2*x - 1 | Univariate Polynomial Ring in x over Integer Ring
+XY T^2 - 2*x*T + x^2 - y | Multivariate Polynomial Ring in x, y over Rational Field
+pq T^2 + (-x - y)*T + x*y - 1 | Multivariate Polynomial Ring in x, y over Finite Field of size 5
+3 T^3 + 2*x*T^2 + (2*x^2 + 4)*T + 3*x^2 + x | Univariate Polynomial Ring in x over Finite Field of size 5
+numbers beside polynomials over a finite ring are in the ring, and is_invertible is over the ring
+GF5[x,y] put 7 ([2 x], x + 2)
+GF5[x,y] put 7 ([1 2], x + 2)
+GF5[x,y] put -1 ([-1  x], x - 1)
+GF5[x,y] put -1 ([ 1 -1], x - 1)
+GF5[x,y] ([2 x], (2, x), [ -1 2*x], [2 1]/[x 1], True, True, [ 2  x]/[-2  x], [ -1 2*x]/[2*x x^2], [   -2 x + 1], 0)
+GF5[x,y] invertible [False, True, True, False, True, True, False]
+GF5[x] put 7 ([2 x], x + 2)
+GF5[x] put 7 ([1 2], x + 2)
+GF5[x] put -1 ([4 x], x + 4)
+GF5[x] put -1 ([1 4], x + 4)
+GF5[x] ([2 x], (2, x), [  4 2*x], [2 1]/[x 1], True, True, [2 x]/[3 x], [  4 2*x]/[2*x x^2], [    3 x + 1], 0)
+GF5[x] invertible [False, True, True, False, True, True, False]
+its fractions put 7 ([  2 1/x], (2*x + 1)/x)
+its fractions put 7 ([1 2], (2*x + 1)/x)
+its fractions put -1 ([ -1 1/x], (-x + 1)/x)
+its fractions put -1 ([ 1 -1], (-x + 1)/x)
+its fractions ([  2 1/x], (2, 1/x), [ -1 2/x], [  2   1]/[1/x   1], True, True, [  2 1/x]/[ -2 1/x], [   -1   2/x]/[  2/x 1/x^2], [       -2 (x + 1)/x], 0)
+its fractions invertible [True, True, True, False, True, True, False]
+GF25[x] put 7 ([2 x], x + 2)
+GF25[x] put 7 ([1 2], x + 2)
+GF25[x] put -1 ([4 x], x + 4)
+GF25[x] put -1 ([1 4], x + 4)
+GF25[x] ([2 x], (2, x), [  4 2*x], [2 1]/[x 1], True, True, [2 x]/[3 x], [  4 2*x]/[2*x x^2], [    3 x + 1], 0)
+GF25[x] invertible [False, True, True, False, True, True, False]
+Z/6[x] put 7 ([1 x], x + 1)
+Z/6[x] put 7 ([1 1], x + 1)
+Z/6[x] put -1 ([5 x], x + 5)
+Z/6[x] put -1 ([1 5], x + 5)
+Z/6[x] ([1 x], (1, x), [1 x], [1 0]/[x 0], False, False, [1 x]/[2 x], [  1   x]/[  x x^2], [1 x], 3*x)
+Z/6[x] invertible [False, True, False, False, False, True, False]
+QQ[x] put 7 ([7 x], x + 7)
+QQ[x] put 7 ([1 7], x + 7)
+QQ[x] put -1 ([-1  x], x - 1)
+QQ[x] put -1 ([ 1 -1], x - 1)
+QQ[x] ([7 x], (7, x), [ 49 7*x], [7 6]/[x 6], False, False, [7 x]/[8 x], [ 49 7*x]/[7*x x^2], [   13 x + 6], 15*x)
+QQ[x] invertible [False, True, True, False, True, True, False]
+K[x] put 7 ([7 x], x + 7)
+K[x] put 7 ([1 7], x + 7)
+K[x] put -1 ([-1  x], x - 1)
+K[x] put -1 ([ 1 -1], x - 1)
+K[x] ([7 x], (7, x), [ 49 7*x], [7 6]/[x 6], False, False, [7 x]/[8 x], [ 49 7*x]/[7*x x^2], [   13 x + 6], 15*x)
+K[x] invertible [False, True, True, False, True, True, False]
+QQ[x,y] put 7 ([7 x], x + 7)
+QQ[x,y] put 7 ([1 7], x + 7)
+QQ[x,y] put -1 ([-1  x], x - 1)
+QQ[x,y] put -1 ([ 1 -1], x - 1)
+QQ[x,y] ([7 x], (7, x), [ 49 7*x], [7 6]/[x 6], False, False, [7 x]/[8 x], [ 49 7*x]/[7*x x^2], [   13 x + 6], 15*x)
+QQ[x,y] invertible [False, True, True, False, True, True, False]

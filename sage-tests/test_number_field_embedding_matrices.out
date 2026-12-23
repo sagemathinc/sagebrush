@@ -1,0 +1,42 @@
+m 0 Number Field in a with defining polynomial x^3 - 2
+m 1 [ 8/15*a^2 + 4/15*a + 2/15 -4/15*a^2 - 2/15*a - 1/15] / [-4/15*a^2 - 2/15*a - 1/15  2/15*a^2 + 1/15*a + 8/15]
+m 3 2*a - 1
+m 4 Number Field in a with defining polynomial x^3 - 2
+m 5 Number Field in a with defining polynomial x^3 - 2
+m 6 Number Field in a with defining polynomial x^3 - 2
+m 7 x - a
+m 8 [a^2   a] / [  a 2*a]
+m 9 [a + 1     1] / [    1     3]
+m 0 Number Field in a with defining polynomial x^3 - 2 with a = 1.259921049894873?
+m 1 [ 8/15*a^2 + 4/15*a + 2/15 -4/15*a^2 - 2/15*a - 1/15] / [-4/15*a^2 - 2/15*a - 1/15  2/15*a^2 + 1/15*a + 8/15]
+m 3 2*a - 1
+m 4 Number Field in a with defining polynomial x^3 - 2 with a = 1.259921049894873?
+m 5 Number Field in a with defining polynomial x^3 - 2 with a = 1.259921049894873?
+m 6 Number Field in a with defining polynomial x^3 - 2 with a = 1.259921049894873?
+m 7 x - a
+m 8 [a^2   a] / [  a 2*a]
+m 9 [a + 1     1] / [    1     3]
+q 0 Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+sgn 0 sgn(I)
+sgn 1 sgn(I*sqrt(3))
+sgn 2 sgn(1/2*I*sqrt(3) - 1/2)
+sgn 4 -1
+sgn 6 TypeError
+sgn 7 TypeError
+latex 0 m
+latex 1 \frac{1}{2} m
+latex 2 \mathit{ii}
+latex 3 \sqrt{2}
+latex 4 False
+latex 5 True
+latex 6 \sqrt{12}
+latex 7 True
+sr 3 [t x]
+root 0 ValueError
+root 1 ValueError
+root 3 Number Field in c with defining polynomial x^2 - 2 with c = 1.414213562373095?
+root 4 Number Field in c with defining polynomial x^2 - 2 with c = 1.414213562373095?
+root 5 Number Field in c with defining polynomial x^2 - 2 with c = 1.414213562373095?
+root 6 Number Field in m with defining polynomial x^2 - 7 with m = 2.645751311064591?
+root 8 Number Field in c with defining polynomial x^2 - 2 with c = 1.414213562373095?
+root 9 Number Field in c with defining polynomial x^2 - 2 with c = 1.414213562373095?

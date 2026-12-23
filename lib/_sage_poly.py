@@ -8,7 +8,7 @@ import re as _re
 import _parents
 # (Sage's sage.structure.coerce_exceptions.CoercionException and
 # sage.categories.pushout.pushout, served to Sage's module paths)
-from _parents import CoercionException, pushout
+from _parents import CoercionException, member as _member, pushout, value_member as _value_member, _is_real, _is_vector, _finite
 import sys as _sys
 
 
@@ -260,13 +260,24 @@ class _Ring:
             h += 1
 
     def __contains__(self, x):
-        if type(x).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement"):
-            # (a rational element of a number field is in QQ, an integer in ZZ, as Sage)
-            return x._is_rational() and (self._field or x.is_integer())
-        try:
-            return self._field and _F(x) is not None or (not self._field and _F(x).denominator == 1)
-        except Exception:
-            return False
+        if type(x) is int:
+            return True
+        if isinstance(x, _F):
+            return self._field or x.denominator == 1 if type(x) is _F else self._field or x.denominator() == 1
+        if self._field:
+            if _is_real(x):
+                return _finite(x)  # (it is rational, whatever simple fraction QQ(x) is)
+            P = _parents.parent_of(x)
+            if not isinstance(P, type) and _parents._layer(x)[0] is None and not getattr(P, "is_exact", lambda: True)():
+                return _value_member(self, x)
+        elif type(x).__name__ in ("FiniteFieldElement", "RealIntervalElement"):
+            # (an element of the prime field is an integer's residue; an interval that is one integer)
+            if type(x).__name__ == "RealIntervalElement":
+                v = x.lower()
+                return bool(v == x.upper()) and v in self
+            import _sage_ffsub
+            return _sage_ffsub.prime_value(x) is not None
+        return _member(self, x)
 
     def is_field(self):
         """Whether the ring is a field.
@@ -883,6 +894,8 @@ class PolynomialRing_(_ParentMethods):
             if d._ring._base is self._base:
                 raise TypeError("fraction must have unit denominator")
             raise TypeError("denominator must be a unit")
+        if _is_vector(x):
+            raise TypeError("unable to convert the vector %r to %r" % (x, self))
         if isinstance(x, (list, tuple)):
             f = Polynomial(self, list(x))
             if f.parent() is not self:
@@ -895,6 +908,9 @@ class PolynomialRing_(_ParentMethods):
             import _sage_ff
             r = _sage_ff._eval_str(x, self._name, self.gen(), QQ)
             return self(r if isinstance(r, Polynomial) else self._base(r))
+        if hasattr(x, "_coefficients_in"):
+            # (a symbolic expression)
+            return Polynomial(self, [self._base(c) for c in x._coefficients_in(self)])
         if self._base is ZZ and (isinstance(x, _F) or type(x) is _sa().Rational):
             x = ZZ(x)
         return Polynomial(self, [x])
@@ -1321,6 +1337,75 @@ def _polynomial_slice_stop(f, s):
 def _polynomial_slice(f, s):
     """A prefix in the same parent, with the stop interpreted as a degree."""
     return type(f)(f.parent(), f._c[:_polynomial_slice_stop(f, s)])
+
+
+def _point(f, args, kwds, one_value=False):
+    """The value the one-variable polynomial f is called at, None when the
+    call gives its variable none: f(), f([]) and f(y=4) are f, and f([3]) is
+    f(3), as in Sage.  A value given by position wins over a keyword; with
+    one_value both together are refused, as Sage does over most fields."""
+    name = f._ring._name
+    if not args:
+        v = kwds.get(name)
+        if isinstance(v, (list, tuple, dict)):
+            raise TypeError("unable to evaluate a polynomial at %r" % (v,))
+        return v
+    if len(args) > 1:
+        raise TypeError("Wrong number of arguments")
+    v = args[0]
+    if type(v) is list or type(v) is tuple:
+        if len(v) > 1 or v and kwds.get(name) is not None:
+            raise TypeError("Wrong number of arguments")
+        v = v[0] if v else None
+    elif one_value and kwds.get(name) is not None:
+        raise TypeError("the value of %s is given twice" % name)
+    if isinstance(v, (list, tuple, dict)) and not _is_vector(v):
+        raise TypeError("unable to evaluate a polynomial at %r" % (v,))
+    return v
+
+
+def _subs_args(f, args):
+    """f.subs's positional arguments as those of a call: a dict gives the
+    value of f's variable, {x: 4}, or {0: 4} by its place, and nothing else."""
+    if len(args) > 1:
+        raise TypeError("subs() takes at most one value, or a dict")
+    if not args or not isinstance(args[0], dict):
+        return args
+    d = args[0]
+    if not d:
+        return ()
+    k = next(iter(d))
+    if len(d) == 1:
+        x = f._ring.gen()
+        if type(k) is int and k == 0 or type(k).__name__ == "Integer" and k == 0:
+            return (d[k],)
+        if hasattr(k, "parent") and not isinstance(k, type):
+            try:
+                if k == x:
+                    return (d[k],)
+            except TypeError:
+                pass
+    raise TypeError("keys do not match self's parent")
+
+
+def _matrix_over(B, x):
+    """x, or the matrix x with its entries in B when they convert there."""
+    if hasattr(x, "nrows") and hasattr(x, "change_ring"):
+        A = x.base_ring()
+        if A is not B:
+            try:
+                if B.has_coerce_map_from(A):
+                    return x.change_ring(B)
+            except (TypeError, NotImplementedError, AttributeError):
+                pass
+    return x
+
+
+def _polynomial_over(B, x):
+    """x, or the one-variable polynomial x over ZZ with its coefficients in B."""
+    if isinstance(x, Polynomial) and x._ring._base is ZZ and B is not ZZ:
+        return PolynomialRing(B, x._ring._name)(x)
+    return x
 
 
 class Polynomial:
@@ -2037,21 +2122,15 @@ class Polynomial:
             sage: f = x^2 + 1
             sage: f(3), f(1/2), f(x + 1)
             (10, 5/4, x^2 + 2*x + 2)
+            sage: f(x=3), f([3]), f(), f(y=3)
+            (10, 10, x^2 + 1, x^2 + 1)
         """
-        if args:
-            # (a value given by position wins over a keyword, as Sage: f(2, x=None)
-            # is f(2) (Codex's review of #11295))
-            (v,) = args
-        elif kwds:
-            if set(kwds) != {self._ring._name}:
-                raise TypeError("unknown variable")
-            v = kwds[self._ring._name]
-        else:
-            (v,) = args
+        v = _point(self, args, kwds)
         if v is None:
             # (Sage: f(None) is f, a constant or not)
             return self
         from _sagebrush_lib import poly
+        v = _matrix_over(self._ring._base, v)
         if _is_polynomial(v):
             ring = v._ring
             if self._ring._base is QQ and ring._base is ZZ:
@@ -2100,7 +2179,19 @@ class Polynomial:
             r = r * v + a
         return self._out(_norm(r)) if isinstance(r, (int, _F)) else r
 
-    subs = __call__
+    def subs(self, *args, **kwds):
+        """The value with the variable replaced: f.subs(x=3) and f.subs({x: 3})
+        are f(3).
+
+        EXAMPLES::
+
+            sage: R.<x> = QQ[]
+            sage: (x^2 + 1).subs(x=3), (x^2 + 1).subs({x: 3}), (x^2 + 1).subs(3), (x^2 + 1).subs(y=3)
+            (10, 10, 10, x^2 + 1)
+        """
+        return self(*_subs_args(self, args), **kwds)
+
+    substitute = subs
 
     def derivative(self, *args):
         """The derivative.
@@ -2839,6 +2930,8 @@ class PolyFactorization(_parents.FactorizationOrder, list):
         2 * (x - 1) * (x + 1)
         sage: list(F), F.unit()
         ([(2, 1), (x - 1, 1), (x + 1, 1)], 1)
+        sage: F = R(-12).factor(); F, list(F), latex(F)
+        (-1 * 2^2 * 3, [(2, 2), (3, 1)], -1 \\cdot 2^{2} \\cdot 3)
     """
 
     def __init__(self, items, unit=1, field=False, constant=None, constant_value=None, by_exponent=False):
@@ -2851,6 +2944,9 @@ class PolyFactorization(_parents.FactorizationOrder, list):
             f, e = it
             if by_exponent:
                 return e
+            if constant is not None:
+                # (an integer's prime factors, as its own factorization)
+                return f
             if isinstance(f, Polynomial):
                 return (f.degree(), e, [_F(a) for a in reversed(f._c)])
             return (0, e if polynomials else 0, [_F(f)])  # (a constant's: by the prime alone, as an integer's)

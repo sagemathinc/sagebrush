@@ -3,11 +3,11 @@ symbolic coefficients. The outer degree and coefficient parent survive
 arithmetic. Conversion, polynomial gcd and factorization can use a flat ring.
 """
 import operator
+from _parents import FactorizationOrder as _FactorizationOrder
 
 import _sage_frac as _frac
 import _sage_mpoly as _multi
 import _sage_poly as _poly
-from _parents import FactorizationOrder as _FactorizationOrder
 from _sage_rpoly import _admit
 
 

@@ -830,6 +830,76 @@
    "new": "(self, by_weight=, weight_function=, check_weight=, solver=, verbose=, use_edge_labels=, **kwds=)",
    "reason": "Sage 10.10's order of arguments, probed: minimum_outdegree_orientation(True, lambda e: 1) takes the function as the weight function, which was silently read as the solver. use_edge_labels stays as a keyword.",
    "pr": 22914
+  },
+  {
+   "name": "sage_all.Factorization.append",
+   "old": "(function)",
+   "new": "(absent)",
+   "upstream": "SageMath 10.10",
+   "reason": "Sage's factorizations have no list.append: factor(6).append raises AttributeError in Sage 10.10. They are immutable and hashable there, and are here since this change, so the inherited list method that could change one in place is gone; list(F).append still works.",
+   "pr": 22995
+  },
+  {
+   "name": "sage_all.Factorization.clear",
+   "old": "(function)",
+   "new": "(absent)",
+   "upstream": "SageMath 10.10",
+   "reason": "Sage's factorizations have no list.clear: factor(6).clear raises AttributeError in Sage 10.10. They are immutable and hashable there, and are here since this change, so the inherited list method that could change one in place is gone; list(F).clear still works.",
+   "pr": 22995
+  },
+  {
+   "name": "sage_all.Factorization.extend",
+   "old": "(function)",
+   "new": "(absent)",
+   "upstream": "SageMath 10.10",
+   "reason": "Sage's factorizations have no list.extend: factor(6).extend raises AttributeError in Sage 10.10. They are immutable and hashable there, and are here since this change, so the inherited list method that could change one in place is gone; list(F).extend still works.",
+   "pr": 22995
+  },
+  {
+   "name": "sage_all.Factorization.insert",
+   "old": "(function)",
+   "new": "(absent)",
+   "upstream": "SageMath 10.10",
+   "reason": "Sage's factorizations have no list.insert: factor(6).insert raises AttributeError in Sage 10.10. They are immutable and hashable there, and are here since this change, so the inherited list method that could change one in place is gone; list(F).insert still works.",
+   "pr": 22995
+  },
+  {
+   "name": "sage_all.Factorization.pop",
+   "old": "(function)",
+   "new": "(absent)",
+   "upstream": "SageMath 10.10",
+   "reason": "Sage's factorizations have no list.pop: factor(6).pop raises AttributeError in Sage 10.10. They are immutable and hashable there, and are here since this change, so the inherited list method that could change one in place is gone; list(F).pop still works.",
+   "pr": 22995
+  },
+  {
+   "name": "sage_all.Factorization.remove",
+   "old": "(function)",
+   "new": "(absent)",
+   "upstream": "SageMath 10.10",
+   "reason": "Sage's factorizations have no list.remove: factor(6).remove raises AttributeError in Sage 10.10. They are immutable and hashable there, and are here since this change, so the inherited list method that could change one in place is gone; list(F).remove still works.",
+   "pr": 22995
+  },
+  {
+   "name": "sage_all.Factorization.reverse",
+   "old": "(function)",
+   "new": "(absent)",
+   "upstream": "SageMath 10.10",
+   "reason": "Sage's factorizations have no list.reverse: factor(6).reverse raises AttributeError in Sage 10.10. They are immutable and hashable there, and are here since this change, so the inherited list method that could change one in place is gone; list(F).reverse still works.",
+   "pr": 22995
+  },
+  {
+   "name": "sage_all.QuadraticField",
+   "old": "(D, name=, names=, **kwds=)",
+   "new": "(D, name=, names=, embedding=, **kwds=)",
+   "reason": "Sage's own parameter embedding of QuadraticField (10.10): a value near the wanted root, or None for no embedding. The recorded signature took embedding= in **kwds and ignored it, so QuadraticField(5, embedding=None) gave the embedded field.",
+   "pr": 22995
+  },
+  {
+   "name": "sage_all.NumberField",
+   "old": "(polynomial, name=, names=, **kwds=)",
+   "new": "(polynomial, name=, names=, embedding=, **kwds=)",
+   "reason": "Sage's own parameter embedding of NumberField (10.10): a value near the wanted root, or an exact root. The recorded signature took embedding= in **kwds and ignored it, so NumberField(x^3 - 2, 'c', embedding=1.25) gave a field without an embedding.",
+   "pr": 23332
   }
  ]
 }

@@ -1,0 +1,103 @@
+Number Field in t with defining polynomial x^3 - 2
+[1 0] | Number Field in t with defining polynomial x^3 - 2
+[t 1] | Number Field in t with defining polynomial x^3 - 2
+[1 2] | Number Field in t with defining polynomial x^3 - 2
+[  1 1/2] | Number Field in t with defining polynomial x^3 - 2
+[1 2] / [3 4] | Number Field in t with defining polynomial x^3 - 2
+[0 0] | Number Field in t with defining polynomial x^3 - 2
+[  t   1] / [  2 1/2] / [  1   0] | Number Field in t with defining polynomial x^3 - 2
+[  t   1   1] / [  2 1/2   0] | Number Field in t with defining polynomial x^3 - 2
+[  1   0] / [  t   1] / [  2 1/2] | Number Field in t with defining polynomial x^3 - 2
+[  1   t   1] / [  0   2 1/2] | Number Field in t with defining polynomial x^3 - 2
+[2 0] | Number Field in t with defining polynomial x^3 - 2
+[t 1] | Number Field in t with defining polynomial x^3 - 2
+[t] / [2] | Number Field in t with defining polynomial x^3 - 2
+[1] | Number Field in t with defining polynomial x^3 - 2
+[  t   1] / [  2 1/2] / [  1   2] | Number Field in t with defining polynomial x^3 - 2
+[  t   1] / [  2 1/2] / [  1   2] | Number Field in t with defining polynomial x^3 - 2
+[  t   1 1/2] / [  2 1/2   3] | Number Field in t with defining polynomial x^3 - 2
+[1 0] / [0 1] | Number Field in t with defining polynomial x^3 - 2
+True
+[1 0] / [0 2] | Number Field in t with defining polynomial x^3 - 2
+[1] / [2] | Number Field in t with defining polynomial x^3 - 2
+(1, 0) | Number Field in t with defining polynomial x^3 - 2
+TypeError
+TypeError
+TypeError
+Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?
+[1 0] | Number Field in s with defining polynomial x^2 - 2
+[s 1] | Number Field in s with defining polynomial x^2 - 2
+[1 2] | Number Field in s with defining polynomial x^2 - 2
+[  1 1/2] | Number Field in s with defining polynomial x^2 - 2
+[1 2] / [3 4] | Number Field in s with defining polynomial x^2 - 2
+[0 0] | Number Field in s with defining polynomial x^2 - 2
+[  s   1] / [  2 1/2] / [  1   0] | Number Field in s with defining polynomial x^2 - 2
+[  s   1   1] / [  2 1/2   0] | Number Field in s with defining polynomial x^2 - 2
+[  1   0] / [  s   1] / [  2 1/2] | Number Field in s with defining polynomial x^2 - 2
+[  1   s   1] / [  0   2 1/2] | Number Field in s with defining polynomial x^2 - 2
+[2 0] | Number Field in s with defining polynomial x^2 - 2
+[s 1] | Number Field in s with defining polynomial x^2 - 2
+[s] / [2] | Number Field in s with defining polynomial x^2 - 2
+[1] | Number Field in s with defining polynomial x^2 - 2
+[  s   1] / [  2 1/2] / [  1   2] | Number Field in s with defining polynomial x^2 - 2
+[  s   1] / [  2 1/2] / [  1   2] | Number Field in s with defining polynomial x^2 - 2
+[  s   1 1/2] / [  2 1/2   3] | Number Field in s with defining polynomial x^2 - 2
+[1 0] / [0 1] | Number Field in s with defining polynomial x^2 - 2
+True
+[1 0] / [0 2] | Number Field in s with defining polynomial x^2 - 2
+[1] / [2] | Number Field in s with defining polynomial x^2 - 2
+(1, 0) | Number Field in s with defining polynomial x^2 - 2
+[sqrt(2)       1] / [      2     1/2] / [      1       2] | Symbolic Ring
+[sqrt(2)       1] / [      2     1/2] / [      y       1] | Symbolic Ring
+[sqrt(2)       1] / [      2     1/2] / [      1       2] | Symbolic Ring
+Number Field in j with defining polynomial x^2 + 1 with j = 1*I
+[1 0] | Number Field in j with defining polynomial x^2 + 1
+[j 1] | Number Field in j with defining polynomial x^2 + 1
+[1 2] | Number Field in j with defining polynomial x^2 + 1
+[  1 1/2] | Number Field in j with defining polynomial x^2 + 1
+[1 2] / [3 4] | Number Field in j with defining polynomial x^2 + 1
+[0 0] | Number Field in j with defining polynomial x^2 + 1
+[  j   1] / [  2 1/2] / [  1   0] | Number Field in j with defining polynomial x^2 + 1
+[  j   1   1] / [  2 1/2   0] | Number Field in j with defining polynomial x^2 + 1
+[  1   0] / [  j   1] / [  2 1/2] | Number Field in j with defining polynomial x^2 + 1
+[  1   j   1] / [  0   2 1/2] | Number Field in j with defining polynomial x^2 + 1
+[2 0] | Number Field in j with defining polynomial x^2 + 1
+[j 1] | Number Field in j with defining polynomial x^2 + 1
+[j] / [2] | Number Field in j with defining polynomial x^2 + 1
+[1] | Number Field in j with defining polynomial x^2 + 1
+[  j   1] / [  2 1/2] / [  1   2] | Number Field in j with defining polynomial x^2 + 1
+[  j   1] / [  2 1/2] / [  1   2] | Number Field in j with defining polynomial x^2 + 1
+[  j   1 1/2] / [  2 1/2   3] | Number Field in j with defining polynomial x^2 + 1
+[1 0] / [0 1] | Number Field in j with defining polynomial x^2 + 1
+True
+[1 0] / [0 2] | Number Field in j with defining polynomial x^2 + 1
+[1] / [2] | Number Field in j with defining polynomial x^2 + 1
+(1, 0) | Number Field in j with defining polynomial x^2 + 1
+[  I   1] / [  2 1/2] / [  1   2] | Symbolic Ring
+[  I   1] / [  2 1/2] / [  y   1] | Symbolic Ring
+[  I   1] / [  2 1/2] / [  1   2] | Symbolic Ring
+Cyclotomic Field of order 5 and degree 4
+[1 0] | Cyclotomic Field of order 5 and degree 4
+[zeta5     1] | Cyclotomic Field of order 5 and degree 4
+[1 2] | Cyclotomic Field of order 5 and degree 4
+[  1 1/2] | Cyclotomic Field of order 5 and degree 4
+[1 2] / [3 4] | Cyclotomic Field of order 5 and degree 4
+[0 0] | Cyclotomic Field of order 5 and degree 4
+[zeta5     1] / [    2   1/2] / [    1     0] | Cyclotomic Field of order 5 and degree 4
+[zeta5     1     1] / [    2   1/2     0] | Cyclotomic Field of order 5 and degree 4
+[    1     0] / [zeta5     1] / [    2   1/2] | Cyclotomic Field of order 5 and degree 4
+[    1 zeta5     1] / [    0     2   1/2] | Cyclotomic Field of order 5 and degree 4
+[2 0] | Cyclotomic Field of order 5 and degree 4
+[zeta5     1] | Cyclotomic Field of order 5 and degree 4
+[zeta5] / [    2] | Cyclotomic Field of order 5 and degree 4
+[1] | Cyclotomic Field of order 5 and degree 4
+[zeta5     1] / [    2   1/2] / [    1     2] | Cyclotomic Field of order 5 and degree 4
+[zeta5     1] / [    2   1/2] / [    1     2] | Cyclotomic Field of order 5 and degree 4
+[zeta5     1   1/2] / [    2   1/2     3] | Cyclotomic Field of order 5 and degree 4
+[1 0] / [0 1] | Cyclotomic Field of order 5 and degree 4
+True
+[1 0] / [0 2] | Cyclotomic Field of order 5 and degree 4
+[1] / [2] | Cyclotomic Field of order 5 and degree 4
+(1, 0) | Cyclotomic Field of order 5 and degree 4
+TypeError
+TypeError

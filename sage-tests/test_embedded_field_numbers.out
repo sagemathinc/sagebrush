@@ -1,0 +1,630 @@
+Real Field with 53 bits of precision(a) -> 2.23606797749979 | Real Field with 53 bits of precision
+Real Double Field(a) -> 2.23606797749979 | Real Double Field
+Complex Field with 53 bits of precision(a) -> 2.23606797749979 | Complex Field with 53 bits of precision
+Complex Double Field(a) -> 2.23606797749979 | Complex Double Field
+Real Field with 100 bits of precision(a) -> 2.2360679774997896964091736687 | Real Field with 100 bits of precision
+Complex Field with 100 bits of precision(a) -> 2.2360679774997896964091736687 | Complex Field with 100 bits of precision
+Real Field with 20 bits of precision(a) -> 2.2361 | Real Field with 20 bits of precision
+<class 'float'>(a) -> 2.23606797749979 | <class 'float'>
+<class 'complex'>(a) -> (2.23606797749979+0j) | <class 'complex'>
+Algebraic Real Field(a) -> 2.236067977499790? | Algebraic Real Field
+a.n() -> 2.23606797749979 | Real Field with 53 bits of precision
+a.n(100) -> 2.2360679774997896964091736687 | Real Field with 100 bits of precision
+n(a, digits=30) -> 2.23606797749978969640917366873 | Real Field with 103 bits of precision
++ a, 0.500000000000000 of Real Field with 53 bits of precision -> 2.73606797749979 | Real Field with 53 bits of precision
+r+ a, 0.500000000000000 of Real Field with 53 bits of precision -> 2.73606797749979 | Real Field with 53 bits of precision
+- a, 0.500000000000000 of Real Field with 53 bits of precision -> 1.73606797749979 | Real Field with 53 bits of precision
+r- a, 0.500000000000000 of Real Field with 53 bits of precision -> -1.73606797749979 | Real Field with 53 bits of precision
+* a, 0.500000000000000 of Real Field with 53 bits of precision -> 1.11803398874989 | Real Field with 53 bits of precision
+r* a, 0.500000000000000 of Real Field with 53 bits of precision -> 1.11803398874989 | Real Field with 53 bits of precision
+/ a, 0.500000000000000 of Real Field with 53 bits of precision -> 4.47213595499958 | Real Field with 53 bits of precision
+r/ a, 0.500000000000000 of Real Field with 53 bits of precision -> 0.223606797749979 | Real Field with 53 bits of precision
+== a, 0.500000000000000 of Real Field with 53 bits of precision -> False | <class 'bool'>
++ a, 0.5 of Real Double Field -> 2.73606797749979 | Real Double Field
+r+ a, 0.5 of Real Double Field -> 2.73606797749979 | Real Double Field
+- a, 0.5 of Real Double Field -> 1.7360679774997898 | Real Double Field
+r- a, 0.5 of Real Double Field -> -1.7360679774997898 | Real Double Field
+* a, 0.5 of Real Double Field -> 1.118033988749895 | Real Double Field
+r* a, 0.5 of Real Double Field -> 1.118033988749895 | Real Double Field
+/ a, 0.5 of Real Double Field -> 4.47213595499958 | Real Double Field
+r/ a, 0.5 of Real Double Field -> 0.22360679774997896 | Real Double Field
+== a, 0.5 of Real Double Field -> False | <class 'bool'>
++ a, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> 3.23606797749979 + 0.500000000000000*I | Complex Field with 53 bits of precision
+r+ a, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> 3.23606797749979 + 0.500000000000000*I | Complex Field with 53 bits of precision
+- a, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> 1.23606797749979 - 0.500000000000000*I | Complex Field with 53 bits of precision
+r- a, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> -1.23606797749979 + 0.500000000000000*I | Complex Field with 53 bits of precision
+* a, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> 2.23606797749979 + 1.11803398874989*I | Complex Field with 53 bits of precision
+r* a, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> 2.23606797749979 + 1.11803398874989*I | Complex Field with 53 bits of precision
+/ a, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> 1.78885438199983 - 0.894427190999916*I | Complex Field with 53 bits of precision
+r/ a, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> 0.447213595499958 + 0.223606797749979*I | Complex Field with 53 bits of precision
+== a, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> False | <class 'bool'>
++ a, 1.0 + 0.5*I of Complex Double Field -> 3.23606797749979 + 0.5*I | Complex Double Field
+r+ a, 1.0 + 0.5*I of Complex Double Field -> 3.23606797749979 + 0.5*I | Complex Double Field
+- a, 1.0 + 0.5*I of Complex Double Field -> 1.2360679774997898 - 0.5*I | Complex Double Field
+r- a, 1.0 + 0.5*I of Complex Double Field -> -1.2360679774997898 + 0.5*I | Complex Double Field
+* a, 1.0 + 0.5*I of Complex Double Field -> 2.23606797749979 + 1.118033988749895*I | Complex Double Field
+r* a, 1.0 + 0.5*I of Complex Double Field -> 2.23606797749979 + 1.118033988749895*I | Complex Double Field
+/ a, 1.0 + 0.5*I of Complex Double Field -> 1.7888543819998317 - 0.8944271909999159*I | Complex Double Field
+r/ a, 1.0 + 0.5*I of Complex Double Field -> 0.4472135954999579 + 0.22360679774997896*I | Complex Double Field
+== a, 1.0 + 0.5*I of Complex Double Field -> False | <class 'bool'>
++ a, 0.5 of <class 'float'> -> 2.73606797749979 | <class 'float'>
+r+ a, 0.5 of <class 'float'> -> 2.73606797749979 | <class 'float'>
+- a, 0.5 of <class 'float'> -> 1.7360679774997898 | <class 'float'>
+r- a, 0.5 of <class 'float'> -> -1.7360679774997898 | <class 'float'>
+* a, 0.5 of <class 'float'> -> 1.118033988749895 | <class 'float'>
+r* a, 0.5 of <class 'float'> -> 1.118033988749895 | <class 'float'>
+/ a, 0.5 of <class 'float'> -> 4.47213595499958 | <class 'float'>
+r/ a, 0.5 of <class 'float'> -> 0.22360679774997896 | <class 'float'>
+== a, 0.5 of <class 'float'> -> False | <class 'bool'>
++ a, 1j of <class 'complex'> -> (2.23606797749979+1j) | <class 'complex'>
+r+ a, 1j of <class 'complex'> -> (2.23606797749979+1j) | <class 'complex'>
+- a, 1j of <class 'complex'> -> (2.23606797749979-1j) | <class 'complex'>
+r- a, 1j of <class 'complex'> -> (-2.23606797749979+1j) | <class 'complex'>
+* a, 1j of <class 'complex'> -> 2.23606797749979j | <class 'complex'>
+r* a, 1j of <class 'complex'> -> 2.23606797749979j | <class 'complex'>
+/ a, 1j of <class 'complex'> -> -2.23606797749979j | <class 'complex'>
+r/ a, 1j of <class 'complex'> -> 0.4472135954999579j | <class 'complex'>
+== a, 1j of <class 'complex'> -> False | <class 'bool'>
+Real Field with 53 bits of precision(b) -> -2.23606797749979 | Real Field with 53 bits of precision
+Real Double Field(b) -> -2.23606797749979 | Real Double Field
+Complex Field with 53 bits of precision(b) -> -2.23606797749979 | Complex Field with 53 bits of precision
+Complex Double Field(b) -> -2.23606797749979 | Complex Double Field
+Real Field with 100 bits of precision(b) -> -2.2360679774997896964091736687 | Real Field with 100 bits of precision
+Complex Field with 100 bits of precision(b) -> -2.2360679774997896964091736687 | Complex Field with 100 bits of precision
+Real Field with 20 bits of precision(b) -> -2.2361 | Real Field with 20 bits of precision
+<class 'float'>(b) -> -2.23606797749979 | <class 'float'>
+<class 'complex'>(b) -> (-2.23606797749979+0j) | <class 'complex'>
+Algebraic Real Field(b) -> -2.236067977499790? | Algebraic Real Field
+b.n() -> -2.23606797749979 | Real Field with 53 bits of precision
+b.n(100) -> -2.2360679774997896964091736687 | Real Field with 100 bits of precision
+n(b, digits=30) -> -2.23606797749978969640917366873 | Real Field with 103 bits of precision
++ b, 0.500000000000000 of Real Field with 53 bits of precision -> -1.73606797749979 | Real Field with 53 bits of precision
+r+ b, 0.500000000000000 of Real Field with 53 bits of precision -> -1.73606797749979 | Real Field with 53 bits of precision
+- b, 0.500000000000000 of Real Field with 53 bits of precision -> -2.73606797749979 | Real Field with 53 bits of precision
+r- b, 0.500000000000000 of Real Field with 53 bits of precision -> 2.73606797749979 | Real Field with 53 bits of precision
+* b, 0.500000000000000 of Real Field with 53 bits of precision -> -1.11803398874989 | Real Field with 53 bits of precision
+r* b, 0.500000000000000 of Real Field with 53 bits of precision -> -1.11803398874989 | Real Field with 53 bits of precision
+/ b, 0.500000000000000 of Real Field with 53 bits of precision -> -4.47213595499958 | Real Field with 53 bits of precision
+r/ b, 0.500000000000000 of Real Field with 53 bits of precision -> -0.223606797749979 | Real Field with 53 bits of precision
+== b, 0.500000000000000 of Real Field with 53 bits of precision -> False | <class 'bool'>
++ b, 0.5 of Real Double Field -> -1.7360679774997898 | Real Double Field
+r+ b, 0.5 of Real Double Field -> -1.7360679774997898 | Real Double Field
+- b, 0.5 of Real Double Field -> -2.73606797749979 | Real Double Field
+r- b, 0.5 of Real Double Field -> 2.73606797749979 | Real Double Field
+* b, 0.5 of Real Double Field -> -1.118033988749895 | Real Double Field
+r* b, 0.5 of Real Double Field -> -1.118033988749895 | Real Double Field
+/ b, 0.5 of Real Double Field -> -4.47213595499958 | Real Double Field
+r/ b, 0.5 of Real Double Field -> -0.22360679774997896 | Real Double Field
+== b, 0.5 of Real Double Field -> False | <class 'bool'>
++ b, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> -1.23606797749979 + 0.500000000000000*I | Complex Field with 53 bits of precision
+r+ b, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> -1.23606797749979 + 0.500000000000000*I | Complex Field with 53 bits of precision
+- b, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> -3.23606797749979 - 0.500000000000000*I | Complex Field with 53 bits of precision
+r- b, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> 3.23606797749979 + 0.500000000000000*I | Complex Field with 53 bits of precision
+* b, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> -2.23606797749979 - 1.11803398874989*I | Complex Field with 53 bits of precision
+r* b, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> -2.23606797749979 - 1.11803398874989*I | Complex Field with 53 bits of precision
+/ b, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> -1.78885438199983 + 0.894427190999916*I | Complex Field with 53 bits of precision
+r/ b, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> -0.447213595499958 - 0.223606797749979*I | Complex Field with 53 bits of precision
+== b, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> False | <class 'bool'>
++ b, 1.0 + 0.5*I of Complex Double Field -> -1.2360679774997898 + 0.5*I | Complex Double Field
+r+ b, 1.0 + 0.5*I of Complex Double Field -> -1.2360679774997898 + 0.5*I | Complex Double Field
+- b, 1.0 + 0.5*I of Complex Double Field -> -3.23606797749979 - 0.5*I | Complex Double Field
+r- b, 1.0 + 0.5*I of Complex Double Field -> 3.23606797749979 + 0.5*I | Complex Double Field
+* b, 1.0 + 0.5*I of Complex Double Field -> -2.23606797749979 - 1.118033988749895*I | Complex Double Field
+r* b, 1.0 + 0.5*I of Complex Double Field -> -2.23606797749979 - 1.118033988749895*I | Complex Double Field
+/ b, 1.0 + 0.5*I of Complex Double Field -> -1.7888543819998317 + 0.8944271909999159*I | Complex Double Field
+r/ b, 1.0 + 0.5*I of Complex Double Field -> -0.4472135954999579 - 0.22360679774997896*I | Complex Double Field
+== b, 1.0 + 0.5*I of Complex Double Field -> False | <class 'bool'>
++ b, 0.5 of <class 'float'> -> -1.7360679774997898 | <class 'float'>
+r+ b, 0.5 of <class 'float'> -> -1.7360679774997898 | <class 'float'>
+- b, 0.5 of <class 'float'> -> -2.73606797749979 | <class 'float'>
+r- b, 0.5 of <class 'float'> -> 2.73606797749979 | <class 'float'>
+* b, 0.5 of <class 'float'> -> -1.118033988749895 | <class 'float'>
+r* b, 0.5 of <class 'float'> -> -1.118033988749895 | <class 'float'>
+/ b, 0.5 of <class 'float'> -> -4.47213595499958 | <class 'float'>
+r/ b, 0.5 of <class 'float'> -> -0.22360679774997896 | <class 'float'>
+== b, 0.5 of <class 'float'> -> False | <class 'bool'>
++ b, 1j of <class 'complex'> -> (-2.23606797749979+1j) | <class 'complex'>
+r+ b, 1j of <class 'complex'> -> (-2.23606797749979+1j) | <class 'complex'>
+- b, 1j of <class 'complex'> -> (-2.23606797749979-1j) | <class 'complex'>
+r- b, 1j of <class 'complex'> -> (2.23606797749979+1j) | <class 'complex'>
+* b, 1j of <class 'complex'> -> (-0-2.23606797749979j) | <class 'complex'>
+r* b, 1j of <class 'complex'> -> (-0-2.23606797749979j) | <class 'complex'>
+/ b, 1j of <class 'complex'> -> 2.23606797749979j | <class 'complex'>
+r/ b, 1j of <class 'complex'> -> (-0-0.4472135954999579j) | <class 'complex'>
+== b, 1j of <class 'complex'> -> False | <class 'bool'>
+Real Field with 53 bits of precision(j) -> TypeError
+Real Double Field(j) -> TypeError
+Complex Field with 53 bits of precision(j) -> 2.23606797749979*I | Complex Field with 53 bits of precision
+Complex Double Field(j) -> 2.23606797749979*I | Complex Double Field
+Real Field with 100 bits of precision(j) -> TypeError
+Complex Field with 100 bits of precision(j) -> 2.2360679774997896964091736687*I | Complex Field with 100 bits of precision
+Real Field with 20 bits of precision(j) -> TypeError
+<class 'float'>(j) -> TypeError
+<class 'complex'>(j) -> 2.23606797749979j | <class 'complex'>
+Algebraic Real Field(j) -> ValueError
+j.n() -> 2.23606797749979*I | Complex Field with 53 bits of precision
+j.n(100) -> 2.2360679774997896964091736687*I | Complex Field with 100 bits of precision
+n(j, digits=30) -> 2.23606797749978969640917366873*I | Complex Field with 103 bits of precision
++ j, 0.500000000000000 of Real Field with 53 bits of precision -> 0.500000000000000 + 2.23606797749979*I | Complex Field with 53 bits of precision
+r+ j, 0.500000000000000 of Real Field with 53 bits of precision -> 0.500000000000000 + 2.23606797749979*I | Complex Field with 53 bits of precision
+- j, 0.500000000000000 of Real Field with 53 bits of precision -> -0.500000000000000 + 2.23606797749979*I | Complex Field with 53 bits of precision
+r- j, 0.500000000000000 of Real Field with 53 bits of precision -> 0.500000000000000 - 2.23606797749979*I | Complex Field with 53 bits of precision
+* j, 0.500000000000000 of Real Field with 53 bits of precision -> 1.11803398874989*I | Complex Field with 53 bits of precision
+r* j, 0.500000000000000 of Real Field with 53 bits of precision -> 1.11803398874989*I | Complex Field with 53 bits of precision
+/ j, 0.500000000000000 of Real Field with 53 bits of precision -> 4.47213595499958*I | Complex Field with 53 bits of precision
+r/ j, 0.500000000000000 of Real Field with 53 bits of precision -> -0.223606797749979*I | Complex Field with 53 bits of precision
+== j, 0.500000000000000 of Real Field with 53 bits of precision -> False | <class 'bool'>
++ j, 0.5 of Real Double Field -> 0.5 + 2.23606797749979*I | Complex Double Field
+r+ j, 0.5 of Real Double Field -> 0.5 + 2.23606797749979*I | Complex Double Field
+- j, 0.5 of Real Double Field -> -0.5 + 2.23606797749979*I | Complex Double Field
+r- j, 0.5 of Real Double Field -> 0.5 - 2.23606797749979*I | Complex Double Field
+* j, 0.5 of Real Double Field -> 1.118033988749895*I | Complex Double Field
+r* j, 0.5 of Real Double Field -> 1.118033988749895*I | Complex Double Field
+/ j, 0.5 of Real Double Field -> 4.47213595499958*I | Complex Double Field
+r/ j, 0.5 of Real Double Field -> -0.22360679774997896*I | Complex Double Field
+== j, 0.5 of Real Double Field -> False | <class 'bool'>
++ j, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> 1.00000000000000 + 2.73606797749979*I | Complex Field with 53 bits of precision
+r+ j, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> 1.00000000000000 + 2.73606797749979*I | Complex Field with 53 bits of precision
+- j, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> -1.00000000000000 + 1.73606797749979*I | Complex Field with 53 bits of precision
+r- j, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> 1.00000000000000 - 1.73606797749979*I | Complex Field with 53 bits of precision
+* j, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> -1.11803398874989 + 2.23606797749979*I | Complex Field with 53 bits of precision
+r* j, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> -1.11803398874989 + 2.23606797749979*I | Complex Field with 53 bits of precision
+/ j, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> 0.894427190999916 + 1.78885438199983*I | Complex Field with 53 bits of precision
+r/ j, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> 0.223606797749979 - 0.447213595499958*I | Complex Field with 53 bits of precision
+== j, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> False | <class 'bool'>
++ j, 1.0 + 0.5*I of Complex Double Field -> 1.0 + 2.73606797749979*I | Complex Double Field
+r+ j, 1.0 + 0.5*I of Complex Double Field -> 1.0 + 2.73606797749979*I | Complex Double Field
+- j, 1.0 + 0.5*I of Complex Double Field -> -1.0 + 1.7360679774997898*I | Complex Double Field
+r- j, 1.0 + 0.5*I of Complex Double Field -> 1.0 - 1.7360679774997898*I | Complex Double Field
+* j, 1.0 + 0.5*I of Complex Double Field -> -1.118033988749895 + 2.23606797749979*I | Complex Double Field
+r* j, 1.0 + 0.5*I of Complex Double Field -> -1.118033988749895 + 2.23606797749979*I | Complex Double Field
+/ j, 1.0 + 0.5*I of Complex Double Field -> 0.8944271909999159 + 1.7888543819998317*I | Complex Double Field
+r/ j, 1.0 + 0.5*I of Complex Double Field -> 0.22360679774997896 - 0.4472135954999579*I | Complex Double Field
+== j, 1.0 + 0.5*I of Complex Double Field -> False | <class 'bool'>
++ j, 0.5 of <class 'float'> -> 0.5 + 2.23606797749979*I | Complex Double Field
+r+ j, 0.5 of <class 'float'> -> 0.5 + 2.23606797749979*I | Complex Double Field
+- j, 0.5 of <class 'float'> -> -0.5 + 2.23606797749979*I | Complex Double Field
+r- j, 0.5 of <class 'float'> -> 0.5 - 2.23606797749979*I | Complex Double Field
+* j, 0.5 of <class 'float'> -> 1.118033988749895*I | Complex Double Field
+r* j, 0.5 of <class 'float'> -> 1.118033988749895*I | Complex Double Field
+/ j, 0.5 of <class 'float'> -> 4.47213595499958*I | Complex Double Field
+r/ j, 0.5 of <class 'float'> -> -0.22360679774997896*I | Complex Double Field
+== j, 0.5 of <class 'float'> -> False | <class 'bool'>
++ j, 1j of <class 'complex'> -> 3.23606797749979j | <class 'complex'>
+r+ j, 1j of <class 'complex'> -> 3.23606797749979j | <class 'complex'>
+- j, 1j of <class 'complex'> -> 1.2360679774997898j | <class 'complex'>
+r- j, 1j of <class 'complex'> -> -1.2360679774997898j | <class 'complex'>
+* j, 1j of <class 'complex'> -> (-2.23606797749979+0j) | <class 'complex'>
+r* j, 1j of <class 'complex'> -> (-2.23606797749979+0j) | <class 'complex'>
+/ j, 1j of <class 'complex'> -> (2.23606797749979+0j) | <class 'complex'>
+r/ j, 1j of <class 'complex'> -> (0.4472135954999579+0j) | <class 'complex'>
+== j, 1j of <class 'complex'> -> False | <class 'bool'>
+Real Field with 53 bits of precision(1/2-j) -> TypeError
+Real Double Field(1/2-j) -> TypeError
+Complex Field with 53 bits of precision(1/2-j) -> 0.500000000000000 - 2.23606797749979*I | Complex Field with 53 bits of precision
+Complex Double Field(1/2-j) -> 0.5 - 2.23606797749979*I | Complex Double Field
+Real Field with 100 bits of precision(1/2-j) -> TypeError
+Complex Field with 100 bits of precision(1/2-j) -> 0.50000000000000000000000000000 - 2.2360679774997896964091736687*I | Complex Field with 100 bits of precision
+Real Field with 20 bits of precision(1/2-j) -> TypeError
+<class 'float'>(1/2-j) -> TypeError
+<class 'complex'>(1/2-j) -> (0.5-2.23606797749979j) | <class 'complex'>
+Algebraic Real Field(1/2-j) -> ValueError
+1/2-j.n() -> 0.500000000000000 - 2.23606797749979*I | Complex Field with 53 bits of precision
+1/2-j.n(100) -> 0.50000000000000000000000000000 - 2.2360679774997896964091736687*I | Complex Field with 100 bits of precision
+n(1/2-j, digits=30) -> 0.500000000000000000000000000000 - 2.23606797749978969640917366873*I | Complex Field with 103 bits of precision
++ 1/2-j, 0.500000000000000 of Real Field with 53 bits of precision -> 1.00000000000000 - 2.23606797749979*I | Complex Field with 53 bits of precision
+r+ 1/2-j, 0.500000000000000 of Real Field with 53 bits of precision -> 1.00000000000000 - 2.23606797749979*I | Complex Field with 53 bits of precision
+- 1/2-j, 0.500000000000000 of Real Field with 53 bits of precision -> -2.23606797749979*I | Complex Field with 53 bits of precision
+r- 1/2-j, 0.500000000000000 of Real Field with 53 bits of precision -> 2.23606797749979*I | Complex Field with 53 bits of precision
+* 1/2-j, 0.500000000000000 of Real Field with 53 bits of precision -> 0.250000000000000 - 1.11803398874989*I | Complex Field with 53 bits of precision
+r* 1/2-j, 0.500000000000000 of Real Field with 53 bits of precision -> 0.250000000000000 - 1.11803398874989*I | Complex Field with 53 bits of precision
+/ 1/2-j, 0.500000000000000 of Real Field with 53 bits of precision -> 1.00000000000000 - 4.47213595499958*I | Complex Field with 53 bits of precision
+r/ 1/2-j, 0.500000000000000 of Real Field with 53 bits of precision -> 0.0476190476190476 + 0.212958854999980*I | Complex Field with 53 bits of precision
+== 1/2-j, 0.500000000000000 of Real Field with 53 bits of precision -> False | <class 'bool'>
++ 1/2-j, 0.5 of Real Double Field -> 1.0 - 2.23606797749979*I | Complex Double Field
+r+ 1/2-j, 0.5 of Real Double Field -> 1.0 - 2.23606797749979*I | Complex Double Field
+- 1/2-j, 0.5 of Real Double Field -> -2.23606797749979*I | Complex Double Field
+r- 1/2-j, 0.5 of Real Double Field -> 2.23606797749979*I | Complex Double Field
+* 1/2-j, 0.5 of Real Double Field -> 0.25 - 1.118033988749895*I | Complex Double Field
+r* 1/2-j, 0.5 of Real Double Field -> 0.25 - 1.118033988749895*I | Complex Double Field
+/ 1/2-j, 0.5 of Real Double Field -> 1.0 - 4.47213595499958*I | Complex Double Field
+r/ 1/2-j, 0.5 of Real Double Field -> 0.04761904761904762 + 0.21295885499998002*I | Complex Double Field
+== 1/2-j, 0.5 of Real Double Field -> False | <class 'bool'>
++ 1/2-j, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> 1.50000000000000 - 1.73606797749979*I | Complex Field with 53 bits of precision
+r+ 1/2-j, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> 1.50000000000000 - 1.73606797749979*I | Complex Field with 53 bits of precision
+- 1/2-j, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> -0.500000000000000 - 2.73606797749979*I | Complex Field with 53 bits of precision
+r- 1/2-j, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> 0.500000000000000 + 2.73606797749979*I | Complex Field with 53 bits of precision
+* 1/2-j, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> 1.61803398874989 - 1.98606797749979*I | Complex Field with 53 bits of precision
+r* 1/2-j, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> 1.61803398874989 - 1.98606797749979*I | Complex Field with 53 bits of precision
+/ 1/2-j, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> -0.494427190999916 - 1.98885438199983*I | Complex Field with 53 bits of precision
+r/ 1/2-j, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> -0.117720759761885 + 0.473536757619007*I | Complex Field with 53 bits of precision
+== 1/2-j, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> False | <class 'bool'>
++ 1/2-j, 1.0 + 0.5*I of Complex Double Field -> 1.5 - 1.7360679774997898*I | Complex Double Field
+r+ 1/2-j, 1.0 + 0.5*I of Complex Double Field -> 1.5 - 1.7360679774997898*I | Complex Double Field
+- 1/2-j, 1.0 + 0.5*I of Complex Double Field -> -0.5 - 2.73606797749979*I | Complex Double Field
+r- 1/2-j, 1.0 + 0.5*I of Complex Double Field -> 0.5 + 2.73606797749979*I | Complex Double Field
+* 1/2-j, 1.0 + 0.5*I of Complex Double Field -> 1.618033988749895 - 1.9860679774997898*I | Complex Double Field
+r* 1/2-j, 1.0 + 0.5*I of Complex Double Field -> 1.618033988749895 - 1.9860679774997898*I | Complex Double Field
+/ 1/2-j, 1.0 + 0.5*I of Complex Double Field -> -0.49442719099991594 - 1.9888543819998319*I | Complex Double Field
+r/ 1/2-j, 1.0 + 0.5*I of Complex Double Field -> -0.11772075976188476 + 0.47353675761900765*I | Complex Double Field
+== 1/2-j, 1.0 + 0.5*I of Complex Double Field -> False | <class 'bool'>
++ 1/2-j, 0.5 of <class 'float'> -> 1.0 - 2.23606797749979*I | Complex Double Field
+r+ 1/2-j, 0.5 of <class 'float'> -> 1.0 - 2.23606797749979*I | Complex Double Field
+- 1/2-j, 0.5 of <class 'float'> -> -2.23606797749979*I | Complex Double Field
+r- 1/2-j, 0.5 of <class 'float'> -> 2.23606797749979*I | Complex Double Field
+* 1/2-j, 0.5 of <class 'float'> -> 0.25 - 1.118033988749895*I | Complex Double Field
+r* 1/2-j, 0.5 of <class 'float'> -> 0.25 - 1.118033988749895*I | Complex Double Field
+/ 1/2-j, 0.5 of <class 'float'> -> 1.0 - 4.47213595499958*I | Complex Double Field
+r/ 1/2-j, 0.5 of <class 'float'> -> 0.04761904761904762 + 0.21295885499998002*I | Complex Double Field
+== 1/2-j, 0.5 of <class 'float'> -> False | <class 'bool'>
++ 1/2-j, 1j of <class 'complex'> -> (0.5-1.2360679774997898j) | <class 'complex'>
+r+ 1/2-j, 1j of <class 'complex'> -> (0.5-1.2360679774997898j) | <class 'complex'>
+- 1/2-j, 1j of <class 'complex'> -> (0.5-3.23606797749979j) | <class 'complex'>
+r- 1/2-j, 1j of <class 'complex'> -> (-0.5+3.23606797749979j) | <class 'complex'>
+* 1/2-j, 1j of <class 'complex'> -> (2.23606797749979+0.5j) | <class 'complex'>
+r* 1/2-j, 1j of <class 'complex'> -> (2.23606797749979+0.5j) | <class 'complex'>
+/ 1/2-j, 1j of <class 'complex'> -> (-2.23606797749979-0.5j) | <class 'complex'>
+r/ 1/2-j, 1j of <class 'complex'> -> (-0.4259177099999599+0.09523809523809523j) | <class 'complex'>
+== 1/2-j, 1j of <class 'complex'> -> False | <class 'bool'>
+Real Field with 53 bits of precision(z) -> TypeError
+Real Double Field(z) -> TypeError
+Complex Field with 53 bits of precision(z) -> 0.309016994374947 + 0.951056516295154*I | Complex Field with 53 bits of precision
+Complex Double Field(z) -> 0.30901699437494745 + 0.9510565162951535*I | Complex Double Field
+Real Field with 100 bits of precision(z) -> TypeError
+Complex Field with 100 bits of precision(z) -> 0.30901699437494742410229341718 + 0.95105651629515357211643933338*I | Complex Field with 100 bits of precision
+Real Field with 20 bits of precision(z) -> TypeError
+<class 'float'>(z) -> TypeError
+<class 'complex'>(z) -> (0.30901699437494745+0.9510565162951535j) | <class 'complex'>
+Algebraic Real Field(z) -> ValueError
+z.n() -> 0.309016994374947 + 0.951056516295154*I | Complex Field with 53 bits of precision
+z.n(100) -> 0.30901699437494742410229341718 + 0.95105651629515357211643933338*I | Complex Field with 100 bits of precision
+n(z, digits=30) -> 0.309016994374947424102293417183 + 0.951056516295153572116439333379*I | Complex Field with 103 bits of precision
++ z, 0.500000000000000 of Real Field with 53 bits of precision -> 0.809016994374947 + 0.951056516295154*I | Complex Field with 53 bits of precision
+r+ z, 0.500000000000000 of Real Field with 53 bits of precision -> 0.809016994374947 + 0.951056516295154*I | Complex Field with 53 bits of precision
+- z, 0.500000000000000 of Real Field with 53 bits of precision -> -0.190983005625053 + 0.951056516295154*I | Complex Field with 53 bits of precision
+r- z, 0.500000000000000 of Real Field with 53 bits of precision -> 0.190983005625053 - 0.951056516295154*I | Complex Field with 53 bits of precision
+* z, 0.500000000000000 of Real Field with 53 bits of precision -> 0.154508497187474 + 0.475528258147577*I | Complex Field with 53 bits of precision
+r* z, 0.500000000000000 of Real Field with 53 bits of precision -> 0.154508497187474 + 0.475528258147577*I | Complex Field with 53 bits of precision
+/ z, 0.500000000000000 of Real Field with 53 bits of precision -> 0.618033988749895 + 1.90211303259031*I | Complex Field with 53 bits of precision
+r/ z, 0.500000000000000 of Real Field with 53 bits of precision -> 0.154508497187474 - 0.475528258147577*I | Complex Field with 53 bits of precision
+== z, 0.500000000000000 of Real Field with 53 bits of precision -> False | <class 'bool'>
++ z, 0.5 of Real Double Field -> 0.8090169943749475 + 0.9510565162951535*I | Complex Double Field
+r+ z, 0.5 of Real Double Field -> 0.8090169943749475 + 0.9510565162951535*I | Complex Double Field
+- z, 0.5 of Real Double Field -> -0.19098300562505255 + 0.9510565162951535*I | Complex Double Field
+r- z, 0.5 of Real Double Field -> 0.19098300562505255 - 0.9510565162951535*I | Complex Double Field
+* z, 0.5 of Real Double Field -> 0.15450849718747373 + 0.47552825814757677*I | Complex Double Field
+r* z, 0.5 of Real Double Field -> 0.15450849718747373 + 0.47552825814757677*I | Complex Double Field
+/ z, 0.5 of Real Double Field -> 0.6180339887498949 + 1.902113032590307*I | Complex Double Field
+r/ z, 0.5 of Real Double Field -> 0.15450849718747373 - 0.47552825814757677*I | Complex Double Field
+== z, 0.5 of Real Double Field -> False | <class 'bool'>
++ z, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> 1.30901699437495 + 1.45105651629515*I | Complex Field with 53 bits of precision
+r+ z, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> 1.30901699437495 + 1.45105651629515*I | Complex Field with 53 bits of precision
+- z, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> -0.690983005625053 + 0.451056516295154*I | Complex Field with 53 bits of precision
+r- z, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> 0.690983005625053 - 0.451056516295154*I | Complex Field with 53 bits of precision
+* z, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> -0.166511263772629 + 1.10556501348263*I | Complex Field with 53 bits of precision
+r* z, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> -0.166511263772629 + 1.10556501348263*I | Complex Field with 53 bits of precision
+/ z, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> 0.627636202018019 + 0.637238415286144*I | Complex Field with 53 bits of precision
+r/ z, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> 0.784545252522524 - 0.796548019107680*I | Complex Field with 53 bits of precision
+== z, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> False | <class 'bool'>
++ z, 1.0 + 0.5*I of Complex Double Field -> 1.3090169943749475 + 1.4510565162951536*I | Complex Double Field
+r+ z, 1.0 + 0.5*I of Complex Double Field -> 1.3090169943749475 + 1.4510565162951536*I | Complex Double Field
+- z, 1.0 + 0.5*I of Complex Double Field -> -0.6909830056250525 + 0.45105651629515353*I | Complex Double Field
+r- z, 1.0 + 0.5*I of Complex Double Field -> 0.6909830056250525 - 0.45105651629515353*I | Complex Double Field
+* z, 1.0 + 0.5*I of Complex Double Field -> -0.16651126377262931 + 1.1055650134826274*I | Complex Double Field
+r* z, 1.0 + 0.5*I of Complex Double Field -> -0.16651126377262931 + 1.1055650134826274*I | Complex Double Field
+/ z, 1.0 + 0.5*I of Complex Double Field -> 0.6276362020180194 + 0.6372384152861438*I | Complex Double Field
+r/ z, 1.0 + 0.5*I of Complex Double Field -> 0.7845452525225243 - 0.7965480191076798*I | Complex Double Field
+== z, 1.0 + 0.5*I of Complex Double Field -> False | <class 'bool'>
++ z, 0.5 of <class 'float'> -> 0.8090169943749475 + 0.9510565162951535*I | Complex Double Field
+r+ z, 0.5 of <class 'float'> -> 0.8090169943749475 + 0.9510565162951535*I | Complex Double Field
+- z, 0.5 of <class 'float'> -> -0.19098300562505255 + 0.9510565162951535*I | Complex Double Field
+r- z, 0.5 of <class 'float'> -> 0.19098300562505255 - 0.9510565162951535*I | Complex Double Field
+* z, 0.5 of <class 'float'> -> 0.15450849718747373 + 0.47552825814757677*I | Complex Double Field
+r* z, 0.5 of <class 'float'> -> 0.15450849718747373 + 0.47552825814757677*I | Complex Double Field
+/ z, 0.5 of <class 'float'> -> 0.6180339887498949 + 1.902113032590307*I | Complex Double Field
+r/ z, 0.5 of <class 'float'> -> 0.15450849718747373 - 0.47552825814757677*I | Complex Double Field
+== z, 0.5 of <class 'float'> -> False | <class 'bool'>
++ z, 1j of <class 'complex'> -> (0.30901699437494745+1.9510565162951536j) | <class 'complex'>
+r+ z, 1j of <class 'complex'> -> (0.30901699437494745+1.9510565162951536j) | <class 'complex'>
+- z, 1j of <class 'complex'> -> (0.30901699437494745-0.04894348370484647j) | <class 'complex'>
+r- z, 1j of <class 'complex'> -> (-0.30901699437494745+0.04894348370484647j) | <class 'complex'>
+* z, 1j of <class 'complex'> -> (-0.9510565162951535+0.30901699437494745j) | <class 'complex'>
+r* z, 1j of <class 'complex'> -> (-0.9510565162951535+0.30901699437494745j) | <class 'complex'>
+/ z, 1j of <class 'complex'> -> (0.9510565162951535-0.30901699437494745j) | <class 'complex'>
+r/ z, 1j of <class 'complex'> -> (0.9510565162951536+0.30901699437494745j) | <class 'complex'>
+== z, 1j of <class 'complex'> -> False | <class 'bool'>
+Real Field with 53 bits of precision(c) -> TypeError
+Real Double Field(c) -> TypeError
+Complex Field with 53 bits of precision(c) -> TypeError
+Complex Double Field(c) -> TypeError
+Real Field with 100 bits of precision(c) -> TypeError
+Complex Field with 100 bits of precision(c) -> TypeError
+Real Field with 20 bits of precision(c) -> TypeError
+<class 'float'>(c) -> TypeError
+<class 'complex'>(c) -> TypeError
+c.n() -> TypeError
+c.n(100) -> TypeError
+n(c, digits=30) -> TypeError
++ c, 0.500000000000000 of Real Field with 53 bits of precision -> TypeError
+r+ c, 0.500000000000000 of Real Field with 53 bits of precision -> TypeError
+- c, 0.500000000000000 of Real Field with 53 bits of precision -> TypeError
+r- c, 0.500000000000000 of Real Field with 53 bits of precision -> TypeError
+* c, 0.500000000000000 of Real Field with 53 bits of precision -> TypeError
+r* c, 0.500000000000000 of Real Field with 53 bits of precision -> TypeError
+/ c, 0.500000000000000 of Real Field with 53 bits of precision -> TypeError
+r/ c, 0.500000000000000 of Real Field with 53 bits of precision -> TypeError
+== c, 0.500000000000000 of Real Field with 53 bits of precision -> False | <class 'bool'>
++ c, 0.5 of Real Double Field -> TypeError
+r+ c, 0.5 of Real Double Field -> TypeError
+- c, 0.5 of Real Double Field -> TypeError
+r- c, 0.5 of Real Double Field -> TypeError
+* c, 0.5 of Real Double Field -> TypeError
+r* c, 0.5 of Real Double Field -> TypeError
+/ c, 0.5 of Real Double Field -> TypeError
+r/ c, 0.5 of Real Double Field -> TypeError
+== c, 0.5 of Real Double Field -> False | <class 'bool'>
++ c, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> TypeError
+r+ c, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> TypeError
+- c, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> TypeError
+r- c, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> TypeError
+* c, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> TypeError
+r* c, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> TypeError
+/ c, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> TypeError
+r/ c, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> TypeError
+== c, 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> False | <class 'bool'>
++ c, 1.0 + 0.5*I of Complex Double Field -> TypeError
+r+ c, 1.0 + 0.5*I of Complex Double Field -> TypeError
+- c, 1.0 + 0.5*I of Complex Double Field -> TypeError
+r- c, 1.0 + 0.5*I of Complex Double Field -> TypeError
+* c, 1.0 + 0.5*I of Complex Double Field -> TypeError
+r* c, 1.0 + 0.5*I of Complex Double Field -> TypeError
+/ c, 1.0 + 0.5*I of Complex Double Field -> TypeError
+r/ c, 1.0 + 0.5*I of Complex Double Field -> TypeError
+== c, 1.0 + 0.5*I of Complex Double Field -> False | <class 'bool'>
++ c, 0.5 of <class 'float'> -> TypeError
+r+ c, 0.5 of <class 'float'> -> TypeError
+- c, 0.5 of <class 'float'> -> TypeError
+r- c, 0.5 of <class 'float'> -> TypeError
+* c, 0.5 of <class 'float'> -> TypeError
+r* c, 0.5 of <class 'float'> -> TypeError
+/ c, 0.5 of <class 'float'> -> TypeError
+r/ c, 0.5 of <class 'float'> -> TypeError
+== c, 0.5 of <class 'float'> -> False | <class 'bool'>
++ c, 1j of <class 'complex'> -> TypeError
+r+ c, 1j of <class 'complex'> -> TypeError
+- c, 1j of <class 'complex'> -> TypeError
+r- c, 1j of <class 'complex'> -> TypeError
+* c, 1j of <class 'complex'> -> TypeError
+r* c, 1j of <class 'complex'> -> TypeError
+/ c, 1j of <class 'complex'> -> TypeError
+r/ c, 1j of <class 'complex'> -> TypeError
+== c, 1j of <class 'complex'> -> False | <class 'bool'>
+Real Field with 53 bits of precision(K(2)) -> 2.00000000000000 | Real Field with 53 bits of precision
+Real Double Field(K(2)) -> 2.0 | Real Double Field
+Complex Field with 53 bits of precision(K(2)) -> 2.00000000000000 | Complex Field with 53 bits of precision
+Complex Double Field(K(2)) -> 2.0 | Complex Double Field
+Real Field with 100 bits of precision(K(2)) -> 2.0000000000000000000000000000 | Real Field with 100 bits of precision
+Complex Field with 100 bits of precision(K(2)) -> 2.0000000000000000000000000000 | Complex Field with 100 bits of precision
+Real Field with 20 bits of precision(K(2)) -> 2.0000 | Real Field with 20 bits of precision
+<class 'float'>(K(2)) -> 2.0 | <class 'float'>
+<class 'complex'>(K(2)) -> (2+0j) | <class 'complex'>
+Algebraic Real Field(K(2)) -> 2 | Algebraic Real Field
+K(2).n() -> 2.00000000000000 | Real Field with 53 bits of precision
+K(2).n(100) -> 2.0000000000000000000000000000 | Real Field with 100 bits of precision
+n(K(2), digits=30) -> 2.00000000000000000000000000000 | Real Field with 103 bits of precision
++ K(2), 0.500000000000000 of Real Field with 53 bits of precision -> 2.50000000000000 | Real Field with 53 bits of precision
+r+ K(2), 0.500000000000000 of Real Field with 53 bits of precision -> 2.50000000000000 | Real Field with 53 bits of precision
+- K(2), 0.500000000000000 of Real Field with 53 bits of precision -> 1.50000000000000 | Real Field with 53 bits of precision
+r- K(2), 0.500000000000000 of Real Field with 53 bits of precision -> -1.50000000000000 | Real Field with 53 bits of precision
+* K(2), 0.500000000000000 of Real Field with 53 bits of precision -> 1.00000000000000 | Real Field with 53 bits of precision
+r* K(2), 0.500000000000000 of Real Field with 53 bits of precision -> 1.00000000000000 | Real Field with 53 bits of precision
+/ K(2), 0.500000000000000 of Real Field with 53 bits of precision -> 4.00000000000000 | Real Field with 53 bits of precision
+r/ K(2), 0.500000000000000 of Real Field with 53 bits of precision -> 0.250000000000000 | Real Field with 53 bits of precision
+== K(2), 0.500000000000000 of Real Field with 53 bits of precision -> False | <class 'bool'>
++ K(2), 0.5 of Real Double Field -> 2.5 | Real Double Field
+r+ K(2), 0.5 of Real Double Field -> 2.5 | Real Double Field
+- K(2), 0.5 of Real Double Field -> 1.5 | Real Double Field
+r- K(2), 0.5 of Real Double Field -> -1.5 | Real Double Field
+* K(2), 0.5 of Real Double Field -> 1.0 | Real Double Field
+r* K(2), 0.5 of Real Double Field -> 1.0 | Real Double Field
+/ K(2), 0.5 of Real Double Field -> 4.0 | Real Double Field
+r/ K(2), 0.5 of Real Double Field -> 0.25 | Real Double Field
+== K(2), 0.5 of Real Double Field -> False | <class 'bool'>
++ K(2), 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> 3.00000000000000 + 0.500000000000000*I | Complex Field with 53 bits of precision
+r+ K(2), 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> 3.00000000000000 + 0.500000000000000*I | Complex Field with 53 bits of precision
+- K(2), 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> 1.00000000000000 - 0.500000000000000*I | Complex Field with 53 bits of precision
+r- K(2), 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> -1.00000000000000 + 0.500000000000000*I | Complex Field with 53 bits of precision
+* K(2), 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> 2.00000000000000 + 1.00000000000000*I | Complex Field with 53 bits of precision
+r* K(2), 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> 2.00000000000000 + 1.00000000000000*I | Complex Field with 53 bits of precision
+/ K(2), 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> 1.60000000000000 - 0.800000000000000*I | Complex Field with 53 bits of precision
+r/ K(2), 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> 0.500000000000000 + 0.250000000000000*I | Complex Field with 53 bits of precision
+== K(2), 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> False | <class 'bool'>
++ K(2), 1.0 + 0.5*I of Complex Double Field -> 3.0 + 0.5*I | Complex Double Field
+r+ K(2), 1.0 + 0.5*I of Complex Double Field -> 3.0 + 0.5*I | Complex Double Field
+- K(2), 1.0 + 0.5*I of Complex Double Field -> 1.0 - 0.5*I | Complex Double Field
+r- K(2), 1.0 + 0.5*I of Complex Double Field -> -1.0 + 0.5*I | Complex Double Field
+* K(2), 1.0 + 0.5*I of Complex Double Field -> 2.0 + 1.0*I | Complex Double Field
+r* K(2), 1.0 + 0.5*I of Complex Double Field -> 2.0 + 1.0*I | Complex Double Field
+/ K(2), 1.0 + 0.5*I of Complex Double Field -> 1.5999999999999999 - 0.7999999999999999*I | Complex Double Field
+r/ K(2), 1.0 + 0.5*I of Complex Double Field -> 0.5 + 0.25*I | Complex Double Field
+== K(2), 1.0 + 0.5*I of Complex Double Field -> False | <class 'bool'>
++ K(2), 0.5 of <class 'float'> -> 2.5 | <class 'float'>
+r+ K(2), 0.5 of <class 'float'> -> 2.5 | <class 'float'>
+- K(2), 0.5 of <class 'float'> -> 1.5 | <class 'float'>
+r- K(2), 0.5 of <class 'float'> -> -1.5 | <class 'float'>
+* K(2), 0.5 of <class 'float'> -> 1.0 | <class 'float'>
+r* K(2), 0.5 of <class 'float'> -> 1.0 | <class 'float'>
+/ K(2), 0.5 of <class 'float'> -> 4.0 | <class 'float'>
+r/ K(2), 0.5 of <class 'float'> -> 0.25 | <class 'float'>
+== K(2), 0.5 of <class 'float'> -> False | <class 'bool'>
++ K(2), 1j of <class 'complex'> -> (2+1j) | <class 'complex'>
+r+ K(2), 1j of <class 'complex'> -> (2+1j) | <class 'complex'>
+- K(2), 1j of <class 'complex'> -> (2-1j) | <class 'complex'>
+r- K(2), 1j of <class 'complex'> -> (-2+1j) | <class 'complex'>
+* K(2), 1j of <class 'complex'> -> 2j | <class 'complex'>
+r* K(2), 1j of <class 'complex'> -> 2j | <class 'complex'>
+/ K(2), 1j of <class 'complex'> -> -2j | <class 'complex'>
+r/ K(2), 1j of <class 'complex'> -> 0.5j | <class 'complex'>
+== K(2), 1j of <class 'complex'> -> False | <class 'bool'>
+Real Field with 53 bits of precision(J(1/3)) -> 0.333333333333333 | Real Field with 53 bits of precision
+Real Double Field(J(1/3)) -> 0.3333333333333333 | Real Double Field
+Complex Field with 53 bits of precision(J(1/3)) -> 0.333333333333333 | Complex Field with 53 bits of precision
+Complex Double Field(J(1/3)) -> 0.3333333333333333 | Complex Double Field
+Real Field with 100 bits of precision(J(1/3)) -> 0.33333333333333333333333333333 | Real Field with 100 bits of precision
+Complex Field with 100 bits of precision(J(1/3)) -> 0.33333333333333333333333333333 | Complex Field with 100 bits of precision
+Real Field with 20 bits of precision(J(1/3)) -> 0.33333 | Real Field with 20 bits of precision
+<class 'float'>(J(1/3)) -> 0.3333333333333333 | <class 'float'>
+<class 'complex'>(J(1/3)) -> (0.3333333333333333+0j) | <class 'complex'>
+Algebraic Real Field(J(1/3)) -> 1/3 | Algebraic Real Field
+J(1/3).n() -> 0.333333333333333 | Complex Field with 53 bits of precision
+J(1/3).n(100) -> 0.33333333333333333333333333333 | Complex Field with 100 bits of precision
+n(J(1/3), digits=30) -> 0.333333333333333333333333333333 | Complex Field with 103 bits of precision
++ J(1/3), 0.500000000000000 of Real Field with 53 bits of precision -> 0.833333333333333 | Complex Field with 53 bits of precision
+r+ J(1/3), 0.500000000000000 of Real Field with 53 bits of precision -> 0.833333333333333 | Complex Field with 53 bits of precision
+- J(1/3), 0.500000000000000 of Real Field with 53 bits of precision -> -0.166666666666667 | Complex Field with 53 bits of precision
+r- J(1/3), 0.500000000000000 of Real Field with 53 bits of precision -> 0.166666666666667 | Complex Field with 53 bits of precision
+* J(1/3), 0.500000000000000 of Real Field with 53 bits of precision -> 0.166666666666667 | Complex Field with 53 bits of precision
+r* J(1/3), 0.500000000000000 of Real Field with 53 bits of precision -> 0.166666666666667 | Complex Field with 53 bits of precision
+/ J(1/3), 0.500000000000000 of Real Field with 53 bits of precision -> 0.666666666666667 | Complex Field with 53 bits of precision
+r/ J(1/3), 0.500000000000000 of Real Field with 53 bits of precision -> 1.50000000000000 | Complex Field with 53 bits of precision
+== J(1/3), 0.500000000000000 of Real Field with 53 bits of precision -> False | <class 'bool'>
++ J(1/3), 0.5 of Real Double Field -> 0.8333333333333333 | Complex Double Field
+r+ J(1/3), 0.5 of Real Double Field -> 0.8333333333333333 | Complex Double Field
+- J(1/3), 0.5 of Real Double Field -> -0.16666666666666669 | Complex Double Field
+r- J(1/3), 0.5 of Real Double Field -> 0.16666666666666669 | Complex Double Field
+* J(1/3), 0.5 of Real Double Field -> 0.16666666666666666 | Complex Double Field
+r* J(1/3), 0.5 of Real Double Field -> 0.16666666666666666 | Complex Double Field
+/ J(1/3), 0.5 of Real Double Field -> 0.6666666666666666 | Complex Double Field
+r/ J(1/3), 0.5 of Real Double Field -> 1.5 | Complex Double Field
+== J(1/3), 0.5 of Real Double Field -> False | <class 'bool'>
++ J(1/3), 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> 1.33333333333333 + 0.500000000000000*I | Complex Field with 53 bits of precision
+r+ J(1/3), 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> 1.33333333333333 + 0.500000000000000*I | Complex Field with 53 bits of precision
+- J(1/3), 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> -0.666666666666667 - 0.500000000000000*I | Complex Field with 53 bits of precision
+r- J(1/3), 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> 0.666666666666667 + 0.500000000000000*I | Complex Field with 53 bits of precision
+* J(1/3), 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> 0.333333333333333 + 0.166666666666667*I | Complex Field with 53 bits of precision
+r* J(1/3), 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> 0.333333333333333 + 0.166666666666667*I | Complex Field with 53 bits of precision
+/ J(1/3), 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> 0.266666666666667 - 0.133333333333333*I | Complex Field with 53 bits of precision
+r/ J(1/3), 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> 3.00000000000000 + 1.50000000000000*I | Complex Field with 53 bits of precision
+== J(1/3), 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> False | <class 'bool'>
++ J(1/3), 1.0 + 0.5*I of Complex Double Field -> 1.3333333333333333 + 0.5*I | Complex Double Field
+r+ J(1/3), 1.0 + 0.5*I of Complex Double Field -> 1.3333333333333333 + 0.5*I | Complex Double Field
+- J(1/3), 1.0 + 0.5*I of Complex Double Field -> -0.6666666666666667 - 0.5*I | Complex Double Field
+r- J(1/3), 1.0 + 0.5*I of Complex Double Field -> 0.6666666666666667 + 0.5*I | Complex Double Field
+* J(1/3), 1.0 + 0.5*I of Complex Double Field -> 0.3333333333333333 + 0.16666666666666666*I | Complex Double Field
+r* J(1/3), 1.0 + 0.5*I of Complex Double Field -> 0.3333333333333333 + 0.16666666666666666*I | Complex Double Field
+/ J(1/3), 1.0 + 0.5*I of Complex Double Field -> 0.2666666666666666 - 0.1333333333333333*I | Complex Double Field
+r/ J(1/3), 1.0 + 0.5*I of Complex Double Field -> 3.0 + 1.5*I | Complex Double Field
+== J(1/3), 1.0 + 0.5*I of Complex Double Field -> False | <class 'bool'>
++ J(1/3), 0.5 of <class 'float'> -> 0.8333333333333333 | Complex Double Field
+r+ J(1/3), 0.5 of <class 'float'> -> 0.8333333333333333 | Complex Double Field
+- J(1/3), 0.5 of <class 'float'> -> -0.16666666666666669 | Complex Double Field
+r- J(1/3), 0.5 of <class 'float'> -> 0.16666666666666669 | Complex Double Field
+* J(1/3), 0.5 of <class 'float'> -> 0.16666666666666666 | Complex Double Field
+r* J(1/3), 0.5 of <class 'float'> -> 0.16666666666666666 | Complex Double Field
+/ J(1/3), 0.5 of <class 'float'> -> 0.6666666666666666 | Complex Double Field
+r/ J(1/3), 0.5 of <class 'float'> -> 1.5 | Complex Double Field
+== J(1/3), 0.5 of <class 'float'> -> False | <class 'bool'>
++ J(1/3), 1j of <class 'complex'> -> (0.3333333333333333+1j) | <class 'complex'>
+r+ J(1/3), 1j of <class 'complex'> -> (0.3333333333333333+1j) | <class 'complex'>
+- J(1/3), 1j of <class 'complex'> -> (0.3333333333333333-1j) | <class 'complex'>
+r- J(1/3), 1j of <class 'complex'> -> (-0.3333333333333333+1j) | <class 'complex'>
+* J(1/3), 1j of <class 'complex'> -> 0.3333333333333333j | <class 'complex'>
+r* J(1/3), 1j of <class 'complex'> -> 0.3333333333333333j | <class 'complex'>
+/ J(1/3), 1j of <class 'complex'> -> -0.3333333333333333j | <class 'complex'>
+r/ J(1/3), 1j of <class 'complex'> -> 3j | <class 'complex'>
+== J(1/3), 1j of <class 'complex'> -> False | <class 'bool'>
+Real Field with 53 bits of precision(C(2)) -> 2.00000000000000 | Real Field with 53 bits of precision
+Real Double Field(C(2)) -> 2.0 | Real Double Field
+Complex Field with 53 bits of precision(C(2)) -> 2.00000000000000 | Complex Field with 53 bits of precision
+Complex Double Field(C(2)) -> 2.0 | Complex Double Field
+Real Field with 100 bits of precision(C(2)) -> 2.0000000000000000000000000000 | Real Field with 100 bits of precision
+Complex Field with 100 bits of precision(C(2)) -> 2.0000000000000000000000000000 | Complex Field with 100 bits of precision
+Real Field with 20 bits of precision(C(2)) -> 2.0000 | Real Field with 20 bits of precision
+<class 'float'>(C(2)) -> 2.0 | <class 'float'>
+<class 'complex'>(C(2)) -> (2+0j) | <class 'complex'>
+Algebraic Real Field(C(2)) -> 2 | Algebraic Real Field
+C(2).n() -> 2.00000000000000 | Complex Field with 53 bits of precision
+C(2).n(100) -> 2.0000000000000000000000000000 | Complex Field with 100 bits of precision
+n(C(2), digits=30) -> 2.00000000000000000000000000000 | Complex Field with 103 bits of precision
++ C(2), 0.500000000000000 of Real Field with 53 bits of precision -> 2.50000000000000 | Complex Field with 53 bits of precision
+r+ C(2), 0.500000000000000 of Real Field with 53 bits of precision -> 2.50000000000000 | Complex Field with 53 bits of precision
+- C(2), 0.500000000000000 of Real Field with 53 bits of precision -> 1.50000000000000 | Complex Field with 53 bits of precision
+r- C(2), 0.500000000000000 of Real Field with 53 bits of precision -> -1.50000000000000 | Complex Field with 53 bits of precision
+* C(2), 0.500000000000000 of Real Field with 53 bits of precision -> 1.00000000000000 | Complex Field with 53 bits of precision
+r* C(2), 0.500000000000000 of Real Field with 53 bits of precision -> 1.00000000000000 | Complex Field with 53 bits of precision
+/ C(2), 0.500000000000000 of Real Field with 53 bits of precision -> 4.00000000000000 | Complex Field with 53 bits of precision
+r/ C(2), 0.500000000000000 of Real Field with 53 bits of precision -> 0.250000000000000 | Complex Field with 53 bits of precision
+== C(2), 0.500000000000000 of Real Field with 53 bits of precision -> False | <class 'bool'>
++ C(2), 0.5 of Real Double Field -> 2.5 | Complex Double Field
+r+ C(2), 0.5 of Real Double Field -> 2.5 | Complex Double Field
+- C(2), 0.5 of Real Double Field -> 1.5 | Complex Double Field
+r- C(2), 0.5 of Real Double Field -> -1.5 | Complex Double Field
+* C(2), 0.5 of Real Double Field -> 1.0 | Complex Double Field
+r* C(2), 0.5 of Real Double Field -> 1.0 | Complex Double Field
+/ C(2), 0.5 of Real Double Field -> 4.0 | Complex Double Field
+r/ C(2), 0.5 of Real Double Field -> 0.25 | Complex Double Field
+== C(2), 0.5 of Real Double Field -> False | <class 'bool'>
++ C(2), 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> 3.00000000000000 + 0.500000000000000*I | Complex Field with 53 bits of precision
+r+ C(2), 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> 3.00000000000000 + 0.500000000000000*I | Complex Field with 53 bits of precision
+- C(2), 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> 1.00000000000000 - 0.500000000000000*I | Complex Field with 53 bits of precision
+r- C(2), 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> -1.00000000000000 + 0.500000000000000*I | Complex Field with 53 bits of precision
+* C(2), 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> 2.00000000000000 + 1.00000000000000*I | Complex Field with 53 bits of precision
+r* C(2), 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> 2.00000000000000 + 1.00000000000000*I | Complex Field with 53 bits of precision
+/ C(2), 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> 1.60000000000000 - 0.800000000000000*I | Complex Field with 53 bits of precision
+r/ C(2), 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> 0.500000000000000 + 0.250000000000000*I | Complex Field with 53 bits of precision
+== C(2), 1.00000000000000 + 0.500000000000000*I of Complex Field with 53 bits of precision -> False | <class 'bool'>
++ C(2), 1.0 + 0.5*I of Complex Double Field -> 3.0 + 0.5*I | Complex Double Field
+r+ C(2), 1.0 + 0.5*I of Complex Double Field -> 3.0 + 0.5*I | Complex Double Field
+- C(2), 1.0 + 0.5*I of Complex Double Field -> 1.0 - 0.5*I | Complex Double Field
+r- C(2), 1.0 + 0.5*I of Complex Double Field -> -1.0 + 0.5*I | Complex Double Field
+* C(2), 1.0 + 0.5*I of Complex Double Field -> 2.0 + 1.0*I | Complex Double Field
+r* C(2), 1.0 + 0.5*I of Complex Double Field -> 2.0 + 1.0*I | Complex Double Field
+/ C(2), 1.0 + 0.5*I of Complex Double Field -> 1.5999999999999999 - 0.7999999999999999*I | Complex Double Field
+r/ C(2), 1.0 + 0.5*I of Complex Double Field -> 0.5 + 0.25*I | Complex Double Field
+== C(2), 1.0 + 0.5*I of Complex Double Field -> False | <class 'bool'>
++ C(2), 0.5 of <class 'float'> -> 2.5 | Complex Double Field
+r+ C(2), 0.5 of <class 'float'> -> 2.5 | Complex Double Field
+- C(2), 0.5 of <class 'float'> -> 1.5 | Complex Double Field
+r- C(2), 0.5 of <class 'float'> -> -1.5 | Complex Double Field
+* C(2), 0.5 of <class 'float'> -> 1.0 | Complex Double Field
+r* C(2), 0.5 of <class 'float'> -> 1.0 | Complex Double Field
+/ C(2), 0.5 of <class 'float'> -> 4.0 | Complex Double Field
+r/ C(2), 0.5 of <class 'float'> -> 0.25 | Complex Double Field
+== C(2), 0.5 of <class 'float'> -> False | <class 'bool'>
++ C(2), 1j of <class 'complex'> -> (2+1j) | <class 'complex'>
+r+ C(2), 1j of <class 'complex'> -> (2+1j) | <class 'complex'>
+- C(2), 1j of <class 'complex'> -> (2-1j) | <class 'complex'>
+r- C(2), 1j of <class 'complex'> -> (-2+1j) | <class 'complex'>
+* C(2), 1j of <class 'complex'> -> 2j | <class 'complex'>
+r* C(2), 1j of <class 'complex'> -> 2j | <class 'complex'>
+/ C(2), 1j of <class 'complex'> -> -2j | <class 'complex'>
+r/ C(2), 1j of <class 'complex'> -> 0.5j | <class 'complex'>
+== C(2), 1j of <class 'complex'> -> False | <class 'bool'>
+< a 0.500000000000000 -> (False, False, True, True, True, True, False, False) | <class 'tuple'>
+< a 2.50000000000000 -> (True, True, False, False, False, False, True, True) | <class 'tuple'>
+< a -2.5 -> (False, False, True, True, True, True, False, False) | <class 'tuple'>
+< a 0.33333333333333333333333333333 -> (False, False, True, True, True, True, False, False) | <class 'tuple'>
+< a 2.0 -> (False, False, True, True, True, True, False, False) | <class 'tuple'>
+True True True True False True False
+< a/3-1 0.500000000000000 -> (True, True, False, False, False, False, True, True) | <class 'tuple'>
+< a/3-1 2.50000000000000 -> (True, True, False, False, False, False, True, True) | <class 'tuple'>
+< a/3-1 -2.5 -> (False, False, True, True, True, True, False, False) | <class 'tuple'>
+< a/3-1 0.33333333333333333333333333333 -> (True, True, False, False, False, False, True, True) | <class 'tuple'>
+< a/3-1 2.0 -> (True, True, False, False, False, False, True, True) | <class 'tuple'>
+True True True True False True False
+< b 0.500000000000000 -> (True, True, False, False, False, False, True, True) | <class 'tuple'>
+< b 2.50000000000000 -> (True, True, False, False, False, False, True, True) | <class 'tuple'>
+< b -2.5 -> (False, False, True, True, True, True, False, False) | <class 'tuple'>
+< b 0.33333333333333333333333333333 -> (True, True, False, False, False, False, True, True) | <class 'tuple'>
+< b 2.0 -> (True, True, False, False, False, False, True, True) | <class 'tuple'>
+True True True True False True False
+< K(2) 0.500000000000000 -> (False, False, True, True, True, True, False, False) | <class 'tuple'>
+< K(2) 2.50000000000000 -> (True, True, False, False, False, False, True, True) | <class 'tuple'>
+< K(2) -2.5 -> (False, False, True, True, True, True, False, False) | <class 'tuple'>
+< K(2) 0.33333333333333333333333333333 -> (False, False, True, True, True, True, False, False) | <class 'tuple'>
+< K(2) 2.0 -> (False, True, False, True, False, True, False, True) | <class 'tuple'>
+True True True True False True False
+[1, 2.20000000000000, a, 2.50000000000000] 2.50000000000000 a 2.236 3.73606797749979
+exp -> 6.07826295043685 | Real Field with 53 bits of precision
+0/a -> 0.000000000000000 | Real Field with 53 bits of precision
+a/0 -> +infinity | Real Field with 53 bits of precision

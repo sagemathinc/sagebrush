@@ -29,6 +29,21 @@
   "owner": "Sage-mode matrices (shape and exponent checks)",
   "reason": "Sage's TypeError for a matrix over a finite field (or Z/n) with one over QQ or another ring that does not coerce into it, or of incompatible shapes (Sage's parent wording); the other was taken as a scalar entry by entry, a wrong answer; refuses nothing Sage computes"
  },
+ "lib/_sage_ffmat.py :: FFMatrix._integral_exponent :: NotImplementedError: non-integral exponents not supported #0": {
+  "class": "none",
+  "owner": "ordinary error or text",
+  "reason": "Sage's own error for an exponent that is no integer, and the catch that leads to it; refuses no size"
+ },
+ "lib/_sage_ffmat.py :: FFMatrix._integral_exponent :: except (TypeError, ValueError, OverflowError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "ordinary error or text",
+  "reason": "Sage's own error for an exponent that is no integer, and the catch that leads to it; refuses no size"
+ },
+ "lib/_sage_ffmat.py :: FFMatrix._integral_exponent :: raise NotImplementedError(\"non-integral exponents not supported\") #0": {
+  "class": "none",
+  "owner": "ordinary error or text",
+  "reason": "Sage's own error for an exponent that is no integer, and the catch that leads to it; refuses no size"
+ },
  "lib/_sage_ffmat.py :: FFMatrix.det :: if self.nrows() <= _DET_DF_MAX: #0": {
   "class": "none",
   "owner": "Sage-mode matrices (numerical linear algebra)",
@@ -133,6 +148,10 @@
   "class": "coverage",
   "owner": "Sage kernel",
   "reason": "Unsupported parent or enumeration, independent of size"
+ },
+ "lib/_sage_ffmat.py :: FFMatrixSpace.random_element :: raise NotImplementedError(\"random matrices over %r are not available in sagebrush yet\" % self._base) #0": {
+  "class": "coverage",
+  "owner": "Sage polynomial matrices"
  },
  "lib/_sage_ffmat.py :: FFVector.__mul__ :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (self.parent(), _sa().parent(o))) #0": {
   "class": "none",
@@ -340,6 +359,11 @@
   "class": "2",
   "owner": "python"
  },
+ "lib/_sage_ffmat.py :: _by_inverse :: raise TypeError(\"unsupported operand parent(s) for /: '%s' and '%s'\" % (M.parent(), P)) #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a coercion TypeError, not a limit: polynomials over Zmod(n), n composite, have no fractions, as in Sage"
+ },
  "lib/_sage_ffmat.py :: _check_field_work :: lambda: NotImplementedError(\"%s exceeds the finite field work budget\" % what)) #0": {
   "class": "3",
   "disposition": {
@@ -348,6 +372,19 @@
    }
   },
   "owner": "Sage kernel"
+ },
+ "lib/_sage_ffmat.py :: _check_foreign :: raise NotImplementedError(\"a matrix over %r with polynomials of %r is not available in sagebrush yet\" % (R, x.parent())) #0": {
+  "class": "coverage",
+  "owner": "Sage polynomial matrices"
+ },
+ "lib/_sage_ffmat.py :: _echelon :: raise NotImplementedError(\"field elimination over %r is not available in sagebrush yet\" % base) #0": {
+  "class": "coverage",
+  "owner": "Sage polynomial matrices"
+ },
+ "lib/_sage_ffmat.py :: _elsewhere :: except (NotImplementedError, TypeError): #0": {
+  "class": "none",
+  "owner": "Sage compatibility",
+  "reason": "tries the coercion that the two rings may have; the answer where there is none is decided after it"
  },
  "lib/_sage_ffmat.py :: _engine_echelon_prime :: if not isinstance(base, _ff.IntegerModRing_) or not (0 < nrows <= _ENGINE_ECHELON_MAX_DIM and 0 < ncols <= _ENGINE_ECHELON_MAX_DIM): #0": {
   "class": "1+3",
@@ -384,11 +421,19 @@
   "owner": "linear algebra/runtime memory",
   "row": "inv-6"
  },
+ "lib/_sage_ffmat.py :: _meet_ring :: raise NotImplementedError(\"matrices over %r and %r are not available together in sagebrush yet\" % (R, S)) #0": {
+  "class": "coverage",
+  "owner": "Sage polynomial matrices"
+ },
  "lib/_sage_ffmat.py :: _mul_bin :: (_mul_wide_route). Else None, below the threshold without importing #0": {
   "class": "none",
   "owner": "linear algebra/runtime memory",
   "reason": "the wide product's choice of route: past n's size, the frame, the host's budget or its crossover the memory-admitted loop runs, as before the route; refuses nothing"
-  },
+ },
+ "lib/_sage_ffmat.py :: _poly_coerces :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage polynomial matrices"
+ },
  "lib/_sage_ffmat.py :: _poly_meet :: raise NotImplementedError(\"matrices over %r and %r are not available together in sagebrush yet\" % (R, S)) #0": {
   "class": "coverage",
   "owner": "Sage kernel",
