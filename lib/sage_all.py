@@ -3923,8 +3923,14 @@ def gcd(*args):
     nf = None if ints or any(_poly_like(a) for a in args) else _nf_gcd(args, listed, "gcd")
     if nf is not None:
         return nf
-    if not ints and any(_inexact(a) for a in args) and not any(_poly_like(a) for a in args):
-        from _sage_nt_more import _inexact_fold, _xgcd_inexact
+    if not ints and any(_inexact(a) or type(a).__name__ == "AlgebraicReal" for a in args) and not any(_poly_like(a) for a in args):
+        from _sage_nt_more import _inexact_field, _inexact_fold, _xgcd_inexact
+        if listed:  # (as Sage folds a list, from 0: lcm([2.5, 6]) is lcm(lcm(1, 2.5), 6) = 6.0)
+            _inexact_field(args)  # (their common field; TypeError without one)
+            r = 0
+            for a in args:
+                r = gcd(r, a)
+            return r
         return _inexact_fold(args, lambda a, b: _xgcd_inexact(a, b)[0])
     if any(_poly_like(a) for a in args):
         r = args[0]
@@ -3970,8 +3976,14 @@ def lcm(*args):
     nf = None if ints or any(_poly_like(a) for a in args) else _nf_gcd(args, listed, "lcm")
     if nf is not None:
         return nf
-    if not ints and any(_inexact(a) for a in args) and not any(_poly_like(a) for a in args):
-        from _sage_nt_more import _inexact_fold, _lcm_inexact
+    if not ints and any(_inexact(a) or type(a).__name__ == "AlgebraicReal" for a in args) and not any(_poly_like(a) for a in args):
+        from _sage_nt_more import _inexact_field, _inexact_fold, _lcm_inexact
+        if listed:  # (as Sage folds a list, from 1: lcm([2.5, 6]) is lcm(lcm(1, 2.5), 6) = 6.0)
+            _inexact_field(args)  # (their common field; TypeError without one)
+            r = 1
+            for a in args:
+                r = lcm(r, a)
+            return r
         return _inexact_fold(args, _lcm_inexact)
     if any(_poly_like(a) for a in args):
         r = args[0]
@@ -3992,8 +4004,8 @@ def lcm(*args):
             return ZZ(_math.lcm(*(int(ZZ(a)) for a in args)))
         return K(0 if any(K(a) == 0 for a in args) else 1)
     if any(isinstance(a, _Fraction) for a in args):
-        r = QQ(args[0])
-        for a in args[1:]:
+        r = QQ(1 if listed else args[0])  # (lcm([7/2]) is lcm(1, 7/2) = 7, as Sage)
+        for a in args if listed else args[1:]:
             r = QQ(r).lcm(a)
         return r
     k = next((a for a in args if hasattr(a, "_is_rational")), None)

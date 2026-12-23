@@ -12,3 +12,14 @@ for n, u in V:
     for m, v in F:
         E("lcm(%s, %s)" % (n, m), lambda: lcm(u, v)); E("gcd(%s, %s)" % (n, m), lambda: gcd(u, v))
         if (n, m) != (m, n) and (n, u) not in F: E("lcm(%s, %s)" % (m, n), lambda: lcm(v, u)); E("gcd(%s, %s)" % (m, n), lambda: gcd(v, u))
+# a list is folded from 1 (gcd: from 0): lcm([2.5, 6]) is lcm(lcm(1, 2.5), 6)
+W = [("2.5", 2.5), ("6.0", 6.0), ("6", 6), ("-4", -4), ("0", 0), ("7/2", 7/2), ("RDF 9", RDF(9)), ("RDF .5", RDF(0.5)), ("CC 6", CC(6))]
+def V2(name, f):
+    try: r = f(); print("%s | %s" % (name, CC(r)))
+    except Exception as e: print("%s | %s" % (name, type(e).__name__))
+for n, u in W:
+    V2("lcm([%s])" % n, lambda: lcm([u]))
+    for m, v in W:
+        V2("lcm([%s, %s])" % (n, m), lambda: lcm([u, v])); V2("gcd([%s, %s])" % (n, m), lambda: gcd([u, v]))
+        for k, w in W[:3]: V2("lcm([%s, %s, %s])" % (n, m, k), lambda: lcm([u, v, w]))
+print(gcd([AA(6), 4]), lcm([AA(6), 4]), gcd(AA(6), 4), lcm(4, AA(6)), gcd(AA(2).sqrt(), 4), gcd([AA(6), 7/2]), parent(gcd([AA(6), 4])))

@@ -766,8 +766,11 @@ def _inexact_field(args):
         elif type(a).__name__ == "AlgebraicNumber":
             cx = True
         elif not isinstance(a, (int, _Fraction)) and type(a).__name__ not in ("AlgebraicReal", "Expression"):
-            other = next(b for b in args if _inexact(b))
+            other = next((b for b in args if _inexact(b)), args[0])
             raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (parent(other), parent(a)))
+    if not fields:  # (elements of AA beside rational numbers: gcd(AA(6), 4) is 2)
+        import _sage_qqbar
+        return _sage_qqbar.AA
     # (a complex field before a real one of its precision: RR(6) with CDF(3) is in CDF)
     K, real = min(fields, key=lambda t: (int(t[0].precision()), t[1]))
     if cx and real:
