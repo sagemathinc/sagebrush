@@ -1871,8 +1871,48 @@ class Expression:
     def __int__(self):
         v = _py_number(self._s)
         if v is None:
-            return int(float(self))
+            from _sage_constants import _truncated
+            v = _truncated(self)
+            if v is None:
+                v = float(self)
         return int(v)
+
+    def __floor__(self):
+        return self._whole_number("floor")
+
+    def __ceil__(self):
+        return self._whole_number("ceil")
+
+    def __round__(self, ndigits=None):
+        if ndigits is not None:
+            from sage_all import RDF
+            return RDF(round(float(self), int(ndigits)))
+        return self.round()
+
+    def round(self):
+        """The nearest integer to a real constant, the even one of two.
+
+        EXAMPLES::
+
+            sage: (log(SR(243))/log(SR(3))).round(), (-sqrt(2)).round()
+            (5, -1)
+            sage: (SR(5)/2).round(), round(SR(7)/2), round(pi, 2)
+            (2, 4, 3.14)
+        """
+        return self._whole_number("round")
+
+    def _whole_number(self, which):
+        import math
+        from _sage_constants import _rounded, _whole
+        from sage_all import Integer
+        v = _py_number(self._s)
+        if self._names():
+            raise ValueError("could not convert %s to a real number" % self)
+        if not isinstance(v, (int, _Fraction, float)):
+            v = _rounded(self) if which == "round" else _whole(self, which)
+            if v is None:
+                v = float(self)
+        return Integer(round(v) if which == "round" else getattr(math, which)(v))
 
     def _integer_(self, ZZ=None):
         import sage_all as sa
@@ -2784,8 +2824,28 @@ def _real_imag(e, k):
     parts = _arc_hyp_parts(e)
     if parts is not None:
         return parts[k]
+    from _sage_constants import _real_imaginary
+    if not _has_float(e._s):
+        parts = _real_imaginary(e)
+        # (without a formula the part stays as it is, as Sage's real_part(gamma(I + 1)))
+        return parts[k] if parts is not None else _one("fun", "imag_part" if k else "real_part", e._s)
     c = complex(e)
     return _expr(c.imag if k else c.real)
+
+
+def _has_float(s):
+    return any(_call("number", v)[0] in ("f", "m", "w") for v in _leaves(s))
+
+
+def _leaves(s):
+    todo, r = [Expression(s)], []
+    while todo:
+        v = todo.pop()
+        ops = v.operands()
+        todo.extend(ops)
+        if not ops:
+            r.append(v._s)
+    return r
 
 
 def _arc_hyp_parts(e):
@@ -6005,7 +6065,7 @@ def _integer_if_constant(r, which):
     # both of its ends give the same floor (ceil), as Sage does
     from sage_all import RealIntervalField
     c = ops[0]
-    for bits in (64, 256, 1024, 4096, 16384):
+    for bits in (64, 256):
         try:
             iv = RealIntervalField(bits)(c)
         except (TypeError, ValueError, ArithmeticError, NotImplementedError):
@@ -6016,7 +6076,12 @@ def _integer_if_constant(r, which):
         a, b = (lo.floor(), hi.floor()) if which == "floor" else (lo.ceil(), hi.ceil())
         if a == b:
             return a
-    return r
+    # (within 2^-200 of an integer: floor(log(1000)/log(10)) is 3, by proof,
+    # and floor(tanh(60)) 0)
+    from sage_all import Integer
+    from _sage_constants import _whole
+    n = _whole(c, which)
+    return r if n is None else Integer(n)
 
 
 def floor(*args, **kwds):

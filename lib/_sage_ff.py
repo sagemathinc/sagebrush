@@ -715,7 +715,9 @@ def IntegerModRing(n=0, is_field=False, category=None):
     """
     if type(n) is not int:
         # (int() truncates a real number or a symbolic constant)
-        if not (n is None or isinstance(n, str) or _is_number(n)):
+        if not (n is None or isinstance(n, str) or _is_number(n) or hasattr(n, "_mpf_")):
+            raise TypeError("unable to coerce %s to an integer" % type(n))
+        if hasattr(n, "_mpf_") and int(n) != n:
             raise TypeError("unable to coerce %s to an integer" % type(n))
         n = int(n if n is None or isinstance(n, str) else _Integer(n))
     if n <= 0:
