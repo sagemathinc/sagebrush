@@ -26,7 +26,7 @@ import { inTx, req } from "./db";
 import { entriesOf } from "./sync-rewrite";
 import { jsonTextSize } from "../notebook/stores.js";
 import { genKey, genPrefix, idbStore, cursorKey } from "./sync-confirmed";
-import { RELEASE_STORES, afterReleases, metaWrite, newEpoch, epochOf, lifeMarkOf, sameLife, type LifeMark, pendingOf, stateOf, baseOf, sameAgain, putPending, release, pinPresent, pinOfCurrent, type NsState, type Pin } from "./sync-pins";
+import { RELEASE_STORES, afterReleases, metaWrite, newEpoch, epochOf, lifeMarkOf, sameLife, type LifeMark, pendingOf, stateOf, baseOf, sameAgain, again, putPending, release, pinPresent, pinOfCurrent, type NsState, type Pin } from "./sync-pins";
 import { LedgerTx, isWire, queueObsolete, cleanObsoleteStep, hubOf } from "./sync-ledger";
 import { PROTO, PROTO_KEY, OLD_SYNC_HOOK, OldSyncError, detectOldSync } from "./sync-old";
 import type { Sealed } from "./sync-seal";
@@ -303,8 +303,8 @@ export class Outbox {
         if (op) {
           const id = (o.after?.id ?? o.fid ?? o.ref)!;
           const r: OutboxRecord = { ns: this.ns, dseq, lseq: o.seq!, id, op };
-          // (the same bytes again: nothing for the server to do)
-          if (sameAgain(o)) {
+          // (the same bytes again: nothing for the server to do, unless they never went up)
+          if (sameAgain(o) && !again(stateOf(await pendingOf(tx, id), this.ns), o)) {
             await lg.scanned(o.seq!, "none", { reason: "not-synced" });
             at = o.seq!;
             continue;
@@ -520,23 +520,26 @@ export class Outbox {
           const trashTo = TRASH + "/" + jr.name;
           // (a file whose earlier write is still in the outbox (the server hadn't decided it when the rebuild began): that
           // write goes up first, so this one is made on it, not on the index's version: #22836)
-          const before = jr.kind === "file" ? ((await req(out.index("byIdent").getAll([this.ns, jr.id]))) as OutboxRecord[]).filter((r) => r.op.sha256).sort((a, b) => b.dseq - a.dseq)[0]?.op : undefined;
-          if (!live && before && !jr.trashed) {
-            if (before.path !== placed) ops.push(mk("rename", before.path, { to: placed, ...parent }));
-            if (jr.sha256 !== before.sha256) ops.push(mk("write", placed, { ...parent, ...content, base: before.sha256 }));
+          const before = jr.kind === "file" ? ((await req(out.index("byIdent").getAll([this.ns, jr.id]))) as OutboxRecord[]).filter((r) => r.op.sha256 && (r.op.op === "create" || r.op.op === "write" || r.op.op === "adopt")).sort((a, b) => b.dseq - a.dseq)[0]?.op : undefined;
+          if (!live && before) {
+            const at = jr.trashed ? before.path : placed;
+            if (before.path !== at) ops.push(mk("rename", before.path, { to: at, ...parent }));
+            if (jr.sha256 !== before.sha256) ops.push(mk("write", at, { ...(jr.trashed ? {} : parent), ...content, base: before.sha256 }));
+            if (jr.trashed) ops.push(mk("remove", at, { to: trashTo }));
           } else if (!live) {
             const at = jr.trashed ? (jr.from ?? "/" + jr.name) : placed;
             ops.push(mk(jr.kind === "folder" ? "mkdir" : "adopt", at, { ...(jr.trashed ? {} : parent), ...content }));
             if (jr.trashed) ops.push(mk("remove", at, { to: trashTo }));
           } else {
             const inTrash = !!live.trashed;
-            if (jr.trashed && !inTrash) ops.push(mk("remove", live.path!, { to: trashTo }));
-            else if (!jr.trashed && inTrash) ops.push(mk("restore", live.path!, { to: placed, ...parent }));
+            if (!jr.trashed && inTrash) ops.push(mk("restore", live.path!, { to: placed, ...parent }));
             else if (!jr.trashed && live.path!.normalize("NFC") !== placed.normalize("NFC")) ops.push(mk("rename", live.path!, { to: placed, ...parent }));
             if (jr.kind === "file" && jr.sha256 && jr.sha256 !== (before ?? live).sha256 && jr.bases?.length !== 0) {
               const base = before?.sha256 ?? (live.sha256 && jr.bases?.includes(live.sha256) ? live.sha256 : jr.bases?.at(-1));
               ops.push(mk("write", jr.trashed ? live.path! : placed, { ...parent, ...content, ...(base ? { base } : {}) }));
             }
+            // (after its write, which would bring it back out)
+            if (jr.trashed && !inTrash) ops.push(mk("remove", live.path!, { to: trashTo }));
           }
         }
         // (all of its records fit, or none of them now: the page stops, the record waits for room)

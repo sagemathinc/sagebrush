@@ -21,7 +21,7 @@ import type { SyncEntry, SyncOp } from "./sync-reduce";
 import type { OutboxRecord } from "./sync-outbox";
 import type { Pending } from "./sync-pins";
 import { pinOfCurrent, charge, liveLease } from "./sync-pins";
-import { GONE } from "./sync-pins";
+import { GONE, pendingOf, putPending, stateOf } from "./sync-pins";
 
 const keyOf = (p: string) => p.normalize("NFC");
 const nkeyOf = (p: string) => parentOf(p) + "\u0000" + nameOf(p).normalize("NFC");
@@ -135,7 +135,7 @@ async function intentsOf(tx: IDBTransaction, ns: string, scanned: number | undef
   const own = out.length > 0 || !!st?.held || !!st?.successor || !!unscanned, any = own || !!journal;
   // (`content`: its bytes here stay until they are decided; a journal's file that wasn't edited here (#22836) takes the
   // confirmed ones)
-  return { out: out.sort((a, b) => a.dseq - b.dseq), journal, unscanned, any, content: own || (!!journal && journal.bases?.length !== 0) };
+  return { out: out.sort((a, b) => a.dseq - b.dseq), journal, unscanned, any, content: own || (!!journal && journal.bases?.length !== 0), unsent: st?.unsent?.sha256 };
 }
 
 export type ViewContext = {
@@ -261,9 +261,9 @@ export async function viewer(c: ViewContext) {
   };
 
   /** The view of `id`: its confirmed state, or (with local intents) its placement with them reduced on top. */
-  const viewOf = async (id: string, local: Entry | undefined): Promise<{ v: View; intent: boolean; content: boolean }> => {
+  const viewOf = async (id: string, local: Entry | undefined): Promise<{ v: View; intent: boolean; content: boolean; unsent?: string }> => {
     const mine = await intents(tx, ns, scanned, id, journalNs, pre, c.replacedBelow);
-    if (!mine.any) return { v: await confirmedOf(id), intent: false, content: false };
+    if (!mine.any) return { v: await confirmedOf(id), intent: false, content: false, unsent: mine.unsent };
     const content = mine.content;
     // (its folders' intents first, top-down, then its own: a folder made or moved here and not yet confirmed is
     // where its entries go; each by key, at most the workspace's depth)
@@ -290,7 +290,7 @@ export async function viewer(c: ViewContext) {
       return { v: { kind: "none" }, intent: true, content };
     }
     const e = await entryIn(base, store, id);
-    if (e) return { v: { kind: "entry", e }, intent: true, content };
+    if (e) return { v: { kind: "entry", e }, intent: true, content, unsent: mine.unsent };
     return { v: (await store.gone(id)) !== undefined ? { kind: "gone" } : { kind: "none" }, intent: true, content };
   };
 
@@ -307,7 +307,7 @@ export type ViewOf = Awaited<ReturnType<Viewer["viewOf"]>>;
 export async function applyView(c: ViewContext, ids: Iterable<string>): Promise<{ ops: Op[]; gone: Entry[]; listed: [string, ListedWhy][]; renamed: SyncRenamed[] }> {
   const { w, tx, ns, st, meta, ev, guard, breathe, now, ops, gone, listed, entryOf, folders, folderAt, viewOf } = await viewer(c);
   // ---- the views, computed before anything changes
-  type Item = { id: string; e?: Entry; v: View; intent: boolean; content: boolean };
+  type Item = { id: string; e?: Entry; v: View; intent: boolean; content: boolean; unsent?: string };
   const items = new Map<string, Item>();
   for (const id of ids) {
     if (items.has(id) || c.large?.deferred?.(id)) continue;
@@ -510,6 +510,12 @@ export async function applyView(c: ViewContext, ids: Iterable<string>): Promise<
   const lease = await liveLease(meta);
   const rest = [...items.values()].sort((a, b) => depth(b.e?.path ?? "/") - depth(a.e?.path ?? "/"));
   for (const it of rest) {
+    // (#22836: a write that never went up, refused here, whose bytes the server has all the same: what is made from them
+    // is made from the server's version)
+    if (it.unsent && !it.content && it.v.kind === "entry" && it.v.e.sha256 === it.unsent) {
+      const p = await pendingOf(tx, it.id), { unsent: _u, ...state } = stateOf(p, ns);
+      putPending(tx, p, ns, state, (await req(meta.get(`sync:${ns}:scanned`))) as number | undefined);
+    }
     if (!it.e || (it.intent && (it.content || it.v.kind !== "entry")) || deferred.has(it.id)) continue;
     // (by identity: a moved or carried one's path has changed; one not moved is as read)
     const cur = moved.has(it.id) ? await ev.byIdent(it.id) : it.e;

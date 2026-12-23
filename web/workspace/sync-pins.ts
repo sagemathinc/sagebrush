@@ -178,17 +178,30 @@ export function putPending(tx: IDBTransaction, p: Pending, ns: string, s: NsStat
   else ps.put({ id: p.id, ...(p.latest ? { latest: p.latest } : {}), ...(Object.keys(byNs).length ? { byNs } : {}) });
 }
 
+/** The hash of file `fid`'s newest write that never went up (NsState.unsent) in the namespace in use, if any. */
+export const unsentOf = (db: IDBDatabase, fid: string): Promise<string | undefined> => inTx(db, ["meta", "pending"], "readonly", async (tx) => {
+  const l = await liveLease(tx.objectStore("meta"));
+  return l && stateOf(await pendingOf(tx, fid), l.ns).unsent?.sha256;
+});
+/** Whether op `o`, of the bytes its file already had, sends them all the same: they never went up (refused). */
+export const again = (st: NsState | undefined, o: { sha256?: string }) => st?.unsent !== undefined && st.unsent.sha256 === o.sha256;
+
 /** The op `rec` (just added, its seq known) noted as its identity's latest, in its change's transaction, and,
  * for a data file's new bytes (`pin`), those bytes pinned, tagged with the epoch.  Nothing if sync is off. */
 export async function noteChange(tx: IDBTransaction, rec: Op, pin: boolean) {
   const meta = tx.objectStore("meta");
   // (a change applied from the server is no local intent: nothing pending, nothing pinned (C3))
   // (nor is a write of the same bytes: a server's version coming down before the scan is shown, not held back by it)
-  if (rec.origin === "server" || sameAgain(rec) || !(await syncOn(meta))) return;
+  const lease = rec.origin === "server" ? undefined : await liveLease(meta);
+  if (!lease) return;
   const id = rec.after?.id ?? rec.fid ?? rec.ref;
   if (!id) return;
   const ps = tx.objectStore("pending");
   const cur = ((await req(ps.get(id))) as Pending | undefined) ?? { id };
+  if (sameAgain(rec)) {
+    if (!again(cur.byNs?.[lease.ns], rec)) return;
+    pin = !(await pinOfCurrent(tx, rec.fid!, rec.sha256));
+  }
   const movedAt = PLACING.has(rec.op) ? rec.seq! : cur.latest?.movedAt;
   ps.put({ ...cur, latest: { seq: rec.seq!, by: rec.by, after: rec.after, ...(movedAt !== undefined ? { movedAt } : {}) } });
   if (pin && rec.sha256 && rec.size !== undefined && rec.fid) await pinPresent(tx, id, rec.seq!, rec.path, rec.sha256, rec.size, rec.fid);

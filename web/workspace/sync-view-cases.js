@@ -633,7 +633,7 @@ async function writeBasesMore() {
     await t.apply([t.op({ op: "create", path: "/n.txt", kind: "file", fid, sha256: await H("Y"), size: 1 })]);
     await t.w.write("/n.txt", "Z");
     await t.up();
-    await is(t, "/f.txt=X /n (conflict).txt=Z /n.txt=Y", "a file listed whose bytes were never here, written: both kept");
+    await is(t, "/f.txt=X /n.txt=Z", "a file listed whose bytes were never here, written over on purpose: that write, under its name");
   }
 
   t = await start();
@@ -681,6 +681,76 @@ async function writeBasesMore() {
     await t.drain();
     await t.up();
     await is(t, first === "create" ? `/f.txt=X /n.txt=${last}` : `/f.txt=${last}`, `a ${first} of Z1 undecided through a rebuild, ${last} made from it: no copy`);
+  }
+
+  // (the review's second round)
+  const refused = async (t) => { await t.w.write("/f.txt", "Z"); await t.ob.scan(); await t.ob.acked([{ dseq: (await t.ob.records()).at(-1).dseq, code: "missing" }]); };
+  t = await start();
+  await refused(t);
+  await t.w.write("/f.txt", "Z");
+  const pinned = (await t.up())[0]?.pin !== undefined;
+  await is(t, "/f.txt=Z", "Z refused and saved again at once: sent, its bytes pinned", pinned);
+  t = await start();
+  await refused(t);
+  await t.rebuild();
+  await t.w.write("/f.txt", "Z");
+  const sent = (await t.up()).length;
+  await is(t, "/f.txt=Z", "Z refused, X listed but not down, Z saved again: sent", sent === 1 && !(await all(t.w.ws, "pending")).length);
+  t = await start();
+  await t.w.write("/f.txt", "Z");
+  await t.ob.scan();
+  t.op({ op: "write", path: "/f.txt", kind: "file", fid: t.fid, sha256: await H("Z"), size: 1, base: await H("X") });
+  await t.ob.acked([{ dseq: (await t.ob.records())[0].dseq, code: "missing" }]);
+  await t.rebuild();
+  await t.w.write("/f.txt", "W");
+  await t.up();
+  await is(t, "/f.txt=W", "Z refused here, the same Z taken from the other, W made from it: no copy");
+  for (const back of ["X", "Z"]) {
+    t = await start();
+    await t.w.write("/f.txt", "Z");
+    await t.up();
+    await t.other("Y", "Z");
+    const e = await t.w.stat("/f.txt"), v = (await t.w.history("/f.txt")).find((x) => sh[x.sha256] === "X");
+    if (back === "X") await t.w.restoreVersion("/f.txt", v.id, { fid: e.fid, rev: e.rev });
+    else await t.w.write("/f.txt", "Z", { base: e.rev, fid: e.fid, over: true });
+    await t.up();
+    await is(t, `/f.txt=${back}`, `${back} restored over the listed Y before it is down: ${back}, no copy`);
+  }
+  {
+    t = await start();
+    const was = W.PINS.capBytes;
+    try {
+      W.PINS.capBytes = 0;
+      await t.w.write("/f.txt", "Z1");
+      await t.ob.scan();
+      await t.w.write("/f.txt", "Z2");
+      await t.ob.scan();
+      await t.w.rename("/f.txt", "/g.txt");
+      await t.ob.scan();
+      const [a, b] = await t.ob.records(), e = t.echo(a);
+      await t.ob.acked([{ dseq: a.dseq, seq: e.seq }]);
+      await t.rebuild(b.dseq);
+      await t.drain();
+      await t.up();
+      await is(t, "/g.txt=Z2", "Z2 held, then renamed, the rename left through a rebuild: Z2 still goes up");
+    } finally { W.PINS.capBytes = was; }
+  }
+  // (edited, then put in Trash, then a rebuild: in Trash, with the edit)
+  for (const made of [false, true]) {
+    t = await start();
+    const p = made ? "/n.txt" : "/f.txt";
+    await t.w.mkdir("/d");
+    if (made) await t.w.create(p, { content: "Z1" });
+    await t.ob.scan();
+    const recs = await t.ob.records(), e = t.echo(recs[0]);
+    await t.ob.acked([{ dseq: recs[0].dseq, seq: e.seq }]);
+    await t.w.write(p, "Z2");
+    await t.w.remove(p);
+    await t.rebuild(made ? recs[1].dseq : undefined);
+    await t.drain();
+    await t.up();
+    const id = made ? recs[1].id : t.fid, c = await W.confirmedEntry(t.w, t.ns, id);
+    await is(t, made ? "/f.txt=X" : "", `${made ? "a new file" : "a file"} edited and put in Trash before a rebuild: in Trash with the edit`, !!c?.trashed && sh[c.sha256] === "Z2");
   }
 
   // (rows an earlier build left: a write held without `unsent`)

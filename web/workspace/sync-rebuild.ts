@@ -339,7 +339,7 @@ export async function captureStep(w: Workspace, ns: string): Promise<boolean> {
         }
         const a = o.after!;
         let from: string | undefined;
-        if (a.trashed) from = (await (await entriesOf(tx)).byIdent(id))?.trashed?.from;
+        if (a.trashed) { n.requests++; from = (await (await entriesOf(tx)).byIdent(id))?.trashed?.from; }
         if (a.kind === "file") {
           if (!known.has(id)) {
             n.requests++;
