@@ -1405,8 +1405,8 @@ function makeKernel(owner) {
         const out = all.find((p) => !admit(sender, p));
         if (out) { refusedAt(out); return true; }
         const may = () => all.every((p) => admit(sender, p));
-        const at = folderOf(owner);
-        if (at) for (const [p, d] of ch) if (d && /^\/[^/]+$/.test(p)) writeDisk(at, p.slice(1), d, may);
+        const at = runHome(k, owner);
+        for (const [p, d] of ch) if (d && /^\/[^/]+$/.test(p)) writeDisk(at, p.slice(1), d, may);
         fileBatch(ch, owner, may, k);
         return true;
       }
@@ -1414,13 +1414,13 @@ function makeKernel(owner) {
       if (owner !== null && !admit(sender, m.fsChanged)) { refusedAt(m.fsChanged); return true; }
       // in the app, a file Python wrote in its top folder goes to the notebook's folder
       const may = () => admit(sender, m.fsChanged);
-      const at = folderOf(owner);
-      if (at && m.data && /^\/[^/]+$/.test(m.fsChanged)) writeDisk(at, m.fsChanged.slice(1), m.data, may);
+      if (m.data && /^\/[^/]+$/.test(m.fsChanged)) writeDisk(runHome(k, owner), m.fsChanged.slice(1), m.data, may);
       // (the other interpreters see it once it is kept: the queue's drain, after its final admission)
       fileChanged(m.fsChanged, m.data, owner, may, k);
       return true;
     },
   });
+  k.onRequest = (run) => { const h = homeNow(k, owner); if (h) homeOf.set(run, h); };
   // Bind the folder and authority to this notebook, never to whichever document happens
   // to be showing when a frame answers. A project session cannot fall back to local files.
   if (owner !== null && !LOCAL && !TAURI) {
@@ -1577,20 +1577,33 @@ function useKernel(id) {
   if (e.started && kernel.ready) statusEl.textContent = `ready (sagebrush ${kernel.version})`;
   return e;
 }
-// Writes to the computer's files, in order for each file: they are
-// asynchronous, and the empty file Python creates must not land after what
-// it then writes (it did on Windows).
+// Writes to the computer's files, in one order for each file, whoever makes them: a notebook's saves, and what Python
+// writes beside it. They are asynchronous, and the empty file Python creates must not land after what it then writes
+// (it did on Windows); nor may one of them come between a save's check of its file and its write.
 const diskWrites = new Map();
+// (by its whole path, as a disk that ignores case or accents' form would take it: two files sharing a turn only wait)
+const diskKey = (f, name = null) => { const { dir, sep } = splitPath(f.path); return (name === null ? f.path : dir + sep + name).normalize("NFC").toLowerCase(); };
+function diskTurn(key, job) {
+  const done = (diskWrites.get(key) ?? Promise.resolve()).then(job);
+  const next = done.catch(() => {}).then(() => { if (diskWrites.get(key) === next) diskWrites.delete(key); });
+  diskWrites.set(key, next);
+  return done;
+}
 // (`may`: the change's authority, asked again as the write starts: a write queued behind others isn't made once its
 // document can't change files, or its interpreter isn't the document's now)
-// (`name`: a file beside the notebook opened from the computer, in its folder, the one it was opened as when queued)
-// (`f`: the notebook's file)
-function writeDisk(f, name, data, may = () => true) {
-  // (a content: address, a notebook saved from a phone's dialog, has no folder to write into)
-  if (isContent(f)) { if (may()) statusEl.textContent = `${name} is kept in this notebook only: there is no folder beside ${f.name} to write it to`; return; }
-  const io = hostFile(f), key = f.path + "\n" + name;
-  const next = (diskWrites.get(key) ?? Promise.resolve()).then(() => (may() ? io.write(name, data) : undefined)).catch((e) => { console.warn(e); statusEl.textContent = `${name} couldn't be written beside ${f.name}: ${e?.message ?? e}`; });
-  diskWrites.set(key, next);
+// (`name`: a file beside the notebook the run began in (`home`, runHome), in that notebook's folder; while a Save As of
+// that notebook waits for the disk, it waits too, in order: it goes beside the new file, or, the Save As failed, stays
+// in the browser with the notebook)
+function writeDisk(home, name, data, may = () => true) {
+  if (!home || (!home.file && !home.saving)) return;
+  home.order = home.order.then(async () => {
+    while (home.saving) await home.saving.catch(() => {});
+    const f = home.file;
+    if (!f) return;
+    // (a content: address, a notebook saved from a phone's dialog, has no folder to write into)
+    if (isContent(f)) { if (may()) statusEl.textContent = `${name} is kept in this notebook only: there is no folder beside ${f.name} to write it to`; return; }
+    diskTurn(diskKey(f, name), () => (may() ? hostFile(f).write(name, data) : undefined)).catch((e) => { console.warn(e); statusEl.textContent = `${name} couldn't be written beside ${f.name}: ${e?.message ?? e}`; });
+  });
 }
 // The notebook is reactive (design/reactive-notebook.md).  ?reactive=0 in
 // the address turns that off in this browser (kept in localStorage
@@ -2782,7 +2795,13 @@ async function localRename() {
 // that cannot be read or is not a notebook is shown as an error and never
 // saved over.
 class TextFileStore {
-  constructor(name, read, write, label) { this.name = name; this.read = read; this.write = write; this.label = label; this.last = this.known = null; this.failed = null; }
+  constructor(name, read, write, label, turn = null) { this.name = name; this.read = read; this.write = write; this.label = label; this.last = this.known = null; this.failed = null; if (turn) this.turn = turn; }
+  // (`job` after every earlier write of the file: a slow one never lands after, and over, a later one)
+  turn(job) {
+    const p = (this.queue ?? Promise.resolve()).then(job);
+    this.queue = p.catch(() => {});
+    return p;
+  }
   async load() {
     const name = this.name.replace(/\.ipynb$/i, "");
     try {
@@ -2797,18 +2816,20 @@ class TextFileStore {
       return { name, mode: "sage", cells: [{ id: cellId(), type: "markdown", code: `**${this.failed.replace(/[*_`\\[\]<>]/g, "\\$&")}**\n\nThe file is left as it is: nothing here is saved to it.` }] };
     }
   }
-  /** Whether the file now holds what this store neither read nor wrote (nor part of a write of it that failed): another
-   *  program's, or another notebook's. */
-  async replaced() {
-    const now = await this.read();
-    return now != null && now !== this.known && !(this.tried ?? "").startsWith(now);
-  }
-  save(doc) {
-    // one write at a time, in order: a slow earlier write never lands after
-    // (and over) a later one
-    const run = async () => {
+  /** Nothing counts as saved until the file is written whole again: a Save As over it, `by` another store, failed, and
+   *  may have left part of its text. */
+  unsure(by) { this.last = null; this.tried = by.tried; }
+  /** `unlessReplaced` (an earlier save sent again): refused if the file now holds what this store neither read nor wrote
+   *  (nor part of a write of it that failed), another program's or notebook's, or can't be read. Checked and written in
+   *  one turn, so nothing of this page's comes between; another program could, as no file API here writes conditionally. */
+  save(doc, { unlessReplaced = false } = {}) {
+    return this.turn(async () => {
       if (this.failed) throw new Error(this.failed + " (not saved, so as not to overwrite it)");
       const text = toIpynb(doc);
+      if (unlessReplaced) {
+        const now = await this.read().catch(() => undefined);
+        if (now === undefined || (now !== null && now !== this.known && !(this.tried ?? "").startsWith(now))) throw Object.assign(new Error(`${this.label} was changed since`), { replaced: true });
+      }
       if (text === this.last) return "saved to " + this.label;
       // (a write that fails may leave part of it: nothing counts as saved until one succeeds; `known`, what it held before)
       this.last = null;
@@ -2816,10 +2837,7 @@ class TextFileStore {
       await this.write(text);
       this.last = this.known = text;
       return "saved to " + this.label;
-    };
-    const p = (this.queue ?? Promise.resolve()).then(run, run);
-    this.queue = p.catch(() => {});
-    return p;
+    });
   }
 }
 
@@ -2894,7 +2912,8 @@ async function fileNameWins(id, still = () => current.kind === "browser" && curr
 //  opened or a sign-out meanwhile would lose it (#15451). Another navigation lets the hold go before its own detach, so
 //  the notebook it opens is editable at once)
 let reopenHold = null;
-// (Save As's, until the file is written and opened, or another notebook is: let go the same way; opensAsked counts those)
+// (Save As's, until the file is written and opened, or another notebook is: let go the same way; opensAsked counts the
+// openings and the Save Ases)
 let saveAsHold = null, opensAsked = 0;
 let nameHold = null; // (the title's lock while a notebook opens: the latest open's, { was })
 async function open(store, id, kind = "browser", guard = null, intent = null) {
@@ -3357,19 +3376,17 @@ window.__sagebrushMystBook = () => bookAcc.mystBook();
 // The app: a notebook opened from the computer is its .ipynb file, and the
 // files in its folder are Python's files (read when it opens; what Python
 // writes goes back there)
-let diskFile = null, diskFiles = [];
-// (each disk notebook's own file, by its document: a cell still running once another notebook is shown writes into its own
-// notebook's folder)
-const diskFileOf = new Map();
-// (one kept in the browser and saved as a file while its cells run: that file's, until those runs have settled)
-const folderOf = (owner) => (owner === null ? diskFile : diskFileOf.get(owner) ?? null);
-// (the file of the notebook shown, set as it is shown, null for one kept in the browser: never that of another opened
-// while this one waited for its saves or its read)
-nb.on("attached", (s) => { diskFile = s?.disk ?? null; });
-// (asked of its interpreter, not counted by cell: a cell still queued when its notebook is left never runs nor settles)
-let savingAs = null; // the notebook kept in the browser a Save As is writing: its folder kept until that is answered
-const running = (id) => !!kernels.get(id)?.kernel.pending?.size;
-nb.on("running", (_, s) => { if (s?.id !== undefined && s.id !== savingAs && !running(s.id)) diskFileOf.delete(s.id); });
+let diskFiles = [];
+// (where the files of the notebook shown go: beside `file`, or, null, only in the browser; made anew each time a
+// notebook is shown. `saving`: a Save As of it still waiting for the disk. A run keeps the one of its notebook as it was
+// asked for (homeOf), whatever is shown by the time it writes)
+const newHome = (file = null) => ({ file, saving: null, order: Promise.resolve() });
+let diskHome = newHome();
+const homeOf = new WeakMap(); // an interpreter: for its next runs; a run asked of it: its own
+nb.on("attached", (s) => { diskHome = newHome(s?.disk ?? null); if (kernel) homeOf.set(kernel, diskHome); });
+const homeNow = (k, owner) => (owner === null ? diskHome : homeOf.get(k)); // (the Console's: the notebook shown)
+// (what writes now is the run last started; none under way, a task a run left behind: as the next one)
+const runHome = (k, owner) => homeOf.get(k.runUnderWay) ?? homeNow(k, owner);
 const splitPath = (p) => { const i = Math.max(p.lastIndexOf("/"), p.lastIndexOf("\\")); return { dir: p.slice(0, i), sep: p[i] || "/", name: p.slice(i + 1) }; };
 // The computer's files, the notebook's own and the ones beside it in its folder.  The desktop app: through its own
 // commands, by a grant it made for a file the person picked in its Open or Save dialog (or the system handed it), the
@@ -3411,9 +3428,8 @@ async function bindDiskFile(o, doc = null) {
   try {
     const f = await namedDiskFile(o), { path, name } = f, io = hostFile(f);
     // (what is written there is a notebook, whatever the file is called: read again as one)
-    const store = new TextFileStore(/\.ipynb$/i.test(name) ? name : name + ".ipynb", () => io.readText(), (text) => io.writeText(text), name);
+    const store = new TextFileStore(/\.ipynb$/i.test(name) ? name : name + ".ipynb", () => io.readText(), (text) => io.writeText(text), name, (job) => diskTurn(diskKey(f), job));
     store.disk = f;
-    diskFileOf.set("file:" + path, f);
     store.saveKey = "file:" + path; // (a new store each time the file is opened: its saves still in one order)
     if (doc) { for (const f of beforeSwitch) await f(); await nb.mayLeave();
       // (nothing is shown while a notebook is being opened: what is on screen is the one left, its interpreter another's)
@@ -3422,23 +3438,30 @@ async function bindDiskFile(o, doc = null) {
       // (what is shown now is what is written, whatever is opened while the file's earlier saves finish; and it is
       // read-only, its title too, until the file is open or another notebook is: nothing typed meanwhile would be in it)
       const shown = { ...nb.snapshot(), name: name.replace(/\.ipynb$/i, "") };
-      saveAsHold?.(); // (an earlier Save As's, still waiting)
-      const from = current.kind === "browser" ? current.id : null, asked = opensAsked, was = nbName.readOnly;
+      saveAsHold?.(); // (an earlier Save As's, still waiting: it only writes its file; the last one asked for is opened)
+      const home = current.kind === "browser" ? diskHome : null, k = kernel, asked = ++opensAsked, was = nbName.readOnly;
       nb.lockEdits(true);
       nbName.readOnly = true;
       hold = saveAsHold = () => { if (saveAsHold === hold) saveAsHold = null; if (!hold) return; hold = null; nbName.readOnly = was; nb.lockEdits(false); };
-      // (a cell running now writes beside the file from here on)
-      if (from !== null) { savingAs = from; diskFileOf.set(from, f); }
-      let written = false;
-      try { await nb.replaceStored(store, () => store.save(shown)); written = true; }
-      finally {
-        if (savingAs === from) savingAs = null;
-        if (from !== null && !(written && running(from)) && diskFileOf.get(from) === f) diskFileOf.delete(from);
+      const written = nb.replaceStored(store, () => store.save(shown));
+      // (a cell of a notebook kept in the browser, asked for before this is answered, writes beside the file from here
+      // on; one asked for later, there, in the browser)
+      if (home) {
+        const saving = home.saving = written.then(() => {
+          if (home.saving !== saving) return;
+          home.file = f;
+          if (homeOf.get(k) === home) homeOf.set(k, newHome());
+          if (diskHome === home) diskHome = newHome();
+        }).finally(() => { if (home.saving === saving) home.saving = null; });
+        saving.catch(() => {});
       }
-      // (another notebook opened meanwhile stays on screen, its typing undisturbed: the file is written, and said)
-      if (asked !== opensAsked) { statusEl.textContent = `saved as ${name}`; return; }
-    }
-    await open(store, "file:" + path, "file");
+      await written;
+      // (another notebook opened, or saved as another file, meanwhile stays on screen, its typing undisturbed: the file is written, and said)
+      const said = () => { statusEl.textContent = `saved as ${name}`; };
+      if (asked !== opensAsked) return said();
+      try { await open(store, "file:" + path, "file", null, { attach: attachSeq, current: () => asked === opensAsked }); }
+      catch (e) { if (e?.navWon) return said(); throw e; }
+    } else await open(store, "file:" + path, "file");
     try { await TAURI.window.getCurrentWindow().setTitle(name + " — Sagebrush"); } catch {}
   } finally {
     hold?.();
@@ -5690,7 +5713,7 @@ async function selftest(path) {
     }
     // (the desktop app grants the self-test's notebook as it would a picked one; a phone opens it by path)
     await openDiskFile(desktopApp() ? await TAURI.core.invoke("selftest_open") : path);
-    check("opened the notebook from disk", !!diskFile && current.id === "file:" + diskFile.path && cells().length > 0, statusEl.textContent);
+    check("opened the notebook from disk", !!diskHome.file && current.id === "file:" + diskHome.file.path && cells().length > 0, statusEl.textContent);
     // (no run gate: the notebook runs before it may change files (every notebook starts with file changes off,
     // confinement 1b), in the app's engine, and only its write is refused, and asked about at the write)
     if (desktopApp()) {
@@ -5726,14 +5749,14 @@ async function selftest(path) {
     check("3D graphics", !!document.querySelector("figure.plot3d"));
     // (written back asynchronously: slower machines take more than a second)
     let written = null;
-    await until(async () => (written = await hostFile(diskFile).read("written-by-python.txt").then((b) => new TextDecoder().decode(b)).catch(() => null)) === "hello from Python", 20000);
+    await until(async () => (written = await hostFile(diskHome.file).read("written-by-python.txt").then((b) => new TextDecoder().decode(b)).catch(() => null)) === "hello from Python", 20000);
     check("what Python wrote is in the notebook's folder", written === "hello from Python", JSON.stringify(written));
     // (the desktop app: the person's files only by the grants it made; never one it didn't, nor a name outside the folder)
     if (desktopApp()) {
       const no = (cmd, args) => TAURI.core.invoke(cmd, args).then(() => false, () => true);
       check("a grant the app didn't make reaches nothing", await no("folder_list", { grant: "0123456789abcdef0123456789abcdef" }) && await no("file_read_text", { grant: "nope" }));
-      const put = (name) => TAURI.core.invoke("folder_write", new TextEncoder().encode("x"), { headers: { "Sagebrush-Grant": diskFile.grant, "Sagebrush-Name": encodeURIComponent(name) } }).then(() => false, () => true);
-      check("a name outside the notebook's folder is refused", await no("folder_read", { grant: diskFile.grant, name: "../" + diskFile.name }) && await put("sub/x") && await put("../x") && await put(".bashrc") && await no("folder_read", { grant: diskFile.grant, name: ".bashrc" }));
+      const put = (name) => TAURI.core.invoke("folder_write", new TextEncoder().encode("x"), { headers: { "Sagebrush-Grant": diskHome.file.grant, "Sagebrush-Name": encodeURIComponent(name) } }).then(() => false, () => true);
+      check("a name outside the notebook's folder is refused", await no("folder_read", { grant: diskHome.file.grant, name: "../" + diskHome.file.name }) && await put("sub/x") && await put("../x") && await put(".bashrc") && await no("folder_read", { grant: diskHome.file.grant, name: ".bashrc" }));
       // (neither the plugin's API on the page nor its commands: each found on its own, never one cut short by the other,
       // and both said. Only the ACL's refusal passes, the command never run: "Command plugin:fs|… not allowed by ACL" in a
       // release build, "fs.… not allowed. Plugin not found" (or another of its reasons) in a debug one; a reached plugin's
@@ -5785,7 +5808,7 @@ async function selftest(path) {
     for (const [n, o, d] of st ? await st.terminalChecks((c, a) => TAURI.core.invoke(c, a)) : [["the Terminal's checks", false, "no self-test module"]]) check(n, o, d);
     nb.flush();
     await new Promise((r) => setTimeout(r, 500));
-    const saved = JSON.parse(await hostFile(diskFile).readText());
+    const saved = JSON.parse(await hostFile(diskHome.file).readText());
     check("saved the notebook with its outputs", saved.cells.some((c) => (c.outputs ?? []).some((o) => JSON.stringify(o).includes("274177"))));
     // (the board page, and the app's 404 for a page or module it doesn't have, in the desktop app only:
     //  web/notebook/selftest-board.js)
