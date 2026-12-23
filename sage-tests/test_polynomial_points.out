@@ -1,0 +1,32 @@
+nf | TypeError | 5 | 3 | x + 1 | x + 1 | TypeError | 4 | TypeError | 5 | x + 1 | x + 1
+f(2, x=4) | 5 | 5 | TypeError | 5.00000000000000 | TypeError | TypeError | TypeError | TypeError | 5.0000000000000000000000000000 | TypeError
+f(2, y=4) | 5 | 5 | 5 | 5.00000000000000 | 5.00000000000000 | 5 | 5 | 5 | 5.0000000000000000000000000000 | 5.0
+f(2, 3) | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
+f(z=1) | x^2 + 1 | x^2 + 1 | x^2 + 1 | x^2 + 1.00000000000000 | x^2 + 1.00000000000000 | x^2 + 1 | x^2 + 1 | x^2 + 1 | x^2 + 1.0000000000000000000000000000 | x^2 + 1.0
+f() | x^2 + 1 | x^2 + 1 | x^2 + 1 | x^2 + 1.00000000000000 | x^2 + 1.00000000000000 | x^2 + 1 | x^2 + 1 | x^2 + 1 | x^2 + 1.0000000000000000000000000000 | x^2 + 1.0
+f(x=4) | 17 | 17 | 3 | 17.0000000000000 | 17.0000000000000 | 17 | 17 | 5 | 17.000000000000000000000000000 | 17.0
+f([3]) | 10 | 10 | 3 | 10.0000000000000 | 10.0000000000000 | 10 | 10 | 4 | 10.000000000000000000000000000 | 10.0
+f((3,)) | 10 | 10 | 3 | 10.0000000000000 | 10.0000000000000 | 10 | 10 | 4 | 10.000000000000000000000000000 | 10.0
+f((3, 4)) | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
+subs(x=4) | 17 | 17 | 3 | 17.0000000000000 | 17.0000000000000 | 17 | 17 | 5 | 17.000000000000000000000000000 | 17.0
+subs(y=4) | x^2 + 1 | x^2 + 1 | x^2 + 1 | x^2 + 1.00000000000000 | x^2 + 1.00000000000000 | x^2 + 1 | x^2 + 1 | x^2 + 1 | x^2 + 1.0000000000000000000000000000 | x^2 + 1.0
+subs({x: 4}) | 17 | 17 | 3 | 17.0000000000000 | 17.0000000000000 | 17 | 17 | 5 | 17.000000000000000000000000000 | 17.0
+subs(4) | 17 | 17 | 3 | 17.0000000000000 | 17.0000000000000 | 17 | 17 | 5 | 17.000000000000000000000000000 | 17.0
+subs() | x^2 + 1 | x^2 + 1 | x^2 + 1 | x^2 + 1.00000000000000 | x^2 + 1.00000000000000 | x^2 + 1 | x^2 + 1 | x^2 + 1 | x^2 + 1.0000000000000000000000000000 | x^2 + 1.0
+GF(9) | 0 | 0 | 0 | TypeError | 0
+Integer Ring | TypeError | TypeError | 2*t + 1 | 2*t + 1 | TypeError
+Rational Field | TypeError | TypeError | 2*t + 1 | 2*t + 1 | TypeError
+Finite Field of size 7 | TypeError | TypeError | 2*t + 1 | 2*t + 1 | TypeError
+Finite Field in c of size 3^2 | TypeError | TypeError | 2*t + 1 | 2*t + 1 | TypeError
+Real Field with 53 bits of precision | 2.00000000000000*t + 1.00000000000000 | 2.00000000000000*t + 1.00000000000000 | 2.00000000000000*t + 1.00000000000000 | 2.00000000000000*t + 1.00000000000000 | TypeError
+Complex Field with 53 bits of precision | TypeError | TypeError | 2.00000000000000*t + 1.00000000000000 | 2.00000000000000*t + 1.00000000000000 | TypeError
+Algebraic Real Field | TypeError | TypeError | 2*t + 1 | 2*t + 1 | TypeError
+Algebraic Field | TypeError | TypeError | 2*t + 1 | 2*t + 1 | TypeError
+Ring of integers modulo 6 | TypeError | TypeError | 2*t + 1 | 2*t + 1 | TypeError
+Real Field with 100 bits of precision | 2.0000000000000000000000000000*t + 1.0000000000000000000000000000 | 2.0000000000000000000000000000*t + 1.0000000000000000000000000000 | 2.0000000000000000000000000000*t + 1.0000000000000000000000000000 | 2.0000000000000000000000000000*t + 1.0000000000000000000000000000 | TypeError
+Real Double Field | TypeError | TypeError | 2.0*t + 1.0 | 2.0*t + 1.0 | TypeError
+into GF(9) | TypeError | b | b | b | b | 2 | b + 2 | TypeError | 0 | TypeError | TypeError | TypeError | TypeError | TypeError | b | TypeError
+[1/10, 16666667/50000000, 5/2, 10000, -1/10, 1/10000000000, 314159/100000] 1/10 3
+nan | ValueError | ValueError | ValueError | ValueError
+[1/10, 16666667/50000000, 5/2, 10000, -1/10, 1/10000000000, 314159/100000] 1/10 3
+nan | ValueError | ValueError | ValueError | ValueError

@@ -319,6 +319,12 @@ def PolynomialRing_inexact(base, name):
     return R
 
 
+def _real_mp(B):
+    """Whether B is RR or RealField(p), whose polynomials follow ZZ's and QQ's
+    rules in Sage where RDF's and CC's follow the generic ones."""
+    return type(B).__name__ in ("_RealField", "RealField_")
+
+
 class PolynomialRingInexact:
     """Univariate Polynomial Ring in t over an inexact field.
 
@@ -498,6 +504,7 @@ class PolynomialRingInexact:
         if type(x).__name__ == "MPolynomial":
             from _sage_poly import _mpoly_coeffs
             x = _mpoly_coeffs(x, self._name)
+        from _sage_poly import _is_vector
         if isinstance(x, dict):
             from _sage_poly import _dict_coeffs
             return PolynomialInexact(self, _dict_coeffs(B, x, indexed=True))
@@ -505,6 +512,11 @@ class PolynomialRingInexact:
             return PolynomialInexact(self, [B(c) for c in x._c])
         if hasattr(x, "_c") and hasattr(x, "_ring") and hasattr(x, "variable_name"):
             return PolynomialInexact(self, [B(c) for c in x._c])
+        if _is_vector(x):
+            # (over RealField(p) a vector is its coordinates; over RDF, CC and CDF it is refused, as in Sage)
+            if not _real_mp(B):
+                raise TypeError("unable to convert the vector %r to %r" % (x, self))
+            x = [c for c in x]
         if isinstance(x, (list, tuple)):
             return PolynomialInexact(self, [B(c) for c in x])
         if isinstance(x, str):
@@ -974,15 +986,8 @@ class PolynomialInexact:
             sage: f(1/3), f(CC(0, 1)), f(SR.var('x')), f(t + 1)
             (0.500000000000000, -0.500000000000000 - 2.00000000000000*I, 1.50000000000000*x^2 - 2.00000000000000*x + 1.00000000000000, 1.50000000000000*t^2 + t + 0.500000000000000)
         """
-        # (as Sage: a value given by position wins, other keywords are ignored, and with
-        # no value f() is f)
-        if len(args) > 1:
-            raise TypeError("Wrong number of arguments")
-        if not args:
-            if self._ring._name not in kwds:
-                return self
-            args = (kwds[self._ring._name],)
-        x = args[0]
+        from _sage_poly import _point
+        x = _point(self, args, kwds, one_value=not _real_mp(self._ring._base))
         if x is None:
             # (Sage: f(None) is f, a constant or not)
             return self
@@ -1023,7 +1028,7 @@ class PolynomialInexact:
             r = r * x + c
         return r
 
-    def subs(self, *args, **kwds):
+    def subs(self, x=None, **kwds):
         """The value at a point: f.subs(t=3) is f(3).
 
         EXAMPLES::
@@ -1032,7 +1037,8 @@ class PolynomialInexact:
             sage: (t^2 + 1).subs(t=3)
             10.0000000000000
         """
-        return self(*args, **kwds)
+        from _sage_poly import _subs_point
+        return self(_subs_point(self, x, kwds))
 
     def derivative(self, *args):
         """The derivative.

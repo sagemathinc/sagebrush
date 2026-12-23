@@ -20,7 +20,7 @@ import math as _m
 import random as _random
 import collections as _collections
 from fractions import Fraction as _F
-from _sage_poly import FactorizationOrder
+from _sage_poly import FactorizationOrder, _is_vector, _point, _subs_point
 import sys as _sys
 import struct as _struct
 
@@ -2743,6 +2743,14 @@ class FiniteField_ext(_ParentMethods):
             # look like a polynomial, and SR(1/2) became 2)
             raise TypeError("unable to convert %r to %r" % (x, self))
         if _has_coefficients(x):
+            B = x.base_ring() if hasattr(x, "base_ring") else None
+            if isinstance(B, FiniteField_ext):
+                # (over GF(q) itself x stands for no element: only its constant converts, by the field's own rules)
+                if x.degree() > 0:
+                    raise TypeError("%r is not a constant polynomial" % (x,))
+                return self(x.constant_coefficient())
+            if isinstance(B, IntegerModRing_) and B._n % self._p:
+                raise TypeError("unable to convert %r to %r: the characteristics differ" % (x, self))
             return self._reduce([int(GF(self._p)(c)) for c in x.list()])
         if isinstance(x, str):
             r = _eval_str(x, self._name, self.gen(), lambda n: self._make([n]))
@@ -4525,6 +4533,8 @@ class PolynomialRing_ff_(_ParentMethods):
             if x._ring is self:
                 return x
             return Polynomial_ff(self, [B(c) for c in x._c])
+        if _is_vector(x):
+            raise TypeError("unable to convert the vector %r to %r" % (x, self))
         if isinstance(x, (list, tuple)):
             return Polynomial_ff(self, [B(c) for c in x])
         if isinstance(x, str):
@@ -5282,14 +5292,17 @@ class Polynomial_ff:
         r = self.__eq__(b)
         return r if r is NotImplemented else not r
 
-    def __call__(self, x):
+    def __call__(self, *args, **kwds):
         """Evaluate at x.
 
         EXAMPLES::
 
             sage: R.<x> = GF(7)[]; (x^2 + 1)(3), (x^2 + 1)(x + 1)
             (3, x^2 + 2*x + 2)
+            sage: (x^2 + 1)(x=3), (x^2 + 1)([3]), (x^2 + 1)()
+            (3, 3, x^2 + 1)
         """
+        x = _point(self, args, kwds, one_value=True)
         if x is None:
             # (Sage: f(None) is f, a constant or not)
             return self
@@ -6296,9 +6309,7 @@ class Polynomial_ff:
             sage: R.<x> = GF(7)[]; (x^2 + 1).subs(x=2), (x^2 + 1).subs(3)
             (5, 3)
         """
-        if kwds:
-            x = kwds.get(self._ring._name, x)
-        return self(x)
+        return self(_subs_point(self, x, kwds))
 
     substitute = subs
 

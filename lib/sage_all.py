@@ -798,6 +798,17 @@ def _rational_from_pair(numerator, denominator):
     return Rational._from_coprime_ints(numerator, denominator)
 
 
+def _printed_float(x):
+    """A NumPy float other than float64 as the double nearest its printed
+    digits, as Sage reads it (np.float32(1/3) prints 0.33333334, and
+    np.longdouble('0.1') 0.1); anything else unchanged."""
+    T = type(x)
+    if T.__module__ == "numpy" and T.__name__ != "float64" and (
+            _parents._numpy_kind(T) == "float" or any(n in T.__name__ for n in ("longdouble", "float128", "float96"))):
+        return float(str(x))
+    return x
+
+
 class Rational(_Fraction):
     """An exact rational number, such as ``2/3`` in Sage mode.
 
@@ -857,8 +868,10 @@ class Rational(_Fraction):
             if d == 0:
                 raise ValueError("denominator must not be 0")
             return _Fraction.__new__(cls, n, d)
-        if not isinstance(x, (int, _Fraction)) and _real_kind(x) is not None:
-            return _simplest_rational(x, "Rational of a real number", literal=True)
+        if not isinstance(x, (int, _Fraction)):
+            x = _printed_float(x)
+            if _real_kind(x) is not None:
+                return _simplest_rational(x, "Rational of a real number", literal=True)
         if isinstance(x, (tuple, list, complex)):
             raise TypeError("unable to convert %r to a rational" % (x,))
         if not isinstance(x, (int, _Fraction)):
@@ -2141,12 +2154,7 @@ def _QQ_call(x=0, *base):
     if len(base) > 1:
         return _QQ(x, *base)  # (Python's TypeError for the count)
     tn = type(x).__name__
-    if type(x).__module__ == "numpy" and tn != "float64" and (
-            _parents._numpy_kind(type(x)) == "float" or "longdouble" in tn or "float128" in tn or "float96" in tn):
-        # (Sage reads a float32 or a longdouble from its printed digits: the
-        # double nearest them, then as a float; np.float32(1/3) prints
-        # 0.33333334, np.longdouble('0.1') 0.1 (Codex's review of #12814))
-        x = float(str(x))
+    x = _printed_float(x)
     if not base:
         return _QQ(x)
     b = base[0]

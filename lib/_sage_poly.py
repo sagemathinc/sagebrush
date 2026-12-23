@@ -858,6 +858,8 @@ class PolynomialRing_(_ParentMethods):
             if d._ring._base is self._base:
                 raise TypeError("fraction must have unit denominator")
             raise TypeError("denominator must be a unit")
+        if _is_vector(x):
+            raise TypeError("unable to convert the vector %r to %r" % (x, self))
         if isinstance(x, (list, tuple)):
             return Polynomial(self, list(x))
         if isinstance(x, str):
@@ -1275,6 +1277,45 @@ def _polynomial_slice_stop(f, s):
 def _polynomial_slice(f, s):
     """A prefix in the same parent, with the stop interpreted as a degree."""
     return type(f)(f.parent(), f._c[:_polynomial_slice_stop(f, s)])
+
+
+def _is_vector(x):
+    """Whether x is a vector: no list of coefficients, as Sage's conversion
+    into a polynomial ring has it (list(v) is one)."""
+    for mod, name in (("_sage_matrix", "Vector"), ("_sage_ffmat", "FFVector")):
+        c = getattr(_sys.modules.get(mod), name, None)
+        if c is not None and isinstance(x, c):
+            return True
+    return False
+
+
+def _point(f, args, kwds, one_value=False):
+    """The value the one-variable polynomial f is called at, None when the
+    call gives its variable none: f() and f(y=4) are f, and f([3]) is f(3),
+    as in Sage.  A value given by position wins over a keyword; with
+    one_value both together are refused, as Sage does over most fields."""
+    name = f._ring._name
+    if not args:
+        return kwds.get(name)
+    if len(args) > 1:
+        raise TypeError("Wrong number of arguments")
+    if one_value and kwds.get(name) is not None:
+        raise TypeError("the value of %s is given twice" % name)
+    v = args[0]
+    if type(v) is list or type(v) is tuple:
+        if len(v) != 1:
+            raise TypeError("Wrong number of arguments")
+        v = v[0]
+    return v
+
+
+def _subs_point(f, x, kwds):
+    """The value f.subs(x, **kwds) puts for f's variable, None for none: x is
+    the value itself or a dict from variables, {x: 4}."""
+    name = f._ring._name
+    if isinstance(x, dict):
+        x = next((v for k, v in x.items() if str(k) == name), None)
+    return kwds.get(name, x)
 
 
 class Polynomial:
@@ -1912,17 +1953,10 @@ class Polynomial:
             sage: f = x^2 + 1
             sage: f(3), f(1/2), f(x + 1)
             (10, 5/4, x^2 + 2*x + 2)
+            sage: f(x=3), f([3]), f(), f(y=3)
+            (10, 10, x^2 + 1, x^2 + 1)
         """
-        if args:
-            # (a value given by position wins over a keyword, as Sage: f(2, x=None)
-            # is f(2) (Codex's review of #11295))
-            (v,) = args
-        elif kwds:
-            if set(kwds) != {self._ring._name}:
-                raise TypeError("unknown variable")
-            v = kwds[self._ring._name]
-        else:
-            (v,) = args
+        v = _point(self, args, kwds)
         if v is None:
             # (Sage: f(None) is f, a constant or not)
             return self
@@ -1975,7 +2009,17 @@ class Polynomial:
             r = r * v + a
         return self._out(_norm(r)) if isinstance(r, (int, _F)) else r
 
-    subs = __call__
+    def subs(self, x=None, **kwds):
+        """The value with the variable replaced: f.subs(x=3) and f.subs({x: 3})
+        are f(3).
+
+        EXAMPLES::
+
+            sage: R.<x> = QQ[]
+            sage: (x^2 + 1).subs(x=3), (x^2 + 1).subs({x: 3}), (x^2 + 1).subs(3), (x^2 + 1).subs(y=3)
+            (10, 10, 10, x^2 + 1)
+        """
+        return self(_subs_point(self, x, kwds))
 
     def derivative(self, *args):
         """The derivative.

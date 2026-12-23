@@ -23,7 +23,7 @@ is negative (_element_key).
 
 from fractions import Fraction as _F
 from _parents import polynomial_member as _member
-from _sage_poly import FactorizationOrder
+from _sage_poly import FactorizationOrder, _is_vector, _point, _subs_point
 from functools import cmp_to_key as _cmp_to_key
 import sys as _sys
 
@@ -253,6 +253,8 @@ class PolynomialRing_nf_:
             if x._ring is self:
                 return x
             return Polynomial_nf(self, x._c)
+        if _is_vector(x):
+            raise TypeError("unable to convert the vector %r to %r" % (x, self))
         if isinstance(x, (list, tuple)):
             return Polynomial_nf(self, list(x))
         if isinstance(x, str):
@@ -829,15 +831,10 @@ class Polynomial_nf:
             sage: K.<a> = NumberField(x^2 - 5)
             sage: R.<y> = K[]; (y^2 + a*y + 1)(a), (y + a)(y^2)
             (11, y^2 + a)
+            sage: (y + a)([1]), (y + a)()
+            (a + 1, y + a)
         """
-        if args:
-            # (a value given by position wins over a keyword, as Sage: f(2, x=None)
-            # is f(2) (Codex's review of #11295))
-            (x,) = args
-        elif kwds:
-            x = kwds.get(self._ring._name, self._ring.gen())
-        else:
-            (x,) = args
+        x = _point(self, args, kwds, one_value=True)
         if x is None:
             # (Sage: f(None) is f, a constant or not)
             return self
@@ -864,11 +861,7 @@ class Polynomial_nf:
             sage: R.<y> = K[]; (y^2 + 1).subs(y=a), (y^2 + 1).subs(a + 1)
             (6, 2*a + 7)
         """
-        if kwds:
-            x = kwds.get(self._ring._name, x)
-        if x is None:
-            return self
-        return self(x)
+        return self(_subs_point(self, x, kwds))
 
     substitute = subs
 
