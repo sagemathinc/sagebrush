@@ -46,7 +46,6 @@ const MUTANTS = [
   ["the integers' bound ignored", "if (rel < 2 ** -72) {", "if (rel < 2 ** 72) {"],
   ["the rounding of c - b dropped", "const o = 1 - x, ol = perr2(1, x), cb = c - b, cbl = perr2(c, b);", "const o = 1 - x, ol = perr2(1, x), cb = c - b, cbl = 0;"],
   ["an underflowed term ends the series in doubles", "if (p !== 0 && q !== 0) { // (else", "if (t !== 0) { // (else"],
-  ["an underflowed ratio ends the tail", "if (r === 0 && p !== 0 && q !== 0 && z !== 0) break;", ""],
   ["Gauss's sum: a subnormal factor rounded", "if (j === 0 && abs(f) < 2 ** -500)", "if (false)"],
   ["finiteness by a sum that overflows", "finite = max(abs(a), abs(b), abs(c)) < Infinity;", "finite = abs(a) + abs(b) + abs(c) < Infinity;"],
   ["b = -a at infinity: the sign of (c)_n", "+ below % 2) % 2 ?", "+ 0) % 2 ?"],

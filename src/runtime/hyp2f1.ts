@@ -197,7 +197,7 @@ function tail(a: number, al: number, b: number, bl: number, c: number, cl: numbe
   let t = 1, e = 0, s = 2 ** -400, w = 2 ** -380;
   for (let i = 0; i < 30000; i++, k++) {
     const p = a + k + al, q = b + k + bl, r = abs(p * q * z / ((k === near ? u0 : c + k + cl) * (k + 1)));
-    if (r === 0 && p !== 0 && q !== 0 && z !== 0) break; // (underflow is no end)
+    if (r === 0 && p !== 0 && q !== 0 && z !== 0) break; // (underflow is no end; no input is known to reach this)
     t *= r;
     if (t < 2 ** -500) t *= 2 ** 500, e++;
     else if (e > 0 && t > 1) t *= 2 ** -500, e--;
