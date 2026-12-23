@@ -107,9 +107,11 @@ def _sr_vector(entries):
 
 
 def _symbolic(x):
-    """x in SR when it is an element of a number field, AA or QQbar, else x."""
-    from _sage_matrix import _algebraic_element, _sr_entry as entry
-    return entry(x) if _algebraic_element(x) else x
+    """x in SR when it is an element of a number field, AA or QQbar or a
+    decimal (which stays one there: beside the integers of a matrix over SR
+    0.1 was taken for its exact value), else x."""
+    from _sage_matrix import _algebraic_element, _inexact_parent, _sr_entry as entry
+    return entry(x) if _algebraic_element(x) or _inexact_parent(x) is not None else x
 
 
 def _sr_matrix(M):
@@ -247,19 +249,11 @@ def _beside_scalar(A, o):
     return _sr_matrix(A) if P is sa.SR else FFMatrix(P, [[_in_matrix_ring(P, x) for x in r] for r in A._rows], A.ncols())
 
 
-def _converted(R, M):
-    """The rows of the matrix M converted into the ring R, as Sage's augment
-    does: a residue by its representative in [0, n)."""
-    a, b = _ring_class(R), _ring_class(M._base)
-    if a == b and a in ("nf", "mod") and _matrix_ring(R, M._base, "stack") is not R:
-        raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (R, M._base))
-    if a == "nf" and b in ("nf", "AA", "QQbar"):
-        import _sage_matrix as sm
-        return [[_in_matrix_ring(R, x) if b == "nf" else R(sm._sr_entry(x)) for x in r] for r in M._rows]
-    if a == "num" and b == "nf":
-        return [[_in_matrix_ring(R, x) for x in r] for r in M._rows]
-    lift = b == "mod" and a != "mod"
-    return [[R(int(x.lift()) if lift and hasattr(x, "lift") else x) for x in r] for r in M._rows]
+def _integral(M):
+    """The rows of the matrix M converted into ZZ, a residue by its
+    representative in [0, n): Sage's augment of a matrix over ZZ."""
+    ZZ, lift = _sa().ZZ, _ring_class(M._base) == "mod"
+    return [[ZZ(int(x.lift()) if lift and hasattr(x, "lift") else x) for x in r] for r in M._rows]
 
 
 def _matrix_times_vector(M, v, left):

@@ -1852,15 +1852,19 @@ class Matrix:
             sage: F1.augment(vector([7, 8]))
             [0 1 7]
             [1 0 8]
+            sage: matrix(QQ, [[1], [2]]).augment(vector([0.5, 0.25]))
+            [ 1.00000000000000 0.500000000000000]
+            [ 2.00000000000000 0.250000000000000]
         """
         if isinstance(right, (_ffmat().FFMatrix, _ffmat().FFVector)):
-            # (the entries of right in this matrix's ring, as Sage)
-            if self._base is _sa().SR:
-                right = self._joined(right, True)[1]
-            else:
-                if isinstance(right, _ffmat().FFVector):
-                    right = _ffmat().FFMatrix(right._base, [[x] for x in right._e], 1)
-                right = Matrix(self._base, _ffmat()._nf()._converted(self._base, right), right.ncols())
+            if self._base is not _sa().ZZ:
+                # (over the ring where the two meet, as stack)
+                A, right = self._joined(right, True)
+                return A.augment(right, subdivide)
+            # (over ZZ the entries of right are converted into ZZ, as Sage)
+            if isinstance(right, _ffmat().FFVector):
+                right = _ffmat().FFMatrix(right._base, [[x] for x in right._e], 1)
+            right = Matrix(self._base, _ffmat()._nf()._integral(right), right.ncols())
         if isinstance(right, Vector) and right._ring is _sa().SR and len(right) == self.nrows():
             right = Matrix(right.base_ring(), [[x] for x in _raw_entries(right)], 1)
         if not isinstance(right, Matrix):
@@ -1890,8 +1894,6 @@ class Matrix:
         """
         if isinstance(bottom, (_ffmat().FFMatrix, _ffmat().FFVector)):
             A, bottom = self._joined(bottom, False)
-            if not isinstance(A, Matrix):
-                return A.stack(bottom)
             return A.stack(bottom, subdivide)
         if isinstance(bottom, Vector) and not isinstance(bottom, SeriesVector) and len(bottom) == self.ncols():
             bottom = Matrix(bottom.base_ring(), [_raw_entries(bottom)], self.ncols())

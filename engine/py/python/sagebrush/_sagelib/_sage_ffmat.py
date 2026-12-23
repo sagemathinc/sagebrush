@@ -3583,13 +3583,15 @@ class FFMatrix:
         # (a matrix is true when nonzero, as Sage: the zero matrix was true)
         return not self.is_zero()
 
-    def augment(self, other):
+    def augment(self, other, subdivide=False):
         """[self | other].
 
         EXAMPLES::
 
             sage: matrix(GF(2), [[1, 0]]).augment(matrix(GF(2), [[1]]))
             [1 0 1]
+            sage: matrix(QuadraticField(2), [[1, 2]]).augment(matrix(RR, [[0.5]]), subdivide=True)
+            [ 1.00000000000000  2.00000000000000|0.500000000000000]
         """
         if isinstance(other, FFVector):
             # (one column, also of no rows: a vector of length 0 adds one)
@@ -3597,25 +3599,34 @@ class FFMatrix:
         other = self._as_matrix(other, True)
         if other.nrows() != self.nrows():
             raise TypeError("number of rows must be the same, %d != %d" % (self.nrows(), other.nrows()))
-        p = self._beside_sr(other, "stack") if _ring_class(self._base) != "num" else None
+        A, other = self._met(other, "augmenting", self.nrows(), self._ncols + other.ncols())
+        if A is not self:
+            return A.augment(other, subdivide)
+        _admit_size(self._base, self.nrows(), self._ncols + other.ncols())
+        m = FFMatrix(self._base, [r + s for r, s in zip(self._rows, other._rows)], self._ncols + other.ncols())
+        if subdivide:
+            m._subdiv = ([], [self._ncols])
+        return m
+
+    def _met(self, other, what, m, n):
+        """This matrix and the matrix other over the ring where they meet,
+        for augment and stack, whose result is m by n."""
+        p = self._beside_sr(other, "stack")
         if p is not None:
-            return p[0].augment(p[1])
+            return p
         if isinstance(other, FFMatrix):
             if _numerical_pair(self._base, other._base):
-                # (two numerical fields: over this matrix's field, as Sage's
-                # augment; the right one's entries converted into it)
-                _admit_size(self._base, self.nrows(), self._ncols + other.ncols())
-                other = FFMatrix(self._base, [[self._base(x) for x in r] for r in other._rows], other.ncols())
-            elif None not in (_ring_class(self._base), _ring_class(other._base)):
-                if self._base is not other._base:
-                    # (the right one's entries in this matrix's ring, as Sage)
-                    other = FFMatrix(self._base, _nf()._converted(self._base, other), other.ncols())
-            else:
-                self._join_field(other, "augmenting")
-        _admit_size(self._base, self.nrows(), self._ncols + other.ncols())
-        return FFMatrix(self._base, [r + s for r, s in zip(self._rows, other._rows)], self._ncols + other.ncols())
+                F = _num_pushout(self._base, other._base)
+                _admit_size(F, m, n)
+                return tuple(M if M._base is F else FFMatrix(F, [[F(x) for x in r] for r in M._rows], M._ncols) for M in (self, other))
+            if _meet(self._base, other._base) is not self._base and None not in (_ring_class(self._base), _ring_class(other._base)):
+                return _nf()._matrices_meet(self, other, "stack")
+            self._join_field(other, what)
+        elif _ring_class(self._base) == "mod" and getattr(other, "_base", None) is _sa().QQ:
+            raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (self.parent(), other.parent()))
+        return self, other
 
-    def stack(self, other):
+    def stack(self, other, subdivide=False):
         """self on top of other.
 
         EXAMPLES::
@@ -3629,26 +3640,14 @@ class FFMatrix:
         other = self._as_matrix(other, False)
         if other.ncols() != self._ncols:
             raise TypeError("number of columns must be the same, %d != %d" % (self._ncols, other.ncols()))
-        p = self._beside_sr(other, "stack")
-        if p is not None:
-            return p[0].stack(p[1])
-        if isinstance(other, FFMatrix):
-            if _numerical_pair(self._base, other._base):
-                # (two numerical fields: over their pushout, as Sage's stack)
-                F = _num_pushout(self._base, other._base)
-                _admit_size(F, self.nrows() + other.nrows(), self._ncols)
-                rows = [[F(x) for x in r] for M in (self, other) for r in M._rows]
-                return FFMatrix(F, rows, self._ncols)
-            if _meet(self._base, other._base) is not self._base and None not in (_ring_class(self._base), _ring_class(other._base)):
-                A, other = _nf()._matrices_meet(self, other, "stack")
-                if A is not self:
-                    return A.stack(other)
-            else:
-                self._join_field(other, "stacking")
-        elif _ring_class(self._base) == "mod" and getattr(other, "_base", None) is _sa().QQ:
-            raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (self.parent(), other.parent()))
+        A, other = self._met(other, "stacking", self.nrows() + other.nrows(), self._ncols)
+        if A is not self:
+            return A.stack(other, subdivide)
         _admit_size(self._base, self.nrows() + other.nrows(), self._ncols)
-        return FFMatrix(self._base, self._rows + other._rows, self._ncols)
+        m = FFMatrix(self._base, self._rows + other._rows, self._ncols)
+        if subdivide:
+            m._subdiv = ([self.nrows()], [])
+        return m
 
     def base_extend(self, R):
         """Change the base along a canonical map to R."""

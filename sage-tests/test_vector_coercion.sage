@@ -280,3 +280,23 @@ for e, n in [(z3, "z3"), (z5, "z5"), (AA(2).sqrt(), "AA"), (QQbar(-1).sqrt(), "Q
                 print(n, tn, o, r.base_ring(), ["%.6f %.6f" % (at(w).real() + 1e-9, at(w).imag() + 1e-9) for w in r.list()])
             except (TypeError, ArithmeticError) as err:
                 print(n, tn, o, type(err).__name__)
+# a matrix beside another matrix or a vector: over the ring where the two meet, decimals staying decimals (over ZZ the
+# entries are converted into ZZ)
+KA = QuadraticField(2, 'a'); C3 = CyclotomicField(3); C8 = CyclotomicField(8)
+SIDES = [("ZZ", ZZ, [2, 3]), ("QQ", QQ, [1/2, 3]), ("RR", RR, [0.1, 2]), ("RDF", RDF, [0.1, 2]), ("CC", CC, [CC(0.1, 2), 1]), ("R100", RealField(100), [RealField(100)(1)/4, 2]),
+         ("AA", AA, [AA(3).sqrt(), 1]), ("QQbar", QQbar, [QQbar(-3).sqrt(), 1]), ("K", KA, [KA.gen(), 1/2]), ("C3", C3, [C3.gen(), 2]), ("C8", C8, [C8.gen(), 1]), ("GF5", GF(5), [3, 2])]
+def side(f):
+    try: M = f(); return "%s %s" % (M.base_ring(), M.list() if M.base_ring().is_exact() else [CC(t).n(20) for t in M.list()])
+    except (TypeError, ValueError, ZeroDivisionError) as e: return "refused"
+for n1, R, e in SIDES[1:]:
+    for n2, S, f in SIDES:
+        g = [side(lambda: matrix(R, 2, 1, e).augment(matrix(S, 2, 1, f))), side(lambda: matrix(R, 2, 1, e).augment(vector(S, f))), side(lambda: matrix(R, 1, 2, e).stack(matrix(S, 1, 2, f)).transpose()), side(lambda: matrix(R, 1, 2, e).stack(vector(S, f)).transpose())]
+        print("beside", n1, n2, g[0], len(set(g)) == 1)
+for n2, S, f in SIDES[2:5] + SIDES[8:]:
+    print("beside ZZ", n2, side(lambda: matrix(ZZ, 2, 1, [2, 3]).augment(vector(S, f))))
+A = matrix(QQ, [[1], [2], [3]]); B = A.augment(vector([0.1, 0.2, 0.3])); print(B, B[0, 1] + B[1, 1] == B[2, 1], A.augment(vector([0.1, 0.2, 0.3]), subdivide=True))
+# decimals beside the exact entries of a matrix over SR
+A = matrix(SR, [[1, 1, -1]]); v = vector([0.1, 0.9, 1.0])
+for f in (lambda: A*v, lambda: v*A.transpose(), lambda: A*v.change_ring(RDF), lambda: A*vector(CC, v), lambda: A*matrix(RR, 3, 1, list(v)), lambda: matrix(SR, [[1]*9])*vector([0.1]*9), lambda: matrix(SR, [[1/3, 1]])*vector([0.1, 0.2]), lambda: matrix(SR, [[SR.var('t'), 1]])*vector([0.5, 0.25]), lambda: matrix(SR, [[1, 2]])*vector([1.0, 2.0]), lambda: matrix(SR, [[1, 1], [1, -1]]).solve_right(vector([0.1, 0.3]))):
+    w = f(); print("decimals", w, w.base_ring())
+print(bool((A*v)[0] == 0), bool((v*A.transpose())[0] == 0))
