@@ -95,12 +95,40 @@ const quoteMarkers = /^(?: {0,3}>[ \t]?)+/gm;
 /** Text for the page, its character references left as they are. */
 const escText = (s: string) => s.replace(/&(?!(?:#\d{1,7}|#[Xx][a-fA-F0-9]{1,6}|\w+);)/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
+// A heading's text without the spaces and tabs around it: only ASCII ones, as CommonMark and nbconvert have it, where
+// Marked's trim() takes a no-break space too.  (Loops: a regular expression for the end is slow in a long run of spaces.)
+const asciiSpace = (c: string | undefined) => c !== undefined && " \t\n\v\f\r".includes(c);
+function trimAscii(s: string): string {
+  let a = 0, b = s.length;
+  while (a < b && asciiSpace(s[a])) a++;
+  while (b > a && asciiSpace(s[b - 1])) b--;
+  return s.slice(a, b);
+}
+// ("# text #": the closing #s aren't text, after a space or alone)
+function withoutClosing(s: string): string {
+  let b = s.length;
+  while (b && s[b - 1] === "#") b--;
+  return b < s.length && (!b || asciiSpace(s[b - 1])) ? trimAscii(s.slice(0, b)) : s;
+}
+
 export function render(src: string, opts: Options = {}): string {
   const md = new Marked({ gfm: true, breaks: false });
   md.use(mathExtension(opts.headingIds));
   let quotes = 0, bounded = false;
   md.use({
     tokenizer: {
+      heading(src: string) {
+        const t = Tokenizer.prototype.heading.call(this, src);
+        if (!t) return t;
+        const text = withoutClosing(trimAscii(this.rules.block.heading.exec(src)![2]!));
+        return text === t.text ? t : { ...t, text, tokens: this.lexer.inline(text) };
+      },
+      lheading(src: string) {
+        const t = Tokenizer.prototype.lheading.call(this, src);
+        if (!t) return t;
+        const text = trimAscii(this.rules.block.lheading.exec(src)![1]!);
+        return text === t.text ? t : { ...t, text, tokens: this.lexer.inline(text) };
+      },
       blockquote(src: string) {
         quotes++;
         try {
