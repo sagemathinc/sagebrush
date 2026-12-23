@@ -1,17 +1,16 @@
 {
-  "recall": 0.8529,
-  "stray": 6,
-  "problems": 4,
+ "recall": 0.8529,
+ "stray": 4,
+ "problems": 2,
  "strayTokens": [
   "captionof\u00d72",
   "figurea\u00d71",
-  "tablea\u00d71",
-  "xspace\u00d72"
+  "tablea\u00d71"
  ],
  "missingTokens": [
   "1\u00d73",
   "figure\u00d71",
   "table\u00d71"
  ],
- "note": "what the preview shows on master (Dec 2 2026), exactly; a change that shows more or less records it here; tex.txt: pdftotext joined the footnote marks to their words ('First1'); spaced by hand; Dec 13 2026: \\needspace{5..} taken silently (its 5 and the stray \\needspace gone); Dec 20 2026: \\space and \\spacefactor are the kernel's (#19506): \\spacefactor=1000\\space taken silently (its 1000, \\space and \\spacefactor gone); Dec 20 2026: \\footnotemark and \\footnotetext drawn as LaTeX's (the structure sweep, rank 3): the two \\footnotetext chips gone, their notes' numbers (2) shown"
+ "note": "what the preview shows on master (Dec 2 2026), exactly; a change that shows more or less records it here; tex.txt: pdftotext joined the footnote marks to their words ('First1'); spaced by hand; Dec 13 2026: \\needspace{5..} taken silently (its 5 and the stray \\needspace gone); Dec 20 2026: xspace's \\xspace drawn (#19575): its two stray tokens and problems gone; Dec 20 2026: \\space and \\spacefactor are the kernel's (#19506): \\spacefactor=1000\\space taken silently (its 1000, \\space and \\spacefactor gone); Dec 20 2026: \\footnotemark and \\footnotetext drawn as LaTeX's (the structure sweep, rank 3): the two \\footnotetext chips gone, their notes' numbers (2) shown"
 }
