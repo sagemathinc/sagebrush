@@ -2048,6 +2048,8 @@ class Series:
             sage: ZZ[['t']].gen() == GF(5)['t'].gen()
             True
         """
+        if type(o).__name__ == "ndarray":
+            return NotImplemented  # (the array answers for each of its values)
         if _poly_elt(o) and self._unrelated(o):
             # (over ZZ, a polynomial over GF(p) in the variable compares over GF(p))
             lifted = self._lift_base(o)
@@ -2091,7 +2093,8 @@ class Series:
         return True
 
     def __ne__(self, o):
-        return not self == o
+        r = self.__eq__(o)
+        return r if r is NotImplemented else not r
 
     def __hash__(self):
         # equality is at the common precision, so u + O(u^2) equals u + u^2
