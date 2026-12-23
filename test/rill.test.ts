@@ -1912,7 +1912,7 @@ print(json.dumps([attempts, rows]))
     for (const r of rows[1].slice(0, 5)) {
       assert.equal(r.status, 1, r.id);
       assert.equal(r.stdout, "", r.id);
-      assert.match(r.stderr, /^Error in .*cannot open the connection.*Permission denied/s, r.id);
+      assert.match(r.stderr, /^Error(:| in .*) cannot open the connection.*Permission denied/s, r.id);
     }
     assert.equal(rows[1][5].stdout, "[1] FALSE\n");
     assert.match(rows[1][5].stderr, /cannot remove file.*Permission denied/);
