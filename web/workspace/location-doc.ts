@@ -32,6 +32,7 @@
 //   (copy).ext) where the location takes new files, all within bounded time; else handed back to the page (a
 //   download), the doc kept open so a Try again can keep it.
 import type { FileLocation } from "./locations";
+import { copyPath } from "./copy-name";
 
 export type DocState =
   | { kind: "loading" }
@@ -597,9 +598,8 @@ export class LocationDoc {
 
   /** "name (copy).ext", "name (copy 2).ext", ...: never over another file. */
   private async keepCopy(text: string): Promise<string> {
-    const m = /^(.*?)(\.[^./]*)?$/.exec(this.path)!;
     for (let i = 1; i <= 50; i++) {
-      const name = `${m[1]} (copy${i > 1 ? ` ${i}` : ""})${m[2] ?? ""}`;
+      const name = copyPath(this.path, i);
       try { await this.loc.create(name, enc.encode(text)); return name; }
       // (only a taken name moves to the next; anything else (offline, refused) is said)
       catch (e) { if ((e as { code?: string }).code !== "exists" || i === 50) throw e; }

@@ -19,6 +19,7 @@ import { hooks } from "./hooks";
 import { LIMITS, type Entry } from "../../workspace/api";
 import { createFiles, type Files, type PlaceIO, type TreeAddr, type TreePlace } from "../../workspace/files-tree";
 import { placeIOOf } from "../../workspace/place-io";
+import { copyPath } from "../../workspace/copy-name";
 import { locations, onLocations, registerLocation, type FileLocation, type LocationEntry } from "../../workspace/locations";
 import { CLOUD_PLACE } from "../../workspace/address";
 import { browserLocation } from "../../workspace/location-browser";
@@ -40,9 +41,8 @@ export const LATEX_URL = new URL("../sagebrush-latex.js", import.meta.url).href;
 // here); dispose saves the editor's latest text (the LaTeX editor's own debounce included), then destroys it.
 /** A text file's copy beside it, never over another: "name (copy).ext", "name (copy 2).ext", ... */
 async function keepFileCopy(path: string, text: string, signal?: AbortSignal): Promise<string> {
-  const m = /^(.*?)(\.[^./]*)?$/.exec(path)!;
   for (let i = 1; ; i++) {
-    const name = `${m[1]} (copy${i > 1 ? ` ${i}` : ""})${m[2] ?? ""}`;
+    const name = copyPath(path, i);
     try {
       await workspace!.create(name, { content: text, ...(signal ? { signal } : {}) });
       return name;
@@ -268,7 +268,7 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
     // (one at a time: a Close, a thread switch and a Try again share the one under way)
     release: () => (releasing ??= doRelease().finally(() => (releasing = null))),
     dispose,
-    download: () => (keptText === null ? null : { name: path.split("/").pop()!.replace(/^(.*?)(\.[^.]*)?$/, "$1 (copy)$2"), text: keptText, type: "text/plain;charset=utf-8" }),
+    download: () => (keptText === null ? null : { name: copyPath(path.split("/").pop()!), text: keptText, type: "text/plain;charset=utf-8" }),
   };
 }
 

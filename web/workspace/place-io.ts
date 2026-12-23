@@ -6,6 +6,7 @@
 //   read → etag             read → sha256 (what writeIfUnchanged takes as its base)
 //   write(etag)             writeIfUnchanged(base = etag), with the author given (an agent's change)
 //   write(create)           create (the person's own New in this browser: createByPerson, made by the person)
+//   readOut, duplicate      readOut, duplicate (where the location has them; duplicate for the person only)
 //   exists                  versions
 //   trash → undo            trash → restore (where the location can put back)
 //   rename, mkdir           rename, mkdir
@@ -68,6 +69,8 @@ export function placeIOOf(loc: FileLocation, o: PlaceIOOptions = {}): PlaceIO {
       const r = await loc.read(path);
       return { bytes: r.bytes, etag: r.sha256 };
     },
+    ...(loc.readOut ? { readOut: (path: string) => loc.readOut!(path) } : {}),
+    ...(loc.duplicate && !o.by ? { duplicate: async (from: string, to: string) => ({ bytes: (await loc.duplicate!(from, to)).size }) } : {}),
     async write(path, bytes, w = {}) {
       gate(path);
       if (w.create) {

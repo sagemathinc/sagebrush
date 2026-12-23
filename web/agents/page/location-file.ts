@@ -11,6 +11,7 @@
 import type { Artifact } from "../../workspace/agent-chat/events";
 import type { LocationEntry, FileLocation } from "../../workspace/locations";
 import { locations, onLocations } from "../../workspace/locations";
+import { copyPath } from "../../workspace/copy-name";
 import { LocationDoc, type DocState, type Sent } from "../../workspace/location-doc";
 import { BlockEditor } from "../../board/blocks";
 import { drawTokens, tokensOf } from "../../code/tokens";
@@ -145,10 +146,10 @@ async function handOn(place: string, path: string, v: Kept, view: "text" | "note
   // (with this page, which asks before it's left, till the copy is made)
   const k = keptKey(place, path);
   handTo(k, v);
-  const loc = locations().find((l) => l.id === place), m = /^(.*?)(\.[^./]*)?$/.exec(path)!;
+  const loc = locations().find((l) => l.id === place);
   let why = "that place isn't connected here now";
   for (let i = 1; loc && i <= 50; i++) {
-    const p = `${m[1]} (copy${i > 1 ? ` ${i}` : ""})${m[2] ?? ""}`;
+    const p = copyPath(path, i);
     try { await loc.create(p, new TextEncoder().encode(out)); letWait(k); guardLeave(); toast(`${path}: your last changes weren't saved there; they're kept as ${p}.`, 8000); return; }
     catch (e) { why = String((e as Error)?.message ?? e); if ((e as { code?: string }).code !== "exists") break; }
   }
@@ -219,7 +220,7 @@ function docBar(doc: LocationDoc, name: string, setBar: (b: Host["bar"]) => void
 }
 
 /** The name a file's text is downloaded under when it couldn't be kept anywhere. */
-const copyName = (path: string) => path.split("/").pop()!.replace(/^(.*?)(\.[^.]*)?$/, "$1 (copy)$2");
+const copyName = (path: string) => copyPath(path.split("/").pop()!);
 
 function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = null) {
   const path = a.path!;

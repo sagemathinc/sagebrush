@@ -195,8 +195,8 @@ try {
       async read(p) { const f = files.get(p); if (!f) throw new Error("no such file"); return { bytes: f.b, version: String(f.v), sha256: await sha(f.b) }; },
       async versions(ps) { return ps.map((p) => files.has(p) || dirs.has(p) ? { path: p, version: "1" } : { path: p, missing: true }); },
       async writeIfUnchanged() { return { missing: true }; },
-      async create(p, b) { if (files.has(p) || dirs.has(p)) throw Object.assign(new Error("exists"), { code: "exists" }); files.set(p, { b: b.slice(), v: ++gen }); tell(); return ent(p); },
-      async rename() { throw new Error("no"); }, async trash() { throw new Error("no"); }, async unlink() {},
+      async create(p, b) { if (window.__slowMs) await new Promise((r) => setTimeout(r, window.__slowMs)); if (files.has(p) || dirs.has(p)) throw Object.assign(new Error("exists"), { code: "exists" }); files.set(p, { b: b.slice(), v: ++gen }); tell(); return ent(p); },
+      async rename() { throw new Error("no"); }, async trash(p) { const e = ent(p); files.delete(p); tell(); return { ...e, path: "/.trash" + p }; }, async unlink() {},
       ["mk" + "dir"]: async (p) => { dirs.add(p); tell(); return ent(p); },
     };
     window.__testLoc = { files, text: (p) => files.has(p) ? dec.decode(files.get(p).b) : null };
@@ -213,6 +213,54 @@ try {
   ok("FT-paste-across", (await ev(`window.__testLoc.text("/notes.md")`)) === "# Notes\n\nalpha\n" && (await settled(["# Notes\n\nalpha\n"], "/notes.md")), "Paste across places: This browser's file copied onto the machine (read there, written here), the original kept");
   await until(`!!${row("/notes.md", "machine:test")}`, 10000);
   ok("FT-paste-across-row", true, "…and shown under that place");
+
+  // ---- a notebook across places: its .ipynb there (never this browser's own record of it), copied and moved
+  const NB = { nbformat: 4, nbformat_minor: 5, metadata: { kernelspec: { name: "sagemath", display_name: "SageMath", language: "sage" } }, cells: [{ id: "c1", cell_type: "markdown", source: "# Powers", metadata: {} }, { id: "c2", cell_type: "code", source: "print(2^3)", metadata: {}, execution_count: 1, outputs: [{ output_type: "stream", name: "stdout", text: "8\n" }] }] };
+  await make("/calc.ipynb", JSON.stringify(NB));
+  await until(`!!${row("/calc.ipynb")}`, 10000);
+  const there4 = (p) => ev(`(() => { const j = JSON.parse(window.__testLoc.text(${JSON.stringify(p)}) ?? "{}"); return { v: j.nbformat, types: (j.cells ?? []).map((c) => c.cell_type).join(), src: (j.cells ?? []).map((c) => [c.source].flat().join("")).join("|"), out: [j.cells?.[1]?.outputs?.[0]?.text].flat().join(""), kernel: j.metadata?.kernelspec?.name }; })()`);
+  const want4 = JSON.stringify({ v: 4, types: "markdown,code", src: "# Powers|print(2^3)", out: "8\n", kernel: "sagemath" });
+  await focusRow(row("/calc.ipynb"));
+  await key("c", { code: "KeyC", vk: 67, modifiers: 2 });
+  await focusRow(placeRow("machine:test"));
+  await key("v", { code: "KeyV", vk: 86, modifiers: 2 });
+  await until(`window.__testLoc.text("/calc.ipynb") !== null`, 10000);
+  ok("FT-notebook-across", JSON.stringify(await there4("/calc.ipynb")) === want4, "a notebook copied to the machine: its .ipynb (nbformat 4), its cells, output and kernel", await there4("/calc.ipynb"));
+  await focusRow(row("/calc.ipynb"));
+  await key("x", { code: "KeyX", vk: 88, modifiers: 2 });
+  await focusRow(placeRow("machine:test"));
+  await key("v", { code: "KeyV", vk: 86, modifiers: 2 });
+  await until(`window.__testLoc.text("/calc (copy).ipynb") !== null`, 10000);
+  ok("FT-notebook-moved", JSON.stringify(await there4("/calc (copy).ipynb")) === want4 && (await settled([null], "/calc.ipynb")), "…and moved there: whole, before the original goes to the Trash", await there4("/calc (copy).ipynb"));
+
+  // ---- a whiteboard copied beside itself: still a whiteboard by its name
+  await make("/plan.board.json", JSON.stringify({ format: "sagebrush-board", version: 1, title: "Plan", nodes: [], edges: [] }));
+  await until(`!!${row("/plan.board.json")}`, 10000);
+  await focusRow(row("/plan.board.json"));
+  await key("c", { code: "KeyC", vk: 67, modifiers: 2 });
+  await focusRow(placeRow());
+  await key("v", { code: "KeyV", vk: 86, modifiers: 2 });
+  ok("FT-board-copy", await until(`!!${row("/plan (copy).board.json")}`, 10000).catch(() => false), "a whiteboard's copy keeps .board.json: plan (copy).board.json", await names());
+
+  // ---- Cancel while several files move: the one it's on finishes, the others stay, and are still cut
+  for (const f of ["m1.txt", "m2.txt", "m3.txt"]) await make("/" + f, f);
+  await until(`!!${row("/m3.txt")}`, 10000);
+  await focusRow(row("/m1.txt"));
+  await ev(`(() => { for (const r of [${row("/m1.txt")}, ${row("/m2.txt")}, ${row("/m3.txt")}].map((x) => x.dataset.path)) { const el = [...document.querySelectorAll('#side-files-body .ft-row')].find((x) => x.dataset.place === 'browser' && x.dataset.path === r); if (el.getAttribute('aria-selected') !== 'true') el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true })); } return true; })()`);
+  await key("x", { code: "KeyX", vk: 88, modifiers: 2 });
+  await ev(`(window.__slowMs = 1500, true)`);
+  await focusRow(placeRow("machine:test"));
+  await key("v", { code: "KeyV", vk: 86, modifiers: 2 });
+  await until(`!!document.querySelector('.ft-transfer-cancel')`, 5000);
+  await click(`document.querySelector('.ft-transfer-cancel')`);
+  await until(`/Cancelled: 1 of 3 items moved/.test(document.querySelector('#toast:not([hidden])')?.textContent ?? "")`, 10000).catch(() => {});
+  await sleep(300);
+  const after = await ev(`[1, 2, 3].map((i) => window.__testLoc.text("/m" + i + ".txt"))`);
+  ok("FT-cancel-move", JSON.stringify(after) === JSON.stringify(["m1.txt", null, null]) && (await state("/m1.txt", "/m2.txt", "/m3.txt")) === JSON.stringify([null, "m2.txt", "m3.txt"]), "Cancel: the file it was on moved, the others not", [after, await state("/m1.txt", "/m2.txt", "/m3.txt"), await toastText()]);
+  await ev(`(window.__slowMs = 0, true)`);
+  await focusRow(placeRow("machine:test"));
+  await key("v", { code: "KeyV", vk: 86, modifiers: 2 });
+  ok("FT-cancel-rest", await until(`window.__testLoc.text("/m2.txt") === "m2.txt" && window.__testLoc.text("/m3.txt") === "m3.txt" && window.__testLoc.text("/m1 (copy).txt") === null`, 10000).catch(() => false), "…and pasted again: the others go, the first not again");
 
   // ---- drag and drop onto a folder: moved; with Ctrl, copied
   await make("/drag.txt", "dragged");
@@ -308,6 +356,14 @@ try {
   await ev(`(document.querySelector('#side-files-body input[type=file]').dispatchEvent(new Event('change')), true)`);
   await until(`${REG}.versions(['/uploaded.txt']).then((v) => !('missing' in v[0]))`, 10000);
   ok("FT-upload", (await text("/uploaded.txt")) === "from this computer" && /Uploaded 1 file/.test(await toastText()), "Upload…: the file written to the folder, said", await toastText());
+
+  // (two uploads of one name at once: both kept, the second as a copy)
+  await ev(`(() => {
+    const i = document.querySelector('#side-files-body input[type=file]');
+    for (const t of ["first", "second"]) { const d = new DataTransfer(); d.items.add(new File([t], "work.txt")); ${placeRow()}.querySelector('.ft-plus').click(); [...document.querySelectorAll('.ft-menu button')].find((x) => x.firstElementChild.textContent === "Upload…").click(); i.files = d.files; i.dispatchEvent(new Event('change')); }
+    return true;
+  })()`);
+  ok("FT-upload-two", await settled(["first", "second"], "/work.txt", "/work (copy).txt"), "two uploads of work.txt at once: both there, the second as work (copy).txt", await state("/work.txt", "/work (copy).txt"));
 
   ok("FT-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 

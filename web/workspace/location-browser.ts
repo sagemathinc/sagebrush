@@ -3,6 +3,7 @@
 // writes them as their JSON (the bytes `read` gives are what `create` and `writeIfUnchanged` take back), and their size
 // is that JSON's.
 import { WorkspaceError, type Entry, type Workspace } from "./api";
+import { bytesOut } from "./file-out";
 import { kindOf, TRASH } from "./paths";
 import type { ChangeBy, FileLocation, LocationEntry, WriteResult } from "./locations";
 
@@ -30,7 +31,16 @@ const asBytes = (content: unknown): Uint8Array => (content instanceof Uint8Array
 //  refused (invalid) if they aren't)
 function asContent(path: string, bytes: Uint8Array): unknown {
   if (kindOf(path) === "file") return bytes;
-  try { return JSON.parse(dec.decode(bytes)); } catch { throw new WorkspaceError("invalid", `${path} is a ${kindOf(path)}: its bytes must be its JSON`); }
+  // (an empty .ipynb, as `touch` makes: an empty notebook)
+  if (kindOf(path) === "notebook" && !bytes.length) return {};
+  let v: any;
+  try { v = JSON.parse(dec.decode(bytes)); } catch { throw new WorkspaceError("invalid", `${path} is a ${kindOf(path)}: its bytes must be its JSON`); }
+  if (kindOf(path) !== "notebook" || !v || typeof v !== "object" || Array.isArray(v.cells)) return v;
+  // (nbformat 3's worksheets, their cells in order, one list, which the workspace converts as it does nbformat 4's;
+  //  JSON with neither isn't a notebook: refused, never made as an empty one)
+  if (!Array.isArray(v.worksheets)) throw new WorkspaceError("invalid", `${path} isn't a notebook (it has no cells)`);
+  const { worksheets, ...rest } = v;
+  return { ...rest, cells: worksheets.flatMap((w: any) => w?.cells ?? []) };
 }
 
 /** This browser's workspace as the Files section's first location. */
@@ -70,6 +80,8 @@ export function browserLocation(ws: Workspace, label = "This browser"): FileLoca
       if (!n) throw new WorkspaceError("missing", `${path} isn't there`);
       return { bytes: n.bytes, version: n.version, sha256: n.sha256 };
     },
+    readOut: (path) => bytesOut(ws, norm(path)),
+    async duplicate(from, to) { return sized(await ws.duplicate(norm(from), norm(to))); },
     async versions(paths) {
       return Promise.all(paths.map(async (path) => { const e = await ws.stat(path); return e ? { path, version: versionOf(e) } : { path, missing: true as const }; }));
     },

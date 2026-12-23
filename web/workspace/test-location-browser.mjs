@@ -143,6 +143,28 @@ try {
     await lf.trash("/vv.ipynb");
     await lf.create("/vv.ipynb", enc.encode(JSON.stringify(nb)));
     r.docVersions = dv1 !== (await lf.versions(["/vv.ipynb"]))[0].version;
+    // (as another place keeps it: a notebook's .ipynb (its cells' types, outputs and pictures kept as files in it), a
+    //  board's file; a copy in this browser with its pictures too; and in from another place, an nbformat 3 notebook's
+    //  worksheets, an empty .ipynb, and JSON that's no notebook)
+    const png = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAEElEQVR4nGM4IScHQQxwFgBBAAYZPEVBlgAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
+    const oe = await w.create("/out.ipynb", { content: { nbformat: 4, nbformat_minor: 5, metadata: { kernelspec: { name: "sagemath", display_name: "SageMath", language: "sage" } }, cells: [
+      { id: "a1", cell_type: "code", source: "print(2^3)", metadata: {}, execution_count: 3, outputs: [{ output_type: "stream", name: "stdout", text: "8\\n" }] },
+      { id: "a2", cell_type: "raw", source: "raw text", metadata: {} }] } });
+    const at = "/Attachments/nb-" + oe.ref + "/pic.png";
+    await w.create(at, { content: png });
+    const od = (await w.read("/out.ipynb"));
+    await w.write("/out.ipynb", { ...od.content, cells: [...od.content.cells, { id: "a3", type: "markdown", code: "![p](attachment:p.png)", attachments: { "p.png": { "sagebrush/file": at } } }] }, { base: od.rev });
+    const pics = (nbj) => nbj.cells.map((c) => c.attachments?.["p.png"]?.["image/png"] ?? null).filter(Boolean).length;
+    const o = JSON.parse(dec.decode(await loc.readOut("/out.ipynb")));
+    r.out = { nbformat: o.nbformat, types: o.cells.map((c) => c.cell_type).join(), kernel: o.metadata.kernelspec?.name, text: [o.cells[0].outputs?.[0]?.text].flat().join(""), n: o.cells[0].execution_count, pics: pics(o) };
+    await loc.duplicate("/out.ipynb", "/out2.ipynb");
+    r.outCopy = pics(JSON.parse(dec.decode(await loc.readOut("/out2.ipynb"))));
+    r.outBoard = JSON.parse(dec.decode(await loc.readOut("/b.board.json"))).nodes?.length === 0;
+    await loc.create("/v3.ipynb", enc.encode(JSON.stringify({ nbformat: 3, nbformat_minor: 0, metadata: { name: "" }, worksheets: [{ cells: [{ cell_type: "code", input: "1 + 1", outputs: [], language: "python", collapsed: false, metadata: {} }] }, { cells: [{ cell_type: "markdown", source: "two", metadata: {} }] }] })));
+    r.v3 = (await w.read("/v3.ipynb")).content.cells.map((c) => c.code).join();
+    await loc.create("/touched.ipynb", new Uint8Array());
+    r.touched = Array.isArray((await w.read("/touched.ipynb")).content.cells);
+    r.notNb = ""; try { await loc.create("/no.ipynb", enc.encode('{"a": 1}')); } catch (e) { r.notNb = e.code; }
     // (quarantined: not writable)
     r.writableBefore = loc.writable();
     w.durability = { state: "confirmed" };
@@ -164,6 +186,10 @@ try {
   check(r.trashDirList === true, "trashDir: /Trash, and listing it is the Trash");
   check(r.slashCopy === 1 && r.slashTrash, "a trailing '/': a copy keeps its cells, Trash lists the same: " + JSON.stringify({ copy: r.slashCopy, trash: r.slashTrash }));
   check(r.docVersions, "a document made again at a path: a new version");
+  check(JSON.stringify(r.out) === JSON.stringify({ nbformat: 4, types: "code,raw,markdown", kernel: "sagemath", text: "8\n", n: 3, pics: 1 }), "as another place keeps it: a notebook is its .ipynb, with its cells' types, kernel, outputs and pictures: " + JSON.stringify(r.out));
+  check(r.outCopy === 1, "a notebook copied in this browser: its pictures with it: " + r.outCopy);
+  check(r.outBoard, "a board as another place keeps it: its .board.json");
+  check(r.v3 === "1 + 1,two" && r.touched && r.notNb === "invalid", "in from another place: an nbformat 3 notebook's cells kept, an empty .ipynb a notebook, JSON with no cells refused: " + JSON.stringify([r.v3, r.touched, r.notNb]));
   check(r.writableBefore === true && r.writableQuarantined === false, "a quarantined workspace isn't writable: " + JSON.stringify({ before: r.writableBefore, quarantined: r.writableQuarantined }));
   ws.close();
 } catch (e) {

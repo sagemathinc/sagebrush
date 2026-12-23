@@ -10,6 +10,7 @@
 // Ported from the Agents prototype's files-tree.ts (its hosts' fs.* verbs and Cloud's store are the locations' verbs
 // here; its Cloud History, host terminals and "Move to Cloud" parts are left for their own slices).
 import { byTree, sortTree } from "./name-order";
+import { copyPath, extAt } from "./copy-name";
 
 export type HostState = "connected" | "connecting" | "offline";
 export type Entry = { name: string; kind: "file" | "dir" | "link"; size: number; mtime?: number; target?: string };
@@ -97,6 +98,10 @@ export interface PlaceIO {
   listPage?(path: string, o: { offset: number; limit: number; hidden: boolean; find?: string[] }): Promise<ListPage | { full: true; entries: Entry[]; truncated?: boolean }>;
   /** (`fresh`: shown from what this browser kept; settles once read live: true if it had changed) */
   read(path: string): Promise<{ bytes: Uint8Array; etag?: string; mime?: string; fresh?: Promise<boolean> }>;
+  /** the file as another place keeps it (this browser's notebook as its .ipynb; absent: what `read` gives) */
+  readOut?(path: string): Promise<Uint8Array>;
+  /** one file copied within the place, with what its bytes alone don't carry (absent: read and written) */
+  duplicate?(from: string, to: string): Promise<{ bytes: number }>;
   /** written: `etag` the version it replaces (a conflict if the file isn't that one now); `create` only if it isn't there;
    *  `queued`: told as soon as a read would find it (My files: queued for its next version, before that's saved) */
   write(path: string, bytes: Uint8Array, o?: { etag?: string; create?: boolean; queued?: () => void }): Promise<{ etag?: string; conflict?: boolean }>;
@@ -132,11 +137,26 @@ export function emptyNotebook(mode: "python" | "sage" = "python"): string {
   const id = crypto.randomUUID().replace(/-/g, "").slice(0, 8);
   return JSON.stringify({ cells: [{ cell_type: "code", execution_count: null, id, metadata: {}, outputs: [], source: [] }], metadata: { kernelspec: ks, language_info: { name: ks.language } }, nbformat: 4, nbformat_minor: 5 }, null, 1) + "\n";
 }
-/** A name free in that folder: the name, else "name (copy).ext", "name (copy 2).ext", ... */
-async function freeName(io: PlaceIO, to: string): Promise<string> {
-  if (!(await io.exists(to))) return to;
-  const m = /^(.*?)(\.[^./]*)?$/.exec(to)!;
-  for (let i = 1; i < 100; i++) { const t = `${m[1]} (copy${i > 1 ? ` ${i}` : ""})${m[2] ?? ""}`; if (!(await io.exists(t))) return t; }
+// (the names being written now by an upload, a paste or a drop (place, path), until each is there or has failed: two at
+//  once never choose one name)
+const claimed = new Set<string>();
+/** Run `write` at a name free in that folder: the name, else "name (copy).ext", "name (copy 2).ext", ... No other
+ *  upload or paste from here takes it meanwhile. */
+async function atFreeName<T>(io: PlaceIO, to: string, write: (at: string) => Promise<T>): Promise<T> {
+  for (let i = 0; i < 1000; i++) {
+    const t = i ? copyPath(to, i) : to, key = `${io.place}\u0000${t}`;
+    if (claimed.has(key)) continue;
+    claimed.add(key);
+    try { if (!(await io.exists(t))) return await write(t); } finally { claimed.delete(key); }
+  }
+  throw new Error("no free name for it");
+}
+/** A new file written under a free name; one taken meanwhile (another tab, another program there): the next. */
+async function writeFree(io: PlaceIO, to: string, bytes: Uint8Array): Promise<string> {
+  for (let i = 0; i < 100; i++) {
+    const at = await atFreeName(io, to, async (t) => ((await io.write(t, bytes, { create: true })).conflict ? null : t));
+    if (at) return at;
+  }
   throw new Error("no free name for it");
 }
 /** How a copy is going: files and bytes so far; `tick` told after each file; `batch` its writes' (dst.batch). */
@@ -163,10 +183,13 @@ async function copyAcross(src: PlaceIO, from: string, kind: string, dst: PlaceIO
     for (const e of es) if (e.kind === "dir") { if (n.cancelled?.()) throw new Error("cancelled"); await copyAcross(src, joinPath(from, e.name), e.kind, dst, joinPath(to, e.name), n, true); }
     return n;
   }
-  const r = await src.read(from);
-  if (b) b.write(to, r.bytes);
-  else { const w = await dst.write(to, r.bytes, { create: true }); if (w.conflict) throw new Error(`${baseOf(to)} is already there`); }
-  n.files++; n.bytes += r.bytes.length;
+  // (within a place that copies its own files: whole, as it keeps them)
+  if (src.place === dst.place && src.duplicate) { n.bytes += (await src.duplicate(from, to)).bytes; n.files++; n.tick?.(n); return n; }
+  // (to another place: the file as places keep it, never this browser's own record of it)
+  const bytes = src.place !== dst.place && src.readOut ? await src.readOut(from) : (await src.read(from)).bytes;
+  if (b) b.write(to, bytes);
+  else { const w = await dst.write(to, bytes, { create: true }); if (w.conflict) throw new Error(`${baseOf(to)} is already there`); }
+  n.files++; n.bytes += bytes.length;
   n.tick?.(n);
   return n;
 }
@@ -236,8 +259,6 @@ export const NEW_BOARD = JSON.stringify({ format: "sagebrush-board", version: 1,
 /** A new file's first bytes: a notebook is a real one (nbformat 4, one empty code cell), a LaTeX document, a whiteboard
  *  and a whitespace their first text, the rest empty. */
 const firstBytes = (name: string) => (/\.ipynb$/i.test(name) ? new TextEncoder().encode(emptyNotebook()) : /\.tex$/i.test(name) ? new TextEncoder().encode(NEW_TEX) : /\.space\.json$/i.test(name) ? new TextEncoder().encode(NEW_SPACE) : /\.board\.json$/i.test(name) ? new TextEncoder().encode(NEW_BOARD) : new Uint8Array());
-/** Where a name's extension starts (a two-part one, .space.json or .board.json, whole), or -1. */
-const extAt = (n: string) => { const m = /\.(?:space|board)\.json$/i.exec(n); return m ? m.index : n.lastIndexOf("."); };
 const DND = "application/x-sb-files";
 /** This browser's own mark on a drag of the tree's rows (made once, kept in this site's storage, which no other site
  *  reads): a drop of DND from another tab of this site carries it; one without it (any page can set a drag's types) is
@@ -982,18 +1003,21 @@ export function createFiles(hooks: TreeHooks) {
   async function paste(target: Row) {
     if (!clip) return hooks.toast("Nothing to paste: cut or copy a file first", { ms: 2500 });
     const c = clip;
-    if (await transfer(c.items, target, c.cut) && c.cut) clip = null;
+    const went: Clip["items"] = [];
+    await transfer(c.items, target, c.cut, went);
+    // (a move: what went isn't cut any more; what didn't (it failed, or was cancelled) still is)
+    if (c.cut && clip === c) { const left = c.items.filter((x) => !went.includes(x)); clip = left.length ? { cut: true, items: left } : null; draw(); }
   }
   /** Files and folders into the folder `target` means: moved (`cut`: within a place, its own rename; across places, a
    *  copy, then the original to its place's Trash once the copy is whole), or copied. The toast says what was done.
-   *  Whether it all went. */
-  async function transfer(items: Clip["items"], target: Row, cut: boolean): Promise<boolean> {
+   *  `went`: told each one that did. */
+  async function transfer(items: Clip["items"], target: Row, cut: boolean, went: Clip["items"] = []): Promise<void> {
     const dstIo = writable(target.place);
     const dir = dirOf(target);
-    if (!dstIo || !dir) return false;
+    if (!dstIo || !dir) return;
     // (a move takes its files from where they are: each of those places changed too)
-    if (cut && items.some((it) => !writable(it.place))) return false;
-    let files = 0, folders = 0, bytes = 0, ok = true;
+    if (cut && items.some((it) => !writable(it.place))) return;
+    let files = 0, folders = 0, bytes = 0;
     const from = new Set<string>();
     const where = labelOf(target.place);
     const tr = beginTransfer(`${cut ? "Moving" : "Copying"} ${items.length === 1 ? baseOf(items[0].path) : `${items.length} items`} to ${where}`);
@@ -1005,7 +1029,7 @@ export function createFiles(hooks: TreeHooks) {
       for (const it of items) {
         if (it.place === target.place && (dir === it.path || dir.startsWith(it.path + "/") || (cut && parentOf(it.path) === dir))) continue;
         let name = baseOf(it.path);
-        if (taken.has(name)) { const m = /^(.*?)(\.[^./]*)?$/.exec(name)!; for (let i = 1; i < 100 && taken.has(name); i++) name = `${m[1]} (copy${i > 1 ? ` ${i}` : ""})${m[2] ?? ""}`; }
+        for (let i = 1; i < 1000 && taken.has(name); i++) name = copyPath(baseOf(it.path), i);
         taken.add(name);
         const at = k(target.place, joinPath(dir, name));
         pendingNew.set(at, { place: target.place, dir, entry: { name, kind: it.kind === "dir" ? "dir" : it.kind === "link" ? "link" : "file", size: it.size }, at: Date.now(), what: cut ? "moving" : "copying" });
@@ -1021,51 +1045,55 @@ export function createFiles(hooks: TreeHooks) {
     try {
       for (const it of items) {
         const src = live(it.place);
-        if (!src) return false;
+        if (!src) throw new Error(`${labelOf(it.place)} is offline`);
         from.add(it.place);
         if (it.place === target.place && (dir === it.path || dir.startsWith(it.path + "/"))) throw new Error(`${baseOf(it.path)} can't go into itself`);
-        if (cut && it.place === target.place && parentOf(it.path) === dir) continue;
-        const to = await freeName(dstIo, joinPath(dir, baseOf(it.path)));
-        // (named otherwise than shown (taken meanwhile): the one shown goes; the listing shows it as it is)
-        { const x = shown.find((y) => y.away === k(it.place, it.path) || (!y.away && pendingNew.get(y.at)?.entry.name === baseOf(it.path))); if (x && x.at !== k(target.place, to)) { pendingNew.delete(x.at); x.at = k(target.place, to); pendingNew.set(x.at, { place: target.place, dir, entry: { name: baseOf(to), kind: it.kind === "dir" ? "dir" : "file", size: it.size }, at: Date.now(), what: cut ? "moving" : "copying" }); draw(); } }
-        // (a move: what's open of it saved first, and its tabs follow it)
-        const was = { place: it.place, path: it.path }, now = { place: target.place, path: to };
-        if (it.place === target.place && cut) { await followed(was, now, () => move(dstIo, it.path, to, it.kind)); it.kind === "dir" ? folders++ : (files++, bytes += it.size); }
-        else if (it.place === target.place && dstIo.copy) { const n = await dstIo.copy(it.path, to); if (it.kind === "dir") folders++; files += n.files ?? (it.kind === "dir" ? 0 : 1); bytes += n.bytes ?? it.size; }
-        else {
-          // (a folder: how many files first, then "copying 42 of 175 files" on its row and in the toast as it goes, and
-          //  "saving…" while its last batch is saved; never "(empty)" while it fills)
-          const at = k(target.place, to);
-          const total = it.kind === "dir" ? await countFiles(src, it.path).catch(() => 0) : 0;
-          const say = (t: string) => { const pn = pendingNew.get(at); if (pn) { pn.what = t; drawSoon(); } };
-          let saidAt = 0;
-          if (total) { say(`copying 0 of ${total.toLocaleString("en")} files`); filling.add(at); tr.total += total; transferMoved(); }
-          const base = { done: tr.done, bytes: tr.bytes };
-          const across = () => copyAll(src, it.path, it.kind, dstIo, to, (c) => {
-            tr.done = base.done + c.files; tr.bytes = base.bytes + c.bytes; transferMoved();
-            if (!total) return;
-            if (c.files >= total) say(`saving ${total.toLocaleString("en")} files`);
-            else if (Date.now() - saidAt > 200) { saidAt = Date.now(); say(`copying ${c.files.toLocaleString("en")} of ${total.toLocaleString("en")} files`); }
-          }, () => tr.cancelled).finally(() => filling.delete(at));
-          let n = { files: 0, bytes: 0 };
-          if (cut) await followed(was, now, async () => { n = await across(); await src.trash(it.path); }); else n = await across();
-          files += n.files; bytes += n.bytes; if (it.kind === "dir") folders++;
-        }
+        if (cut && it.place === target.place && parentOf(it.path) === dir) { went.push(it); continue; }
+        // (cancelled: nothing after the one it was on; the others stay where they are)
+        if (tr.cancelled) throw new Error("cancelled");
+        await atFreeName(dstIo, joinPath(dir, baseOf(it.path)), async (to) => {
+          // (named otherwise than shown (taken meanwhile): the one shown goes; the listing shows it as it is)
+          { const x = shown.find((y) => y.away === k(it.place, it.path) || (!y.away && pendingNew.get(y.at)?.entry.name === baseOf(it.path))); if (x && x.at !== k(target.place, to)) { pendingNew.delete(x.at); x.at = k(target.place, to); pendingNew.set(x.at, { place: target.place, dir, entry: { name: baseOf(to), kind: it.kind === "dir" ? "dir" : "file", size: it.size }, at: Date.now(), what: cut ? "moving" : "copying" }); draw(); } }
+          // (a move: what's open of it saved first, and its tabs follow it)
+          const was = { place: it.place, path: it.path }, now = { place: target.place, path: to };
+          if (it.place === target.place && cut) { await followed(was, now, () => move(dstIo, it.path, to, it.kind)); it.kind === "dir" ? folders++ : (files++, bytes += it.size); }
+          else if (it.place === target.place && dstIo.copy) { const n = await dstIo.copy(it.path, to); if (it.kind === "dir") folders++; files += n.files ?? (it.kind === "dir" ? 0 : 1); bytes += n.bytes ?? it.size; }
+          else {
+            // (a folder: how many files first, then "copying 42 of 175 files" on its row and in the toast as it goes, and
+            //  "saving…" while its last batch is saved; never "(empty)" while it fills)
+            const at = k(target.place, to);
+            const total = it.kind === "dir" ? await countFiles(src, it.path).catch(() => 0) : 0;
+            const say = (t: string) => { const pn = pendingNew.get(at); if (pn) { pn.what = t; drawSoon(); } };
+            let saidAt = 0;
+            if (total) { say(`copying 0 of ${total.toLocaleString("en")} files`); filling.add(at); tr.total += total; transferMoved(); }
+            const base = { done: tr.done, bytes: tr.bytes };
+            const across = () => copyAll(src, it.path, it.kind, dstIo, to, (c) => {
+              tr.done = base.done + c.files; tr.bytes = base.bytes + c.bytes; transferMoved();
+              if (!total) return;
+              if (c.files >= total) say(`saving ${total.toLocaleString("en")} files`);
+              else if (Date.now() - saidAt > 200) { saidAt = Date.now(); say(`copying ${c.files.toLocaleString("en")} of ${total.toLocaleString("en")} files`); }
+            }, () => tr.cancelled).finally(() => filling.delete(at));
+            let n = { files: 0, bytes: 0 };
+            if (cut) await followed(was, now, async () => { n = await across(); await src.trash(it.path); }); else n = await across();
+            files += n.files; bytes += n.bytes; if (it.kind === "dir") folders++;
+          }
+        });
+        went.push(it);
         void load(it.place, parentOf(it.path));
       }
       const what = [files && `${files.toLocaleString("en")} file${files === 1 ? "" : "s"}`, folders && !files && `${folders} folder${folders === 1 ? "" : "s"}`].filter(Boolean).join(", ") || "nothing";
       hooks.toast(`${cut ? "Moved" : "Copied"} ${what}${bytes ? `, ${sizeText(bytes)}` : ""}, ${[...from].map(labelOf).join(", ")} → ${labelOf(target.place)}`, { ms: 4000, near: true });
       unshow(false);
     } catch (e) {
-      ok = false; unshow(true);
+      unshow(true);
       // (cancelled: what's copied stays, and the toast says how far it got; an error, said plainly, where it's seen)
-      if (tr.cancelled && /cancelled/.test(errText(e))) hooks.toast(`Cancelled: ${tr.done.toLocaleString("en")} of ${tr.total.toLocaleString("en")} files ${cut ? "moved" : "copied"} (they stay)`, { ms: 6000, near: true });
+      if (tr.cancelled && /cancelled/.test(errText(e)) && items.length > 1) hooks.toast(`Cancelled: ${went.length.toLocaleString("en")} of ${items.length.toLocaleString("en")} items ${cut ? "moved" : "copied"} (they stay)`, { ms: 6000, near: true });
+      else if (tr.cancelled && /cancelled/.test(errText(e))) hooks.toast(`Cancelled: ${tr.done.toLocaleString("en")} of ${tr.total.toLocaleString("en")} files ${cut ? "moved" : "copied"} (they stay)`, { ms: 6000, near: true });
       else hooks.toast(`${cut ? "Not moved" : "Not copied"}: ${errText(e)}`, { ms: 8000 });
     }
     finally { endTransfer(tr); }
     open.add(target.kind === "file" || target.kind === "link" || dir !== target.path ? k(target.place, dir) : target.key); saveOpen();
     await load(target.place, dir);
-    return ok;
   }
   async function upload(r: Row, files: (File | { file: File; rel: string })[]) {
     const io = writable(r.place);
@@ -1086,10 +1114,10 @@ export function createFiles(hooks: TreeHooks) {
         // (a dropped folder's files: in folders of the same names)
         const parts = relp.split("/").filter((p) => p && !badName(p));
         let at = dir;
-        for (const p of parts.slice(0, -1)) { at = joinPath(at, p); if (!made.has(at)) { made.add(at); if (!(await io.exists(at))) { if (batch) batch.mkdir(at); else await io.mkdir(at); } } }
-        const to = await freeName(io, joinPath(at, parts.at(-1) ?? f.name));
-        const data = new Uint8Array(await f.arrayBuffer());
-        if (batch) batch.write(to, data); else await io.write(to, data, { create: true });
+        for (const p of parts.slice(0, -1)) { at = joinPath(at, p); if (!made.has(at)) { made.add(at); if (!(await io.exists(at))) { if (batch) batch.mkdir(at); else await io.mkdir(at).catch(async (e) => { if (!(await io.exists(at))) throw e; }); } } }
+        // (another upload of the same name at once: each its own file, the second named as a copy)
+        const to = joinPath(at, parts.at(-1) ?? f.name), data = new Uint8Array(await f.arrayBuffer());
+        if (batch) await atFreeName(io, to, async (t) => batch.write(t, data)); else await writeFree(io, to, data);
         n++; bytes += f.size; tr.done = n; tr.bytes = bytes; transferMoved();
       }
       if (batch) await batch.done();
@@ -1540,8 +1568,7 @@ export function createFiles(hooks: TreeHooks) {
         try {
           const to = joinPath(dir, f.rel.replace(/^\/+/, ""));
           await mk(parentOf(to));
-          const w = await io.write(await freeName(io, to), f.bytes, { create: true });
-          if (w.conflict) throw new Error("already there");
+          await writeFree(io, to, f.bytes);
           n++; bytes += f.bytes.length; progress?.(n);
         } catch (e) { failed.push(`${f.rel}: ${errText(e)}`); }
       }

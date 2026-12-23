@@ -67,6 +67,12 @@ export interface FileLocation {
   /** each path's version now, or missing */
   versions(paths: string[]): Promise<({ path: string; version: string } | { path: string; missing: true })[]>;
   writeIfUnchanged(path: string, bytes: Uint8Array, baseSha: string, by?: ChangeBy): Promise<WriteResult>;
+  /** The file as another place keeps it, where that isn't what `read` gives (this browser's notebooks and boards: their
+   *  .ipynb and .board.json, pictures in them); absent, `read`'s bytes are the file's. */
+  readOut?(path: string): Promise<Uint8Array>;
+  /** A copy of a file in the place itself, where that keeps more than its bytes do (this browser's documents: their
+   *  pictures); refused if the name is taken. Absent, a copy is read and created. */
+  duplicate?(from: string, to: string): Promise<LocationEntry>;
   /** a new file; refused if the name is taken */
   create(path: string, bytes: Uint8Array, by?: ChangeBy): Promise<LocationEntry>;
   /** create, made by the person in this site's own UI (the Files tree's New): where the location keeps who made a file
