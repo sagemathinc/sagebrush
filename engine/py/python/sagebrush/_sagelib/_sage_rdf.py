@@ -1090,7 +1090,7 @@ class ComplexDoubleElement:
             (True, True, True)
         """
         import _sage_real
-        return _sage_real.complex_order(self, o, op)
+        return _sage_real._complex_order(self, o, op)
 
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 

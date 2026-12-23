@@ -118,3 +118,4 @@ pairs = [
 ]
 for i, (u, v) in enumerate(pairs):
     show("pair %d" % i, lambda: (u < v, u <= v, u > v, u >= v, v < u, v <= u, v > u, v >= u))
+show("range by I", lambda: (srange(CC(0), CC(0, 2), I), [CC(0), I..CC(0, 3)]))

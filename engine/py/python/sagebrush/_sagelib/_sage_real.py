@@ -4775,7 +4775,7 @@ def _clog_cr(z):
     return ComplexNumberMP(C, _log_abs_cr(a, b, R), _atan2_cr(b, a))
 
 
-def complex_order(z, o, op):
+def _complex_order(z, o, op):
     """z op o for an element z of CC, CDF or ComplexField(p): both in the field they meet in, then by the real
     parts, then by the imaginary parts.  NotImplemented unless o is a number that field takes by coercion.
 
@@ -5115,7 +5115,7 @@ class ComplexNumberMP:
             sage: C = ComplexField(100); C(1, 2) < C(1, 3), C(1, 2) > 1, C(1/3) <= CC(1/3)
             (True, True, True)
         """
-        return complex_order(self, o, op)
+        return _complex_order(self, o, op)
 
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 

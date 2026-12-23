@@ -2603,7 +2603,7 @@ from _sage_lang import (RealNumber, ellipsis_range, ellipsis_iter, symbolic_expr
 
 
 from _sage_lang import _RealField, _RealBig
-from _sage_lang import counted_range as _counted_range
+from _sage_lang import _counted_range
 RR = _RealField()
 
 from _sage_lang import proof

@@ -27,6 +27,10 @@ def _counted(vals):
     never stop, so the number of steps is found first, as in Sage."""
     if not any(type(v).__name__ in _COUNTED for v in vals):
         return None
+    if any(type(v).__name__ == "Expression" for v in vals):
+        # (I and its multiples are symbolic here, numbers of CC beside one in Sage)
+        fields = [v.parent() for v in vals if type(v).__name__.startswith("Complex")]
+        return [fields[0](v) for v in vals] if fields else None
     zero = sum((v * 0 for v in vals[1:]), vals[0] * 0)
     return [v + zero for v in vals]
 
@@ -63,7 +67,7 @@ def _exact(x):
     return _Fraction(x.exact_rational()) if hasattr(x, "exact_rational") else _Fraction(float(x))
 
 
-def counted_range(start, stop, step):
+def _counted_range(start, stop, step):
     """srange's values, as an iterator, where they have to be counted first (see _counted), else None.
 
     EXAMPLES::
