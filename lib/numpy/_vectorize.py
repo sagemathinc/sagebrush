@@ -79,6 +79,19 @@ def _axes(arrays, shape):
     return None if order == list(range(n)) else order
 
 
+def _plain(a):
+    # (an object that makes its own array, a pandas Series for one, makes it before the dtype is asked for)
+    if not hasattr(type(a), "__array__"):
+        return a
+    try:
+        return asarray(a)
+    except NotImplementedError:
+        # (a pandas column of text gives its array by to_numpy alone)
+        if not hasattr(a, "to_numpy"):
+            raise
+        return a.to_numpy()
+
+
 def _results(func, args, otypes):
     # (the function over the arguments' elements as Python objects, as the ufunc NumPy makes of it. A call that is to
     # give several outputs and returns no tuple of that many ends the loop, the rest left None, as NumPy's)
@@ -169,6 +182,7 @@ class vectorize:
                 kwargs.update(zip(names, vargs[len(inds):]))
                 return self.pyfunc(*the_args, **kwargs)
             args = [args[i] for i in inds] + [kwargs[n] for n in names]
+        args = [a if type(a) is ndarray else _plain(a) for a in args]
         if self.signature is not None:
             return self._with_signature(func, args)
         return self._elementwise(func, args) if args else func()

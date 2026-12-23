@@ -1293,6 +1293,9 @@ function sageArray(x: any): NDArray | null {
   return a;
 }
 
+// (sequences walked: an interrupt is looked for every 1024)
+let discovered = 0;
+
 // Shape and dtype of nested Python data. (shapeOnly: a dtype was given, so
 // an element is converted once, by fill, through that dtype's protocol
 // alone, as NumPy's: no other numeric protocol called here first, the correctness review
@@ -1319,6 +1322,7 @@ function discover(x: any, depth: number, shape: number[] & { leaf?: number }, ki
     if (depth >= MAX_DIMS) nestedTooDeep();
     const items = seqItems(x);
     setDim(shape, depth, items.length);
+    if ((++discovered & 1023) === 0) O.pollInterrupt();
     for (const it of items) discover(it, depth + 1, shape, kinds, shapeOnly, strings);
     if (items.length === 0 && shape.length === depth + 1) return;
     return;
