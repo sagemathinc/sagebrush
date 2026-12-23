@@ -479,14 +479,14 @@
    "old": "(self, visible=, **kw=)",
    "new": "(self, visible=, which=, axis=, **kw=)",
    "reason": "Matplotlib's own grid signature (3.11.1): which and axis are its second and third parameters; both were in **kw and ignored.",
-   "pr": 0
+   "pr": 22970
   },
   {
    "name": "mpl_toolkits.mplot3d.axes3d.Axes.grid",
    "old": "(self, visible=, **kw=)",
    "new": "(self, visible=, which=, axis=, **kw=)",
    "reason": "Matplotlib's own grid signature (3.11.1): which and axis are its second and third parameters; both were in **kw and ignored.",
-   "pr": 0
+   "pr": 22970
   }
  ]
 }
