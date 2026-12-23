@@ -190,6 +190,10 @@ const sage = (code) => new Promise((res) => {
   check("interact: what it showed (a plot, as a base64 SVG data URL)", h?.shows?.length === 1 && /^data:image\/svg\+xml;base64,/.test(h.shows[0].src ?? ""), h?.shows?.map((x) => String(x.src ?? x.text).slice(0, 60)));
   check("interact: an item without one has none; the next interact is its own item's", !st[1].interacts && st[1].latex === "2" && st[2].interacts?.[0]?.name === "g" && st[2].interacts[0].controls[0].kind === "selector" && st[2].interacts[0].out === "red\n", st.slice(1, 3));
   check("interact: the runtime's own host and display are back after the Run", /HOSTBACK True True/.test(r.out), r.out.split("\n").filter((l) => l.startsWith("HOSTBACK")));
+  // (a Password: its default value is not in what the results file keeps nor in what is drawn, which is masked)
+  const pw = interactsOf([{ spec: { id: 1, name: "f", controls: [{ kind: "input", name: "p", label: "p", value: "s3cret-default", password: true, placeholder: "" }, { kind: "input", name: "q", value: "shown" }] }, out: "", shows: [] }]);
+  check("interact: a Password is kept as one, without its value; another box keeps its own", pw[0].controls[0].password === true && pw[0].controls[0].value === "" && !JSON.stringify(pw).includes("s3cret") && pw[0].controls[1].value === "shown" && !("password" in pw[0].controls[1]), pw);
+  check("interact: a Password is drawn masked and empty, even from a file that has its value", /<input type="password"[^>]* value="">/.test(interactsHtml(pw)) && !/s3cret/.test(interactsHtml([{ ...pw[0], controls: [{ kind: "input", name: "p", value: "s3cret-default", password: true }] }])), interactsHtml(pw));
   // (the session's output is unchecked input: interactsOf keeps only known kinds and fields, bounded; a "plot" that isn't an
   //  SVG is never an image)
   const bad = interactsOf([{ spec: { id: 1, name: "f", controls: [{ kind: "script", name: "x" }, { kind: "slider", name: "n", value: 3, min: 0, max: "9;evil" }] }, out: "x".repeat(INTERACT_LIMITS.text + 10), shows: [{ svg: "<script>alert(1)</script>" }, { text: 7 }] }, ...Array(20).fill({ spec: {} })]);
@@ -250,6 +254,13 @@ const sage = (code) => new Promise((res) => {
     !blockHtml(stateOf(savedStates([real(...spec[3])], st.slice(3, 4)), 0, real(...spec[3])), real(...spec[3]), (x) => String(x), 1).includes("sageinteract-at"), st[3]);
   check("interact (Sage): at most 8 kept an item; the 9th not kept, run once at its defaults as on Sage's command line", got[1]?.interacts?.length === 8 && got[1].interacts.every((x) => x.spec?.name !== "f8") && pins[1] === "True" && pins[2] === "True", { n: got[1]?.interacts?.length, pins });
   check("interact (Sage): after an interact's function, the item's own output is back (its later print isn't the interact's)", pins[3] === "True" && st[2].interacts?.[0]?.out === "in a\n", { pins, out: st[2].interacts?.[0]?.out });
+}
+// (ipywidgets' Password in the CLI's own Sage: its function gets the default, which no result holds)
+{
+  const its = [item("silent", "from ipywidgets import interact, IntSlider, Password\n@interact\ndef f(p=Password(value='-'.join(['s3cret', 'default']), description='key'), k=IntSlider(2, 1, 5)):\n    print(len(p), k)")];
+  const r = await sage(driver(runnable(its)));
+  const st = statesOf(its, parseOutput(r.out), "", interactsOf), c = st[0].interacts?.[0]?.controls ?? [];
+  check("interact (Sage): a Password's function runs with its default, and neither the states nor the HTML hold it", st[0].interacts?.[0]?.out === "14 2\n" && c[0]?.password === true && c[0].value === "" && c[0].label === "key" && c[1]?.value === 2 && !/s3cret-default/.test(JSON.stringify(st) + resultsText(st) + interactsHtml(st[0].interacts)), { st0: st[0], err: r.err.slice(-400) });
 }
 {
   const spec = [

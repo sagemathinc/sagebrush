@@ -1231,16 +1231,27 @@ export function createNotebook(root, opts = {}) {
   // step (or 2000 of them, evenly, on a finer slider); a range's two and the dash between them.
   function readoutWidth(c, fmt) {
     const lo = +c.min, hi = +c.max, step = c.step === "any" || !(+c.step > 0) ? (hi - lo) / 2000 : +c.step;
-    const n = Number.isFinite(lo) && Number.isFinite(hi) && hi >= lo ? Math.floor((hi - lo) / step + 1e-9) : 0;
+    const m = Number.isFinite(lo) && Number.isFinite(hi) && hi >= lo ? Math.floor((hi - lo) / step + 1e-9) : 0;
+    // (a range so wide, or a step so small, that the count of steps is past the largest number: counting to it would
+    // never end, so 2000 numbers evenly between its ends are read instead)
+    const n = Number.isFinite(m) ? m : 0;
     const every = Math.max(1, Math.ceil(n / 2000));
     let w = 1;
     const see = (x) => { const s = fmt(x); if (s != null) w = Math.max(w, String(s).length); };
     see(lo); see(hi);
     for (let k = 0; k <= n; k += every) see(lo + k * step);
+    if (n !== m) for (let k = 1; k < 2000; k++) see(lo * (1 - k / 2000) + hi * (k / 2000));
     // (an arbitrary step's values: up to six significant digits)
     if (c.step === "any" && !c.labels && !c.ints) w = Math.max(w, 8);
     // (and one to spare: a range's dash, from a fallback font, is a little wider than a digit)
     return c.kind === "range" ? 2 * w + 4 : w;
+  }
+  // Where numbers lie between lo and hi: at(f) the number a fraction f of the way, of(x) the fraction x is at, span the
+  // distance and scale what it is measured in. (FloatSlider(max=sys.float_info.max) is a slider: from -1e308 to 1e308
+  // the distance itself is past the largest number, so it is taken of a quarter of each.)
+  function between(lo, hi) {
+    const scale = Number.isFinite(hi - lo) ? 1 : 4, a = lo / scale, span = hi / scale - a || 1;
+    return { scale, span, of: (x) => (x / scale - a) / span, at: (f) => (scale === 1 ? lo + f * (hi - lo) : Math.min(hi, Math.max(lo, (a + f * span) * scale))) };
   }
   function control(form, c, it) {
     const id = `sbnb-ctl${++controlCount}`;
@@ -1293,7 +1304,7 @@ export function createNotebook(root, opts = {}) {
         return;
       }
       const lo = Number(c.min) || 0, hi = Number(c.max), x = Number(c.value) || 0;
-      const frac = hi > lo ? Math.min(1, Math.max(0, (x - lo) / (hi - lo))) : 0;
+      const frac = hi > lo ? Math.min(1, Math.max(0, between(lo, hi).of(x))) : 0;
       const bar = v.appendChild(h("div", "progress" + (c.vertical ? " vertical" : "") + (c.bar_style ? " " + String(c.bar_style).replace(/[^a-z]/g, "") : "")));
       bar.setAttribute("role", "progressbar");
       bar.setAttribute("aria-valuemin", String(lo));
@@ -1331,10 +1342,12 @@ export function createNotebook(root, opts = {}) {
         const halt = () => { playing = false; playBtn.textContent = "▶"; playBtn.classList.remove("pause"); playBtn.setAttribute("aria-label", `Play ${c.label}`); };
         const step = () => {
           if (!playing || !inp.isConnected || it.gen !== generation()) return halt();
-          // (a step of "any": a hundredth of the range per frame)
-          const by = c.step === "any" ? (+c.max - +c.min) / 100 : +c.step;
+          // (a step of "any": a hundredth of the range per frame; one that is no step: 1, as the browser's slider takes it)
+          const d = between(+c.min, +c.max), by = c.step === "any" ? (d.span / 100) * d.scale : +c.step > 0 ? +c.step : 1;
           let x = +inp.value + by;
-          if (x > +c.max + 1e-9 * Math.abs(by)) x = +c.min;
+          // (past the largest number, or no number: from the start again)
+          if (!Number.isFinite(x) || x > +c.max + 1e-9 * Math.min(by, d.span * d.scale)) x = +c.min;
+          x = Math.min(x, +c.max); // (.2 + .1 is a little past .3)
           update(x);
           const t0 = performance.now();
           it.waiters.push(() => setTimeout(step, Math.max(0, 33 - (performance.now() - t0))));
@@ -1355,7 +1368,7 @@ export function createNotebook(root, opts = {}) {
         lo.setAttribute("aria-label", c.label + " lower");
         hi.setAttribute("aria-label", c.label + " upper");
         v.appendChild(show).textContent = `${fmt(v0[0])} – ${fmt(v0[1])}`;
-        const span = () => +c.max - +c.min || 1;
+        const line = between(+c.min, +c.max);
         // (a range input holds only its steps' values: an end between two steps, as .23 of a step of .1, is kept here,
         // drawn at its own place and sent as it is, until that end is moved. An integer's are kept by lib/_interact.py)
         const exact = new Map();
@@ -1367,8 +1380,8 @@ export function createNotebook(root, opts = {}) {
         const val = (inp) => exact.get(inp) ?? +inp.value;
         const paint = () => {
           // (each handle's own input shifted: it draws only its thumb)
-          for (const inp of [lo, hi]) inp.style.transform = exact.has(inp) ? `translateX(calc(${(val(inp) - +inp.value) / span()} * (100% - var(--thumb))))` : "";
-          const a = (val(lo) - +c.min) / span(), b = (val(hi) - +c.min) / span();
+          for (const inp of [lo, hi]) inp.style.transform = exact.has(inp) ? `translateX(calc(${line.of(val(inp)) - line.of(+inp.value)} * (100% - var(--thumb))))` : "";
+          const a = line.of(val(lo)), b = line.of(val(hi));
           fill.style.left = `calc(${a} * (100% - var(--thumb)) + var(--thumb) / 2)`;
           fill.style.width = `calc(${b - a} * (100% - var(--thumb)))`;
         };
@@ -1379,7 +1392,7 @@ export function createNotebook(root, opts = {}) {
         const at = (x) => {
           const r = wrap.getBoundingClientRect(), t = thumb();
           const f = Math.min(1, Math.max(0, (x - r.left - t / 2) / Math.max(1, r.width - t)));
-          return +c.min + f * (+c.max - +c.min);
+          return line.at(f);
         };
         let drag = null;
         const moveTo = (inp, x) => {
@@ -1391,10 +1404,10 @@ export function createNotebook(root, opts = {}) {
         wrap.onpointerdown = (e) => {
           if (e.button !== 0 || lo.disabled) return;
           e.preventDefault();
-          const x = at(e.clientX), dl = Math.abs(x - val(lo)), dh = Math.abs(x - val(hi));
+          const x = at(e.clientX), away = (y) => Math.abs(x / line.scale - y / line.scale), dl = away(val(lo)), dh = away(val(hi));
           // (a press on the knob where both handles sit, anywhere within it, waits for the first move to choose: a
           // press a fraction of a value left of its middle took the lower handle, which then couldn't go right)
-          const r = wrap.getBoundingClientRect(), knob = (thumb() / 2 / Math.max(1, r.width - thumb())) * span();
+          const r = wrap.getBoundingClientRect(), knob = (thumb() / 2 / Math.max(1, r.width - thumb())) * line.span;
           const which = val(lo) === val(hi) ? (dl <= knob ? null : x < val(lo) ? lo : hi) : dl <= dh ? lo : hi;
           // (a finger may be starting to scroll the page: its press moves nothing until it moves sideways or lifts, and
           // a vertical scroll takes the pointer away (pointercancel), so it never changes the range)

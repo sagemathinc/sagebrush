@@ -277,7 +277,9 @@ export const LATEX_LAZY_CAPS = {
   //  on master 0d492019 with it, + 64; before, 9 KiB / 3.75 KiB)
   // (9,687 / 3,931: Dec 3 2026, R0: a live interact's output kept as whole pieces, never cut through a tag (keepOuts):
   //  9,623 / 3,867 measured on master 7fda3a5e with it, + 64)
-  INTERACT: { label: "the LaTeX interact chunk", raw: 9687, gzip: 3931 },
+  // (10,264 / 4,129: Dec 23 2026: a Password masked, its default never in the results file, what is typed never kept in
+  //  the history: 10,200 / 4,065 measured, before it 9,658 / 3,889, + 64)
+  INTERACT: { label: "the LaTeX interact chunk", raw: 10264, gzip: 4129 },
   // (where you were in a .tex (design/view-state.md): view.ts with view-state.ts, fetched as a file opens; a lazy
   //  split, Nov 10 (the eager group at its cap): 3,314 / 1,608 measured on master a5484fc8,
   //  + 64 B each)

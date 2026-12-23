@@ -27,7 +27,10 @@ function controlOf(c: any): Record<string, unknown> | null {
   const o: Record<string, unknown> = { kind: c.kind, name: str(c.name, L) ?? "", label: str(c.label, L) ?? str(c.name, L) ?? "" };
   for (const k of ["min", "max", "step"]) if (num(c[k])) o[k] = c[k];
   const v = c.value;
-  if (typeof v === "boolean" || num(v)) o.value = v;
+  // (a Password: kept as one, its default never: what this returns is saved in the results file. Until something is
+  //  typed into it, its function gets the default from Python, read())
+  if (c.password) { o.password = true; o.value = ""; }
+  else if (typeof v === "boolean" || num(v)) o.value = v;
   else if (typeof v === "string") o.value = v.slice(0, L);
   else if (Array.isArray(v) && v.length === 2 && v.every(num)) o.value = [v[0], v[1]];
   for (const k of ["labels", "options"]) if (Array.isArray(c[k])) o[k] = c[k].slice(0, INTERACT_LIMITS.options).map((x: unknown) => String(x).slice(0, L));
@@ -74,6 +77,8 @@ function controlHtml(c: any): string {
   const v = c.value, attrs = ' data-name="' + esc(String(c.name ?? "")) + '" data-kind="' + esc(String(c.kind)) + '"' + labels;
   const rng = (x: unknown, b = "") => '<input type="range" disabled' + b + ' min="' + attrNum(c.min) + '" max="' + attrNum(c.max) + '" step="' + attrNum(c.step) + '" value="' + attrNum(x) + '">';
   let w: string;
+  // (a Password: masked, and drawn empty whatever the results file says)
+  if (c.password) return '<label class="si-c" data-secret="1"' + attrs + ">" + label + ' <input type="password" autocomplete="off" disabled value=""></label>';
   if (c.kind === "slider") {
     const shown = Array.isArray(c.labels) && typeof v === "number" && c.labels[v] !== undefined ? c.labels[v] : v;
     w = rng(v) + '<span class="si-v">' + esc(String(shown ?? "")) + "</span>";
@@ -139,12 +144,12 @@ export function draw(root: ParentNode, s: InteractSession | null = null, ids: Ru
 // delivery. A new Run ends the last one as it starts (page.ts), before it takes the session's turn. Present's copy of
 // the slide is live too (present.ts onShow, page.ts): a change there shows in the preview, and the other way round.
 /** The part of the LaTeX session's kernel (WorkerKernel) live interacts use. */
-export interface InteractKernel { generation: number; on?(e: string, f: () => void): unknown; interact(iid: number, values: Record<string, unknown>, sink: object): void; targetSink: (t: number) => object | null }
+export interface InteractKernel { generation: number; on?(e: string, f: () => void): unknown; interact(iid: number, values: Record<string, unknown>, sink: object, opts?: { unkept?: Record<string, string> }): void; targetSink: (t: number) => object | null }
 /** The LaTeX session (run-core sessionOf): its kernel once started, and its turn. */
 export interface InteractSession { kernel: InteractKernel | null; serial: (fn: () => Promise<void>) => Promise<unknown> }
 export type RunIds = Set<number> & { gen?: number; over?: number };
 const NOT_LIVE = "Run the code (Shift+Enter) to use these controls";
-type State = { values: Record<string, unknown>; outs: string | null; parts: string[]; busy: boolean; dirty: boolean; fresh: boolean };
+type State = { values: Record<string, unknown>; unkept: Record<string, string>; outs: string | null; parts: string[]; busy: boolean; dirty: boolean; fresh: boolean };
 /** The most of a live interact's output kept, in UTF-16 units: whole pieces, the oldest dropped first. */
 export const OUTS_MAX = 8 * INTERACT_LIMITS.svg;
 /** `parts` with `h` after them, within OUTS_MAX: whole pieces only, each a <pre> of escaped text or a picture, so a
@@ -177,13 +182,15 @@ function bundleHtml(b: any): string {
 const copies = (iid: number) => Array.from(document.querySelectorAll<HTMLElement>('.sageinteract[data-live="1"][data-iid="' + iid + '"]'));
 function showOuts(iid: number) { const st = states.get(iid); if (st && st.outs !== null) for (const w of copies(iid)) { const o = w.querySelector(".si-outs"); if (o) o.innerHTML = st.outs; } }
 // (a control's value as Python's convert() takes it, as the notebook sends it: a slider's number (a labels slider's
-//  index), a range's [lo, hi], a selector's index, a checkbox's bool, a button's clicks, text as typed)
+//  index), a range's [lo, hi], a selector's index, a checkbox's bool, a button's clicks, text as typed; a Password not
+//  typed into yet is left out, and Python gives its function the default)
 function read(w: HTMLElement): Record<string, unknown> {
   const v: Record<string, unknown> = {};
   for (const c of Array.from(w.querySelectorAll<HTMLElement>(".si-c[data-name]"))) {
     const name = c.dataset.name ?? "", kind = c.dataset.kind;
     const inp = c.querySelector<HTMLInputElement>("input"), sel = c.querySelector<HTMLSelectElement>("select"), btn = c.querySelector<HTMLButtonElement>("button");
-    if (kind === "slider" && inp) v[name] = +inp.value;
+    if (c.dataset.secret) { if (inp && c.dataset.typed) v[name] = inp.value; }
+    else if (kind === "slider" && inp) v[name] = +inp.value;
     else if (kind === "range") { const [a, b] = Array.from(c.querySelectorAll<HTMLInputElement>("input")).map((x) => +x.value); v[name] = [Math.min(a, b), Math.max(a, b)]; }
     else if (kind === "selector" && sel) v[name] = +sel.value;
     else if (kind === "checkbox" && inp) v[name] = inp.checked;
@@ -194,6 +201,8 @@ function read(w: HTMLElement): Record<string, unknown> {
 }
 // (a slider's value as shown: a labels slider's label for its index; otherwise the number)
 const labelOf = (c: HTMLElement, x: any) => { try { return JSON.parse(c.dataset.labels!)[x] ?? x; } catch { return x; } };
+// (the values the session's history never keeps in full, as the notebook names them: web/notebook/worker-kernel.js)
+const unkept = (w: HTMLElement) => Object.fromEntries(Array.from(w.querySelectorAll<HTMLElement>(".si-c[data-secret]")).map((c) => [c.dataset.name ?? "", "password"]));
 // (values put into a copy's controls: its inputs' current values, not their attributes, so a clone needs them again)
 export function apply(w: HTMLElement, values: Record<string, unknown>) {
   for (const c of Array.from(w.querySelectorAll<HTMLElement>(".si-c[data-name]"))) {
@@ -204,7 +213,7 @@ export function apply(w: HTMLElement, values: Record<string, unknown>) {
     else if (kind === "checkbox" && inputs[0]) inputs[0].checked = x === true;
     else if (sel) sel.value = String(x);
     else if (btn) btn.dataset.clicks = String(x);
-    else if (inputs[0]) inputs[0].value = String(x);
+    else if (inputs[0]) { inputs[0].value = String(x); if (c.dataset.secret) c.dataset.typed = "1"; }
     const show = c.querySelector(".si-v");
     if (show && kind === "slider") show.textContent = String(labelOf(c, x));
     if (show && kind === "range" && Array.isArray(x)) show.textContent = x[0] + " to " + x[1];
@@ -221,7 +230,7 @@ function send(s: InteractSession, k: InteractKernel, iid: number, st: State) {
       start() {}, out() {}, display() {}, interact() {}, clear() {}, input(_p: string, reply: (v: null) => void) { reply(null); },
       done, skipped: done,
       stopped(m: string) { if (ours(k, iid, st)) { st.parts = [pre(String(m ?? "").trim().slice(0, 400))]; st.outs = st.parts[0]; showOuts(iid); } done(); },
-    });
+    }, { unkept: st.unkept });
   }));
 }
 // (output addressed to a live interact: the first of a request's starts its output afresh)
@@ -252,16 +261,18 @@ export function live(root: ParentNode, s: InteractSession | null, ids: RunIds): 
     // (a Run's ids live only once draw() has drawn for them: a copy made live before (Present's, while the Run's results
     //  are still to be drawn: the hardening review's #961 r2) stays dead, so nothing done there is lost when draw() starts afresh)
     if (!s || !k || ids.over || ids.gen !== k.generation || ids !== drawnFor || !ids.has(iid) || w.classList.contains("sagestale")) { if (w.dataset.live) dead(w); else if (!w.title) w.title = NOT_LIVE; continue; }
-    if (!states.has(iid)) states.set(iid, { values: read(w), outs: null, parts: [], busy: false, dirty: false, fresh: false });
+    if (!states.has(iid)) states.set(iid, { values: read(w), unkept: unkept(w), outs: null, parts: [], busy: false, dirty: false, fresh: false });
     const st = states.get(iid)!;
     if (!wired.has(w)) {
       wired.add(w); w.dataset.live = "1"; w.removeAttribute("title");
       for (const el of Array.from(w.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLButtonElement>("input,select,button"))) el.disabled = false;
       const changed = () => { if (!ours(k, iid, st)) return apply(w, st.values), dead(w); st.values = read(w); for (const c of copies(iid)) if (c !== w) apply(c, st.values); apply(w, st.values); send(s, k, iid, st); };
+      // (typed into, a Password's own value is sent from now on, an empty one too)
+      const typed = (e: Event) => { const c = (e.target as HTMLElement).closest<HTMLElement>(".si-c[data-secret]"); if (c) c.dataset.typed = "1"; };
       // (text runs on change (Enter, or leaving it), as the notebook's (agents-ui's A1); the others as they move)
-      const text = (e: Event) => (e.target as HTMLInputElement).type === "text";
-      w.addEventListener("input", (e) => { if (!text(e)) changed(); });
-      w.addEventListener("change", (e) => { if (text(e)) changed(); });
+      const text = (e: Event) => /^(text|password)$/.test((e.target as HTMLInputElement).type);
+      w.addEventListener("input", (e) => { typed(e); if (!text(e)) changed(); });
+      w.addEventListener("change", (e) => { typed(e); if (text(e)) changed(); });
       w.addEventListener("click", (ev) => { const b = (ev.target as HTMLElement).closest?.("button[data-clicks]") as HTMLButtonElement | null; if (b) { b.dataset.clicks = String(+(b.dataset.clicks ?? 0) + 1); changed(); } });
     }
     apply(w, st.values);

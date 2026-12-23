@@ -14,6 +14,9 @@
 //      hang or a blow-up, not for a slow machine), the page answers within 10 s after it, and one case draws at most
 //      200,000 nodes;
 //   5. its interacts are forgotten with their box (the registry doesn't grow).
+// Before those cases, every slider, range, progress bar and Play whose ends, step and value are each an ordinary or an
+// extreme number (the largest and smallest floats, a step of 0 or less, none at all): each is drawn, read and played
+// at once, the same way, and every value it gives is a number within its ends.
 // A seeded generator: SB_FUZZ_SEED (default 20261213) and SB_FUZZ_N (default 400) cases; a failure prints the seed,
 // the case's index and its description, so it reproduces.  Serve web/dist first:
 //   bun web/build.ts && (cd web/dist && python3 ../serve.py 8765) &
@@ -66,7 +69,7 @@ function harness(seed) {
   const names = ["__proto__", "constructor", "toString", "hasOwnProperty", "", "a", "x y", `"'><b>`, "0", "-1", "_w0", "\u0000", "é", "a".repeat(300)];
   const kinds = ["text", "slider", "range", "selector", "multi", "checkbox", "color", "tags", "date", "time", "datetime", "upload", "media", "progress", "html", "valid", "play", "button", "toggle", "input", "nonsense", "", null, 7];
   const str = () => lazy([() => pick(hostile), () => pick(names), () => "x".repeat(pick([0, 1, 1000, 20000])), () => String(rnd()), () => pick(["#1f77b4", "2026-12-13", "12:30", "2026-12-13T12:30", "red"])]);
-  const num = () => pick([0, 1, -1, 2.5, NaN, Infinity, -Infinity, 1e308, -1e308, 2 ** 53, int(100), "5", "abc", null, true]);
+  const num = () => pick([0, 1, -1, 2.5, NaN, Infinity, -Infinity, 1e308, -1e308, 2 ** 53, Number.MAX_VALUE, Number.MIN_VALUE, int(100), "5", "abc", null, true]);
   const nested = (d) => { if (d <= 0) return str(); const inner = nested(d - 1), w = int(3); return w === 0 ? [inner] : w === 1 ? { a: inner } : inner; };
   const any = () => lazy([str, num, () => null, () => undefined, () => [], () => ({}), () => [str(), num()], () => ({ __proto__: { polluted: 1 }, x: 1 }), () => nested(int(50)), () => Array.from({ length: pick([0, 3, 100]) }, str)]);
   const list = () => lazy([() => Array.from({ length: pick([0, 1, 3, 50, 500, 5000]) }, () => lazy([str, num, () => [str(), num()]])), any]);
@@ -142,8 +145,43 @@ function harness(seed) {
     for (const el of box.querySelectorAll("style")) if (/javascript:|url\(\s*['"]?\s*(?!data:image|#)/i.test(el.textContent)) bad.push("style element " + el.textContent.slice(0, 80));
     return { bad, nodes };
   }
+  const MAX = Number.MAX_VALUE, TINY = Number.MIN_VALUE;
+  // (one kind over every pair of ends and every step; what went wrong, in words)
+  const sweepKind = async (kind) => {
+    const bad = [], ends = [-MAX, -1e308, -1, 0, TINY, 1, 1e308, MAX], steps = ["any", 0, -1, NaN, null, TINY, 0.1, 1, 1e300, MAX, Infinity];
+    let drawn = 0;
+    for (const min of ends) for (const max of ends) for (const step of steps) for (const extra of kind === "slider" ? [{}, { ints: true }, { base: 10 }] : [{}]) {
+      if (max < min) continue;
+      const box = document.body.appendChild(document.createElement("div"));
+      box.className = "sbnb";
+      const value = kind === "range" ? [min, max] : min, what = `${kind} ${min}..${max} step ${step} ${JSON.stringify(extra)}`;
+      sagebrush.notebook.output.interact(box, { id: 800000 + drawn++, name: "f", controls: [{ kind, name: "x", label: "x", min, max, step, value, interval: 10, ...extra }] }, false);
+      const key = box.querySelector(".interact")?.dataset.key, it = sagebrush.notebook.interacts.get(key);
+      if (!it) bad.push("not drawn: " + what);
+      else {
+        it.busy = true; // (nothing sent to the interpreter)
+        const see = (did) => { for (const v of [it.values.x].flat()) if (kind !== "progress" && !(typeof v === "number" && v >= min && v <= max)) bad.push(`${did} gave ${v}: ${what}`); };
+        for (const b of box.querySelectorAll("button.play")) { b.click(); see("play"); b.click(); }
+        const track = box.querySelector(".range2");
+        // (a press at a fifth of the track: near a fifth of the way, whatever the ends)
+        if (track && max > min) {
+          const r = track.getBoundingClientRect();
+          track.setPointerCapture = () => {};
+          track.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerId: 1, clientX: r.left + r.width / 5, clientY: r.top + 2 }));
+          track.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1, clientX: r.left + r.width / 5 }));
+          see("a press");
+          if (max === MAX && min === -MAX && step === "any" && !(it.values.x[0] / MAX > -0.8 && it.values.x[0] / MAX < -0.4 && it.values.x[1] === MAX)) bad.push(`a press at a fifth gave ${it.values.x}: ${what}`);
+        }
+        if (/NaN|Infinity/.test(box.querySelector(".fill")?.getAttribute("style") ?? "")) bad.push("its bar: " + what);
+      }
+      sagebrush.notebook.output.forget(box);
+      box.remove();
+    }
+    return { drawn, bad: bad.length, first: bad.slice(0, 6) };
+  };
   const EVENTS = ["input", "change", "click", "keydown", "focus", "blur", "pointerdown"];
   return {
+    sweepKind,
     // one case: drawn as a local or remote kernel's, redrawn, poked; then checked, removed, forgotten
     // (the case's description made first and kept, so that a case that hangs the page can still be printed)
     prepare(i) {
@@ -193,6 +231,11 @@ try {
   // (an uncaught error or rejection anywhere on the page is recorded)
   await ev(`(() => { window.__sbFuzzRan = 0; window.__sbFuzzErrors = []; addEventListener("error", (e) => __sbFuzzErrors.push(String(e.message ?? e.error ?? e.type).slice(0, 200)), true); addEventListener("unhandledrejection", (e) => __sbFuzzErrors.push("rejection: " + String(e.reason?.message ?? e.reason).slice(0, 200))); window.__sbFuzz = (${harness.toString()})(${SEED}); return true; })()`);
   const before = await ev("sagebrush.notebook.interacts.size");
+  for (const kind of ["slider", "range", "progress", "play"]) {
+    const r = await ev(`__sbFuzz.sweepKind(${JSON.stringify(kind)})`, 60000);
+    ok(r && !r.timedOut && r.drawn > 300 && r.bad === 0, `every ${kind} with ordinary and extreme ends and steps drawn and used, its values numbers within its ends: ${r?.timedOut ? "it hung the page" : JSON.stringify(r)}`);
+    if (r?.timedOut) throw new Error("the page hangs");
+  }
   console.log(`seed ${SEED}, ${N} cases`);
   let maxNodes = 0, maxMs = 0, failures = 0;
   for (let i = 0; i < N && failures < 5; i++) {
