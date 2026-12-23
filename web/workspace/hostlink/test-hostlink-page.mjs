@@ -556,6 +556,26 @@ try {
       const b = await left();
       ok(dialed.length === 0 && [a, b].every((x) => x.key === null && x.records === 0 && x.dialogs === 0) && T.errors.length === 0, `S-9: …${how}: nothing dialed, and no key or record, then or after a reload`, { a, b, dialed });
     }
+    // (the same, and another tab lets the last account's hosts go (ownerLeft's word), which is no sign-out)
+    {
+      const A = await B.tab(); await go(A, site + "/agents/");
+      meAnswer = says({ relay: "self" });
+      const T = await open(own);
+      let go2, first = true; meAnswer = async () => { if (first) { first = false; return says({ relay: "self" })(); } await new Promise((r) => { go2 = r; }); return says({ relay: "self" })(); };
+      dialed.length = 0;
+      await press(T);
+      ok(await until(() => asked.length === 2 && go2, 5000), "S-10: Pair by the site's own relay, the site asked");
+      const e0 = await T.ev(`h.epoch()`);
+      await A.ev(`localStorage.setItem("sb-hosts-forget", "other 1-1 "); localStorage.removeItem("sb-hosts-forget")`);
+      ok(await seen(T, `h.epoch() > ${e0}`, 5000), "S-10: …another tab's word is heard meanwhile");
+      go2();
+      ok(await back(T) && dialed.length === 0 && /nothing was paired. Try again/.test(await T.ev(`document.querySelector("dialog.sb-hosts-dlg .sb-hosts-msg").textContent`)), "S-10: …nothing dialed, and the button says Try again, not Pairing… for ever", dialed);
+      meAnswer = says({ relay: "self" });
+      await press(T);
+      ok(await until(() => dialed.length > 0, 5000), "S-10: …which pairs");
+      await back(T);
+      ok(T.errors.length === 0, "S-10: no exceptions", T.errors);
+    }
     meAnswer = says({ relay: "self" });
     // (Forget on a host reached by the site's own relay, and a sign-out while the site is asked)
     {
