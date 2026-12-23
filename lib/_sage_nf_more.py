@@ -707,8 +707,10 @@ class ElementMethods:
             if _is_expression(other):
                 return f(_sa().SR(self), other)
             if _is_algebraic(other):
-                import _sage_qqbar
-                return f(_sage_qqbar._convert(self), other)
+                # (only where the field coerces into AA or QQbar, as for sums and
+                # from the other side: AA(0) < zeta3 and zeta3 > AA(0) are refused)
+                x = other._coerce(self)
+                return NotImplemented if x is None else f(x, other)
         try:
             return f((self - self._coerce(other))._sign(), 0)
         except TypeError:

@@ -2125,7 +2125,7 @@ def _from_expr(e):
 
 def _from_nf_element(x):
     """The element x of a number field by the field's embedding (QuadraticField(D), CyclotomicField(n));
-    TypeError without one.
+    ValueError without one, as Sage.
 
     EXAMPLES::
 
@@ -2148,7 +2148,7 @@ def _from_nf_element(x):
             value = value * root + c
         return value
     if not _sage_nf._nf_embedded(K):
-        raise TypeError("Illegal initializer for algebraic number")
+        raise ValueError("need a real or complex embedding to convert a non rational element of a number field into an algebraic number")
     if n is None or K._n == 2:
         return _from_expr(_sa().SR(x))
     z = _root_of_unity(n)

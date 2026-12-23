@@ -1617,6 +1617,8 @@ class FFVector:
         return P is not None and _ring_class(P) is None
 
     def __mul__(self, o):
+        if o is _sa().I and _nf_ring(self._base):
+            o = _nf()._i_scalar(self._base, o)
         if _vec_base(o) is not None:
             return _vector_op(self, o, "*")
         m = self._inexact_meet(o) or self._finite_meet(o)
@@ -1652,6 +1654,8 @@ class FFVector:
             ...
             TypeError: unsupported operand parent(s) for *: 'Rational Field' and 'Vector space of dimension 2 over Finite Field of size 5'
         """
+        if o is _sa().I and _nf_ring(self._base):
+            o = _nf()._i_scalar(self._base, o)
         if _vec_base(o) is not None:
             return _vector_op(o, self, "*")
         m = self._inexact_meet(o) or self._finite_meet(o)
@@ -1683,6 +1687,8 @@ class FFVector:
             ...
             TypeError: unsupported operand parent(s) for *: 'Vector space of dimension 2 over Finite Field of size 5' and 'Rational Field'
         """
+        if o is _sa().I and _nf_ring(self._base):
+            o = _nf()._i_scalar(self._base, o)
         r = _nf_divide(self, o)
         if r is not None:
             return r
@@ -2439,6 +2445,8 @@ class FFMatrix:
     _is_ffmatrix = True
 
     def _scalar(self, c):
+        if c is _sa().I and _nf_ring(self._base):
+            c = _nf()._i_scalar(self._base, c)
         return _admit(self._base, c)
 
     def _numeric_eq(self, o):
