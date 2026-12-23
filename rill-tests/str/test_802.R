@@ -78,3 +78,11 @@ strsplit("a.b", c("[.]", "["))
 strsplit(character(0), "[")
 #-- regex-invalid-perl-bracket-end
 sub("[\\", "-", "ab", perl = TRUE)
+#-- regex-bracket-range-from-dash
+x <- c("a", "B", "-", "1", "d", "~"); grepl("[a-c--z]", x); grepl("[[:alpha:]--/]", x); grepl("[a-c---]", x); sub("[a-c--", "", x)
+#-- regex-bracket-dash-ends
+grepl("[a-c--]", "a")
+#-- regex-bracket-negated-overlap
+x <- c("a", "B", "s", "\\", "5", " ", "_"); grepl("[^[:alnum:]\\s]", x); grepl("[^a-cb]", x); grepl("[^a-zA-Z0-9]", x, ignore.case = TRUE); gsub("[^A-Za-z]", "", "a1 B2_c", ignore.case = TRUE)
+#-- regex-strsplit-anchored
+strsplit(c("aaxbb", "abc"), "^[a-w]*x"); strsplit("aab", "^a"); strsplit("a1b2", "^([a-z][0-9])?", perl = TRUE)

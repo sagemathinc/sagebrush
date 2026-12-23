@@ -96,14 +96,14 @@ def _check_plain(p, fixed, fn):
         raise NotSupported("regular expressions in %s() (only plain text, or fixed = TRUE)" % fn)
 
 
-def _regex(sess, call, p, texts, fn, fixed, perl, fold, groups=False, wide=False):
+def _regex(sess, call, p, texts, fn, fixed, perl, fold, groups=False, wide=False, share=1):
     """Pattern p as a regular expression for texts, None where plain text search does."""
     if fixed or p is None or not fold and SPECIAL.isdisjoint(p):
         return None
     if not p:
         return None
     from . import regex
-    return regex.build(sess, call, p, texts, fn, perl, fold, groups, wide)
+    return regex.build(sess, call, p, texts, fn, perl, fold, groups, wide, share)
 
 
 def _first(sess, call, a, name, fn, fixed=True, na_error=False):
@@ -153,11 +153,12 @@ def preflight(call, plan):
     if isinstance(p, RVector):
         r = _constant(call, plan, "replacement") if fn in ("sub", "gsub") else MISSING
         groups = isinstance(r, RVector) and r.type == "character" and any(s and "\\" in s for s in r.data[:1])
-        for s in _text(p, "%s(%s =)" % (fn, key))[:None if fn == "strsplit" else 1]:
+        ps = _text(p, "%s(%s =)" % (fn, key))[:None if fn == "strsplit" else 1]
+        for s in ps:
             _check_plain(s, False, fn)
             if s and fn in REGEX and None not in (perl, fold) and not SPECIAL.isdisjoint(s):
                 from . import regex
-                regex.check(s, fn, perl, fold, groups)
+                regex.check(s, fn, perl, fold, groups, min(25, len(set(ps))))
 
 
 def _kept(v):
@@ -658,10 +659,11 @@ def strsplit(sess, call, a):
     for i, s in enumerate(x.data):
         texts.setdefault(split[i % k], []).append(s)
     wide = any(s is not None and not s.isascii() for v in (split, x.data) for s in v)
+    share = min(25, len(set(split)))
     for p in split:
         # (R 4.5.3 reads every pattern, one with no text of its own too)
         if p not in rxs:
-            rxs[p] = _regex(sess, call, p, texts.get(p, []), "strsplit", fixed, perl, fold, wide=wide)
+            rxs[p] = _regex(sess, call, p, texts.get(p, []), "strsplit", fixed, perl, fold, wide=wide, share=share)
             if len(rxs) > 25 and rxs[p] is not None:
                 raise NotSupported("strsplit() with over 25 different patterns")
     stack = max([rx.stack for rx in rxs.values() if rx is not None], default=0)
