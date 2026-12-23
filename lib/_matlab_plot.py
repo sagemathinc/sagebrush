@@ -6500,10 +6500,21 @@ class TiledLayout(GObj):
                 if t not in ("loose", "compact", "tight") + (("none",) if k == "TileSpacing" else ()):
                     raise _m._err("%s must be 'loose', 'compact' or 'tight'%s." % (k, ", or 'none'" if k == "TileSpacing" else ""))
             self.props[k] = _m.Char(t)
-            for a in self.children:
-                # (the axes keep their tiles' numbers)
-                if isinstance(a, Axes) and getattr(a, "tile", None):
-                    a.grid = _tile_grid(self, *a.tile) or a.grid
+            if k == "TileIndexing":
+                here = [a for a in self.children if isinstance(a, Axes) and getattr(a, "tile", None)]
+                before = [a.grid for a in here]
+                shared = lambda gs: sum(len(g[2]) for g in gs) - len(set(q for g in gs for q in g[2]))
+                after = [_tile_grid(self, *a.tile) for a in here]
+                if all(after) and shared(after) <= shared(before):
+                    # (the axes keep their tiles' numbers)
+                    for a, g in zip(here, after):
+                        a.grid = g
+                else:
+                    # (where that would put one over another, their places, numbered anew)
+                    for a in here:
+                        rows, columns, q = a.grid[0], a.grid[1], min(a.grid[2]) - 1
+                        i, j = divmod(q, columns)
+                        a.tile = (j * rows + i + 1 if t == "columnmajor" else q + 1,) + tuple(a.tile[1:])
             return
         self.props[k] = value
 
@@ -6606,28 +6617,55 @@ def tiledlayout_(nargout, args):
     return t
 
 
-def _grown(t, tiles):
-    """the (rows, columns) to which the layout t, one that grows, must grow for each (tile, rows, columns) in tiles, or
-    None. A vertical layout only gets more rows and a horizontal one more columns"""
+def _clashes(t, tiles, size=None):
+    """the pairs (i, j), i < j, of the (tile, rows, columns) in tiles that share a cell of the layout t, one of the given
+    size; None when one doesn't fit"""
+    cells = [_tile_grid(t, *a, size=size) for a in tiles]
+    if not all(cells):
+        return None
+    owner, out = {}, set()
+    for j, g in enumerate(cells):
+        for q in g[2]:
+            out |= {(i, j) for i in owner.setdefault(q, [])}
+            owner[q].append(j)
+    return out
+
+
+def _grown(t, there, new):
+    """the (rows, columns) to which the layout t, one that grows, must grow for the (tile, rows, columns) new beside
+    those there, or None. Each keeps its tile's number and cells of its own: only what already shared cells may, and
+    what has the numbers new asks for, which it replaces. A vertical layout only gets more rows, a horizontal one more
+    columns"""
     m, n = (int(v) for v in _vec(t.props["GridSize"]))
+    may = _clashes(t, there) or set()
+    tiles = there + [new]
+    by_columns = _m._text(t.props["TileIndexing"]) == "columnmajor"
+    wide = lambda a: (a[1], a[2]) if by_columns else (a[2], a[1])
+    numbers = lambda a: (a[0], a[0] + wide(a)[0])
+    for i, a in enumerate(there):
+        if numbers(a)[0] < numbers(new)[1] and numbers(new)[0] < numbers(a)[1]:
+            may.add((i, len(there)))
     m, n = max([m] + [r for _, r, _ in tiles]), max([n] + [c for _, _, c in tiles])
     last = max(k for k, _, _ in tiles)
-    by_columns = _m._text(t.props["TileIndexing"]) == "columnmajor"
     # (along: the tiles in one run of the numbering; runs: how many of them)
     along, runs = (m, n) if by_columns else (n, m)
-    wide = lambda r, c: (r, c) if by_columns else (c, r)
+    # (runs of the same length leave everything in its place, so what new covers is there to be replaced)
+    same = along == (int(_vec(t.props["GridSize"])[0 if by_columns else 1]))
     longer = t.flow == "flow" or t.flow == ("vertical" if by_columns else "horizontal")
     more = t.flow == "flow" or not longer
+    first = [along]
     if longer:
-        along = max(along, int(math.ceil(math.sqrt(last))) if more else -(-last // runs))
-    while True:
-        need = max([runs] + [-(-k // along) + wide(r, c)[1] - 1 for k, r, c in tiles]) if more else runs
+        # (about square first; then the runs as long as they are, where the others stay in place; then longer ones, up
+        # to one that holds every number, in which nothing new is shared)
+        start = max(along, int(math.ceil(math.sqrt(last))) if more else -(-last // runs))
+        first = [start, along] + list(range(start + 1, max(sum(wide(a)) + a[0] for a in tiles) + 1))
+    for along in first:
+        need = max([runs] + [-(-a[0] // along) + wide(a)[1] - 1 for a in tiles]) if more else runs
         size = (along, need) if by_columns else (need, along)
-        if all(_tile_grid(t, *a, size=size) for a in tiles):
+        shared = _clashes(t, tiles, size)
+        if shared is not None and (same and not longer or shared <= may):
             return size
-        if not longer:
-            return None
-        along += 1
+    return None
 
 
 def _first_free(t, used, r, c):
@@ -6687,7 +6725,7 @@ def nexttile_(nargout, args):
             a.grid = _tile_grid(t, *a.tile)
     elif flow and _tile_grid(t, k, r, c) is None:
         # (the axes there are keep their tiles' numbers)
-        size = _grown(t, [a.tile for a in here] + [(k, r, c)])
+        size = _grown(t, [a.tile for a in here], (k, r, c))
         if size is None:
             raise _m._err("nexttile: a %s layout has no room for %d-by-%d tiles from tile %d." % (flow, r, c, k))
         t.props["GridSize"] = _colvec(size)

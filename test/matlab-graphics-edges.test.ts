@@ -131,6 +131,18 @@ test("axes, lines and figures: moving, padding, set color indices, plot3's colum
   assert.equal(plain(svg("subplot(1,2,1); plot(1:3); axis vis3d")), plain(svg("subplot(1,2,1); plot(1:3)")));
 });
 
+test("tiled layouts: growing one that has plots keeps them, each in tiles of its own", () => {
+  rows([
+    ["tiledlayout('flow','TileIndexing','columnmajor'); nexttile; a=nexttile([1 2]); h=plot(1:3); nexttile; nexttile(5); disp([isgraphics(a) isgraphics(h)])", "1 1"],
+    ["tiledlayout('flow','TileIndexing','columnmajor'); a=nexttile([1 2]); nexttile; c=nexttile; nexttile(5); disp(c.Position(2)==a.Position(2) && c.Position(1)<sum(a.Position([1 3])))", "0"],
+    ["tiledlayout('flow'); nexttile; a=nexttile([2 1]); h=plot(1:3); nexttile; nexttile(7); disp([isgraphics(a) isgraphics(h) numel(findobj(gcf,'Type','axes'))])", "1 1 4"],
+    ["t=tiledlayout('flow'); a=nexttile; h=plot(1:3); b=nexttile(9); disp([t.GridSize(:)' isgraphics(h) isgraphics(b)])", "3 3 1 1"],
+    ["t=tiledlayout('vertical'); a=nexttile; plot(1:3); b=nexttile; plot(1:3); nexttile(5); disp([t.GridSize(:)' isgraphics([a b])])", "5 1 1 1"],
+    ["t=tiledlayout('vertical'); a=nexttile(2,[2 1]); b=nexttile(4); try, nexttile(5,[1 2]); catch, disp('refused'), end, disp([t.GridSize(:)' isgraphics([a b])])", "refused 4 1 1 1"],
+    ["t=tiledlayout(2,2); a=nexttile([1 2]); b=nexttile; p=[a.Position b.Position]; t.TileIndexing='columnmajor'; disp(isequal(p,[a.Position b.Position])); c=nexttile; disp([isgraphics([a b]) c.Position(1)>.5 c.Position(2)<.5])", "1 1 1 1 1"],
+  ]);
+});
+
 test("a colorbar is drawn on its side of the axes, its labels repeated", () => {
   const bar = (place: string, more = "") => svg(`imagesc(magic(3)); c = colorbar('${place}'); ${more}`);
   // (each place its own geometry, inside or outside: the clip identifiers don't count)
