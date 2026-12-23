@@ -595,7 +595,14 @@ docstrings removed and adapted to Sagebrush's NumPy: `interp1d` and `PPoly`
 `CubicHermiteSpline`, `PchipInterpolator`, `pchip_interpolate` and
 `CubicSpline` (`_cubic.py`), with `PPoly`'s evaluation, `fix_continuity`
 and `integrate` (`_ppoly.pyx`) as numpy loops, so that results are SciPy's.
-Its tridiagonal solve translates LAPACK's dgtsv (3.12), under LAPACK's
+The Bernstein polynomials, real roots and Akima interpolators also follow
+SciPy 1.18.1's `_interpolate.py`, `_ppoly.pyx` and `_cubic.py`.
+`lib/scipy/_bsplines.py` and `lib/scipy/_fitpack.py` port the B-spline
+algorithms and procedural interface from `_bsplines.py`, `_fitpack_py.py`,
+`_fitpack_impl.py` and `src/__fitpack.cc`, including Paul Dierckx's FITPACK
+(Netlib) as translated to C in SciPy 1.18.1's `src/dfitpack.c`.
+The tridiagonal solve, band elimination and QR rotations follow LAPACK's
+dgtsv, gbsv and dlartg, under LAPACK's
 license:
 
 ```
