@@ -83,6 +83,13 @@ const MORE: [string, string, string, number][] = [
   "[1] TRUE\n",
   "",
   0
+ ],
+ // (R's message; its header names a call of its own code, so Rill gives the message alone)
+ [
+  "d <- data.frame(x = 1:2); rownames(d) <- character(0); print(rownames(d))\n",
+  "",
+  "Error: invalid 'row.names' length\n",
+  1
  ]
 ];
 const REFUSED: [string, string][] = [
@@ -93,10 +100,6 @@ const REFUSED: [string, string][] = [
  [
   "m <- matrix(1:4,2); colnames(m,foo=1) <- c(\"a\",\"b\")\n",
   "colnames<- with arguments other than x and value"
- ],
- [
-  "d <- data.frame(x = 1:2); rownames(d) <- character(0); print(rownames(d))\n",
-  "rownames<- of a data frame with a value of another length, or repeated"
  ],
  [
   "d <- data.frame(x = 1:2); colnames(d) <- character(0); print(names(d))\n",
