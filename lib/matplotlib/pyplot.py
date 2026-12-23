@@ -1320,6 +1320,7 @@ def _proxy_line(xdata, ydata, kw):
     has_marker = marker not in _NO_MARKER
     if ls in ("None", "none", " ", ""):
         p = Points(xs, ys, marker=marker if has_marker else "o", size=ms * PT / 2, hidden=not has_marker, **opts)
+        p._z_line = 2
     else:
         if has_marker:
             opts["marker"], opts["markersize"] = marker, ms * PT / 2
@@ -4002,6 +4003,7 @@ class Axes:
             if ls in ("None", "none", " ", ""):
                 p = Points(xs, ys, marker=marker or "o", size=ms * PT / 2, color=color, color_given=given, alpha=kw.get("alpha"),
                            label=o["label"], label_given=o["label_given"], **mk)
+                p._z_line = 2
             else:
                 p = Line(xs, ys, **o)
             # (the style as given, for Line2D's getters, as matplotlib's: the color as given, else the cycle's own
@@ -5322,6 +5324,7 @@ class Axes:
             lname = {"solid": "-", "dashed": "--", "dashdot": "-.", "dotted": ":"}
             # (its label matplotlib's '_nolegend_': the legend entry is the container's; one set since is the line's)
             data_prim.options.update(label=None, label_given="_nolegend_")
+            data_prim._z_line = 1.9 if barsabove else 2.1  # (just over or under the bars, as matplotlib's)
             # (no color given: the cycle's, as an RGB tuple, as matplotlib's errorbar takes it from get_next_color)
             from matplotlib.colors import to_rgb as _to_rgb
             data_prim._style_spec = {"color": color if color is not None else (fcolor if fcolor is not None else _to_rgb(col)),

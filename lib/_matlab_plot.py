@@ -3842,6 +3842,7 @@ def _draw_axes(ax, mx, mfig):
         labs = _ticklabels(ax.props["YTickLabel"]) if _m._text(ax.props["YTickLabelMode"]) == "manual" else ([_m._text(_m.num2str_(t)) for t in yt] if _FLIP else None)
         mx.set_yticks([_fy(t) for t in yt], [_tex(ax, l, "TickLabelInterpreter") for l in labs] if labs is not None else None)
     if _m._text(ax.props["XGrid"]) == "on" or _m._text(ax.props["YGrid"]) == "on":
+        mx.set_axisbelow(True)  # (MATLAB's Layer 'bottom': under every plot, which are drawn as they were added)
         mx.grid(True)
     if _m._text(ax.props["DataAspectRatioMode"]) == "manual":
         _equal(mx, ax)

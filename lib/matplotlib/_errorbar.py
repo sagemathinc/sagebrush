@@ -77,7 +77,7 @@ def _errorbar_bars(self, xv, yv, xobj, yobj, xerr, yerr, lolims, uplims, xlolims
         # its data as matplotlib's Line2D of them)
         pt = Points([float(v) for v in cx], [float(v) for v in cy], color=ecol, marker=carets.get(m, m),
                     size=ms / 2 * PT, legend_role="none")
-        pt._xgiven, pt._ygiven = list(cx), list(cy)
+        pt._xgiven, pt._ygiven, pt._z_line = list(cx), list(cy), 2
         pt._style_spec = {"marker": m, "linestyle": "None", "markersize": ms}
         caplines[axis].append(pt)
 

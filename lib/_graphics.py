@@ -763,7 +763,9 @@ _Z_DEFAULT = {"image": 0, "table": 0, "points": 1, "polygon": 1, "bars": 1, "pat
 
 
 def _z_of(p):
-    return p.options["zorder"] if p.options.get("zorder") is not None else _Z_DEFAULT.get(p.kind, 2)
+    # (_z_line: a line's markers alone, or errorbar's data line, at a line's zorder and not its kind's)
+    z = p.options.get("zorder")
+    return z if z is not None else getattr(p, "_z_line", None) or _Z_DEFAULT.get(p.kind, 2)
 
 
 def _z_order(prims, always=False):
