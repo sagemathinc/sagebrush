@@ -49,6 +49,96 @@
   "owner": "Sage-mode matrices (numerical linear algebra)",
   "reason": "an algorithm switch, not a refusal: a RealField(p) determinant the core finds numerically singular is Sage's own O(n^4) arithmetic to 24 x 24, the exact determinant of the entries rounded once past it (never the core's tolerance 0)"
  },
+ "lib/_sage_ffmat.py :: FFMatrix.elementary_divisors :: raise NotImplementedError(\"Smith form over non-exact rings not implemented at present\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "Smith form requires an exact ring for nonzero nonscalar matrices"
+ },
+ "lib/_sage_ffmat.py :: FFMatrix.elementary_divisors :: raise NotImplementedError(\"elementary divisors require a field\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "Unsupported parent or enumeration, independent of size"
+ },
+ "lib/_sage_ffmat.py :: FFMatrix.maxspin :: def maxspin(self, v): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "Krylov sequence method name or dimension check"
+ },
+ "lib/_sage_ffmat.py :: FFMatrix.maxspin :: from _sage_matrix import _maxspin #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "Krylov sequence method name or dimension check"
+ },
+ "lib/_sage_ffmat.py :: FFMatrix.maxspin :: return _maxspin(self, v) #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "Krylov sequence method name or dimension check"
+ },
+ "lib/_sage_ffmat.py :: FFMatrix.str :: _check_allocation(\"Formatting a matrix\", size + need, limit, \"one matrix string\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage kernel"
+ },
+ "lib/_sage_ffmat.py :: FFMatrix.str :: _check_allocation(\"Formatting a matrix\", size, limit, \"one matrix string\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage kernel"
+ },
+ "lib/_sage_ffmat.py :: FFMatrix.str :: if size > limit: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage kernel"
+ },
+ "lib/_sage_ffmat.py :: FFMatrix.str :: limit = _allocation_allowance() #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage kernel"
+ },
+ "lib/_sage_ffmat.py :: FFMatrixSpace.list :: _check_allocation(\"Listing a matrix space\", cost * count, limit, \"one matrix list\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage kernel"
+ },
+ "lib/_sage_ffmat.py :: FFMatrixSpace.list :: limit = _allocation_allowance() #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage kernel"
+ },
+ "lib/_sage_ffmat.py :: FFMatrixSpace.list :: raise NotImplementedError(\"cannot list an infinite set\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "Unsupported parent or enumeration, independent of size"
+ },
  "lib/_sage_ffmat.py :: FFVector.__mul__ :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (self.parent(), _sa().parent(o))) #0": {
   "class": "none",
   "owner": "pcimc quick wins 3",
@@ -259,6 +349,15 @@
  "lib/_sage_ffmat.py :: _admitted_rows.refuse :: return _refusal(\"a matrix over %r of more than %d entries, as they are read, needs more than sagebrush's budget of %d MiB for one matrix (1/%d of this process's %d MiB heap)\" % ( #0": {
   "class": "2",
   "owner": "python"
+ },
+ "lib/_sage_ffmat.py :: _check_field_work :: lambda: NotImplementedError(\"%s exceeds the finite field work budget\" % what)) #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "Sage kernel"
  },
  "lib/_sage_ffmat.py :: _engine_echelon_prime :: if not isinstance(base, _ff.IntegerModRing_) or not (0 < nrows <= _ENGINE_ECHELON_MAX_DIM and 0 < ncols <= _ENGINE_ECHELON_MAX_DIM): #0": {
   "class": "1+3",

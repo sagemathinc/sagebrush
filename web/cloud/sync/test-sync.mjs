@@ -100,6 +100,15 @@ const N14 = "c6c6c6c6-0014-4c6c-8c6c-c6c6c6c6c614"; // allowlisted; a legacy acc
 const ST6 = "5a5a5a5a-0006-4a5a-8a5a-5a5a5a5a5a06"; // statuses polled with no plan to be had
 const J = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab"; // on the seamless Worker only: the hold-enable seam is bound for it there
 const AP = "5e5e7e7e-00a1-4e5e-8e5e-5e5e7e7e00a1"; // allowlisted; one object synced, then an account deletion's purge recorded before the account object got it
+const AQ = "5e5e7e7e-00a2-4e5e-8e5e-5e5e7e7e00a2"; // allowlisted; as AP, with sync's part of the purge failing once, then with no hook at all
+const AR = "5e5e7e7e-00a3-4e5e-8e5e-5e5e7e7e00a3"; // allowlisted; as AQ, sync's part failing once, with a sharing-only purge already draining
+const AS = "5e5e7e7e-00a4-4e5e-8e5e-5e5e7e7e00a4"; // allowlisted; as AR, with no hook at all
+const AT = "5e5e7e7e-00a5-4e5e-8e5e-5e5e7e7e00a5"; // allowlisted; synced data still being deleted when sharing's part of the purge is over
+const AU = "5e5e7e7e-00a6-4e5e-8e5e-5e5e7e7e00a6"; // allowlisted; a sharing-only purge alone: its synced data stays
+const AV = "5e5e7e7e-00a7-4e5e-8e5e-5e5e7e7e00a7"; // allowlisted; an 'active' row in D1 for an account object that never existed, then an account deletion
+const AW = "5e5e7e7e-00a8-4e5e-8e5e-5e5e7e7e00a8"; // allowlisted; a row of a newer generation than its account object retired, then an account deletion
+const AX = "5e5e7e7e-00a9-4e5e-8e5e-5e5e7e7e00a9"; // never turned sync on, then an account deletion
+const AY = "5e5e7e7e-00b0-4e5e-8e5e-5e5e7e7e00b0"; // allowlisted; a registration held before its D1 row (SYNC_TEST_HOLD_ENABLE), resumed after an account deletion
 const RS1 = "5e5e7e7e-0001-4e5e-8e5e-5e5e7e7e0001"; // allowlisted; synced documents, a blob and a shared file, then "Delete my synced data"
 
 let failures = 0;
@@ -130,6 +139,14 @@ const sync = (storage, reads, rows = 8) => ({ storage_bytes: storage, max_file_b
 plans.set(A, sync(16 << 20, 60_000));
 plans.set(B, sync(1 << 20, 1 << 20));
 plans.set(AP, sync(1 << 20, 1 << 20));
+plans.set(AQ, sync(1 << 20, 1 << 20));
+plans.set(AR, sync(1 << 20, 1 << 20));
+plans.set(AS, sync(1 << 20, 1 << 20));
+plans.set(AT, sync(1 << 20, 1 << 20));
+plans.set(AU, sync(1 << 20, 1 << 20));
+plans.set(AV, sync(1 << 20, 1 << 20));
+plans.set(AW, sync(1 << 20, 1 << 20));
+plans.set(AY, sync(1 << 20, 1 << 20));
 plans.set(D, sync(1 << 20, 1 << 20));
 plans.set(E, sync(1 << 20, 1 << 20));
 plans.set(F, { ...sync(1000, 1 << 20), issued: 10 });
@@ -187,7 +204,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({
     {
       ...base,
       name: "sync",
-      bindings: { ...shareBindings, SYNC_ACCOUNTS: `${CV.join(",")},${CW.join(",")},${CP},${CQ},${CT},${CR},${CS},${HC},${CK},${CK2},${CK3},${CK4},${IC},${N13},${N14},${A}, ${AP}, ${B},${D},${E},${F},${G},${H},${I},${K},${L},${M},${T1},${T2},${T3},${T4},${T5},${T6},${T7},${T8},${T9},${U1},${U2},${U3},${V1},${R1},${R2},${R3},${R4},${W1},${W2},${Y1},${Y2},${Y3},${X1},${X2},${Z0},${Z1},${ST1},${ST3},${ST4},${ST5},${ST6},${P1},${P2},${SL1},${SL2},${SL3},${SL4},${SL5},${SL6},${RS1},${FN}`, SYNC_URL_KEY: URL_KEY, FILES_ORIGIN: "https://files.test", SYNC_SITE_ORIGIN: SITE, SYNC_TEST_PIN_MS: "1000", SYNC_TEST_SLOW: process.env.SYNC_TEST_SLOW ?? "", SYNC_FENCE_SKEW_MS: "100", SYNC_TEST_LOSE: LOSE, SYNC_TEST_NO_WORKER_DELETE: "1", SYNC_TEST_FAIL_ENROLL: H, SYNC_TEST_HOLD_ENABLE: `${I},${K}`, SYNC_TEST_FAIL_SHARING_READ: `${SL2},${SL3},${SL4}` },
+      bindings: { ...shareBindings, SYNC_ACCOUNTS: `${CV.join(",")},${CW.join(",")},${CP},${CQ},${CT},${CR},${CS},${HC},${CK},${CK2},${CK3},${CK4},${IC},${N13},${N14},${A}, ${AP}, ${AQ}, ${AR}, ${AS}, ${AT}, ${AU}, ${AV}, ${AW}, ${AY}, ${B},${D},${E},${F},${G},${H},${I},${K},${L},${M},${T1},${T2},${T3},${T4},${T5},${T6},${T7},${T8},${T9},${U1},${U2},${U3},${V1},${R1},${R2},${R3},${R4},${W1},${W2},${Y1},${Y2},${Y3},${X1},${X2},${Z0},${Z1},${ST1},${ST3},${ST4},${ST5},${ST6},${P1},${P2},${SL1},${SL2},${SL3},${SL4},${SL5},${SL6},${RS1},${FN}`, SYNC_URL_KEY: URL_KEY, FILES_ORIGIN: "https://files.test", SYNC_SITE_ORIGIN: SITE, SYNC_TEST_PIN_MS: "1000", SYNC_TEST_SLOW: process.env.SYNC_TEST_SLOW ?? "", SYNC_FENCE_SKEW_MS: "100", SYNC_TEST_LOSE: LOSE, SYNC_TEST_NO_WORKER_DELETE: "1", SYNC_TEST_FAIL_ENROLL: H, SYNC_TEST_HOLD_ENABLE: `${I},${K},${AY}`, SYNC_TEST_FAIL_SHARING_READ: `${SL2},${SL3},${SL4}` },
       durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } },
       routes: ["sagebrush.test/*", "files.test/*"],
       ratelimits: { SYNC_PREAUTH: { namespace_id: "1001", simple: { limit: 100000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "81001", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "91001", simple: { limit: 1000000, period: 60 } }, SYNC_FILES_LIMIT: { namespace_id: "1003", simple: { limit: 100000, period: 60 } } },
@@ -296,7 +313,7 @@ const signIn = makeSignIn(fetchAt, SITE);
 const post = (session, path, body, extra = {}) => fetchAt(SITE, path, { method: "POST", headers: { cookie: session, origin: SITE, "content-type": "application/json", ...extra }, body: JSON.stringify(body ?? {}) });
 
 /** A socket on the account object, with a queue of the messages it gets (test-harness.mjs). */
-const socket = makeSocket(fetchAt, SITE, (id) => clientOfId(id));
+const socket = makeSocket(fetchAt, SITE, (id) => clientOfId(id), resendExpired);
 async function hello(s, device, index_after = 0) {
   s.send({ t: "hello", v: 3, device, name: "test", index_after });
   const w = await s.next((m) => m.t === "welcome" || m.t === "error");
@@ -307,23 +324,16 @@ async function hello(s, device, index_after = 0) {
 // ---- patches: ids, envelopes, bodies
 const enc = new TextEncoder();
 const pid = (t, client) => t.toString(36).padStart(11, "0") + "_" + client;
-/** A batch for `doc`: each patch [cseq, id, parents, payload text, blobs?]. */
-// (a call that outlives the tests' 1 s pin (SYNC_TEST_PIN_MS), as one can under load, is refused "busy: this call
-// expired; send again" before anything is stored; as that answer asks, it is sent again, at most 5 times, and any other
-// answer is the answer.  The 4924 clear's loop does the same.  The pin itself stays 1 s, so expiry is still tested)
+// Only these two refusals say the request expired without committing. A lost answer, for example,
+// must stay visible to the tests. Each resend uses the same batch and a new request number.
 const callExpired = (r) => r?.t === "error" && r.code === "busy" && r.detail?.message === "this call expired; send again";
-async function resendExpired(send, tries = 5) {
-  let r;
-  for (let i = 0; i < tries; i++) {
-    r = await send();
-    if (!callExpired(r)) break;
-  }
-  return r;
+const sendAgain = (r) => callExpired(r) || (r?.t === "error" && r.code === "busy" && r.detail?.message === "this forward expired; send again");
+function resendExpired(send) {
+  return sharedResends(4)(send); // first send plus four resends
 }
 // (several sends that share one retry budget (#6515, BH-0a-1's clear roots): each `resend(send)` is sent once, and again
 // while its answer is "busy: this call expired; send again" or "busy: this forward expired; send again", word for word,
 // at most `resends` times in all, across every call, so the sends stay bounded rather than multiplying per call)
-const sendAgain = (r) => r?.t === "error" && r.code === "busy" && typeof r.detail?.message === "string" && /^this (call|forward) expired; send again$/.test(r.detail.message);
 function sharedResends(resends) {
   return async (send) => {
     let r = await send();
@@ -342,7 +352,7 @@ async function recountOf(d) {
   if (r === null) ok(false, `a recount found no such document (${at})`);
   return r ?? NO_RECOUNT;
 }
-// (the helper itself: it sends again on that one answer only, at most 5 times, and returns whatever came last)
+// (the helper itself: it sends again on those two answers only, at most 5 times, and returns whatever came last)
 {
   const EXP = { t: "error", code: "busy", detail: { message: "this call expired; send again" } };
   // (a scripted send that throws past 10 sends, so a helper without its cap fails here rather than looping forever)
@@ -354,7 +364,7 @@ async function recountOf(d) {
   ok((await resendExpired(b.send))?.code === "busy" && b.sent() === 1, `resendExpired: any other answer, busy included, is the answer: sent once (${b.sent()})`);
   const c = script([EXP]);
   ok(callExpired(await capped(c)) && c.sent() === 5, `resendExpired: at most 5 sends, then the last answer, still expired (${c.sent()})`);
-  // (only that refusal, word for word: another busy answer that also says "expired" is the answer, sent once)
+  // (only those refusals, word for word: another busy answer that also says "expired" is the answer, sent once)
   const d = script([{ t: "error", code: "busy", detail: { message: "this forward expired" } }, { t: "ack" }]);
   ok((await resendExpired(d.send))?.code === "busy" && d.sent() === 1, `resendExpired: a different "expired" message is the answer: sent once (${d.sent()})`);
   // (#6156: nor that refusal with more text around it)
@@ -362,8 +372,13 @@ async function recountOf(d) {
     const e = script([{ t: "error", code: "busy", detail: { message: m } }, { t: "ack" }]);
     ok((await resendExpired(e.send))?.code === "busy" && e.sent() === 1, `resendExpired: "${m}" is not that refusal word for word: the answer, sent once (${e.sent()})`);
   }
-  // (#6515: sharedResends' budget is shared: a claim and three clears answered expired every time make 4 + 2 sends, not 30)
   const FWD = { t: "error", code: "busy", detail: { message: "this forward expired; send again" } };
+  const mixed = script([FWD, EXP, { t: "ack" }]);
+  ok((await resendExpired(mixed.send))?.t === "ack" && mixed.sent() === 3, "resendExpired: the same budget covers expired forwards and calls");
+  const lost = { t: "error", code: "busy", detail: { message: "the document didn't answer; send again" } };
+  const once = script([lost, { t: "ack" }]);
+  ok((await resendExpired(once.send)) === lost && once.sent() === 1, "resendExpired: a lost answer is returned unchanged");
+  // #6515: the claim and three clears together get at most two resends.
   for (const always of [EXP, FWD]) {
     const resend = sharedResends(2);
     const e = script([always]);
@@ -381,6 +396,7 @@ async function recountOf(d) {
   }
 }
 
+/** A batch for `doc`: each patch [cseq, id, parents, payload text, blobs?]. */
 function batch(doc, epoch, patches, extra = {}) {
   const bodies = patches.map((p) => enc.encode(p[3] ?? `{"patch":${JSON.stringify(p[1])}}`));
   const body = Buffer.concat(bodies.map((b) => Buffer.from(b)));
@@ -697,6 +713,20 @@ async function resendLate(send, settled, tries = 5) {
 }
 /** Until `doc` has no checkpoint hold left at the account object `acct`, each pass a settlement (as its alarm's) */
 const ckGone = (acct, doc) => until(async () => { await acct.testSettleCks(); return !((await acct.testCkHolds()) ?? []).some((h) => h.doc === doc); });
+// The store and count fixtures register one checkpoint at a time. Keep the normal
+// reservation window and run the final reconciliation at the hold's recorded due time.
+async function settleCheckpoint(acct) {
+  const holds = await acct.testCkHolds();
+  for (const h of holds) {
+    ok(h.state === "settled" && Number(h.acked) === 1 && h.due > h.expires, `checkpoint acknowledged before reconciliation: ${h.doc}`);
+    await acct.testSettleCks({ at: h.due });
+  }
+  ok((await acct.testCkHolds()).length === 0, "checkpoint holds gone after final reconciliation");
+}
+
+async function waitsAt(doc, name) {
+  ok(await until(async () => (await doc.testWaiting()).includes(name)), `the document reached the gate ${name}`);
+}
 const acctNs = await mf.getDurableObjectNamespace("SYNC_ACCOUNT", "sync");
 const hashOf = (id) => createHash("sha256").update("sagebrush-account\n" + id).digest("hex");
 /** Set `a`'s plan and have its account object ask for it at once (its testReplan, as limits() asks once the plan's TTL
@@ -850,6 +880,7 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   await setPlan(Z0, null);
   const sd = await signIn(Z0);
   const acctZ0 = acctNs.get(acctNs.idFromName("acct:" + hashOf(Z0)));
+  await acctZ0.testPlanClock({ now: 0 });
   const ez = await post(sd, "/api/sync/v1/enable", {});
   const ezb = await ez.json();
   ok(ez.status === 503 && ezb.error === "busy" && /can't be checked right now/.test(ezb.message) && !/CoCalc/.test(ezb.message) && (await acctZ0.lifecycle())?.state === null && (await db.prepare("SELECT 1 AS x FROM sync_accounts WHERE account_hash = ?1").bind(hashOf(Z0)).first()) === null,
@@ -857,8 +888,9 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   let r = await put(sd, Buffer.from("d with no plan"));
   ok(r.status === 403, "and the account takes no upload: sync isn't on");
   await setPlan(Z0, sync(1 << 20, 1 << 20));
-  await new Promise((r) => setTimeout(r, 600)); // (the plan isn't asked for again for a moment after none was had: 0.5 s in tests)
+  await acctZ0.testPlanClock({ now: 500 });
   const ez2 = await (await post(sd, "/api/sync/v1/enable", {})).json();
+  await acctZ0.testPlanClock({ now: null });
   r = await put(sd, Buffer.from("d with no plan"));
   ok(ez2.state === "active" && r.status === 201, "once a plan is there, enable turns it on, and the upload goes");
 }
@@ -902,7 +934,7 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   a = await s.ask(batch(docP, 2, [[1, pid(10, P), [], "big-patch", [sha(other)]]]));
   ok(cl?.batch?.head?.epoch === 2 && a?.batch?.new === 1, "clear, then the new epoch's patch with the same client, cseq and blob as the old epoch's first patch: " + JSON.stringify({ cl, a }).slice(0, 400));
   // (the new pin is made before the clear commits; the document's alarm then releases the old epoch's pins)
-  await new Promise((r) => setTimeout(r, 500));
+  ok(await until(async () => (await acctA.inspect({ sha256: sha(other) }))?.pins.every((p) => p.epoch !== 1)), "the alarm released the old epoch's pins");
   i = await acctA.inspect({ sha256: sha(other) });
   ok(i?.pins.length === 1 && i.pins[0].epoch === 2 && i.pins[0].state === "held" && i.refs === 1, "the document's release of the old epoch, after the new pin with the same client, cseq and blob, removed only the old pin");
   await acctA.release({ doc: docP, pins: [{ epoch: 1, ref: `patch:${P}:1`, sha256: sha(other) }] });
@@ -1160,13 +1192,14 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   await d.hold({ name: `claim:${E1}` });
   const n0 = s.claims.length;
   const b1P = s.ask(batch(docE, 1, [[1, pid(2, E1), [], "one"]]), { wait: 30_000 });
-  await until(async () => (await d.testWaiting()).includes(`claim:${E1}`));
-  await new Promise((r) => setTimeout(r, 1100));
+  await waitsAt(d, `claim:${E1}`);
+  await d.testFreezeExpiry({ on: true, at: Date.now() + 1001 });
   // (#6511: the claim sent again is held too, so the document is read between the refusal and it: a refused claim
   // that committed its row anyway, and was answered "send again" after, would leave clientEXP1's row here)
   await d.hold({ name: `claim:${E1}` });
   await d.open({ name: `claim:${E1}`, waiting: true });
-  await until(async () => s.claims.length > n0 && (await d.testWaiting()).includes(`claim:${E1}`));
+  ok(await until(async () => s.claims.length === n0 + 2 && (await d.testWaiting()).includes(`claim:${E1}`)), "#5986: the second claim reached its gate");
+  await d.testFreezeExpiry({ on: false });
   const [c1, r1] = await Promise.all([d.testCounts(), recountOf(d)]);
   await d.open({ name: `claim:${E1}` });
   ok(c1?.clients === c0?.clients && c1?.batches === c0?.batches && r1.total === r0.total && r1.do_bytes === r0.do_bytes, "#5986 (#6511): the refused claim left the document as it was, no clientEXP1 row and the same totals, until it was sent again: " + JSON.stringify({ c0, c1, r0, r1 }));
@@ -1175,8 +1208,31 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   ok(cl.length === 2 && cl[0].answer?.t === "error" && cl[0].answer.code === "busy" && cl[0].answer.detail?.message === "this call expired; send again", "#5986: the claim held past its pin is refused, 'this call expired; send again': " + JSON.stringify(cl.map((c) => c.answer)));
   ok(cl[1]?.answer?.t === "ack" && cl[1].req > cl[0].req && cl[1].client === E1, "#5986: sent again, a new request, before batch 1, and claimed: " + JSON.stringify(cl[1]));
   ok(b1?.t === "ack" && b1.batch?.new === 1, "#5986: batch 1 stored after the claim was sent again: " + JSON.stringify(b1));
-  const b2 = await s.ask(batch(docE, 1, [[2, pid(3, E1), [pid(2, E1)], "two"]]), { wait: 30_000 });
+  // Expire the forward itself this time. Stop after the decision, before the socket can resend it.
+  const id = pid(3, E1), sent = [], send = s.send;
+  s.send = (m) => { sent.push(m); send(m); };
+  let first;
+  s.ws.addEventListener("message", (e) => {
+    const r = JSON.parse(e.data);
+    if (r.req === sent[0]?.req) first = r;
+  });
+  await d.hold({ name: `before:${id}` });
+  await d.hold({ name: `after:${id}` });
+  const pending = s.ask(batch(docE, 1, [[2, id, [pid(2, E1)], "two"]]), { wait: 30_000 });
+  await waitsAt(d, `before:${id}`);
+  await d.testFreezeExpiry({ on: true, at: Date.now() + 1001 });
+  await d.open({ name: `before:${id}` });
+  await waitsAt(d, `after:${id}`);
+  ok((await d.testCounts()).batches === c0.batches + 1, "the expired forward did not commit batch 2");
+  await d.testFreezeExpiry({ on: false });
+  await d.open({ name: `after:${id}` });
+  const b2 = await pending;
+  s.send = send;
+  ok(first?.t === "error" && first.code === "busy" && first.detail?.message === "this forward expired; send again", "the document refused the expired forward: " + JSON.stringify(first));
+  ok(sent.length === 2 && sent[1].req > sent[0].req && JSON.stringify({ ...sent[0], req: sent[1].req }) === JSON.stringify(sent[1]), "an expired forward resends the identical batch with a new request number");
   ok(b2?.t === "ack" && b2.batch?.new === 1 && s.claims.length === n0 + 2, "#5986: batch 2 stored, no gap, no claim again: " + JSON.stringify(b2));
+  const b3 = await s.ask(batch(docE, 1, [[3, pid(4, E1), [id], "three"]]));
+  ok(b3?.t === "ack" && b3.batch?.new === 1 && b3.batch.seq === b2?.batch?.seq + 1, "the next cseq commits immediately after the resent batch: " + JSON.stringify(b3));
   ok((await d.testCounts())?.clients === c0?.clients + 1, "#5986 (#6511): the claim sent again made clientEXP1's row (the reading above sees one)");
   s.ws.close();
 }
@@ -1197,9 +1253,10 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   await s1.ask(batch(docI, 1, [[1, pid(1, "clientSEED"), [], "seed"]], { kind: "board" }));
   const C = "clientCCCC";
   const d = docOf(docI);
+  await acctA.testGateAlarm({ on: true });
+  await d.testFreezeExpiry({ on: true });
   await d.hold({ name: `before:${pid(100, C)}` });
   // (each step waits for the state it needs, not a time: the document object's own list of the gates a batch waits at)
-  const waitsAt = (o, name) => until(async () => (await o.testWaiting()).includes(name));
   const aP = s1.ask(batch(docI, 1, [[1, pid(100, C), [], "A", [sha(H)]]]));
   await waitsAt(d, `before:${pid(100, C)}`);
   await d.hold({ name: `after:${pid(200, C)}` });
@@ -1210,6 +1267,7 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   ok(aR?.t === "error" && aR.code === "conflict", "A, whose cseq B took, is refused");
   await d.open({ name: `after:${pid(200, C)}` });
   const bR = await bP;
+  await d.testFreezeExpiry({ on: false });
   const i1 = await acctA.inspect({ sha256: sha(H) });
   ok(bR?.batch?.new === 1 && i1?.refs === 1 && i1.pins.length === 1 && i1.pins[0].state === "held" && String(i1.pins[0].ref).endsWith(pid(200, C)), "B's patch keeps its pin, held: A's refusal took back only A's own (CORR-321-1)");
   // the same patch twice: A (stale expect_head) waits, B commits and its answer waits, then A is answered
@@ -1217,6 +1275,7 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   await s1.ask(batch(docJ, 1, [[1, pid(1, "clientSEEE"), [], "seed"]], { kind: "board" }));
   const dj = docOf(docJ);
   const X = "clientXSAM";
+  await dj.testFreezeExpiry({ on: true });
   await dj.hold({ name: `before:${pid(50, X)}` });
   const aP2 = s1.ask(batch(docJ, 1, [[1, pid(50, X), [], "same", [sha(H)]]], { expect_head: { epoch: 1, seq: 0 } }));
   await waitsAt(dj, `before:${pid(50, X)}`);
@@ -1229,6 +1288,8 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   ok(aR2?.t === "ack" && aR2.batch.new === 0 && i2.pins.filter((p) => String(p.ref).endsWith(pid(50, X)))[0]?.state === "pending", "the same patch: A is answered as a resend, and the pin stays pending while B's attempt is in flight");
   await dj.open({ name: `after:${pid(50, X)}` });
   await bP2;
+  await dj.testFreezeExpiry({ on: false });
+  await acctA.testGateAlarm({ on: false });
   i2 = await acctA.inspect({ sha256: sha(H) });
   ok(i2.refs === 2 && i2.pins.filter((p) => String(p.ref).endsWith(pid(50, X)))[0]?.state === "held", "and is held, once, when B answers");
   // CORR-321-2: seq 2's answer arrives after seq 3's; a lost answer, then a resend
@@ -1240,7 +1301,7 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   const dk = docOf(docK);
   await dk.hold({ name: `after:${pid(2, K)}` });
   const two = s1.ask(mK[1]);
-  await new Promise((r) => setTimeout(r, 200));
+  await waitsAt(dk, `after:${pid(2, K)}`);
   const three = await s2.ask(mK[2]);
   ok(three?.batch?.seq === 3, "seq 3 is answered first");
   await dk.open({ name: `after:${pid(2, K)}` });
@@ -1264,7 +1325,6 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
     const acctE = () => acctNs.get(acctNs.idFromName("acct:" + hashOf(E)));
     const HE = Buffer.from("E's blob");
     await put(se, HE);
-    await new Promise((r) => setTimeout(r, 6000)); // (finalize's own wake passes, so only a pin can arm the alarm)
     const se1 = await socket(se);
     await hello(se1, "device-e-000001");
     const docM = "1111aaaa5555";
@@ -1285,7 +1345,7 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
     ok(quiet?.alarm === null || quiet.alarm > Date.now() + 3600_000, "(account E has no alarm soon before the pin: only the unused holding's, a day away): " + JSON.stringify({ alarm: quiet?.alarm === null ? null : quiet.alarm - Date.now(), budget: await acctE().budget() }));
     const t0 = Date.now();
     se1.send({ ...batch(docM, 1, [[1, pid(60, M), [], "crash", [sha(HE)]]]), fgen: { [M]: 0 }, req: 9999 });
-    await new Promise((r) => setTimeout(r, 60));
+    await waitsAt(dm, `after:${pid(60, M)}`);
     const ia = await acctE().inspect({ sha256: sha(HE) });
     ok(ia?.alarm !== null && ia.alarm >= t0 + LAPSE && ia.alarm <= t0 + LAPSE + 200, "the pending pin arms the alarm for its lapse, before the forward answers" + " " + JSON.stringify(typeof a === "undefined" ? null : a).slice(0, 400));
     await acctE().crash().catch(() => {});
@@ -1337,9 +1397,9 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   await dq.hold({ name: `accepted:${P}#2` });
   const refs0 = (await acctA.inspect({ sha256: sha(H) }))?.refs;
   const aP = q1.ask(batch(docQ, 1, [[1, P, [], "P", [sha(H)]]], { expect_head: { epoch: 1, seq: 0 } }));
-  await new Promise((r) => setTimeout(r, 60));
+  await waitsAt(dq, `accepted:${P}#1`);
   const bP = q2.ask(batch(docQ, 1, [[1, P, [], "P", [sha(H)]]]));
-  await new Promise((r) => setTimeout(r, 60));
+  await waitsAt(dq, `accepted:${P}#2`);
   await dq.open({ name: `accepted:${P}#1` });
   const aR = await aP;
   await dq.open({ name: `accepted:${P}#2` });
@@ -1356,12 +1416,12 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   await dr.hold({ name: `accepted:${P2}#3` });
   const refs1 = (await acctA.inspect({ sha256: sha(H) }))?.refs;
   const aP3 = q1.ask(batch(docR, 1, [[1, P2, [], "P", [sha(H)]]], { expect_head: { epoch: 1, seq: 0 } }));
-  await new Promise((r) => setTimeout(r, 60));
+  await waitsAt(dr, `accepted:${P2}#1`);
   const cR = await q2.ask(batch(docR, 1, [[1, P2, [], "P", [sha(H)]]], { expect_head: { epoch: 1, seq: 0 } }));
   ok(cR?.code === "conflict" && !(await acctA.inspect({ sha256: sha(H) }))?.pins.some((p) => String(p.ref).endsWith(P2)), "(C is refused too, and its own answer drops the pin)");
   // (B's answer, "yes", is held too, and A's stale "no" is given first: a reviewer's order)
   const bP3 = q2.ask(batch(docR, 1, [[1, P2, [], "P", [sha(H)]]]));
-  await new Promise((r) => setTimeout(r, 60));
+  await waitsAt(dr, `accepted:${P2}#3`);
   await dr.open({ name: `accepted:${P2}#1` });
   await aP3;
   await dr.open({ name: `accepted:${P2}#3` });
@@ -1706,8 +1766,10 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   await db.prepare("INSERT INTO purges (request_id, account_hash, account_id, kind, status, created) VALUES (?1, ?2, ?3, 'admin', 'pending', ?4)").bind(rid, hashOf(AP), AP, Math.floor(Date.now() / 1000)).run();
   // (the control: recorded, and nothing has run it yet: sync still active, its object there)
   ok((await syncRow())?.state === "active" && (await objects()) === 1, "an admin purge recorded as pending, before the account object got it: sync still active, its one object there: " + JSON.stringify(await syncRow()));
+  // (sharing's purge is done only at a run after sync's deletion finished, so both are waited for)
+  const sharingDone = async () => (await db.prepare("SELECT status FROM purges WHERE request_id = ?1").bind(rid).first())?.status === "done";
   let st = null;
-  for (let w = 0; w < 80 && st !== "purged"; w++) {
+  for (let w = 0; w < 80 && !(st === "purged" && (await sharingDone())); w++) {
     await fetchAt(SITE, "/__test/share-scheduled");
     await new Promise((res) => setTimeout(res, 250));
     st = (await syncRow())?.state;
@@ -1717,6 +1779,170 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   const sharing = await db.prepare("SELECT status FROM purges WHERE request_id = ?1").bind(rid).first();
   ok(st === "purged" && (await objects()) === 0 && rec?.kind === "admin" && rec.request_id === rid && !!tomb && sharing?.status === "done",
     "after sharing's scheduled jobs: sync purged (kind admin, the purge's own request id), zero objects, a tombstone, sharing's purge done: " + JSON.stringify({ rec, objects: await objects(), tomb: !!tomb, sharing }));
+}
+
+// ---- the same purge when sync's part fails: it throws once, so sharing's purge stays running and the
+// next run completes it; and with no hook registered at all while sync is bound (an entry that never imported
+// sync/server.ts), it fails closed: sharing's purge never finishes with the synced data left behind
+{
+  const bucket = await mf.getR2Bucket("SHARE_BUCKET", "sync");
+  const sP = `s/${hashOf(AQ).slice(0, 32)}/`;
+  const objects = async () => (await bucket.list({ prefix: sP })).objects.length;
+  const syncRow = async () => db.prepare("SELECT state, kind, request_id FROM sync_accounts WHERE account_hash = ?1").bind(hashOf(AQ)).first();
+  const sharing = (rid) => db.prepare("SELECT status FROM purges WHERE request_id = ?1").bind(rid).first();
+  // (a run's lease ended, as the scheduled job would find it once its time passed: the next run may take it over)
+  const leaseEnds = (rid) => db.prepare("UPDATE purges SET lease = 0 WHERE request_id = ?1 AND status = 'running'").bind(rid).run();
+  const sq = await signIn(AQ);
+  ok((await post(sq, "/api/sync/v1/enable", {})).status === 200, "(AQ turns sync on)");
+  ok((await put(sq, Buffer.from("AQ's one synced object"))).status === 201, "(and uploads one object)");
+  const rid = crypto.randomUUID();
+  // (no hook: the purge must not finish)
+  await fetchAt(SITE, "/__test/purge-hook?mode=off");
+  await db.prepare("INSERT INTO purges (request_id, account_hash, account_id, kind, status, created) VALUES (?1, ?2, ?3, 'admin', 'pending', ?4)").bind(rid, hashOf(AQ), AQ, Math.floor(Date.now() / 1000)).run();
+  for (let w = 0; w < 6; w++) { await leaseEnds(rid); await fetchAt(SITE, "/__test/share-scheduled"); await new Promise((res) => setTimeout(res, 250)); }
+  const held = await sharing(rid);
+  ok(held?.status !== "done" && (await objects()) === 1, "with sync bound and no purge hook registered, sharing's admin purge doesn't finish, and the synced object stays for it: " + JSON.stringify({ held, objects: await objects() }));
+  // (sync's part fails once: still not done; then the next runs complete it)
+  await fetchAt(SITE, "/__test/purge-hook?mode=fail-once");
+  let st = null, sawRunning = false;
+  for (let w = 0; w < 80 && !(st === "purged" && (await sharing(rid))?.status === "done"); w++) {
+    await leaseEnds(rid);
+    await fetchAt(SITE, "/__test/share-scheduled");
+    await new Promise((res) => setTimeout(res, 250));
+    if ((await sharing(rid))?.status !== "done" && (await syncRow())?.state !== "purged") sawRunning = true;
+    st = (await syncRow())?.state;
+  }
+  ok(sawRunning && st === "purged" && (await objects()) === 0 && (await sharing(rid))?.status === "done",
+    "sync's part failing once leaves sharing's purge running; a later run completes it: sync purged, zero objects, sharing done: " + JSON.stringify({ sawRunning, st, objects: await objects(), sharing: await sharing(rid) }));
+  await fetchAt(SITE, "/__test/purge-hook?mode=on");
+}
+
+// ---- an account deletion's purge beside a sharing-only one of the same account ("Delete my shared data") already
+// draining: the sharing-only one finishes, and must not finish the account deletion whose sync
+// part failed (AR) or was never registered (AS): that one keeps its lease, isn't retried before the lease ends,
+// is retried after, and only then is done.  AT: sync's part accepted but its deletion still running: not done until it
+// is.  AU: a sharing-only purge alone finishes and leaves the synced data
+{
+  const bucket = await mf.getR2Bucket("SHARE_BUCKET", "sync");
+  const objects = async (id) => (await bucket.list({ prefix: `s/${hashOf(id).slice(0, 32)}/` })).objects.length;
+  const syncState = async (id) => (await db.prepare("SELECT state FROM sync_accounts WHERE account_hash = ?1").bind(hashOf(id)).first())?.state;
+  const purgeOf = (id, kind) => db.prepare("SELECT request_id, status, lease, collections FROM purges WHERE account_hash = ?1 AND kind = ?2").bind(hashOf(id), kind).first();
+  const hook = async (mode) => (await fetchAt(SITE, "/__test/purge-hook" + (mode ? `?mode=${mode}` : ""))).json();
+  const tick = () => fetchAt(SITE, "/__test/share-scheduled");
+  const leaseEnds = (id) => db.prepare("UPDATE purges SET lease = 0 WHERE account_hash = ?1 AND status = 'running'").bind(hashOf(id)).run();
+  const adminPurge = (id) => db.prepare("INSERT INTO purges (request_id, account_hash, account_id, kind, status, created) VALUES (?1, ?2, ?3, 'admin', 'pending', ?4)").bind(crypto.randomUUID(), hashOf(id), id, Math.floor(Date.now() / 1000)).run();
+  const synced = async (id, name) => {
+    const s = await signIn(id);
+    ok((await post(s, "/api/sync/v1/enable", {})).status === 200 && (await put(s, Buffer.from(`${name}'s one synced object`))).status === 201, `(${name} turns sync on and uploads one object)`);
+    return s;
+  };
+  // (the sharing-only purge, by its route, held at its files by an upload still running, and then let go)
+  const deleteShared = async (id, s, name) => {
+    await db.prepare("INSERT INTO reservations (id, account_id, bytes, key, expires) VALUES (?1, ?2, 1, ?1, ?3)").bind(`res-${name}`, id, Math.floor(Date.now() / 1000) + 3600).run();
+    ok((await post(s, "/api/share/delete-everything", { confirm: "delete" })).status === 200, `(${name}: Delete my shared data)`);
+    ok(await until(async () => (await purgeOf(id, "self"))?.status === "files"), `(${name}'s sharing-only purge is draining: ${JSON.stringify(await purgeOf(id, "self"))})`);
+    await db.prepare("DELETE FROM reservations WHERE id = ?1").bind(`res-${name}`).run();
+  };
+  for (const [id, name, mode, calls] of [[AR, "AR", "fail-once", 1], [AS, "AS", "off", 0]]) {
+    const how = mode === "off" ? "no hook registered" : "sync's part failing once";
+    await deleteShared(id, await synced(id, name), name);
+    await adminPurge(id);
+    await hook(mode);
+    await tick();
+    const t = Math.floor(Date.now() / 1000);
+    const [self, admin] = [await purgeOf(id, "self"), await purgeOf(id, "admin")];
+    ok(self?.status === "done" && admin?.status === "running" && admin.lease > t && (await hook()).calls === calls && (await objects(id)) === 1 && (await syncState(id)) === "active",
+      `${how}, beside a sharing-only purge: that one is done, the account deletion still running under its lease, the synced object there: ` + JSON.stringify({ self, admin, t, objects: await objects(id), sync: await syncState(id) }));
+    // (a run before the lease ends: with the real hook in place now, a call would be counted, and would delete)
+    if (mode === "off") await hook("on");
+    await tick();
+    const early = await purgeOf(id, "admin");
+    ok(early?.status === "running" && early.lease === admin?.lease && (await hook()).calls === calls && (await objects(id)) === 1 && (await syncState(id)) === "active",
+      `${how}: a run before the lease ends makes no further call and changes nothing: ` + JSON.stringify({ early, hook: await hook(), objects: await objects(id), sync: await syncState(id) }));
+    await leaseEnds(id);
+    await tick();
+    ok((await hook()).calls === calls + 1, `${how}: the first run after the lease ends calls sync's part again: ` + JSON.stringify(await hook()));
+    ok(await until(async () => { await tick(); return (await purgeOf(id, "admin"))?.status === "done"; }) && (await objects(id)) === 0 && (await syncState(id)) === "purged",
+      `${how}: and the account deletion is then done, with no synced object left: ` + JSON.stringify({ admin: await purgeOf(id, "admin"), objects: await objects(id), sync: await syncState(id) }));
+  }
+  await hook("on");
+  // AT: one shared collection, so the record's count is seen to outlive the runs that wait
+  {
+    const s = await synced(AT, "AT");
+    ok((await post(s, "/api/share/collections", { title: "AT's" })).status === 201, "(AT has one shared collection)");
+    const acct = acctNs.get(acctNs.idFromName("acct:" + hashOf(AT)));
+    await acct.holdPurge({ on: true });
+    await adminPurge(AT);
+    for (let i = 0; i < 3; i++) await tick();
+    const admin = await purgeOf(AT, "admin");
+    ok(admin && admin.status !== "done" && (await objects(AT)) === 1 && (await syncState(AT)) === "deleting", "an account deletion isn't done while sync's part, accepted, is still deleting: " + JSON.stringify({ admin, objects: await objects(AT), sync: await syncState(AT) }));
+    await acct.holdPurge({ on: false });
+    ok(await until(async () => { await tick(); return (await purgeOf(AT, "admin"))?.status === "done"; }) && (await objects(AT)) === 0 && (await syncState(AT)) === "purged" && (await purgeOf(AT, "admin")).collections === 1,
+      "and is done once it has, its record still counting the shared collection: " + JSON.stringify({ admin: await purgeOf(AT, "admin"), objects: await objects(AT), sync: await syncState(AT) }));
+  }
+  // AU
+  await hook("on");
+  await deleteShared(AU, await synced(AU, "AU"), "AU");
+  await tick();
+  ok((await purgeOf(AU, "self"))?.status === "done" && (await hook()).calls === 0 && (await objects(AU)) === 1 && (await syncState(AU)) === "active" && (await fetchAt(SITE, "/api/share/me", { headers: { cookie: await signIn(AU) } })).status === 200,
+    "a sharing-only purge alone is done without sync's part: the synced object stays, and the account can sign in again: " + JSON.stringify({ self: await purgeOf(AU, "self"), hook: await hook(), objects: await objects(AU), sync: await syncState(AU) }));
+  // an account deletion always ends, whatever row D1 has.  AV: a row for an account object that never existed; its mark
+  // is held while the account asks to turn sync on, which the object refuses, being marked deleted
+  const deletionDone = (id) => until(async () => { await tick(); return (await purgeOf(id, "admin"))?.status === "done"; }, 5000);
+  const seen = async (id) => JSON.stringify({ admin: await purgeOf(id, "admin"), row: await db.prepare("SELECT state, generation, kind FROM sync_accounts WHERE account_hash = ?1").bind(hashOf(id)).first() });
+  const rowAt = (id, generation) => db.prepare("INSERT INTO sync_accounts (account_hash, prefix, state, created, generation) VALUES (?1, substr(?1, 1, 32), 'active', 1, ?2) ON CONFLICT(account_hash) DO UPDATE SET state = 'active', generation = ?2").bind(hashOf(id), generation).run();
+  const gateNone = (on) => fetchAt(SITE, `/__test/gate?name=record-none&on=${on ? 1 : 0}`, { method: "POST" });
+  {
+    const acct = acctNs.get(acctNs.idFromName("acct:" + hashOf(AV)));
+    await rowAt(AV, 1);
+    await adminPurge(AV);
+    await gateNone(true);
+    const run = tick();
+    const fenced = await until(async () => (await acct.lifecycle())?.deleted, 5000);
+    const e = await acct.enable({ account: AV, hash: hashOf(AV) });
+    ok(fenced && e?.error?.code === "forbidden" && (await purgeOf(AV, "admin")).status === "running", "turning sync on between the account object's answer and its record in D1 is refused: " + JSON.stringify({ fenced, e }) + " " + (await seen(AV)));
+    await gateNone(false);
+    await run;
+    ok((await deletionDone(AV)) && (await syncState(AV)) === "purged", "an account deletion ends though D1 has an active row its account object never knew: " + (await seen(AV)));
+  }
+  // AW
+  {
+    const s = await synced(AW, "AW");
+    ok((await post(s, "/api/sync/v1/delete", { confirm: "delete", generation: 1 })).status === 202 && (await until(async () => (await syncState(AW)) === "purged")), "(AW: Delete my synced data, generation 1)");
+    await rowAt(AW, 5);
+    await adminPurge(AW);
+    ok((await deletionDone(AW)) && (await syncState(AW)) === "purged" && (await objects(AW)) === 0, "and though the row's generation is newer than any its account object retired: " + (await seen(AW)));
+  }
+  // AX
+  await signIn(AX);
+  await adminPurge(AX);
+  await tick();
+  ok((await purgeOf(AX, "admin"))?.status === "done" && (await syncState(AX)) === undefined, "the deletion of an account that never turned sync on is done in one run, sync bound: " + (await seen(AX)));
+  // AY
+  {
+    const held = await (await post(await signIn(AY), "/api/sync/v1/enable", {})).json();
+    ok(held.held === 1 && (await syncState(AY)) === undefined, "(AY's registration held: its account object has it, D1 has no row): " + JSON.stringify(held));
+    await adminPurge(AY);
+    ok(await deletionDone(AY), "(AY's account deletion ends): " + (await seen(AY)));
+    const late = await fetchAt(SITE, `/__test/register?account=${AY}&generation=1`, { method: "POST" });
+    ok(late.status === 409 && (await syncState(AY)) === undefined, `a registration going on after the account's deletion writes no row (${late.status}): ` + (await seen(AY)));
+  }
+  // the job takes 20 purges a run: 20 account deletions whose synced data is never done (the hook accepts and does
+  // nothing) come back every run, and one recorded after them still gets its turn
+  {
+    const stuck = Array.from({ length: 20 }, () => crypto.randomUUID()), last = crypto.randomUUID();
+    await hook("skip");
+    for (const id of stuck) {
+      await rowAt(id, 1);
+      await adminPurge(id);
+    }
+    await adminPurge(last);
+    for (let i = 0; i < 3; i++) await tick();
+    const waiting = (await Promise.all(stuck.map((id) => purgeOf(id, "admin")))).filter((p) => p.status !== "done").length;
+    ok(waiting === 20 && (await purgeOf(last, "admin")).status === "done", `20 account deletions waiting for sync don't keep a later one from its turn: ${waiting} waiting, ` + (await seen(last)));
+    for (const id of stuck) for (const t of ["purges", "sync_accounts", "tombstones"]) await db.prepare(`DELETE FROM ${t} WHERE account_hash = ?1`).bind(hashOf(id)).run();
+    await hook("on");
+  }
 }
 
 // ---- "Delete my synced data" of an account with documents, a blob and a shared file (purge kind self; once also the
@@ -2830,11 +3056,14 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   ok(b.available === false && b.reason === "plan_has_no_sync" && b.state === "off" && (await nothing(X1)), "a plan without sync: plan_has_no_sync, nothing made: " + JSON.stringify(b));
   await setPlan(ST4, null);
   const s4 = await signIn(ST4);
+  const acct4 = acctNs.get(acctNs.idFromName("acct:" + hashOf(ST4)));
+  await acct4.testPlanClock({ now: 0 });
   [c, b] = await status(s4);
   await setPlan(ST4, sync(1 << 20, 1 << 20));
   ok(b.available === false && b.reason === "plan_unavailable" && b.retry_after === 5000 && b.state === "off" && (await nothing(ST4)), "no plan to be had: plan_unavailable, with retry_after, nothing made: " + JSON.stringify(b));
-  await new Promise((r) => setTimeout(r, 600));
+  await acct4.testPlanClock({ now: 500 });
   [c, b] = await status(s4);
+  await acct4.testPlanClock({ now: null });
   ok(b.available === true, "and once there is a plan, after the moment it isn't asked: available");
   [c, b] = await status(sa);
   ok(b.available === true && b.state === "active" && b.generation === (await genOf(A)) && b.account === hashOf(A), "an account on: its state and generation, its account echoed: " + JSON.stringify(b));
@@ -2874,14 +3103,18 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   // makes nothing
   await setPlan(ST6, null);
   const s6 = await signIn(ST6);
-  const polls = [];
-  for (let i = 0; i < 8; i++) polls.push((await status(s6))[1]);
+  const acct6 = acctNs.get(acctNs.idFromName("acct:" + hashOf(ST6)));
+  await acct6.testPlanClock({ now: 0 });
+  const polls = [(await status(s6))[1]];
+  await acct6.testPlanClock({ now: 499 });
+  for (let i = 1; i < 8; i++) polls.push((await status(s6))[1]);
   const en6 = await post(s6, "/api/sync/v1/enable", {});
-  await new Promise((r) => setTimeout(r, 600));
+  const calls6 = await acct6.testPlanClock({ now: 500 });
   polls.push((await status(s6))[1]);
   ok(polls.every((x) => x.reason === "plan_unavailable" && x.retry_after === 5000) && en6.status === 503 && (await nothing(ST6)),
     "8 statuses and an enable with no plan to be had, then one more status after the retry gate: each unreachable with retry_after, nothing made: " + JSON.stringify({ en: en6.status }));
-  await new Promise((r) => setTimeout(r, 600));
+  const calls6b = await acct6.testPlanClock({ now: null });
+  ok(calls6 === 1 && calls6b === 2, "one plan lookup before the retry gate, one more at the boundary: " + JSON.stringify({ calls6, calls6b }));
   // and a status from another site is refused like every sync request
   const xr = await fetchAt(SITE, "/api/sync/v1/status", { headers: { cookie: s1, origin: "https://evil.test" } });
   ok(xr.status === 403, "a status asked from another site is refused (403)");
@@ -3078,13 +3311,17 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   m = batch(db1, 1, [[5, pid(600, X), [pid(500, X)], "x5-held"]]);
   // (held as a legacy document charges a clients row: the account doesn't know the schema, 2b-2)
   const hold = rowC(m.patches, 7) + rangeC([pid(600, X)]) + clientsC(X, "session:" + dev1, pid(600, X), true);
+  await acct.testGateAlarm({ on: true });
+  await d.testFreezeExpiry({ on: true });
   await d.hold({ name: `before:${pid(600, X)}` });
   const pending = s.ask(m);
-  await new Promise((r) => setTimeout(r, 300));
+  await waitsAt(d, `before:${pid(600, X)}`);
   let bg = await acct.budget();
   ok(bg.holds === 1 && bg.held === hold, "2a-ii: while the document holds the batch, the account holds its whole charge (row + ranges + a clients row): " + JSON.stringify({ held: bg.held, holds: bg.holds, want: hold }));
   await d.open({ name: `before:${pid(600, X)}` });
   a = await pending;
+  await d.testFreezeExpiry({ on: false });
+  await acct.testGateAlarm({ on: false });
   bg = await acct.budget();
   rc = await recountOf(d);
   ok(a?.t === "ack" && bg.holds === 0 && bg.held === 0 && Number((await acct.inspect({ doc: db1 }))?.doc?.bytes) === rc.total, "2a-ii: answered: the hold is gone and the total replaced it, once: " + JSON.stringify(bg));
@@ -3112,13 +3349,17 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   // the old rows in steps, below)
   rc = await recountOf(d);
   const p0 = await s.ask({ t: "pull", doc: db1, epoch: 1, after: 0 });
-  a = await s.ask({ t: "clear", doc: db1, expect_head: { epoch: 1, seq: p0.head.seq }, root: { patches: [{ cseq: 1, id: pid(3000, "client2bRR"), parents: [], size: 4 }], body: Buffer.from("root").toString("base64") } });
+  a = await resendExpired(() => s.ask({ t: "clear", doc: db1, expect_head: { epoch: 1, seq: p0.head.seq }, root: { patches: [{ cseq: 1, id: pid(3000, "client2bRR"), parents: [], size: 4 }], body: Buffer.from("root").toString("base64") } }));
+  // The alarm can lower both totals between RPCs. Read the account first, then the document
+  // it reports on, so a newer account total is never compared to an older, larger recount.
+  const acctAfter = Number((await acct.inspect({ doc: db1 }))?.doc?.bytes);
   rc = await recountOf(d);
   const rootC = rowC([{ cseq: 1, id: pid(3000, "client2bRR"), parents: [], size: 4 }], 4) + rangeC([pid(3000, "client2bRR")]) + clientsC("client2bRR", "session:" + dev1, pid(3000, "client2bRR"));
-  const acctAfter = Number((await acct.inspect({ doc: db1 }))?.doc?.bytes);
   ok(a?.t === "ack" && rc.recount === rc.do_bytes && rc.do_bytes >= META + rootC && acctAfter >= rc.total, "2a-ii: after clear: meta + the releases + the root, recounted; the account's figure is the answer's, never below the document's (its alarm drains the releases without a new head): " + JSON.stringify({ rc, rootC, acctAfter, pulled: p0?.items?.length }));
   // (the alarm's deletion of the old epoch, and its releases handed back, run to their end before the totals are read)
   ok(await until(async () => { const r = await d.testRetired(); return r.retired.length === 0 && r.releases === 0; }), "2b-4: (the cleared epoch deleted by the alarm's steps)");
+  const drained = await recountOf(d);
+  ok(drained.recount === drained.do_bytes && await until(async () => Number((await acct.inspect({ doc: db1 }))?.doc?.bytes) === drained.total), "2a-ii: the alarm reports the drained total before another batch");
   a = await askR(batch(db1, 2, [[2, pid(3100, "client2bRR"), [pid(3000, "client2bRR")], "r2"]]));
   rc = await recountOf(d);
   ok(a?.t === "ack" && rc.recount === rc.do_bytes && Number((await acct.inspect({ doc: db1 }))?.doc?.bytes) === rc.total, "2a-ii: …and the next batch's answer makes them equal again: " + JSON.stringify({ rc, a: a?.batch ?? a }));
@@ -3289,7 +3530,7 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   const df = "c4a1200000c3";
   // (the block's document is made by its first batch, sent again only if its call expired; under load it can go
   // unanswered, and then the block fails here, saying what came, rather than reading a document that isn't there)
-  a = await resendExpired(() => askR(batch(df, 1, [[1, pid(100, "client2cFF"), [], "f1"]], { kind: "board" })));
+  a = await askR(batch(df, 1, [[1, pid(100, "client2cFF"), [], "f1"]], { kind: "board" }));
   const dfo = docOf(A, df);
   const before = await dfo.testRecount();
   ok(a?.t === "ack" && before !== null, "LIMIT-PR13-1: (the block's document is made: " + JSON.stringify({ a, before }).slice(0, 400) + ")");
@@ -3360,16 +3601,16 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   const first = { t: "doc_claim", doc: dl, epoch: 1, client: "client2eLL" };
   // (its init held past the call's expiry: the document refuses it, "this call expired")
   await dObj.hold({ name: `init:${dl}` });
-  await acct7.testPinMs({ ms: 300 });
   const pending = s7.ask(first);
-  await new Promise((r) => setTimeout(r, 700));
+  await waitsAt(dObj, `init:${dl}`);
+  await dObj.testFreezeExpiry({ on: true, at: Date.now() + 1001 });
   await dObj.open({ name: `init:${dl}` });
   const a1 = await pending;
-  ok(a1?.t === "error" && a1.code === "busy", "CORR-SYNC13-4: (a legacy account's new document: its init is refused, expired): " + JSON.stringify(a1));
+  ok(a1?.t === "error" && callExpired(a1), "CORR-SYNC13-4: (a legacy account's new document: its init is refused, expired): " + JSON.stringify(a1));
   const b1 = await acct7.budget();
   const row1 = (await acct7.inspect({ doc: dl }))?.doc;
   ok(b1.holds === 0 && b1.held === 0 && row1 == null, "CORR-SYNC13-4: …nothing stays held and the placeholder row is gone (the cleanup didn't roll back): " + JSON.stringify({ holds: b1.holds, held: b1.held, row1 }));
-  await acct7.testPinMs({ ms: 0 });
+  await dObj.testFreezeExpiry({ on: false });
   const a2c = await s7.ask(first);
   const a2 = await s7.ask(batch(dl, 1, [[1, pid(1, "client2eLL"), [], "legacy"]], { kind: "board" }));
   const b2 = await acct7.budget();
@@ -3392,23 +3633,10 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   const k = await socket(keep);
   await hello(k, "fence-keep-0001");
   const signOut = async (session) => (await fetchAt(SITE, "/auth/logout", { method: "POST", headers: { cookie: session, origin: SITE } })).status;
-  // (a large batch sent again while it's answered busy: on a loaded host its forward can outlive the test pins' 1 s and
-  // be refused "this forward expired; send again", which commits nothing, so the same batch is simply resent)
-  const sendBig = async (m) => {
-    for (let i = 0; i < 8; i++) {
-      const r = await k.ask(m);
-      if (r?.batch || (r && r.code !== "busy")) return r;
-      await new Promise((res) => setTimeout(res, 200));
-    }
-    return null;
-  };
-  // (a pull that gets no answer within the socket helper's 3 s, as on a loaded host, is asked again)
+  const sendBig = (m) => k.ask(m, { wait: 30_000 });
   const ids = async (doc) => {
-    for (let i = 0; i < 5; i++) {
-      const r = await k.ask({ t: "pull", doc, epoch: 1, after: 0 });
-      if (r?.t === "batches") return r.items.flatMap((it) => it.patches.map((e) => e.id));
-    }
-    return null;
+    const r = await k.ask({ t: "pull", doc, epoch: 1, after: 0 }, { wait: 15_000 });
+    return r?.t === "batches" ? r.items.flatMap((it) => it.patches.map((e) => e.id)) : null;
   };
   const blobF = Buffer.from("a blob of S07's held batch");
   await put(keep, blobF);
@@ -3425,7 +3653,7 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
     const held = pid(2, "clientFN01");
     await docOf(doc).hold({ name: `before:${held}` });
     const p = w.ask(batch(doc, 1, [[2, held, [pid(1, "clientFN01")], "late", [sha(blobF)]]]));
-    await new Promise((r) => setTimeout(r, 200));
+    await waitsAt(docOf(doc), `before:${held}`);
     ok((await signOut(s)) === 200, "(S07: the batch's session signs out while the batch waits at its document)");
     await docOf(doc).open({ name: `before:${held}` });
     await p;
@@ -3471,7 +3699,7 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
     const held = pid(2, "clientFN02");
     await docOf(doc).hold({ name: `before:${held}` });
     const p = d.ask(batch(doc, 1, [[2, held, [pid(1, "clientFN02")], "late"]]));
-    await new Promise((r) => setTimeout(r, 200));
+    await waitsAt(docOf(doc), `before:${held}`);
     ok((await signOut(s)) === 200, "(S07: the document socket's session signs out while its batch waits)");
     await docOf(doc).open({ name: `before:${held}` });
     await p;
@@ -3489,7 +3717,7 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
     const root = pid(9, "clientFN03");
     await docOf(doc).hold({ name: `clear:${root}` });
     const p = w.ask({ t: "clear", doc, expect_head: { epoch: 1, seq: 1 }, root: { patches: [{ cseq: 1, id: root, parents: [], size: 4 }], body: Buffer.from("root").toString("base64") } });
-    await new Promise((r) => setTimeout(r, 200));
+    await waitsAt(docOf(doc), `clear:${root}`);
     ok((await signOut(s)) === 200, "(S07: the clear's session signs out while the clear waits)");
     await docOf(doc).open({ name: `clear:${root}` });
     await p;
@@ -3511,7 +3739,7 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
     };
     for (let i = 1; i <= 7; i++) {
       const r = await sendBig(bigBatch(i));
-      if (!r?.batch) ok(false, "(S07 P2: batch " + i + " stored: " + JSON.stringify(r)?.slice(0, 200) + ")");
+      ok(r?.t === "ack" && r.batch?.seq === i && r.batch.new === 3, `S07 P2: batch ${i} stored in full: ` + JSON.stringify(r)?.slice(0, 200));
     }
     const p = await k.ask({ t: "pull", doc, epoch: 1, after: 0 });
     const read = await docOf(doc).testPullRead();
@@ -3544,8 +3772,7 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
     };
     for (let i = 1; i <= 12; i++) {
       const r = await sendBig(heavy());
-      if (!r?.batch) ok(false, "(S07 P2: envelope-heavy batch " + i + " stored: " + JSON.stringify(r)?.slice(0, 200) + ")");
-      await new Promise((res) => setTimeout(res, 300));
+      ok(r?.t === "ack" && r.batch?.seq === i && r.batch.new === N, `S07 P2: envelope-heavy batch ${i} stored in full: ` + JSON.stringify(r)?.slice(0, 200));
     }
     const p = await k.ask({ t: "pull", doc, epoch: 1, after: 0 });
     const read = await docOf(doc).testPullRead();
@@ -3554,36 +3781,38 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
     ok(read?.rows === n && read.sizingText === 0, `and it read only those rows' envelopes and bodies from storage, deciding from lengths alone (${JSON.stringify(read)}), not the twelve rows' envelopes the limit allows`);
   }
 
-  // (a session that reaches its end during the hold, with no sign-out: its end is set a few seconds ahead in D1 before
-  // the socket opens, so the socket carries it; the write is held at its document past that end, then released)
+  // The socket carries the session end from D1. Move the document's session clock past it only
+  // once the write is waiting there, leaving the forward live.
   const shortSession = async (secs) => {
     const s = await signIn(FN);
     const until = Math.floor(Date.now() / 1000) + secs;
     await db.prepare("UPDATE sessions SET expires = ?1 WHERE token_hash = ?2").bind(until, createHash("sha256").update(decodeURIComponent(s.split("=")[1])).digest("hex")).run();
     return { s, until };
   };
-  // (the write is sent just before the session's end and held just past it: under the test pins' 1 s, so the forward
-  // itself is still live and only the session's end can refuse it)
-  const at = async (ms) => { while (Date.now() < ms) await new Promise((r) => setTimeout(r, 20)); };
+  const endWhileHeld = async (doc, held, end) => {
+    const d = docOf(doc);
+    await waitsAt(d, `before:${held}`);
+    await d.testSessionAt({ at: end * 1000 + 1 });
+    await d.open({ name: `before:${held}` });
+  };
   {
     const doc = "fe5c00000008";
-    const { s, until } = await shortSession(6);
+    const { s, until } = await shortSession(120);
     const w = await socket(s);
     await hello(w, "fence-time-0001");
     await w.ask(batch(doc, 1, [[1, pid(1, "clientFN08"), [], "seed"]], { kind: "board" }));
     const held = pid(2, "clientFN08");
     await docOf(doc).hold({ name: `before:${held}` });
-    await at(until * 1000 - 500);
     const p = w.ask(batch(doc, 1, [[2, held, [pid(1, "clientFN08")], "late"]]));
-    await at(until * 1000 + 150);
-    await docOf(doc).open({ name: `before:${held}` });
-    await p;
+    await endWhileHeld(doc, held, until);
+    ok((await p)?.code === "forbidden", "the document refused the held write at session expiry");
+    await docOf(doc).testSessionAt({ at: null });
     const got = await ids(doc);
     ok(got !== null && !got.includes(held) && got.length === 1, `an account socket's batch whose session reaches its end while it waits at its document is not committed (${JSON.stringify(got)})`);
   }
   {
     const doc = "fe5c00000009";
-    const { s, until } = await shortSession(7);
+    const { s, until } = await shortSession(120);
     const w = await socket(s);
     await hello(w, "fence-time-0002");
     await w.ask(batch(doc, 1, [[1, pid(1, "clientFN09"), [], "seed"]], { kind: "board" }));
@@ -3592,11 +3821,10 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
     ok(d.status === 101, "(S07: a document socket open, its session ending in seconds)");
     const held = pid(2, "clientFN09");
     await docOf(doc).hold({ name: `before:${held}` });
-    await at(until * 1000 - 500);
     const p = d.ask(batch(doc, 1, [[2, held, [pid(1, "clientFN09")], "late"]]));
-    await at(until * 1000 + 150);
-    await docOf(doc).open({ name: `before:${held}` });
-    await p;
+    await endWhileHeld(doc, held, until);
+    ok((await p)?.code === "forbidden", "the document refused the held write at session expiry");
+    await docOf(doc).testSessionAt({ at: null });
     const got = await ids(doc);
     ok(got !== null && !got.includes(held) && got.length === 1, `a document socket's batch whose session reaches its end while it waits is not committed: the forward carries the socket's real session end (${JSON.stringify(got)})`);
   }
@@ -3651,7 +3879,7 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
     const held = pid(2, "clientFN04");
     await docOf(doc).hold({ name: `before:${held}` });
     const p = k.ask(batch(doc, 1, [[2, held, [pid(1, "clientFN04")], "kept"]]));
-    await new Promise((r) => setTimeout(r, 200));
+    await waitsAt(docOf(doc), `before:${held}`);
     await docOf(doc).open({ name: `before:${held}` });
     const r = await p;
     ok(r?.batch?.new === 1 && (await ids(doc))?.includes(held), "control: the same held batch, its session kept, is committed");
@@ -4044,16 +4272,15 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   // (an open hold: a batch whose answer is lost holds its charge until it settles; never counted while open)
   const s1w = await socket(s1);
   await hello(s1w, dev1);
-  // (the hold's window made 8 s, not the 1 s pin, so it can't settle between the budget read and status's under load;
-  // the row keeps the window it was made with, and the reads after status show it still open, #3500)
-  await acct1.testPinMs({ ms: 8000 });
+  await acct1.testGateAlarm({ on: true });
   const lostSL = await s1w.ask(batch(LOSE, 1, [[1, pid(1, "clientSL1LO"), [], "s".repeat(300)]], { kind: "board" }));
-  await acct1.testPinMs({ ms: 0 });
+  ok(await until(() => acct1.testAlarmWaiting()), "the settlement alarm reached its gate before status");
   const bh = await acct1.budget();
   const a3 = await stOf(s1);
   const bh2 = await acct1.budget();
   ok(bh2.held === bh.held && bh2.files === bh.files && bh2.documents === bh.documents, "(the hold still open, nothing settled, across status's read: " + JSON.stringify({ before: pick(bh), after: pick(bh2) }) + ")");
-  ok(lostSL?.code === "busy" && bh.held > 0 && a3.b.used_bytes === 1234 + bh.files + bh.documents, "with a batch held (its answer lost): used counts settled bytes only, not the hold (" + JSON.stringify({ used: a3.b.used_bytes, held: bh.held, files: bh.files, documents: bh.documents }) + ")");
+  await acct1.testGateAlarm({ on: false });
+  ok(lostSL?.code === "busy" && lostSL.detail?.message === "the document didn't answer; send again" && bh.held > 0 && a3.b.used_bytes === 1234 + bh.files + bh.documents, "with a batch held (its answer lost): used counts settled bytes only, not the hold (" + JSON.stringify({ used: a3.b.used_bytes, held: bh.held, files: bh.files, documents: bh.documents }) + ")");
   ok(a3.b.used_bytes !== 1234 + bh.files + bh.documents + bh.held, "(the control a mutation counting held_bytes would fail: " + (1234 + bh.files + bh.documents + bh.held) + " is not what status says)");
   ok(await until(async () => (await acct1.budget()).held === 0), "(the hold settles: the alarm asks the document)");
   const bs = await acct1.budget();
@@ -4949,7 +5176,7 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   const more = async (k) => {
     for (let i = 0; i < k; i++) {
       n++;
-      const a = await resendExpired(() => s.ask(batch(doc, 1, [[n, pid(1000 + n, "clientS000"), n > 1 ? [pid(999 + n, "clientS000")] : [], "s" + n]], n === 1 ? { kind: "board" } : {})));
+      const a = await s.ask(batch(doc, 1, [[n, pid(1000 + n, "clientS000"), n > 1 ? [pid(999 + n, "clientS000")] : [], "s" + n]], n === 1 ? { kind: "board" } : {}));
       ok(a?.batch?.seq === n, `2b-7: (batch ${n})` + (a?.batch?.seq === n ? "" : ": " + JSON.stringify(a).slice(0, 300)));
     }
   };
@@ -5339,11 +5566,17 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   const wide = (k) => batch(dW, 1, Array.from({ length: k }, (_, i) => [9 + i, ids[8 + i], ids.slice(i, i + 8), "w", blobs]));
   let k = 2000;
   while (Buffer.byteLength(JSON.stringify(wide(k))) > (2 << 20) - 4096) k -= 50;
+  // Computing thousands of pins can itself outlast a test pin. Hold both expiry and
+  // the alarm that settles those pins until the two cap decisions have answered.
+  await acctH.testGateAlarm({ on: true });
+  await W.testFreezeExpiry({ on: true });
   r = await ask(wide(k), { wait: 30_000 });
   ok(r?.code === "busy" && r.detail?.checkpoint === "split" && r.detail.room_patches === 992 && r.detail.tail_patches === 8, `BH-0a-1: the widest batch the socket takes (${k} patches of 76-character ids, 8 parents and 8 blobs each) is over the patch cap: split, room 992: ` + JSON.stringify(r?.detail));
   k = Math.min(k, 992);
   r = await ask(wide(k), { wait: 30_000 });
   ok(r?.t === "ack" && r.batch.new === k, `BH-0a-1: …split to the room (${k} such patches): admitted, to exactly the cap: ` + JSON.stringify(r?.t === "error" ? r : r?.batch?.new));
+  await W.testFreezeExpiry({ on: false });
+  await acctH.testGateAlarm({ on: false });
   const wv = await served(dW, 1);
   const widest = Buffer.byteLength(JSON.stringify(wv.items.at(-1)));
   t = await exactTail(dW, 1, "the widest batch");
@@ -5550,9 +5783,8 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   const docNs = await mf.getDurableObjectNamespace("SYNC_DOC", "sync");
   const stub = (doc) => docNs.get(docNs.idFromName(`doc:${hashOf(CK2)}:${doc}`));
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  // (a batch's answer awaited up to 30 s: a fresh document's first one can take more than the harness's 3 s on a
-  // loaded runner (cloud #98 b3bee38a's CI))
-  const ask = async (m, o = m.t === "batch" ? { wait: 30_000 } : undefined) => {
+  // Wait for the matching reply through the reservation and acknowledgement RPCs.
+  const ask = async (m, o = { wait: 30_000 }) => {
     for (let i = 0; ; i++) {
       const a = await s.ask(m, o);
       if (a?.t !== "error" || a.code !== "rate" || i > 40) return a;
@@ -5574,14 +5806,12 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
     return d;
   };
   await acct.testSnapshots({ on: true });
-  await acct.testReserveMs({ ms: 300 });
-  const settle = async () => { await sleep(1500); await acct.testSettleCks(); };
   // (a document with its own patches; `ids[k - 1]` is batch k's only patch)
   const mk = async (doc, k, size = 10) => {
     const ids = [];
     for (let i = 1; i <= k; i++) {
       const id = pid(5000 + i, "clientM000");
-      const a = await resendExpired(() => ask(batch(doc, 1, [[i, id, i > 1 ? [ids[i - 2]] : [], "m".repeat(size)]], i === 1 ? { kind: "board" } : {})));
+      const a = await ask(batch(doc, 1, [[i, id, i > 1 ? [ids[i - 2]] : [], "m".repeat(size)]], i === 1 ? { kind: "board" } : {}));
       ok(a?.batch?.seq === i, `BH-0a-2 store: (${doc} batch ${i})` + (a?.batch?.seq === i ? "" : ": " + JSON.stringify(a).slice(0, 300)));
       ids.push(id);
     }
@@ -5590,9 +5820,6 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   };
   const served = async (doc) => ask({ t: "pull", doc, epoch: 1, after: 0, limit: 500 });
   const reg = (doc, ids, at_seq, b, extra = {}) => ask({ t: "snapshot", doc, at_seq, ...b, cut_patch: ids[at_seq - 1], ...extra });
-  // (a reservation that reached the document late is sent again: resendLate)
-  const inTime = (doc, send) => resendLate(send, () => ckGone(acct, doc));
-  const regInTime = (doc, ids, at_seq, b) => inTime(doc, () => reg(doc, ids, at_seq, b));
 
   // ---- the caps over the whole document (r9 §6.4): three claimed 30 MiB checkpoints; after the third, reclamation
   // moves the two older to debt (retained + debt over the keep line), never the newest; the fourth's reservation waits
@@ -5603,18 +5830,21 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   await S.testHoldAlarm({ on: true });
   await served(dS);
   const big = [];
-  // (real 30 MiB uploads: a checkpoint's bytes are its blob's size, CK-3)
+  // Exercise the real upload contract here. The accelerated expiry in the stalled upload
+  // test can cut off a 30 MiB stream before storage acknowledges it.
+  ok(await acct.testRealUploadWindow({ on: true }) === 3600_000, "BH-0a-2 store: the four uploads use the one-hour reservation");
   for (let i = 0; i < 4; i++) {
     const b = Buffer.alloc(30 << 20, 0x61 + i);
     const pr = await put(st, b);
     ok([200, 201].includes(pr.status), `BH-0a-2 store: (a 30 MiB blob, ${i}): ${pr.status} ` + (pr.status > 201 ? await pr.text() : ""));
     big.push({ sha256: sha(b), bytes: b.length });
   }
+  ok(await acct.testRealUploadWindow({ on: false }) === 3000, "BH-0a-2 store: the test upload window is restored");
   for (const at of [1, 2, 3]) {
-    const r = await regInTime(dS, ids, at, big[at - 1]);
+    const r = await reg(dS, ids, at, big[at - 1]);
     ok(r?.t === "ack", `BH-0a-2 store: (a 30 MiB checkpoint at ${at}): ` + JSON.stringify(r?.code ?? "") + (r?.detail ? " " + JSON.stringify(r.detail) : ""));
     await liability(dS, `after the 30 MiB checkpoint at ${at}`);
-    await settle();
+    await settleCheckpoint(acct);
   }
   let d = await S.testCk();
   ok(d.kept.map((x) => x.at_seq).join() === "3" && d.debt.map((x) => x.at_seq).join() === "1,2" && d.store.rBytes === 30 << 20 && d.store.dBytes === 60 << 20, "BH-0a-2 store: after three: the newest kept, the two older moved to debt (counted until acknowledged): " + JSON.stringify({ kept: d.kept.map((x) => x.at_seq), debt: d.debt.map((x) => x.at_seq), store: d.store }));
@@ -5622,18 +5852,18 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   const old4 = await ask({ t: "snapshot", doc: dS, at_seq: 4, ...big[3] });
   ok(old4?.code === "busy" && old4.detail?.why === "checkpoint_store_draining" && (await S.testCk()).kept.length === 1, "BH-0a-2 store: CK-2: the old request, retained + debt over the keep line: refused, busy {why: checkpoint_store_draining}: " + JSON.stringify(old4?.detail ?? old4?.t));
   await liability(dS, "after the old request's refusal");
-  const r4 = await regInTime(dS, ids, 4, big[3]);
+  const r4 = await reg(dS, ids, 4, big[3]);
   ok(r4?.code === "busy" && r4.detail?.why === "checkpoint_store_draining", "BH-0a-2 store: retained + debt over the keep line: the next reservation waits, busy {why: checkpoint_store_draining}: " + JSON.stringify(r4?.detail));
   await liability(dS, "after the draining refusal");
-  await settle();
+  await settleCheckpoint(acct);
   await S.testHoldAlarm({ on: false });
   await S.testArmAlarm();
   ok(await until(async () => (await S.testCk()).debt.length === 0), "BH-0a-2 store: the debt goes when the account acknowledges its release (the alarm's drain)");
   ok(await until(async () => (await acct.testCkPins({ doc: dS })).pins.length === 1), "BH-0a-2 store: …and with it the released checkpoints' pins: " + JSON.stringify((await acct.testCkPins({ doc: dS })).pins));
-  const r4b = await regInTime(dS, ids, 4, big[3]);
+  const r4b = await reg(dS, ids, 4, big[3]);
   ok(r4b?.t === "ack", "BH-0a-2 store: drained: the fourth fits: " + JSON.stringify(r4b?.code ?? ""));
   await liability(dS, "after the fourth");
-  await settle();
+  await settleCheckpoint(acct);
 
   // ---- the one slot and the overlay marker, at the document (r9 §6.4 step 2; a reviewer r7/r8): A commits and its answer is
   // lost; B's reservation is refused while A's marker stands; A settles committed, its pin stays held across a clear
@@ -5724,14 +5954,14 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   await acct.testCkHold({ name: `pin:${dP}` });
   const late = reg(dP, pids, 2, PA);
   ok(await until(async () => (await P.testCk())?.slot?.state === "reserved"), "BH-0a-2 store: (reserved, its pin held back)");
-  await sleep(1500);
-  await acct.testSettleCks();
+  ok(await until(() => acct.testCkWaiting({ name: `pin:${dP}` })), "BH-0a-2 store: pin continuation at the gate");
+  const pendingHold = (await acct.testCkHolds()).find((h) => h.doc === dP);
+  ok(pendingHold?.state === "intent", "BH-0a-2 store: the pin still has a live intent");
+  if (pendingHold) await acct.testSettleCks({ at: pendingHold.due });
   const hp = ((await acct.testCkHolds()) ?? []).find((h) => h.doc === dP);
   ok(!hp || hp.state === "settled", "BH-0a-2 store: (the hold settled meanwhile, after its expiry: settled, or already reconciled and gone): " + JSON.stringify(hp));
   await acct.testCkOpen({ name: `pin:${dP}` });
-  // (the request outlived the harness's 3 s wait: its answer is waited for here)
-  let lr = await late;
-  for (let j = 0; lr === null && j < 10; j++) lr = await s.next((m) => m.t === "error" || m.t === "ack");
+  const lr = await late;
   ok(lr?.code === "busy" && (await acct.testCkPins({ doc: dP })).pins.length === 0 && (await P.testCk()).kept.length === 0, "BH-0a-2 store: the late pin continuation is refused: no pin, no forward, nothing kept: " + JSON.stringify(lr));
   await liability(dP, "after the late pin");
 
@@ -5747,9 +5977,9 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   }
   await served(dR);
   const RA = await blob("residual A");
-  x = await regInTime(dR, rids, 1, RA);
+  x = await reg(dR, rids, 1, RA);
   ok(x?.code === "limit" && x.detail?.limit === "residual" && x.detail.max_patches === 1000, "BH-0a-2 store: 1200 patches after the cut: limit {limit: residual}: " + JSON.stringify(x?.detail));
-  await settle();
+  await settleCheckpoint(acct);
 
   // ---- an uncounted document's first checkpoint (r9 §8.1): at its exact head only; from a connection served through
   // the head, or once an epoch from the device's verified cursor (its chain the head's)
@@ -5758,12 +5988,12 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   await U.testTail({ forget: true });
   await served(dU);
   const UA = await blob("uncounted A"), UB = await blob("uncounted B");
-  x = await regInTime(dU, uids, 2, UA);
+  x = await reg(dU, uids, 2, UA);
   ok(x?.code === "invalid" && x.detail?.why === "not_head" && x.detail.head_seq === 3, "BH-0a-2 store: uncounted, not at the head: invalid {why: not_head, head_seq}: " + JSON.stringify(x?.detail));
-  await settle();
-  x = await regInTime(dU, uids, 3, UA);
+  await settleCheckpoint(acct);
+  x = await reg(dU, uids, 3, UA);
   ok(x?.t === "ack" && JSON.stringify((await U.testCk()).tail) === JSON.stringify({ patches: 0, bytes: 0 }), "BH-0a-2 store: uncounted, at the head, served: registered, and counted from it (residual 0): " + JSON.stringify(x?.code ?? (await U.testCk()).tail));
-  await settle();
+  await settleCheckpoint(acct);
   // (the chain path: a fresh connection, nothing served, the head's chain)
   const dV = "c0a200000007", V = stub(dV);
   const vids = await mk(dV, 2);
@@ -5773,18 +6003,18 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   const sV = await socket(st);
   await hello(sV, dev1);
   const VA = await blob("chain A");
-  x = await inTime(dV, () => sV.ask({ t: "snapshot", doc: dV, at_seq: 2, ...VA, cut_patch: vids[1], chain: "0".repeat(64) }));
+  x = await sV.ask({ t: "snapshot", doc: dV, at_seq: 2, ...VA, cut_patch: vids[1], chain: "0".repeat(64) }, { wait: 30_000 });
   ok(x?.code === "invalid" && x.detail?.why === "not_materialized", "BH-0a-2 store: uncounted, a wrong chain: not_materialized: " + JSON.stringify(x?.detail));
-  await settle();
-  x = await inTime(dV, () => sV.ask({ t: "snapshot", doc: dV, at_seq: 2, ...VA, cut_patch: vids[1], chain }));
+  await settleCheckpoint(acct);
+  x = await sV.ask({ t: "snapshot", doc: dV, at_seq: 2, ...VA, cut_patch: vids[1], chain }, { wait: 30_000 });
   ok(x?.t === "ack", "BH-0a-2 store: uncounted, at the head, the device's verified cursor (its chain the head's): registered once: " + JSON.stringify(x));
-  await settle();
+  await settleCheckpoint(acct);
   await V.testTail({ forget: true });
   const v3 = pid(5003, "clientM000");
   ok((await ask(batch(dV, 1, [[3, v3, [vids[1]], "m3"]])))?.t === "ack", "BH-0a-2 store: (a third batch)");
   const chain3 = (await ask({ t: "pull", doc: dV, epoch: 1, after: 2 })).items.at(-1).chain;
   const VB = await blob("chain B");
-  x = await inTime(dV, () => sV.ask({ t: "snapshot", doc: dV, at_seq: 3, ...VB, cut_patch: v3, chain: chain3 }));
+  x = await sV.ask({ t: "snapshot", doc: dV, at_seq: 3, ...VB, cut_patch: v3, chain: chain3 }, { wait: 30_000 });
   ok(x?.code === "invalid" && x.detail?.why === "not_materialized", "BH-0a-2 store: …the chain path once an epoch: a second, at the new head with its right chain, is refused: " + JSON.stringify(x));
   sV.ws.close();
   s.ws.close();
@@ -5802,9 +6032,8 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   const docNs = await mf.getDurableObjectNamespace("SYNC_DOC", "sync");
   const stub = (doc) => docNs.get(docNs.idFromName(`doc:${hashOf(CK3)}:${doc}`));
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  // (a batch's answer awaited up to 30 s: a fresh document's first one can take more than the harness's 3 s on a
-  // loaded runner (cloud #98 b3bee38a's CI))
-  const ask = async (m, o = m.t === "batch" ? { wait: 30_000 } : undefined) => {
+  // Wait for the matching reply through the reservation and acknowledgement RPCs.
+  const ask = async (m, o = { wait: 30_000 }) => {
     for (let i = 0; ; i++) {
       const a = await s.ask(m, o);
       if (a?.t !== "error" || a.code !== "rate" || i > 40) return a;
@@ -5817,9 +6046,6 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
     return { sha256: sha(b), bytes: b.length };
   };
   await acct.testSnapshots({ on: true });
-  await acct.testReserveMs({ ms: 300 });
-  const settle = async () => { await sleep(1500); await acct.testSettleCks(); };
-  const inTime = (doc, send) => resendLate(send, () => ckGone(acct, doc));
   // (`k` more batches of `per` patches each on `doc`, linear, its client's cseq and parent carried on; returns each
   // batch's last patch id.  `direct`: through the document's own batch() (the account's batch bucket would take minutes
   // for a thousand), after the first batch made the document and claimed the client on the socket)
@@ -5857,20 +6083,20 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   await G.testSnapshotCadence({ batches: 1, bytes: 2 ** 40, everyMs: 0 });
   await ask({ t: "pull", doc: dG, epoch: 1, after: 0 });
   const GA = await blob("progress A"), GB = await blob("progress B"), GC = await blob("progress C");
-  let r = await inTime(dG, () => ask({ t: "snapshot", doc: dG, at_seq: 2, ...GA, cut_patch: last[1] }));
+  let r = await ask({ t: "snapshot", doc: dG, at_seq: 2, ...GA, cut_patch: last[1] });
   ok(r?.t === "ack", "BH-0a-2 rest: (a first checkpoint at 2)");
-  await settle();
+  await settleCheckpoint(acct);
   await G.testSnapshotCadence({ batches: 500, bytes: 2 ** 40, everyMs: 3_600_000 });
   last = last.concat(await mk(dG, 1, 400));
   await ask({ t: "pull", doc: dG, epoch: 1, after: 2 });
-  r = await inTime(dG, () => ask({ t: "snapshot", doc: dG, at_seq: 3, ...GB, cut_patch: last[2] }));
+  r = await ask({ t: "snapshot", doc: dG, at_seq: 3, ...GB, cut_patch: last[2] });
   ok(r?.code === "limit" && r.detail?.limit === "snapshot_cadence", "BH-0a-2 rest: 400 patches since the cut, within the hour: refused (no progress, no cadence): " + JSON.stringify(r?.detail));
-  await settle();
+  await settleCheckpoint(acct);
   last = last.concat(await mk(dG, 1, 100));
   await ask({ t: "pull", doc: dG, epoch: 1, after: 3 });
-  r = await inTime(dG, () => ask({ t: "snapshot", doc: dG, at_seq: 4, ...GC, cut_patch: last[3] }));
+  r = await ask({ t: "snapshot", doc: dG, at_seq: 4, ...GC, cut_patch: last[3] });
   ok(r?.t === "ack", "BH-0a-2 rest: 500 patches since the cut, within the hour: allowed (the due exception's progress): " + JSON.stringify(r?.code ?? r?.detail));
-  await settle();
+  await settleCheckpoint(acct);
   // ---- the count bound (r9 §6.4): K kept (3, the default); a fourth registration moves the oldest to debt
   const dK = "c0a200000013", Kd = stub(dK);
   last = await mk(dK, 4);
@@ -5879,9 +6105,9 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   await ask({ t: "pull", doc: dK, epoch: 1, after: 0 });
   for (let at = 1; at <= 4; at++) {
     const b = await blob("count " + at);
-    r = await inTime(dK, () => ask({ t: "snapshot", doc: dK, at_seq: at, ...b, cut_patch: last[at - 1] }));
-    ok(r?.t === "ack", `BH-0a-2 rest: (checkpoint ${at})`);
-    await settle();
+    r = await ask({ t: "snapshot", doc: dK, at_seq: at, ...b, cut_patch: last[at - 1] });
+    ok(r?.t === "ack", `BH-0a-2 rest: (checkpoint ${at}): ` + JSON.stringify(r));
+    await settleCheckpoint(acct);
   }
   let d = await Kd.testCk();
   ok(d.kept.map((x) => x.at_seq).join() === "2,3,4" && d.debt.map((x) => x.at_seq).join() === "1" && d.store.rRows + d.store.dRows + d.store.cRows <= 4, "BH-0a-2 rest: four registered: K = 3 kept, the oldest in debt; rows <= K + 1: " + JSON.stringify({ kept: d.kept.map((x) => x.at_seq), debt: d.debt.map((x) => x.at_seq) }));
