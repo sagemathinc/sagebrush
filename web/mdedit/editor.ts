@@ -465,6 +465,8 @@ export class Editor {
       const img = h("img"), to = clean(x.src), at = site(to), src = /^attachment:/.test(x.src) ? namesIn(x.src).map((n) => this.o.file?.(n)?.url).find(Boolean) : at !== null ? at && to : /^data:image\//i.test(to) ? (this.o.picture ? this.o.picture(to) : to) : this.o.picture?.(x.src) ?? null;
       const held = at && !this.o.remote && !this.shown.has(x.src);
       img.alt = x.alt; img.draggable = false;
+      // (from a site: it isn't told which page this is; at an address the page gave, no cookies go along either)
+      if (/^https?:/i.test(src ?? "")) { img.referrerPolicy = "no-referrer"; if (at === null) img.crossOrigin = "anonymous"; }
       if (held) {
         el.classList.add("me-held");
         const show = btn(`Show the picture from ${at}`, x.src, () => { this.shown.add(x.src); img.src = src; el.classList.remove("me-held"); show.remove(); });
