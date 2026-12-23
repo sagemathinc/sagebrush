@@ -21,6 +21,8 @@ export function readDrafts(): Record<string, string> {
   } catch {}
   return d;
 }
+/** Whether a chat's draft is short enough to be kept. */
+export const draftFits = (text: string) => JSON.stringify(text).length <= DRAFT_MAX;
 // (drafts not written yet: a refused write keeps them here, so a chat shows its own again and the next write retries)
 export const draftsPending = new Map<string, string>();
 let draftTimer = 0;
