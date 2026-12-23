@@ -120,7 +120,7 @@ export function mergeList3<T>(base: T[] | undefined, mine: T[], theirs: T[], key
 }
 
 // (merged by their own rules below; every other field of a chat three ways, as a whole)
-const OWN = new Set(["id", "entries", "artifacts", "closed", "applied_seq", "agent_seq", "agent_instance", "agent", "reader"]);
+export const OWN = new Set(["id", "entries", "artifacts", "closed", "applied_seq", "agent_seq", "agent_instance", "agent", "reader"]);
 
 /** One chat from two copies of it: `mine` (this tab's), `theirs` (the store's, or another tab's), and `base`, the copy
  *  this tab last read or wrote (undefined: none). A new object; the inputs are unchanged, but the result shares their

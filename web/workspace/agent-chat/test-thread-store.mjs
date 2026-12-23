@@ -692,6 +692,113 @@ for (const order of ["IndexedDB, then a reopen on the fallback, then IndexedDB",
   }
 }
 
+// ---- a page gone into the back/forward cache (cached()): what it had to keep is kept, and it changes nothing after
+{
+  const setup = async (more = {}) => {
+    const env = { backend: memoryBackend(), bus: bus(), local: kv() }, clock = { t: Date.now() };
+    const A = await tab({ ...env, now: () => clock.t }, more);
+    A.state.threads.push(thread("C", [user("c1", "one")], { title: "first" }), thread("D", [user("d1", "dee")]));
+    A.state.current = "C";
+    await A.store.flush();
+    const B = await tab({ ...env, now: () => clock.t });
+    return { env, A, B, clock };
+  };
+  const journals = (env) => [...env.local.m.keys()].filter((k) => k.startsWith(JOURNAL_PREFIX));
+  /** The store's writes held at their start until `go()`, as in a page frozen before its write began. */
+  const held = (env) => { const real = env.backend.update; let go; const p = new Promise((r) => (go = r)); env.backend.update = async (ids, fn) => { await p; return real(ids, fn); }; return () => { env.backend.update = real; go(); }; };
+  {
+    // (not frozen at once: its last write goes, told to the other tabs; then nothing)
+    const { env, A, B, clock } = await setup();
+    A.x("C").entries.push(user("c2", "waiting")); A.store.save(A.state);
+    A.store.cached();
+    A.x("C").entries.push(user("late", "too late")); A.store.save(A.state);
+    await sleep(80);
+    check(texts(await storedThread(env, "C")).join() === "one,waiting" && !journals(env).length && texts(B.x("C")).join() === "one,waiting", "cached: what waited is stored, the other tabs told, and a change made after isn't", { c: texts(await storedThread(env, "C")), b: texts(B.x("C")), j: journals(env) });
+    // (then another tab's writes and a late change of its own: neither stored state nor its copy moves)
+    B.x("C").entries.push(user("b1", "from B")); B.x("C").title = "B's"; B.state.threads = B.state.threads.filter((t) => t.id !== "D"); B.store.save(B.state); await B.store.flush();
+    const local = JSON.stringify([...env.local.m]), rec = JSON.stringify([...env.backend.recs]), copy = JSON.stringify(A.state), drawn = A.changed.length;
+    A.store.save(A.state); A.store.setLive(["t"]); A.store.pagehide(); A.store.cached(); void A.store.takeRemote(); void A.store.takeLegacy(JSON.stringify({ threads: [thread("old", [user("o", "o")])] })); await A.store.flush();
+    clock.t += 60_000;
+    await sleep(500);
+    check(JSON.stringify([...env.local.m]) === local && JSON.stringify([...env.backend.recs]) === rec && JSON.stringify(A.state) === copy && A.changed.length === drawn, "…then nothing: no save, merge, journal, index or live mark of its own, whatever asks for one");
+    check((await A.store.shownAgain()) === true && !A.store.leaveAtRisk(), "…shown again, nothing is only in it");
+  }
+  for (const [how, wake] of [["shown again", (A) => A.store.shownAgain()], ["long after", (A, clock) => { clock.t += 5000; }]]) {
+    // (frozen before its write began, the other tab going on in the same chat; its write, woken, is not made)
+    const { env, A, clock } = await setup();
+    A.x("C").entries.push(user("c2", "waiting")); A.x("C").title = "A's"; A.x("C").pinned = true; A.store.save(A.state);
+    const go = held(env);
+    A.store.cached();
+    await sleep(5); // (asked for, and held)
+    const j = journals(env).length;
+    clock.t += 1000;
+    const rec = env.backend.recs.get("C"), c = JSON.parse(rec.json);
+    c.title = "B's, later"; c.entries.push(user("b1", "from B"));
+    env.backend.recs.set("C", { ...rec, rev: rec.rev + 1, at: clock.t, json: JSON.stringify(c) });
+    await wake(A, clock);
+    go();
+    await sleep(30);
+    const after = await storedThread(env, "C");
+    check(j === 1 && texts(after).join() === "one,from B" && after.title === "B's, later" && journals(env).length === 1, `cached and frozen before its write, ${how}: the write isn't made, its journal stays`, { j, t: texts(after), title: after.title, left: journals(env) });
+    const F = await tab({ ...env, now: () => clock.t });
+    await F.store.flush();
+    const f = await storedThread(env, "C");
+    check(texts(f).sort().join() === "from B,one,waiting" && f.title === "B's, later" && f.pinned === true && !journals(env).length, "…the page loaded next has both tabs' messages, its pin, and the later of two names", { t: texts(f), title: f.title, pinned: f.pinned });
+  }
+  {
+    // (its journal merged and removed by a page loaded meanwhile, which then deleted the chat and renamed another: the
+    //  held write, woken in time, changes neither)
+    const { env, A, clock } = await setup();
+    A.x("C").title = "A's"; A.x("D").title = "D of A"; A.store.save(A.state);
+    const real = env.backend.update; let go; const p = new Promise((r) => (go = r));
+    env.backend.update = async (ids, fn) => { await p; return real(ids, fn); };
+    A.store.cached();
+    await sleep(5);
+    env.backend.update = real;
+    const F = await tab({ ...env, now: () => clock.t });
+    await F.store.flush();
+    const merged = F.x("C").title === "A's" && !journals(env).length;
+    F.x("D").title = "D of F"; F.state.threads = F.state.threads.filter((t) => t.id !== "C"); F.store.save(F.state); await F.store.flush();
+    go(); await sleep(30);
+    check(merged && (await stored(env, "C")).deleted > 0 && (await storedThread(env, "D")).title === "D of F", "a cached page's write that begins after another page merged its journal: not made", { merged, c: await stored(env, "C"), d: (await storedThread(env, "D"))?.title });
+  }
+  {
+    // (a write under way as it goes, holding all there is: the journal isn't left for a later page to merge again)
+    const { env, A } = await setup();
+    const real = env.backend.update; let go; const p = new Promise((r) => (go = r));
+    env.backend.update = async (ids, fn) => { await p; return real(ids, fn); };
+    A.x("C").title = "under way"; A.store.save(A.state); void A.store.flush();
+    await sleep(5);
+    A.store.cached();
+    const j = journals(env).length;
+    go(); await sleep(30);
+    check(j === 1 && !journals(env).length && (await storedThread(env, "C")).title === "under way", "a write under way as the page is cached, with all it had: stored, its journal removed", { j, left: journals(env) });
+  }
+  {
+    // (storage full: neither written nor in the journal: said when it's shown again, for as long as it is; then kept)
+    const { env, A } = await setup();
+    const real = env.backend.update, set = env.local.setItem;
+    const full = () => { throw Object.assign(new Error("full"), { name: "QuotaExceededError" }); };
+    env.backend.update = async () => full(); env.local.setItem = full;
+    A.x("C").entries.push(user("c2", "only here")); A.store.save(A.state);
+    A.store.cached();
+    const first = await A.store.shownAgain(), risk = A.store.leaveAtRisk();
+    env.backend.update = real; env.local.setItem = set;
+    const then = A.store.leaveAtRisk();
+    const F = await tab(env);
+    check(first === false && risk === true && then === false && texts(F.x("C")).join() === "one,only here", "cached with storage full: said to be in this page alone, until there's room; then in its journal", { first, risk, then, t: texts(F.x("C")) });
+  }
+  {
+    // (idle, or gone before it had its chats: nothing at all)
+    const { env, A } = await setup();
+    const local = JSON.stringify([...env.local.m]);
+    A.store.cached(); await sleep(20);
+    const E = await ChatStore.open({ ...env, tab: "early" });
+    E.cached(); E.attach({ threads: [thread("mine", [])], current: "mine" }); E.save({ threads: [thread("mine", [user("x", "x")])], current: "mine" }); await sleep(350);
+    check(JSON.stringify([...env.local.m]) === local && !env.backend.recs.has("mine"), "cached with nothing waiting, or before it had its chats: nothing written");
+  }
+}
+
 const failed = results.filter(([ok]) => !ok).length;
 console.log(`${results.length - failed}/${results.length} passed`);
 process.exit(failed ? 1 : 0);
