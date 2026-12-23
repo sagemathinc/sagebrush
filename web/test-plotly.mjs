@@ -146,6 +146,16 @@ campaign: try {
   await waitFigure();
   check(await b.eval('!!sagebrush.notebook.root.querySelector(".sb-plotly-live")._fullLayout.xaxis2'), "subplots draw both axes");
   const originalPng = await b.eval('sagebrush.notebook.snapshot().cells[0].outputs[0].data["image/png"]');
+  // (the browser's own print can't wait: the picture it prints follows a zoom by itself, the notebook's saved one unchanged)
+  const still = 'sagebrush.notebook.root.querySelector(".sb-plotly-static").src';
+  for (const [what, act] of [["a zoom", 'Plotly.relayout(p, {"xaxis.range":[1.2,1.4]})'], ["a trace hidden from the legend", 'Plotly.restyle(p, {visible:"legendonly"}, [1])']]) {
+    const drawn = await b.eval(still);
+    await b.eval(`(() => { const p = sagebrush.notebook.root.querySelector(".sb-plotly-live"); return ${act}.then(() => true); })()`);
+    let after = drawn;
+    for (let k = 0; k < 100 && after === drawn; k++) { await sleep(100); after = await b.eval(still); }
+    check(after !== drawn, `after ${what}, the browser's own print has the view shown`);
+    check(originalPng === await b.eval('sagebrush.notebook.snapshot().cells[0].outputs[0].data["image/png"]'), `...and ${what} changes nothing saved`);
+  }
   await b.eval('Plotly.relayout(sagebrush.notebook.root.querySelector(".sb-plotly-live"), {"title.text":"Print current view"}).then(() => true)');
   await b.eval('sagebrush.notebook.imagesReady().then(() => true)');
   check(originalPng !== await b.eval('sagebrush.notebook.snapshot().cells[0].outputs[0].data["image/png"]'), "export preparation captures the current relayout rather than a stale image");

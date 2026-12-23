@@ -13,7 +13,7 @@ if (!Plotly?.react || !Plotly?.toImage || !Plotly?.purge) throw new Error("The b
 
 /** Own one plot's DOM, observers and Plotly resources until its output element is disconnected. */
 export function mount(container, initial, onImage = () => {}) {
-  let disposed = false, generation = 0, queue = Promise.resolve();
+  let disposed = false, generation = 0, queue = Promise.resolve(), moved = 0;
   const plot = document.createElement("div");
   plot.className = "sb-plotly-live";
   plot.style.cssText = "width:100%;min-height:360px";
@@ -21,13 +21,25 @@ export function mount(container, initial, onImage = () => {}) {
   still.className = "sb-plotly-static";
   still.alt = "Plotly figure";
   container.replaceChildren(plot, still);
-  const captureImage = async (epoch) => {
+  // (`viewed`: only the view moved, so the page's own print shows it; the picture saved with the output stays)
+  const captureImage = async (epoch, viewed = false) => {
     if (disposed || epoch !== generation) return;
       const url = await Plotly.toImage(plot, { format: "png", width: Math.max(1, Math.min(2000, Math.round(plot.clientWidth || 640))), height: Math.max(1, Math.min(2000, Math.round(plot.clientHeight || 450))), scale: 1 });
       if (disposed || epoch !== generation) return;
       if (!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(url)) throw new Error("Plotly did not produce a PNG");
       still.src = url;
-      onImage(url.slice(url.indexOf(",") + 1));
+      if (!viewed) onImage(url.slice(url.indexOf(",") + 1));
+  };
+  // (Ctrl+P prints the static picture and can't wait for one to be drawn: it is drawn again shortly after a zoom, a
+  // pan, a turn or a legend's click ends.  Its failure leaves the last picture.)
+  const viewMoved = () => {
+    clearTimeout(moved);
+    if (disposed) return;
+    moved = setTimeout(() => {
+      const epoch = generation;
+      queue = queue.then(() => captureImage(epoch, true).catch(() => {}));
+      queue.catch(() => {});
+    }, 300);
   };
   const update = (value) => {
     const f = figureJSON(value), epoch = ++generation;
@@ -36,6 +48,8 @@ export function mount(container, initial, onImage = () => {}) {
       if (disposed || epoch !== generation) return;
       await Plotly.react(plot, f.data, { ...f.layout, autosize: f.layout.autosize ?? true }, { ...f.config, showLink: false, displaylogo: false, sendData: false, plotGlPixelRatio: 1 });
       if (disposed) { Plotly.purge(plot); return; }
+      // (drawing anew may drop its listeners)
+      for (const e of ["plotly_relayout", "plotly_restyle"]) { plot.removeListener(e, viewMoved); plot.on(e, viewMoved); }
       if (epoch !== generation) return;
       await captureImage(epoch);
     });
@@ -55,6 +69,7 @@ export function mount(container, initial, onImage = () => {}) {
     dispose() {
       if (disposed) return;
       disposed = true; generation++;
+      clearTimeout(moved);
       resize.disconnect();
       Plotly.purge(plot);
       container.replaceChildren();

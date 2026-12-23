@@ -563,6 +563,33 @@ try {
     await ev(`(() => { const nb = sagebrush.notebook; if (window.__gsStoreW) Object.defineProperty(nb, "store", window.__gsStoreW); else delete nb.store; return 1; })()`);
   }
 
+  // a template reopened on A while its write is pending, the page then showing B, which has no outline: A's note once
+  // the write lands is about A's outline; and so is the note of the dialog that made the write
+  for (const reopened of [true, false]) {
+    const tpl = `document.querySelector("dialog.gs-tpl")`;
+    const show = (id) => ev(`(() => { const s = { readOnly: false, id: ${JSON.stringify(id)} }; Object.defineProperty(sagebrush.notebook, "store", { get: () => s, configurable: true }); return 1; })()`);
+    await ev(`(() => { const nb = sagebrush.notebook; window.__gsStoreP = Object.getOwnPropertyDescriptor(nb, "store"); window.__gsSavedP = nb.saved; nb.saved = () => new Promise((r) => (window.__gsLand = r)); return 1; })()`);
+    await show(`doc-pa${reopened}`);
+    await load(notebook(outline([1, 3, 1])));
+    await openT();
+    await until(`document.querySelectorAll("dialog.gs-tpl tr").length === 4 && !/Measuring/.test(${tpl}.innerText)`, 20000);
+    await click("Save outline");
+    if (reopened) {
+      await ev(`${tpl}.remove()`);
+      await openT();
+      await until(`document.querySelectorAll("dialog.gs-tpl tr").length === 4 && !/Measuring/.test(${tpl}.innerText)`, 20000);
+    }
+    const waiting = await ev(`${tpl}.innerText`);
+    await show("doc-pb");
+    await load(notebook({}));
+    await ev(`(() => { window.__gsLand(); return 1; })()`);
+    await until(`!/Saving…/.test(${tpl}.innerText)`, 5000);
+    const t = await ev(`${tpl}.innerText`);
+    ok(/Saving…/.test(waiting) && /Saved in this notebook/.test(t) && !/Not saved yet/.test(t), `a template ${reopened ? "opened again" : "left open"} as its outline is written says it is saved, the page showing a notebook without one by then: ${t.replace(/\s+/g, " ").slice(-260)}`);
+    await ev(`${tpl}?.remove()`);
+    await ev(`(() => { const nb = sagebrush.notebook; if (window.__gsStoreP) Object.defineProperty(nb, "store", window.__gsStoreP); else delete nb.store; nb.saved = window.__gsSavedP; return 1; })()`);
+  }
+
   // a failed save is its notebook's own: another notebook then shown in this page, with its own store, has its own status
   {
     await ev(`(() => { const nb = sagebrush.notebook; window.__gsStoreA = Object.getOwnPropertyDescriptor(nb, "store"); window.__gsSavedA = nb.saved; const a = { readOnly: false }; Object.defineProperty(nb, "store", { get: () => a, configurable: true }); nb.saved = () => Promise.reject(new Error("the write timed out")); return 1; })()`);

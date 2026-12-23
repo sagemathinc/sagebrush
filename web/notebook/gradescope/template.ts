@@ -19,10 +19,11 @@ dialog.gs-tpl { width: min(720px, 95vw); max-height: 92vh; }
 .gs-tpl label.paper { display: flex; gap: 8px; align-items: center; }
 `;
 let styled = false;
-// (per notebook, a Save or Remove outline still being written and why the last one wasn't, each with the document it was
-// for: a dialog opened again on that document says "Saving…" or "Not saved", not "Saved"; another document shown in the
+// (per notebook, a Save or Remove outline still being written, with that outline, and why the last one wasn't, each with
+// the document it was for: a dialog opened again on that document says "Saving…" or "Not saved", not "Saved"; another document shown in the
 // page meanwhile has its own status, and the first's comes back with it)
-const writings = new WeakMap<object, Map<unknown, Promise<void>>>();
+type Write = { done: Promise<void>; outline: Outline | null };
+const writings = new WeakMap<object, Map<unknown, Write>>();
 const faileds = new WeakMap<object, Map<unknown, string>>();
 const per = <V>(m: WeakMap<object, Map<unknown, V>>, nb: object): Map<unknown, V> => {
   let x = m.get(nb);
@@ -62,6 +63,9 @@ export async function openTemplate(host: Host): Promise<void> {
   const doc = () => nb.snapshot();
   const savedNow = () => { const o = readOutline(doc().metadata); return o && !("error" in o) ? o : null; };
   let saved = savedNow();
+  // (what is saved in this dialog's document once `w` has settled: read from it while the page shows it; when the page
+  // shows another by then, whose outline is not this one's, what was written, if it was)
+  const savedBy = (w: Write) => (docOf(nb) === mine ? savedNow() : failedHere() === null ? w.outline : saved);
   let found = outlineFor(doc());
   let paper: Paper = found.outline?.paper ?? "letter";
   // (budgets not chosen yet: those of an outline found from the headings, set to the content's pages plus one)
@@ -222,8 +226,9 @@ export async function openTemplate(host: Host): Promise<void> {
     }
     failed.delete(mine);
     const key = nb.docKey;
-    nb.setMeta({ metadata: withOutline(doc().metadata, outline) });
-    const w = (async () => {
+    const metadata = withOutline(doc().metadata, outline), written = readOutline(metadata);
+    nb.setMeta({ metadata });
+    const done = (async () => {
       try {
         await nb.saved?.();
         // (the notebook saved: every document's writes, those of documents left too)
@@ -241,18 +246,19 @@ export async function openTemplate(host: Host): Promise<void> {
         } else failed.set(docOf(nb), said(e));
       }
     })();
+    const w = { done, outline: written && !("error" in written) ? written : null };
     writing.set(mine, w);
-    void w.then(() => { if (writing.get(mine) === w) writing.delete(mine); });
+    void done.then(() => { if (writing.get(mine) === w) writing.delete(mine); });
     await follow(w);
     return failedHere() === null;
   };
   // (a write under way: Saving… and the buttons held until it settles, then Saved or why not)
-  async function follow(w: Promise<void>) {
+  async function follow(w: Write) {
     busy = true;
     draw();
-    await w;
+    await w.done;
     busy = false;
-    saved = savedNow();
+    saved = savedBy(w);
     problem = failedHere();
     draw();
   }
@@ -293,9 +299,9 @@ export async function openTemplate(host: Host): Promise<void> {
   let measured = false;
   if (pending) {
     const before = saved;
-    void pending.then(() => {
+    void pending.done.then(() => {
       busy = false;
-      saved = savedNow();
+      saved = savedBy(pending);
       problem = failedHere();
       const reload = !edited && nb.store === mineStore && !same(saved, before);
       if (reload) {
