@@ -129,7 +129,7 @@ for src in ('plot(1:10, log = "y"); boxplot(1:5, add = TRUE)', 'boxplot(1:3, yax
             'boxplot(1:3, las = 1)', 'boxplot(1:3, ann = FALSE)', 'boxplot(1:3, horizontal = NA)', 'boxplot(1:3, outline = NA)', 'boxplot(1:3, log = "y")',
             'boxplot(len ~ supp, ToothGrowth, drop = TRUE)', 'boxplot(len ~ supp, ToothGrowth, na.action = NULL, sep = "-")', 'boxplot(as.Date("2025-01-01") + 1:5, plot = FALSE)', 'hist(as.Date("2025-01-01") + 0:5, plot = FALSE)',
             'print(barplot(matrix(1:4, 2), beside = 2))', 'barplot(1:3, horiz = NA)', 'barplot(1:3, horiz = "TRUE")', 'barplot(1:3, width = NULL)',
-            'barplot(1:2, space = c(0, 1, 2))', 'barplot(1:3, names.arg = NA)', 'boxplot(1:4, 5:8, names = "A")', 'boxplot(1:4, subset = 1:2, plot = FALSE)',
+            'barplot(1:2, space = c(0, 1, 2))', 'boxplot(1:4, 5:8, names = "A")', 'boxplot(1:4, subset = 1:2, plot = FALSE)',
             'hist(1:10, breaks = TRUE, plot = FALSE)', 'do.call(hist, list(c(a = 1, b = 2), plot = FALSE))', 'do.call(hist, list(1:200 / 7, plot = FALSE))',
             'hist(1:5, breaks = c(0, 2, 5), freq = TRUE)', 'hist(1:3, breaks = c(-Inf, 2, Inf))'):
     out[src] = _rill.run_cell(src) != 0 and "t support" in _rill.cell_error()[0]
@@ -361,10 +361,23 @@ axis = [page('plot(1:3); axis(3, at = 1:3, labels = %s)' % l).items[-1][3] for l
 import re
 numbers = lambda svg: re.findall(r'text-anchor="middle"[^>]*>([^<]*)<', svg)
 bars = [numbers(figures(c)[0][0]) for c in ('plot(factor(c("a", "b", "a")))', 'barplot(1:3)', 'barplot(c(u = 1, v = 2))')]
+names = []
+for c in ('barplot(1:3, names.arg = c("a", NA, "c"))', 'barplot(1:3, names.arg = NA)', 'barplot(1:3, names.arg = "a")',
+          'barplot(1:3, names.arg = c(TRUE, FALSE, TRUE))', 'barplot(1:3, names.arg = c(FALSE, TRUE, TRUE))', 'barplot(1:4, names.arg = TRUE)',
+          'barplot(matrix(1:4, 2), beside = TRUE, names.arg = c("a", NA))', 'barplot(matrix(1:4, 2), beside = TRUE, names.arg = c(TRUE, TRUE))'):
+    names.append([[round(t, 6) for t in page(c).items[-1][2]], page(c).items[-1][3]])
+for c in ('boxplot(list(1:3, 4:6), names = c("a", NA))', 'boxplot(list(1:3, 4:6), names = c(TRUE, FALSE))', 'boxplot(list(1:3, 4:6), names = c(NA, TRUE))',
+          'boxplot(list(1:3, 4:6), names = c(TRUE, TRUE), at = c(1, 4))'):
+    names.append(list(page(c).xaxis))
+names.append(page('plot(table(c("a", NA), useNA = "ifany"))').xaxis[1])
+fills = [[i[2] for i in page(c).items if i[0] == "rect"] for c in (
+    'barplot(matrix(1:4, 2), beside = TRUE, col = c("#010000", "#020000", "#030000"))', 'barplot(matrix(1:4, 2), col = c("#010000", "#020000", "#030000"))',
+    'barplot(matrix(c(1, NA, 2, 3), 2), beside = TRUE, col = c("#010000", "#020000", "#030000", "#040000"))')]
+greys = [i[2] for i in page('barplot(matrix(1:4, 2), beside = TRUE)').items if i[0] == "rect"]
 s.write_err = lambda t: None
 s.last_warnings = []
 _rill.run_cell('try(plot(numeric(0)), silent = TRUE)')
-print(json.dumps([labels, none, rows, axis, bars, [m for _, m in s.last_warnings]]))
+print(json.dumps([labels, none, rows, axis, bars, [m for _, m in s.last_warnings], names, fills, greys]))
 `);
   // (the labels, axes and colours read from R 4.5.3's pdf(compress = FALSE) output of the same calls)
   assert.deepEqual(got[0], [
@@ -377,4 +390,11 @@ print(json.dumps([labels, none, rows, axis, bars, [m for _, m in s.last_warnings
   assert.deepEqual(got[4], [["a", "b"], [], ["u", "v"]], "the bars' axis has names only");
   const [lo, hi] = ["no non-missing arguments to min; returning Inf", "no non-missing arguments to max; returning -Inf"];
   assert.deepEqual(got[5], [lo, hi, lo, hi]);
+  assert.deepEqual(got[6], [
+    [[0.7, 3.1], ["a", "c"]], [[], []], [[1.9], ["a"]], [[0.7, 1.9, 3.1], ["0.7", "1.9", "3.1"]], [[], []], [[2.5], ["2.5"]], [[2], ["a"]],
+    [[2, 5], ["2", "5"]], [[1], ["a"]], [[1, 2], ["1", "2"]], [[], []], [[1, 4], ["1", "4"]], ["a", ""],
+  ], "names under bars and boxes: none for NA, the positions for TRUE");
+  const [one, two, three, four] = ["#010000", "#020000", "#030000", "#040000"];
+  assert.deepEqual(got[7], [[one, two, three, one], [one, two, one, two], [one, three, four]], "colours go over all the bars side by side");
+  assert.deepEqual(got[8].slice(0, 2), got[8].slice(2), "the default greys start again in each group");
 });

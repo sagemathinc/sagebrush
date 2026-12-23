@@ -175,3 +175,103 @@ tryCatch(ppoints(2, a = stop("used")), error = function(e) cat("error:", conditi
 print(ppoints(3, a = 1)); print(ppoints(1, a = 1)); print(ppoints(3, a = 2)); print(ppoints(3, a = -1)); print(ppoints(5, a = 3))
 #-- label-descending
 for (v in list(4:1, 4:3, 2:-2, 1:4, c(4L, 2L), c(1L, 2L, 1L))) print(do.call(hist, list(v, plot = FALSE))$xname)
+#-- barplot-nothing
+for (h in list(c(NA_real_, NA), NA, c(NaN, NaN), matrix(NA_real_, 2, 2))) {
+  tryCatch(suppressWarnings(barplot(h, beside = TRUE)), error = function(e) cat("error:", conditionMessage(e), "\n"))
+  tryCatch(suppressWarnings(barplot(h, beside = TRUE, horiz = TRUE)), error = function(e) cat("error:", conditionMessage(e), "\n"))
+  print(par("usr"))
+}
+barplot(matrix(NA_real_, 2, 2)); print(par("usr")); barplot(c(0, NA)); print(par("usr"))
+barplot(c(NA_real_, NA), ylim = c(0, 1)); print(par("usr"))
+tryCatch(suppressWarnings(barplot(c(NA_real_, NA), xlim = c(NA, 1))), error = function(e) cat("error:", conditionMessage(e), "\n"))
+#-- boxplot-nothing
+tryCatch(suppressWarnings(boxplot(c(NA_real_, NA))), error = function(e) cat("error:", conditionMessage(e), "\n"))
+tryCatch(suppressWarnings(boxplot(c(NA_real_, NA), horizontal = TRUE)), error = function(e) cat("error:", conditionMessage(e), "\n"))
+print(par("usr")); print(boxplot(c(NA_real_, NA), ylim = c(0, 1))$n); print(boxplot(list(NA_real_, 1:3))$n)
+#-- margins-zero-region
+for (m in list(c(3.5, 0, 3.5, 0), c(1, 3.5, 1, 3.5), c(7, 0, 0, 0))) {
+  par(mai = m); tryCatch(plot(1:3), error = function(e) cat("error:", conditionMessage(e), "\n")); print(par("pin"))
+}
+par(mai = c(0, 0, 0, 6.99)); plot(1:3); print(par("usr"))
+#-- margins-zero-mfrow
+par(mfrow = c(1, 2), mai = c(1, 1.75, 1, 1.75)); tryCatch(hist(1:3), error = function(e) cat("error:", conditionMessage(e), "\n"))
+#-- margins-zero-outer
+for (m in list(c(3.5, 0, 3.5, 0), c(4, 0, 4, 0), c(0, 3.5, 0, 3.5), c(0, 4, 0, 4), c(3.4, 0, 3.5, 0))) {
+  par(omi = m); tryCatch(plot(1:3), error = function(e) cat("error:", conditionMessage(e), "\n"))
+}
+#-- state-after-no-room
+say <- function(e) cat("error:", conditionMessage(e), "\n")
+plot(1:3); par(mar = c(40, 1, 1, 1)); tryCatch(plot(4:6), error = say); print(par("usr"))
+tryCatch(lines(1:3), error = say); tryCatch(points(1:3, type = "z"), error = say); tryCatch(points(1:3, col = "nocol"), error = say)
+tryCatch(abline(h = 1), error = say); tryCatch(axis(9), error = say); tryCatch(text(1, 1, "a"), error = say); tryCatch(mtext("a"), error = say)
+tryCatch(title("a"), error = say); tryCatch(box(), error = say); tryCatch(rect(1, 1, 2, 2), error = say); tryCatch(polygon(1:3, 1:3), error = say)
+tryCatch(legend("top", "a", plot = FALSE), error = say); tryCatch(curve(sin, add = TRUE), error = say); tryCatch(matlines(1:3), error = say)
+tryCatch(boxplot(1:3, add = TRUE), error = say); tryCatch(qqline(1:3), error = say); tryCatch(plot(1:3), error = say)
+par(mar = c(1, 1, 1, 1)); tryCatch(lines(1:3), error = say); plot(1:3); lines(1:3); print(par("usr"))
+par(mar = c(40, 1, 1, 1)); tryCatch(plot(1:3), error = say); invisible(dev.off()); tryCatch(lines(1:3), error = say)
+#-- state-no-plot-yet
+say <- function(e) cat("error:", conditionMessage(e), "\n")
+par(mar = c(40, 1, 1, 1)); tryCatch(plot(1:3), error = say); tryCatch(plot(1:3), error = say)
+tryCatch(lines(1:3), error = say); tryCatch(lines(1:3), error = say); tryCatch(plot(1:3), error = say); tryCatch(lines(1:3), error = say)
+#-- state-errors-remembered
+say <- function(e) cat("error:", conditionMessage(e), "\n")
+noroom <- function() { par(mar = c(40, 1, 1, 1)); tryCatch(plot(1:3), error = say); invisible(dev.off()) }
+plot(1:3); noroom()
+plot(1:3); tryCatch(lines(1:3, col = "nocol"), error = say); noroom()
+plot(1:3); tryCatch(axis(9), error = say); noroom()
+plot(1:3); tryCatch(plot(1:3, xlim = c(NA, 1)), error = say); noroom()
+plot(1:3); tryCatch(points(1:3, type = "z"), error = say); noroom()
+plot(1:3); tryCatch(lines(1:3, 1:2), error = say); noroom()
+plot(1:3); tryCatch(legend("top", character(0)), error = say); noroom()
+#-- failed-window
+say <- function(e) cat("error:", conditionMessage(e), "\n")
+now <- function() { print(par("usr")); lines(1:3); par(mfrow = c(1, 1)); plot(1:3) }
+plot(1:3)
+tryCatch(plot(1:3, xlim = c(NA, 1)), error = say); now()
+tryCatch(suppressWarnings(plot(numeric(0))), error = say); now()
+tryCatch(hist(1:3, xlim = c(NA, 1)), error = say); now()
+tryCatch(barplot(1:3, ylim = c(NA, 1)), error = say); now()
+tryCatch(barplot(1:3, ylim = c(NA, 1), horiz = TRUE), error = say); now()
+tryCatch(boxplot(1:3, ylim = c(NA, 1)), error = say); now()
+tryCatch(matplot(1:3, ylim = c(NA, 1)), error = say); now()
+tryCatch(curve(sin, ylim = c(NA, 1)), error = say); now()
+tryCatch(plot(factor(1:3), ylim = c(NA, 1)), error = say); now()
+tryCatch(barplot(1:3, names.arg = 1:2), error = say); now()
+tryCatch(boxplot(1:3, at = 1:2), error = say); now()
+#-- barplot-names
+say <- function(e) cat("error:", conditionMessage(e), "\n")
+barplot(1:3, names.arg = NA); barplot(1:3, names.arg = ""); barplot(1:3, names.arg = "a"); barplot(1:3, names.arg = c("a", NA, "c"))
+for (n in list(character(0), c("a", "b"))) tryCatch(barplot(1:3, names.arg = n), error = say)
+for (b in c(TRUE, FALSE)) tryCatch(barplot(matrix(1:4, 2), names.arg = NA, beside = b), error = say)
+#-- axis-no-labels
+plot(1:3)
+print(axis(1, at = 1:3, labels = character(0))); print(axis(1, at = 1:3, labels = numeric(0))); print(axis(3, labels = character(0)))
+print(axis(3, at = c(1, 3), labels = list()))
+#-- unread-legend-more
+Z <- function(n) stop(n); plot(1:3); say <- function(e) cat("error:", conditionMessage(e), "\n")
+r <- legend("top", "a", bty = "n", bg = Z("bg"), box.col = Z("box")); r <- legend("top", "a", lty = 0, col = Z("col"))
+r <- legend("top", c("a", "b"), lty = c(0, 0), col = Z("col")); r <- legend("top", "a", lty = NULL, col = Z("col"))
+tryCatch(legend("top", "a", lty = "blank", col = Z("col")), error = say); tryCatch(legend("top", "a", lwd = NULL, col = Z("col")), error = say)
+tryCatch(legend("top", "a", lty = 0, pch = 1, col = Z("col")), error = say)
+#-- missing-legend-both
+say <- function(e) cat("error:", conditionMessage(e), "\n")
+tryCatch(legend(), error = say); tryCatch(legend(legend = "a"), error = say); tryCatch(legend(y = 1), error = say)
+#-- order-of-evaluation
+p <- function(n, v) { cat(n, ""); v }
+matplot(main = p("main", "m"), add = p("add", FALSE), log = p("log", ""), ylim = p("ylim", 1:2), xlim = p("xlim", 1:2), ylab = p("ylab", "a"),
+        xlab = p("xlab", "b"), bg = p("bg", 2), cex = p("cex", 1), col = p("col", 1), pch = p("pch", 1), lwd = p("lwd", 1), lty = p("lty", 1),
+        type = p("type", "l"), y = p("y", 1:3), x = p("x", 1:3)); cat("\n")
+q <- qqnorm(col = p("col", 1), datax = p("datax", FALSE), plot.it = p("plot.it", TRUE), ylab = p("ylab", "a"), xlab = p("xlab", "b"),
+            ylim = p("ylim", 1:2), y = p("y", 1:3)); cat("\n")
+q <- qqnorm(datax = p("datax", TRUE), plot.it = p("plot.it", TRUE), ylab = p("ylab", "a"), xlab = p("xlab", "b"), y = p("y", 1:3)); cat("\n")
+tryCatch(qqnorm(datax = p("datax", FALSE), ylab = p("ylab", "a"), y = p("y", NA)), error = function(e) cat("error:", conditionMessage(e), "\n"))
+q <- qqplot(col = p("col", 1), ylim = p("ylim", 1:2), xlim = p("xlim", 1:2), ylab = p("ylab", "a"), xlab = p("xlab", "b"),
+            plot.it = p("plot.it", TRUE), y = p("y", 1:3), x = p("x", 1:3)); cat("\n")
+l <- legend(inset = p("inset", 0), title = p("title", "t"), horiz = p("horiz", FALSE), ncol = p("ncol", 1), plot = p("plot", TRUE),
+            merge = p("merge", TRUE), text.col = p("text.col", 1), text.width = p("text.width", 0.5), y.intersp = p("y.intersp", 1),
+            x.intersp = p("x.intersp", 1), yjust = p("yjust", 1), xjust = p("xjust", 0), pt.bg = p("pt.bg", 1), pt.cex = p("pt.cex", 1),
+            cex = p("cex", 1), box.col = p("box.col", 1), bg = p("bg", "white"), bty = p("bty", "o"), pch = p("pch", 1), lwd = p("lwd", 1),
+            lty = p("lty", 1), border = p("border", 1), col = p("col", 1), fill = p("fill", 1), legend = p("legend", "a"), x = p("x", "top")); cat("\n")
+#-- matplot-bg
+for (g in list("a", "", c("red", "zz"), NA, "red", 1)) for (t in c("l", "b", "n"))
+  tryCatch({ matplot(cbind(1:3, 3:1), type = t, bg = g); cat("ok\n") }, error = function(e) cat("error:", conditionMessage(e), "\n"))

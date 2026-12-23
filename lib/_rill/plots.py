@@ -9,10 +9,10 @@ from .eval import MISSING, NotSupported, RError
 from .values import Lang, NULL, RList, RVector, Sym, sym
 from .graphics import (Page, _BACKGROUND, _FILL_PCH, _KERN, _TITLE_STYLE, _add, _arg, _box_dots, _boxplot,
                        _check_dots, _colour, _cv, _dbl, _deparsed, _dv, _error, _flag, _formals, _formula_rows,
-                       _formula_var, _geometry, _grouped_boxes, _iv, _label, _log_axes, _logged, _lv, _matrix_size,
+                       _formula_var, _geometry, _grouped_boxes, _iv, _label, _log_axes, _logged, _lv, _marking, _matrix_size,
                        _method_call, _named_list, _new_page, _number1, _numbers, _only, _open, _page, _pch,
-                       _plot_default, _plot_sig, _plot_titles, _plot_window, _ratio, _refuse, _string1, _strings, _style,
-                       _type, _under, _yes, abline, axis, barplot, box, lines, plot, points, rect, text, title)
+                       _plot_default, _plot_sig, _plot_titles, _plot_window, _ratio, _refuse, _started, _string1, _strings, _style,
+                       _type, _under, _windowed, _yes, abline, axis, barplot, box, lines, plot, points, rect, text, title)
 
 
 # ---------------------------------------------------------------- legend(), matplot(), matlines() and matpoints()
@@ -95,10 +95,12 @@ def _matplot(sess, call, args, fn):
         # (R's error: matplot(add = TRUE) is what they call, so theirs is a second one)
         raise NotSupported("%s(add =)" % fn)
     _refuse(args, fn)
-    args = _force(sess, args, ("add",))
+    # (evaluated in this order, whatever the call's; the titles last, and not when adding: R 4.5.3)
+    args = _force_each(sess, args, ("x", "y", "type", "pch", "log", "xlab", "ylab", "xlim", "ylim", "lty", "lwd", "col",
+                                    "bg", "cex", "add"))
     add = fn != "matplot" or _flag(_arg(args, "add", _lv(False)), call_text="matplot(add =)")
     args = _force(sess, args, unused=("main", "sub") + _TITLE_STYLE if add else ())
-    _refuse(args, fn, ("col", "lty", "type"))
+    _refuse(args, fn, ("col", "lty", "type", "bg"))
     x, y = _arg(args, "x"), _arg(args, "y")
     source = "y"
     if y is MISSING:
@@ -112,9 +114,8 @@ def _matplot(sess, call, args, fn):
         raise RError(msg, call)
     if not n or not nx or not ny:
         raise NotSupported(fn + "() of an empty matrix")
-    if add and _page(sess) is None:
-        _open(sess)
-        raise _error("plot.new has not been called yet")
+    if add:
+        _started(sess)
     count = max(nx, ny)
     with mem.reserve(n * (nx + ny), "double", (4 * n * count, "double")):
         xs = list(range(1, n + 1)) if x is MISSING else _numbers(x, fn)
@@ -125,7 +126,7 @@ def _matplot(sess, call, args, fn):
             raise NotSupported(fn + "() with nonpositive logarithmic coordinates")
         xs, ys = _logged(xs, "x", log), _logged(ys, "y", log)
         if not add:
-            usr = _under([fn], ["plot"], lambda: _plot_window(sess, args, xs, ys, log, fn))
+            usr = _under([fn], ["plot"], lambda: _windowed(sess, lambda: _plot_window(sess, args, xs, ys, log, fn)))
             xl = _string1(_arg(args, "xlab"), "matplot(xlab =)")
             yl = _string1(_arg(args, "ylab"), "matplot(ylab =)")
             if xl is None:
@@ -148,6 +149,7 @@ def _matplot(sess, call, args, fn):
         for i in range(count):
             typ = _element(types, i, fn + "(type =)")
             t = _type([("type", typ)], default, fn, None, None)
+            _series_colour(_arg(args, "bg"), i, fn)  # (checked for every type and symbol, R 4.5.3)
             if t != "n":
                 a, b = n * (i % nx), n * (i % ny)
                 pairs = list(zip(xs[a:a + n], ys[b:b + n]))
@@ -239,10 +241,10 @@ def _legend_position(page, args, x, y, w, h):
 
 
 def _legend_args(sess, call, args):
-    """legend()'s arguments evaluated, without those R 4.5.3 doesn't read in this call (26 arguments recorded, each
-    with and without pch, lty, fill and a title, drawn and with plot = FALSE, at a word, a point and two corners)."""
-    args = _force(sess, args, ("x", "plot", "pch", "lty", "lwd", "title"))
-    x, plot = _arg(args, "x"), _arg(args, "plot")
+    """legend()'s arguments evaluated in R's order, without those R 4.5.3 doesn't read in this call (26 arguments
+    recorded, each with and without pch, lty, fill and a title, drawn and with plot = FALSE, at a word, a point and two
+    corners; and col with 63 combinations of lty, lwd and pch)."""
+    args = _force(sess, args, ("title",))
     if _arg(args, "legend") is MISSING:
         # (y can hold the labels, but only strings: legend("top", 1:3) has none)
         args = _force(sess, args, ("y",))
@@ -250,24 +252,40 @@ def _legend_args(sess, call, args):
         if not isinstance(y, RVector) or y.type != "character":
             raise RError('argument "legend" is missing, with no default', call)
         args = _without(args, "y") + [("legend", y)]
+    if _arg(args, "x") is MISSING:
+        raise RError('argument "x" is missing, with no default', call)
+    args = _force_each(sess, args, ("legend", "x"))
+    x = _arg(args, "x")
     word = isinstance(x, RVector) and x.type == "character"
-    pch, lty, lwd, title = (_arg(args, n) not in (MISSING, NULL) for n in ("pch", "lty", "lwd", "title"))
-    unused = {"xjust", "yjust", "y"} if word else {"inset"}
-    if isinstance(x, RVector) and len(x.data) == 2:
-        unused |= {"xjust", "yjust"}
+    corners = isinstance(x, RVector) and len(x.data) == 2
+    args = _force_each(sess, args, ("cex", "x.intersp", "seg.len", "horiz", "ncol", "text.width", "y.intersp", "lty", "pch",
+                                    "merge", "inset" if word else "y"), ("y" if word else "inset",))
+    args = _force_each(sess, args, ("plot",), ("xjust", "yjust") if word or corners else ()) if word or corners else \
+        _force_each(sess, args, ("xjust", "yjust", "plot"))
+    plot, lty = _arg(args, "plot"), _arg(args, "lty")
+    unused = set()
     if isinstance(plot, RVector) and plot.data in ([False], [0]):
         unused |= {"bg", "border", "box.col", "bty", "col", "text.col", "title.col"}
         # (whether fill is given makes room for the boxes, its colours aren't read)
         args = [(n, _iv(1) if n == "fill" else v) for n, v in args]
+    else:
+        args = _force(sess, args, ("bty",))
+        bty = _arg(args, "bty")
+        if isinstance(bty, RVector) and bty.data == ["n"]:
+            unused |= {"bg", "box.col"}
     if _arg(args, "fill") is MISSING:
         unused.add("border")
-    if not (pch or lty or lwd):
+    pch = _arg(args, "pch") not in (MISSING, NULL)
+    # (lty = 0 alone draws no lines, a name does, also "blank"; lwd at all does)
+    if not (pch or _arg(args, "lwd") is not MISSING or isinstance(lty, RVector)
+            and (lty.type == "character" or any(k is None or k > 0 for k in lty.data))):
         unused.add("col")
     if not pch:
         unused |= {"pt.bg", "pt.cex"}
-    if not title:
+    if _arg(args, "title") in (MISSING, NULL):
         unused.add("title.col")
-    return _force(sess, args, unused=unused)
+    return _force_each(sess, args, ("bg", "box.col", "fill", "border", "col", "lwd", "pt.bg", "pt.cex", "title.col",
+                                    "text.col"), unused)
 
 
 def legend(sess, call, args):
@@ -278,7 +296,7 @@ def legend(sess, call, args):
                  "merge", "plot", "ncol", "horiz", "title", "inset", "title.col", "seg.len"), "legend")
     _refuse(args, "legend")
     args = _legend_args(sess, call, args)
-    _refuse(args, "legend", ("cex", "pt.cex", "seg.len"))
+    _refuse(args, "legend", ("cex", "pt.cex", "seg.len", "x.intersp", "y.intersp", "ncol"))
     x, y, labels = _arg(args, "x"), _arg(args, "y"), _arg(args, "legend")
     if not isinstance(x, RVector) or not isinstance(labels, RVector):
         raise NotSupported("legend() without position and labels")
@@ -286,9 +304,7 @@ def legend(sess, call, args):
     if not n:
         raise RError("'legend' is of length 0", call)
     p = _open(sess)
-    page = _page(sess)
-    if page is None:
-        raise _error("plot.new has not been called yet")
+    page = _started(sess)
     with mem.reserve(n, "character", (12 * n, "double")):
         words = _strings(labels, "legend(legend =)", na=None)
         return _legend_keys(sess, call, page, args, x, y, words, p["cex"].data[0])
@@ -432,6 +448,14 @@ def _force(sess, args, names=None, unused=()):
     return [(n, force_arg(sess, v) if names is None or n in names else v) for n, v in args if n not in unused]
 
 
+def _force_each(sess, args, names, unused=()):
+    """The arguments in names evaluated one after the other, in the order of names; the ones unused left out."""
+    args = [(n, v) for n, v in args if n not in unused]
+    for name in names:
+        args = _force(sess, args, (name,))
+    return args
+
+
 def _without(args, *names):
     return [(n, v) for n, v in args if n not in names]
 
@@ -558,7 +582,7 @@ def _plot_table(sess, call, args):
                       dots + defaults)
         page = _page(sess)
         page.frame = numeric  # (names that aren't numbers: no box around the plot, R 4.5.3)
-        page.xaxis = (xs.data, ["NA" if labels[i] is None else labels[i] for i in order])
+        page.xaxis = (xs.data, ["" if labels[i] is None else labels[i] for i in order])
         if kind == "h":
             style = _style(dots, "plot.table", None, None)
             quads = [(p, 0, p, h) for p, h in zip(xs.data, ys.data)]
@@ -624,11 +648,7 @@ def qqnorm(sess, call, args):
     """Assign qnorm(ppoints(n)) in stable rank order, leaving missing positions in the original sample."""
     from .dist import qnorm
     _refuse(args, "qqnorm")
-    args = _force(sess, args, ("y", "plot.it", "datax"))
-    draw = _qq_flag(args, "plot.it", "qqnorm")
-    if draw:
-        args = _force(sess, args)
-        _refuse(args, "qqnorm", ("xlab", "ylab"))
+    args = _force(sess, args, ("y",))
     y = _sample(_arg(args, "y"), "qqnorm")
     size = len(y.data)
     with mem.reserve(size, "double", (size, "integer"), (4 * size, "double")):
@@ -638,12 +658,16 @@ def qqnorm(sess, call, args):
             err = RError("y is empty or has only NAs", _method_call("qqnorm.default", call))
             err.frames = ["qqnorm", "qqnorm.default"]
             raise err
+        args = _force_each(sess, args, ("plot.it", "datax"))
+        draw, swap = _qq_flag(args, "plot.it", "qqnorm"), _qq_flag(args, "datax", "qqnorm")
+        if draw:
+            args = _force(sess, _force_each(sess, args, ("ylab", "xlab", "ylim") if swap else ("xlab", "ylab", "ylim")))
+            _refuse(args, "qqnorm", ("xlab", "ylab"))
         order.sort(key=lambda i: y.data[i])
         scores = [None] * size
         for i, p in zip(order, _ppoints(n, None)):
             scores[i] = qnorm(p, 0.0, 1.0, True, False)
         x = RVector("double", scores)
-        swap = _qq_flag(args, "datax", "qqnorm")
         if draw:
             dots = _without(args, "y", "plot.it", "datax", "ylim", "xlab", "ylab")
             xl = _arg(args, "xlab", _cv("Theoretical Quantiles"))
@@ -727,10 +751,10 @@ def qqplot(sess, call, args):
     from .vecops import sort
     _refuse(args, "qqplot")
     # (R 4.5.3 evaluates xlab and ylab even with plot.it = FALSE, the arguments in ... only to draw)
-    args = _force(sess, args, ("x", "y", "plot.it", "xlab", "ylab"))
+    args = _force_each(sess, args, ("xlab", "ylab", "x", "y", "plot.it"))
     draw = _qq_flag(args, "plot.it", "qqplot")
     if draw:
-        args = _force(sess, args)
+        args = _force(sess, _force_each(sess, args, ("xlim", "ylim")))
         _refuse(args, "qqplot", ("xlab", "ylab"))
     x, y = (_sample(_arg(args, name), "qqplot") for name in ("x", "y"))
     dots = _without(args, "x", "y", "plot.it")
@@ -749,5 +773,6 @@ def qqplot(sess, call, args):
         return _qq_result(sess, x, y)
 
 
-ENTRIES = {"legend": legend, "matplot": matplot, "matpoints": matpoints, "matlines": matlines, "ppoints": ppoints,
-           "qqnorm": qqnorm, "qqplot": qqplot, "qqline": qqline}
+ENTRIES = {"legend": _marking(legend), "matplot": _marking(matplot), "matpoints": _marking(matpoints),
+           "matlines": _marking(matlines), "ppoints": ppoints, "qqnorm": _marking(qqnorm), "qqplot": _marking(qqplot),
+           "qqline": _marking(qqline)}

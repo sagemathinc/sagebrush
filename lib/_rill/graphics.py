@@ -156,6 +156,7 @@ def _new_page(sess, page):
     first, as R shows each page."""
     p = _open(sess)
     _check_room(sess)
+    sess.graphics_void = False
     p["xlog"], p["ylog"] = _lv("x" in page.log), _lv("y" in page.log)
     page.margins = tuple(p["mai"].data)
     page.line_in = _CSI * p["cex"].data[0] * p["mex"].data[0]
@@ -176,14 +177,76 @@ def _new_page(sess, page):
 
 def _check_room(sess):
     """R's errors for a next plot whose margins leave no room; the plots so far and the next one's place stay
-    (R 4.5.3: a figure 0 wide or high has the first message, any other without room, or outer margins of 20 lines,
-    the second)."""
+    (R 4.5.3: a layout() panel 0 wide or high has the first message, any other without room, or outer margins of 20
+    lines, the second). Nothing can be drawn on the plot before it then, until a next plot starts. Once a drawing
+    call has failed on the device (_DEVICE_ERRORS), the message is "invalid graphics state" instead."""
     sheet = sess.graphics_sheet
     i = 0 if sess.graphics_fresh or not sheet or len(sheet) >= _figure_count(sess) else len(sheet)
-    if 0 in _geometry(sess, "fin", i).data:
-        raise _error("outer margins too large (figure region too small)")
-    if min(_geometry(sess, "pin", i).data) < 0:
-        raise _error("figure margins too large")
+    x0, x1, y0, y1 = _geometry(sess, "fig", i).data
+    thin = x0 == x1 or y0 == y1
+    if thin or min(_geometry(sess, "pin", i).data) <= 0:
+        sess.graphics_void = _page(sess) is not None or sess.graphics_failed
+        raise _error("invalid graphics state" if sess.graphics_failed else
+                     "outer margins too large (figure region too small)" if thin else "figure margins too large")
+
+
+def _started(sess, call=PLAIN, frames=None):
+    """The current plot (the device opened first, as R's call opens it), or R's error."""
+    _open(sess)
+    page = _page(sess)
+    if page is None or sess.graphics_void:
+        err = RError("invalid graphics state" if sess.graphics_void else "plot.new has not been called yet", call)
+        err.frames = frames
+        raise err
+    return page
+
+
+# (the errors after which R 4.5.3 reports a next plot without room as "invalid graphics state", until the device is
+# closed: 25 errors of drawing calls tried, those of "invalid plot type", lengths that differ, legend()'s and par()'s
+# own checks don't count)
+_DEVICE_ERRORS = ("plot.new has not been called yet", "invalid graphics state", "need finite '", "invalid 'xlim' value",
+                  "invalid 'ylim' value", "Logarithmic axis must", "invalid color name", "invalid axis number",
+                  "'at' and 'labels' lengths differ", "no locations are finite", "cannot mix zero-length",
+                  "zero-length 'labels'", "invalid hex digit", "numerical color values must")
+
+
+def _marking(draw):
+    """draw, a graphics function, whose error on the open device is remembered there."""
+    def run(sess, call, args):
+        try:
+            return draw(sess, call, args)
+        except RError as e:
+            if getattr(sess, "graphics_open", False) and str(e.message).startswith(_DEVICE_ERRORS):
+                sess.graphics_failed = True
+            raise
+    run.__name__, run.__doc__ = draw.__name__, draw.__doc__
+    return run
+
+
+def _windowed(sess, window, usr=(-0.04, 1.04, -0.04, 1.04)):
+    """window(), the new plot's par("usr"); its error comes after the new page started: the page is blank then, its
+    own window 0 to 1 with the 4% margins (none along barplot()'s value axis; R 4.5.3)."""
+    try:
+        return window()
+    except RError:
+        page = Page(usr, "", "", None)
+        page.bare = True
+        _new_page(sess, page)
+        raise
+
+
+def _warn_empty(sess):
+    # (R 4.5.3's warnings for the range of no values)
+    sess.warn("no non-missing arguments to min; returning Inf", PLAIN)
+    sess.warn("no non-missing arguments to max; returning -Inf", PLAIN)
+
+
+def _shown_names(v, at, what):
+    """The names under bars or boxes at the positions at: none for NA; a logical vector's first value decides for
+    all, TRUE for the positions themselves, as axis(labels =) (R 4.5.3)."""
+    if isinstance(v, RVector) and v.type == "logical":
+        return _tick_labels(at) if v.data and v.data[0] else [""] * len(v.data)
+    return _strings(v, what, na="")
 
 
 def show_figure(sess):
@@ -693,9 +756,7 @@ def _plot_window(sess, args, xs, ys, log, fn):
     empty = [axis for axis, values in (("x", xs), ("y", ys)) if _arg(args, axis + "lim") in (MISSING, NULL)
              and not any(v is not None and math.isfinite(v) for v in values)]
     for _ in empty:
-        # (R 4.5.3 warns for both axes before the first one's error)
-        sess.warn("no non-missing arguments to min; returning Inf", PLAIN)
-        sess.warn("no non-missing arguments to max; returning -Inf", PLAIN)
+        _warn_empty(sess)  # (for both axes before the first one's error, R 4.5.3)
     for axis, values in (("x", xs), ("y", ys)):
         limits = _lim(_arg(args, axis + "lim"), "%s(%slim =)" % (fn, axis), axis)
         if axis in log and limits is not None:
@@ -838,14 +899,7 @@ def _plot_default(sess, call, args):
         ylab = _label(call, "y" if has_y else "x", sig)
     xs, ys = _logged(xs, "x", log, sess), _logged(ys, "y", log, sess)
     pairs = list(zip(xs, ys))
-    try:
-        usr = _plot_window(sess, args, xs, ys, log, "plot")
-    except RError:
-        # (plot.window's error comes after plot.new: the device open and a new page started, blank, R 4.5.3)
-        page = Page((0.0, 1.0, 0.0, 1.0), "", "", None)
-        page.bare = True
-        _new_page(sess, page)
-        raise
+    usr = _windowed(sess, lambda: _plot_window(sess, args, xs, ys, log, "plot"))
     page = Page(usr, xlab, ylab, _string1(_arg(args, "main"), "plot(main =)"))
     page.log = log
     # (R starts the new page before plot.xy checks the type and style (R 4.5.3, a black box: an error there leaves
@@ -869,13 +923,11 @@ def _low_level(sess, call, args, fn, default_type):
     frames = [fn, fn + ".default", "plot.xy"]
     # (the call opens the device, also when it then fails for want of a plot (R 4.5.3: dev.off() after it closes it))
     _open(sess)
-    page = _page(sess)
     _check_dots(args, ("x", "y", "type"), fn)
     xs, ys, _ = _xy(sess, call, args, fn, None, frames)
     t = _type(args, default_type, fn, None, frames)
+    page = _started(sess, frames=frames)
     style = _style(args, fn, None, frames)
-    if page is None:
-        raise _error("plot.new has not been called yet", None, frames)
     if t != "n" and _arg(args, "col") is not NULL:
         pairs = zip(_logged(xs, "x", page.log), _logged(ys, "y", page.log))
         _add(sess, page, ("xy", list(pairs), t, style))
@@ -897,6 +949,7 @@ def abline(sess, call, args, dashed=False):
     for n in ("reg", "coef", "untf"):
         if _arg(args, n) is not MISSING:
             raise NotSupported("abline(%s =)" % n)
+    page = _started(sess, frames=frames)
     style = _style(args, "abline", where, frames)
     if dashed:
         style["dash"] = "%g,%g" % (3 * style["lwd"], 5 * style["lwd"])
@@ -924,10 +977,6 @@ def abline(sess, call, args, dashed=False):
         v = _arg(args, n)
         if v is not MISSING and v is not NULL:
             lines.extend((kind, e) for e in _numbers(v, "abline(%s =)" % n) if e is not None)
-    _open(sess)
-    page = _page(sess)
-    if page is None:
-        raise _error("plot.new has not been called yet", where, frames)
     for line in lines:
         if line[0] == "ab" and not all(e is not None and e == e and abs(e) != math.inf for e in line[1:]):
             raise _error("'a' and 'b' must be finite", where, frames)
@@ -1440,6 +1489,8 @@ def _open(sess):
         sess.graphics_par = {k: v[0] for k, v in _PAR.items()}
         sess.graphics_sheet = []
         sess.graphics_fresh = False
+        # (a plot without room failed over the current one; and a drawing call failed on this device)
+        sess.graphics_void = sess.graphics_failed = False
         sess.graphics_bycol = False
         sess.graphics_panels = None
         # (the unit each pair of margins was last set in, "lines" (mar, oma) or "inches" (mai, omi): when mex or
@@ -1854,12 +1905,7 @@ _TEXT_PX = 12.0
 
 
 def _current(sess, call):
-    """The current plot (the device opened first, as R's call opens it), or R's error."""
-    _open(sess)
-    page = _page(sess)
-    if page is None:
-        raise RError("plot.new has not been called yet", call)
-    return page
+    return _started(sess, call)
 
 
 def _strings(v, what, na="NA"):
@@ -2066,11 +2112,12 @@ def axis(sess, call, args):
         if raw and not ticks:
             raise RError("no locations are finite", call)
     labels = _arg(args, "labels")
-    if labels in (MISSING, NULL):
+    if labels in (MISSING, NULL) or isinstance(labels, (RVector, RList)) and not labels.data:
+        # (labels of length 0 are the ticks' own numbers, R 4.5.3)
         words = _tick_labels(ticks) if ticks else []
     elif isinstance(labels, RVector) and labels.type == "logical":
-        # (its first value decides for all ticks: TRUE, or none given, draws them; R 4.5.3)
-        words = _tick_labels(ticks) if ticks and (not labels.data or labels.data[0]) else [""] * len(ticks)
+        # (its first value decides for all ticks: TRUE draws them; R 4.5.3)
+        words = _tick_labels(ticks) if ticks and labels.data[0] else [""] * len(ticks)
     elif at in (MISSING, NULL):
         raise RError("'labels' is supplied and not 'at'", call)
     else:
@@ -2378,14 +2425,13 @@ def _curve(sess, call, expr, vals, fn_value):
                  "lwd": _number1(vals.get("lwd", MISSING), "curve(lwd =)", 1.0), "cex": 1.0}
         pairs = list(zip(xs, ys))
         if add is True:
-            page = _current(sess, call) if _page(sess) is not None else None
-            if page is None:
-                raise _error("plot.new has not been called yet", where, frames)
+            page = _started(sess, frames=frames)
             t = _type(list(vals.items()), "l", "curve", where, frames)
             if t != "n":
                 _add(sess, page, ("xy", pairs, t, style))
         else:
-            usr = (_window(xlim, xs, "x") + _window(_lim(vals.get("ylim", MISSING), "curve(ylim =)", "y"), ys, "y"))
+            usr = _windowed(sess, lambda: _window(xlim, xs, "x") + _window(_lim(
+                vals.get("ylim", MISSING), "curve(ylim =)", "y"), ys, "y"))
             xlab = _string1(vals.get("xlab", MISSING), "curve(xlab =)")
             ylab = _string1(vals.get("ylab", MISSING), "curve(ylab =)")
             xlab = "x" if xlab is None else xlab
@@ -2673,8 +2719,9 @@ def hist(sess, call, args):
     xlab = _string1(_arg(args, "xlab"), "hist(xlab =)")
     ylab = _string1(_arg(args, "ylab"), "hist(ylab =)")
     main = _string1(_arg(args, "main"), "hist(main =)")
-    usr = (_window(_lim(_arg(args, "xlim"), "hist(xlim =)", "x"), [breaks[0], breaks[-1]], "x") +
-           _window(_lim(_arg(args, "ylim"), "hist(ylim =)", "y"), [0.0, float(max(heights) if heights else 1)], "y"))
+    usr = _windowed(sess, lambda: (
+        _window(_lim(_arg(args, "xlim"), "hist(xlim =)", "x"), [breaks[0], breaks[-1]], "x") +
+        _window(_lim(_arg(args, "ylim"), "hist(ylim =)", "y"), [0.0, float(max(heights) if heights else 1)], "y")))
     page = _bars_page(sess, args, usr, xname if xlab is None else xlab,
                       ("Frequency" if use_freq else "Density") if ylab is None else ylab,
                       "Histogram of " + xname if _arg(args, "main") is MISSING else main, "hist")
@@ -2718,8 +2765,6 @@ def _value_window(lim, values):
             return lim[0] - d, lim[1] + d
         return lim
     ends = [v for v in values if v is not None and v == v]
-    if not ends:
-        raise NotSupported("barplot() of no finite heights")
     ends = ends + [-0.01 * v for v in ends]
     lo, hi = min(ends), max(ends)
     if lo == hi:
@@ -2813,10 +2858,9 @@ def barplot(sess, call, args):
     else:
         for b in range(nbars):
             v = hs[b]
-            ends.append(0.0)
             if v is not None and v == v:
-                rects.append((b % len(edges), min(0.0, v), max(0.0, v), b % nr if kind == "beside" else b))
-                ends.append(v)
+                rects.append((b % len(edges), min(0.0, v), max(0.0, v), b))
+                ends += [0.0, v]
         if quirk:
             nrow = -(-len(mids) // nc)
             if (len(mids) > nc and len(mids) % nc) or (len(mids) < nc and nc % len(mids)):
@@ -2827,42 +2871,25 @@ def barplot(sess, call, args):
             result = _dbl(mids, {"dim": RVector("integer", [nr, nc] if kind == "beside" else [nbars, 1])})
     if not plot:
         return result
-    # (the bars' names: names.arg, else height's names or column names; one per bar, or per group or column)
-    ngroups = nbars if kind == "vector" else nc
-    names = _arg(args, "names.arg")
-    if names in (MISSING, NULL):
-        dn = height.attrs.get("dimnames") if height.attrs else None
-        if kind == "vector":
-            nm = height.attrs.get("names") if height.attrs else None
-            if nm is None and isinstance(dn, RList) and dn.data and isinstance(dn.data[0], RVector):
-                nm = dn.data[0]
-        else:
-            nm = dn.data[1] if isinstance(dn, RList) and len(dn.data) == 2 and isinstance(dn.data[1], RVector) else None
-        labels = None if nm is None else _strings(nm, "barplot() names", na="NA")
-    else:
-        labels = _strings(names, "barplot(names.arg =)", na="NA")
-        if kind == "beside" and not quirk and len(labels) == nbars:
-            ngroups = nbars
-        elif len(labels) != ngroups and len(labels) == 1 and labels[0] in ("", "NA"):
-            raise NotSupported("barplot(names.arg = NA)")
-        if len(labels) != ngroups:
-            e = RError("incorrect number of names", _method_call("barplot.default", call))
-            e.frames = ["barplot", "barplot.default"]
-            raise e
     span = [edges[0][0], edges[-1][1]]
     main = _string1(_arg(args, "main"), "barplot(main =)")
     xlab = _string1(_arg(args, "xlab"), "barplot(xlab =)") or ""
     ylab = _string1(_arg(args, "ylab"), "barplot(ylab =)") or ""
-    xlim, ylim = _limits(args, "barplot", (("xlim", "x"), ("ylim", "y")))
-    if horiz:
-        value, along = _value_window(xlim, ends), _window(ylim, span, "y")
-        usr = tuple(value) + tuple(along)
-    else:
-        along, value = _window(xlim, span, "x"), _value_window(ylim, ends)
-        usr = tuple(along) + tuple(value)
-    if not all(math.isfinite(v) for v in value):
-        raise _error("need finite '%slim' values" % ("x" if horiz else "y"), None,
-                     ["barplot", "barplot.default", "plot.window"])
+    along_axis, value_axis = ("y", "x") if horiz else ("x", "y")
+
+    def window():
+        nothing = not ends and _arg(args, value_axis + "lim") in (MISSING, NULL)
+        if nothing:
+            _warn_empty(sess)
+        lims = dict(zip("xy", _limits(args, "barplot", (("xlim", "x"), ("ylim", "y")))))
+        along = _window(lims[along_axis], span, along_axis)
+        value = None if nothing else _value_window(lims[value_axis], ends)
+        if nothing or not all(math.isfinite(v) for v in value):
+            raise _error("need finite '%slim' values" % value_axis, None, ["barplot", "barplot.default", "plot.window"])
+        return tuple(value) + tuple(along) if horiz else tuple(along) + tuple(value)
+
+    usr = _windowed(sess, window, (0.0, 1.0, -0.04, 1.04) if horiz else (-0.04, 1.04, 0.0, 1.0))
+    value = usr[:2] if horiz else usr[2:]
     # The renderer needs a finite span and a representable tick step.
     from .pretty import XMIN
     span = abs(value[1] - value[0])
@@ -2871,7 +2898,8 @@ def barplot(sess, call, args):
     sess.visible = False
     page = _bars_page(sess, args, usr, xlab, ylab, main, "barplot")
     ncol = nr if kind in ("stacked", "beside") else nbars
-    fills = _fills(args, "barplot", call, ncol)
+    # (col goes over a column's parts from the first again, but over all the bars side by side, R 4.5.3)
+    fills = _fills(args, "barplot", call, nbars if kind == "beside" else ncol)
     # (the bars' axis has no ticks or numbers of its own, only names under the bars)
     if horiz:
         page.yaxis = [], []
@@ -2882,13 +2910,31 @@ def barplot(sess, call, args):
     for b, lo, hi, c in rects:
         a, z = edges[b]
         box = (lo, a, hi, z) if horiz else (a, lo, z, hi)
-        page.items.append(("rect", [box], fills[c] or (greys[c] if greys else "#bebebe"), border))
-    if labels is not None:
-        if kind == "beside" and not quirk and len(labels) != nbars:
-            at = [sum(mids[g * nr:(g + 1) * nr]) / nr for g in range(nc)]
-        else:
-            at = mids[:len(labels)]
-        page.items.append(("axis", 2 if horiz else 1, at, labels[:len(at)], None))
+        page.items.append(("rect", [box], fills[c] or (greys[c % nr] if greys else "#bebebe"), border))
+    # (the bars' names: names.arg, else height's names or column names; one per bar, or per group or column)
+    ngroups = nbars if kind == "vector" else nc
+    names = _arg(args, "names.arg")
+    if names in (MISSING, NULL):
+        dn = height.attrs.get("dimnames") if height.attrs else None
+        if kind == "vector":
+            names = (height.attrs.get("names") if height.attrs else None) or NULL
+            if names is NULL and isinstance(dn, RList) and dn.data and isinstance(dn.data[0], RVector):
+                names = dn.data[0]
+        elif isinstance(dn, RList) and len(dn.data) == 2 and isinstance(dn.data[1], RVector):
+            names = dn.data[1]
+    if names not in (MISSING, NULL):
+        count = len(names.data) if isinstance(names, RVector) else 0
+        at = mids[:count]
+        if kind == "vector" and count == 1:
+            at = [sum(mids) / len(mids)]  # (one name for several bars: in their middle, R 4.5.3)
+        elif kind == "beside" and count == ngroups and (quirk or count != nbars):
+            at = mids[:count] if quirk else [sum(mids[g * nr:(g + 1) * nr]) / nr for g in range(nc)]
+        elif count != ngroups and not (kind == "beside" and not quirk and count == nbars):
+            e = RError("incorrect number of names", _method_call("barplot.default", call))
+            e.frames = ["barplot", "barplot.default"]
+            raise e
+        shown = [(p, s) for p, s in zip(at, _shown_names(names, at, "barplot(names.arg =)")) if s]
+        page.items.append(("axis", 2 if horiz else 1, [p for p, _ in shown], [s for _, s in shown], None))
     sess.visible = False
     return result
 
@@ -3228,7 +3274,7 @@ def _boxplot(sess, call, args, groups=None):
                          None, ["boxplot", "boxplot.default"])
         # (the names as given, their type kept, R 4.5.3: names = 1:2 gives integers, names = "A" for two groups "A")
         result_names = RVector(names_arg.type, list(names_arg.data))
-        labels = _strings(names_arg, "boxplot(names =)")
+        labels = names_arg
     else:
         labels = [nm for nm, _, _ in groups]
         result_names = RVector("character", labels)
@@ -3260,7 +3306,7 @@ def _boxplot(sess, call, args, groups=None):
         # (a log axis is not drawn yet: refused rather than drawn on a linear scale)
         raise NotSupported("boxplot(log =)")
     args = _box_drawable(args, is_formula(_arg(args, "x")))
-    if names_arg not in (MISSING, NULL) and len(labels) < m:
+    if names_arg not in (MISSING, NULL) and len(names_arg.data) < m:
         raise NotSupported("boxplot(names =) of fewer names than groups")
     notch = _arg(args, "notch")
     notch = notch not in (MISSING, NULL) and _flag(notch, call_text="boxplot(notch =)")
@@ -3292,22 +3338,30 @@ def _boxplot(sess, call, args, groups=None):
     if add:
         # (on the current plot, whose window and titles stay: xlim, ylim and the titles are not used, R 4.5.3)
         _open(sess)
-        page = _page(sess)
-        if page is None:
-            raise _error("plot.new has not been called yet")
+        page = _started(sess)
         if page.log:
             raise NotSupported("boxplot(add = TRUE) on a logarithmic axis")
     else:
-        if horiz:
-            ylim, xlim = _limits(args, "boxplot", (("ylim", "x"), ("xlim", "y")))
-        else:
-            xlim, ylim = _limits(args, "boxplot", (("xlim", "x"), ("ylim", "y")))
         # (notch = TRUE: the notches' ends count in the value axis's range)
         values = stats + (outs if outline else []) + (confs if notch else [])
         # (half a unit each side: R 4.5.3's par("usr") is 0.42 2.58 for two boxes, 0.46 1.54 for one)
-        along = _window(xlim, [min(at) - 0.5, max(at) + 0.5], "x")
-        value = _window(ylim, values, "y")
-        page = _bars_page(sess, args, value + along if horiz else along + value, xlab, ylab, main, "boxplot")
+        def window():
+            empty = _arg(args, "ylim") in (MISSING, NULL) and not any(v is not None and math.isfinite(v) for v in values)
+            if empty and any(v is not None for v in values):
+                raise NotSupported("boxplot() of infinite values only")
+            if empty:
+                _warn_empty(sess)
+            if horiz:
+                ylim, xlim = _limits(args, "boxplot", (("ylim", "x"), ("xlim", "y")))
+            else:
+                xlim, ylim = _limits(args, "boxplot", (("xlim", "x"), ("ylim", "y")))
+            if empty:
+                raise _error("need finite '%slim' values" % ("x" if horiz else "y"))
+            along = _window(xlim, [min(at) - 0.5, max(at) + 0.5], "x")
+            value = _window(ylim, values, "y")
+            return value + along if horiz else along + value
+
+        page = _bars_page(sess, args, _windowed(sess, window), xlab, ylab, main, "boxplot")
     # (light grey unless col is given, ?boxplot's col = "lightgray"; col = NULL leaves the boxes unfilled)
     fills = _fills(args, "boxplot", call, m) if _arg(args, "col") is not MISSING else ["#d3d3d3"] * m
     border = _border(args, "boxplot", call)
@@ -3362,6 +3416,8 @@ def _boxplot(sess, call, args, groups=None):
         if pts:
             put(("xy", pts, "p", style))
     # (a lone box has no name under it, R 4.5.3, whatever names = is)
+    if not isinstance(labels, list):
+        labels = _shown_names(labels, at, "boxplot(names =)")
     shown = [(at[k], w) for k, w in enumerate(labels[:m]) if w and m > 1]
     if not add:
         # (the groups' axis: their names at their places, and no numbers)
@@ -3419,3 +3475,6 @@ ENTRIES = {"plot": plot, "points": points, "lines": lines, "abline": abline, "pa
            "segments": segments, "arrows": arrows, "rect": rect, "polygon": polygon, "curve": curve,
            "layout": layout,
            "hist": hist, "barplot": barplot, "boxplot": boxplot}
+ENTRIES.update((name, _marking(ENTRIES[name])) for name in (
+    "plot", "points", "lines", "abline", "text", "mtext", "title", "axis", "box", "segments", "arrows", "rect", "polygon",
+    "curve", "hist", "barplot", "boxplot"))

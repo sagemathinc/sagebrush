@@ -2233,7 +2233,7 @@ FORMALS = {
                       "bty", "bg", "box.lwd", "box.lty", "box.col", "pt.bg", "cex", "pt.cex", "pt.lwd", "xjust",
                       "yjust", "x.intersp", "y.intersp", "adj", "text.width", "text.col", "text.font", "merge",
                       "trace", "plot", "ncol", "horiz", "title", "inset", "xpd", "title.col", "title.adj",
-                      "title.cex", "title.font", "seg.len", required=("x",)),
+                      "title.cex", "title.font", "seg.len"),
     "matplot": Closure("x", "y", "type", "lty", "lwd", "lend", "pch", "col", "cex", "bg", "xlab", "ylab",
                        "xlim", "ylim", "log", DOTS, "add", "verbose"),
     "matpoints": Closure("x", "y", "type", "lty", "lwd", "pch", "col", DOTS),
