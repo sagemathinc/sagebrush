@@ -814,3 +814,36 @@ def _lcm_inexact(a, b):
     if z is not None:
         return K(_math.lcm(*z))
     return K(0) if a == 0 or b == 0 else K(1)
+
+
+def _edge_log(x, base):
+    """log(x)/log(base) as Sage divides them, the base in x's field, where one of the two is not a finite
+    nonzero real number: x = 0, 1, +infinity or NaN, or the base 0, 1, infinite, negative (a complex
+    quotient) or NaN.  None otherwise.
+
+    EXAMPLES::
+
+        sage: RR(0).log(1/2), RR(1).log(1), RR(2).log(0), RR(0).log(-2)
+        (+infinity, NaN, -0.000000000000000, -infinity + +infinity*I)
+    """
+    from _sage_real import RealField_, _complex_mp_field, _complex_result
+    R = x._R
+    if x._special == "nan":
+        return x._nan()
+    b = R(base)
+    if b._special == "nan":
+        return x._nan()
+    if b._special == "-inf" or not b._special and b._m < 0:
+        C = _complex_mp_field(R._prec)
+        if b._special:
+            return _complex_result(R._prec, C._R(x._nan()), C._R(x._nan()))
+        if not x._special and x == 1:
+            return _complex_result(R._prec, C._R(0), C._R(0))
+        # lx / (lb + pi*I) = lx (lb - pi*I) / (lb^2 + pi^2), rounded once
+        W = RealField_(R._prec + 40)
+        lx, lb = (R(x).log() if x._special or x._m == 0 else W(x).log()), W(-b).log()
+        lx, d = W(lx), lb * lb + W.pi() * W.pi()
+        return _complex_result(R._prec, lx * (lb / d), -(lx * (W.pi() / d)))
+    if x._special or x._m == 0 or x == 1 or b._special or b._m == 0 or b == 1:
+        return x.log() / b.log()
+    return None

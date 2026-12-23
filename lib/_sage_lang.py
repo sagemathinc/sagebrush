@@ -617,7 +617,7 @@ class RealNumber(float):
             b = 0.0
         if not (0 < x < _INF and x != 1 and 0 < b < _INF and b != 1):
             # (0, 1, infinities, NaN, negative bases and bases past the doubles: as MPFR's log(x)/log(base))
-            from _sage_real import _edge_log
+            from _sage_nt_more import _edge_log
             y, c = self._as_mp(), _rr_operand(base)
             c = base if c is None else c
             r = _edge_log(y, c)
