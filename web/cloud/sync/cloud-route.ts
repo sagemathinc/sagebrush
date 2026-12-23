@@ -205,11 +205,12 @@ export async function handleCloud(req: Request, env: CloudEnv): Promise<Response
   if (a instanceof Response) return a;
   const { owner } = a, member = { device: a.device };
   const vol = (vid: string) => env.SYNC_VOLUME!.get(env.SYNC_VOLUME!.idFromName("vol:" + vid));
+  const mine = () => env.SYNC_VOLUME!.get(env.SYNC_VOLUME!.idFromName("own:" + owner));
 
   // (the account's own volume, its My files: one object per account keeps it; a claim names a volume the account owns,
   //  checked here first, and the first claim stays)
   if (path.length === 1 && path[0] === "own") {
-    const reg = env.SYNC_VOLUME!.get(env.SYNC_VOLUME!.idFromName("own:" + owner));
+    const reg = mine();
     if (req.method === "GET") return json(200, await reg.ownVolume({ owner }));
     if (req.method !== "POST") return no(405, "invalid", "method");
     const b = await body(req);
@@ -224,8 +225,15 @@ export async function handleCloud(req: Request, env: CloudEnv): Promise<Response
     if (req.method !== "POST") return no(405, "invalid", "method");
     const b = await body(req);
     if (b instanceof Response) return b;
-    const vid = randomId();
-    return fromVol(await vol(vid).create({ owner, vid, device: member.device, sealed_meta: b.sealed_meta as string, config: b.config as string, key_commitment: b.key_commitment as string, key: b.key === undefined ? undefined : (b.key as string) }), (v) => json(201, v));
+    const vid = randomId(), reg = mine();
+    // (its row first, so a creation that dies anywhere below is still found by its id)
+    await reg.volumeIntent({ owner, vid });
+    const made = await vol(vid).create({ owner, vid, device: member.device, sealed_meta: b.sealed_meta as string, config: b.config as string, key_commitment: b.key_commitment as string, key: b.key === undefined ? undefined : (b.key as string) });
+    // (the volume is made, or refused, whatever becomes of its row: one left "creating" is settled by the sweep, which
+    // asks the volume itself)
+    const settle = "ok" in made ? reg.volumeLive({ owner, vid }) : made.error.status === 400 ? reg.volumeRefused({ owner, vid }) : null;
+    await settle?.catch(() => {});
+    return fromVol(made, (v) => json(201, v));
   }
   const vid = path[1];
   if (!VID.test(vid)) return no(404, "missing", "not found");

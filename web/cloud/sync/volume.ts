@@ -53,6 +53,7 @@ export interface CloudBucket {
   head(key: string): Promise<R2Obj | null>;
   get(key: string, o?: { range?: { offset: number; length?: number } | { suffix: number } }): Promise<R2Body | null>;
   put(key: string, value: ReadableStream | ArrayBuffer | ArrayBufferView | string, o?: { sha256?: string; onlyIf?: Headers | { etagMatches?: string } }): Promise<R2Obj | null>;
+  delete(keys: string | string[]): Promise<void>;
   list(o: { prefix: string; cursor?: string; limit?: number }): Promise<{ objects: R2Obj[]; truncated: boolean; cursor?: string }>;
 }
 export interface VolumeEnv extends SyncEnv {
@@ -165,15 +166,17 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
       // (HEAD last: it is what makes the volume exist. A write that fails before it removes what this create wrote, so
       // nothing is left unreachable and a retry of the same id starts clean)
       const keyId = keyFile ? hexOf(await crypto.subtle.digest("SHA-256", keyFile)) : undefined;
+      // (each key named before its write: a write whose answer is lost may still have landed)
       const written: string[] = [];
       try {
-        await b.put(keys.config(a.vid), config);
         written.push(keys.config(a.vid));
+        await b.put(keys.config(a.vid), config);
         if (keyFile && keyId) {
           written.push(keys.key(a.vid, keyId));
           await b.put(keys.key(a.vid, keyId), keyFile, { sha256: keyId });
         }
         const head: Head = { v: 1, snapshot: null, generation: 0, device: a.device, time_ms: Date.now(), declared_bytes: 0, index: [], locator: null, sealed_meta: a.sealed_meta };
+        written.unshift(keys.head(a.vid));
         const put = await b.put(keys.head(a.vid), JSON.stringify(head), { onlyIf: new Headers({ "if-none-match": "*" }) });
         if (!put) return err(409, "conflict", "this volume exists");
       } catch (e) {
@@ -190,6 +193,35 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     }
   }
   private creating = false;
+
+  // ---- an account's volumes (§1b), kept by the object named "own:<owner>" as its own volume is: a row for each volume
+  // ever started, written before anything of it is stored, so one whose creation died partway is found by its id and no
+  // scan of the bucket is ever needed. Ids and times only: no names, no paths. Here and not in the account's sync
+  // object, whose data "Delete my synced data" drops: a volume outlives that. The ids are the server's own
+  // (cloud-route.ts makes them); no request names one here.
+  private volumesTable() {
+    this.sql.exec("CREATE TABLE IF NOT EXISTS volumes (vid TEXT PRIMARY KEY, owner TEXT NOT NULL, created_ms INTEGER NOT NULL, state TEXT NOT NULL)");
+  }
+  /** A volume about to be made: its row, "creating", before its first write. */
+  async volumeIntent(a: { owner: string; vid: string }): Promise<void> {
+    this.volumesTable();
+    this.sql.exec("INSERT INTO volumes (vid, owner, created_ms, state) VALUES (?, ?, ?, 'creating')", a.vid, a.owner, Date.now());
+  }
+  /** It exists now. */
+  async volumeLive(a: { owner: string; vid: string }): Promise<void> {
+    this.volumesTable();
+    this.sql.exec("UPDATE volumes SET state = 'live' WHERE vid = ? AND owner = ?", a.vid, a.owner);
+  }
+  /** It was refused before anything was written (a malformed request): no row is kept. */
+  async volumeRefused(a: { owner: string; vid: string }): Promise<void> {
+    this.volumesTable();
+    this.sql.exec("DELETE FROM volumes WHERE vid = ? AND owner = ? AND state = 'creating'", a.vid, a.owner);
+  }
+  /** The account's volumes, oldest first. */
+  async volumeRows(a: { owner: string }): Promise<{ vid: string; created_ms: number; state: "creating" | "live" }[]> {
+    this.volumesTable();
+    return (this.sql.exec("SELECT vid, created_ms, state FROM volumes WHERE owner = ? ORDER BY created_ms, vid", a.owner).toArray() as { vid: string; created_ms: number; state: "creating" | "live" }[]).map((r) => ({ vid: r.vid, created_ms: Number(r.created_ms), state: r.state }));
+  }
 
   // ---- an account's own volume, its "My files" (cloud-route.ts GET and POST own): kept by the object named
   // "own:<owner>", never by a volume's own object (it has no vid of its own), so it is one per account and one at a
@@ -316,6 +348,10 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     if (!cur) return err(404, "missing", "no such volume");
     const now = (h: Head) => ({ snapshot: h.snapshot, generation: h.generation });
     if (a.base_generation !== cur.head.generation) return err(409, "conflict", "HEAD has moved", now(cur.head));
+    // (a push's base is the generation its snapshot was made from, said when it was opened, and it can't be renamed to
+    // the newest one: the same objects sent again under HEAD's number after a 409 would replace the other device's
+    // change with nothing said, #22836's loss for a whole volume. 409, as a stale base: pull, merge, open a push on HEAD)
+    if (push.base_generation !== a.base_generation) return err(409, "conflict", "this push was opened on another generation", now(cur.head));
 
     // (the staging, all of it: each name 64 hex, its stored SHA-256 its name (R2 checked it at the PUT; checked again here))
     const b = this.bucket(), prefix = keys.staging(vid, a.push_id);
