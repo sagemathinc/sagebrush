@@ -1144,8 +1144,11 @@ export function createNotebook(root, opts = {}) {
       // An earlier callback can redraw a control with a newer edit in flight.
       // Keep the new input on the redrawn control until its own callback responds.
       const edit = it.edits?.get(name), newer = (edit && edit !== u.edit) || it.newer?.has(name) || it.sent?.has(name);
+      // (a choice is its place among the options: given others, it isn't what was chosen, and the new spec's value stands)
+      const keep = newer && ["options", "labels"].every((k) => JSON.stringify(old.sbSpec?.[k]) === JSON.stringify(spec[k]));
+      if (newer && !keep) { it.newer?.delete(name); it.sent?.delete(name); }
       const w = h("div", "ctl");
-      drawControl(w, { ...spec, name, value: newer ? it.values[name] : spec.value }, it);
+      drawControl(w, { ...spec, name, value: keep ? it.values[name] : spec.value }, it);
       // (a color picker open for the old control closes with it: the corrected value is what is shown)
       closePickerWithin(old);
       old.replaceWith(w);
@@ -1158,10 +1161,12 @@ export function createNotebook(root, opts = {}) {
     try {
       if (!c || typeof c !== "object") throw new TypeError("not a control");
       control(w, c, it);
-      // (disabled=True: shown, and nothing of it can be used)
+      w.sbSpec = c;
+      // (disabled=True: shown, its text still scrolled and selected, and nothing of it can be used; inert where more
+      // than the inputs takes the pointer, or its buttons are made again)
       if (c.disabled === true) {
         w.classList.add("off");
-        w.inert = true;
+        w.inert = ["range", "tags", "color"].includes(c.kind);
         for (const el of w.querySelectorAll("input, select, textarea, button")) el.disabled = true;
       }
     } catch {

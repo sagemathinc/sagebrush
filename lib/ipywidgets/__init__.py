@@ -224,6 +224,7 @@ class _Widget:
     # (a widget the page only shows (a progress bar, a label): its control's value is never taken from the page)
     _display_only = False
     _bound = None  # (int or float: what min, max and step are made)
+    _ordered = True  # (min above max is an error)
 
     def __init__(self, value=None, description="", **kw):
         object.__setattr__(self, "_views", [])  # where it is shown: [iid, control name, the interact's page values]
@@ -248,7 +249,7 @@ class _Widget:
             v = self._as_bound(name, v)
             # (as ipywidgets: made a number first, then never the wrong way round, the bounds staying as they were)
             lo, hi = (v, self.__dict__.get("max")) if name == "min" else (self.__dict__.get("min"), v)
-            if lo is not None and hi is not None and lo > hi:
+            if self._ordered and lo is not None and hi is not None and lo > hi:
                 raise TraitError("setting min > max" if name == "min" else "setting max < min")
         elif name == "step" and not (v is None and self._bound is float):
             v = self._as_bound(name, v)
@@ -567,6 +568,8 @@ class IntSlider(_Widget):
     _num = _bound = int
 
     def __init__(self, value=0, min=0, max=100, step=1, description="", **kw):
+        if step is None and self._bound is int:
+            step = 1  # (as ipywidgets: not given)
         self.min, self.max, self.step = min, max, step
         super().__init__(value, description, **kw)
 
@@ -1308,6 +1311,8 @@ class BoundedIntText(IntText):
     """IntText held within [min, max]."""
 
     def __init__(self, value=0, min=0, max=100, step=1, description="", **kw):
+        if step is None and self._bound is int:
+            step = 1
         self.min, self.max = min, max
         super().__init__(value, description, step, **kw)
 
@@ -1716,6 +1721,7 @@ class TagsInput(_Widget):
     """A list of tags, added on the page by typing (Enter) and removed with their ×; allowed_tags, if given, the only
     ones (another, from Python, is a TraitError); allow_duplicates applies to the page's additions, as ipywidgets'."""
     _type = "text"
+    _ordered = False
 
     def __init__(self, value=None, allowed_tags=None, allow_duplicates=True, description="", **kw):
         self.allowed_tags, self.allow_duplicates = list(allowed_tags or ()), allow_duplicates

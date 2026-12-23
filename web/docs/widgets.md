@@ -20,9 +20,9 @@ Mathematica's Manipulate showed how good this can feel: its kernel runs in the s
 - **Numbers:** IntSlider, FloatSlider, FloatLogSlider, IntRangeSlider, FloatRangeSlider, IntProgress, FloatProgress, IntText, FloatText, BoundedIntText, BoundedFloatText, Play.
 - **Choices:** Dropdown, RadioButtons, ToggleButtons, Select, SelectionSlider, SelectionRangeSlider, SelectMultiple, Checkbox, ToggleButton, Valid.
 - **Text:** Text, Textarea, Password, Combobox, Label, HTML, HTMLMath, TagsInput, ColorsInput, IntsInput, FloatsInput.
-- **Other:** Button, ColorPicker, DatePicker, TimePicker, DatetimePicker, NaiveDatetimePicker, FileUpload, Image, Video, Audio, Output (as `with out:` and `clear_output()`), VBox, HBox, Box, `interact`, `interactive`, `interactive_output`, `fixed`.
+- **Other:** Button, ColorPicker, DatePicker, TimePicker, DatetimePicker, NaiveDatetimePicker, FileUpload, Image, Video, Audio, Output (as `with out:` and `clear_output()`), VBox, HBox, Box, GridBox, `interact`, `interactive`, `interactive_output`, `fixed`, `link`, `dlink`, `jslink`.
 
-Widgets from other packages (ipyleaflet, bqplot, ipyvolume, anywidget and the like) aren't drawn: they need ipywidgets' JavaScript, which Sagebrush doesn't run. Controller (a game controller) isn't available.
+Widgets from other packages (ipyleaflet, bqplot, ipyvolume, anywidget and the like) aren't drawn: they need ipywidgets' JavaScript, which Sagebrush doesn't run. Controller (a game controller) isn't available, nor are the containers Tab, Accordion, Stack, AppLayout, GridspecLayout and TwoByTwoLayout.
 
 ## Widgets in a reactive notebook {#reactive}
 
@@ -44,15 +44,14 @@ Setting a widget's value, its bounds, its options or its description from Python
 
 ## Where values differ from Jupyter's {#differences}
 
-The values, defaults, errors and observer events are meant to follow ipywidgets 8.1.8. The selection widgets (Dropdown, RadioButtons, ToggleButtons, Select, SelectionSlider, SelectMultiple, SelectionRangeSlider) are checked against it program by program; the others where we have checked, and some defaults, errors and events still differ (a ColorPicker's default color, a slider's `min` above its `max` accepted, `Text(value=42)` taken as `'42'`, no event when you observe a slider's `max`, `interact` given a dict passing a key rather than its value, an Output's `append_stdout`). The differences by design:
+The values, defaults, errors and observer events are meant to follow ipywidgets 8.1.8. The selection widgets (Dropdown, RadioButtons, ToggleButtons, Select, SelectionSlider, SelectMultiple, SelectionRangeSlider) are checked against it program by program; the others where we have checked, and some defaults, errors and events still differ (a ColorPicker's default color, `Text(value=42)` taken as `'42'`, no event when you observe a slider's `max`, `interact` given a dict passing a key rather than its value, an Output's `append_stdout`). The differences by design:
 
 - **Password** hides what you type on the page, and the notebook never keeps it: Python gets it, but the notebook's run record (its TimeTravel history) has it as empty, so a replay of the history runs with an empty password, and says so. The text an agent reads from the notebook doesn't show it either. What your own code prints or saves is another matter: a password printed is in the output.
 - **FileUpload** reads the files in your browser and gives them to Python; nothing is uploaded to a server. The files chosen at one time can be at most 10 MB together. The run record keeps their names and sizes, not their bytes, so a replay runs with the files empty, and says so.
 - **Image, Video and Audio** take bytes (`value=` or `from_file`), in a format browsers show: PNG, JPEG, GIF, WebP, SVG or BMP; MP4, WebM or Ogg; MP3, WAV, Ogg or WebM. `from_url` isn't available: the page loads no media from other sites.
 - **DatetimePicker** gives a time-zone-aware datetime in your browser's time zone, which is also the time zone Python runs in here; in Jupyter it is given in the kernel's time zone (on a server, often UTC), the same instant written differently. NaiveDatetimePicker gives one without a time zone.
 - **Play**'s ▶ and ↻ on the page don't set its `playing` and `repeat` in Python; its value does follow. Each value is run before the next is taken, so a slow cell plays slowly rather than skipping.
-- **Layout and most of `style`** are accepted and ignored, except a progress bar's `bar_color`: controls are laid out by Sagebrush, one per row, label on the left. HBox and GridBox are drawn as a column too.
-- **`link`, `jslink` and `dlink`** aren't available yet.
+- **Layout and most of `style`** are accepted and ignored, except a progress bar's `bar_color` and a GridBox's `grid_template_columns` in its plain forms (`repeat(3, 100px)`). Controls have their label on the left; a VBox puts them one per row, an HBox side by side.
 
 ## In Jupyter {#jupyter}
 

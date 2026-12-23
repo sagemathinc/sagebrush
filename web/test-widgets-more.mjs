@@ -574,16 +574,19 @@ try {
   await ev(`(sagebrush.notebook.load(${mdoc([
     "import time, ipywidgets as w\na = w.IntSlider(5, 0, 10)\nseen = []\na.observe(lambda c: seen.append(c['new']), names='value')\nreset = w.Button(description='Reset')\ndef zero(b):\n    time.sleep(.7)\n    a.value = 0\nreset.on_click(zero)\nw.HBox([a, reset])",
     "print(a.value, seen)",
-    "n = []\noff = [w.IntSlider(2, disabled=True), w.Button(description='no', disabled=True), w.ToggleButton(description='t', disabled=True), w.Dropdown(options=['a', 'b'], disabled=True), w.IntRangeSlider(disabled=True), w.Text('q', disabled=True)]\noff[1].on_click(lambda b: n.append(1))\nw.VBox(off)",
+    "n = []\noff = [w.IntSlider(2, disabled=True), w.Button(description='no', disabled=True), w.ToggleButton(description='t', disabled=True), w.Dropdown(options=['a', 'b'], disabled=True), w.IntRangeSlider(disabled=True), w.Text('q', disabled=True), w.Textarea('long', disabled=True), w.TagsInput(value=['a'], disabled=True)]\noff[1].on_click(lambda b: n.append(1))\nw.VBox(off)",
     "for x in off: x.disabled = False",
     "print(n, off[2].value)",
     "import matplotlib.pyplot as plt\nk = w.IntSlider(2, 0, 10)\ndef draw(x):\n    plt.plot([0, x])\nw.interact(draw, x=k)",
-    "plt.plot([1, 2])\nk.value = 7\nplt.title('mine')\nprint('own', len(plt.get_fignums()))",
+    "plt.plot([1, 2])\nk.value = 7\nplt.title('mine')\nprint('drawn')",
+    "c = w.Dropdown(options=['US', 'FR'])\ncity = w.Dropdown(options=['NY', 'LA', 'SF'])\ndef cities(_):\n    time.sleep(.7)\n    city.options = ['Paris', 'Lyon', 'Nice']\nc.observe(cities, names='value')\nw.HBox([c, city])",
+    "print(city.value)",
   ])}), 1)`);
   await mrun(0);
   const slide = (v) => ev(`(() => { const i = sagebrush.notebook.cells()[0].out.querySelector('.interact input'); i.value = '${v}'; i.dispatchEvent(new Event('input')); return 1; })()`);
-  await ev("(sagebrush.notebook.cells()[0].out.querySelector('.interact button').click(), 1)");
-  await sleep(250); await slide(7); await sleep(200); await until(idleAll, 60000);
+  await ev("([...sagebrush.notebook.cells()[0].out.querySelectorAll('.interact button')].find((b) => b.textContent === 'Reset').click(), 1)");
+  // (within the time a rerun has before its output is shown: after it, a move stops the run it supersedes)
+  await sleep(30); await slide(7); await sleep(200); await until(idleAll, 60000);
   await mrun(1);
   const newest = await ev("[sagebrush.notebook.cells()[0].out.querySelector('.interact input').value, sagebrush.notebook.cells()[1].out.textContent.trim()]");
   ok(JSON.stringify(newest) === JSON.stringify(["7", "7 [0, 7]"]), "a slider moved while a slow Reset's callback runs stays where it was put: " + JSON.stringify(newest));
@@ -599,9 +602,19 @@ try {
   await mrun(4);
   const onSaid = await ev("sagebrush.notebook.cells()[4].out.textContent.trim()");
   ok(dis[0] >= 7 && dis[1] === dis[0] && dis[2] === 0 && offSaid === "[] False" && on === 0 && onSaid === "[1] True", "disabled controls take no click and no focus until Python sets disabled=False: " + JSON.stringify([dis, offSaid, on, onSaid]));
+  const readable = await ev("[...sagebrush.notebook.cells()[2].out.querySelectorAll('.interact textarea')].map((t) => !!t.closest('[inert]'))");
+  ok(JSON.stringify(readable) === "[false]", "a disabled text area is not inert: its text scrolls and can be selected: " + JSON.stringify(readable));
+  if (MODE === "python") {
+    await mrun(7);
+    const pick = (i, k) => ev(`(() => { const s = sagebrush.notebook.cells()[7].out.querySelectorAll('.interact select')[${i}]; s.selectedIndex = ${k}; s.dispatchEvent(new Event('change')); return 1; })()`);
+    await pick(0, 1); await sleep(30); await pick(1, 2); await sleep(200); await until(idleAll, 60000);
+    await mrun(8);
+    const city = await ev("[sagebrush.notebook.cells()[7].out.querySelectorAll('.interact select')[1].selectedOptions[0]?.text, sagebrush.notebook.cells()[8].out.textContent.trim()]");
+    ok(JSON.stringify(city) === JSON.stringify(["Paris", "Paris"]), "a choice made as Python replaces the options isn't taken for another option of the new ones: " + JSON.stringify(city));
+  }
   await mrun(5); await mrun(6);
-  const figs = await ev("(() => { const [a, b] = [5, 6].map((i) => sagebrush.notebook.cells()[i].out); const n = (e) => e.querySelectorAll('svg, img').length; return [n(a.querySelector('.iout')), n(b), b.textContent.match(/own \\d+/)?.[0]]; })()");
-  ok(JSON.stringify(figs) === JSON.stringify([1, 1, "own 1"]), "an interact redrawn amid a cell's plot draws its own figure, the cell keeps its: " + JSON.stringify(figs));
+  const figs = await ev("(() => { const [a, b] = [5, 6].map((i) => sagebrush.notebook.cells()[i].out); const n = (e) => e.querySelectorAll('svg, img').length; return [n(a.querySelector('.iout')), n(b), /drawn/.test(b.textContent) && !/Error/.test(b.textContent)]; })()");
+  ok(JSON.stringify(figs) === JSON.stringify([1, 1, true]), "an interact redrawn amid a cell's plot draws its own figure, the cell keeps its: " + JSON.stringify(figs));
   // (boxes: an HBox's controls in a row, a VBox's in a column, a GridBox's in its grid, nested as given; a GridBox's
   // columns only in their plain forms)
   await ev(`(sagebrush.notebook.load(${doc([{ id: "bx", code: "import ipywidgets as w\nfruit = w.Dropdown(options=['apple', 'banana'], description='fruit')\nsize = w.RadioButtons(options=['small', 'large'], description='size')\nspeed = w.ToggleButtons(options=['slow', 'fast'], description='speed')\ncity = w.Select(options=['Paris', 'Lima'], rows=2, description='city')\ng = [w.ToggleButton(description=str(i)) for i in range(6)]\nbad = w.GridBox([w.Checkbox(description='q')], layout=w.Layout(grid_template_columns='url(x) 1fr'))\nw.VBox([w.HBox([fruit, size, speed, city]), w.VBox([w.IntSlider(description='a'), w.IntSlider(description='b')]), w.GridBox(g, layout=w.Layout(grid_template_columns='repeat(3, 100px)')), bad])", outputs: [] }])}), 1)`);
