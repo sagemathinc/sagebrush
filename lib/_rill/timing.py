@@ -119,6 +119,9 @@ def apply(sess, f, name, args, e):
             name in ("round", "signif") and not is_proc_time(args[0][1])):
         raise NotSupported('%s() of a value of class "proc_time" this way' % name)
     out = sess._apply(f, e, plain)
+    if not out.data:
+        # (R 4.5.3: proc.time() + NULL is a plain numeric(0))
+        return out
     return RVector(out.type, out.data, {"class": chr_(["proc_time"]), **(out.attrs or {})})
 
 

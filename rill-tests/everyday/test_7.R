@@ -161,3 +161,9 @@ print(length(x))
 #-- direct-6
 x <- system.time(Sys.sleep(0.05))
 print(x[["elapsed"]] >= 0.04)
+#-- empty-1
+print(proc.time() + NULL)
+#-- empty-2
+print(class(NULL - proc.time()))
+print(class(proc.time() * integer(0)))
+print(class(proc.time() + c(a = 1)))

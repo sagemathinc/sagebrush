@@ -443,6 +443,18 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "empty-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\n"
+  },
+  {
+   "id": "empty-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"numeric\"\n[1] \"numeric\"\n[1] \"proc_time\"\n"
   }
  ],
  "file": "rill-tests/everyday/test_7.R",
