@@ -814,13 +814,16 @@ class FractionFieldElement:
             return o == self
         if type(o).__name__ == "_TowerPolynomial" and o.parent()._inner == self._num.parent():
             return o.is_constant() and self == o[0]
-        if type(o).__name__ == "MFraction" and type(self._num).__name__ == "Polynomial":
-            R = o.parent().ring()
-            if R.base_ring() != self._num.base_ring():
+        if type(o).__name__ in ("MFraction", "MPolynomial") and type(self._num).__name__ not in ("_TowerPolynomial", "Polynomial_padic"):
+            # (in the ring of o's variables over this field's base ring; o meets it as another multivariate fraction)
+            from _sage_mpoly import MFraction
+            names = (o if type(o).__name__ == "MPolynomial" else o._num)._ring._names
+            if self._num.parent().variable_name() not in names and (self._num.degree() > 0 or self._den.degree() > 0):
                 return False
+            S = _sa().PolynomialRing(self._num.base_ring(), names)
             try:
-                return R(self._num) * o.denominator() == R(self._den) * o.numerator()
-            except TypeError:
+                return MFraction(S(self._num), S(self._den), False) == o
+            except (TypeError, ValueError):
                 return False
         if type(self._num).__name__ == "_TowerPolynomial" and not self._num.parent()._symbolic:
             if type(o).__name__ == "MFraction":
@@ -847,7 +850,7 @@ class FractionFieldElement:
             return hash(n)
         if type(n).__name__ == "PolynomialInexact":
             # (equal fractions hash alike, reduced or not, and as the equal one over QQ)
-            f = FractionFieldElement(n, d)
+            f = FractionFieldElement(n, d, False)
             f.reduce()
             n, d = f._num, f._den
         elif type(n).__name__ == "_TowerPolynomial" and n.parent()._symbolic:
@@ -862,18 +865,9 @@ class FractionFieldElement:
                 # The printed numerator and denominator can retain a unit.
                 return hash(self._flat_fraction())
             return hash((n, d))
-        if _over_zz(n.parent()):
-            lc = d.leading_coefficient()
-            if type(n).__name__ == "Polynomial" and type(d).__name__ == "Polynomial":
-                # (3/(2*y) over ZZ equals 3/2/y over QQ, and x/-2 is -x/2)
-                n, d = n * _F(1, int(lc)), d * _F(1, int(lc))
-                if d == 1:
-                    return hash(n)
-            elif lc < 0:
-                n, d = -n, -d
-        if type(n).__name__ in ("Polynomial", "PolynomialInexact", "Polynomial_nf"):
-            # The polynomial hash is independent of the number of variables.
-            return hash((n, d))
+        if type(n).__name__ != "Polynomial_padic":
+            import _sage_frac_more
+            return _sage_frac_more.fraction_hash(n, d)
         return hash((repr(n), repr(d)))
 
     def __bool__(self):
