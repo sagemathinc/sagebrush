@@ -210,17 +210,6 @@ class Vector(list):
         return _over_qq(Vector(-a for a in self), self)
 
     def _inexact_lift(self, other):
-<<<<<<< cfa10719b38c78552732b930a298eccc062e4ae8
-        """self over other's field when other is an inexact number and self is over ZZ or QQ."""
-        F = _inexact_parent(other)
-        if F is None and type(other).__name__ == "MPolynomial" and self.base_ring() is _sa().QQ and _sa().is_prime(other._ring.characteristic()):
-            # (Sage reduces a vector over QQ times a polynomial over GF(p),
-            # and only that: 1/2 times one is a TypeError)
-            return Vector(other._ring(a) for a in self)
-||||||| 9e2d422eb5
-        """self over other's field when other is an inexact number and self is over ZZ or QQ."""
-        F = _inexact_parent(other)
-=======
         """self over other's field when other is an inexact number or in a number field and self is
         over ZZ or QQ.
 
@@ -233,7 +222,10 @@ class Vector(list):
             True
         """
         F = _inexact_parent(other) or _number_field_of(other)
->>>>>>> ace2c7fab7276130b6d17249c8de90a15f0362a0
+        if F is None and type(other).__name__ == "MPolynomial" and self.base_ring() is _sa().QQ and _sa().is_prime(other._ring.characteristic()):
+            # (Sage reduces a vector over QQ times a polynomial over GF(p),
+            # and only that: 1/2 times one is a TypeError)
+            return Vector(other._ring(a) for a in self)
         if F is None or self.base_ring() not in (_sa().ZZ, _sa().QQ):
             return None
         return _sa().vector(F, list(self))
@@ -283,14 +275,8 @@ class Vector(list):
         L = self._inexact_lift(other)
         if L is not None:
             # (by the inverse, as Sage: v/CDF(1, 2) is v times 1/CDF(1, 2))
-<<<<<<< cfa10719b38c78552732b930a298eccc062e4ae8
-            F = _inexact_parent(other)
+            F = _inexact_parent(other) or _number_field_of(other)
             return L / other if F is None else L * (F(1) / other)
-||||||| 9e2d422eb5
-            return L * (_inexact_parent(other)(1) / other)
-=======
-            return L * ((_inexact_parent(other) or _number_field_of(other))(1) / other)
->>>>>>> ace2c7fab7276130b6d17249c8de90a15f0362a0
         if isinstance(other, (int, _F)) and not isinstance(other, bool) and other == 0:
             raise ZeroDivisionError("rational division by zero")
         try:
