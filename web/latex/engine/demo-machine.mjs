@@ -60,7 +60,7 @@ const TEXLIVE_CLASSES = new Set(("article report book letter slides proc minimal
   "a0poster sciposter beamerswitch dinbrief isodoc newlfm " +
   "ucthesis uwthesis lni ctexart ctexrep ctexbook ctexbeamer jarticle jbook jreport ujarticle ujbook ujreport " +
   "ltjsarticle ltjsbook ltjarticle ltjbook bxjsarticle bxjsbook ltugboat ltugproc").split(" "));
-const ARG_MODES = new Map([["footnote", [S, L]], ["caption", [L, L]], ["thanks", [L, L]],
+const ARG_MODES = new Map([["footnote", [S, L]], ["footnotetext", [S, L]], ["caption", [L, L]], ["thanks", [L, L]],
   ...["newcommand", "renewcommand", "providecommand", "DeclareRobustCommand"].map((n) => [n, [S, S, L]])]);
 function guardRunaway(name, fn) {
   const modes = ARG_MODES.get(name) ?? null;
@@ -142,8 +142,8 @@ const INPUT_NEST = 16;
 
 // (the counters the renderer numbers itself; SECTIONS, of those, the ones the machine steps alike)
 const SECTIONS = new Set(["part", "chapter", "section", "subsection", "subsubsection", "paragraph", "subparagraph"]);
-const STEP_FOLLOWED = new Set(["equation", "figure", "table", "footnote"]);
-const RENDER_OWNED = new Set([...SECTIONS, "equation", "figure", "table", "footnote", "enumi", "enumii", "enumiii", "enumiv", "page"]);
+const STEP_FOLLOWED = new Set(["equation", "figure", "table", "footnote", "mpfootnote"]);
+const RENDER_OWNED = new Set([...SECTIONS, "equation", "figure", "table", "footnote", "mpfootnote", "enumi", "enumii", "enumiii", "enumiv", "page"]);
 export class Machine extends CoreMachine {
   constructor(opts) {
     super(Object.assign({}, opts, { known: ALL_KNOWN }));
@@ -563,6 +563,7 @@ export class Machine extends CoreMachine {
 
   installDemoPrimitives() {
     const P = this;
+    this.newCounter("mpfootnote", null);
     // (\<return> and \<tab>, \^^M and \^^I: control spaces, as plain TeX and LaTeX define them, so \ifdefined and \let see them)
     for (const c of ["\r", "\t"]) this.defineMacro(c, meaning("macro", { pre: [], delims: [], body: [this.csTok(" ")], long: false, prot: false }), true);
     const core = (nm) => this.A.get("m:" + nm).fn;
@@ -582,6 +583,8 @@ export class Machine extends CoreMachine {
       else this.mark({ k: "be", env, user: this.getS("m:" + env) !== undefined });
       this.pushArg(env);
       coreBegin.call(this, t);
+      // (a minipage numbers its own notes from 1, by mpfootnote, set globally: the one around it goes on from the last)
+      if (env === "minipage") { this.setS("sb:mpfn", "mpfootnote"); this.regSet(this.counterReg("mpfootnote"), 0, true); }
       if (env === "document") { this.setS("sb:indoc", 1, true); const h = this.getS("m:sb@bdhook"); if (h) this.pushList(h.body); }
     });
     // \AtBeginDocument: its tokens kept, globally, in \sb@bdhook (LaTeX's \@begindocumenthook) and read at \begin{document}
@@ -677,7 +680,7 @@ export class Machine extends CoreMachine {
       const def = (c, body) => this.setS("m:the" + c, meaning("macro", { pre: [], delims: [], body: this.tokenizeString(body), long: false, prot: false }), true);
       const book = depthOf(cls) < 3, lv = ["chapter", "section", "subsection", "subsubsection", "paragraph", "subparagraph"];
       for (let k = book ? 1 : 2; k < lv.length; k++) def(lv[k], "\\the" + lv[k - 1] + ".\\arabic{" + lv[k] + "}");
-      for (let k = book ? 0 : 1; k < lv.length - 1; k++) this.setS("cl:" + lv[k], meaning("data", { data: [lv[k + 1]] }), true);
+      for (let k = book ? 0 : 1; k < lv.length - 1; k++) this.setS("cl:" + lv[k], meaning("data", { data: k ? [lv[k + 1]] : [lv[1], "footnote"] }), true);
       // (each format's meaning as the class leaves it, before any of the document's: a group's end that gives this back is
       //  LaTeX's default for the level (markFormat, endGroup), whatever the document assigned earlier, \def or \let)
       const none = meaning("data", { data: "none" });
@@ -888,12 +891,33 @@ export class Machine extends CoreMachine {
       this.mark({ k: "sageunsup", name: nm });
     });
     void PMARK;
+    // (a note's [n] as a number: \footnotemark[\value{footnote}], \footnotetext[\m]; what isn't one as written)
+    const INT = /^\s*[+-]?\d+\s*$/, noteNum = (m, o) => {
+      if (!o) return "";
+      // (\value or \arabic of a counter whose value is known here, \thefootnote too: not one the renderer numbers, but for
+      //  the notes' own; [{3}] is 3)
+      const s = m.toks2str(o), t0 = s.replace(/\\the((?:mp)?footnote)(?![A-Za-z@]) */g, "\\value{$1}").replace(/\\(?:value|arabic) *\{([^{}]*)\}/g, (x, c) => { c = c.trim(); const r = m.counterReg(c); return r < 0 || (m.rendererCounts(c) && !/^(mp)?footnote$/.test(c)) ? x : String(m.regGet(r)); }).replace(/^\{(.*)\}$/, "$1");
+      if (INT.test(t0) || !o.some(isCs)) return t0;
+      const end = m.csTok("relax"); m.pushList((t0 === s ? o : m.tokenizeString(t0)).concat(end));
+      const v = m.scanInt(); let t = m.nextRaw(); if (t === end) return String(v);
+      while (t !== null && t !== end) t = m.nextRaw();
+      return s;
+    };
     // sectioning, captions and footnotes: the title/text is expanded as body text between two markers
     for (const [nm, ctr] of [["part", "part"], ["chapter", "chapter"], ["section", "section"], ["subsection", "subsection"], ["subsubsection", "subsubsection"],
-      ["paragraph", "paragraph"], ["subparagraph", null], ["caption", null], ["footnote", "footnote"], ["footnotetext", null], ["thanks", null]]) {
+      ["paragraph", "paragraph"], ["subparagraph", null], ["caption", null], ["footnote", null], ["footnotetext", null], ["thanks", null]]) {
       P.prim(nm, function () {
-        const s = this.skipSpacesRaw(); const star = s === mkChar(CAT.OTHER, 42); if (!star && s !== null) this.back(s);
+        // (\footnotetext has no starred form: a "*" is its text, as LaTeX reads it)
+        const text = nm === "footnotetext", note = text || nm === "footnote";
+        const s = text ? null : this.skipSpacesRaw(); const star = s === mkChar(CAT.OTHER, 42); if (!star && s !== null) this.back(s);
         const o = this.readOptRaw(), arg = this.readArgShortRaw();
+        if (note) {
+          const n = noteNum(this, o);
+          if (!text && !INT.test(n)) this.stepCounterRef(this.getS("sb:mpfn") ?? nm);
+          this.mark({ k: "sec", cmd: nm, star, short: n });
+          // (its text a group, as LaTeX's: a definition in it ends with it)
+          this.beginGroup("sbnote"); this.pushList(arg.concat([this.csTok("sb@eon")])); return;
+        }
         // (book's \frontmatter and \backmatter: a chapter there unnumbered, its counter not stepped (\thechapter and
         //  \ref follow), still in the contents)
         const nonum = nm === "chapter" && !star && (this.getS("sb:matter") ?? "main") !== "main";
@@ -907,6 +931,13 @@ export class Machine extends CoreMachine {
       });
     }
     P.prim("sb@eot", function () { this.mark({ k: "eot" }); });
+    P.prim("sb@eon", function () { this.endGroup("sbnote"); this.mark({ k: "eot" }); });
+    // (\footnotemark: the footnote counter stepped, in a minipage too, or its [n], a number, for the renderer to print)
+    P.prim("footnotemark", function () {
+      const o = this.readOptRaw(), n = noteNum(this, o);
+      if (!o) this.stepCounterRef("footnote");
+      this.emit(this.csTok("footnotemark")); if (o) this.pushList([mkChar(CAT.OTHER, 91), ...(INT.test(n) ? this.str2toks(n) : o), mkChar(CAT.OTHER, 93)]);
+    });
     // (book's matter switches, \sb@frontmatter...: \frontmatter and the others defined as them by the book class only
     //  (documentclass), so a document's own \frontmatter elsewhere is its own; amsbook, memoir and scrbook number their
     //  matter their own ways: as before)

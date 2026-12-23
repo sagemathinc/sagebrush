@@ -37,7 +37,7 @@ the PDF (see [Differences from pdflatex's output](#differences-from-pdflatexs-ou
 | Your own macros | `\newcommand`, `\renewcommand`, `\def`, `\newenvironment`, counters, conditionals | expanded as TeX does, with bounds on work, so a runaway macro stops |
 | Several files | `\input`, `\include`, a `.sty` file beside the `.tex` | found from the document's folder as TeX finds them, `../` included, never above the workspace's top folder |
 | Structure | `\part` to `\subparagraph`, `\maketitle`, `\tableofcontents`, `abstract`, `\appendix` | |
-| Text | `\textbf`, `\textit`, `\emph`, `\texttt`, `\textsc`, `\underline`, sizes, `\footnote` (also `[n]`), `\marginpar`, `\verb`, `verbatim` | |
+| Text | `\textbf`, `\textit`, `\emph`, `\texttt`, `\textsc`, `\underline`, sizes, `\footnote` (also `[n]`), `\footnotemark`, `\footnotetext`, `\marginpar`, `\verb`, `verbatim` | |
 | Lists | `itemize`, `enumerate`, `description` | enumitem's label=, ref= and start= options are followed (with \arabic\*, \alph\*, \roman\* and their capitals), and its spacing options are read and not drawn |
 | Mathematics | `$…$`, `\[…\]`, `equation`, `align`, `gather`, `multline`, `split`, `aligned`, `cases`, matrices, `alignat`, `flalign`; in math `\tag`, `\intertext`, `\text`, `\boxed`, `\cancel`; `\DeclareMathOperator` | typeset by KaTeX |
 | Theorems | `\newtheorem`, `\theoremstyle`, `proof` | |
@@ -61,7 +61,7 @@ each one with its line.
 
 | what | what you see instead |
 |---|---|
-| `\multirow`, `\addlinespace`, `\footnotetext`, `\rotatebox`, `\resizebox`, `\scalebox`, `\reflectbox`, `\mintinline` | a grey chip, then the argument as text |
+| `\multirow`, `\addlinespace`, `\rotatebox`, `\resizebox`, `\scalebox`, `\reflectbox`, `\mintinline` | a grey chip, then the argument as text |
 | siunitx: `\SI`, `\si`, `\num`, `\qty`, `\unit`, `\ang` | a grey chip, then the number or unit as written |
 | biblatex: `\autocite`, `\textcite`, `\parencite`, `\footcite`; natbib: `\citeauthor`, `\citeyear` | a grey chip, then the key as text |
 | babel and csquotes: `\selectlanguage`, `\foreignlanguage`, `otherlanguage`, `\enquote` | a grey chip or a plain box; the text itself is shown |
