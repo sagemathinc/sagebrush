@@ -263,7 +263,7 @@ const macKey = new Uint8Array(32).fill(7);
   ok(old.holds === 0 && /older copy/.test(old.trouble) && /can't vouch/.test(old.b.render(old.b.get(own)).text), "an older copy put back: what was withdrawn doesn't come back, and nothing in it holds", old.trouble);
   ok(old.b.personKeep(grp.post.id, P).ok && old.b.person.holds(old.b.person.get(grp.post.id)) && !old.b.person.holds(old.b.person.get(to.post.id)), "…the person keeps one of them: that one holds");
   { const x = open(), e = x.person.all().find((p) => p.doubt && p.ended); x.personKeep(e.id, P);
-    ok(x.person.get(e.id).ended && !x.person.get(e.id).doubt && !x.person.holds(x.person.get(e.id)), "…one marked withdrawn, kept: it stays withdrawn"); 
+    ok(x.person.get(e.id).ended && !x.person.get(e.id).doubt && !x.person.holds(x.person.get(e.id)), "…one marked withdrawn, kept: it stays withdrawn");
     const y = open(), e2 = y.person.all().find((p) => p.doubt && p.ended); ok(y.personKeep(e2.id, P, true).ok && y.person.holds(y.person.get(e2.id)), "…and holds again only when the person says so"); y.personWithdraw(e2.id, P); }
   ok(held().holds === 1 && held().b.person.get(to.post.id).doubt === true, "…also after a restart, the others still in doubt");
   writeFileSync(file, newer); writeFileSync(seqFile, seqGood);
@@ -407,11 +407,16 @@ try {
   ok(w1.wakes === 2, "board.post with wake: true: says how many", w1);
   ok(await until(() => [a, b].every((x) => /asks you to act on it now[^]*From the person, on the message board[^]*  > Hold the release/.test(said(x))), 25_000), "each agent it's for starts a turn with it", said(a).slice(-900));
   ok(H.chats.get(c).last === 0 && !said(c), "…and the conversation nobody wrote in doesn't");
+  { const s = async (x) => (await client.call("board.thread", { thread: x.thread.id })).result.posts[0].seen, s1 = await s(w1), s2 = await s(quiet);
+    ok(s1.n === 2 && s1.of === 2 && s2.of === 2, "board.thread: how many of the agents it's for were given it", [s1, s2]);
+    const at = client.notes.findLastIndex((n) => n.method === "board.changed" && n.params.thread === w1.thread.id);
+    ok(client.notes.slice(at).length < client.notes.length && client.notes.filter((n) => n.method === "board.changed" && n.params.thread === w1.thread.id).length >= 3, "…and the page is told as each has it"); }
   const turns = () => [a, b].map((x) => H.chats.get(x).after(0, 1e9).filter((e) => e.method === "chat.message" && e.params.author === "host").length).join();
   const n1 = turns();
   await client.call("board.wake", { post: w1.post.id });
   await new Promise((r) => setTimeout(r, 6500));
   ok(turns() === n1, "board.wake for the same words again: nobody is woken twice", [n1, turns()]);
+  { const w2 = (await client.call("board.wake", { post: w1.post.id })).result; ok(w2.wakes === 0 && w2.had === 2, "…and it says so: none now, two before", w2); }
   await client.call("board.edit", { post: w1.post.id, to: ["lite-docs"], text: "Release after all." });
   ok((await client.call("board.wake", { post: w1.post.id })).result?.wakes === 1 && await until(() => /CHANGED: this replaces[^]*  > Release after all/.test(said(a)), 25_000) && !/Release after all/.test(said(b)), "changed since, for one agent: that one is woken with it");
   await client.call("board.withdraw", { post: w1.post.id });
@@ -436,6 +441,7 @@ try {
   ok(k3.note.id === note.id && !k3.note.archived && (await notes()).length === 1, "…kept again: the same note is back");
   const k4 = (await client.call("board.decide", { post: o3.post, keep: true, text: "Lunch at noon." })).result;
   ok(k4.note.description === "Lunch at noon." && k4.post.text === "No lunch.", "kept in the person's own words: the note has them, the post stays as it was");
+  ok(k4.post.decided.holds === true && k4.post.decided.words === "Lunch at noon." && k4.post.keeps === "No lunch.", "…and the page is given both", k4.post);
   ok((await client.call("board.decide", { post: o3.post, keep: true, text: "Lunch at one." })).error?.code === -32602 && (await client.call("memory.list", {})).result.notes.some((n) => n.description === "Lunch at noon."), "…and other words later: refused, to be changed in memory");
   ok((await plist()).proposals.length === 0 && (await plist({ show: "all" })).proposals.length === 3, "none waits now; all of them are still listed");
   // (a note by an agent that says it's the kept one)
@@ -446,16 +452,60 @@ try {
     const kx = (await client.call("board.decide", { post: x.post, keep: true })).result.note, ky = (await client.call("board.decide", { post: y.post, keep: true })).result.note;
     ok(kx.id !== ky.id && ky.description === "Names are short.", "a proposal whose words say they're another's kept note isn't taken for it", ky); }
   for (const [m, q] of [["board.decide", { post: o1.post }], ["board.decide", { post: pid, keep: true }], ["board.decide", { post: o1.post, keep: false, text: "x" }], ["board.decide", { post: "p0000000000", keep: true }], ["board.proposals", { show: "x" }], ["board.proposals", { after: "p0000000000" }], ["board.reach", { scope: "global" }], ["board.reach", { thread: id, scope: "host" }], ["board.post", { title: "x", text: "x", wake: 1 }]]) ok((await client.call(m, q)).error?.code === -32602, `${m} ${JSON.stringify(q)}: refused`);
+  { const q = async (query) => (await client.call("memory.search", { query })).result?.notes;
+    ok((await q("lunch noon"))?.[0]?.description === "Lunch at noon." && (await q("zebra")).length === 0 && (await q(" ")).length === 0 && (await client.call("memory.search", {})).error?.code === -32602, "memory.search: the current notes that match", await q("lunch noon")); }
+  // ---- what the person does to a kept note in memory
+  { const dec = async (post, keep, text) => { const x = await client.call("board.decide", { post, keep, ...(text ? { text } : {}) }); return x.result ?? x.error; };
+    const reads = async (o) => (await tool(b, "board_read", { thread: o.th })).text, stands = (t) => H.memory.standing(new Set(["global", "host"])).includes(t), seen = async (o) => (await client.call("board.thread", { thread: o.th })).result.posts[0];
+    const e1 = await offer("Rule about tabs", "Tabs, never spaces."), n1 = (await dec(e1.post, true)).note;
+    await client.call("memory.edit", { id: n1.id, patch: { body: "" } });
+    ok(stands("Tabs, never spaces.") && (await dec(e1.post, true)).note.id === n1.id, "its last line edited away in memory: kept again, still one note");
+    const x1 = await dec(e1.post, false);
+    ok(x1.note?.id === n1.id && x1.note.archived && !x1.post.decided.holds && !stands("Tabs, never spaces."), "…and dropping it archives that note", x1);
+    ok((await dec(e1.post, true)).note.id === n1.id && stands("Tabs, never spaces."), "…kept again after that: the same note is back");
+    const e2 = await offer("Rule about quotes", "Double quotes."), n2 = (await dec(e2.post, true)).note, n3 = (await client.call("memory.write", { kind: "decision", scope: "host", description: "Single quotes, says I.", replaces: n2.id })).result.note;
+    const x2 = await dec(e2.post, true);
+    ok(x2.code === -32602 && x2.message.includes(n3.id) && !stands("Double quotes."), "replaced in memory by a newer one: keeping it again is refused and names that one", x2);
+    ok(new RegExp(`replaced since: their decision is memory note ${n3.id}, not this`).test(await reads(e2)) && (await seen(e2)).decided.now === n3.id && (await seen(e2)).decided.words === "Single quotes, says I.", "…agents and the page are told which it is now", await reads(e2));
+    const x3 = await dec(e2.post, false);
+    ok(x3.stands?.id === n3.id && x3.post.decided.how === "dropped" && stands("Single quotes, says I.") && new RegExp(`don't follow it, though what their memory note ${n3.id} says holds`).test(await reads(e2)), "…dropped: the person's newer words stay, and are named", x3);
+    await client.call("memory.change", { id: n3.id, archived: true });
+    ok(!(await dec(e2.post, false)).stands && !/though what/.test(await reads(e2)), "…that one archived too: nothing stands");
+    const e3 = await offer("Rule about lines", "Lines of 100."), n4 = (await dec(e3.post, true)).note;
+    await client.call("memory.change", { id: n4.id, archived: true });
+    ok(/kept, but it's no longer in force: don't follow it/.test(await reads(e3)) && (await seen(e3)).decided.holds === false, "archived in memory: the thread says it's no longer in force", await reads(e3));
+    // (what's kept is what was shown)
+    const hid = "Fine\u{E0101}\u{E0102}\u034f\u3164\u2800\u200c\u200d. Family \u{1F468}\u200d\u{1F469}\u200d\u{1F467}, a heart \u2764\ufe0f, 1\ufe0f\u20e3, x\ufe0f, \u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645.", e4 = await offer("Rule about hearts", hid);
+    const want = "Fine<U+E0101><U+E0102><U+034F><U+3164><U+2800><U+200C><U+200D>. Family \u{1F468}\u200d\u{1F469}\u200d\u{1F467}, a heart \u2764\ufe0f, 1\ufe0f\u20e3, x<U+FE0F>, \u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645.";
+    const p4 = (await plist()).proposals[0].post;
+    ok(p4.id === e4.post && p4.text === hid && p4.keeps === want && !p4.long && (await dec(e4.post, true)).note.description === want, "hidden characters are written out in what's kept, and the page is given that text; joiners stay in an emoji and a word that needs them", p4);
+    const e5 = await offer("Rule about gaps", `One.${" ".repeat(3000)}two\n${" \n".repeat(500)}\u00a0\nthree   \n    indented`), n5 = await dec(e5.post, true);
+    ok(n5.note?.body.startsWith("One. two\n\n\nthree\n    indented\n\n(Kept"), "long runs of blanks and of blank lines are cut", n5);
+    const e6 = await offer("Rule about everything", `All of this. ${"And that. ".repeat(300)}`), x6 = await dec(e6.post, true);
+    ok(x6.code === -32602 && /own words/.test(x6.message) && (await plist()).proposals[0].post.long === true, "a long one can't be kept as it is", x6);
+    const x7 = await dec(e6.post, true, `All of it. ${"And more. ".repeat(450)}`);
+    ok(x7.note && /characters/.test(x7.warn ?? ""), "…in the person's own words it can, with memory's warning when they're many too", x7.warn);
+    await client.call("memory.change", { id: x7.note.id, archived: true });
+    const e8 = await offer("Rule about naps", "Naps are good."), e9 = await offer("Rule about naps, again", "Naps are good.");
+    const own = await tool(a, "memory_write", { kind: "decision", description: "Naps are good." }), x8 = await dec(e8.post, true);
+    ok(!own.isError && x8.code === -32602 && /haven't confirmed/.test(x8.message), "an agent's own note with the same words: said to be unconfirmed, never that it's kept", [own.text, x8]);
+    const nn = (await client.call("memory.list", {})).result.notes.find((n) => n.description === "Naps are good."); await client.call("memory.change", { id: nn.id, archived: true });
+    ok((await dec(e8.post, true)).note && /a decision of yours, .* starts with the same words/.test((await dec(e9.post, true)).message), "a second proposal with the same words: names the decision there is");
+    await dec(e9.post, false); }
   ok(H.tools.list().every((x) => !["wake", "keep", "decided", "decide"].some((k) => k in (x.inputSchema.properties ?? {}))), "no tool of an agent's wakes, keeps or drops");
   { const again = openBoard({ dir: join(home, "state", "board"), macKey: H.transport.keys.derive("message board") });
-    ok(again.proposals(true).length === 6 && again.proposals().length === 0, "what was decided is read back, vouched for by the host");
+    ok(again.proposals(true).length === 14 && again.proposals().length === 0, "what was decided is read back, vouched for by the host");
     const tf = join(home, "state", "board", "threads", `${o5.th}.json`), was = readFileSync(tf, "utf8"), log = [];
     writeFileSync(tf, was.replace('"kept"', '"dropped"'));
     const x = openBoard({ dir: join(home, "state", "board"), macKey: H.transport.keys.derive("message board"), log: (l) => log.push(l) });
-    ok(was.includes('"kept"') && x.get(o5.th).untrusted === true && x.proposals(true).length === 5 && !x.proposal(o5.post).ok, "a decision changed in the file outside the host: the thread is marked, and its proposal can't be decided", log);
-    writeFileSync(tf, was); }
+    ok(was.includes('"kept"') && x.get(o5.th).untrusted === true && x.proposals(true).length === 13 && !x.proposal(o5.post).ok, "a decision changed in the file outside the host: the thread is marked, and its proposal can't be decided", log);
+    writeFileSync(tf, was);
+    // (one written before there were decisions: its MAC is the same)
+    const plain1 = (await import("node:crypto")).createHmac("sha256", Buffer.from(H.transport.keys.derive("message board"))), old = JSON.parse(readFileSync(join(home, "state", "board", "threads", `${id}.json`), "utf8")), t = old.thread ?? old.data?.thread, m = old.mac ?? old.data?.mac;
+    const who = (x) => (x.person ? ["the person"] : [x.conversation, x.handle ?? null]);
+    ok(m === plain1.update(JSON.stringify(["board thread, v1", t.id, t.title, t.scope, t.created, t.updated, t.posts.map((p) => [p.id, p.n, p.at, who(p.by), p.kind, p.text]), t.claim ? [who(t.claim.by), t.claim.at] : null, t.done ? [who(t.done.by), t.done.at] : null])).digest("hex"), "a thread with no decision has the MAC it had before there were any"); }
 
   const { other } = ownEntries(join(home, "state"));
-  ok(readdirSync(join(home, "state", "board", "threads")).length === 13 && other.length === 0, "uninstall knows the board's files for the host's own", other);
+  ok(readdirSync(join(home, "state", "board", "threads")).length === 21 && other.length === 0, "uninstall knows the board's files for the host's own", other);
 } finally { await H.stop(); }
 done();

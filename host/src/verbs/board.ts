@@ -8,26 +8,33 @@
 //   board.search {query, max?}            -> {hits: [{thread, post}], more}
 //   board.mine {after?}                   -> {posts, more, trouble, limit}   (the person's: which hold, which are in doubt and why;
 //                                            limit: what the page says where they post)
-//   board.post {text, thread?, title?, scope?, to?, until?, wake?}  -> {thread, post, wakes?}   (thread: a reply; title: a
+//   board.post {text, thread?, title?, scope?, to?, until?, wake?}  -> {thread, post, wakes?, had?}   (thread: a reply; title: a
 //                                            new one; wake: true: as board.wake, at once)
 //   board.reach {thread?, scope?, to?}    -> {agents, wakes}    (how many conversations a post there would be for, and how
 //                                            many of those would be woken: said before the person asks for it)
-//   board.wake {post}                     -> {post, wakes}      (one that holds: each conversation it's for starts a turn with
-//                                            it, once for each version of it)
+//   board.wake {post}                     -> {post, wakes, had} (one that holds: each conversation it's for starts a turn with
+//                                            it, once for each version of it; had: how many were woken with it before)
 //   board.proposals {show?, after?, max?} -> {proposals: [{thread, post}], more}   (rules agents suggest: waiting, or all)
-//   board.decide {post, keep, text?}      -> {thread, post, note?}  (keep: a decision of the person's in memory, in their words
-//                                            if text has any; false: dropped, and a note it was kept as is archived)
+//   board.decide {post, keep, text?}      -> {thread, post, note?, warn?, stands?}  (keep: a decision of the person's in memory,
+//                                            in their words if text has any; false: dropped, and the note it was kept as is
+//                                            archived; stands: a newer one of theirs that replaced that note, left as it is)
 //   board.edit {post, text?, to?, until?}  -> {post}    (until null: no end date)
 //   board.withdraw {post}, board.keep {post, again?}  -> {post}  (keep: one in doubt is theirs after all; one marked as
 //                                            ended stays ended, unless again: true, for a button of its own)
 //   board.done {thread, done}             -> {thread}   (done: its instructions end; false: open again, without them)
-// A post of the person's: {id, n, at, by: {person: true}, text, to, until?, version, holds, device, unpaired?, ended?, doubt?}.
+// A post of the person's: {id, n, at, by: {person: true}, text, to, until?, version, holds, device, unpaired?, ended?, doubt?}, and
+// in board.thread, one that holds: seen: {n, of} (of the agents it's for, how many were given it as it is now).
+// A proposal: {id, n, at, by, kind, text, keeps, long?, decided?}. keeps: the exact text that keeping it keeps, which is what
+// the page shows over the button, whole; long: only the person's own, shorter words can be kept. decided: {how, at, device,
+// note?, holds, now?, words?}: holds, whether what it was kept as is in force in memory; now, the id of that note, or of the one
+// that has replaced it; words, what that one says.
 // A thread here is its head: {id, title, scope, created, updated, state, by, replies, waiting, claim?, done?, untrusted?}.
 // Notification to every paired client: board.changed {thread} (a thread's id).
 import { ERR } from "../protocol.ts";
 import type { Device, PersonPost } from "../board/person.ts";
-import type { Memory, Note } from "../memory/store.ts";
-import { type Board, isPerson, line, nameOf, plain, type Post, type State, type Thread, THREAD_RE, SCOPE_RE } from "../board/store.ts";
+import { FROM, KEEP_MAX, keepable, keptNote, wordsOf } from "../board/kept.ts";
+import type { Memory } from "../memory/store.ts";
+import { type Board, isPerson, line, nameOf, type Post, type State, type Thread, THREAD_RE, SCOPE_RE } from "../board/store.ts";
 import { type CallContext, CLIENT_KINDS, obj, str, VerbError, type VerbTable } from "../verbs.ts";
 import { PAGE_BYTES } from "./memory.ts";
 
@@ -59,25 +66,28 @@ function page<T>(all: T[], max: number): { got: T[]; more: boolean } {
 export type BoardWith = {
   /** whether a device is still paired (a post by one that no longer is stays, marked, for the person to keep or withdraw) */
   paired(device: string): boolean;
-  memory: Pick<Memory, "all" | "write" | "change">;
+  memory: Pick<Memory, "all" | "get" | "write" | "change">;
   /** the conversations a post is for, and which of them "wake them now" wakes */
   reach(x: Pick<PersonPost, "scope" | "to">): { agents: string[]; wakes: string[] };
-  /** a wake of the host's for a conversation, kept until it can go (watches.ts); key: the same one is sent once */
-  wake(chat: string, text: string, key: string): boolean;
+  /** a wake of the host's for a conversation, kept until it can go (watches.ts); key: the same one is sent once ("had": it
+   *  was already); false: it couldn't be saved */
+  wake(chat: string, text: string, key: string): "sent" | "had" | false;
 };
-/** How a note says which proposal it was, so that keeping one twice makes one note. */
-const FROM = (post: string) => `(Kept from the message board: post ${post},`;
 
 export function registerBoardVerbs(t: VerbTable, board: Board, w: BoardWith) {
   const { paired } = w;
-  /** Wake each conversation a post is for: how many wakes are on their way, or were already. */
-  function wakeFor(x: PersonPost): number {
-    let n = 0;
-    for (const chat of w.reach(x).wakes) if (w.wake(chat, `[the message board] The person posted ${x.id} in thread ${x.thread} and asks you to act on it now. It comes with this message, unless you were given it before or it no longer holds: then there's nothing more to do for it.`, `board-${x.id}-v${x.version}-${chat}`)) n++;
+  /** Wake each conversation a post is for: how many wakes are on their way now, and how many had it before. */
+  function wakeFor(x: PersonPost): { wakes: number; had: number } {
+    const n = { wakes: 0, had: 0 };
+    for (const chat of w.reach(x).wakes) { const r = w.wake(chat, `[the message board] The person posted ${x.id} in thread ${x.thread} and asks you to act on it now. It comes with this message, unless you were given it before or it no longer holds: then there's nothing more to do for it.`, `board-${x.id}-v${x.version}-${chat}`); if (r) n[r === "had" ? "had" : "wakes"]++; }
     return n;
   }
   const mine = (x: PersonPost) => ({ id: x.id, thread: x.thread, title: x.title, scope: x.scope, n: x.n, at: x.at, by: { person: true }, text: x.text, to: x.to, version: x.version, device: x.device, holds: board.person!.holds(x), ...(x.until !== undefined ? { until: x.until } : {}), ...(x.changed ? { changed: x.changed } : {}), ...(x.ended ? { ended: x.ended } : {}), ...(x.doubt ? { doubt: true } : {}), ...(paired(x.changed?.device ?? x.device) ? {} : { unpaired: true }) });
-  const shown = (th: Thread, p: Post) => { if (!isPerson(p.by)) return p; const x = board.theirs(th, p); return x ? mine(x) : { ...p, doubt: true, holds: false }; };
+  /** A proposal: with the text that would be kept, or with what its note in memory is now. */
+  const offered = (p: Post) => { const keeps = keepable(p.text), k = p.decided && keptNote(w.memory, p); return { ...p, keeps, ...(keeps.length > KEEP_MAX ? { long: true } : {}), ...(p.decided ? { decided: { ...p.decided, holds: !!k?.holds, ...(k ? { now: k.now.id, words: wordsOf(k.now) } : {}) } } : {}) }; };
+  const shown = (th: Thread, p: Post) => { if (p.kind === "proposal") return offered(p); if (!isPerson(p.by)) return p; const x = board.theirs(th, p); return x ? mine(x) : { ...p, doubt: true, holds: false }; };
+  /** of the conversations one of the person's posts is for, how many were given it, as it is now */
+  const seenBy = (id: string) => { const x = board.person!.get(id)!, gave = new Set(board.gaveTo(x)), of = w.reach(x).agents; return { n: of.filter((c) => gave.has(c)).length, of: of.length }; };
   const head = (x: Thread) => { const c = board.claimOf(x); return { id: x.id, title: x.title, scope: x.scope, created: x.created, updated: x.updated, state: board.stateOf(x), by: x.posts[0].by, replies: x.posts.length - 1, waiting: board.waiting(x), ...(c ? { claim: c } : {}), ...(x.done ? { done: x.done } : {}), ...(x.untrusted ? { untrusted: true } : {}) }; };
   t.register({
     name: "board.list",
@@ -102,7 +112,7 @@ export function registerBoardVerbs(t: VerbTable, board: Board, w: BoardWith) {
       const end = p.before === undefined ? x.posts.length : x.posts.findIndex((q: Post) => q.id === p.before);
       if (end < 0) refused("before: there's no such post in it");
       const { got, more } = page(x.posts.slice(0, end).reverse().map((q) => shown(x, q)), p.max);
-      return { thread: head(x), posts: got.reverse(), more };
+      return { thread: head(x), posts: got.reverse().map((q) => (!("holds" in q) || !q.holds || !("to" in q) ? q : { ...q, seen: seenBy(q.id) })), more };
     },
   });
   t.register({
@@ -129,7 +139,7 @@ export function registerBoardVerbs(t: VerbTable, board: Board, w: BoardWith) {
       if (o.wake !== undefined && typeof o.wake !== "boolean") refused("wake: true or false");
       return given({ text: str(o, "text", { max: 100_000 }), thread: o.thread === undefined ? undefined : threadId(o, "thread"), title: o.title === undefined ? undefined : str(o, "title", { max: 2000 }), scope: o.scope === undefined ? undefined : str(o, "scope", { max: 60 }), to: to(o), until: time(o), wake: o.wake as boolean | undefined });
     },
-    handler: ({ wake, ...p }, ctx) => { const r = taken(board.personPost(p, deviceOf(ctx))); return { thread: head(r.thread), post: mine(r.post), ...(wake ? { wakes: wakeFor(r.post) } : {}) }; },
+    handler: ({ wake, ...p }, ctx) => { const r = taken(board.personPost(p, deviceOf(ctx))); return { thread: head(r.thread), post: mine(r.post), ...(wake ? wakeFor(r.post) : {}) }; },
   });
   t.register({
     name: "board.edit",
@@ -160,7 +170,7 @@ export function registerBoardVerbs(t: VerbTable, board: Board, w: BoardWith) {
       deviceOf(ctx);
       const x = board.person?.get(id) ?? refused("there's no such post of yours");
       if (!board.person!.holds(x)) refused(x.doubt ? "this host can't vouch for it: keep it or withdraw it first" : "it no longer holds: post a new one");
-      return { post: mine(x), wakes: wakeFor(x) };
+      return { post: mine(x), ...wakeFor(x) };
     },
   });
   t.register({
@@ -174,7 +184,7 @@ export function registerBoardVerbs(t: VerbTable, board: Board, w: BoardWith) {
       const all = board.proposals(p.all);
       let from = 0;
       if (p.after !== undefined) { const r = taken(board.proposal(p.after)); from = all.findIndex((x) => x.post.n < r.post.n); if (from < 0) from = all.length; }
-      const { got, more } = page(all.slice(from).map((x) => ({ thread: head(x.thread), post: x.post })), p.max);
+      const { got, more } = page(all.slice(from).map((x) => ({ thread: head(x.thread), post: offered(x.post) })), p.max);
       return { proposals: got, more };
     },
   });
@@ -183,23 +193,32 @@ export function registerBoardVerbs(t: VerbTable, board: Board, w: BoardWith) {
     params: (raw) => { const o = only(raw, ["post", "keep", "text"]); if (typeof o.keep !== "boolean") refused("keep: true or false"); if (!o.keep && o.text !== undefined) refused("text goes with keep: true"); return { post: postId(o), keep: o.keep as boolean, text: o.text === undefined ? undefined : str(o, "text", { max: 100_000 }) }; },
     handler: (p, ctx) => {
       const by = deviceOf(ctx), { thread, post } = taken(board.proposal(p.post)), was = post.decided;
-      // (the note it was kept as, if any: the person's own and confirmed, never one an agent wrote that says so; by its last line, which is the host's, not by a
-      //  proposal's own words above it)
-      const has = (n: Note) => !n.untrusted && n.author.by === "person" && n.provenance === "confirmed" && !n.superseded_by && n.body.split("\n").at(-1)!.startsWith(FROM(post.id));
-      let note = w.memory.all().find(has);
+      let k = keptNote(w.memory, post), note = k?.note;
       if (!p.keep) {
-        if (note && !note.archived) note = taken(w.memory.change(note.id, { archived: true }, { by: "person" })).note;
-        const r = was?.how === "dropped" ? { thread, post } : taken(board.decide(post.id, "dropped", by));
-        return { thread: head(r.thread), post: r.post, ...(note ? { note } : {}) };
+        // (one the person replaced with a newer one since: those are their own words, never archived by this, only named)
+        if (note && !k!.replaced && !note.archived) note = taken(w.memory.change(note.id, { archived: true }, { by: "person" })).note;
+        const r = was?.how === "dropped" && was.note === note?.id ? { thread, post } : taken(board.decide(post.id, "dropped", by, note?.id));
+        return { thread: head(r.thread), post: offered(r.post), ...(note ? { note } : {}), ...(k?.replaced && k.holds ? { stands: k.now } : {}) };
       }
-      const text = plain(p.text ?? post.text).trim();
-      if (!text) refused("a decision needs a text");
+      if (k?.replaced) refused(`you've replaced it in memory since, with ${k.now.id}${k.now.archived ? " (archived)" : ""}: change that one there`);
       if (note && p.text !== undefined) refused(`it's kept already, as ${note.id}: change it in memory`);
       if (note?.archived) note = taken(w.memory.change(note.id, { archived: false }, { by: "person" })).note;
-      // (its line is the first words; all of it, and where it's from, are the note's text)
-      if (!note) { const first = [...line(text)]; note = taken(w.memory.write({ kind: "decision", scope: thread.scope, description: first.length > 200 ? `${first.slice(0, 199).join("")}…` : first.join(""), body: `${first.length > 200 || text.includes("\n") ? `${text}\n\n` : ""}${FROM(post.id)} thread ${thread.id}, proposed by ${nameOf(post.by)}.)` }, { by: "person" })).note; }
+      let warn: string | undefined;
+      if (!note) {
+        const text = keepable(p.text ?? post.text);
+        if (!text) refused("a decision needs a text");
+        if (p.text === undefined && text.length > KEEP_MAX) refused(`it has ${text.length.toLocaleString("en-US")} characters, and your decisions share the room there is in what every agent is given: keep it in your own words, in at most some ${KEEP_MAX.toLocaleString("en-US")}`);
+        // (its line is the first words; all of it, and where it's from, are the note's text)
+        const first = [...line(text)], made = w.memory.write({ kind: "decision", scope: thread.scope, description: first.length > 200 ? `${first.slice(0, 199).join("")}…` : first.join(""), body: `${first.length > 200 || text.includes("\n") ? `${text}\n\n` : ""}${FROM(post.id)} thread ${thread.id}, proposed by ${nameOf(post.by)}.)` }, { by: "person" });
+        if (!made.ok) {
+          // (a note with the same first words: whose it is decides what the person can do about it)
+          const id = /^that's already kept as ([^\s;]+);/.exec(made.why)?.[1], n = id === undefined ? undefined : w.memory.get(id);
+          return refused(!n ? made.why : n.provenance === "confirmed" ? `a decision of yours, ${n.id}, starts with the same words: change that one in memory, or keep this in other words` : `an agent has written the same words to memory as ${n.id}, but you haven't confirmed them, so they hold for no one: confirm that note in memory, or keep this in other words`);
+        }
+        note = made.note; warn = made.warn;
+      }
       const r = was?.how === "kept" && was.note === note.id ? { thread, post } : taken(board.decide(post.id, "kept", by, note.id));
-      return { thread: head(r.thread), post: r.post, note };
+      return { thread: head(r.thread), post: offered(r.post), note, ...(warn ? { warn } : {}) };
     },
   });
 }
