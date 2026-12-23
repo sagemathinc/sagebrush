@@ -14,6 +14,11 @@
   "owner": "number fields",
   "reason": "factor() of an element of a number field where a rational prime splits or ramifies, or of an irrational element; not available yet"
  },
+ "lib/_sage_nf_more.py :: _choose_root :: except (TypeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "an embedding= expression that isn't exactly algebraic is read as a complex number; only the nearest root is chosen from it, so no value is lost"
+ },
  "lib/_sage_nf_more.py :: _embedded_eq :: raise NotImplementedError(\"comparing elements of %r and %r is not available in sagebrush yet\" % (x._K, y._K)) #0": {
   "class": "coverage",
   "owner": "number fields",
