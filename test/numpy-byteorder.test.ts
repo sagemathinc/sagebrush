@@ -1,29 +1,121 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 
-// Byte order: Sagebrush's arrays are native (little-endian). An explicit big-endian order on a multi-byte type ('>')
-// is refused where an array would claim it, never silently read as native (whose tobytes would then be
-// little-endian where NumPy's are big-endian). np.frombuffer reads big-endian data into a native array: its values
-// are NumPy's, its dtype and tobytes native, a documented deviation (NumPy's result keeps the '>' order). np.load of
-// a big-endian .npy reads through it.
 const py = (code: string) => execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", code], { encoding: "utf8" });
 
-test("an explicit big-endian multi-byte dtype is refused, not read as native", () => {
+test("ndarray, dtype, frombuffer and the array protocols match the pinned NumPy rows", () => {
+  const stem = __dirname + "/../../test/numpy_ndarray_cases";
+  const want = readFileSync(stem + ".out", "utf8").split("\n");
+  const got = py(readFileSync(stem + ".py", "utf8")).split("\n");
+  // The declared deviation (design/python-deviations.md, "A NumPy array never pins its buffer's size"): NumPy refuses to
+  // re-size a buffer while an array of it is alive. The rows file keeps NumPy's answers.
+  const unpinned: Record<string, string> = {
+    "resize": "[1, 2, 3]",
+    "resize view": "[1, 2, 3]",
+    "array resize": "([2, 3, 4], [2, 3])",
+    "array lock": "([], [9, 5, 9, 5], [5, 9, 5])",
+    "bytearray release": "UnboundLocalError \"cannot access local variable 'held' where it is not associated with a value\"",
+    "array release": "UnboundLocalError \"cannot access local variable 'held' where it is not associated with a value\"",
+  };
+  for (const [label, value] of Object.entries(unpinned)) {
+    const i = want.findIndex((row) => row.startsWith(label + " ") && /BufferError|re-size|cannot resize/.test(row));
+    assert.notEqual(i, -1, label);
+    want[i] = label + " " + value;
+  }
+  for (let i = 0; i < Math.max(want.length, got.length); i++) assert.equal(got[i], want[i], `row ${i + 1}`);
+});
+
+// CPython 3.14.10, NumPy 2.5.1. A single swapped input still needs native
+// order, while folding the three dtypes pairwise would give float64.
+test("non-native arrays keep sequence promotion and object comparisons", () => {
   const out = py(`
 import numpy as np
-for f in (lambda: np.array([1, 2], dtype='>i4'), lambda: np.zeros(2, '>f8'), lambda: np.arange(3).astype('>i8'),
-          lambda: np.dtype('>u2'), lambda: np.empty(1, '>c8'), lambda: np.ones(2, dtype='>f4')):
+from decimal import Decimal
+from fractions import Fraction
+a = np.array([1, 2], '>i2')
+f = a.flat
+next(f)
+print((a == Decimal(1)).tolist(), (f < Fraction(3, 2)).tolist())
+print(np.concatenate([a]).dtype.str, np.stack([a]).dtype.str)
+print(np.stack([np.array([1], 'i1'), np.array([2], '>u2'), np.array([3], '>f4')]).dtype.str)
+`);
+  assert.equal(out, "[True, False] [True, False]\n<i2 <i2\n<f4\n");
+});
+
+test("asarray shares live buffers, checks copies and casts wide integers once", () => {
+  const out = py(`
+import numpy as np
+b = bytearray([1, 2])
+v = np.asarray(b, copy=False)
+b[0] = 3
+r = memoryview(b'ab')
+r.release()
+print(v.tolist(), np.asarray(r).shape, np.asarray(r).dtype.str)
+m = memoryview(bytearray(16)).cast('q')
+m[1] = 2**62 + 2**38 + 1
+print(np.asarray(m[::-1], dtype='>f4').tobytes().hex())
+for a, kw in ((b, dict(dtype='>u2')), (np.arange(4).reshape(2, 2), dict(order='F'))):
+    try:
+        np.asarray(a, copy=False, **kw)
+    except ValueError as e:
+        print(type(e).__name__)
+`);
+  assert.equal(out, "[3, 2] () |O\n5e80000100000000\nValueError\nValueError\n");
+});
+
+// Sage 10.10 converts 1/2 to float64 here. Python complex objects cannot be ordered.
+test("ndarray and flat comparisons convert Sage rationals", () => {
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", `
+import numpy as np
+a = np.array([1j, 2j, 1+1j])
+print(a < 1/2)
+print(a.flat < 1/2)
+`], { encoding: "utf8" });
+  assert.equal(out, "[ True  True False]\n[ True  True False]\n");
+});
+
+test("refuse pointer and out-of-bounds interfaces before accessing storage", () => {
+  const out = py(`
+import numpy as np
+class A:
+    def __array__(self, dtype=None, copy=None):
+        raise AssertionError("must not fall back")
+
+for data in ((1234, True), 1234, b'x'):
+    A.__array_interface__ = dict(shape=(2,), typestr='>i2', data=data, version=3)
+    for f in (np.array, np.asarray):
+        try:
+            f(A())
+        except NotImplementedError as e:
+            print(e)
+`);
+  assert.equal(out, "__array_interface__ integer data pointers are not supported\n".repeat(4) +
+    "__array_interface__ outside the supplied buffer is not supported\n".repeat(2));
+});
+
+test("unsupported storage and element representations are named", () => {
+  const out = py(`
+import numpy as np
+class Missing:
+    __array_interface__ = dict(shape=(1,), typestr='<i2', version=3)
+
+for f in (lambda: np.asarray([1], like=object()), lambda: np.asarray(Missing()), lambda: np.ndarray(1, 'u1', bytes(4), -1),
+          lambda: np.frombuffer(b'hello world', dtype='S1', count=5, offset=6),
+          lambda: np.dtype('S2'), lambda: np.array([(1, 2), (3, 4)], dtype=[('a', '<i4'), ('b', '<i4')]),
+          lambda: np.array([(1., 2), (3., 4)], dtype='f4,i4'),
+          lambda: np.array([[1, 2], [3, 4]], dtype=np.object_, ndmax=1),
+          lambda: np.ndarray(2, 'u1', np.arange(4, dtype='i8'))):
     try:
         f()
-        print("accepted")
     except NotImplementedError as e:
         print(e)
 `);
-  assert.equal(out, [">i4", ">f8", ">i8", ">u2", ">c8", ">f4"].map((s) => `non-native byte order dtype '${s}' is not supported yet\n`).join(""));
+  assert.match(out, /^asarray\(like=\) is not supported\n__array_interface__ without a data buffer.*\nnegative buffer offset.*\n.*S1.*\n.*S2.*\nstructured array dtypes.*\nstructured array dtypes.*\n.*ndmax.*\nreinterpreting native int64.*\n$/);
 });
 
-test("np.frombuffer reads big-endian data into a native array: NumPy's values, native dtype and tobytes (a documented deviation)", () => {
+test("the byte-order descriptor and bytes survive frombuffer and load", () => {
   const out = py(`
 import numpy as np, io
 b = bytes.fromhex('0000000100000002fffffffe')
@@ -36,7 +128,7 @@ hdr = hdr + " " * (63 - len(hdr)) + "\\n"
 f = io.BytesIO(b"\\x93NUMPY\\x01\\x00" + bytes([len(hdr), 0]) + hdr.encode() + b)
 print(np.load(f).tolist())
 `);
-  assert.equal(out, "[1, 2, -2] int32 0100000002000000feffffff\n[1.5] [1]\n[1, 2, -2]\n");
+  assert.equal(out, "[1, 2, -2] >i4 0000000100000002fffffffe\n[1.5] [1]\n[1, 2, -2]\n");
 });
 
 // Sagebrush's shapes are doubles: a dimension a double doesn't hold exactly (2**53 + 1, 2**63 - 1) is refused, never
@@ -108,4 +200,46 @@ print(np.zeros(0, 'int8').reshape((0, d, d))[None].strides, np.zeros(0, 'int8').
     "NotImplementedError the dimension 1152921504606846977",
     "(0, 1000000002000000001, 1000000001, 1) (1000000002000000001, 1000000001, 1) 1000000002000000001",
   ].map((s) => s + "\n").join(""));
+});
+
+test("direct array.array buffers follow replacement storage and reject a short buffer", () => {
+  const out = py(`
+import array, numpy as np
+b = array.array('B', [1, 2])
+a = np.ndarray(2, 'u1', b)
+b.extend(array.array('B', range(20)))
+b[1] = 6
+a[0] = 9
+print(b[0], a.tolist())
+del b[1:]
+try:
+    print(a[1])
+except BufferError as e:
+    print(e)
+`);
+  assert.equal(out, "9 [9, 6]\nbuffer has been resized below the size of the array view\n");
+});
+
+// 64-bit integers in a buffer's bytes are read in bulk, not element by element through a proxy: before, about 30 times
+// the native array's time. The bound is loose, for a loaded machine.
+test("a sum of 64-bit integers over a buffer takes a native array's time, and reads later writes", () => {
+  const out = py(`
+import numpy as np, time
+n = 1000000
+b = bytearray(np.ones(n, 'i8').tobytes())
+def best(a):
+    times = []
+    for i in range(7):
+        t = time.perf_counter()
+        assert a.sum() == n
+        times.append(time.perf_counter() - t)
+    return min(times)
+own = best(np.ones(n, 'i8'))
+print(all(best(np.frombuffer(t, 'i8')) < 10 * own for t in (b, bytes(b))))
+a = np.frombuffer(b, 'i8')
+b[0] = 5
+a[1] = -3
+print(a.sum(), b[8:16].hex())
+`);
+  assert.equal(out, "True\n1000000\nfdffffffffffffff\n".replace("\nfd", " fd"));
 });

@@ -1251,12 +1251,14 @@
     }
   },
   "NP251-result-type-004": {
-    "reason": "Structured dtype promotion is silently replaced by float64 (B40 F8).",
+    "reason": "Structured dtypes are refused (NotImplementedError); NumPy raises DTypePromotionError.",
     "observed": {
-      "id": "NP251-result-type-004",
-      "value": {
-        "dtype": "float64"
+      "error": {
+        "class": "NotImplementedError",
+        "message": "structured array dtypes are not supported",
+        "phase": "expression"
       },
+      "id": "NP251-result-type-004",
       "warnings": []
     }
   },
