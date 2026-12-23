@@ -1092,11 +1092,31 @@ def quad_(nargout, fun, *args):
             return [complex(v) for v in y]
         return [float(v.real) if np.iscomplexobj(y) else float(v) for v in y]
 
-    def scale(fs):
-        # (an exact power of two that keeps the weighted sums of fs from overflowing, or from losing digits below the
-        # normal range, before they are multiplied by the width; 1 for values of ordinary size)
-        big = max(max(abs(v.real), abs(v.imag)) for v in fs)
-        return 2.0 ** -8 if big > 2.0 ** 1015 else 2.0 ** 60 if 0 < big < 2.0 ** -960 else 1.0
+    def simpson(w, fs):
+        # (one interval's value and |R - T| for real samples; the plain S for three of them. An exact power of two
+        # keeps the sums from overflowing, or from losing digits below the normal range, before the width multiplies
+        # them)
+        big = max(abs(v) for v in fs)
+        c = 2.0 ** -8 if big > 2.0 ** 1015 else 2.0 ** 60 if 0 < big < 2.0 ** -960 else 1.0
+        if c != 1:
+            fs = [c * v for v in fs]
+        s = w * ((fs[0] + fs[-1] + 4 * fs[len(fs) // 2]) / 6)
+        if len(fs) == 3:
+            return s / c, 0.0
+        t = w * ((fs[0] + fs[4] + 4 * (fs[1] + fs[3]) + 2 * fs[2]) / 12)
+        r = t + (t - s) / 15
+        return r / c, abs(r - t) / c
+
+    def estimate(w, fs):
+        # (the value and |R - T|, the parts of complex samples each by itself)
+        if not any(isinstance(v, complex) for v in fs):
+            return simpson(w, fs)
+        r, d = simpson(w, [complex(v).real for v in fs])
+        ri, di = simpson(w, [complex(v).imag for v in fs])
+        return complex(r, ri), _math.hypot(d, di)
+
+    def isfinite(v):
+        return _math.isfinite(v.real) and _math.isfinite(v.imag)
 
     a, b = ends
     fa, fm, fb = values([a, (a + b) / 2, b])
@@ -1112,6 +1132,7 @@ def quad_(nargout, fun, *args):
     # as the recursion would add them)
     stack = [{"lo": a, "hi": b, "f": (fa, fm, fb), "state": "new"}]
     result = None
+    parts = []
     while stack:
         fr = stack[-1]
         lo, hi = fr["lo"], fr["hi"]
@@ -1121,23 +1142,17 @@ def quad_(nargout, fun, *args):
         if count[0] + 2 > _QUAD_MAX_EVALS:
             # (no evaluations left for this interval's step: its Simpson
             # value from the three it has)
-            c = scale((f0, f2, f4))
-            value = w * ((c * f0 + c * f4 + 4 * (c * f2)) / 6) / c
-            finite = all(_math.isfinite(abs(v)) for v in (f0, f2, f4))
+            value, _ = estimate(w, (f0, f2, f4))
+            finite = all(isfinite(v) for v in (f0, f2, f4))
             met = tiny = False
             full = True
         else:
             f1, f3 = values([lo + w / 4, hi - w / 4])
-            c = scale((f0, f1, f2, f3, f4))
-            g0, g1, g2, g3, g4 = (f0, f1, f2, f3, f4) if c == 1 else [c * v for v in (f0, f1, f2, f3, f4)]
-            simpson = w * ((g0 + g4 + 4 * g2) / 6)
-            halves = w * ((g0 + g4 + 4 * (g1 + g3) + 2 * g2) / 12)
-            value = halves + (halves - simpson) / 15
-            finite = all(_math.isfinite(abs(v)) for v in (f0, f1, f2, f3, f4))
+            value, change = estimate(w, (f0, f1, f2, f3, f4))
+            finite = all(isfinite(v) for v in (f0, f1, f2, f3, f4))
             # (the correction as it was added, so 0 once it is below the
             # last digit of T: with tol = 0 that is where the halving ends)
-            met = abs(value - halves) / c <= tol
-            value = value / c
+            met = change <= tol
             tiny = m <= min(lo, hi) or max(lo, hi) <= m
             # (no evaluations left for its halves' steps: this value)
             full = count[0] + 2 > _QUAD_MAX_EVALS
@@ -1154,6 +1169,7 @@ def quad_(nargout, fun, *args):
             warn("count", "quad: the limit of %d function evaluations was reached; the tolerance may not be met." % _QUAD_MAX_EVALS)
         if trace:
             _m._write("%10d %21.14g %21.14g %21.14g\n" % (count[0], lo, w, value.real))
+        parts.append(value)
         q = value
         stack.pop()
         # (deliver q to the waiting parents)
@@ -1171,6 +1187,10 @@ def quad_(nargout, fun, *args):
         else:
             result = q
     q = result
+    if not isfinite(q) and all(map(isfinite, parts)):
+        # (only a partial sum overflowed: the parts added again, scaled)
+        re, im = (_math.fsum(2.0 ** -16 * v for v in p) * 2.0 ** 16 for p in ([v.real for v in parts], [v.imag for v in parts]))
+        q = complex(re, im) if isinstance(q, complex) else re
     out = _m._canon(np.array([[q]], dtype=np.complex64 if cplx[0] else np.float32)) if single else q
     return out if nargout <= 1 else [out, float(count[0])][:nargout]
 
