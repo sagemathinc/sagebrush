@@ -19,7 +19,7 @@ import math
 
 from . import fmt, mem
 from .eval import NotSupported, RError
-from .values import MATCH_ATTRS, MISSING, NULL, RList, RVector
+from .values import MATCH_ATTRS, MISSING, NULL, RList, RVector, has_class
 
 TYPE = {"integer": "int", "double": "num", "character": "chr", "logical": "logi", "complex": "cplx"}
 SHOWN = {"integer": 10, "double": 10, "logical": 6, "complex": 3}
@@ -181,6 +181,61 @@ def _values(v, nested, scipen, budget=None):
     return _clipped(" ".join(strs)) + (" ..." if k < n else "")
 
 
+def _date_line(v, in_df, depth, width):
+    """A Date vector's line and its names line.  At the top it shows the dates whose widths, a space each, total at
+    most the line's width less 10 (16 with names); inside a list or data frame one more for each 19 columns, of at
+    most 4: 2 from 73 columns at the first level, 3 from 92, 4 from 111, 3 columns later a level (fitted to R 4.5.3
+    over widths 15 to 260, rill-tests/str/); always the first."""
+    from .dates import as_character
+    n = len(v.data)
+    if v.type != "double" or set(v.attrs) - {"names", "class"} or list(v.attrs["class"].data) != ["Date"]:
+        raise NotSupported("str() of a Date of this kind")
+    names = v.attrs.get("names")
+    if not n:
+        if names is not None:
+            raise NotSupported("str() of an empty Date with names")
+        return "'Date' num" + (" " if in_df else "(0) "), []
+    if depth:
+        k = max(1, min(NESTED_STRINGS, (width - 32 - 3 * depth) // 19))
+        shown = as_character(RVector("double", v.data[:k], {"class": v.attrs["class"]})).data
+    else:
+        shown, used = [], 0
+        for s in as_character(RVector("double", v.data[:width], {"class": v.attrs["class"]})).data:
+            used += 3 if s is None else len(s) + 3
+            if shown and used > width - (10 if names is None else 16):
+                break
+            shown.append(s)
+    line = "Date%s, format: %s%s" % ("" if in_df else "[1:%d]" % n, " ".join("NA" if s is None else '"%s"' % s for s in shown),
+                                     " ..." if len(shown) < n else "")
+    if names is None:
+        return line, []
+    return line, [_names_lead(depth) + '(*, "names")=' + _values(RVector("character", names.data), True, 0)]
+
+
+def _dim_line(v, depth, scipen, width):
+    """The line of a matrix, an array or a table, its extents where a vector's length goes, and its dimnames' lines."""
+    if set(v.attrs) - {"dim", "dimnames", "class"} or "class" in v.attrs and list(v.attrs["class"].data) != ["table"]:
+        raise NotSupported("str() of an array with other attributes")
+    dim = v.attrs["dim"].data
+    if 0 in dim or dim == [1] or v.type not in TYPE:
+        raise NotSupported("str() of an array of this shape or kind")
+    size = "[1:%d(1d)] " % dim[0] if len(dim) == 1 else "[%s] " % ", ".join("1" if d == 1 else "1:%d" % d for d in dim)
+    lead = ("'table' " if "class" in v.attrs else "") + TYPE[v.type] + " " + size
+    line = lead + _values(RVector(v.type, v.data), depth > 0, scipen, width - 5 - len(lead))
+    dn = v.attrs.get("dimnames")
+    if dn is None:
+        return line, []
+    tags = list(dn.attrs["names"].data) if dn.attrs and "names" in dn.attrs else [""] * len(dn.data)
+    if None in tags:
+        raise NotSupported("str() of an array whose dimnames' names are missing")
+    wide = max(_name_width(t) for t in tags)
+    after = [_names_lead(depth) + '(*, "dimnames")=List of %d' % len(dn.data)]
+    for t, part in zip(tags, dn.data):
+        text = "NULL" if part is NULL else _vector_line(part, False, 1, scipen, width)[0]
+        after.append("  " + ".. " * depth + "..$ " + t + " " * (wide - _name_width(t)) + ": " + text)
+    return line, after
+
+
 def _names_lead(depth):
     """The lead of a value's names line: at the top " - attr", nested "  ..- attr", "  .. ..- attr", ..."""
     return " - attr" if depth == 0 else "  " + ".. " * (depth - 1) + "..- attr"
@@ -205,6 +260,10 @@ def _vector_line(v, in_df, depth, scipen, width=WIDTH, attribute=False):
         unit, _ = _vector_line(RVector("character", v.attrs["units"].data), False, depth, scipen, attribute=True)
         return "'difftime' num%s %s%s" % (size, text, " ..." if n > 4 else ""), \
             [_names_lead(depth) + '(*, "units")= ' + unit]
+    if v.attrs and "dim" in v.attrs:
+        return _dim_line(v, depth, scipen, width)
+    if v.attrs and has_class(v, "Date"):
+        return _date_line(v, in_df, depth, width)
     matched = bool(v.attrs) and set(v.attrs) == MATCH_ATTRS and not in_df
     if v.attrs and set(v.attrs) != {"names"} and not matched:
         raise NotSupported("str() of a vector with attributes other than names")
@@ -281,8 +340,36 @@ def str_lines(x, scipen=0, width=WIDTH):
         elif fr.is_df(v):
             # (at the top a header of its own; nested, right after its tag, its columns then shown as a list's elements
             # are: "int [1:2] 1 2", not "int  1 2", R 4.5.3)
+            kind = list(v.attrs["class"].data)
+            if kind == ["tbl_df", "tbl", "data.frame"]:
+                # (a tibble, its columns shown as a list's elements are, R 4.5.3 with tibble 3.3)
+                out.append("%stibble [%d \u00d7 %d] (S3: tbl_df/tbl/data.frame)" %
+                           ("" if top else prefix + " ", fr.nrow_of(v), len(v.data)))
+                if not v.data:
+                    out.append(" Named list()")
+                _push_children(stack, v, depth + 1, False)
+                continue
+            if kind != ["data.frame"]:
+                raise NotSupported("str() of a data frame of class %s" % kind[0])
             out.append(("" if top else prefix) + _df_header(v))
-            # (a data frame inside a list writes its columns' lengths, as a list's elements, R 4.5.3)
+            extra = [k for k in v.attrs if k not in ("names", "class", "row.names")]
+            if extra:
+                # (the attributes follow the columns: na.omit()'s, R 4.5.3)
+                if set(extra) - {"na.action", "out.attrs"} or not top or len(extra) > 1:
+                    raise NotSupported("str() of a data frame with other attributes")
+                own = v.attrs[extra[0]]
+                if extra == ["out.attrs"]:
+                    # (expand.grid()'s, a list, each line one level in)
+                    first, *rest = str_lines(own, scipen, width)
+                    after = ["  .." + line[1:] for line in rest]
+                    first = " - attr(*, \"out.attrs\")=" + first
+                elif has_class(own, "omit"):
+                    bare = RVector(own.type, own.data, {k: a for k, a in own.attrs.items() if k != "class"} or None)
+                    first, after = _vector_line(bare, False, 1, scipen, width)
+                    first = " - attr(*, \"na.action\")= 'omit' " + first
+                else:
+                    raise NotSupported("str() of a data frame with this na.action")
+                stack.append((_TRUNCATED, "\n".join([first] + after), depth, in_df, False))
             _push_children(stack, v, depth + 1, top)
         elif isinstance(v, RList):
             if v.attrs and set(v.attrs) != {"names"}:
@@ -375,6 +462,17 @@ def _vector_bound(v, depth, scipen, width=WIDTH):
     else:
         chars = LINE_WORDS + SHOWN.get(v.type, 0) * (VALUE_WIDTH + min(max(scipen, 0), 400) + 1)
     extra = _names_bound(v, depth)
+    dn = v.attrs.get("dimnames") if v.attrs else None
+    if dn is not None:
+        # (its dimnames' lines, each its first 4 names)
+        titles = dn.attrs["names"].data if dn.attrs and "names" in dn.attrs else ()
+        extra += (3 * depth + 2 * LINE_WORDS) * (len(dn.data) + 1) + sum(
+            _string_bound(p, True) for p in dn.data if p is not NULL) + len(dn.data) * ESCAPED * max(
+                (len(t) for t in titles if t is not None), default=0)
+        return 2 + len(dn.data), chars + extra
+    if v.attrs and "class" in v.attrs:
+        # (a Date's: at the top as many as fit the line)
+        chars += width + VALUE_WIDTH
     if v.attrs and "match.length" in v.attrs:
         # (the lines of regexpr()'s attributes)
         for a in v.attrs.values():
