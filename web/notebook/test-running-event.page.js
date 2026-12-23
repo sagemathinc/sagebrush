@@ -25,7 +25,7 @@ window.run = async () => {
   W.registerJournalWriter("boards");
   const w = await W.Workspace.open({ name: "running-event", mainName: "running-event-main" });
   const late = {};
-  for (const action of ["source", "language", "mode", "stream", "fresh", "position", "opening", "sameCode", "missed", "live", "python", "lines", "otherOpening", "otherLive", "otherNone"])
+  for (const action of ["source", "language", "mode", "stream", "fresh", "position", "opening", "sameCode", "missed", "live", "python", "lines", "otherOpening", "otherLive", "otherNone", "otherSilent", "otherSilentNone", "otherRerun", "otherRerunSame", "otherPosition", "otherPositionNone"])
     late[action] = await lateCell(w, (id, doc) => new W.IdbStore(w.main, id, doc), action);
   for (const action of ["edit", "writer", "during", "after", "superseded", "failure", "race", "rerun", "busy", "reopen", "leaveAgain",
     "blankStay", "blank", "blankEdit", "blankRerun", "blankOutput", "blankStop", "blankOpenEdit",
@@ -169,7 +169,7 @@ window.run = async () => {
   const journal = (id, doc) => new Kit.JournalStore(w.main, hdb, id, doc, H);
   for (const action of ["unnumbered", "oldCount", "parkPython"])
     late[action] = await completeRun(journal, action);
-  for (const action of ["otherOpening", "otherLive"]) late[action + "Journal"] = await lateCell(w, journal, action);
+  for (const action of ["otherOpening", "otherLive", "otherSilent", "otherRerun", "otherPositionNone"]) late[action + "Journal"] = await lateCell(w, journal, action);
   for (const action of reopenRuns) late[action + "Journal"] = await completeRun(journal, action);
   late.journal = await leftDuringRunAll(w, journal, "superseded");
   late.opened = await leftDuringRunAll(w, journal, "opened");
@@ -488,7 +488,7 @@ async function leftDuringRunAll(w, make, action, missedTag = false) {
 // Hold just the completion, so edits, the departure save and a second writer's commit
 // can be ordered independently of the time it takes to open the notebook.
 async function lateCell(w, store, action) {
-  const fresh = action === "fresh", reactive = fresh || action === "position";
+  const fresh = action === "fresh", reactive = fresh || action === "position" || /^other(Rerun|Position)/.test(action);
   const mode = action === "python" ? "python" : "r";
   const code = action === "lines" ? "1+1\r\n" : mode === "r" ? "1+1" : "print(2)";
   const id = crypto.randomUUID(), make = (doc) => store(id, doc), other = action.startsWith("other");
@@ -498,6 +498,12 @@ async function lateCell(w, store, action) {
     if (!opts.cell) return sink.done(0, {});
     sink.start();
     started.resolve({ text, mode: opts.mode, sink });
+  } };
+  // (another interpreter: a cell run on it prints what is given here, then ends)
+  const silent = action.startsWith("otherSilent"), rerun = action.startsWith("otherRerun");
+  const k2 = { on() {}, execute(text, opts, sink) {
+    if (!opts.cell) return sink.done(0, {});
+    sink.start(); if (action === "otherRerunSame") sink.out("[1] 2\n"); sink.done(21, {});
   } };
   const root = document.body.appendChild(document.createElement("div"));
   const nb = createNotebook(root, { kernel: k, reactive, analyzer: {
@@ -522,7 +528,7 @@ async function lateCell(w, store, action) {
   await nb.saved();
   if (a.journaled) await a.release();
   const again = make(), gate = Promise.withResolvers(), read = again.load.bind(again);
-  const reopen = () => { nb.setKernel(action === "otherNone" ? null : other ? { on() {} } : k, { stale: false }); return nb.attach(again); };
+  const reopen = () => { nb.setKernel(action.endsWith("None") ? null : other ? k2 : k, { stale: false }); return nb.attach(again); };
   let pending;
   if (["opening", "sameCode", "missed", "live"].includes(action)) {
     const writer = make(), doc = await writer.load();
@@ -541,19 +547,20 @@ async function lateCell(w, store, action) {
     pending = reopen();
     await reading.promise;
     if (action !== "otherOpening") { gate.resolve(); await pending; }
+    if (rerun) { await nb.run(nb.cells()[0]); await nb.saved(); }
   }
-  if (action !== "stream") sent.sink.out(mode === "r" ? "[1] 2\n" : "2\n");
+  if (action !== "stream" && !silent) sent.sink.out(mode === "r" ? "[1] 2\n" : "2\n");
   sent.sink.done(101, {});
   await run;
   gate.resolve();
   await pending;
   await nb.saved();
-  const live = nb.snapshot().cells[0];
+  const live = nb.snapshot().cells[0], look = other && { state: nb.graph()[0].state, stale: nb.cells()[0].el.classList.contains("stale"), label: nb.cells()[0].time.textContent, prompt: nb.cells()[0].n.textContent };
   if (other) { nb.setInput(nb.cells()[1], "7"); nb.flush(); await nb.saved(); }
   const stored = await a.loadRecord(), exported = JSON.parse(IP.toIpynb(stored)).cells[0];
   if (!pending) await reopen();
   await nb.saved();
-  const out = { sent: [sent.text, sent.mode], mode: stored.mode, record: stored.cells[0], copy, live, next: stored.cells[1]?.code,
+  const out = { sent: [sent.text, sent.mode], mode: stored.mode, record: stored.cells[0], copy, live, look, next: stored.cells[1]?.code,
     reopened: nb.snapshot().cells[0], state: nb.graph()[0].state, exported };
   if (nb.store?.journaled) await nb.store.release();
   nb.destroy();

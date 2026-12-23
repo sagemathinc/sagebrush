@@ -1468,6 +1468,7 @@ export function createNotebook(root, opts = {}) {
         if (i >= 0) below = new Set(all.slice(i + 1).map((c) => c.id));
       }
       (k.lastCellRun ??= new Map()).set(cell.id, executed.token);
+      counted.ranHere = true;
       k.parked?.delete(cell.id);
     };
     counted.execs = (counted.execs || 0) + 1;
@@ -3078,7 +3079,8 @@ export function createNotebook(root, opts = {}) {
   const sameCode = (a = "", b = "") => a === b || (!a.trim() && !b.trim()) ||
     a.replace(/\r\n?/g, "\n") === b.replace(/\r\n?/g, "\n");
   const sameInput = (code, language, executed) => language === executed.mode && sameCode(code, executed.code);
-  const acceptsRun = (c, executed, before) => c?.type === "code" && !c.execs && sameInput(c.ta.value, mode, executed) &&
+  // (nor a cell run again since the notebook was opened again: that run is the newer one, whatever it printed)
+  const acceptsRun = (c, executed, before) => c?.type === "code" && !c.execs && !c.ranHere && sameInput(c.ta.value, mode, executed) &&
     (!before || sameResult(resultOf(c), before, executed.numbered));
   const currentRun = (k, id, executed) => k?.lastCellRun?.get(id) === executed.token;
   function forgetRun(k, id) {
@@ -3569,12 +3571,14 @@ export function createNotebook(root, opts = {}) {
     settle(c);
     c.el.classList.remove("cancelled", "error");
     setFailed(c, r.failed);
+    // (a reactive run's count is its cell's place, also with no interpreter to number the cells)
+    const place = r.executed?.numbered && c.position == null ? cells().filter((x) => x.type === "code").indexOf(c) + 1 : r.n;
+    setPrompt(c, `[${place}]`);
+    if (!r.interrupted) rememberTime(c, r.ms);
+    freshen(c);
+    c.time.textContent = `${r.ms < 10 ? r.ms.toFixed(1) : Math.round(r.ms)} ms`;
     // Another GNU R run or the scheduler may have invalidated this parked result.
     if (!kernel?.ran?.has(c.id) || kernel.reactive?.stale?.has(c.id)) markStale(c);
-    else freshen(c);
-    setPrompt(c, `[${r.n}]`);
-    if (!r.interrupted) rememberTime(c, r.ms);
-    c.time.textContent = `${r.ms < 10 ? r.ms.toFixed(1) : Math.round(r.ms)} ms`;
   }
   // The reactive notebook takes the document's cells as they are: their
   // code registered, stale unless this interpreter computed them.
