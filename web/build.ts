@@ -47,7 +47,10 @@ const LATEX = LATEX_MODE !== "0";
 // (the editor is on wherever a build has it: no host list (William, Nov 2 2026: "include the latex editor
 //  everywhere"; Dec 17: "the latex editor and examples are always available ... I have no idea why one would want to
 //  hide either ever"); SAGEBRUSH_LATEX_PREVIEW=0 still builds without it)
-const LATEX_DEFINE = LATEX ? { __SB_LATEX__: "true", __SB_LATEX_TEST__: String(LATEX_MODE === "test") } : { __SB_LATEX__: "false" };
+// (__SB_TEX_EDITOR__: whether this build has the editor's page, for a bundle that hasn't the editor itself but gives a
+//  .tex file's address (web/workspace/entry-url.ts) or opens one from its file panel: a board, the paired agent)
+const BOARD_TEX = String(LATEX);
+const LATEX_DEFINE = { __SB_TEX_EDITOR__: BOARD_TEX, ...(LATEX ? { __SB_LATEX__: "true", __SB_LATEX_TEST__: String(LATEX_MODE === "test") } : { __SB_LATEX__: "false" }) };
 // (the LaTeX editor's bundles: each entry in web/latex/ and its file in dist/, which the site serves too. One a line, sorted
 //  by file, so that two changes that each add a chunk don't conflict)
 const LATEX_BUNDLES = [
@@ -83,8 +86,6 @@ const LATEX_BUNDLES = [
 const TEST_HOOKS_MODE = process.env.SAGEBRUSH_TEST_HOOKS ?? "";
 if (!["", "0", "1"].includes(TEST_HOOKS_MODE)) throw new Error(`SAGEBRUSH_TEST_HOOKS must be unset, 0 or 1, not ${JSON.stringify(TEST_HOOKS_MODE)}`);
 const TEST_HOOKS = TEST_HOOKS_MODE === "1";
-// (the board page, which hasn't the editor itself: whether this build has it, for a .tex in its file panel to open in it)
-const BOARD_TEX = String(LATEX);
 // The 3D view's hooks into the site (web/workspace/space3d.ts: Open in 3D in the file browser, and a .space.json in the
 // Agents chat). Built unless SAGEBRUSH_SPACE=0 (then no 3D view file is written: not the /space/ page, its bundle or
 // sagebrush-space3d.js), and offered on the hosts of SPACE_HOSTS: "*" for every host of the site
@@ -412,7 +413,7 @@ const shareFolderResult = await Bun.build(<any>{ metafile: true, entrypoints: [j
 const shareMineResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "share-client", "mine-dialog.ts")], outdir: DIST, naming: "sagebrush-share-mine.js", target: "browser", format: "esm", minify: true });
 // Connecting an agent on this computer to the notebook page (web/workspace/agent-entry.ts): fetched only when Agent is
 // pressed, a ?pair= link opened, or an agent remembered.  The site's only: the desktop app and the CLI's page don't offer it
-const agentResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "workspace", "agent-entry.ts")], outdir: DIST, naming: "sagebrush-agent.js", target: "browser", format: "esm", minify: true });
+const agentResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "workspace", "agent-entry.ts")], outdir: DIST, naming: "sagebrush-agent.js", target: "browser", format: "esm", minify: true, define: { __SB_TEX_EDITOR__: BOARD_TEX } });
 // (an agent's runs of code, chat plan PR 4a: a chunk of its own, fetched at an agent's first run; the site's only, with
 // its own ceiling (web/workspace/test-agent-run-size.mjs, the hardening review's ruling))
 const agentRunResult = await Bun.build(<any>{ entrypoints: [join(here, "workspace", "run-verbs.ts")], outdir: DIST, naming: "sagebrush-agent-run.js", target: "browser", format: "esm", minify: true });
@@ -1039,10 +1040,23 @@ rmSync(join(DIST, "shell", "preview-set.json"), { force: true });
 rmSync(join(DIST, "agents"), { recursive: true, force: true });
 if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force: true });
 {
-  const r = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "page.ts")], outdir: join(DIST, "agents"), naming: "agents.js", target: "browser", format: "esm", minify: true, define: { ...LATEX_DEFINE, ...SPACE_DEFINE } });
+  // (the page's build id (agents/page/page-version.ts): a placeholder in agents.js, then the hash of the page's own files
+  //  (agents.js with the placeholder, index.html, chats-early.js) in its place and in build.json beside it, so an open
+  //  page can tell a newer one is there; the same sources, the same id)
+  const PAGE_BUILD_TOKEN = "sbpagebuild00000";
+  const r = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "page.ts")], outdir: join(DIST, "agents"), naming: "agents.js", target: "browser", format: "esm", minify: true, define: { ...LATEX_DEFINE, ...SPACE_DEFINE, __SB_PAGE_BUILD__: JSON.stringify(PAGE_BUILD_TOKEN) } });
   if (!r.success) {
     for (const l of r.logs) console.error(l);
     process.exit(1);
+  }
+  {
+    const js = join(DIST, "agents", "agents.js"), text = readFileSync(js, "utf8");
+    if (!text.includes(PAGE_BUILD_TOKEN)) throw new Error("agents.js: the page's build id placeholder isn't in it (agents/page/page-version.ts)");
+    const h = new Bun.CryptoHasher("sha256");
+    for (const part of [text, readFileSync(join(here, "agents", "index.html"), "utf8"), readFileSync(join(here, "agents", "chats-early.js"), "utf8")]) h.update(part);
+    const pageBuild = h.digest("hex").slice(0, PAGE_BUILD_TOKEN.length);
+    writeFileSync(js, text.replaceAll(PAGE_BUILD_TOKEN, pageBuild));
+    writeFileSync(join(DIST, "agents", "build.json"), JSON.stringify({ build: pageBuild }) + "\n");
   }
   // (the next UI's open models' chunk, built above with the bundles whose packages the notices list: /agents/open-models.js)
   copyFileSync(join(DIST, ".agents-om", "open-models.js"), join(DIST, "agents", "open-models.js"));
@@ -1053,7 +1067,7 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
   mkdirSync(join(DIST, "agents", "connect"), { recursive: true });
   // (its Copy buttons' script, connect/copy.js, a file of the site's own: the page has no inline script; and the full
   //  reference for agents, connect.md, the long text the page's boxes stand on)
-  for (const f of ["index.html", "connect/index.html", "connect/copy.js", "connect.md"]) copyFileSync(join(here, "agents", f), join(DIST, "agents", f));
+  for (const f of ["index.html", "chats-early.js", "connect/index.html", "connect/copy.js", "connect.md"]) copyFileSync(join(here, "agents", f), join(DIST, "agents", f));
   // (the reviewed sagebrush-agent tarball the help box points to: not committed; placed in web/agents by the publisher)
   for (const f of readdirSync(join(here, "agents"))) if (/^sagebrush-agent-\d+\.\d+\.\d+\.tgz$/.test(f)) copyFileSync(join(here, "agents", f), join(DIST, "agents", f));
   // (the person's Autonomous fleet, read only: /agents/fleet/, a page and a script of its own, so none of the fleet
@@ -1078,7 +1092,7 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
     mkdirSync(join(siteDir, "public", "agents"), { recursive: true });
     mkdirSync(join(siteDir, "public", "agents", "connect"), { recursive: true });
     mkdirSync(join(siteDir, "public", "agents", "fleet"), { recursive: true });
-    for (const f of ["index.html", "agents.js", "open-models.js", "webllm-worker.js", "connect/index.html", "connect/copy.js", "connect.md", "fleet/index.html", "fleet/fleet.js", "fleet/host.js"]) copyFileSync(join(DIST, "agents", f), join(siteDir, "public", "agents", f));
+    for (const f of ["index.html", "agents.js", "build.json", "chats-early.js", "open-models.js", "webllm-worker.js", "connect/index.html", "connect/copy.js", "connect.md", "fleet/index.html", "fleet/fleet.js", "fleet/host.js"]) copyFileSync(join(DIST, "agents", f), join(siteDir, "public", "agents", f));
   }
 }
 // a space in 3D (web/space, /space/): the viewer, its page and the format's description. Its code loads only there:
