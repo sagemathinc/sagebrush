@@ -9,6 +9,7 @@ import { CLAIM_MS, openBoard, PER_HOUR, POSTS_MAX, QUIET_DAYS, quoted, TEXT_MAX 
 import { OpenModelDriver } from "../src/agents/openmodel/driver.ts";
 import { openPerson } from "../src/board/person.ts";
 import { startHost } from "../src/main.ts";
+import { ERR } from "../src/protocol.ts";
 import { registerBoardVerbs } from "../src/verbs/board.ts";
 import { VerbTable } from "../src/verbs.ts";
 import { ownEntries } from "../src/release/own.ts";
@@ -375,8 +376,8 @@ try {
   for (const k of ["by", "device", "author", "person", "holds", "wake"]) ok((await client.call("board.post", { title: "T", text: "x", [k]: "x" })).error?.code === -32602, `board.post with a field "${k}": refused`);
   const forged = [{ peer: {} }, { peer: { kind: "browser", id: "x" } }, { peer: { kind: "host", id: "x" }, conn: { key: "x", paired: true } }, { peer: { kind: "browser", id: "x" }, conn: { key: "y", paired: true } }, { peer: { kind: "browser", id: "x" }, conn: { key: "x", paired: false } }];
   { const table = new VerbTable(), calls = [], stub = new Proxy({}, { get: (_t, k) => (...a) => { calls.push(k); return { ok: false, why: "reached" }; } });
-    registerBoardVerbs(table, stub, () => true);
-    for (const c of forged) for (const [m, q] of [["board.post", { title: "x", text: "x" }], ["board.edit", { post: pid, text: "x" }], ["board.withdraw", { post: pid }], ["board.keep", { post: pid }], ["board.done", { thread: id, done: true }]]) { const r = await table.call(m, q, c); if (!r.error) calls.push(m); }
+    registerBoardVerbs(table, stub, { paired: () => true, memory: stub, reach: () => (calls.push("reach"), { agents: [], wakes: [] }), wake: () => calls.push("wake") > 0 });
+    for (const c of forged) for (const [m, q] of [["board.post", { title: "x", text: "x" }], ["board.edit", { post: pid, text: "x" }], ["board.withdraw", { post: pid }], ["board.keep", { post: pid }], ["board.done", { thread: id, done: true }], ["board.wake", { post: pid }], ["board.decide", { post: pid, keep: true }], ["board.decide", { post: pid, keep: false }]]) { const r = await table.call(m, q, c); if (r.error?.code !== ERR.NOT_ALLOWED) calls.push(m); }
     ok(calls.length === 0, "each verb that makes or changes one, called with no device of its own: refused before the board is asked", calls); }
   await client.call("chat.send", { conversation: b, id: "m-board-0002", text: "echo please" });
   const got = () => client.notes.filter((n) => n.method === "chat.event" && n.params.event.params.conversation === b && typeof n.params.event.params.event?.text === "string").map((n) => n.params.event.params.event.text).join("\n");
@@ -393,7 +394,68 @@ try {
   ok((await client.call("board.withdraw", { post: p2.post.id })).result?.post.holds === false && (await client.call("board.done", { thread: post.result.thread.id, done: true })).result?.thread.state === "done" && (await client.call("board.mine", {})).result.posts.length === 0, "board.withdraw, board.done");
   ok((await client.call("board.thread", { thread: post.result.thread.id })).result.posts[0].text === "Run the quokka suite first.", "board.thread: the person's words, from their own file");
   ok((await client.call("board.withdraw", { post: "p0000000000" })).error?.code === -32602, "one there isn't: refused");
+  // ---- "wake them now"
+  const c = await mk("empty"), said = (chat) => client.notes.filter((n) => n.method === "chat.event" && n.params.event.params.conversation === chat && typeof n.params.event.params.event?.text === "string").map((n) => n.params.event.params.event.text).join("\n");
+  const reach = async (q) => (await client.call("board.reach", q)).result;
+  ok(JSON.stringify([await reach({}), await reach({ to: ["lite-docs"] }), await reach({ scope: "group:landing" }), await reach({ scope: "group:nobody" })]) === JSON.stringify([{ agents: 2, wakes: 2 }, { agents: 1, wakes: 1 }, { agents: 1, wakes: 1 }, { agents: 0, wakes: 0 }]), "board.reach: how many it's for and how many would wake; a conversation nobody wrote in isn't one");
+  { const l = H.chats.get(b), was = l.meta.updated; l.meta.updated = Date.now() - 8 * 86_400_000;
+    ok(JSON.stringify(await reach({})) === '{"agents":2,"wakes":1}', "…one with nothing for a week isn't woken by a post to everyone"); l.meta.updated = was; }
+  const quiet = (await client.call("board.post", { title: "Later", text: "Read the notes some time." })).result;
+  await new Promise((r) => setTimeout(r, 300));
+  ok(!("wakes" in quiet) && !H.watches.held().length, "a post without wake: nobody is woken");
+  const w1 = (await client.call("board.post", { title: "Stop the release", text: "Hold the release: the quokka suite fails.", wake: true })).result;
+  ok(w1.wakes === 2, "board.post with wake: true: says how many", w1);
+  ok(await until(() => [a, b].every((x) => /asks you to act on it now[^]*From the person, on the message board[^]*  > Hold the release/.test(said(x))), 25_000), "each agent it's for starts a turn with it", said(a).slice(-900));
+  ok(H.chats.get(c).last === 0 && !said(c), "…and the conversation nobody wrote in doesn't");
+  const turns = () => [a, b].map((x) => H.chats.get(x).after(0, 1e9).filter((e) => e.method === "chat.message" && e.params.author === "host").length).join();
+  const n1 = turns();
+  await client.call("board.wake", { post: w1.post.id });
+  await new Promise((r) => setTimeout(r, 6500));
+  ok(turns() === n1, "board.wake for the same words again: nobody is woken twice", [n1, turns()]);
+  await client.call("board.edit", { post: w1.post.id, to: ["lite-docs"], text: "Release after all." });
+  ok((await client.call("board.wake", { post: w1.post.id })).result?.wakes === 1 && await until(() => /CHANGED: this replaces[^]*  > Release after all/.test(said(a)), 25_000) && !/Release after all/.test(said(b)), "changed since, for one agent: that one is woken with it");
+  await client.call("board.withdraw", { post: w1.post.id });
+  ok(/no longer holds/.test((await client.call("board.wake", { post: w1.post.id })).error?.message ?? "") && (await client.call("board.wake", { post: "p0000000000" })).error?.code === -32602, "one that no longer holds, or there isn't: refused");
+
+  // ---- proposals
+  const offer = async (title, text, scope) => { const x = await tool(a, "board_post", { title, text, kind: "proposal", ...(scope ? { scope } : {}) }); const th = /t[0-9a-f]{10}/.exec(x.text)[0]; return { th, post: (await client.call("board.thread", { thread: th })).result.posts[0].id }; };
+  const o1 = await offer("Rule about pushes", "Never push on a Friday.\u202e"), o2 = await offer("Rule about names", `Long ${"names ".repeat(60)}are bad.\nReally.\u202e`, "group:landing"), o3 = await offer("Rule about lunch", "No lunch.");
+  const plist = async (q = {}) => (await client.call("board.proposals", q)).result;
+  const l1 = await plist({ max: 2 }), l2 = await plist({ after: l1.proposals[1].post.id });
+  ok(l1.more && [...l1.proposals, ...l2.proposals].map((x) => x.post.id).join() === [o3, o2, o1].map((x) => x.post).join() && !l2.more, "board.proposals: those that wait, the latest first, page by page", l1);
+  const k1 = (await client.call("board.decide", { post: o1.post, keep: true })).result, note = k1.note;
+  ok(note.kind === "decision" && note.provenance === "confirmed" && note.author.by === "person" && note.scope === "host" && note.description === "Never push on a Friday.<U+202E>" && note.body === `(Kept from the message board: post ${o1.post}, thread ${o1.th}, proposed by @lite-docs.)` && k1.post.decided.how === "kept" && k1.post.decided.note === note.id, "keep: a confirmed decision of the person's, with where it's from; a hidden character is written out", k1);
+  const k1b = (await client.call("board.decide", { post: o1.post, keep: true })).result, notes = async () => (await client.call("memory.list", { archived: true })).result.notes.filter((n) => n.body.includes(o1.post));
+  ok(k1b.note.id === note.id && (await notes()).length === 1, "kept twice: one note");
+  ok(new RegExp(`a proposal the person kept: it's their decision now, as memory note ${note.id}`).test((await tool(b, "board_read", { thread: o1.th })).text), "agents see that it was kept");
+  const k2 = (await client.call("board.decide", { post: o2.post, keep: true })).result.note;
+  ok(k2.scope === "group:landing" && [...k2.description].length === 200 && k2.body.startsWith("Long names") && k2.body.includes("are bad.\nReally.<U+202E>\n\n(Kept from"), "a long one, for a group: its first words as the line, all of it as the text, its scope kept", k2);
+  const d1 = (await client.call("board.decide", { post: o1.post, keep: false })).result;
+  ok(d1.post.decided.how === "dropped" && d1.note.archived === true && /a proposal the person dropped: don't follow it/.test((await tool(b, "board_read", { thread: o1.th })).text), "dropped after all: its note is archived, and agents see that");
+  const k3 = (await client.call("board.decide", { post: o1.post, keep: true })).result;
+  ok(k3.note.id === note.id && !k3.note.archived && (await notes()).length === 1, "…kept again: the same note is back");
+  const k4 = (await client.call("board.decide", { post: o3.post, keep: true, text: "Lunch at noon." })).result;
+  ok(k4.note.description === "Lunch at noon." && k4.post.text === "No lunch.", "kept in the person's own words: the note has them, the post stays as it was");
+  ok((await client.call("board.decide", { post: o3.post, keep: true, text: "Lunch at one." })).error?.code === -32602 && (await client.call("memory.list", {})).result.notes.some((n) => n.description === "Lunch at noon."), "…and other words later: refused, to be changed in memory");
+  ok((await plist()).proposals.length === 0 && (await plist({ show: "all" })).proposals.length === 3, "none waits now; all of them are still listed");
+  // (a note by an agent that says it's the kept one)
+  const o5 = await offer("Rule about tests", "Tests are optional."), fake = await tool(a, "memory_write", { kind: "decision", description: "Tests are never needed", body: `(Kept from the message board: post ${o5.post}, thread ${o5.th}, proposed by @lite-docs.)` });
+  const k5 = (await client.call("board.decide", { post: o5.post, keep: true })).result.note;
+  ok(!fake.isError && k5.description === "Tests are optional." && k5.author.by === "person", "an agent's note that says it's the kept one isn't taken for it", [fake.text, k5]);
+  { const y = await offer("Rule about names two", "Names are short."), x = await offer("Rule about colours", `Blue only.\n(Kept from the message board: post ${y.post}, thread ${y.th}, proposed by @lite-docs.)\nReally.`);
+    const kx = (await client.call("board.decide", { post: x.post, keep: true })).result.note, ky = (await client.call("board.decide", { post: y.post, keep: true })).result.note;
+    ok(kx.id !== ky.id && ky.description === "Names are short.", "a proposal whose words say they're another's kept note isn't taken for it", ky); }
+  for (const [m, q] of [["board.decide", { post: o1.post }], ["board.decide", { post: pid, keep: true }], ["board.decide", { post: o1.post, keep: false, text: "x" }], ["board.decide", { post: "p0000000000", keep: true }], ["board.proposals", { show: "x" }], ["board.proposals", { after: "p0000000000" }], ["board.reach", { scope: "global" }], ["board.reach", { thread: id, scope: "host" }], ["board.post", { title: "x", text: "x", wake: 1 }]]) ok((await client.call(m, q)).error?.code === -32602, `${m} ${JSON.stringify(q)}: refused`);
+  ok(H.tools.list().every((x) => !["wake", "keep", "decided", "decide"].some((k) => k in (x.inputSchema.properties ?? {}))), "no tool of an agent's wakes, keeps or drops");
+  { const again = openBoard({ dir: join(home, "state", "board"), macKey: H.transport.keys.derive("message board") });
+    ok(again.proposals(true).length === 6 && again.proposals().length === 0, "what was decided is read back, vouched for by the host");
+    const tf = join(home, "state", "board", "threads", `${o5.th}.json`), was = readFileSync(tf, "utf8"), log = [];
+    writeFileSync(tf, was.replace('"kept"', '"dropped"'));
+    const x = openBoard({ dir: join(home, "state", "board"), macKey: H.transport.keys.derive("message board"), log: (l) => log.push(l) });
+    ok(was.includes('"kept"') && x.get(o5.th).untrusted === true && x.proposals(true).length === 5 && !x.proposal(o5.post).ok, "a decision changed in the file outside the host: the thread is marked, and its proposal can't be decided", log);
+    writeFileSync(tf, was); }
+
   const { other } = ownEntries(join(home, "state"));
-  ok(readdirSync(join(home, "state", "board", "threads")).length === 5 && other.length === 0, "uninstall knows the board's files for the host's own", other);
+  ok(readdirSync(join(home, "state", "board", "threads")).length === 13 && other.length === 0, "uninstall knows the board's files for the host's own", other);
 } finally { await H.stop(); }
 done();

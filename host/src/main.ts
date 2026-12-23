@@ -284,14 +284,24 @@ export function startHost(o: HostOptions) {
     registerFileTools(tools, { place, placeName });
     const ch = chats;
     messages = openMessages({ dir: join(o.dir, "messages"), chats, log, known: knownSecrets, alert: (conv, text) => { try { ch.notice(conv, text); } catch (e) { log(`[messages] the person couldn't be told: ${(e as Error).message}`); } } });
+    const msgs = messages;
     registerMemoryTools(tools, memory, checker, (chat) => messages!.handleOf(chat), scopesOf, (chat) => (watches!.files(chat) === "host" ? paths : undefined), (chat) => chats!.openModelsOf(chat) !== null);
     registerMemoryVerbs(verbs, memory);
     registerMessageTools(tools, messages);
     registerMessageVerbs(verbs, messages);
     registerBoardTools(tools, board, (chat) => messages!.handleOf(chat), boardScopes);
-    registerBoardVerbs(verbs, board, (device) => !!transport?.sessions.list().devices.some((d) => d.key === device));
+    registerBoardVerbs(verbs, board, {
+      paired: (device) => !!transport?.sessions.list().devices.some((d) => d.key === device),
+      memory,
+      // (woken: each agent the person named; else those it's for that did anything in the last week. Never a conversation
+      //  nobody has written in yet)
+      reach: (x) => {
+        const it = ch.list().filter((m) => m.last > 0 && board.isFor(x, { scopes: boardScopes(m.id), handle: msgs.handleOf(m.id) }));
+        return { agents: it.map((m) => m.id), wakes: it.filter((m) => x.to.length || m.updated > Date.now() - 7 * 86_400_000).map((m) => m.id) };
+      },
+      wake: (chat, text, key) => !!watches?.wakeSaved(chat, text, key),
+    });
     board.onChange((thread) => transport?.notify("board.changed", { thread }));
-    const msgs = messages;
     xchat = openXchat({ dir: join(o.dir, "xchat"), chats, handleOf: (c) => msgs.handleOf(c), known: knownSecrets, log });
     registerXchatTools(tools, xchat);
     registerXchatVerbs(verbs, xchat);

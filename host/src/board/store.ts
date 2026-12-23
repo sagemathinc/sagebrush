@@ -4,7 +4,7 @@
 //     gives), posts, and a state: open, claimed by an agent, or done. One quiet for QUIET_DAYS is no longer listed; it's
 //     still found by a search, and a reply brings it back.
 //   - A post is a note, a question (it waits for an answer), or a proposal (a rule an agent suggests; it holds for no
-//     one unless the person makes it theirs).
+//     one unless the person makes it theirs: kept, it's a decision of theirs in memory; dropped, it's marked so).
 //   - Who posted, from which conversation and when is the host's to say (`who`, from the tool endpoint's token), never
 //     anything in the input. An agent's post is material, quoted line by line, never an instruction, whatever it says about
 //     itself. The person's are instructions, and are kept apart (person.ts): a thread only names one by its id, and its
@@ -32,7 +32,8 @@ export type ByPerson = { person: true };
 export type By = Author | ByPerson;
 export const isPerson = (b: By): b is ByPerson => "person" in b;
 /** (one by the person has no text here) */
-export type Post = { id: string; /** its place among all the board's posts */ n: number; at: number; by: By; kind: PostKind; text: string };
+export type Post = { id: string; /** its place among all the board's posts */ n: number; at: number; by: By; kind: PostKind; text: string; /** a proposal: what the person made of it (kept: the memory note it is now) */ decided?: Decided };
+export type Decided = { how: "kept" | "dropped"; at: number; device: string; note?: string };
 export type Claim = { by: Author; at: number };
 export type Thread = { id: string; title: string; scope: string; created: number; updated: number; posts: Post[]; claim?: Claim; done?: { by: By; at: number }; /** its file isn't as this host wrote it */ untrusted?: boolean };
 export type R<T> = ({ ok: true } & T) | { ok: false; why: string };
@@ -58,6 +59,8 @@ const spell = (s: string) => s.replace(HIDDEN, (c) => `<U+${c.codePointAt(0)!.to
 /** Text on one line: line ends and tabs are spaces, any other hidden character is written out. */
 export const line = (s: string) => spell(s.replace(/[\t\n\r\v\f\u0085\u2028\u2029]+/g, " ")).replace(/ +/g, " ").trim();
 /** Text as quoted lines: split at every line end there is, so none of it can start a line of its own. */
+/** Text as it is, but for hidden characters, which are written out (tabs and line ends stay). */
+export const plain = (s: string) => s.split(/\r\n|[\n\r\u0085\u2028\u2029\v\f]/).map((l) => l.split("\t").map(spell).join("\t")).join("\n");
 export const quoted = (s: string, pre = "  > ") => s.split(/\r\n|[\n\r\u0085\u2028\u2029\v\f]/).map((l) => pre + spell(l.replace(/\t/g, "    "))).join("\n");
 const cut = (s: string, n: number) => { const c = [...s]; return c.length <= n ? s : `${c.slice(0, n - 1).join("")}…`; };
 export const nameOf = (a: By) => (isPerson(a) ? "the person" : a.handle ? `@${a.handle}` : `an agent with no handle (conversation ${a.conversation})`);
@@ -65,7 +68,8 @@ const words = (s: string) => new Set((s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?
 
 const isAuthor = (a: any): a is Author => !!a && typeof a.conversation === "string" && CHAT_RE.test(a.conversation) && (a.handle === undefined || typeof a.handle === "string");
 const isBy = (a: any): a is By => (!!a && a.person === true && Object.keys(a).length === 1) || (isAuthor(a) && !("person" in a));
-const isPost = (p: any): p is Post => !!p && POST_RE.test(p.id) && Number.isSafeInteger(p.n) && p.n > 0 && Number.isFinite(p.at) && isBy(p.by) && POST_KINDS.includes(p.kind) && typeof p.text === "string";
+const isPost = (p: any): p is Post => !!p && POST_RE.test(p.id) && Number.isSafeInteger(p.n) && p.n > 0 && Number.isFinite(p.at) && isBy(p.by) && POST_KINDS.includes(p.kind) && typeof p.text === "string"
+  && (p.decided === undefined || (p.kind === "proposal" && !!p.decided && ["kept", "dropped"].includes(p.decided.how) && Number.isFinite(p.decided.at) && typeof p.decided.device === "string" && (p.decided.note === undefined || typeof p.decided.note === "string")));
 type Kept = { thread: Omit<Thread, "untrusted">; mac: string };
 const THREAD_STATE: StateFormat<Kept | null> = {
   name: "board thread", version: 1, initial: () => null,
@@ -114,7 +118,7 @@ export function openBoard(o: BoardOptions) {
   //  host's can pass for it)
   const who = (a: By) => (isPerson(a) ? ["the person"] : [a.conversation, a.handle ?? null]);
   const macOf = (t: Thread) => createHmac("sha256", Buffer.from(o.macKey)).update(JSON.stringify(["board thread, v1", t.id, t.title, t.scope, t.created, t.updated,
-    t.posts.map((p) => [p.id, p.n, p.at, who(p.by), p.kind, p.text]), t.claim ? [who(t.claim.by), t.claim.at] : null, t.done ? [who(t.done.by), t.done.at] : null])).digest("hex");
+    t.posts.map((p) => [p.id, p.n, p.at, who(p.by), p.kind, p.text, p.decided ? [p.decided.how, p.decided.at, p.decided.device, p.decided.note ?? null] : null]), t.claim ? [who(t.claim.by), t.claim.at] : null, t.done ? [who(t.done.by), t.done.at] : null])).digest("hex");
   const same = (a: string, b: string) => { const x = Buffer.from(a, "hex"), y = Buffer.from(b, "hex"); return x.length === 32 && x.length === y.length && timingSafeEqual(x, y); };
 
   const threads = new Map<string, Thread>(), unread = new Set<string>();
@@ -345,7 +349,7 @@ export function openBoard(o: BoardOptions) {
   const until = (x: PersonPost) => (x.until === undefined ? "" : `, until ${new Date(x.until).toISOString().slice(0, 16)}Z`);
   const whom = (x: PersonPost) => (x.to.length ? `for ${x.to.map((h) => `@${h}`).join(", ")}` : x.scope === "host" ? "for every agent on this computer" : `for the agents of ${x.scope}`);
   /** Whether a post of the person's is one for this conversation. */
-  const isFor = (x: PersonPost, r: Reader) => r.scopes.has(x.scope) && (!x.to.length || (!!r.handle && x.to.includes(r.handle)));
+  const isFor = (x: Pick<PersonPost, "scope" | "to">, r: Reader) => r.scopes.has(x.scope) && (!x.to.length || (!!r.handle && x.to.includes(r.handle)));
   /** One of the person's in its thread: what the host says of it, then its words quoted. */
   function personOne(t: Thread, p: Post, r?: Reader): string {
     const x = theirs(t, p);
@@ -358,7 +362,7 @@ export function openBoard(o: BoardOptions) {
   function render(t: Thread, before?: string, reader?: Reader): R<{ text: string }> {
     const end = before === undefined ? t.posts.length : t.posts.findIndex((p) => p.id === before);
     if (end < 0) return no(`there's no post ${line(String(before)).slice(0, 40)} in that thread`);
-    const one = (p: Post) => isPerson(p.by) ? personOne(t, p, reader) : `${p.id} ${nameOf(p.by)}${p.kind === "note" ? "" : ` (${p.kind === "proposal" ? "a proposal: it holds for no one unless the person makes it theirs" : "a question"})`}, ${age(p.at)}:\n${quoted(p.text)}`;
+    const one = (p: Post) => isPerson(p.by) ? personOne(t, p, reader) : `${p.id} ${nameOf(p.by)}${p.kind === "note" ? "" : ` (${p.kind === "question" ? "a question" : p.decided?.how === "kept" ? `a proposal the person kept: it's their decision now, as memory note ${p.decided.note} has it` : p.decided ? "a proposal the person dropped: don't follow it" : "a proposal: it holds for no one unless the person makes it theirs"})`}, ${age(p.at)}:\n${quoted(p.text)}`;
     const out: string[] = [];
     let left = READ_BUDGET, i = end;
     const first = end > 0 && before === undefined ? one(t.posts[0]) : "";
@@ -534,6 +538,25 @@ export function openBoard(o: BoardOptions) {
     return { ok: true, thread: next };
   }
 
+  // ---- proposals: rules agents suggest, for the person to keep or drop
+  /** Those that wait for the person (or `all`), the latest first. */
+  const proposals = (all = false) => [...threads.values()].filter((t) => !t.untrusted).flatMap((t) => t.posts.filter((p) => p.kind === "proposal" && (all || !p.decided)).map((post) => ({ thread: t, post }))).sort((a, b) => b.post.n - a.post.n);
+  function proposal(id: string): R<{ thread: Thread; post: Post }> {
+    for (const t of threads.values()) {
+      const p = t.posts.find((x) => x.id === id);
+      if (p) return t.untrusted ? no("that thread's file was changed outside this host, so what was proposed isn't known") : p.kind === "proposal" ? { ok: true, thread: t, post: p } : no("that post isn't a proposal");
+    }
+    return no("there's no such proposal");
+  }
+  /** What the person made of one (the thread keeps its place in the lists: nobody posted). */
+  function decide(id: string, how: Decided["how"], by: Device, note?: string): R<{ thread: Thread; post: Post }> {
+    const r = proposal(id);
+    if (!r.ok) return r;
+    const post: Post = { ...r.post, decided: { how, at: now(), device: by.device, ...(note ? { note } : {}) } }, next = { ...r.thread, posts: r.thread.posts.map((p) => (p.id === id ? post : p)) };
+    save(next);
+    return { ok: true, thread: next, post };
+  }
+
   /** A conversation was removed: its posts stay, its claims end. */
   function forget(chat: string) {
     for (const t of [...threads.values()]) {
@@ -547,5 +570,5 @@ export function openBoard(o: BoardOptions) {
     keepTold();
   }
 
-  return { post, reply, claim, done, list, search, head, render, hasRead, forTurn, startedTurn, compacted, forget, scopesFor, theirs, textOf, words1, personPost, personChange, personKeep, personWithdraw, personDone, person: o.person, stateOf, claimOf, waiting, get: (id: string) => threads.get(id), see: seen, onChange: (f: (id: string) => void) => { listeners.push(f); } };
+  return { post, reply, claim, done, list, search, head, render, hasRead, forTurn, startedTurn, compacted, forget, scopesFor, theirs, textOf, words1, personPost, personChange, personKeep, personWithdraw, personDone, person: o.person, isFor, proposals, proposal, decide, stateOf, claimOf, waiting, get: (id: string) => threads.get(id), see: seen, onChange: (f: (id: string) => void) => { listeners.push(f); } };
 }
