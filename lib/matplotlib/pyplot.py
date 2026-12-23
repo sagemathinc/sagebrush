@@ -177,7 +177,7 @@ def _style_cycles(kw):
                     cycles[key] = [_dash_pattern(x) for x in v]
                 except ValueError:
                     raise ValueError("Do not know how to convert %r to dashes" % (v,))
-        elif isinstance(v, (list, tuple)) or getattr(v, "ndim", 0):
+        elif not isinstance(v, str) and hasattr(v, "__len__") and getattr(v, "ndim", 1):
             import numpy as np
             cycles[key] = list(np.atleast_1d(v))
         else:
