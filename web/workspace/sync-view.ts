@@ -147,7 +147,8 @@ export type ViewContext = {
   ns: string;
   /** the confirmed index the view is over (the active generation, or a rebuild's just committed) */
   store: Store;
-  /** the journal's prefix in adoptJournal (the first sync's `ns`, or a committed reissue generation's) */
+  /** the journal's prefix in adoptJournal (the first sync's `ns`, or a committed reissue generation's), if not the one
+   * draining now */
   journalNs?: string;
   /** the pins' cap, read before the transaction (capNow) */
   cap: number;
@@ -183,7 +184,9 @@ export async function viewer(c: ViewContext) {
   const guard = (p: string) => { if (ev.ms.conflicts(p)) throw busyError(); };
   const breathe = breather(tx);
   const scanned = (await req(meta.get(`sync:${ns}:scanned`))) as number | undefined;
-  const journalNs = c.journalNs ?? ns;
+  // (the journal still draining, a rebuild's or the first sync's: until it has, a page that comes in finds this device's
+  // edits there and nowhere else (#22836))
+  const journalNs = c.journalNs ?? ((await req(meta.get(`sync:${ns}:journal`))) as string | undefined) ?? ns;
   const now = c.now ?? Date.now();
   const ops: Op[] = [], gone: Entry[] = [], listed: [string, ListedWhy][] = [];
   let synthSeq = 2 ** 52;

@@ -30,7 +30,7 @@ import { TRASH, nameOf, parentOf } from "./paths";
 import { genKey, genPrefix, cursorKey, idbStore, crecordKey, ledgerNs, againNs } from "./sync-confirmed";
 import { VIEW_STORES, applyView, withBase, type JournalRecord, type ListedWhy } from "./sync-view";
 import { rebuildKey, wireOf, recordBytes, chargeOf, ownedSeq, type Obligation, type OutboxRecord } from "./sync-outbox";
-import { RELEASE_STORES, release, pendingOf, stateOf, putPending, sameAgain, capNow, afterReleases, type Pin } from "./sync-pins";
+import { RELEASE_STORES, release, pendingOf, stateOf, putPending, sameAgain, capNow, afterReleases, type NsState, type Pin } from "./sync-pins";
 import { LedgerTx, noteSkip } from "./sync-ledger";
 
 /** A rebuild page's transaction: each writes its own position with its effect, so a page an OS crash loses (relaxed
@@ -202,16 +202,36 @@ async function stateRecord(ev: EntriesView, jp: string, e: Entry, n: { requests:
 
 /** Whether op `o` gave its data file new bytes. */
 const editsBytes = (o: { op: string; kind: string; sha256?: string; base?: string }) => o.kind === "file" && !!o.sha256 && (o.op === "create" || o.op === "write" || o.op === "adopt") && !sameAgain(o);
+/** Whether data file `id`'s bytes here are a version the server had: the confirmed index's own (never this pass's), or
+ * this device's last write, confirmed (its record is gone before the page with it is applied). */
+async function serversOwn(tx: IDBTransaction, ns: string, id: string, st: NsState, n: { requests: number }): Promise<boolean> {
+  n.requests += 3;
+  const sha = (await (await entriesOf(tx)).byIdent(id))?.sha256;
+  if (!sha) return false;
+  if (st.allocated?.state === "confirmed" && st.allocated.sha256 === sha) return true;
+  const gen = ((await req(tx.objectStore(META).get(genKey(ns)))) as number | undefined) ?? 0;
+  return (await idbStore(tx, genPrefix(ns, gen)).byId(id))?.sha256 === sha;
+}
+
 /** The versions data file `id`'s bytes here were made from (#22836, JournalRecord.bases), from its records not yet
- * confirmed, what of it never went up, and the earlier journal's (`old`) record of it, not yet drained. */
+ * confirmed, what of it never went up, and the earlier journal's (`old`) record of it, not yet drained.  Empty ("not
+ * edited here": this device's bytes are given up without a word) only when nothing says they were edited AND they are a
+ * version the server had (serversOwn); in any doubt undefined, which keeps both. */
 async function basesOf(tx: IDBTransaction, ns: string, old: string | undefined, id: string, n: { requests: number }): Promise<string[] | undefined> {
   n.requests += old ? 3 : 2;
   const was = old ? ((await req(tx.objectStore("adoptJournal").get([old, id]))) as JournalRecord | undefined) : undefined;
-  let bases = was && !was.sent && !was.gone ? was.bases : [];
+  // (the earlier journal's, `[]` too: shown then to be the server's, and an edit since has a record or an op of its own)
+  const kept = was && !was.sent && !was.gone ? was : undefined;
+  let bases = kept?.bases;
   const recs = (await req(tx.objectStore("outbox").index("byIdent").getAll([ns, id]))) as OutboxRecord[];
   for (const r of recs.sort((a, b) => a.dseq - b.dseq)) if (editsBytes(r.op)) bases = withBase(withBase(bases, r.op.base), r.op.sha256);
-  const { unsent } = stateOf(await pendingOf(tx, id), ns);
-  return unsent ? withBase(bases, unsent.base) : bases;
+  const st = stateOf(await pendingOf(tx, id), ns), { unsent, held, successor } = st;
+  if (unsent) return withBase(bases, unsent.base);
+  // (a write an earlier build held: it has no `unsent`, and its records may be gone; made on its successor's base)
+  if (held || successor) return withBase(bases, successor?.base);
+  if (kept || bases) return bases;
+  // (`[]`: no record, nothing unsent or held, and the bytes are the server's own)
+  return (await serversOwn(tx, ns, id, st, n)) ? [] : undefined;
 }
 
 /** `id`'s present state, and its folders', into journal `jp` (an identity already there is left: the walk's record
@@ -263,7 +283,7 @@ export async function captureStep(w: Workspace, ns: string): Promise<boolean> {
     }));
     return false;
   }
-  return inTx(w.ws, [META, "outbox", "entries", "adoptJournal", "ops", "pending"], "readwrite", async (tx) => {
+  return inTx(w.ws, [META, "outbox", "entries", "adoptJournal", "ops", "pending", "syncIndex"], "readwrite", async (tx) => {
     const meta = tx.objectStore(META);
     const p = (await req(meta.get(passKey(ns)))) as Pass;
     const jp = journalPrefix(ns, p.gen), n = { requests: 3 };
@@ -333,7 +353,7 @@ export async function captureStep(w: Workspace, ns: string): Promise<boolean> {
         const id = (o.after?.id ?? o.fid ?? o.ref)!;
         n.requests++;
         if (o.after === null) {
-          known.set(id, []);
+          known.set(id, undefined);
           j.put({ ns: jp, id, parent: "~gone", name: "", kind: o.kind, trashed: false, gone: true } satisfies JournalRecord);
           continue;
         }
