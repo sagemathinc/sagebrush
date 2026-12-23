@@ -397,6 +397,23 @@ try {
   await P.until(`document.querySelector('#connect').textContent === 'Connected' && document.querySelectorAll('#tasks button.task').length === ${before?.length ?? -1}`, 20000);
   ok(!(await P.ev(`document.querySelector('#tasks').classList.contains('away')`)), "#1622: connected again: the list is the agent's own again, its tasks open");
 
+  // ---- the next UI: the same switch, Delegate… and tasks (the list without its heading); a task opened from Home, where
+  //      the chat isn't shown: its view in the chat's place
+  await P.navigate(`${site}/agents/?ui=next&chat`);
+  await P.until(`document.querySelector('#connect').textContent === 'Connected' && document.querySelectorAll('#tasks button.task').length === ${before?.length ?? -1}`, 20000).catch(() => {});
+  u = await ui();
+  const heading = () => P.ev(`(() => { const h = document.querySelector('#tasks .tasks-h'); return !!h && h.offsetParent !== null; })()`);
+  ok(u.sw === "Delegate: on" && u.btn && same(u.tasks, before) && !(await heading()), "the next UI: the Delegate switch, Delegate… and the tasks are shown, with no Tasks heading", { u, before });
+  await P.ev(`document.querySelector('#brand').click()`);
+  await P.until(`document.body.classList.contains('file-main')`, 10000).catch(() => {});
+  await P.ev(`document.querySelector('#tasks .task[data-task="${A.task}"]').click()`);
+  await P.until(`!document.body.classList.contains('file-main') && !!document.querySelector('#task-view h2')?.offsetParent`, 10000).catch(() => {});
+  const fromHome = await P.ev(`({ home: document.body.classList.contains('file-main'), title: document.querySelector('#task-view h2')?.offsetParent ? document.querySelector('#task-view h2').textContent : null, chat: /[?&]chat=/.test(location.search) })`);
+  ok(!fromHome.home && fromHome.title === "Factor the polynomial" && fromHome.chat, "the next UI: a task clicked in Home opens in the chat's place", fromHome);
+  await P.navigate(`${site}/agents/?ui=classic`);
+  await P.until(`document.querySelector('#connect').textContent === 'Connected' && document.querySelectorAll('#tasks button.task').length === ${before?.length ?? -1}`, 20000);
+  ok(await heading(), "the classic page: the tasks under their heading, as before");
+
   // ---- the switch off: the running tasks closed first (ticked), Delegate… disabled while it turns off, then the host told
   await P.ev(`document.querySelector('#delegate-switch').click()`);
   await P.until(`!!document.querySelector('#delegate-also-close')`);

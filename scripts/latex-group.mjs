@@ -191,7 +191,9 @@ export const LATEX_LAZY_CAPS = {
   // (#22072: shipped CI job 157451435565 measured 25,401 raw; TESTS's packaged build measured 10,279 gzip, + 64 each)
   // Dec 22, #21953 (page cuts between text lines, pages.ts) merged with master after #22072 (25,954 raw in CI's size-gate,
   // job 157775502457; 10,526 gzip by Node 24 on the shipped build; + 64 each)
-  TOOLS: { label: "the LaTeX agent tools' chunk", raw: 26018, gzip: 10590 },
+  // (#19379: check's lines for an environment ended by another's \end, or never ended (#19368): 26,282 raw and 10,628
+  //  gzip on the shipped build merged with master at 1749b0ef, Node 24, + 64 each)
+  TOOLS: { label: "the LaTeX agent tools' chunk", raw: 26346, gzip: 10692 },
   // (the presenter: web/latex/present.ts with overlay.ts, fetched only when Present is pressed)
   PRESENT: { label: "the LaTeX presenter's chunk", raw: 16 * 1024, gzip: 6 * 1024 },
   // (a published document opened read only, doc.ts: fetched only for a /?tex-doc= link, the articles';
