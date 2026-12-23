@@ -7,9 +7,11 @@ export interface Spec {
   guards: Guard[];
   code?: Compiled;
   reason?: string;
-  /** Rollbacks since the last compiled call that answered, and the calls left to the interpreter after many. */
+  /** Where compiling gains nothing (arrays.ts): then only compiled code calls the compiled function. */
+  gain?: [short: boolean, long: boolean];
   /** How often this signature was compiled again, as a name was bound to something else. */
   again?: number;
+  /** Rollbacks since the last compiled call that answered, and the calls left to the interpreter after many. */
   undone?: number;
   rest?: number;
   /** Calls left to the interpreter before the names it was refused with are looked at again. */

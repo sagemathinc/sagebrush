@@ -38,6 +38,12 @@ export function plain(t: Ty): string {
   return "a value of a type that isn't supported";
 }
 
+const kinds: Record<string, string> = { f64: "floats", i64: "integers", bool: "bools" };
+export const differ = (a: Ty, b: Ty) => {
+  const both = plain(a) === plain(b), name = (t: Ty) => plain(t) + (both && t.k === "arr" ? ` of ${kinds[t.el.rep] ?? t.el.rep}` : "");
+  return `${name(a)} in one place and ${name(b)} in another`;
+};
+
 /** What a language contributes to inference: each op's result type, and how two types meet at a join. */
 export interface Contract {
   readonly name: string;
@@ -77,7 +83,7 @@ export function joinStructural(a: Ty, b: Ty, scalars: (a: ScalarTy[], b: ScalarT
   if (a.k === "tuple" && b.k === "tuple" && a.els.length === b.els.length) return { k: "tuple", els: a.els.map((e, i) => joinStructural(e, b.els[i], scalars)) };
   // (tuples of different widths meet as a boxed tuple: so a loop that grows one, t = (t, x), settles; Codex review)
   if (a.k === "tuple" && b.k === "tuple") return OPAQUE;
-  return refuse(`${plain(a)} in one place and ${plain(b)} in another`);
+  return refuse(differ(a, b));
 }
 
 /** A union of scalar types, for contracts whose joins allow one (`union` flattened). */

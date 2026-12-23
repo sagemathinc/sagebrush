@@ -217,7 +217,7 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
         }
         const owned = i.op === "call" && a.length === 1 && plan.fused.get(a[0] as Inst)?.reuse;
         const target = i.imm === SELF ? fname + "$jit" : konst(i.imm);
-        const run = `${v} = ${target}(c${a.map(x => ", " + name(x)).join("")}${owned ? ", true" : ""});`;
+        const run = `${i.op === "call" ? "c.deep = true; " : ""}${v} = ${target}(c${a.map(x => ", " + name(x)).join("")}${owned ? ", true" : ""});`;
         return isU(i) ? [run, `${tagName(i)} = c.rk;`] : [run];
       }
       case "gather":

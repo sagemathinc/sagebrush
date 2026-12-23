@@ -4,9 +4,9 @@
   "owner": "jit",
   "reason": "Names of Python builtins and compile report text, no resource limit"
  },
- "src/jit/dispatch.ts :: rememberNumpy :: \"max min amax amin argmax argmin any all prod std var ravel abs sqrt exp log sin cos floor ceil isnan isinf isfinite \" + #0": {
+ "src/jit/dispatch.ts :: rememberNumpy :: \"max min amax amin argmax argmin any all prod std var ravel where maximum minimum dot abs sqrt exp log sin cos floor ceil isnan isinf isfinite \" + #0": {
   "class": "none",
   "owner": "jit",
-  "reason": "Names of Python builtins and compile report text, no resource limit"
+  "reason": "max and min are names of functions here, or a size that decides how to do the work: no computation is refused"
  }
 }

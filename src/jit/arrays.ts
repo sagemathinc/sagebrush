@@ -1,0 +1,444 @@
+// Whole-array operations. An expression of elementwise operations becomes one
+// loop with no arrays in between: (a[:-2] + a[1:-1] + a[2:]) / 3 reads each
+// element once. Every element is computed as NumPy computes it. An element that
+// is not finite, or an integer past 2**53, rolls the call back: NumPy can warn.
+import * as Obj from "../runtime/object";
+import * as O from "../runtime/ops";
+import { NDArray, empty, jitSupport } from "../runtime/numpy";
+import { glibcPow } from "../runtime/libm";
+import { type Block, type Fn, type Inst, type ScalarTy, type Ty, type Value, arr, rpo, successors, tyKey } from "./ir";
+import { NP_BOOL, NP_FLOAT, NP_INT } from "./contract-python";
+import { plain, refuse } from "./infer";
+import { type Ctx, H, INTR, bail, typeOf, unbox } from "./rt";
+
+type Rep = "f64" | "i64" | "bool";
+/** One elementwise operation: its result's element and its operands', "i64" for a Python int too. */
+export class Elementwise { constructor(readonly op: string, readonly rep: Rep, readonly operands: Rep[]) {} }
+
+const D = jitSupport().D;
+/** One operation on whole arrays, which the interpreter does as fast. */
+const single = <F extends Function>(f: F) => Object.assign(f, { single: true });
+const dtypeOf = (el: ScalarTy) => el.rep === "f64" ? D.float64 : el.rep === "i64" ? D.int64 : D.bool;
+const SIGN: Record<string, string> = { fdiv: "//", mod: "%", pow: "**", band: "&", bor: "|", bxor: "^", shl: "<<", shr: ">>", inv: "~" };
+const COMPARE: Record<string, string> = { lt: "<", le: "<=", eq: "===", ne: "!==", ge: ">=", gt: ">" };
+/** The numbers an operand is made of. A union (0.0 or an np.float64) counts if its members are of one kind. */
+function repOf(t: Ty): Rep {
+  const ts: ScalarTy[] = t.k === "arr" ? [t.el] : t.k === "scalar" ? [t] : t.k === "union" ? t.members : refuse(`an array and ${plain(t)} in one operation are not supported`);
+  const reps = ts.map(x => x.rep === "int" ? "i64" : x.rep);
+  if (!reps.every(r => r === reps[0]) || !["f64", "i64", "bool"].includes(reps[0])) return refuse(`an array and ${plain(t)} in one operation are not supported`);
+  return reps[0] as Rep;
+}
+
+/** The type and operation of `op` on operands of which at least one is an array. */
+export function elementwise(op: string, ts: Ty[]): { ty: Ty; op: "broadcast"; imm: Elementwise } {
+  const reps = ts.map(repOf), rank = Math.max(...ts.map(t => t.k === "arr" ? t.rank : 0));
+  const values = op === "where" ? reps.slice(1) : reps;
+  const float = values.includes("f64"), bools = values.every(r => r === "bool");
+  if (op === "where" && reps[0] !== "bool") return refuse("the condition of np.where is not an array of bools");
+  if (!rank) return refuse(`np.${op} of numbers is not supported`);
+  let rep: Rep;
+  if (op in COMPARE) rep = "bool";
+  else if (["band", "bor", "bxor", "inv"].includes(op)) rep = bools ? "bool" : refuse(`the operator ${SIGN[op]} is supported only on arrays of bools`);
+  else if (op === "where") rep = float ? "f64" : bools ? "bool" : values.includes("bool") ? refuse("np.where of a bool and a number is not supported") : "i64";
+  else if (values.includes("bool")) return refuse("arithmetic on arrays of bools is not supported");
+  else if (op === "div" || op === "sqrt") rep = "f64";
+  else if (op === "pow") {
+    if (ts[1].k === "arr") return refuse("an array as an exponent is not supported");
+    rep = float ? "f64" : "i64";
+  } else if ((op === "fdiv" || op === "mod") && !float) return refuse(`the operator ${SIGN[op]} on arrays of integers is not supported`);
+  else if (["add", "sub", "mul", "fdiv", "mod", "neg", "abs", "maximum", "minimum"].includes(op)) rep = float ? "f64" : "i64";
+  else return refuse(`the operator ${SIGN[op] ?? op} on whole arrays is not supported`);
+  return { ty: arr(rep === "f64" ? NP_FLOAT : rep === "i64" ? NP_INT : NP_BOOL, rank as 1 | 2), op: "broadcast", imm: new Elementwise(op, rep, reps) };
+}
+
+const E = {
+  // one exponent for the whole loop, as NumPy's: these are not pow(x, e)
+  pow(x: number, e: number): number {
+    if (e === 2) return x * x;
+    if (e === -1) return 1 / x;
+    if (e === 0) return 1;
+    if (e === 0.5) return Math.sqrt(x);
+    if (e === 1) return x;
+    const r = glibcPow(x, e);
+    return Math.abs(r) >= 2 ** -1022 || x === 0 ? r : NaN;
+  },
+  // (of two zeros of different signs NumPy's choice depends on the processor)
+  max(x: number, y: number): number {
+    const r = Math.max(x, y);
+    return r === 0 && x === y && 1 / x !== 1 / y ? NaN : r;
+  },
+  min(x: number, y: number): number {
+    const r = Math.min(x, y);
+    return r === 0 && x === y && 1 / x !== 1 / y ? NaN : r;
+  },
+  ipow(x: number, e: number): number {
+    if (e < 0 || e > 64) return NaN;
+    let r = 1;
+    for (let k = 0; k < e; k++) r *= x;
+    return r + 0;
+  },
+  f64: D.float64, i64: D.int64, bool: D.bool,
+  make: (dt: typeof D.float64, shape: number[]): NDArray => empty(shape, dt),
+  take(n: number): Float64Array {
+    const r = room;
+    room = null;
+    return r !== null && r.length >= n ? r : new Float64Array(n);
+  },
+  /**
+   * Whether the result can be written over `a` at once: a rollback needs no old value or finds it kept, and every
+   * operand is another array or `a` itself, element for element.
+   */
+  direct(c: Ctx, a: NDArray, last: boolean, own: boolean, shape: number[], from: NDArray[]): boolean {
+    const like = (x: NDArray) => x.offset === a.offset && x.ndim === a.ndim && x.shape.every((n, k) => n === a.shape[k]) && x.strides.every((n, k) => n === a.strides[k]);
+    if (shape.length !== a.ndim || shape.some((n, k) => n !== a.shape[k]) || !a.isC() || !from.every(x => x.data.buffer !== a.data.buffer || like(x))) return false;
+    if (own || c.snaps?.has(a.data)) return true;
+    if ((last && !c.deep) || a.size * 4 < a.data.length) return false;
+    H.keep(c, a.data);
+    return true;
+  },
+  give(c: Ctx, a: NDArray, last: boolean, own: boolean, o: Float64Array, shape: number[]): void {
+    fill(c, a, a, { data: o, shape, ndim: shape.length, offset: 0, strides: shape.length === 2 ? [shape[1], 1] : [1] }, own || (last && !c.deep));
+    if (o.length <= ROOM) room = o;
+  },
+  fdiv: (x: number, y: number) => y === 0 || y - y !== 0 ? NaN : O.floatDivmod(x, y)[0],
+  mod: (x: number, y: number) => y === 0 || y - y !== 0 ? NaN : O.floatDivmod(x, y)[1],
+};
+
+// What is not finite stays so through these: only their result is tested. In x / y that holds for x.
+const CARRIES = ["add", "sub", "mul", "neg", "abs", "sqrt"];
+/** Room for the result of an operation in place. Taken out of here while in use: a signal handler can call another. */
+let room: Float64Array | null = null;
+const ROOM = 1 << 20;
+
+/**
+ * The loop of a tree of elementwise operations, as a function of the call's context and the tree's leaves. It returns a
+ * new array, or with `inplace` stores into the array given before the leaves.
+ */
+function kernel(root: Inst, inner: Set<Inst>, inplace: boolean): { leaves: Value[]; run: Function; src: string } {
+  const leaves: Value[] = [], first: string[] = [], lines: string[] = [];
+  const names = new Map<Value, string>();
+  let n = 0;
+  const leaf = (v: Value, rep: Rep) => {
+    if (names.has(v)) return names.get(v)!;
+    const k = leaves.push(v) - 1, name = `x${k}`;
+    if (v.ty!.k === "arr") first.push(`const ${name} = d${k}[AT${k}]${rep === "bool" ? " ? 1 : 0" : ""};`);
+    if (v.ty!.k === "arr" && rep === "i64") first.push(`if (!(${name} <= S && ${name} >= -S)) bad = 1;`);
+    names.set(v, name);
+    return name;
+  };
+  const visit = (i: Inst, tested: boolean): string => {
+    if (names.has(i)) return names.get(i)!;
+    const e = i.imm as Elementwise, power = (i.args[1] as Inst | undefined)?.op === "const" ? (i.args[1] as Inst).imm : null;
+    const [x, y, z] = i.args.map((v, k) => inner.has(v as Inst) ?
+      visit(v as Inst, !(CARRIES.includes(e.op) || (e.op === "div" && k === 0))) : leaf(v, e.operands[k]));
+    const name = `t${n++}`, float = e.rep === "f64";
+    const pow = !float ? power === 2 ? `${x} * ${x} + 0` : `E.ipow(${x}, ${y})` : power === 2 ? `${x} * ${x}` : power === 0.5 ? `Math.sqrt(${x})` :
+      power === -1 ? `1 / ${x}` : power === 1 ? x : `E.pow(${x}, ${y})`;
+    const text = e.op in COMPARE ? `+(${x} ${COMPARE[e.op]} ${y})` : ({
+      add: `${x} + ${y}`, sub: `${x} - ${y}`, mul: float ? `${x} * ${y}` : `${x} * ${y} + 0`, div: `${x} / ${y}`, neg: float ? `-${x}` : `0 - ${x}`,
+      abs: `Math.abs(${x})`, sqrt: `Math.sqrt(${x})`, pow,
+      fdiv: `E.fdiv(${x}, ${y})`, mod: `E.mod(${x}, ${y})`, maximum: `E.max(${x}, ${y})`, minimum: `E.min(${x}, ${y})`,
+      band: `${x} & ${y}`, bor: `${x} | ${y}`, bxor: `${x} ^ ${y}`, inv: `1 - ${x}`, where: `${x} ? ${y} : ${z}`,
+    } as Record<string, string>)[e.op];
+    lines.push(`const ${name} = ${text};`);
+    // (np.where only copies: it can give NaN)
+    if (e.op === "where") {}
+    else if (float) { if (tested) lines.push(`if (${name} - ${name} !== 0) bad = 1;`); }
+    else if (e.rep === "i64") lines.push(`if (!(${name} <= S && ${name} >= -S)) bad = 1;`);
+    names.set(i, name);
+    return name;
+  };
+  const result = visit(root, true), ty = root.ty as Ty & { k: "arr" };
+  const arrays = leaves.map((v, k) => v.ty!.k === "arr" ? k : -1).filter(k => k >= 0);
+  const all = (f: (k: number) => string, by: string) => arrays.map(f).join(by);
+  const head = leaves.map((v, k) => v.ty!.k === "arr"
+    ? `const d${k} = x${k}$.data, w${k} = x${k}$.ndim - 1, r${k} = w${k} === 1 && x${k}$.shape[0] !== 1 ? x${k}$.strides[0] : 0, s${k} = x${k}$.shape[w${k}] !== 1 ? x${k}$.strides[w${k}] : 0; let p${k} = x${k}$.offset;`
+    : `if (typeof x${k}$ === "bigint") H.bail("an int past 2**53"); const x${k} = +x${k}$;`);
+  const body = (at: (k: number) => string) => [...first.map(l => l.replace(/AT(\d+)/, (_, k) => at(+k))), ...lines, `o[q + j] = ${result};`].join("\n");
+  const shape = arrays.length === 1 ? `x${arrays[0]}$.shape.slice()` : `[${all(k => `x${k}$.shape`, ", ")}].reduce(H.bshape).slice()`;
+  const src = [
+    `return function (c, ${inplace ? "target, last, own" : ""}${leaves.map((_, k) => `${k || inplace ? ", " : ""}x${k}$`).join("")}) {`,
+    `let bad = 0; const S = 9007199254740991;`, ...head,
+    `const shape = ${shape};`,
+    `let n = shape[shape.length - 1], m = shape.length === 2 ? shape[0] : 1;`,
+    inplace ? `const direct = E.direct(c, target, last, own, shape, [${all(k => `x${k}$`, ", ")}]), o = direct ? target.data : E.take(m * n), start = direct ? target.offset : 0;` : `const out = E.make(E.${ty.el.rep}, shape), o = out.data;`,
+    // (rows that follow each other are one row)
+    `if (m > 1 && ${all(k => `s${k} === 1 && r${k} === n`, " && ")}) { n *= m; m = 1; }`,
+    `for (let i = 0, q = ${inplace ? "start" : 0}; i < m; i++, q += n) {`, `if (INTR[0] & 17) H.intr(c);`,
+    `if (${all(k => `s${k} === 1`, " && ")}) for (let j = 0; j < n; j++) {`, body(k => `p${k} + j`), `}`,
+    `else for (let j = 0, ${all(k => `q${k} = p${k}`, ", ")}; j < n; j++, ${all(k => `q${k} += s${k}`, ", ")}) {`, body(k => `q${k}`), `}`,
+    ...arrays.map(k => `p${k} += r${k};`), `}`,
+    `if (bad !== 0) H.bail("an element that is not finite, or an integer past 2**53");`,
+    inplace ? `if (!direct) E.give(c, target, last, own, o, shape); return target;` : `return out;`, `};`,
+  ].join("\n");
+  // eslint-disable-next-line @typescript-eslint/no-implied-eval
+  return { leaves, src, run: new Function("H", "INTR", "E", src)(H, INTR, E) };
+}
+
+/**
+ * After inference: each elementwise operation used once, by another in the same block with nothing between that has an
+ * effect, becomes part of that one's loop. In-place operations store their result into the array itself.
+ */
+export function wholeArrays(fn: Fn, dump: boolean): void {
+  const blocks = rpo(fn), uses = new Map<Value, (Inst | null)[]>();
+  const use = (v: Value, i: Inst | null) => { uses.get(v)?.push(i) ?? uses.set(v, [i]); };
+  const replace = new Map<Value, Value>();
+  for (const b of blocks) for (const i of b.insts) if (i.op === "broadcast" && i.flavor === "inplace") replace.set(i, i.args[0]);
+  const real = (v: Value): Value => { while (replace.has(v)) v = replace.get(v)!; return v; };
+  if (replace.size) for (const b of blocks) {
+    for (const i of b.insts) i.args = i.args.map(real);
+    const t = b.term!;
+    if (t.k === "br") t.args = t.args.map(real);
+    if (t.k === "cbr") { t.cond = real(t.cond); t.thenArgs = t.thenArgs.map(real); t.elseArgs = t.elseArgs.map(real); }
+    if (t.k === "ret" && t.value) t.value = real(t.value);
+  }
+  for (const b of blocks) {
+    for (const i of b.insts) for (const x of i.args) use(x, i);
+    const t = b.term!;
+    if (t.k === "ret" && t.value) use(t.value, null);
+    if (t.k === "cbr") use(t.cond, null);
+    for (const [, args] of successors(b)) for (const x of args) use(x, null);
+  }
+  const made = new Set<Value>();
+  for (const b of blocks) for (const i of b.insts)
+    if (i.op === "alloc" || i.op === "copy" || (i.op === "broadcast" && i.flavor !== "inplace")) made.add(i);
+  for (const b of blocks) {
+    const at = new Map(b.insts.map((i, k) => [i, k]));
+    // (how many effects come before each instruction)
+    const effects: number[] = [];
+    let e = 0;
+    for (const i of b.insts) { effects.push(e); if (i.effect || i.op === "call" || (i.op === "broadcast" && i.flavor === "inplace")) e++; }
+    const inner = new Set<Inst>();
+    for (const i of b.insts) {
+      if (i.op !== "broadcast" || i.flavor === "inplace") continue;
+      const u = uses.get(i);
+      const by = u?.length ? u[0] : null;
+      if (by && u!.every(x => x === by) && by.op === "broadcast" && at.has(by) && effects[at.get(by)!] === effects[at.get(i)!]) inner.add(i);
+    }
+    const out: Inst[] = [];
+    for (const i of b.insts) {
+      if (inner.has(i)) continue;
+      if (i.op !== "broadcast") { out.push(i); continue; }
+      const inplace = i.flavor === "inplace", alone = !i.args.some(x => inner.has(x as Inst)), k = kernel(i, inner, inplace);
+      if (dump) console.error(k.src);
+      i.op = "callRuntime";
+      i.args = k.leaves;
+      i.imm = Object.assign(k.run, { union: true, single: alone && ((i.imm as Elementwise).op === "where" ? "fast" : true) });
+      if (inplace) {
+        const target = real(i), own = made.has(target), last = quiet(b, i);
+        i.args = [target, ...k.leaves];
+        i.imm = Object.assign((c: Ctx, a: NDArray, ...xs: any[]) => k.run(c, a, last, own, ...xs), { union: true, single: alone });
+      }
+      out.push(i);
+    }
+    b.insts = out;
+    for (const i of out) if (i.imm instanceof SliceStore) {
+      const s = i.imm, own = made.has(i.args[0]), last = quiet(b, i);
+      i.imm = Object.assign((c: Ctx, a: NDArray, ...xs: any[]) => s.run(c, a, xs, own || (last && !c.deep)), { union: true, single: s.masked || i.args[i.args.length - 1].ty!.k !== "arr" ? "fast" : true });
+    }
+  }
+}
+
+/**
+ * Whether compiled code is faster on arrays of [short, long] rows. A function that does nothing but such operations
+ * gains on short rows if it has a loop, and on long ones if the loops here are better than the interpreter's.
+ */
+export function gain(fn: Fn): [short: boolean, long: boolean] {
+  const blocks = rpo(fn), insts = blocks.flatMap(b => b.insts), loop = blocks.some(b => b.poll);
+  const kind = (i: Inst) => i.op === "callRuntime" ? (i.imm as { single?: boolean | "fast" }).single : undefined;
+  const plain = (i: Inst) => i.op === "callRuntime" ? !!kind(i) || !i.args.length || i.ty?.k === "none" :
+    loop ? !["load", "store", "gather", "rng", "call"].includes(i.op) : ["const", "slice", "shape", "len", "item", "tuple"].includes(i.op);
+  return insts.some(kind) && insts.every(plain) ? [loop, insts.some(i => kind(i) === "fast")] : [true, true];
+}
+export const LONG_ROW = 1000;
+type Put = (d: any, k: number, v: number) => void;
+/**
+ * How to store `n` elements of `a`. `own`: this call made it, and no rollback needs its old values. A small part of an
+ * array is logged element by element; for more of it the array is kept whole.
+ */
+function putter(c: Ctx, a: NDArray, n: number, own: boolean): Put | null {
+  if (own || c.snaps?.has(a.data)) return null;
+  if (n * 4 < a.data.length) return (d, k, v) => H.st(c, d, k, v);
+  H.keep(c, a.data);
+  return null;
+}
+/** Whether nothing after `i` can roll the function back, so that no old value is needed. */
+function quiet(b: Block, i: Inst | null): boolean {
+  const rest = b.insts.slice(i ? b.insts.indexOf(i) + 1 : 0), t = b.term!;
+  return rest.every(x => x.op === "const" || x.op === "tuple") && (t.k === "ret" || (t.k === "br" && !t.to.poll && quiet(t.to, null)));
+}
+/** Stores `value`, an array or a number, into all of `view`, which is `a` or a view of it. */
+function fill(c: Ctx, a: NDArray, view: NDArray, value: any, own: boolean): void {
+  const d = view.data, wide = view.ndim === 2, m = wide ? view.shape[0] : 1, n = view.shape[view.ndim - 1];
+  const down = wide ? view.strides[0] : 0, step = view.strides[view.ndim - 1];
+  let e: any = null, r = 0, across = 0, rows = 0, truth = false;
+  if (typeof value === "object") {
+    const shape = H.bshape(value.shape, view.shape);
+    if (shape.length !== view.ndim || shape.some((x, k) => x !== view.shape[k])) bail("shapes that do not broadcast");
+    // (a source in the same memory is read whole first, as NumPy reads it; TypedArray.set does that by itself)
+    const v = value.data.buffer === d.buffer && !(m === 1 && step === 1 && n > 16 && value.data === d && value.strides[value.ndim - 1] === 1 && value.shape[value.ndim - 1] === n) ? H.copy(value) : value as NDArray;
+    e = v.data;
+    r = v.offset;
+    truth = v.dt === D.bool;
+    across = v.shape[v.ndim - 1] !== 1 ? v.strides[v.ndim - 1] : 0;
+    rows = v.ndim === 2 && v.shape[0] !== 1 ? v.strides[0] : 0;
+  }
+  let put = putter(c, a, m * n, own);
+  if (put && step === 1 && n > 4) {
+    for (let i = 0; i < m; i++) H.piece(c, d, view.offset + i * down, n);
+    put = null;
+  }
+  const flat = !put && step === 1 && n > 16;
+  for (let i = 0, p = view.offset; i < m; i++, p += down, r += rows) {
+    if (INTR[0] & 17) H.intr(c);
+    if (flat && e === null) d.fill(value, p, p + n);
+    else if (flat && !truth && across === 1) d.set(e.subarray(r, r + n), p);
+    else if (!put && e === null) for (let j = 0, q = p; j < n; j++, q += step) d[q] = value;
+    else if (!put && !truth) for (let j = 0, q = p, s = r; j < n; j++, q += step, s += across) d[q] = e[s];
+    else for (let j = 0, q = p, s = r; j < n; j++, q += step, s += across) {
+      const v = e === null ? value : truth ? +!!e[s] : e[s];
+      if (put) put(d, q, v);
+      else d[q] = v;
+    }
+  }
+}
+
+/** a[key] = value for a key that names part of the array. */
+class SliceStore {
+  constructor(readonly slices: boolean[], readonly masked: boolean, readonly to: Rep) {}
+  run(c: Ctx, a: NDArray, xs: any[], own: boolean): null {
+    const value = xs[xs.length - 1];
+    let v = value;
+    if (!(value instanceof NDArray)) {
+      if (typeof value === "bigint") return bail("an int past 2**53");
+      v = +value;
+    }
+    if (this.masked) {
+      const m = xs[0].data.buffer === a.data.buffer ? H.copy(xs[0]) : xs[0] as NDArray;
+      if (m.shape.length !== a.shape.length || m.shape.some((x, k) => x !== a.shape[k])) return bail("a mask of another shape");
+      const w = a.shape[a.ndim - 1];
+      // (one number, or as many as the mask selects)
+      const from = v instanceof NDArray ? v.data.buffer === a.data.buffer ? H.copy(v) : v : null;
+      if (from && count(m) !== from.size) return bail("as many values as the mask selects");
+      const put = putter(c, a, a.size, own);
+      let used = 0;
+      for (let i = 0, k = 0; k < a.size; i++) {
+        let p = a.offset + (a.ndim === 2 ? i * a.strides[0] : 0), q = m.offset + (m.ndim === 2 ? i * m.strides[0] : 0);
+        for (let j = 0; j < w; j++, k++, p += a.strides[a.ndim - 1], q += m.strides[m.ndim - 1]) if (m.data[q]) {
+          const x = from ? +from.data[from.offset + used * from.strides[0]] : v;
+          used++;
+          if (put) put(a.data, p, x);
+          else a.data[p] = x;
+        }
+      }
+      return null;
+    }
+    let i = 0;
+    const keys = this.slices.map(s => s ? new O.PySlice(xs[i++], xs[i++], xs[i++]) : xs[i++]);
+    fill(c, a, xs.every((x, k) => x === null || k === xs.length - 1) ? a : O.getitem(a, keys.length === 1 ? keys[0] : Obj.tuple(keys)), v, own);
+    return null;
+  }
+}
+/** The rule of a store: one element, or part of an array. */
+export function storing(ts: Ty[], slices: boolean[]): { ty: Ty; op: "store" | "callRuntime"; imm?: unknown } {
+  const a = ts[0], v = ts[ts.length - 1], keys = ts.slice(1, -1);
+  if (a.k !== "arr") return refuse(`it assigns to an item of ${plain(a)}`);
+  if (slices.length > a.rank) return refuse(`${plain(a)} is indexed by ${slices.length} indices`);
+  const masked = keys.length === 1 && keys[0].k === "arr";
+  if (!masked && slices.length === a.rank && !slices.includes(true)) return { ty: { k: "none" }, op: "store" };
+  const from = repOf(v), to = a.el.rep as Rep;
+  if (from !== to && !(to === "f64" || (to === "i64" && from === "bool"))) return refuse(`it stores ${plain(v)} into an array of ${to === "bool" ? "bools" : "integers"}`);
+  if (v.k === "arr" && v.rank > (masked ? 1 : a.rank - slices.filter(s => !s).length)) return refuse(masked ? "a 2-D array is stored where a mask is true" : `${plain(v)} is stored into a part of fewer dimensions`);
+  if (masked) {
+    const m = keys[0] as Ty & { k: "arr" };
+    if (m.el.rep !== "bool" || m.rank !== a.rank) return refuse("an array as an index of an assignment is supported only as a mask of the same shape");
+  } else {
+    let j = 0;
+    for (const s of slices) for (let k = 0; k < (s ? 3 : 1); k++, j++)
+      if (!(s && keys[j].k === "none") && !["int:py", "i64:np"].includes(tyKey(keys[j]))) return refuse(`an index is ${plain(keys[j])}`);
+  }
+  return { ty: { k: "none" }, op: "callRuntime", imm: new SliceStore(slices, masked, to) };
+}
+function count(m: NDArray): number {
+  const d = m.data, w = m.shape[m.ndim - 1], st = m.strides[m.ndim - 1];
+  let n = 0;
+  for (let i = 0, k = 0; k < m.size; i++, k += w) for (let j = 0, p = m.offset + (m.ndim === 2 ? i * m.strides[0] : 0); j < w; j++, p += st) n += d[p] ? 1 : 0;
+  return n;
+}
+/** a[mask]: the elements where it is true, a new 1-D array. */
+export function select(ts: Ty[]): { ty: Ty; imm: Function } | null {
+  const [a, m] = ts;
+  if (a.k !== "arr" || m?.k !== "arr" || m.el.rep !== "bool") return null;
+  if (a.rank !== m.rank) return refuse("a mask of another shape than the array");
+  const key = tyKey(a.el);
+  return { ty: arr(a.el, 1), imm: single((_: Ctx, x: NDArray, mask: NDArray) => {
+    if (mask.shape.some((n, k) => n !== x.shape[k])) return bail("a mask of another shape");
+    const out = H.alloc(key, [count(mask)]), o = out.data, w = x.shape[x.ndim - 1], sx = x.strides[x.ndim - 1], sm = mask.strides[x.ndim - 1];
+    for (let i = 0, k = 0, r = 0; k < x.size; i++) {
+      let p = x.offset + (x.ndim === 2 ? i * x.strides[0] : 0), q = mask.offset + (x.ndim === 2 ? i * mask.strides[0] : 0);
+      for (let j = 0; j < w; j++, k++, p += sx, q += sm) if (mask.data[q]) o[r++] = x.data[p];
+    }
+    return out;
+  }) };
+}
+
+// Functions the runtime computes on whole arrays with its own fast loops are called as they are. Their result, and any
+// warning, is the interpreter's.
+export function arrayFunction(kind: string, value: any, ts: Ty[]): { ty: Ty; imm: Function } {
+  const [t] = ts, fn = kind.slice(3);
+  if (ts.length !== 1 || t.k !== "arr" || t.el.rep !== "f64") return refuse(`${kind} of ${ts.map(plain).join(" and ")} is supported only for floats`);
+  const test = ["isnan", "isinf", "isfinite"].includes(fn), ty = test ? arr(NP_BOOL, t.rank) : t, check = same(ty);
+  return { ty, imm: single((_: Ctx, a: NDArray) => check(Obj.callObj(value, [a]))) };
+}
+/** Takes a result of the runtime as a value of type `ty`, or rolls back. */
+function same(ty: Ty): (r: any) => any {
+  const key = tyKey(ty);
+  if (ty.k === "arr") {
+    const dt = dtypeOf(ty.el), cls = (NDArray.prototype as any).$cls;
+    return r => r instanceof NDArray && r.ndim === ty.rank && r.dt === dt && (r as any).$cls === cls ? r : bail("unexpected runtime result");
+  }
+  return r => {
+    if (key === "f64:np" && r !== null && typeof r === "object" && r.constructor === O.f64Class() && typeof r.$v === "number") return r.$v;
+    const t = typeOf(r);
+    return t && tyKey(t) === key ? unbox(key, r) : bail("unexpected runtime result");
+  };
+}
+
+/** a @ b and np.dot of arrays of floats, and np.linalg.norm of one. */
+export function product(ts: Ty[], value: any, method = false): { ty: Ty; imm: Function } {
+  const [x, y] = ts;
+  if (ts.length !== 2 || x.k !== "arr" || y.k !== "arr" || x.el.rep !== "f64" || y.el.rep !== "f64") return refuse(`a matrix product of ${ts.map(plain).join(" and ")} is supported only for floats`);
+  const rank = x.rank + y.rank - 2, ty = rank ? arr(NP_FLOAT, rank as 1 | 2) : NP_FLOAT, check = same(ty);
+  return { ty, imm: single((_: Ctx, a: NDArray, b: NDArray) =>
+    check(value ? Obj.callObj(value, [a, b]) : method ? Obj.callObj(Obj.getattr(a, "dot"), [b]) : O.matmul(a, b))) };
+}
+export function norm(value: any, ts: Ty[]): { ty: Ty; imm: Function } {
+  const [t] = ts;
+  if (ts.length !== 1 || t.k !== "arr" || t.el.rep !== "f64") return refuse("np.linalg.norm is supported only for one array of floats");
+  const check = same(NP_FLOAT);
+  return { ty: NP_FLOAT, imm: single((_: Ctx, a: NDArray) => check(Obj.callObj(value, [a]))) };
+}
+/** np.maximum and np.minimum of two numbers. */
+export function extreme(op: string, ts: Ty[]): { ty: Ty; imm: Function } | ReturnType<typeof elementwise> {
+  if (ts.some(t => t.k === "arr")) return elementwise(op, ts);
+  const reps = ts.map(repOf);
+  if (reps.includes("bool")) return refuse(`np.${op} of a bool is not supported`);
+  const f = op === "maximum" ? E.max : E.min;
+  return { ty: reps.includes("f64") ? NP_FLOAT : NP_INT, imm: Object.assign((_: Ctx, x: any, y: any) => {
+    if (typeof x === "bigint" || typeof y === "bigint") return bail("an int past 2**53");
+    const r = f(x, y);
+    return r === r ? r : bail("a NaN, or two zeros, in np.maximum or np.minimum");
+  }, { union: true }) };
+}
+/** Sums and the like along one axis. */
+export function alongAxis(fn: string, value: any, ts: Ty[], axis: number): { ty: Ty; imm: Function } {
+  const [t] = ts;
+  if (t.k !== "arr" || !["sum", "mean", "max", "min"].includes(fn)) return refuse(`${fn} with an axis is not supported here`);
+  if (axis >= t.rank || axis < -t.rank) return refuse("an axis the array does not have");
+  if (t.el.rep === "bool") return refuse(`${fn} of an array of bools with an axis is not supported`);
+  const el = fn === "mean" ? NP_FLOAT : t.el, ty = t.rank === 2 ? arr(el, 1) : el, check = same(ty);
+  return { ty, imm: single((_: Ctx, a: NDArray) => {
+    if (!a.size) return bail("a reduction of an empty array");
+    return check(Obj.callKw(value ?? Obj.getattr(a, fn), value ? [a] : [], ["axis"], [axis]));
+  }) };
+}

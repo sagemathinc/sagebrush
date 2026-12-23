@@ -4,8 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 
-const NOT_YET = `smooth normalize_rows mandel_complex calls_unmarked rmse gaussian power_iteration where_mask list_append comprehension
-  total_f32 total_i32`.split(/\s+/);
+const NOT_YET = `mandel_complex calls_unmarked list_append comprehension total_f32 total_i32`.split(/\s+/);
 
 test("marking a function never makes it slower, and its result is the same", () => {
   const out = execFileSync(process.execPath, ["dist/src/cli.js", "bench/njit/coverage.py", "--check"], { encoding: "utf8" });
@@ -22,4 +21,11 @@ test("the smallest marked functions cost no more than a fraction of a microsecon
   const rows = out.trim().split("\n").slice(2).map(line => line.split("|").map(x => x.trim()));
   assert.equal(rows.length, 10, out);
   for (const [, name, loop, plain, marked] of rows) assert.ok(Number(marked) - Number(plain) < (loop === "yes" ? 1500 : 300), `${name}\n${out}`);
+});
+
+test("one operation on whole arrays is never slower for being marked, alone or in a loop", () => {
+  const out = execFileSync(process.execPath, ["dist/src/cli.js", "bench/njit/array_ops.py", "--check"], { encoding: "utf8" });
+  const rows = out.trim().split("\n");
+  assert.equal(rows.length, 138, out);
+  assert.deepEqual(rows.filter(r => !r.includes(" same fine ")), []);
 });

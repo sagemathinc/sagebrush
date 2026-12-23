@@ -828,17 +828,18 @@ def seven(x):
 @njit
 def eight(a, x):
     return a @ x
-one(1); two(np.zeros(3)); three(1); four(np.zeros(2, np.uint8)); four([1]); four(np.zeros((1, 1, 1)))
+one(1); three(1); four(np.zeros(2, np.uint8)); four([1]); four(np.zeros((1, 1, 1)))
 try: five(1)
 except OSError: pass
-six(1); seven(1); eight(np.eye(2), np.ones(2))
+six(1); seven(1)
+_njit.always(False)
+two(np.zeros(3)); seven(1); eight(np.eye(2), np.ones(2))
 print(_njit.report())
 `).join("\n"), `one: 0 compiled calls, 1 call as ordinary Python, 0 undone
   (int): runs as ordinary Python. Line 14: it calls helper, which is not marked with @njit
     return helper(y)
 two: 0 compiled calls, 1 call as ordinary Python, 0 undone
-  (array(float64, 1d)): runs as ordinary Python. Line 17: a slice is not supported
-    a[1:] = 0.0
+  (array(float64, 1d)) -> None, only with more than 1000 elements in a row, as it would not be faster with fewer: compiled
 three: 0 compiled calls, 1 call as ordinary Python, 0 undone
   (int): runs as ordinary Python. Line 22: the variable r is an int in one place and a tuple in another
     r = (1, 2)
@@ -852,11 +853,10 @@ five: 0 compiled calls, 1 call as ordinary Python, 0 undone
 six: 0 compiled calls, 1 call as ordinary Python, 0 undone
   (int): runs as ordinary Python. Line 32: x.real is not supported
     return x.real + 1
-seven: 1 compiled call, 0 calls as ordinary Python, 0 undone
-  (int) -> int: compiled
+seven: 1 compiled call, 1 call as ordinary Python, 0 undone
+  (int): runs as ordinary Python. It has no loop, so it would not be faster compiled
 eight: 0 compiled calls, 1 call as ordinary Python, 0 undone
-  (array(float64, 2d), array(float64, 1d)): runs as ordinary Python. Line 39: the operator @ is not supported
-    return a @ x`);
+  (array(float64, 2d), array(float64, 1d)): runs as ordinary Python. It would not be faster compiled: it has no loop, and does one array operation at a time`);
 });
 
 test("a function that always rolls back stops being tried, and is tried again now and then", () => {

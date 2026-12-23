@@ -5,7 +5,7 @@ export { parse } from "../src/parse";
 export { R, scripts } from "../src/runtime/index";
 export { mathIntrinsics, mathKernels } from "../src/runtime/modules";
 export { FloatBox, T, callKw, callObj, getattr, isinstance, tuple, typeName, typeOf } from "../src/runtime/object";
-export { PySlice, and, f64Bools, f64Class, f64FastOk, f64Make, floatDivmod, floordiv, getitem, lshift,
+export { PySlice, and, f64Bools, f64Class, f64FastOk, f64Make, floatDivmod, floordiv, getitem, lshift, matmul, pos,
   mkfloat, mod, normBig, or, pow, rshift, truediv, truth, xor } from "../src/runtime/ops";
 export { NDArray, admitWork, empty, copy, jitSupport } from "../src/runtime/numpy";
 export { MT19937, maskedBounded, mask32 } from "../src/runtime/numpy_random";

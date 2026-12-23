@@ -1,0 +1,27 @@
+{
+ "src/jit/arrays.ts :: alongAxis :: if (t.k !== \"arr\" || ![\"sum\", \"mean\", \"max\", \"min\"].includes(fn)) return refuse(`${fn} with an axis is not supported here`); #0": {
+  "class": "none",
+  "owner": "jit",
+  "reason": "max and min are names of functions here, or a size that decides how to do the work: no computation is refused"
+ },
+ "src/jit/arrays.ts :: elementwise :: else if ([\"add\", \"sub\", \"mul\", \"fdiv\", \"mod\", \"neg\", \"abs\", \"maximum\", \"minimum\"].includes(op)) rep = float ? \"f64\" : \"i64\"; #0": {
+  "class": "none",
+  "owner": "jit",
+  "reason": "max and min are names of functions here, or a size that decides how to do the work: no computation is refused"
+ },
+ "src/jit/arrays.ts :: extreme :: const f = op === \"maximum\" ? E.max : E.min; #0": {
+  "class": "none",
+  "owner": "jit",
+  "reason": "max and min are names of functions here, or a size that decides how to do the work: no computation is refused"
+ },
+ "src/jit/arrays.ts :: extreme :: return r === r ? r : bail(\"a NaN, or two zeros, in np.maximum or np.minimum\"); #0": {
+  "class": "none",
+  "owner": "jit",
+  "reason": "max and min are names of functions here, or a size that decides how to do the work: no computation is refused"
+ },
+ "src/jit/arrays.ts :: visit :: fdiv: `E.fdiv(${x}, ${y})`, mod: `E.mod(${x}, ${y})`, maximum: `E.max(${x}, ${y})`, minimum: `E.min(${x}, ${y})`, #0": {
+  "class": "none",
+  "owner": "jit",
+  "reason": "max and min are names of functions here, or a size that decides how to do the work: no computation is refused"
+ }
+}

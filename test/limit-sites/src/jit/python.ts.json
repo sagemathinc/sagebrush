@@ -4,9 +4,29 @@
   "owner": "jit",
   "reason": "max and min are names of functions here, or a size that decides how to do the work: no computation is refused"
  },
+ "src/jit/python.ts :: call :: const full = kind.replace(/^(np|method)\\./, \"\").replace(/^a(max|min)$/, \"$1\"); #0": {
+  "class": "none",
+  "owner": "jit",
+  "reason": "max and min are names of functions here, or a size that decides how to do the work: no computation is refused"
+ },
+ "src/jit/python.ts :: call :: if ((kind === \"np.maximum\" || kind === \"np.minimum\") && xs.length === 2) return defer(xs, ts => extreme(kind.slice(3), ts)); #0": {
+  "class": "none",
+  "owner": "jit",
+  "reason": "max and min are names of functions here, or a size that decides how to do the work: no computation is refused"
+ },
+ "src/jit/python.ts :: call :: if (e.keywords.length > 1 || (kw && (!kw.arg || kw.arg !== (kind.startsWith(\"np.random.\") ? \"size\" : /\\.(sum|mean|max|min|amax|amin)$/.test(kind) ? \"axis\" : \"dtype\")))) #0": {
+  "class": "none",
+  "owner": "jit",
+  "reason": "max and min are names of functions here, or a size that decides how to do the work: no computation is refused"
+ },
  "src/jit/python.ts :: call :: if (kind === \"min\" || kind === \"max\") { #0": {
   "class": "none",
   "owner": "jit",
   "reason": "Names of Python builtins and compile report text, no resource limit"
+ },
+ "src/jit/python.ts :: call :: if (kw?.arg === \"axis\" || (method && xs.length === 1 && e.args.length === 1 && [\"sum\", \"mean\", \"max\", \"min\"].includes(full))) { #0": {
+  "class": "none",
+  "owner": "jit",
+  "reason": "max and min are names of functions here, or a size that decides how to do the work: no computation is refused"
  }
 }

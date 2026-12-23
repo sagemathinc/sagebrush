@@ -8,6 +8,7 @@ import { MT19937, maskedBounded, mask32 } from "../runtime/numpy_random";
 import { type Ty, type Inst, type Value, type Op, type Block, arr, tyKey } from "./ir";
 import { PYTHON, PY_BOOL, PY_FLOAT, PY_INT, NP_BOOL, NP_FLOAT, NP_INT } from "./contract-python";
 import { plain, refuse } from "./infer";
+import { arrayFunction, elementwise, select as masked } from "./arrays";
 import { type Ctx, bail, box, typeOf, unbox, H, INTR } from "./rt";
 
 type Resolution = { ty: Ty; op?: Op; imm?: unknown };
@@ -21,6 +22,7 @@ export function pythonIndex(args: Value[], ts: Ty[], slices: boolean[]): Resolut
     return { op: "item", imm: k, ty: a.els[k] };
   }
   if (a.k !== "arr" || !slices.length || slices.length > a.rank) return refuse(`${plain(a)} is indexed by ${slices.length} indices`);
+  if (index.k === "arr" && index.el.rep === "bool" && slices.length === 1) return masked(ts)!;
   if (index.k === "arr") return { op: "gather", ty: PYTHON.result({ op: "gather" } as Inst, ts) };
   const rank = a.rank - slices.filter(s => !s).length;
   if (!rank) return { op: "load", ty: PYTHON.result({ op: "load" } as Inst, ts) };
@@ -66,7 +68,9 @@ export function copied(value: any, t: Ty): Resolution {
     { ty: t, imm: (_: Ctx, a: NDArray) => a.isC() ? H.copy(a) : Obj.callObj(value, [a]) };
 }
 export function runtimeCall(kind: string, value: any, ts: Ty[]): Resolution {
-  if (kind === "np.sqrt" && ts.length === 1 && ts[0].k === "arr") return arrayOp("sqrt", ts);
+  if (ts[0]?.k === "arr" && (kind === "np.sqrt" || kind === "np.abs") && ts.length === 1) return elementwise(kind.slice(3), ts);
+  if (ts[0]?.k === "arr" && kind.startsWith("np.") && ["isnan", "isinf", "isfinite", ...Object.keys(UFUNCS)].includes(kind.slice(3)))
+    return arrayFunction(kind, value, ts);
   if (kind === "np.sort" && ts.length === 1 && ts[0].k === "arr" && ts[0].rank === 1)
     return { ty: ts[0], imm: (_: Ctx, a: NDArray) => Obj.callObj(value, [a]) };
   // (a float has no method sqrt)
@@ -421,49 +425,4 @@ function select(ctx: Ctx, buf: Float64Array, lo: number, hi: number, k: number):
     if (k < j) hi = j - 1;
     else lo = j + 1;
   }
-}
-
-// Elementwise operations on the three modelled dtypes. Work only on fresh
-// storage. Leave exceptional or inexact elements to NumPy with its warnings.
-export function arrayOp(op: string, ts: Ty[]): Resolution {
-  const element = (t: Ty) => t.k === "arr" ? t.el : t.k === "scalar" ? t : refuse(`an array and ${plain(t)} in one operation`);
-  const operands = ts.map(element);
-  const rank = Math.max(...ts.map(t => t.k === "arr" ? t.rank : 0));
-  if (rank !== 1 && rank !== 2) return refuse("arrays of more than two dimensions are not supported");
-  const comparison = ["eq", "ne", "lt", "gt", "le", "ge"].includes(op);
-  const float = operands.some(t => t.rep === "f64");
-  const el = comparison ? NP_BOOL : float || op === "sqrt" || op === "div" ? NP_FLOAT : NP_INT;
-  if (!comparison && operands.some(t => t.rep === "bool")) return refuse("arithmetic on arrays of bools is not supported");
-  const ops: Record<string, (a: number, b: number) => number> = {
-    add: (a, b) => a + b, sub: (a, b) => a - b, mul: (a, b) => a * b, div: H.Fdiv,
-    eq: (a, b) => +(a === b), ne: (a, b) => +(a !== b), lt: (a, b) => +(a < b),
-    gt: (a, b) => +(a > b), le: (a, b) => +(a <= b), ge: (a, b) => +(a >= b),
-    neg: a => -a, sqrt: H.sqrt,
-  };
-  const fn = ops[op] ?? refuse(`the operator ${({ fdiv: "//", mod: "%", pow: "**", band: "&", bor: "|", bxor: "^" } as Record<string, string>)[op] ?? op} on whole arrays is not supported`);
-  return { op: ts.length === 2 ? "broadcast" : "callRuntime", ty: arr(el, rank), imm: (c: Ctx, ...xs: any[]) => {
-    const shape = xs.map(x => x instanceof NDArray ? x.shape : []).reduce(H.bshape);
-    const out = H.alloc(tyKey(el), shape);
-    const readers = xs.map((x, k) => {
-      const int = operands[k].rep === "i64" || operands[k].rep === "int";
-      if (!(x instanceof NDArray)) {
-        const v = int ? H.safe(x) : +x;
-        return () => v;
-      }
-      const row = x.ndim === 2 && x.shape[0] !== 1 ? x.strides[0] : 0;
-      const col = x.shape[x.ndim - 1] !== 1 ? x.strides[x.ndim - 1] : 0;
-      return (i: number, j: number) => {
-        const v = x.data[x.offset + i * row + j * col];
-        return int ? H.safe(v) : H.F(v);
-      };
-    });
-    const width = shape[rank - 1], n = out.size;
-    for (let k = 0; k < n; k++) {
-      if ((k & 0xffff) === 0 && INTR[0] & 17) H.intr(c);
-      const i = Math.floor(k / width), j = k % width;
-      const v = fn(readers[0](i, j), readers[1]?.(i, j));
-      out.data[k] = el === NP_INT ? H.safe(v) : H.F(v);
-    }
-    return out;
-  } };
 }

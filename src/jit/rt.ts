@@ -38,7 +38,7 @@ interface Gen { key: Uint32Array; pos: number; hasGauss: boolean; gauss: number 
  * compiled call tree, so a callee's stores and draws are undone with its caller's).
  */
 export interface Ctx {
-  /** (array data, index, old value) triples: stores into arrays the call did not make. */
+  /** (array data, index, old value or values from there) triples: stores into arrays the call did not make. */
   log: any[] | null;
   /** Past the log's bound: each such array's data as it was then. */
   snaps: Map<any, any> | null;
@@ -46,22 +46,30 @@ export interface Ctx {
   gens: Map<Gen, { key: Uint32Array; pos: number; hasGauss: boolean; gauss: number }> | null;
   /** The bytes of the snapshots taken, admitted as working memory (admitWork). */
   snapBytes: number;
+  /** The elements `piece` has kept. */
+  pieces: number;
   /** Set while the interrupt is raised, so that it passes on, not rolled back. */
   intr: boolean;
   /** The tag (a type key) of a union-typed return value. */
   rk: string;
   bigints: number;
+  /** Set once a compiled function has called another: a store that ends its function may not end the call. */
+  deep?: boolean;
   /** What else a rollback has to put back, newest last. */
   undo?: (() => void)[];
   /** The random states whose generator this call has replaced. */
   seeded?: Set<any>;
 }
-export const newCtx = (): Ctx => ({ log: null, snaps: null, snapBytes: 0, gens: null, intr: false, rk: "", bigints: 0 });
+export const newCtx = (): Ctx => ({ log: null, snaps: null, snapBytes: 0, pieces: 0, gens: null, intr: false, rk: "", bigints: 0 });
 
 export function rollback(c: Ctx): void {
-  if (c.snaps !== null) for (const [d, copy] of c.snaps) d.set(copy);
+  // (newest first: two views can share memory)
+  if (c.snaps !== null) for (const [d, copy] of [...c.snaps].reverse()) d.set(copy);
   const log = c.log;
-  if (log !== null) for (let k = log.length - 3; k >= 0; k -= 3) log[k][log[k + 1]] = log[k + 2];
+  if (log !== null) for (let k = log.length - 3; k >= 0; k -= 3) {
+    if (typeof log[k + 2] === "object") log[k].set(log[k + 2], log[k + 1]);
+    else log[k][log[k + 1]] = log[k + 2];
+  }
   if (c.gens !== null) {
     for (const [g, s] of c.gens) {
       g.key.set(s.key);
@@ -73,7 +81,7 @@ export function rollback(c: Ctx): void {
   while (c.undo?.length) c.undo.pop()!();
   c.seeded = undefined;
   c.log = c.snaps = c.gens = null;
-  c.snapBytes = 0;
+  c.snapBytes = c.pieces = 0;
 }
 
 /** The log's bound, in entries; past it each logged array is copied whole (`snaps`). */
@@ -410,6 +418,20 @@ export const H = {
     admitWork(c.snapBytes, "the JIT's rollback snapshots");
     c.snaps!.set(d, d.slice());
   },
+  /** `n` elements about to be stored over: kept, or of a small array, and once such pieces add up to an array, each array whole. */
+  piece(c: Ctx, d: any, k: number, n: number): void {
+    if (c.snaps === null && d.length > 4096 && (c.pieces += n) <= d.length) (c.log ??= []).push(d, k, d.slice(k, k + n));
+    else H.keep(c, d);
+  },
+  /** An array about to be stored into as a whole: its data kept the first time in this call. */
+  keep(c: Ctx, d: any): void {
+    if (c.snaps === null) {
+      c.snaps = new Map();
+      const log = c.log ?? [];
+      for (let i = 0; i < log.length; i += 3) if (!c.snaps.has(log[i])) H.snap(c, log[i]);
+    }
+    if (!c.snaps.has(d)) H.snap(c, d);
+  },
   /** A random generator about to be drawn from: its state kept the first time in this call. */
   gen(c: Ctx, g: Gen): Gen {
     const gens = (c.gens ??= new Map());
@@ -466,16 +488,41 @@ export const H = {
   /** np.sum of an int64 or bool array, exact within ±(2^53-1); Stop polled every 2^16 elements. */
   sumI(c: Ctx, a: NDArray): number {
     if (!a.isC()) bail("a strided sum");
+    if (a.dt === D.bool) return H.sumB(c, a.data as unknown as Uint8Array, a.offset, a.size);
     const d = a.data, o = a.offset, n = a.size;
+    // (while the sizes add up to at most 2**53 - 1, every partial sum is exact)
+    let r = 0, size = 0;
+    for (let k = 0; k < n;) {
+      if (INTR[0] & 17) H.intr(c);
+      for (const end = Math.min(n, k + 0x10000); k < end; k++) {
+        const v = d[o + k];
+        r += v;
+        size += Math.abs(v);
+      }
+      if (size > SAFE) return H.sumBig(c, a);
+    }
+    return r + 0;
+  },
+  sumBig(c: Ctx, a: NDArray): number {
     let r = 0;
-    for (let k = 0; k < n; k++) {
+    for (let k = 0; k < a.size; k++) {
       if ((k & 0xffff) === 0 && INTR[0] & 17) H.intr(c);
-      const v = d[o + k];
-      if (a.dt === D.bool && v > 1) bail("noncanonical boolean sum");
-      r += v;
+      r += a.data[a.offset + k];
       if (r > SAFE || r < -SAFE) bail("int64 sum past 2**53");
     }
     return r + 0;
+  },
+  sumB(c: Ctx, d: Uint8Array, o: number, n: number): number {
+    let r = 0, all = 0;
+    for (let k = 0; k < n;) {
+      if (INTR[0] & 17) H.intr(c);
+      for (const end = Math.min(n, k + 0x10000); k < end; k++) {
+        const v = d[o + k];
+        r += v;
+        all |= v;
+      }
+    }
+    return all > 1 ? bail("noncanonical boolean sum") : r;
   },
 };
 export type Helpers = typeof H;

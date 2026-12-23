@@ -6,8 +6,10 @@ import { Builder, type Block, type Fn, type Inst, type Op, type Param, type Ty, 
 import { Refusal, atLine, infer, plain, refuse } from "./infer";
 import { PYTHON, PY_INT, PY_BOOL, PY_FLOAT, NP_FLOAT, NP_INT, NP_BOOL } from "./contract-python";
 import { bail, typeOf, unboxValue, type Ctx } from "./rt";
+import * as O from "../runtime/ops";
 import { SELF } from "./emit-js";
-import { arrayOp, pythonIndex, runtimeCall, randomDraw, distribution, reseed, wholeArray, makeArray, fillArray, reshaped, flatElement, rounded, copied,
+import { elementwise, storing, wholeArrays, product, norm, alongAxis, extreme } from "./arrays";
+import { pythonIndex, runtimeCall, randomDraw, distribution, reseed, wholeArray, makeArray, fillArray, reshaped, flatElement, rounded, copied,
   DRAWS, MAKERS, REDUCTIONS } from "./python-ops";
 
 export type Def = Extract<Stmt, { k: "FunctionDef" }>;
@@ -125,7 +127,7 @@ function lowerWith(def: Def, types: Ty[], bound: Set<string>, scope: Scope, flag
     return i;
   };
   const len = (x: Value) => b.emit("len", [x, constant(0)]);
-  const bin = (op: string, x: Value, y: Value) =>
+  const bin = (op: string, x: Value, y: Value) => op === "@" ? defer([x, y], ts => product(ts, null)) :
     b.emit(binary[op] ?? refuse(`the operator ${op} is not supported`), [x, y], { flavor: "py", deopt: op });
   const cmp = (op: string, x: Value, y: Value) => {
     if (op === "is" || op === "is not") return defer([x, y], ([a, d]) => {
@@ -205,7 +207,7 @@ function lowerWith(def: Def, types: Ty[], bound: Set<string>, scope: Scope, flag
       case "UnaryOp": {
         const x = expr(e.operand);
         // (+x of a float is x itself)
-        if (e.op === "+") return defer([x], ([t]) => t.k === "scalar" && !(t.rep === "bool" && t.box === "np") ?
+        if (e.op === "+") return defer([x], ([t]) => t.k === "arr" && t.el.rep !== "bool" ? { ty: t, imm: (_: Ctx, a: any) => O.pos(a) } : t.k === "scalar" && !(t.rep === "bool" && t.box === "np") ?
           { op: "cast", ty: t.rep === "bool" ? PY_INT : t } : refuse("+ of this value"));
         return b.emit(e.op === "not" ? "not" : e.op === "~" ? "inv" : "neg", [x]);
       }
@@ -229,12 +231,7 @@ function lowerWith(def: Def, types: Ty[], bound: Set<string>, scope: Scope, flag
       case "Subscript": {
         const a = expr(e.value);
         const axes = e.index.k === "Tuple" ? e.index.elts : [e.index];
-        const args = [a];
-        const slices = axes.map(x => {
-          if (x.k === "Slice") args.push(...[x.lower, x.upper, x.step].map(v => v ? expr(v) : none()));
-          else args.push(expr(x));
-          return x.k === "Slice";
-        });
+        const args = [a], slices = keys(axes, args);
         return defer(args, ts => {
           if (ts[0].k === "tuple" && e.index.k === "Tuple") return refuse("a tuple is indexed by several indices");
           return pythonIndex(args, ts, slices);
@@ -243,6 +240,12 @@ function lowerWith(def: Def, types: Ty[], bound: Set<string>, scope: Scope, flag
       default: return refuse(`${EXPRESSIONS[e.k] ?? `the expression ${e.k} is`} not supported`);
     }
   }
+  // The parts of a subscript, a slice as its three bounds: which are slices.
+  const keys = (axes: Expr[], args: Value[]) => axes.map(x => {
+    if (x.k === "Slice") args.push(...[x.lower, x.upper, x.step].map(v => v ? expr(v) : none()));
+    else args.push(expr(x));
+    return x.k === "Slice";
+  });
   function global(e: Expr) {
     const { ty, read } = scope.global(checkGlobal(e));
     return b.emit("callRuntime", [], { ty, imm: read });
@@ -256,7 +259,7 @@ function lowerWith(def: Def, types: Ty[], bound: Set<string>, scope: Scope, flag
     if (kind === "unknown") refuse(typeof value === "function" && value.$pyfn && f.k === "Name" ?
       `it calls ${spell(f)}, which is not marked with @njit` : `it calls ${spell(f)}, which is not supported`);
     const kw = e.keywords[0];
-    if (e.keywords.length > 1 || (kw && (!kw.arg || kw.arg !== (kind.startsWith("np.random.") ? "size" : "dtype"))))
+    if (e.keywords.length > 1 || (kw && (!kw.arg || kw.arg !== (kind.startsWith("np.random.") ? "size" : /\.(sum|mean|max|min|amax|amin)$/.test(kind) ? "axis" : "dtype"))))
       refuse(`a keyword argument of ${spell(f)} is not supported`);
     if (kind === "np.array") {
       const list = e.args[0];
@@ -302,8 +305,19 @@ function lowerWith(def: Def, types: Ty[], bound: Set<string>, scope: Scope, flag
       i.effect = "rng";
       return i;
     }
-    if (kw || (method && e.args.length)) refuse(`these arguments of ${spell(f)} are not supported`);
     if (kind === "method.amax" || kind === "method.amin") refuse(`an array has no method ${kind.slice(7)}`);
+    const full = kind.replace(/^(np|method)\./, "").replace(/^a(max|min)$/, "$1");
+    if (kw?.arg === "axis" || (method && xs.length === 1 && e.args.length === 1 && ["sum", "mean", "max", "min"].includes(full))) {
+      const at = kw?.value ?? e.args[0], n = at.k === "UnaryOp" && at.op === "-" ? at.operand : at;
+      if (n.k !== "Const" || n.value.t !== "int" || xs.length !== 1) return refuse("the axis is not a constant");
+      return defer(xs, ts => alongAxis(full, value, ts, Number((n.value as { v: bigint }).v) * (n === at ? 1 : -1)));
+    }
+    if (kind === "np.where" && xs.length === 3) return defer(xs, ts => elementwise("where", ts));
+    if ((kind === "np.maximum" || kind === "np.minimum") && xs.length === 2) return defer(xs, ts => extreme(kind.slice(3), ts));
+    if (kind === "method.dot" && e.args.length === 1) return defer([...xs, expr(e.args[0])], ts => product(ts, null, true));
+    if (kind === "np.dot" && xs.length === 2) return defer(xs, ts => product(ts, value));
+    if (kind === "np.linalg.norm") return defer(xs, ts => norm(value, ts));
+    if (kw || (method && e.args.length)) refuse(`these arguments of ${spell(f)} are not supported`);
     if (REDUCTIONS.includes(kind.replace(/^(np|method)\./, "")) && xs.length === 1) return defer(xs, ts => wholeArray(kind, value, ts));
     if (MAKERS.includes(kind.slice(3))) return defer(xs, ts => makeArray(kind, value, ts), "alloc");
     if (["np.ravel", "method.ravel", "method.flatten"].includes(kind) && xs.length === 1) return defer(xs, ts => reshaped(kind.split(".")[1], ts));
@@ -367,14 +381,20 @@ function lowerWith(def: Def, types: Ty[], bound: Set<string>, scope: Scope, flag
   }
 
   function address(e: Extract<Expr, { k: "Subscript" }>) {
-    return [expr(e.value), ...(e.index.k === "Tuple" ? e.index.elts : [e.index]).map(expr)];
+    const args = [expr(e.value)];
+    return { args, slices: keys(e.index.k === "Tuple" ? e.index.elts : [e.index], args) };
+  }
+  function put({ args, slices }: ReturnType<typeof address>, v: Value) {
+    const i = defer([...args, v], ts => storing(ts, slices), "store");
+    i.effect = "store";
+    i.flavor = "py";
   }
   function assign(t: Expr, v: Value) {
     if (t.k === "Name") {
       env.set(t.id, v);
       if (flagged.has(t.id)) env.set(flag(t.id), b.const(true, PY_BOOL));
     }
-    else if (t.k === "Subscript") b.emit("store", [...address(t), v], { flavor: "py", effect: "store" });
+    else if (t.k === "Subscript") put(address(t), v);
     else if ((t.k === "Tuple" || t.k === "List") && !t.elts.length) refuse("unpacking into no variables is not supported");
     else if (t.k === "Tuple" || t.k === "List") t.elts.forEach((x, k) => {
       if (x.k === "Starred") refuse("* in an assignment is not supported");
@@ -580,6 +600,7 @@ function lowerWith(def: Def, types: Ty[], bound: Set<string>, scope: Scope, flag
       case "AnnAssign": if (s.value) assign(s.target, expr(s.value)); break;
       case "AugAssign": {
         const t = s.target;
+        if (s.op === "@") return refuse("@= is not supported");
         if (t.k === "Name") {
           const v = bin(s.op, expr(t), expr(s.value));
           v.flavor = "inplace";
@@ -587,8 +608,8 @@ function lowerWith(def: Def, types: Ty[], bound: Set<string>, scope: Scope, flag
         }
         else if (t.k === "Subscript") {
           const addr = address(t);
-          const x = b.emit("load", addr, { flavor: "py" });
-          b.emit("store", [...addr, bin(s.op, x, expr(s.value))], { effect: "store", flavor: "py" });
+          const x = defer(addr.args, ts => pythonIndex(addr.args, ts, addr.slices));
+          put(addr, bin(s.op, x, expr(s.value)));
         } else refuse(`${s.op}= on ${spell(t)} is not supported`);
         break;
       }
@@ -600,13 +621,20 @@ function lowerWith(def: Def, types: Ty[], bound: Set<string>, scope: Scope, flag
   infer(b.fn, { ...PYTHON, deferred: rules, result(i, ts) {
     const rule = rules.get(i);
     if (!rule && ts.some(t => t.k === "arr") &&
-        ["neg", "cmp", "add", "sub", "mul", "div"].includes(i.op)) {
-      if (i.flavor === "inplace") return refuse("an operation in place on a whole array is not supported");
+        ["neg", "abs", "inv", "cmp", "add", "sub", "mul", "div", "fdiv", "mod", "pow", "band", "bor", "bxor", "shl", "shr"].includes(i.op)) {
       const op = i.op === "cmp" ? String(i.imm) : i.op;
-      const resolve = (args: Ty[]) => arrayOp(op, args);
+      const resolve = (args: Ty[]) => {
+        const r = elementwise(op, args), a = args[0];
+        if (i.flavor !== "inplace") return r;
+        // b += a changes b itself, for everyone who has it. A number that
+        // becomes an array is a new one.
+        if (a.k !== "arr") { i.flavor = "py"; return r; }
+        if (r.ty.k !== "arr" || tyKey(r.ty) !== tyKey(a)) return refuse(`${plain(a)} can't hold the result of the operation in place`);
+        return r;
+      };
       rules.set(i, resolve);
       const r = resolve(ts);
-      i.op = r.op!;
+      i.op = r.op;
       i.imm = r.imm;
       return r.ty;
     }
@@ -627,10 +655,11 @@ function lowerWith(def: Def, types: Ty[], bound: Set<string>, scope: Scope, flag
     const r = rule(ts);
     if (r.op) i.op = r.op;
     i.imm = r.imm;
-    if (i.op === "load") i.flavor = "py";
+    if (i.op === "load" || i.op === "store") i.flavor = "py";
     return r.ty;
   } });
   for (const i of rules.keys()) if (i.op === "item") i.args.length = 1;
   directElements(b.fn);
+  wholeArrays(b.fn, typeof process !== "undefined" && !!process.env.SAGEBRUSH_JIT_DUMP);
   return b.fn;
 }

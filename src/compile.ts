@@ -496,7 +496,7 @@ export function execModule(source: string, filename: string, name: string, isPac
     throw e;
   }
   libraryModuleRan(m, libRelPath(filename));
-  if (name === "numpy" || name === "numpy.random") rememberNumpy(m, libRelPath(filename));
+  if (name === "numpy" || name === "numpy.random" || name === "numpy.linalg") rememberNumpy(m, libRelPath(filename));
   // (the module the import gives is what sys.modules holds once the code has run, as CPython's _load_unlocked: a
   // module that replaced its own entry, the lazy-module idiom, is imported as its replacement)
   // (under the key it was registered as: the library's own modules are registered under their private name first)

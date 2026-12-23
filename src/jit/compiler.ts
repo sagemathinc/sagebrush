@@ -12,6 +12,7 @@ import { emitJs, invoke } from "./emit-js";
 import { type Def, type Binding, lower } from "./python";
 import { bail, typeOf, unboxValue } from "./rt";
 import { always, known, dispatchers, withDefaults, type Dispatcher, type Guard, type Spec } from "./state";
+import { gain, LONG_ROW } from "./arrays";
 
 const parsed = new WeakMap<object, { mod: Module; scope: Scope }>();
 function definition(f: any) {
@@ -137,7 +138,9 @@ function specialize(d: Dispatcher, types: Ty[]): Spec {
         return { ty: s.code.fn.ret!, run: s.code.run };
       },
     });
-    spec.small = small(fn);
+    const gained = gain(fn);
+    spec.gain = gained;
+    spec.small = small(fn) || !gained.includes(true);
     spec.code = emitJs(fn, PYTHON, true);
     if (typeof process !== "undefined" && process.env.SAGEBRUSH_JIT_DUMP) console.error(spec.code.src);
   } catch (e) {
@@ -175,12 +178,17 @@ function quickKey(args: any[]): number {
 const PATIENCE = 8;
 
 const number = (x: any) => typeof x === "number" || typeof x === "boolean" || x instanceof Obj.FloatBox;
+function gains(s: Spec, args: any[]): boolean {
+  const [short, long] = s.gain!;
+  return (short && long) || always.on || (args.some(x => x instanceof NDArray && x.shape[x.ndim - 1] > LONG_ROW) ? long : short);
+}
 export function tryCall(d: Dispatcher, args: any[]) {
   if (!always.on && (d.flat ??= flat(d)) && args.every(number)) return;
   const key = quickKey(args);
   let s = key ? d.quick.get(key) : undefined;
   // The interpreter is right whatever a name is bound to now.
   if (s && !always.on && (s.small || (s.idle && s.idle--))) return;
+  if (s?.code && !gains(s, args)) return;
   if (!s || !holds(s)) {
     const ts = args.map(typeOf);
     if (!ts.every((t): t is Ty => t !== null)) {
@@ -196,7 +204,7 @@ export function tryCall(d: Dispatcher, args: any[]) {
     if (s.code && !holds(s)) return;
   }
   if (!s.code) { s.calls = (s.calls ?? 0) + 1; if (s.calls > 100) s.idle = 100; return; }
-  if (s.small && !always.on) return;
+  if ((s.small && !always.on) || !gains(s, args)) return;
   if (s.rest) { s.rest--; return; }
   const r = invoke(s.code, args, d);
   if (r.ok) { d.jit++; s.undone = 0; return r; }
@@ -214,7 +222,11 @@ function describe(t: Ty): string {
     "f64:np": "np.float64", "bool:np": "np.bool_", none: "None" } as Record<string, string>)[tyKey(t)] ?? tyKey(t);
 }
 const SMALL = "It has no loop, so it would not be faster compiled";
+const NEVER = "It would not be faster compiled: it has no loop, and does one array operation at a time";
+const SHORT = `, except with more than ${LONG_ROW} elements in a row, where it would not be faster`;
+const LONG = `, only with more than ${LONG_ROW} elements in a row, as it would not be faster with fewer`;
 export const signatures = (d: Dispatcher) => [...d.specs.values()].map(s => {
-  const runs = !!s.code && (always.on || !s.small);
-  return Obj.tuple([s.types.map(describe).join(", "), runs, runs ? describe(s.code!.fn.ret!) : s.reason ?? SMALL]);
+  const runs = !!s.code && (always.on || !s.small), [short, long] = s.gain ?? [];
+  return Obj.tuple([s.types.map(describe).join(", "), runs, runs ? describe(s.code!.fn.ret!) + (always.on || (short && long) ? "" : short ? SHORT : LONG) :
+    s.reason ?? (short || long ? SMALL : NEVER)]);
 });

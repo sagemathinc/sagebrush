@@ -88,7 +88,7 @@ export const OPS = {
   // arrays: `imm` of alloc is its element type's key; load/store take one index per dimension
   //  (a variable arity, -1, has a least: `min`)
   alloc: { arity: -1, min: 1 }, len: { arity: 2 }, load: { arity: -1, min: 2 }, store: { arity: -1, min: 3 }, slice: { arity: -1, min: 2 },
-  gather: { arity: 2 }, broadcast: { arity: 2 }, reduce: { arity: 1 }, copy: { arity: 1 },
+  gather: { arity: 2 }, broadcast: { arity: -1, min: 1 }, reduce: { arity: 1 }, copy: { arity: 1 },
   // an array's shape, and the shape two operands broadcast to (a scalar's is ()): tuples of ints
   shape: { arity: 1 }, bshape: { arity: 2 },
   // tuples

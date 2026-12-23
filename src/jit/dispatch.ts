@@ -17,12 +17,13 @@ for (const k of ["range", "enumerate", "zip", "reversed", "abs", "len", "min", "
 export const NUMPY: Record<string, string[]> = {};
 export function rememberNumpy(m: any, path: string | null) {
   const random = path === "numpy/random.py";
+  if (path === "numpy/linalg.py" && m.norm) known.set(m.norm, "np.linalg.norm");
   if (!random && path !== "numpy/__init__.py") return;
   const prefix = random ? "np.random" : "np";
   known.set(m, prefix);
   const names = random ? "randint random random_sample rand randn seed normal standard_normal uniform exponential standard_exponential" :
     "float64 int64 bool_ median sum mean copy sort empty zeros ones empty_like zeros_like ones_like full arange linspace eye identity array " +
-    "max min amax amin argmax argmin any all prod std var ravel abs sqrt exp log sin cos floor ceil isnan isinf isfinite " +
+    "max min amax amin argmax argmin any all prod std var ravel where maximum minimum dot abs sqrt exp log sin cos floor ceil isnan isinf isfinite " +
     "tan arcsin arccos arctan sinh cosh tanh log2 log10 log1p expm1 exp2 cbrt";
   NUMPY[prefix] = names.split(" ");
   for (const n of NUMPY[prefix]) {
@@ -117,7 +118,7 @@ function report() {
     lines.push(`${d.py.__qualname__}: ${times(d.jit, "compiled call")}, ${times(d.python, "call")} as ordinary Python, ${d.deopts} undone`);
     for (const [sig, ok, why] of signatures(d))
       lines.push(ok ? `  (${sig}) -> ${why}: compiled` : `  (${sig}): runs as ordinary Python. ${why}`);
-    if (d.flat && !always.on) lines.push("  with numbers: runs as ordinary Python. It has no loop, so it would not be faster compiled");
+    if (d.flat && !always.on && !d.specs.size) lines.push("  with numbers: runs as ordinary Python. It has no loop, so it would not be faster compiled");
     for (const why of d.unfit) lines.push(`  runs as ordinary Python where ${why}`);
     for (const [why, n] of d.why) lines.push(`  undone ${n === 1 ? "once" : `${n} times`} and repeated as ordinary Python: ${why}`);
   }

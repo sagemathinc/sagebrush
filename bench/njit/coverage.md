@@ -4,63 +4,63 @@ Made by `node dist/src/cli.js bench/njit/coverage.py` on Linux, 16 vCPUs, Intel(
 
 | group | function | outcome | reason | unmarked, ms | marked, ms | times faster |
 | --- | --- | --- | --- | ---: | ---: | ---: |
-| 1-D loop | `total` | compiled |  | 4.98 | 0.215 | 23.2 |
-| 1-D loop | `total_direct` | compiled |  | 3.11 | 0.215 | 14.5 |
-| 1-D loop | `total_enumerate` | compiled |  | 4.76 | 0.225 | 21.2 |
-| 1-D loop | `dot_zip` | compiled |  | 6.62 | 0.384 | 17.2 |
-| 1-D loop | `dot` | compiled |  | 9.35 | 0.512 | 18.2 |
-| 1-D loop | `variance` | compiled |  | 13.2 | 0.648 | 20.4 |
-| 1-D loop | `argmax` | compiled |  | 9.3 | 0.283 | 32.8 |
-| 1-D loop | `min_max` | compiled |  | 13.3 | 0.299 | 44.6 |
-| 1-D loop | `cumsum` | compiled |  | 9.7 | 0.398 | 24.4 |
-| 1-D loop | `cumsum_like` | compiled |  | 11.5 | 0.736 | 15.6 |
-| 1-D loop | `moving_average` | compiled |  | 16.2 | 0.727 | 22.2 |
-| 1-D loop | `clip_inplace` | compiled |  | 11.4 | 0.845 | 13.5 |
-| 1-D loop | `histogram` | compiled |  | 122 | 1.37 | 89.2 |
-| 1-D loop | `count_above` | compiled |  | 14.6 | 0.59 | 24.7 |
-| 1-D loop | `bisect` | compiled |  | 0.0106 | 0.00582 | 1.8 |
-| 1-D loop | `find_first` | compiled |  | 18.3 | 0.295 | 62.0 |
-| 1-D loop | `reversed_dot` | compiled |  | 9.77 | 0.584 | 16.7 |
-| 2-D | `sum2d` | compiled |  | 12.6 | 0.283 | 44.6 |
-| 2-D | `sum2d_unpack` | compiled |  | 12.6 | 0.368 | 34.2 |
-| 2-D | `matmul` | compiled |  | 403 | 8.93 | 45.1 |
-| 2-D | `row_sums` | compiled |  | 8.41 | 0.615 | 13.7 |
-| 2-D | `row_iter` | compiled |  | 2.68 | 0.249 | 10.8 |
-| 2-D | `heat` | compiled |  | 1.02e+03 | 27.4 | 37.1 |
-| 2-D | `life` | compiled |  | 328 | 11.1 | 29.5 |
-| 2-D | `pairwise` | compiled |  | 151 | 3.26 | 46.1 |
-| 2-D | `gauss` | compiled |  | 80.7 | 2.51 | 32.1 |
-| 2-D | `trace_flat` | compiled |  | 2.97 | 0.145 | 20.6 |
-| 2-D | `index_chain` | compiled |  | 12.7 | 0.352 | 36.1 |
-| slices | `window_max` | compiled |  | 152 | 22.9 | 6.6 |
-| slices | `window_sum` | compiled |  | 41.9 | 19.7 | 2.1 |
-| slices | `smooth` | refused | Line 348: a slice is not supported | 3.76 | 3.76 | 1.0 |
-| slices | `normalize_rows` | refused | Line 356: a slice is not supported | 1.01 | 1.02 | 1.0 |
-| slices | `column_means` | compiled |  | 0.701 | 0.151 | 4.6 |
-| slices | `insertion_sort` | compiled |  | 10.6 | 0.363 | 29.1 |
-| scalar | `collatz` | compiled |  | 5.8 | 1.81 | 3.2 |
-| scalar | `primes` | compiled |  | 565 | 9.06 | 62.4 |
-| scalar | `leibniz` | compiled |  | 0.886 | 0.469 | 1.9 |
-| scalar | `julia` | compiled |  | 24.9 | 1.65 | 15.1 |
-| scalar | `mandel_complex` | refused | c is of type complex, which is not supported | 16 | 16.1 | 1.0 |
-| scalar | `simpson` | compiled |  | 17.2 | 11.2 | 1.5 |
-| scalar | `black_scholes` | compiled |  | 8.33 | 0.996 | 8.4 |
-| scalar | `gcd_sum` | compiled |  | 0.439 | 0.379 | 1.2 |
-| scalar | `lorenz` | compiled |  | 52.5 | 0.861 | 60.9 |
-| scalar | `lcg` | compiled |  | 0.481 | 0.0172 | 27.9 |
-| calls | `trapezoid` | compiled |  | 24 | 8.46 | 2.8 |
-| calls | `calls_unmarked` | refused | Line 518: it calls _plain, which is not marked with @njit | 0.327 | 0.326 | 1.0 |
-| calls | `fib` | compiled |  | 0.0934 | 0.0454 | 2.1 |
-| calls | `rmse` | refused | Line 531: ** of a 1-D array is not supported | 0.168 | 0.175 | 1.0 |
-| calls | `gaussian` | refused | Line 536: ** of a 1-D array is not supported | 0.357 | 0.365 | 1.0 |
-| calls | `power_iteration` | refused | Line 542: the operator @ is not supported | 16.1 | 16.2 | 1.0 |
-| calls | `where_mask` | refused | Line 549: it calls np.where, which is not supported | 0.766 | 0.777 | 1.0 |
-| calls | `list_append` | refused | Line 555: lists are not supported | 0.025 | 0.0249 | 1.0 |
-| calls | `comprehension` | refused | Line 564: it calls sum, which is not supported | 0.0414 | 0.0423 | 1.0 |
-| calls | `default_argument` | compiled |  | 10 | 2.79 | 3.6 |
-| calls | `random_walk` | compiled |  | 61.9 | 5.46 | 11.3 |
-| calls | `total_f32` | refused | a is a 1-D array of float32, which is not supported | 35.4 | 35.4 | 1.0 |
-| calls | `total_i32` | refused | a is a 1-D array of int32, which is not supported | 81 | 81.1 | 1.0 |
-| calls | `checked` | compiled |  | 0.443 | 0.0252 | 17.6 |
+| 1-D loop | `total` | compiled |  | 5.09 | 0.214 | 23.8 |
+| 1-D loop | `total_direct` | compiled |  | 3.14 | 0.211 | 14.9 |
+| 1-D loop | `total_enumerate` | compiled |  | 4.82 | 0.223 | 21.6 |
+| 1-D loop | `dot_zip` | compiled |  | 6.53 | 0.391 | 16.7 |
+| 1-D loop | `dot` | compiled |  | 9.46 | 0.416 | 22.7 |
+| 1-D loop | `variance` | compiled |  | 13.3 | 0.691 | 19.3 |
+| 1-D loop | `argmax` | compiled |  | 8.9 | 0.287 | 31.0 |
+| 1-D loop | `min_max` | compiled |  | 12.5 | 0.226 | 55.6 |
+| 1-D loop | `cumsum` | compiled |  | 9.81 | 0.412 | 23.8 |
+| 1-D loop | `cumsum_like` | compiled |  | 11.5 | 0.816 | 14.1 |
+| 1-D loop | `moving_average` | compiled |  | 16.3 | 0.946 | 17.3 |
+| 1-D loop | `clip_inplace` | compiled |  | 10.5 | 0.873 | 12.0 |
+| 1-D loop | `histogram` | compiled |  | 122 | 1.4 | 86.9 |
+| 1-D loop | `count_above` | compiled |  | 14 | 0.603 | 23.2 |
+| 1-D loop | `bisect` | compiled |  | 0.0101 | 0.00305 | 3.3 |
+| 1-D loop | `find_first` | compiled |  | 18 | 0.31 | 58.0 |
+| 1-D loop | `reversed_dot` | compiled |  | 10 | 0.59 | 17.0 |
+| 2-D | `sum2d` | compiled |  | 12.4 | 0.365 | 34.1 |
+| 2-D | `sum2d_unpack` | compiled |  | 12.8 | 0.367 | 34.9 |
+| 2-D | `matmul` | compiled |  | 440 | 8.95 | 49.1 |
+| 2-D | `row_sums` | compiled |  | 8.49 | 0.605 | 14.0 |
+| 2-D | `row_iter` | compiled |  | 2.56 | 0.247 | 10.4 |
+| 2-D | `heat` | compiled |  | 1.01e+03 | 27 | 37.2 |
+| 2-D | `life` | compiled |  | 326 | 11.1 | 29.4 |
+| 2-D | `pairwise` | compiled |  | 153 | 3.44 | 44.6 |
+| 2-D | `gauss` | compiled |  | 79.2 | 2.57 | 30.8 |
+| 2-D | `trace_flat` | compiled |  | 2.9 | 0.142 | 20.4 |
+| 2-D | `index_chain` | compiled |  | 13.2 | 0.366 | 36.2 |
+| slices | `window_max` | compiled |  | 148 | 22.2 | 6.7 |
+| slices | `window_sum` | compiled |  | 41.5 | 18.1 | 2.3 |
+| slices | `smooth` | compiled |  | 3.81 | 2.3 | 1.7 |
+| slices | `normalize_rows` | compiled |  | 1.03 | 0.514 | 2.0 |
+| slices | `column_means` | compiled |  | 0.67 | 0.149 | 4.5 |
+| slices | `insertion_sort` | compiled |  | 8.93 | 0.315 | 28.4 |
+| scalar | `collatz` | compiled |  | 5.74 | 1.82 | 3.2 |
+| scalar | `primes` | compiled |  | 624 | 8.15 | 76.5 |
+| scalar | `leibniz` | compiled |  | 0.878 | 0.467 | 1.9 |
+| scalar | `julia` | compiled |  | 24.6 | 1.69 | 14.5 |
+| scalar | `mandel_complex` | refused | c is of type complex, which is not supported | 16.8 | 16.9 | 1.0 |
+| scalar | `simpson` | compiled |  | 17.4 | 11.4 | 1.5 |
+| scalar | `black_scholes` | compiled |  | 8.16 | 0.982 | 8.3 |
+| scalar | `gcd_sum` | compiled |  | 0.44 | 0.395 | 1.1 |
+| scalar | `lorenz` | compiled |  | 53.2 | 0.887 | 60.0 |
+| scalar | `lcg` | compiled |  | 0.475 | 0.0171 | 27.8 |
+| calls | `trapezoid` | compiled |  | 12.9 | 8.61 | 1.5 |
+| calls | `calls_unmarked` | refused | Line 518: it calls _plain, which is not marked with @njit | 0.328 | 0.327 | 1.0 |
+| calls | `fib` | compiled |  | 0.0934 | 0.0507 | 1.8 |
+| calls | `rmse` | compiled |  | 0.181 | 0.0961 | 1.9 |
+| calls | `gaussian` | compiled |  | 0.367 | 0.236 | 1.6 |
+| calls | `power_iteration` | compiled |  | 16.4 | 16 | 1.0 |
+| calls | `where_mask` | compiled |  | 0.775 | 0.388 | 2.0 |
+| calls | `list_append` | refused | Line 555: lists are not supported | 0.025 | 0.025 | 1.0 |
+| calls | `comprehension` | refused | Line 564: it calls sum, which is not supported | 0.0415 | 0.0419 | 1.0 |
+| calls | `default_argument` | compiled |  | 10.2 | 2.81 | 3.6 |
+| calls | `random_walk` | compiled |  | 57.8 | 5.42 | 10.7 |
+| calls | `total_f32` | refused | a is a 1-D array of float32, which is not supported | 34.8 | 34.9 | 1.0 |
+| calls | `total_i32` | refused | a is a 1-D array of int32, which is not supported | 79.8 | 81.4 | 1.0 |
+| calls | `checked` | compiled |  | 0.442 | 0.0239 | 18.5 |
 
-58 functions: 46 compiled, 0 rolled back, 12 refused. 0 different results.
+58 functions: 52 compiled, 0 rolled back, 6 refused. 0 different results.
