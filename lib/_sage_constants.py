@@ -142,8 +142,10 @@ def _from_double(x):
         return int(v)
     if _integral(x):
         return round(v)
+    # (a double keeps no record of its rounding error: imag_part(e^(7 + 7*pi*I))
+    # is 9.4e-13.  One just above an integer is that integer, as int() had it)
     n = int(v)
-    return n if abs(v) < 1 << 40 and abs(v - n) <= 2.0 ** -40 * max(1, abs(n)) else None
+    return n if abs(v - n) <= min(0.25, max(2.0 ** -20, 2.0 ** -40 * abs(n))) else None
 
 
 def _real_throughout(x):

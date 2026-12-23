@@ -457,6 +457,11 @@ test("erf, gamma, arg, parts and saturating functions: the integers Sage 10.10 m
     ["inverse_mod(5, floor(lambert_w(7*exp(SR(7)))))", "TypeError"],
     ["Mod(3, 12) % floor(Ei(SR(2)))", "TypeError"],
     ["GF(floor(Ei(SR(2))), 'a')", "TypeError"],
+    // (0 and 15, with doubles that are off by 9.4e-13 and, after factorial, by a relative 1e-13)
+    ["Integer(imag_part(exp(SR(7) + 7*I*pi)))", 0],
+    ["Integer(factorial(floor(imag_part(exp(SR(7)/5 + 9*I*pi)) + 15)))", 1307674368000],
+    ["Integer(SR(2.5))", "TypeError"],
+    ["Integer(SR(2.9999999))", "TypeError"],
   ];
   // (the first two ran for minutes, the others are near misses and values without a proof;
   // the parts in the third and fourth are the double 3.0)

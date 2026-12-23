@@ -115,7 +115,13 @@ from them is a double too, with its error:
 | `round(imag_part(log(I))/arg(I))`, `round(SR(2.5))` | 1, 2 | TypeError |
 | `Integer(floor(imag_part(tanh(log(SR(-5)))))^2)` (the part is 0) | 0 | 1 |
 | `ZZ(floor(imag_part(tanh(log(SR(-5)))))^2)`, `ZZ(floor(imag_part(zeta(1/2+I))*10)^2)` | 0, 64 | TypeError |
+| `Integer(imag_part(exp(SR(30)+9*I*pi)))` (the part is 0, its double 0.0118) | 0 | TypeError |
 | `real_part(I^I)`, `Integer(imag_part(I^I))` | e^(-1/2*pi), 0 | NotImplementedError |
+
+The double keeps no record of its error, so `Integer` takes one that lies at
+most 2^-20 (or 2^-40 of its size, if that is more) above an integer:
+`Integer(imag_part(exp(SR(7)+7*I*pi)))` is 0, as in Sage, from 9.4e-13.
+`Integer(SR(2.5))` is a TypeError, as in Sage.
 
 `bool(real_part(gamma(1+I)) > 0)` is True (the value is 0.498...); Sage 10.10
 answers False to `>`, `<`, `>=` and `<=` of this part and any number, so its
