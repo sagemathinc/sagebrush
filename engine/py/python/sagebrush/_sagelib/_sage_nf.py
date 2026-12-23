@@ -1343,6 +1343,7 @@ class _RationalValue:
     field, and its float, int, round, abs, order and numerical value are 3's, as in Sage."""
     __slots__ = ()
     _more_names = _MORE
+    _is_ffmatrix = False  # (asked by every ==: found here, not through __getattr__)
 
     def _is_rational(self):
         try:
