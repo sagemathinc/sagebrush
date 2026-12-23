@@ -619,6 +619,7 @@ R 4.5.3 in the corpus oracle (C.UTF-8, glibc 2.43, ICU 78.3) is the single sourc
 | `format(x, scientific = p)` with a penalty near the largest integer: fixed when no wider than the scientific text plus `p` (`?options`, scipen), in whole numbers | `format(1, scientific = 2147483643L)` | `"1e+00"` | `"1"` |
 | `%%` of doubles: `x - y * floor(x / y)` exactly, rounded once | `-853.7 %% 0.1`; `1e17 %% 0.7`; `1e300 %% 7`; `1e308 %% 1e-10`; `1 / (-0 %% 1e300)` | `1.887379e-15`; `0.146875`; `0`; `NaN`; `-Inf` | `1.915135e-15`; `0.1441316`; `1`; `8.242448e-11`; `Inf` |
 | `%/%` of doubles: `floor(x / y)` of the exact quotient, rounded once | `641.421 %/% 0.171`, and `641.421 %% 0.171` | `3751`, and `0` | `3750`, and `0.171`: `641.421 / 0.171` is just under 3751 |
+| The names of a hashed environment, unsorted (`names`, `as.list`, `eapply`, `ls(sorted = FALSE)`): R calls their order arbitrary, so a program that prints them may show another one (section 5.9) | `e <- new.env(); e$b <- 2; e$a <- 1; names(as.list(e))` | `"a" "b"` | `"b" "a"` (as they were made) |
 | `as.character` at 15 significant digits | `as.character(8.0383074817840944e-11)` | `"8.0383074817841e-11"` | `"8.03830748178409e-11"` |
 | Binomial and Poisson tails at a quantile's jump (with the binom and pois functions, #2630) | `qbinom(2e-15, 2, 1e-15, lower.tail = FALSE)` | `1` | `0` |
 | `gamma`, and `choose` with `k >= 30` (plan80 family 2) | `sprintf("%.17g", gamma(30))` | `"8.8417619937397008e+30"` (1 ulp off 29!) | `"8.8417619937397019e+30"` (correctly rounded) |
