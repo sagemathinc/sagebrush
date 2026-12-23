@@ -145,6 +145,13 @@ export function renderThread() {
   if (pressed && !pressed.button.isConnected) focusNext(pressed);
 }
 
+/** The key that pressed the button, held down still: what it repeats isn't for what has the focus now (a draft in the
+ *  message box would be sent). Until it's let go, or another is pressed. */
+function heldKey(e: KeyboardEvent) {
+  if (e.type === "keydown" && e.repeat) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+  for (const t of ["keydown", "keyup"] as const) removeEventListener(t, heldKey, true);
+}
+
 /** The button of a waiting message (Send, Remove) that has the focus, by its place in the message's row and the message. */
 function pressedOf() {
   const button = document.activeElement, row = button?.closest<HTMLElement>("#log .user .att-actions");
@@ -155,9 +162,10 @@ function pressedOf() {
   return { button, ids: [id, ...after], at: [...row.children].indexOf(button) };
 }
 /** The focus after that button is gone with what it did: the same button of that message, if it still waits, else of the
- *  next one that does; with none, the message box. */
+ *  next one that does (never a turn's question, whose buttons look the same); with none, the message box. */
 function focusNext({ ids, at }: { ids: string[]; at: number }) {
-  const row = ids.map((x) => rendered.get(x)?.node.querySelector(".att-actions")).find((x) => x?.children.length);
+  for (const t of ["keydown", "keyup"] as const) addEventListener(t, heldKey, true);
+  const row = ids.map((x) => rendered.get(x)?.node.querySelector(".user .att-actions")).find((x) => x?.children.length);
   if (row) ((row.children[at] ?? row.children[0]) as HTMLElement).focus();
   else editor.focus();
 }
