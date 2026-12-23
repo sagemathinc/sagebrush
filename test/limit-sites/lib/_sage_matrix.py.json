@@ -484,6 +484,11 @@
   "owner": "Sage kernel",
   "reason": "Krylov sequence method name or dimension check"
  },
+ "lib/_sage_matrix.py :: _pushout :: except (TypeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "Catches the refusal of a common ring that is not modelled: the ring of the vector's space is then not known, and the space equals only itself."
+ },
  "lib/_sage_matrix.py :: _qq_engine_product :: def _qq_engine_product(M, rows, work, threshold, other_base): #0": {
   "class": "none",
   "owner": "sage layer (QQ product engine route)",

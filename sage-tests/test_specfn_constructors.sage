@@ -381,3 +381,12 @@ def plus(u, w):
 print("in place unequal", tried(lambda: plus(u, vector([1,2,3]))), u)
 z = vector([2,4]); y = z; z /= 2
 print("in place quotient", z, y)
+# Spaces of vectors with entries in other rings are equal only over the same ring.
+x, y, z = polygen(QQ,'x'), polygen(QQ,'y'), polygen(ZZ,'x')
+kinds = [("x", vector([x,1])), ("2", vector([x,2])), ("xx", vector([x,x])), ("half", vector([x,1/2])), ("y", vector([y,1])), ("ZZ", vector([z,1])), ("ZZ half", vector([z,1/2])), ("ZZ one", vector([z,QQ(1)])),
+         ("field", vector([polygen(c.parent(),'x'),1])), ("in field", vector([x,c])), ("GF", vector([polygen(GF(7),'x'),1])), ("GF5", vector([polygen(GF(5),'x'),1])), ("two", vector([QQ['x','y'].gen(0),1])),
+         ("fraction", vector(c.parent(),[1,2])/polygen(c.parent(),'x')), ("fraction y", vector(c.parent(),[1,2])/polygen(c.parent(),'y')), ("series", vector([PowerSeriesRing(QQ,'x').gen(),1])), ("symbol", vector([S,1])), ("symbols", vector([S,x])), ("long", vector([x,1,1])),
+         ("twice", 2*vector([z,1/2])), ("twice ZZ", 2*vector([z,1])), ("sum", vector([z,1])+vector([x,1])), ("negative", -vector([y,1])), ("part", vector([x,1,2])[0:2]), ("product", x*vector([1,2]))]
+for n, v in kinds:
+    print("equal spaces", n, [m for m, w in kinds if v.parent() == w.parent()], [m for m, w in kinds if len({v.parent(), w.parent()}) == 1] == [m for m, w in kinds if w.parent() == v.parent()])
+print("equal spaces decimal", vector([x,RR(1)]).parent() == vector([x,1]).parent(), (2*vector([x,RR(1)])).parent() == vector([x,2]).parent(), vector([x,RR(1)]).parent() == vector([y,RR(1)]).parent(), vector([y,1]).parent().base_ring())
