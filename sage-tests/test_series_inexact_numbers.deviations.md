@@ -1,0 +1,11 @@
+# test_series_inexact_numbers: where Sagebrush differs from Sage
+
+`test_series_inexact_numbers.out` is Sagebrush's output. Every line that is not `refused` is as Sage 10.10. In the
+refused ones (`NotImplementedError`) Sage computes over the field of the inexact number:
+
+| Lines | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `series over K`: a series over Q(sqrt(2)) with a real or complex number | a series over that number's field: `a*x*RealField(100).pi()` is `4.4428829381583662470158809901*x` | refused, as the product `a*RR(1)` of the elements is |
+| `fractions over ...`: a vector over a fraction field with one | over the fractions of its polynomials, `RDF(x)` | refused: there are no fractions over the reals from exact ones here |
+
+Before, the number was replaced by a fraction that agrees with it to about 16 digits.

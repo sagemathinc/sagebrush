@@ -56,6 +56,16 @@ def _base_zero(R):
     return R(0)
 
 
+def _keep_digits(ring, x):
+    """Refuse a real or complex number x beside a ring with exact coefficients, where it would become a fraction
+    near it (Sage's ring is over the reals or the complexes)."""
+    P = _inexact_parent(x) or (float if isinstance(x, float) else None)
+    if P is not None:
+        zero = _base_zero(ring)
+        if _inexact_parent(zero) is None and _sa().parent(zero) is not _sa().SR:
+            raise NotImplementedError("a vector over %s with an entry of %s is not available in sagebrush yet" % (ring, P))
+
+
 def ring_vector(entries, ring=None):
     """The vector of the entries over ring, else over their common ring.
 
@@ -82,12 +92,8 @@ def ring_vector(entries, ring=None):
         for x in entries:
             if type(x).__name__ not in ("FractionFieldElement", "Series", "int"):
                 ring = (ring(0) + x - x).parent()
-        inexact = [x for x in entries if _inexact_parent(x) is not None]
-        zero = _base_zero(ring)
-        if inexact and _inexact_parent(zero) is None and _sa().parent(zero) is not _sa().SR:
-            # (over QQ(sqrt(2))(x) a real entry was a fraction near it: Sage's ring is over the reals or the complexes)
-            raise NotImplementedError("a vector over %s with an entry of %s is not available in sagebrush yet"
-                                      % (ring, _inexact_parent(inexact[0])))
+        for x in entries:
+            _keep_digits(ring, x)
     if type(ring).__name__ == "SeriesRing_":
         return SeriesVector(ring, entries)
     if type(ring).__name__ == "_FractionField":
@@ -119,6 +125,8 @@ def vector_op(u, v, op):
     a, b = (u, v) if getattr(u, "_over_ring", False) else (v, u)
     try:
         P = _join(a._ring, b.base_ring())
+        if type(P).__name__ == "_FractionField":
+            _keep_digits(P, b.base_ring()(0))
         z = P(0)
         # (each entry in P: 0 + x is the coercion, where P's conversion reads a list as coefficients)
         x, y = ([z + e for e in w] for w in (u, v))
@@ -248,6 +256,8 @@ class _RingVector(Vector):
             _refuse(*((M, self) if left else (self, M)), "*")
         try:
             P = _join(self._ring, M.base_ring())
+            if type(P).__name__ == "_FractionField":
+                _keep_digits(P, M.base_ring()(0))
             z = P(0)
             v = [z + a for a in self]
             return ring_vector([sum(((z + b) * a if left else a * (z + b) for a, b in zip(v, r)), z) for r in lines()], P)
@@ -268,6 +278,8 @@ class _RingVector(Vector):
             if _characteristic(self._ring):
                 _refuse(*((c, self) if left else (self, c)), "*")
         z = self._ring(0)
+        if isinstance(self, FractionVector):
+            _keep_digits(self._ring, c)
         z = (c * z if left else z * c)
         if type(z).__name__ not in ("FractionFieldElement", "Series"):
             _refuse(*((c, self) if left else (self, c)), "*")
@@ -291,6 +303,8 @@ class _RingVector(Vector):
         if isinstance(other, (list, tuple)) or _is_ffvector(other):
             _refuse(self, other, "/")
         S = self._ring
+        if isinstance(self, FractionVector):
+            _keep_digits(S, other)
         poly = type(S).__name__ == "SeriesRing_" and _polynomial(other)
         if poly:
             from _sage_series import LaurentSeriesRing, _frac
