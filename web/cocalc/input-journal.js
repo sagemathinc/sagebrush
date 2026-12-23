@@ -321,6 +321,8 @@ export class InputJournal {
     let before, composing, committed, lastCell, lastOffset;
     const caret = (e, cell, ta, moved) => {
       const pos = offset(ta) + (ta === cell.ta ? 0 : cell.blocks.fieldOffset);
+      if (this.caretAt) lastCell = null; // (it was in the new Markdown editor since)
+      this.caretAt = null;
       if (moved && (lastCell !== cell || lastOffset !== pos)) this.add(e, "cursor", cell.id, pos);
       lastCell = cell; lastOffset = pos;
     };

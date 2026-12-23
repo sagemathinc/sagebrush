@@ -56,6 +56,40 @@ try {
   // read-only: what is typed isn't taken
   await three("fixed"); await write(); await made(); await ev(() => { sagebrush.notebook.setReadOnly?.(true); }); await press("~no"); await sleep(50);
   eq("read-only", await ev(() => { const c = sagebrush.notebook.cells()[1], o = [c.ta.value, c.blocks?.value ?? c.ta.value]; sagebrush.notebook.setReadOnly?.(false); return o; }), ["fixed", "fixed"]);
+  // ...nor does Undo bring it back
+  await three("fixed"); await write(); await made(); await ev(() => sagebrush.notebook.setReadOnly(true)); await press("~no"); await sleep(50); await ev(() => sagebrush.notebook.setReadOnly(false)); await press("Control+z"); eq("refused, then Undo", (await cell(1)).text, "fixed");
+  // a lock while an input method is at work: what it has so far stays
+  const compose = (text) => pg.cdp("Input.imeSetComposition", { text, selectionStart: text.length, selectionEnd: text.length });
+  await three("abc"); await write(); await made(); await ev(() => sagebrush.notebook.cells()[1].blocks.focus("end")); await compose("か"); await ev(() => { sagebrush.notebook.lockEdits(true); sagebrush.notebook.lockEdits(false); }); eq("locked while composing", (await cell(1)).text, "abcか");
+  // a cell dragged over an open editor is moved, its text not put in
+  await three("notes"); await write(); await made();
+  await ev(() => { const [a, m] = sagebrush.notebook.cells(), d = new DataTransfer(), r = m.el.getBoundingClientRect(), at = { bubbles: true, cancelable: true, dataTransfer: d, clientX: r.left + 80, clientY: r.bottom - 2 }; a.el.querySelector(".gutter").dispatchEvent(new DragEvent("dragstart", at)); const c = m.el.querySelector(".me-c"); c.dispatchEvent(new DragEvent("dragover", at)); c.dispatchEvent(new DragEvent("drop", at)); });
+  eq("a cell dropped on it", await ev(() => sagebrush.notebook.cells().map((c) => c.ta.value)), ["notes", "x = 1", "y = 2"]);
+  // a picture whose file is there later; one pasted in CoCalc has no address outside it
+  await three("![p](attachment:a.png)"); await write(); await made(); const src = () => ev(() => (document.querySelector(".cell .me-im img")?.getAttribute("src") ?? "").slice(0, 15));
+  const none = await src(); await ev((b64) => { const c = sagebrush.notebook.cells()[1]; c.attachments = { "a.png": { "image/png": b64 } }; c.blocks.editor.refresh(); }, PNG); eq("a picture's file read later", [none, await src()], ["", "data:image/png;"]);
+  // deleted while it is written in, and back
+  await three("gone"); await write(); await made(); await press("Escape", "~dd"); await ev(() => { const nb = sagebrush.notebook, m = nb.addCell("other", {}, true, "markdown"); m.el.focus(); }); await sleep(50); await press("Escape", "~z"); await sleep(50);
+  eq("deleted and restored", await ev(() => { const c = sagebrush.notebook.cells().find((c) => c.ta.value === "gone"); return !!c && (!!c.blocks?.editor || c.el.classList.contains("rendered")); }), true);
+  // what the input journal is told (web/cocalc/input-journal.js): the kind of each change and how much, and the caret
+  await three("- [ ] a\n\ntext"); await write(); await made();
+  const told = (md) => ev(async (md) => { const m = await import(new URL("sagebrush-mdeditor.js", document.baseURI)), out = [], D = document.createElement("div"); D.className = "cell"; const nb = document.querySelector(".sbnb"); nb.append(D);
+    globalThis.__o = out; globalThis.__D = D; globalThis.__m = m.open({ value: md, placeholder: "", remote: false, picture: () => null, typeset() {}, onKey() {}, onEdge() {}, onChange: (t, h) => { if (h.type) out.push(h.type + " " + h.chars); }, onCaret: (e, at) => out.push("cursor " + at) }); D.append(__m.el); __m.focus("end"); await new Promise((r) => setTimeout(r, 30)); out.length = 0; }, md);
+  const said = async () => { await sleep(40); const o = await ev(() => __o.splice(0)); return o; }, done = () => ev(() => { __m.destroy(); __D.remove(); });
+  await told("one two");
+  await press("Enter"); const enter = await said(); await press("Backspace"); const back = await said(); await press("Control+z"); const un = await said(); await press("Control+Shift+z"); const re = await said();
+  eq("Enter, Backspace, Undo, Redo", [enter, back, un, re].map((l) => l.filter((x) => !x.startsWith("cursor")).map((x) => x.split(" ")[0])), [["insertParagraph"], ["deleteContentBackward"], ["historyUndo"], ["historyRedo"]]);
+  await press("~x"); eq("a letter", await said(), ["insertText 1"]);
+  await press("Home"); eq("the caret", (await said()).length, 1);
+  await press("Control+Shift+m"); await said(); await press("ArrowRight"); eq("the caret in the source", (await said()).length, 1);
+  await compose("に"); await compose("にほ"); await pg.cdp("Input.insertText", { text: "日" }); eq("composed in the source: once", (await said()).filter((x) => !x.startsWith("cursor")), ["insertCompositionText 1"]);
+  await ev(() => { document.activeElement.blur(); }); await sleep(20); await ev(() => { __m.focus(); }); eq("back in the cell", (await said()).length, 1); await done();
+  await told("- [ ] a"); await ev(() => __D.querySelector(".me-ck").click()); eq("a task ticked", await said().then((l) => l.filter((x) => !x.startsWith("cursor"))), ["insertReplacementText 1"]); await done();
+  await told("a "); await ev(() => { const d = new DataTransfer(); d.setData("text/plain", "x\ny"); __m.editor.c.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true })); }); const pasted = await said(); await ev(() => [...__D.querySelectorAll(".me-bar button")].find((b) => b.textContent === "Code block").click()); const other = await said();
+  eq("a paste, and another way for it", [pasted[0], other.filter((x) => !x.startsWith("cursor")).every((x) => x.startsWith("insertReplacementText")) && other.length > 0], ["insertFromPaste 3", true]); await done();
+  // typed while its file is on the way: an empty paragraph at the end stays
+  await three("first"); await ev(() => { const c = sagebrush.notebook.cells()[1]; localStorage.removeItem("sagebrush-md-editor"); }); await write(); await sleep(50); await press("End", "Enter", "Enter"); const was = (await cell(1)).text; await ev(() => { localStorage.setItem("sagebrush-md-editor", "1"); document.querySelector(".sbnb").dispatchEvent(new CompositionEvent("compositionend", { bubbles: true })); }); await sleep(100);
+  eq("taken over at an empty last line", [(await cell(1)).made, (await cell(1)).text], [true, was]);
   // turned off: the blocks, and nothing fetched
   await ev(() => localStorage.removeItem("sagebrush-md-editor")); await three("plain"); await write(); await sleep(100); eq("off", [(await cell(1)).blocks, (await cell(1)).made], [true, false]);
 } catch (e) { bad++; console.log("FAIL", e.stack); }

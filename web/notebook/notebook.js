@@ -17,7 +17,7 @@
 import css from "./notebook.css" with { type: "text" };
 import { render as renderMarkdown, renameAttachmentRefs } from "../markdown.ts";
 import { BlockEditor } from "../board/blocks.ts";
-import { loadRemotePicture, safeHtml, safeImage } from "../safe-html.ts";
+import { cocalcBlobUrl, loadRemotePicture, safeHtml, safeImage } from "../safe-html.ts";
 import { mdWanted } from "../mdedit/option.ts";
 import { PixelBudget, dataUrl, imageSize, imageSizeOf, pictureKey } from "../image-size.ts";
 import { FILE_KEY, IMAGE_BYTES_MAX, IMAGE_COPY, IMAGES_AT_ONCE, embedAttachmentsWith, isFileEntry, referencedPaths } from "../workspace/image-store.ts";
@@ -328,6 +328,7 @@ export function createNotebook(root, opts = {}) {
       if (cell.el.classList.contains("rendered")) void renderMd(cell);
       // (a cell being written: its blocks drawn again only while the person isn't in them, so nothing moves under the caret)
       else if (cell.blocks && !cell.blocks.el.contains(document.activeElement)) cell.blocks.value = cell.ta.value;
+      if (cell.blocks?.editor) cell.blocks.editor.refresh(); // (the new editor keeps its caret)
     }
   }
   // Remote pictures in Markdown: shown at once in a document written in this
@@ -399,6 +400,7 @@ export function createNotebook(root, opts = {}) {
   let wantReadOnly = !!opts.readOnly, editLocks = 0, lockedBefore = false, reopen = false;
   function applyReadOnly() {
     const ro = wantReadOnly || editLocks > 0, held = editLocks > 0;
+    if (ro) for (const c of cells()) if (c.blocks?.editor) c.blocks.settle(); // (what an input method has so far: written before the lock)
     opts.readOnly = ro; root.classList.toggle("readonly", ro);
     // (a Markdown cell being written as blocks, when the first edit lock is taken: its editor closed (the text is in
     //  the cell's own, now read-only), and opened again once no lock is held and the notebook is editable, so nothing
@@ -2659,6 +2661,7 @@ export function createNotebook(root, opts = {}) {
     else if (t.prev?.isConnected) t.prev.after(t.el);
     else cellsEl.appendChild(t.el);
     relabel();
+    ensureBlocks(t.el.cell); // (one deleted while it was written in, its editor closed since)
     select(t.el.cell);
     announce("Cell restored");
     reactiveSync();
@@ -2750,6 +2753,7 @@ export function createNotebook(root, opts = {}) {
     Object.assign(dropline.style, { top: `${y + scrollY - 2}px`, left: `${box.left + scrollX}px`, width: `${box.width}px` });
     dropline.hidden = false;
   });
+  // (seen before a Markdown cell's own editor sees it, which would take the dragged cell's text in)
   cellsEl.addEventListener("drop", (e) => {
     if (!dragCell) return;
     e.preventDefault();
@@ -2762,7 +2766,7 @@ export function createNotebook(root, opts = {}) {
     reactiveSync();
     select(cell);
     announce(`Moved to position ${cell.position ?? index(cell) + 1}`);
-  });
+  }, true);
   cellsEl.addEventListener("dragend", endDrag);
 
   // ---------------------------------------------------------- Markdown cells
@@ -3047,12 +3051,14 @@ export function createNotebook(root, opts = {}) {
   }
   // (what is being written goes on in the new editor, its caret and focus too; never under an input method's work)
   function swapBlocks() {
-    if (composing || locked()) return;
+    if (composing || locked() || !newEditor()) return;
     for (const cell of cells()) {
       const b = cell.blocks, f = b?.field;
       if (!b || b.editor) continue;
+      const text = cell.ta.value; // (a block left drops an empty one at its end: the text stays as it was written)
       const on = f && document.activeElement === f, back = on && f.selectionDirection === "backward", at = on && [f.selectionStart, f.selectionEnd].map((p) => b.fieldOffset + p);
       closeBlocks(cell);
+      if (cell.ta.value !== text) { setText(cell, text); cell.ta.dispatchEvent(new Event("input")); }
       if (openBlocks(cell) && at) cell.blocks.focus({ a: at[back ? 1 : 0], f: at[back ? 0 : 1] });
     }
   }
@@ -3063,14 +3069,14 @@ export function createNotebook(root, opts = {}) {
       value: cell.ta.value,
       placeholder: "Text: Markdown, with math: $x^2$",
       onChange: (v, how) => {
-        if (locked()) { queueMicrotask(() => { if (cell.blocks && cell.blocks.value !== cell.ta.value) cell.blocks.value = cell.ta.value; }); return; }
+        if (locked()) { queueMicrotask(() => { if (cell.blocks === b && b.value !== cell.ta.value) b.refuse(cell.ta.value); }); return; }
         store?.inputJournal?.typed(how, cell.id, b.editor.m.f);
         typed = true; cell.blocksText = v; setText(cell, v); cell.ta.dispatchEvent(new Event("input"));
       },
       onCaret: (e, at) => { if (!locked()) store?.inputJournal?.moved(e, cell.id, at); },
       onKey: (e) => mdKey(cell, e),
       onEdge: (up) => { const to = up ? prevCell(cell) : nextCell(cell); if (!to) return false; edit(to, up ? "end" : "start"); return true; },
-      picture: (src) => safeImage(src, { attachments: cell.attachments, fileImage, fileFolder, pixels, remote: false }),
+      picture: (src) => cocalcBlobUrl(src, cocalcBlobs) ?? safeImage(src, { attachments: cell.attachments, fileImage, fileFolder, pixels, remote: false }),
       remote: remotePictures() === true,
       typeset: (el) => typesetMath(el),
     });
@@ -3105,8 +3111,8 @@ export function createNotebook(root, opts = {}) {
   }
   function closeBlocks(cell) {
     if (!cell.blocks) return;
-    cell.blocks.el.remove();
     if (mdNew.delete(cell)) cell.blocks.destroy();
+    cell.blocks.el.remove();
     cell.blocks = cell.blocksText = null;
     cell.el.classList.remove("blocks");
   }
@@ -3114,6 +3120,7 @@ export function createNotebook(root, opts = {}) {
   // the text (and go on), Esc is command mode, Alt+↑/↓ move the cell.
   function mdKey(cell, e) {
     const mod = e.ctrlKey || e.metaKey;
+    if (e.isComposing) return false; // (an input method's own)
     if (e.key === "Enter" && (e.shiftKey || mod || e.altKey)) {
       e.preventDefault();
       run(cell, true);
@@ -4732,6 +4739,7 @@ export function createNotebook(root, opts = {}) {
       guarded = false;
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("selectionchange", onSelectionChange);
+      for (const c of [...mdNew]) closeBlocks(c);
       for (const el of [completer, menu, dropline, keysDlg]) el.remove();
       root.replaceChildren();
       root.classList.remove("sbnb", "readonly");

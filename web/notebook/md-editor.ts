@@ -38,22 +38,34 @@ export function open(o: Parts) {
   }
   const box = document.createElement("div");
   // (the event now under way in the editor: what a change came from. Cleared after it: a change by the page has none)
-  let now: Event | null = null, text = o.value, at = -1, setting = false;
+  let now: Event | null = null, text = o.value, at = -1, setting = false, page = false, composed = false;
   const how = (to: string): Typed => {
-    const e = now as InputEvent & ClipboardEvent & CompositionEvent | null, d = Math.abs(to.length - text.length), grown = to.length >= text.length;
-    if (!e) return { e, type: "", chars: 0 };
+    const e = now as InputEvent & ClipboardEvent & CompositionEvent | null, k = e?.type === "keydown" ? (e as any as KeyboardEvent) : null;
+    if (page) return { e, type: "", chars: 0 };
+    // (how much went and came: all but what both begin and end with)
+    let s = 0, x = text.length, y = to.length;
+    while (s < x && s < y && text[s] === to[s]) s++;
+    while (x > s && y > s && text[x - 1] === to[y - 1]) { x--; y--; }
+    const out = x - s, d = y - s || out;
+    // (a button of the bar under a paste, which isn't in the editor's element)
+    if (!e) return { e, type: "insertReplacementText", chars: d };
+    // (the source while an input method is at work: once, when it is done, below)
+    if (ed.ta && (e.isComposing || (composed && /Composition/.test(e.inputType ?? "")))) return { e, type: "", chars: 0 };
     if (e.type === "paste" || e.type === "drop") return { e, type: e.type === "drop" ? "insertFromDrop" : "insertFromPaste", chars: ((e.clipboardData ?? (e as any as DragEvent).dataTransfer)?.getData("text/plain") ?? "").replace(/\r\n?/g, "\n").length };
-    if (e.type === "cut") return { e, type: "deleteByCut", chars: d };
+    if (e.type === "cut") return { e, type: "deleteByCut", chars: out };
     if (e.type === "compositionend") return { e, type: "insertCompositionText", chars: e.data?.length ?? 0 };
     const t = e.inputType;
-    if (t) return { e, type: t, chars: t === "insertText" && e.data ? e.data.length : d };
-    const undo = e.type === "keydown" && /^[zy]$/i.test((e as any as KeyboardEvent).key) && ((e as any as KeyboardEvent).ctrlKey || (e as any as KeyboardEvent).metaKey);
-    return { e, type: undo ? "historyUndo" : grown ? "insertReplacementText" : "deleteContent", chars: d };
+    if (t) return { e, type: t, chars: t === "insertText" && e.data ? e.data.length : t.startsWith("delete") ? out : d };
+    if (k && /^[zy]$/i.test(k.key) && (k.ctrlKey || k.metaKey)) return { e, type: k.shiftKey || /y/i.test(k.key) ? "historyRedo" : "historyUndo", chars: d };
+    const type = k?.key === "Enter" ? "insertParagraph" : k?.key === "Backspace" ? "deleteContentBackward" : k?.key === "Delete" ? "deleteContentForward" : y > s ? "insertReplacementText" : "deleteContent";
+    return { e, type, chars: type.startsWith("delete") ? out : d };
   };
+  const moved = () => { if (ed.m.f === at) return; at = ed.m.f; if (ed.focused || ed.ta) o.onCaret(now, at); };
   const ed: Editor = new Editor(box, {
     value: o.value, placeholder: o.placeholder, label: "Markdown cell", breaks: false, fromHtml, remote: o.remote,
     onChange(v) { const h = how(v); text = v; at = ed.m.f; o.onChange(v, h); },
-    onSelect() { if (!ed || setting || ed.m.f === at) return; at = ed.m.f; if (ed.focused || ed.ta) o.onCaret(now, at); },
+    onSelect() { if (ed && !setting) moved(); },
+    onFocus() { setTimeout(() => { if (el.contains(document.activeElement)) { at = -1; moved(); } }, 0); }, // (back in this cell: said again)
     onKey: o.onKey,
     onEdge: (d) => o.onEdge(d < 0),
     onMode: (on) => { source.setAttribute("aria-pressed", String(on)); el.append(source); },
@@ -73,7 +85,10 @@ export function open(o: Parts) {
   source.onmousedown = (e) => e.preventDefault();
   source.onclick = () => { ed.setRaw(!ed.ta); ed.focus(); };
   el.append(source);
-  for (const t of ["beforeinput", "keydown", "paste", "cut", "drop", "compositionend", "input", "pointerdown", "click"]) el.addEventListener(t, (e) => { now = e; setTimeout(() => { if (now === e) now = null; }, 0); }, true);
+  for (const t of ["beforeinput", "keydown", "paste", "cut", "drop", "compositionend", "input", "pointerdown", "click", "keyup", "mouseup"]) el.addEventListener(t, (e) => { now = e; setTimeout(() => setTimeout(() => { if (now === e) now = null; }, 0), 0); }, true); // (a checkbox is ticked a moment after its click)
+  for (const t of ["keyup", "mouseup"]) el.addEventListener(t, () => { if (ed.ta) moved(); });
+  el.addEventListener("compositionstart", () => { composed = false; });
+  el.addEventListener("compositionend", (e) => { if (ed.ta && e.data) { composed = true; setTimeout(() => { composed = false; }, 0); o.onChange(ed.value, { e, type: "insertCompositionText", chars: e.data.length }); } });
   return {
     el, editor: ed, field: null as HTMLTextAreaElement | null, fieldOffset: 0,
     get value() { return ed.value; },
@@ -86,7 +101,11 @@ export function open(o: Parts) {
       const d = document as any, p = d.caretPositionFromPoint?.(where.x, where.y), r = p ? null : d.caretRangeFromPoint?.(where.x, where.y), n = p?.offsetNode ?? r?.startContainer;
       if (n && ed.c.contains(n)) ed.go(ed.place(n, p ? p.offset : r.startOffset)); else ed.focus("end");
     },
-    insert(md: string) { ed.insert(md); },
-    destroy() { ed.destroy(); },
+    insert(md: string) { page = true; try { ed.insert(md); } finally { page = false; } },
+    /** what an input method has so far goes into the text now */
+    settle() { if (ed.comp) ed.c.blur(); },
+    /** the text as it is, after a change that isn't taken (read-only): nothing to undo */
+    refuse(v: string) { const p = ed.m.f; text = v; setting = true; try { ed.load(v); ed.m.set(Math.min(p, v.length)); ed.draw(); } finally { setting = false; } at = ed.m.f; },
+    destroy() { this.settle(); ed.destroy(); },
   };
 }
