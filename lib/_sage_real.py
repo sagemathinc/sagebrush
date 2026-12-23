@@ -5227,6 +5227,8 @@ class ComplexNumberMP:
             equal = o._mp_log_equal(self)
             if equal is not None:
                 return equal
+            if o.variables():
+                return NotImplemented  # (a relation, z == x, as RealField's; it was False, #1634)
         if getattr(o, "_gaussian", False):
             return NotImplemented
         c = _complex_compare(self, o)
