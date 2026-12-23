@@ -2503,6 +2503,13 @@ async function readoptedTrash() {
       const order = async () => { firstBy = (await serverOps(a)).all.find((o) => o.op === "adopt" && o.path === "/del.txt")?.device; }, bFirst = () => firstBy === b.device;
       const same = async () => { for (const w of [a, b]) await ctl("notice", { head: (await serverOps(w)).all.at(-1).seq }); await sleep(150); [last.a, last.b] = [await list(a), await list(b)]; await order(); const want = !edited ? last.a === J(["/Trash init"]) : bFirst() ? last.a === J(["/Trash B's own"]) : last.a.includes("init") && last.a.includes("/ B's own"); return last.a === last.b && want && settled(a, ca) && settled(b, cb); };
       check(await until(same, 12_000), `${what}: ${!edited ? "in Trash on both, no live copy" : bFirst() ? "B's text in Trash on both" : "both texts on both"}: ` + J([last, (await serverOps(a)).all.map((o) => [o.device.slice(0, 4), o.op, o.path, o.sha256?.slice(0, 4), o.base?.slice(0, 4)])]));
+      // (A's own text, replaced there: in the file's version history on A, in Trash and once it is restored)
+      if (edited && bFirst()) {
+        const had = async (p) => { for (const v of await a.history(p)) if (new TextDecoder().decode(await a.versionById(p, v.id)) === "init") return true; return false; };
+        const trash = await had("/Trash/del.txt");
+        await a.restore("/Trash/del.txt");
+        check(trash && (await had("/del.txt")) && (await contentOf(a, "/del.txt")) === "B's own", `${what}: A's own text in its version history on A, before and after it is restored: ` + J([trash, (await a.history("/del.txt")).length]));
+      }
     } finally {
       await stop(ca);
       await stop(cb);
