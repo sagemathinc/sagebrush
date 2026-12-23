@@ -27,8 +27,15 @@ matrices = [
 for name, a in matrices:
     for p in orders:
         show("%s %s" % (name, p), lambda: np.linalg.cond(a, p))
-    if name != "1x1 zero":  # (svd of a 1x1 NaN matrix is NaN here, an error in NumPy)
-        show("%s nuc" % name, lambda: np.linalg.cond(a, "nuc"))
+    show("%s nuc" % name, lambda: np.linalg.cond(a, "nuc"))
+show("1x1 nan nuc", lambda: np.linalg.cond([[np.nan]], "nuc"))
+show("1x1 stack nuc", lambda: np.linalg.cond([[[0.0]], [[1.0]]], "nuc"))
+show("empty list", lambda: np.linalg.cond([], 1))
+# overflow in the norm of a singular matrix: no warning, and no error under errstate
+for p in orders:
+    show("overflow %s" % p, lambda: np.linalg.cond([[1e308, 0.0], [1e308, 0.0]], p))
+    with np.errstate(all="raise"):
+        show("overflow raise %s" % p, lambda: np.linalg.cond([[1e308, 0.0], [1e308, 0.0]], p))
 for name, a in [("1-d", np.ones(3)), ("not square", np.ones((2, 3))), ("square", np.array(R))]:
     for p in (1, "fro", "nuc", "bad", 3):
         show("%s %s" % (name, p), lambda: np.linalg.cond(a, p))
