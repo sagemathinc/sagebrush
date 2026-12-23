@@ -602,22 +602,16 @@ for (const [text, want] of [
         left++;
         continue;
       }
-      // (the one exception, for now: cloud-selfhost.yml's compare runs for pull requests, but its workflow is under code
-      //  owner review, so its fork clause lands in a separate code-owner pull request (issue 13154); until then its
-      //  runs-on is pinned exactly as it is, and that pull request removes this exception)
-      if (file === "cloud-selfhost.yml" && name === "compare") {
-        assert.equal(on, "${{ vars.CI_RUNNER || 'ubuntu-24.04' }}", `${file} ${name}: as it is, until its code-owner pull request`);
-        excepted++;
-        continue;
-      }
+      // (no exceptions: every job that names CI_RUNNER in a workflow a pull request can start carries the fork clause,
+      //  cloud-selfhost.yml's compare included since #15952)
       assert.equal(on, UNROUTED, `${file} ${name}: names CI_RUNNER, so it carries the fork clause, exactly`);
       routedJobs.push([`${file} ${name}`, on, "ubuntu-24.04"]);
       unrouted++;
     }
   }
-  // (ci.yml's 6 off the lists, optional.yml's packages and sync-slowed.yml's job, cloud-selfhost.yml's compare excepted;
+  // (ci.yml's 6 off the lists, optional.yml's packages, sync-slowed.yml's job and cloud-selfhost.yml's compare;
   //  checks and web-browser moved to the Q7 rule on master, which carries the fork clause too and is checked above)
-  assert.ok(unrouted >= 8 && excepted === 1 && left === 4, `the unrouted CI_RUNNER jobs: ${unrouted}, and ${left} started only by a person or the clock`);
+  assert.ok(unrouted >= 9 && excepted === 0 && left === 4, `the unrouted CI_RUNNER jobs: ${unrouted}, and ${left} started only by a person or the clock`);
   for (const name of ["webkit", "engine-cpython", "records", "engine-native", ...Q7_HOSTED]) assert.ok(!spec.jobs.includes(name), `${name}: off the runner list`);
   const forks = ["pull_request", "pull_request_target"].flatMap((event_name) =>
     ["someone/sagebrush", "sagemathinc/sagebrush-x", "sagemathinc/sagebrus", "sagemathinc-x/sagebrush", null].flatMap((head_repo) =>
