@@ -215,3 +215,161 @@ template format spec -> ValueError None disallowed in expression list
 format spec -> TypeError got an invalid type in Constant: list
 template format spec -> TypeError got an invalid type in Constant: list
 Interpolation.str -> Expr(value=TemplateStr(values=[Interpolation(value=Name(id='x', ctx=Load()), str=[1], conversion=-1)]))
+== arguments
+mode 1 -> TypeError compile() argument 'mode' must be str, not int
+mode None -> TypeError compile() argument 'mode' must be str, not None
+mode b'exec' -> TypeError compile() argument 'mode' must be str, not bytes
+mode 'ex\x00ec' -> ValueError embedded null character
+mode 'nope' -> ValueError compile() mode must be 'exec', 'eval', 'single' or 'func_type'
+mode 'eval' -> Expression(body=Name(id='x', ctx=Load()))
+mode '' -> ValueError compile() mode must be 'exec', 'eval', 'single' or 'func_type'
+filename str'a\x00b' -> ValueError embedded null character
+filename bytesb'a\x00b' -> ValueError embedded null character
+filename str'\ud800' -> SyntaxError ('invalid syntax', ('\ud800', 1, 4, 'x +\n', 1, 5))
+filename int1 -> TypeError expected str, bytes or os.PathLike object, not int
+filename NoneTypeNone -> TypeError expected str, bytes or os.PathLike object, not NoneType
+filename float3.5 -> TypeError expected str, bytes or os.PathLike object, not float
+filename bytesb'a' -> SyntaxError ('invalid syntax', ('a', 1, 4, 'x +\n', 1, 5))
+filename bytearraybytearray(b'a') -> TypeError expected str, bytes or os.PathLike object, not bytearray
+filename memoryview -> TypeError expected str, bytes or os.PathLike object, not memoryview
+filename P -> SyntaxError ('invalid syntax', ('p', 1, 4, 'x +\n', 1, 5))
+filename S'q' -> SyntaxError ('invalid syntax', ('q', 1, 4, 'x +\n', 1, 5))
+optimize -2 -> ValueError compile(): invalid optimize value
+optimize -1 -> Module(body=[Expr(value=Name(id='x', ctx=Load()))])
+optimize 0 -> Module(body=[Expr(value=Name(id='x', ctx=Load()))])
+optimize 0.0 -> TypeError 'float' object cannot be interpreted as an integer
+optimize 3 -> ValueError compile(): invalid optimize value
+optimize False -> Module(body=[Expr(value=Name(id='x', ctx=Load()))])
+optimize I -> TypeError '>' not supported between instances of 'I' and 'int'
+optimize None -> TypeError '>' not supported between instances of 'NoneType' and 'int'
+optimize 1 -> TypeError '>' not supported between instances of 'str' and 'int'
+optimize 2147483648 -> OverflowError Python int too large to convert to C int
+optimize 18446744073709551616 -> OverflowError Python int too large to convert to C int
+feature_version 14.0 -> TypeError 'float' object cannot be interpreted as an integer
+feature_version 14 -> Module(body=[Expr(value=Name(id='x', ctx=Load()))])
+feature_version 15 -> Module(body=[Expr(value=Name(id='x', ctx=Load()))])
+feature_version 14 -> TypeError 'str' object cannot be interpreted as an integer
+feature_version (3, 14) -> Module(body=[Expr(value=Name(id='x', ctx=Load()))])
+feature_version (3, 14.0) -> TypeError 'float' object cannot be interpreted as an integer
+feature_version (2, 7) -> ValueError Unsupported major version: 2
+feature_version (3,) -> ValueError not enough values to unpack (expected 2, got 1)
+feature_version (3, 14, 1) -> ValueError too many values to unpack (expected 2, got 3)
+feature_version 2147483648 -> OverflowError Python int too large to convert to C int
+feature_version (4, 0) -> ValueError Unsupported major version: 4
+feature_version -1 -> Module(body=[Expr(value=Name(id='x', ctx=Load()))])
+S -> Module(body=[Expr(value=Name(id='x', ctx=Load()))])
+S eval -> Expression(body=Name(id='x', ctx=Load()))
+S2 -> Module(body=[Expr(value=Name(id='x', ctx=Load()))])
+S2 lit -> 7
+source memoryview -> TypeError compile() arg 1 must be a string, bytes or AST object
+source memoryview -> TypeError compile() arg 1 must be a string, bytes or AST object
+source memoryview -> Module(body=[Expr(value=Name(id='ab', ctx=Load()))])
+source bytearray -> Module(body=[Expr(value=Name(id='ab', ctx=Load()))])
+source memoryview -> SyntaxError ('source code string cannot contain null bytes',)
+source memoryview -> Module(body=[Expr(value=Name(id='abcd', ctx=Load()))])
+source int -> TypeError compile() arg 1 must be a string, bytes or AST object
+source NoneType -> TypeError compile() arg 1 must be a string, bytes or AST object
+source list -> TypeError compile() arg 1 must be a string, bytes or AST object
+== order
+source, filename -> TypeError expected str, bytes or os.PathLike object, not int
+source, mode -> ValueError compile() mode must be 'exec', 'eval', 'single' or 'func_type'
+filename, mode -> TypeError expected str, bytes or os.PathLike object, not int
+mode, optimize -> ValueError compile(): invalid optimize value
+mode type, optimize type -> TypeError '>' not supported between instances of 'str' and 'int'
+optimize, fv -> TypeError 'float' object cannot be interpreted as an integer
+optimize str -> TypeError '>' not supported between instances of 'str' and 'int'
+filename, optimize -> TypeError expected str, bytes or os.PathLike object, not int
+optimize, source -> ValueError compile(): invalid optimize value
+fv type, optimize value -> TypeError 'float' object cannot be interpreted as an integer
+tree, optimize -> ValueError compile(): invalid optimize value
+tree, mode -> ValueError compile() mode must be 'exec', 'eval', 'single' or 'func_type'
+fv, mode type -> TypeError compile() argument 'mode' must be str, not int
+== positions
+(3, 2, 1, 0) -> ValueError AST node line range (3, 1) is not valid
+(1, 2, 1, 1) -> ValueError line 1, column 2-1 is not a valid range
+(1, 2, 1, 2) -> Module(body=[Pass()])
+(-1, 0, 1, 0) -> ValueError AST node column range (0, 0) for line range (-1, 1) is not valid
+(-1, 0, -1, 0) -> Module(body=[Pass()])
+(1, -1, 1, 0) -> ValueError AST node column range (-1, 0) for line range (1, 1) is not valid
+(1, -1, 1, -1) -> Module(body=[Pass()])
+(1, -1, 2, 0) -> ValueError AST node column range (-1, 0) for line range (1, 2) is not valid
+(1, 5, 2, 0) -> Module(body=[Pass()])
+(0, 0, 0, 0) -> Module(body=[Pass()])
+(-2, -5, -2, -5) -> Module(body=[Pass()])
+(-1, 5, -1, 0) -> ValueError line -1, column 5-0 is not a valid range
+lineno 2147483648 -> OverflowError Python int too large to convert to C int
+level 2147483648 -> OverflowError Python int too large to convert to C int
+lineno 2147483647 -> Module(body=[Pass()])
+level 2147483647 -> Module(body=[ImportFrom(module='m', names=[alias(name='a')], level=2147483647)])
+lineno -2147483648 -> Module(body=[Pass()])
+level -2147483648 -> ValueError Negative ImportFrom level
+lineno -2147483649 -> OverflowError Python int too large to convert to C int
+level -2147483649 -> OverflowError Python int too large to convert to C int
+lineno 18446744073709551616 -> OverflowError Python int too large to convert to C int
+level 18446744073709551616 -> OverflowError Python int too large to convert to C int
+lineno 1.0 -> ValueError invalid integer value: 1.0
+level 1.0 -> ValueError invalid integer value: 1.0
+lineno '1' -> ValueError invalid integer value: '1'
+level '1' -> ValueError invalid integer value: '1'
+lineno None -> ValueError invalid integer value: None
+level None -> Module(body=[ImportFrom(module='m', names=[alias(name='a')], level=0)])
+lineno True -> Module(body=[Pass()])
+level True -> Module(body=[ImportFrom(module='m', names=[alias(name='a')], level=1)])
+expr -> ValueError line 1, column 2-1 is not a valid range
+expr ctx first -> ValueError line 1, column 2-1 is not a valid range
+pattern -> ValueError line 1, column 2-1 is not a valid range
+handler -> ValueError line 1, column 2-1 is not a valid range
+handler name True -> ValueError identifier field can't represent 'True' constant
+handler name None -> ValueError identifier field can't represent 'None' constant
+handler name _ -> Module(body=[Try(body=[Pass()], handlers=[ExceptHandler(type=Name(id='E', ctx=Load()), name='_', body=[Pass()])])])
+handler name a -> Module(body=[Try(body=[Pass()], handlers=[ExceptHandler(type=Name(id='E', ctx=Load()), name='a', body=[Pass()])])])
+handler name, type -> ValueError expression must have Load context but has Store instead
+handler name, body -> ValueError identifier field can't represent 'True' constant
+alias -> Module(body=[Import(names=[alias(name='a')])])
+keyword -> ValueError line 1, column 2-1 is not a valid range
+keyword name -> Module(body=[Expr(value=Call(func=Name(id='f', ctx=Load()), keywords=[keyword(arg='True', value=Name(id='x', ctx=Load()))]))])
+arg -> ValueError line 1, column 2-1 is not a valid range
+arg name -> Module(body=[Expr(value=Lambda(args=arguments(args=[arg(arg='True')]), body=Name(id='x', ctx=Load())))])
+type_param -> ValueError line 1, column 2-1 is not a valid range
+attr name -> Module(body=[Expr(value=Attribute(value=Name(id='x', ctx=Load()), attr='None', ctx=Load()))])
+global name -> Module(body=[Global(names=['None'])])
+module name -> Module(body=[ImportFrom(module='None', names=[alias(name='a')], level=0)])
+== which positions are read
+pattern lineno absent -> TypeError required field "lineno" missing from pattern
+pattern lineno None -> ValueError invalid integer value: None
+pattern col_offset absent -> TypeError required field "col_offset" missing from pattern
+pattern col_offset None -> ValueError invalid integer value: None
+pattern end_lineno absent -> TypeError required field "end_lineno" missing from pattern
+pattern end_lineno None -> ValueError invalid integer value: None
+pattern end_col_offset absent -> TypeError required field "end_col_offset" missing from pattern
+pattern end_col_offset None -> ValueError invalid integer value: None
+type_param lineno absent -> TypeError required field "lineno" missing from type_param
+type_param lineno None -> ValueError invalid integer value: None
+type_param col_offset absent -> TypeError required field "col_offset" missing from type_param
+type_param col_offset None -> ValueError invalid integer value: None
+type_param end_lineno absent -> TypeError required field "end_lineno" missing from type_param
+type_param end_lineno None -> ValueError invalid integer value: None
+type_param end_col_offset absent -> TypeError required field "end_col_offset" missing from type_param
+type_param end_col_offset None -> ValueError invalid integer value: None
+expr lineno absent -> TypeError required field "lineno" missing from expr
+expr lineno None -> ValueError invalid integer value: None
+expr col_offset absent -> TypeError required field "col_offset" missing from expr
+expr col_offset None -> ValueError invalid integer value: None
+expr end_lineno absent -> Module(body=[Expr(value=Name(id='x', ctx=Load()))])
+expr end_lineno None -> Module(body=[Expr(value=Name(id='x', ctx=Load()))])
+expr end_col_offset absent -> Module(body=[Expr(value=Name(id='x', ctx=Load()))])
+expr end_col_offset None -> Module(body=[Expr(value=Name(id='x', ctx=Load()))])
+arg lineno absent -> TypeError required field "lineno" missing from arg
+arg lineno None -> ValueError invalid integer value: None
+arg col_offset absent -> TypeError required field "col_offset" missing from arg
+arg col_offset None -> ValueError invalid integer value: None
+arg end_lineno absent -> Module(body=[Expr(value=Lambda(args=arguments(args=[arg(arg='a')]), body=Name(id='a', ctx=Load())))])
+arg end_lineno None -> Module(body=[Expr(value=Lambda(args=arguments(args=[arg(arg='a')]), body=Name(id='a', ctx=Load())))])
+arg end_col_offset absent -> Module(body=[Expr(value=Lambda(args=arguments(args=[arg(arg='a')]), body=Name(id='a', ctx=Load())))])
+arg end_col_offset None -> Module(body=[Expr(value=Lambda(args=arguments(args=[arg(arg='a')]), body=Name(id='a', ctx=Load())))])
+backwards in f(a=1) -> Module(body=[Expr(value=Call(func=Name(id='f', ctx=Load()), keywords=[keyword(arg='a', value=Constant(value=1))]))])
+backwards in lambda *a: a -> Module(body=[Expr(value=Lambda(args=arguments(vararg=arg(arg='a')), body=Name(id='a', ctx=Load())))])
+backwards in lambda **a: a -> Module(body=[Expr(value=Lambda(args=arguments(kwarg=arg(arg='a')), body=Name(id='a', ctx=Load())))])
+backwards in import a -> Module(body=[Import(names=[alias(name='a')])])
+backwards in lambda *, a: a -> ValueError AST node line range (1, 0) is not valid
+True, stored -> ValueError identifier field can't represent 'True' constant
