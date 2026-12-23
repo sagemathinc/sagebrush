@@ -4,6 +4,11 @@
   "owner": "python",
   "reason": "compile()'s PyCF_* flags (and ast.main, whose default asks for type comments) are not here yet: an unsupported feature, refused with NotImplementedError naming it"
  },
+ "lib/ast.py :: _c_int :: raise OverflowError(\"Python int too large to convert to C int\") #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython's own argument contract, not a Sagebrush cap: a position, level, optimize or feature_version outside a C int is this same OverflowError in CPython 3.14.10's compile (PyLong_AsInt)"
+ },
  "lib/ast.py :: _splitlines_no_ff :: def _splitlines_no_ff(source, maxlines=None): #0": {
   "class": "none",
   "owner": "python",

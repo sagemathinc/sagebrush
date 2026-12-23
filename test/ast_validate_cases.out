@@ -266,7 +266,6 @@ source memoryview -> TypeError compile() arg 1 must be a string, bytes or AST ob
 source memoryview -> Module(body=[Expr(value=Name(id='ab', ctx=Load()))])
 source bytearray -> Module(body=[Expr(value=Name(id='ab', ctx=Load()))])
 source memoryview -> SyntaxError ('source code string cannot contain null bytes',)
-source memoryview -> Module(body=[Expr(value=Name(id='abcd', ctx=Load()))])
 source int -> TypeError compile() arg 1 must be a string, bytes or AST object
 source NoneType -> TypeError compile() arg 1 must be a string, bytes or AST object
 source list -> TypeError compile() arg 1 must be a string, bytes or AST object

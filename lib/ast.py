@@ -453,11 +453,12 @@ def parse(source, filename='<unknown>', mode='exec', *,
     # make it part of every start that calls literal_eval)
     if type(filename) is not str:
         import os
-        filename = os.fsdecode(filename)
+        filename = str.__str__(os.fsdecode(filename))
     if "\0" in filename:
         raise ValueError("embedded null character")
     if not isinstance(mode, str):
         raise TypeError(f"compile() argument 'mode' must be str, not {'None' if mode is None else type(mode).__name__}")
+    mode = str.__str__(mode)
     if "\0" in mode:
         raise ValueError("embedded null character")
     optimize = _index(optimize)

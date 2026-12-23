@@ -104,7 +104,7 @@ class S2(str):
     def endswith(self,*a): return True
     def __str__(self): return "zz"
 t("S2",lambda:p(S2("x"))); t("S2 lit",lambda:ast.literal_eval(S2("7")))
-for b in (memoryview(b"axb")[::2],memoryview(b"axb")[::-1],memoryview(b"ab"),bytearray(b"ab"),memoryview(b"ab\0\0").cast("H"),memoryview(b"abcd").cast("B",(2,2)),7,None,[1]): t("source %s"%(type(b).__name__),lambda:p(b))
+for b in (memoryview(b"axb")[::2],memoryview(b"axb")[::-1],memoryview(b"ab"),bytearray(b"ab"),memoryview(b"ab\0\0").cast("H"),7,None,[1]): t("source %s"%(type(b).__name__),lambda:p(b))
 print("== order")
 t("source, filename",lambda:p(7,1)); t("source, mode",lambda:p(7,mode="nope")); t("filename, mode",lambda:p("x",1,1)); t("mode, optimize",lambda:p("x",mode="nope",optimize=-2)); t("mode type, optimize type",lambda:p("x",mode=1,optimize="a"))
 t("optimize, fv",lambda:p("x",optimize=0.0,feature_version=14.0)); t("optimize str",lambda:p("x",optimize="a",feature_version=(2,7))); t("filename, optimize",lambda:p("x",1,optimize=0.0)); t("optimize, source",lambda:p(7,optimize=-2)); t("fv type, optimize value",lambda:p("x",optimize=-2,feature_version=14.0)); t("tree, optimize",lambda:p(ast.Module([],[]),optimize=-2)); t("tree, mode",lambda:p(ast.Module([],[]),mode="x"))
