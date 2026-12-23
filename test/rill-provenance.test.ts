@@ -318,6 +318,7 @@ for out, err in json.loads(sys.argv[2]):
     ["In data : missing\n", "", "In data : missing\n"],
     // (a help page: its topic and package)
     ["[1] 1\nsolve     package:base     R Documentation\n\n_\bA\n\n     text\n", "", "[1] 1\n[help page: solve, package base]\n"],
+    ["Help files with alias or title matching \u2018solve\u2019 using fuzzy\nmatching:\n\nu::v   W\n", "", "[help search: solve]\n"],
   ];
   const refused: [string, string][] = [["_\bU_\bs_\ba_\bg_\be:\n", ""], ["Vignettes in package u:\n", ""], ["inner(FUN = u, ..., SIMPLIFY = FALSE)\n", ""], ["<bytecode: 0x1>\n", ""], ["<simpleError in inner(zz): bad>\n", ""], ["Error in inner(zz) : bad\n", ""]];
   const b = copyCorpus();

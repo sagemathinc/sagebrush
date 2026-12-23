@@ -219,7 +219,7 @@ ASSIGNMENTS = {"<-", "<<-", "=", "->", "->>"}
 NOTATION = ("attr", "Pr", "getOption", "factor", "num", "chr", "cplx", "int", "logi")
 MESSAGE_CALLS = ("is.numeric(x)", "is.logical(x)", "length(n)")
 VECTORS = ("raw", "logical", "integer", "numeric", "character", "complex", "c")
-HELP_PAGE = re.compile(r"(?m)^(\S+) +package:([\w.]+) +R Documentation$")
+HELP_PAGE = re.compile(r"(?m)^(\S+) +package:([\w.]+) +R Documentation$|^Help files with [^\n]*\u2018([^\n]*)\u2019")
 LOOPS = ("for", "if", "while", "repeat")
 OPERATORS = {"+", "-", "*", "/", "^", "%%", "%/%", "==", "!=", "<", ">", "<=", ">=", "&", "|", "!"}
 CLOSING = {")": "(", "]": "["}
@@ -440,15 +440,17 @@ def _plain_warnings(code, text):
 
 
 def plain_pages(output):
-    """output with each help page it shows as one line, its topic and package.  The end of a page can't be told from
-    what the program prints next, so a page runs to the next one or to the end: help() comes last in a case."""
+    """output with each help page it shows as one line, its topic and package, and the list ??topic finds as one line
+    too.  Their end can't be told from what the program prints next, so each runs to the next one or to the end: help()
+    comes last in a case."""
     heads = list(HELP_PAGE.finditer(output))
-    return output[:heads[0].start()] + "".join("[help page: %s, package %s]\n" % m.groups() for m in heads) if heads else output
+    return output[:heads[0].start()] + "".join("[help page: %s, package %s]\n" % m.groups()[:2] if m.group(1) else "[help search: %s]\n" % m.group(3)
+                                               for m in heads) if heads else output
 
 
 def shows_page(output):
-    """Whether output still shows R's documentation: overstruck headings, a page's title line, or a list of pages,
-    vignettes or demos."""
+    """Whether output still shows R's documentation: overstruck headings, a page's title line, or a list of vignettes,
+    demos or data sets."""
     return "_\b" in output or re.search(r"R Documentation *$|^(?:Vignettes|Demos|Data sets) in package ", output, re.M) is not None
 
 
