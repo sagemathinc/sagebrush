@@ -1,4 +1,9 @@
 {
+ "src/runtime/index.ts :: compileWith :: if ((flags & CO_FUTURE_BARRY_AS_BDFL) !== 0) raise(T.NotImplementedError, \"compile() to a tree (PyCF_ONLY_AST) with barry_as_FLUFL's flag is not supported\"); #0": {
+  "class": "none",
+  "owner": "Python runtime",
+  "reason": "a feature that is not implemented, not a cap: barry_as_FLUFL's inequality in a tree"
+ },
  "src/runtime/index.ts :: formatError :: if (Obj.isinstance(e, T.NotImplementedError)) return; #0": {
   "class": "none",
   "owner": "the display formatters (agents UI)",
