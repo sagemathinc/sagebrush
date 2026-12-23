@@ -18,6 +18,8 @@ An entry says how it was seen, how much, and whether anything was used. It never
 | Dec 22, 2026 | Two dplyr errors that reached top level, from probes of `group_modify()` and of `summarise()` with `across()` | An rlang backtrace, and an error header with its `Calls:` line, naming dplyr's internal functions | Not used; the saved output was deleted, the second program is not recorded, and the probe script now removes backtraces |
 | Dec 23, 2026 | The first recording of the `across()` cases: three saved errors held rlang backtraces | Names of dplyr's internal calls | Not used; the file was deleted before any commit, and the cases were wrapped in `tryCatch()` or dropped |
 | Dec 23, 2026 | A review of an unpublished `shapiro.test` found a constant in a branch no input reaches, so not learned from R's output | Possibly a model's memory of R's own source; nobody opened any source | The whole function was removed before any push, from every commit; its author's other constants are checked; another author who hasn't seen it writes it again from the published paper's formulas |
+| Dec 23, 2026 | A reviewer's error header of `regmatches()` with altered match data | One line of that function's body | Not used; Rill refuses such match data by a check of its own on the values; the reviewer's script removes such headers now |
+| Dec 23, 2026 | The same reviewer's error headers of `Map()`, `mapply()` and `do.call(grepl, ...)` | Argument lists, no body | Not used; the same change to the script |
 
 ## Rules for probes
 
