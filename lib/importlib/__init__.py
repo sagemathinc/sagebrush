@@ -115,7 +115,7 @@ def reload(module):
     if isinstance(path, str) and path.endswith((".py", ".sage")) and not path.startswith(lib):
         try:
             with open(path) as fh:
-                src = fh.read()
+                src = fh.read().removeprefix("\ufeff")  # (a file's byte order mark, which a str source may not have)
         except OSError:
             src = None
     if src is None:

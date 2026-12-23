@@ -556,6 +556,7 @@ interface Spec {
   fill: string;
   align: string;
   sign: string;
+  signed?: boolean; // (a sign was written)
   z: boolean;
   alt: boolean;
   zero: boolean;
@@ -596,6 +597,8 @@ function codeText(t: string): string {
 function parseSpec(spec: string, tn: string, name = tn): Spec {
   const invalid = () => raise(T.ValueError, `Invalid format specifier '${spec}' for object of type '${name}'`);
   const m = /^(?:(.)?([<>=^]))?([-+ ])?(z)?(#)?(0)?(\p{Nd}+)?([,_])?(?:\.(\p{Nd}*)([,_])?)?(.)?$/su.exec(spec);
+  // (a . that no digit, comma or underscore follows: refused before the rest is read)
+  if (m === null && /^(?:(?:.)?[<>=^])?[-+ ]?z?#?0?\p{Nd}*[,_]?\.(?![\p{Nd},_])/su.test(spec)) raise(T.ValueError, "Format specifier missing precision");
   if (m === null) return invalid();
   const width = specNumber(m[7], 0);
   const precision = specNumber(m[9], -1);
@@ -609,6 +612,7 @@ function parseSpec(spec: string, tn: string, name = tn): Spec {
     fill: m[1] ?? (m[6] ? "0" : " "),
     align: m[2] ?? (m[6] ? "=" : ""),
     sign: m[3] ?? "-",
+    signed: m[3] !== undefined,
     z: !!m[4],
     alt: !!m[5],
     zero: !!m[6],
@@ -825,7 +829,8 @@ export function formatNative(v: any, specArg: any): string | StrLayout {
   if (typeof payload === "string") {
     const s = parseSpec(spec, "str", name);
     if (s.type !== "" && s.type !== "s") raise(T.ValueError, `Unknown format code '${codeText(s.type)}' for object of type '${name}'`);
-    if (s.sign !== "-" && spec.match(/[-+ ]/)) raise(T.ValueError, "Sign not allowed in string format specifier");
+    if (s.signed) raise(T.ValueError, `${s.sign === " " ? "Space" : "Sign"} not allowed in string format specifier`);
+    if (s.z) raise(T.ValueError, "Negative zero coercion (z) not allowed in string format specifier");
     if (s.alt) raise(T.ValueError, "Alternate form (#) not allowed in string format specifier");
     if (s.grouping) raise(T.ValueError, "Cannot specify ',' with 's'.");
     if (s.align === "=") {
@@ -1127,8 +1132,12 @@ export function percentFormat(fmtStr: string, args: any, bytesMode = false): str
         body = formatFloat(x, sp);
         break;
       }
-      default:
-        raise(T.ValueError, `unsupported format character '${type}' (0x${type.charCodeAt(0).toString(16)}) at index ${i - 1}`);
+      default: {
+        // (a str's: code points, one outside ASCII's printable characters shown as ?)
+        const c = bytesMode ? type.charCodeAt(0) : fmtStr.codePointAt(i - 1)!;
+        const at = bytesMode ? i - 1 : [...fmtStr.slice(0, i - 1)].length;
+        raise(T.ValueError, `unsupported format character '${bytesMode || (c >= 31 && c <= 126) ? type : "?"}' (0x${c.toString(16)}) at index ${at}`);
+      }
     }
     seams.push(out.length);
     out += body;

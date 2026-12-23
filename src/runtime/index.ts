@@ -725,11 +725,26 @@ function sourceOf(src: any, fn: string): [string, string] {
   if (src instanceof CodeObject && src.mode === "frame") raise(T.NotImplementedError, `${fn}() of a frame's code object: sys._getframe's frames have no code to run`);
   if (src instanceof CodeObject) return [src.src, src.filename];
   // (bytes: in the codec a coding declaration names, PEP 263, else UTF-8)
+  // (a NUL is refused before anything is decoded, as CPython's _Py_SourceAsString)
+  const nul = (has: boolean) => has && raise(T.SyntaxError, "source code string cannot contain null bytes");
+  if (src instanceof Obj.PyBytes) nul(src.a.subarray(0, src.n).includes(0));
   if (src instanceof Obj.PyBytes) return [bytesSource(src.a.subarray(0, src.n), () => Ty.decode(src)), "<string>"];
   const buf = O.bufferOf(src);
+  if (buf !== undefined) nul(buf.includes(0));
   if (buf !== undefined) return [bytesSource(buf, () => Ty.decode(new Obj.PyBytes(buf.slice()))), "<string>"];
+  if (src instanceof Obj.StrLayout) src = src.$v; // (a str subclass: its own characters)
   if (typeof src !== "string") raise(T.TypeError, `${fn}() arg 1 must be a string, bytes or code object`);
+  nul(src.includes("\0"));
   return [src, "<string>"];
+}
+// (U+FEFF at the start: a byte order mark in bytes, one taken off; in a str, or after that one, a character no source
+// may have, as in CPython, whose tokenizer looks for a mark in bytes and files only)
+function withoutMark(text: string, src: any, filename: string): string {
+  if (text.charCodeAt(0) !== 0xfeff || src instanceof CodeObject) return text;
+  if (typeof src !== "string" && !(src instanceof Obj.StrLayout)) text = text.slice(1);
+  if (text.charCodeAt(0) !== 0xfeff) return text;
+  const line = /^[^\r\n]*/.exec(text)![0];
+  throw Obj.raiseExc(T.SyntaxError("invalid non-printable character U+FEFF", Obj.tuple([filename, 1, 1, line, 1, 1])));
 }
 
 // (what compile() was told of a code object's source; a source string's is only what its caller's code passes on)
@@ -739,7 +754,7 @@ export function execIn(src: any, globals: any, locals: any, g: any, callerLocals
   const [text, filename] = sourceOf(src, "exec");
   const sage = src instanceof CodeObject && src.sage;
   // (a code object's source was compiled, and warned of, by compile(): CPython warns there only)
-  M.loader.exec(text, ns, src instanceof CodeObject && (src.mode === "single" || src.mode === "cell") ? src.mode : "exec", filename, { sage, ...compiledAs(src, future) });
+  M.loader.exec(withoutMark(text, src, filename), ns, src instanceof CodeObject && (src.mode === "single" || src.mode === "cell") ? src.mode : "exec", filename, { sage, ...compiledAs(src, future) });
   return null;
 }
 // (the namespace, its checks and __builtins__ first, then the source, as CPython's builtin_eval_impl; a code object
@@ -752,7 +767,7 @@ export function evalIn(src: any, globals: any, locals: any, g: any, callerLocals
     M.loader.exec(text, ns, src.mode, filename, { sage, ...compiledAs(src, future) });
     return null;
   }
-  return M.loader.exec(text.replace(/^[ \t]+/, ""), ns, "eval", filename, { sage, ...compiledAs(src, future) });
+  return M.loader.exec(withoutMark(text.replace(/^[ \t]+/, ""), src, filename), ns, "eval", filename, { sage, ...compiledAs(src, future) });
 }
 // (compile()'s filename as CPython's PyUnicode_FSDecoder takes it: a str or str subclass kept as the object itself
 // (co_filename is it), bytes decoded as os.fsdecode does, or an os.PathLike's __fspath__ result; a NUL anywhere is
@@ -806,7 +821,7 @@ function compileSource(src: any, rawFilename: any, mode: any, sage: boolean, opt
   //  displayLast), for a LaTeX sageblock's last-line value; compile() itself keeps CPython's three modes)
   // (the mode checked before the source is read, as CPython's: a coding declaration's error comes after it)
   if (mode !== "exec" && mode !== "eval" && mode !== "single" && !(sage && mode === "cell")) raise(T.ValueError, "compile() mode must be 'exec', 'eval' or 'single'");
-  const [text] = sourceOf(src, "compile");
+  const text = withoutMark(sourceOf(src, "compile")[0], src, filename);
   M.loader.exec(text, null, mode === "eval" ? "check-eval" : mode === "single" ? "check-single" : "check", filename, { sage, optimize, future });
   const code = new CodeObject(text, filename, mode, sage);
   // (code compiled again, or run: what compile()'s optimize dropped stays dropped)

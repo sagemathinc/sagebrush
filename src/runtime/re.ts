@@ -3,17 +3,19 @@
 // Indices are UTF-16 code units, like the rest of the runtime's strings.
 
 import * as SP from "./strpos";
+import * as SU from "./str-unicode";
 import { T, PyBytes, PyByteArray, PyDict, StrLayout, raise, raiseExc, typeName, tuple, objectType, callObj, dictSet, isinstance, sig, lookupType, typeOf, getattr } from "./object";
 import * as Shape from "./re-shape";
 import * as O from "./ops";
 import * as Ty from "./types";
-import { repr, str } from "./format";
+import { asciiValue, repr, str } from "./format";
 import { newBuiltinModule } from "./modules";
 
 const I = 2, L = 4, M = 8, S = 16, U = 32, X = 64, A = 256;
 let ReError: any;
 // (_sre.MAXREPEAT, and a {m,n} repeat as CPython's parser reads one)
 const MAXREPEAT = 4294967295;
+const MAXGROUPS = 1073741823; // (_sre.MAXGROUPS)
 const BRACE = /\{(\d*)(?:,(\d*))?\}/y;
 
 // ------------------------------------------------------------------ translation
@@ -31,6 +33,8 @@ const DOTTED_I = "Ii\\u0130\\u0131";
 // A PatternError as CPython's: the message, and with the pattern and a
 // position, "at position N", and its line and column when the pattern has
 // more than one line (Lib/re/_constants.py)
+// (a bytes pattern's or template's text in a message: ASCII, backslashreplace)
+const asciiText = (x: string) => x.replace(/[^\x00-\x7f]/g, (c) => "\\x" + c.charCodeAt(0).toString(16).padStart(2, "0"));
 function patternError(msg: string, pattern: any = null, pos: number | null = null): never {
   throw raiseExc(ReError(msg, pattern, pos));
 }
@@ -46,7 +50,7 @@ function translate(p: string, flags: number, bytes = false, pattern: any = null)
     const u = base + at;
     let cp = 0;
     for (let k = 0; k < u && k < whole.length; k++) if ((whole.charCodeAt(k) & 0xfc00) !== 0xdc00 || k === 0 || (whole.charCodeAt(k - 1) & 0xfc00) !== 0xd800) cp++;
-    return patternError(msg, pattern, cp + Math.max(0, u - whole.length));
+    return patternError(bytes ? asciiText(msg) : msg, pattern, cp + Math.max(0, u - whole.length));
   };
   // Leading global inline flags: (?aiLmsux), as CPython's _parse_flags
   // reads them: L only in a bytes pattern, u only in a str one, and one of
@@ -417,7 +421,30 @@ function translate(p: string, flags: number, bytes = false, pattern: any = null)
         if (p[i + 1] === "?") {
           let g: RegExpExecArray | null;
           const at = (rx: RegExp) => ((rx.lastIndex = i), rx.exec(p));
-          if ((g = at(/\(\?P<([A-Za-z_]\w*)>/y))) {
+          if (p[i + 2] === "P") {
+            // (a group's name to its end, by CPython's tokens (an escaped > or ) doesn't end it), then its checks: every
+            // error is at the name but the last two)
+            const kind = p[i + 3];
+            if (kind === "<" || kind === "=") {
+              const ends = kind === "<" ? ">" : ")";
+              let k = i + 4;
+              while (k < p.length && p[k] !== ends) k += p[k] === "\\" ? 2 : 1;
+              // (a lone \ at the pattern's end, met in the name or read ahead after it, comes first)
+              if (k > p.length || (p[k + 1] === "\\" && k + 2 === p.length)) perr("bad escape (end of pattern)", p.length - 1);
+              const name = p.slice(i + 4, k);
+              if (name === "") perr("missing group name", i + 4);
+              if (k >= p.length) perr(`missing ${ends}, unterminated name`, i + 4);
+              if (bytes && /[^\x00-\x7f]/.test(name)) perr(`bad character in group name ${asciiValue(name)}`, i + 4);
+              if (!SU.isIdentifier(name)) perr(`bad character in group name ${repr(name)}`, i + 4);
+            } else if (kind === undefined) perr("unexpected end of pattern", p.length);
+            else {
+              const next = i + (kind === "\\" ? 5 : 4);
+              if (next > p.length || (p[next] === "\\" && next + 1 === p.length)) perr("bad escape (end of pattern)", p.length - 1);
+              const ch = kind === "\\" ? kind + String.fromCodePoint(p.codePointAt(i + 4)!) : String.fromCodePoint(p.codePointAt(i + 3)!);
+              perr(`unknown extension ?P${ch}`, i + 1);
+            }
+          }
+          if ((g = at(/\(\?P<([^>]+)>/y))) {
             ngroups++;
             // (JS allows a name again in another alternative; CPython never does)
             if (byName.has(g[1])) perr(`redefinition of group name '${g[1]}' as group ${ngroups}; was group ${byName.get(g[1])}`, i + 4);
@@ -430,7 +457,7 @@ function translate(p: string, flags: number, bytes = false, pattern: any = null)
             i += g[0].length;
             continue;
           }
-          if ((g = at(/\(\?P=([A-Za-z_]\w*)\)/y))) {
+          if ((g = at(/\(\?P=([^)]+)\)/y))) {
             // (CPython's checks: a name not yet defined, an open group, one
             // in the same look-behind)
             const k = byName.get(g[1]);
@@ -740,61 +767,103 @@ export class PyMatch {
 // A template's pieces, as CPython's _parser.parse_template makes them:
 // literal chunks (escapes done, consecutive ones merged) and group numbers
 type Piece = { lit: string } | { group: number };
-function templatePieces(p: PyPattern, tmpl: string): Piece[] {
+// (parse_template and its Tokenizer, step for step, so that the error, its place and which comes first are CPython's:
+// the tokenizer reads one token ahead; source: the template as given, for the error)
+function templatePieces(p: PyPattern, tmpl: string, source: any): Piece[] {
+  if (!tmpl.includes("\\")) return tmpl ? [{ lit: tmpl }] : [];
   const out: Piece[] = [];
   let lit = "";
-  const group = (k: number) => {
+  const text = typeof source === "string" || source instanceof StrLayout;
+  const chars = Array.from(tmpl); // (positions count code points)
+  let index = 0, next = null as string | null;
+  const advance = () => {
+    if (index >= chars.length) {
+      next = null;
+      return;
+    }
+    let ch = chars[index];
+    if (ch === "\\") {
+      if (++index >= chars.length) patternError("bad escape (end of pattern)", source, chars.length - 1);
+      ch += chars[index];
+    }
+    index++;
+    next = ch;
+  };
+  const size = (x: string) => (x[0] === "\\" ? 2 : 1);
+  const get = (): string | null => {
+    const x = next;
+    advance();
+    return x;
+  };
+  const terr = (msg: string, offset: number): never => patternError(text ? msg : asciiText(msg), source, index - (next === null ? 0 : size(next)) - offset);
+  const group = (k: number, offset: number) => {
+    if (k > p.groups) terr(`invalid group reference ${k}`, offset);
     if (lit) out.push({ lit });
     lit = "";
     out.push({ group: k });
   };
-  for (let i = 0; i < tmpl.length; i++) {
-    const c = tmpl[i];
-    if (c !== "\\") {
-      lit += c;
+  const digit = (x: string | null) => x !== null && /^[0-9]$/.test(x);
+  const octal = (x: string | null) => x !== null && /^[0-7]$/.test(x);
+  advance();
+  for (;;) {
+    const x = get();
+    if (x === null) break;
+    if (x[0] !== "\\") {
+      lit += x;
       continue;
     }
-    const d = tmpl[++i];
-    if (d === undefined) raise(ReError, "bad escape (end of pattern)");
-    if (d === "g") {
-      const g = /^<([^>]*)>/.exec(tmpl.slice(i + 1));
-      if (g === null) raise(ReError, "missing <");
-      const name = g[1];
-      const k = /^\d+$/.test(name) ? Number(name) : p.names.indexOf(name);
-      if (k < 0 || k > p.groups) raise(/^\d+$/.test(name) ? ReError : T.IndexError, `invalid group reference ${name}`);
-      group(k);
-      i += g[0].length;
-    } else if (d === "0") {
-      // (\0 and up to two more octal digits: that character, as CPython's parse_template)
-      let o = "0";
-      while (o.length < 3 && /[0-7]/.test(tmpl[i + 1] ?? "")) o += tmpl[++i];
-      lit += String.fromCharCode(parseInt(o, 8));
-    } else if (/\d/.test(d)) {
-      // (three octal digits: an octal escape, at most 0o377; else one or two digits: a group number)
-      let num = d;
-      if (/\d/.test(tmpl[i + 1] ?? "")) num += tmpl[++i];
-      if (/^[0-7]{2}$/.test(num) && /[0-7]/.test(tmpl[i + 1] ?? "")) {
-        num += tmpl[++i];
-        const v = parseInt(num, 8);
-        if (v > 0o377) raise(ReError, `octal escape value \\${num} outside of range 0-0o377`);
-        lit += String.fromCharCode(v);
-        continue;
+    const c = x.slice(1);
+    if (c === "g") {
+      if (next !== "<") terr("missing <", 0);
+      advance();
+      let name = "", n = 0;
+      for (;;) {
+        const ch = get();
+        if (ch === null) return n === 0 ? terr("missing group name", 0) : terr("missing >, unterminated name", n);
+        if (ch === ">") break;
+        name += ch;
+        n += size(ch);
       }
-      const k = Number(num);
-      if (k > p.groups) raise(ReError, `invalid group reference ${k}`);
-      group(k);
+      if (n === 0) terr("missing group name", 1);
+      if (/^[0-9]+$/.test(name)) {
+        const k = Number(name);
+        if (k >= MAXGROUPS) terr(`invalid group reference ${BigInt(name)}`, n + 1);
+        group(k, n + 1);
+      } else {
+        if (!text && /[^\x00-\x7f]/.test(name)) terr(`bad character in group name ${asciiValue(name)}`, n + 1);
+        if (!SU.isIdentifier(name)) terr(`bad character in group name ${repr(name)}`, n + 1);
+        const k = p.names.indexOf(name);
+        if (k < 0) raise(T.IndexError, `unknown group name ${repr(name)}`);
+        group(k, n + 1);
+      }
+    } else if (c === "0") {
+      // (\0 and up to two more octal digits: that character)
+      let o = c;
+      while (o.length < 3 && octal(next)) o += get();
+      lit += String.fromCharCode(parseInt(o, 8) & 0xff);
+    } else if (digit(c)) {
+      // (three octal digits: an octal escape, at most 0o377; else one or two digits: a group number)
+      let num = c;
+      if (digit(next)) {
+        num += get();
+        if (/^[0-7]{2}$/.test(num) && octal(next)) {
+          num += get();
+          const v = parseInt(num, 8);
+          if (v > 0o377) terr(`octal escape value \\${num} outside of range 0-0o377`, 4);
+          lit += String.fromCharCode(v);
+          continue;
+        }
+      }
+      group(Number(num), num.length);
     } else {
-      const map: Record<string, string> = { n: "\n", t: "\t", r: "\r", f: "\f", v: "\v", a: "\x07", b: "\b", "\\": "\\" };
-      if (map[d] !== undefined) lit += map[d];
-      else if (/[A-Za-z]/.test(d)) raise(ReError, `bad escape \\${d}`);
-      else lit += "\\" + d;
+      const e: Record<string, string> = { n: "\n", t: "\t", r: "\r", f: "\f", v: "\v", a: "\x07", b: "\b", "\\": "\\" };
+      if (e[c] !== undefined) lit += e[c];
+      else if (/^[A-Za-z]$/.test(c)) terr(`bad escape ${x}`, 2);
+      else lit += x;
     }
   }
   if (lit) out.push({ lit });
   return out;
-}
-function expandTemplate(p: PyPattern, tmpl: string, m: PyMatch): string {
-  return expandPieces(templatePieces(p, tmpl), m);
 }
 const expandPieces = (pieces: Piece[], m: PyMatch): string => pieces.map((x) => ("lit" in x ? x.lit : (m.m[x.group] ?? ""))).join("");
 // (a template of the other kind than the pattern: its pieces joined in its
@@ -831,12 +900,12 @@ function replOf(p: PyPattern, repl: any): Repl {
   const tb = text === undefined ? templateBuffer(repl) : undefined;
   if (tb === "literal") return { literal: repl };
   const b = tb;
-  if (text === undefined && b === undefined) raise(T.TypeError, `decoding to str: need a bytes-like object, ${typeName(repl)} found`);
+  if (text === undefined && b === undefined) noTemplate(repl);
   const own = b !== undefined ? Buffer.from(b.buffer, b.byteOffset, b.length).toString("latin1") : text!;
-  if (p.isBytes ? b !== undefined : text !== undefined) return { tmpl: templatePieces(p, own) };
+  if (p.isBytes ? b !== undefined : text !== undefined) return { tmpl: templatePieces(p, own, repl) };
   // (the other kind: parsed as a template all the same; without groups it
   // is one literal piece, of its own kind)
-  const pieces = templatePieces(p, own);
+  const pieces = templatePieces(p, own, repl);
   if (!pieces.some((x) => "group" in x)) return { literal: repl };
   const lits = pieces.map((x) => ("lit" in x ? x.lit : "")).join("");
   return { other: pieces, lits: p.isBytes ? lits : new PyBytes(new Uint8Array(Buffer.from(lits, "latin1"))) };
@@ -858,6 +927,23 @@ const ownBuffer = (repl: any): boolean => {
   const f = lookupType(typeOf(repl), "__buffer__");
   return f !== undefined && f !== lookupType(T.bytearray, "__buffer__");
 };
+// Match.expand: the template read as re.sub's, of either kind, but never called; one of the other kind than the pattern
+// gives its own kind, and is refused only where a group of the pattern's kind matched
+function expandTemplate(p: PyPattern, t: any, m: PyMatch): any {
+  const text = typeof t === "string" ? t : t instanceof StrLayout ? subclassText(t) : undefined;
+  const b = text === undefined ? O.bufferOf(t) : undefined;
+  if (text === undefined && b === undefined) noTemplate(t);
+  const pieces = templatePieces(p, b !== undefined ? Buffer.from(b.buffer, b.byteOffset, b.length).toString("latin1") : text!, t);
+  if (p.isBytes === (b !== undefined)) return p.out(expandPieces(pieces, m));
+  expandOtherKind(p, pieces, m);
+  const lits = pieces.map((x) => ("lit" in x ? x.lit : "")).join("");
+  return b !== undefined ? new PyBytes(new Uint8Array(Buffer.from(lits, "latin1"))) : lits;
+}
+// (what is no template: CPython caches templates by value, so one that can't be hashed is refused for that first)
+function noTemplate(t: any): never {
+  O.hashAny(t);
+  return raise(T.TypeError, `decoding to str: need a bytes-like object, ${typeName(t)} found`);
+}
 // (one export through __buffer__(flags), its bytes copied, as PyObject_GetBuffer: flags 0 a contiguous buffer only
 // (else BufferError, the view refused and never released, as slot_bf_getbuffer), 284 (PyBUF_FULL_RO) a strided one
 // too; the view given back by its release, PyBuffer_Release, when the caller is done with it)
@@ -1159,7 +1245,7 @@ newBuiltinModule("re", (mod) => {
   Mm("start", (m: PyMatch, g: any = 0) => m.cpSpan(m.index(g))[0]);
   Mm("end", (m: PyMatch, g: any = 0) => m.cpSpan(m.index(g))[1]);
   Mm("span", (m: PyMatch, g: any = 0) => tuple(m.cpSpan(m.index(g))));
-  Mm("expand", (m: PyMatch, t: any) => m.re.out(expandTemplate(m.re, m.re.isBytes ? Ty.decode(t, "latin1") : t, m)));
+  Mm("expand", (m: PyMatch, t: any) => expandTemplate(m.re, t, m));
   Mm("__repr__", (m: PyMatch) => `<re.Match object; span=(${m.cpSpan(0).join(", ")}), match=${repr(m.group(0))}>`);
   Mm("__bool__", (_m: PyMatch) => true);
   Ty.getset(Match, "string", (m: PyMatch) => m.string);

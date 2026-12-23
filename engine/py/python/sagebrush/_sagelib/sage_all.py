@@ -6337,7 +6337,7 @@ def _load_file(path, g):
     if ext in (".pyx", ".spyx"):
         raise NotImplementedError("load() of a Cython file (%s) is not available in Sagebrush" % ext)
     with open(path) as fh:
-        src = fh.read()
+        src = fh.read().removeprefix("\ufeff")  # (a file's byte order mark, which a str source may not have)
     if ext == ".sage":
         code = builtins.__pyjs_compile_sage__(src + "\n", path, "exec")
     else:

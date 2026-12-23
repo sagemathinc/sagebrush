@@ -88,7 +88,13 @@ def block(arrays):
 
 def einsum(subscripts, *operands, optimize=False):
     ops = [np.asarray(o) for o in operands]
+    if not optimize and isinstance(subscripts, str):
+        subscripts.encode("ascii")  # (its UnicodeEncodeError, as NumPy's C reader's)
     subscripts = subscripts.replace(" ", "")
+    for c in subscripts:
+        if c not in ".,->" and not (c.isascii() and c.isalpha()):
+            raise ValueError("Character %s is not a valid symbol." % c if optimize else
+                             "invalid subscript '%s' in einstein sum subscripts string, subscripts must be letters" % c)
     if "->" in subscripts:
         ins, out = subscripts.split("->")
     else:

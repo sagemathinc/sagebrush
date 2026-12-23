@@ -3003,7 +3003,7 @@ method(S, "expandtabs", (s: string, ts: any = 8) => {
 });
 method(S, "format", (s: string, ...args: any[]) => strFormat(s, args, new Map()));
 S.$dict.get("format").$kw = (pos: any[], names: string[], values: any[]) => strFormat(pos[0], pos.slice(1), new Map(names.map((n, i) => [n, values[i]])));
-method(S, "format_map", (s: string, m: any) => strFormat(s, [], m));
+method(S, "format_map", (s: string, m: any) => strFormat(s, null, m));
 method(S, "__len__", (s: string) => SP.cpLen(s));
 method(S, "__contains__", (s: string, x: any) => O.contains(s, x));
 method(S, "__getitem__", (s: string, k: any) => O.getitem(s, k));
@@ -3038,7 +3038,8 @@ function decimalFieldIndex(field: string): number | bigint | null {
 }
 
 // str.format: "{0.attr[key]!r:>{width}}"
-export function strFormat(s: string, args: any[], kw: any): string | StrLayout {
+// (args null: format_map's, which has none)
+export function strFormat(s: string, args: any[] | null, kw: any): string | StrLayout {
   let out = "";
   // (a template that is one field and nothing else: its __format__ result itself, a str
   // subclass's instance too, as CPython's unicode writer hands back its sole string; an
@@ -3061,69 +3062,107 @@ export function strFormat(s: string, args: any[], kw: any): string | StrLayout {
       }
     }
     if (typeof first !== "string") {
+      if (args === null) raise(T.ValueError, "Format string contains positional fields");
       if (first >= args.length) raise(T.IndexError, `Replacement index ${first} out of range for positional args tuple`);
       v = args[first];
     } else if (kw instanceof Map) {
       if (!kw.has(first)) throw markRaised(T.KeyError(first));
       v = kw.get(first);
     } else v = O.getitem(kw, first);
-    let rest = m[2];
-    while (rest.length) {
-      const a = /^\.([^.[]+)/.exec(rest);
-      if (a) {
-        v = getattr(v, a[1]);
-        rest = rest.slice(a[0].length);
-        continue;
-      }
-      const b = /^\[([^\]]+)\]/.exec(rest);
-      if (!b) raise(T.ValueError, "Only '.' or '[' may follow ']' in format field specifier");
-      v = O.getitem(v, decimalFieldIndex(b[1]) ?? b[1]);
-      rest = rest.slice(b[0].length);
+    // (CPython's FieldNameIterator_next)
+    const rest = m[2];
+    let i = 0;
+    while (i < rest.length) {
+      const dot = rest[i] === ".";
+      if (!dot && rest[i] !== "[") raise(T.ValueError, "Only '.' or '[' may follow ']' in format field specifier");
+      const start = ++i;
+      while (i < rest.length && (dot ? rest[i] !== "." && rest[i] !== "[" : rest[i] !== "]")) i++;
+      if (!dot && i >= rest.length) raise(T.ValueError, "Missing ']' in format string");
+      const name = rest.slice(start, i);
+      const index = dot ? null : decimalFieldIndex(name);
+      if (!dot) i++;
+      if (name === "") raise(T.ValueError, "Empty attribute in format string");
+      v = dot ? getattr(v, name) : O.getitem(v, index ?? name);
     }
     return v;
   };
   const expand = (t: string, depth: number): string => {
+    // (CPython's MarkupIterator_next and parse_field, Objects/stringlib/unicode_format.h, so that its error comes first)
     let r = "";
     const seams: number[] = [];
-    let i = 0;
-    while (i < t.length) {
-      const c = t[i];
-      if (c === "{") {
-        if (t[i + 1] === "{") {
-          r += "{";
-          i += 2;
-          continue;
+    const end = t.length;
+    let pos = 0;
+    while (pos < end) {
+      const start = pos;
+      let c = "";
+      while (pos < end) {
+        const d = t[pos++];
+        if (d === "{" || d === "}") {
+          c = d;
+          break;
         }
-        let j = i + 1, level = 1;
-        while (j < t.length && level > 0) {
-          if (t[j] === "{") level++;
-          else if (t[j] === "}") level--;
-          j++;
-        }
-        if (level > 0) raise(T.ValueError, "expected '}' before end of string");
-        const m = /^([^!:]*)(?:!([rsa]))?(?::(.*))?$/s.exec(t.slice(i + 1, j - 1));
-        if (m === null) raise(T.ValueError, "invalid format string");
-        const v = formatConvert(lookup(m[1]), m[2] ?? null);
-        let spec = m[3] ?? "";
-        if (spec.includes("{")) {
-          if (depth > 1) raise(T.ValueError, "Max string recursion exceeded");
-          spec = expand(spec, depth + 1);
-        }
-        // (a field's ends are seams: no lone surrogates joined)
-        seams.push(r.length);
-        const f = format(v, spec);
-        if (depth === 0 && i === 0 && j === t.length && unbox(f) !== "") sole = f;
-        r += unbox(f);
-        seams.push(r.length);
-        i = j;
-      } else if (c === "}") {
-        if (t[i + 1] !== "}") raise(T.ValueError, "Single '}' encountered in format string");
-        r += "}";
-        i += 2;
-      } else {
-        r += c;
-        i++;
       }
+      if (c === "") {
+        r += t.slice(start, pos);
+        break;
+      }
+      if (c === "}" && t[pos] !== c) raise(T.ValueError, "Single '}' encountered in format string");
+      if (pos >= end) raise(T.ValueError, "Single '{' encountered in format string");
+      if (t[pos] === c) {
+        // (an escaped brace: no field follows this literal text)
+        r += t.slice(start, pos++);
+        continue;
+      }
+      r += t.slice(start, pos - 1);
+      // the field's name, up to a : or ! outside brackets, or its end
+      const name = pos;
+      c = "";
+      while (pos < end) {
+        c = t[pos++];
+        if (c === "{") raise(T.ValueError, "unexpected '{' in field name");
+        if (c === "[") while (pos < end && t[pos] !== "]") pos++;
+        else if (c === "}" || c === ":" || c === "!") break;
+      }
+      const field = t.slice(name, pos - 1);
+      let conv: string | null = null, spec = "";
+      if (c === "!") {
+        if (pos >= end) raise(T.ValueError, "end of string while looking for conversion specifier");
+        conv = String.fromCodePoint(t.codePointAt(pos)!);
+        pos += conv.length;
+        if (pos < end) {
+          c = t[pos++];
+          if (c !== "}" && c !== ":") raise(T.ValueError, "expected ':' after conversion specifier");
+        }
+      }
+      if (c === "!" || c === ":") {
+        const from = pos;
+        let level = 1;
+        while (pos < end && level > 0) {
+          c = t[pos++];
+          if (c === "{") level++;
+          else if (c === "}") level--;
+        }
+        if (level > 0) raise(T.ValueError, "unmatched '{' in format spec");
+        spec = t.slice(from, pos - 1);
+      } else if (c !== "}") raise(T.ValueError, "expected '}' before end of string");
+      let v = lookup(field);
+      if (conv !== null) {
+        if (conv !== "r" && conv !== "s" && conv !== "a") {
+          const k = conv.codePointAt(0)!;
+          raise(T.ValueError, `Unknown conversion specifier ${k > 32 && k < 127 ? conv : "\\x" + k.toString(16)}`);
+        }
+        v = formatConvert(v, conv);
+      }
+      if (spec.includes("{")) {
+        if (depth > 0) raise(T.ValueError, "Max string recursion exceeded");
+        spec = expand(spec, depth + 1);
+      }
+      // (a field's ends are seams: no lone surrogates joined)
+      seams.push(r.length);
+      const f = format(v, spec);
+      if (depth === 0 && start === 0 && name === 1 && pos === end && unbox(f) !== "") sole = f;
+      r += unbox(f);
+      seams.push(r.length);
     }
     return SP.checkSeams(r, seams);
   };

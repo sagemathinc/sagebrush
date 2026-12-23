@@ -293,6 +293,7 @@ Ty.method(MV, "cast", (m: PyMemoryView, fmt: any, shape: any = undefined) => {
     if (shape.length > 64) raise(T.ValueError, "memoryview: number of dimensions must not exceed 64");
     if (m.zeroDim && shape.length !== 1) raise(T.TypeError, "memoryview: cast must be 1D -> ND or ND -> 1D");
   }
+  if (/[^\x00-\x7f]/.test(fmt)) Ty.encode(fmt, "ascii"); // (its UnicodeEncodeError)
   if (!(fmt in FORMATS)) raise(T.ValueError, "memoryview: destination format must be a native single character format prefixed with an optional '@'");
   const byteFormat = (f: string) => f === "B" || f === "b" || f === "c";
   if (!byteFormat(m.fmt) && !byteFormat(fmt)) raise(T.TypeError, "memoryview: cannot cast between two non-byte formats");

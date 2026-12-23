@@ -34,6 +34,7 @@ function layout(fmt: any): Layout {
   if (L !== undefined) return L;
   // (ASCII only, as CPython's: a str's or the bytes' own character in the error)
   if (/[^\x00-\x7f]/.test(fmt)) Ty.encode(given instanceof PyBytes ? Ty.decode(given, "ascii", "surrogateescape") : fmt, "ascii");
+  if (fmt.includes("\0")) raise(StructError, "embedded null character");
   let i = 0;
   let native = true, little = true;
   const c0 = fmt[0];

@@ -3162,7 +3162,7 @@ export function seqIndexRaw(i: any, what: string): number {
     j = typeof v === "bigint" ? (v < 0n ? -Infinity : Infinity) : v;
   } else {
     const f = special(i, "__index__");
-    if (f === undefined) raise(T.TypeError, `${what} indices must be integers or slices, not ${typeName(i)}`);
+    if (f === undefined) raise(T.TypeError, what === "string" ? `string indices must be integers, not '${typeName(i)}'` : `${what} indices must be integers or slices, not ${typeName(i)}`);
     const r = intResult("__index__", f(i));
     j = typeof r === "bigint" ? (r < 0n ? -Infinity : Infinity) : r;
   }
@@ -3270,7 +3270,11 @@ function getitemSlow(o: any, k: any): any {
       for (let i = 0, j = start; i < n; i++, j += step) r[i] = o.a[j];
       return o instanceof PyByteArray ? new PyByteArray(r) : new PyBytes(r);
     }
-    return o.a[seqIndex(k, o.n, "index")];
+    // (CPython's words: bytes' own error has no name)
+    const of = o instanceof PyByteArray ? "bytearray" : "byte";
+    const j = seqIndexRaw(k, of), at = j < 0 ? j + o.n : j;
+    if (at < 0 || at >= o.n) raise(T.IndexError, of === "byte" ? "index out of range" : "bytearray index out of range");
+    return o.a[at];
   }
   if (typeof o === "string") {
     // (positions are code points: a string with surrogate pairs converts)
