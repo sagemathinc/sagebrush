@@ -254,8 +254,10 @@ def match_arg(sess, call):
             hits.append(pre[0])
     if not hits:
         left, right = ("\u201c", "\u201d") if sess.options["useFancyQuotes"] else ('"', '"')
-        # (one choice: 'arg' should be "a", R 4.5.3)
-        raise fail("'arg' should be " + "one of " * (len(keys) > 1) + ", ".join(left + c + right for c in keys))
+        # (the choices but the empty strings; one left: 'arg' should be "a", and "one of " also with none left,
+        # R 4.5.3: env/test_10)
+        shown = [left + c + right for c in keys if c]
+        raise fail("'arg' should be " + "one of " * (len(shown) != 1) + ", ".join(shown))
     return pick(hits)
 
 
