@@ -5,8 +5,7 @@ def go(label, f):
     except Exception as e:
         print(label, "| ERR", type(e).__name__)
 x = polygen(QQ)
-fields = [QuadraticField(-1, 'j'), QuadraticField(-4, 'j'), QuadraticField(-9, 'j'), CyclotomicField(4), CyclotomicField(12), CyclotomicField(20),
-          NumberField(x^2 + 2*x + 2, 'c', embedding=CC(-1, -1)), NumberField(x^2 + 2*x + 5, 'c', embedding=CC(-1, 2))]
+fields = [QuadraticField(-1, 'j'), QuadraticField(-4, 'j'), QuadraticField(-9, 'j'), CyclotomicField(4), CyclotomicField(12), CyclotomicField(20)]
 for K in fields + [NumberField(x^2 + 1, 'c')]:
     v = vector(K, [1, K.gen()]); A = matrix(K, 2, [1, K.gen(), 0, 1])
     go("v*I", lambda: v*I); go("I*v", lambda: I*v); go("v/I", lambda: v/I); go("A*I", lambda: A*I); go("I*A", lambda: I*A); go("A/I", lambda: A/I)

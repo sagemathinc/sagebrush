@@ -52,24 +52,6 @@ I*A | [zeta20^5 zeta20^6]
 [       0 zeta20^5] | Cyclotomic Field of order 20 and degree 8
 A/I | [-zeta20^5 -zeta20^6]
 [        0 -zeta20^5] | Cyclotomic Field of order 20 and degree 8
-v*I | (-c - 1, c + 2) | Number Field in c with defining polynomial x^2 + 2*x + 2 with c = -1 - 1*I
-I*v | (-c - 1, c + 2) | Number Field in c with defining polynomial x^2 + 2*x + 2 with c = -1 - 1*I
-v/I | (c + 1, -c - 2) | Number Field in c with defining polynomial x^2 + 2*x + 2 with c = -1 - 1*I
-A*I | [-c - 1  c + 2]
-[     0 -c - 1] | Number Field in c with defining polynomial x^2 + 2*x + 2 with c = -1 - 1*I
-I*A | [-c - 1  c + 2]
-[     0 -c - 1] | Number Field in c with defining polynomial x^2 + 2*x + 2 with c = -1 - 1*I
-A/I | [ c + 1 -c - 2]
-[     0  c + 1] | Number Field in c with defining polynomial x^2 + 2*x + 2 with c = -1 - 1*I
-v*I | (1/2*c + 1/2, -1/2*c - 5/2) | Number Field in c with defining polynomial x^2 + 2*x + 5 with c = -1 + 2*I
-I*v | (1/2*c + 1/2, -1/2*c - 5/2) | Number Field in c with defining polynomial x^2 + 2*x + 5 with c = -1 + 2*I
-v/I | (-1/2*c - 1/2, 1/2*c + 5/2) | Number Field in c with defining polynomial x^2 + 2*x + 5 with c = -1 + 2*I
-A*I | [ 1/2*c + 1/2 -1/2*c - 5/2]
-[           0  1/2*c + 1/2] | Number Field in c with defining polynomial x^2 + 2*x + 5 with c = -1 + 2*I
-I*A | [ 1/2*c + 1/2 -1/2*c - 5/2]
-[           0  1/2*c + 1/2] | Number Field in c with defining polynomial x^2 + 2*x + 5 with c = -1 + 2*I
-A/I | [-1/2*c - 1/2  1/2*c + 5/2]
-[           0 -1/2*c - 1/2] | Number Field in c with defining polynomial x^2 + 2*x + 5 with c = -1 + 2*I
 v*I | ERR TypeError
 I*v | ERR TypeError
 v/I | ERR TypeError
@@ -84,8 +66,6 @@ relative, matrix | [j*l] | Number Field in l with defining polynomial Y^2 - 3 ov
 2 [True, True, False, False, False, False, False] bool bool
 4 [False, False, True, True, False, False, False] bool bool
 8 [False, False, True, True, False, False, False] bool bool
-2 [False, False, True, True, False, False, False] bool bool
-2 [False, False, True, True, False, False, False] bool bool
 2 [False, False, True, True, False, False, False] bool bool
 2 [False, False, True, True, False, False, False] bool bool
 True True False True

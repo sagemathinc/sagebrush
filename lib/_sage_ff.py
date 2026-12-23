@@ -5545,16 +5545,14 @@ class Polynomial_ff:
             sage: (2*x + 1).gcd(R(0))
             2*x + 1
         """
-        a, b = self, self._coerce(b)
-        if b is None:
-            raise TypeError("incompatible polynomial parents for gcd")
-        if b._ring is not self._ring:
-            R = self._common_ring(b)
-            return R(self).gcd(R(b))
-        if not self._ring._sparse and self._ring._implementation is None and (not a or not b):
+        a, b = self._common(b)
+        if b._ring is not a._ring:
+            R = a._common_ring(b)
+            return R(a).gcd(R(b))
+        if not a._ring._sparse and a._ring._implementation is None and (not a or not b):
             return b if not a else a
-        B = self._ring._base
-        if self._ring._implementation == "NTL" and not B.is_field():
+        B = a._ring._base
+        if a._ring._implementation == "NTL" and not B.is_field():
             raise NotImplementedError("gcd over a composite modulus with NTL")
         p = _engine_prime(B) if isinstance(B, IntegerModRing_) else None
         la, lb = (_flen(a), _flen(b)) if p else (0, 0)
@@ -5577,13 +5575,11 @@ class Polynomial_ff:
             sage: R.<x> = GF(7)[]; g, s, t = (x^2 + 1).xgcd(x + 3); g, s*(x^2 + 1) + t*(x + 3) == g
             (1, True)
         """
-        R = self._ring
-        r0, r1 = self, self._coerce(b)
-        if r1 is None:
-            raise TypeError("incompatible polynomial parents for xgcd")
+        r0, r1 = self._common(b)
+        R = r0._ring
         if r1._ring is not R:
-            R = self._common_ring(r1)
-            return R(self).xgcd(R(r1))
+            R = r0._common_ring(r1)
+            return R(r0).xgcd(R(r1))
         if not R._sparse and R._implementation is None:
             if not r0:
                 return r1, R(0), R(1)
@@ -5611,12 +5607,10 @@ class Polynomial_ff:
             sage: R.<x> = GF(7)[]; (x^2 - 1).lcm(x + 1)
             x^2 + 6
         """
-        b = self._coerce(b)
-        if b is None:
-            raise TypeError("incompatible polynomial parents for lcm")
-        if not self or not b:
-            return self._common_ring(b)(0)
-        return (self * b // self.gcd(b)).monic()
+        a, b = self._common(b)
+        if not a or not b:
+            return a._common_ring(b)(0)
+        return (a * b // a.gcd(b)).monic()
 
     def inverse_mod(self, m):
         """self^-1 modulo m.
