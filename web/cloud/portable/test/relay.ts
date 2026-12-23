@@ -15,6 +15,7 @@ import { PortableAssets } from "../assets";
 import { buildAssetManifest } from "../asset-manifest";
 import { insertAccount, issueSession, SESSION, sha256Hex } from "../auth/store";
 import { change } from "../auth/machine";
+import { makeVerifier } from "../auth/password";
 import { runCommand } from "../auth/control";
 import { relaySelf } from "../../hostrelay/tokens.ts";
 import { loadKeys } from "../../../../host/src/link/keys.ts";
@@ -64,7 +65,7 @@ const refusal = async (relay: SyncServerOptions["relay"], more: Partial<SyncServ
   try { stop(await start(relay, more)); return "started"; } catch (e) { return (e as Error).message; }
 };
 const at = (p: string, init: RequestInit = {}) => fetch(`http://127.0.0.1:${port}${p}`, { redirect: "manual", ...init, headers: { host, ...(init.headers as Record<string, string>) } });
-const post = (p: string, body: unknown, cookie: string) => at(p, { method: "POST", headers: { origin, cookie, "content-type": "application/json" }, body: JSON.stringify(body) });
+const post = (p: string, body: unknown, cookie: string, more: Record<string, string> = {}) => at(p, { method: "POST", headers: { origin, cookie, "content-type": "application/json", ...more }, body: JSON.stringify(body) });
 
 /** A socket: its messages in order, its close code, and whether it opened */
 function sock(path: string, headers: Record<string, string> = {}) {
@@ -337,6 +338,24 @@ const socketsOf = async (hostId = id) => (await s.runtime.get("HostRelay", hostI
   p3.c.ws.close(); await p3.a.closed();
 }
 
+// ---- a sign-in confirmed again (web/auth-client/dialog.ts) replaces the browser's session: the pipes the old one opened
+// end with it, so a later sign-out leaves none behind; a sign-in that replaces nothing ends none
+{
+  const zoe = person("zoe@example.org"), password = "a long enough password", v = (await makeVerifier(password))!;
+  s.d1.db.query("UPDATE selfhost_accounts SET verifier_version = ?, verifier_salt = ?, verifier_key = ? WHERE account_id = ?").run(v.version, v.salt, v.key, zoe.id);
+  const held = zoe.signIn(), other = zoe.signIn(), t = await newToken(held), k = newHost(), h = await register(k, t.token);
+  const p = await pipe(k, h.c, { cookie: held }), q = await pipe(k, h.c, { cookie: other });
+  const login = (more: Record<string, string>) => at("/auth/login", { method: "POST", headers: { origin, cookie: held, "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ email: zoe.email, password, ...more }).toString() });
+  const plain = await login({}), wrong = await login({ confirming: "window", password: "not the password at all" });
+  await Bun.sleep(300);
+  ok(p.open && q.open && plain.status === 303 && wrong.status === 200 && p.c.code === null, "an ordinary sign-in, or a confirmation with a wrong password: the session's pipe stays", { plain: plain.status, wrong: wrong.status, code: p.c.code });
+  const r = await login({ confirming: "window" }), next = (r.headers.getSetCookie().find((c) => c.startsWith(`${SESSION}=`)) ?? "").split(";")[0];
+  ok(r.status === 200 && next.length > SESSION.length + 1 && next !== held && (await p.c.closed()) === 4403, "a confirmed sign-in: the pipe of the session it replaced ends", { status: r.status, code: p.c.code });
+  const p2 = await pipe(k, h.c, { cookie: next });
+  ok(p2.open && q.c.code === null && h.c.code === null, "…the new session opens one, and another browser's pipe and the host's registration stay");
+  q.c.ws.close(); p2.c.ws.close(); h.c.ws.close();
+}
+
 // ---- an account disabled, and one that deletes its data, with a pipe open
 {
   const cat = person("cat@example.org"), catC = cat.signIn(), t = await newToken(catC), k = newHost();
@@ -352,7 +371,7 @@ const socketsOf = async (hostId = id) => (await s.runtime.get("HostRelay", hostI
   await cmd("enable");
   h = await register(k, t.token);
   const c2 = cat.signIn(), p = await pipe(k, h.c, { cookie: c2 });
-  const del = await post("/api/share/delete-everything", { confirm: "delete" }, c2);
+  const del = await post("/api/share/delete-everything", { confirm: "delete" }, c2, { "x-sagebrush-account": cat.id });
   ok(p.open && del.status === 200, "(enabled again; then it deletes everything it has)", { open: p.open, status: del.status, body: await del.text() });
   ok((await p.c.closed()) === 4403 && (await h.c.closed()) === 4403, "an account that deletes its data: its pipes and registrations end");
 }
