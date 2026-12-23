@@ -1683,7 +1683,7 @@ _W_H = 0.5
 def _faddeeva_upper(z):
     """w(z) = e^(-z^2) erfc(-i z) for Im z >= 0"""
     x, y = z.real, z.imag
-    if y >= 6 or abs(x) >= 1e4 or (y >= 3 and abs(x) < _W_AXIS):
+    if y >= 6 or abs(x) >= 1e4 or (y >= 3 and 0 < abs(x) < _W_AXIS):
         # (Laplace's continued fraction, DLMF 7.9.3: w(z) = (i/sqrt(pi)) /
         # (z - (1/2)/(z - 1/(z - (3/2)/(z - ...)))), forty levels)
         f = z
@@ -1708,7 +1708,7 @@ def _faddeeva_upper(z):
     # contribute below 1e-18)
     if z == 0:
         return 1 + 0j
-    if abs(x) < _W_AXIS:
+    if 0 < abs(x) < _W_AXIS:
         return _faddeeva_near_axis(x, y)
     h = _W_H
     k = _math.floor(x / h)
@@ -1721,6 +1721,8 @@ def _faddeeva_upper(z):
     if y == 0:
         # (on the real axis Re w(x) = e^(-x^2) exactly, DLMF 7.2.3)
         w = complex(_math.exp(-x * x), w.imag)
+    if x == 0:
+        w = complex(w.real, x)  # (w is real on the imaginary axis)
     return w
 
 
@@ -1728,7 +1730,7 @@ _W_AXIS = 0.02
 
 
 def _faddeeva_near_axis(x, y):
-    """w(x + iy) for |x| < _W_AXIS and 0 <= y < 3 by Taylor's series about iy, where w is real: the even powers of
+    """w(x + iy) for 0 < |x| < _W_AXIS and 0 <= y < 3 by Taylor's series about iy, where w is real: the even powers of
     x make the real part and the odd ones the imaginary part, so the small part (Im w ~ x) keeps its digits, which
     the trapezoidal sum rounds to an eps of the large one.  With w = sum c_n (ix)^n, DLMF 7.10.3's recurrence
     gives n c_n = 2 (c_(n-2) - y c_(n-1)), from c_0 = erfcx(y) and c_1 = 2/sqrt(pi) - 2 y erfcx(y)"""
@@ -1747,8 +1749,7 @@ def _faddeeva_near_axis(x, y):
         a = 2 * (a - y * b) / n
         b = 2 * (b - y * a) / (n + 1)
         p *= -x2
-        if x != 0:
-            re += a * (p / x)
+        re += a * (p / x)
         im += b * p
         if abs(p) < 1e-20 * abs(x):
             break
