@@ -1183,3 +1183,40 @@ def _solve_full(f, *args, **kw):
     if len(names) == 1 and not many:
         return [s for sol in sols for s in sol]
     return [list(sol) for sol in sols]
+
+
+def _explicit_solutions(f, args, kw):
+    """solve(..., explicit_solutions=True): the solutions of solve that give
+    their variable's value (its left side, not on the right one)."""
+    from _sage_expr import Solution, _SolutionDict, solve
+    sd, mu = kw.pop("solution_dict", False), kw.get("multiplicities", False)
+    r = solve(f, *args, **kw)
+    sols, mults = r if mu else (r, None)
+    if isinstance(sols, list):
+        xs = [w for a in args for w in (a if isinstance(a, (list, tuple)) else [a])]
+        names = {str(w) for w in xs}
+
+        def explicit(s, inner=False):
+            if isinstance(s, (list, tuple)):
+                return all(explicit(t, True) for t in s)
+            if not isinstance(s, Expression) or not s.is_relational():
+                return True
+            v = str(s.lhs())
+            if xs and v not in names or not xs and not s.lhs().is_symbol():
+                # (a condition on the parameters, z != 0, stays with its solution)
+                return inner and not names & set(s._names())
+            return v not in (s.rhs()._names() if s.lhs().is_symbol() else str(s.rhs()))
+        keep = [i for i, s in enumerate(sols) if explicit(s)]
+        sols = [sols[i] for i in keep]
+        if mu:
+            mults = [mults[i] for i in keep]
+        if sd:
+            def as_dict(s):
+                if isinstance(s, Solution) and s._conds:
+                    return _SolutionDict({s.lhs(): s.rhs()}, s._conds, [])
+                s = s if isinstance(s, (list, tuple)) else [s]
+                d = {t.lhs(): t.rhs() for t in s if not names or str(t.lhs()) in names}
+                conds = [t for t in s if names and str(t.lhs()) not in names]
+                return _SolutionDict(d, conds, []) if conds else d
+            sols = [as_dict(s) for s in sols]
+    return (sols, mults) if mu else sols

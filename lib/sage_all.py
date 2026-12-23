@@ -3263,33 +3263,6 @@ def _int_arg(n):
     return n if type(n) is int else int(ZZ(n))
 
 
-def _sigma_reciprocal(m, k):
-    """The sum of d^(-k) over the divisors d of m, m and k > 0: sigma_k(m)/m^k.
-    The fraction is reduced by m's primes alone (a gcd of two numbers of a
-    million digits is slow), and its size is admitted first."""
-    import _capacity
-    bits = 2 * k * m.bit_length()
-    # (a small share: 16 MB of 4 GB is some seconds of arithmetic)
-    limit = _capacity.heap_figure() // 256
-    if bits // 8 > limit:
-        import _memguard
-        raise _memguard.memory_guard("sigma(%d, -%d)" % (m, k), bits // 8, limit, "one number")
-    num, dens = 1, []
-    for p, e in factor(m):
-        q = int(p) ** k
-        t = q ** e
-        num *= t + (t - 1) // (q - 1) if q > 1 else e + 1
-        dens.append((int(p), k * e))
-    den = 1
-    for p, e in dens:
-        v = 0
-        while v < e and num % p == 0:
-            num //= p
-            v += 1
-        den *= p ** (e - v)
-    return Rational._from_coprime_ints(num, den)
-
-
 def sigma(n, k=1):
     """The sum of the k-th powers of the divisors of n.
 
@@ -3324,6 +3297,7 @@ def sigma(n, k=1):
         raise ArithmeticError("factorization of 0 is not defined")
     if k < 0:
         # (the sum over d of (n/d)^k: exact, where Sage raises an AttributeError)
+        from _sage_nt_more import _sigma_reciprocal
         return _sigma_reciprocal(abs(m), -k)
     r = 1
     for p, e in factor(abs(m)):
@@ -3962,6 +3936,7 @@ def power_mod(a, k, m):
         1/4
     """
     if hasattr(m, "quo_rem") and hasattr(m, "degree") or hasattr(a, "quo_rem") and hasattr(a, "degree"):
+        from _sage_nt_more import _poly_power_mod
         return _poly_power_mod(a, _int_arg(k), m)
     if isinstance(m, _Fraction):
         m = _int_arg(m)
@@ -3981,91 +3956,6 @@ def power_mod(a, k, m):
                 return Integer(a)
         return Integer(pow(int(a), k, int(m)))
     return pow(a, k, m)
-
-
-def _poly_inverse_mod(R, a, m):
-    """The inverse of a modulo m in the polynomial ring R in one variable.
-    Over ZZ the inverse over QQ is taken only if it is one over ZZ: a*s - 1 a
-    multiple of m there.  Else a is no unit exactly when a and m have a common
-    factor modulo some prime, which then divides their resultant (or m).
-
-    EXAMPLES::
-
-        sage: R.<t> = ZZ[]
-        sage: power_mod(t + 1, -1, t^2 + t + 1), power_mod(t, -1, 2*t^2 - 1)
-        (-t, 2*t)
-        sage: power_mod(t + 1, -1, 2*t)
-        Traceback (most recent call last):
-        ...
-        ArithmeticError: element is non-invertible
-    """
-    if not hasattr(a, "xgcd"):
-        raise NotImplementedError("the inverse modulo a polynomial in several variables is not available in sagebrush yet")
-    if R.base_ring() is not ZZ:
-        g, s, _ = a.xgcd(m)
-        if g.degree() != 0:
-            raise ArithmeticError("element is non-invertible")
-        return s * (1 / g[0]) % m
-    S = R.change_ring(QQ)
-    g, s, _ = S(a).xgcd(S(m))
-    if g.degree() != 0:
-        raise ArithmeticError("element is non-invertible")
-    s = (s * (1 / g[0])) % S(m)
-    integral = lambda f: all(QQ(c).denominator == 1 for c in f.list())
-    if integral(s) and integral((S(a) * s - 1) // S(m)):
-        return R([ZZ(c) for c in s.list()])
-    from _sage_ff import GF
-    r = abs(int(a.resultant(m) if m.degree() > 0 else m[0]))
-    if r.bit_length() < 200:
-        for p, _ in factor(r):
-            F = R.change_ring(GF(p))
-            if F(a).gcd(F(m)).degree() != 0:
-                raise ArithmeticError("element is non-invertible")
-    raise NotImplementedError("this inverse modulo a polynomial over ZZ that is not monic is not available in sagebrush yet")
-
-
-def _poly_power_mod(a, k, m):
-    """a^k modulo the polynomial m, k of any sign, in the ring where a and m
-    meet: over GF(5) for a over GF(5) and m over ZZ.
-
-    EXAMPLES::
-
-        sage: v = polygen(GF(5), 't'); t = polygen(ZZ, 't'); power_mod(v + 4, 2, t^2 + 1)
-        3*t
-        sage: power_mod(polygen(GF(7), 'w'), 2, t^2 + 1)
-        Traceback (most recent call last):
-        ...
-        TypeError: unsupported operand parent(s) for %: 'Univariate Polynomial Ring in w over Finite Field of size 7' and 'Univariate Polynomial Ring in t over Integer Ring'
-    """
-    A, M = parent(a), parent(m)
-    if A is M:
-        R = A
-    else:
-        both = all(hasattr(f, "quo_rem") and hasattr(f, "degree") for f in (a, m))
-        no = TypeError("unsupported operand parent(s) for %%: '%s' and '%s'" % (A, M))
-        if both and [str(g) for g in A.gens()] != [str(g) for g in M.gens()]:
-            raise no
-        try:
-            R = parent(a * m)
-        except (TypeError, ValueError, AttributeError):
-            raise no from None
-        if R is SR or not (hasattr(R, "gens") and hasattr(R(1), "quo_rem")):
-            raise no
-    a, m = R(a), R(m)
-    if not m:
-        raise ZeroDivisionError("modulus must be nonzero")
-    if k == 0:
-        return R(0) if m == 1 else R(1)
-    if k < 0:
-        a, k = _poly_inverse_mod(R, a, m), -k
-    r, a = R(1), a % m
-    while k:
-        if k & 1:
-            r = r * a % m
-        k >>= 1
-        if k:
-            a = a * a % m
-    return r
 
 
 def _kronecker_int(x):

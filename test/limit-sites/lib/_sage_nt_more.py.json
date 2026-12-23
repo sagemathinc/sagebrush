@@ -3,5 +3,55 @@
   "class": "coverage",
   "owner": "number theory",
   "reason": "Positive definiteness is undefined over finite fields."
+ },
+ "lib/_sage_nt_more.py :: _poly_inverse_mod :: raise NotImplementedError(\"the inverse modulo a polynomial in several variables is not available in sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "sage",
+  "reason": "an inverse modulo a polynomial in several variables is not available in sagebrush yet; not a resource cap"
+ },
+ "lib/_sage_nt_more.py :: _poly_inverse_mod :: raise NotImplementedError(\"this inverse modulo a polynomial over ZZ that is not monic is not available in sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "sage",
+  "reason": "an inverse modulo a non-monic polynomial over ZZ that the one over QQ does not give; not a resource cap"
+ },
+ "lib/_sage_nt_more.py :: _poly_power_mod :: TypeError: unsupported operand parent(s) for %: 'Univariate Polynomial Ring in w over Finite Field of size 7' and 'Univariate Polynomial Ring in t over Integer Ring' #0": {
+  "class": "none",
+  "owner": "Sage-mode modular powers",
+  "reason": "The TypeError for polynomials of two rings without a common one, as Sage's: an error in the arguments, not a limit."
+ },
+ "lib/_sage_nt_more.py :: _poly_power_mod :: no = TypeError(\"unsupported operand parent(s) for %%: '%s' and '%s'\" % (A, M)) #0": {
+  "class": "none",
+  "owner": "Sage-mode modular powers",
+  "reason": "The TypeError for polynomials of two rings without a common one, as Sage's: an error in the arguments, not a limit."
+ },
+ "lib/_sage_nt_more.py :: _sigma_reciprocal :: if bits // 8 > limit: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "number theory",
+  "reason": "The exact sigma(n, -k) has about 2 k log2(n) bits, admitted before it is formed against 1/256 of the memory figure: 16 MB of 4 GB is some seconds of arithmetic."
+ },
+ "lib/_sage_nt_more.py :: _sigma_reciprocal :: limit = _capacity.heap_figure() // 256 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "number theory",
+  "reason": "The exact sigma(n, -k) has about 2 k log2(n) bits, admitted before it is formed against 1/256 of the memory figure: 16 MB of 4 GB is some seconds of arithmetic."
+ },
+ "lib/_sage_nt_more.py :: _sigma_reciprocal :: raise _memguard.memory_guard(\"sigma(%d, -%d)\" % (m, k), bits // 8, limit, \"one number\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "number theory",
+  "reason": "The exact sigma(n, -k) has about 2 k log2(n) bits, admitted before it is formed against 1/256 of the memory figure: 16 MB of 4 GB is some seconds of arithmetic."
  }
 }
