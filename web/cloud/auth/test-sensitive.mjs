@@ -1,8 +1,8 @@
 // ci: checks.3 order=136 runner=bun
 // The sensitive actions' registry and gate (sensitive.ts; design: fresh-auth r1.2 §4), and the census that keeps the
 // registry whole: a route path in web/cloud that looks sensitive is in SENSITIVE or, with what it touches, in
-// NOT_SENSITIVE below. Read with TypeScript's parser: every string, template head and regular expression that starts a
-// path, in every source but tests, generated files and the browser pages. (Its limit: a path put together at run time
+// NOT_SENSITIVE below. Read with TypeScript's parser: every string, template, + chain and regular expression that
+// starts a path, whole (a value in it counts as "x"), in every source but tests, generated files and the browser pages. (Its limit: a path put together at run time
 // from parts that don't look sensitive themselves isn't seen.)
 //
 //   bun web/cloud/auth/test-sensitive.mjs
@@ -48,7 +48,7 @@ const NOT_SENSITIVE = {
   // the staff pages
   "/admin": "the staff pages' prefix: reads only, behind their own sign-in age (site/src/admin/server.ts FRESH_SECONDS)",
   "/admin/log?": "a link to the staff pages' own log, a read",
-  "/admin/log?account=": "a link to the staff pages' own log, a read",
+  "/admin/log?account=x&amp;": "a link to the staff pages' own log, a read",
   "/api/fund-dev/admin/": "the funding ledger's DEV operations, each signed with a key made for it; not in production",
 };
 
@@ -57,13 +57,21 @@ const PATH = /^\/(api|admin|auth|lti|remote|store|support|v1)\b\S*$/;
 /** Not a server's routes: tests, generated files, types, and the pages a browser runs. */
 const SKIP = /(^|\/)test[-.\/]|\.gen\.ts$|\.d\.ts$|^web\/cloud\/keys\/page\//;
 
+/** A string expression's text, whole: a template's or a + chain's every literal part, with "x" for each value in it. */
+function textOf(n) {
+  if (ts.isParenthesizedExpression(n)) return textOf(n.expression);
+  if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) return n.text;
+  if (ts.isTemplateExpression(n)) return n.head.text + n.templateSpans.map((t) => textOf(t.expression) + t.literal.text).join("");
+  if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.PlusToken) return textOf(n.left) + textOf(n.right);
+  return "x";
+}
 /** The sensitive-looking paths a source names. */
 export function pathsIn(path, text) {
   const out = [];
   const visit = (n) => {
     let s = null;
-    if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) s = n.text;
-    else if (ts.isTemplateExpression(n)) s = n.head.text;
+    const joined = (e) => ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.PlusToken;
+    if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateExpression(n) || (joined(n) && !joined(n.parent))) s = textOf(n);
     else if (n.kind === ts.SyntaxKind.RegularExpressionLiteral) s = n.text.slice(1, n.text.lastIndexOf("/")).replace(/^\^/, "").replaceAll("\\/", "/");
     if (s !== null && PATH.test(s) && LOOKS.test(s)) out.push(s);
     ts.forEachChild(n, visit);
@@ -103,7 +111,7 @@ const sources = files.flatMap((f) => { try { return [{ f, text: readFileSync(joi
   ok(JSON.stringify(gates) === JSON.stringify(["web/cloud/fleet/pairing.ts 1", "web/cloud/fleet/person.ts 1", "web/cloud/share/grants.ts 1", "web/cloud/site/src/admin/lti.ts 1", "web/cloud/sync/server.ts 1"]), "requireFresh is called once in each router that serves a sensitive action", gates);
   ok(JSON.stringify(judges) === JSON.stringify(["web/cloud/fleet/person.ts 1"]), "freshCovers is called only by the gate and the fleet's check at the write (reauthCovers)", judges);
   // (the census on fixtures: each way of naming a new route is seen, and what isn't a route isn't)
-  for (const src of ['if (p === "/api/x/v1/keys") {}', "if (p === `/api/x/v1/tokens`) {}", "p.startsWith(`/api/billing/${id}`)", String.raw`/^\/api\/x\/([a-z]+)\/purge$/.exec(p)`, 'const P = "/admin/members";'])
+  for (const src of ['if (p === "/api/x/v1/keys") {}', "if (p === `/api/x/v1/tokens`) {}", "p.startsWith(`/api/billing/${id}`)", "const path = `/api/projects/${projectId}/keys`;", "f(`/api/projects/${a}/files/${b}/purge?x=1`)", 'const path = "/api/projects/" + (id + "/members");', String.raw`/^\/api\/x\/([a-z]+)\/purge$/.exec(p)`, 'const P = "/admin/members";'])
     ok(pathsIn("x.ts", src).length === 1 && !covered(pathsIn("x.ts", src)[0]), `the census sees a new route: ${src}`, pathsIn("x.ts", src));
   for (const src of ['// "/api/x/keys"', 'say("/api/keys is a path")', 'if (p === "/api/x/v1/status") {}'])
     ok(pathsIn("x.ts", src).length === 0, `the census passes over: ${src}`, pathsIn("x.ts", src));

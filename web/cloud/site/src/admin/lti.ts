@@ -219,7 +219,8 @@ export async function handleLti(req: Request, url: URL, env: { LTI_ADMIN?: LtiAd
   if (!bundle && !Object.hasOwn(OPS, op)) return g.refuse(404, "not found");
   // (a write: from this page itself, by a session re-authenticated within 5 minutes (auth/sensitive.ts, admin.lti), before its body is read)
   if (!g.sameOrigin) return g.refuse(403, "only from this page");
-  // (a page's form, so the refusal is a page: the gate's status, and where to sign in again)
+  // (server.ts has already refused, and recorded, an account that isn't an admin's, however old its sign-in.
+  // A page's form, so the refusal is a page: the gate's status, and where to sign in again)
   const stale = requireFresh(req.method, url.pathname, freshOf(g.who), g.now() * 1000);
   if (stale) return g.refuse(stale.status, `sign in again first (within 5 minutes): ${reauthLink(g.who.kind)}`);
   const ctype = (req.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
