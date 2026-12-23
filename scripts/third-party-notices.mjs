@@ -241,6 +241,17 @@ function webSection() {
     out.push("-".repeat(72), "SIL Open Font License, Version 1.1", "-".repeat(72), "", readFileSync(join(root, "LICENSES", "OFL-1.1.txt"), "utf8").trim(), "");
   }
   if (agentDeps.length) out.push(`${AGENTS_NOTICES} (${agentDeps.length}) ==`, "", ...packageNotices(agentDeps));
+  // The models a browser may download for the Agents page's in-browser agents (web/agents/om/webllm/models.json): not
+  // in any package or bundle (the browser fetches each from Hugging Face when the person chooses it), listed with the
+  // weights' licence; only permissive ones are pinned.  (The Agents page's too, so after its section: the engine
+  // worker's copy leaves it out with that section)
+  const pins = JSON.parse(readFileSync(join(root, "web", "agents", "om", "webllm", "models.json"), "utf8"));
+  out.push("== Models a browser may download for the Agents page (not shipped: fetched from Hugging Face on the person's choice) ==", "");
+  for (const m of pins.models) {
+    if (!/^(apache-2\.0|mit)$/.test(m.licence)) throw new Error(`web/agents/om/webllm/models.json: ${m.id}: weights' licence ${m.licence}: only apache-2.0 or mit may be pinned`);
+    out.push(`${m.label} (${m.id}, from ${m.repo} at ${m.revision}; weights of ${m.base}): ${m.licence === "mit" ? "MIT" : "Apache-2.0"}`);
+  }
+  out.push("");
   return out;
 }
 
@@ -252,13 +263,16 @@ function packageNotices(deps) {
     checkLicense(`${d.name} ${d.version}`, d.license);
     const dir = join(root, d.path);
     const files = readdirSync(dir, { withFileTypes: true }).filter((e) => e.isFile() && LICENSE_FILE.test(e.name)).map((e) => e.name).sort();
-    // (a package that ships no license file (the Pi packages): an MIT one gets the standard MIT text with its
-    //  package.json author, as a crate without one does above; any other license still fails)
-    const standard = !files.length && /^MIT$/.test(String(d.license ?? "").trim());
+    // (a package that ships no license file (the Pi packages; WebLLM's runtime, tokenizers and xgrammar): an MIT one gets
+    //  the standard MIT text with its package.json author, as a crate without one does above, an Apache-2.0 one the
+    //  standard Apache text; any other license still fails)
+    const standard = !files.length && /^(MIT|Apache-2\.0)$/.test(String(d.license ?? "").trim());
     if (!files.length && !standard) throw new Error(`${d.name} ${d.version}: no license file in ${d.path}`);
-    out.push(`${d.name} ${d.version}: ${d.license} (in ${d.in.join(", ")})${d.license_from_version ? ` [vendored by another package; license text from ${d.license_from_version}]` : ""}${standard ? " [no license file in the package: the standard MIT text, with its author]" : ""}`);
+    const apache = standard && /^Apache-2\.0$/.test(String(d.license).trim());
+    out.push(`${d.name} ${d.version}: ${d.license} (in ${d.in.join(", ")})${d.license_from_version ? ` [vendored by another package; license text from ${d.license_from_version}]` : ""}${standard ? ` [no license file in the package: the standard ${apache ? "Apache-2.0 text" : "MIT text, with its author"}]` : ""}`);
     for (const f of files) texts.push(["-".repeat(72), `${d.name} ${d.version} (${f})`, "-".repeat(72), "", readFileSync(join(dir, f), "utf8").replace(/\r\n/g, "\n").trim(), ""]);
-    if (standard) {
+    if (apache) texts.push(["-".repeat(72), `${d.name} ${d.version} (Apache-2.0, standard text)`, "-".repeat(72), "", APACHE_TEXT, ""]);
+    else if (standard) {
       const a = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")).author;
       const owner = (typeof a === "string" ? a : a?.name) || `the ${d.name} authors`;
       texts.push(["-".repeat(72), `${d.name} ${d.version} (MIT, standard text)`, "-".repeat(72), "", MIT_TEXT.replace("%AUTHORS%", owner), ""]);
