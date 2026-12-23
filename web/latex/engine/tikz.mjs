@@ -257,10 +257,14 @@ function parseCss(css) {
   return null;
 }
 
+// what loads arrows.meta, and positioning: libraries and packages, each measured (TeX Live 2025)
+const BOTH = String.raw`:((tikz-|hep-)?feyn(hand|man)|quantikz2?|zx-calculus|bondgraphs|chemschemex|kinematikz|memorygraphs|spectralsequences|tikz-(imagelabels|network)|tikzpeople|tkz-(base|euclide|fct)|wargame(\.(chit|natoapp6c))?`;
+const META = RegExp(BOTH + String.raw`|arrows\.meta|ext\.arrows|cd|nef|nfold|trackschematic\.(electrics|measures)|wargame\.hex|causets|chem(fig|formula|macros)|circuitikz|dynkin-diagrams|genealogytree|relaycircuit|tikz-(cd|trackschematic)|witharrows|yquant)$`);
+const POSITIONING = RegExp(BOTH + String.raw`|positioning|ext\.positioning-plus|aiplans|bayesnet|chains|commutative-diagrams|switching-architectures|kodi|pgfgantt|sa-tikz|schemabloc|tikz-(dependency|inet|page)|tkz-orm)$`);
 // arrow tips TikZ names: ">" (to), "<", "|", ">>", ">>>", "Stealth", "Latex", "to", "latex", "stealth"
 const TIPS = { ">": "to", "<": "to", to: "to", "|": "bar", ">>": "to", "<<": "to", ">>>": "to", "<<<": "to", Stealth: "stealth", stealth: "stealth", Latex: "latex", latex: "latex", Triangle: "tri" };
 // (which tips widen the picture's box across the line, #18040, pdflatex 3.1.11a: arrows.meta's (Stealth, Latex, Triangle,
-//  and |, the default > and >> once arrows.meta is loaded, which the preview takes it to be), never the legacy ones (to,
+//  and |, the default > and >> once arrows.meta is loaded), never the legacy ones (to,
 //  stealth, latex). > and >> are the default tip (>=), single or doubled, read when the path is drawn, as TikZ reads it)
 const LEGACY_TIPS = new Set(["to", "stealth", "latex"]);
 // an arrow spec "a-b": its tips' names, each "" or one of TIPS, or null when it isn't one
@@ -292,7 +296,11 @@ class Picture {
   constructor(R, opts) {
     this.R = R; this.opts = opts || {};
 
-    this.styles = new Map();          // name -> option text (.style)
+    // name -> option text (.style). (TikZ's own every label: a label's box isn't drawn or filled because every node's is)
+    this.styles = new Map([["every label", "draw=none,fill=none"]]);
+    // (what was loaded, in the document "pkg:name" and "lib:name"; without a list, as if both libraries were)
+    const has = (re) => !opts?.loads || [...opts.loads].some((l) => re.test(l));
+    this.meta = has(META); this.positioning = has(POSITIONING);
     this.named = new Map();           // coordinate name -> canvas point
     this.paths = [];                  // drawn paths: {d: [[cmd, pts...]], st}
     this.clips = [];                  // clipping paths: {id, d, parent, rect}
@@ -325,9 +333,9 @@ class Picture {
     //  doesn't end it)
     return { bb: { frozen: false }, cf: { clip: null }, m: ID.slice(), x: [PT_PER_CM, 0], y: [0, PT_PER_CM], draw: null, fill: null, color: "rgb(0,0,0)", lw: 0.4, dash: null,
       dop: 1, fop: 1, top: null, arrows: { start: null, end: null }, defaultTip: "to", rounded: 0, cap: null, join: null, step: [PT_PER_CM, PT_PER_CM], doDraw: false, doFill: false,
-      // (a node's: its separations in pt, shape, placement, text's font and colour; ndist: node distance, [vertical, horizontal])
-      isx: INNER_SEP, isy: INNER_SEP, osep: null, minw: 0, minh: 0, shape: "rectangle", anchor: null, placeShift: null, placeOf: null,
-      pos: null, fsize: 1, family: null, text: null, align: null, name: null, ndist: [PT_PER_CM, PT_PER_CM], nscale: 1, labels: [],
+      // (a node's: its separations in pt, shape, placement, text's font and colour; ndist: node distance, as lengths() reads it)
+      isx: INNER_SEP, isy: INNER_SEP, osep: null, minw: 0, minh: 0, shape: "rectangle", anchor: null, placeShift: null, placeOf: null, oldOf: null,
+      pos: null, fsize: 1, family: null, text: null, align: null, name: null, ndist: [{ v: PT_PER_CM, units: true }], labels: [],
       inNode: false, tshape: false };
   }
   // the options of a scope or path, applied left to right to a copy of `st`
@@ -406,12 +414,14 @@ class Picture {
     if (Object.hasOwn(PLACES, key)) { this.place(st, key, val); return; }
     if ((m = /^(above|below|left|right) of$/.exec(key))) {
       st.anchor = "center";
-      // (outside a node, only the node distance that way, a shift)
-      if (!st.inNode) { const [x, y] = PLACES[m[1]]; st.m = mul(st.m, [1, 0, 0, 1, x * st.ndist[1], y * st.ndist[0]]); return; }
-      st.placeShift = null; st.placeOf = { name: nodeName(val), dir: m[1], old: true }; return;
+      // (a shift by the first node distance, a number in it pt: outside a node that is all; in one, scaled as it is there,
+      //  the distance its last)
+      const [x, y] = PLACES[m[1]], d = st.ndist[0].v;
+      if (!st.inNode) { st.m = mul(st.m, [1, 0, 0, 1, x * d, y * d]); return; }
+      st.placeOf = { name: nodeName(val) }; st.oldOf = [st.oldOf[0] + x * st.m[0], st.oldOf[1] + y * st.m[0]]; return;
     }
     if (st.inNode && (key === "rotate" || key === "xscale" || key === "yscale" || key === "rotate around")) fail("a turned or stretched node isn't drawn by the preview yet");
-    if (st.inNode && key === "scale") { const k = num(); if (!(k > 0)) fail("a node scaled to nothing"); st.nscale *= k; return; }
+    if (st.inNode && key === "scale" && !(num() > 0)) fail("a node scaled to nothing");
     switch (key) {
       case "anchor": st.anchor = anchorName(val); return;
       case "inner sep": st.isx = st.isy = Math.max(0, dim(1)); return;
@@ -427,7 +437,7 @@ class Picture {
       case "align": if (!/^(?:flush )?(left|right|center)$/.test(val)) fail("a node alignment the preview doesn't know: " + val); st.align = val.replace("flush ", ""); return;
       case "pos": st.pos = num(); return;
       case "name": st.name = nodeName(val); return;
-      case "node distance": { const d = val.split(/\s+and\s+/).map((x) => evalMath(x).v); st.ndist = [d[0], d[1] ?? d[0]]; return; }
+      case "node distance": st.ndist = lengths(val); return;
       case "label": st.labels = [...st.labels, val]; return;
       case "text width": case "text height": case "text depth": case "pin": case "label distance":
         fail("a node's " + key + " isn't drawn by the preview yet");
@@ -1030,19 +1040,21 @@ class Picture {
   node(spec, st0, where) { return this.styleGroup(() => this.node1(spec, st0, where)); }
   node1(spec, st0, where) {
     if (++this.nodeCount > TIKZ_LIMITS.NODES) fail("more than " + TIKZ_LIMITS.NODES + " nodes in a picture");
-    // (its own shifts, collected in m, move it on the page, whatever its scope's scale)
-    const styles = this.styles, st = { ...st0, m: ID, arrows: { start: null, end: null }, doDraw: false, doFill: false, labels: [], placeShift: null,
-      placeOf: null, pos: where.path?.mid ? st0.pos : null, name: null, nscale: 1, inNode: true };
+    // (its own scale and shifts, collected in m in their order, so scale=2,xshift=1cm is 2 cm on the page, whatever its
+    //  scope's scale)
+    const styles = this.styles, st = { ...st0, m: ID, arrows: { start: null, end: null }, doDraw: false, doFill: false, labels: [], placeShift: [0, 0],
+      placeOf: null, oldOf: [0, 0], pos: where.path?.mid ? st0.pos : null, name: null, inNode: true };
     if (this.styles.has("every node")) this.options(this.styles.get("every node"), st);
     // (a label: its anchor facing its node, then every label, then its own options)
     if (spec.facing) { st.anchor = spec.facing; this.every("label", st); }
     for (const o of spec.opts) this.options(o, st);
     const shift = st.m; st.m = st0.m;
-    // (the node's own scale; its picture's transform moves it, but scales it only with transform shape, a uniform one)
-    let sc = st.nscale;
+    // (the node's own scale; its picture's transform moves it, but scales it, its shifts and its distances, only with transform
+    //  shape, a uniform one)
+    let sc = shift[0], ts = 1;
     const [a, b, c, d] = st.m;
     if (st.tshape && !(a === 1 && b === 0 && c === 0 && d === 1)) {
-      if (Math.abs(b) < 1e-9 && Math.abs(c) < 1e-9 && Math.abs(a - d) < 1e-9 && a > 0) sc *= a;
+      if (Math.abs(b) < 1e-9 && Math.abs(c) < 1e-9 && Math.abs(a - d) < 1e-9 && a > 0) sc *= ts = a;
       else fail("a node turned or stretched with its picture (transform shape) isn't drawn by the preview yet");
     }
     const coord = spec.coordinate || st.shape === "coordinate";
@@ -1075,10 +1087,7 @@ class Picture {
     if (po) {
       const other = this.nodes.get(po.name);
       if (!other) fail("a node not defined before it is used: (" + po.name + ")");
-      const [ux, uy] = PLACES[po.dir];
-      const dy = po.dist != null ? evalMath(po.dist).v : st.ndist[0], dx = po.dist != null ? evalMath(po.dist).v : st.ndist[1];
-      const base = po.old ? other.c : this.anchorPt(other, AWAY[po.dir]);
-      p = [base[0] + ux * dx, base[1] + uy * dy];
+      p = po.dir ? this.anchorPt(other, AWAY[po.dir]) : other.c;
     } else if (where.canvas) p = where.canvas;
     else if (where.at !== undefined) p = apply(st.m, this.pointOf(where.at, st));
     else {
@@ -1090,8 +1099,7 @@ class Picture {
       else fail("a node on a path before its first point");
       p = apply(st.m, u);
     }
-    p = apply(shift, p);
-    if (st.placeShift) p = [p[0] + st.placeShift[0], p[1] + st.placeShift[1]];
+    p = [0, 1].map((k) => p[k] + ts * (shift[4 + k] + st.placeShift[k] + st.oldOf[k] * st.ndist[0].v));
     const av = anchorVec(nd, st.anchor || "center");
     nd.c = checkPt([p[0] - av[0], p[1] - av[1]]);
     // (its extent too, not only its centre: a minimum width or a scale can make a node of any size)
@@ -1109,10 +1117,12 @@ class Picture {
       const lm = /^\s*(above left|above right|below left|below right|above|below|left|right|center|north(?: east| west)?|south(?: east| west)?|east|west|-?\d+(?:\.\d+)?)\s*:(.*)$/s.exec(src);
       if (!lm && /^\s*(base|mid)( east| west)?\s*:/.test(src)) fail("a label the preview can't place: " + lab);
       const d0 = lm ? lm[1] : "above", dir = Object.keys(AWAY).find((k) => AWAY[k] === d0) ?? d0, text = lm ? lm[2] : src;
-      const at = Object.hasOwn(AWAY, dir) ? AWAY[dir] : dir;
-      // (at an angle: a side of the label within some 3 degrees of an axis, else a corner)
-      const t = (+dir * Math.PI) / 180, c = Math.cos(t), sn = Math.sin(t);
-      const facing = OPPOSITE[dir] ?? (dir === "center" ? dir : ((sn > 0.06 ? "south " : sn < -0.06 ? "north " : "") + (c > 0.06 ? "west" : c < -0.06 ? "east" : "")).trim());
+      // (an angle's fraction is dropped)
+      const deg = Math.trunc(+dir), at = Object.hasOwn(AWAY, dir) ? AWAY[dir] : Number.isNaN(deg) ? dir : String(deg);
+      // (at an angle: a side of the label within 2 whole degrees of an axis, 3 at a coordinate, else a
+      //  corner)
+      const t = (deg * Math.PI) / 180, c = Math.cos(t), sn = Math.sin(t), e = coord ? 0.06 : 0.04;
+      const facing = OPPOSITE[dir] ?? (dir === "center" ? dir : ((sn > e ? "south " : sn < -e ? "north " : "") + (c > e ? "west" : c < -e ? "east" : "")).trim());
       this.node({ opts: lo, facing, name: null, at: null, text: unbrace(text) }, { ...st0, dop: st.dop, fop: st.fop, labels: [] }, { canvas: this.anchorPt(nd, at) });
     }
     return nd;
@@ -1145,12 +1155,15 @@ class Picture {
     this.nodeList.push({ nd, name, lines, color: st.text ?? st.color, op: st.top ?? st.fop, size });
   }
   place(st, dir, val) {
-    st.anchor = OPPOSITE[dir]; st.placeShift = null; st.placeOf = null;
+    st.anchor = OPPOSITE[dir];
     if (val === null) return;
+    // (the last distance counts, from the last node named)
     const m = /^(?:(.*?)\s+)?of\s+(.+)$/s.exec(val);
-    if (m) { st.placeOf = { name: nodeName(m[2]), dir, dist: m[1] || null }; return; }
+    if (m) st.placeOf = { name: nodeName(m[2]), dir };
+    if (m || this.positioning) { const d = m ? m[1] : val; st.placeShift = away(d ? lengths(d) : st.ndist, dir, st, d); return; }
+    // (without the positioning library above=1cm is only a shift, a scope's or a path's too, and a number is pt)
     const d = evalMath(val).v, [ux, uy] = PLACES[dir];
-    st.placeShift = [ux * d, uy * d];
+    st.m = mul(st.m, [1, 0, 0, 1, ux * d, uy * d]);
   }
 
   // ---- one path into SVG, its points mapped to the canvas
@@ -1210,8 +1223,8 @@ class Picture {
   tipOf(name, st) {
     if (!name) return [];
     // (st.defaultName: the >= option's tip, unset for TikZ's own default, arrows.meta's > when that library is loaded, as
-    //  it is taken to be unless opts.meta is false; so for |)
-    const def = st.defaultName, m = /^(r?)([<>]+)$/.exec(name), meta = this.opts.meta !== false;
+    //  the document or a package may; so for |)
+    const def = st.defaultName, m = /^(r?)([<>]+)$/.exec(name), meta = this.meta;
     if (!m) return [TIPS[name], !LEGACY_TIPS.has(name) && (meta || name !== "|"), 1];
     const [tip, wide, n] = !def || def === ">" || def === "<" ? ["to", meta, 1] : this.tipOf(def, { ...st, defaultName: null });
     return [tip, wide, m[2].length > 1 ? m[2].length : n, !!m[1] && tip !== "bar"];
@@ -1326,6 +1339,14 @@ const SHAPES = new Set(["rectangle", "circle", "ellipse", "coordinate"]);
 const PLACES = { above: [0, 1], below: [0, -1], left: [-1, 0], right: [1, 0], "above left": [-1, 1], "above right": [1, 1], "below left": [-1, -1], "below right": [1, -1] };
 const OPPOSITE = { above: "south", below: "north", left: "east", right: "west", "above left": "south east", "above right": "south west", "below left": "north east", "below right": "north west" };
 const AWAY = { above: "north", below: "south", left: "west", right: "east", "above left": "north west", "above right": "north east", "below left": "south west", "below right": "south east" };
+// distances: "1cm", or "1cm and 2cm", the vertical one first
+const lengths = (text) => text.split(/\s+and\s+/).map(evalMath);
+// how far that is towards dir, [x, y] (positioning): a number in the x and y vectors' lengths, and one distance alone, not a
+// node distance, measured along a diagonal
+function away(d, dir, st, own) {
+  const [x, y] = PLACES[dir], [v, h = v] = d, k = own && x && y && !d[1] ? Math.SQRT1_2 : 1;
+  return [x * k * h.v * (h.units ? 1 : st.x[0]), y * k * v.v * (v.units ? 1 : st.y[1])];
+}
 const POSITIONS = { midway: 0.5, "near start": 0.25, "near end": 0.75, "very near start": 0.125, "very near end": 0.875, "at start": 0, "at end": 1 };
 const COMPASS = { center: [0, 0], north: [0, 1], south: [0, -1], east: [1, 0], west: [-1, 0], "north east": [1, 1], "north west": [-1, 1], "south east": [1, -1], "south west": [-1, -1] };
 const FONT_SIZES = { tiny: 0.5, scriptsize: 0.7, footnotesize: 0.8, small: 0.9, normalsize: 1, large: 1.2, Large: 1.44, LARGE: 1.728, huge: 2.074, Huge: 2.488 };

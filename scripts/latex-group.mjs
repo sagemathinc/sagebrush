@@ -221,7 +221,9 @@ export const LATEX_LAZY_CAPS = {
   //  measured + 64)
   //  60,533 / 23,217: Dec 23, coordinates' labels, every label, labels' own anchors, tips turned round and tripled (60,469 / 23,153
   //  measured + 64)
-  FIGURES: { label: "the LaTeX figures chunk", raw: 60533, gzip: 23217 },
+  //  61,424 / 23,781: Dec 23, nodes' shifts and distances in their scale and unit, which libraries and packages change tips and
+  //  distances (61,360 / 23,717 measured + 64)
+  FIGURES: { label: "the LaTeX figures chunk", raw: 61424, gzip: 23781 },
   // (geometry's options read into the document's page: engine/geometry.mjs, the worker's, fetched when a document loads
   //  geometry (#19956, moved out of the main group). 4,562 / 2,019: Dec 20 2026,
   //  4,498 raw (bun 1.4.5 build) / 1,955 gzip (Node v26 zlib, level 9) measured + 64)

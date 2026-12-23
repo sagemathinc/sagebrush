@@ -1145,6 +1145,66 @@ section("plot", () => {
     ["tripled-bar-0.4", String.raw`\draw[line width=0.4pt,>=|,->>>] (0,0)--(8pt,1pt);`, [-0.2, -1.43, 8.29, 3.28]],
     ["reversed-bar-1.6", String.raw`\draw[line width=1.6pt,>=|,>-<<] (0,0)--(30:3);`, [-2.35, -4.07, 76.27, 46.75]],
     ["tripled-bar-1.6", String.raw`\draw[line width=1.6pt,>=|,->>>] (0,0)--(8pt,1pt);`, [-0.8, -4.26, 8.8, 5.66]],
+    // (a node's shifts and distances with its scale and its scope's, distances without a unit, a label's box and side)
+    ["shift-scaled-picture", String.raw`[scale=.8,every node/.style={scale=.8}]\node[draw](a){A};\node[draw,yshift=-1cm]at(0,-1){B};`, [-5.87, -51.12, 5.87, 5.6]],
+    ["shift-transform-shape", String.raw`\begin{scope}[transform shape,scale=2]\node[draw,xshift=1cm]{A};\end{scope}`, [42.54, -13.7, 71.27, 13.7]],
+    ["shift-scaled", String.raw`\node[draw,scale=.8,yshift=1cm]{A};\draw(0,0)--(1,0);`, [-5.87, -0.2, 28.65, 28.36]],
+    ["shift-scaled-twice", String.raw`\node[draw,scale=2,shift={(1,0)},shift={(1cm,0)}]{A};`, [99.45, -13.7, 128.18, 13.7]],
+    ["shift-every-node-then-scale", String.raw`[every node/.style={xshift=1cm,scale=2}]\node[draw]{A};`, [14.09, -13.7, 42.82, 13.7]],
+    ["shift-scaled-at", String.raw`\node[draw,scale=2,xshift=1cm]at(1,1){A};`, [70.99, 14.75, 99.72, 42.15]],
+    ["shift-scaled-turned", String.raw`[rotate=90]\node[draw,scale=2,xshift=1cm]at(1,0){A};`, [42.54, 14.75, 71.27, 42.15]],
+    ["shift-then-scale", String.raw`\node[draw,shift={(1,0)},scale=2]at(1,0){A};`, [42.54, -13.7, 71.27, 13.7]],
+    ["shift-label-transform-shape", String.raw`[scale=2,transform shape]\node[draw,label={[yshift=.5cm]above:L}]{A};`, [-14.37, -13.7, 14.37, 69.75]],
+    ["shift-label-scaled", String.raw`\node[draw,label={[xshift=2pt,scale=2,yshift=2pt]30:R}]{A};`, [-7.28, -6.95, 37.74, 35.6]],
+    ["shift-every-label-scaled", String.raw`[every label/.style={scale=2}]\node[label={[yshift=1cm]above:L}]{A};`, [-12.92, -6.75, 12.92, 91.25]],
+    ["shift-transform-shape-vector", String.raw`[scale=2,transform shape]\node[draw,shift={(1,1)}]{A};`, [42.54, 43.21, 71.27, 70.6]],
+    ["every-node-draw-label", String.raw`[every node/.style={draw,fill=red}]\node[label=above:L]{A};`, [-7.28, -6.95, 7.28, 20.65]],
+    ["every-node-fill-every-label-fill", String.raw`[every node/.style={fill=red},every label/.append style={fill}]\node[label=above:L]{A};`, [-7.08, -6.75, 7.08, 20.65]],
+    ["every-node-draw-label-draw", String.raw`[every node/.style={draw}]\node[label={[draw]above:L}]{A};`, [-7.28, -6.95, 7.28, 20.85]],
+    ["every-node-draw-coordinate", String.raw`[every node/.style={draw}]\coordinate[label=above:L];`, [-6.46, 0.2, 6.46, 13.7]],
+    ["every-node-draw-path", String.raw`[every node/.style={draw}]\draw(0,0)--(1,0)node[label=above:L]{A};`, [-0.2, -6.95, 35.74, 20.65]],
+    ["angle-88", String.raw`\node[draw,label=-88:L]{A};`, [-7.28, -20.65, 7.28, 6.95]],
+    ["angle-87.9", String.raw`\node[draw,label=-87.9:L]{A};`, [-7.28, -20.65, 13.48, 6.95]],
+    ["angle--93", String.raw`\node[draw,label=-93:L]{A};`, [-13.48, -20.65, 7.28, 6.95]],
+    ["angle--178", String.raw`\node[draw,label=-178:L]{A};`, [-20.4, -7, 7.28, 6.95]],
+    ["angle-2.99", String.raw`\node[draw,label=2.99:L]{A};`, [-7.28, -6.95, 20.4, 7]],
+    ["angle-87.99", String.raw`\node[draw,label=87.99:L]{A};`, [-7.28, -6.95, 13.48, 20.65]],
+    ["angle-452.9", String.raw`\node[draw,label=452.9:L]{A};`, [-7.28, -6.95, 7.28, 20.65]],
+    ["angle-453", String.raw`\node[draw,label=453:L]{A};`, [-13.48, -6.95, 7.28, 20.65]],
+    ["distance-right-2", String.raw`\node[draw](a){A};\node[draw,right=2 of a]{B};`, [-7.28, -6.95, 78.34, 6.95]],
+    ["distance-below-1.5", String.raw`\node[draw](a){A};\node[draw,below=1.5 of a]{B};`, [-7.28, -63.53, 7.28, 6.95]],
+    ["distance-node-2", String.raw`[node distance=2]\node[draw](a){A};\node[draw,below=of a]{B};`, [-7.28, -77.75, 7.28, 6.95]],
+    ["distance-above-1", String.raw`\draw(0,0)--(1,0)node[draw,above=1]{A};`, [-0.2, -0.2, 35.74, 42.35]],
+    ["distance-y-down", String.raw`[y=-1cm]\node[draw](a){A};\node[draw,below=1 of a]{B};`, [-7.28, -6.95, 7.28, 21.5]],
+    ["distance-y-down-alone", String.raw`[y=-1cm]\node[draw,above=1]{B};`, [-7.07, -28.45, 7.07, -14.55]],
+    ["distance-x-vector", String.raw`[x={(1cm,1cm)}]\node[draw](a){A};\node[draw,right=1 of a]{B};`, [-7.28, -6.95, 49.89, 6.95]],
+    ["distance-x-diagonal", String.raw`[x=2cm]\node[draw](a){A};\node[draw,above right=1 of a]{B};`, [-7.28, -6.95, 61.67, 40.97]],
+    ["distance-and-diagonal", String.raw`[x=2cm]\node[draw](a){A};\node[draw,above right=1 and 1 of a]{B};`, [-7.28, -6.95, 78.34, 49.3]],
+    ["distance-and", String.raw`\node[draw](a){A};\node[draw,right=1cm and 2cm of a]{B};`, [-7.28, -6.95, 78.34, 6.95]],
+    ["distance-and-mixed", String.raw`\node[draw](a){A};\node[draw,right=1 and 2cm of a]{B};`, [-7.28, -6.95, 78.34, 6.95]],
+    ["distance-diagonal-alone", String.raw`\node[draw,above left=1 and 2]{B};`, [-71.05, 28.45, -56.91, 42.35]],
+    ["distance-diagonal", String.raw`\draw(0,0)--(1,0)node[draw,above right=1cm]{A};`, [-0.2, -0.2, 63.14, 34.02]],
+    ["distance-sum", String.raw`\node[draw](a){A};\node[draw,right=1+1 of a]{B};`, [-7.28, -6.95, 78.34, 6.95]],
+    ["distance-label", String.raw`\node[draw,label={[above=1]right:R}]{A};`, [-7.28, -6.95, 14.3, 42.15]],
+    ["distance-old-of-2", String.raw`\node[draw](a){A};\begin{scope}[node distance=2]\path[right of=a](0,0)node[draw]{B};\end{scope}`, [-7.28, -6.95, 9.07, 6.95]],
+    ["distance-node-after", String.raw`\node[draw](a){A};\node[draw,right=of a,node distance=2cm]{B};`, [-7.28, -6.95, 49.89, 6.95]],
+    ["label-angle-40.7", String.raw`\node[draw,label={[draw,anchor=center]40.7:L}]{A};`, [-7.28, -6.95, 13.94, 13.06]],
+    ["old-of-two-distances", String.raw`[scale=2,transform shape,node distance=1cm and 2cm]\node[draw](a){A};\node[draw,right of=a]{B};`, [-14.37, -13.7, 70.85, 13.7]],
+    ["old-of-scaled-transform-shape", String.raw`[scale=2,transform shape]\node[draw](a){A};\node[draw,scale=2,right of=a]{B};`, [-14.37, -27.2, 141.51, 27.2]],
+    ["of-transform-shape", String.raw`[scale=2,transform shape]\node[draw](a){A};\node[draw,right=1cm of a]{B};`, [-14.37, -13.7, 99.57, 13.7]],
+    ["above-transform-shape", String.raw`[scale=2,transform shape]\node[draw,above=1]{A};`, [-14.37, 57.11, 14.37, 84.5]],
+    ["above-scaled-transform-shape", String.raw`[scale=2,transform shape]\node[draw,scale=2,above=1]{A};`, [-28.53, 57.51, 28.53, 111.9]],
+    ["of-shift-transform-shape", String.raw`[transform shape,scale=2]\node[draw](a){A};\node[draw,xshift=1cm,right=of a]{B};`, [-14.37, -13.7, 156.48, 13.7]],
+    ["of-shift-scaled", String.raw`\node[draw](a){A};\node[draw,scale=2,xshift=1cm,right=of a]{B};`, [-7.28, -13.7, 120.74, 13.7]],
+    ["of-shift-then-scale", String.raw`\node[draw](a){A};\node[draw,xshift=1cm,scale=2,right=of a]{B};`, [-7.28, -13.7, 92.29, 13.7]],
+    ["old-of-shift-then-scale", String.raw`\node[draw](a){A};\node[draw,xshift=1cm,scale=2,right of=a]{B};`, [-7.28, -13.7, 99.31, 13.7]],
+    ["of-then-above", String.raw`\node[draw](a){A};\node[draw,right=of a,above]{B};`, [-7.28, -6.95, 42.81, 13.9]],
+    ["old-of-then-above-distance", String.raw`\node[draw](a){A};\node[draw,right of=a,above=1cm]{B};`, [-7.28, -6.95, 35.53, 42.35]],
+    ["above-distance-then-old-of", String.raw`\node[draw](a){A};\node[draw,above=1cm,right of=a]{B};`, [-7.28, -6.95, 35.53, 35.4]],
+    ["above-distance-then-left", String.raw`\node[draw,above=1cm,left]{A};`, [-14.57, 21.5, 0, 35.4]],
+    ["of-then-above-distance", String.raw`\node[draw](a){A};\node[draw,right=1cm of a,above=1cm]{B};`, [-7.28, -6.95, 14.36, 42.35]],
+    ["of-then-old-of", String.raw`\node[draw](a){A};\node[draw,right=1cm of a,right of=a]{B};`, [-7.28, -6.95, 63.98, 6.95]],
+    ["old-of-then-of", String.raw`\node[draw](a){A};\node[draw,right of=a,right=of a]{B};`, [-7.28, -6.95, 78.34, 6.95]],
   ]) { let got; try { got = boxOf(draw(b)); } catch (e) { got = e.why; } check("box-" + n, Array.isArray(got) && same(got, want), got); }
   // (without arrows.meta the default tip and | add nothing to the box, and ->>'s heads are 1.82 pt apart: the document says)
   {
@@ -1155,6 +1215,31 @@ section("plot", () => {
       ["bar", String.raw`\draw[|->] (0,0)--(1,0);`, [-0.2, -0.2, 28.65, 0.2]],
       ["thick", String.raw`\draw[line width=1.6pt,<->] (0,0)--(1,0);`, [-0.8, -0.8, 29.25, 0.8]],
     ]) { const got = boxOf(doc(String.raw`\usetikzlibrary{calc,positioning}`, b)); check("no-arrows-meta-" + n, same(got, want), got); }
+    // (above=1cm and the like without the positioning library: a shift, a number in it pt)
+    for (const [n, b, want] of [
+      ["above-1", String.raw`\draw(0,0)--(1,0)node[draw,above=1]{A};`, [-0.2, -0.2, 35.74, 14.9]],
+      ["above-right-1cm", String.raw`\draw(0,0)--(1,0)node[draw,above right=1cm]{A};`, [-0.2, -0.2, 71.47, 42.35]],
+      ["scope", String.raw`\begin{scope}[above=1cm]\node[draw]{A};\draw(0,0)--(1,0);\end{scope}`, [-7.28, 28.25, 28.65, 42.35]],
+      ["scope-1", String.raw`\begin{scope}[above=1]\node[draw]{A};\draw(0,0)--(1,0);\end{scope}`, [-7.28, 0.8, 28.65, 14.9]],
+      ["scope-scaled", String.raw`\begin{scope}[scale=2,above=1cm]\node[draw]{A};\draw(0,0)--(1,0);\end{scope}`, [-7.28, 56.71, 57.11, 70.8]],
+      ["path", String.raw`\draw[above=1cm](0,0)--(1,0)node[draw]{A};`, [-0.2, 28.25, 35.74, 42.35]],
+      ["twice", String.raw`\node[draw,above=1cm,above=1cm]{A};`, [-7.28, 56.91, 7.28, 70.8]],
+      ["above-then-right", String.raw`\node[draw,above=1cm,right=1cm]{A};`, [28.45, 21.5, 43.02, 35.4]],
+      ["transform-shape", String.raw`[scale=2,transform shape]\node[draw,scale=2,above=1]{A};`, [-28.53, 4.6, 28.53, 59]],
+      ["label", String.raw`\node[draw,label={[above=1]right:R}]{A};`, [-7.28, -6.95, 14.3, 14.7]],
+      ["label-scaled", String.raw`\node[draw,label={[scale=2,above=1cm]right:R}]{A};`, [-7.28, -6.95, 21.31, 84.3]],
+      ["x-vector", String.raw`[x={(1cm,1cm)}]\node[draw,right=1]{B};`, [1, -6.95, 15.15, 6.95]],
+    ]) { const got = boxOf(doc(String.raw`\usetikzlibrary{calc}`, b)); check("no-positioning-" + n, same(got, want), got); }
+    // (what loads arrows.meta, "m", and positioning, "p": its box's bottom and top)
+    for (const [l, want] of [
+      ["", ""], ["\\usetikzlibrary" + "[arrows.meta]", "m"], ["\\usepgflibrary" + "{arrows.meta}", "m"], ["\\usepgflibrary" + "[arrows.meta]", "m"], ["\\usetikzlibrary" + "[calc,\n positioning]", "p"],
+      ...Object.entries({ calc: "", arrows: "", quotes: "", "ext.arrows": "m", cd: "m", nef: "m", quantikz: "mp", quantikz2: "mp", "zx-calculus": "mp", chains: "p", "calc,cd, positioning": "mp" }).map(([k, w]) => ["\\usetikzlibrary" + "{" + k + "}", w]),
+      ...Object.entries({ pgfplots: "", forest: "", "tikz-cd": "m", circuitikz: "m", quantikz: "mp", yquant: "m", "tikz-feynman": "mp", "zx-calculus": "mp", "tkz-euclide": "mp", "tkz-base": "mp", "tkz-fct": "mp", chemfig: "m", "tikz-network": "mp",
+        "dynkin-diagrams": "m", witharrows: "m", causets: "m", kinematikz: "mp", "tikz-trackschematic": "m", "tikz-imagelabels": "mp", pgfgantt: "p", "tikz-dependency": "p" }).map(([k, w]) => ["\\usepackage" + "{" + k + "}", w]),
+    ]) {
+      const bx = boxOf(doc(l, String.raw`\coordinate[above=1](a);\draw[->] (0,0)--(1,0);\draw (0,0)--(a);`)), got = (bx[1] < -1 ? "m" : "") + (bx[3] > 20 ? "p" : "");
+      check("loads-" + (l.replace(/\s+/g, " ") || "nothing"), got === want, bx);
+    }
     const gaps = ["", String.raw`\usetikzlibrary{calc, arrows.meta}`, String.raw`\usetikzlibrary{cd}`, String.raw`\usepackage{tikz-cd}`].map((l) => gap(doc(l, two)));
     check("arrows-meta-of-the-document", gaps.join() === "1.82,2.48,2.48,2.48", gaps);
   }
