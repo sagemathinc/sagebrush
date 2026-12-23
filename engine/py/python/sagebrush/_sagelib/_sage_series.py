@@ -2739,12 +2739,22 @@ class Series:
         """
         S = _point_base(x)
         T = False if S is None else _point_ring(self._R._base, S)
-        if type(x).__name__ == "FractionFieldElement" and _poly_elt(x.numerator()) and _point_ring(
-                self._R._base, x.numerator().parent().base_ring()) is None:
-            T = None
-        if T is None and self._prec is not None and (x._prec is None and not x._c if isinstance(x, Series) else _is_zero(x)):
-            # (an exact 0 of any ring is the point 0 of a truncated series, as in Sage)
-            return self._at(self._zero_coef(), self._R._base)
+        rational = type(x).__name__ == "FractionFieldElement"
+        if rational and _poly_elt(x.numerator()):
+            P = x.numerator().parent()
+            Q = _point_ring(self._R._base, P.base_ring())
+            if Q is None and (self._prec is not None or self._R._base is not _sa().QQ):
+                T = None
+            elif Q not in (None, False, _sa().QQ) and Q is not P.base_ring():
+                P = P.change_ring(Q)
+                x = P(x.numerator()) / P(x.denominator())
+        if self._prec is not None:
+            if (T is None or not self._R._laurent) and (
+                    x._prec is None and not x._c if isinstance(x, Series) else
+                    (S is not None or rational) and _is_zero(x)):
+                # (an exact 0 of any ring is the point 0 of a truncated series, whose value is its
+                # constant term, for a power series unreduced: (8 + r + O(r^3))(GF(7)(0)) is 8, as in Sage)
+                return self._at(self._zero_coef(), self._R._base)
         if T is None:
             raise (TypeError if self._prec is None else ValueError)("Cannot substitute this value: %r is not over %r" % (x, self._R._base))
         if T is not False:
