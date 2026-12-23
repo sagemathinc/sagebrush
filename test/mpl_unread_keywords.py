@@ -100,7 +100,7 @@ NOT_IN_REFERENCE = {
 
 # Classes that draw and aren't Matplotlib's: no program calls them.
 CLASS_KEYS = ("projection", "polar")  # (they choose another class of Axes: a keyword read there alone isn't read here)
-DRAWERS = frozenset("Scene TablePrim ExtendTips".split())
+DRAWERS = frozenset("Scene TablePrim ExtendTips Drawn figure_title".split())
 
 
 class Raised(Exception):

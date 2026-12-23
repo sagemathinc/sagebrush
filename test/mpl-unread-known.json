@@ -22,8 +22,6 @@
 "Axes.set_adjustable": "share",
 "Axes.set_aspect": "anchor share zz_bogus",
 "Axes.set_position": "which",
-"Axes.set_title": "agg_filter alpha antialiased backgroundcolor bbox c clip_box clip_on clip_path color family fontfamily fontfeatures fontname fontstretch fontstyle fontvariant in_layout language linespacing ma math_fontfamily multialignment name parse_math path_effects position rotation rotation_mode sketch_params snap stretch style text transform transform_rotates_text usetex variant visible wrap zorder zz_bogus",
-"Axes.set_xlabel": "labelpad",
 "Axes.set_xscale": "nonpositive value zz_bogus",
 "Axes.set_xticklabels": "agg_filter alpha antialiased backgroundcolor bbox c clip_box clip_on clip_path color family fontfamily fontfeatures fontname fontsize fontstretch fontstyle fontvariant ha horizontalalignment in_layout label language linespacing ma math_fontfamily multialignment name parse_math path_effects position rotation_mode size sketch_params snap stretch style text transform transform_rotates_text usetex va variant verticalalignment visible wrap x y zorder zz_bogus",
 "Axes.set_xticks": "agg_filter alpha antialiased backgroundcolor bbox c clip_box clip_on clip_path color family fontfamily fontfeatures fontname fontsize fontstretch fontstyle fontvariant ha horizontalalignment in_layout label language linespacing ma math_fontfamily multialignment name parse_math path_effects position rotation_mode size sketch_params snap stretch style text transform transform_rotates_text usetex va variant verticalalignment visible wrap x y zorder zz_bogus",
