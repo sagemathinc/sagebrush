@@ -596,7 +596,7 @@ class _AlgebraicField(_ParentMethods):
         """
         if self._real and type(x) is AlgebraicReal:
             return x  # (an element of AA itself, not a copy, as QQbar's)
-        if type(x).__name__ in ("NumberFieldElement", "_RelativeElement") and x._is_rational():
+        if type(x).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement") and x._is_rational():
             # (a rational element converts from any field; it coerces from one with an embedding)
             x = _F(x._rational_())
         a = _convert(x)
@@ -692,14 +692,14 @@ class _AlgebraicField(_ParentMethods):
             sage: AA(1) == NumberField(x^2-2, 'a')(1), AA(0) == I-I
             (False, False)
         """
-        from _sage_nf import NumberField_absolute
+        from _sage_nf import NumberField_absolute, _symbolic_embedding
         if isinstance(S, NumberField_absolute):
             emb, n = getattr(S, "_emb", None), getattr(S, "_cyclotomic_order", None)
             if n is not None:
                 return self is QQbar
-            if emb is None or getattr(S, "_symbolic_embedding", False):
+            if emb is None or _symbolic_embedding(S):
                 return False
-            return self is QQbar or not getattr(S, "_complex_embedding", "I" in str(emb))
+            return self is QQbar or S._real_embedding()
         return _ParentMethods.has_coerce_map_from(self, S)
 
     def base_ring(self):
@@ -2197,21 +2197,15 @@ def _from_nf_element(x):
     K = x.parent()
     if x._is_rational():
         return AlgebraicNumber(None, [x._c[0]], None)
-    if getattr(K, "_symbolic_embedding", False):
+    if _sage_nf._symbolic_embedding(K):
         raise AttributeError("symbolic embedding has no algebraic conversion")
     n = _sage_nf._cyclo_order(K)
-    if n is None and hasattr(K, "_embedded_gen"):
-        _check_degree(K.degree(), "an algebraic number")
-        # x._c is in powers of the integral model's root d * gen().
-        root = K._embedded_gen * K._d
-        value = QQbar(0)
-        for c in reversed(x._c):
-            value = value * root + c
-        return value
     if not _sage_nf._nf_embedded(K):
         raise ValueError("need a real or complex embedding to convert a non rational element of a number field into an algebraic number")
-    if n is None or K._n == 2:
+    if K._n == 2:
         return _from_expr(_sa().SR(x))
+    if n is None:
+        return _embed_nf(K._to_user(x._c), K._chosen_root())
     z = _root_of_unity(n)
     r = AlgebraicNumber(None, [0], None)
     for c in reversed(x._c):
