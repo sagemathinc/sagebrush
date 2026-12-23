@@ -6169,6 +6169,11 @@ def N(x, prec=None, digits=None):
     if isinstance(x, _Enclosure):
         return x.n(prec)
     if isinstance(x, _EnclosureAtom):
+        form = x._approximation()
+        if isinstance(form, str):
+            return x._kept()
+        if form is not None:
+            return N(form, prec)
         v = _enclosed(x)
         if v is not x:
             return _approximate(v, prec)
