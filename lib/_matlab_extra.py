@@ -163,22 +163,41 @@ def fwrite_(nargout, fid, A, precision=None, skip=None, machinefmt=None):
     code, nbytes, cls, _o = _precision(precision, l64=l64)
     gap = 0 if skip is None or _numel(skip) == 0 else _int_arg(skip)
     if type(A) is Char or type(A) is Str:
-        vals = [float(b) for b in _text(A).encode("utf-8")] if type(A) is Str else [float(ord(c)) for c in "".join(_text(A))]
-        if type(A) is Char:
-            # (a char array's characters in column order: its storage's own order, as every array here is stored
-            # transposed)
-            vals = [float(v) for v in _farr(A).reshape(-1)]
+        # (a char array's characters in column order: its storage's own order, as every array here is stored
+        # transposed; a string's as the character vector's.  Each is a whole number, and a character past 65535 is two
+        # code units, as in MATLAB)
+        vals = []
+        for v in _farr(Char(A.s) if type(A) is Str else A).reshape(-1).tolist():
+            c = min(max(int(v), 0), 0x10FFFF) if v == v else 0
+            vals += [float(c)] if c < 0x10000 else [float(0xD800 + (c - 0x10000 >> 10)), float(0xDC00 + (c - 0x10000 & 0x3FF))]
     else:
         # (column order: the storage's own order (the transpose of MATLAB's), as fread reads it back)
         vals = [float(v) for v in _farr(A, "fwrite").reshape(-1)]
     raw = h.fh.raw
+    if cls == "char":
+        # (characters, in the encoding fopen was given: their number of bytes depends on it, as fread's char does)
+        if any(not 0 <= v <= 65535 or v != int(v) for v in vals):
+            # (before anything is written)
+            raise _err("fwrite: the precision 'char' takes text or whole numbers from 0 to 65535 in Sagebrush.")
+        i = 0
+        while i < len(vals):
+            c = chr(int(vals[i]))
+            i += 1
+            if "\ud800" <= c <= "\udbff" and i < len(vals) and 0xDC00 <= vals[i] <= 0xDFFF:
+                # (a character of two code units)
+                c = chr(0x10000 + ((ord(c) - 0xD800) << 10) + int(vals[i]) - 0xDC00)
+                i += 1
+            if gap:
+                raw.seek(gap, 1)
+            h.fh.write(c)
+        return float(len(vals)) if nargout >= 1 else NOVAL
     for v in vals:
         if code in "fd":
             b = struct.pack((">" if big else "<") + code, v)
         else:
             lo, hi = {"B": (0, 255), "b": (-128, 127), "H": (0, 65535), "h": (-32768, 32767), "I": (0, 4294967295),
                       "i": (-2147483648, 2147483647), "Q": (0, 2 ** 64 - 1), "q": (-2 ** 63, 2 ** 63 - 1)}[code]
-            n = 0 if v != v else int(min(max(_math.floor(v + 0.5) if v >= 0 else -_math.floor(-v + 0.5), lo), hi)) if abs(v) != _math.inf else (hi if v > 0 else lo)
+            n = 0 if v != v else min(max(_math.trunc(v) + _math.trunc(2 * (v - _math.trunc(v))), lo), hi) if abs(v) != _math.inf else (hi if v > 0 else lo)
             b = struct.pack((">" if big else "<") + code, n)
         if gap:
             raw.seek(gap, 1)
@@ -538,6 +557,13 @@ def compose_(fmt, *arrays):
     order), once per output column: a row with more values than conversions adds output columns, and conversions
     left without a value stay as written; compose(txt) translates the escapes. A string array for a string
     formatSpec, a cell array of character vectors otherwise (MATLAB's compose page)"""
+    if not arrays and type(fmt) in (_m.StrArr, _m.Cell):
+        # (text of any size: each element's escapes)
+        if type(fmt) is _m.StrArr:
+            return _m._strarr([None if t is None else compose_(_m.Str(t)).s for t in fmt.a], fmt.shape)
+        if not all(type(e) is _m.Char for e in fmt.a):
+            raise _err("compose: a cell array must hold character vectors.")
+        return _m.Cell([compose_(e).a[0] for e in fmt.a], fmt.shape)
     if not _istext(fmt):
         raise _err("compose: the format must be text.")
     as_string = type(fmt) in (_m.Str, _m.StrArr)
@@ -558,7 +584,8 @@ def compose_(fmt, *arrays):
         return "".join(out)
 
     if not arrays:
-        texts, shape = [render([])], (1, 1)
+        # (text with conversions: they, %% and \\\\ stay as written)
+        texts, shape = [_m._escapes(_text(fmt), "\\") if specs else render([])], (1, 1)
     elif all(_m._dims(a)[1] == 0 for a in arrays) if all(len(_m._dims(a)) == 2 for a in arrays) else False:
         # (data with no columns: the result is as large as it, empty, as compose('%d', []) is 0-by-0)
         texts, shape = [], tuple(_m._dims(arrays[0]))

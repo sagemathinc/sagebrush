@@ -75,6 +75,11 @@ ok(turnMarkdown(thread, { ...turn, parts: [], error: { code: "claude_login_expir
   ok(!/before the clear|old answer|Context cleared/.test(h), "handoff: nothing from before the last Clear, and not the Clear's own line", h);
   ok(!/a private note/.test(h) && !/still queued/.test(h), "handoff: no notes (never sent) and no message still queued", h);
   ok(/after the clear[\s\S]*\*\*Claude:\*\*\n\nbefore\n\n\*\*You \(steering\):\*\*\n\nthe steer\n\nafter\n?$/.test(h) && (h.match(/the steer/g) ?? []).length === 1, "handoff: the conversation since, the steer once, inside its turn, between the text before and after it", h);
+  // (Stop and clear with messages queued: the one answered since the Clear stands above it, its turn below)
+  const u = (id, text) => ({ kind: "user", id, text, mode: "sent" }), clear = { kind: "user", id: "c", text: "Context cleared", mode: "note", marker: "context-cleared" };
+  const split = [u("u1", "the references"), u("u2", "a title"), { ...say("a", "looking"), answers: "u1" }, clear, { ...say("b", "A Title"), answers: "u2" }];
+  const hs = handoffMarkdown({ ...th, entries: split }, { agent: "Claude" });
+  ok(/a title\n\n\*\*Claude:\*\*\n\nA Title\n$/.test(hs) && !/the references|looking/.test(hs), "handoff: a message queued before the Clear and answered after it, with its answer", hs);
 }
 
 console.log(failures ? `FAIL: ${failures}` : "all passed");

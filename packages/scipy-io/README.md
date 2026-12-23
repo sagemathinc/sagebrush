@@ -7,7 +7,9 @@ use the same filesystem as NumPy. Binary streams work in memory too.
   adds zlib compression, object arrays as cells, and dictionaries as
   structs. Default struct loading preserves dictionary field access (a
   list of dictionaries for multiple records). Use `struct_as_record=False` for attribute access
-  or `simplify_cells=True` for dictionaries. Record dtypes, sparse data and
+  or `simplify_cells=True` for dictionaries. With `mat_dtype=True` or
+  `matlab_compatible=True` complex arrays stay complex, where SciPy 1.18.1
+  drops the imaginary parts of a Level 5 array (scipy#17641). Record dtypes, sparse data and
   HDF5 files are unavailable.
 * `wavfile.read` and `wavfile.write` handle PCM and IEEE floating point.
   As in SciPy, 24-bit PCM reads as left-justified int32. Writing int32

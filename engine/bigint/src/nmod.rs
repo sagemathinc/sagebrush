@@ -187,6 +187,17 @@ pub fn shoup(w: u64, n: u64) -> u64 {
 /// [0, 2n) (n < 2^63).
 #[inline(always)]
 pub fn mul_shoup_lazy(a: u64, w: u64, wp: u64, n: u64) -> u64 {
+    // On wasm the u128 product calls a software multiplier. Sum
+    // the four half-word products directly, carrying after each
+    // cross term (each sum is at most (2^32-1)^2 + 2^32-1).
+    #[cfg(target_arch = "wasm32")]
+    let q = {
+        let (al, ah) = (a as u32 as u64, a >> 32);
+        let (bl, bh) = (wp as u32 as u64, wp >> 32);
+        let c = ah * bl + ((al * bl) >> 32);
+        ah * bh + (c >> 32) + ((al * bh + c as u32 as u64) >> 32)
+    };
+    #[cfg(not(target_arch = "wasm32"))]
     let q = ((a as u128 * wp as u128) >> 64) as u64;
     a.wrapping_mul(w).wrapping_sub(q.wrapping_mul(n))
 }

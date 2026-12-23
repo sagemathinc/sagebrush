@@ -10,34 +10,80 @@
 // A reader opens the file first, so it reads one version whole.
 
 import { open, mkdir, rename, rm, readdir, unlink, type FileHandle } from "node:fs/promises";
+import { existsSync, mkdirSync, readdirSync, renameSync, rmdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createHash, randomBytes } from "node:crypto";
 import { BadBody, pageKeys, resolveRange, type Backend, type GetResult, type ListOpts, type ListResult, type ObjMeta, type PutOpts, type PutResult, type RangeReq } from "./backend.ts";
 
 const HDR = 256;
 
-function encSeg(s: string): string {
+function encode(s: string, fold: boolean): string {
   let o = "";
   for (const b of new TextEncoder().encode(s)) {
     const c = String.fromCharCode(b);
-    o += /[A-Za-z0-9_-]/.test(c) || (c === "." && o.length > 0) ? c : "%" + b.toString(16).toUpperCase().padStart(2, "0");
+    // (upper-case letters escaped too: on a case-insensitive filesystem, "C" and "c" must still be two keys)
+    o += /[a-z0-9_-]/.test(c) || (!fold && /[A-Z]/.test(c)) || (c === "." && o.length > 0) ? c : "%" + b.toString(16).toUpperCase().padStart(2, "0");
   }
   return o;
 }
 const decSeg = (s: string) => decodeURIComponent(s);
 
+// A folding filesystem also needs the pre-upgrade names converted before
+// accepting requests. Only rename canonical object paths. Re-running after
+// interruption is safe. A first pass (`check`) stops startup before anything is
+// renamed if a destination exists or its name would be too long.
+export function upgradeNames(dir: string, check: boolean) {
+  for (const ent of readdirSync(dir, { withFileTypes: true })) {
+    const suffix = ent.isDirectory() ? "" : "~";
+    if (!ent.isDirectory() && !(ent.isFile() && ent.name.endsWith("~"))) continue;
+    const path = join(dir, ent.name);
+    const raw = ent.name.slice(0, ent.name.length - suffix.length);
+    const key = decSeg(raw);
+    if (encode(key, false) !== raw && encode(key, true) !== raw) throw new Error("unexpected disk key encoding");
+    if (ent.isDirectory()) upgradeNames(path, check);
+    const dest = join(dir, encode(key, true) + suffix);
+    if (dest === path) continue;
+    if (existsSync(dest)) throw new Error("ambiguous disk key upgrade");
+    if (encode(key, true).length + suffix.length > 255) throw new Error("a disk key is too long to upgrade");
+    if (!check) renameSync(path, dest);
+  }
+}
+
 export class DiskBackend implements Backend {
   private locks = new Map<string, Promise<void>>();
 
-  constructor(private root: string) {}
+  private encSeg: (s: string) => string;
+
+  constructor(private root: string) {
+    // Preserve the original layout and segment limits on case-sensitive disks.
+    // Test the data filesystem itself, independent of the server OS.
+    const dir = join(root, "buckets");
+    mkdirSync(dir, { recursive: true });
+    const id = randomBytes(12).toString("hex");
+    const probe = join(dir, ".case-" + id);
+    mkdirSync(probe);
+    try {
+      const fold = existsSync(join(dir, ".CASE-" + id));
+      const marker = join(dir, ".fold-v1");
+      if (fold && !existsSync(marker)) {
+        const buckets = readdirSync(dir, { withFileTypes: true }).filter((b) => b.isDirectory() && !b.name.startsWith("."));
+        for (const check of [true, false]) for (const b of buckets) upgradeNames(join(dir, b.name), check);
+        writeFileSync(marker, "", { flag: "wx" });
+      }
+      const escapeUpper = fold || existsSync(marker);
+      this.encSeg = (s) => encode(s, escapeUpper);
+    } finally {
+      rmdirSync(probe);
+    }
+  }
 
   private path(bucket: string, key: string): string {
     if (!/^[A-Za-z0-9._-]+$/.test(bucket) || bucket.startsWith(".")) throw new Error("bad bucket name");
     const segs = key.split("/");
     if (segs.some((s) => s === "" || s === "." || s === "..")) throw new Error("bad key");
     // (a file name is at most 255 bytes: a longer encoded segment is the request's error, not the store's)
-    if (segs.some((s, i) => encSeg(s).length + (i === segs.length - 1 ? 1 : 0) > 255)) throw new BadBody("KeyTooLongError", "a key segment is too long for this store");
-    return join(this.root, "buckets", bucket, ...segs.slice(0, -1).map(encSeg), encSeg(segs[segs.length - 1]) + "~");
+    if (segs.some((s, i) => this.encSeg(s).length + (i === segs.length - 1 ? 1 : 0) > 255)) throw new BadBody("KeyTooLongError", "a key segment is too long for this store");
+    return join(this.root, "buckets", bucket, ...segs.slice(0, -1).map(this.encSeg), this.encSeg(segs[segs.length - 1]) + "~");
   }
 
   private async withLock<T>(id: string, f: () => Promise<T>): Promise<T> {
@@ -185,7 +231,7 @@ export class DiskBackend implements Backend {
     const segs = o.prefix.split("/");
     const dirSegs = segs.slice(0, -1);
     if (dirSegs.some((s) => s === "" || s === "." || s === "..")) return { objects: [], prefixes: [], truncated: false };
-    const base = join(this.root, "buckets", bucket, ...dirSegs.map(encSeg));
+    const base = join(this.root, "buckets", bucket, ...dirSegs.map(this.encSeg));
     const keys: string[] = [];
     const walk = async (dir: string, keyPrefix: string) => {
       let ents;
