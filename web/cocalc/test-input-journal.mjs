@@ -517,6 +517,8 @@ await row("#16228 #14046 cells matched without ids; moved cells", async () => {
     [raw(["x"], ["y"], ["x"], ["z"]), raw(["y"], ["x"], ["z"], ["x"]), [1, 0]], // (moved, among others with its text)
     [raw(["x"], ["y"], ["x"], ["z"]), raw(["y", "a"], ["x", "b"], ["z", "c"], ["x", "d"]), [1, 0]],
     [raw(["x"], ["y"], ["z"]), raw(["z"], ["y"], ["x!"]), [2, 1]],
+    [raw(["d"], ["a long cell"]), raw(["a long cell!"]), [2, 2]], // (without ids: one deleted, the other edited)
+    [raw(["intro"], ["a long cell"]), raw(["new"], ["intro"], ["a long cell!"]), [2, 4]],
   ];
   for (const [from, to, want] of cases) {
     const t = await setup();
@@ -557,6 +559,58 @@ await row("an outside edit at both ends of what a lost write added: only it is c
   t.fake.touch(path, t.landed().replace("a" + LONG + "b", "A" + LONG + "B"));
   await t.advance(20000); await t.store.check();
   assert.deepEqual(outsides(t), [outside(1, 2)]);
+});
+for (const code of ["RATE_LIMITED", "PROJECT_MOVING", "DISK_FULL", "BAD_PATH"]) await row("a save answered with " + code + " never landed", async () => {
+  const t = await setup();
+  t.fake.fail(code, { times: 1, verbs: ["writeIfUnchanged"] });
+  t.store.markEdited(); t.store.save({ mode: "python", cells: [{ id: "c0", code: "abc" }, { id: "c1", code: "cd" }] }).catch(() => {}); await soon();
+  t.fake.touch(path, file("abcd", "cd")); await t.store.check();
+  assert.deepEqual(outsides(t), [outside(1, 2)]);
+});
+await row("a lost save that lands late, under a retry that is refused, is still this tab's", async () => {
+  const t = await setup(), files = t.fake.files, real = files.writeIfUnchanged;
+  let late = null, n = 0;
+  files.writeIfUnchanged = async (p, ...rest) => {
+    if (p !== path) return real.call(files, p, ...rest);
+    if (!n++) { late = () => real.call(files, p, ...rest); throw Object.assign(new Error("offline"), { code: "OFFLINE" }); }
+    if (n === 2) { await late(); t.fake.touch(path, new TextDecoder().decode(t.fake.disk.get(path).bytes).replace('"cd"', '"cXd"')); }
+    return real.call(files, p, ...rest);
+  };
+  t.store.markEdited(); t.store.save({ mode: "python", cells: [{ id: "c0", code: "ab" + LONG }, { id: "c1", code: "cd" }] }).catch(() => {});
+  await soon(); await t.advance(3000); await soon(); await t.store.check(); await t.store.check();
+  assert.deepEqual(outsides(t), [outside(1, 1)]);
+});
+for (const how of ["lands", "lands, its reply lost"]) await row("a save that " + how + " after the notebook was closed and opened again is this tab's", async () => {
+  const t = await setup(), files = t.fake.files, real = files.writeIfUnchanged;
+  let go; const hold = new Promise((r) => { go = r; });
+  files.writeIfUnchanged = async (p, ...rest) => {
+    if (p !== path) return real.call(files, p, ...rest);
+    files.writeIfUnchanged = real; await hold;
+    const r = await real.call(files, p, ...rest);
+    if (how !== "lands") throw Object.assign(new Error("offline"), { code: "OFFLINE" });
+    return r;
+  };
+  t.store.markEdited(); t.store.save({ mode: "python", cells: [{ id: "c0", code: "ab" + LONG }, { id: "c1", code: "cd" }] }).catch(() => {}); await soon();
+  t.store.detachHistory(); await t.store.load(); t.store.attachHistory(Promise.resolve(t.history), t.root); await soon(); await t.store.check();
+  go(); await soon(); await t.advance(20000); await soon(); await t.store.check(); await t.store.check();
+  assert.deepEqual(outsides(t), []);
+  t.fake.touch(path, new TextDecoder().decode(t.fake.disk.get(path).bytes).replace('"cd"', '"cXd"')); await t.store.check();
+  assert.deepEqual(outsides(t), [outside(1, 1)]);
+});
+await row("an outside edit seen while a save is out, then the notebook closed: recorded", async () => {
+  const t = await lossy();
+  let answer; t.reply = new Promise((r) => { answer = r; });
+  t.save("ab" + LONG); await soon();
+  t.fake.touch(path, t.landed().replace('"cd"', '"cXd"')); await t.store.check();
+  t.store.detachHistory(); answer(); await soon();
+  assert.deepEqual(t.events().map((e) => [0, ...e.slice(1)]), [outside(1, 1)]);
+});
+await row("a notebook that isn't there when it is opened has no recorder, and nothing says it has", async () => {
+  const t = await setup();
+  t.store.detachHistory(); t.fake.disk.delete(path);
+  await t.store.load(); t.store.attachHistory(Promise.resolve(t.history), t.root); await soon();
+  assert.equal(t.store.recorder, null);
+  assert.ok(!t.text().includes("hidden folder"));
 });
 await row("a file deleted while the history opens, then back with an outside edit: all is recorded", async () => {
   let open;

@@ -34,13 +34,40 @@ function pairCells(old, current) {
     const j = from[i] < 0 ? same.get(key(c))?.pop() : undefined;
     if (j !== undefined) take(i, j);
   }
-  const rest = [...left];
-  let at = 0;
-  for (const [i, c] of current.entries()) {
-    if (from[i] >= 0 || at >= rest.length) continue;
-    if (c.id === null || old[rest[at]].id === null) take(i, rest[at++]);
-  }
+  const rest = [...left], open = [...from.keys()].filter((i) => from[i] < 0);
+  for (const [i, j] of nearest(open.map((i) => current[i]), rest.map((j) => old[j]))) take(open[i], rest[j]);
   return from;
+}
+
+// Pairs [i, j] of the cells `now` and `was` left over, in one order in both and one of each pair without an id: those with
+// the least text changed in all (an edited cell beside a new one isn't taken for the new one); with many, the next ones.
+function nearest(now, was) {
+  const n = now.length, m = was.length, pairs = [], can = (i, j) => now[i].id === null || was[j].id === null;
+  const size = (l) => l.reduce((s, c) => s + c.code.length, 0);
+  if (n * m > 2500 || n * size(was) + m * size(now) > 5e7) {
+    for (let i = 0, j = 0; i < n && j < m; i++) if (can(i, j)) pairs.push([i, j++]);
+    return pairs;
+  }
+  // (cost[i][j]: of what comes after; a cell counts as one character, so of two equal ways the one with fewer cells)
+  const alone = (c) => c.code.length + 1, cost = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0)), both = cost.map((l) => [...l]);
+  for (let i = n; i >= 0; i--) for (let j = m; j >= 0; j--) {
+    if (i === n && j === m) continue;
+    both[i][j] = i < n && j < m && can(i, j) ? between(now[i].code, was[j].code) + 1 + cost[i + 1][j + 1] : Infinity;
+    cost[i][j] = Math.min(both[i][j], i < n ? alone(now[i]) + cost[i + 1][j] : Infinity, j < m ? alone(was[j]) + cost[i][j + 1] : Infinity);
+  }
+  for (let i = 0, j = 0; i < n && j < m;) {
+    if (cost[i][j] === both[i][j]) pairs.push([i++, j++]);
+    else if (cost[i][j] === alone(now[i]) + cost[i + 1][j]) i++; else j++;
+  }
+  return pairs;
+}
+// (the length left of the longer text once what both begin and end with is taken off)
+function between(a, b) {
+  const n = Math.min(a.length, b.length);
+  let i = 0, j = 0;
+  while (i < n && a[i] === b[i]) i++;
+  while (j < n - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
+  return Math.max(a.length, b.length) - i - j;
 }
 
 // The most pairs [i, j] of equal texts a[i], b[j] in one order in both: what both begin and end with, then a longest common
@@ -167,7 +194,14 @@ export function outsideChange(versions, next, h) {
   for (const text of versions) try { ways.push(compare(sources(text), current)); } catch {}
   if (!ways.length || ways.some((d) => !d.cells)) return null;
   let best = null;
-  const pick = (h) => best ??= ways.map((d) => [d.cells, new Later(d.pairs, d.chars).count(h)]).reduce((x, y) => y[1] < x[1] || (y[1] === x[1] && y[0] < x[0]) ? y : x);
+  // (a cell edited the same whichever version it was is counted once: that is the slow part)
+  const counts = new Map(), count = (h, [a, b]) => {
+    if (!counts.has(b)) counts.set(b, new Map());
+    const m = counts.get(b);
+    if (!m.has(a)) m.set(a, h.changedChars(a, b));
+    return m.get(a);
+  };
+  const pick = (h) => best ??= ways.map((d) => [d.cells, d.pairs.reduce((n, p) => n + count(h, p), d.chars)]).reduce((x, y) => y[1] < x[1] || (y[1] === x[1] && y[0] < x[0]) ? y : x);
   if (h) return pick(h);
   return [0, 1].map((k) => { const l = new Later([], 0); l.count = (h) => pick(h)[k]; return l; });
 }
