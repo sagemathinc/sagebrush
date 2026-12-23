@@ -1247,62 +1247,62 @@
   },
   "rill-tests/dplyr/test_7788.R#column-assigned-a-builtin-tibble": {
    "class": "not-implemented",
-   "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused",
+   "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused (phase D)",
    "sha256": "47e7d174d9694273e893db265b9dbdfcfa6d66fc0e5c41e8c2226c0a0846793b"
   },
   "rill-tests/dplyr/test_7788.R#column-assigned-a-builtin-grouped-tibble": {
    "class": "not-implemented",
-   "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused",
+   "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused (phase D)",
    "sha256": "47e7d174d9694273e893db265b9dbdfcfa6d66fc0e5c41e8c2226c0a0846793b"
   },
   "rill-tests/dplyr/test_7788.R#column-assigned-a-function-tibble": {
    "class": "not-implemented",
-   "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused",
+   "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused (phase D)",
    "sha256": "47e7d174d9694273e893db265b9dbdfcfa6d66fc0e5c41e8c2226c0a0846793b"
   },
   "rill-tests/dplyr/test_7788.R#column-assigned-a-function-grouped-tibble": {
    "class": "not-implemented",
-   "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused",
+   "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused (phase D)",
    "sha256": "47e7d174d9694273e893db265b9dbdfcfa6d66fc0e5c41e8c2226c0a0846793b"
   },
   "rill-tests/dplyr/test_7788.R#column-assigned-a-list-tibble": {
    "class": "not-implemented",
-   "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused",
+   "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused (phase D)",
    "sha256": "fa0030b0f2b05ef2650bfec2848e8e09ede847e62e7b967840cc46de3d5088af"
   },
   "rill-tests/dplyr/test_7788.R#column-assigned-a-list-grouped-tibble": {
    "class": "not-implemented",
-   "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused",
+   "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused (phase D)",
    "sha256": "fa0030b0f2b05ef2650bfec2848e8e09ede847e62e7b967840cc46de3d5088af"
   },
   "rill-tests/dplyr/test_7788.R#column-assigned-a-formula-tibble": {
    "class": "not-implemented",
-   "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused",
+   "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused (phase D)",
    "sha256": "47e7d174d9694273e893db265b9dbdfcfa6d66fc0e5c41e8c2226c0a0846793b"
   },
   "rill-tests/dplyr/test_7788.R#column-assigned-a-formula-grouped-tibble": {
    "class": "not-implemented",
-   "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused",
+   "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused (phase D)",
    "sha256": "47e7d174d9694273e893db265b9dbdfcfa6d66fc0e5c41e8c2226c0a0846793b"
   },
   "rill-tests/dplyr/test_7788.R#column-assigned-an-environment-tibble": {
    "class": "not-implemented",
-   "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused",
+   "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused (phase D)",
    "sha256": "47e7d174d9694273e893db265b9dbdfcfa6d66fc0e5c41e8c2226c0a0846793b"
   },
   "rill-tests/dplyr/test_7788.R#column-assigned-an-environment-grouped-tibble": {
    "class": "not-implemented",
-   "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused",
+   "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused (phase D)",
    "sha256": "47e7d174d9694273e893db265b9dbdfcfa6d66fc0e5c41e8c2226c0a0846793b"
   },
   "rill-tests/dplyr/test_7788.R#column-assigned-a-name-tibble": {
    "class": "not-implemented",
-   "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused",
+   "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused (phase D)",
    "sha256": "47e7d174d9694273e893db265b9dbdfcfa6d66fc0e5c41e8c2226c0a0846793b"
   },
   "rill-tests/dplyr/test_7788.R#column-assigned-a-name-grouped-tibble": {
    "class": "not-implemented",
-   "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused",
+   "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused (phase D)",
    "sha256": "47e7d174d9694273e893db265b9dbdfcfa6d66fc0e5c41e8c2226c0a0846793b"
   }
  },
