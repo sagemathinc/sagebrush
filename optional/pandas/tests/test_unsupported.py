@@ -111,7 +111,7 @@ case("value.complex-frame-apply", lambda: df.apply(lambda c: c.sum() * 1j))
 for name in ["NA", "merge", "crosstab", "Timedelta", "MultiIndex", "read_parquet"]:
     case("name.pd." + name, lambda name=name: getattr(pd, name))
 for name in ["pivot", "merge", "query", "pivot_table", "nlargest", "plot", "nsmallest", "value_counts", "to_csv", "where"]:
-    case("name.DataFrame." + name, lambda name=name: getattr(df, name))
+    case("name.DataFrame." + name, lambda name=name: getattr(df, name)() if name in ("merge", "to_csv") else getattr(df, name))
 for name in ["str", "rolling", "cummax", "mode", "map", "nlargest", "plot", "nunique", "quantile"]:
     case("name.Series." + name, lambda name=name: getattr(s, name))
 case("name.Index.sort_values", lambda: getattr(pd.Index([1]), "sort_values"))
@@ -191,7 +191,6 @@ case("groupby.agg-name-outside", lambda: gdf.groupby("k")["n"].agg("prod"))
 case("groupby.by-function", lambda: gdf.groupby(len))
 case("groupby.observed", lambda: gdf.groupby("k", observed=False))
 case("groupby.series-other-labels", lambda: gdf["n"].groupby(pd.Series(["a", "b", "a"], index=[5, 6, 7])))
-case("groupby.mixed-keys", lambda: pd.Series([1, 2, 3]).groupby(pd.Series(["a", 1, "a"], dtype=object)).sum())
 case("groupby.uint8-sum-beyond", lambda: pd.Series([200, 100, 200]).astype("uint8").groupby(pd.Series([0, 1, 0])).sum())
 case("groupby.uint8-sum-beyond-sorted", lambda: pd.Series([200, 200, 5]).astype("uint8").groupby(pd.Series([0, 0, 1])).sum())
 case("groupby.datetime-sum", lambda: pd.Series(pd.to_datetime(["2020-01-01", "2020-01-02"])).groupby(pd.Series([0, 0])).sum())
@@ -565,7 +564,6 @@ case("categorical.getitem-list", lambda: pd.Categorical(["a", "b"])[[0, 1]])
 # (test_dict_series_labels' "item1"), so only these refuse rather than match nothing
 _on_time = pd.Series([1], index=[pd.Timestamp("2024-01-01")])
 case("align.str-target-month-name", lambda: pd.Series(_on_time, index=["2024-01-01", "Jan 1 2024"]))
-case("align.str-target-year-month", lambda: pd.Series(_on_time, index=["2024-01-01", "2024-01"]))
 # (and with a word of pandas' parser, the Codex HOLD at 070a4889: a quarter, am/pm, an hour word, a word alone)
 case("align.str-target-quarter", lambda: pd.Series(_on_time, index=["2024-01-01", "2024Q1"]))
 case("align.str-target-am-pm", lambda: pd.Series(_on_time, index=["2024-01-01", "2024-01-01 12 a.m."]))
@@ -808,11 +806,11 @@ for _fname, _first in _UP:
         _run, _after = _derived(_upcast(_first), _write)
         case("setting.upcast-%s.%s" % (_fname, _nname), _run)
         case("setting.upcast-%s.%s.state" % (_fname, _nname), _after)
-# A Series on a DatetimeIndex aligned on string labels in a date format Sagebrush doesn't parse ('2024-01',
-# '2024/01/01'): pandas parses them and finds the dates; Sagebrush refuses, never looks them up as strings (which
+# A Series on a DatetimeIndex aligned on string labels in a date format Sagebrush doesn't parse
+# ('2024/01/01'): pandas parses them and finds the dates; Sagebrush refuses, never looks them up as strings (which
 # would set NaN silently, #18463 Codex round 2), and .loc[:] = keeps the target's values (the .state rows)
 _ALIGN_DT = lambda: pd.Series([10, 20], index=pd.DatetimeIndex(["2024-01-01", "2024-02-01"]))
-for _aname, _alabels in [("month", ["2024-01", "2024-02"]), ("slash", ["2024/01/01", "2024/02/01"])]:
+for _aname, _alabels in [("slash", ["2024/01/01", "2024/02/01"])]:
     def _aloc(_alabels=_alabels, _keep=None):
         d = pd.Series([1., 2.], index=_alabels)
         try:
@@ -840,3 +838,21 @@ for _aname, _alabels in [("month", ["2024-01", "2024-02"]), ("slash", ["2024/01/
     case("align.dates-format-%s.column" % _aname, _adf)
 case("c3.frame-str-na-value", lambda: pd.DataFrame({"s": ["a", None], "n": [1, 2]}).to_numpy(na_value=None))
 case("c3.frame-str-missing-na-value", lambda: pd.DataFrame({"s": ["a", None]}).to_numpy(na_value="?"))
+
+# Audits B2011/B1921: lookup is a callable method, and invocation keeps the clean subset refusal.
+case("merge.column-refusal", lambda: pd.DataFrame({"merge": [7]}).merge(pd.DataFrame({"merge": [7]}), on="merge", indicator=True))
+case("to_csv.empty-column-refusal", lambda: pd.DataFrame({"to_csv": []}).to_csv(index=False))
+case("to_csv.duplicate-column-refusal", lambda: pd.DataFrame([[1, 2]], columns=["to_csv", "to_csv"]).to_csv(index=False))
+case("to_csv.assigned-column-refusal", lambda: pd.DataFrame({"x": [1]}).assign(to_csv=7).to_csv(index=False))
+
+
+def method_refusal_class(name):
+    try:
+        getattr(pd.DataFrame({name: [1]}), name)()
+    except Exception as e:
+        return [isinstance(e, NotImplementedError), isinstance(e, AttributeError), type(e) is NotImplementedError]
+
+
+# Call-time refusals are not missing attributes: an AttributeError fallback must not swallow them.
+case("merge.refusal-class", lambda: method_refusal_class("merge"))
+case("to_csv.refusal-class", lambda: method_refusal_class("to_csv"))

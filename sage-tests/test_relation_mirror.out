@@ -1,0 +1,56 @@
+2 == x | x == 2 True True False True True True 1 1 1
+2 != x | x != 2 True True False True True True 1 1 1
+2 < x | x > 2 True True False True True True 1 1 1
+2 <= x | x >= 2 True True False True True True 1 1 1
+2 > x | x < 2 True True False True True True 1 1 1
+2 >= x | x <= 2 True True False True True True 1 1 1
+x == y | y == x True True False True True True 1 1 1
+x != y | y != x True True False True True True 1 1 1
+x < y | y > x True True False True True True 1 1 1
+x <= y | y >= x True True False True True True 1 1 1
+x^2 == y + 1 | y + 1 == x^2 True True False True True True 1 1 1
+(1/2) < x | x > (1/2) True True False True True True 1 1 1
+1.50000000000000 == x | x == 1.50000000000000 True True False True True True 1 1 1
+1.50000000000000 == x | x == 1.5 True True False True True True 1 1 1
+(1.00000000000000 + 2.00000000000000*I) == x | x == (1.00000000000000 + 2.00000000000000*I) True True False True True True 1 1 1
+pi == x | x == pi True True False True True True 1 1 1
+log(2) == x | x == log(2) True True False True True True 1 1 1
+log(3) < x | x > log(3) True True False True True True 1 1 1
++Infinity == x | x == +Infinity True True False True True True 1 1 1
+0 == x | x == 0 True True False True True True 1 1 1
+x + y == 2 | 2 == x + y True True False True True True 1 1 1
+sqrt(2)*x == y | y == sqrt(2)*x True True False True True True 1 1 1
+x == x | x == x True True False True True True 1 1 1
+x == 2 | x == 3 False False True False False None 2
+x - 2 == 0 | x == 2 False False True False False None 2
+x == 2 | -x == -2 False False True False False None 2
+2*x == 4 | x == 2 False False True False False None 2
+2 < x | 2 <= x False False True False False None 2
+2 < x | x < 2 False False True False False None 2
+x < y | y < x False False True False False None 2
+2 == x | 2 != x False False True False False None 2
+2 == x | 2 == y False False True False False None 2
+2 == x | 2 False False True False False None 2
+2 == x | x False False True False False None 2
+y == x^2 + 2*x + 1 | (x + 1)^2 == y False False True False False None 2
+y > x^2 + 2*x + 1 | (x + 1)^2 < y False False True False False None 2
+x*(y + 1) == 2 | 2 == x*y + x False False True False False None 2
+x == 2.00000000000000 | 2.00000000000000 == x False False True False False None 2
+2.00000000000000 < x | x > 2.00000000000000 False False True False False None 2
+True True True True True
+[y == 3] True 1
+[2 < x] True True
+[]
+[x > 2]
+[]
+[x < y] True
+[]
+[y > x^2 + 2*x + 1, (x + 1)^2 < y]
+[y > x^2 + 2*x + 1]
+[y > x^2 + 2*x + 1]
+False False True
+[y > x + 2.00000000000000]
+[y > x + 2.00000000000000]
+[]
+1
+[]

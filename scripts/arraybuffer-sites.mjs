@@ -356,7 +356,7 @@ export const EXCLUDED_DIRS = ["build/"];
 // deno compile, node --build-sea, git) write only the outputs named on their command lines, none of them this
 // module.  So loading the module assigns JSON literals to globals and runs nothing else.
 export const GENERATED = {
-  "build/cli/lib-meta.gen.js": { generator: "scripts/build-cli.mjs", generator_sha256: "ec4cb5ec5d7d247f5f6b8c2adad1221bc20de1f6e2aaeb3e3a0a4b29ab37c4a3" },
+  "build/cli/lib-meta.gen.js": { generator: "scripts/build-cli.mjs", generator_sha256: "b2d10364de354eee84469c1268e4ac43e63fba5047640b399285ec1a1ac35170" },
 };
 const toRel = (root, f) => relative(root, f).split(sep).join("/");
 const excludedPath = (root, f) => EXCLUDED_DIRS.some((d) => `${toRel(root, f)}/`.startsWith(d));
@@ -1142,8 +1142,39 @@ export function census(root = ROOT, { commit = null, only = null } = {}) {
       if (!ts.isSourceFile(encNode)) walk(encNode);
       return sha([...parts].sort().join(" ")).slice(0, 16);
     };
+    // the fingerprint a site entry is bound to: its declaration's, but for a site whose declaration is the module
+    // itself (top-level code, or an anonymous function passed at top level, as numpy.ts's fn("frombuffer", (..) =>
+    // ..) inside newBuiltinModule's callback), the innermost function around it (or else its top-level statement)
+    // plus that code's syntactic context. The module's fingerprint is the whole file's text, so any edit anywhere
+    // in the file moved it (coordinator's ruling, Dec 21 2026). The context is, for each ancestor up to the file:
+    // its kind, the path child's index, and the text of its other children except functions passed beside it;
+    // for a statement list or a class or object body, its kind alone (no index, no siblings), else an edit anywhere
+    // in the enclosing module callback would move it again. Still fail-closed: an edit to that function or statement
+    // moves it, and identical callbacks in different places (buffers.map(f), chunks.map(f)) are bound apart, so
+    // swapping them stales both entries (Codex HOLD, Dec 21 2026).
+    const LIST = (x) => ts.isSourceFile(x) || ts.isBlock(x) || ts.isModuleBlock(x) || ts.isCaseBlock(x) || ts.isCaseClause(x) || ts.isDefaultClause(x) || ts.isClassLike(x) || ts.isObjectLiteralExpression(x);
+    const siteDeclOf = (n, encNode) => {
+      const fp = idOf(encNode).fp;
+      if (!ts.isSourceFile(encNode)) return fp;
+      let x = n.parent;
+      while (x && !ts.isSourceFile(x) && !isFunctionLike(x)) x = x.parent;
+      if (!x || ts.isSourceFile(x)) for (x = n; x.parent && !ts.isSourceFile(x.parent); x = x.parent);
+      const parts = [rel, isFunctionLike(x) ? "<module> function" : "<module> statement", norm(x, sf)];
+      for (let c = x, a = x.parent; a; c = a, a = a.parent) {
+        const kids = [];
+        ts.forEachChild(a, (k) => void kids.push(k));
+        if (LIST(a)) parts.push(ts.SyntaxKind[a.kind]);
+        else {
+          parts.push(ts.SyntaxKind[a.kind] + " " + kids.indexOf(c));
+          for (const k of kids) if (k !== c && !isFunctionLike(k)) parts.push(norm(k, sf));
+        }
+      }
+      return sha(parts.join("\n")).slice(0, 16);
+    };
     const push = (n, encNode, r) => {
-      records.push({ key: curKey, file: rel, line: sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1, decl: idOf(encNode).fp, ...r });
+      const decl = idOf(encNode).fp;
+      const site = siteDeclOf(n, encNode);
+      records.push({ key: curKey, file: rel, line: sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1, decl, ...(site !== decl ? { siteDecl: site } : {}), ...r });
     };
     const typeStr = (n) => checker.typeToString(checker.getTypeAtLocation(n), undefined, ts.TypeFormatFlags.NoTruncation).slice(0, 120);
     const kindAt = (n) => {
