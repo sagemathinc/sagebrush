@@ -14,11 +14,6 @@
   "owner": "number fields",
   "reason": "factor() of an element of a number field where a rational prime splits or ramifies, or of an irrational element; not available yet"
  },
- "lib/_sage_nf_more.py :: RationalValueMethods.n :: raise NotImplementedError(\"a numerical approximation of %r in %r is not available in sagebrush yet\" % (self, self.parent())) #0": {
-  "class": "coverage",
-  "owner": "number fields",
-  "reason": "n() of an irrational element of a number field; not available yet"
- },
  "lib/_sage_nf_more.py :: _embedded_eq :: raise NotImplementedError(\"comparing elements of %r and %r is not available in sagebrush yet\" % (x._K, y._K)) #0": {
   "class": "coverage",
   "owner": "number fields",
