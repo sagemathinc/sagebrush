@@ -57,6 +57,9 @@ export interface CompileOptions {
   transform?: (tree: any) => void;
   /** a %%time or %%timeit cell's: the number of its lines before its body (magic-syntax.ts cellMagicBodyStart) */
   cellMagicBody?: number;
+  /** compile()'s optimize, and its or its caller's `from __future__ import annotations` (frontend.ts parse) */
+  optimize?: number;
+  future?: boolean;
   /** told the parser's SyntaxWarnings (syntaxWarnings: warnings.warn_explicit's), as they are found */
   warn?: (w: ParseWarning) => void;
 }
@@ -654,9 +657,9 @@ R.loader.resourceNames = (dir: string): string[] | null => {
 };
 
 // CPython's AST of `src` as Python values (lib/ast.py's literal_eval), or its SyntaxError
-R.loader.astTree = (src: string, filename: string, mode: "exec" | "eval") => {
+R.loader.astTree = (src: string, filename: string, mode: "exec" | "eval" | "single" | "func_type", featureVersion?: number) => {
   try {
-    return astValue(rawTree(src, filename, mode, syntaxWarnings(filename), intDigits.max));
+    return astValue(rawTree(src, filename, mode, syntaxWarnings(filename), intDigits.max, featureVersion));
   } catch (e) {
     if (e instanceof PySyntaxError) throw syntaxError(e);
     throw e;
