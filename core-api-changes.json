@@ -296,7 +296,7 @@
    "new": "(self, n=, subs=, maxn=, chop=, strict=, quad=, verbose=)",
    "upstream": "SymPy 1.14.0",
    "reason": "SymPy Integer.n is an alias of evalf and takes decimal digits. The inherited integer method took a bit count as its first argument. The change is confined to the sympy facade (#16006).",
-   "pr": 0
+   "pr": 22814
   },
   {
    "name": "sage_all.primes",
@@ -324,21 +324,53 @@
    "old": "(start, stop=, step=)",
    "new": "(start, end=, step=, universe=, check=, include_endpoint=, endpoint_tolerance=)",
    "reason": "Sage's own signature (#2945): the second parameter is end there, and the end point of an inexact range is decided by endpoint_tolerance. Positional calls keep their meaning.",
-   "pr": 0
+   "pr": 22814
   },
   {
    "name": "sage_all.xsrange",
    "old": "(start, stop=, step=)",
    "new": "(start, end=, step=, universe=, check=, include_endpoint=, endpoint_tolerance=)",
    "reason": "Sage's own signature (#2945), as srange's. Positional calls keep their meaning.",
-   "pr": 0
+   "pr": 22814
   },
   {
    "name": "sage_all.continued_fraction",
    "old": "(x, nterms=)",
    "new": "(x, value=)",
    "reason": "Sage's own signature (#2880): nterms cut the quotients of an inexact number, which now end where its rounding interval's simplest rational does.",
-   "pr": 0
+   "pr": 22814
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.Axes3D.plot",
+   "old": "(self, *args=, **kw=)",
+   "new": "(self, xs, ys, *args=, zdir=, axlim_clip=, **kwargs=)",
+   "upstream": "matplotlib 3.11.1",
+   "reason": "Matplotlib 3.11.1's own Axes3D.plot signature (inspect.signature): xs, ys, *args, keyword-only zdir and axlim_clip. The 3-D Axes inherited the 2-D signature. Calling plot on a 3-D Axes raised NotImplementedError before, so no call that worked changes its meaning.",
+   "pr": 15224
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.Axes3D.scatter",
+   "old": "(self, x, y, s=, c=, marker=, cmap=, alpha=, label=, edgecolors=, color=, vmin=, vmax=, **kw=)",
+   "new": "(self, xs, ys, zs=, zdir=, s=, c=, depthshade=, *args=, depthshade_minalpha=, axlim_clip=, **kwargs=)",
+   "upstream": "matplotlib 3.11.1",
+   "reason": "Matplotlib 3.11.1's own Axes3D.scatter signature (inspect.signature): xs, ys, zs, zdir, s, c, depthshade, *args, keyword-only depthshade_minalpha and axlim_clip (its data= is taken in **kwargs here). The 3-D Axes inherited the 2-D signature, whose third positional argument is s where Matplotlib's is zs. Calling scatter on a 3-D Axes raised NotImplementedError before, so no call that worked changes its meaning.",
+   "pr": 15224
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes3D.plot",
+   "old": "(self, *args=, **kw=)",
+   "new": "(self, xs, ys, *args=, zdir=, axlim_clip=, **kwargs=)",
+   "upstream": "matplotlib 3.11.1",
+   "reason": "Matplotlib 3.11.1's own Axes3D.plot signature (inspect.signature): xs, ys, *args, keyword-only zdir and axlim_clip. The 3-D Axes inherited the 2-D signature. Calling plot on a 3-D Axes raised NotImplementedError before, so no call that worked changes its meaning.",
+   "pr": 15224
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes3D.scatter",
+   "old": "(self, x, y, s=, c=, marker=, cmap=, alpha=, label=, edgecolors=, color=, vmin=, vmax=, **kw=)",
+   "new": "(self, xs, ys, zs=, zdir=, s=, c=, depthshade=, *args=, depthshade_minalpha=, axlim_clip=, **kwargs=)",
+   "upstream": "matplotlib 3.11.1",
+   "reason": "Matplotlib 3.11.1's own Axes3D.scatter signature (inspect.signature): xs, ys, zs, zdir, s, c, depthshade, *args, keyword-only depthshade_minalpha and axlim_clip (its data= is taken in **kwargs here). The 3-D Axes inherited the 2-D signature, whose third positional argument is s where Matplotlib's is zs. Calling scatter on a 3-D Axes raised NotImplementedError before, so no call that worked changes its meaning.",
+   "pr": 15224
   }
  ]
 }
