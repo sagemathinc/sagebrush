@@ -4490,6 +4490,9 @@ def vector(*args):
         # conversion of Z/nZ into ZZ or QQ; the book's 12-Factorization)
         import _sage_ff
         entries = [x._v if isinstance(x, _sage_ff.IntegerMod) else _nf_rational(x) for x in entries]
+    if type(ring).__name__ == "Order" and hasattr(ring, "_K"):
+        # (over an order: each entry must be in it, and the vector is over the order's field)
+        return _sage_ffmat.vector(ring._K, [ring(x) for x in entries])
     if type(ring).__name__ == "SeriesRing_" and not ring._laurent:
         # a vector of power series (the D_p-valued p-adic L-series): the
         # entries in the ring, the ring kept through arithmetic
@@ -4798,6 +4801,8 @@ def _entries_number_field(entries):
         (True, True)
         sage: vector(QQ, [1, 2])*a + vector([a, a])
         (2*a, 3*a)
+        sage: v = vector([K.maximal_order()(a), 1]); v*v, polygen(QQ, 'x')*v  # sagebrush only (Sage refuses the second)
+        (6, (a*x, x))
         sage: z3, z4, z12 = [CyclotomicField(i).gen() for i in (3, 4, 12)]
         sage: vector([z3, z4]), vector([z3, z4, z12]).base_ring(), vector([z12, z4, z3]).base_ring()
         ((zeta12^2 - 1, zeta12^3), Cyclotomic Field of order 12 and degree 4, Cyclotomic Field of order 12 and degree 4)
@@ -4810,7 +4815,7 @@ def _entries_number_field(entries):
     fields, L = [], None
     for x in entries:
         if isinstance(x, nf.NumberFieldElement):
-            F = x.parent()
+            F = x._K  # (the field, not parent(): an element of an order counts as one of its field)
             if not any(F is G for G in fields):
                 fields.append(F)
         elif rel is not None and isinstance(x, rel._RelativeElement):
