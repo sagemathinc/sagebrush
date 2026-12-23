@@ -3,16 +3,18 @@
 read at the first of these calls."""
 
 import math
+from itertools import accumulate
 
 from . import fmt, mem
 from .eval import MISSING, NotSupported, RError
 from .values import Lang, NULL, RList, RVector, Sym, sym
-from .graphics import (Page, _BACKGROUND, _FILL_PCH, _KERN, _TITLE_STYLE, _add, _arg, _box_dots, _boxplot,
+from .graphics import (Page, _BACKGROUND, _CAP_EM, _FILL_PCH, _KERN, _PAR_FIXED, _TEXT_PX, _TITLE_STYLE, _add, _arg,
+                       _border, _box_dots, _boxplot,
                        _check_dots, _colour, _cv, _dbl, _deparsed, _dv, _error, _flag, _formals, _formula_rows,
                        _formula_var, _geometry, _grouped_boxes, _iv, _label, _log_axes, _logged, _lv, _marking, _matrix_size,
-                       _method_call, _named_list, _new_page, _number1, _numbers, _only, _open, _page, _pch,
+                       _method_call, _named_list, _new_page, _number1, _numbers, _only, _page, _pch,
                        _plot_default, _plot_sig, _plot_titles, _plot_window, _ratio, _refuse, _started, _string1, _strings, _style,
-                       _type, _under, _windowed, _yes, abline, axis, barplot, box, lines, plot, points, rect, text, title)
+                       _type, _under, _windowed, _xy, _yes, abline, axis, barplot, box)
 
 
 # ---------------------------------------------------------------- legend(), matplot(), matlines() and matpoints()
@@ -200,246 +202,446 @@ def _text_width(s, scale):
 _POSITIONS = ("bottomright", "bottom", "bottomleft", "left", "topleft", "top", "topright", "right", "center")
 
 
+_LEGEND_ARGS = ("x", "y", "legend", "fill", "col", "border", "lty", "lwd", "pch", "bty", "bg", "box.col", "cex", "pt.cex",
+                "pt.bg", "xjust", "yjust", "x.intersp", "y.intersp", "text.width", "text.col", "merge", "plot", "ncol",
+                "horiz", "title", "inset", "title.col", "seg.len")
+
+
+# (sizes in characters, par("cin") times cex, measured in R 4.5.3 in a window whose units are characters: the returned
+# rect and text for the gaps, the coordinates in pdf(compress = FALSE) for what is drawn)
+_LEG_EDGE = 1.0        # from the box's left edge to the first fill box, line or symbol (at the default gaps 1 wide)
+
+
+_LEG_END = 0.5         # after the last column (at every x.intersp, ncol and cex), and above and below the rows
+
+
+_LEG_FILL = (0.8, 0.5)  # a fill box: 8.64 by 7.2 points at cex 1
+
+
+_LEG_MERGED = 0.7      # how much further left a merged line starts: 3.24 points from the edge, not 10.8
+
+
+def _legend_labels(v, what):
+    """The labels as text, None for NA. A factor gives its levels' names (R 4.5.3: factor(c("zz", "y")) is as wide as
+    "zz")."""
+    from .factors import is_factor
+    if is_factor(v):
+        levels = v.attrs["levels"].data
+        return [None if k is None else levels[k - 1] for k in v.data]
+    if isinstance(v, RVector) and v.type == "double" and set(v.attrs or ()) <= {"names"}:
+        # (15 digits, as as.character(): legend = 1/3 is as wide as "0.333333333333333", R 4.5.3)
+        from .access import as_character
+        return list(as_character(None, None, [("x", RVector("double", v.data))]).data)
+    return _strings(v, what, na=None)
+
+
 def _legend_number(args, name, default):
-    v = _number1(_arg(args, name), "legend(%s =)" % name, default)
-    if not math.isfinite(v):
-        raise NotSupported("legend(%s =) with a nonfinite value" % name)
-    return v
+    """One finite number, or the default when the argument isn't given. NULL and longer vectors do different things by
+    argument in R 4.5.3 (an error, a warning, the first element, several positions), so they are refused."""
+    v = _arg(args, name)
+    if v is NULL:
+        raise NotSupported("legend(%s = NULL)" % name)
+    k = _number1(v, "legend(%s =)" % name, default)
+    if not math.isfinite(k):
+        raise NotSupported("legend(%s =) other than a finite number" % name)
+    return k
 
 
-def _legend_position(page, args, x, y, w, h):
-    if x.type == "character":
-        key = _string1(x, "legend(x =)")
-        matches = [key] if key in _POSITIONS else [p for p in _POSITIONS if p.startswith(key)]
-        if len(matches) != 1:
-            choices = ", ".join('“%s”' % p for p in _POSITIONS)
-            raise _error("'arg' should be one of " + choices)
-        key = matches[0]
-        inset = _numbers(_arg(args, "inset", _dv(0)), "legend(inset =)")
-        if len(inset) not in (1, 2) or any(i is None or not math.isfinite(i) for i in inset):
-            raise NotSupported("legend(inset =) other than one or two numbers")
-        a, b, c, d = page.usr
-        dx, dy = (b - a) * inset[0], (d - c) * inset[-1]
-        left = a + dx if "left" in key else b - w - dx if "right" in key else (a + b - w) / 2
-        top = d - dy if "top" in key else c + h + dy if "bottom" in key else (c + d + h) / 2
-    else:
-        if len(x.data) not in (1, 2) or (isinstance(y, RVector) and len(y.data) != len(x.data)):
-            raise NotSupported("legend() without one or two coordinate pairs")
-        xs = _numbers(x, "legend(x =)")
-        if y in (NULL, MISSING):
-            xs, ys = list(range(1, len(xs) + 1)), xs
-        else:
-            ys = _numbers(y, "legend(y =)")
-        xs, ys = _logged(xs, "x", page.log), _logged(ys, "y", page.log)
-        if any(v is None or not math.isfinite(v) for v in xs + ys):
-            raise NotSupported("legend() without one or two finite coordinate pairs")
-        if len(xs) == 2:
-            return min(xs), max(ys), abs(xs[1] - xs[0]), abs(ys[1] - ys[0])
-        left = xs[0] - _legend_number(args, "xjust", 0) * w
-        top = ys[0] + (1 - _legend_number(args, "yjust", 1)) * h
-    return left, top, w, h
+def _legend_keyword(sess, v):
+    """The keyword x names, whole or by a beginning only one of them has (?legend, "Partial argument matching is used").
+    R 4.5.3: "c" and "topl" are read, "t" and "bo" are not; nor are "", NA and "Top"."""
+    if len(v.data) != 1:
+        raise _error("'arg' must be of length 1", None, ["legend", "match.arg"])
+    word = v.data[0]
+    hits = [k for k in _POSITIONS if k == word] or [k for k in _POSITIONS if word and k.startswith(word)]
+    if len(hits) != 1:
+        left, right = ("\u201c", "\u201d") if sess.options["useFancyQuotes"] else ('"', '"')
+        raise _error("'arg' should be one of " + ", ".join(left + k + right for k in _POSITIONS), None,
+                     ["legend", "match.arg"])
+    return hits[0]
 
 
-def _legend_args(sess, call, args):
-    """legend()'s arguments evaluated in R's order, without those R 4.5.3 doesn't read in this call (26 arguments
-    recorded, each with and without pch, lty, fill and a title, drawn and with plot = FALSE, at a word, a point and two
-    corners; and col with 63 combinations of lty, lwd and pch)."""
-    # (one of these that the calling function was itself called without counts as not given: f <- function(p)
-    # legend("top", "a", pch = p); f() has no points. Every other one is an error if it is read, R 4.5.3)
-    args = _force(sess, [(n, v) for n, v in args if n not in ("fill", "lty", "lwd", "pch")
-                         or not _not_passed(sess, v)], ("title",))
-    if _arg(args, "legend") is MISSING:
-        # (y can hold the labels, but only strings: legend("top", 1:3) has none)
-        args = _force(sess, args, () if _not_passed(sess, _arg(args, "y")) else ("y",))
-        y = _arg(args, "y")
-        if not isinstance(y, RVector) or y.type != "character":
-            raise RError('argument "legend" is missing, with no default', call)
-        args = _without(args, "y") + [("legend", y)]
-    if _arg(args, "x") is MISSING:
-        raise RError('argument "x" is missing, with no default', call)
-    args = _force_each(sess, args, ("legend", "x"))
-    x = _arg(args, "x")
-    word = isinstance(x, RVector) and x.type == "character"
-    corners = isinstance(x, RVector) and len(x.data) == 2
-    args = _force_each(sess, args, (() if word else ("y",)) + ("cex", "x.intersp", "seg.len", "horiz", "ncol", "text.width", "y.intersp", "lty", "pch",
-                                    "merge") + (("inset",) if word else ()), ("y" if word else "inset",))
-    args = _force_each(sess, args, ("plot",), ("xjust", "yjust") if word or corners else ()) if word or corners else \
-        _force_each(sess, args, ("xjust", "yjust", "plot"))
-    plot, lty = _arg(args, "plot"), _arg(args, "lty")
-    unused = set()
-    if isinstance(plot, RVector) and plot.data in ([False], [0]):
-        unused |= {"bg", "border", "box.col", "bty", "col", "text.col", "title.col"}
-        # (whether fill is given makes room for the boxes, its colours aren't read)
-        args = [(n, _iv(1) if n == "fill" else v) for n, v in args]
-    else:
-        args = _force(sess, args, ("bty",))
-        bty = _arg(args, "bty")
-        if isinstance(bty, RVector) and bty.data == ["n"]:
-            unused |= {"bg", "box.col"}
-    if _arg(args, "fill") is MISSING:
-        unused.add("border")
-    pch = _arg(args, "pch") not in (MISSING, NULL)
-    # (lty = 0 alone draws no lines, a name does, also "blank"; lwd at all does)
-    if not (pch or _arg(args, "lwd") is not MISSING or isinstance(lty, RVector)
-            and (lty.type == "character" or any(k is None or k > 0 for k in lty.data))):
-        unused.add("col")
-    if not pch:
-        unused |= {"pt.bg", "pt.cex"}
-    if _arg(args, "title") in (MISSING, NULL):
-        unused.add("title.col")
-    return _force_each(sess, args, ("bg", "box.col", "fill", "border", "col", "lwd", "pt.bg", "pt.cex", "title.col",
-                                    "text.col"), unused)
+def _legend_text_width(v, call):
+    """text.width's values; None for the widest label (not given, or empty), "columns" for each column's own (NA)."""
+    if v is MISSING or v is NULL:
+        return None
+    if isinstance(v, RVector) and len(v.data) == 1 and (v.data[0] is None or v.data[0] != v.data[0]):
+        return "columns"
+    # (R 4.5.3's error for -1, "3", TRUE, list(1), c(-1, 1), c(3, NA) and c(NA, NA); 0 is a width)
+    if not isinstance(v, RVector) or v.type not in ("integer", "double") or any(e is None or not e >= 0 for e in v.data):
+        raise RError("'text.width' must be numeric, >= 0, or a scalar NA", call)
+    if any(math.isinf(e) for e in v.data):
+        raise NotSupported("legend(text.width =) other than finite numbers")
+    return [float(e) for e in v.data] or None
+
+
+def _legend_has_lines(v, lwd_given):
+    """Whether the keys have room for lines. ?legend: one of lty and lwd must be specified. In R 4.5.3 lwd makes room
+    whatever its value, also NULL and NA; lty if one is above 0, or a name, also "blank"; NA alone is an error."""
+    kinds = []
+    if v is not MISSING and v is not NULL:
+        if not isinstance(v, RVector) or v.type not in ("logical", "integer", "double", "character"):
+            raise NotSupported("legend(lty =) of this kind of value")
+        for e in v.data:
+            if v.type == "character" and e not in _LINE_TYPES or v.type == "logical" and e is not None:
+                raise NotSupported("legend(lty =) other than line type numbers or names")
+            kinds.append(None if e is None or e != e else True if v.type == "character" else e > 0)
+    if lwd_given or True in kinds:
+        return True
+    return _flag(_lv(None)) if None in kinds else False
+
+
+def _legend_window(sess, page):
+    """The width and height of a character, and of an inch, in the window's units."""
+    width, height = _geometry(sess, "pin").data
+    if not (width > 0 and height > 0):
+        raise NotSupported("legend() in a plot region of no size")
+    u0, u1, v0, v1 = page.usr
+    if u1 < u0 or v1 < v0:
+        # (R 4.5.3 has other sizes when par(usr =) reversed the axis than when plot(xlim =) did)
+        raise NotSupported("legend() on a reversed axis")
+    size = sess.graphics_par["cex"].data[0]
+    wide, high = _PAR_FIXED["cin"].data
+    # (a window taller or wider than the largest double: R 4.5.3 returns NaN for all that is counted in characters)
+    across, up = ((b - a) / inches if math.isfinite(b - a) else math.nan for a, b, inches in
+                  ((u0, u1, width), (v0, v1, height)))
+    return wide * size * across, high * size * up, across, up
+
+
+def _legend_first(v):
+    """The first element of a colour vector (R 4.5.3 uses it for the box's fill and the title); NULL is not given."""
+    return MISSING if v is MISSING or v is NULL or isinstance(v, RVector) and not v.data else _element(v, 0, "legend(col =)")
+
+
+def _legend_edges(args, name, call, n):
+    """Border colours for n boxes, recycled. NA, FALSE and 0 draw no border, and NULL is the default (R 4.5.3's pdf()).
+    The default, black, is the page's ink."""
+    v = _arg(args, name)
+    if v is NULL or isinstance(v, RVector) and not v.data:
+        v = MISSING
+    return [_border([("border", _element(v, i, "legend(%s =)" % name))], "legend", call) for i in range(n)]
+
+
+def _legend_fills(v, n):
+    """The fill boxes' colours, recycled; None, only the border, for NA and for fill = NULL (R 4.5.3's pdf())."""
+    if v is NULL or isinstance(v, RVector) and not v.data:
+        return [None] * n
+    out = []
+    for i in range(n):
+        e = _element(v, i, "legend(fill =)")
+        out.append(None if e.data[0] is None else _series_colour(e, 0, "legend"))
+    return out
+
+
+def _legend_add(sess, page, item, numbers):
+    """item drawn, unless one of its coordinates is missing or infinite: R draws nothing there."""
+    if all(e is not None and math.isfinite(e) for e in numbers):
+        _add(sess, page, item)
 
 
 def legend(sess, call, args):
-    """The invisible geometry is also the geometry used to draw the keys, box and labels."""
-    from . import mem
-    _only(args, ("x", "y", "legend", "fill", "col", "border", "lty", "lwd", "pch", "bty", "bg", "box.col",
-                 "cex", "pt.cex", "pt.bg", "xjust", "yjust", "x.intersp", "y.intersp", "text.width", "text.col",
-                 "merge", "plot", "ncol", "horiz", "title", "inset", "title.col", "seg.len"), "legend")
-    _refuse(args, "legend")
-    args = _legend_args(sess, call, args)
-    _refuse(args, "legend", ("cex", "pt.cex", "seg.len", "x.intersp", "y.intersp", "ncol"))
-    x, y, labels = _arg(args, "x"), _arg(args, "y"), _arg(args, "legend")
-    if not isinstance(x, RVector) or not isinstance(labels, RVector):
-        raise NotSupported("legend() without position and labels")
-    n = len(labels.data)
-    if not n:
+    """legend(x, y, legend, ...). Arguments are read in the order R 4.5.3 reads them (graphics/test_9
+    legend-reading-order, and the same probe for every mix of fill, lty, lwd, pch and title, for a keyword, a point and
+    two corners, with plot TRUE and FALSE)."""
+    _only(args, _LEGEND_ARGS, "legend")
+    # (a parameter its own call didn't give is, for these four, the same as not giving the argument: legend-not-passed)
+    args = [(n, v) for n, v in args if v is not MISSING
+            and not (n in ("fill", "lty", "lwd", "pch") and _not_passed(sess, v))]
+
+    def read(*names):
+        # (in place: the list is shared with the functions below)
+        args[:] = _force_each(sess, args, names)
+        return _arg(args, names[0])
+
+    # (?legend: "If legend is missing and y is not numeric, it is assumed that the second argument is intended to be
+    # legend". R 4.5.3 does so for strings only: TRUE, NULL, a list and a factor leave legend missing; legend-missing)
+    given = _arg(args, "legend")
+    if (given is MISSING or _not_passed(sess, given)) and _arg(args, "y") is not MISSING and not _not_passed(sess, _arg(args, "y")):
+        y = read("y")
+        if isinstance(y, RVector) and y.type == "character":
+            args[:] = _without(args, "legend", "y") + [("legend", y)]
+        elif not isinstance(y, (RVector, RList)) and y is not NULL:
+            raise NotSupported("legend() with labels of this kind")
+    heading = read("title")
+    if heading is not MISSING and heading is not NULL:
+        if not isinstance(heading, RVector) or not heading.data:
+            raise NotSupported("legend(title =) of this kind of value")
+        if len(heading.data) > 1:
+            raise RError("invalid 'title'", call)
+        heading = _legend_labels(heading, "legend(title =)")
+    else:
+        heading = None
+    if _arg(args, "legend") is MISSING:
+        raise RError('argument "legend" is missing, with no default', call)
+    labels = read("legend")
+    if labels is NULL or isinstance(labels, (RVector, RList)) and not labels.data:
         raise RError("'legend' is of length 0", call)
-    p = _open(sess)
-    page = _started(sess)
-    with mem.reserve(n, "character", (12 * n, "double")):
-        words = _strings(labels, "legend(legend =)", na=None)
-        return _legend_keys(sess, call, page, args, x, y, words, p["cex"].data[0])
+    if not isinstance(labels, RVector):
+        raise NotSupported("legend() with labels of this kind")
+    n = len(labels.data)
+    # (the labels as text, the returned coordinates, and for each key a box, a line, a symbol and a label to draw)
+    with mem.reserve(2 * n, "double", (n, "character"), (12 * n, "double")):
+        return _legend(sess, call, args, read, heading, _legend_labels(labels, "legend(legend =)"))
 
 
-def _legend_keys(sess, call, page, args, x, y, words, base):
-    n = len(words)
-    nc = _legend_number(args, "ncol", 1)
-    if nc != int(nc):
-        raise NotSupported("legend(ncol =) other than a whole number")
-    nc = int(nc)
-    if _flag(_arg(args, "horiz", _lv(False)), call_text="legend(horiz =)"):
-        if nc != 1:
-            sess.warn("horizontal specification overrides: Number of columns := %d" % n, call)
-        nc = n
-    if not 1 <= nc <= n:
-        raise NotSupported("legend() with this column count")
-    nr = (n + nc - 1) // nc
-    title = _string1(_arg(args, "title"), "legend(title =)")
-    cex = _legend_number(args, "cex", 1)
-    scale = cex * base
-    pin = _geometry(sess, "pin").data
-    if not min(pin) > 0 or scale <= 0 or not math.isfinite(12 * scale):
-        raise NotSupported("legend() without positive text size and plot region")
-    a, b, c, d = page.usr
-    # (the sums below are in R's order, and pin and the character size as R has them, so that a legend's size and
-    # text positions round and print as R's: 648 legends recorded, R 4.5.3. dx and dy are a character's par("cin"),
-    # 0.15 and 0.2 inches. In R 4.5.3's legend(plot = FALSE)$rect and pdf(): fill adds 0.8 dx, its box 0.5 dy high;
-    # lines add seg.len dx; an empty legend is 2.5 dx wide and one line more than its labels high. merge moves line and
-    # text left by 0.7 dx per column and centres the point on the line; without it the point is at the line's right
-    # end: found from drawn legends alone (widths, and 52 in pdf()), for seg.len 0 to 10, cex 0.5 to 1.7, x.intersp
-    # 0 to 3 and 1 to 3 columns, by someone who hadn't seen this code or any value for it)
-    dx, dy = 0.15 * scale / (pin[0] / (b - a)), scale * (0.19999999999999996 * (d - c) / pin[1])
+def _legend(sess, call, args, read, heading, labels):
+    n = len(labels)
+    if _arg(args, "x") is MISSING:
+        raise RError('argument "x" is missing, with no default', call)
+    x = read("x")
+    place = _legend_keyword(sess, x) if isinstance(x, RVector) and x.type == "character" else None
+    xs = ys = ()
+    if place is None:
+        # (y isn't read for a keyword: unread-legend)
+        y = read("y")
+        if x is NULL:
+            raise NotSupported("legend(x = NULL)")
+        xs, ys, _ = _xy(sess, call, [("x", x), ("y", y)], "legend", None, ["legend"])
+        if len(xs) not in (1, 2):
+            # (?legend: one point or two; none, or three, is this error in R 4.5.3)
+            raise RError("invalid coordinate lengths", call)
+    read("cex", "x.intersp", "seg.len")
+    # (horiz is checked where it is read, ncol after it is read even when horiz = TRUE overrides it, ?legend)
+    across = _flag(read("horiz"), call_text="legend(horiz =)") if _arg(args, "horiz") is not MISSING else False
+    ncol = read("ncol")
+    given = _legend_text_width(read("text.width"), call)
+    read("y.intersp")
+    page = _started(sess, call, ["legend"])
+    cex = _legend_number(args, "cex", 1.0)
+    if cex <= 0:
+        raise NotSupported("legend(cex =) other than a positive number")
+    x_gap, seg_len = _legend_number(args, "x.intersp", 1.0), _legend_number(args, "seg.len", 2.0)
+    ncol = n if across else _legend_number(args, "ncol", 1.0) if ncol is not MISSING else 1
+    if ncol < 1 or ncol != int(ncol):
+        raise NotSupported("legend(ncol =) other than a positive whole number")
+    if ncol > n + 1000:
+        # (the empty columns take room and memory too: more of them than any page shows)
+        raise NotSupported("legend(ncol =) with over a thousand empty columns")
+    ncol = int(ncol)
+    y_gap = _arg(args, "y.intersp")
+    y_gap = [1.0] if y_gap is MISSING else [] if y_gap is NULL else _numbers(y_gap, "legend(y.intersp =)")
+    if not y_gap or any(e is None or not math.isfinite(e) for e in y_gap):
+        raise NotSupported("legend(y.intersp =) other than finite numbers")
 
-    def across(s):
-        # (an NA label takes no room and isn't drawn, R 4.5.3)
-        return 0.0 if s is None else _text_width(s, scale) / (pin[0] * (1 / 7) / (b - a))
-
-    fill = _arg(args, "fill")
-    for name in ("fill", "col"):
-        if _arg(args, name) is NULL:
-            # (R 4.5.3: fill = NULL still takes a box's room; col = NULL is an error where keys are drawn)
-            raise NotSupported("legend(%s = NULL)" % name)
-    filled = fill not in (MISSING, NULL)
-    lty = _arg(args, "lty")
-    # (lwd given at all draws lines, also lwd = NULL and with lty = 0, which only takes their room, R 4.5.3)
-    thick = lines = _arg(args, "lwd") is not MISSING
-    if lty not in (MISSING, NULL):
-        if not isinstance(lty, RVector):
-            raise NotSupported("legend(lty =) without a vector")
-        if None in lty.data and not any(_line_type(lty, i, "legend") for i, k in enumerate(lty.data) if k is not None):
-            raise _error("missing value where TRUE/FALSE needed")
-        if thick and None in lty.data:
-            raise NotSupported("legend(lty =) with NA and lwd")
-        lines = thick or lty.type == "character" or any(_line_type(lty, i, "legend") for i in range(len(lty.data)))
-    points = _arg(args, "pch") not in (MISSING, NULL)
-    unmerged = "'merge = TRUE' has no effect when no line segments are drawn"
-    merge = _flag(_arg(args, "merge", _lv(lines and points)), call_text="legend(merge =)")
-    if merge and not lines:
-        sess.warn(unmerged, call)
-        merge = False
-    # (seg.len 2, x.intersp 1, y.intersp 1: ?legend's defaults)
-    seg = _legend_number(args, "seg.len", 2) if lines else 0
-    gap = _legend_number(args, "x.intersp", 1)
-    step = dy * (_legend_number(args, "y.intersp", 1) - 1) + dy
-    keys = ([0.8 * dx] if filled else []) + ([(seg - (0.7 if merge else 0)) * dx] if lines else [])
-    width = _legend_number(args, "text.width", max(across(s) for s in words))
-    if width < 0:
-        raise RError("'text.width' must be numeric, >= 0, or a scalar NA", call)
-    stride = width + (gap + 1) * dx
-    for part in keys:
-        stride += part
-    title_width = across(title) if title else 0
-    extra = max(0, title_width - nc * stride)
-    w = (title_width if extra else nc * stride) + dx / 2
-    head = step if title is not None else 0
-    h = nr * step + dy + head
-    left, top, w, h = _legend_position(page, args, x, y, w, h)
-    if x.type != "character" and len(x.data) == 2:
-        # (between two corners the columns share the box's width, R 4.5.3)
-        if nc > 2:
-            raise NotSupported("legend() between two corners with more than two columns")
-        extra, stride = 0, w / nc
-    xs = []
-    for i in range(n):
-        tx = left + dx + extra / 2 + (i // nr) * stride
-        for part in keys + [gap * dx]:
-            tx += part
-        xs.append(tx)
-    ys = [top - (dy / 2 + head) - (i % nr + 0.5) * step for i in range(n)]
-    pch = _arg(args, "pch")
-    if points and isinstance(pch, RVector) and pch.type == "character" and len(pch.data) > 1 and len(pch.data[0] or "") > 1:
+    read("lty")
+    pch = read("pch")
+    symbols = isinstance(pch, RVector) and bool(pch.data)
+    if pch not in (MISSING, NULL) and not isinstance(pch, RVector):
+        raise NotSupported("legend(pch =) of this kind of value")
+    if symbols and pch.type == "character" and len(pch.data) > 1 and len(pch.data[0] or "") > 1:
         sess.warn("not using pch[2..] since pch[1L] has multiple chars", call)
-    plot = _arg(args, "plot", _lv(True))
-    if isinstance(plot, RVector) and len(plot.data) != 1:
-        if plot.data:
-            raise _error("'length = %d' in coercion to 'logical(1)'" % len(plot.data))
-        plot = _lv(None)
-    if _flag(plot, call_text="legend(plot =)"):
-        bty = _string1(_arg(args, "bty", _cv("o")), "legend(bty =)")
-        if bty == "o":
-            bg = _series_colour(_arg(args, "bg"), 0, "legend")
-            border = _series_colour(_arg(args, "box.col"), 0, "legend")
-            _add(sess, page, ("rect", [(left, top - h, left + w, top)], bg, border))
-        elif bty != "n":
-            raise NotSupported("legend(bty =) other than o or n")
-        if title:
-            col = _series_colour(_arg(args, "title.col", _arg(args, "text.col")), 0, "legend", ink=True)
-            _add(sess, page, ("text", [(left + w / 2, top - (dy + step) / 2, title)], 0.5, scale, col))
-        for i, (tx, ty, word) in enumerate(zip(xs, ys, words)):
-            style = _series_style(args, i, "legend", cex)
-            style["cex"] *= base
-            end = tx - gap * dx
-            if filled:
-                start = tx - sum(keys) - gap * dx
-                box = [(start, ty - 0.25 * dy, start + 0.8 * dx, ty + 0.25 * dy)]
-                border = _series_colour(_arg(args, "border"), i, "legend")
-                # (an NA fill leaves the box empty, its border drawn)
-                empty = _element(fill, i, "legend(fill =)").data[0] is None
-                _add(sess, page, ("rect", box, None if empty else _series_colour(fill, i, "legend"), border))
-            if lines:
-                _add(sess, page, ("xy", [(end - seg * dx, ty), (end, ty)], "l", style))
-            if points:
-                px = end - seg * dx / 2 if merge else end
-                _add(sess, page, ("xy", [(px, ty)], "p", style))
-            col = _series_colour(_arg(args, "text.col"), i, "legend", ink=True)
-            if word is not None:
-                _add(sess, page, ("text", [(tx, ty, word)], 0, scale, col))
-    rect = _named_list([("w", _dv(w)), ("h", _dv(h)), ("left", _dv(left)), ("top", _dv(top))])
-    text = _named_list([("x", _dbl(xs)), ("y", _dbl(ys))])
+    has_lines = _legend_has_lines(_arg(args, "lty"), _arg(args, "lwd") is not MISSING)
+    # (?legend, Usage: merge = do.lines && has.pch. pch = NA counts as symbols, pch = NULL and character(0) don't)
+    merge = _flag(read("merge"), call_text="legend(merge =)") if _arg(args, "merge") is not MISSING else has_lines and symbols
+    if place is not None:
+        read("inset")
+    elif len(xs) == 1:
+        read("xjust", "yjust")
+
+    # Sizes, counted in characters. The keys: a fill box takes 0.8, a line seg.len, 0.7 less when merged (also with
+    # merge = TRUE and no symbols); symbols take nothing (legend-sizes-plain, legend-sizes-seg-len).
+    has_fill = _arg(args, "fill") is not MISSING
+    char_w, char_h, across_in, up_in = _legend_window(sess, page)
+    char_w, char_h = char_w * cex, char_h * cex
+    scale = cex * sess.graphics_par["cex"].data[0]
+    to_line = _LEG_EDGE + (_LEG_FILL[0] if has_fill else 0) - (_LEG_MERGED if merge and has_lines else 0)
+    to_text = to_line + (seg_len if has_lines else 0) + x_gap
+    # (an NA label is as wide as an empty one: legend-na-label)
+    widths = [0.0 if s is None else _text_width(s, scale) * 7 * across_in for s in labels]
+    rows = -(-n // ncol)
+    columns = [i // rows for i in range(n)]
+    if given is None:
+        texts = [max(widths)] * ncol
+    elif given == "columns":
+        # (a column without labels takes no room at all then, only with text.width = NA: R 4.5.3)
+        texts = [max(widths[k:k + rows]) for k in range(0, n, rows)]
+    else:
+        # (?legend: one for each column; recycled)
+        texts = [given[k % len(given)] for k in range(ncol)]
+    # (a column of width 0, its labels all empty or NA or its text.width 0, is as wide as the widest one: R 4.5.3,
+    # c("ccc", NA, "a") with horiz = TRUE and text.width = NA, and text.width = c(0, 3) with two columns)
+    widest = max(texts)
+    texts = [t or widest for t in texts]
+    # (each column: the keys, x.intersp, the text; half a character after the last: legend-sizes-columns)
+    steps = [to_text * char_w + t for t in texts]
+    # (added from left to right: Python's sum() rounds floats differently from one version to another)
+    *starts, across_all = accumulate(steps, initial=0.0)
+    w = across_all + _LEG_END * char_w
+    # Rows: each y.intersp lines high, its own element of a vector, the text in the middle of it; half a line above and
+    # below them all (legend-sizes-interspace). A title moves the rows down by y.intersp's first element (R 4.5.3's
+    # returned h and y with 0.5, 3, c(3, 1) and c(1, 3)).
+    gaps = [y_gap[r % len(y_gap)] for r in range(rows)]
+    above = _LEG_END + (gaps[0] if heading is not None else 0)
+    *ends, below = accumulate(gaps, initial=above)
+    downs = [end + gap / 2 for end, gap in zip(ends, gaps)]
+    h = (below + _LEG_END) * char_h
+    shift = 0.0
+    if heading is not None:
+        # (a title wider than the rest, with half a character: the box as wide as both, the keys moved right by half of
+        # what it grew; legend-sizes-title)
+        title_w = (0.0 if heading[0] is None else _text_width(heading[0], scale) * 7 * across_in) + _LEG_END * char_w
+        if abs(title_w) > abs(w) and len(xs) != 2:
+            shift = (title_w - w) / 2
+            w = title_w
+
+    if len(xs) == 2:
+        left, top, w, h, starts = _legend_corners(xs, ys, page, len(texts))
+    elif place is None:
+        # (?legend: xjust 0 left justified, 0.5 centred, 1 right justified; yjust the same, 1 the top)
+        (px,), (py,) = _logged(xs, "x", page.log), _logged(ys, "y", page.log)
+        if px is None or py is None or not (math.isfinite(px) and math.isfinite(py)):
+            raise NotSupported("legend() at a missing, infinite or nonpositive logarithmic position")
+        left = px - _legend_number(args, "xjust", 0.0) * w
+        top = py + (1 - _legend_number(args, "yjust", 1.0)) * h
+    else:
+        left, top = _legend_place(args, place, page.usr, w, h)
+
+    text_x = [None if starts[k] is None else left + starts[k] + to_text * char_w + shift for k in columns]
+    text_y = [top - downs[i % rows] * char_h for i in range(n)]
+    shown = _yes([("plot", read("plot"))], "plot", "legend", True)
+    if shown:
+        _legend_draw(sess, call, read, page, dict(
+            left=left, top=top, w=w, h=h, text_x=text_x, text_y=text_y, labels=labels, heading=heading, cex=cex,
+            scale=scale, char_w=char_w, char_h=char_h, up_in=up_in, to_text=to_text, to_line=to_line, seg_len=seg_len,
+            merge=merge, has_lines=has_lines, has_fill=has_fill, symbols=symbols))
+    else:
+        # (what R 4.5.3 still reads: legend-reading-order)
+        read("lwd")
+        if symbols:
+            read("pt.bg", "pt.cex")
+            _legend_not_null(read, "pt.bg", "pt.cex")
     sess.visible = False
-    return _named_list([("rect", rect), ("text", text)])
+    return _named_list([
+        ("rect", _named_list([("w", _dbl([w])), ("h", _dbl([h])), ("left", _dbl([left])), ("top", _dbl([top]))])),
+        ("text", _named_list([("x", _dbl(text_x)), ("y", _dbl(text_y))]))])
+
+
+def _legend_not_null(read, *names):
+    # (R 4.5.3 stops at NULL here, in words of its own code)
+    for name in names:
+        if read(name) is NULL:
+            raise NotSupported("legend(%s = NULL)" % name)
+
+
+def _legend_corners(xs, ys, page, ncol):
+    """The box between two opposite corners, in any order (?legend): its left is the smaller x, its top the larger y.
+    The columns share the box's width equally (legend-two-corners-columns; with text.width = NA only those with labels).
+    From the third on R 4.5.3 has no position (its text$x is NA with ncol 3 and 4, any text.width) and draws no keys."""
+    xs, ys = _logged(xs, "x", page.log), _logged(ys, "y", page.log)
+    if any(e is None or not math.isfinite(e) for e in xs + ys):
+        raise NotSupported("legend() at a missing, infinite or nonpositive logarithmic position")
+    w, h = abs(xs[1] - xs[0]), abs(ys[1] - ys[0])
+    return min(xs), max(ys), w, h, [0.0, w / ncol][:ncol] + [None] * (ncol - 2)
+
+
+def _legend_place(args, place, usr, w, h):
+    """The box's left and top at a keyword. inset is a fraction of the plot region, one for both margins or one for each
+    (?legend); it moves the box away from the edges the keyword names, not from the middle (legend-places)."""
+    inset = _arg(args, "inset")
+    inset = [0.0] if inset is MISSING else [] if inset is NULL else _numbers(inset, "legend(inset =)")
+    if len(inset) not in (1, 2) or any(e is None or not math.isfinite(e) for e in inset):
+        raise NotSupported("legend(inset =) other than one or two finite numbers")
+    u0, u1, v0, v1 = usr
+    dx, dy = inset[0] * (u1 - u0), inset[-1] * (v1 - v0)
+    left = u0 + dx if place.endswith("left") else u1 - w - dx if place.endswith("right") else (u0 + u1) / 2 - w / 2
+    top = v1 - dy if place.startswith("top") else v0 + h + dy if place.startswith("bottom") else (v0 + v1) / 2 + h / 2
+    return left, top
+
+
+def _legend_draw(sess, call, read, page, g):
+    """The box, the title and the keys, from the coordinates in R 4.5.3's pdf(compress = FALSE)."""
+    n, left, top, char_w, char_h = len(g["labels"]), g["left"], g["top"], g["char_w"], g["char_h"]
+    # (text is drawn in whole points, as _text_width measures it: 8 at cex 0.7 in R 4.5.3's pdf())
+    size = math.floor(_TEXT_PX * g["scale"] + 0.5) / _TEXT_PX
+    bty = _string1(read("bty"), "legend(bty =)") if read("bty") is not NULL else ""
+    # (?legend: the allowed values are "o" and "n")
+    if bty not in (None, "o", "n"):
+        raise NotSupported('legend(bty =) other than "o" or "n"')
+    if bty != "n":
+        # (bg and box.col aren't read without a box: unread-legend-more)
+        ground = _series_colour(_legend_first(read("bg")), 0, "legend")
+        edge = _legend_edges([("box.col", read("box.col"))], "box.col", call, 1)[0]
+        box = (left, top - g["h"], left + g["w"], top)
+        _legend_add(sess, page, ("rect", [box], ground, edge), box)
+    fills = edges = None
+    if g["has_fill"]:
+        fills = _legend_fills(read("fill"), n)
+        edges = _legend_edges([("border", read("border"))], "border", call, n)
+    styles = [None] * n
+    if g["has_lines"] or g["symbols"]:
+        read("col", "lwd")
+        _legend_not_null(read, "col")
+        if g["symbols"]:
+            read("pt.bg", "pt.cex")
+            _legend_not_null(read, "pt.bg", "pt.cex")
+        styles = [_legend_style(read, i, g) for i in range(n)]
+    heading = None
+    if g["heading"] is not None:
+        # (?legend: title.col defaults to text.col[1])
+        ink = read("title.col")
+        heading = _series_colour(_legend_first(read("text.col") if ink is MISSING else ink), 0, "legend", ink=True)
+    inks = read("text.col")
+    if isinstance(inks, RVector) and not inks.data:
+        inks = NULL
+    inks = [_series_colour(inks, i, "legend", ink=True) for i in range(n)]
+
+    if g["heading"] is not None and g["heading"][0]:
+        # (centred in the box, its baseline one line of the legend's size below the top, whatever y.intersp; the text
+        # item's y is the middle of a capital, 0.359 of the size drawn above it, in points of 1/72 inch)
+        x = left + g["w"] / 2
+        y = top - char_h + _CAP_EM / 2 * _TEXT_PX * size / 72 * g["up_in"]
+        _legend_add(sess, page, ("text", [(x, y, g["heading"][0])], 0.5, size, heading), (x, y))
+    for i, (x, y, label) in enumerate(zip(g["text_x"], g["text_y"], g["labels"])):
+        if x is None:
+            continue
+        start = x - g["to_text"] * char_w  # (the column's left edge)
+        if fills is not None:
+            x0 = start + _LEG_EDGE * char_w
+            up = _LEG_FILL[1] / 2 * char_h
+            key = (x0, y - up, x0 + _LEG_FILL[0] * char_w, y + up)
+            _legend_add(sess, page, ("rect", [key], fills[i], edges[i]), key)
+        x0 = start + g["to_line"] * char_w
+        x1 = x0 + (g["seg_len"] * char_w if g["has_lines"] else 0)
+        if styles[i] is not None:
+            style, line = styles[i]
+            if line:
+                _legend_add(sess, page, ("xy", [(x0, y), (x1, y)], "l", style), (x0, x1, y))
+            if g["symbols"] and style["pch"] is not None:
+                # (in the middle of a merged line, else at its right end; without lines where they would start. After
+                # the line, to cover it: ?legend)
+                at = (x0 + x1) / 2 if g["merge"] else x1
+                _legend_add(sess, page, ("xy", [(at, y)], "p", style), (at, y))
+        if label:
+            # (an NA label isn't drawn)
+            _legend_add(sess, page, ("text", [(x, y, label)], 0, size, inks[i]), (x, y))
+
+
+def _legend_style(read, i, g):
+    """Key i's style and whether its line is drawn; None for a key with neither line nor symbol. ?legend: lty 0 or lwd NA suppresses the line; the symbol's outline is
+    1 wide then (R 4.5.3's pdf())."""
+    lty, lwd = read("lty"), read("lwd")
+    if lty is NULL or isinstance(lty, RVector) and not lty.data or not g["has_lines"]:
+        lty = MISSING
+    thin = False
+    if isinstance(lwd, RVector):
+        if not lwd.data:
+            lwd = MISSING
+        else:
+            lwd = _element(lwd, i, "legend(lwd =)")
+            thin = lwd.data[0] is None or lwd.data[0] != lwd.data[0]
+    keys = [("lty", lty), ("lwd", MISSING if thin else lwd)]
+    if g["symbols"]:
+        keys += [(name, read(name)) for name in ("pch", "pt.bg", "pt.cex")]
+    line = g["has_lines"] and not thin and _line_type(lty, i, "legend") != 0
+    if not line and _series_style(keys, i, "legend", g["cex"])["pch"] is None:
+        # (nothing drawn: its colour isn't looked at, so a wrong one is no error, R 4.5.3)
+        return None
+    style = _series_style(keys + [("col", read("col"))], i, "legend", g["cex"])
+    if g["symbols"]:
+        # (pt.bg is checked for every symbol, also one without a fill, R 4.5.3)
+        _series_colour(read("pt.bg"), i, "legend")
+    style["cex"] *= g["scale"] / g["cex"]  # (the page's own size, par("cex"), smaller in a layout)
+    return style, line
 
 
 # ---------------------------------------------------------------- plot methods
@@ -721,7 +923,7 @@ def qqline(sess, call, args):
     probs = _numbers(_arg(args, "probs", _dv(0.25, 0.75)), "qqline(probs =)")
     if len(probs) != 2:
         err = RError("length(probs) == 2 is not TRUE", call)
-        err.frames = ["qqline", "stopifnot"]
+        err.frames = ["qqline"]
         raise err
     if any(p is None or not 0 <= p <= 1 for p in probs):
         raise NotSupported("qqline(probs =) outside [0, 1]")

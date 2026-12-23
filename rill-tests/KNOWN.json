@@ -1479,6 +1479,56 @@
    "class": "not-implemented",
    "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused (phase D)",
    "sha256": "47e7d174d9694273e893db265b9dbdfcfa6d66fc0e5c41e8c2226c0a0846793b"
+  },
+  "rill-tests/graphics/test_7.R#plot-no-arguments": {
+   "class": "internal-call",
+   "reason": "R's \"Calls:\" line goes on to a function inside the one the program called; Rill's ends there (clean room), the message the same",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/graphics/test_7.R#plot-only-named": {
+   "class": "internal-call",
+   "reason": "R's \"Calls:\" line goes on to a function inside the one the program called; Rill's ends there (clean room), the message the same",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/graphics/test_7.R#plot-y-only": {
+   "class": "internal-call",
+   "reason": "R's \"Calls:\" line goes on to a function inside the one the program called; Rill's ends there (clean room), the message the same",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/graphics/test_2.R#curve-bare-name-not-function": {
+   "class": "internal-call",
+   "reason": "R's \"Calls:\" line goes on to a function inside the one the program called; Rill's ends there (clean room), the message the same",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/graphics/test_2.R#curve-bare-name-unbound": {
+   "class": "internal-call",
+   "reason": "R's \"Calls:\" line goes on to a function inside the one the program called; Rill's ends there (clean room), the message the same",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/graphics/test_2.R#curve-type-kept": {
+   "class": "internal-call",
+   "reason": "R's \"Calls:\" line goes on to a function inside the one the program called; Rill's ends there (clean room), the message the same",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/graphics/test_5.R#qqline-probs": {
+   "class": "internal-call",
+   "reason": "R's \"Calls:\" line goes on to a function inside the one the program called; Rill's ends there (clean room), the message the same",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/graphics/test_4.R#legend-columns": {
+   "class": "layout-undocumented",
+   "reason": "legend() adds its lengths up plainly, in an order R's documentation doesn't give; a returned position can print one apart in its last digit (design/rill.md, \"Drawn positions\")",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/graphics/test_4.R#legend-text-start-rounding": {
+   "class": "layout-undocumented",
+   "reason": "legend() adds its lengths up plainly, in an order R's documentation doesn't give; a returned position can print one apart in its last digit (design/rill.md, \"Drawn positions\")",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rill-tests/graphics/test_9.R#legend-places": {
+   "class": "layout-undocumented",
+   "reason": "legend() adds its lengths up plainly, in an order R's documentation doesn't give; a returned position can print one apart in its last digit (design/rill.md, \"Drawn positions\")",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
   }
  },
  "format": 1

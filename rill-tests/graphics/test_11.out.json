@@ -1,0 +1,205 @@
+{
+ "cases": [
+  {
+   "id": "boxplot-empty-list",
+   "status": 1,
+   "stderr": "Error in boxplot.default(list()) : invalid first argument\nCalls: boxplot -> boxplot.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "boxplot-empty-list-forwarded",
+   "status": 1,
+   "stderr": "Error in boxplot.default(...) : invalid first argument\nCalls: h -> boxplot -> boxplot.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "boxplot-range-null",
+   "status": 1,
+   "stderr": "Error: argument is of length zero\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "boxplot-range-two",
+   "status": 1,
+   "stderr": "Error: the condition has length > 1\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "boxplot-plot-null",
+   "status": 1,
+   "stderr": "Error: argument is of length zero\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "boxplot-plot-two",
+   "status": 1,
+   "stderr": "Error: the condition has length > 1\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "boxplot-at-two",
+   "status": 1,
+   "stderr": "Error: 'at' must have same length as 'z$n', i.e. 1\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "boxplot-notch-na",
+   "status": 1,
+   "stderr": "Error: missing value where TRUE/FALSE needed\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "boxplot-notch-null",
+   "status": 1,
+   "stderr": "Error: argument is of length zero\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "boxplot-notch-two",
+   "status": 1,
+   "stderr": "Error: the condition has length > 1\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "boxplot-add-na",
+   "status": 1,
+   "stderr": "Error: missing value where TRUE/FALSE needed\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "boxplot-add-two",
+   "status": 1,
+   "stderr": "Error: the condition has length > 1\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "boxplot-add-no-plot",
+   "status": 1,
+   "stderr": "Error: plot.new has not been called yet\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "boxplot-col-unknown",
+   "status": 1,
+   "stderr": "Error: invalid color name 'nocol'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "boxplot-border-unknown",
+   "status": 1,
+   "stderr": "Error: invalid color name 'nocol'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "boxplot-col-negative",
+   "status": 1,
+   "stderr": "Error: numerical color values must be >= 0, found -1\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "boxplot-ylim-na",
+   "status": 1,
+   "stderr": "Error: need finite 'ylim' values\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "boxplot-xlim-na",
+   "status": 1,
+   "stderr": "Error: need finite 'xlim' values\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "boxplot-no-values",
+   "status": 1,
+   "stderr": "Error: need finite 'ylim' values\nIn addition: Warning messages:\n1: no non-missing arguments to min; returning Inf \n2: no non-missing arguments to max; returning -Inf \nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "boxplot-notch-infinite",
+   "status": 1,
+   "stderr": "Error: missing value where TRUE/FALSE needed\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "boxplot-no-room",
+   "status": 1,
+   "stderr": "Error: figure margins too large\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "boxplot-formula-all-na",
+   "status": 1,
+   "stderr": "Error: invalid first argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "boxplot-formula-range-negative",
+   "status": 1,
+   "stderr": "Error: 'coef' must not be negative\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "boxplot-factor-range-negative",
+   "status": 1,
+   "stderr": "Error: 'coef' must not be negative\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "boxplot-factor-empty",
+   "status": 1,
+   "stderr": "Error: invalid first argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "boxplot-notch-warning",
+   "status": 0,
+   "stderr": "Warning message:\nsome notches went outside hinges ('box'): maybe set notch=FALSE \n",
+   "stdout": ""
+  },
+  {
+   "id": "boxplot-infinite-warning",
+   "status": 0,
+   "stderr": "Warning messages:\n1: no non-missing arguments to min; returning Inf \n2: no non-missing arguments to max; returning -Inf \n",
+   "stdout": "     [,1]\n[1,]  Inf\n[2,]  Inf\n[3,]  Inf\n[4,]  Inf\n[5,] -Inf\n"
+  },
+  {
+   "id": "barplot-null",
+   "status": 1,
+   "stderr": "Error in barplot.default(NULL) : 'height' must be a vector or a matrix\nCalls: print -> barplot -> barplot.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "barplot-factor",
+   "status": 1,
+   "stderr": "Error in barplot.default(factor(\"a\")) : \n  'height' must be a vector or a matrix\nCalls: barplot -> barplot.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "barplot-tiny",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]  0.7\n[2,]  1.9\n[1]   1.120e-01   2.488e+00 -2.000e-302  2.000e-300\n"
+  },
+  {
+   "id": "barplot-negative-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]  0.7\n[2,]  1.9\n[3,]  3.1\n[1]  0.064  3.736 -2.000  3.000\n"
+  },
+  {
+   "id": "hist-probability",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  0.84  5.16 -0.03  0.78\n[1] 0.75 0.00 0.00 0.25\n"
+  },
+  {
+   "id": "boxplot-null",
+   "status": 1,
+   "stderr": "Error: need finite 'ylim' values\nIn addition: Warning messages:\n1: no non-missing arguments to min; returning Inf \n2: no non-missing arguments to max; returning -Inf \nExecution halted\n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/graphics/test_11.R",
+ "format": "rill-out",
+ "v": 1
+}
