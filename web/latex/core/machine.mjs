@@ -21,6 +21,9 @@ const catOf = (t) => t >>> 21;
 const codeOf = (t) => t & 0x1fffff;
 const isCs = (t) => t < 0;
 const SPACE_TOK = mkChar(CAT.SPACE, 32);
+const XSPACE_CHARS = new Set([..."',./?;:!~-)"].map((c) => c.codePointAt(0)));
+const XSPACE_CS = new Set(["\u0001~", " ", "/", "footnote", "footnotemark", "space", "bgroup", "egroup", "@sptoken", "@xobeysp"]);
+const XSPACE_VERB = new Set(["verb", "lstinline", "Verb"]);
 const SECT_LEVEL = { part: -1, chapter: 0, section: 1, subsection: 2, subsubsection: 3, paragraph: 4 };
 const INT_PAR_DEFAULT = { endlinechar: 13, escapechar: 92, newlinechar: -1, spacefactor: 1000 };
 
@@ -74,7 +77,7 @@ function meaning(type, extra) { const m = Object.assign({ type }, extra); m.vh =
 function computeVh(m) {
   switch (m.type) {
     case "macro": { let h = tokHash(m.pre, 0x1b873593); h = Math.imul(h ^ delimsHash(m.delims), 0xcc9e2d51) >>> 0; h = tokHash(m.body, h); return (h ^ (m.long ? 0x1000 : 0) ^ (m.prot ? 0x2000 : 0)) >>> 0; }
-    case "lmacro": { let h = tokHash(m.body, 0x27d4eb2f ^ m.n); h = Math.imul(h ^ (m.dflt ? tokHash(m.dflt, 0x165667b1) : 0x5bd1e995), 0x85ebca6b) >>> 0; return (h ^ (m.prot ? 0x2000 : 0)) >>> 0; }
+    case "lmacro": { let h = tokHash(m.body, 0x27d4eb2f ^ m.n); h = Math.imul(h ^ (m.dflt ? tokHash(m.dflt, 0x165667b1) : 0x5bd1e995), 0x85ebca6b) >>> 0; return (h ^ (m.prot ? 0x2000 : 0) ^ (m.robust ? 0x4000 : 0)) >>> 0; }
     case "char": return Math.imul(canonTok(m.tok) ^ 0x3c6ef372, 2654435761) >>> 0;
     case "count": case "chardef": case "toksdef": return strHash(m.type + ":" + m.n);
     // (the kernel's number mark is how it's shown, not its meaning: \ifx\foo\@m is true for \mathchardef\foo=1000)
@@ -870,9 +873,33 @@ export class Machine {
     P.prim("closeout", function () { this.scanInt(); });
     P.prim("openin", function () { this.scanInt(); this.skipEquals(); this.readFileName(); this.d("I-OPENIN-NOT-MODELLED-IN-D4"); });
     // --- native LaTeX kernel subset (D3 §2.2)
+    // xspace's \xspace: a space unless what follows is one its documentation excepts: punctuation (, . ' / ? ; : ! - ),
+    //  a brace, a space, ~, \ , \/, \footnote, \footnotemark, \space, \bgroup, \egroup), also through a \let alias or
+    //  as an active character; a macro or conditional is expanded first, as the package does. A \verb (or \lstinline)
+    //  after it is left unread, its line as it was, for its own reader. Installed as \sb@xspace; \usepackage{xspace}
+    //  makes it \xspace (demo-machine.mjs), never over a document's own
+    P.xprim("sb@xspace", function () {
+      for (let k = 0; k < 32; k++) {
+        // (the file the next token comes from, past any finished token lists (\sam's own body): its place, to put back)
+        let f = null; for (let j = this.stack.length - 1; j >= 0; j--) { const g = this.stack[j]; if (g.kind === "file") { f = g; break; } if (g.i < g.toks.length) break; }
+        const at = f ? { line: f.line, li: f.li, st: f.st, pos: f.pos } : null;
+        const t = this.nextRaw(); if (t === null) return;
+        if (!isCs(t)) { this.back(t); const c = catOf(t); if (c === CAT.SPACE || c === CAT.EGROUP || c === CAT.BGROUP || XSPACE_CHARS.has(codeOf(t))) return; this.back(SPACE_TOK); return; }
+        const nm = this.intern.name(t), m = this.mean(t);
+        if (XSPACE_VERB.has(nm) && at && this.stack[this.stack.length - 1] === f) { Object.assign(f, at); this.back(SPACE_TOK); return; }
+        if (XSPACE_CS.has(nm) || (nm.startsWith("\u0001") && XSPACE_CHARS.has(nm.codePointAt(1)))) { this.back(t); return; }
+        if (m && m.type === "char") { this.back(t); const c = catOf(m.tok); if (c === CAT.SPACE || c === CAT.EGROUP || c === CAT.BGROUP || XSPACE_CHARS.has(codeOf(m.tok))) return; this.back(SPACE_TOK); return; }
+        if (m && (m.type === "prim" || m.type === "xprim") && XSPACE_CS.has(m.name)) { this.back(t); return; }
+        // (a command with an optional argument, or a robust one: in LaTeX its first step is unexpandable (the optional
+        //  argument's test, \protect), so the package stops there and adds its space, whatever the text begins with)
+        if (m && m.type === "lmacro" && (m.dflt != null || m.robust)) { this.back(t); this.back(SPACE_TOK); return; }
+        if (m && (m.type === "macro" || m.type === "lmacro" || (m.type === "xprim" && m.name !== "sb@xspace"))) { this.back(t); this.nextXOnce(); continue; }
+        this.back(t); this.back(SPACE_TOK); return;
+      }
+    });
     P.prim("makeatletter", function () { this.setS("cat:64", CAT.LETTER, false); });
     P.prim("makeatother", function () { this.setS("cat:64", CAT.OTHER, false); });
-    const newcmd = (name, mode) => P.prim(name, function () {
+    const newcmd = (name, mode, robust = false) => P.prim(name, function () {
       let t = this.skipSpacesRaw(); const star = t === mkChar(CAT.OTHER, 42); if (!star && t !== null) this.back(t);
       const cs = this.csArg(); if (cs === null) return;
       const nOpt = this.readOptRaw(); const n = nOpt ? parseInt(this.toks2str(nOpt), 10) || 0 : 0;
@@ -885,10 +912,10 @@ export class Machine {
       if (mode === "provide" && exists) return;
       const body = raw.map((x) => x); const b2 = [];
       for (let i = 0; i < body.length; i++) { const x = body[i]; if (!isCs(x) && catOf(x) === CAT.PARAM && i + 1 < body.length) { const y = body[i + 1]; const k = isCs(y) ? 0 : codeOf(y) - 48; if (k >= 1 && k <= 9) { b2.push(mkChar(PMARK, k)); i++; continue; } if (!isCs(y) && catOf(y) === CAT.PARAM) { b2.push(x); i++; continue; } } b2.push(x); }
-      this.setS("m:" + nm, meaning("lmacro", { n, dflt: dflt, body: b2, prot: false }), false);
+      this.setS("m:" + nm, meaning("lmacro", { n, dflt: dflt, body: b2, prot: false, ...(robust ? { robust: true } : {}) }), false);
       this.finishAssignment();
     });
-    newcmd("newcommand", "new"); newcmd("renewcommand", "renew"); newcmd("providecommand", "provide"); newcmd("DeclareRobustCommand", "renew");
+    newcmd("newcommand", "new"); newcmd("renewcommand", "renew"); newcmd("providecommand", "provide"); newcmd("DeclareRobustCommand", "renew", true);
     const newenv = (name, mode) => P.prim(name, function () {
       let t = this.skipSpacesRaw(); const star = t === mkChar(CAT.OTHER, 42); if (!star && t !== null) this.back(t);
       const env = this.readArgString();

@@ -4857,8 +4857,7 @@ def _draw_axes(ax, mx, mfig):
         elif isinstance(c, Stair):
             _draw_line(c, mx, label, stairs=True)
         elif isinstance(c, Stem):
-            col = _hex(_rgbof(c.props["Color"]))
-            mx.stem(_vec(c.props["XData"]), _vec(c.props["YData"]), color=col, label=label)
+            _draw_stem(c, mx, label)
         elif isinstance(c, Line):
             _draw_line(c, mx, label)
         elif isinstance(c, Scatter):
@@ -5242,6 +5241,20 @@ def _bar_geometry(c):
         gw = 0.8 * step
         return [x - gw / 2 + (k + 0.5) * gw / n for x in xs], [w * gw / n] * len(xs), bottoms, ys
     return xs, [w * step] * len(xs), bottoms, ys
+
+
+def _draw_stem(c, mx, label):
+    # Keep the stems together and the legend on their markers. Axes.stem
+    # adds Matplotlib's own baseline in a separate cycle color.
+    from _graphics import Line as GLine, Points
+    col = _hex(_rgbof(c.props["Color"]))
+    xs, ys = _vec(c.props["XData"]), _vec(c.props["YData"])
+    sx, sy = [], []
+    for x, y in zip(xs, ys):
+        sx += [x, x, None]
+        sy += [0, y, None]
+    mx._add(GLine(sx, sy, color=col, thickness=1.2, legend_role="none"))
+    mx._add(Points(xs, ys, color=col, marker="o", size=4, label=label, legend_role="container"))
 
 
 def _draw_errorbar(c, mx, label):
