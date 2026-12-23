@@ -855,6 +855,11 @@ class MPolynomialRing_(_ParentMethods):
         if isinstance(x, MPolynomial):
             if x._ring is self:
                 return x
+        if _nested(self._base) and callable(getattr(x, "parent", None)):
+            t = _over_base(self.zero(), x)  # (an element of the base ring, before any conversion by position)
+            if t is not None and t[0]._ring is self:
+                return t[1]
+        if isinstance(x, MPolynomial):
             return _map_vars(x, self, convert=True)
         if isinstance(x, dict):
             from _sage_poly import _dict_coefficient, _dict_int
@@ -1539,10 +1544,22 @@ def _fraction_operands(F, o, strict=False):
     if _tower(o):
         return None
     R = F._num._ring
-    if isinstance(o, MFraction):
-        S, n, d = o._num._ring, o._num, o._den
-        if S is R:
-            return F, o
+    S = o._num._ring if isinstance(o, MFraction) else None
+    if S is R:
+        return F, o
+    if _nested(R._base) and callable(getattr(o, "parent", None)):
+        # (o a coefficient of F, or a fraction of them)
+        t = [_over_base(F._num, c) for c in ((o.numerator(), o.denominator()) if _is_fraction(o) else (o,))]
+        if t[0] is not None:
+            T = t[0][0]._ring
+            if not T.is_integral_domain():
+                return False
+            return F if T is R else MFraction(t[0][0], _map_vars(F._den, T)), MFraction(t[0][1], t[-1][1] if len(t) > 1 else T.one(), len(t) > 1)
+    if S is not None:
+        if _nested(S._base) and not _nested(R._base):
+            t = _fraction_operands(o, F, strict)
+            return (t[1], t[0]) if t else t
+        n, d = o._num, o._den
     elif type(o).__name__ == "FractionFieldElement":
         n, d = o.numerator(), o.denominator()
         S = n.parent()
@@ -2291,6 +2308,9 @@ class MPolynomial:
             TypeError: no common canonical parent for objects with parents: 'Multivariate Polynomial Ring in x, y over Rational Field' and 'Multivariate Polynomial Ring in x, y over Finite Field of size 7'
         """
         t = _operands(self, o)
+        if t is None and type(o).__name__ == "_TowerPolynomial":
+            a, b = _frac_more()._tower_meet(o, self)
+            t = isinstance(a, MPolynomial) and (b, a)
         if not t:
             raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (self._ring, _parent_text(o)))
         return t
@@ -3877,9 +3897,11 @@ def _evaluate_at(f, vals):
     if all(type(v) is int for v in vals):
         out = _evaluate(f, vals)
         return B(out) if B is _sa().QQ else out
+    if f._d and _nested(B):
+        # (over a base ring with variables of its own, only the values of variables that occur count, as in Sage)
+        vals = [v if any(e[i] for e in f._d) else 0 for i, v in enumerate(vals)]
     _frac_more()._check_values(B, vals)
-    # (over a base ring with variables of its own, the values of variables that occur, as Sage)
-    T = _common_parent(B, vals if not f._d or not _nested(B) else [v for i, v in enumerate(vals) if any(e[i] for e in f._d)])
+    T = _common_parent(B, vals)
     if T is not None and (B.characteristic() or _ring_kind(B) == "nf"):
         # (x + 3 of ZZ[x] in a polynomial over GF(7), 3 in Z/14 in one over
         # GF(49): the terms alone might not meet)
@@ -5784,6 +5806,8 @@ class MFraction:
         if not t:
             return False
         a, b = t
+        if not isinstance(a, MFraction):
+            return a == b
         return a._num * b._den == b._num * a._den
 
     def __lt__(self, o):

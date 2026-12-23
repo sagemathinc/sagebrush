@@ -130,6 +130,16 @@ class PolynomialRing_nf_:
         """
         return self._base
 
+    def change_ring(self, R):
+        """The polynomial ring over R in the same variable.
+
+        EXAMPLES::
+
+            sage: QuadraticField(2, 'a')['t'].change_ring(CC)
+            Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+        """
+        return _sa().PolynomialRing(R, self._name)
+
     base = base_ring
 
     def characteristic(self):

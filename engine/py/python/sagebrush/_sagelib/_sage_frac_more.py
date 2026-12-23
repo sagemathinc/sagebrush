@@ -97,7 +97,7 @@ def mfraction_hash(self):
 
 
 def mfraction_reduce(num, den):
-    from _sage_mpoly import MPolynomial, _sa, _gcd_shown, _exact_div
+    from _sage_mpoly import MPolynomial, _sa, _gcd_shown, _exact_div, _is_fraction, _nested
     # as Sage: the gcd cancelled (over ZZ with its content, over a
     # field without constants: 3*x/(6*x*y) is 3/(6*y) in
     # Frac(QQ[x, y]), 1/(2*y) in Frac(ZZ[x, y])), and a unit
@@ -109,9 +109,24 @@ def mfraction_reduce(num, den):
     g = _gcd_shown(num, den)
     if (g != 1) if zz else not g.is_constant():
         num, den = _exact_div(num, g), _exact_div(den, g)
+    own = _nested(R._base)
+    if own and not own[1]:
+        # (over QQ[t], no field: the coefficients' common divisor too, and only a unit moves up)
+        A, cs = R._base, list(den._d.values()) + list(num._d.values())
+        g, m = A(0), A(1)
+        for v in cs:
+            if _is_fraction(v):  # (the division above leaves c/1)
+                m = m.lcm(A(v.denominator()))
+
+        def whole(v):
+            v = v * m
+            return A(v.numerator()) // A(v.denominator()) if _is_fraction(v) else A(v)
+        for v in cs:
+            g = g.gcd(whole(v))
+        num, den = (MPolynomial(R, {e: whole(v) // g for e, v in f._d.items()}) for f in (num, den))
     if den.is_constant():
         c = den._leading()[1]
-        if not zz or c == -1:
+        if c == -1 or not zz and (not own or own[1] or c.degree() == 0 and own[0].base_ring().is_field()):
             il = dom._inv(c)
             num = MPolynomial(R, {e: dom._mul(v, il) for e, v in num._d.items()})
             den = R.one()
@@ -389,7 +404,8 @@ def _tower_meet(t, o):
     - o in variables of A is a coefficient, over C; o in y alone is in A[y] over C;
     - t is in o's ring over C if that has t's variables (Frac(ZZ[x,y]) and
       QQ[x][y] meet in Frac(QQ[x,y])), but a polynomial in t's variables only,
-      over a smaller ring than C, is in A[y] over C.
+      over a smaller ring than C, is in A[y] over C;
+    - if o's ring has y and none of A's variables, both are in its variables over A.
 
     EXAMPLES::
 
@@ -413,11 +429,20 @@ def _tower_meet(t, o):
     A, y = R._inner, R._name
     n, d = (o.numerator(), o.denominator()) if _is_fraction(o) else (o, None)
     S = n._ring if isinstance(n, MPolynomial) else _univariate_ring(n)
+    names, own = tuple(A.variable_names()), tuple(S.variable_names())
+    apart = y in own and isinstance(n, MPolynomial) and not set(names) & set(own)
     try:
-        C = _common_base(A.base_ring(), S.base_ring())
+        C = _common_base(A.fraction_field() if R._field else A, S.base_ring()) if apart else _common_base(A.base_ring(), S.base_ring())
     except NotImplementedError:
         C = None
-    names, own = tuple(A.variable_names()), tuple(S.variable_names())
+    if apart and C is not None:
+        # (x of ZZ[t][x] beside ZZ[x,y]: in ZZ[t][x,y])
+        T, i = S if S.base_ring() == C else S.change_ring(C), own.index(y)
+        u = T({tuple(k if j == i else 0 for j in range(T._n)): C(c) for k, c in enumerate(t.list())})
+        if d is None:
+            return u, T(n)
+        F = T.fraction_field()
+        return F(u), F(T(n), T(d))
     both = names + (y,)
     if C is not None and y not in names:
         over = lambda B, v: B if B.base_ring() == C else PolynomialRing(C, v if len(v) > 1 or isinstance(n, MPolynomial) and B is S else v[0])
