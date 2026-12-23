@@ -128,3 +128,15 @@ exp(complex(real = 735, imaginary = 1.117561317580626e-11))
 0.85^1e8i; 2^1e16i; (3+4i)^1e12i
 #-- cx-power-large-angle-refused
 0.85^1e16i
+#-- cx-divide-large-by-infinite
+I <- complex(real = Inf, imaginary = Inf); K <- complex(real = -Inf, imaginary = Inf)
+z <- c((1e308+1e308i)/I, (1e308-1e308i)/I, (1e308+1e308i)/K, (-1e308-1e308i)/I, 1e308/I, (1+1i)/K, (1e308-1e308i)/K)
+z
+1/Re(z)
+1/Im(z)
+#-- cx-power-of-a-large-base
+1e200^1e6i
+1e155^1e6i
+(1e200+0i)^(1+1e6i)
+(1e200+1e200i)^1e6i
+1e200^2i

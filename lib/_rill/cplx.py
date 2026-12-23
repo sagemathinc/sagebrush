@@ -177,6 +177,9 @@ def _steps(a, b, c, d):
             x, y = math.inf * (a * c + b * d), math.inf * (b * c - a * d)
         elif (inf(c) or inf(d)) and fin(a) and fin(b):
             c, d = _unit(c), _unit(d)
+            # (only the sums' signs count: halved, two large parts don't overflow, and the quotient is 0)
+            if max(abs(a), abs(b)) > 1:
+                a, b = a / 2, b / 2
             x, y = 0.0 * (a * c + b * d), 0.0 * (b * c - a * d)
     return x, y
 
@@ -334,7 +337,7 @@ def _cpow(a, b, c, d):
     # (C's cpow on a part that is NA reads it as NaN: (NA+Infi)^(1+NaNi) is Inf+NaNi)
     a, b, c, d = _v(a), _v(b), _v(c), _v(d)
     lx, ly = _clog(a, b)
-    if abs(d) * abs(lx) > 2.0 ** 25 and math.isfinite(d) and 0.5 < math.hypot(a, b) ** 2 < 4:
+    if abs(d) * abs(lx) > 2.0 ** 25 and math.isfinite(d) and math.sqrt(0.5) < math.hypot(a, b) < 2:
         # (an angle this large: the last digits of the logarithm, where R's own differ (_clog), show in the first seven
         # of the result: 2^25 * 2 * 2^-52 is 1.5e-8)
         raise NotSupported("a complex power with an angle this large")

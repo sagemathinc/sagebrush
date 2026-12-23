@@ -197,6 +197,18 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] -0.08584498-0.9963085i\n"
+  },
+  {
+   "id": "cx-divide-large-by-infinite",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0+0i 0+0i 0+0i 0+0i 0+0i 0+0i 0+0i\n[1]  Inf  Inf  Inf -Inf  Inf  Inf -Inf\n[1]  Inf -Inf -Inf  Inf -Inf -Inf  Inf\n"
+  },
+  {
+   "id": "cx-power-of-a-large-base",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.7622098-0.64733i\n[1] 0.8547854-0.5189816i\n[1] 7.622098e+199-6.4733e+199i\n[1] 0+0i\n[1] -0.853886-0.5204601i\n"
   }
  ],
  "file": "rill-tests/arith/test_9.R",
