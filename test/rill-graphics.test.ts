@@ -519,8 +519,8 @@ print(json.dumps(out))
   assert.deepEqual(got, [["figure margins too large", 0], ["", 1], ["plot.new has not been called yet", 0], ["figure margins too large", 0], ["", 1], ["", 1]]);
 });
 
-test("R graphics: ticks, segments, greys and wide windows at the limits of what R draws", () => {
-  // (each number a little inside and outside, read from R 4.5.3: axis()'s ticks and type "b"'s segments from
+test("R graphics: ticks, greys and wide windows at the limits of what R draws", () => {
+  // (each number a little inside and outside, read from R 4.5.3: axis()'s ticks from
   // pdf(compress = FALSE), the greys from gray.colors(n), the wide window's ticks from axTicks(2))
   const got = run(SHOW + `
 from _rill import graphics as g
@@ -537,19 +537,76 @@ for w in ("0, 10", "-5, 1", "100, 110"):
             g._add = add
             row.append(len([i for i in seen if i[0] == "axis"][-1][2]))
     ticks.append(row)
-usr = (0.0, 5.76, 0.0, 5.16)
-style = {"col": "black", "lwd": 1.0, "lty": 1, "pch": None, "cex": 1.0}
-gaps = [[len([p for p in g._xy_prims(_graphics, [(x, 1.0), (x + 0.2 * k, 1.0)], "b", dict(style, cex=0), usr) if type(p).__name__ == "Line"])
-         for k in (1 - 1e-9, 1 - 1e-12, 1 + 1e-12)] for x in (0.0, 0.5, 1.0, 3.0)]
 wide = figures("plot(c(0, 1.6e308, 8e307))")[0][0]
 import re
-print(json.dumps([ticks, gaps, [g._greys(n) for n in (1, 3, 24)], re.findall(r">([0-9.]+e[+]307|[0-9.]+e[+]308|0[.]0e[+]00)<", wide), "nan" in wide or "inf" in wide]))
+print(json.dumps([ticks, [g._greys(n) for n in (1, 3, 24)], re.findall(r">([0-9.]+e[+]307|[0-9.]+e[+]308|0[.]0e[+]00)<", wide), "nan" in wide or "inf" in wide]))
 `);
   assert.deepEqual(got[0], [[2, 2, 1, 1], [2, 2, 1, 1], [2, 2, 1, 1]], "a given tick is drawn up to 2^-23 of the window outside it");
-  assert.deepEqual(got[1], [[0, 0, 1], [0, 0, 1], [0, 0, 1], [0, 0, 1]], "type b has no segment short of 0.2 inch");
-  assert.deepEqual(got[2], [["#4d4d4d"], ["#4d4d4d", "#aeaeae", "#e6e6e6"],
+  assert.deepEqual(got[1], [["#4d4d4d"], ["#4d4d4d", "#aeaeae", "#e6e6e6"],
     ["#4d4d4d", "#5a5a5a", "#666666", "#707070", "#7a7a7a", "#828282", "#8a8a8a", "#919191", "#989898", "#9f9f9f", "#a5a5a5", "#ababab",
       "#b1b1b1", "#b6b6b6", "#bcbcbc", "#c1c1c1", "#c6c6c6", "#cbcbcb", "#d0d0d0", "#d4d4d4", "#d9d9d9", "#dddddd", "#e1e1e1", "#e6e6e6"]]);
-  assert.deepEqual(got[3], ["0.0e+00", "5.0e+307", "1.0e+308", "1.5e+308"]);
-  assert.equal(got[4], false);
+  assert.deepEqual(got[2], ["0.0e+00", "5.0e+307", "1.0e+308", "1.5e+308"]);
+  assert.equal(got[3], false);
+});
+
+const LINES = SHOW + `
+from _rill import graphics as g
+def segments(src):
+    """The lines drawn on the last plot of src, each end as fractions of the plot region, and the last page."""
+    pages, new_page = [], g._new_page
+    g._new_page = lambda sess, page: (pages.append(page), new_page(sess, page))[1]
+    try:
+        figures("graphics.off()")
+        figures(src)
+    finally:
+        g._new_page = new_page
+    x0, x1, y0, y1 = pages[-1].usr0
+    return [[f for x, y in zip(p.xs, p.ys) for f in ((x - x0) / (x1 - x0), (y - y0) / (y1 - y0))]
+            for p in g._panel(pages[-1]).primitives if type(p).__name__ == "Line"], pages[-1]
+`;
+
+test("R graphics: type b's segments end where R's do, whatever the layout and the margins", () => {
+  // (the first segment's ends in R 4.5.3's svg(), as fractions of the plot region)
+  const R: Record<string, number[]> = {
+    "1": [0.0455, 0.28544, 0.26006, 0.71456], "par(mfrow = c(2, 2))": [0.05488, 0.30417, 0.2507, 0.69584],
+    "par(mfrow = c(3, 3))": [0.06148, 0.31737, 0.24408, 0.68262], "par(mfrow = c(1, 2))": [0.04649, 0.28745, 0.25904, 0.71255],
+    "par(mar = c(12, 12, 4, 4))": [0.0488, 0.29206, 0.25675, 0.70794], "par(mar = c(1, 1, 1, 1))": [0.04381, 0.28207, 0.26175, 0.71793],
+    'par(pty = "s")': [0.04571, 0.28585, 0.25985, 0.71415], "layout(matrix(1:4, 2))": [0.05488, 0.30417, 0.2507, 0.69584],
+    "par(oma = c(3, 3, 3, 3))": [0.04798, 0.29041, 0.25758, 0.7096],
+  };
+  const got = run(LINES + `
+print(json.dumps([segments(s + '; plot(1:5, c(2, 4, 3, 5, 1), type = "b")')[0][0] for s in json.loads(r"""${JSON.stringify(Object.keys(R))}""")]))
+`);
+  Object.entries(R).forEach(([src, want], k) => want.forEach((w, i) =>
+    assert.ok(Math.abs(got[k][i] - w) < 5e-5, `${src}: ${got[k]} for ${want}`)));
+});
+
+test("R graphics: type b leaves out what is shorter than two gaps, and draws equal distances alike", () => {
+  const got = run(LINES + `
+limits = []
+for before, cex in (("1", 1), ("par(mfrow = c(2, 2))", 0.83), ("par(mfrow = c(3, 3))", 0.66), ("par(mar = c(12, 12, 4, 4))", 1)):
+    for dx, dy in ((1, 0), (0, 1), (0.6, 0.8)):
+        row = []
+        for k in (1 - 1e-6, 1 - 1e-9, 1 + 1e-9, 1 + 1e-6):
+            plot = '%s; plot(1:2, type = "n"); par(usr = c(0, 1, 0, 1)); ' % before
+            w, h = segments(plot)[1].pin
+            n = 0.2 * cex * k
+            row.append(len(segments(plot + 'lines(c(0.3, %r), c(0.3, %r), type = "b")' % (0.3 + dx * n / w, 0.3 + dy * n / h))[0]))
+        limits.append(row)
+even = [len(segments('plot(seq(0, %s, by = %s), rep(1, 27), type = "b", xlim = c(0, %s))' % (80 * s, 3 * s, 80 * s))[0]) for s in (0.1, 1, 10)]
+# (points exactly two gaps apart in each region: the window is the region in inches)
+exact = []
+for before, cex in (("1", 1), ("par(mfrow = c(2, 2))", 0.83), ("par(mfrow = c(3, 3))", 0.66), ("par(mar = c(12, 12, 4, 4))", 1)):
+    plot = '%s; plot(1:2, type = "n"); ' % before
+    w, h = segments(plot)[1].pin
+    at = ", ".join(repr(0.2 * cex * i) for i in range(6))
+    exact.append([len(segments(plot + 'par(usr = c(0, %r, 0, %r)); lines(%s, type = "b")' % (w, h, xy))[0])
+                  for xy in ("c(%s), rep(0.5, 6)" % at, "rep(0.5, 6), c(%s)" % at)])
+print(json.dumps([limits, even, exact]))
+`);
+  // (R 4.5.3's pdf(): none at 1 - 1e-6 and 1 - 1e-9 times two gaps, one at 1 + 1e-9 and 1 + 1e-6)
+  assert.deepEqual(got[0], Array(12).fill([0, 0, 1, 1]));
+  // (exactly two gaps apart: R draws 16, 13 and 16 of these 26, by its rounding; design/rill.md, section 14)
+  assert.deepEqual(got[1], [26, 26, 26]);
+  assert.deepEqual(got[2], Array(4).fill([5, 5]));
 });

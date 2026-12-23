@@ -30,10 +30,6 @@ from .values import NULL, Lang, RList, RVector, Sym, has_class, sym
 
 # the page size, in pixels: R's default device is 7 inches square
 _SIZE = 504
-# (type "b": the gap left at each end of a segment, in inches, and R's default plot region, 7 inches less its
-# default margins, in inches, par("pin"))
-_GAP_IN = 0.1
-_PLOT_IN = (5.76, 5.16)
 
 
 def _call(text):
@@ -91,6 +87,10 @@ class Page:
         # margin line's height in inches, par("csi") times mex)
         self.margins = margins or (1.02, 0.82, 0.82, 0.42)
         self.line_in = 0.2
+        # (when the plot started, in inches: the plot region's width and height, par("pin"), and the gap type "b"
+        # leaves at each end of a segment)
+        self.pin = (5.76, 5.16)
+        self.gap = 0.1
 
 
 def _page(sess):
@@ -171,6 +171,10 @@ def _new_page(sess, page):
     if sess.graphics_panels:
         page.panel = sess.graphics_panels[len(sheet)][2]
     sheet.append(page)
+    page.pin = tuple(_geometry(sess, "pin").data)
+    # (half the height of a character, par("cin")[2] times par("cex"), which par(mfrow =) sets: ?par. R 4.5.3's gap is
+    # that at cex 0.5, 0.66, 0.83, 1 and 2 and for text of 6, 12 and 24 points)
+    page.gap = 0.5 * _PAR_FIXED["cin"].data[1] * p["cex"].data[0]
     sess.graphics_page = page
     sess.graphics_shown = False
 
@@ -1137,7 +1141,7 @@ def _panel(page):
             continue
         if item[0] == "xy":
             _, pairs, t, style = item
-            prims.extend(_xy_prims(G, pairs, t, style, usr))
+            prims.extend(_xy_prims(G, pairs, t, style, usr, page.pin, page.gap))
         elif item[0] == "line":
             _, line, style = item
             prims.append(_line_prim(G, line, style, usr))
@@ -1327,28 +1331,29 @@ class _Box(_graphics.Primitive):
         return "box"
 
 
-def _xy_prims(G, pairs, t, style, usr):
+def _xy_prims(G, pairs, t, style, usr, pin, gap):
     color = style["col"]
     out = []
     width = _stroke(style["lwd"])
     lty = style.get("lty", 1)
     dash = ",".join("%g" % (d * width) for d in _DASHES[lty])
     if t == "b" and lty:
-        # (type "b", R 4.5.3 read from its PDF output: each segment stops 0.1 inch short of both points, whatever
-        # the symbols' size; one shorter than 0.2 inch isn't drawn, and one of exactly 0.2 inch is a stroke of no
-        # length (a dot, with round ends); inches on R's default plot region. The ends' and the window's
-        # numbers are each rounded by up to 2^-53 of their size: a length short of 0.2 by no more than that counts as
-        # 0.2. R's output has no segment at 0.2 * (1 - 1e-12) inch and has one at 0.2 * (1 + 1e-12))
+        # (type "b", measured in the PDF files R 4.5.3 writes: each segment stops `gap` inches short of both points,
+        # whatever the symbols; one shorter than two gaps isn't drawn: none at 1 - 1e-9 times that length, one at
+        # 1 + 1e-9 times. At exactly two gaps R draws some and leaves out others, as its rounding falls; here each is
+        # drawn, a stroke of no length (a dot, with round ends), our own choice. So a length short of two gaps by no
+        # more than rounding counts as two gaps: the ends' and the window's numbers are each off by up to 2^-53 of their
+        # size)
         sx, sy = usr[1] - usr[0], usr[3] - usr[2]
         for (x0, y0), (x1, y1) in zip(pairs, pairs[1:]):
             if None in (x0, y0, x1, y1):
                 continue
-            length = math.hypot((x1 - x0) / sx * _PLOT_IN[0], (y1 - y0) / sy * _PLOT_IN[1])
-            rounded = 2.0 ** -53 * ((abs(x0) + abs(x1) + abs(usr[0]) + abs(usr[1])) / sx * _PLOT_IN[0]
-                                    + (abs(y0) + abs(y1) + abs(usr[2]) + abs(usr[3])) / sy * _PLOT_IN[1])
-            if length < 2 * _GAP_IN - rounded:
+            length = math.hypot((x1 - x0) / sx * pin[0], (y1 - y0) / sy * pin[1])
+            rounded = 2.0 ** -53 * ((abs(x0) + abs(x1) + abs(usr[0]) + abs(usr[1])) / sx * pin[0]
+                                    + (abs(y0) + abs(y1) + abs(usr[2]) + abs(usr[3])) / sy * pin[1])
+            if length < 2 * gap - rounded:
                 continue
-            f = _GAP_IN / length
+            f = gap / length
             out.append(G.Line([x0 + f * (x1 - x0), x1 - f * (x1 - x0)], [y0 + f * (y1 - y0), y1 - f * (y1 - y0)],
                               color=color, thickness=width, dash=dash))
     if t in ("l", "o") and lty:
@@ -2284,7 +2289,7 @@ def arrows(sess, call, args):
         # can hide. R 4.5.3 warns at 0.000999 inch and not at 0.001001: graphics/test_10 arrows-shortest. Measured in
         # inches on the plot region)
         sx, sy = page.usr[1] - page.usr[0], page.usr[3] - page.usr[2]
-        kept = [q for q in quads if math.hypot((q[2] - q[0]) / sx * _PLOT_IN[0], (q[3] - q[1]) / sy * _PLOT_IN[1]) > 1e-3]
+        kept = [q for q in quads if math.hypot((q[2] - q[0]) / sx * page.pin[0], (q[3] - q[1]) / sy * page.pin[1]) > 1e-3]
         if len(kept) < len(quads):
             sess.warn("zero-length arrow is of indeterminate angle and so skipped", call)
         quads = kept
