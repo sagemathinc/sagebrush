@@ -2870,6 +2870,7 @@ def _register():
     # (as in MATLAB mode's start, whenever this module is imported: over the built-ins of that point)
     start = _m._SPARSE_START
     _m._B["blkdiag"] = _m.Builtin(blkdiag_b, "blkdiag")
+    _PASS.add("blkdiag")  # (it takes sparse arguments itself, and its stub is registered after _SPARSE_START)
     for name, f in (("spfun", _spfun_b), ("spdiags", _spdiags_b), ("sprand", _sprand_b), ("sprandn", _sprandn_b),
                     ("sprandsym", _sprandsym_b), ("normest", _normest_b), ("condest", _condest_b), ("cast", _cast_b),
                     ("issymmetric", _issymmetric_b), ("ishermitian", _ishermitian_b), ("bandwidth", _bandwidth_b),
