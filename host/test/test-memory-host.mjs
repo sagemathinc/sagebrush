@@ -94,6 +94,18 @@ try {
   ok(await until(() => codexReplies().length >= 4, 15_000) && /none now; the ones given before no longer stand/.test(codexReplies()[3]), "…and told when none stand any more", codexReplies()[3]?.slice(0, 200));
   const ch = await client.call("memory.changes", { max: 1 });
   ok(ch.result?.entries?.length === 1 && ch.result.more === true, "memory.changes: the newest entries, with more when there are", ch.result);
+  {
+    // (a replaced note isn't read as current; a file check takes the file's address)
+    const one = /Kept as (\S+)/.exec((await H.tools.call(c1, "memory_write", { kind: "fact", description: "The wombat port is 8000" })).text)[1];
+    const two = /Kept as (\S+)/.exec((await H.tools.call(c1, "memory_write", { kind: "fact", description: "The wombat port is 9000", replaces: one })).text)[1];
+    const f = (await H.tools.call(c2, "memory_search", { query: "wombat port" })).text, g = (await H.tools.call(c2, "memory_search", { query: "wombat port", replaced: true })).text;
+    ok(f.includes(two) && !f.includes(one) && /1 replaced note matches too/.test(f) && g.includes(one) && g.includes(two), "memory_search: a replaced note is left out and said so; replaced: true has it", [f, g]);
+    const n = (await H.tools.call(c2, "memory_search", { query: "wombat 8000" })).text;
+    ok(!n.includes(`[${one}]`), "…even when only the old one has the word", n);
+    const wf = await H.tools.call(c1, "memory_write", { kind: "fact", description: "Where the echidna list is", checks: [{ kind: "file-exists", path: "no-such/echidna.txt" }] });
+    ok(!wf.isError && /There's no file now at \S+:\S*no-such\/echidna\.txt\./.test(wf.text), "a file check by its name in the folder: kept, and said to be missing now", wf.text);
+    ok((await H.tools.call(c1, "memory_write", { kind: "fact", description: "Bad place", checks: [{ kind: "file-exists", path: "/etc/passwd" }] })).isError, "…outside the folder: refused");
+  }
   // (a conversation removed: what it was shown is forgotten)
   ok((await client.call("chat.remove", { conversation: c2 })).result?.removed === true, "a conversation removed (its memory state forgotten)");
 } finally {

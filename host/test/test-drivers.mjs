@@ -64,7 +64,7 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
   ok(readFileSync(mcpFile, "utf8").includes("secret-token-123") && (statSync(mcpFile).mode & 0o777) === 0o600 && (statSync(sysFile).mode & 0o777) === 0o600 && (statSync(join(mcpFile, "..")).mode & 0o777) === 0o700, "…they're in files only this user can read (0600, in a 0700 folder)");
   ok(!run1.sbNames.includes("SB_RELAY_TOKEN") && !run1.sbNames.includes("SAGEBRUSH_API_KEY") && run1.sbNames.includes("SB_HOST_NAME"), "the host's own secrets (its relay token, any SB_/SAGEBRUSH_ token or key) are not in the agent's environment; its other settings are", run1.sbNames);
   ok(argv.filter((x) => x === "--model").length === 1 && argv[argv.indexOf("--model") + 1] === "claude-opus-5-6", "no model chosen: Claude Code is still given an exact one, --model claude-opus-5-6 (never its own alias's choice)", argv);
-  ok(run1.cwd === cwd && run1.env.DISABLE_AUTOUPDATER === "1" && argv.includes("--dangerously-skip-permissions") && argv.includes("--include-partial-messages"), "run in the working folder, its own updater off, stream-json with partial messages");
+  ok(run1.cwd === cwd && run1.env.DISABLE_AUTOUPDATER === "1" && run1.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY === "1" && argv.includes("--dangerously-skip-permissions") && argv.includes("--include-partial-messages"), "run in the working folder, its own updater and its own memory off, stream-json with partial messages");
 
   // (the same process for the next turn; a model change restarts it on the same session, resumed)
   const b = collect();

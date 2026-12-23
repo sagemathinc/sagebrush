@@ -207,6 +207,8 @@ export class ClaudeDriver {
     const dirs = this.o.pathDirs?.() ?? [];
     const env: Record<string, string | undefined> = {
       ...agentEnv(), ...(this.o.env?.(chat) ?? {}), DISABLE_AUTOUPDATER: "1",
+      // (one memory: the person's, which this host keeps and their other agents read; not Claude Code's own beside it)
+      CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
       ...(dirs.length ? { PATH: [...dirs, process.env.PATH ?? ""].join(delimiter) } : {}),
       ...(account.configDir ? { CLAUDE_CONFIG_DIR: account.configDir } : {}),
     };

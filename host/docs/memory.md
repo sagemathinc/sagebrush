@@ -13,7 +13,7 @@ The person's agents keep notes in **memory**: decisions, lessons, procedures, fa
 | Who | Through | What they may do |
 |---|---|---|
 | The person | the page (`memory.*` verbs) | Write any kind. Their decision or profile note is **confirmed**. They pin, confirm, approve briefs, archive, and edit in place. Every edit goes into the change log (`changes.json`) and can be undone exactly. |
-| An agent | its tools (`memory_search`, `memory_read`, `memory_write`, `memory_archive`, `memory_brief`) | Write any kind. Its decision or profile note is **relayed** until the person confirms it. It changes a note by writing a new version (`replaces`), and archives only notes its own conversation wrote. |
+| An agent | its tools (`memory_search`, `memory_read`, `memory_write`, `memory_archive`, `memory_brief`) | Write any kind. Its decision or profile note is **relayed** until the person confirms it. It changes a note by writing a new version (`replaces`), and archives only notes its own conversation wrote. `memory_search` leaves out a note a newer one replaced, and says how many (`replaced: true` has them). Claude Code's own auto memory is off here, so there is one memory. |
 
 - The host stamps every note: its id, time, author, and source conversation (from the tool call's token, never from the arguments).
 - A relayed decision doesn't supersede the person's confirmed one until they confirm it.
@@ -112,7 +112,7 @@ The gardener runs hourly, through the change log, so each of its rewrites can be
 
 ## Reading other chats, chat search, context notes (part 3)
 
-**Reading other chats.** An agent may list, read and search the host's other conversations (`chat_list`, `chat_read`, `chat_search`). That way it can see what another agent did or found, without the person carrying it between them.
+**Reading other chats.** An agent may list, read and search the host's other conversations (`chat_list`, `chat_read`, `chat_search`). That way it can see what another agent did or found, without the person carrying it between them. `chat_read` gives messages; `tools: true` adds the tool calls.
 
 **The host is the isolation boundary.**
 - Every agent on a host can read that host's conversations and its cloud volume. There's no per-chat hiding.

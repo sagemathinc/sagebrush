@@ -605,7 +605,20 @@ try {
     const wid = list.items[0].id;
     ok((await client.call("sensor.end", { id: wid })).result.ended === true && (await client.call("sensor.end", { id: "../x" })).error?.code === -32602, "sensor.end: the person ends any watch; a bad id refused");
     // (a wake delivered as the host's message, waiting for the next turn if one runs)
+    // (wake-ups still paused: a file, by the address the file tools take; one that isn't there is said so, and all of it is new when it comes)
+    writeFileSync(join(home, "hw", "here.log"), "old\n");
+    const fh = await H.tools.call(id, "watch", { kind: "file", path: join(home, "hw", "here.log") });
+    ok(fh.text.includes(`new lines in "lite:${realpathSync(join(home, "hw"))}/here.log"`) && !/no file there/.test(fh.text), "a file watch by its absolute path: shown back as its address", fh.text);
+    const fm = await H.tools.call(id, "watch", { kind: "file", path: "soon.log" });
+    ok(/There's no file there now/.test(fm.text), "a file that isn't there: said at once", fm.text);
+    ok(/^Not watching: .*is outside lite:/.test((await H.tools.call(id, "watch", { kind: "file", path: "/etc/passwd" })).text), "a file outside the folder: refused, never armed on another file");
     await client.call("sensor.pause", { paused: false });
+    await client.call("sensor.budget", { daily: 50 });
+    writeFileSync(join(home, "hw", "soon.log"), "first line\n");
+    H.watches.tick();
+    ok(await until(() => client.notes.some((n) => /new line in "lite:.*soon\.log"[^]*first line/.test(n.params?.event?.params?.text ?? "")), 15_000), "…it comes: its first lines wake the agent");
+    await until(() => !H.chats.isRunning(id));
+    for (const x of (await client.call("sensor.list", {})).result.items) if (x.kind === "file") await client.call("sensor.end", { id: x.id });
     await H.tools.call(id, "watch", { kind: "time", in_minutes: 0, note: "now" });
     H.watches.tick();
     ok(await until(() => client.notes.some((n) => n.method === "chat.event" && n.params.event.method === "chat.message" && n.params.event.params.author === "host" && /a reminder: "now"/.test(n.params.event.params.text ?? "")), 15_000), "a wake: in the conversation as the host's message");
@@ -620,6 +633,15 @@ try {
     for (let i = 0; i < 3; i++) { H.watches.tick(); await new Promise((r) => setTimeout(r, 100)); }
     ok(evs().filter((e) => e.method === "chat.message" && e.params.author === "host").length === 1 && H.watches.held().length === 0, "…and it's written once, never sent again", evs().map((e) => e.method));
     H.chats.claude.turn = turn;
+    // (a wake held a while says when it fired, and how its watch is as it's sent)
+    await client.call("sensor.pause", { paused: true });
+    const hw = /w[0-9a-f]{8}/.exec((await H.tools.call(id2, "watch", { kind: "file", path: "here.log" })).text)[0];
+    await client.call("sensor.pause", { paused: false });
+    H.watches.tick();
+    H.watches.wake(id2, `[watch ${hw}, fired 2026-01-02 03:04 UTC] something`);
+    await H.tools.call(id2, "unwatch", { id: hw });
+    ok(await until(() => evs().some((e) => e.params.text?.includes(`[watch ${hw}, fired 2026-01-02 03:04 UTC, ended: unwatched] something`)), 15_000), "a wake sent after its watch ended: says when it fired, and that it ended since", evs().filter((e) => e.params.author === "host").map((e) => e.params.text));
+    await until(() => !H.chats.isRunning(id2));
     // (a wake read from another chat: the host's, never the person's)
     const rd = (await H.tools.call(id2, "chat_read", { conversation: id })).text;
     ok(/^this host, \d{4}-/m.test(rd) && !/^the person, /m.test(rd), "a wake read from another chat: said to be this host's, not the person's", rd.slice(0, 400));
