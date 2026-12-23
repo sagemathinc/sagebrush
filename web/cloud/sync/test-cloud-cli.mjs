@@ -311,9 +311,15 @@ try {
   const p3 = await prove(next);
   ok(p3.status === 200 && (await cloud(p3.token, "GET", `volumes/${vid}/head`)).status === 200, "and it signs in anew");
   const db = await h.mf.getD1Database("SHARE_DB", "sync");
-  await db.prepare("UPDATE accounts SET deleting = 1 WHERE account_id = ?1").bind(A).run();
-  const off = await cloud(p3.token, "GET", `volumes/${vid}/head`);
-  ok(off.status === 403 && off.code === "forbidden" && (await prove(next)).raw === refusals[0][1].raw, "an account being deleted or disabled: its token is refused, and no other given: " + off.status);
+  for (const column of ["deleting", "disabled"]) {
+    const set = (v) => db.prepare(`UPDATE accounts SET ${column} = ?2 WHERE account_id = ?1`).bind(A, v).run();
+    await set(1);
+    const off = await cloud(p3.token, "GET", `volumes/${vid}/head`), key = await cloud(p3.token, "GET", "device/chain");
+    ok(off.status === 403 && off.code === "forbidden" && key.status === 403, `an account's ${column} set: its token is refused: ${off.status} ${key.status}`);
+    ok((await prove(next)).raw === refusals[0][1].raw, `an account's ${column} set: no token is given, by the one refusal`);
+    await set(null);
+    ok((await cloud(p3.token, "GET", `volumes/${vid}/head`)).status === 200, `(${column} set back: the same token goes on)`);
+  }
 } finally {
   await h.stop();
 }

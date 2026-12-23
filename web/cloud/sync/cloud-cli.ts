@@ -10,7 +10,7 @@
 //   and, with the token, the routes of CLI_ROUTES below, as a member device. Nothing else.
 //
 // - No request here may carry a Cookie or an Origin header: no web page can use any of it.
-// - `account` is the account's id. Whether it exists, uses sync, may use volumes, is being deleted, has the device, and
+// - `account` is the account's id. Whether it exists, uses sync, may use volumes, is being deleted or is disabled, has the device, and
 //   whether the signature is good and the challenge new, is one answer when it fails: 403, without a reason.
 // - Failures are counted per IP address, never per account or device: a stranger can't lock a device out.
 // - The token names the account, the device, and the device's key with the chain's generation (`bind`). Every request asks
@@ -55,11 +55,12 @@ const macOf = (key: string, ...parts: (string | number)[]) => hmacHex(key, parts
 /** Whether `ms` hasn't come yet, and is no later than something made now to last `life` would have. */
 const lives = (ms: number, life: number) => ms > Date.now() && ms <= Date.now() + life + 60_000;
 
-/** Whether the account may be asked for at all: it exists, isn't being deleted, and turned sync on once. Read before its
- *  object is touched, so a made-up account makes nothing. */
+/** Whether the account may be asked for at all: it exists, isn't being deleted or disabled, and turned sync on once.
+ *  (Disabling an account ends its sessions; a command-line device has none, so it is asked here, on every request.) Read
+ *  before its object is touched, so a made-up account makes nothing. */
 async function known(env: CloudEnv, account: string, hash: string): Promise<boolean> {
   if (!allowed(env, account)) return false;
-  return !!(await env.SHARE_DB!.prepare("SELECT 1 AS x FROM accounts a JOIN sync_accounts s ON s.account_hash = ?2 WHERE a.account_id = ?1 AND a.deleting IS NULL").bind(account, hash).first());
+  return !!(await env.SHARE_DB!.prepare("SELECT 1 AS x FROM accounts a JOIN sync_accounts s ON s.account_hash = ?2 WHERE a.account_id = ?1 AND a.deleting IS NULL AND a.disabled IS NULL").bind(account, hash).first());
 }
 
 /** The sign-in: a challenge, then a token for its signature. */
