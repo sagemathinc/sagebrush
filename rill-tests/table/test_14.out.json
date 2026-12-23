@@ -257,6 +257,66 @@
    "status": 0,
    "stderr": "",
    "stdout": "  a 1\nb    \n1   1\n"
+  },
+  {
+   "id": "tail-keepnums",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x\n2 2\n3 3\n   \n    1 2\n  2 0 1\n   \n    1 2\n  2 0 1\n"
+  },
+  {
+   "id": "assignment-by-null-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "attempt to select less than one element in OneIndex \n   \n    1 2\n  1 1 0\n  2 0 1\n"
+  },
+  {
+   "id": "scale-of-both",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$`scaled:scale`\n[1] 2.645751\n\n$`scaled:center`\n[1] 2\n\n$dim\n[1] 3 1\n\n$`scaled:center`\n[1] 2\n\n$`scaled:scale`\n[1] 2.645751\n\n$dim\n[1] 3 1\n\n     [,1]\n[1,]    1\n[2,]    0\n[3,]    1\nattr(,\"scaled:center\")\n[1] 2\nattr(,\"scaled:scale\")\n[1] 1\n     [,1]\n[1,]    0\n[2,]    0\n[3,]    0\nattr(,\"scaled:center\")\n[1] 2\nattr(,\"scaled:scale\")\n[1] 1\n$`scaled:center`\n[1] 2\n\n$`scaled:scale`\n[1] 2.645751\n\n$dim\n[1] 3 1\n\n"
+  },
+  {
+   "id": "parallel-of-no-rows",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n     [,1] [,2]\n     [,1] [,2]\n    \n[1,]\n[2,]\nnumeric(0)\nnamed numeric(0)\n"
+  },
+  {
+   "id": "ftable-exclude-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   1 2\n      \n1  0 1\n"
+  },
+  {
+   "id": "ftable-dnn-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  B 1 2\nA      \n1   0 1\n2   1 0\n"
+  },
+  {
+   "id": "ftable-use-na-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   b 1 2 3\na         \n1    1 0 1\nNA   0 0 0\n"
+  },
+  {
+   "id": "tail-third-argument-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'x' type in 'x && y' \n"
+  },
+  {
+   "id": "tail-third-argument-frame-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'x' type in 'x && y' \n"
+  },
+  {
+   "id": "head-of-nothing-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"x\" is missing, with no default \n"
   }
  ],
  "file": "rill-tests/table/test_14.R",

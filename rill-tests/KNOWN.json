@@ -1329,6 +1329,41 @@
    "class": "file-safety",
    "reason": "two append connections: written in call order; R writes each one's buffer at close() (design section 14, RILL-SEC-1)",
    "sha256": "965b9cc73139b281e0dec1de8827e5bd0254994c47859fa810b825c8ec54faf0"
+  },
+  "rill-tests/table/test_14.R#assignment-by-null-refused": {
+   "class": "not-implemented",
+   "reason": "t[[NULL]] <- value of a table: refused (A3: table methods)",
+   "sha256": "804b27584e5d89d9ab0536d1507c260fd8b7aa639dbbf84c1409eecf318b7ad5"
+  },
+  "rill-tests/table/test_14.R#ftable-exclude-refused": {
+   "class": "not-implemented",
+   "reason": "ftable(exclude =) of vectors: refused (A3: table methods)",
+   "sha256": "f89dc00113e1e864f16c6d1ff192f4759b90981a38503392c1963c194edaf7cc"
+  },
+  "rill-tests/table/test_14.R#ftable-dnn-refused": {
+   "class": "not-implemented",
+   "reason": "ftable(dnn =) of vectors: refused (A3: table methods)",
+   "sha256": "f89dc00113e1e864f16c6d1ff192f4759b90981a38503392c1963c194edaf7cc"
+  },
+  "rill-tests/table/test_14.R#ftable-use-na-refused": {
+   "class": "not-implemented",
+   "reason": "ftable(useNA =) of vectors, which conflicts with its exclude = in R: refused (A3: table methods)",
+   "sha256": "f89dc00113e1e864f16c6d1ff192f4759b90981a38503392c1963c194edaf7cc"
+  },
+  "rill-tests/table/test_14.R#tail-third-argument-refused": {
+   "class": "not-implemented",
+   "reason": "tail() of a table with a third argument that is no flag: refused (A3: table methods)",
+   "sha256": "ba18e3dc3936ce0d06c668cb1b03d3deea54be3d4d1ee7d12dd1046f655e9623"
+  },
+  "rill-tests/table/test_14.R#tail-third-argument-frame-refused": {
+   "class": "not-implemented",
+   "reason": "tail() of a data frame with a third argument that is no flag: refused (A3: table methods)",
+   "sha256": "1b7ea908a7f6c4fa6f8121c5da9baca39b341a01776a8a39596ecdee0ec412e7"
+  },
+  "rill-tests/table/test_14.R#head-of-nothing-refused": {
+   "class": "not-implemented",
+   "reason": "head() without an argument: refused (A3: table methods)",
+   "sha256": "0cf1d5754253a67d7662a9e24cd49eb1248627b6685449c24531ef887677004b"
   }
  },
  "format": 1

@@ -336,6 +336,10 @@ def scaled_call(sess, f, args):
                 # (put into another value: x[] <- scale(y))
                 return out
             marks = {k: own.attrs[k] for k in _SCALES if k in own.attrs}
+            if known & _ARITHMETIC:
+                # (the other operand's are kept too, before these where only it has them)
+                marks = {**{k: v.attrs[k] for _, v in taken if v is not own for k in _SCALES
+                            if k in (getattr(v, "attrs", None) or {})}, **marks}
             return RVector(out.type, out.data, {**marks, **out.attrs} if known & _ARITHMETIC and len(args) == 2 else
                            {**out.attrs, **marks})
         return run, args
@@ -606,7 +610,7 @@ def _assign(sess, f, call, args, known=()):
     elif is_array(b) and len(dim_of(b)) > 2 and len(subs) > 1:
         out = _array_assign(sess, b, [v for _, v in subs], value, call)
     elif is_array(b) and len(dim_of(b)) > 1 and len(subs) == 1 and subs[0][1] is not MISSING:
-        if "[[<-" in known and len(_loose(subs[0][1])) != 1:
+        if "[[<-" in known and (not isinstance(subs[0][1], RVector) or len(_loose(subs[0][1])) != 1):
             # (a matrix of coordinates is taken as its elements: R 4.5.3's error)
             if isinstance(subs[0][1], RVector) and len(subs[0][1].data) > 1 and subs[0][1].type != "logical":
                 raise RError("attempt to select more than one element in vectorIndex", call)
@@ -775,7 +779,7 @@ def _one(b, out, dim):
 
 
 def _keepnums(more):
-    """tail(keepnums =) of a matrix: by its name, or the first argument after n."""
+    """tail(keepnums =) of a matrix, a table or a data frame: by its name, or the first argument after n."""
     given = [v for name, v in more if name == "keepnums"] or [v for name, v in more if name is None]
     if any(name is not None and (name == "addrownums" or "keepnums".startswith(name)) and name != "keepnums" for name, _ in more):
         raise NotSupported("tail() of a matrix with these arguments")
@@ -815,6 +819,9 @@ def _head(sess, f, call, args, known=()):
         raise NotSupported("head() or tail() of an array")
     if not is_array(b) and "tail" in known:
         raise NotSupported("tail() of a table without its dim")
+    if len(args) > 2 and "tail" in known:
+        from .frames import _head_n
+        _keepnums(_head_n(args, call)[1])
     if is_array(b) and len(dim_of(b)) == 1:
         if not one_extent(b):
             raise NotSupported("head() or tail() of a table without dimnames")

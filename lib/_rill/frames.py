@@ -940,12 +940,17 @@ def _head_count(n, total, tail=False):
     return max(total - int(-n), 0) if tail else max(int(total + n), 0)
 
 def _head_tail(sess, call, args, tail):
+    if not args:
+        raise NotSupported("head()/tail() without x")
     x = args[0][1]
     n, more = _head_n(args, call)
     from .dispatch import refuse_own_default
     refuse_own_default(sess, "tail" if tail else "head", x)
     if is_df(x):
         total = nrow_of(x)
+        if tail and more:
+            from .tablefns import _keepnums
+            _keepnums(more)
     elif isinstance(x, RVector) and (not x.attrs or set(x.attrs) == {"names"} or _factors().is_factor(x) or
                                      _is_time_column(x)):
         total = len(x.data)

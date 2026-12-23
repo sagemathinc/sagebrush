@@ -36,6 +36,8 @@ def ftable(sess, call, args):
     if not is_table(x) and not is_array(x) or len(rest) > 1:
         if is_df(x) and len(rest) == 1:
             x = sess.builtins["table"](sess, Lang(call.fn, [call.args[0]]), [(None, x)])
+        elif any(name in ("exclude", "useNA", "dnn", "deparse.level") for name, _ in rest):
+            raise NotSupported("ftable() with an option of table()'s")
         elif all(isinstance(v, RVector) and not is_array(v) for _, v in rest):
             given = [(name, e) for name, e in call.args if name not in ("row.vars", "col.vars")]
             if len(rest) != len(given) or len(rest) != len(args) and len(call.args) != len(args):

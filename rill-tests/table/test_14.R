@@ -270,3 +270,23 @@ tail(5:9)
 tail(2, x = 5:9)
 #-- ftable-subset-refused
 ftable(a ~ b, data.frame(a = 1:2, b = 1:2), subset = b == 1)
+#-- tail-keepnums
+t <- table(1:2, 1:2); t["1", "2"] <- 5L; tail(data.frame(x = 1:3), 2, FALSE); tail(t, 1, TRUE); tail(t, 1, keepnums = FALSE)
+#-- assignment-by-null-refused
+t <- table(1:2, 1:2); tryCatch(t[[names(t)[1]]] <- 9, error = function(e) cat(conditionMessage(e), "\n")); t
+#-- scale-of-both
+x <- scale(1:3, scale = FALSE); y <- scale(1:3, center = FALSE); attributes(x + y); attributes(y + x); z <- scale(1:3); z * x; -x + z; attributes(y / z)
+#-- parallel-of-no-rows
+m <- matrix(numeric(0), 0, 2); sweep(m, 2, 1:2, pmin); pmin(m, m); pmin(m, 1); pmax(matrix(numeric(0), 2, 0), 2); pmin(numeric(0), matrix(1:4, 2)); pmin(c(a = 1)[0], 1)
+#-- ftable-exclude-refused
+ftable(c(0, 1), c(1, 2), exclude = c(0, 99))
+#-- ftable-dnn-refused
+ftable(1:2, 2:1, dnn = c("A", "B"))
+#-- ftable-use-na-refused
+suppressWarnings(ftable(a = c(1, NA, 1), b = 1:3, useNA = "ifany"))
+#-- tail-third-argument-refused
+tryCatch(tail(table(c(1, 2, 1), c("p", "q", "q")), n = 1, "z"), error = function(e) cat(conditionMessage(e), "\n"))
+#-- tail-third-argument-frame-refused
+tryCatch(tail(data.frame(x = 1:3), n = 1, "z"), error = function(e) cat(conditionMessage(e), "\n"))
+#-- head-of-nothing-refused
+tryCatch(head(), error = function(e) cat(conditionMessage(e), "\n"))
