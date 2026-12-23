@@ -437,6 +437,8 @@ test("erf, gamma, arg, parts and saturating functions: the integers Sage 10.10 m
     ["round(SR(10)^11*elliptic_kc(SR(999999)/SR(1000000)))", "ValueError"],
     ["round(SR(10)^10*elliptic_kc(1-SR(10)^(-9)))", "ValueError"],
     ["round(psi(-3+SR(10)^(-9)))", "ValueError"],
+    ["math.trunc(10^17*zeta(SR(3)))", "120205690315959428"],
+    ["Integer(abs(2*exp(I*log(SR(2)))))", 2],
   ];
   // (the first two ran for minutes, the others are near misses and values without a proof)
   const timed = ["Integer(floor(gamma(SR(1)/3)*gamma(SR(2)/3)*sqrt(3)/pi))", "Integer(ceil(gamma(SR(1)/4)*gamma(SR(3)/4)/(pi*sqrt(2))))",
@@ -445,7 +447,7 @@ test("erf, gamma, arg, parts and saturating functions: the integers Sage 10.10 m
     "Integer(sum(zeta(SR(k)+1/2)-zeta(SR(k)+1/2)*(1+exp(-SR(300))) for k in range(1,20)))", "int(abs(gamma(1+I))^2*sinh(pi)/pi)", "Integer(sum(cos(SR(i)) for i in range(1, 41))^2)",
     "Integer(tan(arctanh(log(SR(-6))+pi)))", "Integer(1/(I^(log(SR(1)/243)/log(SR(3)))+I))"];
   const output = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", `
-import time
+import time, math
 def value(f):
     try: return str(f())
     except (TypeError, ValueError) as e: return type(e).__name__

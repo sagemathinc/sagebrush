@@ -765,8 +765,9 @@ class _Reader:
             for m, c in part.items():
                 d = {}
                 for a, k in m:
-                    if a[0] in ("z", "ei"):
-                        k = -k
+                    turn = (("z",), _HALF)
+                    if a[0] in ("z", "ei") or a[0] == "x" and turn in a[1] and self.is_positive([t for t in a[1] if t != turn]):
+                        k = -k   # (of modulus 1, as e^(I*r) for a real r)
                     elif not self.is_positive(((a, k),)):
                         return None
                     d[a] = k

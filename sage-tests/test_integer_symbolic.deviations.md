@@ -108,6 +108,7 @@ value: `round(SR(10)^11*elliptic_kc(SR(999999)/SR(1000000)))` is 829405146362.
 
 `floor` and `ceil` of a constant that is infinite, as `tan(pi/2)`, stay
 symbolic; Sage raises a ValueError.
+`math.trunc` of a constant is its `int`, a TypeError in Sage.
 
 `Zmod(mpmath.mpf(7))` and `Integers(mpmath.mpf(7))` are the ring modulo 7,
 where Sage has a TypeError; an mpf that is not an integer is a TypeError.
