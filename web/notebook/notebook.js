@@ -3917,7 +3917,7 @@ export function createNotebook(root, opts = {}) {
     let report = null;
     if (doRun && reactive()) report = await engine().run(changed, { remove: removed, ...(b !== undefined ? { budget: b } : {}) });
     else if (doRun) for (const id of changed) await run(cellById(id));
-    else if (register && reactive()) { await engine().reset(true); for (const c of cells()) if (c.type === "code") markEdited(c); }
+    else if (register && reactive()) { await engine().load({ quiet: true }); for (const c of cells()) if (c.type === "code") markEdited(c); }
     const ran = report ? report.ran : changed;
     return { ids, report, outputs: Object.fromEntries(ran.map((id) => [id, cellById(id) ? outputText(cellById(id).out) : ""])) };
   }

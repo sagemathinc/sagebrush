@@ -400,14 +400,17 @@ export class Reactive {
   /**
    * Take the notebook as it is, as when it is opened: every cell's code is
    * registered and, if `stale`, marked stale (its outputs, if any, are from
-   * another session).  Nothing runs.
+   * another session).  Nothing runs.  `quiet`: again, over what was
+   * registered; the errors found are kept but not shown, as showing one
+   * replaces the cell's output.
    */
-  load(opts: { stale?: boolean; fresh?: Set<string> } = {}): Promise<RunReport> {
+  load(opts: { stale?: boolean; fresh?: Set<string>; quiet?: boolean } = {}): Promise<RunReport> {
     return this.serial(() => this.loadNow(opts));
   }
   private async loadNow(opts: { stale?: boolean; fresh?: Set<string>; quiet?: boolean }): Promise<RunReport> {
     {
       const cells = this.host.cells();
+      if (opts.quiet) { this.registered.clear(); this.stale.clear(); }
       await this.registerAll(new Map(cells.map((c) => [c.id, c.code])), cells, undefined, new Map(cells.map((c) => [c.id, c.version])));
       this.setErrors(new Map(this.graph.errors));
       if (!opts.quiet) for (const [id, errors] of this.errors) this.host.status(id, { state: "error", errors });
@@ -418,10 +421,9 @@ export class Reactive {
 
   /**
    * The notebook's language changed: every cell is analyzed again (in it)
-   * and stale.  `quiet`: the errors found are kept, but not shown (they
-   * would replace the cells' outputs).
+   * and stale.
    */
-  reset(quiet = false): Promise<RunReport> {
+  reset(): Promise<RunReport> {
     // (after what is running: a run in progress keeps its registrations)
     return this.serial(async () => {
       this.registered.clear();
@@ -434,7 +436,7 @@ export class Reactive {
       this.graph = new NotebookGraph();
       this.scoped = new Map();
       this.outputs.clear();
-      return this.loadNow({ stale: true, quiet });
+      return this.loadNow({ stale: true });
     });
   }
 
