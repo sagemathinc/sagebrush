@@ -1080,7 +1080,8 @@ def _selector_matches(trace, selector):
             mine, theirs = trace[k], selector[k]
             mine = mine.to_plotly_json() if isinstance(mine, _Props) else mine
             theirs = theirs.to_plotly_json() if isinstance(theirs, _Props) else theirs
-            if mine != theirs:
+            # (None against an array: unequal, never an elementwise comparison)
+            if (mine is None) != (theirs is None) or mine != theirs:
                 return False
         return True
     if callable(selector):
