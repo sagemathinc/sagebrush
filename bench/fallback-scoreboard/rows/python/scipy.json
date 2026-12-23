@@ -1,0 +1,10 @@
+[
+  {"id": "brentq", "code": ["from scipy import optimize\noptimize.brentq(lambda x: x**2 - 2, 0, 2)"], "compare": "numeric(1e-9, 1e-12)"},
+  {"id": "minimum", "code": ["from scipy import optimize\nfloat(optimize.minimize_scalar(lambda x: (x - 3)**2).x)"], "compare": "numeric(1e-9, 1e-12)"},
+  {"id": "quadrature", "code": ["from scipy import integrate\nintegrate.quad(lambda x: x**2, 0, 1)[0]"], "compare": "numeric(1e-9, 1e-12)"},
+  {"id": "ode", "code": ["from scipy import integrate\nintegrate.solve_ivp(lambda t, y: -y, [0, 1], [1.]).y[:, -1].tolist()"], "compare": "numeric(1e-9, 1e-12)"},
+  {"id": "normal-cdf", "code": ["from scipy import stats\nfloat(stats.norm.cdf(1.96))"], "compare": "numeric(1e-9, 1e-12)"},
+  {"id": "ttest", "code": ["from scipy import stats\nfloat(stats.ttest_1samp([1, 2, 3, 4], 2).pvalue)"], "compare": "numeric(1e-9, 1e-12)"},
+  {"id": "gamma", "code": ["from scipy import special\nfloat(special.gamma(0.5))"], "compare": "numeric(1e-9, 1e-12)"},
+  {"id": "fft", "code": ["from scipy import fft\nabs(fft.fft([1., 2., 3., 4.])).tolist()"], "compare": "numeric(1e-9, 1e-12)"}
+]

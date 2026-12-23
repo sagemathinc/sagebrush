@@ -15,8 +15,8 @@ _lbfgsb_py.py's driver, fmin_l_bfgs_b and LbfgsInvHessProduct.  The root
 finders are not SciPy's code: they are written from the literature (Brent
 1973, Ridders 1979) and matched to SciPy 1.18.1's behaviour.  The
 assignment solver follows Crouse (2016) with SciPy's tie order.  What is not
-ported (other methods, constraints, Nelder-Mead's bounds, sparse
-differences) raises NotImplementedError, never a plausible answer.
+ported (other methods, constraints, sparse differences) raises
+NotImplementedError, never a plausible answer.
 """
 import functools
 import warnings
@@ -614,8 +614,8 @@ def _wrap_scalar_function_maxfun_validation(function, args, maxfun):
     return (ncalls, function_wrapper)
 
 
-
-
+# SciPy 1.18.1, scipy/optimize/_optimize.py (BSD-3-Clause, see NOTICE.md).
+# Keep the default argsort even on ties: vertex order affects the next centroid.
 def _minimize_neldermead(func, x0, args=(), callback=None, maxiter=None, maxfev=None, disp=False, return_all=False, initial_simplex=None, xatol=0.0001, fatol=0.0001, adaptive=False, bounds=None, **unknown_options):
     _check_unknown_options(unknown_options)
     maxfun = maxfev
@@ -4153,8 +4153,8 @@ def minimize(fun, x0, args=(), method=None, jac=None, hess=None, hessp=None, bou
     constraints = standardize_constraints(constraints, x0, meth)
     remove_vars = False
     n_whole = None
-    # (only L-BFGS-B reads bounds here: BFGS and CG warn above and ignore them, as before, unread)
-    if bounds is not None and meth == 'l-bfgs-b':
+    # (BFGS and CG warn above and ignore them, as before, unread)
+    if bounds is not None and meth in ('l-bfgs-b', 'nelder-mead'):
         bounds = standardize_bounds(bounds, x0, 'new')
         bounds = _validate_bounds(bounds, x0, meth)
         if meth in {"tnc", "slsqp", "l-bfgs-b"}:
@@ -4187,11 +4187,9 @@ def minimize(fun, x0, args=(), method=None, jac=None, hess=None, hessp=None, bou
                     if callable(con.get('jac', None)):
                         con['jac'] = _Remove_From_Func(con['jac'], i_fixed, x_fixed, min_dim=2, remove=1)
         bounds = standardize_bounds(bounds, x0, meth)
-    if meth == 'nelder-mead' and bounds is not None:
-        _unsupported("Nelder-Mead with bounds")
     callback = _wrap_callback(callback, meth)
     if meth == 'nelder-mead':
-        res = _minimize_neldermead(fun, x0, args, callback, bounds=None, **options)
+        res = _minimize_neldermead(fun, x0, args, callback, bounds=bounds, **options)
     elif meth == 'cg':
         res = _minimize_cg(fun, x0, args, jac, callback, **options)
     elif meth == 'bfgs':
