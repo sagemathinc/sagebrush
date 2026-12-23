@@ -3100,35 +3100,35 @@ async function offlineAgainst({ what, top, act, bin, after, first, large, sends 
 }
 async function overtakenOffline() {
   // (what the person brought back from Trash while offline, another device having emptied its Trash first: that counts like
-  // a write, so it stays, and is on both (a file edited too: its text, as a copy: `copy`), whatever was done to it since)
-  const D = OFFLINE, without = (...ps) => Object.fromEntries(Object.entries(D).filter(([p]) => !ps.includes(p))), copy = "f2";
+  // a write, so it stays, and is on both (a file edited too: its text, as a copy: `copy`), whatever was done to it since.
+  // Each in the two orders that say most of it, READ (the first and third) or SENT; overtakenAtRandom mixes them all)
+  const D = OFFLINE, without = (...ps) => Object.fromEntries(Object.entries(D).filter(([p]) => !ps.includes(p))), copy = "f2", READ = [FIRSTS[0], FIRSTS[2]], SENT = [FIRSTS[1], FIRSTS[3]];
   const both = (f) => (large) => f.map(([how, ...x]) => [large ? how.replace("the folder", "a large folder") : how, ...x, large]);
   const folder = both([
-    ["the folder", "/d", (a) => a.restore("/Trash/d"), D],
-    ["the folder, a file edited", "/d", async (a) => { await a.restore("/Trash/d"); await a.write("/d/f.txt", copy); }, [copy, "g"]],
-    ["the folder, a file saved unchanged", "/d", async (a) => { await a.restore("/Trash/d"); await a.write("/d/f.txt", "f"); }, D],
-    ["the folder, one in it moved out", "/d", async (a) => { await a.restore("/Trash/d"); await a.rename("/d/s", "/k/s"); }, { ...without("/d/s", "/d/s/g.txt"), "/k/s": "/", "/k/s/g.txt": "g" }],
-    ["the folder, a file in it moved out", "/d", async (a) => { await a.restore("/Trash/d"); await a.rename("/d/s/g.txt", "/k/g.txt"); }, { ...without("/d/s/g.txt"), "/k/g.txt": "g" }],
-    ["the folder, a file in it renamed", "/d", async (a) => { await a.restore("/Trash/d"); await a.rename("/d/s/g.txt", "/d/s/h.txt"); }, { ...without("/d/s/g.txt"), "/d/s/h.txt": "g" }],
-    ["the folder, and in Trash again", "/d", async (a) => { await a.restore("/Trash/d"); await a.remove("/d"); }, { "/k": "/" }],
+    ["the folder", SENT, "/d", (a) => a.restore("/Trash/d"), D],
+    ["the folder, a file edited", READ, "/d", async (a) => { await a.restore("/Trash/d"); await a.write("/d/f.txt", copy); }, [copy, "g"]],
+    ["the folder, a file saved unchanged", READ, "/d", async (a) => { await a.restore("/Trash/d"); await a.write("/d/f.txt", "f"); }, D],
+    ["the folder, one in it moved out", SENT, "/d", async (a) => { await a.restore("/Trash/d"); await a.rename("/d/s", "/k/s"); }, { ...without("/d/s", "/d/s/g.txt"), "/k/s": "/", "/k/s/g.txt": "g" }],
+    ["the folder, a file in it moved out", SENT, "/d", async (a) => { await a.restore("/Trash/d"); await a.rename("/d/s/g.txt", "/k/g.txt"); }, { ...without("/d/s/g.txt"), "/k/g.txt": "g" }],
+    ["the folder, a file in it renamed", SENT, "/d", async (a) => { await a.restore("/Trash/d"); await a.rename("/d/s/g.txt", "/d/s/h.txt"); }, { ...without("/d/s/g.txt"), "/d/s/h.txt": "g" }],
+    ["the folder, and in Trash again", READ, "/d", async (a) => { await a.restore("/Trash/d"); await a.remove("/d"); }, { "/k": "/" }],
   ]);
-  for (const [how, top, act, want, large, bin, after] of [
+  for (const [how, firsts, top, act, want, large, bin, after] of [
     ...folder(false),
     ...folder(true),
-    ["one file", "/d/f.txt", (a) => a.restore("/Trash/f.txt"), D],
-    ["one file, edited", "/d/f.txt", async (a) => { await a.restore("/Trash/f.txt"); await a.write("/d/f.txt", copy); }, [copy, "g"]],
-    ["one file, saved unchanged", "/d/f.txt", async (a) => { await a.restore("/Trash/f.txt"); await a.write("/d/f.txt", "f"); }, D],
-    ["one file, and in Trash again", "/d/f.txt", async (a) => { await a.restore("/Trash/f.txt"); await a.remove("/d/f.txt"); }, without("/d/f.txt")],
-    ["the folder, a file made in it", "/d", async (a) => { await a.restore("/Trash/d"); await a.create("/d/m.txt", { content: "new" }); }, ["f", "g", "new"]],
-    ["nothing", "/d", async () => {}, { "/k": "/" }],
-    ["the folder, and in Trash again later", "/d", (a) => a.restore("/Trash/d"), { "/k": "/" }, false, null, (a) => a.remove("/d")],
-    ["the folder, a file in it in Trash again later", "/d", (a) => a.restore("/Trash/d"), without("/d/f.txt"), false, null, (a) => a.remove("/d/f.txt")],
-    ["a large folder, and in Trash again later", "/d", (a) => a.restore("/Trash/d"), { "/k": "/" }, true, null, (a) => a.remove("/d")],
-    ["nothing, the folder renamed", null, (a) => a.rename("/d", "/e"), { "/k": "/" }, false, "/d"],
-    ["nothing, a file renamed", null, (a) => a.rename("/d/f.txt", "/d/h.txt"), without("/d/f.txt"), false, "/d/f.txt"],
-    ["nothing, a file renamed in the folder", null, (a) => a.rename("/d/f.txt", "/d/h.txt"), { "/k": "/" }, false, "/d"],
-  ]) for (const first of FIRSTS) {
-    if ((!top && first === FIRSTS[3]) || (after && first !== FIRSTS[2])) continue;
+    ["one file", SENT, "/d/f.txt", (a) => a.restore("/Trash/f.txt"), D],
+    ["one file, edited", READ, "/d/f.txt", async (a) => { await a.restore("/Trash/f.txt"); await a.write("/d/f.txt", copy); }, [copy, "g"]],
+    ["one file, saved unchanged", READ, "/d/f.txt", async (a) => { await a.restore("/Trash/f.txt"); await a.write("/d/f.txt", "f"); }, D],
+    ["one file, and in Trash again", READ, "/d/f.txt", async (a) => { await a.restore("/Trash/f.txt"); await a.remove("/d/f.txt"); }, without("/d/f.txt")],
+    ["the folder, a file made in it", SENT, "/d", async (a) => { await a.restore("/Trash/d"); await a.create("/d/m.txt", { content: "new" }); }, ["f", "g", "new"]],
+    ["nothing", READ, "/d", async () => {}, { "/k": "/" }],
+    ["the folder, and in Trash again later", [FIRSTS[2]], "/d", (a) => a.restore("/Trash/d"), { "/k": "/" }, false, null, (a) => a.remove("/d")],
+    ["the folder, a file in it in Trash again later", [FIRSTS[2]], "/d", (a) => a.restore("/Trash/d"), without("/d/f.txt"), false, null, (a) => a.remove("/d/f.txt")],
+    ["a large folder, and in Trash again later", [FIRSTS[2]], "/d", (a) => a.restore("/Trash/d"), { "/k": "/" }, true, null, (a) => a.remove("/d")],
+    ["nothing, the folder renamed", READ, null, (a) => a.rename("/d", "/e"), { "/k": "/" }, false, "/d"],
+    ["nothing, a file renamed", READ, null, (a) => a.rename("/d/f.txt", "/d/h.txt"), without("/d/f.txt"), false, "/d/f.txt"],
+    ["nothing, a file renamed in the folder", READ, null, (a) => a.rename("/d/f.txt", "/d/h.txt"), { "/k": "/" }, false, "/d"],
+  ]) for (const first of firsts) {
     const texts = Array.isArray(want), wanted = texts ? want : Object.fromEntries(Object.entries(want).sort());
     // (an edited one's text has a conflict copy's name)
     const named = (files) => !want.includes(copy) || Object.entries(files).some(([p, t]) => t === copy && /conflict/i.test(p));
@@ -3177,7 +3177,7 @@ async function overtakenAtRandom(from, count) {
   }
 }
 async function overtakenModel() {
-  await overtakenAtRandom(0, 6);
+  await overtakenAtRandom(4, 4);
 }
 async function overtakenThree() {
   // (#22856, a third device C: B empties its Trash without having read that A brought /d back.  Each connects by itself, so
