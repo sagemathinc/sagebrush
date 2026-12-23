@@ -50,6 +50,16 @@
   "owner": "permutation groups",
   "reason": "PermutationGroup.is_isomorphic: groups of order above _ISO_MAX (5040), or a search past _ISO_STEPS, are refused as not available yet (never guessed)"
  },
+ "lib/sage_permgroup.py :: PermutationGroupElement.__pow__ :: TypeError: unsupported operand parent(s) for ^: 'Symmetric group of order 4! as a permutation group' and 'Rational Field' #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a TypeError for an exponent that is no integer, Sage's coercion message; refuses nothing for size"
+ },
+ "lib/sage_permgroup.py :: PermutationGroupElement.__pow__ :: raise TypeError(\"unsupported operand parent(s) for ^: '%s' and '%s'\" % (parent(self), parent(k))) #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a TypeError for an exponent that is no integer, Sage's coercion message; refuses nothing for size"
+ },
  "lib/sage_permgroup.py :: _Projective.__init__ :: _projective_budget(\"Projective points and generators\", 1024 * degree) #0": {
   "class": "2",
   "disposition": {

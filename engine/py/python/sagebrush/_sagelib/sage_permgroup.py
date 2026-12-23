@@ -220,10 +220,8 @@ class PermutationGroupElement:
         return a, b
 
     def __mul__(self, other):
-        if not isinstance(other, (PermutationGroupElement, str, tuple, list)):
-            return NotImplemented
         if not isinstance(other, PermutationGroupElement):
-            other = PermutationGroupElement(other)
+            return NotImplemented
         left, right = self._parent, other._parent
         if left is right and left is not None:
             parent = left
@@ -258,9 +256,6 @@ class PermutationGroupElement:
         domain = left.domain() if left._labels is not None else range(1, n + 1)
         return PermutationGroup(list(left.gens()) + list(right.gens()), domain=domain)
 
-    def __rmul__(self, other):
-        return PermutationGroupElement(other) * self
-
     def inverse(self):
         """The inverse permutation.
 
@@ -277,6 +272,22 @@ class PermutationGroupElement:
     __invert__ = inverse
 
     def __pow__(self, k):
+        """self^k for an integer k.
+
+        EXAMPLES::
+
+            sage: g = SymmetricGroup(4)('(1,2,3)'); g^2, g^-1, g^(10^30)
+            ((1,3,2), (1,3,2), (1,2,3))
+            sage: g^(1/2)
+            Traceback (most recent call last):
+            ...
+            TypeError: unsupported operand parent(s) for ^: 'Symmetric group of order 4! as a permutation group' and 'Rational Field'
+        """
+        if not hasattr(k, "__index__") or callable(getattr(k, "parent", None)) and not isinstance(k, int):
+            from sage_all import parent
+            if not callable(getattr(k, "parent", None)):
+                return NotImplemented
+            raise TypeError("unsupported operand parent(s) for ^: '%s' and '%s'" % (parent(self), parent(k)))
         k = int(k)
         base = self if k >= 0 else self.inverse()
         r = PermutationGroupElement._make(range(len(self._im)), self._parent)
@@ -290,7 +301,7 @@ class PermutationGroupElement:
 
     def __truediv__(self, other):
         if not isinstance(other, PermutationGroupElement):
-            other = PermutationGroupElement(other)
+            return NotImplemented
         return self * other.inverse()
 
     def __call__(self, i):
@@ -319,6 +330,8 @@ class PermutationGroupElement:
         return r if r is NotImplemented else not r
 
     def __lt__(self, other):
+        if not isinstance(other, PermutationGroupElement):
+            return NotImplemented
         a, b = self._common(other)
         return a < b
 
