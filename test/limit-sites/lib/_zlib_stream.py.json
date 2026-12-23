@@ -14,7 +14,7 @@
   "owner": "python",
   "reason": "zlib's stored-block size (zlib's first block at level 0), _ZlibDecompressor's max_length handling and C's 'not seekable' message: behaviour as CPython's, not a Sagebrush limit"
  },
- "lib/_zlib_stream.py :: Compress.compress :: out += _stored(bytes(self._pending[:_STORED_MAX]), False) #0": {
+ "lib/_zlib_stream.py :: Compress.compress :: out += _stored(bytes(self._pending[:_STORED_MAX]), False, self._bits) #0": {
   "class": "none",
   "owner": "python",
   "reason": "zlib's stored-block size (zlib's first block at level 0), _ZlibDecompressor's max_length handling and C's 'not seekable' message: behaviour as CPython's, not a Sagebrush limit"

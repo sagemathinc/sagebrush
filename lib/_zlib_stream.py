@@ -131,16 +131,18 @@ def _rank(flush):
     return flush * 2 - (9 if flush > 4 else 0)
 
 
-def _stored(data, final):
+def _stored(data, final, bits=0):
     # (data as stored blocks: each of at most _STORED_MAX bytes, the last one final when final is true; no data, one
-    # block)
+    # block. bits: how many bits, all 0, the last byte before holds back (a Z_PARTIAL_FLUSH's): the first block's
+    # three header bits follow them, then zeros to a byte's end)
     out = bytearray()
     n = len(data)
     start = 0
     while True:
         size = min(_STORED_MAX, n - start)
         last = start + size >= n
-        out.append(1 if (final and last) else 0)
+        out += ((1 if (final and last) else 0) << bits).to_bytes((bits + 10) // 8, "little")
+        bits = 0
         out += size.to_bytes(2, "little") + (size ^ 0xFFFF).to_bytes(2, "little")
         out += data[start:start + size]
         start += size
@@ -187,6 +189,8 @@ class Compress:
         self._pending = bytearray()
         self._started = False
         self._finished = False
+        # (bits of the stream not written yet, always 0 ones: a Z_PARTIAL_FLUSH ends within a byte)
+        self._bits = 0
         # (the rank of the last flush deflate was given, zlib's RANK: -4 none yet (its -2), 0 after compress(); with no
         # data since, a flush of no higher rank does nothing)
         self._last = _rank(-2)
@@ -223,7 +227,8 @@ class Compress:
         out = bytearray(self._header())
         # (only whole blocks before a flush: the rest waits for more data, as zlib's buffer does)
         while len(self._pending) > _STORED_MAX:
-            out += _stored(bytes(self._pending[:_STORED_MAX]), False)
+            out += _stored(bytes(self._pending[:_STORED_MAX]), False, self._bits)
+            self._bits = 0
             del self._pending[:_STORED_MAX]
         return bytes(out)
 
@@ -242,7 +247,8 @@ class Compress:
             raise zlib.error("Error -2 while flushing: inconsistent stream state")
         out = bytearray(self._header())
         if mode == zlib.Z_FINISH:
-            out += _stored(bytes(self._pending), True)
+            out += _stored(bytes(self._pending), True, self._bits)
+            self._bits = 0
             del self._pending[:]
             if self._kind == "zlib":
                 out += self._check.to_bytes(4, "big")
@@ -250,15 +256,25 @@ class Compress:
                 out += self._check.to_bytes(4, "little") + (self._size & 0xFFFFFFFF).to_bytes(4, "little")
             self._finished = True
             return bytes(out)
-        # (the other flushes: the data so far, then an empty stored block; none for a flush no higher than the last.
+        # (the other flushes: the data so far, then what zlib's deflate ends each with: nothing for Z_BLOCK, an empty
+        # block of the fixed codes for Z_PARTIAL_FLUSH, an empty stored block for the rest; no flush does anything
+        # when it is no higher than the last.
         # deflate records the mode even when it does nothing, so a weaker flush between lets a stronger one write again)
         last, self._last = self._last, _rank(mode)
         if self._last <= last:
             return bytes(out)
         if self._pending:
-            out += _stored(bytes(self._pending), False)
+            out += _stored(bytes(self._pending), False, self._bits)
+            self._bits = 0
             del self._pending[:]
-        out += b"\x00\x00\x00\xff\xff"
+        if mode == zlib.Z_PARTIAL_FLUSH:
+            # (zlib's _tr_align: the header bits 0, 1, 0, then the 7 zero bits that end the block; whole bytes written)
+            n = self._bits + 10
+            out += (2 << self._bits).to_bytes(3, "little")[:n // 8]
+            self._bits = n % 8
+        elif mode != zlib.Z_BLOCK:
+            out += _stored(b"", False, self._bits)
+            self._bits = 0
         return bytes(out)
 
     # (positional only, with C's messages and signatures: self taken from args, so that self= is an argument too)

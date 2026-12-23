@@ -373,6 +373,28 @@ export function stripDocstrings(node: any): void {
   }
   for (const k of Object.keys(node)) if (k !== "_type") stripDocstrings(node[k]);
 }
+/** compile()'s optimize over CPython's tree: at 1 an assert statement never runs and __debug__ is False, at 2 the
+ * docstrings go too.  The assert's expressions stay, in a branch never taken, as CPython's symbol table still reads
+ * them: a yield in one makes its function a generator, a := in one makes its name local. */
+function optimizer(level: number): (tree: any) => void {
+  const visit = (node: any, up: any, key: string | number): void => {
+    if (node === null || typeof node !== "object") return;
+    if (Array.isArray(node)) {
+      node.forEach((n, i) => visit(n, node, i));
+      return;
+    }
+    const { lineno, col_offset, end_lineno, end_col_offset } = node;
+    const at = { lineno, col_offset, end_lineno, end_col_offset };
+    const never = { _type: "Constant", value: false, kind: null, ...at };
+    if (node._type === "Name" && node.id === "__debug__" && node.ctx?._type !== "Store" && node.ctx?._type !== "Del") up[key] = never;
+    if (node._type === "Assert") up[key] = { _type: "If", test: never, body: [node.test, node.msg].filter(Boolean).map((value) => ({ _type: "Expr", value, ...at })), orelse: [], ...at };
+    for (const k of Object.keys(node)) if (k !== "_type") visit(node[k], node, k);
+  };
+  return (tree) => {
+    if (level >= 2) stripDocstrings(tree);
+    visit(tree, null, 0);
+  };
+}
 // (making them: every library module compiled in this process, written at exit)
 const recording: Record<string, Compiled & { path: string }> | null = process.versions?.node && process.env.SAGEBRUSH_PRECOMPILE_OUT ? {} : null;
 if (recording !== null) {
@@ -583,9 +605,10 @@ function checkSingle(src: string, filename: string, opts: CompileOptions): void 
 // exec/eval/compile: compile `src` and run it with `ns` as its globals.
 let execCounter = 0;
 // (opts.warned: the source of a code object, whose SyntaxWarnings compile() gave when it made it)
-R.loader.exec = (src: string, ns: any, mode: string, filename: string, opts: CompileOptions & { warned?: boolean } = {}) => {
+R.loader.exec = (src: string, ns: any, mode: string, filename: string, opts: CompileOptions & { warned?: boolean; optimize?: number } = {}) => {
   const evalMode = mode === "eval" || mode === "check-eval";
-  const { warned, ...copts } = opts;
+  const { warned, optimize = -1, ...copts } = opts;
+  if (optimize > 0) copts.transform = optimizer(optimize);
   let compiled: Compiled;
   // (compile()'s "single" mode: CPython's parser stops at the first statement, so a second one's literals aren't
   // warned of: the warnings are held until checkSingle has found where the first statement ends)

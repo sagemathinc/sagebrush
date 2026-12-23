@@ -14,7 +14,7 @@
 // fallback to the other source or to the defaults.  (Reading a file is
 // src/limits-file.ts's, which only the Node hosts load: this file is the
 // browser worker's too.)
-import { dictGet, getattr } from "./runtime/object";
+import { dictGet, getattr, LAZY_ATTR } from "./runtime/object";
 
 export const LIMITS_MAX_BYTES = 4096;
 
@@ -96,6 +96,7 @@ export function startLimits(R: any, lim: LimitsText, lock = true): string | null
 function lockDefaults(R: any): void {
   const sys = R.importModule("sys");
   sys._sagebrush_limits_lock = true;
+  Object.defineProperty(sys, LAZY_ATTR, { value: true });
   const plain = (v: any) => Object.defineProperty(sys, "_sagebrush_limits", { value: v, writable: true, enumerable: true, configurable: true });
   Object.defineProperty(sys, "_sagebrush_limits", {
     get: () => {

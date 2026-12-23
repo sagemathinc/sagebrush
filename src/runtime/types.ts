@@ -4900,6 +4900,7 @@ const noDict = (o: any): never => raise(T.AttributeError, `'${typeName(o)}' obje
 const dictOf = (o: any): any => (hasInstanceDict(o) ? instanceDict(o) : noDict(o));
 const setDictOf = (o: any, v: any): void => {
   if (!hasInstanceDict(o)) noDict(o);
+  if (isinstance(o, T.module)) raise(T.AttributeError, "readonly attribute");
   if (!(v instanceof PyDict)) raise(T.TypeError, `__dict__ must be set to a dictionary, not a '${typeName(v)}'`);
   // (the dict becomes the instance's own, as CPython's, never a copy: one that cannot be shared is refused in words,
   // nothing changed; design/python-deviations.md, "Assigning __dict__ shares the dict or refuses")

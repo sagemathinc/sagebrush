@@ -707,6 +707,8 @@ export function delName(ns: any, k: string): void {
 export class CodeObject {
   // (the filename object compile() was given when it is not the plain string: a str subclass, kept as CPython keeps it)
   filenameObj: any = undefined;
+  /** compile()'s optimize: 1 drops assert statements, 2 docstrings too (-1 and 0: neither) */
+  optimize = -1;
   constructor(public src: string, public filename: string, public mode: string, public sage = false, public name = "<module>") {}
 }
 const codeType = Ty.builtinTypeFor("code", CodeObject, "builtins", () => raise(T.TypeError, "cannot create 'code' objects"));
@@ -733,7 +735,7 @@ export function execIn(src: any, globals: any, locals: any, g: any, callerLocals
   const [text, filename] = sourceOf(src, "exec");
   const sage = src instanceof CodeObject && src.sage;
   // (a code object's source was compiled, and warned of, by compile(): CPython warns there only)
-  M.loader.exec(text, ns, src instanceof CodeObject && (src.mode === "single" || src.mode === "cell") ? src.mode : "exec", filename, { sage, warned: src instanceof CodeObject });
+  M.loader.exec(text, ns, src instanceof CodeObject && (src.mode === "single" || src.mode === "cell") ? src.mode : "exec", filename, { sage, warned: src instanceof CodeObject, optimize: src instanceof CodeObject ? src.optimize : -1 });
   return null;
 }
 // (the namespace, its checks and __builtins__ first, then the source, as CPython's builtin_eval_impl; a code object
@@ -743,10 +745,10 @@ export function evalIn(src: any, globals: any, locals: any, g: any, callerLocals
   const [text, filename] = sourceOf(src, "eval");
   const sage = src instanceof CodeObject && src.sage;
   if (src instanceof CodeObject && (src.mode === "exec" || src.mode === "cell")) {
-    M.loader.exec(text, ns, src.mode, filename, { sage, warned: true });
+    M.loader.exec(text, ns, src.mode, filename, { sage, warned: true, optimize: src.optimize });
     return null;
   }
-  return M.loader.exec(text.replace(/^[ \t]+/, ""), ns, "eval", filename, { sage, warned: src instanceof CodeObject });
+  return M.loader.exec(text.replace(/^[ \t]+/, ""), ns, "eval", filename, { sage, warned: src instanceof CodeObject, optimize: src instanceof CodeObject ? src.optimize : -1 });
 }
 // (compile()'s filename as CPython's PyUnicode_FSDecoder takes it: a str or str subclass kept as the object itself
 // (co_filename is it), bytes decoded as os.fsdecode does, or an os.PathLike's __fspath__ result; a NUL anywhere is
@@ -792,7 +794,7 @@ function compileFilename(f: any): [string, any] {
   if (text.includes("\0")) raise(T.ValueError, "embedded null character");
   return [text, obj];
 }
-function compileSource(src: any, rawFilename: any, mode: any, sage: boolean): CodeObject {
+function compileSource(src: any, rawFilename: any, mode: any, sage: boolean, optimize = -1): CodeObject {
   const [filename, filenameObj] = compileFilename(rawFilename);
   if (typeof mode !== "string" && !Obj.isinstance(mode, T.str)) raise(T.TypeError, `compile() argument 'mode' must be str, not ${mode === null ? "None" : typeName(mode)}`);
   if (typeof mode !== "string") mode = Obj.unbox(mode);
@@ -801,23 +803,58 @@ function compileSource(src: any, rawFilename: any, mode: any, sage: boolean): Co
   // (the mode checked before the source is read, as CPython's: a coding declaration's error comes after it)
   if (mode !== "exec" && mode !== "eval" && mode !== "single" && !(sage && mode === "cell")) raise(T.ValueError, "compile() mode must be 'exec', 'eval' or 'single'");
   const [text] = sourceOf(src, "compile");
-  M.loader.exec(text, null, mode === "eval" ? "check-eval" : mode === "single" ? "check-single" : "check", filename, { sage });
+  M.loader.exec(text, null, mode === "eval" ? "check-eval" : mode === "single" ? "check-single" : "check", filename, { sage, optimize });
   const code = new CodeObject(text, filename, mode, sage);
+  // (code compiled again, or run: what compile()'s optimize dropped stays dropped)
+  code.optimize = src instanceof CodeObject && optimize < 0 ? src.optimize : optimize;
   if (filenameObj !== filename) code.filenameObj = filenameObj;
   return code;
 }
 // (compile(source, filename, mode, flags=0, dont_inherit=False, optimize=-1): the argument count checked before any
 // argument is converted, as CPython's argument clinic does, so a missing mode never runs a filename's __fspath__)
 const COMPILE_ARGS = ["source", "filename", "mode"];
+const COMPILE_KW = [...COMPILE_ARGS, "flags", "dont_inherit", "optimize"];
 function compileArgs(args: any[], name: string): void {
   if (args.length > 6) raise(T.TypeError, `${name}() takes at most 6 positional arguments (${args.length} given)`);
   for (let i = 0; i < 3; i++) if (args[i] === undefined) raise(T.TypeError, `${name}() missing required argument '${COMPILE_ARGS[i]}' (pos ${i + 1})`);
 }
-function compileBuiltin(...args: any[]): CodeObject {
+// (Include/cpython/compile.h: PyCF_ONLY_AST, a tree rather than code; PyCF_TYPE_COMMENTS and PyCF_OPTIMIZED_AST's own bit,
+// what the tree holds; every flag compile() takes, the __future__ features' included)
+const PyCF_ONLY_AST = 0x400;
+const PyCF_TYPE_COMMENTS = 0x1000;
+const PyCF_OPTIMIZED = 0x8000;
+const COMPILE_FLAGS = 0x1fef610;
+function compileBuiltin(...args: any[]): any {
   compileArgs(args, "compile");
-  return compileSource(args[0], args[1], args[2], false);
+  const [src, , mode] = args;
+  // (each argument converted in its order, as argument clinic's; then the flags', optimize's and mode's checks)
+  const filename = compileFilename(args[1])[1];
+  if (typeof mode !== "string" && !Obj.isinstance(mode, T.str)) raise(T.TypeError, `compile() argument 'mode' must be str, not ${mode === null ? "None" : typeName(mode)}`);
+  const flags = args[3] === undefined ? 0 : cIntArg(args[3]);
+  if (args[4] !== undefined) O.truth(args[4]);
+  const optimize = args[5] === undefined ? -1 : cIntArg(args[5]);
+  if ((flags & ~COMPILE_FLAGS) !== 0) raise(T.ValueError, "compile(): unrecognised flags");
+  if (optimize < -1 || optimize > 2) raise(T.ValueError, "compile(): invalid optimize value");
+  if ((flags & PyCF_ONLY_AST) === 0) {
+    if (Obj.unbox(mode) === "func_type") raise(T.ValueError, "compile() mode 'func_type' requires flag PyCF_ONLY_AST");
+    return compileSource(src, filename, mode, false, optimize);
+  }
+  // (ast.parse is this compile: lib/ast.py)
+  return Obj.callKw(Obj.getattr(M.importModule("ast"), "parse"), [src, filename, mode], ["type_comments", "optimize"], [(flags & PyCF_TYPE_COMMENTS) !== 0, (flags & PyCF_OPTIMIZED) !== 0 ? Math.max(optimize, 0) : -1]);
 }
 Obj.builtin(compileBuiltin, "compile");
+compileBuiltin.$kw = (pos: any[], names: string[], values: any[]): any => {
+  if (pos.length > 6) compileArgs(pos, "compile");
+  const args: any[] = [...pos];
+  names.forEach((name, i) => {
+    if (name === "_feature_version") return void cIntArg(values[i]);
+    const at = COMPILE_KW.indexOf(name);
+    if (at < 0) raise(T.TypeError, `compile() got an unexpected keyword argument '${name}'`);
+    if (at < pos.length) raise(T.TypeError, `argument for compile() given by name ('${name}') and position (${at + 1})`);
+    args[at] = values[i];
+  });
+  return compileBuiltin(...args);
+};
 B.builtins.compile = compileBuiltin;
 // compile() for Sage source (lib/sage_all.py's timeit): 2^3 is a power and
 // 1/2 exact when the code object runs

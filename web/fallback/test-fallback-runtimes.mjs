@@ -634,6 +634,14 @@ __snapped = __snap()`);
   await ev('store.create("/lesson/pkg/__init__.py", { content: "import scipy.special as sp; count=sp.factorial(5)" }).then(() => true)');
   const pkg = await py("import pkg; pkg.count");
   check(["120.0", "np.float64(120.0)"].includes(pkg.disp[0]), "Python: preload a workspace package initializer dependency", pkg);
+  // (#17618: a package whose __init__ changed runs again, and its modules with it: each is an attribute of the new one)
+  await py("from pathlib import Path; Path('demo17618').mkdir(); Path('demo17618/__init__.py').write_text('version = 1'); Path('demo17618/util.py').write_text('value = 43')");
+  const packageRuns = [];
+  for (const v of [1, 2]) {
+    if (v === 2) await py("Path('demo17618/__init__.py').write_text('version = 2')");
+    packageRuns.push((await py("import demo17618.util; demo17618.version, demo17618.util.value")).disp[0]);
+  }
+  check(J(packageRuns) === J(["(1, 43)", "(2, 43)"]), "Python: a package runs again after its __init__ changes, its modules with it", packageRuns);
   // ---- R (GNU R)
   const r1 = await R('print(1)\ncat("two\\n")\nstop("three")');
   check(r1.info?.error === true && r1.out === "[1] 1\ntwo\n[err]Error: three\n", "R: output before an error kept, the error failing the run", r1);

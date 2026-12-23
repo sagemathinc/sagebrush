@@ -1,18 +1,19 @@
-"""importlib.metadata, for the distributions this runtime has: the curated
+"""importlib.metadata, for the distributions this runtime has: those whose
+*.dist-info or *.egg-info directory lies on sys.path, the curated
 PyPI packages (packages/pypi-<name>/, pinned in its package registry) and
 the optional packages of the session's package set that stand for one
 (optional/<name>/sagebrush.json's "distribution": scikit-learn, pandas).
 
-CPython 3.14's Lib/importlib/metadata reads installed distributions'
-*.dist-info directories; Sagebrush installs none, so this module is not a
+CPython 3.14's Lib/importlib/metadata reads only such directories;
+Sagebrush installs none of its own packages that way, so this module is not a
 copy (PSF License; see cdn/LICENSE-CPython.txt). Its parts:
 
-- version(name): a curated package's pinned version, or an optional
+- version(name): the version in a distribution's METADATA on sys.path, else a curated package's pinned version, or an optional
   package's own version, looked up by the project's normalized name, as
   CPython's Prepared.normalize does it;
 - PackageNotFoundError, as CPython's (a ModuleNotFoundError), for any other
   name: Sagebrush's own modules (numpy, say) are not distributions here;
-- entry_points(**params): the entry points the curated packages' wheels declare (their entry_points.txt, recorded in
+- entry_points(**params): the entry points of the distributions on sys.path, then those the curated packages' wheels declare (their entry_points.txt, recorded in
   the registry), as CPython's EntryPoint and EntryPoints (Lib/importlib/metadata's, copied; an entry point's dist is
   None, Sagebrush having no Distribution objects); the optional set's distributions declare none;
 - the rest of CPython's API (distribution, metadata, files,
@@ -78,6 +79,42 @@ def _curated():
     return out
 
 
+def _on_path():
+    """{normalized project name: its metadata directory} of the distributions on sys.path, the first of each name, as
+    CPython's MetadataPathFinder and _unique find them."""
+    import os
+    import sys
+
+    out = {}
+    for root in sys.path:
+        if not isinstance(root, str):
+            continue
+        try:
+            names = os.listdir(root or ".")
+        except OSError:
+            continue
+        for name in names:
+            stem, dot, kind = name.lower().rpartition(".")
+            if dot and kind in ("dist-info", "egg-info"):
+                out.setdefault(_normalize(stem.partition("-")[0]), os.path.join(root, name))
+    return out
+
+
+def _read(folder, *names):
+    # (the first of the files that is there and not empty, else "")
+    import os
+
+    for name in names:
+        try:
+            with open(os.path.join(folder, name) if name else folder, encoding="utf-8") as f:
+                text = f.read()
+        except (FileNotFoundError, IsADirectoryError, NotADirectoryError, PermissionError):
+            continue
+        if text:
+            return text
+    return ""
+
+
 def version(distribution_name):
     """Get the version string for the named package.
 
@@ -89,7 +126,15 @@ def version(distribution_name):
     # its normalization needs a str, as re.sub does)
     if not distribution_name:
         raise ValueError("A distribution name is required.")
-    found = _curated().get(_normalize(distribution_name))
+    name = _normalize(distribution_name)
+    folder = _on_path().get(name)
+    if folder is not None:
+        # (an .egg-info may be the metadata file itself)
+        head = _read(folder, "METADATA", "PKG-INFO", "").partition("\n\n")[0]
+        found = re.search(r"^version:[ \t]*(.*?)[ \t]*$", head, re.IGNORECASE | re.MULTILINE)
+        if found is not None:
+            return found[1]
+    found = _curated().get(name)
     if found is None:
         raise PackageNotFoundError(distribution_name)
     return found
@@ -362,8 +407,10 @@ def entry_points(**params):
 
     :return: EntryPoints for all installed packages.
     """
-    # (each curated distribution once, as CPython's _unique, its entry_points.txt as its wheel has it)
-    seen, texts = set(), []
+    # (each distribution once, as CPython's _unique: those on sys.path, then the curated ones, whose entry_points.txt
+    # is as their wheel has it)
+    found = _on_path()
+    seen, texts = set(found), [_read(folder, "entry_points.txt") for folder in found.values()]
     for pkg in (_registry().get("packages") or {}).values():
         info = pkg.get("pypi")
         if info and _normalize(info["project"]) not in seen:

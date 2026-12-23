@@ -1,8 +1,8 @@
 {
- "lib/ast.py :: __getattr__ :: raise NotImplementedError(f\"ast.{name} is not supported yet: compile() takes no PyCF_* flags in Sagebrush\") #0": {
+ "lib/ast.py :: __getattr__ :: raise NotImplementedError(f\"ast.{name} is not supported yet\") #0": {
   "class": "coverage",
   "owner": "python",
-  "reason": "compile()'s PyCF_* flags (and ast.main, whose default asks for type comments) are not here yet: an unsupported feature, refused with NotImplementedError naming it"
+  "reason": "compile()'s PyCF_* flags other than PyCF_ONLY_AST (and ast.main, whose default asks for type comments) are not here yet: an unsupported feature, refused with NotImplementedError naming it"
  },
  "lib/ast.py :: _splitlines_no_ff :: def _splitlines_no_ff(source, maxlines=None): #0": {
   "class": "none",

@@ -1426,6 +1426,7 @@ export function genericDelattr(o: any, name: string, t: PyType, key: any = name)
   if (key !== name) attrKeyCheck(key);
   if (reservedName(name)) reservedAttr(o, name);
   if (name === "__dict__" && hasInstanceDict(o) && lookupType(t, "__dict__") === lookupType(T.object, "__dict__") && !t.$mro.some((c: any) => c.$dictDescrCleared === true)) {
+    if (isinstance(o, T.module)) raise(T.AttributeError, "readonly attribute");
     detachInstanceDict(o);
     for (const k of attrNames(o)) delete o[k];
     return;
@@ -2178,8 +2179,12 @@ function forgetKeyObject(o: any, name: string): void {
 export function instanceDict(o: any): PyDict {
   let d = instanceDicts.get(o);
   if (d === undefined) {
-    d = new PyDict();
-    (d as any).$m = new AttrMap(o);
+    // (a module's: the one dict its code's globals() gives, as CPython's)
+    if (typeOf(o) === T.module && o[NS_DICT] === undefined && o[NS_GLOBALS] === undefined) d = globalsDict(o);
+    else {
+      d = new PyDict();
+      (d as any).$m = new AttrMap(o);
+    }
     instanceDicts.set(o, d);
   }
   return d;
@@ -2603,6 +2608,8 @@ export function checkArity(f: any, name: string, self: boolean, range?: [number,
   return w;
 }
 
+/** Marks a module one of whose attributes is a getter, made at its first read (src/limits.ts). */
+export const LAZY_ATTR = Symbol("a module attribute made at its first read");
 // A Map-like view over an object's own properties, so a PyDict can be a
 // live view of a module namespace (globals()).
 export class ObjMap {
@@ -2611,6 +2618,8 @@ export class ObjMap {
     return this.names().length;
   }
   names(): string[] {
+    // (a module with an attribute made at its first read, sys's: listing its names doesn't read it)
+    if (this.o[LAZY_ATTR] === true) return attrNames(this.o);
     return Object.keys(this.o).filter((k) => k[0] !== "$" && this.o[k] !== undefined);
   }
   keys(): IterableIterator<string> {

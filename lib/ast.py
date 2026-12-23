@@ -1425,13 +1425,16 @@ __all__ += ["parse", "unparse", "dump", "walk", "iter_fields", "iter_child_nodes
             "NodeTransformer", "compare"]
 
 
-# (CPython's names this module does not have yet: refused when asked for. compile() takes no PyCF_* flags here, and
-# main's default asks for type comments)
-_NOT_YET = {"PyCF_ONLY_AST", "PyCF_TYPE_COMMENTS", "PyCF_ALLOW_TOP_LEVEL_AWAIT", "PyCF_OPTIMIZED_AST", "main"}
+# (compile()'s flag for a tree in place of code)
+PyCF_ONLY_AST = 0x400
+
+# (CPython's names this module does not have yet: refused when asked for. compile() does not do what the other PyCF_*
+# flags ask, and main's default asks for type comments)
+_NOT_YET = {"PyCF_TYPE_COMMENTS", "PyCF_ALLOW_TOP_LEVEL_AWAIT", "PyCF_OPTIMIZED_AST", "main"}
 
 
 def __getattr__(name):
     if name in _NOT_YET:
-        raise NotImplementedError(f"ast.{name} is not supported yet: compile() takes no PyCF_* flags in Sagebrush")
+        raise NotImplementedError(f"ast.{name} is not supported yet")
     import sys
     raise AttributeError(f"module 'ast' has no attribute '{name}'", name=name, obj=sys.modules[__name__])
