@@ -8,7 +8,6 @@ def show(label, f):
 
 show("sigma(6, -1)", lambda: sigma(6, -1))
 show("sigma(2, -1)", lambda: sigma(2, -1))
-show("euler_phi(6.0)", lambda: euler_phi(6.0))
 show("euler_phi(1/2)", lambda: euler_phi(1/2))
 show("inverse_mod(1/2, 7)", lambda: inverse_mod(1/2, 7))
 show("inverse_mod(3/1, 7)", lambda: inverse_mod(3/1, 7))

@@ -4320,6 +4320,8 @@ def matrix(base, *args, **kwds):
         if len(rows) != m:
             raise ValueError("entries do not fill a matrix with %d rows" % m)
         return FFMatrix(base, rows, len(rows[0]))
+    if len(args) == 2 and _vec_base(args[1]) is not None:
+        args = (args[0], list(args[1]))
     if len(args) == 2 and type(args[1]) in (list, tuple, range) and len(args[1]):
         # matrix(F, nrows, entries): the number of columns from the entries
         m = _dim(args[0])

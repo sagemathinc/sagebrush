@@ -1538,6 +1538,12 @@ def _solve_ring(R, S):
         # (a rounding other than to nearest: the lower precision, the left
         # one on a tie, rounding as it does)
         return S if kb < ka else R
+    if isinstance(R, _ff.FiniteField_ext) and isinstance(S, _ff.FiniteField_ext):
+        # (GF(4) and GF(8) meet where their elements do, in GF(64))
+        try:
+            return _ff._ff_pair(R.gen(), S.gen(), "+")[0].parent()
+        except TypeError:
+            pass
     try:
         P = _vector_pushout(R, S)
     except NotImplementedError:
