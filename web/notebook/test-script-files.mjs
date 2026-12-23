@@ -96,6 +96,17 @@ for (const [text, want] of [
   ["# %%\nx = 1\n# %%time\ny = 2\n", ["x = 1\n# %%time\ny = 2"]], ["# %%\n# # %%time\nx = 1\n", ["# %%time\nx = 1"]], ["# %%\n%%time\nx = 1\n", ["%%time\nx = 1"]],
   ["# %%\nx = 1\n# %% time\ny = 2\n", ["x = 1", "y = 2"]], ["#%%Load data\nx = 1\n#%%timeline\ny = 2\n", ["x = 1", "y = 2"]], ["# %% [markdown]\n# a\n\n# %%time\n# b\n", ["a\n\n%%time\nb"]],
 ]) check(J(fromFile("p.py", text, "python").cells.map((c) => c.code)) === J(want), `a commented cell magic read: ${J(text)}: ` + J(fromFile("p.py", text, "python").cells.map((c) => c.code)));
+// (#7671: a section's title is kept with its cell, as jupytext does, and written back; so a code cell holding such a line,
+// which reads back as two cells, loses none of its text)
+for (const [text, want] of [
+  ["# %% Load data\nx = 1\n", [["Load data", "x = 1"]]], ["# %%\nx = 1\n\n# %% extra\nx = 2\n", [null, "x = 1"], ["extra", "x = 2"]], ["# %% Notes [markdown]\n# hi\n", [["Notes", "hi"]]],
+  ["# %% tags=[\"a\"]\nx = 1\n", [[null, "x = 1"]]], ["# %% x [y]\nx\n", [["x [y]", "x"]]],
+].map(([t, ...w]) => [t, w.length > 1 ? w : w[0]])) {
+  const d = fromFile("p.py", text, "python");
+  check(J(d.cells.map((c) => [c.metadata?.title ?? null, c.code])) === J(want), `a cell's title read: ${J(text)}: ` + J(d.cells));
+  check(/tags/.test(text) || toScript(d) === text, `...and written back: ${J(toScript(d))}`);
+}
+check(J(fromFile("p.py", toScript({ mode: "python", cells: [{ id: "a", code: "x", metadata: { title: "a\n# %% b" } }, { id: "b", code: "y", metadata: { title: "[markdown]" } }] }), "python").cells.map((c) => [c.type ?? "code", c.code])) === J([["code", "x"], ["code", "y"]]), "a title that would read back as something else isn't written");
 for (const mode of ["python", "sage", "r"]) {
   const codes = ["%%time\nx = 1", "# %%time\nx = 1", "# # %%time\nx = 1", "#%%time", "\n# %%bash\nls".trimStart(), "x = 1\n# %%time\ny", "# a note\n# %%time"].filter((c) => mode !== "r" || !/^#? ?%%|^# #/.test(c));
   const back = fromFile("p" + scriptFile(mode).ext, toScript({ mode, cells: codes.map((code, i) => ({ id: "c" + i, code })) }), "python").cells.map((c) => c.code);

@@ -122,6 +122,10 @@ export function fromFile(name, text, mode = "python") {
       if (cur.code.trim() || cur.marked || cells.length) cells.push(cur);
       cur = /\[markdown\]|\[md\]/.test(m[1]) ? { type: "markdown", code: "" } : /\[raw\]/.test(m[1]) ? { type: "raw", code: "" } : { code: "" };
       cur.marked = true;
+      // (its title, "# %% Load data", kept as jupytext keeps it, metadata.title, and written back by toScript; not the
+      // marker's options, tags=["a"] or {"a": 1})
+      const title = lang === "matlab" ? "" : m[1].replace(/\[(?:markdown|md|raw)\]/, " ").replace(/\s+/g, " ").trim();
+      if (title && !/=|^\{|^%/.test(title)) cur.metadata = { title };
       if (lang === "matlab" && !cur.type && m[1].trim()) cur.code = "% " + m[1].trim() + "\n";
     } else cur.code += (cur.type ? unescape(line.replace(comment, "")) : line) + "\n";
   }
@@ -159,5 +163,10 @@ export function toScript(doc) {
   const coded = (code) => (python ? code.replace(/^((?:[ \t]*\n)*)(# ?.*)/, (all, blank, line) => (MAGIC.test(line.replace(/^# ?/, "")) ? `${blank}# ${line}` : all)) : code);
   const x = cm === "#" ? doc.metadata?.jupytext?.executable : undefined;
   const head = typeof x === "string" && !/[\r\n]/.test(x) ? `#!${x}\n` : "";
-  return head + doc.cells.map((c) => (c.type === "markdown" || c.type === "raw" ? `${mark} [${c.type}]\n` + commented(c.code) : mark + "\n" + coded(c.code))).join("\n\n") + "\n";
+  // (a title that would read back as something else, as over two lines or naming a cell type, is left out)
+  const titled = (c) => {
+    const t = c.metadata?.title;
+    return !matlab && typeof t === "string" && t.trim() && !/[\r\n=]|^\s*[{%]|\[(?:markdown|md|raw)\]/.test(t) ? `${mark} ${t.trim()}` : mark;
+  };
+  return head + doc.cells.map((c) => (c.type === "markdown" || c.type === "raw" ? `${titled(c)} [${c.type}]\n` + commented(c.code) : titled(c) + "\n" + coded(c.code))).join("\n\n") + "\n";
 }
