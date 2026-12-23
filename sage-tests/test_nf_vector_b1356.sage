@@ -152,9 +152,9 @@ print(round(3*a), round(-3*a), (3*a).round(), floor(-a), ceil(-a), ceil(3*a), ab
 print(a.conjugate(), I3.conjugate(), (1 + z5).conjugate(), n0.conjugate(), a//2, a//a, n3//2, 2//n3, gcd(a, 2), lcm(a, 2), lcm(K(0), 2), xgcd(a, 2), gcd(K(4), y))
 print(K(2).is_square(root=True), (3 + 2*a).is_square(root=True), [t.is_square() for t in (K(3), a, N3(2), n3, CyclotomicField(5)(5), I3)], is_square(K(2)), a.divides(K(3)), K(0).divides(a))
 print(factor(e), factor(K(1/3)), factor(K(1)), is_prime(e), is_prime(K(7)), xgcd(e, 2), gcd(e, 6), max([1, 2, e]), sum([e, 1]), srange(e, 5), e//1, {3: 5}[e], hash(e) == hash(3))
-# such an entry beside rational functions, polynomials in several variables and power series over QQ
-P.<X1, Y1> = QQ[]; U = PowerSeriesRing(QQ, "u").gen()
-print(e*(1/X), 1/X + e, (1/X)/e, e*(1/X1), (X1/Y1)*e, e*X1, X1 - e, X1/e, e*U, e + U, e/U)
+# such an entry beside rational functions over QQ (polynomials in several variables and series: test_nf_mpoly_refused)
+P.<X1, Y1> = QQ[]
+print(e*(1/X), 1/X + e, (1/X)/e, e*(1/X1), (X1/Y1)*e)
 # an expression beside a field without an embedding, and a relative one: never a common parent; rational constants convert
 var("xx")
 K.<a> = QuadraticField(2); Yk = polygen(K, "Yk"); L.<r> = K.extension(Yk^2 - 3); N.<b> = NumberField(polygen(QQ)^2 + 3); Xq = polygen(QQ, "Xq"); Xk = polygen(K, "Xk")
