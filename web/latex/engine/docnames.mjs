@@ -89,14 +89,12 @@ export function install({ meaning, mkChar, CAT, catOf, depthOf }) {
   const namesIn = (m, ts) => CAPS.filter((nm) => uses(m, ts, (n) => n === nm)).map((nm) => nm + ":" + m.getS("m:" + nm)?.vh).join();
   const TITLES = ["title", "date"];
   const again = (m, t) => {
-    const out = TITLES.flatMap((n) => { const x = m.getS("sb:said" + n)?.data; return x && x.at !== namesIn(m, x.a) ? [x.t, ...titleArgs(m, n, x)] : []; });
+    const out = TITLES.flatMap((n) => { const x = m.getS("sb:said" + n)?.data; return x && x.at !== namesIn(m, x.a) ? [m.csTok("sb@put@" + n), ...titleArgs(m, n, x)] : []; });
     if (!out.length) return false;
-    m.setS("sb:retitle", 1, true); m.pushList([...out, m.csTok("sb@retitled"), t]);
+    m.setS("sb:retitle", 1, true); m.pushList([...out, m.csTok("sb@retitled"), m.csTok("sb@now@" + m.intern.name(t))]);
     return true;
   };
   const titleArgs = (m, n, { o, a }, main) => [...(o ? [OPT, ...o, END] : []), open, ...(main ? [m.csTok("sb@mainlang")] : []), m.csTok("sb@saidtitle"), open, ...m.str2toks(n), close, ...a, close];
-  // (the language in force, for the renderer's \today)
-  const langNow = (m) => { const l = m.getS("sb:lang") ?? ""; if (l !== (m.getS("sb:saidlang") ?? "")) { m.mark({ k: "nm", name: "", lang: l }); m.setS("sb:saidlang", l, true); } };
   const say = (m, nm, cap, ts) => { m.mark({ k: "nm", name: nm, cap }); for (const t of ts) m.emit(t); m.mark({ k: "eot" }); };
   // (a name with commands in it: run here, once for each time it is printed, between its marks, in a group; no name is said
   //  inside one)
@@ -154,7 +152,7 @@ export function install({ meaning, mkChar, CAT, catOf, depthOf }) {
     const ls = (m.getS("sb:langs") ?? "").split(",");
     if (!LANG.test(l) || (LANGS[l]?.sep !== ":" && LANGS[l] && !ls.includes(l))) return;
     const k = l === "spanish" && ls.includes("es-tabla") ? "spanishtabla" : l, L = LANGS[k]?.n ?? {};
-    m.setS("sb:lang", k, false);
+    m.setS("sb:lang", k, false); m.setS("m:today", m.getS("m:sb@today"), false);   // (its date over the document's own)
     for (const nm of CAPS) set(m, nm, L[nm] ?? NAMES[nm]);
     if (m.getS("sb:autolang")) for (const nm of AUTOS) if (L[nm] || ENGLISH.test(l)) set(m, nm, L[nm] ?? NAMES[nm]);
     m.pushList(["captions", "extras"].filter((x) => m.getS("m:" + x + l) !== undefined).map((x) => m.csTok(x + l)));
@@ -208,7 +206,6 @@ export function install({ meaning, mkChar, CAT, catOf, depthOf }) {
     token(m, t) {
       const n = m.intern.name(t);
       if (n === "tableofcontents") return machine.first(m, n, t);
-      if (n === "today" || n === "maketitle" || n === "titlepage") langNow(m);
       if ((n === "maketitle" || n === "titlepage") && again(m, t)) return true;
       if (n === "appendix") m.setS("sb:apx", 1, true);
       // (a title given in the preamble is printed by \maketitle, in the document's language)
@@ -218,14 +215,15 @@ export function install({ meaning, mkChar, CAT, catOf, depthOf }) {
         const main = m.getS("sb:main") && !m.getS("sb:indoc"), at = next(m);
         if (!main && at !== OPT && at !== open) return false;
         const o = m.readOptRaw(), a = m.readArgRaw(), kept = n !== "author" && namesIn(m, a) !== "";
-        if (n !== "author") m.setS("sb:said" + n, meaning("data", { data: kept ? { t, o, a, at: "" } : null }), true);
+        if (n !== "author") m.setS("sb:said" + n, meaning("data", { data: kept ? { o, a, at: "" } : null }), true);
         m.setS("sb:intitle", 1, true);
-        m.pushList([t, ...(kept ? titleArgs(m, n, { o, a }, main) : [...(o ? [OPT, ...o, END] : []), open, ...(main ? [m.csTok("sb@mainlang")] : []), ...a, close])]);
+        m.pushList([n === "author" ? t : m.csTok("sb@put@" + n), ...(kept ? titleArgs(m, n, { o, a }, main) : [...(o ? [OPT, ...o, END] : []), open, ...(main ? [m.csTok("sb@mainlang")] : []), ...a, close])]);
         return true;
       }
       return false;
     },
     prims(m) {
+      m.A = m.A.set("m:sb@today", m.A.get("m:today"));
       m.prim("sb@nm", function () { const s = this.readArgString(); this.setS("sb:inname", 1, true); this.mark({ k: "nm", name: s.slice(1), cap: s[0] === "+" }); });
       m.prim("sb@eon", function () { this.setS("sb:inname", 0, true); this.mark({ k: "eot" }); });
       m.prim("sb@nmsaid", function () { this.setS("sb:nmsaid", 1, true); });
@@ -243,6 +241,8 @@ export function install({ meaning, mkChar, CAT, catOf, depthOf }) {
         this.pushList([...(s === star ? [s] : []), ...(o ? [OPT, ...o, END] : []), open, ...a, close]);
       });
     },
+    // (a day as \today prints it in the language in force; undefined: as in English)
+    today: (m, d) => LANGS[m.getS("sb:lang")]?.today(d),
     // (the names the class defines, and its options, which babel reads)
     cls(m, cls, opt) {
       const b = depthOf(cls) < 3;
@@ -276,10 +276,9 @@ export function install({ meaning, mkChar, CAT, catOf, depthOf }) {
   };
   const renderer = {
     setKinds(k) { kinds = k; },
-    mark(r, n) { if (n.lang === "?") (r.autoRun ??= new Set()).add(n.name); if (n.name) r.nm = { ...r.nm, [n.name]: n.lang === undefined ? r.inline(n.kids, { st: {} }) : n.lang || undefined }; else if (n.lang[0] === "=") r.mainLang = n.lang.slice(1); else r.lang = n.lang; },
+    mark(r, n) { if (n.lang === "?") (r.autoRun ??= new Set()).add(n.name); if (n.name) r.nm = { ...r.nm, [n.name]: n.lang === undefined ? r.inline(n.kids, { st: {} }) : n.lang || undefined }; else r.mainLang = n.lang.slice(1); },
     // (French sets a caption's number and text apart with a dash)
     sep: (r) => LANGS[r.mainLang]?.sep,
-    today: (r, d) => LANGS[r.lang]?.today(d),
     // (\autoref's text for a number (HTML): the name of the counter as it was at the \autoref, or none. A reference inside
     //  a name, its text)
     auto(r, k, num, nm, key) {
