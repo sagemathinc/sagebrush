@@ -414,13 +414,16 @@ class FractionFieldElement:
         return FractionFieldElement(self._num ** n, self._den ** n, False)
 
     def __eq__(self, o):
+        if type(o).__name__ == "ndarray":
+            return NotImplemented  # (the array answers for each of its values)
         self, o = _pair(self, o, "==")
         if o is None:
             return False
         return self._num * o._den == o._num * self._den
 
     def __ne__(self, o):
-        return not self == o
+        r = self.__eq__(o)
+        return r if r is NotImplemented else not r
 
     def __hash__(self):
         n, d = self._num, self._den

@@ -5053,8 +5053,6 @@ class ComplexNumberMP:
             equal = o._mp_log_equal(self)
             if equal is not None:
                 return equal
-            if o.variables():
-                return NotImplemented  # (a relation, z == x, as RealField's; it was False, #1634)
         o = self._c(o)
         return o is not None and self._re == o._re and self._im == o._im
 
@@ -6447,6 +6445,8 @@ class RealIntervalElement:
         return self._F_._mk(lo - u, hi + u)
 
     def __eq__(self, o):
+        if type(o).__name__ == "ndarray":
+            return NotImplemented  # (the array answers for each of its values)
         try:
             o = self._o(o)
         except (TypeError, ValueError):
@@ -6462,6 +6462,8 @@ class RealIntervalElement:
             sage: RIF(0, 2) != RIF(1, 3), RIF(0, 1) != RIF(2, 3), RIF(0, 2) != 1
             (False, True, False)
         """
+        if type(o).__name__ == "ndarray":
+            return NotImplemented  # (the array answers for each of its values)
         try:
             o = self._o(o)
         except (TypeError, ValueError):

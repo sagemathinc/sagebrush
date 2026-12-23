@@ -8895,10 +8895,11 @@ class Figure:
         if facecolor is None:
             facecolor = "none" if transparent else rcParams.get("savefig.facecolor", "auto")
         pobj = self.__dict__.get("_patch_obj")
-        if facecolor == "auto":
+        named = facecolor if isinstance(facecolor, str) else None  # (a color may be an array)
+        if named == "auto":
             facecolor = self._facecolor
             given = given or self._facecolor_given
-        elif pobj is not None and facecolor != "none" and (pobj.get_alpha() is not None or not pobj.get_fill()):
+        elif pobj is not None and named != "none" and (pobj.get_alpha() is not None or not pobj.get_fill()):
             # (an explicit or rcParams' savefig.facecolor is set on the patch, as matplotlib's savefig does: under
             # its alpha, and no face when it isn't filled)
             from matplotlib.colors import to_rgba
@@ -8906,7 +8907,7 @@ class Figure:
             given = True
         if not self._patch_shown():
             facecolor = "none"  # (the figure's patch hidden: a transparent background, whatever color, as matplotlib's)
-        elif facecolor != "none":
+        elif not (isinstance(facecolor, str) and facecolor == "none"):
             from matplotlib.colors import to_rgba
             if to_rgba(facecolor)[3] == 0:
                 facecolor = "none"  # (a face of alpha 0: no background, a transparent white PNG as matplotlib's)

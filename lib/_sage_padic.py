@@ -1878,7 +1878,8 @@ class PadicMatrix:
         return m.dimensions() == a.dimensions() and all(x == y for r, t in zip(a._rows, m._rows) for x, y in zip(r, t))
 
     def __ne__(self, o):
-        return not self == o
+        r = self.__eq__(o)
+        return r if r is NotImplemented else not r
 
     # ---- invariants without division
     def trace(self):

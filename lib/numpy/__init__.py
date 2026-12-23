@@ -276,10 +276,32 @@ def _plain(x):
     return x
 
 
+_LOOP_CMP = {"equal": _operator.eq, "not_equal": _operator.ne, "less": _operator.lt, "less_equal": _operator.le,
+             "greater": _operator.gt, "greater_equal": _operator.ge}
+
+
+def _scalar_compare(name, self, other):
+    """A NumPy number compared with a string or bytes (equal to none, no order), or with a sequence or an object with
+    __array__, as its 0-d array is: an array, of one answer for each value."""
+    if isinstance(other, (str, bytes, bytearray)):
+        return False_ if name == "equal" else True_ if name == "not_equal" else NotImplemented
+    if not isinstance(other, (list, tuple, range)):
+        t = type(other)
+        if _builtins.any(hasattr(t, a) for a in ("__array_ufunc__", "__array_priority__")) or not hasattr(t, "__array__"):
+            return NotImplemented
+    return _PYOPS[name](array(self), other)
+
+
 def _binop(name, rev=False):
     pyop = _PYOPS.get(name)
+    compares = name in _LOOP_CMP
 
     def f(self, other):
+        if compares:
+            if isinstance(other, str):
+                return _scalar_compare(name, self, other)
+            if isinstance(other, ndarray) and (other.ndim == 0 or other.dtype.kind == "U"):
+                return pyop(array(self), other)
         if not isinstance(other, (int, float, complex, ndarray, generic)):
             # (a complex scalar's // and %: NumPy declines them, so Python's TypeError names the scalar's own type,
             # np.complex64(0) // None)
@@ -287,7 +309,7 @@ def _binop(name, rev=False):
             if pyop is not None and not no_loop and _object_operand(other):
                 v = _plain(self)
                 return pyop(other, v) if rev else pyop(v, other)
-            return NotImplemented
+            return _scalar_compare(name, self, other) if compares else NotImplemented
         return _np.binary(name, other, self, True) if rev else _np.binary(name, self, other, True)
     f.__name__ = name
     return f
@@ -2345,10 +2367,6 @@ def _f32_cast_flags(x, dt):
     return _builtins.bool(asarray(over).any()), _builtins.bool(asarray(under).any())
 
 
-_LOOP_CMP = {"equal": _operator.eq, "not_equal": _operator.ne, "less": _operator.lt, "less_equal": _operator.le,
-             "greater": _operator.gt, "greater_equal": _operator.ge}
-
-
 class ufunc:
     def __init__(self, name, nin, op=None, identity=None):
         self.__name__ = name
@@ -3542,11 +3560,6 @@ def around(a, decimals=0, out=None):
 
 
 def _round_float(a, decimals):
-    if a.dtype.kind == "c":
-        result = empty_like(a)
-        result.real[...] = _round_float(a.real, decimals)
-        result.imag[...] = _round_float(a.imag, decimals)
-        return result
     if decimals == 0:
         return rint(a)
     f = _round_scale(abs(decimals))
@@ -9854,7 +9867,8 @@ def _plain_arg(v):
     return t is tuple and _builtins.all(_builtins.any(type(e) is k for k in (_builtins.int,) + _INT_SCALARS) for e in v)
 
 
-def _scalar_via_0d(name, npos, kws):
+def _scalar_via_0d(name, npos, kws, no_flags):
+    # (no_flags: a method that sets no floating-point flag, whatever the value, so np.errstate doesn't matter)
     def f(self, *args, **kwargs):
         if len(args) > npos or _builtins.any(k not in kws for k in kwargs):
             raise NotImplementedError("numpy: %s.%s() with %s is not supported yet" % (
@@ -9877,7 +9891,7 @@ def _scalar_via_0d(name, npos, kws):
                 type(kwargs["ddof"]) is k for k in _INT_SCALARS):
             # (a NumPy integer ddof as its int: the 0-d array's var would promote a float32's result to float64)
             kwargs["ddof"] = _builtins.int(kwargs["ddof"])
-        if _errstate_raises():
+        if not no_flags and _errstate_raises():
             # (NumPy raises FloatingPointError, or calls the handler, on an overflow or invalid value here; the 0-d
             # array's reductions don't follow np.errstate yet, so refused by name rather than a silent inf or nan)
             raise NotImplementedError("numpy: %s.%s() under np.errstate(...='raise') or 'call' is not supported yet"
@@ -9902,7 +9916,7 @@ def _scalar_via_0d(name, npos, kws):
             else:
                 args = args[:1] + (dt,) + args[2:]
         r = getattr(array(self), name)(*args, **kwargs)
-        if _errstate_raises():
+        if not no_flags and _errstate_raises():
             # (again after the call: an argument's __index__ or __float__ may have changed the error state)
             raise NotImplementedError("numpy: %s.%s() under np.errstate(...='raise') or 'call' is not supported yet"
                                       % (type(self).__name__, name))
@@ -9938,7 +9952,8 @@ for _cls in (float64, float32, complex128, complex64, bool_) + _INT_SCALARS:
         # an infinity (NumPy multiplies by 1+0j); an integer's conj and conjugate are exact, below)
         if (_cls is bool_ and _m == "round") or (_cls in (complex128, complex64) and _m in ("prod", "cumprod")):
             continue
-        setattr(_cls, _m, _scalar_via_0d(_m, _npos, _kws))
+        setattr(_cls, _m, _scalar_via_0d(_m, _npos, _kws, _m in ("all", "any", "argmax", "argmin") or (
+            _cls is bool_ and _m in ("max", "min", "sum", "prod", "mean"))))
     if _cls is bool_ or _cls in _INT_SCALARS:
         # (exact, past 2**53 too, where a 0-d int64 array (doubles here) can't hold the value: the value itself, and
         # a zero of its type)

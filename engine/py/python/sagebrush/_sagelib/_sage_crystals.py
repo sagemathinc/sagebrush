@@ -54,7 +54,8 @@ class Tableau:
         return NotImplemented
 
     def __ne__(self, other):
-        return not self == other
+        r = self.__eq__(other)
+        return r if r is NotImplemented else not r
 
     def __hash__(self):
         return hash(tuple(tuple(r) for r in self._rows))

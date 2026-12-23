@@ -1603,7 +1603,8 @@ class ModularSymbols:
         return other._key() == self._key()
 
     def __ne__(self, other):
-        return not self == other
+        r = self.__eq__(other)
+        return r if r is NotImplemented else not r
 
     def __hash__(self):
         return hash(("ModularSymbols",) + self._key())

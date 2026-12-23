@@ -26,7 +26,6 @@ import * as FD from "./fdlibm";
 import { admitHeap, nativeHost } from "./heap";
 import * as CR from "./crmath";
 import * as RK from "./rk";
-import { zetaArray } from "./zeta";
 import * as OD from "./odeint";
 import * as RKO from "./rkode";
 
@@ -9355,8 +9354,10 @@ newBuiltinModule("_numpy", (m) => {
       if (d instanceof StrDType) return s instanceof StrDType && s.n === d.n;
       return s === d;
     });
-  DM("__eq__", (d: DType, o: any) => dtypeEq(d, o));
-  DM("__ne__", (d: DType, o: any) => !dtypeEq(d, o));
+  // (an array answers for each of its values)
+  const anyArray = (o: any): boolean => o instanceof NDArray || o instanceof StrArray || o instanceof ObjArray;
+  DM("__eq__", (d: DType, o: any) => (anyArray(o) ? NotImplemented : dtypeEq(d, o)));
+  DM("__ne__", (d: DType, o: any) => (anyArray(o) ? NotImplemented : !dtypeEq(d, o)));
   DM("__hash__", (d: DType) => O.hashAny(d.name));
   // (each dtype's own class, a subclass of np.dtype from numpy.dtypes, as NumPy 2's: type(np.dtype('f8')) is
   // numpy.dtypes.Float64DType; calling one without arguments gives its dtype, StrDType(n) gives '<Un')
@@ -9586,6 +9587,38 @@ newBuiltinModule("_numpy", (m) => {
     if (o === null || typeof o !== "object" || o instanceof NDArray || o instanceof Obj.FloatBox) return false;
     return Obj.typeOf(o).$mro.some((t: any) => t.$tpName === "decimal.Decimal" || (t.$name === "Fraction" && t.$dict.get("__module__") === "fractions"));
   };
+  const bytesLike = (o: any): boolean => o instanceof Obj.PyBytes || (o !== null && typeof o === "object" && (typeName(o) === "bytes" || typeName(o) === "bytearray"));
+  // (a comparison's operand: a list, tuple or range, an object with __array__, a matrix or a vector as the array NumPy
+  // makes of it, of numbers, strings or objects; anything else as it is)
+  const cmpOperand = (o: any): any => {
+    if (o === null || typeof o !== "object" || o instanceof NDArray || o instanceof StrArray || o instanceof ObjArray) return o;
+    if (!isSeq(o) && (pyScalar(o, true) !== null || strLike(o) || bytesLike(o))) return o;
+    const r = fromPy(o, null, undefined, true);
+    return r instanceof ObjArray && r.ndim === 0 && !hasArrayProtocol(o) ? o : r;
+  };
+  // A comparison of an array of numbers with anything (cmpOperand's), a value at a time and broadcast, as NumPy's: with
+  // strings == is all False and != all True (an order, or any ufunc, raises); an object, None too, is compared with
+  // each number by Python's operator. A 0-d result is np.True_ or np.False_.
+  const numCompareOut = (op: string, a: any, o: any, ufunc: boolean): any => {
+    if (o instanceof ObjArray) return objCompareOut(op, o, a, true);
+    if (o instanceof StrArray || strLike(o)) return strCompareOut(STR_FLIP[op], o instanceof StrArray ? o : strScalarArray(o), a, ufunc, true);
+    if (isOperand(o)) {
+      const r = binaryK(op, a, o);
+      return r instanceof NDArray && r.ndim === 0 ? pyScalarOf(D.bool, [r.data[r.offset]], 0) : r;
+    }
+    if (stdNumber(o)) return stdNumberLoop(a, o, (x, y) => O.truth(O.richCompare(x, y, OBJ_CMP[op])), true);
+    if (bytesLike(o)) {
+      if (ufunc || (op !== "equal" && op !== "not_equal")) raise(T.TypeError, `ufunc '${op}' did not contain a loop with signature matching types for '${a.dt.name}' and '${typeName(o)}'`);
+    }
+    if (o === null || bytesLike(o)) {
+      if (op === "equal" || op === "not_equal") {
+        const out = empty(a.shape.slice(), D.bool);
+        if (op === "not_equal") out.data.fill(1);
+        return out.ndim === 0 ? pyScalarOf(D.bool, out.data, 0) : out;
+      }
+    }
+    return objCompareOut(op, toObj(a), o);
+  };
   // try_trivial_scalar_call uses two zero strides for a bare scalar
   // only after the square ufunc has resolved this dtype once.
   let square64Cached = false;
@@ -9696,13 +9729,12 @@ newBuiltinModule("_numpy", (m) => {
   });
   M("__divmod__", (a: NDArray, o: any) => tuple([binaryK("floor_divide", a, o), binaryK("remainder", a, o)]));
   const CMPS: [string, string][] = [["eq", "equal"], ["ne", "not_equal"], ["lt", "less"], ["le", "less_equal"], ["gt", "greater"], ["ge", "greater_equal"]];
-  const CMP_PY: Record<string, (x: any, y: any) => any> = { eq: O.eq, ne: O.ne, lt: O.lt, le: O.le, gt: O.gt, ge: O.ge };
   for (const [py, op] of CMPS) M(`__${py}__`, (a: NDArray, o: any) => {
     const au = overrideOf(o);
     if (au !== undefined) return au === null ? NotImplemented : viaUfunc(op, [a, o]);
     if (priorityDefers(o)) return NotImplemented;
-    o = sageArray(o) ?? o;
-    return isO(a) ? objCompareOut(op, a, o) : isO(o) ? objCompareOut(op, o, a, true) : isS(a) ? strCompareOut(op, a, o) : isOperand(o) ? binaryK(op, a, o) : stdNumber(o) ? stdNumberLoop(a, o, (x, y) => O.truth(CMP_PY[py](x, y)), true) : py === "eq" ? false : py === "ne" ? true : NotImplemented;
+    o = cmpOperand(sageArray(o) ?? o);
+    return isO(a) ? objCompareOut(op, a, o) : isO(o) ? objCompareOut(op, o, a, true) : isS(a) ? strCompareOut(op, a, o) : numCompareOut(op, a, o, false);
   });
   M("__neg__", (a: NDArray) => (O.FRESH.v = unary("negative", a))).$fresh = true;
   // reuse a temporary operand t (see FRESH in ops.ts) for t op o or o op t
@@ -10170,6 +10202,15 @@ newBuiltinModule("_numpy", (m) => {
       }
     }
     if (op === "divmod") return NotImplemented;
+    // (a comparison ufunc with an operand that is no number, no string and no array of them: None, a list with one)
+    if (OBJ_CMP[op]) {
+      x = cmpOperand(x);
+      y = cmpOperand(y);
+      if (!isS(x) && !isS(y) && !isO(x) && !isO(y)) {
+        const plain = (v: any) => !isOperand(v) && !strLike(v) && !bytesLike(v) && !stdNumber(v);
+        if (plain(x) || plain(y)) return x instanceof NDArray || x instanceof ObjArray ? objCompareOut(op, toObj(x as any), y) : objCompareOut(op, objOperand(x), y);
+      }
+    }
     // (an object array: a comparison pair by pair by Python's operator; any other ufunc refused)
     if (isO(x)) return OBJ_CMP[op] ? objCompareOut(op, x, y) : objRefuse();
     if (isO(y)) return OBJ_CMP[op] ? objCompareOut(op, y, x, true) : objRefuse();
@@ -11222,15 +11263,6 @@ newBuiltinModule("_numpy", (m) => {
   fn("register_float64_fast", (cls: any, t: any, f: any) => {
     O.registerFloat64Fast(cls, t, f);
     return null;
-  });
-  fn("_zeta_array", (x: NDArray, q: NDArray | null) => {
-    // ravel() supplies dense columns, already rounded to the loop dtype.
-    for (const a of q === null ? [x] : [x, q]) {
-      if (!(a instanceof NDArray) || a.ndim !== 1 || !cContig(a) || a.offset < 0 || a.offset + a.size > a.data.length ||
-          (a.dt !== D.float64 && a.dt !== D.float32) || a.dt !== x.dt || a.size !== x.size) return null;
-    }
-    const out = empty(x.shape, x.dt);
-    return zetaArray(x.data, q === null ? null : q.data, out.data, x.offset, q === null ? 0 : q.offset) ? out : null;
   });
   // (scipy.integrate's Runge-Kutta arithmetic, native and bit-identical to its Python loops; rk.ts, #4220)
   fn("_rk_stage", RK.rkStage);
