@@ -8,7 +8,7 @@ import { contentBox, fit, HEADER, MARGIN, pageList, paginate, PAPER, plan, STAGE
 import type { Paper, Section } from "./outline";
 
 /** A cell of the live notebook (web/notebook/notebook.js cells()). */
-export interface LiveCell { id: string; position?: number | null; ms?: number | null; type: string; el: HTMLElement; ta: HTMLTextAreaElement; hl: HTMLElement; out: HTMLElement; md: HTMLElement }
+export interface LiveCell { id: string; position?: number | null; ms?: number | null; type: string; el: HTMLElement; ta: HTMLTextAreaElement; hl: HTMLElement; out: HTMLElement; note?: HTMLElement | null; md: HTMLElement }
 
 // (light colors whatever the theme: the page's own print palette, index.html; fonts and sizes of its own, so the
 // notebook's print rules, which shrink its text, change nothing measured here)
@@ -157,7 +157,8 @@ function cellSources(c: LiveCell, outputs: boolean): Source[] {
     const src = c.hl?.textContent?.startsWith(c.ta.value) ? c.hl : document.createTextNode(c.ta.value);
     out.push({ kind: "text", cls: "gs-code", lines: splitLines(src).slice(0, n) });
   }
-  if (outputs) for (const k of c.out.children as HTMLCollectionOf<HTMLElement>) {
+  // (with the note under an output: an error the page found without running the cell)
+  if (outputs) for (const k of [...c.out.children, ...(c.note?.children ?? [])] as HTMLElement[]) {
     if (k.classList.contains("stdin") || k.classList.contains("fixes")) continue;
     if (k.tagName === "PRE") out.push({ kind: "text", cls: "gs-txt", lines: splitLines(k) });
     else if (k.tagName === "FIGURE" || PICTURE.test(k.tagName)) out.push({ kind: "picture", node: snapshot(k) });

@@ -260,6 +260,9 @@ function nextAutosaveId() {
  * @param {boolean} [opts.readOnly]
  * @param {boolean} [opts.runOnly] its edits locked, its cells still run as ever: Run, input(), the prompts and offers
  *   around a run (setRunOnly; a CoCalc project's file that can't be written here, #6276)
+ * @param {boolean} [opts.notes] an error found without running a cell goes in a note under its saved output (cell.note),
+ *   not in the output's place: only for a page that shows whole cells and reads both (else the error is never seen)
+ * @param {(mode: string) => boolean} [opts.cantRun] (with notes) a language this page can't run: nothing is run in it
  * @param {() => Promise<object | null>} [opts.mystBook] a MyST notebook's book (the workspace page's: web/workspace/book-cap.ts)
  * @param {{ save(bytes: Uint8Array): Promise<{ path: string } | { refused: string }>, read(path: string): Promise<Uint8Array | null>, say(text: string): void, folder(): string | null }} [opts.images]
  *   (folder: the folder of the document being shown, imageFolder of its owner, read at each load: only references into
@@ -1914,9 +1917,10 @@ export function createNotebook(root, opts = {}) {
   // An error found without running the cell (the notebook opened, a cell moved, the language changed) isn't drawn over an
   // output from before it: that stays the cell's, and saved, until the cell runs, and the error is in a note under it, not
   // saved. Where nothing runs in this language (opts.cantRun), no error is ever in an output's place.
+  // Only where the page shows whole cells (opts.notes). One that shows only their outputs (a board) has the error there.
   // (`cell.held`: its output is from another language; an output that is the same error, saved, is drawn again as itself)
-  const holdsOutput = (cell, st) => !!opts.cantRun?.(mode) || (!st.submitted && !!cell.out.firstChild && (cell.held || !kernel?.ran?.has(cell.id))
-    && cell.out.textContent.trim() !== st.errors.map(errorText).join("\n").trim());
+  const holdsOutput = (cell, st) => !!opts.notes && (!!opts.cantRun?.(mode) || (!st.submitted && !!cell.out.firstChild && (cell.held || !kernel?.ran?.has(cell.id))
+    && cell.out.textContent.trim() !== st.errors.map(errorText).join("\n").trim()));
   // (an error run and shown there already, with the interpreter's own lines about it, needs no note)
   const saysError = (cell, e) => cell.out.textContent.includes(errorText(e).replace(/^SyntaxError: /, ""));
   const dropNote = (cell) => { cell.note?.remove(); cell.note = null; };
@@ -1962,6 +1966,13 @@ export function createNotebook(root, opts = {}) {
       return;
     }
     const held = st.state === "error" && holdsOutput(cell, st);
+    // (the error of code changed since, here or in another tab: not this code's, and nothing is known of this one yet)
+    if (held && kernel?.reactive?.submitted(cell.id) !== cell.ta.value) {
+      cls.remove("cancelled", "error");
+      markStale(cell);
+      markEdited(cell);
+      return;
+    }
     if (held) cell.out.after(cell.note = h("div", "out note"));
     else {
       forgetInteracts(cell.out);

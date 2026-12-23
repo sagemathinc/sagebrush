@@ -2136,7 +2136,7 @@ const readImageFile = async (path) => {
   return r?.content instanceof Uint8Array ? r.content : null;
 };
 const nb = createNotebook($("#cells"), { kernel: null, staleOnLoad: true, analyzer, reactive: REACTIVE, cocalcBlobs: ENTRY?.hub ?? null, onExplicitRun: () => { if (current.id) kernels.get(current.id)?.rotateIfWidened?.(); }, remoteGate: (k, page) => remoteMod?.gateFor(k, page), mystBook: () => bookAcc.mystBook(), images: notebookImages(),
-  cantRun: (m) => !!octaveRefusal(m),
+  notes: true, cantRun: (m) => !!octaveRefusal(m),
   refuseRun: () => {
     const why = octaveRefusal(nb.mode), bar = $("#octave-refused");
     if (why && bar.textContent !== why) bar.textContent = why;
@@ -5519,10 +5519,10 @@ const tools = [
   },
   {
     name: "read_notebook",
-    description: "Return the notebook's cells as JSON: code cells with id, output and reactive prompt number (n), and Markdown or raw text cells.",
+    description: "Return the notebook's cells as JSON: code cells with id, output and reactive prompt number (n), and Markdown or raw text cells. A code cell with an error now, whose output is a saved one from before it, has error too.",
     inputSchema: { type: "object", properties: {} },
     async execute() {
-      return { content: [{ type: "text", text: JSON.stringify({ mode: nb.mode, cells: cells().map((c) => (c.type !== "code" ? { id: c.id, type: c.type, text: c.ta.value } : { id: c.id, ...(nb.reactiveOn ? { n: c.position } : {}), code: c.ta.value, output: nb.outputText(c.out) })) }) }] };
+      return { content: [{ type: "text", text: JSON.stringify({ mode: nb.mode, cells: cells().map((c) => (c.type !== "code" ? { id: c.id, type: c.type, text: c.ta.value } : { id: c.id, ...(nb.reactiveOn ? { n: c.position } : {}), code: c.ta.value, output: nb.outputText(c.out), ...(c.note ? { error: nb.outputText(c.note) } : {}) })) }) }] };
     },
   },
   {

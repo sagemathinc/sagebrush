@@ -20,7 +20,7 @@
    "owner": "phase-4",
    "role": "board"
   },
-  "web/index.html :: execute :: return { content: [{ type: \"text\", text: JSON.stringify({ mode: nb.mode, cells: cells().map((c) => (c.type !== \"code\" ? { id: c.id, type: c.type, text: c.ta.value } : { id: c.id, ...(nb.reactiveOn ? { n: c.position } : {}), code: c.ta.value, output: nb.outputText(c.out) })) }) }] }; #0": {
+  "web/index.html :: execute :: return { content: [{ type: \"text\", text: JSON.stringify({ mode: nb.mode, cells: cells().map((c) => (c.type !== \"code\" ? { id: c.id, type: c.type, text: c.ta.value } : { id: c.id, ...(nb.reactiveOn ? { n: c.position } : {}), code: c.ta.value, output: nb.outputText(c.out), ...(c.note ? { error: nb.outputText(c.note) } : {}) })) }) }] }; #0": {
    "owner": "phase-2",
    "role": "agent-text"
   },
@@ -112,7 +112,7 @@
    "owner": "phase-4",
    "role": "print"
   },
-  "web/notebook/gradescope/render.ts :: cellSources :: if (outputs) for (const k of c.out.children as HTMLCollectionOf<HTMLElement>) { #0": {
+  "web/notebook/gradescope/render.ts :: cellSources :: if (outputs) for (const k of [...c.out.children, ...(c.note?.children ?? [])] as HTMLElement[]) { #0": {
    "owner": "phase-4",
    "role": "print"
   },
@@ -128,11 +128,11 @@
    "owner": "phase-2",
    "role": "selftest"
   },
-  "web/notebook/notebook.js :: holdsOutput :: const holdsOutput = (cell, st) => !!opts.cantRun?.(mode) || (!st.submitted && !!cell.out.firstChild && (cell.held || !kernel?.ran?.has(cell.id)) #0": {
+  "web/notebook/notebook.js :: holdsOutput :: const holdsOutput = (cell, st) => !!opts.notes && (!!opts.cantRun?.(mode) || (!st.submitted && !!cell.out.firstChild && (cell.held || !kernel?.ran?.has(cell.id)) #0": {
    "owner": "phase-2",
    "role": "host"
   },
-  "web/notebook/notebook.js :: holdsOutput :: && cell.out.textContent.trim() !== st.errors.map(errorText).join(\"\\n\").trim()); #0": {
+  "web/notebook/notebook.js :: holdsOutput :: && cell.out.textContent.trim() !== st.errors.map(errorText).join(\"\\n\").trim())); #0": {
    "owner": "phase-2",
    "role": "host"
   },
