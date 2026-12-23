@@ -1,7 +1,7 @@
 // The demo pipeline: text -> D4 expansion (cold, or incremental from the previous version) -> events -> HTML chunks.
 // Used by the Web Worker (worker.mjs) and by the node CLI (tools/render-file.mjs).
 import { coldRun, incremental } from "./incremental-demo.mjs";
-import { render, installStale } from "./render.mjs";
+import { render, installStale, algorithms } from "./render.mjs";
 import { setPosEpoch, setInputResolver, setPyResults, Machine, BoundError, setLocalSty, localStyRead } from "./demo-machine.mjs";
 import { itemOf, itemKey, isPy, isCodeEnv, STALE_TITLE } from "./sagetex.mjs";
 
@@ -60,6 +60,8 @@ function declaresPkg(text, name, cls) {
   for (const m of head.matchAll(PKG_DECL)) if (m[1].split(",").some((n) => n.trim() === name)) return true;
   return !!cls && cls.test(head);
 }
+/** The same for the journal abbreviations (engine/journals.mjs, \apj's text): a result that needs it (needJournals). */
+export const withJournals = async (r, load, again) => (r.needJournals ? withChunk(r, "the journal abbreviations", "journals", load, again) : r);
 // (a document whose text has a tikzpicture: the figures' chunk fetched before its first render, as a declared beamer
 //  class is; a picture this doesn't see (in an \input, made by a macro) is needFigures', after one render.  Not one
 //  after a % on its line, a comment's (#18030: a commented-out picture fetched the chunk for nothing); \% is a percent
@@ -86,6 +88,11 @@ export function declaresFigures(text) {
   }
   return false;
 }
+/** The same for journal classes' front matter (engine/frontmatter.mjs): a result that needs it (needFrontmatter). */
+export const withFrontmatter = async (r, load, again) => (r.needFrontmatter ? withChunk(r, "The journal class's title block", "frontmatter", load, again) : r);
+// (a document whose \documentclass is one of those classes: the chunk fetched before its first render, as beamer's is)
+//  (comments dropped first: a commented-out \documentclass declares nothing)
+export const declaresFrontmatter = (text) => /\\documentclass\s*(?:\[[^\]]*\])?\s*\{\s*(?:revtex4-[12]|aastex\d*|elsarticle)\s*\}/.test(text.slice(0, 20000).replace(/(^|[^\\])((?:\\\\)*)%.*$/gm, "$1$2"));
 /** The same for PythonTeX's results pass (engine/pythontex.mjs): a result that needs it (needPy). */
 export const withPythontex = async (r, load, again) => (r.needPy ? withChunk(r, "PythonTeX's results", "pythontex", load, again) : r);
 // (a chunk that failed to load: its notice at the front and its problem, once, on this result and on every result the
@@ -108,16 +115,29 @@ async function withChunk(r, what, kind, load, again) {
   if (r2 && typeof r2 === "object" && failed.length) { r2.failed = failed; for (const f of failed) noteFailed(r2, f); }
   return r2;
 }
-/** Every chunk a result needs, in the one order that loses nothing: beamer's (the class decides the rest), PythonTeX's
- *  results pass (a result can make a picture), then the figures' (TikZ's drawing; nothing it draws makes a result or
- *  a class). Each loads once and renders the same text again (again()); a failed one's notice stays on what follows. */
-export async function withChunks(r, { beamer, pythontex, figures, geometry, natbib }, again) {
+/** Every chunk a result needs, in the one order that loses nothing: beamer's (the class decides the rest), a journal
+ *  class's front matter (the class decides it; it makes no result or picture), algorithms (definitions can change the items), PythonTeX's results pass (a result can make a picture), then the
+ *  figures' (TikZ's drawing; nothing it draws makes a result or a class). Each loads once and renders the same text
+ *  again (again()); a failed one's notice stays on what follows. */
+export async function withChunks(r, {
+  beamer,
+  frontmatter,
+  pythontex,
+  algorithms: loadAlgorithms,
+  figures,
+  geometry,
+  journals,
+  natbib,
+}, again) {
   r = await withBeamer(r, beamer, again);
+  if (r && r.needFrontmatter && frontmatter) r = await withFrontmatter(r, frontmatter, again);
+  if (r && r.needAlgorithms && loadAlgorithms) r = await withChunk(r, "Algorithms", "algorithms", loadAlgorithms, again);
   if (r && r.needPy) r = await withPythontex(r, pythontex, again);
   if (r && r.needFigures) r = await withFigures(r, figures, again);
   if (r && r.needNatbib && natbib) r = await withNatbib(r, natbib, again);
-  // (geometry's last: the page changes nothing the others decide)
-  return r && r.needGeometry && geometry ? withGeometry(r, geometry, again) : r;
+  // (geometry's and the journals' text last: neither changes anything the others decide)
+  if (r && r.needGeometry && geometry) r = await withGeometry(r, geometry, again);
+  return r && r.needJournals && journals ? withJournals(r, journals, again) : r;
 }
 
 // PythonTeX (a): the results pass, a lazy chunk (engine/pythontex.mjs), installed by the host; until it is, a
@@ -135,6 +155,9 @@ export class Engine {
   // the page's from the workspace, the CLI's from its folder); kept until the next is given; when they change, the
   // document is expanded again from the start (an included file's macros apply everywhere after it)
   update(text, { cold = false, sage, inputs } = {}) {
+    // A newly installed package command can change expansion from the preamble
+    // onwards. Invalidate this engine's checkpoints and results pass together.
+    if (this.algorithms !== algorithms) { this.algorithms = algorithms; cold = true; this.rp = null; }
     if (sage !== undefined) this.opts = Object.assign({}, this.opts, { sage });
     if (inputs !== undefined) {
       // (the host's version of what it read changes whenever any of it does; without one, the files' fingerprints)
@@ -190,7 +213,10 @@ export class Engine {
       if (typeof e !== "number" && e.k === "inref" && inputRefs.size < 256) inputRefs.add(e.name);
       events.push(e);
     }
-    let out = render(events, res.intern, this.opts), outcome = res.outcome;
+    // (only the package exclusion flags reach the renderer, for unsupported options/customizations; it retains no
+    //  source text and neither this option nor the renderer's opts participates in an expansion or chunk-cache key)
+    const renderOpts = { ...this.opts, algorithmExcluded: algorithms?.exclusions(text, events) };
+    let out = render(events, res.intern, renderOpts), outcome = res.outcome;
     // (the page as the results pass draws it, when there are PythonTeX results to read back; the same text and results:
     //  the last one's, not expanded again)
     const tk = this.inputsKey + "\u0000" + text;
@@ -200,7 +226,7 @@ export class Engine {
     this.rp = rp && Object.assign(rp, { tk });
     if (rp) {
       const S = out;
-      out = render(rp.ev, rp.res.intern, Object.assign({}, this.opts, { sage: { states: rp.states } }));
+      out = render(rp.ev, rp.res.intern, Object.assign({}, renderOpts, { sage: { states: rp.states } }));
       out.sageItems = S.sageItems; out.sageStates = S.sageStates;
       if (rp.res.outcome !== "ok") outcome = rp.res.outcome;
       for (const e of rp.ev) if (typeof e !== "number" && e.k === "inref" && inputRefs.size < 256) inputRefs.add(e.name);
@@ -223,7 +249,16 @@ export class Engine {
     this.prev = res; this.text = text;
     return {
       chunks: out.chunks, chunkPos: out.chunkPos, sageItems: out.sageItems, sageStates: out.sageStates || [], imageRefs: out.imageRefs || [], inputRefs: [...inputRefs],
-      frames: out.frames || [], problems: out.problems || [], cites: out.cites, beamer: !!out.beamer, needBeamer: !!out.needBeamer, needFigures: !!out.needFigures, page: out.page ?? null, needGeometry: !!out.needGeometry, needNatbib: !!out.needNatbib, needPy: needPy && !resultsPass,
+      frames: out.frames || [], problems: out.problems || [], cites: out.cites, beamer: !!out.beamer,
+      needBeamer: !!out.needBeamer,
+      needFigures: !!out.needFigures,
+      needFrontmatter: !!out.needFrontmatter,
+      needAlgorithms: !!out.needAlgorithms,
+      page: out.page ?? null,
+      needGeometry: !!out.needGeometry,
+      needJournals: !!out.needJournals,
+      needNatbib: !!out.needNatbib,
+      needPy: needPy && !resultsPass,
       stats: Object.assign({}, out.stats, {
         mode, outcome, expandMs: +(t1 - t0).toFixed(1), renderMs: +(t2 - t1).toFixed(1), units: res.units.length, events: events.length,
         reused: inc ? inc.stats.reusedUnits : 0, reexpanded: inc ? inc.stats.reexpandedUnits : res.units.length, chars: text.length,
