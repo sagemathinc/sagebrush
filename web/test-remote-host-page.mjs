@@ -13,6 +13,8 @@
 //   5. after such a failure, This browser chosen: Retry and the other actions go with the machine (Codex r1, 4);
 //   6. another document shown while the fleet is slow to answer: the status says the machine is connecting, never
 //      This browser's "ready" (Codex r1, 2).
+//   7. the machine's files (the Files button): another machine chosen directly closes them, Files then shows that
+//      machine's own, and the first one's are as they were left, unsaved edits too, when it is chosen again (#7611).
 //   bun web/build.ts && node web/test-remote-host-page.mjs      (CHROME=... for another browser binary)
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -31,10 +33,10 @@ const STUB = `
 export async function hostInfo(ref) {
   if (globalThis.__hostInfoDelay) await new Promise((r) => setTimeout(r, globalThis.__hostInfoDelay));
   if (globalThis.__hostInfoFails) throw Object.assign(new Error("couldn't read your fleet"), { code: "no_fleet" });
-  return { id: ref, name: "planb", fleet: "f".repeat(26), allowed: true };
+  return { id: ref, name: ref === "HOST_C" ? "planc" : "planb", fleet: "f".repeat(26), allowed: true };
 }
 export async function openHostKernelSocket(id) { globalThis.__opens = (globalThis.__opens ?? 0) + 1; (globalThis.__openIds ??= []).push(id); throw Object.assign(new Error("the host refused the channel"), { code: "unreachable" }); }
-export function mountFilesFor(el) { el.textContent = "files on planb"; return { dirty: () => false, close() {} }; }
+export function mountFilesFor(el, ref, machine) { const t = document.createElement("textarea"); const retitle = () => { el.firstChild.textContent = machine(); }; el.append(document.createElement("b"), t, ref); retitle(); return { dirty: () => !!t.value, retitle, close() {} }; }
 export function mountTerminalFor(el) { el.textContent = "terminal"; return { close() {} }; }
 `;
 const profile = mkdtempSync(join(tmpdir(), "sb-remote-host-"));
@@ -161,6 +163,28 @@ try {
   const st6 = await status(), opensNow = await ev("globalThis.__opens ?? 0");
   ok(opensNow === opens6 && (await pick()) === `host:${HOST}` && /planb: connecting/.test(st6) && !/ready/.test(st6), "6: shown again while the fleet answers slowly: 'planb: connecting…', not This browser's 'ready'", { status: st6, pick: await pick(), opens: opensNow - opens6 });
   await ev("globalThis.__hostInfoDelay = 0; true");
+
+  // ---- 7. each machine's own files
+  await open(false);
+  await until(`(globalThis.__opens ?? 0) >= 1 && !!document.querySelector('#wsfilesbtn')?.getClientRects().length`, 30000);
+  const files = () => ev(`(() => { const p = document.querySelector('#hostfiles'); if (!p || p.hidden) return null; const d = [...p.children].filter((x) => !x.hidden); return [p.getAttribute('aria-label'), ...d.map((x) => x.textContent), ...d.map((x) => x.querySelector('textarea').value)]; })()`);
+  const choose = async (v) => { await ev(`(() => { const p = document.querySelector('#kernelpick'); if (![...p.options].some((o) => o.value === ${JSON.stringify(v)})) { const o = new Option("planc", ${JSON.stringify(v)}); o.dataset.name = "planc"; p.append(o); } p.value = ${JSON.stringify(v)}; p.dispatchEvent(new Event('change')); return true; })()`); await sleep(400); };
+  const press = async () => { await ev("(document.querySelector('#wsfilesbtn').click(), true)"); await sleep(300); };
+  await press();
+  await ev("(document.querySelector('#hostfiles textarea').value = 'typed', true)");
+  const b1 = await files();
+  await choose("host:HOST_C");
+  const left = await files();
+  await press();
+  const c1 = await files();
+  await choose(`host:${HOST}`);
+  const left2 = await files();
+  await press();
+  const b2 = await files();
+  const wantB = ["Files on planb", "planb" + HOST, "typed"];
+  ok(JSON.stringify([b1, left, c1, left2, b2]) === JSON.stringify([wantB, null, ["Files on planc", "plancHOST_C", ""], null, wantB]), "7: another machine chosen: the files of the one left close, and Files shows each machine its own, kept as left", [b1, left, c1, left2, b2]);
+  // (nothing left to ask about when the browser closes)
+  await ev("(document.querySelectorAll('#hostfiles textarea').forEach((t) => (t.value = '')), true)");
 } catch (e) {
   ok(false, `the test itself failed: ${e?.message ?? e}`);
 } finally {

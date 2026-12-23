@@ -22,8 +22,8 @@ export interface Options {
   // true where text isn't a notebook's (a chat's, a board's): \(...\) and \[...\] are math too, as language models and
   // LaTeX write it. In Jupyter's Markdown, and so by default, they are escaped punctuation, and \\(...\\) is math
   texParens?: boolean;
-  // a cell's attachments: name -> {mime: base64}
-  attachments?: Record<string, Record<string, string>> | null;
+  // a cell's attachments: name -> {mime: base64, or a list of its lines}
+  attachments?: Record<string, Record<string, string | string[]>> | null;
   // false for what code produced: no images from other sites (an image's
   // address could carry away what the code read)
   remote?: boolean | "click";
@@ -37,6 +37,9 @@ export interface Options {
   // itself for its bodies, with these same options one level deeper (`depth`), and the inline renderer for titles
   myst?: MystHook;
   depth?: number;
+  // for the headings' text as nbconvert's ids have it (web/notebook/heading-links.js), not to be shown: math as it is
+  // written, a picture without its alternative text, ~x~ with its tildes
+  headingIds?: boolean;
   // CoCalc's site, on the per-project entry only: a CoCalc notebook's pasted pictures are shown from there (safe-html.ts
   // SafeOptions.cocalcBlobs)
   cocalcBlobs?: string | null;
@@ -114,7 +117,11 @@ export function render(src: string, opts: Options = {}): string {
         const ext = /^https?:/i.test(href);
         return `<a href="${esc(href)}"${t.title ? ` title="${esc(written(t.title))}"` : ""}${ext ? ' target="_blank" rel="noopener noreferrer"' : ""}>${text}</a>`;
       },
+      del(t: Tokens.Del) {
+        return opts.headingIds && !t.raw.startsWith("~~") ? `~${this.parser.parseInline(t.tokens)}~` : false;
+      },
       image(t: Tokens.Image) {
+        if (opts.headingIds) return "";
         // (Marked leaves references in an image's address as written, for the browser to read as an attribute value:
         // read the same way before the check)
         const at = written(t.href), alt = written(t.text), title = t.title ? ` title="${esc(written(t.title))}"` : "";
