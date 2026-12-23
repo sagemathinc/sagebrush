@@ -73,7 +73,7 @@ export function startTransport(o: TransportOptions) {
       log(`a device (${fingerprint(e.key)}) removed; ${set?.size ?? 0} connection(s) ended`);
       // (closed once what is already running has had its turn: a device removing itself still gets its reply)
       for (const l of [...(set ?? [])]) setTimeout(() => kill(l, 4403, "this device was removed"), 0);
-    } else log("pairing locked after too many wrong codes: make a new link on the host");
+    } else log("pairing locked after too many wrong codes: make a new link on the host (its pair command) to unlock it");
   }
   const sessions = new Sessions({ ...o.sessions, path: join(o.stateDir, "sessions.json"), onChange });
   registerDeviceVerbs(o.verbs, { sessions, host: { id: keys.id, name: o.host.name } });

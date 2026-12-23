@@ -18,14 +18,18 @@ download signed and install when the person asks, rolling back by themselves if 
 
 | file | what |
 |---|---|
-| `src/cli.ts` | the executable's commands: `run`, `install`, `uninstall`, `upgrade`, `rollback`, `adopt`, `version`, `tools-server` |
+| `src/cli.ts` | the executable's commands: `run`, `install`, `uninstall`, `pair`, `upgrade`, `rollback`, `adopt`, `version`, `tools-server` |
 | `src/release/upgrade.ts` | the signed manifest, the install layout (`versions/`, `bin/current`, `bin/previous`), a pending upgrade's health and rollback, draining, verified downloads, the updater |
-| `src/release/admin.ts` | upgrading the running host: the local admin endpoint (127.0.0.1, a token in a 0600 file) and `host.status` / `host.upgrade` |
-| `src/release/service.ts` | the systemd user unit and the LaunchAgent, `install`, `uninstall`, `adopt`, and the `upgrade` / `rollback` commands |
+| `src/release/admin.ts` | upgrading the running host: the local admin endpoint (a Unix socket only this user can reach, and a token; also `pair`, and an install over a running host) and `host.status` / `host.upgrade` |
+| `src/release/ask.ts` | asking the running host from the command line: which socket is trusted, and each answer checked before it's printed |
+| `src/release/own.ts` | the host's own files in its folder, told from others; the folders a host can't have |
+| `src/options.ts` | the host's options, read by the host and, before anything changes, by `install` |
+| `src/release/advice.ts` | what the command line tells the person to do next: commands by their full path, where a pairing link works, lingering, a shell with no user session |
+| `src/release/service.ts` | the systemd user unit and the LaunchAgent, `install`, `uninstall`, `adopt`, and the `pair` / `upgrade` / `rollback` commands |
 | `src/release/key.ts`, `version.ts` | the active and recovery keys and the channel a build embeds (a release build refuses the prototype's key), and its version |
 | `build.ts` | `bun build --compile`, one executable per platform |
 | `install.sh` | the one-line installer: the manifest's signature, the executable's sha256, then `install` |
-| `docker/` | the container: its Dockerfile and the entrypoint that restarts the host for an upgrade |
+| `docker/` | the container: its Dockerfile, the entrypoint that restarts the host for an upgrade, and `sagebrush-host` for `docker exec` |
 | `release/manifest.ts`, `release/install-sh.ts` | a release's unsigned manifest, and its install.sh with the production keys filled in |
 | `release/sign.sh`, `release/workflow.yml` | the signer (OpenSSL only: manifests, and key statements by the recovery key), and the proposed two-job release workflow |
 
@@ -98,6 +102,7 @@ encrypted:
 | `src/link/keys.ts` | the host's keys (Ed25519 for the relay, X25519 for Noise), a versioned state file at 0600; the prototype's migrated |
 | `src/link/channel.mjs` | the channel on master's Noise core (`web/workspace/fleet/channel/noise-core.mjs`): IK, AES-GCM, text in pieces |
 | `src/link/conn.ts`, `relaylink.ts`, `loopback.ts` | a connection is its device key, by either way in: the relay's pipes, or loopback with the same Noise channel |
+| `src/link/port.ts` | the loopback port: chosen at the first start, then kept |
 | `src/link/pair-link.ts` | the pairing link for the host's own terminal or panel: the site's Agents page, the pairing in the URL's fragment (never its query), its relay the base URL the host dials |
 | `src/sessions.ts` | the person's devices: the one-time pairing code, adding with a fingerprint confirmation, removal, the idle limit |
 | `src/verbs/device.ts` | `hello`, `device.add`, `device.remove`, `device.list` |
@@ -111,7 +116,7 @@ host knows a device by that key whichever way it comes, the relay or loopback; n
 local (on a shared computer every agent and every user is local).
 - **Pairing:** an unknown key is let in only with the host's one-time code, which the host shows in its own terminal
   or panel, never in a message. The code works once, for 5 minutes, and after 5 wrong tries pairing locks until a new
-  code is made on the host.
+  code is made on the host (`sagebrush-host pair`).
 - **Adding from a device the host knows** (`device.add`) is two calls, never one: the request answers the new key's
   fingerprint, the person compares it with the one the new device shows, and only a second call with that
   fingerprint adds it. A new device is announced to the connected ones (`device.added`) and in the host's log.

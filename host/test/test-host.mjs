@@ -7,10 +7,13 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join } from "node:path";
 import { ACCOUNTS, accountChoice } from "../src/agents/accounts.ts";
 import { startHost } from "../src/main.ts";
+import { adminCall } from "../src/release/ask.ts";
+import { readPending, writePending } from "../src/release/upgrade.ts";
+import { VERSION } from "../src/release/version.ts";
 import { ERR } from "../src/protocol.ts";
 import { writeState } from "../src/state-file.ts";
 import { newDevice, pairedClient } from "./client.mjs";
-import { check, spawnTracked, tempHome, until } from "./kit.mjs";
+import { check, freePort, spawnTracked, tempHome, until } from "./kit.mjs";
 
 const { ok, done } = check("host");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -151,5 +154,85 @@ process.env.STUB_LOG = join(home, "stub.log");
   ok(/loopback port \d+/.test(out), "…and the loopback port");
   p.kill("SIGTERM");
   ok(await until(() => p.exitCode !== null, 5000) && p.exitCode === 0, "SIGTERM: it stops cleanly", p.exitCode);
+}
+// ================= under its service: no link in the log, and a taken port is waited for
+{
+  const dir = join(home, "svc");
+  const start = (args, env = {}) => {
+    const p = spawnTracked(process.execPath, [new URL("../src/cli.ts", import.meta.url).pathname, "run", "--dir", dir, "--work", join(home, "cliwork"), ...args], { env: { ...process.env, SB_CLAUDE: join(STUBS, "claude"), SB_CODEX: join(STUBS, "codex"), SB_HOST_SERVICE: "1", ...env }, stdio: ["ignore", "pipe", "pipe"] });
+    const r = { p, out: "" };
+    p.stdout.on("data", (d) => { r.out += d; }); p.stderr.on("data", (d) => { r.out += d; });
+    return r;
+  };
+  const stop = async (r) => { r.p.kill("SIGTERM"); await until(() => r.p.exitCode !== null, 5000); return r.p.exitCode; };
+  const P = await freePort(), sq = Bun.listen({ hostname: "127.0.0.1", port: P, socket: { data() {} } });
+  mkdirSync(dir, { recursive: true });
+  writePending(dir, { from: "0.0.1", to: VERSION, attempts: 0, at: Date.now() });
+  let r = start(["--port", String(P)]);
+  const s = await until(async () => { const x = await adminCall(dir, "status"); return x?.waiting && x; }, 15_000);
+  await sleep(4000);
+  ok(s?.waiting?.port === P && /is taken/.test(s.waiting.why) && r.p.exitCode === null && r.out.split("is taken").length === 2 && !/#pair=/.test(r.out), "its port taken, under the service: the host stays, says so once, and answers the command line", { s, out: r.out });
+  ok(readPending(dir)?.attempts === 0, "…and its start isn't counted against a new version", readPending(dir));
+  sq.stop(true);
+  const up = await until(async () => { const x = await adminCall(dir, "status"); return x && !x.waiting && x; }, 15_000);
+  ok(up?.port === P && up.pid === r.p.pid && !readPending(dir), "the port free again: the same process starts, on it, and is healthy", up);
+  ok(/is running/.test(r.out) && !/#pair=/.test(r.out) && / pair /.test(r.out), "under the service no pairing link is in the log: it names the command that makes one", r.out);
+  ok(await stop(r) === 0 && !existsSync(join(dir, "state", "admin.json")), "SIGTERM: it stops cleanly");
+  r = start(["--port", String(P)], { SB_HOST_SERVICE: "" });
+  ok(await until(() => /#pair=/.test(r.out), 15_000), "in a terminal it prints a link");
+  await stop(r);
+  if (process.getuid?.() !== 0) {
+    // (a port this user can't have, and one that can't be kept: the same waiting)
+    const low = Bun.spawnSync([process.execPath, "-e", "try { Bun.listen({ hostname: '127.0.0.1', port: 1, socket: { data() {} } }); } catch (e) { process.stdout.write(String(e.code)); }"]).stdout.toString();
+    if (low === "EACCES") {
+      r = start(["--port", "1"]);
+      ok(await until(async () => /EACCES/.test((await adminCall(dir, "status"))?.waiting?.why ?? ""), 15_000) && r.p.exitCode === null, "a port this user may not listen on: waits, saying so", r.out);
+      await stop(r);
+    }
+    const Q = await freePort(), pf = join(dir, "state", "loopback-port.json");
+    rmSync(pf); mkdirSync(pf); writeFileSync(join(pf, "x"), "");
+    r = start(["--port", String(Q)]);
+    ok(await until(async () => /couldn't keep the loopback port/.test((await adminCall(dir, "status"))?.waiting?.why ?? ""), 15_000) && !/is running/.test(r.out), "a port that can't be kept (its file can't be written): it isn't up on it, and waits", r.out);
+    rmSync(pf, { recursive: true });
+    ok(await until(async () => (await adminCall(dir, "status"))?.port === Q, 15_000) && JSON.parse(readFileSync(pf, "utf8")).data.port === Q, "…until it can", r.out);
+    await stop(r);
+  }
+}
+// ================= the loopback port: chosen at the first start, then kept
+{
+  const dir = join(home, "ports"), runs = [];
+  const start = (...args) => {
+    const p = spawnTracked(process.execPath, [new URL("../src/cli.ts", import.meta.url).pathname, "run", "--dir", dir, "--work", join(home, "cliwork"), ...args], { env: { ...process.env, SB_CLAUDE: join(STUBS, "claude"), SB_CODEX: join(STUBS, "codex"), SB_HOST_SERVICE: "" }, stdio: ["ignore", "pipe", "pipe"] });
+    const r = { p, out: "" };
+    p.stdout.on("data", (d) => { r.out += d; }); p.stderr.on("data", (d) => { r.out += d; });
+    runs.push(r);
+    return r;
+  };
+  const portOf = async (r) => { await until(() => /#pair=\S+\n/.test(r.out) || r.p.exitCode !== null, 15_000); return Number(/loopback port (\d+)/.exec(r.out)?.[1]); };
+  const stop = async (r) => { r.p.kill("SIGTERM"); await until(() => r.p.exitCode !== null, 5000); };
+  const kept = () => JSON.parse(readFileSync(join(dir, "state", "loopback-port.json"), "utf8")).data.port;
+  let r = start();
+  const P = await portOf(r);
+  ok(P > 0 && kept() === P, "a first start with no --port: a port chosen, and kept", { P, out: r.out });
+  const second = start();
+  ok(await until(() => second.p.exitCode !== null, 15_000) && second.p.exitCode === 1 && second.out.includes(`port ${P} on 127.0.0.1 is taken`) && second.out.includes(`process ${r.p.pid}`) && !/#pair=/.test(second.out), "a second host on the same folder: the port is taken, said with who has it; it doesn't start on another", second.out);
+  await stop(r);
+  r = start();
+  ok(await portOf(r) === P, "started again: the same port");
+  await stop(r);
+  const Q = await freePort();
+  r = start("--port", String(Q));
+  ok(await portOf(r) === Q && kept() === Q, "--port wins, and is kept…");
+  await stop(r);
+  r = start();
+  ok(await portOf(r) === Q, "…by the next start without it");
+  await stop(r);
+  r = start("--port", "0");
+  const any = await portOf(r);
+  ok(any > 0 && any !== Q && kept() === Q, "--port 0 (tests): any port, this time only", any);
+  await stop(r);
+  writeFileSync(join(dir, "state", "loopback-port.json"), "not json");
+  r = start();
+  ok(await until(() => r.p.exitCode !== null, 15_000) && r.p.exitCode === 1 && /loopback-port\.json/.test(r.out) && readFileSync(join(dir, "state", "loopback-port.json"), "utf8") === "not json", "a port file it can't read: it says so and doesn't start (never another port quietly)", r.out);
 }
 done();

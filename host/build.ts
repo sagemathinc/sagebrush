@@ -27,7 +27,7 @@ export function buildKeys(given?: { active: string; recovery: string }, producti
   return { active: production.active, recovery: production.recovery };
 }
 
-export function buildHost(o: { version?: string; channel?: string; out: string; targets: string[]; keys?: { active: string; recovery: string } }): string[] {
+export function buildHost(o: { version?: string; channel?: string; out: string; targets: string[]; keys?: { active: string; recovery: string }; /** the program (a test's own) */ entry?: string }): string[] {
   if (o.version !== undefined && !VERSION_RE.test(o.version)) throw new Error(`not a version: ${o.version}`);
   const channel = o.channel ?? "dev";
   if (!(CHANNELS as readonly string[]).includes(channel)) throw new Error(`--channel: ${CHANNELS.join(" or ")}`);
@@ -41,7 +41,7 @@ export function buildHost(o: { version?: string; channel?: string; out: string; 
       ...(o.version ? ["--define", `SB_BUILD_VERSION=${JSON.stringify(o.version)}`] : []),
       "--define", `SB_ACTIVE_KEY=${JSON.stringify(keys.active)}`, "--define", `SB_RECOVERY_KEY=${JSON.stringify(keys.recovery)}`,
       "--define", `SB_CHANNEL=${JSON.stringify(channel)}`,
-      join(here, "src", "cli.ts"), "--outfile", exe];
+      o.entry ?? join(here, "src", "cli.ts"), "--outfile", exe];
     const r = Bun.spawnSync([process.execPath, ...args], { stdout: "pipe", stderr: "pipe" });
     if (r.exitCode !== 0) throw new Error(`bun build for ${t} failed (exit ${r.exitCode}):\n${r.stdout}${r.stderr}`);
     made.push(exe);

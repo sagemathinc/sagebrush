@@ -471,7 +471,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     H.sensors.approve(p.sensor.id, p.sensor.proposal.sha); H.sensors.runNow(p.sensor.id);
     await sleep(200);
     const a = JSON.parse(readFileSync(layout(dir).admin, "utf8"));
-    await fetch(`http://127.0.0.1:${a.port}/admin/upgrade`, { method: "POST", headers: { authorization: `Bearer ${a.token}` }, body: JSON.stringify({ rollback: true, when: "now" }) });
+    await fetch("http://sagebrush-host/admin/upgrade", { unix: a.socket, method: "POST", headers: { authorization: `Bearer ${a.token}` }, body: JSON.stringify({ rollback: true, when: "now" }) });
     await until(() => exits.length > 0, 5_000);
     await sleep(1_500);
     ok(exits[0] === RESTART_CODE && !existsSync(marker), "a rollback's restart: a script under way is killed before the host exits", { exits, marker: existsSync(marker) });
