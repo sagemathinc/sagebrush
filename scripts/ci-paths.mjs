@@ -636,11 +636,18 @@ const fastSwitch = (() => {
 // (what engine/py/test_audit.py checks Sage behaviour of: kept in engine-cpython even on a fast pull request)
 const sageAuditPaths = [/^lib\/_sage/, /^lib\/sage_all\.py$/, /^engine\/py\/test_audit\.py$/];
 const prFast = event === "pull_request" && process.env.GITHUB_BASE_REF === "master" && !trainPr && fastSwitch && !labels.includes("full-ci");
+// (light and fast both keep the engine's Rust jobs when a Rust source, a crate manifest or the lock file changed, test-only
+// changes included: they skip unaffected suites, they must not leave a Rust change uncompiled until its train; the
+// coordinator, Dec 21 2026.  An ordinary pull request into master is light and fast at once, so it is decided once, here,
+// before either clears its outputs)
+const rustPaths = [/^engine\/.*\.rs$/, /^engine\/(?:.*\/)?Cargo\.toml$/, /^Cargo\.lock$/, /^engine\/Cargo\.lock$/];
+const keepRust = outputs.engine_smoke === true && matches(rustPaths);
 if (prLight) {
   const checksRan = outputs.node === true || outputs.web === true || outputs.size_inputs === true;
   for (const key of ["full", "node", "web", "modes", "engine_smoke", "engine_full", "engine_cpython", "webkit", "web_runner", "web_export",
     "web_lookalike", "web_share", "census", "unsafe_sweep", "slow_tests"]) outputs[key] = false;
   outputs.engine_cpython = matches(cpythonPaths);
+  outputs.engine_smoke = keepRust;
   Object.assign(outputs, { web_runner: webRunner, web_export: webExport, web_lookalike: webLookalike, slow_scope: "" });
   // (checks and size-base run on size_inputs; where checks would have run, they still do, and the gate measures)
   outputs.size_inputs = checksRan;
@@ -653,6 +660,7 @@ if (prFast) {
   // (but a Sage library change keeps engine-cpython: its test_audit.py pins Sage behaviour that only trains ran before,
   // and #6665 and #15515 each broke two trains that way)
   outputs.engine_cpython = matches(sageAuditPaths);
+  outputs.engine_smoke = keepRust;
   outputs.size_inputs = checksRan;
 }
 // (the LaTeX group's caps, checked only in web-artifacts: a pull request changing the group's inputs keeps that job,
@@ -719,7 +727,7 @@ outputs.app_build = !appSkip || matches(appBuildPaths);
 // (the gates every pull request keeps whatever it changes: the plan, the census, checks and the size gate)
 // (always kept: the classifier, the gates every PR runs, and the required aggregate "ci" (Codex on #10082))
 // (records and size-gate too: GitHub-run required checks by design, never skipped by a plan (the coordinator, Dec 11 2026))
-export const SHADOW_ALWAYS = ["changes", "census", "records", "checks", "size-base", "size-gate", "ci"];
+export const SHADOW_ALWAYS = ["changes", "census", "records", "checks", "size-totals", "size-base", "size-gate", "ci"];
 // (path -> the jobs its changes need; the first matching rule of each path counts; a path no rule matches is unmapped)
 export const SHADOW_MAP = [
   { name: "matlab", re: /^lib\/_matlab/, jobs: ["language-node", "node-tests", "conformance"] },
@@ -731,7 +739,7 @@ export const SHADOW_MAP = [
   { name: "latex-webkit", re: /^web\/latex\/test-[^/]*webkit[^/]*$/, jobs: ["web-browser", "web-artifacts", "webkit"] },
   { name: "latex", re: /^(web\/latex|articles\/latex|bench\/latex)\//, jobs: ["web-browser", "web-artifacts"] },
 ];
-export const SHADOW_JOBS = ["ci", "census", "records", "node-tests", "sprig", "language-node", "checks", "size-base", "size-gate", "web-sync", "web-export",
+export const SHADOW_JOBS = ["ci", "census", "records", "node-tests", "sprig", "language-node", "checks", "size-totals", "size-base", "size-gate", "web-sync", "web-export",
   "web-runner", "web-lookalike", "web-sync-ops", "web-runner-sync", "web-artifacts", "interrupt-matrix", "webkit", "web-browser", "conformance", "modes",
   "mpmath-suite", "engine-rust", "engine-nd-neon", "cloud-core", "windows-smoke", "engine-unsafe-sweep", "wasm-modules", "engine-wasm", "engine-modes",
   "engine-native", "engine-cpython", "engine-clippy", "examples", "examples-census", "magma-gates"];

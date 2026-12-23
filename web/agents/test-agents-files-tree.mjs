@@ -58,9 +58,11 @@ try {
   const fresh = async (query) => {
     // (&chat: the chat view, where the next UI opens on Home (N1); harmless where it doesn't)
     const url = `${origin}/agents/?speed=20&chat${query}`;
-    await send("Page.navigate", { url });
-    await until(`location.origin === ${JSON.stringify(origin)} && document.readyState === 'complete'`);
-    await ev(`(async () => { localStorage.clear(); for (const d of (await indexedDB.databases?.()) ?? []) await new Promise((r) => { const q = indexedDB.deleteDatabase(d.name); q.onsuccess = q.onerror = q.onblocked = () => r(); }); })()`);
+    // (cleared from a page of this origin with no app in it, which would write its workspace's marks again as it's left)
+    await send("Page.navigate", { url: `${origin}/agents/no-such-page` });
+    await until(`location.pathname === '/agents/no-such-page' && document.readyState === 'complete'`);
+    await send("Storage.clearDataForOrigin", { origin, storageTypes: "all" });
+    await ev(`(sessionStorage.clear(), true)`);
     exceptions = [];
     await send("Page.navigate", { url });
     await sleep(300);
@@ -84,8 +86,8 @@ try {
   const menuItems = () => ev(`[...document.querySelectorAll('.ft-menu button')].map((b) => ({ t: b.firstElementChild.textContent, ext: b.querySelector('.ft-ext')?.textContent ?? "", off: b.disabled }))`);
   const pick = (label) => ev(`(() => { const b = [...document.querySelectorAll('.ft-menu button')].find((x) => x.firstElementChild.textContent === ${JSON.stringify(label)}); b.click(); return true; })()`);
   const rightClick = (sel) => ev(`(() => { const r = ${sel}, b = r.getBoundingClientRect(); r.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: b.left + 20, clientY: b.top + 5 })); return true; })()`);
-  const toastText = () => ev(`document.querySelector('.ft-toast:not([hidden])')?.textContent ?? ""`);
-  const undo = () => ev(`(document.querySelector('.ft-toast:not([hidden]) .ft-undo').click(), true)`);
+  const toastText = () => ev(`document.querySelector('#toast:not([hidden])')?.textContent ?? ""`);
+  const undo = () => ev(`(document.querySelector('#toast:not([hidden]) .toast-act').click(), true)`);
   /** A name typed into the tree's field (a new file's, a rename's) over what it has selected (its name without its
    *  extension; `all`: the whole of it), then Enter. */
   const typeName = async (name, all = false) => {
@@ -138,7 +140,7 @@ try {
   await typeName("renamed");
   await until(`!!${row("/renamed.md")}`, 10000);
   ok("FT-rename", await settled(["# Notes\n\nalpha\n", null], "/renamed.md", "/notes.md"), "F2: renamed in place, its text kept", await state("/renamed.md", "/notes.md"));
-  ok("FT-rename-toast", /Renamed notes\.md to renamed\.md/.test(await toastText()) && (await ev(`!!document.querySelector('.ft-toast:not([hidden]) .ft-undo')`)), "…said, with Undo", await toastText());
+  ok("FT-rename-toast", /Renamed notes\.md to renamed\.md/.test(await toastText()) && (await ev(`!!document.querySelector('#toast:not([hidden]) .toast-act')`)), "…said, with Undo", await toastText());
   await undo();
   await until(`!!${row("/notes.md")}`, 10000);
   ok("FT-rename-undo", (await there("/notes.md")) && !(await there("/renamed.md")), "Undo: named back");
@@ -192,11 +194,11 @@ try {
       id: "machine:test", label: "Test machine", kind: "machine", caps: {}, place: { name: "testbox" },
       writable: () => true, status: () => "online", onChange: (cb) => (subs.add(cb), () => subs.delete(cb)),
       async list(d) { return kids(d).map(ent); },
-      async read(p) { const f = files.get(p); if (!f) throw new Error("no such file"); return { bytes: f.b, version: String(f.v), sha256: await sha(f.b) }; },
-      async versions(ps) { return ps.map((p) => files.has(p) || dirs.has(p) ? { path: p, version: "1" } : { path: p, missing: true }); },
+      async read(p) { if (window.__slowReadMs) await new Promise((r) => setTimeout(r, window.__slowReadMs)); const f = files.get(p); if (!f) throw new Error("no such file"); return { bytes: f.b, version: String(f.v), sha256: await sha(f.b) }; },
+      async versions(ps) { return ps.map((p) => files.has(p) || dirs.has(p) ? { path: p, version: ent(p).version } : { path: p, missing: true }); },
       async writeIfUnchanged() { return { missing: true }; },
-      async create(p, b) { if (files.has(p) || dirs.has(p)) throw Object.assign(new Error("exists"), { code: "exists" }); files.set(p, { b: b.slice(), v: ++gen }); tell(); return ent(p); },
-      async rename() { throw new Error("no"); }, async trash() { throw new Error("no"); }, async unlink() {},
+      async create(p, b) { if (window.__slowMs) await new Promise((r) => setTimeout(r, window.__slowMs)); if (files.has(p) || dirs.has(p)) throw Object.assign(new Error("exists"), { code: "exists" }); files.set(p, { b: b.slice(), v: ++gen }); tell(); return ent(p); },
+      async rename() { throw new Error("no"); }, async trash(p) { const e = ent(p); for (const q of [...files.keys()]) if (q === p || q.startsWith(p + "/")) files.delete(q); for (const q of [...dirs]) if (q === p || q.startsWith(p + "/")) dirs.delete(q); tell(); return { ...e, path: "/.trash" + p }; }, async unlink() {},
       ["mk" + "dir"]: async (p) => { dirs.add(p); tell(); return ent(p); },
     };
     window.__testLoc = { files, text: (p) => files.has(p) ? dec.decode(files.get(p).b) : null };
@@ -214,6 +216,83 @@ try {
   await until(`!!${row("/notes.md", "machine:test")}`, 10000);
   ok("FT-paste-across-row", true, "…and shown under that place");
 
+  // ---- a notebook across places: its .ipynb there (never this browser's own record of it), copied and moved
+  const NB = { nbformat: 4, nbformat_minor: 5, metadata: { kernelspec: { name: "sagemath", display_name: "SageMath", language: "sage" } }, cells: [{ id: "c1", cell_type: "markdown", source: "# Powers", metadata: {} }, { id: "c2", cell_type: "code", source: "print(2^3)", metadata: {}, execution_count: 1, outputs: [{ output_type: "stream", name: "stdout", text: "8\n" }] }] };
+  await make("/calc.ipynb", JSON.stringify(NB));
+  await until(`!!${row("/calc.ipynb")}`, 10000);
+  const there4 = (p) => ev(`(() => { const j = JSON.parse(window.__testLoc.text(${JSON.stringify(p)}) ?? "{}"); return { v: j.nbformat, types: (j.cells ?? []).map((c) => c.cell_type).join(), src: (j.cells ?? []).map((c) => [c.source].flat().join("")).join("|"), out: [j.cells?.[1]?.outputs?.[0]?.text].flat().join(""), kernel: j.metadata?.kernelspec?.name }; })()`);
+  const want4 = JSON.stringify({ v: 4, types: "markdown,code", src: "# Powers|print(2^3)", out: "8\n", kernel: "sagemath" });
+  await focusRow(row("/calc.ipynb"));
+  await key("c", { code: "KeyC", vk: 67, modifiers: 2 });
+  await focusRow(placeRow("machine:test"));
+  await key("v", { code: "KeyV", vk: 86, modifiers: 2 });
+  await until(`window.__testLoc.text("/calc.ipynb") !== null`, 10000);
+  ok("FT-notebook-across", JSON.stringify(await there4("/calc.ipynb")) === want4, "a notebook copied to the machine: its .ipynb (nbformat 4), its cells, output and kernel", await there4("/calc.ipynb"));
+  await focusRow(row("/calc.ipynb"));
+  await key("x", { code: "KeyX", vk: 88, modifiers: 2 });
+  await focusRow(placeRow("machine:test"));
+  await key("v", { code: "KeyV", vk: 86, modifiers: 2 });
+  await until(`window.__testLoc.text("/calc (copy).ipynb") !== null`, 10000);
+  ok("FT-notebook-moved", JSON.stringify(await there4("/calc (copy).ipynb")) === want4 && (await settled([null], "/calc.ipynb")), "…and moved there: whole, before the original goes to the Trash", await there4("/calc (copy).ipynb"));
+
+  // (with a picture that can't be read here: copied without it, and said; not moved, for the original would go)
+  await make("/pic.ipynb", JSON.stringify({ ...NB, cells: [{ id: "c1", cell_type: "markdown", source: "![p](attachment:p.png)", metadata: {}, attachments: { "p.png": { "sagebrush/file": "/Attachments/gone/p.png" } } }] }));
+  await until(`!!${row("/pic.ipynb")}`, 10000);
+  await focusRow(row("/pic.ipynb"));
+  await key("x", { code: "KeyX", vk: 88, modifiers: 2 });
+  await focusRow(placeRow("machine:test"));
+  await key("v", { code: "KeyV", vk: 86, modifiers: 2 });
+  await until(`/Not moved: a picture in pic\\.ipynb can't be read here/.test(document.querySelector('#toast:not([hidden])')?.textContent ?? "")`, 8000).catch(() => {});
+  ok("FT-notebook-picture", /Not moved: a picture in pic\.ipynb/.test(await toastText()) && (await there("/pic.ipynb")) && (await ev(`window.__testLoc.text("/pic.ipynb")`)) === null, "a notebook with a picture that can't be read here isn't moved: it stays, whole, and the toast says why", [await toastText(), await there("/pic.ipynb"), await ev(`window.__testLoc.text("/pic.ipynb")`)]);
+
+  // ---- a whiteboard copied beside itself: still a whiteboard by its name
+  await make("/plan.board.json", JSON.stringify({ format: "sagebrush-board", version: 1, title: "Plan", nodes: [], edges: [] }));
+  await until(`!!${row("/plan.board.json")}`, 10000);
+  await focusRow(row("/plan.board.json"));
+  await key("c", { code: "KeyC", vk: 67, modifiers: 2 });
+  await focusRow(placeRow());
+  await key("v", { code: "KeyV", vk: 86, modifiers: 2 });
+  ok("FT-board-copy", await until(`!!${row("/plan (copy).board.json")}`, 10000).catch(() => false), "a whiteboard's copy keeps .board.json: plan (copy).board.json", await names());
+
+  // ---- Cancel while several files move: the one it's on finishes, the others stay, and are still cut
+  for (const f of ["m1.txt", "m2.txt", "m3.txt"]) await make("/" + f, f);
+  await until(`!!${row("/m3.txt")}`, 10000);
+  await focusRow(row("/m1.txt"));
+  await ev(`(() => { for (const r of [${row("/m1.txt")}, ${row("/m2.txt")}, ${row("/m3.txt")}].map((x) => x.dataset.path)) { const el = [...document.querySelectorAll('#side-files-body .ft-row')].find((x) => x.dataset.place === 'browser' && x.dataset.path === r); if (el.getAttribute('aria-selected') !== 'true') el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true })); } return true; })()`);
+  await key("x", { code: "KeyX", vk: 88, modifiers: 2 });
+  await ev(`(window.__slowMs = 1500, true)`);
+  await focusRow(placeRow("machine:test"));
+  await key("v", { code: "KeyV", vk: 86, modifiers: 2 });
+  await until(`!!document.querySelector('.ft-transfer-cancel')`, 5000);
+  await click(`document.querySelector('.ft-transfer-cancel')`);
+  await until(`/Cancelled: 1 of 3 items moved/.test(document.querySelector('#toast:not([hidden])')?.textContent ?? "")`, 10000).catch(() => {});
+  await sleep(300);
+  const after = await ev(`[1, 2, 3].map((i) => window.__testLoc.text("/m" + i + ".txt"))`);
+  ok("FT-cancel-move", JSON.stringify(after) === JSON.stringify(["m1.txt", null, null]) && (await state("/m1.txt", "/m2.txt", "/m3.txt")) === JSON.stringify([null, "m2.txt", "m3.txt"]), "Cancel: the file it was on moved, the others not", [after, await state("/m1.txt", "/m2.txt", "/m3.txt"), await toastText()]);
+  await ev(`(window.__slowMs = 0, true)`);
+  await focusRow(placeRow("machine:test"));
+  await key("v", { code: "KeyV", vk: 86, modifiers: 2 });
+  ok("FT-cancel-rest", await until(`window.__testLoc.text("/m2.txt") === "m2.txt" && window.__testLoc.text("/m3.txt") === "m3.txt" && window.__testLoc.text("/m1 (copy).txt") === null`, 10000).catch(() => false), "…and pasted again: the others go, the first not again");
+
+  // (a folder's move cancelled partway, then made again: whole there, once; no half of it left beside it)
+  await ev(`(async () => { for (let i = 0; i < 9; i++) await ${REG}.create('/proj/f' + i + '.txt', new Uint8Array([65])); return true; })()`);
+  await until(`!!${row("/proj")}`, 10000);
+  await focusRow(row("/proj"));
+  await key("x", { code: "KeyX", vk: 88, modifiers: 2 });
+  await ev(`(window.__slowMs = 900, true)`);
+  await focusRow(placeRow("machine:test"));
+  await key("v", { code: "KeyV", vk: 86, modifiers: 2 });
+  await until(`!!document.querySelector('.ft-transfer-cancel')`, 5000);
+  await click(`document.querySelector('.ft-transfer-cancel')`);
+  await until(`/Cancelled: proj stays where it was/.test(document.querySelector('#toast:not([hidden])')?.textContent ?? "")`, 10000).catch(() => {});
+  const half = await ev(`[...window.__testLoc.files.keys()].filter((p) => p.startsWith("/proj")).length`);
+  await ev(`(window.__slowMs = 0, true)`);
+  await focusRow(placeRow("machine:test"));
+  await key("v", { code: "KeyV", vk: 86, modifiers: 2 });
+  await until(`${REG}.versions(['/proj']).then((v) => 'missing' in v[0])`, 10000).catch(() => {});
+  const whole = await ev(`[...window.__testLoc.files.keys()].filter((p) => p.startsWith("/proj")).sort()`);
+  ok("FT-cancel-folder", half === 0 && whole.length === 9 && whole.every((p) => p.startsWith("/proj/")) && !(await there("/proj")), "a folder's move cancelled: no half of it left there; made again: whole, once", { half, whole });
+
   // ---- drag and drop onto a folder: moved; with Ctrl, copied
   await make("/drag.txt", "dragged");
   await until(`!!${row("/drag.txt")}`, 10000);
@@ -227,6 +306,46 @@ try {
     a.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: dt }));
     return { lit, types: [...dt.types], text: dt.getData('text/plain') };
   })()`);
+  // ---- a folder's move stopped partway takes back only what it wrote: a file moved into that folder meanwhile stays,
+  //      so does one of its own changed there since; the same when a name it needs is taken
+  const inTree = (p) => ev(`(async () => { const L = ${REG}, out = []; const walk = async (d) => { for (const e of await L.list(d)) { if (e.kind === "folder") await walk(e.path); else out.push(e.path); } }; if (!("missing" in (await L.versions([${JSON.stringify(p)}]))[0])) { out.push(${JSON.stringify(p + "/")}); await walk(${JSON.stringify(p)}); } return out.sort(); })()`);
+  const textOf = (p) => ev(`${REG}.read(${JSON.stringify(p)}).then((r) => new TextDecoder().decode(r.bytes), () => null)`);
+  const onMachine = (p, n) => ev(`(async () => { const L = globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("machine:test"); await L["mk" + "dir"](${JSON.stringify(p)}); for (let i = 0; i < ${n}; i++) await L.create(${JSON.stringify(p)} + "/f" + i + (i === 1 ? ".ipynb" : ".txt"), new TextEncoder().encode(i === 1 ? JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells: [] }) : "f" + i)); return true; })()`);
+  const thereStill = (p) => ev(`[...window.__testLoc.files.keys()].filter((x) => x.startsWith(${JSON.stringify(p + "/")})).length`);
+  const moveHere = async (p, ms) => {
+    await until(`!!${row(p, "machine:test")}`, 10000);
+    await focusRow(row(p, "machine:test"));
+    await key("x", { code: "KeyX", vk: 88, modifiers: 2 });
+    await ev(`(window.__slowReadMs = ${ms}, true)`);
+    await focusRow(placeRow());
+    await key("v", { code: "KeyV", vk: 86, modifiers: 2 });
+    await until(`!!document.querySelector('.ft-transfer-cancel')`, 5000);
+  };
+  const cancelled = async (name) => { await click(`document.querySelector('.ft-transfer-cancel')`); await until(`/Cancelled: ${name} stays where it was/.test(document.querySelector('#toast:not([hidden])')?.textContent ?? "")`, 15000).catch(() => {}); await ev(`(window.__slowReadMs = 0, true)`); return toastText(); };
+  const made = (p) => until(`${REG}.versions([${JSON.stringify(p)}]).then((v) => !('missing' in v[0]))`, 15000);
+  await onMachine("/slow1", 20); await make("/only.txt", "only copy");
+  await until(`!!${row("/only.txt")}`, 10000);
+  await moveHere("/slow1", 1200);
+  await made("/slow1/f0.txt"); await made("/slow1/f1.ipynb"); await until(`!!${row("/slow1")}`, 5000);
+  await drag(row("/only.txt"), row("/slow1"), false);
+  await made("/slow1/only.txt");
+  await ev(`(async () => { const L = ${REG}, r = await L.read("/slow1/f2.txt"); await L.writeIfUnchanged("/slow1/f2.txt", new TextEncoder().encode("edited there"), r.sha256); return true; })()`);
+  const t1 = await cancelled("slow1"), left1 = await inTree("/slow1");
+  ok("FT-cancel-others", left1.join() === "/slow1/,/slow1/f2.txt,/slow1/only.txt" && (await textOf("/slow1/only.txt")) === "only copy" && (await textOf("/slow1/f2.txt")) === "edited there" && (await thereStill("/slow1")) === 20 && /other files too/.test(t1), "a folder's move cancelled: a file moved into it meanwhile stays there, so does one edited there, the move's own files go, the folder is whole where it was", { left1, t1, n: await thereStill("/slow1") });
+  await onMachine("/slow2", 20);
+  await moveHere("/slow2", 1200);
+  await made("/slow2/f0.txt");
+  await ev(`${REG}.create("/slow2/f9.txt", new TextEncoder().encode("another's"))`);
+  await until(`/Not moved: f9.txt is already there/.test(document.querySelector('#toast:not([hidden])')?.textContent ?? "")`, 20000).catch(() => {});
+  const t2 = await toastText(); await ev(`(window.__slowReadMs = 0, true)`);
+  const left2 = await inTree("/slow2");
+  ok("FT-conflict-others", left2.join() === "/slow2/,/slow2/f9.txt" && (await textOf("/slow2/f9.txt")) === "another's" && (await thereStill("/slow2")) === 20 && /Not moved/.test(t2), "…a name it needs taken there meanwhile: that file stays, the move's own go", { left2, t2, n: await thereStill("/slow2") });
+  // (one of a few files, cancelled before the first is read: not moved; nothing left there)
+  await onMachine("/slow3", 2);
+  await moveHere("/slow3", 1500);
+  const t3 = await cancelled("slow3");
+  ok("FT-cancel-small", /stays where it was$/.test(t3.replace(/\s*[×✕]?\s*$/, "")) && (await thereStill("/slow3")) === 2 && (await inTree("/slow3")).length === 0, "a small folder's move cancelled as its files are read: it stays where it was, nothing is left there", { t3, n: await thereStill("/slow3"), there: await inTree("/slow3") });
+
   const d1 = await drag(row("/drag.txt"), row("/docs"), false);
   await until(`${REG}.versions(['/docs/drag.txt']).then((v) => !('missing' in v[0]))`, 10000);
   ok("FT-drop-move", !(await there("/drag.txt")) && (await text("/docs/drag.txt")) === "dragged" && d1.lit, "a file dragged onto a folder: the folder lit, the file moved there", d1);
@@ -327,7 +446,58 @@ try {
   await until(`${REG}.versions(['/uploaded.txt']).then((v) => !('missing' in v[0]))`, 10000);
   ok("FT-upload", (await text("/uploaded.txt")) === "from this computer" && /Uploaded 1 file/.test(await toastText()), "Upload…: the file written to the folder, said", await toastText());
 
+  // (two uploads of one name at once: both kept, the second as a copy)
+  await ev(`(() => {
+    const i = document.querySelector('#side-files-body input[type=file]');
+    for (const t of ["first", "second"]) { const d = new DataTransfer(); d.items.add(new File([t], "work.txt")); ${placeRow()}.querySelector('.ft-plus').click(); [...document.querySelectorAll('.ft-menu button')].find((x) => x.firstElementChild.textContent === "Upload…").click(); i.files = d.files; i.dispatchEvent(new Event('change')); }
+    return true;
+  })()`);
+  ok("FT-upload-two", await settled(["first", "second"], "/work.txt", "/work (copy).txt"), "two uploads of work.txt at once: both there, the second as work (copy).txt", await state("/work.txt", "/work (copy).txt"));
+
   ok("FT-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
+
+  // ---- a computer that goes and comes back (registered anew under its id): its open folder listed again, and a picture
+  //      shown from it read again: one deleted meanwhile isn't there, nor shown
+  await fresh("&ui=next");
+  await until(`!!${placeRow()}`, 20000);
+  await ev(`(() => {
+    const R = globalThis[Symbol.for("sagebrush.file-locations.v1")], enc = new TextEncoder();
+    const png = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAEElEQVR4nGM4IScHQQxwFgBBAAYZPEVBlgAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
+    const files = new Map([["/pics/a.png", png], ["/pics/b.txt", enc.encode("b")], ["/shut/c.txt", enc.encode("c")]]);
+    window.__back = { files, on: () => {
+      const ent = (p) => files.has(p) ? { path: p, kind: "file", size: files.get(p).length, mtime_ms: 0, version: "1" } : { path: p, kind: "folder", size: 0, mtime_ms: 0, version: "d" };
+      const dirs = ["/pics", "/shut"], kids = (d) => [...files.keys(), ...dirs].filter((p) => p.slice(0, p.lastIndexOf("/") || 1) === d);
+      const loc = { id: "machine:back", label: "Laptop", kind: "machine", caps: {}, place: { name: "laptop" }, writable: () => false, status: () => "online", onChange: () => () => {},
+        async list(d) { return kids(d).map(ent); }, async read(p) { const b = files.get(p); if (!b) throw new Error("no such file"); return { bytes: b, version: "1", sha256: "x" }; },
+        async versions(ps) { return ps.map((p) => files.has(p) || dirs.includes(p) ? { path: p, version: "1" } : { path: p, missing: true }); } };
+      R.registered.set(loc.id, loc); for (const f of [...R.watchers]) f(); },
+      off: () => { R.registered.delete("machine:back"); for (const f of [...R.watchers]) f(); } };
+    window.__back.on(); return true;
+  })()`);
+  const on = "machine:back";
+  await until(`!!${row("/pics", on)}`, 10000);
+  await click(row("/shut", on)); await until(`!!${row("/shut/c.txt", on)}`, 10000); await click(row("/shut", on));
+  await click(row("/pics", on)); await until(`!!${row("/pics/a.png", on)}`, 10000);
+  await click(row("/pics/a.png", on));
+  await until(`!!document.querySelector('#artifacts img')`, 10000);
+  await ev(`(window.__back.off(), true)`);
+  await until(`!${placeRow(on)}`, 10000);
+  await ev(`(() => { const f = window.__back.files, t = new TextEncoder().encode("n"); f.delete("/pics/a.png"); f.set("/pics/new.txt", t); f.set("/shut/new.txt", t); window.__back.on(); return true; })()`);
+  ok("FT-back-listed", await until(`!!${row("/pics/new.txt", on)} && !${row("/pics/a.png", on)}`, 10000).catch(() => false), "back again: its open folder as it is now, the picture deleted meanwhile gone, a new file there", await names(on));
+  ok("FT-back-picture", await until(`!document.querySelector('#artifacts img') && /Couldn't read it/.test(document.querySelector('#artifacts').textContent)`, 10000).catch(() => false), "…and its picture isn't shown beside the chat any more: said it can't be read", await ev(`document.querySelector('#artifacts').textContent.slice(0, 200)`));
+  await click(row("/shut", on));
+  ok("FT-back-closed", await until(`!!${row("/shut/new.txt", on)}`, 10000).catch(() => false), "…and a folder that was closed, opened now: as it is now", await names(on));
+
+  // ---- an open file renamed to another kind: shown as that kind
+  await make("/readme.txt", "# Big title\n\nwords\n");
+  await until(`!!${row("/readme.txt")}`, 10000);
+  await click(row("/readme.txt"));
+  await until(`!!document.querySelector('#artifacts [data-tab="/readme.txt"], #artifacts [data-tab="loc:browser:/readme.txt"]')`, 10000);
+  await focusRow(row("/readme.txt"));
+  await key("F2", { vk: 113 });
+  await typeName("readme.md", true);
+  ok("FT-rename-kind", await until(`!!document.querySelector('#artifacts [data-tab="/readme.md"]') && [...document.querySelectorAll('#artifacts h1')].some((h) => h.textContent.trim() === "Big title")`, 10000).catch(() => false), "readme.txt, open, renamed to readme.md: shown as Markdown, its heading a heading", await ev(`[[...document.querySelectorAll('#artifacts [data-tab]')].map((t) => t.dataset.tab), document.querySelector('#artifacts').textContent.slice(0, 200)]`));
+  ok("FT-back-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
   // ---- the classic UI: its file browser, as before; no tree
   await fresh("&ui=classic");

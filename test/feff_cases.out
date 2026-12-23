@@ -1,0 +1,38 @@
+f middle '\ufeffabcq'
+f after field 'q\ufeffabc'
+f only '\ufeff'
+f two '\ufeff\ufeffaq'
+f inner 'a\ufeffbq'
+f fill '\ufeff\ufeff\ufeff\ufeff7'
+f nested spec '\ufeff\ufeff\ufeff\ufeff7'
+f after brace '{\ufeffaq'
+f raw '\ufeff\\dq'
+f triple line 'a\n\ufeffbq'
+f inside str '\ufeffz'
+f debug "x = 'q'\ufeff"
+concat '\ufeffa\ufeffbq'
+t strings ('\ufeffabc', '\ufeff')
+t spec '\ufeff>5'
+plain '\ufeffa'
+bad token SyntaxError 'invalid non-printable character U+FEFF (<string>, line 1)' 1 5
+bad later line SyntaxError 'invalid syntax (s, line 3)' 3 7
+bad after feff line SyntaxError 'invalid syntax (s, line 2)' 2 9
+indent then '\ufeff' IndentationError 'unexpected indent (s, line 2)' 2 4
+indent, later '\ufeff' IndentationError 'unexpected indent (s, line 2)' 2 4
+no indent '\ufeff' SyntaxError 'invalid non-printable character U+FEFF (s, line 2)' 2 1
+indent then '\u200b' IndentationError 'unexpected indent (s, line 2)' 2 4
+indent, later '\u200b' IndentationError 'unexpected indent (s, line 2)' 2 4
+no indent '\u200b' SyntaxError 'invalid non-printable character U+200B (s, line 2)' 2 1
+indent then '\xa0' IndentationError 'unexpected indent (s, line 2)' 2 4
+indent, later '\xa0' IndentationError 'unexpected indent (s, line 2)' 2 4
+no indent '\xa0' SyntaxError 'invalid non-printable character U+00A0 (s, line 2)' 2 1
+indent then '$' IndentationError 'unexpected indent (s, line 2)' 2 4
+indent, later '$' IndentationError 'unexpected indent (s, line 2)' 2 4
+no indent '$' IndentationError "expected an indented block after 'if' statement on line 1 (s, line 2)" 2 1
+indent then '\u20ac' IndentationError 'unexpected indent (s, line 2)' 2 4
+indent, later '\u20ac' IndentationError 'unexpected indent (s, line 2)' 2 4
+no indent '\u20ac' SyntaxError "invalid character '\u20ac' (U+20AC) (s, line 2)" 2 1
+comment 'ok'
+ast "Module(body=[Expr(value=JoinedStr(values=[Constant(value='\\ufeffabc'), FormattedValue(value=Name(id='x', ctx=Load()), conversion=-1)]))])"
+ast cols [(2, 8), (8, 11)]
+segment "f'\ufeffabc{x}'"

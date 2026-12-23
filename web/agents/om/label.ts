@@ -36,7 +36,8 @@ export type OpenModel = {
   /** OpenRouter's web search (the openrouter:web_search server tool): unset, the browser's last choice (on at first);
    *  false off (to save money, for privacy, or to benchmark) */
   web?: boolean;
-  /** the first message's preamble (a clone's summary of the chat it came from): given once, then gone */
+  /** a clone's summary of the chat it came from: before the words of a message its model hasn't been told it with; gone
+   *  when the context is cleared */
   preamble?: string;
   /** whether the model takes native tool calls (OpenRouter's catalogue: supported_parameters "tools"); false: its turns
    *  get no server tools (web search) */
@@ -49,7 +50,10 @@ export type OpenModel = {
 /** The chat's own model's transcript (Pi's: its tool calls and results), for its next turn: which model it is of, and
  *  how many "Context cleared" lines the chat had then (a clear since, or another model: not given, a handover instead). */
 export type OMSession = { model: string; clears: number; messages: AgentMessage[] };
-export type OMThread = Thread & { openModel?: OpenModel; omSession?: OMSession };
+/** omFolder: the chat's working folder in this browser (/Agents/<chat>), named at its first turn with tools, and again
+ *  after a "Context cleared" line (om/folder.ts): omFolderAt, the line it was named after ("" for none); omOld, the
+ *  folders before it; omBack, the files of those the person opened again since the line `at`. */
+export type OMThread = Thread & { openModel?: OpenModel; omSession?: OMSession; omFolder?: string; omFolderAt?: string; omOld?: string[]; omBack?: { at: string; paths: string[] } };
 
 /** Where the model runs, in words: "OpenRouter", "this browser", an endpoint's host. */
 export function whereOf(m: OpenModel): string {

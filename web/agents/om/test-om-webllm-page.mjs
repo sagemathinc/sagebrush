@@ -8,7 +8,10 @@
 //   ("input N at X tok/s · output M at Y tok/s"); while it works, "generating" on the Working line;
 // - the GPU dropping the model: reloaded and the step tried again (said on the card); dropped again: a plain error;
 // - the Context setting: "auto" (4,096 tokens for a 4B model on a laptop's GPU), and a choice kept;
-// - WebLLM's worker fetched only when a chat uses such a model; the classic UI (the default) fetches nothing of it.
+// - WebLLM's worker fetched only when a chat uses such a model; the classic UI (the default) fetches nothing of it;
+// - N2: at the 2,048-token context, the model's steps call run_python (real Python in this browser: a spiral drawn with
+//   matplotlib, the PNG saved in the chat's working folder) and write; its step is offered the lean tools, and its whole
+//   request fits the context's budget; the tool rows are drawn.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/om/test-om-webllm-page.mjs
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
@@ -55,7 +58,20 @@ async function handle(m) {
     }
     if (op === "chat") {
       const users = m.messages.filter((x) => x.role === "user");
-      const last = String(users.at(-1)?.content ?? "").split("\\n").filter(Boolean).at(-1) ?? "";
+      // (the person's words, without the context note the page adds after them)
+      const said = String(users.at(-1)?.content ?? "").replace(/\\n\\n\\[Sagebrush: [\\s\\S]*\\]$/, "");
+      const last = said.split("\\n").filter(Boolean).at(-1) ?? "";
+      // (a spiral: Python first, then a write, then the answer with what the request held)
+      const all = m.messages.map((x) => x.content).join("\\n");
+      if (/SPIRAL/.test(all)) {
+        const names = (m.schema?.anyOf ?? []).map((a) => a.properties?.tool?.enum?.[0]).join(",");
+        const size = m.messages.reduce((a, x) => a + x.content.length, 0);
+        const step = (tool, args) => post({ id, result: { content: JSON.stringify({ thought: "", tool, args }), finish: "stop", usage: { prompt_tokens: 600, completion_tokens: 40, prefill_tps: 200, decode_tps: 6 } } });
+        if (!/Result of run_python/.test(all)) return step("run_python", { code: 'import numpy as np\\nimport matplotlib.pyplot as plt\\nt = np.linspace(0, 6 * np.pi, 300)\\nplt.plot(t * np.cos(t), t * np.sin(t))\\nplt.savefig("spiral.png")\\nprint("points", len(t))' });
+        const folder = /\\[saved: (browser:\\/Agents\\/[^\\]]*\\/)spiral\\.png\\]/.exec(all)?.[1] ?? "browser:/Agents/none/";
+        if (!/Result of write/.test(all)) return step("write", { path: folder + "spiral.md", content: "A spiral, r = t." });
+        return step("final", { answer: "spiral done: saved=" + folder + "|tools=" + names + "|size=" + size + "|sys=" + m.messages[0].content.length });
+      }
       const lost = { reason: "unknown", message: "out of memory (stand-in)" };
       if (/LOSE ALWAYS/.test(last)) return post({ id, error: { name: "OperationError", message: "mapAsync: Buffer was unmapped before mapping was resolved", lost } });
       if (/LOSE ONCE/.test(last) && !(await mark("lost-once"))) { await mark("lost-once", true); return post({ id, error: { name: "OperationError", message: "mapAsync: Buffer was unmapped before mapping was resolved", lost } }); }
@@ -121,7 +137,8 @@ try {
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
 
   const open = async (query, setup = "") => {
-    const url = `${origin}/agents/?speed=20${query}`;
+    // (the chat, not Home, which the next UI opens on (page/home.ts): ?chat, the current chat)
+    const url = `${origin}/agents/?speed=20&chat${query}`;
     await send("Page.navigate", { url });
     await until(`location.origin === ${JSON.stringify(origin)} && document.readyState === 'complete'`);
     if (setup !== null) await ev(`(async () => { localStorage.clear(); await caches.delete("sb-test-webllm"); await new Promise((r) => { const q = indexedDB.deleteDatabase("sagebrush-agents-chats"); q.onsuccess = q.onerror = q.onblocked = () => r(); }); ${setup} })()`);
@@ -144,6 +161,9 @@ try {
   };
   // (the chats as stored: the next UI keeps them in IndexedDB (agent-chat/thread-store.ts), the classic page in localStorage)
   const stored = () => ev(`(async () => { if (window.__sbChatStore) { await window.__sbChatStore.flush(); const r = await window.__sbChatStore.read(); return JSON.stringify({ current: r.current, threads: r.threads }); } return localStorage.getItem(${JSON.stringify(STORE)}) ?? ""; })()`);
+  // (an element's text as read, each address chip (page/addresses.ts, the next UI) read as its address, data-addr: the
+  //  chips are hidden and their addresses put in their place for the read, then put back)
+  const TEXT = "((el) => { if (!el) return ''; const cs = [...el.querySelectorAll('.sb-chip')]; const ts = cs.map((c) => { const t = document.createTextNode(c.dataset.addr ?? ''); c.before(t); c.style.display = 'none'; return t; }); try { return el.innerText; } finally { cs.forEach((c, i) => { ts[i].remove(); c.style.display = ''; }); } })";
   const lastTurn = `[...document.querySelectorAll('#log .turn')].at(-1)`;
   const idle = `document.querySelector('#stop').hidden`;
 
@@ -182,9 +202,9 @@ try {
     if (/load:Loading Qwen3\.5 4B onto the GPU · 30%/.test(v.s)) sawLoad = true;
     if (/shaders:Compiling shaders · 9\/9/.test(v.s)) sawShaders = true;
   }, 30);
-  await say("hello there", `/local: hello there/.test(${lastTurn}?.innerText ?? '') && ${idle}`);
+  await say("hello there", `/local: hello there/.test(${TEXT}(${lastTurn})) && ${idle}`);
   clearInterval(watch);
-  const t1 = await ev(`(() => { const t = ${lastTurn}; return { text: t.innerText, prep: [...t.querySelectorAll('.model-prep')].map((c) => c.dataset.prep + ':' + c.innerText), thinking: [...t.querySelectorAll('.thinking, details.think')].map((x) => x.innerText).join(' ') }; })()`);
+  const t1 = await ev(`(() => { const t = ${lastTurn}; return { text: ${TEXT}(t), prep: [...t.querySelectorAll('.model-prep')].map((c) => c.dataset.prep + ':' + c.innerText), thinking: [...t.querySelectorAll('.thinking, details.think')].map((x) => x.innerText).join(' ') }; })()`);
   ok("W-card", cards === 1 && sawDownload && bytes.size >= 3 && sawLoad && sawShaders, "one card in the turn: the download's bytes with a bar (several updates), then the GPU load and the shaders, replaced in place", { cards, bytes: [...bytes], sawDownload, sawLoad, sawShaders });
   ok("W-ready", t1.prep.length === 1 && /^ready:Qwen3\.5 4B ready \(downloaded 2\.00 GB, [\d.]+ s; context 4,096 tokens\)/.test(t1.prep[0]), "then one quiet line: downloaded, how long, its context (4,096 on a laptop's GPU)", t1.prep);
   ok("W-no-thinking", !/Download|Loading|shader/i.test(t1.thinking), "nothing of it in Thinking");
@@ -195,20 +215,20 @@ try {
 
   // ---- the next turn: already loaded, no card; while it works, "generating"
   let generating = false;
-  const w2 = setInterval(async () => { if (await ev(`/Working…[^\\n]*generating/.test(${lastTurn}?.innerText ?? '')`).catch(() => false)) generating = true; }, 50);
-  await say("SLOW one", `/local: SLOW one/.test(${lastTurn}?.innerText ?? '') && ${idle}`);
+  const w2 = setInterval(async () => { if (await ev(`/Working…[^\\n]*generating/.test(${TEXT}(${lastTurn}))`).catch(() => false)) generating = true; }, 50);
+  await say("SLOW one", `/local: SLOW one/.test(${TEXT}(${lastTurn})) && ${idle}`);
   clearInterval(w2);
   ok("W-loaded", (await ev(`${lastTurn}.querySelectorAll('.model-prep').length`)) === 0, "the next turn: the model is loaded, no card");
   ok("W-generating", generating, "while it works, the Working line says it's generating");
 
   // ---- the GPU drops the model: reloaded from this browser and the step tried again, said on the card
-  await say("LOSE ONCE please", `/local: LOSE ONCE please/.test(${lastTurn}?.innerText ?? '') && ${idle}`);
+  await say("LOSE ONCE please", `/local: LOSE ONCE please/.test(${TEXT}(${lastTurn})) && ${idle}`);
   const t3 = await ev(`[...${lastTurn}.querySelectorAll('.model-prep')].map((c) => c.dataset.prep + ':' + c.innerText)`);
   ok("W-recover", t3.length === 1 && /^ready:The GPU dropped Qwen3\.5 4B \(likely out of memory\): reloaded it from this browser/.test(t3[0]), "dropped once: reloaded from this browser, the step tried again, and the card says so", t3);
   ok("W-new-worker", workerFetches() === 2, "the reload is in a new worker");
   // ---- dropped again: a plain error
-  await say("LOSE ALWAYS please", `${idle} && /too big for this device/.test(${lastTurn}?.innerText ?? '')`);
-  ok("W-too-big", /smaller model|smaller context|close other tabs/.test(await ev(`${lastTurn}.innerText`)), "dropped twice: a plain error saying what to do");
+  await say("LOSE ALWAYS please", `${idle} && /too big for this device/.test(${TEXT}(${lastTurn}))`);
+  ok("W-too-big", /smaller model|smaller context|close other tabs/.test(await ev(`${TEXT}(${lastTurn})`)), "dropped twice: a plain error saying what to do");
 
   // ---- the Context setting: auto said with its value here; a choice kept and said on the line
   await ev(`(document.querySelector('#agent-opts .om-line').click(), true)`);
@@ -222,9 +242,22 @@ try {
   // ---- a reload: the chat's model kept; its next turn loads it from this browser, at the chosen context
   await open("&ui=next", null);
   await until(`/Qwen3\\.5 4B · this browser/.test(document.getElementById('who').textContent)`);
-  await say("after reload", `/local: after reload/.test(${lastTurn}?.innerText ?? '') && ${idle}`);
+  await say("after reload", `/local: after reload/.test(${TEXT}(${lastTurn})) && ${idle}`);
   const t5 = await ev(`[...${lastTurn}.querySelectorAll('.model-prep')].map((c) => c.dataset.prep + ':' + c.innerText)`);
   ok("W-cached", t5.length === 1 && /^ready:Qwen3\.5 4B ready \(loaded from this browser, [\d.]+ s; context 2,048 tokens\)/.test(t5[0]), "after a reload: loaded from this browser (nothing downloaded), at the chosen context", t5);
+
+  // ---- N2: draw a spiral, at 2,048 tokens: run_python (real Python in this browser), then write, then the answer
+  await say("draw a SPIRAL please", `/spiral done/.test(${TEXT}(${lastTurn})) && ${idle}`, 180000);
+  const sp = await ev(`(() => { const t = ${lastTurn}; return { text: ${TEXT}(t) }; })()`);
+  const said = /spiral done: saved=([^|]+)\|tools=([^|]+)\|size=(\d+)\|sys=(\d+)/.exec(sp.text);
+  const budget = (2048 - 512 - 300) * 3;
+  ok("W-lean-tools", said && said[2] === "ls,read,write,edit,open,notebook_check,run_python,search,final" && Number(said[4]) + 1500 <= budget && Number(said[3]) <= budget, "its steps are offered the lean tools, the system prompt leaves room for a turn, and each request fits the 2,048-token budget", said?.slice(1));
+  const REG = `globalThis[Symbol.for('sagebrush.file-locations.v1')].registered.get('browser')`;
+  const folder = said?.[1]?.slice("browser:".length) ?? "";
+  const png = folder ? await ev(`${REG}.read(${JSON.stringify(folder + "spiral.png")}).then((r) => [...r.bytes.slice(0, 4)], () => null)`) : null;
+  const md = folder ? await ev(`${REG}.read(${JSON.stringify(folder + "spiral.md")}).then((r) => new TextDecoder().decode(r.bytes), () => null)`) : null;
+  ok("W-spiral", /^\/Agents\/[^/]+\/$/.test(folder) && JSON.stringify(png) === "[137,80,78,71]" && md === "A spiral, r = t.", "the in-browser model drew the spiral: Python's PNG saved in the chat's working folder, and its write made a file there", { folder, png, md });
+  ok("W-spiral-rows", /Ran Python/.test(sp.text) && /Wrote/.test(sp.text), "its tool rows are drawn: Ran Python, Wrote", sp.text.slice(0, 400));
 
   // ---- the picker opened on a chat's OpenRouter model, "This browser" chosen before OpenRouter's catalogue arrives:
   //      the catalogue's late answer never brings the OpenRouter model back (Codex's review, Dec 21: Use chose it)

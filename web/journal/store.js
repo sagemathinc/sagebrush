@@ -18,6 +18,10 @@
 //   withValue(rec, records)  the record with its versioned part replaced by `records`, its other parts kept.  The law,
 //                      tested for each kind: withValue(rec, toRecords(rec)) is rec but for the store's own fields
 //   empty(id, initial) a new document: `initial` (the store's) with what it lacks, and its id
+//   needsVersion       (optional) true: recovery gives an open history without a version its first one, though the
+//                      record already reads as the new document it stands for (notebooks: an agent's first write is
+//                      made from it).  Left out for boards: that second write would drop the row's `stampOf`, which
+//                      a pending edit from before the journal is matched by, and write `pages: []` as `nodes: []`
 //   apply(lastSynced, shown, remote, wins), conflictCopy   2c-3's merge (web/journal/core.js), of documents (the
 //                      store gives it fromRecords's documents, and makes the record from toRecords of its value)
 // The store's own fields of a record, the same for every kind, never a document's: rev, j, hash, unjournaled, and
@@ -454,6 +458,36 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
       this.yielding = false;
     }
   }
+  /** One agent write on a private, freshly recovered writer, with the workspace lock held.
+   * Unlike an editor's autosave, a rejected request must never replay on the next load.
+   * Commit the complete record first using the journal's marked-record fallback. Its
+   * base proof lets recovery finish a save interrupted before the version or stamp. */
+  async saveHeadless(doc, base, meta) {
+    if (!this.writer || !this.ready || this.released) return this.T.NOT_WRITER;
+    const hash = await hashOf(this.kind, doc);
+    const h = this.history;
+    const next = h.mergedWith(doc, base);
+    const proof = this.fromProof({ from: h.heads() });
+    if (!proof.from || canonical(this.kind.versionedOf(this.withValue(doc, next))) !== canonical(this.kind.versionedOf(doc)))
+      return "the journal cannot keep this exact change on the current history";
+    const saved = await super.save(doc, { journal: { keep: true, hash, unjournaled: true, ...proof } });
+    if (!saved?.saved) return saved;
+    // The change is now durable. A failed append leaves the mark for catch-up,
+    // and a failed stamp leaves the version safely committed in TimeTravel.
+    try {
+      h.admit = env => authoredTooLarge(env) ? { refused: "too large for TimeTravel" } : null;
+      const env = h.commit(next, meta);
+      if (!env || env.notAdmitted) return saved;
+      const row = await this.patches.appended(env.time);
+      if (row.j === undefined) return saved;
+      saved.time = env.time;
+      if (this.synced) this.toldSaved();
+      await super.save({ ...doc, baseRev: saved.rev }, { journal: { j: row.j, hash, at: [env.time], proof: PROOF } });
+    } catch (e) {
+      console.warn("journal: saved record awaiting recovery", e);
+    } finally { h.admit = undefined; }
+    return saved;
+  }
   /** An agent's write (S6, web/page/handover.ts): the next save of exactly `doc` (its versioned value) commits its
    * version with `meta` ({author, step}); any other save first clears it.  Returns the mark: its `time` set once that
    * version is kept. */
@@ -811,7 +845,12 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
     const big = neverFits(merged ? this.textOf(doc) : value);
     // (consistent: its own value, j and hash right, and unmarked, or marked too large with nothing to try (§4))
     const settled = (mark) => rec && own && rec.j === state.J && rec.hash === hash && (rec.unjournaled ?? false) === mark;
-    if (settled(false) || (big && settled("too-large"))) {
+    // (an open history with no version reads as a new document of its kind (an empty Python notebook), so such a
+    // record's hash is its head's though no version holds it: for a kind that needs one it is made below all the same,
+    // the state an agent's first write is made from (recordingHolds, #21810).  Never on a synced history: its root is
+    // startSynced's, or on its way here)
+    const unheld = !!this.kind.needsVersion && !this.synced && !!this.history.session && this.history.head() === null;
+    if ((settled(false) && !unheld) || (big && settled("too-large"))) {
       if (state.intents.some((it) => it.j <= rec.j)) await prune(this.patches, rec.j);
       return { doc: rec, row: "consistent" };
     }
@@ -822,7 +861,7 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
     // record's own when its value is kept as it was; else what the catch-up made, taken with it)
     let j = state.J, catchUp = null, legacy = null;
     let proof = own && rec?.proof === PROOF ? (Array.isArray(rec.at) ? { at: rec.at } : Array.isArray(rec.from) ? { from: rec.from } : {}) : {};
-    if (!big && (await this.headHash()) !== hash) {
+    if (!big && (unheld || (await this.headHash()) !== hash)) {
       // (what the value changed is merged in from the version it is, never the value over the head (William's
       // reverted edit); a value that is no version is set aside whole, in the record, and the head shown: nothing of
       // it recorded or sent until the person decides (the legacy rule))

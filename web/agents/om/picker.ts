@@ -100,7 +100,7 @@ function style() {
   .om-train button.primary { background: var(--accent, #2a6df4); color: #fff; border-color: var(--accent, #2a6df4); }
   .om-train button.om-train-no { border: 0; background: none; padding: 2px 6px; font-size: 16px; line-height: 1; color: var(--muted, #666); }
   .om-keyinfo.om-warn, .om-warn { color: #a3530f; }
-  .lp-opt.om-open-opt .lp-logo { color: inherit; display: inline-flex; align-items: center; justify-content: center; font-size: 26px; }
+  .lp-opt.om-open-opt .lp-logo { color: #5b6656; display: inline-flex; align-items: center; justify-content: center; font-size: 26px; }
   .lp-opt.om-open-opt .om-on-pi { font-size: 12px; color: var(--muted, #666); margin-top: 2px; }
   ` }));
 }
@@ -164,7 +164,7 @@ export function pickOpenModel(now?: OpenModel | null): Promise<OpenModel | null>
     // (every longer explanation, closed: what it is and does first, then the tab's own)
     const detBody = el("div", { className: "om-details-body" });
     const details = el("details", { className: "om-details" }, el("summary", { textContent: "Details" }), detBody);
-    const about = "It runs in this tab, and only while this tab is open: no sensors, nothing on its own. In this version it chats (with web search on OpenRouter); it can't read or change your files yet.";
+    const about = "It runs in this tab, and only while this tab is open: no sensors, nothing on its own. A model that calls tools reads and changes your files by address (in this browser; elsewhere only if you allow it in its settings), runs Python in this browser, and on OpenRouter can search the web.";
     const det: Det = (...n) => detBody.append(...n.map((x) => (typeof x === "string" ? para(x) : x)));
     const chosenLine = el("span", { className: "om-chosen" });
     const use = el("button", { type: "button", className: "primary om-use", textContent: "Use this model", disabled: true });

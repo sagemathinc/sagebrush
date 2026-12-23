@@ -31,6 +31,7 @@ export type TurnEvent = { seq: number; turn_id: string } & (
       body?: string;
       body_cut?: true;
       diff?: { path: string; before: string; after: string };
+      saved?: string[];
     }
   | { type: "attention"; id: string; kind: string; state: "open" | "approved" | "denied"; title: string; summary?: string; detail?: string; instance?: string }
   | { type: "artifact"; id: string; kind: "markdown" | "code" | "diff" | "notebook" | "board"; title: string; lang?: string; body: string; path?: string }
@@ -44,6 +45,9 @@ export type TurnEvent = { seq: number; turn_id: string } & (
   | { type: "turn_speed"; phase: "waiting" | "generating" | "streaming" | "tool"; ms?: number; tokens?: number; tps?: number }
   // (W3: the model and thinking level the turn runs with, as the agent's backend reported them; either may be absent)
   | { type: "turn_info"; model?: string; effort?: string }
+  // (the agent's own words about the turn it is running (its turn_meta tool): a subject line for the Turns view and a
+  //  priority, high (it needs the person), normal or low (for the record); the last call wins, "" clears the subject)
+  | { type: "turn_meta"; subject?: string; priority?: string }
   | { type: "turn_error"; code: string; message: string }
   | { type: "turn_finished"; outcome: TurnOutcome; code?: string }
 );
@@ -88,6 +92,8 @@ export interface ToolCall {
   body_cut?: boolean;
   duration_ms?: number;
   diff?: { path: string; before: string; after: string };
+  /** the addresses of the files the call kept (an open model's Python run), as the page knows them */
+  saved?: string[];
 }
 
 export interface Attention {
@@ -105,6 +111,11 @@ export interface Attention {
   buttons?: "deny" | "two" | "three";
   allow?: string;
   turn_label?: string;
+  // (a question that isn't a permission, e.g. an open model's "seems stuck" pause: its Deny button's words, and what the
+  //  card says once answered either way)
+  deny?: string;
+  allowed?: string;
+  denied?: string;
 }
 
 export interface Artifact {
@@ -150,13 +161,23 @@ export interface Turn {
   // (W3: the model and thinking level of this turn, from its turn_info events: each field as the last one that carried
   //  it said; absent until one comes, and never carried from another turn)
   info?: { model?: string; effort?: string };
+  // (what the agent said of this turn with turn_meta (the Turns view's subject and priority); only ever on a turn, the
+  //  agent's own, never on a person's message; absent until it says so)
+  meta?: TurnMeta;
   started: number;
   finished?: number;
   // set for a turn of an agent on the person's computer (else the scripted demo's)
   agent?: string;
+  /** the person's message it answers (its id): of a turn of the page's own, the one it was started for; of a paired
+   *  agent's, the one the agent says (session.ts). "": none said (a turn the agent began on its own). Absent in a chat
+   *  kept from before turns said it */
+  answers?: string;
   // the connection to its agent was lost while it ran (a reload, a navigation, a dropped pairing); the agent's log
   // says how it went once the page is paired again (chat.resume), and its turn_finished clears this
   away?: true;
+  /** the person tried this failed or interrupted turn again (the next UI's Retry): a new turn below answers the same
+   *  message */
+  retried?: true;
 }
 
 export interface Thread {
@@ -174,6 +195,32 @@ export interface Thread {
   /** #1792: the artifacts whose tabs the person closed (their ids): kept with the chat; opening one again brings its tab
    *  back */
   closed?: string[];
+  /** the Turns view's state for this chat (reader-model.ts): its view, what's read, starred; merged across tabs by its
+   *  own rules (thread-merge.ts) */
+  reader?: import("./reader-model").ReaderState;
+}
+
+/** A line put in a chat's log ("Context cleared"): above the messages still `waiting` in the queue, which are answered
+ *  after it; never above a turn. */
+export function putMarker(entries: (UserEntry | Turn)[], marker: NonNullable<UserEntry["marker"]>, text: string, waiting: readonly UserEntry[] = []) {
+  const ids = new Set(waiting.map((e) => e.id));
+  let at = entries.length;
+  for (let i = at - 1; i >= 0; i--) { const e = entries[i]; if (e.kind === "turn" || !(ids.has(e.id) || e.mode === "note")) break; if (ids.has(e.id)) at = i; }
+  entries.splice(at, 0, { kind: "user", id: crypto.randomUUID(), text, mode: "note", time: Date.now(), marker });
+}
+
+/** What came since the last "Context cleared" line, in order (everything, without one). A message queued before the line
+ *  and answered after it (Stop and clear) stands above the line, its turn below: it came since too, and is put with the
+ *  (last) turn that answered it. */
+export function sinceClear(entries: (UserEntry | Turn)[]): (UserEntry | Turn)[] {
+  const cut = entries.findLastIndex((e) => e.kind === "user" && e.marker === "context-cleared");
+  if (cut < 0) return entries;
+  const before = entries.slice(0, cut), since = entries.slice(cut + 1), last = new Map<string, Turn>();
+  for (const e of since) if (e.kind === "turn" && e.answers) last.set(e.answers, e);
+  return since.flatMap((e) => {
+    const u = e.kind === "turn" && e.answers && last.get(e.answers) === e ? before.find((x) => x.kind === "user" && x.id === e.answers) : undefined;
+    return u ? [u, e] : [e];
+  });
 }
 
 export function newThread(id: string, title: string): Thread {
@@ -246,15 +293,17 @@ const SIGN_IN_WORDS: Readonly<Record<string, string>> = Object.freeze({
   claude_login_expired: "Your Claude sign-in expired. On the computer running your agent, run `claude auth login` in a terminal, then send your message again.",
   claude_not_signed_in: "Claude Code isn't signed in on the computer running your agent. There, run `claude auth login` in a terminal, then send your message again.",
 });
-/** A turn's error as the page says it: a sign-in reason in the page's words alone, any other as "Error: " and its text. */
-export const errorLine = (code: string, message: string): string => own(SIGN_IN_WORDS, code) ?? `Error: ${message}`;
+/** A turn's error as the page says it: a sign-in reason in the page's words alone; with `next` (the next UI), a key's
+ *  credit used up or no provider allowed by the account's settings (an open model's: its own plain sentence, which says
+ *  what to do); any other as "Error: " and its text. */
+export const errorLine = (code: string, message: string, next = false): string => own(SIGN_IN_WORDS, code) ?? (next && (code === "credit_limit" || code === "no_provider") ? message : `Error: ${message}`);
 const put = <T,>(rec: Record<string, T>, k: string, v: T) => { Object.defineProperty(rec, k, { value: v, writable: true, enumerable: true, configurable: true }); };
 /** A web card's own fields, each kept only in a form the view knows and within its bound (a stored thread's too). */
 function webCard(e: any): Partial<Attention> {
   const str = (v: unknown, max: number) => (typeof v === "string" && v.length <= max ? v : undefined);
   const buttons = oneOf(e.buttons, ["deny", "two", "three"] as const) ? e.buttons : undefined;
   if (!buttons) return {};
-  return { buttons, body: str(e.body, 400), reason: str(e.reason, 2048), allow: str(e.allow, 80), turn_label: str(e.turn_label, 400) };
+  return { buttons, body: str(e.body, 400), reason: str(e.reason, 2048), allow: str(e.allow, 80), turn_label: str(e.turn_label, 400), deny: str(e.deny, 80), allowed: str(e.allowed, 80), denied: str(e.denied, 80) };
 }
 
 // Applies one event. A duplicate (seq <= applied_seq) is dropped; a gap
@@ -263,6 +312,12 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
   if (e.seq <= thread.applied_seq) return true;
   if (e.seq !== thread.applied_seq + 1) return false;
   thread.applied_seq = e.seq;
+  // (a turn's subject and priority label a turn the thread has, running: never one it makes, never a finished one)
+  if (e.type === "turn_meta") {
+    const t = thread.entries.find((x): x is Turn => x.kind === "turn" && x.turn_id === e.turn_id);
+    if (t && !t.outcome) { const m = withTurnMeta(t.meta, e); if (m) t.meta = m; else delete t.meta; }
+    return true;
+  }
   const turn = turnOf(thread, e.turn_id, time);
   const last = turn.parts[turn.parts.length - 1];
   switch (e.type) {
@@ -319,6 +374,7 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
       tool.body_cut = e.body_cut;
       tool.duration_ms = count(e.duration_ms);
       tool.diff = e.diff;
+      if (Array.isArray(e.saved)) tool.saved = e.saved.filter((x) => typeof x === "string").slice(0, 200);
       break;
     }
     case "attention":
@@ -393,6 +449,27 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
       break;
   }
   return true;
+}
+
+/** What an agent may say of its turn (CoCalc's `cocalc agent turn`, @cocalc/chat turn-meta.ts): a subject, one line of
+ *  plain text, at most TURN_SUBJECT_MAX characters; a priority: high (it needs the person), normal, low (for the record). */
+export type TurnPriority = "high" | "normal" | "low";
+export type TurnMeta = { subject?: string; priority?: TurnPriority };
+export const TURN_PRIORITIES: readonly TurnPriority[] = ["high", "normal", "low"];
+export const TURN_SUBJECT_MAX = 120;
+/** One line, at most TURN_SUBJECT_MAX characters (by code points: never half an emoji); "" when there's nothing. */
+export function turnSubject(v: string): string {
+  const line = v.replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, " ").replace(/\s+/g, " ").trim();
+  const ch = Array.from(line);
+  return ch.length > TURN_SUBJECT_MAX ? `${ch.slice(0, TURN_SUBJECT_MAX - 1).join("").trimEnd()}…` : line;
+}
+/** A turn's meta with one turn_meta event's fields: a subject given replaces it ("" clears it), a known priority replaces
+ *  it, anything else is ignored. Undefined when nothing is left. */
+export function withTurnMeta(was: TurnMeta | undefined, e: { subject?: unknown; priority?: unknown }): TurnMeta | undefined {
+  const m: TurnMeta = { ...(was?.subject ? { subject: turnSubject(String(was.subject)) } : {}), ...(was?.priority && TURN_PRIORITIES.includes(was.priority) ? { priority: was.priority } : {}) };
+  if (typeof e.subject === "string") { const s = turnSubject(e.subject); if (s) m.subject = s; else delete m.subject; }
+  if (typeof e.priority === "string" && (TURN_PRIORITIES as readonly string[]).includes(e.priority)) m.priority = e.priority as TurnPriority;
+  return m.subject || m.priority ? m : undefined;
 }
 
 // The thread's turn that is running here: never one that is away (its agent isn't connected, so nothing on the page

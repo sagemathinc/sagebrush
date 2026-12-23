@@ -1,0 +1,11 @@
+None True True
+None True True
+None True True
+None True True
+None True True
+TypeError Graphics.save() missing 1 required positional argument: 'filename'
+TypeError save() takes at least 2 positional arguments (1 given)
+TypeError MultiGraphics.save() missing 1 required positional argument: 'filename'
+TypeError expected str, bytes or os.PathLike object, not NoneType
+ValueError allowed file extensions for images are '.eps', '.pdf', '.pgf', '.png', '.ps', '.sobj', '.svg'!
+ValueError figsize should be positive numbers, not 4.0 and 0.0

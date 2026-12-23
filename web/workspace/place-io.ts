@@ -6,8 +6,8 @@
 //   read → etag             read → sha256 (what writeIfUnchanged takes as its base)
 //   write(etag)             writeIfUnchanged(base = etag), with the author given (an agent's change)
 //   write(create)           create; `person` (the person's own New: made here, not brought in): createByPerson
-//   copy                    copy, where the location has its own (a file, within the place)
-//   exists                  versions
+//   readOut, copy           readOut, copy (where the location has them; copy for the person only)
+//   exists, versions        versions
 //   trash → undo            trash → restore (where the location can put back)
 //   rename, mkdir           rename, mkdir
 //   trashList               list(trashDir), each put back by restore
@@ -73,12 +73,14 @@ export function placeIOOf(loc: FileLocation, o: PlaceIOOptions = {}): PlaceIO {
       const r = await loc.read(path);
       return { bytes: r.bytes, etag: r.sha256 };
     },
+    ...(loc.readOut ? { readOut: (path: string) => loc.readOut!(path) } : {}),
     async write(path, bytes, w = {}) {
       gate(path);
       if (w.create) {
-        try { await make(path, bytes, w.person); } catch (e) { if (taken(e)) return { conflict: true }; throw e; }
+        let made: LocationEntry;
+        try { made = await make(path, bytes, w.person); } catch (e) { if (taken(e)) return { conflict: true }; throw e; }
         w.queued?.();
-        return {};
+        return { version: made.version };
       }
       // (no base given: the file as it is now is the base; not there: made)
       let base = w.etag;
@@ -98,6 +100,7 @@ export function placeIOOf(loc: FileLocation, o: PlaceIOOptions = {}): PlaceIO {
       const [v] = await loc.versions([path]);
       return !!v && !("missing" in v);
     },
+    async versions(paths) { return (await loc.versions(paths)).map((v) => ("missing" in v ? null : v.version)); },
     async mkdir(path) { gate(path); await loc.mkdir(path); },
     async trash(path, expect) {
       gate(path);

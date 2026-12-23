@@ -23,6 +23,7 @@ const check = (ok, what) => {
   console.log(`${ok ? "ok" : "FAIL"} ${what}`);
 };
 let server = null, chrome = null;
+const nan = (f) => `printf '{"cells":[],"metadata":{"k":NaN,"n":9007199254740993},"nbformat":4,"nbformat_minor":5}' > ${f} && cat ${f}`;
 const profile = mkdtempSync(join(tmpdir(), "sb-test-panel-"));
 try {
   const port = await startServe(() => (server = spawn("python3", [join(here, "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
@@ -255,6 +256,9 @@ try {
     await until(`!${T}.paging && !document.querySelector(".sb-term").classList.contains("running") && !${T}.writer.writing`, 10000);
     r = await run(`printf 'x\\ny\\n' > "it's a.txt" && echo done`);
     check(r?.out === "done\n" && r.status === "done", `the file for more FILE, made: ${JSON.stringify(r)}`);
+    // (a notebook's NaN, kept from a redirection to `cat`: the page gives the Terminal src/exact-json.ts)
+    r = await run(nan("nan.ipynb"));
+    check(/"k": NaN/.test(r?.out ?? "") && /"n": 9007199254740993/.test(r.out), `a notebook's NaN and large integer, written and read: ${JSON.stringify(r)}`);
     r = await run(`ls "it's a.txt"`);
     check(r?.out === "it's a.txt\n", `...and there: ${JSON.stringify(r)}`);
     r = await run(`more "it's a.txt"`);
@@ -1146,6 +1150,8 @@ try {
   await race9("board", `document.querySelector("#board [data-sbb=termend]").click()`, `${BTERM}.click()`);
   // (End terminal session… then ⋯ ▸ Terminal at once, the clear made slow, on the board page too: the new one waits for
   //  the clear, so it starts afresh (the test review's TESTS977-R4))
+  r = await run(nan("board-nan.ipynb"));
+  check(/"k": NaN/.test(r?.out ?? "") && /"n": 9007199254740993/.test(r.out), `board: a notebook's NaN and large integer, written and read: ${JSON.stringify(r)}`);
   await run("echo board-kept");
   const genB = (await evaluate(`${WS}.termKept()`)).gen;
   await evaluate(`(() => { const w = ${WS}, c = w.clearTermKept.bind(w); window.__cB = w.clearTermKept; w.clearTermKept = () => new Promise((r) => setTimeout(r, 400)).then(c); return 1; })()`);

@@ -82,8 +82,8 @@ try {
   const menuItems = () => ev(`[...document.querySelectorAll('.ft-menu button')].map((b) => ({ t: b.firstElementChild.textContent, ext: b.querySelector('.ft-ext')?.textContent ?? "", off: b.disabled }))`);
   const pick = (label) => ev(`(() => { const b = [...document.querySelectorAll('.ft-menu button')].find((x) => x.firstElementChild.textContent === ${JSON.stringify(label)}); b.click(); return true; })()`);
   const rightClick = (sel) => ev(`(() => { const r = ${sel}, b = r.getBoundingClientRect(); r.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: b.left + 20, clientY: b.top + 5 })); return true; })()`);
-  const toastText = () => ev(`document.querySelector('.ft-toast:not([hidden])')?.textContent ?? ""`);
-  const undo = () => ev(`(document.querySelector('.ft-toast:not([hidden]) .ft-undo').click(), true)`);
+  const toastText = () => ev(`document.querySelector('#toast:not([hidden])')?.textContent ?? ""`);
+  const undo = () => ev(`(document.querySelector('#toast:not([hidden]) .toast-act').click(), true)`);
   /** A name typed into the tree's field (a new file's, a rename's) over what it has selected (its name without its
    *  extension; `all`: the whole of it), then Enter. */
   const typeName = async (name, all = false) => {
@@ -100,7 +100,7 @@ try {
   /** Whether `expr` comes true within `ms`: a check's answer, never a stop of the suite. */
   const soon = (expr, ms = 6000) => until(expr, ms).then(() => true, () => false);
   const ctrlClick = (sel) => ev(`(${sel}.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true })), true)`);
-  const said = (re, ms = 6000) => soon(`${re}.test(document.querySelector('.ft-toast:not([hidden])')?.textContent ?? "")`, ms);
+  const said = (re, ms = 6000) => soon(`${re}.test(document.querySelector('#toast:not([hidden])')?.textContent ?? "")`, ms);
   /** What's typed in the field open now (a rename's, a new file's), without Enter. */
   const typeOnly = async (name) => { await until(`!!document.querySelector('#side-files-body input.ft-input:not(.done)')`, 5000); await sleep(80); await ev(`(() => { const i = document.querySelector('#side-files-body input.ft-input:not(.done)'); i.focus(); i.select(); return true; })()`); await send("Input.insertText", { text: name }); };
   /** A case on its own: one that throws is that case failed, the rest still run; what it leaves open is closed. */
@@ -109,7 +109,7 @@ try {
     if (only && !only.test(id)) return;
     try { await f(); } catch (e) { ok(id, false, "the case didn't finish", String(e?.message ?? e)); }
     if (await ev(`!!document.querySelector('#side-files-body input.ft-input')`)) await key("Escape", { vk: 27 });
-    await ev(`(document.querySelector('.ft-menu')?.remove(), document.querySelector('.ft-trash')?.remove(), document.querySelector('.sbfprev')?.sbClose?.(), document.querySelector('.ft-toast')?.setAttribute('hidden', ''), true)`);
+    await ev(`(document.querySelector('.ft-menu')?.remove(), document.querySelector('.ft-trash')?.remove(), document.querySelector('#toast')?.setAttribute('hidden', ''), true)`);
   };
 
   // (a machine, in the page's own registry: writable, in memory, each file with an id; `hook` lets a case do something
@@ -215,7 +215,7 @@ try {
     await focused(row("/p1.txt", M)); await key("ArrowUp", { vk: 38 }); await key("ArrowDown", { vk: 40 }); await ctrlClick(row("/p2.txt", M));
     await press(...DEL);
     const told = await said("/Not deleted.*1 of 2/");
-    const can = await ev(`!!document.querySelector('.ft-toast:not([hidden]) .ft-undo')`);
+    const can = await ev(`!!document.querySelector('#toast:not([hidden]) .toast-act')`);
     if (can) await undo();
     ok("SF-delete-partly", told && can && (await soon(`${m}.text('/p1.txt') === '1' && ${m}.text('/p2.txt') === '2'`)), "one of two not deleted: said, with Undo for the one that was", await toastText());
     await ev(`(${m}.trashFails = null, true)`);
@@ -328,17 +328,17 @@ try {
     await focused(row("/w1.txt", M)); await key("ArrowUp", { vk: 38 }); await key("ArrowDown", { vk: 40 }); await ctrlClick(row("/w2.txt", M));
     await press(...CUT); await focused(placeRow()); await press(...PASTE);
     const told = await said("/Not moved.*1 of 2 were moved/");
-    await ev(`(${m}.trashFails = null, document.querySelector('.ft-toast').hidden = true, true)`);
+    await ev(`(${m}.trashFails = null, document.querySelector('#toast').hidden = true, true)`);
     await focused(placeRow()); await press(...PASTE);
     ok("SF-move-rest", told && (await said("/^Moved 1 file/")) && !(await ev(`${m}.files.has('/w1.txt') || ${m}.files.has('/w2.txt')`)), "one of two moved: said, and Paste again takes the one that's left", await toastText());
   });
 
-  // ---- every file opens: one no editor takes, in its preview
+  // ---- every file opens: one no editor takes, shown beside the chat as it is
   await part("SF-preview", async () => {
     await make("/table.csv", "n,value\n1,0.5\n");
     await rowSoon("/table.csv");
     await click(row("/table.csv"));
-    ok("SF-preview", await soon(`/table\\.csv/.test(document.querySelector('.sbfprev')?.textContent ?? "") && /0\\.5/.test(document.querySelector('.sbfprev').textContent)`), "a table opens: its preview, with its rows", await toastText());
+    ok("SF-preview", await soon(`/table\\.csv/.test(document.querySelector('#artifacts .file-path')?.textContent ?? "") && /0\\.5/.test(document.querySelector('#artifacts').textContent)`), "a table opens beside the chat, with its rows", await toastText());
   });
 
   // ---- a copy is of the same kind, by its name

@@ -26,7 +26,7 @@ export function takeMissed(ref: string, key: string): { author: Author; step: "a
 }
 
 /** A notebook's TimeTravel as this needs it: history.js NotebookHistory (init, keep, close). */
-type History = { init(): Promise<unknown>; keep(doc: unknown, meta: unknown): Promise<unknown>; fits(from: unknown, doc: unknown, meta: unknown): boolean; missedKey(doc: unknown): string; close(): void };
+type History = { init(): Promise<unknown>; keep(doc: unknown, meta: unknown, main: IDBDatabase): Promise<unknown>; fits(from: unknown, doc: unknown, meta: unknown): boolean; missedKey(doc: unknown): string; close(): void };
 export type AgentHistoryDeps = {
   /** the history's classes (the page's sagebrush-history.js) */
   load: () => Promise<{ NotebookHistory: new (store: unknown) => History; journalClasses?: (stores: { IdbStore: unknown; IdbPatchStore: unknown }) => { JournalStore: new (db: IDBDatabase, hdb: IDBDatabase, id: string, initial: unknown, mod: unknown) => unknown } }>;
@@ -44,9 +44,18 @@ export type AgentHistoryDeps = {
  *  which resolves once no agent's history of `ref` is open in this tab (the page awaits it before opening its own). */
 export function installAgentHistory(d: AgentHistoryDeps): { uninstall(): void; idle(ref: string): Promise<void> } {
   const open = new Map<string, { h: Promise<History>; users: number; done: Promise<void>; end: () => void }>();
-  NB_HISTORY_HOOK.open = async (ref: string): Promise<AuthoredHistory | null> => {
+  // If the page leaves during keep(), the shown history can still be
+  // draining autosaves. Wait for it too before reopening the same notebook.
+  const keeping = new Map<string, Promise<void>>();
+  NB_HISTORY_HOOK.open = async (ref: string, main: IDBDatabase): Promise<AuthoredHistory | null> => {
     const own = d.shown?.(ref) ?? null;
-    if (own) return { keep: (doc, meta) => own.keep(doc, meta), fits: (from, doc, meta) => own.fits(from, doc, meta), missed: (doc, a) => noteMissed(ref, own.missedKey(doc), a), close() {} };
+    if (own) return { keep: async (doc, meta) => {
+      const result = own.keep(doc, meta, main);
+      const done = result.then(() => {}, () => {});
+      keeping.set(ref, done);
+      try { return await result; }
+      finally { if (keeping.get(ref) === done) keeping.delete(ref); }
+    }, fits: (from, doc, meta) => own.fits(from, doc, meta), missed: (doc, a) => noteMissed(ref, own.missedKey(doc), a), close() {} };
     let o = open.get(ref);
     if (!o) {
       let end!: () => void;
@@ -71,7 +80,7 @@ export function installAgentHistory(d: AgentHistoryDeps): { uninstall(): void; i
     let h: History;
     try { h = await mine.h; } catch (e) { release(); throw e; }
     let closed = false;
-    return { keep: (doc, meta) => h.keep(doc, meta), fits: (from, doc, meta) => h.fits(from, doc, meta), missed: (doc, a) => noteMissed(ref, h.missedKey(doc), a), close() { if (!closed) { closed = true; release(); } } };
+    return { keep: (doc, meta) => h.keep(doc, meta, main), fits: (from, doc, meta) => h.fits(from, doc, meta), missed: (doc, a) => noteMissed(ref, h.missedKey(doc), a), close() { if (!closed) { closed = true; release(); } } };
   };
   // (an agent's write of a notebook under sync's journal that no tab holds: a fresh journal store for it, of the
   // page's own classes and stores (api.ts NB_JOURNAL_HOOK), never one the page shows)
@@ -85,6 +94,6 @@ export function installAgentHistory(d: AgentHistoryDeps): { uninstall(): void; i
   };
   return {
     uninstall() { if (NB_HISTORY_HOOK.open) NB_HISTORY_HOOK.open = undefined; NB_JOURNAL_HOOK.store = undefined; },
-    idle: (ref) => open.get(ref)?.done ?? Promise.resolve(),
+    idle: (ref) => open.get(ref)?.done ?? keeping.get(ref) ?? Promise.resolve(),
   };
 }

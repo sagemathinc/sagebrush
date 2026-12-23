@@ -22,7 +22,7 @@ import { devtoolsPort } from "../test-port.mjs";
 const here = new URL(".", import.meta.url).pathname;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const out = mkdtempSync(join(tmpdir(), "sb-agent-history-"));
-const built = await Bun.build({ entrypoints: [join(here, "test-agent-history.page.ts")], outdir: out, naming: "page.js", target: "browser", format: "esm" });
+const built = await Bun.build({ entrypoints: [join(here, "test-agent-history.page.ts")], outdir: out, naming: "page.js", target: "browser", format: "esm", define: { __SB_TEST_HOOKS__: "true" } });
 if (!built.success) { console.error(built.logs.join("\n")); process.exit(1); }
 writeFileSync(join(out, "index.html"), `<!doctype html><meta charset="utf-8"><title>agent history test</title>
 <script type="module">
@@ -451,6 +451,876 @@ try {
   check(tools.caps, "this browser's location keeps history (caps.history)");
   check(JSON.stringify(tools.emoji) === JSON.stringify([79, 80]), "an open model's label at the bound with a character outside the BMP: a valid author, the character left out whole: " + JSON.stringify(tools.emoji));
   check(tools.authorFor?.actor === "agent:qwen-qwen3-coder-free" && tools.authorFor?.label === "Qwen3 Coder (free)" && tools.authorFor?.person === "Ada", "an open model's author: its configured name, its id as the actor, control characters dropped: " + JSON.stringify(tools.authorFor));
+  // Abort the actual IndexedDB append with the classic history still shown. Neither
+  // this session nor a subscribed tab may use the aborted patch as a parent.
+  const classicRef = await A.ev(`(async () => {
+    window.classicPath = "/classic-abort.ipynb";
+    window.classicDoc = code => ({ cells: [{ id: "cell", code }] });
+    const { ref } = await w.create(classicPath, { content: classicDoc("old") });
+    window.classic = await new T.NotebookHistory(new T.IdbPatchStore(hdb, ref)).init();
+    T.installAgentHistory({ load: async () => T, db: async () => hdb, IdbPatchStore: T.IdbPatchStore,
+      shown: id => id === ref ? classic : null });
+    return ref;
+  })()`);
+  await B.ev(`(async () => {
+    window.other = await new T.NotebookHistory(new T.IdbPatchStore(hdb, ${JSON.stringify(classicRef)})).init();
+    return true;
+  })()`);
+  const classic = await A.ev(`(async () => {
+    const put = IDBObjectStore.prototype.put;
+    let aborted = false;
+    IDBObjectStore.prototype.put = function (row, ...args) {
+      const req = put.call(this, row, ...args);
+      if (this.name === "history" && row.nb === ${JSON.stringify(classicRef)} && row.env?.meta?.step === "before") {
+        aborted = true;
+        req.onsuccess = () => this.transaction.abort();
+      }
+      return req;
+    };
+    const write = async code => w.asAgent(author).write(classicPath, classicDoc(code), { base: (await w.read(classicPath)).rev })
+      .then(r => r.late || "saved", e => e.code);
+    let first;
+    try { first = await write("new"); } finally { IDBObjectStore.prototype.put = put; }
+    const shown = classic.versions().length;
+    const second = await write("third");
+    const times = classic.versions().map(v => v.time);
+    classic.close();
+    return { aborted, first, shown, second, times, texts: (await versionsOf(${JSON.stringify(classicRef)})).map(v => v.cells[0]) };
+  })()`);
+  check(classic.aborted && classic.first === "storage" && !classic.shown && classic.second === "saved" &&
+    JSON.stringify(classic.texts) === '["old","third"]', "aborted before append cannot parent the next edit: " + JSON.stringify(classic));
+  const remote = await B.ev(`(async () => {
+    for (let i = 0; i < 50 && other.versions().length < 2; i++) await new Promise(r => setTimeout(r, 20));
+    const texts = other.versions().map(v => other.docAt(v.time).cells[0]?.code);
+    const times = other.versions().map(v => v.time);
+    other.close();
+    return { texts, times };
+  })()`);
+  check(JSON.stringify(remote.times) === JSON.stringify(classic.times) && JSON.stringify(remote.texts) === '["old","third"]', "other tab only receives committed patches: " + JSON.stringify(remote));
+  // The page sees the agent's result before its history row commits. Force a
+  // real editor autosave in that interval and a second one once it has settled.
+  // Also abort the result append with two pending edits. Neither edit may
+  // rely on the refused parent or overwrite the other.
+  // Switch away with two autosaves blocked, ending back at the authored
+  // text. A snapshot on reopen cannot recover the intermediate version.
+  for (const leave of [false, true]) for (const abort of [false, true]) {
+    const overlapRef = await A.ev(`(async () => {
+      const { ref } = await w.create("/overlap-${leave}-${abort}.ipynb", { content: { mode: "python", cells: [{ id: "c", code: "${leave ? "print()" : "print(1)"}" }] } });
+      return ref;
+    })()`);
+    await B.ev(`(async () => {
+      window.subscribed = await new T.NotebookHistory(new T.IdbPatchStore(hdb, ${JSON.stringify(overlapRef)})).init();
+      return true;
+    })()`);
+    const overlap = await A.ev(`(async () => {
+      const path = "/overlap-${leave}-${abort}.ipynb", ref = await refOf(path);
+      const kernel = new T.WorkerKernel({ createWorker: () => ({ terminate() {}, postMessage() {} }) });
+      kernel.start();
+      const nb = T.createNotebook(document.body.appendChild(document.createElement("div")), { kernel, reactive: false });
+      await nb.attach(new T.IdbStore(w.main, ref));
+      const other = ${leave} && await w.create("/other-${abort}.ipynb", { content: { mode: "python", cells: [{ id: "d", code: "other" }] } });
+      let held, unlock;
+      const ready = new Promise(resolve => { held = resolve; });
+      class Held extends T.IdbPatchStore {
+        append(env) {
+          if (env.meta?.step === "after") navigator.locks.request("sagebrush-workspace", () =>
+            new Promise(resolve => { unlock = resolve; held(true); }));
+          return super.append(env);
+        }
+      }
+      const h = await new T.NotebookHistory(new Held(hdb, ref)).init();
+      const hook = T.installAgentHistory({ load: async () => T, db: async () => hdb, IdbPatchStore: T.IdbPatchStore,
+        shown: id => id === ref ? h : null });
+      const changes = [];
+      nb.on("change", (doc, base, meta) => {
+        changes.push([base.cells[0].code, doc.cells[0].code]);
+        h.record(doc, base, meta);
+      });
+      const type = code => {
+        const ta = nb.cells()[0].ta;
+        ta.value = code;
+        ta.dispatchEvent(new Event("input", { bubbles: true }));
+        return nb.saved();
+      };
+      const write = w.asAgent(author).write(path, { cells: [{ id: "c", code: "print(2)" }] }, { base: (await w.read(path)).rev });
+      if (await Promise.race([ready, write]) !== true) throw new Error("after append never queued");
+      const shown = nb.cells()[0].ta.value;
+      const put = IDBObjectStore.prototype.put;
+      if (${abort}) IDBObjectStore.prototype.put = function (row, ...args) {
+        const req = put.call(this, row, ...args);
+        if (this.name === "history" && row.nb === ref && row.env?.meta?.step === "after")
+          req.onsuccess = () => this.transaction.abort();
+        return req;
+      };
+      const third = type("print(3)");
+      const extra = ${leave} ? type("print(2)") : ${abort} ? type("print(30)") : null;
+      const during = changes.length;
+      let returning;
+      if (other) {
+        await nb.attach(new T.IdbStore(w.main, other.ref));
+        h.close();
+        returning = hook.idle(ref).then(() => versionsOf(ref));
+      }
+      unlock();
+      const result = await write.finally(() => { IDBObjectStore.prototype.put = put; });
+      await Promise.all([third, extra]);
+      if (!other) await type("print(4)");
+      await h.store.appending;
+      const live = other ? (await returning).map(v => v.cells[0]) : h.versions().map(v => h.docAt(v.time).cells[0].code);
+      nb.destroy();
+      h.close();
+      const saved = (await w.read(path)).content.cells[0].code;
+      const reopened = await versionsOf(ref);
+      return { shown, during, changes, saved, late: result.late, live, texts: reopened.map(v => v.cells[0]),
+        steps: reopened.map(v => v.meta?.step ?? null) };
+    })()`);
+    const seenOverlap = await B.ev(`(async () => {
+      for (let i = 0; i < 50 && subscribed.versions().length < ${leave && abort ? 3 : 4}; i++) await new Promise(r => setTimeout(r, 20));
+      const texts = subscribed.versions().map(v => subscribed.docAt(v.time).cells[0]?.code);
+      subscribed.close();
+      return texts;
+    })()`);
+    const wanted = [leave ? "print()" : "print(1)", ...(abort ? [] : ["print(2)"]), "print(3)"];
+    if (!leave && abort) wanted.push("print(30)");
+    wanted.push(leave ? "print(2)" : "print(4)");
+    const steps = wanted.map((_, i) => i === 0 ? "before" : i === 1 && !abort ? "after" : null);
+    const ordered = codes => JSON.stringify(codes) === JSON.stringify(wanted);
+    check(overlap.shown === "print(2)" && overlap.during === (leave || abort ? 2 : 1) && !!overlap.late === abort && overlap.saved === wanted.at(-1) &&
+      JSON.stringify(overlap.steps) === JSON.stringify(steps) && ordered(overlap.live) && ordered(overlap.texts),
+      "autosave during an authored append keeps every version and its author, live and reopened: " + JSON.stringify(overlap));
+    check(ordered(seenOverlap), "subscribed history sees the same saves: " + JSON.stringify(seenOverlap));
+  }
+  // Drive the page's own history lifecycle, including the interval between
+  // attaching a notebook and its history becoming available again.
+  for (const scenario of ["leave", "abort", "return", "loading"]) {
+    const ref = await A.ev(`(async () => {
+      const make = async (name, code) => (await w.create("/" + name + "-${scenario}.ipynb",
+        { content: { mode: "python", cells: [{ id: "c", code }] } })).ref;
+      window.otherRef = await make("away", "other");
+      return make("switch", "print()");
+    })()`);
+    await B.ev(`(async () => {
+      window.subscribed = await new T.NotebookHistory(new T.IdbPatchStore(hdb, ${JSON.stringify(ref)})).init();
+      return true;
+    })()`);
+    const lifecycle = await A.ev(`(async () => {
+      const ref = ${JSON.stringify(ref)}, path = "/switch-${scenario}.ipynb";
+      const kernel = new T.WorkerKernel({ createWorker: () => ({ terminate() {}, postMessage() {} }) });
+      kernel.start();
+      const nb = T.createNotebook(document.body.appendChild(document.createElement("div")), { kernel, reactive: false });
+      let held, unlock;
+      const ready = new Promise(resolve => { held = resolve; });
+      class Held extends T.IdbPatchStore {
+        append(env) {
+          if (env.meta?.step === "after") navigator.locks.request("sagebrush-workspace", () =>
+            new Promise(resolve => { unlock = resolve; held(true); }));
+          return super.append(env);
+        }
+      }
+      const page = { nb, journalPage: T, kernels: new Map(), ttEl: { hidden: true }, historyDbReady: Promise.resolve(hdb),
+        IdbPatchStore: Held, loadHistory: async () => T };
+      const hook = T.installAgentHistory({ load: page.loadHistory, db: async () => hdb, IdbPatchStore: Held,
+        shown: id => page.current.id === id ? page.nbHistory : null });
+      page.agentHistoryIdle = hook.idle;
+      const session = T.pageSession(page);
+      const changes = [], saves = [];
+      nb.on("change", (doc, base, meta) => {
+        changes.push([base.cells[0].code, doc.cells[0].code]);
+        if (nb.store?.onHistoryCommit) return;
+        if (page.nbHistory) page.nbHistory.record(doc, base, meta);
+        else page.historyQueue.push({ doc, base, meta });
+      });
+      let opening;
+      const show = async id => {
+        await nb.attach(new T.IdbStore(w.main, id));
+        page.current = { id };
+        opening = session.startHistory(id);
+      };
+      const type = code => {
+        const ta = nb.cells()[0].ta;
+        ta.value = code;
+        ta.dispatchEvent(new Event("input", { bubbles: true }));
+        saves.push(nb.saved());
+      };
+      await show(ref);
+      await opening;
+      await page.nbHistory.store.appending;
+      let result = {};
+      if (${scenario === "loading"}) {
+        await show(otherRef);
+        let release;
+        page.historyDbReady = new Promise(resolve => { release = () => resolve(hdb); });
+        await show(ref);
+        type("print(3)");
+        type("print()");
+        await show(otherRef);
+        await Promise.all(saves);
+        await show(ref);
+        release();
+        await opening;
+      } else {
+        const write = w.asAgent(author).write(path, { cells: [{ id: "c", code: "print(2)" }] }, { base: (await w.read(path)).rev });
+        if (await Promise.race([ready, write]) !== true) throw new Error("after append never queued");
+        const put = IDBObjectStore.prototype.put;
+        if (${scenario === "abort"}) IDBObjectStore.prototype.put = function (row, ...args) {
+          const req = put.call(this, row, ...args);
+          if (this.name === "history" && row.nb === ref && row.env?.meta?.step === "after")
+            req.onsuccess = () => this.transaction.abort();
+          return req;
+        };
+        const stay = ${scenario === "return"};
+        if (stay) type("print(3)");
+        await show(otherRef);
+        await show(ref);
+        if (stay) {
+          // Let the first save reach the returned editor, whose open snapshot
+          // still says print(2). The next edit is based on print(3).
+          unlock();
+          await saves[0];
+          for (let i = 0; i < 100 && nb.cells()[0].ta.value !== "print(3)"; i++) await new Promise(r => setTimeout(r, 10));
+          type("print(4)");
+        } else {
+          type("print(3)");
+          type("print(2)");
+          await show(otherRef);
+          unlock();
+        }
+        result = await write.finally(() => { IDBObjectStore.prototype.put = put; });
+        await Promise.all(saves);
+        await opening;
+        if (!stay) { await show(ref); await opening; }
+      }
+      const h = page.nbHistory;
+      await h.store.appending;
+      const live = h.versions().map(v => h.docAt(v.time).cells[0].code);
+      nb.destroy();
+      h.close();
+      const saved = (await w.read(path)).content.cells[0].code;
+      return { changes, saved, late: !!result.late, live, reopened: (await versionsOf(ref)).map(v => v.cells[0]) };
+    })()`);
+    const expected = scenario === "loading" ? ["print()", "print(3)", "print()"] :
+      ["print()", ...(scenario === "abort" ? [] : ["print(2)"]), "print(3)", scenario === "return" ? "print(4)" : "print(2)"];
+    const remote = await B.ev(`(async () => {
+      for (let i = 0; i < 50 && subscribed.versions().length < ${expected.length}; i++) await new Promise(r => setTimeout(r, 20));
+      const texts = subscribed.versions().map(v => subscribed.docAt(v.time).cells[0]?.code);
+      subscribed.close();
+      return texts;
+    })()`);
+    check(lifecycle.saved === expected.at(-1) && lifecycle.late === (scenario === "abort") &&
+      [lifecycle.live, lifecycle.reopened, remote].every(texts => JSON.stringify(texts) === JSON.stringify(expected)),
+      "page switch " + scenario + " keeps each autosave in order " + JSON.stringify({ lifecycle, remote }));
+  }
+  // One tab's history import lags behind its editor. The other opens
+  // the saved result and commits another edit before the import resolves.
+  const editor = `async () => {
+    const kernel = new T.WorkerKernel({ createWorker: () => ({ terminate() {}, postMessage() {} }) });
+    kernel.start();
+    const nb = T.createNotebook(document.body.appendChild(document.createElement("div")), { kernel, reactive: false });
+    const page = { nb, journalPage: T, kernels: new Map(), ttEl: { hidden: true }, historyDbReady: Promise.resolve(hdb),
+      IdbPatchStore: T.IdbPatchStore, loadHistory: async () => T };
+    const session = T.pageSession(page);
+    const ids = [];
+    nb.on("change", (doc, base, meta) => {
+      ids.push(meta?.autosaveId);
+      if (nb.store?.onHistoryCommit) return;
+      if (page.nbHistory) page.nbHistory.record(doc, base, meta);
+      else page.historyQueue.push({ doc, base, meta });
+    });
+    const show = async id => {
+      await nb.attach(new T.IdbStore(w.main, id));
+      page.current = { id };
+      return session.startHistory(id);
+    };
+    const type = async code => {
+      const ta = nb.cells()[0].ta;
+      ta.value = code;
+      ta.dispatchEvent(new Event("input", { bubbles: true }));
+      await nb.saved();
+    };
+    return { page, kernel, show, type, ids, close() { nb.destroy(); page.nbHistory?.close(); } };
+  }`;
+  for (const delayDb of [false, true]) for (const kind of ["editor", "authored", "resume", "two", "open", "already", "loop", "repeat", "legacy", "fresh", "both", "together", "mid", "mid3", "readyAuthor", "readyAuthorTwo", "race"]) {
+    const repeat = kind === "repeat" || kind === "legacy";
+    const two = ["readyAuthorTwo", "two", "open", "loop", "repeat", "legacy", "fresh", "both", "together"].includes(kind);
+    const ready = ["already", "readyAuthor", "readyAuthorTwo", "race"].includes(kind);
+    const mid = kind === "mid" || kind === "mid3";
+    const last = kind === "loop" ? "print()" : repeat ? "print(2)" : "print(3)";
+    const path = "/delayed-" + delayDb + "-" + kind + ".ipynb";
+    const ref = await A.ev(`(async () => {
+      const make = async path => (await w.create(path, { content: { mode: "python", cells: [{ id: "c", code: "print()" }] } })).ref;
+      const ref = await make("${path}"), away = await make("/away-delayed-${delayDb}-${kind}.ipynb");
+      if (${kind !== "fresh"}) {
+        const seed = await (${editor})();
+        await seed.show(ref);
+        if (${kind === "legacy"}) {
+          const doc = { mode: "python", cells: [{ id: "c", code: "print(2)" }] };
+          await seed.page.nb.store.save(doc);
+          seed.page.nbHistory.record(doc, seed.page.nbHistory.docOfHead());
+        } else if (${repeat}) await seed.type("print(2)");
+        await seed.page.nbHistory.store.appending;
+        seed.close();
+      }
+      let started;
+      const loading = new Promise(resolve => { started = resolve; });
+      const delay = new Promise(resolve => { window.releaseHistory = resolve; });
+      window.slow = await (${editor})();
+      if (${delayDb}) slow.page.historyDbReady = { then(done) { started(); delay.then(() => done(hdb)); } };
+      else slow.page.loadHistory = async () => { started(); await delay; return T; };
+      window.firstOpen = slow.show(ref);
+      await loading;
+      window.awayRef = away;
+      return ref;
+    })()`);
+    const openFast = () => B.ev(`(async () => {
+      window.fast = await (${editor})();
+      if (${mid || kind === "both" || kind === "together"}) {
+        let started;
+        const loading = new Promise(resolve => { started = resolve; });
+        const delay = new Promise(resolve => { window.releaseFast = resolve; });
+        if (${delayDb}) fast.page.historyDbReady = { then(done) { started(); delay.then(() => done(hdb)); } };
+        else fast.page.loadHistory = async () => { started(); await delay; return T; };
+        window.fastOpen = fast.show(${JSON.stringify(ref)});
+        await loading;
+      } else await fast.show(${JSON.stringify(ref)});
+      return true;
+    })()`);
+    if (ready || mid) await openFast();
+    const revisions = await A.ev(`(async () => {
+      const away = awayRef, revisions = [];
+      if (${kind === "mid3"}) {
+        await slow.type("print(1)");
+        revisions.push((await w.read("${path}")).rev);
+      }
+      if (${two || kind === "mid3"}) {
+        await slow.type("${repeat ? "print()" : "print(2)"}");
+        revisions.push((await w.read("${path}")).rev);
+      }
+      await slow.type("${last}");
+      revisions.push((await w.read("${path}")).rev);
+      window.awayOpen = slow.show(away);
+      while (slow.page.current.id !== away) await new Promise(r => setTimeout(r, 5));
+      return revisions;
+    })()`);
+    if (!ready && !mid) await openFast();
+    // Both histories see the autosave before either append can commit.
+    if (kind === "race") await A.ev(`(async () => {
+      await new Promise(held => navigator.locks.request("sagebrush-workspace", () =>
+        new Promise(resolve => { window.unlockReplay = resolve; held(true); })));
+      await new Promise(resolve => {
+        const original = T.IdbPatchStore.prototype.append;
+        T.IdbPatchStore.prototype.append = function(env) {
+          const result = original.call(this, env);
+          if (env.meta?.autosaveId) {
+            T.IdbPatchStore.prototype.append = original;
+            resolve(true);
+          }
+          return result;
+        };
+        releaseHistory();
+      });
+      return true;
+    })()`);
+    if (kind === "together") {
+      await B.ev(`(async () => { await fast.type("print(4)"); return true; })()`);
+      await Promise.all([A.ev("releaseHistory(); true"), B.ev("releaseFast(); true")]);
+    }
+    await B.ev(`(async () => {
+      const ref = ${JSON.stringify(ref)};
+      if (${ready || mid}) {
+        for (let i = 0; i < 100 && fast.page.nb.cells()[0].ta.value !== "print(3)"; i++) await new Promise(r => setTimeout(r, 10));
+        if (fast.page.nb.cells()[0].ta.value !== "print(3)") throw new Error("second editor missed the save");
+      }
+      if (${kind === "both"}) await fast.type("print(4)");
+      if (${mid || kind === "both" || kind === "together"}) {
+        releaseFast();
+        await fastOpen;
+      }
+      const h = fast.page.nbHistory;
+      await h.store.appending;
+      if (${kind === "race"}) {
+        window.typing = fast.type("print(4)");
+        if (fast.ids.length !== 1) throw new Error("expected a synchronous flush");
+        return true;
+      }
+      if (${kind === "authored" || kind.startsWith("readyAuthor")}) {
+        T.installAgentHistory({ load: async () => T, db: async () => hdb, IdbPatchStore: T.IdbPatchStore,
+          shown: id => id === ref ? h : null });
+        await w.asAgent(author).write("${path}", { cells: [{ id: "c", code: "print(4)" }] }, { base: (await w.read("${path}")).rev });
+      } else if (${kind !== "open" && kind !== "both" && kind !== "together"}) await fast.type("print(4)");
+      await h.store.appending;
+      return true;
+    })()`);
+    if (kind === "race") {
+      await A.ev("unlockReplay(); true");
+      await B.ev(`(async () => { await typing; await fast.page.nbHistory.store.appending; return true; })()`);
+    }
+    const after = await A.ev(`(async () => {
+      let resumed;
+      if (${kind === "resume"}) {
+        resumed = slow.show(${JSON.stringify(ref)});
+        while (slow.page.current.id !== ${JSON.stringify(ref)}) await new Promise(r => setTimeout(r, 5));
+        await slow.type("print(5)");
+        await slow.type("print(3)");
+      }
+      releaseHistory();
+      await Promise.all([firstOpen, awayOpen, resumed]);
+      const ref = ${JSON.stringify(ref)};
+      await navigator.locks.request("sagebrush-workspace", () => {});
+      if (!resumed) await slow.show(ref);
+      const h = slow.page.nbHistory;
+      await h.store.appending;
+      const live = h.versions().map(v => h.docAt(v.time).cells[0].code);
+      slow.close();
+      const versions = await versionsOf(ref);
+      return { live, local: slow.ids, ids: versions.map(v => v.meta?.autosaveId ?? null), stored: versions.map(v => v.cells[0]), saved: (await w.read("${path}")).content.cells[0].code };
+    })()`);
+    const seen = await B.ev(`(() => {
+      const h = fast.page.nbHistory;
+      const texts = h.versions().map(v => h.docAt(v.time).cells[0].code);
+      fast.close();
+      return texts;
+    })()`);
+    const expected = ["print()"];
+    if (repeat) expected.push("print(2)", "print()");
+    else if (kind === "mid3") expected.push("print(1)", "print(2)");
+    else if (two) expected.push("print(2)");
+    expected.push(last);
+    if (kind !== "open") expected.push("print(4)");
+    if (kind === "resume") expected.push("print(5)", "print(3)");
+    const kept = after.local.length > 0 && after.local.every(id => id && after.ids.filter(x => x === id).length === 1);
+    check(kept && (!repeat || !!after.ids[1] === (kind !== "legacy")) && JSON.stringify(revisions) === (repeat ? "[3,4]" : kind === "mid3" ? "[2,3,4]" : two ? "[2,3]" : "[2]") && after.saved === expected.at(-1) && [after.live, after.stored, seen].every(v => JSON.stringify(v) === JSON.stringify(expected)),
+      "delayed " + (delayDb ? "database" : "module") + " respects another tab's save (" + kind + ") " + JSON.stringify({ revisions, after, seen }));
+  }
+  // Distinct patch keys for the same id must also compete, even with
+  // neither editor subscribed. Only the committed winner is a parent.
+  const claimed = await A.ev(`(async () => {
+    const writers = [0, 1].map(() => new T.IdbPatchStore(hdb, "race-autosave-id"));
+    const outcomes = await Promise.all(writers.map(async (store, i) => {
+      const time = "0000000000" + i + "_writer";
+      store.append({ time, parents: [], patch: [], meta: { autosaveId: "one-save" } });
+      return store.appended(time);
+    }));
+    const { patches } = await writers[0].loadInitial();
+    return patches.length === 1 && outcomes.filter(o => o.kept).length === 1 &&
+      outcomes.some(o => o.duplicate?.time === patches[0].time);
+  })()`);
+  check(claimed, "one autosave id admits exactly one patch across independent writers");
+  // The durable queue must work without cooperation from the originating
+  // page. Keep its history import paused, or close that browser tab outright.
+  for (const kind of ["raw", "headless", "freshAgent", "closed", "plainWrite", "abortAck"]) {
+    const plain = kind === "plainWrite" || kind === "abortAck";
+    let origin = A, target;
+    if (kind === "closed" || plain) {
+      target = await A.send("Target.createTarget", { url: "about:blank" });
+      const tabs = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
+      origin = await tab(tabs.find(t => t.id === target.targetId).webSocketDebuggerUrl);
+      await origin.ev(setup);
+    }
+    const path = "/persist-" + kind + ".ipynb";
+    const info = await origin.ev(`(async () => {
+      const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC";
+      const cells = [{ id: "c", code: "print()" }];
+      if (${kind === "raw"}) cells.push({ id: "raw", type: "raw", code: "See image.png",
+        attachments: { "image.png": { "image/png": png } } });
+      const { ref } = await w.create("${path}", { content: { mode: "python", cells } });
+      if (${kind !== "freshAgent"}) {
+        const seed = await (${editor})();
+        await seed.show(ref);
+        await seed.page.nbHistory.store.appending;
+        seed.close();
+      }
+      window.pausedEditor = await (${editor})();
+      let started;
+      const loading = new Promise(r => { started = r; });
+      const gate = new Promise(r => { window.finishLoad = r; });
+      pausedEditor.page.loadHistory = async () => { started(); await gate; return T; };
+      window.delayedOpen = pausedEditor.show(ref);
+      await loading;
+      await pausedEditor.type("print(2)");
+      await pausedEditor.type("print(3)");
+      return { ref, ids: pausedEditor.ids, png };
+    })()`);
+    if (target) {
+      await A.send("Target.closeTarget", { targetId: target.targetId });
+      origin.close();
+    }
+    const result = await B.ev(`(async () => {
+      const { ref, ids, png } = ${JSON.stringify(info)};
+      if (${kind === "headless" || kind === "freshAgent"}) {
+        T.installAgentHistory({ load: async () => T, db: async () => hdb, IdbPatchStore: T.IdbPatchStore });
+        await w.asAgent(author).write("${path}", { cells: [{ id: "c", code: "print(4)" }] },
+          { base: (await w.read("${path}")).rev });
+      } else {
+        if (${plain}) {
+          const rd = await w.read("${path}");
+          await w.write("${path}", { ...rd.content, cells: [{ ...rd.content.cells[0], code: "print(4)" }] }, { base: rd.rev });
+        }
+        const replay = await (${editor})();
+        const proto = IDBObjectStore.prototype, remove = proto.delete;
+        let stopped = false;
+        if (${kind === "abortAck"}) proto.delete = function(key) {
+          const r = remove.call(this, key);
+          if (!stopped && this.name === "pendingHistory" && key[0] === ref) {
+            stopped = true;
+            r.onsuccess = () => this.transaction.abort();
+          }
+          return r;
+        };
+        try { await replay.show(ref); } finally { proto.delete = remove; }
+        const h = replay.page.nbHistory;
+        await h.store.appending;
+        if (${plain}) {
+          const v = h.versions().at(-1);
+          const ok = (stopped === ${kind === "abortAck"}) && replay.page.nb.cells()[0].ta.value === "print(4)" &&
+            h.docAt(v.time).cells[0].code === "print(4)" && !h.metaOf(v.time)?.autosaveId && !h.metaOf(v.time)?.author;
+          await replay.type("print(5)");
+          replay.close();
+          return { ok };
+        }
+        if (${kind === "raw"}) {
+          const old = h.docAt(h.versions()[1].time);
+          replay.page.nb.replace(old);
+          await replay.page.nb.saved();
+          await h.store.appending;
+          const saved = await new T.IdbStore(w.main, ref).loadRecord();
+          const image = doc => doc.cells[1]?.attachments?.["image.png"]?.["image/png"];
+          const fresh = await new T.NotebookHistory(new T.IdbPatchStore(hdb, ref)).init();
+          const ok = saved.cells[0].code === "print(2)" && [old, saved, ...fresh.versions().map(v => fresh.docAt(v.time))].every(doc => image(doc) === png);
+          fresh.close();
+          replay.close();
+          return { ok };
+        }
+        replay.close();
+      }
+      const versions = await versionsOf(ref);
+      return { ok: ids.every(id => versions.filter(v => v.meta?.autosaveId === id).length === 1),
+        text: versions.map(v => v.cells[0]), step: versions.at(-1)?.meta?.step };
+    })()`);
+    if (!target) await A.ev(`(async () => { finishLoad(); await delayedOpen; pausedEditor.close(); return true; })()`);
+    const text = (await B.ev(`versionsOf(${JSON.stringify(info.ref)})`)).map(v => v.cells[0]);
+    const expected = ["print()", "print(2)", "print(3)"];
+    if (kind !== "closed") expected.push(kind === "raw" ? "print(2)" : "print(4)");
+    if (plain) expected.push("print(5)");
+    check(result.ok && JSON.stringify(text) === JSON.stringify(expected) &&
+      (!result.text || JSON.stringify(result.text) === JSON.stringify(expected)) &&
+      (kind === "closed" || kind === "raw" || plain || result.step === "after"),
+      "durable replay " + kind + " " + JSON.stringify({ result, text }));
+  }
+  // An opener may pause with an empty queue while the editor saves twice.
+  const ordered = await A.ev(`(async () => {
+    const { ref } = await w.create("/opening-race.ipynb", { content: { mode: "python", cells: [{ id: "c", code: "print()" }] } });
+    const seed = await (${editor})();
+    await seed.show(ref);
+    seed.close();
+    const e = await (${editor})();
+    const proto = T.IdbPatchStore.prototype, latest = proto.latestVersionTime;
+    let resume, paused;
+    const waiting = new Promise(r => { paused = r; }), gate = new Promise(r => { resume = r; });
+    proto.latestVersionTime = async function() {
+      if (this.id === ref) { paused(); await gate; }
+      return latest.call(this);
+    };
+    const opening = e.show(ref);
+    try {
+      await waiting;
+      await e.type("print(3)");
+      await e.type("print(4)");
+    } finally { proto.latestVersionTime = latest; resume(); }
+    await opening;
+    const h = e.page.nbHistory;
+    const live = h.versions().map(v => h.docAt(v.time).cells[0].code);
+    e.close();
+    const reopened = await (${editor})();
+    await reopened.show(ref);
+    reopened.close();
+    return [live, (await versionsOf(ref)).map(v => v.cells[0])];
+  })()`);
+  check(ordered.every(v => JSON.stringify(v) === '["print()","print(3)","print(4)"]'),
+    "opening preserves committed order " + JSON.stringify(ordered));
+
+  // Finish two runs before their autosaves can append. The second flush
+  // changes only unversioned state, so its ID will never name a version.
+  const positions = await A.ev(`(async () => {
+    const { ref } = await w.create("/run-order.ipynb", { content: { mode: "python",
+      cells: [{ id: "x", code: "x = 0" }, { id: "y", code: "y = 2" }] } });
+    const e = await (${editor})();
+    await e.show(ref);
+    const { nb, nbHistory: h } = e.page, before = h.head();
+    const kernel = e.kernel;
+    const journal = T.createJournal({ kernel, nb, history: () => h, notebookId: () => ref,
+      textHash: () => T.textHash, reproducible: () => true });
+    journal.workerName();
+    const execute = cell => {
+      const r = { gen: kernel.generation, kind: "code", mode: "python", cell: cell.id,
+        code: cell.ta.value, ms: 1, t: Date.now(), out: "test" };
+      kernel.emit("execute", r);
+      kernel.emit("run", r);
+    };
+    await navigator.locks.request("sagebrush-history-replay:" + ref, () => {
+      nb.setInput(nb.cells()[0], "x = 1");
+      execute(nb.cells()[0]);
+      nb.setMeta({ name: "unversioned" });
+      execute(nb.cells()[1]);
+    });
+    await nb.saved();
+    await h.store.appending;
+    const plans = history => [before, history.head()].map(t => history.replayPlan(t).events.map(ev => ev.code));
+    const live = plans(h);
+    e.close();
+    const fresh = await new T.NotebookHistory(new T.IdbPatchStore(hdb, ref)).init();
+    const reopened = plans(fresh);
+    // Deliberately insert out of order, with an earlier position for run
+    // 11. Resume must take a prefix in numeric run order, even without IDs.
+    fresh.close();
+    const sid = "prefix";
+    const other = await new T.NotebookHistory(new T.IdbPatchStore(hdb, "prefix-order")).init();
+    const first = await other.keepVersion({ mode: "python", cells: [{ id: "x", code: "1" }] });
+    const second = await other.keepVersion({ mode: "python", cells: [{ id: "x", code: "2" }] });
+    other.journal([{ type: "session", id: sid, t: 0, seed: "seed" },
+      ...[11, 2, 10].map(n => ({ type: "run", id: sid + ":" + n, sid, n, kind: "code",
+        code: String(n), at: n === 10 ? second : first, t: 0 }))]);
+    const prefix = [first, second].map(t => other.replayPlan(t).events.map(ev => ev.code));
+    await other.store.appending;
+    other.close();
+    return { live, reopened, prefix, ids: e.ids.length };
+  })()`);
+  check(positions.ids >= 2 && [positions.live, positions.reopened].every(v => JSON.stringify(v) === '[[],["x = 1","y = 2"]]'),
+    "Resume excludes both pending runs from the preceding version " + JSON.stringify(positions));
+  check(JSON.stringify(positions.prefix) === '[["2"],["2","10","11"]]',
+    "Resume keeps a prefix in session order " + JSON.stringify(positions.prefix));
+  // An upgrade can leave a stamped record with no queue. An untracked
+  // record put can also follow a queued revision. Reconcile both exactly once.
+  for (const stamped of [true, false]) {
+    const result = await A.ev(`(async () => {
+      const { ref } = await w.create("/ahead-${stamped}.ipynb", { content: { mode: "python",
+        cells: [{ id: "c", code: "print()" }, { id: "r", type: "raw", code: "image",
+          attachments: { "a.png": { "image/png": "YWJj" } } }] } });
+      const seed = await (${editor})();
+      await seed.show(ref);
+      seed.close();
+      const store = new T.IdbStore(w.main, ref);
+      const base = await store.loadRecord();
+      if (!${stamped}) await store.save({ ...base, baseRev: base.rev,
+        cells: [{ ...base.cells[0], code: "print(2)" }, base.cells[1]] }, { base, autosaveId: "queued" });
+      const current = await store.loadRecord();
+      const record = { ...current, rev: current.rev + 1, cells: [{ ...current.cells[0], code: "print(3)" }, current.cells[1]] };
+      if (${stamped}) record.historyAutosaveId = "old-page:3";
+      else delete record.historyAutosaveId;
+      await w.mainTx("notebooks", "readwrite", st => st.put(record));
+      for (let i = 0; i < 2; i++) {
+        const e = await (${editor})();
+        await e.show(ref);
+        const h = e.page.nbHistory;
+        const last = h.versions().at(-1).time;
+        const doc = h.docAt(last);
+        const ok = doc.cells[0].code === "print(3)" && doc.cells[1]?.attachments?.["a.png"]?.["image/png"] === "YWJj" &&
+          h.metaOf(last)?.autosaveId === record.historyAutosaveId && !h.metaOf(last)?.author;
+        e.close();
+        if (!ok) return { failedOpen: i, text: doc.cells[0].code };
+      }
+      return (await versionsOf(ref)).map(v => v.cells[0]);
+    })()`);
+    check(JSON.stringify(result) === JSON.stringify(stamped ? ["print()", "print(3)"] : ["print()", "print(2)", "print(3)"]),
+      "reconcile stored record once, stamped=" + stamped + " " + JSON.stringify(result));
+  }
+  for (const fault of ["history", "ack"]) {
+    const result = await A.ev(`(async () => {
+      const { ref } = await w.create("/fault-${fault}.ipynb", { content: { mode: "python", cells: [{ id: "c", code: "print()" }] } });
+      const e = await (${editor})();
+      await e.show(ref);
+      const h = e.page.nbHistory;
+      await h.store.appending;
+      const history = ${fault === "history"}, method = history ? "put" : "delete";
+      const proto = IDBObjectStore.prototype, original = proto[method];
+      let stopped = false;
+      proto[method] = function(row, ...args) {
+        const r = original.call(this, row, ...args);
+        if (!stopped && (history ? this.name === "history" && row.nb === ref && row.env.meta?.autosaveId :
+            this.name === "pendingHistory" && row[0] === ref)) {
+          stopped = true;
+          r.onsuccess = () => this.transaction.abort();
+        }
+        return r;
+      };
+      try { await e.type("print(2)"); await h.store.appending; }
+      finally { proto[method] = original; }
+      const live = h.versions().map(v => h.docAt(v.time).cells[0].code);
+      const saved = (await new T.IdbStore(w.main, ref).loadRecord()).cells[0].code;
+      const pending = async () => w.main.objectStoreNames.contains("pendingHistory")
+        ? await w.mainTx("pendingHistory", "readonly", st => st.getAll(IDBKeyRange.bound([ref, 0], [ref, Infinity]))) : [];
+      const rows = await pending();
+      if (history) await e.type("print(3)");
+      e.close();
+      const reopen = await (${editor})();
+      await reopen.show(ref);
+      await reopen.page.nbHistory.store.appending;
+      const versions = await versionsOf(ref);
+      reopen.close();
+      return { stopped, live, saved, pending: rows.length, remaining: (await pending()).length,
+        once: versions.filter(v => v.meta?.autosaveId === e.ids[0]).length,
+        text: versions.map(v => v.cells[0]) };
+    })()`);
+    const expected = ["print()", "print(2)"];
+    check(result.stopped && result.saved === "print(2)" && result.pending === 1 && !result.remaining && result.once === 1 &&
+      JSON.stringify(result.live) === JSON.stringify(fault === "history" ? ["print()"] : expected) &&
+      JSON.stringify(result.text) === JSON.stringify(fault === "history" ? [...expected, "print(3)"] : expected),
+      "durable recovery after abort of " + fault + " " + JSON.stringify(result));
+  }
+  // Upgrade an existing record database with a non-default version.
+  // Aborting the queue put must roll back the record, and permanent
+  // removal must also erase an undrained copy of its contents.
+  const upgraded = await A.ev(`(async () => {
+    const name = "s6-legacy-main";
+    await new Promise((ok, no) => {
+      const r = indexedDB.open(name, 4);
+      r.onupgradeneeded = () => {
+        r.result.createObjectStore("files");
+        r.result.createObjectStore("notebooks", { keyPath: "id" }).put({ id: "old", rev: 1, cells: [{ id: "c", code: "old" }] });
+      };
+      r.onsuccess = () => { r.result.close(); ok(true); };
+      r.onerror = () => no(r.error);
+    });
+    const db = await T.openDb(name);
+    try {
+      const st = new T.IdbStore(db, "old");
+      const base = await st.loadRecord();
+      const doc = { cells: [{ id: "c", code: "edited" }], baseRev: base.rev };
+      const put = IDBObjectStore.prototype.put;
+      let aborted = false;
+      IDBObjectStore.prototype.put = function(...args) {
+        const r = put.apply(this, args);
+        if (this.name === "pendingHistory") r.onsuccess = () => this.transaction.abort();
+        return r;
+      };
+      try { await st.save(doc, { base, autosaveId: "rollback" }); }
+      catch { aborted = true; }
+      finally { IDBObjectStore.prototype.put = put; }
+      if (!aborted || (await st.loadRecord()).cells[0].code !== "old") return false;
+      await st.save(doc, { base, autosaveId: "stored" });
+      const patches = new T.IdbPatchStore(hdb, "old");
+      const entry = await patches.pending(db, Infinity);
+      await T.deleteNotebookRecord(db, "old");
+      return entry.autosaveId === "stored" && entry.doc.cells[0].code === "edited" &&
+        !await patches.pending(db, Infinity) && !await st.loadRecord();
+    } finally { db.close(); }
+  })()`);
+  check(upgraded, "older notebook database upgrades, record and queue abort together, deletion erases both");
+  // Clearing after two failed appends must not allow old queue entries
+  // to recreate forgotten versions on the next open.
+  const cleared = await A.ev(`(async () => {
+    const { ref } = await w.create("/clear-retry.ipynb", { content: { mode: "python", cells: [{ id: "c", code: "print()" }] } });
+    const e = await (${editor})();
+    await e.show(ref);
+    const h = e.page.nbHistory;
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function(row, ...args) {
+      const r = put.call(this, row, ...args);
+      if (this.name === "history" && row.nb === ref && row.env?.meta?.autosaveId) r.onsuccess = () => this.transaction.abort();
+      return r;
+    };
+    try { await e.type("print(2)"); await e.type("print(3)"); }
+    finally { IDBObjectStore.prototype.put = put; }
+    await h.clear(e.page.nb.snapshot(), w.main);
+    await h.store.appending;
+    e.close();
+    const next = await (${editor})();
+    await next.show(ref);
+    await next.page.nbHistory.store.appending;
+    next.close();
+    return (await versionsOf(ref)).map(v => v.cells[0]);
+  })()`);
+  check(JSON.stringify(cleared) === '["print(3)"]', "clear forgets queued versions too " + JSON.stringify(cleared));
+  // Unopened notebooks: exercise the actual headless store, including the first recovery.
+  await A.ev(`(async () => {
+    T.registerJournalWriter("notebooks");
+    T.registerJournalWriter("boards");
+    await w.activateJournal();
+    T.installAgentHistory({ load: async () => T, db: async () => hdb, IdbPatchStore: T.IdbPatchStore, IdbStore: T.IdbStore });
+    window.agent = w.asAgent(author);
+    window.record = ref => new T.IdbStore(w.main, ref).loadRecord();
+  })()`);
+  for (const input of ["native", "nbformat", "omitted"]) {
+    const raw = await A.ev(`(async () => {
+      const path = "/raw-${input}.ipynb";
+      const attachments = { "image.png": { "image/png": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC" } };
+      const doc = code => ({ mode: "python", cells: [
+        { id: "intro", type: "markdown", code }, { id: "raw", type: "raw", code: "See image.png", attachments },
+      ] });
+      const { ref } = await w.create(path, { content: doc("Intro") });
+      const before = await record(ref);
+      const content = ${input !== "nbformat"} ? doc("Heading") : { nbformat: 4, nbformat_minor: 5, metadata: {},
+        cells: doc("Heading").cells.map(({ type, code, ...c }) => ({ ...c, metadata: {}, cell_type: type, source: code })) };
+      if (${input === "omitted"}) delete content.cells[1].attachments;
+      const error = await agent.write(path, content, { base: before.rev }).then(() => "", e => e.message);
+      return { error, png: !!before.cells[1].attachments, unchanged: JSON.stringify(before) === JSON.stringify(await record(ref)),
+        versions: (await versionsOf(ref)).length };
+    })()`);
+    check(raw.png && /raw cell attachments/.test(raw.error) && raw.unchanged && !raw.versions,
+      `raw attachment refused before recovery (${input}): ${JSON.stringify(raw)}`);
+  }
+  // Stop just after the headless writer reads its base, before recovery can stamp it.
+  await A.ev(`(async () => {
+    const path = "/gone.ipynb", doc = code => ({ cells: [{ id: "c", code }] });
+    window.gone = (await w.create(path, { content: doc("original") })).ref;
+    const ready = new Promise(resolve => {
+      window.__sbTestHeadless = stage => stage === "load" && new Promise(go => {
+        window.resumeLoad = go;
+        resolve(true);
+      });
+    });
+    window.attempt = agent.write(path, doc("edited"), { base: (await record(gone)).rev }).then(() => "saved", e => e.code);
+    return Promise.race([ready, attempt]);
+  })()`);
+  await B.ev(`(async () => {
+    T.registerJournalWriter("notebooks");
+    T.registerJournalWriter("boards");
+    await w.remove("/gone.ipynb");
+    return w.emptyTrash();
+  })()`);
+  const removed = await A.ev(`(async () => {
+    const absent = !(await record(gone));
+    resumeLoad();
+    const result = await attempt;
+    delete window.__sbTestHeadless;
+    return { absent, result, restored: !!(await record(gone)), listed: (await w.list("/")).some(e => e.ref === gone) };
+  })()`);
+  check(removed.absent && removed.result === "missing" && !removed.restored && !removed.listed,
+    "permanent deletion while recovery is pending stays permanent: " + JSON.stringify(removed));
+  const aborted = await A.ev(`(async () => {
+    const path = "/abort.ipynb", content = { mode: "python", cells: [
+      { id: "c", code: "print(1)", n: "1", outputs: [{ output_type: "stream", name: "stdout", text: "1" }] },
+    ] };
+    const { ref } = await w.create(path, { content });
+    const open = async () => {
+      const store = await T.NB_JOURNAL_HOOK.store(w.main, ref);
+      try { await store.load(); return await store.loadRecord(); } finally { await store.release(); }
+    };
+    const before = await open();
+    let hit = false, failed = false;
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (row, ...args) {
+      const req = put.call(this, row, ...args);
+      if (this.name === "notebooks" && row.id === ref && row.cells[0].code === "print(2)") {
+        hit = true;
+        req.onsuccess = () => this.transaction.abort();
+      }
+      return req;
+    };
+    try {
+      await agent.write(path, { cells: [{ id: "c", code: "print(2)", outputs: [] }] }, { base: before.rev });
+    } catch { failed = true; } finally { IDBObjectStore.prototype.put = put; }
+    const unchanged = JSON.stringify(before) === JSON.stringify(await record(ref));
+    const after = await open();
+    const sameRecord = JSON.stringify(after) === JSON.stringify(before);
+    const retry = await agent.write(path, { cells: [{ id: "c", code: "print(3)", outputs: [] }] }, { base: after.rev });
+    const final = await open();
+    return { hit, failed, unchanged, sameRecord, before: before.cells, after: after.cells, late: retry.late,
+      final: final.cells[0], versions: (await versionsOf(ref)).map(v => v.cells[0]) };
+  })()`);
+  check(aborted.hit && aborted.failed && aborted.unchanged && aborted.sameRecord && aborted.before[0].outputs.length &&
+    JSON.stringify(aborted.before) === JSON.stringify(aborted.after), "aborted record write stays aborted after recovery: " + JSON.stringify(aborted));
+  check(!aborted.late && aborted.final.code === "print(3)" && !aborted.final.outputs.length &&
+    JSON.stringify(aborted.versions) === '["print(1)","print(3)"]', "retry has only the committed versions: " + JSON.stringify(aborted));
   A.close(); B.close();
 } catch (e) {
   fails.push("threw: " + (e?.stack ?? e));
