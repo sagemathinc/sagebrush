@@ -391,6 +391,16 @@ for (const poll of [false, true]) {
   ok(stamp(over) === over, "last_saved: skip the stamp one byte beyond the limit");
   t.store.close();
 }
+// (a file with NaN in it, #2891: opened, saved with an edit and the stamp, and opened again)
+{
+  const t = await open(nb("x = 1").replace('"metadata": {}', '"metadata": {"k": NaN, "n": 12345678901234567891}'), { writes: true });
+  t.s.projectId = "p"; t.s.account = { account_id: "a", name: "A" };
+  const doc = await t.store.load().catch(() => null);
+  ok(doc?.cells?.[0]?.code === "x = 1", "a file with NaN: opened");
+  if (doc) { doc.cells[0].code = "x = 2"; t.store.markEdited(); await t.store.save(doc); }
+  ok(t.p.count("write") === 1 && /"k": NaN,\s*"n": 12345678901234567891\b/.test(t.p.text) && /x = 2/.test(t.p.text) && /"last_saved"/.test(t.p.text) && !/"numbers"/.test(t.p.text), "a file with NaN: saved with it", t.p.text.slice(0, 200));
+  t.store.close();
+}
 // The stamp is part of a real save only. A clock change alone never makes another write.
 {
   const t = await open(undefined, { writes: true });
