@@ -149,14 +149,19 @@ addEventListener("pageshow", (e) => {
 const unsure = new Set<Host>();
 const knownUnsaved = () => [...hosts.values()].some((h) => h.unsaved?.()) || locationsUnsaved() || chatsHere;
 const unsavedText = () => knownUnsaved() || [...hosts.values()].some((h) => unsure.has(h));
+/** How long the chats' store, and each thing in the pane, has to save before the page stays: with a database or a place
+ *  that never answers, it would wait for ever, taking nothing typed. */
+const SAVE_MS = 30_000;
+const inTime = (p: Promise<boolean>) => Promise.race([p, new Promise<boolean>((r) => setTimeout(r, SAVE_MS, false))]);
+let chatsLate = false; // (the chats' store hasn't said, in that time, that all is stored)
 /** Everything in the pane and the chats, saved now if need be: true once each has said so. Until then, and after a no,
  * the browser asks before the page goes. */
 async function allKept(): Promise<boolean> {
   askFirst(true);
   // (the next UI's chats: what wasn't written yet as it left is written now, as any page writes it)
-  const saved = await Promise.all([chatStore?.shownAgain().catch(() => false) ?? true, ...[...hosts.values()].map(async (h) => {
+  const saved = await Promise.all([inTime(chatStore?.shownAgain().catch(() => false) ?? Promise.resolve(true)).then((ok) => !(chatsLate = !ok)), ...[...hosts.values()].map(async (h) => {
     unsure.add(h);
-    try { if (h.leave) { if (!(await h.leave())) return false; } else await h.flush?.(); } catch { return false; }
+    try { if (!(await inTime(h.leave ? h.leave() : Promise.resolve(h.flush?.()).then(() => true)))) return false; } catch { return false; }
     unsure.delete(h);
     return true;
   })]);
@@ -186,7 +191,7 @@ async function comeBack() {
 }
 /** What a document that stays says of itself: `unsaved`, that a change is in it alone. */
 function older(unsaved: boolean) {
-  const why = unsaved ? `kept because a change in ${chatsHere || chatStore?.leaveAtRisk() ? "a chat" : "the pane"} isn't saved. Copy what you need from it, then reload.` : "kept because loading the current version was stopped. Reload to get it.";
+  const why = unsaved ? `kept because a change in ${chatsHere || chatsLate || chatStore?.leaveAtRisk() ? "a chat" : "the pane"} isn't saved. Copy what you need from it, then reload.` : "kept because loading the current version was stopped. Reload to get it.";
   say(`This is an older copy of the page, ${why} Chats and drafts changed here aren't saved.`);
 }
 function stay(unsaved: boolean) {

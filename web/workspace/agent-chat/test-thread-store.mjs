@@ -1000,6 +1000,151 @@ for (const order of ["IndexedDB, then a reopen on the fallback, then IndexedDB",
     check(n?.title === "N2", "a new chat named again while its first write was under way, then frozen: the last name", n?.title);
   }
   {
+    // (a journal of a tab that changed only the name says nothing of an artifact another journal changed)
+    const { clock, tabs: [A, B, C], next } = await held1(3), rewrite = (v) => (c) => { c.artifacts = [art("report", v), c.artifacts[1]]; };
+    for (const T of [A, B, C]) T.hold();
+    A.set(rewrite("earlier")); A.store.cached(); await sleep(5);
+    clock.t += 100; C.set(rewrite("later"));
+    clock.t += 100; B.set((c) => { c.title = "B's"; }); B.store.cached(); await sleep(5);
+    C.store.cached(); await sleep(5);
+    const c = await next();
+    check(bodies(c) === "report=later,other=o1" && c.title === "B's", "three journals: an artifact changed in two, and between them a name in one that never saw it: the later artifact", { a: bodies(c), title: c.title });
+  }
+  // ---- the computer's clock set back: what is changed after is later all the same
+  const HOUR = 3_600_000;
+  const pieces = {
+    title: [(c) => c.title, (c) => { c.title = "fast"; }, (c) => { c.title = "after"; }],
+    pin: [(c) => !!c.pinned, (c) => { c.pinned = true; }, (c) => { delete c.pinned; }],
+    artifact: [(c) => c.artifacts[0].body, (c) => { c.artifacts = [art("report", "fast"), c.artifacts[1]]; }, (c) => { c.artifacts = [art("report", "after"), c.artifacts[1]]; }],
+    "closed tab": [(c) => (c.closed ?? []).join(), (c) => { c.closed = ["report"]; }, (c) => { c.closed = []; }],
+    star: [(c) => (c.reader?.s ?? []).join(), (c) => { c.reader = { ...c.reader, s: ["u:c1"] }; }, (c) => { c.reader = { ...c.reader, s: [] }; }],
+    "unread mark": [(c) => (c.reader?.u ?? []).join(), (c) => { c.reader = { ...c.reader, u: ["u:c1"] }; }, (c) => { c.reader = { ...c.reader, u: [] }; }],
+    "Turns view": [(c) => c.reader?.v ?? "", (c) => { c.reader = { ...c.reader, v: "log" }; }, (c) => { c.reader = { ...c.reader, v: "turns" }; }],
+    "open model": [(c) => c.openModel?.model ?? "", (c) => { c.openModel = { provider: "p", model: "fast" }; }, (c) => { c.openModel = { provider: "p", model: "after" }; }],
+    "working folder": [(c) => c.omFolder ?? "", (c) => { Object.assign(c, { omFolder: "/fast", omFolderAt: "", omOld: [] }); }, (c) => { Object.assign(c, { omFolder: "/after", omFolderAt: "", omOld: [] }); }],
+  };
+  for (const [what, [of, fast, after]] of Object.entries(pieces)) {
+    const want = (() => { const c = thread("C", [], { artifacts: [art("report", "x"), art("other", "o1")] }); fast(c); after(c); return of(c); })();
+    for (const how of ["left", "cached"]) {
+      // (one tab: changed with the clock an hour fast, and again once it is right; left before that write ends)
+      const { clock, tabs: [A], next } = await held1(1);
+      clock.t += HOUR; A.set(fast); await A.store.flush();
+      clock.t -= HOUR; A.hold(); A.set(after); if (how === "left") A.store.pagehide(); else A.store.cached(); await sleep(5);
+      const c = of(await next());
+      check(c === want, `a ${what} changed with the clock fast, then again with it right, the page ${how} before that is written: the last change`, { c, want });
+    }
+    for (const first of ["the other", "this"]) for (const waits of [false, true]) {
+      // (two tabs: changed in one, the other only adding a message and another field, whichever is written first, and
+      //  the change left in a journal or written)
+      if (waits && first === "this") continue; // (written by neither first)
+      const { clock, tabs: [A, B], next } = await held1(2);
+      clock.t += HOUR; A.set(fast); await A.store.flush(); await sleep(5);
+      await B.store.takeRemote();
+      clock.t -= HOUR;
+      if (waits) A.hold();
+      A.set(after); clock.t += 100; B.set((c) => { c.entries.push(user("b1", "from B")); c.mark = "B's"; });
+      if (waits) { A.store.cached(); await B.store.flush(); }
+      else for (const T of first === "this" ? [A, B, A] : [B, A, B]) { await T.store.flush(); await sleep(2); }
+      if (!waits) for (const T of [A, B]) await T.store.takeRemote();
+      const c = await next();
+      const seen = waits ? [] : [A, B].map((T) => of(T.x("C")));
+      check(of(c) === want && c.mark === "B's" && texts(c).join() === "one,from B" && seen.every((v) => v === want), `a ${what} changed in one tab after the clock was set back, a message and another field in the other, ${waits ? "the first left waiting" : first + " tab written first"}: all of them, in both tabs`, { c: of(c), mark: c.mark, seen, want });
+    }
+  }
+  {
+    // (a chat deleted after the clock was set back: deleted, whatever copies began, or were left, with it fast)
+    for (const how of ["stored", "waiting"]) {
+      const { env, clock, tabs: [A], next } = await held1(1);
+      clock.t += HOUR;
+      const B = await tab({ ...env, now: () => clock.t }), gate = {}, C = await tab({ ...env, now: () => clock.t, backend: { ...env.backend, update: async (ids, fn) => { if (gate.p) await gate.p; return env.backend.update(ids, fn); } } });
+      A.set((c) => { c.title = "fast"; }); await A.store.flush(); await sleep(40);
+      gate.p = new Promise(() => {}); C.x("C").entries.push(user("c9", "left waiting")); C.store.save(C.state); C.store.cached(); // (a journal of the chat)
+      clock.t -= HOUR;
+      if (how === "waiting") A.hold();
+      A.state.threads = A.state.threads.filter((t) => t.id !== "C"); A.store.save(A.state);
+      if (how === "waiting") A.store.cached(); else await A.store.flush();
+      const F = await tab({ ...env, now: () => clock.t }); await F.store.flush();
+      B.x("C")?.entries.push(user("b1", "from B")); B.store.save(B.state); await B.store.flush(); await sleep(40);
+      const G = await tab({ ...env, now: () => clock.t });
+      check((await stored(env, "C"))?.deleted !== undefined && !F.x("C") && !B.x("C") && !G.x("C"), `a chat deleted after the clock was set back (its deletion ${how}), another tab's copy and a journal from before: it stays deleted`, { rec: await stored(env, "C"), F: !!F.x("C"), B: !!B.x("C"), G: !!G.x("C") });
+    }
+  }
+  {
+    // (…its deletion heard while a read of it from before is on its way)
+    const { env, clock, tabs: [A] } = await held1(1);
+    clock.t += HOUR; A.set((c) => { c.title = "fast"; }); await A.store.flush();
+    let go; const gate = new Promise((r) => (go = r)); let slow = false;
+    const B = await tab({ ...env, now: () => clock.t, backend: { ...env.backend, get: async (ids) => { const v = await env.backend.get(ids); if (slow) { slow = false; await gate; } return v; } } });
+    A.set((c) => { c.title = "again"; }); slow = true; await A.store.flush(); await sleep(40);
+    clock.t -= HOUR; A.state.threads = A.state.threads.filter((t) => t.id !== "C"); A.store.save(A.state); await A.store.flush();
+    B.store.save(B.state); go(); await sleep(60); await B.store.takeRemote(); await B.store.flush();
+    check((await stored(env, "C"))?.deleted !== undefined && !B.x("C"), "a chat deleted after the clock was set back, a read of it from before coming late: gone there too", { rec: await stored(env, "C"), b: !!B.x("C") });
+  }
+  // ---- many of these at once: three tabs, a clock that jumps both ways, writes refused, pages left (their write lost, or
+  // late) and loaded again. In the end all copies are the same, every message is there, a deleted chat is gone, and what
+  // each field has is no value that somebody saw and changed
+  {
+    const runs = Number(process.env.FUZZ_RUNS ?? 120), seed0 = Number(process.env.FUZZ_SEED ?? 1), bad = [];
+    const FIELDS = { title: [(c) => c.title, (c, v) => { c.title = v; }], mark: [(c) => c.mark, (c, v) => { c.mark = v; }], art: [(c) => c.artifacts[0].body, (c, v) => { c.artifacts = [art("report", v), c.artifacts[1]]; }] };
+    for (let run = 0; run < runs && bad.length < 3; run++) {
+      let x = (seed0 + run) * 2654435761 >>> 0;
+      const rnd = (n) => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x % n; };
+      const env = { backend: memoryBackend(), bus: bus(), local: kv() }, clock = { t: 1e12 }, log = [];
+      const open = async () => {
+        const g = { p: null, full: false }, T = await tab({ ...env, now: () => clock.t, backend: { ...env.backend, update: async (ids, fn) => { if (g.p) await g.p; if (g.full) throw new Error("full"); return env.backend.update(ids, fn); } } });
+        return Object.assign(T, { g });
+      };
+      const S = await open();
+      S.state.threads.push(thread("C", [user("c0", "zero")], { title: "0", mark: "0", artifacts: [art("report", "0"), art("other", "o")] }), thread("D", [user("d0", "zero")]));
+      S.state.current = "C"; S.store.save(S.state); await S.store.flush();
+      const tabs = [S, await open(), await open()], late = [], said = ["c0"];
+      let n = 0, deleted = false;
+      // (each value given: what it was put over, and all that had been put over)
+      const edits = Object.fromEntries(Object.keys(FIELDS).map((f) => [f, [{ v: "0", over: new Set() }]]));
+      const edit = (T, f, v) => {
+        const c = T.x("C"), [get, set] = FIELDS[f], had = edits[f].filter((e) => e.v === get(c));
+        const over = had.length === 1 ? new Set([had[0], ...had[0].over]) : new Set([...(had[0]?.over ?? [])].filter((e) => had.every((h) => h.over.has(e))));
+        if (get(c) === v) return;
+        edits[f].push({ v, over }); set(c, v); log.push(`${tabs.indexOf(T)} ${f} ${[...had.map((h) => h.v)][0]}->${v} @${clock.t - 1e12}`);
+      };
+      for (let step = 0; step < 40; step++) {
+        const i = rnd(3), T = tabs[i], op = rnd(20);
+        clock.t += rnd(50);
+        if (op < 7) { const f = Object.keys(FIELDS)[rnd(3)]; edit(T, f, rnd(4) ? String(++n) : edits[f][rnd(edits[f].length)].v); T.store.save(T.state); }
+        else if (op < 9) { const id = "m" + ++n; T.x("C").entries.push(user(id, id)); said.push(id); T.store.save(T.state); }
+        else if (op < 13) { await T.store.flush(); log.push(`${i} flush${T.g.full ? " refused" : ""}`); }
+        else if (op < 14) T.g.full = !T.g.full;
+        else if (op < 16) { clock.t += (rnd(2) ? 1 : -1) * rnd(3 * HOUR); log.push("clock " + (clock.t - 1e12)); }
+        else if (op < 17) { await T.store.takeRemote(); log.push(`${i} hears`); }
+        else if (op < 18) { if (T.x("D")) { if (rnd(3)) T.x("D").entries.push(user("d" + ++n, "x")); else { T.state.threads = T.state.threads.filter((t) => t.id !== "D"); deleted = true; log.push(`${i} deletes D`); } T.store.save(T.state); } }
+        else {
+          // (left: its write made, lost, or late; and a new page in its place)
+          const how = rnd(3); let go;
+          if (how) T.g.p = new Promise((r) => (go = r));
+          T.store.cached(); if (how === 2) late.push([T, go]);
+          if (!how) await T.store.shownAgain();
+          await sleep(0); tabs[i] = await open(); log.push(`${i} left ${["written", "lost", "late"][how]}`);
+        }
+        if (late.length && !rnd(6)) { const [L, go] = late.shift(); L.g.p = null; go(); await L.store.shownAgain(); log.push("a late write"); }
+        if (!rnd(4)) await sleep(0);
+      }
+      for (const [L, go] of late) { L.g.p = null; L.g.full = false; go(); await L.store.shownAgain(); }
+      for (const T of tabs) { T.g.full = false; T.store.save(T.state); }
+      for (let i = 0; i < 4; i++) for (const T of tabs) { await T.store.takeRemote(); await T.store.flush(); }
+      const F = await open(); await F.store.flush();
+      const rec = await storedThread(env, "C"), all = [rec, ...[F, ...tabs].map((T) => T.x("C"))], why = [];
+      for (const [f, [get]] of Object.entries(FIELDS)) {
+        const vs = [...new Set(all.map(get))], e = edits[f], ok1 = e.some((a) => a.v === get(rec) && !e.some((b) => b.over.has(a)));
+        if (vs.length > 1) why.push(`${f} differs: ${vs}`); else if (!ok1) why.push(`${f} is ${vs[0]}, which was changed`);
+      }
+      if (all.some((t) => said.some((id) => !t.entries.some((e) => e.id === id)))) why.push("a message is missing");
+      if (deleted && ((await stored(env, "D")).deleted === undefined || [F, ...tabs].some((T) => T.x("D")))) why.push("a deleted chat is back");
+      if (why.length) bad.push({ seed: seed0 + run, why, log: log.slice(-30) });
+    }
+    if (process.env.FUZZ_LOG) for (const b of bad) console.log(b.seed, b.why, b.log.join("\n  "));
+    check(!bad.length, `${runs} runs of three tabs changing, leaving and loading, the clock jumping both ways, writes refused: nothing seen and changed comes back, nothing said is lost, all copies the same`, bad.map((b) => [b.seed, b.why]));
+  }
+  {
     // (no storage at all: what's in the page is in it alone)
     const env = { backend: { ...memoryBackend(), fleeting: true }, bus: bus(), local: null };
     const A = await tab(env), E = await tab({ ...env, backend: { ...memoryBackend(), fleeting: true } });

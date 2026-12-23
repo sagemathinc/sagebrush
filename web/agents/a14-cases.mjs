@@ -2011,14 +2011,12 @@ export async function runA14({ site, ok, want = () => true }) {
     await P.until(`location.pathname === "/agents/connect/" && document.readyState === "complete"`);
     await P.ev(`(localStorage.clear(), sessionStorage.clear(), true)`);
     await P.navigate(`${site}/agents/?ui=classic`);
-    await P.until(`!!document.querySelector("#editor .mb")`);
-    await sleep(1000);
+    await P.until(`document.readyState === "complete" && !!document.querySelector("#editor .mb") && document.querySelectorAll("#threads .thread").length > 0`);
     await markDoc(P);
     if (room) await P.ev(`(() => { let s = ""; const put = (n) => { try { localStorage.setItem("fill", "x".repeat(n)); return true; } catch { return false; } }; let lo = 0, hi = 6_000_000; while (lo < hi) { const m = Math.ceil((lo + hi) / 2); if (put(m)) lo = m; else hi = m - 1; } return put(lo - ${room}); })()`);
     await P.draft(text);
     await P.ev(`(${HIDE}, ${SHOW}, true)`);
     const said = await until2(() => olderCopy(P), 10000);
-    await sleep(2000);
     const st = await P.ev(`({ doc: !!window.__a14doc, text: document.querySelector("#editor").textContent, value: [...document.querySelectorAll("#editor textarea")].map((t) => t.value).join(), why: document.querySelector("#older-copy").textContent })`);
     ok(said && st.doc && (st.text + st.value).replace(/\s/g, "").includes(text.replace(/\s/g, "")) && /a change in a chat isn't saved/.test(st.why), `${id}: a draft ${room ? "whose chat finds no room in storage" : "longer than one kept"}: back from the cache the page stays with it, and says so`, { said, doc: st.doc, text: st.text.slice(0, 80), value: st.value.length, why: st.why });
   });
@@ -2032,11 +2030,10 @@ export async function runA14({ site, ok, want = () => true }) {
     await naming(P, id);
     await markDoc(P);
     await P.ev(`(${NAME("New name")}, true)`);
-    await sleep(1500);
+    await until2(async () => (await storedNext(P))[0]?.title === "New name", 5000); // (what the store takes for stored)
     const kind = await P.ev(`window.__sbChatStore.kind()`);
     await P.ev(`(${HIDE}, ${SHOW}, true)`);
     const said = await until2(() => olderCopy(P), 10000);
-    await sleep(2000);
     const st = await P.ev(`({ doc: !!window.__a14doc, row: document.querySelector("#threads .thread").textContent, why: document.querySelector("#older-copy").textContent })`);
     ok(kind === "memory" && said && st.doc && /New name/.test(st.row) && /a change in a chat isn't saved/.test(st.why), "A14-11v.none: no storage for the chats: back from the cache the page stays with them, and says so", { kind, said, ...st });
   });
@@ -2048,20 +2045,35 @@ export async function runA14({ site, ok, want = () => true }) {
     await seedNext(P, THREE);
     await openNext(P, "ui=next&chat=one");
     await markDoc(P);
-    await P.ev(`(() => { const d = Object.getOwnPropertyDescriptor(IDBTransaction.prototype, "oncomplete"); window.__late = 0; Object.defineProperty(IDBTransaction.prototype, "oncomplete", { ...d, set(f) { const slow = this.mode === "readwrite" && this.db.name === "sagebrush-agents-chats" && !window.__late; if (slow) window.__late = 1; d.set.call(this, slow ? (e) => setTimeout(() => f(e), 3000) : f); } }); return true; })()`);
+    await P.ev(`(() => { const d = Object.getOwnPropertyDescriptor(IDBTransaction.prototype, "oncomplete"); window.__late = 0; Object.defineProperty(IDBTransaction.prototype, "oncomplete", { ...d, set(f) { const slow = this.mode === "readwrite" && this.db.name === "sagebrush-agents-chats" && !window.__late; if (slow) window.__late = 1; d.set.call(this, slow ? (e) => { window.__late = 2; setTimeout(() => { sessionStorage.setItem("__heard", "1"); f(e); }, 3000); } : f); } }); return true; })()`);
     await naming(P, "one");
     await P.ev(`(${NAME("Intermediate")}, true)`);
-    await P.until(`window.__late === 1`);
-    await sleep(300);
+    await P.until(`window.__late === 2`); // (stored)
     await naming(P, "one");
-    await P.ev(`(${NAME("One")}, ${HIDE}, ${SHOW}, true)`);
-    await sleep(1200);
-    const waits = await P.ev(`!!window.__a14doc`);
+    await P.ev(`(${NAME("One")}, sessionStorage.removeItem("__heard"), ${HIDE}, ${SHOW}, true)`);
     await freshDoc(P);
+    const waits = (await P.ev(`sessionStorage.getItem("__heard")`)) === "1";
     await P.until(`!!window.__sbChatStore`);
-    await sleep(1500);
+    await until2(async () => (await journalsIn(P)) === 0, 5000);
     const one = byId(await storedNext(P), "one"), row = await P.ev(`document.querySelector('#threads .thread[data-thread="one"]').textContent`);
     ok(waits && one.title === "One" && /One/.test(row) && !/Intermediate/.test(row) && (await journalsIn(P)) === 0, "A14-11v.undo: a name changed and back while the change was being stored: back from the cache it is the old one, loaded once that is stored", { waits, one, row });
+  });
+
+  // A14-11v.stalled: the chats' database never answers: the page takes nothing typed for half a minute at most, then stays
+  await run("A14-11v.stalled", async (B) => {
+    const P = await B.tab({ retry: true });
+    await seedNext(P, THREE);
+    await openNext(P, "ui=next&chat=one");
+    await markDoc(P);
+    await naming(P, "one");
+    await P.ev(`(IDBObjectStore.prototype.put = function () { (window.__open = this.transaction); const again = () => { try { this.get("x").onsuccess = again; } catch {} }; again(); }, ${NAME("Named as it left")}, ${HIDE}, ${SHOW}, true)`);
+    const checking = await until2(() => P.ev(`/Checking that/.test(document.querySelector("#older-copy").textContent)`), 5000), t0 = Date.now();
+    const said = await until2(() => olderCopy(P), 45000), ms = Date.now() - t0;
+    await click(P, "#editor");
+    await P.send("Input.insertText", { text: "typed after" });
+    const st = await P.ev(`({ doc: !!window.__a14doc, text: document.querySelector("#editor").textContent + [...document.querySelectorAll("#editor textarea")].map((t) => t.value).join(), why: document.querySelector("#older-copy").textContent })`);
+    ok(checking && said && ms > 20000 && st.doc && /typed after/.test(st.text) && /a change in a chat isn't saved/.test(st.why), "A14-11v.stalled: the chats' database not answering: after half a minute the page stays, says so, and takes typing again", { checking, said, ms, ...st });
+    await P.ev(`(window.__open.abort(), true)`);
   });
 
   // A14-11w: into the cache while the page still waits for its chats: shown again it loads afresh, before they came or

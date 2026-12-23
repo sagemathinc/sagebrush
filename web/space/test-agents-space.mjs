@@ -265,7 +265,8 @@ if (await ev(`${DOC}.querySelector('[data-c="tools"]').hidden`)) await press("ed
 await press("add");
 await press("note");
 await ev(`(window.__release(), true)`);
-await sleep(1500);
+for (let i = 0; i < 100 && (await chosen()) !== one; i++) await sleep(100); // (closing waits 3 s for the write, which may end after)
+await until(`!(${W}) || !!document.querySelector('.pane-bar:not([hidden])')`, 10000);
 const left = await ev(`({ open: !!${W}, nodes: (${W})?.space.nodes.length, unsaved: !!(${W})?.unsaved, bar: document.querySelector('.pane-bar:not([hidden])')?.textContent ?? "" })`).catch((e) => ({ error: String(e) }));
 ok(left.open && left.unsaved && left.nodes === latest.nodes.length + 1 && /Unsaved changes in the 3D view/.test(left.bar) && (await chosen()) === one, "a space closed as its selection is still being written, an edit made meanwhile: it stays open with the edit, and says so", left);
 await press("undo");
@@ -322,8 +323,8 @@ ok(/only Open in 3D reads your files/.test(refused), "a read asked of the Agents
   event(t3, { type: "artifact", id: path, kind: "code", lang: "json", title: "intro.space.json", path, body: "" });
   event(t3, { type: "turn_finished", outcome: "completed" });
   const shown = `(${W})?.space?.nodes?.length === ${latest.nodes.length}`;
+  // (selected at once, before the viewer selects what the file names: the person's selection stays)
   await until(shown, 30000);
-  await sleep(1000);
   await ev(`(window.__old = true, (${W}).select(${JSON.stringify(one)}), setTimeout(() => { ${HIDE}; ${SHOW}; }, 130), true)`);
   const row = `document.querySelector('#side-files-body .frow[data-path="${path}"]')`;
   await until(`!window.__old && !!${row}`, 30000);
