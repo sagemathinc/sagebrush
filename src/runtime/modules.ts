@@ -28,9 +28,9 @@ const factories: Record<string, (m: any) => void> = Object.create(null);
 // before an import returns it (raises to refuse: src/compile.ts).
 export const loader: {
   load: (name: string) => any | null;
-  exec: (src: string, g: any, mode: string, filename: string, opts?: { sage?: boolean; warned?: boolean; optimize?: number }) => any;
+  exec: (src: string, g: any, mode: string, filename: string, opts?: { sage?: boolean; warned?: boolean; optimize?: number; future?: boolean }) => any;
   graded: (name: string, m: any) => void;
-  astTree: (src: string, filename: string, mode: "exec" | "eval") => any;
+  astTree: (src: string, filename: string, mode: "exec" | "eval" | "single" | "func_type", featureVersion?: number) => any;
   resource: (path: string) => string | null;
   resourceNames: (dir: string) => string[] | null;
   nsPath: (m: any) => any;
@@ -330,9 +330,9 @@ newBuiltinModule("_pyjs_import", (m) => {
 // lib/ast.py's parser: CPython's AST of a str source, each node a tuple (its class name, a dict of its fields and
 // positions), or the SyntaxError compile() gives
 newBuiltinModule("_pyjs_ast", (m) => {
-  m.tree = builtin((src: any, filename: any, mode: any) => {
-    if (typeof src !== "string" || typeof filename !== "string" || (mode !== "exec" && mode !== "eval")) raise(T.TypeError, "tree(source: str, filename: str, mode: 'exec' or 'eval')");
-    return loader.astTree(src, filename, mode);
+  m.tree = builtin((src: any, filename: any, mode: any, version: any) => {
+    if (typeof src !== "string" || typeof filename !== "string" || typeof version !== "number" || !["exec", "eval", "single", "func_type"].includes(mode)) raise(T.TypeError, "tree(source: str, filename: str, mode: 'exec', 'eval', 'single' or 'func_type', feature_version: int)");
+    return loader.astTree(src, filename, mode, version < 0 ? undefined : version);
   }, "tree");
 });
 

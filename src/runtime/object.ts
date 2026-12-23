@@ -2094,7 +2094,7 @@ export class AttrMap {
   // (what it held when the instance got another dict: its iterators go on in that, as CPython's on the old dict)
   frozen: Map<string, any> | null = null;
   constructor(public o: any) {}
-  private names(): string[] {
+  protected names(): string[] {
     return attrNames(this.o);
   }
   get(k: any): any {
@@ -2180,7 +2180,7 @@ export function instanceDict(o: any): PyDict {
   let d = instanceDicts.get(o);
   if (d === undefined) {
     // (a module's: the one dict its code's globals() gives, as CPython's)
-    if (typeOf(o) === T.module && o[NS_DICT] === undefined && o[NS_GLOBALS] === undefined) d = globalsDict(o);
+    if (isinstance(o, T.module) && o[NS_DICT] === undefined && o[NS_GLOBALS] === undefined) d = globalsDict(o);
     else {
       d = new PyDict();
       (d as any).$m = new AttrMap(o);
@@ -2208,7 +2208,7 @@ export function detachInstanceDict(o: any): void {
 export function adoptInstanceDict(o: any, d: PyDict): string | null {
   if (instanceDicts.get(o) === d) return null;
   if (typeOf(d) !== T.dict) return "it is a dict subclass";
-  if (d.$m instanceof AttrMap) return "it is already another object's attribute dict";
+  if (d.$m instanceof AttrMap && !((d.$m as any) instanceof ObjMap)) return "it is already another object's attribute dict";
   if (d.$m.constructor !== Map) return "it is a namespace's dict";
   if (d.$it !== null && d.$it.shared) return "it is already another object's attribute dict";
   if (d.$it !== null) return "it has been iterated (an iterator over it would not follow the attributes)";
@@ -2612,48 +2612,26 @@ export function checkArity(f: any, name: string, self: boolean, range?: [number,
 export const LAZY_ATTR = Symbol("a module attribute made at its first read");
 // A Map-like view over an object's own properties, so a PyDict can be a
 // live view of a module namespace (globals()).
-export class ObjMap {
-  constructor(public o: any) {}
-  get size(): number {
-    return this.names().length;
-  }
-  names(): string[] {
+export class ObjMap extends AttrMap {
+  protected names(): string[] {
     // (a module with an attribute made at its first read, sys's: listing its names doesn't read it)
     if (this.o[LAZY_ATTR] === true) return attrNames(this.o);
-    return Object.keys(this.o).filter((k) => k[0] !== "$" && this.o[k] !== undefined);
-  }
-  keys(): IterableIterator<string> {
-    return this.names().values();
+    const own = Object.keys(this.o).filter((k) => k[0] !== "$" && this.o[k] !== undefined);
+    // (an instance of a module subclass: no slot of its layout is a name)
+    return this.o.$cls === undefined || this.o.$cls === T.module ? own : own.filter((k) => isAttrKey(this.o, k));
   }
   // (the runtime's own slots, `$...`, are no names: design/security.md rule 6)
   get(k: any): any {
     return typeof k === "string" && !reservedName(k) && Object.prototype.hasOwnProperty.call(this.o, k) ? this.o[k] : undefined;
   }
   has(k: any): boolean {
-    return this.get(k) !== undefined;
+    return this.o[LAZY_ATTR] === true ? super.has(k) : this.get(k) !== undefined;
   }
   set(k: any, v: any): this {
     if (typeof k !== "string") raise(T.TypeError, "module namespace keys must be strings");
     if (reservedName(k)) raise(T.TypeError, `namespace key '${k}' is reserved: names starting with '$' belong to the runtime`);
     putAttr(this.o, k, v);
     return this;
-  }
-  delete(k: any): boolean {
-    if (!this.has(k)) return false;
-    delete this.o[k];
-    return true;
-  }
-  clear() {
-    for (const k of this.names()) delete this.o[k];
-  }
-  values(): IterableIterator<any> {
-    return this.names().map((k) => this.o[k]).values();
-  }
-  entries(): IterableIterator<any[]> {
-    return this.names().map((k) => [k, this.o[k]]).values();
-  }
-  [Symbol.iterator]() {
-    return this.entries();
   }
 }
 export function globalsDict(g: any): PyDict {

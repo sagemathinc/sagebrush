@@ -19,11 +19,6 @@
   "owner": "python",
   "reason": "CPython 3.14.10's Lib/ast.py, copied unchanged: maxlines is how many of the source's lines get_source_segment reads, not a Sagebrush limit"
  },
- "lib/ast.py :: parse :: raise NotImplementedError(\"ast.parse's feature_version below (3, 14) is not supported yet: Sagebrush's \" #0": {
-  "class": "coverage",
-  "owner": "python",
-  "reason": "the parser has Python 3.14's grammar only, so an older feature_version's refusals of newer syntax are not here yet: refused with NotImplementedError naming it"
- },
  "lib/ast.py :: parse :: raise NotImplementedError(\"ast.parse's optimize > 0 (PyCF_OPTIMIZED_AST) is not supported yet\") #0": {
   "class": "coverage",
   "owner": "python",
@@ -34,10 +29,10 @@
   "owner": "python",
   "reason": "type comments are not here yet: an unsupported feature, refused with NotImplementedError naming it"
  },
- "lib/ast.py :: parse :: raise NotImplementedError(f\"ast.parse's mode {mode!r} is not supported yet: Sagebrush's ast parses 'exec' \" #0": {
-  "class": "coverage",
+ "lib/ast.py :: parse :: raise OverflowError(\"Python int too large to convert to C int\") #0": {
+  "class": "none",
   "owner": "python",
-  "reason": "the 'single' and 'func_type' modes are not here yet ('exec' and 'eval' are): an unsupported feature, refused with NotImplementedError naming it"
+  "reason": "matched text that refuses nothing: an argument handed on, or zlib's own block size"
  },
  "lib/ast.py :: parse :: raise ValueError(f\"Unsupported major version: {major}\") #0": {
   "class": "none",

@@ -24,8 +24,14 @@ from operator import index as _index
 
 __all__ = ["Compress", "compressobj", "compress", "_ZlibDecompressor"]
 
-# (zlib's first stored block at level 0: 65,531 bytes, its pending buffer's room)
-_STORED_MAX = 65531
+# (zlib's pending buffer at the default memLevel, whose room a stored block at level 0 fills with its header: 5 bytes,
+# so 65,531 of data, or 6 after a Z_PARTIAL_FLUSH that holds back 6 or 7 bits)
+_PENDING = 65536
+
+
+def _room(bits):
+    # (deflate_stored's MIN(pending_buf_size - have, MAX_STORED), have = (bi_valid + 42) >> 3)
+    return _PENDING - ((bits + 42) >> 3)
 # (compressobj's zdict not given: CPython's is a Py_buffer with no default, so None is a TypeError)
 _NODICT = object()
 
@@ -132,14 +138,14 @@ def _rank(flush):
 
 
 def _stored(data, final, bits=0):
-    # (data as stored blocks: each of at most _STORED_MAX bytes, the last one final when final is true; no data, one
+    # (data as stored blocks: each of at most _room bytes, the last one final when final is true; no data, one
     # block. bits: how many bits, all 0, the last byte before holds back (a Z_PARTIAL_FLUSH's): the first block's
     # three header bits follow them, then zeros to a byte's end)
     out = bytearray()
     n = len(data)
     start = 0
     while True:
-        size = min(_STORED_MAX, n - start)
+        size = min(_room(bits), n - start)
         last = start + size >= n
         out += ((1 if (final and last) else 0) << bits).to_bytes((bits + 10) // 8, "little")
         bits = 0
@@ -226,10 +232,10 @@ class Compress:
         self._last = 0
         out = bytearray(self._header())
         # (only whole blocks before a flush: the rest waits for more data, as zlib's buffer does)
-        while len(self._pending) > _STORED_MAX:
-            out += _stored(bytes(self._pending[:_STORED_MAX]), False, self._bits)
+        while len(self._pending) > (room := _room(self._bits)):
+            out += _stored(bytes(self._pending[:room]), False, self._bits)
             self._bits = 0
-            del self._pending[:_STORED_MAX]
+            del self._pending[:room]
         return bytes(out)
 
     def flush(self, *args, **kwargs):

@@ -30,9 +30,7 @@ test("ast_cases.out is what CPython 3.14.10 prints", (t) => {
 test("ast.parse refuses what it doesn't have yet with NotImplementedError", () => {
   const src = String.raw`
 import ast
-for f in (lambda: ast.parse("x = 1", mode="single"), lambda: ast.parse("(int) -> str", mode="func_type"),
-          lambda: ast.parse("x = 1  # type: int", type_comments=True), lambda: ast.parse("1 + 2", optimize=1),
-          lambda: ast.parse("match x:\n case 1: pass", feature_version=(3, 9)), lambda: ast.parse("x", feature_version=13)):
+for f in (lambda: ast.parse("x = 1  # type: int", type_comments=True), lambda: ast.parse("1 + 2", optimize=1)):
     try:
         f()
         print("answered")
@@ -41,12 +39,8 @@ for f in (lambda: ast.parse("x = 1", mode="single"), lambda: ast.parse("(int) ->
 `;
   const got = execFileSync(process.execPath, [CLI, "-c", src], { encoding: "utf8" }).trim().split("\n");
   assert.deepEqual(got, [
-    "NotImplementedError ast.parse's mode 'single' is not supported yet: Sagebrush's ast parses 'exec' and 'eval'",
-    "NotImplementedError ast.parse's mode 'func_type' is not supported yet: Sagebrush's ast parses 'exec' and 'eval'",
     "NotImplementedError ast.parse's type_comments=True is not supported yet",
     "NotImplementedError ast.parse's optimize > 0 (PyCF_OPTIMIZED_AST) is not supported yet",
-    "NotImplementedError ast.parse's feature_version below (3, 14) is not supported yet: Sagebrush's parser has Python 3.14's grammar only",
-    "NotImplementedError ast.parse's feature_version below (3, 14) is not supported yet: Sagebrush's parser has Python 3.14's grammar only",
   ]);
 });
 

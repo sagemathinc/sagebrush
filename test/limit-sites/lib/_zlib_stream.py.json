@@ -1,25 +1,5 @@
 {
- "lib/_zlib_stream.py ::  :: _STORED_MAX = 65531 #0": {
-  "class": "none",
-  "owner": "python",
-  "reason": "zlib's stored-block size (zlib's first block at level 0), _ZlibDecompressor's max_length handling and C's 'not seekable' message: behaviour as CPython's, not a Sagebrush limit"
- },
  "lib/_zlib_stream.py ::  :: inflater may hold back input zlib's would have consumed when max_length stops it, so needs_input can be false a call #0": {
-  "class": "none",
-  "owner": "python",
-  "reason": "zlib's stored-block size (zlib's first block at level 0), _ZlibDecompressor's max_length handling and C's 'not seekable' message: behaviour as CPython's, not a Sagebrush limit"
- },
- "lib/_zlib_stream.py :: Compress.compress :: del self._pending[:_STORED_MAX] #0": {
-  "class": "none",
-  "owner": "python",
-  "reason": "zlib's stored-block size (zlib's first block at level 0), _ZlibDecompressor's max_length handling and C's 'not seekable' message: behaviour as CPython's, not a Sagebrush limit"
- },
- "lib/_zlib_stream.py :: Compress.compress :: out += _stored(bytes(self._pending[:_STORED_MAX]), False, self._bits) #0": {
-  "class": "none",
-  "owner": "python",
-  "reason": "zlib's stored-block size (zlib's first block at level 0), _ZlibDecompressor's max_length handling and C's 'not seekable' message: behaviour as CPython's, not a Sagebrush limit"
- },
- "lib/_zlib_stream.py :: Compress.compress :: while len(self._pending) > _STORED_MAX: #0": {
   "class": "none",
   "owner": "python",
   "reason": "zlib's stored-block size (zlib's first block at level 0), _ZlibDecompressor's max_length handling and C's 'not seekable' message: behaviour as CPython's, not a Sagebrush limit"
@@ -43,10 +23,5 @@
   "class": "none",
   "owner": "python",
   "reason": "zlib's int arguments as CPython's C int converter takes them: past a C int an OverflowError, CPython's own, not a Sagebrush limit"
- },
- "lib/_zlib_stream.py :: _stored :: size = min(_STORED_MAX, n - start) #0": {
-  "class": "none",
-  "owner": "python",
-  "reason": "zlib's stored-block size (zlib's first block at level 0), _ZlibDecompressor's max_length handling and C's 'not seekable' message: behaviour as CPython's, not a Sagebrush limit"
  }
 }

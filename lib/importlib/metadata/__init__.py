@@ -87,11 +87,12 @@ def _on_path():
 
     out = {}
     for root in sys.path:
-        if not isinstance(root, str):
+        # (a str or a path object, as CPython's FastPath; anything else that can't be listed is passed over)
+        if not isinstance(root, (str, os.PathLike)):
             continue
         try:
             names = os.listdir(root or ".")
-        except OSError:
+        except Exception:
             continue
         for name in names:
             stem, dot, kind = name.lower().rpartition(".")
@@ -115,6 +116,28 @@ def _read(folder, *names):
     return ""
 
 
+def _header(text, name):
+    # (the first header of the name in a METADATA file, as email.message_from_string and CPython's _adapters.Message
+    # read it: a value goes on in the indented lines after it, its own indentation then taken off; the headers end at
+    # the first line that is neither; None when there is none)
+    value = None
+    for line in text.split("\n"):
+        line += "\n"
+        if line[0] in " \t":
+            if value is not None:
+                value += line
+            continue
+        if value is not None or not re.match(r"[!-9;-~]*:|From ", line):
+            break
+        key, colon, rest = line.partition(":")
+        if colon and key.lower() == name:
+            value = rest
+    if value is None:
+        return None
+    value = value.lstrip(" \t\r\n").rstrip("\r\n")
+    return textwrap.dedent(" " * 8 + value) if "\n" in value else value
+
+
 def version(distribution_name):
     """Get the version string for the named package.
 
@@ -129,11 +152,13 @@ def version(distribution_name):
     name = _normalize(distribution_name)
     folder = _on_path().get(name)
     if folder is not None:
-        # (an .egg-info may be the metadata file itself)
-        head = _read(folder, "METADATA", "PKG-INFO", "").partition("\n\n")[0]
-        found = re.search(r"^version:[ \t]*(.*?)[ \t]*$", head, re.IGNORECASE | re.MULTILINE)
-        if found is not None:
-            return found[1]
+        # (an .egg-info may be the metadata file itself; without a Version, None, with CPython 3.14's warning)
+        found = _header(_read(folder, "METADATA", "PKG-INFO", ""), "version")
+        if found is None:
+            import warnings
+            warnings.warn("Implicit None on return values is deprecated and will raise KeyErrors.",
+                          DeprecationWarning, stacklevel=2)
+        return found
     found = _curated().get(name)
     if found is None:
         raise PackageNotFoundError(distribution_name)

@@ -709,6 +709,8 @@ export class CodeObject {
   filenameObj: any = undefined;
   /** compile()'s optimize: 1 drops assert statements, 2 docstrings too (-1 and 0: neither) */
   optimize = -1;
+  /** compiled under `from __future__ import annotations` by compile()'s flag, or its caller's code */
+  future = false;
   constructor(public src: string, public filename: string, public mode: string, public sage = false, public name = "<module>") {}
 }
 const codeType = Ty.builtinTypeFor("code", CodeObject, "builtins", () => raise(T.TypeError, "cannot create 'code' objects"));
@@ -730,25 +732,27 @@ function sourceOf(src: any, fn: string): [string, string] {
   return [src, "<string>"];
 }
 
-export function execIn(src: any, globals: any, locals: any, g: any, callerLocals: any, bl?: any, closure?: any): any {
+// (what compile() was told of a code object's source; a source string's is only what its caller's code passes on)
+const compiledAs = (src: any, future: boolean) => (src instanceof CodeObject ? { warned: true, optimize: src.optimize, future: src.future } : { warned: false, future });
+export function execIn(src: any, globals: any, locals: any, g: any, callerLocals: any, bl?: any, closure?: any, future = false): any {
   const ns = execNamespace(globals, locals, g, callerLocals, bl, { v: closure, src });
   const [text, filename] = sourceOf(src, "exec");
   const sage = src instanceof CodeObject && src.sage;
   // (a code object's source was compiled, and warned of, by compile(): CPython warns there only)
-  M.loader.exec(text, ns, src instanceof CodeObject && (src.mode === "single" || src.mode === "cell") ? src.mode : "exec", filename, { sage, warned: src instanceof CodeObject, optimize: src instanceof CodeObject ? src.optimize : -1 });
+  M.loader.exec(text, ns, src instanceof CodeObject && (src.mode === "single" || src.mode === "cell") ? src.mode : "exec", filename, { sage, ...compiledAs(src, future) });
   return null;
 }
 // (the namespace, its checks and __builtins__ first, then the source, as CPython's builtin_eval_impl; a code object
 // compiled to exec runs as exec would, None its value)
-export function evalIn(src: any, globals: any, locals: any, g: any, callerLocals: any, bl?: any): any {
+export function evalIn(src: any, globals: any, locals: any, g: any, callerLocals: any, bl?: any, future = false): any {
   const ns = execNamespace(globals, locals, g, callerLocals, bl, undefined, "eval");
   const [text, filename] = sourceOf(src, "eval");
   const sage = src instanceof CodeObject && src.sage;
   if (src instanceof CodeObject && (src.mode === "exec" || src.mode === "cell")) {
-    M.loader.exec(text, ns, src.mode, filename, { sage, warned: true, optimize: src.optimize });
+    M.loader.exec(text, ns, src.mode, filename, { sage, ...compiledAs(src, future) });
     return null;
   }
-  return M.loader.exec(text.replace(/^[ \t]+/, ""), ns, "eval", filename, { sage, warned: src instanceof CodeObject, optimize: src instanceof CodeObject ? src.optimize : -1 });
+  return M.loader.exec(text.replace(/^[ \t]+/, ""), ns, "eval", filename, { sage, ...compiledAs(src, future) });
 }
 // (compile()'s filename as CPython's PyUnicode_FSDecoder takes it: a str or str subclass kept as the object itself
 // (co_filename is it), bytes decoded as os.fsdecode does, or an os.PathLike's __fspath__ result; a NUL anywhere is
@@ -794,7 +798,7 @@ function compileFilename(f: any): [string, any] {
   if (text.includes("\0")) raise(T.ValueError, "embedded null character");
   return [text, obj];
 }
-function compileSource(src: any, rawFilename: any, mode: any, sage: boolean, optimize = -1): CodeObject {
+function compileSource(src: any, rawFilename: any, mode: any, sage: boolean, optimize = -1, future = false): CodeObject {
   const [filename, filenameObj] = compileFilename(rawFilename);
   if (typeof mode !== "string" && !Obj.isinstance(mode, T.str)) raise(T.TypeError, `compile() argument 'mode' must be str, not ${mode === null ? "None" : typeName(mode)}`);
   if (typeof mode !== "string") mode = Obj.unbox(mode);
@@ -803,58 +807,69 @@ function compileSource(src: any, rawFilename: any, mode: any, sage: boolean, opt
   // (the mode checked before the source is read, as CPython's: a coding declaration's error comes after it)
   if (mode !== "exec" && mode !== "eval" && mode !== "single" && !(sage && mode === "cell")) raise(T.ValueError, "compile() mode must be 'exec', 'eval' or 'single'");
   const [text] = sourceOf(src, "compile");
-  M.loader.exec(text, null, mode === "eval" ? "check-eval" : mode === "single" ? "check-single" : "check", filename, { sage, optimize });
+  M.loader.exec(text, null, mode === "eval" ? "check-eval" : mode === "single" ? "check-single" : "check", filename, { sage, optimize, future });
   const code = new CodeObject(text, filename, mode, sage);
   // (code compiled again, or run: what compile()'s optimize dropped stays dropped)
   code.optimize = src instanceof CodeObject && optimize < 0 ? src.optimize : optimize;
+  code.future = future || (src instanceof CodeObject && src.future);
   if (filenameObj !== filename) code.filenameObj = filenameObj;
   return code;
 }
-// (compile(source, filename, mode, flags=0, dont_inherit=False, optimize=-1): the argument count checked before any
-// argument is converted, as CPython's argument clinic does, so a missing mode never runs a filename's __fspath__)
-const COMPILE_ARGS = ["source", "filename", "mode"];
-const COMPILE_KW = [...COMPILE_ARGS, "flags", "dont_inherit", "optimize"];
-function compileArgs(args: any[], name: string): void {
-  if (args.length > 6) raise(T.TypeError, `${name}() takes at most 6 positional arguments (${args.length} given)`);
-  for (let i = 0; i < 3; i++) if (args[i] === undefined) raise(T.TypeError, `${name}() missing required argument '${COMPILE_ARGS[i]}' (pos ${i + 1})`);
+// (compile(source, filename, mode, flags=0, dont_inherit=False, optimize=-1, *, _feature_version=-1): the arguments
+// laid out before any is converted, as CPython's argument clinic does, so a missing mode never runs a filename's
+// __fspath__: the count of all, then of the positional ones, the first one missing, then one given twice or unknown)
+const COMPILE_ARGS = ["source", "filename", "mode", "flags", "dont_inherit", "optimize", "_feature_version"];
+function compileArgs(pos: any[], name: string, names: string[] = [], values: any[] = []): any[] {
+  const given = pos.length + names.length;
+  if (given > 7) raise(T.TypeError, `${name}() takes at most 7 ${pos.length ? "" : "keyword "}arguments (${given} given)`);
+  if (pos.length > 6) raise(T.TypeError, `${name}() takes at most 6 positional arguments (${pos.length} given)`);
+  const args = [...pos];
+  for (let i = pos.length; i < 7; i++) {
+    const at = names.indexOf(COMPILE_ARGS[i]);
+    if (at >= 0) args[i] = values[at];
+    else if (i < 3) raise(T.TypeError, `${name}() missing required argument '${COMPILE_ARGS[i]}' (pos ${i + 1})`);
+  }
+  for (let i = 0; i < pos.length; i++) if (names.includes(COMPILE_ARGS[i])) raise(T.TypeError, `argument for ${name}() given by name ('${COMPILE_ARGS[i]}') and position (${i + 1})`);
+  for (const k of names) if (!COMPILE_ARGS.includes(k)) Obj.unexpectedKeyword(name, k, COMPILE_ARGS);
+  return args;
 }
 // (Include/cpython/compile.h: PyCF_ONLY_AST, a tree rather than code; PyCF_TYPE_COMMENTS and PyCF_OPTIMIZED_AST's own bit,
-// what the tree holds; every flag compile() takes, the __future__ features' included)
+// what the tree holds; every flag compile() takes, the __future__ features' included, CO_FUTURE_ANNOTATIONS the one
+// that changes Python 3.14's code)
 const PyCF_ONLY_AST = 0x400;
 const PyCF_TYPE_COMMENTS = 0x1000;
 const PyCF_OPTIMIZED = 0x8000;
+const CO_FUTURE_ANNOTATIONS = 0x1000000;
 const COMPILE_FLAGS = 0x1fef610;
-function compileBuiltin(...args: any[]): any {
-  compileArgs(args, "compile");
+// (inherited: whether the calling code has `from __future__ import annotations`)
+function compileWith(args: any[], inherited: boolean): any {
   const [src, , mode] = args;
   // (each argument converted in its order, as argument clinic's; then the flags', optimize's and mode's checks)
   const filename = compileFilename(args[1])[1];
   if (typeof mode !== "string" && !Obj.isinstance(mode, T.str)) raise(T.TypeError, `compile() argument 'mode' must be str, not ${mode === null ? "None" : typeName(mode)}`);
+  if (String(Obj.unbox(mode)).includes("\0")) raise(T.ValueError, "embedded null character");
   const flags = args[3] === undefined ? 0 : cIntArg(args[3]);
-  if (args[4] !== undefined) O.truth(args[4]);
+  const alone = args[4] !== undefined && O.truth(args[4]);
   const optimize = args[5] === undefined ? -1 : cIntArg(args[5]);
+  const version = args[6] === undefined ? -1 : cIntArg(args[6]);
   if ((flags & ~COMPILE_FLAGS) !== 0) raise(T.ValueError, "compile(): unrecognised flags");
   if (optimize < -1 || optimize > 2) raise(T.ValueError, "compile(): invalid optimize value");
   if ((flags & PyCF_ONLY_AST) === 0) {
     if (Obj.unbox(mode) === "func_type") raise(T.ValueError, "compile() mode 'func_type' requires flag PyCF_ONLY_AST");
-    return compileSource(src, filename, mode, false, optimize);
+    return compileSource(src, filename, mode, false, optimize, (flags & CO_FUTURE_ANNOTATIONS) !== 0 || (inherited && !alone));
   }
   // (ast.parse is this compile: lib/ast.py)
-  return Obj.callKw(Obj.getattr(M.importModule("ast"), "parse"), [src, filename, mode], ["type_comments", "optimize"], [(flags & PyCF_TYPE_COMMENTS) !== 0, (flags & PyCF_OPTIMIZED) !== 0 ? Math.max(optimize, 0) : -1]);
+  return Obj.callKw(Obj.getattr(M.importModule("ast"), "parse"), [src, filename, mode], ["type_comments", "feature_version", "optimize"], [(flags & PyCF_TYPE_COMMENTS) !== 0, version, (flags & PyCF_OPTIMIZED) !== 0 ? Math.max(optimize, 0) : -1]);
 }
-Obj.builtin(compileBuiltin, "compile");
-compileBuiltin.$kw = (pos: any[], names: string[], values: any[]): any => {
-  if (pos.length > 6) compileArgs(pos, "compile");
-  const args: any[] = [...pos];
-  names.forEach((name, i) => {
-    if (name === "_feature_version") return void cIntArg(values[i]);
-    const at = COMPILE_KW.indexOf(name);
-    if (at < 0) raise(T.TypeError, `compile() got an unexpected keyword argument '${name}'`);
-    if (at < pos.length) raise(T.TypeError, `argument for compile() given by name ('${name}') and position (${at + 1})`);
-    args[at] = values[i];
-  });
-  return compileBuiltin(...args);
-};
+function compileFunction(inherited: boolean): any {
+  const f: any = Obj.builtin((...args: any[]) => compileWith(compileArgs(args, "compile"), inherited), "compile");
+  f.$kw = (pos: any[], names: string[], values: any[]): any => compileWith(compileArgs(pos, "compile", names, values), inherited);
+  return f;
+}
+const compileBuiltin = compileFunction(false);
+// (a call of compile in code with `from __future__ import annotations`: src/frontend.ts)
+const compileInheriting = compileFunction(true);
+B.intrinsics.future_compile = (f: any) => (f === compileBuiltin ? compileInheriting : f);
 B.builtins.compile = compileBuiltin;
 // compile() for Sage source (lib/sage_all.py's timeit): 2^3 is a power and
 // 1/2 exact when the code object runs
@@ -1253,11 +1268,11 @@ for (const name of ["eval", "exec"]) {
 }
 // (eval or exec called with * or ** arguments, the compiler's (src/emit.ts introspectionCall): the mappings' keywords
 // merged as a call's, then the builtin's parsing, run with the caller's globals, locals and builtins)
-export function introCall(name: string, pos: any[], names: string[], values: any[], maps: any[], g: any, callerLocals: any, bl: any): any {
+export function introCall(name: string, pos: any[], names: string[], values: any[], maps: any[], g: any, callerLocals: any, bl: any, future = false): any {
   for (const m of maps) kwMerge(names, values, m, B.builtins[name]);
   const args = introArgs(name, pos, names, values);
-  if (name === "exec") return execIn(args[0], args[1], args[2], g, callerLocals, bl, args[3]);
-  return evalIn(args[0], args[1], args[2], g, callerLocals, bl);
+  if (name === "exec") return execIn(args[0], args[1], args[2], g, callerLocals, bl, args[3], future);
+  return evalIn(args[0], args[1], args[2], g, callerLocals, bl, future);
 }
 B.builtins.globals = Obj.builtin(() => raise(T.RuntimeError, "globals() called indirectly is not supported"), "globals");
 B.builtins.locals = Obj.builtin(() => raise(T.RuntimeError, "locals() called indirectly is not supported"), "locals");

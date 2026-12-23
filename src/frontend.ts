@@ -35,11 +35,11 @@ const CMP: Record<string, string> = {
 
 /** CPython's own AST of `source` (pyparse's tree, as ast.parse gives it, no Sage syntax), or its PySyntaxError.
  *  `warn` is told the parser's SyntaxWarnings; intMaxStrDigits: sys.get_int_max_str_digits(), the limit on a
- *  decimal int literal's digits. */
-export function rawTree(source: string, filename: string, mode: "exec" | "eval", warn?: (w: ParseWarning) => void,
-                        intMaxStrDigits = 0): any {
+ *  decimal int literal's digits; featureVersion: ast.parse's feature_version, the 3.x whose newer syntax is refused. */
+export function rawTree(source: string, filename: string, mode: "exec" | "eval" | "single" | "func_type", warn?: (w: ParseWarning) => void,
+                        intMaxStrDigits = 0, featureVersion?: number): any {
   try {
-    return pyparse(source, mode, { warn, intMaxStrDigits });
+    return pyparse(source, mode, { warn, intMaxStrDigits, featureVersion });
   } catch (e) {
     if (e instanceof PegenError) {
       const i = e.info;
@@ -54,11 +54,13 @@ export function rawTree(source: string, filename: string, mode: "exec" | "eval",
   }
 }
 
-/** Parse `source` (mode "exec" or "eval") into the compiler's Module. */
+/** Parse `source` (mode "exec" or "eval"; "single": its first statement only) into the compiler's Module. */
 /** opts.sage: Sage syntax (`^` is `**`, `^^` is xor, int/int is a Rational). */
 /** opts.transform: changes pyparse's tree (CPython's AST) before it is lowered (the reactive notebook's renaming of a cell's `_` names). */
 /** opts.warn: told the parser's SyntaxWarnings (an invalid escape sequence in a literal), as they are found. */
-export function parse(source: string, filename: string, mode: "exec" | "eval" = "exec", opts: { sage?: boolean; transform?: (tree: any) => void; warn?: (w: ParseWarning) => void; interactive?: boolean } = {}): A.Module {
+/** opts.future: `from __future__ import annotations` holds from the start (compile()'s flag, or its caller's code). */
+/** opts.optimize: compile()'s: at 1 an assert statement never runs and __debug__ is False, at 2 the docstrings go too. */
+export function parse(source: string, filename: string, mode: "exec" | "eval" | "single" = "exec", opts: { sage?: boolean; transform?: (tree: any) => void; warn?: (w: ParseWarning) => void; interactive?: boolean; future?: boolean; optimize?: number } = {}): A.Module {
   if (opts.sage) source = preparse(source);
   const lines = source.split("\n");
   let tree: any;
@@ -72,7 +74,8 @@ export function parse(source: string, filename: string, mode: "exec" | "eval" = 
     throw e;
   }
   opts.transform?.(tree);
-  const c = new Convert(filename, lines, !!opts.sage);
+  const c = new Convert(filename, lines, !!opts.sage, opts.optimize);
+  c.futureAnnotations = !!opts.future;
   if (mode === "eval") return { body: [{ k: "Expr", line: tree.body.lineno, value: c.expr(tree.body) }], lines };
   return { body: c.stmts(tree.body), lines };
 }
@@ -203,7 +206,7 @@ function literalRepr(v: Exclude<Lit, { t: "overflow" }>): string {
 }
 
 class Convert {
-  constructor(private filename: string, private lines: string[], private sage = false) {}
+  constructor(private filename: string, private lines: string[], private sage = false, private optimize = -1) {}
 
   binop(t: string): string {
     if (this.sage && t === "Div") return "sage/";
@@ -428,6 +431,17 @@ class Convert {
     return out;
   }
 
+  // (a function's or class's statements: at optimize 2 the docstring is a pass, so that no later string literal
+  // becomes it, as CPython's ast_preprocess.c has it)
+  body(s: any): A.Stmt[] {
+    if (this.optimize < 2 || !this.docstring(s)) return this.stmts(s.body);
+    return [{ k: "Pass", line: s.body[0].lineno }, ...this.stmts(s.body.slice(1))];
+  }
+  docstring(s: any): boolean {
+    const first = s.body[0];
+    return first._type === "Expr" && first.value._type === "Constant" && typeof first.value.value === "string";
+  }
+
   stmt(s: any): A.Stmt | null {
     const line = s.lineno;
     switch (s._type) {
@@ -455,12 +469,12 @@ class Convert {
         return { k: "Pass", line };
       case "FunctionDef":
         if (s.type_params.length) this.unsupported(s, "type parameters");
-        return { k: "FunctionDef", line, name: this.m(s.name), args: this.params(s.args), body: this.asyncFn(false, () => this.stmts(s.body)), decorators: s.decorator_list.map((d: any) => this.expr(d)), annotations: this.annotations(s) };
+        return { k: "FunctionDef", line, name: this.m(s.name), args: this.params(s.args), body: this.asyncFn(false, () => this.body(s)), decorators: s.decorator_list.map((d: any) => this.expr(d)), annotations: this.annotations(s) };
       case "ClassDef": {
         if (s.type_params.length) this.unsupported(s, "type parameters");
         return {
           k: "ClassDef", line, name: this.m(s.name), bases: s.bases.map((b: any) => this.expr(b)), keywords: s.keywords.map((k: any) => this.keyword(k)),
-          body: this.withClass(s.name, () => this.stmts(s.body)), decorators: s.decorator_list.map((d: any) => this.expr(d)),
+          body: this.withClass(s.name, () => this.body(s)), nodoc: this.optimize >= 2 && this.docstring(s), decorators: s.decorator_list.map((d: any) => this.expr(d)),
         };
       }
       case "Import":
@@ -488,12 +502,12 @@ class Convert {
       case "With":
         return { k: "With", line, items: s.items.map((i: any) => ({ context: this.expr(i.context_expr), target: i.optional_vars ? this.expr(i.optional_vars) : null })), body: this.stmts(s.body) };
       case "Assert":
-        return { k: "Assert", line, test: this.expr(s.test), msg: s.msg ? this.expr(s.msg) : null };
+        return { k: "Assert", line, test: this.expr(s.test), msg: s.msg ? this.expr(s.msg) : null, dropped: this.optimize > 0 };
       case "Delete":
         return { k: "Delete", line, targets: s.targets.map((t: any) => this.expr(t)) };
       case "AsyncFunctionDef":
         if (s.type_params.length) this.unsupported(s, "type parameters");
-        return { k: "FunctionDef", line, name: this.m(s.name), args: this.params(s.args), body: this.asyncFn(true, () => this.stmts(s.body)), decorators: s.decorator_list.map((d: any) => this.expr(d)), isAsync: true, annotations: this.annotations(s) };
+        return { k: "FunctionDef", line, name: this.m(s.name), args: this.params(s.args), body: this.asyncFn(true, () => this.body(s)), decorators: s.decorator_list.map((d: any) => this.expr(d)), isAsync: true, annotations: this.annotations(s) };
       case "AsyncFor":
         return this.asyncFor(s);
       case "AsyncWith":
@@ -801,10 +815,19 @@ class Convert {
     return { k: "Comp", line: e.lineno, kind, elt: this.expr(e.elt), value: null, generators };
   }
 
+  // (code compiled by a call of compile, exec or eval inherits its caller's `from __future__ import annotations`, as
+  // CPython's PyEval_MergeCompilerFlags: only the compiler knows which code calls)
+  inheriting(c: Extract<A.Expr, { k: "Call" }>): A.Expr {
+    if (!this.futureAnnotations || c.func.k !== "Name") return c;
+    if (c.func.id === "compile") return { ...c, func: this.intrinsic("future_compile", [c.func], c.line) };
+    return c.func.id === "exec" || c.func.id === "eval" ? { ...c, future: true } : c;
+  }
+
   expr(e: any): A.Expr {
     const line = e.lineno;
     switch (e._type) {
       case "Name":
+        if (this.optimize > 0 && e.id === "__debug__" && e.ctx._type === "Load") return { k: "Const", line, value: { t: "bool", v: false } };
         return { k: "Name", line, id: this.m(e.id) };
       case "Constant":
         return { k: "Const", line, value: this.constant(e.value) };
@@ -829,7 +852,7 @@ class Convert {
       case "IfExp":
         return { k: "IfExp", line, test: this.expr(e.test), body: this.expr(e.body), orelse: this.expr(e.orelse) };
       case "Call":
-        return { k: "Call", line, func: this.expr(e.func), args: e.args.map((a: any) => this.expr(a)), keywords: e.keywords.map((k: any) => this.keyword(k)) };
+        return this.inheriting({ k: "Call", line, func: this.expr(e.func), args: e.args.map((a: any) => this.expr(a)), keywords: e.keywords.map((k: any) => this.keyword(k)) });
       case "Attribute":
         return { k: "Attribute", line, value: this.expr(e.value), attr: this.m(e.attr) };
       case "Subscript":

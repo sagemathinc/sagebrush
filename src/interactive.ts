@@ -20,8 +20,10 @@ export function needsMore(src: string, opts: { sage?: boolean } = {}): boolean {
   const blank = (l: string) => l.trim() === "" || BLANK_LINE.test(l);
   // (a bracket or triple-quoted string still open goes on past a blank line, as CPython's prompt and IPython's
   //  check_complete read it: `def f():`, `    return (` and an empty line wants more)
-  // (and so does one whose code ends where a statement or a block must follow: a header with no body, `try:` with no
-  //  except, a decorator alone. The error is then past the last line of code)
+  // (and so does a first statement whose code ends where a statement or a block must follow: a header with no body,
+  //  `try:` with no except, a decorator alone. Reading that one statement, the error is then past the last line of
+  //  code. A line of any other blank character, U+0085, is code: the statement's own error; so is a line continued by
+  //  its backslash into the blank one, as codeop's compile_command has it)
   const open = () => {
     try {
       parse(ipythonSyntax(src, !!opts.sage) + "\n", "<stdin>", "exec", opts);
@@ -29,9 +31,15 @@ export function needsMore(src: string, opts: { sage?: boolean } = {}): boolean {
     } catch (e: any) {
       if (!(e instanceof PySyntaxError)) return false;
       if (/was never closed|unterminated triple-quoted/.test(e.msg)) return true;
-      let code = lines.length;
-      while (code > 0 && (blank(lines[code - 1]) || /^\s*#/.test(lines[code - 1]))) code--;
-      return e.lineno > code;
+    }
+    let code = lines.length;
+    while (code > 0 && /^[ \t\f\r]*(#.*)?$/.test(lines[code - 1])) code--;
+    if (/\\\r?$/.test(lines[code - 1] ?? "")) return false;
+    try {
+      parse(ipythonSyntax(src, !!opts.sage) + "\n", "<stdin>", "single", opts);
+      return false;
+    } catch (e: any) {
+      return e instanceof PySyntaxError && e.lineno > code;
     }
   };
   // A compound statement (or decorated definition) ends with a blank line.
