@@ -158,11 +158,6 @@
   "owner": "Sage-mode matrices (shape and exponent checks)",
   "reason": "Sage's TypeError for a sum, difference or product of matrices and vectors of incompatible shapes (Sage's parent wording); it was zipped or truncated, a wrong answer; refuses nothing Sage computes"
  },
- "lib/_sage_matrix.py :: Matrix.__mul__ :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (self.parent(), other.parent())) #2": {
-  "class": "none",
-  "owner": "Sage-mode matrices (shape and exponent checks)",
-  "reason": "Sage's TypeError for a sum, difference or product of matrices and vectors of incompatible shapes (Sage's parent wording); it was zipped or truncated, a wrong answer; refuses nothing Sage computes"
- },
  "lib/_sage_matrix.py :: Matrix.__pow__ :: raise NotImplementedError(\"non-integral exponents not supported\") #0": {
   "class": "coverage",
   "owner": "Sage-mode matrices",
@@ -518,5 +513,10 @@
   "class": "none",
   "owner": "Sage kernel",
   "reason": "Catches the refusal of a common ring that is not modelled and scales entry by entry, with the ring read off the result."
+ },
+ "lib/_sage_matrix.py :: _symbolic_entry :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "An algebraic number that SR doesn't take stays an entry as it is."
  }
 }
