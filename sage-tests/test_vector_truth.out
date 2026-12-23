@@ -1,0 +1,24 @@
+(0, 0) False True True n True False 5
+(0, 1) True False False y False True (0, 1)
+(0, 0) False True True n True False 5
+(0, 0) False True True n True False 5
+(0, x) True False False y False True (0, x)
+(cos(x)^2 + sin(x)^2 - 1) False True True n True False 5
+(0.000000000000000, 0.000000000000000) False True True n True False 5
+(0.0, 0.0) False True True n True False 5
+(0.0, 1e-300) True False False y False True (0.0, 1e-300)
+(0.0, 1.0*I) True False False y False True (0.0, 1.0*I)
+(0, 0) False True True n True False 5
+(0, j) True False False y False True (0, j)
+(0, 0) False True True n True False 5
+(0, 0) False True True n True False 5
+(0, t) True False False y False True (0, t)
+() False True True n True False 5
+(0.000000000000000) False True True n True False 5
+(-0.000000000000000) False True True n True False 5
+(0, 0) False True True n True False 5
+(0, 0) False True True n True False 5
+(3, 4) True False False y False True (3, 4)
+(0, 0) False True True n True False 5
+(0, 1.414213562373095?) True False False y False True (0, 1.414213562373095?)
+(0) False True True n True False 5

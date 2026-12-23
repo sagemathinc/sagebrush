@@ -136,6 +136,26 @@ class Vector(list):
         # (read boundedly: a Vector is built from any iterable)
         list.__init__(self, _bounded_list(entries))
 
+    def __bool__(self):
+        """Whether an entry is nonzero (as a list, every vector with entries was true).
+
+        EXAMPLES::
+
+            sage: bool(vector([0, 0])), bool(vector(QQ, [0, 1/2])), bool(vector(SR, [0])), bool(vector(QQ, 0))
+            (False, True, False, False)
+        """
+        return any(bool(a) for a in list.__iter__(self))
+
+    def is_zero(self):
+        """Whether every entry is zero.
+
+        EXAMPLES::
+
+            sage: vector([0, 0]).is_zero(), vector(QQ, [0, 1/2]).is_zero()
+            (True, False)
+        """
+        return not self
+
     def __eq__(self, o):
         """Equality through coercion, as Sage (_sage_ffmat._coerced_eq): a
         vector of another ring in the common parent; a scalar only when it
