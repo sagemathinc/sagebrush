@@ -96,8 +96,9 @@ def attach(sess, name, quietly=False, warn_conflicts=True):
 
 def attached_names(sess):
     """The attached packages, newest first and base last, as library() returns them."""
-    # (the packages only: an attached data frame, list or environment, searchpath.Database, isn't one)
-    return RVector("character", [n for n in sess.attached if isinstance(n, str)] + list(DEFAULT))
+    # (an attached data frame, list or environment, searchpath.Database, is one when its name says so, R 4.5.3)
+    return RVector("character", [n if isinstance(n, str) else n.name[8:] for n in sess.attached
+                                 if isinstance(n, str) or n.name.startswith("package:")] + list(DEFAULT))
 
 
 # (require()'s warning is library()'s, from the call require makes, R 4.5.3)

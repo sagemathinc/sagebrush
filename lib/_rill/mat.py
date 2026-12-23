@@ -1577,7 +1577,7 @@ def _bound_function(sess, name):
                 raise RError(NESTED_TOO_DEEPLY) from None
         if isinstance(target, (RBuiltin, RClosure)):
             return target
-        if owner is None:
+        if owner is None or target is None:
             return None
         frame = owner.parent
 

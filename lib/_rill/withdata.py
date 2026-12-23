@@ -79,12 +79,13 @@ def _pending(sess, base):
     return [c for konts in sess.stacks[base:] for c in pending_calls(konts)]
 
 
-def warning_call(sess):
+def warning_call(sess, scopes=None):
     """The call R names for a warning raised inside with() without a call of its own: the innermost closure whose
     argument is being evaluated, else eval's; None where a builtin forces its own formal, whose warnings are named
     as outside with() (Session._context_call)."""
     from .base import METHODS
-    for c in reversed(_pending(sess, sess.scopes[-1][1])):
+    scopes = scopes or sess.scopes
+    for c in reversed(_pending(sess, scopes[-1][1])):
         if isinstance(c, Forcing):
             return None
         name = getattr(c.fn, "name", None)
@@ -94,7 +95,7 @@ def warning_call(sess):
             raise NotSupported("a warning inside with() while %s()'s arguments are evaluated" % name)
         # (a copy: the generic's own call, which its method's renaming of its warnings doesn't reach)
         return Lang(c.fn, c.args)
-    scope = sess.scopes[-1][0]
+    scope = scopes[-1][0]
     # (subset()'s scopes name their own eval() call: subset.py)
     own = getattr(scope, "eval_call", None)
     if own is not None:
@@ -176,6 +177,8 @@ def with_(sess, call, args):
             err.frames = FRAMES
             raise err
         except RError as err:
+            if err.outside and err.call is None and err.message.startswith("object '"):
+                raise
             frames = list(FRAMES) + _closure_frames(getattr(err, "pending", None) or ())
             if err.call is None:
                 if not err.message.startswith("object '"):

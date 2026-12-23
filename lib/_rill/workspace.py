@@ -28,8 +28,7 @@ import re
 
 from . import envs, mem
 from .collate import key
-from .eval import DATASETS, NotSupported, RError
-from .r_names import NAMES
+from .eval import NotSupported, RError
 from .values import NULL, RVector, Sym
 
 
@@ -86,13 +85,19 @@ def _name_arg(sess, call, args):
     error is R's warning, and the name is ignored when envir is given (R 4.5.3: ls(stop("bad"), envir =
     globalenv()) is character(0) with "'stop("bad")' converted to character string").  Returns args with the
     name's value, or without it."""
-    from .eval import UNFORCED, Callback, _Promise
+    from .eval import UNFORCED, Callback, Caught, _DataPromise, _Promise
     from .values import Lang, sym
     a = _arg(args, "name")
     if not isinstance(a, _Promise):
         return args
     if a.value is not UNFORCED:
         return [(f, a.value if f == "name" else x) for f, x in args]
+    if isinstance(a, _DataPromise):
+        # (inside with(), whose data's names it may use)
+        v = yield Callback.catching(a)
+        if isinstance(v, Caught):
+            raise NotSupported("ls() of a name that raises an error inside with()")
+        return [(f, v if f == "name" else x) for f, x in args]
     v = yield Callback.in_environment(Lang(sym("tryCatch"), [(None, a.expr), ("error", _caught(sess))]),
                                       envs._env(a.env))
     if v is not _FAILED:
@@ -124,6 +129,7 @@ def _ls(sess, call, args):
     a = _arg(args, "sorted")
     srt = True if a is None else _flag(a, "sorted")
     env, frame = _target(sess, call, args, "ls()")
+    env = envs.names_of(frame, env)
     if not srt and frame is False:
         raise NotSupported("ls(sorted = FALSE) of a with() environment")
     # (counted first, without a copy: the result and its sort keys are reserved before either is built)
@@ -182,11 +188,7 @@ def _remove(sess, call, args, todo, bindings, frame):
             raise RError("... must contain names or character strings", call)
     for n in todo:
         if n in bindings:
-            del bindings[n]
-            if frame is not False:
-                envs.mark_removed(sess, frame, n)
-                if frame is not None:
-                    frame.missing.discard(n)
+            envs.unbind(sess, frame, bindings, n)
         else:
             sess.warn("object '%s' not found" % n, call)
 
@@ -226,11 +228,9 @@ def _exists(sess, call, args):
             frame = envs._current(sess, "exists(mode =)")
         found = envs.find(sess, frame, n, inherits, mode, "exists", probe=True)
         return RVector("logical", [found is not envs._NOT_FOUND])
-    # (every builtin is one of R's base names, so NAMES covers them)
-    env = _frame(sess)
-    binding, _ = sess._binding(n, sess.frame)
-    found = n in env or (inherits and (binding is not None or any(n in scope for scope, _ in sess.scopes) or n in sess.globals
-                                       or n in NAMES or n in DATASETS or n in sess.values))
+    found = n in _frame(sess) or inherits and (
+        any(n in scope for scope, _ in sess.scopes)
+        or envs.find(sess, sess.frame, n, True, "any", "exists", probe=True) is not envs._NOT_FOUND)
     return RVector("logical", [found])
 
 

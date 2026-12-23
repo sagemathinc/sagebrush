@@ -141,6 +141,12 @@ class _Promise:
         self.forcing = self.interrupted = False
 
 
+class _DataPromise(_Promise):
+    """An argument of a builtin called inside with()'s data, which the builtin forces there: any other promise is
+    forced without the data's names (R 4.5.3: k <- 1; delayedAssign("z", k + 1); with(list(k = 5), z) is 2)."""
+    __slots__ = ()
+
+
 class _ReturnJump(Exception):
     def __init__(self, frame, value, visible):
         self.frame = frame
@@ -324,7 +330,7 @@ class RError(Exception):
         self.call = call
         # (the R functions on the stack when it was raised, outermost first: R's "Calls:" line)
         self.frames = None
-        self.contextualized = False
+        self.contextualized = self.outside = False
         # (options(scipen) when the evaluator first saw it: R writes "Error in <call> :" before on.exit runs)
         self.scipen = None
 
@@ -569,6 +575,10 @@ class Session:
                                 if e.interrupted:
                                     self.warn("restarting interrupted promise evaluation")
                                 e.forcing = True
+                                if (self.scopes or self.data_columns is not None) and not isinstance(e, _DataPromise):
+                                    konts.append(("environment", self.frame, self.scopes, self.data_columns, UNFORCED))
+                                    self.scopes, self.data_columns = [], None
+                                    self.depth += 1
                                 konts.append(("promise", e, self.frame))
                                 self.depth += 1
                                 self.frame, expr = e.env, e.expr
@@ -815,15 +825,10 @@ class Session:
                     return self._enter(call, konts, True)
                 # (a promise is forced and its value tried, the global environment's too: delayedAssign("f",
                 # function(x) x * 2); f(3) is 6, R 4.5.3; a value that isn't a function goes on past its frame)
-                # (inside with()'s data the promise is forced in its own environment, without the data's names, which
-                # come back for the call's arguments: delayedAssign("sum", prod); with(list(x = 1:4), sum(x)) is 24,
-                # R 4.5.3, #16133)
                 konts.append(("find_function", call, _PAST_GLOBAL if owner is None else owner.parent, syntax))
-                if self.scopes or self.data_columns is not None:
-                    konts.append(("environment", self.frame, self.scopes, self.data_columns, UNFORCED))
-                    self.scopes, self.data_columns = [], None
                 return "eval", candidate, None
-            if owner is None:
+            if owner is None or candidate is None:
+                # (None from a frame: an attached object's environment, whose parents skip the global one, envs._Past)
                 break
             frame = owner.parent
             if candidate is MISSING:
@@ -832,9 +837,6 @@ class Session:
         target = self.attached_function(name)
         if isinstance(target, _Promise):
             konts.append(("find_function", call, _PAST_GLOBAL, syntax))
-            if self.scopes or self.data_columns is not None:
-                konts.append(("environment", self.frame, self.scopes, self.data_columns, UNFORCED))
-                self.scopes, self.data_columns = [], None
             return "eval", target, None
         if target is not None:
             return self._invoke(target, called, konts)
@@ -922,6 +924,12 @@ class Session:
 
     def _promise(self, arg):
         return arg if isinstance(arg, _Promise) or arg is MISSING else _Promise(arg, self.frame)
+
+    def _argument(self, arg):
+        """The promise of a builtin's argument, forced by the builtin: with()'s data is there for it."""
+        if (self.scopes or self.data_columns is not None) and not isinstance(arg, _Promise) and arg is not MISSING:
+            return _DataPromise(arg, self.frame)
+        return self._promise(arg)
 
     def _dots(self, frame):
         while frame is not None:
@@ -1110,15 +1118,27 @@ class Session:
             k[1].steps.close()
         self.depth -= 1
 
+    def _running(self, frame):
+        """Whether frame's function is still running, which a promise made in it can outlive (R 4.5.3: f <- function()
+        delayedAssign("x", nope, assign.env = globalenv()); f(); x is "Error: object 'nope' not found")."""
+        return isinstance(frame, EnvFrame) or any(k[0] in ("closure", "closure_exit") and k[1] is frame
+                                                  for konts in reversed(self.stacks) for k in reversed(konts))
+
     def _call_context(self, err, konts):
         err.contextualized = True
         err.scipen = self.options["scipen"]
         if err.message == NESTED_TOO_DEEPLY:
             return
-        if err.call is None and self.frame is not None and not self.frame.left:
+        if err.call is None and self.frame is not None and not self.frame.left and self._running(self.frame):
             err.call = self.frame.call
         frames = []
+        outside = None
         for k in konts:
+            if k[0] == "environment" and k[2]:
+                outside = k
+            elif k[0] == "promise" and outside is not None and err.call is None:
+                # (a promise forced inside with(), without its data: R names no call for a name not found there)
+                err.outside = True
             if k[0] in ("closure", "closure_exit"):
                 frame = k[1]
                 if frame.via_recall:
@@ -1153,7 +1173,7 @@ class Session:
 
     def _call_values(self, name, args, plan):
         if name in CALLBACK_DOTS:
-            args = [(tag, self._promise(value.expr) if isinstance(value, LazyArg) else value) for tag, value in args]
+            args = [(tag, self._argument(value.expr) if isinstance(value, LazyArg) else value) for tag, value in args]
         return _named(args, plan)
 
     def callback_function(self, value, call):
@@ -1171,7 +1191,7 @@ class Session:
                     target = self.evaluate(target)
                 if isinstance(target, (RClosure, RBuiltin)):
                     return target
-                if owner is None:
+                if owner is None or target is None:
                     break
                 frame = owner.parent
             target = self.attached_function(name)
@@ -1217,7 +1237,13 @@ class Session:
             # (a closure-in-R builtin's body is running, with no evaluation inside it since: its warning is its own)
             return None
         for konts in reversed(self.stacks):
+            inner = None
             for k in reversed(konts):
+                if explicit is not False and k[0] == "environment" and k[2] and inner == "promise":
+                    # (a promise forced inside with(): a warning in it is under the call one beside it would be)
+                    from .withdata import warning_call
+                    return warning_call(self, k[2])
+                inner = k[0]
                 if k[0] in ("closure", "closure_exit"):
                     # (the call as written: f(), (function() x)(), fs$f(), (h)(), mk()(); a call a builtin made
                     # for a callback has a function value, not an expression, and isn't named)
@@ -1314,11 +1340,19 @@ class Session:
                 frame = self._assignment_frame(var, superassign)
             except RError as err:
                 # (R 4.5.3: f <- function() letters[1] <<- "z"; f() is "Error in letters[1] <<- "z" :")
-                err.call = e
-                raise
+                from .callfns import locked
+                raise locked(self, err, e, var, levels[-1].fn.name)
             if superassign:
                 # (at top level the global environment's own x isn't looked at: R 4.5.3, x <- 1; x[2] <<- 3)
-                binding = None if frame is None and self.frame is None else self._binding(var, frame)[0]
+                # (nor from an attached object's environment, whose parents skip it: attach(list(k = 1)); x <- 5;
+                # local(x[1] <<- 9, pos.to.env(2)) is an error, where x <<- 9 binds the global x)
+                skipped = False
+                if frame is None:
+                    f = self.frame
+                    while f is not None and getattr(f, "past", None) is None:
+                        f = f.parent
+                    skipped = f is not None or self.frame is None
+                binding = None if skipped else self._binding(var, frame)[0]
                 if binding is None:
                     from .callfns import unbound
                     raise unbound(self, var)
@@ -1557,7 +1591,7 @@ class Session:
         if name in CALLBACK_DOTS or name in PROMISED_ARGS:
             # The callback generator forces these promises in the function's
             # order, not the syntactic order of its actual arguments.
-            return self._apply_now(f, e, _named([(tag, self._promise(value)) for tag, value in args], plan), konts)
+            return self._apply_now(f, e, _named([(tag, self._argument(value)) for tag, value in args], plan), konts)
         order = _argument_order(name, sig, plan, len(args))
         if name == "%o%" and ("X" not in plan or args[order[0]][1] is MISSING):
             return self._apply_now(f, e, [], konts)

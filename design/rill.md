@@ -221,8 +221,12 @@ The order of an environment's names, which as.list(), eapply(), names() and ls(s
 The search path: a position or an entry's name (as.environment(), pos.to.env(), pos and where) is the global
 environment, an attached object's own environment (its bindings are the map lookup reads), or a marker for a
 package's, which has a name and a parent but whose bindings are refused.  An attached object's names are listed in
-R's order up to 24 of them.  searchpaths() puts R's own packages in R.home()'s library, a fixed constant, and is
+R's order up to 24 of them.  A name an attached list repeats is kept as often as R keeps it: ls() lists each, and
+rm() uncovers the value before.  searchpaths() puts R's own packages in R.home()'s library, a fixed constant, and is
 refused with any other package attached.
+
+A promise is forced in its own environment, without the data of a with() around the lookup that forces it; only an
+argument of a builtin called inside with() sees that data (eval._DataPromise).
 
 Code evaluated in an attached object's environment finds names past it as R does, never in the global environment:
 where Rill's lookup, along the whole search path, may find a name R's wouldn't, it is refused, and once the object is

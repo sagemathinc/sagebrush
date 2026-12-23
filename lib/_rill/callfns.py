@@ -224,3 +224,21 @@ def unbound(sess, var):
         err.call = outer.call
     err.contextualized = err.call is None
     return err
+
+
+# (typeof(), R 4.5.3, of the builtins that aren't what Session._r_closure() says)
+_TYPES = dict.fromkeys("log rep round signif Exec Tailcall quote".split(), "special") | {"interactive": "builtin"} | \
+    dict.fromkeys("bzfile fifo gzcon gzfile pipe stop unz url xzfile zstdfile".split(), "closure")
+
+
+def locked(sess, err, call, var, getter):
+    """The error of x[i] <<- v for a locked x: err, unless x is a function, whose replacement fails first."""
+    err.call = call
+    if var not in sess.builtins:
+        return err
+    if getter == "names":
+        return RError("names() applied to a non-vector", call)
+    if getter not in ("[", "[[", "$") or not (var[0].isalpha() or var[0] == "."):
+        return NotSupported("%s<- of a function" % getter)
+    kind = _TYPES.get(var) or ("closure" if sess._r_closure(var) else "builtin")
+    return RError("object of type '%s' is not subsettable" % kind, call)

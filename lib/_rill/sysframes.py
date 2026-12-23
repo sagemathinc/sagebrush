@@ -200,7 +200,7 @@ def _function_named(sess, name, frame, call):
             value = yield value
         if isinstance(value, (RClosure, RBuiltin)):
             return value
-        if owner is None:
+        if owner is None or value is None:
             break
         frame = owner.parent
     value = sess.attached_function(name)

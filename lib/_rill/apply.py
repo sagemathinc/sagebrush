@@ -220,7 +220,7 @@ def _target(sess, value, call, expr=MISSING, callback=None):
                 target = yield target
             if isinstance(target, (RClosure, RBuiltin)):
                 return target
-            if owner is None:
+            if owner is None or target is None:
                 break
             frame = owner.parent
         target = sess.attached_function(name)
@@ -389,7 +389,7 @@ def _na_tag_target(sess, target, frame, what):
             if isinstance(bound, (RClosure, RBuiltin)):
                 resolved = bound
                 break
-            if owner is None:
+            if owner is None or bound is None:
                 break
             frame = owner.parent
         attached = None if resolved else sess.attached_function(name)
