@@ -915,6 +915,46 @@
    "reason": "m[k] <- v with k a matrix of coordinates (a column per dimension): R 4.5.3 writes those cells (not fitted); refused, not written elsewhere (B)",
    "sha256": "b215c53cdf4280bda2e1c7292dfbb147f17c44f23aea843f552dd801d46428f3"
   },
+  "rill-tests/str/test_802.R#regex-deep-braces": {
+   "class": "not-implemented",
+   "reason": "{} inside repeats of repeats in the default dialect, where R's answers are its engine's own; refused (A3: strings)",
+   "sha256": "6ace032b6acb3a6411b867b9d101f597ab72a2ee5cfe69adfd58503c1daf98fb"
+  },
+  "rill-tests/str/test_802.R#regex-lazy-group": {
+   "class": "not-implemented",
+   "reason": "a lazy repeat in a group in the default dialect, where R's answers are its engine's own; refused (A3: strings)",
+   "sha256": "8ce31532c79130f09ac26833d17006f7e3cb3bcb387707150b6f451784abd69a"
+  },
+  "rill-tests/str/test_802.R#regex-odd-empty": {
+   "class": "not-implemented",
+   "reason": "a choice between assertions in the default dialect, where R's answers are its engine's own; refused (A3: strings)",
+   "sha256": "85205e54263e0acab579468aed32091616202af08e690c09da3307b44e839d3b"
+  },
+  "rill-tests/str/test_802.R#regex-skips-first": {
+   "class": "not-implemented",
+   "reason": "R's default dialect passes over the match that starts first for one inside it that ends later; refused where that can happen (A3: strings)",
+   "sha256": "2cfd4305aba8d219720c888a3d884684586bf7250b9b7924e40201576728668b"
+  },
+  "rill-tests/str/test_802.R#regex-skips-first-gsub": {
+   "class": "not-implemented",
+   "reason": "R's default dialect passes over the match that starts first for one inside it that ends later; refused where that can happen (A3: strings)",
+   "sha256": "ad1a8902db30c37d32962400623077ca80666b35d71b61db40ea92875cafa597"
+  },
+  "rill-tests/str/test_802.R#regex-skips-first-ignore-case": {
+   "class": "not-implemented",
+   "reason": "R's default dialect passes over the match that starts first for one inside it that ends later; refused where that can happen (A3: strings)",
+   "sha256": "2cfd4305aba8d219720c888a3d884684586bf7250b9b7924e40201576728668b"
+  },
+  "rill-tests/str/test_802.R#regex-skips-first-middle": {
+   "class": "not-implemented",
+   "reason": "R's default dialect passes over the match that starts first for one inside it that ends later; refused where that can happen (A3: strings)",
+   "sha256": "2cfd4305aba8d219720c888a3d884684586bf7250b9b7924e40201576728668b"
+  },
+  "rill-tests/str/test_802.R#regex-skips-first-strsplit": {
+   "class": "not-implemented",
+   "reason": "R's default dialect passes over the match that starts first for one inside it that ends later; refused where that can happen (A3: strings)",
+   "sha256": "2e5e38e24ed6dd891e725826403cc04741293cb7d3373402a42cdee8795194fa"
+  },
   "rill-tests/vec/test_12.R#range-frame-recursive-null": {
    "class": "not-implemented",
    "reason": "range() of a data frame with recursive = is refused; R 4.5.3's error is Summary.data.frame's, whose frames Rill doesn't write yet (A2-5)",
@@ -1180,6 +1220,26 @@
    "reason": "R's error header names a call in its own code; Rill gives the message alone (clean room, B)",
    "sha256": "3284fd7da09e558d08ec4061b0fb0e9fe83aeadf4cc13807e739abf21e314b34"
   },
+  "rill-tests/files/test_4.R#cat-file-argument-fails": {
+   "class": "file-safety",
+   "reason": "cat() to a file whose arguments fail: R has emptied the file already, Rill keeps it (design section 14)",
+   "sha256": "6092cfd1075421a428b17b14941eb557e60d9951dd29cdd4d01f4c99b32af820"
+  },
+  "rill-tests/files/test_4.R#cat-file-reads-itself": {
+   "class": "file-safety",
+   "reason": "cat() to a file its own arguments read: R empties it first and loses it, Rill reads it whole (design section 14)",
+   "sha256": "33ebaa418465ae58dc0ce2e778762f62d2eb278569b98c621c5c823c2ee610aa"
+  },
+  "rill-tests/files/test_4.R#write-read-before-close": {
+   "class": "file-safety",
+   "reason": "a connection's output is in the file at once; R holds it until close() (design section 14, RILL-SEC-1)",
+   "sha256": "327a3eaab3e3be5c15b245fff1e0b50f5c26c9aea3bfea8a0b7149521506b867"
+  },
+  "rill-tests/files/test_4.R#write-interleaved-appends": {
+   "class": "file-safety",
+   "reason": "two append connections: written in call order; R writes each one's buffer at close() (design section 14, RILL-SEC-1)",
+   "sha256": "965b9cc73139b281e0dec1de8827e5bd0254994c47859fa810b825c8ec54faf0"
+  },
   "rill-tests/mat/test_21.R#eigen-called-by-builtin": {
    "class": "not-implemented",
    "reason": "match.fun() (A3: apply family): a handler no longer catches the error for a function Rill lacks; the lines after it are in conditions/test_3.R",
@@ -1219,26 +1279,6 @@
    "class": "not-implemented",
    "reason": "deparse() of a `function` call whose formals aren't a pairlist: an error in R, refused in words here (A3: language objects)",
    "sha256": "120761eabeb392bae4f6b721a5e52dd4cdae318f6bc01efa999150b174307864"
-  },
-  "rill-tests/files/test_4.R#cat-file-argument-fails": {
-   "class": "file-safety",
-   "reason": "cat() to a file whose arguments fail: R has emptied the file already, Rill keeps it (design section 14)",
-   "sha256": "6092cfd1075421a428b17b14941eb557e60d9951dd29cdd4d01f4c99b32af820"
-  },
-  "rill-tests/files/test_4.R#cat-file-reads-itself": {
-   "class": "file-safety",
-   "reason": "cat() to a file its own arguments read: R empties it first and loses it, Rill reads it whole (design section 14)",
-   "sha256": "33ebaa418465ae58dc0ce2e778762f62d2eb278569b98c621c5c823c2ee610aa"
-  },
-  "rill-tests/files/test_4.R#write-read-before-close": {
-   "class": "file-safety",
-   "reason": "a connection's output is in the file at once; R holds it until close() (design section 14, RILL-SEC-1)",
-   "sha256": "327a3eaab3e3be5c15b245fff1e0b50f5c26c9aea3bfea8a0b7149521506b867"
-  },
-  "rill-tests/files/test_4.R#write-interleaved-appends": {
-   "class": "file-safety",
-   "reason": "two append connections: written in call order; R writes each one's buffer at close() (design section 14, RILL-SEC-1)",
-   "sha256": "965b9cc73139b281e0dec1de8827e5bd0254994c47859fa810b825c8ec54faf0"
   }
  },
  "format": 1

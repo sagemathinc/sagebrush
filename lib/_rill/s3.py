@@ -196,7 +196,8 @@ def _users(sess, generic, v):
             if passed is not None:
                 raise NotSupported("%s() of a %s that is also a %s" % (generic, passed, c))
             return found + (classes[i:],)
-        if passed is None and _rs_class(c):
+        if passed is None and (_rs_class(c) or generic == "print" and c == "rle"):
+            # (R's own method for c comes before those of the classes after it; rle()'s value has one for print alone)
             passed = c
     # (then the user's own default, R 4.5.3: c.default <- function(...) "D"; an operator's and a group's have none)
     f = None if generic in GROUP or passed is not None else find_method(sess, generic + ".default", sess.frame)
@@ -555,12 +556,17 @@ def checked(sess, f, name, args, e):
     checked to treat as Rill does (attrs.USER_OK).  Else the arguments, with those the builtin ignores taken off
     (attrs.stripped_args: x[i] and c(x) see only names, dim and dimnames)."""
     from .attrs import USER_OK, stripped_args
+    from .noquote import apply, is_noquote
     if name in ("<-", "=", "<<-") and not isinstance(f, RBuiltin):
         name = _builtin_name(sess, f) or name
     if type(e) is not _DefaultCall:
         method = builtin_method(sess, name, e, args)
         if method is not None:
             return Callback(once(method), preserve_visibility=True)
+    if any(is_noquote(v) for _, v in args):
+        done = apply(sess, f, name, args, e)
+        if done is not None:
+            return done
     if name not in USER_OK and not _condition_only(sess, args):
         raise NotSupported("%s() of a value with attributes or a class of its own" % name)
     return stripped_args(name, args)

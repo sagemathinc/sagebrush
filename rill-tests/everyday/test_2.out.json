@@ -1,0 +1,997 @@
+{
+ "cases": [
+  {
+   "id": "cross-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'x' must be a vector of an atomic type \n"
+  },
+  {
+   "id": "cross-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'x' must be a vector of an atomic type \n"
+  },
+  {
+   "id": "cross-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'x' must be a vector of an atomic type \n"
+  },
+  {
+   "id": "cross-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'x' must be a vector of an atomic type \n"
+  },
+  {
+   "id": "cross-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'x' must be a vector of an atomic type \n"
+  },
+  {
+   "id": "cross-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'x' must be a vector of an atomic type \n"
+  },
+  {
+   "id": "cross-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'x' must be a vector of an atomic type \n"
+  },
+  {
+   "id": "cross-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'x' must be a vector of an atomic type \n"
+  },
+  {
+   "id": "cross-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'x' must be a vector of an atomic type \n"
+  },
+  {
+   "id": "cross-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'x' must be a vector of an atomic type \n"
+  },
+  {
+   "id": "cross-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'x' must be a vector of an atomic type \n"
+  },
+  {
+   "id": "cross-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'x' must be a vector of an atomic type \n"
+  },
+  {
+   "id": "cross-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 14  2\n"
+  },
+  {
+   "id": "cross-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n"
+  },
+  {
+   "id": "cross-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\" \"y\"\n"
+  },
+  {
+   "id": "cross-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time differences in days\n[1] 4 2\n"
+  },
+  {
+   "id": "cross-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2024-01-01\" \"2024-03-01\"\n"
+  },
+  {
+   "id": "cross-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] a.x b.x a.y\nLevels: a.x b.x a.y b.y\n"
+  },
+  {
+   "id": "cross-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "cross-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 3\n"
+  },
+  {
+   "id": "cross-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"y\"\n"
+  },
+  {
+   "id": "cross-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time difference of 2 days\n"
+  },
+  {
+   "id": "cross-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2024-03-01\"\n"
+  },
+  {
+   "id": "cross-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] b.x a.y\nLevels: a.x b.x a.y b.y\n"
+  },
+  {
+   "id": "cross-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "cross-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 3\n"
+  },
+  {
+   "id": "cross-27",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\" \"y\"\n"
+  },
+  {
+   "id": "cross-28",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time difference of 2 days\n"
+  },
+  {
+   "id": "cross-29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2024-01-01\" \"2024-03-01\"\n"
+  },
+  {
+   "id": "cross-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] b.x a.y\nLevels: a.x b.x a.y b.y\n"
+  },
+  {
+   "id": "cross-31",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  TRUE FALSE FALSE\n"
+  },
+  {
+   "id": "cross-32",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  TRUE FALSE FALSE\n"
+  },
+  {
+   "id": "cross-33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  TRUE FALSE  TRUE\n"
+  },
+  {
+   "id": "cross-34",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  TRUE FALSE FALSE\n"
+  },
+  {
+   "id": "cross-35",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  TRUE  TRUE FALSE\n"
+  },
+  {
+   "id": "cross-36",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  TRUE FALSE FALSE\n"
+  },
+  {
+   "id": "cross-37",
+   "status": 0,
+   "stderr": "",
+   "stdout": " a  b  c \n14  2  2 \n"
+  },
+  {
+   "id": "cross-38",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 2 3 \n1 2 3 \n"
+  },
+  {
+   "id": "cross-39",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 2 3 \nx y x \n"
+  },
+  {
+   "id": "cross-40",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,]   14   14    2\n[2,]    2    2    2\n"
+  },
+  {
+   "id": "cross-41",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,]    1    1    2\n[2,]    2    3    3\n"
+  },
+  {
+   "id": "cross-42",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,] \"x\"  \"x\"  \"y\" \n[2,] \"y\"  \"x\"  \"x\" \n"
+  },
+  {
+   "id": "cross-43",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1]  [,2]  [,3]\n[1,] 19723 19723 19723\n[2,] 19723 19783 19783\n"
+  },
+  {
+   "id": "cross-44",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,] p    p    <NA>\n[2,] <NA> p    p   \nLevels: p <NA>\n"
+  },
+  {
+   "id": "cross-45",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,] a.x  a.x  b.x \n[2,] b.x  a.y  a.y \nLevels: a.x b.x a.y b.y\n"
+  },
+  {
+   "id": "cross-46",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"X14\" \"X2\"  \"X2\" \n"
+  },
+  {
+   "id": "cross-47",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"X1\" \"X2\" \"X3\"\n"
+  },
+  {
+   "id": "cross-48",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\" \"y\" \"x\"\n"
+  },
+  {
+   "id": "cross-49",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"X2024.01.01\" \"X2024.01.01\" \"X2024.03.01\"\n"
+  },
+  {
+   "id": "cross-50",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"p\"   \"NA.\" \"p\"  \n"
+  },
+  {
+   "id": "cross-51",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a.x\" \"b.x\" \"a.y\"\n"
+  },
+  {
+   "id": "cross-52",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2024-01-01/k\" \"2024-01-01/k\" \"2024-03-01/k\"\n"
+  },
+  {
+   "id": "cross-53",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a.x/k\" \"b.x/k\" \"a.y/k\"\n"
+  },
+  {
+   "id": "cross-54",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a matrix-like object is required as argument to 'row' \n"
+  },
+  {
+   "id": "cross-55",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a matrix-like object is required as argument to 'row' \n"
+  },
+  {
+   "id": "cross-56",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a matrix-like object is required as argument to 'row' \n"
+  },
+  {
+   "id": "cross-57",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a matrix-like object is required as argument to 'row' \n"
+  },
+  {
+   "id": "cross-58",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a matrix-like object is required as argument to 'row' \n"
+  },
+  {
+   "id": "cross-59",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a matrix-like object is required as argument to 'row' \n"
+  },
+  {
+   "id": "cross-60",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a matrix-like object is required as argument to 'row' \n"
+  },
+  {
+   "id": "cross-61",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a matrix-like object is required as argument to 'row' \n"
+  },
+  {
+   "id": "cross-62",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a matrix-like object is required as argument to 'row' \n"
+  },
+  {
+   "id": "cross-63",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1]\n[1,] FALSE\n[2,] FALSE\n[3,] FALSE\n"
+  },
+  {
+   "id": "cross-64",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1]\n[1,] FALSE\n[2,] FALSE\n[3,] FALSE\n"
+  },
+  {
+   "id": "cross-65",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1]\n[1,] FALSE\n[2,] FALSE\n[3,] FALSE\n"
+  },
+  {
+   "id": "cross-66",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1]\n[1,] FALSE\n[2,] FALSE\n[3,] FALSE\n"
+  },
+  {
+   "id": "cross-67",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1]\n[1,] FALSE\n[2,] FALSE\n[3,] FALSE\n"
+  },
+  {
+   "id": "cross-68",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1]\n[1,] FALSE\n[2,] FALSE\n[3,] FALSE\n"
+  },
+  {
+   "id": "cross-69",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1]\n[1,] FALSE\n[2,] FALSE\n"
+  },
+  {
+   "id": "cross-70",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1]\n[1,] FALSE\n[2,] FALSE\n[3,] FALSE\n"
+  },
+  {
+   "id": "cross-71",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1]\n[1,] FALSE\n[2,] FALSE\n[3,] FALSE\n"
+  },
+  {
+   "id": "cross-72",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1]\n[1,] FALSE\n[2,] FALSE\n[3,] FALSE\n"
+  },
+  {
+   "id": "cross-73",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA  2  2\n"
+  },
+  {
+   "id": "cross-74",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n"
+  },
+  {
+   "id": "cross-75",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA NA NA\n"
+  },
+  {
+   "id": "cross-76",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4 2 2\n"
+  },
+  {
+   "id": "cross-77",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA NA NA\n"
+  },
+  {
+   "id": "cross-78",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n"
+  },
+  {
+   "id": "cross-79",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n a  b \n14  2 \n\n[[2]]\n a  c \n14  2 \n\n[[3]]\nb c \n2 2 \n\n"
+  },
+  {
+   "id": "cross-80",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n1 2 \n1 2 \n\n[[2]]\n1 3 \n1 3 \n\n[[3]]\n2 3 \n2 3 \n\n"
+  },
+  {
+   "id": "cross-81",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n  1   2 \n\"x\" \"y\" \n\n[[2]]\n  1   3 \n\"x\" \"x\" \n\n[[3]]\n  2   3 \n\"y\" \"x\" \n\n"
+  },
+  {
+   "id": "cross-82",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[[1]]$`1`\n[1] 1 3\n\n[[1]]$`2`\n[1] 2 4\n\n\n[[2]]\n[[2]]$`1`\n[1] 1 3\n\n[[2]]$`3`\n[1] 5 6\n\n\n[[3]]\n[[3]]$`2`\n[1] 2 4\n\n[[3]]$`3`\n[1] 5 6\n\n\n"
+  },
+  {
+   "id": "cross-83",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] \"2024-01-01\" \"2024-01-01\"\n\n[[2]]\n[1] \"2024-01-01\" \"2024-03-01\"\n\n[[3]]\n[1] \"2024-01-01\" \"2024-03-01\"\n\n"
+  },
+  {
+   "id": "cross-84",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[[1]]$b\n[1] \"u\"\n\n[[1]]$z\n[1] 1 2\n\n\n"
+  },
+  {
+   "id": "cross-85",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[[1]][[1]]\n[1] 1\n\n[[1]][[2]]\n[1] 0\n\n\n[[2]]\n[[2]][[1]]\n[1] 1\n\n[[2]][[2]]\n[1] 1\n\n\n[[3]]\n[[3]][[1]]\n[1] 0\n\n[[3]][[2]]\n[1] 1\n\n\n"
+  },
+  {
+   "id": "cross-86",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$z\n[1] 1 2\n\n"
+  },
+  {
+   "id": "cross-87",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$b\n a  b  c \n14  2  2 \n\n$z\n[1] 1 2\n\n"
+  },
+  {
+   "id": "cross-88",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$b\n[1] \"u\"\n\n$z\n[1] 1 2\n\n$q\nTime differences in days\n[1] 4 2 2\n\n"
+  },
+  {
+   "id": "cross-89",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$b\n[1] \"u\"\n\n$z\n$z[[1]]\n[1] 1\n\n\n"
+  },
+  {
+   "id": "cross-90",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$b\n[1] \"2024-01-01\" \"2024-01-01\" \"2024-03-01\"\n\n$z\n[1] 1 2\n\n"
+  },
+  {
+   "id": "cross-91",
+   "status": 0,
+   "stderr": "",
+   "stdout": "           a   b\n1 2024-01-01 1.5\n2 2024-01-01 2.0\n3 2024-03-01 2.0\n"
+  },
+  {
+   "id": "cross-92",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 1 1\n2 2 1\n3 3 1\n"
+  },
+  {
+   "id": "cross-93",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a   b z\n1 1 1.5 1\n2 2 2.0 2\n3 3 2.0 3\n"
+  },
+  {
+   "id": "cross-94",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a   b\n1 1 1.5\n2 2 2.0\n3 3 2.0\n"
+  },
+  {
+   "id": "cross-95",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  b\n1 1\n2 2\n3 3\n"
+  },
+  {
+   "id": "cross-96",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    a   b\n1 a.x 1.5\n2 b.x 2.0\n3 a.y 2.0\n"
+  },
+  {
+   "id": "cross-97",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       a   b\n1 4 days 1.5\n2 2 days 2.0\n3 2 days 2.0\n"
+  },
+  {
+   "id": "cross-98",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a   b x y\n1 1 1.5   0\n2 2 2.0   0\n3 3 2.0   0\n"
+  },
+  {
+   "id": "cross-99",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$`1`\n[1] 0\n\n$`2`\n[1] 2 4\n\n$`3`\n[1] 5 6\n\n"
+  },
+  {
+   "id": "cross-100",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 2\n $ b: chr \"u\"\n $ z: int [1:2] 1 2\n"
+  },
+  {
+   "id": "cross-101",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 9 3 4 5 6\n"
+  },
+  {
+   "id": "cross-102",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 4\n"
+  },
+  {
+   "id": "cross-103",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n"
+  },
+  {
+   "id": "cross-104",
+   "status": 0,
+   "stderr": "",
+   "stdout": " a \n14 \n"
+  },
+  {
+   "id": "cross-105",
+   "status": 0,
+   "stderr": "",
+   "stdout": "b c \n2 2 \n"
+  },
+  {
+   "id": "cross-106",
+   "status": 0,
+   "stderr": "",
+   "stdout": " a  c \n14  2 \n"
+  },
+  {
+   "id": "cross-107",
+   "status": 0,
+   "stderr": "",
+   "stdout": "<NA> \n  NA \n"
+  },
+  {
+   "id": "cross-108",
+   "status": 0,
+   "stderr": "",
+   "stdout": "named numeric(0)\n"
+  },
+  {
+   "id": "cross-109",
+   "status": 0,
+   "stderr": "",
+   "stdout": "b c \n2 3 \n"
+  },
+  {
+   "id": "cross-110",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA  2  2\n"
+  },
+  {
+   "id": "cross-111",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 4\n"
+  },
+  {
+   "id": "cross-112",
+   "status": 0,
+   "stderr": "",
+   "stdout": "c b \n2 2 \n"
+  },
+  {
+   "id": "cross-113",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     1 2 3\n[1,] 1 1 1\n[2,] 1 1 1\n"
+  },
+  {
+   "id": "cross-114",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 2 \n1 3 \n"
+  },
+  {
+   "id": "cross-115",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3 4 5 6\n"
+  },
+  {
+   "id": "cross-116",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 2 \n2 1 \n"
+  },
+  {
+   "id": "cross-117",
+   "status": 0,
+   "stderr": "",
+   "stdout": " b X1 \n 2  2 \n"
+  },
+  {
+   "id": "cross-118",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1]  [,2] [,3]\n[1,] FALSE  TRUE TRUE\n[2,] FALSE FALSE TRUE\n"
+  },
+  {
+   "id": "cross-119",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.5 3.0\n"
+  },
+  {
+   "id": "cross-120",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "cross-121",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"p\"\n"
+  },
+  {
+   "id": "cross-122",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a.x\" \"b.x\" \"a.y\" \"b.y\" \"z\"  \n"
+  },
+  {
+   "id": "cross-123",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE FALSE FALSE\n"
+  },
+  {
+   "id": "cross-124",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE TRUE TRUE\n"
+  },
+  {
+   "id": "cross-125",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,] \"a\"  \"a\"  \"b\" \n[2,] \"b\"  \"c\"  \"c\" \n"
+  },
+  {
+   "id": "cross-126",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" \"b\" \"c\"\n"
+  },
+  {
+   "id": "cross-127",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] \"a\" \"b\"\n\n[[2]]\n[1] \"a\" \"c\"\n\n[[3]]\n[1] \"b\" \"c\"\n\n"
+  },
+  {
+   "id": "cross-128",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\nk\na b \n1 2 \n\n[[2]]\nk\na c \n1 3 \n\n[[3]]\nk\nb c \n2 3 \n\n"
+  },
+  {
+   "id": "cross-129",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\na \n1 \n\n[[2]]\nb \n2 \n\n[[3]]\nc \n3 \n\n"
+  },
+  {
+   "id": "cross-130",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\nnamed integer(0)\n\n"
+  },
+  {
+   "id": "cross-131",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\nk\na b c \n1 2 3 \n\n"
+  },
+  {
+   "id": "cross-132",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,]    1    1    2\n[2,]    2    3    3\n"
+  },
+  {
+   "id": "cross-133",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 4 5\n"
+  },
+  {
+   "id": "cross-134",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE FALSE FALSE\n"
+  },
+  {
+   "id": "cross-135",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\na b \n1 2 \n\n[[2]]\na c \n1 3 \n\n[[3]]\nb c \n2 3 \n\n"
+  },
+  {
+   "id": "cross-136",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1 1\n"
+  },
+  {
+   "id": "cross-137",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$names\n[1] \"a\"\n\n"
+  },
+  {
+   "id": "cross-138",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\na b \n1 2 \n\n[[2]]\na c \n1 3 \n\n[[3]]\nb c \n2 3 \n\n"
+  },
+  {
+   "id": "cross-139",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 4 5\n"
+  },
+  {
+   "id": "cross-140",
+   "status": 0,
+   "stderr": "",
+   "stdout": "          [,1] [,2] [,3]\n[1,] 0.3333333 0.25  0.4\n[2,] 0.6666667 0.75  0.6\n"
+  },
+  {
+   "id": "cross-141",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\nk\nb a \n2 1 \n\n[[2]]\nk\nc a \n3 1 \n\n[[3]]\nk\nc b \n3 2 \n\n"
+  },
+  {
+   "id": "cross-142",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1\n\n[[2]]\n[1] 2\n\n[[3]]\n[1] 3\n\n[[4]]\n[1] 4\n\n[[5]]\n[1] 5\n\n"
+  },
+  {
+   "id": "cross-143",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,]    1    1    2\n[2,]    2    3    3\n"
+  },
+  {
+   "id": "cross-144",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1 2\n\n[[2]]\n[1] 1 3\n\n[[3]]\n[1] 2 3\n\n"
+  },
+  {
+   "id": "cross-145",
+   "status": 0,
+   "stderr": "",
+   "stdout": "k\na c \n2 4 \n"
+  },
+  {
+   "id": "cross-146",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"c\" \"d\" \"d\" \"d\"\n"
+  },
+  {
+   "id": "cross-147",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a-b\" \"a-c\" \"a-d\" \"b-c\" \"b-d\" \"c-d\"\n"
+  },
+  {
+   "id": "cross-148",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3] [,4] [,5] [,6]\n[1,]    2    2    2    4    4    6\n[2,]    4    6    8    6    8    8\n"
+  },
+  {
+   "id": "cross-149",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 6\n"
+  },
+  {
+   "id": "cross-150",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 3 4 3 4 4\n"
+  },
+  {
+   "id": "cross-151",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3] [,4] [,5] [,6]\n[1,]    1    1    1    2    2    3\n[2,]    2    3    4    3    4    4\n"
+  },
+  {
+   "id": "cross-152",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\nz\n  a   b \n1.5  NA \n\n[[2]]\nz\n  a   c \n1.5 3.0 \n\n[[3]]\nz\n b  c \nNA  3 \n\n"
+  },
+  {
+   "id": "cross-153",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.5 4.5 3.0\n"
+  },
+  {
+   "id": "cross-154",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n  a \n1.5 \n\n[[2]]\n b \nNA \n\n[[3]]\nc \n3 \n\n"
+  },
+  {
+   "id": "cross-155",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] \"a\"\n\n[[2]]\n[1] \"b\"\n\n[[3]]\n[1] \"c\"\n\n"
+  },
+  {
+   "id": "cross-156",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\ncharacter(0)\n\n"
+  },
+  {
+   "id": "cross-157",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"ab\" \"ac\" \"bc\"\n"
+  },
+  {
+   "id": "cross-158",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 2 2\n"
+  },
+  {
+   "id": "cross-159",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 3 2\n"
+  },
+  {
+   "id": "cross-160",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[[1]]$`1`\n[1] 1 2\n\n\n[[2]]\n[[2]]$`2`\n[1] 3\n\n\n[[3]]\n[[3]]$`3`\n[1] 4\n\n\n"
+  },
+  {
+   "id": "cross-161",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE  TRUE  TRUE  TRUE  TRUE  TRUE\n"
+  },
+  {
+   "id": "cross-162",
+   "status": 0,
+   "stderr": "",
+   "stdout": "k\n    a     b \nFALSE FALSE \n"
+  },
+  {
+   "id": "cross-163",
+   "status": 0,
+   "stderr": "",
+   "stdout": "k\n  a   b \n0.5 1.0 \n"
+  },
+  {
+   "id": "cross-164",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n"
+  },
+  {
+   "id": "cross-165",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3 4 5 6 7\n"
+  }
+ ],
+ "file": "rill-tests/everyday/test_2.R",
+ "format": "rill-out",
+ "v": 1
+}

@@ -101,6 +101,7 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
     if (/^_rill\/data\//.test(path)) return "rill-data";
     if (path === "_rill/graphics.py") return "rill-graphics";
     if (/^_rill\/(gl|vecops)\.py$/.test(path)) return "rill-vectors"; // sort, order, which, range, cumsum, %in%, any, all, gl
+    if (/^_rill\/(textfns|regex|rxsame)\.py$/.test(path)) return "rill-text"; // grepl, sub, gsub, strsplit, strtoi, ...: regular expressions
     if (/^_rill\/(rare|seqs)\.py$/.test(path)) return "rill-seqs"; // seq, rep in full; the rare forms of stop, [[ and complex
     if (path === "_rill/group.py") return "rill-group"; // split, tapply, by, ave, rowsum, interaction
     if (/^_rill\/(alleq|dfassign|dfbind|dfops|merge)\.py$/.test(path)) return "rill-df"; // what works on data frames: cbind, rbind, merge, stack, [<-, all.equal
@@ -109,6 +110,7 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
     if (/^_rill\/(listops|framecol|listassign)\.py$/.test(path)) return "rill-lists"; // lists as operands and as columns
     if (/^_rill\/(evalenv|language)\.py$/.test(path)) return "rill-language"; // calls, symbols and expressions as values, eval()
     if (/^_rill\/(conditions|deparse|errors|jumps|messages|tries|warnings)\.py$/.test(path)) return "rill-conditions"; // an error or a warning, its handlers, its call's text
+    if (/^_rill\/(combn|everyday|noquote|onneed|runs|setops|tri)\.py$/.test(path)) return "rill-everyday"; // union, noquote and other everyday functions
     return "rill-more";
   }
   // (Sprig's files no start uses, the same way: plotting is its own group, anything else sprig-more, never mod-sprig;

@@ -32,7 +32,7 @@ USER_OK = frozenset((
     "structure", "attr", "attr<-", "attributes", "attributes<-", "class", "class<-", "oldClass", "oldClass<-",
     "unclass", "inherits", "is.object", "print", "length", "typeof", "is.null", "is.list", "is.numeric",
     "is.character", "is.logical", "is.integer", "is.double", "invisible", "list", "names", "is.function",
-    "$", "[[", "[", "c", "identity"))
+    "$", "[[", "[", "c", "with", "identity"))
 # the builtins whose default method sees only some of a value's attributes, each with those it sees (R 4.5.3: x[2:3]
 # and x[[2]] keep names, dim and dimnames, c(x, 4) only names; every other attribute and the class are dropped),
 # given the value without the rest
@@ -111,6 +111,8 @@ def _set_class(sess, call, x, value):
         return _rebuild(x, attrs)
     if any(c is None or _rs_class(c) for c in value.data):
         raise NotSupported("setting the class %s this way" % ", ".join('"%s"' % c for c in value.data if c is not None))
+    if "noquote" in value.data and (len(value.data) > 1 or isinstance(x, RList) or value.attrs):
+        raise NotSupported('the class "noquote" with another one, named or on a list')
     if any(_rs_class(c) for c in _classes(x)):
         raise NotSupported("changing the class of a %s" % _classes(x)[0])
     attrs = dict(x.attrs) if x.attrs else {}

@@ -658,6 +658,10 @@
    "decision": "internal",
    "why": "pattern matching on R strings only (as.numeric's number syntax)"
   },
+  "import:unicodedata": {
+   "decision": "internal",
+   "why": "character categories: a table lookup, no host effect"
+  },
   "import:sys": {
    "decision": "internal",
    "why": "the output streams only (host:sys.*)"
@@ -2106,6 +2110,66 @@
    "decision": "refused",
    "why": "unsupported connection, refused before arguments run"
   },
+  "builtin:noquote": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:row": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:col": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:upper.tri": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:lower.tri": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:combn": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:make.names": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:file.path": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:modifyList": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:rle": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:inverse.rle": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:union": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:setdiff": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:intersect": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:is.element": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:lengths": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
@@ -2160,19 +2224,19 @@
   },
   "builtin:grepl": {
    "decision": "internal",
-   "why": "searches strings for plain text in the session, never through a regular-expression engine (lib/_rill/textfns.py): no host effect"
+   "why": "searches strings in the session, as plain text or by a regular expression that lib/_rill/regex.py parsed and whose work it bounds: no host effect"
   },
   "builtin:grep": {
    "decision": "internal",
-   "why": "searches strings for plain text in the session, never through a regular-expression engine (lib/_rill/textfns.py): no host effect"
+   "why": "searches strings in the session, as plain text or by a regular expression that lib/_rill/regex.py parsed and whose work it bounds: no host effect"
   },
   "builtin:sub": {
    "decision": "internal",
-   "why": "searches strings for plain text in the session, never through a regular-expression engine (lib/_rill/textfns.py): no host effect"
+   "why": "searches strings in the session, as plain text or by a regular expression that lib/_rill/regex.py parsed and whose work it bounds: no host effect"
   },
   "builtin:gsub": {
    "decision": "internal",
-   "why": "searches strings for plain text in the session, never through a regular-expression engine (lib/_rill/textfns.py): no host effect"
+   "why": "searches strings in the session, as plain text or by a regular expression that lib/_rill/regex.py parsed and whose work it bounds: no host effect"
   },
   "builtin:regexpr": {
    "decision": "internal",
@@ -2188,23 +2252,23 @@
   },
   "builtin:strsplit": {
    "decision": "internal",
-   "why": "searches strings for plain text in the session, never through a regular-expression engine (lib/_rill/textfns.py): no host effect"
+   "why": "searches strings in the session, as plain text or by a regular expression that lib/_rill/regex.py parsed and whose work it bounds: no host effect"
   },
   "preflight:grepl": {
    "decision": "refused",
-   "why": "regular expressions, ignore.case = TRUE and useBytes = TRUE, refused before any argument runs when the call shows them as constants"
+   "why": "regular expressions not proved bounded and unambiguous (lib/_rill/regex.py), and useBytes = TRUE, refused before any argument runs when the call shows them as constants"
   },
   "preflight:grep": {
    "decision": "refused",
-   "why": "regular expressions, ignore.case = TRUE and useBytes = TRUE, refused before any argument runs when the call shows them as constants"
+   "why": "regular expressions not proved bounded and unambiguous (lib/_rill/regex.py), and useBytes = TRUE, refused before any argument runs when the call shows them as constants"
   },
   "preflight:sub": {
    "decision": "refused",
-   "why": "regular expressions, ignore.case = TRUE and useBytes = TRUE, refused before any argument runs when the call shows them as constants"
+   "why": "regular expressions not proved bounded and unambiguous (lib/_rill/regex.py), and useBytes = TRUE, refused before any argument runs when the call shows them as constants"
   },
   "preflight:gsub": {
    "decision": "refused",
-   "why": "regular expressions, ignore.case = TRUE and useBytes = TRUE, refused before any argument runs when the call shows them as constants"
+   "why": "regular expressions not proved bounded and unambiguous (lib/_rill/regex.py), and useBytes = TRUE, refused before any argument runs when the call shows them as constants"
   },
   "preflight:regexpr": {
    "decision": "refused",
@@ -2216,11 +2280,11 @@
   },
   "preflight:strsplit": {
    "decision": "refused",
-   "why": "regular expressions, ignore.case = TRUE and useBytes = TRUE, refused before any argument runs when the call shows them as constants"
+   "why": "regular expressions not proved bounded and unambiguous (lib/_rill/regex.py), and useBytes = TRUE, refused before any argument runs when the call shows them as constants"
   },
   "gate:regular expressions": {
    "decision": "refused",
-   "why": "no regular-expression engine yet: only plain text is searched for (lib/_rill/textfns.py)"
+   "why": "a pattern runs only where its work is bounded and its match is surely R's (lib/_rill/regex.py); none in regexpr and gregexpr yet"
   },
   "host:sys.on.exit": {
    "decision": "internal",
