@@ -1369,9 +1369,8 @@ print(json.dumps(out))
 // data frames and matrices: refused in words, never another answer than R 4.5.3's
 test("data frames, cor(), cov() and var() refuse what they don't follow R in", () => {
   for (const [src, what] of [
-    ["cor(matrix(c(1, NA, 3, 4, 5, 7), 3), use = 'pairwise')", "cor\\(\\) and cov\\(\\) of a matrix with use = \"pairwise.complete.obs\""],
-    ["cor(data.frame(a = c(1, NA, 3), b = 1:3), use = 'complete.obs', method = 'kendall')", "cor\\(\\) and cov\\(\\) of a matrix with method = \"kendall\""],
-    ["cov(matrix(1:6, 3), use = 'pairwise.complete.obs')", "cor\\(\\) and cov\\(\\) of a matrix with use = \"pairwise.complete.obs\""],
+    ["cor(matrix(1:3, 3), use = 'pairwise', method = 'kendall')", "cor\\(\\) of one column with use = \"pairwise.complete.obs\" and method = \"kendall\""],
+    ["cor(matrix(1:6, 3), 1:3)", "cor\\(\\) and cov\\(\\) of a matrix and another value"],
     ["cor(1:3, data.frame(a = 1:3))", "cor\\(\\) and cov\\(\\) of a data frame and another value"],
     ["var(matrix(1:6, 3), 1:3)", "var\\(\\) of a matrix and another value"],
     ["expand.grid(x = c(a = 1, b = 2), y = 1:2)", "expand.grid\\(\\) of a vector with element names"],

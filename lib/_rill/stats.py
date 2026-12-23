@@ -651,10 +651,11 @@ def _var(vals, na_rm):
     return _of_one_vector(vals, na_rm, column_variance)
 
 
-def _correlations(columns, cor):
+def _correlations(columns, cor, own_pairs=False):
     """The covariances or correlations of p columns of n doubles (None: an infinite value makes them NaN), a p x p list
     by columns; NA for n < 2 (help, Details).  A constant column's correlations are NA, also beside an infinite value,
-    and the diagonal is 1 (R 4.5.3: stats/test_3.R, cor-matrix-clamped-and-constant; df/test_85.R, hold8-94)."""
+    and the diagonal is 1 (R 4.5.3: stats/test_3.R, cor-matrix-clamped-and-constant; df/test_85.R, hold8-94);
+    with own_pairs it is computed as the others are."""
     p, n = len(columns), len(columns[0])
     if n < 2:
         return [None] * (p * p)
@@ -671,7 +672,7 @@ def _correlations(columns, cor):
         own = [c and (packed[i][0] if packed else _centred(c, c)) for i, c in enumerate(cs)]
         for i in range(p):
             for j in range(i, p):
-                if cor and i == j:
+                if cor and i == j and not own_pairs:
                     r = 1.0
                 elif cor and (own[i] == 0 or own[j] == 0):
                     r = None
@@ -742,15 +743,105 @@ def kendall_correlation(xs, ys):
     return _correlation(sxy, sxx, syy) if sxx and syy else None
 
 
-def column_matrix(sess, call, x, cor):
+def _kendall_matrix(columns, cor):
+    """_correlations for Kendall's: the counts, or tau-b."""
+    p, n = len(columns), len(columns[0])
+    if n < 2:
+        return [None] * (p * p)
+    _in_time('method = "kendall"', _kendall_seconds(n, p * (p + 1) // 2))
+    out = [1.0] * (p * p)
+    for i in range(p):
+        for j in range(i + 1 if cor else i, p):
+            out[i + j * p] = out[j + i * p] = (kendall_correlation if cor else kendall_covariance)(columns[i], columns[j])
+    return out
+
+
+def _matrix_values(columns, method, cor):
+    """The p x p list of the columns' covariances or correlations by a method; Spearman's are Pearson's of the ranks."""
+    if method == "kendall":
+        return _kendall_matrix(columns, cor)
+    if method == "spearman":
+        # (the ranks take the columns' place one by one)
+        for j, c in enumerate(columns):
+            columns[j] = _ranks(c)
+    return _correlations(columns, cor)
+
+
+def column_matrix(sess, call, x, method, cor):
     """cor(x) or cov(x) of a numeric matrix with columns and without a missing value, the columns' names on both sides;
     one warning for all constant columns."""
     nr, nc = x.attrs["dim"].data
-    with mem.reserve(nc * nc, "double", (nr * nc, "double"), extra_bytes=nr * nc * INTEGER_BYTES):
-        out = _correlations([[float(e) for e in x.data[j * nr:(j + 1) * nr]] for j in range(nc)], cor)
+    # (a column's ranks, and the order they are read in, beside it)
+    more = [] if method == "pearson" else [(2 * nr, "double"), (nr, "integer")]
+    with mem.reserve(nc * nc, "double", (nr * nc, "double"), *more, extra_bytes=nr * nc * INTEGER_BYTES):
+        out = _matrix_values([[float(e) for e in x.data[j * nr:(j + 1) * nr]] for j in range(nc)], method, cor)
         if cor and nr > 1 and None in out:
             sess.warn("the standard deviation is zero", call)
+        return RVector("double", out, _matrix_attrs(x, nr, nc, method))
+
+
+# (the estimated seconds of a pair of columns with missing values, for its lists, reservations and products, and more for
+# each number's rank; the engine took 210 microseconds a pair of 5 numbers, 2 a number, and 1.4 more with ranks)
+PAIR_SECONDS = 200e-6
+PAIR_NUMBER_SECONDS = 2e-6
+PAIR_RANK_SECONDS = 1.5e-6
+
+
+def _pairwise_matrix(sess, call, x, method, cor):
+    """The matrix with use = "pairwise.complete.obs": each entry, the diagonal's too, from the rows where neither column
+    has a missing value (R's help page of cor, Details), NA for fewer than two.  A constant column is NA with itself as
+    well; the warning comes once for Pearson's and once for each such pair for the ranks (stats/test_24.R)."""
+    nr, nc = x.attrs["dim"].data
+    with mem.reserve(nc * nc, "double", (nr * nc, "double"), (5 * nr, "double"), (nc, "integer"),
+                     extra_bytes=(nr * nc + 2 * nr) * INTEGER_BYTES):
+        columns = [_numeric_elements(RVector(x.type, x.data[j * nr:(j + 1) * nr])) for j in range(nc)]
+        whole = [not any(map(_missing, c)) for c in columns]
+        out, constant = [None] * (nc * nc), 0
+        good = [j for j in range(nc) if whole[j]] if method != "kendall" else []
+        if good:
+            # (the columns without a missing value: the same rows for each pair of them)
+            k = len(good)
+            values = _correlations([_ranks(columns[j]) if method == "spearman" else columns[j] for j in good], cor, True)
+            for a, i in enumerate(good):
+                for b, j in enumerate(good):
+                    out[i + j * nc] = values[a + b * k]
+                    constant += a <= b and values[a + b * k] is None and nr > 1
+        left = nc * (nc + 1) // 2 - len(good) * (len(good) + 1) // 2
+        _in_time("%s()" % ("cor" if cor else "cov"), left * (PAIR_SECONDS + nr * PAIR_NUMBER_SECONDS) +
+                 (_kendall_seconds(nr, left) if method == "kendall" else
+                  left * nr * PAIR_RANK_SECONDS if method == "spearman" else 0))
+        for i in range(nc):
+            for j in range(i, nc):
+                if good and whole[i] and whole[j]:
+                    continue
+                xs, ys = columns[i], columns[j]
+                if not (whole[i] and whole[j]):
+                    rows = [(a, b) for a, b in zip(xs, ys) if not (_missing(a) or _missing(b))]
+                    xs, ys = [a for a, _ in rows], [b for _, b in rows]
+                if len(xs) > 1:
+                    v = _pair_value(xs, ys, method, cor)
+                    constant += v is None
+                    out[i + j * nc] = out[j + i * nc] = v
+        for _ in range(min(constant, 1) if method == "pearson" else constant):
+            sess.warn("the standard deviation is zero", call)
         return RVector("double", out, _both_names(x, nc))
+
+
+def _pair_value(xs, ys, method, cor):
+    """The covariance or correlation of n >= 2 pairs of doubles by a method; None when a correlation has no value."""
+    if method == "kendall":
+        return (kendall_correlation if cor else kendall_covariance)(xs, ys)
+    if method == "spearman":
+        xs, ys = _ranks(xs), _ranks(ys)
+    return (column_correlation if cor else column_covariance)(xs, ys)
+
+
+def _matrix_attrs(x, nr, nc, method):
+    """The result's attributes for nr rows of x that count: with the ranks and one row R gives no names
+    (stats/test_24.R, rank-one-row)."""
+    if nr == 1 and method != "pearson":
+        return {"dim": RVector("integer", [nc, nc])}
+    return _both_names(x, nc)
 
 
 def _both_names(x, nc):
@@ -1020,12 +1111,7 @@ def _pair(sess, call, xs, ys, missing, use, method, cor):
         return RVector("double", [None])
     if ys is None:
         return RVector("double", [column_variance(xs)])
-    if method == "kendall":
-        v = (kendall_correlation if cor else kendall_covariance)(xs, ys)
-    else:
-        if method == "spearman":
-            xs, ys = _ranks(xs), _ranks(ys)
-        v = (column_correlation if cor else column_covariance)(xs, ys)
+    v = _pair_value(xs, ys, method, cor)
     if v is None:
         sess.warn("the standard deviation is zero", call)
     return RVector("double", [v])
@@ -1133,15 +1219,21 @@ def _matrix(sess, call, x, use, method, cor):
     _need_pearson(use, method, cor, call)
     missing, complete, _ = _checked(sess, call, x, None, use, method, cor)
     nr, nc = _shape(x)
-    if use == PAIRWISE:
-        raise NotSupported('cor() and cov() of a matrix with use = "pairwise.complete.obs"')
+    if use == PAIRWISE and nr * nc:
+        if method != "pearson" and nc == 1:
+            # (R 4.5.3 gives 1 or one of two errors about its own matrix)
+            raise NotSupported('cor() of one column with use = "pairwise.complete.obs" and method = "%s"' % method)
+        return _pairwise_matrix(sess, call, x, method, cor)
     if not nr * nc or missing and not complete and use == "na.or.complete":
+        if use == PAIRWISE and nc == 1:
+            raise NotSupported('cor() of one column with use = "pairwise.complete.obs" and method = "%s"' % method)
         with mem.reserve(nc * nc, "double"):
             return RVector("double", [None] * (nc * nc), _both_names(x, nc))
-    if method != "pearson":
-        raise NotSupported('cor() and cov() of a matrix with method = "%s"' % method)
     if not missing:
-        return column_matrix(sess, call, x, cor)
+        return column_matrix(sess, call, x, method, cor)
+    if nr == 1 and use in ("everything", "all.obs"):
+        with mem.reserve(nc * nc, "double"):
+            return RVector("double", [None] * (nc * nc), _matrix_attrs(x, nr, nc, method))
     if use != "everything":
         # (casewise deletion, R's help page of cor, Details: the matrix of the rows without a missing value, of which
         # there is at least one; stats/test_22.R)
@@ -1149,7 +1241,7 @@ def _matrix(sess, call, x, use, method, cor):
             rows = [i for i in range(nr) if not _row_missing(x, i)]
             kept = RVector(x.type, [x.data[i + j * nr] for j in range(nc) for i in rows],
                            {**x.attrs, "dim": RVector("integer", [len(rows), nc])})
-            return column_matrix(sess, call, kept, cor)
+            return column_matrix(sess, call, kept, method, cor)
     # (the columns without a missing value as if they were alone; NA for each pair with another one, but a column's
     # correlation with itself is 1 when there are two rows)
     good = [j for j in range(nc) if not any(_missing(x.data[k]) for k in range(j * nr, (j + 1) * nr))]
@@ -1161,10 +1253,11 @@ def _matrix(sess, call, x, use, method, cor):
         if good:
             part = RVector(x.type, [x.data[i] for j in good for i in range(j * nr, (j + 1) * nr)],
                            {"dim": RVector("integer", [nr, k])})
-            values = column_matrix(sess, call, part, cor).data
+            values = column_matrix(sess, call, part, method, cor).data
             # (R 4.5.3 warns for the only column without missing values, a constant one, when it isn't the first:
             # stats/test_21.R, matrix-constant-alone and matrix-constant-last)
-            if cor and nr > 1 and k == 1 and good[0] and min(part.data) == max(part.data) and not math.isinf(part.data[0]):
+            if cor and nr > 1 and k == 1 and good[0] and min(part.data) == max(part.data) and (
+                    method != "pearson" or not math.isinf(part.data[0])):
                 sess.warn("the standard deviation is zero", call)
             for a, i in enumerate(good):
                 for b, j in enumerate(good):
