@@ -14,6 +14,7 @@ check $P/fetch-test-s3.sh
 check bun $P/contract.ts "$out/contract"
 check bun $P/durability.ts "$out/durability"
 check bun $P/disk-gate.ts "$out/disk-gate"
+check bun $P/leavers.ts "$out/leavers"
 check bun $P/sync-e2e.ts "$out/sync-e2e"
 check bun $P/alarms.ts "$out/alarms"
 check bun $P/alarm-index.ts "$out/alarm-index"

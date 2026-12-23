@@ -36,7 +36,7 @@ open(p, "w").write(s.replace(a, b, 1))
 EOF
   rm -rf "$run/$name"
   local test=durability.ts
-  case $scenarios in contract:*) test=contract.ts; scenarios=${scenarios#contract:} ;; alarms:*) test=alarms.ts; scenarios=${scenarios#alarms:} ;; e2e) test=sync-e2e.ts; scenarios= ;; disk-gate) test=disk-gate.ts; scenarios= ;; daily) test=daily.ts; scenarios= ;; alarm-index) test=alarm-index.ts; scenarios= ;; r2:*) test=r2-contract.ts; scenarios=${scenarios#r2:} ;; esac
+  case $scenarios in contract:*) test=contract.ts; scenarios=${scenarios#contract:} ;; alarms:*) test=alarms.ts; scenarios=${scenarios#alarms:} ;; e2e) test=sync-e2e.ts; scenarios= ;; disk-gate) test=disk-gate.ts; scenarios= ;; leavers) test=leavers.ts; scenarios= ;; daily) test=daily.ts; scenarios= ;; alarm-index) test=alarm-index.ts; scenarios= ;; r2:*) test=r2-contract.ts; scenarios=${scenarios#r2:} ;; esac
   if (cd "$here" && bun web/cloud/portable/test/$test "$run/$name" "$scenarios" >"$run/$name.log" 2>&1); then
     echo "MUTANT $name: SURVIVED ($scenarios passed)"; failures=$((failures+1))
   else
@@ -181,5 +181,16 @@ restore
 src=$here/web/cloud/portable/daily.ts
 cp "$src" "$orig"
 mutant daily-error-left-alone daily 'void tick().catch((e) => {' 'void tick().then(() => {}, (e) => { if (e) throw e;'
+restore
+src=$here/web/cloud/portable/r2-disk.ts
+cp "$src" "$orig"
+mutant reader-that-left-is-the-disk-s leavers '        x = await r.read();' '        x = await r.read(); if (x.done) c.close(); else c.enqueue(x.value);'
+mutant read-error-passed-over leavers 'e instanceof DiskPoisoned ? e : g.poison(' 'e instanceof DiskPoisoned ? e : new DiskPoisoned('
+restore
+src=$here/web/cloud/portable/files-listener.ts
+cp "$src" "$orig"
+mutant stopped-reader-held leavers 'stall = setTimeout(() => s.destroy(), stallMs);' ''
+mutant slow-reader-cut-off leavers '      moved();
+      if (left' '      if (left'
 echo "mutants surviving: $failures"
 exit $failures

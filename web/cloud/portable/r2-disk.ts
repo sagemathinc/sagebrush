@@ -59,30 +59,37 @@ function onDisk<T>(op: string, mutation: boolean, f: () => T): T {
   }
 }
 
-/** An object's bytes as they are read: refused once the site has stopped, and any read error stops it */
+/** An object's bytes as they are read: refused once the site has stopped, and any read error stops it.  Only the read
+ * itself: handing its bytes on can fail for the reader's reasons (it left), and those are never the disk's */
 export function guardedBody(key: string, s: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> {
   const g = gate();
   if (!g) return s;
   const r = s.getReader();
+  let left = false;
   return new ReadableStream<Uint8Array>({
     async pull(c) {
+      let x: Awaited<ReturnType<typeof r.read>>;
       try {
         if (g.poisoned) throw new DiskPoisoned(g.reason);
         g.hooks.fault?.("bucket", `read ${key}`);
-        const x = await r.read();
+        x = await r.read();
         // (again after the read: another read may have stopped the site while this one waited on the disk, and its
         // bytes are then not served)
         if (g.poisoned) throw new DiskPoisoned(g.reason);
-        if (x.done) c.close();
-        else c.enqueue(x.value);
       } catch (e) {
         // (the index names this file: failing to read it is the disk's, whatever the error)
         const err = e instanceof DiskPoisoned ? e : g.poison(`a bucket read (${key}) failed: ${(e as Error).message}`, e);
         r.cancel().catch(() => {});
         c.error(err);
+        return;
       }
+      // (the reader left while this read was on its way: the stream is closed, and takes nothing more)
+      if (left) return;
+      if (x.done) c.close();
+      else c.enqueue(x.value);
     },
     cancel(reason) {
+      left = true;
       return r.cancel(reason);
     },
   });
