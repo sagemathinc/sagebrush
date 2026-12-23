@@ -12652,7 +12652,7 @@ def _quadratic_field(p):
     while True:
         _ffsub.charge(budget, cost, refuse)
         if pow(d, e, p) == p - 1:
-            return _sff.GF(p * p, modulus=[-d, 0, 1])
+            return _sff.GF(p * p, "z2", modulus=[-d, 0, 1])
         d += 1
 
 

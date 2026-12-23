@@ -227,10 +227,8 @@ class Vector(list):
         return _sa().vector(F, list(self))
 
     def _series_multiple(self, s, left):
-        # (a power or Laurent series times each entry: a vector over their common series ring)
-        r = [s * a if left else a * s for a in self]
-        R = r[0].parent() if r else s.parent()
-        return SeriesVector(R, r)
+        from _sage_series import series_multiple
+        return series_multiple(self, s, left)
 
     def __mul__(self, other):
         if type(other).__name__ == "Series" and not isinstance(self, SeriesVector):

@@ -2646,8 +2646,8 @@ def prime_range(start, stop=None):
     """
     if stop is None:
         start, stop = 2, start
-    # (the least integers not below the bounds: start <= p < stop is the same for them)
-    start, stop = (int(t) if isinstance(t, int) else _math.ceil(t) for t in (start, stop))
+    # (the least integers not below the bounds: start <= p < stop is the same for them; a string is an integer's)
+    start, stop = (_zz_arg(t) if isinstance(t, (int, str)) else _math.ceil(t) for t in (start, stop))
     start = max(start, 2)
     if stop <= start:
         return []
@@ -3206,11 +3206,17 @@ def factor(n, proof=None, **kwds):
     if kwds:
         from _sagebrush_lib import records as _records
         _records.refuse_later_options("factor", kwds)
-    if isinstance(n, int) or (isinstance(n, _Fraction) and n.denominator == 1):
+    if isinstance(n, int):
+        if n == 0:
+            raise ArithmeticError("factorization of 0 is not defined")
+        if limit is not None:
+            if algorithm is not None:
+                raise ValueError("trial division will always be used when limit is provided")
+            if isinstance(limit, str):
+                raise TypeError("an integer is required")
+            return _factor_limit(int(n), int(limit))  # (7/2 is 3, as Sage's)
         if algorithm not in (None, "pari", "flint", "kash", "magma", "qsieve", "ecm"):
             raise ValueError("algorithm is not known")
-        if limit is not None:
-            return _factor_limit(int(n), _zz_arg(limit))
     elif limit is not None:
         raise TypeError("factor() got an unexpected keyword argument 'limit'")
     if isinstance(n, (_Polynomial, _Expr)) or (not isinstance(n, (int, _Fraction)) and hasattr(n, "factor")):
@@ -3253,13 +3259,9 @@ def factor(n, proof=None, **kwds):
 
 def _factor_limit(n, limit):
     """factor(n, limit=L): the primes up to L with their powers, and the cofactor left whole
-    (factor(98, limit=2) is 2 * 49); limit 1 is the full factorization, as Sage."""
+    (factor(98, limit=2) is 2 * 49)."""
     if limit <= 0:
         raise ValueError("bound must be positive")
-    if limit == 1:
-        return factor(n)
-    if n == 0:
-        raise ArithmeticError("factorization of 0 is not defined")
     rest, out = abs(n), []
     limit = max(limit, 5)  # (2, 3 and 5 are always tried, as Sage: factor(35, limit=2) is 5 * 7)
     small = min(limit, 1 << 20)
@@ -3310,7 +3312,7 @@ def divisors(n):
     elif isinstance(n, int) and n == 0:
         raise ValueError("n must be nonzero")
     ds = [1]
-    for p, e in factor(abs(int(n))):
+    for p, e in factor(abs(_zz_arg(n))):  # (not the divisors of 3 for sqrt(10))
         ds = [d * p ** k for d in ds for k in range(e + 1)]
     return sorted(ds)
 
@@ -3341,8 +3343,7 @@ def sigma(n, k=1):
         sage: sigma(6, -1), sigma(4, -2)  # sagebrush only
         (2, 21/16)
     """
-    if not isinstance(n, int) and isinstance(n, (float, _Fraction)):
-        n = _zz_arg(n)
+    n = _zz_arg(n)
     # (an integer n != 0 and an integer k >= 0, the package's Integer and
     # bool included: the product over n's prime powers p^e of
     # 1 + q + ... + q^e with q = p^k, not the sum over every divisor; sigma(20!)
@@ -3575,13 +3576,18 @@ def gcd(*args):
         if isinstance(args[0], _Fraction):
             return abs(args[0])
         args = tuple(args[0])
-    if any(_real_kind(a) is not None for a in args) and not any(_poly_like(a) for a in args):
-        return _real_fold(args, lambda a, b: _xgcd_real(a, b)[0])
+    ints = all(isinstance(a, int) for a in args)  # (the common case, before the others' tests)
+    if not ints and any(_inexact(a) for a in args) and not any(_poly_like(a) for a in args):
+        return _inexact_fold(args, lambda a, b: _xgcd_inexact(a, b)[0])
     if any(_poly_like(a) for a in args):
         r = args[0]
         for a in args[1:]:
             r = r.gcd(a) if hasattr(r, "gcd") and not isinstance(r, int) else a.gcd(r)
         return r
+    if not ints and any(_ff_element(a) for a in args):
+        # (a field's gcd is a unit: gcd(GF(5)(4), GF(5)(2)) was 2)
+        K = parent(sum(args))
+        return K(1 if any(K(a) != 0 for a in args) else 0)
     if any(isinstance(a, _Fraction) for a in args):
         r = _Fraction(0)
         for a in args:
@@ -3605,13 +3611,16 @@ def lcm(*args):
     """
     if len(args) == 1:
         args = tuple(args[0])
-    if any(_real_kind(a) is not None for a in args) and not any(_poly_like(a) for a in args):
-        return _real_fold(args, _lcm_real)
+    if any(_inexact(a) for a in args) and not any(_poly_like(a) for a in args):
+        return _inexact_fold(args, _lcm_inexact)
     if any(_poly_like(a) for a in args):
         r = args[0]
         for a in args[1:]:
             r = r.lcm(a) if hasattr(r, "lcm") and not isinstance(r, int) else a.lcm(r)
         return r
+    if any(_ff_element(a) for a in args):
+        K = parent(sum(args))
+        return K(0 if any(K(a) == 0 for a in args) else 1)
     if any(isinstance(a, _Fraction) for a in args):
         r = QQ(args[0])
         for a in args[1:]:
@@ -3709,8 +3718,8 @@ def xgcd(a, b=None):
         ((2, -9, 47), (1/3, 1, 0))
         sage: xgcd([30, 42, 70]), xgcd([12, 18]), xgcd([6])
         ((2, 36, -24, -1), (6, -1, 1), (6, 1))
-        sage: xgcd([-6]), xgcd([])
-        ((6, -1), (0,))
+        sage: xgcd([-6]), xgcd([]), xgcd([GF(5)(3)])
+        ((6, -1), (0,), (1, 2))
 
     Real numbers: the integers' xgcd when both are integers, else the unit 1::
 
@@ -3727,22 +3736,28 @@ def xgcd(a, b=None):
         (1953125, 556519018, 105071947)
     """
     if b is None:
-        # (folded from 0, as Sage's: the gcd of [-1] is 1, with cofactor -1)
-        g, cs = 0, []
+        # (folded from 0, as Sage's: the gcd of [-1] is 1, with cofactor -1; from the first element where
+        # xgcd has no rule for its ring)
+        g, cs, a = 0, [], list(a)
+        if a and not (isinstance(a[0], (int, _Fraction)) or _inexact(a[0]) or _poly_like(a[0]) or _ff_element(a[0])):
+            g, cs, a = a[0], [1], a[1:]
         for x in a:
             g, u, w = xgcd(g, x)
             cs = [c * u for c in cs] + [w]
         return tuple([g] + cs)
+    if isinstance(a, int) and isinstance(b, int):
+        return _xgcd_int(int(a), int(b))
     if _poly_like(a) or _poly_like(b):
         return a.xgcd(b) if _poly_like(a) else b.parent()(a).xgcd(b)
-    if _real_kind(a) is not None or _real_kind(b) is not None:
-        return _xgcd_real(a, b)
+    if _inexact(a) or _inexact(b):
+        return _xgcd_inexact(a, b)
+    if _ff_element(a) or _ff_element(b):
+        K = parent(a + b)
+        return _xgcd_field(K, K(a), K(b))
     if isinstance(a, _Fraction) or isinstance(b, _Fraction):
         # QQ is not Euclidean under // and %: Rational.xgcd scales the
         # numerators' xgcd (xgcd(1/3, 2) is (1/3, 1, 0))
         return QQ(a).xgcd(b)
-    if isinstance(a, int) and isinstance(b, int):
-        return _xgcd_int(int(a), int(b))
     x0, x1, y0, y1 = 1, 0, 0, 1
     while b:
         q, a, b = a // b, b, a % b
@@ -3753,16 +3768,48 @@ def xgcd(a, b=None):
     return (a, x0, y0)
 
 
-def _real_field(*args):
-    """The real field where numbers meet: RDF with a float or an element of RDF, else the coarsest of
-    their fields."""
-    from _sage_rdf import RDF
-    ps = [RDF if _real_kind(a) in ("float", "rdf") else parent(a) for a in args if _real_kind(a) is not None]
-    return RDF if RDF in ps else min(ps, key=lambda K: K.precision())
+def _complex_kind(x):
+    """Whether x is an element of CC, CDF or ComplexField(p), or a Python complex."""
+    return isinstance(x, complex) or type(x).__name__ in ("ComplexNumberMP", "ComplexDoubleElement")
 
 
-def _real_fold(args, op):
-    K = _real_field(*args)
+def _inexact(x):
+    return _real_kind(x) is not None or _complex_kind(x)
+
+
+def _ff_element(x):
+    """Whether x is an element of a finite field."""
+    n = type(x).__name__
+    return n == "FiniteFieldElement" or n.startswith("IntegerMod") and getattr(x.parent(), "_is_gf", False)
+
+
+def _inexact_field(args):
+    """The real or complex field where numbers meet, as Sage's coercion finds it: the coarsest of their
+    fields, the first of several (RealField(3) with RDF, RR(6) with RDF(9)), and complex when one of them
+    is.  Integers, rationals, algebraic numbers and constants go into it; nothing else does."""
+    from _sage_rdf import RDF, CDF
+    fields, cx = [], False
+    for a in args:
+        kind = _real_kind(a)
+        if kind is not None:
+            fields.append((RDF if kind in ("float", "rdf") else parent(a), 1))
+        elif _complex_kind(a):
+            cx = True
+            fields.append((CDF if type(a) is complex or type(a).__name__ == "ComplexDoubleElement" else parent(a), 0))
+        elif type(a).__name__ == "AlgebraicNumber":
+            cx = True
+        elif not isinstance(a, (int, _Fraction)) and type(a).__name__ not in ("AlgebraicReal", "Expression"):
+            other = next(b for b in args if _inexact(b))
+            raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (parent(other), parent(a)))
+    # (a complex field before a real one of its precision: RR(6) with CDF(3) is in CDF)
+    K, real = min(fields, key=lambda t: (int(t[0].precision()), t[1]))
+    if cx and real:
+        K = CDF if K is RDF else ComplexField(int(K.precision()))
+    return K
+
+
+def _inexact_fold(args, op):
+    K = _inexact_field(args)
     args = [K(a) for a in args]
     r = args[0] if len(args) > 1 else op(args[0], args[0])
     for a in args[1:]:
@@ -3772,24 +3819,29 @@ def _real_fold(args, op):
 
 def _integral_reals(a, b):
     """The integers a and b are, in the real field where they meet, or None."""
-    if not (a - a == 0 and b - b == 0 and a == a.floor() and b == b.floor()):
+    if _complex_kind(a) or not (a - a == 0 and b - b == 0 and a == a.floor() and b == b.floor()):
         return None
     return int(a.floor()), int(b.floor())
 
 
-def _xgcd_real(a, b):
-    """xgcd in a real field, as Sage's: integers have the integers' xgcd (gcd(-2.0, 4.0) is 2.0);
-    otherwise the gcd is the unit 1 = (1/a)*a, or (1/b)*b when a is 0."""
-    K = _real_field(a, b)
+def _xgcd_field(K, a, b):
+    """xgcd in a field: the unit 1 = (1/a)*a, or (1/b)*b when a is 0."""
+    if a != 0:
+        return K(1), 1 / a, K(0)
+    return (K(1), K(0), 1 / b) if b != 0 else (K(0), K(0), K(0))
+
+
+def _xgcd_inexact(a, b):
+    """xgcd in a real or complex field, as Sage's: real integers have the integers' xgcd (gcd(-2.0, 4.0)
+    is 2.0); otherwise the field's."""
+    K = _inexact_field((a, b))
     a, b = K(a), K(b)
     z = _integral_reals(a, b)
-    if z is not None:
-        return tuple(K(t) for t in _xgcd_int(*z))
-    return (K(1), 1 / a, K(0)) if a != 0 else (K(1), K(0), 1 / b)
+    return _xgcd_field(K, a, b) if z is None else tuple(K(t) for t in _xgcd_int(*z))
 
 
-def _lcm_real(a, b):
-    K = _real_field(a, b)
+def _lcm_inexact(a, b):
+    K = _inexact_field((a, b))
     a, b = K(a), K(b)
     z = _integral_reals(a, b)
     if z is not None:
@@ -5099,7 +5151,9 @@ def isqrt(n):
         sage: isqrt(10), isqrt(10^20 + 1)
         (3, 10000000000)
     """
-    if not isinstance(n, int) and n < 0:
+    if isinstance(n, str):
+        n = _zz_arg(n)
+    if n < 0:
         # (before the truncation: the floor of the root of -1/2 was 0)
         raise ValueError("square root of negative integer not defined")
     return _math.isqrt(int(n))

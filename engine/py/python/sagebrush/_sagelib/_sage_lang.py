@@ -608,7 +608,22 @@ class RealNumber(float):
                 from _sage_matrix import ComplexNumber
                 return ComplexNumber(complex(float.__float__(self))).log(base)
             return self._as_mp().log(base)
-        return RealNumber(_m.log(self) if base is None else _m.log(self, base))
+        if base is None:
+            return RealNumber(_m.log(self))
+        x, number = float.__float__(self), isinstance(base, (int, float, _Fraction))
+        try:
+            b = float(base) if number else 0.0
+        except OverflowError:
+            b = 0.0
+        if not (0 < x < _INF and x != 1 and 0 < b < _INF and b != 1):
+            # (0, 1, infinities, NaN, negative bases and bases past the doubles: as MPFR's log(x)/log(base))
+            from _sage_real import _edge_log
+            y, c = self._as_mp(), _rr_operand(base)
+            c = base if c is None else c
+            r = _edge_log(y, c)
+            if r is not None or number:
+                return _rr_from_mp(y.log(c) if r is None else r)
+        return RealNumber(_m.log(self, base))
 
     def floor(self):
         """The floor, an integer.

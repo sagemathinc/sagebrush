@@ -6469,6 +6469,8 @@ def log(v, b=None, base=None):
         # (log(RR(2), 0) is -0.000000000000000), in its complex field for
         # x < 0, and NaN for x = 0
         return -(_log1(v) * 0)
+    if _exp_in_own_field(v) and _is_real_element(v) and (v == 0 or v != v) and _numeric_base(b):
+        return v.log(b)  # (-+infinity or NaN, not -infinity/log(2))
     lv = _log1(v)
     if type(lv).__name__ in ("ComplexNumber", "ComplexDoubleElement") and _numeric_base(b):
         # (a complex logarithm in CC or CDF: log(b) in that field too, as Sage's

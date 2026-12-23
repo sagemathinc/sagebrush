@@ -119,10 +119,11 @@ class FrobeniusEndomorphism:
 
     def fixed_field(self):
         """(F, embedding of F) for the field of the elements this map fixes."""
+        # (a field of its own, with no coercion into this one, and the first embedding in Hom's order, as
+        # Sage's, for the identity too)
         K, d = self._K, _sff._m.gcd(self._k, _sff._ff_degree(self._K)) or _sff._ff_degree(self._K)
-        if d == _sff._ff_degree(K):
-            return K, _sff._ff_coerce_map_from(K, K) if d > 1 else _sff._zmod_coerce_map_from(K, K)
-        return K.subfields(d, None if d == 1 else K._name + "_fixed")[0]
+        F = _sff.GF(_sff._ff_char(K)) if d == 1 else _sff.GF(_sff._ff_char(K) ** d, K._name + "_fixed")
+        return F, _sff.Hom(F, K)[0]
 
     def __eq__(self, other):
         if isinstance(other, FrobeniusEndomorphism):
@@ -181,8 +182,9 @@ class CoercionMap:
         return self._codomain
 
     def __call__(self, x):
+        # (int(3/2) is 1, as Sage's map from Python's int)
         D = self._domain
-        return self._codomain(x if D is int else D(x))
+        return self._codomain(int(x) if D is int else D(x))
 
     def __eq__(self, other):
         return isinstance(other, CoercionMap) and self._domain == other._domain and self._codomain is other._codomain
@@ -210,14 +212,44 @@ def roots_of_modulus(D, C):
     """The images in C of D's generator under the field embeddings D -> C
     (deg D | deg C), whatever the two moduli: the roots in C of D's modulus,
     in Hom's order (the integer representations of their negatives)."""
-    if _sff._ff_degree(D) == 1:
-        return [C(1)]
     R = _sff.PolynomialRing_ff(C, "x")
     r = R([C(c) for c in D._f]).roots()[0][0]
     out = [r]
     for _ in range(D._n - 1):
         out.append(out[-1] ** D._p)
     return sorted(out, key=lambda a: int((-a).to_integer()))
+
+
+def subfield(K, m, name):
+    """(F, its embedding) for the subfield F of degree m of a field K whose
+    modulus is not the Conway polynomial: its generator is the power of K's
+    that generates it (the norm down to F, as for Conway fields), with that
+    element's own minimal polynomial as F's modulus, as Sage's.
+
+    EXAMPLES::
+
+        sage: K = GF(16, 'd', modulus=[1, 0, 0, 1, 1]); K.subfield(2, map=True)[1]
+        Ring morphism:
+          From: Finite Field in d2 of size 2^2
+          To:   Finite Field in d of size 2^4
+          Defn: d2 |--> d^3 + d + 1
+    """
+    p, n = K._p, K._n
+    if m == n:
+        return K, _sff._ff_coerce_map_from(K, K)
+    if m == 1:
+        P = K._prime_field
+        return P, _sff.FiniteFieldHomomorphism(P, K, K(1))
+    S, e = _sff._ffsub(), (K._q - 1) // (p ** m - 1)
+    S.charge([S.WORK], 2 * e.bit_length() * S.mn(p, n), _sff._ff_bounded("a subfield", K, K))
+    g = K.gen() ** e
+    f = [int(c) for c in g.minpoly().list()]
+    if len(f) == m + 1:
+        F = _sff._restore_field(p, m, name, f, None)
+        return F, _sff.FiniteFieldHomomorphism(F, K, g)
+    # (that power lies in a smaller field: the Conway polynomial's)
+    F = _sff.GF(p ** m, name)
+    return F, _sff.Hom(F, K)[0]
 
 
 class Section:

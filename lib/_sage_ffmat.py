@@ -2082,7 +2082,7 @@ class FFMatrix:
             if isinstance(i, int) and isinstance(j, int):
                 return self._rows[i][j]
             return self._block(i, j)
-        if isinstance(ij, (slice, list, tuple, range)):
+        if isinstance(ij, (slice, list, tuple)):
             return self._block(ij, slice(None))
         return FFVector(self._base, self._rows[_read_key(ij)])
 
@@ -3131,8 +3131,9 @@ class FFMatrix:
         if isinstance(o, (FFMatrix, Matrix)):
             # (by a matrix: X with X*o = self, as Sage's o.solve_left(self))
             return _matrix_divide(self, o)
-        if isinstance(o, (int, _F)) and o == 0:
-            # (an exact 0, over the inexact fields too, as Sage; RR(0) divides to infinities)
+        if isinstance(o, (int, _F)) and o == 0 and (isinstance(o, int) or self._base.characteristic() == 0):
+            # (an exact 0, over the inexact fields too, as Sage; RR(0) divides to infinities, and a rational
+            # does not divide a matrix over a finite ring)
             raise ZeroDivisionError("rational division by zero")
         c = self._scalar(o)
         if c is None:
