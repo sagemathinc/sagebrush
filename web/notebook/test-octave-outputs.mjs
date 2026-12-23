@@ -118,6 +118,22 @@ try {
     said(await t.ev(`/SyntaxError/.test(${cellJs("c0")}.el.textContent)`), "...the error said beside the output");
   }
 
+  // 2b. an output computed here, in MATLAB, then a language that can't run, code the parser can't read, and back
+  {
+    await notebook(["a = 1"]);
+    await t.ev(`(${NB}.setMode("matlab"), 1)`);
+    await t.until(settled);
+    await t.ev(`(async () => { const c = ${cellJs("c0")}; ${NB}.setInput(c, "disp(41 + 1)"); await ${NB}.run(c); })()`, 60000);
+    const out = () => t.ev(`${cellJs("c0")}.out.textContent.trim()`), ran = await out();
+    await t.ev(`(${NB}.setMode("octave"), ${NB}.setInput(${cellJs("c0")}, "a = 3 ** 2"), ${NB}.setMode("matlab"), 1)`);
+    await t.until(settled);
+    const after = await out();
+    said(ran === "42" && after === ran, `an output computed here survives the languages switched, its code unreadable: ${J([ran, after])}`);
+    await t.ev(`(async () => { const c = ${cellJs("c0")}; await ${NB}.run(c); })()`, 60000);
+    await t.until(`/rror/.test(${cellJs("c0")}.out.textContent)`, 20000).catch(() => {});
+    said(/rror/.test(await out()) && await t.ev(`!${cellJs("c0")}.el.querySelector(".out.note")`), `...until that cell runs: its own error, once: ${J(await out())}`);
+  }
+
   // 3. random sequences
   const seeds = (process.env.SEEDS ?? "1,2,3,4,5,6").split(",").map(Number), steps = Number(process.env.STEPS ?? 30);
   for (const seed of seeds) {
