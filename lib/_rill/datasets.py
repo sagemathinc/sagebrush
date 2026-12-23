@@ -10,19 +10,17 @@ copies sets into the global environment as R's data() does.  Each set's source i
 """
 
 from . import factors, mem
-from .eval import NotSupported
-from .values import NULL, RList, RVector
+from .eval import PLAIN, NotSupported, RError, force_arg
+from .values import GLOBAL_ENV, NULL, Lang, REnv, RList, RVector, Sym
 
-# (data()'s files that hold several objects, as R 4.5.3's data() lists them: data(state) loads all seven, and
-# data(state.x77) or data(beaver1) finds no file of that name)
+# data()'s names that load several objects: {name: (object, ...)} (R 4.5.3 as a black box: ls() of
+# a new environment after data(list = name, envir = it), for the names data(package = "datasets") gives in parentheses)
 FILES = {"BJsales": ("BJsales", "BJsales.lead"), "beavers": ("beaver1", "beaver2"), "euro": ("euro", "euro.cross"),
-         "freeny": ("freeny", "freeny.x", "freeny.y"), "penguins": ("penguins", "penguins_raw"),
-         "stackloss": ("stackloss", "stack.loss", "stack.x"),
+         "UKLungDeaths": ("fdeaths", "ldeaths", "mdeaths"), "freeny": ("freeny", "freeny.x", "freeny.y"),
+         "penguins": ("penguins", "penguins_raw"), "stackloss": ("stack.loss", "stack.x", "stackloss"),
          "state": ("state.abb", "state.area", "state.center", "state.division", "state.name", "state.region",
                    "state.x77"),
-         "sunspot.month": ("sunspot.month", "sunspot.m2014"),
-         "UKLungDeaths": ("ldeaths", "fdeaths", "mdeaths")}
-_IN_FILE = {m for name, members in FILES.items() for m in members if m != name}
+         "sunspot.month": ("sunspot.m2014", "sunspot.month")}
 
 
 def _count(node, counts):
@@ -397,82 +395,76 @@ def value(name):
     return stored(name)
 
 
-_DATA_FORMALS = ("list", "package", "lib.loc", "verbose", "envir", "overwrite")
+def _objects(name):
+    """The objects data(name) loads, or None for a name R's datasets package has no file of: a set kept in another's
+    file isn't one (data(beaver1) finds nothing, data(beavers) loads it)."""
+    from .eval import DATASETS
+    if name in FILES:
+        return FILES[name]
+    return (name,) if name in DATASETS and not any(name in objects for objects in FILES.values()) else None
 
 
-def _name_of(sess, arg):
-    """A `...` argument of data() as R names it, never evaluated: a symbol's name, a string's value, otherwise the
-    expression's text (data(paste0("ca", "rs")) looks for a set of that name); through f(...) the caller's
-    expression."""
-    from .eval import LazyArg, _Promise
-    from .fmt import deparse
-    from .values import Sym
-    expr = arg.expr if isinstance(arg, LazyArg) else arg
-    while isinstance(expr, _Promise):
-        expr = expr.expr
-    if isinstance(expr, Sym):
-        return expr.name
-    if isinstance(expr, RVector) and expr.type == "character" and len(expr.data) == 1 and not expr.attrs:
-        if expr.data[0] is None:
-            raise NotSupported("data() of NA")
-        return expr.data[0]
-    if isinstance(expr, (RVector, RList)) and not isinstance(arg, LazyArg):
-        raise NotSupported("data() of a value rather than a name")
-    return deparse(expr)
+def _written(arg):
+    """The name an argument in data()'s `...` stands for: a string's text, a name, any other expression as written."""
+    from .base import coerce
+    from .fmt import deparse_lines
+    from .library import _expr
+    e = _expr(arg)
+    if isinstance(e, Sym):
+        return e.name
+    if isinstance(e, RVector) and len(e.data) == 1 and not e.attrs:
+        text = coerce(e, "character")[0]
+        return "NA" if text is None else text
+    if e is NULL:
+        return "NULL"
+    if not isinstance(e, Lang):
+        raise NotSupported("data() of this argument")
+    lines = deparse_lines(e)
+    if len(lines) != 1:
+        raise NotSupported("data() of a long expression")
+    return lines[0]
 
 
 def data_(sess, call, args):
-    """data(..., list = character(), package = NULL): copies each named set into the global environment, returning
-    their names invisibly; a name no file has is a warning.  The `...` names come first, then list's; list is
-    forced before package, as R forces them.  data() alone lists R's sets with their titles, R's help text, which
-    Sagebrush doesn't hold: refused."""
-    from .eval import DATASETS, LazyArg, RError
-    names, given = [], {}
-    for formal, arg in args:
-        if formal in _DATA_FORMALS:
-            given[formal] = arg
-        else:
-            # (any other tag is part of `...`: data(x = cars) loads cars)
-            names.append(_name_of(sess, arg))
-
-    def forced(arg):
-        return sess.evaluate(arg.expr) if isinstance(arg, LazyArg) else arg
-
-    for formal in given:
-        if formal not in ("list", "package"):
-            raise NotSupported("data(%s =)" % formal)
-    if "list" in given:
-        v = forced(given["list"])
-        if not (isinstance(v, RVector) and v.type == "character"):
-            raise NotSupported("data(list =) other than a character vector")
-        # (an NA stays in its place: the sets before it are loaded, then R's own test of it fails)
-        names += list(v.data)
-    if "package" in given:
-        v = forced(given["package"])
-        if v is not NULL:
-            if not (isinstance(v, RVector) and v.type == "character" and len(v.data) == 1 and v.data[0] is not None):
-                raise NotSupported("data(package =) other than one package name")
-            if v.data[0] != "datasets":
-                # (R's answer depends on which packages are installed: one without that set warns it isn't found,
-                # one not installed is an error; Sagebrush holds only datasets', so any other is refused)
-                raise NotSupported("data(package =) other than \"datasets\"")
+    """data(..., list, package, envir): the sets named in `...` ("literal character strings or names", which aren't
+    evaluated) and then in list, copied one after the other into the global environment, or envir; their names,
+    "whether found or not", invisibly (data's page)."""
+    formals = ("list", "package", "lib.loc", "verbose", "envir", "overwrite")
+    names = [_written(a) for k, a in args if k not in formals]
+    given = {k: force_arg(sess, a) for k, a in args if k in formals}
+    more = given.get("list")
+    if more is not None:
+        if not isinstance(more, RVector) or more.type != "character" or more.attrs:
+            raise NotSupported("data(list =) other than plain strings")
+        names += more.data
+    package = given.get("package", NULL)
+    if package is not NULL and not (isinstance(package, RVector) and list(package.data) == ["datasets"]):
+        raise NotSupported("data() of a package other than datasets")
+    if given.get("lib.loc", NULL) is not NULL:
+        raise NotSupported("data(lib.loc =)")
+    for option, usual in (("verbose", False), ("overwrite", True)):
+        v = given.get(option)
+        if v is not None and not (isinstance(v, RVector) and v.type == "logical" and list(v.data) == [usual]):
+            raise NotSupported("data(%s =) other than %s" % (option, str(usual).upper()))
+    into = given.get("envir", GLOBAL_ENV)
+    if not isinstance(into, REnv):
+        raise NotSupported("data(envir =) other than an environment")
     if not names:
-        raise NotSupported("data() listing the data sets (it shows R's help titles, which Sagebrush doesn't hold)")
-    # (each set is bound as it is built, in order, as R loads them: a value is never held past its reservation,
-    # and a name given again replaces the copy before it)
+        raise NotSupported("the list of all datasets, data() without a name")
+    from .envs import bind
     for name in names:
         if name is None:
-            # (R's own test of the name fails on NA: its error, caught as any R error is, after the sets before it)
-            raise RError("missing value where TRUE/FALSE needed", None)
-        members = FILES.get(name, (name,))
-        if name in _IN_FILE or not all(m in DATASETS for m in members):
+            # (the sets before it are loaded: rill-tests/datasets/, data-list-missing-name-after-a-set)
+            raise RError("missing value where TRUE/FALSE needed", PLAIN)
+        objects = _objects(name)
+        if objects is None:
             sess.warn("data set \u2018%s\u2019 not found" % name, call)
             continue
-        for m in members:
-            v = value(m)
-            if v is None:
-                raise NotSupported("dataset '%s'" % m)
-            sess.globals[m] = v
+        values = [value(o) for o in objects]
+        if None in values:
+            raise NotSupported("dataset '%s'" % objects[values.index(None)])
+        for o, v in zip(objects, values):
+            bind(sess, into.frame, o, v, call)
     sess.visible = False
     return RVector("character", names)
 

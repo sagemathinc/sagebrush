@@ -425,12 +425,14 @@ def diff(sess, call, args):
     # names kept empty; R 4.5.3, diff(1:3, lag = 1.5, differences = 2) is integer(0), diff(matrix("x")) character(0))
     reach = (1.0 if lag_v is None else float(lag_v.data[0])) * (1.0 if times_v is None else float(times_v.data[0]))
     if reach >= (dim.data[0] if dim is not None else n):
-        if factor and x.type != "integer" and n:
-            # (R's x[0] of a factor stored as doubles, as arithmetic like / leaves it: an error, R 4.5.3; an empty
-            # one is R's plain empty vector, its diff of length 0)
-            err = RError('adding class "factor" to an invalid object', PLAIN)
-            err.frames = ["diff", "diff.default", "[", "[.factor"]
-            raise err
+        if factor:
+            # (still a factor, of all its levels, and an ordered one stays ordered, R 4.5.3: rill-tests/fac/test_9.R)
+            if x.type != "integer":
+                raise RError('adding class "factor" to an invalid object', PLAIN)
+            if set(x.attrs) - {"names", "levels", "class"}:
+                raise NotSupported("diff() of this kind of factor")
+            kept = {k: x.attrs[k] for k in ("levels", "class") if k in x.attrs}
+            return RVector(x.type, [], {**({"names": RVector("character", [])} if nm is not None else {}), **kept})
         return _with(x.type, [], [] if nm is not None else None)
     if x.type in ("character", "complex"):
         raise NotSupported("diff() of a %s vector" % x.type)
