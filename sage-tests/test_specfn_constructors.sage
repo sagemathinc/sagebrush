@@ -329,3 +329,38 @@ print("entries", vector(F,[T,sqrt(2)*T]), vector(F,{0:T,2:1/2}))
 # a vector's entries are coordinates over the base field of a relative number field
 N.<s> = QuadraticField(2); L.<b> = N.extension(polygen(N, 'y')^2 - 3)
 print("relative", entries(lambda: (L(vector([1,2])), L(vector(N,[1,s])), L(vector(GF(7),[1,2])), L([1,2]))), entries(lambda: L(vector([1,2,3]))), entries(lambda: L(vector([3]))))
+# A vector over a field of rational functions keeps its field: assigned entries are converted, equal spaces are equal.
+def tried(f):
+    try:
+        return f()
+    except (TypeError, NotImplementedError, IndexError):
+        return False
+c = QuadraticField(2,'c').gen()
+for k in QQ, ZZ, c.parent(), CyclotomicField(3):
+    F = Frac(k['t']); t = F.gen()
+    make = lambda *e: t*vector(k, e or (1,2))
+    def set(i, x, v=None):
+        v = make() if v is None else v
+        v[i] = x
+        return v, [e.parent() == F for e in v], v.base_ring() == F
+    def used():
+        v = make(); v[1] = 3
+        return ~v[1], v[1]*~v[1] == 1, (v+v)[1].parent() == F, v*v, v/t
+    for name, x in (("integer", 3), ("rational", 1/2), ("own", t), ("polynomial", F.ring().gen()), ("symbol", S), ("decimal", 3.0), ("string", 't'), ("True", True), ("vector", ZZ), ("other field", Frac(QQ['u']).gen())):
+        print("assigned", name, tried(lambda: set(1, x)))
+    print("assigned used", used())
+    print("assigned negative", tried(lambda: set(-1, 5)), "outside", tried(lambda: set(2, 5)))
+    print("assigned slice", tried(lambda: set(slice(0,1), [7])), "longer", tried(lambda: set(slice(0,1), [7,8,9])), "shorter", tried(lambda: set(slice(0,2), [7])), "symbol", tried(lambda: set(slice(0,2), [t,S])))
+    for name, f in (("sum", lambda: make()+vector(k,[1,2])), ("reflected sum", lambda: vector(k,[1,2])+make()), ("negative", lambda: -make()), ("quotient", lambda: vector(k,[1,2])/t), ("part", lambda: make()[0:2])):
+        v = f()
+        print("assigned", name, set(1, 3, v), ~v[1], v.parent() == make().parent())
+    V = VectorSpace(F, 2); v, w = make(), make(3,4)
+    print("spaces", v.parent() == V, w.parent() == V, V == v.parent(), v.parent() == w.parent(), v.parent() != w.parent(), len({V, v.parent(), w.parent()}))
+    print("spaces differ", v.parent() == make(1,2,3).parent(), v.parent() == VectorSpace(QQ, 2), v.parent() == VectorSpace(Frac(QQ['u']), 2), v.parent().dimension(), v.parent().rank(), v.parent().degree())
+for k in QQ, ZZ:
+    F = Frac(k['t']); t = F.gen(); M = t*matrix(k, [[1,2],[3,5]])
+    for name, f in (("matrix vector", lambda: M*vector(k,[1,2])), ("vector matrix", lambda: vector(k,[1,2])*M), ("matrix product", lambda: M*(t*vector(k,[1,2])))):
+        v = f()
+        v[1] = 3
+        print("assigned", name, v, ~v[1], v.parent() == VectorSpace(F, 2))
+print("decimals", tried(lambda: ZZ['t'](1.5)), tried(lambda: Frac(ZZ['t'])(1.5)), ZZ['t'](2.0), Frac(QQ['t'])(1.5))

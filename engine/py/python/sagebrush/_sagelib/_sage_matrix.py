@@ -408,6 +408,33 @@ class Vector(list):
         # it out with parent QQ)
         return _qq_entry(x) if self._ring is _sa().QQ else x
 
+    def __setitem__(self, i, x):
+        """Entries of a vector over a ring of polynomials, or its field of
+        fractions, are converted into it when assigned.
+
+        EXAMPLES::
+
+            sage: F = Frac(QQ['t']); v = F.gen()*vector(QQ, [1, 2]); v[1] = 3; v
+            (t, 3)
+            sage: v[1].parent() == F, ~v[1]
+            (True, 1/3)
+            sage: v[0:1] = [1, 2]
+            Traceback (most recent call last):
+            ...
+            IndexError: slice assignment would change dimension
+        """
+        R = self._ring
+        if _poly_base(R):
+            if isinstance(i, slice):
+                n = len(range(*i.indices(len(self))))
+                x = x if isinstance(x, (list, tuple)) else _bounded_list(x)
+                if len(x) != n:
+                    raise IndexError("slice assignment would change dimension")
+                x = [R(e) for e in x]
+            else:
+                x = R(x)
+        list.__setitem__(self, i, x)
+
     def __iter__(self):
         if self._ring is _sa().QQ:
             return map(_qq_entry, list.__iter__(self))
@@ -506,7 +533,7 @@ class Vector(list):
                 w._ring = _sa().QQ
             if _sr_operand(self) or _sr_operand(other):
                 w._ring = _sa().SR
-            return w
+            return _in_fractions(w)
         if isinstance(other, (list, tuple)):
             # the dot product
             if len(other) != len(self):
@@ -936,6 +963,8 @@ def _over_qq(r, *operands):
         E = _ffmat()._scalar_parent(list.__getitem__(r, 0))
         if E is not None and E is not sa.ZZ and E is not sa.QQ:
             r._ring = E
+    if r._ring is None:
+        _in_fractions(r)
     if r._ring is not None:
         return r
     if any(_sr_operand(o) for o in operands):
@@ -943,6 +972,16 @@ def _over_qq(r, *operands):
     elif any(_qq_operand(o) for o in operands) and all(isinstance(x, int) or type(x).__name__ == "Rational" for x in r):
         r._ring = sa.QQ
     return r
+
+
+def _in_fractions(v):
+    """The vector v, with the field of rational functions all its entries are in, if there is one, as its ring."""
+    F = _sys.modules.get("_sage_frac")
+    if v._ring is not _sa().SR and len(v) and F is not None and isinstance(list.__getitem__(v, 0), F.FractionFieldElement):
+        P = list.__getitem__(v, 0).parent()
+        if all(isinstance(x, F.FractionFieldElement) and x.parent() == P for x in v):
+            v._ring = P
+    return v
 
 
 def _qq_operand(o):
@@ -1648,7 +1687,7 @@ class Matrix:
         entries are then handed out with parent QQ)."""
         if self._base is _sa().SR and _refused_entries(entries) and not any(isinstance(x, _sa()._Expr) for x in entries):
             _fraction_field_vector()
-        v = Vector(entries)
+        v = _in_fractions(Vector(entries))
         sa = _sa()
         if self._base is sa.QQ or self._base is sa.ZZ:
             v._ring = self._base
@@ -2423,7 +2462,7 @@ class Matrix:
             if _sr_operand(self) or _sr_operand(other):
                 v._ring = _sa().SR
                 return v
-            return _over_qq(v, other) if self._base is not _sa().QQ else self._vector(v)
+            return _in_fractions(_over_qq(v, other) if self._base is not _sa().QQ else self._vector(v))
         if isinstance(other, (list, tuple)):
             # (Sage multiplies no sequence by a matrix; this was a list
             # product, truncated to the shorter length)
@@ -4335,6 +4374,32 @@ class _AmbientOther:
         """
         return self._R
 
+    def dimension(self):
+        """The number of entries.
+
+        EXAMPLES::
+
+            sage: (Frac(QQ['t']).gen()*vector(QQ, [1, 2])).parent().dimension()
+            2
+        """
+        return _sa().Integer(self._n)
+
+    rank = degree = dimension
+
+    def __eq__(self, other):
+        """Whether the two spaces have the same base ring and dimension.
+
+        EXAMPLES::
+
+            sage: t = Frac(QQ['t']).gen(); V = [(t*vector(QQ, v)).parent() for v in ([1, 2], [3, 4], [1, 2, 3])]
+            sage: V[0] == V[1], V[0] == V[2], len(set(V))
+            (True, False, 2)
+        """
+        return isinstance(other, _AmbientOther) and self._n == other._n and self._R == other._R
+
+    def __hash__(self):
+        return hash((self._R, self._n))
+
 
 def _is_nf(base):
     """Whether base is a number field, absolute or relative."""
@@ -4380,7 +4445,9 @@ def _fraction_entries(ring, entries):
             raise NotImplementedError("vectors of rational functions over %r and decimals are not available in sagebrush yet"
                                       % (F.ring().base_ring(),))
     if ring is not None:
-        return Vector([F(x) for x in entries])
+        v = Vector([F(x) for x in entries])
+        v._ring = F
+        return v
     values = []
     for x in entries:
         try:
@@ -4390,7 +4457,9 @@ def _fraction_entries(ring, entries):
         except TypeError:
             raise TypeError("unable to find a common ring for all elements")
         values.append(y)
-    return Vector(values)
+    v = Vector(values)
+    v._ring = F
+    return v
 
 
 def _fraction_field_vector(*args, **kwds):
@@ -4399,18 +4468,6 @@ def _fraction_field_vector(*args, **kwds):
 
 class _FractionFieldSpace(_AmbientOther):
     """Only the ambient space is supported, not its elements."""
-
-    def dimension(self):
-        return _sa().Integer(self._n)
-
-    rank = degree = dimension
-
-    def __eq__(self, other):
-        return (isinstance(other, _AmbientOther)
-                and self._n == other._n and self._R == other._R)
-
-    def __hash__(self):
-        return hash((self._R, self._n))
 
     __call__ = __contains__ = __iter__ = _fraction_field_vector
     zero = zero_vector = gen = gens = gens_dict = _fraction_field_vector

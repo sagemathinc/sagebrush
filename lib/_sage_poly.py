@@ -899,7 +899,11 @@ class PolynomialRing_(_ParentMethods):
             return self(r if isinstance(r, Polynomial) else self._base(r))
         if self._base is ZZ and (isinstance(x, _F) or type(x) is _sa().Rational):
             x = ZZ(x)
-        return Polynomial(self, [x])
+        f = Polynomial(self, [x])
+        if self._base is ZZ and f.parent() is not self:
+            # (a decimal: ZZ['x'](1.5) was 3/2, over QQ)
+            raise TypeError("no conversion of this rational to integer")
+        return f
 
     def is_field(self):
         """False: a polynomial ring is not a field.
