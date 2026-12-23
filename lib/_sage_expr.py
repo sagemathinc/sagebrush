@@ -7603,8 +7603,11 @@ def _sr_poly_terms(e, names):
     # above 10^5 is expanded: the list of x^(10^9)'s coefficients took all
     # the memory there was)
     out, degree = _written_terms(e)
-    if out is not None or degree > 10**5:
-        return out
+    if out is not None:
+        # (a variable that is not in names makes e no polynomial in them)
+        return out if all(v in names for m in out for v, _ in m) else None
+    if degree > 10**5:
+        return None
     x = names[0]
     if x not in e._names():
         return _sr_poly_terms(e, names[1:])

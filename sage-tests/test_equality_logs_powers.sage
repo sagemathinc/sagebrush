@@ -106,3 +106,12 @@ for A, k, N in ((1/2, -1, -7), (1/2, 0, -7), (1/2, 2, 7), (1/2, 2, -7), (4/2, 2,
 V = matrix(QQ, 1, 2, [1, 0]).right_kernel(); B = V.basis()[0]
 print(B.parent().dimension(), B.parent() == V, (B + B).parent() == V, (B/2).parent() == V, hash(B.parent()) == hash(V))
 print(Z.coordinate_vector(['0', '0']), refused(Z.coordinate_vector, vector(QQ, [0, 1])), V.coordinate_vector(['0', '1']))
+# a symbolic expression in Q[x][y]: a variable that the ring doesn't have is refused, whatever the shape of the expression
+def value(f):
+    try:
+        return f()
+    except TypeError:
+        return "TypeError"
+for R in (QQ['x']['y'], ZZ['x']['y'], QQ['x','y']['z']):
+    print([value(lambda: R(e)) for e in (x*z + y, z, x*z, 2*z^3 - x, y + z + 1, n, x*n + y, x*y + 2, x^2*y^3 - 5*x, (x + y)^2, (x + z)*(y + 1), x - x + 3)])
+print([value(lambda: QQ['x']['y'](e)) for e in (x*y/3 + 1/2, z - z, x*z - z*x + y, sin(z), sin(x), x^z, sqrt(2)*x)])

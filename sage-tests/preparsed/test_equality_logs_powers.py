@@ -107,3 +107,12 @@ for A, k, N in ((_sage_const_1 /_sage_const_2 , -_sage_const_1 , -_sage_const_7 
 V = matrix(QQ, _sage_const_1 , _sage_const_2 , [_sage_const_1 , _sage_const_0 ]).right_kernel(); B = V.basis()[_sage_const_0 ]
 print(B.parent().dimension(), B.parent() == V, (B + B).parent() == V, (B/_sage_const_2 ).parent() == V, hash(B.parent()) == hash(V))
 print(Z.coordinate_vector(['0', '0']), refused(Z.coordinate_vector, vector(QQ, [_sage_const_0 , _sage_const_1 ])), V.coordinate_vector(['0', '1']))
+# a symbolic expression in Q[x][y]: a variable that the ring doesn't have is refused, whatever the shape of the expression
+def value(f):
+    try:
+        return f()
+    except TypeError:
+        return "TypeError"
+for R in (QQ['x']['y'], ZZ['x']['y'], QQ['x','y']['z']):
+    print([value(lambda: R(e)) for e in (x*z + y, z, x*z, _sage_const_2 *z**_sage_const_3  - x, y + z + _sage_const_1 , n, x*n + y, x*y + _sage_const_2 , x**_sage_const_2 *y**_sage_const_3  - _sage_const_5 *x, (x + y)**_sage_const_2 , (x + z)*(y + _sage_const_1 ), x - x + _sage_const_3 )])
+print([value(lambda: QQ['x']['y'](e)) for e in (x*y/_sage_const_3  + _sage_const_1 /_sage_const_2 , z - z, x*z - z*x + y, sin(z), sin(x), x**z, sqrt(_sage_const_2 )*x)])

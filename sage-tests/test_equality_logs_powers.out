@@ -87,3 +87,7 @@ TypeError
 0 Integer Ring
 1 True True True True
 () ArithmeticError: vector is not in free module (1)
+['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', x*y + 2, x^2*y^3 - 5*x, y^2 + 2*x*y + x^2, 'TypeError', 3]
+['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', x*y + 2, x^2*y^3 - 5*x, y^2 + 2*x*y + x^2, 'TypeError', 3]
+[x*z + y, z, x*z, 2*z^3 - x, z + y + 1, 'TypeError', 'TypeError', x*y + 2, x^2*y^3 - 5*x, x^2 + 2*x*y + y^2, (y + 1)*z + x*y + x, 3]
+[1/3*x*y + 1/2, 0, y, 'TypeError', 'TypeError', 'TypeError', 'TypeError']
