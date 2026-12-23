@@ -34,7 +34,36 @@ def coeffs(space, prec):
     return out
 
 
+def check_dimensions():
+    """The closed formulas for Gamma0(N) against the engine's own count, at
+    every level to 300, and with no level the engine can't reach in time."""
+    from sagebrush import mf
+    import _sage_modular as sm
+    for N in range(1, 301):
+        for k in (2, 3, 4, 6, 8, 10, 12, 14, 26):
+            assert sm._dims(N, k) == dict(mf.dims(N, k, None)), (N, k)
+    assert sm._dims(10**18 + 9, 2)["cusp"] == sm._dims(10**18 + 9, 2)["new"] == (10**18 - 4) // 12
+
+
+def check_equal_forms():
+    """Where Sage 10.10 gives another answer (design/sage-deviations.md)."""
+    from sagebrush.sage import Newforms
+    f, h = CuspForms(11).gen(0), Newforms(11)[0]
+    assert f == h and h == f and not f != h
+    g = CuspForms(22)(f)
+    assert g != h and h != g and f != 2 * h.level()
+    for S, x in [(CuspForms(2, 2), CuspForms(44, 2).basis()[-1]), (CuspForms(1, 12), f), (CuspForms(11), CuspForms(33).basis()[-1])]:
+        try:
+            S(x)
+        except ValueError:
+            continue
+        raise AssertionError("%s took %s" % (S, x))
+    assert not CuspForms(1, 12)(CuspForms(11)(0))
+
+
 def main():
+    check_dimensions()
+    check_equal_forms()
     checked = 0
     for r in DATA["spaces"]:
         N, k, prec = r["N"], r["k"], r["prec"]
