@@ -6,6 +6,7 @@
 // no raw option text); every bound, met by a hostile picture with a named problem and no partial picture; and the
 // engine's use of it (drawn, or a placeholder naming what it doesn't draw, and check's problem).
 //   bun web/latex/test-latex-tikz.mjs
+import { safePreviewHtml } from "../safe-preview.ts";
 import katex from "katex";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -918,7 +919,7 @@ section("plot", () => {
 
 // ---- styles, colours and tips as pdflatex (TikZ 3.1.11a) draws them, each box and colour read off its PDF
 {
-  const page = (pre, b) => new Engine().update(String.raw`\documentclass{article}\usepackage{tikz}` + pre + String.raw`\begin{document}\begin{tikzpicture}` + b + String.raw`\end{tikzpicture}\end{document}`, { cold: true }).chunks.join("");
+  const page = (pre, b) => new Engine().update(String.raw`\documentclass{article}\usepackage{tikz}\usetikzlibrary{arrows.meta}` + pre + String.raw`\begin{document}\begin{tikzpicture}` + b + String.raw`\end{tikzpicture}\end{document}`, { cold: true }).chunks.join("");
   const size = (h) => { const m = /data-box="([^"]*)" style="[^"]*vertical-align:(-?[\d.]*)/.exec(h); if (!m) return ""; const [x0, y0, x1, y1] = m[1].split(" ").map(Number); return (x1 - x0).toFixed(2) + "x" + (y1 - y0).toFixed(2) + (m[2] ? "@" + m[2] : ""); };
   const paints = (h) => [...h.matchAll(/<path d="[^"]*" fill="([^"]*)" stroke="([^"]*)"/g)].map((m) => [m[1], m[2]].map((c) => ({ "rgb(255,0,0)": "red", "rgb(0,0,255)": "blue", "rgb(255,255,0)": "yellow", "rgb(128,128,128)": "gray", "rgb(0,0,0)": "black", none: "-" })[c] ?? c).join("/")).join(" ");
   const S = (x) => String.raw`\tikzset{${x}}`, line = String.raw`\draw (0,0) -- (1,0);`, box = String.raw`\draw (0,0) rectangle (1,2);`;
@@ -1063,13 +1064,26 @@ section("plot", () => {
     const got = [String.raw`\draw[<->] (0,0)--(1,0) (2,0)--(2,0);`, String.raw`\draw[<-] (0,0)--(0,0);`, String.raw`\draw[<->] (0,0)--(0,0)--(0,0);`, String.raw`\draw[<->] (0,0)--(1,0)--(1,0);`, String.raw`\draw[->] (0,0)--(1,0);`].map(tips);
     check("no-length-tips-direction", got.join() === "up down,up,up up,up,", got);
   }
-  // (a node's text is as see-through as a filling, or as text opacity says, whichever is written first; its label too)
+  // (a node's text is as see-through as a filling, or as text opacity says, whichever is written first; its label only as what
+  //  is around the node says)
   {
     const text = (b) => [...page("", b).matchAll(/class="tikz-n"[^>]*color:[^;"]*(?:;opacity:([\d.]+))?"/g)].map((m) => m[1] ?? "1").join(" ");
     for (const [n, b, want] of [
       ["every-path", String.raw`[every path/.style={opacity=0}]\node[draw]{A};`, "0"], ["node", String.raw`\node[opacity=.5]{A};\node{B};`, "0.5 1"], ["fill", String.raw`\node[fill opacity=.2]{A};`, "0.2"], ["draw", String.raw`\node[draw opacity=.2,draw]{A};`, "1"], ["text-then", String.raw`\node[text opacity=.7,opacity=.5]{A};`, "0.7"], ["then-text", String.raw`\node[opacity=.5,text opacity=.7]{A};`, "0.7"],
-      ["scope", String.raw`\begin{scope}[text opacity=.7]\node[opacity=.5]{A};\node{B};\end{scope}\node{C};`, "0.7 0.7 1"], ["path", String.raw`\draw[opacity=.5] (0,0)--(1,0) node{A} node[opacity=1]{B};`, "0.5 1"], ["label", String.raw`\node[opacity=.5,label=above:L]{A};`, "0.5 0.5"], ["label-own", String.raw`\node[opacity=.5,label={[opacity=1]above:L}]{A};`, "0.5 1"], ["label-text", String.raw`\node[text opacity=.5,label=above:L]{A};`, "0.5 1"],
+      ["scope", String.raw`\begin{scope}[text opacity=.7]\node[opacity=.5]{A};\node{B};\end{scope}\node{C};`, "0.7 0.7 1"], ["path", String.raw`\draw[opacity=.5] (0,0)--(1,0) node{A} node[opacity=1]{B};`, "0.5 1"], ["label", String.raw`\node[opacity=.5,label=above:L]{A};`, "0.5 1"], ["label-in-path", String.raw`\path[opacity=.5] (0,0) node[label=above:L]{A};`, "0.5 0.5"], ["label-own", String.raw`\node[opacity=.5,label={[opacity=1]above:L}]{A};`, "0.5 1"], ["label-text", String.raw`\node[text opacity=.5,label=above:L]{A};`, "0.5 1"],
     ]) { const got = text(b); check("text-opacity-" + n, got === want, got); }
+  }
+  // (a node's own opacities aren't its label's box's)
+  { const bx = [...page("", String.raw`\node[draw,draw opacity=0,label={[draw]above:L}]{A};`).matchAll(/<path [^>]*stroke="rgb[^>]*>/g)].map((m) => /stroke-opacity="([^"]*)"/.exec(m[0])?.[1] ?? "1"); check("label-border-opacity", bx.join() === "0,1", bx); }
+  // (the opacity is still there in what the page shows, after its last pass)
+  { const h = safePreviewHtml(page("", String.raw`[every path/.style={opacity=0}]\node[draw]{A};\node[text opacity=.25]{B};`)); check("text-opacity-shown", /;opacity:0"/.test(h) && /;opacity:0?\.25"/.test(h), h.slice(0, 600)); }
+  // (>> without arrows.meta: its heads 1.82 pt apart at 0.4 pt, 2.59 at 0.8, 2.48 and 3.36 with it, however it is loaded)
+  {
+    const doc = (pre, o) => new Engine().update(String.raw`\documentclass{article}\usepackage{tikz}` + pre + String.raw`\begin{document}\begin{tikzpicture}\draw[` + o + String.raw`] (0,0)--(1,0);\end{tikzpicture}\end{document}`, { cold: true }).chunks.join("");
+    const gap = (h) => +/<marker .*?translate\(-([\d.]+) 0\)/s.exec(h)?.[1];
+    for (const [n, pre, want] of [["none", "", "1.82 2.59"], ["others", String.raw`\usetikzlibrary{calc,positioning}`, "1.82 2.59"], ["tikz", String.raw`\usetikzlibrary{calc, arrows.meta}`, "2.48 3.36"], ["pgf", String.raw`\usepgflibrary{arrows.meta}`, "2.48 3.36"], ["cd", String.raw`\usetikzlibrary[cd]`, "2.48 3.36"], ["tikz-cd", String.raw`\usepackage{tikz-cd}`, "2.48 3.36"]]) {
+      const got = gap(doc(pre, "->>")) + " " + gap(doc(pre, "->>,thick")); check("tip-gap-loaded-" + n, got === want, got);
+    }
   }
   { const h = page("", String.raw`\draw[<->] (0,0) -- (1,0) (2,0) -- (3,0);`), m = [...h.matchAll(/<path d="([^"]*)"[^>]*marker-end[^>]*marker-start/g)].map((x) => x[1]); check("tips-on-the-last-part", m.length === 1 && m[0] === "M57.11,2.6L85.56,2.6", m); }
   // (#16390: + is from the last point that wasn't a +, a move's too, and from the origin at a path's start; #16396: a

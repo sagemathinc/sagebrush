@@ -214,6 +214,13 @@ const inert = (html) => whyActive(html) === null;
   check("interact-outs-empty-not-kept", /if \(!h\) return; st\.parts = keepOuts\(st\.parts, h\)/.test(src), null);
 }
 
+// ---- opacity: a number from 0 to 1, nothing else
+{
+  const o = (v) => /opacity:([^;"]*)/.exec(safePreviewHtml('<span style="color:red;opacity:' + v + '">x</span>'))?.[1] ?? null;
+  const got = ["0", "1", "0.5", ".25", "1.5", "-1", "50%", "calc(1)", "var(--x)", "inherit", "0.5 !important", "1e-9"].map(o);
+  check("preview-opacity-a-number", JSON.stringify(got) === JSON.stringify(["0", "1", "0.5", ".25", ...Array(8).fill(null)]), got);
+}
+
 // ---- both places that put the preview into the page go through the pass
 {
   const ed = readFileSync(new URL("./editor.ts", import.meta.url), "utf8"), bu = readFileSync(new URL("./build.ts", import.meta.url), "utf8"), pg = readFileSync(new URL("./page.ts", import.meta.url), "utf8");

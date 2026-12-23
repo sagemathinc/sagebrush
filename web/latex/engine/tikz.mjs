@@ -257,10 +257,13 @@ function parseCss(css) {
   return null;
 }
 
+// what loads arrows.meta: libraries and packages, each measured (TeX Live 2025)
+const BOTH = String.raw`:((tikz-|hep-)?feyn(hand|man)|quantikz2?|zx-calculus|bondgraphs|chemschemex|kinematikz|memorygraphs|spectralsequences|tikz-(imagelabels|network)|tikzpeople|tkz-(base|euclide|fct)|wargame(\.(chit|natoapp6c))?`;
+const META = RegExp(BOTH + String.raw`|arrows\.meta|ext\.arrows|cd|nef|nfold|trackschematic\.(electrics|measures)|wargame\.hex|causets|chem(fig|formula|macros)|circuitikz|dynkin-diagrams|genealogytree|relaycircuit|tikz-(cd|trackschematic)|witharrows|yquant)$`);
 // arrow tips TikZ names: ">" (to), "<", "|", ">>", "Stealth", "Latex", "to", "latex", "stealth"
 const TIPS = { ">": "to", "<": "to", to: "to", "|": "bar", ">>": "to", "<<": "to", Stealth: "stealth", stealth: "stealth", Latex: "latex", latex: "latex", Triangle: "tri" };
 // (which tips widen the picture's box across the line, #18040, pdflatex 3.1.11a: arrows.meta's (Stealth, Latex, Triangle,
-//  and |, the default > and >> once arrows.meta is loaded, which the preview takes it to be), never the legacy ones (to,
+//  and |, the default > and >> once arrows.meta is loaded), never the legacy ones (to,
 //  stealth, latex). > and >> are the default tip (>=), single or doubled, read when the path is drawn, as TikZ reads it)
 const LEGACY_TIPS = new Set(["to", "stealth", "latex"]);
 // an arrow spec "a-b": its tips' names, each "" or one of TIPS, or null when it isn't one
@@ -291,6 +294,8 @@ class Picture {
   set colors(v) { this._colors = v; }
   constructor(R, opts) {
     this.R = R; this.opts = opts || {};
+    // (what the document loaded, "pkg:name" and "lib:name"; without a list, as if arrows.meta were)
+    this.meta = !opts?.loads || [...opts.loads].some((l) => META.test(l));
 
     this.styles = new Map();          // name -> option text (.style)
     this.named = new Map();           // coordinate name -> canvas point
@@ -1145,7 +1150,7 @@ class Picture {
       const dir = lm ? lm[1] : "above", text = lm ? lm[2] : t;
       const at = Object.hasOwn(AWAY, dir) ? AWAY[dir] : dir;
       const facing = Object.hasOwn(PLACES, dir) ? OPPOSITE[dir] : String(+dir + 180);
-      this.node({ opts: [...lo, "anchor=" + facing], name: null, at: null, text: unbrace(text), isLabel: true }, { ...st0, dop: st.dop, fop: st.fop, labels: [] }, { canvas: this.anchorPt(nd, at) });
+      this.node({ opts: [...lo, "anchor=" + facing], name: null, at: null, text: unbrace(text), isLabel: true }, { ...st0, labels: [] }, { canvas: this.anchorPt(nd, at) });
     }
     return nd;
   }
@@ -1208,9 +1213,9 @@ class Picture {
     if (!name) return [];
     // (st.defaultName: the >= option's tip, unset for TikZ's own default, arrows.meta's > when that library is loaded)
     const def = st.defaultName;
-    if (name === ">" || name === "<") return !def || def === ">" || def === "<" ? ["to", true, 1] : this.tipOf(def, { ...st, defaultName: null });
+    if (name === ">" || name === "<") return !def || def === ">" || def === "<" ? ["to", this.meta, 1] : this.tipOf(def, { ...st, defaultName: null });
     if (name === ">>" || name === "<<") { const [tip, meta] = this.tipOf(">", st); return [tip, meta, 2]; }
-    return [TIPS[name], !LEGACY_TIPS.has(name), 1];
+    return [TIPS[name], !LEGACY_TIPS.has(name) && (this.meta || name !== "|"), 1];
   }
   // (a filled tip is as see-through as a filling, its rim, arrows.meta's, as the line; the others as the line)
   marker(name, color, st) {
