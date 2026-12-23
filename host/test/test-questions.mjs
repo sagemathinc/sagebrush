@@ -8,6 +8,7 @@ import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Chats } from "../src/chats/chats.ts";
 import { askedOf, inShort, Questions } from "../src/chats/questions.ts";
+import { steerReads } from "../src/agents/turn.ts";
 import { registerChatTools } from "../src/tools/chat-tools.ts";
 import { ToolTable } from "../src/tools/table.ts";
 import { registerChatVerbs } from "../src/verbs/chat.ts";
@@ -39,7 +40,7 @@ const ask = (chat, questions) => tools.call(chat, "ask_person", { questions });
 const open = (chat) => C.openQuestions(chat).map((q) => q.id).join(" ");
 const inList = (chat) => (C.list().find((c) => c.id === chat).questions ?? []).map((q) => q.id).join(" ");
 /** what the log alone says: the open questions, and the dismissals the agent hasn't heard of */
-const fromLog = (chat) => { const q = new Questions(); for (const e of C.get(chat).after(0, 1e9)) q.apply(e); q.settle(); return JSON.stringify([q.open(), q.toTell([]).map((x) => x.id)]); };
+const fromLog = (chat) => { const q = new Questions(); for (const e of C.get(chat).after(0, 1e9)) q.apply(e); for (const x of q.waiting()) q.lost(x); return JSON.stringify([q.open(), q.toTell([]).map((x) => x.id)]); };
 let differed = null;
 /** The turn over; and what the host holds is what a restart would read. */
 const idle = async (chat) => {
@@ -252,6 +253,145 @@ const m = C.create("claude", "asks"), id = m.id;
   log(k, []); log(j, [["turn.event", { turn_id: "t1", agent: "claude", event: { type: "text_delta", message: "m", revision: 0, text: "Right" } }]]);
   wire();
   ok(open(k) === "q1" && open(j) === "", "stopped before the agent did anything: open again; after it began: closed", [open(k), open(j)]);
+}
+{
+  // ---- into a running turn: "delivered" isn't read. The person stops the turn before the agent took it in: open again
+  const k = C.create("claude", "midway").id;
+  C.send(k, { id: "s0", text: "hello" }); await idle(k);
+  await ask(k, [{ question: "One?" }, { question: "Two?" }]);
+  C.send(k, { id: "s1", text: "slow" }); await until(() => C.isRunning(k)); await sleep(200);
+  await verb("chat.dismiss", { conversation: k, question: "q2" });
+  const r = await verb("chat.answer", { conversation: k, question: "q1", id: "w1", text: "yes" });
+  // (the agent goes on with what it was saying)
+  C.get(k).append("turn.event", { turn_id: C.running.get(k).id, agent: "claude", event: { type: "text_delta", message: "m", revision: 1, text: "and so" } });
+  ok(r.state === "delivered" && open(k) === "", "an answer into a running turn: on its way", r);
+  C.interrupt(k); await idle(k);
+  ok(open(k) === "q1" && C.questions.get(k).toTell([]).map((q) => q.id).join() === "q2", "stopped before the agent took it in: the question is open again, and the dismissal still to tell", open(k));
+  restart();
+  ok(open(k) === "q1" && C.questions.get(k).toTell([]).length === 1, "…also after a restart");
+  // (the same answer sent again; this time the turn goes on until the agent has it, and is stopped after)
+  C.send(k, { id: "s2", text: "slow" }); await until(() => C.isRunning(k)); await sleep(200);
+  ok((await verb("chat.answer", { conversation: k, question: "q1", id: "w1", text: "slow yes" })).state === "delivered", "…the same answer again: taken");
+  ok(await until(() => evs(k, "chat.receipt").some((e) => e.params.id === "w1" && e.params.state === "read")), "the agent answers with it in hand: a receipt says it was read", evs(k, "chat.receipt").map((e) => e.params));
+  await idle(k); restart();
+  ok(open(k) === "" && C.questions.get(k).toTell([]).length === 0, "…and it's closed for good");
+}
+for (const [after, now] of [["found it", "q1"], ["and so", ""]]) {
+  // ---- Codex: the answer it was giving (a web search and all) isn't it reading the steer; the one after its command is
+  const k = C.create("codex", `codex ${now}`).id, has = (t) => evs(k, "turn.event").some((e) => e.params.event.text === t);
+  await ask(k, [{ question: "One?" }]);
+  C.send(k, { id: "s1", text: "steps" }); await until(() => C.running.get(k)?.canSteer());
+  const r = await verb("chat.answer", { conversation: k, question: "q1", id: "w1", text: "yes" });
+  const early = !has("found it") && await until(() => has(after));
+  C.interrupt(k); await idle(k);
+  ok(r.state === "delivered" && early && open(k) === now, `Codex stopped after "${after}": ${now ? "the question is open again" : "it had the answer"}`, [r, early, open(k)]);
+}
+{
+  // (which request a steer went into: Claude Code and Codex take it in between two steps)
+  const got = [], r = steerReads();
+  r.add(() => got.push("a")); r.request(); r.work();
+  ok(!got.length, "a steer sent while a request was on its way: not read by its answer");
+  r.step(); r.work(); ok(!got.length, "…nor by the end of that step");
+  r.add(() => got.push("b")); r.request(); r.work();
+  ok(got.join() === "a", "…but by the next request's answer; one sent after the step ended waits for the one after", got);
+  r.step(); r.request(); r.work(); r.work(); ok(got.join() === "a,b", "…each once", got);
+}
+{
+  // ---- one id is one message
+  const k = C.create("claude", "ids").id;
+  C.send(k, { id: "s0", text: "hello" }); await idle(k);
+  await ask(k, [{ question: "One?" }, { question: "Two?" }]);
+  C.send(k, { id: "s1", text: "slow" }); await sleep(200);
+  C.running.get(k).canSteer = () => false;
+  const a = await verb("chat.answer", { conversation: k, question: "q1", id: "one", text: "yes" }), b = await verb("chat.answer", { conversation: k, question: "q2", id: "one", text: "no" });
+  ok(a.state === "queued" && b.state === "duplicate" && open(k) === "q2", "another question answered with the same message id: a duplicate, nothing sent, that question still open", [a, b, open(k)]);
+  C.interrupt(k); await idle(k);
+  ok(open(k) === "q1 q2", "…and stopped, both are open", open(k));
+  restart();
+  ok(open(k) === "q1 q2", "…also after a restart");
+}
+{
+  // ---- the limits hold when an answer on its way never arrives
+  for (const [old, now, words] of [[20, 5, /at most 25/], [0, 10, /at most 10 open questions from one turn/]]) {
+    const k = C.create("claude", `room${old}`).id;
+    C.send(k, { id: "s0", text: "hello" }); await idle(k);
+    for (let i = 0; i < old; i++) await ask(k, [{ question: `old ${i}` }]);
+    C.send(k, { id: "s1", text: "slow" }); await sleep(200);
+    for (let i = 0; i < now; i++) await ask(k, [{ question: `new ${i}` }]);
+    C.running.get(k).canSteer = () => false;
+    await verb("chat.answer", { conversation: k, question: `q${old + 1}`, id: "r1", text: "yes" });
+    const x = await ask(k, [{ question: "one more" }]);
+    C.interrupt(k); await idle(k);
+    ok(x.isError && words.test(x.text) && C.openQuestions(k).length === old + now, `${old + now} questions, ${now} of this turn, one with its answer waiting: no room for another, and all are there when the answer is dropped`, [x.text, C.openQuestions(k).length]);
+  }
+}
+{
+  // ---- stopped in an answer's turn, started again, answered anew: what's written says the same at every later start
+  const k = C.create("claude", "twice").id, j = C.create("claude", "twice2").id;
+  C.stopAll();
+  const T = (type, more = {}) => ["turn.event", { turn_id: "t1", agent: "claude", event: { type, ...more } }];
+  const log = (chat, rows) => writeFileSync(join(home, "chats", chat, "live.jsonl"), rows.map(([method, params], i) => JSON.stringify({ seq: i + 1, t: i + 1, method, params: { ...params, conversation: chat } }) + "\n").join(""));
+  for (const c of [k, j]) log(c, [["chat.ask", { id: "q1", text: "One?" }], ["chat.ask", { id: "q2", text: "Two?" }], ["chat.dismiss", { question: "q2" }], ["chat.message", { id: "a", author: "person", text: "yes", answers: "q1", turn_id: "t1" }], T("turn_started")]);
+  wire();
+  ok(open(k) === "q1" && open(j) === "q1", "stopped as an answer's turn started: its question is open again");
+  await verb("chat.answer", { conversation: k, question: "q1", id: "b", text: "yes, really" }); await idle(k);
+  await verb("chat.dismiss", { conversation: j, question: "q1" });
+  ok(given().some((t) => t.includes("yes, really") && t.includes("The person closed your question q2")), "answered anew: the agent has it, and hears of the dismissal");
+  restart();
+  ok(open(k) === "" && C.questions.get(k).toTell([]).length === 0, "a second restart: still closed, nothing told twice", open(k));
+  ok(open(j) === "" && C.questions.get(j).toTell([]).length === 2, "…and one dismissed after the first restart stays dismissed", open(j));
+}
+{
+  // ---- an older host's question, and a message that never reached the agent
+  const k = C.create("claude", "old2").id;
+  C.stopAll();
+  writeFileSync(join(home, "chats", k, "live.jsonl"), [["chat.ask", { text: "Which one?" }], ["chat.message", { id: "a", author: "person", text: "this" }], ["chat.receipt", { id: "a", state: "dropped", reason: "not_started" }]].map(([method, params], i) => JSON.stringify({ seq: i + 1, t: i + 1, method, params: { ...params, conversation: k } }) + "\n").join(""));
+  wire();
+  ok(open(k) === "q1", "an older host's question, and a message after it whose turn never started: still open", open(k));
+  C.send(k, { id: "b", text: "this" }); await idle(k); restart();
+  ok(open(k) === "", "…closed by the one that ran");
+  // (one closed long ago, by a message steered into a turn that host never saw the end of)
+  const j = C.create("claude", "old3").id, n = C.create("claude", "old4").id;
+  C.stopAll();
+  const w = (chat, rows) => writeFileSync(join(home, "chats", chat, "live.jsonl"), rows.map(([method, params], i) => JSON.stringify({ seq: i + 1, t: i + 1, method, params: { ...params, conversation: chat } }) + "\n").join(""));
+  const T = (turn_id, type, more = {}) => ["turn.event", { turn_id, agent: "claude", event: { type, ...more } }];
+  const start = [["chat.message", { id: "s", author: "person", text: "go", turn_id: "t1" }], T("t1", "turn_started"), ["chat.ask", { text: "Which one?" }], ["chat.message", { id: "a", author: "person", text: "this", steer: true }], ["chat.receipt", { id: "a", state: "dispatching", turn_id: "t1" }], ["chat.receipt", { id: "a", state: "delivered", turn_id: "t1" }]];
+  w(j, [...start, ["chat.message", { id: "b", author: "person", text: "next", turn_id: "t2" }], T("t2", "turn_started"), T("t2", "turn_finished", { outcome: "completed" })]);
+  w(n, start);
+  wire();
+  ok(open(j) === "", "an older host's question its person went past long ago: not open again", open(j));
+  // (its answer, stopped before the agent had it, sent again)
+  await idle(n);
+  const say = () => verb("chat.answer", { conversation: n, question: "q1", id: "again", text: "this" });
+  const r1 = open(n) === "q1" && await say(); C.interrupt(n); await idle(n);
+  const r2 = open(n) === "q1" && await say(); await idle(n);
+  ok(r1.state === "started" && r2.state === "started" && open(n) === "", "an older host's question answered, stopped before the agent had it, and the same answer again: it runs", [r1, r2, open(n)]);
+}
+{
+  // ---- receipts that can't be written for a while: what's held here is still what's written in the end
+  const k = C.create("claude", "full").id;
+  C.send(k, { id: "s0", text: "hello" }); await idle(k);
+  await ask(k, [{ question: "One?" }, { question: "Two?" }]);
+  const L = C.get(k), append = L.append.bind(L);
+  // (the "read" receipt: refused once, then written before the turn's next event, never after its end)
+  C.send(k, { id: "s1", text: "slow" }); await sleep(200);
+  let no = 1;
+  L.append = (method, p, sync) => { if (method === "chat.receipt" && p.state === "read" && no) { no--; throw new Error("no space"); } return append(method, p, sync); };
+  await verb("chat.answer", { conversation: k, question: "q1", id: "f1", text: "yes" });
+  await idle(k);
+  const at = evs(k, "chat.receipt").find((e) => e.params.id === "f1" && e.params.state === "read")?.seq, end = evs(k, "turn.event").filter((e) => e.params.event.type === "turn_finished").at(-1).seq;
+  ok(no === 0 && at < end && open(k) === "q2", "a receipt that couldn't be written: written before the turn's next event", [no, at, end]);
+  // (the next turn's "started", and that turn never starts its agent)
+  C.send(k, { id: "s2", text: "slow" }); await sleep(200);
+  C.running.get(k).canSteer = () => false;
+  await verb("chat.answer", { conversation: k, question: "q2", id: "f2", text: "yes" });
+  let full = false;
+  L.append = (method, p, sync) => { if (full || (method === "chat.receipt" && p.state === "started")) { full = true; throw new Error("no space"); } return append(method, p, sync); };
+  await until(() => full); await until(() => !C.isRunning(k)); await sleep(100);
+  const was = open(k);
+  L.append = append;
+  C.send(k, { id: "s3", text: "hello again" }); await idle(k);
+  ok(was === "q2" && open(k) === "q2", "the log full as an answer's turn starts: its question is open again, at once and in the log", [was, open(k)]);
 }
 ok(differed === null, "after every turn, what the host held was what a restart would read from the log", differed);
 C.stopAll();

@@ -231,6 +231,8 @@ const sse = (o) => {
   if (calls) chunks.push(ch({ role: "assistant", tool_calls: calls.map((c, i) => ({ index: i, id: `call_${seen.length}_${i}`, type: "function", function: { name: c.name, arguments: JSON.stringify(c.args) } })) }), ch({}, "tool_calls"));
   else { for (const t of o.pieces ?? (o.text ? [o.text] : [])) chunks.push(ch({ role: "assistant", content: t, ...(o.annotations ? { annotations: o.annotations } : {}) })); chunks.push(ch({}, o.finish ?? "stop")); }
   chunks.push(`data: ${JSON.stringify({ id: "c1", object: "chat.completion.chunk", created: 1, model: "m", choices: [], usage: { prompt_tokens: 100, completion_tokens: 10, cost: 0.001, ...(o.searches ? { server_tool_use_details: { web_search_requests: o.searches } } : {}) } })}\n\n`, "data: [DONE]\n\n");
+  // (holds: what each piece waits for before it's sent)
+  if (o.holds) return new Response(new ReadableStream({ async start(c) { try { for (const [i, x] of chunks.entries()) { await o.holds[i]; c.enqueue(new TextEncoder().encode(x)); } c.close(); } catch {} } }), { headers: { "content-type": "text/event-stream" } });
   return new Response(chunks.join(""), { headers: { "content-type": "text/event-stream" } });
 };
 const server = Bun.serve({
@@ -496,6 +498,54 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   ok(await until(() => finished(c.L).length === 1), "(4b)");
   const after4 = seen.at(-1).body;
   ok(st4 === "delivered" && textOf(after4.messages.at(-1)?.content).includes("Use centimeters.") && !after4.tools.some((t) => t.type === "openrouter:web_search"), "(3)(4) a steer delivered as the turn ends reaches the model, and the turn's 5 searches aren't offered again", { st4, tools: after4.tools?.map((t) => t.type) });
+  // (an answer sent while the model is mid-reply: the rest of that reply isn't the model reading it. Stopped then, the
+  //  question is open again and the dismissal still to tell; left to go on, the model has both)
+  for (const stop of [true, false]) {
+    let more; const second = new Promise((r) => (more = r)), n1 = seen.length;
+    script = () => (seen.length === n1 + 1 ? { pieces: ["a".repeat(400), "b".repeat(400)], holds: stop ? [null, second, new Promise(() => {})] : [null, second] } : { text: "thanks" });
+    c = newChat(`mid${stop}`);
+    H.chats.send(c.id, { id: "g1", text: "write a lot" });
+    ok(await until(() => events(c.L).some((e) => e.type === "text_delta")), "the model is writing");
+    H.chats.ask(c.id, [{ text: "One?" }, { text: "Two?" }]);
+    H.chats.dismiss(c.id, "q2");
+    const got = H.chats.answer(c.id, "q1", { id: "g2", text: "yes" }), n2 = events(c.L).filter((e) => e.type === "text_delta").length;
+    more();
+    ok(got === "delivered" && await until(() => events(c.L).filter((e) => e.type === "text_delta").length > n2), "an answer into that turn, and more of the same reply after it", got);
+    if (stop) H.chats.interrupt(c.id);
+    await until(() => finished(c.L).length === 1);
+    const open = H.chats.openQuestions(c.id).map((q) => q.id).join(), tell = H.chats.questions.get(c.id).toTell([]).length;
+    if (stop) ok(open === "q1" && tell === 1 && !seen.slice(n1).some((q) => JSON.stringify(q.body).includes("answer to your question")), "stopped before the model was sent it: the question is open again, the dismissal still to tell", [open, tell]);
+    else ok(open === "" && tell === 0 && /answer to your question q1[^]*closed your question q2/.test(lastUser(seen.at(-1).body)) && c.L.after(0, 1e9).some((e) => e.method === "chat.receipt" && e.params.id === "g2" && e.params.state === "read"), "gone on: the model was sent both, and a receipt says it read them", [open, tell]);
+  }
+  // (…and a reply the guard stops, the same call failing three times: the turn goes on with the answer)
+  {
+    const n1 = seen.length; let more; const first = new Promise((r) => (more = r));
+    const bad = { name: "read", args: { path: "no-such.txt" } };
+    script = () => (seen.length === n1 + 1 ? { calls: [bad, bad, bad], holds: [first] } : { text: "thanks" });
+    c = newChat("stuck");
+    H.chats.send(c.id, { id: "g1", text: "read it" });
+    await until(() => seen.length === n1 + 1);
+    H.chats.ask(c.id, [{ text: "One?" }]);
+    const got = H.chats.answer(c.id, "q1", { id: "g2", text: "yes" });
+    more();
+    ok(got === "delivered" && await until(() => finished(c.L).length === 1) && lastUser(seen.at(-1).body).includes("answer to your question q1") && H.chats.openQuestions(c.id).length === 0, "an answer into a turn the guard then stops: the model is sent it", { got, n: seen.length - n1 });
+  }
+  // (…and stopped after the model was sent it, before a word of its reply: it isn't known to have read it either)
+  {
+    const n1 = seen.length; let more; const second = new Promise((r) => (more = r));
+    script = () => (seen.length === n1 + 1 ? { pieces: ["a".repeat(400), "b".repeat(400)], holds: [null, second] } : { text: "thanks", holds: [new Promise(() => {})] });
+    c = newChat("sent");
+    H.chats.send(c.id, { id: "g1", text: "write a lot" });
+    await until(() => events(c.L).some((e) => e.type === "text_delta"));
+    H.chats.ask(c.id, [{ text: "One?" }]);
+    H.chats.answer(c.id, "q1", { id: "g2", text: "yes" });
+    more();
+    ok(await until(() => seen.length === n1 + 2) && H.chats.openQuestions(c.id).length === 0, "the model is sent the answer with its next request");
+    await new Promise((r) => setTimeout(r, 50));
+    H.chats.interrupt(c.id);
+    await until(() => finished(c.L).length === 1);
+    ok(H.chats.openQuestions(c.id).length === 1, "stopped before it replied: the question is open again");
+  }
   // (5) the failure guard stops the rest of the same reply's calls
   script = (b) => (b.messages.at(-1)?.role === "tool" ? { text: "done" } : { calls: [{ name: "read", args: { path: "nope.txt" } }, { name: "read", args: { path: "nope.txt" } }, { name: "read", args: { path: "nope.txt" } }, { name: "write", args: { path: "after-guard.txt", content: "x" } }] });
   c = newChat("c5");

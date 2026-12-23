@@ -4,7 +4,7 @@
 // Codex's next message when they change), with a note's checks shown from the one checker.
 //   bun host/test/test-memory-host.mjs
 // ci: checks.1 order=60 runner=bun
-import { chmodSync, readFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { startHost } from "../src/main.ts";
 import { newDevice, pairedClient } from "./client.mjs";
@@ -99,9 +99,30 @@ try {
     const one = /Kept as (\S+)/.exec((await H.tools.call(c1, "memory_write", { kind: "fact", description: "The wombat port is 8000" })).text)[1];
     const two = /Kept as (\S+)/.exec((await H.tools.call(c1, "memory_write", { kind: "fact", description: "The wombat port is 9000", replaces: one })).text)[1];
     const f = (await H.tools.call(c2, "memory_search", { query: "wombat port" })).text, g = (await H.tools.call(c2, "memory_search", { query: "wombat port", replaced: true })).text;
-    ok(f.includes(two) && !f.includes(one) && /1 replaced note matches too/.test(f) && g.includes(one) && g.includes(two), "memory_search: a replaced note is left out and said so; replaced: true has it", [f, g]);
+    ok(f.includes(two) && !f.includes(one) && /1 replaced note matches too/.test(f) && g.includes(one) && !g.includes(`[${two}]`), "memory_search: a replaced note is left out and said so; replaced: true lists it", [f, g]);
     const n = (await H.tools.call(c2, "memory_search", { query: "wombat 8000" })).text;
     ok(!n.includes(`[${one}]`), "…even when only the old one has the word", n);
+    // (however many were replaced, or match)
+    let last;
+    for (let i = 0; i < 121; i++) { const r = H.memory.write({ kind: "fact", description: "quokka", body: `quokka ledger ${i < 120 ? "old" : "new"}`, ...(last ? { replaces: last } : {}) }, { by: "person" }); if (!r.ok) throw new Error(r.why); last = r.note.id; }
+    const q1 = (await H.tools.call(c2, "memory_search", { query: "quokka old" })).text;
+    ok(q1.includes(`[${last}]`) && /120 replaced notes match too/.test(q1), "120 replaced notes that match better: the current one is found, all of them counted", q1);
+    for (let i = 0; i < 22; i++) H.memory.write({ kind: "fact", description: `numbat burrow ${i}` }, { by: "person" });
+    const nb = H.memory.write({ kind: "fact", description: "numbat burrow first" }, { by: "person" }).note.id;
+    H.memory.write({ kind: "fact", description: "a wall", replaces: nb }, { by: "person" });
+    const q2 = (await H.tools.call(c2, "memory_search", { query: "numbat burrow" })).text, q3 = (await H.tools.call(c2, "memory_search", { query: "numbat burrow", replaced: true })).text;
+    ok(/the best 20 of 22/.test(q2) && /1 replaced note matches too/.test(q2) && q3.includes(`[${nb}]`), "more than fit: said, and a replaced one is where it's said to be", [q2.slice(-160), q3]);
+    // (a brief: approved anew, the old one is a replaced note)
+    const b1 = H.memory.write({ kind: "brief", name: "bilby", description: "bilby care", body: "one" }, { by: "person" }).note.id;
+    H.memory.change(b1, { approve: true }, { by: "person" });
+    const b2 = H.memory.write({ kind: "brief", name: "bilby", description: "bilby care", body: "two" }, { by: "person" }).note.id;
+    const s1 = (await H.tools.call(c2, "memory_search", { query: "bilby" })).text;
+    H.memory.change(b2, { approve: true }, { by: "person" });
+    const s2 = (await H.tools.call(c2, "memory_search", { query: "bilby" })).text;
+    ok(s1.includes(`[${b1}]`) && !s2.includes(`[${b1}]`) && s2.includes(`[${b2}]`) && !/waits/.test(s2), "a brief's newer version approved: only that one is current", [s1, s2]);
+    mkdirSync(join(home, "beyond"), { recursive: true }); symlinkSync(join(home, "beyond"), join(home, "work", "way-out"));
+    const wo = await H.tools.call(c1, "memory_write", { kind: "fact", description: "A file beyond", checks: [{ kind: "file-exists", path: "way-out/x.txt" }] });
+    ok(wo.isError && /outside/.test(wo.text), "a file check through a link out of the folder: refused", wo.text);
     const wf = await H.tools.call(c1, "memory_write", { kind: "fact", description: "Where the echidna list is", checks: [{ kind: "file-exists", path: "no-such/echidna.txt" }] });
     ok(!wf.isError && /There's no file now at \S+:\S*no-such\/echidna\.txt\./.test(wf.text), "a file check by its name in the folder: kept, and said to be missing now", wf.text);
     const rf = (await H.tools.call(c2, "memory_read", { id: /Kept as (\S+)/.exec(wf.text)[1] })).text;

@@ -8,8 +8,10 @@ export type Emit = (event: Record<string, unknown>) => void;
 /** A running turn. `done` resolves with its outcome: "completed", "interrupted" or "error". `limited`: the
  *  subscription said it's out (a rate limit), so the pool can move the conversation to another account. `canSteer`:
  *  whether steer() would be taken now (the host asks before it records a steer, so one the turn can't take is queued,
- *  never left recorded as on its way). */
-export type Turn = { id: string; readonly ended: boolean; readonly limited: boolean; canSteer(): boolean; steer(text: string): boolean; interrupt(): void; done: Promise<string> };
+ *  never left recorded as on its way). `read`, of a steer: called once the agent is known to have it (the model has
+ *  answered a request made with it in); until then the agent may be going on with what it was doing, and a turn ended
+ *  before that never had it. */
+export type Turn = { id: string; readonly ended: boolean; readonly limited: boolean; canSteer(): boolean; steer(text: string, read?: () => void): boolean; interrupt(): void; done: Promise<string> };
 
 /** A subscription: its id, and its own config folder (CLAUDE_CONFIG_DIR, CODEX_HOME), or none for the program's
  *  default. */
@@ -36,4 +38,17 @@ export function agentEnv(env: Record<string, string | undefined> = process.env):
   const out: Record<string, string | undefined> = {};
   for (const [k, v] of Object.entries(env)) if (!HOST_SECRET_RE.test(k)) out[k] = v;
   return out;
+}
+
+/** The steers a program was given that it takes in at its next step (Claude Code, Codex): when each is read.
+ *  `step`: a step ended (a tool's result, or the reply's end), so the request after it has every steer given before;
+ *  `request`: a new request's answer began; `work`: the agent said or did something. */
+export function steerReads() {
+  let given: (() => void)[] = [], next: (() => void)[] = [], now: (() => void)[] = [];
+  return {
+    add(read?: () => void) { if (read) given.push(read); },
+    step() { next.push(...given); given = []; },
+    request() { now.push(...next); next = []; },
+    work() { const r = now; now = []; for (const f of r) f(); },
+  };
 }

@@ -58,6 +58,16 @@ async function runTurn(id, text) {
     note("item/completed", { turnId: id, item: { type: "commandExecution", id: `${id}-c`, command: "bash -lc 'echo hi'", aggregatedOutput: "hi\n", exitCode: 0, status: "completed" } });
   }
   if (text.startsWith("slow")) await sleep(1500);
+  // (one answer with a web search in it, then a command, then the next answer, which has what was steered meanwhile)
+  if (text.startsWith("steps")) {
+    await sleep(400);
+    const item = (x) => note("item/completed", { turnId: id, item: { id: `${id}-${x.type}${Math.random()}`, ...x } });
+    item({ type: "webSearch", query: "x" }); item({ type: "agentMessage", text: "found it" });
+    await sleep(400);
+    if (t.interrupted) return;
+    item({ type: "commandExecution", command: "true", aggregatedOutput: "", exitCode: 0, status: "completed" }); item({ type: "agentMessage", text: "and so" });
+    await sleep(600);
+  }
   if (t.interrupted) return;
   if (text === "ratelimited") {
     note("account/rateLimits/updated", { rateLimits: { primary: { usedPercent: 100, resetsAt: 1800000000 } } });

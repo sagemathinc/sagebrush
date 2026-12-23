@@ -674,6 +674,30 @@ try {
     ws.stop();
   }
   {
+    // (a wake an older host held: it said the state it had then, and not when it fired)
+    const A = harness("held-older");
+    const w = A.ws.add("c1", { kind: "file", path: "/top/none.log" }).watch, g = A.ws.add("c1", { kind: "file", path: "/top/none2.log" }).watch;
+    A.ws.cancel("c1", w.id); A.ws.stop();
+    const f = join(A.dir, "watches.json"), s = JSON.parse(readFileSync(f, "utf8")), d = s.data ?? s;
+    d.held = { c1: [w, g].map((x, i) => ({ line: `[watch ${x.id}, still armed] 1 new line [${i}]`, key: `k${i}`, at: t - 3_600_000, from: { watch: x.id, kind: "file", path: "/top/none.log" } })) };
+    writeFileSync(f, JSON.stringify(s));
+    const B = harness("held-older");
+    B.ws.tick(); await settle();
+    const at = new Date(t - 3_600_000).toISOString().slice(0, 16).replace("T", " ") + " UTC", said = all(B.delivered);
+    ok(said.includes(`[watch ${w.id}, fired ${at}, ended: unwatched] 1 new line [0]`) && said.includes(`[watch ${g.id}, fired ${at}, still armed] 1 new line [1]`), "a wake held by an older host: sent with when it was held, and its watch's state now", said);
+    B.ws.stop();
+  }
+  {
+    // (a file not there yet, watched while the person pauses: its first lines count, for a strict model too)
+    const { ws, delivered } = setup("reach-later", strict);
+    ws.setPaused(true);
+    const r = ws.add("c1", { kind: "file", path: "later.log" });
+    ws.setPaused(false);
+    file("box/later.log", "first\n"); ws.tick(); appendFileSync(join(box, "later.log"), "second\n"); ws.tick(); await settle(); ws.tick(); await settle();
+    ok(r.ok && /There's no file there now/.test(r.text) && /give its path/.test(r.text) && /"first"/.test(all(delivered)), "a strict model's watch on a file that isn't there: said, and its first line counts", { r, d: all(delivered) });
+    ws.stop();
+  }
+  {
     // (a link in its folder, the day's log: pointed at the next one, the watch goes with it; pointed out of its folder,
     //  or at the host's own, it's refused and nothing of that file is said)
     for (const [to, model] of [["top/out.log", strict], [null, strict], ["box/two.log", open]]) {

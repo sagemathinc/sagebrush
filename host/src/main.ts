@@ -175,7 +175,7 @@ export function startHost(o: HostOptions) {
   // (memory (P6): notes as files under the host's folder; checks of a note's PR, run or file through the one checker, a
   //  file's path only under the agents' working folder, its real path too (a link out of it isn't followed))
   const work = realpathSync(o.work), hostDir = realpathSync(o.dir);
-  const home = o.home ?? homedir(), paths = agentPaths({ work: o.work, home, place: () => placeOf(o.name) });
+  const home = o.home ?? homedir(), paths = agentPaths({ work: o.work, home, place: () => placeOf(o.name), reach: (p) => underWork(work, p, [hostDir]) !== null });
   const standingText = systemText({ place: placeOf(o.name), home, work, found: PROGRAMS.filter((n) => !!Bun.which(n)) });
   // (an open model has file tools of its own, which take plain paths, and its provider needn't hear what's on this computer)
   const openText = systemText(null);

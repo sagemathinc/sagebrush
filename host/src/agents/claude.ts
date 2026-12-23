@@ -14,7 +14,7 @@ import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync,
 import { homedir } from "node:os";
 import { basename, delimiter, join, relative, resolve, sep } from "node:path";
 import { claudeModel } from "./claude-models.ts";
-import { agentEnv, tailOf, toolBody, type Account, type Emit, type Turn } from "./turn.ts";
+import { agentEnv, steerReads, tailOf, toolBody, type Account, type Emit, type Turn } from "./turn.ts";
 import { HIDDEN_TOOLS, toolOutcome, toolWords } from "./tools.ts";
 
 const LANGS: Record<string, string> = { py: "python", sage: "python", m: "matlab", mag: "magma", js: "javascript", ts: "typescript", tex: "latex", json: "json", sh: "bash", r: "r", rs: "rust", c: "c", cpp: "cpp", go: "go", html: "html", css: "css", toml: "toml", yaml: "yaml", yml: "yaml" };
@@ -83,7 +83,7 @@ export function privateMode(mode: number, platform: string = process.platform): 
   return platform === "win32" || (mode & 0o077) === 0;
 }
 
-type TurnState = { emit: Emit; ended: boolean; limited: boolean; calls: Map<string, { at: number; tool: string; on: string; input: string }>; end(outcome: string, message?: string): void };
+type TurnState = { emit: Emit; reads: ReturnType<typeof steerReads>; ended: boolean; limited: boolean; calls: Map<string, { at: number; tool: string; on: string; input: string }>; end(outcome: string, message?: string): void };
 /** A callback of the host's (persistence, the pool): a throw is the host's failure, never one that stops a turn. */
 const safely = (f: () => void): string | null => { try { f(); return null; } catch (e: any) { return String(e?.message ?? e); } };
 type Proc = {
@@ -263,8 +263,9 @@ export class ClaudeDriver {
     //  replaces them as revision 2, so nothing is shown twice)
     if (m.type === "stream_event" && m.event) {
       const ev = m.event;
-      if (ev.type === "message_start") { this.flush(me); me.live = { id: String(ev.message?.id ?? `m${Date.now()}`), buf: new Map(), texts: [], replaced: 0 }; }
+      if (ev.type === "message_start") { if (!m.parent_tool_use_id) t.reads.request(); this.flush(me); me.live = { id: String(ev.message?.id ?? `m${Date.now()}`), buf: new Map(), texts: [], replaced: 0 }; }
       else if (ev.type === "content_block_delta" && ev.delta?.type === "text_delta" && me.live) {
+        t.reads.work();
         const k = Number(ev.index ?? 0), id = `${me.live.id}:${k}`;
         if (!me.live.texts.includes(k)) { me.live.texts.push(k); t.emit({ type: "message_revised", message: id, revision: 1 }); }
         me.live.buf.set(k, (me.live.buf.get(k) ?? "") + String(ev.delta.text ?? ""));
@@ -273,6 +274,7 @@ export class ClaudeDriver {
       return;
     }
     if (m.type === "assistant" && Array.isArray(m.message?.content)) {
+      t.reads.work();
       this.flush(me);
       const L = me.live && me.live.id === String(m.message.id) ? me.live : null;
       for (const [k, c] of m.message.content.entries()) {
@@ -288,7 +290,9 @@ export class ClaudeDriver {
       }
     } else if (m.type === "user" && Array.isArray(m.message?.content)) {
       for (const c of m.message.content) if (c.type === "tool_result") this.toolFinished(t, c.tool_use_id, !c.is_error, typeof c.content === "string" ? c.content : (c.content ?? []).map((x: any) => x?.text ?? "").join(""));
+      if (!m.parent_tool_use_id) t.reads.step();
     } else if (m.type === "result") {
+      t.reads.step();
       if (m.usage) t.emit({ type: "turn_usage", usage: { input_tokens: m.usage.input_tokens ?? 0, output_tokens: m.usage.output_tokens ?? 0, cache_read_tokens: m.usage.cache_read_input_tokens ?? 0, cache_write_tokens: m.usage.cache_creation_input_tokens ?? 0 } });
       me.pending = Math.max(0, me.pending - 1);
       // (the session's transcript, kept by the host, before the turn ends: a failure to keep it is said, never a hang)
@@ -376,7 +380,7 @@ export class ClaudeDriver {
     const slot = new Promise<void>((r) => (freeSlot = r));
     const before = this.last.get(chat);
     const t: TurnState = {
-      emit, ended: false, limited: false, calls: new Map(),
+      emit, reads: steerReads(), ended: false, limited: false, calls: new Map(),
       end(outcome, message) {
         if (t.ended) return;
         t.ended = true;
@@ -409,12 +413,13 @@ export class ClaudeDriver {
       get ended() { return t.ended; },
       get limited() { return t.limited; },
       canSteer: () => canSteer(),
-      steer(text: string) {
+      steer(text: string, read?: () => void) {
         const p = me;
         if (!p || !canSteer()) return false;
         p.pending++;
         clearTimeout(p.idle);
         try { self.write(p, text); } catch { p.pending--; return false; }
+        t.reads.add(read);
         return true;
       },
       // (only this turn's own process, and only while this turn runs: a late interrupt never touches a later turn)
