@@ -1500,14 +1500,15 @@ def full(shape, fill_value, dtype=None, order="C", *, device=None, like=None):
                 try:
                     v = asarray(fill_value)
                 except NotImplementedError:
-                    # (a pandas column of text gives its array by to_numpy alone, one of categories its values one by one)
-                    if not hasattr(fill_value, "to_numpy"):
-                        raise
-                    try:
-                        v = fill_value.to_numpy()
-                    except NotImplementedError:
-                        v = asarray(list(fill_value))
-                if v.ndim == 0 and v.dtype.kind == "O" and dtype.kind in "biufc" and not hasattr(fill_value, "__array__"):
+                    # (a pandas column or table whose array Sagebrush's pandas refuses: from its values where that array
+                    # is certain; else into a number or a bool as the runtime reads it, and refused into others)
+                    from numpy._creation import pandas_values
+                    v = pandas_values(fill_value, 0 in dims)
+                    if v is None:
+                        if dtype.kind not in "biufc":
+                            raise
+                        v = fill_value
+                if v is not fill_value and v.ndim == 0 and v.dtype.kind == "O" and dtype.kind in "biufc" and not hasattr(fill_value, "__array__"):
                     v = _np.array(fill_value, dtype)
                 fill_value = v
             elif dtype.kind in "biufc":
@@ -1553,10 +1554,16 @@ def full(shape, fill_value, dtype=None, order="C", *, device=None, like=None):
         # an object one into object as itself, its items never read again;
         # a list fill's object items into a string dtype each as its str, as
         # NumPy's cast from object)
-        if many and v.dtype.kind == "O" and dtype.kind != "O":
+        if many and 0 in tuple(dims):
+            # (an empty destination reads no item: the fill's shape alone)
+            v = _np.zeros(v.shape, dtype)
+        elif many and v.dtype.kind == "O" and dtype.kind != "O":
             # (an object array cast item by item as astype from object casts it, into a numeric or bool dtype with
             # something to fill (an empty destination casts nothing, as NumPy's); into a string dtype as before:
             # bytes decoded, not str() of them)
+            if explicit and dtype.kind == "U" and _builtins.any(
+                    isinstance(x, (list, tuple, ndarray)) for x in v.ravel().tolist()):
+                raise ValueError("setting an array element with a sequence")
             if explicit and dtype.kind == "U" and _builtins.any(isinstance(x, bytes) for x in v.ravel().tolist()):
                 # (bytes items into a str dtype decoded as ASCII, as NumPy's cast from object: b'AA' is 'AA', never
                 # str()'s "b'AA'")
@@ -1573,7 +1580,7 @@ def full(shape, fill_value, dtype=None, order="C", *, device=None, like=None):
             if cast or (held and dtype.kind in ("U", "S")):
                 v = v.astype(dtype)
             else:
-                v = v.tolist() if dtype.kind in ("U", "S") or 0 in tuple(dims) else _np.array(v.tolist(), dtype)
+                v = v.tolist() if dtype.kind in ("U", "S") else _np.array(v.tolist(), dtype)
         return _np.full(dims, v, dtype)
 
     if not f or 0 in dims:
@@ -7207,8 +7214,10 @@ def pad(array, pad_width, mode="constant", constant_values=0):
     if mode == "constant":
         # Each axis has a before and an after value, assigned separately.
         constants = asarray(constant_values)
-        if a.dtype.kind == "b":
-            constants = constants.astype(_builtins.bool)  # (its truth, whatever its size)
+        if a.dtype.kind == "b" and not (constants.dtype.kind == "O" and _builtins.any(
+                isinstance(x, (list, tuple, ndarray)) for x in constants.ravel().tolist())):
+            # (its truth, whatever its size; an item that is a sequence is written as one, which its length may not fit)
+            constants = constants.astype(_builtins.bool)
         constants = broadcast_to(constants, (a.ndim, 2)).tolist()
     res = a
     for ax, (lo, hi) in enumerate(pw):

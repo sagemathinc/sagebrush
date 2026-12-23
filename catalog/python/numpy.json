@@ -312,7 +312,8 @@
         "expected": "array([[7., 1.],\n       [1., 9.]])\n"
       }
     ],
-    "status": "partial",
+    "status": "full",
+    "differs": "",
     "upstream_version": "NumPy 2.5.1"
   },
   {

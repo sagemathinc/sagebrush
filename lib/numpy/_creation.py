@@ -367,3 +367,62 @@ def eye(N, M, k, dtype, order, device, like):
     M, k = _operator.index(M), _operator.index(k)
     m[:M - k].flat[(k if k >= 0 else -k * M)::M + 1] = 1
     return m
+
+
+def _pandas_column(c):
+    # (one column's values as pandas gives them to NumPy, an array; None when that is not certain here: dates and
+    # durations, which NumPy holds in dtypes of its own, and categories other than text, int64 and float64)
+    t = c.dtype
+    if getattr(t, "kind", "O") in "mM":
+        return None
+    held = getattr(t, "categories", None)
+    if held is None:
+        try:
+            return c.to_numpy()
+        except NotImplementedError:
+            if str(t) != "str":
+                return None
+    elif len(held) == 0:
+        return None
+    elif str(held.dtype) in ("int64", "float64"):
+        return asarray(list(c))  # (float64 when one is missing)
+    elif str(held.dtype) != "str":
+        return None
+    values = list(c)
+    out = empty(len(values), dtype=object)
+    for i, v in enumerate(values):
+        out[i] = v
+    return out
+
+
+def pandas_values(x, unread=False):
+    """
+    The array pandas gives NumPy for a column, an index or a table of its own whose array Sagebrush's pandas refuses, a
+    missing value still missing; None where that array is not certain here, and for any other object. unread: its shape
+    alone, for a destination without elements.
+    """
+    t = type(x)
+    if t.__module__ != "pandas" or t.__name__ not in ("Series", "Index", "DataFrame"):
+        return None
+    shape = tuple(x.shape)
+    if unread or 0 in shape:
+        return empty(shape, dtype=object)
+    if len(shape) == 1:
+        return _pandas_column(x)
+    try:
+        return x.to_numpy()
+    except NotImplementedError:
+        pass
+    columns = [x.iloc[:, j] for j in range(shape[1])]
+    out = empty(shape, dtype=object)
+    text = False
+    for j, c in enumerate(columns):
+        held = getattr(c.dtype, "categories", None)
+        # (a table's numbers and categories of numbers share one dtype, which its missing values enter in ways of
+        # their own; dates beside other columns are pandas' own Timestamps)
+        if held is not None and (len(held) == 0 or str(held.dtype) != "str"):
+            return None
+        text = text or getattr(c.dtype, "kind", "O") not in "mM"
+        for i, v in enumerate(c):
+            out[i, j] = v
+    return out if text else None

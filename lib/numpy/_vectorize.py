@@ -83,10 +83,12 @@ def _array(a, dtype=None):
     try:
         return asarray(a, dtype)
     except NotImplementedError:
-        # (a pandas column of text gives its array by to_numpy alone)
-        if not hasattr(a, "to_numpy"):
+        # (a pandas column of text and the like, from its values)
+        from numpy._creation import pandas_values
+        v = pandas_values(a)
+        if v is None:
             raise
-        return asarray(a.to_numpy(), dtype)
+        return asarray(v, dtype)
 
 
 def _results(func, args, otypes):

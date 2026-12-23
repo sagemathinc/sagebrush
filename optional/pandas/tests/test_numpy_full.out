@@ -1,0 +1,232 @@
+== text full <class 'object'>
+(dtype('O'), (2,), ['a', 'b'])
+== text full U5
+(dtype('<U5'), (2,), ['a', 'b'])
+== text full <class 'bool'>
+(dtype('bool'), (2,), [True, True])
+== text full wider
+(dtype('O'), (3, 2), [['a', 'b'], ['a', 'b'], ['a', 'b']])
+== text full_like
+(dtype('O'), (2,), ['a', 'b'])
+== text missing full <class 'object'>
+(dtype('O'), (2,), ['a', nan])
+== text missing full U5
+(dtype('<U5'), (2,), ['a', 'nan'])
+== text missing full <class 'bool'>
+(dtype('bool'), (2,), [True, True])
+== text missing full wider
+(dtype('O'), (3, 2), [['a', nan], ['a', nan], ['a', nan]])
+== text missing full_like
+(dtype('O'), (2,), ['a', nan])
+== index full <class 'object'>
+(dtype('O'), (2,), ['a', 'b'])
+== index full U5
+(dtype('<U5'), (2,), ['a', 'b'])
+== index full <class 'bool'>
+(dtype('bool'), (2,), [True, True])
+== index full wider
+(dtype('O'), (3, 2), [['a', 'b'], ['a', 'b'], ['a', 'b']])
+== index full_like
+(dtype('O'), (2,), ['a', 'b'])
+== category full <class 'object'>
+(dtype('O'), (2,), ['u', 'v'])
+== category full U5
+(dtype('<U5'), (2,), ['u', 'v'])
+== category full <class 'bool'>
+(dtype('bool'), (2,), [True, True])
+== category full wider
+(dtype('O'), (3, 2), [['u', 'v'], ['u', 'v'], ['u', 'v']])
+== category full_like
+(dtype('O'), (2,), ['u', 'v'])
+== category missing full <class 'object'>
+(dtype('O'), (2,), ['u', nan])
+== category missing full U5
+(dtype('<U5'), (2,), ['u', 'nan'])
+== category missing full <class 'bool'>
+(dtype('bool'), (2,), [True, True])
+== category missing full wider
+(dtype('O'), (3, 2), [['u', nan], ['u', nan], ['u', nan]])
+== category missing full_like
+(dtype('O'), (2,), ['u', nan])
+== category ints full <class 'object'>
+(dtype('O'), (2,), [1, 2])
+== category ints full U5
+(dtype('<U5'), (2,), ['1', '2'])
+== category ints full <class 'bool'>
+(dtype('bool'), (2,), [True, True])
+== category ints full wider
+(dtype('O'), (3, 2), [[1, 2], [1, 2], [1, 2]])
+== category ints full_like
+(dtype('O'), (2,), [1, 2])
+== objects full <class 'object'>
+(dtype('O'), (2,), [1, 'x'])
+== objects full U5
+(dtype('<U5'), (2,), ['1', 'x'])
+== objects full <class 'bool'>
+(dtype('bool'), (2,), [True, True])
+== objects full wider
+(dtype('O'), (3, 2), [[1, 'x'], [1, 'x'], [1, 'x']])
+== objects full_like
+(dtype('O'), (2,), [1, 'x'])
+== bools missing full <class 'object'>
+(dtype('O'), (2,), [True, None])
+== bools missing full U5
+(dtype('<U5'), (2,), ['True', 'None'])
+== bools missing full <class 'bool'>
+(dtype('bool'), (2,), [True, False])
+== bools missing full wider
+(dtype('O'), (3, 2), [[True, None], [True, None], [True, None]])
+== bools missing full_like
+(dtype('O'), (2,), [True, None])
+== floats full <class 'object'>
+(dtype('O'), (2,), [1.5, nan])
+== floats full U5
+(dtype('<U5'), (2,), ['1.5', 'nan'])
+== floats full <class 'bool'>
+(dtype('bool'), (2,), [True, True])
+== floats full wider
+(dtype('O'), (3, 2), [[1.5, nan], [1.5, nan], [1.5, nan]])
+== floats full_like
+(dtype('O'), (2,), [1.5, nan])
+== frame ints bools full <class 'object'>
+(dtype('O'), (2, 2), [[1, True], [2, False]])
+== frame ints bools full U5
+(dtype('<U5'), (2, 2), [['1', 'True'], ['2', 'False']])
+== frame ints bools full <class 'bool'>
+(dtype('bool'), (2, 2), [[True, True], [True, False]])
+== frame ints bools full wider
+(dtype('O'), (3, 2, 2), [[[1, True], [2, False]], [[1, True], [2, False]], [[1, True], [2, False]]])
+== frame ints bools full_like
+(dtype('O'), (2, 2), [[1, True], [2, False]])
+== frame text full <class 'object'>
+(dtype('O'), (2, 2), [['x', 1.5], [nan, 2.0]])
+== frame text full U5
+(dtype('<U5'), (2, 2), [['x', '1.5'], ['nan', '2.0']])
+== frame text full <class 'bool'>
+(dtype('bool'), (2, 2), [[True, True], [True, True]])
+== frame text full wider
+(dtype('O'), (3, 2, 2), [[['x', 1.5], [nan, 2.0]], [['x', 1.5], [nan, 2.0]], [['x', 1.5], [nan, 2.0]]])
+== frame text full_like
+(dtype('O'), (2, 2), [['x', 1.5], [nan, 2.0]])
+== frame category full <class 'object'>
+(dtype('O'), (2, 2), [['u', 1], [nan, 2]])
+== frame category full U5
+(dtype('<U5'), (2, 2), [['u', '1'], ['nan', '2']])
+== frame category full <class 'bool'>
+(dtype('bool'), (2, 2), [[True, True], [True, True]])
+== frame category full wider
+(dtype('O'), (3, 2, 2), [[['u', 1], [nan, 2]], [['u', 1], [nan, 2]], [['u', 1], [nan, 2]]])
+== frame category full_like
+(dtype('O'), (2, 2), [['u', 1], [nan, 2]])
+== frame dates full <class 'object'>
+(dtype('O'), (2, 2), [[Timestamp('2020-01-01 00:00:00'), 1], [NaT, 2]])
+== frame dates full U5
+(dtype('<U5'), (2, 2), [['2020-', '1'], ['NaT', '2']])
+== frame dates full <class 'bool'>
+(dtype('bool'), (2, 2), [[True, True], [True, True]])
+== frame dates full wider
+(dtype('O'), (3, 2, 2), [[[Timestamp('2020-01-01 00:00:00'), 1], [NaT, 2]], [[Timestamp('2020-01-01 00:00:00'), 1], [NaT, 2]], [[Timestamp('2020-01-01 00:00:00'), 1], [NaT, 2]]])
+== frame dates full_like
+(dtype('O'), (2, 2), [[Timestamp('2020-01-01 00:00:00'), 1], [NaT, 2]])
+== frame bools full <class 'object'>
+(dtype('O'), (2, 2), [[True, True], [False, True]])
+== frame bools full U5
+(dtype('<U5'), (2, 2), [['True', 'True'], ['False', 'True']])
+== frame bools full <class 'bool'>
+(dtype('bool'), (2, 2), [[True, True], [False, True]])
+== frame bools full wider
+(dtype('O'), (3, 2, 2), [[[True, True], [False, True]], [[True, True], [False, True]], [[True, True], [False, True]]])
+== frame bools full_like
+(dtype('O'), (2, 2), [[True, True], [False, True]])
+== frame repeated full <class 'object'>
+(dtype('O'), (2, 2), [[1, 'x'], [2, 'y']])
+== frame repeated full U5
+(dtype('<U5'), (2, 2), [['1', 'x'], ['2', 'y']])
+== frame repeated full <class 'bool'>
+(dtype('bool'), (2, 2), [[True, True], [True, True]])
+== frame repeated full wider
+(dtype('O'), (3, 2, 2), [[[1, 'x'], [2, 'y']], [[1, 'x'], [2, 'y']], [[1, 'x'], [2, 'y']]])
+== frame repeated full_like
+(dtype('O'), (2, 2), [[1, 'x'], [2, 'y']])
+== frame one row full <class 'object'>
+(dtype('O'), (1, 2), [[1, True]])
+== frame one row full U5
+(dtype('<U5'), (1, 2), [['1', 'True']])
+== frame one row full <class 'bool'>
+(dtype('bool'), (1, 2), [[True, True]])
+== frame one row full wider
+(dtype('O'), (3, 1, 2), [[[1, True]], [[1, True]], [[1, True]]])
+== frame one row full_like
+(dtype('O'), (1, 2), [[1, True]])
+== category ints full <class 'float'>
+(dtype('float64'), (2,), [1.0, 2.0])
+== category ints full f4
+(dtype('float32'), (2,), [1.0, 2.0])
+== category ints full <class 'complex'>
+(dtype('complex128'), (2,), [(1+0j), (2+0j)])
+== floats full <class 'float'>
+(dtype('float64'), (2,), [1.5, nan])
+== floats full f4
+(dtype('float32'), (2,), [1.5, nan])
+== floats full <class 'complex'>
+(dtype('complex128'), (2,), [(1.5+0j), (nan+0j)])
+== frame ints bools full <class 'float'>
+(dtype('float64'), (2, 2), [[1.0, 1.0], [2.0, 0.0]])
+== frame ints bools full f4
+(dtype('float32'), (2, 2), [[1.0, 1.0], [2.0, 0.0]])
+== frame ints bools full <class 'complex'>
+(dtype('complex128'), (2, 2), [[(1+0j), (1+0j)], [(2+0j), 0j]])
+== frame bools full <class 'float'>
+(dtype('float64'), (2, 2), [[1.0, 1.0], [0.0, 1.0]])
+== frame bools full f4
+(dtype('float32'), (2, 2), [[1.0, 1.0], [0.0, 1.0]])
+== frame bools full <class 'complex'>
+(dtype('complex128'), (2, 2), [[(1+0j), (1+0j)], [0j, (1+0j)]])
+== missing stays missing
+[True, True]
+== text into nothing
+[(dtype('O'), (0, 2), []), (dtype('int64'), (0, 2), []), (dtype('<U3'), (0, 2), [])]
+== text missing into nothing
+[(dtype('O'), (0, 2), []), (dtype('int64'), (0, 2), []), (dtype('<U3'), (0, 2), [])]
+== index into nothing
+[(dtype('O'), (0, 2), []), (dtype('int64'), (0, 2), []), (dtype('<U3'), (0, 2), [])]
+== category into nothing
+[(dtype('O'), (0, 2), []), (dtype('int64'), (0, 2), []), (dtype('<U3'), (0, 2), [])]
+== category missing into nothing
+[(dtype('O'), (0, 2), []), (dtype('int64'), (0, 2), []), (dtype('<U3'), (0, 2), [])]
+== category ints into nothing
+[(dtype('O'), (0, 2), []), (dtype('int64'), (0, 2), []), (dtype('<U3'), (0, 2), [])]
+== objects into nothing
+[(dtype('O'), (0, 2), []), (dtype('int64'), (0, 2), []), (dtype('<U3'), (0, 2), [])]
+== bools missing into nothing
+[(dtype('O'), (0, 2), []), (dtype('int64'), (0, 2), []), (dtype('<U3'), (0, 2), [])]
+== floats into nothing
+[(dtype('O'), (0, 2), []), (dtype('int64'), (0, 2), []), (dtype('<U3'), (0, 2), [])]
+== frame ints bools into nothing
+[(dtype('O'), (0, 2, 2), []), (dtype('int64'), (0, 2, 2), []), (dtype('<U3'), (0, 2, 2), [])]
+== frame text into nothing
+[(dtype('O'), (0, 2, 2), []), (dtype('int64'), (0, 2, 2), []), (dtype('<U3'), (0, 2, 2), [])]
+== frame category into nothing
+[(dtype('O'), (0, 2, 2), []), (dtype('int64'), (0, 2, 2), []), (dtype('<U3'), (0, 2, 2), [])]
+== frame dates into nothing
+[(dtype('O'), (0, 2, 2), []), (dtype('int64'), (0, 2, 2), []), (dtype('<U3'), (0, 2, 2), [])]
+== frame bools into nothing
+[(dtype('O'), (0, 2, 2), []), (dtype('int64'), (0, 2, 2), []), (dtype('<U3'), (0, 2, 2), [])]
+== frame repeated into nothing
+[(dtype('O'), (0, 2, 2), []), (dtype('int64'), (0, 2, 2), []), (dtype('<U3'), (0, 2, 2), [])]
+== frame one row into nothing
+[(dtype('O'), (0, 1, 2), []), (dtype('int64'), (0, 1, 2), []), (dtype('<U3'), (0, 1, 2), [])]
+== dates category into nothing
+[(dtype('O'), (0, 2), []), (dtype('int64'), (0, 2), []), (dtype('<U3'), (0, 2), [])]
+== frame int category into nothing
+[(dtype('O'), (0, 2, 2), []), (dtype('int64'), (0, 2, 2), []), (dtype('<U3'), (0, 2, 2), [])]
+== category ints missing
+[(dtype('O'), (2,), [1.0, nan]), (dtype('<U4'), (2,), ['1.0', 'nan']), (dtype('float64'), (2,), [1.0, nan])]
+== category floats missing
+[(dtype('O'), (2,), [1.5, nan]), (dtype('<U4'), (2,), ['1.5', 'nan']), (dtype('float64'), (2,), [1.5, nan])]
+== no rows
+[(dtype('O'), (0, 2), []), (dtype('int64'), (0, 2), []), (dtype('<U3'), (0, 2), [])]
+== lists are no text
+!! ValueError: setting an array element with a sequence
+== another class's own refusal
+!! NotImplementedError: its own
