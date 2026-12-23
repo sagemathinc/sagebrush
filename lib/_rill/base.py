@@ -489,8 +489,7 @@ def _table_arith(sess, call, args):
     if _is_dim_table(o):
         if list(o.attrs["dim"].data) != list(t.attrs["dim"].data):
             raise RError("non-conformable arrays", call)
-    elif (o.attrs and set(o.attrs) != {"names"}) or not o.data or len(o.data) > len(t.data) \
-            or len(t.data) % len(o.data):
+    elif (o.attrs and set(o.attrs) != {"names"}) or not o.data or len(o.data) > len(t.data):
         raise NotSupported("arithmetic on a table and a value of another shape")
     r = arith(sess, call, [(None, RVector(v.type, v.data)) for v in vs])
     r.attrs = {"class": t.attrs["class"], "dim": t.attrs["dim"], "dimnames": t.attrs["dimnames"]}
@@ -1052,6 +1051,15 @@ def print_(sess, call, args):
             if gap is None or gap < 0:
                 raise _print_error("'gap' must be non-negative integer", method)
     table = _is_table_class(v)
+    zeros = [a for name, a in args if name == "zero.print"]
+    if zeros:
+        from .tables import zeros_as
+        v, shown = v, zeros_as(v, zeros[0])
+        if len(args) > 2:
+            raise NotSupported("print(zero.print =) with other arguments")
+        shown(sess, fmt.Options(sess.options["digits"], sess.options["scipen"], sess.options["width"]))
+        sess.visible = False
+        return v
     for name, _ in args:
         if name in ("print.gap", "na.print") and not table:
             raise NotSupported("print(%s =) of this kind of value" % name)
@@ -1141,6 +1149,11 @@ def _print(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, 
         if print_method(sess, v):
             return
     attrs = getattr(v, "attrs", None)
+    if attrs and "row.vars" in attrs and isinstance(v, RVector):
+        from .ftables import print_ftable
+        print_ftable(sess, v, args, fmt.Options(sess.options["digits"] if digits is None else digits, sess.options["scipen"],
+                                          sess.options["width"] if width is None else width))
+        return
     if attrs and not attrs.keys() <= PLAIN_ATTRS and ("class" not in attrs or user_marked(v)):
         from .printing import steps
         found = steps(sess, v, digits, width, max_print, args)
@@ -1246,6 +1259,8 @@ def _print(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, 
         from .lm import print_summary_lm
         print_summary_lm(sess, v, digits)
         return
+    if isinstance(v, RList) and v.attrs and "class" in v.attrs and v.attrs["class"].data == ["summary.table"]:
+        raise NotSupported("printing the summary() of a table")
     if isinstance(v, RList):
         if _print_list(sess, v, opts, limit, bool(right), (digits, width, max_print, quote_given, right)) is not None:
             if right or max_print is not None:
@@ -1361,7 +1376,7 @@ def _print_classed(sess, v, digits, right=None):
 
 
 # (a model matrix's attributes beyond its dim and dimnames, which print.default shows after it, R 4.5.3)
-MATRIX_EXTRA_ATTRIBUTES = ("assign", "contrasts")
+MATRIX_EXTRA_ATTRIBUTES = ("assign", "contrasts", "scaled:center", "scaled:scale")
 
 
 def _print_with_attributes(sess, v, digits):
@@ -1767,7 +1782,7 @@ def _preflight_print(call, plan):
     if "x" not in plan:
         raise NotSupported("print() without x")
     for formal, (name, _) in zip(plan, call.args):
-        if formal is None and name not in ("right", "print.gap", "na.print"):
+        if formal is None and name not in ("right", "print.gap", "na.print", "zero.print"):
             raise NotSupported("print(%s =)" % name if name else "extra print() arguments")
 
 
@@ -2014,6 +2029,12 @@ def _lazy(module, name):
             from .rng import ENTRIES
         elif module == "textfns":
             from .textfns import ENTRIES
+        elif module == "tablefns":
+            from .tablefns import ENTRIES
+        elif module == "margins":
+            from .margins import ENTRIES
+        elif module == "ftables":
+            from .ftables import ENTRIES
         elif module == "group":
             from .group import ENTRIES
         else:
@@ -2151,6 +2172,23 @@ _FRAME_FUNCTIONS = (
     ("is.data.frame", Closure("x", required=("x",))),
     ("NROW", Closure("x", required=("x",))),
     ("NCOL", Closure("x", required=("x",))),
+)
+# (the functions about tables and margins)
+_TABLE_FUNCTIONS = (
+    ("is.matrix", Primitive("x", least=1)),
+    ("unname", Closure("obj", "force", required=("obj",))),
+    ("margin.table", Closure("x", "margin", required=("x",))),
+    ("marginSums", Closure("x", "margin", required=("x",))),
+    ("addmargins", Closure("A", "margin", "FUN", "quiet", required=("A",))),
+    ("aperm", Closure("a", "perm", "resize", DOTS, required=("a",))),
+    ("sweep", Closure("x", "MARGIN", "STATS", "FUN", "check.margin", DOTS, required=("x", "MARGIN", "STATS"))),
+    ("scale", Closure("x", "center", "scale", required=("x",))),
+    ("xtabs", Closure("formula", "data", "subset", "sparse", "na.action", "addNA", "na.rm", "exclude",
+                                 "drop.unused.levels", required=("formula",))),
+    ("as.data.frame.matrix", Closure("x", "row.names", "optional", "make.names", DOTS, "stringsAsFactors",
+                                                required=("x",))),
+    ("append", Closure("x", "values", "after", required=("x", "values"))),
+    ("ftable", Closure(DOTS, "exclude", "row.vars", "col.vars", "subset")),
 )
 cbind_data_frame_ = _lazy("dfbind", "cbind.data.frame")
 rbind_data_frame_ = _lazy("dfbind", "rbind.data.frame")
@@ -2832,8 +2870,6 @@ BUILTINS["crossprod"] = crossprod_
 BUILTINS["tcrossprod"] = tcrossprod_
 BUILTINS["cbind"] = cbind_
 BUILTINS["rbind"] = rbind_
-for _f, _formals in _FRAME_FUNCTIONS:
-    FORMALS[_f] = _formals
 _of_as_matrix = _lazy("dfops", "as.matrix")
 BUILTINS["as.matrix"] = _of_as_matrix
 _of_data_matrix = _lazy("dfops", "data.matrix")
@@ -2862,6 +2898,32 @@ _of_NCOL = _lazy("dfops", "NCOL")
 BUILTINS["NCOL"] = _of_NCOL
 _of_within = _lazy("dfassign", "within")
 BUILTINS["within"] = _of_within
+_of_is_matrix = _lazy("tablefns", "is.matrix")
+BUILTINS["is.matrix"] = _of_is_matrix
+_of_unname = _lazy("tablefns", "unname")
+BUILTINS["unname"] = _of_unname
+_of_margin_table = _lazy("margins", "margin.table")
+BUILTINS["margin.table"] = _of_margin_table
+_of_marginSums = _lazy("margins", "marginSums")
+BUILTINS["marginSums"] = _of_marginSums
+_of_addmargins = _lazy("margins", "addmargins")
+BUILTINS["addmargins"] = _of_addmargins
+_of_aperm = _lazy("margins", "aperm")
+BUILTINS["aperm"] = _of_aperm
+_of_sweep = _lazy("margins", "sweep")
+BUILTINS["sweep"] = _of_sweep
+_of_scale = _lazy("margins", "scale")
+BUILTINS["scale"] = _of_scale
+_of_xtabs = _lazy("margins", "xtabs")
+BUILTINS["xtabs"] = _of_xtabs
+_of_as_data_frame_matrix = _lazy("margins", "as.data.frame.matrix")
+BUILTINS["as.data.frame.matrix"] = _of_as_data_frame_matrix
+_of_append = _lazy("margins", "append")
+BUILTINS["append"] = _of_append
+_of_ftable = _lazy("ftables", "ftable")
+BUILTINS["ftable"] = _of_ftable
+FORMALS.update(_FRAME_FUNCTIONS)
+FORMALS.update(_TABLE_FUNCTIONS)
 FORMALS["within"] = Closure("data", DOTS, required=("data",))
 BUILTINS["cbind.data.frame"] = cbind_data_frame_
 BUILTINS["rbind.data.frame"] = rbind_data_frame_
@@ -3403,7 +3465,7 @@ BUILTINS["rank"] = rank_
 # tables.check_builtin refuses the rest)
 TABLE_BUILTINS = frozenset((
     "as.table", "is.table", "dimnames<-", "outer", "%o%",
-    "+", "-", "*", "/", "^", "%%", "%/%", "prop.table", "proportions", "as.data.frame", "as.vector", "data.frame",
+    "+", "-", "*", "/", "^", "%%", "%/%", "as.data.frame", "as.vector", "data.frame",
     "IQR", "abs", "all", "all.vars", "any", "as.character", "as.complex", "as.double", "as.formula", "as.integer",
     "as.logical", "as.numeric", "attr", "cat", "character", "class", "dbinom", "dexp", "df", "dim", "dimnames",
     "dnorm", "double", "dpois", "dt", "dunif", "duplicated", "endsWith", "formula", "inherits", "integer",

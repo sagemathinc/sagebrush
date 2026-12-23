@@ -136,6 +136,11 @@ def index(sess, call, args):
         if dims(x) is not None and set(x.attrs) <= {"dim", "dimnames"}:
             return _matrix_index(x, args[1:], call)
         if isinstance(x, RVector) and "dim" in (x.attrs or {}):
+            if "class" not in x.attrs:
+                # (its other attributes, such as scale()'s, don't stay: R 4.5.3)
+                b = RVector(x.type, x.data, {k: a for k, a in x.attrs.items() if k in ("dim", "dimnames")})
+                if dims(b) is not None:
+                    return _matrix_index(b, args[1:], call)
             raise NotSupported("indexing an array")
         if x is NULL and all(v is MISSING or isinstance(v, RVector) for _, v in args[1:]):
             # (NULL[1, 1] is NULL, R 4.5.3)
@@ -152,12 +157,14 @@ def index(sess, call, args):
         return x
     if x.attrs and "dim" in x.attrs and x.attrs.keys() <= {"dim", "dimnames"} and len(x.attrs["dim"].data) > 1:
         # (one subscript of a matrix or an array: its elements in column order, without names, R 4.5.3)
-        extents = x.attrs["dim"].data
+        whole, extents = x, x.attrs["dim"].data
         x = RVector(x.type, x.data)
         shape = i.attrs.get("dim") if isinstance(i, RVector) and i.attrs else None
         if shape is not None and len(shape.data) == 2 and shape.data[1] == len(extents):
             if i.type == "character":
-                raise NotSupported("indexing a matrix by a matrix of its dimnames")
+                # (its rows name a cell by the dimnames)
+                from .tablefns import by_coordinates
+                return by_coordinates(sess, whole, i, call)
             if i.type in ("integer", "double"):
                 with mem.reserve(shape.data[0], "integer"):
                     return index(sess, call, [(None, x), (None, _cells(i, extents, call))])
