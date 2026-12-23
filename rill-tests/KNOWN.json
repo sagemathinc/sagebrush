@@ -825,11 +825,6 @@
    "reason": "rep(length.out =) and rep(each =) of an empty table: refused (R 4.5.3 gives NAs) (A3: table methods)",
    "sha256": "6755491ae98428d82c21a09e0751fc928703670aac84a203ce8b808969e774f9"
   },
-  "rill-tests/table/test_12.R#no-dimnames-refused": {
-   "class": "not-implemented",
-   "reason": "`[` of a table whose dimnames were removed: refused (A3: table methods)",
-   "sha256": "85da20a33ea635fe08038ee0a18a9418af51ec870114a23fa47e143f375df97c"
-  },
   "rill-tests/table/test_12.R#lost-dim-tail-refused": {
    "class": "not-implemented",
    "reason": "tail() of a table that lost its dim (R 4.5.3 prints all of it for n = 1): refused (A3: table methods)",
@@ -869,6 +864,61 @@
    "class": "not-implemented",
    "reason": "sweep(MARGIN = NaN), an R error in other words: refused (A3: table methods)",
    "sha256": "2e8d8379e2a844e21f38b82c78caa192de4172f4efd37123ad69a3771012ce4e"
+  },
+  "rill-tests/table/test_14.R#head-fraction-refused": {
+   "class": "not-implemented",
+   "reason": "head() or tail() of a two-way table with a fractional n: refused (A3: table methods)",
+   "sha256": "fadfe58eba123b15c8c9f39545759895c59669d9753196f682a1ee5ebd56e0e9"
+  },
+  "rill-tests/table/test_14.R#scale-integer-past-refused": {
+   "class": "not-implemented",
+   "reason": "scale(center =) of integers whose differences leave the integers (R 4.5.3 gives NA with a warning): refused (A3: table methods)",
+   "sha256": "68ad444337e4702884c3d1ec6fdb39a033bfbdd9703899200bbf32d148afbcd3"
+  },
+  "rill-tests/table/test_14.R#own-names-refused": {
+   "class": "not-implemented",
+   "reason": "most functions of an array with names beside its dimnames: refused (A3: table methods)",
+   "sha256": "9f44560ebec2309c56db66fe7b8883ea89f005dc7f305063819834f4b22c1a83"
+  },
+  "rill-tests/table/test_14.R#quantile-no-names-refused": {
+   "class": "not-implemented",
+   "reason": "quantile(names = FALSE) of a table (R 4.5.3 names the quantiles after the table's elements): refused (A3: table methods)",
+   "sha256": "30dda8859c8439e4a76e784a4d3c445394a58e3c0140ca2db530541a4f30db4b"
+  },
+  "rill-tests/table/test_14.R#ftable-print-refused": {
+   "class": "not-implemented",
+   "reason": "print(quote =) of a flat table, an R error in other words: refused (A3: table methods)",
+   "sha256": "cd96f75604449d294a795db3f46ac4737a18d554120da74808a28088678b50b6"
+  },
+  "rill-tests/table/test_14.R#own-scale-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own method of scale() for an implicit class: refused (A3: table methods)",
+   "sha256": "7d5e34799ca7102dc783fa784925c2d07d728e84288d874e91da705d1e2bd849"
+  },
+  "rill-tests/table/test_14.R#own-aperm-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own method of aperm() for an implicit class: refused (A3: table methods)",
+   "sha256": "2df407168014f2bdb8ad3c8db49d27bea497882c726b846c85fc2c24c9d66895"
+  },
+  "rill-tests/table/test_14.R#own-ftable-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own ftable.data.frame: refused (A3: table methods)",
+   "sha256": "148c69926836ff5419da6b6f9c982431f89ef14fc41d0e6732652d1632703fd9"
+  },
+  "rill-tests/table/test_14.R#own-implicit-refused": {
+   "class": "not-implemented",
+   "reason": "the program's own scale.numeric: refused (A3: table methods)",
+   "sha256": "ea86f180f93751660d16b0b842fb16bc95ca7290b3c89f8106914ffc54413fa4"
+  },
+  "rill-tests/table/test_14.R#zero-print-refused": {
+   "class": "not-implemented",
+   "reason": "print(zero.print =) of a table with a column of only zeros and NAs (R 4.5.3 gives it a width of its own): refused (A3: table methods)",
+   "sha256": "59484a10be92f7b8cace7a1b1e04f49634a1aa9af0d541347b891edefe5323da"
+  },
+  "rill-tests/table/test_14.R#zero-print-column-refused": {
+   "class": "not-implemented",
+   "reason": "print(zero.print =) of a table with a column of only zeros (R 4.5.3 gives it a width of its own): refused (A3: table methods)",
+   "sha256": "59484a10be92f7b8cace7a1b1e04f49634a1aa9af0d541347b891edefe5323da"
   },
   "rill-tests/vec/test_8.R#rank-list": {
    "class": "not-implemented",

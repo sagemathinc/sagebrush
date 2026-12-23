@@ -1437,7 +1437,8 @@ def _outer_arrays(sess, call, args):
     for name, v in sorted(args, key=lambda a: a[0] != "X"):
         if name not in ("X", "Y"):
             continue
-        if not isinstance(v, RVector) or v.attrs and "class" in v.attrs and "table" not in v.attrs["class"].data:
+        classed = isinstance(v, RVector) and v.attrs and "class" in v.attrs and "table" not in v.attrs["class"].data
+        if not isinstance(v, RVector) or classed and "dim" in v.attrs:
             raise NotSupported("outer() of an array and this kind of value")
         attrs = v.attrs or {}
         if "dim" in attrs:
@@ -1452,7 +1453,8 @@ def _outer_arrays(sess, call, args):
             dims_.append(len(v.data))
             labels.append(attrs.get("names", NULL))
             titles.append("")
-        plain.append((name, RVector(v.type, v.data)))
+        # (a factor, a Date: outer() itself takes or refuses it)
+        plain.append((name, RVector(v.type, v.data, {k: a for k, a in v.attrs.items() if k != "names"} if classed else None)))
     out = outer(sess, call, plain + [(name, v) for name, v in args if name not in ("X", "Y")])
     if not isinstance(out, RVector) or set(out.attrs or ()) - {"dim", "dimnames"}:
         raise NotSupported("outer() of an array whose FUN gives this kind of value")

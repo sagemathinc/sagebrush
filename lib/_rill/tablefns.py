@@ -49,6 +49,12 @@ def marked(out, attrs, cls=TABLE):
     return RVector(out.type, out.data, {**(out.attrs or {}), **more})
 
 
+# (what is checked on an array with names beside its dimnames, rill-tests/table/test_14.R own-names)
+_WITH_NAMES = frozenset((
+    "[", "[[", "names", "names<-", "dim", "length", "nrow", "ncol", "class", "typeof", "attributes", "inherits", "is.table",
+    "sum", "max", "min", "mean", "as.vector", "as.numeric", "is.numeric", "invisible", "identity", "sort", "rev", "unname"))
+
+
 def _known(sess, f):
     return {name for name, g in sess.builtins.items() if g is f}
 
@@ -90,6 +96,9 @@ def call_of(sess, f, e, args, table):
         for _, v in args:
             if is_table(v):
                 refuse_any_method(sess, v)
+    if not known & _WITH_NAMES and any(is_array(v) and "names" in v.attrs and len(dim_of(v)) != 1 for _, v in args):
+        # (names(x) <- v of two dimensions or more: names beside the dimnames, which some of R's functions keep)
+        raise NotSupported("this call of an array with names of its own")
     from .frames import is_df
     if known & {"$<-", "[[<-", "assign"} and isinstance(args[0][1], (RList, REnv)) and not is_df(args[0][1]) or "assign" in known:
         # (a table stored in a list or an environment)
@@ -218,7 +227,8 @@ _AS_IT_IS = frozenset(("print", "invisible", "class", "inherits", "identity", "l
                        "is.complex", "is.ordered", "is.vector", "as.table", "is.array", "dim", "nrow", "ncol", "names", "dimnames", "is.matrix"))
 _ARITHMETIC = frozenset(("+", "-", "*", "/", "^", "%%", "%/%"))
 _MATH = frozenset(("sqrt", "exp", "expm1", "log", "log10", "log2", "log1p", "floor", "ceiling", "trunc", "round",
-                   "signif", "abs", "sign"))
+                   "signif", "abs", "sign", "sin", "cos", "tan", "asin", "acos", "atan", "sinh", "cosh", "tanh", "asinh",
+                   "acosh", "atanh", "sinpi", "cospi", "tanpi", "gamma", "lgamma", "digamma", "trigamma"))
 
 
 def odd(v):
@@ -309,6 +319,10 @@ def scaled_call(sess, f, args):
     """The call of a builtin with scale()'s value, a matrix with its centers and scales as attributes: most of R's
     functions drop them, arithmetic and t() keep them."""
     known = _known(sess, f)
+    if "[" in known and sum(name != "drop" for name, _ in args) <= 2 and all(
+            v is MISSING for name, v in args[1:] if name != "drop"):
+        # (x[]: x itself)
+        return (lambda sess, call, args: args[0][1]), args
     if known & {"[", "[["} or known & _UNSCALED:
         return f, [(name, unscaled(v)) for name, v in args]
     if known & (_ARITHMETIC | {"t", "[<-", "colnames<-", "rownames<-", "dimnames<-"}):
@@ -316,8 +330,14 @@ def scaled_call(sess, f, args):
             out = sess._apply(f, call, [(name, unscaled(v)) for name, v in args])
             if not is_array(out) or set(out.attrs) - {"dim", "dimnames"}:
                 raise NotSupported("this call of scale()'s value")
-            own = next(v for _, v in args if any(k in (getattr(v, "attrs", None) or {}) for k in _SCALES))
-            return RVector(out.type, out.data, {**out.attrs, **{k: own.attrs[k] for k in _SCALES if k in own.attrs}})
+            taken = args if known & _ARITHMETIC else args[:1]
+            own = next((v for _, v in taken if any(k in (getattr(v, "attrs", None) or {}) for k in _SCALES)), None)
+            if own is None:
+                # (put into another value: x[] <- scale(y))
+                return out
+            marks = {k: own.attrs[k] for k in _SCALES if k in own.attrs}
+            return RVector(out.type, out.data, {**marks, **out.attrs} if known & _ARITHMETIC and len(args) == 2 else
+                           {**out.attrs, **marks})
         return run, args
     return f, args
 
@@ -377,9 +397,7 @@ def _index(sess, f, call, args, known=()):
             return elements(sess, b, i, call)
         if not one_extent(b):
             out = _on(sess, f, call, [(None, RVector(b.type, b.data)), (None, _loose(i))])
-            if not table:
-                return out
-            raise NotSupported("`[` of a table without dimnames")
+            return _unlabelled(out, drop) if table else out
         out = _on(sess, f, call, [(None, b), (None, i)] + ([] if drop else [("drop", RVector("logical", [False]))]))
         if not table:
             return out
@@ -400,6 +418,13 @@ def _index(sess, f, call, args, known=()):
     return marked(out, None) if table and is_array(out) else out
 
 
+def _unlabelled(out, drop=True):
+    """What is picked from a table of one dimension without dimnames: a table of two elements or more, else a vector."""
+    if not drop or not out.data:
+        raise NotSupported("`[` of a table without dimnames, of this kind")
+    return RVector(out.type, out.data, {"dim": int_([len(out.data)]), "class": TABLE} if len(out.data) > 1 else None)
+
+
 def _flat(i):
     """A subscript of anything but an array, as its elements: only a matrix's shape could count there."""
     return _loose(i) if is_array(i) and len(dim_of(i)) != 2 else i
@@ -417,9 +442,12 @@ def elements(sess, x, i, call):
     per dimension, those at its rows' coordinates."""
     from .access import index
     dim = dim_of(x)
+    names = x.attrs.get("names")
     if is_array(i) and len(dim_of(i)) == 2 and dim_of(i)[1] == len(dim) and i.type != "logical":
+        if names is not None:
+            raise NotSupported("indexing an array with names of its own by a matrix")
         return _by_coordinates(x, i, call)
-    return index(sess, call, [(None, RVector(x.type, x.data)), (None, _loose(i))])
+    return index(sess, call, [(None, RVector(x.type, x.data, {"names": names} if names is not None else None)), (None, _loose(i))])
 
 
 def _by_coordinates(x, i, call):
@@ -435,9 +463,11 @@ def coordinates(x, i, call):
     dn = x.attrs.get("dimnames")
     text = i.type == "character"
     with mem.reserve(m, "integer", (sum(dim) if text else 0, "list")):
-        # (each label's first position)
+        # (each label's first position; "" names nothing: rill-tests/table/test_14.R empty-label)
         places = [{} if dn is None or dn.data[k] is NULL else
                   dict(zip(reversed(dn.data[k].data), range(d - 1, -1, -1))) for k, d in enumerate(dim)] if text else ()
+        for place in places:
+            place.pop("", None)
         out = []
         for r in range(m):
             at, stride = 0, 1
@@ -523,7 +553,7 @@ def array_part(x, subs, drop, call):
                 nm = named[0] if len(named) == 1 else None
             return RVector(x.type, data, {"names": nm} if nm is not None else None)
         attrs = {"dim": int_([extents[k] for k in keep])}
-        if any(labels[k] is not None for k in keep) or dn is not None and (titles is not None or not drop):
+        if any(labels[k] is not None for k in keep) or dn is not None and len(keep) == len(dim):
             attrs["dimnames"] = RList([NULL if labels[k] is None else labels[k] for k in keep],
                                       {"names": chr_([titles[k] for k in keep])} if titles is not None else None)
         return RVector(x.type, data, attrs)
@@ -539,7 +569,7 @@ def _index2(sess, f, call, args, known=()):
     if not is_array(x):
         subs = [_flat(v) for v in subs]
     if is_array(x) and len(subs) == 1 and len(dim_of(x)) > 1:
-        x = RVector(x.type, x.data)
+        x = RVector(x.type, x.data, {"names": x.attrs["names"]} if "names" in x.attrs else None)
     return _on(sess, f, call, [(None, x)] + [(None, v) for v in subs])
 
 
@@ -576,7 +606,12 @@ def _assign(sess, f, call, args, known=()):
     elif is_array(b) and len(dim_of(b)) > 2 and len(subs) > 1:
         out = _array_assign(sess, b, [v for _, v in subs], value, call)
     elif is_array(b) and len(dim_of(b)) > 1 and len(subs) == 1 and subs[0][1] is not MISSING:
-        i = _shape_checked(b, subs[0][1], call)
+        if "[[<-" in known and len(_loose(subs[0][1])) != 1:
+            # (a matrix of coordinates is taken as its elements: R 4.5.3's error)
+            if isinstance(subs[0][1], RVector) and len(subs[0][1].data) > 1 and subs[0][1].type != "logical":
+                raise RError("attempt to select more than one element in vectorIndex", call)
+            raise NotSupported("[[<- of an array with this subscript")
+        i = _loose(subs[0][1]) if "[[<-" in known else _shape_checked(b, subs[0][1], call)
         out = _on(sess, f, call, [(None, RVector(b.type, b.data)), (None, i), ("value", value)])
         if not isinstance(out, RVector) or len(out.data) != len(b.data) or out.attrs:
             raise NotSupported("a replacement that lengthens an array")
@@ -677,7 +712,7 @@ def _unname(sess, f, call, args, known=()):
     if is_table(x) and not is_array(b):
         raise NotSupported("unname() of a table without its dim")
     # (its other attributes in the order they were, R 4.5.3: rill-tests/table/test_12.R)
-    return RVector(b.type, b.data, {k: a for k, a in x.attrs.items() if k != "dimnames"})
+    return RVector(b.type, b.data, {k: a for k, a in x.attrs.items() if k not in ("names", "dimnames")})
 
 
 # ---------------------------------------------------------------- order
@@ -722,9 +757,11 @@ def _ordered(sess, f, call, args, known=()):
         out = _on(sess, f, call, [(args[0][0], b)] + args[1:])
         return marked(out, None)
     if not one_extent(b):
-        if "rev" in known and len(dim_of(b)) == 1:
-            return RVector(x.type, x.data[::-1], dict(x.attrs))
-        return _on(sess, f, call, [(args[0][0], RVector(b.type, b.data))] + args[1:])
+        if "rev" in known and len(dim_of(b)) == 1 and not b.data:
+            return x
+        names = {"names": b.attrs["names"]} if "names" in b.attrs else None
+        out = _on(sess, f, call, [(args[0][0], RVector(b.type, b.data, names))] + args[1:])
+        return _unlabelled(out) if len(dim_of(b)) == 1 and b.data else out
     out = _on(sess, f, call, [(args[0][0], _named(b))] + args[1:])
     return _one(b, out, len(out.data) > 1)
 
@@ -737,15 +774,15 @@ def _one(b, out, dim):
                                         "dimnames": RList([out.attrs["names"]], b.attrs["dimnames"].attrs), "class": TABLE})
 
 
-def head_rows(x, k, tail, call):
+def head_rows(x, k, tail, call, keepnums=True):
     """The first (last) k rows of a matrix: under their own names, or tail()'s under their numbers, "[9,]", padded to one
-    width (R 4.5.3)."""
+    width, unless keepnums is FALSE (R 4.5.3)."""
     nr, _ = dim_of(x)
     with mem.reserve(2 * k, "integer", (k, "character")):
         rows = range(nr - k, nr) if tail else range(k)
         out = array_part(x, [int_([i + 1 for i in rows]), MISSING], False, call)
         dn = out.attrs.get("dimnames")
-        if tail and (dn is None or dn.data[0] is NULL):
+        if tail and keepnums and (dn is None or dn.data[0] is NULL):
             if not k:
                 raise NotSupported("tail() of a matrix that keeps no row")
             labels = ["[%d,]" % (i + 1) for i in rows]
@@ -773,9 +810,10 @@ def _head(sess, f, call, args, known=()):
         return _one(b, out, True)
     if not is_array(b) or b.attrs.get("dimnames") is None or b.attrs["dimnames"].data[0] is NULL:
         return marked(_on(sess, f, call, [(args[0][0], b)] + args[1:]), None)
-    n = args[1][1] if len(args) == 2 and args[1][0] in ("n", None) else int_([6]) if len(args) == 1 else NULL
+    from .frames import _head_n
+    n = args[1][1] if len(args) == 2 and args[1][0] in ("n", None) else RVector("double", [_head_n(args, call)[0]])
     if not isinstance(n, RVector) or n.attrs or len(n.data) != 1 or n.type not in ("integer", "double") or \
-            n.data[0] is None or n.data[0] != n.data[0] or abs(n.data[0]) == float("inf"):
+            n.data[0] is None or n.data[0] != n.data[0] or abs(n.data[0]) == float("inf") or n.data[0] != int(n.data[0]):
         raise NotSupported("head() or tail() of a two-way table with this n")
     nr, n = dim_of(b)[0], int(n.data[0])
     n = max(0, min(nr, n if n >= 0 else nr + n))
@@ -796,6 +834,9 @@ def _diff(sess, f, call, args, known=()):
 
 def _quantile(sess, f, call, args, known=()):
     b = _single(args[0][1], "quantile")
+    if any(name == "names" and not (isinstance(v, RVector) and v.data == [True]) for name, v in args):
+        # (R 4.5.3 names them after the table's elements)
+        raise NotSupported("quantile(names = FALSE) of a table")
     out = _on(sess, f, call, [(args[0][0], RVector(b.type, b.data))] + args[1:])
     if len(out.data) < 2 or not out.attrs or "names" not in out.attrs:
         return out

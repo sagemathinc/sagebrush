@@ -60,10 +60,10 @@ def shaped(kind, data, x, keep):
     """data as an array over the dimensions of x in keep, with their dimnames and titles."""
     attrs = {"dim": int_([dim_of(x)[k] for k in keep])}
     if "dimnames" in x.attrs:
+        # (kept even when all of them are NULL: rill-tests/table/test_14.R null-dimnames)
         labels, titles = _labels(x), titles_of(x)
-        if titles is not None or any(labels[k] is not NULL for k in keep):
-            attrs["dimnames"] = RList([labels[k] for k in keep],
-                                      {"names": chr_([titles[k] for k in keep])} if titles is not None else None)
+        attrs["dimnames"] = RList([labels[k] for k in keep],
+                                  {"names": chr_([titles[k] for k in keep])} if titles is not None else None)
     return RVector(kind, data, attrs)
 
 
@@ -113,7 +113,12 @@ def _sums(sess, x, keep):
         n *= dim[k]
     with mem.reserve(n, "double", (2 * len(x.data), "integer")):
         parts = [_total(sess, x.type, [x.data[i] for i in at]) for at in _slices(dim, keep)]
-        return shaped(parts[0].type if parts else "integer", [p.data[0] for p in parts], x, keep)
+        return shaped(_sum_type(x.type, parts), [p.data[0] for p in parts], x, keep)
+
+
+def _sum_type(kind, parts):
+    """The type of sums of numbers of type kind: integer, unless one is past the integers and so a double (?sum)."""
+    return "double" if kind == "double" or any(p.type == "double" for p in parts) else "integer"
 
 
 def margin_table(sess, call, args):
@@ -144,9 +149,10 @@ def _given(sess, call, name, formal):
 
 
 def _fun_name(e):
-    """What addmargins() names a margin made by a function: the function as it is written."""
+    """What addmargins() names a margin made by a function: the function as it is written, on one line."""
     from . import fmt
-    return e.name if isinstance(e, Sym) else fmt.deparse(e)
+    # (lines of 500 characters, deparse()'s widest: test_14.R callback-long-name)
+    return e.name if isinstance(e, Sym) else " ".join(fmt.deparse_lines(e, 500))
 
 
 def _addmargins(sess, call, vals):
@@ -175,7 +181,7 @@ def _addmargins(sess, call, vals):
     else:
         written, value = _given(sess, call, "addmargins", "FUN"), vals["FUN"]
         if isinstance(value, RList):
-            named = _function_lists(value, written, len(over))
+            named = _function_lists(value, written, over)
         else:
             named = [[(_fun_name(written), (yield from _target(sess, value, call)))]] * len(over)
     if len(over) > 1 and not quiet:
@@ -184,7 +190,8 @@ def _addmargins(sess, call, vals):
             raise NotSupported("addmargins()' message about dimensions without names")
         sess.write_out("Margins computed over dimensions\nin the following order:\n"
                        + "".join("%d: %s\n" % (i + 1, titles[k]) for i, k in enumerate(over)))
-    out = RVector("double", [None if e is None else float(e) for e in b.data], b.attrs)
+    # (a table of one dimension is what its function gets, else a named vector of the counts: test_14.R callback-values)
+    out = x if len(dim) == 1 else b
     for k, functions in zip(over, named):
         out = yield from _with_margin(sess, call, out, k, functions, _invoke)
     kinds = ["matrix", "array"] if len(dim) == 2 else ["array"]
@@ -193,7 +200,9 @@ def _addmargins(sess, call, vals):
     return marked(out, None, chr_(["table"] + kinds))
 
 
-def _function_lists(value, written, n):
+def _function_lists(value, written, over):
+    n = len(over)
+
     def functions(v, e):
         if isinstance(v, (RClosure, RBuiltin)):
             return [(None, v)]
@@ -212,7 +221,9 @@ def _function_lists(value, written, n):
                     if not tag:
                         if inner is None or len(inner) != len(v.data):
                             raise NotSupported("addmargins(FUN =) with a list of functions without names")
-                        tag = _fun_name(inner[i])
+                        if not isinstance(inner[i], Sym):
+                            raise NotSupported("addmargins(FUN =) with a list of functions without names")
+                        tag = inner[i].name
                 out.append((tag, f))
         return out
     args = [a for _, a in written.args] if isinstance(written, Lang) else []
@@ -220,11 +231,16 @@ def _function_lists(value, written, n):
         raise NotSupported("addmargins(FUN =) with a list of another length than the margins")
     if len(args) != n:
         args = [written] * n
+        inside = [None] * n
+    else:
+        inside = args if isinstance(written.fn, Sym) and written.fn.name == "list" else [None] * n
     each = [functions(v, a) for v, a in zip(value.data, args)]
     tags = value.attrs["names"].data if value.attrs else [""] * n
     out = []
-    for part, tag, a in zip(each, tags, args):
-        out.append([(name if name is not None else tag or _fun_name(a), f) for name, f in part])
+    for part, tag, a, k in zip(each, tags, inside, over):
+        # (a function's own name in list(...), else the margin's number; a list's functions under the list's tag)
+        alone = tag or (a.name if isinstance(a, Sym) else "Margin %d" % (k + 1))
+        out.append([(alone if name is None else "%s.%s" % (tag, name) if tag else name, f) for name, f in part])
     return out
 
 
@@ -237,12 +253,14 @@ def _with_margin(sess, call, x, k, functions, invoke):
         inner *= d
     outer = len(x.data) // (inner * dim[k])
     with mem.reserve(len(x.data) + inner * outer * len(functions), "double", (2 * len(x.data), "integer")):
-        added = []
+        added, names = [], _labels(x)[k]
         for _, f in functions:
             values = []
             for at in _slices(dim, rest):
-                part = RVector("double", [x.data[i] for i in at])
-                v = _total(sess, "double", part.data) if isinstance(f, RBuiltin) and f.name == "sum" else \
+                part = RVector(x.type, [x.data[i] for i in at], None if names is NULL else {"names": names})
+                if not rest:
+                    part = x
+                v = _total(sess, x.type, part.data) if isinstance(f, RBuiltin) and f.name == "sum" else \
                     (yield invoke(f, [(None, part)], (), plain_call("FUN")))
                 if not isinstance(v, RVector) or len(v.data) != 1 or v.type not in ("logical", "integer", "double"):
                     raise NotSupported("addmargins() with a function that gives anything but one number")
@@ -251,7 +269,7 @@ def _with_margin(sess, call, x, k, functions, invoke):
         data = []
         for j in range(outer):
             start = j * inner * dim[k]
-            data.extend(x.data[start:start + inner * dim[k]])
+            data.extend([None if e is None else float(e) for e in x.data[start:start + inner * dim[k]]])
             for values in added:
                 data.extend(values[j * inner:(j + 1) * inner])
         labels, titles = list(_labels(x)), titles_of(x)
@@ -301,7 +319,7 @@ def apply_array(sess, call, x, margin, target, extra, simplify, shown, written):
                 part = RVector(x.type, data, None if nm is NULL else {"names": nm})
             out.append((yield _invoke(target, [(None, part)], extra, shown, written)))
         from .apply import _bare
-        out = [_bare(v) if is_table(v) else v for v in out]
+        tables, out = out, [_bare(v) if is_table(v) else v for v in out]
         sizes = {len(v.data) if isinstance(v, (RVector, RList)) else 0 if v is NULL else -1 for v in out}
         if -1 in sizes:
             raise NotSupported("apply() with a function that gives this kind of value")
@@ -314,7 +332,7 @@ def apply_array(sess, call, x, margin, target, extra, simplify, shown, written):
             if len(keep) > 1:
                 raise NotSupported("apply() over several margins with values of different lengths")
             names = labels[keep[0]]
-            return RList(out, {"names": names} if names is not NULL else None)
+            return RList(tables, {"names": names} if names is not NULL else None)
         if any(v.attrs and ("class" in v.attrs or set(v.attrs) - {"names", "dim", "dimnames"}) for v in out):
             raise NotSupported("apply() with a function that gives values with a class")
         size, = sizes
@@ -358,8 +376,8 @@ def aperm(sess, call, args):
     x, perm = _arg(args, "a"), _arg(args, "perm", NULL)
     if _arg(args, "resize") is not MISSING:
         raise NotSupported("aperm(resize =)")
-    from .dispatch import refuse_own_method
-    refuse_own_method(sess, "aperm", ["default"])
+    from .dispatch import refuse_own_default
+    refuse_own_default(sess, "aperm", x)
     b = bare(x)
 
     def _fail(message):
@@ -372,7 +390,7 @@ def aperm(sess, call, args):
         raise NotSupported("aperm() of this kind of value")
     dim = dim_of(b)
     n = len(dim)
-    if perm is NULL or perm is MISSING:
+    if perm is NULL or perm is MISSING or isinstance(perm, RVector) and not perm.data and perm.type != "logical":
         order = list(range(n))[::-1]
     else:
         if not isinstance(perm, RVector) or perm.type not in ("integer", "double", "character"):
@@ -449,9 +467,21 @@ def _sweep(sess, call, vals):
             out = yield _invoke(target, [(None, b), (None, spread)], vals["_extra"], plain_call("FUN"))
             if not is_array(out) or "class" in out.attrs:
                 raise NotSupported("sweep() of a table with this function")
+            known = {n for n in _KEEPS | _COMPARES | {"pmin", "pmax"} if sess.builtins.get(n) is target} or {target.name}
+            if known & _COMPARES:
+                # (a comparison keeps the shape alone: test_14.R sweep-comparison)
+                return out
+            if known & {"pmin", "pmax"}:
+                return RVector(out.type, out.data, {**{k: x.attrs[k] for k in ("class", "call") if k in x.attrs}, **out.attrs})
+            if not known & _KEEPS:
+                raise NotSupported("sweep() of a table with this function")
             return marked(RVector(out.type, out.data, {"dim": out.attrs["dim"]}), x.attrs) if "dimnames" not in out.attrs \
                 else _swept(out, x, stats.type)
         return (yield _invoke(target, [(None, x), (None, spread)], vals["_extra"], plain_call("FUN")))
+
+
+_KEEPS = frozenset(("+", "-", "*", "/", "^", "%%", "%/%"))
+_COMPARES = frozenset(("==", "!=", "<", ">", "<=", ">=", "&", "|"))
 
 
 def _swept(out, x, kind):
@@ -477,7 +507,9 @@ def scale(sess, call, args):
     """scale(x, center = TRUE, scale = TRUE): each column less its mean, divided by its root mean square over n - 1
     (?scale); its centers and scales kept as attributes."""
     x = _arg(args, "x")
+    from .dispatch import refuse_own_default
     from .frames import is_df
+    refuse_own_default(sess, "scale", x)
     if is_df(x):
         from .dfops import as_matrix
         x = as_matrix(sess, x)
@@ -502,8 +534,8 @@ def scale(sess, call, args):
     names = _labels(x)[1]
     with mem.reserve(4 * len(x.data), "double", (4 * nc, "double")):
         cols = [[None if e is None else float(e) for e in x.data[j * nr:(j + 1) * nr]] for j in range(nc)]
-        marks, changed = {}, False
-        center = _one_per_column(_arg(args, "center"), "center", nc, call)
+        marks, changed, kind = {}, False, "double"
+        center, given = _one_per_column(_arg(args, "center"), "center", nc, call)
         if center is not None:
             if center is True:
                 center = [_mean(sess, c) for c in cols]
@@ -511,9 +543,14 @@ def scale(sess, call, args):
             else:
                 kept = NULL
             cols = [[None if e is None or m is None else e - m for e in c] for c, m in zip(cols, center)]
-            marks["scaled:center"] = RVector("double", center, None if kept is NULL else {"names": kept})
+            if given == "integer" and x.type != "double":
+                # (integers less an integer are integers: test_14.R scale-integer)
+                kind = "integer"
+                if any(e is not None and abs(e) > 2147483647 for c in cols for e in c):
+                    raise NotSupported("scale(center =) of integers past the integers")
+            marks["scaled:center"] = _as_given(center, given, kept)
             changed = True
-        by = _one_per_column(_arg(args, "scale"), "scale", nc, call)
+        by, given = _one_per_column(_arg(args, "scale"), "scale", nc, call)
         if by is not None:
             if by is True:
                 by = [_spread(sess, c) for c in cols]
@@ -521,25 +558,29 @@ def scale(sess, call, args):
             else:
                 kept = NULL
             cols = [[None if e is None or m is None else _divided(e, m) for e in c] for c, m in zip(cols, by)]
-            marks["scaled:scale"] = RVector("double", by, None if kept is NULL else {"names": kept})
-            changed = True
+            marks["scaled:scale"] = _as_given(by, given, kept)
+            changed, kind = True, "double"
         if not changed:
             return RVector(x.type, x.data, {k: v for k, v in x.attrs.items() if k != "names"})
-        return RVector("double", [e for c in cols for e in c],
+        return RVector(kind, [e if kind == "double" or e is None else int(e) for c in cols for e in c],
                        {**{k: v for k, v in x.attrs.items() if k != "names"}, **marks})
 
 
 def _one_per_column(v, what, nc, call):
-    """None where v is FALSE, True where TRUE, else its number for each column."""
+    """None where v is FALSE, True where TRUE, else its number for each column; and the type of the numbers."""
     if v is MISSING:
-        return True
+        return True, "double"
     if isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None:
-        return True if v.data[0] else None
+        return True if v.data[0] else None, "double"
     if not isinstance(v, RVector) or v.type not in ("integer", "double") or v.attrs or None in v.data:
         raise NotSupported("scale(%s =) of this kind" % what)
     if len(v.data) != nc:
         raise _of_method("scale", call, "length of '%s' must equal the number of columns of 'x'" % what)
-    return [float(e) for e in v.data]
+    return [float(e) for e in v.data], v.type
+
+
+def _as_given(numbers, kind, names):
+    return RVector(kind, [int(e) for e in numbers] if kind == "integer" else numbers, None if names is NULL else {"names": names})
 
 
 def _mean(sess, col):
@@ -551,7 +592,7 @@ def _mean(sess, col):
 def _spread(sess, col):
     kept = [e for e in col if e is not None and e == e]
     total = _total(sess, "double", [e * e for e in kept]).data[0]
-    return math.sqrt(total / max(1, len(kept) - 1)) if total == total and not math.isinf(total) else math.nan
+    return math.sqrt(total / max(1, len(kept) - 1)) if total == total else math.nan
 
 
 def _divided(a, b):
@@ -582,6 +623,11 @@ def _own_variables(sess, call, formula, data):
     right = terms(formula.args[-1][1])
     if len({e.name for e in right}) != len(right):
         raise NotSupported("xtabs() of this formula inside a function or with()")
+    if left and isinstance(left[0], Sym):
+        # (the left side isn't a factor too, R 4.5.3: test_14.R response-on-the-right)
+        right = [e for e in right if e.name != left[0].name]
+        if not right:
+            raise NotSupported("xtabs() without a factor")
     if not written and any(not isinstance(e, Sym) or columns is None or e.name not in columns for e in left + right):
         raise NotSupported("xtabs() of a formula made elsewhere inside a function or with()")
     try:
@@ -635,8 +681,8 @@ def xtabs(sess, call, args):
         response = None
         if terms["response"].data[0]:
             response = cols.pop(0)
-            names.pop(0)
-        if list(terms["term.labels"].data) != [n for n in names]:
+            left = names.pop(0)
+        if [n for n in terms["term.labels"].data if response is None or n != left] != names:
             if any(o > 1 for o in terms["order"].data):
                 raise RError("interactions are not allowed", call)
             raise NotSupported("xtabs() of this formula")
@@ -649,7 +695,15 @@ def xtabs(sess, call, args):
         s = _eval_variable(sess, s, _columns(data) if data is not NULL else None)
         if not isinstance(s, RVector) or s.type != "logical" or len(s.data) != len(cols[0].data):
             raise NotSupported("xtabs(subset =) other than a TRUE or FALSE for each row")
-        keep = [e is True for e in s.data]
+        keep = [e is not False for e in s.data]
+        if None in s.data:
+            # (a row of NAs for each NA)
+            if any(not isinstance(c, RVector) for c in cols):
+                raise NotSupported("xtabs(subset =) with an NA and this kind of variable")
+            with mem.reserve(len(s.data) * (len(cols) + 1), "double"):
+                cols, response = [[None if v is None else RVector(v.type, [None if t is None else e for e, t in zip(
+                    v.data, s.data)], v.attrs) for v in vs] for vs in (cols, [response])]
+                response = response[0]
         cols = [_take(c, keep) for c in cols]
         response = _take(response, keep) if response is not None else None
     from . import factors
@@ -690,10 +744,14 @@ def xtabs(sess, call, args):
                         cells[at].append(response.data[i])
             kind = "integer"
             if response is not None:
-                kind = "double" if response.type == "double" else "integer"
-                cells = [_total(sess, response.type, c).data[0] if c else (0.0 if kind == "double" else 0) for c in cells]
+                sums = [_total(sess, response.type, c) for c in cells]
+                kind = _sum_type(response.type, sums)
+                cells = [None if t.data[0] is None else float(t.data[0]) if kind == "double" else t.data[0] for t in sums]
     plan = match(call, FORMALS["xtabs"], "xtabs")
-    shown = Lang(call.fn, [(formal, e) for (_, e), formal in zip(call.args, plan)])
+    # (the call as R matches it: under its formals' names, in their order)
+    order = ("formula", "data", "subset", "sparse", "na.action", "na.rm", "addNA", "exclude", "drop.unused.levels")
+    shown = Lang(call.fn, sorted([(formal, e) for (_, e), formal in zip(call.args, plan)],
+                                 key=lambda a: order.index(a[0]) if a[0] in order else len(order)))
     return RVector(kind, cells, {
         "dim": int_(extents), "dimnames": RList([chr_(levels) for levels, _ in parts], {"names": chr_(names)}),
         "class": chr_(["xtabs", "table"]), "call": shown})
@@ -733,7 +791,7 @@ def summary_table(sess, x):
                 # (approx.ok: every expected count at least 5.  R 4.5.3 fixes the limit from both sides, in
                 # rill-tests/table/test_12.R summary-approx: TRUE at exactly 5, FALSE at 4.9995)
                 least = least and e >= 5
-                parts.append(_divided((o - e) ** 2, e))
+                parts.append(_divided((o - e) * (o - e), e))
             stat = _total(sess, "double", parts).data[0]
         df = math.prod(dim) - 1 - sum(d - 1 for d in dim)
         items += [("statistic", RVector("double", [stat])), ("parameter", RVector("double", [float(df)])),

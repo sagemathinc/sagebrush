@@ -132,7 +132,9 @@ def _untabled(v):
     """v, a table, as the named vector (one dimension) or the vector its counts are; any other value as it is."""
     if isinstance(v, RVector) and v.attrs and "class" in v.attrs and "table" in v.attrs["class"].data and \
             "summaryDefault" not in v.attrs["class"].data:
-        from .tablefns import vector_of
+        from .tablefns import dim_of, vector_of
+        if "names" in v.attrs and len(dim_of(v) or ()) > 1:
+            raise NotSupported("this call of an array with names of its own")
         return vector_of(v)
     return v
 
@@ -415,7 +417,7 @@ def _simplified(result, how):
         return out
     attrs = [v.attrs or {} for v in result.data]
     shapes = [list(a["dim"].data) if "dim" in a else None for a in attrs]
-    if shapes[0] is None or len(shapes[0]) < 2 or any(d != shapes[0] for d in shapes):
+    if shapes[0] is None or any(d != shapes[0] for d in shapes):
         return out
     n, names, given = len(shapes), names_of(result), attrs[0].get("dimnames")
     new = {"dim": RVector("integer", shapes[0] + [n])}
@@ -933,7 +935,8 @@ def _apply(sess, call, vals, extra):
             x = bare(x)
         if shape is None or titles_of(x) is not None or isinstance(margin, RVector) and margin.type == "character":
             from .margins import apply_array
-            whole = "simplify" not in vals or isinstance(vals["simplify"], RVector) and list(vals["simplify"].data) == [True]
+            how = vals.get("simplify")
+            whole = how is None or isinstance(how, RVector) and how.type == "logical" and list(how.data) == [True]
             return (yield from apply_array(sess, call, x, margin, target, extra, whole, plain_call("FUN"), APPLY_ARGS))
     if shape is None:
         if isinstance(x, RList) or isinstance(x, RVector) and x.attrs and "dim" in x.attrs:

@@ -1,10 +1,10 @@
 """ftable(): a flat contingency table and its print (R 4.5.3 as a black box, rill-tests/table/)."""
 
 from . import mem
-from .eval import NotSupported
+from .eval import PLAIN, NotSupported, RError
 from .margins import _slices, _sums, margin_of
 from .tablefns import bare, dim_of, is_array, is_table, titles_of
-from .values import MISSING, NULL, Lang, RList, RVector, chr_, int_
+from .values import MISSING, NULL, Lang, RList, RVector, Sym, chr_, int_
 
 FTABLE = chr_(["ftable"])
 
@@ -27,6 +27,8 @@ def ftable(sess, call, args):
     if not rest:
         raise NotSupported("ftable() without a table")
     x = rest[0][1]
+    from .dispatch import refuse_own_default
+    refuse_own_default(sess, "ftable", x)
     if is_formula(x):
         if rows is not NULL or cols is not NULL:
             raise NotSupported("ftable() of a formula with row.vars = or col.vars =")
@@ -35,9 +37,13 @@ def ftable(sess, call, args):
         if is_df(x) and len(rest) == 1:
             x = sess.builtins["table"](sess, Lang(call.fn, [call.args[0]]), [(None, x)])
         elif all(isinstance(v, RVector) and not is_array(v) for _, v in rest):
-            if len(rest) != len(call.args):
-                raise NotSupported("ftable() of vectors with row.vars = or col.vars =")
-            x = sess.builtins["table"](sess, call, rest)
+            given = [(name, e) for name, e in call.args if name not in ("row.vars", "col.vars")]
+            if len(rest) != len(given) or len(rest) != len(args) and len(call.args) != len(args):
+                raise NotSupported("ftable() of vectors in this call")
+            if any(name is None and not isinstance(e, Sym) for name, e in given) and any(name is not None for name, _ in given):
+                x = _untitled_beside_names(sess, call, given, rest)
+            else:
+                x = sess.builtins["table"](sess, Lang(call.fn, given), rest)
         else:
             raise NotSupported("ftable() of this kind of value")
     b = _counted(x)
@@ -46,14 +52,31 @@ def ftable(sess, call, args):
         by_col = [n - 1]
         by_row = list(range(n - 1))
     elif cols is NULL:
-        by_row = margin_of(b, rows)
+        by_row = _vars_of(b, rows, "row.vars")
         by_col = [k for k in range(n) if k not in by_row]
     else:
-        by_col = margin_of(b, cols)
-        by_row = [k for k in range(n) if k not in by_col] if rows is NULL else margin_of(b, rows)
+        by_col = _vars_of(b, cols, "col.vars")
+        by_row = [k for k in range(n) if k not in by_col] if rows is NULL else _vars_of(b, rows, "row.vars")
         if set(by_row) & set(by_col):
             raise NotSupported("ftable() with a variable as row and column")
     return _flat(sess, b, by_row, by_col)
+
+
+def _untitled_beside_names(sess, call, given, rest):
+    """The table of vectors, some under a name: the others have none (R 4.5.3: rill-tests/table/test_14.R ftable-names)."""
+    titles = chr_([name or (e.name if isinstance(e, Sym) else "") for name, e in given])
+    return sess.builtins["table"](sess, call, [("dnn", titles)] + [(None, v) for _, v in rest])
+
+
+def _vars_of(b, given, what):
+    """The dimensions row.vars or col.vars names or numbers."""
+    dim, titles = dim_of(b), titles_of(b)
+    if not isinstance(given, RVector) or given.type not in ("integer", "double", "character") or not given.data or \
+            any(m is None or m != m for m in given.data):
+        raise NotSupported("ftable(%s =) of this kind" % what)
+    if any((m not in (titles or ())) if given.type == "character" else not 1 <= m <= len(dim) for m in given.data):
+        raise RError("incorrect specification for '%s'" % what, PLAIN)
+    return margin_of(b, given)
 
 
 def _counted(x):
@@ -70,7 +93,6 @@ def _of_formula(sess, call, f, rest):
         raise NotSupported("ftable() of this formula")
 
     def names(e):
-        from .values import Sym
         if isinstance(e, Sym):
             return [e.name]
         if isinstance(e, Lang) and isinstance(e.fn, Sym) and e.fn.name == "+" and len(e.args) == 2:
@@ -84,7 +106,17 @@ def _of_formula(sess, call, f, rest):
         columns = dict(zip(data.attrs["names"].data, data.data))
         if any(n not in columns for n in rows + cols):
             raise NotSupported("ftable() of a formula with a variable that isn't in the data")
-        table = sess.builtins["table"](sess, call, [("dnn", chr_(rows + cols))] + [(n, columns[n]) for n in rows + cols])
+        used = [columns[n] for n in rows + cols]
+        if any(not isinstance(v, RVector) or is_array(v) for v in used):
+            raise NotSupported("ftable() of a formula with this kind of variable")
+        # (only the rows without an NA in one of them)
+        keep = [all(e is not None and e == e for e in row) for row in zip(*[v.data for v in used])]
+        if not any(keep):
+            raise NotSupported("ftable() of a formula without a complete row")
+        if not all(keep):
+            from .models import _take
+            used = [_take(v, keep) for v in used]
+        table = sess.builtins["table"](sess, call, [("dnn", chr_(rows + cols))] + list(zip(rows + cols, used)))
         b = _counted(table)
         n = len(rows)
         return _flat(sess, b, list(range(n)), list(range(n, n + len(cols))))

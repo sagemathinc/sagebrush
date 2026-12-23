@@ -912,19 +912,33 @@ def dimnames_(sess, call, args):
 # ---------------------------------------------------------------- head and tail
 
 def _head_n(args, call):
-    """head()'s and tail()'s n as a number (Inf and -Inf allowed); NA and NaN are refused (R stops, naming the S3
+    """head()'s and tail()'s n as a number (Inf and -Inf allowed), and their other arguments, which only tail() of a
+    matrix reads (R 4.5.3: rill-tests/table/test_14.R head-more); NA and NaN are refused (R stops, naming the S3
     method)."""
-    if len(args) > 2:
-        # (keepnums =, addrownums =, or a second value)
-        raise NotSupported("head()/tail() with more than n")
-    for name, v in args[1:]:
-        if name == "n" or name is None:
-            if isinstance(v, RVector) and v.type in ("integer", "double") and len(v.data) == 1 \
-                    and v.data[0] is not None and v.data[0] == v.data[0]:
-                return v.data[0]
-            raise NotSupported("head()/tail() with this n")
-        raise NotSupported("head()/tail() with %s =" % name)
-    return 6
+    if args[0][0] not in ("x", None):
+        raise NotSupported("head()/tail() with another argument before x")
+    more = list(args[1:])
+    names = [name for name, _ in more]
+    if "n" not in names and None not in names:
+        return 6, more
+    _, v = more.pop(names.index("n" if "n" in names else None))
+    if isinstance(v, RVector) and v.type in ("integer", "double") and len(v.data) == 1 \
+            and v.data[0] is not None and v.data[0] == v.data[0]:
+        return v.data[0], more
+    raise NotSupported("head()/tail() with this n")
+
+
+def _keepnums(more):
+    """tail(keepnums =) of a matrix: by its name, or the first argument after n."""
+    given = [v for name, v in more if name == "keepnums"] or [v for name, v in more if name is None]
+    if any(name is not None and (name == "addrownums" or "keepnums".startswith(name)) and name != "keepnums" for name, _ in more):
+        raise NotSupported("tail() of a matrix with these arguments")
+    if not given:
+        return True
+    v = given[0]
+    if not isinstance(v, RVector) or v.type != "logical" or len(v.data) != 1 or v.data[0] is None:
+        raise NotSupported("tail(keepnums =) other than one TRUE or FALSE")
+    return v.data[0]
 
 
 def _head_count(n, total, tail=False):
@@ -940,7 +954,7 @@ def _head_count(n, total, tail=False):
 
 def _head_tail(sess, call, args, tail):
     x = args[0][1]
-    n = _head_n(args, call)
+    n, more = _head_n(args, call)
     if is_df(x):
         total = nrow_of(x)
     elif isinstance(x, RVector) and (not x.attrs or set(x.attrs) == {"names"} or _factors().is_factor(x) or
@@ -949,7 +963,7 @@ def _head_tail(sess, call, args, tail):
     elif isinstance(x, RVector) and x.attrs and "dim" in x.attrs and len(x.attrs["dim"].data) == 2 and \
             set(x.attrs) <= {"dim", "dimnames"}:
         from .tablefns import head_rows
-        return head_rows(x, _head_count(n, x.attrs["dim"].data[0], tail), tail, call)
+        return head_rows(x, _head_count(n, x.attrs["dim"].data[0], tail), tail, call, not tail or _keepnums(more))
     else:
         raise NotSupported("head()/tail() of this kind of value")
     k = _head_count(n, total, tail)

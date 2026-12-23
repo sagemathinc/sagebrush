@@ -149,6 +149,8 @@ def check_builtin(sess, f, e, args, v):
         from .tablefns import odd
         return odd(v)
     known = name in TABLE_BUILTINS and sess.builtins.get(name) is f
+    if "names" in v.attrs and "dim" in v.attrs:
+        return True
     if "dim" not in v.attrs:
         # (one that has lost its dim: which methods R looks for then isn't recorded, so any is refused)
         from .tablefns import refuse_any_method
@@ -611,6 +613,12 @@ def zeros_as(v, a):
             cells, width = _cells(v, opts, "")
             if len(a.data[0]) > width:
                 raise NotSupported("print(zero.print =) with a string wider than the counts")
+            # (R 4.5.3 formats the counts together, then gives each column its own width, which a zero's string or an NA
+            # doesn't fill: rill-tests/table/test_14.R zero-print-refused)
+            nr = v.attrs["dim"].data[0] if len(v.attrs["dim"].data) > 1 else 1
+            if width > len(a.data[0]) and any(all(e is None or e == 0 for e in v.data[j:j + nr])
+                                              for j in range(0, len(v.data), nr)):
+                raise NotSupported("print(zero.print =) of a table with a column of zeros and NAs")
             print_table(sess, v, opts, sess.options["max.print"],
                         cells=([(a.data[0] if e == 0 else c).rjust(width) for e, c in zip(v.data, cells)], width))
     return shown
