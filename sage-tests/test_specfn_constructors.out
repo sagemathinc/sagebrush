@@ -375,29 +375,6 @@ in place (t + 3, 2*t + 4) (t, 2*t) (t - 3, 2*t - 4)
 in place difference (t - 3, 2*t - 4) (2*t, 4*t) (t, 2*t)
 in place unequal False (1, 2)
 in place quotient (1, 2) (2, 4)
-equal spaces x ['x', '2', 'xx', 'half', 'ZZ half', 'ZZ one', 'twice', 'sum', 'part', 'product'] True
-equal spaces 2 ['x', '2', 'xx', 'half', 'ZZ half', 'ZZ one', 'twice', 'sum', 'part', 'product'] True
-equal spaces xx ['x', '2', 'xx', 'half', 'ZZ half', 'ZZ one', 'twice', 'sum', 'part', 'product'] True
-equal spaces half ['x', '2', 'xx', 'half', 'ZZ half', 'ZZ one', 'twice', 'sum', 'part', 'product'] True
-equal spaces y ['y', 'negative'] True
-equal spaces ZZ ['ZZ', 'twice ZZ'] True
-equal spaces ZZ half ['x', '2', 'xx', 'half', 'ZZ half', 'ZZ one', 'twice', 'sum', 'part', 'product'] True
-equal spaces ZZ one ['x', '2', 'xx', 'half', 'ZZ half', 'ZZ one', 'twice', 'sum', 'part', 'product'] True
-equal spaces field ['field', 'in field'] True
-equal spaces in field ['field', 'in field'] True
-equal spaces GF ['GF'] True
-equal spaces GF5 ['GF5'] True
-equal spaces two ['two'] True
-equal spaces fraction ['fraction'] True
-equal spaces fraction y ['fraction y'] True
-equal spaces series ['series'] True
-equal spaces symbol ['symbol', 'symbols'] True
-equal spaces symbols ['symbol', 'symbols'] True
-equal spaces long ['long'] True
-equal spaces twice ['x', '2', 'xx', 'half', 'ZZ half', 'ZZ one', 'twice', 'sum', 'part', 'product'] True
-equal spaces twice ZZ ['ZZ', 'twice ZZ'] True
-equal spaces sum ['x', '2', 'xx', 'half', 'ZZ half', 'ZZ one', 'twice', 'sum', 'part', 'product'] True
-equal spaces negative ['y', 'negative'] True
-equal spaces part ['x', '2', 'xx', 'half', 'ZZ half', 'ZZ one', 'twice', 'sum', 'part', 'product'] True
-equal spaces product ['x', '2', 'xx', 'half', 'ZZ half', 'ZZ one', 'twice', 'sum', 'part', 'product'] True
-equal spaces decimal False False False Univariate Polynomial Ring in y over Rational Field
+different spaces True []
+symbolic spaces True False True True False 1
+base rings [True, True, True, True, True, True, True, True, True]

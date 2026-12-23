@@ -360,8 +360,6 @@ class Vector(list):
     # over QQ an integral entry stays stored as an int and is handed out
     # as an element of QQ when read (no copy of the vector)
     _ring = None
-    # where base_ring() can only say SR: the ring in which the entries given to vector() meet, for parent()
-    _meeting = None
 
     def __init__(self, entries=()):
         # (read boundedly: a Vector is built from any iterable)
@@ -405,7 +403,6 @@ class Vector(list):
             w = Vector(x)
             if self._ring is not None:
                 w._ring = self._ring
-            w._meeting = self._meeting
             return w
         # (an integral entry of a QQ vector is stored as an int: Sage hands
         # it out with parent QQ)
@@ -497,9 +494,7 @@ class Vector(list):
         return _over_qq(self + (-Vector(other)), self, other)
 
     def __neg__(self):
-        r = _over_qq(Vector(-a for a in self), self)
-        r._meeting = self._meeting
-        return r
+        return _over_qq(Vector(-a for a in self), self)
 
     def _scalar_lift(self, other):
         """Extend a rational matrix or vector to the scalar's field.
@@ -795,11 +790,11 @@ class Vector(list):
             return _AmbientZZ(len(self))
         if R is sa.QQ:
             return VectorSpace_QQ(len(self))
-        if R is sa.SR and self._ring is None:
-            # (SR stands for any ring that isn't recorded, as of vector([x, 1]) for a polynomial x)
-            R = self._meeting or _meeting_ring(self, True)
-            return _AmbientOther(sa.SR if R is None else R, len(self), R is not None)
-        return _AmbientOther(R, len(self))
+        V = _AmbientOther(R, len(self))
+        if R is sa.SR and self._ring is None and not self._is_symbolic():
+            # (SR in the place of a ring that isn't recorded, as of vector([x, 1]) for a polynomial x)
+            V._known = False
+        return V
 
     def degree(self):
         """The number of entries.
@@ -989,9 +984,6 @@ def _over_qq(r, *operands):
         _in_fractions(r)
     if r._ring is not None:
         return r
-    if len(operands) == 2 and any(getattr(o, "_meeting", None) is not None for o in operands):
-        r._meeting = _pushout([(o._ring or o._meeting or o.base_ring()) if isinstance(o, Vector) else _ffmat()._scalar_parent(o)
-                               for o in operands])
     if any(_sr_operand(o) for o in operands):
         r._ring = sa.SR
     elif any(_qq_operand(o) for o in operands) and all(isinstance(x, int) or type(x).__name__ == "Rational" for x in r):
@@ -1007,34 +999,6 @@ def _in_fractions(v):
         if all(isinstance(x, F.FractionFieldElement) and x.parent() == P for x in v):
             v._ring = P
     return v
-
-
-def _meeting_ring(entries, stored=False):
-    """The ring where the entries meet; None where that isn't known. Of stored
-    entries a rational number is no evidence: it may have been a decimal."""
-    sa = _sa()
-    if any(isinstance(x, sa._Expr) for x in entries):
-        return sa.SR
-    rings = [_ffmat()._scalar_parent(x) for x in entries]
-    return None if stored and (sa.ZZ in rings or sa.QQ in rings) else _pushout(rings)
-
-
-def _pushout(rings):
-    """The ring where the rings meet; None where there is none, or it isn't known."""
-    ZZ = R = _sa().ZZ
-    for S in rings:
-        if S is None:
-            return None
-        if R is ZZ:
-            R = S
-        elif S is not ZZ:
-            try:
-                R = _ffmat()._vector_pushout(R, S)
-            except (TypeError, NotImplementedError):
-                return None
-            if R is None:
-                return None
-    return R
 
 
 def _qq_operand(o):
@@ -4409,9 +4373,11 @@ class _AmbientZZ(FreeModule_):
 
 
 class _AmbientOther:
-    def __init__(self, R, n, known=True):
-        # (known: whether R is the ring, not SR in the place of one that isn't known)
-        self._R, self._n, self._known = R, n, known
+    # whether _R is the ring; a space whose ring isn't known equals only itself
+    _known = True
+
+    def __init__(self, R, n):
+        self._R, self._n = R, n
 
     def __repr__(self):
         if repr(self._R) == "Symbolic Ring":
@@ -4448,8 +4414,6 @@ class _AmbientOther:
             sage: t = Frac(QQ['t']).gen(); V = [(t*vector(QQ, v)).parent() for v in ([1, 2], [3, 4], [1, 2, 3])]
             sage: V[0] == V[1], V[0] == V[2], len(set(V))
             (True, False, 2)
-            sage: x, y = polygen(QQ, 'x'), polygen(QQ, 'y'); vector([x, 1]).parent() == vector([y, 1]).parent()
-            False
         """
         return self is other or (isinstance(other, _AmbientOther) and self._known and other._known
                                  and self._n == other._n and self._R == other._R)
@@ -4875,8 +4839,6 @@ def vector(*args, **kwds):
     if ring is None and v.base_ring() is sa.QQ:
         # (vector([1/2, 2]) is over QQ by its entries: its 2 is in QQ)
         v._ring = sa.QQ
-    elif ring is None and v.base_ring() is sa.SR:
-        v._meeting = _meeting_ring(entries)
     if ring is sa.QQ or ring is sa.ZZ:
         if ring is sa.ZZ and any(not isinstance(x, int) for x in v):
             raise TypeError("no conversion of this rational to integer")
