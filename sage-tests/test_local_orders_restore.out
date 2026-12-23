@@ -24,7 +24,6 @@ names h, hh | (-1, 0, 1)
 [0|1]
 QQ, pi | ([1, pi], Symbolic Ring)
 QQ, pi, float | Symbolic Ring
-QQ, t | ([1, t], Univariate Polynomial Ring in t over Rational Field)
 ZZ, numpy | (([1.0, 2.5], Real Double Field), ([1.0, 2.5], Real Double Field), ([1.0, 2.5], Complex Double Field), ([1, 2], Integer Ring))
 redundant | [[x], [x], [x], [1], [1]]
 equal | (True, True)

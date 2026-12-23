@@ -273,6 +273,10 @@
   "owner": "matrices (constructor allocation)",
   "reason": "matrix/vector construction admitted against the heap share, no fixed cap"
  },
+ "lib/_sage_matrix.py :: _block_entry :: raise NotImplementedError(\"block_matrix with p-adic blocks is not available in sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel"
+ },
  "lib/_sage_matrix.py :: _bounded_list :: \"\"\"list(obj), reading at most limit + 1 items.\"\"\" #0": {
   "class": "none",
   "owner": "matrices (constructor allocation)",
@@ -403,6 +407,14 @@
   "owner": "matrices (constructor allocation)",
   "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
  },
+ "lib/_sage_matrix.py :: _other_block_ring :: raise NotImplementedError(\"matrices over %s are not available in sagebrush yet\" % (others[0],)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel"
+ },
+ "lib/_sage_matrix.py :: _other_block_ring :: raise NotImplementedError(\"matrices over %s are not available in sagebrush yet\" % (rings[0],)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel"
+ },
  "lib/_sage_matrix.py :: _qq_engine_product :: def _qq_engine_product(M, rows, work, threshold, other_base): #0": {
   "class": "none",
   "owner": "sage layer (QQ product engine route)",
@@ -442,5 +454,15 @@
   "class": "none",
   "owner": "matrices (constructor allocation)",
   "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
+ },
+ "lib/_sage_matrix.py :: block_matrix :: ....: except NotImplementedError: #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a doctest's lines for the refusal of blocks over a polynomial ring, not a cap"
+ },
+ "lib/_sage_matrix.py :: block_matrix :: NotImplementedError: matrices over Univariate Polynomial Ring in t over Rational Field are not available in sagebrush yet #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a doctest's lines for the refusal of blocks over a polynomial ring, not a cap"
  }
 }

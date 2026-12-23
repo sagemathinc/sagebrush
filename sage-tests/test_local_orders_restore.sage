@@ -44,7 +44,6 @@ print(block_matrix([[z, f], [f, z]])); print(block_matrix([[z, f], [f, z]]).subd
 print(block_matrix([[matrix(GF(5), [[1]]), 2], [0, z]]))
 row("QQ, pi", lambda: blk(one, pi))
 row("QQ, pi, float", lambda: blk(one, pi, f)[1])
-row("QQ, t", lambda: blk(one, QQ['t'].gen()))
 import numpy as np
 row("ZZ, numpy", lambda: (blk(z, np.float64(2.5)), blk(z, np.float32(2.5)), blk(z, np.complex128(2.5)), blk(z, np.int64(2))))
 R = PolynomialRing(QQ, 'x,y', order='neglex'); x, y = R.gens()

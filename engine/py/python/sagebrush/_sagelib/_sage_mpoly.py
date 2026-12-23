@@ -90,6 +90,8 @@ def _flat_key(name):
         return lambda e: (-sum(e),) + tuple(-x for x in reversed(e))
     if name == "negdeglex":
         return lambda e: (-sum(e),) + e
+    if name == "homogenized negdegrevlex":  # (only _local_standard makes it: a global order)
+        return lambda e: (sum(e), e[0]) + tuple(-x for x in reversed(e))
     raise ValueError("unknown term order %r" % name)
 
 
@@ -4322,10 +4324,7 @@ def groebner_basis(F, R):
     if not F:
         return []
     if not R._order.is_global():
-        # (a polynomial that doesn't vanish at the origin is a unit there, and an ideal is the whole ring only if a
-        # generator is one. Division by it below never ended, #21655; any other division in a local order is refused)
-        if any(not any(f._leading()[0]) for f in F):
-            return [R(1)]
+        return _local_basis(F, R)
     # over QQ the engine checks its basis exactly unless proof.polynomial()
     # is off (Sage's proof flags)
     from _sage_lang import proof
@@ -4395,6 +4394,228 @@ def groebner_basis(F, R):
         if r._d:
             update(_monic(r), max(s_, max(sum(e) for e in r._d)))
     return _reduce_basis(G, R)
+
+
+def _exact_scalar(K, c):
+    """The element of K (QQ, or QQ(i)) that the RR, RDF, CC or CDF element c is exactly."""
+    q = lambda v: _F(v.exact_rational()) if hasattr(v, "exact_rational") else _F(float(v))
+    if K is _sa().QQ:
+        return q(c.real() if hasattr(c, "real") and callable(c.real) else c)
+    return K(_sa().QQ(q(c.real()))) + K.gen() * _sa().QQ(q(c.imag()))
+
+
+def _exact_copy(F, R):
+    """(S, the polynomials F in S): S is R itself over an exact field; over RR, RDF, CC and CDF its copy over QQ,
+    or over QQ(i) when a coefficient is not real, because a basis computed with rounded arithmetic decides wrongly
+    which coefficients are zero."""
+    sa = _sa()
+    if getattr(R._base, "is_exact", lambda: True)():
+        return R, F
+    from _sage_matrix import _numeric_field_kind
+    if not (R._base is sa.CDF or R._base is sa.RDF or _numeric_field_kind(R._base)):
+        raise NotImplementedError("a standard basis in a local term order over %s is not available in sagebrush yet" % (R._base,))
+    real = all(not (hasattr(c, "imag") and callable(c.imag) and c.imag()) for f in F for c in f._d.values())
+    K = sa.QQ if real else sa.QuadraticField(-1, "i")
+    S = MPolynomialRing(K, None, R._names, R._order._given)
+    return S, [MPolynomial(S, {e: S._dom._conv(_exact_scalar(K, c)) for e, c in f._d.items()}) for f in F]
+
+
+def _local_standard(F, R):
+    """A minimal standard basis of the ideal the nonzero polynomials F generate in the localization of R at the
+    origin (R over an exact field, in a local term order), by increasing leading monomial.
+
+    Division in a local order need not end (x divided by x - x^2 gives x^2, x^3, ...), so the generators are made
+    homogeneous with a new variable h and the basis is computed in a global order which, between monomials of one
+    degree, compares their other variables by the local order.  With h = 1 that basis is a standard basis."""
+    n = R._n
+    if n == 0 or any(not any(f._leading()[0]) for f in F):
+        return [R(1)]
+    h = "h"
+    while h in R._names:
+        h += "h"
+    # between monomials of one degree neglex is degrevlex with the variables reversed, and negdeglex is deglex
+    flip = R._order._name == "neglex"
+    names = (h,) + (tuple(reversed(R._names)) if flip else R._names)
+    T = MPolynomialRing(R._base, None, names, "deglex" if R._order._name == "negdeglex" else "degrevlex")
+    if R._order._name == "negdegrevlex":
+        o = TermOrder("deglex")
+        o._name = "homogenized negdegrevlex"
+        o.key = o.flat = _flat_key(o._name)
+        T = MPolynomialRing_(R._base, names, o)
+    turn = (lambda e: tuple(reversed(e))) if flip else (lambda e: tuple(e))
+    H = []
+    for f in F:
+        d = max(sum(e) for e in f._d)
+        H.append(MPolynomial(T, {(d - sum(e),) + turn(e): c for e, c in f._d.items()}))
+    G = [MPolynomial(R, {turn(e[1:]): c for e, c in g._d.items()}) for g in groebner_basis(H, T)]
+    out = []
+    for g in sorted(G, key=lambda g: sum(g._leading()[0])):
+        if not any(_divides_e(m._leading()[0], g._leading()[0]) for m in out):
+            out.append(_monic(g))
+    return out
+
+
+def _standard_monomials(lms, n):
+    """The exponents that no exponent in lms divides, None if they are infinitely many."""
+    bounds = []
+    for i in range(n):
+        b = [e[i] for e in lms if e[i] == sum(e)]
+        if not b:
+            return None
+        bounds.append(min(b))
+    out = []
+
+    def rec(i, e):
+        if i == n:
+            out.append(tuple(e))
+            return
+        for k in range(bounds[i]):
+            # (as in normal_basis: past the first divisible one all are)
+            t = tuple(e + [k] + [0] * (n - i - 1))
+            if any(_divides_e(m, t) for m in lms):
+                break
+            rec(i + 1, e + [k])
+    rec(0, [])
+    return out
+
+
+def _local_normal_form(f, G, degree):
+    """The remainder of f, with no term divisible by a leading monomial of the standard basis G of a zero-dimensional
+    ideal whose quotient has dimension degree: it contains every monomial of that degree, and those are dropped, so
+    the division ends."""
+    import heapq
+    R = f._ring
+    dom, flat = R._dom, R._flat
+    keep = lambda e: sum(e) < degree
+    lead = [g._leading()[0] for g in G]
+    p = {e: c for e, c in f._d.items() if keep(e)}
+    heap = [(tuple(-x for x in flat(e)), e) for e in p]
+    heapq.heapify(heap)
+    r = {}
+    while heap:
+        _, e = heapq.heappop(heap)
+        c = p.pop(e, None)
+        if c is None:
+            continue
+        for le, g in zip(lead, G):
+            if _divides_e(le, e):
+                break
+        else:
+            r[e] = c
+            continue
+        for t, b in g._d.items():
+            if t == le:
+                continue
+            t = tuple(x + y - z for x, y, z in zip(e, t, le))
+            if not keep(t):
+                continue
+            old = p.get(t)
+            v = dom._sub(old if old is not None else dom.zero, dom._mul(c, b))
+            if v == dom.zero:
+                p.pop(t, None)
+            else:
+                if old is None:
+                    heapq.heappush(heap, (tuple(-x for x in flat(t)), t))
+                p[t] = v
+    return MPolynomial(R, r)
+
+
+def _local_basis(F, R, standard=None):
+    """The reduced standard basis of the ideal the nonzero polynomials F generate, in a local term order.  A
+    generator of a principal ideal is kept (monic), except that a unit multiple of a monomial is that monomial.
+    standard() is their minimal standard basis over the exact field, if the caller keeps one."""
+    if not R._base.is_field():
+        return _local_basis_ring(F, R)
+    S, F = _exact_copy(F, R)
+    if S is not R:
+        QQ = _sa().QQ
+        back = (lambda c: R._base(c)) if S._base is QQ else (lambda c: R._base(*[QQ(v) for v in (list(c._c) + [0, 0])[:2]]))
+        return [MPolynomial(R, {e: R._dom._conv(back(S._dom._out(c))) for e, c in g._d.items()}) for g in _local_basis(F, S, standard)]
+    G = _monic_principal(F[0]) if len(F) == 1 else standard() if standard is not None else _local_standard(F, R)
+    if len(G) > 1:
+        count = _standard_monomials([g._leading()[0] for g in G], R._n)
+        out = []
+        for g in G:
+            e, c = g._leading()
+            tail = MPolynomial(R, {t: b for t, b in g._d.items() if t != e})
+            if count is None:
+                # (the division may not end, and a basis with a reducible tail is one of many)
+                if any(_divides_e(h._leading()[0], t) for t in tail._d for h in G):
+                    raise NotImplementedError("the reduced standard basis of this ideal of positive dimension in the order %s is not available in sagebrush yet (dimension(), equality and membership are)" % R._order._given)
+                r = tail
+            else:
+                r = _local_normal_form(tail, G, len(count))
+            d = dict(r._d)
+            d[e] = c
+            out.append(MPolynomial(R, d))
+        G = out
+    elif G and len(F) > 1:
+        G = _monic_principal(G[0])
+    return sorted(G, key=lambda g: R._key(g._leading()[0]), reverse=True)
+
+
+def _monic_principal(f):
+    R = f._ring
+    m = f._leading()[0]
+    if all(_divides_e(m, e) for e in f._d):
+        return [f._mono(m)]
+    return [_monic(f)]
+
+
+def _local_basis_ring(F, R):
+    """The basis over a base ring that is not a field (2 is not a unit of ZZ, nor 2 + x of its localization): for one
+    generator, for generators c m with m monomials, and for coprime leading monomials.  Others are refused."""
+    base = R._base
+    refuse = NotImplementedError("the basis of this ideal in a local term order over %s is not available in sagebrush yet" % (base,))
+    zz = base is _sa().ZZ
+    if not zz and type(base).__name__ != "IntegerModRing_":
+        if any(not any(f._leading()[0]) and f._leading()[1] in (R._dom.one, -R._dom.one) for f in F):
+            return [R(1)]
+        raise refuse
+    N = 0 if zz else int(base.order())
+    as_int = lambda c: int(c.lift()) if hasattr(c, "lift") else int(c)
+    conv = lambda c: R._dom._conv(base(c))
+    unit = lambda c: math.gcd(c, N) == 1
+    H = []  # (leading exponent, its coefficient, {exponent: coefficient}), coefficients as int
+    for f in F:
+        d = {e: as_int(c) for e, c in f._d.items()}
+        m, lc = f._leading()[0], as_int(f._leading()[1])
+        g = N
+        for c in d.values():
+            g = math.gcd(g, c)
+        if all(_divides_e(m, e) for e in d) and math.gcd(lc, N) == g:
+            d = {m: g}  # (a unit times g m)
+        elif unit(lc):
+            u = lc if zz else pow(lc, -1, N)
+            d = {e: c * u if zz else c * u % N for e, c in d.items()}
+        elif not zz:
+            raise refuse  # (zero divisors: N/gcd(lc, N) times f has a new leading monomial)
+        elif lc < 0:
+            d = {e: -c for e, c in d.items()}
+        H.append((m, d[m], d))
+    if any(not any(m) and unit(c) for m, c, d in H):
+        return [R(1)]
+    out = []
+    H.sort(key=lambda t: (sum(t[0]), t[1], len(t[2])))
+    for m, c, d in H:
+        if not (any(d == g[2] for g in out) or len(d) == 1 and any(len(g[2]) == 1 and _divides_e(g[0], m) and c % g[1] == 0 for g in out)):
+            out.append((m, c, d))
+    for i, (m, c, d) in enumerate(out):
+        for k, b, g in out[:i]:
+            if not (len(d) == len(g) == 1 and (c % b == 0 or b % c == 0) or _is_coprime(m, k) and (unit(c) or unit(b))):
+                raise refuse
+        if len(out) > 1 and any(_divides_e(k, e) for e in d if e != m for k, b, g in out):
+            # (except by a coefficient that divides nothing: 2 + x is reduced though 1 divides x)
+            if not zz or any(_divides_e(k, e) and abs(d[e]) >= b for e in d if e != m for k, b, g in out):
+                raise refuse
+    out.sort(key=lambda t: R._key(t[0]), reverse=True)
+    return [MPolynomial(R, {e: conv(c) for e, c in d.items()}) for m, c, d in out]
+
+
+def _monomials_of_degree(R, d):
+    from itertools import combinations_with_replacement
+    for t in combinations_with_replacement(range(R._n), d):
+        yield MPolynomial(R, {tuple(t.count(i) for i in range(R._n)): R._dom.one})
 
 
 def _is_coprime(a, b):
@@ -4504,6 +4725,7 @@ class MPolynomialIdeal:
         self._gens = list(gens) or [ring.zero()]
         self._gb = None
         self._gb_proven = False
+        self._std = self._lms = None
 
     def __repr__(self):
         return "Ideal (%s) of %r" % (", ".join(repr(g) for g in self._gens), self._ring)
@@ -4599,6 +4821,17 @@ class MPolynomialIdeal:
             sage: B = sage.rings.ideal.Katsura(P).groebner_basis()
             sage: len(B), B[-1].degree(), B[0].lm()
             (7, 64, x0)
+
+        In a local term order the basis is one of the ideal in the
+        localization at the origin, the reduced one if the quotient is
+        finite-dimensional (Sage 10.10 gives y^3 - x*y for the first element
+        below, though x*y is a leading monomial)::
+
+            sage: R.<x,y> = PolynomialRing(QQ, order='neglex')
+            sage: R.ideal(x - x^2, x^2).groebner_basis(), R.ideal(x^2 - y^3, x*y - y^4).groebner_basis()
+            ([x], [y^3 - x^2, x*y, x^3])
+            sage: R.ideal(y^3 + x^2, x*y - y^3).groebner_basis()  # sagebrush only
+            [y^3 + x^2, x*y + x^2, x^3]
         """
         G = self._groebner()
         # (the zero ideal's basis is [0], as Sage's)
@@ -4610,6 +4843,13 @@ class MPolynomialIdeal:
         # without proof is not returned when proof is on, the systematic
         # review's G2; a proven one serves both)
         from _sage_lang import proof
+        if not self._ring._order.is_global():
+            # (over the base ring itself: over ZZ the basis over QQ makes 2 a unit)
+            if self._gb is None or (proof.polynomial() and not self._gb_proven):
+                F = [g for g in self._gens if g._d]
+                self._gb = PolynomialSequence(self._ring, _local_basis(F, self._ring, self._local_standard) if F else [])
+                self._gb_proven = bool(proof.polynomial())
+            return self._gb
         if self._gb is None or (proof.polynomial() and not self._gb_proven):
             S = self._field_ring()
             G = groebner_basis([MPolynomial(S, g._d) for g in self._gens], S)
@@ -4627,8 +4867,10 @@ class MPolynomialIdeal:
             sage: R.<x,y> = QQ[]; R.ideal(x, y).basis_is_groebner()
             True
         """
-        G = self._groebner()
-        lms = [g._leading()[0] for g in G]
+        if self._ring._base.is_field():
+            lms = self._leading_exponents()
+        else:
+            lms = [g._leading()[0] for g in self._groebner()]
         mine = [g._leading()[0] for g in self._gens if g._d]
         return all(any(_divides_e(m, e) for m in mine) for e in lms)
 
@@ -4645,8 +4887,61 @@ class MPolynomialIdeal:
         R = self._ring
         f = R(f)
         self._over_field("reduce")
+        if not R._order.is_global():
+            return self._local_reduce(f)
         G = self._groebner()
         return _divide(f, list(G))[1]
+
+    def _local_reduce(self, f):
+        R = self._ring
+        G = self._local_standard()
+        lms = [g._leading()[0] for g in G]
+        if not any(_divides_e(m, e) for e in f._d for m in lms):
+            return f
+        count = _standard_monomials(lms, R._n)
+        if count is None:
+            if all(len(g._d) == 1 for g in G):
+                return MPolynomial(R, {e: c for e, c in f._d.items() if not any(_divides_e(m, e) for m in lms)})
+            if self._local_contains(f):
+                return R.zero()
+            raise NotImplementedError("the normal form modulo an ideal of positive dimension in the local term order %s is not available in sagebrush yet" % R._order._given)
+        S = G[0]._ring
+        if S is not R:
+            raise NotImplementedError("the normal form in a local term order over %s is not available in sagebrush yet" % (R._base,))
+        return _local_normal_form(f, G, len(count))
+
+    def _local_standard(self):
+        # (a minimal standard basis at the origin, over an exact field)
+        if self._std is None:
+            S, F = _exact_copy([g for g in self._gens if g._d], self._ring)
+            self._std = _local_standard(F, S) if F else []
+        return self._std
+
+    def _local_contains(self, f):
+        """Whether f is in the localized ideal: only then f adds no leading monomial."""
+        if not f._d:
+            return True
+        return set(MPolynomialIdeal(self._ring, self._gens + [f])._local_exponents()) == set(self._local_exponents())
+
+    def _local_exponents(self):
+        """The leading exponents of a minimal standard basis in the order neglex, whatever the ring's local order is:
+        enough for the dimension, equality and membership, and the fastest (a homogeneous degrevlex basis, which
+        the engine computes)."""
+        if self._lms is None:
+            if self._ring._order._name == "neglex":
+                G = self._local_standard()
+            else:
+                S, F = _exact_copy([g for g in self._gens if g._d], self._ring)
+                S = MPolynomialRing(S._base, None, S._names, "neglex")
+                G = _local_standard([MPolynomial(S, g._d) for g in F], S) if F else []
+            self._lms = [g._leading()[0] for g in G]
+        return self._lms
+
+    def _leading_exponents(self):
+        """The leading exponents of a minimal (standard) basis, over a field."""
+        if self._ring._order.is_global():
+            return [g._leading()[0] for g in self._groebner()]
+        return [g._leading()[0] for g in self._local_standard()]
 
     def change_ring(self, base):
         """The ideal generated by the same polynomials in another ring: a
@@ -4677,7 +4972,10 @@ class MPolynomialIdeal:
         over the coefficient ring: over ZZ the basis over QQ answers for the
         ideal over QQ (x was in (2 x) over ZZ, and (2 x) == (x): the
         systematic review's GB-F4).  Refused until bases over ZZ exist."""
-        if self._ring._base is _sa().ZZ:
+        R = self._ring
+        if not R._order.is_global() and not R._base.is_field():
+            raise NotImplementedError("%s for an ideal over %s in a local term order is not available in sagebrush yet" % (what, R._base))
+        if R._base is _sa().ZZ:
             raise NotImplementedError("%s for an ideal over ZZ (Groebner bases over ZZ are not implemented; change_ring(QQ) gives the ideal over QQ)" % what)
 
     normal_form = reduce
@@ -4687,6 +4985,9 @@ class MPolynomialIdeal:
             f = self._ring(f)
         except (TypeError, ValueError):
             return False
+        if not self._ring._order.is_global():
+            self._over_field("membership")
+            return self._local_contains(f)
         return not self.reduce(f)._d
 
     def __eq__(self, o):
@@ -4710,10 +5011,16 @@ class MPolynomialIdeal:
             o = self._ring.ideal(f)
         if o._ring != self._ring:
             return False
-        self._over_field("ideal equality")
+        if self._ring._order.is_global():
+            self._over_field("ideal equality")
+        elif self._ring._base.is_field():
+            a, b = set(self._local_exponents()), set(o._local_exponents())
+            return a == b and a == set(MPolynomialIdeal(self._ring, self._gens + o._gens)._local_exponents())
         return list(self._groebner()) == list(o._groebner())
 
     def __hash__(self):
+        if not self._ring._order.is_global() and self._ring._base.is_field():
+            return hash(frozenset(self._local_exponents()))
         return hash(tuple(self._groebner()))
 
     def __le__(self, o):
@@ -4773,27 +5080,12 @@ class MPolynomialIdeal:
             sage: R.<x,y> = QQ[]; R.ideal(x, x + 1).is_one()
             True
         """
+        if not self._ring._order.is_global():
+            if self._ring._base.is_field():
+                return any(not any(e) for e in self._local_exponents())
+            return list(self._groebner()) == [self._ring.one()]
         self._over_field("is_one")
         return 1 in self
-
-    def _local_leading_exponents(self):
-        """The leading exponents of a standard basis of this ideal at the
-        origin (order negdeglex; the dimension is the same in every local
-        order), by homogenization: a Groebner basis of the homogenized
-        generators in total degree, then the most of the new variable, then
-        lex.  With the new variable set to 1 it is such a standard basis."""
-        S = self._field_ring()
-        names = [str(v) for v in S.variable_names()]
-        h = "h"
-        while h in names:
-            h += "h"
-        T = _sa().PolynomialRing(S.base_ring(), [h] + names, order="deglex")
-        F = []
-        for g in self._gens:
-            if g._d:
-                d = max(sum(e) for e in g._d)
-                F.append(MPolynomial(T, {(d - sum(e),) + tuple(e): c for e, c in g._d.items()}))
-        return [g._leading()[0][1:] for g in groebner_basis(F, T)]
 
     def dimension(self, singular=None):
         """The Krull dimension of R/I: the largest set of variables with no
@@ -4819,15 +5111,11 @@ class MPolynomialIdeal:
             sage: R.ideal((x - 1)*(y - 1)).dimension()  # sagebrush only
             -1
         """
-        self._over_field("dimension")
         R = self._ring
         if not R._base.is_field():
             raise ValueError("the dimension needs a coefficient field, not %s" % (R._base,))
         n = R._n
-        if R._order.is_global():
-            lms = [g._leading()[0] for g in self._groebner()]
-        else:
-            lms = self._local_leading_exponents()
+        lms = self._leading_exponents() if R._order.is_global() else self._local_exponents()
         if any(not any(e) for e in lms):
             return _sa().Integer(-1)
         from itertools import combinations
@@ -4849,7 +5137,12 @@ class MPolynomialIdeal:
             sage: R.<x,y> = QQ[]; R.ideal(x^2 - 1, y^3 - x).vector_space_dimension()
             6
         """
-        self._over_field("vector_space_dimension")
+        if not self._ring._base.is_field():
+            raise ValueError("the dimension needs a coefficient field, not %s" % (self._ring._base,))
+        if not self._ring._order.is_global():
+            if self.dimension() != 0:
+                raise ValueError("the ideal is not zero-dimensional")
+            return _sa().Integer(len(_standard_monomials(self._local_exponents(), self._ring._n)))
         return _sa().Integer(len(self.normal_basis()))
 
     def normal_basis(self, _limit=None):
@@ -4864,11 +5157,10 @@ class MPolynomialIdeal:
             [y*z, x*z, z, x*y, y, x, 1]
         """
         self._over_field("normal_basis")
-        G = self._groebner()
         R = self._ring
         if self.dimension() != 0:
             raise ValueError("the ideal is not zero-dimensional")
-        lms = [g._leading()[0] for g in G]
+        lms = self._leading_exponents()
         n = R._n
         bounds = []
         for i in range(n):
@@ -4919,6 +5211,21 @@ class MPolynomialIdeal:
         """
         self._over_field("elimination_ideal")
         R = self._ring
+        gens = self._gens
+        if not R._order.is_global():
+            # The localized ideal can hold more polynomials in the other variables than the ideal does: y - 1 is a
+            # unit.  A zero-dimensional one holds the monomials of degree D, the dimension of its quotient, and with
+            # them the ideal has no other components; one with homogeneous generators has none either.
+            lms = self._local_exponents()
+            if any(not any(e) for e in lms):
+                return MPolynomialIdeal(R, [R.one()])
+            count = _standard_monomials(lms, R._n)
+            if count is not None:
+                if math.comb(len(count) + R._n - 1, R._n - 1) > 1000:
+                    raise NotImplementedError("elimination_ideal in a local term order is not available in sagebrush yet for this ideal")
+                gens = gens + list(_monomials_of_degree(R, len(count)))
+            elif any(len(set(sum(e) for e in g._d)) > 1 for g in gens):
+                raise NotImplementedError("elimination_ideal in a local term order is not available in sagebrush yet for this ideal")
         if not isinstance(variables, (list, tuple)):
             variables = [variables]
         el = [R._var_index(v) for v in variables]
@@ -4935,7 +5242,7 @@ class MPolynomialIdeal:
                     t[i] = e[k]
                 d[tuple(t)] = c
             return MPolynomial(R, d)
-        G = groebner_basis([to_S(g) for g in self._gens], S)
+        G = groebner_basis([to_S(g) for g in gens], S)
         keep = [from_S(g) for g in G if all(e[k] == 0 for e in g._d for k in range(len(el)))]
         keep = groebner_basis(keep, R) if keep else []
         return self._basis_ideal(keep)
@@ -5116,6 +5423,16 @@ class MPolynomialIdeal:
             NotImplementedError: variety over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? is not available in sagebrush yet (over QQbar or AA, the points are exact)
         """
         R = self._ring
+        if not R._base.is_field():
+            raise ValueError("the variety needs a coefficient field, not %s" % (R._base,))
+        if not R._order.is_global():
+            dim = self.dimension()
+            if dim > 0:
+                raise ValueError("The dimension of the ideal is %d, but it should be 0" % dim)
+            if dim == 0:
+                # (the points are those of the localization at the origin, not the ideal's: refused, as Sage does)
+                raise TypeError("the variety needs a global term order such as 'degrevlex', not %s" % (R._order,))
+            return []
         if R._base is _sa().CDF:
             # Solve over the exact binary rationals before rounding points.
             # Intersecting rounded root sets can discard every solution.
@@ -5146,9 +5463,6 @@ class MPolynomialIdeal:
             points = I.variety(R._base if ring is None else ring)
             return [{R(k): v for k, v in pt.items()} for pt in points]
         dim = self.dimension()
-        if dim != -1 and not R._order.is_global():
-            # (the points are those of the localization at the origin, not the ideal's: refused, as Sage does)
-            raise TypeError("the variety needs a global term order such as 'degrevlex', not %s" % (R._order,))
         if dim == -1:
             return []
         if dim != 0:

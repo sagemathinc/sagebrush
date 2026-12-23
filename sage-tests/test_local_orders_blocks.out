@@ -1,0 +1,174 @@
+Integer Ring units | [[1], [1], [1], [x], [x], [y, x], [2*x], [2*x, x^2], [2], [0]]
+Integer Ring equal | (False, True, True)
+Integer Ring dimension | ERR ValueError
+Integer Ring variety | ERR ValueError
+Integer Ring vector space | ERR ValueError
+Ring of integers modulo 4 units | [[1], [1], [1], [x], [x], [y, x], [2*x], [2*x, x^2], [2], [0]]
+Ring of integers modulo 4 equal | (False, True, True)
+Ring of integers modulo 4 dimension | ERR ValueError
+Ring of integers modulo 4 variety | ERR ValueError
+Ring of integers modulo 4 vector space | ERR ValueError
+Ring of integers modulo 9 units | [[1], [1], [1], [x], [x], [y, x], [3*x], [3*x, x^2], [3], [0]]
+Ring of integers modulo 9 equal | (False, True, True)
+Ring of integers modulo 9 dimension | ERR ValueError
+Ring of integers modulo 9 variety | ERR ValueError
+Ring of integers modulo 9 vector space | ERR ValueError
+ZZ constants | [[2 + x], [2 + x], [2 - x], [4 + 6*x], [2*y + 4*x], [2 + x, y], [2, x], [y, 2*x], [2*x], [2*x], [x]]
+ZZ is_one | (True, False)
+ZZ, global order | ERR ValueError
+ZZ, global variety | ERR ValueError
+no variables | [(-1, [1], True), (-1, [1], True), (0, [0], False)]
+no variables, variety | []
+no variables | [(-1, [1], True), (-1, [1], True), (0, [0], False)]
+no variables, variety | []
+no variables | [(-1, [1], True), (-1, [1], True), (0, [0], False)]
+no variables, variety | []
+no variables | [(-1, [1], True), (-1, [1], True), (0, [0], False)]
+no variables, variety | []
+no variables | [(-1, [1], True), (-1, [1], True), (0, [0], False)]
+no variables, variety | []
+no variables | [(-1, [1], True), (-1, [1], True), (0, [0], False)]
+no variables, variety | []
+variety over Rational Field 0 | ERR ValueError
+variety over Rational Field 1 | ERR ValueError
+variety over Rational Field 2 | ERR TypeError
+variety over Rational Field 3 | []
+variety over Rational Field 4 | ERR TypeError
+variety over Rational Field 5 | ERR ValueError
+variety over Rational Field 6 | ERR ValueError
+variety over Complex Double Field 0 | ERR ValueError
+variety over Complex Double Field 1 | ERR ValueError
+variety over Complex Double Field 2 | ERR TypeError
+variety over Complex Double Field 3 | []
+variety over Complex Double Field 4 | ERR TypeError
+variety over Complex Double Field 5 | ERR ValueError
+variety over Complex Double Field 6 | ERR ValueError
+variety over Algebraic Field 0 | ERR ValueError
+variety over Algebraic Field 1 | ERR ValueError
+variety over Algebraic Field 2 | ERR TypeError
+variety over Algebraic Field 3 | []
+variety over Algebraic Field 4 | ERR TypeError
+variety over Algebraic Field 5 | ERR ValueError
+variety over Algebraic Field 6 | ERR ValueError
+CDF | (-1, [])
+CDF | ERR TypeError
+CDF | ERR ValueError
+CDF | ERR TypeError
+CDF bases | [1, 0, -1]
+neglex [x - x^2, x^2] | ([x], 1, True, True, True, True)
+neglex [x - x^2] | ([x], 1, True, True, True, True)
+neglex [x - x*y] | ([x], 1, True, True, True, True)
+neglex [x - x^2, y - y^2] | ([y, x], 0, True, True, True, True)
+neglex [-y^3 + x^2, -y^4 + x*y] | ([y^3 - x^2, x*y, x^3], 0, False, False, False, True)
+neglex [y^2 + x^2, x^3] | ([y^2 + x^2, x^3], 0, False, False, False, True)
+neglex [y + y^2 + x, y + x^2] | ([y, x], 0, True, True, True, True)
+neglex [y + x^3, y^2 + x] | ([y, x], 0, True, True, True, True)
+neglex [x^2 + x^3, y^2] | ([y^2, x^2], 0, True, False, False, True)
+neglex [-x + x^2, -y + x*y] | ([y, x], 0, True, True, True, True)
+neglex [y^2 + x, y^3] | ([y^2 + x, x*y, x^2], 0, True, False, False, True)
+neglex [2*y + x, 3*y] | ([y, x], 0, True, True, True, True)
+neglex [x*y, x^2 + x^2*y, y^4] | ([y^4, x*y, x^2], 0, True, False, False, True)
+quotients | [5, 6, 3, 4]
+standard monomials | [['1', 'x', 'x^2', 'y', 'y^2'], ['1', 'x', 'x*y', 'x^2', 'x^2*y', 'y']]
+reduce | [0, x*y + x^2, 2*x^2, y, y + x]
+one | (True, False, True)
+elimination | [[1], [x]]
+intersection | ([x*y], [1])
+hash | True
+negdegrevlex [x - x^2, x^2] | ([x], 1, True, True, True, True)
+negdegrevlex [x - x^2] | ([x], 1, True, True, True, True)
+negdegrevlex [x - x*y] | ([x], 1, True, True, True, True)
+negdegrevlex [x - x^2, y - y^2] | ([x, y], 0, True, True, True, True)
+negdegrevlex [x^2 - y^3, x*y - y^4] | ([x^2 - y^3, x*y, y^4], 0, False, False, False, True)
+negdegrevlex [x^2 + y^2, x^3] | ([x^2 + y^2, x*y^2, y^4], 0, False, False, False, True)
+negdegrevlex [x + y + y^2, y + x^2] | ([x, y], 0, True, True, True, True)
+negdegrevlex [y + x^3, x + y^2] | ([x, y], 0, True, True, True, True)
+negdegrevlex [x^2 + x^3, y^2] | ([x^2, y^2], 0, True, False, False, True)
+negdegrevlex [-x + x^2, -y + x*y] | ([x, y], 0, True, True, True, True)
+negdegrevlex [x + y^2, y^3] | ([x + y^2, y^3], 0, True, False, False, True)
+negdegrevlex [x + 2*y, 3*y] | ([x, y], 0, True, True, True, True)
+negdegrevlex [x*y, x^2 + x^2*y, y^4] | ([x^2, x*y, y^4], 0, True, False, False, True)
+quotients | [5, 6, 3, 4]
+standard monomials | [['1', 'x', 'y', 'y^2', 'y^3'], ['1', 'x', 'x*y', 'y', 'y^2', 'y^3']]
+reduce | [0, x*y - y^2, 2*y^3, y, x + y]
+one | (True, False, True)
+elimination | [[1], [x]]
+intersection | ([x*y], [1])
+hash | True
+negdeglex [x - x^2, x^2] | ([x], 1, True, True, True, True)
+negdeglex [x - x^2] | ([x], 1, True, True, True, True)
+negdeglex [x - x*y] | ([x], 1, True, True, True, True)
+negdeglex [x - x^2, y - y^2] | ([x, y], 0, True, True, True, True)
+negdeglex [x^2 - y^3, x*y - y^4] | ([x^2 - y^3, x*y, y^4], 0, False, False, False, True)
+negdeglex [x^2 + y^2, x^3] | ([x^2 + y^2, x*y^2, y^4], 0, False, False, False, True)
+negdeglex [x + y + y^2, y + x^2] | ([x, y], 0, True, True, True, True)
+negdeglex [y + x^3, x + y^2] | ([x, y], 0, True, True, True, True)
+negdeglex [x^2 + x^3, y^2] | ([x^2, y^2], 0, True, False, False, True)
+negdeglex [-x + x^2, -y + x*y] | ([x, y], 0, True, True, True, True)
+negdeglex [x + y^2, y^3] | ([x + y^2, y^3], 0, True, False, False, True)
+negdeglex [x + 2*y, 3*y] | ([x, y], 0, True, True, True, True)
+negdeglex [x*y, x^2 + x^2*y, y^4] | ([x^2, x*y, y^4], 0, True, False, False, True)
+quotients | [5, 6, 3, 4]
+standard monomials | [['1', 'x', 'y', 'y^2', 'y^3'], ['1', 'x', 'x*y', 'y', 'y^2', 'y^3']]
+reduce | [0, x*y - y^2, 2*y^3, y, x + y]
+one | (True, False, True)
+elimination | [[1], [x]]
+intersection | ([x*y], [1])
+hash | True
+GF(5) | [[x, y^2, z^2], [x^2, x*y - z^3, y^2, x*z^3, y*z^3, z^4], [x, y, z^3]]
+no block 0 | ERR ValueError
+no block first | ERR ValueError
+no block 1 | ERR ValueError
+no block first | ERR ValueError
+no block 2 | ERR ValueError
+no block first | ERR ValueError
+no block 3 | ERR ValueError
+no block first | ERR ValueError
+no block 4 | ERR ValueError
+no block first | ERR ValueError
+no block 5 | ERR ValueError
+no block first | ERR ValueError
+no block 6 | ERR ValueError
+no block first | ERR ValueError
+no block 7 | ERR ValueError
+no block first | ERR ValueError
+no block 8 | ERR ValueError
+no block first | ERR ValueError
+no block 9 | ERR ValueError
+no block first | ERR ValueError
+vectors | (([1/2, 2], Rational Field, ['Rational Field']), ([0, 1, 7, 2, 3, 8, 4, 5, 9], Rational Field, ['Rational Field']), ([7, 7, 0, 1, 8, 8, 2, 3, 9, 9, 4, 5], Rational Field, ['Rational Field']), ([7, 0, 8, 0, 9, 0], Rational Field, ['Rational Field']))
+[0 1|7]
+[2 3|8]
+[4 5|9]
+[---+-]
+[1 0|0]
+[0 1|0]
+vector of another height | ERR ValueError
+vector over GF(5) | ([2, 3], Finite Field of size 5, ['Finite Field of size 5'])
+vector over GF(5) and QQ | ERR TypeError
+no common parent | ERR TypeError
+no common parent | ERR TypeError
+no common parent | ERR TypeError
+no common parent | ERR TypeError
+no common parent | ERR TypeError
+no common parent | ERR TypeError
+no common parent | ERR TypeError
+symbolic | (([1/2, pi], Symbolic Ring, ['Symbolic Ring']), ([pi, 1/2], Symbolic Ring, ['Symbolic Ring']), ([1, u, 3], Symbolic Ring, ['Symbolic Ring']), ([1/2, pi, t], Symbolic Ring, ['Symbolic Ring']), ([2, pi, 1/2], Symbolic Ring, ['Symbolic Ring']))
+symbolic entries | (Symbolic Ring, Symbolic Ring, Symbolic Ring, -pi*u + 1/4, 1, Symbolic Ring, [1, 2*u, 2*pi, 1])
+given ring | ([1/2, 1, 2, 2], [1, 3], [1, 3])
+given ring refuses | ERR TypeError
+given ring refuses 1/2 | ERR TypeError
+given ring refuses complex | ERR TypeError
+NumPy float16 | (([0.5, 1.5], Real Double Field, ['Real Double Field']), ([1.5, 1.0], Real Double Field, ['Real Double Field']))
+NumPy float32 | (([0.5, 1.5], Real Double Field, ['Real Double Field']), ([1.5, 1.0], Real Double Field, ['Real Double Field']))
+NumPy float64 | (([0.5, 1.5], Real Double Field, ['Real Double Field']), ([1.5, 1.0], Real Double Field, ['Real Double Field']))
+NumPy longdouble | (([0.5, 1.5], Real Double Field, ['Real Double Field']), ([1.5, 1.0], Real Double Field, ['Real Double Field']))
+NumPy complex64 | (([0.5, 1.5], Complex Double Field, ['Complex Double Field']), ([1.5, 1.0], Complex Double Field, ['Complex Double Field']))
+NumPy complex128 | (([0.5, 1.5], Complex Double Field, ['Complex Double Field']), ([1.5, 1.0], Complex Double Field, ['Complex Double Field']))
+NumPy clongdouble | (([0.5, 1.5], Complex Double Field, ['Complex Double Field']), ([1.5, 1.0], Complex Double Field, ['Complex Double Field']))
+NumPy int8 | (([1/2, 1], Rational Field, ['Rational Field']), ([1, 1], Integer Ring, ['Integer Ring']))
+NumPy int64 | (([1/2, 1], Rational Field, ['Rational Field']), ([1, 1], Integer Ring, ['Integer Ring']))
+NumPy uint8 | (([1/2, 1], Rational Field, ['Rational Field']), ([1, 1], Integer Ring, ['Integer Ring']))
+NumPy bool | ERR ValueError
+NumPy array | ERR ValueError
+NumPy float32 | ([0.5, 0.3333333432674408], Real Double Field, ['Real Double Field'])

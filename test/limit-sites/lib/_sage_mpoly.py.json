@@ -39,6 +39,18 @@
   "class": "none",
   "owner": "multivariate polynomials"
  },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal._local_reduce :: raise NotImplementedError(\"the normal form in a local term order over %s is not available in sagebrush yet\" % (R._base,)) #0": {
+  "class": "coverage",
+  "owner": "ideals/varieties"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal._local_reduce :: raise NotImplementedError(\"the normal form modulo an ideal of positive dimension in the local term order %s is not available in sagebrush yet\" % R._order._given) #0": {
+  "class": "coverage",
+  "owner": "ideals/varieties"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal._over_field :: raise NotImplementedError(\"%s for an ideal over %s in a local term order is not available in sagebrush yet\" % (what, R._base)) #0": {
+  "class": "coverage",
+  "owner": "ideals/varieties"
+ },
  "lib/_sage_mpoly.py :: MPolynomialIdeal._variety_algebraic :: B = I.normal_basis(_limit=_VARIETY_MAX_POINTS) #0": {
   "class": "2+3",
   "owner": "ideals/varieties",
@@ -94,6 +106,14 @@
   "owner": "ideals/varieties",
   "row": "inv-12"
  },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal.elimination_ideal :: raise NotImplementedError(\"elimination_ideal in a local term order is not available in sagebrush yet for this ideal\") #0": {
+  "class": "coverage",
+  "owner": "ideals/varieties"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal.elimination_ideal :: raise NotImplementedError(\"elimination_ideal in a local term order is not available in sagebrush yet for this ideal\") #1": {
+  "class": "coverage",
+  "owner": "ideals/varieties"
+ },
  "lib/_sage_mpoly.py :: MPolynomialIdeal.normal_basis :: def normal_basis(self, _limit=None): #0": {
   "class": "2+3",
   "owner": "ideals/varieties",
@@ -146,6 +166,18 @@
  "lib/_sage_mpoly.py :: _closed_points :: \"\"\"Maximal ideals of a finite plane scheme over QQ, by the shape lemma.\"\"\" #0": {
   "class": "none",
   "owner": "affine plane curves"
+ },
+ "lib/_sage_mpoly.py :: _exact_copy :: raise NotImplementedError(\"a standard basis in a local term order over %s is not available in sagebrush yet\" % (R._base,)) #0": {
+  "class": "coverage",
+  "owner": "ideals/varieties"
+ },
+ "lib/_sage_mpoly.py :: _local_basis :: raise NotImplementedError(\"the reduced standard basis of this ideal of positive dimension in the order %s is not available in sagebrush yet (dimension(), equality and membership are)\" % R._order._given) #0": {
+  "class": "coverage",
+  "owner": "ideals/varieties"
+ },
+ "lib/_sage_mpoly.py :: _local_basis_ring :: refuse = NotImplementedError(\"the basis of this ideal in a local term order over %s is not available in sagebrush yet\" % (base,)) #0": {
+  "class": "coverage",
+  "owner": "ideals/varieties"
  },
  "lib/_sage_mpoly.py :: _prime_gcd_lcm :: if \"too large to pack\" not in str(e): #0": {
   "class": "none",

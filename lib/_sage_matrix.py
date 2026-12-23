@@ -4851,7 +4851,8 @@ def _block(b, nrows, ncols, base):
     if isinstance(b, Matrix) or type(b).__name__ == "FFMatrix":
         return b
     if base is _sa().SR and isinstance(b, (float, complex)):
-        b = base(b)  # (a float stays one, not the rational it equals)
+        # (a float stays one, not the rational it equals)
+        b = base(b.real) + base(b.imag) * _sa().I if isinstance(b, complex) and b.imag else base(b.real)
     return Matrix(base, [[b if i == j else 0 for j in range(ncols)] for i in range(nrows)])
 
 
@@ -4906,13 +4907,93 @@ def _entry_parent(b):
         return _PY_FLOAT_PARENTS[type(b)]
     f = getattr(b, "parent", None)
     if not callable(f):
-        # (a NumPy scalar is a float or complex as Python's)
-        t = float if isinstance(b, float) else complex if isinstance(b, complex) or type(b).__name__ in ("complex64", "complex128") else None
-        return _PY_FLOAT_PARENTS.get(t)
+        return _PY_FLOAT_PARENTS.get(float if isinstance(b, float) else complex if isinstance(b, complex) else None)
     try:
         return f()
     except Exception:
         return None
+
+
+def _block_entry(b, given):
+    """A block of block_matrix as given by the user: a matrix, a vector as
+    the column it stands for in Sage, or a ring element, a NumPy scalar of any
+    width as the Python number it is (longdouble rounded to a double, as Sage).
+    Anything else (a permutation, a list, None, a function) is refused; a
+    string is a number only when the ring is given."""
+    if isinstance(b, Matrix) or type(b).__name__ == "FFMatrix":
+        return b
+    if isinstance(b, Vector) or type(b).__name__ == "FFVector":
+        rows = [[x] for x in b]
+        if _field_base(b.base_ring()):
+            return _ffmat().FFMatrix(b.base_ring(), rows, 1)
+        return Matrix(b.base_ring(), rows, 1)
+    if _is_padic(getattr(b, "_base", None)) or _is_padic(_entry_parent(b)):
+        raise NotImplementedError("block_matrix with p-adic blocks is not available in sagebrush yet")
+    if isinstance(b, (int, float, complex)) and type(b).__module__.partition(".")[0] != "numpy":
+        return b
+    kinds = {c.__name__ for c in type(b).__mro__ if c.__module__.partition(".")[0] == "numpy"}
+    for name, py in (("integer", int), ("floating", float), ("complexfloating", complex)):
+        if name in kinds:
+            return py(b)
+    if isinstance(b, str) and given:
+        return b
+    if not kinds and not isinstance(b, type):
+        if isinstance(b, _F):
+            return b
+        P = _entry_parent(b)
+        if P is not None and (P is _sa().SR or callable(getattr(P, "characteristic", None)) or callable(getattr(P, "is_field", None))):
+            return b
+    raise ValueError("a block must be a matrix or a ring element, not %s" % (_sa()._str_preview(b) if isinstance(b, str) else "a " + type(b).__name__,))
+
+
+def _no_common_parent(P, Q):
+    return TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (P, Q))
+
+
+def _other_block_ring(parents, others):
+    """The ring of blocks and scalars that are neither all over fields of
+    numbers nor over ZZ and QQ: the symbolic ring if one is symbolic, else the
+    one ring besides ZZ and QQ.  TypeError when they have no common parent;
+    a ring sagebrush has no matrices over is refused, as matrix() refuses it."""
+    sa = _sa()
+    P0 = next((P for P in parents if P is not sa.ZZ), sa.ZZ)
+    name = lambda P: str(P)
+    if any(name(P) == "Symbolic Ring" for P in others):
+        for P in others:
+            if name(P) == "Symbolic Ring":
+                continue
+            if "Series Ring" in name(P):
+                raise _no_common_parent("Symbolic Ring", P)
+            if int(getattr(P, "characteristic", int)()):
+                raise TypeError("positive characteristic not allowed in symbolic computations")
+        return sa.SR
+    rings = [P for P in others if "Polynomial Ring" in name(P) or "Series Ring" in name(P)]
+    if rings:
+        # (GF(p) and GF(p)['t'] take integers and ZZ['t'], and nothing else of characteristic 0)
+        first = None
+        for P in parents:
+            c = int(getattr(P, "characteristic", int)())
+            if not c and (P is sa.ZZ or P in rings and _innermost_base(P) is sa.ZZ):
+                continue
+            if first is None:
+                first = P, c
+            elif c != first[1]:
+                raise _no_common_parent(first[0], P)
+        raise NotImplementedError("matrices over %s are not available in sagebrush yet" % (rings[0],))
+    if any(P != others[0] for P in others):
+        raise _no_common_parent(others[0], next(P for P in others if P != others[0]))
+    floats = [P for P in parents if isinstance(P, _FloatParent)]
+    if floats:
+        raise _no_common_parent(P0, others[0] if isinstance(P0, _FloatParent) else floats[0])
+    if not name(others[0]).startswith(("Real Interval Field", "Complex Interval Field", "Real Ball Field", "Complex Ball Field")):
+        raise NotImplementedError("matrices over %s are not available in sagebrush yet" % (others[0],))
+    return others[0]
+
+
+def _innermost_base(P):
+    while "olynomial Ring" in str(P) or "Series Ring" in str(P):
+        P = P.base_ring()
+    return P
 
 
 def _join_parent(P, Q):
@@ -5040,9 +5121,29 @@ def block_matrix(*args, **kwds):
         refused
         sage: try:  # sagebrush only
         ....:     print(block_matrix([[A, xR], [float(0.1), A]]).base_ring())
-        ....: except TypeError:
+        ....: except NotImplementedError:
         ....:     print("refused")
         refused
+
+    A vector is the column it stands for; anything else that is no matrix and
+    no ring element is refused, as are entries without a common parent and
+    (here) entries of a polynomial ring::
+
+        sage: block_matrix([[F1, vector([5, 6])]])
+        [0 1|5]
+        [1 0|6]
+        sage: block_matrix([[F1, None]])
+        Traceback (most recent call last):
+        ...
+        ValueError: a block must be a matrix or a ring element, not a NoneType
+        sage: block_matrix([[F1, GF(3)['t'].gen()]])
+        Traceback (most recent call last):
+        ...
+        TypeError: no common canonical parent for objects with parents: 'Rational Field' and 'Univariate Polynomial Ring in t over Finite Field of size 3'
+        sage: block_matrix([[F1, QQ['t'].gen()]])  # sagebrush only
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: matrices over Univariate Polynomial Ring in t over Rational Field are not available in sagebrush yet
     """
     sa = _sa()
     args = list(args)
@@ -5075,11 +5176,7 @@ def block_matrix(*args, **kwds):
                 raise ValueError("must specify the number of rows or columns")
             grid = [L[i * k:(i + 1) * k] for i in range(k)]
     is_m = lambda b: isinstance(b, Matrix) or type(b).__name__ == "FFMatrix"
-    for r in grid if base is None else ():
-        for b in r:
-            if isinstance(b, (str, bytes)):
-                # (a string is converted only into a ring given explicitly)
-                raise ValueError("a block must be a matrix or a ring element, not %r" % (b,))
+    grid = [[_block_entry(b, base is not None) for b in r] for r in grid]
     heights = [next((b.nrows() for b in r if is_m(b)), None) for r in grid]
     ragged = any(len(r) != len(grid[0]) for r in grid)
     if ragged and subdivide:
@@ -5218,6 +5315,8 @@ def block_matrix(*args, **kwds):
         # (a Python float or complex with integers and rationals only: over RDF or CDF, as Sage; it was read as
         # an exact rational, #19635)
         base = sa.CDF if any(str(P).startswith("Complex") for P in floats) else sa.RDF
+    elif base is None and any("Polynomial Ring" in str(P) or "Series Ring" in str(P) for P in others):
+        base = _other_block_ring(parents, others)
     elif base is None and fields:
         # (blocks or scalars over a finite or number field: the entries' common parent, found
         # left to right as Sage's coercion finds it; none: TypeError naming the parent found
@@ -5231,11 +5330,7 @@ def block_matrix(*args, **kwds):
                 raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (base, P))
             base = j
     elif base is None and others:
-        # (symbolic or polynomial entries: their ring, which was given as QQ or ZZ)
-        if any("Symbolic Ring" == str(P) for P in others):
-            base = sa.SR
-        elif not floats and all(P == others[0] for P in others):
-            base = others[0]
+        base = _other_block_ring(parents, others)
     if base is None:
         base = sa.QQ if any(is_m(b) and b._base is sa.QQ for r in grid for b in r) or any(
             not is_m(b) and _F(b).denominator != 1 for r in grid for b in r) else sa.ZZ
@@ -5247,6 +5342,13 @@ def block_matrix(*args, **kwds):
             bs = [_block(b, heights[i], (row_widths[i] if row_widths else widths)[j], base) for j, b in enumerate(r)]
             for t in range(heights[i]):
                 rows.append([x for b in bs for x in b._rows[t]])
+        if base is not sa.ZZ and base is not sa.QQ:
+            # (every entry in the ring, not only the block that decided it)
+            rows = [[base(x) for x in row] for row in rows]
+        else:
+            import _sage_ff
+            rows = [[x if isinstance(x, int) or base is sa.QQ and isinstance(x, _F) else
+                     x._v if isinstance(x, _sage_ff.IntegerMod) else base(x) for x in row] for row in rows]
         m = Matrix(base, rows, total)
     if subdivide:
         rc, cc, acc = [], [], 0
