@@ -8,12 +8,14 @@ is refused (check_finite), and SciPy's messages.  (Under CPython, use SciPy
 itself.)
 
 Written for Sagebrush and matched to SciPy 1.18.1 by its behaviour, not its
-code.  Results agree with SciPy's to rounding, and to the last bit for
+code (expm apart).  Results agree with SciPy's to rounding, and to the last bit for
 small matrices; SciPy calls LAPACK's own routines (and picks a solver by the
 matrix's structure), so from about 3 x 3 on the last bits can differ.
 float32 matrices are computed in float64 and given back as float32.  expm
 is the scaling and squaring method with Pade approximants (N. J. Higham,
-SIAM J. Matrix Anal. Appl. 26, 2005).  What is not here (generalized
+SIAM J. Matrix Anal. Appl. 26, 2005; A. H. Al-Mohy and N. J. Higham, ibid.
+31, 2009), its degree and scaling chosen as SciPy's
+scipy/linalg/src/_matfuncs_expm.c does.  What is not here (generalized
 eigenproblems, LAPACK driver choices, assume_a's banded structures, qr's
 pivoting, ...) raises NotImplementedError, never a plausible answer.
 """
@@ -23,6 +25,7 @@ except ImportError:  # (this file under CPython, loaded by path: the plain Attri
     def _missing(msg, name, mod):
         return AttributeError(msg)
 import math as _math
+import warnings as _warnings
 import numpy as np
 from numpy.linalg import LinAlgError
 
@@ -42,6 +45,9 @@ _NOT_YET = ("bandwidth", "block_diag", "cdf2rdf", "cho_factor", "cho_solve", "ch
             "solve_circulant", "solve_continuous_are", "solve_continuous_lyapunov", "solve_discrete_are",
             "solve_discrete_lyapunov", "solve_lyapunov", "solve_sylvester", "solve_toeplitz", "solve_triangular",
             "solveh_banded", "sqrtm", "subspace_angles", "tanhm", "tanm", "toeplitz")
+
+# (an argument not given)
+_NO_VALUE = object()
 
 
 class LinAlgWarning(RuntimeWarning):
@@ -88,14 +94,14 @@ def _validated(a, check_finite=True):
 
 
 def _single(a):
-    """whether SciPy computes a in single precision (float32, float16, bool, complex64)"""
-    return a.dtype in (np.float32, np.float16, np.complex64) or a.dtype.kind == "b"
+    """whether SciPy computes a in single precision (float32, float16, complex64, bool, integers of 8 or 16 bits)"""
+    return a.dtype in (np.float32, np.float16, np.complex64) or a.dtype.kind in "biu" and a.dtype.itemsize <= 2
 
 
 def _single_pair(a, b):
-    """whether SciPy solves a @ x = b in single precision: when a's and b's common type is single (a float64 or
-    int64 b keeps a float32 a's system in double)"""
-    return _single(np.empty(0, dtype=np.result_type(a.dtype, b.dtype)))
+    """whether SciPy solves a @ x = b in single precision: when a's and b's common type is float32 or complex64 (a
+    float64 b, or one of 32 or 64 bit integers, keeps a float32 a's system in double)"""
+    return np.result_type(a.dtype, b.dtype) in (np.float32, np.complex64)
 
 
 def _work(a):
@@ -133,11 +139,190 @@ def _eig_checks(a, b, check_finite, homogeneous_eigvals):
     return a
 
 
+def _in_range(a):
+    """(a / 2**k, k), k an exponent for each matrix of the stack a: 0 unless
+    the squares of its entries would overflow or underflow.  Entries that are
+    too large are scaled down only as far as needed, as in LAPACK's
+    eigenvalue drivers: small ones beside them count, and underflow last"""
+    top = np.abs(a).max(axis=(-2, -1)) if a.size else np.zeros(a.shape[:-2])
+    k = [0 if not 0 < t < _math.inf or 2.0 ** -460 < t < 2.0 ** 490 else _math.frexp(t)[1] - (490 if t > 1 else 0)
+         for t in np.asarray(top).ravel().tolist()]
+    if not any(k):
+        return a, None
+    k = np.array(k).reshape(a.shape[:-2])
+    return _times_power2(a, -k[..., None, None]), k[..., None]
+
+
+def _times_power2(x, k):
+    """x * 2**k, k an integer or an array of them (2**k itself may be out of
+    range); x if k is None"""
+    if k is None:
+        return x
+    if x.dtype.kind == "c":
+        # (the parts apart: inf * 0 in a complex product)
+        y = np.empty(np.broadcast_shapes(x.shape, np.shape(k)), x.dtype)
+        y.real, y.imag = _times_power2(x.real, k), _times_power2(x.imag, k)
+        return y
+    half = np.asarray(k) // 2
+    for e in (half, k - half):
+        x = x * np.exp2(np.asarray(e, dtype=float))
+    return x
+
+
+def _uneven(a):
+    """whether a nonzero entry of the matrix a is so large or so small that its
+    square overflows or underflows"""
+    x = np.abs(a)
+    return bool(((x >= 2.0 ** 490) | (x <= 2.0 ** -460) & (x > 0)).any())
+
+
+def _reach(a):
+    """R[i, j]: whether a path of nonzero entries of a leads from i to j (i to i: always)"""
+    r = ((a != 0) | np.eye(a.shape[0], dtype=bool)).astype(float)
+    for _ in range(a.shape[0].bit_length()):
+        r = (r @ r > 0).astype(float)
+    return r > 0
+
+
+def _blocks(a):
+    """the indices of a's irreducible diagonal blocks (lists), in an order
+    that makes a block upper triangular"""
+    reach = _reach(a)
+    both = reach & reach.T
+    count = reach.sum(axis=1).tolist()
+    first = both.argmax(axis=1).tolist()
+    # (what a block reaches: less than what a block before it does)
+    out = {}
+    for i, f in enumerate(first):
+        out.setdefault(f, []).append(i)
+    return [out[f] for f in sorted(out, key=lambda f: (-count[f], f))]
+
+
+def _balancing(a):
+    """integers d that even out the off-diagonal entries a[i, j] 2**(d[j] - d[i])
+    of each row and its column: Osborne's balancing, on the entries' logarithms"""
+    n = a.shape[0]
+    x = np.abs(a) * (1 - np.eye(n))
+    with np.errstate(divide="ignore"):
+        big = np.log2(x)
+    d = [0] * n
+    for _ in range(60):
+        moved = False
+        for i in range(n):
+            row, col = float(big[i].max()), float(big[:, i].max())
+            if row == -_math.inf or col == -_math.inf:
+                continue
+            f = round((row - col) / 2)
+            if f:
+                moved = True
+                d[i] += f
+                big[i] -= f
+                big[:, i] += f
+        if not moved:
+            break
+    return d
+
+
+def _balanced(a, d):
+    """a[i, j] 2**(d[j] - d[i])"""
+    d = np.array(d)
+    return _times_power2(a, d[None, :] - d[:, None])
+
+
+def _solve_complex(m, b):
+    """m @ y = b for a complex m, as the real system of twice the size"""
+    if not m.imag.any():
+        y = np.linalg.solve(m.real, np.stack([b.real, b.imag], axis=1))
+        return y[:, 0] + 1j * y[:, 1]
+    n = m.shape[0]
+    y = np.linalg.solve(np.block([[m.real, -m.imag], [m.imag, m.real]]), np.concatenate([b.real, b.imag]))
+    return y[:n] + 1j * y[n:]
+
+
+def _scaled_rows(y, d):
+    """(z, k): y[i] 2**d[i] = z[i] 2**k, z's largest entry about 1"""
+    size = np.abs(y)
+    e = np.where(size > 0, np.floor(np.log2(np.where(size > 0, size, 1.0))) + d, -_math.inf)
+    k = int(e.max()) + 1
+    return _times_power2(y, np.maximum(d - k, -4000)), k
+
+
+def _eig_block(a):
+    """the eigenvalues and vectors of one irreducible matrix, balanced and then
+    brought in range"""
+    if a.shape[0] == 1:
+        return a[0].astype(np.complex128), np.ones((1, 1), np.complex128)
+    d = _balancing(a)
+    b, k = _in_range(_balanced(a, d))
+    w, v = np.linalg.eig(b)
+    v = _times_power2(np.asarray(v).astype(np.complex128), np.array([x - max(d) for x in d])[:, None])
+    v = v / np.abs(v).max(axis=0)
+    return _times_power2(np.asarray(w).astype(np.complex128), k), v / np.sqrt((np.abs(v) ** 2).sum(axis=0))
+
+
+def _eig_uneven(a):
+    """eig of a matrix with entries of very different sizes: each irreducible
+    diagonal block by itself, at its own scale, and the eigenvectors' other
+    parts by back substitution, block by block"""
+    n = a.shape[0]
+    w, v = np.zeros(n, np.complex128), np.zeros((n, n), np.complex128)
+    blocks = _blocks(a)
+    # (a quarter of a / n: no sum or difference below overflows)
+    t = n.bit_length() + 2
+    small = _times_power2(a, np.array([[-t]]))
+    up_blocks = {}
+    for idx in blocks:
+        b = small[np.ix_(idx, idx)]
+        du = _balancing(b)
+        up_blocks[idx[0]] = _balanced(b, du), np.array(du)
+    for q, idx in enumerate(blocks):
+        wq, vq = _eig_block(a[np.ix_(idx, idx)])
+        for c, i in enumerate(idx):
+            w[i] = wq[c]
+            x = np.zeros(n, np.complex128)
+            x[idx] = vq[:, c]
+            lam = complex(wq[c]) * 2.0 ** -t
+            for up in reversed(blocks[:q]):
+                rhs = -(small[up] @ x)
+                if not rhs.any():
+                    continue
+                # (the block balanced: D^-1 m D z = D^-1 rhs, y = D z, D the powers 2**du)
+                block, du = up_blocks[up[0]]
+                rhs, kr = _scaled_rows(rhs, -du)
+                m = block - lam * np.eye(len(up))
+                size = float(np.abs(m).max())
+                # (an eigenvalue the blocks share: moved by a rounding error, as LAPACK's dtrevc3)
+                least = max(2.0 ** -52 * max(abs(lam), float(np.abs(block).max())), 2.0 ** -1000)
+                km = _math.frexp(max(size, least))[1]
+                m = _times_power2(m, np.array([[-km]]))
+                try:
+                    y = _solve_complex(m, rhs) if size else None
+                except LinAlgError:
+                    y = None
+                if y is None or not np.isfinite(y).all():
+                    y = _solve_complex(m + _math.ldexp(least, -km) * np.eye(len(up)), rhs)
+                # (x and y 2**e, the larger brought to about 1)
+                y, ky = _scaled_rows(y, du)
+                e = kr - km + ky
+                if e > 0:
+                    x = _times_power2(x, np.array([-e]))
+                x[up] = _times_power2(y, np.array([min(e, 0)]))
+            x = x / np.abs(x).max()
+            v[:, i] = x / _math.sqrt(float((np.abs(x) ** 2).sum()))
+    return w, v
+
+
 def _eig_both(a):
     single = _single(a)
-    w, v = np.linalg.eig(_work(a))
-    w = np.asarray(w).astype(np.complex128)
-    v = np.asarray(v)
+    a1 = _work(a)
+    if _uneven(a1) and np.isfinite(a1).all():
+        n = a.shape[-1]
+        parts = [_eig_uneven(m) for m in a1.reshape((-1, n, n))]
+        w = np.array([p[0] for p in parts]).reshape(a.shape[:-1])
+        v = np.array([p[1] for p in parts]).reshape(a.shape)
+    else:
+        w, v = np.linalg.eig(a1)
+        w, v = np.asarray(w).astype(np.complex128), np.asarray(v)
     # (a real matrix's eigenvectors are real when every eigenvalue is, as LAPACK's dgeev gives them)
     if a.dtype.kind != "c" and v.dtype.kind == "c" and not w.imag.any():
         v = v.real.copy()
@@ -148,7 +333,7 @@ def eigvals(a, b=None, overwrite_a=False, check_finite=True, homogeneous_eigvals
     """The eigenvalues of the square matrix a, always complex."""
     a = _eig_checks(a, b, check_finite, homogeneous_eigvals)
     if a.shape[-1] == 0:
-        return np.zeros(a.shape[:-1], dtype=np.complex128)
+        return _back(np.zeros(a.shape[:-1], dtype=np.complex128), _single(a))
     return _eig_both(a)[0]
 
 
@@ -160,8 +345,8 @@ def eig(a, b=None, left=False, right=True, overwrite_a=False, overwrite_b=False,
         raise _unsupported("eig's left eigenvectors (left=True)")
     a = _eig_checks(a, b, check_finite, homogeneous_eigvals)
     if a.shape[-1] == 0:
-        w = np.zeros(a.shape[:-1], dtype=np.complex128)
-        return (w, np.zeros(a.shape, dtype=np.float64)) if right else w
+        w = _back(np.zeros(a.shape[:-1], dtype=np.complex128), _single(a))
+        return (w, _back(np.zeros(a.shape, dtype=_work(a).dtype), _single(a))) if right else w
     w, v = _eig_both(a)
     return (w, v) if right else w
 
@@ -181,6 +366,73 @@ def _eigh_checks(a, b, check_finite, type, subset_by_index, subset_by_value, dri
     return a
 
 
+def _eigh_both(a, lower):
+    """eigh of the triangular part a"""
+    if a.size and np.isfinite(a).all():
+        x = np.abs(a)
+        rows = np.maximum(x.max(axis=-1), x.max(axis=-2))
+        if ((rows < rows.max(axis=-1, keepdims=True) * 2.0 ** -20) & (rows > 0)).any() or _uneven(a):
+            n = a.shape[-1]
+            parts = [_eigh_uneven(m, lower) for m in a.reshape((-1, n, n))]
+            return np.array([p[0] for p in parts]).reshape(a.shape[:-1]), np.array([p[1] for p in parts]).reshape(a.shape)
+    return np.linalg.eigh(a, UPLO="L" if lower else "U")
+
+
+def _jacobi(a):
+    """eigh of a small real symmetric matrix by Jacobi's rotations, each entry
+    made small beside its own row's and column's diagonal ones: the small
+    eigenvalues of a graded matrix keep their digits (Demmel and Veselic 1992)"""
+    n = a.shape[0]
+    a = a.tolist()
+    v = [[float(i == j) for j in range(n)] for i in range(n)]  # (rows: the eigenvectors)
+    for _ in range(60):
+        done = True
+        for i in range(n - 1):
+            for j in range(i + 1, n):
+                x, p, q = a[i][j], a[i][i], a[j][j]
+                if abs(x) <= 2.0 ** -53 * _math.sqrt(abs(p)) * _math.sqrt(abs(q)):
+                    continue
+                done = False
+                half = (q - p) / 2
+                t = 1.0 if half == 0 else _math.copysign(1.0, half) * (x / (abs(half) + _math.hypot(half, x)))
+                c = 1 / _math.sqrt(1 + t * t)
+                s = t * c
+                ai, aj = a[i], a[j]
+                a[i], a[j] = [c * y - s * z for y, z in zip(ai, aj)], [s * y + c * z for y, z in zip(ai, aj)]
+                for k in range(n):
+                    if k != i and k != j:
+                        a[k][i], a[k][j] = a[i][k], a[j][k]
+                a[i][i], a[j][j], a[i][j], a[j][i] = p - t * x, q + t * x, 0.0, 0.0
+                v[i], v[j] = [c * y - s * z for y, z in zip(v[i], v[j])], [s * y + c * z for y, z in zip(v[i], v[j])]
+        if done:
+            break
+    return np.array([a[i][i] for i in range(n)]), np.array(v).T
+
+
+def _eigh_uneven(a, lower):
+    """eigh of a matrix with rows of very different sizes: the parts that no
+    entry connects each by itself, at its own scale, the rows of each in
+    ascending order of size, in which the QL iteration keeps the digits of the
+    small eigenvalues"""
+    n = a.shape[0]
+    full = a + (np.tril(a, -1) if lower else np.triu(a, 1)).conj().T
+    size = np.abs(full).max(axis=0).tolist()
+    reach = _reach(full)
+    w, v = [0.0] * n, np.zeros((n, n), a.dtype)
+    for f in sorted(set(reach.argmax(axis=1).tolist())):
+        idx = sorted(np.nonzero(reach[f])[0].tolist(), key=lambda i: size[i])
+        if len(idx) == 1:
+            w[f], v[f, f] = float(full[f, f].real), 1.0
+            continue
+        b, k = _in_range(full[np.ix_(idx, idx)])
+        wb, vb = _jacobi(b) if b.dtype.kind != "c" and len(idx) <= 24 else np.linalg.eigh(b)
+        for c, x in enumerate(_times_power2(wb, k).tolist()):
+            w[idx[c]] = x
+        v[np.ix_(idx, idx)] = vb
+    order = sorted(range(n), key=lambda i: w[i])
+    return np.array([w[i] for i in order]), v[:, order]
+
+
 def eigh(a, b=None, *, lower=True, eigvals_only=False, overwrite_a=False, overwrite_b=False, type=1,
          check_finite=True, subset_by_index=None, subset_by_value=None, driver=None):
     """The eigenvalues (ascending, real) and eigenvectors of the symmetric or
@@ -188,7 +440,7 @@ def eigh(a, b=None, *, lower=True, eigvals_only=False, overwrite_a=False, overwr
     triangle of a is read."""
     a = _eigh_checks(a, b, check_finite, type, subset_by_index, subset_by_value, driver)
     single = _single(a)
-    w, v = np.linalg.eigh(_work(a), UPLO="L" if lower else "U")
+    w, v = _eigh_both(np.tril(_work(a)) if lower else np.triu(_work(a)), lower)
     w, v = _back(w, single), _back(v, single)
     if eigvals_only:
         return w
@@ -200,7 +452,7 @@ def eigvalsh(a, b=None, *, lower=True, overwrite_a=False, overwrite_b=False, typ
              subset_by_index=None, subset_by_value=None, driver=None):
     """The eigenvalues (ascending, real) of the symmetric or Hermitian matrix a."""
     a = _eigh_checks(a, b, check_finite, type, subset_by_index, subset_by_value, driver)
-    return _back(np.linalg.eigvalsh(_work(a), UPLO="L" if lower else "U"), _single(a))
+    return _back(_eigh_both(np.tril(_work(a)) if lower else np.triu(_work(a)), lower)[0], _single(a))
 
 
 # ---------------------------------------------------------------- inverse, solve, determinant
@@ -268,20 +520,32 @@ def solve(a, b, lower=False, overwrite_a=False, overwrite_b=False, check_finite=
     a1 = a1.reshape((1,) * (2 - a1.ndim) + a1.shape) if a1.ndim < 2 else a1
     if a1.shape[-1] != a1.shape[-2]:
         raise ValueError("Expected square matrix, got a1.shape=%s" % (a1.shape,))
+    if b1.ndim == 0:
+        b1 = b1.reshape(1)
     b2 = b1.reshape(-1, 1) if b1.ndim < 2 else b1
-    if b2.shape[-2] != a1.shape[-1]:
+    # (a single number a divides a b of any length)
+    if b2.shape[-2] != a1.shape[-1] and a1.size != 1:
         raise ValueError("incompatible shapes: a1.shape=%s and b1.shape=%s" % (a1.shape, b2.shape))
+    single = _single_pair(a1, b1)
+    if transposed and "c" in (a1.dtype.kind, b1.dtype.kind):
+        raise _unsupported("transposed=True for a complex matrix or right-hand side (nor in SciPy)")
+    if a1.shape[-1] == 0 or b1.size == 0 or a1.size == 1:
+        # (nothing to solve, or a division: whatever the structure, but its name is checked)
+        if assume_a is not None and assume_a not in _STRUCTURES:
+            raise ValueError("%s is not a recognized matrix structure" % (assume_a,))
+        if a1.size == 1 and b1.size:
+            if a1.item() == 0:
+                raise LinAlgError("A singular matrix detected.")
+            x = _work(b2) / _work(a1)
+        else:
+            x = np.zeros(np.broadcast_shapes(a1.shape[:-2], b2.shape[:-2]) + b2.shape[-2:],
+                         dtype=np.result_type(_work(a1), _work(b1)))
+        return _back(x[..., 0] if b1.ndim == 1 else x, single)
     m = _structured(a1, assume_a, lower)
     if transposed:
-        if m.dtype.kind == "c":
-            raise _unsupported("transposed=True for a complex matrix")
         m = np.swapaxes(m, -1, -2)
-    single = _single_pair(a1, b1)
-    if a1.shape[-1] == 0:
-        dt = np.result_type(_work(a1), _work(b1))
-        return np.zeros(b1.shape, dtype=dt)
     try:
-        x = np.linalg.solve(_work(m), _work(b1) if b1.ndim else _work(b2))
+        x = np.linalg.solve(_work(m), _work(b1))
     except LinAlgError:
         raise _singular() from None
     return _back(x, single)
@@ -320,12 +584,13 @@ def det(a, overwrite_a=False, check_finite=True):
 
 # ---------------------------------------------------------------- norm
 
-def _finite_norm(a, r):
-    """a vector's 2-norm, without the overflow or underflow of squaring: r if
-    it is finite and not lost to underflow, else math.hypot's"""
-    if r == r and r != _math.inf and (r != 0 or not a.any()):
-        return float(r)
-    return _math.hypot(*(abs(complex(v)) if a.dtype.kind == "c" else float(v) for v in a.tolist()))
+def _norm2(a):
+    """the 2-norm of a's entries, as BLAS's nrm2 gives it: no overflow or
+    underflow from the squares, and a float32 a's summed in double"""
+    single = a.dtype in (np.float32, np.complex64)
+    a1, k = _in_range(_work(a).reshape(1, -1))
+    r = float(_times_power2(np.linalg.norm(a1.ravel()), None if k is None else int(k[0])))
+    return float(np.float32(r)) if single else r
 
 
 def norm(a, ord=None, axis=None, keepdims=False, check_finite=True):
@@ -335,9 +600,14 @@ def norm(a, ord=None, axis=None, keepdims=False, check_finite=True):
     if a.size and a.dtype.char in "fdFD" and axis is None and not keepdims:
         # (SciPy's LAPACK and BLAS paths, which give a Python float: a vector's 2-norm, a matrix's 1- and Inf-norms)
         if a.ndim == 1 and ord in (None, 2):
-            return _finite_norm(a, np.linalg.norm(a))
+            return _norm2(a)
         if a.ndim == 2 and ord in (1, np.inf):
             return float(np.linalg.norm(a, ord))
+        if a.ndim == 2 and ord in (None, "fro"):
+            # (SciPy's squares overflow or underflow here: inf, 0 or a few right digits)
+            top, e = float(np.abs(a).max()), 50 if a.dtype.char in "fF" else 460
+            if 0 < top < _math.inf and not 2.0 ** -e < top < 2.0 ** e:
+                return np.float64(_norm2(a)).astype(a.real.dtype)
     return np.linalg.norm(a, ord=ord, axis=axis, keepdims=keepdims)
 
 
@@ -574,7 +844,7 @@ def _tri_solve(T, x, lower):
     return y
 
 
-def qr(a, overwrite_a=False, lwork=None, mode="full", pivoting=False, check_finite=True):
+def qr(a, overwrite_a=False, lwork=_NO_VALUE, mode="full", pivoting=False, check_finite=True):
     """The QR factorization a = q @ r, as (q, r): q orthogonal (unitary) and
     m x m, r upper triangular m x n (mode="full"); q m x k and r k x n, k =
     min(m, n) (mode="economic"); (r,) alone, m x n (mode="r")."""
@@ -587,6 +857,11 @@ def qr(a, overwrite_a=False, lwork=None, mode="full", pivoting=False, check_fini
     a = _validated(a, check_finite)
     if a.ndim < 2:
         raise ValueError("Expected at least a 2-D array")
+    if lwork is not _NO_VALUE:
+        if lwork is not None and lwork != -1 and lwork <= a.shape[-2]:
+            raise ValueError("lwork should be None, -1 or > M, got %s" % (lwork,))
+        _warnings.warn("scipy.linalg: the `lwork` keyword is deprecated and no longer in use as of SciPy 1.18.0 and will be "
+                       "removed in SciPy 1.20.0", DeprecationWarning, stacklevel=2)
     single = _single(a)
     q, r = np.linalg.qr(_work(a), mode="reduced" if mode == "economic" else "complete")
     if mode == "r":
@@ -596,8 +871,7 @@ def qr(a, overwrite_a=False, lwork=None, mode="full", pivoting=False, check_fini
 
 # ---------------------------------------------------------------- expm
 
-# (Pade approximants' coefficients b_0..b_m of degree m, and the largest 1-norm each is used for: Higham 2005,
-# Table 2.3 and Algorithm 2.3)
+# (Pade approximants' coefficients b_0..b_m of degree m: Higham 2005)
 _PADE = {
     3: (120., 60., 12., 1.),
     5: (30240., 15120., 3360., 420., 30., 1.),
@@ -606,70 +880,565 @@ _PADE = {
     13: (64764752532480000., 32382376266240000., 7771770303897600., 1187353796428800., 129060195264000.,
          10559470521600., 670442572800., 33522128640., 1323241920., 40840800., 960960., 16380., 182., 1.),
 }
-_THETA = ((3, 1.495585217958292e-2), (5, 2.539398330063230e-1), (7, 9.504178996162932e-1),
-          (9, 2.097847961257068e0))
-_THETA13 = 5.371920351148152e0
+# (the largest scale each degree is used for, and the leading coefficient of its backward error over the unit roundoff:
+# Al-Mohy and Higham 2009, Table 3.1 and equation (5.1))
+_THETA = {3: 1.495585217958292e-2, 5: 2.539398330063230e-1, 7: 9.504178996162932e-1, 9: 2.097847961257068e0, 13: 4.25}
+_LOG2_C = {m: _math.log2(_math.factorial(m) ** 2 / (_math.factorial(2 * m) * _math.factorial(2 * m + 1))) + 53.0
+           for m in _THETA}
 
 
-def _expm_one(A):
+def _norm1(A):
+    sums = np.abs(A).sum(axis=0).tolist()
+    return max(sums) if sum(sums) == sum(sums) else _math.nan
+
+
+class _PowerNorms:
+    """log2 of the 1-norms of |A|'s powers"""
+
+    def __init__(self, A):
+        self.absT = np.abs(A).T
+        top = max(self.absT.sum(axis=1).tolist())
+        self.scaled = None
+        if 2.0 ** -1000 < top < _math.inf:
+            # (|A| over a power of 2, of norm at most 1: its powers don't overflow)
+            self.log2 = _math.ceil(_math.log2(top))
+            self.scaled = self.absT * 2.0 ** -self.log2
+            self.first = _math.log2(top)
+        else:
+            self.first = self.stepwise(1)
+
+    def __call__(self, p):
+        if self.scaled is not None:
+            if len(self.absT) <= 16:
+                v = np.linalg.matrix_power(self.scaled, p).sum(axis=1)
+            else:
+                v = np.ones(len(self.absT))
+                for _ in range(p):
+                    v = self.scaled @ v
+            top = max(v.tolist())
+            if top > 2.0 ** -900:
+                return _math.log2(top) + p * self.log2
+        return self.stepwise(p)
+
+    def stepwise(self, p):
+        """by products with a vector, brought back in range after each"""
+        # (from 1 / 2**k, so that no column's sum overflows)
+        k = self.absT.shape[0].bit_length()
+        v, log2 = np.full(self.absT.shape[0], 2.0 ** -k), k
+        for _ in range(p):
+            v = self.absT @ v
+            top = float(v.max())
+            if top == 0:
+                return -_math.inf
+            e = max(_math.frexp(top)[1], -1000)
+            v = v * 2.0 ** -e
+            log2 += e
+        return log2 + _math.log2(float(v.max()))
+
+
+def _extra(norms, log2_first, m, s=0):
+    """how many more halvings degree m needs of A / 2**s for its backward error
+    to be within the unit roundoff (0: none): the rounding errors of |A|'s
+    powers count too"""
+    if log2_first - s + _LOG2_C[m] / (2 * m) <= 0:
+        # (the norm of a power is at most the norm's power)
+        return 0
+    alpha = norms(2 * m + 1) - log2_first - 2 * m * s + _LOG2_C[m]
+    return max(0, _math.ceil(alpha / (2 * m))) if alpha > -_math.inf else 0
+
+
+def _pade(A, m, P):
+    """the degree m Pade approximant of exp(A), P = [I, A^2, A^4, ...]"""
+    # (over a power of 2, exactly, so that the products stay in range as long as A does)
+    b = [x / 2.0 ** _math.frexp(_PADE[m][0])[1] for x in _PADE[m]]
+    if m == 13:
+        I, A2, A4, A6 = P[:4]
+        U = A @ (A6 @ (b[13] * A6 + b[11] * A4 + b[9] * A2) + b[7] * A6 + b[5] * A4 + b[3] * A2 + b[1] * I)
+        V = A6 @ (b[12] * A6 + b[10] * A4 + b[8] * A2) + b[6] * A6 + b[4] * A4 + b[2] * A2 + b[0] * I
+    else:
+        k = (m + 1) // 2
+        U = A @ sum(b[2 * i + 1] * P[i] for i in range(k))
+        V = sum(b[2 * i] * P[i] for i in range(k))
+    return np.linalg.solve(V - U, V + U)
+
+
+def _exp(x):
+    return _math.exp(x) if x < 709 else float(np.exp(x))
+
+
+_LN2_HI, _LN2_LO = 0.6931471803691238, 1.9082149292705877e-10
+
+
+def _exp2(x):
+    """exp(x) as (m, e), m 2**e with m about 1: e a float, so that x may be any"""
+    if not -1e5 < x < 1e5:
+        return 1.0, x / _math.log(2)
+    k = round(x / _math.log(2))
+    return _math.exp((x - k * _LN2_HI) - k * _LN2_LO), float(k)
+
+
+def _exp_above2(x, y, c):
+    """the entry above the diagonal of exp([[x, c], [0, y]]) as (m, e), m 2**e:
+    c (exp(y) - exp(x)) / (y - x), c exp(x) for y = x, without the
+    cancellation when they are close"""
+    if c == 0:
+        return 0.0, 0.0
+    top, half = max(x, y), abs(y / 2 - x / 2)
+    m, e = _exp2(top)
+    mc, ec = _math.frexp(c)
+    f, ef = 1.0, 0
+    if half:
+        f, ef = _math.frexp(-_math.expm1(-2 * half) if half < 400 else 1.0)
+        mh, eh = _math.frexp(half)
+        f, ef = f / mh, ef - eh - 1
+    return m * mc * f, e + ec + ef
+
+
+def _exp_above(x, y, c):
+    """_exp_above2's number"""
+    return _number(*_exp_above2(x, y, c))
+
+
+def _number(m, e):
+    """m 2**e, m not large or small, in float64"""
+    if m == 0:
+        return 0.0
+    if e != e or e > 1000:
+        return m * _math.inf if e > 1100 else m * 2.0 ** 500 * 2.0 ** (e - 500)
+    return _math.ldexp(m, int(max(e, -2000)))
+
+
+def _expm_2x2(a, b, c, d):
+    """exp([[a, b], [c, d]]) for b and c nonzero, from its eigenvalues m + q
+    and m - q: every entry a sum of positive terms when b c > 0"""
+    from fractions import Fraction as F
+    m, h = a / 2 + d / 2, a / 2 - d / 2
+    g = _math.sqrt(abs(b)) * _math.sqrt(abs(c))
+    if (b > 0) != (c > 0):
+        # (h^2 - |b c|, exactly when the two nearly cancel)
+        # (x 4**k)
+        k = max(0, _math.frexp(max(abs(h), g))[1] - 400)
+        if abs(abs(h) - g) <= 0.1 * g:
+            x = float((((F(a) - F(d)) / 2) ** 2 + F(b) * F(c)) / 4 ** k)
+        else:
+            x = _math.ldexp(abs(h) - g, -k) * _math.ldexp(abs(h) + g, -k)
+        if x < 1 and (k or x < -2.0 ** 90):
+            # (an angle so large that its rounding error is a turn)
+            return None
+        if x < 1:
+            w = _math.sqrt(-x) if x <= -1 else 0.0
+            if w:
+                co, si = _math.cos(w), _math.sin(w) / w
+            else:
+                # (cosh q and sinh(q) / q, q^2 = x: the terms down to a rounding error)
+                co, si, t = 0.0, 0.0, 1.0
+                for i in range(10):
+                    co, si, t = co + t, si + t / (2 * i + 1), t * x / ((2 * i + 1) * (2 * i + 2))
+            if abs(h) > 1e300:
+                return None
+            e, k = _exp2(m)
+            (fb, eb), (fc, ec) = _math.frexp(b), _math.frexp(c)
+            return [[_number(e * (co + h * si), k), _number(e * si * fb, k + eb)],
+                    [_number(e * si * fc, k + ec), _number(e * (co - h * si), k)]]
+        q, sign = _math.ldexp(_math.sqrt(x), k), -1
+    else:
+        q, sign = _math.hypot(h, g), 1
+        if q == _math.inf:
+            return None
+    # (minus = sign (g / q) (g / (q + |h|)) / 2 = small 2**es, below float64's range too)
+    (mg, eg), (mq, eq), (mt, et) = _math.frexp(g), _math.frexp(q), _math.frexp(q / 2 + abs(h) / 2)
+    small, es = sign * mg * mg / (mq * mt), 2 * eg - eq - et - 2
+    minus = _math.ldexp(small, es)
+    # (the eigenvalue near 0 from the determinant)
+    lo, hi = m - q, m + q
+    if not (abs(lo) < _math.inf and abs(hi) < _math.inf):
+        return None
+    if min(abs(lo), abs(hi)) < 0.1 * abs(m):
+        det = F(a) * F(d) - F(b) * F(c)
+        if m < 0:
+            hi = float(det / F(lo))
+        else:
+            lo = float(det / F(hi))
+    (e1, k1), (e2, k2) = _exp2(hi), _exp2(lo)
+    big = 1.0 - minus
+
+    def term(x, y):
+        # (weights of exp(hi) and exp(lo): 1 - minus and minus)
+        return _number(e1 * (big if x else small), k1 + (0 if x else es)) + _number(e2 * (big if y else small), k2 + (0 if y else es))
+
+    def above(c):
+        f = -_math.expm1(-2 * q) if q < 400 else 1.0
+        (f, ef), (c, ec), (h, eh) = _math.frexp(f), _math.frexp(c), _math.frexp(q)
+        return _number(e1 * c * f / h, k1 + ec + ef - eh - 1)
+
+    up = h >= 0
+    return [[term(up, not up), above(b)], [above(c), term(not up, up)]]
+
+
+def _exact_bands(R, d, e, k):
+    """R's diagonal and first superdiagonal, for the upper triangular T / 2**k
+    with diagonal d and superdiagonal e (of T), from the exponentials
+    themselves"""
+    scale = 2.0 ** -k
+    d = [x * scale for x in d]
+    for i, x in enumerate(d):
+        R[i, i] = _exp(x)
+    for i, x in enumerate(e):
+        R[i, i + 1] = _exp_above(d[i], d[i + 1], x * scale)
+
+
+class _Wide:
+    """matrices m 2**e, the exponents e floats beside the entries m (0, or
+    2**-60 to 2**60 in size): products whose entries are out of float64's range"""
+
+    def __init__(self, m, e):
+        size = np.abs(m)
+        far = (size > 2.0 ** 60) | (size < 2.0 ** -60) & (size > 0)
+        k = 0.0
+        if far.any():
+            k = np.zeros(m.shape)
+            k[far] = np.ceil(np.log2(size[far]))
+            m = _times_power2(m, -k)
+        self.m = m
+        # (a zero: below every other entry; 2**(1e300): as good as infinite)
+        self.e = np.where(size > 0, np.clip(e + k, -1e300, 1e300), -_math.inf)
+
+    def _levels(self):
+        return np.floor(np.where(self.e > -_math.inf, self.e, 0.0) / 512)
+
+    def _sorted(self, low):
+        """{p: the entries with exponents from 512 p to 512 p + 511, over 2**(512 p + 256)}"""
+        return {p: np.where((low == p) & (self.m != 0), self.m * np.exp2(np.clip(self.e - 512 * p - 256, -256.0, 256.0)), 0.0)
+                for p in set(low.ravel().tolist())}
+
+    def __add__(self, other):
+        top = np.maximum(self.e, other.e)
+        top = np.where(top > -_math.inf, top, 0.0)
+        return _Wide(sum(x.m * np.exp2(np.clip(x.e - top, -1000.0, 0.0)) for x in (self, other)), top)
+
+    def __matmul__(self, other):
+        n = self.m.shape[0]
+        if n > 8:
+            a, b = self._levels(), other._levels()
+            if len(set(a.ravel().tolist())) * len(set(b.ravel().tolist())) <= n:
+                a, b = self._sorted(a), other._sorted(b)
+                # (float64 products of the parts, whose entries are in range)
+                sums = {}
+                for p, x in a.items():
+                    for q, y in b.items():
+                        sums[p + q] = sums[p + q] + x @ y if p + q in sums else x @ y
+                total = None
+                for t in sorted(sums):
+                    x = _Wide(sums[t], 512 * t + 512)
+                    total = x if total is None else total + x
+                return total
+        # (some rows at a time, each entry's terms at the largest one's scale)
+        m, e, rows = [], [], max(1, 2 ** 17 // n ** 2)
+        for i in range(0, n, rows):
+            te = self.e[i:i + rows, :, None] + other.e[None]
+            top = te.max(axis=1)
+            top = np.where(top > -_math.inf, top, 0.0)
+            e.append(top)
+            near = te >= top[:, None] - 120
+            if 4 * near.sum() < near.size:
+                # (few terms that count)
+                r, k, j = np.nonzero(near)
+                terms = self.m[i + r, k] * other.m[k, j] * np.exp2(te[near] - top[r, j])
+                m.append(np.bincount(r * n + j, terms, minlength=top.size).reshape(top.shape))
+            else:
+                te = np.exp2(np.maximum(te - top[:, None], -1000.0))
+                m.append((self.m[i:i + rows, :, None] * other.m[None] * te).sum(axis=1))
+        return _Wide(np.concatenate(m), np.concatenate(e))
+
+    def set(self, i, j, m, e):
+        m, k = _math.frexp(m)
+        self.m[i, j], self.e[i, j] = m, max(-1e300, min(1e300, e + k)) if m else -_math.inf
+
+    def array(self, d):
+        """the entries m 2**(e + d[i] - d[j]) in float64"""
+        d = np.array(d, dtype=float)
+        e = np.clip(self.e + (d[:, None] - d[None, :]), -2000.0, 2000.0)
+        return _times_power2(self.m, e.astype(int))
+
+
+def _parts(A):
+    """the sets of indices that no nonzero entry of A connects"""
+    reach = _reach((A != 0) | (A != 0).T)
+    first = reach.argmax(axis=1).tolist()
+    return [[i for i, g in enumerate(first) if g == f] for f in sorted(set(first))]
+
+
+def _by_parts(A, parts):
+    """exp(A), its unconnected parts each by itself"""
+    R = np.zeros_like(A)
+    for idx in parts:
+        B = A[np.ix_(idx, idx)]
+        R[np.ix_(idx, idx)] = _expm_one(B, bool(np.tril(B, -1).any()), bool(np.triu(B, 1).any()), True)
+    return R
+
+
+def _expm_wide(A, below):
+    """exp(A) for a finite A with entries, or with exponentials, near the ends
+    of float64's range or beyond: a Taylor polynomial of B / 2**s and s
+    squarings with exponents of their own, B the matrix A 2**(d[j] - d[i])
+    whose entries d evens out (its irreducible blocks each balanced, then those
+    of the later ones scaled until the entries between blocks are at most 1)"""
     n = A.shape[0]
-    if n == 1:
-        return np.exp(A)
-    if not np.isfinite(A).all():
-        if not (A - np.diag(np.diag(A))).any():
-            return np.diag(np.exp(np.diag(A)))
-        return np.full(A.shape, np.nan, dtype=A.dtype)
-    off = A - np.diag(np.diag(A))
-    if not off.any():
+    parts = _parts(A)
+    if len(parts) > 1:
+        return _by_parts(A, parts)
+    blocks = _blocks(A)
+    d = [0] * n
+    for idx in blocks:
+        for i, x in zip(idx, _balancing(A[np.ix_(idx, idx)])):
+            d[i] = x
+    with np.errstate(divide="ignore"):
+        big = np.log2(np.abs(A))
+    done = list(blocks[0])
+    for idx in blocks[1:]:
+        dd = np.array(d, dtype=float)
+        top = float((big[np.ix_(done, idx)] + dd[idx][None, :] - dd[done][:, None]).max())
+        if top > 0:
+            for i in idx:
+                d[i] -= _math.ceil(top)
+        done += idx
+    e = np.array(d, dtype=float)
+    B = _Wide(A, e[None, :] - e[:, None])
+    # (the norm: n times the largest entry; and at least 4 parts of A for each
+    # index, so that few of the factors of an entry's leading term, one for
+    # each step from index to index, fall in one part)
+    with np.errstate(divide="ignore"):
+        size = _math.ceil(float((B.e + np.log2(np.abs(B.m))).max()))
+    s = max(0, size + n.bit_length() + 1, n.bit_length() + 2 if n > 2 else 0)
+    X = _Wide(B.m, B.e - s)
+    R = _Wide(np.eye(n), np.zeros((n, n)))
+    for k in range(18, 0, -1):
+        P = X @ R
+        R = _add_one(P, k)
+    bands = not below
+    if bands:
+        diag, sup = np.diag(A).tolist(), [(float(B.m[i, i + 1]), float(B.e[i, i + 1])) for i in range(n - 1)]
+        _wide_bands(R, diag, sup, s)
+    sums = _equal_sums(A)
+    signs, steady = None, np.ones((n, n), dtype=bool)
+    for i in range(s - 1, -1, -1):
+        R = R @ R
+        if i < 8:
+            last, signs = signs, np.sign(R.m)
+            steady &= last is None or signs == last
+        if bands:
+            _wide_bands(R, diag, sup, i)
+        elif sums is not None:
+            R = _keep_wide_sums(R, sums, i, d)
+    if bands or sums is not None or size <= 45:
+        return R.array(d)
+    # (each squaring doubles the rounding errors so far: exponents within
+    # about noise.  What they leave certain is what overflows or underflows
+    # all the same, and the blocks that are small by themselves)
+    noise = n * 2.0 ** min(size - 50, 1000)
+    top = float(R.e.max())
+    e = R.e + (e[:, None] - e[None, :])
+    sure = (R.m == 0) | (e + (top - R.e) + noise < -1100) | steady & (e - noise > 1100) & (R.e >= top - 40)
+    out = np.where(sure, R.array(d), np.nan)
+    if len(blocks) > 1:
+        for idx in blocks:
+            b = A[np.ix_(idx, idx)]
+            out[np.ix_(idx, idx)] = _expm_one(b, bool(np.tril(b, -1).any()), bool(np.triu(b, 1).any()), True)
+    return out
+
+
+def _add_one(P, k):
+    """I + P / k"""
+    m, e = P.m / k, P.e.copy()
+    for i in range(P.m.shape[0]):
+        # (within float64's range: |P / k| < 1)
+        m[i, i], e[i, i] = 1.0 + (m[i, i] * 2.0 ** max(-1074.0, float(e[i, i])) if m[i, i] else 0.0), 0.0
+    return _Wide(m, e)
+
+
+def _wide_bands(R, diag, sup, k):
+    """_exact_bands for a _Wide R, sup's (m, e) the superdiagonal m 2**e"""
+    scale = 2.0 ** -k
+    d = [x * scale for x in diag]
+    for i, x in enumerate(d):
+        R.set(i, i, *_exp2(x))
+    for i, (m, e) in enumerate(sup):
+        if m:
+            x, y = _exp_above2(d[i], d[i + 1], m)
+            R.set(i, i + 1, x, y + e - k)
+
+
+def _equal_sums(A):
+    """(c, axis): the sum that all of A's rows (axis 1) or columns (axis 0)
+    have, exactly, as a Markov process's generator has 0; None if they differ,
+    or if an entry off the diagonal is negative: the exponential's entries are
+    then of both signs, and their sum tells nothing about each"""
+    if ((A < 0) & ~np.eye(A.shape[0], dtype=bool)).any():
+        return None
+    for axis, rows in ((1, A.tolist()), (0, A.T.tolist())):
+        try:
+            if len(rows) > 1 and _math.fsum(rows[0]) != _math.fsum(rows[1]):
+                continue
+            c = {_math.fsum(row) for row in rows}
+            if len(c) == 1 and all(_math.fsum(row + [-x for x in c]) == 0 for row in rows):
+                return c.pop(), axis
+        except OverflowError:
+            pass
+    return None
+
+
+def _keep_sums(R, sums, k):
+    """R, near exp(A / 2**k), with its rows' (columns') sums made the
+    exp(c / 2**k) that they are: the one rounding error that each squaring
+    would double"""
+    if sums is None:
+        return R
+    c, axis = sums
+    want, have = _exp(c * 2.0 ** -k), R.sum(axis=axis, keepdims=True)
+    return R * (want / have) if 2.0 ** -500 < want < 2.0 ** 500 and (np.abs(have / want - 1) < 0.25).all() else R
+
+
+def _keep_wide_sums(R, sums, k, d):
+    """_keep_sums for a _Wide R of the matrix scaled by d"""
+    plain = R.array(d)
+    kept = _keep_sums(plain, sums, k) if np.isfinite(plain).all() else plain
+    return R if kept is plain else _Wide(R.m * np.where(plain != 0, kept / np.where(plain != 0, plain, 1.0), 1.0), R.e)
+
+
+def _expm_one(A, below, above, finite):
+    """exp(A), told whether A has nonzero entries below and above its diagonal,
+    and only finite ones"""
+    if not below and not above:
         return np.diag(np.exp(np.diag(A))).astype(A.dtype)
-    I = np.eye(n, dtype=A.dtype)
-    nrm = float(np.abs(A).sum(axis=0).max())
-    for m, theta in _THETA:
-        if nrm <= theta:
-            b = _PADE[m]
-            P = [I, A @ A]
-            while len(P) < (m + 1) // 2:
-                P.append(P[-1] @ P[1])
-            U = A @ sum(b[2 * k + 1] * P[k] for k in range(len(P)))
-            V = sum(b[2 * k] * P[k] for k in range(len(P)))
-            return np.linalg.solve(V - U, V + U)
-    s = max(0, int(_math.ceil(_math.log2(nrm / _THETA13))))
-    A = A / 2.0 ** s
-    b = _PADE[13]
+    if not finite:
+        return np.full(A.shape, np.nan, dtype=A.dtype)
+    if not above and A.dtype.kind != "c":
+        return _expm_one(A.T, above, below, finite).T
+    if A.dtype.kind == "c":
+        raise _unsupported("expm of a complex matrix that isn't diagonal")
+    triangular = not below
+    if A.shape[0] == 2 and not triangular:
+        R = _expm_2x2(*A.ravel().tolist())
+        if R is not None:
+            return np.array(R)
+    with np.errstate(over="ignore", invalid="ignore", under="ignore"):
+        x = np.abs(A)
+        off = x * (1 - np.eye(A.shape[0]))
+        if (off > 2.0 ** 200).any():
+            return _expm_wide(A, below)
+        if not triangular:
+            rows, columns = off.max(axis=1), off.max(axis=0)
+            if ((np.minimum(rows, columns) > 0) & ((rows > 1024 * columns) | (columns > 1024 * rows))).any() and _equal_sums(A) is None:
+                # (rows and columns of very different sizes: balanced first)
+                d = _balancing(A)
+                R = _expm_one(_balanced(A, d), below, above, finite)
+                if ((np.abs(R) < 2.0 ** -900) & _reach(A)).any():
+                    # (entries that go out of range on the way)
+                    return _expm_wide(A, below)
+                return _balanced(R, [-x for x in d])
+        m, s, P = _degree(A)
+        if s > 4 and not triangular and ((A == 0) & (A.T == 0)).any():
+            parts = _parts(A)
+            if len(parts) > 1:
+                return _by_parts(A, parts)
+        if s:
+            A0, A = A, A * 2.0 ** -s
+            P = [P[0]] + [X * 2.0 ** (-2 * k * s) for k, X in enumerate(P[1:], 1)]
+            if not all(np.isfinite(X).all() for X in P):
+                # (A's own powers overflow: A / 2**s's)
+                A2 = A @ A
+                P = [P[0], A2, A2 @ A2, A2 @ A2 @ A2]
+        R = _pade(A, m, P)
+        whole = A0 if s else A
+        if s > 45 and not triangular and _equal_sums(whole) is None:
+            # (the squarings' rounding errors: as large as the result)
+            return _expm_wide(whole, below)
+        sums = _equal_sums(whole) if s > 4 and not triangular else None
+        n = A.shape[0]
+        tiny = np.abs(np.triu(R) if triangular else R) < 2.0 ** -900
+        if tiny.sum() > (n * (n - 1) // 2 if triangular else 0) and (tiny & _reach(whole)).any():
+            # (entries that the squarings may bring back in range)
+            return _expm_wide(whole, below)
+        R = _keep_sums(R, sums, s)
+        if triangular:
+            T = A0 if s else A
+            d, e = np.diag(T).tolist(), np.diag(T, 1).tolist()
+            large = max(d)
+            R = np.triu(R)
+            _exact_bands(R, d, e, s)
+        for i in range(s - 1, -1, -1):
+            R = _keep_sums(R @ R, sums, i)
+            if triangular:
+                # (inf * 0 below the diagonal)
+                R = R if large * 2.0 ** -i < 709 else np.triu(R)
+                _exact_bands(R, d, e, i)
+        if not np.isfinite(R).all():
+            return _expm_wide(whole, below)
+    return R
+
+
+def _degree(A):
+    """(m, s, P): the Pade degree and the number of halvings for A, and A's
+    even powers.  From the norms of the powers, which tell how large A really
+    is: a large entry above the diagonal of a triangular matrix is no reason
+    to halve it (Al-Mohy and Higham 2009, Algorithm 5.1)."""
+    I = np.eye(A.shape[0], dtype=A.dtype)
+    norms = _PowerNorms(A)
+    first = norms.first
     A2 = A @ A
     A4 = A2 @ A2
     A6 = A4 @ A2
-    U = A @ (A6 @ (b[13] * A6 + b[11] * A4 + b[9] * A2) + b[7] * A6 + b[5] * A4 + b[3] * A2 + b[1] * I)
-    V = A6 @ (b[12] * A6 + b[10] * A4 + b[8] * A2) + b[6] * A6 + b[4] * A4 + b[2] * A2 + b[0] * I
-    R = np.linalg.solve(V - U, V + U)
-    for _ in range(s):
-        R = R @ R
-    return R
+    P = [I, A2, A4, A6]
+    d4, d6 = _norm1(A4) ** 0.25, _norm1(A6) ** (1 / 6)
+    eta = max(d4, d6)
+    for m in (3, 5):
+        if eta < _THETA[m] and not _extra(norms, first, m):
+            return m, 0, P
+    A8 = A4 @ A4
+    d8 = _norm1(A8) ** 0.125
+    eta = max(d6, d8)
+    for m in (7, 9):
+        if eta < _THETA[m] and not _extra(norms, first, m):
+            return m, 0, P + [A8]
+    d10 = _norm1(A4 @ A6) ** 0.1
+    eta = min(eta, max(d8, d10))
+    if not eta < _math.inf:
+        # (a power overflows: by the 1-norm)
+        s = first - _math.log2(_THETA[13])
+    else:
+        s = _math.log2(eta / _THETA[13]) if eta else 0
+    s = max(0, _math.ceil(s))
+    return 13, s + _extra(norms, first, 13, s), P
 
 
 def expm(A):
     """The matrix exponential of the square matrix A (of each, for a stack):
-    scaling and squaring with a Pade approximant."""
+    scaling and squaring with a Pade approximant, the scaling from the norms
+    of A's powers.  A triangular A's first two diagonals are its
+    exponentials' own to rounding."""
     a = np.asarray(A)
     if a.dtype == object:
         a = a.astype(np.float64)
+    if a.size == 1 and a.ndim < 2 and a.dtype.kind in "biufc":
+        # (SciPy's exponential of the Python number)
+        return np.array([[np.exp(a.item() if a.dtype.kind != "b" else float(a.item()))]])
     if a.dtype.kind not in "biufc":
         raise TypeError("ufunc 'exp' not supported for the input types, and the inputs could not be safely coerced "
                         "to any supported types according to the casting rule ''safe''")
     if a.ndim < 2:
-        if a.size == 1:
-            a = a.reshape(1, 1)
-        else:
-            raise LinAlgError("The input array must be at least two-dimensional")
+        raise LinAlgError("The input array must be at least two-dimensional")
     if a.shape[-1] != a.shape[-2]:
         raise LinAlgError("Last 2 dimensions of the array must be square")
-    single = a.dtype in (np.float32, np.float16, np.complex64)
-    w = _work(a)
     n = a.shape[-1]
+    # (a 1 x 1 matrix: numpy.exp's type, float32 for 16 bit integers)
+    single = a.dtype in (np.float32, np.float16, np.complex64) or n == 1 and a.dtype in (np.int16, np.uint16) and a.size > 0
+    w = _work(a)
     if n == 0:
         return _back(w, single)
     stack = w.reshape((-1, n, n))
-    out = np.array([_expm_one(stack[i]) for i in range(stack.shape[0])]).reshape(a.shape)
+    parts = zip(stack, (np.tril(stack, -1) != 0).any(axis=(1, 2)).tolist(), (np.triu(stack, 1) != 0).any(axis=(1, 2)).tolist(),
+                np.isfinite(stack).all(axis=(1, 2)).tolist())
+    out = np.array([_expm_one(*p) for p in parts], dtype=w.dtype).reshape(a.shape)
     return _back(out, single)
 
 

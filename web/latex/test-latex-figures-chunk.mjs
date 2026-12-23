@@ -27,7 +27,7 @@ try {
   // ---- the bundles, as web/build.ts makes them (the test build's defines)
   const define = { __SB_LATEX__: "true", __SB_LATEX_TEST__: "true", __SB_LATEX_HOSTS__: JSON.stringify(["127.0.0.1", "localhost"]) };
   const built = join(tmp, "built");
-  for (const [entry, name] of [["worker.ts", "sagebrush-latex-worker.js"], ["engine/beamer.mjs", "sagebrush-latex-beamer.js"], ["engine/pythontex.mjs", "sagebrush-latex-pythontex.js"], ["engine/exam.mjs", "sagebrush-latex-exam.js"], ["engine/figures.mjs", "sagebrush-latex-figures.js"], ["engine/algorithms.mjs", "sagebrush-latex-algorithms.js"], ["engine/tables.mjs", "sagebrush-latex-tables.js"], ["bib.ts", "sagebrush-latex-bib.js"]]) {
+  for (const [entry, name] of [["worker.ts", "sagebrush-latex-worker.js"], ["engine/beamer.mjs", "sagebrush-latex-beamer.js"], ["engine/pythontex.mjs", "sagebrush-latex-pythontex.js"], ["engine/exam.mjs", "sagebrush-latex-exam.js"], ["engine/refnames.mjs", "sagebrush-latex-refnames.js"], ["engine/sageshow.mjs", "sagebrush-latex-sageshow.js"], ["engine/figures.mjs", "sagebrush-latex-figures.js"], ["engine/algorithms.mjs", "sagebrush-latex-algorithms.js"], ["engine/tables.mjs", "sagebrush-latex-tables.js"], ["bib.ts", "sagebrush-latex-bib.js"]]) {
     const r = await Bun.build({ entrypoints: [join(here, entry)], outdir: built, naming: name, target: "browser", format: "esm", minify: true, define, plugins: algorithmPlugins(entry) });
     if (!r.success) throw new Error("bundling " + entry + ": " + r.logs.join("; "));
   }
@@ -43,7 +43,7 @@ try {
   const log = [], loads = (f) => log.filter((x) => x === f || x === "render").join(" ");
   async function ask(msg, { fail = [] } = {}) {
     const dir = join(tmp, "case" + ++n); mkdirSync(dir);
-    for (const f of ["sagebrush-latex-worker.js", "sagebrush-latex-beamer.js", "sagebrush-latex-pythontex.js", "sagebrush-latex-figures.js", "sagebrush-latex-algorithms.js", "sagebrush-latex-exam.js", "sagebrush-latex-tables.js", "sagebrush-latex-bib.js", "sagebrush-math.js"]) {
+    for (const f of ["sagebrush-latex-worker.js", "sagebrush-latex-beamer.js", "sagebrush-latex-pythontex.js", "sagebrush-latex-refnames.js", "sagebrush-latex-sageshow.js", "sagebrush-latex-figures.js", "sagebrush-latex-algorithms.js", "sagebrush-latex-exam.js", "sagebrush-latex-tables.js", "sagebrush-latex-bib.js", "sagebrush-math.js"]) {
       if (fail.includes(f)) writeFileSync(join(dir, f), FAILS); else copyFileSync(join(built, f), join(dir, f));
       // (each import noted, a failing one's too, and below the first render: the worker reads `cold` just before it)
       writeFileSync(join(dir, f), `globalThis.sbLog.push(${JSON.stringify(f.replace(/^sagebrush-(latex-)?|\.js$/g, ""))});\n` + readFileSync(join(dir, f), "utf8"));
@@ -153,6 +153,22 @@ try {
     check("tables-not-needed", plain?.ok && !probs(plain).length, probs(plain));
   }
 
+  // ---- LaTeX's picture environment, a code item's result and \cref and \nameref: each chunk on demand, in the first
+  //  response, whether the text shows it or only the expansion does; one that failed to load said, the rest shown
+  {
+    const picture = doc("A \\begin{picture}(20,20)\\put(0,0){\\line(1,0){20}}\\end{picture} B");
+    const p1 = await ask({ text: picture });
+    check("bundled-latex-picture", /class="picture"/.test(html(p1)) && !probs(p1).length, [html(p1).slice(0, 300), probs(p1)]);
+    const refs = "\\section{Intro}\\label{s}See \\cref{s}, \\Cref{s} and \\nameref{s}.", names = (r) => html(r).replace(/<[^>]+>/g, "");
+    const r1 = await ask({ text: doc(refs, "\\usepackage{hyperref,cleveref}\n") }), r2 = await ask({ text: doc("\\section{Intro}\\label{s}\\x{s}.", "\\usepackage{hyperref,cleveref}\n\\expandafter\\let\\expandafter\\x\\csname cref\\endcsname\n") });
+    check("bundled-reference-names", names(r1).includes("See section 1, Section 1 and Intro.") && names(r2).includes("section 1.") && !probs(r1).length, [names(r1), names(r2), probs(r1)]);
+    const code = doc("A \\sage{1+1} B $x=\\sage{2}$"), keep = { wrapper: WRAPPER_VERSION, saved: saved(code, ["TWO", "7"]) };
+    const c1 = await ask({ text: code, sage: keep }), c2 = await ask({ text: doc("A \\s{ge}{1+1} B", "\\newcommand{\\s}[2]{\\csname sa#1\\endcsname{#2}}\n") });
+    check("bundled-code-results", html(c1).includes("TWO") && html(c1).includes("7") && /sagechip/.test(html(c2)) && !probs(c1).length, [html(c1).slice(0, 400), html(c2).slice(0, 300), probs(c1)]);
+    const f1 = await ask({ text: code, sage: keep }, { fail: ["sagebrush-latex-sageshow.js"] }), f2 = await ask({ text: doc(refs) }, { fail: ["sagebrush-latex-refnames.js"] });
+    check("bundled-failed-chunks-said", probs(f1).filter((p) => p.kind === "sageshow").length === 1 && html(f1).includes("could not be loaded") && html(f1).includes("A ") && probs(f2).filter((p) => p.kind === "refnames").length === 1 && html(f2).includes("Intro"), [probs(f1), probs(f2), html(f2).slice(0, 300)]);
+  }
+
   // ---- algorithms are installed on demand, including a failed import beside a later picture
   {
     const file = "sagebrush-latex-algorithms.js";
@@ -174,7 +190,7 @@ try {
     check("algorithms-warm-reload", again?.ok && html(again).includes("LOADED") && html(again).includes("1:</span>") && !probs(again).length, again);
     const py = doc(body.replace("ready", "\\py{read()}"), pre + "\\usepackage{pythontex}\n");
     const result = await ask({ text: py, sage: { wrapper: WRAPPER_VERSION, saved: saved(py, ["\\Return done"]) } });
-    check("algorithms-pythontex", result?.ok && html(result).includes("1:</span>") && html(result).includes("<b>return</b>") &&
+    check("algorithms-pythontex", result?.ok && html(result).includes("1:</span>") && html(result).includes(`<span class="b">return</span>`) &&
       html(result).split("done").length === 2 && !probs(result).length, result);
     const failed = await ask({ text: doc(body + pic("\\draw (0,0) -- (1,1);"), pre + B) }, { fail: [file] });
     check("algorithms-failed-kept-under-figures", failed?.ok && probs(failed).filter((p) => p.kind === "algorithms").length === 1 &&
