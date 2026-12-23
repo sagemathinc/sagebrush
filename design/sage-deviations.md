@@ -403,3 +403,16 @@ Ruling: December 19, 2026 (licensing). Black-box outputs of a GPL system go in t
 go in product code verbatim. The facts both texts share are pinned against Sage 10.10 by
 `sage-tests/test_latex_mathjax.sage`, and Sagebrush's own first line by the doctest of `LatexExamples` in
 `lib/_sage_expr.py`.
+
+## Roots that Sage rounds below its own precision
+
+For a root far below 1 that is exactly representable in the target field, Sage 10.10's `roots(RR)` and `roots(CC)` return 0.0: an accuracy loss, more than Sage's own working precision away from the true root. Sagebrush returns the correctly rounded root.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `x = QQ['x'].gen(); (x - QQ(1)/2**125).roots(RR)` | `[(0.000000000000000, 1)]` | `[(2.35098870164458e-38, 1)]` |
+| the same with `CC` | `[(0.000000000000000, 1)]` | `[(2.35098870164458e-38, 1)]` |
+
+The proof: $2^{-125}$ is exactly representable in `RR` (53-bit), and it is the polynomial's only root.
+
+Ruling: December 21, 2026 (project ruling), as a general rule: where Sage's numeric answer is wrong by more than its own working precision, Sagebrush returns the correct value and records the case here as an intentional divergence, with the exact value as proof, not as a mismatch. Found by the algorithm-atlas audit of area 3. Pinned by the example in `lib/_sage_poly.py` (`Polynomial.roots`).
