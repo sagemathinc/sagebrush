@@ -31,8 +31,6 @@ export class VolumeKeys {
   readonly #keys: DeviceKeys;
   readonly #seen: FirstSeen;
   readonly #server: VolumeKeyServer;
-  // (PUTs answered that a row was there already: it may be of an epoch that ended meanwhile)
-  #existed = 0;
 
   constructor(keys: DeviceKeys, t: Transport = sameOrigin) {
     this.#keys = keys;
@@ -41,7 +39,7 @@ export class VolumeKeys {
       put: async (vid, body) => {
         const r = await t("PUT", `${API}/${vid}`, body);
         if (r.status === 200 || r.status === 201) return "stored";
-        if (r.status === 409 && (r.json.reason === "key_exists" || r.json.reason === "commit_mismatch")) { this.#existed++; return "exists"; }
+        if (r.status === 409 && (r.json.reason === "key_exists" || r.json.reason === "commit_mismatch")) return "exists";
         if (r.status === 409 && MOVED.has(r.json.reason)) throw new Moved();
         return failed(r, "this volume's key couldn't be stored");
       },
@@ -60,7 +58,7 @@ export class VolumeKeys {
    * device does, one that has never opened this volume can't. The caller clears `mk` when done.
    */
   async open(vid: string): Promise<{ mk: Uint8Array; current: boolean }> {
-    return this.#onChain(async (currentEpoch) => {
+    return this.#onChain(async (currentEpoch, generation) => {
       const rows = await this.#server.rows(vid);
       // (the newest epoch it is sealed for: this device may have been away for several)
       const sealed = rows.filter((r) => r.recipient_kind === "account-epoch" && EPOCH_ID.test(r.recipient_id)).map((r) => Number(r.recipient_id));
@@ -71,9 +69,8 @@ export class VolumeKeys {
         if (epoch === currentEpoch) throw new DeviceKeysError("no_epoch", "this device can't read the current epoch");
         throw new VolumeKeyError("no_row_for_epoch", "This volume isn't sealed for an epoch this device can read. A device that has opened it before must do that.");
       }
-      const mk = await openVolumeKey({ keys, currentEpoch, vid, rows, seen: this.#seen });
-      // (what this device has verified by now, perhaps for another call meanwhile)
-      return { mk, current: epoch === (await this.#keys.chain()).currentEpoch };
+      const mk = await openVolumeKey({ keys, currentEpoch, vid, rows, seen: this.#seenOn(currentEpoch, generation) });
+      return { mk, current: epoch === currentEpoch };
     });
   }
 
@@ -87,16 +84,43 @@ export class VolumeKeys {
     // slice(): a Node Buffer's shares its memory)
     if (!(mk instanceof Uint8Array)) throw new VolumeKeyError("bad_input", "a volume key is a Uint8Array");
     const own = new Uint8Array(mk);
+    // (once a PUT went out, this device had seen no other key for the volume)
+    let sent = false;
+    const server: VolumeKeyServer = { put: (v, body) => { sent = true; return this.#server.put(v, body); }, rows: (v) => this.#server.rows(v) };
     try {
       return await this.#onChain(async (epoch, chainGeneration) => {
         const keys = await this.#keys.epochKeys(epoch);
         if (!keys) throw new DeviceKeysError("no_epoch", "this device can't read the current epoch");
-        const before = this.#existed, stored = await storeVolumeKey({ keys, vid, mk: own, seen: this.#seen, chainGeneration, signer: this.#keys.device, server: this.#server });
-        // (a row that was there already is as good as this one only while the epoch it is for is current)
-        if (this.#existed !== before && (await this.#moved(epoch, chainGeneration))) { stored.fill(0); throw new Moved(); }
-        return stored;
+        const seen = this.#seenOn(epoch, chainGeneration);
+        try {
+          return await storeVolumeKey({ keys, vid, mk: own, seen, chainGeneration, signer: this.#keys.device, server });
+        } catch (e) {
+          // (another key was stored first, and opened in this browser, between two tries: that one is the volume's)
+          if (!sent || !(e instanceof VolumeKeyError) || e.why !== "other_commitment") throw e;
+          return openVolumeKey({ keys, currentEpoch: epoch, vid, rows: await server.rows(vid), seen });
+        }
       });
     } finally { own.fill(0); }
+  }
+
+  /**
+   * The first keys seen, for an answer that began under this chain. Keeping one is the last step before a key is given
+   * back, so the chain is read afresh there: were the epoch over by then, a key of it would be taken as the current
+   * epoch's, and kept by a browser that may not take it. Then the stored pin, which another tab may have moved while that
+   * read's answer was on its way; and once more after the write, for what is said of the key. (The pin is in another
+   * database, so no transaction holds both: an epoch that ends within the write ends after the key was accepted.)
+   */
+  #seenOn(epoch: number, generation: string): FirstSeen {
+    return {
+      get: (vid) => this.#seen.get(vid),
+      keep: async (vid, commitment) => {
+        const over = async () => { const c = await this.#keys.chainAsPinned(); return !c || c.currentEpoch !== epoch || c.generation !== generation; };
+        if (await this.#moved(epoch, generation) || await over()) throw new Moved();
+        const kept = await this.#seen.keep(vid, commitment);
+        if (await over()) throw new Moved();
+        return kept;
+      },
+    };
   }
 
   /** Whether the chain, read afresh, is at another epoch or generation. */

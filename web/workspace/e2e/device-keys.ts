@@ -374,6 +374,15 @@ export class DeviceKeys implements OpKeys {
     return viewOf(this.state);
   }
 
+  /** The chain as verified here, or null if this browser has verified a newer one by now: another tab moves the stored pin,
+   *  not this client's view, and a refresh whose answer is older than that pin leaves the view behind it. Reads only the
+   *  pin, no request. */
+  async chainAsPinned(): Promise<ChainView | null> {
+    await this.live();
+    const pin = await get<PinRecord>("pins", this.account);
+    return pin && !pin.forked && pin.seq <= e2eCore().pinOf(this.state).seq ? viewOf(this.state) : null;
+  }
+
   /** Approve a new browser's enrollment from this device (E's side, notes e2e-enroll-protocol r8): reads the new
    * browser's request from the mailbox and answers with this device and the head it builds on. The page then shows
    * the code (approval.code()), and only after the person confirms it matches calls approve() and complete(). */

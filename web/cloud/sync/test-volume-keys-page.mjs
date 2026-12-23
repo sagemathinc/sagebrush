@@ -113,7 +113,7 @@ try {
   // ---- this browser's device, machines to remove later (each removal starts an epoch), and the account's volumes
   const volumes = await mf.getDurableObjectNamespace("SYNC_VOLUME", "on"), owner = createHash("sha256").update("sagebrush-account\n" + A).digest("hex");
   const vol = (c) => c.repeat(26);
-  for (const v of "abcdefghijk") {
+  for (const v of "abcdefghijklmnopqrs") {
     const r = await volumes.get(volumes.idFromName("vol:" + vol(v))).create({ vid: vol(v), owner, device: "one", sealed_meta: "m", config: Buffer.from("config").toString("base64url"), key_commitment: "kc" });
     if (r.ok?.generation !== 0) ok(false, `(a volume ${v})`, r);
   }
@@ -142,9 +142,9 @@ try {
   const HEX = (n) => n.toString(16).padStart(2, "0").repeat(64), K1 = HEX(7), K2 = HEX(9);
   await setup();
   const made = await run(`const m = await K.DeviceKeys.create("laptop", acct); await m.confirm();
-    for (let i = 0; i < 11; i++) spare.push(await addMachine(acct, "m" + i, { reservation: "r" + i, instance: null, retire_on: null, approved: "card" }));
+    for (let i = 0; i < 21; i++) spare.push(await addMachine(acct, "m" + i, { reservation: "r" + i, instance: null, retire_on: null, approved: "card" }));
     return spare;`);
-  ok(made.ok?.length === 11, "setup: this browser's device and eleven machines", made);
+  ok(made.ok?.length === 21, "setup: this browser's device and twenty-one machines", made);
   let r;
 
   // ---- stored, then opened
@@ -218,6 +218,52 @@ try {
   ok(J(r.ok) === J({ first: true, second: false, meanwhile: [K1, false] }), "one client used twice: an epoch that ended between, or during, is seen", r);
   r = await run(`const out = []; const raw = K1.slice().buffer; try { await (await vk()).store(vol("i"), raw); out.push("stored"); } catch (e) { out.push(e.why); } return { out, left: hex(new Uint8Array(raw)) }`);
   ok(J(r.ok?.out) === J(["bad_input"]) && r.ok.left === K1, "a key that isn't a Uint8Array: refused, and left as it was", r);
+
+  // (a second tab: its own client, the same device, pin and first-seen keys)
+  const Q = await B.tab();
+  await Q.send("Page.navigate", { url: ORIGIN + "/" });
+  await Q.until(`window.ready === true`, 15000);
+  const left = (await run(`return spare`)).ok;
+  await run(`await (await vk()).store(vol("l"), K1); window.held = new Promise((go) => { window.goOn = go; }); window.waiting = false;
+    window.answer = vk(before("GET", "/volume-key/", async () => { waiting = true; await held; })).then((v) => v.open(vol("l"))).then((o) => ({ mk: hex(o.mk), current: o.current }));`);
+  await P.until(`window.waiting === true`, 15000);
+  const other = await Q.ev(`code(async () => { const keys = await K.DeviceKeys.load(e2eAccountOf(await accountHash(${J(A)}))); await keys.removeDevice(${J(left.at(-1))}); return (await new VolumeKeys(keys).open("l".repeat(26))).current; })`);
+  r = await run(`spare.pop(); goOn(); return { a: await answer, again: await opened("l"), rows: (await rowsOf("l")).split(",").length }`);
+  ok(other.ok === false && J(r.ok) === J({ a: { mk: K1, current: false }, again: { mk: K1, current: false }, rows: 1 }), "an epoch another tab ended while the rows were read: not current, as that tab says", { other, r });
+  // (an epoch that ends during a first open: its key is refused, and not kept, as if it had ended before)
+  r = await run(`for (const v of "mno") await (await vk()).store(vol(v), K1); await forgetSeen(); const keys = await load(); await new VolumeKeys(keys).open(vol("m"));
+    const why = async (f) => { try { await f(); return "opened"; } catch (e) { return e.why ?? e.code; } };
+    const ends = new VolumeKeys(keys, before("GET", "/volume-key/", async () => { await keys.removeDevice(spare.pop()); }));
+    return [await why(() => ends.open(vol("n"))), await why(() => ends.open(vol("n"))), await why(() => opened("o")), await why(() => opened("m"))]`);
+  ok(J(r.ok) === J(["older_epoch_unseen", "older_epoch_unseen", "older_epoch_unseen", "opened"]), "an epoch that ends during a browser's first open of a volume: refused, then and later", r);
+  // (the epoch ends, for another client of this device, while the last read of the chain is on its way back: that answer is
+  //  older than the pin by then)
+  r = await run(`for (const v of "rs") await (await vk()).store(vol(v), K1);
+    const late = () => { let rows = false, done = false; return async (m, p, b) => { const a = await K.sameOrigin(m, p, b); if (p.includes("/volume-key/")) rows = true; else if (rows && !done && p.includes("/e2e/chain")) { done = true; await newEpoch(); } return a; }; };
+    const seen = await opened("r", late()); await (await vk()).store(vol("r"), K1); await (await vk()).store(vol("s"), K1); await forgetSeen(); let why; try { await opened("s", late()); why = "opened"; } catch (e) { why = e.why ?? e.code; } return { seen, why }`);
+  ok(J(r.ok) === J({ seen: { mk: K1, current: false }, why: "older_epoch_unseen" }), "an epoch that ends while the last read of the chain is on its way: not current; a first open is refused", r);
+  // (and while the first key seen is being written: a read held open keeps that write waiting until the epoch has ended)
+  r = await run(`await (await vk()).store(vol("s"), K1); const e0 = (await (await load()).chain(true)).currentEpoch;
+    const seenDb = await new Promise((ok, no) => { const q = indexedDB.open("sagebrush-volume-seen-v1"); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
+    const real = IDBDatabase.prototype.transaction; let ended = false, writes = 0;
+    IDBDatabase.prototype.transaction = function (...a) {
+      if (this.name === seenDb.name && a[1] === "readwrite" && ++writes === 1) {
+        const s = real.call(seenDb, "commitments", "readonly").objectStore("commitments"), spin = () => { if (!ended) s.count().onsuccess = spin; }; spin();
+        newEpoch().finally(() => { ended = true; });
+      }
+      return real.apply(this, a);
+    };
+    try { const o = await opened("s"); return { o, writes, moved: (await (await load()).chain(true)).currentEpoch - e0 }; } finally { ended = true; IDBDatabase.prototype.transaction = real; seenDb.close(); }`);
+  ok(J(r.ok) === J({ o: { mk: K1, current: false }, writes: 2, moved: 1 }), "an epoch that ends while the first key seen is written: not current", r);
+  // (the same for a store that finds another's key there)
+  r = await run(`await (await vk()).store(vol("p"), K1); await forgetSeen(); let why;
+    try { await (await vk(via(async (m, p, b, n) => { if (m === "GET" && n === 1) await newEpoch(); }))).store(vol("p"), K2); why = "stored"; } catch (e) { why = e.why ?? e.code; }
+    try { await opened("p"); } catch (e) { return [why, e.why ?? e.code]; } return [why, "opened"]`);
+  ok(J(r.ok) === J(["no_row_for_epoch", "older_epoch_unseen"]), "and during a store that lost to another key: that key isn't taken, and not kept", r);
+  // (the key stored first is opened in this browser, and sealed for the next epoch too, before the other's first PUT)
+  r = await run(`const mk = await (await vk(before("PUT", "/volume-key/", async () => { await (await vk()).store(vol("q"), K1); await newEpoch(); await (await vk()).store(vol("q"), K1); }))).store(vol("q"), K2);
+    return { mk: hex(mk), o: await opened("q"), rows: (await rowsOf("q")).split(",").length }`);
+  ok(J(r.ok) === J({ mk: K1, o: { mk: K1, current: true }, rows: 2 }), "a store that lost to a key this browser has opened meanwhile, over an epoch's end: that key is the answer", r);
 
   r = await run(`const v = await vk(); await K.resetDevice(acct); const out = []; for (const f of [() => v.open(vol("d")), () => v.store(vol("d"), K1)]) try { await f(); out.push("done"); } catch (e) { out.push(e.code); } return out`);
   ok(J(r.ok) === J(["no_device", "no_device"]), "a device that was reset opens and stores nothing", r);
