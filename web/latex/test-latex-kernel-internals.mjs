@@ -71,6 +71,17 @@ const hrefs = (h) => (h.match(/ href="#h[tl]-[^"]*"/g) ?? []).map((x) => x.slice
 {
   const h = doc("", "\\makeatletter\\@for\\x:=red,green,blue\\do{[\\x]}\\makeatother");
   check(text(h) === "[red][green][blue]", "\\@for\\x:=red,green,blue\\do{[\\x]}", text(h));
+  const op = doc("\\makeatletter\\newcommand{\\lst}[1][red]{#1,blue}\\makeatother", "\\makeatletter\\@for\\x:=\\lst\\do{[\\x]}\\makeatother");
+  check(text(op) === "[red,blue]", "\\@for over a macro with an optional argument: one item, as pdflatex (#13759)", text(op));
+  // (that item is not the macro itself: the loop's variable or its body can define it again, each as pdflatex)
+  for (const [n, body, want] of [["[1]", "\\@for\\lst:=\\lst\\do{[\\lst]}", "[red]"], ["[1]", "\\@for\\x:=\\lst\\do{\\def\\lst{green}[\\x]}", "[red]"], ["[1]", "\\@for\\x:=\\lst,b\\do{[\\x]}", "[red][b]"],
+    ["[1]", "\\@for\\x:=\\lst[c],b\\do{[\\x]}", "[c][b]"], ["[2]", "\\@for\\x:=\\lst{q}\\do{[\\x]}", "[redq]"]]) {
+    const g = text(doc("\\newcommand{\\lst}" + n + "[red]{" + (n === "[2]" ? "#1#2" : "#1") + "}", "\\makeatletter" + body + "\\makeatother"));
+    check(g === want, body + " gives " + want, g);
+  }
+  for (const r of ["floatsep", "medskipamount", "bigskipamount", "textfloatsep", "intextsep", "dblfloatsep", "dbltextfloatsep", "topsep"]) { const g = text(doc("", "Width\\hskip\\" + r + " plus 1 inch.")); check(g.endsWith("plus 1 inch."), "\\hskip\\" + r + " takes no plus after it", g); }
+  const gl = text(doc("", "Width\\hskip\\parskip plus 1 inch.")), dm = text(doc("", "A\\hskip\\textwidth plus 1fil B"));
+  check(gl.endsWith("plus 1 inch.") && dm.replace(" ", "") === "AB", "a glue register takes no plus after it, a dimension does (#13760)", [gl, dm]);
   const m = doc("", "\\makeatletter\\def\\lst{a,{b,c},d}\\@for\\x:=\\lst\\do{(\\x)}\\makeatother");
   check(text(m) === "(a)(b,c)(d)", "\\@for over a macro's list, a braced item one item", text(m));
   const e = doc("", "\\makeatletter\\def\\lst{}X\\@for\\x:=\\lst\\do{(\\x)}Y\\makeatother");

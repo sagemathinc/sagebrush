@@ -38,20 +38,25 @@ try {
 
   // A request or sequence of requests to a fresh bundled worker: {fail: [chunk file names whose import fails]} -> the worker's reply
   let n = 0;
+  const log = [], loads = (f) => log.filter((x) => x === f || x === "render").join(" ");
   async function ask(msg, { fail = [] } = {}) {
     const dir = join(tmp, "case" + ++n); mkdirSync(dir);
     for (const f of ["sagebrush-latex-worker.js", "sagebrush-latex-beamer.js", "sagebrush-latex-pythontex.js", "sagebrush-latex-figures.js", "sagebrush-latex-algorithms.js", "sagebrush-latex-tables.js", "sagebrush-latex-lengths.js", "sagebrush-latex-bib.js", "sagebrush-math.js"]) {
       if (fail.includes(f)) writeFileSync(join(dir, f), FAILS); else copyFileSync(join(built, f), join(dir, f));
+      // (each import noted, a failing one's too, and below the first render: the worker reads `cold` just before it)
+      writeFileSync(join(dir, f), `globalThis.sbLog.push(${JSON.stringify(f.replace(/^sagebrush-(latex-)?|\.js$/g, ""))});\n` + readFileSync(join(dir, f), "utf8"));
     }
+    log.length = 0; globalThis.sbLog = log;
+    const seen = (d) => Object.defineProperty(d, "cold", { get() { log.push("render"); return false; } });
     const out = [];
     const worker = pathToFileURL(join(dir, "sagebrush-latex-worker.js")).href;
     Object.defineProperty(globalThis, "self", { value: { location: { href: worker }, postMessage: (m) => out.push(m) }, configurable: true, writable: true });
     await import(worker);
     if (!Array.isArray(msg)) {
-      await self.onmessage({ data: { doc: 1, rev: 1, ...msg } });
+      await self.onmessage({ data: seen({ doc: 1, rev: 1, ...msg }) });
       return out[0];
     }
-    for (const [i, data] of msg.entries()) await self.onmessage({ data: { doc: i + 1, rev: 1, ...data } });
+    for (const [i, data] of msg.entries()) await self.onmessage({ data: seen({ doc: i + 1, rev: 1, ...data }) });
     return out.filter((r) => !r.checkOnly);
   }
   const html = (rep) => (rep?.items || []).map((it) => it.h).join("");
@@ -106,6 +111,19 @@ try {
     check("tables-in-an-input-cite-and-overlay", inp?.ok && /See \[1\]/.test(it) && it.includes("Donald Knuth") && !it.includes("Ann Other") && it.includes("OVER") && !probs(inp).some((p) => p.name === "only" || p.name === "knuth"), { problems: probs(inp), it: it.slice(0, 400) });
     const failed = await ask({ text: doc("A " + tab("two") + " B " + pic("\\draw (0,0) -- (1,1);"), B) }, { fail: [file] });
     check("tables-failed", failed?.ok && missing(failed) === 1 && /The tables could not be loaded \(HTTP 404\)/.test(html(failed)) && html(failed).includes('class="placeholder">[table]') && html(failed).includes('class="tikz"'), { problems: probs(failed), h: html(failed).slice(0, 400) });
+    // (fetched before the first render when the text has a table, after it when only the expansion makes one, never for
+    //  a document without one: an environment of a longer name, a listing, a comment, a macro never used)
+    for (const [name, body, pre, want] of [
+      ["declared", "\\begin{tabular}{l}x\\end{tabular}", "", "tables render"], ["declared-longtable", "\\%\\\\\\begin{longtable}{l}x\\end{longtable}", "", "tables render"],
+      ["by-a-macro", "\\T", "\\newcommand{\\T}{\\begin{tabular}{l}x\\end{tabular}}\n", "render tables"],
+      ["unused-macro", "x", "\\newcommand{\\T}{\\begin{tabular}{l}x\\end{tabular}}\n", "render"],
+      ["longer-name", "\\begin{tabularnote}plain\\end{tabularnote}", "\\newenvironment{tabularnote}{Start}{End}\n", "render"],
+      ["quoted", "\\verb|\\begin{tabular}| \\verb*+\\begin{longtable}+\n\\begin{verbatim}\n\\begin{tabular}{l}\n\\end{verbatim}\n% \\begin{tabular}", "", "render"],
+    ]) { const r = await ask({ text: doc(body, pre) }); check("tables-fetch-" + name, r?.ok && loads("tables") === want, [log, want]); }
+    // (a table a PythonTeX result makes: its \\cite's entry in the first response too)
+    const pyc = "\\documentclass{article}\n\\usepackage{pythontex}\n\\begin{document}\n\\py{show()}\n\\bibliographystyle{plain}\\bibliography{refs}\n\\end{document}\n";
+    const pc = await ask({ text: pyc, sage: { wrapper: WRAPPER_VERSION, saved: saved(pyc, ["\\begin{tabular}{l}See \\cite{knuth}\\end{tabular}"]) }, inputs: { docPath: "/p/main.tex", version: 1, known } }), pt = html(pc).replace(/<[^>]*>/g, "");
+    check("tables-pythontex-cite", pc?.ok && /See \[1\]/.test(pt) && pt.includes("Donald Knuth") && !pt.includes("Ann Other"), { problems: probs(pc), pt: pt.slice(0, 300) });
     const plain = await ask({ text: doc("plain % \\begin{tabular}{l}x\\end{tabular}\n$\\begin{array}{c}1\\end{array}$") }, { fail: [file] });
     check("tables-not-needed", plain?.ok && !probs(plain).length, probs(plain));
   }

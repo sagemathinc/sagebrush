@@ -59,6 +59,9 @@ export function install(proto, { LENGTHS, SIZE_EM, PT, CAT, isCs, catOf, codeOf,
       }
       return null;
     };
+    // (a glue register, or a \glueexpr, alone or signed at k is the whole of a glue, as TeX reads it: "\hskip\parskip plus
+    //  1 inch" prints "plus 1 inch"; a dimension's, or a multiple of either, goes on (#13760))
+    const whole = (k) => { const c = tok(signs(k)[0]) ?? ""; return c === "\\glueexpr" || c[0] === "\\" && (SKIPS.has(c.slice(1)) || !!R.lenNames.get(c)); };
     const stretch = (e, d) => { for (const w of ["plus", "minus"]) { const k = word(e[0], w), s = k < 0 ? null : amount(k, true, d); if (s) e = [s[0], addLen(e[1], { flex: 1 }, 1)]; } return e; };
     // (a whole number, calc's \real{0.5}, or a decimal as calc allows)
     const num = (k) => {
@@ -80,7 +83,7 @@ export function install(proto, { LENGTHS, SIZE_EM, PT, CAT, isCs, catOf, codeOf,
         g = tok(q) === "-" ? -1 : 1; k = q + 1;
       }
     };
-    return { at, sp, word, amount, stretch, expr, num };
+    return { at, sp, word, amount, stretch, whole, expr, num };
   };
   // (the nodes' tokens for scan; a group is none)
   proto.toks = function (nodes) { return (k) => { const n = nodes[k]; return !n || n.t !== "x" ? undefined : isCs(n.v) ? "\\" + this.I.name(n.v) : catOf(n.v) === CAT.SPACE ? " " : String.fromCodePoint(codeOf(n.v)); }; };
@@ -106,8 +109,7 @@ export function install(proto, { LENGTHS, SIZE_EM, PT, CAT, isCs, catOf, codeOf,
       const x = this.lenOf(own, ctx); if (x && (e[1] || op !== "divide")) { const y = addLen({}, x, op === "divide" ? 1 / e[1] : e[1]); if (y.pt) y.pt = inSp(y.pt, 1e-4); this.setLen(ctx, own, y); }
       return tok(e[0]) === "\\relax" ? e[0] : e[0] - 1;
     }
-    // (plus and minus parts after a dimen; a \glueexpr is a whole glue, its stretch its own, so none after it)
-    e = s.amount(j, false, 0); if (e && glue && tok(s.sp(j)) !== "\\glueexpr") e = s.stretch(e, 0);
+    e = s.amount(j, false, 0); if (e && glue && !s.whole(j)) e = s.stretch(e, 0);
     this.sayScan(s.at, own);
     if (!e) { if (this.lenNames.has(own)) { this.problem("command", nm); this.setLen(ctx, own, { bad: nm }); } return eq ? j - 1 : i; }
     this.setLen(ctx, own, e[1], op === "advance");
@@ -168,7 +170,7 @@ export function install(proto, { LENGTHS, SIZE_EM, PT, CAT, isCs, catOf, codeOf,
     const s = this.scan(this.toks(nodes), ctx); let d = s.amount(i + 1, false, 0);
     this.sayScan(s.at, "\\" + (this.csName(nodes[i]) ?? ""));
     if (!d) return ["", i];
-    if (glue) d = s.stretch(d, 0);
+    if (glue && !s.whole(i + 1)) d = s.stretch(d, 0);
     if (d[1].bad) this.problem("command", d[1].bad);
     return [d[1].bad ? "" : this.css(d[1], ctx, abs), d[0] - 1];
   };

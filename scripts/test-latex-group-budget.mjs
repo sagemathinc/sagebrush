@@ -100,7 +100,7 @@ const lazyPinned = {
   HL: [4474, 2419],
   INTERACT: [9687, 3931],
   JOURNALS: [1847, 778],
-  LENGTHS: [6463, 3113],
+  LENGTHS: [6581, 3155],
   NAMES: [96791, 36027],
   NATBIB: [7380, 3406],
   PRESENT: [16384, 6144],
@@ -108,7 +108,7 @@ const lazyPinned = {
   RUN: [20122, 7934],
   SHARE: [4473, 2270],
   TABLES: [10993, 4786],
-  TOOLS: [26018, 10590],
+  TOOLS: [26348, 10692],
   VIEW: [3378, 1672],
 };
 const CHUNKS = Object.keys(lazyPinned).length;

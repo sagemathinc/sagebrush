@@ -218,7 +218,7 @@ export function buildTree(events, items = []) {
       case "pkg": top().kids.push({ t: "pkg", names: e.names, where: e.where || {} }); break;
       // (a Magma name the document defines itself: ours is off for it, said once by check and the editor)
       case "own": top().kids.push({ t: "own", name: e.name }); break;
-      case "err": top().kids.push({ t: "err", code: e.code, name: e.name, text: e.text }); break;
+      case "err": top().kids.push({ t: "err", code: e.code, name: e.name, text: e.text, bm: e.bm }); break;
       default: break;
     }
     if (fp !== undefined && at.kids.length > before) { at.kids[before].fp = fp; fp = undefined; }
@@ -812,12 +812,14 @@ class Renderer {
     // (in the preamble the macros are still being made: the key from them as they are now, not the body's signature)
     const sig = this.inPreamble ? macroHash(Object.entries(this.macros).map(([k, v]) => k + "=" + v).join(";")) : this.macroSig;
     const { html: h, undef } = texMath(src, display, this.macros, sig, this.stats);
-    const cs = this.mCs; this.mCur = this.mCs = null;
+    const cs = this.mCs, end = this.mCur; this.mCur = this.mCs = null;
     if (h.includes(KATEX_ERROR)) this.problem("math", String(src).slice(0, 120));
     // (each control sequence KaTeX doesn't know: shown in red, and said as text mode says one, at its own line; a typo
     //  to pdfLaTeX, or a command the preview doesn't have, so a warning; a character that doesn't show, as U+hex)
     else for (const u of undef) this.problem("mathcommand", u.slice(1).replace(/[^\p{L}\p{N}\p{P}\p{S}]/gu, (c) => "U+" + c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")),
       cs?.get(u.slice(1)) ?? undefined);
+    // (what follows a formula over several lines is on its last line: #13637)
+    if (end) { this.lastPos = end.at; this.lastFile = end.file; }
     // (a region holding a stale \sage value: the whole of it marked stale, as one value can't be marked inside KaTeX)
     const marked = this.mathStale ? '<span class="sagestale" title="' + esc(this.mathStale) + '">' + h + "</span>" : h;
     this.mathStale = false;
@@ -844,6 +846,25 @@ class Renderer {
     try { this.walk1(nodes, ctx, flow); } finally { this.groupTarget(t0); }
   }
   loaded(kind, name) { return this.loads.has(kind + ":" + name); }
+  // (each environment ended by another's \end, or by \end{document}, in the body: said where the \end is, with its
+  //  \begin's line, the "bpos" marker's (moved with the text when a run reuses it). Found before the walk, in reading
+  //  order, so one inside an environment the walk draws from its source (equation, picture) is said too)
+  envEnds(nodes) {
+    let at = this.lastPos, file = this.lastFile;
+    const go = (list) => {
+      for (const n of list) {
+        if (n.p !== undefined) at = n.p;
+        if (n.fp !== undefined) file = n.fp;
+        if (n.t === "err" && n.code === "envend") {
+          if (this.problems.length - (this.nMathCmd || 0) >= 500) return;
+          this.problems.push({ kind: "envend", name: String(n.name), end: String(n.text), ...(n.bm && typeof n.bm.at === "number" ? { bl: n.bm.at } : {}),
+            ...(file ? { at, file: file.file, fline: file.line } : { at }) });
+        }
+        if (Array.isArray(n.kids)) go(n.kids);
+      }
+    };
+    go(nodes);
+  }
   walk1(nodes, ctx, flow) {
     for (let i = 0; i < nodes.length; i++) {
       const n = nodes[i];
@@ -851,7 +872,12 @@ class Renderer {
       if (n.p !== undefined) { this.lastPos = n.p; if (!flow.inline) flow.pos = n.p; }
       if (n.fp !== undefined) this.lastFile = n.fp;
       switch (n.t) {
-        case "x": i = this.tok(nodes, i, ctx, flow); break;
+        case "x": {
+          const j = this.tok(nodes, i, ctx, flow);
+          // (what it read went on to a later line, a formula's closing $ on the next one: what follows is there)
+          for (let k = i + 1; k <= j && k < nodes.length; k++) { const x = nodes[k]; if (x.p !== undefined) this.lastPos = x.p; if (x.fp !== undefined) this.lastFile = x.fp; }
+          i = j; break;
+        }
         case "g": { const t0 = this.target; this.walk(n.kids, Object.assign({}, ctx, { st: Object.assign({}, ctx.st) }), flow); this.groupTarget(t0); break; }
         case "fmt": this.fmt = Object.assign({}, this.fmt, { [n.name]: n.tpl }); break;
         case "amsthm": this.amsthm = true; break;
@@ -895,6 +921,8 @@ class Renderer {
             else flow.html('<span class="unk errchip" title="\\input or \\include: the file is not in the preview">[input: ' + esc(n.name) + ": " + esc(n.text || "not found") + "]</span>", ctx.st);
             break;
           }
+          // (an environment ended by another's \end: said before the walk, envEnds below)
+          if (n.code === "envend") break;
           // (a \documentclass whose class is neither TeX Live's nor a file beside the .tex: said, in the preamble too)
           if (n.code === "class") { if (this.problems.length < 500) this.problems.push({ kind: "class", name: String(n.name), ...this.where(), why: String(n.text || "") }); break; }
           // The preamble discards text, including the error chip. Keep a package command's collision.
@@ -1834,6 +1862,7 @@ class Renderer {
     const body = di >= 0 ? nodes.slice(di + 1) : nodes;
     const ctx = { st: { al: "" } };
     this.inPreamble = true; this.walk(pre, ctx, new Flow(false)); this.inPreamble = false;
+    this.envEnds(body);
     // (KaTeX's cache is keyed by the macros' text, hashed: two 32-bit hashes and the length, so a macro whose body
     //  changes and keeps its length (a math \cite's [?] becoming [1]) isn't taken for the old one)
     this.macroSig = macroHash(Object.entries(this.macros).map(([k, v]) => k + "=" + v).join(";"));

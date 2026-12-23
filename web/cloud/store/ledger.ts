@@ -48,6 +48,9 @@ const CROSSED_MAX = 32;
 interface Deleting { at: number; seq: number; u?: 1 }
 export interface Limits { bytes: number; objects: number }
 
+/** Whether anything was ever asked of a ledger in this state. */
+export const everUsed = (s: LedgerState) => s.epoch > 0 || s.nextId > 1 || s.objects > 0 || s.checking > 0 || Object.keys(s.budget).length > 0;
+
 export type ReserveResult =
   | { ok: true; id: number; deadline: number }
   | { ok: false; why: "epoch" | "bytes" | "objects" | "owner" | "busy"; message: string };
@@ -402,7 +405,7 @@ export class LedgerCore {
   }
 
   /**
-   * A day's usage, or null if this ledger has none. `old` is the record found in the meta bucket (null: none there): it
+   * A day's usage, or null if this ledger has none. `old` is the record found in the volume's bucket (null: none there): it
    * is added once, to a day that hasn't been seeded. Nothing is copied out over it before that.
    */
   async usage(day: string, old?: DayRecord | null): Promise<DayUsage | null> {
@@ -510,7 +513,7 @@ export class LedgerCore {
 }
 
 /**
- * Copy the usage records that changed out to the meta bucket, each step its own call on the ledger, so it isn't held
+ * Copy the usage records that changed out to its bucket, each step its own call on the ledger, so it isn't held
  * while the bucket answers. A day is seeded (and that is kept) before its first copy, so a copy is never added to
  * itself. Returns how many are left to copy: failed, or changed meanwhile.
  */

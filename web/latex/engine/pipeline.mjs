@@ -68,8 +68,18 @@ export const withJournals = async (r, load, again) => (r.needJournals ? withChun
 //  sign, \\% a line break and then a comment.  Only a hint: a picture it misses is needFigures', one render later.
 //  Each line is scanned once, however many pictures it has)
 export const declaresFigures = (text) => declaresEnv(text, "\\begin{tikzpicture}");
-// (the same for the tables' chunk: tabular, tabular*, tabularx and longtable)
-export const declaresTables = (text) => declaresEnv(text, "\\begin{tabular") || declaresEnv(text, "\\begin{longtable}");
+// (the same for the tables' chunk: a tabular, tabular*, tabularx or longtable written in the document's body, not in a
+//  comment, a \verb or a verbatim listing. A preamble's macro may never be used: a table it makes is needTables', one render later)
+export const declaresTables = (text) => {
+  const re = /\\begin\{(?:(tabular[*x]?|longtable)|([vV]erbatim\*?|lstlisting|comment))\}|\\verb\*?([^A-Za-z\s*])|\\[^]|%.*/g;
+  re.lastIndex = Math.max(0, text.indexOf("\\begin{document}"));
+  for (let m; (m = re.exec(text)); ) {
+    if (m[1]) return true;
+    const e = m[2] ? text.indexOf("\\end{" + m[2] + "}", re.lastIndex) : m[3] ? text.indexOf(m[3], re.lastIndex) : re.lastIndex;
+    if (e < 0) { if (m[2]) return false; } else re.lastIndex = m[3] ? e + 1 : e;
+  }
+  return false;
+};
 // (and the lengths': a length made, an expression or a bare TeX space)
 export const declaresLengths = (text) => /\\(?:new(?:length|dimen|skip)|(?:dim|glue)expr|[hv]skip|kern)(?![A-Za-z@])/.test(text);
 function declaresEnv(text, begin) {
@@ -213,12 +223,13 @@ export class Engine {
     const t1 = now();
     const events = [], inputRefs = new Set();
     // (source positions in events reused from the last run, from units the edit didn't re-expand: those past the edit
-    //  move by its length change; markers made in this run are already right)
+    //  move by its length change; markers made in this run are already right; an \begin's line, "bpos", too,
+    //  which an environment's error refers to)
     const shift = edit && mode !== "cold" ? { end: edit.end, d: edit.text.length - (edit.end - edit.start) } : null;
     for (const u of res.units) if (u.ev) for (let k = 0; k < u.ev.length; k++) {
       const e = u.ev[k];
       // (and a code item's id, H: demo-machine.mjs item)
-      if (typeof e !== "number" && e.ep !== undefined && e.ep !== this.epoch) { const f = e.k === "pos" ? "at" : "h"; if (shift && e[f] >= shift.end) e[f] += shift.d; e.ep = this.epoch; }
+      if (typeof e !== "number" && e.ep !== undefined && e.ep !== this.epoch) { const f = e.k === "pos" || e.k === "bpos" ? "at" : "h"; if (shift && e[f] >= shift.end) e[f] += shift.d; e.ep = this.epoch; }
       if (typeof e !== "number" && e.k === "inref" && inputRefs.size < 256) inputRefs.add(e.name);
       events.push(e);
     }
