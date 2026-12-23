@@ -5937,8 +5937,13 @@ def cov(m, y=None, rowvar=True, bias=False, ddof=None, fweights=None, aweights=N
         w = aweights if w is None else w * aweights
 
     if w is None:
-        avg = _mean0(X, axis=1)
-        fact = X.shape[1] - ddof
+        n = X.shape[1]
+        if n and X.dtype == complex64:
+            # (the quotient taken in double, then rounded, as NumPy's mean: equal samples leave no residue)
+            avg = (_sum0(X, axis=1) / float64(n)).astype(complex64)
+        else:
+            avg = _mean0(X, axis=1)
+        fact = n - ddof
     else:
         avg, w_sum = average(X, axis=1, weights=w, returned=True)
         w_sum = w_sum[0]
@@ -7725,8 +7730,6 @@ def ediff1d(ary, to_end=None, to_begin=None):
     # (ported from NumPy 2.5.1's, numpy/lib/_arraysetops_impl.py, BSD 3-Clause; NOTICE.md: the result in ary's own
     # dtype, to_begin and to_end cast to it by the same_kind rule)
     ary = asanyarray(ary).ravel()
-    if to_begin is None and to_end is None:
-        return ary[1:] - ary[:-1]
     ends = []
     for name, v in (("to_begin", to_begin), ("to_end", to_end)):
         if v is not None:
@@ -7736,15 +7739,27 @@ def ediff1d(ary, to_end=None, to_begin=None):
             v = v.ravel()
         ends.append(v)
     begin, end = ends
+    # (diff has the elements' own subtraction for objects, but not_equal for booleans, which subtract refuses)
+    d = diff(ary) if ary.dtype.kind == "O" else subtract(ary[1:], ary[:-1])
+    if to_begin is None and to_end is None:
+        return d
     nb = 0 if begin is None else len(begin)
-    nd = len(ary) - 1 if len(ary) else 0
+    nd = len(d)
     r = empty_like(ary, shape=nd + nb + (0 if end is None else len(end)))
     if nb:
         r[:nb] = begin
     if end is not None and len(end):
         r[nb + nd:] = end
-    r[nb:nb + nd] = ary[1:] - ary[:-1]
+    r[nb:nb + nd] = d
     return r
+
+
+def _gradient_edge(out, i, v):
+    # (a Python complex, from a step that is one, is refused by a real array in NumPy; a NumPy complex loses its
+    # imaginary part with a ComplexWarning. The runtime's assignment warns for both)
+    if type(v) is complex and out.dtype.kind != "c":
+        raise TypeError("float() argument must be a string or a real number, not 'complex'")
+    out[i] = v
 
 
 def gradient(f, *varargs, axis=None, edge_order=1):
@@ -7810,13 +7825,13 @@ def gradient(f, *varargs, axis=None, edge_order=1):
             else:
                 d1, d2 = h[0], h[1]
                 a, b, c = -(2. * d1 + d2) / (d1 * (d1 + d2)), (d1 + d2) / (d1 * d2), -d1 / (d2 * (d1 + d2))
-            out[at(0)] = a * f[at(0)] + b * f[at(1)] + c * f[at(2)]
+            _gradient_edge(out, at(0), a * f[at(0)] + b * f[at(1)] + c * f[at(2)])
             if even:
                 a, b, c = 0.5 / h, -2. / h, 1.5 / h
             else:
                 d1, d2 = h[-2], h[-1]
                 a, b, c = d2 / (d1 * (d1 + d2)), -(d2 + d1) / (d1 * d2), (2. * d2 + d1) / (d2 * (d1 + d2))
-            out[at(-1)] = a * f[at(-3)] + b * f[at(-2)] + c * f[at(-1)]
+            _gradient_edge(out, at(-1), a * f[at(-3)] + b * f[at(-2)] + c * f[at(-1)])
         res.append(out)
     return res[0] if len(axes) == 1 else tuple(res)
 

@@ -61,6 +61,11 @@ for k in ({"axis": ()}, {"axis": 2}, {"axis": (0, 0)}, {"edge_order": 3}, {"edge
 for f in (F["complex"], F["c8"], F["complex 2-d"]):
     for k in ({}, {"edge_order": 2}):
         show("complex step, %s" % k, lambda: np.gradient(f, 2j, **k))
+for f in ([1, 2, 4], np.array([1, 2, 4], np.float32), [[1, 2, 4], [2, 5, 9], [3, 0, 1]], [1j, 2, 4]):
+    for hn, h in (("1j", 1j), ("complex128", np.complex128(1j)), ("complex64", np.complex64(1j)), ("0-d", np.array(1j)),
+                  ("coords", [0, 1j, 3])):
+        for k in ({}, {"edge_order": 2}, {"edge_order": 2, "axis": 0}):
+            show("gradient %s, complex step %s, %s" % (np.asarray(f).dtype, hn, k), lambda: np.gradient(f, h, **k))
 show("Fraction coords", lambda: np.gradient([1., 2, 4], [Fraction(1, 2), 1, 2]))
 show("Decimal step", lambda: np.gradient([1., 2, 4], Decimal(2)))
 show("big coords", lambda: np.gradient([1., 2, 4], [0, 1, 2 ** 64]))
@@ -80,6 +85,22 @@ for en, e in E.items():
         show("ediff1d %s, to_begin %s" % (en, bn), lambda: np.ediff1d(e, to_begin=b))
         show("ediff1d %s, to_end %s" % (en, bn), lambda: np.ediff1d(e, to_end=b))
         show("ediff1d %s, both %s" % (en, bn), lambda: np.ediff1d(e, b, [1]))
+
+for en, e in {"objects": np.array([1, 3, 7], object), "large": [2 ** 80, 2 ** 80 + 1], "Fraction": [Fraction(1, 2), Fraction(3), 5],
+              "Decimal": [Decimal("1.5"), Decimal(4)], "mixed": np.array([1, 2.5, 1j], object), "one": np.array([1], object),
+              "none": np.array([], object), "2-d": np.array([[1, 3], [6, 10]], object), "True": np.array([True, False], object),
+              "text": ["b", "c"], "text objects": np.array(["b", "c"], object)}.items():
+    for bn, b in ({"none": None} | {k: B[k] for k in ("9", "float", "list", "empty", "text")} | {"Fraction": Fraction(1, 3)}).items():
+        show("ediff1d %s, to_begin %s" % (en, bn), lambda: np.ediff1d(e, to_begin=b))
+        show("ediff1d %s, to_end %s" % (en, bn), lambda: np.ediff1d(e, to_end=b))
+
+# equal samples in single precision: no residue of the mean's rounding
+for v, n in itertools.product((1e10j, 1.1j, 1.1, .1 + .7j, 3.3e-5, 7.77 - 1.23j), (2, 3, 5, 7, 11, 20)):
+    for dt in (np.complex64, np.float32):
+        if dt is np.complex64 or type(v) is float:
+            show("cov of %d times %r in %s" % (n, v, dt.__name__), lambda: np.cov([v] * n, dtype=dt))
+            show("corrcoef of %d times %r in %s" % (n, v, dt.__name__), lambda: np.corrcoef([v] * n, dtype=dt))
+show("corrcoef near equal", lambda: np.corrcoef([1.1, 1.1, 1.1000001], [1, 2, 3], dtype=np.complex64))
 
 # cov and corrcoef: data x keywords
 C = np.array([[1 + 2j, 0, 2], [1j, 3, 1 - 1j]])
