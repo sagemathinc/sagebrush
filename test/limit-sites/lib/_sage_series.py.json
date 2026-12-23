@@ -34,6 +34,11 @@
   "owner": "power series",
   "reason": "the memory guard of exp and log of a power series: the estimated bytes of p coefficients against a quarter of the heap (_capacity.heap_figure), the typed SagebrushMemoryError past it"
  },
+ "lib/_sage_series.py :: Series._common_target :: raise TypeError(\"unsupported operand parent(s): '%r' and 'Rational Field'\" % (self._R,)) #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a TypeError for a series and an operand whose coefficient rings have no common parent (Sage's coercion refusal); refuses nothing for size"
+ },
  "lib/_sage_series.py :: Series._poly_target :: raise TypeError(\"unsupported operand parent(s): '%r' and '%r'\" % (self._R, P)) #0": {
   "class": "none",
   "owner": "sage kernel",
@@ -68,6 +73,21 @@
   "class": "none",
   "owner": "Sage arithmetic",
   "reason": "Sage's type error for an exact zero series."
+ },
+ "lib/_sage_series.py :: Series.sqrt :: raise NotImplementedError(\"all roots not implemented over a non-integral domain\") #0": {
+  "class": "coverage",
+  "owner": "series rings",
+  "reason": "the list of all square roots over a ring with zero divisors: not available, as in Sage (an unsupported feature, not a cap)"
+ },
+ "lib/_sage_series.py :: Series.sqrt :: raise NotImplementedError(\"sqrt of a Laurent series with extend or all\") #0": {
+  "class": "coverage",
+  "owner": "series rings",
+  "reason": "Sage's extension by a square root, or the list of roots of a Laurent series: not available yet (an unsupported feature, not a cap)"
+ },
+ "lib/_sage_series.py :: Series.sqrt :: raise NotImplementedError(\"the extension of %s by a square root\" % (self._R,)) from None #0": {
+  "class": "coverage",
+  "owner": "series rings",
+  "reason": "Sage's extension by a square root, or the list of roots of a Laurent series: not available yet (an unsupported feature, not a cap)"
  },
  "lib/_sage_series.py :: _admit_slots :: if need > limit: #0": {
   "class": "2",
