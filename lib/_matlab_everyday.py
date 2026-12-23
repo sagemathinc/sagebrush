@@ -440,6 +440,11 @@ def _near(M, u, step):
 _TOL_WORK = 50_000_000
 
 
+def _colvec(vals):
+    """a column of numbers; 0-by-1 if there are none"""
+    return _box(np.array([float(v) for v in vals]).reshape((1, len(vals)))) if vals else np.zeros((1, 0))
+
+
 @_bi("uniquetol")
 def uniquetol_(nargout, A, *args):
     """[C, IA, IC] = uniquetol(A, tol), with 'highest', 'ByRows', 'DataScale' and 'OutputAllIndices': A's elements, or
@@ -490,10 +495,10 @@ def uniquetol_(nargout, A, *args):
         C = C.reshape((1, -1)) if len(d) == 2 and d[0] == 1 and d[1] != 1 else C.reshape((-1, 1))
     res = [_out(C, cls)]
     if nargout > 1:
-        res.append(Cell([_m._colvec([j + 1 for j in sorted(g)]) for g in groups], (len(groups), 1)) if every else
-                   _m._colvec([j + 1 for j in first]))
+        res.append(Cell([_colvec([j + 1 for j in sorted(g)]) for g in groups], (len(groups), 1)) if every else
+                   _colvec([j + 1 for j in first]))
     if nargout > 2:
-        res.append(_m._colvec([k + 1 for k in ic]))
+        res.append(_colvec([k + 1 for k in ic]))
     return res[0] if nargout <= 1 else res
 
 
@@ -516,7 +521,7 @@ def ismembertol_(nargout, A, B, *args):
     if nargout < 2:
         return tf
     if every:
-        return [tf, Cell([_m._colvec([int(j) for j in h]) if h.size else 0.0 for h in hits], (n, 1) if rows else _dims(A))]
+        return [tf, Cell([_colvec([int(j) for j in h]) if h.size else 0.0 for h in hits], (n, 1) if rows else _dims(A))]
     return [tf, _box(np.array([float(h[0]) if h.size else 0.0 for h in hits]).reshape(sh))]
 
 
