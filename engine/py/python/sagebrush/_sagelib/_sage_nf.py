@@ -1684,7 +1684,7 @@ class NumberFieldElement(_RationalValue):
         raise RuntimeError("Use ** for exponentiation, not '^', which means xor\nin Python, and has the wrong precedence.")
 
     def __pow__(self, e):
-        if isinstance(e, _F) and e.denominator != 1 or _is_expression(e):
+        if isinstance(e, _F) and type(e) is not _F and e.denominator != 1 or _is_expression(e):
             r = _more()._power(self, e)
             if r is not None:
                 return r

@@ -4551,13 +4551,13 @@ def vector(*args):
     if ring is None:
         ring = _inferred_field([entries])
         if ring is None:
-            entries = _meeting_entries([entries], False)[0]
-        if _sage_ffmat._is_ff(ring):
-            return _sage_ffmat.vector(ring, _inferred_rows(ring, [entries])[0])
-        if ring is None:
+            # (cyclotomic fields meet in the field of the least common multiple of their orders)
             K = _entries_number_field(entries)
             if K is not None:
                 return _sage_ffmat.vector(K, entries)
+            entries = _meeting_entries([entries], False)[0]
+        if _sage_ffmat._is_ff(ring):
+            return _sage_ffmat.vector(ring, _inferred_rows(ring, [entries])[0])
         if ring is sa.SR:
             v = Vector(sa.SR(x) for x in entries)
             v._ring = ring
@@ -5591,6 +5591,9 @@ def matrix(*args, **kwds):
                     others = [y for rr in rows for y in rr if not isinstance(y, str)]
                     raise TypeError("no common canonical parent for objects with parents: '%s' and '<class 'str'>'"
                                     % (_sa().parent(others[0]) if others else "<class 'str'>"))
+        K = _entries_number_field([x for r in rows for x in r])
+        if K is not None:
+            return _sage_ffmat.FFMatrix(K, rows, ncols)  # (matrix([[a, 1]]) is over the field of a, as vector([a, 1]))
         rows = _meeting_entries(rows)
 
         def kind(x):

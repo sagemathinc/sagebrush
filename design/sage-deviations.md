@@ -413,6 +413,14 @@ Sage 10.10's answer is wrong, and Sagebrush keeps the right one.
 | `a == b` and `b == a`, `a` in `GF(7)[x]/((x + 1)*(x^2 + 2))`, `b` in `(Z/14)[x]/((x + 1)*(x^3 + 2))` | `False` and `True` | `True` and `True` |
 | `s + 1/x`, `s*(1/x)`, `s = sqrt(2)`, `1/x` over `QQ` | `TypeError` (and `s/x` is `s/x`) | `(s*x + 1)/x`, `s/x` over `QQ(s)` |
 | `x in I`, `1 in I`, `I = ideal(x/y)` in the fraction field of `QQ[x,y]` | `TypeError` | `True`, as `x/y in I` |
+| `1/2 % x` in `QQ[x,y]`, `GF(7)(3) % u` in `GF(7)[x,y]` | `TypeError` (and `3 % x` is `3`) | `1/2`, `3` |
+| `w/(W + 2)` and `W/(w + 2)`, `w` in `GF(7)[x]/(x^2 + 1)`, `W` in `ZZ[x]/(x^2 + 1)` | `TypeError` and `ArithmeticError` | `6*w + 3` over `GF(7)`, both |
+| `W/(v + 2)`, `v` in `QQ[x]/(x^2 + 1)`; `x/(W + 1)`, `x` in `QQ[x,y]` | `ArithmeticError`; `RuntimeError` (a bug in the coercion model, it says) | `2/5*w + 1/5`; `1/2*w + 1/2` |
+| `s*X/t`, `t/(s*X)`, `s = sqrt(2)`, `X` in `QQ(s)[x]`, `t = y` in `QQ[x][y]` | `TypeError` (and `s*X*t` is `s*x*y`) | `s*x/y`, `1/2*s/x*y` |
+| `(x + z).lcm(s/X)`, `x + z` in `QQ[x,y,z]` | `AttributeError` | `s*x + s*z` |
+| `(2*y).gcd(c)`, `(2*y).lcm(c)`, `c = Zmod(7)(2)`, `y` in `ZZ[x,y]` | `NotImplementedError`, `TypeError` (for `c = GF(7)(2)`: `1`, `2*y`) | `1`, `y` |
+| `t == y`, `t + y`, `t` as above, `y` in `QQ[y,x]` | `False`, `TypeError` (and `t == y` for `y` in `ZZ[y,x]` is `True`) | `True`, `2*y` |
+| `x in Q`, `Q = QQ[x]/(x^2 + 1)`, `x` in `QQ[y,x]` | `False` (and `True` for `x` in `QQ[x,y]`; `Q(x)` is `w` for both) | `True` |
 
 Proofs:
 - **Division.**  Over a field the quotient `q` and remainder `r` of `f` by `g` are the unique polynomials with
@@ -443,6 +451,18 @@ Proofs:
 - **A number and a fraction.**  `QQ(x)` is contained in `QQ(s)(x)` and so is `s`; `s*(1/x)` is the quotient `s/x`,
   which Sage has.
 - **Ideals of a field.**  An ideal with a nonzero element is the whole field, so `x` and `1` are in it.
+- **The remainder of a number.**  `1/2 = 0*x + 1/2`, and no term of `1/2` is divisible by the leading term of `x`, so
+  `1/2` is its remainder.  Sage has this for an integer; for other numbers it tries to convert `x` to the number's ring.
+- **Quotients divided by each other.**  In the ring where the two meet `w + 2` is a unit: `(w + 2)*(2 - w) = 4 - w^2
+  = 5`.  Over `QQ` that gives `w/(w + 2) = w*(2 - w)/5 = (2*w + 1)/5`, and over `GF(7)`, where `1/5 = 3`, it is `6*w +
+  3`.  In the same way `(w + 1)*(1 - w) = 2`, so `w/(w + 1) = (w + 1)/2`.
+- **Division of nested polynomials.**  `QQ(s)[x][y]` contains both operands, and the quotient is in its field of
+  fractions.  Sage finds this ring for the product.
+- **`lcm` over `QQ(s)`.**  `x + z` and `s/X` are in the fraction field of `QQ(s)[x,y,z]`, where the lcm is the lcm of
+  the numerators over the gcd of the denominators, `(x + z)*s/1`.
+- **`Z/7`.**  This is the field `GF(7)`, and `2` is a unit in it.  An lcm is defined up to a unit.
+- **Names, not places.**  Sage maps `QQ[x][y]` to `ZZ[y,x]` and `QQ[x,y]` to `Q` by name; under the same rule `y` is `y`
+  and `x` goes to `w` for `QQ[y,x]`.
 - **Division by a unit.**  `5*5 = 25 = 1` modulo 6, so `1/5 = 5` and `5*(x + 3) = 5*x + 15 = 5*x + 3`.  Sage's
   `(x + 3)*(1/Zmod(6)(5))` gives the same.
 
@@ -512,7 +532,7 @@ where Sage 10.10 raises an error for the type alone. A conversion is exact, or i
 | `matrix(GF(2), [[1]]).augment(matrix(K, [[a]]))` with `K.<a> = GF(4)` | `TypeError` | `[1, a]` over GF(4) | The same: GF(2) is a subfield of GF(4), and Sage's `stack` is over GF(4). |
 | `matrix(QQ, [[1, 2], [3, 4]])*GF(2)(1)` | `ZeroDivisionError` | `[[1, 0], [1, 0]]` over GF(2) | Every denominator is 1. Sage's `vector(QQ, [1, 2])*GF(2)(1)` is `(1, 0)`, and its product with `GF(3)(1)` is `[[1, 2], [0, 1]]`. |
 | `ZZ['x']([1, 2])/Mod(5, 6)` | `TypeError` | `4*x + 5` over Z/6Z | `5*5 = 1` in Z/6Z, and Sage's `ZZ['x']([1, 2])*Mod(5, 6)^-1` is `4*x + 5`. |
-| `power_mod(2.5, 3, 7)` | `-1.875` | `1.625` | `2.5^3 = 15.625 = 2*7 + 1.625`, and a remainder modulo 7 lies in `[0, 7)`. The power is exact and rounded once. |
+| `power_mod(2.5, 3, 7)` | `-1.875` | `1.625` | `2.5^3 = 15.625 = 2*7 + 1.625`, the remainder in `[0, 7)`; `-1.875` differs from `15.625` by 17.5, no multiple of 7. The power is exact and rounded once. |
 | `QQ(Decimal('1.5'))`, and as an entry over QQ | `TypeError` | `3/2` | `15/10 = 3/2` exactly. `ZZ(Decimal('1.5'))` is refused, as in Sage. |
 | `xgcd(Mod(3, 17), 20)` | `AttributeError` | `(1, 6, 0)` in Z/17Z | `6*3 + 0*20 = 18 = 1`. |
 | `lcm([Mod(2, 6), Mod(3, 6)])` | `AttributeError` | `6` | Sage's `lcm(Mod(2, 6), Mod(3, 6))` is `6`. |
