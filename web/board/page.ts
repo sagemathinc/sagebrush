@@ -105,6 +105,7 @@ import { within } from "./idb-open";
 declare const __SB_TEX_EDITOR__: boolean;
 import { modeOf, modeKey, rememberMode } from "../doc-mode";
 import { tauri } from "../tauri-ipc";
+import { exactNotebook, numberText, parseNotebook } from "../../src/exact-json";
 // (the app's IPC: the desktop app has no window.__TAURI__ global, web/tauri-ipc.ts)
 const TAURI = tauri();
 // (this build's boards work under an active journal (plan-sync-slice2-client r4 §2, option (ii) of Oct 27): a
@@ -1791,7 +1792,7 @@ if (ws && !file && !TAURI) {
           keep = await termKeep(ws);
           if (term) return term.toggle();
         } while (was !== clearing);
-        term = openTerminal({ ws, S, base: "../", open, here, tab: TAB });
+        term = openTerminal({ ws, S, base: "../", exact: { parse: parseNotebook, mark: exactNotebook, text: numberText }, open, here, tab: TAB });
         keep.attach(term);
         term.onEnd = () => {
           term = null; (window as any).__sbTerm = null; if (termEnd) termEnd.hidden = true;
