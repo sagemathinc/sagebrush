@@ -11,7 +11,7 @@ from .values import Lang, NULL, RList, RVector, Sym, sym
 from .graphics import (Page, _BACKGROUND, _CAP_EM, _FILL_PCH, _KERN, _PAR_FIXED, _TEXT_PX, _TITLE_STYLE, _add, _arg,
                        _border, _boxplot,
                        _check_dots, _colour, _cv, _dbl, _deparsed, _dv, _error, _flag, _formals, _formula_rows,
-                       _formula_var, _geometry, _grouped_boxes, _iv, _label, _log_axes, _logged, _lv, _marking, _matrix_size,
+                       _formula_var, _geometry, _grouped_boxes, _is_flat, _iv, _label, _log_axes, _logged, _lv, _marking, _matrix_size,
                        _method_call, _named_list, _new_page, _number1, _numbers, _only, _page, _pch,
                        _plot_default, _plot_sig, _plot_titles, _plot_window, _ratio, _refuse, _started, _string1, _strings, _style,
                        _type, _under, _windowed, _xy, _yes, abline, axis, barplot, box)
@@ -736,19 +736,18 @@ def _factor_boxes(sess, call, x, y, args, xname, yname, formula=False):
         if not n:
             raise NotSupported("plot() of a factor with more unnamed arguments")
         if n in ("data", "na.action", "drop", "sep", "lex.order"):
-            # (boxplot()'s formula method reads these: plot(f, y, drop = TRUE) has no box for an empty level, R 4.5.3)
+            # (?boxplot's formula method has these, and R's boxes change with them: drop = TRUE leaves empty levels out)
             raise NotSupported("plot(%s =) of a factor" % n)
     if len(x.data) != len(y.data):
-        raise _error("variable lengths differ (found for '%s')" % xname)  # (R 4.5.3, also when one length divides the other)
+        # (plot-factor-lengths, where one length divides the other; y ~ factor(x): formula-lengths-differ-factor)
+        raise _error("variable lengths differ (found for '%s')" % xname)
     groups = _grouped_boxes(y, x, args)
-    # (legend.text labels "the case of a factor y", ?plot.factor)
+    # (legend.text labels "the case of a factor y", ?plot.factor; without effect here: plot-factor-legend-text)
     rest = _without(args, "subset", "legend.text", "xlab", "ylab")
-    flat = _arg(args, "horizontal")
-    flat = isinstance(flat, RVector) and len(flat.data) == 1 and flat.data[0] in (True, 1)
     # horizontal = TRUE puts the groups on the vertical axis, and the names go with them. An xlab or ylab given stays with
     # its axis in plot(f, y), but goes with the groups or the numbers in plot(y ~ f) (read from the text in R 4.5.3's
     # pdf(); NULL is no label).
-    across, along = (("ylab", "xlab") if flat else ("xlab", "ylab"))
+    across, along = (("ylab", "xlab") if _is_flat(args) else ("xlab", "ylab"))
     for own, page_axis, name in (("xlab", across, xname), ("ylab", along, yname)):
         given = _arg(args, own if formula else page_axis)
         rest.append((page_axis, _cv(name) if given is MISSING else given))
@@ -772,13 +771,13 @@ def _plot_formula(sess, call, args):
     y, x = (_formula_var(sess, call, f, data, v.name, "plot") for v in (lhs, predictor))
     if grouped:
         x = factor(sess, rhs, [("x", x)])
-    if not all(isinstance(v, RVector) for v in (x, y)) or len(x.data) != len(y.data):
-        raise NotSupported("plot() of a formula without two vectors of the same length")
+    # (the x label: a name without backticks, plot(y ~ `a b`), the names inside factor() with them)
+    xname = _deparsed(rhs)
     dots = _without(args, "x", "data")
     if is_factor(x):
         if _arg(args, "subset") is NULL:
             raise NotSupported("plot() of a factor with subset = NULL")
-        _factor_boxes(sess, call, x, y, dots, fmt.deparse(rhs), lhs.name, True)
+        _factor_boxes(sess, call, x, y, dots, xname, lhs.name, True)
     else:
         if any(v.attrs and set(v.attrs) - {"names"} for v in (x, y)):
             raise NotSupported("plot() of a formula with these attributes")
@@ -788,14 +787,14 @@ def _plot_formula(sess, call, args):
             if subset is not MISSING:
                 # (subset = NULL keeps no row, R 4.5.3)
                 rows = [] if subset is NULL else _formula_rows(len(x.data), args)
-                # (None: a row of missing values, which breaks a line and counts in plot(y ~ y)'s index, R 4.5.3)
+                # (None: a row of missing values, which counts in plot(y ~ y)'s index: plot-subset-missing-rows)
                 x, y = (RVector(v.type, [None if i is None else v.data[i] for i in rows]) for v in (x, y))
             alone = predictor.name == lhs.name
             # (y ~ y is one variable: drawn against its index, R 4.5.3)
             if alone:
                 sess.warn("the formula '%s ~ %s' is treated as '%s ~ 1'" % ((fmt.deparse(lhs),) * 3),
                           _method_call("plot.formula", call))
-            labels = [("xlab", x, fmt.deparse(rhs)), ("ylab", y, lhs.name)]
+            labels = [("xlab", x, xname), ("ylab", y, lhs.name)]
             for axis, v, name in labels[1:] if alone else labels:
                 if _arg(dots, axis) is MISSING:
                     dots.append((axis, _cv(name)))

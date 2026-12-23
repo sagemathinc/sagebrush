@@ -98,6 +98,9 @@ UNEVALUATED = {"attach", "detach", "library", "require", "suppressPackageStartup
                # (colSums and the rest force x, then dims, then na.rm, as R's closures do: rowcol.py)
                "colSums", "colMeans", "rowSums", "rowMeans", "stopifnot", "message", "try", "identical", "identity"} | HELP_FORMS
 # (the same for the plots that leave some arguments unread, plots.py: legend(plot = FALSE) never reads bg)
+# (the drawing functions with a method for formulas, ?plot.formula, that Rill hasn't: refused as soon as the formula is
+# seen, before an argument that would be looked up in its data)
+FORMULA_DRAWN = {"points", "lines", "text"}
 DRAW_ARGS = {"legend", "matplot", "matlines", "matpoints", "ppoints", "qqnorm", "qqplot"}
 UNFORCED = object()
 EMPTY_DOT = object()
@@ -799,6 +802,8 @@ class Session:
                         if val is MISSING and e.fn.name in (":", "list"):
                             raise RError("argument %d is empty" % i, e)
                         done.append((e.args[order[i - 1]][0], val))
+                        if i == 1 and type(val) is Lang and val.attrs and getattr(e.fn, "name", None) in FORMULA_DRAWN:
+                            raise NotSupported("%s() of a formula" % e.fn.name)
                         if i == 1 and getattr(val, "attrs", None) and user_marked(val):
                             # (a user's own method of [, mean, print, ... is called before the other arguments are
                             # evaluated, R 4.5.3: mean(f, stop("e")) with mean.foo <- function(x, ...) 1 is 1)
@@ -2315,6 +2320,9 @@ def _argument_order(name, sig, plan, count):
                     order = [j for j in order if TEXT_ORDER[name].index(plan[j]) < at]
             if name in ("regmatches", "regmatches<-"):
                 order = _FileOrder(order)
+        if name in FORMULA_DRAWN:
+            # (x comes first, whatever its place in the call: graphics/test_12 points-x-first)
+            order.sort(key=lambda j: plan[j] != "x")
         if name == "setNames":
             # (R 4.5.3's setNames forces nm before object, its default: set.seed(42); setNames(runif(1), runif(1))
             # names the second draw with the first)

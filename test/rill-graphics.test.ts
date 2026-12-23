@@ -615,3 +615,37 @@ print(json.dumps([ticks, gaps, [g._greys(n) for n in (1, 3, 24)], re.findall(r">
   assert.deepEqual(got[3], ["0.0e+00", "5.0e+307", "1.0e+308", "1.5e+308"]);
   assert.equal(got[4], false);
 });
+
+test("R graphics: a formula's axis names are its variables' names, and a number in quotes is that number's colour", () => {
+  const got = run(SHOW + `
+from _rill import graphics
+pages, new_page = [], graphics._new_page
+graphics._new_page = lambda sess, page: (pages.append(page), new_page(sess, page))[1]
+def page(src):
+    figures(src)
+    return pages[-1]
+D = ('d <- data.frame(v = c(1, 2, 3, 5), g = factor(c("a", "b", "a", "b"))); n <- data.frame(y = c(1, 2, 3, 5), 1:4, 1:4, 4:1, 4:1); k <- factor(c("a", "b", "a", "b")); '
+     'f <- data.frame(y = c(1, 2, 3, 5), k, k, k, k); names(n) <- names(f) <- c("y", "hp", "a b", "2020", "if"); ')
+q = chr(96)
+labels = [[p.xlab or "", p.ylab or ""] for p in (page(D + c.replace("'", q)) for c in (
+    "boxplot(v ~ g, d, horizontal = TRUE)", 'boxplot(v ~ g, d, horizontal = TRUE, xlab = "XX")', "boxplot(v ~ g, d, horizontal = TRUE, xlab = NULL)",
+    "plot(y ~ hp, n)", "plot(y ~ 'a b', n)", "plot(y ~ '2020', n)", "plot(y ~ 'if', n)", "plot(y ~ hp, f)", "plot(y ~ 'a b', f)", "plot(y ~ '2020', f)", "plot(y ~ 'if', f)",
+    "plot(y ~ factor(hp), n)", "plot(y ~ factor('a b'), n)", "plot(y ~ factor('2020'), n)", "plot(y ~ factor('if'), n)", "plot(hp ~ 'a b', n)", "plot(mpg ~ hp, mtcars)"))]
+fills = [[i[2] for i in page('boxplot(1:4, col = "%s")' % c).items if i[0] == "rect"] for c in ("0", "1", "2", "8", "9", "10", "02", "16", "1000", "2147483647")]
+refused = {}
+D2 = 'd <- data.frame(y = c(1, 2, 3, 50), x = 1:4, g = c("a", "b", "a", "b")); fo <- y ~ x; plot(1:3); '
+for src in ('points(y ~ x, d, subset = x > 2)', 'points(fo, d, col = nosuch)', 'points(data = d, y ~ x)', 'points(formula = y ~ x, data = d)', 'lines(y ~ x, d, subset = x > 2)', 'text(y ~ x, d, labels = "a", subset = x > 2)',
+            'boxplot(1:4, col = "2.5")', 'boxplot(1:4, col = "1e1")', 'boxplot(1:4, col = "2147483648")', 'boxplot(1:4, col = "2a")'):
+    refused[src] = _rill.run_cell(D2 + src) != 0 and "t support" in _rill.cell_error()[0]
+print(json.dumps([labels, fills, refused]))
+`);
+  // (a name alone has no backticks, numeric or factor, and one inside factor() keeps them; the labels and fills read from R 4.5.3's pdf(compress = FALSE) output of the same calls)
+  assert.deepEqual(got[0], [
+    ["v", "g"], ["XX", "g"], ["", "g"],
+    ["hp", "y"], ["a b", "y"], ["2020", "y"], ["if", "y"], ["hp", "y"], ["a b", "y"], ["2020", "y"], ["if", "y"],
+    ["factor(hp)", "y"], ["factor(`a b`)", "y"], ["factor(`2020`)", "y"], ["factor(`if`)", "y"], ["a b", "hp"], ["hp", "mpg"],
+  ]);
+  const [black, red, grey, yellow] = ["#000000", "#DF536B", "#9E9E9E", "#F5C710"];
+  assert.deepEqual(got[1], [[null], [black], [red], [grey], [black], [red], [red], [grey], [grey], [yellow]]);
+  for (const [src, refused] of Object.entries(got[2])) assert.equal(refused, true, src);
+});
