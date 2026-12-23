@@ -25,3 +25,26 @@ for x in (O(q^0), O(q), O(q^2), 0*q):
     show(x, lambda: ModularForms(11)(x))
 show("up", lambda: [CuspForms(N)(f) for N in (22, 33, 44)])
 show("not in", lambda: CuspForms(11)(CuspForms(22).1))
+# spaces with a character, zero forms, and other kinds of numbers
+from decimal import Decimal
+for N, e, k in [(26, 2, 2), (7, 3, 3), (7, 2, 4), (13, 2, 2), (13, 6, 4), (5, 2, 4), (25, 10, 4), (26, 6, 4)]:
+    chi = DirichletGroup(N).gen()^e
+    S = CuspForms(chi, k); T = S.new_subspace(); E = ModularForms(chi, k).eisenstein_subspace()
+    show(("character", N, k), lambda: (S.dimension(), T.dimension(), S == T, T == S, len({S, T}), S == E, S == ModularForms(chi, k), S(0) == T(0)))
+    if S.dimension():
+        g = S.linear_combination_of_basis([1] + [0]*(S.dimension() - 1))
+        show("nonzero", lambda: (g == S(0), T(0) == g, bool(g), bool(S(0)), g == h, h == S(0)))
+z = CuspForms(Gamma1(11))(0); g = CuspForms(Gamma1(11)).linear_combination_of_basis([1])
+show("Gamma1", lambda: (h == z, z == h, f == z, z == f, h == g, g == h, z == CuspForms(11)(0), g == z, z == CuspForms(Gamma1(11))(0)))
+show("zeros", lambda: (h == CuspForms(11)(0), CuspForms(11)(0) == h, CuspForms(11)(0) == ModularForms(11)(0), CuspForms(11)(0) == CuspForms(22)(0)))
+for x in ("1.5", "2.5", "2"):
+    show(("Decimal", x), lambda: ModularSymbols(11, 2, Decimal(x)).sign()); show(("Decimal", x), lambda: h[Decimal(x)])
+    show(("Decimal", x), lambda: ZZ(Decimal(x))); show(("Decimal", x), lambda: CuspForms(Decimal(x)))
+E = EllipticCurve([0, -1, 1, -10, -20])
+for n in (AA(2), QQbar(2), b'2', '2', 2):
+    show("an", lambda: E.an(n))
+for n in ('2.0', '2e0', 2.0, RR(2), sqrt(5), pi, AA(sqrt(2)), 5/2):
+    try:
+        E.an(n); print("an takes", n)
+    except Exception:  # (PariError in Sage)
+        print("an refuses", n)

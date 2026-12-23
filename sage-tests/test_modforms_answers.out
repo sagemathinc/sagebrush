@@ -44,3 +44,45 @@ O(q^2) -> TypeError
 0 -> 0
 up -> [q - 2*q^2 - q^3 + 2*q^4 + q^5 + O(q^6), q - 2*q^2 - q^3 + 2*q^4 + q^5 + O(q^6), q - 2*q^2 - q^3 + 2*q^4 + q^5 + O(q^6)]
 not in -> ValueError
+('character', 26, 2) -> (2, 0, False, False, 2, False, False, True)
+nonzero -> (False, False, True, False, False, False)
+('character', 7, 3) -> (1, 1, True, True, 1, False, False, True)
+nonzero -> (False, False, True, False, False, False)
+('character', 7, 4) -> (1, 1, True, True, 1, False, False, True)
+nonzero -> (False, False, True, False, False, False)
+('character', 13, 2) -> (1, 1, True, True, 1, False, False, True)
+nonzero -> (False, False, True, False, False, False)
+('character', 13, 4) -> (2, 2, True, True, 1, False, False, True)
+nonzero -> (False, False, True, False, False, False)
+('character', 5, 4) -> (0, 0, True, True, 1, False, False, True)
+('character', 25, 4) -> (4, 4, True, True, 1, False, False, True)
+nonzero -> (False, False, True, False, False, False)
+('character', 26, 4) -> (8, 4, False, False, 2, False, False, True)
+nonzero -> (False, False, True, False, False, False)
+Gamma1 -> (False, False, False, False, False, False, False, False, True)
+zeros -> (False, False, True, False)
+('Decimal', '1.5') -> TypeError
+('Decimal', '1.5') -> TypeError
+('Decimal', '1.5') -> TypeError
+('Decimal', '1.5') -> TypeError
+('Decimal', '2.5') -> TypeError
+('Decimal', '2.5') -> TypeError
+('Decimal', '2.5') -> TypeError
+('Decimal', '2.5') -> TypeError
+('Decimal', '2') -> TypeError
+('Decimal', '2') -> TypeError
+('Decimal', '2') -> TypeError
+('Decimal', '2') -> TypeError
+an -> -2
+an -> -2
+an -> -2
+an -> -2
+an -> -2
+an refuses 2.0
+an refuses 2e0
+an refuses 2.00000000000000
+an refuses 2.00000000000000
+an refuses sqrt(5)
+an refuses pi
+an refuses 1.414213562373095?
+an refuses 5/2

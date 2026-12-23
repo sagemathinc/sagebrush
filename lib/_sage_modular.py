@@ -2450,12 +2450,19 @@ class ModularFormElement:
     def __eq__(self, other):
         if isinstance(other, Newform):
             # (equal forms: Newforms(11)[0] == CuspForms(11).0, both ways)
-            if (other.level(), other.weight()) != (self.level(), self.weight()) or other._o._chi is not None:
+            # (as Sage, never for a form on Gamma1(N) or with a character)
+            A = self._P._amb()
+            if (not self or A._gamma1 or A._chi is not None or other._o._chi is not None
+                    or (other.level(), other.weight()) != (A._N, A._k)):
                 return False
             prec = _sturm_bound(self.level(), self.weight()) + 2
             return self._coeffs(prec) == [0] + [_Fr(a) for a in other._o._known(prec - 1)[:prec - 1]]
         if not isinstance(other, ModularFormElement):
             return NotImplemented
+        if self._P._amb()._key() != other._P._amb()._key():
+            return False
+        if not self or not other:
+            return not self and not other  # (no basis is needed)
         try:
             P, a, b = self._common(other)
         except TypeError:
@@ -2548,8 +2555,9 @@ class _QSpace:
     def _part_dims(self):
         A = self._amb()
         d = A._dims()
-        dims = {"cusp": d["cusp"], "eis": d["eisenstein"]}
-        return [(p, dims[p] if p in dims else _part_dim(A._N, A._k, p)) for p in self._parts()]
+        # (with A's character: the new part's too)
+        dims = {"cusp": d["cusp"], "eis": d["eisenstein"], "cusp_new": d.get("new")}
+        return [(p, dims[p] if p in dims else A._new_eisenstein_dim()) for p in self._parts()]
 
     def _cusp_part(self, coords):
         i = 0
@@ -4890,8 +4898,8 @@ class EllipticCurve_rational_field:
 
             sage: EllipticCurve('11a1').an(25)
             -4
-            sage: EllipticCurve('11a1').an(2*(10^12 + 39))
-            -3478820
+            sage: EllipticCurve('11a1').an(2*(10^12 + 39)), EllipticCurve('11a1').an(AA(2))
+            (-3478820, -2)
             sage: EllipticCurve('11a1').an(5/2)  # sagebrush only
             Traceback (most recent call last):
             ...
@@ -4901,6 +4909,10 @@ class EllipticCurve_rational_field:
             n = _pari_text(n)
             if "/" in n:
                 n = _qfrac(n)
+        from _sage_real import _is_algebraic
+        if _is_algebraic(n):
+            from sage_all import ZZ
+            n = ZZ(n)  # (Sage's an takes AA(2) and QQbar(2), its ap doesn't)
         n = _exact_index(n, "n")
         if n <= 0:
             return 0
