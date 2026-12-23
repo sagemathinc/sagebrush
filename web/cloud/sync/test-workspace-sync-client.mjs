@@ -24,15 +24,16 @@ const { Miniflare, convertV4MiniflareOptions } = require("miniflare");
 const { WebSocketServer } = require("ws");
 
 const SITE = "https://sagebrush.test";
-// (each case signs in its own account, so none sees another's log: 97 of them and 90 more, then FULL and SMALL, which end the
+// (each case signs in its own account, so none sees another's log: 97 of them, 90 and 60 more, then FULL and SMALL, which end the
 // cases' pool, as core's reference run has them; an id's index stays under 100, its last group 12 hex digits.  The
 // sync Worker's SYNC_ACCOUNTS is this whole list)
 const accountId = (i) => `c1c1c1c1-${String(i).padStart(4, "0")}-4c1c-8c1c-c1c1c1c1c1${String(i).padStart(2, "0")}`;
 const accountId2 = (i) => `c2c2c2c2-${String(i).padStart(4, "0")}-4c2c-8c2c-c2c2c2c2c2${String(i).padStart(2, "0")}`;
+const accountId3 = (i) => `c3c3c3c3-${String(i).padStart(4, "0")}-4c3c-8c3c-c3c3c3c3c2${String(i).padStart(2, "0")}`;
 // (the limits each has, from the test entry's plan seam (the test_plans table, written below): most roomy; FULL's
 // storage is small; SMALL's files are)
 const FULL = accountId(87), SMALL = accountId(88);
-const ACCOUNTS = [...Array.from({ length: 99 }, (_, i) => accountId(i)).filter((a) => a !== FULL && a !== SMALL), ...Array.from({ length: 90 }, (_, i) => accountId2(i)), FULL, SMALL];
+const ACCOUNTS = [...Array.from({ length: 99 }, (_, i) => accountId(i)).filter((a) => a !== FULL && a !== SMALL), ...Array.from({ length: 90 }, (_, i) => accountId2(i)), ...Array.from({ length: 60 }, (_, i) => accountId3(i)), FULL, SMALL];
 const limitsOf = (a) => a === FULL ? { storage_bytes: 10_000, max_file_bytes: 50_000, sync: { enabled: true, version_bytes: 1000, read_bytes_per_day: 1 << 20 } }
   : a === SMALL ? { storage_bytes: 1 << 20, max_file_bytes: 5_000, sync: { enabled: true, version_bytes: 1000, read_bytes_per_day: 1 << 20 } }
   : { storage_bytes: 64 << 20, max_file_bytes: 50 << 20, sync: { enabled: true, version_bytes: 1 << 20, read_bytes_per_day: 64 << 20 } };
