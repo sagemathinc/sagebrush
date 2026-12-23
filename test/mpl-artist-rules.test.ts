@@ -47,3 +47,43 @@ s = svg(norms); images = re.findall(r'href="(data:image/png[^"]*)"', s); print("
   assert.deepEqual(out.trim().split("\n"), [
     "text 25 blue -60", "bars True False False False True", "dashes 2", "order True", "middle normal 0.4", "left bold 1", "norm [1, 2]"]);
 });
+
+test("bars drawn at the zorder set since, and mapped points keeping their alphas when the norm changes", () => {
+  const out = run(["-c", `
+import io
+import numpy as np
+import matplotlib.pyplot as plt
+from matplotlib.colors import Normalize
+R, B = "#ff0000", "#0000ff"
+def on_top(f):
+    # (the bar drawn last, by the SVG's order and by the PNG's pixel at the middle)
+    plt.close("all"); fig, ax = plt.subplots(); f(ax); ax.set_xlim(-1, 1); ax.set_ylim(0, 1); ax.set_axis_off()
+    b = io.StringIO(); fig.savefig(b, format="svg"); s = b.getvalue()
+    return ("red" if s.rindex(R) > s.rindex(B) else "blue"), middle(fig, .5125, .495)
+def middle(fig, x, y):
+    b = io.BytesIO(); fig.savefig(b, format="png", dpi=100); b.seek(0); im = plt.imread(b)
+    return [round(float(v) * 255) for v in im[int(im.shape[0] * (1 - y)), int(im.shape[1] * x)][:3]]
+def one(ax): p = ax.bar([0], 1, color=R)[0]; ax.bar([0], 1, color=B, zorder=2); p.set_zorder(3)
+def group(ax):
+    c = ax.bar([0, .9], 1, color=R); ax.bar([0, .9], 1, color=B, zorder=2)
+    for p in c: p.set_zorder(3)
+def hist(ax):
+    c = ax.hist([0], bins=[-.5, .5], color=R)[2]; ax.hist([0], bins=[-.5, .5], color=B, zorder=2)
+    for p in c: p.set_zorder(5)
+def horizontal(ax): p = ax.barh([.5], 1, left=-.5, color=R)[0]; ax.barh([.5], 1, left=-.5, color=B, zorder=2); p.set_zorder(3)
+def under(ax): ax.bar([0], 1, color=R); ax.bar([0], 1, color=B)[0].set_zorder(.5)
+def lowered(ax): p = ax.bar([0], 1, color=R, zorder=5)[0]; ax.bar([0], 1, color=B, zorder=2); p.set_zorder(None)
+for f in (one, group, hist, horizontal, under, lowered): print(f.__name__, *on_top(f))
+for alpha in ([0, .5], np.array([0, .5]), .5):
+    for c in ([.25, .75], [0, 0]):
+        plt.close("all"); fig, ax = plt.subplots(); n = Normalize(0, 1)
+        ax.scatter([1, 2], [1, 1], s=900, c=c, cmap="gray", norm=n, alpha=alpha, edgecolors="none")
+        ax.set_position([0, 0, 1, 1]); ax.set_xlim(0, 3); ax.set_ylim(0, 2); ax.set_axis_off(); n.vmax = 2
+        # (to 2 steps of 255: how a renderer rounds a blend)
+        print([round(middle(fig, x / 3, .5)[0] / 4) for x in (1, 2)])
+`]);
+  // matplotlib 3.11.1 prints the same (Agg)
+  assert.deepEqual(out.trim().split("\n"), [
+    "one red [255, 0, 0]", "group red [255, 0, 0]", "hist red [255, 0, 0]", "horizontal red [255, 0, 0]", "under red [255, 0, 0]",
+    "lowered blue [0, 0, 255]", "[64, 44]", "[64, 32]", "[64, 44]", "[64, 32]", "[36, 44]", "[32, 32]"]);
+});

@@ -3217,9 +3217,14 @@ def _by_zorder(p):
     """a primitive as the panel draws it: bars given different zorders since, a part for each"""
     styles = p.options.get("bar_styles")
     levels = sorted({s["zorder"] for s in styles}) if styles else ()
-    if len(levels) < 2:
-        return [p]
     import copy
+    if len(levels) < 2:
+        from _graphics import _z_of
+        if levels and levels[0] != _z_of(p):
+            # (all of them at one since: drawn there, among the others)
+            p = copy.copy(p)
+            p.options = dict(p.options, zorder=levels[0])
+        return [p]
     parts = []
     for z in levels:
         q = copy.copy(p)
@@ -4653,12 +4658,17 @@ class Axes:
 
             def recolor(vlo, vhi):
                 # (its faces, and the edges that are their colors, between other limits)
+                nonlocal mapped_t
+                mapped_t = nrm(vals)
+                if late is not None:
+                    return  # (painted as it is drawn)
                 was = p.options["colors"]
-                new = dict(zip(kept, _mapped_css(nrm(vals), mapped_cm, None)))
+                new = dict(zip(kept, _mapped_css(mapped_t, mapped_cm, None))) if mapped_alpha is None else dict(
+                    enumerate(paint_m(_alpha_values(mapped_alpha))["colors"]))
                 p.options["colors"] = [new.get(i, v) for i, v in enumerate(was)]
                 if face_edges and isinstance(p.options.get("edgecolor"), list):
                     p.options["edgecolor"] = list(p.options["colors"])
-            if vals.size and late is None:
+            if vals.size:
                 art._recolor = recolor
                 _watch_norm(art, p, nrm)
         else:
