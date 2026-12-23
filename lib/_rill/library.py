@@ -3,9 +3,14 @@
 them (rill-more), so Rill's start carries only the registry."""
 import collections
 
-from .eval import PLAIN, Callback, LazyArg, NotSupported, RError, _Literal, _Promise
+from .apply import _own_errors
+from .eval import (PLAIN, UNFORCED, Callback, Caught, LazyArg, NotSupported, RError, _dot_index, _Promise,
+                   argument_expr, plain_error)
+from .factors import is_factor
 from .packages import DEFAULT, OTHER_BASE, PACKAGES, is_attached
-from .values import MISSING, Lang, RBuiltin, RVector, Sym, lgl
+from .s3 import _of_class
+from .strings import _as_chars
+from .values import MISSING, NULL, Lang, RBuiltin, RVector, Sym, lgl, sym
 
 
 class Namespace:
@@ -49,49 +54,89 @@ def _push(current, new):
     return collections.ChainMap(new, *(current.maps if isinstance(current, collections.ChainMap) else (current,)))
 
 
+class _Table(collections.ChainMap):
+    """One of the session's tables by function name, the attached packages' "pkg::name" entries first.  kept: those of
+    the packages taken away again, which a function saved before still finds with get() or [], but `in` doesn't."""
+
+    def __init__(self, *maps, kept):
+        collections.ChainMap.__init__(self, *maps)
+        self.kept = kept
+
+    def __missing__(self, key):
+        return self.kept[key]
+
+    def get(self, key, default=None):
+        try:
+            return self[key]
+        except KeyError:
+            return default
+
+
+def _with(table, new):
+    if isinstance(table, _Table):
+        return _Table(new, *table.maps, kept=table.kept)
+    return _Table(new, table, kept={})
+
+
+def _without_first(table):
+    table.kept.update(table.maps[0])
+    return _Table(*table.maps[1:], kept=table.kept)
+
+
 def _text(sess, part):
     return (part(sess) if callable(part) else part) or ""
 
 
-def attach(sess, name, quietly=False, warn_conflicts=True):
+def attach(sess, name, quietly=False):
     """Attach registered package `name`, its depends first: the text library() writes to stderr ("" if it was
-    attached already, or has nothing to say).  A dependency R wouldn't find is R's error; a failure while attaching
-    leaves the package unattached."""
+    attached already, or has nothing to say), without the package's conflict report (_report_conflicts).  A
+    dependency R wouldn't find is R's error; a failure while attaching leaves the package unattached."""
     if is_attached(sess, name):
         return ""
     pkg = PACKAGES[name]
     quiet = sess.suppress_startup > 0
     text = []
-    for d in pkg.depends:
-        if is_attached(sess, d):
-            continue
-        if d not in PACKAGES:
-            # (R's error names no call, even inside a function: R 4.5.3)
-            err = RError("package %s required by %s could not be found" % (_quote(sess, d), _quote(sess, name)))
-            err.contextualized = True
-            raise err
-        if not (quietly or quiet):
-            text.append("Loading required package: %s\n" % d)
-        text.append(attach(sess, d, quietly))
     saved = (list(sess.attached), sess.builtins, sess.values, sess.formals, sess.preflight)
     done = False
     try:
+        for d in pkg.depends:
+            if is_attached(sess, d):
+                continue
+            if d not in PACKAGES and sess.attached == saved[0]:
+                # (R's error names no call, even inside a function: R 4.5.3)
+                err = RError("package %s required by %s could not be found" % (_quote(sess, d), _quote(sess, name)))
+                err.contextualized = True
+                raise err
+            if d not in PACKAGES or PACKAGES[d].conflicts:
+                # (not measured: no package here has a dependency R doesn't attach at its start)
+                raise NotSupported("attaching a package with a dependency that is missing or reports conflicts")
+            if not (quietly or quiet):
+                text.append("Loading required package: %s\n" % d)
+            text.append(attach(sess, d, quietly))
         ns = namespace(sess, name)
         sess.attached.insert(0, name)
         key = {n: name + "::" + n for n in ns.entries}
-        sess.builtins = _push(sess.builtins, {key[n]: f for n, f in ns.entries.items()})
-        sess.formals = _push(sess.formals, {key[n]: ns.formals[n] for n in ns.entries if n in ns.formals})
-        sess.preflight = _push(sess.preflight, {key[n]: ns.preflight[n] for n in ns.entries if n in ns.preflight})
+        sess.builtins = _with(sess.builtins, {key[n]: f for n, f in ns.entries.items()})
+        sess.formals = _with(sess.formals, {key[n]: ns.formals[n] for n in ns.entries if n in ns.formals})
+        sess.preflight = _with(sess.preflight, {key[n]: ns.preflight[n] for n in ns.entries if n in ns.preflight})
         sess.values = _push(sess.values, dict({n: RBuiltin(key[n]) for n in ns.entries}, **ns.values))
         startup = _text(sess, pkg.startup)
-        conflicts = _text(sess, pkg.conflicts) if warn_conflicts else ""
         done = True
     finally:
         if not done:
+            # (its dependencies are taken away too)
             sess.attached[:], sess.builtins, sess.values, sess.formals, sess.preflight = saved
     if not quiet:
-        text.append(startup + conflicts)
+        text.append(startup)
     return "".join(text)
+
+
+def _unbind_first(sess):
+    """Take away what is at position 2 of the search path, a package or an attached object.  A package's function
+    saved before still works (R 4.5.3)."""
+    if isinstance(sess.attached.pop(0), str):
+        sess.builtins, sess.formals, sess.preflight = map(_without_first, (sess.builtins, sess.formals, sess.preflight))
+    sess.values = collections.ChainMap(*sess.values.maps[1:])
 
 
 def attached_names(sess):
@@ -101,188 +146,292 @@ def attached_names(sess):
                                  if isinstance(n, str) or n.name.startswith("package:")] + list(DEFAULT))
 
 
-_LENGTH = "'package' must be of length 1"
+def _refuse(call, what):
+    raise NotSupported("%s() with %s" % (call.fn.name, what))
 
 
-def _expr(arg):
-    """An argument's expression as written: through a forwarded `...` promise, and do.call()'s values."""
-    e = arg.expr if isinstance(arg, LazyArg) else arg
-    while isinstance(e, _Promise):
-        e = e.expr
-    return e.value if isinstance(e, _Literal) else e
+def _given(args, name):
+    """The expression of argument `name`, or None."""
+    for formal, v in args:
+        if formal == name:
+            return v.expr if isinstance(v, LazyArg) else v
+    return None
 
 
-def _force(args, name):
-    """An argument's value (MISSING if not given or empty), forced only when the steps ask: R forces each of
-    library()'s and require()'s arguments when it first needs it, and some never.  Forced by the evaluator, in the
-    caller's frame, under the call's own (Callback.frame_call)."""
-    arg = args.get(name, MISSING)
-    if isinstance(arg, LazyArg):
-        # (once forced, its value: a promise is forced at most once)
-        args[name] = MISSING if arg.expr is MISSING else (yield arg.expr)
-        return args[name]
-    return arg
+def _not_given(sess, expr):
+    """Whether expr is an argument the caller itself wasn't given, as in f <- function(w) library(dplyr,
+    warn.conflicts = w); f(), followed through names: those of the callers' arguments and of their defaults (v = w).
+    An argument evaluated already has a value, and Rill may have let go of where it came from (local())."""
+    frame, seen = sess.frame, set()
+    while True:
+        if isinstance(expr, _Promise):
+            if expr.value is not UNFORCED:
+                return False
+            expr, frame = expr.expr, expr.env
+        if not isinstance(expr, Sym) or frame is None:
+            return False
+        if (frame, expr) in seen:
+            # (function(v = v))
+            return True
+        seen.add((frame, expr))
+        index = _dot_index(expr.name)
+        if index and frame.dots is not None:
+            expr = frame.dots[index - 1][1] if index <= len(frame.dots) else MISSING
+        else:
+            expr = frame.bindings.get(expr.name)
+        if expr is MISSING:
+            return True
+        if not isinstance(expr, _Promise):
+            return False
 
 
-def _flag(args, name, call, default=False):
-    v = yield from _force(args, name)
-    if v is MISSING:
-        return default
-    # (if (x) and !x's reading: a logical or number, not NA; anything else is refused)
-    if isinstance(v, RVector) and v.type in ("logical", "integer", "double") and len(v.data) == 1 and v.data[0] is not None \
-            and v.data[0] == v.data[0]:
+def _warn_partial(sess, call, args, name):
+    """options(warnPartialMatchArgs = TRUE): a warning for each argument named in part, in the formals' order and
+    before any is evaluated (R 4.5.3)."""
+    if not sess.options.get("warnPartialMatchArgs"):
+        return
+    tags = []
+    for tag, v in call.args:
+        # (the call is as written: the names given through ... are the calling function's)
+        tags += [t for t, _ in sess._dots(sess.frame) or ()] if v is sym("...") else [tag]
+    given = {formal: tag for tag, (formal, _) in zip(tags, args)}
+    for formal in sess.formals[name].formals:
+        if given.get(formal) not in (None, formal):
+            sess.warn("partial argument match of '%s' to '%s'" % (given[formal], formal), call)
+
+
+def _truth(call, name, v):
+    """An argument's value as a condition: a number is TRUE unless it is 0 (R 4.5.3)."""
+    if (isinstance(v, RVector) and v.type in ("logical", "integer", "double") and len(v.data) == 1
+            and "class" not in (v.attrs or ()) and v.data[0] is not None and v.data[0] == v.data[0]):
         return bool(v.data[0])
-    raise NotSupported("%s(%s =) other than TRUE or FALSE" % (call.fn.name, name))
+    _refuse(call, "%s = other than TRUE, FALSE or a number" % name)
 
 
-def _package(sess, args, call):
-    """The package a call names, or None for NA: its symbol or constant as written, or with character.only its
-    value; character.only is the first argument forced.  R's length error raised as RError(_LENGTH)."""
-    if (yield from _flag(args, "character.only", call)):
-        v = yield from _force(args, "package")
-        if not (isinstance(v, RVector) and v.type == "character"):
-            raise NotSupported("%s(character.only = TRUE) with a package that isn't a string" % call.fn.name)
-        if len(v.data) != 1:
-            raise RError(_LENGTH, call)
-        return v.data[0]
-    e = _expr(args["package"])
-    if isinstance(e, Sym):
-        return e.name
-    if isinstance(e, Lang) and isinstance(e.fn, Sym):
-        # (as.character(substitute(package)): a call gives its function's name and each argument)
-        if e.args:
-            raise RError(_LENGTH, call)
-        return e.fn.name
-    if isinstance(e, RVector) and len(e.data) == 1 and e.type in ("character", "logical", "integer", "double") \
-            and not e.attrs:
-        # (a constant's as.character(): "TRUE", "1", "1.5", "1e+20", "Inf", "NaN"; NA is no name)
-        from .access import as_character
-        return as_character(sess, call, [(None, e)]).data[0]
-    raise NotSupported("%s() of a package given other than as a name or a string" % call.fn.name)
+def _flag(call, args, name, default=False):
+    """Steps: argument `name`, evaluated here."""
+    expr = _given(args, name)
+    return default if expr is None else _truth(call, name, (yield expr))
 
 
-def _attach_flags(sess, args, call, name):
-    """Attach registered package `name`: quietly and warn.conflicts forced only now, as R forces them."""
-    quietly = yield from _flag(args, "quietly", call)
-    warn_conflicts = yield from _flag(args, "warn.conflicts", call, True)
-    text = attach(sess, name, quietly, warn_conflicts)
-    if text:
-        sess.write_err(text)
+def _texts(sess, call, v):
+    """A package given as a value: its elements as text, None for NA.  A string's class doesn't matter (R 4.5.3)."""
+    classes = v.attrs["class"].data if isinstance(v, RVector) and "class" in (v.attrs or ()) else []
+    if v is not NULL and (not isinstance(v, RVector) or classes and v.type != "character" and not is_factor(v)):
+        _refuse(call, "a package that isn't a name or a string")
+    if any(_of_class(sess, generic, c, sess.frame) for c in classes
+           for generic in ("as.character", "is.na", "length", "==")):
+        # (R 4.5.3 calls them, some several times)
+        _refuse(call, "a package of a class with methods of the program's own")
+    return _as_chars(v, "library()")
 
 
-def _shown(call):
-    # (the call R names: a do.call() value as itself)
-    return Lang(call.fn, [(t, v.value if isinstance(v, _Literal) else v) for t, v in call.args])
+def _written(sess, call, expr):
+    """The package as the call has it, not evaluated: a name or a constant is its text, a call its parts (R 4.5.3:
+    library(f()) looks for f; f(1), -1 and c("a", "b") are more than one)."""
+    expr = argument_expr(expr)
+    if isinstance(expr, Sym):
+        return [expr.name]
+    if not isinstance(expr, Lang):
+        return _texts(sess, call, expr)
+    fn = expr.fn
+    if isinstance(fn, RVector) and fn.type == "character":
+        fn = sym(fn.data[0])
+    if not isinstance(fn, Sym) or fn.name in ("{", "function"):
+        _refuse(call, "this expression as the package")
+    return [fn.name] + [None] * len(expr.args)
 
 
-def _closure(steps, name):
-    """A builtin that is a closure in R: its steps run under the call's frame (Callback.frame_call), and an error
-    the steps raise themselves is under it on Rscript's "Calls:" line."""
-    def framed(sess, call, args):
-        try:
-            return (yield from steps(sess, call, args))
-        except RError as err:
-            if err.call is call and not err.frames:
-                err.frames = [name]
-            raise
+def _package(sess, call, args, callback=None):
+    """Steps: the package's names, one in a right call, and whether they are a factor's; character.only is evaluated
+    first.  callback: require()'s."""
+    expr = _given(args, "package")
+    if expr is None:
+        _refuse(call, "an empty package")
+    if not (yield from _flag(call, args, "character.only")):
+        return _written(sess, call, expr), False
+    if callback is not None:
+        # (R 4.5.3: a function called in require()'s package is in frame 4; the call an error there names isn't known)
+        callback.frame_call, callback.frame_names, callback.depth = PLAIN, ("require",), 3
+    v = yield expr
+    if callback is not None:
+        callback.frame_call, callback.frame_names, callback.depth = call, None, 1
+    if isinstance(v, RVector) and v.type in ("double", "complex") and any(x is not None and x != x for x in v.data):
+        # (as a value it is an invalid name, while library(NaN) looks for a package NaN: R 4.5.3)
+        _refuse(call, "NaN as the package")
+    return _texts(sess, call, v), is_factor(v)
 
-    def run(sess, call, args):
-        shown = _shown(call)
-        if sess.options.get("warnPartialMatchArgs") and len(call.args) == len(args):
-            # (matching a closure's arguments warns of each partial name, R 4.5.3)
-            for (written, _), (formal, _) in zip(call.args, args):
-                if written and formal and written != formal:
-                    sess.warn("partial argument match of '%s' to '%s'" % (written, formal), shown)
-        return Callback(framed(sess, shown, dict(args)), preserve_visibility=True, frame_call=shown)
-    return run
+
+def _name_error(names):
+    """R's error for what can't be one package's name, or None."""
+    if len(names) != 1:
+        return "'package' must be of length 1"
+    return None if names[0] else "invalid package name"
+
+
+# (a factor evaluated as the package: attached already, or not installed, it is as its label, but it can't be attached;
+# one that do.call() writes into the call, without character.only, can: R 4.5.3)
+_FACTOR = "invalid first argument"
+
+
+def _installed(call, name):
+    if name in OTHER_BASE:
+        _refuse(call, "R's package %s, which Rill doesn't have" % name)
+    return name in PACKAGES
+
+
+def _no_package(sess, name):
+    return "there is no package called %s" % _quote(sess, name)
+
+
+def _conflicts_arg(sess, call, args, name):
+    """warn.conflicts' expression, None for its default, which one the caller wasn't given has too (R 4.5.3; the other
+    arguments are an error then)."""
+    expr = _given(args, "warn.conflicts")
+    if expr is None or _not_given(sess, expr):
+        return None
+    if name == "tidyverse" and not isinstance(expr, RVector):
+        # (an error in it takes away lubridate, the last package R's tidyverse attaches: R 4.5.3; Rill hasn't got it)
+        _refuse(call, "tidyverse and warn.conflicts = other than TRUE or FALSE")
+    return expr
+
+
+def _report_conflicts(sess, call, name, expr, catching=False):
+    """Steps: evaluate warn.conflicts, the package being attached, and write its conflict report.  An error, a
+    return() or a break there takes position 2 of the search path away, whatever it is by then (R 4.5.3).
+    catching: for require(), None or the error's message."""
+    done = False
+    try:
+        if expr is not None:
+            v = yield Callback.catching(expr) if catching else expr
+            if isinstance(v, Caught):
+                return v.message
+        if (expr is None or _truth(call, "warn.conflicts", v)) and not sess.suppress_startup:
+            sess.write_err(_text(sess, PACKAGES[name].conflicts))
+        done = True
+    finally:
+        if not done:
+            _unbind_first(sess)
 
 
 def _library(sess, call, args):
-    name = yield from _package(sess, args, call)
-    logical = yield from _flag(args, "logical.return", call)
-    if name is None or name == "":
-        raise RError("invalid package name", call)
-    ok = is_attached(sess, name)
-    if not ok:
-        if name in OTHER_BASE:
-            raise NotSupported("package '%s'" % name)
-        if name in PACKAGES:
-            yield from _attach_flags(sess, args, call, name)
-            ok = True
-        else:
-            msg = "there is no package called %s" % _quote(sess, name)
-            if not logical:
-                raise RError(msg, call)
-            if not (yield from _flag(args, "quietly", call)):
-                sess.warn(msg, call)
+    if _not_given(sess, _given(args, "package")):
+        # (R 4.5.3 lists the installed packages, as library() does)
+        _refuse(call, "a package the caller wasn't given")
+    names, factor = yield from _package(sess, call, args)
+    error = _name_error(names)
+    if error:
+        raise RError(error, call)
+    name = names[0]
+    attached = is_attached(sess, name)
+    installed = attached or _installed(call, name)
+    if not attached and installed:
+        if factor:
+            raise plain_error(_FACTOR)
+        # (attached before logical.return is evaluated; quietly only where a dependency's line may be written: R 4.5.3
+        # doesn't evaluate it otherwise, and it hides none of the package's own text)
+        conflicts = _conflicts_arg(sess, call, args, name)
+        quietly = False
+        if not all(is_attached(sess, d) for d in PACKAGES[name].depends):
+            quietly = yield from _flag(call, args, "quietly")
+            if is_attached(sess, name):
+                _refuse(call, "a quietly that attaches the package")
+        sess.write_err(attach(sess, name, quietly))
+    logical = yield from _flag(call, args, "logical.return")
+    if not installed:
+        if not logical:
+            raise RError(_no_package(sess, name), call)
+        if not (yield from _flag(call, args, "quietly")):
+            sess.warn(_no_package(sess, name), call)
+    elif not attached:
+        yield from _report_conflicts(sess, call, name, conflicts)
     sess.visible = logical
-    return lgl([ok]) if logical else attached_names(sess)
+    return lgl([installed]) if logical else attached_names(sess)
 
 
-_NO_NAME = object()
+def library(sess, call, args):
+    """library(package, character.only, logical.return, quietly, warn.conflicts)."""
+    _warn_partial(sess, call, args, "library")
+    return Callback(_own_errors(call, "library", _library(sess, call, args)), preserve_visibility=True,
+                    frame_call=call, depth=1)
 
 
-def _require(sess, call, args):
-    try:
-        name = yield from _package(sess, args, call)
-    except RError as err:
-        if err.message != _LENGTH:
-            raise
-        name = _NO_NAME
-    if isinstance(name, str) and is_attached(sess, name):
+def _require(sess, call, args, callback):
+    """Steps: whether the package is attached now.  A missing one is a warning, any other error a line on stderr."""
+    names, factor = yield from _package(sess, call, args, callback)
+    if len(names) > 1:
+        raise plain_error("the condition has length > 1")
+    name = "NA" if names == [None] else "".join(names)
+    if is_attached(sess, name):
+        # (looked up before the name is checked: with "package:NA" attached require(NA) is TRUE, R 4.5.3)
         sess.visible = False
         return lgl([True])
-    quietly = yield from _flag(args, "quietly", call)
+    error = _name_error(names)
+    installed = not error and _installed(call, name)
+    conflicts = _conflicts_arg(sess, call, args, name) if installed else None
+    quietly = yield from _flag(call, args, "quietly")
     if not (quietly or sess.suppress_startup):
-        # (R's announcement of character(0) is its value printed alone, R 4.5.3)
-        sess.write_err("character(0)\n" if name is _NO_NAME else
-                       "Loading required package: %s\n" % ("NA" if name is None else name))
-    failure = None
-    ok = False
-    if name is _NO_NAME:
-        failure = _LENGTH
-    elif name is None or name == "":
-        failure = "invalid package name"
-    elif name in OTHER_BASE:
-        raise NotSupported("package '%s'" % name)
-    elif name not in PACKAGES:
-        if not quietly:
-            sess.warn("there is no package called %s" % _quote(sess, name), PLAIN)
-    else:
+        sess.write_err("Loading required package: %s\n" % name if names else "character(0)\n")
+    if not error and is_attached(sess, name):
+        # (by quietly: R 4.5.3 doesn't attach it again, nor evaluate warn.conflicts)
+        sess.visible = False
+        return lgl([True])
+    if installed:
+        # (a function called in warn.conflicts is in frame 7: the evaluator counts the catching's four, sysframes.py)
+        callback.depth = 2
         try:
-            yield from _attach_flags(sess, args, call, name)
-            ok = True
+            if factor:
+                raise plain_error(_FACTOR)
+            sess.write_err(attach(sess, name, quietly))
+            error = yield from _report_conflicts(sess, call, name, conflicts, catching=True)
         except RError as err:
-            failure = err.message
-    if failure is not None and not quietly:
-        # (require() reports library()'s error and answers FALSE, R 4.5.3)
-        sess.write_err("Failed with error:  %s\n" % _quote(sess, failure))
+            error = err.message
+    elif not error and not quietly:
+        sess.warn(_no_package(sess, name), PLAIN)
+    if error and not quietly:
+        _write_failure(sess, error)
     sess.visible = False
-    return lgl([ok])
+    return lgl([installed and not error])
 
 
-library = _closure(_library, "library")
-require = _closure(_require, "require")
+def _write_failure(sess, error):
+    """The line for an error require() caught, and the warnings raised before it, headed as after try()'s error
+    (tries.py)."""
+    text = "Failed with error:  %s\n" % _quote(sess, error)
+    if sess.warnings:
+        from . import _warning_lines
+        text += "In addition: " + _warning_lines(sess)
+        sess.warnings = []
+    sess.write_err(text)
 
 
-def _suppress(sess, call, args):
-    """suppressPackageStartupMessages(expr): expr's value and visibility, with what attaching writes dropped."""
-    args = dict(args)
-    if "expr" not in args or args["expr"].expr is MISSING:
+def require(sess, call, args):
+    """require(package, quietly, warn.conflicts, character.only)."""
+    _warn_partial(sess, call, args, "require")
+    callback = Callback(None, preserve_visibility=True, frame_call=call, depth=1)
+    callback.steps = _require(sess, call, args, callback)
+    return callback
+
+
+def _suppress(sess, call, expr):
+    if expr is None:
         err = RError('argument "expr" is missing, with no default', call)
-        err.frames = ["suppressPackageStartupMessages", "withCallingHandlers"]
+        err.frames = ["suppressPackageStartupMessages"]
         raise err
     sess.suppress_startup += 1
     try:
-        return (yield from _force(args, "expr"))
+        return (yield expr)
     finally:
+        # (run too when the evaluator closes the steps: an error, a return() or a loop's break inside)
         sess.suppress_startup -= 1
 
 
 def suppress_startup(sess, call, args):
-    # (an error or a warning in expr is under a call of R's own code: no call shown)
-    return Callback(_suppress(sess, call, args), preserve_visibility=True, frame_call=PLAIN,
-                    frame_names=("suppressPackageStartupMessages", "withCallingHandlers"), depth=2)
+    """suppressPackageStartupMessages(expr): expr's value and visibility, attach()'s texts left out."""
+    _warn_partial(sess, call, args, "suppressPackageStartupMessages")
+    # (a stop() directly in it names no call, R 4.5.3)
+    return Callback(_suppress(sess, call, _given(args, "expr")), preserve_visibility=True, frame_call=PLAIN,
+                    frame_names=("suppressPackageStartupMessages",), depth=2)
 
 
 ENTRIES = {"library": library, "require": require, "suppressPackageStartupMessages": suppress_startup}

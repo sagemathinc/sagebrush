@@ -1479,6 +1479,16 @@
    "class": "not-implemented",
    "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused (phase D)",
    "sha256": "47e7d174d9694273e893db265b9dbdfcfa6d66fc0e5c41e8c2226c0a0846793b"
+  },
+  "rill-tests/pkgs/test_3.R#suppress-library-missing": {
+   "class": "internal-call",
+   "reason": "R's \"Calls:\" line goes on with a function of its own; Rill's ends at the function called, the message the same (design/rill.md §14)",
+   "sha256": "8f4b9cbbb90af8a1fbab69dd96d143201c9a9ef6f5f3f7476589f22144b4cf1e"
+  },
+  "rill-tests/pkgs/test_3.R#suppress-missing-expr": {
+   "class": "internal-call",
+   "reason": "R's \"Calls:\" line goes on with a function of its own; Rill's ends at the function called, the message the same (design/rill.md §14)",
+   "sha256": "9806456ae547f4e1169aa2d650f760d8292a55daaa45003907329339ced1bf03"
   }
  },
  "format": 1
