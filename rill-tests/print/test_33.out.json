@@ -1,0 +1,73 @@
+{
+ "cases": [
+  {
+   "id": "mark-carry-widens",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \" 99,999.50\" \"     20.62\"\n"
+  },
+  {
+   "id": "mark-below-half-does-not",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"99,999.40\" \"    20.62\"\n"
+  },
+  {
+   "id": "mark-carry-negative-and-missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \" -99,999.50\" \"      20.62\"\n[1] \"-99,999.40\" \"     20.62\"\n[1] \" 99,999.50\" \"        NA\" \"     20.62\"\n"
+  },
+  {
+   "id": "mark-carry-no-mark-put-in",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \" 999.60\" \"   0.08\"\n[1] \"999.40\" \"  0.08\"\n"
+  },
+  {
+   "id": "mark-width-up-to-the-common-one",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1,234\"\n[1] \" 1,234\"\n[1] \"1,234\" \"    1\"\n[1] \" 1,234\" \"     1\"\n"
+  },
+  {
+   "id": "mark-width-with-a-carry",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \" 99,999.50\" \"     20.62\"\n[1] \"  99,999.50\" \"      20.62\"\n"
+  },
+  {
+   "id": "mark-width-two-marks",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"  1,234,567\" \"         NA\" \"         -3\"\n[1] \"    -99,999.50\" \"  1,234,567.25\"\n"
+  },
+  {
+   "id": "mark-width-trim",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1,234\"\n[1] \"99,999.50\" \"20.62\"    \n"
+  },
+  {
+   "id": "mark-width-no-digits-to-mark",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"    12\"\n[1] \"1.23456e+05\"\n"
+  },
+  {
+   "id": "mark-matrix-and-summary",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]         [,2]        \n[1,] \" 99,999.50\" \"     20.62\"\n        Min.      1st Qu.       Median         Mean      3rd Qu.         Max. \n\"     20.62\" \" 25,015.34\" \" 50,010.06\" \" 50,010.06\" \" 75,004.78\" \" 99,999.50\" \n"
+  },
+  {
+   "id": "mark-prettynum-and-formatc",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"99,999.5\" \"20.62\"   \n[1] \" 99,999.50\" \"     20.62\"\n"
+  }
+ ],
+ "file": "rill-tests/print/test_33.R",
+ "format": "rill-out",
+ "v": 1
+}

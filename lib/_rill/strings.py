@@ -1065,6 +1065,16 @@ def _format(sess, call, args):
     mark = _big_mark(args, "format", call)
     if mark and x.type not in ("double", "integer"):
         raise NotSupported("format(big.mark =) of non-numeric values")
+    if mark and not trim:
+        # (the strings are padded to their common width, or to width =, and then the marks go in: all come out wider by
+        # the most marks any of them gets, R 4.5.3: format(1234L, width = 5, big.mark = ",") is " 1,234", and
+        # format(c(99999.5, 20.62), digits = 4, big.mark = ",") " 99,999.50" "     20.62"; with trim = TRUE, width = 5
+        # it is "1,234"; rill-tests/print/test_33.R)
+        marks = 0
+        for e in x.data:
+            s = raw(e)
+            width, marks = max(width, len(s)), max(marks, len(_group_digits(s, mark)) - len(s))
+        width, field_width = max(width, field_width) + marks, 0
     return _formatted_strings(x, lambda i: _group_digits(raw(x.data[i]), mark),
                               max(width, field_width) if not trim else width,
                               x.type == "character", trim)
