@@ -11,6 +11,14 @@
 // entry is set exactly.  So an entry may be stale (early, or for an alarm that
 // is gone) but never missing; a stale one wakes its object, which then reads
 // its own alarm.
+//
+// Its table is `object_alarms`.  Builds before December 23, 2026 kept theirs in
+// `alarms`.  They can't see an alarm a newer build stored (actor.ts,
+// renameAlarm), so when one ran again on newer data it removed the entry of
+// each such object it opened.  `object_alarms` is a table they don't know:
+// nothing of it is lost, and after the next upgrade those alarms run.  What
+// `alarms` holds is taken in at every start, and an entry leaves it once this
+// build has opened its object.
 
 import { Database } from "bun:sqlite";
 import { createHash, randomBytes } from "node:crypto";
@@ -61,7 +69,8 @@ export class PortableRuntime {
       const r = this.index.query("SELECT * FROM pragma_journal_mode(), pragma_synchronous()").get() as { journal_mode: string; synchronous: number };
       if (r.journal_mode !== "wal" || Number(r.synchronous) !== 2) throw new Error(`runtime.sqlite: pragmas not in effect: ${JSON.stringify(r)}`);
     }
-    this.index.run("CREATE TABLE IF NOT EXISTS alarms (class TEXT NOT NULL, name TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (class, name))");
+    for (const t of ["object_alarms", "alarms"]) this.index.run(`CREATE TABLE IF NOT EXISTS ${t} (class TEXT NOT NULL, name TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (class, name))`);
+    this.index.run("INSERT INTO object_alarms (class, name, at) SELECT class, name, at FROM alarms WHERE true ON CONFLICT (class, name) DO UPDATE SET at = min(at, excluded.at)");
   }
 
   /** Where an object's database lives: by class and a digest of its name. */
@@ -134,14 +143,16 @@ export class PortableRuntime {
   /** Before a COMMIT: the index gains `at`, or keeps an earlier entry; nothing is deleted or moved later. */
   private widenAlarm(cls: string, name: string, at: number | null): void {
     if (at === null) return;
-    this.index.query("INSERT INTO alarms (class, name, at) VALUES (?, ?, ?) ON CONFLICT (class, name) DO UPDATE SET at = min(at, excluded.at)").run(cls, name, at);
+    this.index.query("INSERT INTO object_alarms (class, name, at) VALUES (?, ?, ?) ON CONFLICT (class, name) DO UPDATE SET at = min(at, excluded.at)").run(cls, name, at);
     if (at < this.timerAt) this.schedule();
   }
 
   /** Record an object's alarm in the index exactly, durably (null: none): after its COMMIT, or after an open. */
   private indexAlarm(cls: string, name: string, at: number | null): void {
-    if (at === null) this.index.query("DELETE FROM alarms WHERE class = ? AND name = ?").run(cls, name);
-    else this.index.query("INSERT INTO alarms (class, name, at) VALUES (?, ?, ?) ON CONFLICT (class, name) DO UPDATE SET at = excluded.at").run(cls, name, at);
+    if (at === null) this.index.query("DELETE FROM object_alarms WHERE class = ? AND name = ?").run(cls, name);
+    else this.index.query("INSERT INTO object_alarms (class, name, at) VALUES (?, ?, ?) ON CONFLICT (class, name) DO UPDATE SET at = excluded.at").run(cls, name, at);
+    // (an older build's entry, now covered above; without one nothing is written)
+    this.index.query("DELETE FROM alarms WHERE class = ? AND name = ?").run(cls, name);
     if (at !== null && at < this.timerAt) this.schedule();
   }
 
@@ -151,7 +162,7 @@ export class PortableRuntime {
   }
 
   private schedule(minDelay = 0): void {
-    const rows = this.index.query("SELECT class, name, at FROM alarms ORDER BY at").all() as { class: string; name: string; at: number }[];
+    const rows = this.index.query("SELECT class, name, at FROM object_alarms ORDER BY at").all() as { class: string; name: string; at: number }[];
     const next = rows.find((r) => !this.parked.has(`${r.class}\u0000${r.name}`));
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
@@ -169,7 +180,7 @@ export class PortableRuntime {
     if (this.firing) return;
     this.firing = true;
     try {
-      const due = (this.index.query("SELECT class, name, at FROM alarms WHERE at <= ? ORDER BY at").all(Date.now()) as { class: string; name: string; at: number }[]).filter((d) => !this.parked.has(`${d.class}\u0000${d.name}`));
+      const due = (this.index.query("SELECT class, name, at FROM object_alarms WHERE at <= ? ORDER BY at").all(Date.now()) as { class: string; name: string; at: number }[]).filter((d) => !this.parked.has(`${d.class}\u0000${d.name}`));
       await Promise.all(due.map(async (d) => {
         let outcome = "refused";
         try {
@@ -215,7 +226,7 @@ export class PortableRuntime {
 
   async health() {
     const actors = await Promise.all([...this.actors.values()].map((p) => p.then((a) => a.health(), (e) => ({ error: String(e) }))));
-    const alarms = this.index.query("SELECT class, name, at FROM alarms ORDER BY at").all() as { class: string; name: string; at: number }[];
+    const alarms = this.index.query("SELECT class, name, at FROM object_alarms ORDER BY at").all() as { class: string; name: string; at: number }[];
     const now = Date.now();
     return {
       actors,

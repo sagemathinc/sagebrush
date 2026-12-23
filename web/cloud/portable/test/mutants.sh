@@ -73,14 +73,15 @@ mutant reset-skips-closing-socket contract:close '  closeNow(code: number, reaso
 # (alarms: their lifecycle in actor.ts, then their index and dispatch in runtime.ts)
 mutant alarm-deleted-before-handler alarms:crash '        try {
           await inst?.alarm?.({ retryCount: row.retries, isRetry: row.retries > 0 });' '        this.statement(gen);
-        this.database.run("DELETE FROM _portable_alarm WHERE id = 1");
+        this.database.run("DELETE FROM _cf_portable_alarm WHERE id = 1");
         this.noteAlarm();
         try {
           await inst?.alarm?.({ retryCount: row.retries, isRetry: row.retries > 0 });'
-mutant failure-not-rescheduled alarms:failing '          this.database.query("UPDATE _portable_alarm SET at = ?, retries = ? WHERE id = 1 AND at = ? AND retries = ?").run(next, row.retries + 1, row.at, row.retries);' '          void next;'
+mutant failure-not-rescheduled alarms:failing '          this.database.query("UPDATE _cf_portable_alarm SET at = ?, retries = ? WHERE id = 1 AND at = ? AND retries = ?").run(next, row.retries + 1, row.at, row.retries);' '          void next;'
 mutant result-left-waiting contract:awaiting '    this.txn?.awaiting.add(ev);' '    void ev;'
 mutant fetch-not-gated contract:outbound '        c.actor.beforeOutbound(c.gen, what);' '        void what;'
-mutant widen-not-before-commit alarms:create '        this.opts.onAlarm!(alarmAt, "widen");' '        void alarmAt;'
+mutant widen-not-before-commit alarms:create '        this.opts.onAlarm(alarmAt, "widen");' '        void alarmAt;'
+mutant old-alarm-table-lost alarms:renamed '      renameAlarm(db);' ''
 restore
 src=$here/web/cloud/portable/runtime.ts
 cp "$src" "$orig"
@@ -88,9 +89,11 @@ mutant index-not-widened alarm-index '  private widenAlarm(cls: string, name: st
     if (at === null) return;' '  private widenAlarm(cls: string, name: string, at: number | null): void {
     return;'
 mutant widen-deletes alarm-index '    if (at === null) return;
-    this.index.query("INSERT INTO alarms (class, name, at) VALUES (?, ?, ?) ON CONFLICT (class, name) DO UPDATE SET at = min(at, excluded.at)")' '    if (at === null) { this.index.query("DELETE FROM alarms WHERE class = ? AND name = ?").run(cls, name); return; }
-    this.index.query("INSERT INTO alarms (class, name, at) VALUES (?, ?, ?) ON CONFLICT (class, name) DO UPDATE SET at = min(at, excluded.at)")'
-mutant widen-moves-later alarm-index 'DO UPDATE SET at = min(at, excluded.at)' 'DO UPDATE SET at = excluded.at'
+    this.index.query("INSERT INTO object_alarms (class, name, at) VALUES (?, ?, ?) ON CONFLICT (class, name) DO UPDATE SET at = min(at, excluded.at)")' '    if (at === null) { this.index.query("DELETE FROM object_alarms WHERE class = ? AND name = ?").run(cls, name); return; }
+    this.index.query("INSERT INTO object_alarms (class, name, at) VALUES (?, ?, ?) ON CONFLICT (class, name) DO UPDATE SET at = min(at, excluded.at)")'
+mutant widen-moves-later alarm-index 'VALUES (?, ?, ?) ON CONFLICT (class, name) DO UPDATE SET at = min(at, excluded.at)' 'VALUES (?, ?, ?) ON CONFLICT (class, name) DO UPDATE SET at = excluded.at'
+mutant older-index-not-read alarms:renamed '    this.index.run("INSERT INTO object_alarms (class, name, at) SELECT' '    void ("INSERT INTO object_alarms (class, name, at) SELECT'
+mutant older-index-entry-kept alarms:renamed '    this.index.query("DELETE FROM alarms WHERE class = ? AND name = ?").run(cls, name);' ''
 mutant no-startup-discovery alarms:overdue '  start(): void {
     this.schedule();' '  start(): void {'
 mutant stub-not-gated contract:outbound '      caller?.beforeOutbound(what);

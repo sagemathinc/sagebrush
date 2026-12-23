@@ -50,8 +50,8 @@ function stored(dir: string): { actor: number | null; index: number | null } {
   const i = new Database(join(dir, "state", "runtime.sqlite"), { readonly: true });
   try {
     return {
-      actor: ((a.query("SELECT at FROM _portable_alarm").get() as Row | null)?.at ?? null) as number | null,
-      index: ((i.query("SELECT at FROM alarms WHERE class = 'Probe'").get() as Row | null)?.at ?? null) as number | null,
+      actor: ((a.query("SELECT at FROM _cf_portable_alarm").get() as Row | null)?.at ?? null) as number | null,
+      index: ((i.query("SELECT at FROM object_alarms WHERE class = 'Probe'").get() as Row | null)?.at ?? null) as number | null,
     };
   } finally {
     a.close();

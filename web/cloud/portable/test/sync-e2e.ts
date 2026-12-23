@@ -167,6 +167,11 @@ async function main(root: string): Promise<Row> {
   // ("Delete my synced data" for an account: its own deletion, recorded in D1 as running or done, kind self)
   const cookie2 = await signIn(s.url, ACCOUNT2);
   const en2 = await (await fetch(s.url + "/api/sync/v1/enable", { method: "POST", headers: { cookie: cookie2, origin: s.url, "content-type": "application/json" }, body: "{}" })).json() as Row;
+  const hello = { t: "hello", v: 3, device: "e2e-device-dddd", name: "e2e d", index_after: 0 };
+  const d1 = await Socket.open(s.url, cookie2);
+  d1.ws.send(JSON.stringify(hello));
+  await d1.wait((m) => m.t === "welcome");
+  check((await d1.ask({ t: "ops", ops: [{ dseq: 1, t: 1, by: "person", op: "mkdir", path: "/gone", kind: "folder" }] })).t === "ack", "an op to delete", d1.msgs.slice(-2));
   const pu = await fetch(s.url + "/api/sync/v1/delete", { method: "POST", headers: { cookie: cookie2, origin: s.url, "content-type": "application/json" }, body: JSON.stringify({ confirm: "delete", generation: en2.generation }) });
   const puBody = await pu.json() as Row;
   const OWNER2 = createHash("sha256").update("sagebrush-account\n" + ACCOUNT2).digest("hex");
@@ -174,6 +179,19 @@ async function main(root: string): Promise<Row> {
   const syncPart = db.query("SELECT state, kind FROM sync_accounts WHERE account_hash = ? AND generation = ?").get(OWNER2, en2.generation) as Row | null;
   db.close();
   check(pu.status === 202 && puBody.state === "deleting" && syncPart?.kind === "self" && (syncPart.state === "deleting" || syncPart.state === "purged"), "\"Delete my synced data\" starts the account's own deletion, recorded in D1", { status: pu.status, puBody, en2, syncPart });
+
+  // (it ends, by the object's own alarm, and the server is still there: the object drops its tables, never the runtime's.
+  // Then sync turned on again starts from nothing)
+  const status2 = async () => (await (await fetch(s.url + "/api/sync/v1/status", { headers: { cookie: cookie2, origin: s.url, "sec-fetch-site": "same-origin" } })).json()) as Row;
+  let off = await status2();
+  for (let i = 0; i < 300 && off.state !== "off"; i++) { await Bun.sleep(50); off = await status2(); }
+  check(off.state === "off", "the deletion ends", off);
+  const en3 = await (await fetch(s.url + "/api/sync/v1/enable", { method: "POST", headers: { cookie: cookie2, origin: s.url, "content-type": "application/json" }, body: "{}" })).json() as Row;
+  const d2 = await Socket.open(s.url, cookie2);
+  d2.ws.send(JSON.stringify(hello));
+  const welcome2 = await d2.wait((m) => m.t === "welcome");
+  const index2 = await d2.wait((m) => m.t === "index");
+  check(en3.generation > en2.generation && welcome2.next_dseq === 1 && index2.ops.length === 0 && !JSON.stringify(d2.msgs).includes("/gone"), "sync turned on again: a new registration, with nothing of the deleted one", { en3, welcome2, index2 });
 
   // (a sign-out whose revocation can't be recorded fails (503), and the session stays.  A failed BEGIN is a disk error:
   // the whole site stops (disk-gate.ts), so the session is read from the database itself; this is the run's last step)
@@ -195,7 +213,7 @@ async function main(root: string): Promise<Row> {
   check(lo3.status === 503 && sessions() === before3, "a sign-out that can't revoke fails, and keeps the session", { logout: lo3.status, before3, after: sessions() });
   check(me.status === 503 && record.state === "poisoned", "the failed BEGIN stopped the site: every request refused, recorded durably", { me: me.status, record });
   await kill(s);
-  return { enabled, op: op.ops[0], claim: claim.claim, batches: acked.length, head, afterRestart: { index: idx.ops.length, nextDseq: welcome.next_dseq, lastBatchPulled: lastPresent }, signOut: { status: lo.status, socketClosed: closedBy, lateAck: lateAck !== null }, purge: { status: pu.status, sync: syncPart }, refusedSignOut: { logout: lo3.status, sessionStill: me.status } };
+  return { enabled, op: op.ops[0], claim: claim.claim, batches: acked.length, head, afterRestart: { index: idx.ops.length, nextDseq: welcome.next_dseq, lastBatchPulled: lastPresent }, signOut: { status: lo.status, socketClosed: closedBy, lateAck: lateAck !== null }, purge: { status: pu.status, sync: syncPart, ended: off.state, again: en3.generation }, refusedSignOut: { logout: lo3.status, sessionStill: me.status } };
 }
 
 if (process.argv[2] === "--serve") await serve(process.argv[3]);
