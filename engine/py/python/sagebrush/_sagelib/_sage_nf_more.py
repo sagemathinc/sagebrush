@@ -300,6 +300,93 @@ def _cyclo_convert(x, K):
     return _cyclo_embed(d, c, K) if (n if n % 2 == 0 else 2 * n) % d == 0 else None
 
 
+def _embedded_convert(x, K):
+    """x, an element of another field, in the number field K when both fields
+    are embedded in the complex numbers, one contains the other, and x's value
+    is in K; else None.  For quadratic and cyclotomic fields (those that come
+    with an embedding here), exactly.
+
+    EXAMPLES::
+
+        sage: K.<a> = QuadraticField(5); J.<b> = QuadraticField(5, 'b', embedding=-2.2)
+        sage: a in J, J(a), a == -b, J(a) == a, QuadraticField(2).gen() in K, QuadraticField(2)(1) in K
+        (True, -b, True, True, False, False)
+        sage: C.<z> = CyclotomicField(5); C(a), C(b) + C(a), K(z + 1/z), z in K, a in C
+        (-2*z^3 - 2*z^2 - 1, 0, 1/2*a - 1/2, False, True)
+        sage: Q.<q> = QuadraticField(20); Q(a), K(q), i in QuadraticField(-1, 'i', embedding=-I)
+        (1/2*q, 2*a, True)
+    """
+    L = x._K
+    if not (_nf_embedded(K) and _nf_embedded(L)):
+        return None
+    g = _embedded_gen(L, K)
+    if g is not None:
+        r = K(0)
+        for c in reversed(x.list()):
+            r = r * g + c
+        return r
+    g = _embedded_gen(K, L)
+    if g is None:
+        return None
+    # (K is quadratic inside L: x = u + v g, v from a coordinate where g has one)
+    xs, gs = x.list(), g.list()
+    j = next(j for j in range(1, len(gs)) if gs[j])
+    v = xs[j] / gs[j]
+    if any(a != v * b for a, b in zip(xs[1:], gs[1:])):
+        return None
+    return K([xs[0] - v * gs[0], v])
+
+
+def _embedded_gen(L, K):
+    """The generator of the quadratic field L in K, both embedded; None when L
+    is not quadratic or not in K."""
+    m, n = _cyclo_order(L), _cyclo_order(K)
+    if L._n != 2 or m and n or not (n or K._n == 2):
+        return None
+    known = K.__dict__.setdefault("_embedded_gens", {})
+    if L not in known:
+        known[L] = _find_gen(L, K, n)
+    return known[L]
+
+
+def _root(L):
+    """(t, sign, D): the generator of the quadratic field L is t + sign sqrt(D)/2, sqrt(D) > 0 or on the upper half
+    of the imaginary axis."""
+    q, p, _ = [_F(c) for c in L._uf]
+    D, z = p * p - 4 * q, L._gen_value() + float(p) / 2
+    return -p / 2, 1 if (z.real if D > 0 else z.imag) > 0 else -1, D
+
+
+def _square_root(q):
+    """The positive square root of the positive fraction q when it is rational, else None."""
+    import math
+    r = _F(math.isqrt(q.numerator), math.isqrt(q.denominator))
+    return r if r * r == q else None
+
+
+def _find_gen(L, K, n):
+    t, sign, D = _root(L)
+    if not n:
+        u, s, E = _root(K)
+        r = _square_root(D / E) if D / E > 0 else None
+        # (sqrt(D) = r sqrt(E), and sqrt(E)/2 = s (the generator of K - u))
+        return None if r is None else K([t - sign * s * r * u, sign * s * r])
+    # the least d of D's sign dividing n with D/d a square is the discriminant of L, and sqrt(d) is its Gauss sum
+    for e in range(3, n + 1):
+        d = e if D > 0 else -e
+        if n % e == 0 and d % 4 < 2:
+            r = _square_root(D / d)
+            if r is not None:
+                break
+    else:
+        return None
+    c = [_F(0)] * n
+    for k in range(1, e):
+        c[k * (n // e)] = sign * r / 2 * int(_sa().kronecker_symbol(d, k))
+    c[0] = t
+    return K(c)
+
+
 def _cyclo_pushout(a, b):
     """a and b of cyclotomic fields where b's does not map into a's, both in b's field when a's maps into it
     (Python does not reflect an operation between two elements of one class), else in Q(zeta_lcm), as

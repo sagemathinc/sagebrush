@@ -2831,17 +2831,32 @@ class FactorizationOrder:
     __rmul__ = __imul__ = __mul__
 
     def __pow__(self, n):
-        """The n-th power, for the factorization of a number.
+        """The n-th power: of the unit and of each factor; a negative one for
+        the factorization of a number.
 
         EXAMPLES::
 
             sage: factor(12)^2, factor(12)^-1, ~factor(-2/3), factor(12) * factor(12)^-1
             (2^4 * 3^2, 2^-2 * 3^-1, -1 * 2^-1 * 3, 1)
+            sage: F = factor(QQ['x'](2)); F^2, F^3, ~F, (F^2).value(), F^0, factor(-1)^-2
+            (4, 8, 1/2, 4, 1, 1)
+            sage: R.<x> = QQ[]; (2*x + 2).factor()^2, ((2*x + 2).factor()^2).value()
+            ((4) * (x + 1)^2, 4*x^2 + 8*x + 4)
         """
-        if self._numbers() is None or not isinstance(n, int):
+        if not isinstance(n, int) or not hasattr(self, "value") and n < 1:
             return NotImplemented
-        import sage_all
-        return sage_all.Factorization([(p, k * n) for p, k in self] if n else [], self._unit if n % 2 else 1)
+        n, u = int(n), self._unit
+        if self._numbers() is not None:
+            import sage_all
+            if n < 0 and isinstance(u, int) and u not in (1, -1):
+                u = sage_all.QQ(u)
+            return sage_all.Factorization([(p, k * n) for p, k in self] if n else [], (u if n % 2 else 1) if u in (1, -1) else u ** n)
+        if n < 1:
+            return NotImplemented
+        state = dict(self.__dict__, _unit=u ** n)
+        if state.get("_cv") is not None:
+            state["_cv"] **= n
+        return _remake_factorization(type(self), [(p, k * n) for p, k in self], state)
 
     def __invert__(self):
         r = self.__pow__(-1)

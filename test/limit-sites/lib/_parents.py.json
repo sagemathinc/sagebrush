@@ -100,16 +100,6 @@
   "owner": "ordinary error or text",
   "reason": "names a mathematical precondition or describes a value; refuses no size"
  },
- "lib/_parents.py :: _maps_to :: except (TypeError, NotImplementedError, AttributeError): #0": {
-  "class": "none",
-  "owner": "membership",
-  "reason": "an operation that a ring doesn't have, or a conversion it refuses, means that the element is not in it; refuses nothing"
- },
- "lib/_parents.py :: _one :: except (AttributeError, TypeError, NotImplementedError): #0": {
-  "class": "none",
-  "owner": "membership",
-  "reason": "an operation that a ring doesn't have, or a conversion it refuses, means that the element is not in it; refuses nothing"
- },
  "lib/_parents.py :: _rational :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
   "class": "none",
   "owner": "membership",
@@ -129,21 +119,6 @@
   "class": "coverage",
   "owner": "coercion model",
   "reason": "pushouts with families not yet on Parent (RDF, CDF, RR, polynomial rings, finite fields: migrations M2 to M5) and map properties not yet modelled: unsupported features, not caps"
- },
- "lib/_parents.py :: _tower_member :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
-  "class": "none",
-  "owner": "membership",
-  "reason": "an operation that a ring doesn't have, or a conversion it refuses, means that the element is not in it; refuses nothing"
- },
- "lib/_parents.py :: number_field_member :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
-  "class": "none",
-  "owner": "membership",
-  "reason": "an operation that a ring doesn't have, or a conversion it refuses, means that the element is not in it; refuses nothing"
- },
- "lib/_parents.py :: polynomial_member :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
-  "class": "none",
-  "owner": "membership",
-  "reason": "an operation that a ring doesn't have, or a conversion it refuses, means that the element is not in it; refuses nothing"
  },
  "lib/_parents.py :: pushout :: raise NotImplementedError(\"pushout with %r is not available in sagebrush yet\" % (P,)) #0": {
   "class": "coverage",

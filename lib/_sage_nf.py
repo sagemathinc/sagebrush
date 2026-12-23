@@ -342,6 +342,9 @@ class NumberField_absolute(_ParentMethods):
                 # coercions between unrelated fields stay refused)
                 if all(c == 0 for c in x._c[1:]):
                     return self(x._c[0])
+                y = _more()._embedded_convert(x, self)
+                if y is not None:
+                    return y
                 if _cyclo_maps(self, x._K):
                     # (an element of Q(zeta_9) that is not in Q(zeta_3), as Sage)
                     raise ValueError("Element %s has no image in the codomain" % (x,))
@@ -1661,11 +1664,13 @@ class NumberFieldElement(_RationalValue):
             m, n = _cyclo_order(self._K), _cyclo_order(other._K)
             if m is not None and n is not None:
                 return self._c == other._c if m == n else _more()._cyclo_lowest(m, self._c) == _more()._cyclo_lowest(n, other._c)
-            # in different fields only rational numbers compare, as the
-            # rationals they are (K(1) == 1 == L(1); hashes agree)
-            if all(c == 0 for c in self._c[1:]) and all(c == 0 for c in other._c[1:]):
-                return self._c[0] == other._c[0]
-            return False
+            # in different fields rational numbers compare, as the
+            # rationals they are (K(1) == 1 == L(1); hashes agree), and so
+            # do the values of embedded fields when one contains the other
+            if all(c == 0 for c in self._c[1:]) or all(c == 0 for c in other._c[1:]):
+                return not any(self._c[1:]) and not any(other._c[1:]) and self._c[0] == other._c[0]
+            y = _more()._embedded_convert(other, self._K)
+            return y is not None and y._c == self._c
         from _sage_poly import Polynomial
         if isinstance(other, Polynomial):
             if other.degree() > 0:
