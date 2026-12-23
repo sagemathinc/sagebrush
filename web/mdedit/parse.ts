@@ -229,11 +229,11 @@ export function parse(T) {
     function cells(a, e) {
       while (e > a && /[ \t]/.test(T[e - 1])) e--;
       if (T[a] === "|") a++;
-      if (e > a && T[e - 1] === "|" && T[e - 2] !== "\\") e--;
+      if (e > a && T[e - 1] === "|") { let k = e - 1; while (k > a && T[k - 1] === "\\") k--; if ((e - 1 - k) % 2 === 0) e--; }
       const o = [];
       let s = a;
       for (let k = a; k <= e; k++) {
-        if (k < e && T[k] === "\\") { k++; continue; }
+        if (k < e - 1 && T[k] === "\\") { k++; continue; }
         if (k === e || T[k] === "|") {
           let x = s, y = k;
           while (x < y && /[ \t]/.test(T[x])) x++;

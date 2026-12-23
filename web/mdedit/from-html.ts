@@ -66,8 +66,11 @@ function settle(t) {
   for (let was = ""; was !== t;) { was = t; t = t.replace(/\ufdd3\ufdd2|\ufdd5\ufdd4|\ufdd7\ufdd6/g, ""); }
   const MD = ["**", "*", "~~"], TAG = ["strong", "em", "del"], out = t.split(""), open = [];
   const kind = (c) => { const k = (c ?? "").charCodeAt(0) - 0xfdd2; return k >= 0 && k < 6 ? k : -1; }; // (even: the start of one)
-  const blank = (c) => c === undefined || /\s/.test(c), mark = (c) => /[\p{P}\p{S}]/u.test(c ?? "");
-  const past = (i, d, odd) => { do i += d; while (kind(t[i]) >= 0 && kind(t[i]) % 2 === odd); return t[i]; };
+  const blank = (c) => c === undefined || /^\s/.test(c), mark = (c) => /[\p{P}\p{S}]/u.test(c ?? "");
+  const past = (i, d, odd) => { // (the next letter, both halves of it)
+    do i += d; while (t[i] === "\ufdd0" || kind(t[i]) >= 0 && kind(t[i]) % 2 === odd);
+    return d < 0 && /[\ud800-\udbff][\udc00-\udfff]/.test(t.slice(Math.max(0, i - 1), i + 1)) ? t.slice(i - 1, i + 1) : t[i] && String.fromCodePoint(t.codePointAt(i));
+  };
   for (let i = 0; i < t.length; i++) {
     const k = kind(t[i]);
     if (k < 0) continue;

@@ -69,7 +69,7 @@ export class Editor {
   stats: { last: number; max: number; n: number; drawn: number }; log: any[];
   focused = false;
   ta: HTMLTextAreaElement | null = null; hl: any = null; w: HTMLElement | null = null; // (the source view)
-  was: { v: string; T: string; crlf: boolean } | null = null;
+  was: { v?: string; T?: string; crlf: boolean } | null = null;
   comp: { a: number; f: number; pend: any } | null = null; // (an input method at work)
   down = false; leave = false; plainPaste = false;
   goal: number | null = null; // (where up and down aim)
@@ -107,7 +107,7 @@ export class Editor {
   /* ---- the text, from outside ---- */
   // (inside, a line ends with \n. A text that came with other ends is given back as it came until it is changed, and then
   // with the end most of its lines had)
-  get value() { const { T } = this.m, w = this.was; return !w ? T : T === w.T ? w.v : w.crlf ? T.replaceAll("\n", "\r\n") : T; }
+  get value() { const { T } = this.m, w = this.was; return !w ? T : T === w.T ? w.v! : w.crlf ? T.replaceAll("\n", "\r\n") : T; }
   set value(v) {
     this.later = null;
     if (v !== this.value) this.whole("set", v);
@@ -115,8 +115,8 @@ export class Editor {
   whole(kind, v) {
     const was = this.was, T = this.ends(v), now = this.was, p = this.undos.at(-1);
     this.spots.clear();
-    this.edit(kind, (m) => { m.T = T; m.a = m.f = T.length; });
-    if ((was || now) && this.undos.at(-1) !== p) this.undos.at(-1).was = [was, now]; // (its line ends come back with it)
+    this.edit(kind, (m) => { m.T = T; m.a = m.f = T.length; m.pend = m.slot = m.born = m.rule = null; });
+    if ((was || now) && this.undos.at(-1) !== p) this.undos.at(-1).was = [was, now].map((w) => w && w.v === w.T.replaceAll("\n", "\r\n") ? { crlf: true } : w); // (its line ends come back with it)
   }
   ends(v) {
     if (!v.includes("\r")) { this.was = null; return v; }
@@ -124,15 +124,18 @@ export class Editor {
     this.was = { v, T, crlf: 2 * n > T.split("\n").length - 1 };
     return T;
   }
-  load(v: string) { this.later = null; this.spots.clear(); this.pasteBar(null); this.undos = []; this.redos = []; v = this.ends(v); this.m.T = v; this.m.a = this.m.f = v.length; this.m.pend = this.m.slot = this.m.born = this.m.rule = null; this.m.norm(); this.draw(); }
+  load(v: string) { this.later = null; this.spots.clear(); this.pasteBar(null); this.undos = []; this.redos = []; v = this.ends(v); this.m.T = v; this.m.a = this.m.f = v.length; this.m.pend = this.m.slot = this.m.born = this.m.rule = null; this.m.norm(); this.draw(); this.menu(null); }
   /** Puts Markdown in place of the selection, as a paste does. */
   insert(text: string) { if (this.ta) this.rawCut(this.m.lo, this.m.hi, text); else this.edit("paste", (m) => m.paste(text)); }
   /** A change made elsewhere (another person, the file on disk), in `value`: the caret and the selection stay at their
    *  text, and it isn't one of the steps undone here. Steps whose own text it changed can't be undone any more. */
   apply(from: number, to: number, text: string) {
     const v = this.later?.v ?? this.value;
-    if (this.was || this.comp) return this.setFromOutside(v.slice(0, from) + text + v.slice(to));
-    this.outside(from, to, text.replace(/\r\n?/g, "\n"));
+    const lf = (s) => s.replace(/\r\n?/g, "\n"), now = v.slice(0, from) + text + v.slice(to), s = lf(v.slice(0, from)), d = lf(v.slice(from, to)), x = lf(v.slice(to)), t = lf(text);
+    if (s + d + x !== lf(v) || s + t + x !== lf(now)) return this.setFromOutside(now); // (a line's end cut in two)
+    const op: [number, number, string] = [s.length, s.length + d.length, t];
+    if (this.comp) { const l = (this.later ??= { v, T: this.m.T, ops: [] }); l.v = now; l.T = s + t + x; l.ops.push(op); }
+    else { this.ends(now); this.outside(...op); }
   }
   /** The whole text as it is elsewhere now: only what differs is changed. */
   setFromOutside(v: string) {
@@ -192,7 +195,7 @@ export class Editor {
   destroy() { this.gone.abort(); this.sized.disconnect(); this.spots.clear(); this.pasteBar(null); this.row?.remove(); this.pop?.remove(); this.pop = null; this.root.kids.forEach((k) => this.drop(k)); if (this.hl) colours({ map: [], hl: this.hl._hl }, null); this.el.remove(); }
   clear() { this.later = null; this.whole("clear", ""); }
   /** Everything to come back to later: the text, the caret, the history. */
-  state() { let n = 0; return { v: 1, text: this.value, a: this.m.a, f: this.m.f, raw: !!this.ta, undo: this.undos.slice(-200).reverse().filter((u) => (n += u.del.length + u.ins.length) < 5e5).reverse().map((u) => ({ ...u })) }; }
+  state() { let n = 0; return { v: 1, text: this.value, a: this.m.a, f: this.m.f, raw: !!this.ta, undo: this.undos.slice(-200).reverse().filter((u) => (n += u.del.length + u.ins.length + (u.was ?? []).reduce((n, w) => n + (w?.v ? w.v.length + w.T.length : 0), 0)) < 5e5).reverse().map((u) => ({ ...u })) }; }
   restore(s) { this.load(String(s.text ?? "")); this.m.set(s.a ?? 0, s.f ?? s.a ?? 0); this.undos = Array.isArray(s.undo) ? s.undo.map((u) => ({ ...u })) : []; this.draw(); if (s.raw) { const at = (p) => Math.max(0, Math.min(this.m.T.length, p ?? 0)); this.setRaw(true); this.m.a = at(s.a); this.m.f = at(s.f ?? s.a); } }
   focus(at?: "start" | "end") {
     if (at === "end") this.m.set(this.m.T.length); else if (at === "start") this.m.set(0);
@@ -243,7 +246,7 @@ export class Editor {
     this.moved(u.s, x.length, y.length);
     this.pasteBar(null);
     this.draw(); this.show();
-    this.o.onChange?.(this.value); this.o.onSelect?.(this);
+    this.o.onChange?.(this.value); this.o.onSelect?.(this); this.menu();
   }
   undo() { this.back(this.undos, this.redos, true); }
   redo() { this.back(this.redos, this.undos, false); }
@@ -484,7 +487,8 @@ export class Editor {
         this.o.openFile?.(id, el, (text) => {
           const s = spot.p - 1;
           if (this.gone.signal.aborted || !this.spots.delete(spot) || this.m.T.slice(s, s + md.length) !== md) return;
-          if (this.ta) this.rawCut(s, s + md.length, text); else this.edit("file", (m) => { m.a = s; m.f = s + md.length; m.erase(); m.pasteCode(text); });
+          const op = (m) => { m.a = s; m.f = s + md.length; m.erase(); m.pasteCode(text); };
+          if (this.ta) { this.rawEdit(op, "file"); this.ta.setSelectionRange(this.m.f, this.m.f); } else this.edit("file", op);
         });
       };
     } else {
@@ -494,7 +498,7 @@ export class Editor {
       img.alt = x.alt; img.draggable = false;
       if (held) {
         el.classList.add("me-held");
-        const show = btn(`Show the picture from ${/^https?:\/\/([^/?#]*)/i.exec(x.src)[1].replace(/^.*@/, "")}`, x.src, () => { this.shown.add(x.src); img.src = src; el.classList.remove("me-held"); show.remove(); });
+        const show = btn(`Show the picture from ${/^https?:[\\/]*([^\\/?#]*)/i.exec(x.src)![1].replace(/^.*@/, "") || "another site"}`, x.src, () => { this.shown.add(x.src); img.src = src; el.classList.remove("me-held"); show.remove(); });
         el.append(ui(show));
       } else if (src) img.src = src; else el.classList.add("me-lost");
       if (x.width) img.style.width = /^\d+$/.test(x.width) ? x.width + "px" : x.width;
@@ -845,8 +849,8 @@ export class Editor {
     if ((k === "ArrowLeft" || k === "ArrowRight") && !mod && !e.altKey && !e.ctrlKey) {
       done();
       let d: 1 | -1 = k === "ArrowRight" ? 1 : -1;
-      if (!e.shiftKey && m.a !== m.f) return this.go(d > 0 ? m.hi : m.lo);
       if (L.view && getComputedStyle(L.view.box).direction === "rtl") d = d > 0 ? -1 : 1; // (as the browser: by the block)
+      if (!e.shiftKey && m.a !== m.f) return this.go(d > 0 ? m.hi : m.lo);
       const g = !e.shiftKey && m.f === (d > 0 ? m.ce(L) : m.cs(L)) && (L.type !== "cell" || m.leaves[L.leaf + d]?.type !== "cell") && m.slotAt(L, d);
       if (g) return this.toSlot(g);
       const p = m.step(m.f, d), at = p === m.f;
@@ -994,7 +998,7 @@ export class Editor {
   /* ---- the source itself ---- */
   setRaw(on) {
     if (on === !!this.ta) return;
-    this.m.slot = null;
+    this.m.slot = null; this.menu(null);
     const m = this.m, had = this.focused || document.activeElement === this.ta;
     if (on) {
       const ta = (this.ta = h("textarea", "me-rawt")), hl = (this.hl = h("pre", "me-rawh")), w = (this.w = h("div", "me-raww", hl, ta));

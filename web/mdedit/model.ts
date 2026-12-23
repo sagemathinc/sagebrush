@@ -170,8 +170,10 @@ export class Model {
     if (L.type === "hr") { this.paragraphAfter(L); p = this.a; L = this.leafAt(p); }
     if (L.type === "code") return this.insertCode(L, text);
     if (L.type === "cell") { // (each "|" with a backslash, unless it has one: those before the caret count too)
-      const odd = /^\\*/.exec([...T.slice(Math.max(L.s, p - 64), p)].reverse().join(""))[0].length % 2, one = odd && text ? text[0] : "";
-      text = one + text.slice(one.length).replace(/\n/g, " ").replace(/\\[^]|\|/g, (m) => (m === "|" ? "\\|" : m));
+      const odd = /^\\*/.exec([...T.slice(Math.max(L.s, p - 64), p)].reverse().join(""))[0].length % 2, line = text.replace(/\n/g, " "), one = odd ? line.slice(0, 1) : "";
+      text = one + line.slice(one.length).replace(/\\[^]|\|/g, (m) => (m === "|" ? "\\|" : m));
+      // (a backslash put before one that is there would take that one's meaning)
+      if (T[p] === "\\" && (/\\*$/.exec(text)[0].length + (/^\\*$/.test(text) ? odd : 0)) % 2) text += "\\";
     }
     else if (text.includes("\n")) text = text.replace(/\n/g, "\n" + this.prefix(L));
     if (!texty(L)) return this.cut([[p, p, text]], p + text.length);
@@ -227,18 +229,26 @@ export class Model {
     let p = this.a;
     text = text.replace(/\n/g, "\n" + pre);
     // (a fence longer than any in the code)
-    if (L.fence) {
-      const run = Math.max(0, ...[...text.matchAll(L.fence[0] === "`" ? /`{3,}/g : /~{3,}/g)].map((m) => m[0].length));
-      if (run >= L.fence.length) {
-        const f = L.fence[0].repeat(run + 1), c0 = this.T.indexOf(L.fence, L.closeAt);
-        const add = L.segs.length ? text : pre + text + "\n";
-        if (!L.segs.length) p = L.closeAt;
-        const shift = f.length - L.fence.length;
-        return this.cut([[L.openAt, L.openAt + L.fence.length, f], [p, p, add], [c0, c0 + L.fence.length, f]], p + shift + (L.segs.length ? add.length : add.length - 1));
+    if (!L.segs.length) return this.codeCut(L, L.closeAt, L.closeAt, pre + text + "\n", -1);
+    const k = L.segs.length - 1, [s, e] = L.segs[k];
+    // (the fence typed under the code: its end, which is there already)
+    if (L.fence && k && p === e && this.T.slice(s, e) + text === L.fence) { this.cut([[L.segs[k - 1][1], e, ""]]); return this.paragraphAfter(this.leafAt(L.s)); }
+    this.codeCut(L, p, p, text);
+  }
+  // other text in a code block, the caret after it; and no line of the code may end the block, so the fence grows with it
+  codeCut(L, s, e, text, d = 0) {
+    const T = this.T, ed = [[s, e, text]], F = L.fence;
+    let shift = 0;
+    if (F) {
+      const x = L.segs.length ? T.slice(this.lineStart(s), s) + text + T.slice(e, this.lineEnd(e)) : text;
+      const run = Math.max(0, ...[...x.matchAll(F[0] === "`" ? /`{3,}/g : /~{3,}/g)].map((m) => m[0].length));
+      if (run >= F.length) {
+        const f = F[0].repeat(run + 1), c0 = T.indexOf(F, L.closeAt);
+        shift = f.length - F.length;
+        ed.push([L.openAt, L.openAt + F.length, f], [c0, c0 + F.length, f]);
       }
     }
-    if (!L.segs.length) return this.cut([[L.closeAt, L.closeAt, pre + text + "\n"]], L.closeAt + pre.length + text.length);
-    this.cut([[p, p, text]], p + text.length);
+    this.cut(ed, s + shift + text.length + d);
   }
   // an empty paragraph after a block (and the caret in it)
   paragraphAfter(n) {
@@ -341,7 +351,7 @@ export class Model {
     let ind = /^[ \t]*/.exec(line)[0];
     if (/^(r|c|cpp|js|ts|java|rust|go|javascript|typescript|json|css|bash|sh)$/i.test(L.lang) ? /[{([]\s*$/.test(line) : /(:|[{([])\s*(#.*)?$/.test(line)) ind += /^(js|ts|json|javascript|typescript|css|r)$/i.test(L.lang) ? "  " : "    ";
     else if (p === e && /^\s*(return|pass|break|continue|raise)\b/.test(line) && !/[;{}]/.test(line)) ind = ind.slice(0, Math.max(0, ind.length - 4));
-    this.cut([[p, p, "\n" + pre + ind]], p + 1 + pre.length + ind.length);
+    this.codeCut(L, p, p, "\n" + pre + ind);
   }
   /** A line break inside a paragraph. */
   lineBreak() {
@@ -390,8 +400,9 @@ export class Model {
   }
   eraseIn(L, a, b) {
     if (L.type === "hr") { this.removeBlock(L); return; }
-    const c = this.cuts(L, a, b);
     if (a === b) return;
+    if (L.type === "code") return this.codeCut(L, Math.max(a, this.cs(L)), Math.min(b, this.ce(L)), "");
+    const c = this.cuts(L, a, b);
     this.a = this.f = a;
     this.cut(c.list, c.caret);
     if (c.pend) this.pend = { at: this.a, ...c.pend };
@@ -458,9 +469,9 @@ export class Model {
     if (L.type === "hr") return this.removeBlock(L);
     if (p > cs && L.type === "code") {
       const [s] = this.segOf(L, p), lead = T.slice(s, p);
-      if (p === s) { const k = L.segs.findIndex((x) => x[0] === s); return this.cut([[L.segs[k - 1][1], p, ""]]); }
+      if (p === s) { const k = L.segs.findIndex((x) => x[0] === s); return this.codeCut(L, L.segs[k - 1][1], p, ""); }
       const n = /^ +$/.test(lead) ? (lead.length % 4 || 4) : this.last(lead);
-      return this.cut([[p - n, p, ""]]);
+      return this.codeCut(L, p - n, p, "");
     }
     if (p > cs) {
       const r = this.runs(L).findLast((r) => r.s < p);
@@ -568,7 +579,7 @@ export class Model {
     const k = it.kids[1];
     if (k && gap(first.e, k.s) < 1) ed.push([first.e, first.e, "\n" + pre]);
     this.cut(ed);
-    this.a = this.f = this.snap(this.a);
+    this.a = this.snap(this.a); this.f = this.snap(this.f);
     const after = this.doc.kids.length && this.leaves[this.leafAt(this.a).leaf + 1], ni = after && this.item(after);
     if (ni?.parent.ordered && ni.index === 0 && it.index > 0) this.renumber(ni.parent);
   }
@@ -856,7 +867,12 @@ export class Model {
     const its = this.items();
     if (its.length && (list || kind === "p")) {
       const same = its.every((it) => kind === "number" ? it.parent.ordered : !it.parent.ordered && (it.task !== undefined) === (kind === "task"));
-      if (same || kind === "p") { for (let n = its.length; n--;) { const it = this.items()[n] ?? this.items()[0]; if (it) this.unwrapItem(it); } return; }
+      if (same || kind === "p") {
+        // (from the last one back, each found again by its first leaf)
+        const at = its.map((it) => { let L: any = it, d = 0; while (L.kids) { L = L.kids[0]; if (L.type === "item") d++; } return [L.leaf, d]; }).reverse();
+        for (const [k, d] of at) { let it = this.item(this.leaves[k]); for (let i = d; i--;) it = this.item(it.parent); this.unwrapItem(it); }
+        return;
+      }
       const ed = [], o = { parent: its[0].parent.parent, type: "list" };
       const all = kind === "task" || its[0].task !== undefined ? its : its[0].parent.kids;
       all.forEach((it, i) => {
@@ -985,7 +1001,13 @@ export class Model {
     }
     if (A === B && A.type === "cell") return T.slice(a, b);
     const s = a <= this.cs(A) ? this.lineStart(A.s) : a, e = b >= this.ce(B) ? B.e : b;
-    return T.slice(A.type === "cell" ? this.lineStart(A.s) : s, B.type === "cell" ? this.lineEnd(B.e) : e);
+    // (whole rows of a table, with nothing in the cells, or the parts of them, that aren't selected)
+    const ed = [], from = A.type === "cell" ? this.lineStart(A.s) : s, to = B.type === "cell" ? this.lineEnd(B.e) : e;
+    if (A.type === "cell") for (const c of A.parent.kids.slice(0, A.index + 1)) ed.push(...this.cuts(c, this.cs(c), c === A ? a : this.ce(c)).list);
+    if (B.type === "cell") for (const c of B.parent.kids.slice(B.index)) ed.push(...this.cuts(c, c === B ? b : this.cs(c), this.ce(c)).list);
+    let o = "", i = from;
+    for (const [x, y, t] of ed.sort((x, y) => x[0] - y[0] || x[1] - y[1])) { o += T.slice(i, x) + t; i = y; }
+    return o + T.slice(i, to);
   }
   /** A picture's width set (it becomes an <img>, the way Markdown keeps one). */
   resize(n, width) {

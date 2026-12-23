@@ -56,6 +56,16 @@ t("| a | b¦ |\n|---|---|\n| c |", E, "| a | b |\n|---|---|\n| c| |".replace("c|
 t("| a | b |\n|---|---|\n| c¦ | d |", (m) => m.paste("p||q"), "| a | b |\n|---|---|\n| cp\\|\\|q| | d |"); t("| a¦ |\n|---|", (m) => m.insert("\\\\|\\|"), "| a\\\\\\|\\|| |\n|---|"); t("| a\\¦ |\n|---|", (m) => m.insert("||"), "| a\\|\\|| |\n|---|");
 t('<span style="color:red">x|</span>', (m) => { m.back(); if (m.colourAt() !== "red") throw new Error("colour " + m.colourAt()); m.insert("y"); }, '<span style="color:red">y|</span>');
 
+// a backslash at a row's end or before another one; what a copy takes of a table; lists taken away; fences in code
+const bs = (m) => { m.insert("\\"); m.norm(); m.insert("x"); };
+t("a | b\n---|---\nc | t¦", bs, "a | b\n---|---\nc | t\\x| "); t("| a¦\\|b | c |\n|---|---|", (m) => m.insert("\\"), "| a\\\\|\\|b | c |\n|---|---|"); t("| a\\¦ | c |\n|---|---|", (m) => m.insert("\nx"), "| a\\ x| | c |\n|---|---|");
+const copy = (from, want) => t(from, (m) => { m.T = m.copied(); m.a = m.f = 0; }, "|" + want);
+copy("| a¦bc | d›ef |\n|---|---|", "| bc | d |"); copy("| a | b |\n|---|---|\n| c | d¦1 |\n| e2› | f |", "|  | 1 |\n| e2 |  |"); copy("x ¦y\n\n| a | b |\n|---|---|\n| c› | d |", "y\n\n| a | b |\n|---|---|\n| c |  |");
+for (const [k, kind] of [["- one\n- two\n- three", "bullet"], ["1. one\n2. two\n3. three", "number"], ["- [ ] one\n- [x] two\n- [ ] three", "task"], ["- one\n\n- two\n\n- three", "p"]]) t(`‹${k}›`, (m) => m.block(kind), "‹one\n\ntwo\n\nthree›");
+t("‹- a\n  - b\n- c›", (m) => m.block("bullet"), "‹a\n\n- b\n\nc›"); t("‹- - a\n- b›", (m) => m.block("bullet"), "- ‹a\n\nb›");
+t("~~~\n~~|\nKEEP\n~~~", (m) => m.insert("~"), "~~~~\n~~~|\nKEEP\n~~~~"); t("```\n`|x``\nk\n```", D, "````\n`|``\nk\n````"); t("```\n``\n|`\nk\n```", B, "````\n``|`\nk\n````"); t("```\nx|```\nk\n```", E, "````\nx\n|```\nk\n````");
+t("```\nx\n``|\n```", (m) => m.insert("`"), "```\nx\n```\n\n|"); t("```\n```|", (m) => m.insert("a```"), "````\na```|\n````");
+
 // a mark or a link over part of another: none is cut in two, and no letter changes
 const mark = (tag) => (m) => m.toggle(tag), linkTo = (m) => m.link("u"), all = (m) => [m.T, m.leaves.map((L) => m.plain(L)).join("\n")].join(" = ");
 const s = (from, op, want) => { n++; const m = mk(from), was = m.leaves.map((L) => m.plain(L)).join("\n"); op(m); m.norm(); if (m.T !== want || m.leaves.map((L) => m.plain(L)).join("\n") !== was) { bad++; console.log(JSON.stringify(from), "->", all(m), "\n   want", JSON.stringify(want)); } };
