@@ -1107,27 +1107,27 @@
   },
   "rill-tests/lang/test_7.R#pairlist-refused-head": {
    "class": "not-implemented",
-   "reason": "head() of a pairlist (a function's formals): R's functions tell it from a list, Rill's list code doesn't, so it is refused",
+   "reason": "head() of a pairlist (a function's formals): R's functions tell it from a list, Rill's list code doesn't, so it is refused (A3: lists)",
    "sha256": "3b347cb7148e2737b5edd2e130c8d7a6020f7bcbeba3277722f727ceb412885f"
   },
   "rill-tests/lang/test_7.R#pairlist-refused-match": {
    "class": "not-implemented",
-   "reason": "%in% of a pairlist (a function's formals): R's functions tell it from a list, Rill's list code doesn't, so it is refused",
+   "reason": "%in% of a pairlist (a function's formals): R's functions tell it from a list, Rill's list code doesn't, so it is refused (A3: lists)",
    "sha256": "62d6520757bc964fe5123f8d51a4e9380c3ce2ee7c6fa63febe92508aded8eea"
   },
   "rill-tests/lang/test_7.R#pairlist-refused-ifelse": {
    "class": "not-implemented",
-   "reason": "ifelse() of a pairlist (a function's formals): R's functions tell it from a list, Rill's list code doesn't, so it is refused",
+   "reason": "ifelse() of a pairlist (a function's formals): R's functions tell it from a list, Rill's list code doesn't, so it is refused (A3: lists)",
    "sha256": "e4feae482230ba7b7ba0269072c345f4100716dacedfb8529c5740808afe5176"
   },
   "rill-tests/lang/test_7.R#pairlist-refused-split": {
    "class": "not-implemented",
-   "reason": "split() of a pairlist (a function's formals): R's functions tell it from a list, Rill's list code doesn't, so it is refused",
+   "reason": "split() of a pairlist (a function's formals): R's functions tell it from a list, Rill's list code doesn't, so it is refused (A3: lists)",
    "sha256": "daeb4570f7a48b535a15ab3674fa1ee2ca86066bca86f5ecb7009670cc201644"
   },
   "rill-tests/conditions/test_5.R#tapply-missing-function-not-caught": {
    "class": "not-implemented",
-   "reason": "anyNA() isn't there yet; the refusal isn't caught, so that a handler's \"no\" doesn't stand for R's value",
+   "reason": "anyNA() isn't there yet (A3); the refusal isn't caught, so that a handler's \"no\" doesn't stand for R's value",
    "sha256": "6a9c581b463d0f851ac9e6a8577e25c4cdd0d2900bdcc54c0e6515f84f0847f4"
   }
  },
