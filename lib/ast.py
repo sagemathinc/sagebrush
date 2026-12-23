@@ -485,9 +485,9 @@ def parse(source, filename='<unknown>', mode='exec', *,
     if 0 <= feature_version < 14:
         raise NotImplementedError("ast.parse's feature_version below (3, 14) is not supported yet: Sagebrush's "
                                   "parser has Python 3.14's grammar only")
+    if optimized:
+        raise NotImplementedError("ast.parse's optimize > 0 (PyCF_OPTIMIZED_AST) is not supported yet")
     if isinstance(source, AST):
-        if optimized:
-            raise NotImplementedError("ast.parse's optimize > 0 (PyCF_OPTIMIZED_AST) is not supported yet")
         want = _MODE_NODES[mode]
         if not isinstance(source, _CLASSES[want]):
             raise TypeError(f"expected {want} node, got {type(source).__name__}")
@@ -499,8 +499,6 @@ def parse(source, filename='<unknown>', mode='exec', *,
                                   "and 'eval'")
     if type_comments:
         raise NotImplementedError("ast.parse's type_comments=True is not supported yet")
-    if optimized:
-        raise NotImplementedError("ast.parse's optimize > 0 (PyCF_OPTIMIZED_AST) is not supported yet")
     if isinstance(source, bytes):
         if b"\0" in source:
             raise SyntaxError("source code string cannot contain null bytes")
