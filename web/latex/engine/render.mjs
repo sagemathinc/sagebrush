@@ -611,7 +611,7 @@ const GOBBLE = { index: [0, 1], glossary: [0, 1], addcontentsline: [0, 3], markb
 
 // (LaTeX's footnote symbols, \fnsymbol's order: \thanks marks)
 const FNSYM = ["\u2217", "\u2020", "\u2021", "\u00a7", "\u00b6", "\u2016", "\u2217\u2217", "\u2020\u2020", "\u2021\u2021"];
-const fnsym = (k) => FNSYM[k - 1] ?? String(k);
+const fnsym = (k) => (k ? FNSYM[k - 1] ?? String(k) : "");
 
 // (the classes whose \maketitle leaves \thanks as it is)
 const LATE_THANKS = /^(memoir|scr|llncs|acmart|paper|beamer|revtex|aastex|elsarticle)/;
@@ -2202,9 +2202,11 @@ class Renderer {
     const titled = titles.length > 0;
     this.absInTitle = titled ? (this.abstracts || []).join("") : "";
     // eslint-disable-next-line no-control-regex
-    const toc = this.tocHtml(), marks = (h, m) => h.replace(/\ufdd0(\d+)\ufdd0/g, (_, k) => this.thanksMark(+k, m)), title = (m) => (titles.includes(m) ? marks(this.titleHtml(m), m) : "");
+    const toc = this.tocHtml(), marks = (h, f) => h.replace(/\ufdd0(\d+)\ufdd0/g, (_, k) => f(+k)), title = (m) => (titles.includes(m) ? marks(this.titleHtml(m), (k) => this.thanksMark(k, m)) : "");
+    // (a \ref to a title's note: its mark in the last title that prints it, as the .aux's last \newlabel counts)
+    const mark = new Map(); for (const m of this.titles.length ? this.titles : [this.meta]) for (const [k, n] of this.thanksOrder(m)) mark.set(k, this.noteSym(n));
     // eslint-disable-next-line no-control-regex
-    chunks = chunks.map((c) => marks(c.replace(/\u0001A(\d+)\u0002/g, (_, k) => (titled ? "" : this.abstracts[+k])).replace(/\u0001TOC\u0002/g, () => toc).replace(/\u0001TITLE(\d+)\u0002/g, (_, k) => title(this.titles[+k])).replace(/\u0001TN(\d+)\u0002/g, (_, k) => (titled ? this.titleNotes(this.titles[+k]) : "")).replace(/\u0001R(\d+)\u0002/g, (_, k) => this.resolveRef(this.refs[+k], false)), this.titles[0] ?? this.meta)
+    chunks = chunks.map((c) => marks(c.replace(/\u0001A(\d+)\u0002/g, (_, k) => (titled ? "" : this.abstracts[+k])).replace(/\u0001TOC\u0002/g, () => toc).replace(/\u0001TITLE(\d+)\u0002/g, (_, k) => title(this.titles[+k])).replace(/\u0001TN(\d+)\u0002/g, (_, k) => (titled ? this.titleNotes(this.titles[+k]) : "")).replace(/\u0001R(\d+)\u0002/g, (_, k) => this.resolveRef(this.refs[+k], false)), (k) => mark.get(k) ?? "")
       // (beamer's headline (h), footline (f) or sidebar (s) of frame k: engine/beamer.mjs, once every section is known)
       .replace(/\u0001B([hfsp])(\d+)\u0002/g, (_, w, k) => this.furnish(w, +k)).replace(/\u0001RC\u0002/g, () => (this.ruleCol ? this.ruleCol() : "")));
     // (last: a citation shows a natbib label's items, natbib.mjs; none is left out)
@@ -2485,7 +2487,14 @@ const CMDS = {
   bibnote: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); this.footnote({ kids: a }, ctx, flow); return j; },
   nocite: function (nodes, i) { const [a, j] = this.arg(nodes, i); this.cited(null, this.str(a)); return j; },
   // (in a title's field the next of the title's marks, without a note)
-  footnotemark: function (nodes, i, ctx, flow) { const [o, j] = this.opt(nodes, i); if (this.inTF && !o && !this.fm) this.sec({ cmd: "thanks", kids: [] }, ctx, flow); else flow.html("<sup>" + (this.ctr.footnote + 1) + "</sup>", ctx.st); return j; },
+  // (\footnotemark[n]: that number, in a title's field as its notes are marked, and nothing counted; without it a note's
+  //  mark in a title's field, the next footnote's number elsewhere)
+  footnotemark: function (nodes, i, ctx, flow) {
+    const [o, j] = this.opt(nodes, i), t = o && this.str(o).trim(), n = /^\+?\d+$/.test(t) ? +t : null, tf = this.inTF && !this.fm;
+    if (tf && !o) this.sec({ cmd: "thanks", kids: [] }, ctx, flow);
+    else flow.html("<sup>" + (n === null ? this.ctr.footnote + 1 : tf ? this.noteSym(n) : n) + "</sup>", ctx.st);
+    return j;
+  },
   centerline: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); flow.block('<div class="center"><div class="p al-c">' + this.inline(a, ctx) + "</div></div>"); return j; },
   bibitem: function (nodes, i) { const [, j0] = this.opt(nodes, i); const [, j] = this.arg(nodes, j0); return j; },
   begin: function (nodes, i) { return i; }, end: function (nodes, i) { return i; },
