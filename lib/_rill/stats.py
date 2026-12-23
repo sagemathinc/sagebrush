@@ -16,6 +16,7 @@ What R gives, observed:
 Memory (design §8.5): each reserves its peak before it computes: a sorted copy of x as doubles and the result.
 """
 
+import contextlib
 import fractions
 import math
 
@@ -226,10 +227,10 @@ def _kept(data, na_rm, call, missing=_missing):
 
 
 def _quantiles(sess, x, probs, na_rm, t, call, what="quantile"):
-    """The quantiles of numbers (floats, None for NA) at probs already checked, for this and other modules."""
-    with mem.reserve(len(probs), "double", (len(x), "double")):
-        x = _sorted_numbers(_kept(x, na_rm, call))
-        return [_quantile1(x, p, t) for p in probs]
+    """The quantiles of numbers (floats, None for NA) at probs already checked, for this and other modules; the caller
+    has reserved them and the sorted copy."""
+    x = _sorted_numbers(_kept(x, na_rm, call))
+    return [_quantile1(x, p, t) for p in probs]
 
 
 def _type(v, call):
@@ -439,28 +440,35 @@ def quantile(sess, call, args):
     na_rm = _arg(args, "na.rm")
     na_rm = na_rm is not MISSING and _condition(na_rm, PLAIN)
     size = len(x.data) if isinstance(x, RVector) else 0
-    with mem.reserve(0, "double", (size, "double")):
+    probs = _arg(args, "probs")
+    n, wide = (5, 0) if probs is MISSING else _labels_room(probs)
+    with mem.reserve(n, "double", (size, "double"), (n, "character"), extra_bytes=400 * wide):
         kind, data = _values(sess, x, na_rm, call)
-        probs = _arg(args, "probs")
         probs = [0.0, 0.25, 0.5, 0.75, 1.0] if probs is MISSING else _probs(sess, probs, call)
+        n = len(probs)
         fuzz = _fuzz(_arg(args, "fuzz"), t, call)
         if kind in ("list", "data.frame"):
             # (x-list, x-df1)
             raise RError("'x' must be atomic" if kind == "list" else "cannot xtfrm data frames", PLAIN)
-        n = len(probs)
-        # (a label takes more than a string's allowance only when 100 p needs many decimals, 1e-300 all of its 298:
-        # n-small; labels that share a layout then all do)
-        tiny = sum(1 for p in probs if p and p < 1e-60)
-        wide = n if tiny and n >= LABELS_TOGETHER else tiny
-        with mem.reserve(n, "double", (size, "double"), (n, "character"), extra_bytes=400 * wide):
-            out = _result(sess, call, x, kind, data, probs, t, fuzz)
-            if _named(_arg(args, "names"), n):
-                digits = _digits(sess, _arg(args, "digits"), call, n)
-                out.attrs = {**(out.attrs or {}), "names": RVector("character", _labels(sess, probs, digits))}
-            elif n and "Date" in _classes(x) and "names" in x.attrs:
-                # (R leaves the chosen elements' own names there, c-date-lt; not modelled)
-                raise NotSupported("quantile(names = FALSE) of named Dates")
-            return out
+        out = _result(sess, call, x, kind, data, probs, t, fuzz)
+        if _named(_arg(args, "names"), n):
+            digits = _digits(sess, _arg(args, "digits"), call, n)
+            out.attrs = {**(out.attrs or {}), "names": RVector("character", _labels(sess, probs, digits))}
+        elif n and "Date" in _classes(x) and "names" in x.attrs:
+            # (R leaves the chosen elements' own names there, c-date-lt; not modelled)
+            raise NotSupported("quantile(names = FALSE) of named Dates")
+        return out
+
+
+def _labels_room(v):
+    """(how many probs v holds, how many of their labels are wide), from v as it is given."""
+    while isinstance(v, RList) and len(v.data) == 1:
+        v = v.data[0]
+    data = v.data if isinstance(v, (RVector, RList)) else ()
+    # (a label takes more than a string's allowance only when 100 p needs many decimals, 1e-300 all of its 298:
+    # n-small; labels that share a layout then all do)
+    tiny = sum(1 for p in data if isinstance(p, float) and 0 < p < 1e-60)
+    return len(data), len(data) if tiny and len(data) >= LABELS_TOGETHER else tiny
 
 
 def _result(sess, call, x, kind, data, probs, t, fuzz):
@@ -1116,8 +1124,8 @@ def _logical_counts(x):
     return ["Mode"] + [k for k, c in counts if c], ["logical"] + [str(c) for _, c in counts if c]
 
 
-def _six(sess, x, qtype, call):
-    """(the values under SUMMARY_NAMES of x's numbers, how many of x are NA or NaN)."""
+def _six(sess, x, qtype, call, reserved=False):
+    """(the values under SUMMARY_NAMES of x's numbers, how many of x are NA or NaN); reserved: the caller has."""
     try:
         t = 7 if qtype is MISSING else _type(qtype, user_call(call))
     except NotSupported:
@@ -1126,7 +1134,7 @@ def _six(sess, x, qtype, call):
         # (no value, or several: the same error, "sum-default-type")
         raise RError("'type' must be an integer in 1..9", user_call(call)) from None
     vals = _numeric_elements(x)
-    with mem.reserve(7, "double", (len(vals), "double"), (7, "character")):
+    with contextlib.nullcontext() if reserved else mem.reserve(7, "double", (len(vals), "double"), (7, "character")):
         keep = [e for e in vals if not _missing(e)]
         q = _quantiles(sess, keep, [0.0, 0.25, 0.5, 0.75, 1.0], False, t, call)
         mean = _ld_mean(lambda: iter(keep), len(keep), x.type == "double")
@@ -1428,7 +1436,7 @@ def _summary_df(sess, df, digits, maxsum, qtype, call):
             k = len(levels) if maxsum is not MISSING else min(len(levels), 7)
             rows, text = max(rows, k + 2), text + (k + 2) * ESCAPE_BOUND * max([len(s or "") for s in levels] + [0])
     with mem.reserve(rows * len(df.data), "character", (longest, "double"), (rows * len(df.data), "character"),
-                     extra_bytes=2 * CHAR_BYTES * text):
+                     (7 * len(df.data), "double"), extra_bytes=2 * CHAR_BYTES * text):
         return _summary_df_cells(sess, df, digits, m, qtype, call, [], [])
 
 
@@ -1461,7 +1469,7 @@ def _column_summary(sess, col, m, qtype, call):
         names, counts = _factor_counts(col, m)
         return ["NA" if s is None else s for s in names], "count", RVector("integer", counts)
     if _is_time(col) and col.type in ("logical", "integer", "double"):
-        vals, nas = _six(sess, col, qtype, call)
+        vals, nas = _six(sess, col, qtype, call, True)
         kept = {k: a for k, a in col.attrs.items() if k in ("class", "units")}
         vals = RVector("double", [_signif12(e) for e in vals], kept)
         return list(SUMMARY_NAMES) + (["NA's"] if nas else []), "time", (vals, nas)
@@ -1472,7 +1480,7 @@ def _column_summary(sess, col, m, qtype, call):
         return names, "text", RVector("character", vals)
     if col.type in ("character", "complex"):
         return ["Length", "Class", "Mode"], "text", RVector("character", [str(len(col.data)), col.type, col.type])
-    vals, nas = _six(sess, col, qtype, call)
+    vals, nas = _six(sess, col, qtype, call, True)
     names = list(SUMMARY_NAMES) + (["NA's"] if nas else [])
     vals = [_signif12(e) for e in vals] + ([float(nas)] if nas else [])
     return names, "number", RVector("double", vals, {"names": RVector("character", names)})
@@ -1506,7 +1514,9 @@ def _summary_df_cells(sess, df, d, m, qtype, call, cols, heads):
     parts = [_column_summary(sess, col, m, qtype, call) for col in df.data]
     nrow = max([len(names) for names, _, _ in parts] + [0])
     for (names, kind, v), head in zip(parts, df.attrs["names"].data):
-        vals = _column_strings(sess, kind, v, d) if names else [""]
+        # (the strings are in _summary_df's reservation, a cell's short text each)
+        with mem.covered(len(names) * mem.ELEMENT_BYTES["character"]):
+            vals = _column_strings(sess, kind, v, d) if names else [""]
         if not names:
             # (a factor without levels or NA: its one cell is "NULL:  ", shown only when another column has rows,
             # "sum-df-empty-factor-mixed")

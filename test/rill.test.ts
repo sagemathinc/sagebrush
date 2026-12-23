@@ -3620,17 +3620,18 @@ cases = {
   # (the binomial and Poisson: the same reservation; their tails are summed as they are made, so hold nothing)
   "pbinom(x, 60, 0.5)": (50 + 50 + 1 + 1) * 64,
   # the descriptive statistics: the result and a sorted copy of x as floats (quantile and summary: their names'
-  # strings too, and x's values as floats beside the sorted ones; fivenum of a named vector, its five names)
+  # strings too; fivenum of a named vector, its five names)
   "median(z)": 64 + 50 * 64,
-  "quantile(z)": 5 * 64 + 2 * 50 * 64 + 5 * 136,
+  "quantile(z)": 5 * 64 + 50 * 64 + 5 * 136,
   "var(z)": 64 + 50 * 64,
   "sd(z)": 64 + 50 * 64,
   "fivenum(w)": 5 * 64 + 50 * 64 + 5 * 136,
   "IQR(z)": 64 + 50 * 64,
   "mad(z)": 64 + 50 * 64,
   "summary(z)": 7 * 64 + 50 * 64 + 7 * 136,
-  # (summary of a data frame: one column's copy as floats at a time, and nine cell strings a column)
-  "summary(dz)": 50 * 64 + 9 * 136,
+  # (summary of a data frame: one column's copy as floats at a time, nine cells a column as text and with
+  # their labels, and its seven numbers)
+  "summary(dz)": 50 * 64 + 2 * 9 * 136 + 7 * 64,
   # (cor and cov: the result and both vectors' copies as floats)
   "cor(x, z)": 64 + 100 * 64,
   "cov(x, z)": 64 + 100 * 64,

@@ -73,12 +73,12 @@
   "rill-tests/access/test_5.R#drop-factor-duplicate-unforced-effect": {
    "class": "not-implemented",
    "reason": "x[...] with a repeated drop = that is not a constant (a factor's [ forces neither, a vector's both; x's class is known only once x runs), refused first (C)",
-   "sha256": "8deeb9a1a2572086a1144a95f7e37fbdcf3032e128e61c8c63bb780b57b5e6dd"
+   "sha256": "84af299bde7a85959e6a7417b65682520086ef852355c76b3a97a03e5bc2956b"
   },
   "rill-tests/access/test_5.R#drop-factor-duplicate-unforced-error": {
    "class": "not-implemented",
    "reason": "x[...] with a repeated drop = that is not a constant (a factor's [ forces neither, a vector's both; x's class is known only once x runs), refused first (C)",
-   "sha256": "8deeb9a1a2572086a1144a95f7e37fbdcf3032e128e61c8c63bb780b57b5e6dd"
+   "sha256": "84af299bde7a85959e6a7417b65682520086ef852355c76b3a97a03e5bc2956b"
   },
   "rill-tests/args/test_1.R#options-old-visible": {
    "class": "not-implemented",
@@ -785,6 +785,11 @@
    "reason": "solve, det and chol of a matrix with NA, NaN or Inf are refused, not guessed from a LAPACK's NaN pivots (A1.6)",
    "sha256": "7d10d490939720a44e221af7ea1501d34e428d158fd0d904946f67e35a31940c"
   },
+  "rill-tests/mat/test_3.R#det-lu-cancellation-blas": {
+   "class": "lapack-rounding",
+   "reason": "R 4.5.3 on OpenBLAS gives 1 (the exact value); LAPACK's reference LU order, as Rill follows it, cancels to 0",
+   "sha256": "adc7e5362a3c2e1860ad51688ddea96f5b21aeeea50d9833e43b01ac5a27094c"
+  },
   "rill-tests/parse/test_1.R#ns-double-colon": {
    "class": "not-implemented",
    "reason": "Namespace resolution for qualified calls (A2).",
@@ -959,11 +964,6 @@
    "class": "not-implemented",
    "reason": "options(OutDec =) other than \".\" is refused until printing honours it (A1.6)",
    "sha256": "01085e615f9b82314b301979751740defcf606237a2d48536a0d65826a71563d"
-  },
-  "rill-tests/print/test_5.R#coefmat-dig-tst-22-5": {
-   "class": "not-implemented",
-   "reason": "printCoefmat() with a fractional dig.tst, refused until format.pval's non-whole digits is fitted (A4)",
-   "sha256": "8c790f91fa40069a5c884add08f492b021b1c4357fcd7a2a12f8b88a0e2812e7"
   },
   "rill-tests/print/test_5.R#coefmat-out-dec": {
    "class": "not-implemented",

@@ -400,7 +400,8 @@ def print_summary_lm(sess, v, digits=None):
     write("Residuals:\n")
     # (5 or fewer residual degrees of freedom show every residual, 6 their quartiles: rill-tests/lm/test_3.R, lm-rdf-*)
     if rdf > 5:
-        q = _quantiles(sess, list(resid.data), [0.0, 0.25, 0.5, 0.75, 1.0], False, 7, None)
+        with mem.reserve(5, "double", (len(resid.data), "double")):
+            q = _quantiles(sess, list(resid.data), [0.0, 0.25, 0.5, 0.75, 1.0], False, 7, None)
         q = zapsmall(q, d + 1)
         fmt._print_named(fmt.format_real(q, d, scipen), ["Min", "1Q", "Median", "3Q", "Max"], write, opts)
     elif rdf > 0:
