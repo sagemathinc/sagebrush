@@ -179,6 +179,8 @@ def _generator_name(names):
 
 
 from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+
+
 class NumberField_absolute(_ParentMethods):
     """K = Q[x]/(f), f irreducible over Q; the arithmetic on the integral
     monic model h of f (_monic_model), the generator a = y/d for h's root y.
@@ -640,6 +642,84 @@ class NumberField_absolute(_ParentMethods):
         """
         d = self._nfdata()
         return (d["r1"], d["r2"])
+
+    # ---- maps to other number fields (in _sage_nf_maps, loaded on first use)
+    def hom(self, im_gens, codomain=None, check=True):
+        """The map to another number field sending the generator to im_gens[0].
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: K.<a> = NumberField(x^2 - 2); L.<b> = NumberField(x^2 - 8)
+            sage: phi = K.hom([b/2], L); phi
+            Ring morphism:
+              From: Number Field in a with defining polynomial x^2 - 2
+              To:   Number Field in b with defining polynomial x^2 - 8
+              Defn: a |--> 1/2*b
+            sage: phi(a^2 + 3*a)
+            3/2*b + 2
+            sage: K.hom([b], L)
+            Traceback (most recent call last):
+            ...
+            ValueError: relations do not all (canonically) map to 0 under map determined by images of generators
+
+        A field of characteristic 0 has no map to a finite field; the images
+        come as a list; an endomorphism prints as one::
+
+            sage: K.hom([3], GF(7))
+            Traceback (most recent call last):
+            ...
+            ValueError: relations do not all (canonically) map to 0 under map determined by images of generators
+            sage: K.hom([GF(7)(3)])
+            Traceback (most recent call last):
+            ...
+            ValueError: relations do not all (canonically) map to 0 under map determined by images of generators
+            sage: K.hom(-a)
+            Traceback (most recent call last):
+            ...
+            ValueError: number of images must equal number of generators
+            sage: s = K.hom([-a], K); s.im_gens(), s(a + 1)
+            ([-a], -a + 1)
+            sage: s
+            Ring endomorphism of Number Field in a with defining polynomial x^2 - 2
+              Defn: a |--> -a
+        """
+        import _sage_nf_maps
+        return _sage_nf_maps._hom(self, im_gens, codomain, check)
+
+    def embeddings(self, K):
+        """The maps from this field into the number field K, one for each root
+        of the defining polynomial in K. Each is checked exactly (f(r) == 0)
+        before it is returned. The order of the list can differ from Sage's.
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: K.<a> = NumberField(x^2 - 2); L.<b> = NumberField(x^4 - 2)
+            sage: sorted(str(phi(a)) for phi in K.embeddings(L))
+            ['-b^2', 'b^2']
+            sage: NumberField(x^3 - 2, 'c').embeddings(L)
+            []
+        """
+        import _sage_nf_maps
+        return _sage_nf_maps._embeddings(self, K)
+
+    def is_isomorphic(self, other):
+        """Whether the two number fields are isomorphic: of one degree, with
+        this field's defining polynomial having a root in the other (checked
+        exactly).
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: K.<a> = NumberField(x^3 - 2); L.<b> = NumberField(x^3 - 16)
+            sage: K.is_isomorphic(L), K.is_isomorphic(NumberField(x^3 - 3, 'c'))
+            (True, False)
+            sage: NumberField(x^2 + 1, 'i').is_isomorphic(NumberField(x^2 + 4, 'j'))
+            True
+        """
+        import _sage_nf_maps
+        return _sage_nf_maps._is_isomorphic(self, other)
 
     def is_totally_real(self):
         """Whether every embedding is real.
