@@ -13,7 +13,9 @@ import { noteToken, chainOf, historyActive, indexGeneration, HIST_STORES } from 
 
 /** A queue item: what to fetch, for which revision; a signed URL once asked for, kept with its expiry, so a retry or a
  * reload never asks again while it is valid (L1). */
-export type FetchItem = { fid: string; sha256: string; size: number; rev: number; url?: string; exp?: number };
+export type FetchItem = { fid: string; sha256: string; size: number; rev: number; url?: string; exp?: number; /** (#23025) it has waited for room, so often */ room?: number };
+/** (#23025) The files whose download waits for room here, by `fid`: for which bytes, and when each is asked for next. */
+export type NoRooms = Map<string, { sha256: string; rev: number; n: number; next: number }>;
 /** A file that can never be fetched here (too large, D9): set apart, listed, never retried. */
 export const finalKey = (ns: string, fid: string) => `sync:${ns}:fetchFinal:${fid}`;
 /** The queue's durable pause (L1: the daily read budget spent): `{until}`. */
@@ -23,21 +25,36 @@ const urlKey = (ns: string, fid: string) => `sync:${ns}:url:${fid}`;
 /** D9: a canonical Content-Length, no leading zeroes. */
 export const CANONICAL_LENGTH = /^(0|[1-9]\d{0,11})$/;
 
-/** At most `n` queued files, in the index's order, each with its kept URL if it is still for that fetch. */
-export async function queued(w: Workspace, ns: string, n: number): Promise<FetchItem[]> {
+/** At most `n` queued files, in the index's order, each with its kept URL if it is still for that fetch; without those that
+ * wait for room until after `now`, so they never keep the others from being fetched (`waits`: kept up to date here, from
+ * their rows' notes too, but for notes older than `since`: the person has asked to go on). */
+export async function queued(w: Workspace, ns: string, n: number, waits: NoRooms = new Map(), now = 0, since = 0): Promise<FetchItem[]> {
   return inTx(w.ws, ["entries", "meta"], "readonly", async (tx) => {
-    const ents = await (await entriesOf(tx)).byFetch(n);
-    const out: FetchItem[] = [];
-    for (const e of ents) {
-      if (e.kind !== "file" || !e.fid || !e.fetch) continue;
-      const it: FetchItem = { fid: e.fid, sha256: e.fetch, size: e.size ?? 0, rev: e.rev ?? 0 };
-      const u = (await req(tx.objectStore("meta").get(urlKey(ns, e.fid)))) as (FetchItem & { url: string; exp: number }) | undefined;
-      if (u && u.sha256 === it.sha256 && u.rev === it.rev) Object.assign(it, { url: u.url, exp: u.exp });
-      out.push(it);
+    const v = await entriesOf(tx), seen = new Set<string>(), out: FetchItem[] = [];
+    for (let most = n + waits.size; ; most += ROOM_PAGE) {
+      const ents = await v.byFetch(most);
+      for (const e of ents) {
+        if (out.length >= n) break;
+        if (e.kind !== "file" || !e.fid || !e.fetch || seen.has(e.fid)) continue;
+        seen.add(e.fid);
+        const it: FetchItem = { fid: e.fid, sha256: e.fetch, size: e.size ?? 0, rev: e.rev ?? 0 };
+        let x = waits.get(e.fid);
+        // (other bytes since: asked for as any)
+        if (x && (x.sha256 !== it.sha256 || x.rev !== it.rev)) { waits.delete(e.fid); x = undefined; }
+        const note = e.fetchFailed?.room;
+        if (!x && note && e.fetchFailed!.at >= since) waits.set(e.fid, x = { sha256: it.sha256, rev: it.rev, n: note.n, next: note.next });
+        if (x && x.next > now) continue;
+        if (x ?? note) it.room = (x ?? note)!.n;
+        const u = (await req(tx.objectStore("meta").get(urlKey(ns, e.fid)))) as (FetchItem & { url: string; exp: number }) | undefined;
+        if (u && u.sha256 === it.sha256 && u.rev === it.rev) Object.assign(it, { url: u.url, exp: u.exp });
+        out.push(it);
+      }
+      // (all of them wait: the next ones)
+      if (out.length || ents.length < most) return out;
     }
-    return out;
   });
 }
+const ROOM_PAGE = 200;
 
 /** An item's signed URL kept (`url` undefined: dropped, a fresh one asked for next time). */
 export async function keepUrl(w: Workspace, ns: string, it: FetchItem, url: string | undefined, exp: number | undefined) {
@@ -67,17 +84,49 @@ export async function finalize(w: Workspace, ns: string, it: FetchItem, why: str
 
 /** A download of `it` that failed and will be tried again: why, on its entry (by identity, while it still waits for
  * these bytes), so its row says so rather than "on another device" (B5, Nov 1 2026); gone once it is installed. */
-export async function noteFetchFailed(w: Workspace, ns: string, it: FetchItem, why: string) {
+export async function noteFetchFailed(w: Workspace, ns: string, it: FetchItem, why: string, room?: { n: number; next: number }) {
   await w.locked(() => inTx(w.ws, ["entries"], "readwrite", async (tx) => {
     await fenceCheck(tx, []);
     const st = tx.objectStore("entries");
     const e = (await req(st.index("byIdent").get(it.fid))) as Entry | undefined;
     if (!e || e.fetch !== it.sha256 || (e.rev ?? 0) !== it.rev) return;
-    st.put({ ...e, fetchFailed: { why: why.slice(0, 200), at: Date.now() } });
+    st.put({ ...e, fetchFailed: { why: why.slice(0, 200), at: Date.now(), ...(room ? { room } : {}) } });
   }));
 }
 
 export type Installed = "installed" | "stale";
+/** (#23025) The browser has no room for what this device has of the file beside what comes in its place: nothing of it was
+ * written.  This device's text may be the only copy there is, so the download waits. */
+export class NoRoom extends Error {}
+const quota = (e: unknown) => (e as { name?: string } | null)?.name === "QuotaExceededError" || /quota/i.test(String((e as { message?: string } | null)?.message ?? ""));
+/** …`put` in one transaction, which keeps this device's bytes: a write the browser had no room for said as NoRoom (as the
+ * request's error, or only as its transaction's). */
+async function withRoom<T>(w: Workspace, stores: string[], put: (tx: IDBTransaction) => Promise<T>): Promise<T> {
+  let t: IDBTransaction | undefined;
+  try {
+    return await inTx(w.ws, stores, "readwrite", (tx) => put((t = tx)));
+  } catch (e) {
+    if (quota(e) || quota(t?.error)) throw new NoRoom("sync: no room to keep this device's version of a file");
+    throw e;
+  }
+}
+/** Before `it`, which waited for room, is asked for again: this device's bytes of it kept as a version now, and room for
+ * the others as the browser counts it, so nothing is downloaded while there is still none (NoRoom).  The install finds the
+ * version kept. */
+export async function makeRoom(w: Workspace, it: FetchItem): Promise<void> {
+  await w.locked(async () => {
+    const was = await w.replacedVersion(it.fid);
+    if (!was || was.v.sha256 === it.sha256) return;
+    await withRoom(w, ["entries", "meta", "versions", "versionBytes", "prunable"], async (tx) => {
+      await fenceCheck(tx, []);
+      const e = (await req(tx.objectStore("entries").index("byIdent").get(it.fid))) as Entry | undefined;
+      if (e?.fetch === it.sha256) await w.keepReplaced(tx, was);
+    });
+    w.versionsLeft();
+  });
+  const est = await globalThis.navigator?.storage?.estimate?.().catch(() => undefined);
+  if (est?.quota !== undefined && est.usage !== undefined && est.quota - est.usage < it.size) throw new NoRoom("sync: no room for the file's other version");
+}
 
 /**
  * `bytes` (checked: their length and SHA-256 are the item's) installed for `it`, by compare-and-swap (C5), holding
@@ -85,12 +134,14 @@ export type Installed = "installed" | "stale";
  * at revision `it.rev`, gets the bytes in fileBytes and loses `remote` and `fetch`.  Otherwise nothing is written
  * ("stale"); a newer fetch the entry carries stays queued.  The bytes it replaces go into the file's version history, as
  * a save's do (#22836): what this device had when another's version took its place can be looked at and brought back.
+ * No room for them: NoRoom, and nothing is written (#23025).
  */
 export async function install(w: Workspace, ns: string, it: FetchItem, bytes: Uint8Array): Promise<Installed> {
   if (bytes.byteLength !== it.size) throw new Error("sync: install given bytes of another length than the item's");
   return w.locked(async () => {
     const was = await w.replacedVersion(it.fid), keep = was && was.v.sha256 !== it.sha256 ? was : null;
-    const put = (keep: typeof was) => inTx(w.ws, ["entries", "fileBytes", "meta", "ops", ...HIST_STORES, "versions", "versionBytes", "prunable", "pending"], "readwrite", async (tx) => {
+    const stores = ["entries", "fileBytes", "meta", "ops", ...HIST_STORES, "versions", "versionBytes", "prunable", "pending"];
+    const put = async (tx: IDBTransaction) => {
       const v = await fenceCheck(tx, []);
       const st = tx.objectStore("entries");
       const e = (await req(st.index("byIdent").get(it.fid))) as Entry | undefined;
@@ -114,9 +165,9 @@ export async function install(w: Workspace, ns: string, it: FetchItem, bytes: Ui
         await noteToken(tx, { ident: it.fid, rev: await indexGeneration(tx), kind: "file", chain: () => chainOf(at, !!n.trashed || at === TRASH || at.startsWith(TRASH + "/"), (p) => v.get(p), parentOf) });
       }
       return "installed" as const;
-    });
-    // (the version can't be kept (no room for both): the server's still comes; it isn't held back for a version's sake)
-    const out = await put(keep).catch((e) => { if (keep) return put(null); throw e; });
+    };
+    // (no room for both: nothing is replaced, for this device's text may be nowhere else (#23025))
+    const out = await (keep ? withRoom(w, stores, put) : inTx(w.ws, stores, "readwrite", put));
     if (keep) w.versionsLeft();
     return out;
   });

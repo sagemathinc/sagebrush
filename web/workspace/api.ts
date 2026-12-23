@@ -105,7 +105,7 @@ export type Entry = {
   fetch?: string;
   /** a data file whose bytes couldn't be downloaded yet (B5): why, and when; `final` when it is set apart for good
    * (sync-fetch.ts finalize), else it is tried again; gone once they are installed or the server lists new bytes */
-  fetchFailed?: { why: string; at: number; final?: boolean };
+  fetchFailed?: { why: string; at: number; final?: boolean; /** (#23025) it waits for room to keep what this device has too: how often there was none, and when it is asked for next */ room?: { n: number; next: number } };
 };
 /** An op's identity as the op left it (design/sync-client.md §3): its identity, the folder it is in (that
  * folder's fid; null for the root, or for something put in Trash itself), its name, its kind, a data file's
@@ -3397,10 +3397,11 @@ export class Workspace {
     const v = await this.versionOf({ fid } as Entry, bytes);
     return v && { v, bytes };
   }
-  /** …kept, in the download's transaction (with VERSION_STORES), unless the file's latest version is those bytes. */
+  /** …kept, in the download's transaction (with VERSION_STORES), unless the file's latest version is those bytes (and
+   * will be for a while yet). */
   async keepReplaced(tx: IDBTransaction, { v, bytes }: { v: Version; bytes: Uint8Array }) {
     const latest = await this.latestVersion(tx, v.fid);
-    if (latest?.sha256 !== v.sha256 || latest.t <= v.t - this.limits.maxVersionAgeMs) await this.putVersion(tx, v, bytes);
+    if (latest?.sha256 !== v.sha256 || latest.t <= v.t - this.limits.maxVersionAgeMs / 2) await this.putVersion(tx, v, bytes);
   }
   /** The record of `bytes` kept as `e`'s version (hashed here, before any transaction), or null for a file with no id. */
   private async versionOf(e: Entry, bytes: Uint8Array, sha256?: string): Promise<Version | null> {

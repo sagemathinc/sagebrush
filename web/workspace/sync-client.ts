@@ -44,7 +44,7 @@ import { rewriting } from "./sync-rewrite";
 import { DOC_KEY_OP, DocKeyError, currentDecl, docKeyOp, exactDecl, isDeclaration, type DocDeclarations, type DocKeyVerdict, type KeyDeclaration } from "./sync-dockeys";
 import { REBUILD, passOf, passCursor, cleanStep, stage, stageEchoes, logDone, captureStep, done, viewStep, retireStep, acked as rebuiltAcked, announceInvalid } from "./sync-rebuild";
 import type { SyncOp } from "./sync-reduce";
-import { queued, keepUrl, finalize, install, pauseKey, CANONICAL_LENGTH, type FetchItem, noteFetchFailed } from "./sync-fetch";
+import { queued, keepUrl, finalize, install, pauseKey, CANONICAL_LENGTH, type FetchItem, type NoRooms, noteFetchFailed, makeRoom, NoRoom } from "./sync-fetch";
 import { reserve } from "./reserve";
 import { accountHash, Bucket, VERSION } from "../sync-protocol/protocol";
 import type { DocSync } from "./doc-sync";
@@ -73,6 +73,9 @@ export const CLIENT = {
   uploadsAtOnce: 2,
   /** the largest single PUT the server takes (share/server.ts MAX_PUT) */
   maxPut: 95 * 2 ** 20,
+  /** (#23025) downloads that wait for room in this browser: asked for again after this long, then twice as
+   * long each time there is still none */
+  roomMs: 60_000,
   /** refusals kept for the Sync panel */
   refusalsKept: 100,
   /** index pages read at most in one slice of a connection (each at most 1,000 ops and 1 MiB: LIMIT-PR58-3);
@@ -261,6 +264,8 @@ type Conn = {
   halted?: string;
   /** (step 5) the outbox stopped at its bound when last looked at */
   full?: boolean;
+  /** (#23025) the files whose download waits for room in this browser (sync-fetch.ts) */
+  noRoom?: NoRooms;
   /** a first sync's or a rebuild's journal still has something to send, when last looked at */
   draining?: boolean;
   /** the next dseq to send; undefined: from the lowest record not accepted */
@@ -354,7 +359,7 @@ export class SyncClient {
   private dkAdmitting = false;
   private answered: string[] = [];
   /** (tests: what the client did) */
-  readonly stats = { connects: 0, opsMessages: 0, opsSent: 0, checks: 0, puts: 0, putsAtOnce: 0, maxPutsAtOnce: 0, pulls: 0, maxInflight: 0, maxOps: 0, wakesFired: 0, maxWakes: 0, mismatches: 0, blobConflicts: 0, sealedHalt: "" as string, releasesDropped: 0, releaseChecks: 0, releaseCheckFailures: 0, dkCatchUps: 0, docsRefused: 0, pages: 0, readsAtOnce: 0, maxReadsAtOnce: 0, wideReads: 0, rebuildPasses: 0, rebuildPhase: "" as string, rebuildDoneAt: 0, rebuildResumedAt: 0, rebuildError: "" as string, resetUnsupported: 0, deferred: 0, resumed: 0, urls: 0, fetches: 0, fetchesAtOnce: 0, maxFetchesAtOnce: 0, installed: 0, stale: 0, fetchFailed: 0, liveChecks: 0, liveFails: 0, ends: {} as Record<string, number> };
+  readonly stats = { connects: 0, noRoom: 0, opsMessages: 0, opsSent: 0, checks: 0, puts: 0, putsAtOnce: 0, maxPutsAtOnce: 0, pulls: 0, maxInflight: 0, maxOps: 0, wakesFired: 0, maxWakes: 0, mismatches: 0, blobConflicts: 0, sealedHalt: "" as string, releasesDropped: 0, releaseChecks: 0, releaseCheckFailures: 0, dkCatchUps: 0, docsRefused: 0, pages: 0, readsAtOnce: 0, maxReadsAtOnce: 0, wideReads: 0, rebuildPasses: 0, rebuildPhase: "" as string, rebuildDoneAt: 0, rebuildResumedAt: 0, rebuildError: "" as string, resetUnsupported: 0, deferred: 0, resumed: 0, urls: 0, fetches: 0, fetchesAtOnce: 0, maxFetchesAtOnce: 0, installed: 0, stale: 0, fetchFailed: 0, liveChecks: 0, liveFails: 0, ends: {} as Record<string, number> };
 
   constructor(readonly w: Workspace, private opts: ClientOptions = {}) {
     this.clock = opts.clock ?? realClock;
@@ -474,6 +479,9 @@ export class SyncClient {
     this.paused = null;
     await this.metaPut(key(c.ns, "paused"), undefined);
     for (const k of [...this.timers.keys()]) await this.timerOk(c.ns, k as Work);
+    this.roomSince = this.clock.now();
+    c.noRoom?.clear();
+    this.fetchKick(c);
     this.kick();
   }
 
@@ -1951,6 +1959,9 @@ export class SyncClient {
   /** The fetch queue run: lanes of at most CLIENT.downloadsAtOnce, each item reserved first.  Asked for while it runs, it
    * runs once more after (#22869): the run going on may be a connection's that has ended, or end at another file's
    * failure, and then nothing else would start the queue for the files it left. */
+  private noRoom(c: Conn): NoRooms { return (c.noRoom ??= new Map()); }
+  /** What waited for room before this isn't waiting any more: the person asked to go on (resume). */
+  private roomSince = 0;
   private fetchKick(c: Conn) {
     if (!this.opts.onIndex || this.conn !== c) return;
     if (this.fetching) {
@@ -1966,6 +1977,8 @@ export class SyncClient {
         if (!(e instanceof Fenced)) console.warn("sync: downloads:", e);
       } finally {
         this.fetching = false;
+        // (whatever ended the run: what waits for room has its own time)
+        if (this.conn === c && c.noRoom?.size) this.wake(c, "fetchRoom", Math.min(...[...c.noRoom.values()].map((x) => x.next)), () => this.fetchKick(c));
         if (this.fetchAgain && this.conn && !this.stopped) this.fetchKick(this.conn);
       }
     })();
@@ -1980,7 +1993,7 @@ export class SyncClient {
       if (pause) await this.metaPut(pauseKey(c.ns), undefined);
       const left = this.left(c.ns, "fetch");
       if (left > 0) return this.wake(c, "fetch", this.clock.now() + left, () => this.fetchKick(c));
-      const items = await queued(this.w, c.ns, CLIENT.downloadsAtOnce * 4);
+      const items = await queued(this.w, c.ns, CLIENT.downloadsAtOnce * 4, this.noRoom(c), this.clock.now(), this.roomSince);
       if (!items.length) return;
       let at = 0, stop = false, fenced: Fenced | undefined;
       const lanes = Array.from({ length: Math.min(CLIENT.downloadsAtOnce, items.length) }, async () => {
@@ -1989,6 +2002,15 @@ export class SyncClient {
           try {
             if ((await this.fetchOne(c, it)) === "wait") stop = true;
           } catch (e) {
+            if (e instanceof NoRoom) {
+              // (it waits by itself, said on its row; the others go on.  Each time twice as long, up to two hours: the browser
+              // may say there is room, and one be downloaded only to find none)
+              const n = Math.min(it.room ?? 0, 7), room = { n: n + 1, next: this.clock.now() + CLIENT.roomMs * 2 ** n };
+              this.noRoom(c).set(it.fid, { sha256: it.sha256, rev: it.rev, ...room });
+              this.stats.noRoom++;
+              await noteFetchFailed(this.w, c.ns, it, "there is no room in this browser for both versions; it goes on once there is", room).catch(() => {});
+              continue;
+            }
             // (a file that couldn't be stored fails as one that couldn't be read does: tried again under the timer.  Kept
             // in its lane: a run ends when every lane has, so two runs never add up to more lanes than the limit)
             stop = true;
@@ -2033,6 +2055,7 @@ export class SyncClient {
       return "done";
     }
     const need = sealed ? wire * SEALED_COPIES : it.size * COPIES;
+    if (it.room) await makeRoom(this.w, it);
     const token = await reserve(need);
     try {
       if (this.conn !== c) return "wait";
@@ -2056,7 +2079,8 @@ export class SyncClient {
           res = await this.fetch(this.origin + path, { credentials: "same-origin", redirect: "follow" });
           if (res.redirected && res.url) {
             const exp = Number(new URL(res.url).searchParams.get("exp"));
-            if (Number.isSafeInteger(exp)) await keepUrl(this.w, c.ns, it, res.url, exp);
+            // (a browser too full to keep it: asked for anew next time)
+            if (Number.isSafeInteger(exp)) await keepUrl(this.w, c.ns, it, res.url, exp).catch(() => {});
           }
         }
       } catch {
@@ -2108,6 +2132,8 @@ export class SyncClient {
       const sha = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes as BufferSource)));
       if (sha !== it.sha256) return this.fetchFail(c, it, undefined, "the bytes downloaded weren't the file's");
       const out = await install(this.w, c.ns, it, bytes);
+      // (there is room again: the others that wait for it, now)
+      if (c.noRoom?.delete(it.fid) || it.room) for (const x of c.noRoom?.values() ?? []) x.next = 0;
       if (out === "installed") this.stats.installed++;
       else this.stats.stale++;
       await this.fetchOk(c.ns);
@@ -2156,7 +2182,8 @@ export class SyncClient {
     this.stats.fetchFailed++;
     // (said on the file's row, B5: never "on another device" in silence while its downloads fail)
     if (why) await noteFetchFailed(this.w, c.ns, it, why).catch(() => {});
-    const at = await this.timerFail(c.ns, "fetch", ra);
+    // (the wait set also where the browser is too full to keep it)
+    const at = await this.timerFail(c.ns, "fetch", ra).catch(() => this.timers.get("fetch")?.at ?? this.clock.now() + CLIENT.roomMs);
     this.wake(c, "fetch", at, () => this.fetchKick(c));
     return "wait";
   }

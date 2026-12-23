@@ -305,6 +305,14 @@
    "class": "EXEMPT",
    "why": "noteFetchFailed: fetchFailed recorded on the entry, content unchanged"
   },
+  "workspace/sync-fetch.ts|1|const out = await (keep ? withRoom(w, stores, put) : inTx(w.ws, stores, \"readwrite\", put));": {
+   "class": "TOKEN",
+   "why": "install: the fetched bytes present, its token (noteToken) at the index generation (A1.1; ops read for it)"
+  },
+  "workspace/sync-fetch.ts|1|return await inTx(w.ws, stores, \"readwrite\", (tx) => put((t = tx)));": {
+   "class": "TOKEN",
+   "why": "withRoom: makeRoom's (this device's bytes kept as a version, content unchanged) and install's put (its own token)"
+  },
   "workspace/sync-pins.ts|1|const end = await inTx(w.ws, [...RELEASE_STORES], \"readwrite\", async (tx) => {": {
    "class": "EXEMPT",
    "why": "the versions backfill: prunable rows only, under RELEASE_STORES' scope"
@@ -340,10 +348,6 @@
   "notebook/stores.js|1|const tx = this.db.transaction(notebookScope(this.db), \"readwrite\"), st = tx.objectStore(\"notebooks\");": {
    "class": "TOKEN",
    "why": "IdbStore.save: the record and its token (its markOnly stamp: metadata only)"
-  },
-  "workspace/sync-fetch.ts|1|const put = (keep: typeof was) => inTx(w.ws, [\"entries\", \"fileBytes\", \"meta\", \"ops\", ...HIST_STORES, \"versions\", \"versionBytes\", \"prunable\", \"pending\"], \"readwrite\", async (tx) => {": {
-   "class": "TOKEN",
-   "why": "install: the fetched bytes present, its token (noteToken) at the index generation (A1.1; ops read for it)"
   },
   "workspace/api.ts|1|const out = await inTx(this.ws, withSync(\"entries\", \"ops\", \"meta\"), \"readwrite\", async (tx): Promise<{ fid: string } | { refused: \"taken\" | \"branches\" | \"entries\" | \"bytes\" | \"grant\" }> => {": {
    "class": "TOKEN",
