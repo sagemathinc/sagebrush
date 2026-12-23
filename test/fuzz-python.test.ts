@@ -7,7 +7,9 @@ import { join } from "node:path";
 // The Python differential fuzzer's pinned seeds (fuzz/python/README.md): each domain's generator makes the same
 // program from a seed everywhere, and fuzz/python/pinned/<domain>.out holds what CPython 3.14.10 left (the files, by
 // SHA-1 prefix) and read for each seed pinned. Sagebrush must leave the same files and read the same values, except a
-// read CPython marks HELD (a writer of the file still open there: the accepted held-writer divergence). The programs
+// read CPython marks HELD (a writer of the file still open there: the accepted held-writer divergence), and the files of a
+// seed with "held", which are Sagebrush's by the same divergence: an appender still open when its file is opened again
+// has written what it holds, so its bytes come first (design/python-deviations.md, 'AB' for 'BA'). The programs
 // are straight-line (no loops, at most 16 statements), so no time limit is needed and the result is the same on every
 // host.
 const ROOT = join(__dirname, "../..");
@@ -40,7 +42,7 @@ function runPinned(domain: string): string[] {
       else reads.push([null, out[i]]);
     }
     if (p.rc !== undefined && run.status !== p.rc) bad.push(`seed ${p.s}: exit status ${run.status} (CPython ${p.rc})`);
-    else if (JSON.stringify(files) !== JSON.stringify(p.files)) bad.push(`seed ${p.s}: files ${JSON.stringify(files)} (CPython ${JSON.stringify(p.files)})`);
+    else if (JSON.stringify(files) !== JSON.stringify(p.held ?? p.files)) bad.push(`seed ${p.s}: files ${JSON.stringify(files)} (${p.held ? "expected, held" : "CPython"} ${JSON.stringify(p.held ?? p.files)})`);
     else if (reads.length !== p.reads.length) bad.push(`seed ${p.s}: ${reads.length} lines (CPython ${p.reads.length})`);
     else p.reads.forEach(([mark, value]: [string | null, string], i: number) => {
       if (mark !== "HELD" && reads[i][1] !== value) bad.push(`seed ${p.s}: read ${i} ${reads[i][1]} (CPython ${value})`);
