@@ -10,7 +10,8 @@ import { join } from "node:path";
 // Nov 4, a Chrome tree outlived its killed driver on VM1). A stand-in Chrome records its own pid, a child's (the
 // "renderer") and that of a crash-handler stand-in that, like chrome_crashpad_handler, daemonizes into a session
 // of its own with the profile dir in its arguments; then it waits. With FAKE_PORT=1 it announces a DevTools port
-// that refuses connections, so the driver takes its error path at once. With FAKE_LATE=S the crash handler gets
+// that refuses connections, so the driver takes its error path at once; with FAKE_PORT=slow it creates that file empty
+// and writes the port half a second later. With FAKE_LATE=S the crash handler gets
 // those arguments only S seconds after it starts, by an exec, as a real one forked just before the kill does when
 // its exec lands after one of the driver's scans.
 const ROOT = join(__dirname, "..", "..");
@@ -28,6 +29,7 @@ echo $! > "$FAKE_DIR/crashpad.pid"
 printf '%s' "$U" > "$FAKE_DIR/profile.path"
 echo $$ > "$FAKE_DIR/chrome.pid"
 [ "$FAKE_PORT" = 1 ] && printf '1\\n/devtools/browser/x\\n' > "$U/DevToolsActivePort"
+[ "$FAKE_PORT" = slow ] && { : > "$U/DevToolsActivePort"; sleep 0.5; printf '1\\n/devtools/browser/x\\n' >> "$U/DevToolsActivePort"; }
 wait
 `;
 const supported = process.platform === "linux" && spawnSync("pgrep", ["-V"]).status === 0;
@@ -88,10 +90,23 @@ async function run(ending: Ending, extraEnv: Record<string, string> = {}): Promi
   }
 }
 
-test("wasm-blas driver: the error path leaves no Chrome and no profile", { skip: !supported }, async () => {
-  const r = await run("error");
+// (the error path's own error: the DevTools port announced refuses connections. A driver that saw no port says
+// so by name, not as a mismatch)
+function assertRefused(r: { exit: number | string | null; out: string }): void {
   assert.equal(r.exit, 0);
-  assert.match(JSON.parse(r.out).result.error, /fetch failed|ECONNREFUSED/);
+  const error: string = JSON.parse(r.out).result.error;
+  assert.doesNotMatch(error, /no DevToolsActivePort/, `the driver saw no DevTools port from the stand-in Chrome: ${error}`);
+  assert.match(error, /fetch failed|ECONNREFUSED/);
+}
+
+test("wasm-blas driver: the error path leaves no Chrome and no profile", { skip: !supported }, async () => {
+  assertRefused(await run("error"));
+});
+
+// (the port file is there before its port is: the driver once read the empty file as port 0, 200 times in a few
+// milliseconds, and gave up; Dec 23, master CI, by timing alone)
+test("wasm-blas driver: a port file still being written is waited for", { skip: !supported }, async () => {
+  assertRefused(await run("error", { FAKE_PORT: "slow" }));
 });
 
 for (const [sig, code] of [["SIGINT", 130], ["SIGTERM", 143], ["SIGHUP", 129]] as const) {
