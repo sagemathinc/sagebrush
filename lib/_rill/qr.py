@@ -1,140 +1,234 @@
-"""The QR decomposition lm fits with (design/rill.md A3): LINPACK's Householder DQRDC with R's limited column
-pivoting (R's help for qr: "dqrdc2"), in pure Python, behind a small interface (decompose, qty, coef, fitted)
-that a QR on engine/nd can replace.
+"""QR decomposition by Householder reflections with limited column pivoting,
+in the compact form that R's qr() shows ($qr, $qraux, $rank, $pivot).
 
-Each step l takes column l's Householder reflection, unless the column's norm below the diagonal has fallen
-under tol times its original norm: then it is moved to the right-hand edge (the columns after it shift left),
-the rank drops by one and pivot records the order, as R's qr() reports it (rank, pivot, qraux).  The norms are
-recomputed at each step rather than downdated.
+Sources: [G] R. A. van de Geijn, "Notes on Householder QR Factorization",
+University of Texas at Austin: sections 2.1, 2.2, Figure 2 (one reflection)
+Figure 4 (the sweep over the columns), sections 3 and 5 with Figure 7 (the
+order of the reflections in Q and t(Q) y).  [H] R's help page of qr: tol =
+1e-07, columns of near-zero 2-norm go to the right edge.  Names in quotes are
+recorded programs, lm-qr-* in rill-tests/lm/test_6.R.
 
-A matrix is a list of columns (lists of floats), n rows each.
+The reflection, derived from [G] 2.1.  For x != 0 let s = ||x|| with the sign
+of x[0], and v = x + s e1; then H = I - v v'/tau, tau = v'v/2, maps x to
+-s e1.  Any multiple of v gives the same H.  Take u = v/s = x/s + e1.  Then
+    u'u/2 = (x'x/s^2 + 2 x[0]/s + 1)/2 = 1 + x[0]/s = u[0],
+so that H = I - u u'/u[0]: the one number u[0] (between 1 and 2) is both the
+first element of u and the divisor.  It is kept in qraux, the rest of u below
+the diagonal, -s on the diagonal.  R shows this normalisation: for the
+one column 3 0 4 qraux is 1.6 = 1 + 3/5, below it 4/5, on the diagonal -5.
 """
 
 import math
 
+from .eval import NotSupported
+
+# Safe range for a column's norm, derived.  Below HIGH, u (elements at most 2)
+# times the column sums to under n * 2**501, far from 2**1024.  Above LOW, the
+# roundings that matter (2**-53 of the norm) are far above 2**-1022, so that
+# nothing is lost to underflow.
+_LOW = math.ldexp(1.0, -450)
+_HIGH = math.ldexp(1.0, 500)
+
 
 class QR:
-    """A decomposition: the columns of R (upper triangle) and of the Householder vectors (below it), qraux,
-    rank and the 1-based pivot."""
     __slots__ = ("cols", "qraux", "rank", "pivot", "n")
 
     def __init__(self, cols, qraux, rank, pivot, n):
-        self.cols, self.qraux, self.rank, self.pivot, self.n = cols, qraux, rank, pivot, n
+        self.cols = cols
+        self.qraux = qraux
+        self.rank = rank
+        self.pivot = pivot
+        self.n = n
 
 
-def _norm(v, lo):
-    s = 0.0
-    scale = max((abs(a) for a in v[lo:]), default=0.0)
-    if scale == 0:
-        return 0.0
-    for a in v[lo:]:
-        s += (a / scale) ** 2
-    return scale * math.sqrt(s)
+def _norm(x):
+    """(s, e, z) with x = z * 2**e and s = ||z||; e = 0 and z = x if safe."""
+    s = math.hypot(*x)
+    if _LOW < s < _HIGH:
+        return s, 0, x
+    big = max(map(abs, x), default=0.0)
+    if big == 0.0:
+        return 0.0, 0, x
+    # A power of two scales exactly; only elements below about 2**-970 of the
+    # largest can lose digits, far below the last bit of the norm.  They could
+    # matter only for a tol as small as that; lm() has 1e-7.
+    e = math.frexp(big)[1]
+    z = [math.ldexp(a, -e) for a in x]
+    return math.hypot(*z), e, z
+
+
+def _unscale(x, e):
+    if e == 0:
+        return x
+    try:
+        return [math.ldexp(a, e) for a in x]
+    except OverflowError:
+        # R shows Inf and NaN here.
+        raise NotSupported("a result beyond double precision") from None
+
+
+# The arrangement of the arithmetic is our own and plain: a column is divided
+# by its norm, sums run in the order of the rows, back substitution by columns,
+# each product and each sum rounded.  So last bits differ from R's, where they
+# depend on the processor too: the residual that is 0 in exact arithmetic of
+# lm(y ~ x), y = 1 3 2 5 4 and x = 0, is 2.220446e-16, 1.180569e-16 or 0 with
+# one R 4.5.3 on three of them.
+def _dot(u, y):
+    t = 0.0
+    for a, b in zip(u, y):
+        t += a * b
+    return t
+
+
+def _add(t, u, y):
+    """y + t u."""
+    return [b + t * a for a, b in zip(u, y)]
+
+
+def _reflect(u, y, k):
+    """y[k:] := (I - u u'/u[0]) y[k:], in place."""
+    tail = y[k:]
+    # The sum first, then the division, as in [G], Figure 4.
+    t = -_dot(u, tail) / u[0]
+    if t != 0.0:
+        y[k:] = _add(t, u, tail)
 
 
 def decompose(cols, n, tol=1e-7):
-    """The QR decomposition of the n-row matrix whose columns are cols (copied)."""
-    x = [list(c) for c in cols]
-    p = len(x)
+    # R refuses a tol that is not finite.
+    if not math.isfinite(tol):
+        raise NotSupported("tol must be finite")
+    p = len(cols)
+    work, size, expo = [], [], []
+    for c in cols:
+        if len(c) != n:
+            raise ValueError("each column must have n elements")
+        # Each column gets its own power of two (nearly always 2**0).  This
+        # changes neither the reflections nor the comparison below, in which
+        # both sides belong to the same column.
+        s, e, z = _norm(c)
+        work.append(list(z))
+        size.append(s)
+        expo.append(e)
     pivot = list(range(1, p + 1))
-    orig = [_norm(c, 0) for c in x]
     qraux = [0.0] * p
-    k = p
-    lup = min(n, p)
-    l = 0
-    while l < lup:
-        # (limited pivoting: a column whose remaining norm is negligible against its original goes to the end, a
-        # column of zeros too: R 4.5.3's lm(y ~ x) for x all 0 has rank 1 and an NA coefficient)
-        while l < k and (orig[l] == 0 or _norm(x[l], l) < orig[l] * tol):
-            x.append(x.pop(l))
-            orig.append(orig.pop(l))
-            pivot.append(pivot.pop(l))
-            qraux.append(qraux.pop(l))
-            k -= 1
-        if l >= k:
-            break
-        if l == n - 1:
-            # (the last row: no reflection, as DQRDC leaves it)
-            qraux[l] = 0.0
-            l += 1
+    free = p  # columns from this place on have been moved to the right edge
+    for k in range(min(n, p)):
+        while True:
+            # Our own choice: the norm of what is left is computed anew when
+            # the column arrives at place k, not updated step by step.  Only
+            # this column is tested ('lazy'), and its reflection needs the
+            # norm anyway, so it costs one more pass per moved column only.
+            s, e, x = _norm(work[k][k:])
+            if k >= free:
+                break  # moved columns are not tested again ('shift')
+            left = math.ldexp(s, e)
+            # Fixed by recordings of $pivot, $rank and $qraux: tol times the
+            # column's OWN norm at the start ('ref-low', 'ref-high',
+            # 'ref-small-first', 'ref-big', 'ref-small': not the largest, the
+            # first, or a fixed size), not the norm at an earlier step
+            # ('two-steps').  Equality keeps the column: R's qr(c(3, 0, 4),
+            # tol = 1) has rank 1, with tol = 1 + 2^-52 rank 0.  Nothing left at all is
+            # less than any tol > 0 times a norm, and a zero column is moved
+            # too ('zero-column'), but not with tol = 0.
+            if not (left < tol * size[k] or (left == 0.0 and tol > 0.0)):
+                break
+            # To the right edge ([H]); those behind it move up by one: fixed by
+            # recordings of $pivot ('shift', 'lazy').
+            for a in (work, size, expo, pivot):
+                a.append(a.pop(k))
+            free -= 1
+        # The last row has nothing below it to remove: no reflection, the
+        # sign stays.  Fixed by recordings of $qr and $qraux ('last-row',
+        # 'last-row-sign', 'n1neg').
+        if k == n - 1 or s == 0.0:
             continue
-        col = x[l]
-        nrmxl = _norm(col, l)
-        if nrmxl != 0:
-            if col[l] != 0:
-                nrmxl = math.copysign(nrmxl, col[l])
-            for i in range(l, n):
-                col[i] /= nrmxl
-            col[l] += 1.0
-            for j in range(l + 1, p):
-                cj = x[j]
-                t = 0.0
-                for i in range(l, n):
-                    t -= col[i] * cj[i]
-                t /= col[l]
-                for i in range(l, n):
-                    cj[i] += t * col[i]
-            qraux[l] = col[l]
-            col[l] = -nrmxl
-        l += 1
-    return QR(x, qraux, min(k, lup), pivot, n)
+        # The sign of the first element, 0 and -0 as plus ('zero-lead',
+        # 'negzero-lead'): no cancellation in u[0], [G] 2.1.
+        if x[0] < 0.0:
+            s = -s
+        u = [a / s for a in x]
+        u[0] += 1.0
+        qraux[k] = u[0]
+        work[k][k:] = u
+        work[k][k] = math.ldexp(-s, e)
+        # All columns behind, the moved ones too ('moved').
+        for j in range(k + 1, p):
+            _reflect(u, work[j], k)
+    for j in range(p):
+        top = min(j + 1, n)
+        if expo[j]:
+            work[j][:top] = _unscale(work[j][:top], expo[j])
+        # Without a reflection qraux holds the size of what is left in the
+        # last row ('last-row', 'n1neg').
+        if n and j >= n - 1:
+            qraux[j] = abs(work[j][n - 1])
+    return QR(work, qraux, min(free, n), pivot, n)
+
+
+def _apply(q, y, back):
+    """t(Q) y, or Q y if back: the first `rank` reflections: 'effects'."""
+    if len(y) != q.n:
+        raise ValueError("y must have n elements")
+    s, e, z = _norm(y)
+    out = list(z)
+    # Q = H1 H2 ... Hr ([G], section 3) and each H is symmetric (2.1), so t(Q)
+    # applies H1 first (section 5, Figure 7) and Q applies it last.
+    order = range(min(q.rank, q.n - 1))
+    for k in reversed(order) if back else order:
+        if q.qraux[k] != 0.0:
+            u = q.cols[k][k:]
+            u[0] = q.qraux[k]
+            _reflect(u, out, k)
+    return _unscale(out, e)
 
 
 def qty(q, y):
-    """t(Q) %*% y for a vector y (a new list)."""
-    y = list(y)
-    n = q.n
-    for j in range(min(q.rank, n - 1)):
-        if q.qraux[j] == 0:
-            continue
-        col = q.cols[j]
-        diag = col[j]
-        col[j] = q.qraux[j]
-        t = 0.0
-        for i in range(j, n):
-            t -= col[i] * y[i]
-        t /= col[j]
-        for i in range(j, n):
-            y[i] += t * col[i]
-        col[j] = diag
-    return y
+    return _apply(q, y, False)
 
 
 def coef(q, effects):
-    """The coefficients from t(Q) y, in pivoted order: the first rank solved from R, the rest None (R's NA)."""
-    k = q.rank
-    b = [0.0] * k
-    for i in range(k - 1, -1, -1):
-        s = effects[i]
-        for j in range(i + 1, k):
-            s -= q.cols[j][i] * b[j]
-        b[i] = s / q.cols[i][i]
-    return b + [None] * (len(q.cols) - k)
+    """Back substitution in the leading rank x rank triangle, by columns.
+
+    A number is a pair (m, e) for m 2**e, m from frexp: doubles whose exponent
+    has no limit.  Each product, quotient and sum is rounded as a double's, but
+    nothing overflows or underflows on the way between columns of very
+    different sizes ('coef-range')."""
+    r = q.rank
+    b = [math.frexp(a) for a in effects[:r]]
+    for k in range(r - 1, -1, -1):
+        c = [math.frexp(a) for a in q.cols[k][: k + 1]]
+        m, e = c[k]
+        if m == 0.0:
+            # Only possible with tol <= 0.
+            raise NotSupported("a kept column in which nothing is left")
+        t, f = math.frexp(b[k][0] / m)
+        f += b[k][1] - e
+        b[k] = t, f
+        if t:
+            for i in range(k):
+                b[i] = _minus(b[i], t * c[i][0], f + c[i][1])
+    out = [_unscale([m], e)[0] for m, e in b]
+    return out + [None] * (len(q.cols) - r)
 
 
-def fitted(q, effects):
-    """Q %*% (the first rank effects, zeros below): the fitted values."""
-    return _apply_q(q, list(effects[:q.rank]) + [0.0] * (q.n - q.rank))
+def _minus(a, m, e):
+    """The pair a - m 2**e.  The smaller term is shifted: exact, but where it is
+    below 2**-900 of the other, far below the last bit."""
+    if m == 0.0:
+        return a
+    if a[0] == 0.0:
+        d, f = -m, e
+    elif a[1] >= e:
+        d, f = a[0] - math.ldexp(m, e - a[1]), a[1]
+    else:
+        d, f = math.ldexp(a[0], a[1] - e) - m, e
+    d, g = math.frexp(d)
+    return d, f + g
 
 
 def residuals(q, effects):
-    """Q %*% (zeros, then the effects past rank): the residuals, as R computes them (not y minus the fit)."""
-    return _apply_q(q, [0.0] * q.rank + list(effects[q.rank:q.n]))
-
-
-def _apply_q(q, y):
-    n = q.n
-    for j in range(min(q.rank, n - 1) - 1, -1, -1):
-        if q.qraux[j] == 0:
-            continue
-        col = q.cols[j]
-        diag = col[j]
-        col[j] = q.qraux[j]
-        t = 0.0
-        for i in range(j, n):
-            t -= col[i] * y[i]
-        t /= col[j]
-        for i in range(j, n):
-            y[i] += t * col[i]
-        col[j] = diag
-    return y
+    """Q (0, ..., 0, effects behind the rank): not y minus the fit, which
+    gives other last bits (cases lm-zero-column and lm-large-offset)."""
+    r = q.rank
+    return _apply(q, [0.0] * r + list(effects[r:]), True)
