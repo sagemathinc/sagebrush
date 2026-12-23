@@ -69,7 +69,10 @@ impl TaskPool {
     pub fn spawn(&self, code: Box<dyn FnMut() + Send>) {
         let mut queue = self.sharing.todo.lock().unwrap();
 
-        if self.sharing.waiting_tasks.load(Ordering::Acquire) == 0 {
+        // (Sagebrush, VENDORED.md: a thread already notified counts as waiting until it wakes, so each task still in
+        // the queue has one of them.  Upstream asks only whether any waits: two connections at once were then both
+        // given to one idle thread, and the second was never answered while the first stayed open.)
+        if self.sharing.waiting_tasks.load(Ordering::Acquire) <= queue.len() {
             self.add_thread(Some(code));
         } else {
             queue.push_back(code);
