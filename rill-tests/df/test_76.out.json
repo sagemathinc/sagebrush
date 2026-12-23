@@ -1,0 +1,103 @@
+{
+ "cases": [
+  {
+   "id": "merge-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t5 obs. of  3 variables:\n $ k: Factor w/ 6 levels \"w\",\"v\",\"u\",\"z\",..: 2 3 3 4 6\n $ n: int  2 1 3 NA NA\n $ y: int  2 NA NA 1 3\n  k  n  y\n1 v  2  2\n2 u  1 NA\n3 u  3 NA\n4 z NA  1\n5 b NA  3\n'data.frame':\t3 obs. of  3 variables:\n $ k: Factor w/ 6 levels \"w\",\"v\",\"u\",\"z\",..: 2 4 6\n $ n: int  2 NA NA\n $ y: int  2 1 3\n  k  n y\n1 v  2 2\n2 z NA 1\n3 b NA 3\n'data.frame':\t6 obs. of  3 variables:\n $ k: Factor w/ 5 levels \"w\",\"v\",\"u\",\"z\",..: 2 3 3 4 4 5\n $ n: int  2 1 3 NA NA NA\n $ y: int  2 NA NA 1 4 3\n  k  n  y\n1 v  2  2\n2 u  1 NA\n3 u  3 NA\n4 z NA  1\n5 z NA  4\n6 b NA  3\n'data.frame':\t3 obs. of  3 variables:\n $ k: Factor w/ 3 levels \"w\",\"v\",\"u\": 2 3 3\n $ n: int  2 1 3\n $ y: int  2 NA NA\n  k n  y\n1 v 2  2\n2 u 1 NA\n3 u 3 NA\n'data.frame':\t3 obs. of  3 variables:\n $ k: Factor w/ 3 levels \"w\",\"v\",\"u\": 3 3 2\n $ n: int  1 3 2\n $ y: int  2 2 1\n  k n y\n1 u 1 2\n2 u 3 2\n3 v 2 1\n'data.frame':\t3 obs. of  3 variables:\n $ k: Factor w/ 3 levels \"w\",\"v\",\"u\": 3 3 2\n $ n: int  1 3 2\n $ y: int  3 3 1\n  k n y\n1 u 1 3\n2 u 3 3\n3 v 2 1\n"
+  },
+  {
+   "id": "merge-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t5 obs. of  3 variables:\n $ k: chr  \"b\" \"u\" \"u\" \"v\" ...\n $ y: int  3 NA NA 2 1\n $ n: int  NA 1 3 2 NA\n  k  y  n\n1 b  3 NA\n2 u NA  1\n3 u NA  3\n4 v  2  2\n5 z  1 NA\n'data.frame':\t3 obs. of  3 variables:\n $ k: chr  \"b\" \"v\" \"z\"\n $ y: int  3 2 1\n $ n: int  NA 2 NA\n  k y  n\n1 b 3 NA\n2 v 2  2\n3 z 1 NA\n'data.frame':\t1 obs. of  3 variables:\n $ k: chr \"v\"\n $ y: int 2\n $ n: int 2\n  k y n\n1 v 2 2\n'data.frame':\t5 obs. of  3 variables:\n $ k: Factor w/ 6 levels \"w\",\"v\",\"u\",\"z\",..: 2 3 3 4 6\n $ n: int  2 1 3 NA NA\n $ y: int  2 NA NA 1 3\n  k  n  y\n1 v  2  2\n2 u  1 NA\n3 u  3 NA\n4 z NA  1\n5 b NA  3\n'data.frame':\t5 obs. of  3 variables:\n $ k  : Factor w/ 3 levels \"w\",\"v\",\"u\": 3 3 3 3 2\n $ n.x: int  1 1 3 3 2\n $ n.y: int  1 3 1 3 2\n  k n.x n.y\n1 u   1   1\n2 u   1   3\n3 u   3   1\n4 u   3   3\n5 v   2   2\n'data.frame':\t3 obs. of  3 variables:\n $ n  : int  1 2 3\n $ k.x: Factor w/ 3 levels \"w\",\"v\",\"u\": 3 2 3\n $ k.y: Factor w/ 3 levels \"w\",\"v\",\"u\": 3 2 3\n  n k.x k.y\n1 1   u   u\n2 2   v   v\n3 3   u   u\n'data.frame':\t3 obs. of  2 variables:\n $ k: Factor w/ 3 levels \"w\",\"v\",\"u\": 3 3 2\n $ n: int  1 3 2\n  k n\n1 u 1\n2 u 3\n3 v 2\n'data.frame':\t4 obs. of  3 variables:\n $ k: Factor w/ 4 levels \"w\",\"v\",\"u\",\"a\": 2 3 3 4\n $ n: int  2 1 3 NA\n $ y: int  1 NA NA 2\n  k  n  y\n1 v  2  1\n2 u  1 NA\n3 u  3 NA\n4 a NA  2\n"
+  },
+  {
+   "id": "merge-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t1 obs. of  3 variables:\n $ k: Factor w/ 2 levels \"a\",\"b\": NA\n $ x: int 3\n $ y: int 2\n     k x y\n1 <NA> 3 2\n'data.frame':\t4 obs. of  3 variables:\n $ k: Factor w/ 3 levels \"a\",\"b\",\"c\": 1 2 3 NA\n $ x: int  1 2 NA 3\n $ y: int  NA NA 1 2\n     k  x  y\n1    a  1 NA\n2    b  2 NA\n3    c NA  1\n4 <NA>  3  2\n'data.frame':\t2 obs. of  3 variables:\n $ k: Factor w/ 1 level \"c\": 1 NA\n $ y: int  1 2\n $ x: int  NA 3\n     k y  x\n1    c 1 NA\n2 <NA> 2  3\n"
+  },
+  {
+   "id": "merge-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t0 obs. of  3 variables:\n $ k: Factor w/ 2 levels \"a\",\"b\": \n $ x: int \n $ y: int \n[1] k x y\n<0 rows> (or 0-length row.names)\n'data.frame':\t4 obs. of  3 variables:\n $ k: Factor w/ 3 levels \"a\",\"b\",\"c\": 1 2 3 NA\n $ x: int  1 2 NA NA\n $ y: int  NA NA 1 2\n     k  x  y\n1    a  1 NA\n2    b  2 NA\n3    c NA  1\n4 <NA> NA  2\n"
+  },
+  {
+   "id": "merge-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t4 obs. of  3 variables:\n $ k: Factor w/ 3 levels \"a\",\"b\",\"c\": 1 2 3 NA\n $ x: int  1 2 NA NA\n $ y: int  NA NA 1 2\n     k  x  y\n1    a  1 NA\n2    b  2 NA\n3    c NA  1\n4 <NA> NA  2\n'data.frame':\t4 obs. of  3 variables:\n $ k: chr  \"a\" \"b\" \"c\" NA\n $ y: int  NA NA 1 2\n $ x: int  1 2 NA NA\n     k  y  x\n1    a NA  1\n2    b NA  2\n3    c  1 NA\n4 <NA>  2 NA\n"
+  },
+  {
+   "id": "merge-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  3 variables:\n $ k  : Ord.factor w/ 2 levels \"lo\"<\"hi\": 2 1\n $ x.x: int  2 1\n $ x.y: int  2 1\n   k x.x x.y\n1 hi   2   2\n2 lo   1   1\n'data.frame':\t3 obs. of  3 variables:\n $ k: Factor w/ 3 levels \"lo\",\"hi\",\"zz\": 1 2 3\n $ x: int  1 2 NA\n $ y: num  NA NA 1\n   k  x  y\n1 lo  1 NA\n2 hi  2 NA\n3 zz NA  1\n'data.frame':\t3 obs. of  3 variables:\n $ k: Factor w/ 3 levels \"zz\",\"lo\",\"hi\": 1 2 3\n $ y: num  1 NA NA\n $ x: int  NA 1 2\n   k  y  x\n1 zz  1 NA\n2 lo NA  1\n3 hi NA  2\n"
+  },
+  {
+   "id": "merge-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t3 obs. of  3 variables:\n $ k: Ord.factor w/ 3 levels \"lo\"<\"hi\"<\"mid\": 1 2 3\n $ x: int  1 2 NA\n $ y: int  1 NA 2\n    k  x  y\n1  lo  1  1\n2  hi  2 NA\n3 mid NA  2\n'data.frame':\t2 obs. of  3 variables:\n $ k: Ord.factor w/ 2 levels \"lo\"<\"hi\": 1 2\n $ x: int  1 2\n $ y: int  1 NA\n   k x  y\n1 lo 1  1\n2 hi 2 NA\n"
+  },
+  {
+   "id": "merge-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t3 obs. of  3 variables:\n $ k: Factor w/ 2 levels \"b\",\"a\": 1 1 2\n $ j: Factor w/ 2 levels \"x\",\"y\": 1 2 1\n $ v: int  3 1 2\n  k j v\n1 b x 3\n2 b y 1\n3 a x 2\n'data.frame':\t2 obs. of  3 variables:\n $ k: Factor w/ 2 levels \"b\",\"a\": 2 1\n $ j: Factor w/ 2 levels \"x\",\"y\": 1 1\n $ v: int  2 3\n  k j v\n1 a x 2\n2 b x 3\n"
+  },
+  {
+   "id": "merge-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t3 obs. of  4 variables:\n $ k  : Factor w/ 2 levels \"b\",\"a\": 2 1 1\n $ j  : num  2 10 9\n $ v.x: int  2 1 3\n $ v.y: int  2 1 3\n  k  j v.x v.y\n1 a  2   2   2\n2 b 10   1   1\n3 b  9   3   3\n'data.frame':\t3 obs. of  4 variables:\n $ j  : num  10 2 9\n $ k  : Factor w/ 2 levels \"b\",\"a\": 1 2 1\n $ v.x: int  1 2 3\n $ v.y: int  1 2 3\n   j k v.x v.y\n1 10 b   1   1\n2  2 a   2   2\n3  9 b   3   3\n'data.frame':\t3 obs. of  4 variables:\n $ k  : Factor w/ 2 levels \"b\",\"a\": 1 1 2\n $ j  : num  9 10 2\n $ v.x: int  3 1 2\n $ v.y: int  NA 1 2\n  k  j v.x v.y\n1 b  9   3  NA\n2 b 10   1   1\n3 a  2   2   2\n"
+  },
+  {
+   "id": "merge-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t3 obs. of  3 variables:\n $ k  : Factor w/ 3 levels \"a\",\"B\",\"C\": 1 2 3\n $ v.x: int  2 1 3\n $ v.y: int  2 1 3\n  k v.x v.y\n1 a   2   2\n2 B   1   1\n3 C   3   3\n'data.frame':\t3 obs. of  3 variables:\n $ k  : Factor w/ 3 levels \"a\",\"B\",\"C\": 1 2 3\n $ v.x: int  2 1 3\n $ v.y: int  2 1 NA\n  k v.x v.y\n1 a   2   2\n2 B   1   1\n3 C   3  NA\n"
+  },
+  {
+   "id": "merge-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  3 variables:\n $ d: Date, format: \"2024-01-02\" \"2024-01-03\"\n $ x: int  3 1\n $ y: int  1 2\n           d x y\n1 2024-01-02 3 1\n2 2024-01-03 1 2\n'data.frame':\t4 obs. of  3 variables:\n $ d: Date, format: \"2024-01-01\" \"2024-01-02\" ...\n $ x: int  2 3 1 NA\n $ y: int  NA 1 2 3\n           d  x  y\n1 2024-01-01  2 NA\n2 2024-01-02  3  1\n3 2024-01-03  1  2\n4 2024-01-04 NA  3\n'data.frame':\t3 obs. of  3 variables:\n $ k: int  1 2 3\n $ d: Date, format: \"2024-01-01\" \"2024-01-02\" ...\n $ e: Date, format: NA \"2024-01-03\" ...\n  k          d          e\n1 1 2024-01-01       <NA>\n2 2 2024-01-02 2024-01-03\n3 3       <NA> 2024-01-04\n'data.frame':\t2 obs. of  3 variables:\n $ k: int  1 2\n $ d: Date, format: \"2024-01-01\" \"2024-01-02\"\n $ t: 'difftime' num  NA 3\n  ..- attr(*, \"units\")= chr \"mins\"\n  k          d       t\n1 1 2024-01-01 NA mins\n2 2 2024-01-02  3 mins\n'data.frame':\t3 obs. of  3 variables:\n $ k: chr  \"a\" \"b\" \"c\"\n $ g: Factor w/ 2 levels \"p\",\"q\": 1 2 NA\n $ h: Factor w/ 2 levels \"m\",\"n\": NA 1 2\n  k    g    h\n1 a    p <NA>\n2 b    q    m\n3 c <NA>    n\n'data.frame':\t0 obs. of  3 variables:\n $ k  : Factor w/ 3 levels \"w\",\"v\",\"u\": \n $ n.x: int \n $ n.y: int \n[1] k   n.x n.y\n<0 rows> (or 0-length row.names)\n'data.frame':\t3 obs. of  3 variables:\n $ k  : Factor w/ 3 levels \"w\",\"v\",\"u\": 2 3 3\n $ n.x: int  NA NA NA\n $ n.y: int  2 1 3\n  k n.x n.y\n1 v  NA   2\n2 u  NA   1\n3 u  NA   3\n"
+  },
+  {
+   "id": "merge-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     k x y\n1    b 2 1\n2 <NA> 3 2\n     k x  y\n1    a 1 NA\n2    b 2  1\n3 <NA> 3  2\n"
+  },
+  {
+   "id": "merge-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k j x y\n1 a 1 2 1\n2 b 1 3 2\n3 b 2 1 3\n'data.frame':\t3 obs. of  4 variables:\n $ k: Factor w/ 2 levels \"b\",\"a\": 2 1 1\n $ j: num  1 1 2\n $ x: int  2 3 1\n $ y: int  1 2 3\n"
+  },
+  {
+   "id": "merge-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k j x y\n1 a 1 2 1\n2 b 1 3 2\n'data.frame':\t4 obs. of  4 variables:\n $ k: Factor w/ 3 levels \"b\",\"a\",\"c\": 1 1 2 3\n $ j: num  1 2 1 2\n $ x: int  3 1 2 NA\n $ y: int  2 NA 1 3\n  k j  x  y\n1 b 1  3  2\n2 b 2  1 NA\n3 a 1  2  1\n4 c 2 NA  3\n"
+  },
+  {
+   "id": "merge-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  3 variables:\n $ k  : Ord.factor w/ 2 levels \"a\"<\"b\": 1 2\n $ x.x: int  2 1\n $ x.y: int  2 1\n'data.frame':\t3 obs. of  3 variables:\n $ k: Ord.factor w/ 3 levels \"a\"<\"b\"<\"z\": 1 2 3\n $ x: int  2 1 NA\n $ y: int  1 NA 2\n"
+  },
+  {
+   "id": "merge-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k n z\n1 u 1 2\n2 u 3 2\n3 v 2 1\n  k n z\n1 u 1 2\n2 u 3 2\n3 v 2 1\n'data.frame':\t3 obs. of  3 variables:\n $ k: Factor w/ 3 levels \"w\",\"v\",\"u\": 3 3 2\n $ n: int  1 3 2\n $ z: int  2 2 1\n  k z n\n1 u 2 1\n2 u 2 3\n3 v 1 2\n'data.frame':\t3 obs. of  3 variables:\n $ k: chr  \"u\" \"u\" \"v\"\n $ z: int  2 2 1\n $ n: int  1 3 2\n  k n  z\n1 v 2  1\n2 u 1 NA\n3 u 3 NA\n'data.frame':\t2 obs. of  3 variables:\n $ k: Factor w/ 4 levels \"w\",\"v\",\"u\",\"z\": 2 4\n $ n: int  2 NA\n $ z: int  1 2\n           k x y\n1 2024-01-02 2 1\n2 2024-01-03 3 2\n"
+  }
+ ],
+ "file": "rill-tests/df/test_76.R",
+ "format": "rill-out",
+ "v": 1
+}
