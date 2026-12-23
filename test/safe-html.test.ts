@@ -290,13 +290,13 @@ test("markdown: an escaped dollar in a display equation is part of it", () => {
     assert.deepEqual([texOf(h), textOf(h)], [tex, text], src);
   }
 });
-test("markdown: an empty display equation is one, and doesn't take the next", () => {
+test("markdown: four dollars in a row are text, and don't take the next equation; an empty equation has a space in it", () => {
   for (const [src, tex, text] of [
-    ["$$$$ $$y$$", ["", "y"], ""],
-    ["$$$$", [""], ""],
-    ["a $$$$ b $$y$$", ["", "y"], "a  b"],
-    ["$$$$ $$$$ $$z$$", ["", "", "z"], ""],
-    ["$$$$\n\ntext\n\n$$$$", ["", ""], "text"],
+    ["$$$$ $$y$$", ["y"], "$$$$"],
+    ["$$$$", [], "$$$$"], ["price ($$$$)", [], "price ($$$$)"], ["$$$$$ or $$$$$$", [], "$$$$$ or $$$$$$"],
+    ["a $$$$ b $$y$$", ["y"], "a $$$$ b"],
+    ["$$$$ $$$$ $$z$$", ["z"], "$$$$ $$$$"],
+    ["$$$$\n\ntext\n\n$$$$", [], "$$$$\ntext\n$$$$"],
     ["$$ $$ $$y$$", ["", "y"], ""],
   ] as [string, string[], string][]) {
     const h = render(src);

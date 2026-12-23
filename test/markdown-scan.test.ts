@@ -56,7 +56,7 @@ function work(s: string, max: number, o?: Reading): { ops: number; entries: numb
 const B = "\\";
 const UNITS = ["$", "$$", "\\[", "\\]", "\\(", "\\)", "\\\\[", "\\\\]", "\\\\(", "\\\\)", "\\$", "\\\\", "\\", "\\\\[\\\\\\] ", "\\\\[a\\\\]\n", "\\\\[ ", "\\\\( ", "$ ", "$$ ", "$$ a ", "$$a$$ b\n", "$$a$$\n", "$$a\\$$ ", "$$a\\$$ b\n",
   "\\\\[ a\n", "$$ a\n", "$$ a\n\n", "$$\n\n", "$$\na\n\nb\n$$\n", "\\\\[ a\n\n", "a\n\n", "`a` ", "$a$ ", "$a$1", "$a ", "$\\$", "\n   $$", "> $$ ", "> $$\n", "$$$$ ", "$${ ", "${", "$}", "{$", "$$ {{ $$ } ", "{", "}", "\\{$",
-  "`", "`$", "`` ` ", "```\n", "```\n\n", "    ```\n", "- ```\n", "    ```\n    ~~~\n", "> ```\n", "~~~\n$$\n", "<", "<a", "<a b='", "<a b=\"$", "<a b=c", "<a $", "<!--", "<!-- $", "](", "](a", "](a $", "](<", "](<a", "](((", "](()", "http://", "http://$", "a://b ", "- ", "- - ", "1. ", ":::\n", "\\\\\\"];
+  "`", "`$", "`` ` ", "```\n", "```\n\n", "    ```\n", "- ```\n", "    ```\n    ~~~\n", "> ```\n", "~~~\n$$\n", "<", "<a", "<a b='", "<a b=\"$", "<a b=c", "<a $", "<!--", "<!-- $", "](", "](a", "](a $", "](<", "](<a", "](((", "](()", "http://", "http://$", "a://b ", "http://a(", "www.a(", "http://a( ", "http://a)(", "http://a()", "http://a(*", "<http://a(", "<http://a", "http://a|(", "](a(", "](a)", "](\\(a", "](<a(", "<!--a(", "- $$\n", "- $$ a\n- ", "# $$ a\n", "> $$\n\n", "- - $$ ", "a $$\n- b $$\n", "|$$|\n|-|\n|$$|\n", "|a|$$ ", "$`$ ", "- ", "- - ", "1. ", ":::\n", "\\\\\\"];
 test("equations in Markdown: work and tables linear in the text, for every delimiter alone, escaped, unclosed and balanced", () => {
   const n = 20_000;
   const texts = UNITS.map((u) => [u, repeat(u, n)]);
@@ -71,7 +71,7 @@ test("equations in Markdown: work and tables linear in the text, for every delim
   }
 });
 test("equations in Markdown: work linear in the text, for generated units repeated", () => {
-  const atoms = ["$", "$$", "\\\\[", "\\\\]", "\\\\(", "\\\\)", "\\", "a", " ", "\n", "\n\n", "1", "{", "}", "> ", "`", "```", "<a", "](", "://", "\"", "- "];
+  const atoms = ["$", "$$", "\\\\[", "\\\\]", "\\\\(", "\\\\)", "\\", "a", " ", "\n", "\n\n", "1", "{", "}", "> ", "`", "```", "<a", "](", "http://a", "www.a", "(", ")", "|", "\"", "- "];
   const units = atoms.flatMap((a) => atoms.map((b) => a + b));
   const rnd = random(9161);
   for (let i = 0; i < 1000; i++) units.push(Array.from({ length: 3 + rnd(4) }, () => atoms[rnd(atoms.length)]).join(""));
@@ -88,7 +88,7 @@ test("equations in Markdown: the tables hold the delimiters, not the text, which
   assert.ok(work(deep, Infinity).entries < 5000);
   entries = 0;
   assert.deepEqual(texOf(withTables(() => render(deep))), ["x"]);
-  assert.ok(entries < 5000, String(entries));
+  assert.ok(entries < 7000, String(entries));
 });
 
 /** The equations of `s` by the rule as it is said, each closing looked for from its opening. (No code, tags or addresses.) */
@@ -115,7 +115,9 @@ function plain(s: string, o: Reading): Equation[] {
         if (j > 0 && !/\s/.test(s[p + 1] + s[j - 1]) && !/\d/.test(s[j + 1] ?? "")) add(p + 1, j, j + 1, false); else p++;
         continue;
       }
-      let j = s.startsWith("$$$$", p) ? p + 2 : closing(p + 2, pairAt), more = 2;
+      const run = /^\$+/.exec(s.slice(p))![0].length;
+      if (run > 3) { p += run; continue; }
+      let j = closing(p + 2, pairAt), more = 2;
       if (j < 0) { for (let i = p + 2; i < blankAt(p + 2) && j < 0; i++) if (s[i] === B && !escaped(i) && s.startsWith("$$", i + 1)) j = i; more = 3; }
       if (j < 0) { for (j = p + 2; j < n && !pairAt(j); j++); if (j >= n || !line(p, j + 2)) j = -1; more = 2; }
       if (j < 0) p += 2; else add(p + 2, j, j + more, true);
@@ -183,7 +185,7 @@ test("markdown: an equation is read before the Markdown around it and in it, as 
     ["A $$x\n$$\nthen\n$$\ny\n$$", "A D(x) then D(y)"], ["$$x\n$$ b $$y$$", "D(x) b D(y)"],
     // (what would be a list, a heading, a quote, a rule, a table, a tag, emphasis or a link)
     ["A $$x\n- 1$$", "A D(x - 1)"], ["A $$\nx\n+ y\n$$", "A D(x + y)"], ["A $x\ny$ b", "A I(x y) b"], ["A \\\\(x\n- y\\\\) b", "A I(x - y) b"], ["$$x\n1. y\n# z\n> w\n***\n---\n===\nv$$", "D(x 1. y # z > w *** --- === v)"],
-    ["$$x\n|a|b|\n|-|-|\n$$", "D(x |a|b| |-|-|)"], ["$$a<b>c$$ $_a_$ $*x$ b*", "D(a<b>c) I(_a_) I(*x) b*"], ["| a |\n|---|\n| $|x|$ |", "a I(|x|)"], ["- $$a\n- 1$$\n- b", "D(a - 1) b"], ["$a [b](c)$", "I(a [b](c))"],
+    ["$$a<b>c$$ $_a_$ $*x$ b*", "D(a<b>c) I(_a_) I(*x) b*"], ["| a |\n|---|\n| $|x|$ |", "a I(|x|)"], ["- $$a\n  - 1$$\n- b", "D(a - 1) b"], ["- $$\n  x\n  + y\n  $$\n- b", "D(x + y) b"], ["1. $$x\n   - y$$ ok\n2. b", "D(x - y) ok b"], ["> - A $$x\n>   - 1$$", "A D(x - 1)"], ["$a [b](c)$", "I(a [b](c))"],
     // (inside braces a delimiter closes nothing)
     ["$$a \\text{if $$b$$ c}$$ d", "D(a \\text{if $$b$$ c}) d"], ["$\\text{a $n$ b}$ c", "I(\\text{a $n$ b}) c"], ["$$a\\{$$ b", "D(a\\{) b"], ["$$a}$$ b", "D(a}) b"], ["$$a{$$ b", "$$a{$$ b"],
     // (code first is code; an equation first holds a backtick)
@@ -198,7 +200,7 @@ test("markdown: an equation is read before the Markdown around it and in it, as 
     ["> $$\n> a\n> $$\n> b", "D(a) b"], ["> > $$a\n> > - 1$$", "D(a - 1)"],
     // (alone on its lines, a blank line may be in it)
     ["$$\na\n\nb\n$$\nthen\n$$\nc\n$$", "D(a b) then D(c)"], ["- $$\n  a\n\n  b\n  $$\n- c", "D(a b) c"], ["5 $$\n\na\n$$", "5 $$ a $$"], ["$$ a\n\nthen $$x$$", "$$ a then D(x)"], ["\\\\[a\n\nb\\\\]", "\\[a b\\]"],
-    ["$5 and $6, or $x$1, $ a $", "$5 and $6, or $x$1, $ a $"], ["$$x$$$$y$$ $a$$b$", "D(x)D(y) I(a)I(b)"], ["$$$$$$", "D()$$"], ["$a$$$$$ $b$$$c$$", "I(a)D() I(b)D(c)"], ["$$a$", "$$a$"],
+    ["$5 and $6, or $x$1, $ a $", "$5 and $6, or $x$1, $ a $"], ["$$x$$$$y$$ $a$$b$", "D(x)D(y) I(a)I(b)"], ["$$$$$$", "$$$$$$"], ["$a$$$$$ $b$$$c$$", "I(a)$$$$ I(b)D(c)"], ["$$a$", "$$a$"],
     ["$x$\r\n$$y\r\n+ 1$$", "I(x) D(y + 1)"], ["\\\\$x$ \\$x$", "\\I(x) $x$"],
   ]) assert.equal(shown(render(src)), want, src);
 });
@@ -343,7 +345,7 @@ test("markdown: two prices don't join their blocks: `$...$` stays in its item, h
     "- apples: 5$/kg\n- pears: 6$/kg", "1. 5$/kg\n2. 6$/kg", "|a|b|\n|-|-|\n|x|5$/kg|\n|y|6$/kg|", "|a|b|\n|-|-|\n|5$|6$|", "# a 5$/kg\nb 6$/kg", "a 5$/kg\n---\nb 6$/kg", "a 5$/kg\n> b 6$/kg", "a 5$/kg\n<div>6$/kg</div>", "- a 5$/kg\n\n  b 6$/kg", "A $x\n+ y$ b",
   ]) { assert.deepEqual(texOf(render(src)), [], src); assert.equal(render(src).replaceAll("$", "€"), render(src.replaceAll("$", "€")), src); }
   // (a "|" in a cell's equation is its own; an equation in a paragraph may be on two lines, a displayed one on any)
-  for (const [src, tex] of [["| a |\n|---|\n| $|x|$ |", ["|x|"]], ["|a|b|\n|-|-|\n|$|x|$|$y$|", ["|x|", "y"]], ["- $a\n  b$", ["a\n  b"]], ["- $$a\n- 1$$", ["a\n- 1"]]] as [string, string[]][]) assert.deepEqual(texOf(render(src)), tex, src);
+  for (const [src, tex] of [["| a |\n|---|\n| $|x|$ |", ["|x|"]], ["|a|b|\n|-|-|\n|$|x|$|$y$|", ["|x|", "y"]], ["- $a\n  b$", ["a\n  b"]], ["- $$a\n  - 1$$", ["a\n  - 1"]], ["|a|b|\n|-|-|\n|$$x$$|\\\\(|y|\\\\)|", ["x", "|y|"]]] as [string, string[]][]) assert.deepEqual(texOf(render(src)), tex, src);
   // (and whatever the text: the page's blocks are those of the text with "€")
   const words = ["5$/kg", "6$ kg", "5$", "$7", "$8.", "a", "b", "$x$", "$", "`c`", "\\$", "(3$)", "$/"], marks = ["", "", "- ", "* ", "1. ", "# ", "  - ", "    ", "  ", "- - "];
   const rnd = random(8), pick = <T>(a: T[]) => a[rnd(a.length)], some = () => Array.from({ length: 1 + rnd(4) }, () => pick(words)).join(" ");
@@ -359,4 +361,26 @@ test("markdown: two prices don't join their blocks: `$...$` stays in its item, h
     assert.equal(blocks(page), blocks(render(src.replaceAll("$", "€"))), JSON.stringify(src));
   }
   assert.ok(drawn > 3000, String(drawn));
+});
+test("markdown: `$$`, \\(...\\) and \\[...\\] end in the list item, quote, heading and table row they start in (not as JupyterLab)", () => {
+  // (price tiers)
+  for (const src of [
+    "| a | b |\n|---|---|\n| low | $$ |\n| high | $$$ |\n| mid | $$ |", "- pay $$\n- cost $$\n- free", "- pay $$\n  - cost $$", "pay $$\n- cost $$", "pay $$\n\n- cost $$", "> pay $$\n- cost $$", "# pay $$\ncost $$", "- $$\n\n- $$", "- pay $$\n- $$ cost",
+    "| a $$ | b $$ |\n|--|--|", "x $$\n|a $$|b|\n|-|-|", "|a|\n|-|\n|b $$|\n\nc $$", "- $$a\n- 1$$\n- b", "- \\\\[a\n- b\\\\]", "|a|\n|-|\n|\\\\(b|\n|c\\\\)|", "price ($$$$)",
+  ]) { assert.deepEqual(texOf(render(src)), [], src); assert.equal(render(src).replaceAll("$", "€"), render(src.replaceAll("$", "€")), src); }
+  assert.deepEqual(texOf(render("- \\(a\n- b\\) \\[c\n- d\\]", { texParens: true })), []);
+  // (one that starts in a paragraph may go on over what looks like a list)
+  for (const [src, tex] of [["A $$x\n- 1$$", ["x\n- 1"]], ["A $$\nx\n+ y\n$$", ["x\n+ y"]], ["AB \\\\[x\n- 1\\\\]", ["x\n- 1"]]] as [string, string[]][]) assert.deepEqual(texOf(render(src)), tex, src);
+  // (whatever the text of a list or a table, its items and rows are those of the text with "€")
+  const words = ["$$", "$$", "$$$", "$$$$", "pay", "or", "$$x$$", "\\\\(", "\\\\)", "\\\\[", "\\\\]", "`c`", "\\$$", "5$"], rnd = random(12);
+  const some = () => Array.from({ length: 1 + rnd(4) }, () => words[rnd(words.length)]).join(" "), blocks = (h: string) => [...h.matchAll(/<(\/?(?:ul|ol|li|tr|td|th|table|h\d))\b/g)].map((m) => m[1]).join(" ");
+  let drawn = 0;
+  for (let i = 0; i < 6000; i++) {
+    const kind = rnd(4), marks = [["- "], ["1. "], ["- ", "  - ", "  "], ["# "]][kind], n = 2 + rnd(4);
+    const src = rnd(3) ? Array.from({ length: n }, (_, k) => (k ? marks[rnd(marks.length)] : marks[0]) + "a " + some()).join("\n") : `|${some()}|${some()}|\n|-|-|\n` + Array.from({ length: n }, () => `|${some()}|${some()}|`).join("\n");
+    const page = render(src);
+    drawn += texOf(page).length;
+    if (kind !== 2) assert.equal(blocks(page), blocks(render(src.replaceAll("$", "€").replaceAll("\\\\", "€"))), JSON.stringify(src));
+  }
+  assert.ok(drawn > 2000, String(drawn));
 });
