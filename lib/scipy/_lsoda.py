@@ -910,7 +910,11 @@ def _lsoda(st, f, y, t, tout, itask, istate, opt, tcrit, yh, ewt, savf, acor, wm
             sm = _vmnorm(n, yh, ewt, n)
             sm = _div(1.0, tol * w0 * w0) + (tol * sm * sm)
             h0 = _div(1.0, math.sqrt(sm))
-            if not math.isfinite(h0) or h0 <= 0.0:
+            if any(math.isinf(yh[i + n]) and ewt[i] > 0.0 for i in range(n)):
+                # As in LSODA: the first step along an infinite derivative is 0, which can't reach a later time.
+                h0 = 0.0
+                st.no_start = True
+            elif not math.isfinite(h0) or h0 <= 0.0:
                 # Keep finite master results when the formula underflows or
                 # overflows; hmax=0 retains the existing unlimited convention.
                 h0 = _fmin(tdist, opt["hmax"]) if opt["hmax"] > 0.0 else tdist
@@ -1017,6 +1021,8 @@ def _lsoda(st, f, y, t, tout, itask, istate, opt, tcrit, yh, ewt, savf, acor, wm
                 return _mark_error(st, t)
             return _finish(st, tout, 2)
         # itask 4
+        if st.no_start and st.crit_passed:  # (SciPy's call has itask 1 here)
+            return _mark_error(st, t)
         if (st.tn - tout) * st.h >= 0.0:
             _intdy(st, tout, yh, y)
             return _finish(st, tout, 2)
@@ -1067,6 +1073,8 @@ class _State:
         self.imxer = 0
         self.nsout = None
         self.h0_short = False
+        # (the first step is 0, along an infinite derivative; and whether SciPy's first call ignores tcrit)
+        self.no_start = self.crit_passed = False
         self.hmin = self.hmxi = 0.0
         self.el = [0.0] * 13
         self.snapshot = (0.0, 0.0, 0.0, 0, 0, 0, 0, 0)
@@ -1329,6 +1337,8 @@ def odeint_drive(func, y0, tt, args, Dfun, col_deriv, full_output, rt, at, itol,
     ci, tc = 0, (float(crit[0]) if crit else float("nan"))
     direction = -1.0 if descending else 1.0
     itask = 4 if crit else 1
+    # (SciPy moves on from a tcrit below the output, whichever way time runs, and has no other here)
+    st.crit_passed = len(crit) == 1 and k < m and float(tt[k]) > crit[0]
     istate = 1
     imxer = 0
     while k < m and istate > 0:
@@ -1379,6 +1389,9 @@ def odeint_drive(func, y0, tt, args, Dfun, col_deriv, full_output, rt, at, itol,
             _info_rows(info, k, end, (hu, tcur, st.tolsf, tsw, nst, nfe, nje, nqu, mused))
         imxer = st.imxer if istate in (-4, -5) else -1
         k = end
+    if istate > 0 and st.no_start:
+        # (SciPy takes the step of 0 for the only output reached, and a success, with the start's values there)
+        istate = -3
     if info is not None:
         info.update(imxer=imxer, lenrw=st.lenrw, leniw=st.leniw, message=_MSGS[istate])
     return out, info, istate
