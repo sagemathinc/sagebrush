@@ -4,7 +4,7 @@
     {
       "id": "language",
       "title": "Language fundamentals and programming",
-      "catalog": { "files": [], "tags": [] },
+      "catalog": { "files": ["arguments.json"], "tags": [] },
       "suites": ["matlab-tests/test_control.m", "matlab-tests/test_globals.m", "matlab-tests/test_programs.m", "matlab-tests/test_single_steps.m", "test/matlab-deep-input.test.ts", "test/matlab-complete.test.ts"],
       "search": "function if for while",
       "corpus": [{ "corpus": "rosetta-matlab", "sections": ["*"] }]
