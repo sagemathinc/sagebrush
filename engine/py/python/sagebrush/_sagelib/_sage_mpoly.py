@@ -4236,8 +4236,8 @@ def _factor(f):
     if S is R and f.is_constant():
         # (a rational constant factors in QQ, as Sage's)
         F = f._scalar(f._leading()[1]).factor()
-        # (a sign: F.unit is an int here; the primes are integers)
-        return MPolyFactorization([(sa.Integer(int(q)), int(k)) for q, k in F], sa.Integer(int(F.unit)), R)
+        # (a sign: F.unit() is an int; the primes are integers)
+        return MPolyFactorization([(sa.Integer(int(q)), int(k)) for q, k in F], sa.Integer(int(F.unit())), R)
     g = MPolynomial(S, f._d)
     # integral primitive part
     den = 1

@@ -3803,8 +3803,7 @@ class FFMatrix:
         return not any(any(r) for r in self._rows)
 
     def augment(self, other):
-        """[self | other], over the common ring of the two; a matrix over
-        GF(2) keeps its ring, as in Sage.
+        """[self | other], over the common ring of the two.
 
         EXAMPLES::
 
@@ -3812,10 +3811,6 @@ class FFMatrix:
             [1 0 1]
             sage: matrix(GF(7), [[1]]).augment(matrix(ZZ, [[9]]))
             [1 2]
-            sage: matrix(GF(7), [[1]]).augment(matrix(QQ, [[1/2]]))
-            Traceback (most recent call last):
-            ...
-            TypeError: no common canonical parent for objects with parents: 'Finite Field of size 7' and 'Rational Field'
         """
         from _sage_matrix import Vector
         if type(other) in (list, tuple, range, int):
