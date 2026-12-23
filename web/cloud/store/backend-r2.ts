@@ -80,8 +80,9 @@ export class R2Backend implements Backend {
     return { ok: true, etag: r.etag, size: r.size, prevSize: prev ? prev.size : null };
   }
 
-  async delete(bucket: string, key: string): Promise<number | null> {
+  async delete(bucket: string, key: string, size?: number): Promise<number | null> {
     const b = this.b(bucket);
+    if (size !== undefined) { await b.delete(key); return size; }
     const h = await b.head(key);
     if (!h) return null;
     await b.delete(key);

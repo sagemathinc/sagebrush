@@ -86,8 +86,34 @@ check(LATEX_CAPS.raw === 400000 && LATEX_CAPS.gzip === 140000, "the group's ceil
 // (tools 18,682 / 7,776 B: Dec 16 2026, the TeX Live class names check (#10220) merged with master after #5907 and #5734:
 //  18,618 / 7,712 measured + 64; was 18,365 / 7,690)
 // (figures 50,991 / 19,423 B: Dec 18 2026, TikZ's drawing moved to a lazy chunk of its own: 50,927 / 19,359 measured + 64)
-const lazyPinned = { COMMENTS: [16384, 6144], COMMENTS_DOC: [41864, 16405], AGENT: [72384, 24753], TOOLS: [25465, 10343], PRESENT: [16384, 6144], DOC: [3584, 1792], BEAMER: [14572, 6102], FIGURES: [58320, 22061], GEOMETRY: [4562, 2019], PYTHONTEX: [5120, 2304], BIB: [14158, 5765], NAMES: [96791, 36027], RUN: [20122, 7934], INTERACT: [9687, 3931], VIEW: [3378, 1672], SHARE: [4473, 2270], HL: [4474, 2419] };
-check(JSON.stringify(Object.fromEntries(Object.entries(LATEX_LAZY_CAPS).map(([k, c]) => [k, [c.raw, c.gzip]]))) === JSON.stringify(lazyPinned), "each lazy chunk's cap as ruled", LATEX_LAZY_CAPS);
+// (one chunk a line, sorted by name: a new chunk adds its line, and no count is written anywhere below, so two changes
+//  that each add a chunk don't conflict)
+const lazyPinned = {
+  AGENT: [72384, 24753],
+  ALGORITHMS: [7763, 3107],
+  BEAMER: [14572, 6102],
+  BIB: [14158, 5765],
+  COMMENTS: [16384, 6144],
+  COMMENTS_DOC: [41864, 16405],
+  DOC: [3584, 1792],
+  FIGURES: [58320, 22061],
+  FRONTMATTER: [8972, 3498],
+  GEOMETRY: [4562, 2019],
+  HL: [4474, 2419],
+  INTERACT: [9687, 3931],
+  JOURNALS: [1847, 778],
+  NAMES: [96791, 36027],
+  NATBIB: [7380, 3406],
+  PRESENT: [16384, 6144],
+  PYTHONTEX: [5120, 2304],
+  RUN: [20122, 7934],
+  SHARE: [4473, 2270],
+  TOOLS: [26018, 10590],
+  VIEW: [3378, 1672],
+};
+const CHUNKS = Object.keys(lazyPinned).length;
+const byName = (rows) => JSON.stringify(rows.sort(([a], [b]) => (a < b ? -1 : 1)));
+check(byName(Object.entries(LATEX_LAZY_CAPS).map(([k, c]) => [k, [c.raw, c.gzip]])) === byName(Object.entries(lazyPinned)), "each lazy chunk's cap as ruled", LATEX_LAZY_CAPS);
 
 // ---- which build is measured: only the shipped LaTeX build (version.json's latexMode "shipped"); anything else is a
 // failure that says why, never a measurement against the shipped build's caps
@@ -146,13 +172,14 @@ try {
   };
   const tAt = lazyTree("tools-at", zeros(LATEX_LAZY_CAPS.TOOLS.raw)), tOver = lazyTree("tools-over", zeros(LATEX_LAZY_CAPS.TOOLS.raw + 1)), tNone = lazyTree("tools-none", null);
   check(tAt.ok && !tOver.ok && tOver.raw === LATEX_LAZY_CAPS.TOOLS.raw + 1 && !tNone.present && !tNone.ok, "a lazy chunk at its cap passes, one byte over fails, a missing one is not a pass", { at: tAt.raw, over: tOver.raw, missing: tNone.present });
-  // (each chunk measured from its own file: all seventeen at distinct sizes, each row's name and raw its own)
+  // (each chunk measured from its own file: all at distinct sizes, each row's name and raw its own)
+  // (400 + 53 i: the largest stays under the smallest cap, the journals' 1,847, up to 28 chunks)
   const sizes = Object.fromEntries(Object.keys(LATEX_LAZY).map((k, i) => [k, 400 + 53 * i]));
   const allWeb = join(tmp, "lazy-all");
   mkdirSync(join(allWeb, "dist"), { recursive: true });
   for (const [k, n] of Object.entries(sizes)) writeFileSync(join(allWeb, LATEX_LAZY[k]), zeros(n));
   const rows = latexLazy(files(allWeb));
-  check(rows.length === 17 && rows.every((r) => r.present && r.name === LATEX_LAZY[r.key] && r.raw === sizes[r.key] && r.ok), "each lazy chunk is measured from its own file (seventeen at distinct sizes)", rows.map((r) => [r.key, r.name, r.raw]));
+  check(rows.length === CHUNKS && rows.every((r) => r.present && r.name === LATEX_LAZY[r.key] && r.raw === sizes[r.key] && r.ok), `each lazy chunk is measured from its own file (${CHUNKS} at distinct sizes)`, rows.map((r) => [r.key, r.name, r.raw]));
   // (over its gzip cap with raw well within its own: random bytes just past the gzip cap)
   const tGz = lazyTree("tools-gzip", randomBytes(LATEX_LAZY_CAPS.TOOLS.gzip + 64));
   check(!tGz.ok && tGz.gzip > LATEX_LAZY_CAPS.TOOLS.gzip && tGz.raw < LATEX_LAZY_CAPS.TOOLS.raw, "a lazy chunk over its gzip cap (raw within its own) fails", { raw: tGz.raw, gzip: tGz.gzip });
@@ -189,7 +216,7 @@ else if (mode.ok) {
     const ours = [...g.js, ...Object.values(LATEX_LAZY)].map((n) => n.slice("dist/".length));
     const bad = ours.filter((f) => !existsSync(join(site, f)) || !readFileSync(join(site, f)).equals(readFileSync(join(web, "dist", f))));
     const stale = readdirSync(site).filter((f) => f.startsWith("sagebrush-latex") && !existsSync(join(web, "dist", f)));
-    check(ours.length === g.js.length + 17 && bad.length === 0 && stale.length === 0, `the site serves each of this build's ${ours.length} LaTeX editor files: web/site/public's copy is web/dist's, byte for byte, and none stale`, { bad, stale });
+    check(ours.length === g.js.length + CHUNKS && bad.length === 0 && stale.length === 0, `the site serves each of this build's ${ours.length} LaTeX editor files: web/site/public's copy is web/dist's, byte for byte, and none stale`, { bad, stale });
   }
   // (the app ships every one of them too: app/build-frontend.mjs copies web/dist's files by name (FILES), and one left
   //  off it is missing from the native app only)
