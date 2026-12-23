@@ -56,6 +56,9 @@ def _layout(vals, digits=None, scipen=None, nsmall=0):
     exponent of 3 digits if any needs them (R 4.5.3: c(-1, 1e-100) prints "[1]  -1e+00  1e-100")."""
     layout, width_e, width_f = _layout_widths(vals, digits, scipen)
     if layout[0] == "f":
+        # (without a finite value there are no decimals to widen: stats-format-nsmall-none)
+        if nsmall and not any(x is not None and math.isfinite(x) for x in vals):
+            nsmall = 0
         decimals = max(layout[1], nsmall)
         old_decimal_width = layout[1] + 1 if layout[1] else 0
         new_decimal_width = decimals + 1 if decimals else 0

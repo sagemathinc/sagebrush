@@ -1374,6 +1374,36 @@
    "class": "not-implemented",
    "reason": "a tibble's column assigned something that isn't a plain vector: tibble's error, or a list column, isn't Rill's yet; refused (phase D)",
    "sha256": "47e7d174d9694273e893db265b9dbdfcfa6d66fc0e5c41e8c2226c0a0846793b"
+  },
+  "rill-tests/stats/test_6.R#stats-sum-digits-missing-zeros": {
+   "class": "not-implemented",
+   "reason": "format(digits =) of a summary with infinite, missing or all zero values and a missing one among several digits (A3: statistics)",
+   "sha256": "9b7b3b7f9597259f0460e5d60684799f7f2d8c52b2c39cec4155a11d4e5921c3"
+  },
+  "rill-tests/stats/test_6.R#stats-sum-digits-missing-refused": {
+   "class": "not-implemented",
+   "reason": "format(digits =) of a summary with infinite, missing or all zero values and a missing one among several digits (A3: statistics)",
+   "sha256": "9b7b3b7f9597259f0460e5d60684799f7f2d8c52b2c39cec4155a11d4e5921c3"
+  },
+  "rill-tests/stats/test_6.R#stats-sum-print-digits-several": {
+   "class": "not-implemented",
+   "reason": "digits = of a summary's print() or a data frame's summary() that isn't one number from 1 to 22 (A3: statistics)",
+   "sha256": "5775bc0bf4ea86bd8ce3b1bab131560d6da5c20a2a4232efcb54d1e2a73b25d6"
+  },
+  "rill-tests/stats/test_6.R#stats-sum-print-digits-zero": {
+   "class": "not-implemented",
+   "reason": "digits = of a summary's print() or a data frame's summary() that isn't one number from 1 to 22 (A3: statistics)",
+   "sha256": "5775bc0bf4ea86bd8ce3b1bab131560d6da5c20a2a4232efcb54d1e2a73b25d6"
+  },
+  "rill-tests/stats/test_6.R#stats-sum-frame-digits-zero": {
+   "class": "not-implemented",
+   "reason": "digits = of a summary's print() or a data frame's summary() that isn't one number from 1 to 22 (A3: statistics)",
+   "sha256": "5775bc0bf4ea86bd8ce3b1bab131560d6da5c20a2a4232efcb54d1e2a73b25d6"
+  },
+  "rill-tests/stats/test_6.R#stats-sum-own-table-digits": {
+   "class": "not-implemented",
+   "reason": "the program's own print or format method for a summary (A3: S3 methods; refused, never ignored)",
+   "sha256": "8d268baf6238c1fd370d247a00562f5b65670f45d64bf4122ab54911445f841e"
   }
  },
  "format": 1

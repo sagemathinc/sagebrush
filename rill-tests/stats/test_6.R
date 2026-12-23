@@ -157,3 +157,28 @@ tryCatch(format(s, digits = c(0, 4)), error = function(e) conditionMessage(e))
 format.table <- function(x, ...) { cat("called\n"); rep("mine", length(x)) }
 summary(data.frame(g = factor(c("u", "v", "u"))))
 summary(data.frame(g = factor(c("u", NA)), d = as.Date(c("2024-01-01", "2024-01-03"))))
+#-- stats-format-nsmall-none
+format(c(Inf, Inf), nsmall = 3); format(c(Inf, NA), nsmall = 3); format(c(NA_real_, NaN), nsmall = 3)
+format(c(NA, NA_real_), nsmall = 3); format(c(-Inf, 1), nsmall = 3)
+format(summary(c(Inf, NA)), nsmall = 3)
+#-- stats-sum-digits-missing-refused
+format(summary(c(1.5, Inf)), digits = c(3, NA))
+#-- stats-sum-digits-missing-zeros
+format(summary(c(0, 0)), digits = c(3, NA))
+#-- stats-sum-own-table-digits
+format.table <- function(x, ...) "mine"
+summary(data.frame(g = factor("u")), digits = 3)
+#-- stats-sum-print-digits-one
+s <- summary(c(1.23456, 2, 700))
+print(s, digits = 3)
+print(s, digits = c(a = 2))
+print(s, digits = c(4, 3))
+r <- tryCatch(print(s, digits = NULL), error = function(e) conditionMessage(e)); r
+#-- stats-sum-print-digits-several
+print(summary(c(1e-7, 1)), digits = c(2, 4))
+#-- stats-sum-print-digits-zero
+s <- summary(c(1.5, 2))
+r <- tryCatch(print(s, digits = 0), error = function(e) conditionMessage(e)); r
+#-- stats-sum-frame-digits-zero
+d <- data.frame(x = c(1.23456, 700))
+r <- tryCatch(summary(d, digits = 0), error = function(e) conditionMessage(e)); r

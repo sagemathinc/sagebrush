@@ -1000,6 +1000,11 @@ def print_(sess, call, args):
     if len(args) > 1 and any(name == "x" and has_class(a, "noquote") for name, a in args):
         from .noquote import print_args
         args = print_args(call, args)
+    if len(args) > 1 and any(name == "x" and has_class(a, "summaryDefault") for name, a in args):
+        from .stats import one_digits
+        given = dict(args)
+        if "digits" in given:
+            one_digits(sess, given["x"], given["digits"])
     date = any(name == "x" and has_class(a, "Date") for name, a in args)
     if date:
         from .dates import print_args

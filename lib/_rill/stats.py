@@ -1163,6 +1163,9 @@ def format_summary(sess, call, args):
         places, shown = _summary_digits(digits)
         d = shown.data[0]
     if _missing(places):
+        if not all(math.isfinite(v) for v in vals if v is not None) or None in vals or not any(vals):
+            # (an infinite or missing value stays as it is, and of zeros only some go missing, R 4.5.3)
+            raise NotSupported("format(digits =) of a summary, this value")
         places, vals = d, [places] * len(vals)
     count = len(vals) > 0 and names is not NULL and names.data[-1] == "NA's"
     top = max((abs(v) for v in vals if not _missing(v) and v not in (math.inf, -math.inf)), default=0)
@@ -1220,11 +1223,40 @@ def _summary_digits(v):
     return most, RVector("integer", [int(e)])
 
 
+def one_digits(sess, x, v):
+    """Refuses the digits = v of print(<a summary x>), or of a data frame's summary() (x None), where R does otherwise
+    than Rill's printing by the first number: none from 1 to 22; several for Dates, or for numbers that format() shows
+    otherwise with all of them (R 4.5.3, stats-sum-print-digits-*)."""
+    date, other = has_class(x, "Date"), has_class(x, "difftime") or isinstance(x, RVector) and x.type == "character"
+    if v is NULL:
+        if x is not None and not date and not other:
+            raise RError("invalid 'digits'", PLAIN)
+        if not has_class(x, "difftime"):
+            return
+    text = isinstance(v, RVector) and v.type == "character" and (date or other)
+    if text and len(v.data) == 1:
+        return
+    if isinstance(v, RVector) and v.type in ("logical", "integer", "double") and v.data and v.data[0] is not None \
+            and 1 <= v.data[0] < 23:
+        if len(v.data) == 1 or other:
+            return
+        if x is not None and not date:
+            shown = [format_summary(sess, Lang(sym("format"), [(None, x), ("digits", d)]), [("x", x), ("digits", d)]).data
+                     for d in (v, RVector(v.type, v.data[:1]))]
+            if shown[0] == shown[1]:
+                return
+    raise NotSupported("digits = of a summary, this value")
+
+
 def _summary_df(sess, df, digits, maxsum, qtype, call):
     """summary.data.frame: each column's summary as cells "name:value  ", the names and the values each padded
     to their widest, under its name indented by floor(names' width - nchar(name) / 2); a "table" of strings,
     NA where a column has fewer cells (digits = max(3, digits - 3) by default, maxsum = 7)."""
     from . import fmt
+    if digits is not MISSING:
+        one_digits(sess, None, digits)
+        from .dispatch import refuse_own_method
+        refuse_own_method(sess, "format", ["table"], True)
     if digits is MISSING:
         d = max(3, sess.options["digits"] - 3)
     elif digits is NULL:
