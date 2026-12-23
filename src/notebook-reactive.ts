@@ -1124,6 +1124,9 @@ export class Reactive {
       ids = [...ids, ...waiting.filter((id) => !ids.includes(id) && above.has(id))];
     }
     if (pending.length && ids.length) ids = [...ids, ...(await this.upstream(ids, pending, cells)).pending];
+    // (Run stale runs only stale cells: one brought in here isn't current, since its new code is registered below and its
+    // old names go; so it runs with those that need it, or stays stale)
+    if (refresh) for (const id of waiting) if (ids.includes(id) && !this.stale.has(id)) this.markStale(id, "changed");
     const before = new Set(this.graph.ids);
     const errorsBefore = new Set(this.errors.keys());
     const definersBefore = new Map([...this.graph.definers].map(([n, ds]) => [n, ds.length]));
