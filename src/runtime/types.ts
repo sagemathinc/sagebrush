@@ -1479,13 +1479,14 @@ baseInit.$kw = (pos: any[], names: string[], _values: any[]) => {
   if (names.length) raise(T.TypeError, `${typeName(pos[0])}() takes no keyword arguments`);
   return baseInit(...pos);
 };
+// (args may be a tuple subclass's instance, sys.exit's: written by its own __str__ and __repr__, as CPython's)
 method(BaseException, "__str__", (self: any) => {
   const a = self.args;
-  return a.length === 0 ? "" : a.length === 1 ? str(a[0]) : repr(a);
+  return a.length === 0 ? "" : a.length === 1 ? str(a[0]) : str(a);
 });
 method(BaseException, "__repr__", (self: any) => {
   const a = self.args;
-  return `${typeName(self)}(${a.length === 1 ? repr(a[0]) : a.map(repr).join(", ")})`;
+  return a.length === 1 ? `${typeName(self)}(${repr(a[0])})` : typeName(self) + repr(a);
 });
 method(BaseException, "with_traceback", (self: any, _tb: any) => self);
 // (as CPython's BaseException_add_note: a str (a subclass too), into __notes__, which must be a list if present)
