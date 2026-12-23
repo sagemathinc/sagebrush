@@ -7434,6 +7434,19 @@ class Axes:
                     and (any(o.get(k) for k in ("xticks", "yticks", "_xminor", "_yminor"))
                          or self._label_drawn("x") or self._label_drawn("y")))
 
+    def _drawn_view(self, a):
+        """the a axis's limits to draw between: a limit at or below 0 of a log axis (a view its Axes had before the
+        scale of an Axes sharing it changed) as one below every value, as matplotlib's log transform clips it"""
+        view = self._shown(a)
+        if self._opts.get(a + "scale") != "log" or min(view) > 0 or max(view) <= 0:
+            return view
+        owner = self._locator_axes(a)
+        if self._opts.get(a + "ticks") is None and not self._opts.get("_" + a + "linloc") \
+                and min(owner._shown(a)) <= 0 and self._minpos(a, [owner]) == 1e-300:
+            # (what matplotlib's LogLocator, asked for the ticks, says of a view with no positive value to start from)
+            raise ValueError("Data cannot be log-scaled because all values are <= 0.")
+        return tuple(v if v > 0 else 1e-300 for v in view)
+
     def _panel(self, read=True):
         if read:
             self._unstale()  # (drawn: an autoscale asked for is made, as matplotlib's draw does)
@@ -7496,7 +7509,7 @@ class Axes:
             elif self.get_adjustable() == "datalim":
                 o.pop("aspect_ratio", None)
         for a in ("x", "y"):
-            o[a + "min"], o[a + "max"] = self._shown(a)
+            o[a + "min"], o[a + "max"] = self._drawn_view(a) if read else self._shown(a)
         for k, v in self._style.items():
             if not k.startswith("_"):
                 o.setdefault(k, v)

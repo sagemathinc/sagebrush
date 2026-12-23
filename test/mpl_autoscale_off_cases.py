@@ -374,3 +374,17 @@ state("many update_datalim, log", lambda: after(lambda a: [a.update_datalim([(x,
                                                lambda a: a.set_xscale("log"), lambda a: a.autoscale_view()))
 state("update_datalim, none positive", lambda: after(lambda a: a.update_datalim([(-1, 0)]), lambda a: a.update_datalim([(0, -2)]),
                                                     lambda a: a.autoscale_view()))
+
+
+def saved(v):
+    # (the other Axes keeps its view from 0 when the shared scale turns logarithmic: drawn, the limit at 0 clipped)
+    import io
+    fig, (a, b) = plt.subplots(2, **{"share" + v: True})
+    getattr(b, "set_%slim" % v)(3, emit=False)
+    getattr(b, "set_%sscale" % v)("log")
+    fig.savefig(io.BytesIO(), format="svg")
+    return a, b
+
+
+for v in "xy":
+    state(v + ", saved, a log axis with a view from 0", lambda: saved(v))
