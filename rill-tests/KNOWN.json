@@ -732,7 +732,7 @@
   },
   "rill-tests/str/test_805.R#follow-first-start-passed-over": {
    "class": "not-implemented",
-   "reason": "R's default dialect passes over the match that starts first for one that ends later; refused where that can happen",
+   "reason": "R's default dialect passes over the match that starts first for one that ends later; refused where that can happen (A3: strings)",
    "sha256": "2cfd4305aba8d219720c888a3d884684586bf7250b9b7924e40201576728668b"
   },
   "rill-tests/str/test_805.R#follow-perl-gives-up": {
