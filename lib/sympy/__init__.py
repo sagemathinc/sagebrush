@@ -1637,12 +1637,12 @@ def _engine_number(e):
     return None
 
 
-def _wrap(e, kinds=None):
+def _wrap(e, kinds=None, keep=True):
     """A SymPy value for engine expression e: an Integer, Rational or Float
     when it is a number, an Expr otherwise (whose symbols have the assumptions
     kinds; e is in _norm's form)."""
     if _ZERO_POWER[0] in e._s or _ZERO_POWER[1] in e._s:
-        e = _zero_powers(e)
+        e = _zero_powers(e, keep)
     if e.is_numeric():
         k = _engine_number(e)
         if isinstance(k, int):
@@ -2249,7 +2249,11 @@ class Expr(object):
             # (18/18**(2/3): the engine's quotient would take the 18**(1/3) of it apart)
             a, b = (self._e, o) if name == "__truediv__" else (o, self._e)
             return _wrap(_tidy(a * _power(b, _E.SR(-1), kinds or {}), kinds), kinds)
-        return _wrap(_tidy(f(self._e, o), kinds), kinds)
+        # (a number times a power 0.0 stays where SymPy leaves it, 1 - X**0.0 and 2*(1 - X**0.0), and is the number in
+        # any other sum or product, Y - X**0.0 and 2*X**0.0)
+        ks = _kind(self._e), _kind(o)
+        keep = "add" in ks if "mul" in (name or "") or "div" in (name or "") else "num" in ks and "add" not in ks
+        return _wrap(_tidy(f(self._e, o), kinds), kinds, keep)
 
     def __add__(self, o):
         return self._bin(o, lambda a, b: a + b, "__add__")
@@ -3156,7 +3160,7 @@ def _power(b, x, kinds):
     q = _frac(x) if kx == "num" else None
     if kx == "num" and x._s[0] not in "nf":
         return b ** x  # (a complex number)
-    if kb in ("mul", "pow") and kx == "num" and _num(x) == 0:
+    if kb in ("mul", "pow") and kx == "num" and (_num(x) == 0 or _is_zero_power(b)):
         return _E.SR(1)  # (0.0 too: SymPy's (X*Y)**0.0 is 1, X**0.0 stays)
     if q is not None and q.denominator == 1:
         if kb == "abs" and q not in (1, -1):
@@ -3749,11 +3753,13 @@ def _infinite(e):
     return isinstance(v, float) and abs(v) == float("inf")
 
 
-def _infinite_zero(e, o, zero):
-    """Whether a product in e has an infinity and a factor that zero says
-    becomes 0 with o replaced: SymPy's nan (the engine's 0).  Refused where a
-    sum has o in one of several infinite terms: oo*X - oo is what the engine
-    makes of oo*(X - 1) too, which is -oo at X = 0, and oo at X = 2."""
+def _infinite_zero(e, o, new):
+    """Whether a product in e has an infinity and a factor that new, the
+    replacement of o, makes 0: SymPy's nan (the engine's 0), but for one in
+    the base of a power whose exponent becomes an exact 0, which is 1.
+    Refused where a sum has o in one of several infinite terms: oo*X - oo is
+    what the engine makes of oo*(X - 1) too, which is -oo at X = 0, and oo at
+    X = 2."""
     k = _kind(e)
     if k in ("num", "sym"):
         return False
@@ -3762,26 +3768,46 @@ def _infinite_zero(e, o, zero):
         terms = [f for f in ops if _infinite(f)]
         if len(terms) > 1 and any(set(o._names()).intersection(f._names()) for f in terms):
             raise _subs_refused("of %s in a sum with several infinite terms" % _show(o))
-    elif k == "mul" and _infinite(e) and zero(_prod([f for f in ops if _kind(f) != "num"])):
+    elif k == "mul" and _infinite(e) and new(_prod([f for f in ops if _kind(f) != "num"])).is_zero():
         return True
-    return any([_infinite_zero(f, o, zero) for f in ops])
+    elif k == "pow" and not _infinite_zero(ops[1], o, new) and _frac(new(ops[1])) == 0:
+        return False
+    return any([_infinite_zero(f, o, new) for f in ops])
 
 
-def _zero_powers(e):
+def _is_zero_power(e):
+    return _kind(e) == "pow" and _kind(e.operands()[1]) == "num" and _num(e.operands()[1]) == 0
+
+
+def _zero_terms(e):
+    """The powers 0.0 in e that stand with a number alone, as in 1 - X**0.0."""
+    k = _kind(e)
+    if k in ("num", "sym"):
+        return set()
+    ops = e.operands()
+    if k == "mul" and len(ops) == 2 and _kind(ops[0]) == "num" and _is_zero_power(ops[1]):
+        return {ops[1]._s}
+    return set().union(*[_zero_terms(f) for f in ops])
+
+
+def _zero_powers(e, keep=False):
     """e with each power 0.0 of a product or of a power 1, as SymPy's Pow makes
-    it, and in a product each power 0.0 ((X*Y)**0.0 is 1 and 2*X**0.0 is 2,
-    X**0.0 stays); the engine keeps them."""
+    it, and in a product each power 0.0 ((X*Y)**0.0 is 1 and Y*X**0.0 is Y,
+    X**0.0 stays); the engine keeps them.  A number times a power that keep has
+    (True for any) stays, 1 - X**0.0."""
     k = _kind(e)
     if k not in ("add", "mul", "pow"):
         return e
     ops = list(e.operands())
-    if k == "pow" and _kind(ops[0]) in ("mul", "pow") and _kind(ops[1]) == "num" and _num(ops[1]) == 0:
+    if k == "pow" and _kind(ops[0]) in ("mul", "pow") and _is_zero_power(e):
         return _E.SR(1)
-    if k == "mul":
-        ops = [a for a in ops if _kind(a) != "pow" or _kind(a.operands()[1]) != "num" or _num(a.operands()[1]) != 0]
+    if k == "mul" and not (keep and len(ops) == 2 and _kind(ops[0]) == "num" and _is_zero_power(ops[1])
+                           and _kind(ops[1].operands()[0]) not in ("mul", "pow")
+                           and (keep is True or ops[1]._s in keep)):
+        ops = [a for a in ops if not _is_zero_power(a)]
         if len(ops) != len(e.operands()):
-            return _zero_powers(_prod(ops)) if ops else _E.SR(1)
-    new = [_zero_powers(a) for a in ops]
+            return _zero_powers(_prod(ops), keep) if ops else _E.SR(1)
+    new = [_zero_powers(a, keep) for a in ops]
     if all(a is b for a, b in zip(ops, new)):
         return e
     return _sum(new) if k == "add" else _prod(new) if k == "mul" else new[0] ** new[1]
@@ -3848,7 +3874,7 @@ def _subs1(e, o, n, kinds, ko, kn):
             return e, kinds  # (another symbol of that name, as in _subs_one)
         return _subs_nan(e, o, n, kinds, ko)
     r, rk = _subs_one(e, o, n, kinds, ko, kn)
-    z = _zero_powers(r) if _ZERO_POWER[0] in r._s or _ZERO_POWER[1] in r._s else r
+    z = _zero_powers(r, _zero_terms(e)) if _ZERO_POWER[0] in r._s or _ZERO_POWER[1] in r._s else r
     return r if z is r else _norm(z, rk or {}) if _rooted(z) else z, rk
 
 
@@ -4039,7 +4065,7 @@ def _subs_pairs(e, args, kinds):
         odd = False
         for i, (o, n, inf, ko, kn) in enumerate(s):
             if ("f7ff0000000000000;" in r._s or "ffff0000000000000;" in r._s) and _infinite_zero(
-                    r, o, lambda f: _subs1(f, o, n, rk or {}, ko, kn)[0].is_zero()):
+                    r, o, lambda f: _subs1(f, o, n, rk or {}, ko, kn)[0]):
                 if rk:
                     # (SymPy's oo*t is oo already for a positive t, but not for a real one)
                     raise _subs_refused("of a product of 0 and an infinity, with assumptions,")
@@ -4220,7 +4246,7 @@ def expand(e, **hints):
     if not isinstance(e, Expr) or isinstance(e, Symbol):
         return e
     r = _expand(e._e)
-    return _wrap(_norm(r, e._kinds) if _rooted(r) and (e._kinds or not _in_form(r)) else r, e._kinds)
+    return _wrap(_norm(r, e._kinds) if _rooted(r) and (e._kinds or not _in_form(r)) else r, e._kinds, False)
 
 
 def _real_roots(cs, positive=False):
