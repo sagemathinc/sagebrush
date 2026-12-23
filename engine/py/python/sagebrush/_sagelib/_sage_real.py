@@ -1201,7 +1201,7 @@ def RealField(prec=53, sci_not=False, rnd="RNDN"):
 
 
 import _parents
-from _parents import ParentMethods as _ParentMethods, member as _member, value_member as _value_member, _embedded, _is_a, _is_real, _layer, _rational, _series_value, _NUMBER_FIELD  # Sage's generic parent methods (defaults)
+from _parents import ComplexOrder as _ComplexOrder, ParentMethods as _ParentMethods, member as _member, value_member as _value_member, _embedded, _is_a, _is_real, _layer, _rational, _series_value, _NUMBER_FIELD  # Sage's generic parent methods (defaults)
 class RealField_(_ParentMethods):
     """A real field with a given precision and rounding mode.
 
@@ -1535,6 +1535,7 @@ def _to_real(R, x, base=10):
                 raise TypeError("unable to convert %r to a real number" % (x,))
             v = v._re
         return _to_real(R, v)
+    x = _embedded_number(x)
     if _is_algebraic(x):
         # correctly rounded from certified balls (a fixed prec + 10 digits
         # gave wrong digits, 0 or the wrong sign after cancellation)
@@ -4596,6 +4597,7 @@ class ComplexField_(_ParentMethods):
             if isinstance(v, ComplexNumberMP):
                 return ComplexNumberMP(self, R(v._re), R(v._im))
             return ComplexNumberMP(self, R(v), R(0))
+        x = _embedded_number(x)
         if _is_algebraic(x):
             # each part correctly rounded, from certified balls
             re, im = x._rounded(R, self._prec)
@@ -4787,7 +4789,7 @@ def _clog_cr(z):
     return ComplexNumberMP(C, _log_abs_cr(a, b, R), _atan2_cr(b, a))
 
 
-class ComplexNumberMP:
+class ComplexNumberMP(_ComplexOrder):
     """A complex number of a ComplexField(prec).
 
     EXAMPLES::
@@ -5895,6 +5897,14 @@ def _is_algebraic(x):
     return isinstance(x, AlgebraicNumber)
 
 
+def _embedded_number(x):
+    """x, or its number in AA or QQbar when it is an irrational element of a number field with an embedding."""
+    if type(x).__name__ != "NumberFieldElement" or x._is_rational():
+        return x
+    nf = _sys.modules["_sage_nf"]
+    return nf._more()._value(x) if nf._nf_embedded(x._K) else x
+
+
 def N(x, prec=None, digits=None):
     """A numerical approximation to prec bits or digits decimal digits.
 
@@ -6117,6 +6127,7 @@ class RealIntervalField_:
             return self._mk(min(_exact_lo(x, p), _exact_lo(y, p)), max(_exact_hi(x, p), _exact_hi(y, p)))
         if isinstance(x, RealIntervalElement):
             return self._mk(x._lo, x._hi)
+        x = _embedded_number(x)
         if _is_algebraic(x):
             # (an algebraic real: a rational one is a point, another its certified ball rounded
             # outward, as Sage's RIF(AA(2).sqrt()); it was a TypeError, audit B1876. The ball is refined

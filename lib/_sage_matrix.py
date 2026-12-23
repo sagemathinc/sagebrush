@@ -12,6 +12,8 @@ import operator as _operator
 import sys as _sys
 from fractions import Fraction as _F
 
+from _parents import ComplexOrder as _ComplexOrder
+
 
 
 def _is_symbolic_function(v):
@@ -61,6 +63,8 @@ def _symbolic_entry(x):
             return _sa().SR(x.numerator()) / _sa().SR(x.denominator())
         return _sa().SR(x)
     except NotImplementedError:
+        if type(x).__name__ == "NumberFieldElement":
+            raise
         return x
 
 
@@ -181,8 +185,12 @@ def _meet_symbolic(cls):
     """cls with its arithmetic taking _symbolic_pair's or _symbolic_and_number's
     operands where they are not None (a quotient only by a scalar)."""
     def wrap(f, op, reflected):
+        sign = {_operator.add: "+", _operator.sub: "-"}.get(op, "*")
+
         @_ft.wraps(f)
         def method(self, other):
+            if getattr(other, "_is_ffmatrix", False) and isinstance(self, Matrix) and _ffmat()._nf_with_sr(other, self):
+                return _ffmat()._nf()._matrix_op(other, self, sign, not reflected)
             p = _symbolic_pair(self, other)
             if p is None:
                 p = _symbolic_and_number(self, other)
@@ -1555,9 +1563,7 @@ class Matrix:
             # as SR it reached sagebrush.linalg, whose Fraction() refused it)
             self._rows = [[_sr_rational(x) for x in r] for r in self._rows]
         elif base is _sa().SR:
-            P = _finite_ring_of_entries(self._rows)
-            if P is not None:
-                self._rows = [_reduced_numbers(P, r) for r in self._rows]
+            self._rows = _met_entries(self._rows)
         self._immutable = False
         # the number of columns, kept when there are no rows (a 0 x 3
         # matrix was 0 x 0: the systematic review's LIN-F4)
@@ -1843,10 +1849,16 @@ class Matrix:
                     raise TypeError("positive characteristic not allowed in symbolic computations")
                 from _sage_expr import _ObjectExpression
                 return _ObjectExpression(x)
-            if type(x) is not bool and isinstance(x, (int, _F)):
-                P = _finite_ring_of_entries(self._rows)
-                if P is not None:
+            P = None if type(x) is bool else next((e.parent() for r in self._rows for e in r if _is_polynomial(e)), None)
+            if P is not None:
+                # (a matrix of polynomials: its ring's conversion, as Sage)
+                try:
                     return P(x)
+                except NotImplementedError:
+                    pass
+                except (TypeError, ValueError, ArithmeticError):
+                    if _ring_of_entries(self) is not None:
+                        raise TypeError("unable to convert %s to an element of %r" % (x, P)) from None
             return sa.SR(x)
         if self._base is sa.QQ or self._base is sa.ZZ:
             if isinstance(x, str):
@@ -2913,7 +2925,12 @@ class Matrix:
             # (over K[x], ZZ[x, y], ...: the constants that are units)
             R, d = P.base_ring(), P(d)
             c = d.constant_coefficient()
-            return bool(d == c and (c in (1, -1) if R is _sa().ZZ else c != 0 if R.is_field() else c.is_unit()))
+            if R is _sa().ZZ or R.is_field():
+                return bool(d == c and (c in (1, -1) if R is _sa().ZZ else c != 0))
+            # (over Z/n: a unit plus nilpotent coefficients; a^k = 0 for a k
+            # with 2^k > n when a power of a is 0)
+            k = int(R.characteristic()).bit_length()
+            return bool(c.is_unit()) and all(a ** k == 0 for a in (d - c).coefficients())
         if type(d).__name__ == "Polynomial_nf":
             return bool(d.degree() == 0)
         return d != 0
@@ -3805,7 +3822,8 @@ class Matrix:
         if side == "right":
             P = [list(r) for r in zip(*P)]
         if isinstance(self, _sage_ffmat.FFMatrix):
-            return _sage_ffmat.FFMatrix(self._base, D), _sage_ffmat.FFMatrix(self._base, P)
+            B = _sage_qqbar.QQbar if alg and _sage_ffmat._nf_ring(self._base) else self._base
+            return _sage_ffmat.FFMatrix(B, D), _sage_ffmat.FFMatrix(B, P)
         if alg:
             Q = _sage_qqbar.QQbar
             return _sage_ffmat.FFMatrix(Q, D), _sage_ffmat.FFMatrix(Q, P)
@@ -4862,9 +4880,7 @@ def vector(*args):
             v = Vector(sa.SR(x) for x in entries)
             v._ring = ring
             return v
-        P = _finite_ring_of_entries([entries])
-        if P is not None:
-            entries = _reduced_numbers(P, entries)
+        entries, = _met_entries([entries])
     if ring is sa.SR:
         entries = [_symbolic_entry(x) for x in entries]
     elif ring is None and any(_is_sr_scalar(x) for x in entries):
@@ -5111,7 +5127,7 @@ def _inferred_field(rows):
     import _sage_ffmat
     from itertools import chain
 
-    base = _sa().ZZ
+    base, polynomials = _sa().ZZ, False
     for x in chain.from_iterable(rows):
         if isinstance(x, (_sage_ff.IntegerMod, _sage_ff.FiniteFieldElement, float, complex)):
             break
@@ -5119,7 +5135,7 @@ def _inferred_field(rows):
             # Start with the polynomial parent even if a compatible entry
             # over ZZ occurs first and has no matrix implementation of its own.
             if _sage_ffmat._poly_entry(x):
-                base = x.parent()
+                base, polynomials = x.parent(), True
                 break
             if _inexact_parent(x) is not None:
                 break
@@ -5129,7 +5145,17 @@ def _inferred_field(rows):
         parent = _sage_ffmat._scalar_parent(x)
         if parent is None:
             raise TypeError("unable to find a common ring for all elements")
-        base = _sage_ffmat._vector_pushout(base, parent)
+        try:
+            base = _sage_ffmat._vector_pushout(base, parent)
+        except NotImplementedError:
+            if not polynomials or any(isinstance(y, (float, complex)) or not isinstance(y, (int, _F)) and _inexact_parent(y) is not None
+                                      for y in chain.from_iterable(rows)):
+                raise
+            from _sage_ffmat_poly import _meeting
+            met = _meeting(base, parent)
+            if not met or not _sage_ffmat._matrix_base(met[0]):
+                return _algebraic_field(rows)  # (the entries as they are, or _met_entries)
+            base = met[0]
         if base is None:
             raise TypeError("unable to find a common ring for all elements")
     return base
@@ -5838,12 +5864,12 @@ def matrix(*args, **kwds):
             return _sage_ffmat.FFMatrix(base, _inferred_rows(base, rows), ncols, kwds.get("sparse", False))
         if base is sa.SR:
             return Matrix(base, _inferred_rows(base, rows), ncols)
-        if base is None and _sys.modules.get("_sage_nf") is not None:
-            # (as vector's: a matrix of elements of a number field is over the field)
-            from itertools import chain
-            K = _entries_number_field(chain.from_iterable(rows))
-            if K is not None and _sage_ffmat._matrix_base(K):
+        K = _entries_number_field(x for r in rows for x in r)
+        if K is not None:
+            # (over the field, as vector([a, 1]) is; it was over SR)
+            if _sage_ffmat._matrix_base(K):
                 return _sage_ffmat.FFMatrix(K, rows, ncols, kwds.get("sparse", False))
+            return _sage_ffmat.matrix(K, rows)
         for r in rows:
             for x in r:
                 if x is None:
@@ -5883,16 +5909,32 @@ def _reduced_numbers(P, r):
     return [P(x) if isinstance(x, int) or isinstance(x, _F) else x for x in r]
 
 
-def _finite_ring_of_entries(rows):
-    """The parent of the polynomials or fractions among the entries when 1 + ... + 1 = 0 in it, or None."""
+def _met_entries(rows):
+    """The rows with their polynomials and numbers in the ring where they meet when 1 + ... + 1 = 0 there: else, and
+    where that ring isn't available, the polynomials as they are."""
+    rings = []
     for r in rows:
         for x in r:
             if _is_polynomial(x):
                 P = x.parent()
-                return P if getattr(P, "characteristic", int)() else None
-            if not isinstance(x, (int, _F)):
-                return None  # (expressions)
-    return None
+                if not any(P is Q for Q in rings):
+                    rings.append(P)
+            elif not isinstance(x, (int, _F)):
+                return rows  # (expressions)
+    P = next((P for P in rings if getattr(P, "characteristic", int)()), None)
+    if P is None:
+        return rows
+    from _sage_ffmat_poly import _meeting
+    for Q in rings:
+        if Q is not P and Q != P:
+            met = _meeting(P, Q)
+            if not met or met[0] is None:
+                break
+            P = met[0]
+    else:
+        if len(rings) > 1:
+            rows = [[P(x) if _is_polynomial(x) else x for x in r] for r in rows]
+    return [_reduced_numbers(P, r) for r in rows]
 
 
 def _ring_of_entries(M):
@@ -6371,8 +6413,9 @@ def block_matrix(*args, **kwds):
             base = j
     if base is not None and _field_base(base):
         m = _ff_block_matrix(grid, heights, row_widths or [widths] * len(grid), total, base)
-        if not _ffmat()._poly_base(base):
-            return m
+        if subdivide:
+            m._subdiv = tuple([sum(s[:i]) for i in range(1, len(s))] for s in (heights, widths))
+        return m
     else:
         if base is None:
             base = sa.SR if any(is_m(b) and b._base is sa.SR for r in grid for b in r) else sa.QQ if any(
@@ -6409,17 +6452,20 @@ def block_diagonal_matrix(*blocks, **kwds):
         [0 0|1 2]
         [0 0|3 4]
     """
-    is_m = lambda b: isinstance(b, Matrix) or type(b).__name__ == "FFMatrix" and _ffmat()._poly_base(b._base)
-    if len(blocks) == 1 and not is_m(blocks[0]):
+    ff = lambda b: getattr(b, "_is_ffmatrix", False)
+    if len(blocks) == 1 and not isinstance(blocks[0], Matrix) and not ff(blocks[0]):
         blocks = blocks[0]
     blocks = _bounded_list(blocks, what="blocks")
-    if not all(is_m(b) for b in blocks):
+    if not all(isinstance(b, Matrix) or ff(b) for b in blocks):
         raise NotImplementedError("block_diagonal_matrix of other than matrices over ZZ or QQ is not available in sagebrush yet")
     k = len(blocks)
     # the k^2 blocks and the output, before building them
     _shape(k, k)
     _shape(sum(b.nrows() for b in blocks), sum(b.ncols() for b in blocks))
-    grid = [[blocks[i] if i == j else Matrix(blocks[i]._base if isinstance(blocks[i], Matrix) else _sa().ZZ, [[0] * blocks[j].ncols() for _ in range(blocks[i].nrows())], blocks[j].ncols()) for j in range(k)] for i in range(k)]
+    if any(map(ff, blocks)):
+        # (over a finite or number field: the zero blocks are taken into the blocks' common ring)
+        return block_matrix([[b if i == j else 0 for j in range(k)] for i, b in enumerate(blocks)], subdivide=kwds.get("subdivide", True))
+    grid = [[blocks[i] if i == j else Matrix(blocks[i]._base, [[0] * blocks[j].ncols() for _ in range(blocks[i].nrows())], blocks[j].ncols()) for j in range(k)] for i in range(k)]
     return block_matrix(grid, subdivide=kwds.get("subdivide", True))
 
 
@@ -6950,7 +6996,7 @@ def _cc_sqrt(z):
     return ComplexNumber(re, im)
 
 
-class ComplexNumber(complex):
+class ComplexNumber(_ComplexOrder, complex):
     """A 53-bit complex number, printed as Sage prints elements of CC.
 
     EXAMPLES::
@@ -7688,7 +7734,7 @@ _cc_predicates()
 
 
 
-from _parents import ParentMethods as _ParentMethods, matrix_member as _matrix_member  # Sage's generic parent methods (defaults)
+from _parents import matrix_member as _matrix_member, ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
 class ComplexField_(_ParentMethods):
     """The complex field CC (53 bits).
 

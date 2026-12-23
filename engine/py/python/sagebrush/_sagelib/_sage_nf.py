@@ -557,7 +557,15 @@ class NumberField_absolute(_ParentMethods):
             raise ValueError("need a real or complex embedding to convert a non rational element of a different ring into a number field")
         coordinates = [self._to_user(r._c) for r in roots]
         size = max(_F(c).numerator.bit_length() + _F(c).denominator.bit_length() for cs in coordinates for c in cs)
-        prec = 64 + 2 * size
+        # (x and a root of f in the field are the same root when they are closer than two roots of f can be: K. Mahler,
+        # An inequality for the discriminant of a polynomial, 1964; f's other roots need not be in the field)
+        import math
+        cs = [_F(c) for c in f.list()]
+        common = math.lcm(*(c.denominator for c in cs))
+        cs = [c * common for c in cs]
+        d = len(cs) - 1
+        apart = (d + 2) * d.bit_length() // 2 + 1 + (d - 1) * (max(c.numerator.bit_length() for c in cs) + d.bit_length())
+        prec = 64 + 2 * size + apart
         while prec <= 1 << 20:
             # (each root of f in the field, by the embedding, against x: those within the error of both values)
             C = _sa().ComplexField(prec)
@@ -567,14 +575,27 @@ class NumberField_absolute(_ParentMethods):
                 w, bound = C(0), abs(z) + 1
                 for c in reversed(cs):
                     w, bound = w * g + C(c), bound * (abs(g) + 1) + abs(C(c))
-                if abs(w - z) <= bound * _sa().RealField(prec)(2) ** (16 - prec):
+                error = bound * _sa().RealField(prec)(2) ** (16 - prec)
+                if abs(w - z) <= error:
                     near.append(r)
+                    if 2 * error >= _sa().RealField(prec)(2) ** -apart:
+                        near += [r]  # (not decided yet)
             if not near:
                 raise no
             if len(near) == 1:
                 return near[0]
             prec *= 2
         raise NotImplementedError("the conjugates of %s are too close to tell apart in sagebrush" % (x,))
+
+    def gen_embedding(self):
+        """The generator's value under the field's embedding, None without one.
+
+        EXAMPLES::
+
+            sage: QuadraticField(2).gen_embedding(), NumberField(x^3 - 2, 'c').gen_embedding() is None
+            (1.414213562373095?, True)
+        """
+        return _more()._value(self.gen()) if _nf_embedded(self) else None
 
     def _gen_value_mp(self, C):
         """The generator in C, a ComplexField(p), by the field's embedding."""
@@ -1734,9 +1755,9 @@ def _latex_name(K):
         return K._latex
     f = K._f
     emb = getattr(K, "_emb", None)
-    if K._embedding_key is None and emb and len(f) == 3 and f[1] == 0 and f[2] == 1 and not str(emb).lstrip().startswith("-"):
+    if K._embedding_key is None and emb and K._d == 1 and len(f) == 3 and f[1] == 0 and f[2] == 1 and not str(emb).lstrip().startswith("-"):
         # QuadraticField(D), embedded at the positive (or upper) root; a
-        # field embedded at -sqrt(D) (QQ[-sqrt(2)], QQ[-I]) keeps its name
+        # field embedded at -sqrt(D) (QQ[-sqrt(2)], QQ[-I]) or by NumberField(..., embedding=) keeps its name
         return "\\sqrt{%d}" % (-f[0])
     if K._name == "zeta" and _cyclo_order(K):
         return "\\zeta_{%d}" % _cyclo_order(K)  # (as under the default name: Sage)
@@ -1845,7 +1866,7 @@ _LATE = frozenset(("__float__", "__complex__", "__int__", "__round__", "__abs__"
 def _late(name):
     def f(self, *args):
         _more()
-        return _RationalValue.__dict__[name](self, *args)
+        return getattr(type(self), name)(self, *args)  # (the class's own, where it has one)
     f.__name__ = name
     return f
 
@@ -2006,12 +2027,10 @@ class NumberFieldElement(_RationalValue):
     def __hash__(self):
         if all(x == 0 for x in self._c[1:]):
             return hash(self._c[0])
-        n = _cyclo_order(self._K)
-        if n is not None:
-            # (equal elements of different cyclotomic fields hash alike: by their coordinates in the
-            # smallest cyclotomic field holding them; Sage's zeta9^3 and zeta3 are equal with different
-            # hashes, audit B1356)
-            return hash(_more()._cyclo_lowest(n, self._c))
+        if _nf_embedded(self._K):
+            # (equal elements of different fields, cyclotomic ones too, hash alike; Sage's zeta9^3 and zeta3
+            # are equal with different hashes, audit B1356)
+            return _more()._value_hash(self)
         return hash(tuple(self._c))
 
     def multiplicative_order(self):
@@ -2063,8 +2082,8 @@ class NumberFieldElement(_RationalValue):
             # do the values of embedded fields when one contains the other
             if all(c == 0 for c in self._c[1:]) or all(c == 0 for c in other._c[1:]):
                 return not any(self._c[1:]) and not any(other._c[1:]) and self._c[0] == other._c[0]
-            y = _more()._embedded_convert(other, self._K)
-            return y is not None and y._c == self._c
+            ab = _more()._embedded_pair(self, other)
+            return ab is not None and ab[0]._c == ab[1]._c
         from _sage_poly import Polynomial
         if isinstance(other, Polynomial):
             if other.degree() > 0:
@@ -2287,7 +2306,7 @@ class NumberFieldElement(_RationalValue):
         if ((mat is not None and isinstance(b, mat.Vector)) or
                 (ff is not None and isinstance(b, ff.FFVector))):
             raise NotImplementedError("vector exponentiation is unavailable")
-        return NotImplemented
+        return _more()._power_of(b, self)
 
     def __pow__(self, e):
         mat = _sys.modules.get("_sage_matrix")
@@ -2297,7 +2316,7 @@ class NumberFieldElement(_RationalValue):
             if e.base_ring().characteristic():
                 return NotImplemented
             raise NotImplementedError("matrix exponents are unavailable")
-        if isinstance(e, _F) and e.denominator != 1 or _is_expression(e):
+        if isinstance(e, _F) and e.denominator != 1 or _is_expression(e) or _inexact_number(e):
             r = _more()._power(self, e)
             if r is not None:
                 return r
@@ -2587,7 +2606,7 @@ def _named_field(K, latex_name, embedding):
     return _unique(K)
 
 
-def NumberField(polynomial, name=None, names=None, **kwds):
+def NumberField(polynomial, name=None, names=None, embedding=None, **kwds):
     """K.<a> = NumberField(x^3 - 2): the number field defined by an
     irreducible polynomial over Q, a its root (class groups and units by
     Buchmann's algorithm, proven by default, see lib/_erh.py). A non-monic or
@@ -2606,17 +2625,21 @@ def NumberField(polynomial, name=None, names=None, **kwds):
         (-1/3, [3/2*b + 1/2, 3*b], -3)
         sage: NumberField(x^2 + 5, 'b')
         Number Field in b with defining polynomial x^2 + 5
+        sage: J.<c> = NumberField(x^3 - 2, embedding=1.25); J, c > 1, c.n(), J(5) < c^7
+        (Number Field in c with defining polynomial x^3 - 2 with c = 1.259921049894873?, True, 1.25992104989487, True)
+        sage: NumberField(x^3 - 2, 'c', embedding=CC(-1, 1))
+        Number Field in c with defining polynomial x^3 - 2 with c = -0.6299605249474365? + 1.091123635971722?*I
         sage: NumberField([x^2 - 2, x^2 - 3], 'a')
         Number Field in a0 with defining polynomial x^2 - 2 over its base field
     """
     if isinstance(polynomial, (list, tuple)):
         from _sage_nf_relative import _tower
-        return _tower(polynomial, name if names is None else names, kwds.get("embedding"))
+        return _tower(polynomial, name if names is None else names, embedding)
     mpoly = _sys.modules.get("_sage_mpoly")
     if mpoly is not None and isinstance(polynomial, mpoly.MPolynomial):
         raise ValueError("var must be one of the generators of the parent polynomial ring")
     K = NumberField_absolute(polynomial, _generator_name(name, names))
-    return _named_field(K, kwds.get("latex_name"), kwds.get("embedding"))
+    return _named_field(K, kwds.get("latex_name"), embedding)
 
 
 # one field per (defining polynomial, name, embedding), as in Sage: two calls

@@ -1820,3 +1820,38 @@ def pushout(R, S):
         if not isinstance(P, Parent):
             raise NotImplementedError("pushout with %r is not available in sagebrush yet" % (P,))
     return coercion_model.pushout(R, S)
+
+
+def _complex_order(op):
+    """The comparison op of complex numbers, as Sage's: by the real part, then the imaginary part, in the
+    field where the two meet (the one of less precision)."""
+    def compare(self, o):
+        P = self.parent()
+        if not isinstance(o, (int, _Fraction)) and not _is_a(o, _ALGEBRAIC):
+            from _sage_ffmat import _num_kind, _num_pushout, _scalar_parent
+            Q = _scalar_parent(o)  # (RDF for a Python float, CDF for a complex)
+            if Q is None or _num_kind(Q) is None or _num_kind(P) is None:
+                return NotImplemented  # (no number that converts to P by itself, GF(5)(2); SR and number fields compare)
+            P = _num_pushout(P, Q)
+        a = P(self)
+        if _is_a(o, _ALGEBRAIC) and a - a == 0:
+            # (exactly: the number stands for its binary value)
+            return op(tuple(c.exact_rational() if hasattr(c, "exact_rational") else _Fraction(float(c)) for c in (a.real(), a.imag())), (o.real(), o.imag()))
+        try:
+            b = P(o)
+        except OverflowError:
+            b = P(float("inf") if o > 0 else -float("inf"))
+        return op((a.real(), a.imag()), (b.real(), b.imag()))
+    return compare
+
+
+class ComplexOrder:
+    """<, <=, > and >= of an element of CC, CDF or ComplexField(p).
+
+    EXAMPLES::
+
+        sage: CC(2) < 3, CDF(1, 2) < CDF(1, 3), ComplexField(100)(1, 1) > 1, max(CC(1), CC(3)), sorted([CC(1, 2), CC(1, 1), CC(0, 5)])
+        (True, True, True, 3.00000000000000, [5.00000000000000*I, 1.00000000000000 + 1.00000000000000*I, 1.00000000000000 + 2.00000000000000*I])
+    """
+    __slots__ = ()
+    __lt__, __le__, __gt__, __ge__ = map(_complex_order, (_op.lt, _op.le, _op.gt, _op.ge))

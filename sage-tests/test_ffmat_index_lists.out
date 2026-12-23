@@ -1,0 +1,150 @@
+K.0 @ [3 r 4]/[r 1 2]
+K.1 @ [1 r]/[r 3]
+K.2 @ [3 r 4]
+K.3 @ [r]/[1]
+K.4 @ [1 r]/[r 3]
+K.5 @ [r]/[1]
+K.6 @ [3 r]
+K.7 @ []
+K.8 @ [3 r 4]
+K.9 @ IndexError
+K.10 @ [1 2]/[r 4]
+K.11 @ (3, r, 4)
+K.12 @ [2 1 r]/[2 1 r]/[4 r 3]
+K.13 @ []
+K.14 @ (2, 3)
+K.15 @ [r]
+K.16 @ r
+K.17 @ IndexError
+K.18 @ IndexError
+K.19 @ TypeError
+K.20 @ 3
+K.21 @ IndexError
+K.22 @ Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+h.K @ TypeError
+s.K @ TypeError
+i.K @ (1, 3)
+K2.0 @ [3 4]/[1 r]
+K2.1 @ [r 1]/[4 3]
+K2.2 @ [3 4]
+K2.3 @ [4]/[r]
+K2.4 @ [r 1]/[4 3]/[6 5]
+K2.5 @ [4]/[r]
+K2.6 @ [3 4]
+K2.7 @ []
+K2.8 @ [5 6]
+K2.9 @ IndexError
+K2.10 @ [r]/[4]
+K2.11 @ (3, 4)
+K2.12 @ [r 1]/[r 1]/[4 3]
+K2.13 @ []
+K2.14 @ (2, 2)
+K2.15 @ [1]
+K2.16 @ 1
+K2.17 @ IndexError
+K2.18 @ IndexError
+K2.19 @ TypeError
+K2.20 @ 3
+K2.21 @ IndexError
+K2.22 @ Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+h.K2 @ TypeError
+s.K2 @ TypeError
+i.K2 @ (1, 3)
+C.0 @ [    3     1     4]/[zeta5     1     2]
+C.1 @ [    1 zeta5]/[    1     3]
+C.2 @ [3 1 4]
+C.3 @ [1]/[1]
+C.4 @ [    1 zeta5]/[    1     3]
+C.5 @ [1]/[1]
+C.6 @ [3 1]
+C.7 @ []
+C.8 @ [3 1 4]
+C.9 @ IndexError
+C.10 @ [1 2]/[1 4]
+C.11 @ (3, 1, 4)
+C.12 @ [    2     1 zeta5]/[    2     1 zeta5]/[    4     1     3]
+C.13 @ []
+C.14 @ (2, 3)
+C.15 @ [zeta5]
+C.16 @ zeta5
+C.17 @ IndexError
+C.18 @ IndexError
+C.19 @ TypeError
+C.20 @ 3
+C.21 @ IndexError
+C.22 @ Cyclotomic Field of order 5 and degree 4
+h.C @ TypeError
+s.C @ TypeError
+i.C @ (1, 3)
+G5.0 @ [4 0 1]/[1 2 3]
+G5.1 @ [2 1]/[0 4]
+G5.2 @ [4 0 1]
+G5.3 @ [0]/[2]
+G5.4 @ [2 1]/[0 4]
+G5.5 @ [0]/[2]
+G5.6 @ [4 0]
+G5.7 @ []
+G5.8 @ [4 0 1]
+G5.9 @ IndexError
+G5.10 @ [2 3]/[0 1]
+G5.11 @ (4, 0, 1)
+G5.12 @ [3 2 1]/[3 2 1]/[1 0 4]
+G5.13 @ []
+G5.14 @ (2, 3)
+G5.15 @ [1]
+G5.16 @ 1
+G5.17 @ IndexError
+G5.18 @ IndexError
+G5.19 @ TypeError
+G5.20 @ 4
+G5.21 @ IndexError
+G5.22 @ Finite Field of size 5
+i.G5 @ (1, 3)
+G2.0 @ [1 0 1]/[1 1 0]
+G2.1 @ [1 1]/[0 1]
+G2.2 @ [1 0 1]
+G2.3 @ [0]/[1]
+G2.4 @ [1 1]/[0 1]
+G2.5 @ [0]/[1]
+G2.6 @ [1 0]
+G2.7 @ []
+G2.8 @ [1 0 1]
+G2.9 @ IndexError
+G2.10 @ [1 0]/[0 1]
+G2.11 @ (1, 0, 1)
+G2.12 @ [0 1 1]/[0 1 1]/[1 0 1]
+G2.13 @ []
+G2.14 @ (2, 3)
+G2.15 @ [1]
+G2.16 @ 1
+G2.17 @ IndexError
+G2.18 @ IndexError
+G2.19 @ TypeError
+G2.20 @ 1
+G2.21 @ IndexError
+G2.22 @ Finite Field of size 2
+i.G2 @ (1, 3)
+G4.0 @ [1 0 1]/[1 1 0]
+G4.1 @ [1 1]/[0 1]
+G4.2 @ [1 0 1]
+G4.3 @ [0]/[1]
+G4.4 @ [1 1]/[0 1]
+G4.5 @ [0]/[1]
+G4.6 @ [1 0]
+G4.7 @ []
+G4.8 @ [1 0 1]
+G4.9 @ IndexError
+G4.10 @ [1 0]/[0 1]
+G4.11 @ (1, 0, 1)
+G4.12 @ [0 1 1]/[0 1 1]/[1 0 1]
+G4.13 @ []
+G4.14 @ (2, 3)
+G4.15 @ [1]
+G4.16 @ 1
+G4.17 @ IndexError
+G4.18 @ IndexError
+G4.19 @ TypeError
+G4.20 @ 1
+G4.21 @ IndexError
+G4.22 @ Finite Field in a of size 2^2
+i.G4 @ (1, 3)

@@ -1,0 +1,1 @@
+Sage 10.10 prints other last digits (1.25992104989487... rounded down to 1.259921049894873), raises RecursionError for `embedding=sqrt(2)`, takes two roots that print alike for one embedding, and orders the elements of complex fields arbitrarily (`True`).

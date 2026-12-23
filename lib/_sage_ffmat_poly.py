@@ -206,11 +206,23 @@ def _solve_in_ring(M, b, check=True, P=None):
     k = 1 if vector else b.ncols()
     if P.ngens() == 1 and P.base_ring().is_field():
         X = _euclid_solve(P, A, B, n, k)
+    elif P.ngens() == 1 and P.base_ring() is sa.ZZ:
+        # (a solution over ZZ[x] is one over QQ[x], where Euclid's algorithm finds one or shows there is none)
+        Q = P.change_ring(sa.QQ)
+        S = _euclid_solve(Q, [[Q(x) for x in r] for r in A], [[Q(x) for x in r] for r in B], n, k)
+        X = [[_in_polynomials(P, x) for x in r] for r in S]
+        if any(x is None for r in X for x in r):
+            if M.rank() < n:
+                raise NotImplementedError("solving a system over %r with extend=False is not available in sagebrush yet when it has several solutions" % (P,))
+            raise ValueError("matrix equation has no solutions")
     else:
         S = M.solve_right(b, check)
         S = [[x] for x in S] if vector else [list(r) for r in S._rows]
         X = [[_in_polynomials(P, x) for x in r] for r in S]
         if any(x is None for r in X for x in r):
+            if any(type(x).__name__ == "Expression" for r in S for x in r):
+                # (not in lowest terms: it may be in the ring)
+                raise NotImplementedError("solving a system over %r with extend=False is not available in sagebrush yet" % (P,))
             if M.rank() < n:
                 raise NotImplementedError("solving a system over %r with extend=False is not available in sagebrush yet when it has several solutions" % (P,))
             raise ValueError("matrix equation has no solutions")
@@ -758,7 +770,7 @@ def _held_vector(P, v):
         return FFVector(P, v)
     from _sage_matrix import Vector
     v = Vector(v)
-    if P is _sa().SR:
+    if P is not None:
         v._ring = P
     return v
 
@@ -830,6 +842,7 @@ def _entry_by_entry(x, y, op, R, S, P):
 
     def back(r, vector, n):
         return _held_vector(P, r[0]) if vector else _held(P, r, n)
+    c = _reciprocal(P, y) if op == "/" and P is not None else None
     try:
         if op in ("dot", "cross") or op == "*" and va and vb:
             from _sage_ffmat import _cross
@@ -845,7 +858,6 @@ def _entry_by_entry(x, y, op, R, S, P):
             columns = list(zip(*b)) if b else [()] * l
             return back([[dot(r, c) for c in columns] for r in a], va, l)
         if op == "/":
-            c = None if P is None else _reciprocal(P, y)
             return back([[e / y if c is None else e * c for e in r] for r in a], va, n)
         if a is None or b is None:  # (a scalar is its multiple of the identity)
             r, w = (b, l) if a is None else (a, n)

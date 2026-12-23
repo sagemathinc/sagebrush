@@ -1,0 +1,86 @@
+QuadraticField(2,embedding=False) -> Number Field in a with defining polynomial x^2 - 2
+QuadraticField(2,embedding=sqrt(3)) -> ValueError
+QuadraticField(-2,embedding=1.4) -> ValueError
+QuadraticField(-2,embedding=2) -> ValueError
+QuadraticField(2,embedding=I) -> Number Field in a with defining polynomial x^2 - 2 with a = -1.414213562373095?
+QuadraticField(2,embedding=0) -> Number Field in a with defining polynomial x^2 - 2 with a = -1.414213562373095?
+QuadraticField(-2,embedding=CC(0)) -> Number Field in a with defining polynomial x^2 + 2 with a = -1.414213562373095?*I
+QuadraticField(-2,embedding=I) -> Number Field in a with defining polynomial x^2 + 2 with a = 1.414213562373095?*I
+QuadraticField(2,embedding=-1) -> Number Field in a with defining polynomial x^2 - 2 with a = -1.414213562373095?
+latex(QuadraticField(5,embedding=2.2).gen()) -> \sqrt{5}
+QuadraticField(5,embedding=2.2)==QuadraticField(5) -> True
+QuadraticField(5,embedding=2.2) is QuadraticField(5) -> True
+NumberField(x^2+2,'j',embedding=I) -> Number Field in j with defining polynomial x^2 + 2 with j = 1.414213562373095?*I
+NumberField(x^2+2,'j',embedding=2*I+1) -> Number Field in j with defining polynomial x^2 + 2 with j = 1.414213562373095?*I
+NumberField(x^2-2,'j',embedding=SR(2)) -> ValueError
+NumberField(x^2-2,'j',embedding=sqrt(4)) -> Number Field in j with defining polynomial x^2 - 2 with j = 1.414213562373095?
+NumberField(x^3-2,'j',embedding=pi) -> ValueError
+NumberField(x^2+2,'j',embedding=pi) -> ValueError
+a^CC(2) -> 2.00000000000000
+a^CC(1,1) -> 1.33012740042598 + 0.480375997148096*I
+K(2)<CC(3) -> True
+a<CC(1) -> False
+CC(1)<a -> True
+a>RR(sqrt(2)) -> False
+K(1/3)<RealField(100)(1/3) -> False
+K(1/3)<1/3 -> False
+K(1/3)<RDF(1/3) -> False
+K(1/3)<=float(1/3) -> True
+K(1/3)<float(1/3) -> False
+matrix([[a]])*sqrt(3) -> [sqrt(3)*sqrt(2)]
+sqrt(3)*matrix([[a]]) -> [sqrt(3)*sqrt(2)]
+matrix([[a]])*pi -> [sqrt(2)*pi]
+matrix([[a]])+sqrt(3) -> [sqrt(3) + sqrt(2)]
+matrix([[a]])*x -> [a*x]
+matrix([[a]])/sqrt(3) -> [1/3*sqrt(3)*sqrt(2)]
+matrix([[a,1],[1,2]]).eigenvalues() -> [0.6650960146265734?, 2.749117547746522?]
+matrix([[a]]).subs(x=2) -> [a]
+matrix([[a]]).n(digits=30) -> [1.41421356237309504880168872421]
+abs(QuadraticField(-1).gen()) -> 1
+abs(CyclotomicField(5).gen()) -> 1.00000000000000
+abs(a-2) -> -a + 2
+CC(1)<GF(5)(2) -> TypeError
+CC(1)<AA(2) -> True
+CC(1)<QQbar(I) -> False
+CC(1)<SR(2) -> 1.00000000000000 < 2
+CDF(1)<CC(2) -> True
+ComplexField(20)(1)<RR(1+2^-30) -> False
+CC(1)<Zmod(5)(2) -> TypeError
+CC(1)<Qp(5)(2) -> TypeError
+CC(1)<'a' -> TypeError
+CC(1)<[1] -> TypeError
+CC(1)<ZZ(2) -> True
+CC(1)<RIF(2) -> TypeError
+CC(1)<infinity -> 1.00000000000000 < +Infinity
+CC(1)<oo -> 1.00000000000000 < +Infinity
+CC(1)<numerical_approx(2) -> True
+CC(1)<True -> False
+bool((1/10^400)^sqrt(2)==0) -> False
+bool((1/10^400)^a==0) -> False
+(QuadraticField(2).gen()+QuadraticField(3).gen()) -> TypeError
+NumberField(x^4-2,'t',embedding=1.2).gen()^2==a -> True
+NumberField(x^4-2,'t',embedding=1.2).gen()^2+a -> 2*t^2
+a in NumberField(x^4-2,'t',embedding=1.2) -> True
+NumberField(x^4-2,'t',embedding=1.2)(a) -> t^2
+NumberField(x^3-2,'b',embedding=1.25).gen()+NumberField(x^3-2,'c',embedding=1.25).gen() -> 2*b
+NumberField(x^3-2,'b',embedding=1.25).gen()==NumberField(x^3-2,'c',embedding=CC(-1,1)).gen() -> False
+NumberField(x^4-10*x^2+1,'t',embedding=3).gen()*0==0 -> True
+(lambda t: (t^3-9*t)/2==a)(NumberField(x^4-10*x^2+1,'t',embedding=3).gen()) -> True
+(lambda t,s: (t^3-9*t)/2==s^2)(NumberField(x^4-10*x^2+1,'t',embedding=3).gen(),NumberField(x^4-2,'s',embedding=1.2).gen()) -> False
+(lambda B: (B.gen()^0*B(a)^2,K(B.gen())^2,a==B.gen(),B.gen()==2*a))(NumberField(4*x^2-8,'b',embedding=1.5)) -> (2, 2, True, False)
+(lambda r: (lambda F:(F.gen_embedding()==r,F.gen()^2>2))(NumberField((x^2-2)^2-2/10^140,'t',embedding=r)))(((x^2-2)^2-2/10^140).roots(AA,multiplicities=False)[-1]) -> (True, True)
+NumberField((x-10^16)^2-2,'s',embedding=AA(10^16)+AA(2).sqrt()).gen()>10^16 -> True
+NumberField((x-10^16)^2-2,'s',embedding=AA(10^16)-AA(2).sqrt()).gen()>10^16 -> False
+QuadraticField(2,embedding=False).gen_embedding() is None -> True
+QuadraticField(2,embedding=-RR(10)^-400).gen()>0 -> False
+(lambda l,h: (l<h,h>l,l>=h,h<=l))(ComplexField(20)(1),ComplexField(100)(1+2^-30)) -> (False, False, True, True)
+(K(1/3)==RR(1/3),K(1/3)>RR(1/3)) -> (True, False)
+(abs(CyclotomicField(5).gen()),abs(CyclotomicField(5).gen())) -> (1.00000000000000, 1.00000000000000)
+NumberField(x^2-x-1,'g',embedding=2).gen()>1 -> True
+NumberField(x^2-x-1,'g',embedding=-1).gen()<0 -> True
+QuadraticField(5)(NumberField(x^2-x-1,'g',embedding=2).gen()) -> 1/2*a + 1/2
+NumberField(3*x^2+5*x+1,'g',embedding=-1).gen()==(-5-QuadraticField(13).gen())/6 -> True
+NumberField(3*x^2+5*x+1,'g',embedding=0).gen()==(-5+QuadraticField(13).gen())/6 -> True
+SR(NumberField(3*x^2+5*x+1,'g',embedding=0).gen()) -> 1/6*sqrt(13) - 5/6
+NumberField(x^2+x+1,'w',embedding=CC(0,-1)).gen()==CyclotomicField(3).gen()^2 -> True
+CyclotomicField(3)(NumberField(x^2+x+1,'w',embedding=CC(0,-1)).gen()) -> -zeta3 - 1

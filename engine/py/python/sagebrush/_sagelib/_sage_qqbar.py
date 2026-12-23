@@ -434,8 +434,11 @@ class _Gen:
             s2 = _F(4 * a * c - b * b, 4 * a * a)  # s^2, s = |imaginary part|
             sq = _rational_sqrt(s2)
             z = self._approx(60)
-            sf = _F(float(abs(z[1])))
-            exact_re = r == 0 or (_F(float(r)) == r and _F(float(abs(r) * sf)) == abs(r) * sf)
+            try:
+                sf = _F(float(abs(z[1])))
+                exact_re = r == 0 or (_F(float(r)) == r and _F(float(abs(r) * sf)) == abs(r) * sf)
+            except OverflowError:
+                exact_re = r == 0
             ire = _Iv(r, r) if exact_re and _rnd(r, True) == r else _Iv._around(z[0], _F(1, 10 ** 55))
             if sq is not None:
                 iim = _Iv._of(sq)
@@ -2194,7 +2197,7 @@ def _from_expr(e):
 
 
 def _from_nf_element(x):
-    """The element x of a number field by the field's embedding (QuadraticField(D), CyclotomicField(n));
+    """The element x of a number field by the field's embedding (QuadraticField(D), CyclotomicField(n), embedding=);
     TypeError without one.
 
     EXAMPLES::
@@ -2215,7 +2218,7 @@ def _from_nf_element(x):
         return _embed_nf(K._to_user(x._c), K._chosen_root())
     z = _root_of_unity(n)
     r = AlgebraicNumber(None, [0], None)
-    for c in reversed(x._c):
+    for c in reversed(x._c if n else K._to_user(x._c)):
         r = r * z + AlgebraicNumber(None, [c], None)
     return r
 

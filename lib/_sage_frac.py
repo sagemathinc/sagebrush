@@ -481,8 +481,8 @@ class FractionFieldElement:
     def _coerce(self, o):
         if isinstance(o, FractionFieldElement):
             return o
-        if isinstance(o, (list, tuple, str, dict)) or type(o).__name__ in ("FFVector", "FFMatrix", "Matrix"):
-            # (never a polynomial by its coefficients: 1/x times a vector is one)
+        if isinstance(o, (list, tuple, str, dict)) or type(o).__name__ in ("FFVector", "FFMatrix", "Matrix", "Expression"):
+            # (never a polynomial by its coefficients: 1/x times a vector is one; with an element of SR, in SR)
             return None
         R = self._num.parent()
         from _sage_poly import Polynomial, QQ

@@ -133,5 +133,15 @@
   "class": "coverage",
   "owner": "matrices over polynomial rings",
   "reason": "whether a module over a polynomial ring in several variables has a solution needs Groebner bases of modules; Sage refuses these too"
+ },
+ "lib/_sage_ffmat_poly.py :: _solve_in_ring :: raise NotImplementedError(\"solving a system over %r with extend=False is not available in sagebrush yet when it has several solutions\" % (P,)) #1": {
+  "class": "coverage",
+  "owner": "matrices over polynomial rings",
+  "reason": "whether a module over a polynomial ring in several variables has a solution needs Groebner bases of modules; Sage refuses these too"
+ },
+ "lib/_sage_ffmat_poly.py :: _solve_in_ring :: raise NotImplementedError(\"solving a system over %r with extend=False is not available in sagebrush yet\" % (P,)) #0": {
+  "class": "coverage",
+  "owner": "matrices over polynomial rings",
+  "reason": "the solution over the fraction field isn't in lowest terms, so whether it is in the ring isn't known"
  }
 }

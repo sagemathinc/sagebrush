@@ -5877,6 +5877,15 @@ def _function(name, numeric=None, cnumeric=None):
             h = getattr(args[0], name, None)
             if h is not None:
                 return h()
+        if name in ("floor", "ceil", "sgn") and len(args) == 1 and type(args[0]).__name__ == "NumberFieldElement":
+            # (of the number it is; its symbolic form is not known in every field)
+            if name != "sgn":
+                return getattr(args[0], name)()
+            try:
+                return args[0]._sign()
+            except TypeError:
+                # (no real number: sgn(I), of its symbolic form)
+                pass
         try:
             ss = [_expr(a)._s for a in args]
         except TypeError:

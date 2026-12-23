@@ -966,6 +966,8 @@ def _rational_cmp(name):
         if issubclass(t, float) and _real_kind(b) == "float":
             return cmp(_q_double(a), b if t is float else float.__float__(b))
         if issubclass(t, complex):
+            if name in ("__lt__", "__le__", "__gt__", "__ge__") and issubclass(t, _parents.ComplexOrder):
+                return NotImplemented  # (Sage orders CC and CDF: its own method answers)
             return cmp(complex(_q_double(a)), b if t is complex else complex(complex.real.__get__(b), complex.imag.__get__(b)))
         r = fop(a, b)
         if r is not NotImplemented:
@@ -1272,7 +1274,8 @@ class Rational(_Fraction):
             return _rational_power(self, e)
         # Fraction may otherwise dispatch to the reflected power with a
         # float base. Preserve the exact rational for modular exponents.
-        if _real_kind(e) in ("rr", "rdf") or isinstance(e, _sage_ff_mod().IntegerMod):
+        # (Python 3.12's own would make the base a float beside a number field element)
+        if _real_kind(e) in ("rr", "rdf") or isinstance(e, _sage_ff_mod().IntegerMod) or type(e).__name__ == "NumberFieldElement":
             return NotImplemented
         return Rational._pow(self, e)
 
