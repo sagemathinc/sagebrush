@@ -8,10 +8,10 @@ An error or warning that R raises inside one of these functions is shown by its 
 """
 
 import contextlib
-import math
+import itertools
 
 from . import fmt, mem
-from .eval import NotSupported, RError, method_call, plain_error
+from .eval import PLAIN, NotSupported, RError, method_call, plain_error
 from .factors import is_factor, labels_of, levels_of, make
 from .frames import (_auto_rows, _cells, _flag, _is_auto_rows, _is_time_column, _pick, _pick_reservation, _rows_index, _take,
                      class_last, is_df, make_df, make_unique, nrow_of, _repair_names)
@@ -958,20 +958,75 @@ def _mean(sess, name, f, e, args):
     return RVector("double", [None])
 
 
+def _na_rm(args, name):
+    from .stats import _var_args
+    if any(k == "na.rm" and isinstance(v, RVector) and len(v.data) != 1 for k, v in args):
+        raise NotSupported("%s(na.rm =) other than TRUE or FALSE" % name)
+    return _var_args(args, name)
+
+
 def _var(sess, name, f, e, args):
-    """var(x) of a data frame of numbers: the covariances of its columns."""
-    df = args[0][1]
-    if any(c.type not in _NUMBERS or is_factor(c) or _is_time_column(c) for c in df.data) or not df.data:
-        raise NotSupported("var() of a data frame with these columns")
-    with _plainly(sess):
-        return f(sess, Lang(sym("var"), [(None, sym("x"))]), [("x", as_matrix(sess, df))] + args[1:])
+    """var(x, na.rm, use) of a data frame: the covariance matrix of its columns, named by them on both sides, read from
+    the matrix as.matrix() makes, so a column that isn't numbers makes strings of all of them, and what isn't a
+    number then is NA with R's warning.  use = (?cor): the complete rows, the rows complete in both columns of a pair,
+    or every row, a column with a missing value giving NA; fewer than two rows are NA."""
+    from .stats import _as_double, _use
+    given = dict(args)
+    na_rm = _na_rm(args, "var")
+    use = _use(given["use"], e) if "use" in given else "na.or.complete" if na_rm else "everything"
+    if given.get("y", NULL) is not NULL:
+        raise NotSupported("var() of a data frame and another value")
+    df = given["x"]
+    nr, nc = nrow_of(df), len(df.data)
+    # (the strings and numbers of the columns, a pair's complete rows, and the result)
+    with mem.reserve(nc * nc, "double", (nr * nc, "character"), (2 * nr * nc, "double")):
+        m = as_matrix(sess, df)
+        cells = _as_double(sess, RVector(m.type, m.data), e)
+        cols = [cells[j * nr:(j + 1) * nr] for j in range(nc)]
+        if use in ("all.obs", "pairwise.complete.obs") and not cells:
+            raise RError("'x' is empty", e)
+        there = [[v is not None and v == v for v in c] for c in cols]
+        whole = [all(t) for t in there]
+        if use == "all.obs" and not all(whole):
+            raise RError("missing observations in cov/cor", e)
+        if use in ("complete.obs", "na.or.complete"):
+            rows = [all(t) for t in zip(*there)]
+            if use == "complete.obs" and not any(rows):
+                raise RError("no complete element pairs", e)
+            cols, there = [list(itertools.compress(c, rows)) for c in cols], None
+        out = [None] * (nc * nc)
+        if cells:
+            from .stats import column_covariance, column_variance
+            for i, x in enumerate(cols):
+                for j in range(i, nc):
+                    xs, ys = x, cols[j]
+                    if use == "pairwise.complete.obs":
+                        both = [a and b for a, b in zip(there[i], there[j])]
+                        xs, ys = list(itertools.compress(xs, both)), list(itertools.compress(ys, both))
+                    elif use == "everything" and not (whole[i] and whole[j]):
+                        continue
+                    if len(xs) >= 2:
+                        out[i + j * nc] = out[j + i * nc] = column_variance(xs) if i == j else column_covariance(xs, ys)
+        names = list(_names(df))
+        return RVector("double", out, _dim_attrs(nc, nc, *(names, names) if nc else (None, None)))
 
 
 def _sd(sess, name, f, e, args):
+    """sd(x) of a data frame: as.double() of the list of its columns (?sd), an error unless each is one value; without
+    rows or columns NA, R 4.5.3."""
+    from .stats import _as_double
+    _na_rm(args, "sd")
     df = args[0][1]
-    if nrow_of(df) < 2 or not df.data:
-        raise NotSupported("sd() of this kind of data frame")
-    raise error("'list' object cannot be coerced to type 'double'")
+    nr = nrow_of(df) if df.data else 0
+    if nr > 1:
+        raise RError("'list' object cannot be coerced to type 'double'", PLAIN)
+    # (a factor is its code and a Date its number: sd(data.frame(a = 5, b = factor("7"))) is sd(c(5, 1)))
+    if any(not isinstance(c, RVector) or c.type not in _NUMBERS + ("character",) or
+           c.attrs and not (is_factor(c) or _is_time_column(c)) for c in df.data):
+        raise NotSupported("sd() of a data frame with a column of this kind")
+    with mem.reserve(len(df.data), "double"):
+        x = RVector("double", [v for c in df.data for v in _as_double(sess, c, PLAIN)] if nr else [])
+    return f(sess, e, [("x", x)] + args[1:])
 
 
 def _head(sess, name, f, e, args):

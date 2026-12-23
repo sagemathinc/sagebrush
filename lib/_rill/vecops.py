@@ -159,146 +159,113 @@ def _is_factor_value(v):
     return is_factor(v)
 
 
-def _range_recursive(call, args):
-    """range()'s recursive = (#16688, #18758; R 4.5.3, black box). range.default hands its values to
-    c(..., recursive = TRUE), so a caller's recursive = repeats that formal: "repeated formal argument
-    'recursive'" in .rangeNum, whatever its value. A recursive = NULL is dropped first unless it is the first of
-    the arguments other than na.rm and finite (use.names counts): range(3:4, recursive = NULL) is 3 4,
-    range(na.rm = TRUE, recursive = NULL, 3:4) the error. The method is that first argument's, recursive's own
-    value included: a factor first keeps Summary.factor's or Summary.ordered's error (factor_summaries); a Date, a
-    difftime, a data frame or any other classed value first is refused (R's text or frames differ). The arguments, NULL recursive = dropped."""
-    from .factors import is_factor
-    if not any(name == "recursive" for name, _ in args):
-        return args
-    head = [v for name, v in args if name not in ("na.rm", "finite")]
-    rec = [v for name, v in args if name == "recursive"]
-    if head and has_class(head[0], "ordered") and any(is_factor(v) for v in rec):
-        # (an ordered factor's recursive = another factor: Summary.ordered passes the check and range.default
-        # meets the repeated argument, with Summary.ordered -> do.call frames Rill doesn't write: refused)
-        raise NotSupported("range() of an ordered factor with a factor as recursive =")
-    if head and is_factor(head[0]):
-        # (a factor first is Summary.factor's or Summary.ordered's, recursive = included as given, NULL too:
-        # Summary.factor(1L, recursive = NULL, na.rm = FALSE); an ordered factor's is the "same level sets"
-        # error; factor_summaries writes both)
-        return args
-    out, k = [], 0
-    for name, v in args:
-        if name in ("na.rm", "finite"):
-            out.append((name, v))
-            continue
-        if name == "recursive" and v is NULL and k > 0:
-            continue
-        out.append((name, v))
-        k += 1
-    if not any(name == "recursive" for name, _ in out):
-        return out
-    firsts = [v for name, v in out if name not in ("na.rm", "finite")]
-    first = firsts[0]
-    if isinstance(first, (RVector, RList)) and first.attrs and "class" in first.attrs:
-        raise NotSupported("range() with recursive = and a classed value first")
-    err = RError("repeated formal argument 'recursive'", PLAIN)
-    err.frames = ["range", ".rangeNum"]
-    raise err
+# (the classes c() leaves behind; a value of another class of the program's own may have methods range() would use)
+_PLAIN_CLASSES = {"AsIs", "table", "xtabs"}
+
+
+def _leaves(vals):
+    """range()'s arguments as c(..., recursive = TRUE) reads them after a first value without a class: a list's or a
+    data frame's elements at any depth, each on its own (so TRUE beside "a" is "TRUE", in list(1, TRUE) too), a
+    factor's codes, a Date's or a time difference's numbers; no names."""
+    from .dates import is_time
+    out, todo = [], [iter(vals)]
+    while todo:
+        v = next(todo[-1], None)
+        if v is None:
+            todo.pop()
+        elif isinstance(v, RList):
+            todo.append(iter(v.data))
+        elif v is not NULL:
+            if not isinstance(v, RVector):
+                raise NotSupported("range() of this kind of value")
+            if v.attrs and "class" in v.attrs and not (
+                    _is_factor_value(v) or is_time(v) or _PLAIN_CLASSES.issuperset(v.attrs["class"].data)):
+                raise NotSupported("range() of a value of this class")
+            out.append(RVector(v.type, v.data))
+    return out
 
 
 def range_(sess, call, args):
-    """range(..., na.rm, finite): the arguments combined as c() combines them (range(9, 10, "5") is "10" "9"),
-    then min and max of that; finite = TRUE drops NA, NaN and the infinities from numbers, and is na.rm for
-    strings (R 4.5.3)."""
-    from .base import combine
-    from .summary import factor_summaries, max_, min_
-    from .factors import is_factor
-    from .summary import frame_summaries
-    # (a data frame first: Summary.data.frame's values, then range.default as for any vector; #3149)
-    args = frame_summaries(call, args, "range", ("na.rm", "finite"))
-    # (after the frame: R 4.5.3's range(df, recursive = NULL) is an error, and refused there)
-    args = _range_recursive(call, args)
+    """range(..., na.rm, finite): args is a list of (name or None, value), as written.  R looks for a method by the
+    first argument but na.rm, finite included (range(finite = TRUE, factor("a")) is no error of range()'s own, R 4.5.3);
+    without one the arguments are joined as c(..., recursive = TRUE) joins them (?range) and min() and max() taken."""
+    from . import dates, summary
+    first = next((v for name, v in args if name != "na.rm"), NULL)
+    f = summary.factor_summary(sess, call, args, "range")
+    if f is not None:
+        return f
+    args, _ = summary.frame_summaries(call, args, "range")
+    dots = [(name, v) for name, v in args if name not in ("na.rm", "finite")]
+    # (recursive = NULL after the first of these is dropped; any other recursive = is given to c() a second time)
+    given = [k for k, (name, v) in enumerate(dots) if name == "recursive" and (k == 0 or v is not NULL)]
+    if has_class(first, "Date") or has_class(first, "difftime"):
+        if given and (has_class(first, "Date") or has_class(dots[given[0]][1], "difftime")):
+            raise NotSupported("range() of dates or time differences with recursive =")
+        if has_class(first, "difftime") and any(name == "use.names" and has_class(v, "difftime") for name, v in dots):
+            # (R 4.5.3 leaves this one out: range(d, use.names = 2 * max(d)) is range(d))
+            raise NotSupported("range() of time differences with use.names =")
+        # (use.names = is one more value to these methods, range(as.Date(4), use.names = NA) is NA NA: untagged, so that
+        # it isn't taken for c()'s control below)
+        flags = [(name, v) for name, v in args if name in ("na.rm", "finite")]
+        if has_class(first, "Date"):
+            return dates.range_(sess, call, [(None, v) for name, v in dots if name != "recursive"] + flags)
+        # (finite = is a value too, and no time difference: R's error)
+        return dates.summary(sess, call, [(None, v) for _, v in dots] + flags, "range")
+    if given:
+        raise RError("repeated formal argument 'recursive'", PLAIN)
+    if sum(name == "use.names" for name, _ in dots) > 1:
+        raise RError("repeated formal argument 'use.names'", PLAIN)
+    # (use.names = is c()'s, and the result has no names; but a Date or a time difference after finite = has c() methods
+    # that take it as one more value)
+    classed = bool(dots) and (_is_factor_value(dots[0][1]) or has_class(dots[0][1], "Date")
+                              or has_class(dots[0][1], "difftime"))
+    vals = [(None, v) for name, v in dots if name != "recursive" and (classed or name != "use.names")]
+    if classed and (len(vals) < len(dots) or any(name == "use.names" for name, _ in dots[1:])):
+        raise NotSupported("range() with finite = first and recursive = or use.names =")
+    # (the lists' elements counted before they are walked: a list of few elements can hold the same list many times)
+    from .listops import leaves_of
+    n = 0 if classed else sum(leaves_of(v) for _, v in vals if isinstance(v, RList))
+    with mem.reserve(0, "list", (n, "double")):
+        if not classed:
+            vals = [(None, v) for v in _leaves([v for _, v in vals])]
+        from .base import combine
+        x = combine(sess, PLAIN, vals) if classed or len(vals) != 1 else vals[0][1]
+    return _range_of(sess, x, _arg(args, "na.rm"), _arg(args, "finite"))
 
-    def classed(v):
-        return has_class(v, "Date") or has_class(v, "difftime") or is_factor(v)
-    data = [v for name, v in args if name not in ("na.rm", "finite")]
-    values = [v for name, v in args if name not in ("na.rm", "finite", "use.names")]
-    if not any(is_factor(v) for _, v in args):
-        if any(name == "use.names" for name, _ in args) and not values and not (data and classed(data[0])):
-            # (use.names alone is no value: R 4.5.3 ranges nothing, with two warnings)
-            raise NotSupported("range() with nothing to compare")
-        if any(name == "use.names" for name, _ in args) and values and not (classed(data[0]) or classed(values[0])):
-            # (range.default, a plain value first, hands its values to c(), whose use.names is no value: R 4.5.3,
-            # range(1, 5, use.names = FALSE) is 1 5. Where taking it out would put a Date first, which changes the
-            # method, or a Date's method sees it, it stays a value)
-            if sum(name == "use.names" for name, _ in args) > 1:
-                raise NotSupported("range() with use.names = given twice")
-            args = [(name, v) for name, v in args if name != "use.names"]
-            data = values
-        elif any(name == "use.names" for name, _ in args) and data and (has_class(data[0], "Date") or
-                                                                        has_class(data[0], "difftime")):
-            # (range.Date's values, use.names among them, R 4.5.3: range(as.Date(4), use.names = NA) is NA NA)
-            args = [(None if name == "use.names" else name, v) for name, v in args]
-        if data and has_class(data[0], "difftime"):
-            if any(name in ("finite", "use.names") for name, _ in args):
-                raise NotSupported("range() of time differences with finite = or use.names =")
-            from .dates import summary
-            return summary(sess, call, args, "range")
-    if any(_is_factor_value(v) for _, v in args):
-        f = factor_summaries(sess, call, args, "range", ("finite", "na.rm"))
-        if f is not None:
-            return f
-    if any(has_class(v, "Date") for name, v in args if name not in ("na.rm", "finite")):
-        from . import dates
-        if [name for name, _ in args if name != "na.rm"][:1] == ["finite"]:
-            # (finite = written before the Dates: their NAs are dropped when finite or na.rm is TRUE and infinite
-            # days kept, R 4.5.3: range(finite = TRUE, as.Date(c(0, NA, Inf))) is 0 and Inf)
-            fin, nr = _arg(args, "finite"), _arg(args, "na.rm")
 
-            def flag(v):
-                return isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None
-            rest = [(name, v) for name, v in args if name not in ("na.rm", "finite")]
-            if has_class(rest[0][1], "Date") and flag(fin) and (nr is None or flag(nr)) and any(
-                    e is not None and e == e for _, v in rest if isinstance(v, RVector) for e in v.data):
-                drop = fin.data[0] or (nr is not None and nr.data[0])
-                return dates.range_(sess, call, rest + [("na.rm", RVector("logical", [bool(drop)]))])
-        return dates.range_(sess, call, args)
-    finite = _flag(_arg(args, "finite"), "finite", call)
-    na_arg = _arg(args, "na.rm")
-    plain = na_arg is None or isinstance(na_arg, RVector) and na_arg.type == "logical" and len(na_arg.data) == 1 \
-        and na_arg.data[0] is not None
-    na_rm = _flag(na_arg, "na.rm", call) if plain else None
-    vals = [(None, v) for name, v in args if name not in ("na.rm", "finite")]
-    x = combine(sess, call, vals) if vals else NULL
-    if x is NULL:
-        x = RVector("logical", [])
-    if not isinstance(x, RVector):
-        raise NotSupported("range() of this kind of value")
-    if na_rm is None:
-        # (any other na.rm: numbers read it as a condition, R 4.5.3: list() and
-        # logical(0) are "argument is of length zero", list(TRUE, FALSE) "the condition has length > 1", list(TRUE)
-        # not interpretable, 1 and "T" are TRUE; #3149. Logicals and strings go elsewhere: still refused)
-        if finite or x.type not in ("integer", "double") or x.attrs and set(x.attrs) - {"names"}:
-            raise NotSupported("na.rm = other than TRUE or FALSE")
-        from .eval import _condition
-        try:
-            na_rm = _condition(na_arg, PLAIN)
-        except RError as err:
-            err.frames = ["range", ".rangeNum"]
-            raise
-    n = len(x.data)
-    # (the combined vector, and the finite copy, held while min and max run)
-    with mem.reserve(n, x.type, *([(n, x.type)] if finite else [])):
-        if finite and x.type in ("logical", "integer", "double"):
-            x = RVector(x.type, [e for e in x.data if not _is_na(e) and not (isinstance(e, float) and math.isinf(e))])
-        elif finite:
-            na_rm = True
-        rest = [("na.rm", RVector("logical", [na_rm]))]
-        before = len(sess.warnings)
-        lo = min_(sess, call, [(None, x)] + rest)
-        hi = max_(sess, call, [(None, x)] + rest)
-        if len(sess.warnings) > before:
-            # (R warns twice, from min and max: several warnings in one statement are refused for now)
-            del sess.warnings[before:]
-            raise NotSupported("range() with nothing to compare")
-        t = lo.type if ORDER.index(lo.type) >= ORDER.index(hi.type) else hi.type
-        with mem.reserve(2, t):
-            return RVector(t, [lo.data[0], hi.data[0]])
+def _range_of(sess, x, na_rm, finite):
+    """range() of the joined values x (NULL for none).  Of numbers finite = and then na.rm = are read as if () reads a
+    condition; of anything else, Dates and time differences included, a true finite = stands for na.rm = TRUE and
+    na.rm = is read by min() (R 4.5.3: na.rm = "yes" is "argument is not interpretable as logical" for c(1, NA) and
+    "NA in coercion to boolean" for c("b", NA))."""
+    from . import summary
+    from .eval import _condition
+    true = RVector("logical", [True])
+    numeric = x is not NULL and x.type in ("integer", "double") and not (x.attrs and "class" in x.attrs)
+    only_finite = False
+    if finite is not None and _condition(finite, PLAIN):
+        na_rm, only_finite = true, numeric
+    elif numeric and na_rm is not None:
+        na_rm = RVector("logical", [_condition(na_rm, PLAIN)])
+    flag = [("na.rm", na_rm)] if na_rm is not None else []
+    if _is_factor_value(x):
+        # (a factor after finite =: an ordered one's extremes, else the error of min(), the first of the two)
+        if "ordered" not in x.attrs["class"].data:
+            return summary.factor_summary(sess, PLAIN, [(None, x)], "min")
+        if flag:
+            # (read by min() here, not as a condition: na.rm = "yes" is "NA in coercion to boolean")
+            flag = [("na.rm", RVector("logical", [summary._na_rm(flag, PLAIN)]))]
+        return summary.factor_summary(sess, PLAIN, [(None, x)] + flag, "range")
+    with mem.reserve(2, "character", *([(len(x.data), x.type)] if only_finite else [])):
+        v = x if x is NULL else RVector(x.type, [e for e in x.data if e is not None and math.isfinite(e)]
+                                        if only_finite else x.data)
+        # (min()'s warning or error comes before max()'s; both name calls inside R's own code)
+        lo, hi = (summary._extreme(sess, PLAIN, [(None, v)] + flag, which) for which in ("min", "max"))
+        out = RVector(lo.type, lo.data + hi.data)
+    if x is not NULL and x.attrs and "class" in x.attrs:
+        from .dates import restore
+        return restore(out, x)
+    return out
 
 
 # ---------------------------------------------------------------- cumulative

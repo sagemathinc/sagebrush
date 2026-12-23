@@ -19,11 +19,6 @@ from .eval import PLAIN, NotSupported, RError, argument_expr, method_call, plain
 from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, has_class
 
 USE_NA = ("no", "ifany", "always")
-# (prop.table's live bytes per group total while it sums, beyond the result's doubles: its list slot, an extended
-# accumulator (an object and its integer) and the transient ones each addition and the rounding make.  With a total
-# per cell of 20,000, the CLI's engine holds 738,576 bytes in all (its heap after full collections; test/rill.test.ts
-# pins it within the reservation) and CPython's tracemalloc 2,724,736; 192 covers both)
-GROUP_BYTES = 192
 
 
 # The other generics R's own function of each of base.TABLE_BUILTINS runs a program's method of on a table, by the

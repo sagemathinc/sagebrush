@@ -248,10 +248,6 @@ def as_vector(sess, call, args):
 
 # ---------------------------------------------------------------- cut
 
-# the most significant digits cut's labels are written with (R reduces dig.lab past this, with a warning), and the
-# most intervals a number of breaks may ask for (R's integer range less one: its breaks are one more)
-MAX_DIG = 50
-MAX_INTERVALS = 2 ** 31 - 2
 
 
 # (the classes with an S3 method of cut besides cut.default)
@@ -260,9 +256,7 @@ CUT_METHOD_CLASSES = {"Date", "POSIXt", "POSIXct", "POSIXlt"}
 
 def cut(sess, call, args):
     """cut(x, breaks, labels = NULL, include.lowest = FALSE, right = TRUE, dig.lab = 3, ordered_result = FALSE):
-    each number's interval among the breaks, as a factor of labels "(a,b]" (or "[a,b)" with right = FALSE).  A
-    single number of breaks divides the range into that many equal intervals, its outer limits moved out by 0.1%
-    of the range (?cut)."""
+    each number's interval among the breaks, as a factor of labels "(a,b]" (or "[a,b)" with right = FALSE)."""
     x = _arg(args, "x")
     cls = (getattr(x, "attrs", None) or {}).get("class")
     if cls is not None and set(cls.data) & CUT_METHOD_CLASSES:
