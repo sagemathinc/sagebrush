@@ -335,7 +335,7 @@ class Picture {
       dop: 1, fop: 1, top: null, arrows: { start: null, end: null }, defaultTip: "to", rounded: 0, cap: null, join: null, step: [PT_PER_CM, PT_PER_CM], doDraw: false, doFill: false,
       // (a node's: its separations in pt, shape, placement, text's font and colour; ndist: node distance, as lengths() reads it)
       isx: INNER_SEP, isy: INNER_SEP, osep: null, minw: 0, minh: 0, shape: "rectangle", anchor: null, placeShift: null, placeOf: null, oldOf: null,
-      pos: null, fsize: 1, family: null, text: null, align: null, name: null, ndist: [{ v: PT_PER_CM, units: true }], labels: [],
+      pos: null, fsize: 1, family: null, text: null, align: null, name: null, ndist: lengths("1cm and 1cm"), labels: [],
       inNode: false, tshape: false };
   }
   // the options of a scope or path, applied left to right to a copy of `st`
@@ -420,7 +420,7 @@ class Picture {
       if (!st.inNode) { st.m = mul(st.m, [1, 0, 0, 1, x * d, y * d]); return; }
       st.placeOf = { name: nodeName(val) }; st.oldOf = [st.oldOf[0] + x * st.m[0], st.oldOf[1] + y * st.m[0]]; return;
     }
-    if (st.inNode && (key === "rotate" || key === "xscale" || key === "yscale" || key === "rotate around")) fail("a turned or stretched node isn't drawn by the preview yet");
+    if (st.inNode && !st.point && (key === "rotate" || key === "xscale" || key === "yscale" || key === "rotate around")) fail("a turned or stretched node isn't drawn by the preview yet");
     if (st.inNode && key === "scale" && !(num() > 0)) fail("a node scaled to nothing");
     switch (key) {
       case "anchor": st.anchor = anchorName(val); return;
@@ -1026,7 +1026,7 @@ class Picture {
     while (i < hi) {
       const t = toks[i];
       if (t.t === "o") { spec.opts.push(t.v); i++; continue; }
-      if (isWord(toks, i, "at") && toks[i + 2]?.t === "c") { spec.at = toks[i + 2].v; i += 3; continue; }
+      if (isWord(toks, i, "at") && toks[i + 2]?.t === "c") { spec.at = toks[i + 2].v; spec.atAfter = spec.opts.length; i += 3; continue; }
       if (t.t === "c" && spec.name === null && /^\s*[A-Za-z][\w ]*\s*$/.test(t.v)) { spec.name = t.v.trim(); i++; continue; }
       if (t.t === "g" && kind === "node") { spec.text = t.v; i++; break; }
       break;
@@ -1043,17 +1043,19 @@ class Picture {
     // (its own scale and shifts, collected in m in their order, so scale=2,xshift=1cm is 2 cm on the page, whatever its
     //  scope's scale)
     const styles = this.styles, st = { ...st0, m: ID, arrows: { start: null, end: null }, doDraw: false, doFill: false, labels: [], placeShift: [0, 0],
-      placeOf: null, oldOf: [0, 0], pos: where.path?.mid ? st0.pos : null, name: null, inNode: true };
+      placeOf: null, oldOf: [0, 0], pos: where.path?.mid ? st0.pos : null, name: null, inNode: true, point: spec.coordinate };
     if (this.styles.has("every node")) this.options(this.styles.get("every node"), st);
     // (a label: its anchor facing its node, then every label, then its own options)
     if (spec.facing) { st.anchor = spec.facing; this.every("label", st); }
-    for (const o of spec.opts) this.options(o, st);
+    // (an at after right=of A is where it goes, the distance kept)
+    [...spec.opts, null].forEach((o, k) => { if (k === spec.atAfter) st.placeOf = null; if (o !== null) this.options(o, st); });
+    if (spec.facing === "center") st.anchor = "center";   // (whatever its options say)
     const shift = st.m; st.m = st0.m;
     // (the node's own scale; its picture's transform moves it, but scales it, its shifts and its distances, only with transform
     //  shape, a uniform one)
     let sc = shift[0], ts = 1;
     const [a, b, c, d] = st.m;
-    if (st.tshape && !(a === 1 && b === 0 && c === 0 && d === 1)) {
+    if (st.tshape && !spec.coordinate && !(a === 1 && b === 0 && c === 0 && d === 1)) {
       if (Math.abs(b) < 1e-9 && Math.abs(c) < 1e-9 && Math.abs(a - d) < 1e-9 && a > 0) sc *= ts = a;
       else fail("a node turned or stretched with its picture (transform shape) isn't drawn by the preview yet");
     }
@@ -1083,7 +1085,8 @@ class Picture {
     else if (nd.shape === "ellipse") { nd.rx = Math.max((tw / 2 + isx) * Math.SQRT2, minw / 2); nd.ry = Math.max(((th + td) / 2 + isy) * Math.SQRT2, minh / 2); }
     // where it goes: a point and the anchor put there; or right=of A (positioning) or right of=A (the old form)
     let p;
-    const po = st.placeOf;
+    // (between two points of its path it goes there, whatever node right=of names)
+    const pn = where.path, po = pn && spec.at === null && (st.pos !== null || pn.mid) ? null : st.placeOf;
     if (po) {
       const other = this.nodes.get(po.name);
       if (!other) fail("a node not defined before it is used: (" + po.name + ")");
@@ -1091,7 +1094,6 @@ class Picture {
     } else if (where.canvas) p = where.canvas;
     else if (where.at !== undefined) p = apply(st.m, this.pointOf(where.at, st));
     else {
-      const pn = where.path;
       let u;
       if (pn.spec.at !== null) u = this.pointOf(pn.spec.at, st);
       else if (st.pos !== null || pn.mid) u = this.posPoint(pn.sg, pn.seg, st.pos ?? 0.5);
@@ -1099,7 +1101,8 @@ class Picture {
       else fail("a node on a path before its first point");
       p = apply(st.m, u);
     }
-    p = [0, 1].map((k) => p[k] + ts * (shift[4 + k] + st.placeShift[k] + st.oldOf[k] * st.ndist[0].v));
+    const [sx, sy] = [0, 1].map((k) => ts * (shift[4 + k] + st.placeShift[k] + st.oldOf[k] * st.ndist[0].v));
+    p = st.tshape && spec.coordinate ? [p[0] + a * sx + c * sy, p[1] + b * sx + d * sy] : [p[0] + sx, p[1] + sy];
     const av = anchorVec(nd, st.anchor || "center");
     nd.c = checkPt([p[0] - av[0], p[1] - av[1]]);
     // (its extent too, not only its centre: a minimum width or a scale can make a node of any size)
@@ -1116,13 +1119,16 @@ class Picture {
       if (src.startsWith("[")) { const k = src.indexOf("]"); if (k < 0) fail("a label the preview can't read: " + lab); lo.push(src.slice(1, k)); src = src.slice(k + 1); }
       const lm = /^\s*(above left|above right|below left|below right|above|below|left|right|center|north(?: east| west)?|south(?: east| west)?|east|west|-?\d+(?:\.\d+)?)\s*:(.*)$/s.exec(src);
       if (!lm && /^\s*(base|mid)( east| west)?\s*:/.test(src)) fail("a label the preview can't place: " + lab);
-      const d0 = lm ? lm[1] : "above", dir = Object.keys(AWAY).find((k) => AWAY[k] === d0) ?? d0, text = lm ? lm[2] : src;
+      // (an angle may be a sum or another expression)
+      const ex = lm ? null : /^([^:{}$]*\d[^:{}$]*):(.*)$/s.exec(src); let angle = null;
+      if (ex) try { angle = evalMath(ex[1]).v.toFixed(4); } catch { /* the label's text */ }
+      const d0 = lm ? lm[1] : angle ?? "above", dir = Object.keys(AWAY).find((k) => AWAY[k] === d0) ?? d0, text = lm ? lm[2] : angle !== null ? ex[2] : src;
       // (an angle's fraction is dropped)
       const deg = Math.trunc(+dir), at = Object.hasOwn(AWAY, dir) ? AWAY[dir] : Number.isNaN(deg) ? dir : String(deg);
       // (at an angle: a side of the label within 2 whole degrees of an axis, 3 at a coordinate, else a
-      //  corner)
+      //  corner; a coordinate's more than a turn below 0 or two above it, to its right)
       const t = (deg * Math.PI) / 180, c = Math.cos(t), sn = Math.sin(t), e = coord ? 0.06 : 0.04;
-      const facing = OPPOSITE[dir] ?? (dir === "center" ? dir : ((sn > e ? "south " : sn < -e ? "north " : "") + (c > e ? "west" : c < -e ? "east" : "")).trim());
+      const facing = OPPOSITE[dir] ?? (dir === "center" ? dir : coord && (deg < -360 || deg > 720) ? "west" : ((sn > e ? "south " : sn < -e ? "north " : "") + (c > e ? "west" : c < -e ? "east" : "")).trim());
       this.node({ opts: lo, facing, name: null, at: null, text: unbrace(text) }, { ...st0, labels: [] }, { canvas: this.anchorPt(nd, at) });
     }
     return nd;
@@ -1160,7 +1166,7 @@ class Picture {
     // (the last distance counts, from the last node named)
     const m = /^(?:(.*?)\s+)?of\s+(.+)$/s.exec(val);
     if (m) st.placeOf = { name: nodeName(m[2]), dir };
-    if (m || this.positioning) { const d = m ? m[1] : val; st.placeShift = away(d ? lengths(d) : st.ndist, dir, st, d); return; }
+    if (m || this.positioning) { const d = m ? m[1] : val; st.placeShift = away(d ? lengths(d) : st.ndist, dir, st); return; }
     // (without the positioning library above=1cm is only a shift, a scope's or a path's too, and a number is pt)
     const d = evalMath(val).v, [ux, uy] = PLACES[dir];
     st.m = mul(st.m, [1, 0, 0, 1, ux * d, uy * d]);
@@ -1186,11 +1192,14 @@ class Picture {
       if (!tip) continue;
       const E = start ? tail[0][1] : tail.at(-1).at(-1), at = tail[1] && tangent(tail, start), up = at ? 0 : start && tail.length === 2 && st.arrows.end ? -1 : 1;
       tips.push({ name, start, E, up });
-      // (the line stops at a turned tip's point, inside it: a straight one long enough, or the picture isn't drawn)
-      if (rev) {
-        const { back } = tipSize(tip, st.lw), b = isLine(tip) ? back : back / 2, seg = start ? tail[1] : tail.at(-1), S = start ? seg?.[1] : tail.at(-2)?.at(-1);
-        if (!at || seg[0] !== "L" || Math.hypot(E[0] - S[0], E[1] - S[1]) < 2 * back) fail("a reversed arrow tip (>- or -<) on a curved or very short end isn't drawn by the preview yet");
-        ends[start ? Math.max(0, last) : page.length - 1] = [start ? "M" : "L", [E[0] - at[0] * b, E[1] - at[1] * b]];
+      // (the line stops at a turned tip's point, inside it: a straight one long enough, or the picture isn't drawn; at a
+      //  see-through one, inside it too where it is straight)
+      const see = tip !== "bar" && Math.min(st.fop ?? 1, st.dop ?? 1) < 1;
+      if (rev || see) {
+        const { back } = tipSize(tip, st.lw), s = SHAFT[tip + (meta ? "" : "0")], b = s[rev ? 2 : 0] + s[rev ? 3 : 1] * st.lw, seg = start ? tail[1] : tail.at(-1), S = start ? seg?.[1] : tail.at(-2)?.at(-1);
+        const short = !at || seg[0] !== "L" || Math.hypot(E[0] - S[0], E[1] - S[1]) < 2 * Math.max(back, b);
+        if (rev && short) fail("a reversed arrow tip (>- or -<) on a curved or very short end isn't drawn by the preview yet");
+        if (!short) ends[start ? Math.max(0, last) : page.length - 1] = [start ? "M" : "L", [E[0] - at[0] * b, E[1] - at[1] * b]];
       }
       if (!meta) continue;
       const [ux, uy] = at || [0, up], len = tipGap(tip, meta, st.lw), h = tipSize(tip, st.lw).hw + st.lw / 2;
@@ -1341,11 +1350,11 @@ const OPPOSITE = { above: "south", below: "north", left: "east", right: "west", 
 const AWAY = { above: "north", below: "south", left: "west", right: "east", "above left": "north west", "above right": "north east", "below left": "south west", "below right": "south east" };
 // distances: "1cm", or "1cm and 2cm", the vertical one first
 const lengths = (text) => text.split(/\s+and\s+/).map(evalMath);
-// how far that is towards dir, [x, y] (positioning): a number in the x and y vectors' lengths, and one distance alone, not a
-// node distance, measured along a diagonal
-function away(d, dir, st, own) {
-  const [x, y] = PLACES[dir], [v, h = v] = d, k = own && x && y && !d[1] ? Math.SQRT1_2 : 1;
-  return [x * k * h.v * (h.units ? 1 : st.x[0]), y * k * v.v * (v.units ? 1 : st.y[1])];
+// how far that is towards dir, [x, y] (positioning): the two distances, a number along the x or the y vector, added up, and
+// the sum's part on each side of dir; one distance alone measured along a diagonal
+function away(d, dir, st) {
+  const [x, y] = PLACES[dir], [v, h = v] = d, k = x && y && !d[1] ? Math.SQRT1_2 : 1, X = h.units ? [h.v, 0] : st.x.map((c) => c * h.v), Y = v.units ? [0, v.v] : st.y.map((c) => c * v.v);
+  return [x * k * (X[0] + Y[0]), y * k * (X[1] + Y[1])];
 }
 const POSITIONS = { midway: 0.5, "near start": 0.25, "near end": 0.75, "very near start": 0.125, "very near end": 0.875, "at start": 0, "at end": 1 };
 const COMPASS = { center: [0, 0], north: [0, 1], south: [0, -1], east: [1, 0], west: [-1, 0], "north east": [1, 1], "north west": [-1, 1], "south east": [1, -1], "south west": [-1, -1] };
@@ -1431,6 +1440,9 @@ function tipSize(tip, lw) {
 // a tip's length in its box, and how far behind a doubled one's head the second is, in pt: measured (pdflatex, TikZ
 // 3.1.11a, at 0.2 to 3 pt), exactly linear in the line width; arrows.meta's tips, then the legacy ones
 const tipGap = (tip, meta, lw) => { const [a, b] = tip === "bar" ? [0, 1] : (meta ? { to: [1.6, 2.2], tri: [2.338, 3.118] }[tip] ?? [3, 4.5] : { to: [1.05, 1.925], stealth: [2.24, 2.4], latex: [2.8, 3] }[tip]); return a + b * lw; };
+// where the line ends before a tip's point, and before a turned one's: measured the same way, arrows.meta's, then the legacy
+const SHAFT = { stealth: [2.03, 2.625, 3, 2.825], latex: [3, 4, 3, 1.9375], tri: [2.345, 2.8625, 2.345, 1.8625], to: [0, 1, 1.6, 1.2],
+  stealth0: [1.4, 1.5, 0.84, 0.9], latex0: [2.52, 2.7, 0.28, 0.3], to0: [0.21, 0.625, 0.84, 1.3] };
 // (the tips that are only lines)
 const isLine = (tip) => tip === "to" || tip === "bar";
 // the way a path of two segments or more ends (or starts), a unit vector out of its last (or first) one; null if that
