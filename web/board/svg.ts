@@ -28,7 +28,7 @@ import { inkPath } from "./ink";
 import { iconEmoji } from "./stickers";
 import type { Item } from "./board";
 import { previewLabel, type Preview } from "./preview";
-import { PixelBudget, imageSize, pictureKey, pictureSize, pictureUrl, svgAspect, svgDataUrl, svgText } from "../image-size";
+import { PixelBudget, hasPixels, imageSize, pictureKey, pictureSize, pictureUrl, svgAspect, svgDataUrl, svgText } from "../image-size";
 
 // ---- text: its widths ------------------------------------------------------
 
@@ -481,10 +481,10 @@ const tspan = (r: Run) => (r.b || r.i || r.m ? `<tspan${r.b ? ' font-weight="bol
 // (the board's pictures drawn so far, within the pixel budget the board itself keeps: boardSvg sets it)
 let pixels = new PixelBudget();
 // whether a picture's source may be drawn: a raster data: URL whose header gives a size, or an SVG one in its one
-// form whose root does, within the budget
+// form whose root does, within the budget, and with something after that header to draw
 function picOk(src: string): boolean {
   const u = pictureUrl(src);
-  return !!u && pixels.take(pictureSize(u.type, u.base64), pictureKey(src)) === null;
+  return !!u && hasPixels(u.type, u.base64) && pixels.take(pictureSize(u.type, u.base64), pictureKey(src)) === null;
 }
 // runs from x on the baseline: runs of one style next to each other, one tspan; a formula, its own SVG, at the place
 // the text before it ends, as the file's font measures it

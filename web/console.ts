@@ -116,6 +116,15 @@ export function openConsole(el: HTMLElement, host: Host) {
     term.write("\r\n");
   }
 
+  // (which language runs here, when it isn't the notebook's own: said at the start, and again before a line is run in
+  // another one, the notebook's language having changed)
+  let note = "";
+  function noted() {
+    const now = host.note?.() ?? "";
+    if (now !== note && (now || note)) term.write((now || "The console runs the notebook's own language again.") + "\r\n");
+    note = now;
+  }
+
   async function submit(text: string, pasted = false) {
     if (pasted) {
       line = text;
@@ -137,6 +146,7 @@ export function openConsole(el: HTMLElement, host: Host) {
       buf = [];
       return newPrompt(ps1());
     }
+    noted();
     busy = true;
     const more = await host.more(src);
     if (more) {
@@ -313,7 +323,7 @@ export function openConsole(el: HTMLElement, host: Host) {
   });
 
   term.write(`sagebrush ${host.version()} — Python 3.14${host.sage() ? " (Sage mode)" : ""}. A fresh, ephemeral session: the notebook's variables are not here.\r\n`);
-  if (host.note?.()) term.write(host.note() + "\r\n");
+  noted();
   term.write("Tab completes, ↑/↓ recall history, Ctrl+C stops running code.\r\n");
   newPrompt(ps1());
   term.focus();

@@ -956,6 +956,32 @@ try {
     await ev(`(() => { document.querySelector("dialog.gs-tpl")?.remove(); const nb = sagebrush.notebook; if (window.__gsCopy !== undefined) nb.onDetachedConflict(window.__gsCopy); nb.detach(); nb.discardUnsaved(); return 1; })()`);
   }
 
+  // A's outline kept as a copy only, A being shown again by then: not "Saved" either; and it still says so once an
+  // outline of B's has been saved in between; made at last: Saved
+  {
+    const docOfName = (n) => ({ ...notebook({}), name: `Homework ${n}` }), tpl = () => ev(`document.querySelector("dialog.gs-tpl").innerText`);
+    const ready = () => until(`document.querySelectorAll("dialog.gs-tpl tr").length === 4 && !/Measuring|Saving…/.test(document.querySelector("dialog.gs-tpl").innerText)`, 20000);
+    const attach = (k, n, mode) => ev(`(async () => { const s = window.__gsMk(${JSON.stringify(k)}, ${JSON.stringify(docOfName(n))}); await sagebrush.notebook.attach(s); s.mode = "${mode}"; return 1; })()`);
+    await attach("rA", "A", "hold");
+    await openT(); await ready();
+    await click("Save outline");
+    await ev(`(async () => { const nb = sagebrush.notebook, a = window.__gsStores.rA; window.__gsCopy = nb.onDetachedConflict(async () => {}); await nb.attach(window.__gsMk("rB", ${JSON.stringify(docOfName("B"))})); const back = nb.attach(window.__gsMk("rA", ${JSON.stringify(docOfName("A"))})); await new Promise((r) => setTimeout(r, 100)); a.held.splice(0).forEach((h) => h.no(Object.assign(new Error("changed by something else"), { replaced: true }))); await back; return 1; })()`);
+    await until(`!/Saving…/.test(document.querySelector("dialog.gs-tpl").innerText)`, 10000);
+    let t = await tpl();
+    ok(/Not saved: Homework A/.test(t) && !/Saved in this notebook/.test(t), `A's outline kept as a copy only, A shown again: Not saved: ${t.replace(/\s+/g, " ").slice(-240)}`);
+    await attach("rB", "B", "ok");
+    await openT(); await ready(); await click("Save outline");
+    await until(`/Saved in this notebook/.test(document.querySelector("dialog.gs-tpl").innerText)`, 10000);
+    ok(true, "B's outline saved in between: Saved");
+    await attach("rA", "A", "ok");
+    await openT(); await ready();
+    t = await tpl();
+    ok(/Not saved: Homework A/.test(t), `A's template opened again after that: still Not saved: ${t.replace(/\s+/g, " ").slice(-240)}`);
+    await click("Save outline");
+    ok(await until(`/Saved in this notebook/.test(document.querySelector("dialog.gs-tpl").innerText) && !/Not saved/.test(document.querySelector("dialog.gs-tpl").innerText)`, 10000), "A's outline saved at last: Saved");
+    await ev(`(() => { document.querySelector("dialog.gs-tpl")?.remove(); const nb = sagebrush.notebook; nb.onDetachedConflict(window.__gsCopy); nb.detach(); nb.discardUnsaved(); return 1; })()`);
+  }
+
   // (#5971) an outline this page can't read (an unknown version): Remove outline isn't offered while the exercises are
   // first measured, before the dialog says it can't be read; clicked then, it deletes nothing
   {
