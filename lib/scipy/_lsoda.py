@@ -1299,8 +1299,9 @@ def odeint_drive(func, y0, tt, args, Dfun, col_deriv, full_output, rt, at, itol,
     floats, ints = _FLOAT_FIELDS, _INT_FIELDS
     info = None
     if full_output:
-        info = {key: np.full(m - 1, np.nan) for key in floats}
-        info.update({key: np.zeros(m - 1, dtype=np.int32) for key in ints})
+        intervals = max(0, m - 1)
+        info = {key: np.full(intervals, np.nan) for key in floats}
+        info.update({key: np.zeros(intervals, dtype=np.int32) for key in ints})
     if native:
         # The loop below, _lsoda and _stoda natively: every result, call and
         # slot as this port's (src/runtime/odeint.ts mirrors it).
