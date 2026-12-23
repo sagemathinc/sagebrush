@@ -2,6 +2,17 @@
 import numpy as np
 
 nan, inf = np.nan, np.inf
+# The default float argsort can permute equal keys. Stable argsort and
+# lexsort must preserve their original order, including on a strided axis.
+for dtype in (np.float32, np.float64):
+    keys = np.array([[0, 2, 2, 3, 4, 1], [2, 2, 1, 1, 1, 0]], dtype=dtype).T
+    print(np.argsort(keys, axis=0), np.argsort(keys, axis=0, stable=True), np.lexsort((keys,), axis=0))
+ties = [0., 2., 2., 3., 4., 1.]
+for kind in ("STABLE", "MergeSort", "s", b"stable", b"M", "q"):
+    order = np.argsort(ties, kind=kind)
+    print(kind, order.dtype, order.tolist(), np.array(ties).argsort(kind=kind).tolist())
+print(np.argsort([1., nan, 0., 0.]), np.argsort([inf, inf, 0., 0.]))
+print(np.argsort(np.arange(256.) % 5).tolist())
 print(np.lexsort(([2, 0, 1, 1, -1, 1], [0, nan, 0, -0.0, nan, 0])))
 print(np.lexsort(([0.0, -0.0, 0.0, -0.0],)))
 print(np.lexsort(([3, 1, 2, 0], [inf, -inf, nan, inf])))

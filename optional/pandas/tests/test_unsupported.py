@@ -111,7 +111,7 @@ case("value.complex-frame-apply", lambda: df.apply(lambda c: c.sum() * 1j))
 for name in ["NA", "merge", "crosstab", "Timedelta", "MultiIndex", "read_parquet"]:
     case("name.pd." + name, lambda name=name: getattr(pd, name))
 for name in ["pivot", "merge", "query", "pivot_table", "nlargest", "plot", "nsmallest", "value_counts", "to_csv", "where"]:
-    case("name.DataFrame." + name, lambda name=name: getattr(df, name))
+    case("name.DataFrame." + name, lambda name=name: getattr(df, name)() if name in ("merge", "to_csv") else getattr(df, name))
 for name in ["str", "rolling", "cummax", "mode", "map", "nlargest", "plot", "nunique", "quantile"]:
     case("name.Series." + name, lambda name=name: getattr(s, name))
 case("name.Index.sort_values", lambda: getattr(pd.Index([1]), "sort_values"))
@@ -840,3 +840,21 @@ for _aname, _alabels in [("month", ["2024-01", "2024-02"]), ("slash", ["2024/01/
     case("align.dates-format-%s.column" % _aname, _adf)
 case("c3.frame-str-na-value", lambda: pd.DataFrame({"s": ["a", None], "n": [1, 2]}).to_numpy(na_value=None))
 case("c3.frame-str-missing-na-value", lambda: pd.DataFrame({"s": ["a", None]}).to_numpy(na_value="?"))
+
+# Audits B2011/B1921: lookup is a callable method, and invocation keeps the clean subset refusal.
+case("merge.column-refusal", lambda: pd.DataFrame({"merge": [7]}).merge(pd.DataFrame({"merge": [7]}), on="merge", indicator=True))
+case("to_csv.empty-column-refusal", lambda: pd.DataFrame({"to_csv": []}).to_csv(index=False))
+case("to_csv.duplicate-column-refusal", lambda: pd.DataFrame([[1, 2]], columns=["to_csv", "to_csv"]).to_csv(index=False))
+case("to_csv.assigned-column-refusal", lambda: pd.DataFrame({"x": [1]}).assign(to_csv=7).to_csv(index=False))
+
+
+def method_refusal_class(name):
+    try:
+        getattr(pd.DataFrame({name: [1]}), name)()
+    except Exception as e:
+        return [isinstance(e, NotImplementedError), isinstance(e, AttributeError), type(e) is NotImplementedError]
+
+
+# Call-time refusals are not missing attributes: an AttributeError fallback must not swallow them.
+case("merge.refusal-class", lambda: method_refusal_class("merge"))
+case("to_csv.refusal-class", lambda: method_refusal_class("to_csv"))
