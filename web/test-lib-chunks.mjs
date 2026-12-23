@@ -167,7 +167,7 @@ const rl = libChunks({ "core.py": "", "shared.py": "", "sage_all.py": "", "_sage
   "_rill/stats/lm.py": "", "_rill/base/strings.py": "", "_rill/ggplot2/geom.py": "", "_rill/dplyr/verbs.py": "", "_rill/tibble.py": "",
   "_rill/data/mtcars.py": "", "_rill/graphics.py": "", "_rill/gl.py": "", "_rill/vecops.py": "",
   "_rill/rare.py": "", "_rill/listops.py": "", "_rill/framecol.py": "", "_rill/listassign.py": "", "_rill/callfns.py": "", "_rill/sysframes.py": "", "_rill/seqs.py": "", "_rill/group.py": "",
-  "_rill/noquote.py": "", "_rill/onneed.py": "", "_rill/setops.py": "",
+  "_rill/combn.py": "", "_rill/everyday.py": "", "_rill/noquote.py": "", "_rill/onneed.py": "", "_rill/runs.py": "", "_rill/setops.py": "", "_rill/tri.py": "",
   "_rill/attrs.py": "", "_rill/marks.py": "", "_rill/methcall.py": "", "_rill/printing.py": "", "_rill/replace.py": "", "_rill/s3.py": "" }, {
   py: rec({ "py|core": mod("core.py"), "py|shared": mod("shared.py") }),
   sage: rec({ "py|core": mod("core.py"), "py|sage_all": mod("sage_all.py"), "py|_sage_shared": mod("_sage_shared.py") }),
@@ -185,7 +185,7 @@ ok(fr["_rill/seqs.py"] === "rill-seqs" && fr["_rill/rare.py"] === "rill-seqs", "
 ok(fr["_rill/group.py"] === "rill-group", "_rill/group.py: rill-group");
 ok(["attrs", "marks", "methcall", "printing", "replace", "s3"].every((m) => fr[`_rill/${m}.py`] === "rill-s3"), "attributes and S3 classes: rill-s3");
 ok(["listops", "framecol", "listassign"].every((f) => fr[`_rill/${f}.py`] === "rill-lists"), "_rill/listops.py, _rill/framecol.py and _rill/listassign.py: rill-lists");
-ok(["noquote", "onneed", "setops"].every((f) => fr[`_rill/${f}.py`] === "rill-everyday"), "union, noquote and the other everyday functions: rill-everyday");
+ok(["combn", "everyday", "noquote", "onneed", "runs", "setops", "tri"].every((f) => fr[`_rill/${f}.py`] === "rill-everyday"), "union, noquote and the other everyday functions: rill-everyday");
 ok(fr["_rill/callfns.py"] === "rill-calls" && fr["_rill/sysframes.py"] === "rill-calls", "_rill/callfns.py and _rill/sysframes.py: rill-calls");
 ok(["_rill/stats/lm.py", "_rill/base/strings.py"].every((f) => fr[f] === "rill-more"), "any other _rill/** file: rill-more");
 ok(!Object.values(fr).includes("mod-rill"), "no file is mod-rill");

@@ -690,3 +690,387 @@ tryCatch({ show(col(x = matrix(1:4, 2, dimnames = list(c('a', 'b'), c('u', 'v'))
 #-- mixed-152
 show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\n") }
 tryCatch({ show(lower.tri(table(c('a', 'b', 'b'), c('u', 'v', 'v')), 'false')) }, error = function(e) cat(conditionMessage(e), "\n"))
+#-- review-1
+('review', 'tryCatch({ matrix(1:4, 2)[cbind(NA, 0)] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-2
+('review', 'tryCatch({ matrix(1:4, 2)[cbind(0, NA)] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-3
+('review', 'tryCatch({ matrix(1:4, 2)[cbind(0, 3)] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-4
+('review', 'tryCatch({ matrix(1:4, 2)[cbind(3, 0)] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-5
+('review', 'tryCatch({ matrix(1:4, 2)[cbind(NA, 3)] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-6
+('review', 'tryCatch({ matrix(1:4, 2)[cbind(3, NA)] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-7
+('review', 'tryCatch({ matrix(1:4, 2)[cbind(NA, 0:3)] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-8
+('review', 'tryCatch({ matrix(1:4, 2)[cbind(c(1, NA, 0, 2), c(1, 0, 3, 2))] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-9
+('review', 'tryCatch({ matrix(1:4, 2)[cbind(-1, 0)] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-10
+('review', 'tryCatch({ matrix(1:4, 2)[cbind(0, -1)] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-11
+('review', 'tryCatch({ matrix(1:4, 2)[cbind(NA, -1)] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-12
+('review', 'tryCatch({ matrix(1:4, 2)[cbind(-1, NA)] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-13
+('review', 'tryCatch({ matrix(1:4, 2)[cbind(3, -1)] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-14
+('review', 'tryCatch({ matrix(1:4, 2)[cbind(-1, 3)] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-15
+('review', 'tryCatch({ matrix(1:4, 2)[cbind(c(3, 1), c(1, -1))] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-16
+('review', 'tryCatch({ matrix(1:4, 2)[cbind(c(1, 3), c(-1, 1))] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-17
+('review', 'tryCatch({ matrix(1:4, 2)[cbind(c(0, 3), c(3, 1))] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-18
+('review', 'tryCatch({ matrix(1:4, 2)[cbind(NaN, 0)] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-19
+('review', 'tryCatch({ matrix(1:4, 2)[cbind(0.5, 3)] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-20
+('review', 'tryCatch({ matrix(1:4, 2)[cbind(-0.5, 3)] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-21
+('review', 'tryCatch({ array(1:8, c(2, 2, 2))[cbind(NA, 0, 3)] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-22
+('review', 'tryCatch({ array(1:8, c(2, 2, 2))[cbind(3, NA, 1)] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-23
+('review', 'tryCatch({ array(1:8, c(2, 2, 2))[cbind(0, 3, NA)] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-24
+('review', 'tryCatch({ array(1:8, c(2, 2, 2))[cbind(1, NA, 3)] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-25
+('review', 'tryCatch({ array(1:8, c(2, 2, 2))[cbind(1, 0, 9)] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-26
+('review', 'tryCatch({ matrix(1:4, 2)[cbind(NA_integer_, 0L)] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-27
+('review', 'tryCatch({ matrix(1:4, 2)[matrix(c(TRUE, FALSE), 1)] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-28
+('review', 'tryCatch({ matrix(1:4, 2)[matrix(numeric(0), 0, 2)] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-29
+('review', 'tryCatch({ matrix(1:4, 2)[drop = FALSE] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-30
+('review', 'tryCatch({ matrix(1:4, 2)[drop = TRUE] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-31
+('review', 'm <- matrix(1:4, 2, dimnames = list(c(\'a\', \'b\'), c(\'u\', \'v\')))\ntryCatch({ m[drop = FALSE] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-32
+('review', 'tryCatch({ c(a = 1, b = 2)[drop = FALSE] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-33
+('review', 'tryCatch({ c(1, 2)[drop = TRUE] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-34
+('review', 'tryCatch({ (1:3)[drop = NA] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-35
+('review', 'tryCatch({ (1:3)[drop = stop(\'d\')] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-36
+('review', 's <- function(n, v) { cat(n, ""); v }\ntryCatch({ (1:3)[drop = s(\'d\', 2)] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-37
+('review', 'tryCatch({ (1:3)[drop = \'a\'] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-38
+('review', 'tryCatch({ (1:3)[drop = NULL] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-39
+('review', 'tryCatch({ list(1, 2)[drop = TRUE] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-40
+('review', 'tryCatch({ factor(c(\'a\', \'b\'))[drop = TRUE] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-41
+('review', 'tryCatch({ factor(c(\'a\', \'b\'), levels = c(\'a\', \'b\', \'c\'))[drop = TRUE] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-42
+('review', 'tryCatch({ factor(c(\'a\', \'b\'))[1, drop = TRUE] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-43
+('review', 'tryCatch({ factor(c(\'a\', \'b\'))[drop = FALSE] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-44
+('review', 'tryCatch({ as.Date(1)[drop = TRUE] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-45
+('review', 'tryCatch({ noquote(\'a\')[drop = TRUE] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-46
+('review', 'tryCatch({ array(1:3, 3)[drop = TRUE] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-47
+('review', 'tryCatch({ array(1:8, c(2, 2, 2))[drop = TRUE] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-48
+('review', 'tryCatch({ NULL[drop = TRUE] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-49
+('review', 'tryCatch({ (1:3)[drop = TRUE, 2] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-50
+('review', 'tryCatch({ (1:3)[2, drop = TRUE] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-51
+('review', 'tryCatch({ (1:3)[2, drop = FALSE] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-52
+('review', 'tryCatch({ matrix(1:4, 2)[1, , drop = FALSE] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-53
+('review', 'tryCatch({ matrix(1:4, 2)[exact = TRUE] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-54
+('review', 'tryCatch({ (1:3)[i = 2] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-55
+('review', 'tryCatch({ (1:3)[drp = 2] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-56
+('review', 'tryCatch({ levels(row(data.frame(a = 1:2, row.names = 3:4), TRUE)) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-57
+('review', 'tryCatch({ levels(row(data.frame(a = 1:2, row.names = 1:2), TRUE)) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-58
+('review', 'tryCatch({ levels(row(data.frame(a = 1:2, row.names = c(2L, 1L)), TRUE)) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-59
+('review', 'tryCatch({ levels(row(data.frame(a = 1:2, row.names = c(\'x\', \'y\')), TRUE)) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-60
+('review', 'tryCatch({ { d <- data.frame(a = 1:3)[2:3, , drop = FALSE]; row(d, TRUE) } }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-61
+('review', 'tryCatch({ { d <- data.frame(a = 1:3)[c(3, 1), , drop = FALSE]; row(d, TRUE) } }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-62
+('review', 'tryCatch({ { d <- data.frame(a = 1:3, b = 1:3); col(d, TRUE) } }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-63
+('review', 'tryCatch({ { row(data.frame(a = 1:2, row.names = c(1e5L, 7L)), TRUE) } }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-64
+('review', 'tryCatch({ { d <- data.frame(a = 1:12, b = 1:12)[9:12, ]; row(d, TRUE) } }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-65
+('review', 'tryCatch({ combn(3, 1, function(x) if (x < 3) x else NULL, FALSE) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-66
+('review', 'tryCatch({ combn(3, 1, function(x) NULL, FALSE) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-67
+('review', 'tryCatch({ combn(3, 1, function(x) if (x == 2) x else NULL, FALSE) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-68
+('review', 'tryCatch({ combn(3, 1, function(x) if (x > 1) x else NULL, FALSE) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-69
+('review', 'tryCatch({ combn(3, 1, function(x) if (x == 3) x else NULL, FALSE) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-70
+('review', 'tryCatch({ combn(4, 1, function(x) if (x %in% c(1, 3)) x else NULL, FALSE) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-71
+('review', 'tryCatch({ combn(4, 1, function(x) if (x == 1) x else NULL, FALSE) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-72
+('review', 'tryCatch({ combn(1, 1, function(x) NULL, FALSE) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-73
+('review', 'tryCatch({ combn(3, 0, function(x) NULL, FALSE) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-74
+('review', 'tryCatch({ combn(3, 1, function(x) { cat(x); if (x == 1) 1 else numeric() }) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-75
+('review', 'tryCatch({ combn(3, 1, function(x) { cat(x); if (x == 1) 1 else 1:2 }) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-76
+('review', 'tryCatch({ combn(3, 1, function(x) { cat(x); if (x == 2) stop(\'q\') else numeric() }) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-77
+('review', 'tryCatch({ combn(3, 1, function(x) { cat(x); numeric() }) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-78
+('review', 'tryCatch({ combn(3, 1, function(x) { cat(x); NULL }) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-79
+('review', 'tryCatch({ combn(3, 1, function(x) { cat(x); if (x == 1) 1 else NULL }) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-80
+('review', 'tryCatch({ combn(3, 1, function(x) { cat(x); if (x == 1) 1 else \'a\' }) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-81
+('review', 'tryCatch({ combn(3, 1, function(x) { cat(x); if (x == 1) 1:2 else 1 }) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-82
+('review', 'tryCatch({ combn(3, 1, function(x) { cat(x); if (x == 1) 1:2 else 1:4 }) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-83
+('review', 'tryCatch({ combn(3, 1, function(x) { cat(x); if (x == 1) 1:2 else 1:3 }) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-84
+('review', 'tryCatch({ combn(3, 1, function(x) { cat(x); if (x == 1) 1:4 else 1:2 }) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-85
+('review', 'tryCatch({ combn(3, 1, function(x) { cat(x); if (x == 1) 1:4 else 1:3 }) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-86
+('review', 'tryCatch({ combn(3, 1, function(x) { cat(x); if (x == 1) 1:4 else numeric() }) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-87
+('review', 'tryCatch({ combn(3, 1, function(x) { cat(x); if (x == 1) matrix(1:4, 2) else 1:3 }) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-88
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(rle(setNames(integer(), character()))$values) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-89
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(rle(setNames(integer(), character()))$lengths) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-90
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(rle(c(a = 1)[0])$values) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-91
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(rle(c(a = \'x\')[0])$values) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-92
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(rle(c(a = 1, b = 1))$values) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-93
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(inverse.rle(rle(c(a = 1)[0]))) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-94
+('review', 'tryCatch({ rle(c(a = 1)[0]) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-95
+('review', 'tryCatch({ { x <- rle(1:2); class(x) <- c(\'custom\', \'rle\'); print(x) } }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-96
+('review', 'tryCatch({ { x <- rle(1:2); class(x) <- c(\'custom\', \'rle\'); x } }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-97
+('review', 'tryCatch({ { x <- rle(1:2); class(x) <- c(\'rle\', \'custom\'); x } }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-98
+('review', 'tryCatch({ { x <- rle(1:2); class(x) <- c(\'custom\', \'rle\'); print(x, digits = 3) } }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-99
+('review', 'tryCatch({ { x <- rle(1:2); class(x) <- c(\'custom\', \'rle\'); inverse.rle(x) } }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-100
+('review', 'tryCatch({ { x <- rle(1:2); class(x) <- c(\'custom\', \'rle\'); with(x, lengths) } }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-101
+('review', 'tryCatch({ { x <- rle(1:2); attr(x, \'foo\') <- \'k\'; x } }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-102
+('review', 'tryCatch({ { x <- rle(1:2); class(x) <- c(\'custom\', \'rle\'); list(x) } }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-103
+('review', 'tryCatch({ { x <- rle(1:2); list(x) } }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-104
+('review', 'tryCatch({ { print.custom <- function(x, ...) NextMethod(); x <- rle(1:2); class(x) <- c(\'custom\', \'rle\'); print(x) } }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-105
+('review', 'tryCatch({ { x <- list(lengths = 1:2, values = 3:4); class(x) <- \'rle\'; x } }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-106
+('review', 'tryCatch({ { x <- list(a = 1); class(x) <- \'rle\'; x } }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-107
+('review', 'tryCatch({ { x <- list(a = 1); class(x) <- c(\'custom\', \'rle\'); x } }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-108
+('review', 'm <- matrix(1:4, 2, dimnames = list(c(\'a\', \'b\'), c(\'u\', \'v\')))\ntryCatch({ combn(m = -1) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-109
+('review', 'm <- matrix(1:4, 2, dimnames = list(c(\'a\', \'b\'), c(\'u\', \'v\')))\ntryCatch({ combn(m = 5, x = 2) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-110
+('review', 'tryCatch({ modifyList(x = 1) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-111
+('review', 'tryCatch({ row(stop(\'x\'), NA) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-112
+('review', 'tryCatch({ col(stop(\'x\'), NA) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-113
+('review', 'tryCatch({ noquote(matrix(1:4, 2))[drop = TRUE] }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-114
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(matrix(numeric(0), 0, 2)[matrix(c(-1, NaN, 1.9, 0.5, 1.9, 3, 2, -1), 4)]) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-115
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(matrix(c(\'p\', \'q\', NA, \'s\'), 2)[matrix(c(2, -0.5, 1, 0.5, NaN, 1.9, 2, 0), 4)]) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-116
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(matrix(c(\'p\', \'q\', NA, \'s\'), 2)[matrix(c(0, -0.5, -1, 0), 2)]) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-117
+('review', 'tryCatch({ { d <- data.frame(a = 1:2, b = 3:4, row.names = c(10L, 9L))[2:1, ]; print(col(d, TRUE)); row(d) } }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-118
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(matrix(1:4, 2)[matrix(c(NaN, 0.5, -0.5, NaN), 2)]) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-119
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(combn(3, 3, function(x) { cat(x, \'\'); if (length(x) == 0) x[1] else if (x[1] == 2) c(1, 2, 3, 4) else 1:2 }, FALSE)) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-120
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(matrix(c(1.5, NA, 3, 4), 2)[matrix(c(3, 1), 1)]) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-121
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(matrix(1:4, 2)[matrix(c(2, 1, 0, 0.5, -1, -0.5, 3, 1.9, 0.5), 3)]) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-122
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(combn(2, 2, function(x) { cat(x, \'\'); if (length(x) == 0) 1 else if (x[1] == 1) 1:3 else TRUE })) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-123
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(combn(2, 2, function(x) { cat(x, \'\'); if (length(x) == 0) rev(x) else if (x[1] == 1) rev(x) else NA }, simplify = FALSE)) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-124
+('review', 'tryCatch({ { d <- data.frame(a = 1:2, b = 3:4, row.names = 2:1); print(row(d, TRUE)); col(d) } }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-125
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(matrix(numeric(0), 0, 2)[matrix(c(-1, 1), 1)]) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-126
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(combn(3, 2, function(x) { cat(x, \'\'); if (length(x) == 0) x[1] else if (x[1] == 2) x[x > 2] else x })) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-127
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(array(1:8, c(2, 2, 2))[matrix(c(-1, NaN, -1, 3, NaN, 1, 3, NA, 3, 2, NA, NaN), 4)]) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-128
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(combn(1, 1, function(x) { cat(x, \'\'); if (length(x) == 0) x[1] else if (x[1] == 2) 1:2 else c(1, 2, 3, 4) }, simplify = FALSE)) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-129
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(array(1:4, c(1, 2, 2))[matrix(c(-1, 0.5, -0.5, NaN, -1, NaN, 1.9, 0.5, 2), 3)]) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-130
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(array(1:4, c(1, 2, 2))[matrix(c(3, 1, 2), 1)]) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-131
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(combn(4, 2, function(x) { cat(x, \'\'); if (length(x) == 0) c(a = 1) else if (x[1] == 3) 1 else as.Date(1) }, simplify = FALSE)) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-132
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(combn(3, 0, function(x) { cat(x, \'\'); if (length(x) == 0) 1:2 else if (x[1] == 3) \'a\' else rev(x) })) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-133
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(combn(1, 1, function(x) { cat(x, \'\'); if (length(x) == 0) 1 else if (x[1] == 1) 1:2 else numeric(0) }, FALSE)) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-134
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(array(1:4, c(1, 2, 2))[matrix(c(-1, -0.5, 0.5), 1)]) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-135
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(combn(3, 2, function(x) { cat(x, \'\'); if (length(x) == 0) x else if (x[1] == 3) \'a\' else x }, simplify = FALSE)) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-136
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(combn(2, 0, function(x) { cat(x, \'\'); if (length(x) == 0) character(0) else if (x[1] == 2) NA else c(1, 2, 3, 4) }, FALSE)) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-137
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(combn(4, 4, function(x) { cat(x, \'\'); if (length(x) == 0) NULL else if (x[1] == 2) rev(x) else numeric(0) })) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-138
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(combn(1, 1, function(x) { cat(x, \'\'); if (length(x) == 0) 1 else if (x[1] == 1) rev(x) else character(0) }, simplify = FALSE)) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-139
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(array(1:8, c(2, 2, 2))[matrix(c(NA, 3, 0.5, 2, 3, NaN, NA, 0.5, -1, -1, 2, 0), 4)]) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-140
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(combn(4, 0, function(x) { cat(x, \'\'); if (length(x) == 0) 2L else if (x[1] == 2) c(1, 2, 3, 4) else c(1, 2, 3, 4) }, FALSE)) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-141
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(combn(2, 1, function(x) { cat(x, \'\'); if (length(x) == 0) 1 else if (x[1] == 2) as.Date(1) else \'a\' }, simplify = FALSE)) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-142
+('review', 'tryCatch({ { d <- data.frame(a = 1:2, b = 3:4, row.names = c(100000L, 1L))[2:1, ]; print(col(d, TRUE)); row(d) } }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-143
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(matrix(c(\'p\', \'q\', NA, \'s\'), 2)[matrix(c(0, 3), 1)]) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-144
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(array(1:8, c(2, 2, 2))[matrix(c(2, 1.9, -1, -0.5, 1, NaN, NaN, NA, -0.5, 1.9, 1, 1.9), 4)]) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-145
+('review', 'tryCatch({ { d <- data.frame(a = 1:2, b = 3:4, row.names = c(\'x\', \'y\'))[2:1, ]; print(col(d, TRUE)); row(d) } }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-146
+('review', 'tryCatch({ { d <- data.frame(a = 1:2, b = 3:4, row.names = 3:4)[2:1, ]; print(col(d, TRUE)); col(d) } }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-147
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ { x <- rle(c(a = 1)[0]); class(x) <- c(\'custom\', \'rle\'); print(x, digits = 3); y <- inverse.rle(x); show(y); show(x$values); show(x$lengths) } }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-148
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(combn(1, 0, function(x) { cat(x, \'\'); if (length(x) == 0) x else if (x[1] == 2) stop(\'e\') else 1:2 }, simplify = FALSE)) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-149
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(matrix(1:6, 2, dimnames = list(c(\'a\', \'b\'), NULL))[drop = \'a\']) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-150
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(matrix(c(1.5, NA, 3, 4), 2)[matrix(c(-1, 0.5), 1)]) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-151
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(combn(2, 1, function(x) { cat(x, \'\'); if (length(x) == 0) character(0) else if (x[1] == 2) stop(\'e\') else x[x > 2] })) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-152
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(matrix(numeric(0), 0, 2)[matrix(c(2, -0.5), 1)]) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-153
+('review', 'tryCatch({ { d <- data.frame(a = 1:2, b = 3:4, row.names = 3:4)[2:1, ]; print(row(d, TRUE)); col(d) } }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-154
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(matrix(1:4, 2)[matrix(c(1, 2, -1, 2, NaN, 2), 3)]) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-155
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(matrix(1:4, 2)[matrix(c(2, 2, 3, NaN, 1, -0.5), 3)]) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-156
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(matrix(1:4, 2)[matrix(c(2, 3, 1, 0), 2)]) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-157
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(array(1:4, c(1, 2, 2))[matrix(c(NaN, 1.9, NaN, 1, NaN, NA, 3, -1, -1), 3)]) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-158
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(array(1:4, c(1, 2, 2))[matrix(c(0.5, NA, NaN, 3, 2, 0, -1, -1, 2, NaN, 0, 0.5), 4)]) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-159
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(matrix(c(\'p\', \'q\', NA, \'s\'), 2)[matrix(c(0, 0.5), 1)]) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-160
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(array(1:4, c(1, 2, 2))[matrix(c(0.5, 1, -1), 1)]) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-161
+('review', 'tryCatch({ { d <- data.frame(a = 1:2, b = 3:4, row.names = c(100000L, 1L))[c(TRUE, FALSE), ]; print(row(d, TRUE)); row(d) } }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-162
+('review', 'tryCatch({ { d <- data.frame(a = 1:2, b = 3:4, row.names = c(\'b\', \'a\')); print(row(d, TRUE)); col(d) } }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-163
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(combn(1, 0, function(x) { cat(x, \'\'); if (length(x) == 0) c(a = 1) else if (x[1] == 3) c(1, 2, 3, 4) else NULL }, FALSE)) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-164
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(matrix(numeric(0), 0, 2)[matrix(c(NaN, -1, 3, 1, 0.5, -0.5, 1.9, NaN), 4)]) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-165
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(array(1:4, c(1, 2, 2))[matrix(c(NaN, 3, 0.5, 1, 0, 1), 2)]) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-166
+('review', 'tryCatch({ { d <- data.frame(a = 1:2, b = 3:4, row.names = c(100000L, 1L))[2:1, ]; print(row(d, TRUE)); col(d) } }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-167
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ { x <- rle(c(\'a\', \'a\')); class(x) <- c(\'custom\', \'rle\'); print(x); y <- inverse.rle(x); show(y); show(x$values); show(x$lengths) } }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-168
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(combn(4, 0, function(x) { cat(x, \'\'); if (length(x) == 0) character(0) else if (x[1] == 1) numeric(0) else c(1, 2, 3, 4) }, FALSE)) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-169
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ { x <- rle(1:3); class(x) <- c(\'custom\', \'rle\'); print(x); y <- inverse.rle(x); show(y); show(x$values); show(x$lengths) } }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-170
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(combn(4, 2, function(x) { cat(x, \'\'); if (length(x) == 0) matrix(1:4, 2) else if (x[1] == 2) 2L else x }, simplify = FALSE)) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-171
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(combn(4, 4, function(x) { cat(x, \'\'); if (length(x) == 0) character(0) else if (x[1] == 1) numeric(0) else TRUE }, FALSE)) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-172
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(array(1:4, c(1, 2, 2))[matrix(c(-1, NaN, NA), 1)]) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-173
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ { x <- rle(c(x = NA, y = NA)); class(x) <- \'rle\'; print(x, digits = 3); y <- inverse.rle(x); show(y); show(x$values); show(x$lengths) } }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-174
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(matrix(1:4, 2)[matrix(c(-0.5, 1, 1.9, -0.5), 2)]) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-175
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(matrix(c(\'p\', \'q\', NA, \'s\'), 2)[matrix(c(2, -0.5, 0.5, 1.9), 2)]) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-176
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(matrix(1:4, 2)[matrix(c(NA, NaN, 0.5, 1), 2)]) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-177
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(combn(2, 2, function(x) { cat(x, \'\'); if (length(x) == 0) 1 else if (x[1] == 3) NULL else 1:2 }, FALSE)) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-178
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(matrix(1:4, 2)[drop = \'a\']) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-179
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(matrix(1:4, 2)[matrix(c(2, -0.5, NA, 0, 3, 1), 3)]) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-180
+('review', 'tryCatch({ { d <- data.frame(a = 1:2, b = 3:4, row.names = c(\'b\', \'a\'))[1, ]; print(col(d, TRUE)); col(d) } }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-181
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(combn(3, 2, function(x) { cat(x, \'\'); if (length(x) == 0) c(a = 1) else if (x[1] == 2) matrix(1:4, 2) else x[1] }, FALSE)) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-182
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ { x <- rle(1:3); class(x) <- c(\'a\', \'b\', \'rle\'); print(x); y <- inverse.rle(x); show(y); show(x$values); show(x$lengths) } }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-183
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(combn(3, 2, function(x) { cat(x, \'\'); if (length(x) == 0) NULL else if (x[1] == 3) c(1, 2, 3, 4) else stop(\'e\') })) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-184
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(matrix(c(1.5, NA, 3, 4), 2)[matrix(c(-0.5, -1, 1, 0.5, -1, 0.5, NaN, 2), 4)]) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-185
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(array(1:8, c(2, 2, 2))[matrix(c(-0.5, NaN, -0.5, -0.5, 1.9, NaN, 2, 3, 1, -1, NaN, 0.5), 4)]) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-186
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(matrix(c(1.5, NA, 3, 4), 2)[drop = FALSE]) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-187
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ { x <- rle(TRUE[0]); class(x) <- c(\'rle\', \'custom\'); print(x); y <- inverse.rle(x); show(y); show(x$values); show(x$lengths) } }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-188
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(combn(4, 0, function(x) { cat(x, \'\'); if (length(x) == 0) x[1] else if (x[1] == 2) 1 else numeric(0) }, FALSE)) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-189
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(matrix(TRUE, 1, 3)[matrix(c(2, 0.5, NaN, -0.5, 3, 3), 3)]) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-190
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(matrix(TRUE, 1, 3)[matrix(c(1.9, 1), 1)]) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-191
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(matrix(c(\'p\', \'q\', NA, \'s\'), 2)[matrix(c(0, NA, 1.9, 3, -0.5, 3), 3)]) }, error = function(e) cat(conditionMessage(e), "\\n"))')
+#-- review-192
+('review', 'show <- function(v) { print(v); cat(typeof(v), class(v), "/", names(attributes(v)), "\\n") }\ntryCatch({ show(array(1:8, c(2, 2, 2))[matrix(c(NA, -1, 2, 2, 2, 1.9, 0.5, 1, 2, NaN, 2, NaN), 4)]) }, error = function(e) cat(conditionMessage(e), "\\n"))')

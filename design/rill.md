@@ -265,7 +265,7 @@ The routing lands in A1's first PR, with the first `lib/_rill/` source, so later
   | attributes and S3 classes: `_rill/attrs.py`, `marks.py`, `methcall.py`, `printing.py`, `replace.py`, `s3.py` | `rill-s3` |
   | calls and frames (`match.arg`, `match.call`, `on.exit`, `sys.*`, `Tailcall`, `Exec`): `_rill/callfns.py`, `_rill/sysframes.py` | `rill-calls` |
   | lists as operands and as data frame columns: `_rill/listops.py`, `_rill/framecol.py`, `_rill/listassign.py` | `rill-lists` |
-  | everyday functions, each at its first call (`union`, `noquote`): `_rill/noquote.py`, `_rill/onneed.py`, `_rill/setops.py` | `rill-everyday` |
+  | everyday functions, each at its first call (`union`, `noquote`, `combn`, `rle`, `row`): `_rill/combn.py`, `_rill/everyday.py`, `_rill/noquote.py`, `_rill/onneed.py`, `_rill/runs.py`, `_rill/setops.py`, `_rill/tri.py` | `rill-everyday` |
   | any other `_rill/**` | `rill-more` |
 
 - **Offline ownership.** `web/offline-inventory.mts` `MODES` gains `{ id: "rill", title: "R (Rill)", prefix: "rill", needs: ["python"] }`. Because every Rill group is named with the `rill-` prefix, the Rill item owns them all, and none falls into "Other Python modules". If a measured start closure turns out to import scientific modules, `needs` names them, and the PR says why.
