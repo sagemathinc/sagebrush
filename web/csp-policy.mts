@@ -21,6 +21,14 @@
  * (the demo and Plan B way in). Every other page's connect-src is pagePolicy's, without any wss: source.
  */
 export const MACHINE_WAYS = Object.freeze(["wss://*.proxy.runpod.net", "wss://*.trycloudflare.com"]);
+/**
+ * The Linux origins the Agents page may frame: /linux/frame there runs Claude and Codex in the browser in Linux in a tab
+ * (launch gate O1, #16718: never on the app origin; web/agents/page/linux-frame.ts, web/workspace/linux-origin.ts).
+ * Exact origins, never a pattern. One build serves DEV and PROD, so PROD's /agents/ policy names it too; PROD's page
+ * never makes the frame (linux-origin.ts maps only DEV's origin), and the frame's own frame-ancestors admits only DEV's
+ * app origin, so it can't render under any other.
+ */
+export const LINUX_FRAME_ORIGINS = Object.freeze(["https://linux-dev.sagebrush.space"]);
 export function machinePagePolicy(scriptHashes: string[] = [], frameAncestors: "'self'" | "'none'" = "'self'"): string {
   return pagePolicy(scriptHashes, frameAncestors).replace(/(^|; )connect-src ([^;]*)/, (_m, at: string, sources: string) => `${at}connect-src ${sources} ${MACHINE_WAYS.join(" ")}`);
 }
@@ -62,9 +70,12 @@ export function relaySelfHostsFrom(v: string | undefined): string[] {
   return out;
 }
 export const RELAY_SELF_HOSTS: readonly string[] = Object.freeze(relaySelfHostsFrom(typeof process === "undefined" ? undefined : process.env.SAGEBRUSH_RELAY_SELF_HOSTS));
-/** The Agents page's policy (/agents/*): the machine pages' policy, framed by no page, plus the relays' exact origins. */
+/**
+ * The Agents page's policy (/agents/*): the machine pages' policy, framed by no page, which may frame the Linux origins,
+ * plus the relays' exact origins.
+ */
 export function agentsPagePolicy(scriptHashes: string[] = [], relays: readonly string[] = RELAY_ORIGINS): string {
-  const p = machinePagePolicy(scriptHashes, "'none'");
+  const p = machinePagePolicy(scriptHashes, "'none'").replace(/(^|; )frame-src 'self'(?=;|$)/, (_m, at: string) => `${at}frame-src 'self' ${LINUX_FRAME_ORIGINS.join(" ")}`);
   return relays.length ? p.replace(/(^|; )connect-src ([^;]*)/, (_m, at: string, sources: string) => `${at}connect-src ${sources} ${relays.join(" ")}`) : p;
 }
 

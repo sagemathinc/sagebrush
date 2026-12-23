@@ -7,7 +7,7 @@
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { agentsPagePolicy, DEFAULT_RELAY_SELF_HOSTS, MACHINE_WAYS, machinePagePolicy, pagePolicy, relayOriginsFrom, relaySelfHostsFrom } from "./csp-policy.mts";
+import { agentsPagePolicy, DEFAULT_RELAY_SELF_HOSTS, LINUX_FRAME_ORIGINS, MACHINE_WAYS, machinePagePolicy, pagePolicy, relayOriginsFrom, relaySelfHostsFrom } from "./csp-policy.mts";
 import { headersFor } from "./csp.ts";
 
 let failures = 0;
@@ -43,9 +43,9 @@ try {
   const bad = (v) => { try { relayOriginsFrom(v); return false; } catch { return true; } };
   ok(bad("wss://*.example") && bad("https://relay.example") && bad("ws://relay.example") && bad("wss://relay.example/path") && bad("relay.example"), "RL-2: a wildcard, a non-wss: scheme, a path or a bare name is refused");
   ok(["wss://relay.example?", "wss://relay.example#", "wss://relay.example/?", "wss://relay.example/%2e%2e", "wss://relay.example/.."].every(bad), "RL-2b: an empty query or fragment delimiter, or a dot segment, is refused too (the list is exact origins)");
-  const a = agentsPagePolicy([], ["wss://relay.example"]);
-  ok(c(a) === `${c(machinePagePolicy([], "'none'"))} wss://relay.example` && a.replace(/connect-src [^;]*/, "") === machinePagePolicy([], "'none'").replace(/connect-src [^;]*/, ""), "RL-3: /agents/*'s policy is the machine pages' plus exactly the relays' origins, everything else the same", a);
-  ok(agentsPagePolicy([], []) === machinePagePolicy([], "'none'"), "RL-4: with no relay named, nothing is added");
+  const a = agentsPagePolicy([], ["wss://relay.example"]), machine = machinePagePolicy([], "'none'"), base = machine.replace("frame-src 'self';", `frame-src 'self' ${LINUX_FRAME_ORIGINS.join(" ")};`);
+  ok(c(a) === `${c(machine)} wss://relay.example` && a.replace(/connect-src [^;]*/, "") === base.replace(/connect-src [^;]*/, "") && base !== machine, "RL-3: /agents/*'s policy is the machine pages' plus exactly the relays' origins and the Linux frame's, everything else the same", a);
+  ok(agentsPagePolicy([], []) === base, "RL-4: with no relay named, no way out is added");
   // (the hosts whose page may use its own origin's relay: DEV's by default, none when set empty, host names only)
   ok(JSON.stringify(relaySelfHostsFrom(undefined)) === '["dev.sagebrush.space"]' && DEFAULT_RELAY_SELF_HOSTS === "dev.sagebrush.space", "RL-5: by default, the page may use its own origin's relay on DEV's host alone (not production's)");
   ok(JSON.stringify(relaySelfHostsFrom("")) === "[]" && JSON.stringify(relaySelfHostsFrom(" a.example, b.example ,a.example")) === '["a.example","b.example"]', "RL-6: set empty, no host; a list, each once");
