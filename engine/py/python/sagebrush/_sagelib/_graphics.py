@@ -2738,7 +2738,7 @@ class Panel:
                     # (a rectangle with a corner not finite adds nothing, as matplotlib's path of it)
                     pts = [(x + dx, y + dy) for x, y, w, h in p.rects
                            if all(math.isfinite(v) for v in (x, y, x + w, y + h)) for dx in (0, w) for dy in (0, h)]
-                elif mlog and (isinstance(p, (AxLine, Image)) or getattr(p, "limits_only", False)):
+                elif mlog and (isinstance(p, (AxLine, Image)) or getattr(p, "extent_only", False)):
                     # (an image's extent, update_datalim's limits and a reference line's value are data limits on a log axis too, each
                     # coordinate on its own, as matplotlib's)
                     for i, vals, log in ((0, xs, xlog), (2, ys, ylog)):

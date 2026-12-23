@@ -2336,7 +2336,7 @@ def _handle_prim(h):
 class _DataLim(Line):
     """What update_datalim adds to the data limits: drawn as nothing, counting on the axes it was given values for
     (xs or ys empty: none on that axis)."""
-    limits_only = True
+    extent_only = True
 
     def __init__(self, xs, ys):
         super().__init__([], [], legend_role="none")
