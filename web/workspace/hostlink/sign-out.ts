@@ -41,6 +41,8 @@ export const BOARD_DRAFTS = "sb-host-board-drafts-v1";
  *  of, at, text}, `of` the account this browser's hosts were of then ("" for none). Only that account gets them back;
  *  they outlast another one's signing in, and go at a sign-out. */
 export const HOST_EARLY = "sb-host-early-v1";
+/** Which kernel on a host each of its notebooks had here (agents/page/host-kernel.ts), by the place and the path. */
+export const HOST_KERNELS = "sb-host-kernels-v1";
 /** The Agents page's own records, in which some of it is of the hosts: the drafts by chat (agents/page/drafts.ts), Home's
  *  tabs (home.ts), the chat list's sections (sidebar.ts), and in sessionStorage the unsaved text of files elsewhere
  *  (location-file.ts, a key each: the prefix, then the place's id and the path as JSON). */
@@ -93,6 +95,7 @@ export function forgetKept(host?: string, tab = false, chat: (id: string) => boo
   const its = (k: unknown) => typeof k === "string" && at(k.split("\u0000")[0]);
   edit(FILES_KEEP_KEY, (v) => (v.lists && typeof v.lists === "object" ? { ...v, lists: without(v.lists, its) } : v));
   edit(FILES_BIG_KEY, (v) => without(v, its));
+  edit(HOST_KERNELS, (v) => without(v, its));
   for (const k of [FILES_OPEN_KEY, FILES_SEEN_KEY]) edit(k, (v) => (Array.isArray(v) ? v.filter((x) => !its(x)) : v));
   const section = (k: unknown) => typeof k === "string" && (host === undefined ? k.startsWith("host:") : k === `host:${host}`);
   edit(SIDE_ORDER_KEY, (v) => (Array.isArray(v) ? v.filter((k) => !section(k)) : v));

@@ -1,0 +1,221 @@
+// ci: web-artifacts.4 order=10 runner=bun chrome
+// A notebook of a paired host in the Agents page's next UI, run on that host (page/host-kernel.ts), in headless Chrome
+// against the assembled host (host/src/main.ts) and the built sagebrush program (build/cli/pyjs.cjs). A cell runs in the
+// notebook's folder on the host, and what it prints is saved to the host's file. Stop interrupts it and keeps its
+// variables. A connection that drops while a cell runs loses none of its output and runs nothing twice. A reloaded page
+// has its kernel again, with its variables. "Run in this browser" ends the kernel there and runs here, and back again.
+// Closing the notebook ends its kernel. A host too old for notebooks, or without the program, is said, and the notebook
+// runs in this browser if the person says so.
+//   pnpm run build && SAGEBRUSH_AGENTS=1 bun web/build.ts && node scripts/build-cli.mjs   (in that order: the program holds the page)
+//   CHROME=google-chrome bun web/agents/test-agents-host-notebook.mjs      (SB_SAGEBRUSH: another sagebrush command)
+import { spawn } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { devtoolsPort, startServe } from "../test-port.mjs";
+import { startHost } from "../../host/src/main.ts";
+import { VerbTable } from "../../host/src/verbs.ts";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let fails = 0, checks = 0;
+const ok = (id, cond, msg, detail) => {
+  checks++;
+  if (!cond) fails++;
+  console.log(`${cond ? "ok  " : "FAIL"} ${id}: ${msg}${!cond && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 600) : ""}`);
+};
+process.env.SB_SAGEBRUSH ??= JSON.stringify(["bun", join(here, "..", "..", "build", "cli", "pyjs.cjs")]);
+
+let server;
+const port = await startServe(() => (server = spawn("python3", [join(here, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
+const origin = `http://127.0.0.1:${port}`;
+const profile = mkdtempSync(join(tmpdir(), "sb-agents-hostnb-"));
+const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+
+// (the host: its home a temp folder, removed at the end unless KEEP=1)
+const home = mkdtempSync(join(tmpdir(), "sb-agents-nbhome-"));
+mkdirSync(join(home, "proj"));
+writeFileSync(join(home, "proj", "secret.txt"), "only-on-the-host");
+const CODE = {
+  first: `import os\nx = 41\nopen("runs.txt", "a").write("+")\nprint(os.path.basename(os.getcwd()), open("secret.txt").read())`,
+  long: `import time as t1\nfor i1 in range(600):\n    t1.sleep(0.1)`,
+  after: `print("x is", x)`,
+  ticks: `import time as t2\nfor i2 in range(30):\n    print("t%d;" % i2, end="", flush=True)\n    t2.sleep(0.1)`,
+  where: `import os.path as p3\nprint("sees it:", p3.exists("secret.txt"))`,
+};
+const file = join(home, "proj", "run.ipynb");
+writeFileSync(file, JSON.stringify({ cells: Object.entries(CODE).map(([id, source]) => ({ cell_type: "code", id, metadata: {}, source, execution_count: null, outputs: [] })), metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" } }, nbformat: 4, nbformat_minor: 5 }, null, 1));
+const STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
+process.env.STUB_LOG = join(home, "stub.log");
+const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(home, "work"), origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} };
+let H = startHost({ ...hostOpts, port: 0 });
+const LOC = `machine:${H.transport.keys.id}`;
+
+let code = 1;
+try {
+  const cdpPort = await devtoolsPort(profile, undefined, { child: chrome });
+  let targets;
+  for (let i = 0; i < 300 && !targets; i++) targets = await fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json(), () => sleep(100).then(() => undefined));
+  const cdp = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
+  await new Promise((r) => (cdp.onopen = r));
+  let n = 0;
+  const waiting = new Map(), exceptions = [];
+  cdp.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.id && waiting.has(m.id)) (waiting.get(m.id)(m.result ?? m.error), waiting.delete(m.id));
+    else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+    else if (m.method === "Page.javascriptDialogOpening") cdp.send(JSON.stringify({ id: ++n, method: "Page.handleJavaScriptDialog", params: { accept: true } }));
+  };
+  const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
+  const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
+  const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
+  const seen = async (expr, ms = 10000) => { try { await until(expr, ms); return true; } catch { return false; } };
+  const onHost = async (f, ms = 10000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(50)) { try { if (f()) return true; } catch {} } return false; };
+  await send("Runtime.enable");
+  await send("Page.enable");
+  await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
+  // (the page's network, cut by __cut(true): its sockets closed, and new ones refused till __cut(false))
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => {
+    const WS = WebSocket, open = new Set(); let off = false;
+    window.WebSocket = class extends WS { constructor(u, p) { super(off ? "ws://127.0.0.1:9/" : u, p); open.add(this); this.addEventListener("close", () => open.delete(this)); } };
+    window.__cut = (on) => { off = on; if (on) for (const s of open) s.close(); return true; };
+  })()` });
+  const shot = async (name) => { if (!process.env.SHOTS) return; await sleep(300); writeFileSync(join(process.env.SHOTS, `hn-${name}.png`), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, "base64")); };
+  const loaded = `document.readyState === 'complete' && !!document.querySelector('#editor .mb')`;
+  const go = async (url) => { await send("Page.navigate", { url }); await sleep(300); await until(loaded); await sleep(300); };
+  const press = (sel) => ev(`(${sel}.click(), true)`);
+  const row = (name) => `[...document.querySelectorAll("#side-files-body .ft-row:not(.ft-place)")].find((r) => r.dataset.place === ${JSON.stringify(LOC)} && r.dataset.path.split("/").pop() === ${JSON.stringify(name)})`;
+  // (the notebook shown, and its cells by their code)
+  const nb = `[...document.querySelectorAll('#artifacts .nb-root')].find((x) => x.offsetParent !== null)`;
+  const pane = `${nb}.closest('.hnb, #artifacts')`;
+  const cell = (k) => `[...${nb}.querySelectorAll('.cell')].find((c) => c.querySelector('textarea')?.value === ${JSON.stringify(CODE[k])})`;
+  const out = (k) => `(${cell(k)}?.querySelector('.out')?.innerText ?? "")`;
+  const run = (k) => press(`${cell(k)}.querySelector('.runb')`);
+  const word = (cls) => `(document.querySelector('#artifacts .${cls}:not([hidden])')?.textContent ?? "")`;
+  const idle = (k) => `!/running|queued/.test(${cell(k)}?.className ?? "running")`;
+  const more = async (nbItem) => { await until(`!!document.querySelector('[data-nb="${nbItem}"]')`, 5000); return press(`document.querySelector('[data-nb="${nbItem}"]')`); };
+  const opened = () => until(`!!${nb} && !!${cell("first")}`, 20000);
+  const show = async () => { await until(`!!${row("proj")}`, 15000); if (!(await ev(`!!${row("run.ipynb")}`))) await press(row("proj")); await until(`!!${row("run.ipynb")}`, 10000); await press(row("run.ipynb")); await opened(); };
+
+  // ---- paired, the notebook opened: it says where it runs, and no kernel is started by opening it
+  await go(`${origin}/agents/?speed=20&setup=1`);
+  await ev(`(localStorage.clear(), localStorage.setItem("sb-ui", "next"), localStorage.setItem("sb-hosts-preview", "1"), true)`);
+  await go(`${origin}/agents/?speed=20#${H.transport.pairing().query}`);
+  await until(`!!document.querySelector('dialog[open] .sb-yes')`, 10000);
+  await press(`document.querySelector('dialog[open] .sb-yes')`);
+  await show();
+  ok("HN-where", await seen(`/Runs on lab box/.test(${word("hnb-where")})`), "a host's notebook says it runs on that host", await ev(word("hnb-where")));
+  ok("HN-not-started", H.kernels.count() === 0, "opening it starts nothing there");
+
+  // ---- a cell runs there, in the notebook's folder, and its output is saved to the host's file
+  await run("first");
+  ok("HN-run", await seen(`${out("first")}.trim() === "proj only-on-the-host"`, 60000), "a cell runs on the host, in the notebook's folder, with its files", await ev(`[${out("first")}, ${word("hnb-warn")}, ${word("hnb-kstate")}]`));
+  await shot("run");
+  ok("HN-one", H.kernels.count() === 1, "one kernel there", H.kernels.count());
+  ok("HN-saved", await onHost(() => /proj only-on-the-host/.test(readFileSync(file, "utf8"))), "its output is saved to the host's file");
+
+  // ---- Stop
+  await run("long");
+  await until(`${cell("long")}.classList.contains("running")`, 10000);
+  await sleep(1200); // (a click just after the button became Stop isn't one: stop-guard.js)
+  await run("long");
+  ok("HN-stop", await seen(`/KeyboardInterrupt/.test(${out("long")}) && ${idle("long")}`, 10000), "Stop interrupts the cell", await ev(out("long")));
+  await run("after");
+  ok("HN-stop-kept", await seen(`${out("after")}.trim() === "x is 41"`, 10000), "…its variables kept", await ev(out("after")));
+
+  // ---- the connection dropped while a cell runs
+  await run("ticks");
+  await until(`/t3;/.test(${out("ticks")})`, 10000);
+  await ev(`__cut(true)`);
+  ok("HN-drop-said", await seen(`/reconnecting to lab box/.test(${word("hnb-where")})`, 10000), "the connection dropped while a cell runs: said", await ev(word("hnb-where")));
+  await shot("away");
+  await sleep(3000);
+  await ev(`__cut(false)`);
+  const ticks = Array.from({ length: 30 }, (_, i) => `t${i};`).join("");
+  ok("HN-drop-kept", await seen(`${out("ticks")}.trim() === ${JSON.stringify(ticks)} && ${idle("ticks")}`, 40000), "…back again: all it printed is there, once", await ev(out("ticks")));
+  // (run while it's away: it waits, then runs once)
+  await ev(`__cut(true)`);
+  await until(`/reconnecting/.test(${word("hnb-where")})`, 10000);
+  await run("where");
+  await sleep(500);
+  await ev(`__cut(false)`);
+  ok("HN-drop-queued", await seen(`${out("where")}.trim() === "sees it: True"`, 40000), "a cell run while it's away runs when it's back", await ev(out("where")));
+
+  // ---- the page reloaded: the same kernel, with its variables
+  const before = JSON.parse(readFileSync(join(hostOpts.dir, "kernels.json"), "utf8"));
+  const before1 = readFileSync(join(home, "proj", "runs.txt"), "utf8");
+  await onHost(() => /sees it: True/.test(readFileSync(file, "utf8")));
+  await send("Page.reload");
+  await sleep(500);
+  await until(loaded);
+  if (!(await seen(`!!${nb} && !!${cell("first")}`, 8000))) await show();
+  ok("HN-reload-taken", await seen(`/idle/.test(${word("hnb-kstate")})`, 15000), "the page reloaded: its kernel is taken back by itself", await ev(`[${word("hnb-kstate")}, ${word("hnb-warn")}]`));
+  await run("after");
+  await until(`${cell("after")}.classList.contains("running") || ${idle("after")}`, 5000);
+  await run("where");
+  ok("HN-reload-vars", await seen(`${idle("where")} && ${idle("after")} && ${out("after")}.trim() === "x is 41"`, 20000), "…with its variables", await ev(out("after")));
+  ok("HN-reload-once", readFileSync(join(home, "proj", "runs.txt"), "utf8") === before1, "…the cell that made them not run again (the notebook is reactive)", readFileSync(join(home, "proj", "runs.txt"), "utf8"));
+  const now = JSON.parse(readFileSync(join(hostOpts.dir, "kernels.json"), "utf8"));
+  ok("HN-reload-same", H.kernels.count() === 1 && JSON.stringify(now) === JSON.stringify(before), "…the same process there", { before, now });
+
+  // ---- run in this browser, and on the host again
+  await more("runon");
+  ok("HN-here", await seen(`/Runs in this browser/.test(${word("hnb-where")})`) && await onHost(() => H.kernels.count() === 0), "Run in this browser: the kernel on the host ends", [await ev(word("hnb-where")), H.kernels.count()]);
+  await run("where");
+  ok("HN-here-run", await seen(`${out("where")}.trim() === "sees it: False"`, 60000), "…a cell runs here, without the host's files", await ev(out("where")));
+  ok("HN-here-only", H.kernels.count() === 0, "…and nothing runs there");
+  await more("runon");
+  await until(`/Runs on lab box/.test(${word("hnb-where")})`);
+  await run("after");
+  ok("HN-there-again", await seen(`${out("after")}.trim() === "x is 41" && ${idle("after")}`, 60000) && readFileSync(join(home, "proj", "runs.txt"), "utf8") === before1 + "+", "Run on lab box: a new kernel there, which runs the cell that makes x again", await ev(out("after")));
+  await run("first");
+  ok("HN-there-run", await seen(`${out("first")}.trim() === "proj only-on-the-host" && ${idle("first")}`, 20000) && H.kernels.count() === 1, "…which runs its cells", await ev(out("first")));
+
+  // ---- a host too old for notebooks, then one without the program: said, and run here if the person says so
+  const restart = async (o, old = false) => {
+    const p = H.transport.loopbackPort, reg = VerbTable.prototype.register;
+    H.stop();
+    if (old) VerbTable.prototype.register = function (v) { if (!v.name.startsWith("kernel.")) return reg.call(this, v); };
+    try { H = startHost({ ...hostOpts, port: p, ...o }); } finally { VerbTable.prototype.register = reg; }
+  };
+  await restart({ kernels: { command: () => null } });
+  ok("HN-ended", await seen(`/ended|isn't running/.test(${word("hnb-kstate")} + ${word("hnb-warn")} + ${pane}.innerText) || /error/.test(${word("hnb-kstate")})`, 30000), "the host restarted: its kernel is gone, and that's shown", await ev(word("hnb-kstate")));
+  await sleep(1000);
+  await run("first");
+  ok("HN-no-program", await seen(`/sagebrush program/.test(${word("hnb-warn")})`, 20000), "a host without the program: said, with what to do", await ev(`[${word("hnb-warn")}, ${out("first")}]`));
+  await restart({}, true);
+  await sleep(4000);
+  await run("first");
+  ok("HN-old", await seen(`/older Sagebrush host.*update it/.test(${word("hnb-warn")})`, 30000), "a host too old for notebooks: said", await ev(`[${word("hnb-warn")}, ${out("first")}]`));
+  await shot("old");
+  const offer = `[...document.querySelectorAll('#artifacts .hnb-warn button')].find((b) => b.textContent === "Run in this browser")`;
+  ok("HN-old-offer", await ev(`!!${offer}`), "…and Run in this browser offered");
+  await press(offer);
+  await run("where");
+  ok("HN-old-here", await seen(`${out("where")}.trim() === "sees it: False" && ${idle("where")}`, 60000), "…which runs it here", await ev(out("where")));
+
+  // ---- closing the notebook ends its kernel
+  await restart({});
+  await sleep(4000);
+  await more("runon");
+  await run("first");
+  await onHost(() => H.kernels.count() === 1, 30000);
+  await until(`${idle("first")}`, 30000);
+  await press(`document.querySelector('#artifacts .pane-head [data-tab] .tab-x, #artifacts .pane-head .tab-x, #artifacts .pane-head [aria-label^="Close"]')`);
+  ok("HN-close", await onHost(() => H.kernels.count() === 0), "closing the notebook ends its kernel", H.kernels.count());
+  ok("HN-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
+
+  console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
+  code = fails ? 1 : 0;
+} catch (e) {
+  console.log("FAIL (stopped): " + String(e?.stack ?? e).slice(0, 900));
+} finally {
+  try { H.stop(); } catch {}
+  chrome.kill("SIGKILL");
+  server?.kill("SIGKILL");
+  await sleep(200);
+  rmSync(profile, { recursive: true, force: true });
+  if (process.env.KEEP !== "1") rmSync(home, { recursive: true, force: true });
+}
+process.exit(code);

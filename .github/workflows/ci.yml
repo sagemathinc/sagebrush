@@ -1496,6 +1496,9 @@ jobs:
           SAGEBRUSH_AGENTS=1 bun web/build.ts
           # (the agents page's resizable columns, on the same build: web/agents/test-agents-layout.mjs, the layout plan r3 PR 2)
           node scripts/web-tests.mjs run web-artifacts.1
+          # (a host's notebooks, run on it by the CLI, built again now that there's a page for it to hold)
+          node scripts/build-cli.mjs
+          node scripts/web-tests.mjs run web-artifacts.4
       # (the long tier: the page built without the LaTeX editor (SAGEBRUSH_LATEX_PREVIEW=0), where A14's reconnect cases
       # run (AGENTS_LATEX=0 insists on both), then with its test build (SAGEBRUSH_LATEX_PREVIEW=test). Last in this job:
       # each build changes every bundle)

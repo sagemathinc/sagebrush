@@ -476,10 +476,10 @@ export class WorkerKernel {
       h.then(() => { if (this.held === h) this.held = null; });
     };
     // (a worker that failed may never answer: what waits on it is told, and a
-    // new one starts, rather than waiting forever)
+    // new one starts, rather than waiting forever; `whole`: what it's told, all of it, from a kernel of another place)
     w.onerror = (e) => {
       this.emit("status", "error: " + (e.message || e));
-      if (w === this.worker && this.pending.size) this.restart(`\nThe interpreter failed (${e.message || "an error in its worker"}) and was restarted; variables are gone.\n`);
+      if (w === this.worker && this.pending.size) this.restart(e.whole ? `\n${e.whole}\n` : `\nThe interpreter failed (${e.message || "an error in its worker"}) and was restarted; variables are gone.\n`);
     };
   }
 

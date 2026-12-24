@@ -1,6 +1,7 @@
 // A notebook of another place (a Cloud volume, a paired machine: web/workspace/locations.ts) beside the chat, in the
-// next UI: the notebook component (/sagebrush-notebook.js) with the notebook page's toolbar (notebook-chrome.ts), run in
-// this browser (its own worker, as the Agents prototype's notebook in My files is), its file read and written through
+// next UI: the notebook component (/sagebrush-notebook.js) with the notebook page's toolbar (notebook-chrome.ts). A
+// notebook of one of the person's hosts runs on that host (page/host-kernel.ts), or in this browser if the person says so
+// (⋯) or the host can't; another place's runs in this browser (its own worker). Its file is read and written through
 // the place's LocationDoc (web/workspace/location-doc.ts): every save written on the version it started from; a change
 // made elsewhere meanwhile (an agent's write, another tab's) shown in place when nothing typed here is unsaved, cells
 // matched by id so the others keep their outputs; else the pane's bar asks (Keep mine / Reload theirs), never a silent
@@ -11,6 +12,7 @@ import { LocationDoc, type Sent } from "../workspace/location-doc";
 import { emptyNotebook } from "../workspace/files-tree";
 import { notebookChrome, notebookModule } from "./notebook-chrome";
 import { analyzer, reactiveHere } from "./nb-analyzer";
+import { hadKernel, HostKernelWorker, ranThere, runsHere, setRan, setRunsHere, type HostPlace } from "./page/host-kernel";
 
 const SITE = new URL("../", import.meta.url);
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = "") => Object.assign(document.createElement(tag), { className: cls, textContent: text });
@@ -44,6 +46,8 @@ export type PlaceNotebook = {
  *  bar from doc.state()). `address`: its canonical address (File ▸ Copy address). */
 export function mountPlaceNotebook(o: {
   box: HTMLElement; loc: FileLocation; path: string; address: string | null;
+  /** the host it's a file of, where it can run */
+  host?: HostPlace | null;
   workspace?: () => Promise<unknown>; toast: (text: string, ms?: number) => void;
   state(): void; running?(on: boolean): void;
   /** the person changed it (a cell typed, added, run), or what they changed is saved now: whether some of it isn't in the
@@ -99,9 +103,30 @@ export function mountPlaceNotebook(o: {
   // (Reload theirs asked: the next text read is shown as it is, the person's edits dropped by their choice)
   let reloading = false;
   let keptText: string | null = null;
+  // (where it runs: its host, unless the person chose this browser)
+  const host = o.host ?? null;
+  let onHost = !!host && !runsHere(host, o.path), resuming = false;
+  const runOn = (there: boolean) => {
+    if (!host || there === onHost) return;
+    onHost = there;
+    setRunsHere(host, o.path, !there);
+    kernelSays = "";
+    if (!warned) chrome.unwarn();
+    // (a kernel that ran where it was ends; the next Run starts one where it runs now)
+    if (kernel?.worker) { kernel.close("\nThis notebook runs in another place now; its variables are gone.\n"); kernel.emit("restart"); }
+    chrome.status("");
+    chrome.moved();
+  };
+  /** what the host's kernel said last that's still on the warning line */
+  let kernelSays = "";
+  const sayKernel = (text: string, actions: { label: string; run: () => void }[] = []) => { if (warned || !alive) return; kernelSays = text; chrome.warn(text, actions); };
   const chrome = notebookChrome({
-    art, nbRoot, path: o.path, where: "Runs in this browser", savedIn: loc.label,
-    whereTitle: `Its file is in ${loc.label}; its code runs here, in this browser, with its own files (Python's files), not ${loc.label}'s.`,
+    art, nbRoot, path: o.path, savedIn: loc.label,
+    where: () => (onHost ? `Runs on ${host!.label}` : "Runs in this browser"), runsIn: () => (onHost ? host!.label : "this browser"),
+    whereTitle: () => (onHost ? `Its code runs on ${host!.label}, in its folder there, with that computer's files and as you.` : `Its file is in ${loc.label}; its code runs here, in this browser, with its own files (Python's files), not ${loc.label}'s.`),
+    other: host ? () => (onHost
+      ? { label: "Run in this browser", title: `Its code runs here from now on, without ${host.label}'s files; its variables there are gone`, run: () => runOn(false) }
+      : { label: `Run on ${host.label}`, title: `Its code runs on ${host.label} from now on, with that computer's files; its variables here are gone`, run: () => runOn(true) }) : undefined,
     comp: () => comp, mod: () => mod, kernel: () => kernel, text: () => me.text(), flush: () => me.flush(),
     address: o.address, history: `place:${loc.id}:${o.path}`, pyFiles: true, workspace: o.workspace, toast: o.toast,
     saveCopy: o.loc.writable() ? async (n, bytes) => {
@@ -218,9 +243,18 @@ export function mountPlaceNotebook(o: {
     }
     // (the kernel: this browser's, started on the first Run, not before; Python's files given to each new interpreter,
     //  and what it writes kept with them)
-    const k = (kernel = new mod.WorkerKernel({
-      createWorker: () => new Worker(new URL("sagebrush-worker.js", SITE), { type: "module", name: "sagebrush-place-notebook" }),
-      onStart: (w: Worker) => { const f = chrome.pyFilesNow(); if (f.length) w.postMessage({ files: f }); },
+    const k: any = (kernel = new mod.WorkerKernel({
+      createWorker: () => {
+        if (!onHost) return new Worker(new URL("sagebrush-worker.js", SITE), { type: "module", name: "sagebrush-place-notebook" });
+        if (kernelSays) { kernelSays = ""; chrome.unwarn(); }
+        const here = { label: "Run in this browser", run: () => runOn(false) };
+        const w: HostKernelWorker = new HostKernelWorker({ place: host!, path: o.path, resume: resuming, status: (t) => { if (alive && onHost) chrome.status(t); },
+          // (its variables gone with nothing waiting on it: the outputs are stale; with something, restart() says so)
+          ended: () => { if (alive && k.worker === w) k.emit("restart"); },
+          say: (t) => sayKernel(t), cannot: (t) => sayKernel(t, [here]) });
+        return w;
+      },
+      onStart: (w: Worker) => { const f = onHost ? [] : chrome.pyFilesNow(); if (f.length) w.postMessage({ files: f }); },
       onMessage: (m: any) => chrome.pyFileMessage(m),
     }));
     k.hostOutputs = true;
@@ -228,8 +262,14 @@ export function mountPlaceNotebook(o: {
     const execute = k.execute.bind(k);
     k.execute = (code: string, opts: unknown, sink: any) => {
       if (!alive || closing) return sink?.stopped?.("\nNot run: this notebook was closed.\n");
-      if (!k.worker) { try { k.start(); } catch (e) { return sink?.stopped?.(`\nNot run: ${String((e as Error)?.message ?? e)}\n`); } }
+      if (!k.worker || k.worker.dead) { try { k.start(); } catch (e) { return sink?.stopped?.(`\nNot run: ${String((e as Error)?.message ?? e)}\n`); } }
       return execute(code, opts, sink);
+    };
+    // (Stop while the host can't be reached: it would end in a restart, and the variables there lost, for nothing)
+    const interrupt = k.interrupt.bind(k);
+    k.interrupt = (message?: string) => {
+      if (k.worker instanceof HostKernelWorker && !k.worker.dead && !k.worker.reachable) { o.toast(`${host!.label} can't be reached now, so nothing was stopped: it goes on there.`, 5000); return; }
+      return interrupt(message);
     };
     const store = {
       load: async () => ({ ...structuredClone(d), rev }),
@@ -269,6 +309,9 @@ export function mountPlaceNotebook(o: {
     };
     comp = mod.createNotebook(nbRoot, { kernel: k, assetBase: SITE.href, reactive: reactiveHere(), analyzer, remotePictures: "click", refuseRun, cantRun: (m: string) => !!cantRun(m), ...((locked = !doc.writable()) ? { readOnly: true } : {}) });
     if (!alive) { comp.destroy?.(); return; }
+    // (a kernel to take back, below: what it ran already isn't run again for a cell that uses it)
+    const back0 = onHost && hadKernel(host!, o.path);
+    if (back0) k.ran = new Set(ranThere(host!, o.path, (d.cells ?? []).filter((c: any) => (c.type ?? "code") === "code").map((c: any) => ({ id: c.id, code: String(c.code ?? "") }))));
     await comp.attach(store);
     if (!alive) return;
     shownText = now();
@@ -282,6 +325,12 @@ export function mountPlaceNotebook(o: {
     comp.on("change", (dd: any, base: any) => { changedSince = true; if (now() !== shownText) { dirty = true; o.edited?.(true); } chrome.record(dd, base); });
     chrome.startHistory();
     comp.on("saved", (t: unknown) => { if (typeof t === "string" && t.startsWith("not saved")) chrome.saved(`Not saved: ${t.replace(/^not saved:?\s*/, "")}`); });
+    // (a kernel this browser had for it, from before a reload or a closed tab, is taken back now, with its variables; none
+    //  is started by opening a notebook)
+    if (host) comp.on("running", (on: boolean) => {
+      if (!on) setTimeout(() => { if (alive && onHost && k.ran) setRan(host, o.path, comp.cells().filter((c: any) => c.type === "code" && k.ran.has(c.id) && !k.reactive?.stale?.has(c.id)).map((c: any) => ({ id: c.id, code: c.ranText ?? c.ta.value }))); });
+    });
+    if (back0 && onHost) { resuming = true; try { k.start(); } catch {} resuming = false; }
     // (the file changed while all this loaded)
     if (pending !== null) { const t = pending; pending = null; theirs(t); }
   })();

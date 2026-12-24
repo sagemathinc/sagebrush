@@ -18,6 +18,7 @@ import { drawTokens, tokensOf } from "../../code/tokens";
 import { langOf } from "../../code/langs";
 import { blockLang } from "../code-color";
 import { mountPlaceNotebook } from "../place-notebook";
+import { hostPlace } from "./host-kernel";
 import type { NotebookHost } from "../notebook-artifact";
 import { esc, toast } from "./dom";
 import { hooks } from "./hooks";
@@ -323,13 +324,13 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
   const use = (f: { text: () => string; flush: () => Promise<void>; release: Host["release"]; dispose: () => Promise<void>; download: Host["download"] }) => {
     h.copy = f.text; h.flush = f.flush; h.release = f.release; h.dispose = f.dispose; h.download = f.download;
   };
-  // (a notebook: the notebook component with its toolbar, run in this browser, its file the doc's)
+  // (a notebook: the notebook component with its toolbar, run on its host, or in this browser, its file the doc's)
   if (ext === "ipynb" && other) {
     const g = clicks();
     let letGo = false;
     const nbNow = (): Kept | null => (nb.unsaved() ? { text: nb.text(), base: nb.baseSha(), sent: nb.doc.unanswered() } : null);
     const nb = mountPlaceNotebook({
-      box, loc, path, address: placeAddress(loc, path), toast, workspace: async () => workspace, kept: before,
+      box, loc, path, host: hostPlace(loc), address: placeAddress(loc, path), toast, workspace: async () => workspace, kept: before,
       state: () => { if (letGo) return; docBar(nb.doc, name, setBar, g, { keepMine: () => nb.keepMine(), reloadTheirs: () => nb.reloadTheirs() }); guardLeave(); },
       edited: (changed) => { if (letGo) return; guardLeave(); if (changed) { const t = threadOfKey(h.key); if (t) pinTab(t, a.id); } },
       running: (on) => { h.running = on; setHeadKey(""); if (paneOf().id === threadId) renderArtifacts(); },
