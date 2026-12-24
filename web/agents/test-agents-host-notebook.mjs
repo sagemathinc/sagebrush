@@ -236,8 +236,41 @@ try {
   // (the cells that depend on it have run too: with one running, closing asks first)
   await until(`${idle("first")} && ${out("first")}.trim() === "proj only-on-the-host"`, 30000);
   for (let quiet = 0; quiet < 10; await sleep(100)) quiet = (await ev(`!!${nb}.querySelector('.cell.running, .cell.queued')`)) ? 0 : quiet + 1;
-  await press(`document.querySelector('#artifacts .pane-head [data-tab] .tab-x, #artifacts .pane-head .tab-x, #artifacts .pane-head [aria-label^="Close"]')`);
+  const record = await ev(`JSON.stringify({ ...localStorage })`);
+  const close = `document.querySelector('#artifacts .pane-head [data-tab] .tab-x, #artifacts .pane-head .tab-x, #artifacts .pane-head [aria-label^="Close"]')`;
+  await press(close);
   ok("HN-close", await onHost(() => H.kernels.count() === 0), "closing the notebook ends its kernel", H.kernels.count());
+
+  // ---- opened while another tab has its kernel, and closed before it's shown (it waits a moment for that kernel): the
+  //      file isn't touched. (The other tab: this page's own hold of the kernel's lock, and its record put back)
+  const hostKernels = Object.entries(JSON.parse(record)).find(([, v]) => v.includes("run.ipynb") && v.includes('"kernels"'));
+  const held = hostKernels && Object.values(JSON.parse(hostKernels[1])).flatMap((k) => k.kernels ?? []).map((k) => k.id);
+  ok("HN-held", held?.length === 1, "(this browser's record of its kernel)", hostKernels);
+  await until(`!${nb}`, 10000);
+  await ev(`Promise.all(${JSON.stringify(held)}.map((id) => new Promise((got) => void navigator.locks.request("sb-host-kernel:" + id, () => (got(true), new Promise(() => {}))))))`);
+  const whole = readFileSync(file, "utf8");
+  for (const wait of [0, 150, 350]) {
+    await ev(`(localStorage.setItem(${JSON.stringify(hostKernels[0])}, ${JSON.stringify(hostKernels[1])}), true)`);
+    // (the component is made, empty, and then waits: closed that many ms later)
+    const early = await ev(`new Promise((done) => {
+      ${row("run.ipynb")}.click();
+      const t0 = Date.now(), t = setInterval(() => {
+        const n = ${nb};
+        if (Date.now() - t0 > 20000) { clearInterval(t); done("never made"); }
+        if (!n?.childElementCount) return;
+        clearInterval(t);
+        setTimeout(() => { const shown = !!${cell("first")}; ${close}.click(); done(shown ? "shown already" : "early"); }, ${wait});
+      }, 5);
+    })`);
+    const gone = await seen(`!${nb}`, 10000);
+    await sleep(700);
+    ok(`HN-close-early-${wait}`, early === "early" && gone && readFileSync(file, "utf8") === whole, `closed ${wait} ms into the wait for a kernel another tab has: the file is as it was`, { early, gone, file: readFileSync(file, "utf8").slice(0, 200) });
+    if (readFileSync(file, "utf8") !== whole) writeFileSync(file, whole);
+  }
+  await ev(`(localStorage.setItem(${JSON.stringify(hostKernels[0])}, ${JSON.stringify(hostKernels[1])}), true)`);
+  await show();
+  await sleep(1000);
+  ok("HN-close-early-open", readFileSync(file, "utf8") === whole && (await ev(`${nb}.querySelectorAll(".cell").length`)) >= Object.keys(CODE).length, "…and opened again, it's all there");
   ok("HN-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
