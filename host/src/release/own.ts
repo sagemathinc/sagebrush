@@ -15,14 +15,17 @@ const TOP_FILES = /^(config\.json|upgrade-note\.json|upgrade-pending\.json|host-
 const VERSION_FILE = new RegExp(`^${EXE}(\\.part(-[0-9a-f]{8})?)?$|^manifest\\.(json|sig)(\\.tmp-[0-9a-f]{8})?$`);
 /** In sensors/: an approved copy (<id>.<sha>.json), and what a sensor remembers (<id>.json), also half written. */
 const SENSOR_FILE = /^\.?s[0-9a-f]{8}(\.[0-9a-f]{64})?\.json(\.[0-9a-f]{12}\.tmp)?$/;
+/** In board/threads/ and board/old/: a thread, also half written. */
+const THREAD_FILE = /^t[0-9a-f]{10}\.json$|^\.t[0-9a-f]{10}\.json\.[0-9a-f]{12}\.tmp$/;
 /** Its folders, and what of theirs is the host's. */
 const FOLDERS: Record<string, (name: string, path: string) => boolean> = {
   versions: (n, p) => VERSION_RE.test(n) && isFolder(p) && list(p).every((c) => VERSION_FILE.test(c) && isFile(join(p, c))) && manifestIsOurs(p, n),
   bin: (n, p) => /^(current|previous)(\.tmp-[0-9a-f]+)?$/.test(n) && linkVersion(p) !== null,
-  state: (n, p) => (LOCK.test(n) && lockIsOurs(p)) || files("admin.json", "loopback-port.json", "relay-token", "failed-versions.json", "release-keys.json", "release-keys.sig")(n, p) || (/^admin-[0-9a-f]{8}\.sock$/.test(n) && isSocket(p)),
+  state: (n, p) => (LOCK.test(n) && lockIsOurs(p)) || files("admin.json", "loopback-port.json", "relay-token", "failed-versions.json", "board-seq.json", "release-keys.json", "release-keys.sig")(n, p) || (/^admin-[0-9a-f]{8}\.sock$/.test(n) && isSocket(p)),
   chats: (n, p) => (/^[a-z2-7]{16}$/.test(n) && existsSync(join(p, "meta.json"))) || (n === ".removed" && isFolder(p)),
   memory: (n, p) => files("changes.json", "undone.json")(n, p) || (n === "notes" && isFolder(p)),
   messages: files("agents.json", "rates.json"),
+  board: (n, p) => files("told.json", "person.json")(n, p) || (/^(threads|old)$/.test(n) && isFolder(p) && list(p).every((c) => THREAD_FILE.test(c) && isFile(join(p, c)))),
   xchat: files("settings.json"),
   watches: files("watches.json", "budget.json"),
   sensors: (n, p) => files("sensors.json")(n, p) || (/^(approved|state)$/.test(n) && isFolder(p) && list(p).every((c) => SENSOR_FILE.test(c) && isFile(join(p, c)))),
@@ -87,7 +90,7 @@ function onlyUnfinished(dir: string): boolean {
     const p = join(dir, n);
     if (NOTHING.test(n)) return true;
     if (n === "versions" && isFolder(p)) return list(p).every((v) => FOLDERS.versions(v, join(p, v)));
-    if (Object.hasOwn(may, n) && isFolder(p)) return list(p).every((c) => (LOCK.test(c) ? n === "state" && lockIsOurs(join(p, c)) : (may[n].test(c) && (n === "bin" || isFile(join(p, c)))) || (placed && TMP.test(c) && isFile(join(p, c)))));
+    if (Object.hasOwn(may, n) && isFolder(p)) return list(p).every((c) => (LOCK.test(c) ? n === "state" && lockIsOurs(join(p, c)) : (may[n].test(c) && (n === "bin" ? linkVersion(join(p, c)) !== null : isFile(join(p, c)))) || (placed && TMP.test(c) && isFile(join(p, c)))));
     return placed && isFile(p) && (n === "config.json" || TMP.test(n));
   });
 }

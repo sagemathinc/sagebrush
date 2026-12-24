@@ -21,6 +21,8 @@ export class Scope {
   // a comprehension).  Annotations of other names are evaluated later, in
   // scopes of their own (Python 3.14), so they are not uses.
   before = new Map<string, number>();
+  // the names a del, or the end of an `except ... as name`, unbinds
+  deleted = new Set<string>();
   nonlocalLines = new Map<string, number>();
   isGenerator = false;
   isAsync = false;
@@ -409,7 +411,7 @@ class Collector {
         this.stmts(st.body);
         for (const h of st.handlers) {
           if (h.type) this.expr(h.type);
-          if (h.name) this.bind(h.name);
+          if (h.name) this.bind(h.name), this.s.deleted.add(h.name);
           this.stmts(h.body);
         }
         this.stmts(st.orelse);
@@ -428,8 +430,14 @@ class Collector {
         if (st.msg) this.expr(st.msg);
         this.dropped = false;
         return;
-      case "Delete":
+      case "Delete": {
+        const names = (t: A.Expr): void => {
+          if (t.k === "Name") this.s.deleted.add(t.id);
+          else if (t.k === "Tuple" || t.k === "List") t.elts.forEach(names);
+        };
+        st.targets.forEach(names);
         return st.targets.forEach((t) => this.bindTarget(t));
+      }
       default:
         return;
     }

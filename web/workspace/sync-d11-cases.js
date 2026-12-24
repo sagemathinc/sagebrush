@@ -1459,6 +1459,33 @@ async function localDuringRebuildView() {
   w.close();
 }
 
+/** A folder with many folders in it, renamed again before its first rename's echo is replayed: where it goes is asked by all that
+ * is in it, and that must not read all of its folders again for each page. */
+async function renamedOnReads(n = 60, d11 = { ...SMALL, planPage: 10 }) {
+  const big = hex(16), rows = [[big, "/mid", "folder"]];
+  for (let i = 0; i < n; i++) { rows.push([hex(16), `/mid/a${i}`, "folder"]); rows.push([hex(16), `/mid/a${i}/in`, "folder"]); }
+  const { w, ns, gp } = await seeded(d11, rows, rows);
+  await w.rename("/mid", "/end");
+  await w.rewriteSettled(60_000);
+  const want = await tree(w), now = Date.now();
+  await new Promise((ok, no) => {
+    const tx = w.ws.transaction(["meta", "entries"], "readwrite");
+    tx.objectStore("meta").put({ gen: gp, rid: "c0ffee01", kind: "debts", ranges: ["/mid"], phase: "pass", start: now, deadline: now + 900_000, times: {} }, W.markerKey(ns));
+    tx.objectStore("entries").put({ path: W.RW, rid: "c0ffee01", kind: "reserved", published: false, rev: 1, n: 0, fails: 0, at: now });
+    tx.oncomplete = ok; tx.onerror = () => no(tx.error);
+  });
+  let lists = 0, pages = 0;
+  const all = IDBIndex.prototype.getAll;
+  IDBIndex.prototype.getAll = function (...x) { if (this.name === "byParent" && this.objectStore.name === "syncIndex") lists++; return all.apply(this, x); };
+  W.REPLAY.before = async () => { pages++; };
+  try { await W.runReplay(w, ns); } finally { IDBIndex.prototype.getAll = all; W.REPLAY.before = null; }
+  const ms = Date.now() - now, folders = 2 * n + 1;
+  check(!(await W.replayOf(w, ns)) && J(await tree(w)) === J(want), `renamed on, ${folders} folders: replayed, all of it still at its last place`);
+  // (its own listing and its destination's, for the pass, the placement, and once more for its own view in each)
+  check(pages > 8 && lists <= 8 * folders, `renamed on, ${folders} folders: its folders read a few times in all, not once a page (${lists} listings, ${pages} pages, ${ms} ms)`);
+  w.close();
+}
+
 export async function run(only = "") {
   const fixtures = { local: () => fixtureLocal(false), "local-wide": () => fixtureLocal(true), confirmed: () => fixtureConfirmed(false), "confirmed-wide": () => fixtureConfirmed(true), forget: () => fixtureConfirmed(false, "forget"), "forget-wide": () => fixtureConfirmed(true, "forget"), flat: fixtureFlat, plan: () => fixtureMaxPlan(false), "plan-wide": () => fixtureMaxPlan(true), "plan-chain": () => fixtureChain(false), "plan-chain-wide": () => fixtureChain(true), "plan-chain-small": () => fixtureChain(true, 5) };
   if (only && !String(only).startsWith("case:")) {
@@ -1471,7 +1498,7 @@ export async function run(only = "") {
   W.configureD11(SMALL);
   // (WIDE=case:<name>,<name>: those cases alone)
   const pick = String(only).startsWith("case:") ? String(only).slice(5).split(",") : null;
-  for (const t of [astraIndependent, astraNestedSettled, astraParentFile, astraConfirmedParent, astraMappedParent, n8MovesOn, n8Stays, n8StaysY, n8Nfc, n8Folder, n8Planned, n8Unobstructed, n8Vacate, n8Caps, n8CapsNames, n8CapsTx, n8Meter, n8Crashes, n8Legacy, n8EqualDepth, localLarge, localStuckAndReload, localPreflightAbandoned, fenceParticipation, confirmedRename, confirmedHalfMoved, swap, cycle3, nested, deep, direct1, destNested, siblings, mixed, nestedRestoreRename, disjointRestore, writeInRestored, secondRefused, confirmedReload, frozenRevision, fencedAndUnplanned, deadlines, caps, debtsReplayed, capDuringSweeps, stagedIndexed, localTakeover, persistentFailure, forgetPlain, forgetMovedOut, forgetMovedBetweenPages, forgetProducerComplete, localDuringRebuildView]) {
+  for (const t of [renamedOnReads, astraIndependent, astraNestedSettled, astraParentFile, astraConfirmedParent, astraMappedParent, n8MovesOn, n8Stays, n8StaysY, n8Nfc, n8Folder, n8Planned, n8Unobstructed, n8Vacate, n8Caps, n8CapsNames, n8CapsTx, n8Meter, n8Crashes, n8Legacy, n8EqualDepth, localLarge, localStuckAndReload, localPreflightAbandoned, fenceParticipation, confirmedRename, confirmedHalfMoved, swap, cycle3, nested, deep, direct1, destNested, siblings, mixed, nestedRestoreRename, disjointRestore, writeInRestored, secondRefused, confirmedReload, frozenRevision, fencedAndUnplanned, deadlines, caps, debtsReplayed, capDuringSweeps, stagedIndexed, localTakeover, persistentFailure, forgetPlain, forgetMovedOut, forgetMovedBetweenPages, forgetProducerComplete, localDuringRebuildView]) {
     if (pick && !pick.includes(t.name)) continue;
     // (each case at most 2 minutes: one that hangs is named, and the rest go on)
     let timer;

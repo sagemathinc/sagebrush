@@ -5,10 +5,11 @@
 //   bun web/workspace/test-e2e-keys.mjs
 import { useCrypto } from "./fleet/core/crypto.mjs";
 import { webCrypto } from "./fleet/core/webcrypto.mjs";
-import { b64, newId, random, unb64, enc } from "./fleet/core/bytes.mjs";
+import { b64, newId, random, sha256b64, unb64, enc } from "./fleet/core/bytes.mjs";
 import { canonText, parseCanonical } from "./fleet/core/canonical.mjs";
 import { keyFromSeed } from "./fleet/core/ed25519.mjs";
 import * as E from "./e2e/core/index.mjs";
+import { parse as parseEntry } from "./e2e/core/envelope.mjs";
 import { hpkeDouble as hpke } from "./e2e/hpke-double.mjs";
 
 useCrypto(webCrypto());
@@ -320,14 +321,16 @@ let state, A, B, C, seed, rec, e0, e1;
   await bad({ ...good.epoch, n: 3 }, "bad_epoch", "a skipped number");
   await bad({ ...good.epoch, n: 1 }, "bad_epoch", "a repeated number");
   await bad({ ...good.epoch, keyring: { ...good.epoch.keyring, epochs: [1] } }, "bad_form", "a keyring with fields beyond its hash");
-  await bad({ ...good.epoch, suite: 2 }, "bad_suite", "an unknown suite");
+  await bad({ ...good.epoch, suite: 2 }, "unsupported_op", "a suite above the ones known: a newer client's");
+  await bad({ ...good.epoch, suite: 0 }, "bad_suite", "a suite that isn't one");
+  await bad({ ...good.epoch, suite: "2" }, "bad_suite", "a suite that isn't a number");
   await bad({ ...good.epoch, keyring: null }, "bad_form", "no keyring after epoch 0");
   const s3 = await apply(s2, await E.sealEntry(P.signer, E.nextBody(s2, ctx, "epoch", { epoch: good.epoch }), P.sign));
   ok(s3.epoch.n === 2, "epoch: a device starts the next epoch");
   await refuses("bad_suite", async () => apply(s3, await E.sealEntry(P.signer, E.nextBody(s3, ctx, "min-suite", { min_suite: 1 }), P.sign)), "suite: the minimum only rises");
   await refuses("bad_suite", async () => apply(s3, await E.sealEntry(P.signer, E.nextBody(s3, ctx, "min-suite", { min_suite: 2 }), P.sign)), "suite: never above the suites in use (and never unknown)");
 
-  // form: other account or audience, non-canonical bytes, unknown op, extra field
+  // form: other account or audience, non-canonical bytes
   await refuses("bad_form", () => E.applyChainEntry(s, pRemovesQ, { ...ctx, account: newId() }), "form: a state of another account");
   await refuses("bad_form", () => E.applyChainEntry(null, gen, { ...ctx, account: newId() }), "form: another account's entry");
   await refuses("bad_signature", async () => apply(s, await E.sealEntry(E.recoverySigner(ctx.account, rk.sign), E.nextBody(s, ctx, "epoch", { epoch: epP.epoch }), rk.sign)), "chain: the recovery key signs nothing but a recovery");
@@ -335,8 +338,85 @@ let state, A, B, C, seed, rec, e0, e1;
   await refuses("bad_form", () => E.applyChainEntry(s, pRemovesQ, { ...ctx, aud: "https://sagebrush.space" }), "form: a state of another audience");
   const pretty = enc(JSON.stringify(parseCanonical(pRemovesQ), null, 1));
   await refuses("bad_form", () => apply(s, pretty), "form: non-canonical bytes");
-  await refuses("bad_form", async () => apply(s, await E.sealEntry(P.signer, { ...E.nextBody(s, ctx, "remove", { remove: Q.id, epoch: epP.epoch }), extra: 1 }, P.sign)), "form: an extra field");
-  await refuses("bad_form", async () => apply(s, await E.sealEntry(P.signer, E.nextBody(s, ctx, "promote", {}), P.sign)), "form: an unknown op");
+
+  // what a newer client writes: unsupported_op (update), never bad_form (damaged), and only once it's known to be signed
+  // by the chain's own keys at its next position
+  const by = async (who, body, co) => apply(s, await E.sealEntry(who.signer, body, who.sign, co));
+  const promote = (extra = {}) => ({ ...E.nextBody(s, ctx, "promote", {}), ...extra });
+  const rkSigner = { signer: E.recoverySigner(ctx.account, rk.sign), sign: rk.sign };
+  await refuses("unsupported_op", () => by(P, promote()), "newer: an unknown op");
+  await refuses("unsupported_op", () => by(P, promote({ level: { any: ["thing"] }, epoch: null })), "newer: an unknown op, whatever its fields");
+  await refuses("unsupported_op", () => by(P, promote(), { recovery: rk.sign }), "newer: an unknown op, whatever its countersignatures");
+  await refuses("unsupported_op", () => by(rkSigner, promote()), "newer: an unknown op the recovery key signed");
+  const forgedOp = parseCanonical(await E.sealEntry(P.signer, promote(), P.sign)); forgedOp.sig = b64(random(64));
+  await refuses("bad_signature", () => apply(s, enc(canonText(forgedOp))), "newer: an unknown op with a signature that isn't the device's says nothing about a version");
+  await refuses("bad_signature", () => by({ signer: P.signer, sign: Q.sign }, promote()), "newer: nor one another key signed in the device's name");
+  await refuses("device_unknown", async () => { const X = await newDevice("stranger"); return by(X, promote()); }, "newer: nor one by a device that isn't the account's");
+  await refuses("device_unknown", async () => apply(s2, await E.sealEntry(Q.signer, E.nextBody(s2, ctx, "promote", {}), Q.sign)), "newer: nor one by a removed device");
+  const rkX = await E.recoveryKeys(E.newRecoverySeed(), ctx.account, ctx.aud);
+  await refuses("bad_signature", () => by({ signer: E.recoverySigner(ctx.account, rkX.sign), sign: rkX.sign }, promote()), "newer: nor one by another recovery key");
+  await refuses("chain_fork", () => by(P, promote({ seq: s.seq + 2 })), "newer: an unknown op at another position is a fork first");
+  await refuses("chain_fork", () => by(P, promote({ prev: b64(random(32)) })), "newer: and on another predecessor");
+  for (const op of ["constructor", "a".repeat(32)]) await refuses("unsupported_op", () => by(P, promote({ op })), `newer: an unknown op is unknown whatever its name (${op.slice(0, 11)})`);
+  for (const k of ["constructor", "toString"]) await refuses("unsupported_op", () => by(P, { ...E.nextBody(s, ctx, "remove", { remove: Q.id, epoch: epP.epoch }), [k]: 1 }), `newer: and an unknown field (${k})`);
+  for (const op of ["__proto__", "toString", "Promote", "", "a".repeat(33), 7, null]) await refuses("bad_form", () => by(P, promote({ op })), `newer: an op that couldn't be one (${J(op).slice(0, 12)}) is a damaged entry`);
+  await refuses("bad_form", async () => { const { prev, ...b } = promote(); return by(P, b); }, "newer: an unknown op without the common fields is a damaged entry");
+  await refuses("bad_form", async () => { const g = parseCanonical(gen).body; return apply(null, await E.sealEntry(P.signer, { ...g, op: "promote" }, P.sign)); }, "newer: a chain still starts with genesis");
+
+  // the pin decides whether a chain that ends in one is the account's: a server can sign one with keys of its own
+  {
+    const run = (entries, pin) => E.replayFrom(entries, ctx, { pin }), pin = E.pinOf(s2);
+    const theirs = async (st, who = P) => E.sealEntry(who.signer, E.nextBody(st, ctx, "promote", {}), who.sign);
+    const good = [gen, addQ, pRemovesQ, await theirs(s2)];
+    await refuses("unsupported_op", () => run(good, pin), "pin: a newer entry after the pinned head");
+    await refuses("unsupported_op", () => run(good, { ...E.pinOf(s) }), "pin: and after an earlier pin");
+    await refuses("chain_fork", () => run(good, { ...pin, hash: b64(random(32)) }), "pin: another hash at the pinned position is a fork, a newer entry after it or not");
+    await refuses("chain_reset", () => run(good, { ...pin, generation: newId() }), "pin: so is another generation a reset");
+    await refuses("chain_fork", async () => run([gen, addQ, await theirs(s, Q)], pin), "pin: a rollback to before a removal, with an entry the removed device signed, is a rollback");
+    await refuses("chain_fork", async () => run([gen, addQ, await theirs(s, Q), pRemovesQ], pin), "pin: and one filled up to the pin's position is a fork");
+    const X = await newDevice("server's"), xr = await E.recoveryKeys(E.newRecoverySeed(), ctx.account, ctx.aud), xe = await nextEpoch(null);
+    const xg = (dev, epoch = xe.epoch) => E.sealEntry(X.signer, E.nextBody(null, ctx, "genesis", { device: dev, recovery: recRec(xr), epoch }), X.sign, { recovery: xr.sign });
+    const x0 = await xg(X.rec), xs = await apply(null, x0);
+    await refuses("chain_reset", async () => run([x0, await theirs(xs, X)], { ...pin, seq: 0, hash: b64(random(32)) }), "pin: a chain of the server's own with its own newer entry isn't the account's");
+    await refuses("chain_fork", async () => run([x0, await theirs(xs, X)], pin), "pin: nor when it is shorter than the pin");
+    for (const [what, g] of [["device kind", await xg({ ...X.rec, kind: "tablet" })], ["suite", await xg(X.rec, { ...xe.epoch, suite: 2 })]]) {
+      await refuses("chain_fork", () => run([g], { ...pin, seq: 0 }), `pin: a genesis of the server's own with a newer ${what} is a fork`);
+      await refuses("chain_fork", () => run([g], pin), `pin: and a rollback under a later pin (${what})`);
+      await refuses("unsupported_op", () => run([g], null), `pin: with none, it can't be told from a newer client's (${what})`);
+    }
+    // (a newer page of the same browser shares the pin, and may have verified past the entry this version doesn't know)
+    const hashOf = (b) => sha256b64(parseEntry(b, ctx).signed);
+    const n3 = good[3], h3 = await hashOf(n3);
+    const next = (prev, seq, extra = {}) => E.sealEntry(P.signer, { ...E.nextBody(s2, ctx, "promote", {}), seq, prev, ...extra }, P.sign);
+    const n4 = await next(h3, s2.seq + 2), h4 = await hashOf(n4);
+    await refuses("unsupported_op", () => run(good, { ...pin, seq: s2.seq + 1, hash: h3 }), "pin: on the newer entry itself (a newer page of this browser verified it)");
+    await refuses("unsupported_op", () => run([...good, n4], { seq: s2.seq + 2, hash: h4, generation: newId() }), "pin: past it, whatever generation it has reached");
+    await refuses("chain_fork", () => run(good, { ...pin, seq: s2.seq + 2, hash: h4 }), "pin: past it, on a chain that stops short");
+    await refuses("chain_fork", () => run([...good, n4], { ...pin, seq: s2.seq + 2, hash: h3 }), "pin: past it, with another hash there");
+    await refuses("chain_fork", async () => run([x0, await theirs(xs, X), good[2], good[3]], { ...pin, seq: 3, hash: h3 }), "pin: past it, the pinned entry shown after others it doesn't follow");
+    await refuses("bad_form", () => run(good, { ...pin, seq: s2.seq + 1, hash: "x" }), "pin: past it, a pin that isn't one");
+  }
+
+  const rm = E.nextBody(s, ctx, "remove", { remove: Q.id, epoch: epP.epoch });
+  await refuses("unsupported_op", () => by(P, { ...rm, why: 1 }), "newer: an unknown field on a known op");
+  await refuses("bad_signature", () => by({ signer: P.signer, sign: Q.sign }, { ...rm, why: 1 }), "newer: an unknown field under a bad signature");
+  await refuses("bad_form", () => by(P, { ...rm, why: 1 }, { device: Q.sign }), "newer: an unknown field with countersignatures the op doesn't have");
+  await refuses("bad_form", () => by(P, { ...rm, device: Q.rec }), "newer: another op's field on a known op is a damaged entry");
+  await refuses("bad_form", async () => { const { epoch, ...b } = rm; return by(P, { ...b, why: 1 }); }, "newer: a known op short of its own field is one too, whatever else it has");
+
+  const T = await newDevice("a newer kind", "tablet");
+  await refuses("unsupported_op", async () => apply(s, await addEntry(s, P, T)), "newer: an unknown kind of device");
+  await refuses("bad_signature", async () => {
+    const body = E.nextBody(s, ctx, "add", { device: T.rec, pop: { enc: b64(random(32)), mac: b64(random(32)) } });
+    return apply(s, await E.sealEntry(P.signer, body, P.sign, { device: Q.sign }));
+  }, "newer: an unknown kind of device that didn't countersign");
+  for (const kind of ["Tab let", "", 7]) await refuses("bad_form", async () => apply(s, await addEntry(s, P, await newDevice("x", kind))), `newer: a kind that couldn't be one (${J(kind)})`);
+  {
+    const N = await newDevice("first", "tablet"), r = await E.recoveryKeys(E.newRecoverySeed(), ctx.account, ctx.aud), e = await nextEpoch(null, new Map());
+    const b = E.nextBody(null, ctx, "genesis", { device: N.rec, recovery: recRec(r), epoch: e.epoch });
+    await refuses("unsupported_op", async () => apply(null, await E.sealEntry(N.signer, b, N.sign, { recovery: r.sign })), "newer: a chain whose first device is of an unknown kind");
+    await refuses("bad_signature", async () => apply(null, await E.sealEntry(N.signer, b, P.sign, { recovery: r.sign })), "newer: and not under a bad signature");
+  }
   const sig = parseCanonical(pRemovesQ); sig.sig = b64(new Uint8Array(64));
   await refuses("bad_signature", () => apply(s, enc(canonText(sig))), "form: a zeroed signature");
 }
@@ -540,6 +620,15 @@ let state, A, B, C, seed, rec, e0, e1;
   for (const k of ["account", "aud", "generation", "seq", "hash"])
     await refuses("chain_unanchored", () => E.loadAnchored(reset, ctx, { ...anchor, [k]: k === "seq" ? anchor.seq + 1 : k === "aud" ? "https://sagebrush.space" : newId() }), `anchor: another ${k} refuses it`);
   await refuses("chain_unanchored", () => E.replayFrom([reset], ctx), "anchor: a fresh client with no anchor refuses a compacted chain");
+  {
+    const nb = { ...body, device: { ...body.device, kind: "tablet" } };
+    const nr = await E.sealEntry(E.recoverySigner(ctx.account, rk.sign), nb, rk.sign, { device: D.sign, recovery: rk2.sign });
+    const suited = await E.sealEntry(E.recoverySigner(ctx.account, rk.sign), { ...body, min_suite: 2, epoch: { ...body.epoch, suite: 2 } }, rk.sign, { device: D.sign, recovery: rk2.sign });
+    await refuses("unsupported_op", () => E.replayFrom([suited], ctx, { anchor: { code: rk2 } }), "anchor: a reset that starts at a newer suite");
+    await refuses("unsupported_op", async () => apply(s, nr), "reset: to a device of a newer kind");
+    await refuses("chain_reset", () => E.replayFrom([nr], ctx, { anchor: { code: rk2 }, pin: E.pinOf(s) }), "anchor: under a pin from before that reset, it is a reset first");
+    await refuses("unsupported_op", () => E.replayFrom([nr], ctx, { anchor: { code: rk2 } }), "anchor: nor is a chain loaded from that reset");
+  }
   const stripped = parseCanonical(reset); delete stripped.co.recovery;
   await refuses("bad_signature", () => E.loadAnchored(enc(canonText(stripped)), ctx, anchor), "anchor: a checkpoint without the new recovery key's countersignature");
   // the code anchor: the typed code's recovery key is the chain's current one, and countersigned the reset
@@ -626,6 +715,7 @@ let state, A, B, C, seed, rec, e0, e1;
   const epG = await nextEpoch(s, sec);
   const byG = (op, fields, co = {}) => E.sealEntry(G.signer, E.nextBody(s, ctx, op, fields), G.sign, co);
   await refuses("provisioned_signer", async () => apply(s, await addEntry(s, G, Q)), "tier: a provisioned key can't add a device");
+  await refuses("provisioned_signer", async () => apply(s, await E.sealEntry(G.signer, E.nextBody(s, ctx, "promote", {}), G.sign)), "tier: nor sign an op this version doesn't know");
   await refuses("provisioned_signer", async () => apply(s, await addEntry(s, G, await newDevice("gpu-2", "provisioned"), { provisioned: atStart })), "tier: nor another provisioned machine");
   await refuses("provisioned_signer", async () => apply(s, await byG("remove", { remove: P.id, epoch: epG.epoch })), "tier: nor remove a device");
   await refuses("provisioned_signer", async () => apply(s, await byG("remove", { remove: G.id, epoch: epG.epoch })), "tier: nor remove itself");

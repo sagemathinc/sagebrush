@@ -44,7 +44,9 @@ export function install(proto, CMDS, deps) {
   const own = (name, fn) => { CMDS[name] = function (nodes, i, ctx, flow) { if (!this.fm) { this.unk(name, flow, ctx.st); return i; } return fn.call(this, nodes, i, ctx, flow); }; };
   const fa = (R) => (R.fa ??= { items: [], cortext: new Map(), plain: [], titleNotes: [], kwKeys: [] });
   // (an argument rendered with its SageTeX items' keys, shown only if the block printing it is)
-  const cap = (R, a, ctx) => R.captured(() => R.inline(a, ctx));
+  // (and its citations with them, fmSink's: written when the block is, in the order it prints them)
+  const cap = (R, a, ctx) => R.captured(() => R.citing([R.fmSink], () => R.inline(a, ctx)));
+  const show1 = (R, k) => { if (k.cite) { const q = R.cites.seq; if (!q.has(k.cite[0])) q.set(...k.cite); } else R.sageShown.add(k); };
   // (a note's [prefix], typeset, its trailing space kept (\email[Contact: ]{...}), with its SageTeX items' keys)
   const prefix = (R, o, ctx) => { if (!o) return [null, []]; const [h, keys] = cap(R, o, ctx); return [h + (/\s$/.test(R.str(o)) ? " " : ""), keys]; };
   // (a note on the last author or affiliation given, as TeX marks it: a \thanks before any author is the title's)
@@ -65,7 +67,7 @@ export function install(proto, CMDS, deps) {
     for (const p of parts) {
       const k = p.findIndex((x) => x.t !== "g" && R.str([x]) === "=");
       if (k < 0) continue;
-      const v = p.slice(k + 1), [h, ks] = R.captured(() => R.inline(v, ctx));
+      const v = p.slice(k + 1), [h, ks] = cap(R, v, ctx);
       if (plain(h)) { vals.push(h.trim()); keys.push(...ks); }
     }
     return [vals.join(", "), keys];
@@ -123,7 +125,7 @@ export function install(proto, CMDS, deps) {
     const [a, j] = this.arg(nodes, i), [h, keys] = cap(this, a, ctx);
     // (revtex prints keywords with showkeys, never with noshowkeys, else by its style: AIP's yes, APS's no)
     if (this.fm === "rev" && (hasOpt(this.clsOpt, "noshowkeys") || (!hasOpt(this.clsOpt, "aip") && !hasOpt(this.clsOpt, "showkeys")))) return j;
-    if (this.titleSeen) { flow.block('<div class="keywords"><i>Keywords:</i> ' + h + "</div>"); for (const k of keys) this.sageShown.add(k); }
+    if (this.titleSeen) { flow.block('<div class="keywords"><i>Keywords:</i> ' + h + "</div>"); for (const k of keys) show1(this, k); }
     else { this.meta.keywords = h; fa(this).kwKeys = keys; }
     return j;
   });
@@ -132,11 +134,14 @@ export function install(proto, CMDS, deps) {
 
   Object.assign(proto, {
     // (the class's kind, for render.mjs's this.fm: revtex's, aastex's or elsarticle's; IEEEtran's none, but this.ieee)
-    fmKind(cls) { this.ieee = cls === "IEEEtran"; return /^revtex/.test(cls) ? "rev" : /^aastex/.test(cls) ? "aas" : cls === "elsarticle" ? "els" : null; },
+    fmKind(cls) {
+      this.ieee = cls === "IEEEtran"; if (!this.ieee) this.fmSink = { has: () => false, set: (...cite) => { this.sageField?.push({ cite }); } };
+      return /^revtex/.test(cls) ? "rev" : /^aastex/.test(cls) ? "aas" : cls === "elsarticle" ? "els" : null;
+    },
     // (render.mjs sec(), first: a \thanks is a note on the author or affiliation before it, not the article's title
     //  note; aastex prints its title block before its first section, as TeX does; false: the core goes on)
     fmSec(n, ctx, flow) {
-      if (n.cmd === "thanks") { const [h, keys] = this.captured(() => this.inline(n.kids, ctx)); note(this, { h, keys, prefix: "" }); return true; }
+      if (n.cmd === "thanks") { const [h, keys] = cap(this, n.kids, ctx); note(this, { h, keys, prefix: "" }); return true; }
       if (this.fm === "aas" && !this.titleSeen && n.cmd !== "footnote" && n.cmd !== "caption") { this.titleSeen = true; flow.block(this.fmBlock()); }
       return false;
     },
@@ -201,6 +206,9 @@ export function install(proto, CMDS, deps) {
         let k = notes.findIndex((x) => x.h === h); if (k < 0) { notes.push({ h, keys }); k = notes.length - 1; }
         return markOf(k);
       };
+      // (elsarticle writes its corresponding authors' notes before the title)
+      if (this.fm === "els") for (const c of F.cortext.values()) show(c.keys);
+      if (m.title) show(this.metaSage.title);
       const title = m.title ? m.title + sup(noteMark(F.titleNotes)) : "";
       const authorNames = (a) => { show(a.keys); return a.name; };
       const affText = (k) => { show(affs[k].keys); return affs[k].h; };
@@ -238,22 +246,23 @@ export function install(proto, CMDS, deps) {
       // (revtex's date, "(Dated: ...)", only when a \date is given and isn't empty (none without one, as TeX's output);
       //  aastex and elsarticle print none in the title block)
       const date = this.fm === "rev" && m.date != null && m.date !== "" ? m.date : "";
-      if (date) show(this.metaSage.date);
-      if (m.title) show(this.metaSage.title);
       const kw = m.keywords ? '<div class="keywords"><i>Keywords:</i> ' + m.keywords + "</div>" : "";
-      if (kw) show(F.kwKeys);
-      const corrNotes = [...F.cortext.values()].map((c, k) => { show(c.keys); return "∗".repeat(k + 1) + " " + c.h; });
-      for (const n of notes) show(n.keys);
+      const corrNotes = [...F.cortext.values()].map((c, k) => "∗".repeat(k + 1) + " " + c.h);
+      // (Physical Review Letters' notes, and revtex4-1's Physical Review B's, are set in the bibliography: cited last)
+      const late = this.fm === "rev" && (hasOpt(this.clsOpt, "prl") || (this.cls === "revtex4-1" && hasOpt(this.clsOpt, "prb"))) ? this.cites.last : null;
+      for (const n of notes) for (const k of n.keys) if (late && k.cite) late.set(...k.cite); else shown.push(k);
       for (const p of F.plain) show(p.keys);
       // (elsarticle's emails: one note, "Email address:" or, for several, "Email addresses:", then any URL)
       const eads = (F.ead || []).filter((e) => !e.url), urls = (F.ead || []).filter((e) => e.url);
       for (const e of F.ead || []) show(e.keys);
+      if (date) show(this.metaSage.date);
+      if (kw) show(F.kwKeys);
       const eadNotes = [...(eads.length ? [(eads.length > 1 ? "Email addresses: " : "Email address: ") + eads.map((e) => e.h).join(", ")] : []), ...(urls.length ? ["URL: " + urls.map((e) => e.h).join(", ")] : [])];
       const all = [...corrNotes, ...notes.map((n, k) => markOf(k) + " " + n.h), ...eadNotes, ...F.plain.map((p) => p.h)];
       // (the abstracts written so far, and their items)
       const abs = (F.abs || []).join(""); F.abs = [];
       show(F.absKeys); F.absKeys = [];
-      for (const k of shown) this.sageShown.add(k);
+      for (const k of shown) show1(this, k);
       return '<div class="titleblock">' + (title ? '<div class="title">' + title + "</div>" : "") + block + (date ? '<div class="date">(Dated: ' + date + ")</div>" : "") +
         "</div>" + abs + kw + (all.length ? '<div class="thanks">' + all.map((t) => "<div>" + t + "</div>").join("") + "</div>" : "");
     },
@@ -278,9 +287,10 @@ function installIeee(proto, CMDS) {
   own("IEEEauthorrefmark", function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i), n = opt(this, "transmag") ? NaN : parseInt(this.str(a), 10); if (!(n <= 0)) flow.html("<sup>" + (n > 0 ? FNSYM[n - 1] ?? roman(n) : this.inline(a, this.innerCtx(ctx))) + "</sup>", ctx.st); return j; });
   // (in a conference's author field marked, and taken out where the title block is made: the override may still come)
   own("IEEEmembership", function (nodes, i, ctx, flow) {
-    const [a, j] = this.arg(nodes, i), mark = this.inTF && conf(this), st = Object.assign({}, ctx.st, { i: true });
+    const [a, j] = this.arg(nodes, i), mark = this.inTF && conf(this) && !this.ieeeMem, st = Object.assign({}, ctx.st, { i: true });
     if (!mark && locked(this)) return j;
-    if (mark) flow.html("\u0001MB", ctx.st); this.walk(a, Object.assign({}, ctx, { st }), flow); if (mark) flow.html("\u0001ME", ctx.st); return j;
+    const c = Object.assign({}, ctx, { st }); if (!mark) { this.walk(a, c, flow); return j; }
+    flow.html("\u0001MB", ctx.st); this.ieeeMem = true; try { this.citing(locked(this) ? [new Map()] : this.citeTo, () => this.walk(a, c, flow)); } finally { this.ieeeMem = false; } flow.html("\u0001ME", ctx.st); return j;
   });
   own("IEEEoverridecommandlockouts", function (nodes, i) { if (!this.titleSeen) this.ieeeOpen = true; return i; });
   const author = CMDS.author;
@@ -321,17 +331,37 @@ function installIeee(proto, CMDS) {
     });
     this.meta.authN = 1; return j;
   };
-  const { sec, titleHtml, titleNotes } = proto;
+  const { sec, titleHtml, titleNotes, titleMark, hasTitle, innerCtx } = proto;
+  // (the columns at the title: \onecolumn's or \twocolumn's, given before it, else the class's; a link's text is in the
+  //  title's line, a box's isn't)
+  for (const [k, nm] of [[1, "onecolumn"], [2, "twocolumn"]]) { const f = CMDS[nm]; CMDS[nm] = function (...a) { this.ieeeCols = k; return f.apply(this, a); }; }
+  for (const nm of ["href", "hyperref", "hyperlink", "hypertarget"]) { const f = CMDS[nm]; CMDS[nm] = function (...a) { const was = this.ieeeLink; this.ieeeLink = true; try { return f.apply(this, a); } finally { this.ieeeLink = was; } }; }
+  // (an \IEEEmembership in a conference's title, author or note: its text, or nothing where the class leaves it out)
+  const member = (R, s) => (s ? s.replace(/\u0001MB([^]*?)\u0001ME/g, locked(R) ? "" : "$1") : s);
   Object.assign(proto, {
-    // (in a title's field a \thanks has no mark, and a \footnote isn't printed)
+    noNotes() { return this.ieee && locked(this); },
+    // (in a title's field neither a \thanks nor a \footnote has a mark; a \footnote's text is kept behind \u0001F, for titleNotes; one inside
+    //  another note or a box (\mbox, a tabular, \textsuperscript) is lost; \u0001G before either's: one of a conference's membership)
     sec(n, ctx, flow) {
       if (!this.ieee || !this.inTF || (n.cmd !== "thanks" && n.cmd !== "footnote")) return sec.call(this, n, ctx, flow);
-      const [h, ks] = this.captured(() => this.inline(n.kids, ctx)), k = this.meta.thanks.push(n.cmd === "thanks" ? h : "") - 1; this.metaSage.thanks[k] = ks;
+      const within = this.ieeeNote; this.ieeeNote = true; let r; try { r = this.captured(() => this.citing(n.cmd === "thanks" ? [this.inTF[1]] : this.citeTo, () => this.inline(n.kids, ctx))); } finally { this.ieeeNote = within; }
+      const h = n.cmd === "thanks" ? r[0] : within || (ctx.ieeeBox && !this.ieeeLink) ? "" : "\u0001F" + r[0], k = this.meta.thanks.push((h && this.ieeeMem ? "\u0001G" : "") + h) - 1; this.metaSage.thanks[k] = r[1];
     },
-    titleHtml(m) { return titleHtml.call(this, this.ieee && m.author ? { ...m, author: m.author.replace(/\u0001MB([^]*?)\u0001ME/g, locked(this) ? "" : "$1") } : m); },
+    innerCtx(ctx, clear) { const c = innerCtx.call(this, ctx, clear); if (this.ieee) c.ieeeBox = true; return c; },
+    titleMark(...a) { titleMark.apply(this, a); this.titles[this.titles.length - 1].cols = this.ieeeCols; },
+    // (a title that is only a note is one)
+    hasTitle(m) { return hasTitle.call(this, m) || (this.ieee && m.title != null); },
+    titleHtml(m) { return titleHtml.call(this, this.ieee ? { ...m, title: member(this, m.title), author: member(this, m.author) } : m); },
     titleNotes(m) {
       if (!this.ieee) return titleNotes.call(this, m);
-      const hs = locked(this) ? [] : this.thanksOrder(m).map(([k]) => m.thanks[k]).filter(Boolean);
+      // (a \footnote is lost in a two-column title's box, and in the table some modes set the authors in; else its text comes
+      //  before the \thanks', with the class's commands locked too; the date and its notes aren't printed)
+      const one = ["technote", "peerreview", "peerreviewca"].some((o) => opt(this, o)) || (m.cols ? m.cols === 1 : opt(this, "onecolumn") && !opt(this, "twocolumn")), au = new Set(m.tf.author);
+      const table = conf(this) || opt(this, "peerreviewca") || (opt(this, "transmag") && !opt(this, "technote"));
+      const fs = [], ts = []; for (const [k] of this.thanksOrder(m)) {
+        let h = member(this, m.thanks[k]); if (m.tf.date?.includes(k)) continue; if (h.startsWith("\u0001G")) { if (locked(this)) continue; h = h.slice(2); } if (h.startsWith("\u0001F")) { if (one && !(table && au.has(k))) fs.push(h.slice(2)); } else if (h && !locked(this)) ts.push(h);
+      }
+      const hs = [...fs, ...ts];
       return hs.length ? '<div class="thanks"><div>' + hs.join("</div><div>") + "</div></div>" : "";
     },
   });
