@@ -3676,6 +3676,9 @@ class FFMatrix:
                 return refuse
             if f is not None:
                 return lambda *a, **k: f(self, *a, **k)
+        elif name == "norm":
+            import _sage_rdf
+            return lambda p=2: _sage_rdf._matrix_norm(self, p)
         if name in _MORE_MATRIX and _load_more():
             return getattr(self, name)
         raise AttributeError("'%s' object has no attribute '%s'" % (type(self).__name__, name))
