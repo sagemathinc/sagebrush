@@ -21,3 +21,8 @@ with(list(a = 1, b = 2), a %>% c(., paste(b %>% paste(., .), .)))
 #-- pipe-inner-dot-piped-verb
 library(dplyr, warn.conflicts = FALSE)
 data.frame(a = c(1, 7), b = c(3, 4)) %>% mutate(z = a %>% pmin(b, .), n = nrow(.))
+#-- pipe-from-dot-refused
+library(dplyr, warn.conflicts = FALSE)
+. <- 5
+f <- . %>% sum(1)
+f(3)

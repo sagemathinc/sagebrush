@@ -291,12 +291,19 @@ def _inner_pipe(e):
 
 
 def _dot_left(e):
-    """The left-hand side of the inner pipe e, where the `.` is that of the pipe around it.  A chain that starts at a
-    bare `.` is a function in magrittr (. %>% sum), not a value: refused."""
-    left = e.args[0][1]
-    if isinstance(left, Sym) and left.name == ".":
+    """The left-hand side of the inner pipe e, where the `.` is that of the pipe around it."""
+    return _value(e.args[0][1])
+
+
+def _value(lhs):
+    """lhs, a pipe's.  A chain that starts at a bare `.` is a function in magrittr (. %>% sum), not a value, also where
+    a variable `.` is there: refused."""
+    first = lhs
+    while isinstance(first, Lang) and _inner_pipe(first):
+        first = first.args[0][1]
+    if isinstance(first, Sym) and first.name == ".":
         raise NotSupported(". %>% f, a function made by a pipe")
-    return left
+    return lhs
 
 
 def _has_dot(e):
@@ -313,7 +320,7 @@ def _pipe(sess, call, args):
     inside an argument's own call (magrittr binds it too) is refused."""
     if len(args) != 2:
         raise NotSupported("%>% with these arguments")
-    lhs = args[0][1].expr
+    lhs = _value(args[0][1].expr)
     rhs = args[1][1].expr
     if isinstance(rhs, Sym):
         return (yield Lang(rhs, [(None, lhs)]))
