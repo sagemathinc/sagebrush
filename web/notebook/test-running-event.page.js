@@ -42,7 +42,7 @@ async function savedMeanwhile() {
     const root = document.body.appendChild(document.createElement("div"));
     const nb = createNotebook(root, { kernel: k, reactive, staleOnLoad: true, ...(reactive ? { analyzer: { analyze: async (c, mode) => analysisToWire(analyzeCell(/^\w+$/.test(c) ? c : "1", "c", { mode })) } } : {}) });
     await nb.attach(st);
-    return { nb, st, saves, sent, k, type: (i, text) => { const { ta } = nb.cells()[i]; ta.value = text; ta.dispatchEvent(new Event("input", { bubbles: true })); }, last: () => saves.at(-1), end: () => { nb.destroy(); root.remove(); } };
+    return { nb, st, saves, sent, k, tell: (d) => told(structuredClone({ ...d, rev: doc.rev + 1 })), type: (i, text) => { const { ta } = nb.cells()[i]; ta.value = text; ta.dispatchEvent(new Event("input", { bubbles: true })); }, last: () => saves.at(-1), end: () => { nb.destroy(); root.remove(); } };
   };
   const old = { outputs: stream("kept\n"), n: "3" };
   const many = async (reactive) => {
@@ -140,6 +140,30 @@ async function savedMeanwhile() {
       await sleep(700);
       o.end();
       return { mid, last: o.last() };
+    },
+    // a cell run twice, by one kernel and then another, and an edit from elsewhere merged during the second run: of its
+    // tags, made on the version before both; or its result replaced there, by one of either kind
+    async marks() {
+      const one = async (first, theirs) => {
+        const was = { id: "a", code: "print 100", ...old }, b = { id: "b", code: "1" };
+        const o = await open([was, b], { reactive: true });
+        o.k.remote = first;
+        await o.nb.run(o.nb.cells()[0]);
+        o.k.remote = !first;
+        o.type(0, "print 1500");
+        const run = o.nb.run(o.nb.cells()[0]);
+        await sleep(150);
+        o.tell({ ...(await o.st.load()), cells: [{ ...was, ...theirs }, b] });
+        o.type(1, "typed");
+        await sleep(900);
+        const c = o.last()?.cells[0];
+        o.k.remote = false;
+        await run;
+        o.end();
+        return { saves: o.saves.length, out: c?.outputs?.map((x) => x.text).join(""), tags: c?.metadata?.tags, mark: c?.metadata?.sagebrush?.hostOutputs };
+      };
+      const tags = ["theirs"], outputs = stream("there\n");
+      return Promise.all([one(true, { metadata: { tags } }), one(false, { metadata: { tags } }), one(false, { outputs, n: "7", metadata: { tags, sagebrush: { hostOutputs: true } } }), one(true, { outputs, n: "7", metadata: { tags } })]);
     },
     // a file's own metadata.sagebrush, a text or a list
     async imported() {
