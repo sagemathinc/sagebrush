@@ -631,8 +631,6 @@ async function hostileTest() {
   assert.ok(compiled - was[0] > total * MOST, "many of the calls ran compiled");
 }
 const MOST = 0.05;
-test("Python arguments that ordinary programs seldom have", hostileTest);
-
 test("Python differential gate", async () => {
   await C.initParser();
   C.R.importModule("sys").path.push(C.libDir());
@@ -752,6 +750,8 @@ a = np.ones(1)
   for (let i = 0; i < total; i += 100) batch(programs.slice(i, i + 100));
   console.log(`seed 0x1a51, ${total}/${total} identical, ${compiled - ran} compiled, ${refused - skipped} refused, ${wide - firstWide} used BigInt, ${deopts - before} deopts`);
 });
+
+test("Python arguments that ordinary programs seldom have", hostileTest);
 
 test("helpers that return tuples: always compiled, and as an ordinary call", async () => {
   await C.initParser();
