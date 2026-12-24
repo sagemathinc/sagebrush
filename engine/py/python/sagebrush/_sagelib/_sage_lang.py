@@ -101,6 +101,9 @@ def _steps(start, end, step, tolerance):
         n = int(q.ceil()) if kind == "AlgebraicReal" else _m.ceil(q)
         return n, q == n
     if kind == "AlgebraicNumber" or kind.startswith("NumberField"):
+        if kind == "AlgebraicNumber":
+            from _sage_qqbar import AA
+            q = AA(q)  # (ceil is a method of the real ones only)
         n = int(q.ceil())
         return n, bool(q == n)
     if kind.startswith("RealInterval"):

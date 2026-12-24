@@ -103,7 +103,13 @@ def compare(a, b):
 
 
 def periodic(pre, period):
-    """continued_fraction((pre, period)); with an empty period, the finite one."""
+    """continued_fraction((pre, period)); with an empty period, the finite one.
+
+    EXAMPLES::
+
+        sage: continued_fraction(([3], [7, 1])), continued_fraction(([3, 7], []))
+        ([3; (7, 1)*], [3; 7])
+    """
     return Periodic(pre, period) if period else _sa.continued_fraction(list(pre))
 
 
