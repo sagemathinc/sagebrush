@@ -9,14 +9,6 @@
   "owner": "Sage groups",
   "reason": "Enumerate the exact group order for the graph vertex set."
  },
- "lib/sage_permgroup.py :: PermutationGroup.character_table :: raise NotImplementedError(\"character_table for this permutation group\") #0": {
-  "class": "coverage",
-  "owner": "Sage groups"
- },
- "lib/sage_permgroup.py :: PermutationGroup.conjugacy_classes_representatives :: raise NotImplementedError(\"conjugacy_classes_representatives for this permutation group\") #0": {
-  "class": "coverage",
-  "owner": "Sage groups"
- },
  "lib/sage_permgroup.py :: PermutationGroup.cycle_index :: counts = self.cycle_type_counts(limit=order, samples=0) #0": {
   "class": "none",
   "owner": "Sage groups",
@@ -172,5 +164,10 @@
   "explained": true,
   "owner": "permutation groups",
   "reason": "Projective points, transversals and enumeration each check a quarter of the session heap before allocation."
+ },
+ "lib/sage_permgroup.py :: _whole_decimals :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "permutation groups",
+  "reason": "a symbolic degree without a numerical value is not taken for an integer; the constructor's TypeError follows, and nothing is refused for size"
  }
 }

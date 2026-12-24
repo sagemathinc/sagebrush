@@ -12,6 +12,7 @@ import { mountHost } from "./pane-hosts";
 import { textWaits } from "./location-file";
 import { FILES, fileMode, leaveFiles, openInHome, paneOf, placeRender, saveHome, toHomeable } from "./home";
 import { fileOpened } from "./hooks";
+import { oldForm } from "./location-file";
 import { uiNext } from "./ui-flag";
 import { current, save } from "./session";
 import { moveTab, pinOnUse, pinTab, type TabArt } from "./tabs";
@@ -33,6 +34,11 @@ export type Host = {
   /** Changed by the agent while another tab was shown: its tab says so until it is shown. */
   changed?: boolean;
   flush?: () => Promise<void>;
+  /** The page is about to load afresh: what is typed here saved first; whether nothing here would be lost. (Without
+   *  it, flush says: rejected, something isn't saved.) */
+  leave?: () => Promise<boolean>;
+  /** Whether text here isn't in its file, now. */
+  unsaved?: () => boolean;
   /** Closing: saved, or kept as a copy, or (false) neither, and then it stays (ART-C2/C4 r3). */
   release?: () => Promise<Released>;
   /** Closing without keeping anything. */
@@ -57,6 +63,34 @@ export function paneShell(pane: HTMLElement) {
   return { head: $(".pane-head", pane), body: $(".pane-body", pane), bar: $(".pane-bar", pane) };
 }
 
+/** The bar of a host that could neither save nor keep a copy as its thread (or Home) was closed. */
+const notClosed = (threadId: string, h: Host, why: string): Bar => ({
+  kind: "refused",
+  text: why,
+  actions: [
+    { label: "Try again", run: () => void closePaneOf(threadId) },
+    // (the one rescue that needs no storage: the frozen content, downloaded)
+    ...(h.download?.() ? [{ label: "Download a copy", run: () => saveDownload(h.download!()) }] : []),
+    {
+      label: "Close without keeping",
+      run: () =>
+        void (async () => {
+          await h.dispose?.();
+          if (hosts.get(h.key) === h) hosts.delete(h.key);
+          h.el.remove();
+          await closePaneOf(threadId);
+        })(),
+    },
+  ],
+});
+/** A host that wouldn't go with its thread, as it is, to tab `id` of another (Home): its text stays the person's. */
+export function moveHost(h: Host, to: string, id: string) {
+  hosts.delete(h.key);
+  h.key = hostKey(to, id);
+  hosts.set(h.key, h);
+  if (h.bar?.kind === "refused") h.bar = notClosed(to, h, h.bar.text);
+}
+
 /** Close every host of a thread: each saves, or keeps what it couldn't save as a copy, then goes (notebooks stopped,
  * editors destroyed). One that could do neither stays, shown, with its own bar: Try again, or Close without keeping.
  * True when all have gone. */
@@ -73,25 +107,7 @@ export async function releaseHosts(threadId: string | null): Promise<boolean> {
         return;
       }
       kept = [k, h];
-      h.bar = {
-        kind: "refused",
-        text: r.why,
-        actions: [
-          { label: "Try again", run: () => void closePaneOf(threadId) },
-          // (the one rescue that needs no storage: the frozen content, downloaded)
-          ...(h.download?.() ? [{ label: "Download a copy", run: () => saveDownload(h.download!()) }] : []),
-          {
-            label: "Close without keeping",
-            run: () =>
-              void (async () => {
-                await h.dispose?.();
-                if (hosts.get(k) === h) hosts.delete(k);
-                h.el.remove();
-                await closePaneOf(threadId);
-              })(),
-          },
-        ],
-      };
+      h.bar = notClosed(threadId, h, r.why);
     }),
   );
   if (!kept) return true;
@@ -188,6 +204,37 @@ async function mayStopRunning(busy: [string, Host][]): Promise<boolean> {
 // #1792: an artifact's tab closed (its ×, or a middle click), its host saved or kept first as when the pane closes: the
 // next tab is shown, or the pane closes with the last. The artifact stays in the chat: its card there, the pane's All
 // artifacts, or the agent's writing it again bring the tab back.
+/** A chat's files closed in another tab of this browser: closed here as their ✕ would (saved first, or asked about); one
+ *  running here stays, and is open again there. */
+export function closedElsewhere(threadId: string) {
+  if (fileMode) return;
+  const t = current(), shut = t.closed ?? [];
+  // (a preview tab the other took for its next file: one shown or worked in here stays, a kept tab from now on)
+  for (const [k, a] of previewed) {
+    if (!k.startsWith(`${threadId}\n`) || t.artifacts.some((x) => x.id === a.id)) continue;
+    previewed.delete(k);
+    if (a.id !== openArtifact && (a.preview || !hosts.has(hostKey(threadId, a.id)))) continue;
+    const { preview: _, ...kept } = a;
+    t.artifacts = [...t.artifacts, kept];
+    save();
+  }
+  // (asked once for each close there: a tab that couldn't be closed stays, with its bar, and isn't asked again as the
+  //  chat goes on)
+  for (const k of tried) if (k.startsWith(`${threadId}\n`) && !shut.includes(k.slice(threadId.length + 1))) tried.delete(k);
+  const here = shut.filter((id) => (id === openArtifact || hosts.has(hostKey(threadId, id))) && !tried.has(`${threadId}\n${id}`));
+  const runs = here.filter((id) => hosts.get(hostKey(threadId, id))?.nb?.isRunning());
+  if (runs.length) { t.closed = shut.filter((id) => !runs.includes(id)); save(); }
+  for (const id of here) if (!runs.includes(id)) {
+    const k = `${threadId}\n${id}`;
+    tried.add(k);
+    // (closed: opened again and closed there once more, it closes here again)
+    void closeTab(threadId, id).then(() => { if (!hosts.has(hostKey(threadId, id))) tried.delete(k); });
+  }
+}
+const tried = new Set<string>();
+/** the tabs shown here that were previews when they were, by chat and artifact, as they are now */
+const previewed = new Map<string, TabArt>();
+
 /** The thread's latest artifact whose tab the person hasn't closed (null: none). */
 export const lastOpen = (t: Thread): string | null => { const c = closedOf(t); return [...t.artifacts].reverse().find((x) => !c.has(x.id))?.id ?? null; };
 export const closedOf = (t: Thread) => new Set((Array.isArray(t.closed) ? t.closed : []).filter((x): x is string => typeof x === "string"));
@@ -201,7 +248,7 @@ function reopenTab(t: Thread, id: string) {
 //  host is still this one, and a tab closed twice is closed once)
 const STOP_WAIT_MS = 5000;
 const TAB_COPY = { stillRunning: "A cell is still running in this notebook, so its tab stays open." } as const;
-async function closeTab(threadId: string, id: string) {
+export async function closeTab(threadId: string, id: string) {
   if (paneOf().id !== threadId) return;
   const k = hostKey(threadId, id);
   // (text of the person's waits for a view of this tab's (its file moved while another was shown): shown first, so its
@@ -277,7 +324,8 @@ export function artifactBrowser() {
   dlg.setAttribute("aria-labelledby", "arts-dlg-t");
   const h = Object.assign(document.createElement("h3"), { id: "arts-dlg-t", textContent: "Artifacts in this chat" });
   const list = Object.assign(document.createElement("div"), { className: "arts-list" });
-  for (const x of t.artifacts) {
+  // (this browser's file, in the form its tab had before: its one tab is the other's)
+  for (const x of t.artifacts.filter((a) => !(oldForm(a) && t.artifacts.some((b) => b.id === a.path)))) {
     const b = Object.assign(document.createElement("button"), { type: "button", className: "arts-item" + (x.id === openArtifact ? " on" : "") });
     b.dataset.art = x.id;
     b.append(
@@ -323,6 +371,7 @@ export function renderArtifacts() {
     renderBar(undefined);
     return;
   }
+  if ((a as TabArt).preview || previewed.has(`${thread.id}\n${a.id}`)) previewed.set(`${thread.id}\n${a.id}`, a);
   // (shown again: its tab is back, #1792)
   reopenTab(thread, a.id);
   const closed = closedOf(thread);
@@ -344,7 +393,7 @@ export function renderArtifacts() {
         //  replaces it; every tab dragged into another order)
         const pv = uiNext() && (x as TabArt).preview ? " preview" : "";
         const drag = uiNext() ? ` draggable="true" data-drag="${esc(x.id)}"` : "";
-        return `<span class="tab-wrap${on}${pv}"${drag}><button class="tab${on}${pv}" data-tab="${esc(x.id)}"${pv ? ` title="Preview: the next file you click in Files opens here instead. Double-click to keep it open."` : ""}>${artifactIcon(x)} ${esc(x.title)}${run ? ` <span class="tab-running">· running</span>` : ""}${changed ? ` <span class="tab-changed">· changed</span>` : ""}</button><button class="tab-x" type="button" data-close="${esc(x.id)}" title="Close" aria-label="Close ${esc(x.title)}">×</button></span>`;
+        return `<span class="tab-wrap${on}${pv}"${drag}${x.location?.startsWith("machine:") ? " data-at-host" : ""}><button class="tab${on}${pv}" data-tab="${esc(x.id)}"${pv ? ` title="Preview: the next file you click in Files opens here instead. Double-click to keep it open."` : ""}>${artifactIcon(x)} ${esc(x.title)}${run ? ` <span class="tab-running">· running</span>` : ""}${changed ? ` <span class="tab-changed">· changed</span>` : ""}</button><button class="tab-x" type="button" data-close="${esc(x.id)}" title="Close" aria-label="Close ${esc(x.title)}">×</button></span>`;
       })
       .join("");
     // (the control that had the focus has it again after the head is redrawn: a tab, copy, full screen or close, BAC-6)

@@ -1,3 +1,4 @@
+import { notebookSession } from "../src/notebook-session";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -119,10 +120,13 @@ test("ours (not strict): marimo's analysis, plus the reads of a name's previous 
   // (a handler may run after any part of the try's body: what the body deletes is unbound there, rebound or not)
   assert.deepEqual(refs("class C:\n    x = 1\n    try:\n        del x\n        f()\n        x = 2\n    except ValueError: del x\n    except TypeError: result = x"), ["TypeError", "ValueError", "f", "x"]);
   assert.deepEqual(refs("class C:\n    x = 1\n    try:\n        del x\n        x = 2\n    except E: pass\n    else: result = x"), ["E"]);
-  // (after the try, a body that completes has bound them again: a `_` name stays the class's, PR #10110's review)
+  // (after the try, a body that completes has bound them again, a handler not surely: a `_` name is looked up as Python
+  // does, in the class's namespace, else the cell's own, #15415)
+  const either = (n: any) => [n._type, n.id, n.alt];
+  const eitherX = ["Name", "_x", "_cell_c_x"];
   const tt = parse("_x = 10\nclass C:\n    _x = 1\n    try:\n        del _x\n        _x = 2\n    except ValueError:\n        pass\n    result = _x", "exec");
   mangleLocals(tt, "c");
-  assert.equal(tt.body[1].body[2].value.id, "_x");
+  assert.deepEqual(either(tt.body[1].body[2].value), eitherX);
   // (a `:=` in a method's default maybe binds the class's name)
   assert.deepEqual(refs("class C:\n    def method(self, p=True or (x := 1)): pass\n    if flag: del x\n    else: result = x"), ["flag", "x"]);
   // (`except*`'s handlers may all run, in turn; the else still excludes them)
@@ -132,10 +136,94 @@ test("ours (not strict): marimo's analysis, plus the reads of a name's previous 
   assert.deepEqual([...analyzeCell("class C:\n    x = 1\n    try:\n        del x\n        f()\n        x = 2\n    except ValueError: del x").deleted], []);
   assert.deepEqual([...analyzeCell("class C:\n    try: del x\n    except NameError: result = x").deleted], []);
   assert.deepEqual([...analyzeCell("class C:\n    global x\n    del x").deleted], ["x"]);
-  // (a `_` name the class may not have bound is the cell's, renamed)
+  // (a `_` name the class may not have bound: either)
   const t = parse("_x = 10\nclass C:\n    if flag: _x = 1\n    if flag: del _x\n    else: result = _x", "exec");
   mangleLocals(t, "c");
-  assert.equal(t.body[1].body[1].orelse[0].value.id, "_cell_c_x");
+  assert.deepEqual(either(t.body[1].body[1].orelse[0].value), eitherX);
+  // (each read in the class's body, as the run has it; #15415)
+  const priv = (code: string) => {
+    const tree = parse(code, "exec");
+    mangleLocals(tree, "c");
+    const body = tree.body[tree.body.length - 1].body;
+    const last = body[body.length - 1];
+    return (last._type === "If" ? last.orelse[0] : last).value;
+  };
+  assert.equal(priv("class C:\n    def m(self, p=(_x := 1)): pass\n    if flag: del _x\n    else: result = _x").id, "_x");
+  assert.deepEqual(either(priv("class C:\n    _x = 1\n    del _x\n    result = _x")), eitherX);
+  assert.equal(priv("class C:\n    result = _x").id, "_cell_c_x");
+  assert.deepEqual(either(priv("class C:\n    if flag: _x = 1\n    result = _x")), eitherX);
+  // (whatever `locals` is in the cell)
+  assert.deepEqual(either(priv("def f(locals): pass\nclass C:\n    if flag: _x = 1\n    result = _x")), eitherX);
+  // (a class in a function: never the function's x, which it doesn't see)
+  assert.deepEqual(refs("def f():\n    class C:\n        if flag: x = 1\n        r = x\n    x = 5\n    return C.r"), ["flag", "x"]);
+  assert.deepEqual(refs("def f():\n    class C:\n        r = x\n    x = 5\n    return C.r"), []);
+  // (a method reads the cell's, not the class's)
+  assert.equal(priv("class C:\n    _x = 1\n    f = lambda: _x").body.id, "_cell_c_x");
+  // (what the body may not have bound, or may have deleted, is the module's too: #17023, #15413, #15414)
+  for (const [body, want] of [
+    ["if flag: x = 1\nr = x", ["flag", "x"]],
+    ["if flag: x = 1\nelse: x = 2\nr = x", ["flag"]],
+    ["if flag: x = 1\nelse: raise E\nr = x", ["E", "flag"]],
+    ["flag and (x := 1)\nr = x", ["flag", "x"]],
+    ["(x := 1) and flag\nr = x", ["flag"]],
+    ["y = flag and (x := 1) and x", ["flag"]],
+    ["(x := 1) if flag else (x := 2)\nr = x", ["flag"]],
+    ["(x := 1) if flag else 0\nr = x", ["flag", "x"]],
+    ["0 < flag < (x := 1)\nr = x", ["flag", "x"]],
+    ["assert flag, (x := 1)\nr = x", ["flag", "x"]],
+    ["def m(self, p=flag and (x := 1)): pass\nr = x", ["flag", "x"]],
+    ["x = 1\ntry:\n    del x\n    x = 2\n    raise V\nexcept V: del x\nr = x", ["V", "x"]],
+    ["x = 1\ntry:\n    del x\n    x = f()\nexcept V: pass\nr = x", ["V", "f", "x"]],
+    ["try: x = f()\nexcept V: x = 0\nr = x", ["V", "f"]],
+    ["try: x = f()\nexcept V: raise\nr = x", ["V", "f"]],
+    ["try: x = f()\nexcept V: pass\nr = x", ["V", "f", "x"]],
+    ["try: x = f()\nfinally: r = x", ["f", "x"]],
+    ["try: x = f()\nfinally: pass\nr = x", ["f"]],
+    ["try: f()\nfinally: x = 1\nr = x", ["f"]],
+    ["x = 1\ntry: f()\nexcept V as x: pass\nr = x", ["V", "f", "x"]],
+    ["try: f()\nexcept V as x: r = x", ["V", "f"]],
+    ["try: f()\nexcept x as x: r = x", ["f", "x"]],
+    ["try: f()\nexcept V as x:\n    del x\n    r = x", ["V", "f", "x"]],
+    ["x = 1\ntry:\n    try:\n        del x\n        f()\n        x = 2\n    finally: pass\nfinally: r = x", ["f", "x"]],
+    ["for i in s: x = i\nr = x", ["s", "x"]],
+    ["for x in x: pass", ["x"]],
+    ["for x in s: r = x", ["s"]],
+    ["x = 1\nfor i in s:\n    r = x\n    del x\n    x = i", ["s", "x"]],
+    ["x = 1\nfor i in s:\n    if i: continue\n    x = 2\nr = x", ["s"]],
+    ["while (x := f()): pass\nr = x", ["f"]],
+    ["with s: x = f()\nr = x", ["f", "s", "x"]],
+    ["with s as x: pass\nr = x", ["s"]],
+    ["match v:\n    case [x]: pass\nr = x", ["v", "x"]],
+    ["match v:\n    case [x]: r = x", ["v"]],
+    ["match v:\n    case [x]: pass\n    case x: pass\nr = x", ["v"]],
+    ["match v:\n    case [x]: pass\n    case _: r = x", ["v", "x"]],
+    // (a pattern's values are looked up before it binds its names)
+    ["match v:\n    case x.real as x: r = x", ["v", "x"]],
+    ["match v:\n    case x if flag: pass\nr = x", ["flag", "v"]],
+    // (a handler's type is evaluated after those before it; `except*`'s handlers run after one that raised)
+    ["try: f()\nexcept (x := V): pass\nexcept E: r = x", ["E", "V", "f"]],
+    ["try: f()\nexcept V: pass\nexcept (x := E): pass\nr = x", ["E", "V", "f", "x"]],
+    ["x = 1\ntry: f()\nexcept* V:\n    del x\n    raise\nexcept* E: r = x", ["E", "V", "f", "x"]],
+    // (`x += ...` reads x first; decorators, then defaults, then keyword-only ones)
+    ["if flag: x = 1\nx += (x := 1)", ["flag", "x"]],
+    ["def m(a=x, *, b=(x := 1)): pass", ["x"]],
+    ["def m(a=(x := 1), *, b=x): pass", []],
+    ["@f(x)\ndef m(a=(x := 1)): pass", ["f", "x"]],
+    // (an annotation is evaluated when asked for: the class may have deleted the name by then)
+    ["x = 1\ndef m() -> x: pass", []],
+    ["x = 1\ndef m() -> x: pass\nif flag: del x", ["flag", "x"]],
+  ] as [string, string[]][])
+    assert.deepEqual(refs("class C:\n" + body.replace(/^/gm, "    ")), want, body);
+  // (a match of many cases, a try of many handlers: linear too, and no recursion)
+  const cases = "class C:\n    match 0:\n" + Array.from({ length: 20000 }, (_, i) => `        case ${i}: r${i % 100} = ${i}\n`).join("");
+  const t2 = Date.now();
+  assert.deepEqual(sorted(analyzeCell(cases).refs), []);
+  assert.ok(Date.now() - t2 < 8000, `${Date.now() - t2} ms`);
+  // (and a class's body of many ifs stays linear)
+  const manyIn = "class C:\n" + Array.from({ length: 20000 }, (_, i) => `    v${i} = 1\n    if flag: v${i} = 2\n`).join("");
+  const t1 = Date.now();
+  assert.deepEqual(sorted(analyzeCell(manyIn).refs), ["flag"]);
+  assert.ok(Date.now() - t1 < 8000, `${Date.now() - t1} ms`);
   // (the arms are followed only in a class's body: a cell of many ifs stays linear)
   const many = Array.from({ length: 30000 }, (_, i) => `v${i} = 1\nif flag: pass\n`).join("");
   const t0 = Date.now();
@@ -263,7 +351,8 @@ test("ours (not strict): marimo's analysis, plus the reads of a name's previous 
   mangleLocals(tree2, "c");
   ids.length = 0;
   walk(tree2);
-  assert.deepEqual(ids, ["_cell_c_x:Store", "_cell_c_x:Load", "_x:Store", "_x:Store"]);
+  assert.deepEqual(ids, ["_cell_c_x:Store", "_x:Load", "_x:Store", "_x:Store"]);
+  assert.equal(tree2.body[1].body[0].body[0].value.alt, "_cell_c_x");
   assert.deepEqual(refs(cls + "        y = x"), ["ValueError"]);
   assert.deepEqual(refs(cls + "        ys = [i for i in x]"), ["ValueError"]);
   assert.deepEqual(refs(cls + "        def m(self, p=x): return p"), ["ValueError"]);
@@ -315,12 +404,64 @@ test("Sage var(): names of any script define; a private one with keywords is the
   for (const code of ["var('_x', domain='real')", "var('_x', latex_name='t')"]) {
     const tree: any = parse(code, "exec");
     mangleLocals(tree, "abc", { sage: true });
-    const st = tree.body[0];
-    assert.equal(st._type, "Assign");
-    assert.equal(st.targets[0].id, "_cell_abc_x");
-    assert.equal(st.value.func.attr, "var");
-    assert.equal(st.value.keywords.length, 1);
+    const call = tree.body[0].value;
+    assert.equal(call.func.func.attr, "_cell_func");
+    assert.deepEqual([call.func.args[0].value, call.func.args[1].id, call.args[0].value, call.keywords.length], ["_cell_abc", "var", "_x", 1]);
   }
+});
+
+test("a private name a function declares `global` is the cell's wherever the function binds it", () => {
+  const names = (code: string) => {
+    const tree = parse(code, "exec"), out: string[] = [];
+    mangleLocals(tree, "c");
+    const walk = (n: any): void => {
+      if (Array.isArray(n)) return n.forEach(walk);
+      if (!n || typeof n !== "object") return;
+      if (n._type === "Name") out.push(n.id);
+      if (n._type === "Global") out.push(...n.names);
+      if (n._type === "alias") out.push(n.asname);
+      for (const k of Object.keys(n)) if (k !== "_type") walk(n[k]);
+    };
+    walk(tree.body);
+    return [...new Set(out.filter((n) => /_n$/.test(n)))];
+  };
+  for (const body of ["_n = 1", "_n += 1", "for _n in (1, 2): pass", "import m as _n", "del _n", "(_n := 1)", "_n = _n + 1\n    return lambda: _n"])
+    assert.deepEqual(names(`_n = 0\ndef f():\n    global _n\n    ${body}\nf()\nprint(_n)`), ["_cell_c_n"], body);
+  assert.deepEqual(names("class C:\n    global _n\n    _n = 1"), ["_cell_c_n"]);
+  // (without the declaration: the function's own)
+  assert.deepEqual(names("def f():\n    _n = 1\n    return _n"), ["_n"]);
+});
+
+test("a private name in a reactive cell has the value Python gives it", async () => {
+  const messages: any[] = [];
+  const session = notebookSession((m) => messages.push(m), { captureStreams: true });
+  await session.ready;
+  let id = 0;
+  const run = async (code: string) => {
+    await session.handle({ id: ++id, code, mangle: `k${id}` });
+    return messages.filter((m) => m.id === id && m.stream).map((m) => m.text).join("").trim();
+  };
+  const cls = (body: string, end = "print(C.r)") => `_x = 10\nclass C:\n${body.replace(/^/gm, "    ")}\n${end}`;
+  // (first, another cell takes the name `locals`)
+  await run("locals = lambda: {}");
+  for (const [code, want] of [
+    [cls("if True: _x = 1\nr = _x"), "1"],
+    [cls("if False: _x = 1\nr = _x"), "10"],
+    ["def f(locals): pass\n" + cls("if False: _x = 1\nr = _x"), "10"],
+    [cls("_x = 1\ndel _x\nr = _x"), "10"],
+    [cls("_x += 1\nr = _x", "print(C.r, _x)"), "11 10"],
+    [cls("try: 1/0\nexcept (_x := TypeError): pass\nexcept Exception: r = _x is TypeError"), "True"],
+    [cls("if False: _x = 1\ndef g() -> _x: pass\nr = g.__annotations__['return']"), "10"],
+    [cls("def g() -> _x: pass\n_x = 3", "print(C.g.__annotations__['return'])"), "3"],
+    ['class C:\n    global _n\n    _n = 2\n    del _n\nprint("ok")', "ok"],
+    ["_n = 0\ndef outer(_n):\n    def f():\n        global _n\n        _n = 1\n        return _n\n    return f()\nprint(outer(8), _n)", "1 1"],
+    ["_n = 0\ndef f():\n    global _n\n    [(_n := i) for i in [7]]\nf()\nprint(_n)", "7"],
+    ["_n = 0\ndef f():\n    global _n\n    def g(a=(_n := 8)): pass\nf()\nprint(_n)", "8"],
+    ["_n = 0\ndef f():\n    def g(a=[(_n := i) for i in [9]]): pass\n    return _n\nprint(f(), _n)", "9 0"],
+    ["_n = 0\ndef f():\n    global _n\n    try: 1/0\n    except Exception as _n: pass\nf()\ntry: print(_n)\nexcept NameError: print('gone')", "gone"],
+    ["_n = 0\ntry: 1/0\nexcept Exception as _n: print(type(_n).__name__)\ntry: print(_n)\nexcept NameError: print('gone')", "ZeroDivisionError\ngone"],
+  ])
+    assert.equal(await run(code), want, code);
 });
 
 test("import * is refused in Sagebrush's words: why, and the way forward (no 'marimo')", () => {
@@ -503,15 +644,15 @@ test("Sage var() in a block: only what surely ran before shadows var or owns a r
   assert.ok(g(["match True:\n    case u.value:\n        var('u')\n        print(u)", "from types import SimpleNamespace\nu = SimpleNamespace(value=True)"]).parents("c0").has("c1"));
 });
 
-test("Sage var() in a block: a private var() there is left as it is, var maybe bound otherwise; a var() cell's edge that closes a cycle yields; a := that may not run binds nothing (Codex on #7565, round 2)", () => {
-  // (2: a call of var() in a block isn't rewritten to SR.var: in the block, a case, a with, a := or another cell may
-  // have bound var)
+test("Sage var() in a block: a private var() there is the cell's own, if var is Sage's as it runs; a var() cell's edge that closes a cycle yields; a := that may not run binds nothing (Codex on #7565, round 2)", () => {
+  // (2: a call of var() in a block calls what var is there: in the block, a case, a with, a := or another cell may have
+  // bound it)
   for (const code of ["match str:\n    case var:\n        result = var('_u')", "if True:\n    result = var('_u')"]) {
     const tree: any = parse(code, "exec");
     mangleLocals(tree, "abc", { sage: true });
     const st = code.startsWith("match") ? tree.body[0].cases[0].body[0] : tree.body[0].body[0];
-    assert.equal(st.value.func._type, "Name", code);
-    assert.equal(st.value.func.id, "var", code);
+    assert.equal(st.value.func.func.attr, "_cell_func", code);
+    assert.equal(st.value.func.args[1].id, "var", code);
   }
   const g = (cells: string[]) => new NotebookGraph(cells.map((code, i) => ({ id: `c${i}`, code })), { analyze: (code, id) => analyzeCell(code, id, { mode: "sage" }) });
   // (1: a var() above its reader that it reaches: from the ordinary definition below, no cycle)
@@ -596,13 +737,19 @@ test("Sage var() inside an expression: shadowing is per function and from above,
   assert.deepEqual(provider(["u = 42", "a = None and var('u')", "print(u)"]), ["c0"]);
 });
 
-test("Sage var(): an assigned private var() binds the cell's own name too (Codex #5436 8)", () => {
-  const tree: any = parse("a = var('_u')", "exec");
-  mangleLocals(tree, "abc", { sage: true });
-  const st = tree.body[0];
-  assert.equal(st._type, "Assign");
-  assert.deepEqual(st.targets.map((t: any) => t.id), ["a", "_cell_abc_u"]);
-  assert.equal(st.value.func.attr, "var");
+test("Sage var() and function(): a call naming private names is made for its cell, everything around it as written (#5576, #5577, #7616)", () => {
+  const cell = (code: string) => { const tree: any = parse(code, "exec"); mangleLocals(tree, "abc", { sage: true }); return tree; };
+  for (const code of ["a = var('_u')", "a, _b = var(['_u', 'v'])", "var(('_u',))", "if c:\n    a = [function('_f')]", "def f(): return var('_x')", "function(name='_f')", "var(names)", "var(*names)", "function(f'_{n}')", "var('x', '_y')"]) {
+    let made = 0;
+    JSON.stringify(cell(code), (key, v) => { if (key === "attr" && v === "_cell_func") made++; return typeof v === "bigint" ? String(v) : v; });
+    assert.equal(made, 1, code);
+  }
+  assert.deepEqual(cell("a = b = var('_u')").body[0].targets.map((t: any) => t.id), ["a", "b"]);
+  // (left as written: public names only, or another function's)
+  for (const code of ["var('x y')", "var(['x', 'y'], domain='real')", "function('foo', nargs=1)", "SR.var('_x')", "var('__x')", "x.var('_x')", "if c:\n    var('_')"]) assert.deepEqual(cell(code), parse(code, "exec"), code);
+  // (an output name, read after a call that binds it, is the cell's; before it, the interpreter's)
+  const read = cell("print(_)\nvar('_')\nprint(_)").body;
+  assert.deepEqual([read[0].value.args[0].id, read[2].value.args[0].id], ["_", "_cell_abc_"]);
 });
 
 // ---- Codex's final round on #5436
@@ -616,19 +763,9 @@ test("Sage var(): a reader takes the nearest definition above it, ordinary or va
   assert.ok(b.parents("c2").has("c1"), JSON.stringify([...b.parents("c2")]));
 });
 
-test("Sage var(): var is shadowed only from the statement that binds it on, in the analysis and the private rewrite (Codex #5436 final 2, 3)", () => {
+test("Sage var(): var is shadowed only from the statement that binds it on (Codex #5436 final 2, 3)", () => {
   assert.ok(analyzeCell("var('u'); var = str.upper", "c", { mode: "sage" }).defs.has("u"));
   assert.ok(!analyzeCell("var = str.upper\na = var('u')", "c", { mode: "sage" }).defs.has("u"));
-  const tree: any = parse("var = str.upper\na = var('_u')", "exec");
-  mangleLocals(tree, "abc", { sage: true });
-  assert.equal(tree.body[1].value.func._type, "Name");
-});
-
-test("Sage var(): an annotated private var() keeps its annotation (Codex #5436 final 5)", () => {
-  const tree: any = parse("a: str = var('_u')", "exec");
-  mangleLocals(tree, "abc", { sage: true });
-  assert.ok(tree.body.some((st: any) => st._type === "AnnAssign" && st.target.id === "a" && st.annotation.id === "str"), JSON.stringify(tree.body.map((s: any) => s._type)));
-  assert.ok(tree.body.some((st: any) => st._type === "Assign" && st.targets.some((t: any) => t.id === "_cell_abc_u")));
 });
 
 test("Octave updates read and define their target without enabling them in MATLAB", () => {

@@ -41,3 +41,25 @@ for n in [200, 2000]:
         print(n, "RecursionError")
     except Exception as err:
         print(n, type(err).__name__)
+# the real part and the floor of nested roots: 2^n steps for n levels, or the
+# engine's stack, before
+for n in [40, 140, 2000]:
+    v = chain(n)
+    print(n, abs(float(real(v)) - 1.618033988749895) < 1e-14, bool(imag(v) == 0))
+v = chain(40)
+print(floor(v), v.is_real())
+# past 200 levels: a real constant's real part is itself, and never a double,
+# which is wrong after 100 steps (Sage 10.10's v.n(1024) gives these digits)
+v = pi/5
+for i in range(101): v = 2*v^2 - 1
+print(v.real_part().n(256).n(53), bool(v.real_part() == v), v.imag_part())
+v = SR(1)/7
+for i in range(160): v = sin(pi*v)
+print(v.real_part().n(512).n(53), (v + I*pi).imag_part(), ((1 + 2*I)*v + 3*I).imag_part().n(512).n(53))
+for n in [300, 1100]:
+    v = SR(2)
+    for i in range(n): v = sqrt(v - 5)
+    try:
+        print(n, abs(v.real_part().n() - 1/2) < 1e-14)
+    except NotImplementedError as err:
+        print(n, err)

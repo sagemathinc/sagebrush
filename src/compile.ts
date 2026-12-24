@@ -22,8 +22,9 @@ import { INTR, INTR_GRADING } from "./runtime/interrupt";
 import { listingEpoch } from "./runtime/listing-epoch";
 import { classCellReport, endsWithSemicolon } from "./magic-syntax";
 import { sha256Hex } from "./runtime/sha256";
+import { rememberNumpy } from "./jit/dispatch";
 import { intDigits } from "./runtime/format";
-import { sourceText } from "./runtime/source-coding";
+import { readSource } from "./runtime/source-coding";
 
 const builtinNames = new Set(Object.keys(R.builtins));
 
@@ -391,6 +392,7 @@ if (recording !== null) {
   });
 }
 
+const DIGEST_BYTES = 32;
 // The compiled module, from the cache when there.
 function compileCached(source: string, filename: string, name: string, sage: boolean, jsName: string): { compiled: Compiled; script: Script } {
   const pre = precompiled(source, filename, name, sage);
@@ -420,14 +422,21 @@ function compileCached(source: string, filename: string, name: string, sage: boo
       compiled = compile(source, filename, name, false, false, { sage, warn: syntaxWarnings(filename) });
       writeAtomic(jsonPath, JSON.stringify({ code: compiled.code, lineMap: encodeLineMap(compiled.lineMap), sum: sum(compiled.code) }));
     }
+    // V8's data is checked against the SHA-256 written before it: V8 checks its version, flags and source length but
+    // no sum of the bytes (its release builds), and runs a damaged file's bytecode. One flipped bit was a segmentation
+    // fault at every start, for as long as the file stayed there.
+    const digest = (data: Uint8Array) => createHash("sha256").update(data).digest();
     let cachedData: Buffer | undefined;
     try {
-      cachedData = readFileSync(v8Path);
+      const file = readFileSync(v8Path);
+      const data = file.subarray(DIGEST_BYTES);
+      if (file.length > DIGEST_BYTES && digest(data).equals(file.subarray(0, DIGEST_BYTES))) cachedData = data;
     } catch {}
     const script = new Script(compiled.code, { filename: jsName, cachedData });
     if (cachedData === undefined || (script as any).cachedDataRejected) {
       try {
-        writeAtomic(v8Path, script.createCachedData());
+        const data = script.createCachedData();
+        writeAtomic(v8Path, Buffer.concat([digest(data), data]));
       } catch {}
     }
     return { compiled, script };
@@ -485,7 +494,7 @@ export function execModule(source: string, filename: string, name: string, isPac
     if (e instanceof PySyntaxError) throw syntaxError(e);
     throw e;
   }
-  R.scripts.set(jsName, { filename, lines: source.split("\n"), lineMap: compiled.lineMap, globals: new WeakRef(m), module: true });
+  R.scripts.set(jsName, { filename, lines: source.split("\n"), lineMap: compiled.lineMap, globals: new WeakRef(m), sage, module: true });
   const fn = script.runInThisContext();
   try {
     if (sage) R.loader.exec("import _sage_lazy as _sage_lazy_; _sage_lazy_.session(globals()); del _sage_lazy_\n", m, "exec", "<sage>");
@@ -495,6 +504,7 @@ export function execModule(source: string, filename: string, name: string, isPac
     throw e;
   }
   libraryModuleRan(m, libRelPath(filename));
+  if (name === "numpy" || name === "numpy.random") rememberNumpy(m, libRelPath(filename));
   // (the module the import gives is what sys.modules holds once the code has run, as CPython's _load_unlocked: a
   // module that replaced its own entry, the lazy-module idiom, is imported as its replacement)
   // (under the key it was registered as: the library's own modules are registered under their private name first)
@@ -629,7 +639,7 @@ R.loader.exec = (src: string, ns: any, mode: string, filename: string, opts: Com
   }
   if (mode === "check" || mode === "check-eval" || mode === "check-single") return null;
   const jsName = `py:<exec-${++execCounter}>`; // no spaces: it may become a //# sourceURL
-  R.scripts.set(jsName, { filename, lines: src.split("\n"), lineMap: compiled.lineMap, globals: new WeakRef(ns) });
+  R.scripts.set(jsName, { filename, lines: src.split("\n"), lineMap: compiled.lineMap, globals: new WeakRef(ns), sage: copts.sage });
   return pyEntry(runInThisContext(compiled.code, { filename: jsName }), ns, R, frameState);
 };
 
@@ -776,8 +786,8 @@ const fileRead = (p: string) => {
       return fsOSError(e, p);
     }
     // (in the codec a coding declaration names, PEP 263, else UTF-8; a Buffer in Node, a plain Uint8Array from the
-    // browser's fs, web/shims/fs.ts, so decoded with TextDecoder, never Buffer's toString)
-    return sourceText(bytes);
+    // browser's fs, web/shims/fs.ts, so never decoded with Buffer's toString)
+    return readSource(bytes, p, "string");
   }
   try {
     return embedded[p.slice(LIB_VIRTUAL.length + 1)];
@@ -882,12 +892,16 @@ R.loader.load = (name: string) => {
   const leaf = parts[parts.length - 1];
   const portions: string[] = [];
   for (const d of dirs) {
-    if (absentFrom(d, leaf)) continue;
+    const absent = absentFrom(d, leaf);
     const pkg = pathJoin(d, leaf, "__init__.py");
+    const isPackage = !absent && fileExists(pkg);
+    // A negative listing skips both probes. A package wins over a sibling .py.
+    if (R.loader.search && !isVirtual(d)) R.loader.search(resolvePath(process.cwd(), cwdPath(pathJoin(d, leaf))), isPackage);
+    if (absent) continue;
     // (`import sagebrush` that finds the library's own file: the one module object the library has, libraryPackage)
-    if (fileExists(pkg)) return isLibraryPackageFile(name, pkg) ? libraryPackage(name.slice(PUBLIC_PACKAGE.length), name) : execFile(fileRead(pkg), pkg, name, true);
+    if (isPackage) return isLibraryPackageFile(name, pkg) ? libraryPackage(name.slice(PUBLIC_PACKAGE.length), name) : execPathFile(d, pkg, name, true);
     const file = pathJoin(d, leaf + ".py");
-    if (fileExists(file)) return isLibraryPackageFile(name, file) ? libraryPackage(name.slice(PUBLIC_PACKAGE.length), name) : execFile(fileRead(file), file, name, false);
+    if (fileExists(file)) return isLibraryPackageFile(name, file) ? libraryPackage(name.slice(PUBLIC_PACKAGE.length), name) : execPathFile(d, file, name, false);
     // (absolute, as CPython's: a relative sys.path entry against the current directory)
     if (dirExists(pathJoin(d, leaf))) portions.push(resolvePath(cwdPath(pathJoin(d, leaf))));
   }
@@ -897,6 +911,13 @@ R.loader.load = (name: string) => {
   if (found !== null) return execFile(found[0], found[1], name, /[\\/]__init__\.py$/.test(found[1]));
   return portions.length ? namespacePackage(name, portions) : null;
 };
+// A module file a sys.path search found: read once, offered to R.loader.admit (which may refuse it before any of
+// it runs: the notebook's import rule, web/worker.ts) with the very text that then runs.
+function execPathFile(dir: string, file: string, name: string, isPackage: boolean): any {
+  const text = fileRead(file);
+  if (R.loader.admit && !isVirtual(dir) && !mounted.has(file)) R.loader.admit(name, resolvePath(process.cwd(), cwdPath(file)), text);
+  return execFile(text, file, name, isPackage);
+}
 // The portions of namespace package `leaf` in `dirs`, or null if a module or package of the name is there
 function nsPortions(dirs: string[], leaf: string): string[] | null {
   const portions: string[] = [];

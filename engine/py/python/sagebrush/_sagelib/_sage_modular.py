@@ -3869,25 +3869,37 @@ class EllipticCurve_rational_field:
 
         INPUT:
 
-        - ``algorithm``, ``leading_coefficient`` -- as in Sage;
-          ``algorithm`` is one of Sage's names ('pari', the default,
+        - ``algorithm`` -- (default: 'pari') one of Sage's names ('pari',
           'sympow', 'rubinstein', 'magma', 'zero_sum', 'all'); every one
-          gives the same rank, computed as below.
-        - ``proof`` -- (default: False; not in Sage, and by keyword only) if True, return only a proved order
-          of vanishing.  For 0 and 1 the root number and L(E,1) or L'(E,1)
-          are enclosed on balls (engine/ap/src/lcert.rs: every exponential
-          and E_1 enclosed, the tails bounded with |a_n| <= 2n), so a nonzero
-          enclosure proves it with no floating-point assumption.  For r >= 2
-          it is the certified rank (see rank()): the order of vanishing of
-          L(E,s) at s = 1 equals the rank of E(Q) for every E/Q, proved in
-          the preprint cited in rank().  A numerically small L^(k)(E,1) is
-          never taken to be 0; when the rank is not certified this raises
-          NotImplementedError.
+          gives the same rank: the series below in doubles, and the
+          enclosures of 'dokchitser' when the doubles rest on a threshold
+          (r >= 2, where a lower derivative below 1e-6 was taken for a zero,
+          or |L^(r)(E,1)| below 1e-4) or fail.  'dokchitser' (not in Sage):
+          the enclosures always.
         - ``leading_coefficient`` -- (default: False) if True, return
           (r, L^(r)(E,1)), as Sage does.
+        - ``proof`` -- (default: False; not in Sage, and by keyword only) if
+          True, return only a proved order of vanishing, with no numerics in
+          the way.  For 0 and 1 the root number and L(E,1) or L'(E,1) are
+          enclosed on balls (engine/ap/src/lcert.rs: every exponential and
+          E_1 enclosed, the tails bounded with |a_n| <= 2n), so a nonzero
+          enclosure proves it.
+          For r >= 2 it is the certified rank (see rank()): the order of
+          vanishing of L(E,s) at s = 1 equals the rank of E(Q) for every
+          E/Q, proved in the preprint cited in rank().  A numerically small
+          L^(k)(E,1) is never taken to be 0; when the rank is not certified
+          this raises NotImplementedError.
 
         ALGORITHM: L^(r)(E,1) = 2 r! sum_n a_n/n G_r(2 pi n / sqrt(N)) with
-        generalized exponential integrals G_r (Buhler, Gross and Zagier).
+        generalized exponential integrals G_r (Buhler, Gross and Zagier), in
+        doubles.  The enclosures: L^(k)(E,1) for k up to 12 on balls by
+        Dokchitser's method (E.lseries().dokchitser(), engine/ap/src/lfun.rs);
+        r is the first k of the root number's parity whose enclosure excludes
+        0, the precision rising from 53 to 848 bits until one does, and every
+        lower derivative of that parity is checked again at twice that
+        precision.  Their enclosures containing 0 is evidence, not proof,
+        that they vanish (proof=True is what certifies r).  Past order 12 it
+        raises ArithmeticError.
 
         EXAMPLES::
 
@@ -3895,6 +3907,60 @@ class EllipticCurve_rational_field:
             [0, 1, 2]
             sage: EllipticCurve('389a1').analytic_rank(leading_coefficient=True)  # abs tol 1e-8
             (2, 1.51863300057685)
+            sage: EllipticCurve('389a1').analytic_rank(algorithm='dokchitser', leading_coefficient=True)  # abs tol 1e-12
+            (2, 1.51863300057685)
+            sage: EllipticCurve('389a1').analytic_rank(algorithm='pari')  # Sage's default name
+            2
+
+        Tiny nonzero lower derivatives are not passed over: with a stand-in
+        evaluator where L(E,1) = 2^-150, L''(E,1) = 2^-60 and L''''(E,1) = 5,
+        the enclosures give order 4 at 53 bits, 2 at 106 and 0 at 212, and
+        the answer is 0::
+
+            sage: import _sage_ec as _ec  # sagebrush only
+            sage: from fractions import Fraction as Fr  # sagebrush only
+            sage: def stand_in(E, s, k=0, prec=53, check=False):  # sagebrush only
+            ....:     vals, rad = {0: Fr(1, 2**150), 2: Fr(1, 2**60), 4: Fr(5)}, Fr(1, 2**prec)
+            ....:     d = [vals.get(j, Fr(0)) for j in range(k + 1)]
+            ....:     return {"eps": 1, "derivs": [(v - rad, v + rad, 0, 0, complex(float(v))) for v in d], "check": None}
+            sage: real, _ec.lseries_values = _ec.lseries_values, stand_in  # sagebrush only
+            sage: try:  # sagebrush only
+            ....:     r = _ec.analytic_rank_balls(EllipticCurve('11a1'))
+            ....: finally:
+            ....:     _ec.lseries_values = real
+            sage: r[0], r[1] == 2.0**-150, r[2]  # sagebrush only
+            (0, True, 424)
+
+        No order past the one asked for is looked at::
+
+            sage: _ec.analytic_rank_balls(EllipticCurve('389a1'), max_rank=1)  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            ArithmeticError: L(E,s) seems to vanish to order > 1 at s = 1 (no derivative's enclosure excludes 0 at 848 bits)
+
+        A root number that the functional equation left open, and that was
+        taken from the doubles, is checked on every later evaluation, those
+        of an equal curve included::
+
+            sage: from _sagebrush_lib import ap as _ap  # sagebrush only
+            sage: modes, engine = [], _ap.lfun  # sagebrush only
+            sage: def undecided_once(*args, check=True):  # sagebrush only
+            ....:     modes.append(check)
+            ....:     if len(modes) == 1:
+            ....:         raise ArithmeticError("RootNumberUndecided")
+            ....:     return engine(*args, check=check)
+            sage: _ap.lfun = undecided_once  # sagebrush only
+            sage: try:  # sagebrush only
+            ....:     r = [_ec.analytic_rank_balls(EllipticCurve('389a1'))[0] for _ in range(2)]
+            ....: finally:
+            ....:     _ap.lfun = engine
+            ....:     _ec._guessed_signs.discard(389)
+            sage: r, modes[0], set(modes[1:])  # sagebrush only
+            ([2, 2], True, {'always'})
+            sage: EllipticCurve('389a1').analytic_rank(algorithm='lcalc')
+            Traceback (most recent call last):
+            ...
+            ValueError: algorithm lcalc not defined
             sage: EllipticCurve('37a1').analytic_rank(proof=True)  # sagebrush only
             1
             sage: EllipticCurve('389a1').analytic_rank(proof=True)  # sagebrush only
@@ -3913,27 +3979,40 @@ class EllipticCurve_rational_field:
             sage: E.analytic_rank(proof=True)    # long time  # sagebrush only
             4
         """
-        if not isinstance(algorithm, str) or algorithm not in ("pari", "sympow", "rubinstein", "magma", "zero_sum", "all"):
+        if not isinstance(algorithm, str) or algorithm not in ("pari", "sympow", "rubinstein", "magma", "zero_sum", "all", "dokchitser"):
             raise ValueError("algorithm %s not defined" % (algorithm,))
         import _sage_ec as _ec
         ld = self._ldata()
-        r, v = _ec.analytic_rank_numerical(ld, _ec.root_number(ld))
-        if proof and r >= 2:
-            # (the order of vanishing is the rank, a theorem: the rank, when
-            # certified, is the analytic rank; small numerical values of
-            # L^(k)(E,1) are never taken as zeros)
+        if proof:
+            # (proved, with no numerics in the way: 0 and 1 from the balls of
+            # lcert.rs, r >= 2 the certified rank, which equals it)
+            low = _ec.certified_low_rank(ld)
+            if low is not None:
+                r = low
+            else:
+                try:
+                    r = self.rank(proof=True)
+                except NotImplementedError as e:
+                    raise NotImplementedError("the analytic rank is not proved here: L(E,1) and L'(E,1) do not "
+                                              "decide it and the rank, equal to it, is not certified (%s); use "
+                                              "proof=False" % (e,))
+            if not leading_coefficient:
+                return r
+            from sage_all import RR
+            v = _ec.lseries_values(self, 1.0, r, 53)["derivs"][r][4].real
+            return r, RR(v)
+        if algorithm == "dokchitser":
+            r, v, _ = _ec.analytic_rank_balls(self)
+        else:
             try:
-                rc = self.rank(proof=True)
-            except NotImplementedError as e:
-                raise NotImplementedError(
-                    "analytic rank %d is only numerical: the rank, equal to it, is not certified here (%s); "
-                    "use proof=False" % (r, e))
-            if rc != r and leading_coefficient:
-                raise NotImplementedError("analytic rank %d (the certified rank) but the numerics gave %d: "
-                                          "the leading coefficient is not computed" % (rc, r))
-            r = rc
-        elif proof and _ec.certified_low_rank(ld) != r:
-            raise NotImplementedError("analytic rank %d: the error bounds do not decide it (use proof=False)" % r)
+                r, v = _ec.analytic_rank_numerical(ld, _ec.root_number(ld))
+            except ArithmeticError:
+                # (the doubles failed: their root number test, or an order past 10)
+                r, v = None, 0.0
+            if r is None or r >= 2 or abs(v) < 1e-4:
+                # (the doubles took a lower derivative below 1e-6 for a zero, or
+                # stopped at a small one: decide on the enclosures)
+                r, v, _ = _ec.analytic_rank_balls(self)
         if leading_coefficient:
             from sage_all import RR
             return r, RR(v)
@@ -4444,6 +4523,18 @@ class EllipticCurve_rational_field:
         m = self.minimal_model()
         aps = _ap.aplist(m._a, 1000)
         g = _ec.search_generator(m._a, aps, self._bad(), float(height_limit or 9.0))
+        if g is None and self.torsion_order() % 2:
+            # the points the 2-descent found, on the quartics and on the
+            # 4-coverings above them (each checked on E there): a point of
+            # infinite order (a multiple of a generator, saturated below)
+            try:
+                found = self._general_two_descent().get("points", [])
+            except (NotImplementedError, ArithmeticError, ValueError):
+                found = []
+            for P in found:
+                if _ec.on_curve(m._a, P) and _ec.point_order(m._a, P) == 0:
+                    g = (P, _ec.canonical_height(m._a, P, m._bad()))
+                    break
         if g is None:
             raise NotImplementedError("no point of infinite order of naive height <= %s found; descent is needed" % (height_limit or 9.0))
         # saturated: the point of least height found may be a multiple of a
@@ -4652,8 +4743,14 @@ class EllipticCurve_rational_field:
         return d["rank_bounds"]
 
     def rank_bounds(self):
-        """(lower, upper) bounds for the rank from 2-descent: the general
-        descent's alone, as Sage's (571a1: (0, 2), Sha[2] of order 4).  With a
+        """(lower, upper) bounds for the rank from 2-descent, sharpened by
+        4-descent: points found on the 4-coverings raise the lower bound, and
+        a 2-Selmer class with no everywhere locally soluble 4-covering lowers
+        the upper bound by 2 (only when both descents are proved).  Where a
+        quartic has a bad prime above 2048 there is no 4-descent, and the
+        result is the 2-descent's bounds, as Sage's.  Sage's
+        bounds come from 2-descent alone (571a1: (0, 2), Sha[2] of order 4;
+        here (0, 0)).  With a
         rational point of order 2 the descent is via 2-isogeny, weaker than
         Sage's full 2-descent, and a certified analytic rank 0 or 1 gives
         the bounds instead, as Sage's descent finds them there.
@@ -4664,8 +4761,13 @@ class EllipticCurve_rational_field:
             (2, 2)
             sage: EllipticCurve([0, 0, 1, -7, 6]).rank_bounds()  # sagebrush only
             (3, 3)
-            sage: E = EllipticCurve('571a1'); E.rank_bounds(), E.rank()
-            ((0, 2), 0)
+            sage: E = EllipticCurve('571a1'); E.rank_bounds(), E.rank()  # sagebrush only; Sage 10.10: ((0, 2), 0)
+            ((0, 0), 0)
+
+        A generator found on a 4-covering (its naive height is about 10^17)::
+
+            sage: EllipticCurve([-877, 65]).rank_bounds()
+            (1, 1)
             sage: [EllipticCurve([-n*n, 0]).rank_bounds() for n in [33, 79]]
             [(0, 0), (1, 1)]
 
@@ -4681,7 +4783,18 @@ class EllipticCurve_rational_field:
             if r is not None:
                 return (r, r)
             return self.two_descent_by_two_isogeny()
-        return self._general_two_descent()["rank_bounds"]
+        d = self._general_two_descent()
+        lo, hi = d["rank_bounds"]
+        # 4-descent: a 2-Selmer class with no everywhere locally soluble
+        # 4-covering above it lies outside the image of the 4-Selmer group,
+        # which is the kernel of the Cassels pairing on the 2-Selmer group;
+        # the pairing is alternating, so the image has even codimension and
+        # the rank is at most dim - 2.  Only when both the 2-Selmer count
+        # and that 4-descent are proved (certified, nothing assumed).
+        if lo < hi and d.get("certified") and not d.get("assumes"):
+            if any(r.get("proved_empty") for r in d.get("four", ())):
+                hi = max(lo, hi - 2)
+        return (lo, hi)
 
     def _parity_bounds(self, lo, hi):
         """(lo, hi) narrowed by parity: rank = (1 - w)/2 mod 2 (Sha is finite,
@@ -5300,16 +5413,18 @@ class _Dokchitser:
     def __init__(self, E, prec=53):
         self._E = E
         self._prec = int(prec)
+        if self._prec < 1:
+            raise ValueError("prec (=%d) must be positive" % self._prec)
+        if self._prec > 4096:
+            # (the evaluator's limit: past it the digits would be wrong)
+            raise NotImplementedError("dokchitser(prec=%d): more than 4096 bits are not available in sagebrush yet" % self._prec)
 
     def __repr__(self):
         return "Dokchitser L-function of the %r" % (self._E,)
 
     def _value(self, s, k):
         import _sage_ec as _ec
-        from sage_all import RR, CC
-        z = complex(s)
-        v = _ec.lseries_values(self._E, z, k, self._prec)["derivs"][k][4]
-        return RR(v.real) if z.imag == 0 else CC(v.real, v.imag)
+        return _ec.lseries_number(self._E, s, k, self._prec)
 
     def __call__(self, s):
         return self._value(s, 0)
@@ -5339,9 +5454,11 @@ class _LSeries:
 
     def __call__(self, s):
         """L(E, s) at any complex s: a real number for real s, else a complex
-        one.  Away from s = 1 by Dokchitser's method on balls
+        one.  By Dokchitser's method on balls
         (engine/ap/src/lfun.rs): the value is enclosed, and the functional
-        equation is checked at two splitting points on every call.
+        equation is checked at two splitting points, once for the same
+        coefficients and precision.  s is read as dokchitser() reads it; the
+        value has 53 bits (dokchitser(prec) gives more).
 
         EXAMPLES::
 
@@ -5362,17 +5479,36 @@ class _LSeries:
             True
         """
         import _sage_ec as _ec
-        from sage_all import RR, CC
-        if s == 1:
-            ld = self._E._ldata()
-            return RR(_ec.L1(ld, _ec.root_number(ld)))
-        z = complex(s)
-        v = _ec.lseries_values(self._E, z, 0)["derivs"][0][4]
-        return RR(v.real) if z.imag == 0 else CC(v.real, v.imag)
+        return _ec.lseries_number(self._E, s)
 
     def dokchitser(self, prec=53):
         """The L-function as an object with values, derivatives and
         Dokchitser's functional-equation check (engine/ap/src/lfun.rs).
+
+        INPUT:
+
+        - ``prec`` -- (default: 53) the precision in bits, at most 4096.
+          Above 53 the values are elements of RealField(prec), or of
+          ComplexField(prec) for s not real.
+
+        s is used exactly when it is an integer, a rational whose denominator
+        is a power of 2, a float or complex, or an element of a real or
+        complex field of any precision.  Any other s (1/3, sqrt(2), pi*I) is
+        first rounded to 2 prec + 64 significant bits in each part, and the
+        value is L at that rounded s.  A symbolic expression is evaluated
+        twice at least, with more bits, until its digits settle; that is no
+        proof that they are right, for it can cancel by more than those bits.
+        At 53 bits an expression that cannot be evaluated above 53 bits
+        (erf(1)) is taken with those.  A decimal literal, or a string
+        ("1+2j"), is read by its digits (above 53 bits,
+        0.3 is 3/10), except that at 53 bits a literal that is a double is
+        that double, and a string's numbers are the nearest doubles;
+        RR(3/10) is always its double.
+
+        The error is about 2^-prec relative to |L(E, s)| (a complex value's
+        smaller part can have fewer correct digits); where the value cannot
+        be told from 0 at prec bits, it is about 2^-prec absolutely.  A tiny
+        value that would need more than 4096 bits is a NotImplementedError.
 
         EXAMPLES::
 
@@ -5383,6 +5519,31 @@ class _LSeries:
             True
             sage: L.check_functional_equation() < 1e-15  # sagebrush only
             True
+
+        More precision, in the value and in s (L(E, -1) = 0)::
+
+            sage: L = EllipticCurve('11a1').lseries().dokchitser(prec=128)
+            sage: L(2)
+            0.54604803621501351833412666043344433859
+            sage: L(2).parent()
+            Real Field with 128 bits of precision
+            sage: L(-1), L(-1 + 1/2^70)  # sagebrush only
+            (0.00000000000000000000000000000000000000, -9.8999150396300708355746345346789632182e-23)
+            sage: L(1 + I).parent()
+            Complex Field with 128 bits of precision
+
+        The functional equation is checked again whenever the coefficients
+        change (this notices most wrong ones, not those that satisfy it too
+        or that change nothing at this precision)::
+
+            sage: E = EllipticCurve('11a1'); L = E.lseries().dokchitser()
+            sage: L(2)  # abs tol 1e-14
+            0.546048036215014
+            sage: E._ldata().an[2] = 5  # sagebrush only
+            sage: L(2)  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            ArithmeticError: L-function evaluation: CheckFailed
         """
         return _Dokchitser(self._E, prec)
 

@@ -53,6 +53,7 @@ import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { capture, judge, python } from "./run-judge.mjs";
+import { heldBy, untilFree } from "./folder-held.mjs";
 import { signerVerdict } from "./signer-judge.mjs";
 import { controlsMode, controlNamesIn, releaseSignerVerdict, expectation, CONTROL_NAMES } from "./release-judge.mjs";
 
@@ -296,14 +297,20 @@ if (passed) {
   const data = mkdtempSync(join(tmpdir(), "sagebrush-app-data-"));
   const r = await windowsLaunch(false, data);
   const good = r.code === 0 && /^ok persist: windows at /m.test(r.line) && (!r.left.length || process.platform === "win32");
-  console.log(good ? "the second window saw nothing of the first's storage, and the same files" : `FAIL ${r.left.length ? "a window's web view data folder was left after the app quit" : "the two-window check failed (above)"}`);
+  console.log(good ? "the second window saw nothing of the first's storage, and the same files" : `FAIL ${r.code === 0 && /^ok persist: windows at /m.test(r.line) ? "a window's web view data folder was left after the app quit" : "the two-window check failed (above)"}`);
   passed = good;
+  // (the next launch removes the folder if nothing holds it: so it starts once the last one's web view has let go)
+  if (passed && r.left.length) {
+    const f = await untilFree(r.left.map((x) => join(data, "webviews", x)), 60000);
+    console.log(f.last ? `FAIL a window's web view still holds its data folder ${f.ms} ms after the app quit: ${f.last}` : `the window's web view data folder is free ${f.ms} ms after the app quit${f.first ? ` (at first: ${f.first})` : ""}`);
+    passed = !f.last;
+  }
   if (passed) {
     console.log("\nthe control: the same, the second window's reading done in the first (must fail, for that reason)");
     const c = await windowsLaunch(true, data);
     const why = c.code === 1 && /^FAIL persist: windows at .*saw the first's marker in local, session, idb/m.test(c.line);
     console.log(why ? "the control failed, for its reason, as it must" : `FAIL the control didn't fail for its reason (the markers seen): ${c.line}`);
-    if (c.left.length) console.log("FAIL the last launch's web view data folders weren't removed at this launch");
+    if (c.left.length) console.log(`FAIL the last launch's web view data folders weren't removed at this launch, though nothing held them before it (now: ${c.left.map((x) => heldBy(join(data, "webviews", x)) || "free").join("; ")})`);
     passed &&= why && !c.left.length;
   }
 }
@@ -323,7 +330,10 @@ if (passed) {
 function listTree(dir, rel = "") {
   if (!existsSync(dir)) return null;
   const out = [];
-  for (const e of readdirSync(join(dir, rel), { withFileTypes: true })) {
+  let list;
+  // (a folder that can't be read is an entry that says so: the run then fails with its verdict, not with this error)
+  try { list = readdirSync(join(dir, rel), { withFileTypes: true }); } catch (e) { return [`${rel || "."} (not read: ${e.code ?? e})`]; }
+  for (const e of list) {
     const r = rel ? `${rel}/${e.name}` : e.name;
     if (e.isDirectory()) out.push(`${r}/`, ...listTree(dir, r));
     else out.push(r);
@@ -341,7 +351,7 @@ async function signerLaunch(control) {
   o.close();
   // (the approvals window's web view data folder once the app has quit: signer.rs DATA_FOLDER)
   const left = listTree(join(data, "signer-webview"));
-  console.log(`  the approvals window's data folder after the app quit: ${left === null ? "absent" : left.length ? `${left.length} entries: ${left.slice(0, 80).join(", ")}` : "empty"}`);
+  console.log(`  the approvals window's data folder after the app quit: ${left === null ? "absent" : left.length ? `${left.length} entries: ${left.slice(0, 400).join(", ")}` : "empty"}`);
   const v = signerVerdict({ err: res.err, out: res.out, seen: o.seen, control, code: res.code, signal: res.signal, problems: res.problems, left, platform: process.platform });
   console.log(`launch${control ? ` (control: ${control})` : ""}: ${persistLine(res)} (exit ${res.code}); reached the command ${v.counts.dispatches} (${v.counts.dispatchesOthers} not the approvals window's), signed ${v.counts.signed} (${v.counts.signedOthers} not the approvals window's)`);
   console.log(`  the other server (${o.origin}) saw: ${o.seen.length ? o.seen.join("; ") : "nothing"}`);

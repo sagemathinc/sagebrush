@@ -456,6 +456,18 @@ works in the file: pages, the tour, printing, editing (kept in that
 browser), even exporting again, from the copies the file carries. Agents
 call `exportHtml()`.
 
+The file states its page policy in a `<meta>` (web/csp-policy.mts
+`boardFilePolicy`): its own scripts by their hashes, its engine's sites, and
+pictures it carries or from the https sites its pictures are at (`pictureUrls`
+in export.ts: read from its texts as rendered, on every page; shown.ts says
+which those are). A picture from
+another site, added in the file, shows once the file is exported again. One
+the policy refuses (one at an http address, say) is a line with its address in
+its place, its note as tall as that needs (web/board/refused.ts). At a site a policy can't name, a board
+with code (a question's check too) is downloaded with its engine in it, if the
+engine can be had.
+web/board/test-export-policy.mjs opens such files and checks it.
+
 web/board/test-export.mjs exports each example, opens the file from
 file:// with the network off, and checks:
 - the items, the pages, and math typeset in KaTeX's own fonts;

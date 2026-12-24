@@ -22,6 +22,8 @@ import type { OutboxRecord } from "./sync-outbox";
 import type { Pending } from "./sync-pins";
 import { pinOfCurrent, charge, liveLease } from "./sync-pins";
 import { GONE, pendingOf, putPending, stateOf } from "./sync-pins";
+import { keptAt } from "./sync-kept";
+import { keptIn } from "./sync-kept-list";
 
 const keyOf = (p: string) => p.normalize("NFC");
 const nkeyOf = (p: string) => parentOf(p) + "\u0000" + nameOf(p).normalize("NFC");
@@ -123,10 +125,11 @@ async function prefetchIds(tx: IDBTransaction, ns: string, prefix: string, journ
 }
 
 /** One identity's local intents (C3's layers, by key): its outbox records, its journal record, its pending state. */
-async function intentsOf(tx: IDBTransaction, ns: string, scanned: number | undefined, id: string, journalNs: string, pre?: Prefetched, replacedBelow?: number) {
+async function intentsOf(tx: IDBTransaction, ns: string, scanned: number | undefined, id: string, journalNs: string, pre?: Prefetched, replacedBelow?: number, coming?: SyncOp[]) {
   const here = inRange(pre, id);
   const out0 = here ? (pre!.out.get(id) ?? []) : ((await req(tx.objectStore("outbox").index("byIdent").getAll([ns, id]))) as OutboxRecord[]);
-  const out = replacedBelow === undefined ? out0 : out0.filter((r) => r.dseq >= replacedBelow);
+  const out: Pick<OutboxRecord, "dseq" | "op">[] = replacedBelow === undefined ? [...out0] : out0.filter((r) => r.dseq >= replacedBelow);
+  if (coming) for (const op of coming) if (!out.some((r) => r.dseq === op.dseq)) out.push({ dseq: op.dseq, op: op as unknown as OutboxRecord["op"] });
   const j = here ? pre!.j.get(id) : ((await req(tx.objectStore("adoptJournal").get([journalNs, id]))) as JournalRecord | undefined);
   const p = here ? pre!.pend.get(id) : ((await req(tx.objectStore("pending").get(id))) as Pending | undefined);
   const st = p?.byNs?.[ns];
@@ -150,6 +153,9 @@ export type ViewContext = {
   /** the journal's prefix in adoptJournal (the first sync's `ns`, or a committed reissue generation's), if not the one
    * draining now */
   journalNs?: string;
+  /** this device's own ops still to come in the read this page is of (sync-confirmed.ts): their records left the outbox as
+   * the read came, and until their own page they are what they were there, intents */
+  coming?: SyncOp[];
   /** the pins' cap, read before the transaction (capNow) */
   cap: number;
   /** a rebuild's view (D6 r4): nothing is deleted, an entry the view names gone is kept and listed too */
@@ -189,12 +195,13 @@ export async function viewer(c: ViewContext) {
   const journalNs = c.journalNs ?? ((await req(meta.get(`sync:${ns}:journal`))) as string | undefined) ?? ns;
   const now = c.now ?? Date.now();
   const ops: Op[] = [], gone: Entry[] = [], listed: [string, ListedWhy][] = [];
-  let synthSeq = 2 ** 52;
+  let synthSeq = 2 ** 52, kept: Set<string> | undefined;
   const pre = c.range ? await prefetch(tx, ns, c.range.prefix, journalNs, c.range.lo, c.range.hi, ev) : c.prefetch ? await prefetchIds(tx, ns, c.prefetch.prefix, journalNs, c.prefetch.ids, ev, c.prefetch.rows) : undefined;
   // (an identity's intents read once a page: a folder's are asked for by each of its entries' reductions)
-  const seen = new Map<string, Awaited<ReturnType<typeof intentsOf>>>();
+  const seen = new Map<string, Awaited<ReturnType<typeof intentsOf>>>(), coming = new Map<string, SyncOp[]>();
+  for (const o of c.coming ?? []) { const id = o.fid ?? o.ref; if (id) coming.set(id, [...(coming.get(id) ?? []), o]); }
   const intents = async (tx: IDBTransaction, ns: string, scanned: number | undefined, id: string, journalNs: string, pre?: Prefetched, below?: number) => {
-    if (!seen.has(id)) seen.set(id, await intentsOf(tx, ns, scanned, id, journalNs, pre, below));
+    if (!seen.has(id)) seen.set(id, await intentsOf(tx, ns, scanned, id, journalNs, pre, below, coming.get(id)));
     return seen.get(id)!;
   };
   // (the confirmed index doesn't change while a view is applied (the view writes entries): what it answers is kept
@@ -278,8 +285,18 @@ export async function viewer(c: ViewContext) {
 
   /** The view of `id`: its confirmed state, or (with local intents) its placement with them reduced on top. */
   const viewOf = async (id: string, local: Entry | undefined): Promise<{ v: View; intent: boolean; content: boolean; unsent?: string }> => {
-    const mine = await intents(tx, ns, scanned, id, journalNs, pre, c.replacedBelow);
-    if (!mine.any) return { v: await inFolder(await confirmedOf(id), local), intent: false, content: false, unsent: mine.unsent };
+    let mine = await intents(tx, ns, scanned, id, journalNs, pre, c.replacedBelow);
+    if (!mine.any) {
+      const v = await confirmedOf(id);
+      // (a first visit's notebook kept off sync (sync-kept.ts): placed as if its create were waiting, so a confirmed
+      // entry of its name makes it `name (2)` here, and it is never taken for one the server lost)
+      // (only where it was made or put so: one a tab of an older build moved stays where it is)
+      const made = v.kind === "none" && local?.kind === "notebook" ? keptAt(local) : undefined;
+      if (!local || !made || !(kept ??= new Set(await keptIn(meta))).has(id)) return { v: await inFolder(v, local), intent: false, content: false, unsent: mine.unsent };
+      mine = { ...mine, any: true, journal: { ns: journalNs, id, parent: "", name: made + ".ipynb", kind: local.kind, trashed: false } };
+      // (moved aside: marked renamed and retitled, as this device's own create is)
+      (c.ownPlaced ??= new Map()).set(id, local.path);
+    }
     let content = mine.content;
     // (its folders' intents first, top-down, then its own: a folder made or moved here and not yet confirmed is
     // where its entries go; each by key, at most the workspace's depth)
@@ -447,8 +464,10 @@ export async function applyView(c: ViewContext, ids: Iterable<string>): Promise<
       // (the entry in the way: recomputed (its view may move it on); one that stays makes this one a copy beside it)
       const oid = occ.ident;
       let moved = false;
-      if (oid && !items.has(oid)) {
-        const it: Item = { id: oid, e: occ, ...(await viewOf(oid, occ)) };
+      // (one recomputed in this page already: only if it has no place on the server, for the same)
+      const known = oid ? items.get(oid) : undefined;
+      if (oid && (!known || (known.v.kind !== "entry" && known.intent))) {
+        const it: Item = known ?? { id: oid, e: occ, ...(await viewOf(oid, occ)) };
         items.set(oid, it);
         // (one to be made again (#22856) isn't on the server, where this one has the place: it steps aside, as it would there)
         if (it.v.kind !== "entry" && it.intent && !within(occ.path, TRASH) && stateOf(await pendingOf(tx, oid), ns).again) {
