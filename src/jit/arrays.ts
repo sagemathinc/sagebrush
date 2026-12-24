@@ -97,6 +97,12 @@ const E = {
     const { strides, shape } = made(root);
     return shape.length === 2 && strides[0] === 1 && shape[0] > 1 && shape[1] > 1;
   },
+  /** In a result of no elements: whether an operation on the way has some, and could raise or warn for them. */
+  missed(root: Step, xs: any[]): boolean {
+    const shape = (s: Step | number): number[] => typeof s === "number" ? xs[s] instanceof NDArray ? xs[s].shape : [] : s.map(shape).reduce(H.bshape);
+    const some = (s: Step | number): boolean => typeof s !== "number" && ((!s.sure && !shape(s).includes(0)) || s.some(some));
+    return some(root);
+  },
   take(n: number): Float64Array {
     const r = room;
     room = null;
@@ -123,7 +129,7 @@ const E = {
 };
 
 /** The operands of one operation: other operations, or leaves by their number. */
-type Step = (Step | number)[];
+type Step = (Step | number)[] & { /** It never raises or warns. */ sure?: boolean };
 // What is not finite stays so through these: only their result is tested. In x / y that holds for x.
 const CARRIES = ["add", "sub", "mul", "neg", "abs", "sqrt"];
 /** Room for the result of an operation in place. Taken out of here while in use: a signal handler can call another. */
@@ -170,7 +176,7 @@ function kernel(root: Inst, inner: Set<Inst>, inplace: boolean): { leaves: Value
   };
   const steps = new Map<Inst, Step>();
   const step = (i: Inst): Step => {
-    if (!steps.has(i)) steps.set(i, i.args.map(v => inner.has(v as Inst) ? step(v as Inst) : leaves.indexOf(v)));
+    if (!steps.has(i)) steps.set(i, Object.assign(i.args.map(v => inner.has(v as Inst) ? step(v as Inst) : leaves.indexOf(v)), { sure: (i.imm as Elementwise).rep === "bool" || (i.imm as Elementwise).op === "where" }));
     return steps.get(i)!;
   };
   const result = visit(root, true), ty = root.ty as Ty & { k: "arr" };
@@ -192,7 +198,7 @@ function kernel(root: Inst, inner: Set<Inst>, inplace: boolean): { leaves: Value
       `const t = m; m = n; n = t; ${arrays.map(k => `{ const t = r${k}; r${k} = s${k}; s${k} = t; }`).join(" ")}`,
       `out = H.turned(E.make(E.${ty.el.rep}, [m, n])); } else out = E.make(E.${ty.el.rep}, shape);`, `const o = out.data;`].join("\n"),
     // (nothing to compute, however many rows: an operation in between may have elements, and an error to raise)
-    `if (m * n === 0) { ${inner.size ? `if (${all(k => `x${k}$.size`, " + ")} !== 0) H.bail("an operation of no elements"); ` : ""}m = 0; }`,
+    `if (m * n === 0) { ${inner.size ? `if (E.missed(STEPS, [${leaves.map((_, k) => `x${k}$`).join(", ")}])) H.bail("an operation of no elements"); ` : ""}m = 0; }`,
     // (rows that follow each other are one row)
     `if (m > 1 && ${all(k => `s${k} === 1 && r${k} === n`, " && ")}) { n *= m; m = 1; }`,
     `for (let i = 0, q = ${inplace ? "start" : 0}; i < m; i++, q += n) {`, `if (INTR[0] & 17) H.intr(c);`,
