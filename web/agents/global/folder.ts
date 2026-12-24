@@ -36,7 +36,7 @@ export function openFolder(copy: Copy, db: Db): Folder & { /** how many of the p
     async read(name) { const s = (await db.shards()).find((x) => x.name === name); if (!s) throw new Error(`no ${name}`); return enc.encode(s.text); },
     async write(name, bytes) {
       const text = dec.decode(bytes), l = text.split("\n").filter(Boolean).slice(0, 20_000).map((x) => { try { return JSON.parse(x); } catch { return null; } });
-      const r = await copy.add(l, "cloud", name);
+      const r = await copy.add(l, "my-files", name);
       if (r.refused.length) console.info(`global: ${r.refused.length} of ${l.length} in ${name} aren't taken: ${r.refused[0].why}`);
       // (one of this browser's own, read back: this copy is one it made before it was cleared, so it's left as it is)
       await copy.mark([], [{ name, text, sha: hashOf(bytes), ...(name.startsWith(`${copy.me}-`) ? { own: true as const } : {}) }]);

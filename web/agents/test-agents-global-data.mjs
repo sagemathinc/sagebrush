@@ -151,12 +151,12 @@ const chat = "aaaaaaaaaaaaaaaa", G = new Set(["global", "host"]);
   // another browser's post
   const O = await browser(), theirs = (await O.call("board.post", { title: "From my laptop", text: "Use the blue key" })).result, tid = theirs.thread.id;
   await O.call("board.edit", { post: theirs.post.id, text: "Use the red key" });
-  await P.copy.add([...O.copy.rows()].map((r) => r.rec), "cloud");
+  await P.copy.add([...O.copy.rows()].map((r) => r.rec), "my-files");
   const d1 = (await row("board.mine", {})).result.posts;
   ok(d1.length === 1 && d1[0].doubt && !d1[0].holds && d1[0].text === "Use the red key" && !/From the person, on/.test(P.tools.forMessage("chat-12", "x")) && /isn't known here/.test((await T("board_read", { thread: tid })).text), "signed by a browser that isn't known: its latest is asked about, and no agent takes it as the person's", d1);
   ok((await row("board.keep", { post: d1[0].id, seen: "Use the blue key" })).error && (await row("board.keep", { post: d1[0].id, seen: "Use the red key" })).result.post.holds && /From the person, on[^]*red key/.test(P.tools.forMessage("chat-12", "x")), "…one press makes it theirs, if it's what they read");
   await O.call("board.post", { title: "Another", text: "Paint it" });
-  await P.copy.add([...O.copy.rows()].map((r) => r.rec), "cloud");
+  await P.copy.add([...O.copy.rows()].map((r) => r.rec), "my-files");
   await P.copy.vouch(O.key.key, false);
   ok((await row("board.mine", {})).result.posts.every((x) => !x.doubt), "a browser the person said isn't theirs: not asked about any more");
   ok((await row("board.search", { query: "warms cache" })).result.hits[0].thread.id === t && /t[0-9a-f]{10}/.exec((await T("board_search", { query: "warms cache" })).text)[0] === t, "search finds a done thread");

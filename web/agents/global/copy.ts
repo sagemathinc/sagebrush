@@ -9,7 +9,7 @@ import { hasCredential } from "../../../host/src/secrets";
 import { check, COPY_BYTES, COPY_MAX, isSigned, type Kept, nextN, type Rec, type Said, textOf, THREAD_MAX, trustedKeys, VERSIONS_MAX } from "../../../host/src/global/records";
 import { signedBy, type SignKey } from "../../workspace/hostlink/sign-key";
 
-/** A record as it's kept: when it came; from: the host it came from, or "cloud"; none: made in this browser. shard: the
+/** A record as it's kept: when it came; from: the host it came from, or "my-files"; none: made in this browser. shard: the
  *  file in My files that has it. there: some host has it too. */
 export type Row = { id: string; rec: Rec; got: number; from?: string; shard?: string; there?: true };
 export type Shard = { name: string; text: string; sha: string; own?: true };
@@ -62,7 +62,7 @@ export async function openCopy(o: CopyOptions) {
     if (all.size >= COPY_MAX || bytes >= COPY_BYTES) return { why: "this browser holds the records it can" };
     if (isSigned(r.by) && keys.has(r.by.key)) return null;
     if ((about.get(r.of) ?? []).filter((k) => !k.person).length >= (r.kind === "note" ? VERSIONS_MAX : THREAD_MAX)) return { why: "there are too many versions of that already" };
-    if (!from || from === "cloud") return null;
+    if (!from || from === "my-files") return null;
     let n = 0, hour = 0;
     const since = now() - 3_600_000;
     for (const x of rows.values()) if (x.from === from && !all.get(x.id)!.person) { n++; if (x.got > since) hour++; }
@@ -83,13 +83,13 @@ export async function openCopy(o: CopyOptions) {
       if (was) {
         got.had++;
         if (shard && !was.shard) marked.push({ ...was, shard });
-        else if (from !== "cloud" && !was.there) marked.push({ ...was, there: true });
+        else if (from !== "my-files" && !was.there) marked.push({ ...was, there: true });
         continue;
       }
       if (isSigned(c.rec.by) && !(await verify(c.rec.by.key, c.rec.sig!, textOf(c.rec)))) { got.refused.push({ at, id, why: "its signature is wrong" }); continue; }
       const no = hasCredential(JSON.stringify(c.rec)) ? { why: "it contains what looks like a credential" } : full(c.rec, from);
       if (no) { got.refused.push({ at, id, ...no }); continue; }
-      const r: Row = { id, rec: c.rec, got: now(), from, ...(shard ? { shard } : {}), ...(from !== "cloud" ? { there: true as const } : {}) };
+      const r: Row = { id, rec: c.rec, got: now(), from, ...(shard ? { shard } : {}), ...(from !== "my-files" ? { there: true as const } : {}) };
       // (held at once, so the limits count it; kept together, below)
       hold(r); add.push(r); got.took.push(id);
     }
@@ -127,7 +127,7 @@ export async function openCopy(o: CopyOptions) {
     me, key: key.key, code: codeOf(key.key),
     get rev() { return rev; },
     turn, make, makeAll,
-    /** Records from a host (its id) or from My files ("cloud", with the file's name). */
+    /** Records from a host (its id) or from My files ("my-files", with the file's name). */
     add: (list: unknown[], from: string, shard?: string) => turn(() => take(list, from, shard)),
     all: () => all.values(), of: (x: string): Kept[] => about.get(x) ?? [], get: (id: string) => all.get(id), ids: () => [...all.keys()].sort(), rows: () => rows.values(),
     digest: () => hashOf([...all.keys()].sort().join("\n")),
