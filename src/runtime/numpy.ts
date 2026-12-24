@@ -13145,6 +13145,7 @@ newBuiltinModule("_numpy", (m) => {
   fn("numeric", (x: any) => (x instanceof NDArray ? x : x instanceof StrArray ? strRefuse() : x instanceof ObjArray ? objRefuse() : fromPy(x)));
   fn("register_str", (cls: any) => {
     strScalar = cls;
+    O.ndarrayBytes.ofStr = Obj.lookupType(cls, "__buffer__");
     return null;
   });
   // (np.generic, the base of NumPy's scalar types, np.float16 and the abstract types: lib/numpy's)

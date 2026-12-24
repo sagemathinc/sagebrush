@@ -59,3 +59,11 @@ for d, a in [*arrays, ("2-D", np.arange(6, dtype="int16").reshape(2, 3)), ("Fort
     show(f"in {d}", lambda: a in b"*\x01\x00\x02\x00\xc8\x00")
     show(f"slices {d}", lambda: put(a, slice(1, 3)))
     show(f"step {d}", lambda: put(a, slice(0, 4, 2)))
+
+# and where a method of bytes, str() or re takes one
+import re
+u = np.array([98, 99], dtype="uint8")
+for d, a in [("uint8", u), ("one", u[:1]), ("int16", np.array([25185], "int16")), ("Fortran", np.arange(6, dtype="int8").reshape(2, 3).T)]:
+    for op in ["b'abcd'.find(a)", "b'abcd'.count(a)", "b'abcd'.index(a)", "b'abcd'.split(a)", "b'abcd'.partition(a)[::2]", "b'abcd'.strip(a)", "b'abcd'.replace(a, b'-')", "b'abcd'.startswith(a)", "b'%b' % (a,)", "str(a, 'latin1')", "re.findall(b'b', a)", "bytes.fromhex(a)", "b'abcd'.translate(None, a)"]:
+        show(f"{op} {d}", lambda: eval(op))
+    show(f"__add__ {d}", lambda: b"ab".__add__(a))
