@@ -52,7 +52,7 @@ def show_unused(sess, err, args):
         from .fmt import deparse_symbol
         shown, alist = [], False
         for tag, a in (args[i] for i in err.unused):
-            empty = a is MISSING or a is EMPTY_DOT
+            empty = a is MISSING or a is EMPTY_DOT or isinstance(a, _Promise) and a.expr is EMPTY_DOT
             alist = alist or empty
             text = "" if empty else _deparse_plain(sess.evaluate(a)) if isinstance(a, _Promise) else _deparse_one_line(a)
             shown.append(text if tag is None else "%s = %s" % (deparse_symbol(tag), text))
@@ -110,6 +110,16 @@ def supplied(args, plan):
     if len(keep) == len(args):
         return args, plan
     return [args[i] for i in keep], [plan[i] for i in keep]
+
+
+def left_out(name, e, args, plan):
+    """The call, arguments and plan of `name`, one of the functions that call a function on parts of a value, with the
+    empty arguments for its formals left out and those for its `...` as they are passed on (eval.APPLY_FAMILY)."""
+    keep = [i for i, (_, v) in enumerate(args) if plan[i] is None or not _is_empty(v)]
+    args = [(args[i][0], EMPTY_DOT if _is_empty(args[i][1]) else args[i][1]) for i in keep]
+    shown = e.shown if isinstance(e, (ShownCall, _AliasCall)) and e.shown is not None else e
+    call = _AliasCall(name, args, e.alias, shown) if isinstance(e, _AliasCall) else ShownCall(e.fn, args, shown)
+    return call, args, [plan[i] for i in keep]
 
 
 def named_empty(name, e, sig, args, plan):

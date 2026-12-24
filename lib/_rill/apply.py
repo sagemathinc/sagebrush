@@ -40,15 +40,6 @@ def _bare(v):
     return v
 
 
-def _flat(v):
-    """v, a matrix, an array or a table of several dimensions, as its elements alone; any other value as _bare()'s."""
-    if isinstance(v, RVector) and v.attrs and "dim" in v.attrs and len(v.attrs["dim"]) > 1 and \
-            set(v.attrs) <= {"dim", "dimnames", "class"} and (
-                "class" not in v.attrs or list(v.attrs["class"].data) == ["table"]):
-        return RVector(v.type, v.data)
-    return _bare(v)
-
-
 def _data(value, caller):
     if value is NULL:
         return RList([])
@@ -67,6 +58,10 @@ def _data(value, caller):
         value = items(value)
     elif caller != "Filter":
         value = _bare(value)
+        if isinstance(value, RVector) and value.attrs and "dim" in value.attrs and "class" not in value.attrs:
+            # (a matrix or an array is its elements, under names of its own but none of its dimnames: apply/test_43.R
+            # matrix-as-input)
+            value = RVector(value.type, value.data, _names(names_of(value)))
     if not isinstance(value, (RVector, RList)) or value.attrs and set(value.attrs) - {"names"}:
         raise NotSupported("%s on this kind of input" % caller)
     return value
@@ -90,6 +85,13 @@ def _args(args, formals):
         else:
             rest.append((tag, value))
     return named, rest
+
+
+def _given(vals, formal, call):
+    """The argument for formal, or R's error where it was left out, raised when its turn comes (apply/test_43.R missing-*)."""
+    if formal not in vals:
+        raise RError('argument "%s" is missing, with no default' % formal, call)
+    return vals[formal]
 
 
 def _first_true(value):
@@ -345,14 +347,23 @@ def _target(sess, value, call, expr=MISSING, callback=None):
     return sess.callback_function(value, call)
 
 
+def _own_names(v):
+    """The names v's elements have where values are joined: its names, or those a one-dimensional array has as dimnames."""
+    from .access import names_or_1d
+    return names_or_1d(v) if isinstance(v, (RVector, RList)) else v.attrs.get("names") if isinstance(v, RExpr) and v.attrs else None
+
+
 def _scalar_names(result, names):
-    if any(names_of(v) is not None for v in result.data):
+    """The names of results of length one joined: the result's name, its element's own, or both with a dot between."""
+    if any(_own_names(v) is not None for v in result.data):
         with mem.reserve(len(result), "character"):
             combined = []
             for i, v in enumerate(result.data):
                 parent = names.data[i] if names is not None else ""
-                own = names_of(v).data[0] if names_of(v) is not None else ""
-                if parent is None and own == "":
+                own = _own_names(v)
+                own = own.data[0] if own is not None else ""
+                if parent is None and own == "" or parent == "" and own is None:
+                    # (NA stays NA where it stands alone: apply/test_43.R element-names-na)
                     combined.append(None)
                     continue
                 parent = "NA" if parent is None else parent
@@ -362,42 +373,64 @@ def _scalar_names(result, names):
     return names
 
 
+def _merged(values):
+    """values, atomic vectors to be joined, as plain vectors under their own names: a class, a dim and any other attribute
+    go; factors are their labels if all are factors, else their codes (apply/test_43.R sapply-classed-results,
+    apply-factor-results)."""
+    from .factors import labels_of
+    if not any(v.attrs for v in values):
+        return values
+    factors = all(has_class(v, "factor") for v in values)
+    with mem.reserve(sum(map(len, values)) if factors else 0, "character"):
+        return [chr_(labels_of(v), _names(_own_names(v))) if factors else RVector(v.type, v.data, _names(_own_names(v)))
+                if v.attrs else v for v in values]
+
+
+def _opened(values, names):
+    """values of length one, not all atomic, joined: a list's or an expression's element, anything else itself, a vector
+    without its attributes; an expression vector if one of them is an expression, else a list (apply/test_43.R
+    reduce-list-beside-symbol, sapply-list-beside-symbol, reduce-expression-names)."""
+    with mem.reserve(len(values), "list"):
+        parts = [RVector(v.type, v.data) if isinstance(v, RVector) else v.data[0] if isinstance(v, (RList, RExpr)) else v
+                 for v in values]
+        return (RExpr if any(isinstance(v, RExpr) for v in values) else RList)(parts, _names(names))
+
+
 def _simplify(result, scalar_names=True):
     from .base import coerce_elt
     n = len(result)
-    if not n:
+    if not n or any(isinstance(v, REnv) for v in result.data):
         return result
+    names = names_of(result)
+    if scalar_names and not all(isinstance(v, RVector) for v in result.data) and all(_length(None, v) == 1 for v in result.data):
+        return _opened(result.data, _scalar_names(result, names))
     first = result.data[0]
     if not isinstance(first, (RVector, RList)):
         return result
     width = len(first)
     if not width or any(not isinstance(v, (RVector, RList)) or len(v) != width for v in result.data):
         return result
-    if any(v.attrs and ("dim" in v.attrs or "class" in v.attrs) for v in result.data):
-        # (sapply() and mapply() read a matrix as its elements, without names, R 4.5.3: rill-tests/apply/test_9.R)
-        result = RList([_flat(v) if scalar_names else _bare(v) for v in result.data], result.attrs)
-        first = result.data[0]
-    if not all(plain(unmatched(v)) for v in result.data):
-        raise NotSupported("simplifying callback results with attributes other than names")
-    names = names_of(result)
     if any(isinstance(v, RList) for v in result.data):
-        if width != 1 or not all(isinstance(v, RList) for v in result.data):
-            raise NotSupported("simplifying these list results")
-        if scalar_names:
-            names = _scalar_names(result, names)
-        with mem.reserve(n, "list"):
-            return RList([v.data[0] for v in result.data], _names(names))
-    out_type = max((v.type for v in result.data), key=RANK.__getitem__)
+        raise NotSupported("simplifying these list results")
+    if width == 1:
+        names = _scalar_names(result, names) if scalar_names else names
+        if all(has_class(v, "factor") for v in result.data):
+            if scalar_names or names is None:
+                return _joined_factors(result.data, names)
+            # (apply() names them last: apply/test_43.R factor-attribute-order)
+            out = _joined_factors(result.data)
+            out.attrs["names"] = names
+            return out
+    values = _merged(result.data)
+    out_type = max((v.type for v in values), key=RANK.__getitem__)
     with mem.reserve(n * width, out_type):
-        data = [coerce_elt(item, v.type, out_type) for v in result.data for item in v.data]
+        data = [coerce_elt(item, v.type, out_type) for v in values for item in v.data]
         if width == 1:
-            if scalar_names:
-                names = _scalar_names(result, names)
             return RVector(out_type, data, _names(names))
         from .mat import _make
-        rows = names_of(first)
+        rows = names_of(values[0])
         if not scalar_names and rows is not None and any(
-                (g := names_of(v)) is None or g.data != rows.data for v in result.data):
+                (g := names_of(v)) is None or g.data != rows.data for v in values):
             # (apply() keeps the row names all the results have: rill-tests/table/test_14.R apply-row-names)
             rows = None
         return _make(out_type, data, width, n, rows, names)
@@ -409,7 +442,7 @@ def _simplify_apply(result):
     list(s = sum(r))) is a list of two lists.  Results all of length 0 are combined, without names: NULL for NULLs,
     integer(0) for a NULL and an integer(0).  An atomic first result with lists of length 1 after it gives up the
     lists: 5 and list(s = 1) are list(5, 1)."""
-    first = result.data[0]
+    n, first = len(result), result.data[0]
     if isinstance(first, RList):
         return result
     if any(isinstance(v, Lang) for v in result.data):
@@ -419,32 +452,31 @@ def _simplify_apply(result):
                  for v in result.data}
         if len(sizes) == 1 and isinstance(first, RVector) and len(first) > 1:
             raise NotSupported("simplifying these list results")
-        return result
+        if sizes != {1}:
+            return result
     if all(v is NULL or isinstance(v, (RVector, RList)) and not len(v) for v in result.data):
         if any(isinstance(v, RList) for v in result.data):
             return RList([])
         kinds = [v for v in result.data if v is not NULL]
-        if any(v.attrs and set(v.attrs) != {"names"} for v in kinds):
-            raise NotSupported("simplifying callback results with attributes other than names")
+        if kinds and len(kinds) == n and all(has_class(v, "factor") for v in kinds):
+            return _joined_factors(kinds)
         return RVector(max((v.type for v in kinds), key=RANK.__getitem__), []) if kinds else NULL
-    if isinstance(first, RVector) and len(first) == 1 and any(isinstance(v, RList) for v in result.data) and all(
-            isinstance(v, (RVector, RList)) and len(v) == 1 and not (v.attrs and set(v.attrs) != {"names"})
-            for v in result.data):
-        with mem.reserve(len(result), "list"):
-            return RList([v.data[0] if isinstance(v, RList) else RVector(v.type, v.data) for v in result.data],
-                         _names(names_of(result)))
+    if isinstance(first, (RVector, Sym)) and not all(isinstance(v, RVector) for v in result.data) and not any(
+            isinstance(v, REnv) for v in result.data) and all(_length(None, v) == 1 for v in result.data):
+        return _opened(result.data, names_of(result))
     return _simplify(result, scalar_names=False)
 
 
 def _iterate(sess, call, args, name, callback=None):
     options = {"lapply": (), "sapply": ("simplify", "USE.NAMES"), "vapply": ("FUN.VALUE", "USE.NAMES")}
     vals, extra = _args(args, ("X", "FUN", *options[name]))
-    target = yield from _target(sess, vals["FUN"], call)
-    x = _data((yield from _force(vals["X"], call)), name)
+    # (FUN is looked up before X is missed, X read before FUN.VALUE is: apply/test_43.R missing-*)
+    target = yield from _target(sess, _given(vals, "FUN", call), call)
+    x = _data((yield from _force(_given(vals, "X", call), call)), name)
     n = len(x)
     names = names_of(x)
     if name == "vapply":
-        template = yield from _force(vals["FUN.VALUE"], call)
+        template = yield from _force(_given(vals, "FUN.VALUE", call), call)
         use_names = _first_true((yield from _force(vals["USE.NAMES"], call))) if "USE.NAMES" in vals else True
         # (both arguments are read before either is looked at, FUN.VALUE first: apply/test_42.R vapply-order,
         # vapply-template-before-use-names)
@@ -476,15 +508,45 @@ def _iterate(sess, call, args, name, callback=None):
                 names = x
             if "simplify" in vals:
                 vals["simplify"] = yield from _force_unheaded(callback, vals["simplify"], "simplify")
-                lengths = {_length(sess, v) for v in data} if has_class(vals["simplify"], "Date") else ()
-                if len(lengths) == 1 and max(lengths) > 1:
-                    # (R 4.5.3: "character string is not in a standard unambiguous format" where all have one length above
-                    # 1; results of other lengths stay a list: apply/test_42.R sapply-simplify-date)
-                    raise NotSupported("sapply(simplify =) with a Date")
         result = RList(data, _names(names))
         if name == "sapply" and _simplify_flag(vals, "simplify", result):
             return _simplified(result, vals.get("simplify"))
         return result
+
+
+def _is_array(how):
+    """Each element of simplify =, compared with the text "array": True, False, or None for NA.  A factor counts by its
+    labels, a list's and an expression's element if it is that one text or name, a name by its text (apply/test_43.R
+    sapply-simplify-*)."""
+    if isinstance(how, (RClosure, RBuiltin, REnv)):
+        raise RError("comparison (==) is possible only for atomic and list types", PLAIN)
+    if has_class(how, "Date"):
+        raise RError("character string is not in a standard unambiguous format", PLAIN)
+    if how is NULL:
+        return []
+    if isinstance(how, (Sym, Lang)):
+        return [isinstance(how, Sym) and how.name == "array"]
+    if isinstance(how, RPairlist) or how.attrs and "class" in how.attrs and not has_class(how, "factor"):
+        raise NotSupported("simplify = with a value of this class")
+    if not isinstance(how, RVector):
+        return [isinstance(e, Sym) and e.name == "array" or
+                isinstance(e, RVector) and e.type == "character" and e.data == ["array"] for e in how.data]
+    from .factors import labels_of
+    data = labels_of(how) if has_class(how, "factor") else how.data
+    return [None if e is None else e == "array" for e in data]
+
+
+def _one_shape(result):
+    """The dim that all the results have, or None."""
+    shapes = [list(v.attrs["dim"].data) if getattr(v, "attrs", None) and "dim" in v.attrs else None for v in result.data]
+    return shapes[0] if shapes and all(d == shapes[0] for d in shapes) else None
+
+
+def _same_length(result):
+    """Whether the results have one length and it is above 1: only then does it matter how simplify = asks (apply/test_43.R
+    sapply-simplify-one-value)."""
+    lengths = {1 if isinstance(v, REnv) else _length(None, v) for v in result.data}
+    return len(lengths) == 1 and max(lengths) > 1
 
 
 def _simplified(result, how):
@@ -492,17 +554,13 @@ def _simplified(result, how):
     laid one after another along a new last dimension, under the first one's dimnames and the results' names; anything
     else is simplified as with TRUE (R 4.5.3, rill-tests/apply/test_9.R)."""
     out = _simplify(result)
-    if not isinstance(how, RVector) or how.type != "character" or how.data != ["array"] or \
-            not isinstance(out, (RVector, RList)) or not out.attrs or "dim" not in out.attrs:
+    shape = _one_shape(result)
+    if how is None or shape is None or not _same_length(result) or _is_array(how) != [True] or not isinstance(out, RVector):
         return out
-    attrs = [v.attrs or {} for v in result.data]
-    shapes = [list(a["dim"].data) if "dim" in a else None for a in attrs]
-    if shapes[0] is None or any(d != shapes[0] for d in shapes):
-        return out
-    n, names, given = len(shapes), names_of(result), attrs[0].get("dimnames")
-    new = {"dim": RVector("integer", shapes[0] + [n])}
+    n, names, given = len(result), names_of(result), result.data[0].attrs.get("dimnames")
+    new = {"dim": RVector("integer", shape + [n])}
     if given is not None or names is not None:
-        parts = list(given.data) if given is not None else [NULL] * len(shapes[0])
+        parts = list(given.data) if given is not None else [NULL] * len(shape)
         titles = given.attrs["names"].data if given is not None and given.attrs else None
         new["dimnames"] = RList(parts + [NULL if names is None else chr_(list(names.data))],
                                 {"names": chr_(list(titles) + [""])} if titles is not None else None)
@@ -510,21 +568,21 @@ def _simplified(result, how):
 
 
 def _simplify_flag(vals, key, result):
-    """Whether sapply() and mapply() simplify: unless told a single FALSE; NA, NULL, "no", 0 and several values all
-    ask for it (R 4.5.3, rill-tests/apply/test_9.R).  What isn't one value is R's error for results that are arrays:
-    refused."""
+    """Whether sapply() and mapply() simplify: unless told a single FALSE, whatever its attributes.  Results of one length
+    above 1 have the value compared with "array": several values are an error, NA and no value are one where the results
+    are arrays of one shape (apply/test_43.R sapply-simplify-*)."""
     value = vals.get(key)
     if value is None:
         return True
-    if value is not NULL and not isinstance(value, (RVector, RList)):
-        raise NotSupported("%s = with this kind of value" % key)
-    if isinstance(value, RVector) and value.type == "logical" and len(value.data) == 1 and value.data[0] is not None:
-        return bool(value.data[0])
-    one = isinstance(value, RVector) and len(value.data) == 1 and value.data[0] is not None
-    lengths = {len(v) if isinstance(v, (RVector, RList)) else 1 for v in result.data}
-    if not one and any(getattr(v, "attrs", None) and "dim" in v.attrs for v in result.data) or \
-            value is not NULL and len(value.data) > 1 and len(lengths) == 1 and lengths != {1}:
-        raise NotSupported("%s = with this value, for results of several values" % key)
+    if isinstance(value, RVector) and value.type == "logical" and len(value.data) == 1 and value.data[0] is not None and \
+            not value.data[0]:
+        return False
+    if _same_length(result):
+        flags = _is_array(value)
+        if len(flags) > 1:
+            raise RError("'length = %d' in coercion to 'logical(1)'" % len(flags), PLAIN)
+        if flags in ([], [None]) and _one_shape(result) is not None:
+            raise RError("missing value where TRUE/FALSE needed", PLAIN)
     return True
 
 
@@ -551,7 +609,7 @@ def _typed(sess, call, template, target, x, names, extra, use_names):
         if width == 1:
             return RVector(kind, out, _names(names))
         from .mat import _make
-        return _make(kind, out, width, n, row_names, names)
+        return _make(kind, out, width, n, row_names, names if n else None, names is not None)
 
 
 def lapply(sess, call, args):
@@ -899,16 +957,19 @@ def _accumulates(sess, value):
     return _switch(sess, value)
 
 
-def _joined_factors(factors):
-    """Reduce()'s accumulated factors as one: the levels of each in turn, those met before left out, never ordered
-    (apply/test_42.R reduce-factor-accumulate, reduce-ordered-accumulate)."""
+def _joined_factors(factors, names=None):
+    """Factors joined as one: the levels of each in turn, those met before left out, never ordered (apply/test_42.R
+    reduce-factor-accumulate, reduce-ordered-accumulate).  NA has a code where NA is a level (apply/test_43.R
+    reduce-factor-na-level)."""
     from .factors import labels_of, levels_of, make
-    if any(names_of(f) is not None for f in factors):
-        raise NotSupported("Reduce() accumulating factors with names")
-    with mem.reserve(sum(len(levels_of(f)) for f in factors), "character", (len(factors), "integer")):
+    with mem.reserve(sum(len(levels_of(f)) for f in factors), "character", (sum(map(len, factors)), "integer")):
         levels = list(dict.fromkeys(e for f in factors for e in levels_of(f)))
         at = {e: i + 1 for i, e in enumerate(levels)}
-        return make([None if e is None else at[e] for f in factors for e in labels_of(f)], levels)
+        out = make([at.get(e) for f in factors for e in labels_of(f)], levels)
+    if names is not None:
+        # (R 4.5.3's order of the attributes: apply/test_43.R factor-attribute-order)
+        out.attrs = {"levels": out.attrs["levels"], "names": names, "class": out.attrs["class"]}
+    return out
 
 
 def _length(sess, v):
@@ -922,18 +983,6 @@ def _length(sess, v):
     return len(v) if isinstance(v, (RVector, RList, RExpr)) else 0 if v is NULL else 1
 
 
-def _joined_expressions(values):
-    """Reduce()'s accumulated values of length one, an expression among them, as one expression vector: each one's element,
-    under its name (apply/test_42.R reduce-expression-accumulate)."""
-    parts, names = [], []
-    for v in values:
-        held = isinstance(v, (RVector, RList, RExpr))
-        parts.append(RVector(v.type, v.data) if isinstance(v, RVector) else v.data[0] if held else v)
-        given = v.attrs.get("names") if held and v.attrs else None
-        names.append(given.data[0] if given is not None else "")
-    return RExpr(parts, _names(chr_(names)) if any(names) else None)
-
-
 def _reduce(sess, call, vals, callback):
     # (R 4.5.3's order: x; an empty x is init, or NULL, before f is looked up (Reduce(3, list()) is NULL); then f;
     # with init accumulate, right and init, without it right and then accumulate, each tested as it is forced)
@@ -941,6 +990,9 @@ def _reduce(sess, call, vals, callback):
     if "f" not in vals and _length(sess, x):
         # (missed once x is read, and only if x has elements: apply/test_42.R reduce-missing)
         raise RError('argument "f" is missing, with no default', call)
+    if isinstance(x, REnv) and not _length(sess, x):
+        # (nothing to go through: apply/test_43.R reduce-empty-inputs)
+        x = NULL
     classed = _classed_elements(x)
     x = _data(x, "Reduce") if classed is None else classed
     if not len(x):
@@ -992,30 +1044,13 @@ def _reduce(sess, call, vals, callback):
                 return result
         if not totals:
             return NULL
-        if any(isinstance(v, RExpr) for v in totals) and all(_length(sess, v) == 1 for v in totals):
-            with mem.reserve(len(totals), "list", (len(totals), "character")):
-                return _joined_expressions(totals)
-        if all(isinstance(v, (RVector, RList)) and len(v) == 1 for v in totals):
+        if all(_length(sess, v) == 1 for v in totals):
+            names = _scalar_names(result, None)
             if all(isinstance(v, RVector) for v in totals):
-                if any(has_class(v, "factor") for v in totals):
-                    if all(has_class(v, "factor") for v in totals):
-                        return _joined_factors(totals)
-                    # (a factor among other values counts by its codes: apply/test_42.R reduce-factor-paste-accumulate)
-                    result = RList([RVector(v.type, v.data, _names(names_of(v))) if has_class(v, "factor") else v
-                                    for v in totals])
+                # (factors stay one factor; a factor among other values counts by its codes: apply/test_42.R
+                # reduce-factor-paste-accumulate)
                 return _simplify(result)
-            named = any(names_of(v) is not None for v in totals)
-            with mem.reserve(len(totals) if named else 0, "character"):
-                names = chr_([names_of(v).data[0] if names_of(v) is not None else "" for v in totals]) if named else None
-                parts = []
-                for v in totals:
-                    if isinstance(v, RList):
-                        parts.append(v.data[0])
-                    else:
-                        # Flattened atomic scalars lose all attributes, not
-                        # just names; a list element itself is still shared.
-                        parts.append(RVector(v.type, v.data))
-                return RList(parts, _names(names))
+            return _opened(totals, names)
         return result
 
 
@@ -1035,8 +1070,9 @@ def _filter(sess, call, vals, callback):
     # (an error in x isn't headed by Filter's call: apply/test_22464.R g-function-stop-x-filter-is-numeri-198)
     x = yield from _under_plain(callback, vals["x"], call, "unlist", "lapply")
     if isinstance(x, RVector) and x.attrs and "class" not in x.attrs and "dim" in x.attrs and len(x.attrs["dim"].data) > 1:
-        # (a matrix or an array gives a plain vector of its elements, without names: apply/test_42.R filter-matrix)
-        x = RVector(x.type, x.data)
+        # (a matrix or an array gives a plain vector of its elements: apply/test_42.R filter-matrix; under names only where it
+        # has names beside its dimnames: apply/test_43.R filter-matrix-names)
+        x = RVector(x.type, x.data, _names(names_of(x)))
     classed = _classed_elements(x)
     values = _data(x, "Filter") if classed is None else classed
     if x is NULL:
@@ -1113,10 +1149,10 @@ def Filter(sess, call, args):
 
 def _apply(sess, call, vals, extra):
     from .mat import _make, dimnames, dims
-    target = yield from _target(sess, vals["FUN"], call)
+    target = yield from _target(sess, _given(vals, "FUN", call), call)
     if "simplify" in vals:
         vals["simplify"] = yield from _force(vals["simplify"], call)
-    x = yield from _force(vals["X"], call)
+    x = yield from _force(_given(vals, "X", call), call)
     if type(x) is RList and x.attrs and "class" in x.attrs:
         from .frames import is_df
         if is_df(x):
@@ -1127,7 +1163,7 @@ def _apply(sess, call, vals, extra):
         if isinstance(x, RList):
             raise NotSupported("apply on this kind of array")
         raise RError("dim(X) must have a positive length", call)
-    margin = yield from _force(vals["MARGIN"], call)
+    margin = yield from _force(_given(vals, "MARGIN", call), call)
     shape = dims(x)
     if isinstance(x, RVector) and x.attrs and "dim" in x.attrs:
         from .tablefns import is_table, bare, titles_of
@@ -1153,7 +1189,7 @@ def _apply(sess, call, vals, extra):
         n, width = (rows, cols) if by_rows else (cols, rows)
         names, slice_names = (rn, cn) if by_rows else (cn, rn)
     if not n:
-        return (yield from _apply_to_nothing(sess, x, target, extra, width, len(margin) == 2 and margin.data[0]))
+        return (yield from apply_to_nothing(sess, x, target, extra, [int(m) - 1 for m in margin.data]))
     with mem.reserve(n, "list", (width, x.type)):
         out = []
         for i in range(n):
@@ -1169,6 +1205,10 @@ def _apply(sess, call, vals, extra):
         result = RList(out, _names(names))
         if simplified:
             result = _simplify_apply(result)
+            if len(margin) == 2 and has_class(result, "factor"):
+                # (an array of the labels: apply/test_43.R apply-factor-results)
+                from .factors import labels_of
+                result = chr_(labels_of(result))
             if result is NULL or not len(result):
                 # (nothing is left for the dimensions of x: apply(m, 1:2, function(e) NULL) is NULL too)
                 return result
@@ -1199,29 +1239,32 @@ def _apply(sess, call, vals, extra):
         return result
 
 
-def _apply_to_nothing(sess, x, target, extra, width, first):
-    """apply() where the margins have no cell at all: the function is still called, once, on as many zeros, FALSEs or ""s
-    as a cell has values, unnamed, and none of the value it gives is kept, only its kind: a vector, a factor or a Date of
-    length 0 for one margin, an array of the margins' extents for two (first: 1 or 2, the margin named first), NULL for
-    NULL, whatever simplify is (apply/test_42.R apply-no-rows-*)."""
+def apply_to_nothing(sess, x, target, extra, keep):
+    """apply() where the margins (keep, 0-based) have no cell at all: the function is still called, once, on as many zeros,
+    FALSEs or ""s as a cell has values, unnamed, an array of the extents left out where they are several, and none of
+    the value it gives is kept, only its kind: a vector, a factor or a Date of length 0 for one margin, an array of the
+    margins' extents for several, NULL for NULL, whatever simplify is (apply/test_42.R apply-no-rows-*, apply/test_43.R
+    apply-no-cells-*)."""
+    from .margins import shaped
     zero = {"logical": False, "integer": 0, "double": 0.0, "complex": 0j, "character": ""}.get(x.type)
     if zero is None:
         raise NotSupported("apply on a zero-extent matrix of this type")
+    ends = x.attrs["dim"].data
+    rest = [k for k in range(len(ends)) if k not in keep]
+    width = math.prod(ends[k] for k in rest)
     with mem.reserve(width, x.type):
-        value = yield _invoke(target, [(None, RVector(x.type, [zero] * width))], extra, plain_call("FUN"), APPLY_ARGS)
+        cell = shaped(x.type, [zero] * width, x, rest) if len(rest) > 1 else RVector(x.type, [zero] * width)
+        value = yield _invoke(target, [(None, cell)], extra, plain_call("FUN"), APPLY_ARGS)
     if value is NULL:
         return NULL
     if type(value) not in (RVector, RList) or has_class(value, "table") or \
             isinstance(value, RList) and set(value.attrs or ()) - {"names"}:
         raise NotSupported("apply on a zero-extent matrix with a function that gives this kind of value")
-    if not first:
+    if len(keep) == 1:
         return sess._apply(sess.builtins["["], PLAIN, [(None, value), (None, RVector("integer", []))])
-    ends = x.attrs["dim"].data if first == 1 else x.attrs["dim"].data[::-1]
-    attrs = {"dim": RVector("integer", list(ends))}
-    if "dimnames" in x.attrs:
-        from .mat import dimnames
-        attrs["dimnames"] = RList([NULL if v is None else v for v in dimnames(x)][::1 if first == 1 else -1])
-    return RVector(value.type, [], attrs) if isinstance(value, RVector) else RList([], attrs)
+    attrs = shaped(x.type, [], x, keep).attrs
+    kind = "character" if has_class(value, "factor") else value.type
+    return RVector(kind, [], attrs) if isinstance(value, RVector) else RList([], attrs)
 
 
 def apply(sess, call, args):

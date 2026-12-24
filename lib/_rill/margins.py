@@ -7,7 +7,7 @@ import math
 from . import mem
 from .eval import PLAIN, Callback, LazyArg, NotSupported, RError, force_arg, method_call, plain_call
 from .tablefns import bare, dim_of, is_array, is_table, marked, titles_of
-from .values import MISSING, NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym, chr_, int_
+from .values import MISSING, NULL, Lang, RBuiltin, RClosure, RExpr, RList, RVector, Sym, chr_, has_class, int_
 
 
 def _arg(args, formal, default=MISSING):
@@ -317,13 +317,14 @@ def apply_array(sess, call, x, margin, target, extra, simplify, shown, written):
     except RError as err:
         err.call = call
         raise
-    if not all(dim):
-        raise NotSupported("apply on an array without elements")
     rest = [k for k in range(len(dim)) if k not in keep]
     labels = _labels(x)
     n = 1
     for k in keep:
         n *= dim[k]
+    if not n:
+        from .apply import apply_to_nothing
+        return (yield from apply_to_nothing(sess, x, target, extra, keep))
     with mem.reserve(n, "list", (2 * len(x.data), "integer"), (len(x.data), x.type)):
         out = []
         for at in _slices(dim, keep):
@@ -334,28 +335,26 @@ def apply_array(sess, call, x, margin, target, extra, simplify, shown, written):
                 nm = labels[rest[0]] if rest else NULL
                 part = RVector(x.type, data, None if nm is NULL else {"names": nm})
             out.append((yield _invoke(target, [(None, part)], extra, shown, written)))
-        from .apply import _bare
-        tables, out = out, [_bare(v) if is_table(v) else v for v in out]
-        sizes = {len(v.data) if isinstance(v, (RVector, RList)) else 0 if v is NULL else -1 for v in out}
-        if -1 in sizes:
-            raise NotSupported("apply() with a function that gives this kind of value")
-        whole = simplify and len(sizes) == 1 and all(isinstance(v, RVector) for v in out)
-        if whole and sizes == {0} or simplify and all(v is NULL for v in out):
-            if any(v is not NULL for v in out):
-                raise NotSupported("apply() with a function that gives nothing")
-            return NULL
-        if not whole:
-            if len(keep) > 1:
-                raise NotSupported("apply() over several margins with values of different lengths")
-            names = labels[keep[0]]
-            return RList(tables, {"names": names} if names is not NULL else None)
-        if any(v.attrs and ("class" in v.attrs or set(v.attrs) - {"names", "dim", "dimnames"}) for v in out):
-            raise NotSupported("apply() with a function that gives values with a class")
+        from .apply import _merged, _simplify_apply
+        sizes = {len(v.data) if isinstance(v, RVector) else -1 for v in out}
+        if not simplify or len(sizes) > 1 or sizes <= {0, -1}:
+            # (nothing to lay out as an array: a list of the results, or all of them without elements, or a single value
+            # each, some in lists, joined: apply/test_43.R apply-array-list-results)
+            names = labels[keep[0]] if len(keep) == 1 else NULL
+            result = RList(out, {"names": names} if names is not NULL else None)
+            result = _simplify_apply(result) if simplify else result
+            if len(keep) == 1 or result is NULL or not len(result):
+                return result
+            attrs = shaped(x.type, [], x, keep).attrs
+            return RList(result.data, attrs) if isinstance(result, RList) else RExpr(result.data, attrs)
         size, = sizes
         from .base import coerce_elt
         from .lists import RANK
-        kind = max((v.type for v in out), key=RANK.__getitem__)
+        kind = "character" if all(has_class(v, "factor") for v in out) else max((v.type for v in out), key=RANK.__getitem__)
         with mem.reserve(n * size, kind):
+            if size == 1 and len(keep) == 1 and all(has_class(v, "factor") for v in out):
+                return _simplify_apply(RList(out, None if labels[keep[0]] is NULL else {"names": labels[keep[0]]}))
+            out = _merged(out)
             data = [coerce_elt(e, v.type, kind) for v in out for e in v.data]
             if size == 1:
                 if len(keep) == 1:

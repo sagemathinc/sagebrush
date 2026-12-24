@@ -76,6 +76,9 @@ EMPTY_ARGS = {"[", "[[", "outer", "%o%", "list", "library", "require", "array", 
 # lookup's error)
 # (sample and sample.int force their arguments in R's order, which depends on the population: rng.py; pretty and
 # .pretty force x first, and with no finite value nothing else: .pretty(NA, n = stop("x")) is NULL, pretty.py)
+# builtins (closures in R) that call a function on each part of a value: an empty argument for a formal is one left out, one
+# for `...` reaches the function (apply/test_43.R empty-*)
+APPLY_FAMILY = frozenset(("lapply", "sapply", "vapply", "eapply", "apply", "Reduce", "Filter", "do.call"))
 CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply", "eapply", "assign", "get", "get0", "exists", "ls", "sample", "sample.int",
                  "pretty", ".pretty",
                  # (grouping, group.py)
@@ -1821,7 +1824,7 @@ class Session:
         # `:`(cat("A"), , 3) prints A and is "argument 2 is empty"; the builtin and the "args" step do both)
         colon = name == ":" and f is self.builtins.get(":")
         for _, v in args:
-            if v is MISSING and name not in EMPTY_ARGS and not colon:
+            if v is MISSING and name not in EMPTY_ARGS and name not in APPLY_FAMILY and not colon:
                 raise NotSupported("an empty argument")
         sig = self.formals.get(name)
         if len(args) != 2 and name == "%in%":
@@ -1832,8 +1835,11 @@ class Session:
             if sig is not None:
                 from .args import match
                 plan = match(e, sig, name)
+                if name in APPLY_FAMILY and any(v is MISSING or v is EMPTY_DOT for _, v in args):
+                    from .callfns import left_out
+                    e, args, plan = left_out(name, e, args, plan)
                 for tag, v in args:
-                    if tag is not None and (v is MISSING or v is EMPTY_DOT):
+                    if tag is not None and name not in APPLY_FAMILY and (v is MISSING or v is EMPTY_DOT):
                         from .callfns import named_empty
                         e, args, plan = named_empty(name, e, sig, args, plan)
                         break

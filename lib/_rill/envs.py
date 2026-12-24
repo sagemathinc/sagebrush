@@ -1287,8 +1287,9 @@ def _eapply(sess, call, args, _args, _first_true, _force, _invoke, _target):
     vals, extra = _args(args, ("env", "FUN", "all.names", "USE.NAMES"))
     # (FUN is matched before env is forced, R 4.5.3: eapply(stop("x"), 3) is the non-function error, and a quoted
     # name is looked up before env's own effects)
-    target = yield from _target(sess, vals["FUN"], call)
-    env = yield from _force(vals["env"], call)
+    from .apply import _given
+    target = yield from _target(sess, _given(vals, "FUN", call), call)
+    env = yield from _force(_given(vals, "env", call), call)
     if env is NULL:
         raise RError("use of NULL environment is defunct", call)
     if not isinstance(env, REnv):

@@ -1359,11 +1359,12 @@ def _in_outer(err):
     return err
 
 
-def outer(sess, call, args):
+def outer(sess, call, args, whole={}):
     """outer(X, Y, FUN = "*", ...), as ?outer describes it: "*" as as.vector(X) %*% t(as.vector(Y));
     any other FUN, a function's name (match.fun), on X and Y each extended to the product of their lengths, with
     the extra arguments; the result's dim c(length(X), length(Y)), its dimnames the operands' names; an array's or a
-    table's dim and dimnames instead of its length and names."""
+    table's dim and dimnames instead of its length and names.
+    whole: the arrays without elements among the operands, which the program's own function gets as they are."""
     if any(k in ("X", "Y") and isinstance(v, RVector) and v.attrs and "dim" in v.attrs for k, v in args):
         return _outer_arrays(sess, call, args)
     x = y = fun = None
@@ -1426,7 +1427,7 @@ def outer(sess, call, args):
     name = _match_fun(sess, fun, _written_fun(sess, call))
     if isinstance(name, RClosure):
         from .eval import Callback
-        return Callback(_outer_closure(sess, name, x, y, xs, ys, extra, xn, yn), frame_call=call)
+        return Callback(_outer_closure(sess, name, x, y, xs, ys, extra, xn, yn, whole), frame_call=call)
     if name == "eigen":
         # ("eigen" by name is refused where track/r, which lacked it, refused it)
         raise NotSupported('outer(FUN = "eigen")')
@@ -1452,7 +1453,7 @@ DOTS = Sym("...")
 def _outer_arrays(sess, call, args):
     """outer() with an array or a table among its operands: their elements' product under dim(X), dim(Y)."""
     from .access import names_or_1d
-    dims_, labels, titles, plain, titled, kept, empty = [], [], [], [], False, False, False
+    dims_, labels, titles, plain, titled, kept, whole = [], [], [], [], False, False, {}
     for name, v in sorted(args, key=lambda a: a[0] != "X"):
         if name not in ("X", "Y"):
             continue
@@ -1464,24 +1465,28 @@ def _outer_arrays(sess, call, args):
             dn = attrs.get("dimnames")
             own = dn.attrs["names"].data if dn is not None and dn.attrs and "names" in dn.attrs else None
             dims_ += attrs["dim"].data
-            labels += dn.data if dn is not None else [NULL] * len(attrs["dim"].data)
+            labels += [NULL if n is NULL or not n.data else n for n in dn.data] if dn is not None else [NULL] * len(attrs["dim"].data)
             titles += own or [""] * len(attrs["dim"].data)
             titled = titled or own is not None
             kept = kept or dn is not None
-            empty = empty or not v.data
+            if not v.data:
+                whole[name] = v
         else:
             dims_.append(len(v.data))
-            labels.append(attrs.get("names", NULL))
+            # (names without elements leave no labels, but dimnames: apply/test_43.R outer-names-without-elements)
+            labels.append(attrs["names"] if "names" in attrs and v.data else NULL)
+            kept = kept or "names" in attrs
             titles.append("")
         # (a factor, a Date: outer() itself takes or refuses it)
         own = {k: a for k, a in v.attrs.items() if k != "names"} if classed else {}
         # (the program's own function gets a vector's names, and a table's or array's of one extent, but nothing of a
-        # matrix's dim and dimnames: apply/test_42.R outer-matrix-operands, outer-one-extent-operands)
-        names = names_or_1d(v) if len(attrs["dim"].data if "dim" in attrs else (1,)) == 1 else None
+        # matrix's dim and dimnames: apply/test_42.R outer-matrix-operands, outer-one-extent-operands; names a matrix has
+        # beside its dimnames it does get: apply/test_43.R outer-matrix-names)
+        names = names_or_1d(v)
         if names is not None and names is not NULL:
             own["names"] = names
         plain.append((name, RVector(v.type, v.data, own or None)))
-    out = outer(sess, call, plain + [(name, v) for name, v in args if name not in ("X", "Y")])
+    out = outer(sess, call, plain + [(name, v) for name, v in args if name not in ("X", "Y")], whole)
 
     def under_dims(out, others):
         attrs = dict(others, dim=RVector("integer", dims_))
@@ -1489,38 +1494,42 @@ def _outer_arrays(sess, call, args):
             attrs["dimnames"] = RList(labels, {"names": RVector("character", titles)} if titled else None)
         return RVector(out.type, out.data, attrs)
     if isinstance(out, Callback):
-        if empty:
-            # (R 4.5.3 gives the function the empty matrix itself)
-            raise NotSupported("outer() of a matrix or an array without elements and a function of the program's own")
-
         def steps():
             r = yield from out.steps
             return under_dims(r, {k: a for k, a in r.attrs.items() if k != "dimnames"})
         return Callback(steps(), frame_call=call)
+    fun = dict(args).get("FUN", NULL)
+    if len({tuple(v.attrs["dim"].data) for v in whole.values()}) == 2 and isinstance(fun, RVector) and fun.data[0] != "*" and \
+            fun.data[0] in OPERATORS:
+        # (both without elements reach the operator as they are: apply/test_43.R outer-empty-matrix)
+        raise _in_outer(RError("non-conformable arrays", PLAIN))
     if not isinstance(out, RVector) or set(out.attrs or ()) - {"dim", "dimnames"}:
         raise NotSupported("outer() of an array whose FUN gives this kind of value")
     return under_dims(out, {})
 
 
-def _outer_closure(sess, target, x, y, xs, ys, extra, xn, yn):
+def _outer_closure(sess, target, x, y, xs, ys, extra, xn, yn, whole):
     """outer() with the user's own function: called once on both operands extended to the product of their lengths, their
-    names with them, the extra arguments forced only where it reads them (apply/test_42.R outer-own-function-*)."""
+    names with them, the extra arguments forced only where it reads them (apply/test_42.R outer-own-function-*), an
+    empty one as one left out (apply/test_43.R outer-empty-extra-argument)."""
     from .apply import _invoke
-    if any((v.expr if isinstance(v, LazyArg) else v) in (MISSING, EMPTY_DOT) for _, v in extra):
-        raise NotSupported("outer() with an empty argument for FUN")
+    extra = [(n, LazyArg(EMPTY_DOT) if (v.expr if isinstance(v, LazyArg) else v) in (MISSING, EMPTY_DOT) else v) for n, v in extra]
     nx, ny = len(xs.data), len(ys.data)
     shown = Lang(Sym("FUN"), [(None, Sym("X")), (None, Sym("Y")), (None, DOTS)])
 
-    def extended(v, given, at):
+    def extended(formal, v, given, at):
         if given is NULL:
             return NULL
+        if formal in whole:
+            # (apply/test_43.R outer-empty-matrix)
+            return whole[formal]
         attrs = {k: a for k, a in v.attrs.items() if k != "names"} if v.attrs else {}
         if v.attrs and "names" in v.attrs:
             attrs["names"] = RVector("character", [v.attrs["names"].data[i] for i in at()])
         return RVector(v.type, [v.data[i] for i in at()], attrs or None)
     with mem.reserve(nx * ny, xs.type, (nx * ny, ys.type), *((nx * ny, "character") for n in (xn, yn) if n is not None)):
-        args = [(None, extended(xs, x, lambda: (i for j in range(ny) for i in range(nx)))),
-                (None, extended(ys, y, lambda: (j for j in range(ny) for i in range(nx))))]
+        args = [(None, extended("X", xs, x, lambda: (i for j in range(ny) for i in range(nx)))),
+                (None, extended("Y", ys, y, lambda: (j for j in range(ny) for i in range(nx))))]
         r = yield _invoke(target, args, [(n, sess._argument(v.expr) if isinstance(v, LazyArg) else v) for n, v in extra],
                           shown)
         return _shaped(r, nx, ny, xn, yn)
