@@ -492,6 +492,8 @@ class SeriesRing_(_ParentMethods):
                 and not _coerces_into(x, self._base) and _variable_of(x) in (None, self._name))
 
     def __contains__(self, x):
+        if type(x).__name__ == "Expression" and not _coerces_into(x, self._base):
+            return False
         try:
             self(x)
             return True
@@ -1398,6 +1400,8 @@ class Series:
         if type(self._R._base).__name__ == "PolynomialRingInexact" and _polynomial(o) and _names(o.parent()) == _names(self._R._base):
             # (the a of QQ['a'] is a coefficient over RR['a']: it was read as the series variable)
             o = self._R._base(o)
+        if type(o).__name__ == "Expression" and not _coerces_into(o, self._R._base):
+            return None  # (only an explicit conversion takes a symbol)
         try:
             return self._R(o)
         except (TypeError, ValueError, ArithmeticError):

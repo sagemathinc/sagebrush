@@ -4648,9 +4648,11 @@ def vector(*args):
     elif ring is not None and any(type(x).__name__ == "Expression" for x in entries):
         # (converted, or refused, by the ring that was asked for: vector(QQ, [w]) kept the symbol)
         try:
-            entries = [ring(x) if type(x).__name__ == "Expression" else x for x in entries]
-        except (TypeError, ValueError):
+            v = Vector(_norm(ring(x)) if ring is sa.QQ or ring is sa.ZZ else ring(x) for x in entries)
+        except TypeError:
             raise TypeError("unable to convert the entries %r to elements of %r" % (entries, ring))
+        v._ring = ring
+        return v
     elif ring is None and any(_is_sr_scalar(x) for x in entries):
         # (an element of a number field beside symbolic entries: in SR, by the field's embedding)
         entries = [_sage_ffmat._sr_entry(x) for x in entries]

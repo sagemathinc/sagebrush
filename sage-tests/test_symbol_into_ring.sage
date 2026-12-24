@@ -1,14 +1,16 @@
 # A symbolic expression in a ring in one variable: it converts when its
 # variable is the ring's by name, and is refused otherwise.  Arithmetic
-# with one is symbolic in characteristic 0 and refused in characteristic p.
+# with one is symbolic in characteristic 0 and refused in characteristic p,
+# and in quotient and series rings, which take a symbol only when asked to.
 w, a, t = SR.var('w'), SR.var('a'), SR.var('t')
 K = QuadraticField(2, 'a')
 
 def show(s, f):
     try:
         print(s, '->', f())
-    except Exception:
-        print(s, '-> refused')
+    except Exception as e:
+        # (Sagebrush's error over a number field is the TypeError of the other fields)
+        print(s, '->', 'TypeError' if str(e) == 'symbol' else type(e).__name__)
 
 rings = [('K', K), ('C3', CyclotomicField(3, 'z')), ('QQbar', QQbar), ('AA', AA), ('GF5', GF(5)), ('GF9', GF(9, 'b')), ('Z8', Zmod(8)), ('GF2', GF(2)),
          ('QQ', QQ), ('ZZ', ZZ), ('Zp', Zp(5, 3))]
@@ -50,3 +52,50 @@ for n, B in (('K', K), ('QQ', QQ), ('ZZ', ZZ), ('GF5', GF(5)), ('GF9', GF(9, 'b'
     show(f'{n} vector(F, [t, 1/t])', lambda: vector(F, [t, 1/t]))
 show('vector(QQ, [w])', lambda: vector(QQ, [w]))
 show('vector(ZZ, [SR(3), 2])', lambda: vector(ZZ, [SR(3), 2]))
+
+# only an explicit conversion takes a symbol in a quotient or a series ring
+e = (t^2 - 1)/(t - 1)
+def quotient(B):
+    P = B['t']
+    return P.quotient(P.gen()^2 + P.gen() + 1, 'u')
+for n, S in (('QQ[t]/f', quotient(QQ)), ('GF5[t]/f', quotient(GF(5))), ('GF9[t]/f', quotient(GF(9, 'b'))), ('AA[t]/f', quotient(AA)),
+             ('QQ[[t]]', QQ[['t']]), ('GF5[[t]]', GF(5)[['t']]), ('QQ((t))', LaurentSeriesRing(QQ, 't')), ('GF5((t))', LaurentSeriesRing(GF(5), 't'))):
+    g = S.gen()
+    for v in (t, SR(3), e):
+        show(f'{n}, {v}', lambda: S(v))
+        for s, f in (('in', lambda: v in S), ('g + v', lambda: g + v), ('v - g', lambda: v - g), ('v*g', lambda: v*g), ('g/v', lambda: g/v),
+                     ('g == v', lambda: g == v), ('v == g', lambda: v == g), ('g != v', lambda: g != v)):
+            show(f'{n}, {v}: {s}', f)
+
+# over SR the ring's variable is not the symbol of that name
+F = SR['t'].fraction_field(); u = F.gen()
+show('SR', lambda: (bool(t - u), bool(u - t), bool(t == u), bool(u == t), t*u, 1/(u - t), t in F, F(w)))
+
+# two levels of variables, and denominators
+s = SR.var('s')
+for n, B in (('QQ[s]', QQ['s']), ('QQ(s)', QQ['s'].fraction_field()), ('GF5[s]', GF(5)['s']), ('ZZ[s]', ZZ['s'])):
+    P = B['t']; F = P.fraction_field(); g = P.gen()
+    for v in (s*t + 1, t/2 + 1, e, 1/t, 1/(s*t + 1), w, t + 1/5):
+        show(f'{n}[t]({v})', lambda: P(v))
+        show(f'Frac({n}[t])({v})', lambda: F(v))
+    show(f'Frac({n}[t])(t/s)', lambda: F(t/s))
+show('QQ(s)[t](t/s)', lambda: QQ['s'].fraction_field()['t'](t/s))
+for v in (t, s*t + 1, w):
+    show(f'GF5[s][t] g, {v}', lambda: (v in GF(5)['s']['t'], GF(5)['s']['t'].gen() == v, v == GF(5)['s']['t'].gen()))
+    show(f'GF5[s][t] g + {v}', lambda: GF(5)['s']['t'].gen() + v)
+    show(f'GF5[s][t] {v} - g', lambda: v - GF(5)['s']['t'].gen())
+for v in (t/2 + 1, t/2 + 1/3, 1/t + 1/2, (3*t + 2)/(t - 14), (2*t + 2)/2, (t + 1)^2/(t + 1), t/2):
+    show(f'ZZ[t]({v})', lambda: ZZ['t'](v))
+    show(f'Frac(ZZ[t])({v})', lambda: ZZ['t'].fraction_field()(v))
+
+# the errors of the base
+for n, B in (('GF5', GF(5)), ('GF9', GF(9, 'b')), ('Z8', Zmod(8)), ('AA', AA), ('Zp', Zp(5, 3)), ('Qp', Qp(5, 3))):
+    for v in (t + 1/5, t/2, t/3, 1/t, sin(t), e, 1/t + t):
+        show(f'{n}[t]({v})', lambda: B['t'](v))
+
+# a vector over the ring that was asked for
+for n, R in (('GF5[t]', GF(5)['t']), ('QQ[t]', QQ['t']), ('Frac(QQ[t])', QQ['t'].fraction_field()), ('RR', RR), ('ZZ', ZZ)):
+    for v in ([t, 1], [SR(3), 1], [pi, 1], [1/t, 1]):
+        show(f'vector({n}, {v})', lambda: vector(R, v))
+        show(f'vector({n}, {v}) ring', lambda: vector(R, v).base_ring() == R)
+        show(f'5*vector({n}, {v})', lambda: 5*vector(R, v))

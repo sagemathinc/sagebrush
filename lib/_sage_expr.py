@@ -280,20 +280,18 @@ def _to_s(v):
         # (an element of CC stays one with imaginary part 0: it meets RDF as CC)
         return "g%s,%s;" % (_bits(v.real), _bits(v.imag))
     if type(v).__name__ == "FractionFieldElement":
-        try:
-            return (_expr(v._num) / _expr(v._den))._s
-        except TypeError:
-            return None
+        R = v._num.parent()
+        if R.characteristic() or R.base_ring() is SR_parent:
+            return None  # (no symbolic form; over SR the ring's variable is not the symbol)
+        return (_expr(v._num) / _expr(v._den))._s
     if _is_poly(v):
-        if type(v).__name__ == "Polynomial_ff" and v._over_residues():
+        if (type(v).__name__ == "Polynomial_ff" and v._over_residues()
+                or type(v).__name__ == "_TowerPolynomial" and v.parent().characteristic()):
             return None  # (positive characteristic has no symbolic form)
         t, r = Expression(_sym_s(v.variable_name())), Expression("n0/1;")
-        try:
-            for i, c in enumerate(v._c):
-                if c != 0:
-                    r = r + _expr(c) * t ** i
-        except TypeError:
-            return None  # (a coefficient without a symbolic form)
+        for i, c in enumerate(v._c):
+            if c != 0:
+                r = r + _expr(c) * t ** i
         return r._s
     sr = getattr(v, "_symbolic_", None)
     if sr is not None:
@@ -7604,46 +7602,61 @@ def _sr_poly_terms(e, names):
 
 def _ring_fraction(P, x):
     """(n, d), the elements of P (a polynomial ring in one variable) whose quotient is the symbolic x: its
-    variable has to be P's by name, for a symbol is not the variable of every ring; d is 1 for a polynomial."""
-    name = P.variable_name()
+    variables have to be those of P and of its coefficients, by name, for a symbol is not the variable of
+    every ring; d is 1 for a polynomial.  The base's own errors pass (1/5 in GF(5))."""
+    import sage_all as sa
+    tower = type(P).__name__ == "_TowerRing"
+    names = (P._inner.variable_names() if tower else ()) + (P.variable_name(),)
     for v in x._names():
-        if v != name:
+        if v not in names:
             raise TypeError("%s is not a variable of %r" % (v, P))
     refused = "unable to convert %s to an element of %r" % (x, P)
     if x.is_relational():
         raise TypeError(refused)
+    whole = (P._inner if tower else P).base_ring() is sa.ZZ
+
+    def multiplier(cs):
+        # (1/2*t + 1/3 is (3*t + 2)/6 over ZZ)
+        return _m.lcm(*[int(c.denominator) for c in cs]) if whole else 1
 
     def element(e):
+        """(f, m), e = f/m with m an integer; None if e is not a polynomial."""
+        if tower:
+            terms = _sr_poly_terms(e, names)
+            if terms is None:
+                return None
+            terms = {k: _Fraction(c) for k, c in terms.items()}
+            m = multiplier(terms.values())
+            return P._from_terms({k: c * m for k, c in terms.items()}, names), m
         try:
-            cs = e.list(name)
+            cs = e.list(names[0])
         except ValueError:
-            return None  # (not a polynomial)
+            return None
         # (an exact rational coefficient as the number, which every base takes; another, sqrt(2), is for
         # the base to convert or refuse)
         ns = [_py_number(c._s) for c in cs]
+        ns = [None if v is None or _inexact(v) else _Fraction(v) for v in ns]
         try:
-            return P([P.base_ring()(c if v is None else v) if v is None or _inexact(v) else v for c, v in zip(cs, ns)])
-        except (ValueError, ArithmeticError) as err:
-            raise TypeError(refused) from err
+            if None in ns:
+                return P([P.base_ring()(c) if v is None else v for c, v in zip(cs, ns)]), 1
+            m = multiplier(ns)
+            return P([v * m if v.denominator != 1 else int(v) * m for v in ns]), m
         except TypeError as err:
             raise TypeError("%s: %s" % (refused, err)) from err
-    try:
-        f, error = element(x), None
-    except TypeError as e:
-        f, error = None, e  # (t/2 over ZZ is a fraction all the same)
+    f = element(x)
     if f is not None:
-        return f, P(1)
+        return f[0], P(f[1])
+    if type(P).__name__ == "PolynomialRing_padic_" or P.characteristic() and not P.is_integral_domain():
+        raise TypeError(refused)  # (over Z/nZ and the p-adics nothing cancels, as in Sage)
     x = x.simplify_rational()  # (t + 1/t^2 over one denominator, (t^2 - 1)/(t - 1) a polynomial)
-    d = x.denominator()
-    if _py_number(d._s) == 1:
-        n, d = (element(x) if error is None else None), P(1)
-    else:
-        n, d = element(x.numerator()), element(d)
+    n, d = element(x.numerator()), element(x.denominator())
     if n is None or d is None:
-        raise error or TypeError(refused)
-    if not d:
+        if P.base_ring() in (sa.AA, sa.QQbar):
+            raise ValueError(refused)  # (sin(t) is not algebraic)
+        raise TypeError(refused)
+    if not d[0]:
         raise ZeroDivisionError("the denominator of %s is zero in %r" % (x, P))
-    return n, d
+    return n[0] * d[1], d[0] * n[1]
 
 
 def _ring_element(P, x):
@@ -7651,11 +7664,11 @@ def _ring_element(P, x):
     n, d = _ring_fraction(P, x)
     if d == 1:
         return n
-    try:
-        q = P.fraction_field()(n, d)
-    except (TypeError, AttributeError):
-        q = None  # (over Z/nZ, and the p-adics' rings)
-    if q is None or q.denominator() != 1:
+    q = P.fraction_field()(n, d)
+    if q.denominator() != 1:
+        k = P.base_ring()
+        if k.characteristic() > 2 and k.order() == k.characteristic():
+            raise ValueError("fraction must have unit denominator")  # (Sage's error over GF(p))
         raise TypeError("fraction must have unit denominator")
     return q.numerator()
 

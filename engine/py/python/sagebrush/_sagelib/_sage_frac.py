@@ -98,10 +98,9 @@ class _FractionField(_ParentMethods):
             # (F(1/2) is 1/2 in Frac(ZZ[x]))
             q = _F(num)
             return FractionFieldElement(R(q.numerator), R(q.denominator))
-        if type(num).__name__ == "Expression" and den is None and getattr(R, "_base", None) is not None:
-            if R.base_ring() is not _sa().SR:
-                from _sage_expr import _ring_fraction
-                return FractionFieldElement(*_ring_fraction(R, num))
+        if type(num).__name__ == "Expression" and den is None and R.base_ring() is not _sa().SR:
+            from _sage_expr import _ring_fraction
+            return FractionFieldElement(*_ring_fraction(R, num))
         num = R(num) if not _is_poly(num, R) else num
         den = R(1) if den is None else (R(den) if not _is_poly(den, R) else den)
         return FractionFieldElement(num, den)
@@ -605,11 +604,10 @@ class FractionFieldElement:
         positive characteristic equals an expression."""
         if type(o).__name__ != "Expression" or self._num.parent().base_ring() is _sa().SR:
             return None
-        from _sage_expr import _to_s, Expression
-        s = _to_s(self)
-        if s is None:
+        if self._num.parent().characteristic():
             return op == "!=" if op in ("==", "!=") else None
-        return Expression(s)._rel(op, o)
+        from _sage_expr import _expr
+        return _expr(self)._rel(op, o)
 
     def _order(self, o, op):
         r = self._relation(o, op)
@@ -1470,6 +1468,8 @@ class QuotientRing_:
     def __contains__(self, x):
         if isinstance(x, QuotientElement):
             return x._S == self
+        if type(x).__name__ == "Expression" and type(self) is QuotientRing_:
+            return False  # (only an explicit conversion takes a symbol)
         if _finite_polynomial(self._R, x) and (not _compatible(self._R, x) or x.base_ring().characteristic() == 1):
             return False
         try:
@@ -1543,6 +1543,8 @@ class QuotientElement:
     def _coerce(self, o):
         if isinstance(o, QuotientElement):
             return o if o._S == self._S else None
+        if type(o).__name__ == "Expression" and type(self) is QuotientElement:
+            return None
         try:
             return self._S(o)
         except (TypeError, ValueError, ArithmeticError):

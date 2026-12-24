@@ -1,313 +1,313 @@
-K[t](w) -> refused
-K[t](a) -> refused
-K[t](w^2 + 1) -> refused
-K[t](a*t) -> refused
-K[t](t + w) -> refused
+K[t](w) -> TypeError
+K[t](a) -> TypeError
+K[t](w^2 + 1) -> TypeError
+K[t](a*t) -> TypeError
+K[t](t + w) -> TypeError
 K[t](t) -> t
 K[t](t^2 + 1) -> t^2 + 1
 K[t]((t + 1)^3) -> t^3 + 3*t^2 + 3*t + 1
 K[t](1/2*t) -> 1/2*t
-K[t](1/t) -> refused
-K[t](t/w) -> refused
-K[t](sin(t)) -> refused
+K[t](1/t) -> TypeError
+K[t](t/w) -> TypeError
+K[t](sin(t)) -> TypeError
 K[t](3) -> 3
 K[t](0) -> 0
 K[t](sqrt(2)*t) -> a*t
-K[t](pi) -> refused
-Frac(K[t])(w) -> refused
-Frac(K[t])(a*t) -> refused
+K[t](pi) -> TypeError
+Frac(K[t])(w) -> TypeError
+Frac(K[t])(a*t) -> TypeError
 Frac(K[t])(t) -> t
 Frac(K[t])(1/3*t) -> 1/3*t
 Frac(K[t])(1/t) -> 1/t
 Frac(K[t])(t + 1/t^2) -> (t^3 + 1)/t^2
 Frac(K[t])(1/(1/t + 1)) -> t/(t + 1)
 Frac(K[t])((t^2 - 1)/(t - 1)) -> t + 1
-Frac(K[t])(1/w) -> refused
-Frac(K[t])(sin(t)) -> refused
-C3[t](w) -> refused
-C3[t](a) -> refused
-C3[t](w^2 + 1) -> refused
-C3[t](a*t) -> refused
-C3[t](t + w) -> refused
+Frac(K[t])(1/w) -> TypeError
+Frac(K[t])(sin(t)) -> TypeError
+C3[t](w) -> TypeError
+C3[t](a) -> TypeError
+C3[t](w^2 + 1) -> TypeError
+C3[t](a*t) -> TypeError
+C3[t](t + w) -> TypeError
 C3[t](t) -> t
 C3[t](t^2 + 1) -> t^2 + 1
 C3[t]((t + 1)^3) -> t^3 + 3*t^2 + 3*t + 1
 C3[t](1/2*t) -> 1/2*t
-C3[t](1/t) -> refused
-C3[t](t/w) -> refused
-C3[t](sin(t)) -> refused
+C3[t](1/t) -> TypeError
+C3[t](t/w) -> TypeError
+C3[t](sin(t)) -> TypeError
 C3[t](3) -> 3
 C3[t](0) -> 0
-C3[t](sqrt(2)*t) -> refused
-C3[t](pi) -> refused
-Frac(C3[t])(w) -> refused
-Frac(C3[t])(a*t) -> refused
+C3[t](sqrt(2)*t) -> TypeError
+C3[t](pi) -> TypeError
+Frac(C3[t])(w) -> TypeError
+Frac(C3[t])(a*t) -> TypeError
 Frac(C3[t])(t) -> t
 Frac(C3[t])(1/3*t) -> 1/3*t
 Frac(C3[t])(1/t) -> 1/t
 Frac(C3[t])(t + 1/t^2) -> (t^3 + 1)/t^2
 Frac(C3[t])(1/(1/t + 1)) -> t/(t + 1)
 Frac(C3[t])((t^2 - 1)/(t - 1)) -> t + 1
-Frac(C3[t])(1/w) -> refused
-Frac(C3[t])(sin(t)) -> refused
-QQbar[t](w) -> refused
-QQbar[t](a) -> refused
-QQbar[t](w^2 + 1) -> refused
-QQbar[t](a*t) -> refused
-QQbar[t](t + w) -> refused
+Frac(C3[t])(1/w) -> TypeError
+Frac(C3[t])(sin(t)) -> TypeError
+QQbar[t](w) -> TypeError
+QQbar[t](a) -> TypeError
+QQbar[t](w^2 + 1) -> TypeError
+QQbar[t](a*t) -> TypeError
+QQbar[t](t + w) -> TypeError
 QQbar[t](t) -> t
 QQbar[t](t^2 + 1) -> t^2 + 1
 QQbar[t]((t + 1)^3) -> t^3 + 3*t^2 + 3*t + 1
 QQbar[t](1/2*t) -> 1/2*t
-QQbar[t](1/t) -> refused
-QQbar[t](t/w) -> refused
-QQbar[t](sin(t)) -> refused
+QQbar[t](1/t) -> TypeError
+QQbar[t](t/w) -> TypeError
+QQbar[t](sin(t)) -> ValueError
 QQbar[t](3) -> 3
 QQbar[t](0) -> 0
 QQbar[t](sqrt(2)*t) -> 1.414213562373095?*t
-QQbar[t](pi) -> refused
-Frac(QQbar[t])(w) -> refused
-Frac(QQbar[t])(a*t) -> refused
+QQbar[t](pi) -> TypeError
+Frac(QQbar[t])(w) -> TypeError
+Frac(QQbar[t])(a*t) -> TypeError
 Frac(QQbar[t])(t) -> t
 Frac(QQbar[t])(1/3*t) -> 1/3*t
 Frac(QQbar[t])(1/t) -> 1/t
 Frac(QQbar[t])(t + 1/t^2) -> (t^3 + 1)/t^2
 Frac(QQbar[t])(1/(1/t + 1)) -> t/(t + 1)
 Frac(QQbar[t])((t^2 - 1)/(t - 1)) -> t + 1
-Frac(QQbar[t])(1/w) -> refused
-Frac(QQbar[t])(sin(t)) -> refused
-AA[t](w) -> refused
-AA[t](a) -> refused
-AA[t](w^2 + 1) -> refused
-AA[t](a*t) -> refused
-AA[t](t + w) -> refused
+Frac(QQbar[t])(1/w) -> TypeError
+Frac(QQbar[t])(sin(t)) -> ValueError
+AA[t](w) -> TypeError
+AA[t](a) -> TypeError
+AA[t](w^2 + 1) -> TypeError
+AA[t](a*t) -> TypeError
+AA[t](t + w) -> TypeError
 AA[t](t) -> t
 AA[t](t^2 + 1) -> t^2 + 1
 AA[t]((t + 1)^3) -> t^3 + 3*t^2 + 3*t + 1
 AA[t](1/2*t) -> 1/2*t
-AA[t](1/t) -> refused
-AA[t](t/w) -> refused
-AA[t](sin(t)) -> refused
+AA[t](1/t) -> TypeError
+AA[t](t/w) -> TypeError
+AA[t](sin(t)) -> ValueError
 AA[t](3) -> 3
 AA[t](0) -> 0
 AA[t](sqrt(2)*t) -> 1.414213562373095?*t
-AA[t](pi) -> refused
-Frac(AA[t])(w) -> refused
-Frac(AA[t])(a*t) -> refused
+AA[t](pi) -> TypeError
+Frac(AA[t])(w) -> TypeError
+Frac(AA[t])(a*t) -> TypeError
 Frac(AA[t])(t) -> t
 Frac(AA[t])(1/3*t) -> 1/3*t
 Frac(AA[t])(1/t) -> 1/t
 Frac(AA[t])(t + 1/t^2) -> (t^3 + 1)/t^2
 Frac(AA[t])(1/(1/t + 1)) -> t/(t + 1)
 Frac(AA[t])((t^2 - 1)/(t - 1)) -> t + 1
-Frac(AA[t])(1/w) -> refused
-Frac(AA[t])(sin(t)) -> refused
-GF5[t](w) -> refused
-GF5[t](a) -> refused
-GF5[t](w^2 + 1) -> refused
-GF5[t](a*t) -> refused
-GF5[t](t + w) -> refused
+Frac(AA[t])(1/w) -> TypeError
+Frac(AA[t])(sin(t)) -> ValueError
+GF5[t](w) -> TypeError
+GF5[t](a) -> TypeError
+GF5[t](w^2 + 1) -> TypeError
+GF5[t](a*t) -> TypeError
+GF5[t](t + w) -> TypeError
 GF5[t](t) -> t
 GF5[t](t^2 + 1) -> t^2 + 1
 GF5[t]((t + 1)^3) -> t^3 + 3*t^2 + 3*t + 1
 GF5[t](1/2*t) -> 3*t
-GF5[t](1/t) -> refused
-GF5[t](t/w) -> refused
-GF5[t](sin(t)) -> refused
+GF5[t](1/t) -> ValueError
+GF5[t](t/w) -> TypeError
+GF5[t](sin(t)) -> TypeError
 GF5[t](3) -> 3
 GF5[t](0) -> 0
-GF5[t](sqrt(2)*t) -> refused
-GF5[t](pi) -> refused
-Frac(GF5[t])(w) -> refused
-Frac(GF5[t])(a*t) -> refused
+GF5[t](sqrt(2)*t) -> TypeError
+GF5[t](pi) -> TypeError
+Frac(GF5[t])(w) -> TypeError
+Frac(GF5[t])(a*t) -> TypeError
 Frac(GF5[t])(t) -> t
 Frac(GF5[t])(1/3*t) -> 2*t
 Frac(GF5[t])(1/t) -> 1/t
 Frac(GF5[t])(t + 1/t^2) -> (t^3 + 1)/t^2
 Frac(GF5[t])(1/(1/t + 1)) -> t/(t + 1)
 Frac(GF5[t])((t^2 - 1)/(t - 1)) -> t + 1
-Frac(GF5[t])(1/w) -> refused
-Frac(GF5[t])(sin(t)) -> refused
-GF9[t](w) -> refused
-GF9[t](a) -> refused
-GF9[t](w^2 + 1) -> refused
-GF9[t](a*t) -> refused
-GF9[t](t + w) -> refused
+Frac(GF5[t])(1/w) -> TypeError
+Frac(GF5[t])(sin(t)) -> TypeError
+GF9[t](w) -> TypeError
+GF9[t](a) -> TypeError
+GF9[t](w^2 + 1) -> TypeError
+GF9[t](a*t) -> TypeError
+GF9[t](t + w) -> TypeError
 GF9[t](t) -> t
 GF9[t](t^2 + 1) -> t^2 + 1
 GF9[t]((t + 1)^3) -> t^3 + 1
 GF9[t](1/2*t) -> 2*t
-GF9[t](1/t) -> refused
-GF9[t](t/w) -> refused
-GF9[t](sin(t)) -> refused
+GF9[t](1/t) -> TypeError
+GF9[t](t/w) -> TypeError
+GF9[t](sin(t)) -> TypeError
 GF9[t](3) -> 0
 GF9[t](0) -> 0
-GF9[t](sqrt(2)*t) -> refused
-GF9[t](pi) -> refused
-Frac(GF9[t])(w) -> refused
-Frac(GF9[t])(a*t) -> refused
+GF9[t](sqrt(2)*t) -> TypeError
+GF9[t](pi) -> TypeError
+Frac(GF9[t])(w) -> TypeError
+Frac(GF9[t])(a*t) -> TypeError
 Frac(GF9[t])(t) -> t
-Frac(GF9[t])(1/3*t) -> refused
+Frac(GF9[t])(1/3*t) -> ZeroDivisionError
 Frac(GF9[t])(1/t) -> 1/t
 Frac(GF9[t])(t + 1/t^2) -> (t^3 + 1)/t^2
 Frac(GF9[t])(1/(1/t + 1)) -> t/(t + 1)
 Frac(GF9[t])((t^2 - 1)/(t - 1)) -> t + 1
-Frac(GF9[t])(1/w) -> refused
-Frac(GF9[t])(sin(t)) -> refused
-Z8[t](w) -> refused
-Z8[t](a) -> refused
-Z8[t](w^2 + 1) -> refused
-Z8[t](a*t) -> refused
-Z8[t](t + w) -> refused
+Frac(GF9[t])(1/w) -> TypeError
+Frac(GF9[t])(sin(t)) -> TypeError
+Z8[t](w) -> TypeError
+Z8[t](a) -> TypeError
+Z8[t](w^2 + 1) -> TypeError
+Z8[t](a*t) -> TypeError
+Z8[t](t + w) -> TypeError
 Z8[t](t) -> t
 Z8[t](t^2 + 1) -> t^2 + 1
 Z8[t]((t + 1)^3) -> t^3 + 3*t^2 + 3*t + 1
-Z8[t](1/2*t) -> refused
-Z8[t](1/t) -> refused
-Z8[t](t/w) -> refused
-Z8[t](sin(t)) -> refused
+Z8[t](1/2*t) -> ZeroDivisionError
+Z8[t](1/t) -> TypeError
+Z8[t](t/w) -> TypeError
+Z8[t](sin(t)) -> TypeError
 Z8[t](3) -> 3
 Z8[t](0) -> 0
-Z8[t](sqrt(2)*t) -> refused
-Z8[t](pi) -> refused
-GF2[t](w) -> refused
-GF2[t](a) -> refused
-GF2[t](w^2 + 1) -> refused
-GF2[t](a*t) -> refused
-GF2[t](t + w) -> refused
+Z8[t](sqrt(2)*t) -> TypeError
+Z8[t](pi) -> TypeError
+GF2[t](w) -> TypeError
+GF2[t](a) -> TypeError
+GF2[t](w^2 + 1) -> TypeError
+GF2[t](a*t) -> TypeError
+GF2[t](t + w) -> TypeError
 GF2[t](t) -> t
 GF2[t](t^2 + 1) -> t^2 + 1
 GF2[t]((t + 1)^3) -> t^3 + t^2 + t + 1
-GF2[t](1/2*t) -> refused
-GF2[t](1/t) -> refused
-GF2[t](t/w) -> refused
-GF2[t](sin(t)) -> refused
+GF2[t](1/2*t) -> ZeroDivisionError
+GF2[t](1/t) -> TypeError
+GF2[t](t/w) -> TypeError
+GF2[t](sin(t)) -> TypeError
 GF2[t](3) -> 1
 GF2[t](0) -> 0
-GF2[t](sqrt(2)*t) -> refused
-GF2[t](pi) -> refused
-Frac(GF2[t])(w) -> refused
-Frac(GF2[t])(a*t) -> refused
+GF2[t](sqrt(2)*t) -> TypeError
+GF2[t](pi) -> TypeError
+Frac(GF2[t])(w) -> TypeError
+Frac(GF2[t])(a*t) -> TypeError
 Frac(GF2[t])(t) -> t
 Frac(GF2[t])(1/3*t) -> t
 Frac(GF2[t])(1/t) -> 1/t
 Frac(GF2[t])(t + 1/t^2) -> (t^3 + 1)/t^2
 Frac(GF2[t])(1/(1/t + 1)) -> t/(t + 1)
 Frac(GF2[t])((t^2 - 1)/(t - 1)) -> t + 1
-Frac(GF2[t])(1/w) -> refused
-Frac(GF2[t])(sin(t)) -> refused
-QQ[t](w) -> refused
-QQ[t](a) -> refused
-QQ[t](w^2 + 1) -> refused
-QQ[t](a*t) -> refused
-QQ[t](t + w) -> refused
+Frac(GF2[t])(1/w) -> TypeError
+Frac(GF2[t])(sin(t)) -> TypeError
+QQ[t](w) -> TypeError
+QQ[t](a) -> TypeError
+QQ[t](w^2 + 1) -> TypeError
+QQ[t](a*t) -> TypeError
+QQ[t](t + w) -> TypeError
 QQ[t](t) -> t
 QQ[t](t^2 + 1) -> t^2 + 1
 QQ[t]((t + 1)^3) -> t^3 + 3*t^2 + 3*t + 1
 QQ[t](1/2*t) -> 1/2*t
-QQ[t](1/t) -> refused
-QQ[t](t/w) -> refused
-QQ[t](sin(t)) -> refused
+QQ[t](1/t) -> TypeError
+QQ[t](t/w) -> TypeError
+QQ[t](sin(t)) -> TypeError
 QQ[t](3) -> 3
 QQ[t](0) -> 0
-QQ[t](sqrt(2)*t) -> refused
-QQ[t](pi) -> refused
-Frac(QQ[t])(w) -> refused
-Frac(QQ[t])(a*t) -> refused
+QQ[t](sqrt(2)*t) -> TypeError
+QQ[t](pi) -> TypeError
+Frac(QQ[t])(w) -> TypeError
+Frac(QQ[t])(a*t) -> TypeError
 Frac(QQ[t])(t) -> t
 Frac(QQ[t])(1/3*t) -> 1/3*t
 Frac(QQ[t])(1/t) -> 1/t
 Frac(QQ[t])(t + 1/t^2) -> (t^3 + 1)/t^2
 Frac(QQ[t])(1/(1/t + 1)) -> t/(t + 1)
 Frac(QQ[t])((t^2 - 1)/(t - 1)) -> t + 1
-Frac(QQ[t])(1/w) -> refused
-Frac(QQ[t])(sin(t)) -> refused
-ZZ[t](w) -> refused
-ZZ[t](a) -> refused
-ZZ[t](w^2 + 1) -> refused
-ZZ[t](a*t) -> refused
-ZZ[t](t + w) -> refused
+Frac(QQ[t])(1/w) -> TypeError
+Frac(QQ[t])(sin(t)) -> TypeError
+ZZ[t](w) -> TypeError
+ZZ[t](a) -> TypeError
+ZZ[t](w^2 + 1) -> TypeError
+ZZ[t](a*t) -> TypeError
+ZZ[t](t + w) -> TypeError
 ZZ[t](t) -> t
 ZZ[t](t^2 + 1) -> t^2 + 1
 ZZ[t]((t + 1)^3) -> t^3 + 3*t^2 + 3*t + 1
-ZZ[t](1/2*t) -> refused
-ZZ[t](1/t) -> refused
-ZZ[t](t/w) -> refused
-ZZ[t](sin(t)) -> refused
+ZZ[t](1/2*t) -> TypeError
+ZZ[t](1/t) -> TypeError
+ZZ[t](t/w) -> TypeError
+ZZ[t](sin(t)) -> TypeError
 ZZ[t](3) -> 3
 ZZ[t](0) -> 0
-ZZ[t](sqrt(2)*t) -> refused
-ZZ[t](pi) -> refused
-Frac(ZZ[t])(w) -> refused
-Frac(ZZ[t])(a*t) -> refused
+ZZ[t](sqrt(2)*t) -> TypeError
+ZZ[t](pi) -> TypeError
+Frac(ZZ[t])(w) -> TypeError
+Frac(ZZ[t])(a*t) -> TypeError
 Frac(ZZ[t])(t) -> t
 Frac(ZZ[t])(1/3*t) -> t/3
 Frac(ZZ[t])(1/t) -> 1/t
 Frac(ZZ[t])(t + 1/t^2) -> (t^3 + 1)/t^2
 Frac(ZZ[t])(1/(1/t + 1)) -> t/(t + 1)
 Frac(ZZ[t])((t^2 - 1)/(t - 1)) -> t + 1
-Frac(ZZ[t])(1/w) -> refused
-Frac(ZZ[t])(sin(t)) -> refused
-Zp[t](w) -> refused
-Zp[t](a) -> refused
-Zp[t](w^2 + 1) -> refused
-Zp[t](a*t) -> refused
-Zp[t](t + w) -> refused
+Frac(ZZ[t])(1/w) -> TypeError
+Frac(ZZ[t])(sin(t)) -> TypeError
+Zp[t](w) -> TypeError
+Zp[t](a) -> TypeError
+Zp[t](w^2 + 1) -> TypeError
+Zp[t](a*t) -> TypeError
+Zp[t](t + w) -> TypeError
 Zp[t](t) -> (1 + O(5^3))*t
 Zp[t](t^2 + 1) -> (1 + O(5^3))*t^2 + 1 + O(5^3)
 Zp[t]((t + 1)^3) -> (1 + O(5^3))*t^3 + (3 + O(5^3))*t^2 + (3 + O(5^3))*t + 1 + O(5^3)
 Zp[t](1/2*t) -> (3 + 2*5 + 2*5^2 + O(5^3))*t
-Zp[t](1/t) -> refused
-Zp[t](t/w) -> refused
-Zp[t](sin(t)) -> refused
+Zp[t](1/t) -> TypeError
+Zp[t](t/w) -> TypeError
+Zp[t](sin(t)) -> TypeError
 Zp[t](3) -> 3 + O(5^3)
 Zp[t](0) -> 0
-Zp[t](sqrt(2)*t) -> refused
-Zp[t](pi) -> refused
-QQ[[t]](w) -> refused
-QQ[[t]](w^2 + 1) -> refused
-QQ[[t]](a*t) -> refused
+Zp[t](sqrt(2)*t) -> TypeError
+Zp[t](pi) -> TypeError
+QQ[[t]](w) -> TypeError
+QQ[[t]](w^2 + 1) -> TypeError
+QQ[[t]](a*t) -> TypeError
 QQ[[t]](t) -> t
 QQ[[t]]((t + 1)^3) -> 1 + 3*t + 3*t^2 + t^3
 QQ[[t]](3) -> 3
-QQ[[t]](1/t) -> refused
-QQ[[t]] g + w -> refused
+QQ[[t]](1/t) -> TypeError
+QQ[[t]] g + w -> TypeError
 QQ[[t]] g == w -> False
-GF5[[t]](w) -> refused
-GF5[[t]](w^2 + 1) -> refused
-GF5[[t]](a*t) -> refused
+GF5[[t]](w) -> TypeError
+GF5[[t]](w^2 + 1) -> TypeError
+GF5[[t]](a*t) -> TypeError
 GF5[[t]](t) -> t
 GF5[[t]]((t + 1)^3) -> 1 + 3*t + 3*t^2 + t^3
 GF5[[t]](3) -> 3
-GF5[[t]](1/t) -> refused
-GF5[[t]] g + w -> refused
+GF5[[t]](1/t) -> ValueError
+GF5[[t]] g + w -> TypeError
 GF5[[t]] g == w -> False
-QQ((t))(w) -> refused
-QQ((t))(w^2 + 1) -> refused
-QQ((t))(a*t) -> refused
+QQ((t))(w) -> TypeError
+QQ((t))(w^2 + 1) -> TypeError
+QQ((t))(a*t) -> TypeError
 QQ((t))(t) -> t
 QQ((t))((t + 1)^3) -> 1 + 3*t + 3*t^2 + t^3
 QQ((t))(3) -> 3
-QQ((t))(1/t) -> refused
-QQ((t)) g + w -> refused
+QQ((t))(1/t) -> TypeError
+QQ((t)) g + w -> TypeError
 QQ((t)) g == w -> False
-ZZ[[t]](w) -> refused
-ZZ[[t]](w^2 + 1) -> refused
-ZZ[[t]](a*t) -> refused
+ZZ[[t]](w) -> TypeError
+ZZ[[t]](w^2 + 1) -> TypeError
+ZZ[[t]](a*t) -> TypeError
 ZZ[[t]](t) -> t
 ZZ[[t]]((t + 1)^3) -> 1 + 3*t + 3*t^2 + t^3
 ZZ[[t]](3) -> 3
-ZZ[[t]](1/t) -> refused
-ZZ[[t]] g + w -> refused
+ZZ[[t]](1/t) -> TypeError
+ZZ[[t]] g + w -> TypeError
 ZZ[[t]] g == w -> False
-QQ[t]/(t^2 + t + 1)(w) -> refused
+QQ[t]/(t^2 + t + 1)(w) -> TypeError
 QQ[t]/(t^2 + t + 1)(t) -> u
 QQ[t]/(t^2 + t + 1)(t^2) -> -u - 1
-QQ[t]/(t^2 + t + 1)(t*w) -> refused
-GF5[t]/(t^2 + t + 1)(w) -> refused
+QQ[t]/(t^2 + t + 1)(t*w) -> TypeError
+GF5[t]/(t^2 + t + 1)(w) -> TypeError
 GF5[t]/(t^2 + t + 1)(t) -> u
 GF5[t]/(t^2 + t + 1)(t^2) -> 4*u + 4
-GF5[t]/(t^2 + t + 1)(t*w) -> refused
+GF5[t]/(t^2 + t + 1)(t*w) -> TypeError
 K x = t: x*w -> t*w
 K x = t: w*x -> t*w
 K x = t: x + w -> t + w
@@ -368,7 +368,7 @@ K x = F(1/t): matrix*vector -> (w/t)
 K P(3)*w -> 3*w
 K t, 1/t, sin(t) in Frac -> [True, True, False]
 K t, 1/t in P -> [True, False]
-K vector(P, [w]) -> refused
+K vector(P, [w]) -> TypeError
 K vector(P, [t, 1]) -> (t, 1)
 K vector(F, [t, 1/t]) -> (t, 1/t)
 QQ x = t: x*w -> t*w
@@ -431,7 +431,7 @@ QQ x = F(1/t): matrix*vector -> (w/t)
 QQ P(3)*w -> 3*w
 QQ t, 1/t, sin(t) in Frac -> [True, True, False]
 QQ t, 1/t in P -> [True, False]
-QQ vector(P, [w]) -> refused
+QQ vector(P, [w]) -> TypeError
 QQ vector(P, [t, 1]) -> (t, 1)
 QQ vector(F, [t, 1/t]) -> (t, 1/t)
 ZZ x = t: x*w -> t*w
@@ -494,134 +494,537 @@ ZZ x = F(1/t): matrix*vector -> (w/t)
 ZZ P(3)*w -> 3*w
 ZZ t, 1/t, sin(t) in Frac -> [True, True, False]
 ZZ t, 1/t in P -> [True, False]
-ZZ vector(P, [w]) -> refused
+ZZ vector(P, [w]) -> TypeError
 ZZ vector(P, [t, 1]) -> (t, 1)
 ZZ vector(F, [t, 1/t]) -> (t, 1/t)
-GF5 x = t: x*w -> refused
-GF5 x = t: w*x -> refused
-GF5 x = t: x + w -> refused
-GF5 x = t: w - x -> refused
-GF5 x = t: x/w -> refused
-GF5 x = t: w/x -> refused
+GF5 x = t: x*w -> TypeError
+GF5 x = t: w*x -> TypeError
+GF5 x = t: x + w -> TypeError
+GF5 x = t: w - x -> TypeError
+GF5 x = t: x/w -> TypeError
+GF5 x = t: w/x -> TypeError
 GF5 x = t: x == w -> False
 GF5 x = t: w == x -> False
 GF5 x = t: x != w -> True
-GF5 x = t: x < w -> refused
-GF5 x = t: w >= x -> refused
+GF5 x = t: x < w -> TypeError
+GF5 x = t: w >= x -> TypeError
 GF5 x = t: bool(x == w) -> False
-GF5 x = t: SR(2)*x -> refused
-GF5 x = t: sin(x) -> refused
-GF5 x = t: SR(x) -> refused
-GF5 x = t: vector*w -> refused
-GF5 x = t: w*vector -> refused
-GF5 x = t: matrix*w -> refused
-GF5 x = t: matrix*vector -> refused
-GF5 x = F(t): x*w -> refused
-GF5 x = F(t): w*x -> refused
-GF5 x = F(t): x + w -> refused
-GF5 x = F(t): w - x -> refused
-GF5 x = F(t): x/w -> refused
-GF5 x = F(t): w/x -> refused
+GF5 x = t: SR(2)*x -> TypeError
+GF5 x = t: sin(x) -> TypeError
+GF5 x = t: SR(x) -> TypeError
+GF5 x = t: vector*w -> TypeError
+GF5 x = t: w*vector -> TypeError
+GF5 x = t: matrix*w -> TypeError
+GF5 x = t: matrix*vector -> TypeError
+GF5 x = F(t): x*w -> TypeError
+GF5 x = F(t): w*x -> TypeError
+GF5 x = F(t): x + w -> TypeError
+GF5 x = F(t): w - x -> TypeError
+GF5 x = F(t): x/w -> TypeError
+GF5 x = F(t): w/x -> TypeError
 GF5 x = F(t): x == w -> False
 GF5 x = F(t): w == x -> False
 GF5 x = F(t): x != w -> True
-GF5 x = F(t): x < w -> refused
-GF5 x = F(t): w >= x -> refused
+GF5 x = F(t): x < w -> TypeError
+GF5 x = F(t): w >= x -> TypeError
 GF5 x = F(t): bool(x == w) -> False
-GF5 x = F(t): SR(2)*x -> refused
-GF5 x = F(t): sin(x) -> refused
-GF5 x = F(t): SR(x) -> refused
-GF5 x = F(t): vector*w -> refused
-GF5 x = F(t): w*vector -> refused
-GF5 x = F(t): matrix*w -> refused
-GF5 x = F(t): matrix*vector -> refused
-GF5 x = F(1/t): x*w -> refused
-GF5 x = F(1/t): w*x -> refused
-GF5 x = F(1/t): x + w -> refused
-GF5 x = F(1/t): w - x -> refused
-GF5 x = F(1/t): x/w -> refused
-GF5 x = F(1/t): w/x -> refused
+GF5 x = F(t): SR(2)*x -> TypeError
+GF5 x = F(t): sin(x) -> TypeError
+GF5 x = F(t): SR(x) -> TypeError
+GF5 x = F(t): vector*w -> TypeError
+GF5 x = F(t): w*vector -> TypeError
+GF5 x = F(t): matrix*w -> TypeError
+GF5 x = F(t): matrix*vector -> TypeError
+GF5 x = F(1/t): x*w -> TypeError
+GF5 x = F(1/t): w*x -> TypeError
+GF5 x = F(1/t): x + w -> TypeError
+GF5 x = F(1/t): w - x -> TypeError
+GF5 x = F(1/t): x/w -> TypeError
+GF5 x = F(1/t): w/x -> TypeError
 GF5 x = F(1/t): x == w -> False
 GF5 x = F(1/t): w == x -> False
 GF5 x = F(1/t): x != w -> True
-GF5 x = F(1/t): x < w -> refused
-GF5 x = F(1/t): w >= x -> refused
+GF5 x = F(1/t): x < w -> TypeError
+GF5 x = F(1/t): w >= x -> TypeError
 GF5 x = F(1/t): bool(x == w) -> False
-GF5 x = F(1/t): SR(2)*x -> refused
-GF5 x = F(1/t): sin(x) -> refused
-GF5 x = F(1/t): SR(x) -> refused
-GF5 x = F(1/t): vector*w -> refused
-GF5 x = F(1/t): w*vector -> refused
-GF5 x = F(1/t): matrix*w -> refused
-GF5 x = F(1/t): matrix*vector -> refused
-GF5 P(3)*w -> refused
+GF5 x = F(1/t): SR(2)*x -> TypeError
+GF5 x = F(1/t): sin(x) -> TypeError
+GF5 x = F(1/t): SR(x) -> TypeError
+GF5 x = F(1/t): vector*w -> TypeError
+GF5 x = F(1/t): w*vector -> TypeError
+GF5 x = F(1/t): matrix*w -> TypeError
+GF5 x = F(1/t): matrix*vector -> TypeError
+GF5 P(3)*w -> TypeError
 GF5 t, 1/t, sin(t) in Frac -> [False, False, False]
 GF5 t, 1/t in P -> [False, False]
-GF5 vector(P, [w]) -> refused
+GF5 vector(P, [w]) -> TypeError
 GF5 vector(P, [t, 1]) -> (t, 1)
 GF5 vector(F, [t, 1/t]) -> (t, 1/t)
-GF9 x = t: x*w -> refused
-GF9 x = t: w*x -> refused
-GF9 x = t: x + w -> refused
-GF9 x = t: w - x -> refused
-GF9 x = t: x/w -> refused
-GF9 x = t: w/x -> refused
+GF9 x = t: x*w -> TypeError
+GF9 x = t: w*x -> TypeError
+GF9 x = t: x + w -> TypeError
+GF9 x = t: w - x -> TypeError
+GF9 x = t: x/w -> TypeError
+GF9 x = t: w/x -> TypeError
 GF9 x = t: x == w -> False
 GF9 x = t: w == x -> False
 GF9 x = t: x != w -> True
-GF9 x = t: x < w -> refused
-GF9 x = t: w >= x -> refused
+GF9 x = t: x < w -> TypeError
+GF9 x = t: w >= x -> TypeError
 GF9 x = t: bool(x == w) -> False
-GF9 x = t: SR(2)*x -> refused
-GF9 x = t: sin(x) -> refused
-GF9 x = t: SR(x) -> refused
-GF9 x = t: vector*w -> refused
-GF9 x = t: w*vector -> refused
-GF9 x = t: matrix*w -> refused
-GF9 x = t: matrix*vector -> refused
-GF9 x = F(t): x*w -> refused
-GF9 x = F(t): w*x -> refused
-GF9 x = F(t): x + w -> refused
-GF9 x = F(t): w - x -> refused
-GF9 x = F(t): x/w -> refused
-GF9 x = F(t): w/x -> refused
+GF9 x = t: SR(2)*x -> TypeError
+GF9 x = t: sin(x) -> TypeError
+GF9 x = t: SR(x) -> TypeError
+GF9 x = t: vector*w -> TypeError
+GF9 x = t: w*vector -> TypeError
+GF9 x = t: matrix*w -> TypeError
+GF9 x = t: matrix*vector -> TypeError
+GF9 x = F(t): x*w -> TypeError
+GF9 x = F(t): w*x -> TypeError
+GF9 x = F(t): x + w -> TypeError
+GF9 x = F(t): w - x -> TypeError
+GF9 x = F(t): x/w -> TypeError
+GF9 x = F(t): w/x -> TypeError
 GF9 x = F(t): x == w -> False
 GF9 x = F(t): w == x -> False
 GF9 x = F(t): x != w -> True
-GF9 x = F(t): x < w -> refused
-GF9 x = F(t): w >= x -> refused
+GF9 x = F(t): x < w -> TypeError
+GF9 x = F(t): w >= x -> TypeError
 GF9 x = F(t): bool(x == w) -> False
-GF9 x = F(t): SR(2)*x -> refused
-GF9 x = F(t): sin(x) -> refused
-GF9 x = F(t): SR(x) -> refused
-GF9 x = F(t): vector*w -> refused
-GF9 x = F(t): w*vector -> refused
-GF9 x = F(t): matrix*w -> refused
-GF9 x = F(t): matrix*vector -> refused
-GF9 x = F(1/t): x*w -> refused
-GF9 x = F(1/t): w*x -> refused
-GF9 x = F(1/t): x + w -> refused
-GF9 x = F(1/t): w - x -> refused
-GF9 x = F(1/t): x/w -> refused
-GF9 x = F(1/t): w/x -> refused
+GF9 x = F(t): SR(2)*x -> TypeError
+GF9 x = F(t): sin(x) -> TypeError
+GF9 x = F(t): SR(x) -> TypeError
+GF9 x = F(t): vector*w -> TypeError
+GF9 x = F(t): w*vector -> TypeError
+GF9 x = F(t): matrix*w -> TypeError
+GF9 x = F(t): matrix*vector -> TypeError
+GF9 x = F(1/t): x*w -> TypeError
+GF9 x = F(1/t): w*x -> TypeError
+GF9 x = F(1/t): x + w -> TypeError
+GF9 x = F(1/t): w - x -> TypeError
+GF9 x = F(1/t): x/w -> TypeError
+GF9 x = F(1/t): w/x -> TypeError
 GF9 x = F(1/t): x == w -> False
 GF9 x = F(1/t): w == x -> False
 GF9 x = F(1/t): x != w -> True
-GF9 x = F(1/t): x < w -> refused
-GF9 x = F(1/t): w >= x -> refused
+GF9 x = F(1/t): x < w -> TypeError
+GF9 x = F(1/t): w >= x -> TypeError
 GF9 x = F(1/t): bool(x == w) -> False
-GF9 x = F(1/t): SR(2)*x -> refused
-GF9 x = F(1/t): sin(x) -> refused
-GF9 x = F(1/t): SR(x) -> refused
-GF9 x = F(1/t): vector*w -> refused
-GF9 x = F(1/t): w*vector -> refused
-GF9 x = F(1/t): matrix*w -> refused
-GF9 x = F(1/t): matrix*vector -> refused
-GF9 P(3)*w -> refused
+GF9 x = F(1/t): SR(2)*x -> TypeError
+GF9 x = F(1/t): sin(x) -> TypeError
+GF9 x = F(1/t): SR(x) -> TypeError
+GF9 x = F(1/t): vector*w -> TypeError
+GF9 x = F(1/t): w*vector -> TypeError
+GF9 x = F(1/t): matrix*w -> TypeError
+GF9 x = F(1/t): matrix*vector -> TypeError
+GF9 P(3)*w -> TypeError
 GF9 t, 1/t, sin(t) in Frac -> [False, False, False]
 GF9 t, 1/t in P -> [False, False]
-GF9 vector(P, [w]) -> refused
+GF9 vector(P, [w]) -> TypeError
 GF9 vector(P, [t, 1]) -> (t, 1)
 GF9 vector(F, [t, 1/t]) -> (t, 1/t)
-vector(QQ, [w]) -> refused
+vector(QQ, [w]) -> TypeError
 vector(ZZ, [SR(3), 2]) -> (3, 2)
+QQ[t]/f, t -> u
+QQ[t]/f, t: in -> False
+QQ[t]/f, t: g + v -> TypeError
+QQ[t]/f, t: v - g -> TypeError
+QQ[t]/f, t: v*g -> TypeError
+QQ[t]/f, t: g/v -> TypeError
+QQ[t]/f, t: g == v -> False
+QQ[t]/f, t: v == g -> False
+QQ[t]/f, t: g != v -> True
+QQ[t]/f, 3 -> 3
+QQ[t]/f, 3: in -> False
+QQ[t]/f, 3: g + v -> TypeError
+QQ[t]/f, 3: v - g -> TypeError
+QQ[t]/f, 3: v*g -> TypeError
+QQ[t]/f, 3: g/v -> TypeError
+QQ[t]/f, 3: g == v -> False
+QQ[t]/f, 3: v == g -> False
+QQ[t]/f, 3: g != v -> True
+QQ[t]/f, (t^2 - 1)/(t - 1) -> u + 1
+QQ[t]/f, (t^2 - 1)/(t - 1): in -> False
+QQ[t]/f, (t^2 - 1)/(t - 1): g + v -> TypeError
+QQ[t]/f, (t^2 - 1)/(t - 1): v - g -> TypeError
+QQ[t]/f, (t^2 - 1)/(t - 1): v*g -> TypeError
+QQ[t]/f, (t^2 - 1)/(t - 1): g/v -> TypeError
+QQ[t]/f, (t^2 - 1)/(t - 1): g == v -> False
+QQ[t]/f, (t^2 - 1)/(t - 1): v == g -> False
+QQ[t]/f, (t^2 - 1)/(t - 1): g != v -> True
+GF5[t]/f, t -> u
+GF5[t]/f, t: in -> False
+GF5[t]/f, t: g + v -> TypeError
+GF5[t]/f, t: v - g -> TypeError
+GF5[t]/f, t: v*g -> TypeError
+GF5[t]/f, t: g/v -> TypeError
+GF5[t]/f, t: g == v -> False
+GF5[t]/f, t: v == g -> False
+GF5[t]/f, t: g != v -> True
+GF5[t]/f, 3 -> 3
+GF5[t]/f, 3: in -> False
+GF5[t]/f, 3: g + v -> TypeError
+GF5[t]/f, 3: v - g -> TypeError
+GF5[t]/f, 3: v*g -> TypeError
+GF5[t]/f, 3: g/v -> TypeError
+GF5[t]/f, 3: g == v -> False
+GF5[t]/f, 3: v == g -> False
+GF5[t]/f, 3: g != v -> True
+GF5[t]/f, (t^2 - 1)/(t - 1) -> u + 1
+GF5[t]/f, (t^2 - 1)/(t - 1): in -> False
+GF5[t]/f, (t^2 - 1)/(t - 1): g + v -> TypeError
+GF5[t]/f, (t^2 - 1)/(t - 1): v - g -> TypeError
+GF5[t]/f, (t^2 - 1)/(t - 1): v*g -> TypeError
+GF5[t]/f, (t^2 - 1)/(t - 1): g/v -> TypeError
+GF5[t]/f, (t^2 - 1)/(t - 1): g == v -> False
+GF5[t]/f, (t^2 - 1)/(t - 1): v == g -> False
+GF5[t]/f, (t^2 - 1)/(t - 1): g != v -> True
+GF9[t]/f, t -> u
+GF9[t]/f, t: in -> False
+GF9[t]/f, t: g + v -> TypeError
+GF9[t]/f, t: v - g -> TypeError
+GF9[t]/f, t: v*g -> TypeError
+GF9[t]/f, t: g/v -> TypeError
+GF9[t]/f, t: g == v -> False
+GF9[t]/f, t: v == g -> False
+GF9[t]/f, t: g != v -> True
+GF9[t]/f, 3 -> 0
+GF9[t]/f, 3: in -> False
+GF9[t]/f, 3: g + v -> TypeError
+GF9[t]/f, 3: v - g -> TypeError
+GF9[t]/f, 3: v*g -> TypeError
+GF9[t]/f, 3: g/v -> TypeError
+GF9[t]/f, 3: g == v -> False
+GF9[t]/f, 3: v == g -> False
+GF9[t]/f, 3: g != v -> True
+GF9[t]/f, (t^2 - 1)/(t - 1) -> u + 1
+GF9[t]/f, (t^2 - 1)/(t - 1): in -> False
+GF9[t]/f, (t^2 - 1)/(t - 1): g + v -> TypeError
+GF9[t]/f, (t^2 - 1)/(t - 1): v - g -> TypeError
+GF9[t]/f, (t^2 - 1)/(t - 1): v*g -> TypeError
+GF9[t]/f, (t^2 - 1)/(t - 1): g/v -> TypeError
+GF9[t]/f, (t^2 - 1)/(t - 1): g == v -> False
+GF9[t]/f, (t^2 - 1)/(t - 1): v == g -> False
+GF9[t]/f, (t^2 - 1)/(t - 1): g != v -> True
+AA[t]/f, t -> u
+AA[t]/f, t: in -> False
+AA[t]/f, t: g + v -> TypeError
+AA[t]/f, t: v - g -> TypeError
+AA[t]/f, t: v*g -> TypeError
+AA[t]/f, t: g/v -> TypeError
+AA[t]/f, t: g == v -> False
+AA[t]/f, t: v == g -> False
+AA[t]/f, t: g != v -> True
+AA[t]/f, 3 -> 3
+AA[t]/f, 3: in -> False
+AA[t]/f, 3: g + v -> TypeError
+AA[t]/f, 3: v - g -> TypeError
+AA[t]/f, 3: v*g -> TypeError
+AA[t]/f, 3: g/v -> TypeError
+AA[t]/f, 3: g == v -> False
+AA[t]/f, 3: v == g -> False
+AA[t]/f, 3: g != v -> True
+AA[t]/f, (t^2 - 1)/(t - 1) -> u + 1
+AA[t]/f, (t^2 - 1)/(t - 1): in -> False
+AA[t]/f, (t^2 - 1)/(t - 1): g + v -> TypeError
+AA[t]/f, (t^2 - 1)/(t - 1): v - g -> TypeError
+AA[t]/f, (t^2 - 1)/(t - 1): v*g -> TypeError
+AA[t]/f, (t^2 - 1)/(t - 1): g/v -> TypeError
+AA[t]/f, (t^2 - 1)/(t - 1): g == v -> False
+AA[t]/f, (t^2 - 1)/(t - 1): v == g -> False
+AA[t]/f, (t^2 - 1)/(t - 1): g != v -> True
+QQ[[t]], t -> t
+QQ[[t]], t: in -> False
+QQ[[t]], t: g + v -> TypeError
+QQ[[t]], t: v - g -> TypeError
+QQ[[t]], t: v*g -> TypeError
+QQ[[t]], t: g/v -> TypeError
+QQ[[t]], t: g == v -> False
+QQ[[t]], t: v == g -> False
+QQ[[t]], t: g != v -> True
+QQ[[t]], 3 -> 3
+QQ[[t]], 3: in -> False
+QQ[[t]], 3: g + v -> TypeError
+QQ[[t]], 3: v - g -> TypeError
+QQ[[t]], 3: v*g -> TypeError
+QQ[[t]], 3: g/v -> TypeError
+QQ[[t]], 3: g == v -> False
+QQ[[t]], 3: v == g -> False
+QQ[[t]], 3: g != v -> True
+QQ[[t]], (t^2 - 1)/(t - 1) -> 1 + t
+QQ[[t]], (t^2 - 1)/(t - 1): in -> False
+QQ[[t]], (t^2 - 1)/(t - 1): g + v -> TypeError
+QQ[[t]], (t^2 - 1)/(t - 1): v - g -> TypeError
+QQ[[t]], (t^2 - 1)/(t - 1): v*g -> TypeError
+QQ[[t]], (t^2 - 1)/(t - 1): g/v -> TypeError
+QQ[[t]], (t^2 - 1)/(t - 1): g == v -> False
+QQ[[t]], (t^2 - 1)/(t - 1): v == g -> False
+QQ[[t]], (t^2 - 1)/(t - 1): g != v -> True
+GF5[[t]], t -> t
+GF5[[t]], t: in -> False
+GF5[[t]], t: g + v -> TypeError
+GF5[[t]], t: v - g -> TypeError
+GF5[[t]], t: v*g -> TypeError
+GF5[[t]], t: g/v -> TypeError
+GF5[[t]], t: g == v -> False
+GF5[[t]], t: v == g -> False
+GF5[[t]], t: g != v -> True
+GF5[[t]], 3 -> 3
+GF5[[t]], 3: in -> False
+GF5[[t]], 3: g + v -> TypeError
+GF5[[t]], 3: v - g -> TypeError
+GF5[[t]], 3: v*g -> TypeError
+GF5[[t]], 3: g/v -> TypeError
+GF5[[t]], 3: g == v -> False
+GF5[[t]], 3: v == g -> False
+GF5[[t]], 3: g != v -> True
+GF5[[t]], (t^2 - 1)/(t - 1) -> 1 + t
+GF5[[t]], (t^2 - 1)/(t - 1): in -> False
+GF5[[t]], (t^2 - 1)/(t - 1): g + v -> TypeError
+GF5[[t]], (t^2 - 1)/(t - 1): v - g -> TypeError
+GF5[[t]], (t^2 - 1)/(t - 1): v*g -> TypeError
+GF5[[t]], (t^2 - 1)/(t - 1): g/v -> TypeError
+GF5[[t]], (t^2 - 1)/(t - 1): g == v -> False
+GF5[[t]], (t^2 - 1)/(t - 1): v == g -> False
+GF5[[t]], (t^2 - 1)/(t - 1): g != v -> True
+QQ((t)), t -> t
+QQ((t)), t: in -> False
+QQ((t)), t: g + v -> TypeError
+QQ((t)), t: v - g -> TypeError
+QQ((t)), t: v*g -> TypeError
+QQ((t)), t: g/v -> TypeError
+QQ((t)), t: g == v -> False
+QQ((t)), t: v == g -> False
+QQ((t)), t: g != v -> True
+QQ((t)), 3 -> 3
+QQ((t)), 3: in -> False
+QQ((t)), 3: g + v -> TypeError
+QQ((t)), 3: v - g -> TypeError
+QQ((t)), 3: v*g -> TypeError
+QQ((t)), 3: g/v -> TypeError
+QQ((t)), 3: g == v -> False
+QQ((t)), 3: v == g -> False
+QQ((t)), 3: g != v -> True
+QQ((t)), (t^2 - 1)/(t - 1) -> 1 + t
+QQ((t)), (t^2 - 1)/(t - 1): in -> False
+QQ((t)), (t^2 - 1)/(t - 1): g + v -> TypeError
+QQ((t)), (t^2 - 1)/(t - 1): v - g -> TypeError
+QQ((t)), (t^2 - 1)/(t - 1): v*g -> TypeError
+QQ((t)), (t^2 - 1)/(t - 1): g/v -> TypeError
+QQ((t)), (t^2 - 1)/(t - 1): g == v -> False
+QQ((t)), (t^2 - 1)/(t - 1): v == g -> False
+QQ((t)), (t^2 - 1)/(t - 1): g != v -> True
+GF5((t)), t -> t
+GF5((t)), t: in -> False
+GF5((t)), t: g + v -> TypeError
+GF5((t)), t: v - g -> TypeError
+GF5((t)), t: v*g -> TypeError
+GF5((t)), t: g/v -> TypeError
+GF5((t)), t: g == v -> False
+GF5((t)), t: v == g -> False
+GF5((t)), t: g != v -> True
+GF5((t)), 3 -> 3
+GF5((t)), 3: in -> False
+GF5((t)), 3: g + v -> TypeError
+GF5((t)), 3: v - g -> TypeError
+GF5((t)), 3: v*g -> TypeError
+GF5((t)), 3: g/v -> TypeError
+GF5((t)), 3: g == v -> False
+GF5((t)), 3: v == g -> False
+GF5((t)), 3: g != v -> True
+GF5((t)), (t^2 - 1)/(t - 1) -> 1 + t
+GF5((t)), (t^2 - 1)/(t - 1): in -> False
+GF5((t)), (t^2 - 1)/(t - 1): g + v -> TypeError
+GF5((t)), (t^2 - 1)/(t - 1): v - g -> TypeError
+GF5((t)), (t^2 - 1)/(t - 1): v*g -> TypeError
+GF5((t)), (t^2 - 1)/(t - 1): g/v -> TypeError
+GF5((t)), (t^2 - 1)/(t - 1): g == v -> False
+GF5((t)), (t^2 - 1)/(t - 1): v == g -> False
+GF5((t)), (t^2 - 1)/(t - 1): g != v -> True
+SR -> (True, True, False, False, t*t, 1/(t - t), True, w)
+QQ[s][t](s*t + 1) -> s*t + 1
+Frac(QQ[s][t])(s*t + 1) -> s*t + 1
+QQ[s][t](1/2*t + 1) -> 1/2*t + 1
+Frac(QQ[s][t])(1/2*t + 1) -> 1/2*t + 1
+QQ[s][t]((t^2 - 1)/(t - 1)) -> t + 1
+Frac(QQ[s][t])((t^2 - 1)/(t - 1)) -> t + 1
+QQ[s][t](1/t) -> TypeError
+Frac(QQ[s][t])(1/t) -> 1/t
+QQ[s][t](1/(s*t + 1)) -> TypeError
+Frac(QQ[s][t])(1/(s*t + 1)) -> 1/(s*t + 1)
+QQ[s][t](w) -> TypeError
+Frac(QQ[s][t])(w) -> TypeError
+QQ[s][t](t + 1/5) -> t + 1/5
+Frac(QQ[s][t])(t + 1/5) -> t + 1/5
+Frac(QQ[s][t])(t/s) -> t/s
+QQ(s)[t](s*t + 1) -> s*t + 1
+Frac(QQ(s)[t])(s*t + 1) -> s*t + 1
+QQ(s)[t](1/2*t + 1) -> 1/2*t + 1
+Frac(QQ(s)[t])(1/2*t + 1) -> 1/2*t + 1
+QQ(s)[t]((t^2 - 1)/(t - 1)) -> t + 1
+Frac(QQ(s)[t])((t^2 - 1)/(t - 1)) -> t + 1
+QQ(s)[t](1/t) -> TypeError
+Frac(QQ(s)[t])(1/t) -> 1/t
+QQ(s)[t](1/(s*t + 1)) -> TypeError
+Frac(QQ(s)[t])(1/(s*t + 1)) -> 1/s/(t + 1/s)
+QQ(s)[t](w) -> TypeError
+Frac(QQ(s)[t])(w) -> TypeError
+QQ(s)[t](t + 1/5) -> t + 1/5
+Frac(QQ(s)[t])(t + 1/5) -> t + 1/5
+Frac(QQ(s)[t])(t/s) -> 1/s*t
+GF5[s][t](s*t + 1) -> s*t + 1
+Frac(GF5[s][t])(s*t + 1) -> s*t + 1
+GF5[s][t](1/2*t + 1) -> 3*t + 1
+Frac(GF5[s][t])(1/2*t + 1) -> 3*t + 1
+GF5[s][t]((t^2 - 1)/(t - 1)) -> t + 1
+Frac(GF5[s][t])((t^2 - 1)/(t - 1)) -> t + 1
+GF5[s][t](1/t) -> TypeError
+Frac(GF5[s][t])(1/t) -> 1/t
+GF5[s][t](1/(s*t + 1)) -> TypeError
+Frac(GF5[s][t])(1/(s*t + 1)) -> 1/(s*t + 1)
+GF5[s][t](w) -> TypeError
+Frac(GF5[s][t])(w) -> TypeError
+GF5[s][t](t + 1/5) -> ZeroDivisionError
+Frac(GF5[s][t])(t + 1/5) -> ZeroDivisionError
+Frac(GF5[s][t])(t/s) -> t/s
+ZZ[s][t](s*t + 1) -> s*t + 1
+Frac(ZZ[s][t])(s*t + 1) -> s*t + 1
+ZZ[s][t](1/2*t + 1) -> TypeError
+Frac(ZZ[s][t])(1/2*t + 1) -> (t + 2)/2
+ZZ[s][t]((t^2 - 1)/(t - 1)) -> t + 1
+Frac(ZZ[s][t])((t^2 - 1)/(t - 1)) -> t + 1
+ZZ[s][t](1/t) -> TypeError
+Frac(ZZ[s][t])(1/t) -> 1/t
+ZZ[s][t](1/(s*t + 1)) -> TypeError
+Frac(ZZ[s][t])(1/(s*t + 1)) -> 1/(s*t + 1)
+ZZ[s][t](w) -> TypeError
+Frac(ZZ[s][t])(w) -> TypeError
+ZZ[s][t](t + 1/5) -> TypeError
+Frac(ZZ[s][t])(t + 1/5) -> (5*t + 1)/5
+Frac(ZZ[s][t])(t/s) -> t/s
+QQ(s)[t](t/s) -> 1/s*t
+GF5[s][t] g, t -> (False, False, False)
+GF5[s][t] g + t -> TypeError
+GF5[s][t] t - g -> TypeError
+GF5[s][t] g, s*t + 1 -> (False, False, False)
+GF5[s][t] g + s*t + 1 -> TypeError
+GF5[s][t] s*t + 1 - g -> TypeError
+GF5[s][t] g, w -> (False, False, False)
+GF5[s][t] g + w -> TypeError
+GF5[s][t] w - g -> TypeError
+ZZ[t](1/2*t + 1) -> TypeError
+Frac(ZZ[t])(1/2*t + 1) -> (t + 2)/2
+ZZ[t](1/2*t + 1/3) -> TypeError
+Frac(ZZ[t])(1/2*t + 1/3) -> (3*t + 2)/6
+ZZ[t](1/t + 1/2) -> TypeError
+Frac(ZZ[t])(1/t + 1/2) -> (t + 2)/(2*t)
+ZZ[t]((3*t + 2)/(t - 14)) -> TypeError
+Frac(ZZ[t])((3*t + 2)/(t - 14)) -> (3*t + 2)/(t - 14)
+ZZ[t](t + 1) -> t + 1
+Frac(ZZ[t])(t + 1) -> t + 1
+ZZ[t](t + 1) -> t + 1
+Frac(ZZ[t])(t + 1) -> t + 1
+ZZ[t](1/2*t) -> TypeError
+Frac(ZZ[t])(1/2*t) -> t/2
+GF5[t](t + 1/5) -> ZeroDivisionError
+GF5[t](1/2*t) -> 3*t
+GF5[t](1/3*t) -> 2*t
+GF5[t](1/t) -> ValueError
+GF5[t](sin(t)) -> TypeError
+GF5[t]((t^2 - 1)/(t - 1)) -> t + 1
+GF5[t](t + 1/t) -> ValueError
+GF9[t](t + 1/5) -> t + 2
+GF9[t](1/2*t) -> 2*t
+GF9[t](1/3*t) -> ZeroDivisionError
+GF9[t](1/t) -> TypeError
+GF9[t](sin(t)) -> TypeError
+GF9[t]((t^2 - 1)/(t - 1)) -> t + 1
+GF9[t](t + 1/t) -> TypeError
+Z8[t](t + 1/5) -> t + 5
+Z8[t](1/2*t) -> ZeroDivisionError
+Z8[t](1/3*t) -> 3*t
+Z8[t](1/t) -> TypeError
+Z8[t](sin(t)) -> TypeError
+Z8[t]((t^2 - 1)/(t - 1)) -> TypeError
+Z8[t](t + 1/t) -> TypeError
+AA[t](t + 1/5) -> t + 1/5
+AA[t](1/2*t) -> 1/2*t
+AA[t](1/3*t) -> 1/3*t
+AA[t](1/t) -> TypeError
+AA[t](sin(t)) -> ValueError
+AA[t]((t^2 - 1)/(t - 1)) -> t + 1
+AA[t](t + 1/t) -> TypeError
+Zp[t](t + 1/5) -> ValueError
+Zp[t](1/2*t) -> (3 + 2*5 + 2*5^2 + O(5^3))*t
+Zp[t](1/3*t) -> (2 + 3*5 + 5^2 + O(5^3))*t
+Zp[t](1/t) -> TypeError
+Zp[t](sin(t)) -> TypeError
+Zp[t]((t^2 - 1)/(t - 1)) -> TypeError
+Zp[t](t + 1/t) -> TypeError
+Qp[t](t + 1/5) -> (1 + O(5^3))*t + 5^-1 + O(5^2)
+Qp[t](1/2*t) -> (3 + 2*5 + 2*5^2 + O(5^3))*t
+Qp[t](1/3*t) -> (2 + 3*5 + 5^2 + O(5^3))*t
+Qp[t](1/t) -> TypeError
+Qp[t](sin(t)) -> TypeError
+Qp[t]((t^2 - 1)/(t - 1)) -> TypeError
+Qp[t](t + 1/t) -> TypeError
+vector(GF5[t], [t, 1]) -> (t, 1)
+vector(GF5[t], [t, 1]) ring -> True
+5*vector(GF5[t], [t, 1]) -> (0, 0)
+vector(GF5[t], [3, 1]) -> (3, 1)
+vector(GF5[t], [3, 1]) ring -> True
+5*vector(GF5[t], [3, 1]) -> (0, 0)
+vector(GF5[t], [pi, 1]) -> TypeError
+vector(GF5[t], [pi, 1]) ring -> TypeError
+5*vector(GF5[t], [pi, 1]) -> TypeError
+vector(GF5[t], [1/t, 1]) -> ValueError
+vector(GF5[t], [1/t, 1]) ring -> ValueError
+5*vector(GF5[t], [1/t, 1]) -> ValueError
+vector(QQ[t], [t, 1]) -> (t, 1)
+vector(QQ[t], [t, 1]) ring -> True
+5*vector(QQ[t], [t, 1]) -> (5*t, 5)
+vector(QQ[t], [3, 1]) -> (3, 1)
+vector(QQ[t], [3, 1]) ring -> True
+5*vector(QQ[t], [3, 1]) -> (15, 5)
+vector(QQ[t], [pi, 1]) -> TypeError
+vector(QQ[t], [pi, 1]) ring -> TypeError
+5*vector(QQ[t], [pi, 1]) -> TypeError
+vector(QQ[t], [1/t, 1]) -> TypeError
+vector(QQ[t], [1/t, 1]) ring -> TypeError
+5*vector(QQ[t], [1/t, 1]) -> TypeError
+vector(Frac(QQ[t]), [t, 1]) -> (t, 1)
+vector(Frac(QQ[t]), [t, 1]) ring -> True
+5*vector(Frac(QQ[t]), [t, 1]) -> (5*t, 5)
+vector(Frac(QQ[t]), [3, 1]) -> (3, 1)
+vector(Frac(QQ[t]), [3, 1]) ring -> True
+5*vector(Frac(QQ[t]), [3, 1]) -> (15, 5)
+vector(Frac(QQ[t]), [pi, 1]) -> TypeError
+vector(Frac(QQ[t]), [pi, 1]) ring -> TypeError
+5*vector(Frac(QQ[t]), [pi, 1]) -> TypeError
+vector(Frac(QQ[t]), [1/t, 1]) -> (1/t, 1)
+vector(Frac(QQ[t]), [1/t, 1]) ring -> True
+5*vector(Frac(QQ[t]), [1/t, 1]) -> (5/t, 5)
+vector(RR, [t, 1]) -> TypeError
+vector(RR, [t, 1]) ring -> TypeError
+5*vector(RR, [t, 1]) -> TypeError
+vector(RR, [3, 1]) -> (3.00000000000000, 1.00000000000000)
+vector(RR, [3, 1]) ring -> True
+5*vector(RR, [3, 1]) -> (15.0000000000000, 5.00000000000000)
+vector(RR, [pi, 1]) -> (3.14159265358979, 1.00000000000000)
+vector(RR, [pi, 1]) ring -> True
+5*vector(RR, [pi, 1]) -> (15.7079632679490, 5.00000000000000)
+vector(RR, [1/t, 1]) -> TypeError
+vector(RR, [1/t, 1]) ring -> TypeError
+5*vector(RR, [1/t, 1]) -> TypeError
+vector(ZZ, [t, 1]) -> TypeError
+vector(ZZ, [t, 1]) ring -> TypeError
+5*vector(ZZ, [t, 1]) -> TypeError
+vector(ZZ, [3, 1]) -> (3, 1)
+vector(ZZ, [3, 1]) ring -> True
+5*vector(ZZ, [3, 1]) -> (15, 5)
+vector(ZZ, [pi, 1]) -> TypeError
+vector(ZZ, [pi, 1]) ring -> TypeError
+5*vector(ZZ, [pi, 1]) -> TypeError
+vector(ZZ, [1/t, 1]) -> TypeError
+vector(ZZ, [1/t, 1]) ring -> TypeError
+5*vector(ZZ, [1/t, 1]) -> TypeError

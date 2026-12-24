@@ -99,24 +99,24 @@ class _TowerRing(_poly.PolynomialRing_):
             if isinstance(x, _multi.MPolynomial) and x.parent() != self._inner:
                 return self._unflatten(x)
             if type(x).__name__ == "Expression":
-                from _sage_expr import _sr_poly_terms
-                names = self._inner.variable_names() + (self._name,)
-                terms = _sr_poly_terms(x, names)
-                if terms is None:
-                    raise TypeError("not a polynomial over %r" % (B,))
-                flat = self._flat_ring()
-                _multi._admit_conversion(len(terms), flat)
-                data = {}
-                for m, c in terms.items():
-                    powers = dict(m)
-                    data[tuple(powers.get(v, 0) for v in names)] = c
-                return self._unflatten(flat(data))
+                from _sage_expr import _ring_element
+                return _ring_element(self, x)
             if hasattr(x, "variable_name") and hasattr(x, "list") and x.parent() != self._inner:
                 if x.variable_name() == self._name:
                     return self(x.list())
                 if x.variable_name() not in self._inner.variable_names() and x.degree() > 0:
                     raise TypeError("incompatible polynomial variable")
         return _TowerPolynomial(self, [B(x)])
+
+    def _from_terms(self, terms, names):
+        """The polynomial of _sr_poly_terms' dictionary {monomial: number}."""
+        flat = self._flat_ring()
+        _multi._admit_conversion(len(terms), flat)
+        data = {}
+        for m, c in terms.items():
+            powers = dict(m)
+            data[tuple(powers.get(v, 0) for v in names)] = c
+        return self._unflatten(flat(data))
 
     def _unflatten(self, f):
         """Collect terms by outer exponent, matching variables by name."""
@@ -252,6 +252,8 @@ class _TowerPolynomial:
         requires compatible variables and a common coefficient domain.
         """
         R = self._ring
+        if type(other).__name__ == "Expression" and R.characteristic():
+            raise TypeError("no common parent of %r and the symbolic %s" % (R, other))
         if isinstance(other, _frac.QuotientElement) and other.parent()._R == R:
             return other.parent()(self), other
         if isinstance(other, _frac.FractionFieldElement) and other.parent().ring() == R:
