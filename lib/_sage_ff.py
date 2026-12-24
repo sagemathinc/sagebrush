@@ -3485,7 +3485,7 @@ class FiniteFieldElement:
 
     def log(self, base, order=None, check=False):
         """The least nonnegative k with base^k = self. Small fields use a
-        table of generator powers, larger fields use Pohlig–Hellman.
+        table of generator powers, larger fields use Pohlig-Hellman.
 
         EXAMPLES::
 
