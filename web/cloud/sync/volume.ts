@@ -12,9 +12,8 @@ import { deleteBatch, deleteVolume } from "./r2-delete.mjs";
 import { R2_AUTH, r2Config } from "./r2-auth.mjs";
 import { testMode, type Namespace, type SyncEnv } from "../../sync/env.ts";
 
-/** The account object's one method a commit calls (web/cloud/sync/account.ts; SyncEnv's SyncAccount type is core's) */
-/** what a volume asks of its account's object: what a device is to it now, and to tell its sockets of a new HEAD */
-type VolumeAccount = { cloudDevice(a: { device: string }): Promise<"session" | "current" | "none">; volumeHead(a: { vid: string; generation: number; snapshot: string; device: string }): Promise<void> };
+/** what a volume asks of its account's object (web/cloud/sync/account.ts): what a device is to it now, to know a volume is gone, and to tell its sockets of a new HEAD */
+type VolumeAccount = { cloudDevice(a: { device: string }): Promise<"session" | "current" | "none">; volumeGone(a: { vid: string }): Promise<void>; volumeHead(a: { vid: string; generation: number; snapshot: string; device: string }): Promise<void> };
 
 export const VOLUME = {
   /** a push's lease, renewed while it uploads */
@@ -137,6 +136,11 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     // (its own code: "gone" is a lease or a staged object, and a device recreates a missing volume, never its files)
     if (d && d !== "deciding") return err(410, "deleted", "this volume was deleted");
     return { ok: vid };
+  }
+  /** Whether this volume is that account's, and not deleted: a key is stored for no other (server.ts). */
+  async owned(a: { owner: string }): Promise<VolResult<true>> {
+    const o = this.own(a.owner);
+    return "error" in o ? o : { ok: true };
   }
   /** own(), for a call that writes: refused as well while a sweep decides. */
   private ownToWrite(owner: string): VolResult<string> {
@@ -585,7 +589,17 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     } catch {
       return err(503, "unavailable", "the delete was cut short: call again");
     }
-    return { ok: quiet ? { state: "deleted" } : { state: "deleting", stuck: false } };
+    if (!quiet) return { ok: { state: "deleting", stuck: false } };
+    // (its wrapped keys last, and a key's PUT that found the volume before this began: nothing of it is left once this
+    // says "deleted". A volume with no owner was never one a key could be stored for)
+    const owner = this.get("owner"), accounts = this.env.SYNC_ACCOUNT as Namespace<VolumeAccount> | undefined;
+    if (owner && accounts)
+      try {
+        await accounts.get(accounts.idFromName("acct:" + owner)).volumeGone({ vid });
+      } catch {
+        return err(503, "unavailable", "the volume's keys couldn't be deleted: call again");
+      }
+    return { ok: { state: "deleted" } };
   }
 }
 
