@@ -716,6 +716,8 @@ def _not_passed(sess, v):
     from .eval import LazyArg, _Promise
     if not isinstance(v, LazyArg):
         return False
+    if isinstance(v.expr, _Promise) and v.expr.data is not None:
+        return False
     expr, frame = (v.expr.expr, v.expr.env) if isinstance(v.expr, _Promise) else (v.expr, sess.frame)
     return isinstance(expr, Sym) and hasattr(frame, "missing") and sess._leads_to_missing(expr.name, frame)
 

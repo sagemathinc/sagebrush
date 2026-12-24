@@ -179,8 +179,8 @@ def lm(sess, call, args):
     _check_lookup(sess, formula, terms, data)
     values, exprs, labels, attrs, nv, p = _design(sess, terms, data, call)
     # (the whole peak, reserved before the design is built: the variables' complete-case copies, the design, the
-    # QR's working copy and the fit's vectors)
-    with mem.reserve(0, "double", ((len(values) + 3 * (p + 2)) * nv, "double")):
+    # QR's working copy and its reflections, and the fit's vectors)
+    with mem.reserve(0, "double", ((len(values) + 4 * (p + 2)) * nv, "double")):
         return _fit(sess, call, args, terms, data, values, exprs, labels, attrs, nv, p)
 
 
@@ -447,7 +447,7 @@ def print_summary_lm(sess, v, digits=None):
         pf = _tail(sess, "F", fv, numdf, dendf) if fv == fv else math.nan
         write("Multiple R-squared:  %s,\tAdjusted R-squared:  %s \nF-statistic: %s on %d and %d DF,  p-value: %s\n"
               % (_formatC(r2, d), _formatC(adj, d), _formatC(fs.data[0], d), fs.data[1], fs.data[2],
-                 "NA" if pf != pf else coefmat._p_strings([pf], d, coefmat.DOUBLE_EPS, "", scipen, ".")[0].strip()))
+                 "NA" if pf != pf else coefmat._p_strings(sess, [pf], d, coefmat.DOUBLE_EPS, "", scipen, ".")[0].strip()))
     write("\n")
 
 
