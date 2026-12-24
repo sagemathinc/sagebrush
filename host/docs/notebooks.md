@@ -29,7 +29,7 @@ mistaken path out. It doesn't confine the code, which can do whatever the person
 | `kernel.send {id, m, seq?}` | `{}`: a message for the interpreter, at most 4 MiB, taken in the order of the calls. `seq` is the page's number for it, from 1: a page that lost its connection sends again what wasn't answered, and the host takes each once |
 | `kernel.interrupt {id, upTo}` | `{}`: KeyboardInterrupt in the runs up to `upTo` |
 | `kernel.attach {id, have}` | the messages after `have`, then `{id, n, seq, lost?}`: the last message's number, and the last `seq` the host had |
-| `kernel.stop {id}` | `{stopped}` |
+| `kernel.stop {id}` | `{stopped}`: by any connection of its device, attached or not |
 
 The page is sent `kernel.msg {id, n, m}`, numbered from 1, and `kernel.exit {id, why}`. A message too large for the
 channel (16 MiB) is said by its size: `{id, n, dropped}`. A refusal's `data.reason` is one of `not_running`, `exists`,
@@ -40,7 +40,7 @@ A notebook is saved with `fs.write` and its etag, like any file.
 ## How long it lives
 
 - When its page goes (a closed laptop, a lost connection), a kernel waits 12 hours for the same device, and keeps the
-  latest 8 MiB of its messages.
+  latest 8 MiB of its messages. Past that the oldest output goes first, and where each run began and ended is kept.
 - At most 4 run from one page and 12 on a host. At 12, the oldest one with no page open ends to make room, and its
   device is told so when it comes back.
 - It ends at once, with what it started, when the notebook is closed and when the host stops. A host that was killed

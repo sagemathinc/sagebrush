@@ -5,7 +5,7 @@
 //                                                       seq: the page's number for it, so one sent again is taken once)
 //   kernel.interrupt {id, upTo}  -> {}                 (KeyboardInterrupt in the runs up to `upTo`)
 //   kernel.attach {id, have}     -> {id, n, seq, lost?} (after a dropped connection: the messages after `have` come first)
-//   kernel.stop {id}             -> {stopped}
+//   kernel.stop {id}             -> {stopped}          (by any connection of its device)
 // To the connections a kernel is with, and no other:
 //   kernel.msg {id, n, m}        the interpreter's message, numbered from 1 ({id, n, dropped: bytes}: one too large to send)
 //   kernel.exit {id, why}        it ended, or didn't start

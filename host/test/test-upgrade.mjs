@@ -526,6 +526,14 @@ chats.paused = null;
   ok(Date.now() - t0 < 10_000 && code === 1 && said.some((l) => /didn't go ahead/.test(l)), "the upgrade cancelled while `upgrade` waits: it says so within seconds and exits 1, not at its timeout", { ms: Date.now() - t0, code, said });
   ad.stop();
 
+  // (notebooks that hold variables: `upgrade` says it waits for them; with --now, that it's not waiting for anything)
+  H = host("nbsay"); u2 = upd(H); publishV("0.1.2"); await u2.check();
+  ad = startAdmin({ dir: H, version: "0.1.1", chats: busyChats(), notebooks: () => 2, updater: u2, service: true, exit: () => {} });
+  const says = async (...x) => { said.length = 0; console.log = (...y) => said.push(y.join(" ")); try { await upgradeCli(["--dir", H, "--no-wait", ...x]); } finally { console.log = log0; } ad.upgrade({ cancel: true }); return said.join("\n"); };
+  const idleSays = await says(), nowSays = await says("--now");
+  ok(/waiting, at most a day, for 2 notebook\(s\) that hold variables.*--now/s.test(idleSays) && /Upgrading 0\.1\.1 → 0\.1\.2\.$/.test(nowSays), "`upgrade` says it waits for notebooks that hold variables, and with --now that it waits for nothing", [idleSays, nowSays]);
+  ad.stop();
+
   // (backlog) `upgrade --check` that fails exits non-zero
   H = host("chk");
   blocked = new Set(["manifest.json"]);
