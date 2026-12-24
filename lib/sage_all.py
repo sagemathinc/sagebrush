@@ -4349,7 +4349,16 @@ def xgcd(a, b=None):
     if hasattr(a, "_is_rational") or hasattr(b, "_is_rational"):
         return a.xgcd(b) if hasattr(a, "_is_rational") else b.parent()(a).xgcd(b)
     if _poly_like(a) or _poly_like(b):
-        return a.xgcd(b) if _poly_like(a) else b.parent()(a).xgcd(b)
+        if not _poly_like(a):
+            R = b.parent()
+            if isinstance(a, _Fraction):
+                # (a rational, QQ(3) too, meets a polynomial over ZZ over QQ, and one over GF(7) in no ring)
+                if R.characteristic():
+                    raise TypeError("no common canonical parent for objects with parents: 'Rational Field' and '%r'" % (R,))
+                if R.base_ring() is ZZ:
+                    R = R.change_ring(QQ)
+            a, b = R(a), R(b)
+        return a.xgcd(b)
     if isinstance(a, _Fraction) or isinstance(b, _Fraction):
         # QQ is not Euclidean under // and %: Rational.xgcd scales the
         # numerators' xgcd (xgcd(1/3, 2) is (1/3, 1, 0))
