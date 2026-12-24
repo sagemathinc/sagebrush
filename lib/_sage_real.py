@@ -224,16 +224,26 @@ class _Enclosure:
         return hash((self._lo, self._hi))
 
     def _ordered(self, other):
-        """self and other as enclosures to order, or None (an array answers for each of its values)."""
+        """self and other as enclosures to order, or None (an array answers for each of its values; complex balls have
+        no order)."""
         if type(other).__name__ == "ndarray" or isinstance(other, (str, bytes)):
             return None
         try:
+            if not self._complex and _is_algebraic(other) and other._is_real():
+                # (a real element of QQbar by its value: the sum of the two is in the complex field, as in Sage)
+                return self, self._F_(other)
             a, b = self._pair(other)
         except (TypeError, ValueError):
             return None
+        return None if a._complex and a._ball else (a, b)
+
+    def _before(self, other, strict):
+        """Certainly less (strict), or less or equal. Complex intervals are ordered by their real parts, by the
+        imaginary ones where the real parts are one number, as in Sage."""
+        a, b = self, other
         if a._complex:
-            raise TypeError("complex enclosures are unordered")
-        return a, b
+            a, b, strict = (a._y, b._y, strict) if a._x == b._x else (a._x, b._x, True)
+        return a._hi < b._lo if strict else a._hi <= b._lo
 
     def __lt__(self, other):
         """Certainly less, for every pair of numbers of the two enclosures; likewise <=, > and >=.
@@ -242,37 +252,31 @@ class _Enclosure:
 
             sage: RIF(0, 1) < RIF(2, 3), RIF(0, 2) < RIF(1, 3), RIF(0, 1) <= 1, 2 > RIF(0, 1), RIF(1) >= 1
             (True, False, True, True, True)
+            sage: RIF(pi) > QQbar(2).sqrt(), QQbar(-1).sqrt() < RIF(1), CIF(1, 2) < CIF(1, 3), CIF(1, 2) < CIF(RIF(1, 2), 3)
+            (True, True, True, False)
         """
         if _is_symbolic(other):
             return self._relation("<", other)
-        if self._complex:
-            return NotImplemented
         ab = self._ordered(other)
-        return NotImplemented if ab is None else ab[0]._hi < ab[1]._lo
+        return NotImplemented if ab is None else ab[0]._before(ab[1], True)
 
     def __le__(self, other):
         if _is_symbolic(other):
             return self._relation("<=", other)
-        if self._complex:
-            return NotImplemented
         ab = self._ordered(other)
-        return NotImplemented if ab is None else ab[0]._hi <= ab[1]._lo
+        return NotImplemented if ab is None else ab[0]._before(ab[1], False)
 
     def __gt__(self, other):
         if _is_symbolic(other):
             return self._relation(">", other)
-        if self._complex:
-            return NotImplemented
         ab = self._ordered(other)
-        return NotImplemented if ab is None else ab[0]._lo > ab[1]._hi
+        return NotImplemented if ab is None else ab[1]._before(ab[0], True)
 
     def __ge__(self, other):
         if _is_symbolic(other):
             return self._relation(">=", other)
-        if self._complex:
-            return NotImplemented
         ab = self._ordered(other)
-        return NotImplemented if ab is None else ab[0]._lo >= ab[1]._hi
+        return NotImplemented if ab is None else ab[1]._before(ab[0], False)
 
 
 def _admit(bits):
