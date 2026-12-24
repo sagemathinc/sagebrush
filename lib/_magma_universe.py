@@ -163,9 +163,21 @@ def _stands(x):
     universe since it was made), or all of them when they are collections, whose first can be empty."""
     if isinstance(x, MRange):
         return [x.a] if len(x) else []
+    if isinstance(x, MSeq) and not len(x):
+        y = _kept(x)
+        return [] if y is None else [y]
     ys = x.items if isinstance(x, MSet) else x
     y = next((y for y in ys if y is not _UNDEF), None)
     return [] if y is None else ys if isinstance(y, (MSeq, MRange, MSet, MTuple)) else [y]
+
+
+def _kept(x):
+    """An element of the universe an empty sequence has (from its declaration, or kept when it was emptied), or None."""
+    u = _m._fixed_universe(x)
+    if u is None:
+        return _m._stands_for(x)
+    y = 0 if u is _ZZ else _coerce_struct(0, u)
+    return _m._stands_for(x) if y is _NOCOERCE else y
 
 
 def _nested(items):
@@ -191,6 +203,13 @@ def _nested(items):
     out, made, memo = [], 0, {}
     for x in items:
         if x is _UNDEF or not len(x):
+            y = _kept(x) if isinstance(x, MSeq) else None
+            if y is not None:
+                old = [y, w]
+                ys = unify(old)
+                if ys is not old and ys[0] is not y:
+                    x = MSeq([], None, ys[0])
+                    x._inf = _m._infer_from(ys[:1])
             out.append(x)
             continue
         t = memo.get(id(x))
@@ -211,6 +230,46 @@ def _nested(items):
             memo[id(x)] = t
         out.append(t)
     return out
+
+
+def filled(items, rep=None):
+    """The rows of a sequence of sequences, those that know less of their universe given the row rep's (one that knows
+    most), all the way down; a row held many times is made once.  The items as they are when some are no sequences."""
+    if rep is None:
+        n = -1
+        for x in items:
+            if x is not _UNDEF:
+                if not isinstance(x, (MSeq, MRange)):
+                    return items
+                if x is not rep and _m._row_depth(x) > n:
+                    rep, n = x, _m._row_depth(x)
+        if rep is None:
+            return items
+    n = _m._row_depth(rep)
+    memo = {}
+    out = []
+    for x in items:
+        if x is not _UNDEF:
+            y = memo.get(id(x))
+            if y is None:
+                y = memo[id(x)] = _filled(x, rep) if _m._row_depth(x) < n else x
+            x = y
+        out.append(x)
+    return out
+
+
+def _filled(x, rep):
+    e = _ZZ if isinstance(rep, MRange) else rep.universe
+    y = None if isinstance(rep, MRange) else _m._stands_for(rep)
+    if not len(x):
+        t = MSeq([], None if isinstance(rep, MRange) else e, y)
+        t._inf = _ZZ if e is _ZZ else getattr(rep, "_inf", None)
+        if t._inf is None and y is not None:
+            t._inf = _m._infer_from([y])
+        return t
+    if not isinstance(y, (MSeq, MRange)):
+        return x
+    return MSeq(filled(x, y), None, y)
 
 
 def unify(items):
@@ -549,6 +608,42 @@ def meet(x, y):
         return unify(old) is not old
     except NoUniverse:
         return False
+
+
+def cat_rows(items, rows, pos):
+    """The rows of a cat of sequences of sequences over their one universe, rows those that stand for each side (an
+    emptied one's too), and one of them for the sample."""
+    n = len(items)
+    try:
+        items = _one_rows(items + rows)
+    except (_m._UserErrorAt, NoUniverse):
+        raise MagmaError("Incompatible sequences", "'cat'", True, pos)
+    return items[:n], items[n]
+
+
+def _one_rows(items):
+    items = _m._nested_universe(items, "sequence")
+    return _m._share_universe(items if one_parent(items) else unify(items))
+
+
+def rows_set_result(t, a, b, wits, op, pos, message, mode):
+    """t, the set a op b, one of them an emptied set of sequences, wits the rows kept for the universe of those: over
+    the one universe of all the rows, as Magma's.  None where the result has no universe (S meet {}, {} diff S)."""
+    if mode == "meet" and (_blank(a) or _blank(b)) or mode == "first" and _blank(a):
+        return None
+    out = list(t)
+    n = len(out)
+    rows = out + wits + a.items + b.items
+    try:
+        if not all(isinstance(x, (MSeq, MRange)) for x in rows):
+            raise NoUniverse(0)
+        rows = _one_rows(_m._ff_universe(rows, "'%s'" % op))
+    except (_m._UserErrorAt, NoUniverse):
+        raise MagmaError(message, "'%s'" % op, True, pos)
+    if n:
+        return MSet(rows[:n], t.kind)
+    t._wit = rows[0]
+    return t
 
 
 def ff_set_sides(a, b, op, pos, message):
