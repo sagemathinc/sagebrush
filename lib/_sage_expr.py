@@ -1041,7 +1041,7 @@ class Expression:
 
     # --- arithmetic
     def _bin(self, op, other, rev=False):
-        if type(other).__name__ == "_TowerPolynomial" and other.base_ring() is SR_parent:
+        if type(other).__name__ == "_TowerPolynomial" and other.parent()._takes_symbols():
             return NotImplemented
         if type(other).__name__ == "PolynomialInexact" and self._s == "z0/1;1/1;":
             # (I with a polynomial over an inexact field is over its complex field:
