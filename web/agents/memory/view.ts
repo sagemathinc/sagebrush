@@ -50,8 +50,8 @@ export function mountMemory(o: ViewOptions): View {
   function keep(key: string) {
     if (!memory.get(hostIn(key))) return;
     const d = drafts.get(key), all = stored();
-    // (of a note's change only the fields that aren't the note's own, or, while a save is under way, won't be once it's done)
-    const typed = (f: (typeof FIELDS)[number]) => d![f] !== d!.base![f] || (!!d!.sent && d![f] !== d!.sent[f]);
+    // (of a note's change only the fields that aren't the note's own, or, while a save is under way, won't be once it's done, or may not be, as no answer came)
+    const sent = d?.sent ?? d?.maybe, typed = (f: (typeof FIELDS)[number]) => d![f] !== d!.base![f] || (!!sent && d![f] !== sent[f]);
     const mine = !d ? null : key.startsWith("new ") ? (d.description.trim() || d.body.trim() ? { description: d.description, body: d.body, kind: d.kind, scope: d.scope, replaces: d.replaces } : null) : FIELDS.some(typed) ? { ...Object.fromEntries(FIELDS.filter(typed).map((f) => [f, d[f]])), v: d.v } : null;
     if (mine) all[key] = mine; else delete all[key];
     const text = JSON.stringify(all);
@@ -87,6 +87,7 @@ export function mountMemory(o: ViewOptions): View {
     if (!memory.get(host)) said = ""; else if ("ok" in r) said = await done(r.ok); else { said = /changed since it was shown/.test(r.no) ? "It was changed meanwhile, so nothing was done: read it as it is now, then press again." : r.no; if (r.unsure) void memory.load(host); }
     if (memory.get(host)?.log) void memory.log(host);
     draw();
+    return r;
   }
   const scopeWords = (h: Host, s: string) => (s === "global" ? "every computer" : s === "host" ? h.name : s.startsWith("group:") ? `group ${s.slice(6)} on ${h.name}` : s);
   const who = (n: Note) => (n.untrusted ? "not written by its host" : n.author.by === "person" ? "you" : n.from ? `@${n.from}` : "an agent");
@@ -107,21 +108,24 @@ export function mountMemory(o: ViewOptions): View {
   function beside(key: string, d: Draft, n: Note) {
     // (back after the page was loaded again; the note changed since: whether in those words isn't known, so both are shown)
     if (!d.base) for (const f of FIELDS) if (d[f] === undefined) d[f] = n[f]; else if (d.v !== undefined && d.v !== n.version && kept(f, d[f]) !== n[f]) d.theirs = { ...d.theirs, [f]: n[f] };
-    const base = (d.base ??= { description: n.description, body: n.body }), was = { ...base };
+    const first = !d.base, base = (d.base ??= { description: n.description, body: n.body }), was = { ...base }, sent = d.sent ?? d.maybe;
     for (const f of FIELDS) {
       if (n[f] === base[f]) continue;
       // (put back to the older words while a save is under way: typed, all the same)
-      if (d[f] === base[f] && (!d.sent || d.sent[f] === d[f])) d[f] = n[f];
+      if (d[f] === base[f] && (!sent || sent[f] === d[f])) d[f] = n[f];
       else if (kept(f, d[f]) === n[f]) delete d.theirs?.[f];
-      else if (!d.sent || kept(f, d.sent[f]) !== n[f]) d.theirs = { ...d.theirs, [f]: n[f] };
+      else if (!sent || kept(f, sent[f]) !== n[f]) d.theirs = { ...d.theirs, [f]: n[f] };
       base[f] = n[f];
     }
+    // (the note as it is after that save, or another's change: no more to wait for)
+    if (FIELDS.some((f) => base[f] !== was[f])) d.maybe = undefined;
     // (the version stays the older one while both are shown: loaded again, the page shows both again)
     if (d.v !== n.version && !d.sent && !FIELDS.some((f) => d.theirs?.[f] !== undefined)) { d.v = n.version; keep(key); }
     // (a field that's the note's own again isn't kept as typed)
-    else if (FIELDS.some((f) => base[f] !== was[f])) keep(key);
+    else if (first || FIELDS.some((f) => base[f] !== was[f])) keep(key);
   }
-  const differs = (d: Draft, n: Note) => FIELDS.some((f) => kept(f, d[f]) !== n[f]);
+  const changes = (f: (typeof FIELDS)[number], d: Draft, n: Note) => kept(f, d[f]) !== n[f] || (!!d.maybe && kept(f, d[f]) !== kept(f, d.maybe[f]));
+  const differs = (d: Draft, n: Note) => FIELDS.some((f) => changes(f, d, n));
   /** What a note's line says beside its words. */
   const facts = (h: Host, n: Note, mine: boolean) => [mine && "your change isn't saved", n.pinned && "pinned", replaced(h, n) ? "replaced" : n.archived && "put away", memory.all().length > 1 && h.name, ago(n.updated)].filter(Boolean).join(" · ");
   /** Whether a change of the person's to a note waits to be saved. */
@@ -135,7 +139,7 @@ export function mountMemory(o: ViewOptions): View {
     const sent = d.sent!, more = FIELDS.some((f) => d[f] !== sent[f]);
     for (const f of FIELDS) if (d[f] === sent[f]) d[f] = n[f];
     d.base = { description: n.description, body: n.body }; d.v = n.version;
-    d.sent = d.theirs = undefined;
+    d.sent = d.theirs = d.maybe = undefined;
     return !more;
   }
   function row(h: Host, n: Note): HTMLElement {
@@ -148,7 +152,7 @@ export function mountMemory(o: ViewOptions): View {
     if (d) {
       box.append(...words(key, d), el("div", "mem-acts", {},
         button("Save", `save ${key}`, () => {
-          const patch = Object.fromEntries(FIELDS.filter((f) => kept(f, d[f]) !== n[f]).map((f) => [f, d[f].trim()]));
+          const patch = Object.fromEntries(FIELDS.filter((f) => changes(f, d, n)).map((f) => [f, d[f].trim()]));
           if (!Object.keys(patch).length) { drafts.delete(key); keep(key); edits = ""; return draw(); }
           if (!d.description.trim()) { said = "Say it in one line first."; return draw(); }
           d.sent = { description: d.description, body: d.body };
@@ -159,7 +163,7 @@ export function mountMemory(o: ViewOptions): View {
             keep(key);
             if (all) { if (opened === key && edits === "note") edits = ""; } else return "Saved, but for what you typed since: save that too.";
             return `Saved.${r.warn ? ` ${r.warn[0].toUpperCase()}${r.warn.slice(1)}.` : ""}`;
-          }, n.version).finally(() => { d.sent = undefined; if (drafts.get(key) === d) keep(key); });
+          }, n.version).then((r) => { if (r && "no" in r && r.unsure) d.maybe = d.sent; }).finally(() => { d.sent = undefined; if (drafts.get(key) === d) keep(key); });
         }, "btn primary", { disabled: !h.on || busy.has(`save ${key}`) }),
         button("Cancel", `cancel ${key}`, () => { drafts.delete(key); keep(key); edits = ""; draw(); }, "btn", { disabled: busy.has(`save ${key}`) })));
       return el("div", "mem-open", {}, head, box);
