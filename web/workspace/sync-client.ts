@@ -409,6 +409,8 @@ export class SyncClient {
     // (closed by another page's upgrade: that status is the last; work still in flight then (a retry's write, a
     // namespace request) ends without saying anything over it)
     if (this.closedHere) return;
+    // (stopped for good: what was still under way says nothing over "off")
+    if (this.stopped && s.state !== "off") return;
     // (the answers always this client's own, never a `ready` carried in from an earlier status)
     const { ready: _was, ...base } = s;
     this.status = this.answered.length ? { ...base, ready: this.answered.slice() } : base;
@@ -1620,6 +1622,7 @@ export class SyncClient {
         const st = await c.ob.status();
         // (synced only once every op logged here is scanned: one logged since this run's scan is the next run's)
         const caughtUp = (st.scanned ?? 0) >= (await this.w.lastSeq());
+        if (this.conn !== c) return;
         if (opsInFlight === 0 && st.count === 0 && caughtUp && !c.draining && !this.unread(c)) this.say({ state: "synced", ns: c.ns, waiting: 0, lastSynced: this.clock.now() });
         else this.showWaiting(c, st.count);
         return;
@@ -1684,15 +1687,17 @@ export class SyncClient {
     this.showWaiting(c, (await c.ob.status()).count);
   }
 
-  /** Whether the log is still to be read up to the head the welcome named: what other devices did isn't all here, and a
-   * page may not fit (#22928). */
+  /** Whether the log is still to be read up to the head the welcome named, or a page of it is being kept just now: what
+   * other devices did isn't all here, and a page may not fit (#22928). */
   private unread(c: Conn) {
-    return !!this.opts.onIndex && this.cursor < (c.unread ?? 0);
+    return !!this.opts.onIndex && (!!c.reading || this.cursor < (c.unread ?? 0));
   }
 
   private showWaiting(c: Conn, count: number, resumesAt?: number) {
     // (a halt: the key declarations' waits rejected, never left waiting on a client that has stopped)
     if (c.halted) this.dkFail((ns) => ns === c.ns, "halted", `sync stopped here (${c.halted})`);
+    // (the connection over meanwhile: "offline", "off" or the next one's status stands)
+    if (this.conn !== c) return;
     if (!c.writable) return this.say({ ...this.status, ns: c.ns, waiting: count });
     if (c.halted === "reset-unsupported") return this.say({ state: "paused", ns: c.ns, waiting: count, reason: "this device's sync can't continue: the server can't reset its refused changes. Delete my synced data to start again" });
     if (c.halted === "sealed-unverified") return this.say({ state: "paused", ns: c.ns, waiting: count, reason: "this device can't verify another device's encrypted changes yet" });
@@ -2415,6 +2420,8 @@ export class SyncClient {
       // (the index goes on from where the rebuild's own reading ended: a pass taken up again on this connection read none
       // of it here, and the pages that came meanwhile were left)
       this.cursor = Math.max(this.cursor, await cursorOf(this.w, c.ns));
+      // (and a live page with more to come, before the rebuild: the rebuild read that too; what came since is the pull's)
+      c.reading = false;
       this.pull(c);
       // (the view's debts, if any, replayed now: no page need arrive for them (D11 r4 §4))
       this.largeKick(c);
@@ -2428,7 +2435,9 @@ export class SyncClient {
     c.rebuilding = false;
     c.halted = "reset-unsupported";
     this.stats.resetUnsupported++;
-    this.say({ state: "paused", ns: c.ns, waiting: (await c.ob.status()).count, reason: "this device's sync can't continue: the server can't reset its refused changes. Delete my synced data to start again" });
+    const { count } = await c.ob.status();
+    if (this.conn !== c) return;
+    this.say({ state: "paused", ns: c.ns, waiting: count, reason: "this device's sync can't continue: the server can't reset its refused changes. Delete my synced data to start again" });
   }
 
   // ---- large moves (D11): driven in the connection's message chain, as the pages that wait for them are
