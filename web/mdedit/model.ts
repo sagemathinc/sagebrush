@@ -936,6 +936,8 @@ export class Model {
     for (const id of ids) {
       let x = this.leaves[id];
       if (x.type === "h") { this.plainHeading(x); x = this.leaves[id]; }
+      // (an empty heading at the end leaves nothing there to change: its new marker goes in where the caret is)
+      if (!x) { if (lead && !same) { const p = this.a; this.cut([[p, p, lead]]); this.a = this.f = p + lead.length; } continue; }
       if (!lead || same) continue;
       const ed = [], cs = this.cs(x), pre = this.prefix(x);
       ed.push([cs, cs, kind === "number" ? ids.length - ids.indexOf(id) + ". " : lead]);
