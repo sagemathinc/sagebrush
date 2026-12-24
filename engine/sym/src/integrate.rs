@@ -417,6 +417,27 @@ fn sift(e: &Expr, x: &str) -> Expr {
     }
 }
 
+/// (c g(p)) h(q) as a sum of two waves, g and h sine or cosine; c h(q) for a constant c.
+fn times_wave(t: &Expr, q: &Expr, x: &str) -> Option<Expr> {
+    let Kind::Fun(h, ha) = &q.kind else { return None };
+    let (wave, rest): (Vec<Expr>, Vec<Expr>) = factors(t).into_iter().partition(|u| depends(u, x) && matches!(&u.kind, Kind::Fun(Fun::Sin | Fun::Cos, _)));
+    let c = mul(rest);
+    let [w] = &wave[..] else {
+        return wave.is_empty().then(|| mul2(&c, q));
+    };
+    let Kind::Fun(g, ga) = &w.kind else { return None };
+    let (p, q) = (&ga[0], &ha[0]);
+    let (plus, minus) = (expand(&add2(p, q)), expand(&sub(p, q)));
+    let r = match (g, h) {
+        (Fun::Sin, Fun::Cos) => add2(&sin(&plus), &sin(&minus)),
+        (Fun::Cos, Fun::Sin) => sub(&sin(&plus), &sin(&minus)),
+        (Fun::Sin, Fun::Sin) => sub(&cos(&minus), &cos(&plus)),
+        (Fun::Cos, Fun::Cos) => add2(&cos(&minus), &cos(&plus)),
+        _ => return None,
+    };
+    Some(mul(vec![rat(1, 2), c, r]))
+}
+
 fn linear(e: &Expr, x: &str) -> Option<(Expr, Expr)> {
     // (sparse: a high power of x, x^(2^63 - 1), is not linear, and is never
     // made dense to find that out)
@@ -441,7 +462,7 @@ fn factors(e: &Expr) -> Vec<Expr> {
 }
 
 /// (factors free of x, factors depending on x) as two products.
-fn split_const(e: &Expr, x: &str) -> (Expr, Expr) {
+pub(crate) fn split_const(e: &Expr, x: &str) -> (Expr, Expr) {
     let (c, d): (Vec<Expr>, Vec<Expr>) = factors(e).into_iter().partition(|f| !depends(f, x));
     (mul(c), mul(d))
 }
@@ -1184,8 +1205,7 @@ impl<'a> Ctx<'a> {
         step("power reduction", f, x, || self.int(&expand(&g), depth + 1))
     }
 
-    /// Products of sines and cosines of different (linear) arguments: the
-    /// first two combine by product-to-sum, the rest after expanding.
+    /// Products of sines and cosines of different (linear) arguments, as a sum of sines and cosines.
     fn product_to_sum(&self, f: &Expr, depth: u32) -> Option<Expr> {
         let mut fs = vec![];
         for g in factors(f) {
@@ -1201,18 +1221,16 @@ impl<'a> Ctx<'a> {
         if fs.len() < 2 {
             return None;
         }
-        let (Kind::Fun(g, ga), Kind::Fun(h, ha)) = (&fs[0].kind, &fs[1].kind) else { return None };
-        let (p, q) = (&ga[0], &ha[0]);
-        let half = |e: Expr| div(&e, &int(2));
-        let r = match (g, h) {
-            (Fun::Sin, Fun::Cos) => half(add2(&sin(&add2(p, q)), &sin(&sub(p, q)))),
-            (Fun::Cos, Fun::Sin) => half(add2(&sin(&add2(p, q)), &sin(&sub(q, p)))),
-            (Fun::Sin, Fun::Sin) => half(sub(&cos(&sub(p, q)), &cos(&add2(p, q)))),
-            (Fun::Cos, Fun::Cos) => half(add2(&cos(&sub(p, q)), &cos(&add2(p, q)))),
-            _ => return None,
-        };
-        let r = mul2(&r, &mul(fs[2..].to_vec()));
-        step("product to sum", f, self.x, || self.int(&tidy(&expand(&r)), depth + 1))
+        // One factor after another, so that the depth does not grow with the powers.
+        let mut sum = fs[0].clone();
+        for q in &fs[1..] {
+            let terms = match &sum.kind {
+                Kind::Add(v) => v.clone(),
+                _ => vec![sum.clone()],
+            };
+            sum = tidy(&expand(&add(terms.iter().map(|t| times_wave(t, q, self.x)).collect::<Option<Vec<_>>>()?)));
+        }
+        step("product to sum", f, self.x, || self.int(&sum, depth + 1))
     }
 
     /// cot(u)^m csc(u)^n: u = cot for n even, u = csc for m odd.
@@ -2191,6 +2209,27 @@ mod tests {
         assert_eq!(outer.len(), 1);
         assert_eq!(outer[0].len(), 1);
         assert_eq!(outer[0][0].rule, "outer");
+    }
+
+    // long products of unlike arguments reduce at once, a symbolic phase staying a constant factor
+    #[test]
+    fn products_of_sines_and_cosines() {
+        check("sin(5*x)^4*cos(x)^2", Some("3/16*x + 3/32*sin(2*x) - 1/64*sin(8*x) - 1/40*sin(10*x) - 1/96*sin(12*x) + 1/576*sin(18*x) + 1/320*sin(20*x) + 1/704*sin(22*x)"));
+        check("sin(x)*sin(b + x)", Some("1/2*x*cos(b) - 1/4*sin(b + 2*x)"));
+        check("sin(x)*sin(2*x)*sin(3*x)", Some("-1/8*cos(2*x) - 1/16*cos(4*x) + 1/24*cos(6*x)"));
+    }
+
+    // an unevaluated integral differentiates under the sign, and in its own variable gives the integrand back
+    #[test]
+    fn derivatives_of_unevaluated_calls() {
+        let held = fun(Fun::Integral, vec![parse("exp(y*sin(x))"), sym("x")]);
+        let s = |e: &Expr| crate::to_string(e);
+        assert_eq!(s(&diff(&held, "y")), "integrate(e^(y*sin(x))*sin(x), x)");
+        assert_eq!(s(&diff(&held, "x")), "e^(y*sin(x))");
+        assert_eq!(s(&diff(&held, "t")), "0");
+        let b = fun(Fun::Binomial, vec![parse("x^2"), sym("t")]);
+        assert_eq!(s(&diff(&b, "x")), "2*x*D[0](binomial)(x^2, t)");
+        assert_eq!(s(&diff(&b, "t")), "D[1](binomial)(x^2, t)");
     }
 
     fn check(f: &str, expect: Option<&str>) {

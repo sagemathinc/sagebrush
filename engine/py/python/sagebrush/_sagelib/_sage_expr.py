@@ -1934,6 +1934,10 @@ class Expression:
             return r
         if tag == "pow":
             return kids[0] ** kids[1]
+        if self._s.startswith("D"):
+            # (a formal derivative keeps its indices: they stand before the arguments)
+            head = self._s[:len(self._s) - sum(len(t) + 2 for t in ops[1:])]
+            return Expression(head + "".join("{%s}" % k._s for k in kids))
         if tag.startswith("fun:"):
             return _one("fun", tag[4:], *[k._s for k in kids])
         return self
