@@ -48,6 +48,9 @@ export interface TreeHooks {
   view3d?(a: TreeAddr, kind: "folder" | "notebook"): void;
   /** whether the 3D view opens a place's files (none: every place's) */
   view3dIn?(place: string): boolean;
+  /** a terminal in a folder, for the places whose computer has one (terminalIn) */
+  terminal?(a: TreeAddr): void;
+  terminalIn?(place: string): boolean;
   examples?(): void;
   /** New is near (its menu opened): what it opens with, loaded now */
   warm?(): void;
@@ -1469,6 +1472,7 @@ export function createFiles(hooks: TreeHooks) {
       ...(isFile ? [["Open", () => openFile(r, { pin: true }), "Enter"] as Item, ...(nb3d ? [["View in 3D", () => v3!(addrOf(r), "notebook"), "", false, "", "This notebook as a space in 3D: its cells laid out by what each one reads from another"] as Item] : []), null] : []),
       ...(dir3d ? [["3D view", () => v3!(addrOf(r), "folder"), "", false, "", "This folder's files and notebooks as a space in 3D, to walk or fly through"] as Item, null] : []),
       ...newItems(r),
+      ...((r.kind === "dir" || r.kind === "place") && !!r.path && !r.off && hooks.terminalIn?.(r.place) ? [["Terminal here", () => hooks.terminal!(addrOf(r)), "", false, "", "A shell on that computer, in this folder"] as Item] : []),
       null,
       ...(isItem ? [["Cut", () => setClip(true, sel), `${mod}X`, ro] as Item, ["Copy", () => setClip(false, sel), `${mod}C`] as Item] : []),
       ["Paste", () => void paste(r), `${mod}V`, !clip || ro],

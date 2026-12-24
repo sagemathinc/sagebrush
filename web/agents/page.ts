@@ -86,6 +86,7 @@ import { watchPageBuild } from "./page/page-version";
 import { hasOpenModel } from "./page/open-models";
 // (the next UI's find in this chat, Search chats and the Turns view: registers itself, under ?ui=next only)
 import "./page/search-turns";
+import "./page/host-term";
 // (the next UI's file addresses in chat: chips, the composer's @ files menu; registers itself, under ?ui=next only)
 import { composerHighlight, composerRender } from "./page/addresses";
 import { setNewHere, watchSidebarPress } from "./page/sidebar";

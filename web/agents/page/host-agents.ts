@@ -31,6 +31,7 @@ import { renderSidebar } from "./sidebar";
 import { answersIn, bar, forgetAnswers, mountQuestions, openOf, show as showQuestions, sync as syncQuestions } from "./questions";
 import { delegateUi, draftOf, editor, openArtifact, setHostAgents, setOpenArtifact } from "./state";
 import { renderHeader } from "./header";
+import { openHostShell } from "./host-term";
 import { uiNext } from "./ui-flag";
 
 const LISTS = HOST_CHAT_LISTS, PINS = HOST_CHAT_PINS, LAST = HOST_CHAT_CHOICE, DRAFT = HOST_DRAFT;
@@ -670,6 +671,7 @@ function panel(id: string) {
     on = !!l.link.client;
     acts.replaceChildren(
       el("button", { type: "button", className: "primary", textContent: `New chat on ${r.name}`, onclick: () => { d.close(); void create(id); } }),
+      el("button", { type: "button", textContent: "Terminal", title: `Your shell on ${r.name}`, onclick: () => { d.close(); openHostShell(r); } }),
       ...(l.link.client ? [] : [el("button", { type: "button", textContent: "Reconnect now", onclick: () => { void openLink(r, l.link).then(ask); draw(); } })]),
       el("button", { type: "button", textContent: "Forget this host", onclick: () => void forget(l, d) }),
       el("button", { type: "button", textContent: "Close", onclick: () => d.close() }),

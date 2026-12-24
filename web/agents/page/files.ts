@@ -15,6 +15,7 @@ import { hostKey, renderArtifacts, type Host } from "./pane";
 import { movedKept, placeArtifact } from "./location-file";
 import { save, state } from "./session";
 import { setHeadKey, setOpenArtifact } from "./state";
+import { openShellIn } from "./host-term";
 import { hooks } from "./hooks";
 import { type OpenInto, openInto, stillThere, type TabHow } from "./tabs";
 import { LIMITS, type Entry } from "../../workspace/api";
@@ -508,6 +509,9 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
     },
     // (Examples…: the gallery's, copied into this browser and opened beside the chat)
     examples: () => void openGallery(ws, (e) => how.openEntry(e, "here")).then((shown) => { if (!shown) treeToast("The examples aren't available here.", { ms: 4000 }); }),
+    // (a folder of one of the person's hosts: a shell there, page/host-term.ts)
+    terminalIn: (place) => place.startsWith("machine:"),
+    terminal: (a) => openShellIn(a.place, a.path),
     // (the file shown beside the chat: its row highlighted)
     shown: () => fileOf(paneOf().artifacts.find((x) => x.id === openArtifact)),
     // (the 3D view, as the prototype's place menu has it: a folder's (the place's top, any folder: "3D view"), and a
