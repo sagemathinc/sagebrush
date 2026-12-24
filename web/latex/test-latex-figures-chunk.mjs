@@ -171,6 +171,10 @@ try {
     const refs = "\\section{Intro}\\label{s}See \\cref{s}, \\Cref{s} and \\nameref{s}.", names = (r) => html(r).replace(/<[^>]+>/g, "");
     const r1 = await ask({ text: doc(refs, "\\usepackage{hyperref,cleveref}\n") }), r2 = await ask({ text: doc("\\section{Intro}\\label{s}\\x{s}.", "\\usepackage{hyperref,cleveref}\n\\expandafter\\let\\expandafter\\x\\csname cref\\endcsname\n") });
     check("bundled-reference-names", names(r1).includes("See section 1, Section 1 and Intro.") && names(r2).includes("section 1.") && !probs(r1).length, [names(r1), names(r2), probs(r1)]);
+    // (a footnote's own format, in the same chunk, however it is given; the plain number if the chunk can't be loaded)
+    const fmt = "\\renewcommand{\\thefootnote}{\\fnsymbol{footnote}}A\\footnote{x}", marks = (r) => names(r).replace(/\s/g, "");
+    const n1 = await ask({ text: doc(fmt) }), n2 = await ask({ text: doc("\\expandafter\\def\\csname the\\f\\endcsname{*}A\\footnote{x}", "\\newcommand{\\f}{footnote}\n") }), n3 = await ask({ text: doc(fmt) }, { fail: ["sagebrush-latex-refnames.js"] });
+    check("bundled-footnote-formats", marks(n1).includes("A\u2217\u2217x") && marks(n2).includes("A**x") && !probs(n1).length && marks(n3).includes("A11x") && probs(n3).filter((p) => p.kind === "refnames").length === 1, [names(n1), names(n2), names(n3), probs(n1), probs(n3)]);
     const code = doc("A \\sage{1+1} B $x=\\sage{2}$"), keep = { wrapper: WRAPPER_VERSION, saved: saved(code, ["TWO", "7"]) };
     const c1 = await ask({ text: code, sage: keep }), c2 = await ask({ text: doc("A \\s{ge}{1+1} B", "\\newcommand{\\s}[2]{\\csname sa#1\\endcsname{#2}}\n") });
     check("bundled-code-results", html(c1).includes("TWO") && html(c1).includes("7") && /sagechip/.test(html(c2)) && !probs(c1).length, [html(c1).slice(0, 400), html(c2).slice(0, 300), probs(c1)]);

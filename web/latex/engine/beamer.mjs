@@ -282,7 +282,7 @@ export function install(proto, CMDS, deps) {
     },
     // (a title's or an author's \thanks mark: on the title page only, not in the furniture)
     // eslint-disable-next-line no-control-regex
-    furnish(w, n) { return (this.bcache?.get(w + n) ?? "").replace(/<sup>\ufdd0\d+\ufdd0<\/sup>/g, ""); },
+    furnish(w, n) { return (this.bcache?.get(w + n) ?? "").replace(/<sup>\ufdd0-?\d+\ufdd0<\/sup>/g, ""); },
   });
   Object.assign(CMDS, {
     // (beamer's overlays: every step is shown, so \only, \uncover, \visible and \onslide show their content; \alt its first)

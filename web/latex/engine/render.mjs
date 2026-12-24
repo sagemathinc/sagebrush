@@ -64,7 +64,7 @@ const texText = (h) => {
 };
 const safeUrl = (u) => { const s = String(u).trim(); return /^(https?:\/\/|mailto:)[^\s"'<>\\]*$/i.test(s) && s.length < 2048 ? s : null; };
 // (\roman of 0 or less: nothing, as TeX's \romannumeral; past 4999, the number in digits, a bound on the text)
-const roman = (n) => { if (n <= 0) return ""; if (n > 99999) return String(n); const v = [[1000, "m"], [900, "cm"], [500, "d"], [400, "cd"], [100, "c"], [90, "xc"], [50, "l"], [40, "xl"], [10, "x"], [9, "ix"], [5, "v"], [4, "iv"], [1, "i"]]; let s = ""; for (const [k, r] of v) while (n >= k) { s += r; n -= k; } return s; };
+const roman = (n) => { if (n <= 0) return ""; if (n > 100000) return String(n); const v = [[1000, "m"], [900, "cm"], [500, "d"], [400, "cd"], [100, "c"], [90, "xc"], [50, "l"], [40, "xl"], [10, "x"], [9, "ix"], [5, "v"], [4, "iv"], [1, "i"]]; let s = ""; for (const [k, r] of v) while (n >= k) { s += r; n -= k; } return s; };
 const alph = (n) => (n >= 1 && n <= 26 ? String.fromCharCode(96 + n) : n ? String(n) : "");
 const Alph = (n) => alph(n).toUpperCase();
 // enumitem's key=value options on a list, \begin{enumerate}[label=(T\arabic*),start=6,leftmargin=*]: its label and
@@ -143,7 +143,8 @@ export function installNatbib(m) { m.install(Renderer.prototype, { esc, htmlPlai
 // then a table is a placeholder and the render says it needs it (needTables)
 let tables = false;
 export function installTables(m) { m.install(Renderer.prototype, { esc, Flow, cssDim, CAT, isCs, catOf }); tables = true; }
-// cleveref's and \nameref's texts (engine/refnames.mjs) are a chunk too: until then such a reference is empty and the render
+// cleveref's and \nameref's texts and footnotes' own formats (engine/refnames.mjs) are a chunk too: until then such a
+// reference is empty, a note numbered, and the render
 // says it needs them (needRefNames)
 let refNames = false;
 export function installRefNames(m) { m.install(Renderer.prototype, { esc, unesc }); refNames = true; }
@@ -716,7 +717,7 @@ class Renderer {
             if (nm === "nonumber" || nm === "notag") { if (row) row.nonum = true; break; }
             if (nm === "tag" && row) row.tag = true;
             if (nm === "par") break;
-            if (nm === "footnotemark") { const [o, j] = this.opt(nodes, i); s += "{}^{" + (o ? this.mathStr(o) : (this.ctr.footnote = step(this.ctr.footnote))) + "}"; i = j; break; }
+            if (nm === "footnotemark") { const [o, j] = this.opt(nodes, i), n = o ? this.mathStr(o).trim() : String(this.ctr.footnote = step(this.ctr.footnote)), t = /^[+-]?\d+$/.test(n) && this.noteMark(+n, false)[2]; s += "{}^{" + (t === false ? n : /[\\$A-Za-z\s-]/.test(t) ? "\\text{" + t + "}" : t) + "}"; i = j; break; }
             if (nm === "\r" || nm === "\t") { s += "\\ "; break; }   // (\<return>, \<tab>: control spaces, as in text)
             if (this.opCites && Object.hasOwn(this.opCites, nm)) for (const k of this.opCites[nm]) this.cited(null, k);
             s += "\\" + nm + (/^[A-Za-z@]+$/.test(nm) ? " " : "");
@@ -870,7 +871,10 @@ class Renderer {
           i = j; break;
         }
         case "g": { const t0 = this.target; this.walk(n.kids, Object.assign({}, ctx, { st: Object.assign({}, ctx.st) }), flow); this.groupTarget(t0); break; }
-        case "fmt": this.fmt = Object.assign({}, this.fmt, { [n.name]: n.tpl }); break;
+        case "fmt":
+          // (an \edef's counter, footnote@3: its value where it was defined)
+          n.tpl?.replace(/(\w+)@\d+(?=[ }]|$)/g, (m, c) => { if (!Object.hasOwn(this.ctr, m) && Object.hasOwn(this.ctr, c)) this.ctr[m] = this.ctr[c]; });
+          this.fmt = Object.assign({}, this.fmt, { [n.name]: n.tpl }); break;
         case "amsthm": this.amsthm = true; break;
         case "K": this.counterTarget(n); break;
         case "C+": this.setCtr(n); break;
@@ -1106,13 +1110,13 @@ class Renderer {
       // (before the title in the preamble, or with KOMA's or authblk's fields, it is one of a field not read here)
       const other = own && !this.inTF && !this.titleSeen && (this.inPreamble || /^scr/.test(this.cls) || this.loaded("pkg", "authblk"));
       if (other) (this.meta.tf[/^scr/.test(this.cls) ? "other" : "institute"] ??= []).push(k);
-      if (!this.inTF && !other) { if ((this.loose[k] = own ? ++this.ctr.footnote : 0)) flow.html("<sup>" + this.ctr.footnote + "</sup>", ctx.st); }
+      if (!this.inTF && !other) { if ((this.loose[k] = own ? ++this.ctr.footnote : 0)) flow.html("<sup>" + this.noteMark(this.ctr.footnote, false)[0] + "</sup>", ctx.st); }
       else if (!this.ams()) flow.html("<sup>\ufdd0" + k + "\ufdd0</sup>", ctx.st);
       return;
     }
     const level = SEC_LEVEL[n.cmd], ams = this.ams() && n.runin === undefined;
     let num = "", numbered = false, hide = false;
-    if (n.cmd === "part") { if (!n.star) { this.ctr.part = step(this.ctr.part); this.resets(-1); num = this.numOf("part"); } }
+    if (n.cmd === "part") { if (!n.star) { this.ctr.part = step(this.ctr.part); this.resets(-1); num = this.numOf("part"); numbered = true; } }
     // (a heading \@startsection numbers by a counter of its own: that number, the renderer's counters untouched)
     else if (n.num !== undefined) num = this.counterText(n.num);
     // (a numbered heading only to secnumdepth, as LaTeX's \@sect: past it, its counter not stepped either, so a
@@ -1162,6 +1166,14 @@ class Renderer {
     if (level <= 2 && (num || n.cmd === "chapter" || n.cmd === "part")) this.toc.push({ level, num, title: noHt(title), id });
     flow.noindent = true;
   }
+  // (a note's mark for the number v, [HTML, plain text, TeX for \text{} in math]: the number, a minipage's lettered, nothing
+  //  at 0; where the document gives \thefootnote or in a minipage \thempfootnote, that format, read by engine/refnames.mjs)
+  noteMark(v, mini = this.inMini) {
+    const c = mini ? "mpfootnote" : "footnote", own = mini ? (v > 0 ? alph(v) : "") : this.numPre("footnote") + v, f = this.fmt["the" + c];
+    if (f == null) return [own, own, own];
+    if (!refNames) { this.needRefNames = true; return [own, own, own]; }
+    return this.noteFmt(c, v, own, f);
+  }
   // (\footnote, and \footnotetext, the note alone, with the counter as it stands, as \footnotemark left it)
   footnote(n, ctx, flow) {
     // (\footnote[n]: that number, signed, within TeX's limit, the counter not stepped, as in LaTeX; anything else (TeX
@@ -1172,14 +1184,16 @@ class Renderer {
     //  page's counter untouched)
     const c = this.inMini ? "mpfootnote" : "footnote";
     if (!num && !text) this.ctr[c] = step(this.ctr[c]);
-    const v = num ? Math.max(-2147483647, Math.min(2147483647, +opt)) : this.ctr[c], k = !this.inMini ? this.numPre("footnote") + v : v > 0 ? alph(v) : "", id = this.nid("fn");
+    const v = num ? Math.max(-2147483647, Math.min(2147483647, +opt)) : this.ctr[c], [k, plain, tex] = this.noteMark(v), id = this.nid("fn");
     const save = this.target;
-    this.setTarget(k, id, "footnote"); if (k === "") this.target.empty = true;
+    this.setTarget(plain, id, "footnote"); if (k === "") this.target.empty = true;
+    // (a mark with math or an escaped character: a \ref typesets it, as an equation's \tag)
+    if (/[\\$]/.test(tex)) this.target.tex = tex;
     const f = new Flow(false);
     this.walk(n.kids, Object.assign({}, ctx, { st: { al: "" } }), f);
     this.fnotes.push({ k, id, html: f.finish().join("") });
     this.target = save;
-    if (!text) flow.html('<sup class="fnref"><a href="#' + id + '">' + k + "</a></sup>", ctx.st);
+    if (!text && k !== "") flow.html('<sup class="fnref"><a href="#' + id + '">' + k + "</a></sup>", ctx.st);
   }
   // (a title field's \thanks: the field's own notes, replaced when the field is (an article's second \author), added to
   //  when it adds (amsart's))
@@ -1209,7 +1223,7 @@ class Renderer {
   // (a title block's place, and the title's fields as they are there, today's date in the language there: a later \title is
   //  the next \maketitle's)
   titleMark(flow, base = this.ctr.footnote) {
-    const m = this.meta, t = { ...m, tf: { ...m.tf }, from: this.tkFrom, to: m.thanks.length, base, sage: { ...this.metaSage } };
+    const m = this.meta, t = { ...m, tf: { ...m.tf }, from: this.tkFrom, to: m.thanks.length, base, fmt: this.fmt, ctr: { ...this.ctr }, appendix: this.appendix, pfx: { ...this.pfx }, sage: { ...this.metaSage } };
     this.titles.push(t);
     if (this.hasTitle(m)) { this.tkFrom = t.to; delete m.tf.other; }
     // (llncs's \maketitle clears the fields; beamer's and tufte's notes step the footnote number; acmart's abstract, set after it, is numbered with the text; elsewhere it starts again)
@@ -1662,11 +1676,14 @@ class Renderer {
   //  {subsection}, \labelenumi \theenumi.): \the<name> replaced, then each \arabic, \alph, \Alph, \roman, \Roman of a
   //  counter with the renderer's own value (a heading's, a figure's, the enclosing items' in vals); null when anything
   //  else is left in it, or a counter this doesn't know, so the caller numbers as LaTeX's default does)
-  evalFmt(name, vals = {}, fmt = this.fmt) {
+  evalFmt(name, vals, fmt) { const s = this.fillFmt(name, vals, false, fmt); return s === null || /[\\{}]/.test(s) ? null : s.trim(); }
+  // (note: a note's mark, null too for a number LaTeX's format has no letter or symbol for, where LaTeX stops; 0 is none)
+  fillFmt(name, vals = {}, note = false, fmt = this.fmt) {
     // (LaTeX's own; after \appendix, \thesection (a book's \thechapter) is \Alph, as \appendix sets it)
     const book = this.book, ap = this.appendix && this.cls !== "beamer", R = { chapter: book && ap ? "\\Alph{chapter}" : "\\arabic{chapter}", section: !this.secTop() ? "\\thechapter.\\arabic{section}" : ap && !book ? "\\Alph{section}" : "\\arabic{section}", subsection: "\\thesection.\\arabic{subsection}",
       subsubsection: "\\thesubsection.\\arabic{subsubsection}", paragraph: "\\thesubsubsection.\\arabic{paragraph}", subparagraph: "\\theparagraph.\\arabic{subparagraph}",
-      enumi: "\\arabic{enumi}", enumii: "\\alph{enumii}", enumiii: "\\roman{enumiii}", enumiv: "\\Alph{enumiv}" };
+      enumi: "\\arabic{enumi}", enumii: "\\alph{enumii}", enumiii: "\\roman{enumiii}", enumiv: "\\Alph{enumiv}",
+      footnote: (this.pfx.footnote ? "\\the" + this.pfx.footnote + "." : "") + "\\arabic{footnote}", mpfootnote: "\\alph{mpfootnote}", part: ARABIC_PART.test(this.cls) ? "\\arabic{part}" : "\\Roman{part}" };
     const L = { i: "\\theenumi.", ii: "(\\theenumii)", iii: "\\theenumiii.", iv: "\\theenumiv." };
     // (null, a format given back to LaTeX's own or one this can't read: LaTeX's own)
     const def = (k) => (Object.hasOwn(fmt, k) && fmt[k] !== null ? fmt[k] : k.startsWith("labelenum") ? L[k.slice(9)] : R[k.slice(3)]);
@@ -1677,13 +1694,12 @@ class Renderer {
     if (s == null || s.length > FMT_MAX) return null;
     for (let k = 0, len = s.length; k < 10 && !bad && /\\the[A-Za-z]/.test(s); k++) s = s.replace(/\\the([A-Za-z]+) ?/g, (m, c) => { const v = def("the" + c); if (bad || v == null || (len += v.length) > FMT_MAX) { bad = true; return ""; } return v; });
     if (bad) return null;
-    s = s.replace(/\\(arabic|roman|Roman|alph|Alph) *\{([^{}]*)\}/g, (m, f, c) => { c = c.trim(); const v = Object.hasOwn(vals, c) ? vals[c] : Object.hasOwn(this.ctr, c) ? this.ctr[c] : undefined; if (typeof v !== "number") { bad = true; return ""; } return labelFill("\\" + f + "*", v); });
-    return bad || /[\\{}]/.test(s) ? null : s.trim();
+    s = s.replace(/\\@(arabic|fnsymbol|alph|Alph|roman|Roman) *\\c@([\w@]+) ?/g, "\\$1{$2}").replace(/\\(arabic|fnsymbol|roman|Roman|alph|Alph) *\{([^{}]*)\}/g, (m, f, c) => { c = c.trim(); const v = Object.hasOwn(vals, c) ? vals[c] : Object.hasOwn(this.ctr, c) ? this.ctr[c] : undefined; if (typeof v !== "number" || (note && f !== "arabic" && (/roman/i.test(f) ? v > 1e5 : v < 0 || v > (f === "fnsymbol" ? 9 : 26)))) { bad = true; return ""; } return f === "fnsymbol" ? fnsym(v) : note && v <= 0 && f !== "arabic" ? "" : labelFill("\\" + f + "*", v); });
+    return bad ? null : s;
   }
   // (a heading level's number as the document's format gives it where it has one in the level's chain, else LaTeX's: what
   //  a theorem, an equation or a figure numbered within it is prefixed with)
   numOf(c) {
-    if (c === "part") return ARABIC_PART.test(this.cls) ? String(this.ctr.part) : roman(this.ctr.part).toUpperCase();
     c = "the" + (c in SEC_LEVEL ? c : "section"); return this.evalFmt(c) ?? this.evalFmt(c, {}, {});
   }
   // (the enclosing enumerate items' numbers, by counter: enumi, enumii, ...)
@@ -1838,12 +1854,16 @@ class Renderer {
     const dot = (h) => (/[.,;:?!]$/.test(h.replace(/<[^>]*>/g, "").trim()) ? h : h + "."), end = (h) => (art ? dot(h) : h);
     const notes = (this.cls === "amsart" && m.date && !this.titling() ? "<div><i>Date</i>: " + end(m.date) + "</div>" : "") +
       (m.subjclass ? "<div><i>" + m.subjclass.year + " Mathematics Subject Classification.</i> " + end(m.subjclass.h) + "</div>" : "") + (m.keywords ? "<div><i>Key words and phrases.</i> " + end(m.keywords) + "</div>" : "") +
-      this.thanksOrder(m).map(([k, n]) => !m.thanks[k] ? "" : "<div>" + (ams || !n ? "" : this.noteSym(n) + " ") + (ams ? dot(m.thanks[k]) : m.thanks[k]) + "</div>").join("");
+      this.thanksOrder(m).map(([k, n]) => !m.thanks[k] ? "" : "<div>" + (ams || !n ? "" : this.noteSym(n, m) + " ") + (ams ? dot(m.thanks[k]) : m.thanks[k]) + "</div>").join("");
     return notes ? '<div class="thanks">' + notes + "</div>" : "";
   }
-  // (a \thanks's mark: a symbol, or a number on a title page of its own (not KOMA's), in beamer and in tufte's)
-  noteSym(n) { return (this.titlePage() && !this.koma) || NUM_NOTES.test(this.cls) ? String(n) : fnsym(n); }
-  thanksMark(k, m) { for (const [j, n] of this.thanksOrder(m)) if (j === k) return this.noteSym(n); return ""; }
+  // (a \thanks's mark: a symbol, or on a title page of its own (not KOMA's), in beamer and in tufte's the
+  //  document's \thefootnote, as it is at the title, its counters too)
+  noteSym(n, m) {
+    if ((!this.titlePage() || this.koma) && !NUM_NOTES.test(this.cls)) return fnsym(n);
+    const { fmt, ctr, appendix, pfx } = this; if (m?.ctr) ({ fmt: this.fmt, ctr: this.ctr, appendix: this.appendix, pfx: this.pfx } = m); const k = this.noteMark(n, false)[0]; Object.assign(this, { fmt, ctr, appendix, pfx }); return k;
+  }
+  thanksMark(k, m) { if (k < 0) return this.noteSym(-1 - k, m); for (const [j, n] of this.thanksOrder(m)) if (j === k) return this.noteSym(n, m); return ""; }
 
 
 
@@ -1899,11 +1919,11 @@ class Renderer {
     const titled = titles.length > 0;
     this.absInTitle = titled ? (this.abstracts || []).join("") : "";
     // eslint-disable-next-line no-control-regex
-    const marks = (h, f) => h.replace(/\ufdd0(\d+)\ufdd0/g, (_, k) => f(+k)), title = (m) => (titles.includes(m) ? marks(this.titleHtml(m), (k) => this.thanksMark(k, m)) : "");
+    const marks = (h, f) => h.replace(/\ufdd0(-?\d+)\ufdd0/g, (_, k) => f(+k)), title = (m) => (titles.includes(m) ? marks(this.titleHtml(m), (k) => this.thanksMark(k, m)) : "");
     // (a \ref to a title's note: its mark in the last title that prints it, as the .aux's last \newlabel counts)
-    const mark = new Map(); for (const m of this.titles.length ? this.titles : [this.meta]) for (const [k, n] of this.thanksOrder(m)) mark.set(k, this.noteSym(n));
+    const mark = new Map(); for (const m of this.titles.length ? this.titles : [this.meta]) for (const [k, n] of this.thanksOrder(m)) mark.set(k, this.noteSym(n, m));
     // eslint-disable-next-line no-control-regex
-    chunks = chunks.map((c) => marks(c.replace(/\u0001A(\d+)\u0002/g, (_, k) => (titled ? "" : this.abstracts[+k])).replace(/\u0001TOC(\d+)\u0002/g, (_, k) => this.tocHtml(+k)).replace(/\u0001TITLE(\d+)\u0002/g, (_, k) => title(this.titles[+k])).replace(/\u0001TN(\d+)\u0002/g, (_, k) => (titled ? this.titleNotes(this.titles[+k]) : "")).replace(/\u0001R(\d+)\u0002/g, (_, k) => this.resolveRef(this.refs[+k], false)), (k) => mark.get(k) ?? "")
+    chunks = chunks.map((c) => marks(c.replace(/\u0001A(\d+)\u0002/g, (_, k) => (titled ? "" : this.abstracts[+k])).replace(/\u0001TOC(\d+)\u0002/g, (_, k) => this.tocHtml(+k)).replace(/\u0001TITLE(\d+)\u0002/g, (_, k) => title(this.titles[+k])).replace(/\u0001TN(\d+)\u0002/g, (_, k) => (titled ? this.titleNotes(this.titles[+k]) : "")).replace(/\u0001R(\d+)\u0002/g, (_, k) => this.resolveRef(this.refs[+k], false)), (k) => mark.get(k) ?? (k < 0 ? this.noteSym(-1 - k, this.titles[this.titles.length - 1]) : ""))
       // (beamer's headline (h), footline (f) or sidebar (s) of frame k: engine/beamer.mjs, once every section is known)
       .replace(/\u0001B([hfsp])(\d+)\u0002/g, (_, w, k) => this.furnish(w, +k)).replace(/\u0001RC\u0002/g, () => (this.ruleCol ? this.ruleCol() : "")));
     // (last: a citation shows a natbib label's items, natbib.mjs; none is left out)
@@ -2153,7 +2173,7 @@ const CMDS = {
   // (of an equation, a figure, a table, a footnote, a theorem or a heading (its format, whatever the document's was), within a heading)
   numberwithin: function (nodes, i) {
     const [a, j] = this.arg(nodes, i), [b, j2] = this.arg(nodes, j), c = this.str(a).trim(), w = this.str(b).trim();
-    if (SEC_LEVEL[w] >= 0) { if (Object.hasOwn(this.thms, c)) this.thms[c].within = w; else if (HEADS.includes(c)) this.fmt = { ...this.fmt, ["the" + c]: "\\the" + w + ".\\arabic{" + c + "}" }; else this.win[c] = this.pfx[c] = w; }
+    if (SEC_LEVEL[w] >= 0) { if (Object.hasOwn(this.thms, c)) this.thms[c].within = w; else if (HEADS.includes(c)) this.fmt = { ...this.fmt, ["the" + c]: "\\the" + w + ".\\arabic{" + c + "}" }; else { this.win[c] = this.pfx[c] = w; if (c === "footnote") this.fmt = { ...this.fmt, thefootnote: null }; } }
     return j2;
   },
   DeclareMathOperator: function (nodes, i) {
@@ -2196,10 +2216,10 @@ const CMDS = {
   //  prints n, the counter left; what isn't one, \ref{fn:a}, as it reads. In a title's field the next of the title's
   //  marks, without a note, and [n] as its notes are marked)
   footnotemark: function (nodes, i, ctx, flow) {
-    const [o, j] = this.opt(nodes, i), t = o && this.str(o).trim(), tf = this.inTF && !this.fm;
-    if (tf && !o) this.sec({ cmd: "thanks", kids: [] }, ctx, flow);
-    else { const pre = this.numPre("footnote"); flow.html("<sup>" + (!o ? pre + (this.ctr.footnote = step(this.ctr.footnote)) : /^\+?\d+$/.test(t) ? (tf ? this.noteSym(+t) : pre + +t) : this.inline(o, ctx)) + "</sup>", ctx.st); }
-    return j;
+    const [o, j] = this.opt(nodes, i), t = o ? this.str(o).trim() : "", tf = this.inTF && !this.fm, num = /^[+-]?\d+$/.test(t);
+    if (tf && !o) { this.sec({ cmd: "thanks", kids: [] }, ctx, flow); return j; }
+    const k = !o ? this.noteMark(this.ctr.footnote = step(this.ctr.footnote), false)[0] : num && tf && +t >= 0 ? "\ufdd0" + (-1 - t) + "\ufdd0" : num ? this.noteMark(+t, false)[0] : this.inline(o, ctx);
+    if (k !== "") flow.html("<sup>" + k + "</sup>", ctx.st); return j;
   },
   // (\thepage, \arabic{page}: the page isn't known until the document is laid out in pages, so the mark says so, as
   //  \pageref's; data-thepage for a pass after layout. Any other counter as before)

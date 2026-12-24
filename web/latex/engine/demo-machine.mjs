@@ -11,7 +11,7 @@ import { JOURNAL_NAMES } from "./symbols.mjs";
 
 export { Intern, BoundError, StopError, setCurrentIntern, DEFAULT_LIMITS, CAT, mkChar, isCs, catOf, codeOf, SPACE_TOK, meaning };
 // (the formats LaTeX defines for headings' and items' numbers and items' labels, which the renderer fills in: markFormat)
-const FORMAT_LIST = ["thechapter", "thesection", "thesubsection", "thesubsubsection", "theparagraph", "thesubparagraph", "theenumi", "theenumii", "theenumiii", "theenumiv", "labelenumi", "labelenumii", "labelenumiii", "labelenumiv"];
+const FORMAT_LIST = ["thechapter", "thesection", "thesubsection", "thesubsubsection", "theparagraph", "thesubparagraph", "theenumi", "theenumii", "theenumiii", "theenumiv", "labelenumi", "labelenumii", "labelenumiii", "labelenumiv", "thefootnote", "thempfootnote", "thepart"];
 const FORMAT_NAMES = new RegExp("^(" + FORMAT_LIST.join("|") + ")$");
 
 // every name counts as "known": an undefined control sequence is EMITTED (the renderer decides how to show it)
@@ -578,8 +578,14 @@ export class Machine extends CoreMachine {
   markFormat(name, before) {
     if (!FORMAT_NAMES.test(name)) return;
     const d = this.getS("m:" + name); if (d === before) return;
+    this.markFmt(name, d);
+  }
+  // (the class's own meaning, from \documentclass, given back: LaTeX's default for the level, not the machine's text for
+  //  it (\theenumii is \alph in LaTeX); \let\thefootnote\relax: that command, the text)
+  markFmt(name, d) {
+    const base = this.getS("fmtbase:" + name), isBase = base !== undefined && (d === base || (d === undefined && base.type === "data"));
     const plain = d && this.noArgs(d);
-    this.mark({ k: "fmt", name, tpl: plain ? this.toks2str(d.body) : null });
+    this.mark({ k: "fmt", name, tpl: isBase ? null : plain ? this.toks2str(d.body) : d?.type === "prim" && name.endsWith("footnote") ? "\\" + d.name + " " : null });
   }
   charge(n) { super.charge(n); if (this.sincePoll === 0 && Date.now() > this.deadline) throw new BoundError("E-BOUND-TIME"); }
   beginGroup(kind) { super.beginGroup(kind); if (kind === "brace") { this.top().at = this.ev.length; this.mark({ k: "o" }); } }
@@ -638,12 +644,7 @@ export class Machine extends CoreMachine {
     // (the format macros' own meanings compared, so whatever TeX keeps or restores at the group's end (a local
     //  \renewcommand undone, a \global\let kept) the renderer's format follows)
     FORMAT_LIST.forEach((n, i) => {
-      const d = this.getS("m:" + n); if (d === before[i]) return;
-      // (the class's own meaning, from \documentclass, given back: LaTeX's default for the level, not the machine's text
-      //  for it (\theenumii is \alph in LaTeX))
-      const base = this.getS("fmtbase:" + n), isBase = base !== undefined && (d === base || (d === undefined && base.type === "data"));
-      const plain = d && this.noArgs(d);
-      this.mark({ k: "fmt", name: n, tpl: !isBase && plain ? this.toks2str(d.body) : null });
+      const d = this.getS("m:" + n); if (d !== before[i]) this.markFmt(n, d);
     });
   }
   finishUnit(nextIndex) {
@@ -1112,7 +1113,7 @@ export class Machine extends CoreMachine {
       // (the class's own \theequation, told from a document's \arabic{equation} by its space: the renderer adds the section
       //  or the chapter the equations are numbered within, render.mjs's tagSrc)
       def("equation", "\\arabic{ equation}");
-      if (!ARABIC_PART.test(cls)) def("part", "\\Roman{part}");
+      def("mpfootnote", "\\alph{mpfootnote}"); if (!ARABIC_PART.test(cls)) def("part", "\\Roman{part}");
       for (let k = depthOf(cls) < 3 ? 1 : 2; k < lv.length; k++) def(lv[k], "\\the" + lv[k - 1] + ".\\arabic{" + lv[k] + "}");
       // (scrbook's \thesection from the start one that asks the matter, \thesbpre, so a document's own is never written over)
       if (cls === "scrbook") { def("sbpre", "\\thechapter."); def("section", "\\thesbpre\\arabic{section}"); }
@@ -1346,6 +1347,41 @@ export class Machine extends CoreMachine {
       (nm === "newcommand" ? coreNew : coreProvide).call(this, t);
       this.markFormat(this.intern.name(cs), before);
     });
+    // (\def\thefootnote{*}, \let\thefootnote\relax: the note's format passed on too. \let to a character, or to a command
+    //  the renderer draws (\dag), is \def's with it as the text; \edef's counters keep the value they have there: the
+    //  renderer's, taken at the mark, so named footnote@<n>, the n-th such definition)
+    const coreDef0 = core("def");
+    for (const nm of ["def", "gdef", "edef", "xdef", "let"]) {
+      const f = core(nm);
+      P.prim(nm, function (t) {
+        const c = this.nextRaw(); if (c === null) return; this.back(c);
+        const n = isCs(c) ? this.intern.name(c) : "";
+        if (!/^the(mp)?footnote$|^thepart$/.test(n)) { f.call(this, t); return; }
+        const before = this.getS("m:" + n), glob = nm === "xdef" || this.prefix & 1; let g = f;
+        if (nm === "let") {
+          this.nextRaw(); let x = this.nextRaw(); while (x === SPACE_TOK) x = this.nextRaw();
+          if (x === mkChar(CAT.OTHER, 61)) { x = this.nextRaw(); if (x === SPACE_TOK) x = this.nextRaw(); }
+          if (x === null) return;
+          if (isCs(x) ? !this.mean(x) : catOf(x) === CAT.OTHER || catOf(x) === CAT.LETTER) { g = coreDef0; this.pushList([c, mkChar(CAT.BGROUP, 123), x, mkChar(CAT.EGROUP, 125)]); }
+          else this.pushList([c, x]);
+        }
+        g.call(this, t);
+        const d = this.getS("m:" + n);
+        if ((nm === "edef" || nm === "xdef") && d?.type === "macro") {
+          const k = (this.getS("sb:frozen")?.data ?? 0) + 1; let open = false, any = false;
+          const body = d.body.flatMap((x) => {
+            const w = isCs(x) ? this.intern.name(x) : "";
+            if (/^(arabic|roman|Roman|alph|Alph|fnsymbol)$/.test(w)) open = true;
+            else if (/^c@[^@]+$/.test(w)) { any = true; return [this.csTok(w + "@" + k)]; }
+            else if (!w && codeOf(x) === 64) open = false;
+            else if (open && !w && catOf(x) === CAT.EGROUP) { open = false; any = true; return [...this.str2toks("@" + k), x]; }
+            return [x];
+          });
+          if (any) { this.setS("sb:frozen", meaning("data", { data: k }), true); this.setS("m:" + n, meaning("macro", { pre: d.pre, delims: d.delims, body, long: d.long, prot: d.prot }), glob); }
+        }
+        this.markFormat(n, before);
+      });
+    }
     // (\renewcommand and \providecommand: as the core's, and a number's or a list label's format passed on, markFormat)
     for (const nm of ["renewcommand", "providecommand"]) {
       const coreDef = core(nm);
@@ -1491,10 +1527,10 @@ export class Machine extends CoreMachine {
       this.pushArg(a); if (star) this.back(s);
       this.emit(t);
     });
-    // \numberwithin: of a heading, \thesection too; then on to the renderer
+    // \numberwithin: of a heading or the footnotes, \thesection too; then on to the renderer
     P.prim("sb@numberwithin", function () {
       const c = this.expName(this.readArgRaw()), w = this.expName(this.readArgRaw());
-      if (SECTIONS.has(c) && SECTIONS.has(w) && w !== "part") this.defThe(c, "\\the" + w + ".\\arabic{" + c + "}");
+      if ((SECTIONS.has(c) || c === "footnote") && SECTIONS.has(w) && w !== "part") this.defThe(c, "\\the" + w + ".\\arabic{" + c + "}");
       this.emit(this.nwTok, true); this.pushArg(w); this.pushArg(c);
     });
     // \@startsection{name}{level}{indent}{beforeskip}{afterskip}{style}, as a class or a preamble defines a heading with

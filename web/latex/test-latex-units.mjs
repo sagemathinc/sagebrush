@@ -3432,6 +3432,111 @@ for (const [cls, ch, p] of [["article", "", "1."], ["scrbook", "\\chapter{C}", "
   check("one-title-as-before", one === "T ∗ A Body. 1 ∗ n 1 f", one);
 }
 
+// a note's mark in the document's own format, \thefootnote and \thempfootnote, however it is defined: pdflatex's text for
+// the same document (compared without spaces, in reading order, "*" as the symbol)
+{
+  const run = (p, t) => { const r = new Engine().update("\\documentclass{article}\\usepackage{xcolor}" + p + "\n\\begin{document}\n" + t + "\n\\end{document}\n", { cold: true }); return [r.chunks.join("").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim(), r.problems.map((x) => x.kind).join(), r.chunks.join("")]; };
+  const z = (s) => s.replace(/\s/g, "").replace(/\*/g, "\u2217");
+  for (const [p, t, want] of [
+    ["", "\\renewcommand{\\thefootnote}{\\fnsymbol{footnote}}A\\footnote{x} B\\footnote{y}", "A∗ B† ∗x †y"],
+    ["", "\\renewcommand{\\thefootnote}{\\roman{footnote}}A\\footnotemark.\\footnotetext{T.}", "Ai . i T."],
+    ["", "\\renewcommand\\thefootnote{\\textcolor{red}{\\arabic{footnote}}}A\\footnote{x}", "A1 1x"],
+    ["", "\\renewcommand{\\thefootnote}{}\\footnotetext{Funding.}A\\footnote{q}", "A Funding. q"],
+    ["", "{\\renewcommand{\\thefootnote}{\\fnsymbol{footnote}}A\\footnote[2]{x}} B\\footnote{y}", "A† B 1 †x 1y"],
+    ["", "\\def\\thefootnote{*}A\\footnotetext{Equal contribution.}\\def\\thefootnote{\\arabic{footnote}} B\\footnote{y}", "A B1 * Equal contribution. 1y"],
+    ["", "\\renewcommand{\\thempfootnote}{\\arabic{mpfootnote}}\\begin{minipage}{5cm}A\\footnote{x}\\end{minipage}", "A1 1x"],
+    ["", "\\renewcommand{\\thefootnote}{\\fnsymbol{footnote}}A\\footnote{x\\label{k}} see \\ref{k}", "A∗ see ∗ ∗x"],
+    ["", "\\let\\thefootnote\\relax\\footnotetext{Funding.} B", "B Funding."],
+    ["", "\\renewcommand{\\thefootnote}{$\\dagger$}A\\footnote{x\\label{k}} \\ref{k}", "A† † †x"],
+    ["", "\\renewcommand{\\thefootnote}{$^{\\fnsymbol{footnote}}$}A\\footnote{x}", "A ∗ ∗ x"],
+    ["", "\\section{S}\\renewcommand{\\thefootnote}{\\thesection.\\arabic{footnote}}A\\footnote{x}", "1 S A 1.1 1.1 x"],
+    ["", "\\makeatletter\\def\\thefootnote{\\@fnsymbol\\c@footnote}\\makeatother A\\footnote{x}", "A∗ ∗x"],
+    ["", "\\begingroup\\def\\thefootnote{\\fnsymbol{footnote}}A\\footnote[3]{x}\\endgroup B\\footnote{y}", "A‡ B 1 ‡x 1y"],
+    ["", "\\renewcommand{\\thefootnote}{\\alph{footnote})}A\\footnote{x}", "Aa) a) x"],
+    ["", "\\let\\sv\\thefootnote\\renewcommand{\\thefootnote}{\\Roman{footnote}}A\\footnote{x}\\let\\thefootnote\\sv B\\footnote{y}", "AI B2 Ix 2y"],
+    ["", "\\renewcommand{\\thefootnote}{\\ensuremath{\\fnsymbol{footnote}}}A\\footnote{x}", "A∗ ∗x"],
+    ["", "\\renewcommand{\\thefootnote}{\\fnsymbol{footnote}}A\\footnotemark[1] B\\footnotemark[2]\\footnotetext[1]{x}\\footnotetext[2]{y}", "A∗ B† ∗x †y"],
+    ["", "\\renewcommand\\thefootnote{}\\footnote{Grant.}\\addtocounter{footnote}{-1}\\renewcommand\\thefootnote{\\arabic{footnote}}B\\footnote{y}", "B1 Grant. 1y"],
+    ["", "\\renewcommand{\\thempfootnote}{\\thefootnote}\\begin{minipage}{5cm}A\\footnote{x}\\end{minipage}", "A0 0x"],
+    ["", "\\renewcommand{\\thefootnote}{(\\textit{\\alph{footnote}})}A\\footnote{x}", "A(a) (a) x"],
+    ["", "\\renewcommand{\\thefootnote}{\\dag}A\\footnote{x}", "A† †x"],
+    ["", "\\begin{minipage}{5cm}A\\footnote{x}{\\renewcommand{\\thempfootnote}{\\fnsymbol{mpfootnote}}B\\footnote{y}}C\\footnote{z}\\end{minipage}", "Aa B † C c ax †y cz"],
+    ["", "\\def\\blfootnote#1{\\begingroup\\renewcommand\\thefootnote{}\\footnote{#1}\\addtocounter{footnote}{-1}\\endgroup}\\blfootnote{Free.}A\\footnote{x}", "A1 Free. 1x"],
+    ["\\renewcommand{\\thefootnote}{\\fnsymbol{footnote}}", "A\\footnote{x} B\\footnote{y}", "A∗ B† ∗x †y"],
+    ["\\def\\thefootnote{\\alph{footnote}}", "A\\footnote{x} \\begin{minipage}{5cm}B\\footnote{y}\\end{minipage}", "A a B a a y a x"],
+    ["", "\\edef\\thefootnote{\\arabic{footnote}}A\\footnote{x}B\\footnote{y}", "A0B0 0x 0y"],
+    ["", "{\\xdef\\thefootnote{X\\arabic{footnote}}}A\\footnote{x}", "AX0 X0x"],
+    ["", "A\\footnote{x}\\edef\\thefootnote{\\alph{footnote}}B\\footnote{y}{\\edef\\thefootnote{Q\\arabic{footnote}}C\\footnote{z}}D\\footnote{w}", "A1BaCQ2Da 1x ay Q2z aw"],
+    ["", "\\makeatletter A\\footnote{x}\\edef\\thefootnote{\\@arabic\\c@footnote}B\\footnote{y}", "A1B1 1x 1y"],
+    ["", "\\edef\\thefootnote{\\thefootnote x}A\\footnote{x}", "A0x 0xx"],
+    ["", "A\\footnote{x}\\edef\\thefootnote{\\arabic{footnote}}\\let\\old\\thefootnote\\def\\thefootnote{\\alph{footnote}}B\\footnote{y}\\let\\thefootnote\\old C\\footnote{z}", "A1BbC1 1x by 1z"],
+    ["", "\\let\\thefootnote=*\\footnotetext{Credit.}A", "A *Credit."],
+    ["", "\\let\\thefootnote\\empty A\\footnote{x}", "A x"],
+    ["", "\\let\\thefootnote\\dag A\\footnote{x}", "A† †x"],
+    ["", "\\let\\thefootnote = a{\\let\\thefootnote\\relax A\\footnote{x}}B\\footnote{y}", "ABa x ay"],
+    ["", "\\let\\thempfootnote=*\\begin{minipage}{5cm}A\\footnote{x}\\end{minipage}", "A* *x"],
+    ["", "\\global\\let\\thefootnote=\\ddag A\\footnote{x}", "A‡ ‡x"],
+    ["", "\\setcounter{mpfootnote}{2}\\let\\thefootnote\\thempfootnote A\\footnote{x}", "Ab bx"],
+    ["", "\\part{P}\\renewcommand{\\thefootnote}{\\thepart.\\arabic{footnote}}A\\footnote{n}", "Part I P AI.1 I.1n"],
+    ["", "\\renewcommand{\\thepart}{\\alph{part}}\\part{P}\\renewcommand{\\thefootnote}{\\thepart.\\arabic{footnote}}A\\footnote{n}", "Part a P Aa.1 a.1n"],
+    ["", "\\renewcommand{\\thefootnote}{\\color{red}\\alph{footnote}}A\\footnote{x}", "Aa ax"],
+    ["", "\\renewcommand{\\thefootnote}{\\Roman{footnote}}A\\footnote[5000]{x}", "AMMMMM MMMMMx"],
+    ["", "\\appendix\\section{S}\\renewcommand{\\thefootnote}{\\thesection\\arabic{footnote}}A\\footnote{x}", "A S AA1 A1x"],
+    ["", "\\def\\thepart{\\arabic{part}}\\part{P}\\renewcommand{\\thefootnote}{\\thepart.\\arabic{footnote}}A\\footnote{n}", "Part 1 P A1.1 1.1n"],
+    ["", "\\part{P}\\let\\thefootnote\\thepart A\\footnote{n}", "Part I P AI In"],
+    ["", "\\edef\\thefootnote{\\arabic{footnote}}A\\footnote{x}\\edef\\thefootnote{X\\thefootnote}B\\footnote{y}", "A0BX0 0x X0y"],
+    ["", "\\makeatletter\\edef\\thefootnote{\\@arabic\\c@footnote}A\\footnote{x}\\edef\\thefootnote{X\\thefootnote}B\\footnote{y}", "A0BX0 0x X0y"],
+    ["", "\\section{S}\\renewcommand{\\thepart}{}\\part{P}\\label{p}See [\\ref{p}].", "1 S Part P See []."],
+  ]) { const [h, e] = run(p, t); check("note-format " + p + t, z(h) === z(want) && !e, [h, e]); }
+  // (the title's notes: on a page of their own in the format as it is there, the text's own after it; a \\thanks before the title)
+  for (const [c, pre, t, want] of [
+    ["article", "\\renewcommand{\\thefootnote}{\\alph{footnote}}\\title{T}\\author{A}\\date{}", "Pre\\thanks{l}\\maketitle B\\footnote{f}", "Pre a T A B a \u2217 l a f"],
+    ["report", "\\renewcommand{\\thefootnote}{\\alph{footnote}}\\title{T\\thanks{t}}\\author{A\\thanks{u}}\\date{}", "\\maketitle \\renewcommand{\\thefootnote}{\\Roman{footnote}}B\\footnote{f}", "T a A b a t b u B I I f"],
+    ["report", "\\renewcommand{\\thefootnote}{\\alph{footnote}}\\title{T}\\author{A\\footnotemark[1]}\\date{}", "\\renewcommand{\\thefootnote}{\\arabic{footnote}}\\maketitle", "T A 1"],
+    ["report", "\\renewcommand{\\thefootnote}{\\thechapter.\\arabic{footnote}}\\title{T\\thanks{n\\protect\\label{k}}}\\author{A}\\date{}", "\\maketitle\\chapter{C}See \\ref{k}.\\appendix\\chapter{D}", "T 0.1 A 0.1 n Chapter 1 C See 0.1. Appendix A D"],
+    ["report", "\\renewcommand{\\thefootnote}{\\thechapter.\\arabic{footnote}}\\title{T\\thanks{n}}\\author{A}\\date{}", "\\appendix\\chapter{D}\\maketitle x", "Appendix A D T A.1 A A.1 n x"],
+    ["report", "\\renewcommand{\\thefootnote}{\\thechapter.\\arabic{footnote}}\\title{T\\thanks{n}}\\author{A}\\date{}", "\\maketitle\\chapter{C}", "T 0.1 A 0.1 n Chapter 1 C"],
+    // (numbered within a chapter after the title: the title's marks as they were)
+    ["report", "\\usepackage{amsmath}\\title{T}\\author{A\\thanks{Funding.}}\\date{}", "\\maketitle\\numberwithin{footnote}{chapter}\\chapter{Intro}Text\\footnote{Note.}", "T A 1 1 Funding. Chapter 1 Intro Text 1.1 1.1 Note."],
+    ["book", "\\usepackage{amsmath}\\title{T\\thanks{q}}\\author{A\\footnotemark[3]}\\date{}", "\\frontmatter\\maketitle\\mainmatter\\numberwithin{footnote}{chapter}\\chapter{Intro}Text\\footnote{Note.}", "T 1 A 3 1 q Chapter 1 Intro Text 1.1 1.1 Note."],
+    ["report", "\\usepackage{amsmath}\\numberwithin{footnote}{chapter}\\title{T\\thanks{q\\protect\\label{k}}}\\author{A}\\date{}", "\\maketitle\\numberwithin{footnote}{section}\\chapter{C}\\section{S}\\ref{k} B\\footnote{y}", "T 0.1 A 0.1 q Chapter 1 C 1.1 S 0.1 B 1.1.1 1.1.1 y"],
+    ["article", "\\usepackage{amsmath}\\title{T\\thanks{q}}\\author{A}\\date{}", "\\maketitle\\numberwithin{footnote}{section}\\section{S}B\\footnote{y}", "T \u2217 A 1 S B 1.1 \u2217 q 1.1 y"],
+    ["report", "\\usepackage{amsmath}\\title{T\\thanks{q}}\\author{A}\\date{}", "\\chapter{C}X\\footnote{x}\\maketitle\\numberwithin{footnote}{chapter}Y\\footnote{y}", "Chapter 1 C X 1 1 x T 2 A 2 q Y 1.1 1.1 y"],
+    ["report", "\\usepackage{amsmath}\\title{T\\thanks{q}}\\author{A}\\date{}", "\\maketitle\\renewcommand{\\thechapter}{\\Roman{chapter}}\\numberwithin{footnote}{chapter}\\chapter{C}Y\\footnote{y}\\appendix\\chapter{D}Z\\footnote{z}", "T 1 A 1 q Chapter I C Y I.1 I.1 y Appendix A D Z A.1 A.1 z"],
+    ["report", "\\title{T\\thanks{q}}\\author{A}\\date{}", "\\maketitle\\setcounter{chapter}{4}\\renewcommand{\\thefootnote}{\\thechapter-\\arabic{footnote}}Y\\footnote{y}", "T 1 A 1 q Y 4-1 4-1 y"],
+    // (with \numberwithin{footnote}: its format the later of the two; in the other classes' numbers and parts)
+    ["article", "\\usepackage{amsmath}", "\\numberwithin{footnote}{section}\\renewcommand{\\thefootnote}{\\fnsymbol{footnote}}\\section{S}A\\footnote{x}\\section{T}B\\footnote{y}", "1 S A \u2217 2 T B \u2217 \u2217 x \u2217 y"],
+    ["article", "\\usepackage{amsmath}", "\\renewcommand{\\thefootnote}{\\fnsymbol{footnote}}\\numberwithin{footnote}{section}\\section{S}A\\footnote{x}\\section{T}B\\footnote{y}", "1 S A 1.1 2 T B 2.1 1.1 x 2.1 y"],
+    ["article", "\\usepackage{amsmath}", "\\numberwithin{footnote}{section}\\section{S}{\\renewcommand{\\thefootnote}{*}A\\footnote{x}}B\\footnote{y}", "1 S A * B 1.2 * x 1.2 y"],
+    ["article", "\\usepackage{amsmath}", "\\numberwithin{footnote}{section}\\section{S}\\begin{minipage}{5cm}A\\footnote{x}\\end{minipage}B\\footnote{y}", "1 S A a a x B 1.1 1.1 y"],
+    ["report", "\\usepackage{amsmath}\\numberwithin{footnote}{chapter}\\title{T\\thanks{q}}\\author{A\\footnotemark[3]}\\date{}", "\\maketitle\\chapter{C}A\\footnote{x}", "T 0.1 A 0.3 0.1 q Chapter 1 C A 1.1 1.1 x"],
+    ["scrreprt", "\\renewcommand{\\thefootnote}{\\alph{footnote}}\\title{T\\thanks{q}}\\author{A\\footnotemark[1]}\\date{}", "\\maketitle A\\footnote{x}", "T \u2217 A \u2217 \u2217 q A a a x"],
+    ["scrartcl", "\\renewcommand{\\thefootnote}{\\alph{footnote}}\\title{T\\thanks{q}}\\author{A}\\date{}", "\\maketitle A\\footnote{x}", "T \u2217 A A a \u2217 q a x"],
+    ["amsart", "\\usepackage{amsmath}", "\\part{P}\\renewcommand{\\thefootnote}{\\thepart.\\arabic{footnote}}A\\footnote{n}", "Part 1 P A 1.1 1.1 n"],
+    ["amsart", "\\usepackage{amsmath}", "\\renewcommand{\\thepart}{\\Alph{part}}\\part{P}A\\footnote{n}", "Part A P A 1 1 n"],
+    ["amsart", "\\newtheorem{thm}{Theorem}[part]", "\\renewcommand{\\thepart}{\\Alph{part}}\\part{P}\\begin{thm}X\\end{thm}", "Part A P Theorem A.1 . X"],
+    ["article", "\\newtheorem{thm}{Theorem}[part]", "\\part{P}\\begin{thm}X\\end{thm}\\renewcommand{\\thepart}{\\arabic{part}}\\part{Q}\\begin{thm}Y\\end{thm}", "Part I P Theorem I.1 X Part 2 Q Theorem 2.1 Y"],
+    ["article", "\\newtheorem{thm}{Theorem}[part]", "\\def\\thepart{P\\arabic{part}}\\part{P}\\begin{thm}X\\label{t}\\end{thm}\\ref{t}", "Part P1 P Theorem P1.1 X P1.1"],
+    ["scrbook", "", "\\frontmatter\\chapter{F}\\section{S}\\renewcommand{\\thefootnote}{\\thesection.\\arabic{footnote}}A\\footnote{x}\\mainmatter\\chapter{C}\\section{S}B\\footnote{y}", "F 1 S A 1.1 1.1 x 1 C 1.1 S B 1.1.1 1.1.1 y"],
+    ["amsbook", "\\usepackage{amsmath}", "\\chapter{C}\\section{S}\\renewcommand{\\thefootnote}{\\thesection.\\arabic{footnote}}A\\footnote{x}", "Chapter 1 C 1. S A 1.1 1.1 x"],
+    ["amsbook", "\\usepackage{amsmath}", "\\chapter{C}\\renewcommand{\\thefootnote}{\\thechapter.\\arabic{footnote}}A\\footnote{x}\\chapter{D}B\\footnote{y}", "Chapter 1 C A 1.1 1.1 x Chapter 2 D B 2.1 2.1 y"],
+    ["memoir", "", "\\chapter{C}\\renewcommand{\\thefootnote}{\\thechapter.\\arabic{footnote}}A\\footnote{x}\\appendix\\chapter{D}B\\footnote{y}", "Chapter 1 C A 1.1 1.1 x Appendix A D B A.1 A.1 y"],
+    ["article", "\\usepackage{amsmath}", "\\part{P}\\part{Q}\\numberwithin{footnote}{subsection}\\section{S}\\subsection{U}A\\footnote{x}\\subsection{V}B\\footnote{y}", "Part I P Part II Q 1 S 1.1 U A 1.1.1 1.2 V B 1.2.1 1.1.1 x 1.2.1 y"],
+    ["article", "\\usepackage{amsmath}", "\\numberwithin{footnote}{section}\\edef\\thefootnote{\\thefootnote}\\section{S}A\\footnote{x}", "1 S A 0.0 0.0 x"],
+    ["article", "\\usepackage{amsmath}", "\\numberwithin{footnote}{section}\\section{S}\\renewcommand{\\thempfootnote}{\\thefootnote.\\alph{mpfootnote}}\\begin{minipage}{5cm}A\\footnote{x}\\end{minipage}", "1 S A 1.0.a 1.0.a x"],
+    ["article", "\\title{T\\thanks{q}}\\author{A\\footnotemark[1]}\\date{}", "\\maketitle A\\footnote{x}", "T ∗ A ∗ A 1 ∗ q 1 x"],
+  ]) { const h = new Engine().update("\\documentclass{" + c + "}" + pre + "\n\\begin{document}\n" + t + "\n\\end{document}\n", { cold: true }).chunks.join("").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim(); check("note-format-title-" + c, h === want, h); }
+  // (a format the preview can't read, and a number with no symbol, where LaTeX stops: said, with the number)
+  for (const t of ["\\renewcommand{\\thefootnote}{\\fbox{\\arabic{footnote}}}\\setcounter{footnote}{9}A\\footnote{x}", "\\renewcommand{\\thefootnote}{\\fnsymbol{footnote}}\\setcounter{footnote}{9}A\\footnote{x}"]) { const [h, e] = run("", t); check("note-format-said " + t, h === "A 10 10 x" && e === "footnote", [h, e]); }
+  { const [h, , raw] = run("\\renewcommand{\\thefootnote}{}", "A\\footnote{x} B\\footnotemark"); check("note-format-empty-draws-no-mark", h === "A B x" && !/<sup/.test(raw), raw); }
+  { const [h] = run("\\usepackage{amsmath}\\renewcommand{\\thefootnote}{\\fnsymbol{footnote}}", "$x\\footnotemark$\\footnotetext{n}"); check("note-format-in-math", h.includes("{}^{\u2217}"), h); }
+  // (in math the mark's text, its special characters escaped; a \\ref to a mark with math typeset; one that grows without end said)
+  { const [h] = run("\\renewcommand{\\thefootnote}{\\#\\arabic{footnote}}", "$x\\footnotemark$\\footnotetext{n\\label{k}} $\\ref{k}$"); check("note-format-in-math-escaped", h.includes("{}^{\\text{\\#1}}") && h.split("\\#1").length === 3, h); }
+  { const [h] = run("\\renewcommand{\\thefootnote}{$\\alpha$}", "A\\footnote{n\\label{k}} \\ref{k}"); check("note-format-ref-math", h.includes("\\text{$\\alpha$}"), h); }
+  { const [h, e] = run("", "\\def\\thefootnote{" + "\\thefootnote".repeat(9) + "}A\\footnote{x}"); check("note-format-recursive-said", h === "A 1 1 x" && e === "footnote", [h, e]); }
+  { const [h, e] = run("", "\\renewcommand{\\thefootnote}{\\fbox{x}}A\\footnote{x}B\\footnote{y}"); check("note-format-said-once", h === "A 1 B 2 1 x 2 y" && e === "footnote", [h, e]); }
+}
+
 const failed = results.filter(([, ok]) => !ok).map(([n]) => n);
 console.log(failed.length ? `FAIL: ${failed.length} of ${results.length}: ${failed.join(", ")}` : `ok: the LaTeX editor's units, ${results.length} checks`);
 process.exit(failed.length ? 1 : 0);

@@ -1,5 +1,6 @@
-// The texts of cleveref's \cref and \Cref and hyperref's \nameref, a lazy chunk (dist/sagebrush-latex-refnames.js): the main
-// group reads the labels and marks the references, and asks for this when a document uses one of the three (render.mjs
+// The texts of cleveref's \cref and \Cref and hyperref's \nameref, and a footnote's mark in the document's own format
+// (\thefootnote), a lazy chunk (dist/sagebrush-latex-refnames.js): the main group reads the labels, marks the references
+// and keeps the formats, and asks for this when a document uses one of them (render.mjs
 // needRefNames; pipeline.mjs declaresRefNames preloads it). The CLI and the tests install it at once.
 // (a \nameref's title as text: at most NAME_MAX characters each, NAME_TOTAL for all the \nameref's of a document
 //  together, and titles naming titles at most NAME_DEPTH deep (the correctness review, REF682-EXPAND-1))
@@ -8,8 +9,28 @@ const CREF = { section: ["section", "sections"], subsection: ["section", "sectio
   equation: ["eq.", "eqs."], figure: ["fig.", "figs."], table: ["table", "tables"], item: ["item", "items"], footnote: ["footnote", "footnotes"] };
 const CREF_CAP = { "eq.": "Equation", "eqs.": "Equations", "fig.": "Figure", "figs.": "Figures" };
 
+const NOTE_SYM = { dagger: "\u2020", dag: "\u2020", ddagger: "\u2021", ddag: "\u2021", ast: "\u2217", star: "\u22c6", S: "\u00a7", P: "\u00b6" };
+
 export function install(R, { esc, unesc }) {
 Object.assign(R, {
+  // (a note's mark, render.mjs noteMark's three, in the document's own format f of the counter c: the formats of counters,
+  //  symbols, text and $..$; colours dropped. A format this can't read, or a number LaTeX's format has no letter or symbol
+  //  for: said, and the number)
+  noteFmt(c, v, own, f) {
+    let t = this.fillFmt("the" + c, { [c]: v }, true);
+    if (t !== null) {
+      t = t.replace(/\\(?:(?:protect|relax|empty|@empty)(?![A-Za-z])|color *\{[^{}]*\}) */g, "").replace(/\\textcolor *\{[^{}]*\} *(?=\{)/g, "").replace(/\\(?:textsuperscript|mbox|hbox) *(?=\{)/g, "").replace(/\\ensuremath *\{([^{}]*)\}/g, "$$$1$$");
+      // (symbols in math, $\dagger$, $^{*}$: their characters)
+      t = t.replace(/\$([^$]*)\$/g, (m, x) => {
+        x = x.trim().replace(/^\^\s*(?:\{([^{}]*)\}|(.*))$/, (_, a, b) => a ?? b).replace(/\\(dagger|dag|ddagger|ddag|ast|star|S|P|Vert|\|)(?![A-Za-z]) */g, (_, s) => NOTE_SYM[s] ?? "\u2016").replace(/\*/g, "\u2217").trim();
+        return /[\\{}^_A-Za-z]/.test(x) ? "$" + x + "$" : x;
+      });
+      if (!/\\[A-Za-z@]/.test(this.labelHtml(t.replace(/\$[^$]*\$/g, ""), true))) return [this.labelHtml(t, false).trim(), this.labelHtml(t, true).trim(),
+        t.split(/(\$[^$]*\$)/).map((x, i) => i % 2 ? x : this.labelHtml(x, true).replace(/[#%&_${}]/g, "\\$&").replace(/\^/g, "\\textasciicircum{}")).join("").trim()];
+    }
+    if (this.nfSaid !== f) this.problem("footnote", "\\the" + c + ": a format the preview can't read, or no mark for this number; the number is shown");
+    this.nfSaid = f; return [own, own, own];
+  },
   // (\nameref: the title the label was under, a section's or a caption's; one that names itself, "??", as hyperref ends)
   nameRef(r, plain, L) {
     const nm = this.nameText(r.key, plain);

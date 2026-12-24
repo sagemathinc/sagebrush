@@ -289,7 +289,7 @@ export const LATEX_LAZY_CAPS = {
   NATBIB: { label: "the LaTeX natbib chunk", raw: 8388, gzip: 3770 },
   // (cleveref's and \nameref's texts, engine/refnames.mjs, and how code items are shown, engine/sageshow.mjs, moved out of the
   //  main group; TikZ's node text and the picture environment moved to the figures' chunk. Dec 22 2026: measured + 64)
-  REFNAMES: { label: "the LaTeX reference names chunk", raw: 3359, gzip: 1650 },
+  REFNAMES: { label: "the LaTeX reference names chunk", raw: 4461, gzip: 2189 },
   SAGESHOW: { label: "the LaTeX code results chunk", raw: 8956, gzip: 3881 },
   // (tables: engine/tables.mjs, the worker's, fetched when a document has a tabular, tabular*, tabularx or longtable; moved
   //  out of the main group, whose worker fell by 10,154 B raw with it. Dec 23 2026: 10,706 / 4,595 measured + 64)
