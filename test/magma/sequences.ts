@@ -104,49 +104,40 @@ test("finite field cat:= with 7 saved copies at 96 MiB completes or refuses in w
 test("finite field cat:= with 24 saved copies at 96 MiB completes or refuses in words", () => savedCopies(5, 24, 96));
 test("finite field cat:= with 24 saved copies at 128 MiB completes or refuses in words", () => savedCopies(5, 24, 128));
 
-// The loop below needs 91 MiB of old space on a quiet machine (the smallest --max-old-space-size at which it
-// completes; it is refused at 90), so it runs at 100 MiB: about 10% room. A heap limit alone can't tell a defect
-// apart: with the copy's credit dropped again (each T := S making the next append re-measure and reserve the
-// whole peak), the loop still completes from 98 MiB. The count of heap admissions does: the next test.
-const overwriteLoop = [
-  "F := GF(4); a := F.1; S := [F | a : j in [1..15000]];",
-  "S := S cat S;\n".repeat(5),
-  "for i in [1..24] do S cat:= [F!i]; T := S; end for;",
-  "S[#S] := F!1; print #S, #T, S[#S], T[#T];",
-];
-
-test("finite field cat:= overwriting a saved copy 24 times at 100 MiB completes", () => {
+test("finite field cat:= overwriting a saved copy 40 times at 128 MiB completes, and reads the live heap only a few times", () => {
   const { spawnSync } = require("node:child_process");
-  const src = [...overwriteLoop, '"continued";'].join("\n") + "\n";
-  const r = spawnSync(process.execPath, ["--max-old-space-size=100", CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(120000) });
+  // Sized for margin. At 96 MiB the CLI alone fills about three quarters of the heap, where a heap reading also counts
+  // garbage (src/runtime/modules.ts), so this ran out at 95 MiB, and a smaller sequence gained nothing. The program
+  // completes with 6 readings at every size tried from 96 to 128 MiB. A cat:= that keeps its copies runs out of memory
+  // here. One charged for all its slots again, or for every saved copy, only reads the heap more often: 10 readings
+  // or more. So the readings are counted. A copy let go at once shows in neither, so the last line checks that
+  // assigning a cat:='s result keeps that very sequence.
+  const py = [
+    "import sys, _magma",
+    "read = sys._sagebrush_heap_used",
+    "reads = 0",
+    "def counted():",
+    "    global reads",
+    "    reads += 1",
+    "    return read()",
+    "sys._sagebrush_heap_used = counted",
+    magmaToPython([
+      "F := GF(4); a := F.1; S := [F | a : j in [1..15000]];",
+      "S := S cat S;\n".repeat(5),
+      "for i in [1..40] do S cat:= [F!i]; T := S; end for;",
+      "S[#S] := F!1; print #S, #T, S[#S], T[#T];",
+    ].join("\n")),
+    "print(reads)",
+    "one = _magma.MSeq([S[1]], S.universe)",
+    "t = _magma._cat(one, one)",
+    'print(type(t) is _magma.MSeq, _magma._own(t, "S", cat=True) is t, _magma._own(t, "S") is t)',
+  ].join("\n");
+  const r = spawnSync(process.execPath, ["--max-old-space-size=128", CLI, "-c", py], { encoding: "utf8", timeout: WALL(180000) });
   assert.equal(r.status, 0, r.error?.message ?? r.stdout + r.stderr);
-  assert.equal(r.stdout.trim().replace(/\s+/g, " "), "480024 480024 1 0 continued");
-});
-
-test("finite field cat:= overwriting a saved copy measures the heap once for the whole loop, not once a copy", () => {
-  const { spawnSync } = require("node:child_process");
-  // Count the heap admissions with and without the loop: the loop itself admits its peak once. With the copy's
-  // credit dropped at each T := S, every one of the 24 appends admits again (24 more).
-  const admissions = (lines: string[]) => {
-    const py = [
-      "import _magma as _m",
-      "_admit = _m._heap_admit",
-      "_calls = []",
-      "def _counted(need, what):",
-      "    _calls.append(need)",
-      "    return _admit(need, what)",
-      "_m._heap_admit = _counted",
-      magmaToPython(lines.join("\n") + "\n", "<stdin>", { recover: "session" }),
-      "print(len(_calls))",
-    ].join("\n");
-    const r = spawnSync(process.execPath, ["--max-old-space-size=128", CLI, "-c", py], { encoding: "utf8", timeout: WALL(120000) });
-    assert.equal(r.status, 0, r.error?.message ?? r.stdout + r.stderr);
-    const out = r.stdout.trim().split("\n");
-    return Number(out[out.length - 1]);
-  };
-  const without = admissions(overwriteLoop.filter((l) => !l.startsWith("for ")).map((l) => (l.startsWith("S[#S]") ? "print #S;" : l)));
-  const withLoop = admissions(overwriteLoop);
-  assert.ok(withLoop - without <= 1, `the loop admitted the heap ${withLoop - without} times`);
+  const [result, count, kept] = r.stdout.trim().split("\n");
+  assert.equal(result, "480040 480040 1 0", r.stdout);
+  assert.ok(Number(count) >= 2 && Number(count) <= 7, r.stdout);
+  assert.equal(kept, "True True False", r.stdout);
 });
 
 test("finite field cat checks both the collection allowance and the free heap before copying slots", () => {
