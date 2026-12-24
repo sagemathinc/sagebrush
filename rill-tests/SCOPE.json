@@ -304,6 +304,7 @@
   "rill-tests/closures/test_9.R",
   "rill-tests/closures/test_10.R",
   "rill-tests/closures/test_11.R",
+  "rill-tests/closures/test_7802.R",
   "rill-tests/env/test_8.R",
   "rill-tests/ctrl/test_4.R",
   "rill-tests/conditions/test_1.R",

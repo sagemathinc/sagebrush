@@ -52,7 +52,7 @@ def marked(out, attrs, cls=TABLE):
 # (what is checked on an array with names beside its dimnames, rill-tests/table/test_14.R own-names)
 _WITH_NAMES = frozenset((
     "[", "[[", "names", "names<-", "dim", "length", "nrow", "ncol", "class", "typeof", "attributes", "inherits", "is.table",
-    "sum", "max", "min", "mean", "as.vector", "as.numeric", "is.numeric", "invisible", "identity", "sort", "rev", "unname"))
+    "sum", "max", "min", "mean", "as.vector", "as.numeric", "is.numeric", "invisible", "identity", "force", "sort", "rev", "unname"))
 
 
 def _known(sess, f):
@@ -222,7 +222,7 @@ def _elementwise(sess, f, call, args):
 # ---------------------------------------------------------------- a table that isn't table()'s own
 
 # (what works on a table's class, or on it as it is)
-_AS_IT_IS = frozenset(("print", "invisible", "class", "inherits", "identity", "list", "length", "typeof", "is.numeric",
+_AS_IT_IS = frozenset(("print", "invisible", "class", "inherits", "identity", "force", "list", "length", "typeof", "is.numeric",
                        "is.integer", "is.double", "is.character", "is.factor", "is.null", "is.list", "is.logical",
                        "is.complex", "is.ordered", "is.vector", "as.table", "is.array", "dim", "nrow", "ncol", "names", "dimnames", "is.matrix"))
 _ARITHMETIC = frozenset(("+", "-", "*", "/", "^", "%%", "%/%"))
@@ -353,7 +353,7 @@ def scaled_call(sess, f, args):
 def flat_call(sess, f, e, args):
     """The call of a builtin with ftable()'s value: the few checked on one."""
     known = _known(sess, f)
-    if known & {"print", "invisible", "class", "inherits", "dim", "nrow", "ncol", "length", "typeof", "identity", "list",
+    if known & {"print", "invisible", "class", "inherits", "dim", "nrow", "ncol", "length", "typeof", "identity", "force", "list",
                 "attributes", "attr"}:
         return f, args
     if known & {"sum", "max", "min", "["} and "row.vars" in (args[0][1].attrs or {}):

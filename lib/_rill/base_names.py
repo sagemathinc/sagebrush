@@ -11,7 +11,7 @@ ceiling character chol chol2inv choose class close col colMeans colSums colnames
 computeRestarts conditionCall conditionMessage cos cospi crossprod cummax cummin cumprod cumsum cut data.frame
 delayedAssign det detach diag diff difftime dim dim<- dimnames dimnames<- dirname do.call double droplevels duplicated
 eapply emptyenv endsWith environment environmentName errorCondition exists exp expm1 factor factorial fifo file
-file.exists file.path floor for format format.Date format.pval formatC function gamma get get0 geterrmessage gl
+file.exists file.path floor for force format format.Date format.pval formatC function gamma get get0 geterrmessage gl
 globalenv gzcon gzfile identical identity if ifelse inherits integer interactive intersect inverse.rle invisible
 invokeRestart is.array is.character is.complex is.double is.element is.environment is.factor is.finite is.function
 is.infinite is.integer is.list is.logical is.na is.nan is.null is.numeric is.ordered is.table is.vector isFALSE isTRUE

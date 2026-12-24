@@ -109,7 +109,7 @@ PROMISED_ARGS = {"mapply", "Map", "Filter", "Reduce", "combn", "row", "col", "up
 # package by its symbol; packages.py)
 UNEVALUATED = {"attach", "detach", "library", "require", "suppressPackageStartupMessages", "suppressWarnings", "warnings",
                "curve", "data", "local", "eval", "evalq", "eval.parent", "delayedAssign", "Tailcall", "Exec", "identity",
-               "callCC", "substitute", "bquote", "expression", "alist",
+               "force", "callCC", "substitute", "bquote", "expression", "alist",
                # (colSums and the rest force x, then dims, then na.rm, as R's closures do: rowcol.py)
                "colSums", "colMeans", "rowSums", "rowMeans", "stopifnot", "message", "try", "tryCatch", "identical",
                "withCallingHandlers", "withRestarts", "invokeRestart",

@@ -2414,6 +2414,7 @@ levels_assign_ = _lazy("group", "levels<-")
 sys_nframe_ = _lazy("sysframes", "sys.nframe")
 sys_on_exit_ = _lazy("sysframes", "sys.on.exit")
 identity_ = _lazy("sysframes", "identity")
+force_ = _lazy("sysframes", "force")
 callCC_ = _lazy("sysframes", "callCC")
 Tailcall_ = _lazy("sysframes", "Tailcall")
 Exec_ = _lazy("sysframes", "Exec")
@@ -2809,6 +2810,7 @@ FORMALS["eapply"] = Closure("env", "FUN", DOTS, "all.names", "USE.NAMES", requir
 FORMALS["sys.nframe"] = Closure()
 FORMALS["sys.on.exit"] = Closure()
 FORMALS["identity"] = Closure("x")
+FORMALS["force"] = Closure("x")
 FORMALS["callCC"] = Closure("f")
 FORMALS["Tailcall"] = Closure(DOTS)
 FORMALS["Exec"] = Closure("expr", "envir")
@@ -2913,6 +2915,7 @@ BUILTINS["eapply"] = eapply_
 BUILTINS["sys.nframe"] = sys_nframe_
 BUILTINS["sys.on.exit"] = sys_on_exit_
 BUILTINS["identity"] = identity_
+BUILTINS["force"] = force_
 BUILTINS["callCC"] = callCC_
 BUILTINS["Tailcall"] = Tailcall_
 BUILTINS["Exec"] = Exec_
@@ -3649,7 +3652,7 @@ TABLE_BUILTINS = frozenset((
     "union", "setdiff", "intersect", "is.element", "row", "col", "upper.tri", "lower.tri",
     # (the mathematical functions: a table's counts, its dim, dimnames and class kept, mathfn.py)
     "sqrt", "exp", "expm1", "log", "log10", "log2", "log1p", "floor", "ceiling", "trunc", "round", "signif",
-    "str", "identity", "sin", "cos", "tan", "asin", "acos", "atan", "sinpi", "cospi", "tanpi", "sign",
+    "str", "identity", "force", "sin", "cos", "tan", "asin", "acos", "atan", "sinpi", "cospi", "tanpi", "sign",
     # (bars for counts, the midpoints R 4.5.3 returns, or plot.table for a one-way table)
     "barplot", "plot"))
 
@@ -3662,7 +3665,8 @@ ARRAY_BUILTINS = frozenset((
     "==", "!=", "<", ">", "<=", ">=", "!", "nrow", "ncol", "any", "all", "as.numeric", "as.double", "as.integer",
     "as.logical", "as.character", "which.max", "which.min", "seq_along", "isTRUE", "isFALSE", "paste", "invisible",
     "barplot", "toupper", "order", "median", "names<-", "rev", "as.vector", "union", "setdiff",
-    "intersect", "is.element", "noquote", "[", "upper.tri", "lower.tri", "row", "col", "rle", "str", "identity"))
+    "intersect", "is.element", "noquote", "[", "upper.tri", "lower.tri", "row", "col", "rle", "str", "identity",
+    "force"))
 
 METHODS = {"seq": ("seq", "seq.default"), "str": ("str", "str.default"), "mean": ("mean", "mean.default"),
            "diff": ("diff", "diff.default"), "cut": ("cut", "cut.default"),
