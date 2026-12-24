@@ -1984,38 +1984,22 @@ class Emitter {
       if (s.print) this.emit(`_m.display(${JSON.stringify(lv.name)}, ${pyName(lv.name)})`);
       return;
     }
-    // [S.a] = ...: a field of a struct array, a variable already defined, takes one output per
-    // element (MATLAB's comma-separated list on the left, as [S.a] = deal(A1,A2,A3) fills S(1..3).a)
-    // ([S(i).a] = ... too: the elements S(i) selects)
-    // ([S.(name)] = ... as [S.a] = ...)
-    const isDot = (p: Expr) => p.k === "field" || p.k === "dynfield";
-    const csIdx = (lv: LValue) => lv.path.length === 2 && lv.path[0]!.k === "index" && !(lv.path[0] as Extract<Expr, { k: "index" }>).brace && isDot(lv.path[1]!);
-    // ([C{i}] = ... and [C{:}] = ...: the cells of a cell array the braces select, one output each)
-    const csBrace = (lv: LValue) => lv.path.length === 1 && lv.path[0]!.k === "index" && (lv.path[0] as Extract<Expr, { k: "index" }>).brace;
-    const csField = (lv: LValue | null): lv is LValue =>
-      !!lv && this.isVar(lv.name, scope) && ((lv.path.length === 1 && isDot(lv.path[0]!)) || csIdx(lv) || csBrace(lv));
-    const subs: string[] = [];
+    // [S.a] = ..., [S(i).a] = ..., [S.(name)] = ... and [C{i}] = ...: one output for each element of S or C they select
+    // (MATLAB's comma-separated list on the left, as [S.a] = deal(A1,A2,A3) fills S(1..3).a), at any depth: [s.c{1:2}] = ...
+    const list = (lv: LValue | null): lv is LValue => {
+      const p = lv?.path.at(-1);
+      return !!p && (p.k !== "index" || p.brace);
+    };
+    const paths: string[] = [];
     const poss: string[] = [];
-    const names: string[] = [];
     const counts: string[] = s.lhs.map((lv, k) => {
-      subs[k] = "None";
-      poss[k] = "None";
-      if (!csField(lv)) return "1";
-      const c = this.fresh();
-      if (csIdx(lv) || csBrace(lv)) {
-        const p0 = lv.path[0] as Extract<Expr, { k: "index" }>;
-        p0.frame.code = this.varRead(lv.name, scope);
-        subs[k] = this.fresh();
-        this.emit(`${subs[k]} = ${this.argList(p0.args, scope)}`);
-      }
-      const dot = lv.path[lv.path.length - 1]!;
-      if (dot.k === "dynfield") {
-        names[k] = this.fresh();
-        this.emit(`${names[k]} = _m.fieldname(${this.expr(dot.name, scope)})`);
-      } else if (dot.k === "field") names[k] = JSON.stringify(dot.name);
-      // (the positions once, their count admitted before they are built, reused by the assignment)
+      if (!list(lv)) return "1";
+      // (the subscripts evaluated once, before the right side; the elements chosen before it too)
+      const base = scope.globals.has(lv.name) ? this.varRead(lv.name, scope) : this.oldBase(lv.name, scope);
+      paths[k] = this.pathList(lv, base, scope);
       poss[k] = this.fresh();
-      this.emit(`${poss[k]} = _m.${csBrace(lv) ? "cs_brace_positions" : "cs_positions"}(${this.varRead(lv.name, scope)}, ${subs[k]})`);
+      this.emit(`${poss[k]} = _m.cs_select(${base}, ${paths[k]}, ${JSON.stringify(lv.name)})`);
+      const c = this.fresh();
       this.emit(`${c} = _m.cs_count(${poss[k]})`);
       return c;
     });
@@ -2030,10 +2014,12 @@ class Emitter {
     this.emit(`${t} = _m.nout(${code}, ${n})`);
     let off = "0";
     s.lhs.forEach((lv, k) => {
-      if (lv && csField(lv) && csBrace(lv)) {
-        this.emit(`${pyName(lv.name)} = _m.set_brace_cs(${this.ownedRead(lv.name, scope)}, ${t}[${off}:${off} + ${counts[k]}], ${subs[k]}, ${poss[k]})`);
-      } else if (lv && csField(lv)) {
-        this.emit(`${pyName(lv.name)} = _m.set_field_cs(${this.ownedRead(lv.name, scope)}, ${names[k]}, ${t}[${off}:${off} + ${counts[k]}], ${subs[k]}, ${poss[k]})`);
+      if (list(lv)) {
+        const base = scope.globals.has(lv.name) ? this.ownedRead(lv.name, scope) : this.oldBase(lv.name, scope);
+        const ctx = this.classCtx ? `, ${JSON.stringify(this.classCtx)}` : "";
+        this.emit(`${pyName(lv.name)} = _m.cs_set(${base}, ${paths[k]}, ${t}[${off}:${off} + ${counts[k]}], ${poss[k]}${ctx})`);
+        scope.vars.add(lv.name);
+        this.afterAssign(lv.name, scope);
       } else if (lv) this.store(lv, `${t}[${off}]`, scope);
       off = counts[k] === "1" ? (off === "0" ? "1" : `${off} + 1`) : `${off} + ${counts[k]}`;
     });
@@ -2057,6 +2043,27 @@ class Emitter {
     return path.length ? `_m.peek(${base}, [${path.join(", ")}])` : base;
   }
 
+  /** a variable's value for an assignment into it, None when it has none (not a global's) */
+  oldBase(name: string, scope: Scope): string {
+    const py = pyName(name);
+    return scope.fn || scope.persistents.has(name) ? py : `(${py} if ${this.inWs(py, name, scope)} else None)`;
+  }
+
+  /** an assignment's path as a list made here, part by part: an end in an index refers to the part so far */
+  pathList(lv: LValue, base: string, scope: Scope): string {
+    const tp = this.fresh("_p");
+    this.emit(`${tp} = []`);
+    for (const p of lv.path) {
+      if (p.k === "field") this.emit(`${tp}.append(("f", ${JSON.stringify(p.name)}))`);
+      else if (p.k === "dynfield") this.emit(`${tp}.append(("f", _m.fieldname(${this.expr(p.name, scope)})))`);
+      else if (p.k === "index") {
+        p.frame.code = `_m.peek(${base}, ${tp})`;
+        this.emit(`${tp}.append((${p.brace ? '"b"' : '"p"'}, ${this.argList(p.args, scope)}))`);
+      }
+    }
+    return tp;
+  }
+
   store(lv: LValue, value: string, scope: Scope) {
     const name = pyName(lv.name);
     if (!lv.path.length) {
@@ -2065,8 +2072,7 @@ class Emitter {
       this.afterAssign(lv.name, scope);
       return;
     }
-    const base = scope.globals.has(lv.name) ? this.ownedRead(lv.name, scope)
-      : scope.fn || scope.persistents.has(lv.name) ? name : `(${name} if ${this.inWs(name, lv.name, scope)} else None)`;
+    const base = scope.globals.has(lv.name) ? this.ownedRead(lv.name, scope) : this.oldBase(lv.name, scope);
     // x(i) = v and x(i, j) = v: the common cases, without the path
     const p0 = lv.path[0];
     if (lv.path.length === 1 && p0.k === "index" && !p0.brace && (p0.args.length === 1 || p0.args.length === 2) &&
@@ -2094,16 +2100,7 @@ class Emitter {
       // (an end in the path: the parts are made once, in order, into a list the ends read,
       // so a computed subscript, s(tick()).a(min(end, 5)) = v, is evaluated once; a global
       // keeps its order, the path and the value first, then the registry's value as base)
-      const tp = this.fresh("_p");
-      this.emit(`${tp} = []`);
-      for (const p of lv.path) {
-        if (p.k === "field") this.emit(`${tp}.append(("f", ${JSON.stringify(p.name)}))`);
-        else if (p.k === "dynfield") this.emit(`${tp}.append(("f", _m.fieldname(${this.expr(p.name, scope)})))`);
-        else if (p.k === "index") {
-          p.frame.code = `_m.peek(${base}, ${tp})`;
-          this.emit(`${tp}.append((${p.brace ? '"b"' : '"p"'}, ${this.argList(p.args, scope)}))`);
-        }
-      }
+      const tp = this.pathList(lv, base, scope);
       if (scope.globals.has(lv.name)) {
         const tv = this.fresh();
         this.emit(`${tv} = ${value}`);

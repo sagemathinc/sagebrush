@@ -3186,6 +3186,9 @@ def hoist_imports(names):
 
 def nout(r, n):
     """the n values of a multiple assignment"""
+    if n == 0:
+        # ([varargout{1:nargout}] = f(x) where nargout is 0: nothing is stored)
+        return []
     if type(r) is list:
         if len(r) < n or any(x is NOVAL for x in r[:n]):
             raise _err("Insufficient number of outputs from right hand side of equal sign to satisfy assignment.", "MATLAB:needMoreRhsOutputs")
@@ -3734,7 +3737,8 @@ def brace_cs(obj, args):
         return [obj.a[int(k)] for k in pos.reshape(-1)]
     if t is StrArr or t is Str:
         r = index(obj, args)
-        return [Char(r.s)] if type(r) is Str else [Char(s) for s in r.a]
+        # (no character is missing)
+        return [Missing((1, 1)) if s is None else Char(s) for s in ([r.s] if type(r) is Str else r.a)]
     if isinstance(obj, Undef):
         raise _undefined(obj.name)
     raise _err("Brace indexing is not supported for variables of this type.", "MATLAB:cellRefFromNonCell")
@@ -3900,82 +3904,116 @@ def peek(base, path):
 _CS_MAX = 100000
 
 
-def _cs_cardinality(dims, args):
-    """how many elements v(args) selects, from the subscripts alone (no positions are built):
-    their product, as _positions forms it"""
-    n = len(args)
-    if n == 0:
-        return _prod(dims)
-    if n == 1:
-        return int(_ivec(args[0], _prod(dims), -1, False)[0].size)
-    d = list(dims)
-    if len(d) < n:
-        d = d + [1] * (n - len(d))
-    elif len(d) > n:
-        d = d[:n - 1] + [_prod(d[n - 1:])]
-    k = 1
-    for j in range(n):
-        k *= int(_ivec(args[j], d[j], j, False)[0].size)
-    return k
-
-
 def _cs_admit(k, what):
     if k > _CS_MAX:
         raise _err("%s with %d comma-separated outputs is beyond Sagebrush's limit of %d." % (what, k, _CS_MAX))
 
 
-def cs_positions(v, subs=None):
-    """the linear indices (1-based) of the elements [v.f] = ... or [v(subs).f] = ... sets: all of a
-    struct array's, or those subs selects, their count admitted first; None for a value that is not
-    a struct array (one output). The assignment reuses them."""
-    if type(v) is not Struct:
+def _cs_split(path):
+    """a path whose last part takes a comma-separated list on the left of an assignment: the path of the container, the
+    subscripts selecting its elements (None: s.f, all of them) and the field (None: c{subs})"""
+    kind, arg = path[-1]
+    if kind == "b":
+        return path[:-1], arg, None
+    if len(path) > 1 and path[-2][0] == "p":
+        return path[:-2], path[-2][1], arg
+    return path[:-1], None, arg
+
+
+def _cs_container(base, prefix):
+    """the container such a path assigns into, None when there is none yet"""
+    cur = None if isinstance(base, Undef) else base
+    for kind, arg in prefix:
+        if cur is None:
+            return None
+        if kind == "f" and (type(cur) is Obj or isinstance(cur, HandleObj)):
+            try:
+                cur = field(cur, arg)
+            except MatlabError:
+                return None
+        else:
+            cur = peek(cur, [(kind, arg)])
+    return None if cur is not None and _isempty_double(cur) else cur
+
+
+def cs_select(base, path, name):
+    """the elements [base(path)] = ... sets, one output each: c{subs}, s.f of a struct array, or s(subs).f, some of
+    them possibly past the end. A list of subscripts, one tuple an element, their count admitted first; None for one
+    output that an ordinary assignment stores"""
+    prefix, subs, f = _cs_split(path)
+    cur = _cs_container(base, prefix)
+    if cur is not None and type(cur) is not (Struct if f is not None else Cell):
         return None
-    n = _numel(v)
     if subs is None:
-        return list(range(1, n + 1))
-    _cs_admit(_cs_cardinality(_dims(v), list(subs)), "[S(...).f] = ...")
-    lin = _box(np.arange(1, n + 1, dtype=np.float64).reshape(_stored(_dims(v))))
-    return [int(x) for x in _farr(index(lin, list(subs))).reshape(-1)]
+        n = 1 if cur is None else _numel(cur)
+        return None if n <= 1 else [(float(k),) for k in range(1, n + 1)]
+    subs = list(subs)
+    if len(subs) == 1 and type(subs[0]) is float:
+        return None
+    if (base is None or isinstance(base, Undef)) and any(a is COLON for a in subs):
+        raise _err("A colon selects no elements of '%s', which has no value yet: use explicit indices, or define it first." % name,
+                   "MATLAB:UndefinedFunction")
+    dims = (0, 0) if cur is None else _dims(cur)
+    if not subs:
+        subs = [COLON]
+    n = len(subs)
+    d = [_prod(dims)] if n == 1 else list(dims) + [1] * (n - len(dims))
+    if len(d) > n:
+        d = d[:n - 1] + [_prod(d[n - 1:])]
+    vecs = [_ivec(a, d[k], -1 if n == 1 else k, True)[0] for k, a in enumerate(subs)]
+    k = _prod([int(v.size) for v in vecs])
+    _cs_admit(k, "[C{...}] = ..." if f is None else "[S(...).f] = ...")
+    if k == 1:
+        return None
+    vecs = [(v + 1).astype(np.float64).tolist() for v in vecs]
+    out = [()]
+    for v in vecs:
+        # (the first subscript changes fastest)
+        out = [t + (x,) for x in v for t in out]
+    return out
 
 
 def cs_count(pos):
-    """how many values [v.f] = ... or [v(subs).f] = ... takes, from cs_positions"""
-    return max(len(pos), 1) if pos is not None else 1
+    """how many outputs cs_select's elements take"""
+    return 1 if pos is None else len(pos)
 
 
-def cs_brace_positions(c, subs):
-    """the linear indices (1-based) of the cells [c{subs}] = ... sets, their count admitted first
-    (as cs_positions); None for a value that is not a cell array (one output)"""
-    if type(c) is not Cell:
-        return None
-    try:
-        k = _cs_cardinality(_dims(c), list(subs))
-    except MatlabError:
-        raise _err("[C{...}] = ... beyond the end of C (growing it) is not supported in Sagebrush.")
-    _cs_admit(k, "[C{...}] = ...")
-    lin = _box(np.arange(1, _numel(c) + 1, dtype=np.float64).reshape(_stored(_dims(c))))
-    return [int(x) for x in _farr(index(lin, list(subs))).reshape(-1)]
+def cs_set(base, path, vals, pos, ctx=None):
+    """[base(path)] = vals: each element cs_select gave set to the next value (ctx: the class whose method this is)"""
+    def put(b, p, v):
+        return assign(b, p, v) if ctx is None else cassign(b, p, v, ctx)
+    if pos is None:
+        return put(base, path, cp(vals[0]))
+    prefix, _, f = _cs_split(path)
+    if not pos:
+        if (base is None or isinstance(base, Undef)) and not prefix:
+            return Cell([], (0, 0)) if f is None else Struct([], (0, 0), [f])
+        return base
 
-
-def set_brace_cs(c, vals, subs, pos=None):
-    """[c{subs}] = vals: each selected cell set to the next value (pos: cs_brace_positions)"""
-    vals = list(vals)
-    if type(c) is not Cell or pos is None:
-        return assign(c, [("b", list(subs))], cp(vals[0]))
-    for k, v in zip(pos, vals):
-        c = assign(c, [("b", [float(k)])], cp(v))
-    return c
-
-
-def set_field_cs(s, f, vals, subs=None, pos=None):
-    """[s.f] = vals or [s(subs).f] = vals: each selected element's field f set to the next value
-    (pos: cs_positions of s and subs)"""
-    vals = list(vals)
-    if type(s) is not Struct or pos is None or (subs is None and _numel(s) <= 1):
-        return assign(s, [("p", list(subs)), ("f", f)] if subs is not None else [("f", f)], cp(vals[0]))
-    for k, v in zip(pos, vals):
-        s = assign(s, [("p", [float(k)]), ("f", f)], cp(v))
-    return s
+    def at(t):
+        return prefix + ([("b", list(t))] if f is None else [("p", list(t)), ("f", f)])
+    cur = _cs_container(base, prefix)
+    dims = (0, 0) if cur is None else _dims(cur)
+    last = tuple(max(t[k] for t in pos) for k in range(len(pos[0])))
+    have = [_prod(dims)] if len(last) == 1 else list(dims) + [1] * (len(last) - len(dims))
+    if any(a > b for a, b in zip(last, have)):
+        # (grown once, to the last element, not one element at a time)
+        base = put(base, at(last), _empty_double())
+        cur = _cs_container(base, prefix)
+    if not prefix and type(cur) is (Cell if f is None else Struct) and (f is None or f in cur.fields):
+        # (each element where it stands)
+        dims = _dims(cur)
+        strides = [_prod(dims[:k]) for k in range(len(pos[0]))]
+        for t, v in zip(pos, vals):
+            e = sum((int(x) - 1) * w for x, w in zip(t, strides))
+            if f is None:
+                cur.a[e] = cp(v)
+            else:
+                cur.a[e][f] = cp(v)
+        return base
+    for t, v in zip(pos, vals):
+        base = put(base, at(t), cp(v))
+    return base
 
 
 def assign(base, path, v):
@@ -4155,9 +4193,8 @@ def _grow_dims(dims, args, vdims):
         need = int(np.max(idx)) + 1 if idx.size else 0
         if need <= total:
             return dims
-        if total == 0:
-            if len(dims) == 2 and dims[1] == 0 and dims[0] > 1:
-                return (need, 1)
+        if total == 0 and len(dims) == 2:
+            # (a row, from 5-by-0 as from 0-by-5: cell's page, R2019a)
             return (1, need)
         if len(dims) == 2 and dims[0] == 1:
             return (1, need)
@@ -4182,15 +4219,25 @@ def _grow_dims(dims, args, vdims):
                 grown[k] = int(np.max(idx)) + 1
         return tuple(list(grown[:n - 1]) + list(dims[n - 1:])) if grown[:n - 1] != d[:n - 1] else dims
     # vdims: the right side's non-singleton dimensions, for colons over empty dimensions
+    # (only those of an array all of whose dimensions are 0: A = zeros(0,3); A(:,1) = [7;8;9] is 0-by-1 on the left)
     vnon = [x for x in vdims if x != 1]
+    fresh = not any(dims)
     none = _prod(dims) == 0 and any(a is not COLON and _ivec(a, d[k], k, True)[0].size == 0 for k, a in enumerate(args))
+    if fresh and not none:
+        # (a new array: when the right side has as many dimensions as there are subscripts that aren't scalars, each
+        # colon takes the one at its place, A(:,:,1) = [1 2 3] is 1-by-3)
+        wide = [k for k, a in enumerate(args) if a is COLON or _ivec(a, d[k], k, True)[0].size != 1]
+        if len(wide) == len(vdims):
+            for k, x in zip(wide, vdims):
+                if args[k] is COLON:
+                    d[k] = x
     for k in range(n):
         a = args[k]
         if a is COLON:
             if none:
                 # (another subscript selects nothing: nothing is assigned, and the colon adds nothing)
                 continue
-            if d[k] == 0 and _prod(dims) == 0:
+            if d[k] == 0 and fresh:
                 d[k] = vnon.pop(0) if vnon else 1
             elif vnon and d[k] == vnon[0]:
                 vnon.pop(0)
@@ -4238,6 +4285,12 @@ def _resize(cur, dims, filled=None):
         items = [cur.fill] * total
     else:
         items = [_empty_double() for _ in range(total)]
+    if t is StrArr:
+        # (an array of one string too, as the caller assigns into it)
+        out = StrArr(items, tuple(nw))
+        for k, p in enumerate(_combine([np.arange(x, dtype=np.int64) for x in o], nw).reshape(-1) if cur.a else ()):
+            items[int(p)] = cur.a[k]
+        return out
     if len(cur.a):
         vecs = [np.arange(x, dtype=np.int64) for x in o]
         pos = _combine(vecs, nw).reshape(-1)
@@ -4265,9 +4318,7 @@ def _assign_paren_any(cur, args, v, brace=False):
     if type(v) is _NullAssign:
         if type(cur) is Sparse:
             return _sp.delete(cur, args)
-        if cur is not None and not _isempty_double(cur):
-            return _delete(cur, args)
-        v = v.v
+        return _delete(_empty_double() if cur is None else cur, args)
     if type(cur) is Sparse and not brace:
         return _sp.assign(cur, args, _missing_as(v, 0.0) if type(v) is Missing else v)
     tv = type(v)
@@ -4310,6 +4361,10 @@ def _assign_paren_any(cur, args, v, brace=False):
     if tc is Str:
         cur = StrArr([cur.s], (1, 1))
         tc = StrArr
+    if tc is StrArr and tv is not Str and tv is not StrArr:
+        # (converted as string converts it: NaN is missing, a char row one string)
+        v = string_(v)
+        tv = type(v)
     if tv is Cell and (tc is np.ndarray or tc is Char):
         raise _err("Conversion to %s from cell is not possible." % class_(cur), "MATLAB:invalidConversion")
     if tc is Struct and tv is Struct and not cur.a and not cur.fields:
@@ -4326,6 +4381,12 @@ def _assign_paren_any(cur, args, v, brace=False):
         cur.a.append(v.a[0])
         cur.shape = (len(cur.a), 1) if dims[1] == 1 and dims[0] != 1 else (1, len(cur.a))
         return cur
+    if tc is StrArr and tv is Str and len(args) == 1 and type(args[0]) is float and args[0] == len(cur.a) + 1.0 \
+            and len(dims) == 2 and (dims[0] == 1 or dims == (0, 0) or dims[1] == 1):
+        # (x(end+1) = "a": appended, as a cell array's)
+        cur.a.append(v.s)
+        cur.shape = (len(cur.a), 1) if dims[1] == 1 and dims[0] > 1 else (1, len(cur.a))
+        return cur if len(cur.a) > 1 else v
     nd = _grow_dims(dims, args, vd)
     # (the growth's refusals first, MATLAB:pmaxsize past 2^48 bytes, before any index is made: A(:,1) = 1 on a
     # 2^45-by-0 A is refused, its 2^45 positions never built)
@@ -4511,6 +4572,8 @@ def _del_ivec(a, n, pos):
 
 def _delete(cur, args):
     """cur(args) = []"""
+    if type(cur) is Str:
+        cur = StrArr([cur.s], (1, 1))
     dims = _dims(cur)
     n = len(args)
     total = _prod(dims)
@@ -4673,6 +4736,13 @@ def _missing_joined(vals):
     return [_missing_as(v, to) if type(v) is Missing else v for v in vals]
 
 
+def _other_dims(dims, dim):
+    """the dimensions but for dim, which must agree in a concatenation along it"""
+    d = list(dims) + [1] * (dim - len(dims))
+    d[dim - 1] = 1
+    return tuple(_canon_dims(d))
+
+
 def _cat(vals, dim, narrow=True, keep=None):
     """concatenation along MATLAB dimension dim (1 or more); a complex result with no nonzero
     imaginary part is made real unless narrow is false. A container's elements are copied into the
@@ -4705,6 +4775,14 @@ def _cat(vals, dim, narrow=True, keep=None):
         # omitted when another empty shape is present; all [] inputs must stay
         # to retain, for example, cat(3, [], [])'s 0-by-0-by-2 result.
         parts = [v for v in vals if _dims(v) != (0, 0)] or list(vals)
+        if cls == "cell":
+            # (an empty array beside empty cell arrays adds no cell)
+            parts = [v for v in parts if type(v) is Cell] or [v for v in vals if type(v) is Cell]
+        elif cls == "struct":
+            parts = [v for v in parts if type(v) is Struct] or [v for v in vals if type(v) is Struct]
+        if cls != "objects" and cls != "handle" and len({_other_dims(_dims(v), dim) for v in parts}) > 1:
+            # (of sizes that do not fit: 0-by-0, horzcat's page)
+            parts = [_empty_like(v) for v in parts]
     if narrow and (cls == "cell" or cls == "struct" or cls == "objects"):
         for k, v in enumerate(parts):
             if v is keep:
@@ -6297,7 +6375,10 @@ def isreal_(x):
         return False
     if type(x) is np.ndarray:
         return x.dtype.kind != "c"
-    return True
+    # (false for what is not a number, a logical, text in a char array or a duration: isreal's page)
+    if isinstance(x, ValueObj):
+        return x.mclass in ("duration", "calendarDuration")
+    return type(x) in (float, bool, int, Char) or type(x) is Sparse
 
 
 def _convert(x, cls):
@@ -6430,6 +6511,10 @@ def string_(x, *rest):
         return cp(x)
     if t is Char:
         d = _dims(x)
+        if len(d) > 2:
+            # (each row of each page)
+            pages = _arr(x).reshape((-1,) + _stored(d[:2]))
+            return _strarr([s for p in pages for s in Char(p).rows()], (d[0], 1) + tuple(d[2:]))
         if d[0] <= 1:
             return Str(x.text())
         return StrArr(x.rows(), (d[0], 1))
@@ -8684,6 +8769,8 @@ def squeeze_(x):
 
 @_bs("permute")
 def permute_(x, order):
+    if _is_container(x):
+        return _moved(x, lambda k: permute_(k, order))
     o = [int(v) - 1 for v in _arr(order).reshape(-1)]
     nd = len(o)
     d = list(_dims(x)) + [1] * (nd - len(_dims(x)))
@@ -8814,7 +8901,11 @@ def repelem_(x, *args):
 
 @_bs("cat")
 def cat_(dim, *args):
-    return _cat(list(args), _int_arg(dim)) if args else np.zeros((0, 0))
+    k = _int_arg(dim)
+    if all(_numel(v) == 0 for v in args) and k >= 1 and len({_other_dims(_dims(v), k) for v in args if _dims(v) != (0, 0)}) > 1:
+        # (horzcat and vertcat, and so [...], join such empty arrays to a 0-by-0 one; cat's page wants sizes that fit)
+        raise _err("Dimensions of arrays being concatenated are not consistent.", "MATLAB:catenate:dimensionMismatch")
+    return _cat(list(args), k) if args else np.zeros((0, 0))
 
 
 @_bs("horzcat")
@@ -8827,8 +8918,20 @@ def vertcat_(*args):
     return _cat(list(args), 1) if args else np.zeros((0, 0))
 
 
+def _moved(x, f):
+    """a container's elements where f, applied to the array of their numbers, moves them"""
+    if type(x) is Str or type(x) is Obj:
+        x = StrArr([x.s], (1, 1)) if type(x) is Str else ObjArr(x.cls, [x], (1, 1))
+    r = f(_box(np.arange(len(x.a), dtype=np.float64).reshape(_stored(x.shape))))
+    return x._like([cp(x.a[int(k)]) for k in _arr(r).reshape(-1)], _dims(r))
+
+
+def _is_container(x):
+    return type(x) in (Cell, Struct, StrArr, Str, Obj, ObjArr)
+
+
 def _flip(x, dim):
-    if type(x) is Obj:
+    if type(x) is Obj or type(x) is Str:
         return x
     t = type(x)
     if t is Cell or t is Struct or t is StrArr or t is ObjArr:
@@ -8884,6 +8987,8 @@ def rot90_(x, k=1.0):
 
 @_bs("circshift")
 def circshift_(x, k, dim=None):
+    if _is_container(x):
+        return _moved(x, lambda e: circshift_(e, k, dim))
     a = _arr(x)
     ks = [int(v) for v in _arr(k).reshape(-1)]
     if dim is not None:
