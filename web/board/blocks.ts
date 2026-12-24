@@ -262,9 +262,10 @@ export class BlockEditor {
     this.views = [...before, this.box, ...after];
     ta.placeholder = this.blocks.length === 1 ? this.o.placeholder ?? "" : "";
     if (src === was) return;
+    // (a selection that isn't all in this block is none)
     const [a, b] = caret.map((k) => Math.max(0, Math.min(k - s, src.length))), way = ta.selectionDirection;
     ta.value = src;
-    ta.setSelectionRange(a, b, way);
+    ta.setSelectionRange(b - a === caret[1] - caret[0] ? a : b, b, way);
     this.paint();
   }
 
