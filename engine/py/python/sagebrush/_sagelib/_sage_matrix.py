@@ -670,12 +670,6 @@ class Vector(_FixedLength):
             raise TypeError("unable to convert %s to a symbolic expression" % (x,))
         return y
 
-    def is_immutable(self):
-        return False
-
-    def is_mutable(self):
-        return not self.is_immutable()
-
     def __getitem__(self, i):
         x = list.__getitem__(self, i)
         if isinstance(i, slice):
@@ -4444,17 +4438,18 @@ class FreeModule_:
 
 
 class _BasisVector(Vector):
+    """A vector of a space's basis: immutable.
+
+    EXAMPLES::
+
+        sage: b = matrix(QQ, [[1, 2, 3], [2, 4, 6]]).right_kernel().basis()[0]; v = b; v += b; v, b, v.is_immutable()
+        ((2, 0, -2/3), (1, 0, -1/3), False)
+    """
+    _immutable = True
+
     def __init__(self, base, row):
         super().__init__(_norm(x) for x in row)
         self._ring = base
-
-    def is_immutable(self):
-        return True
-
-    def _immutable(self, *args, **kwds):
-        raise ValueError("vector is immutable; please change a copy instead (use copy())")
-
-    __setitem__ = __delitem__ = __iadd__ = __imul__ = _immutable
 
     def __reduce__(self):
         # Rebuild all entries at construction: appending later is forbidden.
