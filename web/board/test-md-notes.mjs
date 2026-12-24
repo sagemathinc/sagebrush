@@ -71,6 +71,19 @@ try {
   eq("its source", src, ["## plain $y_1$ x", true]);
   await press("Control+End", "~!"); await outside();
   eq("written in the source, kept", (await node("b")).text, "## plain $y_1$ x!");
+  // the keys pressed with the focus in the menu or the colors aren't the board's: it has an earlier step to undo, and the note selected
+  const doc = () => ev(() => JSON.stringify(sagebrush.board.snapshot().doc)), inMenu = () => ev(() => !!document.activeElement.closest(".me-menu, .me-colors")), kept = await doc();
+  await twice(await word("plain")); await inNew(); await ev(() => document.querySelector(".board-editing .me-more").focus()); await press("Enter"); await sleep(30);
+  const m0 = await inMenu(); await press("Control+z", "Control+y", "Delete", "Backspace", "Control+d", "Control+a", "b", "o"); await sleep(80);
+  eq("keys in the menu: the board as it was, the note still written in", [m0, await doc() === kept, (await state()).on], [true, true, "b"]);
+  for (let i = 0; i < 30 && await ev(() => document.activeElement.dataset.k !== "color"); i++) await press("ArrowDown");
+  await press("Enter"); await sleep(30); const c0 = await ev(() => document.activeElement.className);
+  await press("Delete", "Backspace", "Control+z", "Control+d", "Control+a", "b", "o"); await sleep(80);
+  eq("...in the colors", [c0.includes("me-sw"), await doc() === kept, (await state()).on], [true, true, "b"]);
+  await press("Escape", "Escape"); await left(); eq("...and left as it was", await doc() === kept, true);
+  // Find marks what is shown, not the text being written
+  await twice(await word("plain")); await inNew(); const found = await ev(async () => { const q = document.querySelector("[data-sbb=findq]"); q.value = "plain"; q.dispatchEvent(new Event("input")); await new Promise((r) => setTimeout(r, 100)); const h = CSS.highlights.get("sb-find"), n = h ? [...h].filter((r) => r.startContainer.parentElement.closest(".me")).length : 0; q.value = ""; q.dispatchEvent(new Event("input")); return n; });
+  eq("Find marks nothing in it", found, 0); if ((await state()).on) { await ev(() => document.querySelector(".board-editing .me-c").focus()); await press("Escape"); await left(); }
   // a drag over the text selects, the note stays; Ctrl+Enter leaves; Alt+Enter goes on in another
   await twice(await word("last")); await inNew(); const w = await word("and more", ".board-editing"), x0 = (await node("a")).x;
   await pg.mouse.move(w.x + 1, w.y + w.h / 2); await pg.mouse.down(); await pg.mouse.move(w.x + w.w - 1, w.y + w.h / 2, { steps: 5 }); await pg.mouse.up();

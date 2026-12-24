@@ -25,7 +25,8 @@ export function press(e: Editor, k: string, at?: HTMLElement) {
 
 let open: { close(): void; at: HTMLElement } | null = null;
 /** `p`, open at the button `at` until something in it is chosen, a press elsewhere, Escape, any key that isn't for it, or
- *  the editor's end. While it's open its keys (the arrows, Enter, Escape) go nowhere else. */
+ *  the editor's end. While it's open its keys (the arrows, Enter, Escape) go nowhere else, nor does any key
+ *  pressed with the focus in it. */
 function popup(e: Editor, at: HTMLElement, p: HTMLElement, byKey: boolean) {
   open?.close();
   const gone = new AbortController(), signal = gone.signal, all = () => [...p.querySelectorAll("button")];
@@ -49,6 +50,7 @@ function popup(e: Editor, at: HTMLElement, p: HTMLElement, byKey: boolean) {
     else if (i >= 0 && (x.key === "Enter" || x.key === " ")) { take(); bs[i].click(); }
     else if (x.key === "Tab") { take(); close(); e.focus(); }
     else if (!p.contains(document.activeElement)) close(); // (typing goes on)
+    else x.stopImmediatePropagation(); // (nor the page's: on a board Delete would delete the note being written, Ctrl+Z undo an earlier step)
   }, { capture: true, signal });
   return close;
 }
