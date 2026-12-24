@@ -151,6 +151,8 @@ export function lower(def: Def, types: Ty[], bound: Set<string>, scope: Scope) {
         // (+x of a float is x itself)
         if (e.op === "+") return deferQ([x], ([t]) => t.k === "scalar" && !(t.rep === "bool" && t.box === "np") ?
           { op: "cast", ty: t.rep === "bool" ? PY_INT : t } : refuse("+ of this value"));
+        // ("sage~", Sage's ~x, is 1/x for a number and flips the bits of an array: left to the interpreter)
+        if (e.op !== "not" && e.op !== "~" && e.op !== "-") return refuse("the operator " + e.op);
         return b.emit(e.op === "not" ? "not" : e.op === "~" ? "inv" : "neg", [x]);
       }
       case "IfExp": return choose(expr(e.test), () => expr(e.body), () => expr(e.orelse));
