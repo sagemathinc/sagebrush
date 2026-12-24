@@ -257,8 +257,9 @@ export function openMemory(o: MemoryOptions) {
     writeFileAtomic(join(notesDir, `${n.id}.md`), enc(out));
     notes.set(n.id, keep ? { ...out, untrusted: true } : out);
   }
-  /** (An approval in a file the host didn't write isn't the person's: it goes, and only their approving gives one.) */
-  const vouched = (n: Note): Note => { if (!n.untrusted) return n; const { untrusted: _u, approved: _a, ...own } = n; return own; };
+  /** (An approval in a file the host didn't write isn't the person's: it goes, and only their approving gives one. Nor
+   *  is what it says it replaces, but when they confirm it: that's what they're asked.) */
+  const vouched = (n: Note, confirmed = false): Note => { if (!n.untrusted) return n; const { untrusted: _u, approved: _a, replaces, ...own } = n; return confirmed && replaces ? { ...own, replaces } : own; };
   /** Tell the listeners of a note, as it was saved. */
   const tell = (n: Note) => { const saved = notes.get(n.id) ?? n; for (const f of listeners) { try { f(saved); } catch (e) { log(`[memory] a listener failed: ${(e as Error).message}`); } } };
   const newId = () => {
@@ -433,6 +434,7 @@ export function openMemory(o: MemoryOptions) {
     const r = apply({ action: "edit", summary: `edited ${n.kind} ${n.id} (${fields.join(", ")}): ${next.description.slice(0, 80)}`, changes: [{ id, before: n, after: vouched(next) }] });
     if (!r.ok) return r;
     const warns: string[] = [];
+    if (n.untrusted && n.replaces) warns.push(`its file said it replaces ${n.replaces}, which you hadn't confirmed: it no longer does`);
     if (n.untrusted && n.approved) warns.push("the approval in its file wasn't given here: agents don't get it until you approve it");
     else if (n.kind === "brief" && n.approved && (fields.includes("description") || fields.includes("body"))) warns.push("its text changed, so its approval no longer matches: agents don't get it until you approve it again");
     return { ok: true, note: notes.get(id)!, entry: r.entry, ...(warns.length ? { warn: warns.join("; ") } : {}) };
@@ -481,7 +483,7 @@ export function openMemory(o: MemoryOptions) {
     if (what.approve !== undefined && n.kind !== "brief") return { ok: false, why: "only a brief is approved" };
     // (their confirm or approval makes it the host's; pinned, put away or brought back, it's still what it was)
     const own = !!n.untrusted && (what.confirm === true || what.approve === true);
-    const next: Note = { ...(own ? vouched(n) : n), updated: now(), version: n.version + 1 };
+    const next: Note = { ...(own ? vouched(n, what.confirm === true) : n), updated: now(), version: n.version + 1 };
     let changed = own;
     if (what.pinned !== undefined && !!n.pinned !== what.pinned) { if (what.pinned) next.pinned = true; else delete next.pinned; changed = true; }
     if (what.archived !== undefined && !!n.archived !== what.archived) { if (what.archived) next.archived = true; else delete next.archived; changed = true; }
