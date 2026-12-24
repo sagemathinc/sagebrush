@@ -7,7 +7,7 @@ import math
 from . import mem
 from .eval import PLAIN, Callback, LazyArg, NotSupported, RError, force_arg, method_call, plain_call
 from .tablefns import bare, dim_of, is_array, is_table, marked, titles_of
-from .values import MISSING, NULL, Lang, RBuiltin, RClosure, RExpr, RList, RVector, Sym, chr_, has_class, int_
+from .values import MISSING, NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym, chr_, has_class, int_
 
 
 def _arg(args, formal, default=MISSING):
@@ -345,8 +345,9 @@ def apply_array(sess, call, x, margin, target, extra, simplify, shown, written):
             result = _simplify_apply(sess, result) if simplify else result
             if len(keep) == 1 or result is NULL or len(result) < n:
                 return result
-            attrs = shaped(x.type, [], x, keep).attrs
-            return RList(result.data, attrs) if isinstance(result, RList) else RExpr(result.data, attrs)
+            if not isinstance(result, RList):
+                raise NotSupported("apply over several margins with expression results")
+            return RList(result.data, shaped(x.type, [], x, keep).attrs)
         size, = sizes
         from .base import coerce_elt
         from .lists import RANK

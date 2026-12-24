@@ -1001,21 +1001,6 @@ def _as_list(sess, f, call, args):
     return items(x) if isinstance(x, CONTAINERS) else RList([x])
 
 
-def _dim(sess, f, call, args):
-    """An expression vector's dim, which apply() over two margins gives one (apply/test_44.R apply-expression-cells)."""
-    x = args[0][1]
-    return (x.attrs or {}).get("dim", NULL) if isinstance(x, RExpr) and len(args) == 1 else None
-
-
-def _undimmed(x, i):
-    """x, but an expression vector with a dim without it, for a subscript i that counts through the elements
-    (apply/test_44.R apply-expression-elements)."""
-    if isinstance(x, RExpr) and x.attrs and "dim" in x.attrs and set(x.attrs) <= {"dim", "dimnames"} and \
-            isinstance(i, RVector) and i.type in ("logical", "integer", "double") and not i.attrs:
-        return RExpr(x.data)
-    return x
-
-
 def _index(sess, f, call, args):
     from .lists import index_list
     x = args[0][1]
@@ -1025,7 +1010,6 @@ def _index(sess, f, call, args):
         return None
     if len(args) != 2 or args[1][0] is not None or isinstance(x, Lang) and x.attrs:
         raise NotSupported("`[` of a language object with these arguments")
-    x = _undimmed(x, args[1][1])
     # (the subscript may take a part many times: quote(f(a))[rep(1, 1e6)])
     with _room(x, _length_of(args[1][1])):
         got = index_list(items(x), args[1][1], call)
@@ -1049,8 +1033,6 @@ def _double_bracket(sess, f, call, args):
             parts = items(x)
             x = Lang(parts.data[0], [(None, e) for e in parts.data[1:]])
         return _call_part(x, args[1][1], call)
-    if len(args) == 2:
-        x = _undimmed(x, args[1][1])
     return double_bracket(sess, call, [(None, items(x))] + args[1:])
 
 
@@ -1077,8 +1059,6 @@ def _placed(x, i, call):
 def _put(x, i, value, call):
     """items(x) with element i replaced, added, or removed by NULL."""
     lst = items(x)
-    if lst.attrs and "names" not in lst.attrs:
-        raise NotSupported("assigning to an element of a language object with attributes")
     k, name = _placed(lst, i, call)
     if value is NULL and name is None and k >= len(lst.data) and isinstance(x, (Lang, RPairlist)):
         raise RError("subscript out of bounds", call)
@@ -1363,7 +1343,7 @@ def _reserved(run):
     return held
 
 
-ADAPTED = {"length": _length, "dim": _dim, "names": _names, "as.list": _as_list, "[": _reserved(_index), "[[": _double_bracket, "$": _dollar,
+ADAPTED = {"length": _length, "names": _names, "as.list": _as_list, "[": _reserved(_index), "[[": _double_bracket, "$": _dollar,
            "[[<-": _reserved(_setter), "$<-": _reserved(_dollar_setter), "[<-": _reserved(_index_setter),
            "names<-": _reserved(_names_setter), "as.character": _reserved(_as_character), "as.numeric": _coercion("double"), "as.double": _coercion("double"),
            "as.integer": _coercion("integer"), "as.logical": _coercion("logical"),

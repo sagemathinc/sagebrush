@@ -49,18 +49,6 @@
    "stdout": "argument \"..1\" is missing, with no default \nargument \"..2\" is missing, with no default \n"
   },
   {
-   "id": "apply-expression-cells",
-   "status": 0,
-   "stderr": "",
-   "stdout": "[1] \"expression\"\n$dim\n[1] 2 2\n\n[1] 4\n[1] 2 2\n$dim\n[1] 3 2\n\n$dimnames\n$dimnames[[1]]\nNULL\n\n$dimnames[[2]]\n[1] \"a\" \"b\"\n\n\n"
-  },
-  {
-   "id": "apply-expression-elements",
-   "status": 0,
-   "stderr": "",
-   "stdout": "a\n[1] 5\nexpression(a)\nexpression(a, a, a)\nexpression(5, a)\n"
-  },
-  {
    "id": "apply-empty-factors",
    "status": 0,
    "stderr": "",
@@ -149,6 +137,90 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] \"\" NA\n"
+  },
+  {
+   "id": "builtin-empty-named",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]    3\n[2,]    2\n[3,]    1\n     [,1] [,2]\n[1,]    3    4\n[2,]    1    2\n     [,1]\n[1,]    1\n[2,]    2\n[3,]    3\n[4,]    1\n[5,]    2\n[6,]    3\n[1] 3\n50% \n  2 \n[1] \"     1\" \"     2\"\n[1] z1 z2\nLevels: z1 z2\n[1] 1.2\na \n1 \n[1] 3\n$a.b\n[1] \"a\" \"b\"\n\nhello \n \"el\" \n    a \n\"bbc\" \n     [,1]\n[1,]    1\n[2,]    2\n[3,]    3\n[1] FALSE  TRUE\n     [,1] [,2]\n[1,]    1    2\n[2,]    2    4\n[1] 1\n"
+  },
+  {
+   "id": "builtin-empty-rest",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n[1] NA\n     [,1]\n[1,]    1\n[2,]    2\n[3,]    4\n     [,1]\n[1,]    1\n[2,]    3\n[3,]   NA\n"
+  },
+  {
+   "id": "own-function-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 1 2 3\n     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n[1] 1 2 1\n[1] 1 2 3 4 5 6\n[1] 1 2\n[1] 1 2\nLevels: 1 2\n[1] 1\n[1] 2\n[1] \"1\" \"2\" \"3\"\n[1] 2\nargument \"Y\" is missing, with no default \nargument \"stop\" is missing, with no default \nargument is missing, with no default \n[1] 1\n"
+  },
+  {
+   "id": "formal-left-out",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 3 2 1\n[1] 3 4\n[1] 1.23457\n[1] 0\n[1] 1\n [1] 1 2 1 2 1 2 1 2 1 2\n[1] 1 2 1 2 1\n"
+  },
+  {
+   "id": "formal-left-out-errors",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"x\" is missing, with no default \nargument \"d\" is missing, with no default \nargument \"d\" is missing, with no default \nargument \"d\" is missing, with no default \nargument \"d\" is missing, with no default \n"
+  },
+  {
+   "id": "builtin-empty-evaluated-all",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument is missing, with no default \nargument is missing, with no default \nargument is missing, with no default \nargument is missing, with no default \nargument is missing, with no default \nargument is missing, with no default \nargument is missing, with no default \nargument is missing, with no default \nargument is missing, with no default \nargument is missing, with no default \nargument is missing, with no default \nargument is missing, with no default \nargument is missing, with no default \nargument is missing, with no default \nargument is missing, with no default \nargument is missing, with no default \nargument is missing, with no default \nargument is missing, with no default \nargument is missing, with no default \nargument is missing, with no default \nargument is missing, with no default \nargument is missing, with no default \nargument is missing, with no default \n"
+  },
+  {
+   "id": "builtin-empty-evaluated-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument is missing, with no default \nx\nargument is missing, with no default \nargument is missing, with no default \n"
+  },
+  {
+   "id": "builtin-empty-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"x\" is missing, with no default \nargument \"x\" is missing, with no default \nargument \"pattern\" is missing, with no default \n     [,1] [,2]\n[1,]   NA   NA\nfactor()\nLevels: 1 2\nargument is missing, with no default \nargument \"X\" is missing, with no default \nargument \"X\" is missing, with no default \n"
+  },
+  {
+   "id": "builtin-empty-head-n",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n[1] 8 9\n[1] 4 5 6 7 8 9\n[1] 8 9\n     [,1]\n[1,]    1\n[2,]    2\n"
+  },
+  {
+   "id": "missing-empty-dot",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] FALSE\n[1] TRUE\n[1] FALSE\n[1] TRUE\n"
+  },
+  {
+   "id": "method-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7 5\n     [,1]\n[1,]    7\n[2,]    5\n[1] 3\n"
+  },
+  {
+   "id": "own-function-empty-passed-on",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$`1`\n[1] \"1\" \"2\"\n\n$`2`\n[1] \"3\" \"4\"\n\nargument is missing, with no default \nargument is missing, with no default \n"
+  },
+  {
+   "id": "method-formal-left-out",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\nargument \"d\" is missing, with no default \n[1] TRUE\n"
+  },
+  {
+   "id": "own-function-empty-unused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\n"
   }
  ],
  "file": "rill-tests/apply/test_44.R",

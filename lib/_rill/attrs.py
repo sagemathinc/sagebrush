@@ -25,7 +25,7 @@ from . import mem
 from .eval import PLAIN, NotSupported, RError
 from .frames import is_df
 from .marks import CONDITION_CLASSES, INTERNAL_ATTRS, INTERNAL_CLASSES, R_METHOD_CLASSES
-from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RExpr, RList, RVector, Sym, user_marked
+from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, user_marked
 
 # the builtins a user-marked value may reach: each checked against R 4.5.3 on one (rill-tests/attr/)
 USER_OK = frozenset((
@@ -307,8 +307,7 @@ def attr_assign(sess, call, args):
 def attributes(sess, call, args):
     x = args[0][1]
     attrs = getattr(x, "attrs", None)
-    if not isinstance(x, (RVector, RList)) and x is not NULL and not (
-            isinstance(x, RExpr) and set(attrs or ()) <= {"names", "dim", "dimnames"}):
+    if not isinstance(x, (RVector, RList)) and x is not NULL:
         raise NotSupported("attributes() of this kind of value")
     if not attrs:
         return NULL

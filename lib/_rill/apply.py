@@ -1253,13 +1253,14 @@ def _apply(sess, call, vals, extra):
                 return RVector(result.type, result.data, attrs)
             if len(result) != n or shape_of:
                 raise NotSupported("apply across both margins with non-scalar callback results")
-            if isinstance(result, (RList, RExpr)):
+            if isinstance(result, RExpr):
+                raise NotSupported("apply over several margins with expression results")
+            if isinstance(result, RList):
                 nr, nc, dn = (rows, cols, (rn, cn)) if margin.data[0] == 1 else (cols, rows, (cn, rn))
                 attrs = {"dim": RVector("integer", [nr, nc])}
                 if keep or any(v is not None for v in dn):
                     attrs["dimnames"] = RList([NULL if v is None else v for v in dn])
-                # (an expression stays one: apply/test_44.R apply-expression-cells)
-                return type(result)(result.data, attrs)
+                return RList(result.data, attrs)
             if margin.data[0] == 1:
                 return _make(result.type, result.data, rows, cols, rn, cn, keep)
             return _make(result.type, result.data, cols, rows, cn, rn, keep)

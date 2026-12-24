@@ -33,6 +33,9 @@ SYNTAX_CALLS = frozenset(("function", "return", "if", "for", "while", "repeat", 
 # R's function kinds where FORMALS describes argument matching without describing the call context.
 PRIMITIVES_WITH_CLOSURE_MATCHING = {"Exec", "Tailcall", "all", "any", "crossprod", "list", "log", "max", "min", "prod", "range", "substitute",
                                     "rep", "round", "signif", "sum", "tcrossprod"}
+# (the primitives that match as closures do and leave out an empty argument, R 4.5.3: f <- function(...) round(...);
+# f(1.23, digits = , 1) is 1.2)
+MATCH_EMPTY = frozenset(("log", "rep", "round", "signif"))
 CLOSURES_WITHOUT_CLOSURE_MATCHING = {"%in%", "%o%", "levels", "raw"}
 # the calls through which a break or next in a for loop's sequence still reaches an enclosing loop (R 4.5.3:
 # for (i in 1:3) for (j in sqrt(break)) 0 leaves i at 1, and for (j in c(break)) 0 finds no loop), with unary
@@ -107,6 +110,9 @@ UNEVALUATED = {"attach", "detach", "library", "require", "suppressPackageStartup
                # (conditions.py: message first, whatever the call's order)
                "simpleCondition", "simpleError", "simpleWarning", "simpleMessage", "errorCondition", "warningCondition",
                "conditionMessage", "conditionCall", "signalCondition"} | HELP_FORMS
+# (builtins that take an empty argument for their `...` themselves: tryCatch(1, ), dplyr's verbs, subset(d, , b), and those
+# that pass it on to a function: apply/test_44.R own-function-empty-passed-on)
+READ_EMPTY = UNEVALUATED | {"outer", "subset", "Map", "mapply", "tapply", "by", "aggregate", "ave", "sweep", "combn"}
 # (the same for the plots that leave some arguments unread, plots.py: legend(plot = FALSE) never reads bg)
 DRAW_ARGS = {"legend", "matplot", "matlines", "matpoints", "ppoints", "qqnorm", "qqplot"}
 UNFORCED = object()
@@ -1323,7 +1329,8 @@ class Session:
                 value = frame.dots[index - 1][1]
             else:
                 value = frame.bindings.get(name)
-            if value is MISSING:
+            if value is MISSING or type(value) is _Promise and value.expr is EMPTY_DOT:
+                # (the second an empty argument a builtin passes on)
                 return True
             # (a default that is only a symbol is followed too: R 4.5.3, f <- function(x, y = x) g(y))
             if not isinstance(value, _Promise) or not isinstance(value.expr, Sym):
@@ -1827,14 +1834,23 @@ class Session:
         # (`:` evaluates its arguments in order and stops at an empty one, then checks their count: R 4.5.3,
         # `:`(cat("A"), , 3) prints A and is "argument 2 is empty"; the builtin and the "args" step do both)
         colon = name == ":" and f is self.builtins.get(":")
-        if any(type(v) is _Promise and v.expr is EMPTY_DOT for _, v in args):
-            from .callfns import passed_empty
-            e, args = passed_empty(self, name, e, args)
+        empty, own = False, name in READ_EMPTY or getattr(f, "unevaluated", False)
+        if name in MATCH_EMPTY and self.frame is not None:
+            from .callfns import absent_as_empty
+            args = absent_as_empty(self, name, args)
         for _, v in args:
-            if v is MISSING and name not in EMPTY_ARGS and name not in APPLY_FAMILY and not colon:
+            if v is EMPTY_DOT or type(v) is _Promise and v.expr is EMPTY_DOT:
+                empty = True
+            elif v is MISSING and name not in EMPTY_ARGS and name not in APPLY_FAMILY and not colon:
                 raise NotSupported("an empty argument")
+        if empty:
+            from .callfns import passed_empty
+            e, args, evaluated = passed_empty(self, name, e, args, own)
+            if evaluated:
+                konts.append(("args", e, f, [], 1, None, list(range(len(args)))))
+                return "eval", self._arg(e, 0), None
         sig = self.formals.get(name)
-        if len(args) != 2 and name == "%in%":
+        if name == "%in%" and (empty or len(args) != 2):
             from .args import Closure
             sig = Closure("x", "table")
         plan = None
@@ -1845,11 +1861,9 @@ class Session:
                 if name in APPLY_FAMILY and any(v is MISSING or v is EMPTY_DOT for _, v in args):
                     from .callfns import left_out
                     e, args, plan = left_out(name, e, args, plan)
-                for tag, v in args:
-                    if tag is not None and name not in APPLY_FAMILY and (v is MISSING or v is EMPTY_DOT):
-                        from .callfns import named_empty
-                        e, args, plan = named_empty(name, e, sig, args, plan)
-                        break
+                elif empty or any(tag is not None and v is MISSING for tag, v in args):
+                    from .callfns import empty_left_out
+                    e, args, plan = empty_left_out(self, name, e, sig, args, plan, own)
             check = self.preflight.get(name)
             if check is not None:
                 if getattr(check, "with_session", False):
