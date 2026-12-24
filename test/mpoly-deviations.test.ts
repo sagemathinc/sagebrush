@@ -25,10 +25,10 @@ except NotImplementedError: print("refused")
 x = ZZ['x,z'].gen(0)
 print(Zmod(14)['x,z'].gen(0)/Mod(3, 14), x/Mod(3, 14), (x/Mod(1, 4)).parent())
 try: x/Mod(2, 14)
-except ZeroDivisionError: print("no unit")
+except TypeError as e: print("no unit:", e)
 A = RR['x,z']; B = ZZ['z,x']
 print(A.gen(0) == B.gen(0), A.gen(0) == B.gen(1))
-`), ["refused", "5*x 5*x Multivariate Polynomial Ring in x, z over Ring of integers modulo 4", "no unit", "False True"]);
+`), ["refused", "5*x 5*x Multivariate Polynomial Ring in x, z over Ring of integers modulo 4", "no unit: self must be an integral domain", "False True"]);
 });
 
 // sage-tests/test_mpoly_mixed_rules.deviations.md
