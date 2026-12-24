@@ -1064,7 +1064,7 @@ class AlgebraicNumber:
         P = _ffmat()._meet_ring(self.parent(), P)
         a, b = (P(v), P(self)) if rev else (P(self), P(v))
         if op == "**" and not a and b.real() > 0:
-            return _sa().SR(a)  # 0^(positive), also over CC
+            return _sa().SR(0)  # 0^(positive), also over CC
         return _sa().SR(_apply(op, a, b, False))
 
     def _elsewhere(self, o, op, rev):
@@ -1102,6 +1102,8 @@ class AlgebraicNumber:
             if type(o).__name__ == "PolynomialInexact":
                 P = _ffmat()._meet_ring(self.parent(), o.parent().base_ring())
                 P = None if P is None else P[o.parent().variable_name()]
+                if P is not None and op == "/" and rev and self:
+                    return P(o) * P(1 / self)
                 return NotImplemented if P is None else _apply(op, P(self), P(o), rev)
             if not _poly_scalar(o):
                 return NotImplemented
@@ -1372,6 +1374,8 @@ class AlgebraicNumber:
         """
         if isinstance(o, AlgebraicNumber):
             return self._cmp(o)
+        if isinstance(o, complex) and type(o).__name__ not in _INEXACT_COMPLEX:
+            return NotImplemented  # (Python's complex numbers have no order)
         if type(o).__name__ == "Expression":
             if o.variables():
                 return NotImplemented
@@ -1380,11 +1384,13 @@ class AlgebraicNumber:
                 if type(self) is AlgebraicReal:
                     raise TypeError("no order between a real algebraic number and %s" % (o,))
             elif k != "n":
-                return self._order_constant(o)
+                # (a rational number beside pi: the relation 2 < pi of SR)
+                relation = self._is_rational() and (o._s in ("c+", "c-") or o.is_real()) and not (type(self) is AlgebraicReal and o._s in ("c+", "c-"))
+                return NotImplemented if relation else self._order_constant(o)
         x = _exact_of_inexact(o)
         if x is None and _complex_like(o):
             re, im = (_exact_of_inexact(p() if callable(p) else p) for p in (o.real, o.imag))
-            x = _gaussian(re._q(), im._q()) if re not in (None, False) and im not in (None, False) else False
+            x = _gaussian(re._q(), im._q()) if not any(p is None or p is False for p in (re, im)) else False
         if x is False:
             f = math.nan if _complex_like(o) else float(o)
             return None if f != f else -1 if f > 0 else 1

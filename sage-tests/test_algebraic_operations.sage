@@ -973,3 +973,9 @@ AA(2)^pi
 sum([AA(2),SR(1),RR(1/2)])
 '''.strip().split('\n'):
     show(s.strip())
+# numbers of a fixed precision with a zero part (it was taken for a NaN), and pi beside a rational number, a relation
+print(sorted([CDF(3), AA(2), CDF(1)]), sorted([CC(0,2), QQbar(I), CC(0,-1)]), max(AA(2), CDF(3)), max(QQbar(I), CC(0,2)))
+print(AA(2) < CDF(3), AA(3) <= CDF(3), AA(2) > CC(0,1), QQbar(I) <= CC(0,1), CDF(0,2) > QQbar(I), AA(2) < CC(3), AA(4) < CDF(3))
+print(AA(2) < pi, pi > QQbar(2), (AA(2) < pi).lhs(), bool(AA(4) < pi), AA(2) < oo, QQbar(2) < oo)
+for s in ('AA(2) < complex(1,2)', 'complex(1,2) < AA(2)', 'QQbar(I) > complex(0,2)', 'RR["t"].gen() / AA(2)', 'RR["t"](3) / AA(2)', 'AA(2) / RR["t"].gen()'):
+    show(s)

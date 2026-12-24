@@ -962,3 +962,12 @@ sorted([QQbar(I),QQbar(1),AA(2).sqrt(),-QQbar(I)]) = [-I, I, 1, 1.41421356237309
 max(AA(2).sqrt(),RR(1.4)) = 1.414213562373095? | Algebraic Real Field
 AA(2)^pi = 2^pi | Symbolic Ring
 sum([AA(2),SR(1),RR(1/2)]) = 3.50000000000000 | Symbolic Ring
+[1.0, 2, 3.0] [-1.00000000000000*I, I, 2.00000000000000*I] 3.0 2.00000000000000*I
+True True True True True True False
+2 < pi pi > 2 2 False True 2 < +Infinity
+AA(2) < complex(1,2) raises TypeError
+complex(1,2) < AA(2) raises TypeError
+QQbar(I) > complex(0,2) raises TypeError
+RR["t"].gen() / AA(2) = 0.500000000000000*t | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+RR["t"](3) / AA(2) = 1.50000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+AA(2) / RR["t"].gen() = 2.00000000000000/t | Fraction Field of Univariate Polynomial Ring in t over Real Field with 53 bits of precision
