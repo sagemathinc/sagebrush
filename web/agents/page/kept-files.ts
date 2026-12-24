@@ -98,6 +98,8 @@ function take(r: Left, to = keyOf(r.place, r.path)): Kept {
   try { localStorage.removeItem(r.key); localStorage.setItem(to, JSON.stringify(r.row)); } catch {}
   return r.row;
 }
+/** The names of the files on host `id` with text kept from pages other than this: a forgetting of it lets that go. */
+export const leftOn = (id: string) => [...new Set(rows().filter((r) => r.place === `machine:${id}` && r.page !== page).map((r) => r.path.split("/").pop()!))];
 /** A file or folder was renamed or moved: the text left of what's under it goes with it. */
 export async function moveLeft(from: { place: string; path: string }, to: { place: string; path: string }) {
   const under = (r: Left) => r.place === from.place && (r.path === from.path || r.path.startsWith(from.path === "/" ? "/" : from.path + "/"));
