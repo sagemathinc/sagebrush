@@ -6084,9 +6084,9 @@ class Polynomial_ff:
             if w is not None:
                 return tuple([_from_words(r0._ring, x) for x in w])
         R = r0._ring
-        if not r0._c or not r1._c:
-            # (with a zero operand, as Sage's: the other one as it is, not
-            # made monic; (0, 0, 1) for two zeros)
+        if not (r0._c and r1._c) and not R._base.is_field():
+            # (over Z/nZ, n composite, with a zero operand, as Sage's: the
+            # other one as it is, not made monic; (0, 0, 1) for two zeros)
             return (r0, R(1), R(0)) if r0._c else (r1, R(0), R(1))
         s0, s1 = R(1), R(0)
         t0, t1 = R(0), R(1)
@@ -6096,6 +6096,8 @@ class Polynomial_ff:
                 r0, r1 = r1, r
                 s0, s1 = s1, s0 - q * s1
                 t0, t1 = t1, t0 - q * t1
+            if not r0:
+                return r0, s0, t0
             inv = 1 / r0._c[-1]
         except ZeroDivisionError:
             # (over Z/nZ, n composite: a remainder's leading coefficient is
