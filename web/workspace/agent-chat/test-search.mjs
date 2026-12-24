@@ -126,6 +126,16 @@ ok(n === 2, "matcher stops when its callback says false");
   ok(loud[0].n === 1000 && loud[0].more && loud[1].n === 1000 && !loud[1].more, "…1,001 matches in one message: at least 1,000; 1,000 are 1,000", loud.map((h) => [h.n, h.more]));
 }
 
+// ---- a call started again: found once, where its row is; a Python call without a summary: by its code's line, as shown
+{
+  const call = (over) => ({ call: "c", tool: "terminal", summary: "second", status: "ok", output: "watermelon", ...over });
+  const th = (t) => ({ id: "r", title: "r", artifacts: [], applied_seq: 0, entries: [turn("t", [{ kind: "tool", call: "c" }, { kind: "message", id: "m", revision: 0, text: "again" }, { kind: "tool", call: "c" }], { c: t })] });
+  const w = searchThread(th(call()), "watermelon").hits, s = searchThread(th(call()), "second").hits;
+  ok(w.length === 1 && w[0].part === 0 && s.length === 1, "a call started again is found once, at its row", [w, s]);
+  const p = searchThread(th(call({ tool: "run_python", summary: "", input: "# a check\nprint(241)", output: "241" })), "print(241)").hits;
+  ok(p.length === 1 && p[0].field === "summary", "a Python call without a summary: found by the line its row shows", p);
+}
+
 // ---- a big chat: 3,000 turns, 8 MB of tool output
 const big = { id: "big", title: "big", artifacts: [], applied_seq: 0, entries: [] };
 const chunk = "lorem ipsum dolor sit amet ".repeat(100);

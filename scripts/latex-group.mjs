@@ -12,6 +12,7 @@ export const LATEX_LAZY = {
   COMMENTS_DOC: "dist/sagebrush-latex-comments-doc.js",
   AGENT: "dist/sagebrush-latex-agent.js",
   TABLES: "dist/sagebrush-latex-tables.js",
+  LENGTHS: "dist/sagebrush-latex-lengths.js",
   TOOLS: "dist/sagebrush-latex-tools.js",
   PRESENT: "dist/sagebrush-latex-present.js",
   DOC: "dist/sagebrush-latex-doc.js",
@@ -219,7 +220,8 @@ export const LATEX_LAZY_CAPS = {
   //  measured, + 64 each)
   //  Dec 23, \subtitle's notes, no \thanks mark in the furniture, and each frame's title page and footer with the date of
   //  its own place (14,713 / 6,135 measured, + 64 each)
-  BEAMER: { label: "the LaTeX beamer chunk", raw: 14777, gzip: 6199 },
+  //  Dec 23: a box says how wide it is, for the lengths inside (14,785 / 6,162 measured + 64)
+  BEAMER: { label: "the LaTeX beamer chunk", raw: 14849, gzip: 6226 },
   // (The exam class, fetched on first use. Measured 5,823 raw, 2,718 gzip, plus 64 bytes each.)
   EXAM: { label: "the LaTeX exam chunk", raw: 5887, gzip: 2782 },
   // (TikZ's drawing: engine/figures.mjs with tikz.mjs and tikz-plot.mjs, the worker's, fetched when a document has a
@@ -239,14 +241,16 @@ export const LATEX_LAZY_CAPS = {
   //  measured + 64)
   //  71,293 / 26,959: Dec 23, turned and stretched nodes, where pos= lies on a path, xcolor's cmyk olive; a node's text
   //  measured and LaTeX's picture environment, moved here from the main group (71,229 / 26,895 measured + 64)
-  FIGURES: { label: "the LaTeX figures chunk", raw: 71293, gzip: 26959 },
+  //  Dec 23: rounded corners (71,885 / 27,108 measured + 64)
+  FIGURES: { label: "the LaTeX figures chunk", raw: 71949, gzip: 27172 },
   // (journal classes' front matter: engine/frontmatter.mjs, the worker's, fetched when a document's class is revtex,
   //  aastex or elsarticle; lazy: an article never pays for it. 8,972 / 3,498: Dec 18 2026, the review's third round:
   //  8,908 / 3,434 measured with bun 1.4.4 + 64 (the review's measurements have equalled these))
   // (Dec 22 2026: 9,399 / 3,673 measured + 64)
   //  Dec 23: IEEEtran's authors and title notes, out of the main group (12,896 / 5,026 measured + 64)
-  //  Dec 24: the title block's citations in the order it prints them (13,346 / 5,227 measured + 64)
-  FRONTMATTER: { label: "the LaTeX front matter chunk", raw: 13410, gzip: 5291 },
+  //  Dec 24: the \footnotes of IEEEtran's one-column titles (14,155 / 5,523 measured + 64)
+  //  Dec 24: the title block's citations in the order it prints them (14,656 / 5,726 measured + 64)
+  FRONTMATTER: { label: "the LaTeX front matter chunk", raw: 14720, gzip: 5790 },
   // (the math fix-ups: engine/mathfix.mjs, macros and column specifications for what KaTeX lacks, the worker's, fetched
   //  when a document has a formula KaTeX can't draw as written (Dec 18 2026, latex-math slice C): 1,518 / 732 measured
   //  + 64; lazy: a document whose formulas KaTeX draws as they are never pays for it)
@@ -267,7 +271,9 @@ export const LATEX_LAZY_CAPS = {
   //  sides in two columns (5,302 raw (bun 1.4.5 build) / 2,322 gzip (Node v26 zlib, level 9) measured + 64)
   //  6,648 / 2,995: Dec 23 2026, each option's registers as geometry reads them, more of the class's, nohead and the like
   //  (6,584 / 2,931 measured the same way + 64)
-  GEOMETRY: { label: "the LaTeX geometry chunk", raw: 6648, gzip: 2995 },
+  //  6,979 / 3,180: Dec 23 2026, \dimexpr's sums in a length, and a paper whose length can't be read said
+  //  (6,915 / 3,116 measured the same way + 64)
+  GEOMETRY: { label: "the LaTeX geometry chunk", raw: 6979, gzip: 3180 },
   // (the astronomy journal abbreviations' text, engine/journals.mjs, the worker's, fetched when a document uses one:
   //  \apj, \aap, \mnras and 46 more, in mnras's and AASTeX's forms. Dec 20 2026: a first cap, 2 KiB / 1 KiB, above a
   //  minified build's 1,783 / 709; set to CI's measurement + 64 once its size gate has run)
@@ -290,8 +296,12 @@ export const LATEX_LAZY_CAPS = {
   REFNAMES: { label: "the LaTeX reference names chunk", raw: 3359, gzip: 1650 },
   SAGESHOW: { label: "the LaTeX code results chunk", raw: 8956, gzip: 3881 },
   // (tables: engine/tables.mjs, the worker's, fetched when a document has a tabular, tabular*, tabularx or longtable; moved
-  //  out of the main group, whose worker fell by 10,154 B raw with it. Dec 23 2026: 10,706 / 4,595 measured + 64)
-  TABLES: { label: "the LaTeX tables chunk", raw: 10770, gzip: 4659 },
+  //  out of the main group, whose worker fell by 10,154 B raw with it. Dec 24
+  //  2026: 12,604 / 5,495 measured + 64, with the widths of columns)
+  TABLES: { label: "the LaTeX tables chunk", raw: 12668, gzip: 5559 },
+  // (lengths: engine/lengths.mjs, the worker's, fetched when a document has lengths of its own, expressions or \kern's:
+  //  6,643 / 3,146 measured + 64)
+  LENGTHS: { label: "the LaTeX lengths chunk", raw: 6707, gzip: 3210 },
   // (PythonTeX's results pass: engine/pythontex.mjs, the worker's, fetched only when a document has a PythonTeX result to
   //  read back (a valid or stale one), never for one that only has PythonTeX items (Nov 10:
   //  its own row, not in an existing chunk; 5 KiB / 2.25 KiB, the smallest rounded cap above its first build's 4,540 / 2,008; 4,799 / 2,153 with the stale fade's code; 4,892 / 2,191 with display states made afresh on a cache hit)
@@ -353,7 +363,9 @@ export const LATEX_LAZY_CAPS = {
   //  on master 0d492019 with it, + 64; before, 9 KiB / 3.75 KiB)
   // (9,687 / 3,931: Dec 3 2026, R0: a live interact's output kept as whole pieces, never cut through a tag (keepOuts):
   //  9,623 / 3,867 measured on master 7fda3a5e with it, + 64)
-  INTERACT: { label: "the LaTeX interact chunk", raw: 9687, gzip: 3931 },
+  // (10,264 / 4,129: Dec 23 2026: a Password masked, its default never in the results file, what is typed never kept in
+  //  the history: 10,200 / 4,065 measured, before it 9,658 / 3,889, + 64)
+  INTERACT: { label: "the LaTeX interact chunk", raw: 10264, gzip: 4129 },
   // (where you were in a .tex (design/view-state.md): view.ts with view-state.ts, fetched as a file opens; a lazy
   //  split, Nov 10 (the eager group at its cap): 3,314 / 1,608 measured on master a5484fc8,
   //  + 64 B each)
