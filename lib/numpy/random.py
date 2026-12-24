@@ -118,16 +118,29 @@ def _integers(g, low, high, size, dtype, lemire, endpoint):
 
 
 def _reals(*params):
-    """parameters as float64, scalars as Python floats, whatever their dtypes (NumPy draws in C doubles)"""
+    """parameters as float64, scalars as Python floats (NumPy draws in C doubles); an array's dtype must cast safely"""
+    for x in params:
+        if isinstance(x, _np.ndarray) and not _safe_cast(x.dtype, _np.float64):
+            raise TypeError("Cannot cast %s from %r to dtype('float64') according to the rule 'safe'"
+                            % ("array data" if x.ndim else "scalar", x.dtype))
+        if isinstance(x, _np.str_):
+            raise TypeError("must be real number, not numpy.str_")
     return [_np.asarray(x, float) if _np.shape(x) else _math.ldexp(x, 0) for x in params]
+
+
+def _nonneg_real(x, name):
+    # (NumPy reads the sign bit: -0.0 is refused too, NaN is not)
+    if _np.any(_np.signbit(x) & ~_np.isnan(x)):
+        raise ValueError("%s < 0" % name)
+    return x
 
 
 _LAM_MAX = 2.0**63 - 10 * _math.sqrt(2.0**63)
 
 
 def _poisson(g, lam, size):
+    lam, = _reals(lam)
     if _np.shape(lam):
-        lam = _np.asarray(lam, float)
         if not _np.all(lam <= _LAM_MAX):
             raise ValueError("lam value too large")
         if not _np.all(lam >= 0):
@@ -138,8 +151,8 @@ def _poisson(g, lam, size):
         raise ValueError("lam value too large")
     size = _bsize(size, lam)
     if not _np.shape(lam):
-        return _r.poisson(g, lam.item() if isinstance(lam, _np.ndarray) else lam, _size(size))
-    lam = _np.broadcast_to(_np.asarray(lam, float), tuple(_size(size)))
+        return _r.poisson(g, lam, _size(size))
+    lam = _np.broadcast_to(lam, tuple(_size(size)))
     return _np.array([_r.poisson(g, float(v), None) for v in lam.ravel().tolist()], dtype=_np.int64).reshape(lam.shape)
 
 
@@ -155,9 +168,10 @@ def _binomial(g, n, p, size, legacy):
             raise ValueError("n < 0")
     elif _np.any(_np.asarray(n) < 0):
         raise ValueError("n < 0")
-    pa = _np.asarray(p, float)
+    p, = _reals(p)
+    pa = _np.asarray(p)
     if _np.any(pa < 0) or _np.any(pa > 1) or _np.any(_np.isnan(pa)):
-        raise ValueError("p < 0, p > 1 or p is NaN")
+        raise ValueError("p < 0, p > 1 or p " + ("contains NaNs" if pa.ndim else "is NaN"))
     size = _bsize(size, p, 0 if scalar else n)  # (NumPy's order: p, then n)
     if scalar and not _np.shape(p):
         if size is None or n < 2**53:
@@ -177,8 +191,9 @@ def _binomial(g, n, p, size, legacy):
 def _gamma(g, shape, scale, size):
     # (NumPy's legacy gamma: shape, then scale, checked; array parameters drawn element by element in C order of
     # their broadcast shape, each scale * standard_gamma(shape))
-    _nonneg(shape, "shape")
-    _nonneg(scale, "scale")
+    shape, scale = _reals(shape, scale)
+    _nonneg_real(shape, "shape")
+    _nonneg_real(scale, "scale")
     size = _bsize(size, shape, scale)
     if not _np.shape(shape) and not _np.shape(scale):
         z = _r.legacy_gamma(g, float(shape), _size(size))
@@ -265,15 +280,14 @@ class RandomState:
         return _r.legacy_gauss(self._g, _size(size))
 
     def normal(self, loc=0.0, scale=1.0, size=None):
-        _nonneg(scale, "scale")
-        size = _bsize(size, loc, scale)
         loc, scale = _reals(loc, scale)
+        size = _bsize(size, loc, _nonneg_real(scale, "scale"))
         z = _r.legacy_gauss(self._g, _size(size))
         return _np.asarray(loc) + _np.asarray(scale) * z if _size(size) is not None or not isinstance(z, float) else float(loc + scale * z)
 
     def uniform(self, low=0.0, high=1.0, size=None):
-        size = _bsize(size, low, high)
         low, high = _reals(low, high)
+        size = _bsize(size, low, high)
         if not _np.all(_np.isfinite(high - low)):
             raise OverflowError("Range exceeds valid bounds")
         u = _r.doubles(self._g, _size(size))
@@ -283,9 +297,8 @@ class RandomState:
         return _r.legacy_exponential(self._g, _size(size))
 
     def exponential(self, scale=1.0, size=None):
-        _nonneg(scale, "scale")
-        size = _bsize(size, scale)
         scale, = _reals(scale)
+        size = _bsize(size, _nonneg_real(scale, "scale"))
         return (_np.asarray(scale) if size is not None else scale) * _r.legacy_exponential(self._g, _size(size))
 
     def poisson(self, lam=1.0, size=None):
@@ -857,9 +870,9 @@ class Generator:
         return _integers(self._g, low, high, size, dtype, True, endpoint)
 
     def uniform(self, low=0.0, high=1.0, size=None):
+        low, high = _reals(low, high)
         size = _bsize(size, low, high)
         scalar = not _np.shape(low) and not _np.shape(high)
-        low, high = _reals(low, high)
         rng = high - low
         if not _np.all(_np.isfinite(rng)):
             raise OverflowError("high - low range exceeds valid bounds" if scalar else "Range exceeds valid bounds")
@@ -872,9 +885,8 @@ class Generator:
         return _fill(_r.zig_normal(self._g, _size(_osize(size, out))), dtype, out)
 
     def normal(self, loc=0.0, scale=1.0, size=None):
-        _nonneg(scale, "scale")
-        size = _bsize(size, loc, scale)
         loc, scale = _reals(loc, scale)
+        size = _bsize(size, loc, _nonneg_real(scale, "scale"))
         z = _r.zig_normal(self._g, _size(size))
         return _np.asarray(loc) + _np.asarray(scale) * z if size is not None else loc + scale * z
 
@@ -884,9 +896,8 @@ class Generator:
         return _fill(_r.zig_exponential(self._g, _size(_osize(size, out))), dtype, out)
 
     def exponential(self, scale=1.0, size=None):
-        _nonneg(scale, "scale")
-        size = _bsize(size, scale)
         scale, = _reals(scale)
+        size = _bsize(size, _nonneg_real(scale, "scale"))
         return (_np.asarray(scale) if size is not None else scale) * _r.zig_exponential(self._g, _size(size))
 
     def poisson(self, lam=1.0, size=None):
@@ -1184,7 +1195,7 @@ class Generator:
                 raise ValueError("Cannot take a larger sample than population when replace is False")
             if p is not None:
                 raise NotImplementedError("choice(replace=False, p=...)")
-            idx = _np.array(_r.choice_noreplace(self._g, n, k, shuffle), dtype=_np.int64)
+            idx = _np.array(_r.choice_noreplace(self._g, n, k, bool(shuffle)), dtype=_np.int64)
             idx = idx.reshape(size) if size is not None else idx[0]
         if whole:
             # (the draws are the population's elements, never made as an array; one draw

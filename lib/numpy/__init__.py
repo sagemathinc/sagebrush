@@ -7303,21 +7303,25 @@ def where(condition, x=_NoValue, y=_NoValue):
         return nonzero(condition)
     if x is _NoValue or y is _NoValue:
         raise ValueError("either both or neither of x and y should be given")
-    if type(x) is _builtins.int or type(y) is _builtins.int:
+    if isinstance(x, _builtins.int) or isinstance(y, _builtins.int):
         x, y = _where_values(x, y)
     return _np.where3(asarray(condition, bool_), x, y)
 
 
 def _where_values(x, y):
-    # (a Python int takes the integer dtype of the other value: one out of its range is an error, never wrapped)
-    x, y = [v if isinstance(v, (_builtins.int, _builtins.float, _builtins.complex)) else asarray(v) for v in (x, y)]
-    for v, w in ((x, y), (y, x)):
+    # (a Python int, not a subclass's, takes the integer dtype of the other value: one out of its range is an error, never
+    # wrapped; beside a float or a complex it is one)
+    vals = [v if type(v) in (_builtins.int, _builtins.float, _builtins.complex) else asarray(v) for v in (x, y)]
+    for i, (v, w) in enumerate((vals, vals[::-1])):
         if type(v) is _builtins.int:
-            dt = w.dtype if isinstance(w, (ndarray, generic)) and w.dtype.kind in "iu" else dtype(int64)
-            info = iinfo(dt)
-            if not info.min <= v <= info.max and (dt.kind == "u" or not isinstance(w, (ndarray, generic)) or w.dtype.kind in "ib"):
-                raise _int_out_of_bounds(v, dt)
-    return x, y
+            kind = w.dtype.kind if isinstance(w, ndarray) else "i" if type(w) is _builtins.int else ""
+            if kind in ("i", "u", "b"):
+                dt = w.dtype if kind != "b" and isinstance(w, ndarray) else dtype(int64)
+                info = iinfo(dt)
+                if not info.min <= v <= info.max:
+                    raise _int_out_of_bounds(v, dt)
+                vals[i] = dt.type(v)
+    return vals
 
 
 def nonzero(a):
@@ -8414,8 +8418,8 @@ def histogram_bin_edges(a, bins=10, range=None, weights=None):
 
 
 def _bincount_arg(a, dt):
-    # (one-dimensional, and cast safely; an empty list has no type yet)
-    x = asarray(a)
+    # (one-dimensional, and cast safely; an empty list has no type yet, and a list of weights is read as floats)
+    x = asarray(a) if dt is int64 or isinstance(a, ndarray) else asarray(a, dt)
     if x.ndim != 1:
         raise ValueError("object too deep for desired array" if x.ndim else "object of too small depth for desired array")
     if not can_cast(x.dtype, dt) and (x.size or isinstance(a, ndarray)) and not (dt is int64 and x.dtype == uint64):
@@ -8427,10 +8431,16 @@ def bincount(x, weights=None, minlength=0):
     if minlength is None:
         raise TypeError("use 0 instead of None for minlength")
     x = _bincount_arg(x, int64)
-    minlength = _index(_scalar_arg(minlength))
+    minlength = _scalar_arg(minlength)
+    if isinstance(minlength, (_builtins.bool, bool_)):
+        raise TypeError("an integer is required")
+    minlength = _index(minlength)
+    if not -2**63 <= minlength < 2**63:
+        raise OverflowError("Python int too large to convert to C long")
     if minlength < 0:
         raise ValueError("'minlength' must not be negative")
     if x.size == 0:
+        # (NumPy 2.5.1 gives int64 with weights too: numpy#33203)
         return zeros(minlength, int64 if weights is None else float64)
     if x.min() < 0:
         raise ValueError("'list' argument must have no negative elements")
@@ -8441,15 +8451,16 @@ def bincount(x, weights=None, minlength=0):
         w, dt = _bincount_arg(weights, float64).tolist(), float64
         if len(w) != len(xs):
             raise ValueError("The weights and list don't have the same length.")
+    zero = 0 if weights is None else 0.0
     if n > 4 * len(xs) + 1000:
         # (mostly zeros: an array made at once, refused where it is too large, and the bins that have a value)
         totals = {}
         for v, wt in zip(xs, w):
-            totals[v] = totals.get(v, 0) + wt
+            totals[v] = totals.get(v, zero) + wt
         res = zeros(n, dt)
         res[array(list(totals), dtype=int64)] = array(list(totals.values()), dtype=dt)
         return res
-    res = [0 if weights is None else 0.0] * n
+    res = [zero] * n
     for v, wt in zip(xs, w):
         res[v] += wt
     return array(res, dtype=dt)
@@ -8906,19 +8917,23 @@ class vectorize:
         self.__doc__ = getattr(pyfunc, "__doc__", None) if doc is None else doc
         if hasattr(pyfunc, "__name__"):
             self.__name__ = pyfunc.__name__
-        self._ots = _vectorize_otypes(otypes)
-        self.otypes = otypes if otypes is None or isinstance(otypes, str) else list(self._ots)
+        ots = _vectorize_otypes(otypes)
+        self.otypes = otypes if isinstance(otypes, str) else ots
         self.excluded = set(() if excluded is None else excluded)
         if signature is not None:
             from numpy._on_demand import _gufunc_signature
             self._dims = _gufunc_signature(signature)
 
+    def _init_stage_2(self, pyfunc, *args, **kwargs):
+        # (a decorator with options: its function)
+        self.__name__ = pyfunc.__name__
+        self.pyfunc = pyfunc
+        self.__doc__ = pyfunc.__doc__ if self._doc is None else self._doc
+
     def __call__(self, *args, **kwargs):
         f = self.pyfunc
-        if f is _NoValue:  # (a decorator with options: its function)
-            self.pyfunc = f = args[0]
-            self.__name__ = f.__name__
-            self.__doc__ = f.__doc__ if self._doc is None else self._doc
+        if f is _NoValue:
+            self._init_stage_2(*args, **kwargs)
             return self
         if kwargs or self.excluded:
             # (the excluded arguments are given to the function as they are, at every call)
@@ -8934,16 +8949,16 @@ class vectorize:
             args = [args[i] for i in inds] + [kwargs[n] for n in names]
         if self.signature is not None:
             from numpy._on_demand import _vectorize_signature
-            return _vectorize_signature(f, self._dims, self._ots, args)
+            return _vectorize_signature(f, self._dims, _vectorize_otypes(self.otypes), args)
         if not args:
             return f()
-        return _vectorize_call(f, self._ots, args, self.cache)
+        return _vectorize_call(f, _vectorize_otypes(self.otypes), args, self.cache)
 
 
 def _vectorize_call(f, ots, args, cache):
-    given = [_with_bytes(a) for a in args]
     first = []
     if ots is None:
+        given = [_with_bytes(a) for a in args]
         # (as NumPy's: without otypes, the outputs' number and types come from a call on the first elements, so an empty
         # input is an error; with cache, that call's result is the first one's)
         if _builtins.any(a.size == 0 for a in given):
@@ -8954,12 +8969,15 @@ def _vectorize_call(f, ots, args, cache):
         ots = [d.char if d.char in "SU" else d for d in ots]
         first = [out] if cache else []
     nout = len(ots)
-    arrs = broadcast_arrays(*given)
+    # (every call but that one has a list's elements as they are: [2, "ab"] is not made text)
+    arrs = broadcast_arrays(*[asarray(a, dtype=object) if isinstance(a, (list, tuple)) else asarray(a) for a in args])
     shape = arrs[0].shape
     vals = zip(*[a.ravel().tolist() for a in arrs])
     for _ in first:
         next(vals)
     res = first + [f(*v) for v in vals]
+    if nout > 1 and not _builtins.all(isinstance(r, tuple) and len(r) == nout for r in res):
+        raise TypeError("the function of a vectorize with %d outputs must return a tuple of %d values at every call" % (nout, nout))
     outs = []
     for col in [res] if nout == 1 else [[r[k] for r in res] for k in _builtins.range(nout)]:
         dt = ots[len(outs)]
@@ -8971,6 +8989,16 @@ def _vectorize_call(f, ots, args, cache):
             for i, v in enumerate(col):
                 a[i] = v
         else:
+            # (one value a call: a list is no number, though NumPy's str and bool take one)
+            nested = [v for v in col if isinstance(v, (list, tuple)) or isinstance(v, ndarray) and v.ndim]
+            if nested:
+                kind = dt if isinstance(dt, str) else dt.kind
+                if kind in ("U", "b"):
+                    col = [_builtins.str(v) if kind == "U" else _builtins.bool(v) for v in col]
+                elif kind in ("i", "u") and not isinstance(nested[0], ndarray):
+                    raise TypeError("int() argument must be a string, a bytes-like object or a real number, not %r" % type(nested[0]).__name__)
+                else:
+                    raise ValueError("setting an array element with a sequence.")
             a = array(col, dtype=dt) if col else empty(0, dtype=dt)
         outs.append(a.reshape(shape))
     return outs[0] if nout == 1 else tuple(outs)

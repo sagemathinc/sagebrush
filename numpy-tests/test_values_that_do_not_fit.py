@@ -196,3 +196,34 @@ show("p1ev", lambda: np.poly1d([1, 2])(np.poly1d([1, 0])).coeffs)
 show("p1iter", lambda: [float(c) for c in np.poly1d([1.5, 2])])
 show("p1zip", lambda: list(zip(np.poly1d([1, 2, 3]), [1, 2])))
 show("p1max", lambda: max(np.poly1d([1, 5, 2])))
+# values that do fit: a wide total beside small ones, ints beside floats, a list's elements as they are
+show("bsparse", lambda: np.bincount([2000] * 3, [2 ** 53, 1, -2 ** 53])[-1])
+show("bminbig", lambda: np.bincount([1], minlength=2 ** 64))
+show("bminbool", lambda: np.bincount([1], minlength=True))
+show("bstr", lambda: np.bincount([0, 0], weights=["1", "2"]))
+show("bstra", lambda: np.bincount([0, 0], weights=np.array(["1", "2"])))
+for v in (1.0, 1j, np.float32(1), np.uint64(1), np.int8(1), True):
+    for w in (2 ** 63, -1):
+        show("where %r %d" % (v, w), lambda: np.where([True, False], v, w))
+show("vhet", lambda: np.vectorize(lambda x: x * 2)([2, "ab"]))
+show("vhetkw", lambda: np.vectorize(lambda x: x * 2)(x=[2, "ab"]))
+show("vtypes", lambda: np.vectorize(lambda x: type(x).__name__)([1, 2.5, None]))
+show("vdeco", lambda: np.vectorize(otypes=[float])(pyfunc=abs)([-1, 2]))
+show("vdeco0", lambda: np.vectorize()())
+show("vtup", lambda: np.vectorize(lambda x: [x])([1, 2]))
+v = np.vectorize(abs, otypes="i")
+v.otypes = "d"
+show("votypes", lambda: v([-2]))
+v.otypes = None
+show("votypes0", lambda: v([-2]))
+bad = [np.array(["1"]), np.array("1"), np.array([1], object), np.array([1 + 2j]), ["1"], np.str_("1"), [-0.0], -0.0, np.array([1], np.uint64)]
+for name in ("normal", "uniform", "exponential", "poisson", "gamma"):
+    for x in bad:
+        show("%s %r" % (name, x), lambda: getattr(np.random.RandomState(0), name)(x))
+        if name != "gamma":
+            show("g %s %r" % (name, x), lambda: getattr(gen(0), name)(x))
+for x in bad:
+    show("binomial %r" % (x,), lambda: gen(0).binomial(5, x))
+    show("nscale %r" % (x,), lambda: gen(0).normal(1, x))
+for s in (np.bool_(False), np.bool_(True), 0, None):
+    show("chshuffle %r" % (s,), lambda: gen(1).choice(10001, 201, replace=False, shuffle=s)[:3])
