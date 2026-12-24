@@ -25,6 +25,8 @@ const BIG = new Set(["l", "L", "q", "Q"]);
 export class PyArray {
   a: TA;
   n = 0;
+  // (the buffers of it held now: while there is one it is not re-sized)
+  $exports = 0;
   constructor(public tc: string, cap = 0) {
     this.a = new CTORS[tc](Math.max(cap, 4));
   }
@@ -49,9 +51,8 @@ export class PyArray {
     if (typeof v === "boolean") x = BigInt(+v);
     else if (O.isPyInt(v)) x = BigInt(v);
     else {
-      const f = Ty.lookupDunder(v, "__index__");
-      if (f === undefined) raise(T.TypeError, `'${typeName(v)}' object cannot be interpreted as an integer`);
-      x = BigInt(f(v));
+      if (Ty.lookupDunder(v, "__index__") === undefined) raise(T.TypeError, `'${typeName(v)}' object cannot be interpreted as an integer`);
+      x = BigInt(O.index(v));
     }
     const [lo, hi] = RANGES[this.tc];
     if (x < lo || x > hi) {
@@ -67,7 +68,11 @@ export class PyArray {
     if (this.tc === "u") return String.fromCodePoint(x);
     return x;
   }
+  resizable() {
+    if (this.$exports > 0) raise(T.BufferError, "cannot resize an array that is exporting buffers");
+  }
   reserve(n: number) {
+    if (n !== this.n) this.resizable();
     if (n > this.a.length) {
       const b = new CTORS[this.tc](Math.max(n, this.a.length * 2));
       b.set(this.a.subarray(0, this.n) as any);
@@ -77,6 +82,19 @@ export class PyArray {
   push(x: any) {
     this.reserve(this.n + 1);
     this.a[this.n++] = x;
+  }
+  // (v put before item i, at the end when i is n, as CPython's ins1: converted once to be checked, then, the items
+  // moved, converted again to be stored, so a Python class's __index__ or __float__ runs twice)
+  insert(i: number, v: any) {
+    const n = this.n;
+    let x = this.conv(v);
+    this.reserve(n + 1);
+    this.n = n + 1;
+    let j = i < 0 ? Math.max(0, i + n) : Math.min(i, n);
+    if (j !== n) this.a.copyWithin(j + 1, j, n);
+    if (typeof v === "object") x = this.conv(v);
+    if (j >= this.n) raise(T.IndexError, "array assignment index out of range");
+    this.a[j] = x;
   }
   items(): any[] {
     const out = new Array(this.n);
@@ -112,6 +130,11 @@ class ArrayIter {
 // (its module in the dict: the type itself stays immutable, as builtin types are)
 Ty.iteratorType("arrayiterator", ArrayIter).$dict.set("__module__", "array");
 
+// (the index converted, a user __index__ that may re-size the array, then checked against its length now)
+function arrayIndex(o: PyArray, k: any, what: string): number {
+  if (!O.isPyInt(k) && Ty.lookupDunder(k, "__index__") === undefined) raise(T.TypeError, "array indices must be integers");
+  return O.seqIndexIn(O.seqIndexRaw(k, what), o.n, what);
+}
 export function arrayGetitem(o: PyArray, k: any): any {
   if (typeof k === "number" && k >= 0 && k < o.n && Number.isInteger(k)) return o.get(k);
   if (k instanceof O.PySlice) {
@@ -124,18 +147,23 @@ export function arrayGetitem(o: PyArray, k: any): any {
     r.n = n;
     return r;
   }
-  return o.get(O.seqIndex(k, o.n, "array"));
+  return o.get(arrayIndex(o, k, "array"));
 }
 
 export function arraySetitem(o: PyArray, k: any, v: any): void {
   if (typeof k === "number" && k >= 0 && k < o.n && Number.isInteger(k)) {
-    o.a[k] = o.conv(v);
+    const x = o.conv(v);
+    if (k >= o.n) raise(T.IndexError, "array assignment index out of range");
+    o.a[k] = x;
     return;
   }
   if (k instanceof O.PySlice) {
+    // (the slice first; read again, as CPython's, when the array is given to itself)
+    let at = O.sliceIndices(k, () => o.n);
     if (!(v instanceof PyArray) || v.tc !== o.tc) raise(T.TypeError, `can only assign array (not "${typeName(v)}") to array slice`);
     const src = v.a.slice(0, v.n);
-    const [start, step, n] = O.sliceIndices(k, () => o.n);
+    if (v === o) at = O.sliceIndices(k, () => o.n);
+    const [start, step, n] = at;
     // (an empty array into an extended slice deletes it, as CPython's array_ass_subscr)
     if (step !== 1 && src.length === 0) return deleteExtended(o, start, step, n);
     if (step === 1) {
@@ -150,13 +178,17 @@ export function arraySetitem(o: PyArray, k: any, v: any): void {
     for (let i = 0, j = start; i < n; i++, j += step) o.a[j] = src[i];
     return;
   }
-  o.a[O.seqIndex(k, o.n, "array assignment")] = o.conv(v);
+  // (o.a read last: either conversion may re-size the array, which may move it)
+  const j = arrayIndex(o, k, "array assignment"), x = o.conv(v);
+  if (j >= o.n) raise(T.IndexError, "array assignment index out of range");
+  o.a[j] = x;
 }
 
 // (an extended slice's n elements deleted: each kept element moved down in order, as stored; i is deleted when
 // (i - start) / step is an integer q in [0, n), either sign of step)
 function deleteExtended(o: PyArray, start: number, step: number, n: number): void {
   if (n === 0) return;
+  o.resizable();
   const a0 = Math.min(start, start + (n - 1) * step), st = Math.abs(step);
   let w = a0;
   for (let i = a0; i < o.n; i++) {
@@ -172,6 +204,7 @@ export function arrayDelitem(o: PyArray, k: any): void {
     // __index__ that writes to the array is seen; the kept elements moved as stored, so a float's NaN bits stay)
     const [start, step, n] = O.sliceIndices(k, () => o.n);
     if (n === 0) return;
+    o.resizable();
     if (step === 1) {
       o.a.copyWithin(start, start + n, o.n);
       o.n -= n;
@@ -179,7 +212,8 @@ export function arrayDelitem(o: PyArray, k: any): void {
     }
     return deleteExtended(o, start, step, n);
   }
-  const j = O.seqIndex(k, o.n, "array assignment");
+  const j = arrayIndex(o, k, "array assignment");
+  o.resizable();
   o.a.copyWithin(j, j + 1, o.n);
   o.n--;
 }
@@ -202,7 +236,8 @@ newBuiltinModule("array", (m) => {
         if (tc !== "u") raise(T.TypeError, `cannot use a str to initialize an array with typecode '${tc}'`);
         for (const ch of init) r.push(ch.codePointAt(0)!);
       } else if (init instanceof PyBytes) r.frombytes(init.a.subarray(0, init.n));
-      else O.forEach(init, (v) => r.push(r.conv(v)));
+      else if (Array.isArray(init)) O.forEach(init, (v) => r.push(r.conv(v)));
+      else O.forEach(init, (v) => r.insert(r.n, v));
     }
     return r;
   };
@@ -267,6 +302,7 @@ newBuiltinModule("array", (m) => {
   M("__rmul__", repeat);
   M("__imul__", (r: PyArray, k: any) => {
     const x = repeat(r, k);
+    if (x.n !== r.n) r.resizable();
     r.a = x.a;
     r.n = x.n;
     return r;
@@ -275,7 +311,7 @@ newBuiltinModule("array", (m) => {
     const name = typeOf(r) === A ? "array" : typeOf(r).$name;
     return r.n === 0 ? `${name}('${r.tc}')` : `${name}('${r.tc}', ${r.tc === "u" ? repr(r.items().join("")) : repr(r.items())})`;
   });
-  M("append", (r: PyArray, v: any) => (r.push(r.conv(v)), null));
+  M("append", (r: PyArray, v: any) => (r.insert(r.n, v), null));
   M("extend", (r: PyArray, it: any) => {
     // (another array's stored bytes at once, as CPython's memcpy: a.extend(a) adds what a held before)
     if (it instanceof PyArray) {
@@ -283,7 +319,7 @@ newBuiltinModule("array", (m) => {
       r.frombytes(it.bytes().slice());
       return null;
     }
-    O.forEach(it, (v) => r.push(r.conv(v)));
+    O.forEach(it, (v) => r.insert(r.n, v));
     return null;
   });
   M("fromlist", (r: PyArray, l: any) => {
@@ -304,14 +340,7 @@ newBuiltinModule("array", (m) => {
     return r.items().join("");
   });
   M("insert", (r: PyArray, i: any, v: any) => {
-    const x = r.conv(v);
-    let j = Number(AC.ssizeArg(i));
-    if (j < 0) j = Math.max(0, j + r.n);
-    j = Math.min(j, r.n);
-    r.reserve(r.n + 1);
-    r.a.copyWithin(j + 1, j, r.n);
-    r.a[j] = x;
-    r.n++;
+    r.insert(Number(AC.ssizeArg(i)), v);
     return null;
   });
   M("pop", (r: PyArray, i: any = -1) => {
@@ -319,6 +348,7 @@ newBuiltinModule("array", (m) => {
     if (r.n === 0) raise(T.IndexError, "pop from empty array");
     const j = O.seqIndex(i, r.n, "pop");
     const v = r.get(j);
+    r.resizable();
     r.a.copyWithin(j, j + 1, r.n);
     r.n--;
     return v;
@@ -326,6 +356,7 @@ newBuiltinModule("array", (m) => {
   M("remove", (r: PyArray, v: any) => {
     const i = r.items().findIndex((x) => same(x, v));
     if (i < 0) raise(T.ValueError, "array.remove(x): x not in array");
+    r.resizable();
     r.a.copyWithin(i, i + 1, r.n);
     r.n--;
     return null;

@@ -1,12 +1,13 @@
 // memoryview: a one-dimensional view of the bytes of a buffer exporter
 // (bytes, bytearray, array.array), sharing memory with it.
 
-import { T, DONE, PyBytes, PyByteArray, NotImplemented, Ellipsis, raise, typeName, typeOf, tuple, isinstance, table, sig, unbox } from "./object";
+import { T, DONE, PyBytes, PyByteArray, NotImplemented, Ellipsis, raise, typeName, typeOf, tuple, isinstance, lookupType, table, sig, unbox } from "./object";
 import * as O from "./ops";
 import { ssizeArg } from "./argconv";
 import * as Ty from "./types";
 import { PyArray, SIZES } from "./array";
 import { builtins } from "./builtins";
+import { fromHalf, toHalf } from "./struct";
 
 const FORMATS: Record<string, number> = table({ ...SIZES, c: 1, "?": 1, n: 8, N: 8, P: 8, e: 2 });
 
@@ -21,6 +22,8 @@ export class PyMemoryView {
   // (a zero-dimensional view, cast with shape []: its one item, no length, indexed by () alone)
   zeroDim = false;
   mbuf: Managed | null = null;
+  // (the buffers of it held now by a method running: not released meanwhile)
+  $exports = 0;
   constructor(
     public obj: any, // the exporter (bytes, bytearray or array)
     public fmt: string,
@@ -61,39 +64,40 @@ export class PyMemoryView {
       case "u": return String.fromCodePoint(dv.getUint32(o, true));
       case "l": case "q": case "n": return O.normBig(dv.getBigInt64(o, true));
       case "L": case "Q": case "N": case "P": return O.normBig(dv.getBigUint64(o, true));
+      case "e": return O.mkfloat(fromHalf(dv.getUint16(o, true)));
       case "f": return O.mkfloat(dv.getFloat32(o, true));
       case "d": return O.mkfloat(dv.getFloat64(o, true));
     }
     raise(T.NotImplementedError, `memoryview: format ${this.fmt} not supported`);
   }
+  // (the value converted, then the memory read: the conversion may run Python code, which may move it)
   set(i: number, v: any) {
     if (this.readonly) raise(T.TypeError, "cannot modify read-only memory");
-    const b = this.raw();
-    const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
-    const o = this.offset(i);
-    if (this.fmt === "c") {
-      if (!(v instanceof PyBytes) || v.n !== 1) raise(T.ValueError, "memoryview: invalid value for format 'c'");
-      b[o] = v.a[0];
-      return;
-    }
-    if (this.fmt === "?") {
-      b[o] = O.truth(v) ? 1 : 0;
-      return;
-    }
-    if (this.fmt === "e") raise(T.NotImplementedError, "memoryview: format e not supported");
     let x: any;
     try {
-      x = PyArray.prototype.conv.call({ tc: this.fmt === "n" ? "q" : this.fmt === "N" || this.fmt === "P" ? "Q" : this.fmt } as any, v);
+      if (this.fmt === "c") {
+        if (!(v instanceof PyBytes) || v.n !== 1) raise(T.ValueError, "memoryview: invalid value for format 'c'");
+        x = v.a[0];
+      } else if (this.fmt === "?") x = O.truth(v) ? 1 : 0;
+      else {
+        const tc: Record<string, string> = { n: "q", N: "Q", P: "Q", e: "d" };
+        x = PyArray.prototype.conv.call({ tc: tc[this.fmt] ?? this.fmt } as any, v);
+        if (this.fmt === "e") x = toHalf(x);
+      }
     } catch (e: any) {
+      if (this.fmt === "c" || this.fmt === "?") throw e;
       if (isinstance(e, T.OverflowError)) raise(T.ValueError, `memoryview: invalid value for format '${this.fmt}'`);
       if (isinstance(e, T.TypeError)) raise(T.TypeError, `memoryview: invalid type for format '${this.fmt}'`);
       throw e;
     }
+    const b = this.raw();
+    const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    const o = this.offset(i);
     switch (this.fmt) {
-      case "B": b[o] = x; return;
+      case "B": case "c": case "?": b[o] = x; return;
       case "b": dv.setInt8(o, x); return;
       case "h": dv.setInt16(o, x, true); return;
-      case "H": dv.setUint16(o, x, true); return;
+      case "H": case "e": dv.setUint16(o, x, true); return;
       case "i": dv.setInt32(o, x, true); return;
       case "I": case "u": dv.setUint32(o, x, true); return;
       case "l": case "q": case "n": dv.setBigInt64(o, BigInt(x), true); return;
@@ -144,6 +148,9 @@ function release(m: PyMemoryView): null {
   return null;
 }
 
+const releaseCall = (m: PyMemoryView): null =>
+  m.$exports > 0 ? raise(T.BufferError, `memoryview has ${m.$exports} exported buffer${m.$exports === 1 ? "" : "s"}`) : release(m);
+
 // (a view of a bytes' or bytearray's own storage, a subclass's too)
 const ownView = (b: PyBytes): PyMemoryView => new PyMemoryView(b, "B", 1, 0, b.n, 1, !(b instanceof PyByteArray));
 
@@ -171,6 +178,7 @@ function make(x: any): PyMemoryView {
     if (!(v instanceof PyMemoryView)) raise(T.TypeError, "__buffer__ returned non-memoryview object");
     v.raw();
     const m = new PyMemoryView(v.obj, v.fmt, v.itemsize, v.start, v.n, v.step, v.readonly);
+    m.zeroDim = v.zeroDim;
     m.mbuf = { exp: x, view: v, views: 1 };
     return m;
   }
@@ -199,12 +207,24 @@ class MemoryIter {
 }
 Ty.iteratorType("memory_iterator", MemoryIter);
 
-// Items of another buffer, for comparisons and slice assignment.
-function otherItems(o: any): [string, any[]] | undefined {
-  if (o instanceof PyMemoryView) return [o.fmt, o.items()];
-  if (o instanceof PyArray) return [o.tc, o.items()];
-  if (o instanceof PyBytes) return ["B", Array.from(o.a.subarray(0, o.n))];
-  return undefined;
+// A view of another buffer, held, with its release, for a comparison and slice assignment; undefined for what is none
+// here: an ndarray, whose __buffer__ has a way of its own, and np.str_, one item of UCS4 characters in NumPy, its bytes
+// here.
+function viewOf(o: any): [PyMemoryView, () => void] | undefined {
+  if (Ty.pyExporter(o)) {
+    if (lookupType(typeOf(o), "__buffer__") === O.ndarrayBytes.ofStr || O.ndarrayBytes.of?.(o, true) !== undefined) return undefined;
+  } else if (!(o instanceof PyMemoryView || o instanceof PyArray || o instanceof PyBytes)) return undefined;
+  const v = make(o), unpin = O.bytesHooks.pin(o instanceof PyMemoryView ? o : v);
+  return [v, () => (unpin(), release(v), undefined)];
+}
+// (whether two views have the same shape and items, as CPython's memory_richcompare: the bytes of one integer format as
+// they are, else the items unpacked fresh and compared by value alone, as its unpack_cmp: a NaN is never equal)
+const INTEGERS = new Set("BbhHiIlLqQnNP");
+function sameItems(a: PyMemoryView, b: PyMemoryView): boolean {
+  if (a.zeroDim !== b.zeroDim || a.n !== b.n) return false;
+  if (a.fmt !== b.fmt || !INTEGERS.has(a.fmt)) return O.seqCmp(a.items(), b.items(), "__eq__", false);
+  const bytes = (m: PyMemoryView) => (m.step === 1 ? m.raw().subarray(m.start, m.start + m.n * m.itemsize) : m.bytes());
+  return Buffer.compare(bytes(a), bytes(b)) === 0;
 }
 
 const MV = Ty.builtinTypeFor("memoryview", PyMemoryView, "builtins", make);
@@ -219,6 +239,22 @@ M("__len__", (m: PyMemoryView) => {
   if (m.zeroDim) raise(T.TypeError, "0-dim memory has no length");
   return m.n;
 });
+// (a key of a one-dimensional view that is no slice, as CPython's memory_subscript: an index, or a tuple of one)
+function itemKey(m: PyMemoryView, k: any, multiSlice: string): number {
+  const isIndex = (x: any): boolean => O.isPyInt(x) || Ty.lookupDunder(x, "__index__") !== undefined;
+  if (Array.isArray(k) && !isIndex(k) && isinstance(k, T.tuple)) {
+    if (k.every(isIndex)) {
+      if (k.length === 0) raise(T.NotImplementedError, "sub-views are not implemented");
+      if (k.length > 1) raise(T.TypeError, `cannot index 1-dimension view with ${k.length}-element tuple`);
+      k = k[0];
+    } else if (k.every((x) => x instanceof O.PySlice)) raise(T.NotImplementedError, multiSlice);
+  }
+  if (!isIndex(k)) raise(T.TypeError, "memoryview: invalid slice key");
+  let i = O.seqIndexRaw(k, "memoryview");
+  if (i < 0) i += m.n;
+  if (i < 0 || i >= m.n) raise(T.IndexError, "index out of bounds on dimension 1");
+  return i;
+}
 M("__getitem__", (m: PyMemoryView, k: any) => {
   m.raw();
   if (m.zeroDim) return k === Ellipsis ? m : zeroDimKey(k) ? m.get(0) : zeroDimIndex();
@@ -226,11 +262,7 @@ M("__getitem__", (m: PyMemoryView, k: any) => {
     const [start, step, n] = O.sliceIndices(k, m.n);
     return share(m, new PyMemoryView(m.obj, m.fmt, m.itemsize, m.offset(start), n, m.step * step, m.readonly));
   }
-  if (!O.isPyInt(k) && Ty.lookupDunder(k, "__index__") === undefined) raise(T.TypeError, "memoryview: invalid slice key");
-  let i = O.seqIndexRaw(k, "memoryview");
-  if (i < 0) i += m.n;
-  if (i < 0 || i >= m.n) raise(T.IndexError, "index out of bounds on dimension 1");
-  return m.get(i);
+  return m.get(itemKey(m, k, "multi-dimensional slicing is not implemented"));
 });
 // (deletion never re-sizes a view: refused, a released view's ValueError first, as CPython's memory_ass_sub)
 M("__delitem__", (m: PyMemoryView, _k: any) => {
@@ -238,6 +270,7 @@ M("__delitem__", (m: PyMemoryView, _k: any) => {
   raise(T.TypeError, "cannot delete memory");
 });
 M("__setitem__", (m: PyMemoryView, k: any, v: any) => {
+  if (m.released) raise(T.ValueError, "operation forbidden on released memoryview object");
   if (m.readonly) raise(T.TypeError, "cannot modify read-only memory");
   if (m.zeroDim) {
     if (!zeroDimKey(k)) zeroDimIndex();
@@ -245,30 +278,41 @@ M("__setitem__", (m: PyMemoryView, k: any, v: any) => {
     return null;
   }
   if (k instanceof O.PySlice) {
-    const [start, step, n] = O.sliceIndices(k, m.n);
-    const src = otherItems(v);
-    if (src === undefined) raise(T.TypeError, `a bytes-like object is required, not '${typeName(v)}'`);
-    const [fmt, items] = src;
-    if (fmt !== m.fmt || items.length !== n) raise(T.ValueError, "memoryview assignment: lvalue and rvalue have different structures");
-    for (let i = 0, j = start; i < n; i++, j += step) m.set(j, items[i]);
+    // (the source's buffer taken before the slice is converted, then its bytes copied as they are, as CPython's
+    // memory_ass_sub and copy_single)
+    const [src, done] = viewOf(v) ?? raise(T.TypeError, `a bytes-like object is required, not '${typeName(v)}'`);
+    try {
+      const [start, step, n] = O.sliceIndices(k, m.n), size = m.itemsize;
+      m.raw();
+      if (src.fmt !== m.fmt || src.zeroDim || src.n !== n) raise(T.ValueError, "memoryview assignment: lvalue and rvalue have different structures");
+      const from = src.bytes(), to = m.raw();
+      if (step * m.step === 1) to.set(from, m.offset(start));
+      else for (let i = 0; i < n; i++) for (let j = 0, at = m.offset(start + i * step); j < size; j++) to[at + j] = from[i * size + j];
+    } finally {
+      done();
+    }
     return null;
   }
-  let i = O.seqIndexRaw(k, "memoryview");
-  if (i < 0) i += m.n;
-  if (i < 0 || i >= m.n) raise(T.IndexError, "index out of bounds on dimension 1");
-  m.set(i, v);
+  m.set(itemKey(m, k, "memoryview slice assignments are currently restricted to ndim = 1"), v);
   return null;
 });
 M("__iter__", (m: PyMemoryView) => (m.zeroDim ? zeroDimIndex() : new MemoryIter(m)));
 M("__eq__", (m: PyMemoryView, o: any) => {
-  if (m === o) return true;
-  const b = otherItems(o);
+  // (a released one equals only itself, and asks nothing of the other)
+  if (m.released) return m === o;
+  if (o instanceof PyMemoryView) return !o.released && sameItems(m, o);
+  let b: [PyMemoryView, () => void] | undefined;
+  try {
+    b = viewOf(o);
+  } catch (e) {
+    if (!O.bytesHooks.cleared(e)) throw e;
+  }
   if (b === undefined) return NotImplemented;
-  if (m.released || (o instanceof PyMemoryView && o.released)) return false;
-  // (a zero-dimensional view equals only another: their shapes differ otherwise)
-  if (m.zeroDim !== (o instanceof PyMemoryView && o.zeroDim)) return false;
-  // (items unpacked fresh, compared by value alone, as CPython's unpack_cmp: a NaN is never equal)
-  return O.seqCmp(m.items(), b[1], "__eq__", false);
+  try {
+    return sameItems(m, b[0]);
+  } finally {
+    b[1]();
+  }
 });
 M("__ne__", (m: PyMemoryView, o: any) => {
   const r = MV.$dict.get("__eq__")(m, o);
@@ -295,8 +339,8 @@ M("__repr__", (m: PyMemoryView) => `<${m.released ? "released " : ""}memory at 0
 // reference counting, no deterministic finalization of an abandoned generator's with block), so counting one would
 // lock the bytearray for good: design/python-deviations.md)
 M("__enter__", (m: PyMemoryView) => m);
-M("__exit__", (m: PyMemoryView, ..._a: any[]) => release(m));
-M("release", (m: PyMemoryView) => release(m));
+M("__exit__", (m: PyMemoryView, ..._a: any[]) => releaseCall(m));
+M("release", (m: PyMemoryView) => releaseCall(m));
 M("tobytes", (m: PyMemoryView, _order: any = null) => new PyBytes(m.bytes()));
 M("tolist", (m: PyMemoryView) => (m.zeroDim ? m.get(0) : m.items()));
 Ty.clinicMethod(MV, "hex", ["sep", "bytes_per_sep"], 0, (m: PyMemoryView, sep: any = undefined, bps: any = undefined) => Ty.bytesHex(m.bytes(), sep, bps));
