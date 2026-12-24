@@ -5,7 +5,8 @@
 //                                       unless given; sensors: how many were copied, each waiting for its own approval)
 //   clone.list {conversation?}       -> {requests}     (what agents asked, waiting and decided; one conversation's)
 //   clone.get {id}                   -> {request}      (every fact it asks for, and the sha that approves just that)
-//   clone.approve {id, sha, tags?, summary?, sensors?} -> as clone.make   (only what was asked, or less)
+//   clone.approve {id, sha, tags?, summary?, sensors?} -> as clone.make   (only what was asked, or less; a tag the asking
+//                                       agent hasn't, and a summary of another's conversation, only when named here)
 //   clone.decline {id}               -> {declined}
 // Notification: clone.changed {} (ask clone.list again). On a host where cloning is off, every one of them refuses.
 import { CHAT_ID_RE } from "../chats/log.ts";
