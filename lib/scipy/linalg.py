@@ -11,7 +11,9 @@ Written for Sagebrush and matched to SciPy 1.18.1 by its behaviour, not its
 code (expm apart).  Results agree with SciPy's to rounding, and to the last bit for
 small matrices; SciPy calls LAPACK's own routines (and picks a solver by the
 matrix's structure), so from about 3 x 3 on the last bits can differ.
-float32 matrices are computed in float64 and given back as float32.  expm
+float32 matrices are computed in float64 and given back as float32; where
+that shows a pivot of lu_factor to be 0 to single precision, it is given
+back as 0, with LinAlgWarning, also where SciPy's rounding hides it.  expm
 is the scaling and squaring method with Pade approximants (N. J. Higham,
 SIAM J. Matrix Anal. Appl. 26, 2005; A. H. Al-Mohy and N. J. Higham, ibid.
 31, 2009), its degree and scaling chosen as SciPy's
@@ -723,10 +725,22 @@ def _lu_one(m):
 
 
 def _lu_checks(a, check_finite):
+    a = np.asarray(a)
+    if a.dtype == object:
+        a = a.astype(np.float64)
     a = _validated(a, check_finite)
-    if a.dtype.kind == "c":
+    if a.dtype.kind == "c" and a.size:
         raise _unsupported("the LU factorization of a complex matrix")
     return a
+
+
+def _lu_single(*arrays):
+    """whether LAPACK's LU routines take these in single precision: every one bool, an 8- or 16-bit integer, float32 or
+    complex64, whatever NumPy's common type of them is"""
+    for a in arrays:
+        if a.dtype.kind not in "biufc" or a.dtype.itemsize > (8 if a.dtype.kind == "c" else 4 if a.dtype.kind == "f" else 2):
+            return False
+    return True
 
 
 def lu(a, permute_l=False, overwrite_a=False, check_finite=True, p_indices=False):
@@ -737,17 +751,21 @@ def lu(a, permute_l=False, overwrite_a=False, check_finite=True, p_indices=False
     a = _lu_checks(a, check_finite)
     if a.ndim < 2:
         raise ValueError("The input array must be at least two-dimensional.")
-    single = _single(a)
+    single = _lu_single(a)
     M, N = a.shape[-2:]
     K = min(M, N)
     lead = a.shape[:-2]
+    if a.size == 0:
+        # (SciPy's: no rows to permute, even where a has some, or an empty stack of them)
+        dtype = _work(a).dtype
+        L, U = _back(np.zeros(lead + (M, K), dtype), single), _back(np.zeros(lead + (K, N), dtype), single)
+        if permute_l:
+            return L, U
+        return np.zeros(lead + (0,), dtype=np.int32) if p_indices else _back(np.zeros(lead + (0, 0)), single), L, U
     stack = _work(a).reshape((-1, M, N))
     P, L, U = [], [], []
     for i in range(stack.shape[0]):
-        if K:
-            f, perm = _lu_one(stack[i])
-        else:
-            f, perm = np.zeros((M, N)), list(range(M))
+        f, perm = _lu_one(stack[i])
         L.append(np.tril(f[:, :K], -1) + np.eye(M, K))
         U.append(np.triu(f[:K, :]))
         P.append(perm)
@@ -772,13 +790,26 @@ def lu(a, permute_l=False, overwrite_a=False, check_finite=True, p_indices=False
 def lu_factor(a, overwrite_a=False, check_finite=True):
     """The packed LU factorization of a, as (lu, piv) for lu_solve: lu holds
     l below the diagonal (its unit diagonal not stored) and u on and above
-    it; row i was interchanged with row piv[i]."""
+    it; row i was interchanged with row piv[i].  For a stack of matrices, the
+    stacks of both, in a list."""
+    a = np.asarray(a)
+    if a.ndim <= 2:
+        return _lu_factor_one(a, check_finite)
+    lead = a.shape[:-2]
+    if 0 in lead:
+        raise ValueError("`lu_factor` does not support zero-size batches.")
+    each = [_lu_factor_one(m, check_finite) for m in a.reshape((_math.prod(lead),) + a.shape[-2:])]
+    return [np.array([x[k] for x in each], dtype=each[0][k].dtype).reshape(lead + each[0][k].shape) for k in (0, 1)]
+
+
+def _lu_factor_one(a, check_finite):
+    if a.size == 0:
+        # (SciPy's: a itself, in its own type, and no interchanges)
+        return a.copy(), np.zeros(0, dtype=np.int32)
     a = _lu_checks(a, check_finite)
     if a.ndim != 2:
         raise _unsupported("lu_factor of an array that is not a matrix")
     M, N = a.shape
-    if min(M, N) == 0:
-        return _back(np.zeros((M, N)), _single(a)), np.zeros(0, dtype=np.int32)
     f, perm = _lu_one(_work(a))
     # (LAPACK's interchanges from the final row order: at step i, the row now at i came from piv[i])
     cur = list(range(M))
@@ -790,30 +821,72 @@ def lu_factor(a, overwrite_a=False, check_finite=True):
         ri, rj = cur[i], cur[j]
         cur[i], cur[j] = rj, ri
         where[rj], where[ri] = i, j
-    return _back(f, _single(a)), np.array(piv, dtype=np.int32)
+    single = _lu_single(a)
+    if single:
+        # (f was computed in double.  A pivot that cancelled to below 2**-40 of the terms it is the sum of is 0 to single
+        #  precision, whose rounding of the factors alone changes that sum by up to 2**-24 of them: given back as 0, with
+        #  the warning, not as the rounding error it is, which would solve a singular system to large wrong numbers)
+        K = min(M, N)
+        d = np.abs(np.diag(f)[:K])
+        terms = d + (np.abs(np.tril(f, -1)[:K, :K]) * np.abs(np.triu(f, 1)[:K, :K]).T).sum(axis=1)
+        for i in np.flatnonzero(d < terms * 2.0 ** -40).tolist():
+            f[i, i] = 0.0
+    f = _back(f, single)
+    for i in range(min(M, N)):
+        if f[i, i] == 0:
+            _warnings.warn("Diagonal number %d is exactly zero. Singular matrix." % (i + 1), LinAlgWarning, stacklevel=3)
+            break
+    return f, np.array(piv, dtype=np.int32)
 
 
 def lu_solve(lu_and_piv, b, trans=0, overwrite_b=False, check_finite=True):
     """The solution x of a @ x = b (trans=0) or a.T @ x = b (trans=1 or 2)
-    from lu_factor's (lu, piv) of the square a."""
-    lu_, piv = lu_and_piv
-    lu_ = _validated(lu_, check_finite)
-    b1 = _validated(b, check_finite)
+    from lu_factor's (lu, piv) of the square a.  Stacks of factors, of
+    interchanges and of right-hand sides (their last two axes) are broadcast
+    together."""
+    arrays = lu_, piv, b1 = [np.asarray(x) for x in (*lu_and_piv, b)]
+    leads = lu_.shape[:-2], piv.shape[:-1], b1.shape[:-2]
+    if any(leads):
+        lead = np.broadcast_shapes(*leads)
+        if 0 in lead:
+            raise ValueError("`_lu_solve` does not support zero-size batches.")
+        if leads[0] or leads[1]:
+            count = _math.prod(lead)
+            each = [np.broadcast_to(x, lead + x.shape[len(l):]).reshape((count,) + x.shape[len(l):])
+                    for x, l in zip(arrays, leads)]
+            each = [_lu_solve_one(each[0][i], each[1][i], each[2][i], trans, check_finite) for i in range(count)]
+            return np.array(each, dtype=each[0].dtype).reshape(lead + each[0].shape)
+    return _lu_solve_one(lu_, piv, b1, trans, check_finite)
+
+
+def _lu_solve_one(lu_, piv, b1, trans, check_finite):
+    # (b1 of 3 or more dimensions: a stack of right-hand sides for these factors, solved together)
+    if b1.dtype != object:
+        b1 = _validated(b1, check_finite)
+    core = b1.shape[-2:]
+    if lu_.shape[0] != core[0]:
+        raise ValueError("Shapes of lu %s and b %s are incompatible" % (lu_.shape, core))
+    single = _lu_single(lu_, b1)
+    if b1.size == 0:
+        # (SciPy solves a 2 x 2 system of these types for the result's, so it reads the text in a string array's place)
+        if lu_.dtype.kind in "SU":
+            raise ValueError("could not convert string to float: np.%s" % ("str_('')" if lu_.dtype.kind == "U" else "bytes_(b'')"))
+        return _back(np.zeros(b1.shape, np.complex128 if "c" in lu_.dtype.kind + b1.dtype.kind else np.float64), single)
     if trans not in (0, 1, 2):
         raise ValueError("trans must be 0, 1 or 2")
     if lu_.ndim != 2 or lu_.shape[0] != lu_.shape[1]:
         raise _unsupported("lu_solve with factors that are not of a square matrix")
-    n = lu_.shape[0]
-    # (b of 3 or more dimensions is a stack of (n, k) right-hand sides, its last two axes, as SciPy's)
-    core = b1.shape[-2:] if b1.ndim > 2 else b1.shape
-    if core[:1] != (n,):
-        raise ValueError("Shapes of lu %s and b %s are incompatible" % (lu_.shape, core))
     if lu_.dtype.kind == "c" or b1.dtype.kind == "c":
         raise _unsupported("lu_solve with complex factors or right-hand sides")
+    n = lu_.shape[0]
+    piv = [int(p) for p in piv.tolist()]
+    if len(piv) != n:
+        raise ValueError("unexpected array size: new_size=%d, got array with arr_size=%d" % (n, len(piv)))
+    if min(piv) < 0 or max(piv) >= n:
+        raise ValueError("piv must hold row numbers from 0 to %d" % (n - 1))
     f = lu_.astype(np.float64)
     moved = np.moveaxis(b1, -2, 0) if b1.ndim > 2 else b1
     x = moved.astype(np.float64).reshape(n, -1).copy()
-    piv = [int(p) for p in np.asarray(piv).tolist()]
     L = np.tril(f, -1) + np.eye(n)
     U = np.triu(f)
     if trans == 0:
@@ -825,12 +898,12 @@ def lu_solve(lu_and_piv, b, trans=0, overwrite_b=False, check_finite=True):
     else:
         x = _tri_solve(U.T, x, True)
         x = _tri_solve(L.T, x, False)
-        for i in range(len(piv) - 1, -1, -1):
+        for i in range(n - 1, -1, -1):
             p = piv[i]
             if p != i:
                 x[[i, p]] = x[[p, i]]
     x = np.moveaxis(x.reshape(moved.shape), 0, -2) if b1.ndim > 2 else x.reshape(b1.shape)
-    return _back(x, _single(lu_) and _single(b1))
+    return _back(x, single)
 
 
 def _tri_solve(T, x, lower):

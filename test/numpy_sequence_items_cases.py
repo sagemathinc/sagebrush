@@ -122,3 +122,25 @@ for n, g in dict(add=lambda: [R()] + x, radd=lambda: x + [R()], own=lambda: R() 
     Counted.n = 0
     T("reads " + n, g)
     print("reads", n, Counted.n)
+# one element, a whole view and fill: a flat iterator is an object with a text and no value, a buffer a sequence
+SRC = dict(flat=lambda: np.arange(3).flat, deque=lambda: D([1, 2, 3]), ints=lambda: A("i", [1, 2, 3]), float=lambda: A("d", [2.5]), chars=lambda: A("u", "abc"),
+           bytearray=lambda: bytearray(b"abc"), view=lambda: memoryview(b"abc"), intview=lambda: memoryview(A("i", [4, 5, 6])))
+def put(dt, k, v):
+    a = np.zeros(3, dt)
+    if k is None: a.fill(v)
+    else: a[k] = v
+    return str(a.tolist()).split(" object at")[0]
+for dt in ("U5", "f8", "i8", "i1", "?", "c16", "f4"):
+    for n, v in SRC.items():
+        for k in (0, slice(None), [0, 1, 2], None): T("put %s %s %s" % (dt, n, k), lambda: put(dt, k, v()))
+# an array over an array.array shares its memory
+def shared(t, items, new):
+    b = A(t, items); a = np.asarray(b); a[0] = new
+    return b[0], a.dtype
+for t in "bBhHiIlLfd": T("shared " + t, lambda: shared(t, [1, 2], 9))
+for c in (True, None, False):
+    for dt in (None, "f4", "U3", object):
+        T("copy %s %s" % (c, dt), lambda: np.array(A("i", [1, 2]), dtype=dt, copy=c))
+        if c is not False or dt: T("copy chars %s %s" % (c, dt), lambda: np.array(A("u", "ab"), dtype=dt, copy=c))
+# a 64-bit item into objects is its integer, exact
+for t in "qQlL": T("wide " + t, lambda: np.array(A(t, [2**62 + 1, 3]), dtype=object)); T("wide view " + t, lambda: np.asarray(memoryview(A(t, [2**62 + 1, 3, 5]))[::-2], object))

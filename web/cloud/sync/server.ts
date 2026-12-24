@@ -48,6 +48,7 @@ import { openBlobToken } from "./blob-token.ts";
 import { accountHash, checkRelease, fields, hmacHex, isAddress, isNat, isSha, same, LIMITS, NO_RELEASE, URL_MS, SyncError, type Release, type Result } from "../../sync-protocol/protocol.ts";
 import { FloorCache, admitted, floorWire, isStaleBuild, served } from "./floors.ts";
 import { freshCovers, freshRefusal } from "../auth/fresh.ts";
+import { FRESH_AUTH } from "../../sync/e2e-chain.ts";
 import { e2eOn, agentOn, allowed, gate, gateOn, testMode, tieredOn, type SyncEnv } from "../../sync/env.ts";
 import { NOT_YET, noPlanSource } from "./interim-plan.ts";
 import { AGENT, tokenOf } from "../../sync/agent-token.ts";
@@ -466,7 +467,10 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
       } catch {
         return err(400, "invalid", { message: "send {entry, keyring?, wrappers}" });
       }
-      return answer(await stub.e2eAppend({ account: who.id, bind, entry: b.entry, keyring: b.keyring, wrappers: b.wrappers }), (v) => json(v, 201));
+      // (adding a device, of any kind, needs a sign-in confirmed recently: the store says which entry is an add)
+      const r = await stub.e2eAppend({ account: who.id, bind, entry: b.entry, keyring: b.keyring, wrappers: b.wrappers, fresh: freshCovers(who.reauthMs) });
+      if ("error" in r && r.error.detail?.reason === FRESH_AUTH) return freshRefusal();
+      return answer(r, (v) => json(v, 201));
     }
     if (p === "/api/sync/v1/e2e/wrapper" && m === "GET") {
       const kind = url.searchParams.get("kind"), id = url.searchParams.get("id");
@@ -476,7 +480,7 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
     if (kr && m === "GET") return answer(await stub.e2eKeyring({ account: who.id, bind, epoch: Number(kr[1]) }), json);
     // a storage volume's wrapped master keys (volume-key.mjs): stored only with a device's signature, and from a session
     // whose sign-in was confirmed recently (fresh auth); read with the session alone
-    const vk = p.match(/^\/api\/sync\/v1\/e2e\/volume-key\/([A-Za-z0-9_.-]{1,128})$/);
+    const vk = p.match(/^\/api\/sync\/v1\/e2e\/volume-key\/([a-z2-7]{26})$/);
     if (vk && m === "GET") return answer(await stub.e2eVolumeKeys({ account: who.id, bind, volume: vk[1] }), json);
     if (vk && m === "PUT") {
       if (!freshCovers(who.reauthMs)) return freshRefusal();
@@ -485,9 +489,9 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
       if (text === null) return err(413, "limit", { limit: "body_bytes", max: 4 << 10 });
       let b: Record<string, unknown>;
       try {
-        b = fields(JSON.parse(text), ["key_id", "epoch", "wrapped", "commit", "signer", "sig"], "volume key");
+        b = fields(JSON.parse(text), ["key_gen", "recipient_kind", "recipient_id", "alg", "sealed", "commitment", "signer", "sig"], "volume key");
       } catch {
-        return err(400, "invalid", { message: "send {key_id, epoch, wrapped, commit, signer, sig}" });
+        return err(400, "invalid", { message: "send {key_gen, recipient_kind, recipient_id, alg, sealed, commitment, signer, sig}" });
       }
       return answer(await stub.e2eVolumeKeyPut({ account: who.id, bind, volume: vk[1], body: b }), (v) => json(v, v.stored === "new" ? 201 : 200));
     }

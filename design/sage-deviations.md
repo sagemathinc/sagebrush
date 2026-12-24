@@ -4,6 +4,16 @@ The places where Sagebrush's Sage preparser and Sage mode knowingly differ from 
 oracle), each by a ruling, with the reason and the test that pins both texts.  Anything else that differs from Sage
 is a bug.
 
+## A number right after a keyword
+
+`x if y else.5` and `return.5` are valid Python: the number `.5` after a keyword. Sage 10.10's preparser reads the keyword
+as a name and writes `else.gen(5)` and `return.gen(5)`, a syntax error when the line runs. A keyword has no generators, so
+Sagebrush reads the number: `print(0 if 1 == 2 else.5)` prints `0.500000000000000`. Pinned by `KEYWORDS` in
+`test/sagepre-statements.test.ts`.
+
+A name may also end in a combining mark: with `R̂ = QQ['x']`, `R̂.0` is the generator `x`. Sage 10.10 writes
+`R̂RealNumber('.0')`, a call of an unknown name. Pinned by `GENERATORS` in the same file.
+
 ## A literal after a comment inside an f-string field is preparsed
 
 In an f-string's replacement field, Sage's preparser stops preparsing at a `#` comment and leaves the rest of the
@@ -430,6 +440,15 @@ go in product code verbatim. The facts both texts share are pinned against Sage 
 `sage-tests/test_latex_mathjax.sage`, and Sagebrush's own first line by the doctest of `LatexExamples` in
 `lib/_sage_expr.py`.
 
+## The default Cayley graph of a subgroup
+
+For `T = SymmetricGroup(4)` and `H = T.subgroup([T((3,4)), T((1,2))])`, Sage 10.10's `H.cayley_graph()` stops with an
+internal `AttributeError` (no attribute `cartan_type`), although `PermutationGroup([(3,4),(1,2)]).cayley_graph()`
+works. Sagebrush gives the graph on the subgroup's own generators, the same graph as for that group. With
+`generators=` both give the same answer.
+
+Ruling: December 22, 2026 (an accidental internal error is not a convention). Pinned by `test/group-algebra.test.ts`.
+
 ## `factor` of NaN and of an infinity
 
 A nonzero element of a field has no prime factors: its factorization is itself, as the unit. Sage 10.10 answers so for
@@ -480,6 +499,17 @@ For a root far below 1 that is exactly representable in the target field, Sage 1
 The proof: $2^{-125}$ is exactly representable in `RR` (53-bit), and it is the polynomial's only root.
 
 Ruling: December 21, 2026 (project ruling), as a general rule: where Sage's numeric answer is wrong by more than its own working precision, Sagebrush returns the correct value and records the case here as an intentional divergence, with the exact value as proof, not as a mismatch. Found by the algorithm-atlas audit of area 3. Pinned by the example in `lib/_sage_poly.py` (`Polynomial.roots`).
+
+## Inverses modulo a polynomial with rational coefficients
+
+`f.inverse_mod(m)` over GF(q)[x], q not a prime, converts a modulus over QQ into the ring first. (Over a prime field Sage refuses a modulus with a denominator, and so does Sagebrush.) For a modulus with a denominator, Sage 10.10 returns 0 even when `f` has a nonzero inverse, or none.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `f = x^3 + 2*x + 1` over GF(49), `f.inverse_mod(q/3 + 1)` with `q = QQ['x'].gen()` | `0` | `5` |
+| the same over GF(8) | `0` | `ArithmeticError: element is non-invertible` |
+
+**Proof.** Over GF(49), 1/3 = 5, so the modulus is 5*x + 1, whose root is x = 4. Since f(4) = 64 + 8 + 1 = 3 in GF(7), the inverse is 1/3 = 5, and 5*f - 1 is divisible by the modulus. Zero can't be an inverse modulo a polynomial of positive degree. Over GF(8), 1/3 = 1, so the modulus is x + 1, and f(1) = 1 + 0 + 1 = 0: f is divisible by it and has no inverse. The first case is pinned by a doctest of `inverse_mod`.
 
 ## Square roots modulo n
 
