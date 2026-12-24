@@ -1021,7 +1021,8 @@ def power(a, b):
         try:
             r = a ** b
         except ZeroDivisionError:
-            return _math.inf
+            # (-0 to a negative odd integer is -Inf, as in an array)
+            return -_math.inf if _math.copysign(1.0, a) < 0 and b == _math.floor(b) and b % 2 == 1 else _math.inf
         except OverflowError:
             return _math.inf if a > 0 or b == _math.floor(b) and b % 2 == 0 else -_math.inf
         if type(r) is float and r == 0 and not (b == _math.floor(b) and _math.fmod(b, 2.0) != 0):
@@ -1662,7 +1663,7 @@ def _eig_function(A, f):
     ok = _lu_factors(V) is not None
     if ok:
         W = np.linalg.inv(V) if V.dtype.kind != "c" else _solve(V, np.eye(V.shape[0]))
-        ok = np.max(np.abs(V)) * np.max(np.abs(W)) < 1e10
+        ok = np.max(np.abs(V)) * np.max(np.abs(W)) < 1e7  # (two equal eigenvalues come out 1e-8 apart)
     if not ok:
         raise _err("This power of a matrix without a full set of independent eigenvectors is not supported in Sagebrush.")
     return V @ np.diag(d) @ W

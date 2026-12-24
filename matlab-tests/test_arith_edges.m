@@ -39,6 +39,8 @@ refused(@() eps(int8(5)));
 refused(@() isprime(NaN));
 refused(@() isprime(1+2i));
 refused(@() [1 1; 0 1]^0.5);
+refused(@() [3 1; -1 1]^0.5);
+show([(-0)^-1 (-0)^-2 0^-1 (-0)^-0.5]);
 refused(@() max([1 2 3], []));
 try
   [X, Y, Z] = meshgrid(1:2, 1:3); fprintf('answered\n');
