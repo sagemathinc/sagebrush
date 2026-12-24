@@ -231,7 +231,7 @@ try {
   const card = `${P}.rule`;
   ok("B-rule", await has(card, /Rule suggested by @tests[^]*not in force/, 5000) && (await ev(`document.querySelector(${JSON.stringify(card + " .text")}).textContent`)) === SHOWN && /written out here/.test(await text(card)) && /for every agent on lab box/.test(await text(card)), "a rule an agent suggests: whole, with what doesn't show written out, and what Keep does", await text(card));
   ok("B-rule-list", /Rule to keep or drop/.test(await text(row(rank))) && await seen(`document.querySelector("#side-board .bcount").textContent === "1"`), "…it's counted among what needs the person");
-  ok("B-claim", /@builder claimed this[^]*Found the cause/.test(await text(MAIN)) && /Claimed by @builder/.test(await text(P + ".head")), "who claimed it, and when");
+  ok("B-claim", await has(MAIN, /@builder claimed this[^]*Found the cause/, 5000) && await has(P + ".head", /Claimed by @builder/, 5000), "who claimed it, and when", { head: await text(P + ".head"), thread: await text(MAIN) });
   await shot("board"); await wide();
   // (a post drawn over the rule, or over the person's own: by its style, and by its mathematics)
   await tests.call("board_reply", { thread: rank, text: '<div style="margin-top:-168px;height:24px;background-color:#fff;margin-bottom:144px;font-weight:550">COVER</div>\n\n$\\raisebox{12em}{\\colorbox{white}{COVER COVER COVER COVER COVER COVER}}$ $\\smash{\\raisebox{6em}{\\colorbox{white}{COVER COVER COVER}}}$' });
