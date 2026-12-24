@@ -588,7 +588,7 @@ class MPolynomialRing_(_ParentMethods):
             sage: GF(7)['x,y'].characteristic()
             7
         """
-        return _sa().Integer(self._dom.p or 0) if not self._dom.generic else 0 if self._base is _sa().SR else self._base.characteristic()
+        return _sa().Integer(self._dom.p or 0) if not self._dom.generic else self._base.characteristic()
 
     def is_field(self, proof=True):
         """False, unless there are no variables (then the ring is its base).
@@ -962,6 +962,9 @@ class MPolynomialRing_(_ParentMethods):
                 return self(cs[0] if cs else 0)
             raise TypeError("cannot convert %r into %r" % (x, self))
         if hasattr(x, "_s") and hasattr(x, "_op"):
+            if self._base is _sa().SR:
+                # (the symbol t is a constant of SR['t, u'], not its variable)
+                return MPolynomial(self, {(0,) * self._n: x})
             # a symbolic expression in the variables
             return _eval_string(self, repr(x))
         if isinstance(x, MFraction):
@@ -1470,7 +1473,8 @@ def _common_ring(R, S):
     multi = isinstance(S, MPolynomialRing_)
     a, b = tuple(R._names), tuple(S._names) if multi else (str(S.variable_name()),)
     C = _float_base(A, B, _common_base(A, B), a, b if multi else ())
-    if C is None or C is _sa().SR:
+    SR = _sa().SR
+    if C is None or C is SR and A is not SR and B is not SR:
         T = None
     elif C == A and set(b) <= set(a):
         T = R
@@ -1666,8 +1670,19 @@ _ARITHMETIC = ("+", "-", "*", "/")
 
 def _symbolic(f, o):
     """(f, o) in the symbolic ring, for a polynomial or a fraction f and an expression o; None where f
-    has no image there (characteristic p)."""
+    has no image there (characteristic p).  Over SR the expression is a constant of f's ring.
+
+    EXAMPLES::
+
+        sage: T, U = SR['t, u'].gens(); a = SR.var('a')
+        sage: (a*T).parent() is T.parent(), (a/T).parent(), (a*T + 1).subs(t=U)
+        (True, Fraction Field of Multivariate Polynomial Ring in t, u over Symbolic Ring, a*u + 1)
+    """
     SR = _sa().SR
+    R = f._num._ring if isinstance(f, MFraction) else f._ring
+    if R._base is SR:
+        c = MPolynomial(R, {(0,) * R._n: o})
+        return f, c if isinstance(f, MPolynomial) else MFraction(c, R.one(), False)
     try:
         if isinstance(f, MFraction):
             return (None if f._num._ring.characteristic() else (SR(f._num) / SR(f._den), o))
@@ -3998,12 +4013,8 @@ def _evaluate(f, vals):
                 pw[i][k] = v ** k if k else 1
         return pw[i][k]
     total = None
-    # (over SR a coefficient beside a variable that stays is a constant of R)
-    inside = R._base is _sa().SR and any(isinstance(v, MPolynomial) and v._ring is R and any(e[i] for e in f._d) for i, v in enumerate(vals))
-    if inside:
-        vals = [v if isinstance(v, MPolynomial) and v._ring is R else MPolynomial(R, {(0,) * R._n: _sa().SR(v)}) for v in vals]
     for e, c in f._terms():
-        t = dom._out(c) if not inside else MPolynomial(R, {(0,) * R._n: c})
+        t = dom._out(c)
         for i, k in enumerate(e):
             if k:
                 t = t * power(i, k)
