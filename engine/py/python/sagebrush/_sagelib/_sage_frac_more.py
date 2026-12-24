@@ -106,24 +106,29 @@ def mfraction_reduce(num, den):
     R = num._ring
     dom = R._dom
     zz = R._base is _sa().ZZ
-    g = _gcd_shown(num, den)
-    if (g != 1) if zz else not g.is_constant():
-        num, den = _exact_div(num, g), _exact_div(den, g)
     own = _nested(R._base)
-    if own and not own[1]:
-        # (over QQ[t], no field: the coefficients' common divisor too, and only a unit moves up)
-        A, cs = R._base, list(den._d.values()) + list(num._d.values())
-        g, m = A(0), A(1)
-        for v in cs:
-            if _is_fraction(v):  # (the division above leaves c/1)
-                m = m.lcm(A(v.denominator()))
+    if own and not own[1] and any(_is_fraction(v) for f in (num, den) for v in f._d.values()):
+        # (the x of QQ[t][x] comes with the coefficient 1/1)
+        A, m = R._base, R._base(1)
+        for f in (num, den):
+            for v in f._d.values():
+                if _is_fraction(v):
+                    m = m.lcm(A(v.denominator()))
 
         def whole(v):
             v = v * m
             return A(v.numerator()) // A(v.denominator()) if _is_fraction(v) else A(v)
-        for v in cs:
-            g = g.gcd(whole(v))
-        num, den = (MPolynomial(R, {e: whole(v) // g for e, v in f._d.items()}) for f in (num, den))
+        num, den = (MPolynomial(R, {e: whole(v) for e, v in f._d.items()}) for f in (num, den))
+    g = _gcd_shown(num, den)
+    if (g != 1) if zz else not g.is_constant():
+        num, den = _exact_div(num, g), _exact_div(den, g)
+    if own and not own[1]:
+        # (over QQ[t], no field: the coefficients' common divisor too, and only a unit moves up)
+        g = R._base(0)
+        for f in (den, num):
+            for v in f._d.values():
+                g = g.gcd(v)
+        num, den = (MPolynomial(R, {e: v // g for e, v in f._d.items()}) for f in (num, den))
     if den.is_constant():
         c = den._leading()[1]
         if c == -1 or not zz and (not own or own[1] or c.degree() == 0 and own[0].base_ring().is_field()):

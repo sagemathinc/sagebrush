@@ -771,3 +771,19 @@ In one cyclotomic field Sage 10.10 answers `False` to every `<` and `True` to ev
 $v=\cos(\pi/4)$ and $u=v+\frac12$ in `CyclotomicField(8)` both `v > u` and `u > v` hold. Sagebrush compares real elements by
 their value under the field's embedding, $\zeta_n=e^{2\pi i/n}$, and the others by real part, then imaginary part, as `QQbar`
 does. Pinned by `sage-tests/test_nf_embeddings_order.sage`, whose deviations file lists the rows.
+
+## Ideals of polynomials over a ring of polynomials
+
+`A.<s> = QQ[]; B.<x,y> = A[]`: the coefficients are polynomials in `s`, and `s` is no unit. Sage 10.10 computes no Groebner
+basis over `A`, and its membership test answers `False` where it cannot decide. Sagebrush decides membership and equality in
+`QQ[x, y, s]`, the same ring.
+
+| Input | Sage 10.10 | Sagebrush | Reason |
+| --- | --- | --- | --- |
+| `x in B.ideal(x, y)` | `False` | `True` | `x` is a generator. |
+| `s*x*y in B.ideal(s*x)` | `False` | `True` | It is `y` times the generator. |
+| `x in B.ideal(s*x)` | `False` | `False` | `1/s` is not in `A`. |
+| `B.ideal(x) == B.ideal(2*x)` | `TypeError` | `True` | 2 is a unit. |
+| `B.ideal(x) == B.ideal(s*x)` | `TypeError` | `False` | `s` is not. |
+
+Pinned by `test/sage-deviations.test.ts`.

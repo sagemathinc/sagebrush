@@ -1,0 +1,52 @@
+base 1 :: (s, u, s*u, True, True, True)
+base 2 :: (x, s*y, 0, True)
+base 3 :: [True]
+base 4 :: (s, 7)
+base 5 :: (x, True, x)
+base 6 :: (True, True, 0, 0)
+base 7 :: (w, True, x1, 0)
+base 8 :: (x, y)
+div 1 :: (False, True, True, True)
+div 2 :: (x + 1, 0, (w, x), 0)
+div 3 :: (True, 0, x + 1)
+div 4 :: (6, 1, True)
+div 5 :: (True, True, x)
+div 6 :: (True, 0, False, 2*p, 0)
+div 7 :: [(1, 3, 0), (1, -3, -1), (1, 5, 0), (1, -5, -1), (2, 3, 1), (2, -3, -1), (2, 5, 0), (2, -5, -1), (3, 3, 1), (3, -3, -1), (3, 5, 1), (3, -5, -1), (7, 3, 2), (7, -3, -2), (7, 5, 1), (7, -5, -1), (-1, 3, -1), (-1, -3, 0), (-1, 5, -1), (-1, -5, 0), (-2, 3, -1), (-2, -3, 1), (-2, 5, -1), (-2, -5, 0), (-3, 3, -1), (-3, -3, 1), (-3, 5, -1), (-3, -5, 1), (-7, 3, -2), (-7, -3, 2), (-7, 5, -1), (-7, -5, 1)]
+div 8 :: [-3*t - 1, -2*t - 1, 2*t + 1, -3*t, -2*t, 2*t, -3*t, -2*t, 2*t, -3*t + 1, -2*t, 2*t, -1, -1, 1, -t - 1, -t - 1, 0, -t, -t, -1, 1, -t, -1, -1, -1, 1, -1, -1, -t, 0, 0, -t - 1, 1, 0, -t - 1, 2*t - 1, t - 1, -t + 1, 2*t, t, -t, 2*t, t, -t, 2*t + 1, t, -t]
+div 9 :: ((1, x*y), True, False)
+dim :: (3, 4, 3, 2, 4, 2)
+ideal :: TypeError
+in 1 :: [True, True, True, True, True, True, True, False, True]
+in 2 :: (False, False, True, True, True)
+in 3 :: (True, True, True, False, True)
+in 4 :: (True, False, False, True)
+in 5 :: (True, False, True, True)
+in 6 :: (True, False, True, False, False, False, True)
+in 7 :: (False, True, False, False, False, True, True, True)
+in 8 :: (False, False, True, True, False)
+at 1 :: ([3 0]
+[0 3], [0 0]
+[0 0], [1 1]
+[0 1], [2 2]
+[0 2])
+at 2 :: (2, 0.333333333333333, 2.00000000000000, 3, True)
+at 3 :: (Rational Field, Rational Field, Real Double Field, Algebraic Real Field)
+at 4 :: TypeError
+nb 1 :: [[1], [y], [], []]
+nb 2 :: ([y, 1], [y^3, x^3], [y^2, x*y])
+nb 3 :: ([], [y^2, x*y, x^2])
+order 1 :: (True, False, False, True)
+order 2 :: (False, False)
+eq 1 :: (True, True, False, True, True, False, False)
+eq 2 :: (True, True, False, True)
+eq 3 :: [True, True, True, True, True, True, True, True, True, True]
+eq 4 :: [True, True, True, True, True, True, True, True, True, True]
+eq 5 :: (True, True, False, False, False, True, True, False)
+eq 3 :: [True, True, True, True, True, True, True, True, True, True]
+eq 4 :: [True, True, True, True, True, True, True, True, True, True]
+eq 5 :: (True, True, False, False, False, True, True, True)
+eq 6 :: (False, False, True, False, False, False, True)
+gcd 1 :: (w, w, x, 2*p, 2, x + 1)
+gcd 2 :: (x/y, (x + 1)/y, True, p/(2*q), w/x, x/y)
+factor :: ([(w, 1), (x, 1)], [(x, 1)], 6, True)
