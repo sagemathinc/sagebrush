@@ -559,8 +559,9 @@ export class IdbStore {
   }
   /** Empty Trash takes the workspace lock exclusively. Keep it shared from the existence check
    * through the update, including a detached writer's recovery. Other writers can share it, so
-   * still compare and swap against the revision that supplied the document. */
-  updateExisting(change, { patches = null, recover = null } = {}) {
+   * still compare and swap against the revision that supplied the document. `turn`: the save's, if it was queued
+   * (the journal store's queued). */
+  updateExisting(change, { patches = null, recover = null, turn = null } = {}) {
     return underLock(false, async () => {
       let current = await this.loadRecord();
       if (!current) return { removed: true };
@@ -572,7 +573,7 @@ export class IdbStore {
         if (recover) current = await recover();
         const doc = change(current);
         if (!doc) return { conflict: current };
-        return await this.save({ ...doc, baseRev: current.rev ?? 0 }, { lockHeld: true });
+        return await this.save({ ...doc, baseRev: current.rev ?? 0 }, { lockHeld: true, ...(turn ? { turn } : {}) });
       } finally {
         lockedUpdates.delete(this);
         if (patches) lockedUpdates.delete(patches);
@@ -584,7 +585,8 @@ export class IdbStore {
    * instead of j: the stored j kept (a save whose T1 was refused, 2c-1d-iii §1); `unjournaled`: the record's mark
    * (true or "too-large"), written with it, or none; `at` with `proof`: the versions the record's value is (its base's
    * proof, web/journal/store.js), written with it, or none (a value no version holds); `from` with `proof`, a marked
-   * record's: the versions its value was merged with (its base's proof). */
+   * record's: the versions its value was merged with (its base's proof).  `opts.committed(rev)`: called as the write
+   * commits, before any other store or tab is told of it and before any read that finds it resolves. */
   async save(doc, opts = {}) {
     if (!this.db) return "not saved: this browser has no storage";
     if (retiredConnections.has(this.db)) return "not saved: notebook storage changed, reload this page";
@@ -641,7 +643,7 @@ export class IdbStore {
           noteToken(tx, { ident: this.id, rev: rec.rev, kind: "notebook", chain: null }).catch(() => { try { tx.abort(); } catch {} });
         }
       };
-      tx.oncomplete = () => resolve(result);
+      tx.oncomplete = () => { resolve(result); if (result?.rec) opts.committed?.(result.rec.rev); };
       tx.onerror = () => reject(tx.error);
       // (stopped without a request's error (out of room at its commit, or a handler that threw): not saved, said, never
       // a save left waiting (2c-1d-iii D1))
