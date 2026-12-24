@@ -50,7 +50,7 @@ import { overCap, sameOutputs } from "./preview";
 import { PICTURE_REFUSED } from "./refused";
 import { sizeOf, type CachedOutputs, type OutputCache } from "./outcache";
 import { PixelBudget } from "../image-size";
-import { loadRemotePicture } from "../safe-html";
+import { loadRemotePicture, safeImage } from "../safe-html";
 import { Toolbar, defaultTools } from "./toolbar";
 import { PenRow } from "./pen";
 import { effect } from "@preact/signals-core";
@@ -132,6 +132,8 @@ export interface BoardHost {
   engineRecovery?(): (() => boolean) | null;
   /** KaTeX, loaded the first time a board has math */
   math?: () => Promise<{ typeset(el: Element): void }>;
+  /** The new Markdown editor's file, for a note's text (inplace.ts), asked for only with that option on. */
+  mdEditor?: () => Promise<import("./inplace").MdModule>;
   /** TimeTravel's history, asked for the first time it is needed */
   history?: (id: string | null) => Promise<BoardTimeTravel | null>;
   /** Forget the versions of the document named `id` (another document is shown in its place), opened or not. */
@@ -1619,6 +1621,10 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   // (Tab's completions, from the interpreter of the code's language, as the notebook's; and the host's function search)
   editor.complete = (mode, before) => code?.complete(mode as BoardMode, before) ?? Promise.resolve(null);
   editor.docs = host.docs ?? null;
+  editor.mdEditor = host.mdEditor ?? null;
+  editor.picture = (src) => safeImage(src, { pixels: docPixels, remote: false });
+  editor.remotePictures = () => writtenHere;
+  editor.typeset = (el) => { if (board.typeset) board.typeset(el); else if (host.math) (mathModule ??= host.math()).then((m) => m.typeset(el)).catch(() => {}); };
   editor.images = images;
   const editBtn = $("edit");
   // (the person's own toggle, by the button or the shortcut: kept by the host; Present, TimeTravel and a dropped

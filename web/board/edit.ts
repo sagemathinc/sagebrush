@@ -121,6 +121,11 @@ export class Editor {
   complete: ((mode: string, before: string) => Promise<{ matches: string[]; prefix: string } | null>) | null = null;
   /** the function search's index of a language (the host's), or none */
   docs: ((lang: string) => Promise<DocEntry[] | null>) | null = null;
+  /** the new Markdown editor's file (inplace.ts), and math typeset wherever it is written */
+  mdEditor: InPlaceHost["mdEditor"] = null;
+  typeset: InPlaceHost["typeset"] = () => {};
+  picture: InPlaceHost["picture"] = () => null;
+  remotePictures: InPlaceHost["remotePictures"] = () => false;
   /** where pictures are kept (images.ts) */
   images: ImageStore | null = null;
   /** choose pictures to add (mount.ts): "Picture…" in the sticker picker, a note that is only a picture */
@@ -1235,6 +1240,10 @@ export class Editor {
       openDrawer: this.onOpenDrawer ? (id) => this.onOpenDrawer?.(id, false) : null,
       canOpenDrawer: (id) => !!this.onOpenDrawer && (this.canOpenDrawer?.(id) ?? false),
       get images() { return ed.images; },
+      mdEditor: this.mdEditor,
+      typeset: this.typeset,
+      picture: this.picture,
+      remotePictures: this.remotePictures,
     };
   }
 
