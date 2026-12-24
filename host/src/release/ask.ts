@@ -81,7 +81,9 @@ export type HostStatus = {
   port?: number;
   /** not up yet: why, and the port it waits for (main.ts) */
   waiting?: { why: string; port?: number };
-  ready?: string; draining?: { to: string; when: "idle" | "now"; waiting: number }; note?: { text: string };
+  /** notebooks on it that hold variables a restart would lose */
+  notebooks?: number;
+  ready?: string; draining?: { to: string; when: "idle" | "now"; waiting: number; paused?: boolean }; note?: { text: string };
 };
 export type PairAnswer = { link: string; expires: number; relay: boolean; port?: number };
 /** Text from an answer, or a file, on one line for a terminal: no control characters, and not endless. */
@@ -100,7 +102,8 @@ export function checkStatus(x: unknown): HostStatus {
     ...(a.port === undefined ? {} : { port: portOf(a.port) }),
     ...(w ? { waiting: { why: plain(w.why), ...(w.port === undefined ? {} : { port: portOf(w.port) }) } } : {}),
     ...(a.ready === undefined ? {} : { ready: version(a.ready) }),
-    ...(d ? { draining: { to: version(d.to), when: d.when === "now" ? ("now" as const) : ("idle" as const), waiting: int(d.waiting, "number of turns") } } : {}),
+    ...(d ? { draining: { to: version(d.to), when: d.when === "now" ? ("now" as const) : ("idle" as const), waiting: int(d.waiting, "number of turns"), paused: d.paused !== false } } : {}),
+    ...(a.notebooks === undefined ? {} : { notebooks: int(a.notebooks, "number of notebooks") }),
     ...(a.note === undefined ? {} : { note: { text: plain(map(a.note).text) } }),
   };
 }
@@ -111,11 +114,11 @@ export function checkPair(x: unknown): PairAnswer {
   if ((m![1] === undefined ? undefined : Number(m![1])) !== port) bad("port");
   return { link, expires: int(a.expires, "expiry"), relay: a.relay === true, ...(port ? { port } : {}) };
 }
-export type Done = { ok: true; to?: string; waiting?: number } | { ok: false; error: string };
+export type Done = { ok: true; to?: string; waiting?: number; notebooks?: number } | { ok: false; error: string };
 export function checkDone(x: unknown): Done {
   const a = map(x);
   if (a.ok !== true) return { ok: false, error: plain(a.error) || "no reason given" };
-  return { ok: true, ...(a.to === undefined ? {} : { to: version(a.to) }), ...(a.waiting === undefined ? {} : { waiting: int(a.waiting, "number of turns") }) };
+  return { ok: true, ...(a.to === undefined ? {} : { to: version(a.to) }), ...(a.waiting === undefined ? {} : { waiting: int(a.waiting, "number of turns") }), ...(a.notebooks === undefined ? {} : { notebooks: int(a.notebooks, "number of notebooks") }) };
 }
 const CHECKS = { status: checkStatus, check: checkStatus, pair: checkPair, restart: checkDone, upgrade: checkDone };
 type Answers = { [K in keyof typeof CHECKS]: ReturnType<(typeof CHECKS)[K]> };

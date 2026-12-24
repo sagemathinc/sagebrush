@@ -188,7 +188,7 @@ matters.
 | P2 | host core: conversations, the Claude Code and Codex drivers, pinned installs, MCP, terminal; the page's `page.ts` split first |
 | P3 | install, service, signed upgrades, releases; `sagebrush host` in the `sagebrush` executable |
 | P4 | files and addresses on hosts |
-| P5 | notebooks on hosts |
+| P5 | notebooks on hosts (the host's half: `src/kernels/`, `src/verbs/kernel.ts`, [docs/notebooks.md](docs/notebooks.md)) |
 | P6 | agents together: messages, memory, cross-chat reading, search |
 | P7 | sensors |
 | P8 | open models (Pi's agent loop) and isolation profiles |
