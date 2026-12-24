@@ -9069,7 +9069,7 @@ class Figure:
         # (each subplot goes back to its grid cell, as matplotlib's subplots_adjust puts every subplot where its
         # subplot spec says, a position set on it before included; spacing that leaves no room raises here, the
         # parameters and positions as they were)
-        from matplotlib._axes_geometry import position, _uses_grid
+        from matplotlib._axes_geometry import moved, position, _uses_grid
         old = self._subplotpars
         kept = [(ax, ax._rect, getattr(ax, "_bounds", None), ax._opts.get("exact"), getattr(ax, "_grid_cell", None)) for ax in self.axes]
         self._subplotpars = pars
@@ -9077,9 +9077,8 @@ class Figure:
             for ax in self.axes:
                 # (a colorbar made with use_gridspec=False stays where it was made; its parent back in its own cell,
                 # as matplotlib's subplots_adjust puts it, whether or not the parameters changed)
-                for g in getattr(ax, "_cbs", None) or []:
-                    if g.get("frozen") is not None:
-                        g["released"] = True
+                if getattr(ax, "_spec", None) is None:
+                    moved(ax)
                 cell = getattr(ax, "_grid_cell", None)
                 if cell is not None:
                     ax._rect, ax._bounds, ax._grid_cell = cell[0], None, None

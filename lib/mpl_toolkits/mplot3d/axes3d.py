@@ -472,7 +472,8 @@ class Axes3D(Axes):
 
     # ticks and labels
     def _box_in(self):
-        """the Axes' box in inches: square once drawn (as Matplotlib's apply_aspect makes it), else as placed"""
+        """the Axes' box in inches: square once drawn or its position read (as Matplotlib's apply_aspect makes it), else
+        as placed"""
         W, H = self.figure._size
         b = self._square if self._square is not None else self._place()
         return b.width * W, b.height * H
@@ -912,10 +913,11 @@ class Axes3D(Axes):
         return position(self, original=True)
 
     def get_position(self, original=False):
-        """Where the Axes is (a Bbox in figure coordinates): once drawn, the square Matplotlib's apply_aspect
-        makes of its place, centered in it."""
-        if original or self._square is None:
+        """Where the Axes is (a Bbox in figure coordinates): the square Matplotlib's apply_aspect makes of its
+        place, centered in it (reading it applies it, as Matplotlib's); original=True: its place."""
+        if original:
             return self._place()
+        self._square = self._square_box()
         return self._square
 
     def _square_box(self):

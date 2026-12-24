@@ -212,16 +212,22 @@ def move_axes(fig, grid=None):
     it dropped, as matplotlib's subplots_adjust and GridSpec.update put them"""
     boxes = [(ax, ax._spec.get_position(fig)) for ax in fig.axes
              if getattr(ax, "_spec", None) is not None and (grid is None or top_grid(ax) is grid)]
+    from matplotlib._axes_geometry import moved
     for ax, b in boxes:
-        new = (b.x0, 1 - b.y1, b.width, b.height)
-        ax._bounds, ax._grid_cell, ax._spec_box = None, None, b
-        old = getattr(ax, "_cb_rect", None)
-        if old is None:
-            ax._rect = new
-        else:
-            # (a colorbar's parent: the part of its cell the colorbars left it)
-            ax._cb_rect, (x, y, w, h), sx, sy = new, ax._rect, new[2] / old[2], new[3] / old[3]
-            ax._rect = (new[0] + (x - old[0]) * sx, new[1] + (y - old[1]) * sy, w * sx, h * sy)
+        _put(ax, b)
+        moved(ax)
+
+
+def _put(ax, b):
+    """an Axes made from a SubplotSpec in the box b, less the room its colorbars took"""
+    new = (b.x0, 1 - b.y1, b.width, b.height)
+    ax._bounds, ax._grid_cell, ax._spec_box, ax._active_box = None, None, b, None
+    old = getattr(ax, "_cb_rect", None)
+    if old is None:
+        ax._rect = new
+    else:
+        ax._cb_rect, (x, y, w, h), sx, sy = new, ax._rect, new[2] / old[2], new[3] / old[3]
+        ax._rect = (new[0] + (x - old[0]) * sx, new[1] + (y - old[1]) * sy, w * sx, h * sy)
 
 
 try:
