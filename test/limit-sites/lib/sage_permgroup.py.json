@@ -9,14 +9,6 @@
   "owner": "Sage groups",
   "reason": "Enumerate the exact group order for the graph vertex set."
  },
- "lib/sage_permgroup.py :: PermutationGroup.character_table :: raise NotImplementedError(\"character_table for this permutation group\") #0": {
-  "class": "coverage",
-  "owner": "Sage groups"
- },
- "lib/sage_permgroup.py :: PermutationGroup.conjugacy_classes_representatives :: raise NotImplementedError(\"conjugacy_classes_representatives for this permutation group\") #0": {
-  "class": "coverage",
-  "owner": "Sage groups"
- },
  "lib/sage_permgroup.py :: PermutationGroup.cycle_index :: counts = self.cycle_type_counts(limit=order, samples=0) #0": {
   "class": "none",
   "owner": "Sage groups",
