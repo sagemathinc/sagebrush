@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=51 runner=bun chrome
+// ci: web-runner-sync.1 order=57 runner=bun chrome
 // Pictures in the message box's Markdown editor (?editor=new), in a chat on a person's own computer: against the
 // assembled host (host/src/main.ts) with stand-ins for its agents, in headless Chromium. One pasted before the chat is
 // made there, and one more of the same name, are shown in the box, saved whole in the host's Attachments folder, named by

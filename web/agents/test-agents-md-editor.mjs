@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=51 runner=bun chrome
+// ci: web-runner-sync.1 order=56 runner=bun chrome
 // The new Markdown editor (web/mdedit) as the Agents page's message box (page/md-composer.ts, md-editor.ts), on with
 // ?ui=next&editor=new: fetched only when the person starts to write, it takes over what's typed, the caret and the focus;
 // then the send keys, drafts by chat, the @ menu, an image put where the caret is, shown and resized there and shown in the message sent, formulas, the …
