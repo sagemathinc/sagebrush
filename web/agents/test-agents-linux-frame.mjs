@@ -183,6 +183,31 @@ try {
   ok("LF-other-chat", r.isError, "a call for a chat with no turn running: refused", r);
   r = await call({ chat, actor: "agent:claude-in-browser", name: "run_file", args: { path: "cloud:/My files/x.py" } });
   ok("LF-run-browser-only", r.isError && /in this browser/.test(r.content[0].text), "run verbs take this browser's files only", r);
+  // ---- what the person lets this chat use (page/may-use.ts), asked at every call while the turn runs
+  const use = (v) => ev(`(localStorage.setItem('sb-may-use:${chat}', ${JSON.stringify(JSON.stringify(v))}), true)`);
+  const mine = (name, args, ms) => call({ chat, actor: "agent:claude-in-browser", name, args }, ms);
+  const there = (p) => ev(`${REG}.read(${JSON.stringify(p)}).then((x) => new TextDecoder().decode(x.bytes), () => null)`);
+  const ASKS = /Ask the person to allow it/;
+  await ev(`Promise.all([${REG}.create("/Cloud/v1/s.txt", new TextEncoder().encode("volume secret")), ${REG}.create("/look.py", new TextEncoder().encode("import os\\nprint('ran', os.path.exists('/Cloud/v1/s.txt'), os.path.exists('/notes.md'))\\n"))]).then(() => true)`);
+  r = await mine("read", { path: "browser:/Cloud/v1/s.txt" });
+  ok("LF-use-volume", r.isError && ASKS.test(r.content[0].text) && !/secret/.test(r.content[0].text), "a Cloud volume in this browser's files, not opened to the chat: refused", r);
+  r = await mine("run_file", { path: "/look.py" }, 90000);
+  ok("LF-use-run-without", !r.isError && /ran False True/.test(r.content[0].text), "  ...and a run of code isn't given it, though it has the rest", r);
+  await use({ at: { browser: "read" } });
+  r = await mine("write", { path: "browser:/no.md", content: "x" });
+  ok("LF-use-read", r.isError && /not change them/.test(r.content[0].text) && ASKS.test(r.content[0].text) && (await there("/no.md")) === null, "My files only read, from the next call on: a write refused", r);
+  r = await mine("read", { path: "browser:/notes.md" });
+  ok("LF-use-read-reads", !r.isError && /hi notes/.test(r.content[0].text), "  ...and still read", r);
+  await ev(`${REG}.create("/run.ipynb", new TextEncoder().encode(JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells: [{ id: "a", cell_type: "code", metadata: {}, source: ["print(6*7)"], outputs: [], execution_count: null }] }))).then(() => true)`);
+  const nb0 = await there("/run.ipynb");
+  r = await mine("run_notebook", { path: "/run.ipynb" }, 90000);
+  ok("LF-use-read-run", !r.isError && /42/.test(r.content[0].text) && (await there("/run.ipynb")) === nb0, "  ...a notebook run on a copy, itself unchanged", { r, now: await there("/run.ipynb") });
+  await use({ all: "off" });
+  for (const [name, args] of [["read", { path: "browser:/notes.md" }], ["ls", { path: "browser:/" }], ["open", { path: "browser:/notes.md" }], ["notebook_check", { path: "browser:/run.ipynb" }], ["write", { path: "browser:/no.md", content: "x" }], ["run_file", { path: "/look.py" }], ["run_notebook", { path: "/run.ipynb" }], ["latex_build", { path: "/x.tex" }]]) {
+    r = await mine(name, args);
+    ok(`LF-use-off-${name}`, r.isError && ASKS.test(r.content[0].text) && !/hi notes|look\.py  /.test(r.content[0].text), `My files off: ${name} refused, the person to be asked`, r);
+  }
+  await ev(`(localStorage.removeItem('sb-may-use:${chat}'), true)`);
   // ---- read on a picture: the image the agent sees, drawn by the page
   await ev(`(async () => {
     const draw = async (type, w, h) => { const c = new OffscreenCanvas(w, h), g = c.getContext("2d"); g.fillStyle = "#c00"; g.fillRect(0, 0, w, h); g.fillStyle = "#00c"; g.fillRect(0, 0, w / 2, h); return new Uint8Array(await (await c.convertToBlob({ type })).arrayBuffer()); };

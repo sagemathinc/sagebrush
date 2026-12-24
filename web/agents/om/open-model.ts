@@ -199,6 +199,8 @@ export type OMDeps = {
   save(): void;
   /** the file tools' page side (where they open files, what they tell); none: a model gets no file tools (nor Python) */
   files?: FileToolsDeps;
+  /** which places a chat may use now, as the file tools ask it (page/may-use.ts); none: as they do by themselves */
+  places?(chat: string): Pick<FileToolsDeps, "locations" | "closed" | "may">;
   /** the files open beside a chat now (its context note: the shown one marked); none: no note */
   context?(chat: string): OpenItem[];
 };
@@ -455,13 +457,12 @@ export function openModels(d: OMDeps) {
         ? `${identityOf(m)} Your working folder is ${folderAddr}${local ? "." : `: Python runs there (open("data.csv"), savefig("plot.png")); files it saves there are kept and the person can open them; give their address to open, read and ls (${folderAddr}plot.png).`}`
         : identityOf(m);
       // (the file tools, for a model that calls tools and a page that gives them; each call a row in the turn)
-      // (changes outside this browser only as this chat's model's setting says now, read at each call: off by default)
+      // (each place only as the person has it for this chat, read at each call)
       // (a file the agent opens goes to this turn's chat, whichever chat is shown when the call answers; who its changes
       //  are by, in the files' history (S6): this chat's model as the person configured it, in this browser, for the
       //  signed-in person; never anything the model says)
       const files: FileToolsDeps | null = d.files && m.tools !== false ? {
-        ...d.files, seen: seenOf(`${chat}\u0000${modelKey(m)}`),
-        writeHosts: () => { const now = of(chat); return !!now && modelKey(now) === modelKey(m) && now.writeHosts === true; },
+        ...d.files, ...d.places?.(chat), seen: seenOf(`${chat}\u0000${modelKey(m)}`),
         author: () => authorFor(m, d.files?.person?.() ?? null),
         missed: (shown: string) => say(missedNotice(shown)),
         ...(d.files.open ? { open: (loc, e, shown) => d.files!.open!(loc, e, shown, chat) } : {}),
@@ -669,11 +670,6 @@ export function openModels(d: OMDeps) {
           note(`OpenRouter's search (about $0.007 a search, from your key), at most ${WEB_TURN_MAX} a turn; each shown in the chat with its pages. Off: to save money, for privacy, or to benchmark the model alone.`)]
         : [(() => { const l = tick("om-web", "Let the model search the web", false, () => {}); l.querySelector("input")!.disabled = true; return l; })(), note("Needs an OpenRouter model with tool calling.")] },
     ];
-    // (its file tools outside this browser: off unless turned on here, for this model; a warning beside it)
-    if (d.files) sections.push({ title: "Files", cls: "om-set-files", body: m.tools !== false
-      ? [tick("om-write-hosts", "Let it change files outside this browser", m.writeHosts === true, (v) => { m.writeHosts = v; kept(); }),
-        note("Off: it reads files on your machines and Cloud volumes but changes only this browser's. On: it can change and replace files there too (never hidden ones, such as .ssh or .bashrc). A file's text can try to steer a model: turn this on only for a model you trust, while you need it.", "om-warn")]
-      : [(() => { const l = tick("om-write-hosts", "Let it change files outside this browser", false, () => {}); l.querySelector("input")!.disabled = true; return l; })(), note("Needs a model with tool calling.")] });
     // (a model on this browser's GPU: how much conversation it holds; "auto" picks from the device (contextFor): 4,096
     //  tokens for a 4B-class model on a laptop's GPU, where the KV cache's memory is what pushes it over)
     const pin = m.provider === "webllm" ? pinned(m.model) : null;

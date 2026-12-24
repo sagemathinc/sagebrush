@@ -14,6 +14,7 @@ import { lastOpen, mayLeaveThread } from "./pane";
 import { renderAll } from "./render";
 import { agentName, current, isRunning, save, session, state } from "./session";
 import { addMarker } from "./sidebar";
+import { copyPlaces } from "./may-use";
 import { LINUX_PROTO, editor, linuxClaude, linuxOf, pageAgent, setOpenArtifact } from "./state";
 import { uiNext } from "./ui-flag";
 
@@ -147,6 +148,7 @@ function makeClone(t: Thread, o: CloneOpts): { id: string } {
     if (pre) linuxClaude?.setPreamble?.(nt.id, pre);
   }
   if (session.marked(t)) session.mark(nt);
+  copyPlaces(t.id, nt.id);
   save();
   return { id: nt.id };
 }

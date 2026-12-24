@@ -80,6 +80,7 @@ import { mountSideFiles, mountSideSplit, mountSideToggle, newFromFiles, toFiles 
 import { bootCloudFromAddress, locationsUnsaved } from "./page/location-file";
 import { loadAfresh, loading, onCalledOff, say, setHold } from "./page/afresh";
 import { over, setOver, started } from "./page/left";
+import { mountPlus } from "./page/plus-menu";
 import { fileMode, leaveFiles, mountHome, startPlace } from "./page/home";
 import { mountSideAccount } from "./page/account";
 import { mountBoardPlace } from "./page/board";
@@ -94,7 +95,7 @@ import "./page/search-turns";
 import { composerHighlight, composerRender } from "./page/addresses";
 import { setNewHere, watchSidebarPress } from "./page/sidebar";
 import { escapeStops, mountChatPolish } from "./page/chat-polish";
-import { LINUX_PROTO, STORE, draftOf, fullscreen, hosts, openArtifact, pairing, setChatHereSection, setConnectedHere, setConnectingTo, setDelegateTasks, setDelegateUi, setDictation, setDraftOf, setEditor, setFullscreen, setOpenArtifact, setPersonIn, setPlaceholderTo, hostAgents, setWaitingFor, setWorkspace, workspace } from "./page/state";
+import { LINUX_PROTO, STORE, draftOf, fullscreen, hosts, linuxOf, openArtifact, pairing, setChatHereSection, setConnectedHere, setConnectingTo, setDelegateTasks, setDelegateUi, setDictation, setDraftOf, setEditor, setFullscreen, setOpenArtifact, setPersonIn, setPlaceholderTo, hostAgents, setWaitingFor, setWorkspace, workspace } from "./page/state";
 
 // (the build this site serves, under the chat list, for whoever tests it: web/version.ts; first, before anything that
 // waits, so it shows even while the workspace opens; nothing where the site doesn't say)
@@ -267,12 +268,17 @@ const attachments = mountAttach({
   elsewhere: (conv) => hostAgents?.attach(conv) ?? null,
   attaching: (conv, on) => hostAgents?.attaching(conv, on),
 });
-// (the composer's +: pick images, attached as a paste or drop would; any file for an open model's chat)
+// (the composer's +: pick images, attached as a paste or drop would; any file for an open model's chat. The next UI: its
+//  menu, page/plus-menu.ts, for that and for what the chat's agent may use)
 {
   const pick = Object.assign(document.createElement("input"), { type: "file", accept: "image/*", multiple: true, hidden: true });
   document.body.append(pick);
   pick.onchange = () => { const fs = [...(pick.files ?? [])]; pick.value = ""; if (fs.length) void attachments.add(fs); };
-  $("#attach-add").onclick = () => { pick.accept = hasOpenModel(draftOf || current().id) || hostAgents?.remote(current()) ? "" : "image/*"; pick.click(); };
+  const attach = () => { pick.accept = hasOpenModel(draftOf || current().id) || hostAgents?.remote(current()) ? "" : "image/*"; pick.click(); };
+  if (uiNext()) {
+    hooks.chats = () => state.threads.map((t) => t.id);
+    mountPlus($<HTMLButtonElement>("#attach-add"), { chat: () => current().id, attach, here: (id) => !hostAgents?.has(id) && (hasOpenModel(id) || !!linuxOf(id) || !live()) });
+  } else $("#attach-add").onclick = attach;
 }
 for (const f of hooks.composerExtras) f($(".composer"));
 // (the page's slots for an addition's controls (page/hooks.ts start): the header's, in the place the next UI's header

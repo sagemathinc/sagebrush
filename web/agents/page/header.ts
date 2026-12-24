@@ -60,7 +60,7 @@ export function renderHeader() {
   for (const el of document.querySelectorAll<HTMLElement>("#editor [data-placeholder]")) el.dataset.placeholder = `Message ${agentName()}…`;
   placeholderTo?.(`Message ${agentName()}…`);
   $("#attach-hint").textContent = ATTACH_COPY.help + (live() && pairing?.hello?.features?.includes("workspace.image") ? " " + ATTACH_COPY.sees(agentName()) : "");
-  $("#attach-add").title = $("#attach-hint").textContent!;
+  $("#attach-add").title = uiNext() ? "Attach files, and what the agent may use" : $("#attach-hint").textContent!;
   $("#connect").textContent = live() ? "Connected" : "Connect Claude";
   // (the next UI: "Stop", the agent in its tooltip; the classic page: "Stop <agent>")
   if (uiNext()) { $("#stop").textContent = "Stop"; $("#stop").title = stopTitle(agentName()); }

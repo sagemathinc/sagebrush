@@ -13,13 +13,14 @@ import { messagePictures, type MessagePictures } from "../../workspace/message-p
 import { modelPicture } from "../../workspace/model-picture";
 import { fileTools, FILE_TOOLS, type FileToolsDeps } from "../om/file-tools";
 import { PAGE_READ_MAX } from "../om/read-format";
-import { frameRunSide, linuxGrant, readablePlaces, RUN_NAMES, runArgs } from "./linux-grant";
+import { frameRunSide, linuxGrant, RUN_NAMES, runArgs } from "./linux-grant";
+import { ASK, mayUse, MINE, mountsOpen, onMayUse, placesFor } from "./may-use";
 import { locations } from "../../workspace/locations";
 import { agentRuns } from "./agent-pane";
 import { personName } from "./account";
 import { toast } from "./dom";
 import { renderHeader } from "./header";
-import { linuxAgents, readsWide } from "./linux-frame";
+import { linuxAgents } from "./linux-frame";
 import { openLocationFile } from "./location-file";
 import { renderComposer } from "./render";
 import { submit } from "./send";
@@ -38,12 +39,12 @@ import type { OMThread } from "../om/label";
 // again for every call by agent-frame-host.ts (a running turn of that chat's agent, a tool named here), is its whole
 // reach outside that Linux:
 //   - the address-based file tools (om/file-tools.ts, as open models have them): volumes, ls, read, open and
-//     notebook_check on this browser's files, and also the person's hosts and Cloud only where the person turned that
-//     on for the chat (linux-grant.ts readablePlaces: "My files by default", William Dec 21); write and edit in
-//     THIS BROWSER ONLY (writeHosts is off, with no switch for it yet), never in /Cloud/ (Cloud's), only where the
-//     place keeps history, each change credited to the agent (S6) and made only on a revision it read;
-//   - the run verbs run_notebook, run_file and latex_build, on this browser's files (a notebook run in the chat's pane,
-//     its outputs saved there; a script in the page's sandbox; a LaTeX build, nothing written);
+//     notebook_check, write and edit, in each place only as the person has it for the chat (may-use.ts: this browser's
+//     files unless they chose otherwise), never changed in /Cloud/ (Cloud's), only where the place keeps history, each
+//     change credited to the agent (S6) and made only on a revision it read;
+//   - the run verbs run_notebook, run_file and latex_build, on this browser's files, where those are open to the chat (a
+//     notebook run in the chat's pane, its outputs saved there; a script in the page's sandbox; a LaTeX build, nothing
+//     written); where they are only read, the notebook is run on a copy, and code changes no file;
 //   - the pictures of the person's message, sent with it (message-pictures.ts): this browser's attachments that message
 //     names, and no others, drawn again by this page;
 //   - nothing else: no workspace verbs (the prototype's workspace_*), no host terminal, no keys, no Cloud writes.
@@ -56,14 +57,10 @@ const katex = () => (import(new URL("../sagebrush-math.js", import.meta.url).hre
 /** The file tools for one chat's agent: its changes by it (S6), shown in that chat, this browser only. */
 function filesFor(c: FrameCall): FileToolsDeps {
   return {
-    // (reads: this browser's files only, unless "also read my computers and Cloud" is on for this chat)
-    locations: () => readablePlaces(locations(), readsWide(c.chat)),
-    // (what "My files by default" leaves out, said, so the agent can tell the person instead of guessing)
-    closed: () => ({ labels: readsWide(c.chat) ? [] : locations().filter((l) => l.kind !== "browser").map((l) => l.label), how: "The person can open them to this chat with \"Also read my computers and Cloud\" under the message box." }),
+    ...placesFor(c.chat),
     open: (loc, e, _shown) => openLocationFile(loc, e, c.chat),
     person: personName,
     katex,
-    writeHosts: () => false,
     author: () => authorOf({ kind: "agent", actor: c.actor, label: NAMES[c.actor] ?? "An agent in your browser", place: "this browser", person: personName() || null }),
     seen: seenOf(`${c.chat}\u0000${c.actor}`),
     // (Claude and Codex see pictures: read gives them one as an image)
@@ -124,15 +121,27 @@ export async function offerLinuxClaude(): Promise<void> {
   }
 }
 
+const HERE = { id: MINE, kind: "browser", caps: { history: true } } as const;
+/** The Cloud volumes mounted in this browser's files, by their folders' names. */
+const mounted = (ws: Pick<Workspace, "list">) => ws.list("/Cloud").then((es) => es.map((e) => e.path.split("/").pop()!), () => [] as string[]);
 // (the run verbs for the workspace they were made for: made again when the page's workspace is another)
 let linuxRunVerbs: { ws: Workspace; verbs: ReturnType<typeof runVerbsFor> } | null = null;
 /** The run verbs the in-browser agent's tools offer, and no others. */
 const LINUX_RUN_VERBS = new Set(["workspace.run_notebook", "workspace.run_file", "workspace.latex_build"]);
 /** An in-browser agent's run verb call, bound to the chat that called it and that chat's running turn (as a pairing's
- *  run.context binds it): its result, or { error: { code, message } }. The grant is this browser's whole workspace
- *  with "May run code", for this page only (no grant dialog yet, #15053 c), and only while that turn runs: `signal`,
- *  aborted when it ends, ends the run at its next step (linux-grant.ts frameRunSide). */
-function linuxRun(actor: string, method: string, params: unknown, chat: string, signal: AbortSignal): Promise<unknown> {
+ *  run.context binds it): its result, or { error: { code, message } }. The grant is this browser's files as the person
+ *  has them for the chat (may-use.ts), with "May run code", for this page only, and only while that turn runs: `signal`,
+ *  aborted when it ends, ends the run at its next step (linux-grant.ts frameRunSide). Files only read, or a mounted
+ *  Cloud volume that's off: run on a copy, without what's off, never in the person's own notebook (whose code can read
+ *  and change them all). */
+async function linuxRun(actor: string, method: string, params: unknown, chat: string, signal: AbortSignal): Promise<unknown> {
+  const path = (params as { path?: unknown } | null)?.path;
+  const may = () => (typeof path === "string" ? mayUse(chat, HERE, path) : "off");
+  if (may() === "off") return { error: { code: "invalid", message: `My files is off for this chat. ${ASK}` } };
+  const ws = workspace, volumes = ws ? await mounted(ws) : [];
+  const all = mountsOpen(chat, volumes), whole = all && may() === "write";
+  const folders = all || !ws ? ["/"] : (await ws.list("/").catch(() => [])).map((e) => e.path).filter((p) => p !== "/Cloud" && p !== "/Trash");
+  const shutLater = () => (all ? !mountsOpen(chat, volumes) : false);
   return new Promise((resolve) => {
     if (!workspace || !/^agent:(claude|codex)-in-browser$/.test(actor)) return resolve({ error: { code: "missing", message: "The Sagebrush workspace isn't open on the page." } });
     if (!LINUX_RUN_VERBS.has(method) || !(RUN_VERBS as readonly string[]).includes(method)) return resolve({ error: { code: "invalid", message: `no run verb ${method}` } });
@@ -143,7 +152,7 @@ function linuxRun(actor: string, method: string, params: unknown, chat: string, 
     const verbs = linuxRunVerbs.verbs;
     let done = false;
     const end = (v: unknown) => { if (!done) { done = true; resolve(v); } };
-    const side = frameRunSide({ actor, agent: linuxOf(thread.id)?.name ?? "agent in browser", signal, open: () => !!linuxClaude, context: { conversation: thread.id, turnId: turn.turn_id }, done: end });
+    const side = frameRunSide({ actor, agent: linuxOf(thread.id)?.name ?? "agent in browser", signal, open: () => !!linuxClaude, folders, may: () => (shutLater() ? "off" : mayUse(chat, HERE)), changed: onMayUse, ...(whole ? { context: { conversation: thread.id, turnId: turn.turn_id } } : {}), done: end });
     verbs.serve(method, params, side).catch((e) => end({ error: { code: "internal", message: String((e as Error)?.message ?? e) } }));
   });
 }

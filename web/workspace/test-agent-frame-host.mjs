@@ -13,7 +13,7 @@ import { attachmentsNamed, cleanPictures, messagePictures, PICTURES_DATA_MAX, PI
 import { PICTURE_DATA_MAX } from "./model-picture.ts";
 import { LINUX_FRAME_ORIGIN, linuxOriginFor } from "./linux-origin.ts";
 import { agentsPagePolicy, LINUX_FRAME_ORIGINS, machinePagePolicy } from "../csp-policy.mts";
-import { frameRunSide, linuxGrant, readablePlaces, RUN_NAMES, runArgs } from "../agents/page/linux-grant.ts";
+import { frameRunSide, linuxGrant, RUN_NAMES, runArgs } from "../agents/page/linux-grant.ts";
 import { runParams, runVerbsFor } from "./run-holder.ts";
 import { FILE_TOOLS } from "../agents/om/file-tools.ts";
 import { CLOUD_KIND } from "../cloud-volume/location.ts";
@@ -489,8 +489,9 @@ ok(cleanResult({ content: [] }).content[0].text === "no answer" && cleanResult({
 // ---- a run verb's call ends with its turn: the run's grant is in force only while the turn runs, and the run is told
 {
   const ac = new AbortController();
-  const got = [];
-  const side = frameRunSide({ actor: ACTOR.claude, agent: "Claude in your browser", signal: ac.signal, open: () => true, context: { conversation: "c1", turnId: "T1" }, done: (v) => got.push(v) });
+  const got = [], told = [];
+  let may = "write";
+  const side = frameRunSide({ actor: ACTOR.claude, agent: "Claude in your browser", signal: ac.signal, open: () => true, folders: ["/"], may: () => may, changed: (f) => { told.push(f); return () => {}; }, context: { conversation: "c1", turnId: "T1" }, done: (v) => got.push(v) });
   ok(side.current(side.grant) && side.live.state() === "granted" && side.live.grant() === side.grant && side.grant.run === true && JSON.stringify(side.grant.folders) === JSON.stringify(["/"]) && side.context.turnId === "T1", "a run verb's side while its turn runs: this browser's whole workspace, May run code, bound to the chat's turn");
   // (the run verbs themselves (run-holder.ts runVerbsFor), with a run held at its first step until the test lets it go)
   globalThis.document ??= (() => { const node = () => ({ append() {}, remove() {}, setAttribute() {} }); return { createElement: node, head: node(), body: node() }; })();
@@ -529,12 +530,49 @@ ok(cleanResult({ content: [] }).content[0].text === "no answer" && cleanResult({
 }
 
 
-// ---- what an agent in the browser may read (William, Dec 21: "My files by default")
+// ---- a run follows what the person lets the chat use of this browser's files, while it runs: only narrowed
 {
-  const all = [{ id: "browser", kind: "browser" }, { id: "machine:m1", kind: "machine" }, { id: "cloud:v1", kind: CLOUD_KIND }];
-  ok(JSON.stringify(readablePlaces(all, false).map((l) => l.id)) === JSON.stringify(["browser"]), "by default only this browser's files: not the person's computers, not Cloud");
-  ok(JSON.stringify(readablePlaces(all, true).map((l) => l.id)) === JSON.stringify(["browser", "machine:m1", "cloud:v1"]), "with the chat's switch on: every Files place");
-  ok(readablePlaces([{ id: "machine:m1", kind: "machine" }], false).length === 0, "no browser place and the switch off: nothing to read");
+  let may = "write", hear = () => {};
+  const mk = () => frameRunSide({ actor: ACTOR.claude, agent: "Claude", signal: new AbortController().signal, open: () => true, folders: ["/"], may: () => may, changed: (f) => { hear = f; return () => {}; }, done: () => {} });
+  let side = mk(), heard = 0;
+  side.onChange(() => heard++);
+  ok(side.grant.write === true && side.live.grant() === side.grant && !("context" in side), "read and write: its code may write; without a chat's turn given, none is said");
+  may = "read"; hear();
+  ok(heard === 1 && side.live.state() === "granted" && side.live.grant().write === false, "made read only: told, and its writes end");
+  may = "write";
+  ok(side.live.grant().write === false, "opened again: not for the run going on");
+  may = "off";
+  ok(side.live.state() === "closed" && side.live.grant() === null && !side.current(side.grant), "turned off: the run's grant is gone");
+  may = "read"; side = mk();
+  ok(side.grant.write === false && side.current(side.grant), "read only from the start: it runs, and writes nothing");
+}
+
+// ---- what a chat's agents may use (page/may-use.ts): kept per chat, read again at each question
+{
+  const store = new Map();
+  let full = false;
+  globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => { if (full) throw new Error("full"); store.set(k, String(v)); }, removeItem: (k) => store.delete(k) };
+  const M = await import("../agents/page/may-use.ts");
+  const mine = { id: "browser", kind: "browser", label: "This browser", caps: { history: true } }, vol = { id: "cloud:v1", kind: CLOUD_KIND, label: "Papers", caps: {} }, moon = { id: "machine:m1", kind: "machine", label: "moon", caps: {} }, deep = { ...moon, id: "machine:m2", label: "deep", caps: { history: true } };
+  const all = [mine, vol, moon, deep], ids = all.map((l) => l.id), of = (c) => all.map((l) => M.mayUse(c, l)).join();
+  ok(of("a") === "write,off,off,off", "nothing chosen: this browser's files read and written, the rest off", of("a"));
+  M.setPlace("a", null, "read", ids);
+  ok(of("a") === "read,read,read,read" && M.mayUse("a", { ...moon, id: "machine:new" }) === "read" && of("b") === "write,off,off,off", "all places read: a new one too, this chat only");
+  M.setPlace("a", null, "write", ids);
+  ok(of("a") === "write,read,read,write", "all read and write: only where agents' changes are kept in history", of("a"));
+  M.setPlace("a", "machine:m1", "off", ids);
+  ok(of("a") === "write,read,off,write" && M.mayUse("a", { ...moon, id: "machine:new" }) === "off", "one place off after that: the others as they were, one that comes later off", of("a"));
+  ok(M.mayUse("a", mine, "/Cloud/v1/x.md") === "write" && M.mayUse("b", mine, "/Cloud/v1/x.md") === "off" && M.mayUse("b", mine, "/Clouds/v1/x.md") === "write", "a Cloud volume mounted in this browser's files: as that volume is");
+  ok(JSON.stringify(M.placesFor("b", () => all).locations().map((l) => l.id)) === '["browser"]' && JSON.stringify(M.placesFor("b", () => all).closed().labels) === '["Papers","moon","deep"]', "the file tools' side: the places open, and the labels of the others");
+  // (the default for new chats: those there are keep theirs)
+  M.pinPlaces("old");
+  M.useForNew("a", ["c"]);
+  ok(M.isForNew("a", ids) && of("new") === of("a") && of("old") === "write,off,off,off" && of("c") === "write,off,off,off", "Use for new chats: a chat there is keeps what it had");
+  for (const bad of ["{", "null", "[]", '{"all":"everything"}', '{"at":[]}', '{"at":{"browser":"admin"}}']) { store.set("sb-may-use:x", bad); ok(M.mayUse("x", mine) === "off" && M.mayUse("x", moon) === "off", `kept as ${bad}: nothing is open`); }
+  store.set("sb-may-use:x", '{"at":{"machine:m1":"read"}}');
+  ok(of("x") === "write,off,read,off", "a place not named: as if not chosen", of("x"));
+  full = true;
+  ok(M.setPlace("a", null, "off", ids) === false && of("a") === "off,off,off,off", "storage full: said, and it holds in this page");
 }
 
 console.log(failures ? `${failures} of ${count} FAILED` : `all ${count} passed`);

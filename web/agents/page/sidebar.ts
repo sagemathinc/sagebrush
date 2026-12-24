@@ -6,6 +6,7 @@ import { lastOpen, mayLeaveThread, renderArtifacts } from "./pane";
 import { fileMode, showChat } from "./home";
 import { renderAll, scrollToEnd } from "./render";
 import { current, isRunning, save, session, state } from "./session";
+import { forgetPlacesOf } from "./may-use";
 import { LINUX_PROTO, artifactsPending, delegateUi, hostAgents, linuxClaude, linuxOf, setArtifactsPending, setOpenArtifact } from "./state";
 import { clearContext, clearable, cloneChat } from "./chat-polish";
 import { uiNext } from "./ui-flag";
@@ -94,6 +95,7 @@ async function deleteThread(t: Thread) {
   if (t.id === state.current && !fileMode && !(await mayLeaveThread())) return;
   session.remove(t);
   try { localStorage.removeItem(`lp-chat-${t.id}`); } catch {}
+  forgetPlacesOf(t.id);
   // (the only chat deleted: a fresh empty chat in its place, saved, so the deleted one doesn't come back on a reload)
   // (a host's chat shown while it was deleted stays shown)
   if (!state.threads.length) {

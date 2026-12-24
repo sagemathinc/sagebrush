@@ -37,6 +37,8 @@ export const hooks = {
   hostPanel: [] as { label: string; run: (host: string) => void }[],
   /** Whenever the chat list may have changed (renderSidebar), before it's drawn. */
   sideRender: [] as (() => void)[],
+  /** The ids of this browser's chats (page.ts). */
+  chats: (() => []) as () => string[],
   /** A chat's ⋯ menu's items. */
   sideMenuItems: [] as SideMenuItem[],
   /** After the person opened a file beside a chat (its tab, its card in the log, the Files tree), with the artifact's id. */
