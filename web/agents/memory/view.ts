@@ -116,10 +116,10 @@ export function mountMemory(o: ViewOptions): View {
   const pinned = (n: Note) => (n.kind === "brief" ? "It's at the top of this list now. Agents are given a brief once you approve it." : n.kind === "profile" && n.provenance !== "confirmed" ? "It's at the top of this list now. Agents are always given it once you confirm it." : n.kind === "handoff" ? "It's at the top of this list now." : top(n) ? "It's at the top of this list now. Agents are always given it, as you confirmed it, while there's room." : "The agents it's for are always given it now, in their instructions, while there's room. Others they look up when they need them.");
 
   // ---- a note
-  function noteText(key: string, n: Note, asks: boolean): HTMLElement[] {
+  function noteText(key: string, n: Note): HTMLElement[] {
     const e = el("div", "mem-md board-text", { tabIndex: 0, "data-scroll": `body ${key}`, "data-key": `body ${key}`, role: "region", "aria-label": "The note" });
     o.markdown(e, written(n.body).map((x) => x.text).join(""));
-    return [e, ...((asks || n.author.by !== "person") && saysMore(n.body, e) ? [el("p", "mem-none", {}, "As it's written, which is what agents are given:"), el("div", "mem-text", { tabIndex: 0, "data-scroll": `source ${key}`, "data-key": `source ${key}`, role: "region", "aria-label": "The note as it's written" }, ...whole([["", n.body]]))] : [])];
+    return [e, ...(saysMore(n.body, e) ? [el("p", "mem-none", {}, "As it's written, which is what agents are given:"), el("div", "mem-text", { tabIndex: 0, "data-scroll": `source ${key}`, "data-key": `source ${key}`, role: "region", "aria-label": "The note as it's written" }, ...whole([["", n.body]]))] : [])];
   }
   function words(key: string, d: Draft): HTMLElement[] {
     const line = el("input", "", { type: "text", value: d.description, maxLength: 200, "data-key": `line ${key}` }), text = el("textarea", "", { value: d.body, rows: 7, "data-key": `text ${key}`, "data-scroll": `text ${key}` });
@@ -200,7 +200,7 @@ export function mountMemory(o: ViewOptions): View {
       n.untrusted ? el("p", "", {}, `${h.name} didn't write this file: something else on it did. Agents don't take it as your word.`) : "",
       wait === "confirm" ? el("p", "", {}, ...(before && !before.superseded_by ? ["An agent wants this to replace “", cut(before.description, 100), "”. That one holds until you confirm this."] : ["An agent says you said this. Confirm it, and agents there follow it as your word."]).flatMap((x) => whole([["", x]]))) : wait === "approve" ? el("p", "", {}, n.approved ? "Its words changed since you approved it: agents aren't given it until you approve it as it is now." : "Agents aren't given this brief until you approve it as it is.") : "",
       hidden ? el("p", "", {}, "Characters in it that don't show are written out here, like U+202E.") : "",
-      ...(n.body ? noteText(key, n, !!wait) : []),
+      ...(n.body ? noteText(key, n) : []),
       el("div", "mem-facts", {}, ...whole([["", about]])),
       el("div", "mem-acts", {},
         wait === "confirm" && change("Confirm", { confirm: true }, "Confirmed: agents there follow it as your word.", "btn primary", true),
@@ -358,6 +358,8 @@ export function mountMemory(o: ViewOptions): View {
     const now = memory.all().map((h) => h.id), gone = drawnHosts.filter((id) => !now.includes(id));
     for (const id of now) if (!drawnHosts.includes(id)) back(id);
     if (gone.length) said = "";
+    // (the list was of that one alone, and with one left there's nothing to choose from)
+    if (gone.includes(only)) only = "";
     for (const m of [drafts, tags]) for (const k of [...m.keys()]) if (gone.some((id) => k === id || k === `new ${id}` || k.startsWith(`${id}/`))) { m.delete(k); unkept.delete(k); }
     guard();
     if (edits === "new" && !fresh()) edits = "";
