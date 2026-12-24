@@ -2927,6 +2927,8 @@ newBuiltinModule("_nplinalg", (m) => {
         ? tuple([out(eye(r), [r, r]), s0, out(eye(c), [c, c])])
         : tuple([out(new Float64Array(0), [r, 0]), s0, out(new Float64Array(0), [0, c])]);
     }
+    // (LAPACK's refuses every matrix with a NaN; a column that begins with one passed for a zero column here)
+    if (A.some(Number.isNaN)) linalgError("SVD did not converge");
     const [U, S, V] = svd(A, r, c);
     const k = Math.min(r, c);
     const s = out(S.subarray(0, k), [k]);

@@ -96,3 +96,22 @@ a = np.diag([1, 1e-15]) * (1 + 0j)
 print(sl.lstsq(a, [1, 0])[2], sl.lstsq(a, [1, 0], cond=1e-16)[2], sl.lstsq(a.real, [1, 0])[2])
 `, "[] 1 True\n2 2 2\n");
 });
+
+// (a column that starts with a NaN was taken for a zero column: svd([[nan, 1], [nan, 1]]) had the values 1.41 and 0)
+test("svd, pinv, matrix_rank, cond and the 2-norm of a matrix with a NaN raise LinAlgError", () => {
+  run(HEAD + `
+def raises(f, a):
+    try:
+        return repr(f(a))
+    except np.linalg.LinAlgError as e:
+        return str(e)
+seen = set()
+for m, n in ((1, 1), (2, 2), (3, 3), (5, 5), (40, 40), (9, 3), (3, 9)):
+    for where in ((0, 0), (m - 1, n - 1), (m - 1, 0), (slice(None), 0), (0, slice(None)), (slice(None), slice(None))):
+        a = rng.normal(size=(m, n))
+        a[where] = np.nan
+        for f in (np.linalg.svd, np.linalg.svdvals, np.linalg.pinv, np.linalg.matrix_rank, lambda a: np.linalg.norm(a, 2)):
+            seen.add(raises(f, a))
+print(seen)
+`, "{'SVD did not converge'}\n");
+});
