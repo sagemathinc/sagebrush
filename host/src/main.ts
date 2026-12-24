@@ -155,6 +155,7 @@ export function startHost(o: HostOptions) {
   const accounts = accountChoice(o.dir, log, {
     programs, work: o.work, running: (chat) => !!chats?.isRunning(chat), drop: (agent, id) => chats?.[agent].dropAccount(id),
     changed: () => transport?.notify("accounts.changed", {}),
+    endSignIns: async (agent, ids) => (await terms?.endSignIns(agent, ids)) ?? true,
   });
   const models = new ModelStore(o.dir, { openRouterBase: o.openModels?.openRouterBase });
   // (open models are strict unless the person turned run on for that model; this host may refuse run to all of them)

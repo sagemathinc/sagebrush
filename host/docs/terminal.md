@@ -29,6 +29,8 @@ device from the host, ends them at once. The shell isn't ended when a device is 
 Ending one is a hang-up, as when an ssh connection ends; the shell and the program in front in it, if they ignore that, are
 killed 3 seconds later (at once when the host itself stops, also one that was ended just before). What was left to go on in the background (`nohup`, `tmux`)
 goes on.
+Signing out or removing one of the host's sign-ins first ends the terminals still signing in to it, and waits until their
+program is gone, so that none is completed afterwards.
 
 ## Output and input
 

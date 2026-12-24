@@ -90,6 +90,9 @@ export type AccountsOptions = {
   running?: (chat: string) => boolean;
   /** end the program's processes on this sign-in (one still in a turn ends with it) */
   drop?: (agent: AgentKind, id: string) => void;
+  /** end the terminals still signing these in, and wait until what ran in them is gone: before a sign-in is signed out or
+   *  removed, so that none is completed after it. False: something of them still runs */
+  endSignIns?: (agent: AgentKind, ids: string[]) => Promise<boolean>;
   /** the list, or a sign-in, changed */
   changed?: () => void;
 };
@@ -196,7 +199,10 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
     if (inUse(s)) refuse(`"${s.id}" is in use: a chat is working on it now`);
     const p = placeOf(s);
     leaving.add(p);
-    try { return await f(); } finally { leaving.delete(p); }
+    try {
+      if ((await o.endSignIns?.(s.agent, same(s).map((x) => x.id))) === false) refuse(`a terminal still signing in to "${s.id}" couldn't be ended: nothing was changed`);
+      return await f();
+    } finally { leaving.delete(p); }
   }
   /** Sign out with the program, its idle processes ended first; whatever comes after, it's known to be signed out. */
   async function signedOut(s: AccountSpec) {
