@@ -508,28 +508,6 @@ def _lagrange(R, points, algorithm, previous_row, zero_message, pari_message):
 
 
 # ---- the extended gcd over ZZ
-def _xgcd_zz(f, g):
-    """f.xgcd(g) in ZZ[x], as Sage's: with a zero operand the other one as it
-    is; for two constants the integers' xgcd; for coprime polynomials the
-    Bezout relation of the resultant, res(f, g) (res(g, f) when f has the
-    lower degree, the sign that differs); otherwise the QQ answer times the
-    least common denominator of its coefficients."""
-    from math import lcm
-    from _sage_poly import QQ
-    R, I = f.parent(), _sa().Integer
-    if not f._c or not g._c:
-        # (Sage's: the cofactors are integers here, not polynomials)
-        return (f, I(1), I(0)) if f._c else (g, I(0), I(1))
-    if len(f._c) == 1 and len(g._c) == 1:
-        return I(f._c[0]).xgcd(g._c[0])
-    d, s, t = f.change_ring(QQ).xgcd(g.change_ring(QQ))
-    if d.degree() == 0:
-        k = int(f.resultant(g) if len(f._c) >= len(g._c) else g.resultant(f))
-        return R(k), R([int(_F(c) * k) for c in s._c]), R([int(_F(c) * k) for c in t._c])
-    L = 1
-    for c in d._c + s._c + t._c:
-        L = lcm(L, _F(c).denominator)
-    return tuple(R([int(_F(c) * L) for c in p._c]) for p in (d, s, t))
 
 
 # ---- roots modulo a composite integer

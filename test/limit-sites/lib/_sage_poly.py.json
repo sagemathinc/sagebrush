@@ -79,6 +79,11 @@
   "owner": "univariate polynomials (engine)",
   "reason": "Admit the triangular output, working space and transport against the polynomial or heap share."
  },
+ "lib/_sage_poly.py :: Polynomial.xgcd :: raise NotImplementedError(\"xgcd of polynomials over %s is not available in sagebrush yet\" % (self._ring._base,)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a method's refusal outside what this release covers (another base ring, or an option not implemented), not a cap"
+ },
  "lib/_sage_poly.py :: PolynomialRing_.__call__ :: (max(cs) + 1) * 8, _MAX_DENSE_COEFFS * 8, \"this conversion\", fixed=True) #0": {
   "class": "2",
   "explained": true,
