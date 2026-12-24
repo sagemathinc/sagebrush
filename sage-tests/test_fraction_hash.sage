@@ -40,3 +40,27 @@ w = SR['x'].gen(); X = QQ['x,y'].gen(0)
 print(1/w == 1/X, 1/X == 1/w, 1/w != 1/X, 1/QQ['x'].gen() == 1/X, 1/X == 1/ZZ['x'].gen(), 1/ZZ['z'].gen() == 1/X)
 x = ZZ['x'].gen(); X = PolynomialRing(QQ, 1, 'x').gen(0)  # (one variable, as a ring in several)
 print(1/x == 1/X, 1/X == 1/x, 1/x == X, x/1 == X, hash(1/x) == hash(1/X))
+# The same quotient over ZZ and over a finite field: equal, and one key (but where a coefficient, 6 or 5, is reduced or
+# divided to another integer).
+Q = [lambda x, y: x/y, lambda x, y: 1/x, lambda x, y: 2*x/y, lambda x, y: 6*x/y, lambda x, y: (x + 5)/y, lambda x, y: (x + 1)/(x + 2), lambda x, y: (x^2 + 3*x + 1)/(x^3 + 2), lambda x, y: 2*x/(2*y)]
+def two(S): return S.gens() if S.ngens() == 2 else (S.gen(), S.gen() + 1)
+for B in (GF(2), GF(5), GF(7), GF(9, 'c'), GF(25, 'c')):
+    out = []
+    for name in ('x', 'x,y'):
+        for q in Q:
+            a = q(*two(ZZ[name]))
+            try: b = q(*two(B[name]))
+            except ZeroDivisionError: out.append('-'); continue
+            out.append((a == b, hash(a) == hash(b), len({a, b}), {a: 7}.get(b)) == (True, True, 1, 7) if a == b else 'unequal')
+    print(B, *out)
+# No hash can do this for every denominator: x/(2*y) and 3*x/y are different over ZZ, and both equal to the one fraction over GF(5).
+x, y = ZZ['x,y'].gens(); X, Y = GF(5)['x,y'].gens()
+print(x/(2*y) == 3*x/y, X/(2*Y) == 3*X/Y, x/(2*y) == X/(2*Y), 3*x/y == X/(2*Y), hash(X/(2*Y)) == hash(3*X/Y))
+x, y = ZZ['x,y'].gens(); a = x/y
+for q in (2, 3, 5, 7, 11, 13, 101):
+    b = GF(q)(1)*a; print((a == b, hash(a) == hash(b), len({a, b}), {a: 7}.get(b)), end=' ')
+print()
+# Over SR: equal here (not in Sage), so one key.
+X, Y = x.change_ring(SR), y.change_ring(SR)
+for a, b in ((x/y, X/Y), (x/(2*y), X/(2*Y)), ((2*x + 1)/(3*y + 1), (2*X + 1)/(3*Y + 1)), (1/(x + 2), 1/(X + 2))): print((a == b, hash(a) == hash(b), len({a, b}), {a: 7}.get(b)), end=' ')
+print()

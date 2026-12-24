@@ -1373,28 +1373,8 @@ class Expression:
         return C(*self._gaussian_parts()), C(other)
 
     def _gaussian_op(self, op, other, rev):
-        import operator
-        import sage_all as sa
-        from _sage_real import RealNumberMP
-        if op == "pow" and not rev and (_algebraic(other) or isinstance(other, (float, RealNumberMP))):
-            if not other:
-                return self ** 0
-            if other.is_integer():
-                raise NotImplementedError("non-integral exponents not supported")
-            if _algebraic(other):
-                raise TypeError("exponent must be an integer")
-        if _algebraic(other):
-            if other.parent() is sa.AA:
-                symbol = {"add": "+", "sub": "-", "mul": "*", "div": "/", "pow": "^"}[op]
-                fields = (sa.QuadraticField(-1, "I"), sa.AA)
-                raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" %
-                                ((symbol,) + (fields[::-1] if rev else fields)))
-            z = sa.QQbar(self)
-        else:
-            z, other = self._gaussian_pair(other)
-        f = {"add": operator.add, "sub": operator.sub, "mul": operator.mul,
-             "div": operator.truediv, "pow": operator.pow}[op]
-        return f(other, z) if rev else f(z, other)
+        import _sage_expr_more
+        return _sage_expr_more._gaussian_op(self, op, other, rev)
 
     def _bin(self, op, other, rev=False):
         if type(other).__name__ == "_TowerPolynomial" and other.base_ring() is SR_parent:
@@ -3463,56 +3443,12 @@ def _real_imag(e, k):
     if r[0] == "f" and r[3:4] in (["RDF"], ["CDF"]):
         # (a part of an element of RDF or CDF is one of RDF: SR(CDF(1, 2)).real_part() is 1.0)
         return Expression("d%s;" % _bits(float(r[1 + k])))
-    parts = _exact_parts(e)
+    import _sage_expr_more
+    parts = _sage_expr_more._exact_parts(e)
     if parts is not None:
         return parts[k]
     c = complex(e)
     return _expr(c.imag if k else c.real)
-
-
-# (the length, serialized, past which the exact parts of a product or a power give way to doubles)
-_EXACT_PARTS_SIZE = 4000
-
-
-def _exact_parts(e):
-    """The exact real and imaginary parts of a constant built by sums, products and integer powers from real
-    constants and Gaussian rationals, as Sage's: those of sqrt(2) + I are sqrt(2) and 1, where a double lost the
-    exact value. None for anything else."""
-    t = e._op()[0]
-    zero = Expression("n0/1;")
-    if e._s.startswith("z"):
-        return e.real(), e.imag()
-    if e.is_numeric():
-        return (e, zero) if e._s.startswith("n") else None
-    if t in ("add", "mul"):
-        a, b = (zero, zero) if t == "add" else (Expression("n1/1;"), zero)
-        for o in e.operands():
-            p = _exact_parts(o)
-            if p is None:
-                return None
-            a, b = (a + p[0], b + p[1]) if t == "add" else (a*p[0] - b*p[1], a*p[1] + b*p[0])
-            if len(a._s) + len(b._s) > _EXACT_PARTS_SIZE:
-                return None
-        return a, b
-    if _is_real(e):
-        return e, zero
-    if t == "pow":
-        x, n = e.operands()
-        n = _py_number(n._s) if n._s.startswith("n") else None
-        p = _exact_parts(x) if n is not None and n.denominator == 1 and abs(n) <= 64 else None
-        if p is None:
-            return None
-        c, d = p
-        if n < 0:
-            m = (c*c + d*d).expand()
-            c, d = c / m, -d / m
-        a, b = Expression("n1/1;"), zero
-        for _ in range(abs(int(n))):
-            a, b = (a*c - b*d).expand(), (a*d + b*c).expand()
-            if len(a._s) + len(b._s) > _EXACT_PARTS_SIZE:
-                return None
-        return a, b
-    return _arc_hyp_parts(e)
 
 
 def _arc_hyp_parts(e):
@@ -4217,20 +4153,7 @@ class _SymbolicRing:
             [u is real]
             sage: forget()
         """
-        if len(names) == 1 and isinstance(names[0], (list, tuple)):
-            names = tuple(names[0])
-        if len(names) == 1 and isinstance(names[0], str):
-            names = names[0].replace(",", " ").split()
-        if kw.get("n") is not None:
-            # (var('x', n=3) is the tuple x0, x1, x2, as Sage's; x itself is not
-            # declared. Checked before anything is bound.)
-            import operator as _operator
-            if len(names) != 1:
-                raise ValueError("cannot specify n for multiple symbol names")
-            count = _operator.index(kw["n"])
-            if count <= 0:
-                raise ValueError("the number of variables should be a positive integer")
-            names = tuple("%s%d" % (names[0], k) for k in range(count))
+        names, many = _var_names(names, kw)
         _check_var_names(names)
         _DECLARED_SYMBOLS.update(names)
         vs = tuple(Expression(_sym_s(n)) for n in names)
@@ -4240,7 +4163,7 @@ class _SymbolicRing:
         if kw.get("domain") in ("positive", "integer", "real", "complex"):
             for v in vs:
                 assume(v, kw["domain"])
-        return vs if kw.get("n") is not None or len(vs) != 1 else vs[0]
+        return vs if many else vs[0]
 
     def _latex_(self):
         return "\\text{SR}"
@@ -5999,6 +5922,32 @@ def _check_var_names(names):
 _DECLARED_SYMBOLS = set()
 
 
+def _var_names(names, kw):
+    """The names var(*names, **kw) declares, and whether it gives a tuple: for a list or tuple of names, or a string
+    with a comma, of one name too, as Sage's."""
+    many = len(names) != 1
+    if len(names) == 1 and isinstance(names[0], (list, tuple)):
+        names, many = tuple(names[0]), True
+    elif len(names) == 1 and isinstance(names[0], str):
+        many = "," in names[0]
+        names = tuple(names[0].replace(",", " ").split())
+    if not names:
+        raise ValueError("You need to specify the name of the new variable.")
+    many = many or len(names) != 1
+    for option in ("n", "latex_name"):
+        if many and kw.get(option) is not None:
+            raise ValueError("cannot specify %s for multiple symbol names" % option)
+    if kw.get("n") is not None:
+        # (var('x', n=3) is the tuple x0, x1, x2, as Sage's; x itself is not
+        # declared. Checked before anything is bound.)
+        import operator as _operator
+        count = _operator.index(kw["n"])
+        if count <= 0:
+            raise ValueError("the number of variables should be a positive integer")
+        names, many = tuple("%s%d" % (names[0], k) for k in range(count)), True
+    return names, many
+
+
 def var(*names, **kw):
     """var('x y') or var('x', 'y'): symbolic variables, also defined in __main__.
 
@@ -6009,20 +5958,7 @@ def var(*names, **kw):
         sage: a + b + c
         a + b + c
     """
-    if len(names) == 1 and isinstance(names[0], (list, tuple)):
-        names = tuple(names[0])
-    if len(names) == 1 and isinstance(names[0], str):
-        names = names[0].replace(",", " ").split()
-    if kw.get("n") is not None:
-        # (var('x', n=3) is the tuple x0, x1, x2, as Sage's; x itself is not
-        # declared. Checked before anything is bound.)
-        import operator as _operator
-        if len(names) != 1:
-            raise ValueError("cannot specify n for multiple symbol names")
-        count = _operator.index(kw["n"])
-        if count <= 0:
-            raise ValueError("the number of variables should be a positive integer")
-        names = tuple("%s%d" % (names[0], k) for k in range(count))
+    names, many = _var_names(names, kw)
     _check_var_names(names)
     _DECLARED_SYMBOLS.update(names)
     vs = tuple(Expression(_sym_s(n)) for n in names)
@@ -6035,12 +5971,39 @@ def var(*names, **kw):
     if kw.get("domain") in ("positive", "integer", "real", "complex"):
         for v in vs:
             assume(v, kw["domain"])
+    _bind_main(names, vs)
+    return vs if many else vs[0]
+
+
+# (a reactive Sage cell's _ names are its own: `_x` is the global `_cell_<key>_x`. A var() or function() called there
+# with such a name binds that: src/dataflow.ts, privateVars, calls it through _cell_func)
+_private = None
+
+
+def _cell_func(prefix, f):
+    """f as called in the cell whose _ names are kept with `prefix`; an f that isn't ours, as it is."""
+    if f is not var and f is not function:
+        return f
+
+    def call(*args, **kw):
+        global _private
+        was = _private
+        try:
+            _private = prefix
+            return f(*args, **kw)
+        finally:
+            _private = was
+    return call
+
+
+def _bind_main(names, values):
     import sys
     main = sys.modules.get("__main__")
     if main is not None:
-        for n, v in zip(names, vs):
+        for n, v in zip(names, values):
+            if _private is not None and (n == "__" or n[:1] == "_" and n[:2] != "__"):
+                n = _private + n
             setattr(main, n, v)
-    return vs if kw.get("n") is not None or len(vs) != 1 else vs[0]
 
 
 def _numeric_arg(a):
@@ -6399,93 +6362,6 @@ def _rr_special(name, args):
                               % (name, ", ".join(map(str, args))))
 
 
-def _field_special(name, a, real_function):
-    """Field-specific special values, before conversion to machine numbers."""
-    from _sage_rdf import RDF, CDF
-    from _sage_real import ComplexField, ComplexNumberMP, RealNumberMP, _cc_mp, _cc_from_mp
-    R = a.parent()
-    if R is RDF:
-        if a.is_infinity() or a.is_NaN():
-            if name == "gamma":
-                return RDF(0 if a < 0 else _m.inf)
-            if name == "zeta":
-                return RDF(1 if a > 0 else _m.inf)
-            if name == "log_gamma" and not a > 0:
-                return CDF(_m.nan, _m.nan)
-            return RDF(_m.nan)
-        if name == "gamma" and a <= 0 and a.is_integer():
-            return RDF(_m.nan)
-        return None
-    if isinstance(a, (float, RealNumberMP)):
-        # RR and RealField(p) handle signed zero and wide results themselves,
-        # including calls through factorial and CC, without requiring numpy.
-        if name == "gamma":
-            return a.gamma()
-        if a.is_infinity() or a.is_NaN():
-            if name == "log_gamma" and a < 0:
-                return ComplexField(a.prec())(_m.nan, _m.nan)
-            if a > 0 and name != "psi":
-                return R(1) if name == "zeta" else a
-            if a.is_NaN() and name == "psi":
-                return _bare(_call("fun", name, _to_s(a))[0])
-            return R(_m.nan)
-        return None
-
-    if a.is_infinity() or a.is_NaN():
-        x, y = a.real(), a.imag()
-        if R is CDF and (name == "zeta" or name == "gamma" and y != 0):
-            from _sage_numfun import PariError
-            raise PariError("non-finite argument to %s" % name)
-        if name == "zeta":
-            if (x.is_NaN() and y == 0) or (x == 1 and y.is_NaN()):
-                return Expression("cu")
-            raise ValueError("cannot convert non-finite number to integer")
-        if name == "psi" and x == 0 and y.is_infinity():
-            half_pi = (RDF if R is CDF else x.parent()).pi() / 2
-            return R(_m.inf, -half_pi if y < 0 else half_pi)
-        # In an MP complex field a NaN imaginary part compares as zero.
-        # CDF instead distinguishes a non-finite imaginary component here.
-        if y != 0 and (R is CDF or not y.is_NaN()):
-            return R(_m.nan, _m.nan)
-        if x.is_positive_infinity():
-            return R(_m.inf if name == "gamma" else _m.nan)
-        if x.is_NaN() or x.is_infinity() or x <= 0 and x.is_integer():
-            return R(_m.nan, _m.nan) if name == "log_gamma" else R(_m.nan)
-        return R(real_function(x))
-    if not a.imag():
-        x = a.real()
-        if x <= 0 and x.is_integer():
-            if name == "gamma":
-                return Expression("cu")
-            if name == "log_gamma":
-                return R(_m.nan, _m.nan)
-            if name == "psi":
-                return R(_m.nan)
-        if name == "zeta" and x == 1:
-            return Expression("cu")
-        if name == "gamma":
-            # CC's exponent range is wider than a machine double.
-            if isinstance(a, ComplexNumberMP):
-                return R(x.gamma())
-            C = _cc_mp()
-            v = C._R(x).gamma()
-            if R is CDF:
-                if not _m.isfinite(float(v)):
-                    from _sage_numfun import PariError
-                    raise PariError("gamma outside the double range")
-                return CDF(float(v))
-            return _cc_from_mp(C(v), allow_wide=True)
-        if isinstance(a, ComplexNumberMP) or name == "psi" and R is not CDF:
-            return R(real_function(x))
-    if R is CDF:
-        try:
-            v = _special_value(name, [complex(a)])
-        except _Keep:
-            raise NotImplementedError("cannot evaluate %s in CDF" % name) from None
-        return Expression("cu") if v is _UnsignedInfinity else R(v)
-    return None
-
-
 def _no_strings(args):
     """Sage's refusal of a string as a function's argument (it was read as an
     expression)."""
@@ -6500,7 +6376,8 @@ def _special_function(name, nargs=(1,)):
     (whose float calls the engine leaves to _complete_special)."""
     def f(*args):
         if len(args) == 1 and name in ("gamma", "log_gamma", "psi", "zeta") and _exp_in_own_field(args[0]):
-            value = _field_special(name, args[0], f)
+            import _sage_expr_more
+            value = _sage_expr_more._field_special(name, args[0], f)
             if value is not None:
                 return value
         from _sage_real import RealNumberMP, _digamma
@@ -7642,11 +7519,9 @@ def function(name, *, nargs=None, latex_name=None, **kwds):
     # (bound in __main__ only when the notebook's own code calls it, as Sage's interactive function() does: the
     # library's own calls (an unevaluated laplace(), an operator()) bind nothing there)
     import sys
-    main = sys.modules.get("__main__")
-    if main is not None and sys._getframe(1).f_globals.get("__name__") == "__main__":
-        for n, f in zip(names, out):
-            if isinstance(n, str) and n.isidentifier():
-                setattr(main, n, f)
+    if _private is not None or sys._getframe(1).f_globals.get("__name__") == "__main__":
+        bound = [(n, f) for n, f in zip(names, out) if isinstance(n, str) and n.isidentifier()]
+        _bind_main([n for n, _ in bound], [f for _, f in bound])
     return out[0] if len(out) == 1 else tuple(out)
 
 

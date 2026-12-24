@@ -253,35 +253,6 @@ def _inexact_ring(x):
     return None
 
 
-def _approximate_meet(a, b):
-    """The fraction a and b (a fraction, a polynomial or a number), one of them over a real or complex field, in
-    the fractions over the field where their coefficients meet, a zero too; None if they don't."""
-    p, q = a._num, b._num if isinstance(b, FractionFieldElement) else b
-    for x, y in ((p, q), (q, p)):
-        # (polynomials over SR beside a fraction over ZZ or QQ)
-        if type(x).__name__ == "_TowerPolynomial" and x.parent()._symbolic and type(y).__name__ == "Polynomial" and isinstance(b, FractionFieldElement):
-            F = x.parent().fraction_field()
-            return (F(a), F(b)) if x.parent().variable_name() == y.parent().variable_name() else None
-    inexact = type(p).__name__ == "PolynomialInexact"
-    if not inexact and (type(p).__name__ != "Polynomial" or type(q).__name__ != "PolynomialInexact"):
-        return None
-    try:
-        m = p._operands(q, False) if inexact else q._operands(p, True)
-    except (TypeError, ValueError, NotImplementedError):
-        return None
-    if m is None:
-        return None
-    P = m[0].parent()
-    if q is b and type(q).__name__ == "PolynomialInexact":
-        # (a polynomial over RDF beside a fraction over a RealField(p) goes to RR, as in Sage; a fraction doesn't)
-        sa = _sa()
-        B = {sa.RDF: sa.RR, sa.CDF: sa.CC}.get(P.base_ring())
-        if B is not None and inexact and p.parent().base_ring() not in (sa.RDF, sa.CDF):
-            P = B[P.variable_name()]
-    into = lambda f: f if f._num.parent() is P else FractionFieldElement(P(f._num.list()), P(f._den.list()), False)
-    return into(a), into(b) if isinstance(b, FractionFieldElement) else FractionFieldElement(m[1] if m[1].parent() is P else P(m[1].list()), P(1), False)
-
-
 def _pair(a, b, op, reverse=False):
     """Coerce a fraction or quotient and a polynomial before operating."""
     fraction = isinstance(a, FractionFieldElement)
@@ -296,8 +267,9 @@ def _pair(a, b, op, reverse=False):
         if kind in _UNIVARIATE + ("PolynomialInexact",) and (p.parent().variable_name() != R.variable_name() or p.parent().characteristic()) \
                 or kind == "FiniteFieldElement" or kind.startswith("IntegerMod"):
             return a, None
-    if fraction:
-        m = _approximate_meet(a, b)
+    if fraction and any(type(getattr(t, "_num", t)).__name__ in ("PolynomialInexact", "_TowerPolynomial") for t in (a, b)):
+        import _sage_frac_more
+        m = _sage_frac_more._approximate_meet(a, b)
         if m is not None:
             return m
     if fraction and type(a._num).__name__ == "Polynomial":

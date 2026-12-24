@@ -90,6 +90,15 @@ def _ratio_hash(v):
     over RR, monic or not, differ in the last ones, and the equal one over QQ is not rounded."""
     if hasattr(v, "_is_rational") and v._is_rational():
         v = v._c[0]
+    elif type(v).__name__.startswith("IntegerMod"):
+        # (a residue as its integer 0, ..., n - 1: x/y over ZZ and over GF(5) are equal)
+        v = int(v)
+    elif type(v).__name__ == "FiniteFieldElement" and v.is_in_prime_field():
+        v = int(v._c[0])
+    elif type(v).__name__ == "Expression" and v.is_numeric():
+        # (x/y over ZZ and over SR are equal here)
+        from _sage_expr import _py_number
+        v = _py_number(v._s) if v._s.startswith("n") else complex(v)
     if isinstance(v, (int, _F)) or type(v).__name__ in ("Integer", "Rational"):
         try:
             v = float(_F(v))
@@ -145,3 +154,33 @@ def mfraction_reduce(num, den):
             num = MPolynomial(R, {e: dom._mul(v, il) for e, v in num._d.items()})
             den = R.one()
     return num, den
+
+
+def _approximate_meet(a, b):
+    """The fraction a and b (a fraction, a polynomial or a number), one of them over a real or complex field, in
+    the fractions over the field where their coefficients meet, a zero too; None if they don't."""
+    from _sage_mpoly import _sa
+    p, q = a._num, b._num if isinstance(b, FractionFieldElement) else b
+    for x, y in ((p, q), (q, p)):
+        # (polynomials over SR beside a fraction over ZZ or QQ)
+        if type(x).__name__ == "_TowerPolynomial" and x.parent()._symbolic and type(y).__name__ == "Polynomial" and isinstance(b, FractionFieldElement):
+            F = x.parent().fraction_field()
+            return (F(a), F(b)) if x.parent().variable_name() == y.parent().variable_name() else None
+    inexact = type(p).__name__ == "PolynomialInexact"
+    if not inexact and (type(p).__name__ != "Polynomial" or type(q).__name__ != "PolynomialInexact"):
+        return None
+    try:
+        m = p._operands(q, False) if inexact else q._operands(p, True)
+    except (TypeError, ValueError, NotImplementedError):
+        return None
+    if m is None:
+        return None
+    P = m[0].parent()
+    if q is b and type(q).__name__ == "PolynomialInexact":
+        # (a polynomial over RDF beside a fraction over a RealField(p) goes to RR, as in Sage; a fraction doesn't)
+        sa = _sa()
+        B = {sa.RDF: sa.RR, sa.CDF: sa.CC}.get(P.base_ring())
+        if B is not None and inexact and p.parent().base_ring() not in (sa.RDF, sa.CDF):
+            P = B[P.variable_name()]
+    into = lambda f: f if f._num.parent() is P else FractionFieldElement(P(f._num.list()), P(f._den.list()), False)
+    return into(a), into(b) if isinstance(b, FractionFieldElement) else FractionFieldElement(m[1] if m[1].parent() is P else P(m[1].list()), P(1), False)

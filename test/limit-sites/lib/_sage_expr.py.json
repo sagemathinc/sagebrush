@@ -44,16 +44,6 @@
   "owner": "Sage numerics",
   "reason": "Symbolic maximum evaluation."
  },
- "lib/_sage_expr.py :: Expression._gaussian_op :: raise NotImplementedError(\"non-integral exponents not supported\") #0": {
-  "class": "none",
-  "owner": "symbolic engine",
-  "reason": "Sage rejects this pair of parents or exponent for arithmetic in the Gaussian field."
- },
- "lib/_sage_expr.py :: Expression._gaussian_op :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % #0": {
-  "class": "none",
-  "owner": "symbolic engine",
-  "reason": "Sage rejects this pair of parents or exponent for arithmetic in the Gaussian field."
- },
  "lib/_sage_expr.py :: Expression._rel :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "Sage symbolic ring",
@@ -203,11 +193,6 @@
   "class": "none",
   "owner": "Sage-mode assumptions (implied relations)",
   "reason": "_exact_values gives None for a number with no exact real value (complex, infinite, NaN): the offset rule then infers nothing, it refuses nothing, not a limit"
- },
- "lib/_sage_expr.py :: _field_special :: raise NotImplementedError(\"cannot evaluate %s in CDF\" % name) from None #0": {
-  "class": "none",
-  "owner": "symbolic engine",
-  "reason": "The numeric evaluator has no value for this special function in CDF."
  },
  "lib/_sage_expr.py :: _find_root :: def _find_root(f, a, b, xtol, rtol, maxiter, full_output, imaginary_tolerance): #0": {
   "class": "none",
