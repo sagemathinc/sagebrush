@@ -1533,14 +1533,20 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   // coalesced: 40 at once reach a peer as at most a few, the last one last
   await new Promise((res) => setTimeout(res, 200));
   d2.queue.length = 0;
+  // (at most 10 a second, for as long as the 40 take to get there: a slow box needs more than half a second for them)
+  const from = Date.now();
   for (let i = 0; i < 40; i++) d1.send({ t: "presence", state: { i } });
-  await new Promise((res) => setTimeout(res, 500));
-  const seen = d2.queue.filter((m) => m.t === "presence");
-  ok(seen.length >= 1 && seen.length <= 8 && seen[seen.length - 1].state.i === 39, `presence is coalesced per socket, the latest kept (${seen.length} of 40 relayed)`);
+  const relayed = () => d2.queue.filter((m) => m.t === "presence");
+  await until(() => relayed().some((m) => m.state.i === 39));
+  const took = Date.now() - from;
+  await new Promise((res) => setTimeout(res, 300));
+  const seen = relayed(), most = 2 + Math.ceil(took / 100);
+  ok(seen.length >= 1 && seen.length <= Math.min(most, 39) && seen[seen.length - 1].state.i === 39, `presence is coalesced per socket, the latest kept (${seen.length} of 40 relayed in ${took} ms, at most ${most})`);
   // the batch rate holds on a document socket too (LIMIT-6D6-1)
+  // (20 at once, then 4 a second: how many it takes to be refused depends on how fast the box is, so until one is)
   const rates = [];
-  for (let i = 0; i < 30; i++) rates.push((await d1.ask(batch(docS, 1, [[3 + i, pid(100 + i, "clientDS02"), [pid(i === 0 ? 20 : 99 + i, "clientDS02")], "r"]])))?.code ?? "ok");
-  ok(rates.includes("rate"), "batches over a document socket count against the account's batch rate");
+  for (let i = 0; i < 200 && !rates.includes("rate"); i++) rates.push((await d1.ask(batch(docS, 1, [[3 + i, pid(100 + i, "clientDS02"), [pid(i === 0 ? 20 : 99 + i, "clientDS02")], "r"]])))?.code ?? "ok");
+  ok(rates.length > 1 && rates.at(-1) === "rate" && rates.slice(0, -1).every((x) => x === "ok"), `batches over a document socket count against the account's batch rate (${rates.length - 1} taken, then ${rates.at(-1)})`);
   // the per-message fence: a fenced session's socket that wasn't closed (a test seam) can't write
   const docNsF = await mf.getDurableObjectNamespace("SYNC_DOC", "sync");
   const sessA = createHash("sha256").update(decodeURIComponent(sa.split("=")[1])).digest("hex");

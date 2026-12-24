@@ -303,6 +303,13 @@ try {
   const made = nb1.find((x) => !nb0.some((y) => y.ref === x.ref))?.ref;
   await A.ev(`document.activeElement?.blur?.()`);
   check(!!made && (await A.until(`window.sagebrush.permissions()?.doc === ${J(made)}`, 10_000)), "A: the sidebar's new notebook opens once its name is settled");
+  // (what B is told while its `changed` are held is dropped, never sent later, so nothing A types may still be on its way
+  // when B asks: B's one pull would get the notebook without it, and nothing would say there's more)
+  const onServer = async (doc, text, ms = 20_000) => {
+    const has = () => (ref.accounts?.get(ACCOUNT)?.docs?.get(doc)?.batches ?? []).some((b) => Buffer.from(b.body).includes(text));
+    for (const end = Date.now() + ms; !has() && Date.now() < end; ) await sleep(50);
+    return has();
+  };
   // (B's `changed` held from here: it will list A's next notebook with none of its history, as one still arriving)
   holdChanged.add(B.session);
   // (the notebook page's File, New: a new notebook, opened here, typed into, then named SyncTest)
@@ -317,6 +324,7 @@ try {
   const path3 = (await notebooks()).find((x) => x.ref === ref3)?.path;
   obs("A's new notebook", { named, path: path3 });
   check(await B.until(row(path3), 20_000), `B's Files list ${path3} within 20 s`);
+  check(await onServer(ref3, "x = 1"), "A's x = 1 is on the server before B asks for the notebook (within 20 s)");
   // (B opens it as a person does: its row in Files, clicked.  First with none of its history: "Downloading…", said,
   // nothing written, B's own notebook left as it was)
   const hasRecord = (b) => b.ev(`new Promise((ok) => { const r = indexedDB.open("sagebrush"); r.onsuccess = () => { try { const g = r.result.transaction("notebooks").objectStore("notebooks").get(${J(ref3)}); g.onsuccess = () => { ok(g.result ? { cells: (g.result.cells ?? []).length, j: g.result.j ?? null } : null); r.result.close(); }; g.onerror = () => ok("error"); } catch (e) { ok(String(e)); } }; r.onerror = () => ok("no db"); })`);
@@ -478,6 +486,7 @@ try {
   await sleep(1500);
   const path7 = (await notebooks()).find((x) => x.ref === ref7)?.path;
   check(await B2.until(row(path7), 20_000), `B2's Files list ${path7}`);
+  check(await onServer(ref7, "w = 7"), "A's w = 7 is on the server before B2 asks for the notebook (within 20 s)");
   const click7 = () => B2.ev(`[...document.querySelectorAll("#wssidebar .frow")].find((r) => r.dataset.path === ${J(path7)})?.click()`);
   await click7();
   check(await B2.until(`/Downloading .*…/.test(document.querySelector("#wssidebar .ftoast")?.textContent ?? "")`, 10_000), "B2, with none of its history: \"Downloading…\" said (and clicked again while it waits, below: one wait)");
