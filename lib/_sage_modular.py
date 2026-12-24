@@ -592,7 +592,7 @@ def dimension_eis(X, k=2):
 
 
 def dimension_new_cusp_forms(X, k=2, p=0):
-    """The dimension of the new subspace of S_k(X).
+    """The dimension of the new subspace of S_k(X), or p-new for p dividing the level.
 
     EXAMPLES::
 
@@ -600,9 +600,7 @@ def dimension_new_cusp_forms(X, k=2, p=0):
         sage: dimension_new_cusp_forms(Gamma0(33), 2)  # sagebrush only
         1
     """
-    if p:
-        raise NotImplementedError("p-new subspaces")
-    return _gamma0(X).dimension_new_cusp_forms(k)
+    return _gamma0(X).dimension_new_cusp_forms(k, p=p)
 
 
 def Gamma1(N):
@@ -757,7 +755,7 @@ class Gamma0:
         return d["cusp"] + d["eisenstein"]
 
 
-    def dimension_new_cusp_forms(self, k=2):
+    def dimension_new_cusp_forms(self, k=2, p=0):
         """The dimension of the new subspace of cusp forms of weight k on Gamma0(N).
 
         EXAMPLES::
@@ -768,8 +766,35 @@ class Gamma0:
             2
             sage: Gamma0(100).dimension_new_cusp_forms(4)
             5
+
+        With a prime p dividing N, the p-new subspace: the forms orthogonal
+        to both lifts from level N/p.  (Sage 10.10's formula, dim S_k(N) -
+        2 dim S_k^new(N/p), gives 4 for the first row; its subspace
+        CuspForms(44).new_subspace(2) has dimension 1.)  A prime that does
+        not divide N is refused (Sage gives the new dimension)::
+
+            sage: Gamma0(44).dimension_new_cusp_forms(2, p=2)  # sagebrush only
+            1
+            sage: Gamma0(22).dimension_new_cusp_forms(4, p=11)
+            7
+            sage: Gamma0(44).dimension_new_cusp_forms(2, p=3)  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            ValueError: p must divide the level
         """
-        return self._dims(k)["new"]
+        from sage_all import QQ, ZZ
+        p = int(ZZ(p))
+        # (Sage: the integer 0 where there are no forms for the weight, else
+        # a rational.  h.coefficients(d) reads 2 as a count, QQ(2) as an index)
+        zero = int(ZZ(k)) < 2 or int(ZZ(k)) % 2
+        if p:
+            if self._N % p:
+                raise ValueError("p must divide the level")
+            from _sage_modforms import _p_new_dimension
+            if zero:
+                return ZZ(_p_new_dimension(self._N, int(ZZ(k)), p))
+            return QQ(_p_new_dimension(self._N, int(ZZ(k)), p))
+        return ZZ(self._dims(k)["new"]) if zero else QQ(self._dims(k)["new"])
 
 
 # Gamma0's and ModularSymbols' methods that load on first use, from
@@ -2182,7 +2207,7 @@ def _eis_components(m, j, L, k, prec):
     return comps
 
 
-def _eis_rows(N, k, prec, new=False):
+def _eis_rows(N, k, prec, new=False, individual=False):
     """A basis over QQ of E_k(Gamma0(N)) (new=True: its new part) to precision prec."""
     if k % 2 or k < 2:
         return []
@@ -2199,6 +2224,17 @@ def _eis_rows(N, k, prec, new=False):
         else:
             ts = [t for t in _divisors(N) if t > 1]
         rows += [[a - t * b for a, b in zip(e2, _subs_qd(e2, t, prec))] for t in ts]
+    if individual:
+        from _sage_modforms import _individual_rows
+        return _individual_rows(N, k, prec, new) + rows
+    for L, m, j, ts in _eis_pairs(N, new):
+        comps = _eis_components(m, j, L, k, prec)
+        for t in ts:
+            rows += [_subs_qd(c, t, prec) for c in comps]
+    return rows
+
+
+def _eis_pairs(N, new):
     # the pairs (chi, chibar), chi primitive mod L > 1, L^2 t | N
     for L in _divisors(N):
         if L < 3 or N % (L * L):
@@ -2207,10 +2243,7 @@ def _eis_rows(N, k, prec, new=False):
         if new and L * L != N:
             continue
         for m, j in _primitive_orbit_reps(L):
-            comps = _eis_components(m, j, L, k, prec)
-            for t in ts:
-                rows += [_subs_qd(c, t, prec) for c in comps]
-    return rows
+            yield L, m, j, ts
 
 
 def _part_dim(N, k, part):
@@ -2237,9 +2270,8 @@ def _qbasis(N, k, which, prec, new_at=1):
     key = (N, k, which, new_at)
     have = _QBASIS.get(key)
     if have is not None and have[0] >= prec:
-        if which in ("cusp", "cusp_new"):
-            import _sage_modsym as ms
-            ms._charge().take(len(have[1]) * (prec+1) * ms._SLOT)
+        import _sage_modsym as ms
+        ms._charge().take(len(have[1]) * (prec+1) * ms._SLOT)
         return [r[:prec] for r in have[1]]
     work = max(prec, _sturm_bound(N, k) + 2)
     d = _mf_engine_dims(N, k)
@@ -2263,10 +2295,12 @@ def _qbasis(N, k, which, prec, new_at=1):
                 if new_at != 1:
                     want = len(rows)
                 basis = _cusp_echelon(rows)
-    elif which == "eis":
-        basis, want = _rref_exact(_eis_rows(N, k, work)), d["eisenstein"]
-    elif which == "eis_new":
-        basis, want = _rref_exact(_eis_rows(N, k, work, new=True)), _part_dim(N, k, "eis_new")
+    elif which in ("eis", "eis_new"):
+        import _sage_modsym as ms
+        want = d["eisenstein"] if which == "eis" else _part_dim(N, k, which)
+        # (the series, and the echelon form of all of them)
+        ms._reserve(ms._Charge("The Eisenstein q-expansion basis"), 2 * want * (work+1), k * work.bit_length())
+        basis = _rref_exact(_eis_rows(N, k, work, new=which == "eis_new"))
     else:
         raise ValueError(which)
     if want is not None and len(basis) != want:
@@ -2286,6 +2320,19 @@ class _Basis(list):
         return "[\n" + ",\n".join(repr(x) for x in self) + "\n]"
 
 
+class _FormBasis(_Basis):
+    """Form bases print as a column even inside other objects; the prompt
+    shows them as lists, as Sage does (sage_all._pretty_sequences)."""
+
+    _display_as_list = True
+    __repr__ = _Basis.__str__
+
+    def __getitem__(self, i):
+        # (a slice of a Sage Sequence is a Sequence)
+        x = list.__getitem__(self, i)
+        return _FormBasis(x) if isinstance(i, slice) else x
+
+
 def _series(coeffs, prec):
     from sage_all import QQ, Rational
     from _sage_series import PowerSeriesRing, Series
@@ -2301,6 +2348,128 @@ def _prec_arg(prec):
     if prec < 0:
         raise ValueError("prec (= %d) must be nonnegative" % prec)
     return prec
+
+
+def eisenstein_series_qexp(k, prec=10, K=None, var="q", normalization="linear"):
+    """Eisenstein series, including the quasimodular series of weight two.
+
+    EXAMPLES::
+
+        sage: eisenstein_series_qexp(4, 4)
+        1/240 + q + 9*q^2 + 28*q^3 + O(q^4)
+        sage: eisenstein_series_qexp(6, 3, normalization='constant')
+        1 - 504*q - 16632*q^2 + O(q^3)
+    """
+    import _sage_modforms as forms
+    return forms._eisenstein_series_qexp(k, prec, K, var, normalization)
+
+
+def qexp_eta(ps_ring, prec):
+    """Euler's product without the leading q^(1/24), modulo q^prec."""
+    import _sage_modforms as forms
+    return forms._qexp_eta(ps_ring, prec)
+
+
+class EtaGroup:
+    """The group of weight-zero eta products on X_0(level).
+
+    EXAMPLES::
+
+        sage: EtaGroup(11).one()
+        Eta product of level 11 : 1
+    """
+    def __init__(self, level):
+        self._N = _level(level)
+
+    def __repr__(self):
+        return "Group of eta products on X_0(%d)" % self._N
+
+    def __eq__(self, other):
+        return isinstance(other, EtaGroup) and self._N == other._N
+
+    def __contains__(self, x):
+        from _sage_modforms import _EtaProduct
+        return isinstance(x, _EtaProduct) and x._N == self._N
+
+    def level(self):
+        from sage_all import ZZ
+        return ZZ(self._N)
+
+    def one(self):
+        from _sage_modforms import _EtaProduct
+        return _EtaProduct(self._N, {})
+
+    def __call__(self, data):
+        from _sage_modforms import _EtaProduct
+        if isinstance(data, _EtaProduct):
+            if data._N == self._N:
+                return data
+            data = data._r  # of any level; the divisors are checked again
+        elif not isinstance(data, dict):
+            if data == 1:
+                return self.one()
+            raise TypeError("expected a dictionary of eta exponents")
+        return _EtaProduct(self._N, data)
+
+
+def EtaProduct(level, dic):
+    """A weight-zero eta quotient defining a function on X_0(level).
+
+    EXAMPLES::
+
+        sage: EtaProduct(2, {1:24, 2:-24}).qexp(4)
+        q^-1 - 24 + 276*q - 2048*q^2 + O(q^3)
+    """
+    return EtaGroup(level)(dic)
+
+
+def __getattr__(name):
+    # Old and new pickles both look up this class here.
+    if name == "_EtaProduct":
+        from _sage_modforms import _EtaProduct
+        return _EtaProduct
+    raise AttributeError("module '%s' has no attribute '%s'" % (__name__, name))
+
+
+def eta_poly_relations(eta_elements, degree, labels=("x1", "x2"), verbose=False):
+    """Relation of two eta functions, of degree below degree in each variable."""
+    import _sage_modforms as forms
+    return forms._eta_poly_relations(eta_elements, degree, labels, verbose)
+
+
+def delta_qexp(prec=10, var="q", K=None):
+    """The weight twelve discriminant q times the 24th power of Euler's product.
+
+    EXAMPLES::
+
+        sage: delta_qexp(5)
+        q - 24*q^2 + 252*q^3 - 1472*q^4 + O(q^5)
+    """
+    import _sage_modforms as forms
+    return forms._delta_qexp(prec, var, K)
+
+
+def victor_miller_basis(k, prec=10, cusp_only=False, var="q"):
+    """Level-one integral echelon basis, ordered by vanishing at infinity.
+
+    EXAMPLES::
+
+        sage: victor_miller_basis(12, 4)
+        [1 + 196560*q^2 + 16773120*q^3 + O(q^4), q - 24*q^2 + 252*q^3 + O(q^4)]
+    """
+    import _sage_modforms as forms
+    return forms._victor_miller_basis(k, prec, cusp_only, var)
+
+
+def EisensteinForms(group=1, weight=2, base_ring=None):
+    """The Eisenstein subspace of ModularForms(group, weight, base_ring).
+
+    EXAMPLES::
+
+        sage: EisensteinForms(11, 2).dimension()
+        1
+    """
+    return ModularForms(group, weight, base_ring).eisenstein_subspace()
 
 
 def _rational_scalar(c):
@@ -2388,9 +2557,16 @@ class ModularFormElement:
     qexp = q_expansion
 
     def __getitem__(self, n):
-        from sage_all import QQ
-        n = _nonneg(n)
-        return QQ(self._coeffs(n + 1)[n])
+        """a_n; a slice omits trailing zeros, as Sage's."""
+        if isinstance(n, slice):
+            from _sage_modforms import _form_slice
+            return _form_slice(self, n)
+        return self.coefficients([n])[0]
+
+    def coefficient(self, n):
+        """The coefficient of q^n, including the constant term."""
+        from sage_all import ZZ
+        return self.coefficients([ZZ(n)])[0]
 
     def coefficients(self, X):
         """The coefficients a_1, ..., a_X (X an integer), or a_n for n in X (a list).
@@ -2400,10 +2576,8 @@ class ModularFormElement:
             sage: CuspForms(37, 2).basis()[1].coefficients(6)
             [0, 1, 2, -2, 1, -3]
         """
-        from sage_all import QQ
-        ns = list(range(1, int(X) + 1)) if not isinstance(X, (list, tuple)) else [int(n) for n in X]
-        c = self._coeffs((max(ns) if ns else 0) + 1)
-        return [QQ(c[n]) for n in ns]
+        import _sage_modforms as forms
+        return forms._coefficients(self, X)
 
     def is_cuspidal(self):
         """Whether the form is a cusp form.
@@ -2598,7 +2772,7 @@ class _QSpace:
         if n:
             import _sage_modsym as ms
             ms._reserve(ms._charge(), n*(n+1), 1)
-        return _Basis(ModularFormElement(self, [1 if j == i else 0 for j in range(n)]) for i in range(n))
+        return _FormBasis(ModularFormElement(self, [1 if j == i else 0 for j in range(n)]) for i in range(n))
 
     def gens(self):
         """The basis, as a tuple.
@@ -2634,6 +2808,17 @@ class _QSpace:
         """
         return self.dimension()
 
+    def eisenstein_series(self):
+        """The individual Eisenstein series before row reduction.
+
+        EXAMPLES::
+
+            sage: ModularForms(5, 4).eisenstein_series()[1].qexp(7)
+            1/240 + q^5 + O(q^7)
+        """
+        import _sage_modforms as forms
+        return forms._eisenstein_series(self)
+
     def q_expansion_basis(self, prec=None):
         """The q-expansions of the basis to precision prec.  By default, 6 or
         a little past the dimension d if that is more, d + d//5 + 3, and as
@@ -2665,7 +2850,7 @@ class _QSpace:
                 last = max(next(i for i, x in enumerate(r) if x) for r in rows)
                 prec += -(-max(0, last + 1 - prec) // d) * d
         prec = _prec_arg(prec)
-        return _Basis(_series(r, prec) for r in self._qrows(max(prec, 1)))
+        return _FormBasis(_series(r, prec) for r in self._qrows(max(prec, 1)))
 
     def sturm_bound(self, M=None):
         """Sage's Sturm bound: forms in the space are determined by their
@@ -3007,6 +3192,8 @@ class ModularForms(_QSpace):
             (2, 6)
         """
         self._check_new()
+        if self._N == 1:
+            raise NotImplementedError("level-one new subspace")
         # the new cusp forms and the new Eisenstein series (the cusp forms'
         # dimension alone was used: ModularForms(11, 2) gave 1, the second
         # review's R2-MOD-F2)
@@ -3048,7 +3235,7 @@ class ModularForms(_QSpace):
         return c
 
     def newforms(self, names=None):
-        """The newforms with rational coefficients (the others: newform_orbits()).
+        """Normalized cuspidal newforms.
 
         EXAMPLES::
 
@@ -3184,19 +3371,19 @@ class _Subspace(_QSpace):
         # the second review's R2-MOD-F2)
         if self._part == "Eisenstein subspace":
             return _Subspace(self._A, "Modular Forms subspace", self._A._new_eisenstein_dim(), "Eisenstein subspace")
+        if self._A._N == 1:
+            raise NotImplementedError("level-one new subspace")
         if self._part == "Cuspidal subspace":
             return _Subspace(self._A, "Modular Forms subspace", self._A._dims()["new"], "Cuspidal subspace")
         return _Subspace(self._A, "Modular Forms subspace", self._A._dims()["new"] + self._A._new_eisenstein_dim())
 
     def newforms(self, names=None):
-        """The newforms with rational coefficients in the subspace.
+        """Normalized newforms in the subspace.
 
         EXAMPLES::
 
-            sage: CuspForms(23, 2).newforms('a')  # sagebrush only
-            Traceback (most recent call last):
-            ...
-            NotImplementedError: newforms with non-rational coefficients: sagebrush describes them by newform_orbits(23, 2) (label, dimension, trace form)
+            sage: CuspForms(23, 2).newforms('a')[0][2]
+            a0
         """
         if self._part == "Eisenstein subspace":
             return []
@@ -6175,6 +6362,8 @@ class NewformOrbit:
         """The traces through a_n, computing more when needed (an unknown
         coefficient is never treated as zero)."""
         if n > len(self._traces):
+            from _sage_modforms import _series_space
+            _series_space("Newform coefficients", 2 * n, 1)
             more = newform_orbits(self._chi or self._N, self._k, prec=max(2 * n, 100))
             o = [m for m in more if m._letter == self._letter][0]
             self._traces = o._traces
@@ -6291,7 +6480,7 @@ def newform_orbits(group=1, weight=2, prec=100):
 
 
 class Newform:
-    """A newform with rational coefficients, as Sage's Newform prints it.
+    """A normalized newform over its Hecke eigenvalue field.
 
     EXAMPLES::
 
@@ -6301,8 +6490,25 @@ class Newform:
         (-2, [1, -2, -1, 2, 1])
     """
 
-    def __init__(self, orbit):
+    def __init__(self, orbit, name=None):
+        from sage_all import QQ
         self._o = orbit
+        if orbit.dimension() == 1:
+            self._field, self._coords = QQ, None
+        else:
+            from _sage_modforms import _eigenbasis
+            self._field, self._coords = _eigenbasis(orbit, name)
+        self._coeffs = []
+
+    def __setstate__(self, state):
+        from _sage_modforms import _restore_newform
+        _restore_newform(self, state)
+
+    def _known(self, n):
+        if self._coords is None:
+            return self._o._known(n)
+        import _sage_modforms as forms
+        return forms._known(self, n)
 
     def level(self):
         """The level.
@@ -6327,7 +6533,7 @@ class Newform:
     def coefficients(self, X):
         """[a_1, ..., a_X] for an integer X; for any other X, the
         coefficients a_n for n in X (a rational number is one index, taken
-        to an integer as int() does), as Sage's: rational numbers.
+        to an integer as int() does).
 
         EXAMPLES::
 
@@ -6341,22 +6547,12 @@ class Newform:
             ...
             IndexError: n must be a positive integer
         """
-        from sage_all import QQ
-        if isinstance(X, int) or type(X).__name__ == "Integer":
-            # (the first X: f.coefficients(QQ(2)) is [a_2], not [a_1, a_2])
-            X = range(1, int(X) + 1)
-        elif type(X).__name__ == "Rational":
-            X = [X]  # (a rational number iterates as itself in Sage)
-        out = []
-        for n in X:
-            n = int(n)
-            if n <= 0:
-                raise IndexError("n must be a positive integer")
-            out.append(QQ(self._o._known(n)[n - 1]))
-        return out
+        import _sage_modforms as forms
+        return forms._newform_coefficients(self, X)
 
     def __getitem__(self, n):
-        """a_n, a rational number (0 for n <= 0, as Sage's); a slice gives a list.
+        """a_n (0 for n = 0 or -1); a slice gives a list
+        without trailing zeros, as Sage's.
 
         EXAMPLES::
 
@@ -6364,18 +6560,19 @@ class Newform:
             sage: f[2], parent(f[2]), f[0], f[-1], f[1:4]
             (-2, Rational Field, 0, 0, [1, -2, -1])
         """
-        from sage_all import QQ, ZZ
+        from sage_all import ZZ
         if isinstance(n, slice):
-            return [self[i] for i in range(*n.indices(max(n.stop or 0, 0)))]
-        if n is None or isinstance(n, (str, bytes, bytearray, list, tuple)):  # (ZZ(None) is 0, ZZ('2') is 2)
-            raise TypeError("a coefficient's index must be an integer, not %r" % (n,))
-        n = int(ZZ(n))  # (as Sage: QQ(2) and 2.0 are 2, 5/2 is refused)
+            from _sage_modforms import _form_slice
+            return _form_slice(self, n)
+        from _sage_modforms import _index
+        n = _index(n)  # (as Sage: QQ(2) and 2.0 are 2, 5/2 is refused)
         if n <= 0:
-            return QQ(0)
-        return QQ(self._o._known(n)[n - 1])
+            _prec_arg(n + 1)
+            return self._field(0)
+        return self._field(self._known(n)[n - 1])
 
     def _key(self):
-        return (self._o._N, self._o._k, self._o._chi, self._o._letter)
+        return (self._o._N, self._o._k, self._o._chi, self._o._letter, self._field)
 
     def __eq__(self, other):
         # (the same newform, however made: Newforms(11)[0] == Newforms(Gamma0(11))[0])
@@ -6389,7 +6586,7 @@ class Newform:
     __hash__ = None  # (unhashable, as Sage's)
 
     def q_expansion(self, prec=6):
-        """The q-expansion to the given precision (6 for None): a power series over QQ.
+        """The q-expansion to the given precision (6 for None): a series over the eigenvalue field.
 
         EXAMPLES::
 
@@ -6400,7 +6597,7 @@ class Newform:
             sage: latex(f.q_expansion(4))
             q - 2 q^{2} -  q^{3} + O(q^{4})
         """
-        from sage_all import QQ, ZZ
+        from sage_all import ZZ
         from _sage_series import PowerSeriesRing, Series
         if prec is None:
             prec = 6  # (the default precision, as Sage's; it was O(q^0))
@@ -6408,10 +6605,21 @@ class Newform:
         if prec < 0:
             raise ValueError("prec (= %d) must be nonnegative" % prec)
         n = max(prec - 1, 0)
-        coeffs = self._o._known(n)
+        coeffs = self._known(n)
         if n > len(coeffs):
             raise ValueError("only %d coefficients are known" % len(coeffs))
-        return Series(PowerSeriesRing(QQ, "q"), 1, coeffs[:n], prec)
+        return Series(PowerSeriesRing(self._field, "q"), 1, coeffs[:n], prec)
+
+    qexp = q_expansion
+
+    def coefficient(self, n):
+        """The eigenvalue of T_n for positive n."""
+        # (Sage takes a bytearray here, though not in a list)
+        return self.coefficients([bytes(n) if isinstance(n, bytearray) else n])[0]
+
+    def is_cuspidal(self):
+        """A newform is a cusp form."""
+        return True
 
     def hecke_eigenvalue_field(self):
         """The field generated by the Hecke eigenvalues.
@@ -6421,8 +6629,7 @@ class Newform:
             sage: Newforms(11, names='a')[0].hecke_eigenvalue_field()
             Rational Field
         """
-        from _sage_poly import QQ
-        return QQ
+        return self._field
 
     def label(self):
         """The LMFDB label of the newform's Galois orbit.
@@ -6439,22 +6646,19 @@ class Newform:
 
 
 def Newforms(group, weight=2, base_ring=None, names=None):
-    """The newforms of weight k on Gamma_0(N) (or with a character), as Sage's
-    Newforms, when they all have rational coefficients; otherwise use
-    newform_orbits(N, k), which describes every Galois orbit.
+    """The newforms of weight k, naming the eigenvalue fields with names.
+    Non-rational fields require trivial character. Their generator is a_2
+    if that generates the field; else it need not be Sage's.
 
     EXAMPLES::
 
         sage: Newforms(11, names='a')
         [q - 2*q^2 - q^3 + 2*q^4 + q^5 + O(q^6)]
-        sage: Newforms(23, names='a')  # sagebrush only
-        Traceback (most recent call last):
-        ...
-        NotImplementedError: newforms with non-rational coefficients: sagebrush describes them by newform_orbits(23, 2) (label, dimension, trace form)
+        sage: Newforms(23, names='a')[0].coefficients(3)
+        [1, a0, -2*a0 - 1]
     """
     if base_ring is not None and repr(base_ring) != "Rational Field":
         raise NotImplementedError("Newforms: base_ring %r is not supported" % (base_ring,))
     orbits = newform_orbits(group, weight, prec=20)
-    if any(o.dimension() != 1 for o in orbits):
-        raise NotImplementedError("newforms with non-rational coefficients: sagebrush describes them by newform_orbits(%s, %s) (label, dimension, trace form)" % (group, weight))
-    return [Newform(o) for o in orbits]
+    from _sage_modforms import _newforms
+    return _newforms(orbits, names)

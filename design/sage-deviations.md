@@ -386,6 +386,55 @@ unchanged answers without a certificate.
 | `log(2)*log(3)` | False | False | Nonlinear product of logs |
 | `log(1+sqrt(2))-10^100*log(1+sqrt(3))` | False | False | Power exceeds the memory budget |
 
+## Modular forms: iterators, Miller bases of cusp forms, eta relations
+
+Three answers of Sage 10.10 are wrong or missing, and Sagebrush gives the provable one (December 22, 2026).
+
+| Input | Sage 10.10 | Sagebrush | Check |
+| --- | --- | --- | --- |
+| `CuspForms(11,2).0.coefficients(iter([1,2,3]))` | `[]` | `[1, -2, -1]` | The value for the list `[1,2,3]`, in both systems |
+| `victor_miller_basis(0, 4, cusp_only=True)` | `[1 + O(q^4)]` | `[]` | A nonzero constant is not a cusp form |
+| `victor_miller_basis(24, 2, cusp_only=True)` | `[0, q + O(q^2), O(q^2)]` | `[q + O(q^2), O(q^2)]` | `dim S_24(1) = 2`; both rows are those at precision 5, truncated |
+| `eta_poly_relations([h, h], 2)`, `h = EtaProduct(4, {2:-24, 4:24})` | `TypeError` | `[x1 - x2]` | Both functions are `h` |
+| `eta_poly_relations([u, v], 3)`, `u = EtaProduct(8, {2:24, 4:-24})`, `v = EtaProduct(8, {1:8, 4:-8})` | `TypeError` | `[x2^2 - x1 + 16*x2]` | `v^2 - u + 16*v` has at most 8 poles and vanishes past `q^300` |
+
+Iterators: the same holds for `Newform.coefficients`.
+Miller bases: below the dimension, and in weight 0, Sage keeps the row of the constant.
+Eta relations: Sage fails for these pairs of eta quotients, among others. A polynomial in two eta quotients that vanishes at
+infinity to an order above the degree of its pole divisor is 0, which proves each relation.
+
+Pinned by `sage-tests/test_modforms_corrected.sage` and `engine/py/test_modular_forms.py`.
+
+## The generator of a newform's eigenvalue field
+
+When `a_2` generates the field of a newform, it is the generator, as in Sage. Otherwise the generator of Sage 10.10 changes
+from run to run: fresh processes gave `2 - 2*a_3`, `2 + 2*a_3`, `2 + a_3` and `2 - a_3` at level 34 and weight 4. Sagebrush
+always makes the same choice. It takes the first that generates the field of: the eigenvalues `a_p` for the first six primes `p`
+not dividing the level; the integer combination of Hecke operators that splits off the orbit, which always generates.
+Exact linear algebra proves the degree. So the defining polynomial and the printed coefficients can differ from Sage's,
+by an isomorphism of the field.
+
+| Input | Sage 10.10 | Sagebrush |
+| --- | --- | --- |
+| `Newforms(98, names='a')[1].coefficients(5)` | varies; `[1, 1, -1/2*a1 + 1/2, 1, a1 - 1]` in one run | `[1, 1, a1, 1, -2*a1]` |
+
+`engine/py/test_modular_forms.py` compares what does not depend on the generator: minimal polynomials, traces, norms and
+the traces of products of coefficients.
+
+## Dimensions of p-new spaces of cusp forms
+
+`Gamma0(N).dimension_new_cusp_forms(k, p)` in Sage 10.10 computes `dim S_k(N) - 2 dim S_k^new(N/p)`. That misses the old
+forms of level `N/p`, and the overlap of the two lifts when `p^2 | N`. Sagebrush gives the dimension of the p-new subspace:
+the sum over `M | N` with `p` not dividing `N/M` of `sigma_0(N/M) dim S_k^new(M)` (Atkin and Lehner's decomposition).
+
+| Input | Sage 10.10 | Sagebrush | Check |
+| --- | --- | --- | --- |
+| `Gamma0(44).dimension_new_cusp_forms(2, 2)` | `4` | `1` | `CuspForms(44).new_subspace(2)` has dimension 1 in Sage 10.10; `dim S_2(44) = 4`, and level 11 lifts to 3 dimensions |
+| `Gamma0(66).dimension_new_cusp_forms(2, 2)` | `7` | `3` | `dim S_2(66) = 9`; levels 11 and 33 lift to 4 and 2 dimensions |
+| `Gamma0(44).dimension_new_cusp_forms(2, 3)` | `1` | `ValueError` | 3 does not divide the level |
+
+Pinned by `engine/py/test_modular_forms.py`.
+
 ## Trigonometric identities Sage does not prove
 
 `is_zero()` and `bool(f == g)` are `True` when the difference is proved to be identically zero or `simplify_full()`

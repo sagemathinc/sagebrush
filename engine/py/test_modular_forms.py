@@ -15,6 +15,9 @@ modular_forms_sage.json): for 22 spaces (levels 1, 2, 11, 13, 17, 19, 22, 23,
   forms) and are unhashable, as in Sage;
 - a nontrivial character: refused (NotImplementedError), never a wrong basis.
 
+Additional Sage 10.10 oracle rows cover coefficient indices, p-new
+dimensions, integral series, eta quotients and Hecke eigenvalue fields.
+
     python engine/py/test_modular_forms.py
 """
 import json
@@ -32,6 +35,444 @@ def coeffs(space, prec):
     for s in space.q_expansion_basis(prec):
         out.append([str(Fraction(int(c.numerator()), int(c.denominator()))) for c in s.padded_list(prec)])
     return out
+
+
+# pickle.dumps(Newforms(37)[1], 2) at ad7bf84b, before eigenvalue fields
+OLD_NEWFORM = (
+    "gAJjX3NhZ2VfbW9kdWxhcgpOZXdmb3JtCnEAKYFxAX1xAlgCAAAAX29xA2Nfc2FnZV9tb2R1bGFyCk5ld2Zvcm1PcmJp"
+    "dApxBCmBcQV9cQYoWAIAAABfTnEHSyVYAgAAAF9rcQhLAlgEAAAAX2NoaXEJTlgHAAAAX2xldHRlcnEKWAEAAABicQtY"
+    "BAAAAF9kaW1xDEsBWAcAAABfdHJhY2VzcQ1dcQ4oSwFLAEsBSv7///9LAEsASv////9LAEr+////SwBLA0r+////Svz/"
+    "//9LAEsASwRLBksASwJLAGVYCQAAAF9jaGFycG9seXEPXXEQKEr/////SwFlWAIAAABfVHERXXESKEsCSwGGcRNLA0sB"
+    "hnEUZXVic2Iu"
+)
+
+
+def raises(error, call):
+    try:
+        call()
+    except error:
+        return
+    raise AssertionError("expected " + error.__name__)
+
+
+def check_indices():
+    # Sage 10.10, including the distinction between a count and a rational index.
+    from sagebrush.sage import Gamma0, Newforms, QQ
+    from _sage_modular import dimension_new_cusp_forms
+    f = CuspForms(11, 2).gen(0)
+    g = ModularForms(11, 2).gen(1)
+    assert f.coefficients([-1, 2]) == [0, -2]
+    raises(ValueError, lambda: f.coefficients([-3]))  # as in Sage
+    assert str(g.coefficients([-1, 2])) == "[0, 36/5]"
+    assert f.coefficients(QQ(3)) == [-1] and f.coefficients(3) == [1, -2, -1]
+    assert str(g.coefficients(QQ(3))) == "[48/5]"
+    assert f.coefficients(range(1, 6, 2)) == [1, -1, 1]
+    assert str(g[0:5]) == "[1, 12/5, 36/5, 48/5, 84/5]"
+    assert str(g.coefficient(5)) == "72/5"
+    raises(TypeError, lambda: f.coefficients([QQ(7)/2]))
+    h = Newforms(11, names="a")[0]
+    for elt in (f, h):
+        assert elt[0:5] == [0, 1, -2, -1, 2]
+        assert elt[-1] == 0 and elt.coefficient(5) == 1
+        assert elt[-2:4] == [-1] and elt[2:] == [-2, -1, 2, 1]
+        assert elt[:5:2] == [0, -2, 2]
+        raises(ValueError, lambda: elt[-2])
+    assert str(h.qexp(9)) == "q - 2*q^2 - q^3 + 2*q^4 + q^5 + 2*q^6 - 2*q^7 + O(q^9)"
+    assert h.is_cuspidal() and f.coefficient(0) == 0
+    raises(IndexError, lambda: h.coefficient(0))
+    # p-new dimensions.  Sage 10.10 has two values: its subspace,
+    # CuspForms(N, k).new_subspace(p).dimension() (the first of each pair),
+    # which is right, and its formula, Gamma0(N).dimension_new_cusp_forms(k, p)
+    # (the second), which is dim S_k(N) - 2 dim S_k^new(N/p) and so misses the
+    # old forms of level N/p, and the overlap of the two lifts when p^2 | N.
+    # Sagebrush's formula gives the subspace's dimension.
+    for n, p, k2, k4 in [
+        (11, 11, (1, 1), (2, 2)),
+        (22, 2, (0, 0), (3, 3)),
+        (22, 11, (2, 2), (7, 7)),
+        (44, 2, (1, 4), (3, 9)),
+        (48, 2, (1, 1), (5, 16)),
+        (72, 2, (3, 3), (9, 26)),
+        (72, 3, (3, 3), (13, 26)),
+        (75, 5, (3, 3), (16, 20)),
+        (54, 3, (4, 4), (12, 19)),
+        (66, 2, (3, 7), (12, 20)),
+        (66, 11, (9, 9), (30, 30)),
+        (60, 2, (2, 5), (6, 26)),
+    ]:
+        assert Gamma0(n).dimension_new_cusp_forms(2, p=p) == k2[0], (n, p)
+        assert dimension_new_cusp_forms(n, 4, p=p) == k4[0], (n, p)
+        assert CuspForms(n, 4).dimension() - 2 * dimension_new_cusp_forms(n // p, 4) == k4[1], (n, p)
+    # (the echelon basis of the lifts themselves, not their count)
+    from _sage_modular import _qbasis
+    for n, k, p in [(44, 2, 2), (44, 4, 2), (66, 2, 11), (54, 4, 3), (100, 4, 5)]:
+        assert len(_qbasis(n, k, "cusp", 40, new_at=p)) == dimension_new_cusp_forms(n, k, p=p), (n, k, p)
+    # Sage gives the new dimension for a prime off the level, where p-new has no meaning
+    raises(ValueError, lambda: dimension_new_cusp_forms(44, 4, p=3))
+    raises(ValueError, lambda: dimension_new_cusp_forms(44, 4, p=4))
+    # At level one Sage 10.10 refuses the subspace even though Delta exists.
+    for space in (CuspForms(1, 12), ModularForms(1, 12)):
+        raises(NotImplementedError, space.new_subspace)
+    assert ModularForms(1, 12).eisenstein_subspace().new_subspace().dimension() == 1
+    assert Newforms(1, 12, names="a")[0][2] == -24
+
+
+
+def check_slices():
+    # Sage 10.10 slices through the last nonzero term at the requested precision.
+    from sagebrush.sage import EisensteinForms, Newforms, ZZ
+    for f in (CuspForms(14, 2).gen(0), Newforms(14)[0]):
+        assert f[:] == [0, 1, -1, -2, 1]
+        assert f[3:] == f[-2:5] == [-2, 1]
+        assert f[-1:] == [1] and f[5:] == []
+        assert f[::-1] == [1, -2, -1, 1, 0]
+        assert f[::-2] == [1, -1, 0]
+        assert (f.qexp(15)[11], f[3:]) == (0, [-2, 1])
+        assert f[ZZ(-1)] == 0 and f[ZZ(5)] == 0
+        raises(ValueError, lambda: f[:-2])
+        raises(ValueError, lambda: f[1:5:0])
+    for f in (CuspForms(27, 2).gen(0), Newforms(27)[0]):
+        assert f[:3] == f[-2:3] == [0, 1]
+        assert f[:4] == [0, 1, 0, 0]
+        assert f[5:] == []
+        assert f[3:9] == [0, -2, 0, 0, -1]
+        assert f[1:9:3] == [1, -2, -1]
+    assert Newforms(ZZ(14))[ZZ(0)][-ZZ(2):ZZ(5)] == [-2, 1]
+    assert CuspForms(ZZ(27), ZZ(2)).gen(ZZ(0))[:ZZ(3)] == [0, 1]
+    for z in (ModularForms(7, 2)(0), CuspForms(14, 2)(0)):
+        assert z[:5] == z[:] == z[1:3] == z[::-1] == []
+        assert z[9] == 0
+    f = Newforms(23, names="a")[0]
+    assert str(f[::ZZ(-2)]) == "[2*a0, -2*a0 - 1, 1]"
+    e = EisensteinForms(5, 4).eisenstein_series()[1]
+    assert str(e[:4]) == "[1/240]" and str(e[:9:2]) == "[1/240, 0, 0]"
+
+
+def check_exact_types():
+    """Coefficients, exponents and dimensions are elements of their rings:
+    a plain int divides to a float."""
+    from sagebrush.sage import EisensteinForms, EtaProduct, Gamma0, Newforms, QQ, ZZ, victor_miller_basis
+    e = EisensteinForms(11).eisenstein_series()[0]
+    for f in (CuspForms(11, 2).gen(0), e, Newforms(37)[0], Newforms(11)[0]):
+        for part in (f[1:4], f[:3], f[::-1], f.coefficients([1, 2]), f.coefficients(3), [f[1]]):
+            assert part and all(a.parent() == QQ for a in part), (f, part)
+    f = Newforms(37)[0]
+    assert repr(f[1:4][0] / f[1:4][2]) == "-1/3" and f[1:4][2].valuation(3) == 1
+    f = Newforms(23, names="a")[0]
+    assert all(a.parent() == f[2].parent() for a in f[1:4])
+    for k, prec in ((24, 2), (24, 3), (36, 2), (0, 1), (12, 1)):
+        rows = victor_miller_basis(k, prec)
+        assert all(a.parent() == ZZ for g in rows for a in g.list()), (k, prec)
+    g = EtaProduct(2, {1: -24, 2: 24})
+    assert g.r(2).valuation(2) == 3 and repr(g.r(2) / g.r(1)) == "-1" and g.r(5).parent() == ZZ
+    for d in (Gamma0(11).dimension_new_cusp_forms(2, p=11), Gamma0(11).dimension_new_cusp_forms(2)):
+        assert d.parent() == QQ and repr(d / 3) == "1/3"
+    # Where there are no forms for the weight, the integer 0, so that sums
+    # with it stay integers: a count of coefficients, not one index.
+    h = Newforms(11)[0]
+    for k in (3, 1, 0, -2):
+        for d in (Gamma0(11).dimension_new_cusp_forms(k), Gamma0(11).dimension_new_cusp_forms(k, p=11)):
+            assert d == 0 and d.parent() == ZZ and h.coefficients(d + 2) == [1, -2], k
+    d = Gamma0(10).dimension_new_cusp_forms(2)
+    assert d == 0 and d.parent() == QQ and h.coefficients(d + 2) == [-2]
+
+
+def check_coefficient_requests():
+    import sys
+    from unittest.mock import patch
+    from _memguard import SagebrushMemoryError
+    from sagebrush.sage import EisensteinForms, Newforms
+    f = ModularForms(7, 2).gen(0)
+    g = Newforms(14)[0]
+    assert f.coefficients((3, 1, 3)) == [16, 4, 16]
+    assert g.coefficients((3, 1, 3)) == [-2, 1, -2]
+    raises(ValueError, lambda: f.coefficients(iter([-3])))
+    raises(IndexError, lambda: g.coefficients(iter([0])))
+
+    class LargeRequest:
+        def __len__(self):
+            return 2000
+
+        def __iter__(self):
+            raise AssertionError("iterated before reserving the indices")
+
+    for h, a1 in ((f, 4), (g, 1)):
+        assert h.coefficients(iter([3, 1, 3])) == h.coefficients([3, 1, 3])
+        assert len(h.coefficients(range(1, 2001))) == len(h[:2000]) == 2000
+        # Sagebrush must reserve the request even with coefficients cached.
+        with patch.object(sys, "_sagebrush_heap_limit", 400000, create=True):
+            raises(SagebrushMemoryError, lambda: h.coefficients(2000))
+            raises(SagebrushMemoryError, lambda: h.coefficients(LargeRequest()))
+            raises(SagebrushMemoryError, lambda: h.coefficients(range(1, 2001)))
+            raises(SagebrushMemoryError, lambda: h.coefficients(range(10**30, 0, -2)))
+            raises(SagebrushMemoryError, lambda: h.coefficients([1] * 2000))
+            raises(SagebrushMemoryError, lambda: h.coefficients(iter(range(1, 2001))))
+            raises(SagebrushMemoryError, lambda: h[:2000])
+            assert h.coefficients([1, 1]) == [a1, a1]
+    # Every row of the basis is expanded: 16 at level 72, 24 at level 144.
+    import _sage_modular as sm
+    for N, n, value in ((72, 400, -141759), (144, 420, 0)):
+        h = EisensteinForms(N, 4).eisenstein_series()[0]
+        for warm in (False, True):
+            with patch.object(sys, "_sagebrush_heap_limit", 400000, create=True):
+                raises(SagebrushMemoryError, lambda: h.coefficients([n]))
+                raises(SagebrushMemoryError, lambda: h[n])
+            assert h.coefficients([n]) == [value]
+        sm._QBASIS.clear()
+    # A single far index costs the expansion through it.
+    for h, value in ((EisensteinForms(5, 4).eisenstein_series()[1], 258001380), (Newforms(14)[0], None)):
+        with patch.object(sys, "_sagebrush_heap_limit", 400000, create=True):
+            raises(SagebrushMemoryError, lambda: h.coefficients([3000]))
+            raises(SagebrushMemoryError, lambda: h.coefficients(iter([3000])))
+            raises(SagebrushMemoryError, lambda: h[3000])
+        assert value is None or h.coefficients([3000]) == [value]
+
+
+def check_series():
+    from sagebrush.sage import (EisensteinForms, GF, ZZ, delta_qexp, eisenstein_series_qexp,
+                                victor_miller_basis)
+    with open(os.path.join(HERE, "fixtures", "modular_forms_series_sage.json")) as stream:
+        data = json.load(stream)
+    for k, linear, constant, miller in data["level_one"]:
+        assert str(eisenstein_series_qexp(k, 9)) == linear
+        assert str(eisenstein_series_qexp(k, 7, normalization="constant")) == constant
+        assert repr(victor_miller_basis(k, 8)) == miller
+    for p, want in data["delta"]:
+        assert str(delta_qexp(p)) == want
+    assert str(delta_qexp(5, "t")) == "t - 24*t^2 + 252*t^3 - 1472*t^4 + O(t^5)"
+    assert delta_qexp(5).parent().base_ring() == ZZ
+    raises(ValueError, lambda: delta_qexp(0))
+    assert str(eisenstein_series_qexp(6, 6, normalization="integral")) == data["integral"]
+    assert str(eisenstein_series_qexp(4, 5, GF(7))) == "4 + q + 2*q^2 + 3*q^4 + O(q^5)"
+    raises(ValueError, lambda: eisenstein_series_qexp(4, 5, GF(5)))
+    raises(ValueError, lambda: eisenstein_series_qexp(3))
+    assert str(victor_miller_basis(24, 4, True)) == data["cusp"]
+    assert str(victor_miller_basis(24, 1)) == "[\n1 + O(q),\nO(q^1),\nO(q^1)\n]"
+    assert repr(CuspForms(11, 3).basis()) == "[\n\n]"
+    assert repr(CuspForms(11, 2).q_expansion_basis(1)) == "[\nO(q^1)\n]"
+    assert EisensteinForms(11, 2) == ModularForms(11, 2).eisenstein_subspace()
+    for n, k, want in data["individual"]:
+        assert repr(ModularForms(n, k).eisenstein_series()) == want
+    # Character order at level 144 interleaves conductors 12, 3, 4.
+    forms = ModularForms(144, 2).eisenstein_series()
+    assert str([f.qexp(10) for f in forms[:9]]) == data["level144"]
+    # At level 25 Sage 10.10 also returns series with zeta4 coefficients.
+    # The rational components used to span the space are not those series.
+    raises(NotImplementedError, lambda: ModularForms(25, 4).eisenstein_series())
+
+
+
+def check_series_ring():
+    # Whether a series lies in K[[q]] does not depend on the precision.
+    from sagebrush.sage import GF, QQ, ZZ, eisenstein_series_qexp
+    for prec in range(4):
+        raises(TypeError, lambda: eisenstein_series_qexp(12, prec, ZZ, normalization="constant"))
+        raises(TypeError, lambda: eisenstein_series_qexp(12, prec, ZZ))
+        raises(TypeError, lambda: eisenstein_series_qexp(4, prec, ZZ))
+        raises(ValueError, lambda: eisenstein_series_qexp(12, prec, GF(691), normalization="constant"))
+        for k, K, how in ((4, QQ, "linear"), (4, ZZ, "integral"), (4, ZZ, "constant"), (8, ZZ, "constant"),
+                          (12, GF(13), "constant"), (12, ZZ, "integral")):
+            f = eisenstein_series_qexp(k, prec, K, normalization=how)
+            assert f.prec() == prec and f == eisenstein_series_qexp(k, 9, K, normalization=how).add_bigoh(prec)
+
+
+def check_eigenfields():
+    from sagebrush.sage import Newforms
+    with open(os.path.join(HERE, "fixtures", "modular_forms_fields_sage.json")) as stream:
+        rows = json.load(stream)
+    for n, k, want in rows:
+        fs = Newforms(n, k, names="a")
+        assert str([f.coefficients(8) for f in fs]) == want, (n, k)
+    f = Newforms(23, names="t")[0]
+    assert str(f.hecke_eigenvalue_field()) == "Number Field in t0 with defining polynomial x^2 + x - 1"
+    assert f[0].parent() == f[2].parent() == f.qexp(8).parent().base_ring()
+    assert str(f.qexp(8)) == ("q + t0*q^2 + (-2*t0 - 1)*q^3 + (-t0 - 1)*q^4 + "
+                              "2*t0*q^5 + (t0 - 2)*q^6 + (2*t0 + 2)*q^7 + O(q^8)")
+    assert str(f.coefficients([1, 2, 3, 7, 11, 23])) == "[1, t0, -2*t0 - 1, 2*t0 + 2, -2*t0 - 4, 1]"
+    assert f != Newforms(23, names="b")[0]
+    raises(ValueError, lambda: Newforms(23))
+    raises(ValueError, lambda: Newforms(23, names=""))
+    raises(TypeError, lambda: Newforms(11, names=["a"]))
+    raises(TypeError, lambda: Newforms(23, names=3))
+
+
+
+def check_eta():
+    import pickle
+    from sagebrush.sage import EtaGroup, EtaProduct, PowerSeriesRing, ZZ
+    from _sage_modular import eta_poly_relations, qexp_eta
+    assert str(qexp_eta(ZZ["q"], 12)) == "q^7 + q^5 - q^2 - q + 1"
+    assert str(qexp_eta(PowerSeriesRing(ZZ, "q"), 12)) == "1 - q - q^2 + q^5 + q^7 + O(q^12)"
+    raises(ValueError, lambda: qexp_eta(ZZ["q"], 0))
+    f = EtaProduct(11, {1: 12, 11: -12})
+    # Pickles written before the split use this module and class name.
+    assert pickle.loads(b"c_sage_modular\n_EtaProduct\n.") is type(f)
+    assert pickle.loads(pickle.dumps(f)) == f
+    assert repr(f) == "Eta product of level 11 : (eta_1)^12 (eta_11)^-12"
+    assert f.parent() == EtaGroup(11) and f.level() == 11 and f.r(11) == -12
+    assert str(f.qexp(8)) == "q^-5 - 12*q^-4 + 54*q^-3 - 88*q^-2 - 99*q^-1 + 540 - 418*q - 648*q^2 + O(q^3)"
+    assert str(f.qexp(8).parent()) == "Laurent Series Ring in q over Integer Ring"
+    assert f.degree() == 5 and EtaProduct(6, {1: 24, 2: -24}).degree() == 4
+    raises(ValueError, lambda: EtaProduct(11, {1: 2, 11: 2}))
+    raises(ValueError, lambda: EtaProduct(17, {1: 3, 17: -3}))
+    raises(ValueError, lambda: EtaProduct(2, {1: 1, 2: -1}))
+    raises(ValueError, lambda: EtaProduct(2, {1: 24, 3: -24}))
+    g = EtaProduct(2, {1: ZZ(-24), 2: ZZ(24)})
+    assert str(g.q_expansion(5)) == "q + 24*q^2 + 300*q^3 + 2624*q^4 + 18126*q^5 + O(q^6)"
+    assert str((g**-1).qexp(6)) == "q^-1 - 24 + 276*q - 2048*q^2 + 11202*q^3 - 49152*q^4 + O(q^5)"
+    assert g / g == g.parent().one()
+    assert str(eta_poly_relations([g, g**-1], 2)) == "[x1*x2 - 1]"
+    assert eta_poly_relations([g, g**2], 2) is None
+    assert str(eta_poly_relations([g, g**2], 3)) == "[x1^2 - x2]"
+    for labels, want in (("xy", "x*y - 1"), ("t", "t0*t1 - 1"), ("xyz", "xyz0*xyz1 - 1"), ("x1", "x10*x11 - 1"),
+                         ("xx", "xx0*xx1 - 1"), ("x,y", "x*y - 1"), (["u", "v"], "u*v - 1")):
+        assert str(eta_poly_relations([g, g**-1], 2, labels=labels)) == "[%s]" % want
+    for labels in (["u"], ["u", "v", "w"]):
+        raises(IndexError, lambda: eta_poly_relations([g, g**-1], 2, labels=labels))
+    raises(ValueError, lambda: eta_poly_relations([g, g**-1], 2, labels=""))
+    G, G4 = g.parent(), EtaGroup(4)
+    assert G(g) == g and g in G and ~g == g**-1 and ~g * g == G.one() == G(1)
+    lifted = G4(g)
+    assert repr(lifted) == "Eta product of level 4 : (eta_1)^-24 (eta_2)^24" and lifted.degree() == 2
+    assert lifted in G4 and lifted not in G and lifted != g and G(lifted) == g
+    assert all(x not in G for x in (1, 5, "a", None))
+    raises(ValueError, lambda: EtaGroup(3)(g))
+    raises(ValueError, lambda: EtaGroup(1)(g))
+    h = EtaProduct(4, {2: ZZ(-24), 4: ZZ(24)})
+    assert str(h.qexp(5)) == "q^2 + 24*q^4 + O(q^6)"
+    raises(ValueError, lambda: h.qexp(1))
+
+
+def check_iterators():
+    # Sage 10.10 returns [] for every nonempty iterator here: it uses the
+    # iterator up while validating. The right values are those of the list.
+    from sagebrush.sage import Newforms
+    for f in (CuspForms(11, 2).gen(0), Newforms(11)[0]):
+        want = [-1, 1, -1, -2]
+        assert f.coefficients([3, 1, 3, 2]) == want
+        assert f.coefficients(iter([3, 1, 3, 2])) == want
+        assert f.coefficients(n for n in (3, 1, 3, 2)) == want
+        assert f.coefficients(filter(lambda n: n % 2, range(1, 8))) == [1, -1, 1, -2]
+        assert f.coefficients(iter([])) == []
+
+
+def check_truncated_cusp_basis():
+    from sagebrush.sage import victor_miller_basis
+    # (weight, precision): Sage 10.10's text, then the right one. Sage gives
+    # one row more than dim S_k(1): an exact 0, or in weight 0 the constant 1.
+    for k, prec, sage, want in [
+            (0, 4, "[\n1 + O(q^4)\n]", "[]"),
+            (12, 1, "[\n0,\nO(q^1)\n]", "[\nO(q^1)\n]"),
+            (24, 0, "[\nO(q^0),\nO(q^0),\nO(q^0)\n]", "[\nO(q^0),\nO(q^0)\n]"),
+            (24, 1, "[\n0,\nO(q^1),\nO(q^1)\n]", "[\nO(q^1),\nO(q^1)\n]"),
+            (24, 2, "[\n0,\nq + O(q^2),\nO(q^2)\n]", "[\nq + O(q^2),\nO(q^2)\n]"),
+            (36, 2, "[\n0,\nq + O(q^2),\nO(q^2),\nO(q^2)\n]", "[\nq + O(q^2),\nO(q^2),\nO(q^2)\n]")]:
+        got = str(victor_miller_basis(k, prec, cusp_only=True))
+        assert got == want != sage, (k, prec, got)
+    # Every row is the truncation of the row at full precision, and there
+    # are as many as the dimension.
+    for k in range(0, 100, 2):
+        for cusp in (False, True):
+            full = victor_miller_basis(k, 12, cusp)
+            M = (CuspForms if cusp else ModularForms)(1, k).dimension() if k else 1 - cusp
+            assert len(full) == M, (k, cusp)
+            for prec in range(12):
+                rows = victor_miller_basis(k, prec, cusp)
+                assert len(rows) == M, (k, prec, cusp)
+                assert all(f.prec() == prec and f.padded_list(prec) == g.padded_list(12)[:prec]
+                           for f, g in zip(rows, full)), (k, prec, cusp)
+
+
+def check_eta_relations():
+    from sagebrush.sage import EtaGroup, EtaProduct
+    from _sage_modular import eta_poly_relations
+    h = EtaProduct(4, {2: -24, 4: 24})
+    u = EtaProduct(8, {2: 24, 4: -24})
+    v = EtaProduct(8, {1: 8, 4: -8})
+    a = EtaProduct(10, {1: 3, 2: -1, 5: 1, 10: -3})
+    b = EtaProduct(10, {1: -2, 5: -6, 10: 8})
+    c = EtaProduct(26, {2: 2, 13: 2, 26: -2, 1: -2})
+    d = EtaProduct(26, {2: 4, 13: 2, 26: -4, 1: -2})
+    one = EtaGroup(8).one()
+    # Sage 10.10 raises TypeError on the first four rows, and on int exponents
+    # with a pole, as here in c and d. It gives the last two with ZZ exponents.
+    for f, g, degree, want in [
+            (h, h, 2, "x1 - x2"),
+            (h, h**2, 3, "x1^2 - x2"),
+            (u, v, 4, "x2^2 - x1 + 16*x2"),
+            (a, b, 4, "x1^2*x2 + 4*x1*x2 - 1"),
+            (c, d, 4, "x1^3*x2 - 13*x1^3 - 4*x1^2*x2 - 4*x1*x2 - x2^2 + x2"),
+            (v, one, 2, "x2 - 1")]:
+        rels = eta_poly_relations([f, g], degree)
+        assert len(rels) == 1, (f, g)
+        # The relation vanishes far beyond the pole bound that proves it.
+        x, y = f.qexp(120), g.qexp(120)
+        value = sum(int(z) * x**int(i) * y**int(j) for (i, j), z in rels[0].dict().items())
+        assert value == 0 and value.prec() > 60, (f, g, value)
+        assert str(rels[0]) == want, (rels, want)
+    assert str(eta_poly_relations([one, v], 2)) == "[x1 - 1]"
+    assert str(eta_poly_relations([one, one], 3)) == "[x1 - 1, x2 - 1]"
+    for pair in ([one, v], [v, v]):
+        raises(IndexError, lambda: eta_poly_relations(pair, 2, labels=["a", "b", "c"]))
+    # No relation of degree below 3 in each variable (kernel 0 in Sage at
+    # relative precision 160), where Sage 10.10 raises TypeError.
+    assert eta_poly_relations([EtaProduct(9, {1: -12, 3: 12}), EtaProduct(9, {1: 24, 9: -24})], 3) is None
+
+
+def check_other_generators():
+    """Orbits whose a_2 does not generate the field: facts that do not
+    depend on the generator, from Sage 10.10 (fixtures/modular_forms_orbits_sage.json:
+    minimal polynomials, traces and norms of a_1..a_13, and tr(a_i a_j) for
+    2 <= i, j < 8)."""
+    from sagebrush.sage import Newforms
+    with open(os.path.join(HERE, "fixtures", "modular_forms_orbits_sage.json")) as stream:
+        rows = json.load(stream)
+    for n, k, i, sage_polynomial, minpolys, traces, norms, pairing in rows:
+        f = Newforms(n, k, names="a")[i]
+        K, a, where = f.hecke_eigenvalue_field(), f.coefficients(13), (n, k, i)
+        assert K.degree() == sage_polynomial_degree(sage_polynomial), where
+        assert [str(x.minpoly()) for x in a] == minpolys, where
+        assert [str(x.trace()) for x in a] == traces, where
+        assert [str(x.norm()) for x in a] == norms, where
+        assert [[str((a[u] * a[v]).trace()) for v in range(2, 8)] for u in range(2, 8)] == pairing, where
+        assert K.gen().minpoly().degree() == K.degree(), where
+        # multiplicativity, exactly in the field
+        assert a[5] == a[1] * a[2] and a[9] == a[1] * a[4] and a[11] == a[2] * a[3], where
+    # No a_p for the first six primes generates 512.2.a.g: only the operator
+    # that separates the orbits does.
+    assert (512, 2) in {(n, k) for n, k, *_ in rows}
+    # One such orbit no longer blocks the rational forms of its space.
+    fs = Newforms(98, names="a")
+    assert fs[0].coefficients(5) == [1, -1, 2, 1, 0]
+    assert str(fs[1].coefficients(5)) == "[1, 1, a1, 1, -2*a1]"
+
+
+def sage_polynomial_degree(text):
+    return int(text.split("x^")[1].split()[0])
+
+
+def check_basis_slices():
+    # A slice prints as the basis does; sums are plain lists (Sage 10.10).
+    for B in (CuspForms(23).basis(), CuspForms(23).q_expansion_basis(6)):
+        assert str(B[:1]) == repr(B[:1]) == "[\nq - q^3 - q^4 + O(q^6)\n]"
+        assert str(B[5:]) == "[\n\n]" and B[::-1] == [B[1], B[0]]
+        assert str(B[:1] + B[:1]) == "[q - q^3 - q^4 + O(q^6), q - q^3 - q^4 + O(q^6)]"
+
+
+def check_old_pickle():
+    import base64
+    import pickle
+    from sagebrush.sage import Newforms, QQ
+    f = pickle.loads(base64.b64decode(OLD_NEWFORM))
+    g = Newforms(37)[1]
+    assert f == g and g == f and not (f != g) and f != Newforms(37)[0]
+    assert (f[3], f[0], f.coefficients(30), f.qexp(9)) == (g[3], 0, g.coefficients(30), g.qexp(9))
+    assert f.hecke_eigenvalue_field() is QQ
+    assert pickle.loads(pickle.dumps(f)) == g
+    h = Newforms(23, names="a")[0]
+    assert pickle.loads(pickle.dumps(h)) == h
+    # A nonrational orbit without its field is refused, not misread.
+    raises(ValueError, lambda: type(h).__new__(type(h)).__setstate__({"_o": h._o}))
 
 
 def check_dimensions():
@@ -62,6 +503,20 @@ def check_equal_forms():
 
 
 def main():
+    check_basis_slices()
+    check_old_pickle()
+    check_other_generators()
+    check_eta_relations()
+    check_truncated_cusp_basis()
+    check_iterators()
+    check_eta()
+    check_series_ring()
+    check_eigenfields()
+    check_series()
+    check_indices()
+    check_slices()
+    check_exact_types()
+    check_coefficient_requests()
     check_dimensions()
     check_equal_forms()
     checked = 0
