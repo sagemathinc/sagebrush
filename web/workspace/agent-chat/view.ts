@@ -15,6 +15,8 @@ export interface TurnHooks {
   /** a permission prompt's answer: its id, Allow (true), Deny (false) or a web card's "for this turn" ("turn"), the
    *  turn it was shown in, and the page's token for that very card */
   answer(attention: string, approve: boolean | "turn", turn: string, instance: string): void;
+  /** whether a turn runs in another tab, so that its permission prompts are answered there */
+  inOtherTab?(turn: Turn): boolean;
   openArtifact(id: string): void;
   md(src: string): string;
   /** the next UI (web/agents ?ui=next): what the person opened in a turn stays open as it's drawn again, an empty code
