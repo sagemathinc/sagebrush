@@ -12,6 +12,8 @@ const LENS = Object.assign(Object.create(null), { "\\tabcolsep": { pt: 6 }, "\\f
 // (a \dimexpr or \glueexpr's nesting in an assignment, its parentheses and the expressions inside it together: past
 //  this, the assignment isn't read (the text after the register shows) and that is said)
 export const EXPR_DEPTH = 32;
+// (the lengths of a document looked up in its text for its headings' afterskips; a heading by any further one, as before)
+const SET_NAMES = 16;
 // (those of them that are glue, TeX's \skip registers and LaTeX's \newskip and \newlength ones, so an assignment to one
 //  reads "plus" and "minus" parts; the rest are \dimen's, and \textwidth=300pt Plus 1pt shows "Plus 1pt", as in TeX)
 const SKIPS = new Set(["baselineskip", "parskip", "lineskip", "topskip", "parfillskip", "abovedisplayskip", "belowdisplayskip",
@@ -135,14 +137,31 @@ export function install(proto, { LENGTHS, SIZE_EM, PT, CAT, isCs, catOf, codeOf,
   //  Only where nothing can have made it another than the one read: its text names it in its declaration, in one \setlength
   //  to a number and a unit, met by now, and in \@startsection's arguments, and nowhere else. Any other, as before)
   proto.gapRunin = function (s, ctx, was) {
-    const [, g, f, nm] = /^\s*([-+\s]*)(\d*\.?\d*)\s*(\\[A-Za-z@]+)\s*(?:\\relax\s*)?$/.exec(s) ?? [];
-    if (!this.lenNames.has(nm) || !(ctx.lens?.[nm] || this.lensG?.[nm])) return was;
-    const text = this.opts.src?.() ?? "", N = nm.slice(1) + "(?![A-Za-z@])", all = (re, t = text.replace(/(?<!\\)%.*\n?/g, "")) => [...t.matchAll(new RegExp(re, "g"))];
-    const set = all("\\\\setlength\\s*(?:\\{\\s*\\\\" + N + "\\s*\\}|\\\\" + N + ")\\s*\\{\\s*([-+]?)\\s*(\\d+\\.?\\d*|\\.\\d+)\\s*(?:pt|em|ex|mm|cm|in|bp|pc)(?![a-z])(?:\\s*(?:plus|minus)[^{}\\\\]*)?\\s*\\}");
-    const known = all("\\\\new(?:length|dimen|skip)\\s*\\{?\\s*\\\\" + N).length + all("\\\\@startsection(?:\\s*\\{[^{}]*\\}){4}\\s*\\{[^{}]*\\\\" + N).length;
-    if (set.length !== 1 || all(N, text).length !== known + 1) return was;
-    const x = +set[0][2] * (f ? +f : 1);
-    return x && !(x > 0.001) ? was : x === 0 || (set[0][1] === "-") !== (g.split("-").length % 2 === 0);
+    const [, g, f, nm, glue] = /^\s*([-+\s]*)(\d*\.?\d*)\s*(\\[A-Za-z@]+)\s*(?:\\relax\s*|((?:plus|minus)\b[^\\]*))?$/.exec(s) ?? [];
+    if (!this.lenNames.has(nm) || !(ctx.lens?.[nm] || this.lensG?.[nm]) || (glue && !f)) return was;
+    const set = this.onlySet(nm); if (!set) return was;
+    // (an amount TeX may round to nothing isn't decided here)
+    const x = +set[2].replace(",", ".") * (f ? +f : 1);
+    return x && !(x > (/^sp$/i.test(set[3]) ? 1 : 0.001)) ? was : x === 0 || (set[1] === "-") !== (g.split("-").length % 2 === 0);
+  };
+  // (a length's one \setlength in the text, its sign, number and unit; null where the text names it anywhere else, as
+  //  \gap or by a name put together, \csname gap\endcsname. The word alone, or one in a comment, is none. The text is
+  //  searched once for each length in a render, whatever the number of headings, and for the first SET_NAMES lengths only)
+  proto.onlySet = function (nm) {
+    const memo = (this.setOnce ??= new Map()); if (memo.has(nm)) return memo.get(nm);
+    if (memo.size >= SET_NAMES) return null;
+    // (a line whose % may not start a comment is kept whole)
+    const code = (this.srcCode ??= (this.opts.src?.() ?? "").replace(/^.*%.*\n?/gm, (l) => (/\\(?:url|href|path|verb|lstinline|catcode)/.test(l) ? l : l.replace(/(?<!\\)%[^]*$/, ""))));
+    // (the names the text puts together: [the name as a pattern, whether any part of it is known])
+    const made = (this.srcMade ??= [...code.matchAll(/\\csname\b(.*?)\\endcsname|\\(?:@name(?:use|def)|cs[a-z]+|letcs|ifcs[a-z]*|UseName|ExpandArgs)\b\s*(?:\{([^{}]*)\})?/g)].map((m) => {
+      const parts = (m[1] ?? m[2] ?? "#1").trim().split(/#+\d|\\[A-Za-z@]+\s*|[^A-Za-z@]+/); return [new RegExp("^" + parts.join(".*") + "$"), parts.some(Boolean)];
+    }));
+    const w = nm.slice(1), N = "(?<!\\\\)(?:\\\\\\\\)*\\\\" + w + "(?![A-Za-z@])", A = "\\s*\\{(?:[^{}]|\\{[^{}]*\\})*\\}", all = (re) => [...code.matchAll(new RegExp(re, "g"))];
+    const set = [...code.matchAll(new RegExp("\\\\setlength\\s*(?:\\{\\s*\\\\" + w + "\\s*\\}|\\\\" + w + "(?![A-Za-z@]))\\s*\\{\\s*([-+]?)\\s*(\\d+[.,]?\\d*|[.,]\\d+)\\s*(?:true\\s*)?(pt|em|ex|mm|cm|in|bp|pc|dd|cc|sp)(?![a-z])(?:\\s*(?:plus|minus)[^{}\\\\]*)?\\s*\\}", "gi"))].filter((m) => m[0].startsWith("\\setlength") && m[0].includes(nm));
+    const known = all("\\\\new(?:length|dimen|skip)\\s*\\{?\\s*\\\\" + w + "(?![A-Za-z@])").length + all("\\\\@startsection(?:" + A + "){4}\\s*\\{[^{}]*\\\\" + w + "(?![A-Za-z@])").length;
+    const built = made.some(([re, part]) => part && re.test(w)) || (made.some(([, part]) => !part) && all("[{,=]\\s*" + w + "\\s*[},=\\\\]").length > 0);
+    const r = set.length === 1 && all(N).length === known + 1 && !built ? set[0] : null;
+    memo.set(nm, r); return r;
   };
   // (an argument's text for CSS: of a named length or a sum, its parts')
   proto.dimText = function (s, ctx, abs) {

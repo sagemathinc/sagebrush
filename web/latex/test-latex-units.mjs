@@ -3913,17 +3913,30 @@ for (const [cls, ch, p] of [["article", "", "1."], ["scrbook", "\\chapter{C}", "
     [set1("-1em"), "-\\gap", false], [set1("-1em"), "\\gap\\relax", true], [set1("-1em"), "-\\gap\\relax", false], [set1("-2pt plus 1pt"), ".5\\gap", true],
     // (set again by what the preview may not read, or by a sum, whose sign can hang on TeX's rounding or the font: as before, by its text)
     [set1("-1em") + "\\expandafter\\setlength\\csname gap\\endcsname{1em}", "\\gap", false], [set1("-1em") + "\\let\\sl\\setlength\\sl{\\gap}{1em}", "\\gap", false],
-    [set1("-1em") + "\\newdimen\\other\\other=1em\\let\\gap\\other", "\\gap", false], [set1("\\textwidth") + "\\addtolength{\\gap}{-350pt}", "\\gap", false],
-    [set1("1ex") + "\\addtolength{\\gap}{-4.3pt}", "\\gap", false], [set1("\\dimexpr1pt-1pt/3*3\\relax"), "\\gap", false], ["\\let\\sl\\setlength\\sl{\\gap}{1em}", "\\gap", false]]) {
+    [set1("-1em") + "\\newdimen\\other\\other=1em\\let\\gap\\other", "\\gap", false], [set1("\\textwidth") + "\\addtolength{\\gap}{-340pt}", "\\gap", false],
+    [set1("1ex") + "\\addtolength{\\gap}{-4.3pt}", "\\gap", false], [set1("\\dimexpr1pt-1pt/3*3\\relax"), "\\gap", false], ["\\let\\sl\\setlength\\sl{\\gap}{1em}", "\\gap", false],
+    [set1("-1em") + "\\newcommand\\sg[1]{\\expandafter\\setlength\\csname #1\\endcsname{1em}}\\sg{gap}", "\\gap", false], [set1("-1em") + "\\def\\q{ap}\\expandafter\\setlength\\csname g\\q\\endcsname{1em}", "\\gap", false],
+    // (the word, another command it ends and a comment are none of its; other units and spellings)
+    [set1("-1em") + "\\newlength\\paragap\\setlength\\paragap{1em}% \\gap\n\\def\\n#1{\\csname the#1\\endcsname}", "\\gap", true],
+    [set1("-1dd"), "\\gap", true], [set1("-65536sp"), "\\gap", true], [set1("-1PT"), "\\gap", true], [set1("-1,5em"), "\\gap", true], [set1("-1em"), ".5\\gap plus 1pt", true]]) {
     const h = run(p(set, skip), "\\p{Title} Body.");
     check("heading-afterskip-by-a-length " + set + " " + skip, h.includes('class="runin"') === runin && h.includes("Title") && h.includes("Body."), h.slice(0, 300));
   }
   check("heading-afterskip-asks-for-the-lengths", gapFirst.needLengths === true && gapFirst.chunks.join("").includes("Title</h5>") && !new Engine().update(gapDoc, { cold: true }).needLengths, gapFirst.chunks);
   // (a length that isn't known: as before, a heading of its own)
   check("heading-afterskip-by-an-unread-length", !run(p("", "\\skip0"), "\\p{Title} Body.").includes('class="runin"'));
-  // (only from where it is set, and in its group; the heading's definition over lines ended by %)
+  check("heading-afterskip-the-word-in-the-text", run(p(set1("-1em"), "\\gap"), "\\p{Title} Mind the gap, \\emph{gap}.").includes('class="runin"'));
+  check("heading-afterskip-after-a-braced-skip", run("\\makeatletter\\newlength{\\gap}" + set1("-1em") + "\\def\\p{\\@startsection{paragraph}{4}{0pt}{\\stretch{1}}{\\gap}{}}\\makeatother", "\\p{Title} Body.").includes('class="runin"'));
+  // (only from where it is set, and in its group (LaTeX runs in the other two too, at 0pt: as before here); the heading's definition over lines ended by %)
   const late = run("\\makeatletter\\newlength{\\gap}\\newcommand\\p{\\@startsection{paragraph}{4}{\\z@}%\n  {1ex}%\n  {\\gap}%\n  {\\bfseries}}\\makeatother", "\\p{One} Body.\n\n{\\setlength{\\gap}{-2pt}\\p{Two} Text.\n\n}\\p{Three} End.");
   check("heading-afterskip-by-a-length-as-it-stands", late.split('class="runin"').length === 2 && /class="runin"[^]*?Two/.test(late) && late.indexOf("Three</span></h5>") > 0, late.slice(0, 600));
+  // (the text searched once for a length, not for each heading)
+  {
+    const { matchAll } = String.prototype; let n = 0;
+    String.prototype.matchAll = function (re) { if (String(re.source).includes("gap(?!")) n++; return matchAll.call(this, re); };
+    let many; try { many = run(p(set1("-1em"), "\\gap"), "\\p{Title} Body.\n\n".repeat(60)); } finally { String.prototype.matchAll = matchAll; }
+    check("heading-afterskip-text-searched-once", many.split('class="runin"').length === 61 && n > 0 && n <= 4, n);
+  }
   // (a formula in it set as in the title, once, whatever references the title has)
   const nr = run("", "\\section{See \\ref{a} and \\emph{the} $\\frac{w}{7}\\neq\\cite{tr}$}\\label{s}X \\nameref{s} Y\\section{End <}\\label{a}\\section{In \\nameref{a}}\\label{n}V \\nameref{n} W\\begin{thebibliography}{9}\\bibitem{tr} T.\\end{thebibliography}");
   const t = /X (<a[^>]*>[^]*?<\/a>) Y/.exec(nr)?.[1] ?? "";
