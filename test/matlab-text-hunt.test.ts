@@ -72,3 +72,20 @@ test("regexp: \\\\s and \\\\d are the page's characters; a string gives strings"
     "isequal(regexp('abc', 'b', 'match'), {'b'}) && ischar(regexp('abc', 'b', 'match', 'once')) && isequal(regexp({'a1','b'}, '\\d', 'match'), {{'1'}, cell(1,0)})",
   ], [], ["t = regexp(\"a1b2\", '(\\w)(\\d)', 'tokens'); m = regexp([\"a1\" \"b\"], '\\d', 'match'); n = regexp(\"k=v\", '(?<a>\\w)=(?<b>\\w)', 'names');"]);
 });
+
+test("what the first version of these changes broke or missed", () => {
+  check([
+    "isequal(regexp(char(160), '[\\s\\S]'), 1) && isequal(regexp(char(1633), '[\\d\\D]'), 1) && isequal(regexp(char([97 160 32 49]), '[\\Sx]'), [1 2 4]) && isequal(regexp('a-1 b', '[\\s-]'), [2 4]) && isequal(regexp(char([1633 49 97]), '[^\\D]'), 2)",
+    "isequal(regexp('ab-z', '[a\\-z]'), [1 3 4]) && isequal(regexp('a-c', '[]-a]'), 1) && isequal(regexp('b-', '[a-c-]'), [1 2])",
+    "1/real(str2double('-0+1i')) == -Inf && 1/real(str2double('-0-2i')) == -Inf && 1/real(str2double('1i-0')) == -Inf",
+    "all(isnan(str2double({'2I','2J','2D3i','2d3i','I','Inf+2I','i*+2','2*-i'}))) && isequal(str2double({'2D3','1+2I','1+2D3i'}), [2000 1+2i 1+2000i])",
+    "isequal(str2double({'i*-2','3-i*-2','3+i*-2','-i*-2'}), [-2i 3+2i 3-2i 2i])",
+    "strncmp({['a';'b']}, 'xy', 0) && strncmpi({['a';'b']}, 'AB', 1) && strncmp({['a';'b']}, {['a';'c']}, 1) && ~strncmp({['a';'b']}, {['a';'c']}, 2)",
+    "isequal(isstrprop([32.8 33.1], 'graphic', 'ForceCellOutput', true), {[true true]}) && isequal(isstrprop([64.6 -1 NaN], 'alpha'), [true false false]) && isequal(isstrprop('A', 'alpha', 'ForceCellOutput', false), true)",
+    "isequal(int2str(single(2^60)), '1152921504606846976') && isequal(int2str(int64(2)^52), '4503599627370496') && isequal(int2str(true), '1')",
+    "isequal(sprintf('ok\\q %d', 7), 'ok') && isequal(sprintf('ok\\xZZ %d', 7), 'ok') && isequal(sprintf('C:\\\\dir %d', 7), 'C:\\dir 7') && isequal(sprintf('ok %d %*2$d'), 'ok ') && isequal(sprintf('a%%b %a'), 'a%b ')",
+  ], [
+    "regexp('abc', '[\\s-z]')", "regexp('abc', '[!-\\d]')", "regexp('abc', '[\\d-\\s]')", "isstrprop('A', 'alpha', 'ForceCellOutput', [1 0])", "isstrprop({'A'}, 'alpha', 'ForceCellOutput', 'yes')",
+    "startsWith('a', 'A', 'IgnoreCase', [true true])", "endsWith('a', 'A', 'IgnoreCase', 'false')", "strjoin({'a','b'}, {['12';'34']})", "strjoin({'a','b'}, ['12';'34'])",
+  ]);
+});

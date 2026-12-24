@@ -117,7 +117,7 @@
     "kind": "function",
     "signature": "startIndex = regexp(str, expression)\n[tok, mat] = regexp(str, expression, 'tokens', 'match')\n[___] = regexp(___, outkey1, ..., outkeyN)\n___ = regexp(___, 'once')\n___ = regexp(___, option)",
     "summary": "Matches a regular expression in text: start and end indices, matches, tokens, named tokens, or the text split around matches.",
-    "doc": "Output keys are 'start', 'end', 'tokenExtents', 'match', 'tokens', 'names' and 'split', in the order asked for. 'once' gives the first match only. Options include 'ignorecase', 'freespacing' and 'emptymatch'. Lookahead, lookbehind, backreferences and named tokens (?<name>...) work. \\s, \\d and \\w are the ASCII characters of the documentation's lists, so a no-break space is no \\s. A string `str` gives string arrays.",
+    "doc": "Output keys are 'start', 'end', 'tokenExtents', 'match', 'tokens', 'names' and 'split', in the order asked for. 'once' gives the first match only. Options include 'ignorecase', 'freespacing' and 'emptymatch'. Lookahead, lookbehind, backreferences and named tokens (?<name>...) work. \\s and \\d are the ASCII characters of the documentation's lists, so a no-break space is no \\s. A string `str` gives string arrays.",
     "examples": [
       {
         "code": "regexp('ab12cd345', '\\d+', 'match')",

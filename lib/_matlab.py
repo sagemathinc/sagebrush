@@ -9273,7 +9273,8 @@ _ESC = {"n": "\n", "t": "\t", "\\": "\\", "a": "\a", "r": "\r", "f": "\f", "v": 
 
 
 def _escapes(s, keep="", bad=None):
-    """the escape sequences of a format (\\n, \\t, \\x41, \\101), but those of the characters keep"""
+    """the escape sequences of a format (\\n, \\t, \\x41, \\101), but those of the characters keep; bad: a list, to which
+    an invalid one is added, the text ending before it"""
     if "\\" not in s:
         return s
     out = []
@@ -9309,6 +9310,9 @@ def _escapes(s, keep="", bad=None):
                 out.append(chr(int(s[i + 1:j], 8)))
                 i = j
                 continue
+            if bad is not None and d not in "\\'\"":
+                bad.append(c + d)
+                break
             out.append(d)
             i += 2
             continue
@@ -9320,9 +9324,9 @@ def _escapes(s, keep="", bad=None):
 _SPEC = _re.compile(r"%(?:(?P<pos>[1-9]\d*)\$)?(?P<flags>[-+ 0#]*)(?P<width>\*(?:(?P<wpos>[1-9]\d*)\$)?|\d+)?(?:\.(?P<prec>\*(?:(?P<ppos>[1-9]\d*)\$)?|\d+))?(?P<conv>[diouxXfFeEgGcs]|[lh][diouxX]|[bt][ouxX])")
 
 
-def _parse_format(f, stop=False):
+def _parse_format(f, stop=False, literal=False):
     """a format as its literal texts and its operators' matches; stop: None ends it where an operator is not one, else
-    that is refused"""
+    that is refused; literal: the text before the first operator alone"""
     segs = []
     i = 0
     n = len(f)
@@ -9334,6 +9338,8 @@ def _parse_format(f, stop=False):
                 lit.append("%")
                 i += 2
                 continue
+            if literal:
+                break
             m = _SPEC.match(f, i)
             if m and (m.group("wpos") or m.group("ppos")) and not m.group("pos"):
                 raise _err("Invalid format: a width or precision with an identifier (*m$) needs an identifier on its operator (n$).")
@@ -9501,16 +9507,15 @@ def _conv(m, item, width, prec):
 def _sprintf(fmt, args):
     bad = []
     f = _escapes(fmt, bad=bad)
+    if not args:
+        # (literal text alone: an operator and everything after it are discarded, sprintf's page)
+        return "".join(_parse_format(f, literal=True))
     segs = _parse_format(f, True)
     # (an invalid operator, or a \\x code beyond a character's, ends the output there)
     cut = bool(bad)
     if segs and segs[-1] is None:
         segs.pop()
         cut = True
-    if not args:
-        # (literal text alone: an operator and everything after it are discarded, sprintf's page)
-        k = next((k for k, x in enumerate(segs) if type(x) is not str), len(segs))
-        return "".join(segs[:k])
     items = []
     # (the input argument each item comes from: one %s takes successive codes of one argument only)
     owner = []
@@ -9768,9 +9773,9 @@ def _trim_common(lines):
 @_bs("int2str")
 def int2str_(x):
     x = round_(1, x)
-    if type(x) is float and _math.isfinite(x):
+    if _isnumlike(x) and _numel(x) == 1 and _arr(x).dtype.kind in "fiu" and np.isfinite(_arr(x)).all():
         # (every digit of a whole number, 2^53 too)
-        return Char("%d" % x)
+        return Char("%d" % _arr(x).reshape(-1)[0].item())
     return num2str_(x)
 
 
@@ -9837,11 +9842,13 @@ def mat2str_(x, *opts):
     return Char(s)
 
 
-# (a number of str2double: one or two terms, the second with its sign; a term: a value, a value times the imaginary
-# unit, 2i or 2*i, the unit times a value, i*2, or the unit)
-_VALUE = r"(?:\d+\.?\d*|\.\d+)(?:[ed][-+]?\d+)?|infinity|inf|nan"
-_TERM = r"\s*(?:(%s)(?:\s*\*?\s*([ij]))?|[ij]\s*\*\s*(%s)|([ij]))" % (_VALUE, _VALUE)
-_NUMBER = _re.compile(r"([-+])?%s(?:\s*([-+])%s)?" % (_TERM, _TERM))
+# (a number of str2double: a real part, an imaginary part with its sign, or both, in this order)
+_NUMBER = _re.compile(r"([-+]?(?:\d+\.?\d*|\.\d+)(?:[ed][-+]?\d+)?)?\s*(?:([-+])\s*((?:\d+\.?\d*|\.\d+)(?:[ed][-+]?\d+)?)?\s*\*?\s*([ij]))?")
+# (else one or two terms, the second with its sign; a term: a value, a value times the imaginary unit, 2i or 2*i, the
+# unit times a value, i*2 or i*-2, or the unit)
+_VALUE = r"(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?|(?i:infinity|inf|nan)"
+_TERM = r"\s*(?:(%s)(?:\s*\*?\s*([ij]))?|[ij]\s*\*\s*(-?(?:%s))|([ij]))" % (_VALUE, _VALUE)
+_TERMS = _re.compile(r"([-+])?%s(?:\s*([-+])%s)?" % (_TERM, _TERM))
 
 
 def _parse_number(s):
@@ -9850,6 +9857,14 @@ def _parse_number(s):
     if not t:
         return None
     m = _NUMBER.fullmatch(t.lower())
+    if m is not None:
+        real, sgn, imag, unit = m.groups()
+        x = float(real.replace("d", "e")) if real else 0.0
+        if unit is None:
+            return x
+        y = float(imag.replace("d", "e")) if imag else 1.0
+        return complex(x, -y if sgn == "-" else y)
+    m = _TERMS.fullmatch(t)
     if m is None:
         return None
     parts = [None, None]  # (the real part and the imaginary one, in either order)
@@ -9860,10 +9875,10 @@ def _parse_number(s):
         imag = bool(unit or after or one)
         if parts[imag] is not None:
             return None
-        v = float(val.replace("d", "e") if val[-1].isdigit() or val[-1] == "." else val) if val else 1.0
+        v = float(val) if val else 1.0
         parts[imag] = -v if sgn == "-" else v
-    re_, im = parts
-    return re_ if im is None else complex(re_ or 0.0, im)
+    x, y = parts
+    return x if y is None else complex(0.0 if x is None else x, y)
 
 
 @_bs("str2double")
@@ -10030,7 +10045,8 @@ def _cmp_text(a, b, f, same_size=False):
     def items(v):
         if type(v) is Cell:
             # (a character matrix in a cell: its text with its size, so it is equal to a matrix only)
-            return [(e.s if type(e) is Str else None if type(e) is not Char else e.text() if _dims(e)[0] <= 1 else (_dims(e), e.text())) for e in v.a], v.shape
+            return [(e.s if type(e) is Str else None if type(e) is not Char else _text(e) if _dims(e)[0] <= 1 or not same_size
+                     else (_dims(e), _text(e))) for e in v.a], v.shape
         if type(v) is StrArr:
             return list(v.a), v.shape
         if type(v) is Char:
@@ -10059,11 +10075,7 @@ def _cmp_text(a, b, f, same_size=False):
 
     def f(x, y):
         if type(x) is tuple or type(y) is tuple:
-            if type(x) is not type(y):
-                return False
-            if not same_size:
-                raise _err("Comparing the first characters of a character matrix is not supported.")
-            return x[0] == y[0] and same(x[1], y[1])
+            return type(x) is type(y) and x[0] == y[0] and same(x[1], y[1])
         return same(x, y)
     if sa is None and sb is None:
         if same_size and type(a) is Char and type(b) is Char and _dims(a) != _dims(b) and not (_numel(a) == 0 and _numel(b) == 0):
@@ -10299,12 +10311,12 @@ def strjoin_(c, delim=None):
     else:
         raise _err("strjoin: the first input must be a cell array of character vectors or a string array.")
     if type(delim) is Cell or type(delim) is StrArr:
-        ds = [_text(e) for e in delim.a] if type(delim) is Cell else list(delim.a)
+        ds = [_one_row(e, "strjoin") for e in delim.a] if type(delim) is Cell else list(delim.a)
         if len(ds) != max(len(items) - 1, 0):
             raise _err("strjoin: the delimiter must have one fewer element than C.")
         out = "".join(x + d for x, d in zip(items, ds + [""]))
     else:
-        out = (_escapes(_text(delim)) if delim is not None else " ").join(items)
+        out = (_escapes(_one_row(delim, "strjoin")) if delim is not None else " ").join(items)
     return Str(out) if type(c) in (Str, StrArr) else Char(out)
 
 
@@ -10312,7 +10324,7 @@ def _text_pred(name, f):
     def g(nargout, s, p, *opts):
         if opts and (len(opts) != 2 or not _istext(opts[0]) or _text(opts[0]).lower() != "ignorecase"):
             raise _err("%s: the only option is 'IgnoreCase', with a value, true or false." % name)
-        ic = bool(opts) and cond(opts[1])
+        ic = bool(opts) and _flag_arg(opts[1], "IgnoreCase")
         pats = [_one_row(e, name) for e in p.a] if type(p) is Cell else ([v for v in p.a] if type(p) is StrArr else [_one_row(p, name)])
         def one(t):
             if t is None:
@@ -10387,11 +10399,16 @@ def isstrprop_(s, kind, *opts):
     if opts:
         if len(opts) != 2 or not _istext(opts[0]) or _text(opts[0]).lower() != "forcecelloutput":
             raise _err("isstrprop: the only option is 'ForceCellOutput', with a value, true or false.")
+        force = _flag_arg(opts[1], "ForceCellOutput")
         r = isstrprop_(s, kind)
-        return r if type(r) is Cell or not cond(opts[1]) else Cell([r], (1, 1))
-    # (numbers are Unicode code points, as isstrprop's page describes: isstrprop([77 65], 'alpha') is true)
+        return r if type(r) is Cell or not force else Cell([r], (1, 1))
+    # (numbers are Unicode code points, rounded to the nearest integer, as isstrprop's page describes:
+    # isstrprop([77 65], 'alpha') is true; one that is no code, -1 or NaN, has no property)
     if type(s) not in (Char, Str, StrArr, Cell) and _isnumlike(s) and not islogical_(s):
-        s = Char(np.array(_farr(s), dtype=np.float64))
+        codes = np.floor(_farr(s).real + 0.5)
+        good = (codes >= 0) & (codes <= 65535)
+        r = _char_pred(f)(1, Char(np.where(good, codes, 0.0)))
+        return _box(np.array(_arr(r) & good))
     return _char_pred(f)(1, s)
 
 
@@ -10447,6 +10464,8 @@ def _group_names(p, freespacing=False):
 _RX_ESCAPES = ("\\<", "\\>", "\\b", "\\o", "\\x{", "\\k<", "\\s", "\\S", "\\d", "\\D")
 # (Python's own have all of Unicode's white space and digits)
 _RX_CLASSES = {"s": r" \f\n\r\t\v", "d": "0-9"}
+# (the characters outside them, for a class that holds \S or \D)
+_RX_OTHERS = {"S": r"\x00-\x08\x0e-\x1f!-" + chr(0x10ffff), "D": r"\x00-/:-" + chr(0x10ffff)}
 
 
 def _code_escape(p, i):
@@ -10465,10 +10484,9 @@ def _regex_escape(p, i, cls):
     d = p[i + 1]
     if d in "sdSD":
         inside = _RX_CLASSES[d.lower()]
-        if d.islower():
-            return (inside if cls else "[" + inside + "]"), i + 2
-        if not cls:
-            return "[^" + inside + "]", i + 2
+        if cls:
+            return _RX_OTHERS.get(d, inside), i + 2
+        return ("[" if d.islower() else "[^") + inside + "]", i + 2
     if not cls and d == "<":
         return r"\b(?=\w)", i + 2
     if not cls and d == ">":
@@ -10573,13 +10591,25 @@ def _regex(p, freespacing=False):
             if j < n and p[j] == "]":
                 j += 1
             out.append(p[i:j])
+            # (one character that can start a range, and whether a range is open: \\s and the others are no end of one)
+            one = p[j - 1] == "]" and j - 1 > i
+            open_ = False
             while j < n and p[j] != "]":
                 if p[j] == "\\" and j + 1 < n:
+                    many = p[j + 1] in "sSdDwW"
+                    if many and (open_ or p.startswith("-", j + 2) and p[j + 3:j + 4] not in ("]", "")):
+                        raise _err("A range in a character class cannot start or end with %s." % p[j:j + 2])
                     e, j = _regex_escape(p, j, True)
                     out.append(e)
+                    one, open_ = not many and not open_, False
+                elif p[j] == "-" and one and p[j + 1:j + 2] != "]":
+                    out.append("-")
+                    j += 1
+                    one, open_ = False, True
                 else:
                     out.append(p[j])
                     j += 1
+                    one, open_ = not open_, False
             out.append(p[j:j + 1])
             i = j + 1
             continue
