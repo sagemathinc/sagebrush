@@ -215,8 +215,9 @@ const paged = (path) => ["api", "--paginate", "--slurp", path];
 const runsPath = (repo, event, since) => `repos/${repo}/actions/workflows/ci.yml/runs?event=${event}&created=>=${since}&per_page=100`;
 // (a rerun's jobs in smaller pages: GitHub takes about 10 s to list 70 of them at once, and answers 502 past that)
 const jobsPaths = (repo, r) => Array.from({ length: r.run_attempt ?? 1 }, (_, i) => `repos/${repo}/actions/runs/${r.id}/attempts/${i + 1}/jobs?per_page=${i ? 30 : 100}`);
-// (the runs whose jobs are read)
-const wanted = (runs, repo) => runs.filter((r) => r.status === "completed" && sourceOf(r, repo));
+// (the runs whose jobs are read, each once: a run that starts while the list is read moves the others down it, so one can
+// be at the end of a page and at the start of the next)
+const wanted = (runs, repo) => [...new Map(runs.filter((r) => r.status === "completed" && sourceOf(r, repo)).map((r) => [r.id, r])).values()];
 
 // gh, with those answers read ahead, `width` at a time: two days have hundreds of runs, a second or more each, and one after
 // another they took over 20 minutes (Dec 24 2026).  Only an answer is kept, given once; a question that failed here is
@@ -365,9 +366,7 @@ export function collect(gh, repo, since, crates, at = repoAt(), { unread = [], p
       }
     }
   };
-  const runs = [];
-  for (const event of ["pull_request", "push"])
-    for (const p of pages(runsPath(repo, event, since))) runs.push(...wanted(p.workflow_runs ?? [], repo));
+  const runs = wanted(["pull_request", "push"].flatMap((event) => pages(runsPath(repo, event, since))).flatMap((p) => p.workflow_runs ?? []), repo);
   // every attempt's jobs (a job a rerun didn't rerun is listed once, by its id)
   const jobsOf = (r) => {
     const seen = new Map();

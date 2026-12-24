@@ -40,14 +40,14 @@ test("node-test-paths.json is well formed: every rule's tests exist as test/X.te
   }
 });
 
-test("PR CI fast: a mapped path's shard is selected beside shard 1, for every rule's every example", async () => {
+test("PR CI fast: a mapped path's shard is selected beside the fast shards, for every rule's every example", async () => {
   const m = await load();
   const weights = m.readWeights();
   const files = m.nodeTestFiles(root, weights);
   for (const r of m.readRules()) {
     for (const e of r.examples) {
       const shards = JSON.parse(classify([e], FAST).node_tests_shards);
-      assert.ok(shards.includes(1), `${e}: shard 1 kept`);
+      assert.ok(m.FAST_SHARDS.every((k: number) => shards.includes(k)), `${e}: the fast shards kept`);
       for (const t of r.tests) {
         const k = m.shardOf(t, files, weights);
         assert.ok(k !== null, `${t} is in node-tests' list`);
@@ -57,8 +57,8 @@ test("PR CI fast: a mapped path's shard is selected beside shard 1, for every ru
   }
 });
 
-test("PR CI fast: an unmapped path keeps shard 1 alone; a train, a push and full-ci keep all eight", () => {
-  assert.equal(classify(["lib/_sage_ec.py"], FAST).node_tests_shards, "[1]");
+test("PR CI fast: an unmapped path keeps shards 1 and 2 alone; a train, a push and full-ci keep all eight", () => {
+  assert.equal(classify(["lib/_sage_ec.py"], FAST).node_tests_shards, "[1,2]");
   assert.equal(classify(["lib/matplotlib/pyplot.py"], { ...FAST, GITHUB_HEAD_REF: "batch/train-9" }).node_tests_shards, "[1,2,3,4,5,6,7,8]");
   assert.equal(classify(["lib/matplotlib/pyplot.py"], { GITHUB_BASE_REF: "master" }).node_tests_shards, "[1,2,3,4,5,6,7,8]");
   assert.equal(classify(["lib/matplotlib/pyplot.py"], { ...FAST, CI_PR_LABELS: "full-ci" }).node_tests_shards, "[1,2,3,4,5,6,7,8]");

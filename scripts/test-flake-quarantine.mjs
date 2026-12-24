@@ -215,6 +215,25 @@ const TODAY = "2026-12-03";
     // (a list unreadable, so nothing read ahead: collect asks for itself)
     const none = await readAhead(g.gh, async () => { throw new Error("no"); }, REPO, SINCE);
     eq(quiet(() => collect(none, REPO, SINCE, {}, at)), plain, "nothing read ahead");
+    // (a run on two pages: its jobs are asked for once, read ahead or not, and nothing is unread though a second
+    // question about them would fail)
+    {
+      const asked = new Map();
+      const twice = (args) => {
+        const path = args.at(-1);
+        if (/\/runs\?event=/.test(path)) { const [p] = JSON.parse(g.gh(args)); return JSON.stringify([p, { workflow_runs: p.workflow_runs.slice(-3) }, p]); }
+        asked.set(path, (asked.get(path) ?? 0) + 1);
+        if (/attempts/.test(path) && asked.get(path) > 1) throw new Error("HTTP 403");
+        return g.gh(args);
+      };
+      const unread = [];
+      eq(quiet(() => collect(twice, REPO, SINCE, {}, at, { unread })), plain, "a run on two pages: the same flakes");
+      eq([unread, [...asked].filter(([p, k]) => /attempts/.test(p) && k > 1)], [[], []], "...its jobs asked for once");
+      asked.clear();
+      const gh2 = await readAhead(twice, async (a) => twice(a), REPO, SINCE);
+      eq(quiet(() => collect(gh2, REPO, SINCE, {}, at, { unread })), plain, "a run on two pages, read ahead: the same flakes");
+      eq([unread, [...asked].filter(([p, k]) => /attempts/.test(p) && k > 1)], [[], []], "...its jobs asked for once");
+    }
   }
   // (the train's change touching the test: its own bug, not a flake)
   g = fake({

@@ -311,8 +311,8 @@ jobs:
         #  groups; kept only if 5 brings that down 2 min or more over 10 groups, for about 1 runner-minute more a group.
         #  8 shards, Dec 24 2026: with 5 the longest shard took 30 min on the slowest runners, by the weights measured
         #  Dec 23; with 8, and the pandas corpus in a file of its own, about 21)
-        # (all eight, or under PR CI fast shard 1 alone, scripts/ci-paths.mjs node_tests_shards; the shard is always K of
-        #  8, so a fast pull request runs exactly shard 1's files)
+        # (all eight, or under PR CI fast shards 1 and 2 alone, scripts/ci-paths.mjs node_tests_shards; the shard is always K
+        #  of 8, so a fast pull request runs exactly those shards' files)
         shard: ${{ fromJSON(needs.changes.outputs.node_tests_shards) }}
     runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && (vars.SB_CI_RUNNER_TRAIN || 'sagebrush-spot-pr') || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || vars.CI_RUNNER || 'ubuntu-24.04' }}
     # (40: shard 1 took 28-29 min on some runners on Dec 3 2026, with 2 shards by file position; the packed shards

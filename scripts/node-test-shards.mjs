@@ -1,5 +1,5 @@
 // node-test-shards.mjs: which node-tests shards hold the tests a change's paths can trip (test/node-test-paths.json).
-// PR CI fast runs node-tests shard 1 of SHARDS alone (scripts/ci-paths.mjs), so a change whose test sits in another shard
+// PR CI fast runs node-tests' FAST_SHARDS alone (scripts/ci-paths.mjs), so a change whose test sits in another shard
 // boards a train untested: the queue's 17:30Z analysis, Dec 14 2026, found 6 of 14 member-red trains were #7659 and
 // #11098, each breaking a shard-3 test its own fast run never ran.  The coordinator's ruling: select the shards by
 // path -> test -> shard.  The shard of a test is computed exactly as node-tests' run step plans it (scripts/quarantine.mjs
@@ -11,6 +11,10 @@ import { SHARD_SLOTS, WEIGHTS, shardFiles } from "./quarantine.mjs";
 
 export const PATHS = fileURLToPath(new URL("../test/node-test-paths.json", import.meta.url));
 export const SHARDS = 8;
+// The shards an ordinary pull request under PR CI fast runs whatever it changes.  Two of the eight: they carry a quarter
+// of the work, where shard 1 of five was a fifth; scripts/test-quarantine.mjs holds them to at least a fifth of it, and
+// of the files, so that new weights can't leave them a few long files.
+export const FAST_SHARDS = [1, 2];
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
 export function readWeights(file = WEIGHTS) {
@@ -48,7 +52,7 @@ export function shardOf(test, files, weights) {
   return null;
 }
 
-// The shards a change's paths need beyond shard 1: sorted, without duplicates.  A mapped test that isn't in node-tests'
+// The shards a change's paths need, among FAST_SHARDS or not: sorted, without duplicates.  A mapped test that isn't in node-tests'
 // list (renamed, deleted) selects every shard: never fewer than the rule meant.
 export function pathShards(changed, { rules = readRules(), weights = readWeights(), files = null } = {}) {
   const tests = new Set();
