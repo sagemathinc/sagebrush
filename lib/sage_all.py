@@ -683,10 +683,11 @@ def norm(x):
             return (x * x.conjugate()).expand().simplify()
     except ImportError:
         pass
-    kind = type(x).__name__
-    if kind == "Rational":
+    if type(x) is Rational:
         return x
-    if kind == "Polynomial":
+    kind = type(x).__name__
+    if type(x).__module__.startswith("_sage_") and kind in ("Polynomial", "PolynomialInexact", "Polynomial_ff", "Polynomial_nf",
+                                                            "Polynomial_padic", "_TowerPolynomial"):
         raise TypeError("a polynomial has no norm of its own: p.norm(k) is not available in sagebrush yet")
     raise AttributeError("'%s' object has no attribute 'norm'" % ("Integer" if kind == "int" else kind))
 

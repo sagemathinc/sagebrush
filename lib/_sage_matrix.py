@@ -4020,8 +4020,8 @@ class Matrix:
             ...
             TypeError: unable to convert the entries of a matrix over Symbolic Ring to numbers
         """
-        from _sage_rdf import matrix_norm
-        return matrix_norm(self, p)
+        from _sage_rdf import _matrix_norm
+        return _matrix_norm(self, p)
 
     # ---- eigenvalues and eigenvectors (exact: QQ and QQbar)
     def _eigen_factors(self):
