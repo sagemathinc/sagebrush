@@ -73,6 +73,18 @@ for n in (5, 40, 58, 70, 100):
             eigh((n, r, what), b)
 a = np.outer(np.arange(1, 49), np.arange(1, 49)) % 3
 eigh("residues", (a + a.T).astype(float))
+# (rows of very different size, too many for Jacobi's iteration: over 40, or over 200 if definite)
+for n in (30, 44, 90, 220):
+    for corner in (50.0, 0.5):
+        a = np.diag(np.arange(1.0, n + 1)) + 1
+        a[0, 1] = a[1, 0] = 1 + corner
+        a[-1, :] *= 1e-7
+        a[:, -1] *= 1e-7
+        w = np.linalg.eigvalsh(a)
+        for scale in (1.0, 1e-200, 1e-295, 1e200, 1e295):
+            eigh((n, corner, scale), a * scale)
+            if not np.abs(np.linalg.eigvalsh(a * scale) / scale - w).max() < 1e-13 * n * n:
+                bad.append(("eigvalsh", n, corner, scale))
 print(bad)
 `, "[]\n");
 });

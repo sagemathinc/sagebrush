@@ -1400,7 +1400,7 @@ function symEig(A: Float64Array, n: number): [Float64Array, Float64Array] {
     if (!found) {
       part.sort((i, j) => i - j);
       const B = entries(part);
-      found = uneven ? qlSymEig(B, m) : evenSymEig(B, m, high);
+      found = evenSymEig(B, m, high);
     }
     const [w, V] = found;
     for (let c = 0; c < m; c++) {
