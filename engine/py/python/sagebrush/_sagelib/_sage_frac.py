@@ -236,9 +236,9 @@ def _pair(a, b, op, reverse=False):
         m = _fraction_meet(a, b, R, op, reverse)
         if m is not None:
             return m
-    if fraction and type(b).__name__ in ("NumberFieldElement", "_RelativeElement"):
+    if fraction and type(b).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement"):
         K, k = b.parent(), R.base_ring()
-        if k is _sa().QQ or k is _sa().ZZ or type(b).__name__ == "_RelativeElement" and k is K.base_field():
+        if k is _sa().QQ or k is _sa().ZZ or type(b).__name__ in ("_RelativeElement", "_TowerElement") and k is K.base_field():
             # (an element b of K and a fraction over QQ meet in Frac(K[X]): b/X is b*(1/X))
             P = K[R.variable_name()]
             return (FractionFieldElement(P(a._num.list()), P(a._den.list())), FractionFieldElement(P([b]), P(1), False))
@@ -290,6 +290,8 @@ def _foreign_nf_operand(o, R):
     if not (k is sa.QQ or k is sa.ZZ or nf(k)):
         return False
     import _sage_nf
+    if _sage_nf._is_container(o):
+        return True
     if isinstance(o, _sage_nf.NumberFieldElement):
         return o._K is not k
     try:
@@ -565,7 +567,7 @@ class FractionFieldElement:
                 return self._flat_fraction() == o._flat_value()
         self, o = _pair(self, o, "==")
         if o is None:
-            return False
+            return NotImplemented
         try:
             return self._num * o._den == o._num * self._den
         except TypeError:
@@ -1532,6 +1534,21 @@ class QuotientElement:
         return type(self)(self._S, r)
 
     def __invert__(self):
+        R = self._S._R
+        if R.base_ring() is _sa().ZZ:
+            # ZZ[x] division need not lower the degree. For a monic
+            # modulus the reduced inverse over QQ is unique and belongs
+            # to the integral quotient exactly when it is integral.
+            if abs(self._S._f.leading_coefficient()) != 1:
+                raise NotImplementedError("inversion requires a unit leading coefficient")
+            Q = _sa().QQ[R.variable_name()]
+            try:
+                inv = _inverse_mod(Q(self._p), Q(self._S._f))
+            except ZeroDivisionError:
+                raise ArithmeticError("not invertible") from None
+            if any(_F(c).denominator != 1 for c in inv.list()):
+                raise ArithmeticError("not invertible")
+            return self._S(inv.list())
         return type(self)(self._S, _inverse_mod(self._p, self._S._f))
 
     def _divide(self, o, reverse):

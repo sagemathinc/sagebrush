@@ -954,3 +954,4 @@ export function setRandomChunk(n: number): number {
 }
 
 export { NDArray };
+export { MT19937, maskedBounded, mask32 };
