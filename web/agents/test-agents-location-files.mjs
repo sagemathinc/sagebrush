@@ -506,6 +506,9 @@ try {
     ["name", "x=foo+y\n", [5, 5], "total=foo+bar\n", "s", "total=foos+bar\n"],
     ["line-start", "x = 1\ny = 2\n", [0, 0], "import os\nx = 5\ny = 2\n", "my_", "import os\nmy_x = 5\ny = 2\n"],
     ["selection-line", "read()\n", [0, 4], "import data\ndata.read()\n", "load", "import data\ndata.load()\n"],
+    ["swapped", "total = quantity*price + tax\n", [22, 22], "total = price*quantity + tax\n", "s", "total = prices*quantity + tax\n"],
+    ["swapped-selection", "total = quantity*price + tax\n", [17, 22], "total = price*quantity + tax\n", "cost", "total = cost*quantity + tax\n"],
+    ["swapped-inside", "total = quantity*price + tax\n", [19, 19], "total = price*quantity + tax\n", "X", "total = prXice*quantity + tax\n"],
     ["moved", "total = price * count\n", [13, 13], "total = base + price\n", "s", "total = base + prices\n"],
   ]) for (const p of ["/z.py", "/z.md"]) {
     await writeIn(p, text, text.split("\n")[0]);
