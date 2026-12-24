@@ -62,10 +62,10 @@ Made by `node dist/src/cli.js bench/njit/coverage.py` on Linux, 16 vCPUs, Intel(
 | calls | `total_f32` | compiled |  | 31.7 | 0.407 | 78.0 |
 | calls | `total_i32` | compiled |  | 86.8 | 0.362 | 240.1 |
 | calls | `checked` | compiled |  | 0.446 | 0.0238 | 18.8 |
-| wide ints | `fnv` | compiled |  | 0.277 | 0.28 | 1.0 |
-| wide ints | `lcg64` | compiled |  | 0.214 | 0.215 | 1.0 |
-| wide ints | `fibonacci` | compiled |  | 0.0147 | 0.0151 | 1.0 |
-| wide ints | `sum_of_cubes` | compiled |  | 1.15 | 0.556 | 2.1 |
-| wide ints | `rolling_hash` | compiled |  | 1.48 | 0.788 | 1.9 |
+| wide ints | `fnv` | compiled |  | 0.286 | 0.289 | 1.0 |
+| wide ints | `lcg64` | compiled |  | 0.223 | 0.225 | 1.0 |
+| wide ints | `fibonacci` | compiled |  | 0.015 | 0.0155 | 1.0 |
+| wide ints | `sum_of_cubes` | compiled |  | 1.16 | 0.579 | 2.0 |
+| wide ints | `rolling_hash` | compiled |  | 1.63 | 0.796 | 2.0 |
 
 63 functions: 59 compiled, 0 rolled back, 4 refused. 0 different results.
