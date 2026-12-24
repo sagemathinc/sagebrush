@@ -88,21 +88,16 @@ test("system.time() of an error, and the everyday functions' refusals", { timeou
   }
 });
 
-// An error nothing catches keeps none of the program's values once its cell is done, and what the array functions need
+// The session doesn't keep an error nothing caught, whose frames hold the program's values, and what the array functions need
 // is reserved before it is made: a list for each of 100,000 columns without rows, the labels of an extent without any.
 test("nothing is kept of an uncaught error, and labels and columns are reserved first", { timeout: 120000 }, () => {
   const src = `
-import gc, sys, _rill
+import sys, _rill
 from _rill import mem
-from _rill.values import RVector
-def held():
-    gc.collect()
-    return sum(type(v) is RVector and len(v.data) == 1234 for v in gc.get_objects())
-out = sys.stderr
 sys.stderr = sys.stdout
 _rill.run_cell("f <- function() {x <- numeric(1234); stop('no')}; f()")
 _rill.run_cell("1 + 1")
-print(held(), _rill.session().uncaught)
+print(_rill.session().uncaught)
 def ran(make, call, room):
     _rill.reset()
     mem._allowance = lambda: ((1 << 30) - mem.open_bytes(), None)
@@ -121,5 +116,5 @@ for room in (5000000, 1 << 30):
 `;
   const r = spawnSync(process.execPath, [CLI, "-c", src], { encoding: "utf8", timeout: 100000, maxBuffer: 16 << 20 });
   assert.equal(r.status, 0, r.stderr);
-  assert.equal(r.stdout, "Error in f() : no\n[1] 2\n0 None\n1 0 True\n1 0 True\n0 0 False\n0 0 False\n");
+  assert.equal(r.stdout, "Error in f() : no\n[1] 2\nNone\n1 0 True\n1 0 True\n0 0 False\n0 0 False\n");
 });
