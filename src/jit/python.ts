@@ -441,6 +441,7 @@ function lowerWith(def: Def, types: Ty[], bound: Set<string>, scope: Scope, flag
       if (kind === "range") {
         const { start, stop, step, zero } = bounds(e), n = (step as Inst).op === "const" && Number((step as Inst).imm);
         if (!n) return refuse("the step of a range inside enumerate, zip or reversed is not a constant");
+        if (!Number.isSafeInteger(n)) return refuse("the step of a range inside enumerate, zip or reversed is past 2**53");
         const count = zero && n === 1 ? stop : bin("//", bin("+", bin("-", stop, start), constant(n - Math.sign(n))), step);
         return { count, at: k => zero && n === 1 ? k : bin("+", start, n === 1 ? k : bin("*", k, step)) };
       }

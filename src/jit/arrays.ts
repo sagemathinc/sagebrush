@@ -9,7 +9,7 @@ import { glibcPow, glibcPowf } from "../runtime/libm";
 import { type Block, type Fn, type Inst, type ScalarTy, type Ty, type Value, arr, rpo, successors, tyKey } from "./ir";
 import { NP_BOOL, NP_F32, NP_FLOAT, NP_I32, NP_INT } from "./contract-python";
 import { plain, refuse } from "./infer";
-import { type Ctx, H, INTR, asked, bail, typeOf, unbox } from "./rt";
+import { type Ctx, H, INTR, asked, bail, bitsOf, typeOf, unbox } from "./rt";
 
 type Rep = "f64" | "i64" | "bool" | "f32" | "i32";
 /**
@@ -176,12 +176,14 @@ const ROOM = 1 << 20;
  */
 function kernel(root: Inst, inner: Set<Inst>, inplace: boolean): { leaves: Value[]; run: Function; src: string } {
   const leaves: Value[] = [], first: string[] = [], lines: string[] = [], narrowed = new Set<string>(), once: string[] = [];
-  const names = new Map<Value, string>();
+  const names = new Map<Value, string>(), copies = [root, ...inner].some(i => ["where", "cast"].includes((i.imm as Elementwise).op));
   let n = 0;
   const leaf = (v: Value, rep: Rep) => {
     if (names.has(v)) return names.get(v)!;
     const k = leaves.push(v) - 1, name = `x${k}`;
     if (v.ty!.k === "arr") first.push(`const ${name} = d${k}[AT${k}]${rep === "bool" ? " ? 1 : 0" : ""};`);
+    // (np.where and a cast copy it: a signaling NaN read as a number is another)
+    if (v.ty!.k === "arr" && rep === "f32" && copies) first.push(`if (${name} !== ${name} && H.loud(d${k}, AT${k})) bad = 1;`);
     if (v.ty!.k === "arr" && rep === "i64") first.push(`if (!(${name} <= S && ${name} >= -S)) bad = 1;`);
     names.set(v, name);
     return name;
@@ -358,16 +360,15 @@ export function gains([short, long, stores]: Gain, args: any[]): boolean {
   return some ? long : short;
 }
 export const LONG_ROW = 1000, LONG_COLUMN = 500;
-type Put = (d: any, k: number, v: number) => void;
 /**
- * How to store `n` elements of `a`. `own`: this call made it, and no rollback needs its old values. A small part of an
+ * Whether each of `n` elements of `a` has to be noted before it is stored over. `own`: this call made it, and no rollback needs its old values. A small part of an
  * array is logged element by element; for more of it the array is kept whole.
  */
-function putter(c: Ctx, a: NDArray, n: number, own: boolean): Put | null {
-  if (own || c.snaps?.has(a.data)) return null;
-  if (n * 4 < a.data.length) return (d, k, v) => H.st(c, d, k, v);
+function putter(c: Ctx, a: NDArray, n: number, own: boolean): boolean {
+  if (own || c.snaps?.has(a.data)) return false;
+  if (n * 4 < a.data.length) return true;
   H.keep(c, a.data);
-  return null;
+  return false;
 }
 /** Whether nothing after `i` can roll the function back, so that no old value is needed. */
 function quiet(b: Block, i: Inst | null): boolean {
@@ -376,7 +377,8 @@ function quiet(b: Block, i: Inst | null): boolean {
 }
 /** Stores `value`, an array or a number, into all of `view`, which is `a` or a view of it. */
 function fill(c: Ctx, a: NDArray, view: NDArray, value: any, own: boolean): void {
-  const d = view.data, wide = view.ndim === 2;
+  let d = view.data;
+  const wide = view.ndim === 2;
   let m = wide ? view.shape[0] : 1, n = view.shape[view.ndim - 1];
   const down = wide ? view.strides[0] : 0, step = view.strides[view.ndim - 1];
   let e: any = null, r = 0, across = 0, rows = 0, truth = false;
@@ -392,6 +394,8 @@ function fill(c: Ctx, a: NDArray, view: NDArray, value: any, own: boolean): void
     rows = v.ndim === 2 && v.shape[0] !== 1 ? v.strides[0] : 0;
   }
   if (m * n === 0) return;
+  const data = d;
+  if (d instanceof Float32Array && e instanceof Float32Array) { d = bitsOf(d); e = bitsOf(e); }
   // (rows that follow each other are one row)
   if (wide && m > 1 && step === 1 && down === n && (e === null || (across === 1 && rows === n) || (across === 0 && rows === 0))) {
     n *= m;
@@ -400,9 +404,9 @@ function fill(c: Ctx, a: NDArray, view: NDArray, value: any, own: boolean): void
   let put = putter(c, a, m * n, own);
   // (rows of a few elements are kept column by column)
   if (put && (n > 4 || m > 4)) {
-    if (n >= m || n > 4) for (let i = 0; i < m; i++) H.piece(c, d, view.offset + i * down, n, step);
-    else for (let j = 0; j < n; j++) H.piece(c, d, view.offset + j * step, m, down);
-    put = null;
+    if (n >= m || n > 4) for (let i = 0; i < m; i++) H.piece(c, data, view.offset + i * down, n, step);
+    else for (let j = 0; j < n; j++) H.piece(c, data, view.offset + j * step, m, down);
+    put = false;
   }
   const flat = !put && step === 1 && n > 16;
   for (let i = 0, p = view.offset; i < m; i++, p += down, r += rows) {
@@ -412,9 +416,8 @@ function fill(c: Ctx, a: NDArray, view: NDArray, value: any, own: boolean): void
     else if (!put && e === null) for (let j = 0, q = p; j < n; j++, q += step) d[q] = value;
     else if (!put && !truth) for (let j = 0, q = p, s = r; j < n; j++, q += step, s += across) d[q] = e[s];
     else for (let j = 0, q = p, s = r; j < n; j++, q += step, s += across) {
-      const v = e === null ? value : truth ? +!!e[s] : e[s];
-      if (put) put(d, q, v);
-      else d[q] = v;
+      if (put) H.note(c, data, q);
+      d[q] = e === null ? value : truth ? +!!e[s] : e[s];
     }
   }
 }
@@ -443,15 +446,16 @@ class SliceStore {
       if (from && from.data.buffer === a.data.buffer) return bail("a store of an array into itself through a mask");
       if (from && count(m) !== from.size) return bail("as many values as the mask selects");
       const put = putter(c, a, a.size, own);
-      const truth = from?.dt === D.bool;
+      const truth = from?.dt === D.bool, small = from?.dt === D.float32 && a.dt === D.float32;
+      const to = small ? bitsOf(a.data) : a.data, source = small ? bitsOf(from!.data) : from?.data;
       let used = 0;
       for (let i = 0, k = 0; k < a.size; i++) {
         let p = a.offset + (a.ndim === 2 ? i * a.strides[0] : 0), q = m.offset + (m.ndim === 2 ? i * m.strides[0] : 0);
         for (let j = 0; j < w; j++, k++, p += a.strides[a.ndim - 1], q += m.strides[m.ndim - 1]) if (m.data[q]) {
-          const y = from ? from.data[from.offset + used * from.strides[0]] : v, x = truth ? +!!y : y;
+          const y = from ? source[from.offset + used * from.strides[0]] : v, x = truth ? +!!y : y;
           used++;
-          if (put) put(a.data, p, x);
-          else a.data[p] = x;
+          if (put) H.note(c, a.data, p);
+          to[p] = x;
         }
       }
       return null;
@@ -501,10 +505,10 @@ export function select(ts: Ty[]): { ty: Ty; imm: Function } | null {
   const key = tyKey(a.el);
   return { ty: arr(a.el, 1), imm: single((_: Ctx, x: NDArray, mask: NDArray) => {
     if (mask.shape.some((n, k) => n !== x.shape[k])) return bail("a mask of another shape");
-    const out = H.alloc(key, [count(mask)]), o = out.data, w = x.shape[x.ndim - 1], sx = x.strides[x.ndim - 1], sm = mask.strides[x.ndim - 1];
+    const out = H.alloc(key, [count(mask)]), o = bitsOf(out.data), d = bitsOf(x.data), w = x.shape[x.ndim - 1], sx = x.strides[x.ndim - 1], sm = mask.strides[x.ndim - 1];
     for (let i = 0, k = 0, r = 0; k < x.size; i++) {
       let p = x.offset + (x.ndim === 2 ? i * x.strides[0] : 0), q = mask.offset + (x.ndim === 2 ? i * mask.strides[0] : 0);
-      for (let j = 0; j < w; j++, k++, p += sx, q += sm) if (mask.data[q]) o[r++] = x.data[p];
+      for (let j = 0; j < w; j++, k++, p += sx, q += sm) if (mask.data[q]) o[r++] = d[p];
     }
     return out;
   }) };

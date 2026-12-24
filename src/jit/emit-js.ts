@@ -358,7 +358,7 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
         const p = place(a[0], a.slice(1));
         // (an int64 element past 2^53, inexact in its Float64Array storage, deopts)
         const e = `${name(a[0])}.data[${p}]`;
-        return [`${v} = ${arr.el.rep === "bool" ? `${e} !== 0` : arr.el.rep === "i64" ? `H.safe(${e})` : e};`];
+        return [`${v} = ${arr.el.rep === "bool" ? `${e} !== 0` : arr.el.rep === "i64" ? `H.safe(${e})` : arr.el.rep === "f32" ? `H.ld32(${name(a[0])}.data, ${p})` : e};`];
       }
       case "store": {
         const arr = tyOf(a[0]), val = a[a.length - 1];
