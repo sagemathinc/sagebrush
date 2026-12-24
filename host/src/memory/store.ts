@@ -33,7 +33,7 @@ import { join } from "node:path";
 import { type Check, type CheckResult, type Checker, checkKey, renderCheck, validateCheck, validateChecks } from "../checks/checks.ts";
 import { readState, type StateFormat, writeFileAtomic, writeState } from "../state-file.ts";
 import { PROFILE_BUDGET, STANDING_BUDGET } from "./budget.ts";
-import { hasCredential, inName, scrubCredentials } from "../secrets.ts";
+import { hasCredential, inName, MASKED, scrubCredentials } from "../secrets.ts";
 
 export const KINDS = ["decision", "profile", "lesson", "procedure", "fact", "task", "brief", "handoff"] as const;
 /** an agent's handle (messages/messages.ts): set by the person, unique on the host */
@@ -101,7 +101,6 @@ export const fingerprint = (n: { description: string; body: string }) => createH
 export const hasSecret = (n: Partial<Note>, known: readonly string[] = []) => hasCredential(JSON.stringify([n.description ?? "", n.body ?? "", n.name ?? "", n.triggers ?? [], n.checks ?? [], n.pr ?? null]), known) || hasCredential(`${n.description ?? ""}\n${n.body ?? ""}`, known);
 const SECRET = "it contains what looks like a credential (a key or token); notes never hold secrets";
 const NAMED = "its name, its PR or a check has a key this host knows in it; notes never hold secrets";
-const MASKED = "a key this host knows was in it: [key] is in its place";
 /** What a note is called and points at: never masked, so one with a known key in it isn't written. */
 const names = (n: Partial<Note>) => [n.name, n.pr, n.checks];
 /** A note, or what's given for one, with every known key in its free text replaced by [key]; the very same if there's none. */
