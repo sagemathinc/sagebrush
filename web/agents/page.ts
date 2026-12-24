@@ -67,7 +67,7 @@ import { inGrant } from "../workspace/agent-grant";
 import "../tauri-ipc";
 import { agentUi, checkOtherTab, mountPairing, runnerBar, setConn, wireConnBar } from "./page/connection";
 import { $, setText, toast } from "./page/dom";
-import { draftsPending, draftsUnkept, flushDrafts, putDraft, readDrafts, showDraft } from "./page/drafts";
+import { draftChanged, draftsPending, draftsUnkept, flushDrafts, putDraft, readDrafts, showDraft } from "./page/drafts";
 import { LATEX_URL } from "./page/files";
 import { mountWhoPopover, renderHeader } from "./page/header";
 import { hooks } from "./page/hooks";
@@ -84,6 +84,7 @@ import { fileMode, leaveFiles, mountHome, startPlace } from "./page/home";
 import { mountSideAccount } from "./page/account";
 import { mountBoardPlace } from "./page/board";
 import "./page/activity";
+import "./page/memory";
 import { watchPageBuild } from "./page/page-version";
 // (the next UI's open models as a chat's agent in this browser: registers itself, under ?ui=next only)
 import { hasOpenModel } from "./page/open-models";
@@ -223,7 +224,7 @@ const editor: ReturnType<typeof mountComposer> = mountComposer({
   render: uiNext() ? composerRender : mdMine,
   ...(uiNext() ? { highlight: composerHighlight } : {}),
   typeset: (el) => typeset(el),
-  changed: (v) => { if (draftOf) putDraft(draftOf, v); },
+  changed: draftChanged,
   smartPaste: uiNext(),
 });
 setEditor(editor);
@@ -302,8 +303,7 @@ const delegateUi = mountDelegate({
   // (a workspace file only: a file of another place (a.location) isn't this browser's workspace's to hand over)
   openPath: () => { const a = current().artifacts.find((x) => x.id === openArtifact); return a && !a.location ? (a.path ?? null) : null; },
   draft: () => editor.value,
-  // (the Pair chat shown, once something has been said in it: a brief is drafted from it, the agent saying if it can't)
-  conversation: () => { const t = current(); return t.entries.some((e) => e.kind === "turn" || e.kind === "user") ? t.id : null; },
+  onDraft: (f) => { hooks.draftChange.push(f); },
   clearDraft: () => { editor.value = ""; putDraft(draftOf || current().id, "", true); },
   // (a workspace document as the task's copy starts from it: a notebook's .ipynb text, a text file's text; its path as
   //  the protocol has it, relative)
