@@ -1976,6 +1976,8 @@ def _lazy(module, name):
             from .workspace import ENTRIES
         elif module == "lm":
             from .lm import ENTRIES
+        elif module == "modelparts":
+            from .modelparts import ENTRIES
         elif module == "warnings":
             from .warnings import ENTRIES
         elif module == "specfn":
@@ -3173,6 +3175,28 @@ FORMALS["sign"] = Primitive("x")
 BUILTINS["cor"] = cor_
 BUILTINS["cov"] = cov_
 BUILTINS["lm"] = lm_
+# (a fitted model's parts, modelparts.py; what falls to their dots is read only where a method has it)
+coef_ = _lazy("modelparts", "coef")
+BUILTINS["coef"] = coef_
+coefficients_ = _lazy("modelparts", "coefficients")
+BUILTINS["coefficients"] = coefficients_
+fitted_ = _lazy("modelparts", "fitted")
+BUILTINS["fitted"] = fitted_
+fitted_values_ = _lazy("modelparts", "fitted.values")
+BUILTINS["fitted.values"] = fitted_values_
+residuals_ = _lazy("modelparts", "residuals")
+BUILTINS["residuals"] = residuals_
+resid_ = _lazy("modelparts", "resid")
+BUILTINS["resid"] = resid_
+deviance_ = _lazy("modelparts", "deviance")
+BUILTINS["deviance"] = deviance_
+FORMALS["coef"] = Closure("object", DOTS, required=("object",))
+FORMALS["coefficients"] = Closure("object", DOTS, required=("object",))
+FORMALS["fitted"] = Closure("object", DOTS, required=("object",))
+FORMALS["fitted.values"] = Closure("object", DOTS, required=("object",))
+FORMALS["residuals"] = Closure("object", DOTS, required=("object",))
+FORMALS["resid"] = Closure("object", DOTS, required=("object",))
+FORMALS["deviance"] = Closure("object", DOTS, required=("object",))
 BUILTINS["dnorm"] = dnorm_
 BUILTINS["set.seed"] = set_seed_
 BUILTINS["runif"] = runif_

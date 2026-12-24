@@ -265,6 +265,76 @@
    "reason": "R's match() of a value among two or more incomparables depends on their order and the hash table: Rill refuses there (#16130)",
    "sha256": "354002fee075484bc8874189647a89061a87a81430ecf5fc48d0ef916814674e"
   },
+  "rill-tests/lm/test_901.R#mp-deviance-na-refused": {
+   "class": "not-implemented",
+   "reason": "changing a part of an lm object: refused (A4)",
+   "sha256": "d598b1e9a372633ee61f789b906e363ef8eba6b1d0a8f9331516761bebcd0b78"
+  },
+  "rill-tests/lm/test_901.R#mp-deviance-own-refused": {
+   "class": "not-implemented",
+   "reason": "changing a part of an lm object: refused (A4)",
+   "sha256": "d598b1e9a372633ee61f789b906e363ef8eba6b1d0a8f9331516761bebcd0b78"
+  },
+  "rill-tests/lm/test_901.R#mp-weights-refused": {
+   "class": "not-implemented",
+   "reason": "lm(weights =): refused (A4)",
+   "sha256": "d598b1e9a372633ee61f789b906e363ef8eba6b1d0a8f9331516761bebcd0b78"
+  },
+  "rill-tests/lm/test_901.R#mp-partial-refused": {
+   "class": "not-implemented",
+   "reason": "residuals(type = \"partial\"): refused (A4)",
+   "sha256": "cc12230ef94049078cfa55fda75020c13ba6acf30e97b402c09dc79cbd91744a"
+  },
+  "rill-tests/lm/test_901.R#mp-users-lm-next-refused": {
+   "class": "not-implemented",
+   "reason": "NextMethod() in the user's own residuals.lm(): refused (A4)",
+   "sha256": "ba0077c1ea6a2206f453cf8d15e712a7ab9ba7119326cb987244fc305c5c602e"
+  },
+  "rill-tests/lm/test_901.R#mp-inherits-refused": {
+   "class": "not-implemented",
+   "reason": "setting a class before \"lm\": refused (A4)",
+   "sha256": "57c1075c1194cd8bcbd78ab717e0d83eb6a72360ba8a3fef2e46ae473c91cf1c"
+  },
+  "rill-tests/lm/test_901.R#mp-pad-beyond-refused": {
+   "class": "not-implemented",
+   "reason": "rows dropped by na.exclude out of place: refused (A4)",
+   "sha256": "5b08cd0846c6650aa9000c5eca81caf9fc90fec772e818987c082d3e8d913422"
+  },
+  "rill-tests/lm/test_901.R#mp-users-dollar-refused": {
+   "class": "not-implemented",
+   "reason": "the parts of an object with a user's own $ method: refused (A4)",
+   "sha256": "bf133c5de5346e109b8f119d410cc15321e7f947f8ee9ddb993e4218bc766bc3"
+  },
+  "rill-tests/lm/test_901.R#mp2-exclude-odd-refused": {
+   "class": "not-implemented",
+   "reason": "changing a part of an lm object: refused (A4)",
+   "sha256": "5c5ce715122232a8e8322e79d21929f1dc8834cb1a458275d69d801c6ea09c5b"
+  },
+  "rill-tests/lm/test_901.R#mp2-deviance-odd-refused": {
+   "class": "not-implemented",
+   "reason": "changing a part of an lm object: refused (A4)",
+   "sha256": "d598b1e9a372633ee61f789b906e363ef8eba6b1d0a8f9331516761bebcd0b78"
+  },
+  "rill-tests/lm/test_901.R#mp2-deviance-na-action-refused": {
+   "class": "not-implemented",
+   "reason": "changing a part of an lm object: refused (A4)",
+   "sha256": "d598b1e9a372633ee61f789b906e363ef8eba6b1d0a8f9331516761bebcd0b78"
+  },
+  "rill-tests/lm/test_901.R#mp2-deviance-digits-refused": {
+   "class": "not-implemented",
+   "reason": "changing a part of an lm object: refused (A4)",
+   "sha256": "d598b1e9a372633ee61f789b906e363ef8eba6b1d0a8f9331516761bebcd0b78"
+  },
+  "rill-tests/lm/test_901.R#mp-users-naresid-refused": {
+   "class": "not-implemented",
+   "reason": "a user's own naresid method: refused (A4)",
+   "sha256": "60ff56b7185e84e67cbbac8ba1774c36323b4686db32baa7bfe3a8fcec1ede5b"
+  },
+  "rill-tests/lm/test_901.R#mp-users-napredict-refused": {
+   "class": "not-implemented",
+   "reason": "a user's own napredict method: refused (A4)",
+   "sha256": "21e6135a198d8a5a1f643cff7cad23e61980c30fe15f67a2d8878e19680fc2e0"
+  },
   "rill-tests/vec/test_4.R#match-incomparables": {
    "class": "r-inexact",
    "reason": "R's match() of a value among two or more incomparables depends on their order and the hash table: Rill refuses there (#16130)",

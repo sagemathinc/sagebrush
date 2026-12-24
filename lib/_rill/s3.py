@@ -586,22 +586,39 @@ def condition_method(sess, name, found, v, e):
                                                   list(classes), None if inside else sess.frame)
 
 
+class _GlobalMethod(_Method):
+    """A method of coef(), fitted(), residuals() or deviance() called by a generic of the user's own of that name, which
+    doesn't find R's own methods, nor does its NextMethod(): only the user's, a default too (R 4.5.3: mp-own-generic,
+    mp2-own-generic-users-default)."""
+    __slots__ = ()
+
+
+# (the functions that look for the user's methods themselves, modelparts.py, under any name a generic of the user's
+# own may ask for: UseMethod("resid") finds resid.foo, and R has no method of that name)
+MODEL_PARTS = frozenset(("coef", "coefficients", "fitted", "fitted.values", "residuals", "resid", "deviance"))
+
+
 def once(method):
     """A generator, for Callback: enters method and gives its value."""
     return (yield method)
 
 
-def _target(sess, generic, classes, frame, grouped=True):
+def _target(sess, generic, classes, frame, grouped=True, own=True):
     """(function, its name, the classes from it on) for the first method of generic along classes, then its default;
     None when there is none.  Rill's own method for a class of R's is reached only by a builtin of the generic's
     name, so a class of R's before any method of the user's is refused rather than passed over."""
     from .attrs import _rs_class
-    base = generic in sess.builtins
+    # (own: whether R's own methods are looked for, of the functions in MODEL_PARTS: _GlobalMethod)
+    base = generic in sess.builtins and own
     for i, c in enumerate(classes):
         found = _of_class(sess, generic, c, frame, grouped)
         if found is not None:
             return found + (classes[i:],)
-        if base and c not in IMPLICIT and _rs_class(c):
+        if generic in MODEL_PARTS:
+            from .modelparts import has_own
+            if own and has_own(generic, c):
+                return RBuiltin(generic), generic, classes[i:]
+        elif base and c not in IMPLICIT and _rs_class(c):
             raise NotSupported("%s() of a %s from a generic of the user's own" % (generic, c))
     f = find_method(sess, generic + ".default", frame)
     if f is not None:
@@ -648,12 +665,13 @@ def use_method(sess, call):
     # where it was called, R 4.5.3)
     where = None if isinstance(frame.call.fn, RClosure) and not isinstance(frame.call, ValuesCall) else \
         caller_of(sess, frame)
-    found = _target_among(sess, generic, classes, where)
+    found = _target_among(sess, generic, classes, where, True, generic not in MODEL_PARTS)
     if found is None:
         shown = "c('%s')" % "', '".join(classes) if len(classes) > 1 else classes[0]
         raise RError("no applicable method for '%s' applied to an object of class \"%s\"" % (generic, shown), call)
     f, name, rest = found
-    return (yield _Method(f, values_call(name, call_args(frame.call)), frame.actuals, generic, rest, where))
+    kind = _GlobalMethod if generic in MODEL_PARTS else _Method
+    return (yield kind(f, values_call(name, call_args(frame.call)), frame.actuals, generic, rest, where))
 
 
 def _next_shown(sess, m, v):
@@ -758,11 +776,15 @@ def next_method(sess, call):
         found = _target_among(sess, m.generic, rest[:own], None, grouped)
         found = found[:2] + (found[2] + rest[own:],) if found is not None and found[2] else (RBuiltin(m.generic), m.generic, [])
     else:
-        found = _target_among(sess, m.generic, rest, m.frame, grouped)
+        found = _target_among(sess, m.generic, rest, m.frame, grouped, type(m) is not _GlobalMethod)
         if m.generic in ("conditionMessage", "conditionCall") and "condition" not in rest and found is not None and \
                 isinstance(found[0], RBuiltin) and found[0].name == found[1]:
             # (R's own is a method for a "condition", not a default)
             found = None
+        if m.generic in ("residuals", "deviance") and not rest and m.classes[:1] == ["lm"] and found is not None and \
+                type(found[0]) is RBuiltin and found[1] == m.generic:
+            # (R's default for an lm, which the builtin would take for its own method's)
+            raise NotSupported("NextMethod() in %s.lm() of the user's own" % m.generic)
     if found is None:
         err = RError("no method to invoke", call)
         err.frames = ["NextMethod"]
@@ -780,7 +802,7 @@ def next_method(sess, call):
         # (R's own default comes first there)
         f, name = RBuiltin(m.generic), m.generic
     shown = [(t, a) for t, a in call_args(frame.call) if t is None or t not in [x for x, _ in added]] + added
-    kind = _InsideMethod if type(m) is _InsideMethod else _Method
+    kind = type(m) if type(m) in (_InsideMethod, _GlobalMethod) else _Method
     then = kind(f, values_call(name, shown), actuals, m.generic, rest, m.frame)
     then.inside = m.inside
     return (yield then)

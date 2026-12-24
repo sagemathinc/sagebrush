@@ -396,6 +396,7 @@
   "rill-tests/rng/test_7.R",
   "rill-tests/math/test_32.R",
   "rill-tests/lm/test_7.R",
+  "rill-tests/lm/test_901.R",
   "rill-tests/arith/test_9.R",
   "rill-tests/access/test_6.R",
   "rill-tests/lm/test_6.R",

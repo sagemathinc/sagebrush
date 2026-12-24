@@ -1,0 +1,409 @@
+{
+ "cases": [
+  {
+   "id": "mp-lm-parts",
+   "status": 0,
+   "stderr": "",
+   "stdout": "(Intercept)          wt \n  37.285126   -5.344472 \n(Intercept)          wt \n  37.285126   -5.344472 \n        Mazda RX4     Mazda RX4 Wag        Datsun 710    Hornet 4 Drive \n         23.28261          21.91977          24.88595          20.10265 \nHornet Sportabout           Valiant \n         18.90014          18.79325 \n    Mazda RX4 Mazda RX4 Wag    Datsun 710 \n     23.28261      21.91977      24.88595 \n        Mazda RX4     Mazda RX4 Wag        Datsun 710    Hornet 4 Drive \n       -2.2826106        -0.9197704        -2.0859521         1.2973499 \nHornet Sportabout           Valiant \n       -0.2001440        -0.6932545 \nMaserati Bora    Volvo 142E \n    -3.205363     -1.027495 \n[1] 278.3219\n"
+  },
+  {
+   "id": "mp-same-as-components",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "mp-summary",
+   "status": 0,
+   "stderr": "",
+   "stdout": "             Estimate Std. Error   t value     Pr(>|t|)\n(Intercept) 37.285126   1.877627 19.857575 8.241799e-19\nwt          -5.344472   0.559101 -9.559044 1.293959e-10\n[1] -5.344472\n (Intercept)           wt \n8.241799e-19 1.293959e-10 \n    Mazda RX4 Mazda RX4 Wag \n   -2.2826106    -0.9197704 \n[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "mp-aliased",
+   "status": 0,
+   "stderr": "",
+   "stdout": "(Intercept)           x           z           v \n-0.01549876  1.94476505          NA  0.06751855 \n(Intercept)           x           v \n-0.01549876  1.94476505  0.06751855 \n(Intercept)           x           v \n-0.01549876  1.94476505  0.06751855 \n(Intercept)           x           v \n-0.01549876  1.94476505  0.06751855 \n(Intercept)           x           v \n-0.01549876  1.94476505  0.06751855 \n               Estimate Std. Error    t value     Pr(>|t|)\n(Intercept) -0.01549876 0.08093746 -0.1914906 8.603688e-01\nx            1.94476505 0.02894717 67.1832608 7.266767e-06\nv            0.06751855 0.01808525  3.7333485 3.349750e-02\n"
+  },
+  {
+   "id": "mp-summary-incomplete",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  3.728513e+01 -5.344472e+00  1.877627e+00  5.591010e-01  1.985758e+01\n[6] -9.559044e+00  8.241799e-19  1.293959e-10\n[1] 1 3 4\n"
+  },
+  {
+   "id": "mp-complete-read",
+   "status": 0,
+   "stderr": "",
+   "stdout": "read \na b \n1 2 \nNULL\nNULL\nNULL\n"
+  },
+  {
+   "id": "mp-complete-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "missing value where TRUE/FALSE needed \nargument is of length zero \nargument is of length zero \nthe condition has length > 1 \nargument is not interpretable as logical \na b \n1 2 \na b \n1 2 \na b \n1 2 \nargument is not interpretable as logical \nargument is not interpretable as logical \nargument is not interpretable as logical \n"
+  },
+  {
+   "id": "mp-complete-twice",
+   "status": 0,
+   "stderr": "",
+   "stdout": "formal argument \"complete\" matched by multiple actual arguments \na \n1 \na \n1 \n a  b \n 1 NA \n"
+  },
+  {
+   "id": "mp-complete-kinds",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n[1] \"a\"\n[1] TRUE\nnumeric(0)\n[1] 1 2 3\n[1] 0+1i\nnamed logical(0)\nnumeric(0)\n"
+  },
+  {
+   "id": "mp-short-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "mp-longer-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 2\n[1] 3\n[1] 4\n"
+  },
+  {
+   "id": "mp-two-longer",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "mp-same-name-twice",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 3\n[1] 5\n"
+  },
+  {
+   "id": "mp-fitted-both",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 1\n[1] TRUE\n"
+  },
+  {
+   "id": "mp-fitted-short",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 3\n[1] 2\n[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "mp-atomic",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$ operator is invalid for atomic vectors \n$ operator is invalid for atomic vectors \n$ operator is invalid for atomic vectors \n$ operator is invalid for atomic vectors \n$ operator is invalid for atomic vectors \n$ operator is invalid for atomic vectors \n$ operator is invalid for atomic vectors \nobject of type 'builtin' is not subsettable \nNULL\n"
+  },
+  {
+   "id": "mp-others",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n[1] 6\n[1] 7\n[1] 8\n[1]  1 NA\n[1] 1\n[1] 3 4\n[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "mp-missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"object\" is missing, with no default \nargument \"object\" is missing, with no default \nargument \"object\" is missing, with no default \nargument \"object\" is missing, with no default \nargument \"object\" is missing, with no default \nargument \"object\" is missing, with no default \nformal argument \"object\" matched by multiple actual arguments \n"
+  },
+  {
+   "id": "mp-exclude",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = y ~ x, data = d, na.action = na.exclude)\n\nCoefficients:\n(Intercept)            x  \n    0.06154      2.00385  \n\n          1           2           3           4           5           6 \n 0.03461538          NA  0.12692308 -0.27692308          NA  0.11538462 \n        1         2         3         4         5         6 \n 2.065385        NA  6.073077  8.076923        NA 12.084615 \n[1] 0.1073077\n(Intercept)           x \n 0.06153846  2.00384615 \n          1           2           3           4           5           6 \n 0.03461538          NA  0.12692308 -0.27692308          NA  0.11538462 \n          1           3           4           6 \n 0.03461538  0.12692308 -0.27692308  0.11538462 \n[1] \"exclude\"\n[1] 6\n          1           2           3           4           5           6 \n 0.03461538          NA  0.12692308 -0.27692308          NA  0.11538462 \n   x    y      r\n1  1  2.1  0.035\n2  2   NA     NA\n3  3  6.2  0.127\n4  4  7.8 -0.277\n5 NA 10.1     NA\n6  6 12.2  0.115\n"
+  },
+  {
+   "id": "mp-exclude-summary",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = y ~ x, data = d, na.action = \"na.exclude\")\n\nResiduals:\n       1        3        4        6 \n 0.03462  0.12692 -0.27692  0.11538 \n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)   \n(Intercept)  0.06154    0.25293   0.243  0.83045   \nx            2.00385    0.06424  31.191  0.00103 **\n---\nSignif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1\n\nResidual standard error: 0.2316 on 2 degrees of freedom\n  (2 observations deleted due to missingness)\nMultiple R-squared:  0.9979,\tAdjusted R-squared:  0.9969 \nF-statistic: 972.9 on 1 and 2 DF,  p-value: 0.001026\n\n"
+  },
+  {
+   "id": "mp-exclude-rows",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    p     q     r     s     t     u \n   NA -0.04  0.17 -0.22  0.09    NA \n    q     r     s     t \n-0.04  0.17 -0.22  0.09 \n"
+  },
+  {
+   "id": "mp-exclude-none",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n    Mazda RX4 Mazda RX4 Wag \n   -2.2826106    -0.9197704 \n"
+  },
+  {
+   "id": "mp-omit-kept",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = y ~ x, data = d, na.action = na.omit)\n\nCoefficients:\n(Intercept)            x  \n    0.06154      2.00385  \n\n          1           3           4           6 \n 0.03461538  0.12692308 -0.27692308  0.11538462 \n        1         3         4         6 \n 2.065385  6.073077  8.076923 12.084615 \n[1] 0.1073077\n[1] \"omit\"\n"
+  },
+  {
+   "id": "mp-pad-unnamed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  1 NA  2  3 NA  4\n[1] \"a\" NA  \"b\" \"c\" NA  \"d\"\n p  2  q  r  5 \n 1 NA  2  3 NA \n[1] TRUE\n[1] 0 0 0\n"
+  },
+  {
+   "id": "mp-type",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    1     2     3     4 \n 0.01 -0.13  0.23 -0.11 \n    1     2     3     4 \n 0.01 -0.13  0.23 -0.11 \n    1     2     3     4 \n 0.01 -0.13  0.23 -0.11 \n    1     2     3     4 \n 0.01 -0.13  0.23 -0.11 \n    1     2     3     4 \n 0.01 -0.13  0.23 -0.11 \n    1     2     3     4 \n 0.01 -0.13  0.23 -0.11 \n    1     2     3     4 \n 0.01 -0.13  0.23 -0.11 \n    1     2     3     4 \n 0.01 -0.13  0.23 -0.11 \n    1     2     3     4 \n 0.01 -0.13  0.23 -0.11 \n"
+  },
+  {
+   "id": "mp-type-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    1     2     3     4 \n 0.01 -0.13  0.23 -0.11 \n"
+  },
+  {
+   "id": "mp-type-all",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    1     2     3     4 \n 0.01 -0.13  0.23 -0.11 \n"
+  },
+  {
+   "id": "mp-type-two",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'arg' should be one of “working”, “response”, “deviance”, “pearson”, “partial” \n'arg' should be one of “working”, “response”, “deviance”, “pearson”, “partial” \n'arg' should be one of “working”, “response”, “deviance”, “pearson”, “partial” \n'arg' should be one of “working”, “response”, “deviance”, “pearson”, “partial” \n'arg' must be NULL or a character vector \n'arg' must be NULL or a character vector \n'arg' must be of length 1 \n'arg' must be of length 1 \nread \n'arg' should be one of “working”, “response”, “deviance”, “pearson”, “partial” \n'arg' should be one of “working”, “response”, “deviance”, “pearson”, “partial” \nformal argument \"type\" matched by multiple actual arguments \n"
+  },
+  {
+   "id": "mp-type-others",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    1     2     3     4 \n 0.01 -0.13  0.23 -0.11 \n[1] 1\n"
+  },
+  {
+   "id": "mp-users-class",
+   "status": 0,
+   "stderr": "",
+   "stdout": "coef.mine 1 \n[1] \"C\"\ncoef.mine 1 \n[1] \"C\"\n[1] \"R\"\n[1] \"R\"\n[1] \"F\"\n[1] \"F\"\n[1] \"D\"\ncoef.mine 2 \n[1] \"C\"\ncoef.mine 2 \n[1] \"C\"\n"
+  },
+  {
+   "id": "mp-users-class-default",
+   "status": 0,
+   "stderr": "",
+   "stdout": " a  b \n 1 NA \na \n1 \n[1] 1 2 3\n[1] 4 5 6\n[1] 7\n"
+  },
+  {
+   "id": "mp-users-invisible",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "mp-users-next",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a 2 \nb\n u  v \n 1 NA \na 5 \nb\n u  v \n 1 NA \na 2 \nb\nu \n1 \n"
+  },
+  {
+   "id": "mp-users-lm",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\n(Intercept)          wt \n       37.3        -5.3 \nmine\n(Intercept)          wt \n       37.3        -5.3 \n             Estimate Std. Error   t value     Pr(>|t|)\n(Intercept) 37.285126   1.877627 19.857575 8.241799e-19\nwt          -5.344472   0.559101 -9.559044 1.293959e-10\n"
+  },
+  {
+   "id": "mp-users-default",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"own\"\n[1] \"own\"\n    Mazda RX4 Mazda RX4 Wag \n   -2.2826106    -0.9197704 \n[1] \"own\"\n"
+  },
+  {
+   "id": "mp-users-implicit",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"list\"\n[1] \"numeric\"\n[1] \"numeric\"\n[1] \"matrix\"\n(Intercept)          wt \n  37.285126   -5.344472 \n[1] \"function\"\n[1] TRUE\n"
+  },
+  {
+   "id": "mp-users-error",
+   "status": 0,
+   "stderr": "",
+   "stdout": "no coefficients here \n"
+  },
+  {
+   "id": "mp-users-local",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"local\"\n(Intercept)          wt \n  37.285126   -5.344472 \n(Intercept)          wt \n  37.285126   -5.344472 \n"
+  },
+  {
+   "id": "mp-own-generic",
+   "status": 0,
+   "stderr": "",
+   "stdout": "no applicable method for 'coef' applied to an object of class \"lm\" \nno applicable method for 'coef' applied to an object of class \"list\" \nmine\nno method to invoke \nmine\n[1] 1\n"
+  },
+  {
+   "id": "mp-own-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "(Intercept)          wt \n  37.285126   -5.344472 \n(Intercept)          wt \n  37.285126   -5.344472 \nMazda RX4 \n-2.282611 \n[1] \"own\"\n(Intercept)          wt \n  37.285126   -5.344472 \n"
+  },
+  {
+   "id": "mp-apply",
+   "status": 0,
+   "stderr": "",
+   "stdout": "             [,1]      [,2]\n(Intercept) -0.02 3.5486989\nx            2.02 0.9133829\n       a        b \n 0.12800 34.13197 \n[[1]]\n(Intercept)           x \n      -0.02        2.02 \n\n[[2]]\n(Intercept)           v \n  3.5486989   0.9133829 \n\n             [,1]      [,2]\n(Intercept) -0.02 3.5486989\nx            2.02 0.9133829\n[1]  0.12800 34.13197\n[[1]]\n(Intercept)           x \n      -0.02        2.02 \n\n             [,1]      [,2]\n(Intercept) -0.02 3.5486989\nx            2.02 0.9133829\n(Intercept)           x \n      -0.04        4.04 \n"
+  },
+  {
+   "id": "mp-do-call",
+   "status": 0,
+   "stderr": "",
+   "stdout": "(Intercept)           x           z \n       0.15        1.94          NA \n(Intercept)           x \n       0.15        1.94 \n    1     2     3     4 \n 0.01 -0.13  0.23 -0.11 \n(Intercept)           x \n       0.15        1.94 \n(Intercept)           x           z \n       0.15        1.94          NA \n    1     2     3     4 \n 0.01 -0.13  0.23 -0.11 \n"
+  },
+  {
+   "id": "mp-formula",
+   "status": 0,
+   "stderr": "",
+   "stdout": "(Intercept)          wt          hp \n37.22727012 -3.87783074 -0.03177295 \n(Intercept)        qsec \n  -5.114038    1.412125 \n(Intercept) \n   20.09062 \n      wt \n5.291624 \n[1] -5.344472\n"
+  },
+  {
+   "id": "mp-uses",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       wt \n-5.344472 \n[1] -5.344472\n       wt \n-10.68894 \n(Intercept)          wt \n      37.29       -5.34 \n[1] \"(Intercept)\" \"wt\"         \n[1] 37.285126 -5.344472\n(Intercept)          wt \n      37.29       -5.34 \n Named num [1:2] 37.29 -5.34\n - attr(*, \"names\")= chr [1:2] \"(Intercept)\" \"wt\"\n                  est\n(Intercept) 37.285126\nwt          -5.344472\n                 [,1]      [,2]\n(Intercept) 37.285126 37.285126\nwt          -5.344472 -5.344472\n[1] \"Fiat 128\"\n[1] 8.697561\n[1] 3.045882\n[1] \"(Intercept) 37.285\" \"wt -5.344\"         \n            Estimate Std. Error t value  Pr(>|t|)\n(Intercept)   37.285     1.8776  19.858 8.242e-19\nwt            -5.344     0.5591  -9.559 1.294e-10\n"
+  },
+  {
+   "id": "mp-changed-copy",
+   "status": 0,
+   "stderr": "",
+   "stdout": "(Intercept)          wt \n   37.28513    10.00000 \n[1] TRUE\n[1] TRUE\n[1] 4\n"
+  },
+  {
+   "id": "mp-deviance-na-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 10\n[1] 0\n[1] 14\n"
+  },
+  {
+   "id": "mp-deviance-own-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 278.3219\n"
+  },
+  {
+   "id": "mp-weights-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.046\n    1     2     3     4 \n 0.01 -0.13  0.23 -0.11 \n         1          2          3          4 \n 0.0100000 -0.1838478  0.0000000 -0.1100000 \n"
+  },
+  {
+   "id": "mp-partial-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     x\n1 -2.9\n2 -1.1\n3  1.2\n4  2.8\nattr(,\"constant\")\n[1] 5\n"
+  },
+  {
+   "id": "mp-users-lm-next-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    Mazda RX4 Mazda RX4 Wag \n   -2.2826106    -0.9197704 \n"
+  },
+  {
+   "id": "mp-inherits-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    Mazda RX4 Mazda RX4 Wag \n   -22.826106     -9.197704 \n[1] 27832.19\n"
+  },
+  {
+   "id": "mp-pad-beyond-refused",
+   "status": 0,
+   "stderr": "Warning message:\nnumber of items to replace is not a multiple of replacement length \n",
+   "stdout": "[1]  1 NA  2  1\n"
+  },
+  {
+   "id": "mp-users-dollar-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"own\"\n"
+  },
+  {
+   "id": "mp2-complete-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: missing value where TRUE/FALSE needed \nE: read \nE: missing value where TRUE/FALSE needed \nNULL\n"
+  },
+  {
+   "id": "mp2-complete-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: $ operator is invalid for atomic vectors \nE: read \n"
+  },
+  {
+   "id": "mp2-exclude-odd-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: invalid argument 'omit' \nE: invalid argument 'omit' \nE: invalid argument 'omit' \nE: invalid argument 'omit' \nE: invalid argument 'omit' \nE: invalid argument 'omit' \nE: invalid argument 'omit' \nE: invalid argument 'omit' \nE: invalid argument 'omit' \n"
+  },
+  {
+   "id": "mp2-deviance-odd-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: non-numeric argument to binary operator \nE: non-numeric argument to binary operator \n[1] 1\n[1] 0\n[1] Inf\n[1] 30\n"
+  },
+  {
+   "id": "mp2-deviance-na-action-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: invalid argument 'omit' \n[1] 14\n"
+  },
+  {
+   "id": "mp2-deviance-digits-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "97.708338177687267 \n7.2026931221616539e+201 \n3.2814315065611669e-299 \n3349065288.7399535 \n47603893855.484482 \n17.538397742484001 \n65.782728798249366 \n47.652609392266484 \n286547496509.54797 \n1.1497258169757253e+201 \n681902830044.40515 \n1.2300565469521461e-14 \n573085049966.67151 \n1441832840492.2656 \n"
+  },
+  {
+   "id": "mp2-type-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: 'arg' must be NULL or a character vector \n     Mazda RX4  Mazda RX4 Wag     Datsun 710 Hornet 4 Drive \n    -0.7417719     -0.3861222      0.6398166      0.4880775 \nE: 'arg' must be of length 1 \nE: 'arg' must be of length 1 \nE: 'arg' must be of length 1 \n"
+  },
+  {
+   "id": "mp2-string-omit",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n[1] \"omit\"\n[1] 6\n"
+  },
+  {
+   "id": "mp2-own-generic-users-default",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n[1] \"mine\"\n[1] \"mine\"\n"
+  },
+  {
+   "id": "mp-own-generic-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "no applicable method for 'resid' applied to an object of class \"lm\" \nno applicable method for 'resid' applied to an object of class \"list\" \n[1] \"resid.mine\"\n[1] \"residuals.mine\"\n[1] \"own default\"\n[1] \"own default\"\n[1] 32\n"
+  },
+  {
+   "id": "mp-own-generic-next-default",
+   "status": 0,
+   "stderr": "",
+   "stdout": "own lm\n[1] \"own default\"\nown lm\n[1] \"own default\"\n[1] \"own default\"\n[1] \"own default\"\n"
+  },
+  {
+   "id": "mp-users-naresid",
+   "status": 0,
+   "stderr": "",
+   "stdout": "          1           2           3           4           5           6 \n 0.03461538          NA  0.12692308 -0.27692308          NA  0.11538462 \n          1           3           4           6 \n 0.03461538  0.12692308 -0.27692308  0.11538462 \n        1         3         4         6 \n 2.065385  6.073077  8.076923 12.084615 \n[1] 0.1073077\n"
+  },
+  {
+   "id": "mp-users-naresid-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7\n"
+  },
+  {
+   "id": "mp-users-napredict-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7\n"
+  }
+ ],
+ "file": "rill-tests/lm/test_901.R",
+ "format": "rill-out",
+ "v": 1
+}

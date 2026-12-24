@@ -2713,6 +2713,34 @@
   "preflight:write.csv2": {
    "decision": "gated",
    "why": "refuse unsupported arguments and literal destinations before evaluation, using Python metadata checks"
+  },
+  "builtin:coef": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:coefficients": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:fitted": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:fitted.values": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:residuals": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:resid": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:deviance": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
   }
  }
 }
