@@ -161,6 +161,24 @@
    "status": 0,
    "stderr": "",
    "stdout": "Time differences in secs\n[1] 1 9 3\nTime differences in secs\n[1] 7 9 3\n"
+  },
+  {
+   "id": "drop-twice-unforced",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"formal argument \\\"drop\\\" matched by multiple actual arguments\"\n[1] \"formal argument \\\"drop\\\" matched by multiple actual arguments\"\n[1] \"formal argument \\\"drop\\\" matched by multiple actual arguments\"\n[1] \"formal argument \\\"drop\\\" matched by multiple actual arguments\"\n[1] \"formal argument \\\"drop\\\" matched by multiple actual arguments\"\n[1] \"formal argument \\\"drop\\\" matched by multiple actual arguments\"\n[1] \"formal argument \\\"drop\\\" matched by multiple actual arguments\"\n[1] \"formal argument \\\"drop\\\" matched by multiple actual arguments\"\n[1] \"formal argument \\\"drop\\\" matched by multiple actual arguments\"\n[1] \"formal argument \\\"drop\\\" matched by multiple actual arguments\"\n[1] \"formal argument \\\"drop\\\" matched by multiple actual arguments\"\n[1] \"formal argument \\\"drop\\\" matched by multiple actual arguments\"\n[1] \"formal argument \\\"drop\\\" matched by multiple actual arguments\"\n[1] \"formal argument \\\"drop\\\" matched by multiple actual arguments\"\n[1] \"formal argument \\\"drop\\\" matched by multiple actual arguments\"\n"
+  },
+  {
+   "id": "drop-twice-runs",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid argument to unary operator\"\nA\n[1] 1\n[1] \"invalid argument to unary operator\"\nA\n[1] 1\n[1] \"invalid argument to unary operator\"\nA\n[[1]]\n[1] 1\n\n[1] \"invalid argument to unary operator\"\nA\n[1] a\n[1] \"invalid argument to unary operator\"\nA\nNULL\n"
+  },
+  {
+   "id": "drop-twice-x-computed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"formal argument \\\"drop\\\" matched by multiple actual arguments\"\nA\n[1] a\nLevels: a\nx\n[1] \"formal argument \\\"drop\\\" matched by multiple actual arguments\"\n[1] \"x\"\n"
   }
  ],
  "file": "rill-tests/access/test_6.R",

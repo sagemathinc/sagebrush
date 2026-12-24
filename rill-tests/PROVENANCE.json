@@ -36,9 +36,9 @@
    "r_sha256": "ed6ea4f450a1990c644a18784f081ef4a79bb10ef2091c2db1115586a62ba0b0"
   },
   "rill-tests/access/test_6.R": {
-   "cases": 27,
-   "out_sha256": "7dee43dfe65b4b849c8541852b6f03881d16554be5f3bc15a4e0bd31d3ebed23",
-   "r_sha256": "8a88d0fbc98140050d941869e1f9298d293765eb2ec2148ca6dd809c3795ae1f"
+   "cases": 30,
+   "out_sha256": "9e2408c37200a734b49b9f4218733ef9901f139c5bd2ca2b363f2cee2f5aca72",
+   "r_sha256": "70b43874fd5dd8f69ed801b5c04850641655f8fabcbfdcfe94d20d1846716b04"
   },
   "rill-tests/apply/test_1.R": {
    "cases": 9,
@@ -650,6 +650,22 @@
     "vctrs": "0.7.3"
    },
    "r_sha256": "e46a70809377014083c7a6f84b4695b22775978936243146e2b9f9c7dd199caa"
+  },
+  "rill-tests/dplyr/test_16.R": {
+   "cases": 9,
+   "glibc": "glibc 2.43",
+   "locale": "C.UTF-8",
+   "out_sha256": "935639bd03f3533c503dfffeba4494ea8373f12b991209bf94936734678c5034",
+   "packages": {
+    "dplyr": "1.2.1",
+    "pillar": "1.11.1",
+    "rlang": "1.3.0",
+    "tibble": "3.3.1",
+    "tidyr": "1.3.2",
+    "tidyverse": "2.0.0",
+    "vctrs": "0.7.3"
+   },
+   "r_sha256": "98cba13563ae9f357ee4f6c8c82996695c5c401e7dbeaf7d3f534a079e96f5bd"
   },
   "rill-tests/dplyr/test_2.R": {
    "cases": 18,
@@ -1581,9 +1597,9 @@
    "r_sha256": "05378e202ab63274668a76ecb0fbde9cacdb9a03a5a86c3467079b15e6bf67f1"
   },
   "rill-tests/lm/test_6.R": {
-   "cases": 37,
-   "out_sha256": "9683b4785385362442d99a21810889d17e27ca66fd4792e9f3b9ea0ec6e12220",
-   "r_sha256": "297ae1f9a99bbd9d5d1e0fa82cb84b34bfeedf558ee22b8b884d6be19e477623"
+   "cases": 39,
+   "out_sha256": "01d1e04cd441b466ff8a7ed53c7ea9486491a3e7636f50c4997afae7f6ab7339",
+   "r_sha256": "42573b739d2df165c955718b0dde6d4dc7937456fcb4b25a3c357baf30b44d17"
   },
   "rill-tests/lm/test_7.R": {
    "cases": 91,
@@ -1701,9 +1717,9 @@
    "r_sha256": "fee07332bed93d7d4d6bd1b2117f507333c2559d4da592cbe4be459d2017ecbd"
   },
   "rill-tests/math/test_32.R": {
-   "cases": 33,
-   "out_sha256": "2af28c21b8861d94637a5611c821801c3baf3de35031a5b24ce2613a4208ea6e",
-   "r_sha256": "a9a2e166653b653bf7fcf3dd129d0f2e813d865ea4ff2dd13efaa10a06cf3f67"
+   "cases": 34,
+   "out_sha256": "b5ce129bb19c4713be2d73e38602024124ce18b3401c0968f10001c8a57302e6",
+   "r_sha256": "ce87d2ede5e131c1fe49a8515de4e4c8b9df1a0f2e8ab0bc2773f138ef15db46"
   },
   "rill-tests/math/test_4.R": {
    "cases": 15,

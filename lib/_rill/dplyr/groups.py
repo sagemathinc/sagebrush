@@ -21,7 +21,7 @@ from ..fmt import format_real
 from ..frames import is_df, nrow_of
 from ..values import NULL, Lang, RList, RVector, lgl
 from .frame import TBL_CLASS, classed, columns, like, take, tibble_of
-from .mask import (SIZES, Mask, Quosure, _symbols, argument_error, argument_text, column_name, evaluate, in_groups, planned,
+from .mask import (CHOOSING, SIZES, Mask, Quosure, _symbols, argument_error, argument_text, column_name, evaluate, in_groups, planned,
                    pronoun_name)
 from .rlang import OUTSIDE, RlangError
 
@@ -497,6 +497,9 @@ def n_(sess, call, args):
         raise RError("unused argument (%s)" % deparse(args[0][1]), call)
     if not SIZES or SIZES[-1] is None:
         raise RlangError(OUTSIDE, call, "n")
+    if SIZES[-1] is CHOOSING:
+        # (dplyr 1.2.1 has no group yet then: where-function-of-the-group)
+        raise NotSupported("n() in where()'s function")
     return RVector("integer", [SIZES[-1]])
 
 

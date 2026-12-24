@@ -214,6 +214,10 @@ def coef(q, effects):
             for i in range(k):
                 b[i] = _minus(b[i], t * c[i][0], f + c[i][1])
     out = [_double(m, e) for m, e in b]
+    if r > 1 and any(map(math.isinf, out)):
+        # (R 4.5.3 goes on with the Inf, and the coefficients before it become Inf, -Inf or NaN whatever they are:
+        # 'coef-inf-beside')
+        raise NotSupported("lm() with a coefficient past the largest double beside others")
     return out + [None] * (len(q.cols) - r)
 
 

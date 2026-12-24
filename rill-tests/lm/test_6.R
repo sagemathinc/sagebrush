@@ -337,3 +337,7 @@ y <- c(1, 2, 3, 4, 5, 6, 7, 8, 9, 10)
 m <- lm(y ~ t + x2 + x3 + x4 + x5 + u + w)
 print(round(m$qr$qraux, 5))
 print(m$rank)
+#-- lm-qr-coef-inf-beside
+x <- c(1, 2, 4) * 1e-200; y <- 1:3 * 1e200; lm(y ~ x)$coefficients
+#-- lm-qr-coef-large-beside
+x <- c(1, 2, 4) * 1e-100; y <- 1:3 * 1e200; round(lm(y ~ x)$coefficients * c(1e-200, 1e-300), 7)

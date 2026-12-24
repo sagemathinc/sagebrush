@@ -535,6 +535,9 @@ class _Sampling:
             return a is MISSING
         seen = set()
         while isinstance(a, _Promise) and isinstance(a.expr, Sym) and a.value is UNFORCED:
+            if a.data is not None:
+                # (a name among data is a column there, or no argument of the function: sample-size-a-column)
+                return False
             if id(a) in seen or self.sess._leads_to_missing(a.expr.name, a.env):
                 return True
             seen.add(id(a))

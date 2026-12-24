@@ -626,6 +626,8 @@ def failing_call(sess, err, expr):
 
 # (the size of the mask each running expression sees, innermost last: n()'s answer)
 SIZES = []
+# (in SIZES while where()'s function runs)
+CHOOSING = object()
 # (and that mask itself, None where across() and pick() can't be used)
 ACTIVE = []
 # (across.py's plan of each running grouped verb's argument, innermost last, None for one without)

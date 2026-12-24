@@ -15,7 +15,7 @@ import re
 
 from . import mem
 from .eval import PLAIN, NotSupported, RError
-from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_na, cplx_parts, has_class, sym, unmatched
+from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_na, cplx_parts, has_class, sym, unmatched, user_marked
 
 INT_MAX = 2147483647
 TYPES = ("logical", "integer", "double", "complex", "character")
@@ -211,28 +211,27 @@ def _without_drop(args, call):
     return rest
 
 
-def preflight_index(call, plan, sess):
-    """A repeated drop = is an ordinary subscript of a vector, a matrix or a list, but a matching error of a factor, a Date, a
-    table or a data frame, before any of its values runs (drop-factor-duplicate-unforced-effect).  Where a value has to be
-    computed, x must be known to be of the first kind (drop-repeated-computed); else it is refused before anything runs."""
-    if len(call.args) < 3 or sum(name == "drop" for name, _ in call.args) < 2:
+def drop_twice(call, x):
+    """x[...] where drop = is given twice, x having run and the other arguments not yet: to a factor, a Date, a difftime,
+    a table and a data frame it is a matching error, and none of their values runs (drop-factor-duplicate-unforced-effect,
+    drop-twice-unforced).  In any other x a repeated drop = is an ordinary subscript; for a class not known here the
+    values must be at hand."""
+    if sum(name == "drop" for name, _ in call.args[1:]) < 2:
         return
-    if all(_harmless(v) for _, v in call.args[1:]):
-        return
-    x = _at_hand(call.args[0][1])
-    if x is None and isinstance(call.args[0][1], Sym):
-        # (a function's argument runs here: x comes first in every case)
-        x = sess.lookup(call.args[0][1].name)
-    if x is NULL or isinstance(x, (RVector, RList)) and "class" not in (x.attrs or ()):
-        return
-    raise NotSupported("drop = given more than once beside a value that has to be computed")
+    from .factors import is_factor
+    if is_factor(x):
+        raise _factor_drop_twice(call)
+    classes = x.attrs["class"].data
+    if any(cls in classes for cls in ("Date", "difftime", "table", "data.frame")):
+        raise RError('formal argument "drop" matched by multiple actual arguments')
+    if not user_marked(x) and "noquote" not in classes and any(_at_hand(v) is None for _, v in call.args[1:]):
+        raise NotSupported("drop = given more than once beside a value that has to be computed")
 
 
-def _harmless(v):
-    """Whether v is at hand, or a range or c() of such values: nothing shows whether it runs before a matching error."""
-    if isinstance(v, Lang):
-        return isinstance(v.fn, Sym) and v.fn.name in (":", "c", "-", "(") and all(_harmless(a) for _, a in v.args)
-    return _at_hand(v) is not None
+def _factor_drop_twice(call):
+    err = RError('formal argument "drop" matched by multiple actual arguments', Lang(sym("[.factor"), call.args))
+    err.frames = ["["]
+    return err
 
 
 def _at_hand(v):
@@ -256,9 +255,7 @@ def _index_factor(sess, call, args):
         raise NotSupported("`[` of a factor with an argument named x")
     drops = [v for name, v in rest if name == "drop"]
     if len(drops) > 1:
-        err = RError('formal argument "drop" matched by multiple actual arguments', Lang(sym("[.factor"), call.args))
-        err.frames = ["["]
-        raise err
+        raise _factor_drop_twice(call)
     subs = [v for name, v in rest if name != "drop"]
     if len(subs) == 1 and subs[0] is MISSING:
         subs = []
