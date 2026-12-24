@@ -139,6 +139,32 @@ try {
     if ((await N.list()).includes(a)) { await N.pick(a); ok("HN-copy-words", (await N.box()) === "copied words and more", "…with its last words", await N.box()); }
   });
 
+  // (a copy has the tab's own record as it was then: what the first did since counts)
+  await part("HN-copy-sent", async () => {
+    const n = H.chats.list().length, A = await tab(), a = await A.fresh("initial request"), C = await A.copy();
+    await A.pick(a); await A.enter(); await sleep(5000);
+    const c = await C.fresh("another request"); await sleep(100); await C.enter();
+    await C.until(`/^[a-z2-7]{16}$/.test(document.querySelector("#threads .thread.on")?.dataset.thread ?? "")`); await sleep(500);
+    const log = await C.ev(`document.querySelector("#log").innerText`);
+    ok("HN-copy-sent", c !== a && H.chats.list().length === n + 2 && /another request/.test(log) && !/initial request/.test(log), "copied, sent in the first: New chat in the copy is another chat", { a, c, n: H.chats.list().length - n, log: log.slice(0, 200) });
+  });
+  await part("HN-copy-changed", async () => {
+    const A = await tab(), a = await A.fresh("changed words"); await A.name(a, "Original"); await sleep(500);
+    const C = await A.copy(); await sleep(6000);
+    await A.pick(a); await A.name(a, "Edited");
+    await A.ev(`(document.querySelector("#who").click(), true)`); await A.until(`!!document.querySelector("dialog.host-chat-dlg select")`);
+    await A.ev(`(() => { const s = document.querySelector("dialog.host-chat-dlg select"); s.value = "codex"; s.onchange(); [...document.querySelectorAll("dialog.host-chat-dlg button.primary")].at(-1).click(); return true; })()`); await sleep(500);
+    await A.close(); await C.reload(); await C.has(a); await sleep(500); await C.pick(a);
+    const now = [await C.ev(`document.querySelector("#threads .thread.on").textContent`), await C.ev(`document.querySelector("#who").innerText`), await C.box()];
+    ok("HN-copy-changed", /^Edited/.test(now[0]) && /Codex/.test(now[1]) && now[2] === "changed words", "copied, then renamed and given another agent in the first: closed, the copy has it as it was last", now);
+  });
+  await part("HN-copy-deleted", async () => {
+    const A = await tab(), a = await A.fresh("words to delete"); await A.name(a, "a deleted name"); await sleep(500);
+    const C = await A.copy(); await A.remove(a); await sleep(6000);
+    const O = await tab(); await sleep(2500);
+    ok("HN-copy-deleted", ![...await A.list(), ...await C.list(), ...await O.list()].includes(a) && !/a deleted name|words to delete/.test((await A.all()) + (await C.all())), "copied, and deleted in the first: it's in no tab, and nothing of it is kept", [await A.list(), await C.list(), await O.list()]);
+  });
+
   await part("HN-closed", async () => {
     const A = await tab(), a = await A.fresh("closed words"); await sleep(500); await A.close();
     const [B, C] = await Promise.all([tab(), tab()]);

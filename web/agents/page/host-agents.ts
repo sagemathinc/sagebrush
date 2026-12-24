@@ -78,13 +78,14 @@ function keepDrafts(all = false) {
 /** The new chats every tab keeps: each the page's that wrote it, `at` a time it was open. In full those typed in last, 50
  *  and 256 KiB at most, as stored; of the others who has them and whose they are (`only`), as long as their words are
  *  here, so these go with their host, or once their page is closed (takeLeft). */
-type Kept = { id: string; host: string; page: string; at: number; typed?: number; only?: true };
+type Kept = { id: string; host: string; page: string; at: number; typed?: number; only?: true; alone?: true; sent?: { id: string; text: string } };
 const NEW_MAX = 50, NEW_BYTES = 256 * 1024, NEW_DAYS = 7, begunAt = (id: string) => parseInt(id.split("-")[1], 36) || 0;
 const readNew = (): Kept[] => { const v = readJson<Kept[]>(HOST_NEW, []); return Array.isArray(v) ? v.filter((x) => [x?.id, x?.host, x?.page].every((s) => typeof s === "string")) : []; };
 /** those this page wrote there as its own: with another's name since, they're that one's */
 const claimed = new Set<string>();
 /** This tab's own from before, whose page didn't say that it closed: it crashed, or it's open and this tab is a copy of
- *  its tab. Kept as they are until that is known. */
+ *  its tab. Kept until that is known, and then only what every tab keeps of it counts: the page may have changed, sent or
+ *  deleted it since. */
 const unsure = new Map<string, Kept>();
 /** False: the storage took nothing. */
 function writeNew(l: Kept[]): boolean {
@@ -140,7 +141,7 @@ async function takeLeft(again = 0) {
   const look = async () => {
     const free = await closed();
     if (over || linkEpoch() !== at) return;
-    const now = Date.now(), worded = wordsKept(), mine: Kept[] = [], old: string[] = [];
+    const now = Date.now(), worded = wordsKept(), mine: Kept[] = [], old: string[] = [], n = unsure.size;
     elsewhere.clear();
     for (const x of others()) {
       if (!live.has(x.host)) continue;
@@ -149,14 +150,17 @@ async function takeLeft(again = 0) {
       if (!free(x)) { elsewhere.add(x.id); if (!navigator.locks || again < 2) wait ||= navigator.locks ? 1500 * (again + 1) : 60_000; continue; }
       // (gone this moment: it may be loading again, and has its own then)
       if (!before.has(x.page) && now >= x.at && now - x.at < SETTLE) { wait ||= SETTLE; continue; }
-      const k = unsure.get(x.id), own = k?.page === x.page ? k : null;
+      const k = unsure.get(x.id);
       unsure.delete(x.id);
-      if (own) mine.push(own);
+      // (not kept for every tab any more: sent or deleted, unless there was never room for it there)
+      if (x === k) { if (k.alone || worded(k.id)) mine.push(k); }
+      // (in full there, as it was last; a long message on its way is in this tab's alone)
+      else if (k?.page === x.page) mine.push(x.only ? k : !x.sent && (k.sent?.text.length ?? 0) > 16384 ? { ...x, sent: k.sent } : x);
       else if (x.only || x.at < now - NEW_DAYS * 86_400_000) old.push(x.id);
       else if (worded(x.id)) mine.push(x);
     }
     const typed = (x: Kept) => x.typed ?? begunAt(x.id), took = new Set(mine.sort((a, b) => typed(a) - typed(b)).filter(restore).map((x) => x.id));
-    if (!took.size && !old.length) return;
+    if (!took.size && !old.length) { if (unsure.size < n) keepDrafts(); return; }
     for (const id of old) dropDraft(id);
     unpin(...old);
     writeNew(readNew().filter((x) => !took.has(x.id) && !old.includes(x.id)));

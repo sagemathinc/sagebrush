@@ -313,7 +313,7 @@ try {
     {
       // (what's stored stays, whatever another tab types; and nothing that was changed or sent comes back)
       const chats = async (...titles) => { const l = []; for (const t of titles) { await front(S); await newChat(S); await note(S, t); await sleep(500); l.push(await S.ev(`document.querySelector("#threads .thread.on").dataset.thread`)); } return l; };
-      const write = async (T, id, text) => { await goTo(T, id); await fill(T, text); await sleep(400); }, len = (T) => T.ev(`[...document.querySelectorAll("#editor textarea, #editor .mb-block")].map((e) => e.value ?? e.innerText).join("").length`);
+      const write = async (T, id, text) => { await goTo(T, id); await fill(T, text); for (const t = Date.now(); Date.now() - t < 8000 && ((await stored())[id] ?? "") !== text && !(await unkept(T)); ) await sleep(100); await sleep(200); }, len = (T) => T.ev(`[...document.querySelectorAll("#editor textarea, #editor .mb-block")].map((e) => e.value ?? e.innerText).join("").length`);
       const show = async (T, id) => { await goTo(T, id); await sleep(300); }, A = "A log".repeat(90000), B1 = "B log".repeat(80000), C = "C log".repeat(60000);
       const paras = (T) => T.ev(`document.querySelectorAll("#editor .mb > *").length`);
       for (const how of ["changed", "sent", "typed again", "left"]) {
