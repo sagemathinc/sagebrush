@@ -266,7 +266,7 @@ putA("0.1.2"); putA("0.1.3"); switchTo(A, "0.1.2");
 const chats = { n: 1, interrupted: 0, paused: null, busy() { return this.n; }, interruptAll() { this.interrupted++; this.n = 0; } };
 let releasable = true;
 const ready = { ready: "0.1.3", snapshot: () => ({ version: "0.1.2", status: "ready 0.1.3", ready: "0.1.3", url: true }), check: async () => {}, recheck: () => "0.1.3", releasable: () => releasable };
-const exits = [];
+const exits = [], logsN = [];
 const call = async (adm, path, body, auth) => {
   const a = JSON.parse(readFileSync(layout(A).admin, "utf8"));
   const res = await fetch(`http://host/admin/${path}`, { unix: a.socket, method: "POST", headers: { authorization: auth ?? `Bearer ${a.token}` }, body: JSON.stringify(body ?? {}) });
@@ -291,6 +291,47 @@ a = await call(adm, "upgrade", { when: "idle" });
 ok(a.json.ok && a.json.to === "0.1.3" && a.json.waiting === 1 && /restarting/.test(chats.paused), "under a service: the upgrade starts, waits for the running turn, and takes no new messages", a.json);
 a = await call(adm, "upgrade", { cancel: true });
 ok(a.json.ok && a.json.cancelled && chats.paused === null && linkVersion(layout(A).current) === "0.1.2", "cancelled: messages are taken again, nothing switched");
+// (notebooks that hold variables: waited for first, while messages are still taken)
+{
+  adm.stop();
+  let nbs = 2;
+  const logsU = [];
+  chats.n = 0;
+  adm = startAdmin({ dir: A, version: "0.1.2", chats, notebooks: () => nbs, updater: { ...ready, releasable: () => false }, service: true, exit: (c) => exits.push(c), log: (l) => logsU.push(l) });
+  a = await call(adm, "upgrade", { when: "idle" });
+  await new Promise((r) => setTimeout(r, 700));
+  let st = (await call(adm, "status")).json;
+  ok(a.json.notebooks === 2 && st.notebooks === 2 && st.draining?.paused === false && chats.paused === null, "idle, with notebooks that hold variables: it waits, says how many, and messages are still taken", st);
+  const { adminCall } = await import("../src/release/ask.ts");
+  st = await adminCall(A, "status");
+  a = { json: await adminCall(A, "upgrade", { when: "idle" }) };
+  ok(st?.notebooks === 2 && st.draining?.paused === false && a.json?.notebooks === 2, "and the command line is told so too", [st, a.json]);
+  nbs = 0; chats.n = 1;
+  ok(!!(await until(() => chats.paused, 3000)) && (await call(adm, "status")).json.draining?.waiting === 1, "once they're closed: no new messages, and it waits for the running turn");
+  // (one given something to run meanwhile)
+  nbs = 1; chats.n = 0;
+  ok(!!(await until(() => chats.paused === null, 3000)) && (await call(adm, "status")).json.notebooks === 1, "a notebook given something to run while the last turns end: waited for too, and messages are taken again");
+  await new Promise((r) => setTimeout(r, 700));
+  ok(!logsU.some((l) => /no longer checks out/.test(l)), "…and the restart doesn't go on without it", logsU);
+  nbs = 0;
+  ok(!!(await until(() => logsU.some((l) => /no longer checks out/.test(l)), 4000)), "…but does once it's closed", logsU);
+  nbs = 1;
+  await call(adm, "upgrade", { when: "idle" });
+  const free = chats.paused === null;
+  await call(adm, "upgrade", { when: "now" });
+  ok(free && /restarting/.test(chats.paused ?? ""), "now: it no longer waits for notebooks, and takes no new messages at once");
+  await until(() => chats.paused === null, 5000);
+  adm.stop();
+  chats.n = 0;
+  adm = startAdmin({ dir: A, version: "0.1.2", chats, notebooks: () => 1, notebooksMs: 300, updater: { ...ready, releasable: () => false }, service: true, exit: (c) => exits.push(c), log: (l) => logsN.push(l) });
+  await call(adm, "upgrade", { when: "idle" });
+  ok(!!(await until(() => logsN.some((l) => /no new messages/.test(l)), 3000)), "it doesn't wait for them forever");
+  await until(() => chats.paused === null, 3000);
+  adm.stop();
+  ok(exits.length === 0, "(nothing was restarted)");
+  chats.n = 1; chats.interrupted = 0; chats.paused = null;
+  adm = startAdmin({ dir: A, version: "0.1.2", chats, updater: ready, service: true, exit: (c) => exits.push(c) });
+}
 releasable = false;
 a = await call(adm, "upgrade", { when: "now" });
 await until(() => chats.paused === null, 5000);
@@ -512,6 +553,18 @@ chats.paused = null;
   const code = process.exitCode;
   process.exitCode = 0;
   ok(Date.now() - t0 < 10_000 && code === 1 && said.some((l) => /didn't go ahead/.test(l)), "the upgrade cancelled while `upgrade` waits: it says so within seconds and exits 1, not at its timeout", { ms: Date.now() - t0, code, said });
+  ad.stop();
+
+  // (notebooks that hold variables: `upgrade` says it waits for them; with --now, how many it ends)
+  H = host("nbsay"); u2 = upd(H); publishV("0.1.2"); await u2.check();
+  ad = startAdmin({ dir: H, version: "0.1.1", chats: busyChats(), notebooks: () => 2, updater: u2, service: true, exit: () => {} });
+  const says = async (...x) => { said.length = 0; console.log = (...y) => said.push(y.join(" ")); try { await upgradeCli(["--dir", H, "--no-wait", ...x]); } finally { console.log = log0; } ad.upgrade({ cancel: true }); return said.join("\n"); };
+  const idleSays = await says(), nowSays = await says("--now");
+  ok(/waiting, at most a day, for 2 notebook\(s\) that hold variables.*--now/s.test(idleSays) && /Upgrading 0\.1\.1 → 0\.1\.2\. 2 notebook\(s\) lose their variables\.$/.test(nowSays), "`upgrade` says it waits for notebooks that hold variables, and with --now how many it ends", [idleSays, nowSays]);
+  said.length = 0; console.log = (...y) => said.push(y.join(" "));
+  const exitCode = process.exitCode;
+  try { await upgradeCli(["--dir", H, "--wait", "1"]); } finally { console.log = log0; process.exitCode = exitCode; }
+  ok(/Not restarted yet: it still will, once 2 notebook\(s\) that hold variables are closed/.test(said.join("\n")), "…and when it stops waiting, what the restart still waits for", said);
   ad.stop();
 
   // (backlog) `upgrade --check` that fails exits non-zero
