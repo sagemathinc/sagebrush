@@ -44,6 +44,11 @@
   "owner": "pyjs runtime",
   "reason": "numpy.linalg.lstsq's dgelsd: dbdsqr's MAXITR = 6 iteration count and threshold, and the non-finite check, are LAPACK's; past them NumPy's own LinAlgError (SVD did not converge); limits no user work"
  },
+ "src/runtime/numpy_linalg.ts :: nd :: if (size > smlsiz) raise(T.NotImplementedError, \"gaussian_kde.resample: divide-and-conquer SVD merge required\"); #0": {
+  "class": "coverage",
+  "owner": "scipy.stats",
+  "reason": "Seeded resampling needs LAPACK singular vector signs. DBDSDC uses a secular equation merge for an unreduced block beyond its QR crossover. That merge is not implemented. Split problems, including diagonal matrices, still use QR."
+ },
  "src/runtime/numpy_linalg.ts :: lapy2 :: if (z === 0 || w > Number.MAX_VALUE) return w; #0": {
   "class": "none",
   "owner": "pyjs runtime",
