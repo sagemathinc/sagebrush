@@ -13,7 +13,7 @@ The first argument being an exclusion starts from every column, as tidyselect do
 import math
 import re
 
-from ..eval import MaskScope, NotSupported, RError, ended
+from ..eval import HOLDING, MaskScope, NotSupported, RError, ended
 from ..deparse import deparse
 from ..rregex import translate
 from ..values import NULL, Lang, RBuiltin, RClosure, RVector, Sym
@@ -72,6 +72,8 @@ def _helped(sess, e, helper, value):
     if handlers is not None:
         from ..conditions import SELECTION
         sess.handlers = (SELECTION, handlers)
+    depth = len(HOLDING)
+    HOLDING.append((handlers, None, len(sess.stacks)))
     try:
         return value()
     except (NotSupported, RlangError):
@@ -86,11 +88,12 @@ def _helped(sess, e, helper, value):
             info_line(sess, "In argument: `%s`." % argument_text(None, helper)), caused(where, err.message))), err)
         raise with_refusal(failed, refusal)
     finally:
+        del HOLDING[depth:]
         sess.handlers = handlers
 
 
 # (the calls that ask for the function they are in)
-_FRAMED = frozenset(("return", "Recall", "missing", "nargs", "on.exit", "match.arg", "environment"))
+_FRAMED = frozenset(("return", "Recall", "missing", "nargs", "on.exit", "match.arg"))
 
 
 def _calls_any(e, names):

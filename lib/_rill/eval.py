@@ -77,6 +77,7 @@ ARG_ORDER = {"append": ("x", "after", "values"), "sweep": ("FUN", "x", "MARGIN",
              "match": ("x", "table", "nomatch"), "startsWith": ("x", "prefix"), "choose": ("n", "k"),
              "diag": ("x", "nrow", "ncol"), "factor": ("x", "ordered", "levels", "exclude", "labels"),
              "quantile": ("x", "type", "na.rm", "probs", "names"), "paste": (None, "sep", "collapse"),
+             "paste0": (None, "collapse"),
              "cut": ("x", "breaks", "labels", "right", "include.lowest", "ordered_result"),
              "merge": ("x", "y", "by", "all", "sort"), "as.Date": ("x", "format"), "var": ("na.rm", "x", "y"),
              "dnorm": ("x", "mean", "sd", "log"), "pbinom": ("q", "size", "prob", "lower.tail")}
@@ -266,6 +267,9 @@ class MaskScope(dict):
 
 # (the mask of each running dplyr verb's argument, innermost last, as an entry of Session.scopes; None: no columns, select())
 MASKS = []
+# (for each running dplyr verb's argument, innermost last, the handlers and the warnings of the code around it; for a
+# selection's helper the handlers, None and the depth of Session.stacks: conditions.py's _past_verbs)
+HOLDING = []
 
 
 def ended(entry, columns=False):
@@ -2544,6 +2548,22 @@ class _FileOrder(list):
 
 def _argument_order(name, sig, plan, count):
     """The actuals to force, in evaluation order, for both direct and forwarded calls."""
+    if name in ARG_ORDER and plan is not None and count < 9:
+        key = (name, *plan)
+        order = _ORDERS.get(key)
+        if order is None:
+            if len(_ORDERS) >= 256:
+                _ORDERS.clear()
+            order = _ORDERS[key] = _ordered(name, sig, plan, count)
+        return order
+    return _ordered(name, sig, plan, count)
+
+
+# (the orders of ARG_ORDER's functions, by name and plan)
+_ORDERS = {}
+
+
+def _ordered(name, sig, plan, count):
     order = list(range(count))
     if plan is not None:
         if name in LAZY_DOTS:
@@ -2621,6 +2641,11 @@ def _first_later(sig, formal):
 
 def _in_call_order(e, order, done):
     """The arguments evaluated in `order`, back in the call's order, those not evaluated as LazyArg."""
+    if len(order) == len(e.args):
+        out = [None] * len(order)
+        for j, v in zip(order, done):
+            out[j] = v
+        return out
     at = {j: n for n, j in enumerate(order)}
     return [done[at[j]] if j in at else (e.args[j][0], LazyArg(e.args[j][1])) for j in range(len(e.args))]
 

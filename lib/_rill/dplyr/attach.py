@@ -35,7 +35,7 @@ def _trampolined(steps, preserve_visibility=False):
     """A verb whose generator `steps` yields the expressions the evaluator evaluates for it (.data, a pipe's sides):
     the evaluator's own loop runs them, so a verb inside a recursive function doesn't nest the host's stack."""
     def verb(sess, call, args):
-        return Callback(warning_once(sess, steps(sess, call, args)), preserve_visibility=preserve_visibility)
+        return Callback(warning_once(sess, steps(sess, call, args), call), preserve_visibility=preserve_visibility)
     verb.unevaluated = True
     verb.__name__ = steps.__name__
     return verb

@@ -4,7 +4,7 @@ line lists, its text, and the report of an error whose exit expressions a jump l
 import contextlib
 
 from . import fmt
-from .eval import (INSIDE_R, MASKS, NESTED_TOO_DEEPLY, PLAIN, Embraced, EnvFrame, MaskScope, NotSupported, RError, Shortened, ValuesCall, _aliased,
+from .eval import (HOLDING, INSIDE_R, MASKS, NESTED_TOO_DEEPLY, PLAIN, Embraced, EnvFrame, MaskScope, NotSupported, RError, Shortened, ValuesCall, _aliased,
                    _AliasCall, _DefaultCall, _is_forcing, is_plain, method_call, plain_error)
 from .values import ANONYMOUS, HIDDEN, HIDDEN_CALL, INNER, UNKNOWN, HiddenCall, Lang, RClosure, RVector, ShownCall, Sym
 
@@ -381,6 +381,10 @@ def context_call(sess, explicit=False, body=True):
         # stop()'s own body, body False, is looked past)
         return None
     base = sess.scopes[-1][1] if sess.scopes else _mask_depth() if explicit is not False or sess.masked() else 0
+    # (a warning in a selection inside a verb's argument is under a call of tidyselect's own)
+    selection = explicit is not False and len(HOLDING) > 1 and HOLDING[-1][1] is None
+    if selection:
+        base = HOLDING[-1][2]
     for i in range(len(sess.stacks) - 1, -1, -1):
         if i < base:
             break
@@ -448,7 +452,7 @@ def context_call(sess, explicit=False, body=True):
                     # Filter()'s)
                     return PLAIN
                 return k[1].frame_call
-    return None
+    return PLAIN if selection else None
 
 
 def callback_call(sess):

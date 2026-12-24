@@ -22,7 +22,7 @@ withCallingHandlers().  Any other is one R's own code makes (ANONYMOUS): conditi
 refused, and so is the report of an error or a warning that nothing catches."""
 
 from . import mem
-from .eval import (EMPTY_DOT, INSIDE_R, NESTED_TOO_DEEPLY, PLAIN, Callback, Catching, Caught, Exit, Finally, LazyArg,
+from .eval import (EMPTY_DOT, HOLDING, INSIDE_R, NESTED_TOO_DEEPLY, PLAIN, Callback, Catching, Caught, Exit, Finally, LazyArg,
                    NotSupported, RError, Running, ValuesCall, _DefaultCall, _Frame, _InEnvironment, _Literal, _Promise, plain_error)
 from .values import (ANONYMOUS, INNER, NULL, UNKNOWN, HiddenCall, Lang, MISSING, RBuiltin, RClosure, RList, RVector, ShownCall, Sym, UNKNOWN_FIELD, call,
                      chr_, sym, user_marked)
@@ -1082,6 +1082,46 @@ def message_text(m):
     return _joined(m, "message()")
 
 
+def _past_verbs(sess, v, classes):
+    """signalCondition()'s steps for an error or a warning in a dplyr verb's argument (dplyr 1.2.1).  An error no handler
+    in the argument takes is the verb's; a warning is one of the verb's warnings, and then goes to the handlers around
+    it."""
+    handlers, warnings, run, holding = sess.handlers, sess.warnings, sess.run, list(HOLDING)
+    message, call = asked(sess, v)
+    try:
+        while True:
+            while HOLDING and HOLDING[-1][1] is None and "error" not in classes:
+                # (a selection has none: its warnings are those of the code around)
+                HOLDING.pop()
+            if handled(sess, classes):
+                yield Running(Callback(_signal(sess, v, classes), frame_call=ANONYMOUS, frame_names=[], depth=0))
+            if not HOLDING:
+                break
+            if "error" in classes:
+                err = as_error(v, message, call)
+                err.signaled = True
+                raise err
+            node = sess.restarts
+            while node is not None:
+                if node[0].name == "muffleWarning":
+                    raise NotSupported("signalCondition() of a warning with a muffleWarning restart in a dplyr verb's argument")
+                node = node[1]
+            as_error(v, message, call)
+            words = text(message)
+            if len(HOLDING) < len(holding):
+                # (a verb around another names an argument that isn't always its own, dplyr 1.2.1)
+                from .dplyr.mask import VerbWarning
+                words = VerbWarning(words)
+            sess.warnings.append((None if call is NULL else call, words))
+            sess.handlers, sess.warnings = HOLDING.pop()[:2]
+    finally:
+        if sess.run is run:
+            HOLDING[:] = holding
+            sess.handlers, sess.warnings = handlers, warnings
+    sess.visible = True
+    return NULL
+
+
 def _signal_condition(sess, call, arg):
     v, made = (yield arg), None
     if not is_condition(v):
@@ -1093,6 +1133,8 @@ def _signal_condition(sess, call, arg):
         raise NotSupported("signalCondition() of this condition")
     if made is None:
         yield from ask(sess, v)
+    if HOLDING and ("error" in classes_of(v) or "warning" in classes_of(v)):
+        return (yield from _past_verbs(sess, v, classes_of(v)))
     if handled(sess, classes_of(v)):
         # (no frame of its own, and none hidden)
         yield Running(Callback(_signal(sess, v, classes_of(v)), frame_call=ANONYMOUS, frame_names=[], depth=0))

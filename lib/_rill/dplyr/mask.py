@@ -24,7 +24,7 @@ Scoped to the verbs' arguments: no general rlang (no quosures as values, no !! o
 import contextlib
 import re
 
-from ..eval import (EMPTY_DOT, MASKS, MISSING, NO_JUMP, UNFORCED, Embraced, EnvFrame, NotSupported, RError, _DataPromise, _dot_index,
+from ..eval import (EMPTY_DOT, HOLDING, MASKS, MISSING, NO_JUMP, UNFORCED, Embraced, EnvFrame, NotSupported, RError, _DataPromise, _dot_index,
                     _Entry, _Literal, _LoopJump, _Promise, _ReturnJump, _ScopedPromise, MaskScope, ValuesCall, ended, is_plain, still_there)
 from ..deparse import deparse, deparse_lines
 from ..fmt import DEPARSE_CUTOFF, deparse_symbol, syntactic
@@ -84,9 +84,11 @@ class DataPronoun(RList):
         def __missing__(self, name):
             raise NotSupported("the .data pronoun used like this")
 
+    ATTRS = Attrs({"names": RVector("character", []), "class": RVector("character", ["rlang_data_pronoun"])})
+
     def __init__(self, columns):
         self.columns = columns
-        self.attrs = self.Attrs({"names": RVector("character", []), "class": RVector("character", [PRONOUN_CLASS])})
+        self.attrs = self.ATTRS
 
     @property
     def data(self):
@@ -108,11 +110,7 @@ def env_pronoun(bare):
     """.env, the variables outside the data (env_get): it hides a variable of this name (dplyr 1.2.1: .env <- list(y = 9);
     y <- 2; mutate(data.frame(y = 1), z = .env$y) gives 2), as a column of this name hides it.  A promise with its
     value, which tells it from such a column (MaskScope).  bare: where it may be read as a value (bare_env)."""
-    if bare:
-        return _Promise(ENV_PRONOUN, None)
-    p = _Promise(Sym(".env"), None)
-    p.value = RList([], {"class": RVector("character", [ENV_CLASS])})
-    return p
+    return _Promise(ENV_PRONOUN, None) if bare else UNREAD_ENV
 
 
 def _pronoun_index(e):
@@ -126,8 +124,9 @@ def _pronoun_index(e):
     return i
 
 
-PRONOUN_CLASS = "rlang_data_pronoun"
 ENV_CLASS = "rill_env_pronoun"
+UNREAD_ENV = _Promise(Sym(".env"), None)
+UNREAD_ENV.value = RList([], {"class": RVector("character", [ENV_CLASS])})
 
 
 class Dot(_ScopedPromise):
@@ -474,7 +473,9 @@ def _walk(e, f):
     if isinstance(e.fn, Sym) and e.fn.name in ("function", "~", "quote"):
         inner = getattr(f, "in_definitions", None)
         return e if inner is None else _rewritten(e, inner)
-    return Lang(_walk(e.fn, f), [(n, _walk(a, f)) for n, a in e.args])
+    fn, args = _walk(e.fn, f), [(n, _walk(a, f)) for n, a in e.args]
+    # (e itself where nothing in it is replaced: _Scan)
+    return e if fn is e.fn and all(a is b for (_, a), (_, b) in zip(args, e.args)) else Lang(fn, args)
 
 
 def _rewritten(e, f):
@@ -624,8 +625,20 @@ def env_get(sess, call, args):
     key = call.args[1][1] if call.fn.name == "$" else args[1][1] if len(args) == 2 and args[1][0] is None else None
     if isinstance(key, RVector) and key.type == "character" and len(key.data) == 1 and key.data[0]:
         key = Sym(key.data[0])
-    if not isinstance(key, Sym) or not sess.masked():
+    if not isinstance(key, Sym):
         raise NotSupported("the .env pronoun used like this")
+    if not sess.masked():
+        # (in a function the verb's argument makes, whose environment is among the columns')
+        frame = sess.frame
+        while frame is not None and not isinstance(frame, ColumnFrame):
+            frame = getattr(frame, "parent", None)
+        if frame is None:
+            raise NotSupported("the .env pronoun used like this")
+        mask = frame.mask
+        while isinstance(frame, ColumnFrame) and frame.mask is mask:
+            frame = frame.parent
+        with written_in(sess, frame):
+            return run(sess, key)
     with outside(sess):
         return run(sess, key)
 
@@ -871,7 +884,7 @@ def _calls_functions(sess, e):
         v, _ = sess._binding(e.name, sess.frame)
         while isinstance(v, _Promise) and v.value is not UNFORCED:
             v = v.value
-        if isinstance(v, RList):
+        if isinstance(v, RList) and type(v) is not DataPronoun:
             # (a function out of a list: fs[[1]](x), fs$f(x))
             return any(isinstance(f, RClosure) for f in v.data)
         return isinstance(v, RClosure) or isinstance(v, _Promise) and isinstance(v.expr, Lang) and \
@@ -1009,16 +1022,22 @@ WARNING = ("rlang_warning", "warning", "condition")
 
 
 class VerbWarning(str):
-    """The text of a verb's warning.  refusal: with_refusal()'s."""
+    """The text of a verb's warning.  refusal: a NotSupported where part of R's isn't known: who reads it is refused, and
+    where the statement's warnings are written it stands without that part."""
     refusal = None
 
 
-# (whether each running evaluation of a verb's argument holds its warnings, _collecting)
-HOLDING = []
+def _named(call):
+    """ in `f()`, as a verb's warning names the verb: by the name it was called by (dplyr 1.2.1: summarize(), FUN())."""
+    fn = getattr(getattr(call, "shown", call), "fn", None)
+    if not isinstance(fn, Sym) or "::" in fn.name:
+        raise NotSupported("a dplyr verb's warning where the verb isn't called by its name")
+    return _in_call(Lang(fn, []))
 
 
-def warning_once(sess, steps):
-    """A verb's steps, then the one warning it gives for all of its arguments' (dplyr 1.2.1); none when it fails."""
+def warning_once(sess, steps, call):
+    """The steps of a verb called by call, then the one warning it gives for all of its arguments' (dplyr 1.2.1); none
+    when it fails."""
     held, value = [], None
     try:
         while True:
@@ -1041,54 +1060,93 @@ def warning_once(sess, steps):
     finally:
         steps.close()
     if held:
-        verb, text = held[0]
+        first, refusal, where = held[0], held[0].refusal, ""
+        try:
+            where = _named(call)
+        except NotSupported as unknown:
+            refusal = refusal or unknown
         if len(held) == 1:
-            text = "There was 1 warning in `%s()`.\n%s" % (verb, text)
+            text = "There was 1 warning%s.\n%s" % (where, first)
         else:
-            text = ("There were %d warnings in `%s()`.\nThe first warning was:\n%s\n\u2139 Run `dplyr::last_dplyr_warnings()` "
-                    "to see the %d remaining warning%s." % (len(held), verb, text, len(held) - 1, "s"[len(held) == 2:]))
+            text = ("There were %d warnings%s.\nThe first warning was:\n%s\n\u2139 Run `dplyr::last_dplyr_warnings()` "
+                    "to see the %d remaining warning%s." % (len(held), where, first, len(held) - 1, "s"[len(held) == 2:]))
         text = VerbWarning(text)
-        text.refusal = getattr(held[0][1], "refusal", None)
+        text.refusal = refusal
         if sess.handlers is not None:
             from ..conditions import warned
             if sess.handlers[0].suppresses() or warned(sess, text, None, True, WARNING):
                 return result
-        if text.refusal is not None and not HOLDING:
-            raise text.refusal
         sess.queue_warning(text, None)
     return result
 
 
-@contextlib.contextmanager
-def _collecting(sess, expr, verb, argname, group):
-    """While a verb's argument is evaluated: its errors and warnings go to no handler outside the verb, whose own error
-    or warning those get, and its warnings are held (warning_once)."""
+def _collected(sess, mask, expr, verb, argname, group):
+    """The value of a verb's argument: its errors and warnings go to no handler outside the verb, whose own error or
+    warning those get, and its warnings are held (warning_once)."""
     handlers, queued = sess.handlers, sess.warnings
     if handlers is not None:
         from ..conditions import VERB
         sess.handlers = (VERB, handlers)
     sess.warnings = raised = []
-    HOLDING.append(True)
+    depth = len(HOLDING)
+    HOLDING.append((handlers, queued))
     try:
-        yield
+        value = _in_mask(sess, mask, expr, verb)
     finally:
-        HOLDING.pop()
+        del HOLDING[depth:]
         sess.handlers, sess.warnings = handlers, queued
     for call, message in raised:
-        text = ""
-        if not WARNED[-1]:
-            where, refusal = "", None
-            if isinstance(message, VerbWarning):
-                refusal = message.refusal or NotSupported("a dplyr verb's warning inside another verb's argument")
-            else:
-                try:
-                    where = "" if call is None else _in_call(call)
-                except NotSupported as unknown:
-                    refusal = unknown
-            text = VerbWarning("\u2139 In argument: `%s`.\n%sCaused by warning%s:\n! %s" % (
-                argument_text(argname, expr), "" if group is None else "\u2139 In group %s.\n" % group, where, message))
-            text.refusal = refusal
-        WARNED[-1].append((verb, text))
+        WARNED[-1].append("" if WARNED[-1] else _first_warning(sess, call, message, expr, argname, group))
+    return value
+
+
+def _first_warning(sess, call, message, expr, argname, group):
+    """What a verb's warning says of the first one its arguments raised."""
+    refusal, lines, where = None, [], ""
+    if isinstance(message, VerbWarning):
+        refusal = message.refusal or NotSupported("a dplyr verb's warning inside another verb's argument")
+    try:
+        lines.append(info_line(sess, "In argument: `%s`." % argument_text(argname, expr), _GROUP_LINE))
+    except NotSupported as unknown:
+        refusal = unknown
+    try:
+        if group is not None:
+            lines.append(info_line(sess, "In group %s." % group, _GROUP_LINE))
+        where = "" if call is None else _in_call(call)
+    except NotSupported as unknown:
+        refusal = unknown
+    if message or where:
+        # (none for warning("") of the argument's own code)
+        lines.append("Caused by warning%s:" % where)
+    if message:
+        lines.append("! " + message)
+    text = VerbWarning("\n".join(lines))
+    text.refusal = refusal
+    return text
+
+
+class _Scan:
+    """What an argument's code says before it is evaluated: whether it has .env as a value, <<- and pick()."""
+    __slots__ = ("expr", "bare", "assigns", "picks")
+
+    def __init__(self, expr):
+        self.expr = expr
+        self.bare = bare_env(expr)
+        self.assigns = "<<-" in _symbols(expr)
+        self.picks = mentions(expr, "pick")
+
+
+# (those of the last arguments, by identity: an argument is evaluated for each group, and again in a loop)
+SCANS = {}
+
+
+def _scanned(expr):
+    scan = SCANS.get(id(expr))
+    if scan is None or scan.expr is not expr:
+        if len(SCANS) >= 64:
+            SCANS.clear()
+        scan = SCANS[id(expr)] = _Scan(expr)
+    return scan
 
 
 def evaluate(sess, mask, expr, verb=None, call=None, argname=None, group=None):
@@ -1098,7 +1156,8 @@ def evaluate(sess, mask, expr, verb=None, call=None, argname=None, group=None):
     if isinstance(expr, Quosure):
         with written_in(sess, expr.env, expr.data):
             return evaluate(sess, mask, expr.expr, verb, call, argname, group)
-    mask.bare = bare_env(expr, mask.cols)
+    scan = _scanned(expr)
+    mask.bare = scan.bare and ".env" not in mask.cols
     # (what across() reads: dplyr takes an unnamed one apart, and calls the functions of any other)
     mask.expr, mask.verb = expr if argname is None else None, verb
     try:
@@ -1110,17 +1169,16 @@ def evaluate(sess, mask, expr, verb=None, call=None, argname=None, group=None):
         _show(mask, True)
         try:
             if verb is not None:
-                if _outer_assignment(expr, mask.cols):
+                if scan.assigns and _outer_assignment(expr, mask.cols):
                     # (R's error: a column's binding is active, and takes no value)
                     raise NotSupported("<<- of a column in a dplyr verb's argument")
                 mask.picks = {}
-                if mentions(expr, "pick"):
+                if scan.picks:
                     from .across import select_picks
                     select_picks(sess, mask, expr)
             if verb is None:
                 return _in_mask(sess, mask, expr, verb)
-            with _collecting(sess, expr, verb, argname, group):
-                return _in_mask(sess, mask, expr, verb)
+            return _collected(sess, mask, expr, verb, argname, group)
         finally:
             SIZES.pop()
             ACTIVE.pop()
