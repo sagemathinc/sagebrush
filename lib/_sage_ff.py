@@ -1061,7 +1061,8 @@ class IntegerMod:
             elif A._is_gf or B._is_gf or (n == 1 and A._n != 1 and B._n != 1):
                 _no_coercion(op, b, self) if rev else _no_coercion(op, self, b)
             else:
-                R = IntegerModRing(n)
+                # (an operand's own ring where it is the quotient: Zmod(-3) is not Zmod(3))
+                R = A if n == A._n else B if n == B._n else IntegerModRing(n)
             return R, self._v % n, b._v % n
         if isinstance(b, int):
             return self._parent, self._v, int(b) % self._parent._n
@@ -1198,6 +1199,9 @@ class IntegerMod:
         return _elt(self._parent, pow(self._v, e, n))
 
     def __mod__(self, modulus):
+        # (a polynomial modulus is the polynomial's __rmod__: GF(7)(3) % x is 3)
+        if hasattr(modulus, "monomials"):
+            return NotImplemented
         return self._reduce_mod(modulus)
 
     def inverse_of_unit(self):
