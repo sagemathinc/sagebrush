@@ -302,7 +302,18 @@ def _meet(a, b):
     F = _common_field(a, b)
     if F is None and _mod_ring(a) and _mod_ring(b):
         F = _mod_pushout(a, b)
+    if F is None and _nf_base(a if _num_kind(b) else b) and _num_kind(b if _num_kind(b) else a):
+        F = _embedded_field(a, b) if _num_kind(b) else _embedded_field(b, a)
     return F
+
+
+def _embedded_field(K, P):
+    """The numerical field P, or its complex one for a field that is not real, where the number field K meets it
+    by its embedding; None without one."""
+    nf = _sys.modules["_sage_nf"]
+    if not nf._nf_embedded(K):
+        return None
+    return P if nf._more()._nf_real(K) else _complexified(P)
 
 
 def _numerical_pair(a, b):
@@ -675,6 +686,10 @@ def _pushout(B, o):
         # RDF with CC is CC)
         if _nf_ring(B):
             # (a scalar of a larger number field, or of AA or QQbar: that field)
+            import _sage_matrix
+            P = _sage_matrix._inexact_parent(o)
+            if P is not None:
+                return _embedded_field(B, P)
             P = _scalar_parent(o)
             if P is None or P is B or not (_nf_ring(P) or P is qb.QQbar or P is qb.AA):
                 return None

@@ -1543,6 +1543,9 @@ def _to_real(R, x, base=10):
             return -_to_real(R, 0)
         return _to_real(R, x._rounded(lambda v: _to_real(R, v), prec)[0])
     if type(x).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement"):
+        z = _embedded_value(x)
+        if z is not None:
+            return _to_real(R, z)
         # (a rational element of a number field is that rational: its float gave 1/3 to 53 bits)
         return _to_real(R, _F(x._rational_()))
     try:
@@ -4647,6 +4650,9 @@ class ComplexField_(_ParentMethods):
             if isinstance(v, ComplexNumberMP):
                 return ComplexNumberMP(self, R(v._re), R(v._im))
             return ComplexNumberMP(self, R(v), R(0))
+        z = _embedded_value(x)
+        if z is not None:
+            x = z
         if _is_algebraic(x):
             # each part correctly rounded, from certified balls
             re, im = x._rounded(R, self._prec)
@@ -5960,6 +5966,16 @@ def _is_algebraic(x):
     return isinstance(x, AlgebraicNumber)
 
 
+def _embedded_value(x):
+    """An irrational element of a number field with an embedding as an element of QQbar; None for anything else."""
+    if type(x).__name__ != "NumberFieldElement":
+        return None
+    import _sage_nf
+    if not isinstance(x, _sage_nf.NumberFieldElement) or x._is_rational() or not _sage_nf._nf_embedded(x._K):
+        return None
+    return _sage_nf._more()._algebraic(x)
+
+
 def N(x, prec=None, digits=None):
     """A numerical approximation to prec bits or digits decimal digits.
 
@@ -6169,6 +6185,9 @@ class RealIntervalField_:
             return self._mk(min(_exact_lo(x, p), _exact_lo(y, p)), max(_exact_hi(x, p), _exact_hi(y, p)))
         if isinstance(x, RealIntervalElement):
             return self._mk(x._lo, x._hi)
+        z = _embedded_value(x)
+        if z is not None:
+            x = z
         if _is_algebraic(x):
             # (an algebraic real: a rational one is a point, another its certified ball rounded
             # outward, as Sage's RIF(AA(2).sqrt()); it was a TypeError, audit B1876. The ball is refined

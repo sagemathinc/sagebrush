@@ -2241,6 +2241,13 @@ class Matrix:
             [3*a 4*a], True, -4
             )
         """
+        if self._base is _sa().SR and _inexact_parent(other) is not None and (F := _scalar_field(other)) is not None:
+            # (matrix([[a, 1]]) for a in a number field: over the field)
+            M = _ffmat()._nf()._nf_view(self)
+            if M is self or not _sys.modules["_sage_nf"]._nf_embedded(M.base_ring()):
+                return (None if M is self else M), other
+            real = _sys.modules["_sage_nf"]._more()._nf_real(M.base_ring())
+            return M.change_ring(F if real else _ffmat()._complexified(F)), other
         if self._base not in (_sa().ZZ, _sa().QQ):
             return None, other
         F = _scalar_field(other)
@@ -2255,6 +2262,8 @@ class Matrix:
         if getattr(other, "_is_ffmatrix", False) and self._base is _sa().SR:
             p = other._beside(self)
             return other if p is None else p
+        if (type(other) is float or type(other) is complex) and self._base is _sa().SR and _ffmat()._nf()._nf_view(self) is not self:
+            return other  # (over a number field: _scalar_lift)
         return _sa().SR(other) if (type(other) is float or type(other) is complex) and self._base is _sa().SR else other
 
     def __truediv__(self, other):
