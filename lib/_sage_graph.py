@@ -1182,6 +1182,29 @@ class GenericGraph:
         else:
             self._adj[v][u] = label
 
+    def cartesian_product(self, other):
+        """The graph on pairs, adjacent along one coordinate at a time."""
+        if self.is_directed() != other.is_directed():
+            raise TypeError("the graphs should be both directed or both undirected")
+        # Admit the vertex dictionaries and the two sets of lifted edges
+        # before building the adjacency tables.
+        import _capacity
+        m, n = int(self.order()), int(other.order())
+        need = 256 * m * n + 128 * (n * int(self.size()) + m * int(other.size()))
+        limit = _capacity.heap_figure() // 4
+        if need > limit:
+            import _memguard
+            raise _memguard.memory_guard("A graph on %d vertices" % (m * n), need, limit, "one graph")
+        product = DiGraph() if self.is_directed() else Graph()
+        product.add_vertices((u, v) for u in self for v in other)
+        for u, w in self.edges(labels=False, sort=False):
+            for v in other:
+                product.add_edge((u, v), (w, v))
+        for v, w in other.edges(labels=False, sort=False):
+            for u in self:
+                product.add_edge((u, v), (u, w))
+        return product
+
     def is_isomorphic(self, other, certificate=False, edge_labels=False):
         """Whether the graphs are isomorphic (respecting edge labels if
         asked), with an isomorphism as certificate.
