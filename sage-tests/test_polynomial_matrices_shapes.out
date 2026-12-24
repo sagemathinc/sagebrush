@@ -1,0 +1,9 @@
++ 1 s,m11:m11 s,m22:m22 v1,v1:v1 v2,v2:v2 v3,v3:v3 m11,s:m11 m11,m11:m11 m12,m12:m12 m21,m21:m21 m22,s:m22 m22,m22:m22 m23,m23:m23 m32,m32:m32
+- 1 s,m11:m11 s,m22:m22 v1,v1:v1 v2,v2:v2 v3,v3:v3 m11,s:m11 m11,m11:m11 m12,m12:m12 m21,m21:m21 m22,s:m22 m22,m22:m22 m23,m23:m23 m32,m32:m32
+* 1 s,v1:v1 s,v2:v2 s,v3:v3 s,m11:m11 s,m12:m12 s,m21:m21 s,m22:m22 s,m23:m23 s,m32:m32 v1,s:v1 v1,v1:s v1,m11:v1 v1,m12:v2 v2,s:v2 v2,v2:s v2,m21:v1 v2,m22:v2 v2,m23:v3 v3,s:v3 v3,v3:s v3,m32:v2 m11,s:m11 m11,v1:v1 m11,m11:m11 m11,m12:m12 m12,s:m12 m12,v2:v1 m12,m21:m11 m12,m22:m12 m12,m23:m13 m21,s:m21 m21,v1:v2 m21,m11:m21 m21,m12:m22 m22,s:m22 m22,v2:v2 m22,m21:m21 m22,m22:m22 m22,m23:m23 m23,s:m23 m23,v3:v2 m23,m32:m22 m32,s:m32 m32,v2:v3 m32,m21:m31 m32,m22:m32 m32,m23:m33
+dot 1 v1,v1:s v2,v2:s v3,v3:s
+cross 1 v3,v3:v3
+stack 1 m11,v1:m21 m11,m11:m21 m11,m21:m31 m12,v2:m22 m12,m12:m22 m12,m22:m32 m12,m32:m42 m21,v1:m31 m21,m11:m31 m21,m21:m41 m22,v2:m32 m22,m12:m32 m22,m22:m42 m22,m32:m52 m23,v3:m33 m23,m23:m43 m32,v2:m42 m32,m12:m42 m32,m22:m52 m32,m32:m62
+['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', (4*x + 5, 5*x + 8), (4*x + 10, 5*x + 4), 'TypeError', 'TypeError', 'TypeError']
+TypeError TypeError TypeError TypeError
+(x + 4, 7, 9) 4*x + 28 (4*x + 5, 5*x + 8) (4*x + 10, 5*x + 4) False False

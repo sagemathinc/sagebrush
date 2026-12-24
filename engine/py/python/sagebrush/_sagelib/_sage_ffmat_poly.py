@@ -795,8 +795,17 @@ def _met(x, R, y, S, op):
         sage: r = QQ['y,z'].gen(0); q = QQ['x,y'].gen(1); matrix([[r + 1]]) * matrix([[1/q]])
         [(y + 1)/y]
     """
+    a, b = _shape(x), _shape(y)
+    if not _fit(a, b, op):
+        # (before any ring is met: the entries were paired up to the shorter operand, so
+        # vector([x, 2, 3]) + vector([4, 5]) was (x + 4, 7))
+        if op in ("dot", "cross"):
+            if op == "dot":
+                raise ArithmeticError("degrees (%d and %d) must be the same" % (a + b))
+            raise TypeError("Cross product only defined for vectors of length three or seven, not (%d and %d)" % (a + b))
+        raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" % (op, *(z.parent() if hasattr(z, "parent") else type(z).__name__ for z in (x, y))))
     met = _meeting(R, S)
-    scalar = not hasattr(x, "_rows") and _vec_base(x) is None or not hasattr(y, "_rows") and _vec_base(y) is None
+    scalar = not a or not b
     if met is False:
         if scalar:
             return None
@@ -828,6 +837,34 @@ def _met(x, R, y, S, op):
     return x * y if op == "*" else x.dot_product(y) if op == "dot" else x.cross_product(y)
 
 
+def _shape(z):
+    """(rows, columns) of a matrix, (length,) of a vector, () of a scalar."""
+    if hasattr(z, "_rows"):
+        return z.nrows(), z.ncols()
+    return () if _vec_base(z) is None else (len(z),)
+
+
+def _fit(a, b, op):
+    """Whether x op y is defined for operands of the shapes a and b (_shape); op as for _met.
+
+    EXAMPLES::
+
+        sage: from _sage_ffmat_poly import _fit  # sagebrush only
+        sage: _fit((3,), (2,), "+"), _fit((2, 2), (2,), "+"), _fit((2, 3), (3,), "*"), _fit((), (2, 2), "+"), _fit((), (1,), "+")  # sagebrush only
+        (False, False, True, True, False)
+    """
+    if op in ("+", "-"):
+        if a and b:
+            return a == b
+        s = a or b  # (a scalar is its multiple of the identity matrix; there is none of vectors)
+        return not s or len(s) == 2 and s[0] == s[1]
+    if op in ("dot", "cross"):
+        return len(a) == len(b) == 1 and a == b and (op == "dot" or a[0] in (3, 7))
+    if op == "/":
+        return not b or bool(a) and a[-1] == b[-1]
+    return not a or not b or a[-1] == b[0]
+
+
 def _entry_by_entry(x, y, op, R, S, P):
     """_met's operation on the entries, elements of P, or as they are when P
     is None."""
@@ -835,7 +872,7 @@ def _entry_by_entry(x, y, op, R, S, P):
         return z._rows if hasattr(z, "_rows") else None if _vec_base(z) is None else [list(z)]
 
     def dot(u, v):
-        return sum((a * b for a, b in zip(u, v)), 0 if P is None else P(0))
+        return sum((a * b for a, b in zip(u, v, strict=True)), 0 if P is None else P(0))
     a, b = rows(x), rows(y)
     va, vb = _vec_base(x) is not None, _vec_base(y) is not None
     ma, mb = a is not None and not va, b is not None and not vb
@@ -865,19 +902,13 @@ def _entry_by_entry(x, y, op, R, S, P):
         if op == "/":
             return back([[e / y if c is None else e * c for e in r] for r in a], va, n)
         if a is None or b is None:  # (a scalar is its multiple of the identity)
-            r, w = (b, l) if a is None else (a, n)
-            if len(r) != w:
-                raise ArithmeticError
+            w = l if a is None else n
             zero = 0
             if a is None:
                 a, m, n = [[x if i == j else zero for j in range(w)] for i in range(w)], w, w
             else:
                 b = [[y if i == j else zero for j in range(w)] for i in range(w)]
-        return back([[e + g if op == "+" else e - g for e, g in zip(u, v)] for u, v in zip(a, b)], va, n)
-    except ArithmeticError as e:
-        if type(e) is not ArithmeticError:
-            raise
-        raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" % (op, x.parent(), y.parent())) from None
+        return back([[e + g if op == "+" else e - g for e, g in zip(u, v, strict=True)] for u, v in zip(a, b, strict=True)], va, n)
     except TypeError:
         raise NotImplementedError("matrices over %r and %r are not available together in sagebrush yet" % (R, S)) from None
 
@@ -917,7 +948,7 @@ def _equal(R, rows, S, others, scalar=None):
             if others is None:
                 c, zero = right(scalar), right(S(0))
                 return all(same(left(e), c if i == j else zero) for i, r in enumerate(rows) for j, e in enumerate(r)), A, B
-            return all(same(left(u), right(v)) for u, v in zip(_entries(rows), _entries(others))), A, B
+            return all(same(left(u), right(v)) for u, v in zip(_entries(rows), _entries(others), strict=True)), A, B
     if A == B or _sa().SR not in (A, B) and not _has_variables(A) and not _has_variables(B):
         return None, A, B
     return None, R, S

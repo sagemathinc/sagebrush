@@ -262,6 +262,16 @@ def _inexact_parent(o):
     return P if type(P).__name__ in ("_RealField", "RealField_", "RealDoubleField_", "ComplexField_", "ComplexDoubleField_") else None
 
 
+def _not_scalar(o, matrix=False):
+    """TypeError when o, to be read as a vector, is an element of a ring (a polynomial's coefficients are
+    not a vector) or, with matrix, a matrix."""
+    P = _ffmat()._scalar_parent(o)
+    if P is None and matrix and hasattr(o, "nrows"):
+        P = o.parent()
+    if P is not None:
+        raise TypeError("a vector is needed, not an element of %r" % (P,))
+
+
 def _poly_scalar(o):
     poly = _sys.modules.get("_sage_poly")
     nfp = _sys.modules.get("_sage_nfpoly")
@@ -726,7 +736,12 @@ class Vector(list):
 
             sage: vector([1, 0, 0]).cross_product(vector([0, 1, 0]))
             (0, 0, 1)
+            sage: vector([1, 2]).dot_product(QQ['x'].gen())  # (the coefficients of x were read as the vector (0, 1))
+            Traceback (most recent call last):
+            ...
+            TypeError: a vector is needed, not an element of Univariate Polynomial Ring in x over Rational Field
         """
+        _not_scalar(other, True)
         if _is_ffvector(other):
             return _ffmat()._vector_op(self, other, "cross")
         # (a list or vector is in memory already, its length checked before
@@ -805,6 +820,7 @@ class Vector(list):
             sage: vector([1, 2, 3]).dot_product(vector([4, 5, 6]))
             32
         """
+        _not_scalar(other, True)
         if _is_ffvector(other):
             return _ffmat()._vector_op(self, other, "dot")
         if len(other) != len(self):
@@ -2042,6 +2058,7 @@ class Matrix:
             sage: matrix(ZZ, [[7]]).augment(vector([1/2]))  # sagebrush only
             [  7 1/2]
         """
+        _not_scalar(right)
         right = _read_once(right, self.nrows(), "the vector has more entries than the matrix has rows (%d)")
         if _ffmat()._vec_base(right) is not None:
             right = _ffmat()._one_line(right, True)
@@ -2075,6 +2092,7 @@ class Matrix:
             [1 0]
             [3 1]
         """
+        _not_scalar(bottom)
         bottom = _read_once(bottom, self.ncols(), "number of columns must be the same: more than %d entries")
         if _ffmat()._vec_base(bottom) is not None:
             bottom = _ffmat()._one_line(bottom, False)
