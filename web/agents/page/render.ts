@@ -66,7 +66,7 @@ export function typeset(el: Element, thread?: Thread) {
 //  stays plain)
 const CODE_COLOR_MAX = 64 * 1024;
 export function md(src: string): string {
-  return markdown(src, { remote: "click", highlight: (code, lang) => (code.length <= CODE_COLOR_MAX ? colorBlock(code, lang) : null) });
+  return markdown(src, { texParens: true, remote: "click", highlight: (code, lang) => (code.length <= CODE_COLOR_MAX ? colorBlock(code, lang) : null) });
 }
 
 let headerFor = "";
@@ -125,6 +125,7 @@ export function renderThread() {
     if (!r || r.key !== key) {
       made = true;
       const node = entry.kind === "user" ? userNode(entry) : turnNode(thread, entry);
+      for (const f of hooks.entryNode) f(node, thread);
       if (r) r.node.replaceWith(node);
       r = { node, key };
       rendered.set(eid, r);

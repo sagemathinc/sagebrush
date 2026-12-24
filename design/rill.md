@@ -268,6 +268,7 @@ The routing lands in A1's first PR, with the first `lib/_rill/` source, so later
   | tables and margins (their parts, `[<-`, sort, addmargins, aperm, sweep, scale, xtabs, ftable): `_rill/tablefns.py`, `margins.py`, `ftables.py` | `rill-tables` |
   | attributes and S3 classes: `_rill/attrs.py`, `marks.py`, `methcall.py`, `printing.py`, `replace.py`, `s3.py` | `rill-s3` |
   | calls and frames (`match.arg`, `match.call`, `on.exit`, `sys.*`, `Tailcall`, `Exec`): `_rill/callfns.py`, `_rill/sysframes.py` | `rill-calls` |
+  | calls, symbols and expressions as values, `eval()`; errors, warnings and messages, their handlers and their calls' text: `_rill/language.py`, `evalenv.py`, `conditions.py`, `errors.py`, `deparse.py`, `jumps.py`, `messages.py`, `tries.py`, `warnings.py` | `rill-language` |
   | lists as operands and as data frame columns: `_rill/listops.py`, `_rill/framecol.py`, `_rill/listassign.py` | `rill-lists` |
   | everyday functions, each at its first call (`union`, `noquote`, `combn`, `rle`, `row`): `_rill/combn.py`, `_rill/everyday.py`, `_rill/noquote.py`, `_rill/onneed.py`, `_rill/runs.py`, `_rill/setops.py`, `_rill/tri.py` | `rill-everyday` |
   | any other `_rill/**` | `rill-more` |
@@ -280,7 +281,7 @@ The routing lands in A1's first PR, with the first `lib/_rill/` source, so later
   - `rill.src` and `rill.pre` (the start is precompiled);
   - `rill-more.src`, plus `.pre` only if the build makes one; it doesn't for files no start compiles;
   - `rill-vectors.src` and `.pre`: no start fetches it, but it is compiled ahead (`LATER` in `web/build.ts`), since compiling it took most of the first `sort()`'s 90 ms;
-  - later each family's `.src` (`rill-ggplot2`, `rill-dplyr`, `rill-data`, `rill-graphics`, `rill-plots`, `rill-vectors`, `rill-seqs`, `rill-group`, `rill-df`, `rill-tables`, `rill-s3`, `rill-calls`, `rill-lists`, `rill-everyday`, `rill-text`).
+  - later each family's `.src` (`rill-ggplot2`, `rill-dplyr`, `rill-data`, `rill-graphics`, `rill-plots`, `rill-vectors`, `rill-seqs`, `rill-group`, `rill-df`, `rill-tables`, `rill-s3`, `rill-calls`, `rill-lists`, `rill-language`, `rill-everyday`, `rill-text`).
 - **Growth of existing rows** (the CLI's `lib.gen.js` and `pyjs.cjs`, the TypeScript wiring, and every later increment to a Rill row) is authorized by tight `.growth` markers. They are measured with the exact pull_request gate (Node 24.22.3, bun 1.4.4, equal-length paths) against current master.
 
 ### 6.3 The CLI pays from A1, so it is measured and kept lazy
@@ -454,7 +455,7 @@ Each pin checks that the original values are unchanged byte for byte and that th
 A depth counter alone can't protect a recursive host evaluator: Python's recursion limit or the browser's JavaScript stack could fail first. Rill's evaluator therefore **does not recurse on the host stack for R calls**.
 
 - **The explicit stack.** Closure application, promise forcing, and control flow (`{`, `if`, loops, `switch`, `&&`/`||`) run on an explicit continuation stack, as a trampoline. Deep R recursion grows a Python list, not the host stack.
-- **Builtins that call back into R** (`sapply`, `lapply`, `Reduce`, `do.call`, `tryCatch`'s expression, `eval`, S3 dispatch from an internal generic) re-enter the trampoline. Each re-entry is a host segment, with a measured, fixed number of host frames per segment. The number of nested segments is bounded by a constant `S`, chosen in A1 from that measurement and the smallest host stack among the CLI's Node, Deno and Bun and the browsers, with margin.
+- **Builtins that call back into R** (`sapply`, `lapply`, `Reduce`, `do.call`, `tryCatch`'s expression, `eval`, S3 dispatch from an internal generic) re-enter the trampoline. Each re-entry is a host segment, with a measured, fixed number of host frames per segment. Most builtins now force their arguments on the explicit stack too (`eval.Callback`). For the few that still nest (`aggregate`, `outer`, `with`, `subset`, `attach`, `curve`, `x[i] <- v` of a promise), the host's own limit is the bound, not a constant: a nested evaluation starts only with room to end it, and otherwise R's "evaluation nested too deeply" is raised, which R code can catch.
 - **What counts as depth.** Each closure application and each `eval`/promise-forcing level increments the R depth, compared against `getOption("expressions")`.
   - Valid values are R's documented 25–500000 (`?options`); the default is 5000.
   - Passing the R depth gives R's own message for runaway recursion.
@@ -628,6 +629,7 @@ R 4.5.3 in the corpus oracle (C.UTF-8, glibc 2.43, ICU 78.3) is the single sourc
 | `lm()`: a column of which nearly exactly `1e-07` is left (within the rounding error of what is left: about `1e-9` of that limit, more after a column that was itself nearly dependent) | `$rank`, `$qr$pivot` | either side, by processor | either side |
 | `lm()`: a coefficient too small for an ordinary double (0, or one of the few numbers below about `1e-308`), used in the others | `x <- c(1, 2, 4) * 1e200; y <- c(1, 2, 3) * 1e-200; lm(y ~ x)` | intercept `2e-200` (with a slope of 0) | `5e-201` (with the slope of 6.4e-401, as in exact arithmetic) |
 | `lm()`: a column whose norm is no ordinary double: below about `1e-308`, or above the largest double | `x <- c(1e-310, 1e-310); y <- x; lm(y ~ 0 + x)$coefficients`; `x <- c(1.5e308, 1.5e308); y <- c(1, 2); lm(y ~ 0 + x)$coefficients` | `NaN`; `0` | `1`, the exact answer; refused in words |
+| `round()`, and `printCoefmat()` which rounds with it, to more than 22 decimals, or to `digits` below -22: the result is the double nearest the decimal, ties to the even digit; R's can be some last bits beside it, and its ties go either way | `round(3.5e40, -40) == 4e40`; `round(2.7776317e-33, 44) == 2.7776317e-33` | `FALSE`; `FALSE` | `TRUE`; `TRUE` |
 
 In the binomial and Poisson row, R's tail probability at the jump is 15 ulps above a high-precision (200-bit) reference value (`0x1.203af9ee75622p-49` against `...613`), and that is enough for its quantile search to land one step away; the other named cases are 143 ulps off (R's `ppois` at a mean of 1e-300). Reproducing those values would need R's implementation, which the clean room rules out. Rill's binomial and Poisson tails are within an ulp or two of the reference, so a quantile exactly at a jump may differ from R's by one step. Near 1, where R's upper tails are rounded twice in a way that recorded values settle, `qbinom` follows R.
 

@@ -384,6 +384,9 @@ def _index(sess, f, call, args, known=()):
     x = args[0][1]
     table = is_table(x)
     b = bare(x)
+    if table and sum(name == "drop" for name, _ in args[1:]) > 1:
+        # (a table's drop = is given once, whatever the subscripts: drop-table)
+        raise RError('formal argument "drop" matched by multiple actual arguments')
     if not is_array(x) and not table:
         return _on(sess, f, call, [(name, _flat(bare(v))) for name, v in args])
     if table and not is_array(x):

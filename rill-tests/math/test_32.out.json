@@ -1,0 +1,205 @@
+{
+ "cases": [
+  {
+   "id": "round-near-tie-above",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.000 0.156 5.400 3.220\n"
+  },
+  {
+   "id": "round-near-tie-below",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6.600 0.960 5.220 0.062\n"
+  },
+  {
+   "id": "round-not-by-text",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.10 0.30 8.70 2.67\n"
+  },
+  {
+   "id": "round-beside-a-decimal",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE TRUE TRUE TRUE\n"
+  },
+  {
+   "id": "round-exact-tie",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  0.120  0.380  2.000  4.000 -0.120  0.062  0.188\n"
+  },
+  {
+   "id": "round-no-tie",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.13 0.12 0.38 0.37\n"
+  },
+  {
+   "id": "round-power-of-ten",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  1200  1400  1300 -1200    40\n"
+  },
+  {
+   "id": "round-limit-in--43",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0x1.abe19f58df1cp-43\n0x1.10645d4519cdp-43\n0x1.c21b609ea3cffp-43\n0x1.97524d615e87fp-43\n"
+  },
+  {
+   "id": "round-limit-in--14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0x1.b804d83d71ec3p-14\n0x1.e0f9e02c674a4p-14\n0x1.b6d1309938303p-14\n0x1.ebcd1f4da9736p-14\n"
+  },
+  {
+   "id": "round-limit-in--3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0x1.e0fd67cbb255dp-3\n0x1.18f2c40125fc8p-3\n0x1.22cedaefd6169p-3\n0x1.378c74c841617p-3\n"
+  },
+  {
+   "id": "round-limit-in-0",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0x1.f729b4d5815bcp+0\n0x1.6fa84dd8ed582p+0\n0x1.a06c05bb5e00fp+0\n0x1.4d100d8d7a0dcp+0\n"
+  },
+  {
+   "id": "round-limit-in-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0x1.81daad1aabd9p+3\n0x1.62c821925e643p+3\n0x1.59d54511175dfp+3\n0x1.95c76aad0adc4p+3\n"
+  },
+  {
+   "id": "round-limit-in-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0x1.db3d1148f33p+10\n0x1.fdb17f5362dffp+10\n0x1.abd895364212cp+10\n0x1.29c0e5965b10fp+10\n"
+  },
+  {
+   "id": "round-limit-in-31",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0x1.b6bcb654f9f2cp+31\n0x1.360c497441562p+31\n0x1.d4e441df9e48fp+31\n0x1.92d304288bf5dp+31\n"
+  },
+  {
+   "id": "round-limit-in-46",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0x1.4b3c74edab253p+46\n0x1.c4cf8b8d494cp+46\n0x1.df6da8e3ce2bap+46\n0x1.0b500a335c10dp+46\n"
+  },
+  {
+   "id": "round-limit-out--43",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0x1.e58b7c7b931b5p-43\n0x1.60b6cbac0e589p-43\n0x1.75dd67dbd626cp-43\n0x1.852380cc5bb14p-43\n"
+  },
+  {
+   "id": "round-limit-out--14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0x1.f0cc8df9f7e81p-14\n0x1.81cc8268ae7eap-14\n0x1.6e6291d44c1b6p-14\n0x1.b8665176e65edp-14\n"
+  },
+  {
+   "id": "round-limit-out--3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0x1.8c65f06ad855cp-3\n0x1.02eee0b93a8b4p-3\n0x1.6a4b399f993d2p-3\n0x1.947899aa1377ap-3\n"
+  },
+  {
+   "id": "round-limit-out-0",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0x1.05222fac0c6c7p+0\n0x1.9da4ef12dac08p+0\n0x1.a1d6956443bc2p+0\n0x1.0f616fb445e6ap+0\n"
+  },
+  {
+   "id": "round-limit-out-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0x1.a0996d4aa36ffp+3\n0x1.775c302b4b163p+3\n0x1.ade562bd5ad68p+3\n0x1.5a427c337bd02p+3\n"
+  },
+  {
+   "id": "round-limit-out-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0x1.ad0faac0ae19ep+10\n0x1.f69b31cbd032cp+10\n0x1.40498cb418532p+10\n0x1.74d0df298e6dbp+10\n"
+  },
+  {
+   "id": "round-limit-out-31",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0x1.5e80dffb00becp+31\n0x1.987aa6a873cffp+31\n0x1.4ce746593193cp+31\n0x1.608d94835b1bfp+31\n"
+  },
+  {
+   "id": "round-limit-out-46",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0x1.2ff91355b2b27p+46\n0x1.6f6b8434c906p+46\n0x1.b2b47ae31acebp+46\n0x1.1a124c133921dp+46\n"
+  },
+  {
+   "id": "round-whole",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0x1p+50\n0x1.0000000000008p+50\n0x1p+51\n0x0p+0\n0x1p+1\n0x1p+1\n-0x0p+0\n0x1.7e43c8800759cp+996\n"
+  },
+  {
+   "id": "round-whole-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0x1.0000000000002p+50\n0x1.0000000000005p+50\n"
+  },
+  {
+   "id": "signif-near-tie-above",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]   0.40   6.60   8.68 905.40\n"
+  },
+  {
+   "id": "signif-near-tie-below",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]   0.40   6.40   1.58 672.60\n"
+  },
+  {
+   "id": "signif-exact-tie",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]    0.12    0.38    2.00    4.00   -0.12   40.00   60.00 1200.00\n"
+  },
+  {
+   "id": "signif-no-tie",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]    0.13    0.12 1300.00 1200.00\n"
+  },
+  {
+   "id": "round-far-decimal",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE TRUE TRUE\n[1] 1 1\n[1] 1e-200\n"
+  },
+  {
+   "id": "round-past-308",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] 0\n[1] TRUE\n"
+  },
+  {
+   "id": "round-negative-digits-bits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"-399999.99999999994\"\n[1] \"3.9999999999999995e+18\"\n[1] \"4.9999999999999996e+22\"\n"
+  },
+  {
+   "id": "round-fractional-digits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\n[1] FALSE\n[1] 2.0 2.0 2.0 2.5\n[1] 0\n[1] 1e+308\n[1] 1e+23\n"
+  }
+ ],
+ "file": "rill-tests/math/test_32.R",
+ "format": "rill-out",
+ "v": 1
+}
