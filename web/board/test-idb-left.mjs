@@ -42,6 +42,9 @@ const JS = { "/new.js": await bundle(false), "/old.js": await bundle(true) };
 // (why Chrome loads a page anew on Back: a message on a channel it holds; or its whole cache emptied, as it does on a busy
 //  machine, whatever the pages do)
 const MESSAGE = "BroadcastChannelOnMessage", FLUSHED = "CacheFlushed";
+// (an open behind a left page is given up after WAIT ms: without a message it waits all of that (the control), with one some
+//  100 ms, over a second now and then on a busy runner; so anything under half of it was let go by the message)
+const WAIT = 9000, SOON = WAIT / 2;
 // (before the module: every open counted, and the messages sent when its first event came, before any other listener of it;
 //  with window.hold, an upgrade kept unfinished until window.halted)
 const EARLY = readFileSync(join(here, "../agents/chats-early.js"), "utf8");
@@ -64,7 +67,7 @@ const Channel = window.BroadcastChannel;
 window.BroadcastChannel = class extends Channel { constructor(n) { super(n); channels++; } close() { super.close(); channels--; } postMessage(m) { said++; super.postMessage(m); } };
 const all = (r) => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 const start = (p) => { window.db = null; window.failed = null; p.then((d) => (window.db = d ?? "none"), (e) => (window.failed = String(e))); return true; };
-const seen = async (p) => { const t = performance.now(), d = await Promise.race([p, new Promise((r) => setTimeout(() => r(null), 9000))]); return { ms: performance.now() - t, db: d }; };
+const seen = async (p) => { const t = performance.now(), d = await Promise.race([p, new Promise((r) => setTimeout(() => r(null), ${WAIT}))]); return { ms: performance.now() - t, db: d }; };
 const schema = (d) => d && [d.version, [...d.objectStoreNames]];
 </script>${early ? `<script>${EARLY}</script>` : ""}<script type="module" src="${js}"></script>`;
 const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (req) => {
@@ -109,7 +112,7 @@ try {
     }
     await t.go("/b");
     const next = await t.ev(`seen(${open}("${db}")).then((s) => { const r = { ms: s.ms, schema: schema(s.db) }; s.db?.close(); return r; })`);
-    ok(next?.ms < 1000, `${db}: the next page's open is answered soon (${Math.round(next?.ms)} ms)`);
+    ok(next?.ms < SOON, `${db}: the next page's open is answered soon (${Math.round(next?.ms)} ms)`);
     is(next?.schema, full, `${db}: and has the whole schema`);
     is(await t.ev("channels"), 0, `${db}: and the page holds no channel then`);
     await t.ev("history.back(); 1");
@@ -130,13 +133,13 @@ try {
       await t.ev(`window.hold = true; start(openIdb())`);
       ok(await t.until("held === 1"), "(the chats' database: its creation is held unfinished)");
       await t.go("/early");
-      const script = await t.ev(`seen(__sbChatsEarly).then((s) => [s.ms < 1000, s.db])`);
+      const script = await t.ev(`seen(__sbChatsEarly).then((s) => [s.ms < ${SOON}, s.db])`);
       is(script, [true, []], "the chats: the next page's first script reads them soon");
     } else {
       await t.ev(`{ const early = ${JSON.stringify(EARLY)}; addEventListener("pagehide", () => (0, eval)(early)); } 1`);
       await t.go("/b");
     }
-    is(await t.ev(`seen(openIdb("sagebrush-agents-chats", 9000)).then((s) => !!s.db && s.ms < 1000)`), true, `the chats, the ${first}'s open left: the next page's store opens soon`);
+    is(await t.ev(`seen(openIdb("sagebrush-agents-chats", ${WAIT})).then((s) => !!s.db && s.ms < ${SOON})`), true, `the chats, the ${first}'s open left: the next page's store opens soon`);
     is(await t.ev("channels"), first === "bundle" ? 1 : 0, `the chats, the ${first}'s open left: no channel of the open is held then`);
     await t.ev(`localStorage.removeItem("sb-ui"); all(indexedDB.deleteDatabase("sagebrush-agents-chats"))`);
     await t.close();
@@ -169,7 +172,7 @@ try {
     await t.go("/b");
     // (one knock sent by hand: what is left of this one is then read as it is, with no upgrade asked for)
     await t.ev(`new BroadcastChannel("sagebrush-idb-open:files").postMessage(0)`);
-    is(await t.ev(`seen(all(indexedDB.open("files"))).then(async (s) => { const r = [s.ms < 1000, schema(s.db), await all(s.db.transaction("entries").objectStore("entries").getAll())]; s.db.close(); return r; })`),
+    is(await t.ev(`seen(all(indexedDB.open("files"))).then(async (s) => { const r = [s.ms < ${SOON}, schema(s.db), await all(s.db.transaction("entries").objectStore("entries").getAll())]; s.db.close(); return r; })`),
       [true, before, [file]], "the next page finds the old version as it was, its files in it");
     is(await t.ev(`openWorkspaceDb("files").then(async (d) => { const r = [schema(d), await all(d.transaction("entries").objectStore("entries").getAll())]; d.close(); return r; })`), [WS, [file]], "and upgrades it itself, the files kept");
     await t.close();
@@ -185,7 +188,7 @@ try {
     await t.ev(`all(db.transaction("meta", "readwrite").objectStore("meta").put("kept", "k"))`);
     is(await t.ev("channels"), 0, "a page whose opens are answered holds no channel");
     await t.go("/b");
-    is(await t.ev(`seen(openWorkspaceDb("done")).then(async (s) => { const r = [s.ms < 1000, schema(s.db), await all(s.db.transaction("meta").objectStore("meta").get("k"))]; s.db.close(); return r; })`), [true, WS, "kept"], "its database is whole for the next page");
+    is(await t.ev(`seen(openWorkspaceDb("done")).then(async (s) => { const r = [s.ms < ${SOON}, schema(s.db), await all(s.db.transaction("meta").objectStore("meta").get("k"))]; s.db.close(); return r; })`), [true, WS, "kept"], "its database is whole for the next page");
     // (a message by hand, as a page queued for this very database sends)
     await t.ev(`{ const c = new BroadcastChannel("sagebrush-idb-open:done"); c.postMessage(0); c.close(); } new Promise((r) => setTimeout(r, 100))`);
     if (kept(await t.back("/a"), t, "the first page is still in the cache")) is(await t.ev(`all(db.transaction("meta").objectStore("meta").get("k")).then((x) => [x, opens, closings])`), ["kept", 1, 0], "and its connection still works, not opened again");
@@ -261,7 +264,7 @@ try {
   {
     at = "the control";
     let ms = 0;
-    for (let i = 0; i < 5 && !(ms > 1000); i++) {
+    for (let i = 0; i < 5 && !(ms > SOON); i++) {
       const t = await tab();
       await t.go("/old-a");
       await t.ev(`window.hold = true; start(openWorkspaceDb("control${i}"))`);
@@ -270,7 +273,7 @@ try {
       ms = await t.ev(`seen(openWorkspaceDb("control${i}")).then((s) => s.ms)`);
       await t.close();
     }
-    ok(ms > 1000, `(control: without a message the next page's open waits, ${Math.round(ms)} ms)`);
+    ok(ms > SOON, `(control: without a message the next page's open waits, ${Math.round(ms)} ms)`);
   }
 } catch (e) {
   failures++;
