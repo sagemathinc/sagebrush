@@ -21,7 +21,7 @@ export function compare(a: string, b: string): number {
   if (!x[4] !== !y[4]) return x[4] ? -1 : 1;
   return x[4] === y[4] ? 0 : x[4]! < y[4]! ? -1 : 1;
 }
-const count = (x: unknown): number | undefined => (Number.isSafeInteger(x) && (x as number) >= 0 && (x as number) < 100_000 ? (x as number) : undefined);
+export const count = (x: unknown): number | undefined => (Number.isSafeInteger(x) && (x as number) >= 0 && (x as number) < 100_000 ? (x as number) : undefined);
 const isMap = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 
 /** What its updater last said of itself. */

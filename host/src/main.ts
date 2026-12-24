@@ -351,7 +351,8 @@ export function startHost(o: HostOptions) {
           const p = obj(raw), when = str(p, "when", { max: 8, def: "idle" });
           if (when !== "idle" && when !== "now") throw new VerbError(ERR.BAD_PARAMS, "when: idle or now");
           for (const k of ["rollback", "cancel"]) if (p[k] !== undefined && typeof p[k] !== "boolean") throw new VerbError(ERR.BAD_PARAMS, `${k}: true or false`);
-          return { when: when as "idle" | "now", rollback: p.rollback === true, cancel: p.cancel === true, ...(p.version === undefined ? {} : { expect: str(p, "version", { max: 60 }) }) };
+          if (p.turns !== undefined && !(Number.isSafeInteger(p.turns) && (p.turns as number) >= 0)) throw new VerbError(ERR.BAD_PARAMS, "turns: how many may be stopped");
+          return { when: when as "idle" | "now", rollback: p.rollback === true, cancel: p.cancel === true, ...(p.version === undefined ? {} : { expect: str(p, "version", { max: 60 }) }), ...(p.turns === undefined ? {} : { turns: p.turns as number }) };
         },
         handler: (p) => admin!.upgrade(p),
       });

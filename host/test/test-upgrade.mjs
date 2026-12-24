@@ -384,6 +384,15 @@ chats.paused = null;
   ok(!res.ok && /0\.1\.3 is the version ready there now, not 0\.1\.2/.test(res.error) && ad.upgrading === null && ch.n === 1 && ch.paused === null, "another version than the one meant is ready: refused, nothing stopped", res);
   res = ad.upgrade({ when: "idle", expect: "0.1.3" });
   ok(res.ok && res.to === "0.1.3", "…and the one meant is installed", res);
+  // (more turns run than the person agreed to stop: none is, whether it waits already or not)
+  ch.n = 2;
+  res = ad.upgrade({ when: "now", expect: "0.1.3", turns: 1 });
+  ok(!res.ok && res.more === 2 && ch.n === 2 && ad.upgrading?.when === "idle", "now, while it waits, with more turns running than agreed to: none stopped, it goes on waiting", res);
+  ad.upgrade({ cancel: true });
+  res = ad.upgrade({ when: "now", expect: "0.1.3", turns: 1 });
+  ok(!res.ok && res.more === 2 && ch.n === 2 && ad.upgrading === null && ch.paused === null, "…and nothing begun when nothing is under way", res);
+  res = ad.upgrade({ when: "now", expect: "0.1.3", turns: 2 });
+  ok(res.ok && ch.n === 0, "…as many as agreed to: stopped", res);
   ad.upgrade({ cancel: true });
   ad.stop();
 

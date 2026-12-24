@@ -222,7 +222,24 @@ try {
   ok(r.ok && H.admin.upgrading === null && H.chats.paused === null, "HU-cancel: cancelled: still 0.1.5, 0.1.6 still ready", r.line);
 
   // ---- now: the turn is stopped; a message sent while the host is away goes after, also from another chat
-  await press("Update"); await says(/^Update to 0\.1\.6: 1 running turn there/); await forget();
+  // (a turn begun in another tab after the page last asked, before the host has the word: neither is stopped)
+  {
+    const Q = await B.tab();
+    await Q.navigate(`${site}/agents/?speed=20&other=1`);
+    await Q.until(`!!document.querySelector("#threads .thost .conn.on")`, 15_000);
+    await Q.ev(`(document.querySelector('#threads .thost[data-key="host:${ID}"] .tnew-host').click(), true)`);
+    await Q.until(`/^host-/.test(document.querySelector("#threads .thread.on")?.dataset.thread ?? "") && !${box}`); await sleep(150);
+    await Q.draft("hold on, from the other tab"); await sleep(80);
+    await press("Update"); await says(/^Update to 0\.1\.6: 1 running turn there/);
+    at["host.upgrade"] = async () => { delete at["host.upgrade"]; await Q.key("Enter", { modifiers: 8 }); await running(2); };
+    await press("Now (stops 1");
+    r = await says(/^Update to 0\.1\.6: 2 running turns there .*It has changed there just now/, 15_000);
+    ok(r.ok && H.chats.busy() === 2 && H.admin.upgrading === null && H.chats.paused === null, "HU-other-tab: a turn begun in another tab as Now is pressed: neither stopped, the choice says two", { line: r.line, busy: H.chats.busy() });
+    await press("Not now");
+    await Q.send("Page.navigate", { url: "about:blank" });
+    await P.send("Page.bringToFront"); // (a tab behind another draws no frames, and holds on to what it last drew)
+  }
+  await press("Update"); await says(/^Update to 0\.1\.6: 2 running turns there/); await forget();
   down = 4000;
   await press("Now");
   r = await says(/^Restarting… /, 15_000);
@@ -316,6 +333,15 @@ try {
   r = await says(/didn't answer just now, so nothing was started/);
   ok(r.ok && !begun.length && /0\.1\.8 is ready/.test(r.line), "HU-no-word: the host doesn't say how it is: nothing begun on what it said before", { line: r.line, begun });
   mute = false;
+  now = { ...now, turns: 1, draining: { to: "0.1.8", when: "idle", waiting: 1 } };
+  tellPage(now); await says(/^Updating to 0\.1\.8 once 1 running turn ends/);
+  mute = true;
+  await press("Now (stops 1");
+  r = await says(/^Updating to 0\.1\.8 once 1 running turn ends .*didn't answer just now, so nothing was started/, 4000);
+  ok(r.ok && !begun.length, "HU-no-word-waiting: …nor while an update waits: said there too, and it goes on waiting", { line: r.line, begun });
+  mute = false;
+  now = { ready: "0.1.8", status: "ready 0.1.8", turns: 0 };
+  tellPage(now); await says(/didn't go ahead|0\.1\.8 is ready/);
 
   // (a host that doesn't say how many turns run there: what this page knows of its chats counts, in "Your hosts" too)
   hold();
