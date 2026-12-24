@@ -52,6 +52,8 @@ export type LibManifest = {
   packages: { registry: unknown; dirs: Record<string, string> };
   /** group -> its offline item (web/offline-inventory.mts), set by web/build.ts */
   items?: Record<string, string>;
+  /** compiler code, only on a decorated call */
+  jit?: ChunkRef;
   /** the pinned zone data's index (web/tzdata-chunks.mts), for a browser's time */
   tzdata?: ChunkRef & { version: string };
 };
@@ -113,7 +115,7 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
     if (/^_rill\/(listops|framecol|listassign)\.py$/.test(path)) return "rill-lists"; // lists as operands and as columns
     // calls, symbols and expressions as values, eval(); an error or a warning, its handlers, its call's text
     if (/^_rill\/(conditions|deparse|errors|evalenv|jumps|language|messages|tries|warnings)\.py$/.test(path)) return "rill-language";
-    if (/^_rill\/(arrayfns|combn|everyday|moretext|noquote|onneed|runs|setops|timing|tri)\.py$/.test(path)) return "rill-everyday"; // union, noquote and other everyday functions
+    if (/^_rill\/(arrayfns|combn|everyday|moretext|noquote|onneed|runs|setops|timing|tri|writetab)\.py$/.test(path)) return "rill-everyday"; // union, noquote and other everyday functions
     return "rill-more";
   }
   // (Sprig's files no start uses, the same way: plotting is its own group, anything else sprig-more, never mod-sprig;
@@ -176,8 +178,8 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
 }
 // Sage-layer modules whose group is their own though they import another at module level: Graph imports sage_plot,
 // and in its group plot()'s users, more than Graph's, would fetch Graph's 66 kB too (16 kB compressed), to save
-// Graph's users one fetch
-const SAGE_OWN_GROUP = new Set(["_sage_graph"]);
+// Graph's users one fetch; _sage_nf imports its ideals inside functions, so a number field alone doesn't fetch them
+const SAGE_OWN_GROUP = new Set(["_sage_graph", "_sage_nf_ideal"]);
 // The group of Sage-layer module `top` no start uses: its DEPS parent's, while that isn't a start's, else its own
 function sageDomainGroup(top: string, sets: Record<string, Set<string>>): string {
   return "mod-sage-" + sageDomainRoot(top, sets).replace(/^_?sage_/, "").replace(/_/g, "-");
