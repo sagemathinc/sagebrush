@@ -667,7 +667,7 @@ def eigh(a, b=None, *, lower=True, eigvals_only=False, overwrite_a=False, overwr
             l = _chol(l)
         except LinAlgError:
             raise LinAlgError("The leading minor of order %d of B is not positive definite. The factorization of B "
-                              "could not be completed and no eigenvalues or eigenvectors were computed." % _pd_info(l)) from None
+                              "could not be completed and no eigenvalues or eigenvectors were computed." % _posdef_info(l)) from None
         m = _structured(m, "her", lower)
         if type == 1:
             tmp = solve_triangular(l, m, lower=True)
@@ -902,7 +902,7 @@ def _banded(ab, b, bands, lower, check_finite, overwrite_b=False):
             f = cho_factor(a, lower, check_finite=False)
         except LinAlgError:
             raise LinAlgError("%dth leading minor not positive definite" %
-                              _pd_info(_work(a if lower else _adj(a)))) from None
+                              _posdef_info(_work(a if lower else _adj(a)))) from None
         return cho_solve(f, b, overwrite_b=overwrite_b, check_finite=False)
     try:
         return solve(a, b, overwrite_b=overwrite_b, check_finite=False)
@@ -1298,7 +1298,7 @@ def svdvals(a, overwrite_a=False, check_finite=True):
 
 # ---------------------------------------------------------------- Cholesky, LU, QR
 
-def _pd_info(m):
+def _posdef_info(m):
     """the order of m's first leading minor that is not positive definite
     (LAPACK potrf's info), m not positive definite: by bisection, as each
     leading minor past the first such one is not either"""
@@ -1332,7 +1332,7 @@ def cholesky(a, lower=False, overwrite_a=False, check_finite=True):
             try:
                 _chol(m)
             except LinAlgError:
-                raise LinAlgError("Internal potrf return info = [%d] for slices [%d]." % (_pd_info(m), i)) from None
+                raise LinAlgError("Internal potrf return info = [%d] for slices [%d]." % (_posdef_info(m), i)) from None
         raise
     return _reuse(a1, _back(r, _single(a1)), overwrite_a, allow_c=True)
 
