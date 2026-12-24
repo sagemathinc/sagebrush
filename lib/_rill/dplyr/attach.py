@@ -538,7 +538,7 @@ def _by_group(name):
     return f
 
 
-# (cases.py and verbs.py are read at the first use of one of these: a chunk of their own, web/lib-chunks.mts)
+# (cases.py and verbs.py are each read at the first use of one of these: chunks beside this one, web/lib-chunks.mts)
 def _case(name, unevaluated=False):
     def f(sess, call, args):
         from . import cases
