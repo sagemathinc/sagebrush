@@ -1966,9 +1966,11 @@ const { builtinModules } = require("node:module");
 const REPO = join(__dirname, "..", "..");
 const FAKE = "web/notebook/remote-fake.js";
 const CANON_ENTRY = "require.main?.filename ?? process.argv[1]";
-/** The closure's reviewed dynamic-code sites: the compiler's generated accessors and numpy's kernels, each a
- * `new Function` over its own parameters with no module in reach; their count per file, exactly (any other fails). */
-const DYNAMIC_REVIEWED: Record<string, number> = { "src/runtime/index.ts": 1, "src/runtime/numpy.ts": 3, "src/runtime/object.ts": 4 };
+/** The closure's reviewed dynamic-code sites: the compiler's generated accessors, numpy's kernels and the JIT's
+ * specialisations (src/jit/emit-js.ts: one `new Function("H", "INTR", "K", src)`, src emitted from the typed IR,
+ * reaching only the helpers H, INTR and K passed in), each a `new Function` over its own parameters with no module
+ * in reach; their count per file, exactly (any other fails). */
+const DYNAMIC_REVIEWED: Record<string, number> = { "src/runtime/index.ts": 1, "src/runtime/numpy.ts": 3, "src/runtime/object.ts": 4, "src/jit/emit-js.ts": 1 };
 /** The function declaration a node is in, or null. */
 function enclosingFn(n: any): any {
   for (let p = n.parent; p; p = p.parent) if (tsapi.isFunctionDeclaration(p)) return p;

@@ -51,8 +51,15 @@ function translate(p: string, flags: number, bytes = false, pattern: any = null)
   // Leading global inline flags: (?aiLmsux), as CPython's _parse_flags
   // reads them: L only in a bytes pattern, u only in a str one, and one of
   // a, u and L in each group (a and u in two groups: fix_flags, later)
+  // Comments, and with VERBOSE the blanks and # comments, may come before and between them, as they are no items.
   let m: RegExpExecArray | null;
-  while ((m = /^\(\?([aiLmsux]+)\)/.exec(p)) !== null) {
+  for (;;) {
+    const skip = /^(?:\(\?#(?:[^\\)]|\\[^])*\))*/;
+    const skipX = /^(?:\(\?#(?:[^\\)]|\\[^])*\)|[ \t\n\r\v\f]|#(?:[^\\\n]|\\[^])*(?:\n|$))*/;
+    const before = (flags & X ? skipX : skip).exec(p)![0].length;
+    if ((m = /^\(\?([aiLmsux]+)\)/.exec(p.slice(before))) === null) break;
+    p = p.slice(before);
+    base += before;
     let own = 0;
     for (let k = 0; k < m[1].length; k++) {
       const c = m[1][k];
