@@ -3,7 +3,7 @@
 // its pinned size and SHA-256 before anything runs it, and in the host's own folder only.
 //   bun host/test/test-kernel-install.mjs      (REAL=1: also the pinned release itself, about 37 MB downloaded)
 // ci: checks.1 order=89 runner=bun
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { sagebrushCommand } from "../src/kernels/kernels.ts";
 import { notebookProgram, ownCopy } from "../src/kernels/program.ts";
@@ -47,13 +47,39 @@ ok(R.asked.length === 1, "once it's there it isn't downloaded again");
 H.stop();
 
 // what isn't the pinned program is never run, and nothing of it stays
-const tries = async (o) => { const d = mkdtempSync(join(root, "d-")), p = notebookProgram({ dir: d, log: () => {}, ...o }); writeFileSync(ran, ""); p.install(true); await until(() => p.install(false).state !== "installing", 10_000); return { ...p.install(false), left: existsSync(join(d, "agents")) ? readdirSync(join(d, "agents")) : [], ran: readFileSync(ran, "utf8"), p }; };
+const tries = async (o, d = mkdtempSync(join(root, "d-"))) => { const p = notebookProgram({ dir: d, log: () => {}, ...o }); writeFileSync(ran, ""); p.install(true); await until(() => p.install(false).state !== "installing", 10_000); return { ...p.install(false), left: existsSync(join(d, "agents")) ? readdirSync(join(d, "agents")) : [], ran: readFileSync(ran, "utf8"), p }; };
 let r = await tries(R.put("1.0.1", program("1.0.1"), (b) => { const c = Buffer.from(b); c[c.length >> 1] ^= 1; return c; }));
 ok(r.state === "failed" && /sha256/.test(r.error) && !r.ran && !r.left.length, "one byte changed: refused by its SHA-256, never run", r);
 r = await tries(R.put("1.0.2", program("1.0.2"), (b) => Buffer.concat([b, b])));
 ok(r.state === "failed" && !r.ran && !r.left.length, "larger than its pin: refused, never run", r);
 r = await tries(R.put("1.0.3", program("1.0.4")));
 ok(r.state === "failed" && /doesn't run here/.test(r.error) && !r.left.length, "a program that says another version: not installed", r);
+r = await tries(R.put("1.0.6", `#!/bin/sh\necho "sagebrush needs 1.0.6 of its library" >&2\necho "other 1.0.6"\n`));
+ok(r.state === "failed" && /doesn't run here/.test(r.error) && !r.left.length, "one that only mentions the version: not installed", r);
+
+// what's at its place already
+{
+  const v = R.put("2.0.0", program("2.0.0")), at2 = (d) => join(d, "agents", "sagebrush-2.0.0"), fresh = () => { const d = mkdtempSync(join(root, "p-")); mkdirSync(join(d, "agents"), { recursive: true }); return d; };
+  let d = fresh(); mkdirSync(at2(d)); writeFileSync(join(at2(d), "notes.txt"), "mine"); writeFileSync(join(at2(d), "sagebrush"), "x");
+  let n = R.asked.length; r = await tries(v, d);
+  ok(r.state === "failed" && /something else at .*sagebrush-2\.0\.0: move it/.test(r.error) && readFileSync(join(at2(d), "notes.txt"), "utf8") === "mine" && R.asked.length === n, "a folder there with something else in it: said, left as it is, and nothing downloaded", r);
+  ok(ownEntries(d).other.includes(at2(d)), "…and not uninstall's to remove");
+  d = fresh(); writeFileSync(at2(d), "a file"); r = await tries(v, d);
+  ok(r.state === "failed" && readFileSync(at2(d), "utf8") === "a file", "a file there: left as it is", r);
+  d = fresh(); const away = fresh(); writeFileSync(join(away, "sagebrush"), "theirs"); symlinkSync(away, at2(d)); r = await tries(v, d);
+  ok(r.state === "failed" && readFileSync(join(away, "sagebrush"), "utf8") === "theirs" && ownEntries(d).other.includes(at2(d)), "a link there: what it leads to is left as it is", r);
+  d = fresh(); mkdirSync(at2(d)); writeFileSync(join(at2(d), "sagebrush"), "#!/bin/sh\n"); chmodSync(join(at2(d), "sagebrush"), 0o600);
+  ok(ownCopy(d) === null && sagebrushCommand(d, {}, () => "/usr/bin/sagebrush")?.[0] === "/usr/bin/sagebrush" && notebookProgram({ dir: d, log: () => {}, ...v }).install(false).state === "none", "a copy that can't be run isn't the program: the PATH's is used");
+  r = await tries(v, d);
+  ok(r.state === "installed" && ownCopy(d) === join(at2(d), "sagebrush"), "…and installing puts a good one in its place", r);
+  // left when the host ended while it was installing
+  d = fresh(); const part = join(d, "agents", ".install-sagebrush-12-1700000000000"), kept = join(d, "agents", ".install-sagebrush-12-1700000000001"), others = [".install-claude-1", "sagebrush-2.0.0.backup"];
+  mkdirSync(part); writeFileSync(join(part, "sagebrush.xz.part"), "half"); mkdirSync(kept); writeFileSync(join(kept, "other.txt"), "mine");
+  for (const o of others) mkdirSync(join(d, "agents", o));
+  notebookProgram({ dir: d, log: () => {}, ...v });
+  ok(!existsSync(part) && readFileSync(join(kept, "other.txt"), "utf8") === "mine" && others.every((o) => existsSync(join(d, "agents", o))), "a half-done install is cleared at the next start, and nothing else", readdirSync(join(d, "agents")));
+  ok(ownEntries(d).other.includes(join(d, "agents", "sagebrush-2.0.0.backup")), "a folder with a name like it isn't uninstall's to remove");
+}
 r = await tries({ ...R.put("1.0.5", program("1.0.5")), url: `${R.url}/none` });
 ok(r.state === "failed" && /404/.test(r.error), "not at its address: said", r);
 r.p.install(true);

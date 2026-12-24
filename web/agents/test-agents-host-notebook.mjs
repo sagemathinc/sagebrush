@@ -45,6 +45,11 @@ const CODE = {
   after: `print("x is", x)`,
   ticks: `import time as t2\nfor i2 in range(30):\n    print("t%d;" % i2, end="", flush=True)\n    t2.sleep(0.1)`,
   where: `import os.path as p3\nprint("sees it:", p3.exists("secret.txt"))`,
+  z1: `z = 1`,
+  z3: `print("z is", z)`,
+  z2: `z = 2`,
+  bad: `w = 5\nopen("bad.txt", "a").write("b")\nraise ValueError("half done")`,
+  dep: `print("w is", w)`,
 };
 const file = join(home, "proj", "run.ipynb");
 writeFileSync(file, JSON.stringify({ cells: Object.entries(CODE).map(([id, source]) => ({ cell_type: "code", id, metadata: {}, source, execution_count: null, outputs: [] })), metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" } }, nbformat: 4, nbformat_minor: 5 }, null, 1));
@@ -53,7 +58,7 @@ process.env.STUB_LOG = join(home, "stub.log");
 const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(home, "work"), origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} };
 const STUB_VERSION = "9.8.7";
 const RL = await fakeRelease();
-const release = (v) => RL.put(v, `#!/bin/sh\n[ "$1" = --version ] && { echo "sagebrush ${v}"; exit 0; }\nexec ${JSON.parse(process.env.SB_SAGEBRUSH).map((w) => `'${w}'`).join(" ")} "$@"\n`);
+const release = (v) => RL.put(v, `#!/bin/sh\n[ "$1" = --version ] && { echo "sagebrush ${v}"; exit 0; }\nexec ${sagebrushCommand("", { SB_SAGEBRUSH: process.env.SB_SAGEBRUSH }, () => null).map((w) => `'${w}'`).join(" ")} "$@"\n`);
 let H = startHost({ ...hostOpts, port: 0 });
 const LOC = `machine:${H.transport.keys.id}`;
 
@@ -163,6 +168,31 @@ try {
   ok("HN-reload-once", readFileSync(join(home, "proj", "runs.txt"), "utf8") === before1, "…the cell that made them not run again (the notebook is reactive)", readFileSync(join(home, "proj", "runs.txt"), "utf8"));
   const now = JSON.parse(readFileSync(join(hostOpts.dir, "kernels.json"), "utf8"));
   ok("HN-reload-same", H.kernels.count() === 1 && JSON.stringify(now) === JSON.stringify(before), "…the same process there", { before, now });
+
+  // ---- loaded again after its cells were put in another order, and after a cell that failed: only what would run the
+  //      same again counts as run
+  await run("z3");
+  await until(`${out("z3")}.trim() === "z is 1" && ${idle("z3")}`, 20000);
+  await run("bad");
+  await until(`/half done/.test(${out("bad")}) && ${idle("bad")}`, 20000);
+  const isStale = (k) => ev(`${cell(k)}.classList.contains("stale")`);
+  ok("HN-order-before", !(await isStale("z3")) && !(await isStale("after")), "(the cells that ran are up to date)");
+  await onHost(() => /half done/.test(readFileSync(file, "utf8")));
+  await send("Page.navigate", { url: "about:blank" });
+  await sleep(500);
+  const nbf = JSON.parse(readFileSync(file, "utf8")), at = (k) => nbf.cells.findIndex((c) => [c.source].flat().join("") === CODE[k]);
+  nbf.cells.splice(at("z3"), 0, ...nbf.cells.splice(at("z2"), 1));
+  writeFileSync(file, JSON.stringify(nbf, null, 1));
+  await go(`${origin}/agents/?speed=20`);
+  if (!(await seen(`!!${nb} && !!${cell("first")}`, 8000))) await show();
+  await seen(`/idle/.test(${word("hnb-kstate")})`, 15000);
+  ok("HN-order", await seen(`${cell("z3")}.classList.contains("stale")`, 10000) && !(await isStale("after")), "a cell that would use another cell's variable now isn't up to date; one that wouldn't is", [await isStale("z3"), await isStale("after")]);
+  await run("z3");
+  ok("HN-order-run", await seen(`${out("z3")}.trim() === "z is 2" && ${idle("z3")}`, 20000), "…and running it gives the new one's value", await ev(out("z3")));
+  const bads = readFileSync(join(home, "proj", "bad.txt"), "utf8");
+  await run("dep");
+  ok("HN-failed", await onHost(() => readFileSync(join(home, "proj", "bad.txt"), "utf8") === bads + "b") && !(await ev(`/w is/.test(${out("dep")})`)), "a cell that failed isn't taken as run after a reload: it runs again before what uses it", readFileSync(join(home, "proj", "bad.txt"), "utf8"));
+  await until(`!${nb}.querySelector('.cell.running, .cell.queued')`, 20000);
 
   // ---- run in this browser, and on the host again
   await more("runon");
