@@ -472,6 +472,62 @@ def _tower_meet(t, o):
     raise TypeError("unsupported operand parent(s): '%s' and '%s'" % (R, o.parent()))
 
 
+def _symbolic_compared(m, w, reverse=False, ne=False):
+    """m == w (w == m when reverse; != when ne) for a fraction m in several variables and w in SR[x] or its fraction
+    field.  Over SR, m is in the larger ring when that has the variable x, and nowhere otherwise.  Over another ring it
+    is a constant, an element of SR; then the answer is the relation of the first coefficients, from the top, that
+    aren't known to be equal, as Sage's.
+
+    EXAMPLES::
+
+        sage: X = QQ['x,y'].gen(0); w = SR['x'].gen(); Z = SR['x,y'].gen(0)
+        sage: 1/X == 1/w, X/X == w/w, 1/X == w/(w + 1), 1/X != w/(w + 1), 1/Z == 1/w
+        (False, True, x == 1, x != 1, True)
+    """
+    from sage_all import SR
+    R, whole = m._num.parent(), type(w).__name__ == "_TowerPolynomial"
+    n, d = (w, None) if whole else (w._num, w._den)
+    if R._base is SR:
+        names = list(R.variable_names())
+        if n.parent()._name not in names:
+            return ne
+        k = names.index(n.parent()._name)
+
+        def product(f, p):
+            # (f*p by monomials: R itself takes no symbolic coefficient)
+            out = {}
+            for e, c in f.dict().items():
+                for i in range(p.degree() + 1 if p is not None else 1):
+                    t = tuple(e[:k]) + (e[k] + i,) + tuple(e[k + 1:])
+                    out[t] = out.get(t, SR(0)) + SR(c) * (p[i] if p is not None else 1)
+            return out
+        l, r = product(m._num, d), product(m._den, n)
+        return all(l.get(t, SR(0)) == r.get(t, SR(0)) for t in {**l, **r}) != ne
+    try:
+        a, b = SR(m._num), SR(m._den)
+    except (TypeError, ValueError):
+        return ne  # (over a finite field)
+    if whole:
+        if n.degree() > 0:
+            return ne
+        l, r = a / b, SR(n[0])
+        if l.is_trivial_zero() and r.is_trivial_zero():
+            return not ne
+        l, r = (r, l) if reverse else (l, r)
+        return l != r if ne else l == r
+    # (cross-multiplied: a*d == b*n; two constants give their relation even when it is known to hold)
+    l, r = ([] if c.is_trivial_zero() else [p[i] * c for i in range(p.degree() + 1)] for p, c in ((n, b), (d, a)))
+    if len(l) != len(r) and max(len(l), len(r)) > 1:
+        return ne
+    if len(l) < 2 and (l or r):
+        l, r = (l or [SR(0)])[0], (r or [SR(0)])[0]
+        return l != r if ne else l == r
+    for x, y in zip(reversed(l), reversed(r)):
+        if not x == y:
+            return x != y if ne else x == y
+    return not ne
+
+
 def _field_ideal(K, gens):
     """The ideal of the field K that the gens make: (1), or (0)."""
     return FieldIdeal(K, K(1) if any(gens) else K(0))
