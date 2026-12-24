@@ -10,7 +10,8 @@
 //     /hosts/<id>/grants): a host opens a kernel or a terminal only under such a grant. A machine of the fleet with no
 //     grant yet is listed under the form with a button doing just that grant.
 // Every signed write needs a sign-in under fresh_ms (GET /api/fleet/v1/session): the page names that session in the
-// x-fleet-expect-* headers, and offers a fresh sign-in when it has run out.
+// x-fleet-expect-* headers, and at the click asks for a new sign-in in a window of its own when it has run out
+// (confirmed below), so what the page shows stays.
 //   - Opened by the site's hosts page as /fleet/#bind: the browser-key binding (bindBrowserKey). Its messages go only to
 //     the opener, at the exact site origin, and only a message from exactly that origin and that window, for this
 //     browser's own fleet, is read; the person sees the site, the fleet, the key's fingerprint and the expiry, and
@@ -19,6 +20,7 @@
 //   - It reads nothing from its URL but the #bind mode itself, and talks only to its own origin (connect-src 'self')
 //     and, in bind mode, to its opener by postMessage.
 import { advancePinOnChain, approveHostPair, bindBrowserKey, BIND_LIFE_MS, createFleet, deviceKey, fleetsHere, grantHostEngine, pin, resetUnfinished, type NewFleet, type PairLookup } from "../../../workspace/fleet-device.ts";
+import { DURATIONS, fleetSessionNow, pageRequester } from "../../../auth-client/dialog.ts";
 import { fleetCore } from "../../../workspace/fleet/install.ts";
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
@@ -78,12 +80,23 @@ async function session(): Promise<Session | null> {
 /** Whether the session's sign-in is recent enough for a signed write (with a margin for the time the person takes). */
 const fresh = (s: Session) => s.reauth_ms !== null && s.now_ms - s.reauth_ms < s.fresh_ms - 30_000;
 
-function reauthLink(why: string) {
-  const p = el("p", why + " ");
-  const a = el("a", "Sign in again");
-  a.href = "/auth/login?return=%2Ffleet%2F&reauth=1";
-  p.append(a);
-  return p;
+// (a session here lasts 8 hours at most, so nothing longer is offered. The window's own page can't say it is done: this
+//  origin runs no script but the page's (keys.ts HEADERS). Coming back to this page asks the service.)
+const request = pageRequester(window, undefined, {
+  durations: DURATIONS.filter(([v]) => v === "" || v === "8h"),
+  session: async () => { const s = await session(); return s && fleetSessionNow({ account: s.account, reauthMs: s.reauth_ms, nowMs: s.now_ms, freshMs: s.fresh_ms }); },
+});
+/** The session now, `account`'s and recent enough for a signed write, the person asked to sign in again when it isn't;
+ * or why there is none. */
+async function confirmed(account: string, action: string): Promise<Session | "cancelled" | "other-account"> {
+  const now = await session();
+  if (!now || now.account !== account) return "other-account";
+  if (fresh(now)) return now;
+  const a = await request.confirm(account, { action, max_age_ms: now.fresh_ms, own_limit: false });
+  if (a !== "confirmed") return a;
+  const then = await session();
+  if (!then || then.account !== account) return "other-account";
+  return fresh(then) ? then : "cancelled";
 }
 
 /** The fleet's chain from the server, verified from genesis; this device's pin moved to its head (a fork is refused,
@@ -118,7 +131,6 @@ function createScreen(s: Session, aud: string | null) {
   app.append(el("h2", "Create your fleet"));
   app.append(el("p", "Your fleet is the set of machines you can open from Sagebrush. Creating it makes a key in this browser that never leaves it, and a recovery code for you to keep."));
   if (!aud) { app.append(el("p", "Fleets are created only at keys.sagebrush.space (or keys-dev.sagebrush.space for testing).")); return; }
-  if (!fresh(s)) { app.append(reauthLink("Creating a fleet needs a recent sign-in.")); return; }
   const label = el("label", "This browser's name ");
   const name = el("input");
   name.value = "This browser";
@@ -130,9 +142,9 @@ function createScreen(s: Session, aud: string | null) {
     go.disabled = true;
     try {
       // (the sign-in as it is now, not as the page found it (the Codex review, #5))
-      const now = await session();
-      if (!now || now.account !== s.account) { say("Not created: you're no longer signed in with this account. Reload the page."); return; }
-      if (!fresh(now)) { label.remove(); go.remove(); app.append(reauthLink("Creating a fleet needs a recent sign-in.")); say("Sign in again to create your fleet."); return; }
+      const now = await confirmed(s.account, "fleet.chain");
+      if (now === "other-account") { say("Not created: you're no longer signed in with this account. Reload the page."); return; }
+      if (now === "cancelled") { say("Not created: creating a fleet needs a recent sign-in."); go.disabled = false; return; }
       s = now;
       const fleet = fleetCore().newId() as string;
       say("Creating your fleet…");
@@ -175,7 +187,8 @@ async function finishCreate(s: Session, f: Fleet, made: NewFleet) {
   if (outcome === "ok") {
     return keep(made);
   }
-  if (outcome === "refused") { pending = false; if (reauth) app.append(reauthLink("")); return; }
+  // (a sign-in that ran out on the way: nothing is kept, so the form is offered again)
+  if (outcome === "refused") { pending = false; if (reauth) createScreen(s, f.aud); return; }
   const again = el("button", "Try again");
   app.append(again);
   // (a sign-in to renew while the server may hold this fleet: in a new tab, so this page keeps the entry and the code)
@@ -253,7 +266,7 @@ async function sendGenesis(s: Session, entry: Uint8Array): Promise<{ outcome: "o
   if (held === "unknown") { say(`Not created yet: Sagebrush answered ${r.error ?? r.status}, and your fleet's chain couldn't be read to check it.`); return { outcome: "retry", reauth }; }
   // (the server holds no chain for this account: the answer stands, and nothing of this fleet is anywhere)
   if (r.status >= 500 || r.status === 408 || r.status === 429 || r.status === 409 || r.error === "session_changed") { say(`Not created yet: Sagebrush answered ${r.error ?? r.status}.`); return { outcome: "retry", reauth }; }
-  if (ranOut(r.error)) { say("Not created: the sign-in this fleet was made with has run out. Sign in again, then create your fleet."); return { outcome: "refused", reauth: true }; }
+  if (ranOut(r.error)) { say("Not created: the sign-in this fleet was made with has run out. Create it again: you'll be asked to sign in."); return { outcome: "refused", reauth: true }; }
   say(`Not created: the server refused the fleet (${r.error ?? r.status}).`);
   return { outcome: "refused", reauth: false };
 }
@@ -383,9 +396,9 @@ async function machinesWithoutGrant(s: Session, f: Fleet, into: HTMLElement): Pr
       turning.set(h.host, row);
       const tell = begin();
       try {
-        const now = await session();
-        if (!now || now.account !== s.account) { tell("You're no longer signed in with this account. Reload the page."); return; }
-        if (!fresh(now)) { go.remove(); row.append(reauthLink("Turning them on needs a recent sign-in.")); return; }
+        const now = await confirmed(s.account, "fleet.host_grant");
+        if (now === "other-account") { tell("You're no longer signed in with this account. Reload the page."); return; }
+        if (now === "cancelled") { tell("Not turned on: turning them on needs a recent sign-in."); go.disabled = false; return; }
         s = now;
         tell("Checking your fleet…");
         const t = await turnOn(now, f, h.cert, 1);
@@ -458,7 +471,6 @@ async function showHost(s: Session, f: Fleet, lookup: PairLookup, into: HTMLElem
   into.append(el("p", "Machine: " + String(lookup.name)));
   into.append(el("p", "Fingerprint: " + c.showFingerprint(full), "fingerprint"));
   into.append(el("p", "Compare this fingerprint with the one on the GPU card. Approve only if they are the same."));
-  if (!fresh(s)) { into.append(reauthLink("Approving needs a recent sign-in.")); return; }
   const ok = el("button", "Approve this machine");
   into.append(ok);
   ok.onclick = async () => {
@@ -469,9 +481,9 @@ async function showHost(s: Session, f: Fleet, lookup: PairLookup, into: HTMLElem
     const redraw = () => { done(); refresh(); };
     try {
       // (the sign-in as it is now (the Codex review, #5))
-      const now = await session();
-      if (!now || now.account !== s.account) { tell("Not approved: you're no longer signed in with this account. Reload the page."); return; }
-      if (!fresh(now)) { ok.remove(); into.append(reauthLink("Approving needs a recent sign-in.")); tell("Sign in again to approve."); return; }
+      const now = await confirmed(s.account, "fleet.pair_approve");
+      if (now === "other-account") { tell("Not approved: you're no longer signed in with this account. Reload the page."); return; }
+      if (now === "cancelled") { tell("Not approved: approving needs a recent sign-in."); ok.disabled = false; return; }
       s = now;
       tell("Checking your fleet…");
       await syncChain(f);

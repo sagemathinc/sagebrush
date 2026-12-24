@@ -28,8 +28,18 @@ export function sessionOf(v: unknown): SessionNow | null {
   return { accounts: [s.account_id, s.account], confirmedAgoMs: ago as number | null, freshLeftMs: s.fresh_left_ms };
 }
 
+/** The fleet service's session (GET /api/fleet/v1/session) as SessionNow. Its last half minute doesn't count: what is
+ * signed with it still has to reach the service in time. */
+export function fleetSessionNow(s: { account: string; reauthMs: number | null; nowMs: number; freshMs: number }): SessionNow {
+  const ago = s.reauthMs === null ? null : Math.max(0, s.nowMs - s.reauthMs);
+  return { accounts: [s.account], confirmedAgoMs: ago, freshLeftMs: ago === null ? 0 : Math.max(0, s.freshMs - 30_000 - ago) };
+}
+
+/** What a page may set: where its session is read, and the durations it offers. */
+export interface PageOptions { session?: Deps["session"]; durations?: readonly (readonly [string, string])[] }
+
 /** The dialog on the page `w`. */
-export function openDialog(w: Window, q: { id: string; refusal: Refusal; closed: () => void; recheck: () => void }): Dialog {
+export function openDialog(w: Window, q: { id: string; refusal: Refusal; closed: () => void; recheck: () => void }, durations: PageOptions["durations"] = DURATIONS): Dialog {
   const doc = w.document;
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, text = ""): HTMLElementTagNameMap[K] => {
     const e = doc.createElement(tag);
@@ -45,7 +55,7 @@ export function openDialog(w: Window, q: { id: string; refusal: Refusal; closed:
   go.type = cancel.type = "button";
   // (an action with a shorter limit of its own takes no longer one)
   const pick = el("select"), label = el("label", "Don't ask again for "), long = !q.refusal.own_limit;
-  for (const [v, t] of DURATIONS) {
+  for (const [v, t] of durations) {
     const o = el("option", t);
     o.value = v;
     pick.append(o);
@@ -57,6 +67,8 @@ export function openDialog(w: Window, q: { id: string; refusal: Refusal; closed:
   back();
   go.addEventListener("click", () => {
     const win = w.open(confirmUrl(fresh(), { popup: q.id }), "_blank", "popup,width=520,height=720");
+    // (the sign-in's pages get no handle on this one)
+    if (win) try { win.opener = null; } catch { /* (it has none) */ }
     status.textContent = win ? "Finish signing in in the new window. This page then carries on by itself." : "Your browser didn't open a window. Use \"Continue in this tab\", then choose the action again: it hasn't been done.";
   });
   cancel.addEventListener("click", () => q.closed());
@@ -86,13 +98,13 @@ export function openDialog(w: Window, q: { id: string; refusal: Refusal; closed:
 }
 
 /** request.ts's dependencies in the page `w`. */
-export const pageDeps = (w: Window & typeof globalThis, fetcher: Deps["fetch"] = (u, i) => w.fetch(u, i)): Deps => ({
+export const pageDeps = (w: Window & typeof globalThis, fetcher: Deps["fetch"] = (u, i) => w.fetch(u, i), opts: PageOptions = {}): Deps => ({
   fetch: fetcher,
-  async session() {
+  session: opts.session ?? (async () => {
     const r = await fetcher("/api/share/session", { credentials: "same-origin", cache: "no-store" });
     return r.ok ? sessionOf(await r.json()) : null;
-  },
-  open: (q) => openDialog(w, q),
+  }),
+  open: (q) => openDialog(w, q, opts.durations),
   listen(on) {
     const c = new w.BroadcastChannel(CHANNEL);
     c.onmessage = (e: MessageEvent) => on(e.data);
@@ -101,4 +113,4 @@ export const pageDeps = (w: Window & typeof globalThis, fetcher: Deps["fetch"] =
   newId,
 });
 /** sbRequest for the page `w`. */
-export const pageRequester = (w: Window & typeof globalThis, fetcher?: Deps["fetch"]) => requester(pageDeps(w, fetcher));
+export const pageRequester = (w: Window & typeof globalThis, fetcher?: Deps["fetch"], opts?: PageOptions) => requester(pageDeps(w, fetcher, opts));

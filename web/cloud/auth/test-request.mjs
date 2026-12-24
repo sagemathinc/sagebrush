@@ -2,6 +2,7 @@
 // Tests for the one request path of sensitive actions (web/auth-client/request.ts), against the real gate (sensitive.ts), its
 // window and channel fakes: what is sent, when the dialog opens, and that nothing is repeated but for the same account, confirmed, once.
 import { ACCOUNT_HEADER, CHANNEL, covers, newId, requester } from "../../auth-client/request.ts";
+import { fleetSessionNow } from "../../auth-client/dialog.ts";
 import { freshCovers, requireFresh } from "./sensitive.ts";
 
 let n = 0, bad = 0;
@@ -144,6 +145,23 @@ const settled = (p) => Promise.race([p.then((r) => (r.kind === "answer" ? r.resp
   const e = w.go(); await tick();
   ok(w.dialogs.length === 2 && w.dialogs[1].open, "an old dialog's late close leaves the open one in place", w.dialogs.length);
   w.dialogs[1].closed(); await Promise.all([c, e]);
+}
+{ // the question alone (sbRequest.confirm): nothing is sent, and it shares the dialog that is open
+  const w = world(), q = { action: "fleet.chain", max_age_ms: 15 * MIN, own_limit: false };
+  let p = w.req.confirm("A", q); const also = w.go(); await tick();
+  ok(w.dialogs.length === 1 && w.sent.length === 1, "confirm: one dialog, shared with an action refused meanwhile", w.dialogs.length);
+  w.confirm(); w.hint("id1");
+  ok((await p) === "confirmed" && (await also).kind === "answer" && w.sent.length === 2 && w.ran.length === 1, "confirm: confirmed, and nothing sent for it", w.sent.length);
+  w.session = { accounts: ["A", "hash-of-A"], reauthMs: null, freshUntil: null };
+  p = w.req.confirm("A", q); await tick(); w.dialogs[1].closed();
+  ok((await p) === "cancelled", "confirm: closed is cancelled");
+  p = w.req.confirm("A", q); await tick(); w.confirm("B"); w.hint("id3");
+  ok((await p) === "other-account" && w.sent.length === 2, "confirm: somebody else's sign-in is another account");
+}
+{ // the fleet service's session: its last half minute doesn't count
+  const s = (reauthMs, nowMs, freshMs = 300_000) => fleetSessionNow({ account: "h", reauthMs, nowMs, freshMs });
+  ok(s(1000, 1000).freshLeftMs === 270_000 && s(1000, 1000 + 269_999).freshLeftMs === 1 && s(1000, 1000 + 270_000).freshLeftMs === 0 && s(1000, 1000, 0).freshLeftMs === 0, "a fleet session's sign-in counts until half a minute before its end");
+  ok(s(null, 5).confirmedAgoMs === null && s(null, 5).freshLeftMs === 0 && s(1000, 6000).confirmedAgoMs === 5000 && s(1000, 6000).accounts.join() === "h", "a fleet session never confirmed counts for nothing");
 }
 { // still refused after confirming (an admin's window): returned, no second dialog
   const w = world();

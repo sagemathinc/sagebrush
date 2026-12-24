@@ -23,8 +23,8 @@ const ok = (c, msg, detail) => { console.log((c ? "ok   " : "FAIL ") + msg + (!c
   const signing = files.flatMap(([f, s]) => (s.match(/\b(?:seal|sealAdd|sealPackage|sealCap|sign|signBytes|keyFromSeed|recoveryKey|newRecoveryCode|setupSender|hpkeSeal|makeDeviceKey|asKey|advancePin|advancePinOnChain)\b|subtle\.sign/g) ?? []).map((m) => `${f}: ${m}`));
   ok(signing.length === 0, "S-1: the pages name no signing or key-making function, and never move the pin themselves (comments aside)", signing);
   const imports = files.flatMap(([f, s]) => [...s.matchAll(/from\s+"([^"]+)"/g)].map((m) => `${f}: ${m[1]}`));
-  const allowed = new Set(["page.ts: ../../workspace/fleet-verify", "page.ts: ../../workspace/fleet-device", "page.ts: ../../workspace/fleet-site-key", "page.ts: ./client", "page.ts: ./view"]);
-  ok(imports.every((i) => allowed.has(i)), "S-2: the pages import only fleet-verify (verifying), fleet-device (the device key's reading and Reset), fleet-site-key (this browser's own key, and asking the keys page to bind it: Dec 12 path), and each other; a pasted entry is checked by fleet-verify", imports);
+  const allowed = new Set(["page.ts: ../../workspace/fleet-verify", "page.ts: ../../workspace/fleet-device", "page.ts: ../../workspace/fleet-site-key", "page.ts: ../../auth-client/dialog", "page.ts: ./client", "page.ts: ./view"]);
+  ok(imports.every((i) => allowed.has(i)), "S-2: the pages import only fleet-verify (verifying), fleet-device (the device key's reading and Reset), fleet-site-key (this browser's own key, and asking the keys page to bind it: Dec 12 path), the sign-in dialog, and each other; a pasted entry is checked by fleet-verify", imports);
   const fd = files[0][1].match(/import \{([^}]*)\} from "\.\.\/\.\.\/workspace\/fleet-device"/)?.[1].split(",").map((x) => x.trim()).sort().join();
   ok(fd === "deviceKey,resetDevice", "S-3: from fleet-device only deviceKey (read) and resetDevice (the one write)", fd);
   const writes = files.flatMap(([f, s]) => (s.match(/method:\s*"(?!GET")[A-Z]+"|localStorage\.setItem|indexedDB\.|\.put\(|\.delete\(/g) ?? []).map((m) => `${f}: ${m}`));
@@ -545,8 +545,28 @@ try {
       fixtures = { ...fixtures, session: { account: "acct-1", reauth_ms: reauth, now_ms: NOW, fresh_ms: 300_000 } };
       P = await fresh();
       await open(P, site + "?fixtures=1#submit", `!!document.querySelector("#session")`);
-      c = await P.ev(`({ line: document.querySelector("#session-line")?.textContent ?? null, href: document.querySelector("#reauth")?.getAttribute("href") ?? null })`);
-      ok(c.line === null && /^\/auth\/login\?reauth=1&return=/.test(c.href ?? ""), `U-13: ${what}: no session line, only "Confirm it's you"`, c);
+      c = await P.ev(`({ line: document.querySelector("#session-line")?.textContent ?? null, button: document.querySelector("#reauth")?.tagName ?? null })`);
+      ok(c.line === null && c.button === "BUTTON", `U-13: ${what}: no session line, only "Confirm it's you"`, c);
+    }
+    // (that button asks in the sign-in dialog: the page and what was typed stay, and the login line follows the new login)
+    for (const [who, what] of [["acct-1", "the same account"], ["acct-2", "another account"], [null, "cancelled"]]) {
+      fixtures = { aud: F.aud, now_ms: NOW, fleet: null, session: { account: "acct-1", reauth_ms: NOW - 280_000, now_ms: NOW, fresh_ms: 300_000 } };
+      P = await fresh();
+      await open(P, site + "?fixtures=1#submit", `!!document.querySelector("#reauth")`);
+      // (an entry checked under the old login, for the same account's case: shown before, gone after)
+      const typed = who === "acct-1" ? line((await genesis({ at: NOW - 280_000 })).g) : "typed";
+      const before = who === "acct-1" ? (await paste(P, typed)).entry : null;
+      await P.ev(`(document.querySelector("#entry-line").value = ${JSON.stringify(typed)}, document.querySelector("#reauth").click(), true)`);
+      await P.until(`!!document.querySelector("dialog[open]")`, 10000);
+      // (coming back with the old login, whose last half minute doesn't count: still asked)
+      await P.ev(`(window.dispatchEvent(new Event("focus")), true)`);
+      await new Promise((res) => setTimeout(res, 300));
+      const still = await P.ev(`!!document.querySelector("dialog[open]") && !document.querySelector("#session-line")`);
+      if (who) await P.ev(`(window.__fleetSession = { account: "${who}", reauth_ms: ${NOW}, now_ms: ${NOW}, fresh_ms: 300000 }, window.dispatchEvent(new Event("focus")), true)`);
+      else await P.ev(`([...document.querySelectorAll("dialog button")].find((b) => b.textContent === "Cancel").click(), true)`);
+      await P.until(`!document.querySelector("dialog") && ${who === "acct-1" ? `!!document.querySelector("#session-line")` : who ? `/another account/.test(document.querySelector("#entry-msg")?.textContent ?? "")` : `document.querySelector("#reauth")?.disabled === false`}`, 10000).catch(() => {});
+      c = await P.ev(`({ dialog: !!document.querySelector("dialog"), line: document.querySelector("#session-line")?.textContent ?? null, typed: document.querySelector("#entry-line").value, entry: !!document.querySelector("#entry"), msg: document.querySelector("#entry-msg").textContent, t: document.querySelector("#session").innerText })`);
+      ok(still && !c.dialog && (who === "acct-1" ? c.line === `sb-session v1 ${F.aud} ${NOW}` && c.typed === typed && before && !c.entry : who ? c.typed === "" && /another account/.test(c.msg) && /acct-2/.test(c.t) : c.line === null && c.typed === typed), `U-13a: "Confirm it's you" in the dialog, ${what}`, { still, before: !!before, c });
     }
     // (Check reads the login again: after a newer login, an entry signed for it previews)
     fixtures = { aud: F.aud, now_ms: NOW, fleet: null, session: { account: "acct-1", reauth_ms: NOW - 60_000, now_ms: NOW, fresh_ms: 300_000 } };

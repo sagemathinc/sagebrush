@@ -9,7 +9,7 @@
 //   - approve: the code typed, the host's fingerprint (recomputed) shown, nothing signed before the click, then an
 //     approval and certificate the core verifies; a tampered lookup, an expired code, and a server chain that isn't
 //     this device's all approve nothing.
-//   - a stale sign-in offers "Sign in again" and no button; the page can't be framed by another origin.
+//   - a stale sign-in: the click asks for a new one in a window of its own, then goes on by itself; the page can't be framed by another origin.
 //   - a genesis whose POST fails or whose answer is lost: "Try again" sends the SAME entry, and the code is shown only
 //     once the server has it; a reload after a failed create offers the two-click reset; only keys(-dev).sagebrush.space
 //     creates a fleet (the page runs as keys-dev.sagebrush.space here: Chromium maps that name to loopback, and treats
@@ -22,6 +22,7 @@ import { join } from "node:path";
 import { devtoolsPort } from "../../test-port.mjs";
 import { PAGE_CSS, PAGE_HTML, PAGE_JS } from "./page.gen.ts";
 import { PAGE_CSP } from "./keys.ts";
+import { signerRoute } from "./allow.ts";
 
 let failures = 0;
 const ok = (c, msg, detail) => { console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 500) : "")); if (!c) failures++; };
@@ -240,15 +241,32 @@ const setPin = (Q, seq, hash) => Q.ev(`(async () => { const db = await new Promi
 /** Whether leaving the page now asks first (a cancelable beforeunload is prevented). */
 const asksToLeave = (Q) => Q.ev(`!window.dispatchEvent(new Event("beforeunload", { cancelable: true }))`);
 
+const chainPosts = () => S.requests.filter((r) => r.method === "POST" && r.url === "/api/fleet/v1/chain").length;
+/** The sign-in dialog open on `Q`, its window's address noted instead of opened: that address, the durations, and where
+ * "Continue in this tab" goes. */
+const asked = async (Q) => {
+  await Q.until(`!!document.querySelector("dialog[open]")`);
+  return Q.ev(`(() => { let opened = null; const real = window.open; window.open = (u) => { opened = u; return {}; }; try { [...document.querySelectorAll("dialog button")].find((b) => b.textContent === "Sign in again").click(); } finally { window.open = real; }
+    return { opened, choices: [...document.querySelectorAll("dialog option")].map((o) => o.value), here: document.querySelector("dialog a").getAttribute("href") }; })()`);
+};
+/** The person has signed in in the other window, and comes back to `Q`. */
+const signedIn = async (Q, account) => { S.reauthAge = 1000; S.reauthAt = Date.now(); S.account = account; await Q.ev(`(window.dispatchEvent(new Event("focus")), true)`); };
+
 try {
-  // ---- a stale sign-in: "Sign in again", no Create button
+  // ---- a stale sign-in: Create asks at the click, in the sign-in dialog; cancelled, nothing is made
   {
     S.reauthAge = 10 * 60_000;
     const P = await page();
     await P.go(`${site}/fleet/`);
-    await P.until(`!!document.querySelector("#app h2")`, 15000);
-    const v = await P.ev(`({ link: document.querySelector("#app a")?.getAttribute("href"), buttons: [...document.querySelectorAll("#app button")].map((b) => b.textContent) })`);
-    ok(v.link === "/auth/login?return=%2Ffleet%2F&reauth=1" && v.buttons.length === 0, "P-1: a sign-in older than the window: the create screen offers \"Sign in again\" and no button", v);
+    await P.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Create my fleet")`, 15000);
+    await P.ev(`(() => { document.querySelector("#app input").value = "Kept name"; return true; })()`);
+    await P.click("Create my fleet");
+    const v = await asked(P);
+    ok(/^\/auth\/login\?reauth=1&popup=[A-Za-z0-9_-]{22}$/.test(v.opened) && signerRoute("GET", new URL(v.opened, site)) !== null && JSON.stringify(v.choices) === '["","8h"]' && v.here === "/auth/login?reauth=1&return=%2Ffleet%2F",
+      "P-1: a sign-in older than the window: Create opens the sign-in dialog; its window's address is one this origin takes; at most 8 hours offered", v);
+    await P.click("Cancel");
+    await P.until(`/recent sign-in/.test(document.getElementById("status").textContent)`);
+    ok(chainPosts() === 0 && (await kept(P)).keys === 0 && !(await P.ev(`!!document.querySelector("dialog")`)) && (await P.ev(`document.querySelector("#app input").value`)) === "Kept name" && (await P.buttons()).includes("Create my fleet") && P.errors.length === 0, "P-1: cancelled: nothing sent or kept, the form as it was, no error under the page's CSP", { status: await P.status(), e: P.errors });
     S.reauthAge = 1000;
   }
   // ---- create, then the recovery code shown once, never sent
@@ -315,15 +333,30 @@ try {
     ok(/behind/.test(await P.status()) && approveCount() === n, "P-19/#4: a chain read shorter than this device's pin: Not approved, nothing sent", await P.status());
     await setPin(P, 0, head);
   }
-  // ---- #5: the sign-in aged while the page was open: Approve offers "Sign in again" and sends nothing
+  // ---- #5: the sign-in aged while the page was open: Approve asks for a new one and sends nothing until it has it
   {
     await showNew();
     S.reauthAge = 10 * 60_000;
-    const n = approveCount();
+    const n = approveCount(), signed = S.approvals.length;
     await P.click("Approve this machine");
-    await P.until(`!!document.querySelector("#app a[href*='reauth=1']")`, 15000);
-    ok(approveCount() === n && !(await P.ev(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Approve this machine")`)), "P-20/#5: a sign-in that aged on the page: Approve offers Sign in again, nothing sent", await P.status());
-    S.reauthAge = 1000;
+    await asked(P);
+    ok(approveCount() === n, "P-20/#5: a sign-in that aged on the page: Approve asks for a new one, nothing sent", await P.status());
+    // (coming back without having signed in: still asked)
+    await P.ev(`(window.dispatchEvent(new Event("focus")), true)`); await sleep(300);
+    ok(approveCount() === n && (await P.ev(`!!document.querySelector("dialog[open]")`)), "P-20a: back without a sign-in: still asked, nothing sent");
+    await signedIn(P);
+    await P.until(`(() => { const t = document.getElementById("status").textContent; return /^(Approved|Not approved)/.test(t) && !/Turning on its notebooks and terminals/.test(t); })()`, 20000);
+    ok(approveCount() === n + 1 && S.approvals.length === signed + 1 && /with notebooks and terminals on/.test(await P.status()), "P-20b: signed in again: the same click goes on, once, signed with the new sign-in", await P.status());
+    // (signed in as somebody else: nothing is sent)
+    await showNew();
+    S.reauthAt = undefined; S.reauthAge = 10 * 60_000;
+    const n2 = approveCount();
+    await P.click("Approve this machine");
+    await asked(P);
+    await signedIn(P, "acct-test-2");
+    await P.until(`/no longer signed in with this account/.test(document.getElementById("status").textContent)`);
+    ok(approveCount() === n2 && !(await P.ev(`!!document.querySelector("dialog")`)), "P-20c: signed in as another account in the dialog: nothing approved", await P.status());
+    S.account = undefined; S.reauthAt = undefined; S.reauthAge = 1000;
   }
   // ---- #6802: signed in with another account between the machine shown and the click: Approve sends nothing
   {
@@ -666,19 +699,24 @@ try {
     ok(S.requests.filter((r) => r.method === "POST" && r.url === "/api/fleet/v1/chain").length === n && k.keys === 0, "P-32/#6802: another account at the Create click: nothing sent, nothing kept", { k, status: await Q.status() });
     S.account = undefined;
   }
-  // ---- #5: the sign-in aged while the create screen was open: "Sign in again", nothing sent or kept
+  // ---- #5: the sign-in aged while the create screen was open: asked at the click, then created with the name typed
   {
     fresh("ok");
     const Q = await page();
     await Q.go(`${site}/fleet/`); await Q.wipe();
     await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Create my fleet")`);
-    S.reauthAge = 10 * 60_000;
-    const n = S.requests.filter((r) => r.method === "POST" && r.url === "/api/fleet/v1/chain").length;
+    await Q.ev(`(() => { document.querySelector("#app input").value = "Aged laptop"; return true; })()`);
+    S.reauthAge = 10 * 60_000; S.strictAuth = true;
+    const n = chainPosts();
     await Q.click("Create my fleet");
-    await Q.until(`!!document.querySelector("#app a[href*='reauth=1']")`);
+    await asked(Q);
     const k = await kept(Q);
-    ok(S.requests.filter((r) => r.method === "POST" && r.url === "/api/fleet/v1/chain").length === n && k.keys === 0 && (await Q.buttons()).length === 0, "P-23/#5: Create with a sign-in that aged on the page: Sign in again, nothing sent or kept", { k, status: await Q.status() });
-    S.reauthAge = 1000;
+    ok(chainPosts() === n && k.keys === 0, "P-23/#5: Create with a sign-in that aged on the page: asked to sign in, nothing sent or kept", { k, status: await Q.status() });
+    await signedIn(Q);
+    await Q.until(`!!document.querySelector(".recovery")`, 20000);
+    const b = core.parseCanonical(core.enc(S.chain[0])).body;
+    ok(chainPosts() === n + 1 && b.device.name === "Aged laptop" && b.auth_time_ms === S.reauthAt, "P-23a: signed in again: the fleet is created by that click, under the new sign-in", b);
+    fresh("ok");
   }
   // ---- #13131: the service decides how old a sign-in may be (the session's own window, up to 72 hours) and by which clock:
   // whatever the page offers "Create my fleet" for, the click creates, dated on the service's clock

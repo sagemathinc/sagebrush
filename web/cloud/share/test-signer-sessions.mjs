@@ -127,6 +127,11 @@ const t0 = Date.now();
   const a = await login("", { app: true });
   const ast = stateOf(a.oauth);
   ok(a.r.status === 302 && ast.kind === "app" && ast.redirect_uri === `${APP_ORIGIN}/auth/callback` && a.to.searchParams.get("redirect_uri") === `${APP_ORIGIN}/auth/callback` && !a.to.searchParams.has("max_age"), "H2: the app's state names kind app and AUTH_ORIGIN's redirect_uri", ast);
+  // (a sign-in in a window of its own: the dialog's id in the signed state, and the callback answers with the page to close)
+  const pop = "p".repeat(22), lp = await login(`?reauth=1&popup=${pop}`);
+  const cp = await callback(lp, "user_popup", "session_popup1");
+  ok(stateOf(lp.oauth).popup === pop && cp.status === 200 && !!cookieOf(cp, SIGNER_COOKIE) && /You can close this window/.test(await cp.text()), "S1: a sign-in for the keys page's dialog ends on the page to close, signed in", cp.status);
+  ok((await gate("/auth/login?reauth=1&popup=short")).status === 404, "H3: login with an id that isn't a dialog's: 404");
   // (H3's login keys: reauth=1 accepted and ignored, return accepted; reauth=0, screen or anything else is 404)
   ok((await login("?reauth=1")).to?.searchParams.get("max_age") === "0", "H3: login with reauth=1: accepted (and fresh, as always)");
   for (const q2 of ["?reauth=0", "?screen=sign-up", "?return=/x&x=1", "?return=/a&return=/b", "?reauth=1&reauth=1", "?Return=/x"]) {

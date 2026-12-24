@@ -16,6 +16,7 @@ import { deviceKey, resetDevice } from "../../workspace/fleet-device";
 import { BIND_CHANNEL, requestBind, siteKey, type BindAnswer } from "../../workspace/fleet-site-key";
 import { ServiceError, fixtureSource, isLoopback, serviceSource, sourceKind, type HostRow, type OpRow, type Session, type Source } from "./client";
 import * as V from "./view";
+import { fleetSessionNow, pageRequester } from "../../auth-client/dialog";
 
 const T = {
   title: "Your fleet",
@@ -350,9 +351,10 @@ const mineOf = (l: Loaded) => (l.kind === "ok" ? { ctx: l.ctx, chain: l.chain } 
 const recent = (s: Session) => s.reauthMs !== null && s.nowMs - s.reauthMs < s.freshMs - 30_000;
 /** The session line the desktop app signs with (fleet-key flows d2 §5.1): its auth_time_ms is this reauth_ms. */
 const sessionLine = (aud: string, s: Session) => `sb-session v1 ${aud} ${s.reauthMs}`;
-function sessionCard(aud: string, s: Session | null) {
+const request = pageRequester(window, undefined, { session: async () => fleetSessionNow(await src.session()) });
+/** `confirm`: the person asks to confirm it's them. */
+function sessionCard(aud: string, s: Session | null, confirm: (b: HTMLButtonElement) => void) {
   if (!s) return el("div", { className: "card", id: "session" }, el("h2", { textContent: T.session }), note(T.signIn, "warn"));
-  const back = encodeURIComponent(location.pathname + location.search + "#submit");
   const body = recent(s)
     ? (() => {
         const line = sessionLine(aud, s);
@@ -360,7 +362,11 @@ function sessionCard(aud: string, s: Session | null) {
         b.onclick = () => void navigator.clipboard?.writeText(line).then(() => { b.textContent = T.copied; setTimeout(() => (b.textContent = T.copy), 1200); }, () => {});
         return [note(T.sessionLine), el("code", { className: "fp", id: "session-line", textContent: line }), " ", b];
       })()
-    : [note(T.sessionStale, "warn"), el("a", { href: `/auth/login?reauth=1&return=${back}`, id: "reauth", textContent: T.confirmYou })];
+    : (() => {
+        const b = el("button", { type: "button", id: "reauth", textContent: T.confirmYou });
+        b.onclick = () => confirm(b);
+        return [note(T.sessionStale, "warn"), b];
+      })();
   return el("div", { className: "card", id: "session" }, el("h2", { textContent: T.session }), note(T.account(s.account)), ...body);
 }
 /**
@@ -449,11 +455,26 @@ async function submitView(l: Loaded, ticket: { n: number; key: string }) {
   };
   // (the login line goes when its login stops being recent: the card is drawn again then, as stale, if the person is
   //  still here. The time left is the service's own clock difference, run on this page's timer)
-  if (sess && recent(sess)) {
-    const left = sess.reauthMs! + sess.freshMs - 30_000 - viewClock();
-    setTimeout(() => { if (fresh.current(ticket)) document.querySelector("#session")?.replaceWith(sessionCard(aud, { ...sess, nowMs: sess.reauthMs! + sess.freshMs })); }, Math.max(0, left));
-  }
-  draw(tabs("submit", l.kind === "ok" || l.kind === "fork"), sessionCard(aud, sess), el("div", { className: "card" }, el("h2", { textContent: T.submit }), note(T.submitHelp), box, el("div", {}, check)), out, msg);
+  let ageing: ReturnType<typeof setTimeout> | undefined;
+  const card = (s: Session | null, clock: () => number): HTMLElement => {
+    clearTimeout(ageing);
+    if (s && recent(s)) {
+      const left = s.reauthMs! + s.freshMs - 30_000 - clock();
+      ageing = setTimeout(() => { if (fresh.current(ticket)) document.querySelector("#session")?.replaceWith(card({ ...s, nowMs: s.reauthMs! + s.freshMs }, clock)); }, Math.max(0, left));
+    }
+    return sessionCard(aud, s, async (b) => {
+      b.disabled = true;
+      const a = await request.confirm(s!.account, { action: "fleet.chain", max_age_ms: s!.freshMs, own_limit: false });
+      const now = a === "confirmed" ? await readSession() : null;
+      if (!fresh.current(ticket)) return;
+      if (a === "other-account" || (now?.sess && now.sess.account !== s!.account)) { loaded = null; flash = T.accountChanged; return void route(); }
+      if (!now?.sess) { b.disabled = false; return; }
+      // (what was typed stays; an entry already checked was signed for the login before this one, so it is checked again)
+      checkN++; out.replaceChildren(); say("");
+      document.querySelector("#session")?.replaceWith(card(now.sess, now.clock));
+    });
+  };
+  draw(tabs("submit", l.kind === "ok" || l.kind === "fork"), card(sess, viewClock), el("div", { className: "card" }, el("h2", { textContent: T.submit }), note(T.submitHelp), box, el("div", {}, check)), out, msg);
   if (flash) { say(flash, "warn"); flash = null; }
 }
 

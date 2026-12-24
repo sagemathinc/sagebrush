@@ -4,6 +4,8 @@
 //                               action.  Refused for want of a recent sign-in (401 fresh_auth_required, sent before
 //                               anything ran), it asks the person to confirm it's them, then builds the request anew (a
 //                               fleet write is signed again, with the new sign-in) and sends it once more, never twice.
+//   sbRequest.confirm(account, refusal)   the question alone, for a page that knows its sign-in is too old before it signs
+//                               anything: "confirmed" means the session is that account's with a recent sign-in.
 //
 // The person may confirm as somebody else.  So the account is the caller's, kept from the click, never read again from the
 // session (that would compare the session with itself); the server compares it with the session's before all else and
@@ -108,7 +110,7 @@ export function requester(d: Deps) {
     open = { account, wait: (r) => new Promise((resolve) => waiting.push({ refusal: r, resolve })) };
   }
 
-  return async function sbRequest(account: string, build: () => { url: string; init: RequestInit } | Promise<{ url: string; init: RequestInit }>): Promise<Outcome> {
+  async function sbRequest(account: string, build: () => { url: string; init: RequestInit } | Promise<{ url: string; init: RequestInit }>): Promise<Outcome> {
     if (!account) throw new Error("sbRequest: the account the page showed is required");
     const send = async () => {
       const { url, init } = await build();
@@ -122,5 +124,6 @@ export function requester(d: Deps) {
     const a = await ask(account, refusal);
     if (a !== "confirmed") return { kind: a };
     return { kind: "answer", response: await send() };
-  };
+  }
+  return Object.assign(sbRequest, { confirm: ask });
 }
