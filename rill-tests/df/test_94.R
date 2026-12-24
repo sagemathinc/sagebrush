@@ -44,3 +44,16 @@ aggregate(list(1:4), list(c(1, 1, 2, 2)), sum)
 tryCatch(aggregate(list(v = 1:4, k = 1:3), list(1:4), sum), error = function(e) cat("error\n"))
 #-- cbind-of-uneven-variables-refused
 aggregate(cbind(mpg, 1) ~ cyl, mtcars, mean)
+#-- a-method-of-its-own-for-fun-refused
+max.Date <- function(x, ...) "own"; aggregate(when ~ g, data.frame(when = as.Date(1:4), g = c(1, 1, 2, 2)), max)
+#-- a-length-method-of-its-own-refused
+length.Date <- function(x) 99L; aggregate(when ~ g, data.frame(when = as.Date(1:4), g = c(1, 1, 2, 2)), sum)
+#-- a-method-of-its-own-for-time-differences-refused
+sort.difftime <- function(x, ...) "own"; aggregate(l ~ g, data.frame(l = as.difftime(4:1, units = "hours"), g = c(1, 1, 2, 2)), median)
+#-- a-method-of-its-own-for-the-groups-refused
+unique.Date <- function(x, ...) { cat("uniq\n"); NextMethod() }; aggregate(v ~ when, data.frame(v = 1:4, when = as.Date(c(9, 7, 9, 7))), sum)
+#-- methods-of-its-own-behind-those-of-r
+d <- data.frame(v = 1:4, g = c(1, 1, 2, 2)); d$when <- as.Date(c(9, 7, 9, 7)); d$l <- as.difftime(c(3, 1, 3, 1), units = "hours")
+f <- function() { max.Date <- function(x, ...) "own"; aggregate(when ~ g, d, max) }; f(); mean.Date <- function(x, ...) "own"; aggregate(when ~ g, d, mean); format.Date <- function(x, ...) "own"; as.character.Date <- function(x, ...) "own"; `[.Date` <- function(x, i) "own"; `==.Date` <- function(e1, e2) "own"; xtfrm.Date <- function(x) 4:1; Summary.Date <- function(..., na.rm) "own"; r <- aggregate(v ~ when, d, sum); r$v; as.numeric(r$when); r <- aggregate(when ~ g, d, max); as.numeric(r$when); Ops.difftime <- function(e1, e2) "own"; `[.difftime` <- function(x, i) "own"; aggregate(l ~ g, d, max); aggregate(v ~ l, d, sum)
+#-- a-method-of-its-own-that-is-not-called
+sort.Date <- function(x, ...) "own"; d <- data.frame(v = 1:4, when = as.Date(c(9, 7, 9, 7)), g = c(1, 1, 2, 2)); aggregate(when ~ g, d, max); aggregate(v ~ when, d, sum)

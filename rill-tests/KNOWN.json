@@ -3950,11 +3950,6 @@
    "reason": "aggregate(subset =) of a function's variable with a formula made elsewhere (B)",
    "sha256": "ab7e1530a0f80360b4275ed5a80da221f19942d342f833a7c6d61028d6a226ae"
   },
-  "rill-tests/df/test_91.R#subset-without-data-by-strings-refused": {
-   "class": "not-implemented",
-   "reason": "aggregate(subset =) by strings without data (B)",
-   "sha256": "b44813f9ad0760ab3aae08e22e9f273181d46fda750072cc06e219a19682ecca"
-  },
   "rill-tests/df/test_91.R#subset-by-a-part-of-a-row-name-refused": {
    "class": "not-implemented",
    "reason": "aggregate(subset =) by a part of a row's name (B)",
@@ -4124,6 +4119,36 @@
    "class": "not-implemented",
    "reason": "cbind() repeats the shorter variable; not modelled (B)",
    "sha256": "0dae58159e3a2b9375e9beea53e39b86f52b764d7f27292efcde300c72087f9f"
+  },
+  "rill-tests/df/test_91.R#subset-of-large-numbers-and-several-variables-refused": {
+   "class": "not-implemented",
+   "reason": "aggregate(cbind(...) ~ g, subset =) by a row number past the integers, where R warns too: refused (B)",
+   "sha256": "d9a1a5eb9642467e1fed29a41ba09300b6d92d75a2c059cf851d808da2d84ff9"
+  },
+  "rill-tests/df/test_91.R#subset-by-a-part-of-a-response-name-refused": {
+   "class": "not-implemented",
+   "reason": "aggregate(subset =) by a part of a name of the response: refused (B)",
+   "sha256": "12ef5ef0ccd2365a64c9e9c14fbc4bb0dc35d7dad655fc6f91e2192d086e596d"
+  },
+  "rill-tests/df/test_94.R#a-method-of-its-own-for-fun-refused": {
+   "class": "not-implemented",
+   "reason": "aggregate() of dates or time differences where the program has a method of its own that R calls: refused (B)",
+   "sha256": "79ba5e242d7c8545737496840a1c9f3e615f22e9c2e1ba9b6eede6f6e14a546b"
+  },
+  "rill-tests/df/test_94.R#a-length-method-of-its-own-refused": {
+   "class": "not-implemented",
+   "reason": "aggregate() of dates or time differences where the program has a method of its own that R calls: refused (B)",
+   "sha256": "9b7f755c919f9578c4dee14130fad9a7fc799534b7dad1241577f207da1000cf"
+  },
+  "rill-tests/df/test_94.R#a-method-of-its-own-for-time-differences-refused": {
+   "class": "not-implemented",
+   "reason": "aggregate() of dates or time differences where the program has a method of its own that R calls: refused (B)",
+   "sha256": "57af1a9a11f5806ed9327e3c5d9e3bcac38a7c60ee997a4a5c12c3011d1bf65a"
+  },
+  "rill-tests/df/test_94.R#a-method-of-its-own-for-the-groups-refused": {
+   "class": "not-implemented",
+   "reason": "aggregate() of dates or time differences where the program has a method of its own that R calls: refused (B)",
+   "sha256": "879ba2c9c98fec715b70730dece2a9ae4bdb82038f04f635f429eb0065f50f58"
   }
  },
  "format": 1

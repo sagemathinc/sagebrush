@@ -6051,6 +6051,33 @@ print(json.dumps(out))
   assert.deepEqual(got, [["SagebrushMemoryError", 0], ["ok", 0], ["SagebrushMemoryError", 0], ["ok", 0]]);
 });
 
+// (Codex on #23903) a builtin's results of several elements too: 32 of four strings of 8,193 characters are refused under
+// a 2 MiB allowance, with nothing left reserved
+test("§8.5: aggregate() reserves a builtin's strings of several elements while it keeps them", () => {
+  const got = py(`
+import json
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+real, out = mem._allowance, []
+for limit in (2, 1024):
+    s = Session(lambda t: None, lambda t: None)
+    s.evaluate(parse('k <- rep(paste(rep("x", 4096), collapse = " "), 4)')[0])
+    mem._reading[1] = None
+    mem._allowance = lambda: ((limit << 20) - mem.open_bytes(), None)
+    try:
+        s.evaluate(parse("aggregate(1:32, list(1:32), paste0, k, simplify = FALSE)")[0])
+        r = "ok"
+    except Exception as e:
+        r = type(e).__name__
+    finally:
+        mem._allowance = real
+    out.append([r, mem.open_bytes()])
+print(json.dumps(out))
+`);
+  assert.deepEqual(got, [["SagebrushMemoryError", 0], ["ok", 0]]);
+});
+
 // (review of aggregate()) long string results: 1,000 of 8,192 characters, each kept until its column is made, stay
 // within what aggregate() has reserved at each FUN's return (CPython's traced memory, beyond the inputs); and with no
 // memory, each method is refused at its first reservation, before it builds anything per row of its 50,000
