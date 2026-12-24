@@ -239,7 +239,7 @@ try {
 } finally {
   ws.close();
   try { process.kill(-chrome.pid, "SIGKILL"); } catch {}
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 if (fails.length) {
   console.error(`FAIL: ${fails.length} of ${checks} checks\n  ` + fails.join("\n  "));
