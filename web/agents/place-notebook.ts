@@ -29,6 +29,8 @@ export type PlaceNotebook = {
   /** Its place connected again (or gone: a stand-in that says so): its file read and written through that one. */
   connect(loc: FileLocation): void;
   flush(): Promise<void>;
+  /** What the person changed saved now if need be: true only once the file has the notebook as it is shown. */
+  leave(): Promise<boolean>;
   /** The notebook as .ipynb text (Copy, Download a copy). */
   text(): string;
   isRunning(): boolean;
@@ -425,6 +427,13 @@ export function mountPlaceNotebook(o: {
     connect(l) {
       loc = l;
       void doc.connect(l).then(() => { if (alive) lock(); });
+    },
+    async leave() {
+      if (!alive) return true;
+      // (its cells still being put in place: they are the file's; none yet: nothing typed, unless put back from before)
+      if (comp && !shownText) await ready.catch(() => {});
+      if (alive && comp && shownText) { comp.flush(); await comp.saved(); }
+      return !alive || (!me.unsaved() && (!comp || !shownText || now() === shownText));
     },
     async flush() { if (alive && comp) { comp.flush(); await comp.saved(); } },
     text: () => (comp && mod ? mod.toIpynb(comp.snapshot()) : doc.text()),

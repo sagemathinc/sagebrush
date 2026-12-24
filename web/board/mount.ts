@@ -628,7 +628,8 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     let math: { typeset: (el: Element) => void } | null = null;
     if (host.math && hasMath(JSON.stringify(d))) {
       mathModule ??= host.math();
-      math = await mathModule;
+      // (it can't be loaded: the board shown, and a change to it kept, with its math as written; tried again next time)
+      try { math = await mathModule; } catch (e) { mathModule = null; console.warn("board: its math isn't drawn, KaTeX couldn't be loaded:", e); }
       if (over()) return false;
     }
     if (!view && !replacing && doc !== again) return false;
@@ -2816,8 +2817,10 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     bench,
     /** What is being written where it is, ended and kept in the document (the host saves it): before
      * the host leaves the board, whichever way (the correctness review's CORR-BCD-1). */
-    keepWriting: () => editor.keepWriting(),
+    keepWriting: () => editor.keepAll(),
     writing: () => editor.writing,
+    /** Whether a change made here hasn't been given to the host to save yet. */
+    unkept: () => editor.unkept,
     /** Nothing written or changed by the person while the page makes where it goes (the correctness review's CORR-134-1). */
     freeze: (on: boolean) => editor.holdForLeaving(on),
     /** The board's title made `t` if it is `was` (its file renamed by the

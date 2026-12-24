@@ -204,6 +204,7 @@ function setup(over = {}) {
   turn.interrupt();
   await tick();
   ok(JSON.stringify(t.seen.at(-1)) === JSON.stringify({ interrupt: { turn: id } }), "Stop: interrupt sent");
+  ok(t.host.running().length === 0, "  ...and from then on it isn't a running turn that a reload would stop");
   t.fromFrame({ event: { turn: id, draft: { type: "turn_finished", outcome: "interrupted" } } });
   await tick();
   ok(emitted.at(-1)?.outcome === "interrupted" && t.host.running().length === 0, "  ...and the frame's turn_finished ends it");

@@ -1,6 +1,7 @@
 // The Agents page (web/agents/page.ts): the composer's drafts.
 import type { Thread } from "../../workspace/agent-chat/events";
 import { chatStore, current, state } from "./session";
+import { over } from "./left";
 import { STORE, dictation, draftOf, editor, hostAgents, setDraftOf } from "./state";
 import { fitComposer } from "./composer-size";
 import { INDEX_KEY } from "../../workspace/agent-chat/thread-store";
@@ -27,6 +28,10 @@ export function readDrafts(): Record<string, string> {
 export const draftsPending = new Map<string, string>();
 /** the ones too long to be written, waiting there though their chat's other changes have been */
 const tooLong = new Set<string>();
+/** Whether a draft is in this document alone: not written, or longer than one kept, or (in the classic UI) of a chat that
+ *  couldn't be stored, to which nothing would bring it back; or typed before it's known whose the hosts are, and refused
+ *  by a full storage. */
+export const draftsUnkept = () => draftsPending.size > 0 || (!!early.trim() && !readEarly().some((e) => e.page === page && e.text === early));
 let draftTimer = 0;
 /** Whether a chat that isn't this browser's is on a host: this tab's hosts have it, or the lists kept of them say so (a
  *  page that shows no hosts, or hasn't heard from them yet), or it's a new chat for one, in this tab or another, begun
@@ -39,7 +44,9 @@ function onHosts(): (id: string) => boolean {
 export function flushDrafts() {
   clearTimeout(draftTimer);
   draftTimer = 0;
-  if (!draftsPending.size) return;
+  // (a document that is over writes none: a draft's write also puts back its chat where the stored chats lack it, one
+  //  deleted since included)
+  if (over || !draftsPending.size) return;
   const d = readDrafts();
   for (const [id, t] of draftsPending) {
     if (!t.trim()) delete d[id];
@@ -90,7 +97,12 @@ export function flushDrafts() {
   while (others.length && JSON.stringify(d).length > DRAFTS_MAX) delete d[others.shift()!];
   try {
     localStorage.setItem(DRAFTS, JSON.stringify(d));
-    for (const [id, t] of draftsPending) if (!t.trim() || JSON.stringify(t).length <= DRAFT_MAX) draftsPending.delete(id); else tooLong.add(id);
+    // (one whose chat isn't stored, no room for it left: still waiting too)
+    for (const [id, t] of draftsPending) {
+      const long = !!t.trim() && JSON.stringify(t).length > DRAFT_MAX;
+      if (long) tooLong.add(id);
+      else if (!t.trim() || chatStore || stored?.has(id) || there(id)) draftsPending.delete(id);
+    }
   } catch {} // (refused: still waiting, in draftsPending, written with the next draft's write)
 }
 /** What's typed in a host's chat the page opened at, before it's known whose the hosts are: the draft kept for it is

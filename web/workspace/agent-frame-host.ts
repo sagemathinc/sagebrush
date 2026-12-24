@@ -175,8 +175,8 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
   //  only for a chat whose turn was sent on the port it came from)
   //  msg: the turn message itself, while it waits in `pending` for a port (taken out if the turn ends first)
   //  held: it waits for its pictures, so it isn't in `pending` yet; wake: ends its wait for a frame's ready;
-  //  steers: the steers before, while one waits for its own; stopped: the person pressed Stop, so those waiting don't go
-  type Running = { chat: string; agent: AgentId; emit: (d: Draft) => void; steerable: boolean; end: () => void; ac: AbortController; gen: number; msg: unknown; accepted?: () => void; held?: boolean; wake?: () => void; steers?: Promise<void>; stopped?: boolean };
+  //  steers: the steers before, while one waits for its own; stopping: the person pressed Stop, so those waiting don't go
+  type Running = { chat: string; agent: AgentId; emit: (d: Draft) => void; steerable: boolean; end: () => void; ac: AbortController; gen: number; msg: unknown; accepted?: () => void; held?: boolean; wake?: () => void; steers?: Promise<void>; stopping?: boolean };
   // (whether the frame on this port takes pictures; and the turns with pictures waiting for its ready, which tells)
   let takes = false, readied = false;
   const atReady = new Set<() => void>();
@@ -307,7 +307,7 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
           if (turns.get(id) !== me) return;
           // (Stop before the frame connected: the turn taken out of the queue and ended here, never sent)
           if (unqueue(me)) { turns.delete(id); me.ac.abort(); emit({ type: "turn_finished", outcome: "interrupted" }); end(); return; }
-          me.stopped = true;
+          me.stopping = true;
           send({ interrupt: { turn: id } });
           // (the frame says interrupted; if it doesn't (it's gone), the turn ends here anyway)
           setTimeout(() => { if (turns.get(id) === me) { turns.delete(id); me.ac.abort(); emit({ type: "turn_finished", outcome: "interrupted" }); end(); } }, 5000);
@@ -320,7 +320,7 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
           //  late)
           const go = async () => {
             const m = await pictures?.catch(() => null);
-            if (turns.get(id) !== me || !me.steerable || me.stopped) return o.steerLost?.(me.chat);
+            if (turns.get(id) !== me || !me.steerable || me.stopping) return o.steerLost?.(me.chat);
             const s = m ? withPictures(me.chat, text, m) : { text };
             send({ steer: { turn: id, ...s } });
           };
@@ -335,7 +335,7 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
     terminal() { send({ terminal: {} }); },
     regrant() { if (port) port.postMessage({ grant: o.grant() }); },
     connected: () => !!port,
-    running: () => [...turns.values()].map((t) => t.chat),
+    running: () => [...turns.values()].filter((t) => !t.stopping).map((t) => t.chat),
     close() { o.win.removeEventListener("message", onHello); endAll("Linux in this tab was closed."); try { port?.close?.(); } catch {} port = null; },
   };
 }

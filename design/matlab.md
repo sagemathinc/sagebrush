@@ -858,7 +858,9 @@ They also settled several function rules:
   the others) and refuses ones it does not know; `'names'` returns a 1×n
   struct array when there are several matches;
 - `[C{:}] = ...` and `[C{i}] = ...` take one output per selected cell, the
-  count admitted as for structs (growing C this way is refused);
+  count admitted as for structs; cells past the end, and a C without a
+  value yet, are made (`[C{1:2}] = deal(1, 2)`, `[varargout{1:nargout}] =
+  f(x)`), but `[C{:}]` of an undefined C is an error;
 - string arrays: `strcat` and `fileparts` work element by element, and
   `cellfun` passes each element as a character vector, as their pages say;
   `strjoin` takes one fewer delimiters than C, as literal text;

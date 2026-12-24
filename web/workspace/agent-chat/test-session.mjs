@@ -2408,6 +2408,33 @@ for (const how of ["remove", "taken from the list"]) {
   check(wrong.length === 0 && played === 312 && stops === 104, `steers the agent queued as its turn ended or was stopped, the page loaded again or its connection lost at every step (${played} runs): each turn with its own message`, wrong.length ? wrong.slice(0, 2) : [played, stops]);
 }
 
+// the page over (into the browser's back/forward cache) with a turn of its own running, one that says it ended in the
+// same step as it's stopped (its model's code still loading), and messages waiting behind it: none begins another turn
+for (const atOnce of [true, false]) {
+  const { h, host: hs } = host(), demo = h.demo;
+  h.demo = (p, e) => { const t = demo(p, e), stop = t.interrupt; t.interrupt = () => { stop(); if (atOnce) { e({ type: "turn_started" }); e({ type: "turn_finished", outcome: "interrupted" }); } t.finish(); }; return t; };
+  const s = new ChatSession(hs), c = s.current();
+  s.submit("runs", "sent"); s.submit("waits", "queued"); s.submit("waits too", "queued");
+  let then = 0;
+  void s.stopThen(c, () => then++, 50).catch(() => {});
+  const stops = h.demos[0].interrupted;
+  s.end();
+  await tick(); await tick();
+  check(stops === 1 && h.demos.length === 1 && then <= 1 && !s.isRunning(c) && c.entries.filter((e) => e.kind === "user").length === 3, `the page over, its turn stopped${atOnce ? " and ended in that step" : ""}: no message waiting behind it begins another`, { demos: h.demos.map((d) => d.prompt), then });
+}
+
+// …nor one that waits in the kept chat alone, in a chat whose agent runs in the page: it is the next page's to send
+{
+  const { h, host: hs } = host();
+  hs.inPage = () => true;
+  const s = new ChatSession(hs), c = s.current();
+  s.submit("runs", "sent"); s.submit("waits", "queued");
+  const queue = h.stored.threads[0].queue?.length;
+  s.end(); h.demos[0].finish();
+  await tick(); await tick();
+  check(queue === 1 && h.demos.length === 1 && c.entries.find((e) => e.text === "waits").mode === "queued", "the page over in a chat whose agent runs in it: what waits in the kept chat isn't sent", { queue, demos: h.demos.map((d) => d.prompt) });
+}
+
 // Retry while the paired agent's log is awaited (a reconnect, the chat now an open model's): it starts at once, as a
 // message to an agent in the page does; the log, when it comes, neither ends that turn nor adds the message again
 {
@@ -2617,6 +2644,71 @@ for (const how of ["remove", "taken from the list"]) {
     x.s.merged(["c"]);
     check(x.e("u4").unsent && !x.h.demos.length, "…and one such a page wrote since, once no tab runs the chat", x.e("u4"));
   }
+}
+
+// three tabs over one store, a chat whose agent runs in the page: messages sent, queued, taken back and sent by hand, turns
+// that end, pages that go into the browser's cache (their last write made, late or lost) and open again, at random. No message
+// is lost, begins two turns but by the person's own Send, waits once it has gone, or comes back once removed
+{
+  const { ChatStore, memoryBackend } = await import("./thread-store.ts");
+  const runs = Number(process.env.FUZZ_RUNS ?? 80), seed0 = Number(process.env.FUZZ_SEED ?? 1), bad = [];
+  let begun = 0, left = 0, removals = 0;
+  for (let run = 0; run < runs && bad.length < 3; run++) {
+    let x = (seed0 + run) * 2654435761 >>> 0;
+    const rnd = (n) => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x % n; };
+    const backend = memoryBackend(), kv = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, String(v)), removeItem: (k) => void m.delete(k), key: (i) => [...m.keys()][i] ?? null, get length() { return m.size; } }; };
+    const ls = [], channel = () => { const me = {}; ls.push(me); return { post: (msg) => { for (const l of ls) if (l !== me) l.f?.(msg); }, listen: (f) => (me.f = f) }; };
+    const local = kv(), first = { threads: [{ id: "c", title: "Chat", entries: [], artifacts: [], applied_seq: 0 }], current: "c" }, log = [], went = new Map(), byHand = new Map(), removed = new Set(), said = [], late = [];
+    let n = 0, k = 0;
+    const open = async () => {
+      const g = { p: null, over: false }, { h, host: hs } = host();
+      const store = await ChatStore.open({ backend: { ...backend, update: async (ids, fn) => { if (g.p) await g.p; return backend.update(ids, fn); } }, local, session: kv(), channel: channel(), tab: "tab" + k++, changed() {}, failed() {} });
+      const demo = h.demo; h.demo = (p, e) => { went.set(p, (went.get(p) ?? 0) + 1); begun++; const t = demo(p, e), stop = t.interrupt; e({ type: "turn_started" }); t.interrupt = () => { if (t.done1) return; t.done1 = true; stop(); e({ type: "turn_finished", outcome: "interrupted" }); t.finish(); }; return t; };
+      hs.demo = h.demo; hs.inPage = () => true; hs.elsewhere = () => store.liveElsewhere();
+      hs.load = () => store.loaded ?? JSON.parse(JSON.stringify(first));
+      let s;
+      hs.store = (y) => { if (g.over) return; store.setLive(s ? y.threads.flatMap((t) => (s.isRunning(t) ? [t.id, ...s.turnsHere(t)] : [])) : []); store.save(y); };
+      s = new ChatSession(hs);
+      store.handlers({ changed: (ids, gone) => s.merged(ids, gone) });
+      store.attach(s.state);
+      const live = store.liveElsewhere(); s.endInterrupted((id) => live.has(id));
+      return { g, h, s, store, t: () => s.state.threads.find((y) => y.id === "c") };
+    };
+    const tabs = [await open()]; tabs[0].store.save(tabs[0].s.state); await tabs[0].store.flush(); tabs.push(await open(), await open());
+    for (let step = 0; step < 50; step++) {
+      const i = rnd(3), T = tabs[i], op = rnd(20), waits = T.t().entries.filter((e) => e.kind === "user" && e.mode === "queued"), e = waits[rnd(waits.length || 1)];
+      if (op < 5) { const m = "m" + ++n, how = rnd(3) ? "queued" : "sent"; if (T.s.submit(m, how)) { said.push(m); log.push(`${i} ${how} ${m}`); } }
+      else if (op < 9) { const d = T.h.demos.findLast((y) => !y.done1); if (d) { d.done1 = true; d.finish(); await tick(); log.push(`${i} ends ${d.prompt}`); } }
+      else if (op < 10) { if (e) { T.s.removeUnsent(T.t(), e.id); removed.add(e.text); removals++; log.push(`${i} removes ${e.text}`); } }
+      else if (op < 11) { if (e?.unsent) { byHand.set(e.text, (byHand.get(e.text) ?? 0) + 1); T.s.sendUnsent(T.t(), e.id); log.push(`${i} sends ${e.text} by hand`); } }
+      else if (op < 14) { await T.store.flush(); log.push(`${i} flush`); }
+      else if (op < 17) { await T.store.takeRemote(); log.push(`${i} hears`); }
+      else if (op < 19) {
+        const how = rnd(3); let go; left++;
+        if (how) T.g.p = new Promise((r) => (go = r));
+        T.store.cached(); T.g.over = true; T.s.end(); if (how === 2) late.push([T, go]);
+        if (!how) await T.store.shownAgain();
+        await tick(); tabs[i] = await open(); log.push(`${i} left ${["written", "lost", "late"][how]}`);
+      } else if (late.length) { const [L, go] = late.shift(); L.g.p = null; go(); await L.store.shownAgain(); log.push("a late write"); }
+    }
+    for (const [L, go] of late) { L.g.p = null; go(); await L.store.shownAgain(); }
+    for (let i = 0; i < 4; i++) for (const T of tabs) { await T.store.takeRemote(); T.store.save(T.s.state); await T.store.flush(); }
+    const rec = JSON.parse((await backend.get(["c"])).get("c").json), why = [];
+    for (const [who, c] of [["stored", rec], ...tabs.map((T, i) => [i, T.t()])]) {
+      for (const m of said) {
+        const es = c.entries.filter((e) => e.kind === "user" && e.text === m);
+        if (es.length > 1) why.push(`${who}: ${m} is there twice`);
+        else if (!es.length ? !removed.has(m) || went.has(m) : removed.has(m) && !went.has(m)) why.push(`${who}: ${m} is ${es.length ? "back" : "gone"}`);
+        else if (es.length && went.has(m) !== (es[0].mode === "sent")) why.push(`${who}: ${m} is ${es[0].mode}, turns begun for it: ${went.get(m) ?? 0}`);
+      }
+      const q = c.entries.filter((e) => e.kind === "user" && e.mode === "queued" && !e.unsent).map((e) => e.id).sort();
+      if ([...(c.queue ?? [])].sort().join() !== q.join()) why.push(`${who}: the queue is ${c.queue}, waiting are ${q}`);
+    }
+    for (const [m, times] of went) if (times > 1 + (byHand.get(m) ?? 0)) why.push(`${m} began ${times} turns`);
+    if (why.length) bad.push([seed0 + run, why, log]);
+  }
+  if (process.env.FUZZ_LOG) for (const [seed, why, log] of bad) console.log(seed, why, log.join("\n  "));
+  check(!bad.length && begun > runs && left > runs && removals > 0, `${runs} runs of three tabs sending, queueing, removing and leaving at random: no message lost, sent twice, still waiting once it has gone, or back once removed`, [begun, left, removals, ...bad.map(([a, b]) => [a, b])]);
 }
 
 const failed = results.filter(([ok]) => !ok).length;
