@@ -286,10 +286,12 @@ try {
   }
   for (const [kind, code] of Object.entries({ busy: "42", refused: "45", reopen: "46", leaveAgain: "46" })) {
     const v = r.late[kind];
-    if (kind === "reopen" || kind === "leaveAgain")
-      check(!v.superseded && boom(v.autosaved[0], "1") && v.autosaved[1].code === code && v.autosaved[2].code === "43",
-        `${kind}: autosave committed the new edit and R error before retry`, v);
-    check(v.failure.includes(kind === "refused" ? "open for editing in another tab" : "busy") && v.pending.every((n) => n === 1) && v.stillFailed, `${kind}: the late result leaves the failed edit outstanding until saved()`, v);
+    // (opened again: with the text of the save that failed, so the next autosave stores that too)
+    const again = kind === "reopen" || kind === "leaveAgain";
+    if (again)
+      check(!v.superseded && boom(v.autosaved[0], "1") && v.autosaved[1].code === code && v.autosaved[2].code === "44",
+        `${kind}: autosave committed the new edit, the failed one and the R error, with no retry asked for`, v);
+    check(v.failure.includes(kind === "refused" ? "open for editing in another tab" : "busy") && (again ? /^1+0+$/.test(v.pending.join("")) && !v.stillFailed : v.pending.every((n) => n === 1) && v.stillFailed), `${kind}: the late result leaves the failed edit outstanding until ${again ? "it is stored" : "saved()"}`, v);
     const recovered = v.recoveredEdit === "44" && v.files.length === 1 && v.files[0] === v.copy;
     check(!v.error && !v.outstanding && [v.record, v.reopened].every((cs) => boom(cs[0], "1") &&
       cs[1].code === code && (cs[2].code === "44" || recovered)),

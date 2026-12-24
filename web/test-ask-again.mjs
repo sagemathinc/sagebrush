@@ -127,7 +127,7 @@ for (const [what, right, want] of [["wrong three times", 9, 2], ["right the seco
   const sha = Buffer.from(await crypto.subtle.digest("SHA-256", bytes)).toString("hex");
   // (an interpreter: what fetchFor uses of one, and what it is answered)
   const interpreter = () => {
-    const w = Object.assign(Object.create(RunnerWorker.prototype), { base: "http://site.test/", allowed: new Set(["http://site.test/a", "http://site.test/b"]), indexes: new Map([["http://site.test/index", [sha, () => new Set(["z"])]]]), zones: new Set(), mounted: new Set(["http://site.test/mine"]), fetches: new AbortController() });
+    const w = Object.assign(Object.create(RunnerWorker.prototype), { base: "http://site.test/", allowed: new Set(["http://site.test/a", "http://site.test/b"]), indexes: new Map([["http://site.test/index", [sha, () => new Set(["z"])]]]), zones: new Set(), mounted: new Set(["http://site.test/mine"]), ahead: new Map(), fetches: new AbortController() });
     w.ask = (f, again) => new Promise((done) => { reqs = []; w.port = { postMessage: (m) => done({ got: m.bytes && new TextDecoder().decode(m.bytes), why: m.why, reqs }) }; w.fetchFor(1, "http://site.test/" + f, again); });
     return w;
   };
@@ -163,6 +163,23 @@ for (const [what, right, want] of [["wrong three times", 9, 2], ["right the seco
     ok(!r.got && r.reqs.length === 1 && r.why === undefined, "a mounted file: no reason is given");
     r = await one.ask("other");
     ok(!r.got && r.reqs.length === 0 && r.why === undefined, "a file that isn't allowed: no request, no reason");
+    // (a file read ahead, runner-worker.js early: given once, and never as the answer to `again`)
+    now += ASK_AGAIN_MS;
+    reply = () => wrong;
+    ok((await one.early(["http://site.test/a"])) === true, "read ahead");
+    r = await one.ask("a");
+    ok(r.got === "wrong" && r.reqs.length === 0, "a file read ahead: given without a request: " + J(r));
+    reply = () => bytes;
+    r = await one.ask("a", true);
+    ok(r.got === "right" && J(r.reqs) === J(["reload"]), "...its bytes were wrong: asked of the server past the cache: " + J(r));
+    now += ASK_AGAIN_MS;
+    reply = () => wrong;
+    await one.early(["http://site.test/a"]);
+    reply = () => bytes;
+    r = await one.ask("a", true);
+    ok(r.got === "right" && J(r.reqs) === J(["reload"]), "...and one still kept isn't the answer to `again`: " + J(r));
+    r = await one.ask("a");
+    ok(r.got === "right" && J(r.reqs) === J(["default"]), "...nor given afterwards: " + J(r));
   } finally {
     globalThis.fetch = realFetch;
     Date.now = realNow;

@@ -66,6 +66,8 @@ const CASES = [
   { id: "P2a", mode: "python", s0: 3_000_000, smin: 100_000, smax: 25_000_000, leak_s: 3_000_000, leak_measure: "heap+external", grow: (s, r) => Math.round(s * r), setup: "", target: "_r = sorted(range(S), key=lambda v: -v)", probe: "assert sorted([3, 1, 2]) == [1, 2, 3]" },
   // (n has 2 S + 1 digits: the quadratic sieve's sizes, where the time grows by about e^0.4 with each step of S)
   { id: "E2", mode: "sage", s0: 30, smin: 12, smax: 37, grow: (s, r) => s + Math.max(1, Math.round(Math.log(r) / 0.4)) * Math.sign(Math.log(r)), setup: "n = next_prime(10**S) * next_prime(3 * 10**S)", target: "_r = factor(n)", probe: "assert len(factor(2**64 + 1)) == 2" },
+  // (q is the first prime above 2^S and p = c q + 1: eight logarithms by Pollard's rho in the engine, whose time doubles with every two steps of S)
+  { id: "E2d", mode: "sage", s0: 48, smin: 36, smax: 66, grow: (s, r) => s + Math.max(1, Math.round(Math.log(r) / 0.35)) * Math.sign(Math.log(r)), setup: "q = next_prime(2**S)\nc = 2\nwhile not is_prime(c * q + 1):\n    c += 2\np = c * q + 1\ng = Mod(2, p)**c\nhs = [Mod(k, p)**c for k in range(3, 11)]", target: "_r = [h.log(g) for h in hs]", probe: "assert (Mod(4, 2000000000123)**5).log(Mod(4, 2000000000123)) == 5" },
   { id: "E3a", mode: "sage", s0: 600, smin: 200, smax: 2048, leak_from: 4, grow: (s, r) => Math.round(s * Math.cbrt(r)), setup: "M = random_matrix(GF(32003), S)", target: "_r = [M.rank() for _ in range(5)]", probe: "assert matrix(GF(32003), [[1, 2], [2, 4]]).rank() == 1" },
   // (S is a rung of a ladder of ideals over GF(32003), each about 1.4 to 2.5 times the work of the one before: cyclic-7,
   // then random dense quadrics (unknowns, equations), then cyclic-8 (the usual pick, tried first), and quadrics past it.
