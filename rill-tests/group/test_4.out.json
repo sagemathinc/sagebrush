@@ -1,0 +1,103 @@
+{
+ "cases": [
+  {
+   "id": "tapply-new-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "F I X call call s d 1 2 \n1 2 \nF I X call call s $`1`\n[1] 1\n\n$`2`\n[1] 2\n\nF I X call call s $`1`\n[1] 1 1\n\n$`2`\n[1] 2 2\n\nF I X [1] 1 2\nF I E: 'INDEX' is of length zero \n"
+  },
+  {
+   "id": "tapply-default-missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": " 1  2  3 \n 1  2 NA \n[1] \"integer\"\n[1] \"integer\"\n[1] \"double\"\n  a \nNaN \n[1] \"logical\"\n$`1`\n[1] 1\n\n$`2`\n[1] 2\n\n$`3`\n[1] 0\n\n"
+  },
+  {
+   "id": "tapply-lists-and-factors",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$`1`\n[1] 1 2 3\n\n$`2`\n[1] 1 2 3\n\n$`1`\n$`1`[[1]]\n[1] 1\n\n$`1`[[2]]\n[1] 2\n\n\n$`2`\n$`2`[[1]]\n[1] 1\n\n$`2`[[2]]\n[1] 2\n\n\na b \n1 2 \n$a\n[1] u\nLevels: u v\n\n$b\n[1] v\nLevels: u v\n\n"
+  },
+  {
+   "id": "tapply-frame-cells",
+   "status": 0,
+   "stderr": "Warning message:\ndata length is not a multiple of split variable \n",
+   "stdout": "1 2 3 \n2 2 0 \n1 2 3 \n2 2 0 \n 1  2 \nNA NA \na b \n2 1 \n1 2 3 4 5 \n1 1 1 1 0 \n"
+  },
+  {
+   "id": "tapply-formula",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    tension\nwool        L        M        H\n   A 44.55556 24.00000 24.55556\n   B 28.22222 28.77778 18.77778\n"
+  },
+  {
+   "id": "tapply-by-dates",
+   "status": 0,
+   "stderr": "",
+   "stdout": "2024-03-01 2024-03-02 2024-03-03 \n         2          4          4 \n1999-01-01 2024-01-01 \n         3          1 \n2024-01-01 \n         3 \n"
+  },
+  {
+   "id": "tapply-arrays",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 2 \n4 6 \n$`1`\n[1] 1 2\n\n$`2`\n[1] 3 4\n\n$p\na c \n1 3 \n\n$q\nb \n2 \n\n"
+  },
+  {
+   "id": "tapply-no-levels",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n$k\nNULL\n\n     1 2 3\n"
+  },
+  {
+   "id": "prop-margins",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   y\nx     u   v\n  a       1\n  b   1   1\n  c       1\n   y\nx     u   v\n  a 0.0 0.2\n  b 0.4 0.2\n  c 0.0 0.2\n[1] \"dim\"      \"class\"    \"dimnames\"\n[1] \"class\"    \"dim\"      \"dimnames\"\n[1] \"dim\"      \"dimnames\"\nk\n  a   b   c \n0.4 0.2 0.4 \n"
+  },
+  {
+   "id": "data-into-environment",
+   "status": 0,
+   "stderr": "Warning message:\nIn data(..., envir = v) : data set ‘1e+05’ not found\nWarning message:\nIn data(..., envir = v) : data set ‘NULL’ not found\nWarning message:\nIn data(..., envir = v) : data set ‘NA’ not found\nWarning message:\nIn data(..., envir = v) : data set ‘state.name’ not found\n",
+   "stdout": "[1] TRUE\nret: cars cars | loaded: cars \nret: state | loaded: state.abb state.area state.center state.division state.name state.region state.x77 \nret: 1e+05 | loaded:  \nret: NULL | loaded:  \nret: NA | loaded:  \nret: state.name | loaded:  \n"
+  },
+  {
+   "id": "tablediff-one-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x\n b  c \n 2 -1 \ninteger table 2 \nList of 3\n $ dim     : int 2\n $ dimnames:List of 1\n  ..$ x: chr [1:2] \"b\" \"c\"\n $ class   : chr \"table\"\ninteger table 1 \nList of 2\n $ names: chr \"c\"\n $ class: chr \"table\"\ninteger table 1 \nList of 2\n $ names: chr \"c\"\n $ class: chr \"table\"\ninteger integer 0 \nList of 1\n $ names: chr(0) \ninteger integer 0 \n NULL\ndouble table 2 \nList of 3\n $ dim     : int 2\n $ dimnames:List of 1\n  ..$ x: chr [1:2] \"b\" \"c\"\n $ class   : chr \"table\"\n"
+  },
+  {
+   "id": "fixed-null-x",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: first argument must be a vector \n"
+  },
+  {
+   "id": "fixed-call-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "< 2 >< 4 >< 1 3 >a b c \n2 4 4 \n"
+  },
+  {
+   "id": "fixed-diff-attributes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"levels\" \"class\" \n"
+  },
+  {
+   "id": "fixed-prop-sum",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  2e+15  2e-01  2e-01  2e-01 -2e+15  4e-01\n"
+  },
+  {
+   "id": "fixed-data-na-string",
+   "status": 0,
+   "stderr": "Warning message:\nIn data(NA) : data set ‘NA’ not found\nWarning message:\nIn data(NA_integer_) : data set ‘NA’ not found\n",
+   "stdout": "E: missing value where TRUE/FALSE needed \nE: missing value where TRUE/FALSE needed \n[1] TRUE\n[1] \"NA\"\n[1] \"NA\"\n"
+  }
+ ],
+ "file": "rill-tests/group/test_4.R",
+ "format": "rill-out",
+ "v": 1
+}

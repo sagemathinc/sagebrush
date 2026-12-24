@@ -551,6 +551,8 @@ def str_(sess, call, args):
     if len(args) != 1:
         raise NotSupported("str() with arguments other than its object")
     scipen = sess.options["scipen"]
+    # (max() then compares a number at str()'s 3 digits: vec/test_84 text-after-str)
+    sess.printed_options.add((3, scipen))
     width = sess.options["width"]
     lines_most, chars_most = str_need(x, scipen, width)
     # (every line, bounded before any is built)

@@ -1,0 +1,109 @@
+{
+ "cases": [
+  {
+   "id": "range-finite-numbers-only",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 5\n[1]   1 Inf\n[1] FALSE  TRUE\n"
+  },
+  {
+   "id": "range-na-rm-read-twice",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument is not interpretable as logical \nNA in coercion to boolean \nNA in coercion to boolean \nmissing value where TRUE/FALSE needed \n[1] \"b\" \"b\"\nargument is not interpretable as logical \nargument is of length zero \n"
+  },
+  {
+   "id": "range-elements-coerced-alone",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\"    \"TRUE\"\n[1] \"1\"    \"TRUE\"\n[1] \"1\" \"a\"\n[1] \"10\" \"9\" \n[1] \"0.333333333333333\" \"a\"                \n"
+  },
+  {
+   "id": "range-list-after-date",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 7\n[1] 3 9\n[1] 1 9\n"
+  },
+  {
+   "id": "range-ordered-finite",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] lo hi\nLevels: lo < hi\n[1] <NA> <NA>\nLevels: lo < hi\n'range' is only meaningful for ordered factors if all arguments have the same level sets \nargument is not interpretable as logical \nNA in coercion to boolean \n'sum' not defined for ordered factors \n[1] 1 3\n[1] 1 3\n‘min’ not meaningful for factors \n"
+  },
+  {
+   "id": "frame-summary-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 8\n[1] \"integer\"\n[1] \"double\"\n[1] NA NA\n[1] 0 5\n[1] 0 5\n[1] 100\n[1] 108\n"
+  },
+  {
+   "id": "frame-summary-one-vector",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 0\n[1] 1\n"
+  },
+  {
+   "id": "frame-summary-errors",
+   "status": 0,
+   "stderr": "",
+   "stdout": "only defined on a data frame with all numeric-alike variables \nonly defined on a data frame with all numeric-alike variables \nonly defined on a data frame with all numeric-alike variables \nonly defined on a data frame with all numeric-alike variables \nonly defined on a data frame with all numeric-alike variables \nonly defined on a data frame with all numeric-alike variables \n'data' must be of a vector type, was 'NULL' \n'data' must be of a vector type, was 'NULL' \nonly defined on a data frame with all numeric-alike variables \nmissing value where TRUE/FALSE needed \n"
+  },
+  {
+   "id": "frame-summary-no-rows",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n[1] 1\n[1] 0\n[1] -Inf\n[1]  Inf -Inf\n"
+  },
+  {
+   "id": "frame-summary-not-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'type' (list) of argument \ninvalid 'type' (character) of argument \ninvalid 'type' (list) of argument \ninvalid 'type' (list) of argument \ninvalid 'type' (complex) of argument \n[1]   1 100\nNA in coercion to boolean \n"
+  },
+  {
+   "id": "range-is-numeric-given",
+   "status": 0,
+   "stderr": "",
+   "stdout": "formal argument \"isNumeric\" matched by multiple actual arguments \nformal argument \"isNumeric\" matched by multiple actual arguments \nformal argument \"isNumeric\" matched by multiple actual arguments \nformal argument \"isNumeric\" matched by multiple actual arguments \nonly defined on a data frame with all numeric-alike variables \nformal argument \"isNumeric\" matched by multiple actual arguments \ncomparison of these types is not implemented \nformal argument \"isNumeric\" matched by multiple actual arguments \n‘range’ not meaningful for factors \n[1] 1 9\n[1] 3\n"
+  },
+  {
+   "id": "range-use-names-twice-before-recursive",
+   "status": 0,
+   "stderr": "",
+   "stdout": "repeated formal argument 'use.names' \nrepeated formal argument 'use.names' \nrepeated formal argument 'use.names' \n"
+  },
+  {
+   "id": "range-ordered-na-rm-coerced-after-finite",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NA in coercion to boolean \nargument is not interpretable as logical \n[1] lo hi\nLevels: lo < hi\n"
+  },
+  {
+   "id": "frame-summary-no-rows-type",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n[1] \"double\"\n"
+  },
+  {
+   "id": "frame-summary-columns-before-na-rm",
+   "status": 0,
+   "stderr": "",
+   "stdout": "only defined on a data frame with all numeric-alike variables \nNA in coercion to boolean \n"
+  },
+  {
+   "id": "ordered-level-sets",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'range' is only meaningful for ordered factors if all arguments have the same level sets \n'range' is only meaningful for ordered factors if all arguments have the same level sets \n[1] lo hi\nLevels: lo < mid < hi\n"
+  },
+  {
+   "id": "ordered-level-na-dropped",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] <NA>\nLevels: a < b\n[1] \"a\" \"b\"\n[1] NA\n[1] a\nLevels: a < b\n[1] 2\n"
+  }
+ ],
+ "file": "rill-tests/vec/test_83.R",
+ "format": "rill-out",
+ "v": 1
+}
