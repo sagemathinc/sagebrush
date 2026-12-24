@@ -2726,6 +2726,12 @@ jobs:
     #  the Magma ones 420 s, where others need 550 to 670 s and 256 to 306 s, and four runs in one night were cut off with
     #  every test passing so far)
     timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        # (2 parts, Dec 24 2026: the whole took 34 min on the slower machines and was cut off at 35 in five runs that day
+        #  with no test failing; there the .sage files take 23 to 25 min, the .m files and the Octave ones about 11)
+        part: [sage, "magma, matlab"]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: detect CI CPU quota
@@ -2751,13 +2757,20 @@ jobs:
           cache-dependency-path: .github/requirements-ci.txt
       - run: python3 -m pip install scipy==1.18.1 numpy==2.5.1
       - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs
-      - name: Sage, calculus, Magma and MATLAB on the fresh engine
+      - name: Sage and calculus on the fresh engine
+        if: matrix.part == 'sage'
         env:
           SAGEBRUSH_TIME_SCALE: "3"
           NPY_DISABLE_CPU_FEATURES: "X86_V4 AVX512_ICL AVX512_SPR"
         run: |
           python3 sage-tests/run.py -v
           python3 sage-tests/run_calculus.py
+      - name: Magma and MATLAB on the fresh engine
+        if: matrix.part == 'magma, matlab'
+        env:
+          SAGEBRUSH_TIME_SCALE: "3"
+          NPY_DISABLE_CPU_FEATURES: "X86_V4 AVX512_ICL AVX512_SPR"
+        run: |
           python3 magma-tests/run.py -v
           python3 matlab-tests/run.py -v
 
