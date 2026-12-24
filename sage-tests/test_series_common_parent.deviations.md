@@ -1,6 +1,6 @@
 # test_series_common_parent: recorded deviations from Sage 10.10
 
-Every line of test_series_common_parent.out and test_series_common_parent2.out is Sage 10.10's output. The cases below are left out of the files because Sagebrush answers them differently. `test/series-deviations.test.ts` pins Sagebrush's answers.
+Every line of test_series_common_parent.out is Sage 10.10's output, and so is every line of test_series_common_parent2.out apart from the rows that test_series_common_parent2.deviations.md names. The cases below are left out of the files because Sagebrush answers them differently. `test/series-deviations.test.ts` pins Sagebrush's answers.
 
 **The square root over ZZ of a series whose constant term is a square other than 1 (Sagebrush answers, Sage refuses).** `(4 + x + O(x^4)).sqrt()` over ZZ is `2 + 1/4*x - 1/64*x^2 + 1/512*x^3 + O(x^4)` over QQ; Sage raises `ValueError: constant term 2 is not a unit`, and gives this same series when the input is over QQ. Proof: its square is `4 + x + O(x^4)` (the test checks it).
 

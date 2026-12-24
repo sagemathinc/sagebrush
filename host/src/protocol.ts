@@ -70,6 +70,7 @@ export const FAMILIES = {
   "kernel.": "P5", // notebooks on hosts
   "memory.": "P6", // agents together: memory, messages, cross-chat reading, search
   "messages.": "P6",
+  "board.": "P6",
   "xchat.": "P6",
   "sensor.": "P7", // sensors, watches, wakes, fresh runs
   "watch.": "P7",

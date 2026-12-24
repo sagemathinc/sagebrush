@@ -669,34 +669,6 @@ def _cyclotomic_coeffs(n):
         result[i * stride] = c
     return result
 
-def _poly_xgcd_integer(self, other):
-    # xgcd over ZZ: the rational Bezout identity, its denominators cleared.
-    from math import lcm
-    Z, Q = self._ring, self._qq_ring()
-    if not self:
-        return other, Z(0), Z(1)
-    if not other:
-        return self, Z(1), Z(0)
-    if self.degree() == other.degree() == 0:
-        return tuple(Z(c) for c in xgcd(self[0], other[0]))
-    a, b = Q(self), Q(other)
-    g, s, t = a.xgcd(b)
-    if g.degree() > 0 and g.degree() == other.degree():
-        sign = 1 if other.leading_coefficient() > 0 else -1
-        return other * sign, Z(0), Z(sign)
-    if g.degree() > 0 and g.degree() == self.degree():
-        sign = 1 if self.leading_coefficient() > 0 else -1
-        return self * sign, Z(sign), Z(0)
-    if g.degree() > 0:
-        # Clear only the denominators of the Bézout identity. The
-        # resultant of the coprime parts can introduce extra factors.
-        scale = lcm(s._integral()[0], t._integral()[0])
-    else:
-        # Keep the signed resultant when the rational gcd is constant (of
-        # the polynomial of larger degree and the other, as Sage's sign).
-        scale = b.resultant(a) if a.degree() < b.degree() else a.resultant(b)
-    return Z(g * scale), Z(s * scale), Z(t * scale)
-
 def _poly_inverse_mod_integer(self, modulus):
     from functools import reduce
     from itertools import islice
@@ -787,7 +759,9 @@ def quadratic_residues(n):
         sage: quadratic_residues(-12)
         [0, 1, 4, 9]
     """
+    from _sage_ff import _check_residue_list
     n = abs(int(n))
+    _check_residue_list(n, n//2 + 1, "The list of quadratic residues")
     return sorted({Integer(a*a % n) for a in range(n//2 + 1)})
 
 def _real_coefficient(c):
@@ -1186,6 +1160,14 @@ def lucas_number2(n, P, Q):
     """
     return _lucas(n, P, Q, True)
 
+def _rational_part(v):
+    """A rational element of a number field as a rational number (an integer where it is one), anything
+    else as given."""
+    if type(v).__name__ == "NumberFieldElement" and v._is_rational():
+        q = v._rational_()
+        return Integer(q.numerator) if q.denominator == 1 else _QQ(q)
+    return v
+
 def _step_factorial(x, a, step):
     if isinstance(a, int) and a >= 0:
         if a == 0:
@@ -1214,6 +1196,10 @@ def _step_factorial(x, a, step):
         if a >= 0:
             return _QQ(prod(x + step*i for i in range(a)))
         return _QQ(1) / prod(x - step*i for i in range(1, 1-a))
+    # (with a rational element of a number field the quotient was a float, falling_factorial(2, K(-1)) 0.333)
+    num, den = _rational_part(num), _rational_part(den)
+    if isinstance(num, int) and isinstance(den, int) and num > 0:
+        return _QQ(gamma(num)) / _QQ(gamma(den)) if den > 0 else _QQ(0)
     return gamma(num) / gamma(den)
 
 def falling_factorial(x, a):

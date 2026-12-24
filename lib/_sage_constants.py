@@ -25,7 +25,7 @@ from fractions import Fraction
 import cmath
 import math
 
-from _sage_expr import Expression, _call, _expr, _has_float, _log_form, _py_number, _rat_s
+from _sage_expr import Expression, _call, _expr, _has_inexact, _log_form, _py_number, _rat_s
 
 # Bounds: work units of one conversion (about 15 microseconds each, counted
 # and never timed), nodes and characters of the expression, bits of a power
@@ -77,7 +77,7 @@ def _truncated(x):
     if n is not None:
         return n
     reader.work = 0
-    if x.is_relational() or x.variables() or len(x._s) > _CHARS or _has_float(x._s):
+    if x.is_relational() or x.variables() or len(x._s) > _CHARS or _has_inexact(x._s):
         return None
     try:
         x = reader.readable(x)
@@ -93,7 +93,7 @@ def _whole(x, which):
     reader = _Reader()
     n = _exact_integer(x, reader)
     reader.work = 0
-    if n is not None or len(x._s) > _CHARS or x.is_relational() or x.variables() or _has_float(x._s):
+    if n is not None or len(x._s) > _CHARS or x.is_relational() or x.variables() or _has_inexact(x._s):
         return n
     try:
         return reader.whole(reader.readable(x), _floor_of if which == "floor" else _ceil_of)
@@ -137,7 +137,7 @@ def _from_double(x, strict=False):
     in it, next to an integer.  Nothing else is one without a proof.  strict
     (Integer(x), where int(x) has to answer) refuses what rounding can have
     changed: a floor so close to a jump, and a constant with a float."""
-    inexact, n, reader = _has_float(x._s), None, _DoubleReader()
+    inexact, n, reader = _has_inexact(x._s), None, _DoubleReader()
     if strict and inexact:
         return None
     if not inexact and any(t in x._s for t in ("floor", "ceil", "sgn", "sign", "heaviside")):

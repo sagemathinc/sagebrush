@@ -145,7 +145,8 @@ async function settled(w, c) {
   // decided, never "not scanned yet" (two reads in two transactions: the other order raced a scan between them))
   const scanned = await metaGet(w.ws, `sync:${ns}:scanned`);
   if (!(scanned >= (await w.lastSeq()))) return false;
-  return (await outbox(w)) === 0 && c.debug().inflight === 0;
+  // (its own namespace's: a generation deleted since can leave a record it made and never sent, which says nothing here)
+  return !(await all(w.ws, "outbox")).some((r) => r.ns === ns) && c.debug().inflight === 0;
 }
 
 /** The op that made `path` is still to go: an undecided record, or past the scan's watermark. */
@@ -1954,6 +1955,8 @@ async function downloadStale() {
   // (C5, a GET held open: a local overwrite meanwhile: the fetched bytes are discarded, the local ones kept; a rename
   // meanwhile: installed at the new path)
   const { a, b, ca, cb } = await twoDevices();
+  const installed = [];
+  const unwatch = b.watch((c) => { if (c.installed) installed.push(c.installed); });
   try {
     await ctl("set", { set: { holdGet: true } });
     await a.create("/s.bin", { content: bytes(2000, 1) });
@@ -1969,7 +1972,9 @@ async function downloadStale() {
     check(await until(async () => cb.stats.installed + cb.stats.stale >= 2, 10_000), "download stale: both fetches answered: " + J({ installed: cb.stats.installed, stale: cb.stats.stale }));
     check(sameBytes(await b.contents(await b.stat("/s.bin")), mine) && !(await b.stat("/s.bin")).remote, "download stale: the local overwrite kept; the download discarded");
     check(cb.stats.stale === 1 && sameBytes(await b.contents(await b.stat("/r2.bin")), bytes(2000, 2)), "download stale: the renamed one installed at its new path");
+    check(J(installed) === '["/r2.bin"]', "download stale: watchers see only the installed bytes, at their new path: " + J(installed));
   } finally {
+    unwatch();
     await ctl("set", { set: { holdGet: false } });
     await ctl("release");
     await stop(ca);
@@ -2510,6 +2515,295 @@ async function readoptedTrash() {
         await a.restore("/Trash/del.txt");
         check(trash && (await had("/del.txt")) && (await contentOf(a, "/del.txt")) === "B's own", `${what}: A's own text in its version history on A, before and after it is restored: ` + J([trash, (await a.history("/del.txt")).length]));
       }
+    } finally {
+      await stop(ca);
+      await stop(cb);
+    }
+  }
+}
+/** `w` connected with the log unread until its writes are accepted, then stopped: its next pull has them after what other
+ * devices did before. */
+async function sentUnread(w, n = 1) {
+  const count = async () => (await serverOps(w)).mine.filter((o) => o.op === "write").length, had = await count();
+  // (the server's index answers dropped, whether asked for or sent by itself)
+  await ctl("set", { set: { dropPulled: 1000, dropIndex: 1000 } });
+  const c = viewClient(w);
+  try {
+    return await until(async () => (await count()) >= had + n, 15_000);
+  } finally {
+    await stop(c);
+    await ctl("set", { set: { dropPulled: 0, dropIndex: 0 } });
+  }
+}
+const textsKept = async (w) => (await keys(w.ws, "meta")).filter((k) => typeof k === "string" && k.startsWith("conflictText:"));
+async function noCopyKept() {
+  // (#22928: what a conflict had no name for is kept with its bytes until it is a file)
+  const p = "/x." + "e".repeat(240), texts = (o) => J(Object.values(o ?? {}).sort());
+  const both = async (setup) => {
+    const { a, b, ca, cb } = await twoDevices();
+    await a.create(p, { content: "init" });
+    await until(() => settled(a, ca));
+    await seen(b, cb, p);
+    check(await until(async () => { const e = await b.stat(p); return e && !e.remote; }), `${setup}: on B`);
+    await stop(ca);
+    await stop(cb);
+    await b.write(p, "B's own");
+    return { a, b };
+  };
+  const last = {}, keep = W.CLIENT.textsMs, units = W.OVERLAY.pageUnits;
+  // (one: B applies each op of the pull in a transaction of its own, so A's come before the one that skips B's write)
+  for (const one of [false, true]) {
+    // (A deletes the file for good before B's text comes)
+    const what = `a conflict with no name, the file deleted for good${one ? ", an op at a time" : ""}`, { a, b } = await both(what);
+    const ca = viewClient(a);
+    let cb;
+    try {
+      await a.remove(p);
+      await a.emptyTrash();
+      check(await until(() => settled(a, ca), 20_000), `${what}: A up`);
+      if (one) {
+        check(await sentUnread(b), `${what}: B's sent, the log unread`);
+        W.OVERLAY.pageUnits = 1;
+      }
+      cb = viewClient(b);
+      check(await until(agreeing(a, b, last, (o) => texts(o) === J(["B's own"])), 15_000), `${what}: B's text on both: ` + J([texts(last.a), texts(last.b)]));
+      check((await textsKept(b)).length === 0, `${what}: nothing left to make`);
+    } finally {
+      W.OVERLAY.pageUnits = units;
+      await stop(ca);
+      if (cb) await stop(cb);
+    }
+  }
+  for (const how of ["by itself", "at the next connection"]) {
+    // (B's workspace is full; A's text takes the file's place meanwhile, and B's is in none of its versions any more)
+    const what = `a conflict with no name, no room, ${how}`, { a, b } = await both(what), limits = b.limits;
+    const ca = viewClient(a);
+    let cb;
+    try {
+      await a.write(p, "A's own");
+      check(await until(() => settled(a, ca), 20_000), `${what}: A up`);
+      W.CLIENT.textsMs = how === "by itself" ? 300 : 600_000;
+      if (how === "by itself") {
+        check(await sentUnread(b), `${what}: B's sent, the log unread`);
+        W.OVERLAY.pageUnits = 1;
+      }
+      b.limits = { ...limits, maxEntries: (await all(b.ws, "entries")).length };
+      cb = viewClient(b);
+      check(await until(async () => (await settled(b, cb)) && (await (async () => { const e = await b.stat(p); return e && !e.remote && new TextDecoder().decode(await b.contents(e)); })()) === "A's own", 15_000), `${what}: A's text here`);
+      check((await textsKept(b)).length === 1, `${what}: B's kept`);
+      await new Promise((ok, no) => { const t = b.ws.transaction(["versions", "versionBytes"], "readwrite"); t.objectStore("versions").clear(); t.objectStore("versionBytes").clear(); t.oncomplete = ok; t.onabort = () => no(t.error); });
+      await sleep(700);
+      check((await textsKept(b)).length === 1 && !(await b.list("/")).some((e) => e.path.includes("conflict")), `${what}: still kept`);
+      b.limits = limits;
+      if (how !== "by itself") {
+        // (and by two tabs at once: made once)
+        await Promise.all([W.makeNoCopies(b), W.makeNoCopies(b), W.makeNoCopies(b)]);
+        check((await b.list("/")).filter((e) => e.path.includes("conflict")).length === 1, `${what}: made at once by several, one file: ` + J((await b.list("/")).map((e) => e.path.slice(-30))));
+        await stop(cb);
+        cb = viewClient(b);
+      }
+      check(await until(agreeing(a, b, last, (o) => texts(o) === J(["A's own", "B's own"])), 15_000), `${what}: both texts on both: ` + J([texts(last.a), texts(last.b)]));
+      check((await textsKept(b)).length === 0, `${what}: nothing left to make`);
+      if (how === "by itself") continue;
+      // (the copy deleted, then sync reset on B: it reads the log from its start, and what was settled doesn't come back)
+      const copy = Object.keys(last.b).find((q) => q !== p);
+      await b.remove(copy);
+      await b.emptyTrash();
+      check(await until(agreeing(a, b, last, (o) => texts(o) === J(["A's own"])), 15_000), `${what}: the copy deleted on both`);
+      // (its text in this browser again, as a version of the file: what was settled stays so, not for want of the text)
+      for (const t of ["B's own", "A's own"]) {
+        await b.write(p, t);
+        check(await until(() => settled(b, cb), 15_000), `${what}: a version of it, ${t}`);
+      }
+      check(await until(agreeing(a, b, last, (o) => texts(o) === J(["A's own"])), 15_000), `${what}: as before`);
+      await stop(cb);
+      await W.resetSyncHere(b);
+      await b.create("/after", { content: "after" });
+      cb = viewClient(b);
+      check(await until(agreeing(a, b, last, (o) => o["/after"] === "after"), 20_000), `${what}: after a reset, in sync`);
+      check(texts(last.b) === J(["A's own", "after"]) && (await textsKept(b)).length === 0, `${what}: after a reset, no copy again: ` + texts(last.b));
+    } finally {
+      W.CLIENT.textsMs = keep;
+      W.OVERLAY.pageUnits = units;
+      b.limits = limits;
+      await stop(ca);
+      if (cb) await stop(cb);
+    }
+  }
+}
+async function noCopyFull() {
+  await noCopyFullOnce("a conflict with no name, the browser full", async () => { await account(); return [{}, {}]; });
+}
+async function sealedNoCopyFull() {
+  // (the same with end-to-end encryption: B's write, read back sealed, is confirmed before its page is kept; that page failed,
+  // it is read again all the same)
+  await noCopyFullOnce("a conflict with no name, the browser full, sealed", async () => {
+    const f = await sealedFixture(await account()), pb = await f.device();
+    return [{ e2e: { keys: f.provider, kit: f.kit } }, { e2e: { keys: pb, kit: f.kit } }];
+  });
+}
+async function noCopyFullOnce(what, setup) {
+  // (#22928: B's browser is so full that not even a text whose copy has no name can be kept: nothing is replaced, and it goes
+  // on once there is room)
+  const p = "/x." + "e".repeat(240), put = IDBObjectStore.prototype.put;
+  const [oa, ob] = await setup(), a = await fresh(), b = await fresh();
+  let ca = viewClient(a, oa), cb = viewClient(b, ob), full = true, refused = 0;
+  try {
+    check((await until(() => settled(a, ca))) && (await until(() => settled(b, cb))), `${what}: both synced`);
+    await a.create(p, { content: "init" });
+    await until(() => settled(a, ca));
+    await seen(b, cb, p);
+    check(await until(async () => { const e = await b.stat(p); return e && !e.remote; }), `${what}: on B`);
+    await stop(ca);
+    await stop(cb);
+    await b.write(p, "B's own");
+    await a.write(p, "A's own");
+    ca = viewClient(a, oa);
+    check(await until(() => settled(a, ca), 20_000), `${what}: A up`);
+    IDBObjectStore.prototype.put = function (...x) {
+      if (full && this.transaction.db === b.ws && String(x[1]).startsWith("conflictText:")) { refused++; throw new DOMException("the quota (a test's)", "QuotaExceededError"); }
+      return put.apply(this, x);
+    };
+    cb = viewClient(b, ob);
+    check(await until(() => refused >= 2, 20_000), `${what}: tried, and tried again`);
+    // (each new connection may say "synced" for a moment: nothing waits here to be sent, and the page isn't read yet.  Once it
+    // can't be kept, the client says "offline", until the next try)
+    check(await until(() => cb.status.state === "offline", 10_000), `${what}: it doesn't stay at "synced": ` + J(cb.status));
+    const e = await b.stat(p);
+    check(!e.remote && new TextDecoder().decode(await b.contents(e)) === "B's own", `${what}: B's text stays`);
+    full = false;
+    const last = {};
+    check(await until(agreeing(a, b, last, (o) => o[p] === "A's own" && J(Object.values(o).sort()) === J(["A's own", "B's own"])), 40_000), `${what}: it goes on once there is room: ` + J([last, cb.status]));
+  } finally {
+    IDBObjectStore.prototype.put = put;
+    await stop(ca);
+    await stop(cb);
+  }
+}
+async function noCopyPlaces() {
+  // (#22928: where a text whose copy has no name goes when its own folder can't take it, and however many there are)
+  const ext = "e".repeat(238), last = {}, keep = W.CLIENT.textsMs;
+  const start = async (what, files) => {
+    const { a, b, ca, cb } = await twoDevices();
+    for (const p of files) {
+      if (p.startsWith("/in/") && !(await a.stat("/in"))) await a.mkdir("/in");
+      await a.create(p, { content: "init" });
+    }
+    await until(() => settled(a, ca), 20_000);
+    await seen(b, cb, files.at(-1));
+    check(await until(async () => { for (const p of files) { const e = await b.stat(p); if (!e || e.remote) return false; } return true; }, 30_000), `${what}: on B`);
+    await stop(ca);
+    await stop(cb);
+    return { a, b };
+  };
+  const both = async (what, a, b, paths) => {
+    for (const [i, p] of paths.entries()) { await a.write(p, "A's " + i); await b.write(p, "B's " + i); }
+    const ca = viewClient(a);
+    check(await until(() => settled(a, ca), 30_000), `${what}: A up`);
+    return ca;
+  };
+  const texts = (o) => J(Object.values(o ?? {}).sort());
+  try {
+    W.CLIENT.textsMs = 300;
+    {
+      // (its folder is full: the one above)
+      const what = "no name for a conflict's copy, its folder full", p = `/in/x.${ext}`, others = ["/in/1.txt", "/in/2.txt", "/in/3.txt"];
+      const { a, b } = await start(what, [p, ...others]);
+      b.limits = { ...b.limits, maxFolderEntries: 4 };
+      const ca = await both(what, a, b, [p]), cb = viewClient(b);
+      check(await until(agreeing(a, b, last, (o) => texts(o) === J(["A's 0", "B's 0", "init", "init", "init"])), 20_000), `${what}: both texts on both: ` + J([texts(last.a), texts(last.b)]));
+      check(Object.entries(last.b).some(([q, t]) => t === "B's 0" && q.lastIndexOf("/") === 0) && (await textsKept(b)).length === 0, `${what}: in the folder above`);
+      await stop(ca);
+      await stop(cb);
+    }
+    for (const gone of [false, true]) {
+      // (its folder renamed, or deleted, while it waits for room; then there is room for one entry)
+      const what = `no name for a conflict's copy, its folder ${gone ? "deleted" : "renamed"} meanwhile`, p = `/in/x.${ext}`;
+      const { a, b } = await start(what, [p, "/other.txt"]);
+      const ca = await both(what, a, b, [p]), limits = b.limits;
+      b.limits = { ...limits, maxEntries: (await all(b.ws, "entries")).length };
+      const cb = viewClient(b);
+      check(await until(async () => (await textsKept(b)).length === 1, 15_000), `${what}: B's kept`);
+      if (gone) {
+        b.limits = { ...limits, maxEntries: 2 };
+        await a.remove("/in");
+        await a.emptyTrash();
+      } else {
+        await a.rename("/in", "/moved");
+        await a.remove("/other.txt");
+        await a.emptyTrash();
+      }
+      const want = gone ? ["B's 0", "init"] : ["A's 0", "B's 0"];
+      check(await until(agreeing(a, b, last, (o) => texts(o) === J(want)), 20_000), `${what}: B's text on both: ` + J([texts(last.a), texts(last.b)]));
+      const at = Object.entries(last.b).find(([, t]) => t === "B's 0")?.[0] ?? "";
+      check((gone ? at.lastIndexOf("/") === 0 : at.startsWith("/moved/")) && !(await b.stat("/in")) && (await textsKept(b)).length === 0, `${what}: ${gone ? "at the top" : "beside its file"}, the old folder not made again: ` + at.slice(0, 40));
+      await stop(ca);
+      await stop(cb);
+    }
+    for (const inFolder of [false, true]) {
+      // (a file is there already whose name looks the same as the copy's, written another way: the next name)
+      const what = `no name for a conflict's copy, one that looks the same there${inFolder ? ", in a folder" : ""}`, dir = inFolder ? "/in/" : "/", p = `${dir}\u00e9.${ext}`;
+      const { a, b } = await start(what, [p]);
+      const ca = await both(what, a, b, [p]), limits = b.limits;
+      b.limits = { ...limits, maxEntries: (await all(b.ws, "entries")).length };
+      W.CLIENT.textsMs = 600_000;
+      const cb = viewClient(b);
+      check(await until(async () => (await textsKept(b)).length === 1 && (await settled(b, cb)), 15_000), `${what}: B's kept`);
+      await sleep(500);
+      W.CLIENT.textsMs = 300;
+      b.limits = limits;
+      await b.create([...W.copyFolders(p, b.device)][0].name(1).normalize("NFD"), { content: "twin" });
+      check((await textsKept(b)).length === 1, `${what}: the other file there first`);
+      await W.makeNoCopies(b);
+      check(await until(agreeing(a, b, last, (o) => texts(o) === J(["A's 0", "B's 0", "twin"])), 20_000), `${what}: every text on both: ` + J([texts(last.a), texts(last.b)]));
+      check(Object.entries(last.b).find(([, t]) => t === "B's 0")?.[0].startsWith(dir) && (await textsKept(b)).length === 0, `${what}: in its folder`);
+      await stop(ca);
+      await stop(cb);
+    }
+    {
+      // (many whose shortened names are the same: each made)
+      const n = 53, what = `no name for a conflict's copy, ${n} alike`, paths = Array.from({ length: n }, (_, i) => `/x.${ext}${String(i).padStart(2, "0")}`);
+      const { a, b } = await start(what, paths);
+      const ca = await both(what, a, b, paths), cb = viewClient(b);
+      const want = J(paths.flatMap((_, i) => ["A's " + i, "B's " + i]).sort());
+      check(await until(agreeing(a, b, last, (o) => texts(o) === want), 60_000), `${what}: every text on both: ` + J([last.a, last.b].map((o) => Object.keys(o ?? {}).length)));
+      check((await textsKept(b)).length === 0, `${what}: nothing left to make`);
+      await stop(ca);
+      await stop(cb);
+    }
+  } finally {
+    W.CLIENT.textsMs = keep;
+  }
+}
+async function noCopyName() {
+  // (#22928: both edit one file at once, and `name (conflict, <device>).ext` doesn't fit: the path's length, or an extension
+  // that fills the name.  B's text, whose write does nothing, is on both as a file under a name that fits)
+  const deep = ("/" + "d".repeat(246)).repeat(4), long = "x." + "e".repeat(240);
+  for (const [how, p] of [["a long path", deep + "/abcdefghijklmnopqrstuv.txt"], ["a path with no room at all", deep + "/" + "a".repeat(30) + ".txt"], ["a long extension", "/" + long], ["a long extension, in a folder", "/in/" + long]]) {
+    const what = `no name for a conflict's copy, ${how}`;
+    let { a, b, ca, cb } = await twoDevices();
+    try {
+      const up = p.split("/").slice(1, -1);
+      for (let i = 0; i < up.length; i++) await a.mkdir("/" + up.slice(0, i + 1).join("/"));
+      await a.create(p, { content: "init" });
+      await until(() => settled(a, ca));
+      await seen(b, cb, p);
+      check(await until(async () => { const e = await b.stat(p); return e && !e.remote; }), `${what}: on B`);
+      await stop(ca);
+      await stop(cb);
+      await a.write(p, "A's own");
+      await b.write(p, "B's own");
+      ca = viewClient(a);
+      check(await until(() => settled(a, ca), 20_000), `${what}: A up`);
+      cb = viewClient(b);
+      const last = {}, both = (o) => o[p] === "A's own" && J(Object.values(o).sort()) === J(["A's own", "B's own"]);
+      check(await until(agreeing(a, b, last, both), 15_000), `${what}: both texts on both: ` + J([last.a, last.b].map((o) => Object.entries(o ?? {}).map(([q, t]) => [q.length, q.slice(-60), t]))));
+      const copy = Object.keys(last.b).find((q) => q !== p) ?? "";
+      check(copy.includes(`(conflict, ${b.device.slice(0, 8)})`) && copy.length <= 1024, `${what}: its name says what it is: ` + J([copy.length, copy.slice(-60)]));
+      check((await textsKept(b)).length === 0, `${what}: nothing left to make`);
+      // (each goes on by itself)
+      await b.write(copy, "B's next");
+      check(await until(agreeing(a, b, last, (o) => o[p] === "A's own" && o[copy] === "B's next"), 15_000), `${what}: the copy is a file like any other`);
     } finally {
       await stop(ca);
       await stop(cb);
@@ -3430,7 +3724,10 @@ async function overtakenThree() {
     try {
       await emptied(d, () => d.a.write("/d/f.txt", "s1"), true);
       await d.up(d.c);
-      check(!Object.values(await filesOf(d.c)).includes("s0"), `${what("one behind")}: C doesn't bring the old text back: ` + J(await filesOf(d.c)));
+      // (C is up once its own changes are: what the others did may still be on its way in, so its old text goes a moment later)
+      const gone = await until(async () => !Object.values(await filesOf(d.c)).includes("s0"), 10_000);
+      const sent = (await serverOps(d.c)).mine.map((o) => [o.op, o.path]);
+      check(gone && !sent.some(([, p]) => p === "/d/f.txt"), `${what("one behind")}: C doesn't bring the old text back: ` + J([await filesOf(d.c), sent]));
       await d.up(d.a);
       await agree(d, "one behind", { "/d/f.txt": "s1" });
     } finally { await d.end(); }
@@ -3587,8 +3884,11 @@ async function overtakenThree() {
       await d.up(d.c);
       const again = await until(async () => (await serverOps(d.c)).all.some((o, i, l) => (o.op === "adopt" || o.op === "create") && o.path === nb && l.slice(0, i).some((x) => x.op === "forget")), 10_000);
       await d.up(d.a);
+      // (while A reads the deletion and what came after, the notebook is away for a moment: until it is back)
+      const cellsOf = async () => J(await d.a.read(nb).then((r) => r.content?.cells ?? r.content, (e) => String(e)));
       await sleep(500);
-      const text = J(await d.a.read(nb).then((r) => r.content?.cells ?? r.content, (e) => String(e)));
+      await until(async () => (await cellsOf()).includes("only here"), 10_000);
+      const text = await cellsOf();
       check(again && text.includes("only here"), `${what("a notebook " + size)}: its cells are still on A: ` + J([again, text.slice(0, 200), (await serverOps(d.a)).all.slice(-12).map((o) => [o.device.slice(0, 4), o.op, o.path])]));
     } finally { W.D11.chunk = chunk; await d.end(); }
   }
@@ -6048,6 +6348,8 @@ async function t14Large() {
 const ROW_ALLOWANCE = 1280;
 
 async function t14Figures() {
+  // (the first case of all: usage is the whole site's, one database underneath, so what earlier cases left would be freed
+  // while these rows are written, more of it than they take (every sample negative in all three tries on CI))
   // (LIMIT-PR128-1-R2: the widest row by construction (a refusal's code is ASCII [a-z0-9_], at most CODE.max); its
   // stored size measured in the live invariant's shape (the hardening review's ruling r3, option (i)): exactly three legal
   // maximum-width namespaces, each constant across its rows, every other field maximum-width and random; the peak of
@@ -6775,6 +7077,41 @@ async function sealedEchoFirst() {
   }
 }
 
+async function sealedEchoOther() {
+  // (this device's own sealed op, confirmed, but its page never applied: read again, it is taken only if it is the envelope
+  // confirmed here, the chain's last link; any other, though it opens, is not this device's: halted, diverged)
+  for (const other of [false, true]) {
+    const tag = other ? "another envelope" : "the same envelope";
+    const f = await sealedFixture(await account()), w = await fresh(), e2e = { keys: f.provider, kit: f.kit }, base = W.confirmedIndex(w);
+    let failed = 0;
+    const c = viewClient(w, { e2e, onIndex: async (page) => {
+      if (!page.ops.some((o) => o.path === "/again")) return base(page);
+      failed++;
+      throw new Error("the page isn't kept (a test's)");
+    } });
+    check(await until(() => settled(w, c)), `sealed echo again (${tag}): synced`);
+    await w.mkdir("/again");
+    const { fid } = await w.stat("/again"), entry = () => W.confirmedEntry(w, nsOf(c), fid);
+    check(await until(async () => failed > 0 && (await outbox(w)) === 0, 15_000), `sealed echo again (${tag}): confirmed, its page not applied: ` + J([failed, c.status]));
+    check((await entry()) === undefined, `sealed echo again (${tag}): (the folder isn't in the confirmed index)`);
+    await stop(c);
+    const ns = nsOf(c), k = `sync:${ns}:sealedPrev`, last = await metaGet(w.ws, k), cursor0 = await metaGet(w.ws, `sync:${ns}:cursor`);
+    check(last?.dseq >= 1 && typeof last.hash === "string", `sealed echo again (${tag}): (the chain's last link is kept): ` + J(last));
+    if (other) await metaPutRaw(w.ws, k, { ...last, hash: (last.hash[0] === "A" ? "B" : "A") + last.hash.slice(1) });
+    const c2 = viewClient(w, { e2e });
+    if (other) {
+      // (halted as diverged, then as one that can't rebuild from sealed ops yet: the reason is the one recorded)
+      check(await until(async () => c2.debug().halted === "sealed-rebuild" && (await metaGet(w.ws, `sync:${ns}:rebuild`))?.why === "diverged", 15_000), `sealed echo again (${tag}): halted, diverged: ` + J([c2.debug().halted, await metaGet(w.ws, `sync:${ns}:rebuild`), c2.status]));
+      check((await metaGet(w.ws, `sync:${ns}:cursor`)) === cursor0 && (await entry()) === undefined && c2.status.state !== "synced", `sealed echo again (${tag}): nothing of it applied, and nothing says synced: ` + J(c2.status));
+    } else {
+      check(await until(async () => (await settled(w, c2)) && (await metaGet(w.ws, `sync:${ns}:cursor`)) > (cursor0 ?? 0), 15_000), `sealed echo again (${tag}): read: ` + J([c2.debug().halted, c2.status]));
+      const e = await entry(), op = (await serverOps(w)).mine.find((o) => o.dseq === last.dseq);
+      check(e?.path === "/again" && op && e.seq === op.seq, `sealed echo again (${tag}): and applied: the folder in the confirmed index, at its op's seq: ` + J([e, op?.seq]));
+    }
+    await stop(c2);
+  }
+}
+
 async function sealedEchoNoKit() {
   // (this device's own sealed op, read back by a client given no sealing module: not read, halted, said)
   const id = await account();
@@ -6902,6 +7239,43 @@ async function sealedBusy() {
   const sends = sealedSends(await ctl("log"));
   check(sends.length >= 2 && sends[1].json[0] === sends[0].json[0], "sealed busy: sent again with the identical bytes (nothing was decided, the head didn't move)");
   await stop(c);
+}
+
+// The key chain, read again, has something this version doesn't know (a newer client wrote it): the client ends, saying to
+// update, whether it met the new head while sending or while reading. It doesn't connect again and again, and it lets the
+// lock go: an updated tab of the same browser, waiting for it, syncs.
+async function sealedNewer() {
+  const id = await account();
+  const f = await sealedFixture(id);
+  const w = await fresh();
+  let reads = 0, newer = false;
+  const older = { ...f.provider, chain: async (refresh) => { if (refresh && newer) { reads++; throw Object.assign(new Error("newer"), { code: "unsupported_op" }); } return f.provider.chain(refresh); } };
+  const c = client(w, { e2e: { keys: older, kit: f.kit } });
+  check(await until(() => settled(w, c)), "sealed newer: synced");
+  // (the updated tab, waiting for the lock)
+  const c2 = client(w, { e2e: { keys: f.provider, kit: f.kit } });
+  await sleep(300);
+  check(c2.stats.connects === 0, "sealed newer: the other tab waits for the lock");
+  const said = (x) => x.status.state === "paused" && /update Sagebrush/.test(x.status.reason ?? "");
+  // (sending: the server is past the head this device seals under)
+  newer = true;
+  await f.move();
+  await w.mkdir("/newer");
+  check(await until(() => said(c), 15_000), "sealed newer: sending, ended, saying to update: " + J(c.status));
+  check(await until(() => settled(w, c2), 15_000), "sealed newer: the updated tab takes the lock and sends the kept record: " + J(c2.status));
+  const n = c.stats.connects;
+  await sleep(1500);
+  check(reads === 1 && c.stats.connects === n && c.stats.ends.outdated === 1 && said(c), "sealed newer: it doesn't connect again, and still says why: " + J({ reads, n, now: c.stats.connects, ends: c.stats.ends, s: c.status }));
+  await stop(c); await stop(c2);
+  // (reading: another device's op, under a head this one hasn't read yet)
+  const w3 = await fresh(), other = client(w3, { e2e: { keys: await f.device(), kit: f.kit } });
+  check(await until(() => settled(w3, other), 15_000), "sealed newer: another device synced: " + J(other.status));
+  await ctl("log", { reset: true });
+  await w3.mkdir("/theirs");
+  check(await until(async () => sealedSends(await ctl("log")).length > 0 && settled(w3, other), 15_000), "sealed newer: its op in the log: " + J(other.status));
+  const c4 = viewClient(w, { e2e: { keys: older, kit: f.kit } });
+  check(await until(() => said(c4), 15_000) && !(await w.stat("/theirs")), "sealed newer: reading, ended, saying to update, nothing of the op applied: " + J({ s: c4.status, reads }));
+  await stop(c4); await stop(other);
 }
 
 async function sealedLogFull() {
@@ -8058,8 +8432,186 @@ async function docKeyExact() {
   await stop(b2);
 }
 
+/** (#22928) "synced" is said only once the log is read up to the head the welcome named; and then it is, whatever that was */
+async function syncedWhenRead() {
+  const { a, b, ca, cb } = await twoDevices(), index = W.confirmedIndex(b);
+  let c = null, said = [];
+  const connect = (opts = {}) => {
+    said = [];
+    c = viewClient(b, opts);
+    c.onStatus((s) => said.push([s.state, c.debug().cursor]));
+    return c;
+  };
+  const synced = () => until(() => c.status.state === "synced", 10_000), headNow = async () => (await serverOps(a)).all.at(-1)?.seq ?? 0;
+  const add = async (p) => { await a.create(p, { content: p }); if (!(await until(() => settled(a, ca)))) throw new Error(`${p}: not up`); return headNow(); };
+  try {
+    await stop(cb);
+    // another device's changes to read, and the first page's keeping held up
+    let head = await add("/1.txt"), open, asked = false;
+    const gate = new Promise((ok) => { open = ok; });
+    connect({ onIndex: async (page) => { asked = true; await gate; return index(page); } });
+    check(await until(() => asked), "synced when read: (a page is here, not yet kept)");
+    c.kick();
+    await sleep(500);
+    check(c.status.state === "syncing" && !said.some(([x]) => x === "synced"), "synced when read: not synced while a page is still to be kept: " + J(said));
+    check(W.foot(c.status) === "Syncing…", "synced when read: said without a count of nothing: " + W.foot(c.status));
+    open();
+    check((await synced()) && said.filter(([x]) => x === "synced").every(([, at]) => at >= head), `synced when read: synced once it is, up to ${head}: ` + J(said));
+    // a page that can't be kept, as when the browser is full: not at any of the connections that try it
+    await stop(c);
+    head = await add("/2.txt");
+    let tries = 0;
+    connect({ onIndex: async (page) => { if (page.ops.length && ++tries <= 3) throw new DOMException("the quota (a test's)", "QuotaExceededError"); return index(page); } });
+    check((await until(() => tries > 3, 30_000)) && (await synced()) && said.filter(([x]) => x === "synced").every(([, at]) => at >= head), `synced when read: a page refused three times: not synced before it is kept, up to ${head}: ` + J([tries, said]));
+    // nothing new: at once, with nothing to pull
+    await stop(c);
+    await ctl("log", { reset: true });
+    connect();
+    check((await synced()) && !said.some(([x]) => x === "syncing"), "synced when read: nothing new, no \"syncing\" on the way: " + J(said));
+    check(!(await ctl("log")).sent.some((m) => m.t === "pull_index"), "synced when read: …and no page asked for");
+    // a server that names no head, or one past its log's end (what it counts there it doesn't send)
+    for (const [what, more] of [["no head named", null], ["a head past the log's end", 5]]) for (const fresh1 of [false, true]) {
+      await stop(c);
+      head = fresh1 ? await add(`/${more}.txt`) : await headNow();
+      await ctl("set", { set: { rewriteWelcome: { index_head: more === null ? null : head + more } } });
+      connect();
+      check(await synced(), `synced when read: ${what}, ${fresh1 ? "a change to read" : "nothing new"}: synced all the same: ` + J([said, c.debug()]));
+      check(await until(async () => (await W.cursorOf(b, nsOf(c))) >= head), `synced when read: ${what}: …and the log read`);
+    }
+  } finally {
+    await stop(ca);
+    if (c) await stop(c);
+  }
+}
+async function syncedAfterRebuild() {
+  // (a rebuild stopped once it had read the log and taken up again by another connection, which reads none of it: said
+  // "synced" when it is done, with what came meanwhile, without waiting for the idle pull)
+  for (const later of [false, true]) {
+    const tag = `synced after a rebuild taken up again${later ? ", a change since" : ""}`;
+    const { a, b, ca, cb } = await twoDevices(), before = W.REBUILD.before;
+    let c1 = null, c2 = null, at = 0, open;
+    try {
+      await stop(cb);
+      const ns = nsOf(cb);
+      // (asked for with nothing of this device's own to send, whose answer would have it read on)
+      await rawTx(b.ws, ["meta"], (tx) => { tx.objectStore("meta").put({ why: "refused", n: 1, at: Date.now() }, `sync:${ns}:rebuild`); tx.objectStore("meta").put(1, `sync:${ns}:rebuildN`); });
+      W.REBUILD.before = async (phase) => {
+        if (phase === "log" && !(await a.stat("/during"))) { await a.mkdir("/during"); await until(() => settled(a, ca)); }
+        if (phase === "capture" && !at++) void c1.stop();
+      };
+      c1 = viewClient(b);
+      check(await until(() => at > 0 && c1.status.state === "off", 20_000), `${tag}: stopped once it had read the log`);
+      await c1.run;
+      const place = (await metaGet(b.ws, `sync:${ns}:cursor`)) ?? 0, passed = await metaGet(b.ws, `sync:${ns}:pass:cursor`);
+      check(passed > place && (await metaGet(b.ws, `sync:${ns}:pass`))?.phase === "capture", `${tag}: (the rebuild has read further than this device had): ` + J([place, passed]));
+      if (later) { await a.mkdir("/since"); await until(() => settled(a, ca)); }
+      // (the first page comes while the rebuild goes on, and is left; no notice comes after it, which would have it read on)
+      const held = { on: true, queue: [] }, gate = new Promise((ok) => { open = ok; });
+      let again = false;
+      W.REBUILD.before = async (phase) => { if (phase === "capture") { again = true; await gate; } };
+      c2 = viewClient(b, { WebSocket: holdingIndexWS(held) });
+      check(await until(() => again && held.queue.length > 0), `${tag}: (taken up again, and the first page came)`);
+      held.on = false;
+      for (const f of held.queue.splice(0)) f();
+      await sleep(100);
+      check(c2.status.state !== "synced", `${tag}: not synced before it is done: ` + J(c2.status));
+      open();
+      check(await until(async () => c2.status.state === "synced" && (await settled(b, c2)), 15_000), `${tag}: synced once it is: ` + J([c2.status, c2.debug()]));
+      check(!!(await b.stat("/during")) && (!later || !!(await b.stat("/since"))), `${tag}: with what the other device made`);
+    } finally {
+      W.REBUILD.before = before;
+      open?.();
+      await stop(ca);
+      if (c1) await stop(c1);
+      if (c2) await stop(c2);
+    }
+  }
+}
+async function firstSyncHeadPast() {
+  // (a first sync with something in Trash waits until the log is read: to its end, whatever head the welcome named)
+  for (const other of [false, true]) {
+    const tag = `first sync, a head past the log's end${other ? ", a change to read" : ""}`;
+    await account();
+    const w = await fresh(), a = other ? await fresh() : null, ca = a && viewClient(a);
+    let c = null;
+    try {
+      if (a) { await a.mkdir("/theirs"); await until(() => settled(a, ca)); }
+      await w.create("/old.txt", { content: "old" });
+      await w.remove("/old.txt");
+      await w.create("/keep.txt", { content: "keep" });
+      await ctl("set", { set: { rewriteWelcome: { index_head: other ? 6 : 5 } } });
+      c = viewClient(w);
+      check(await until(() => settled(w, c), 10_000), `${tag}: synced: ` + J([c.status, c.debug()]));
+      check((await serverOps(w)).mine.some((o) => o.path === "/keep.txt"), `${tag}: this device's files up`);
+    } finally {
+      await ctl("set", { set: { rewriteWelcome: null } });
+      if (ca) await stop(ca);
+      if (c) await stop(c);
+    }
+  }
+}
+
 // (one a line: two branches that each add one merge without a conflict)
+/** (a large folder renamed twice here before the first rename's echo has come back: what is in it goes with it, and sync ends) */
+async function largeRenamedTwice() {
+  for (const how of ["an echo at a time", "both echoes in one read", "its rewrite done by another connection", "the next one's record already made"]) {
+    const { a, b, ca, cb } = await twoDevices(), chunk = W.D11.chunk, on = { a: ca, b: cb };
+    try {
+      for (const d of ["/x", "/x/s", "/z"]) await a.mkdir(d);
+      for (const f of ["/x/f.txt", "/x/s/1.txt", "/x/s/2.txt", "/x/s/3.txt"]) await a.create(f, { content: f });
+      check(await until(() => settled(a, on.a), 20_000), `renamed twice, ${how}: (made, and up)`);
+      await stop(on.a);
+      W.D11.chunk = 2;
+      await a.rename("/x", "/y");
+      await a.rename("/y", "/z/z");
+      const want = await treeOf(a);
+      class ByOne extends WebSocket {
+        set onmessage(f) {
+          super.onmessage = (e) => {
+            const m = typeof e.data === "string" ? JSON.parse(e.data) : {};
+            f(m.t === "index" && m.ops?.length > 1 ? { data: JSON.stringify({ ...m, ops: m.ops.slice(0, 1), more: true }) } : e);
+          };
+        }
+      }
+      // (as when the page is applied by a connection just closed, and the next one's first look does the rewrite)
+      if (how.startsWith("its rewrite")) {
+        const locked = a.locked.bind(a);
+        a.locked = async (...x) => {
+          const r = await locked(...x), l = W.LARGE_LOG.at(-1);
+          if (l) await W.drainConfirmed(a, l.gen);
+          return r;
+        };
+      }
+      // (as a device has it that stopped so before: the second rename's record, made ahead of the first one's replay)
+      if (how.startsWith("the next")) {
+        W.REPLAY.before = async (phase, m) => {
+          W.REPLAY.before = null;
+          const tx = a.ws.transaction("meta", "readwrite");
+          tx.objectStore("meta").put({ rid: "0", gen: m.gen, op: { seq: 0, t: 0 }, published: false, cands: [], pre: { ci: 0, max: {}, done: true }, fails: 0, at: 0 }, W.crecordKey(m.gen));
+          await new Promise((yes, no) => { tx.oncomplete = yes; tx.onabort = () => no(tx.error); });
+        };
+      }
+      on.a = viewClient(a, how === "an echo at a time" ? { WebSocket: ByOne } : {});
+      // (settled says that nothing is waiting to be sent: the log is read to its end, and its view done, too)
+      const done = async () => (await settled(a, on.a)) && (await W.cursorOf(a, nsOf(on.a))) >= (await serverOps(a)).all.at(-1).seq && !(await W.replayOf(a, nsOf(on.a)));
+      const ok = await until(done, 15_000), moves = (await serverOps(a)).all.filter((o) => o.op === "rename").map((o) => [o.path, o.to]);
+      check(J(moves) === J([["/x", "/y"], ["/y", "/z/z"]]), `renamed twice, ${how}: (two renames on the server) ` + J(moves));
+      check(ok && J(await treeOf(a)) === J(want), `renamed twice, ${how}: synced, all of it at its last place: ` + J([on.a.status, want, await treeOf(a)]));
+      const other = await until(async () => { await ctl("notice", { head: (await serverOps(a)).all.at(-1).seq }); await sleep(100); return J(await treeOf(b)) === J(want) && (await settled(b, on.b)); }, 15_000);
+      check(other, `renamed twice, ${how}: the same on the other device: ` + J(await treeOf(b)));
+    } finally {
+      W.D11.chunk = chunk;
+      W.REPLAY.before = null;
+      await stop(on.a);
+      await stop(on.b);
+    }
+  }
+}
+
 const CASES = {
+  sealedNewer,
+  t14Figures,
+  largeRenamedTwice,
   sealedDocFrames,
   docsUnderSealedHalt,
   docKeysFrozenAtHalt,
@@ -8089,6 +8641,9 @@ const CASES = {
   storageFull,
   tooLarge,
   reservation,
+  syncedWhenRead,
+  syncedAfterRebuild,
+  firstSyncHeadPast,
   pace,
   wakesBounded,
   byteMismatch,
@@ -8129,6 +8684,11 @@ const CASES = {
   readoptedWhose,
   readoptedModel,
   firstTrashFolder,
+  noCopyName,
+  noCopyKept,
+  noCopyFull,
+  sealedNoCopyFull,
+  noCopyPlaces,
   firstTrashPlaces,
   readoptedPurged,
   overtakenTrash,
@@ -8172,7 +8732,6 @@ const CASES = {
   t14Obsolete,
   t14Held,
   t14Large,
-  t14Figures,
   t14Review,
   t14Review2,
   t14Review3,
@@ -8215,6 +8774,7 @@ const CASES = {
   sealedTamper,
   sealedEchoFirst,
   sealedEchoNoKit,
+  sealedEchoOther,
   sealedEchoMalformed,
   sealedPull,
   sealedPullHalt,

@@ -1,0 +1,700 @@
+chi2, zeta3 a+b | zeta3 - 1 | Cyclotomic Field of order 3 and degree 2
+chi2, zeta3 b+a | zeta3 - 1 | Cyclotomic Field of order 3 and degree 2
+chi2, zeta3 a-b | -zeta3 - 1 | Cyclotomic Field of order 3 and degree 2
+chi2, zeta3 b-a | zeta3 + 1 | Cyclotomic Field of order 3 and degree 2
+chi2, zeta3 a*b | -zeta3 | Cyclotomic Field of order 3 and degree 2
+chi2, zeta3 b*a | -zeta3 | Cyclotomic Field of order 3 and degree 2
+chi2, zeta3 a/b | zeta3 + 1 | Cyclotomic Field of order 3 and degree 2
+chi2, zeta3 b/a | -zeta3 | Cyclotomic Field of order 3 and degree 2
+chi2, zeta3 False False True True True True
+chi2, zeta3 convert | -1 | Cyclotomic Field of order 3 and degree 2
+zeta2, zeta3 a+b | zeta3 - 1 | Cyclotomic Field of order 3 and degree 2
+zeta2, zeta3 b+a | zeta3 - 1 | Cyclotomic Field of order 3 and degree 2
+zeta2, zeta3 a-b | -zeta3 - 1 | Cyclotomic Field of order 3 and degree 2
+zeta2, zeta3 b-a | zeta3 + 1 | Cyclotomic Field of order 3 and degree 2
+zeta2, zeta3 a*b | -zeta3 | Cyclotomic Field of order 3 and degree 2
+zeta2, zeta3 b*a | -zeta3 | Cyclotomic Field of order 3 and degree 2
+zeta2, zeta3 a/b | zeta3 + 1 | Cyclotomic Field of order 3 and degree 2
+zeta2, zeta3 b/a | -zeta3 | Cyclotomic Field of order 3 and degree 2
+zeta2, zeta3 False False True True True True
+zeta2, zeta3 convert | -1 | Cyclotomic Field of order 3 and degree 2
+coerce 2 3 | -1 | Cyclotomic Field of order 3 and degree 2
+map 2 3 True
+chi2, zeta4 a+b | zeta4 - 1 | Cyclotomic Field of order 4 and degree 2
+chi2, zeta4 b+a | zeta4 - 1 | Cyclotomic Field of order 4 and degree 2
+chi2, zeta4 a-b | -zeta4 - 1 | Cyclotomic Field of order 4 and degree 2
+chi2, zeta4 b-a | zeta4 + 1 | Cyclotomic Field of order 4 and degree 2
+chi2, zeta4 a*b | -zeta4 | Cyclotomic Field of order 4 and degree 2
+chi2, zeta4 b*a | -zeta4 | Cyclotomic Field of order 4 and degree 2
+chi2, zeta4 a/b | zeta4 | Cyclotomic Field of order 4 and degree 2
+chi2, zeta4 b/a | -zeta4 | Cyclotomic Field of order 4 and degree 2
+chi2, zeta4 False False True True True True
+chi2, zeta4 convert | -1 | Cyclotomic Field of order 4 and degree 2
+zeta2, zeta4 a+b | zeta4 - 1 | Cyclotomic Field of order 4 and degree 2
+zeta2, zeta4 b+a | zeta4 - 1 | Cyclotomic Field of order 4 and degree 2
+zeta2, zeta4 a-b | -zeta4 - 1 | Cyclotomic Field of order 4 and degree 2
+zeta2, zeta4 b-a | zeta4 + 1 | Cyclotomic Field of order 4 and degree 2
+zeta2, zeta4 a*b | -zeta4 | Cyclotomic Field of order 4 and degree 2
+zeta2, zeta4 b*a | -zeta4 | Cyclotomic Field of order 4 and degree 2
+zeta2, zeta4 a/b | zeta4 | Cyclotomic Field of order 4 and degree 2
+zeta2, zeta4 b/a | -zeta4 | Cyclotomic Field of order 4 and degree 2
+zeta2, zeta4 False False True True True True
+zeta2, zeta4 convert | -1 | Cyclotomic Field of order 4 and degree 2
+coerce 2 4 | -1 | Cyclotomic Field of order 4 and degree 2
+map 2 4 True
+chi2, zeta5 a+b | zeta5 - 1 | Cyclotomic Field of order 5 and degree 4
+chi2, zeta5 b+a | zeta5 - 1 | Cyclotomic Field of order 5 and degree 4
+chi2, zeta5 a-b | -zeta5 - 1 | Cyclotomic Field of order 5 and degree 4
+chi2, zeta5 b-a | zeta5 + 1 | Cyclotomic Field of order 5 and degree 4
+chi2, zeta5 a*b | -zeta5 | Cyclotomic Field of order 5 and degree 4
+chi2, zeta5 b*a | -zeta5 | Cyclotomic Field of order 5 and degree 4
+chi2, zeta5 a/b | zeta5^3 + zeta5^2 + zeta5 + 1 | Cyclotomic Field of order 5 and degree 4
+chi2, zeta5 b/a | -zeta5 | Cyclotomic Field of order 5 and degree 4
+chi2, zeta5 False False True True True True
+chi2, zeta5 convert | -1 | Cyclotomic Field of order 5 and degree 4
+zeta2, zeta5 a+b | zeta5 - 1 | Cyclotomic Field of order 5 and degree 4
+zeta2, zeta5 b+a | zeta5 - 1 | Cyclotomic Field of order 5 and degree 4
+zeta2, zeta5 a-b | -zeta5 - 1 | Cyclotomic Field of order 5 and degree 4
+zeta2, zeta5 b-a | zeta5 + 1 | Cyclotomic Field of order 5 and degree 4
+zeta2, zeta5 a*b | -zeta5 | Cyclotomic Field of order 5 and degree 4
+zeta2, zeta5 b*a | -zeta5 | Cyclotomic Field of order 5 and degree 4
+zeta2, zeta5 a/b | zeta5^3 + zeta5^2 + zeta5 + 1 | Cyclotomic Field of order 5 and degree 4
+zeta2, zeta5 b/a | -zeta5 | Cyclotomic Field of order 5 and degree 4
+zeta2, zeta5 False False True True True True
+zeta2, zeta5 convert | -1 | Cyclotomic Field of order 5 and degree 4
+coerce 2 5 | -1 | Cyclotomic Field of order 5 and degree 4
+map 2 5 True
+chi2, zeta6 a+b | zeta6 - 1 | Cyclotomic Field of order 6 and degree 2
+chi2, zeta6 b+a | zeta6 - 1 | Cyclotomic Field of order 6 and degree 2
+chi2, zeta6 a-b | -zeta6 - 1 | Cyclotomic Field of order 6 and degree 2
+chi2, zeta6 b-a | zeta6 + 1 | Cyclotomic Field of order 6 and degree 2
+chi2, zeta6 a*b | -zeta6 | Cyclotomic Field of order 6 and degree 2
+chi2, zeta6 b*a | -zeta6 | Cyclotomic Field of order 6 and degree 2
+chi2, zeta6 a/b | zeta6 - 1 | Cyclotomic Field of order 6 and degree 2
+chi2, zeta6 b/a | -zeta6 | Cyclotomic Field of order 6 and degree 2
+chi2, zeta6 False False True True True True
+chi2, zeta6 convert | -1 | Cyclotomic Field of order 6 and degree 2
+zeta2, zeta6 a+b | zeta6 - 1 | Cyclotomic Field of order 6 and degree 2
+zeta2, zeta6 b+a | zeta6 - 1 | Cyclotomic Field of order 6 and degree 2
+zeta2, zeta6 a-b | -zeta6 - 1 | Cyclotomic Field of order 6 and degree 2
+zeta2, zeta6 b-a | zeta6 + 1 | Cyclotomic Field of order 6 and degree 2
+zeta2, zeta6 a*b | -zeta6 | Cyclotomic Field of order 6 and degree 2
+zeta2, zeta6 b*a | -zeta6 | Cyclotomic Field of order 6 and degree 2
+zeta2, zeta6 a/b | zeta6 - 1 | Cyclotomic Field of order 6 and degree 2
+zeta2, zeta6 b/a | -zeta6 | Cyclotomic Field of order 6 and degree 2
+zeta2, zeta6 False False True True True True
+zeta2, zeta6 convert | -1 | Cyclotomic Field of order 6 and degree 2
+coerce 2 6 | -1 | Cyclotomic Field of order 6 and degree 2
+map 2 6 True
+chi2, zeta12 a+b | zeta12 - 1 | Cyclotomic Field of order 12 and degree 4
+chi2, zeta12 b+a | zeta12 - 1 | Cyclotomic Field of order 12 and degree 4
+chi2, zeta12 a-b | -zeta12 - 1 | Cyclotomic Field of order 12 and degree 4
+chi2, zeta12 b-a | zeta12 + 1 | Cyclotomic Field of order 12 and degree 4
+chi2, zeta12 a*b | -zeta12 | Cyclotomic Field of order 12 and degree 4
+chi2, zeta12 b*a | -zeta12 | Cyclotomic Field of order 12 and degree 4
+chi2, zeta12 a/b | zeta12^3 - zeta12 | Cyclotomic Field of order 12 and degree 4
+chi2, zeta12 b/a | -zeta12 | Cyclotomic Field of order 12 and degree 4
+chi2, zeta12 False False True True True True
+chi2, zeta12 convert | -1 | Cyclotomic Field of order 12 and degree 4
+zeta2, zeta12 a+b | zeta12 - 1 | Cyclotomic Field of order 12 and degree 4
+zeta2, zeta12 b+a | zeta12 - 1 | Cyclotomic Field of order 12 and degree 4
+zeta2, zeta12 a-b | -zeta12 - 1 | Cyclotomic Field of order 12 and degree 4
+zeta2, zeta12 b-a | zeta12 + 1 | Cyclotomic Field of order 12 and degree 4
+zeta2, zeta12 a*b | -zeta12 | Cyclotomic Field of order 12 and degree 4
+zeta2, zeta12 b*a | -zeta12 | Cyclotomic Field of order 12 and degree 4
+zeta2, zeta12 a/b | zeta12^3 - zeta12 | Cyclotomic Field of order 12 and degree 4
+zeta2, zeta12 b/a | -zeta12 | Cyclotomic Field of order 12 and degree 4
+zeta2, zeta12 False False True True True True
+zeta2, zeta12 convert | -1 | Cyclotomic Field of order 12 and degree 4
+coerce 2 12 | -1 | Cyclotomic Field of order 12 and degree 4
+map 2 12 True
+chi3, zeta2 a+b | zeta3 - 1 | Cyclotomic Field of order 3 and degree 2
+chi3, zeta2 b+a | zeta3 - 1 | Cyclotomic Field of order 3 and degree 2
+chi3, zeta2 a-b | zeta3 + 1 | Cyclotomic Field of order 3 and degree 2
+chi3, zeta2 b-a | -zeta3 - 1 | Cyclotomic Field of order 3 and degree 2
+chi3, zeta2 a*b | -zeta3 | Cyclotomic Field of order 3 and degree 2
+chi3, zeta2 b*a | -zeta3 | Cyclotomic Field of order 3 and degree 2
+chi3, zeta2 a/b | -zeta3 | Cyclotomic Field of order 3 and degree 2
+chi3, zeta2 b/a | zeta3 + 1 | Cyclotomic Field of order 3 and degree 2
+chi3, zeta2 False False True True True False
+chi3, zeta2 convert | TypeError
+zeta3, zeta2 a+b | zeta3 - 1 | Cyclotomic Field of order 3 and degree 2
+zeta3, zeta2 b+a | zeta3 - 1 | Cyclotomic Field of order 3 and degree 2
+zeta3, zeta2 a-b | zeta3 + 1 | Cyclotomic Field of order 3 and degree 2
+zeta3, zeta2 b-a | -zeta3 - 1 | Cyclotomic Field of order 3 and degree 2
+zeta3, zeta2 a*b | -zeta3 | Cyclotomic Field of order 3 and degree 2
+zeta3, zeta2 b*a | -zeta3 | Cyclotomic Field of order 3 and degree 2
+zeta3, zeta2 a/b | -zeta3 | Cyclotomic Field of order 3 and degree 2
+zeta3, zeta2 b/a | zeta3 + 1 | Cyclotomic Field of order 3 and degree 2
+zeta3, zeta2 False False True True True False
+zeta3, zeta2 convert | TypeError
+coerce 3 2 | TypeError
+map 3 2 False
+chi3, zeta4 a+b | zeta12^3 + zeta12^2 - 1 | Cyclotomic Field of order 12 and degree 4
+chi3, zeta4 b+a | zeta12^3 + zeta12^2 - 1 | Cyclotomic Field of order 12 and degree 4
+chi3, zeta4 a-b | -zeta12^3 + zeta12^2 - 1 | Cyclotomic Field of order 12 and degree 4
+chi3, zeta4 b-a | zeta12^3 - zeta12^2 + 1 | Cyclotomic Field of order 12 and degree 4
+chi3, zeta4 a*b | -zeta12 | Cyclotomic Field of order 12 and degree 4
+chi3, zeta4 b*a | -zeta12 | Cyclotomic Field of order 12 and degree 4
+chi3, zeta4 a/b | zeta12 | Cyclotomic Field of order 12 and degree 4
+chi3, zeta4 b/a | -zeta12^3 + zeta12 | Cyclotomic Field of order 12 and degree 4
+chi3, zeta4 False False True True True False
+chi3, zeta4 convert | TypeError
+zeta3, zeta4 a+b | zeta12^3 + zeta12^2 - 1 | Cyclotomic Field of order 12 and degree 4
+zeta3, zeta4 b+a | zeta12^3 + zeta12^2 - 1 | Cyclotomic Field of order 12 and degree 4
+zeta3, zeta4 a-b | -zeta12^3 + zeta12^2 - 1 | Cyclotomic Field of order 12 and degree 4
+zeta3, zeta4 b-a | zeta12^3 - zeta12^2 + 1 | Cyclotomic Field of order 12 and degree 4
+zeta3, zeta4 a*b | -zeta12 | Cyclotomic Field of order 12 and degree 4
+zeta3, zeta4 b*a | -zeta12 | Cyclotomic Field of order 12 and degree 4
+zeta3, zeta4 a/b | zeta12 | Cyclotomic Field of order 12 and degree 4
+zeta3, zeta4 b/a | -zeta12^3 + zeta12 | Cyclotomic Field of order 12 and degree 4
+zeta3, zeta4 False False True True True False
+zeta3, zeta4 convert | TypeError
+coerce 3 4 | TypeError
+map 3 4 False
+chi3, zeta5 a+b | zeta15^5 + zeta15^3 | Cyclotomic Field of order 15 and degree 8
+chi3, zeta5 b+a | zeta15^5 + zeta15^3 | Cyclotomic Field of order 15 and degree 8
+chi3, zeta5 a-b | zeta15^5 - zeta15^3 | Cyclotomic Field of order 15 and degree 8
+chi3, zeta5 b-a | -zeta15^5 + zeta15^3 | Cyclotomic Field of order 15 and degree 8
+chi3, zeta5 a*b | zeta15^7 - zeta15^5 + zeta15^4 - zeta15^3 + zeta15 - 1 | Cyclotomic Field of order 15 and degree 8
+chi3, zeta5 b*a | zeta15^7 - zeta15^5 + zeta15^4 - zeta15^3 + zeta15 - 1 | Cyclotomic Field of order 15 and degree 8
+chi3, zeta5 a/b | zeta15^2 | Cyclotomic Field of order 15 and degree 8
+chi3, zeta5 b/a | -zeta15^7 + zeta15^5 - zeta15^4 - zeta15 + 1 | Cyclotomic Field of order 15 and degree 8
+chi3, zeta5 False False True True True False
+chi3, zeta5 convert | TypeError
+zeta3, zeta5 a+b | zeta15^5 + zeta15^3 | Cyclotomic Field of order 15 and degree 8
+zeta3, zeta5 b+a | zeta15^5 + zeta15^3 | Cyclotomic Field of order 15 and degree 8
+zeta3, zeta5 a-b | zeta15^5 - zeta15^3 | Cyclotomic Field of order 15 and degree 8
+zeta3, zeta5 b-a | -zeta15^5 + zeta15^3 | Cyclotomic Field of order 15 and degree 8
+zeta3, zeta5 a*b | zeta15^7 - zeta15^5 + zeta15^4 - zeta15^3 + zeta15 - 1 | Cyclotomic Field of order 15 and degree 8
+zeta3, zeta5 b*a | zeta15^7 - zeta15^5 + zeta15^4 - zeta15^3 + zeta15 - 1 | Cyclotomic Field of order 15 and degree 8
+zeta3, zeta5 a/b | zeta15^2 | Cyclotomic Field of order 15 and degree 8
+zeta3, zeta5 b/a | -zeta15^7 + zeta15^5 - zeta15^4 - zeta15 + 1 | Cyclotomic Field of order 15 and degree 8
+zeta3, zeta5 False False True True True False
+zeta3, zeta5 convert | TypeError
+coerce 3 5 | TypeError
+map 3 5 False
+chi3, zeta6 a+b | 2*zeta3 + 1 | Cyclotomic Field of order 3 and degree 2
+chi3, zeta6 b+a | 2*zeta6 - 1 | Cyclotomic Field of order 6 and degree 2
+chi3, zeta6 a-b | -1 | Cyclotomic Field of order 3 and degree 2
+chi3, zeta6 b-a | 1 | Cyclotomic Field of order 6 and degree 2
+chi3, zeta6 a*b | -1 | Cyclotomic Field of order 3 and degree 2
+chi3, zeta6 b*a | -1 | Cyclotomic Field of order 6 and degree 2
+chi3, zeta6 a/b | zeta3 + 1 | Cyclotomic Field of order 3 and degree 2
+chi3, zeta6 b/a | -zeta6 + 1 | Cyclotomic Field of order 6 and degree 2
+chi3, zeta6 False False True True True True
+chi3, zeta6 convert | zeta6 - 1 | Cyclotomic Field of order 6 and degree 2
+zeta3, zeta6 a+b | 2*zeta3 + 1 | Cyclotomic Field of order 3 and degree 2
+zeta3, zeta6 b+a | 2*zeta6 - 1 | Cyclotomic Field of order 6 and degree 2
+zeta3, zeta6 a-b | -1 | Cyclotomic Field of order 3 and degree 2
+zeta3, zeta6 b-a | 1 | Cyclotomic Field of order 6 and degree 2
+zeta3, zeta6 a*b | -1 | Cyclotomic Field of order 3 and degree 2
+zeta3, zeta6 b*a | -1 | Cyclotomic Field of order 6 and degree 2
+zeta3, zeta6 a/b | zeta3 + 1 | Cyclotomic Field of order 3 and degree 2
+zeta3, zeta6 b/a | -zeta6 + 1 | Cyclotomic Field of order 6 and degree 2
+zeta3, zeta6 False False True True True True
+zeta3, zeta6 convert | zeta6 - 1 | Cyclotomic Field of order 6 and degree 2
+coerce 3 6 | zeta6 - 1 | Cyclotomic Field of order 6 and degree 2
+map 3 6 True
+chi3, zeta12 a+b | zeta12^2 + zeta12 - 1 | Cyclotomic Field of order 12 and degree 4
+chi3, zeta12 b+a | zeta12^2 + zeta12 - 1 | Cyclotomic Field of order 12 and degree 4
+chi3, zeta12 a-b | zeta12^2 - zeta12 - 1 | Cyclotomic Field of order 12 and degree 4
+chi3, zeta12 b-a | -zeta12^2 + zeta12 + 1 | Cyclotomic Field of order 12 and degree 4
+chi3, zeta12 a*b | zeta12^3 - zeta12 | Cyclotomic Field of order 12 and degree 4
+chi3, zeta12 b*a | zeta12^3 - zeta12 | Cyclotomic Field of order 12 and degree 4
+chi3, zeta12 a/b | zeta12^3 | Cyclotomic Field of order 12 and degree 4
+chi3, zeta12 b/a | -zeta12^3 | Cyclotomic Field of order 12 and degree 4
+chi3, zeta12 False False True True True True
+chi3, zeta12 convert | zeta12^2 - 1 | Cyclotomic Field of order 12 and degree 4
+zeta3, zeta12 a+b | zeta12^2 + zeta12 - 1 | Cyclotomic Field of order 12 and degree 4
+zeta3, zeta12 b+a | zeta12^2 + zeta12 - 1 | Cyclotomic Field of order 12 and degree 4
+zeta3, zeta12 a-b | zeta12^2 - zeta12 - 1 | Cyclotomic Field of order 12 and degree 4
+zeta3, zeta12 b-a | -zeta12^2 + zeta12 + 1 | Cyclotomic Field of order 12 and degree 4
+zeta3, zeta12 a*b | zeta12^3 - zeta12 | Cyclotomic Field of order 12 and degree 4
+zeta3, zeta12 b*a | zeta12^3 - zeta12 | Cyclotomic Field of order 12 and degree 4
+zeta3, zeta12 a/b | zeta12^3 | Cyclotomic Field of order 12 and degree 4
+zeta3, zeta12 b/a | -zeta12^3 | Cyclotomic Field of order 12 and degree 4
+zeta3, zeta12 False False True True True True
+zeta3, zeta12 convert | zeta12^2 - 1 | Cyclotomic Field of order 12 and degree 4
+coerce 3 12 | zeta12^2 - 1 | Cyclotomic Field of order 12 and degree 4
+map 3 12 True
+chi4, zeta2 a+b | zeta4 - 1 | Cyclotomic Field of order 4 and degree 2
+chi4, zeta2 b+a | zeta4 - 1 | Cyclotomic Field of order 4 and degree 2
+chi4, zeta2 a-b | zeta4 + 1 | Cyclotomic Field of order 4 and degree 2
+chi4, zeta2 b-a | -zeta4 - 1 | Cyclotomic Field of order 4 and degree 2
+chi4, zeta2 a*b | -zeta4 | Cyclotomic Field of order 4 and degree 2
+chi4, zeta2 b*a | -zeta4 | Cyclotomic Field of order 4 and degree 2
+chi4, zeta2 a/b | -zeta4 | Cyclotomic Field of order 4 and degree 2
+chi4, zeta2 b/a | zeta4 | Cyclotomic Field of order 4 and degree 2
+chi4, zeta2 False False True True True False
+chi4, zeta2 convert | ValueError
+zeta4, zeta2 a+b | zeta4 - 1 | Cyclotomic Field of order 4 and degree 2
+zeta4, zeta2 b+a | zeta4 - 1 | Cyclotomic Field of order 4 and degree 2
+zeta4, zeta2 a-b | zeta4 + 1 | Cyclotomic Field of order 4 and degree 2
+zeta4, zeta2 b-a | -zeta4 - 1 | Cyclotomic Field of order 4 and degree 2
+zeta4, zeta2 a*b | -zeta4 | Cyclotomic Field of order 4 and degree 2
+zeta4, zeta2 b*a | -zeta4 | Cyclotomic Field of order 4 and degree 2
+zeta4, zeta2 a/b | -zeta4 | Cyclotomic Field of order 4 and degree 2
+zeta4, zeta2 b/a | zeta4 | Cyclotomic Field of order 4 and degree 2
+zeta4, zeta2 False False True True True False
+zeta4, zeta2 convert | ValueError
+coerce 4 2 | TypeError
+map 4 2 False
+chi4, zeta3 a+b | zeta12^3 + zeta12^2 - 1 | Cyclotomic Field of order 12 and degree 4
+chi4, zeta3 b+a | zeta12^3 + zeta12^2 - 1 | Cyclotomic Field of order 12 and degree 4
+chi4, zeta3 a-b | zeta12^3 - zeta12^2 + 1 | Cyclotomic Field of order 12 and degree 4
+chi4, zeta3 b-a | -zeta12^3 + zeta12^2 - 1 | Cyclotomic Field of order 12 and degree 4
+chi4, zeta3 a*b | -zeta12 | Cyclotomic Field of order 12 and degree 4
+chi4, zeta3 b*a | -zeta12 | Cyclotomic Field of order 12 and degree 4
+chi4, zeta3 a/b | -zeta12^3 + zeta12 | Cyclotomic Field of order 12 and degree 4
+chi4, zeta3 b/a | zeta12 | Cyclotomic Field of order 12 and degree 4
+chi4, zeta3 False False True True True False
+chi4, zeta3 convert | TypeError
+zeta4, zeta3 a+b | zeta12^3 + zeta12^2 - 1 | Cyclotomic Field of order 12 and degree 4
+zeta4, zeta3 b+a | zeta12^3 + zeta12^2 - 1 | Cyclotomic Field of order 12 and degree 4
+zeta4, zeta3 a-b | zeta12^3 - zeta12^2 + 1 | Cyclotomic Field of order 12 and degree 4
+zeta4, zeta3 b-a | -zeta12^3 + zeta12^2 - 1 | Cyclotomic Field of order 12 and degree 4
+zeta4, zeta3 a*b | -zeta12 | Cyclotomic Field of order 12 and degree 4
+zeta4, zeta3 b*a | -zeta12 | Cyclotomic Field of order 12 and degree 4
+zeta4, zeta3 a/b | -zeta12^3 + zeta12 | Cyclotomic Field of order 12 and degree 4
+zeta4, zeta3 b/a | zeta12 | Cyclotomic Field of order 12 and degree 4
+zeta4, zeta3 False False True True True False
+zeta4, zeta3 convert | TypeError
+coerce 4 3 | TypeError
+map 4 3 False
+chi4, zeta5 a+b | zeta20^5 + zeta20^4 | Cyclotomic Field of order 20 and degree 8
+chi4, zeta5 b+a | zeta20^5 + zeta20^4 | Cyclotomic Field of order 20 and degree 8
+chi4, zeta5 a-b | zeta20^5 - zeta20^4 | Cyclotomic Field of order 20 and degree 8
+chi4, zeta5 b-a | -zeta20^5 + zeta20^4 | Cyclotomic Field of order 20 and degree 8
+chi4, zeta5 a*b | zeta20^7 - zeta20^5 + zeta20^3 - zeta20 | Cyclotomic Field of order 20 and degree 8
+chi4, zeta5 b*a | zeta20^7 - zeta20^5 + zeta20^3 - zeta20 | Cyclotomic Field of order 20 and degree 8
+chi4, zeta5 a/b | zeta20 | Cyclotomic Field of order 20 and degree 8
+chi4, zeta5 b/a | -zeta20^7 + zeta20^5 - zeta20^3 + zeta20 | Cyclotomic Field of order 20 and degree 8
+chi4, zeta5 False False True True True False
+chi4, zeta5 convert | TypeError
+zeta4, zeta5 a+b | zeta20^5 + zeta20^4 | Cyclotomic Field of order 20 and degree 8
+zeta4, zeta5 b+a | zeta20^5 + zeta20^4 | Cyclotomic Field of order 20 and degree 8
+zeta4, zeta5 a-b | zeta20^5 - zeta20^4 | Cyclotomic Field of order 20 and degree 8
+zeta4, zeta5 b-a | -zeta20^5 + zeta20^4 | Cyclotomic Field of order 20 and degree 8
+zeta4, zeta5 a*b | zeta20^7 - zeta20^5 + zeta20^3 - zeta20 | Cyclotomic Field of order 20 and degree 8
+zeta4, zeta5 b*a | zeta20^7 - zeta20^5 + zeta20^3 - zeta20 | Cyclotomic Field of order 20 and degree 8
+zeta4, zeta5 a/b | zeta20 | Cyclotomic Field of order 20 and degree 8
+zeta4, zeta5 b/a | -zeta20^7 + zeta20^5 - zeta20^3 + zeta20 | Cyclotomic Field of order 20 and degree 8
+zeta4, zeta5 False False True True True False
+zeta4, zeta5 convert | TypeError
+coerce 4 5 | TypeError
+map 4 5 False
+chi4, zeta6 a+b | zeta12^3 + zeta12^2 | Cyclotomic Field of order 12 and degree 4
+chi4, zeta6 b+a | zeta12^3 + zeta12^2 | Cyclotomic Field of order 12 and degree 4
+chi4, zeta6 a-b | zeta12^3 - zeta12^2 | Cyclotomic Field of order 12 and degree 4
+chi4, zeta6 b-a | -zeta12^3 + zeta12^2 | Cyclotomic Field of order 12 and degree 4
+chi4, zeta6 a*b | zeta12^3 - zeta12 | Cyclotomic Field of order 12 and degree 4
+chi4, zeta6 b*a | zeta12^3 - zeta12 | Cyclotomic Field of order 12 and degree 4
+chi4, zeta6 a/b | zeta12 | Cyclotomic Field of order 12 and degree 4
+chi4, zeta6 b/a | -zeta12^3 + zeta12 | Cyclotomic Field of order 12 and degree 4
+chi4, zeta6 False False True True True False
+chi4, zeta6 convert | TypeError
+zeta4, zeta6 a+b | zeta12^3 + zeta12^2 | Cyclotomic Field of order 12 and degree 4
+zeta4, zeta6 b+a | zeta12^3 + zeta12^2 | Cyclotomic Field of order 12 and degree 4
+zeta4, zeta6 a-b | zeta12^3 - zeta12^2 | Cyclotomic Field of order 12 and degree 4
+zeta4, zeta6 b-a | -zeta12^3 + zeta12^2 | Cyclotomic Field of order 12 and degree 4
+zeta4, zeta6 a*b | zeta12^3 - zeta12 | Cyclotomic Field of order 12 and degree 4
+zeta4, zeta6 b*a | zeta12^3 - zeta12 | Cyclotomic Field of order 12 and degree 4
+zeta4, zeta6 a/b | zeta12 | Cyclotomic Field of order 12 and degree 4
+zeta4, zeta6 b/a | -zeta12^3 + zeta12 | Cyclotomic Field of order 12 and degree 4
+zeta4, zeta6 False False True True True False
+zeta4, zeta6 convert | TypeError
+coerce 4 6 | TypeError
+map 4 6 False
+chi4, zeta12 a+b | zeta12^3 + zeta12 | Cyclotomic Field of order 12 and degree 4
+chi4, zeta12 b+a | zeta12^3 + zeta12 | Cyclotomic Field of order 12 and degree 4
+chi4, zeta12 a-b | zeta12^3 - zeta12 | Cyclotomic Field of order 12 and degree 4
+chi4, zeta12 b-a | -zeta12^3 + zeta12 | Cyclotomic Field of order 12 and degree 4
+chi4, zeta12 a*b | zeta12^2 - 1 | Cyclotomic Field of order 12 and degree 4
+chi4, zeta12 b*a | zeta12^2 - 1 | Cyclotomic Field of order 12 and degree 4
+chi4, zeta12 a/b | zeta12^2 | Cyclotomic Field of order 12 and degree 4
+chi4, zeta12 b/a | -zeta12^2 + 1 | Cyclotomic Field of order 12 and degree 4
+chi4, zeta12 False False True True True True
+chi4, zeta12 convert | zeta12^3 | Cyclotomic Field of order 12 and degree 4
+zeta4, zeta12 a+b | zeta12^3 + zeta12 | Cyclotomic Field of order 12 and degree 4
+zeta4, zeta12 b+a | zeta12^3 + zeta12 | Cyclotomic Field of order 12 and degree 4
+zeta4, zeta12 a-b | zeta12^3 - zeta12 | Cyclotomic Field of order 12 and degree 4
+zeta4, zeta12 b-a | -zeta12^3 + zeta12 | Cyclotomic Field of order 12 and degree 4
+zeta4, zeta12 a*b | zeta12^2 - 1 | Cyclotomic Field of order 12 and degree 4
+zeta4, zeta12 b*a | zeta12^2 - 1 | Cyclotomic Field of order 12 and degree 4
+zeta4, zeta12 a/b | zeta12^2 | Cyclotomic Field of order 12 and degree 4
+zeta4, zeta12 b/a | -zeta12^2 + 1 | Cyclotomic Field of order 12 and degree 4
+zeta4, zeta12 False False True True True True
+zeta4, zeta12 convert | zeta12^3 | Cyclotomic Field of order 12 and degree 4
+coerce 4 12 | zeta12^3 | Cyclotomic Field of order 12 and degree 4
+map 4 12 True
+chi5, zeta2 a+b | zeta5 - 1 | Cyclotomic Field of order 5 and degree 4
+chi5, zeta2 b+a | zeta5 - 1 | Cyclotomic Field of order 5 and degree 4
+chi5, zeta2 a-b | zeta5 + 1 | Cyclotomic Field of order 5 and degree 4
+chi5, zeta2 b-a | -zeta5 - 1 | Cyclotomic Field of order 5 and degree 4
+chi5, zeta2 a*b | -zeta5 | Cyclotomic Field of order 5 and degree 4
+chi5, zeta2 b*a | -zeta5 | Cyclotomic Field of order 5 and degree 4
+chi5, zeta2 a/b | -zeta5 | Cyclotomic Field of order 5 and degree 4
+chi5, zeta2 b/a | zeta5^3 + zeta5^2 + zeta5 + 1 | Cyclotomic Field of order 5 and degree 4
+chi5, zeta2 False False True True True False
+chi5, zeta2 convert | TypeError
+zeta5, zeta2 a+b | zeta5 - 1 | Cyclotomic Field of order 5 and degree 4
+zeta5, zeta2 b+a | zeta5 - 1 | Cyclotomic Field of order 5 and degree 4
+zeta5, zeta2 a-b | zeta5 + 1 | Cyclotomic Field of order 5 and degree 4
+zeta5, zeta2 b-a | -zeta5 - 1 | Cyclotomic Field of order 5 and degree 4
+zeta5, zeta2 a*b | -zeta5 | Cyclotomic Field of order 5 and degree 4
+zeta5, zeta2 b*a | -zeta5 | Cyclotomic Field of order 5 and degree 4
+zeta5, zeta2 a/b | -zeta5 | Cyclotomic Field of order 5 and degree 4
+zeta5, zeta2 b/a | zeta5^3 + zeta5^2 + zeta5 + 1 | Cyclotomic Field of order 5 and degree 4
+zeta5, zeta2 False False True True True False
+zeta5, zeta2 convert | TypeError
+coerce 5 2 | TypeError
+map 5 2 False
+chi5, zeta3 a+b | zeta15^5 + zeta15^3 | Cyclotomic Field of order 15 and degree 8
+chi5, zeta3 b+a | zeta15^5 + zeta15^3 | Cyclotomic Field of order 15 and degree 8
+chi5, zeta3 a-b | -zeta15^5 + zeta15^3 | Cyclotomic Field of order 15 and degree 8
+chi5, zeta3 b-a | zeta15^5 - zeta15^3 | Cyclotomic Field of order 15 and degree 8
+chi5, zeta3 a*b | zeta15^7 - zeta15^5 + zeta15^4 - zeta15^3 + zeta15 - 1 | Cyclotomic Field of order 15 and degree 8
+chi5, zeta3 b*a | zeta15^7 - zeta15^5 + zeta15^4 - zeta15^3 + zeta15 - 1 | Cyclotomic Field of order 15 and degree 8
+chi5, zeta3 a/b | -zeta15^7 + zeta15^5 - zeta15^4 - zeta15 + 1 | Cyclotomic Field of order 15 and degree 8
+chi5, zeta3 b/a | zeta15^2 | Cyclotomic Field of order 15 and degree 8
+chi5, zeta3 False False True True True False
+chi5, zeta3 convert | TypeError
+zeta5, zeta3 a+b | zeta15^5 + zeta15^3 | Cyclotomic Field of order 15 and degree 8
+zeta5, zeta3 b+a | zeta15^5 + zeta15^3 | Cyclotomic Field of order 15 and degree 8
+zeta5, zeta3 a-b | -zeta15^5 + zeta15^3 | Cyclotomic Field of order 15 and degree 8
+zeta5, zeta3 b-a | zeta15^5 - zeta15^3 | Cyclotomic Field of order 15 and degree 8
+zeta5, zeta3 a*b | zeta15^7 - zeta15^5 + zeta15^4 - zeta15^3 + zeta15 - 1 | Cyclotomic Field of order 15 and degree 8
+zeta5, zeta3 b*a | zeta15^7 - zeta15^5 + zeta15^4 - zeta15^3 + zeta15 - 1 | Cyclotomic Field of order 15 and degree 8
+zeta5, zeta3 a/b | -zeta15^7 + zeta15^5 - zeta15^4 - zeta15 + 1 | Cyclotomic Field of order 15 and degree 8
+zeta5, zeta3 b/a | zeta15^2 | Cyclotomic Field of order 15 and degree 8
+zeta5, zeta3 False False True True True False
+zeta5, zeta3 convert | TypeError
+coerce 5 3 | TypeError
+map 5 3 False
+chi5, zeta4 a+b | zeta20^5 + zeta20^4 | Cyclotomic Field of order 20 and degree 8
+chi5, zeta4 b+a | zeta20^5 + zeta20^4 | Cyclotomic Field of order 20 and degree 8
+chi5, zeta4 a-b | -zeta20^5 + zeta20^4 | Cyclotomic Field of order 20 and degree 8
+chi5, zeta4 b-a | zeta20^5 - zeta20^4 | Cyclotomic Field of order 20 and degree 8
+chi5, zeta4 a*b | zeta20^7 - zeta20^5 + zeta20^3 - zeta20 | Cyclotomic Field of order 20 and degree 8
+chi5, zeta4 b*a | zeta20^7 - zeta20^5 + zeta20^3 - zeta20 | Cyclotomic Field of order 20 and degree 8
+chi5, zeta4 a/b | -zeta20^7 + zeta20^5 - zeta20^3 + zeta20 | Cyclotomic Field of order 20 and degree 8
+chi5, zeta4 b/a | zeta20 | Cyclotomic Field of order 20 and degree 8
+chi5, zeta4 False False True True True False
+chi5, zeta4 convert | TypeError
+zeta5, zeta4 a+b | zeta20^5 + zeta20^4 | Cyclotomic Field of order 20 and degree 8
+zeta5, zeta4 b+a | zeta20^5 + zeta20^4 | Cyclotomic Field of order 20 and degree 8
+zeta5, zeta4 a-b | -zeta20^5 + zeta20^4 | Cyclotomic Field of order 20 and degree 8
+zeta5, zeta4 b-a | zeta20^5 - zeta20^4 | Cyclotomic Field of order 20 and degree 8
+zeta5, zeta4 a*b | zeta20^7 - zeta20^5 + zeta20^3 - zeta20 | Cyclotomic Field of order 20 and degree 8
+zeta5, zeta4 b*a | zeta20^7 - zeta20^5 + zeta20^3 - zeta20 | Cyclotomic Field of order 20 and degree 8
+zeta5, zeta4 a/b | -zeta20^7 + zeta20^5 - zeta20^3 + zeta20 | Cyclotomic Field of order 20 and degree 8
+zeta5, zeta4 b/a | zeta20 | Cyclotomic Field of order 20 and degree 8
+zeta5, zeta4 False False True True True False
+zeta5, zeta4 convert | TypeError
+coerce 5 4 | TypeError
+map 5 4 False
+chi5, zeta6 a+b | zeta30^6 + zeta30^5 | Cyclotomic Field of order 30 and degree 8
+chi5, zeta6 b+a | zeta30^6 + zeta30^5 | Cyclotomic Field of order 30 and degree 8
+chi5, zeta6 a-b | zeta30^6 - zeta30^5 | Cyclotomic Field of order 30 and degree 8
+chi5, zeta6 b-a | -zeta30^6 + zeta30^5 | Cyclotomic Field of order 30 and degree 8
+chi5, zeta6 a*b | zeta30^6 - zeta30 | Cyclotomic Field of order 30 and degree 8
+chi5, zeta6 b*a | zeta30^6 - zeta30 | Cyclotomic Field of order 30 and degree 8
+chi5, zeta6 a/b | zeta30 | Cyclotomic Field of order 30 and degree 8
+chi5, zeta6 b/a | -zeta30^7 - zeta30^6 + zeta30^4 + zeta30^3 + zeta30^2 - 1 | Cyclotomic Field of order 30 and degree 8
+chi5, zeta6 False False True True True False
+chi5, zeta6 convert | TypeError
+zeta5, zeta6 a+b | zeta30^6 + zeta30^5 | Cyclotomic Field of order 30 and degree 8
+zeta5, zeta6 b+a | zeta30^6 + zeta30^5 | Cyclotomic Field of order 30 and degree 8
+zeta5, zeta6 a-b | zeta30^6 - zeta30^5 | Cyclotomic Field of order 30 and degree 8
+zeta5, zeta6 b-a | -zeta30^6 + zeta30^5 | Cyclotomic Field of order 30 and degree 8
+zeta5, zeta6 a*b | zeta30^6 - zeta30 | Cyclotomic Field of order 30 and degree 8
+zeta5, zeta6 b*a | zeta30^6 - zeta30 | Cyclotomic Field of order 30 and degree 8
+zeta5, zeta6 a/b | zeta30 | Cyclotomic Field of order 30 and degree 8
+zeta5, zeta6 b/a | -zeta30^7 - zeta30^6 + zeta30^4 + zeta30^3 + zeta30^2 - 1 | Cyclotomic Field of order 30 and degree 8
+zeta5, zeta6 False False True True True False
+zeta5, zeta6 convert | TypeError
+coerce 5 6 | TypeError
+map 5 6 False
+chi5, zeta12 a+b | zeta60^12 + zeta60^5 | Cyclotomic Field of order 60 and degree 16
+chi5, zeta12 b+a | zeta60^12 + zeta60^5 | Cyclotomic Field of order 60 and degree 16
+chi5, zeta12 a-b | zeta60^12 - zeta60^5 | Cyclotomic Field of order 60 and degree 16
+chi5, zeta12 b-a | -zeta60^12 + zeta60^5 | Cyclotomic Field of order 60 and degree 16
+chi5, zeta12 a*b | -zeta60^15 + zeta60^11 + zeta60^9 + zeta60^7 - zeta60^3 - zeta60 | Cyclotomic Field of order 60 and degree 16
+chi5, zeta12 b*a | -zeta60^15 + zeta60^11 + zeta60^9 + zeta60^7 - zeta60^3 - zeta60 | Cyclotomic Field of order 60 and degree 16
+chi5, zeta12 a/b | zeta60^7 | Cyclotomic Field of order 60 and degree 16
+chi5, zeta12 b/a | -zeta60^13 + zeta60^3 | Cyclotomic Field of order 60 and degree 16
+chi5, zeta12 False False True True True False
+chi5, zeta12 convert | TypeError
+zeta5, zeta12 a+b | zeta60^12 + zeta60^5 | Cyclotomic Field of order 60 and degree 16
+zeta5, zeta12 b+a | zeta60^12 + zeta60^5 | Cyclotomic Field of order 60 and degree 16
+zeta5, zeta12 a-b | zeta60^12 - zeta60^5 | Cyclotomic Field of order 60 and degree 16
+zeta5, zeta12 b-a | -zeta60^12 + zeta60^5 | Cyclotomic Field of order 60 and degree 16
+zeta5, zeta12 a*b | -zeta60^15 + zeta60^11 + zeta60^9 + zeta60^7 - zeta60^3 - zeta60 | Cyclotomic Field of order 60 and degree 16
+zeta5, zeta12 b*a | -zeta60^15 + zeta60^11 + zeta60^9 + zeta60^7 - zeta60^3 - zeta60 | Cyclotomic Field of order 60 and degree 16
+zeta5, zeta12 a/b | zeta60^7 | Cyclotomic Field of order 60 and degree 16
+zeta5, zeta12 b/a | -zeta60^13 + zeta60^3 | Cyclotomic Field of order 60 and degree 16
+zeta5, zeta12 False False True True True False
+zeta5, zeta12 convert | TypeError
+coerce 5 12 | TypeError
+map 5 12 False
+chi6, zeta2 a+b | zeta6 - 1 | Cyclotomic Field of order 6 and degree 2
+chi6, zeta2 b+a | zeta6 - 1 | Cyclotomic Field of order 6 and degree 2
+chi6, zeta2 a-b | zeta6 + 1 | Cyclotomic Field of order 6 and degree 2
+chi6, zeta2 b-a | -zeta6 - 1 | Cyclotomic Field of order 6 and degree 2
+chi6, zeta2 a*b | -zeta6 | Cyclotomic Field of order 6 and degree 2
+chi6, zeta2 b*a | -zeta6 | Cyclotomic Field of order 6 and degree 2
+chi6, zeta2 a/b | -zeta6 | Cyclotomic Field of order 6 and degree 2
+chi6, zeta2 b/a | zeta6 - 1 | Cyclotomic Field of order 6 and degree 2
+chi6, zeta2 False False True True True False
+chi6, zeta2 convert | ValueError
+zeta6, zeta2 a+b | zeta6 - 1 | Cyclotomic Field of order 6 and degree 2
+zeta6, zeta2 b+a | zeta6 - 1 | Cyclotomic Field of order 6 and degree 2
+zeta6, zeta2 a-b | zeta6 + 1 | Cyclotomic Field of order 6 and degree 2
+zeta6, zeta2 b-a | -zeta6 - 1 | Cyclotomic Field of order 6 and degree 2
+zeta6, zeta2 a*b | -zeta6 | Cyclotomic Field of order 6 and degree 2
+zeta6, zeta2 b*a | -zeta6 | Cyclotomic Field of order 6 and degree 2
+zeta6, zeta2 a/b | -zeta6 | Cyclotomic Field of order 6 and degree 2
+zeta6, zeta2 b/a | zeta6 - 1 | Cyclotomic Field of order 6 and degree 2
+zeta6, zeta2 False False True True True False
+zeta6, zeta2 convert | ValueError
+coerce 6 2 | TypeError
+map 6 2 False
+chi6, zeta3 a+b | 2*zeta6 - 1 | Cyclotomic Field of order 6 and degree 2
+chi6, zeta3 b+a | 2*zeta3 + 1 | Cyclotomic Field of order 3 and degree 2
+chi6, zeta3 a-b | 1 | Cyclotomic Field of order 6 and degree 2
+chi6, zeta3 b-a | -1 | Cyclotomic Field of order 3 and degree 2
+chi6, zeta3 a*b | -1 | Cyclotomic Field of order 6 and degree 2
+chi6, zeta3 b*a | -1 | Cyclotomic Field of order 3 and degree 2
+chi6, zeta3 a/b | -zeta6 + 1 | Cyclotomic Field of order 6 and degree 2
+chi6, zeta3 b/a | zeta3 + 1 | Cyclotomic Field of order 3 and degree 2
+chi6, zeta3 False False True True True True
+chi6, zeta3 convert | zeta3 + 1 | Cyclotomic Field of order 3 and degree 2
+zeta6, zeta3 a+b | 2*zeta6 - 1 | Cyclotomic Field of order 6 and degree 2
+zeta6, zeta3 b+a | 2*zeta3 + 1 | Cyclotomic Field of order 3 and degree 2
+zeta6, zeta3 a-b | 1 | Cyclotomic Field of order 6 and degree 2
+zeta6, zeta3 b-a | -1 | Cyclotomic Field of order 3 and degree 2
+zeta6, zeta3 a*b | -1 | Cyclotomic Field of order 6 and degree 2
+zeta6, zeta3 b*a | -1 | Cyclotomic Field of order 3 and degree 2
+zeta6, zeta3 a/b | -zeta6 + 1 | Cyclotomic Field of order 6 and degree 2
+zeta6, zeta3 b/a | zeta3 + 1 | Cyclotomic Field of order 3 and degree 2
+zeta6, zeta3 False False True True True True
+zeta6, zeta3 convert | zeta3 + 1 | Cyclotomic Field of order 3 and degree 2
+coerce 6 3 | zeta3 + 1 | Cyclotomic Field of order 3 and degree 2
+map 6 3 True
+chi6, zeta4 a+b | zeta12^3 + zeta12^2 | Cyclotomic Field of order 12 and degree 4
+chi6, zeta4 b+a | zeta12^3 + zeta12^2 | Cyclotomic Field of order 12 and degree 4
+chi6, zeta4 a-b | -zeta12^3 + zeta12^2 | Cyclotomic Field of order 12 and degree 4
+chi6, zeta4 b-a | zeta12^3 - zeta12^2 | Cyclotomic Field of order 12 and degree 4
+chi6, zeta4 a*b | zeta12^3 - zeta12 | Cyclotomic Field of order 12 and degree 4
+chi6, zeta4 b*a | zeta12^3 - zeta12 | Cyclotomic Field of order 12 and degree 4
+chi6, zeta4 a/b | -zeta12^3 + zeta12 | Cyclotomic Field of order 12 and degree 4
+chi6, zeta4 b/a | zeta12 | Cyclotomic Field of order 12 and degree 4
+chi6, zeta4 False False True True True False
+chi6, zeta4 convert | TypeError
+zeta6, zeta4 a+b | zeta12^3 + zeta12^2 | Cyclotomic Field of order 12 and degree 4
+zeta6, zeta4 b+a | zeta12^3 + zeta12^2 | Cyclotomic Field of order 12 and degree 4
+zeta6, zeta4 a-b | -zeta12^3 + zeta12^2 | Cyclotomic Field of order 12 and degree 4
+zeta6, zeta4 b-a | zeta12^3 - zeta12^2 | Cyclotomic Field of order 12 and degree 4
+zeta6, zeta4 a*b | zeta12^3 - zeta12 | Cyclotomic Field of order 12 and degree 4
+zeta6, zeta4 b*a | zeta12^3 - zeta12 | Cyclotomic Field of order 12 and degree 4
+zeta6, zeta4 a/b | -zeta12^3 + zeta12 | Cyclotomic Field of order 12 and degree 4
+zeta6, zeta4 b/a | zeta12 | Cyclotomic Field of order 12 and degree 4
+zeta6, zeta4 False False True True True False
+zeta6, zeta4 convert | TypeError
+coerce 6 4 | TypeError
+map 6 4 False
+chi6, zeta5 a+b | zeta30^6 + zeta30^5 | Cyclotomic Field of order 30 and degree 8
+chi6, zeta5 b+a | zeta30^6 + zeta30^5 | Cyclotomic Field of order 30 and degree 8
+chi6, zeta5 a-b | -zeta30^6 + zeta30^5 | Cyclotomic Field of order 30 and degree 8
+chi6, zeta5 b-a | zeta30^6 - zeta30^5 | Cyclotomic Field of order 30 and degree 8
+chi6, zeta5 a*b | zeta30^6 - zeta30 | Cyclotomic Field of order 30 and degree 8
+chi6, zeta5 b*a | zeta30^6 - zeta30 | Cyclotomic Field of order 30 and degree 8
+chi6, zeta5 a/b | -zeta30^7 - zeta30^6 + zeta30^4 + zeta30^3 + zeta30^2 - 1 | Cyclotomic Field of order 30 and degree 8
+chi6, zeta5 b/a | zeta30 | Cyclotomic Field of order 30 and degree 8
+chi6, zeta5 False False True True True False
+chi6, zeta5 convert | TypeError
+zeta6, zeta5 a+b | zeta30^6 + zeta30^5 | Cyclotomic Field of order 30 and degree 8
+zeta6, zeta5 b+a | zeta30^6 + zeta30^5 | Cyclotomic Field of order 30 and degree 8
+zeta6, zeta5 a-b | -zeta30^6 + zeta30^5 | Cyclotomic Field of order 30 and degree 8
+zeta6, zeta5 b-a | zeta30^6 - zeta30^5 | Cyclotomic Field of order 30 and degree 8
+zeta6, zeta5 a*b | zeta30^6 - zeta30 | Cyclotomic Field of order 30 and degree 8
+zeta6, zeta5 b*a | zeta30^6 - zeta30 | Cyclotomic Field of order 30 and degree 8
+zeta6, zeta5 a/b | -zeta30^7 - zeta30^6 + zeta30^4 + zeta30^3 + zeta30^2 - 1 | Cyclotomic Field of order 30 and degree 8
+zeta6, zeta5 b/a | zeta30 | Cyclotomic Field of order 30 and degree 8
+zeta6, zeta5 False False True True True False
+zeta6, zeta5 convert | TypeError
+coerce 6 5 | TypeError
+map 6 5 False
+chi6, zeta12 a+b | zeta12^2 + zeta12 | Cyclotomic Field of order 12 and degree 4
+chi6, zeta12 b+a | zeta12^2 + zeta12 | Cyclotomic Field of order 12 and degree 4
+chi6, zeta12 a-b | zeta12^2 - zeta12 | Cyclotomic Field of order 12 and degree 4
+chi6, zeta12 b-a | -zeta12^2 + zeta12 | Cyclotomic Field of order 12 and degree 4
+chi6, zeta12 a*b | zeta12^3 | Cyclotomic Field of order 12 and degree 4
+chi6, zeta12 b*a | zeta12^3 | Cyclotomic Field of order 12 and degree 4
+chi6, zeta12 a/b | zeta12 | Cyclotomic Field of order 12 and degree 4
+chi6, zeta12 b/a | -zeta12^3 + zeta12 | Cyclotomic Field of order 12 and degree 4
+chi6, zeta12 False False True True True True
+chi6, zeta12 convert | zeta12^2 | Cyclotomic Field of order 12 and degree 4
+zeta6, zeta12 a+b | zeta12^2 + zeta12 | Cyclotomic Field of order 12 and degree 4
+zeta6, zeta12 b+a | zeta12^2 + zeta12 | Cyclotomic Field of order 12 and degree 4
+zeta6, zeta12 a-b | zeta12^2 - zeta12 | Cyclotomic Field of order 12 and degree 4
+zeta6, zeta12 b-a | -zeta12^2 + zeta12 | Cyclotomic Field of order 12 and degree 4
+zeta6, zeta12 a*b | zeta12^3 | Cyclotomic Field of order 12 and degree 4
+zeta6, zeta12 b*a | zeta12^3 | Cyclotomic Field of order 12 and degree 4
+zeta6, zeta12 a/b | zeta12 | Cyclotomic Field of order 12 and degree 4
+zeta6, zeta12 b/a | -zeta12^3 + zeta12 | Cyclotomic Field of order 12 and degree 4
+zeta6, zeta12 False False True True True True
+zeta6, zeta12 convert | zeta12^2 | Cyclotomic Field of order 12 and degree 4
+coerce 6 12 | zeta12^2 | Cyclotomic Field of order 12 and degree 4
+map 6 12 True
+chi12, zeta2 a+b | zeta12 - 1 | Cyclotomic Field of order 12 and degree 4
+chi12, zeta2 b+a | zeta12 - 1 | Cyclotomic Field of order 12 and degree 4
+chi12, zeta2 a-b | zeta12 + 1 | Cyclotomic Field of order 12 and degree 4
+chi12, zeta2 b-a | -zeta12 - 1 | Cyclotomic Field of order 12 and degree 4
+chi12, zeta2 a*b | -zeta12 | Cyclotomic Field of order 12 and degree 4
+chi12, zeta2 b*a | -zeta12 | Cyclotomic Field of order 12 and degree 4
+chi12, zeta2 a/b | -zeta12 | Cyclotomic Field of order 12 and degree 4
+chi12, zeta2 b/a | zeta12^3 - zeta12 | Cyclotomic Field of order 12 and degree 4
+chi12, zeta2 False False True True True False
+chi12, zeta2 convert | ValueError
+zeta12, zeta2 a+b | zeta12 - 1 | Cyclotomic Field of order 12 and degree 4
+zeta12, zeta2 b+a | zeta12 - 1 | Cyclotomic Field of order 12 and degree 4
+zeta12, zeta2 a-b | zeta12 + 1 | Cyclotomic Field of order 12 and degree 4
+zeta12, zeta2 b-a | -zeta12 - 1 | Cyclotomic Field of order 12 and degree 4
+zeta12, zeta2 a*b | -zeta12 | Cyclotomic Field of order 12 and degree 4
+zeta12, zeta2 b*a | -zeta12 | Cyclotomic Field of order 12 and degree 4
+zeta12, zeta2 a/b | -zeta12 | Cyclotomic Field of order 12 and degree 4
+zeta12, zeta2 b/a | zeta12^3 - zeta12 | Cyclotomic Field of order 12 and degree 4
+zeta12, zeta2 False False True True True False
+zeta12, zeta2 convert | ValueError
+coerce 12 2 | TypeError
+map 12 2 False
+chi12, zeta3 a+b | zeta12^2 + zeta12 - 1 | Cyclotomic Field of order 12 and degree 4
+chi12, zeta3 b+a | zeta12^2 + zeta12 - 1 | Cyclotomic Field of order 12 and degree 4
+chi12, zeta3 a-b | -zeta12^2 + zeta12 + 1 | Cyclotomic Field of order 12 and degree 4
+chi12, zeta3 b-a | zeta12^2 - zeta12 - 1 | Cyclotomic Field of order 12 and degree 4
+chi12, zeta3 a*b | zeta12^3 - zeta12 | Cyclotomic Field of order 12 and degree 4
+chi12, zeta3 b*a | zeta12^3 - zeta12 | Cyclotomic Field of order 12 and degree 4
+chi12, zeta3 a/b | -zeta12^3 | Cyclotomic Field of order 12 and degree 4
+chi12, zeta3 b/a | zeta12^3 | Cyclotomic Field of order 12 and degree 4
+chi12, zeta3 False False True True True False
+chi12, zeta3 convert | ValueError
+zeta12, zeta3 a+b | zeta12^2 + zeta12 - 1 | Cyclotomic Field of order 12 and degree 4
+zeta12, zeta3 b+a | zeta12^2 + zeta12 - 1 | Cyclotomic Field of order 12 and degree 4
+zeta12, zeta3 a-b | -zeta12^2 + zeta12 + 1 | Cyclotomic Field of order 12 and degree 4
+zeta12, zeta3 b-a | zeta12^2 - zeta12 - 1 | Cyclotomic Field of order 12 and degree 4
+zeta12, zeta3 a*b | zeta12^3 - zeta12 | Cyclotomic Field of order 12 and degree 4
+zeta12, zeta3 b*a | zeta12^3 - zeta12 | Cyclotomic Field of order 12 and degree 4
+zeta12, zeta3 a/b | -zeta12^3 | Cyclotomic Field of order 12 and degree 4
+zeta12, zeta3 b/a | zeta12^3 | Cyclotomic Field of order 12 and degree 4
+zeta12, zeta3 False False True True True False
+zeta12, zeta3 convert | ValueError
+coerce 12 3 | TypeError
+map 12 3 False
+chi12, zeta4 a+b | zeta12^3 + zeta12 | Cyclotomic Field of order 12 and degree 4
+chi12, zeta4 b+a | zeta12^3 + zeta12 | Cyclotomic Field of order 12 and degree 4
+chi12, zeta4 a-b | -zeta12^3 + zeta12 | Cyclotomic Field of order 12 and degree 4
+chi12, zeta4 b-a | zeta12^3 - zeta12 | Cyclotomic Field of order 12 and degree 4
+chi12, zeta4 a*b | zeta12^2 - 1 | Cyclotomic Field of order 12 and degree 4
+chi12, zeta4 b*a | zeta12^2 - 1 | Cyclotomic Field of order 12 and degree 4
+chi12, zeta4 a/b | -zeta12^2 + 1 | Cyclotomic Field of order 12 and degree 4
+chi12, zeta4 b/a | zeta12^2 | Cyclotomic Field of order 12 and degree 4
+chi12, zeta4 False False True True True False
+chi12, zeta4 convert | ValueError
+zeta12, zeta4 a+b | zeta12^3 + zeta12 | Cyclotomic Field of order 12 and degree 4
+zeta12, zeta4 b+a | zeta12^3 + zeta12 | Cyclotomic Field of order 12 and degree 4
+zeta12, zeta4 a-b | -zeta12^3 + zeta12 | Cyclotomic Field of order 12 and degree 4
+zeta12, zeta4 b-a | zeta12^3 - zeta12 | Cyclotomic Field of order 12 and degree 4
+zeta12, zeta4 a*b | zeta12^2 - 1 | Cyclotomic Field of order 12 and degree 4
+zeta12, zeta4 b*a | zeta12^2 - 1 | Cyclotomic Field of order 12 and degree 4
+zeta12, zeta4 a/b | -zeta12^2 + 1 | Cyclotomic Field of order 12 and degree 4
+zeta12, zeta4 b/a | zeta12^2 | Cyclotomic Field of order 12 and degree 4
+zeta12, zeta4 False False True True True False
+zeta12, zeta4 convert | ValueError
+coerce 12 4 | TypeError
+map 12 4 False
+chi12, zeta5 a+b | zeta60^12 + zeta60^5 | Cyclotomic Field of order 60 and degree 16
+chi12, zeta5 b+a | zeta60^12 + zeta60^5 | Cyclotomic Field of order 60 and degree 16
+chi12, zeta5 a-b | -zeta60^12 + zeta60^5 | Cyclotomic Field of order 60 and degree 16
+chi12, zeta5 b-a | zeta60^12 - zeta60^5 | Cyclotomic Field of order 60 and degree 16
+chi12, zeta5 a*b | -zeta60^15 + zeta60^11 + zeta60^9 + zeta60^7 - zeta60^3 - zeta60 | Cyclotomic Field of order 60 and degree 16
+chi12, zeta5 b*a | -zeta60^15 + zeta60^11 + zeta60^9 + zeta60^7 - zeta60^3 - zeta60 | Cyclotomic Field of order 60 and degree 16
+chi12, zeta5 a/b | -zeta60^13 + zeta60^3 | Cyclotomic Field of order 60 and degree 16
+chi12, zeta5 b/a | zeta60^7 | Cyclotomic Field of order 60 and degree 16
+chi12, zeta5 False False True True True False
+chi12, zeta5 convert | TypeError
+zeta12, zeta5 a+b | zeta60^12 + zeta60^5 | Cyclotomic Field of order 60 and degree 16
+zeta12, zeta5 b+a | zeta60^12 + zeta60^5 | Cyclotomic Field of order 60 and degree 16
+zeta12, zeta5 a-b | -zeta60^12 + zeta60^5 | Cyclotomic Field of order 60 and degree 16
+zeta12, zeta5 b-a | zeta60^12 - zeta60^5 | Cyclotomic Field of order 60 and degree 16
+zeta12, zeta5 a*b | -zeta60^15 + zeta60^11 + zeta60^9 + zeta60^7 - zeta60^3 - zeta60 | Cyclotomic Field of order 60 and degree 16
+zeta12, zeta5 b*a | -zeta60^15 + zeta60^11 + zeta60^9 + zeta60^7 - zeta60^3 - zeta60 | Cyclotomic Field of order 60 and degree 16
+zeta12, zeta5 a/b | -zeta60^13 + zeta60^3 | Cyclotomic Field of order 60 and degree 16
+zeta12, zeta5 b/a | zeta60^7 | Cyclotomic Field of order 60 and degree 16
+zeta12, zeta5 False False True True True False
+zeta12, zeta5 convert | TypeError
+coerce 12 5 | TypeError
+map 12 5 False
+chi12, zeta6 a+b | zeta12^2 + zeta12 | Cyclotomic Field of order 12 and degree 4
+chi12, zeta6 b+a | zeta12^2 + zeta12 | Cyclotomic Field of order 12 and degree 4
+chi12, zeta6 a-b | -zeta12^2 + zeta12 | Cyclotomic Field of order 12 and degree 4
+chi12, zeta6 b-a | zeta12^2 - zeta12 | Cyclotomic Field of order 12 and degree 4
+chi12, zeta6 a*b | zeta12^3 | Cyclotomic Field of order 12 and degree 4
+chi12, zeta6 b*a | zeta12^3 | Cyclotomic Field of order 12 and degree 4
+chi12, zeta6 a/b | -zeta12^3 + zeta12 | Cyclotomic Field of order 12 and degree 4
+chi12, zeta6 b/a | zeta12 | Cyclotomic Field of order 12 and degree 4
+chi12, zeta6 False False True True True False
+chi12, zeta6 convert | ValueError
+zeta12, zeta6 a+b | zeta12^2 + zeta12 | Cyclotomic Field of order 12 and degree 4
+zeta12, zeta6 b+a | zeta12^2 + zeta12 | Cyclotomic Field of order 12 and degree 4
+zeta12, zeta6 a-b | -zeta12^2 + zeta12 | Cyclotomic Field of order 12 and degree 4
+zeta12, zeta6 b-a | zeta12^2 - zeta12 | Cyclotomic Field of order 12 and degree 4
+zeta12, zeta6 a*b | zeta12^3 | Cyclotomic Field of order 12 and degree 4
+zeta12, zeta6 b*a | zeta12^3 | Cyclotomic Field of order 12 and degree 4
+zeta12, zeta6 a/b | -zeta12^3 + zeta12 | Cyclotomic Field of order 12 and degree 4
+zeta12, zeta6 b/a | zeta12 | Cyclotomic Field of order 12 and degree 4
+zeta12, zeta6 False False True True True False
+zeta12, zeta6 convert | ValueError
+coerce 12 6 | TypeError
+map 12 6 False
+character values
+4+6 | zeta12^3 + zeta12^2 | Cyclotomic Field of order 12 and degree 4
+6*12 | zeta12^3 | Cyclotomic Field of order 12 and degree 4
+4*2 | -zeta4 | Cyclotomic Field of order 4 and degree 2
+True True False
+other orders and generator names
+3+10 | zeta30^5 + zeta30^3 - 1 | Cyclotomic Field of order 30 and degree 8
+6*10 | -zeta30^7 + zeta30^5 + zeta30^4 + zeta30^3 - zeta30 - 1 | Cyclotomic Field of order 30 and degree 8
+9-18 | zeta9^5 + zeta9 | Cyclotomic Field of order 9 and degree 6
+18-9 | -zeta18^2 + zeta18 | Cyclotomic Field of order 18 and degree 6
+8/12 | zeta24 | Cyclotomic Field of order 24 and degree 8
+1+2 | 0 | Cyclotomic Field of order 1 and degree 1
+(8)/(12) | -2/13*zeta24^7 - 1/13*zeta24^6 - 4/13*zeta24^5 - 2/13*zeta24^4 - 6/13*zeta24^3 - 3/13*zeta24^2 + 1/13*zeta24 - 6/13 | Cyclotomic Field of order 24 and degree 8
+3+4+5 | zeta60^15 + zeta60^12 + zeta60^10 - 1 | Cyclotomic Field of order 60 and degree 16
+sum | zeta12^3 + 2*zeta12^2 - 1 | Cyclotomic Field of order 12 and degree 4
+cancel | 0 | Cyclotomic Field of order 12 and degree 4
+i+12 | zeta12^3 + zeta12 | Cyclotomic Field of order 12 and degree 4
+4+t | t^3 + t | Cyclotomic Field of order 12 and degree 4
+w+v | 2*w + 1 | Cyclotomic Field of order 3 and degree 2
+v+w | 2*v - 1 | Cyclotomic Field of order 6 and degree 2
+i+3 | zeta12^3 + zeta12^2 - 1 | Cyclotomic Field of order 12 and degree 4
+chi6+w | 2*zeta6 - 1 | Cyclotomic Field of order 6 and degree 2
+w+chi6 | 2*w + 1 | Cyclotomic Field of order 3 and degree 2
+chi4+i | 2*zeta4 | Cyclotomic Field of order 4 and degree 2
+division by zero | ZeroDivisionError
+equal elements
+True True True
+True True False
+0
+conversion to a subfield
+12->4 | zeta4 | Cyclotomic Field of order 4 and degree 2
+chi12->4 | zeta4 | Cyclotomic Field of order 4 and degree 2
+chi6->3 | zeta3 + 1 | Cyclotomic Field of order 3 and degree 2
+12->3 | zeta3 + 2 | Cyclotomic Field of order 3 and degree 2
+9->3 | zeta3 | Cyclotomic Field of order 3 and degree 2
+15->3 | zeta3 | Cyclotomic Field of order 3 and degree 2
+15->6 | zeta6 - 1 | Cyclotomic Field of order 6 and degree 2
+24->12 | ValueError
+12->5 | TypeError
+matrix | [zeta12^3] | Full MatrixSpace of 1 by 1 dense matrices over Cyclotomic Field of order 12 and degree 4
