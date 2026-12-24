@@ -4,7 +4,8 @@ them (rill-more), so Rill's start carries only the registry."""
 import collections
 
 from .apply import _own_errors
-from .eval import (PLAIN, UNFORCED, Callback, Caught, LazyArg, NotSupported, RError, _dot_index, _Promise,
+from .conditions import MESSAGE, Handler, ask_message, error_condition, established, make, own_method, text
+from .eval import (PLAIN, UNFORCED, Callback, Catching, Caught, LazyArg, NotSupported, RError, _dot_index, _Promise,
                    argument_expr, plain_error)
 from .factors import is_factor
 from .packages import DEFAULT, OTHER_BASE, PACKAGES, is_attached
@@ -87,15 +88,40 @@ def _text(sess, part):
     return (part(sess) if callable(part) else part) or ""
 
 
+# (the class of every text of library() and require() but the "Failed with error:" line, R 4.5.3)
+STARTUP = ("packageStartupMessage",) + MESSAGE
+
+
+def suppressed(sess, node, classes):
+    """Whether suppressPackageStartupMessages() is the innermost handler, from node on, of a startup message of these
+    classes: one established inside it sees the message first, and one running for a condition from inside it is
+    outside of it (R 4.5.3)."""
+    while True:
+        if any(node is outer for outer in sess.suppress_startup or ()):
+            return True
+        if node is None or node[0].cls in classes:
+            return False
+        node = node[1]
+
+
+def _write_startup(sess, message):
+    """Write a startup message, "" for none; refused where a handler, or a conditionMessage() of the program's, would
+    get it."""
+    if not message or suppressed(sess, sess.handlers, STARTUP):
+        return
+    if own_method(sess, "conditionMessage", make(message, NULL, STARTUP)) is not None:
+        raise NotSupported("a package's messages with a conditionMessage() method of the program's own")
+    sess.write_message(message)
+
+
 def attach(sess, name, quietly=False):
-    """Attach registered package `name`, its depends first: the text library() writes to stderr ("" if it was
+    """Attach registered package `name`, its depends first: its startup messages' text ("" if it was
     attached already, or has nothing to say), without the package's conflict report (_report_conflicts).  A
     dependency R wouldn't find is R's error; a failure while attaching leaves the package unattached."""
     if is_attached(sess, name):
         return ""
     pkg = PACKAGES[name]
-    quiet = sess.suppress_startup > 0
-    text = []
+    lines = []
     saved = (list(sess.attached), sess.builtins, sess.values, sess.formals, sess.preflight)
     done = False
     try:
@@ -110,9 +136,9 @@ def attach(sess, name, quietly=False):
             if d not in PACKAGES or PACKAGES[d].conflicts:
                 # (not measured: no package here has a dependency R doesn't attach at its start)
                 raise NotSupported("attaching a package with a dependency that is missing or reports conflicts")
-            if not (quietly or quiet):
-                text.append("Loading required package: %s\n" % d)
-            text.append(attach(sess, d, quietly))
+            if not quietly:
+                lines.append("Loading required package: %s\n" % d)
+            lines.append(attach(sess, d, quietly))
         ns = namespace(sess, name)
         sess.attached.insert(0, name)
         key = {n: name + "::" + n for n in ns.entries}
@@ -126,9 +152,7 @@ def attach(sess, name, quietly=False):
         if not done:
             # (its dependencies are taken away too)
             sess.attached[:], sess.builtins, sess.values, sess.formals, sess.preflight = saved
-    if not quiet:
-        text.append(startup)
-    return "".join(text)
+    return "".join(lines + [startup])
 
 
 def _unbind_first(sess):
@@ -297,20 +321,25 @@ def _conflicts_arg(sess, call, args, name):
 
 
 def _report_conflicts(sess, call, name, expr, catching=False):
-    """Steps: evaluate warn.conflicts, the package being attached, and write its conflict report.  An error, a
-    return() or a break there takes position 2 of the search path away, whatever it is by then (R 4.5.3).
-    catching: for require(), None or the error's message."""
-    done = False
+    """Steps: evaluate warn.conflicts, the package being attached, and write its conflict report.  An error or any
+    jump out of there takes position 2 of the search path away, whatever it is by then (R 4.5.3).
+    catching: for require(), None or the error's condition."""
+    done, run = False, sess.run
     try:
         if expr is not None:
-            v = yield Callback.catching(expr) if catching else expr
-            if isinstance(v, Caught):
-                return v.message
-        if (expr is None or _truth(call, "warn.conflicts", v)) and not sess.suppress_startup:
-            sess.write_err(_text(sess, PACKAGES[name].conflicts))
+            if catching:
+                token = object()
+                v = yield from established(sess, [Handler("error", None, token)], Catching(expr, token, PLAIN))
+                if isinstance(v, Caught):
+                    return v.condition
+            else:
+                v = yield expr
+        if expr is None or _truth(call, "warn.conflicts", v):
+            _write_startup(sess, _text(sess, PACKAGES[name].conflicts))
         done = True
     finally:
-        if not done:
+        # (steps that Stop left can be closed when another run is under way)
+        if not done and sess.run is run:
             _unbind_first(sess)
 
 
@@ -336,7 +365,7 @@ def _library(sess, call, args):
             quietly = yield from _flag(call, args, "quietly")
             if is_attached(sess, name):
                 _refuse(call, "a quietly that attaches the package")
-        sess.write_err(attach(sess, name, quietly))
+        _write_startup(sess, attach(sess, name, quietly))
     logical = yield from _flag(call, args, "logical.return")
     if not installed:
         if not logical:
@@ -370,39 +399,49 @@ def _require(sess, call, args, callback):
     installed = not error and _installed(call, name)
     conflicts = _conflicts_arg(sess, call, args, name) if installed else None
     quietly = yield from _flag(call, args, "quietly")
-    if not (quietly or sess.suppress_startup):
-        sess.write_err("Loading required package: %s\n" % name if names else "character(0)\n")
+    if not quietly:
+        _write_startup(sess, "Loading required package: %s\n" % name if names else "character(0)\n")
     if not error and is_attached(sess, name):
         # (by quietly: R 4.5.3 doesn't attach it again, nor evaluate warn.conflicts)
         sess.visible = False
         return lgl([True])
     if installed:
-        # (a function called in warn.conflicts is in frame 7: the evaluator counts the catching's four, sysframes.py)
-        callback.depth = 2
+        # (a function called in warn.conflicts is in frame 7: R 4.5.3)
+        callback.depth = 6
         try:
             if factor:
                 raise plain_error(_FACTOR)
-            sess.write_err(attach(sess, name, quietly))
+            _write_startup(sess, attach(sess, name, quietly))
             error = yield from _report_conflicts(sess, call, name, conflicts, catching=True)
         except RError as err:
-            error = err.message
-    elif not error and not quietly:
+            error = _own_condition(sess, err)
+    elif error:
+        error = _own_condition(sess, plain_error(error))
+    elif not quietly:
         sess.warn(_no_package(sess, name), PLAIN)
     if error and not quietly:
-        _write_failure(sess, error)
+        yield from _write_failure(sess, error)
     sess.visible = False
     return lgl([installed and not error])
 
 
-def _write_failure(sess, error):
-    """The line for an error require() caught, and the warnings raised before it, headed as after try()'s error
-    (tries.py)."""
-    text = "Failed with error:  %s\n" % _quote(sess, error)
+def _own_condition(sess, err):
+    """The condition of an error of library()'s own, which require() catches."""
+    # (geterrmessage()'s text isn't known then)
+    sess.error_message = None
+    return error_condition(sess, err)
+
+
+def _write_failure(sess, condition):
+    """Steps: the line for an error require() caught, no message() in R 4.5.3 but written to stderr, with the program's
+    own conditionMessage(); and the warnings raised before it, headed as after try()'s error (tries.py)."""
+    message = text((yield from ask_message(sess, condition)))
+    line = "Failed with error:  %s\n" % _quote(sess, message)
     if sess.warnings:
-        from . import _warning_lines
-        text += "In addition: " + _warning_lines(sess)
+        from .errors import _warning_lines
+        line += "In addition: " + _warning_lines(sess)
         sess.warnings = []
-    sess.write_err(text)
+    sess.write_err(line)
 
 
 def require(sess, call, args):
@@ -418,16 +457,19 @@ def _suppress(sess, call, expr):
         err = RError('argument "expr" is missing, with no default', call)
         err.frames = ["suppressPackageStartupMessages"]
         raise err
-    sess.suppress_startup += 1
+    # (the handlers there were at each suppressPackageStartupMessages() running: suppressed)
+    outer, run = sess.suppress_startup or (), sess.run
+    sess.suppress_startup = outer + (sess.handlers,)
     try:
         return (yield expr)
     finally:
         # (run too when the evaluator closes the steps: an error, a return() or a loop's break inside)
-        sess.suppress_startup -= 1
+        if sess.run is run:
+            sess.suppress_startup = outer
 
 
 def suppress_startup(sess, call, args):
-    """suppressPackageStartupMessages(expr): expr's value and visibility, attach()'s texts left out."""
+    """suppressPackageStartupMessages(expr): expr's value and visibility, the startup messages left out."""
     _warn_partial(sess, call, args, "suppressPackageStartupMessages")
     # (a stop() directly in it names no call, R 4.5.3)
     return Callback(_suppress(sess, call, _given(args, "expr")), preserve_visibility=True, frame_call=PLAIN,
