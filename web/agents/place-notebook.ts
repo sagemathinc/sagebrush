@@ -61,6 +61,9 @@ export function mountPlaceNotebook(o: {
   art.append(nbRoot);
   let loc = o.loc;
   let alive = true, closing = false, comp: any = null, kernel: any = null, mod: any = null, rev = 0, running = 0;
+  // (the component from its making; `comp` only once it shows the file (attached): till then it's an empty notebook, which
+  //  nothing here may take for the person's text, least of all a close while a kernel is waited for)
+  let made: any = null;
   // (the notebook as the file last had it, as far as this page knows (loaded, saved, or read from there), in the
   //  component's own .ipynb: a snapshot that differs from it has edits here not yet saved)
   let shownText = "";
@@ -93,7 +96,7 @@ export function mountPlaceNotebook(o: {
     o.edited?.(dirty);
     comp.flush();
   };
-  const now = () => mod.toIpynb(comp.snapshot());
+  const now = () => mod.toIpynb(made.snapshot());
   const typed = (): string | null => { if (!comp || !mod) return null; const t = now(); return t === shownText ? fileText : t; };
   // (the person's edits dropped by their choice, with nothing of the file's to show instead: the cells as the file last had
   //  them, so what comes next is never merged with what was dropped)
@@ -167,25 +170,26 @@ export function mountPlaceNotebook(o: {
   // (the file's first text, or why it can't be read; the doc keeps the place's version for every write after)
   let first: ((t: string) => void) | null = null, waiting = false;
   const firstText = new Promise<string>((ok) => { first = ok; });
+  const said = () => {
+    const st = doc.state();
+    // (not read yet: said, and opened when it can be (Try again, or the place back))
+    if (first && (st.kind === "gone" || st.kind === "away")) { waiting = true; chrome.saved(""); chrome.warn(`Couldn't open it: ${st.why}`); o.state(); return; }
+    if (st.kind === "conflict") chrome.saved("Not saved");
+    else if (st.kind === "saving") chrome.saved("Saving…");
+    else if (st.kind === "failed") chrome.saved(`Not saved: ${st.why}`);
+    else if (st.kind === "clean") chrome.saved(loc.writable() ? `Saved in ${loc.label}` : "Read only");
+    if (comp && st.kind === "gone" && st.why === NOT_TEXT) { warned = true; chrome.warn(`${name}: ${st.why} now in ${loc.label}.`); }
+    else if (warned && st.kind === "clean" && !doc.unshown()) { warned = false; chrome.unwarn(); }
+    lock();
+    if (owed && st.kind === "clean") queueMicrotask(caughtUp);
+    o.state();
+  };
   const doc = new LocationDoc(loc, o.path, {
     text: (t) => {
       if (first) { const f = first; first = null; if (waiting) { waiting = false; chrome.unwarn(); } f(t); return; }
       theirs(t);
     },
-    state: () => {
-      const st = doc.state();
-      // (not read yet: said, and opened when it can be (Try again, or the place back))
-      if (first && (st.kind === "gone" || st.kind === "away")) { waiting = true; chrome.saved(""); chrome.warn(`Couldn't open it: ${st.why}`); o.state(); return; }
-      if (st.kind === "conflict") chrome.saved("Not saved");
-      else if (st.kind === "saving") chrome.saved("Saving…");
-      else if (st.kind === "failed") chrome.saved(`Not saved: ${st.why}`);
-      else if (st.kind === "clean") chrome.saved(loc.writable() ? `Saved in ${loc.label}` : "Read only");
-      if (comp && st.kind === "gone" && st.why === NOT_TEXT) { warned = true; chrome.warn(`${name}: ${st.why} now in ${loc.label}.`); }
-      else if (warned && st.kind === "clean" && !doc.unshown()) { warned = false; chrome.unwarn(); }
-      lock();
-      if (owed && st.kind === "clean") queueMicrotask(caughtUp);
-      o.state();
-    },
+    state: said,
     typed,
   });
   if (o.kept) { void doc.restore(o.kept.text, o.kept.base, o.kept.sent ?? null); const f = first! as (t: string) => void; first = null; f(doc.text()); }
@@ -307,6 +311,7 @@ export function mountPlaceNotebook(o: {
         const { baseRev: _b, rev: _r, ...rest } = sd ?? {};
         const out = mod.toIpynb(rest);
         if (!alive) return "not saved: this notebook was closed";
+        if (!comp) return "not saved: its file isn't shown yet";
         // (nothing edited since the file was shown: nothing to write)
         const text = out === shownText ? fileText : out;
         // (written by the doc, on the version it started from; a change there meanwhile is the doc's conflict, asked
@@ -337,8 +342,8 @@ export function mountPlaceNotebook(o: {
       if (why) { chrome.warn(why); refused = true; } else if (refused) { refused = false; if (!warned) chrome.unwarn(); }
       return !!why;
     };
-    comp = mod.createNotebook(nbRoot, { kernel: k, assetBase: SITE.href, reactive: reactiveHere(), analyzer, remotePictures: "click", refuseRun, cantRun: (m: string) => !!cantRun(m), ...((locked = !doc.writable()) ? { readOnly: true } : {}) });
-    if (!alive) { comp.destroy?.(); return; }
+    made = mod.createNotebook(nbRoot, { kernel: k, assetBase: SITE.href, reactive: reactiveHere(), analyzer, remotePictures: "click", refuseRun, cantRun: (m: string) => !!cantRun(m), ...((locked = !doc.writable()) ? { readOnly: true } : {}) });
+    if (!alive) { made.destroy?.(); return; }
     // (a kernel this browser had for it, from before a reload or a closed tab, is taken back now, with its variables; none
     //  is started by opening a notebook. What it ran already isn't run again for a cell that uses it, if it would run the
     //  same now)
@@ -350,12 +355,16 @@ export function mountPlaceNotebook(o: {
       k.ranAs = (id: string, mode: string, sent: string) => sameSent(ran.get(id), mode, sent) || (ran.delete(id), false);
     }
     k.on("restart", () => { ran = new Map(); delete k.ranAs; });
-    await comp.attach(store);
-    if (!alive) return;
+    try { await made.attach(store); } catch (e) { back0?.release(); throw e; }
+    if (!alive) { back0?.release(); return; }
+    comp = made;
     shownText = now();
     fileText = good = text;
     chrome.wire();
     chrome.saved(loc.writable() ? `Saved in ${loc.label}` : "Read only");
+    // (what the document said while there was no notebook to say it of; one that's being closed takes no typing)
+    said();
+    if (closing) comp.setReadOnly?.(true);
     // ("Saving…" from the first keystroke; a flush that finds nothing changed saves nothing and says nothing: then it's
     //  back to what it said)
     let back = 0, changedSince = false;
@@ -378,10 +387,10 @@ export function mountPlaceNotebook(o: {
     watch.disconnect();
     chrome.dispose();
     doc.dispose();
-    try { comp?.detach?.(); } catch {}
+    try { made?.detach?.(); } catch {}
     try { kernel?.stop?.("\nThis notebook was closed.\n"); } catch {}
     try { kernel?.worker?.terminate?.(); } catch {}
-    try { comp?.destroy?.(); } catch {}
+    try { made?.destroy?.(); } catch {}
     for (const t of document.querySelectorAll<HTMLElement>(".sbnb-tip")) t.hidden = true;
   };
   const me: PlaceNotebook = {
