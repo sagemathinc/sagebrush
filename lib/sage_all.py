@@ -261,6 +261,7 @@ __all__ = [
     "isqrt",
     "sqrt",
     "srange",
+    "sxrange",
     "xsrange",
     "prod",
     "continued_fraction",
@@ -4335,7 +4336,16 @@ def xgcd(a, b=None):
     if hasattr(a, "_is_rational") or hasattr(b, "_is_rational"):
         return a.xgcd(b) if hasattr(a, "_is_rational") else b.parent()(a).xgcd(b)
     if _poly_like(a) or _poly_like(b):
-        return a.xgcd(b) if _poly_like(a) else b.parent()(a).xgcd(b)
+        if not _poly_like(a):
+            R = b.parent()
+            if isinstance(a, _Fraction):
+                # (a rational, QQ(3) too, meets a polynomial over ZZ over QQ, and one over GF(7) in no ring)
+                if R.characteristic():
+                    raise TypeError("no common canonical parent for objects with parents: 'Rational Field' and '%r'" % (R,))
+                if R.base_ring() is ZZ:
+                    R = R.change_ring(QQ)
+            a, b = R(a), R(b)
+        return a.xgcd(b)
     if isinstance(a, _Fraction) or isinstance(b, _Fraction):
         # QQ is not Euclidean under // and %: Rational.xgcd scales the
         # numerators' xgcd (xgcd(1/3, 2) is (1/3, 1, 0))
@@ -5738,46 +5748,56 @@ def sqrt(x):
     return r
 
 
-def srange(start, stop=None, step=1):
-    """range() that also accepts Rationals.
+def srange(start, end=None, step=1, universe=None, *, coerce=True, include_endpoint=False, endpoint_tolerance=1e-5):
+    """The list start, start + step, ... of the numbers before end (with
+    include_endpoint, end too if a step hits it).  They all have one type,
+    that of the arguments together or universe (coerce=False: as they are,
+    universe unused).
+    For real numbers a step hits end if it is within endpoint_tolerance steps
+    of it.
 
     EXAMPLES::
 
         sage: srange(5), srange(1, 10, 3), srange(0, 1, 1/4)
         ([0, 1, 2, 3, 4], [1, 4, 7], [0, 1/4, 1/2, 3/4])
+        sage: len(srange(0, 1, 0.1)), srange(1, 3, 0.5, include_endpoint=True)
+        (10, [1.00000000000000, 1.50000000000000, 2.00000000000000, 2.50000000000000, 3.00000000000000])
+        sage: srange(10, 3, 0)
+        Traceback (most recent call last):
+        ...
+        ValueError: step argument must not be zero
     """
-    if stop is None:
-        start, stop = 0, start
-    return list(xsrange(start, stop, step))
+    from _sage_lang import _Room
+    return list(_progression(start, end, step, universe, coerce, include_endpoint, _Room(), endpoint_tolerance))
 
 
-def xsrange(start, stop=None, step=1):
-    """srange as an iterator (a generator, as in Sage), for loops that shouldn't build a list.
+def _progression(start, end, step, universe, coerce, endpoint, room, tolerance):
+    from _sage_lang import _common, progression
+    if end is None:
+        start, end = 0, start
+    if coerce and universe is not None:
+        start, end, step = universe(start), universe(end), universe(step)
+    elif not step:
+        step = 0  # (progression refuses it)
+    elif coerce:
+        convert = _common([start, end, step])
+        start, end, step = convert(start), convert(end), convert(step)
+    return progression(start, end, step, endpoint, room, tolerance)
+
+
+def xsrange(start, end=None, step=1, universe=None, *, coerce=True, include_endpoint=False, endpoint_tolerance=1e-5):
+    """srange as an iterator (a generator, as in Sage), for loops that shouldn't build a list.  sxrange is another name
+    for it.
 
     EXAMPLES::
 
         sage: list(xsrange(10, 20)), list(xsrange(11, 31, 2)), list(xsrange(5)), list(xsrange(10, 0, -3))
         ([10, 11, 12, 13, 14, 15, 16, 17, 18, 19], [11, 13, 15, 17, 19, 21, 23, 25, 27, 29], [0, 1, 2, 3, 4], [10, 7, 4, 1])
     """
-    if stop is None:
-        start, stop = 0, start
-    if step == 0:
-        raise ValueError("step must not be 0")
-    x = start
-    values = (start, stop, step)
-    if any(isinstance(v, float) for v in values) and all(isinstance(v, (int, float, _Fraction)) for v in values):
-        # Sage counts in step units, with a default endpoint tolerance
-        # of 1e-5. Keep exact ranges out of this rounding rule.
-        zero = 0 * next(v for v in values if isinstance(v, float))
-        x, end, step = start + zero, stop + zero, step + zero
-        count = (end - x) / step
-        for _ in range(_math.ceil(float(count) - 1e-5)):
-            yield x
-            x = x + step
-        return
-    while (x < stop) if step > 0 else (x > stop):
-        yield x
-        x = x + step
+    yield from _progression(start, end, step, universe, coerce, include_endpoint, None, endpoint_tolerance)
+
+
+sxrange = xsrange
 
 
 def prod(x, z=None, recursion_cutoff=5):

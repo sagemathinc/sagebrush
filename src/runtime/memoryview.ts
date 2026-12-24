@@ -1,7 +1,7 @@
 // memoryview: a one-dimensional view of the bytes of a buffer exporter
 // (bytes, bytearray, array.array), sharing memory with it.
 
-import { T, PyBytes, PyByteArray, NotImplemented, Ellipsis, raise, typeName, typeOf, tuple, isinstance, lookupType, table, sig, unbox } from "./object";
+import { T, DONE, PyBytes, PyByteArray, NotImplemented, Ellipsis, raise, typeName, typeOf, tuple, isinstance, lookupType, table, sig, unbox } from "./object";
 import * as O from "./ops";
 import { ssizeArg } from "./argconv";
 import * as Ty from "./types";
@@ -187,6 +187,26 @@ function make(x: any): PyMemoryView {
   raise(T.TypeError, `memoryview: a bytes-like object is required, not '${typeName(x)}'`);
 }
 
+// (each item read when it is asked for; of a view released since, CPython's ValueError at each step)
+class MemoryIter {
+  i = 0;
+  constructor(public m: PyMemoryView | null) {
+    m!.raw();
+  }
+  $next(): any {
+    if (this.m !== null) {
+      if (this.i < this.m.n) {
+        const v = this.m.get(this.i);
+        this.i++;
+        return v;
+      }
+      this.m = null;
+    }
+    return DONE;
+  }
+}
+Ty.iteratorType("memory_iterator", MemoryIter);
+
 // A view of another buffer, held, with its release, for a comparison and slice assignment; undefined for what is none
 // here: an ndarray, whose __buffer__ has a way of its own, and np.str_, one item of UCS4 characters in NumPy, its bytes
 // here.
@@ -276,7 +296,7 @@ M("__setitem__", (m: PyMemoryView, k: any, v: any) => {
   m.set(itemKey(m, k, "memoryview slice assignments are currently restricted to ndim = 1"), v);
   return null;
 });
-M("__iter__", (m: PyMemoryView) => (m.zeroDim ? zeroDimIndex() : new O.ListIter(m.items())));
+M("__iter__", (m: PyMemoryView) => (m.zeroDim ? zeroDimIndex() : new MemoryIter(m)));
 M("__eq__", (m: PyMemoryView, o: any) => {
   // (a released one equals only itself, and asks nothing of the other)
   if (m.released) return m === o;

@@ -2,7 +2,7 @@
 // matching JS typed array (64-bit codes in BigInt64Array/BigUint64Array), so
 // values are exact and the bytes are available for the buffer protocol.
 
-import { T, PyBytes, PyByteArray, NotImplemented, raise, typeName, tuple, typeOf, table, builtin, hooks, callObj, getattr, hasInstanceDict, isType } from "./object";
+import { T, DONE, PyBytes, PyByteArray, NotImplemented, raise, typeName, tuple, typeOf, table, builtin, hooks, callObj, getattr, hasInstanceDict, isType } from "./object";
 import * as O from "./ops";
 import * as AC from "./argconv";
 import { admitHeap } from "./heap";
@@ -114,6 +114,21 @@ export class PyArray {
     this.n += k;
   }
 }
+
+// (each item read when it is asked for, up to the array's length by then; at its end for good, as CPython's)
+class ArrayIter {
+  i = 0;
+  constructor(public r: PyArray | null) {}
+  $next(): any {
+    if (this.r !== null) {
+      if (this.i < this.r.n) return this.r.get(this.i++);
+      this.r = null;
+    }
+    return DONE;
+  }
+}
+// (its module in the dict: the type itself stays immutable, as builtin types are)
+Ty.iteratorType("arrayiterator", ArrayIter).$dict.set("__module__", "array");
 
 // (the index converted, a user __index__ that may re-size the array, then checked against its length now)
 function arrayIndex(o: PyArray, k: any, what: string): number {
@@ -239,7 +254,7 @@ newBuiltinModule("array", (m) => {
   M("__getitem__", (r: PyArray, k: any) => arrayGetitem(r, k));
   M("__setitem__", (r: PyArray, k: any, v: any) => (arraySetitem(r, k, v), null));
   M("__delitem__", (r: PyArray, k: any) => (arrayDelitem(r, k), null));
-  M("__iter__", (r: PyArray) => new O.ListIter(r.items()));
+  M("__iter__", (r: PyArray) => new ArrayIter(r));
   // (an array's items are made fresh at each read, as CPython's getarrayitem: compared by value alone, never by
   // identity, so a NaN is never equal, even to itself)
   const same = (x: any, v: any) => O.truth(O.eq(x, v));
@@ -298,7 +313,12 @@ newBuiltinModule("array", (m) => {
   });
   M("append", (r: PyArray, v: any) => (r.insert(r.n, v), null));
   M("extend", (r: PyArray, it: any) => {
-    if (it instanceof PyArray && it.tc !== r.tc) raise(T.TypeError, "can only extend with array of same kind");
+    // (another array's stored bytes at once, as CPython's memcpy: a.extend(a) adds what a held before)
+    if (it instanceof PyArray) {
+      if (it.tc !== r.tc) raise(T.TypeError, "can only extend with array of same kind");
+      r.frombytes(it.bytes().slice());
+      return null;
+    }
     O.forEach(it, (v) => r.insert(r.n, v));
     return null;
   });

@@ -34,7 +34,7 @@ import "../workspace/agent-chat/session";
 import { turnNode as viewTurnNode } from "../workspace/agent-chat/view";
 import { mountDictation } from "./dictation";
 import "./fake-agent";
-import { RELOAD_KEY } from "../workspace/agent-pair";
+import { markCameBack, RELOAD_KEY } from "../workspace/agent-pair";
 import "../workspace/agent-ui";
 import "../workspace/agent-made";
 import "../workspace/run-holder";
@@ -67,19 +67,22 @@ import { inGrant } from "../workspace/agent-grant";
 import "../tauri-ipc";
 import { agentUi, checkOtherTab, mountPairing, runnerBar, setConn, wireConnBar } from "./page/connection";
 import { $, setText, toast } from "./page/dom";
-import { draftsPending, flushDrafts, putDraft, readDrafts, showDraft } from "./page/drafts";
+import { draftsPending, draftsUnkept, flushDrafts, putDraft, readDrafts, showDraft } from "./page/drafts";
 import { LATEX_URL } from "./page/files";
 import { mountWhoPopover, renderHeader } from "./page/header";
 import { hooks } from "./page/hooks";
 import { offerLinuxClaude } from "./page/linux";
-import { artifactBrowser, lastOpen, mayLeaveThread, renderArtifacts } from "./page/pane";
+import { type Host, artifactBrowser, lastOpen, mayLeaveThread, renderArtifacts } from "./page/pane";
 import { copyText, fileLinks, md, renderAll, renderComposer, scrollToEnd, typeset } from "./page/render";
 import { submit } from "./page/send";
-import { agentName, chatStore, current, interrupt, isRunning, live, save, session, state, storeWaiting } from "./page/session";
+import { agentName, chatStore, current, interrupt, isRunning, live, save, session, state, stopSession, storeFailed, storeWaiting } from "./page/session";
 import { mountSideFiles, mountSideSplit, mountSideToggle, newFromFiles, toFiles } from "./page/side";
-import { bootCloudFromAddress } from "./page/location-file";
+import { bootCloudFromAddress, locationsUnsaved } from "./page/location-file";
+import { loadAfresh, loading, onCalledOff, say, setHold } from "./page/afresh";
+import { over, setOver, started } from "./page/left";
 import { fileMode, leaveFiles, mountHome, startPlace } from "./page/home";
 import { mountSideAccount } from "./page/account";
+import { mountBoardPlace } from "./page/board";
 import { watchPageBuild } from "./page/page-version";
 // (the next UI's open models as a chat's agent in this browser: registers itself, under ?ui=next only)
 import { hasOpenModel } from "./page/open-models";
@@ -89,7 +92,7 @@ import "./page/search-turns";
 import { composerHighlight, composerRender } from "./page/addresses";
 import { setNewHere, watchSidebarPress } from "./page/sidebar";
 import { escapeStops, mountChatPolish } from "./page/chat-polish";
-import { LINUX_PROTO, STORE, draftOf, fullscreen, openArtifact, pairing, setChatHereSection, setConnectedHere, setConnectingTo, setDelegateTasks, setDelegateUi, setDictation, setDraftOf, setEditor, setFullscreen, setOpenArtifact, setPersonIn, setPlaceholderTo, hostAgents, setWaitingFor, setWorkspace, workspace } from "./page/state";
+import { LINUX_PROTO, STORE, draftOf, fullscreen, hosts, openArtifact, pairing, setChatHereSection, setConnectedHere, setConnectingTo, setDelegateTasks, setDelegateUi, setDictation, setDraftOf, setEditor, setFullscreen, setOpenArtifact, setPersonIn, setPlaceholderTo, hostAgents, setWaitingFor, setWorkspace, workspace } from "./page/state";
 
 // (the build this site serves, under the chat list, for whoever tests it: web/version.ts; first, before anything that
 // waits, so it shows even while the workspace opens; nothing where the site doesn't say)
@@ -101,16 +104,108 @@ declare const __SB_LATEX__: boolean | undefined;
 // (here, before anything the page waits for: a page left, even while it still opens, keeps its draft, and the chats and
 //  the no-demo marker if their save is still waiting (a reload within save()'s 300 ms would lose them); only then, so
 //  a tab left idle never writes its chats over another tab's newer ones)
-addEventListener("pagehide", () => {
+// (gone into the browser's back/forward cache, the document may be shown again as it was, however much later: its chats
+//  then older than a newer page's, its connection past the grant's rule. So a cached one ends as a page left does, what
+//  it had to save saved, nothing written after, its agent let go; and Back to it finishes what it was still saving, then
+//  loads the page afresh, everything from storage as on any reload. The pages this one shares its parts with (Files,
+//  boards) keep their documents: a kernel or unsaved work may be in them)
+let leg: AgentLeg | null = null; // (Chat here's connection, being made or a pairing's)
+let back = loading(), stopped = false;
+let chatsHere = false; // (chats of the classic page, or a draft, that storage refused as it went: in this document alone)
+started();
+addEventListener("pagehide", (e) => {
   flushDrafts();
-  // (the next UI's store: what's waiting goes into this tab's journal at once, and is written; the next page merges it)
-  if (chatStore) chatStore.pagehide();
+  // (the next UI's store: what's waiting goes into this tab's journal at once, and is written; the next page merges it.
+  //  Into the cache: the same, and nothing after)
+  let refused = storeFailed; // (the classic page's last save, unless one made now is kept)
+  if (chatStore) { if (e.persisted) chatStore.cached(); else chatStore.pagehide(); }
   else if (storeWaiting) {
     try {
       localStorage.setItem(STORE, JSON.stringify(state));
-    } catch {}
+      refused = false;
+    } catch { refused = true; }
   }
+  // (one that stayed, below, then left or reloaded by the person: a return too, its grant's age counted as the new page
+  //  starts)
+  if (over) try { markCameBack(sessionStorage, location.origin + location.pathname); } catch {} // (no sessionStorage: no record)
+  if (!e.persisted || over) return;
+  setOver();
+  if (refused || draftsUnkept()) chatsHere = true;
+  agentUi?.cached();
+  stopSession();
+  leg?.close(); // (one not yet a pairing's: Chat here still connecting)
+  watchUse();
 });
+function watchUse() {
+  // (and a browser that never shows it again as from the cache but goes on with it: used, it comes back all the same.
+  //  Used by a person: the page's own focus, given to an element of it as its storage opens, is no use)
+  const used = (e: Event) => { if (document.visibilityState === "visible" && (e.type !== "focus" || e.target === window)) void comeBack(); };
+  for (const t of ["input", "focus", "pointerdown", "keydown", "click", "drop", "paste"]) addEventListener(t, used, true);
+  document.addEventListener("visibilitychange", used);
+}
+if (over) watchUse(); // (gone into the cache before this ran: page/left.ts)
+addEventListener("pageshow", (e) => {
+  if (!e.persisted) return;
+  // (its load stopped, as leaving again does, nothing in it unsaved then: tried again)
+  if (stopped) stopped = back = false;
+  void comeBack();
+});
+/** The pane's hosts that haven't said, surely, that everything in them is kept: asked and still to answer, or answered no. */
+const unsure = new Set<Host>();
+const knownUnsaved = () => [...hosts.values()].some((h) => h.unsaved?.()) || locationsUnsaved() || chatsHere;
+const unsavedText = () => knownUnsaved() || [...hosts.values()].some((h) => unsure.has(h));
+/** How long the chats' store, and each thing in the pane, has to save before the page stays: with a database or a place
+ *  that never answers, it would wait for ever, taking nothing typed. */
+const SAVE_MS = 30_000;
+const inTime = (p: Promise<boolean>) => Promise.race([p, new Promise<boolean>((r) => setTimeout(r, SAVE_MS, false))]);
+let chatsLate = false; // (the chats' store hasn't said, in that time, that all is stored)
+/** Everything in the pane and the chats, saved now if need be: true once each has said so. Until then, and after a no,
+ * the browser asks before the page goes. */
+async function allKept(): Promise<boolean> {
+  askFirst(true);
+  // (the next UI's chats: what wasn't written yet as it left is written now, as any page writes it)
+  const saved = await Promise.all([inTime(chatStore?.shownAgain().catch(() => false) ?? Promise.resolve(true)).then((ok) => !(chatsLate = !ok)), ...[...hosts.values()].map(async (h) => {
+    unsure.add(h);
+    try { if (!(await inTime(h.leave ? h.leave() : Promise.resolve(h.flush?.()).then(() => true)))) return false; } catch { return false; }
+    unsure.delete(h);
+    return true;
+  })]);
+  if (!saved.every(Boolean) || unsavedText()) return false;
+  askFirst(false);
+  return true;
+}
+// (a listener only while something may be unsaved: a page that has one is reloaded differently by the browser)
+const asksFirst = (e: BeforeUnloadEvent) => { if (unsavedText()) { e.preventDefault(); e.returnValue = ""; } };
+const askFirst = (on: boolean) => { if (on) addEventListener("beforeunload", asksFirst); else removeEventListener("beforeunload", asksFirst); };
+/** A cached document shown again: the page loads afresh (page/afresh.ts), once what is typed in the pane is saved. Text
+ * that can't be saved (a conflict, a write refused) is in this document alone: then it stays, and says what it is, as it
+ * also does while a save takes over a second. Once: a document that stayed stays. */
+async function comeBack() {
+  if (back) return;
+  back = true;
+  setHold("all");
+  const slow = setTimeout(() => {
+    if (knownUnsaved()) older(true); else say("Checking that what was changed here is saved…", false);
+    setHold("text"); // (Copy works, and what the pane may ask)
+  }, 1000);
+  const kept = await allKept();
+  clearTimeout(slow);
+  if (!kept) return stay(true);
+  // (and once more with everything held, right before it goes: what was changed while the others answered)
+  loadAfresh(allKept);
+}
+/** What a document that stays says of itself: `unsaved`, that a change is in it alone. */
+function older(unsaved: boolean) {
+  const why = unsaved ? `kept because a change in ${chatsHere || chatsLate || chatStore?.leaveAtRisk() ? "a chat" : "the pane"} isn't saved. Copy what you need from it, then reload.` : "kept because loading the current version was stopped. Reload to get it.";
+  say(`This is an older copy of the page, ${why} Chats and drafts changed here aren't saved.`);
+}
+function stay(unsaved: boolean) {
+  setHold("");
+  for (const h of hosts.values()) h.stay?.(); // (a .tex whose editor said it could go: written in again)
+  older(unsaved);
+  askFirst(true);
+}
+onCalledOff((asked) => { const unsaved = asked || unsavedText(); stay(unsaved); back = true; stopped = !unsaved; });
 // (the chat list's press, which holds its redraws: page/sidebar.ts; the connection bar's buttons: page/connection.ts)
 watchSidebarPress();
 wireConnBar();
@@ -274,6 +369,7 @@ if (uiNext()) mountSideAccount(mayLeaveThread);
 if (uiNext()) watchPageBuild();
 // (the next UI's Home, its New buttons, the chat's ✕ and "☰ Artifacts (n)", and the address following the place)
 mountHome();
+mountBoardPlace();
 // (C2, William Dec 14: no example prompts with real agents (they were for the scripted stand-in): only the question)
 if (LINUX_PROTO) { document.querySelector("#empty .tries")?.remove(); const sub = document.querySelector("#empty > div"); if (sub) sub.textContent = "Ask anything."; }
 for (const b of document.querySelectorAll<HTMLButtonElement>("[data-try]")) {
@@ -364,11 +460,13 @@ await openWorkspace();
 const chatHereSection = chatHere({
   list: () => listComputers(),
   async open(r) {
-    const leg = new AgentLeg({ remoteId: r.remote_id, url: pageLegUrl(r.remote_id, "agent"), key: await legKey() }).start();
-    const ended = await new Promise<LegEnd | null>((res) => { leg.on("open", () => res(null)); leg.on("end", (e) => res(e)); });
+    const key = await legKey();
+    if (over) throw new Error("the page left");
+    const to = (leg = new AgentLeg({ remoteId: r.remote_id, url: pageLegUrl(r.remote_id, "agent"), key }).start());
+    const ended = await new Promise<LegEnd | null>((res) => { to.on("open", () => res(null)); to.on("end", (e) => res(e)); });
     // (the runner's notices: its words, as they are)
-    leg.on("notice", (t) => toast(t, 6000));
-    return { link: leg, ended };
+    to.on("notice", (t) => toast(t, 6000));
+    return { link: to, ended };
   },
   onConnecting(r) { setConnectingTo(r.name); setWaitingFor(false); setConn(null); renderHeader(); },
   onWaiting(r) { setConnectingTo(r.name); setWaitingFor(true); renderHeader(); },
@@ -377,7 +475,7 @@ const chatHereSection = chatHere({
 }, () => agentUi);
 setChatHereSection(chatHereSection);
 for (const t of ["focusin", "pointerdown", "keydown", "input"]) $("#artifacts").addEventListener(t, () => { setPersonIn(openArtifact); }, true);
-if (workspace) mountPairing(workspace);
+if (workspace && !over) mountPairing(workspace);
 // (a Files tab this page opened asks whether its agent is still connected here, to come back to this tab: #1620)
 answerAgentsLive(() => pairing?.state === "granted", {
   // ("Use Claude here" in another tab: this page's connection, if local and remembered, may be asked to let go; that
@@ -405,7 +503,7 @@ $("#ws-retry").onclick = async () => {
   b.setAttribute("aria-disabled", "true");
   setText(b, "Retrying…");
   try {
-    if ((await openWorkspace(true)) && workspace) {
+    if ((await openWorkspace(true)) && workspace && !over) {
       mountPairing(workspace);
       // (the focused [Retry] was inside the message that just hid: focus goes to the next step, Connect Claude, unless
       // a dialog (the pairing link's) has taken it)
@@ -441,7 +539,8 @@ renderHeader();
   }
   if (q.has("new")) newFromFiles(true);
   // (the next UI: the address says the place from now on, page/home.ts)
-  if (!uiNext() && (want !== null || q.has("new"))) history.replaceState(history.state, "", location.pathname);
+  // (not in a document that is over: it loads afresh where the address says)
+  if (!over && !uiNext() && (want !== null || q.has("new"))) history.replaceState(history.state, "", location.pathname);
 }
 setOpenArtifact(lastOpen(current()));
 // (the next UI: Home where the address opens on it, and the address following the place from here on)
