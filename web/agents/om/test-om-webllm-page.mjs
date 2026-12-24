@@ -299,7 +299,7 @@ try {
   server?.kill("SIGKILL");
   stub.close(); stub.closeAllConnections?.();
   await sleep(200);
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   rmSync(tmp, { recursive: true, force: true });
 }
 process.exit(code);
