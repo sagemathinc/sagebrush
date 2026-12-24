@@ -88,6 +88,9 @@ def _side(v):
     if isinstance(v, RList):
         if v.attrs and "class" in v.attrs and not is_df(v):
             raise NotSupported("factor() of a list with a class")
+        if any(isinstance(e, RVector) and e.type == "complex" and any(c is None or c != c for c in e.data) for e in v.data):
+            # (R writes complex(real=1, imaginary=NaN) for one: R2-list-nan-text)
+            raise NotSupported("factor() of a list with a complex NA or NaN")
         from .listops import text_of  # (as.character() of a list: A7-list-more, B-list)
         items = text_of(v).data
         return _Side(items, dict.fromkeys(items))
