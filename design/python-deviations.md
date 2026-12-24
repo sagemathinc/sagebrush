@@ -172,12 +172,14 @@ with `NotImplementedError` rather than read from its str value, which would be a
 whose `__getitem__` merely forwards to `str.__getitem__` is refused too, as Sagebrush can't tell the two apart.  The
 class's own `__getitem__` is found along its MRO, as type lookup finds it (a metaclass's attribute access and a
 descriptor's `__get__` unused).  A template without a backslash is a literal, as in CPython, and `str(template)` reads
-the value.
+the value.  `Match.expand` reads every template that way in CPython, with a backslash or without, so there any template of
+such a class is refused.
 
 | Input, with `class T(str): def __getitem__(self, i): ...` | CPython | Sagebrush |
 |---|---|---|
 | `re.sub('a', T(r'\g<0>'), 'a')` | what `T.__getitem__` returns, item by item (or a cached template's result) | `NotImplementedError` |
 | `re.sub('a', T('lit'), 'a')` | `'lit'` | the same |
+| `re.match('a', 'a').expand(T('lit'))` | what `T.__getitem__` returns, item by item | `NotImplementedError` |
 
 Ruling: December 11, 2026 (refuse with a clear error and a documented difference, never a silent one; audit B2037).
 Pinned by `test/python-deviations.test.ts`.

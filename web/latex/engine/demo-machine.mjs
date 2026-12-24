@@ -1058,7 +1058,7 @@ export class Machine extends CoreMachine {
     // in the document, read at once. The hook is one token list: bounded as one (limits.tokenList), its copy charged and
     // reserved before it replaces the one before, which a refusal leaves as it was (the correctness review, #631 LATEX631-HOOK-1): so its
     // memory is checked first, setS's own 64 bytes included
-    P.prim("AtBeginDocument", function () {
+    const atBegin = function () {
       const a = this.readArgRaw();
       if (this.getS("sb:indoc")) { this.pushList(a); return; }
       const h = this.getS("m:sb@bdhook"), old = h ? h.body : [], n = old.length + a.length;
@@ -1066,6 +1066,15 @@ export class Machine extends CoreMachine {
       if (this.memBytes + n * 4 + 128 > this.limits.memBytes) throw new BoundError("E-BOUND-MEMORY");
       this.charge(n); this.reserve(n * 4 + 64);
       this.defineMacro("sb@bdhook", meaning("macro", { pre: [], delims: [], body: old.concat(a), long: true, prot: false }), true);
+    };
+    P.prim("AtBeginDocument", atBegin);
+    // (\bibliographystyle in the preamble runs at \begin{document}, as LaTeX's does: its macros as they are then; not in a
+    //  group there, a \title's or a hook's argument, which only runs if that is printed)
+    P.prim("sb@bst", function () { this.emit(this.csTok("bibliographystyle")); });
+    P.prim("bibliographystyle", function () {
+      if (this.getS("sb:indoc") || this.groups.length) { this.emit(this.csTok("bibliographystyle")); return; }
+      const o = mkChar(CAT.BGROUP, 123), c = mkChar(CAT.EGROUP, 125);
+      this.pushList([o, this.csTok("sb@bst"), o, ...this.readArgRaw(), c, c]); atBegin.call(this);
     });
     P.prim("end", function (t) {
       const raw = this.toks2str(this.readArgShortRaw()), env = raw.trim();
@@ -1125,7 +1134,7 @@ export class Machine extends CoreMachine {
       const ev0 = this.ev, i0 = ev0.length;   // (where a missing class is said: the line \documentclass starts on)
       // (read as readArgString reads it, untrimmed: the name's spaces matter to the file looked for)
       const opt = this.readOptRaw(); const rt = this.nextLong() ? this.readArgRaw() : this.shortArg(), raw = this.toks2str(rt), cls = raw.trim();
-      this.mark({ k: "cls", cls, opt: opt ? this.toks2str(opt) : "" }); this.setS("sb:cls", cls, true); this.setS("opt:cls", meaning("data", { data: this.optList(opt, true) }), true); this.loadOwner("cls", cls, opt ? this.toks2str(opt) : "");
+      this.mark({ k: "cls", cls, opt: opt ? this.toks2str(this.expanded(opt)) : "" }); this.setS("sb:cls", cls, true); this.setS("opt:cls", meaning("data", { data: this.optList(opt, true) }), true); this.loadOwner("cls", cls, opt ? this.toks2str(opt) : "");
       for (const [re, names] of CLASS_NAMES) if (re.test(cls)) for (const nm of names)
         if (this.unset(nm)) this.setS("m:" + nm, meaning("prim", { name: "cls:" + nm, fn() { this.emit(this.csTok(nm)); }, pkg: true }), false);
       // (a class that loads natbib, as pdflatex's \ifdefined\citeauthor reports: acmart unless its last natbib= setting is
@@ -1235,7 +1244,7 @@ export class Machine extends CoreMachine {
       this.pushList([...(o ? [mkChar(CAT.OTHER, 91), ...o, mkChar(CAT.OTHER, 93)] : []), ...a.flatMap((x) => [mkChar(CAT.BGROUP, 123), ...x, mkChar(CAT.EGROUP, 125)])]);
     });
     const usePkg = (core) => function (t) {
-      const opt = this.readOptRaw(); const names = this.pkgNames(), optsOf = (n) => this.passed(n, opt ? this.toks2str(opt) : "");
+      const opt = this.readOptRaw(); const names = this.pkgNames(), optsOf = (n) => this.passed(n, opt ? this.toks2str(this.expanded(opt)) : "");
       if (names.split(",").some((x) => x.trim() === "natbib")) { this.mark({ k: "natbib", opt: optsOf("natbib") });
         if (!this.getS("sb:natbib")) { const os = new Set((optsOf("natbib") + "," + (this.getS("opt:cls")?.data ?? []).map((l) => this.toks2str(l)).join(",")).split(",").map((x) => x.trim())); natLoad(this, !os.has("authoryear") && (os.has("numbers") || os.has("super"))); }
         this.setS("sb:natbib", "1", true); natAlts(this); }
