@@ -32,3 +32,9 @@ r <- aggregate(1:32, list(1:32), function(v) rep(v, 20000), simplify = FALSE); l
 #-- lm-of-a-matrix-of-one-column
 y <- c(3, 5, 7, 9); x <- matrix(1:4, ncol = 1); round(lm(y ~ x)$coefficients, 6); lm(y ~ x); x <- matrix(1:4, ncol = 1, dimnames = list(NULL, "a")); round(lm(y ~ x)$coefficients, 6)
 x <- array(1:4, 4); round(lm(y ~ x)$coefficients, 6); x <- scale(1:4); round(lm(y ~ x)$coefficients, 6); y <- matrix(c(3, 5, 7, 10), ncol = 1); x <- 1:4; round(lm(y ~ x)$coefficients, 6)
+#-- lm-of-a-response-with-dimnames
+x <- 1:3; v <- c(2, 4, 7); y <- matrix(v, ncol = 1, dimnames = list(NULL, "y")); f <- lm(y ~ x); f; f$residuals; f$fitted.values; summary(f); y <- as.matrix(data.frame(q = v)); round(lm(y ~ x)$coefficients, 4)
+y <- matrix(v, ncol = 1, dimnames = list(c("a", "b", "c"), "y")); f <- lm(y ~ x); f$residuals; f$fitted.values; f$model; y <- matrix(c(2, NA, 7), ncol = 1, dimnames = list(c("a", "b", "c"), NULL)); lm(y ~ x)$residuals; y <- array(v, 3, dimnames = list(c("a", "b", "c"))); lm(y ~ x)$residuals
+#-- quantile-reads-fuzz-before-names
+m <- function(e) tryCatch(e, error = function(e) cat(conditionMessage(e), "\n")); m(quantile(1:3, fuzz = stop("fuzz"), names = stop("names"))); m(quantile(1:3, digits = stop("digits"), names = stop("names"))); m(quantile(1:3, type = 6, digits = stop("digits"), fuzz = stop("fuzz")))
+m(sapply(list(1:3), quantile, names = stop("names"), fuzz = stop("fuzz"))); m(aggregate(1:3, list(c(1, 1, 1)), quantile, names = stop("names"), fuzz = stop("fuzz")))
