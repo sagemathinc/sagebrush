@@ -63,10 +63,9 @@ export interface Ctx {
   timed: boolean;
   since: number;
 }
-export const newCtx = (): Ctx => ({ log: null, snaps: null, snapBytes: 0, pieces: 0, gens: null, intr: false, rk: "", bigints: 0 });
 /** One operation past 2**53 more. */
 const wider = (c: Ctx) => { if (c.bigints++ === 0 && c.timed) c.since = performance.now(); };
-export const newCtx = (): Ctx => ({ log: null, snaps: null, snapBytes: 0, gens: null, intr: false, rk: "", bigints: 0, timed: false, since: 0 });
+export const newCtx = (): Ctx => ({ log: null, snaps: null, snapBytes: 0, pieces: 0, gens: null, intr: false, rk: "", bigints: 0, timed: false, since: 0 });
 
 export function rollback(c: Ctx): void {
   // (newest first: two views can share memory)
