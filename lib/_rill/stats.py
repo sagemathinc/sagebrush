@@ -1,11 +1,9 @@
-"""Descriptive statistics (design/rill.md A3): median, fivenum and summary of numeric vectors, as R 4.5.3 gives
-them (rill-tests/stats/test_2.R); imported at the first call (rill-more).  quantile, IQR, mad, var, sd, cov and cor
-are in quantiles.py, mad.py and spread.py, joined by statjoin.py; ENTRIES holds them too.
+"""Descriptive statistics (design/rill.md A3): fivenum and summary of numeric vectors, as R 4.5.3 gives
+them (rill-tests/stats/test_2.R); imported at the first call (rill-more).  median, quantile, IQR, mad, var, sd, cov
+and cor are in median.py, quantiles.py, mad.py and spread.py, joined by statjoin.py; ENTRIES holds them too.
 
 What R gives, observed:
 
-- median: x[NA_integer_] for an NA (na.rm = FALSE) or no values; an odd length's middle element in x's own type
-  (TRUE for logicals); else the mean of the two middle ones (mean's extended-precision rule).
 - fivenum: Tukey's hinges, 0.5 (x[floor(d)] + x[ceiling(d)]) for d = 1, floor((n + 3) / 2) / 2, (n + 1) / 2 and
   their mirrors, in the sorted x with its names.
 - summary: a numeric vector's quartiles, mean and NA count (class summaryDefault), printed with digits =
@@ -81,12 +79,6 @@ def _inner(text):
     return parse(text)[0]
 
 
-def _method(call, name):
-    return Lang(sym(name), call.args)
-
-
-# ---------------------------------------------------------------- rounding
-
 def round_digits(x, d):
     """R 4's round(x, d) for a double x and an integer d."""
     if x != x or x in (math.inf, -math.inf) or x == 0:
@@ -129,89 +121,6 @@ def zapsmall(vals, digits):
     # (R 4.5.3 rounds log10 of the largest: zapsmall(c(0.123456789, 9.99), 5) keeps 4 decimals, 1.23's 5)
     d = max(0, digits - round(math.log10(mx))) if mx > 0 else digits
     return [v if v is None or v != v or v in (math.inf, -math.inf) else round_digits(v, d) for v in vals]
-
-
-# ---------------------------------------------------------------- median
-
-# (this many numbers sort on the runtime's stable argsort, kernels.py: the same order as sorted())
-KERNEL_MIN = 256
-
-
-def _kernels_on():
-    from .kernels import ON
-    return ON
-
-
-def _sorted_numbers(vals):
-    if len(vals) < KERNEL_MIN or not _kernels_on():
-        return sorted(vals)
-    from .kernels import stable_sorted
-    out = stable_sorted(vals)
-    return sorted(vals) if out is None else out
-
-
-def _median_values(vals, typ):
-    """The median of non-missing values (floats or the type's own elements) as (type, element)."""
-    n = len(vals)
-    if n == 0:
-        return typ, None
-    xs = _sorted_numbers(vals)
-    half = (n + 1) // 2
-    if n % 2:
-        return typ, xs[half - 1]
-    a, b = float(xs[half - 1]), float(xs[half])
-    return "double", _ld_mean(lambda: iter((a, b)), 2, typ == "double")
-
-
-MEDIAN_MEAN = "mean.default(sort(x, partial = half + 0L:1L)[half + 0L:1L])"
-
-
-def median(sess, call, args):
-    x = _arg(args, "x")
-    na_rm = _arg(args, "na.rm")
-    na_rm = False if na_rm is MISSING else _flag(na_rm, "median(na.rm =)")
-    if x is NULL:
-        return NULL
-    if _is_factor(x):
-        raise RError("need numeric data", _method(call, "median.default"))
-    if not isinstance(x, RVector):
-        raise NotSupported("median() of this kind of value")
-    if x.type in ("character", "complex"):
-        return _median_other(sess, x, na_rm)
-    if x.attrs and set(x.attrs) - {"names", "dim", "dimnames"}:
-        raise NotSupported("median() of a value with attributes")
-    with mem.reserve(1, "double", (len(x.data), "double")):
-        data = x.data
-        if na_rm:
-            data = [e for e in data if not _missing(e)]
-        elif any(_missing(e) for e in data):
-            return RVector(x.type, [None])
-        typ, e = _median_values(data, x.type)
-        return RVector(typ, [e])
-
-
-def _median_other(sess, x, na_rm):
-    """median() of strings (in R's collation; an even count is mean's warning and NA) or complex numbers (ordered
-    by real, then imaginary part; an even count's two middle ones averaged part by part)."""
-    from .values import cplx_na, cplx_of
-    missing = (lambda e: e is None) if x.type == "character" else cplx_na
-    with mem.reserve(1, x.type, (len(x.data), x.type)):
-        data = [e for e in x.data if not missing(e)] if na_rm else x.data
-        if not data or any(missing(e) for e in data):
-            return RVector(x.type, [None])
-        n = len(data)
-        if x.type == "character":
-            if n % 2 == 0:
-                sess.warn("argument is not numeric or logical: returning NA", _inner(MEDIAN_MEAN))
-                return RVector("double", [None])
-            from .collate import key
-            return RVector("character", [sorted(data, key=key)[n // 2]])
-        xs = sorted(data, key=lambda z: (z.real, z.imag))
-        if n % 2:
-            return RVector("complex", [xs[n // 2]])
-        a, b = xs[n // 2 - 1], xs[n // 2]
-        return RVector("complex", [cplx_of(_ld_mean(lambda: iter((a.real, b.real)), 2),
-                                           _ld_mean(lambda: iter((a.imag, b.imag)), 2))])
 
 
 # ---------------------------------------------------------------- fivenum
@@ -603,4 +512,4 @@ def print_summary_default(sess, v, digits=None):
         fmt._print_named(strs, names, sess.write_out, opts)
 
 
-ENTRIES = {"median": median, "fivenum": fivenum, "summary": summary, **JOINED}
+ENTRIES = {"fivenum": fivenum, "summary": summary, **JOINED}

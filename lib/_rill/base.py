@@ -2483,7 +2483,7 @@ METHODS = {"seq": ("seq", "seq.default"), "str": ("str", "str.default"), "mean":
            "solve": ("solve", "solve.default"), "det": ("det", "determinant", "determinant.matrix"),
            "chol": ("chol", "chol.default"),
            "pretty": ("pretty", "pretty.default"),
-           "median": ("median", "median.default"), "terms": ("terms", "terms.formula"),
+           "terms": ("terms", "terms.formula"),
            "model.frame": ("model.frame", "model.frame.default"),
            "model.matrix": ("model.matrix", "model.matrix.default")}
 # base's constants (values, not functions)

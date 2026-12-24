@@ -8,7 +8,6 @@ import collections
 import itertools
 import math
 
-from .base import FORMALS
 from .eval import NotSupported, RError
 from .statjoin import as_double, has_class
 from .values import NULL, RList, RVector, chr_, dbl, int_
@@ -130,15 +129,17 @@ class Orders(Column):
 KINDS = {"pearson": Amounts, "kendall": Orders, "spearman": Standings}
 
 
-# ---- one cell of the result (BASIS 14, 23, 30, 32, 35, 48, 55-66, 76, 78) ----
+# ---- one cell of the result (BASIS 14, 23, 30, 32, 35, 48, 55-66, 78-81, 89) ----
 
 class Correlating:
-    """Cells of a correlation; the pairs that call for the warning are counted for the whole call."""
+    """Cells of a correlation; what calls for the warning is gathered for the whole call."""
 
     def __init__(self):
         self.flat = 0           # pairs that call for "the standard deviation is zero"
+        self.shared = None      # the constant columns that all these pairs have in common
         self.unsettled = False  # a pair for which no source says whether it does
         self.warns, self.silent = set(), set()  # constants after, before a column with missing values
+        self.sure = set()       # constants beside a complete column: a warning in any case
 
     def itself(self, a, by_pairs):
         """The diagonal when y is left out."""
@@ -150,10 +151,12 @@ class Correlating:
                                    "it is constant or has missing or infinite values")
             if all(v is None for v in a.values):
                 raise NotSupported("cor() of a variable that has no value at all with itself")
-            if a.infinite and len(set(a.values)) > 1:
-                raise NotSupported("cor() of a variable with itself when some of its values are "
-                                   "infinite")
         return 1.0
+
+    def met_constant(self, a, b, alone):
+        constants = {c for c in (a, b) if alone and c.constant()}
+        self.shared = constants if self.shared is None else self.shared & constants
+        self.flat += 1
 
     def cell(self, a, b, alone):
         """alone: both are columns of x, a before b, and y is left out."""
@@ -162,7 +165,7 @@ class Correlating:
         if a.missing or b.missing:
             if alone and not isinstance(a, Orders):
                 if b.constant():
-                    self.flat += 1
+                    self.met_constant(a, b, alone)
                     self.warns.add(b)
                 elif a.constant():
                     self.silent.add(a)
@@ -174,19 +177,22 @@ class Correlating:
                 raise NotSupported("cor() of a constant with infinite values")
             return math.nan
         if a.constant() or b.constant():
-            self.flat += 1
+            self.met_constant(a, b, alone)
+            if not (a.constant() and b.constant()):
+                self.sure |= {a, b}
             return None
         joint = a.joint(b)
         size = nearest_root(joint * joint, a.own() * b.own())
         return -size if joint < 0 else size
 
     def close(self, sess, call):
-        if self.warns & self.silent:
+        if self.warns & self.silent - self.sure:
             raise NotSupported("cor() of a constant between variables that have missing values")
         if self.unsettled:
             raise NotSupported("cor() of a constant with a variable that has missing values")
-        if self.flat > 1:
-            raise NotSupported("cor() with more than one pair of variables in which one is constant")
+        if self.flat > 1 and not self.shared:
+            raise NotSupported("cor() with several constants, or with a constant in several pairs "
+                               "when y is given or pairs have their own rows")
         if self.flat:
             sess.warn("the standard deviation is zero", call)
 
@@ -237,7 +243,9 @@ def use_named(value, call):
 def flag(value, call):
     if isinstance(value, RVector) and value.type == "logical" and value.data in ([True], [False]):
         return value.data[0]
-    raise RError("na.rm has to be TRUE or FALSE", call)
+    if isinstance(value, RVector) and value.type == "logical" and value.data == [None]:
+        raise RError("na.rm has to be TRUE or FALSE", call)
+    raise NotSupported("na.rm that is neither TRUE nor FALSE")
 
 
 # ---- reading arguments (BASIS 6-10, 38, 39, 44, 45, 49, 51, 70, 71) ----
@@ -361,21 +369,28 @@ def associate(sess, call, x, y, use, method, measure):
     return result
 
 
-# ---- the four functions (BASIS 1, 2, 4-11, 19, 21, 33, 41-45, 50, 52, 68, 69, 77) ----
+# ---- the four functions (BASIS 1, 2, 4-11, 19, 21, 33, 41-45, 50, 68, 69, 77, 82-88, 90-92) ----
 
-def given(name, args, call):
-    """Arguments by formal name; a pair without a name stands for the formal after the one before."""
-    formals = FORMALS[name].formals
-    found, at = {}, 0
-    for label, value in args:
-        label = label or formals[at]
-        found[label] = value
-        at = formals.index(label) + 1
-    if "x" not in found:
-        raise RError("x is needed: the numbers to work on", call)
-    if found.get("y") is NULL:
-        del found["y"]
-    return found
+def given(args):
+    """Arguments by formal name; y = NULL counts as y left out."""
+    return {name: value for name, value in args if name != "y" or value is not NULL}
+
+
+def real_parts(sess, call, x):
+    """The numbers left of a complex vector, with the warning about what is lost."""
+    if not any(v is not None and v.imag != 0 for v in x.data):
+        raise NotSupported("complex numbers without an imaginary part in var() or sd()")
+    sess.warn("imaginary parts discarded in coercion", call)
+    return [None if v is None else v.real for v in x.data]
+
+
+def numbers_in_strings(sess, call, x):
+    data, lost = as_double(x)
+    if lost:
+        if getattr(x, "type", None) != "character":
+            raise NotSupported("strings that aren't numbers inside another object")
+        sess.warn("NAs introduced by coercion", call)
+    return data
 
 
 def column_as_numbers(column):
@@ -396,7 +411,7 @@ def column_as_numbers(column):
 
 
 def r_var(sess, call, args):
-    a = given("var", args, call)
+    a = given(args)
     x, y = a["x"], a.get("y")
     if has_class(x, "factor"):
         raise RError("Calling var(x) on a factor x is defunct.\n  Use something like "
@@ -407,11 +422,11 @@ def r_var(sess, call, args):
         use = use_named(a["use"], call)
     else:
         use = USES["na.or.complete" if "na.rm" in a and flag(a["na.rm"], call) else "everything"]
-    if isinstance(x, RVector) and x.type == "character" and not {"dim", "class"} & set(x.attrs or ()):
-        data, lost = as_double(x)
-        if lost:
-            sess.warn("NAs introduced by coercion", call)
-        x = dbl(data)
+    if isinstance(x, RVector) and not {"dim", "class"} & set(x.attrs or ()):
+        if x.type == "character":
+            x = dbl(numbers_in_strings(sess, call, x))
+        elif x.type == "complex" and y is None:
+            x = dbl(real_parts(sess, call, x))
     if isinstance(x, RList) and has_class(x, "data.frame") and any(len(c.data) for c in x.data):
         textual = [has_class(c, "factor") or getattr(c, "type", None) == "character" for c in x.data]
         if any(textual):
@@ -428,17 +443,13 @@ def r_var(sess, call, args):
 
 
 def r_sd(sess, call, args):
-    a = given("sd", args, call)
+    a = given(args)
     x = a["x"]
     if has_class(x, "factor"):
         raise RError("the levels of a factor are not numbers, so they have no standard deviation", call)
-    if isinstance(x, RVector) and x.type == "complex":
-        raise NotSupported("sd() of complex numbers")
     drop = "na.rm" in a and flag(a["na.rm"], call)
-    data, lost = as_double(x)
-    if lost:
-        raise NotSupported("sd() of strings that aren't all numbers")
-    values = tidy(data)
+    complex_numbers = isinstance(x, RVector) and x.type == "complex"
+    values = tidy((real_parts if complex_numbers else numbers_in_strings)(sess, call, x))
     column = Amounts(keep_complete([values])[0] if drop else values)
     if column.n < 2 or column.missing:
         return dbl([None])
@@ -451,8 +462,11 @@ def two_way(name, measure):
     """cov() or cor(): they differ in the measure and in what pairwise allows."""
 
     def function(sess, call, args):
-        a = given(name, args, call)
+        a = given(args)
         use = use_named(a["use"], call) if "use" in a else USES["everything"]
+        several = a.get("method")
+        if isinstance(several, RVector) and several.type == "character" and len(several.data) > 1:
+            raise NotSupported("more than one method")
         method = spelled_out(a["method"], KINDS) if "method" in a else "pearson"
         if method is None:
             raise RError("method has to be one of pearson, kendall and spearman", call)
