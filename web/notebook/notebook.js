@@ -4656,7 +4656,10 @@ export function createNotebook(root, opts = {}) {
       //  (the CoCalc entry's "changed on disk" dialog) puts itself away or comes back, web/cocalc/entry-writes.js)
       emit("attached", s);
       guard();
-      unsubscribe = s.subscribe?.((d) => applyRemote(d)) ?? null;
+      // (`clean`, from a store that asks rather than merges: nothing here was unsaved, so what is shown is the base, however
+      //  it was saved (the dialog's Overwrite isn't one of this notebook's own saves: an older base made the text it wrote
+      //  a conflict, kept in a second cell))
+      unsubscribe = s.subscribe?.((d, o) => { if (o?.clean && !timer) shown.synced = syncedOf(undefined, snapshot()); applyRemote(d); }) ?? null;
       // (2c-3: another device's changes reached this notebook's history: merged with the record by the store, then with
       // what this page shows, its unsaved edits merged cell by cell (applyRemote), and saved.  Every edit is kept, as in
       // CoCalc's Jupyter (plan-exact-only r1): nothing to say)
