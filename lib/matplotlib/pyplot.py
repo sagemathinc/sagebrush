@@ -211,6 +211,10 @@ _NAMED_SIZES = {"xx-small": 0.579, "x-small": 0.694, "small": 0.833, "medium": 1
                 "xx-large": 1.728, "larger": 1.2, "smaller": 0.833}
 
 
+# (how many times an Axes was the first to share an axis or to be shared: the order _scale_owner goes by)
+_JOINED = [0]
+
+
 def _size_px(v, default_pt):
     """A font size (points, or a name like 'large') in pixels at 100 dpi."""
     base = rcParams.get("font.size", 10)
@@ -2040,6 +2044,9 @@ def _handle_artist(p):
             r._edge_rc = None
         if o.get("lw_rc") is not None:
             r._lw_rc = o["lw_rc"]
+        if o.get("patch_dash") is not None:
+            r._ls, r._dash0 = o["patch_dash"]
+            r._scale_dash()
         r._prim = p
         return r
     if p.kind == "axline":
@@ -2113,7 +2120,7 @@ def _patch_prim(p, face_default, proxy=False):
     rc_edge = getattr(p, "_edge_rc", None if p._fill else "black")
     edge = css(p._edge) if p._edge is not None else (css(rc_edge) if rc_edge is not None else None)
     # (the outline's linestyle: 'none' draws none, a dashed one dashed, as matplotlib's; solid otherwise)
-    ls = getattr(p, "_ls", None)
+    ls = p._ls
     if isinstance(ls, str) and ls in ("none", "None", " ", ""):
         edge = None
     lab = p._label
@@ -2126,16 +2133,23 @@ def _patch_prim(p, face_default, proxy=False):
     if not getattr(p, "_closed", True) and not proxy:
         # (an open Polygon's outline not closed back to its start, as matplotlib's: its face filled as closed)
         opts["open"] = True
+    if not proxy and hasattr(p, "_subpaths"):
+        opts["subpaths"], opts["data_bbox"] = p._subpaths(), p._box()
+    opts.update({k: v for k, v in p._show_options().items() if v is not ({"clip": True, "hidden": False}.get(k))})
     if edge is not None:
         opts["edgecolor"] = edge
+        # (a negative width drawn as its size, as matplotlib's renderers draw it; in points, drawn in pixels)
+        width = p.get_linewidth()
+        opts["linewidth"], opts["thickness"] = width, abs(width) * PT
         if isinstance(ls, str) and ls in ("--", "dashed", ":", "dotted", "-.", "dashdot"):
             opts["linestyle"] = ls
-        # (a negative width drawn as its size, as matplotlib's renderers draw it)
-        opts["thickness"] = abs(p.get_linewidth())
+        dash, off = p._dash_svg()
+        if dash:
+            opts["dash"], opts["patch_dash"] = dash, (ls, p._dash0)
+            if off:
+                opts["dash_offset"] = off
         if p._alpha is not None:
             opts["edge_alpha"] = p._alpha
-    if getattr(p, "_zorder", None) is not None:
-        opts["zorder"] = p._zorder
     return Polygon([v[0] for v in vs], [v[1] for v in vs], **opts)
 
 
@@ -2398,27 +2412,44 @@ class _Artist:
 
 
 def _pie_wedge_class():
-    """the class of Axes.pie's wedges, _PieWedge: matplotlib.patches.Wedge's center, r, theta1 and theta2, and its
-    label; made the first time it is needed (a pie drawn, or the name read, as pickle reads it), so that
-    matplotlib.patches is loaded then, as add_patch loads it, not with pyplot"""
+    """the class of Axes.pie's wedges, _PieWedge, a matplotlib.patches.Wedge whose empty label shows in no legend; made
+    the first time it is needed (a pie drawn, or the name read, as pickle reads it), so that matplotlib.patches is
+    loaded then, as add_patch loads it, not with pyplot"""
     cls = globals().get("_PieWedge")
     if cls is None:
         from matplotlib.patches import Wedge
 
-        class _PieWedge(_Artist, Wedge):
-            """a wedge of Axes.pie: matplotlib.patches.Wedge's center, r, theta1 and theta2, and its label"""
+        class _PieWedge(Wedge):
+            """a wedge of Axes.pie"""
 
             def get_label(self):
                 return self._label
 
             def set_label(self, s):
                 # (the legend's entry too, as matplotlib's; an empty label none)
-                self._label = s
-                self._prim.options["label"] = str(s) if s is not None and str(s) != "" else None
+                self._label = None if s is None else str(s)
+                if self._prim is not None:
+                    s = self._label
+                    self._prim.options.update(label=None if s is None or s == "" or s.startswith("_") else s,
+                                              label_given="" if s is None else s, wedge=True)
         _PieWedge.__qualname__ = "_PieWedge"
         _PieWedge.__module__ = __name__
         cls = globals()["_PieWedge"] = _PieWedge
     return cls
+
+
+# (matplotlib.text.Text's other properties, by their names and aliases: known, not drawn by Sagebrush)
+_TEXT_PROPS = frozenset(
+    "agg_filter animated antialiased backgroundcolor bbox clip_box clip_on clip_path figure font font_properties "
+    "fontproperties fontfamily family fontname name fontfeatures fontstretch stretch fontstyle style fontvariant variant "
+    "gid in_layout label language linespacing math_fontfamily mouseover multialignment ma parse_math path_effects picker "
+    "position rasterized rotation_mode sketch_params snap text transform transform_rotates_text url usetex wrap x y".split())
+
+
+def _not_drawn(what, name):
+    """a warning, once for each place it comes from, that a keyword matplotlib draws is not drawn here"""
+    import warnings
+    warnings.warn("%s: %s is not drawn by Sagebrush's matplotlib yet" % (what, name), UserWarning, stacklevel=4)
 
 
 def _arc_points(eta1, eta2, per=8):
@@ -3754,6 +3785,18 @@ class Axes:
         view of the limits, scale and direction for all of them."""
         return self._shared[a] or [self]
 
+    def _tick_owner(self, a):
+        """The Axes whose box gives the ticks of the a axis their room, for all those sharing it: matplotlib's shared
+        locator's axis, the first's, until one is cleared (that one's) or a scale is set (_scale_owner's)."""
+        group = self._group(a)
+        owner = group[0].__dict__.get("_ticks_of_" + a)
+        return owner if owner in group else group[0]
+
+    def _scale_owner(self, a):
+        """The Axes that has the locators of the a axis after its scale is set: the last of those sharing it in the
+        order matplotlib's Grouper keeps, where an Axes that joins comes before the one it joins if both are new."""
+        return max(self._group(a), key=lambda ax: ax.__dict__.get("_joined_" + a, 0))
+
     def _share(self, a, other):
         """Axes.sharex/sharey: this Axes joins other's a axis and takes its
         limits, scale and direction, as matplotlib's."""
@@ -3764,6 +3807,10 @@ class Axes:
             raise ValueError("%s-axis is already shared" % a)
         if other is self:
             return
+        for ax in (self, other):
+            if "_joined_" + a not in ax.__dict__:
+                _JOINED[0] += 1
+                ax.__dict__["_joined_" + a] = _JOINED[0]
         if self in other._group(a):
             # (sharing again with the Axes it shares with: its view taken again, as matplotlib's sharex sets it:
             # set_xlim(other.get_xlim(), emit=False, auto=other.get_autoscalex_on()))
@@ -5180,7 +5227,8 @@ class Axes:
                         transform=t if t is not self.transData else None, weight=a._weight, **kw)
         a._prim, a.axes = art._prim, self
         a._prim.options["alpha"] = None if a._alpha is None else float(a._alpha)
-        a._prim.options["hidden"] = not a._visible
+        a._prim.options["hidden"] = not a._visible or not a.get_text()
+        a._prim.options["color"] = a._drawn_color()
         self.__dict__.setdefault("_live_artists", []).append(a)
         return a
 
@@ -5872,16 +5920,24 @@ class Axes:
             multialignment=ma, weight=_weight_opt(weight),
             rotation_mode=kw.get("rotation_mode") or "default", **_text_look(kw))), rot, ma_error), "text.Text")._weighted(weight)
 
-    def pie(self, x, labels=None, colors=None, autopct=None, startangle=0, **kw):
+    def pie(self, x, explode=None, labels=None, colors=None, autopct=None, pctdistance=0.6, shadow=False,
+            labeldistance=1.1, startangle=0, radius=1, counterclock=True, wedgeprops=None, textprops=None,
+            center=(0, 0), frame=False, rotatelabels=False, *, normalize=True, hatch=None, data=None):
         """A pie of the wedge sizes x, as matplotlib 3.11 draws it: each wedge's fraction of their sum (normalize),
         or the sizes themselves (normalize=False, their sum at most 1: a partial pie), laid from startangle
         counterclockwise (or clockwise), a wedge moved out by its explode along its middle, its label at
-        labeldistance and its autopct text at pctdistance (in radii) from its own center; a PieContainer back."""
+        labeldistance and its autopct text at pctdistance (in radii) from its own center; a PieContainer back.
+        wedgeprops are properties of the wedges (width= a donut's), textprops of the texts; data, what x, explode,
+        labels and colors are looked up in by name."""
         import numpy as np
-        # (matplotlib's keyword-only options, read from the keywords)
-        explode, pctdistance = kw.get("explode"), kw.get("pctdistance", 0.6)
-        labeldistance, radius = kw.get("labeldistance", 1.1), kw.get("radius", 1)
-        counterclock, center, normalize = kw.get("counterclock", True), kw.get("center", (0, 0)), kw.get("normalize", True)
+        if data is not None:
+            def named(v):
+                # (matplotlib's _replacer: a name data has, else the value itself)
+                try:
+                    return data[v] if isinstance(v, str) else v
+                except Exception:
+                    return v
+            x, explode, labels, colors = named(x), named(explode), named(labels), named(colors)
         # (as matplotlib 3.11's, its arithmetic in the array's own type: float32 sizes summed and divided as float32,
         # integers kept; checked for sign, finiteness and a zero sum, normalized or not)
         big = None
@@ -5924,6 +5980,9 @@ class Axes:
         if radius <= 0:
             raise ValueError("'radius' must be a positive number, not %s" % (radius,))
         x_c, y_c = float(center[0]), float(center[1])
+        if colors is not None:
+            import itertools
+            colors = itertools.cycle(colors)
         wedges, label_texts, pct_texts = [], [], []
         radius = float(radius)
         # (in turns, as matplotlib's: theta1 = startangle / 360, each wedge from theta1 to theta1 +- its fraction, in
@@ -5934,30 +5993,31 @@ class Axes:
             thetam = 2 * np.pi * 0.5 * (theta1 + theta2)
             cx, cy = x_c + float(expl) * math.cos(thetam), y_c + float(expl) * math.sin(thetam)
             d1, d2 = float(360. * min(theta1, theta2)), float(360. * max(theta1, theta2))
-            # (the arc as matplotlib 3.11's Wedge and Path.arc draw it: a whole turn (to 1e-12) the full circle; else
-            # from d1 to d2 less its whole turns (a whole number of them, to 1e-12, one turn); its angles in radians
-            # as they are, so a huge angle's arc collapses to a point as matplotlib's does)
-            t1, t2 = (0.0, 360.0) if abs((d2 - d1) - 360) <= 1e-12 else (d1, d2)
-            n_turns = (t2 - t1) / 360
-            nearest = float(np.rint(n_turns))
-            e2 = t1 + 360 if (nearest != 0 and abs(n_turns - nearest) <= 1e-12) else t2 - 360 * math.floor(n_turns)
-            r1, r2 = (float(v) for v in np.deg2rad([t1, e2]))
-            pts = [(cx, cy)] + [(cx + radius * u, cy + radius * v) for u, v in _arc_points(r1, r2)]
-            c = to_color(colors[i % len(colors)]) if colors else self._color(None, True)
-            prim = self._add(Polygon([q[0] for q in pts], [q[1] for q in pts], color=c,
-                                     label=label if label != "" else None, edgecolor="#ffffff", wedge=True))
-            w = _pie_wedge_class()(prim, "patches.Wedge")
-            w.theta1, w.theta2, w.center, w.r, w._label = d1, d2, (cx, cy), radius, label
-            thetam = 2 * math.pi * 0.5 * (d1 + d2) / 360  # (where the texts go, from the wedge's angles, as pie_label)
+            w = _pie_wedge_class()((cx, cy), radius, d1, d2, label=label,
+                                   facecolor=self._color(None, True) if colors is None else next(colors), clip_on=False)
+            w._set_props(wedgeprops or {}, "Wedge", what="pie(wedgeprops=...)")
+            w._prim = self._add(_patch_prim(w, w._face_default))
+            w._prim._patch, w.axes = w, self
+            w.set_label(w._label)
+            if shadow:
+                # (behind it, matplotlib.patches.Shadow)
+                from matplotlib.patches import Shadow
+                s = Shadow(w, **{"ox": -0.02, "oy": -0.02, "label": "_nolegend_", **(shadow if isinstance(shadow, dict) else {})})
+                s._prim = self._add(_patch_prim(s, None))
+                s._prim._patch, s.axes = s, self
+                s._prim.options["wedge"] = True
+            thetam = 2 * math.pi * 0.5 * (w.theta1 + w.theta2) / 360  # (where the texts go, from the wedge's angles, as pie_label)
             wedges.append(w)
+            (cx, cy), r = w.center, w.r
             if labeldistance is not None:
-                xt = cx + labeldistance * radius * math.cos(thetam)
-                yt = cy + labeldistance * radius * math.sin(thetam)
-                label_texts.append(_pie_text(self.text(xt, yt, str(label), ha="left" if xt > 0 else "right", va="center",
-                                                       size=_size_px(rcParams.get("xtick.labelsize", "medium"), 10) / PT)))
+                xt = cx + labeldistance * r * math.cos(thetam)
+                yt = cy + labeldistance * r * math.sin(thetam)
+                props = {"fontsize": rcParams["xtick.labelsize"], "horizontalalignment": "left" if xt > 0 else "right"}
+                if rotatelabels:
+                    # (read outwards from the pie, as matplotlib's)
+                    props.update(verticalalignment="bottom" if yt > 0 else "top", rotation=math.degrees(thetam) + (0 if xt > 0 else 180))
+                label_texts.append(self._pie_text(xt, yt, label, props, textprops))
             if autopct is not None:
-                xt = cx + pctdistance * radius * math.cos(thetam)
-                yt = cy + pctdistance * radius * math.sin(thetam)
                 if isinstance(autopct, str):
                     # (a format string with no conversion is its own text, as matplotlib shows it)
                     txt = autopct % (100. * frac) if "%" in autopct else autopct
@@ -5965,11 +6025,13 @@ class Axes:
                     txt = autopct(100. * frac)
                 else:
                     raise TypeError("autopct must be callable or a format string")
-                pct_texts.append(_pie_text(self.text(xt, yt, "" if txt is None else str(txt), color="#ffffff",
-                                                     ha="center", va="center")))
+                pct_texts.append(self._pie_text(cx + pctdistance * r * math.cos(thetam),
+                                                cy + pctdistance * r * math.sin(thetam), txt, {"horizontalalignment": "center"}, textprops))
             theta1 = theta2
+        if hatch is not None:
+            _not_drawn("pie", "hatch")
         self._opts.update({"aspect_ratio": 1, "xinvert": False, "yinvert": False})
-        if not kw.get("frame"):
+        if not frame:
             # (matplotlib's pie, frame=False: the frame off, the ticks emptied and the limits 1.25 either side of the
             # center; ticks set afterwards are drawn, frameless, _pie_ticks; an axis('off') before stays, as
             # matplotlib's. frame=True: the ticks and the frame kept, the limits autoscaled to the wedges)
@@ -5988,6 +6050,30 @@ class Axes:
             for k, v in enumerate(big):
                 values[k] = v
         return PieContainer(wedges, label_texts, pct_texts, values, normalize, autopct is not None)
+
+    def _pie_text(self, x, y, s, props, given):
+        """a text of a pie at (x, y): props, over them the ones given (pie's textprops), as matplotlib.text.Text's"""
+        from matplotlib.text import Text as Text_, _ALIASES, _both_weights, _font_props
+        t = Text_(x, y, s, va="center", clip_on=False)
+        given = given or {}
+        names = {**_ALIASES, "weight": "fontweight", "font": "fontproperties", "font_properties": "fontproperties"}
+        for k in given:
+            _both_weights(given, (k, names.get(k, k)))
+        # (one after the other, as matplotlib's Artist.set: font properties over a size set before them)
+        for k, v in {**props, **{names.get(k, k): v for k, v in given.items()}}.items():
+            if k == "fontproperties":
+                t.set_fontsize(_font_props(v, "size"))
+                t.set_fontweight(_font_props(v, "weight"))
+            elif k in ("x", "y", "bbox", "clip_on"):
+                setattr(t, "_" + k, v)
+            elif k in ("horizontalalignment", "verticalalignment", "fontsize", "color", "fontweight", "rotation",
+                       "alpha", "visible", "zorder", "text", "position", "transform"):
+                getattr(t, "set_" + k)(v)
+            elif k in _TEXT_PROPS:
+                _not_drawn("pie(textprops=...)", k)
+            else:
+                raise AttributeError("Text.set() got an unexpected keyword argument %r" % (k,))
+        return self.add_artist(t)
 
     def imshow(self, X, cmap=None, norm=None, aspect=None, interpolation=None, alpha=None, vmin=None, vmax=None,
                origin=None, extent=None, **kw):
@@ -6427,10 +6513,16 @@ class Axes:
         if which not in ("major", "minor", "both"):
             raise ValueError("%r is not a valid value for which. Supported values are 'major', 'minor', 'both'" % (which,))
         rot = _labelrotation(kw["labelrotation"]) if "labelrotation" in kw else None
-        if labelsize is not None:
-            for a in ("x", "y"):
-                if axis in (a, "both"):
-                    self._opts[a + "tick_size"] = _size_px(labelsize, 10)
+        for a in ("x", "y"):
+            if axis not in (a, "both"):
+                continue
+            # (the major ticks' size is also the one the locators' tick space goes by (_tick_size), until reset)
+            if kw.get("reset") and which != "minor":
+                self._opts.pop("_" + a + "tick_space_size", None)
+            if labelsize is not None:
+                self._opts[a + "tick_size"] = _size_px(labelsize, 10)
+                if which != "minor":
+                    self._opts["_" + a + "tick_space_size"] = self._opts[a + "tick_size"]
         # (labelrotation: the major labels', the minor ones' or both, by which, as matplotlib's; one angle mod 360, None
         # upright; kept (_kw) as matplotlib's Axis keeps its tick parameters. reset=True: matplotlib's remakes the ticks
         # of both kinds from those kept, which='s cleared first: a rotation given another way (set_yticks(rotation=))
@@ -6501,6 +6593,13 @@ class Axes:
         if self._opts.get("aspect_ratio") is not None and self.get_adjustable() == "datalim":
             from matplotlib._axes_geometry import apply_aspect
             apply_aspect(self)
+        # (the box it leaves kept, with the whole one it was made in, until it is applied again, as matplotlib's active
+        # position: limits or an aspect set since don't move it)
+        if self._opts.get("aspect_ratio") is None and self.__dict__.get("_box_aspect") is None:
+            self._active_box = None
+        else:
+            from matplotlib._axes_geometry import position
+            self._active_box = position(self, peek=True), position(self, True)
 
     def set_position(self, pos, which="both"):
         if which == "active":
@@ -6641,6 +6740,10 @@ class Axes:
             # (a NaN or infinity from a 0-d array: matplotlib's LogLocator gives 1 to 10, in the limits' direction)
             lo, hi = (10, 1) if lo > hi else (1, 10)
         _same_limits(lo, hi, a)
+        if lo is not None and lo == hi and self._opts.get("log_autoscale") != "domain":
+            # (widened now, on the scale it has now, as matplotlib's _set_lim)
+            from _graphics import _mpl_log_set_lim, _mpl_set_lim
+            lo, hi = (_mpl_log_set_lim if self._opts.get(a + "scale") == "log" else _mpl_set_lim)(lo, hi)
         # (auto: True autoscales the axis again from the next data, the limits given its view until then; None keeps
         # it as it was, autoscaling or not; False, the default, stops it, as matplotlib's)
         given = auto
@@ -6813,6 +6916,7 @@ class Axes:
         for ax in self._group("x"):
             for k in ("_xminor", "_xminorfmt", "_xfmt", "xticklabels_pos"):
                 ax._opts.pop(k, None)
+        self._group("x")[0].__dict__["_ticks_of_x"] = self._scale_owner("x")
         old = self._opts.get("xscale", "linear")
         if _scale_lims_kind(s) != _scale_lims_kind(old) and self._opts.pop("_xview_auto", False):
             self._opts.pop("_xview", None)  # (a view autoscaled without data and not read yet: the new scale's)
@@ -6843,6 +6947,7 @@ class Axes:
         for ax in self._group("y"):
             for k in ("_yminor", "_yminorfmt", "_yfmt", "yticklabels_pos"):
                 ax._opts.pop(k, None)
+        self._group("y")[0].__dict__["_ticks_of_y"] = self._scale_owner("y")
         old = self._opts.get("yscale", "linear")
         if _scale_lims_kind(s) != _scale_lims_kind(old) and self._opts.pop("_yview_auto", False):
             self._opts.pop("_yview", None)  # (a view autoscaled without data and not read yet: the new scale's)
@@ -7131,7 +7236,7 @@ class Axes:
                      if not (isinstance(s, str) and s.startswith("_")) and (given or s)]
         elif labels is not None:
             labels = list(labels)  # (a string: its characters, as matplotlib's)
-            if any(isinstance(s, (Line2D, _Artist)) for s in labels):
+            if any(isinstance(s, (Line2D, _Artist)) or hasattr(s, "_face_default") for s in labels):
                 raise TypeError("A single argument passed to legend() must be a list of labels, but found an Artist in there.")
             entries = [(p, str(s)) for (p, _), s in zip(self._legend_handles(), labels)]
             shown = [p for p, s in entries if not s.startswith("_")]
@@ -7779,8 +7884,10 @@ class Axes:
             if len(group) > 1 and self._share_lead[a] is None:
                 before[a] = {id(ax): (ax._xlim() if a == "x" else ax._ylim()) for ax in group
                              if ax is not self and ax._opts.get(a + "scale") == "log"}
-        # (the adjustable and the aspect kept, as matplotlib's)
+        # (the adjustable and the aspect kept, as matplotlib's; its patches in no Axes any more)
         for p in self._prims:
+            if p.__dict__.get("_patch") is not None:
+                p._patch.axes = None
             for r in p.__dict__.get("_bar_artists", ()):
                 if r is not None:
                     r.axes = r._bar = None  # (cleared: no longer drawn, as matplotlib's cla removes its artists)
@@ -7795,6 +7902,7 @@ class Axes:
                 self.__dict__.pop("_viewat_" + a, None)
         for a in self.__dict__.pop("_live_artists", ()):
             a._prim, a.axes = None, None  # (cleared: no longer drawn, as matplotlib's cla removes its artists)
+        # (a pie's frame stays off (_frameon, which matplotlib's cla keeps); the ticks are drawn again)
         self._opts = {k: v for k, v in self._opts.items() if k in ("_adjustable", "aspect_ratio", "fit_aspect")}
         _rc_margins(self._opts)
         self._label_fs, self._label_fw = _label_font_now(), rcParams["axes.labelweight"]
@@ -7809,6 +7917,7 @@ class Axes:
             group = self._group(a)
             if len(group) < 2:
                 continue
+            group[0].__dict__["_ticks_of_" + a] = self
             # (the ticks set, major and minor, cleared for all of them: matplotlib's shared locators and formatters
             # made again)
             for ax in group:
@@ -7851,13 +7960,35 @@ class Axes:
 
     clear = cla
 
-    def _tick_bins(self, size, ysize=None):
+    def _aspect_box(self):
+        """the box the ticks are chosen for, matplotlib's active position: the one the aspect left when it was last
+        applied (the figure drawn, or get_position), the whole one before, or once the Axes is placed anew"""
+        from matplotlib._axes_geometry import position
+        whole = position(self, True)
+        kept = self.__dict__.get("_active_box")
+        return kept[0] if kept is not None and kept[1].bounds == whole.bounds else whole
+
+    def _tick_bins(self):
         """How many tick intervals matplotlib's AutoLocator allows on each axis
         (Axis.get_tick_space, at most 9): the axis length in points over 3
-        tick labels' size (x) or 2 (y), the size in pixels (ysize, the y axis's).  The length is
-        that of these axes in matplotlib's layout: on a grid, the figure's
-        subplot parameters (rcParams' when it was made, or those
-        subplots_adjust or tight_layout set)."""
+        tick labels' size (x) or 2 (y).  The length and the size are those of the
+        locator's axis (_tick_owner), not of another Axes sharing it."""
+        bins = {}
+        for i, a in enumerate(("x", "y")):
+            own = self._tick_owner(a)
+            bins[a] = min(9, max(1, int(math.floor(own._tick_lengths()[i] / (own._tick_size(a) * (3 - i))))))
+        return bins
+
+    def _tick_size(self, a):
+        """the font size in points the tick space of the a axis goes by, matplotlib's Axis._get_tick_label_size:
+        tick_params' (not one given to the labels themselves, as xticks(fontsize=) does), or rcParams' as it is now"""
+        size = self._opts.get("_" + a + "tick_space_size")
+        return (_rc_size(a + "tick.labelsize", "medium") if size is None else size) / PT
+
+    def _tick_lengths(self):
+        """the lengths in points of these axes, x and y, in matplotlib's
+        layout: on a grid, the figure's subplot parameters (rcParams' when it
+        was made, or those subplots_adjust or tight_layout set)."""
         W, H = self.figure._size
         _, _, w, h = self._rect
         if getattr(self, "_cb_exact", False):
@@ -7866,36 +7997,20 @@ class Axes:
             b = self.get_position()
             w, h = b.width, b.height
         grid = getattr(self, "_grid", None)
-        fig = self.figure
-        if getattr(fig, "_subplotpars", None) is not None and not getattr(self, "_cbs", None) and getattr(self, "_cb_of", None) is None:
-            # (once subplots_adjust set the figure's subplot parameters: these axes' own size there, as _placed puts them)
-            from matplotlib._axes_geometry import position, _uses_grid
-            if _uses_grid(self):
-                # (the box the axes are drawn in, after a fixed aspect shrinks it, as matplotlib's tick space reads it;
-                # the aspect reads the limits, which read the ticks: inside that read, the box before the aspect)
-                if getattr(self, "_tick_box_busy", False):
-                    bb = position(self, original=True)
-                else:
-                    self._tick_box_busy = True
-                    try:
-                        bb = position(self)
-                    finally:
-                        self._tick_box_busy = False
-                # (signed: a box of negative width, as negative spacing gives, leaves one tick interval, as matplotlib's)
-                w, h, grid = bb.x1 - bb.x0, bb.y1 - bb.y0, None
-        elif self.__dict__.get("_box_aspect") is not None and self.get_adjustable() == "datalim":
-            from matplotlib._axes_geometry import position
-            b = position(self)
-            w, h, grid = b.width, b.height, None
+        from matplotlib._axes_geometry import _uses_grid
+        if getattr(self, "_cb_of", None) is None and (self.__dict__.get("_active_box") is not None or (
+                getattr(self.figure, "_subplotpars", None) is not None and not getattr(self, "_cbs", None) and _uses_grid(self))):
+            # (an aspect applied, or subplots_adjust's subplot parameters: these axes' own size, as _placed puts them;
+            # signed: a box of negative width, as negative spacing gives, leaves one tick interval, as matplotlib's)
+            bb = self._aspect_box()
+            w, h, grid = bb.x1 - bb.x0, bb.y1 - bb.y0, None
         if grid is not None and not self._opts.get("exact"):
             from matplotlib._axes_geometry import subplot_params
             sp = subplot_params(self.figure)
             nr, nc = grid
             w *= nc * (sp["right"] - sp["left"]) / (nc + sp["wspace"] * (nc - 1))
             h *= nr * (sp["top"] - sp["bottom"]) / (nr + sp["hspace"] * (nr - 1))
-        pt, ypt = size / PT, (size if ysize is None else ysize) / PT
-        return {"x": min(9, max(1, int(math.floor(w * W * 72 / (pt * 3))))),
-                "y": min(9, max(1, int(math.floor(h * H * 72 / (ypt * 2)))))}
+        return w * W * 72, h * H * 72
 
     def get_xticks(self, *, minor=False):
         """The tick positions: those set, or the locator's (also just outside
@@ -7920,16 +8035,12 @@ class Axes:
         p = self._panel()
         if p.options.get(axis + "scale") == "log":
             # (matplotlib's LogLocator, base 10, major ticks: its tick_values, ported from matplotlib (NOTICE.md), with
-            # the axis's tick space as its get_tick_space estimates it: the axes' length in points over three
-            # (x) or two (y) tick label sizes, 10 points)
+            # the axis's tick space as its get_tick_space estimates it)
             r = p.ranges(500, 400)
             lo, hi = sorted((r[0], r[1]) if axis == "x" else (r[2], r[3]))
             if lo > 0 and math.isfinite(hi):
-                pos = self.get_position()
-                fw, fh = self.figure._size
-                length = (pos.width * fw if axis == "x" else pos.height * fh) * 72
-                space = int(math.floor(length / (10.0 * (3 if axis == "x" else 2))))
-                n_request = min(max(space, 2), 9)
+                from matplotlib._axes_geometry import _tick_space
+                n_request = _tick_space(self, axis)
                 efmin, efmax = math.log10(lo), math.log10(hi)
                 emin, emax = math.ceil(efmin), math.floor(efmax)
                 n_avail = emax - emin + 1
@@ -8019,6 +8130,8 @@ class Axes:
         o.setdefault("frame", True)
         if self._pie_ticks():
             o["axes"], o["frame_hidden"] = True, True
+        if o.get("frame_hidden") or o.get("axes", True) is False:
+            o["facecolor"] = "none"  # (the frame or the axis off: matplotlib's background patch isn't drawn either)
         o.setdefault("margins", 0.05)
         # (axes.autolimit_mode 'round_numbers': an autoscaled view rounded out to its outer ticks, as matplotlib's
         # locator view_limits, unless autoscaled tight)
@@ -8039,9 +8152,8 @@ class Axes:
                     o[a + "minor"] = list(zip(mn, _format_ticks(fmt, mn) if fmt is not None else [None] * len(mn)))
                 if self._opts.get("_" + a + "minor_rotation"):
                     o[a + "minor_rotation"] = self._opts["_" + a + "minor_rotation"]
-            if self._opts.get(a + "ticklabels_pos") is not None or (
-                    self._opts.get(a + "tick_strfmt") is not None
-                    and (self.get_xscale() if a == "x" else self.get_yscale()) == "log"):
+            if (self._opts.get(a + "ticklabels_pos") is not None or self._opts.get(a + "tick_strfmt") is not None) \
+                    and self._opts.get(a + "scale") == "log":
                 # (how many log decades the axis has room for, for labels set by position, or a colorbar's format=,
                 # on a log axis)
                 from matplotlib._axes_geometry import _tick_space
@@ -8050,7 +8162,7 @@ class Axes:
         o["log_warned"] = _GroupWarned(self)
         # (turned tick labels measured as matplotlib's Agg renderer measures them, for their place and room alike)
         o["text_measure"] = _tick_text_extent
-        o.setdefault("tick_bins", self._tick_bins(o.get("xtick_size", o["tick_size"]), o.get("ytick_size", o["tick_size"])))
+        o.setdefault("tick_bins", self._tick_bins())
         # (matplotlib clips to the Axes box itself, W51)
         o.setdefault("clip_exact", True)
         # (an aspect with adjustable 'box': the limits stay and the box
@@ -10756,15 +10868,6 @@ class _ExtendTips(_Primitive):
 
     def describe(self):
         return "colorbar extensions"
-
-
-def _pie_text(t):
-    """a pie's text artist: an empty one not drawn, as matplotlib draws no text for '' (drawn once set_text gives it
-    some)"""
-    if t._prim.string == "":
-        t._prim.options["hidden"] = True
-        t._prim.options["_hidden_blank"] = True
-    return t
 
 
 def _watch_norm(art, prim, norm):

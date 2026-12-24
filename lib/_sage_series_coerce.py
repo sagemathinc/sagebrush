@@ -446,6 +446,14 @@ def equal(f, o):
     if _s._is_padic(f._R._base) and isinstance(o, _s.Series) and _s._is_padic(o._R._base) and o._R._base.prime() != f._R._base.prime():
         return False
     try:
+        if _s._tower(f._R._base) and type(o).__name__ == "MFraction" and _vars(o.parent()) == (*_vars(f._R._base.base_ring()), *_s._names(f._R._base)):
+            # (o of Frac(ZZ['x,y']) and ZZ['x']['y'], whose fractions are the same: f == n/d where f*d == n)
+            B = f._R._base
+            K = common_ring(B.base_ring(), o.parent()._R.base_ring(), True)
+            if K is None:
+                return False
+            T = B if K == B.base_ring() else _s._sa().PolynomialRing(K, *_s._names(B))
+            return f._over(T) * T(o.denominator()) == T(o.numerator())
         f._check_var(o, "==")
         if type(o).__name__ == "MPolynomial" and _series_and_others(f._R, o.parent()):
             return _equal_polynomial(f, o)
@@ -522,6 +530,9 @@ def _equal_without_ring(f, o):
     B = f._R._base
     if _s._tower(B) and type(o).__name__ == "MPolynomial":
         # (o of ZZ['x,y'] read in ZZ['x']['y'], which is the same ring to ==)
+        N, M = (*_vars(B.base_ring()), *_s._names(B)), _s._names(o.parent())
+        if N != M and set(N) == set(M) and not _is_fraction_field(B.base_ring()) and B.base_ring().base_ring() == o.parent().base_ring():
+            return False  # (ZZ['y,x'] and ZZ['x']['y'] have no common parent in Sage, ZZ['y,x'] and QQ['x']['y'] do)
         K = common_ring(B.base_ring(), o.parent().base_ring(), True)
         if K is None:
             return False

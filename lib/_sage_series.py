@@ -1741,7 +1741,10 @@ class Series:
                 raise TypeError("unsupported operand parent(s): '%r' and 'Rational Field'" % (self._R,))
             if rational and _tower(B):
                 from _sage_series_coerce import common_ring
-                return common_ring(B, _sa().QQ), self._R._laurent
+                T = common_ring(B, _sa().QQ)
+                if T is not None or type(B.base_ring()).__name__ != "_FractionField":
+                    # (Frac(GF(5)['x'])['y'] takes 1/2 as 3, as Sage; GF(5)['x']['y'] does not)
+                    return T, self._R._laurent
             # (an element of QQ, integral or not, moves ZZ to QQ and Zp to Qp)
             return (_frac(B), self._R._laurent) if rational and (B is _sa().ZZ or _is_padic(B)) else None
         if isinstance(o, int) or (isinstance(o, Series) and o._R._base is B and o._R._laurent == self._R._laurent):

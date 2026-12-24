@@ -219,3 +219,55 @@ print(t/x in A, t/y in A, t/2 in A, (t/x)*x == t, t/2 == t*(1/2), (t/x).base_rin
     "False False False True True True",
   ]);
 });
+
+test("series over nested rings beside 1/2 and fractions in several variables, as Sage 10.10", () => {
+  const out = sage(`
+F = {'QQ': Frac(QQ['x,y']), 'ZZ': Frac(ZZ['x,y']), 'GF(5)': Frac(GF(5)['x,y'])}
+for n, B in [("Frac(GF(5)['x'])['y']", Frac(GF(5)['x'])['y']), ("Frac(QQ['x'])['y']", Frac(QQ['x'])['y']), ("ZZ['x']['y']", ZZ['x']['y'])]:
+    for S in (PowerSeriesRing(B, 't'), LaurentSeriesRing(B, 't')):
+        y = B.gen()
+        for a in F:
+            u, v = F[a].gens()
+            print(n, a, S(1) == F[a](1), F[a](2) == S(1), S(y) == v, S(y) == u, S(1) != F[a](1), S(0) == F[a](0), S(1) + S.gen() == F[a](1), S(1) == u/v)
+        print(S(1) == Frac(ZZ['y,x'])(1), S(1) == ZZ['y,x'](1), PowerSeriesRing(QQ['x']['y'], 't')(1) == ZZ['y,x'](1), S(1) == ZZ['x,y'](1), S(1) == Frac(ZZ['x,z'])(1))
+S = PowerSeriesRing(Frac(GF(5)['x'])['y'], 't'); t = S.gen()
+print(S(1) + 1/2, 1/2 + S(1), 1/2 - t, t*(1/2), S(3) == 1/2, S(3) != 1/2, 1/2 == S(3), (S(1) + 1/2).parent() is S)
+S = PowerSeriesRing(GF(5)['x']['y'], 't')
+print(S(3) == 1/2, 1/2 != S(3))
+for f in (lambda: S(1) + 1/2, lambda: 1/2*S(1)):
+    try:
+        print(f())
+    except TypeError:
+        print("TypeError")
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "Frac(GF(5)['x'])['y'] QQ False False False False True False False False",
+    "Frac(GF(5)['x'])['y'] ZZ True False True False False True False False",
+    "Frac(GF(5)['x'])['y'] GF(5) True False True False False True False False",
+    "False True True True False",
+    "Frac(GF(5)['x'])['y'] QQ False False False False True False False False",
+    "Frac(GF(5)['x'])['y'] ZZ True False True False False True False False",
+    "Frac(GF(5)['x'])['y'] GF(5) True False True False False True False False",
+    "False True True True False",
+    "Frac(QQ['x'])['y'] QQ True False True False False True False False",
+    "Frac(QQ['x'])['y'] ZZ True False True False False True False False",
+    "Frac(QQ['x'])['y'] GF(5) False False False False True False False False",
+    "False True True True False",
+    "Frac(QQ['x'])['y'] QQ True False True False False True False False",
+    "Frac(QQ['x'])['y'] ZZ True False True False False True False False",
+    "Frac(QQ['x'])['y'] GF(5) False False False False True False False False",
+    "False True True True False",
+    "ZZ['x']['y'] QQ True False True False False True False False",
+    "ZZ['x']['y'] ZZ True False True False False True False False",
+    "ZZ['x']['y'] GF(5) True False True False False True False False",
+    "False False True True False",
+    "ZZ['x']['y'] QQ True False True False False True False False",
+    "ZZ['x']['y'] ZZ True False True False False True False False",
+    "ZZ['x']['y'] GF(5) True False True False False True False False",
+    "False False True True False",
+    "4 4 3 + 4*t 3*t True False True True",
+    "False True",
+    "TypeError",
+    "TypeError",
+  ]);
+});
