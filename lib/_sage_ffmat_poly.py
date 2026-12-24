@@ -368,37 +368,54 @@ def _solve_beside(M, b, check):
 
 
 def _solve_over_fractions(M, b, check):
-    """M x = b for M over QQ or ZZ and b over K[X, Y, ...], K a number field, or its fractions: over the field of
-    fractions, as these polynomials have no form in SR; None for any other b.
+    """M x = b for M over QQ or ZZ and b over K[X] or QQ[X], or over K[X, Y, ...], K a number field, or fractions of
+    these: over the field of fractions, which is also the solution's; None for any other b.
 
     EXAMPLES::
 
         sage: K = QuadraticField(2, 'a'); X, Y = K['X,Y'].gens(); M = matrix(QQ, [[1, 2], [3, 4]])
-        sage: M.solve_right(matrix([[X, 2], [0, Y]])).list(), M.solve_right(vector([X, Y]))
-        ([-2*X, Y - 4, 3/2*X, -1/2*Y + 3], (-2*X + Y, 3/2*X - 1/2*Y))
+        sage: S = M.solve_right(matrix([[X, 2], [0, Y]])); S.list(), S.base_ring() == K['X,Y'].fraction_field(), S.is_invertible()
+        ([-2*X, Y - 4, 3/2*X, -1/2*Y + 3], True, True)
+        sage: M.solve_right(vector([X, Y])), M.solve_right(vector([QQ['t'].gen(), 1])).base_ring()
+        ((-2*X + Y, 3/2*X - 1/2*Y), Fraction Field of Univariate Polynomial Ring in t over Rational Field)
     """
+    sa = _sa()
+    if M._base is not sa.ZZ and M._base is not sa.QQ:
+        return None
+    matrices = hasattr(b, "_rows")
+    rows = b._rows if matrices else [[x] for x in b]
     P = None
-    rows = b._rows if hasattr(b, "_rows") else [[x] for x in b]
-    for x in (x for r in rows for x in r if not isinstance(x, (int, _F))):
-        Q = getattr(x, "parent", int)()
+    for Q in itertools.chain([b.base_ring()], (getattr(x, "parent", int)() for r in rows for x in r if not isinstance(x, (int, _F)))):
         Q = Q.ring() if type(Q).__name__ == "_FractionField" else Q
-        if type(Q).__name__ == "MPolynomialRing_" and _ring_class(Q.base_ring()) == "nf":
+        if _has_variables(Q) and (_ring_class(Q.base_ring()) == "nf" or Q.base_ring() is sa.QQ and Q.ngens() == 1):
             P = Q
             break
     if P is None:
         return None
     if len(rows) != M.nrows():
         raise ValueError("number of rows of self must equal %s" % (
-            "number of rows of right-hand side" if hasattr(b, "_rows") else "degree of right-hand side"))
+            "number of rows of right-hand side" if matrices else "degree of right-hand side"))
     P = P.fraction_field()
     try:
         rows = [[P(x) for x in r] for r in rows]
     except (TypeError, ValueError):
         return None  # (entries of rings that don't meet)
-    A = _over_polynomials(P, M._rows, M.ncols())
-    if hasattr(b, "_rows"):
-        return A.solve_right(_over_polynomials(P, rows, b.ncols()), check)
-    return A.solve_right(_held_vector(P, [r[0] for r in rows]), check)
+    # (by a square invertible part C of M, in its pivot columns and its first independent rows: C^-1 is rational)
+    m, n, width = M.nrows(), M.ncols(), b.ncols() if matrices else 1
+
+    def times(row, columns):
+        return [sum((columns[k][t] * c for k, c in enumerate(row) if c), P(0)) for t in range(width)]
+    A = sa.matrix(sa.QQ, m, n, [x for r in M._rows for x in r])
+    cols, keep = A.pivots(), A.transpose().pivots()
+    X = [[P(0)] * width for _ in range(n)]
+    if cols:
+        for c, r in zip(cols, sa.matrix(sa.QQ, [[A[i, k] for k in cols] for i in keep]).inverse()._rows):
+            X[c] = times(r, [rows[i] for i in keep])
+    if check and any(times(A._rows[i], X) != rows[i] for i in range(m) if i not in keep):
+        raise ValueError("matrix equation has no solutions")
+    if matrices:
+        return sa.matrix(P, n, width, [P(x) for r in X for x in r])
+    return _held_vector(P, [P(r[0]) for r in X])
 
 
 def _of_variables(b):

@@ -137,3 +137,25 @@ for F in (QQ, ZZ):
         M.solve_right(matrix([[U]]))
     except ValueError as e:
         print(e)
+# the field of a solution beside polynomials: M over QQ or ZZ, the right side over K[X, Y], K[X], QQ[X] or fractions
+def solution(f):
+    try: S = f()
+    except (TypeError, ValueError) as e: return print(type(e).__name__, e)
+    print(S.list(), S.base_ring(), [S.is_invertible(), S.rank(), S.det()] if hasattr(S, 'is_invertible') and S.is_square() else '')
+for R in [QuadraticField(2, 'a')['X,Y'], QuadraticField(-1, 'j')['X'], QQ['X'], QQ['X,Y']]:
+    F = R.fraction_field(); U = R.gen(0); V = R.gen(1) if R.ngens() > 1 else U^2
+    for M in [matrix(QQ, [[1, 2], [3, 4]]), matrix(ZZ, [[1, 2], [3, 4]])]:
+        solution(lambda: M.solve_right(matrix([[U, 2], [0, V]])))
+        solution(lambda: M.solve_right(matrix(F, [[U, 2], [0, V]])))
+        solution(lambda: M.solve_left(matrix([[U, 2], [0, V]])))
+        solution(lambda: M.solve_right(matrix(R, [[1, 2], [0, 1]])))
+        solution(lambda: M.solve_right(matrix(R, 2, 2)))
+        solution(lambda: M.solve_right(vector([U, V])))
+        solution(lambda: M.solve_left(vector([U, V])))
+    solution(lambda: matrix(QQ, [[1, 2, 3], [2, 4, 1]]).solve_right(vector([U, 1])))
+    solution(lambda: matrix(QQ, [[1], [2]]).solve_right(vector([U, 2*U])))
+    solution(lambda: matrix(QQ, [[1], [2]]).solve_right(vector([U, U])))
+    if not (R.base_ring() is QQ and R.ngens() == 2):  # (refused there)
+        solution(lambda: matrix(QQ, [[1], [2]]).solve_right(vector([U, U]), check=False))
+    solution(lambda: matrix(QQ, 2, 2).solve_right(vector([U, 0])))
+    solution(lambda: matrix(QQ, [[1, 2]]).solve_right(vector([U, U])))

@@ -911,3 +911,82 @@ number of rows of self must equal number of rows of right-hand side
 True
 matrix equation has no solutions
 number of rows of self must equal number of rows of right-hand side
+[-2*X, Y - 4, 3/2*X, -1/2*Y + 3] Fraction Field of Multivariate Polynomial Ring in X, Y over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? [True, 2, -1/2*X*Y]
+[-2*X, Y - 4, 3/2*X, -1/2*Y + 3] Fraction Field of Multivariate Polynomial Ring in X, Y over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? [True, 2, -1/2*X*Y]
+[-2*X + 3, X - 1, 3/2*Y, -1/2*Y] Fraction Field of Multivariate Polynomial Ring in X, Y over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? [True, 2, -1/2*X*Y]
+[-2, -3, 3/2, 5/2] Fraction Field of Multivariate Polynomial Ring in X, Y over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? [True, 2, -1/2]
+[0, 0, 0, 0] Fraction Field of Multivariate Polynomial Ring in X, Y over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? [False, 0, 0]
+[-2*X + Y, 3/2*X - 1/2*Y] Fraction Field of Multivariate Polynomial Ring in X, Y over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 
+[-2*X + 3/2*Y, X - 1/2*Y] Fraction Field of Multivariate Polynomial Ring in X, Y over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 
+[-2*X, Y - 4, 3/2*X, -1/2*Y + 3] Fraction Field of Multivariate Polynomial Ring in X, Y over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? [True, 2, -1/2*X*Y]
+[-2*X, Y - 4, 3/2*X, -1/2*Y + 3] Fraction Field of Multivariate Polynomial Ring in X, Y over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? [True, 2, -1/2*X*Y]
+[-2*X + 3, X - 1, 3/2*Y, -1/2*Y] Fraction Field of Multivariate Polynomial Ring in X, Y over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? [True, 2, -1/2*X*Y]
+[-2, -3, 3/2, 5/2] Fraction Field of Multivariate Polynomial Ring in X, Y over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? [True, 2, -1/2]
+[0, 0, 0, 0] Fraction Field of Multivariate Polynomial Ring in X, Y over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? [False, 0, 0]
+[-2*X + Y, 3/2*X - 1/2*Y] Fraction Field of Multivariate Polynomial Ring in X, Y over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 
+[-2*X + 3/2*Y, X - 1/2*Y] Fraction Field of Multivariate Polynomial Ring in X, Y over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 
+[-1/5*X + 3/5, 0, 2/5*X - 1/5] Fraction Field of Multivariate Polynomial Ring in X, Y over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 
+[X] Fraction Field of Multivariate Polynomial Ring in X, Y over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 
+ValueError matrix equation has no solutions
+[X] Fraction Field of Multivariate Polynomial Ring in X, Y over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? 
+ValueError matrix equation has no solutions
+ValueError number of rows of self must equal degree of right-hand side
+[-2*X, X^2 - 4, 3/2*X, -1/2*X^2 + 3] Fraction Field of Univariate Polynomial Ring in X over Number Field in j with defining polynomial x^2 + 1 with j = 1*I [True, 2, -1/2*X^3]
+[-2*X, X^2 - 4, 3/2*X, -1/2*X^2 + 3] Fraction Field of Univariate Polynomial Ring in X over Number Field in j with defining polynomial x^2 + 1 with j = 1*I [True, 2, -1/2*X^3]
+[-2*X + 3, X - 1, 3/2*X^2, -1/2*X^2] Fraction Field of Univariate Polynomial Ring in X over Number Field in j with defining polynomial x^2 + 1 with j = 1*I [True, 2, -1/2*X^3]
+[-2, -3, 3/2, 5/2] Fraction Field of Univariate Polynomial Ring in X over Number Field in j with defining polynomial x^2 + 1 with j = 1*I [True, 2, -1/2]
+[0, 0, 0, 0] Fraction Field of Univariate Polynomial Ring in X over Number Field in j with defining polynomial x^2 + 1 with j = 1*I [False, 0, 0]
+[X^2 - 2*X, -1/2*X^2 + 3/2*X] Fraction Field of Univariate Polynomial Ring in X over Number Field in j with defining polynomial x^2 + 1 with j = 1*I 
+[3/2*X^2 - 2*X, -1/2*X^2 + X] Fraction Field of Univariate Polynomial Ring in X over Number Field in j with defining polynomial x^2 + 1 with j = 1*I 
+[-2*X, X^2 - 4, 3/2*X, -1/2*X^2 + 3] Fraction Field of Univariate Polynomial Ring in X over Number Field in j with defining polynomial x^2 + 1 with j = 1*I [True, 2, -1/2*X^3]
+[-2*X, X^2 - 4, 3/2*X, -1/2*X^2 + 3] Fraction Field of Univariate Polynomial Ring in X over Number Field in j with defining polynomial x^2 + 1 with j = 1*I [True, 2, -1/2*X^3]
+[-2*X + 3, X - 1, 3/2*X^2, -1/2*X^2] Fraction Field of Univariate Polynomial Ring in X over Number Field in j with defining polynomial x^2 + 1 with j = 1*I [True, 2, -1/2*X^3]
+[-2, -3, 3/2, 5/2] Fraction Field of Univariate Polynomial Ring in X over Number Field in j with defining polynomial x^2 + 1 with j = 1*I [True, 2, -1/2]
+[0, 0, 0, 0] Fraction Field of Univariate Polynomial Ring in X over Number Field in j with defining polynomial x^2 + 1 with j = 1*I [False, 0, 0]
+[X^2 - 2*X, -1/2*X^2 + 3/2*X] Fraction Field of Univariate Polynomial Ring in X over Number Field in j with defining polynomial x^2 + 1 with j = 1*I 
+[3/2*X^2 - 2*X, -1/2*X^2 + X] Fraction Field of Univariate Polynomial Ring in X over Number Field in j with defining polynomial x^2 + 1 with j = 1*I 
+[-1/5*X + 3/5, 0, 2/5*X - 1/5] Fraction Field of Univariate Polynomial Ring in X over Number Field in j with defining polynomial x^2 + 1 with j = 1*I 
+[X] Fraction Field of Univariate Polynomial Ring in X over Number Field in j with defining polynomial x^2 + 1 with j = 1*I 
+ValueError matrix equation has no solutions
+[X] Fraction Field of Univariate Polynomial Ring in X over Number Field in j with defining polynomial x^2 + 1 with j = 1*I 
+ValueError matrix equation has no solutions
+ValueError number of rows of self must equal degree of right-hand side
+[-2*X, X^2 - 4, 3/2*X, -1/2*X^2 + 3] Fraction Field of Univariate Polynomial Ring in X over Rational Field [True, 2, -1/2*X^3]
+[-2*X, X^2 - 4, 3/2*X, -1/2*X^2 + 3] Fraction Field of Univariate Polynomial Ring in X over Rational Field [True, 2, -1/2*X^3]
+[-2*X + 3, X - 1, 3/2*X^2, -1/2*X^2] Fraction Field of Univariate Polynomial Ring in X over Rational Field [True, 2, -1/2*X^3]
+[-2, -3, 3/2, 5/2] Fraction Field of Univariate Polynomial Ring in X over Rational Field [True, 2, -1/2]
+[0, 0, 0, 0] Fraction Field of Univariate Polynomial Ring in X over Rational Field [False, 0, 0]
+[X^2 - 2*X, -1/2*X^2 + 3/2*X] Fraction Field of Univariate Polynomial Ring in X over Rational Field 
+[3/2*X^2 - 2*X, -1/2*X^2 + X] Fraction Field of Univariate Polynomial Ring in X over Rational Field 
+[-2*X, X^2 - 4, 3/2*X, -1/2*X^2 + 3] Fraction Field of Univariate Polynomial Ring in X over Rational Field [True, 2, -1/2*X^3]
+[-2*X, X^2 - 4, 3/2*X, -1/2*X^2 + 3] Fraction Field of Univariate Polynomial Ring in X over Rational Field [True, 2, -1/2*X^3]
+[-2*X + 3, X - 1, 3/2*X^2, -1/2*X^2] Fraction Field of Univariate Polynomial Ring in X over Rational Field [True, 2, -1/2*X^3]
+[-2, -3, 3/2, 5/2] Fraction Field of Univariate Polynomial Ring in X over Rational Field [True, 2, -1/2]
+[0, 0, 0, 0] Fraction Field of Univariate Polynomial Ring in X over Rational Field [False, 0, 0]
+[X^2 - 2*X, -1/2*X^2 + 3/2*X] Fraction Field of Univariate Polynomial Ring in X over Rational Field 
+[3/2*X^2 - 2*X, -1/2*X^2 + X] Fraction Field of Univariate Polynomial Ring in X over Rational Field 
+[-1/5*X + 3/5, 0, 2/5*X - 1/5] Fraction Field of Univariate Polynomial Ring in X over Rational Field 
+[X] Fraction Field of Univariate Polynomial Ring in X over Rational Field 
+ValueError matrix equation has no solutions
+[X] Fraction Field of Univariate Polynomial Ring in X over Rational Field 
+ValueError matrix equation has no solutions
+ValueError number of rows of self must equal degree of right-hand side
+[-2*X, Y - 4, 3/2*X, -1/2*Y + 3] Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field [True, 2, -1/2*X*Y]
+[-2*X, Y - 4, 3/2*X, -1/2*Y + 3] Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field [True, 2, -1/2*X*Y]
+[-2*X + 3, X - 1, 3/2*Y, -1/2*Y] Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field [True, 2, -1/2*X*Y]
+[-2, -3, 3/2, 5/2] Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field [True, 2, -1/2]
+[0, 0, 0, 0] Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field [False, 0, 0]
+[-2*X + Y, 3/2*X - 1/2*Y] Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field 
+[-2*X + 3/2*Y, X - 1/2*Y] Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field 
+[-2*X, Y - 4, 3/2*X, -1/2*Y + 3] Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field [True, 2, -1/2*X*Y]
+[-2*X, Y - 4, 3/2*X, -1/2*Y + 3] Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field [True, 2, -1/2*X*Y]
+[-2*X + 3, X - 1, 3/2*Y, -1/2*Y] Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field [True, 2, -1/2*X*Y]
+[-2, -3, 3/2, 5/2] Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field [True, 2, -1/2]
+[0, 0, 0, 0] Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field [False, 0, 0]
+[-2*X + Y, 3/2*X - 1/2*Y] Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field 
+[-2*X + 3/2*Y, X - 1/2*Y] Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field 
+[-1/5*X + 3/5, 0, 2/5*X - 1/5] Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field 
+[X] Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field 
+ValueError matrix equation has no solutions
+ValueError matrix equation has no solutions
+ValueError number of rows of self must equal degree of right-hand side
