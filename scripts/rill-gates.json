@@ -2190,6 +2190,14 @@
    "decision": "internal",
    "why": "the name of R's function sys.nframe(), in strings only: the host's sys module isn't used"
   },
+  "host:sys.function": {
+   "decision": "internal",
+   "why": "the name of R's function sys.function(), in strings only: the host's sys module isn't used"
+  },
+  "host:sys.call": {
+   "decision": "internal",
+   "why": "the name of R's function sys.call(), in strings only: the host's sys module isn't used"
+  },
   "builtin:searchpaths": {
    "decision": "internal",
    "why": "lists the search path, R's own packages under the session's fixed R_HOME constant (sysenv.py); nothing read from the host"
