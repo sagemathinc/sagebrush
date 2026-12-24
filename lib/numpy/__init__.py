@@ -1508,8 +1508,8 @@ def full(shape, fill_value, dtype=None, order="C", *, device=None, like=None):
                         if dtype.kind not in "biufc":
                             raise
                         v = fill_value
-                if v is not fill_value and v.ndim == 0 and v.dtype.kind == "O" and dtype.kind in "biufc" and not hasattr(fill_value, "__array__"):
-                    v = _np.array(fill_value, dtype)
+                if v is not fill_value and v.ndim == 0 and v.dtype.kind == "O" and dtype.kind in "biufc":
+                    v = v.astype(dtype) if hasattr(fill_value, "__array__") else _np.array(fill_value, dtype)
                 fill_value = v
             elif dtype.kind in "biufc":
                 # (an empty array reads no value)

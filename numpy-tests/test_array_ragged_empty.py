@@ -92,3 +92,21 @@ for v in ([[[5, 5]], Seq("a"), 3], [["a"], [["b"]], "c"], ["a", ["b"]]):
         a[...] = v
         return a
     run("text", text)
+for d in ([np.arange(4).flat, {}, -4], [Own(np.arange(2)), {}, 1], [{}, -4], [[1, np.int64(2**62 + 1)], [[1, 2]]],
+          [[Seq(Seq(3)), np.zeros((2, 3), object)], np.int64(2**62 + 1)]):
+    for dt in (None, float, np.int32):
+        run("full %s" % dt, lambda: np.full((1, 1), d, dtype=dt))
+        run("array %s" % dt, lambda: np.array(d, dtype=dt))
+for v in (3, "4", 2.5, None):
+    run("full of an own object %r" % (v,), lambda: np.full(2, Own(np.array(v, dtype=object)), dtype=np.int64))
+part = {"array, empty": lambda: [np.zeros((0, 2, 3)), []], "deep": lambda: [[5], [5, 6]], "deeper": lambda: [[[1, 2], [3]]],
+        "ragged": lambda: [1, [2, 3], 4], "wide": lambda: [1, 2, 3], "class": lambda: [Seq(1, 2), Seq(1)],
+        "own array": lambda: (Seq([0], Own(np.zeros((0, 0))), 3), (np.zeros(1), np.zeros(1)))}
+for name, d in part.items():
+    for shape in ((2,), (1, 2), (1, 1, 1)):
+        for dt in (np.int64, float, "U3"):
+            def write():
+                a = np.zeros(shape, dt)
+                a[...] = d()
+                return a
+            run("%s into %s %s" % (name, shape, dt), write)

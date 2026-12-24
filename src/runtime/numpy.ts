@@ -1433,10 +1433,10 @@ function inhomogeneous(d: number, shape: number[]): never {
 // shape alone: a scalar or an array ends the dimensions where it lies, a sequence of another length the ones before it.
 // An empty sequence only ends them, so data can keep one shape with an array that doesn't fit it: NumPy's assignment
 // then refuses the array, by broadcasting. Raises either error; returns where the data has neither, or where only an
-// object's own array, not asked for again, could tell.
-function checkRagged(x: any): void {
+// object's own array, not asked for again, could tell. limit: the dimensions of the part of an array assigned to.
+function checkRagged(x: any, limit = MAX_DIMS): void {
   const shape: number[] = [];
-  let rank = MAX_DIMS, ended = false, ragged = false;
+  let rank = limit, ended = false, ragged = false;
   const update = (at: number, dims: number[], seq: boolean): boolean => {
     let ok = true, n = dims.length;
     if (at + n > rank) {
@@ -1460,42 +1460,62 @@ function checkRagged(x: any): void {
   };
   const arrays: [number, number[]][] = [];
   let polled = 0;
-  // (whether the walk could read all of v; an object's own array below the dimensions left changes nothing)
-  const unread = (at: number) => ragged && at >= rank;
-  const walk = (v: any, at: number): boolean => {
+  // (own: the least depth of an object's own array. One below the dimensions left changes nothing; another ends the
+  // shape where it lies or deeper, so only a misfit above it is certain)
+  let own = Infinity;
+  const unread = (at: number) => {
+    if (!(ragged && at >= rank)) own = Math.min(own, at);
+    ended = true;
+  };
+  const walk = (v: any, at: number): void => {
     if ((++polled & 4095) === 0) O.pollInterrupt();
     const b = v instanceof FlatIter ? { n: flatArray(v).size } : anyArray(v) ? null : bufferItems(v);
     if (b !== null || anyArray(v)) {
       const dims = b !== null ? [b.n] : v.shape;
       arrays.push([at, dims]);
-      update(at, dims, false);
-      return true;
+      return void update(at, dims, false);
     }
     const read = isSeq(v) || strLike(v) || v === null || typeof v !== "object" ? null : userSeq(v);
     if (read === null && (!isSeq(v) || strLike(v))) {
       // (an object's own array, not asked for again; a NumPy integer no double holds is a scalar here)
-      let own = false;
+      let asks = false;
       try {
-        own = typeof v === "object" && hasArrayProtocol(v);
+        asks = typeof v === "object" && hasArrayProtocol(v);
       } catch (e2) {
         if (!Obj.isinstance(e2, T.NotImplementedError)) throw e2;
       }
-      if (own) return unread(at);
-      update(at, [], false);
-      return true;
+      return asks ? unread(at) : void update(at, [], false);
     }
     if (read === null && protocolSeq(v)) return unread(at);
     const items = read ?? seqItems(v);
-    if (!update(at, [items.length], true)) return true;
+    if (at === rank) {
+      // (no dimension left: the sequence ends the shape here, as a scalar would)
+      update(at, [], false);
+      ragged = true;
+      return;
+    }
+    if (!update(at, [items.length], true)) return;
     if (items.length === 0) {
       ended = true;
       rank = at + 1;
     }
-    return items.every((it) => walk(it, at + 1));
+    for (const it of items) walk(it, at + 1);
   };
-  if (!walk(x, 0)) return;
+  walk(x, 0);
+  if (own < Infinity && !(ragged && rank < own)) return;
+  if (ragged && rank === limit && limit < MAX_DIMS) tooDeep(limit);
   if (ragged) raggedError(rank, shape);
   for (const [at, dims] of arrays) if (at + dims.length > rank) objectBroadcast(dims, shape.slice(at, rank));
+}
+// (a value read into a part of an array: where it can't be, or doesn't fit, NumPy has looked at its shape first, for no
+// more dimensions than the part has)
+function intoPart<A>(part: number[], value: any, make: () => A): A {
+  try {
+    return make();
+  } catch (e) {
+    if (part.length > 0 && !anyArray(value) && [T.ValueError, T.TypeError, T.NotImplementedError].some((t) => Obj.isinstance(e, t))) checkRagged(value, part.length);
+    throw e;
+  }
 }
 // (a dtype that isn't supported here for data of a shape NumPy refuses: the shape's error, as NumPy's)
 function dtypeFor(x: any, dtype: any): void {
@@ -2416,6 +2436,8 @@ export function fromPy(x: any, dtype: any = null, copyKw: any = undefined, strOK
       seqsRead ??= new Set();
       try {
         return fromPy(readSeqs(x), dtype, copyKw, strOK);
+      } catch (e2) {
+        raggedAgain(x, e2);
       } finally {
         seqsRead = read;
       }
@@ -3476,7 +3498,10 @@ function setitem(a: NDArray, key: any, value: any) {
     }
     src = (value instanceof ObjArray ? objAstype(value, a.dt) : strAstype(value, a.dt)) as NDArray;
   }
-  if ("view" in r) return assign(r.view, viewValueCheck(r.view.shape, conv(true)));
+  if ("view" in r) {
+    const part = r.view, given = value;
+    return intoPart(part.shape, given, () => assign(part, viewValueCheck(part.shape, conv(true))));
+  }
   const tmp = empty(r.shape, a.dt);
   assign(tmp, conv(false));
   // (float32 by its bits, as assign's)
@@ -9114,7 +9139,8 @@ function strSetitem(a: StrArray, key: any, value: any) {
   const conv = (): StrArray => src ?? (src = strOperand(value));
   const r = resolveIndex(N(a), key, (shape, single) => (skip = fancyValueCheck(a.shape, single, shape, valueShape(value, conv))));
   if (skip) return;
-  src = "view" in r ? viewValueCheck(r.view.shape, conv()) : conv();
+  const part = "view" in r ? r.view.shape : null;
+  src = part !== null ? intoPart(part, value, () => viewValueCheck(part, conv())) : conv();
   // (overlapping: read from a copy)
   if (src.data === a.data) src = strCopy(src);
   const n = a.dt.n, d = a.data, sd = src.data;
@@ -9792,8 +9818,8 @@ function objFromPy(x: any, discovered = false, seen?: { obj: boolean }, limit = 
     }
     if (!ok) {
       // (a discovered dtype: ragged data is NumPy's inhomogeneous-shape error; a given object dtype keeps its
-      // differing sequences as elements)
-      if (discovered && some(nested)) inhomogeneous(shape.length, shape);
+      // differing sequences as elements). An item that was read is a sequence or an array
+      if (discovered && (read !== null || some(nested))) inhomogeneous(shape.length, shape);
       cutArray();
       break;
     }
@@ -12396,7 +12422,7 @@ newBuiltinModule("_numpy", (m) => {
   // array NumPy's discovery makes of it, ragged data refused)
   fn("holds_object_item", (x: any) => holdsObjectItem(x, 0));
   fn("check_ragged", (x: any) => (checkRagged(x), null));
-  fn("objects_discovered", (x: any) => objFromPy(x, true));
+  fn("objects_discovered", (x: any) => wholeShape(x, () => objFromPy(x, true)));
   fn("broadcast_shapes", (...shapes: any[]) => tuple(broadcastShapes(...shapes.map(shapeArg))));
   // (lib/numpy's: a view over a copy no one else holds, made the owner of
   // that copy's data, as NumPy's asfortranarray result is)

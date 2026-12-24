@@ -139,10 +139,15 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: NumPy's intp range for the length of arange, with its ValueError on overflow"
  },
- "src/runtime/numpy.ts :: checkRagged :: let rank = MAX_DIMS, ended = false, ragged = false; #0": {
+ "src/runtime/numpy.ts :: checkRagged :: function checkRagged(x: any, limit = MAX_DIMS): void { #0": {
   "class": "none",
   "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing of a cap: NumPy's 64 dimensions bound the shape its error names, and a value that isn't supported here raises that error first where the data is ragged"
+  "reason": "matched text that refuses nothing of a cap: the dimensions NumPy looks for, those of the part assigned to or its 64, and the error NumPy raises first for the shape"
+ },
+ "src/runtime/numpy.ts :: checkRagged :: let rank = limit, ended = false, ragged = false; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: the dimensions NumPy looks for, those of the part assigned to or its 64, and the error NumPy raises first for the shape"
  },
  "src/runtime/numpy.ts :: cmaxmin :: const bBetter = isMax ? br > ar || (br === ar && bi > ai) : br < ar || (br === ar && bi < ai); #0": {
   "class": "none",
@@ -383,6 +388,11 @@
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: INTP_MAX, NumPy's NPY_MAX_INTP (2**63 - 1), past which NumPy itself raises these errors (or clamps a slice step); NumPy's semantics, not a Sagebrush limit"
+ },
+ "src/runtime/numpy.ts :: intoPart :: if (part.length > 0 && !anyArray(value) && [T.ValueError, T.TypeError, T.NotImplementedError].some((t) => Obj.isinstance(e, t))) checkRagged(value, part.length); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: the dimensions NumPy looks for, those of the part assigned to or its 64, and the error NumPy raises first for the shape"
  },
  "src/runtime/numpy.ts :: itemIndex :: if (typeof x === \"bigint\" && (x > I64MAX || x < I64MIN)) raise(T.OverflowError, \"Python int too large to convert to C long\"); #0": {
   "class": "none",
@@ -848,6 +858,11 @@
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: MAX_DIMS, NumPy's NPY_MAXDIMS (64), where the admission walk meets nesting past it and raises discover's own ValueError at once; NumPy's semantics, not a Sagebrush limit"
+ },
+ "src/runtime/numpy.ts :: walk :: if (ragged && rank === limit && limit < MAX_DIMS) tooDeep(limit); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: the dimensions NumPy looks for, those of the part assigned to or its 64, and the error NumPy raises first for the shape"
  },
  "src/runtime/numpy.ts :: wideRefuse :: return raise(T.NotImplementedError, `${d.name} values beyond 2**53 are not supported yet`); #0": {
   "class": "3",
