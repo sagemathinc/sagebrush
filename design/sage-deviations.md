@@ -4,6 +4,16 @@ The places where Sagebrush's Sage preparser and Sage mode knowingly differ from 
 oracle), each by a ruling, with the reason and the test that pins both texts.  Anything else that differs from Sage
 is a bug.
 
+## A number right after a keyword
+
+`x if y else.5` and `return.5` are valid Python: the number `.5` after a keyword. Sage 10.10's preparser reads the keyword
+as a name and writes `else.gen(5)` and `return.gen(5)`, a syntax error when the line runs. A keyword has no generators, so
+Sagebrush reads the number: `print(0 if 1 == 2 else.5)` prints `0.500000000000000`. Pinned by `KEYWORDS` in
+`test/sagepre-statements.test.ts`.
+
+A name may also end in a combining mark: with `R̂ = QQ['x']`, `R̂.0` is the generator `x`. Sage 10.10 writes
+`R̂RealNumber('.0')`, a call of an unknown name. Pinned by `GENERATORS` in the same file.
+
 ## A literal after a comment inside an f-string field is preparsed
 
 In an f-string's replacement field, Sage's preparser stops preparsing at a `#` comment and leaves the rest of the
@@ -559,6 +569,15 @@ when it equals an integer.
 The first row is exact: $(\sqrt2 + 1)^2 - 2\sqrt2 = 2 + 2\sqrt2 + 1 - 2\sqrt2 = 3$. An irrational constant is compared with an integer up to 16384 bits; a
 larger one is a TypeError unless it simplifies to an integer. Pinned by
 `test/sage-deviations.test.ts`, and the TypeErrors by `sage-tests/test_algebraic_conversions.sage`.
+
+## The default Cayley graph of a subgroup
+
+For `T = SymmetricGroup(4)` and `H = T.subgroup([T((3,4)), T((1,2))])`, Sage 10.10's `H.cayley_graph()` stops with an
+internal `AttributeError` (no attribute `cartan_type`), although `PermutationGroup([(3,4),(1,2)]).cayley_graph()`
+works. Sagebrush gives the graph on the subgroup's own generators, the same graph as for that group. With
+`generators=` both give the same answer.
+
+Ruling: December 22, 2026 (an accidental internal error is not a convention). Pinned by `test/group-algebra.test.ts`.
 
 ## `factor` of NaN and of an infinity
 
