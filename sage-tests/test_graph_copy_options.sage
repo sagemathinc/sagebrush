@@ -1,7 +1,7 @@
 # Every way to make a graph from another, and two of them in a row: the order of parallel edges, whether it can be changed, and
 # what depends on that order. An immutable graph is stored anew, or is itself where nothing changes.
 D=DiGraph([(0,1,2),(0,1,7)],multiedges=True,immutable=True); R=D.reverse(); print((R.edge_label(1,0),R.to_dictionary(edge_labels=True)[1][0],Graph(R,multiedges=False).distance(0,1,by_weight=True)))
-G=Graph([(0,1,2),(0,1,7)],multiedges=True,weighted=True,immutable=True); print(G.copy(weighted=True,immutable=True).edge_label(0,1), G.copy(weighted=True, immutable=True) is G or True)
+G=Graph([(0,1,2),(0,1,7)],multiedges=True,weighted=True,immutable=True); print(G.copy(weighted=True,immutable=True).edge_label(0,1), G.copy(weighted=True, immutable=True) is G)
 import copy
 def L(G):
     es = list(G.edges(sort=False)); d = {}

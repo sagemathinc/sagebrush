@@ -234,7 +234,7 @@ class GenericGraph:
             format = self._fill(data, format, loops, multiedges, weighted, name, convert_empty_dict_labels_to_None, immutable)
         self._loops = bool(self._loops)
         if self._directed and weighted is None:
-            self._weight_open = format in ("dict_of_lists", "dict_of_dicts", "vertices_and_edges") or str(format).endswith("_matrix")
+            self._weight_open = format in ("dict_of_lists", "dict_of_dicts", "vertices_and_edges") or format in ("adjacency_matrix", "incidence_matrix")
         if immutable:
             # (as Sage: edges and vertices given one by one as they come, but not with
             # multiedges=True; other data as a graph lists it)
@@ -1716,13 +1716,10 @@ class GenericGraph:
         if self._immutable and hash_labels is not None and hash_labels == self._hash_labels:
             hash_labels = None
         frozen = self._new_immutable(data_structure, sparse, immutable, weighted is not None or hash_labels is not None)
+        if frozen and self._immutable and weighted is None and hash_labels is None:
+            return self  # (nothing changes, and neither does the graph)
         H = type(self).__new__(type(self))
         GenericGraph.__init__(H, self, weighted=weighted, immutable=frozen, hash_labels=hash_labels)
-        if frozen and self._immutable and weighted is None and hash_labels is None:
-            H._freeze(self._vertex_order(), sort=False)
-            H._weight_open = self._weight_open
-            # (Sage's is the graph itself: its parallel edges are not turned round)
-            H._adj, H._in = _copied(H._adj, H._in, H._directed) if self._multiedges else (H._adj, H._in)
         return H
 
     def __copy__(self):
@@ -1733,12 +1730,15 @@ class GenericGraph:
         H = object.__new__(type(self))
         memo[id(self)] = H
         H.__dict__.update(deepcopy(self.__dict__, memo))
-        # (stored anew, as any other copy: parallel edges are turned round; H itself, which a label may contain)
-        if not H._immutable:
-            new = GenericGraph.copy(H)
-            H._adj, H._in, H._places, H._room = new._adj, new._in, new._places, new._room
-            return H
+        # (parallel edges are turned round, as in any other copy)
         H._adj, H._in = _copied(H._adj, H._in, H._directed)
+        if not H._immutable:
+            # (the vertices are added again, in the order H lists them, to a graph with the usual room: copy() has room for
+            # just its own vertices)
+            H._room, H._places = 10, _Order(H._vertex_order())
+        elif H._multiedges:
+            # (and an immutable one with parallel edges is frozen from such a graph)
+            H._freeze(_Order(H._vertex_order()).vertices(), sort=False)
         return H
 
     def show(self, **options):
