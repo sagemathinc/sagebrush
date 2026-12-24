@@ -2080,6 +2080,9 @@ class MPolynomial:
     def __eq__(self, o):
         if isinstance(o, MFraction):
             return o == self
+        if type(o) in (float, complex) and _ring_kind(self._ring._base) in ("mod", "ff"):
+            # (a Python float or complex is in no ring with these polynomials: only the zeros are equal, as in Sage)
+            return o == 0 and not self
         o2 = self._coerce(o)
         if o2 is None:
             p = self._over_larger(o)
@@ -4421,7 +4424,7 @@ def _factor_nf(f):
     while tn in names:
         tn += "_"
     S = sa.PolynomialRing(sa.QQ, names + [tn])
-    T = sa.PolynomialRing(sa.QQ, names)
+    T = sa.PolynomialRing(sa.QQ, n, names)  # (n: one variable too makes a multivariate ring, with exponent tuples)
     Sg = S.gens()
     t = Sg[n]
     m = sum(sa.QQ(c) * t ** k for k, c in enumerate(K.polynomial().list()))
