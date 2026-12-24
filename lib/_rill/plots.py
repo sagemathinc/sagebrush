@@ -13,9 +13,9 @@ from .graphics import (Page, _BACKGROUND, _CAP_EM, _FILL_PCH, _KERN, _PAR_FIXED,
                        _error, _fills, _flag, _formals, _formula_rows, _formula_var, _geometry, _grouped_boxes, _is_flat,
                        _iv, _label, _limits, _log_axes, _logged, _lv, _marking, _matrix_size, _method_call, _named_list,
                        _names_in_figure, _new_page, _number1, _numbers, _only, _open, _page, _pch, _plot_default,
-                       _plot_sig, _plot_titles, _plot_window, _ratio, _read, _read_given, _refuse, _refuse_own_inside,
-                       _shown_names, _started, _string1, _strings, _title_checks, _type, _under, _warn_empty, _window,
-                       _windowed, _xy, _yes, abline, axis, box)
+                       _plot_sig, _plot_titles, _plot_window, _ratio, _read, _read_given, _refuse, _refuse_own,
+                       _refuse_own_inside, _shown_names, _started, _string1, _strings, _title_checks, _type, _under,
+                       _warn_empty, _window, _windowed, _xy, _yes, abline, axis, box)
 
 
 # ---------------------------------------------------------------- legend(), matplot(), matlines() and matpoints()
@@ -37,9 +37,9 @@ def _element(v, i, what):
 
 
 def _series_colour(v, i, fn, ink=False):
-    """One element of a colour vector; ink: NA is the page's own ink, as for text (R 4.5.3), not nothing."""
+    """One element of a colour vector; ink: NA and "NA" are the page's own ink, as for text (R 4.5.3), not nothing."""
     c = _element(v, i, fn + "(col =)")
-    if ink and c is not MISSING and c.data[0] is None:
+    if ink and c is not MISSING and c.data[0] in (None, "NA"):
         return None
     if c is not MISSING and c.data[0] in (None, "transparent"):
         return _BACKGROUND
@@ -672,6 +672,11 @@ def _legend_draw(sess, call, read, page, g):
         raise NotSupported('legend(bty =) other than "o" or "n"')
     if bty != "n":
         # (bg and box.col aren't read without a box: unread-legend-more)
+        # (every colour given is looked at, the first is drawn: R 4.5.3, bg = c(1, 1e10) is an error)
+        for name in ("bg", "box.col"):
+            v = read(name)
+            for i in range(len(v.data) if isinstance(v, RVector) else 0):
+                _legend_colour(_series_colour, v, i, "legend")
         ground = _legend_colour(_series_colour, _legend_first(read("bg")), 0, "legend")
         edge = _legend_edges([("box.col", read("box.col"))], "box.col", call, 1)[0]
         box = (left, top - g["h"], left + g["w"], top)
@@ -801,7 +806,7 @@ def _plot_factor(sess, call, args):
         counts = table(sess, Lang(sym("table"), [(None, sym("x"))]), [(None, x)])
         # The positions, edges, rectangle coordinates and labels of the bars, one per level.
         with mem.reserve(len(counts.data), "double", (10 * len(counts.data), "double")):
-            return _under(["plot", "plot.factor"], ["barplot"], lambda: barplot(
+            return _under(["plot", "plot.factor"], ["barplot"], lambda: _barplot(
                 sess, call, [("height", counts)] + dots))
     return _factor_boxes(sess, call, x, y, dots, "x", "y")
 
@@ -1317,6 +1322,13 @@ def _bar_names(args, own, places, mids, shape, beside, call):
 
 
 def barplot(sess, call, args):
+    """barplot() as a program calls it. (plot() of a factor goes to _barplot: R 4.5.3 calls no barplot.default of the
+    program's there.)"""
+    _refuse_own(sess, "barplot", _arg(args, "height"))
+    return _barplot(sess, call, args)
+
+
+def _barplot(sess, call, args):
     """barplot(height): bars for a vector, stacked or (beside = TRUE) side by side for a matrix's columns. Its value is
     the bars' midpoints, invisible when they are drawn (?barplot, Value; graphics/test_3)."""
     _only(args, _BARPLOT_ARGS, "barplot")

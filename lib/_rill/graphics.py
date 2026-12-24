@@ -937,8 +937,8 @@ def _plot_args(sess, call, args, method, sig, lazy=False):
 
 
 def _refuse_own(sess, generic, x):
-    """Refuse plot(x), lines(x), points(x) or boxplot(x) where the program defines the method R would call for x's class or
-    kind, plot.data.frame, plot.function or lines.numeric."""
+    """Refuse plot(x), lines(x), points(x), text(x), boxplot(x), barplot(x) or hist(x) where the program defines the method R
+    would call for x's class or kind, plot.data.frame, plot.function or lines.numeric."""
     from .dispatch import refuse_own_default, refuse_own_method
     from .values import RBuiltin, RClosure
     cls = getattr(x, "attrs", None) and x.attrs.get("class")
@@ -959,8 +959,8 @@ def _refuse_own(sess, generic, x):
 
 def _refuse_own_inside(sess, generic, x):
     """The same for the call of plot(), lines(), points() or text() that R makes itself within curve(), matplot(), qqnorm(),
-    boxplot(), legend() or plot() of a formula, table or data frame: it finds a plot.numeric of the program's, not one defined in the calling function, and
-    not its plot.default (R 4.5.3)."""
+    boxplot(), legend() or plot() of a formula, table or data frame: it finds a plot.numeric of the program's, not one
+    defined in the calling function, and not its plot.default (R 4.5.3)."""
     from .dispatch import refuse_own_method
     if isinstance(x, RVector):
         refuse_own_method(sess, generic, [x.type] + ["numeric"] * (x.type in ("integer", "double")), True)
@@ -2231,6 +2231,14 @@ def _drawn(sess, page, item):
     return NULL
 
 
+def _text_col(args, fn, call_text, frames):
+    """col for text() and mtext(): "NA" and NA write in the page's ink, 0 writes nothing (R 4.5.3's pdf())."""
+    v = _arg(args, "col")
+    if isinstance(v, RVector) and len(v.data) == 1 and v.data[0] in (None, "NA"):
+        return None
+    return _plain_col(args, fn, call_text, frames)
+
+
 def _plain_col(args, fn, call_text, frames):
     cols = _colour(_arg(args, "col"), fn, call_text, frames)
     if cols is None or isinstance(cols, str):
@@ -2248,6 +2256,7 @@ def _only(args, allowed, fn):
 
 def text(sess, call, args):
     """text(x, y, labels): labels at the points."""
+    _refuse_own(sess, "text", _arg(args, "x"))
     _only(args, ("x", "y", "labels", "adj", "col", "cex"), "text")
     # (R's error names text.default, the method the call reached, under text)
     from .values import Lang, sym
@@ -2280,7 +2289,7 @@ def text(sess, call, args):
     vadj = adj[1] if len(adj) > 1 else 0.5
     if vadj not in (0.0, 0.5, 1.0):
         raise NotSupported("text(adj =) with a vertical adjustment other than 0, 0.5 or 1")
-    return _drawn(sess, page, ("text", pts, adj[0], cex, _plain_col(args, "text", fmt.deparse(Lang(sym("text.default"), call.args)), ["text", "text.default"]), vadj))
+    return _drawn(sess, page, ("text", pts, adj[0], cex, _text_col(args, "text", fmt.deparse(Lang(sym("text.default"), call.args)), ["text", "text.default"]), vadj))
 
 
 def mtext(sess, call, args):
@@ -2296,7 +2305,7 @@ def mtext(sess, call, args):
     at = _arg(args, "at")
     if at not in (MISSING, NULL):
         raise NotSupported("mtext(at =)")
-    col = _plain_col(args, "mtext", fmt.deparse(call), ["mtext"])
+    col = _text_col(args, "mtext", fmt.deparse(call), ["mtext"])
     if side not in (1, 2, 3, 4):
         # (a side other than 1 to 4, or NA, draws nothing, silently: R 4.5.3)
         sess.visible = False
@@ -3234,6 +3243,7 @@ def _hist_xname(call):
 def hist(sess, call, args):
     """hist(x, breaks, freq, probability, col, border, main, xlim, ylim, xlab, ylab, plot): the counts of x's values
     in the cells between the breaks, drawn as bars unless plot = FALSE (?hist)."""
+    _refuse_own(sess, "hist", _arg(args, "x"))
     _hist_checks(args)
     x, breaks = _arg(args, "x"), _arg(args, "breaks")
     if not isinstance(x, RVector) or x.type not in ("integer", "double"):
@@ -3875,18 +3885,20 @@ def _box_formula(sess, call, f, args):
     return groups, rest
 
 
-def _box_colours(args, name, default, n):
-    """col or border for n boxes, recycled (?boxplot): CSS colours, "none" for one that draws nothing (NA, and 0, the
+def _box_colours(args, name, default, filled):
+    """col or border for the boxes, recycled (?boxplot); filled: whether each has values. A colour of no box, or of one
+    without values, isn't looked at (R 4.5.3 draws boxplot(1:3, col = c(2, -1))): CSS colours, "none" for one that draws nothing (NA, and 0, the
     transparent background; R 4.5.3's pdf() has no box, line or outlier in them), None for the page's ink."""
-    v = _arg(args, name)
+    v, n = _arg(args, name), len(filled)
     if v is MISSING:
         return [default] * n
     if v is NULL or isinstance(v, RVector) and not v.data:
         return [None if name == "border" else "none"] * n  # (NULL: the border is drawn as by default, no fill)
     if not isinstance(v, RVector) or v.type == "logical" and any(e is not None for e in v.data):
         raise NotSupported("boxplot(%s =) of this kind of value" % name)
-    cols = ["none" if e is None else _colour(RVector(v.type, [e]), "boxplot", None, None) for e in v.data]
-    return ["none" if cols[i % len(cols)] == _BACKGROUND else cols[i % len(cols)] for i in range(n)]
+    used = [v.data[i % len(v.data)] if full else None for i, full in enumerate(filled)]
+    cols = ["none" if e is None else _colour(RVector(v.type, [e]), "boxplot", None, None) for e in used]
+    return ["none" if c == _BACKGROUND else c for c in cols]
 
 
 def _box_names(names, at):
@@ -4122,8 +4134,9 @@ def _draw_boxes(sess, args, boxes, outliers, names, pars):
             return along + across if flat else across + along
         page = _bars_page(sess, args, _windowed(sess, window), xlab or "", ylab or "", main, fn)
         page.bare = True  # (until the colours are read: an unknown one leaves the window without axes)
-    fills = _box_colours(args, "col", "#d3d3d3", m)  # ("lightgray", ?boxplot, in col2rgb()'s numbers)
-    inks = _box_colours(args, "border", None, m)
+    filled = [bool(box[1]) for box in boxes]
+    fills = _box_colours(args, "col", "#d3d3d3", filled)  # ("lightgray", ?boxplot, in col2rgb()'s numbers)
+    inks = _box_colours(args, "border", None, filled)
     if not add:
         page.bare = False
     wide = _box_width(at, pars)

@@ -422,7 +422,7 @@ print(json.dumps(out))
 test("R graphics: symbols have R's shapes and sizes, and a line of width 0 is as thin as R's svg() draws it", () => {
   const got = run(SHOW + `
 import re
-from _rill import graphics as g, plots
+from _rill import graphics as g
 class P:
     map = staticmethod(lambda x, y: (0.0, 0.0))
 def drawn(pch, cex, lwd=1, bg="#0000FF"):
@@ -729,7 +729,7 @@ print(json.dumps([sizes(s) for s in ("1", "par(mfrow = c(1, 2))", "par(mfrow = c
 test("R graphics: an arrow shorter than 1/1000 inch keeps its shaft and has no head, whatever the layout and the margins", () => {
   const got = run(SHOW + `
 import re
-from _rill import graphics as g, plots
+from _rill import graphics as g
 pages, new_page = [], g._new_page
 g._new_page = lambda sess, page: (pages.append(page), new_page(sess, page))[1]
 seen, warn = [], s.warn
@@ -1010,7 +1010,20 @@ own = [stderr(s) for s in (
     'f <- function() { boxplot.default <- function(x, ...) cat("mine"); boxplot(1:3) }; f()',
     'boxplot.matrix <- function(x, ...) cat("mine"); boxplot(matrix(1:4, 2))',
     'boxplot.list <- function(x, ...) cat("mine"); plot(factor(c("a", "b")), 1:2)',
-    'barplot.table <- function(height, ...) cat("mine"); plot(factor(c("a", "b")))')]
+    'barplot.table <- function(height, ...) cat("mine"); plot(factor(c("a", "b")))',
+    'barplot.numeric <- function(x, ...) cat("mine"); barplot(1:3)',
+    'barplot.integer <- function(x, ...) cat("mine"); barplot(1:3, plot = FALSE)',
+    'barplot.double <- function(x, ...) cat("mine"); barplot(c(1.5, 2))',
+    'barplot.matrix <- function(x, ...) cat("mine"); barplot(matrix(1:4, 2))',
+    'barplot.array <- function(x, ...) cat("mine"); barplot(matrix(1:4, 2))',
+    'barplot.default <- function(x, ...) cat("mine"); barplot(table(1:3))',
+    'hist.numeric <- function(x, ...) cat("mine"); hist(1:5)',
+    'hist.integer <- function(x, ...) cat("mine"); hist(1:5)',
+    'hist.double <- function(x, ...) cat("mine"); hist(c(1.5, 2, 3))',
+    'hist.default <- function(x, ...) cat("mine"); hist(1:5)',
+    'plot(1:3); text.default <- function(x, ...) cat("mine"); text(1, 1, "a")',
+    'plot(1:3); text.integer <- function(x, ...) cat("mine"); text(1:2, 1:2, "a")',
+    'boxplot.list <- function(x, ...) cat("mine"); d <- data.frame(y = 1:4, g = c("a", "b")); boxplot(y ~ g, d)')]
 rs = [stderr(s) for s in (
     'plot.default <- function(x, ...) cat("mine"); curve(x + 0.5, n = 3)',
     'plot.default <- function(x, ...) cat("mine"); plot(factor(1:2))',
@@ -1031,12 +1044,28 @@ rs = [stderr(s) for s in (
     'plot(1:3); points.numeric <- function(x, ...) cat("mine"); legend("top", "a", lty = 1)',
     'plot(1:3); points.numeric <- text.numeric <- function(x, ...) cat("mine"); legend("top", "a", pch = 1, plot = FALSE)',
     'boxplot.default <- function(x, ...) cat("mine"); y <- 1:4; g <- c(1, 1, 2, 2); boxplot(y ~ g)',
-    'barplot.default <- function(height, ...) cat("mine"); plot(factor(c("a", "b")))')]
+    'barplot.default <- function(height, ...) cat("mine"); plot(factor(c("a", "b")))',
+    'barplot.double <- function(x, ...) cat("mine"); barplot(1:3)',
+    'barplot.matrix <- function(x, ...) cat("mine"); barplot(1:3)',
+    'barplot.numeric <- function(x, ...) cat("mine"); barplot(table(1:3))',
+    'hist.double <- function(x, ...) cat("mine"); hist(1:5)',
+    'hist.array <- function(x, ...) cat("mine"); hist(1:5)',
+    'plot(1:3); text.integer <- function(x, ...) cat("mine"); text(1, 1, "a")',
+    'points.numeric <- function(x, ...) cat("mine"); boxplot(numeric(0), ylim = c(0, 1))')]
+def ink(src):
+    # how the text T is written: its fill, or None for the page's ink
+    lines(src)
+    found = re.search("<text([^>]*)>T</text>", shown[-1]["image/svg+xml"])
+    fill = found and re.search('fill="([^"]*)"', found[1])
+    return "absent" if found is None else fill[1] if fill else None
+inks = [ink("plot(1:3); " + s) for s in (
+    'text(2, 2, "T", col = "NA")', 'mtext("T", col = "NA")', 'legend("top", "T", text.col = "NA")',
+    'legend("top", "a", title = "T", title.col = "NA")', 'text(2, 2, "T", col = 0)', 'title("T", col.main = "NA")')]
 none = [lines(add % ', col = "NA"'), circles0('plot(1:3, col = "NA")')]
 refused = [stderr(s) for s in (
     "curve(x + 1, -2147483648, 0, n = 2)", "plot(table(1:3), type = NULL)",
     'plot(1:3, log = "x"); curve(x + 1, 1, 2, n = 2, add = TRUE)')]
-print(json.dumps(dict(kept=kept, marks=marks, added=added, sizes=sizes, own=own, rs=rs, none=none, refused=refused)))
+print(json.dumps(dict(kept=kept, marks=marks, added=added, sizes=sizes, own=own, rs=rs, none=none, inks=inks, refused=refused)))
 `);
   // (R 4.5.3's pdf(): 74.40 87.20 m 266.40 259.20 l 458.40 431.20 l, and for matplot()'s first column of three, the only one
   // drawn, 74.40 87.20 m 266.40 173.20 l 458.40 259.20 l, in the box 59.04 73.44 to 473.76 444.96)
@@ -1058,9 +1087,13 @@ print(json.dumps(dict(kept=kept, marks=marks, added=added, sizes=sizes, own=own,
   assert.deepEqual(got.own, ["plot.data.frame", "plot.function", "lines.numeric", "points.integer", "plot.numeric", "plot.integer",
     "plot.integer", "lines.integer", "lines.double", "plot.integer", "plot.integer", "plot.double", "points.integer",
     "points.numeric", "points.double", "points.double", "points.integer", "points.double", "text.numeric", "boxplot.default",
-    "boxplot.default", "boxplot.matrix", "boxplot.list", "barplot.table"].map((name) => refusal(`calling ${name} as the program defines it`)));
+    "boxplot.default", "boxplot.matrix", "boxplot.list", "barplot.table",
+    "barplot.numeric", "barplot.integer", "barplot.double", "barplot.matrix", "barplot.array", "barplot.default",
+    "hist.numeric", "hist.integer", "hist.double", "hist.default", "text.default", "text.integer", "boxplot.list"].map((name) => refusal(`calling ${name} as the program defines it`)));
   // (and those R doesn't call)
   assert.deepEqual(got.rs, got.rs.map(() => ""));
+  // (text in "NA" is black in R's pdf(), none is written for 0 and for a title in "NA")
+  assert.deepEqual(got.inks, [null, null, null, null, "transparent", "transparent"]);
   // (col = "NA" draws nothing: no line, no circle in R's pdf())
   assert.deepEqual(got.none, [[], 0]);
   // (Rill's own words: R draws these)

@@ -363,3 +363,29 @@ for (name in c("NA", "na", " NA")) { z(plot(1:3, col.main = name)); z(plot(1:3, 
 z <- function(x) { r <- tryCatch({ x; "done" }, error = function(e) paste("error:", conditionMessage(e))); cat("|", r, "|", format(par("usr")), "\n") }
 m <- matrix(1:6, 3)
 for (number in c(2147483647, 2147483648, 1e10, -1, -2147483647, -2147483648, -2147483649, -1e10)) { z(plot(1:3, col.main = number)); z(plot(1:3, col = number)); z(matplot(m, col.lab = number)) }
+
+# Vectors of colours with one that isn't a colour: which are looked at (R 4.5.3).
+
+#-- boxplot-colours-used
+z <- function(x) { r <- tryCatch({ x; "done" }, error = function(e) paste("error:", conditionMessage(e))); cat("|", r, "|", format(par("usr")), "\n") }
+z(boxplot(1:3, col = c(1, 1e10)))
+z(boxplot(1:3, col = c(1e10, 1)))
+z(boxplot(1:3, col = c(2, "bad")))
+z(boxplot(1:3, border = c(1, -1)))
+z(boxplot(1:3, border = c(-1, 1)))
+z(boxplot(list(1:3, 2:4), col = c(1, -1)))
+z(boxplot(list(1:3, 2:4), col = c(1, 2, -1)))
+z(boxplot(list(1:3, numeric(0)), col = c(1, -1)))
+z(boxplot(list(1:3, numeric(0)), border = c(1, "bad")))
+#-- legend-colours-all
+z <- function(x) { r <- tryCatch({ x; "done" }, error = function(e) paste("error:", conditionMessage(e))); cat("|", r, "|", format(par("usr")), "\n") }
+plot(1:3)
+z(legend("top", "a", bg = c(1, 1e10)))
+z(legend("top", "a", bg = c(1, "bad")))
+z(legend("top", "a", bg = c("bad", "worse")))
+z(legend("top", "a", bg = c(1, 2)))
+z(legend("top", "a", box.col = c(1, -1)))
+z(legend("top", "a", box.col = c(1, 2)))
+z(legend("top", "a", bg = c(1, "bad"), box.col = c(1, "worse")))
+z(legend("top", "a", bg = c(1, "bad"), bty = "n"))
+z(legend("top", "a", box.col = c(1, "bad"), bty = "n"))
