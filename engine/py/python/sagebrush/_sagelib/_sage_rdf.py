@@ -927,6 +927,10 @@ class ComplexDoubleElement:
 
     __slots__ = ("_z",)
 
+    def __format__(self, spec):
+        from _sage_real import _complex_format
+        return _complex_format(self, spec)
+
     def __init__(self, re, im):
         self._z = complex(float(re), float(im))
 

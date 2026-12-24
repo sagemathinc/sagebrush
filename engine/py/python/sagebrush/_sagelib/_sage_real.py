@@ -869,6 +869,60 @@ def _dec_format(neg, digits, exp, spec):
     return _pad(s, body, m)
 
 
+_COMPLEX_SPEC = _re.compile(r"\A(?:(?P<fill>.)?(?P<align>[<>=^]))?(?P<sign>[-+ ])?(?P<z>z)?(?P<alt>#)?(?P<zero>0)?(?P<width>[0-9]+)?"
+                            r"(?P<grouping>[,_])?(?:\.(?P<precision>[0-9]+))?(?P<type>[eEfFgGn%])?\Z", _re.S)
+
+
+def _complex_format(z, spec):
+    """format(z, spec) of an element of CC, CDF or a ComplexField, as Sage's:
+    the parts each formatted as a real number, joined as str(z) joins them,
+    and the whole padded to the width.  Without a presentation type a part
+    that is zero is left out, as str(z) leaves it out.
+
+    EXAMPLES::
+
+        sage: '{:.3f}'.format(CC(1, 2)), format(CDF(1/3, -2), '.2f'), f'{ComplexField(100)(1/3, 1):.5f}'
+        ('1.000 + 2.000*I', '0.33 - 2.00*I', '0.33333 + 1.00000*I')
+        sage: format(CC(0, 1), '.2f'), format(CC(0, 1), '.3'), format(CC(1, 2), '>20.1f')
+        ('0.00 + 1.00*I', '1.00*I', '         1.0 + 2.0*I')
+    """
+    if spec == "":
+        return str(z)
+    m = _COMPLEX_SPEC.match(spec)
+    if m is None:
+        raise ValueError("invalid format string")
+    if m.group("align") == "=":
+        raise ValueError("'=' alignment not allowed in complex format specifier")
+    t = m.group("type") or ""
+    part = "".join(m.group(k) or "" for k in ("alt", "zero", "grouping"))
+    if m.group("precision") is not None:
+        part += "." + m.group("precision")
+    part += "g" if t == "n" else t
+
+    def real(x, sign):
+        s = format(x, sign + part)
+        if m.group("z") and s.startswith("-") and not any(c in "123456789" for c in _re.split("[eE]", s)[0]):
+            s = sign.strip("-") + s[1:]
+        return s
+
+    a, b = z.real(), z.imag()
+    sign = m.group("sign") or ""
+    if not t and b == 0:
+        s = real(a, sign)
+    elif not t and a == 0:
+        s = real(b, sign) + "*I"
+    else:
+        s = real(b, "")
+        neg = s.startswith("-")
+        s = real(a, sign) + (" - " if neg else " + ") + (s[1:] if neg else s) + "*I"
+    n = int(m.group("width") or 0) - len(s)
+    if n <= 0:
+        return s
+    left = {"<": 0, "^": n // 2}.get(m.group("align"), n)
+    fill = m.group("fill") or " "
+    return fill * left + s + fill * (n - left)
+
+
 def _pad(sign, body, m):
     grouping = m.group("grouping")
     width = int(m.group("width") or 0)
@@ -4784,6 +4838,9 @@ class ComplexNumberMP:
     """
 
     __slots__ = ("_C", "_re", "_im")
+
+    def __format__(self, spec):
+        return _complex_format(self, spec)
 
     def __init__(self, C, re, im):
         self._C, self._re, self._im = C, re, im
