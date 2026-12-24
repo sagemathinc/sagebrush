@@ -133,6 +133,11 @@ export function render(src: string, opts: Options = {}): string {
         const text = trimAscii(marks.open(underlinedRule(this).exec(src)![1]!));
         return text === t.text ? t : { ...t, text, tokens: this.lexer.inline(text) };
       },
+      // (a "~" before a "/" is a home folder's: "~/a to ~/b" and "lab:~/a, or lab:~/b" aren't struck through)
+      del(src: string, masked: string, before?: string) {
+        const t = Tokenizer.prototype.del.call(this, src, masked, before);
+        return t && !t.raw.startsWith("~~") && (t.raw[1] === "/" || src[t.raw.length] === "/") ? undefined : t;
+      },
       blockquote(src: string) {
         quotes++;
         try {
