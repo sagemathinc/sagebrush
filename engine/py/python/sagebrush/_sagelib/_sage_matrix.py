@@ -5033,7 +5033,10 @@ def vector(*args):
             v = Vector(_norm(ring(x)) if ring is sa.QQ or ring is sa.ZZ else ring(x) for x in entries)
         except TypeError:
             raise TypeError("unable to convert the entries %r to elements of %r" % (entries, ring))
-        v._ring = ring
+        # (a vector over Laurent series is known by its entries, as one made from the series themselves: tagged
+        # with its ring it compared unequal to that one)
+        if not getattr(ring, "_laurent", False):
+            v._ring = ring
         return v
     elif ring is None and any(_is_sr_scalar(x) for x in entries):
         # (an element of a number field, or a polynomial, beside symbolic entries: in SR, by the field's embedding)

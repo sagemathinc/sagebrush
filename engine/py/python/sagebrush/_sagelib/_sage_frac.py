@@ -108,8 +108,13 @@ class _FractionField(_ParentMethods):
             q = _F(num)
             return FractionFieldElement(R(q.numerator), R(q.denominator))
         if type(num).__name__ == "Expression" and den is None and R.base_ring() is not _sa().SR:
-            from _sage_expr import _ring_fraction
-            return FractionFieldElement(*_ring_fraction(R, num))
+            # (by the ring's own conversion, where it is a polynomial: 1.5*t, t == 1; else as a quotient)
+            try:
+                n = R(num)
+            except (TypeError, ValueError, ArithmeticError):
+                from _sage_expr import _ring_fraction
+                return FractionFieldElement(*_ring_fraction(R, num))
+            return self._quotient(n, R(1))
         return self._quotient(num, R(1) if den is None else den)
 
     def _quotient(self, num, den):

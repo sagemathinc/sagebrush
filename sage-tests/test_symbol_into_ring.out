@@ -1466,3 +1466,43 @@ False False False True
 True True
 True True
 True True
+Frac(QQ[t])(0.500000000000000*t) -> 1/2*t
+0.500000000000000*t in Frac(QQ[t]) -> True
+Frac(QQ[t])(1.50000000000000*t + 0.250000000000000) -> 3/2*t + 1/4
+1.50000000000000*t + 0.250000000000000 in Frac(QQ[t]) -> True
+Frac(QQ[t])(2.00000000000000*t) -> 2*t
+2.00000000000000*t in Frac(QQ[t]) -> True
+Frac(QQ[t])(0.100000000000000) -> 1/10
+0.100000000000000 in Frac(QQ[t]) -> True
+Frac(QQ[t])(t == 1) -> t - 1
+t == 1 in Frac(QQ[t]) -> False
+Frac(ZZ[t])(0.500000000000000*t) -> refused
+0.500000000000000*t in Frac(ZZ[t]) -> False
+Frac(ZZ[t])(1.50000000000000*t + 0.250000000000000) -> refused
+1.50000000000000*t + 0.250000000000000 in Frac(ZZ[t]) -> False
+Frac(ZZ[t])(2.00000000000000*t) -> 2*t
+2.00000000000000*t in Frac(ZZ[t]) -> True
+Frac(ZZ[t])(0.100000000000000) -> refused
+0.100000000000000 in Frac(ZZ[t]) -> False
+Frac(ZZ[t])(t == 1) -> t - 1
+t == 1 in Frac(ZZ[t]) -> False
+Frac(K[t])(0.500000000000000*t) -> 1/2*t
+0.500000000000000*t in Frac(K[t]) -> True
+Frac(K[t])(1.50000000000000*t + 0.250000000000000) -> 3/2*t + 1/4
+1.50000000000000*t + 0.250000000000000 in Frac(K[t]) -> True
+Frac(K[t])(2.00000000000000*t) -> 2*t
+2.00000000000000*t in Frac(K[t]) -> True
+Frac(K[t])(0.100000000000000) -> 1/10
+0.100000000000000 in Frac(K[t]) -> True
+Frac(K[t])(t == 1) -> t - 1
+t == 1 in Frac(K[t]) -> False
+QQ: vector(L, [t, 1]) == over fractions -> (True, True)
+QQ: vector(L, [0, 1]) == over fractions -> (True, True)
+QQ: vector(L, [t + 1, 1]) == over fractions -> (True, True)
+QQ: == from the generator -> (True, False)
+QQ: its ring and sum -> (Laurent Series Ring in t over Rational Field, (2*t, 2), (3*t, 3), 1 + t^2, True)
+ZZ: vector(L, [t, 1]) == over fractions -> (True, True)
+ZZ: vector(L, [0, 1]) == over fractions -> (True, True)
+ZZ: vector(L, [t + 1, 1]) == over fractions -> (True, True)
+ZZ: == from the generator -> (True, False)
+ZZ: its ring and sum -> (Laurent Series Ring in t over Integer Ring, (2*t, 2), (3*t, 3), 1 + t^2, True)

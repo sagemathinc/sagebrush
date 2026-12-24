@@ -155,3 +155,21 @@ for R in (GF(5)['t'], GF(5)['t'].fraction_field(), Zmod(6)['t']):
 for R in (QQ['t'], QQ['t'].fraction_field(), ZZ['t']):
     v = vector(R, [t, 1]); w = vector(Zp(5, 4)['t'], [t, 1])
     print(v == w, w == v)
+
+# a fraction field takes what its polynomial ring takes: decimals and x == 1
+t = SR.var('t')
+for n, B in (('QQ', QQ), ('ZZ', ZZ), ('K', QuadraticField(2, 'a'))):
+    F = B['t'].fraction_field()
+    for v in (0.5*t, 1.5*t + 0.25, 2.0*t, SR(0.1), t == 1):
+        show(f'Frac({n}[t])({v})', lambda: F(v))
+        show(f'{v} in Frac({n}[t])', lambda: v in F)
+
+# a vector over Laurent series made from a symbol compares with others
+for n, B in (('QQ', QQ), ('ZZ', ZZ)):
+    L, F = LaurentSeriesRing(B, 't'), B['t'].fraction_field()
+    for c in (t, SR(0), t + 1):
+        u = vector(L, [c, 1])
+        show(f'{n}: vector(L, [{c}, 1]) == over fractions', lambda: (u == vector(F, [c, 1]), vector(F, [c, 1]) == u))
+    u = vector(L, [t, 1])
+    show(f'{n}: == from the generator', lambda: (u == vector(L, [L.gen(), 1]), u != vector(L, [L.gen(), 1])))
+    show(f'{n}: its ring and sum', lambda: (u.base_ring(), u + u, 3*u, u*u, u[0].parent() == L))
