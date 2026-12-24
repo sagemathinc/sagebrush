@@ -1,0 +1,55 @@
+{
+ "cases": [
+  {
+   "id": "scipen-9998",
+   "status": 0,
+   "stderr": "",
+   "stdout": "100000 \n"
+  },
+  {
+   "id": "scipen-9999",
+   "status": 0,
+   "stderr": "",
+   "stdout": "100000 \n"
+  },
+  {
+   "id": "scipen-10000",
+   "status": 0,
+   "stderr": "Warning message:\nIn options(scipen = 10000) : invalid 'scipen' 10000, used 9999\n",
+   "stdout": "100000 \n"
+  },
+  {
+   "id": "scipen-1e5",
+   "status": 0,
+   "stderr": "Warning message:\nIn options(scipen = 100000) : invalid 'scipen' 100000, used 9999\n",
+   "stdout": "100000 \n"
+  },
+  {
+   "id": "scipen-minus-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1e+05 \n"
+  },
+  {
+   "id": "scipen-minus-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1e+05 \n"
+  },
+  {
+   "id": "scipen-minus-10",
+   "status": 0,
+   "stderr": "Warning message:\nIn options(scipen = -1e+01) : invalid 'scipen' -10, used -9\n",
+   "stdout": "1e+05 \n"
+  },
+  {
+   "id": "scipen-minus-100",
+   "status": 0,
+   "stderr": "Warning message:\nIn options(scipen = -1e+02) : invalid 'scipen' -100, used -9\n",
+   "stdout": "1e+05 \n"
+  }
+ ],
+ "file": "rill-tests/access/test_7.R",
+ "format": "rill-out",
+ "v": 1
+}

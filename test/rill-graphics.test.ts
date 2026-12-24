@@ -19,7 +19,7 @@ import json, _rill, _graphics
 shown = []
 _graphics.host_display = lambda o: shown.append(o._repr_mimebundle_())
 _rill.host_shows_figures()
-s = _rill.session(); s.write_out = lambda t: None
+s = _rill.session(); s.write_out = lambda t: None; s.writers = s.write_out, s.write_err
 def figures(src):
     shown.clear()
     assert _rill.run_cell(src) == 0, _rill.cell_error()
@@ -510,7 +510,7 @@ print(json.dumps([labels, pch, fills, inks, boxes]))
 test("R graphics: the drawing functions' warnings have R's words", () => {
   const got = run(SHOW + `
 out = []
-s.write_err = lambda t: None
+s.write_err = lambda t: None; s.writers = s.write_out, s.write_err
 for src in ('plot(c(0, 1, 10), c(-1, 2, 30), log = "xy")', 'boxplot(1:4, notch = TRUE)', 'boxplot(c(1:4, 50), notch = TRUE, outline = FALSE)',
             'boxplot(list(a = 1:9, b = NA_real_, c = 2:6), notch = TRUE)', 'try(plot(-1:-3, log = "y"), silent = TRUE)'):
     s.last_warnings = []
@@ -560,7 +560,7 @@ fills = [[i[2] for i in page(c).items if i[0] == "rect"] for c in (
     'barplot(matrix(1:4, 2), beside = TRUE, col = c("#010000", "#020000", "#030000"))', 'barplot(matrix(1:4, 2), col = c("#010000", "#020000", "#030000"))',
     'barplot(matrix(c(1, NA, 2, 3), 2), beside = TRUE, col = c("#010000", "#020000", "#030000", "#040000"))')]
 greys = [i[2] for i in page('barplot(matrix(1:4, 2), beside = TRUE)').items if i[0] == "rect"]
-s.write_err = lambda t: None
+s.write_err = lambda t: None; s.writers = s.write_out, s.write_err
 s.last_warnings = []
 _rill.run_cell('try(plot(numeric(0)), silent = TRUE)')
 print(json.dumps([labels, none, rows, axis, bars, [m for _, m in s.last_warnings], names, fills, greys]))
@@ -587,7 +587,7 @@ print(json.dumps([labels, none, rows, axis, bars, [m for _, m in s.last_warnings
 
 test("R graphics: a notebook cell whose first plot has no room leaves nothing to the next cell", () => {
   const got = run(SHOW + `
-s.write_err = lambda t: None
+s.write_err = lambda t: None; s.writers = s.write_out, s.write_err
 out = []
 for src in ('par(mar = c(40, 1, 1, 1)); plot(1:3)', 'plot(1:3); points(1:3)', 'lines(1:3)', 'par(mar = c(40, 1, 1, 1)); plot(1:3)',
             'stopifnot(par("mar") == c(5.1, 4.1, 4.1, 2.1)); par(mfrow = c(1, 2)); plot(1:3)', 'plot(1:3)'):

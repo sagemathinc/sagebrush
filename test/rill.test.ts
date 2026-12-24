@@ -1056,11 +1056,12 @@ test("aggregate() with FUN = \"array\" shadowed globally is refused, not the glo
   }
 });
 
-// (#4219) a name R has in its own packages but Sagebrush has no builtin for (eigen, kronecker) is refused by
+// (#4219) a name R has in its own packages but Sagebrush has no builtin for (eigen, pbirthday) is refused by
 // aggregate()'s default and formula methods, never the global function of that name: with eigen <- sum, R 4.5.3 finds
 // its own eigen() and errors (a non-square matrix), where the global sum would print the groups' totals 7 and 17
 test("aggregate() with FUN = a name of R's own packages shadowed globally is refused, not the global function's value", () => {
-  for (const name of ["eigen", "kronecker"]) {
+  // (and builtins that aren't among the recorded ones: R would find its own)
+  for (const name of ["eigen", "pbirthday", "kronecker", "intToUtf8", "embed", "max.col", "rapply", "arrayInd"]) {
     for (const call of ['aggregate(7:9, list(g = c(1, 2, 2)), FUN = "NAME")',
                         'aggregate(x ~ g, data.frame(x = 7:9, g = c(1, 2, 2)), FUN = "NAME")']) {
       const src = name + " <- sum; " + call.replace("NAME", name);
@@ -1711,11 +1712,10 @@ print(json.dumps(out))
 // data frames and matrices: refused in words, never another answer than R 4.5.3's
 test("data frames, cor(), cov() and var() refuse what they don't follow R in", () => {
   for (const [src, what] of [
-    ["cor(matrix(c(1, NA, 3, 4, 5, 7), 3))", "cor\\(\\) and cov\\(\\) of a matrix with NA or NaN"],
-    ["cor(data.frame(a = c(1, NA, 3), b = 1:3), use = 'complete.obs')", "cor\\(\\) and cov\\(\\) of a matrix with NA or NaN"],
-    ["cov(matrix(1:6, 3), use = 'pairwise.complete.obs')", "cor\\(\\) and cov\\(\\) of a matrix with use = \"pairwise.complete.obs\""],
+    ["cor(matrix(1:3, 3), use = 'pairwise', method = 'kendall')", "cor\\(\\) of one column with use = \"pairwise.complete.obs\" and method = \"kendall\""],
+    ["cor(matrix(1:6, 3), 1:3)", "cor\\(\\) and cov\\(\\) of a matrix and another value"],
     ["cor(1:3, data.frame(a = 1:3))", "cor\\(\\) and cov\\(\\) of a data frame and another value"],
-    ["var(matrix(1:6, 3))", "var\\(\\) of a matrix or a value with attributes \\(A3's matrices\\)"],
+    ["var(matrix(1:6, 3), 1:3)", "var\\(\\) of a matrix and another value"],
     ["expand.grid(x = c(a = 1, b = 2), y = 1:2)", "expand.grid\\(\\) of a vector with element names"],
     ['d <- data.frame(a = 1:2, b = 3:4); d[, 1] <- matrix(5:6, 2)', "\\[<- of a data frame's column with a matrix"],
     ['d <- data.frame(a = 1:2, b = 3:4); d[, 1] <- integer()', "\\[<- of a data frame with no values"],
@@ -4105,17 +4105,18 @@ cases = {
   # strings too; fivenum of a named vector, its five names)
   "median(z)": 64 + 50 * 64,
   "quantile(z)": 5 * 64 + 50 * 64 + 5 * 136,
-  "var(z)": 64 + 50 * 64,
-  "sd(z)": 64 + 50 * 64,
+  # (var, sd, cov and cor: their numbers' exact integers too, stats.INTEGER_BYTES each)
+  "var(z)": 64 + 50 * 88,
+  "sd(z)": 64 + 50 * 88,
   "fivenum(w)": 5 * 64 + 50 * 64 + 5 * 136,
   "IQR(z)": 64 + 50 * 64,
   "mad(z)": 64 + 50 * 64,
   "summary(z)": 7 * 64 + 50 * 64 + 7 * 136,
   # (summary of a data frame: one column's copy as floats at a time, and nine cell strings a column)
   "summary(dz)": 50 * 64 + 9 * 136,
-  # (cor and cov: the result and both vectors' copies as floats)
-  "cor(x, z)": 64 + 100 * 64,
-  "cov(x, z)": 64 + 100 * 64,
+  # (cor and cov: the result, and both vectors' copies as floats and exact integers)
+  "cor(x, z)": 64 + 100 * 88,
+  "cov(x, z)": 64 + 100 * 88,
   # (lm: the design, response and fit as floats, three copies of each of the n x (p + 2) values, and the QR's reflections)
   "lm(z ~ x)": (2 + 4 * 4) * 50 * 64,
   "dpois(x, y)": (50 + 50 + 50) * 64,
@@ -7468,10 +7469,10 @@ print(json.dumps(r))
   }
 });
 
-// (the TESTS HOLD on #10208) the order of an environment's names is built inside the reservation, never before
-// it: envs.order() runs with the result reserved, ls(pattern =) hands the names to the regex translator without
-// copying them, and new.env(size = Inf) is a refusal, not a host error
-test("environments: R's name order is built only after its reservation", () => {
+// (the TESTS HOLD on #10208) the list of an environment's names (in the order made) is built inside the reservation,
+// never before it: envs.order() runs with the result reserved, ls(pattern =) hands the names to the regex
+// translator without copying them, and new.env(size = Inf) is a refusal, not a host error
+test("environments: the names' order is built only after its reservation", () => {
   const got = py(`
 import json, io
 import _rill
@@ -7505,7 +7506,7 @@ except Exception as e:
 print(json.dumps(r))
 `);
   for (const src of ["names(e)", "names(as.list(e))", "names(eapply(e, length))", "ls(e, sorted = FALSE)"]) {
-    assert.deepEqual(got[src], [["a", "b"], [["order", true]]], src);
+    assert.deepEqual(got[src], [["b", "a"], [["order", true]]], src);
   }
   assert.deepEqual(got["names(u)"], [["y", "x"], [["order", true]]]);
   // (ls(pattern =) checks its pattern against the names it lists, its snapshot, built inside its reservation and
@@ -7917,9 +7918,9 @@ print(json.dumps(r))
   assert.deepEqual(JSON.parse(r.stdout.trim().split("\n").pop()!), { "sample.int(100000, 0)": [0, true], "sample.int(100000, 1)": [1, true] });
 });
 
-// cor() and cov() of a data frame alone are R's correlation (covariance) matrix of its columns, which Rill doesn't
-// compute yet: refused, never R's "supply both" error, which is a vector's alone (stats/test_3). A numeric matrix
-// with no NA is computed (_matrix); one with NA is refused, after R's errors for missing observations.
+// cor() and cov() of a data frame alone are R's correlation (covariance) matrix of its columns, never R's "supply both"
+// error, which is a vector's alone (stats/test_3). With use = "complete.obs" the rows without a missing value count
+// (stats/test_22), after R's errors for missing observations.
 test("cor() and cov() of a data frame alone are its matrix's, a vector alone R's error, and missing observations R's errors", () => {
   const got = py(`
 import json
@@ -7931,7 +7932,7 @@ out = []
 for src in ("cor(longley)", "cov(swiss)", "cor(matrix(c(1, 2, 3, 4, 2, 4, 6, 9), 4))", "cor(1:3)", "cov(c(1, 2, 3))",
             "cor(data.frame(x = character(0)))", "cov(data.frame(x = factor(character(0))))",
             "cor(data.frame(x = numeric(0), y = character(0)))",
-            # (R's errors for missing observations come first and stay catchable; some complete rows are used)
+            # (R's errors for missing observations come first and stay catchable)
             "cor(matrix(c(NA, 2, 3, 4), 2), use = 'all.obs')", "cov(matrix(c(NA, NA, 1, 2), 2), use = 'complete.obs')",
             "cor(data.frame(x = character(0)), use = 'all.obs')", "cor(matrix(c(NA, 2, 3, 4), 2), use = 'complete.obs')"):
     try:
@@ -7944,7 +7945,126 @@ for src in ("cor(longley)", "cov(swiss)", "cor(matrix(c(1, 2, 3, 4, 2, 4, 6, 9),
 print(json.dumps(out))
 `);
   assert.deepEqual(got, ["ran", "ran", "ran", "supply both 'x' and 'y' or a matrix-like 'x'", "supply both 'x' and 'y' or a matrix-like 'x'",
-    "ran", "ran", "ran", "missing observations in cov/cor", "no complete element pairs", "'x' is empty", "refused"]);
+    "ran", "ran", "ran", "missing observations in cov/cor", "no complete element pairs", "'x' is empty", "ran"]);
+});
+
+// errors that arise inside R's own functions: Rill names no call ("Error: message"; the corpus holds the messages,
+// stats/test_21 and test_25)
+test("cor()'s, cov()'s, var()'s and sd()'s errors for na.rm, method and an empty use stand without a call", () => {
+  const got = py(`
+import json, _rill
+out = []
+for src in ("cor(1:2, 1:2, use = character(0))", "cov(1:2, 1:2, use = c('e', 'c'))", "cor(1:2, 1:2, method = c('pearson', 'kendall'))",
+            "cov(1:2, 1:2, method = 1)", "cor(1:2, 1:3, use = 'p', method = 'k')", "var(1:2, na.rm = NA)", "sd(1:2, na.rm = 'yes')"):
+    e = []
+    _rill.run(src, lambda t: None, e.append)
+    out.append("".join(e).split("\\n")[0])
+# (the recycling warning says which argument, R 4.5.3)
+for src in ("cor(c(1, 2), c(3, 1, NA), use = 'c', method = 'k')", "cov(c(3, 1, NA), c(1, 2), use = 'n', method = 's')"):
+    e = []
+    _rill.run(src, lambda t: None, e.append)
+    out.append("".join(e).strip().split("\\n")[-1].strip().split("vector ")[-1])
+print(json.dumps(out))
+`);
+  assert.deepEqual(got, ["Error: argument is of length zero", "Error: the condition has length > 1", "Error: 'arg' must be of length 1",
+    "Error: 'arg' must be NULL or a character vector", "Error: not all arguments have the same length",
+    "Error: missing value where TRUE/FALSE needed", "Error: argument is not interpretable as logical",
+    "length (arg 1)", "length (arg 2)"]);
+});
+
+// the time limit of cor(), cov(), var() and sd() is an estimate made before the work, so both sides of it are tested on
+// the estimate; ordinary data that takes under a minute is not refused, and a refusal comes at once
+test("cor(), cov() and sd() are refused above an estimated minute, not below", () => {
+  const got = py(`
+import json
+import _rill.stats as S
+from _rill.eval import NotSupported
+def fits(what, *a):
+    try:
+        S._in_time("x", what(*a))
+        return True
+    except NotSupported:
+        return False
+e, k = S._exact_seconds, S._kendall_seconds
+pairs = lambda p: p * (p + 1) // 2
+out = {"sd 4e6": fits(e, 4000000, 1, 1, 80), "10000 x 100": fits(e, 10000, 100, pairs(100), 80), "1000 x 300": fits(e, 1000, 300, pairs(300), 80),
+       "2 x 3000": fits(e, 2, 3000, pairs(3000), 80), "2 x 5000": fits(e, 2, 5000, pairs(5000), 80),
+       "10000 x 1000": fits(e, 10000, 1000, pairs(1000), 80), "widest 1e6": fits(e, 1000000, 2, 3, 2150), "widest 2e7": fits(e, 20000000, 2, 3, 2150),
+       "kendall 5001": fits(k, 5001), "kendall 5e5": fits(k, 500000), "kendall 1e6": fits(k, 1000000)}
+x = [float(i % 7) for i in range(1000)]
+S.EXACT_SECONDS = S._exact_seconds(1000, 2, 3, S._exponents(x)[1])
+at = S.column_correlation(x, x)
+S.EXACT_SECONDS *= 0.999
+try:
+    S.column_correlation(x, x); past = "ran"
+except NotSupported:
+    past = "refused"
+S.EXACT_SECONDS = S._kendall_seconds(1000)
+kat = S.kendall_correlation(x, x)
+S.EXACT_SECONDS *= 0.999
+try:
+    S.kendall_correlation(x, x); kpast = "ran"
+except NotSupported:
+    kpast = "refused"
+print(json.dumps([out, at, past, kat, kpast]))
+`);
+  assert.deepEqual(got, [{ "sd 4e6": true, "10000 x 100": true, "1000 x 300": true, "2 x 3000": true, "2 x 5000": false,
+    "10000 x 1000": false, "widest 1e6": true, "widest 2e7": false, "kendall 5001": true, "kendall 5e5": true, "kendall 1e6": false },
+    1, "refused", 1, "refused"]);
+});
+
+// (use = "pairwise.complete.obs" works in two parts, the columns without a missing value and the other pairs: their
+// estimates are added, and a call over the minute is refused before either part computes anything)
+test("cor() of a matrix with some missing values is refused by the time of both its parts, before it computes", () => {
+  const got = py(`
+import json
+import _rill.stats as S
+from _rill.eval import NotSupported, Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+def run(code):
+    for e in parse(code):
+        s.evaluate(e)
+kernels = {n: getattr(S, n) for n in ("_correlations", "_pair_value", "_ranks")}
+def started(*a, **k):
+    raise ZeroDivisionError
+def begins(code):
+    """Whether the call gets as far as to compute."""
+    for n in kernels:
+        setattr(S, n, started)
+    try:
+        run(code)
+    except NotSupported:
+        return "refused"
+    except ZeroDivisionError:
+        return "computes"
+    finally:
+        for n, f in kernels.items():
+            setattr(S, n, f)
+out = []
+run("m <- matrix(1:1000000, 10000)")
+for k in (32, 33, 34, 40):
+    run("m[1, 1:%d] <- NA" % k)
+    out.append(begins('cor(m, use = "pairwise")'))
+run("x <- matrix(rep(1:2, 272500), 1000); x[1, 501:545] <- NA")
+out.append(begins('cor(x, use = "p")'))
+# (a small matrix computed at a limit of just its estimate, and refused just under it)
+run("d <- matrix((1:120 * 7) %% 31, 20); d[3, 5:6] <- NA")
+n, columns = 20, [[float(v) for v in s.globals["d"].data[j * 20:(j + 1) * 20]] for j in range(4)]
+for method, more in (("pearson", 0), ("spearman", 11 * n * S.PAIR_RANK_SECONDS), ("kendall", S._kendall_seconds(n, 21))):
+    part = columns if method == "pearson" else [S._ranks(c) for c in columns]
+    pairs = 21 if method == "kendall" else 11
+    whole = 0 if method == "kendall" else S._exact_seconds(n, 4, 10, max(S._exponents(c)[1] for c in part))
+    both = pairs * (S.PAIR_SECONDS + n * S.PAIR_NUMBER_SECONDS) + more + whole
+    for limit in (both * 1.0001, both * 0.9999):
+        S.EXACT_SECONDS = limit
+        out.append(begins('cor(d, use = "p", method = "%s")' % method))
+    S.EXACT_SECONDS = both * 1.0001
+    run('r <- cor(d, use = "p", method = "%s")' % method)
+    out.append(len(s.globals["r"].data))
+print(json.dumps(out))
+`);
+  assert.deepEqual(got, ["computes", "refused", "refused", "refused", "refused", ...Array(3).fill(["computes", "refused", 36]).flat()]);
 });
 
 // (the checks for missing observations read a matrix's or data frame's storage in place: a 70,000-row or a
@@ -8020,6 +8140,55 @@ print(json.dumps(out))
     // (raising "too large" takes some 140 to 370 kB whatever the size; one copy of 70,000 doubles is 560,000 bytes)
     const limit = result === "too large" ? 512 * 1024 : 64 * 1024;
     assert.ok(peak > 0 && peak < limit, `${code}: allocated ${peak} bytes while checking 70,000 rows or columns`);
+  }
+});
+
+// (a matrix's columns, their ranks and their exact integers are reserved together: measured on the host's CPython, whose
+// tracemalloc counts every allocation, for narrow, wide and packed matrices, integers and doubles, missing values or none)
+test("§8.5: cor() and cov() of a matrix stay within their reservation, for each method and use", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+def run(code):
+    for e in parse(code):
+        s.evaluate(e)
+mem.SMALL_BYTES = 0
+reserved = [0]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    r = real_enter(self)
+    reserved[0] = max(reserved[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+out = {}
+# (the modules are loaded first)
+run('cor(matrix(c(1, 2, 4, 3, 5, 1), 3), use = "pairwise", method = "spearman")')
+for n, p, methods in ((2000, 49, "s"), (500, 60, "ps"), (8000, 2, "psk"), (40, 100, "ps"), (2000, 6, "psk")):
+    run("i <- matrix((1:%d * 7919L) %%%% 100003L, %d); d <- i + 0.5" % (n * p, n))
+    run("im <- i; im[2, 1:2] <- NA; dm <- d; dm[seq(2, %d, 2), 1] <- NA" % n)
+    for x in ("i", "d", "im", "dm"):
+        for method in methods:
+            for use in ("pairwise", "complete"):
+                code = 'r <- %s(%s, use = "%s", method = "%s")' % ("cor" if x != "d" or use == "pairwise" else "cov", x, use, method)
+                tree = parse(code)[0]
+                reserved[0] = 0
+                tracemalloc.start()
+                s.evaluate(tree)
+                out["%d x %d: %s" % (n, p, code)] = [tracemalloc.get_traced_memory()[1], reserved[0]]
+                tracemalloc.stop()
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 240000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = Object.entries<any>(JSON.parse(r.stdout.trim().split("\n").pop()!));
+  assert.equal(got.length, 88);
+  for (const [code, [peak, reserved]] of got) {
+    assert.ok(peak > 100000, `${code}: the measure saw the columns (${peak})`);
+    assert.ok(peak <= reserved, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
   }
 });
 

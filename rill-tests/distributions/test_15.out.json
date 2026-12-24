@@ -1,0 +1,19 @@
+{
+ "cases": [
+  {
+   "id": "d15-df-log-far",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  -1.418939e+00           -Inf -2.247116e+307 -5.357543e+300\n[1]       -Inf -0.6137056\n"
+  },
+  {
+   "id": "d15-log-far-others",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.2419707\n[1]  -3.458446e+02 -1.500000e+300\n[1] -Inf\n"
+  }
+ ],
+ "file": "rill-tests/distributions/test_15.R",
+ "format": "rill-out",
+ "v": 1
+}

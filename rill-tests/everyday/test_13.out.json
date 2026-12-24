@@ -1,0 +1,361 @@
+{
+ "cases": [
+  {
+   "id": "captured-own-method-integer-double",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 5\"\n"
+  },
+  {
+   "id": "captured-own-method-double-integer",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 5\"\n"
+  },
+  {
+   "id": "captured-own-method-list-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"  a\" \"1 1\"\n"
+  },
+  {
+   "id": "captured-own-method-matrix-array",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \", , 1\"     \"\"          \"     [,1]\" \"[1,]    1\" \"\"         \n"
+  },
+  {
+   "id": "captured-own-method-numeric",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "captured-own-method-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "captured-own-method-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "captured-own-method-noquote",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] a\"\n"
+  },
+  {
+   "id": "captured-own-method-rle",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"Run Length Encoding\" \"  lengths: int 1\"    \"  values : num 1\"   \n"
+  },
+  {
+   "id": "captured-own-method-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] a\"     \"Levels: a\"\n"
+  },
+  {
+   "id": "captured-own-method-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"  a\" \"1 1\"\n"
+  },
+  {
+   "id": "captured-own-method-default",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 5\"\n"
+  },
+  {
+   "id": "captured-own-method-default-classed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 5\"            \"attr(,\\\"class\\\")\" \"[1] \\\"yy\\\"\"      \n"
+  },
+  {
+   "id": "captured-own-method-local",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 5\"\n"
+  },
+  {
+   "id": "captured-own-method-class",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "captured-own-method-caller",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] FALSE\"\n"
+  },
+  {
+   "id": "captured-own-print",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 5\"\n"
+  },
+  {
+   "id": "captured-message-inside",
+   "status": 0,
+   "stderr": "b\nc\n",
+   "stdout": "[1] \"a\"\n[1] \"0\"\n"
+  },
+  {
+   "id": "captured-message-inside-twice",
+   "status": 0,
+   "stderr": "3\nb\n5\nc\n",
+   "stdout": "[1] \"4\"\n[1] \"2\"\n[1] \"1\"\n[1] \"0\"\n"
+  },
+  {
+   "id": "captured-message-inside-error",
+   "status": 0,
+   "stderr": "b\n",
+   "stdout": "character(0)\n"
+  },
+  {
+   "id": "captured-output-inside-message",
+   "status": 0,
+   "stderr": "",
+   "stdout": "c\n[1] \"a\"\n[1] \"b\"\n"
+  },
+  {
+   "id": "captured-message-deepest",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "captured-message-too-deep",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"all 128 connections are in use\"\n"
+  },
+  {
+   "id": "captured-both-too-deep",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"all 128 connections are in use\"\n"
+  },
+  {
+   "id": "rapply-expression",
+   "status": 0,
+   "stderr": "",
+   "stdout": "expression(\"k\", \"k\")\n"
+  },
+  {
+   "id": "rapply-extra-unused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"unused argument (foo = 2)\"\n"
+  },
+  {
+   "id": "kronecker-function-extra",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5 6\n"
+  },
+  {
+   "id": "kronecker-function-dots",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4 5\n"
+  },
+  {
+   "id": "strtrim-list-formula",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\"     \"y ~ x\"\n"
+  },
+  {
+   "id": "captured-list-own-numeric",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[[1]]\" \"[1] 1\" \"\"      \"$a\"    \"[1] 2\" \"\"     \n"
+  },
+  {
+   "id": "captured-list-own-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[[1]]\"     \"[1] a\"     \"Levels: a\" \"\"         \n"
+  },
+  {
+   "id": "captured-list-own-class",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[[1]]\"      \"mine\"       \"\"           \"[[2]]\"      \"[[2]][[1]]\"\n[6] \"mine\"       \"\"           \"\"          \n"
+  },
+  {
+   "id": "captured-list-own-noquote",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[[1]]\"      \"[1] 1\"      \"\"           \"[[2]]\"      \"[[2]][[1]]\"\n[6] \"[1] a\"      \"\"           \"\"          \n"
+  },
+  {
+   "id": "captured-list-own-default",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[[1]]\"            \"[1] 1\"            \"attr(,\\\"class\\\")\" \"[1] \\\"zz\\\"\"      \n[5] \"\"                \n"
+  },
+  {
+   "id": "captured-own-method-ordered",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "captured-own-method-simple-error",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "captured-own-method-condition",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"<simpleError: a>\"\n"
+  },
+  {
+   "id": "captured-own-method-next",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"zz [1] 1 2 3\"      \"attr(,\\\"class\\\")\"  \"[1] \\\"zz\\\" \\\"yy\\\"\"\n[4] \"[1] 1\"             \"Levels: 1\"         \"[1] 1 2\"          \n"
+  },
+  {
+   "id": "captured-own-method-next-default",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 1\"            \"attr(,\\\"class\\\")\" \"[1] \\\"zz\\\"\"      \n"
+  },
+  {
+   "id": "captured-own-method-print",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 1 2 3\" \"[1] 5\"     \"[[1]]\"     \"[1] 1\"     \"\"         \n"
+  },
+  {
+   "id": "captured-own-method-print-numeric",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "captured-own-method-caller-default",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \" |\"\n"
+  },
+  {
+   "id": "captured-own-method-caller-helper",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \" |\"\n"
+  },
+  {
+   "id": "captured-own-method-recursive-helper",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"ok\"\n"
+  },
+  {
+   "id": "rapply-expression-inside",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[[1]][[1]]\n[1] \"k\"\n\n\n[[2]]\n[1] \"k\"\n\n"
+  },
+  {
+   "id": "rapply-extra-partial",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n"
+  },
+  {
+   "id": "captured-own-method-lapply-print",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"num\" \"num\"\n"
+  },
+  {
+   "id": "captured-own-method-next-noquote",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[[1]]\"            \"[1] a\"            \"\"                 \"attr(,\\\"class\\\")\"\n[5] \"[1] \\\"zz\\\"\"      \n"
+  },
+  {
+   "id": "captured-own-method-prints-parts",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 1\"     \"[1] \\\"a\\\"\"\n"
+  },
+  {
+   "id": "rapply-extra-exact-begins-another",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"5 1\"\n"
+  },
+  {
+   "id": "kronecker-extra-exact-begins-another",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  8 11\n"
+  },
+  {
+   "id": "mended-split-message-length",
+   "status": 0,
+   "stderr": "",
+   "stdout": "the condition has length > 1 \n"
+  },
+  {
+   "id": "mended-split-message-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "missing value where TRUE/FALSE needed \nargument is of length zero \nargument is not interpretable as logical \n"
+  },
+  {
+   "id": "mended-split-output",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'split' argument \ninvalid 'split' argument \n[1] \"[1] 1\"\n"
+  },
+  {
+   "id": "mended-type-named",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'arg' must be of length 1 \n[1] \"[1] 1\"\n"
+  },
+  {
+   "id": "mended-own-print-factor-called",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"F\"\n"
+  },
+  {
+   "id": "mended-own-print-posixct-called",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 1\"\n"
+  },
+  {
+   "id": "mended-caller-by-another-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"FALSE\"\n"
+  },
+  {
+   "id": "mended-own-print-other-class-called",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 1\"\n"
+  }
+ ],
+ "file": "rill-tests/everyday/test_13.R",
+ "format": "rill-out",
+ "v": 1
+}

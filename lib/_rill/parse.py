@@ -41,7 +41,9 @@ NOT_PIPED = frozenset("""! != $ $<- %% %*% %/% & && ( * + - / : :: ::: < <- <<- 
 function if next repeat return while { | || ~""".split())
 UNARY = {"?": 10, "~": 50, "!": 80, "-": 140, "+": 140}
 POSTFIX = 160          # ( [ [[ $ @
-# R's parser stack holds 9998 units (rill-tests/parse/test_5.R)
+# How deep a statement can nest before "out of memory while parsing": each construct counts the units found for it in
+# rill-tests/parse/test_5.R, from the deepest that is read and the next, an error (depth-unary-9997 and -9998, depth-pow-4999
+# and -5000, ...)
 PARSER_CAPACITY = 9998
 # "unexpected X in ...": R quotes the statement's last 256 bytes up to the token, its last two lines, at most
 # 192 bytes of each (R 4.5.3, rill-tests/parse/test_6.R)
