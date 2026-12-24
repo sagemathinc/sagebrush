@@ -180,3 +180,66 @@ export function agentOf(l: Kept[]): Said | undefined {
   const c = currentOf(l);
   return c && writer(c.rec);
 }
+
+// ---- the board's threads
+/** an agent's claim lapses this long after its last word in the thread */
+export const CLAIM_MS = 4 * 3_600_000;
+/** by: an agent, as its place says; the person ("person"); or who says they're the person, with a key nobody here knows. */
+export type GBy = Said | "person" | { unknown: string };
+export type GPost = {
+  id: string; at: number; by: GBy; kind: PostData["kind"]; text: string;
+  /** the person's: how many versions of it there are, when it was changed, until when it holds, and that it holds no more */
+  version: number; changed?: number; until?: number; ended?: { how: "withdrawn" | "done"; at: number };
+  /** a proposal: what the person made of it (note: as which) */
+  decided?: { how: "kept" | "dropped"; at: number; note?: string };
+};
+export type GThread = { id: string; title: string; created: number; updated: number; posts: GPost[]; claim?: { by: Said; /** since when it's theirs */ since: number; /** their last claim */ at: number; until: number }; done?: { by: "person" | Said; at: number } };
+const byOf = (k: Kept): GBy => (k.person ? "person" : isSigned(k.rec.by) ? { unknown: k.rec.by.key } : k.rec.by);
+const agentIs = (a: Said) => `${a.host}/${a.conversation ?? ""}`;
+/** The threads the records make, by id. A thread whose first post hasn't come yet isn't among them.
+ *  - Only the person's own later version changes or withdraws a post of theirs; an agent's post never changes.
+ *  - Of the claims that hold now, the one that began first has the thread (then the lower id), so agents that couldn't
+ *    see each other's claims agree once they can.
+ *  - Done by the person: their posts in it before then no longer hold. An agent's done ends the thread, not those. */
+export function boardOf(records: Iterable<Kept>, now: number, only?: string): Map<string, GThread> {
+  const by = new Map<string, Kept[]>(), out = new Map<string, GThread>();
+  for (const k of records) if (["post", "claim", "done", "decide"].includes(k.rec.kind) && (only === undefined || k.rec.of === only)) { const l = by.get(k.rec.of); if (l) l.push(k); else by.set(k.rec.of, [k]); }
+  const early = (a: Kept, b: Kept) => a.rec.at - b.rec.at || (a.id < b.id ? -1 : 1);
+  for (const [id, l] of by) {
+    l.sort(early);
+    const posts = new Map<string, Kept[]>(), titles = l.filter((k) => k.rec.kind === "post" && k.rec.data.title !== undefined), opener = titles.find((k) => k.person) ?? titles[0];
+    if (!opener) continue;
+    for (const k of l) if (k.rec.kind === "post") { const p = k.rec.data.post as string; posts.set(p, [...(posts.get(p) ?? []), k]); }
+    const ends = l.filter((k) => k.rec.kind === "done" && (k.person || !isSigned(k.rec.by)));
+    const theirEnd = last(ends.filter((k) => k.person)), endedAt = ends.filter((k) => k.person && k.rec.data.open !== true).at(-1)?.rec.at ?? 0;
+    const made: GPost[] = [];
+    for (const [pid, v] of posts) {
+      const own = v.filter((k) => k.person), c = own.length ? last(own)! : v[0], d = c.rec.data as unknown as PostData, first = own.length ? own[0] : c;
+      const decided = last(l.filter((k) => k.rec.kind === "decide" && k.person && k.rec.data.post === pid));
+      const over = d.ended ? { how: "withdrawn" as const, at: c.rec.at } : endedAt >= c.rec.at ? { how: "done" as const, at: endedAt } : undefined;
+      made.push({
+        id: pid, at: first.rec.at, by: byOf(c), kind: d.kind, text: d.text, version: own.length || 1,
+        ...(own.length > 1 && !d.ended ? { changed: c.rec.at } : {}), ...(d.until !== undefined ? { until: d.until } : {}), ...(own.length && over ? { ended: over } : {}),
+        ...(decided && d.kind === "proposal" ? { decided: { how: decided.rec.data.how as "kept" | "dropped", at: decided.rec.at, ...(decided.rec.data.note ? { note: decided.rec.data.note as string } : {}) } } : {}),
+      });
+    }
+    made.sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
+    // (open again: the person's word, or a post of theirs, after the end)
+    const end = ends.filter((k) => k.rec.data.open !== true && !(theirEnd && theirEnd.rec.data.open === true && theirEnd.rec.at >= k.rec.at) && !made.some((p) => p.by === "person" && p.at > k.rec.at)).at(-1);
+    const claims = new Map<string, { by: Said; since: number; at: number; until: number; id: string }>();
+    for (const k of l) {
+      if (isSigned(k.rec.by) || (k.rec.kind !== "claim" && k.rec.kind !== "post")) continue;
+      const a = agentIs(k.rec.by), c = claims.get(a), holds = !!c && k.rec.at < c.until;
+      if (k.rec.kind === "post") { if (holds) c!.until = k.rec.at + CLAIM_MS; }
+      else if (k.rec.data.release === true) claims.delete(a);
+      else claims.set(a, { by: k.rec.by, since: holds ? c!.since : k.rec.at, at: k.rec.at, until: k.rec.at + CLAIM_MS, id: k.id });
+    }
+    const c = end ? undefined : [...claims.values()].filter((x) => x.until > now).sort((a, b) => a.since - b.since || (a.id < b.id ? -1 : 1))[0];
+    out.set(id, {
+      id, title: opener.rec.data.title as string, created: made[0].at, updated: Math.max(...made.map((p) => p.at), ...ends.map((k) => k.rec.at)), posts: made,
+      ...(c ? { claim: { by: c.by, since: c.since, at: c.at, until: c.until } } : {}),
+      ...(end ? { done: { by: end.person ? "person" as const : end.rec.by as Said, at: end.rec.at } } : {}),
+    });
+  }
+  return out;
+}

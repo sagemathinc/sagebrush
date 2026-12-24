@@ -43,11 +43,12 @@ export function openGlobal(o: GlobalOptions) {
   const macOf = (k: Kept) => createHmac("sha256", Buffer.from(o.macKey)).update(JSON.stringify(["global record, v1", k.id, k.person, k.from ?? null])).digest("hex");
   const same = (a: string, b: unknown) => { const x = Buffer.from(a, "hex"), y = Buffer.from(typeof b === "string" ? b : "", "hex"); return x.length === y.length && timingSafeEqual(x, y); };
   const all = new Map<string, Kept>(), about = new Map<string, Kept[]>(), size = new Map<string, number>();
-  let bytes = 0, digest: string | null = null;
+  let bytes = 0, rev = 0, digest: string | null = null;
   const listeners: ((came: Kept[]) => void)[] = [];
 
   function keep(k: Kept, len: number) {
     const was = all.get(k.id);
+    rev++;
     all.set(k.id, k);
     const l = about.get(k.rec.of) ?? [];
     about.set(k.rec.of, was ? l.map((x) => (x.id === k.id ? k : x)) : [...l, k]);
@@ -119,6 +120,8 @@ export function openGlobal(o: GlobalOptions) {
     all: () => all.values(), of: (id: string): Kept[] => about.get(id) ?? [], get: (id: string) => all.get(id), count: () => all.size,
     ids: () => [...all.keys()].sort(),
     digest: () => (digest ??= createHash("sha256").update([...all.keys()].sort().join("\n")).digest("hex")),
+    /** grows with each change here, whose word one is among them */
+    rev: () => rev,
     /** a device said its signing key: what it signed before is the person's from now on */
     settle: () => tell(settle()),
     onChange: (f: (came: Kept[]) => void) => { listeners.push(f); },

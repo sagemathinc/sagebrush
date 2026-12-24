@@ -174,7 +174,7 @@ export function registerBoardVerbs(t: VerbTable, board: Board, w: BoardWith) {
         return { agents: r.agents.length, wakes: board.person!.holds(x) ? r.wakes.filter((c) => !gave.has(c) && !w.woken(c, wakeKey(x, c))).length : 0 };
       }
       const x = p.thread === undefined ? undefined : board.get(p.thread) ?? refused("there's no such thread");
-      if (p.scope !== undefined && (x || !SCOPE_RE.test(p.scope))) refused(x ? "a reply has its thread's scope" : "scope is host, or group:<tag>");
+      if (p.scope !== undefined && (x || !SCOPE_RE.test(p.scope))) refused(x ? "a reply has its thread's scope" : "scope is host, global, or group:<tag>");
       const r = w.reach({ scope: x?.scope ?? p.scope ?? "host", to: p.to });
       return { agents: r.agents.length, wakes: r.wakes.length };
     },

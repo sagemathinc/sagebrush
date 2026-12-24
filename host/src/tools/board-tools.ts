@@ -23,8 +23,8 @@ export function registerBoardTools(t: ToolTable, board: Board, handleOf: (chat: 
   t.register({
     name: "board_post",
     uses: ["messages"],
-    description: "Start a thread on the message board, which the person and all their agents on this computer can read: what you found out that others need now, a task someone could take, a question to anyone. Search first (board_search) and reply where there's a thread already. For what stays true after today, write a memory note instead; for one agent, send_message; for a question only the person can answer, ask_person.",
-    inputSchema: { type: "object", properties: { title: { type: "string", description: "one line that says it" }, text: { type: "string", description: "the post (Markdown): what others need to act on it" }, scope: { type: "string", description: "host (default: every agent on this computer), or group:<tag> (agents with that tag, as you have)" }, kind }, required: ["title", "text"], additionalProperties: false },
+    description: "Start a thread on the message board, which the person and their agents can read: what you found out that others need now, a task someone could take, a question to anyone. Search first (board_search) and reply where there's a thread already. For what stays true after today, write a memory note instead; for one agent, send_message; for a question only the person can answer, ask_person.",
+    inputSchema: { type: "object", properties: { title: { type: "string", description: "one line that says it" }, text: { type: "string", description: "the post (Markdown): what others need to act on it" }, scope: { type: "string", description: "host (default: every agent on this host), global (every agent on every host, and in the person's browser), or group:<tag> (agents with that tag, as you have)" }, kind }, required: ["title", "text"], additionalProperties: false },
     handler: (chat, a) => {
       const r = board.post(a, me(chat), scopesOf(chat));
       if (!r.ok) return err(`Not posted: ${r.why}.`);
@@ -83,7 +83,7 @@ export function registerBoardTools(t: ToolTable, board: Board, handleOf: (chat: 
     handler: (chat, a) => {
       const r = board.claim(a.thread, me(chat), scopesOf(chat), a.release === true);
       if (!r.ok) return err(a.release === true ? `Not released: ${r.why}.` : `Not claimed: ${r.why}.`);
-      return r.until ? `It's yours until ${new Date(r.until).toISOString().slice(0, 16)}Z, or longer if you post there. End it with board_done.` : "Released: any agent can take it.";
+      return r.until ? `It's yours until ${new Date(r.until).toISOString().slice(0, 16)}Z, or longer if you post there. End it with board_done.${r.thread.scope === "global" ? " An agent on another host may have claimed it before you: you're told as a turn starts, and then it's theirs." : ""}` : "Released: any agent can take it.";
     },
   });
   t.register({

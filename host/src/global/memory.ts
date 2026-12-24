@@ -1,8 +1,8 @@
 // Memory's global notes and the records of them (records.ts). What an agent here writes for every host becomes a record;
 // what the records say, wherever they came from, becomes this host's copy of the note, so its agents search and read it
 // as any other (memory/store.ts).
-//   - A note the person confirmed through this host alone (an older page) is this host's word for it: a record says so
-//     (says: "person"), which holds here and waits for the person everywhere else.
+//   - What the person wrote or confirmed through this host alone (an older page) is this host's word for it: it holds
+//     here, and waits for the person everywhere else (a note of theirs says so in its record, says: "person").
 //   - The person's own signed version decides everywhere, here too.
 //   - Not in a record: a note's checks and its PR (they'd be looked up with another host's sign-in), and handoffs.
 import type { Memory, Note } from "../memory/store.ts";
@@ -36,7 +36,7 @@ export function bridgeMemory(o: { global: Global; memory: Memory; /** this host'
     if (cur && JSON.stringify(dataOf(notesOf(l).get(n.id)!, false)) === JSON.stringify(data)) return;
     const was = agentOf(l), conv = n.source?.conversation, me = o.me();
     const by: Said = was && was.host === me.host ? was : { ...me, ...(conv && /^[\w.-]{1,100}$/.test(conv) ? { conversation: conv } : {}), ...(n.from ? { handle: n.from } : {}) };
-    global.make("note", n.id, data, n.author.by === "person" || vouched(n) ? { ...by, says: "person" } : by, n.updated);
+    global.make("note", n.id, data, n.author.by === "person" ? { ...by, says: "person" } : by, n.updated);
   }
   memory.onChange((n) => { if (adopting || !mine(n)) return; put(n); sync(); });
   global.onChange((came) => { if (came.some((k) => k.rec.kind === "note" || k.rec.kind === "browser" || k.person)) sync(); });
