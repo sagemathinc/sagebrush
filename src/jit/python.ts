@@ -6,7 +6,10 @@ import { Builder, type Block, type Fn, type Inst, type Op, type Ty, type Value, 
 import { infer, refuse } from "./infer";
 import { PYTHON, PY_INT, PY_BOOL, PY_FLOAT, NP_FLOAT, NP_INT, NP_BOOL } from "./contract-python";
 import { bail, type Ctx } from "./rt";
+import { R } from "../runtime/index";
 import { SELF } from "./emit-js";
+import { SAGE, QQ_INT, hasRational, inSage, integral } from "./contract-sage";
+import { convert, isList, listed, power, quotient, rangeEnd, sageCall } from "./sage";
 import { arrayOp, pythonIndex, runtimeCall, randomDraw, copied } from "./python-ops";
 
 export type Def = Extract<Stmt, { k: "FunctionDef" }>;
@@ -19,7 +22,7 @@ export interface Scope {
   self(f: any): boolean;
 }
 const binary: Record<string, Op> = { "+": "add", "-": "sub", "*": "mul", "/": "div", "//": "fdiv", "%": "mod", "**": "pow",
-  "&": "band", "|": "bor", "^": "bxor", "<<": "shl", ">>": "shr" };
+  "sage/": "div", "sage**": "pow", "&": "band", "|": "bor", "^": "bxor", "<<": "shl", ">>": "shr" };
 const relations: Record<string, string> = { "<": "lt", "<=": "le", ">": "gt", ">=": "ge", "==": "eq", "!=": "ne" };
 const ints = (ts: Ty[]) => {
   if (!ts.every(t => tyKey(t) === "int:py")) refuse("expected integer sizes or range bounds");
@@ -94,9 +97,16 @@ export function lower(def: Def, types: Ty[], bound: Set<string>, scope: Scope) {
   };
   const len = (x: Value) => b.emit("len", [x, constant(0)]);
   const bin = (op: string, x: Value, y: Value) =>
-    b.emit(binary[op] ?? refuse("operator " + op), [x, y], { flavor: "py", deopt: op });
+    b.emit(binary[op] ?? refuse("operator " + op), [x, y], { flavor: op.startsWith("sage") ? "sage" : "py", deopt: op });
+  // (these take a whole Rational: what does not say so is not compiled for one)
+  const takesQ = new Set<Inst>();
+  const deferQ = (args: Value[], rule: Rule, op?: Op) => {
+    const i = defer(args, rule, op);
+    takesQ.add(i);
+    return i;
+  };
   const cmp = (op: string, x: Value, y: Value) => {
-    if (op === "is" || op === "is not") return defer([x, y], ([a, d]) => {
+    if (op === "is" || op === "is not") return deferQ([x, y], ([a, d]) => {
       if (a.k !== "none" && d.k !== "none") return refuse("identity comparison");
       return { ty: PY_BOOL, imm: (_: Ctx, left: any, right: any) => (left === right) === (op === "is") };
     });
@@ -139,7 +149,7 @@ export function lower(def: Def, types: Ty[], bound: Set<string>, scope: Scope) {
       case "UnaryOp": {
         const x = expr(e.operand);
         // (+x of a float is x itself)
-        if (e.op === "+") return defer([x], ([t]) => t.k === "scalar" && !(t.rep === "bool" && t.box === "np") ?
+        if (e.op === "+") return deferQ([x], ([t]) => t.k === "scalar" && !(t.rep === "bool" && t.box === "np") ?
           { op: "cast", ty: t.rep === "bool" ? PY_INT : t } : refuse("+ of this value"));
         return b.emit(e.op === "not" ? "not" : e.op === "~" ? "inv" : "neg", [x]);
       }
@@ -183,7 +193,8 @@ export function lower(def: Def, types: Ty[], bound: Set<string>, scope: Scope) {
   }
   function call(e: Extract<Expr, { k: "Call" }>): Value {
     const f = e.func;
-    const method = f.k === "Attribute" && f.value.k === "Name" && locals.has(f.value.id);
+    // (of a local, or of the value of an expression)
+    const method = f.k === "Attribute" && (f.value.k === "Name" ? locals.has(f.value.id) : f.value.k !== "Attribute");
     const { kind, value } = method ? { kind: "method." + f.attr, value: null } : resolve(f);
     const kw = e.keywords[0];
     if (e.keywords.length > 1 || (kw && (!kw.arg || kw.arg !== (kind.startsWith("np.random.") ? "size" : "dtype"))))
@@ -204,7 +215,19 @@ export function lower(def: Def, types: Ty[], bound: Set<string>, scope: Scope) {
         return { ty: arr(el, ds.length), imm: kind };
       }, "alloc");
     }
-    const xs = method ? [expr(f.value)] : e.args.map(expr);
+    const sage = kind.startsWith("sage.") ? kind.slice(5) : "";
+    // floor(a/b), ceil(a/b) and int(a/b) round the quotient: it need not be whole.
+    const inner = e.args.length === 1 && !kw ? e.args[0] : null;
+    if (["sage.floor", "sage.ceil", "int"].includes(kind) && inner?.k === "BinOp" && inner.op === "sage/")
+      return deferQ([expr(inner.left), expr(inner.right)], ts => quotient(sage || "int", ts));
+    const xs = method ? [expr(f.value), ...e.args.map(expr)] : e.args.map(expr);
+    if (sage) {
+      if (kw) refuse("keywords for " + sage);
+      if (["ZZ", "Integer", "QQ", "floor", "ceil"].includes(sage)) return deferQ(xs, ts => convert(sage, ts));
+      return deferQ(xs, ts => sageCall(sage, value, ts));
+    }
+    if (method && !kw && (e.args.length || !["copy", "sum", "mean"].includes(f.attr))) return defer(xs, ts =>
+      tyKey(ts[0]) === "int:py" ? sageCall(f.attr, null, ts) : refuse(e.args.length ? "arguments for " + kind : "the method " + f.attr));
     if (kind.startsWith("np.random.")) {
       if (kw && (kind === "np.random.rand" || xs.length >= (kind === "np.random.randint" ? 3 : 1))) refuse("random size");
       if (kind === "np.random.randint" && xs.length === 1) xs.unshift(constant(0));
@@ -218,13 +241,13 @@ export function lower(def: Def, types: Ty[], bound: Set<string>, scope: Scope) {
       // The result has the type of the returns inferred so far. A recursion
       // without a loop is still interruptible.
       b.fn.entry.poll = true;
-      return defer(xs, ts => {
+      return deferQ(xs, ts => {
         if (ts.length !== types.length || ts.some((t, k) => tyKey(t) !== tyKey(types[k])))
           return refuse("a recursive call with arguments of other types");
         return { ty: b.fn.ret, imm: SELF };
       }, "call");
     }
-    if (kind === "jit") return defer(xs, ts => {
+    if (kind === "jit") return deferQ(xs, ts => {
       const sub = scope.callee(value, ts);
       return { ty: sub.ty, imm: sub.run };
     }, "call");
@@ -277,6 +300,33 @@ export function lower(def: Def, types: Ty[], bound: Set<string>, scope: Scope) {
     for (const p of join.params) env.set(p.name, p);
   }
 
+  // What Sage's srange, [a..b] and lists of integers give a for loop: the bounds of a range, or a list.
+  function source_(e: Extract<Expr, { k: "Call" }>): { bounds?: [Value, Value, Value]; list?: Value } | null {
+    const f = e.func;
+    const method = f.k === "Attribute" && (f.value.k === "Name" ? locals.has(f.value.id) : f.value.k !== "Attribute");
+    const { kind, value } = method ? { kind: "sage." + f.attr, value: null } : resolve(f);
+    if (!kind.startsWith("sage.") || e.keywords.length) return null;
+    const name = kind.slice(5);
+    if (isList(name, method)) {
+      const xs = [...(method ? [f.value] : []), ...e.args].map(expr);
+      return { list: defer(xs, ts => listed(name, value, ts)) };
+    }
+    if (method) return null;
+    if ((name === "srange" || name === "xsrange") && e.args.length >= 1 && e.args.length <= 3) {
+      const xs = e.args.map(expr), stop = Math.min(xs.length - 1, 1);
+      xs[stop] = deferQ([xs[stop]], rangeEnd);
+      return { bounds: xs.length === 1 ? [constant(0), xs[0], constant(1)] : [xs[0], xs[1], xs[2] ?? constant(1)] };
+    }
+    if (name !== "ellipsis_range" && name !== "ellipsis_iter") return null;
+    // [a..b] and [a, b..c]
+    const at = e.args.length - 2, dots = e.args[at];
+    if ((at !== 1 && at !== 2) || dots.k !== "Name" || dots.id !== "Ellipsis" || resolve(dots).value !== R.builtins.Ellipsis) return refuse("this list of integers");
+    const xs = [...e.args.slice(0, at), e.args[at + 1]].map(expr);
+    const last = deferQ([xs[at]], rangeEnd);
+    if (at === 1) return { bounds: [xs[0], bin("+", last, constant(1)), constant(1)] };
+    const step = bin("-", xs[1], xs[0]);
+    return { bounds: [xs[0], choose(cmp(">", step, constant(0)), () => bin("+", last, constant(1)), () => bin("-", last, constant(1))), step] };
+  }
   let loop: { next(): void; stop(): void } | undefined;
   function repeat(s: Extract<Stmt, { k: "For" | "While" }>) {
     const outer = loop;
@@ -287,7 +337,16 @@ export function lower(def: Def, types: Ty[], bound: Set<string>, scope: Scope) {
     if (s.k === "For") {
       const e = s.iter;
       if (s.target.k !== "Name") refuse("for target");
-      if (e.k === "Call" && resolve(e.func).kind === "range") {
+      const of = e.k === "Call" ? source_(e) : null;
+      if (of?.bounds) {
+        [start, stop, step] = of.bounds;
+        defer([start, stop, step], ts => {
+          ints(ts);
+          return { ty: NONE, imm: (_: Ctx, a: number, z: number, d: number) => d === 0 ? bail("zero range step") : null };
+        });
+      } else if (of) {
+        source = of.list!; start = constant(0); stop = len(source); step = constant(1);
+      } else if (e.k === "Call" && resolve(e.func).kind === "range") {
         if (e.keywords.length || !e.args.length || e.args.length > 3) refuse("range arguments");
         const xs = e.args.map(expr);
         start = xs.length === 1 ? constant(0) : xs[0];
@@ -367,7 +426,7 @@ export function lower(def: Def, types: Ty[], bound: Set<string>, scope: Scope) {
           const t = s.target;
           if (t.k === "Name") {
             const v = bin(s.op, expr(t), expr(s.value));
-            v.flavor = "inplace";
+            v.flavor = inSage(v) ? "sage inplace" : "inplace";
             assign(t, v);
           }
           else if (t.k === "Subscript") {
@@ -383,14 +442,26 @@ export function lower(def: Def, types: Ty[], bound: Set<string>, scope: Scope) {
   }
   statements(def.body);
   if (!b.block.term) b.ret(null);
-  infer(b.fn, { ...PYTHON, deferred: rules, result(i, ts) {
+  infer(b.fn, { ...SAGE, deferred: rules, result(i, ts) {
     const rule = rules.get(i);
+    if (rule && !takesQ.has(i) && ts.some(hasRational)) return refuse("a Rational here");
     if (!rule && ts.some(t => t.k === "arr") &&
         ["neg", "cmp", "add", "sub", "mul", "div"].includes(i.op)) {
-      if (i.flavor === "inplace") return refuse("in-place array arithmetic");
+      if (i.flavor?.endsWith("inplace")) return refuse("in-place array arithmetic");
       const op = i.op === "cmp" ? String(i.imm) : i.op;
       const resolve = (args: Ty[]) => arrayOp(op, args);
       rules.set(i, resolve);
+      const r = resolve(ts);
+      i.op = r.op!;
+      i.imm = r.imm;
+      return r.ty;
+    }
+    if (i.op === "pow" && inSage(i) && integral(ts[0]) && ts[0].k === "scalar" && tyKey(ts[1]) === "int:py" &&
+        !((i.args[1] as Inst).op === "const" && Number((i.args[1] as Inst).imm) >= 0)) {
+      const q = ts[0].box === "qq";
+      const resolve: Rule = ([a]) => tyKey(a) === tyKey(ts[0]) ? { op: "callRuntime", ty: q ? QQ_INT : PY_INT, imm: power } : refuse("changing integer power operands");
+      rules.set(i, resolve);
+      takesQ.add(i);
       const r = resolve(ts);
       i.op = r.op!;
       i.imm = r.imm;
@@ -409,7 +480,7 @@ export function lower(def: Def, types: Ty[], bound: Set<string>, scope: Scope) {
         return union([PY_INT, PY_FLOAT]);
       }
     }
-    if (!rule) return PYTHON.result(i, ts);
+    if (!rule) return SAGE.result(i, ts);
     const r = rule(ts);
     if (r.op) i.op = r.op;
     i.imm = r.imm;

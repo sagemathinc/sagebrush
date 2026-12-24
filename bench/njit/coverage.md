@@ -33,7 +33,7 @@ Made by `node dist/src/cli.js bench/njit/coverage.py` on Linux, 16 vCPUs, Intel(
 | 2-D | `trace_flat` | refused | an indirect call | 2.9 | 2.88 | 1.0 |
 | 2-D | `index_chain` | compiled |  | 12.4 | 0.295 | 42.2 |
 | slices | `window_max` | refused | calling unknown | 146 | 146 | 1.0 |
-| slices | `window_sum` | refused | an indirect call | 41.2 | 41.4 | 1.0 |
+| slices | `window_sum` | compiled |  | 39.4 | 17.1 | 2.3 |
 | slices | `smooth` | refused | the expression Slice | 3.62 | 3.64 | 1.0 |
 | slices | `normalize_rows` | refused | the expression Slice | 0.999 | 1 | 1.0 |
 | slices | `column_means` | compiled |  | 0.676 | 0.149 | 4.5 |
@@ -63,4 +63,4 @@ Made by `node dist/src/cli.js bench/njit/coverage.py` on Linux, 16 vCPUs, Intel(
 | calls | `total_i32` | refused | its arguments | 80.4 | 79.7 | 1.0 |
 | calls | `checked` | refused | statement Assert | 0.431 | 0.435 | 1.0 |
 
-58 functions: 36 compiled, 0 rolled back, 22 refused. 0 different results.
+58 functions: 37 compiled, 0 rolled back, 21 refused. 0 different results.

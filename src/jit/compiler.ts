@@ -6,7 +6,8 @@ import * as Obj from "../runtime/object";
 import { NDArray, jitSupport } from "../runtime/numpy";
 import { mathIntrinsics } from "../runtime/modules";
 import { type Fn, type Ty, rpo, tyKey } from "./ir";
-import { PYTHON } from "./contract-python";
+import { SAGE } from "./contract-sage";
+import { sageKind } from "./sage";
 import { Refusal, refuse } from "./infer";
 import { emitJs, invoke } from "./emit-js";
 import { type Def, type Binding, lower } from "./python";
@@ -57,8 +58,11 @@ function specialize(d: Dispatcher, types: Ty[]): Spec {
   const g = d.py.$globals;
   function resolve(e: Expr, guard: boolean): Binding {
     let get: () => any;
-    if (e.k === "Name") get = () => g[e.id] === undefined ? R.builtins[e.id] : g[e.id];
-    else if (e.k === "Attribute") {
+    if (e.k === "Name") {
+      // (a name of Sage's that this session has not used yet is loaded, as its first use does)
+      if (g[e.id] === undefined && R.builtins[e.id] === undefined) try { R.builtinName(R.builtins, e.id, g); } catch { /* no such name */ }
+      get = () => g[e.id] === undefined ? R.builtins[e.id] : g[e.id];
+    } else if (e.k === "Attribute") {
       const { value } = resolve(e.value, true);
       if (Obj.typeOf(value) !== Obj.T.module) return refuse("attribute of a non-module");
       get = () => value[e.attr];
@@ -69,7 +73,7 @@ function specialize(d: Dispatcher, types: Ty[]): Spec {
     (guard ? guards : dependencies).push(() => Object.is(get(), value));
     if (value === undefined) return refuse("unbound global or attribute");
     const math = mathIntrinsics.get(value);
-    const kind = known.get(value) ?? (math ? "math." + math : dispatchers.has(value) ? "jit" : "unknown");
+    const kind = known.get(value) ?? (math ? "math." + math : dispatchers.has(value) ? "jit" : sageKind(value) ?? "unknown");
     return { kind, value };
   }
   const recursive = active.has(d);
@@ -104,7 +108,7 @@ function specialize(d: Dispatcher, types: Ty[]): Spec {
       },
     });
     spec.small = small(fn);
-    spec.code = emitJs(fn, PYTHON, true);
+    spec.code = emitJs(fn, SAGE, true);
     if (typeof process !== "undefined" && process.env.SAGEBRUSH_JIT_DUMP) console.error(spec.code.src);
   } catch (e) {
     guards.push(...dependencies);
@@ -171,7 +175,7 @@ function describe(t: Ty): string {
   if (t.k === "tuple") return "tuple(" + t.els.map(describe).join(", ") + ")";
   if (t.k === "union") return t.members.map(describe).join(" | ");
   return ({ "int:py": "int", "f64:py": "float", "bool:py": "bool", "i64:np": "np.int64",
-    "f64:np": "np.float64", "bool:np": "np.bool_", none: "None" } as Record<string, string>)[tyKey(t)] ?? tyKey(t);
+    "int:qq": "Rational", "f64:np": "np.float64", "bool:np": "np.bool_", none: "None" } as Record<string, string>)[tyKey(t)] ?? tyKey(t);
 }
 const SMALL = "it has no loop, so it would not be faster compiled";
 export const signatures = (d: Dispatcher) => [...d.specs.values()].map(s => {
