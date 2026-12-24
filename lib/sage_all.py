@@ -5570,11 +5570,12 @@ def sqrt(x):
     return r
 
 
-def srange(start, end=None, step=1, universe=None, include_endpoint=False, endpoint_tolerance=1e-5):
+def srange(start, end=None, step=1, universe=None, *, coerce=True, include_endpoint=False, endpoint_tolerance=1e-5):
     """The list start, start + step, ... of the numbers before end (with
     include_endpoint, end too if a step hits it).  They all have one type,
-    that of the arguments together or universe.  For real numbers a step
-    hits end if it is within endpoint_tolerance steps of it.
+    that of the arguments together or universe (coerce=False: as they are).
+    For real numbers a step hits end if it is within endpoint_tolerance steps
+    of it.
 
     EXAMPLES::
 
@@ -5587,23 +5588,25 @@ def srange(start, end=None, step=1, universe=None, include_endpoint=False, endpo
         ...
         ValueError: step argument must not be zero
     """
-    return list(_progression(start, end, step, universe, include_endpoint, True, endpoint_tolerance))
+    from _sage_lang import _Room
+    return list(_progression(start, end, step, universe, coerce, include_endpoint, _Room(), endpoint_tolerance))
 
 
-def _progression(start, end, step, universe, endpoint, listed, tolerance):
+def _progression(start, end, step, universe, coerce, endpoint, room, tolerance):
     from _sage_lang import _common, progression
     if end is None:
         start, end = 0, start
-    if not step:
-        step = 0  # (progression refuses it)
-    elif universe is not None:
+    if universe is not None:
         start, end, step = universe(start), universe(end), universe(step)
-    else:
-        start, end, step = _common([start, end, step])
-    return progression(start, end, step, endpoint, listed, tolerance)
+    elif not step:
+        step = 0  # (progression refuses it)
+    elif coerce:
+        convert = _common([start, end, step])
+        start, end, step = convert(start), convert(end), convert(step)
+    return progression(start, end, step, endpoint, room, tolerance)
 
 
-def xsrange(start, end=None, step=1, universe=None, include_endpoint=False, endpoint_tolerance=1e-5):
+def xsrange(start, end=None, step=1, universe=None, *, coerce=True, include_endpoint=False, endpoint_tolerance=1e-5):
     """srange as an iterator (a generator, as in Sage), for loops that shouldn't build a list.  sxrange is another name
     for it.
 
@@ -5612,7 +5615,7 @@ def xsrange(start, end=None, step=1, universe=None, include_endpoint=False, endp
         sage: list(xsrange(10, 20)), list(xsrange(11, 31, 2)), list(xsrange(5)), list(xsrange(10, 0, -3))
         ([10, 11, 12, 13, 14, 15, 16, 17, 18, 19], [11, 13, 15, 17, 19, 21, 23, 25, 27, 29], [0, 1, 2, 3, 4], [10, 7, 4, 1])
     """
-    yield from _progression(start, end, step, universe, include_endpoint, False, endpoint_tolerance)
+    yield from _progression(start, end, step, universe, coerce, include_endpoint, None, endpoint_tolerance)
 
 
 sxrange = xsrange

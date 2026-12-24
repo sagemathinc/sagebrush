@@ -92,3 +92,46 @@ True True
 108 []
 109 [10, 8, 6, 4, 2, 0] int
 True
+MemoryError MemoryError MemoryError
+110 [3, 3] int
+111 [1.00000000000000, 2.00000000000000] RealNumber
+112 [1.0, 2.0] RealDoubleElement
+113 [1.00000000000000, 1.50000000000000, 2.00000000000000, 2.50000000000000] RealNumber
+114 [1.00000000000000, 1.50000000000000, 2.00000000000000, 2.50000000000000, 3.00000000000000] RealNumber
+115 [0.000000000000000, 1.00000000000000, 2.00000000000000, 3.00000000000000] RealNumber
+116 [3, 2, 2] int
+120 [-0.0, 1.0] float
+121 [False] bool
+122 [-0.000000000000000] RealNumber
+130 [0.000000000000000] RealNumber
+131 [0.0] float
+132 [0.000000000000000] RealNumber
+133 [0.000000000000000] RealNumber
+(134, 0.500000000000000) [0, 1, 0, 1, 1, 2, 1, 2, 2, 3, 2, 3, 2, 3] int
+(134, 0.100000000000000) [1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3] int
+(134, 0) [1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3] int
+(134, -0.100000000000000) [1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3] int
+(134, 0.700000000000000) [0, 1, 0, 1, 1, 2, 1, 2, 1, 2, 2, 3, 2, 3] int
+(134, 1.50000000000000) [0, 0, 0, 0, 0, 1, 0, 1, 1, 2, 1, 2, 1, 2] int
+(134, 1/10) [1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3] int
+(134, 1/100*pi) [1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3] int
+135 OverflowError: cannot convert float infinity to integer
+140 [1.00000000000000] RealNumber
+141 []
+142 [0.000000000000000] RealNumber
+143 [0.00000000000000000000, 1.0000000000000000000, 2.0000000000000000000] RealNumber
+144 [3] int
+150 [5] int
+151 ValueError: step argument must not be zero
+160 [0, 1, 2] Polynomial
+161 [0, 1, 2] Polynomial
+162 [0, 1, 2] AlgebraicNumber
+163 ValueError: step argument must not be zero
+TypeError ValueError TypeError TypeError
+164 [0, 1/2] Rational int
+170 ValueError: Calling ceil() on infinity or NaN
+171 ValueError: Calling ceil() on infinity or NaN
+172 OverflowError: cannot convert float infinity to integer
+173 [1.0] float
+174 [1.00000000000000] RealNumber
+175 [1.0, 2.0, 3.0, inf] float

@@ -7,8 +7,8 @@ def show(name, f):
         r = f()
         if hasattr(r, "__next__"):
             r = list(itertools.islice(r, 6))
-        kinds = sorted({type(x).__name__.replace("RealLiteral", "RealNumber").replace("RealDoubleElement_gsl", "RealDoubleElement") for x in r})
-        print(name, r, *(k if k != "Integer" else "int" for k in kinds))
+        kinds = sorted({"int" if type(x).__name__ == "Integer" else type(x).__name__.split("_rational")[0].split("_integer")[0].lstrip("_").replace("RealLiteral", "RealNumber").replace("RealDoubleElement_gsl", "RealDoubleElement").replace("RealNumberMP", "RealNumber") for x in r})
+        print(name, r, *kinds)
     except Exception as e:
         print(name, type(e).__name__ + ":", e)
 # a zero step
@@ -113,3 +113,58 @@ show(107, lambda: ellipsis_range(1, 2, 5, 7, Ellipsis, 13, 20))
 show(108, lambda: [3..1])
 show(109, lambda: [10, 8..0])
 print(sxrange is xsrange)
+# more elements than a list is given room for: an error to catch, before any is made
+def refused(f):
+    try:
+        return len(f())
+    except MemoryError:
+        return "MemoryError"
+print(refused(lambda: srange(0, 2^40 + 1, float(1))), refused(lambda: srange(0, 2^40, float(1), include_endpoint=True)), refused(lambda: ellipsis_range(0, Ellipsis, 2^40 + 1/2)))
+# exact algebraic counts, and algebraic numbers beside real ones
+show(110, lambda: [len(srange(0, AA(2000001/1000000))), len(ellipsis_range(0, Ellipsis, AA(2000001/1000000)))])
+show(111, lambda: srange(1, RR(3), AA(1)))
+show(112, lambda: srange(1, RDF(3), AA(1)))
+show(113, lambda: srange(1, AA(3), 0.5))
+show(114, lambda: ellipsis_range(1, Ellipsis, AA(3), step=0.5))
+show(115, lambda: ellipsis_range(0.0, Ellipsis, AA(3)))
+show(116, lambda: [len(ellipsis_range(1.0, Ellipsis, QQbar(3))), len(srange(1, float(3), AA(1))), len(srange(1, RealField(100)(3), AA(1)))])
+# values of the common type are kept: -0.0, False
+show(120, lambda: srange(float(-0.0), 2, 1))
+show(121, lambda: srange(False, True, True))
+show(122, lambda: srange(RR(-0.0), RR(1), RR(1)))
+# the tolerance: just short of the count, and at the end
+show(130, lambda: srange(0, 1.00001))
+show(131, lambda: xsrange(0, float(1.00001)))
+show(132, lambda: ellipsis_range(0, Ellipsis, 1.00001))
+show(133, lambda: srange(0, 1.1, endpoint_tolerance=0.1))
+for tolerance in (0.5, 0.1, 0, -0.1, 0.7, 1.5, 1/10, pi/100):
+    show((134, tolerance), lambda: [len(srange(0, e, endpoint_tolerance=tolerance, include_endpoint=i)) for e in (0.4, 0.5, 1.4, 1.5, 1.6, 2.0, 2.5) for i in (False, True)])
+show(135, lambda: srange(0, 3.0, endpoint_tolerance=oo))
+# counts past a double
+show(140, lambda: [next(xsrange(1.0, 2.0, 1.0e-400))])
+show(141, lambda: srange(0.0, -1.0e400, 1.0))
+show(142, lambda: srange(0, 1.0e-400, 1.0, endpoint_tolerance=0))
+show(143, lambda: srange(0, 2.00000000000000000001, endpoint_tolerance=0))
+show(144, lambda: [sum(1 for k in srange(RealField(150)(10)^40, RealField(150)(10)^40 + 3))])
+# b - a before the numbers get one type
+show(150, lambda: [len(ellipsis_range(10^16, 10^16 + 1, Ellipsis, 10.0^16 + 4))])
+show(151, lambda: ellipsis_range(float(10^16), 10^16 + 1, Ellipsis, 10^16 + 4))
+# universes
+show(160, lambda: srange(0, 3, universe=QQ['t']))
+show(161, lambda: srange(0, 3, universe=ZZ['t']))
+show(162, lambda: srange(0, 3, universe=QQbar))
+show(163, lambda: srange(0, 3, 0, ZZ))
+def kind(f):
+    try:
+        return f()
+    except Exception as e:
+        return type(e).__name__
+print(kind(lambda: srange(1.5, 3, step=0, universe=ZZ)), kind(lambda: srange(0, 3, 1/2, universe=int)), kind(lambda: srange(0, 3, universe=RIF)), kind(lambda: srange(0, 3, 1, ZZ, True)))
+show(164, lambda: srange(0, 1.0, 1/2, coerce=False))
+# infinite and undefined counts
+show(170, lambda: srange(0, RR('+infinity')))
+show(171, lambda: srange(0, RR('NaN')))
+show(172, lambda: srange(0, RDF('+infinity')))
+show(173, lambda: srange(0, 1, float("inf"), include_endpoint=True))
+show(174, lambda: srange(0, 1, RR('+infinity'), include_endpoint=True))
+show(175, lambda: ellipsis_range(1, Ellipsis, 3, float("inf")))
