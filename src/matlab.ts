@@ -1992,13 +1992,14 @@ class Emitter {
     };
     const paths: string[] = [];
     const poss: string[] = [];
+    const ctx = this.classCtx ? `, ${JSON.stringify(this.classCtx)}` : "";
     const counts: string[] = s.lhs.map((lv, k) => {
       if (!list(lv)) return "1";
       // (the subscripts evaluated once, before the right side; the elements chosen before it too)
       const base = scope.globals.has(lv.name) ? this.varRead(lv.name, scope) : this.oldBase(lv.name, scope);
       paths[k] = this.pathList(lv, base, scope);
       poss[k] = this.fresh();
-      this.emit(`${poss[k]} = _m.cs_select(${base}, ${paths[k]}, ${JSON.stringify(lv.name)})`);
+      this.emit(`${poss[k]} = _m.cs_select(${base}, ${paths[k]}, ${JSON.stringify(lv.name)}${ctx})`);
       const c = this.fresh();
       this.emit(`${c} = _m.cs_count(${poss[k]})`);
       return c;
@@ -2021,7 +2022,6 @@ class Emitter {
     s.lhs.forEach((lv, k) => {
       if (list(lv)) {
         const base = scope.globals.has(lv.name) ? this.ownedRead(lv.name, scope) : this.oldBase(lv.name, scope);
-        const ctx = this.classCtx ? `, ${JSON.stringify(this.classCtx)}` : "";
         this.emit(`${pyName(lv.name)} = _m.cs_set(${base}, ${paths[k]}, ${t}[${off}:${off} + ${counts[k]}], ${poss[k]}${ctx})`);
         scope.vars.add(lv.name);
         this.afterAssign(lv.name, scope);
@@ -2045,7 +2045,12 @@ class Emitter {
     const name = pyName(lv.name);
     const base = scope.fn || scope.persistents.has(lv.name) ? name : `(${name} if ${inWorkspace(name)} else None)`;
     const path = lv.path.map((p) => `("f", ${JSON.stringify((p as Extract<Expr, { k: "field" }>).name)})`);
-    return path.length ? `_m.peek(${base}, [${path.join(", ")}])` : base;
+    return path.length ? this.peekCode(base, `[${path.join(", ")}]`) : base;
+  }
+
+  /** the value at the part of an assignment's path before an index, with the access of the class whose method this is */
+  peekCode(base: string, path: string): string {
+    return `_m.peek(${base}, ${path}${this.classCtx ? `, ${JSON.stringify(this.classCtx)}` : ""})`;
   }
 
   /** a variable's value for an assignment into it, None when it has none (not a global's) */
@@ -2062,7 +2067,7 @@ class Emitter {
       if (p.k === "field") this.emit(`${tp}.append(("f", ${JSON.stringify(p.name)}))`);
       else if (p.k === "dynfield") this.emit(`${tp}.append(("f", _m.fieldname(${this.expr(p.name, scope)})))`);
       else if (p.k === "index") {
-        p.frame.code = `_m.peek(${base}, ${tp})`;
+        p.frame.code = this.peekCode(base, tp);
         this.emit(`${tp}.append((${p.brace ? '"b"' : '"p"'}, ${this.argList(p.args, scope)}))`);
       }
     }
@@ -2121,7 +2126,7 @@ class Emitter {
       if (p.k === "field") parts.push(`("f", ${JSON.stringify(p.name)})`);
       else if (p.k === "dynfield") parts.push(`("f", _m.fieldname(${this.expr(p.name, scope)}))`);
       else if (p.k === "index") {
-        p.frame.code = `_m.peek(${base}, [${parts.join(", ")}])`;
+        p.frame.code = this.peekCode(base, `[${parts.join(", ")}]`);
         parts.push(`(${p.brace ? '"b"' : '"p"'}, ${this.argList(p.args, scope)})`);
       }
     }

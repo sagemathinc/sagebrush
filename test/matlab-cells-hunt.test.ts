@@ -11,8 +11,9 @@ import { tmpdir } from "node:os";
 const cli = join(__dirname, "..", "src", "cli.js");
 
 /** the conditions that do not hold, by their text; refused: the calls that must be errors and are not */
-function check(conditions: string[], refused: string[] = [], setup: string[] = [], after: string[] = []) {
+function check(conditions: string[], refused: string[] = [], setup: string[] = [], after: string[] = [], files: Record<string, string> = {}) {
   const dir = mkdtempSync(join(tmpdir(), "sb-cells-"));
+  for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
   writeFileSync(join(dir, "main.m"), [...setup,
     ...conditions.map((c, i) => `if ~(${c}), fprintf('F%d\\n', ${i}); end`),
     ...refused.map((c, i) => `try, x = ${c}; fprintf('A%d\\n', ${i}); catch, end`), ...after].join("\n") + "\n");
@@ -83,5 +84,59 @@ test("a string array: grown from empty, emptied, and assigned values that string
     "e1 = \"a\"; e1(1) = []; e2 = \"a\"; e2(:) = []; e3 = \"a\"; e3(1,:) = [];", "z = [\"a\" \"b\" \"c\"]; z(2) = NaN; u = [\"a\" \"b\"]; u(1:2) = 'xyz'; u(3) = 'long';",
     "v = [\"a\" \"b\"]; v(1) = int8(5); v(2) = true; v(4) = 'd'; e = ''; w = strings(1,4); w(1:2) = [1 2]; w(3:4) = {'c','d'}; w(4) = e;",
     "l = strings(0); for k = 9:11, l(end+1) = sprintf('%d', k); end", "m = string(missing); m = m{1}; p = string(reshape('abcdefgh', 2, 2, 2));",
+  ]);
+});
+
+const BOX = `classdef Box
+  properties
+    pub = {1,2}
+  end
+  properties (Access = private)
+    hid = {3,4}
+  end
+  methods
+    function o = fill(o, varargin), [o.hid{:}] = deal(varargin{:}); end
+    function o = more(o), [o.hid{end+1:end+2}] = deal(8, 9); o.hid{end+1} = 10; end
+    function v = get(o), v = [o.hid{:}]; end
+  end
+end
+`;
+
+test("lists on the left that set cells of an object's property", () => {
+  check([
+    "isequal(x.pub, {1,2,7,8,9}) && isequal(x.get(), [3 4])", "isequal(y.get(), [7 7]) && isequal(z.get(), [5 6]) && isequal(w.get(), [3 4 8 9 10])", "isequal(s.b.pub, {0,0,5})", "strcmp(m, 'refused') && isequal(v.get(), [3 4])",
+  ], [], [
+    "x = Box; [x.pub{end+1:end+2}] = deal(7, 8); x.pub{end+1} = 9; y = fill(Box, 7); z = fill(Box, 5, 6); w = more(Box);",
+    "s.b = Box; [s.b.pub{:}] = deal(0); s.b.pub{end+1} = 5; v = Box; m = 'set'; try, [v.hid{1:2}] = deal(0); catch, m = 'refused'; end",
+  ], [], { "Box.m": BOX });
+});
+
+test("lists on the left that select nothing", () => {
+  check([
+    // (the container is made, a new field added, and the subscripts that name positions grow it: Octave's results)
+    "iscell(s.c) && isequal(size(s.c), [0 0]) && isequal(size(s.d), [0 3]) && isequal(size(s.t), [0 0]) && isfield(s.t, 'f') && isequal(size(s.e), [0 0]) && iscell(s.e)",
+    "isequal(size(a), [0 3]) && isequal(size(b), [2 3]) && isequal(size(c), [3 2]) && isequal(size(d), [0 2 2]) && isequal(size(e), [2 1 3]) && isequal(size(f), [0 2]) && isequal(size(g), [0 3])",
+    "isequal(size(t), [1 3]) && isequal(fieldnames(t), {'a';'f'}) && isequal([t.a], [1 2]) && isequal(h, {1, {}, []}) && isequal(size(h{2}), [0 0]) && isequal(size(k{1}), [0 2])",
+    "isequal(x, 8) && isequal(n, {[]}) && ~slow",
+    "isequal(size(p), [1 3]) && isequal(size(q), [2 1 2])",
+  ], ["missing1()", "missing2()", "missing3()"], [
+    "s = struct('e', []); [s.c{1:0}, x] = deal(8); [s.d{1:0,3}, x] = deal(8); [s.t(1:0).f, x] = deal(8); [s.e{:}, x] = deal(8);",
+    "a = cell(0,2); [a{1:0,3}, x] = deal(8); b = cell(2,2); [b{1:0,3}, x] = deal(8); c = cell(2,2); [c{3,1:0}, x] = deal(8); d = cell(0,2); [d{1:0,1,2}, x] = deal(8); e = cell(2,0,2); [e{1:0,1,3}, x] = deal(8);",
+    "f = cell(0,2); [f{1:0}, x] = deal(8); g = cell(0,2); [g{:,3}, x] = deal(8); t = struct('a', {1,2}); [t(1:0,3).f, x] = deal(8); h = {1}; [h{2}{1:0}, x] = deal(8); h{3} = []; k = {{}}; [k{1}{1:0,2}, x] = deal(8);",
+    "n = cell(1,1); I = ones(1,3000); tic; [n{I,I,[]}, x] = deal(8); slow = toc > 2;",
+    "p = []; p(:,:,:) = [1 2 3]; q = []; q(:,:,:) = reshape(1:4, 2, 1, 2);",
+  ], ["function x = missing1(), s = struct(); [s.c{:}, x] = deal(8); end", "function x = missing2(), c = {1}; [c{3}{:}, x] = deal(8); end", "function x = missing3(), s = struct(); [s.t(:).f, x] = deal(8); end"]);
+});
+
+test("arguments of permute, circshift and flip, empty arrays that do not fit, and empty pages of text", () => {
+  check([
+    "isequal(size([cell(0,2), zeros(1,0)]), [0 0]) && iscell([cell(0,2), zeros(1,0)]) && isequal(size([cell(0,2), zeros(0,3)]), [0 2]) && isequal(size([struct('a',cell(0,2)), zeros(1,0)]), [0 0])",
+    "isequal(size([sparse(0,2), sparse(1,0)]), [0 0]) && issparse([sparse(0,2), sparse(1,0)]) && isequal(size([sparse(0,2), sparse(0,3)]), [0 5]) && isequal(size([sparse(2,0); zeros(3,0)]), [5 0]) && islogical([sparse(false(0,2)), sparse(false(0,1))])",
+    "isequal(size([NaT(0,2), NaT(1,0)]), [0 0]) && isdatetime([NaT(0,2), NaT(1,0)]) && isequal(size([NaT(0,2), NaT(0,1)]), [0 3])",
+    "isequal(string(reshape('',2,0,3)), repmat(\"\", 2, 1, 3)) && isequal(size(string(reshape('',0,2,3))), [0 1 3])",
+    "isequal(permute({1,2}, int8([2 1])), {1;2}) && isequal(circshift({1,2,3}, [0 1]), {3,1,2}) && isequal(flip(\"hi\", 3), \"hi\")",
+  ], [
+    "permute({1,2}, [2.5 1])", "permute({1,2}, [1 1])", "permute({1,2}, 1)", "permute(1:2, [2.5 1])", "circshift({1,2,3}, 1.5)", "circshift({1,2,3}, [1 2], 2)", "circshift(1:3, 1.5)", "circshift(1:3, [1 2], 2)", "circshift({1,2,3}, 1, 0)",
+    "flip(\"hi\", 0)", "flip({1,2}, 0)", "flip(1:3, 1.5)",
   ]);
 });

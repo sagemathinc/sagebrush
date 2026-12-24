@@ -3935,13 +3935,23 @@ def field_one(obj, name, ctx=None):
 # ------------------------------------------------------------------ assignment
 
 
-def peek(base, path):
-    """the value at a path (for `end` in an assignment's subscripts); [] if it is not there"""
+def peek(base, path, ctx=None):
+    """the value at a path (for `end` in an assignment's subscripts), None if it is not there; ctx: the class whose
+    method this is"""
     cur = base
     for kind, arg in path:
         if cur is None or isinstance(cur, Undef):
             return None
+        if kind == "f" and type(cur) is Obj:
+            # (a property that can't be read stops the assignment: taken for one not there, its elements would be lost)
+            if arg not in cur.props:
+                return None
+            cur = cfield(cur, arg, ctx)
+            continue
         try:
+            if kind == "f" and type(cur) is not MapObj and isinstance(cur, (HandleObj, ValueObj)):
+                cur = field(cur, arg)
+                continue
             if kind == "f":
                 if type(cur) is not Struct or arg not in cur.fields:
                     return None
@@ -3977,28 +3987,25 @@ def _cs_split(path):
     return path[:-1], None, arg
 
 
-def _cs_container(base, prefix):
-    """the container such a path assigns into, None when there is none yet"""
-    cur = None if isinstance(base, Undef) else base
-    for kind, arg in prefix:
-        if cur is None:
-            return None
-        if kind == "f" and (type(cur) is Obj or isinstance(cur, HandleObj)):
-            try:
-                cur = field(cur, arg)
-            except MatlabError:
-                return None
-        else:
-            cur = peek(cur, [(kind, arg)])
-    return None if cur is not None and _isempty_double(cur) else cur
+def _cs_indices(subs, dims):
+    """the subscripts of a container of size dims: the dimensions they refer to and each one's 0-based positions"""
+    subs = subs or [COLON]
+    n = len(subs)
+    d = [_prod(dims)] if n == 1 else list(dims) + [1] * (n - len(dims))
+    if len(d) > n:
+        d = d[:n - 1] + [_prod(d[n - 1:])]
+    return d, [_ivec(a, d[k], -1 if n == 1 else k, True)[0] for k, a in enumerate(subs)]
 
 
-def cs_select(base, path, name):
+def cs_select(base, path, name, ctx=None):
     """the elements [base(path)] = ... sets, one output each: c{subs}, s.f of a struct array, or s(subs).f, some of
     them possibly past the end. A list of subscripts, one tuple an element, their count admitted first; None for one
-    output that an ordinary assignment stores"""
+    output that an ordinary assignment stores. ctx: the class whose method this is"""
     prefix, subs, f = _cs_split(path)
-    cur = _cs_container(base, prefix)
+    cur = peek(base, prefix, ctx)
+    there = cur is not None and not isinstance(cur, Undef)
+    if not there or _isempty_double(cur):
+        cur = None
     if cur is not None and type(cur) is not (Struct if f is not None else Cell):
         return None
     if subs is None:
@@ -4007,18 +4014,15 @@ def cs_select(base, path, name):
     subs = list(_quoted_colons(subs))
     if len(subs) == 1 and type(subs[0]) is float:
         return None
-    if (base is None or isinstance(base, Undef)) and any(a is COLON for a in subs):
+    if not there and any(a is COLON for a in subs):
+        name += "".join("." + a if k == "f" else "(...)" if k == "p" else "{...}" for k, a in prefix)
         raise _err("A colon selects no elements of '%s', which has no value yet: use explicit indices, or define it first." % name,
                    "MATLAB:UndefinedFunction")
-    dims = (0, 0) if cur is None else _dims(cur)
-    if not subs:
-        subs = [COLON]
-    n = len(subs)
-    d = [_prod(dims)] if n == 1 else list(dims) + [1] * (n - len(dims))
-    if len(d) > n:
-        d = d[:n - 1] + [_prod(d[n - 1:])]
-    vecs = [_ivec(a, d[k], -1 if n == 1 else k, True)[0] for k, a in enumerate(subs)]
+    vecs = _cs_indices(subs, (0, 0) if cur is None else _dims(cur))[1]
     k = _prod([int(v.size) for v in vecs])
+    if k == 0:
+        # (before any list of positions: a{I, I, []})
+        return []
     _cs_admit(k, "[C{...}] = ..." if f is None else "[S(...).f] = ...")
     if k == 1:
         return None
@@ -4035,6 +4039,40 @@ def cs_count(pos):
     return 1 if pos is None else len(pos)
 
 
+def _cs_none(base, path, put, ctx):
+    """[base(path)] = ... where the subscripts select nothing: the container is made if there is none, with the field,
+    and the subscripts that do name positions grow it, a{1:0, 3} of a 0-by-2 a to 0-by-3, as in Octave"""
+    prefix, subs, f = _cs_split(path)
+    cur = peek(base, prefix, ctx)
+    if cur is None or isinstance(cur, Undef) or _isempty_double(cur):
+        cur = Cell([], (0, 0)) if f is None else Struct([], (0, 0), [_new_field(f)])
+        base = put(base, prefix, cur) if prefix else cur
+    elif f is not None and f not in cur.fields:
+        cur = cp(cur)
+        cur.fields.append(_new_field(f))
+        for e in cur.a:
+            e[f] = _empty_double()
+        base = put(base, prefix, cur) if prefix else cur
+    dims = _dims(cur)
+    d, vecs = _cs_indices(list(_quoted_colons(subs)), dims)
+    if len(d) == 1:
+        return base
+    need = [max(x, int(v.max()) + 1 if v.size and a is not COLON else 0) for x, v, a in zip(d, vecs, _quoted_colons(subs))]
+    if need == d and len(d) <= len(dims):
+        return base
+    if len(d) < len(dims) and need[-1] > d[-1]:
+        raise _err("Attempt to grow array along ambiguous dimension.", "MATLAB:indexed_matrix_cannot_be_resized")
+    if 0 not in need:
+        # (the last element is a new one: set to [], it makes the others)
+        if need == d:
+            return base
+        at = [float(x) for x in need]
+        return put(base, prefix + ([("b", at)] if f is None else [("p", at), ("f", f)]), _empty_double())
+    size = tuple(_canon_dims(need[:-1] + list(dims[len(d) - 1:]) if len(d) < len(dims) else need))
+    cur = Cell([], size) if f is None else Struct([], size, list(cur.fields))
+    return put(base, prefix, cur) if prefix else cur
+
+
 def cs_set(base, path, vals, pos, ctx=None):
     """[base(path)] = vals: each element cs_select gave set to the next value (ctx: the class whose method this is)"""
     def put(b, p, v):
@@ -4043,20 +4081,18 @@ def cs_set(base, path, vals, pos, ctx=None):
         return put(base, path, cp(vals[0]))
     prefix, _, f = _cs_split(path)
     if not pos:
-        if (base is None or isinstance(base, Undef)) and not prefix:
-            return Cell([], (0, 0)) if f is None else Struct([], (0, 0), [f])
-        return base
+        return _cs_none(base, path, put, ctx)
 
     def at(t):
         return prefix + ([("b", list(t))] if f is None else [("p", list(t)), ("f", f)])
-    cur = _cs_container(base, prefix)
-    dims = (0, 0) if cur is None else _dims(cur)
+    cur = peek(base, prefix, ctx)
+    dims = (0, 0) if cur is None or isinstance(cur, Undef) or _isempty_double(cur) else _dims(cur)
     last = tuple(max(t[k] for t in pos) for k in range(len(pos[0])))
     have = [_prod(dims)] if len(last) == 1 else list(dims) + [1] * (len(last) - len(dims))
     if any(a > b for a, b in zip(last, have)):
         # (grown once, to the last element, not one element at a time)
         base = put(base, at(last), _empty_double())
-        cur = _cs_container(base, prefix)
+        cur = peek(base, prefix, ctx)
     if not prefix and type(cur) is (Cell if f is None else Struct) and (f is None or f in cur.fields):
         # (each element where it stands)
         dims = _dims(cur)
@@ -4344,8 +4380,9 @@ def _grow_dims(dims, args, vdims):
         # (a new array: when the right side has as many dimensions as there are subscripts that aren't scalars, each
         # colon takes the one at its place, A(:,:,1) = [1 2 3] is 1-by-3)
         wide = [k for k, a in enumerate(args) if a is COLON or _ivec(a, d[k], k, True)[0].size != 1]
-        if len(wide) == len(vdims):
-            for k, x in zip(wide, vdims):
+        to = tuple(vdims) + (1,) * (n - len(vdims)) if all(a is COLON for a in args) else tuple(vdims)
+        if len(wide) == len(to):
+            for k, x in zip(wide, to):
                 if args[k] is COLON:
                     d[k] = x
     for k in range(n):
@@ -4863,6 +4900,12 @@ def _other_dims(dims, dim):
     return tuple(_canon_dims(d))
 
 
+def _empties_fit(vals, dim):
+    """whether empty arrays agree in the dimensions but dim, the 0-by-0 ones aside: those that don't join to 0-by-0
+    (horzcat's page)"""
+    return len({_other_dims(_dims(v), dim) for v in vals if tuple(_dims(v)) != (0, 0)}) <= 1
+
+
 def _cat(vals, dim, narrow=True, keep=None):
     """concatenation along MATLAB dimension dim (1 or more); a complex result with no nonzero
     imaginary part is made real unless narrow is false. A container's elements are copied into the
@@ -4883,7 +4926,7 @@ def _cat(vals, dim, narrow=True, keep=None):
                 # (all empty: the value class's own empties keep their sizes, cat(2, NaT(0,1), NaT(0,2)) is 0-by-3;
                 # a 0-by-0 one drops out, as [] does)
                 parts = [x for x in vals if isinstance(x, ValueObj) and tuple(_dims(x)) != (0, 0)]
-                if not parts:
+                if not parts or not _empties_fit(vals, dim):
                     return v._like(v.a[:0], (0, 0))
             r = _cat_containers(parts, dim, Cell)
             return v._like(np.array(r.a), r.shape)
@@ -4900,8 +4943,7 @@ def _cat(vals, dim, narrow=True, keep=None):
             parts = [v for v in parts if type(v) is Cell] or [v for v in vals if type(v) is Cell]
         elif cls == "struct":
             parts = [v for v in parts if type(v) is Struct] or [v for v in vals if type(v) is Struct]
-        if cls != "objects" and cls != "handle" and len({_other_dims(_dims(v), dim) for v in parts}) > 1:
-            # (of sizes that do not fit: 0-by-0, horzcat's page)
+        if cls != "objects" and cls != "handle" and not _empties_fit(vals, dim):
             parts = [_empty_like(v) for v in parts]
     if narrow and (cls == "cell" or cls == "struct" or cls == "objects"):
         for k, v in enumerate(parts):
@@ -6309,6 +6351,14 @@ def logspace_(a, b, n=50.0):
     return _elementwise(10.0, y, _pow, "logspace")
 
 
+def _dim_of(v, name):
+    """a dimension: a positive whole number"""
+    k = _int_arg(v)
+    if k < 1:
+        raise _err("%s: a dimension must be a positive integer." % name)
+    return k
+
+
 @_bi("size")
 def size_(nargout, x, *dims):
     # (a containers.Map is Count-by-1 to size, as MATLAB's is; numel stays 1)
@@ -6635,7 +6685,7 @@ def string_(x, *rest):
         d = _dims(x)
         if len(d) > 2:
             # (each row of each page)
-            pages = _arr(x).reshape((-1,) + _stored(d[:2]))
+            pages = _arr(x).reshape((_prod(d[2:]),) + _stored(d[:2]))
             return _strarr([s for p in pages for s in Char(p).rows()], (d[0], 1) + tuple(d[2:]))
         if d[0] <= 1:
             return Str(x.text())
@@ -8909,8 +8959,10 @@ def squeeze_(x):
 def permute_(x, order):
     if _is_container(x):
         return _moved(x, lambda k: permute_(k, order))
-    o = [int(v) - 1 for v in _arr(order).reshape(-1)]
+    o = [_dim_of(v, "permute") - 1 for v in _farr(order).reshape(-1).tolist()]
     nd = len(o)
+    if sorted(o) != list(range(nd)) or nd < len(_dims(x)):
+        raise _err("permute: the order must have each of the numbers 1 to n once, with n at least the number of dimensions.")
     d = list(_dims(x)) + [1] * (nd - len(_dims(x)))
     a = _arr(x).reshape(tuple(reversed(d)))
     # (MATLAB dimension k is stored axis nd-1-k)
@@ -9040,7 +9092,7 @@ def repelem_(x, *args):
 @_bs("cat")
 def cat_(dim, *args):
     k = _int_arg(dim)
-    if all(_numel(v) == 0 for v in args) and k >= 1 and len({_other_dims(_dims(v), k) for v in args if _dims(v) != (0, 0)}) > 1:
+    if all(_numel(v) == 0 for v in args) and k >= 1 and not _empties_fit(args, k):
         # (horzcat and vertcat, and so [...], join such empty arrays to a 0-by-0 one; cat's page wants sizes that fit)
         raise _err("Dimensions of arrays being concatenated are not consistent.", "MATLAB:catenate:dimensionMismatch")
     return _cat(list(args), k) if args else np.zeros((0, 0))
@@ -9099,7 +9151,7 @@ def flipud_(x):
 
 @_bs("flip")
 def flip_(x, dim=None):
-    return _flip(x, _int_arg(dim) if dim is not None else _default_dim(_dims(x)))
+    return _flip(x, _dim_of(dim, "flip") if dim is not None else _default_dim(_dims(x)))
 
 
 @_bs("rot90")
@@ -9128,9 +9180,14 @@ def circshift_(x, k, dim=None):
     if _is_container(x):
         return _moved(x, lambda e: circshift_(e, k, dim))
     a = _arr(x)
-    ks = [int(v) for v in _arr(k).reshape(-1)]
+    ks = _farr(k).reshape(-1)
+    if ks.dtype.kind == "c" or not np.all(np.isfinite(ks)) or np.any(ks != np.floor(ks)):
+        raise _err("circshift: the shift must be an integer.")
+    ks = [int(v) for v in ks]
     if dim is not None:
-        dims = [_int_arg(dim)]
+        if len(ks) != 1:
+            raise _err("circshift: with a dimension given, the shift must be a scalar.")
+        dims = [_dim_of(dim, "circshift")]
     elif len(ks) == 1:
         dims = [_default_dim(_dims(x))]
     else:
