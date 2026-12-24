@@ -1,0 +1,1333 @@
+{
+ "cases": [
+  {
+   "id": "agg-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x   y\n1 a 3 4.5\n2 b 4 5.5\n"
+  },
+  {
+   "id": "agg-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  grp x\n1   a 2\n2   b 2\n"
+  },
+  {
+   "id": "agg-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x.m x.s\n1 a   2   4\n2 b   3   6\n"
+  },
+  {
+   "id": "agg-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x.1 x.2\n1 a   1   3\n2 b   2   4\n"
+  },
+  {
+   "id": "agg-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x.Min. x.1st Qu. x.Median x.Mean x.3rd Qu. x.Max.\n1 a    1.0       1.5      2.0    2.0       2.5    3.0\n2 b    2.0       2.5      3.0    3.0       3.5    4.0\n"
+  },
+  {
+   "id": "agg-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x\n1 a 0\n2 b 0\n"
+  },
+  {
+   "id": "agg-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g    x\n1 a 1, 3\n2 b    2\n"
+  },
+  {
+   "id": "agg-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g    x\n1 a 1, 3\n2 b    2\n"
+  },
+  {
+   "id": "agg-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g     x\n1 a  TRUE\n2 b FALSE\n"
+  },
+  {
+   "id": "agg-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "bad \n"
+  },
+  {
+   "id": "agg-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g   x\n1 a 4.5\n2 b 2.5\n"
+  },
+  {
+   "id": "agg-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g   x\n1 a 4.5\n2 b 2.5\n"
+  },
+  {
+   "id": "agg-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g  x\n1 a 12\n2 b  6\n"
+  },
+  {
+   "id": "agg-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x\n1 a 2\n2 b 2\n"
+  },
+  {
+   "id": "agg-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g   x\n1 a u,v\n2 b   v\n"
+  },
+  {
+   "id": "agg-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g          x\n1 a 2024-01-03\n2 b 2024-01-02\n"
+  },
+  {
+   "id": "agg-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" \"b\"\n"
+  },
+  {
+   "id": "agg-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] a b\nLevels: a b\n"
+  },
+  {
+   "id": "agg-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x\n1 a 2\n2 b 3\n"
+  },
+  {
+   "id": "agg-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x   y\n1 a 1 2.5\n2 b 2 3.5\n"
+  },
+  {
+   "id": "agg-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x  y\n1 a 4 12\n2 b 6 14\n"
+  },
+  {
+   "id": "agg-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 2\n[1] \"g\" \"x\"\n     m s\n[1,] 2 4\n[2,] 3 6\n[1] \"matrix\" \"array\" \n"
+  },
+  {
+   "id": "agg-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ g: chr  \"a\" \"b\"\n $ x: int [1:2, 1:2] 1 2 3 4\n"
+  },
+  {
+   "id": "agg-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g  x\n1 a 10\n2 b 20\n"
+  },
+  {
+   "id": "agg-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Group.1 x\n1       a 2\n2       b 4\n"
+  },
+  {
+   "id": "agg-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ g: chr  \"a\" \"b\"\n $ x:List of 2\n  ..$ : int  1 3\n  ..$ : int 2\n[[1]]\n[1] 1 3\n\n[[2]]\n[1] 2\n\n"
+  },
+  {
+   "id": "agg-27",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g   x\n1 a 1+3\n2 b   2\n"
+  },
+  {
+   "id": "agg-28",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g   x\n1 a 1.0\n2 b 2.5\n"
+  },
+  {
+   "id": "agg-29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 3 \n2 \n  g x\n1 a 4\n2 b 2\n"
+  },
+  {
+   "id": "agg-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g   x\n1 a 4.5\n2 b 2.5\n"
+  },
+  {
+   "id": "agg-31",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g  x\n1 a 40\n2 b 20\n"
+  },
+  {
+   "id": "agg-32",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g  x\n1 a -4\n2 b -2\n"
+  },
+  {
+   "id": "agg-33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x\n1 a u\n2 b v\n"
+  },
+  {
+   "id": "agg-34",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g          x\n1 a 2024-01-03\n2 b 2024-01-02\n"
+  },
+  {
+   "id": "agg-35",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x\n1 a 1\n2 b 1\n"
+  },
+  {
+   "id": "agg-36",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4 2\n"
+  },
+  {
+   "id": "agg-37",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g h x\n1 a 1 0\n2 b 1 0\n3 a 2 0\n4 b 2 0\n"
+  },
+  {
+   "id": "agg-38",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Group.1  x\n1       a 10\n2       b 20\n"
+  },
+  {
+   "id": "agg-39",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x y\n1 a 2 6\n2 b 3 7\n"
+  },
+  {
+   "id": "agg-40",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x.1 x.2\n1 a   2   4\n2 b   3   6\n"
+  },
+  {
+   "id": "agg-41",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Group.1 x.0% x.25% x.50% x.75% x.100%\n1       a  1.0   1.5   2.0   2.5    3.0\n2       b  2.0   2.5   3.0   3.5    4.0\n"
+  },
+  {
+   "id": "agg-42",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g  x\n1 a 28\n2 b 72\n"
+  },
+  {
+   "id": "agg-43",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x\n1 a 2\n2 b 2\n"
+  },
+  {
+   "id": "agg-44",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g    x\n1 a NULL\n2 b NULL\n"
+  },
+  {
+   "id": "agg-45",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g           x\n1 a FALSE, TRUE\n2 b       FALSE\n"
+  },
+  {
+   "id": "agg-46",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x\n1 a 1\n2 b z\n"
+  },
+  {
+   "id": "agg-47",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 3 \n2 \n4 6 \n5 \n  g x  y\n1 a 4 10\n2 b 2  5\n"
+  },
+  {
+   "id": "agg-48",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g   x\n1 a 4.5\n2 b 2.5\n"
+  },
+  {
+   "id": "agg-49",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g  x\n1 a 40\n2 b 20\n"
+  },
+  {
+   "id": "agg-50",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "agg-51",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x\n1 a u\n2 b v\n"
+  },
+  {
+   "id": "agg-52",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g          x\n1 a 2024-01-03\n2 b 2024-01-02\n"
+  },
+  {
+   "id": "agg-53",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1\n"
+  },
+  {
+   "id": "agg-54",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$names\n[1] \"x\" \"y\"\n\n$row.names\n[1] 1 2\n\n$class\n[1] \"data.frame\"\n\n"
+  },
+  {
+   "id": "agg-55",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g          x\n1 a 2024-01-02\n2 b 2024-01-03\n[1] \"Date\"\n"
+  },
+  {
+   "id": "agg-56",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x.1 x.2 x.3 x.4\n1 a   1   2   3   4\n2 b   1   2   3   4\n[1] 2 4\n"
+  },
+  {
+   "id": "agg-57",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x.a x.V2\n1 a   1    2\n2 b   3    4\n"
+  },
+  {
+   "id": "agg-58",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"list\"\n'data.frame':\t2 obs. of  2 variables:\n $ g: chr  \"a\" \"b\"\n $ x:List of 2\n  ..$ : int 1\n  ..$ : int 2\n"
+  },
+  {
+   "id": "agg-59",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x\n1 a  \n2 b  \n'data.frame':\t2 obs. of  2 variables:\n $ g: chr  \"a\" \"b\"\n $ x:List of 2\n  ..$ : num \n  ..$ : num \n"
+  },
+  {
+   "id": "agg-60",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g    x\n1 a 1, 3\n2 b 2, 2\n"
+  },
+  {
+   "id": "agg-61",
+   "status": 0,
+   "stderr": "",
+   "stdout": "d\nd\nfun\nin\nk\nin\n  g x\n1 a 5\n2 b 3\n"
+  },
+  {
+   "id": "agg-62",
+   "status": 0,
+   "stderr": "",
+   "stdout": "unused argument (k = 2) \n"
+  },
+  {
+   "id": "agg-63",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 3\n[1] 2\n  Group.1 x\n1       u 1\n2       v 1\n"
+  },
+  {
+   "id": "agg-64",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x\n1 a 1\n2 b 1\n"
+  },
+  {
+   "id": "agg-65",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x\n1 a 2\n"
+  },
+  {
+   "id": "agg-66",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 10  5\nn s \n2 4 \n"
+  },
+  {
+   "id": "agg-67",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g m n\n1 a 2 2\n2 b 2 1\n"
+  },
+  {
+   "id": "agg-68",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  cyl am  mpg    hp\n1   4  0 22.9  84.7\n2   6  0 19.1 115.2\n3   8  0 15.1 194.2\n4   4  1 28.1  81.9\n5   6  1 20.6 131.7\n6   8  1 15.4 299.5\n"
+  },
+  {
+   "id": "agg-69",
+   "status": 0,
+   "stderr": "",
+   "stdout": "          Sp Sepal.Length Sepal.Width\n1     setosa          1.5         2.1\n2 versicolor          2.1         1.4\n3  virginica          3.0         1.6\n"
+  },
+  {
+   "id": "agg-70",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  cyl mpg\n1   4  27\n2   6  20\n3   8  15\n"
+  },
+  {
+   "id": "agg-71",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  cyl  mpg\n1   4 33.9\n2   6 21.4\n3   8 19.2\n"
+  },
+  {
+   "id": "agg-72",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"factor\"\n[1] \"u\" \"v\"\n'data.frame':\t2 obs. of  2 variables:\n $ g: chr  \"a\" \"b\"\n $ x: Factor w/ 2 levels \"u\",\"v\": 1 2\n"
+  },
+  {
+   "id": "agg-73",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g   x.1   x.2\n1 a 19724 19724\n2 b 19725 19724\n[1] \"matrix\" \"array\" \n"
+  },
+  {
+   "id": "agg-74",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x.a x.b\n1 a   1   2\n2 b   3   4\n"
+  },
+  {
+   "id": "agg-75",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x.1 x.2\n1 a   1   2\n2 b   p   q\n     [,1] [,2]\n[1,] \"1\"  \"2\" \n[2,] \"p\"  \"q\" \n"
+  },
+  {
+   "id": "agg-76",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n[1] 4 2\n"
+  },
+  {
+   "id": "agg-77",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g    x\n1 a    1\n2 b NULL\n"
+  },
+  {
+   "id": "agg-78",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x\n1 a 4\n2 b 2\n[1] \"list\"\n"
+  },
+  {
+   "id": "agg-79",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x\n1 a 4\n2 b 2\n"
+  },
+  {
+   "id": "agg-80",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x\nfun\nby\nin\nk\nin\n  g x\n1 a 5\n2 b 3\n"
+  },
+  {
+   "id": "agg-81",
+   "status": 0,
+   "stderr": "",
+   "stdout": "unused argument (X[[i]]) \n"
+  },
+  {
+   "id": "agg-82",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"k\" is missing, with no default \n"
+  },
+  {
+   "id": "agg-83",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a c \n1 3 \nb \n2 \n  g x\n1 u 1\n2 v 1\n"
+  },
+  {
+   "id": "agg-84",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g   x\n1 a 103\n2 b 100\n  g x\n1 a 1\n2 b 2\n3 a 3\n"
+  },
+  {
+   "id": "agg-85",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g h x.n x.s\n1 a p   1   1\n2 b p   1   2\n3 a q   1   3\n"
+  },
+  {
+   "id": "agg-86",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n  g x.1 x.2\n1 a   1   3\n  g x.1 x.2\n2 b   2   2\n"
+  },
+  {
+   "id": "agg-87",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  cyl    x\n1   4 26.7\n2   6 19.7\n3   8 15.1\n"
+  },
+  {
+   "id": "agg-88",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     Species Sepal.Length Sepal.Width Petal.Length Petal.Width\n1     setosa         5.01        3.43         1.46        0.25\n2 versicolor         5.94        2.77         4.26        1.33\n3  virginica         6.59        2.97         5.55        2.03\n"
+  },
+  {
+   "id": "agg-89",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Group.1    x\n1       4 33.9\n2       6 21.4\n3       8 19.2\n"
+  },
+  {
+   "id": "agg-90",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  cyl mpg\n1   4  11\n2   6   3\n3   8   0\n"
+  },
+  {
+   "id": "agg-91",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x\n1 a 1\n2 b 2\n[1] \"factor\"\n[1] \"1\" \"2\"\n"
+  },
+  {
+   "id": "agg-92",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g       x\n1 a 1 hours\n2 b 2 hours\n[1] \"difftime\"\n"
+  },
+  {
+   "id": "agg-93",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x.1 x.2\n1 a   1   2\n2 b   3   4\n"
+  },
+  {
+   "id": "agg-94",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "agg-95",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x\n1 a 4\n2 b 2\n[1] \"list\"\n"
+  },
+  {
+   "id": "agg-96",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x\nfun\nby\nin\nk\nin\n  g x\n1 a 5\n2 b 3\n"
+  },
+  {
+   "id": "agg-97",
+   "status": 0,
+   "stderr": "",
+   "stdout": "unused argument (5) \n"
+  },
+  {
+   "id": "agg-98",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 3\n[1] 2\n  g x\n1 a 1\n2 b 1\n"
+  },
+  {
+   "id": "agg-99",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\nNULL\n  g x\n1 a 1\n2 b 1\n"
+  },
+  {
+   "id": "agg-100",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x\n1 a 9\n2 b 9\n"
+  },
+  {
+   "id": "agg-101",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x.n x.s y.n y.s\n1 a   2   4   2  10\n2 b   1   2   1   5\n"
+  },
+  {
+   "id": "agg-102",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x.m x.n\n1 a   2   2\n2 b   2   1\n"
+  },
+  {
+   "id": "agg-103",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  cyl  mpg.mean    mpg.sd\n1   4 26.663636  4.509828\n2   6 19.742857  1.453567\n3   8 15.100000  2.560048\n"
+  },
+  {
+   "id": "agg-104",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  supp dose len\n1   OJ  0.5  10\n2   VC  0.5  10\n3   OJ  1.0  10\n4   VC  1.0  10\n5   OJ  2.0  10\n6   VC  2.0  10\n"
+  },
+  {
+   "id": "agg-105",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  cyl      avg\n1   4 26.66364\n2   6 19.74286\n3   8 15.10000\n"
+  },
+  {
+   "id": "agg-106",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  cyl  mpg\n1   4 33.9\n2   6 21.4\n3   8 19.2\n"
+  },
+  {
+   "id": "agg-107",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g    x.m    x.n\n2 b   2.00 100.00\n1 a   2.25 200.00\n  g    x.m    x.n\n1 a   2.25 200.00\n2 b   2.00 100.00\n  g    x.m    x.n\n1 a   2.25 200.00\n"
+  },
+  {
+   "id": "agg-108",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     m   n\n1 2.25 200\n2 2.00 100\n  g    m   n\n1 a 2.25 200\n2 b 2.00 100\n"
+  },
+  {
+   "id": "agg-109",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  grp  val.m  val.n\n1   a   2.25 200.00\n2   b   2.00 100.00\n"
+  },
+  {
+   "id": "agg-110",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g   x.a   x.b\n1 a 1e-03 1e+03\n2 b 1e-03 1e+03\n"
+  },
+  {
+   "id": "agg-111",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x.1 x.2\n1 a   x  yy\n2 b   x  yy\n"
+  },
+  {
+   "id": "agg-112",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g  x.1  x.2\n1 a 1.00 1.25\n2 b 1.00 1.25\n"
+  },
+  {
+   "id": "agg-113",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x.10% x.90%\n1 a  1.65  2.85\n2 b  2.00  2.00\n"
+  },
+  {
+   "id": "agg-114",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x.1 x.2\n1 a 1.5 3.0\n"
+  },
+  {
+   "id": "agg-115",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Group.1 x.1 x.2\n1       a 1.5 3.0\n2       b 2.0 2.0\n"
+  },
+  {
+   "id": "agg-116",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g        x\n1 a 3.0, 1.5\n2 b        2\n"
+  },
+  {
+   "id": "agg-117",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x.1 x.2\n1 a 1.5 3.0\n2 b 2.0  NA\n"
+  },
+  {
+   "id": "agg-118",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g        x\n1 a 1.5, 3.0\n2 b        2\n"
+  },
+  {
+   "id": "agg-119",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x.1 x.2\n1 a  -1   1\n2 b  -1   1\n"
+  },
+  {
+   "id": "agg-120",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x.Min. x.1st Qu. x.Median x.Mean x.3rd Qu. x.Max.\n1 a   1.50      1.88     2.25   2.25      2.62   3.00\n2 b   2.00      2.00     2.00   2.00      2.00   2.00\n"
+  },
+  {
+   "id": "agg-121",
+   "status": 0,
+   "stderr": "",
+   "stdout": "e\ne\n  g x\n1 1 3\n2 2 4\n"
+  },
+  {
+   "id": "agg-122",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x\n1 a 9\n2 b 4\n"
+  },
+  {
+   "id": "agg-123",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g    x.m    x.n\n1 a   2.25 200.00\n  g\n1 a\n2 b\n[1] \"a\" \"b\"\n[1] \"a\" \"b\"\n[1] 2\n[1] 2\n[1] 2\n"
+  },
+  {
+   "id": "agg-124",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ g: chr  \"a\" \"b\"\n $ x: num [1:2, 1:2] 2.25 2 200 100\n  ..- attr(*, \"dimnames\")=List of 2\n  .. ..$ : NULL\n  .. ..$ : chr [1:2] \"m\" \"n\"\n[1] \"m\" \"n\"\n[[1]]\nNULL\n\n[[2]]\n[1] \"m\" \"n\"\n\n[1] \"g\" \"x\"\n"
+  },
+  {
+   "id": "agg-125",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g    x.m    x.n    m\n1 a   2.25 200.00 2.25\n2 b   2.00 100.00 2.00\n"
+  },
+  {
+   "id": "agg-126",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] \"data.frame\"\n[1] TRUE\n[1] NA\nsubscript out of bounds \n"
+  },
+  {
+   "id": "agg-127",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g       x.a       x.b\n1 a 0.3333333        NA\n2 b 0.3333333        NA\n"
+  },
+  {
+   "id": "agg-128",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x.p x.q\n1 a   x  yy\n2 b   x  yy\n"
+  },
+  {
+   "id": "agg-129",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g          x.1          x.2\n1 a 1.000000e-10 1.234568e+08\n2 b 1.000000e-10 1.234568e+08\n"
+  },
+  {
+   "id": "agg-130",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x.10% x.90%\n1 a  1.65  2.85\n2 b  2.00  2.00\n"
+  },
+  {
+   "id": "agg-131",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x.a x.b\n1 a   1   2\n"
+  },
+  {
+   "id": "agg-132",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Group.1 x.1 x.2\n1       a 1.5 3.0\n2       b 2.0 2.0\n"
+  },
+  {
+   "id": "agg-133",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g      x.a      x.b\n1 a 1.123457 2.000000\n2 b 1.123457 2.000000\n  g  x.a  x.b\n1 a 1.12 2.00\n2 b 1.12 2.00\n"
+  },
+  {
+   "id": "agg-134",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g        x\n1 a 1.5, 4.5\n2 b        2\n"
+  },
+  {
+   "id": "agg-135",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g  x.1  x.2  x.3  x.4  x.5\n1 a 1.50 1.50 2.25 3.00 3.00\n2 b 2.00 2.00 2.00 2.00 2.00\n"
+  },
+  {
+   "id": "agg-136",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x.a x.b\n1 a Inf NaN\n2 b Inf NaN\n"
+  },
+  {
+   "id": "agg-137",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x.Min. x.1st Qu. x.Median x.Mean x.3rd Qu. x.Max.\n1 a  1.500     1.875    2.250  2.250     2.625  3.000\n2 b  2.000     2.000    2.000  2.000     2.000  2.000\n"
+  },
+  {
+   "id": "agg-138",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g  x\n1 1 11\n[1] 2\n"
+  },
+  {
+   "id": "agg-139",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     x.m    x.n\n1   2.25 200.00\n2   2.00 100.00\n        m   n\n[1,] 2.25 200\n[2,] 2.00 100\n        m   n\n[1,] 2.25 200\n[2,] 2.00 100\n     m   n\n[1,] 2 100\n  n \n100 \n   m \n2.25 \n"
+  },
+  {
+   "id": "agg-140",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g    x.m    x.n\n1 a   2.25 200.00\n  g x.m x.n\n2 b   2 100\n"
+  },
+  {
+   "id": "agg-141",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g\n1 a\n2 b\n"
+  },
+  {
+   "id": "agg-142",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       m   n\n[1,] 4.5 400\n[2,] 4.0 200\n      m       n \n  2.125 150.000 \n[1] 202.25 102.00\n    [,1] [,2]\nm   2.25    2\nn 200.00  100\n"
+  },
+  {
+   "id": "agg-143",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g     x.a     x.b\n1 a 4.5e+00 1.0e+10\n2 b 2.0e+00 1.0e+10\n"
+  },
+  {
+   "id": "agg-144",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g   x.1   x.2\n1 a  TRUE FALSE\n2 b  TRUE FALSE\n"
+  },
+  {
+   "id": "agg-145",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x.p x.q\n1 a   2   1\n2 b   2   1\n"
+  },
+  {
+   "id": "agg-146",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g    x\n1 a 2.25\n2 b 2.00\n"
+  },
+  {
+   "id": "agg-147",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x.1 x.2 y.1 y.2\n1 a 1.5 3.0   3   6\n2 b 2.0 2.0   4   4\n"
+  },
+  {
+   "id": "agg-148",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  G x.1 x.2\n1 a   1  NA\n2 b   1  NA\n"
+  },
+  {
+   "id": "agg-149",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x.1 x.2\n1 a   1   3\n2 b   2  NA\n"
+  },
+  {
+   "id": "agg-150",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g        x\n1 a 1.5, 3.0\n2 b        2\n"
+  },
+  {
+   "id": "agg-151",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g   x\n1 a 1.5\n2 b 2.0\n"
+  },
+  {
+   "id": "agg-152",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    x g.1 g.2\n1 1.5   a   k\n2 2.0   b   k\n3 3.0   a   k\n"
+  },
+  {
+   "id": "agg-153",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Group.1 x.Min. x.1st Qu. x.Median x.Mean x.3rd Qu. x.Max.\n1       a  1.500     1.875    2.250  2.250     2.625  3.000\n2       b  2.000     2.000    2.000  2.000     2.000  2.000\n"
+  },
+  {
+   "id": "agg-154",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 3\n"
+  },
+  {
+   "id": "agg-155",
+   "status": 0,
+   "stderr": "",
+   "stdout": "object 'ff' of mode 'function' was not found \n"
+  },
+  {
+   "id": "agg-156",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g  x\n1 a -1\n2 b -1\n"
+  },
+  {
+   "id": "agg-157",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x g\n1 a 2 2\n2 b 1 1\n"
+  },
+  {
+   "id": "agg-158",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x\n1 a 8\n2 b 4\n"
+  },
+  {
+   "id": "agg-159",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Group.1 x\n1       a 4\n2       b 2\n"
+  },
+  {
+   "id": "agg-160",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$a\n  g x\n1 a 4\n\n$b\n  g x\n1 b 2\n\n"
+  },
+  {
+   "id": "agg-161",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g t\n1 a 2\n2 b 0\n"
+  },
+  {
+   "id": "agg-162",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a c \n1 3 \n  g x\n1 u 1\n"
+  },
+  {
+   "id": "agg-163",
+   "status": 0,
+   "stderr": "",
+   "stdout": "deep \n"
+  },
+  {
+   "id": "agg-164",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g    x\n1 a TRUE\n2 b TRUE\n"
+  },
+  {
+   "id": "agg-165",
+   "status": 0,
+   "stderr": "",
+   "stdout": "object 'FUN' of mode 'function' was not found \n"
+  },
+  {
+   "id": "agg-166",
+   "status": 0,
+   "stderr": "",
+   "stdout": "arguments must have same length \n"
+  },
+  {
+   "id": "agg-167",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     lo hi\n[1,]  1  3\n[2,]  2  2\n"
+  },
+  {
+   "id": "agg-168",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n  g z.lo z.hi\n1 a    1    3\n2 b    2    2\n[1] TRUE\n[1] \"data.frame\"\n"
+  },
+  {
+   "id": "agg-169",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x.lo x.hi y\n1 a    1    3 5\n2 b    2    2 6\n  y g\n1 5 a\n2 6 b\n  x.lo x.hi y\n1    1    3 5\n2    2    2 6\n  g x.lo x.hi y\n1 a    1    3 5\n"
+  },
+  {
+   "id": "agg-170",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g   x\n1 a 4.5\n2 b 2.5\n"
+  },
+  {
+   "id": "agg-171",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x.1 x.2\n1 a   1   3\n2 b   2   2\n"
+  },
+  {
+   "id": "agg-172",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x\n1 a 2\n2 b 2\n"
+  },
+  {
+   "id": "agg-173",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x\n1 a 4\n2 b 2\n"
+  },
+  {
+   "id": "agg-174",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g  x\n1 a 14\n2 b 12\n"
+  },
+  {
+   "id": "agg-175",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g  x\n1 a 40\n2 b 20\n"
+  },
+  {
+   "id": "agg-176",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x\n1 a 4\n2 b 2\n  g x\n1 a 4\n2 b 2\n"
+  },
+  {
+   "id": "agg-177",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"Date\"\n[1] \"Date\"\n  g          t\n1 a 2024-01-01\n2 b 2024-01-02\n"
+  },
+  {
+   "id": "agg-178",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In FUN(X[[i]], ...) : hm\n2: In FUN(X[[i]], ...) : hm\n",
+   "stdout": "  g x\n1 a 1\n2 b 1\n"
+  },
+  {
+   "id": "agg-179",
+   "status": 0,
+   "stderr": "",
+   "stdout": "object 'undefined_thing' not found \n"
+  },
+  {
+   "id": "agg-180",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x\n1 a 1\n2 b 2\n"
+  },
+  {
+   "id": "agg-181",
+   "status": 0,
+   "stderr": "",
+   "stdout": "argument \"FUN\" is missing, with no default \n"
+  },
+  {
+   "id": "agg-182",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x.lo x.hi range\n1 a    1    3     2\n2 b    2    2     0\n[1] \"a\"\n"
+  },
+  {
+   "id": "agg-183",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 3\n[1] 2\n[1] 2 1\n[[1]]\n[1] 1 3\n\n"
+  },
+  {
+   "id": "agg-184",
+   "status": 0,
+   "stderr": "",
+   "stdout": "object 'ff' of mode 'function' was not found \n"
+  },
+  {
+   "id": "agg-185",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x.1 x.2\n1 a   1   3\n2 b   2   2\n  g  x\n1 a -1\n2 b -1\n  g  x\n1 a -1\n2 b -1\n"
+  },
+  {
+   "id": "agg-186",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x\n1 a 4\n2 b 2\n"
+  },
+  {
+   "id": "agg-187",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x\n1 a 4\n2 b 2\n"
+  },
+  {
+   "id": "agg-188",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k x\n1 a 2\n2 b 2\n"
+  },
+  {
+   "id": "agg-189",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    4    8\n[2,]    2    4\n"
+  },
+  {
+   "id": "agg-190",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x\n1 a 4\n2 b 2\n"
+  },
+  {
+   "id": "agg-191",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g          t\n1 a 2024-01-01\n  g          t\n1 a 2024-01-01\n2 b       <NA>\n"
+  },
+  {
+   "id": "agg-192",
+   "status": 0,
+   "stderr": "",
+   "stdout": "two \n"
+  },
+  {
+   "id": "agg-193",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x\n1 a 3\n2 b 2\n"
+  },
+  {
+   "id": "agg-194",
+   "status": 0,
+   "stderr": "",
+   "stdout": "object 'y' not found \n"
+  },
+  {
+   "id": "agg-195",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'by' must be a list \n"
+  },
+  {
+   "id": "agg-196",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g h x.s x.n\n1 a 1   1   1\n2 a 2   3   1\n3 b 2   2   1\n  h g x\n1 1 a 1\n2 2 a 3\n3 2 b 2\n"
+  },
+  {
+   "id": "agg-197",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a 1 3 \nb 2 2 \n"
+  },
+  {
+   "id": "agg-198",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'5' is not a function, character or symbol \n"
+  },
+  {
+   "id": "agg-199",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'5' is not a function, character or symbol \n"
+  },
+  {
+   "id": "agg-200",
+   "status": 0,
+   "stderr": "",
+   "stdout": "object 'nosuch' of mode 'function' was not found \n"
+  },
+  {
+   "id": "agg-201",
+   "status": 0,
+   "stderr": "",
+   "stdout": "object 'FUN' of mode 'function' was not found \n"
+  },
+  {
+   "id": "agg-202",
+   "status": 0,
+   "stderr": "",
+   "stdout": "object 'FUN' of mode 'function' was not found \n"
+  },
+  {
+   "id": "agg-203",
+   "status": 0,
+   "stderr": "",
+   "stdout": "object 'FUN' of mode 'function' was not found \n"
+  },
+  {
+   "id": "agg-204",
+   "status": 0,
+   "stderr": "",
+   "stdout": "object 'FUN' of mode 'function' was not found \n"
+  },
+  {
+   "id": "agg-205",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      g    l\n1     a 1, 2\nNA <NA> NULL\n"
+  },
+  {
+   "id": "agg-206",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x.mean x.n\n1 a      3   1\n2 b      2   1\n"
+  },
+  {
+   "id": "agg-207",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x\n1 a 8\n2 b 4\n  g x\n1 a 8\n2 b 4\n"
+  },
+  {
+   "id": "agg-208",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g   x\n1 a -99\n2 b -99\n  g x\n1 a 2\n2 b 2\n  g   x\n1 a -99\n2 b -99\n"
+  },
+  {
+   "id": "agg-209",
+   "status": 1,
+   "stderr": "Error in FUN(X[[i]], ...) : bad\nCalls: aggregate ... aggregate.data.frame -> lapply -> FUN -> lapply -> FUN\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "agg-210",
+   "status": 1,
+   "stderr": "Error in FUN(X[[i]], ...) : bad\nCalls: h ... aggregate.data.frame -> lapply -> FUN -> lapply -> FUN\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "agg-211",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In FUN(X[[i]], ...) : hm\n2: In FUN(X[[i]], ...) : hm\n",
+   "stdout": "  g x\n1 a 4\n2 b 2\n"
+  },
+  {
+   "id": "agg-212",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x\n1 a 6\n2 b 6\n"
+  },
+  {
+   "id": "agg-213",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x\n1 a 7\n2 b 7\n"
+  },
+  {
+   "id": "agg-214",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x\n1 a 7\n2 b 7\n"
+  },
+  {
+   "id": "agg-215",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x\n1 a 8\n2 b 8\n"
+  },
+  {
+   "id": "aggregate-own-review-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k      z\n1 1 a, bbb\n2 2      q\n[1] \"a  , bbb\" \"q\"       \n"
+  },
+  {
+   "id": "aggregate-own-review-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g       s\n1 a vv, xyz\n2 b       u\n3 c     www\n  Group.1       x\n1       a vv, xyz\n2       b   u, NA\n3       c     www\n"
+  },
+  {
+   "id": "aggregate-own-review-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x.first x.V2\n1 a       1    2\n2 b       2    2\n[1] \"first\" \"\"     \n'data.frame':\t2 obs. of  2 variables:\n $ g: chr  \"a\" \"b\"\n $ x: num [1:2, 1:2] 1 2 2 2\n  ..- attr(*, \"dimnames\")=List of 2\n  .. ..$ : NULL\n  .. ..$ : chr [1:2] \"first\" \"\"\n     first  \n[1,]     1 2\n[2,]     2 2\nfirst       \n    1     2 \n  g x.first x.V2\n1 a       1    2\n"
+  },
+  {
+   "id": "aggregate-own-review-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t3 obs. of  2 variables:\n $ Group.1: int  1 2 3\n $ x      : chr [1:3, 1:2] \"vv\" \"vv\" \"vv\" \"b\" ...\n'data.frame':\t3 obs. of  2 variables:\n $ Group.1: int  1 2 3\n $ x      : chr [1:3, 1:3] \"vv\" \"vv\" \"vv\" \"b\" ...\n  ..- attr(*, \"dimnames\")=List of 2\n  .. ..$ : NULL\n  .. ..$ : chr [1:3] \"p\" \"q\" \"\"\n"
+  },
+  {
+   "id": "aggregate-own-review-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "(subscript) logical subscript too long \n[1] 1 3\n  g x.1 x.2\n1 1   1   1\n3 3   3   3\n"
+  },
+  {
+   "id": "aggregate-own-review-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\nincorrect number of dimensions \n"
+  }
+ ],
+ "file": "rill-tests/df/test_41.R",
+ "format": "rill-out",
+ "v": 1
+}

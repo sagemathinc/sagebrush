@@ -136,8 +136,27 @@ def double_bracket_assign(sess, x, i, value, call):
 
 
 class ListFrame(RList):
-    """A data frame, one or more of whose columns are lists."""
+    """A data frame, one or more of whose columns are lists or matrices (aggregate()'s, of several values a group)."""
     __slots__ = ()
+
+
+def is_matrix(c):
+    return isinstance(c, RVector) and bool(c.attrs) and "dim" in c.attrs
+
+
+def _inner(c):
+    """Whether column c isn't a vector: a list or a matrix."""
+    return isinstance(c, RList) or is_matrix(c)
+
+
+def frame_of(cols, attrs):
+    return (ListFrame if any(_inner(c) for c in cols) else RList)(cols, attrs)
+
+
+def _headings(c):
+    """A matrix column's own column names, or None."""
+    dn = c.attrs.get("dimnames")
+    return None if dn is None or dn.data[1] is NULL else dn.data[1].data
 
 
 def _plain(v):
@@ -170,7 +189,7 @@ def set_column(x, at, name, value, what):
             return ListFrame(cols, dict(x.attrs, names=RVector("character", names)))
     r = _set_column(RList(x.data, x.attrs), at, name, value, what)
     # (its last list column replaced or removed, it is a data frame like any other)
-    return ListFrame(r.data, r.attrs) if any(isinstance(c, RList) for c in r.data) else r
+    return frame_of(r.data, r.attrs)
 
 
 def _where(x, i):
@@ -187,10 +206,36 @@ def _where(x, i):
 
 
 def shown(sess, x):
-    """x with each list column as the text print() shows for it, format()'s."""
+    """x with each list column as the text print() shows for it, format()'s, and a matrix's columns each its own, named
+    x.a by the matrix's column names or x.1, its numbers formatted together (R 4.5.3, rill-tests/df/test_41.R)."""
     from .listops import format_list
-    return RList([RVector("character", format_list(sess, sess.builtins["format"], PLAIN, c, []).data) if isinstance(c, RList)
-                  else c for c in x.data], x.attrs)
+    cols, names = [], []
+    for c, name in zip(x.data, x.attrs["names"].data):
+        if isinstance(c, RList):
+            # (strings as they are there, "a, bbb", where format() pads them to one width, "a  , bbb")
+            text = format_list(sess, sess.builtins["format"], PLAIN, c, []).data
+            c = RVector("character", [
+                ", ".join("NA" if s is None else s for s in e.data)
+                if isinstance(e, RVector) and e.type == "character" and e.data else t for e, t in zip(c.data, text)])
+        if not is_matrix(c):
+            cols.append(c)
+            names.append(name)
+            continue
+        n, k = c.attrs["dim"].data
+        own = _headings(c)
+        if k < 2 or c.type == "complex" or c.type == "character" and None in c.data or own is not None and None in own:
+            raise NotSupported("printing a data frame with this matrix column")
+        if n * sum(c.attrs["dim"].data[1] if is_matrix(c) else 1 for c in x.data) > sess.options["max.print"]:
+            # (R cuts the frame's rows, lays out the matrix, then cuts again)
+            raise NotSupported("printing a data frame with a matrix column past max.print")
+        text = c.data if c.type == "character" else \
+            sess.builtins["format"](sess, PLAIN, [("x", RVector(c.type, c.data))]).data
+        for j in range(k):
+            cols.append(RVector("character", text[j * n:(j + 1) * n]))
+            # (a column without a name of its own is headed V and its place: x.V2)
+            head = str(j + 1) if own is None else own[j] or "V%d" % (j + 1)
+            names.append("%s.%s" % (name, head) if name else head)
+    return RList(cols, dict(x.attrs, names=RVector("character", names)))
 
 
 def _str_lines(sess, x):
@@ -198,11 +243,17 @@ def _str_lines(sess, x):
     scipen, width = sess.options["scipen"], sess.options["width"]
     out = ["'data.frame':\t%d obs. of  %d variable%s:" % (nrow_of(x), len(x.data), "" if len(x.data) == 1 else "s")]
     # (its columns' lines are those of a frame, a list column's elements too: "int  2 3")
-    plain = RList([RVector("logical", [None] * nrow_of(x)) if isinstance(c, RList) else c for c in x.data], x.attrs)
+    plain = RList([RVector("logical", [None] * nrow_of(x)) if _inner(c) else c for c in x.data], x.attrs)
     lines = str_lines(plain, scipen, width)[1:]
     if len(lines) != len(x.data):
         raise NotSupported("str() of a data frame with a list column and named columns")
     for line, c in zip(lines, x.data):
+        if is_matrix(c):
+            # (its lines are those of a list's element: at most 4 strings)
+            first, *more = str_lines(RList([c], {"names": RVector("character", ["a"])}), scipen, width)[1:]
+            out.append(line[:line.rindex(": logi")] + ": " + first.partition(": ")[2])
+            out.extend(more)
+            continue
         if not isinstance(c, RList):
             out.append(line)
             continue
@@ -220,39 +271,61 @@ def _str_lines(sess, x):
     return out
 
 
-_MARK = "\ue000list column\ue000"
+class _Mark(str):
+    """Stands for one row of a list or matrix column, "column,row", while a frame's rows are picked: told by its type,
+    which no string of the program has."""
+    __slots__ = ()
 
 
 def _rows(sess, f, e, x, rest):
-    """f, `[` or head() or tail(), of frame x: run with each list column's elements marked by strings, then put back
-    (a row that isn't there is NULL)."""
+    """f, `[` or head() or tail(), of frame x: run with each list column's elements, or a matrix's rows, marked by strings,
+    then put back (a row that isn't there is NULL)."""
     n = nrow_of(x)
-    with mem.reserve(n * sum(isinstance(c, RList) for c in x.data), "character"):
-        marked = RList([RVector("character", ["%s%d,%d" % (_MARK, j, i) for i in range(n)]) if isinstance(c, RList) else c
+    with mem.reserve(n * sum(_inner(c) for c in x.data), "character"):
+        marked = RList([RVector("character", [_Mark("%d,%d" % (j, i)) for i in range(n)]) if _inner(c) else c
                         for j, c in enumerate(x.data)], x.attrs)
         r = f(sess, e, [(rest[0], marked)] + rest[1])
+    i = rest[1][0][1] if len(rest[1]) > 1 else None
+    too_long = isinstance(i, RVector) and i.type == "logical" and len(i.data) > n
 
     def lost(k):
         """Whether the result, or its column k, is of a list column: of rows that aren't there no mark is left, so f
         runs again with the list columns as logical ones."""
-        again = f(sess, e, [(rest[0], RList([RVector("logical", [None] * n) if isinstance(c, RList) else c for c in x.data],
+        again = f(sess, e, [(rest[0], RList([RVector("logical", [None] * n) if _inner(c) else c for c in x.data],
                                             x.attrs))] + rest[1])
         return (again if k is None else again.data[k]).type == "logical"
 
     def back(c, k=None):
         if isinstance(c, RVector) and c.type == "character" and c.data and not any(t is not None for t in c.data) and lost(k):
+            if any(is_matrix(l) for l in x.data):
+                raise NotSupported("rows of a data frame with a matrix column that aren't there")
             if any(isinstance(l, RList) and l.attrs for l in x.data):
                 raise NotSupported("rows of a data frame with a named list column")
             return RList([NULL] * len(c.data))
-        if not (isinstance(c, RVector) and c.type == "character" and any(t is not None and t.startswith(_MARK) for t in c.data)):
+        if not (isinstance(c, RVector) and c.type == "character" and any(isinstance(t, _Mark) for t in c.data)):
             return c
+        first = next(t for t in c.data if t is not None)
+        whole = x.data[int(first.split(",")[0])]
+        if is_matrix(whole):
+            if too_long:
+                # (a vector column is indexed past its end, a matrix's rows aren't)
+                raise RError("(subscript) logical subscript too long", PLAIN)
+            if None in c.data or c.attrs:
+                raise NotSupported("rows of a data frame with a matrix column that aren't there")
+            at = [int(t.split(",")[1]) for t in c.data]
+            size, k = whole.attrs["dim"].data
+            with mem.reserve(len(at) * k, whole.type):
+                attrs = {"dim": RVector("integer", [len(at), k])}
+                if "dimnames" in whole.attrs:
+                    attrs["dimnames"] = RList([NULL, whole.attrs["dimnames"].data[1]])
+                return RVector(whole.type, [whole.data[j * size + i] for j in range(k) for i in at], attrs)
         out, col, names = [], None, []
         for t in c.data:
             if t is None:
                 out.append(NULL)
                 names.append(None)
                 continue
-            j, i = t[len(_MARK):].split(",")
+            j, i = t.split(",")
             col = x.data[int(j)]
             out.append(col.data[int(i)])
             if col.attrs:
@@ -277,10 +350,10 @@ def _rows(sess, f, e, x, rest):
         cols = []
         for nm, c in zip(new, r.data):
             col = x.data[old.index(nm)]
-            if isinstance(col, RList) and col.attrs:
+            if is_matrix(col) or isinstance(col, RList) and col.attrs:
                 raise NotSupported("no rows of a data frame with a named list column")
             cols.append(RList([]) if isinstance(col, RList) else c)
-    return (ListFrame if any(isinstance(c, RList) for c in cols) else RList)(cols, r.attrs)
+    return frame_of(cols, r.attrs)
 
 
 def apply(sess, name, f, e, args):
@@ -302,6 +375,11 @@ def apply(sess, name, f, e, args):
         return set_column(x, at, new, args[2][1], name)
     if name in ("[", "head", "tail"):
         return _rows(sess, f, e, x, (args[0][0], args[1:]))
+    if name == "names<-" and n == 2:
+        new = args[1][1]
+        if not isinstance(new, RVector) or new.type != "character" or new.attrs or len(new.data) != len(names) or None in new.data:
+            return None
+        return ListFrame(x.data, dict(x.attrs, names=new))
     if n != 1:
         return None
     if name == "names":

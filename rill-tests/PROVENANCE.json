@@ -514,6 +514,11 @@
    "out_sha256": "626e7cefdec30ae64ba8e7d2afc1b6cda46cdd0c78f6b2f2a15258a00f351647",
    "r_sha256": "270acfc4ef7f487f9bd42139cc84da0c72f2699b27c81b9496541ce9fb9939f0"
   },
+  "rill-tests/df/test_41.R": {
+   "cases": 221,
+   "out_sha256": "4bda6b8bda97ba6e3aff86486ebd4f098ca2ebe677069138f6cd9c55baf92b41",
+   "r_sha256": "f1a9ebb1fabb36d19389e09d27c6cee3f6ba244e70e9fb1d64d526028514ac40"
+  },
   "rill-tests/df/test_5.R": {
    "cases": 8,
    "out_sha256": "223c6a3da235e546cbb1adef5e4c5cc83f7c72896b2a22ab1cc0fd6acd60d019",
@@ -594,6 +599,11 @@
    "out_sha256": "937497b172776c443c0855d2998bc9385f785aee337cfda69b513e962c5a1ffc",
    "r_sha256": "ac2cf427e21665930b69fd972a1b4595523c0afab9a41a59639e49b04e6fe0a3"
   },
+  "rill-tests/df/test_82.R": {
+   "cases": 24,
+   "out_sha256": "6784326492d2e35e5d9ca66a3e4b5136d95631bcbdf9eb8bacb5d58bfd50c2f1",
+   "r_sha256": "51d78b3a41bc222590bed96813054961a99da45eaa8f04f969bd3cd4ed43187e"
+  },
   "rill-tests/df/test_83.R": {
    "cases": 20,
    "out_sha256": "7c00a8395f152fd56ad0c8122356c37587d24b8a5d0b5ffc23d24c42d6d2c794",
@@ -633,6 +643,21 @@
    "cases": 25,
    "out_sha256": "b91456756a86ac19b554b795288c70036cd77e94e47c14216504ce1f4d63d2c8",
    "r_sha256": "aada266759bb48ea328b95ab49bd3cb28267e622a7fb9e0b5fd545b2fb3d2baf"
+  },
+  "rill-tests/df/test_90.R": {
+   "cases": 19,
+   "out_sha256": "6151dfedf265692bbcbfe58bfa1b311fc3f7ff9557f22640811b69c54ee8eafb",
+   "r_sha256": "46acafc72af77b6f558c445ce536330d3f05cfb8116f42e9a8879a89d794e31c"
+  },
+  "rill-tests/df/test_91.R": {
+   "cases": 32,
+   "out_sha256": "181732a6083a6da23c3caffbb903b4e9d25b60366e102e6a99e7818525f71953",
+   "r_sha256": "d6950af63393b8f2df58e8cf0a979bf2c49da79b715d4e1a9279686e4eb96206"
+  },
+  "rill-tests/df/test_92.R": {
+   "cases": 15,
+   "out_sha256": "46b699dc703f7fb1c604d58db3a4f6d3aa94d962254c6bee4c9083e0bd14ba79",
+   "r_sha256": "19d2ec508826276730b47f07d1558df8e76f098cae7b212ef8f22cb8e49017d7"
   },
   "rill-tests/dist-boundaries/test_1.R": {
    "cases": 1,
