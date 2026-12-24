@@ -33,6 +33,7 @@ import { zetaArray } from "./zeta";
 import * as OD from "./odeint";
 import { hyp1f1, hyperu, status as confluent } from "./hyp1f1";
 import * as RKO from "./rkode";
+import * as SG from "./signal";
 
 const { T, raise, tuple, typeName, NotImplemented } = Obj;
 
@@ -1025,6 +1026,11 @@ function castNum(dt: DType, v: number): number {
 }
 
 // ------------------------------------------------------------------ strided loops
+
+// Whether a is a whole dense array of dtype dt, for a loop over its data (signal.ts)
+function dense(a: any, dt: DType): a is NDArray {
+  return a instanceof NDArray && a.dt === dt && a.offset === 0 && a.isC() && a.data.length === a.size * (dt.cplx ? 2 : 1);
+}
 
 // Call f(physicalOffset, k) for every element in C order.
 function loop1(shape: number[], st: number[], off: number, f: (p: number, k: number) => void) {
@@ -2777,6 +2783,8 @@ export function jitSupport() {
     pairwise: (d: any, off: number, n: number, st: number): number => pairwise(d, off, n, st),
     scalar: (name: string, x: number): any => pyScalarOf(D[name], [x], 0),
     scalarClass: (name: string): any => scalarCtors[name]?.$ctor,
+    // (a ufunc of one float64, as its scalar path computes it)
+    unary: (op: string) => (x: number): number => f64Unary(op, x) ?? NaN,
   };
 }
 const intOf = (x: number | bigint) => (typeof x === "number" && Number.isSafeInteger(x) ? x : O.normBig(BigInt(x)));
@@ -3920,28 +3928,35 @@ function diagView(a: NDArray, i: number, j: number): NDArray {
 type Bin = (x: number, y: number) => number;
 type CBin = (ar: number, ai: number, br: number, bi: number) => [number, number];
 
-// Python-semantics floor division and modulo for floats (as NumPy's
-// npy_divmod).  (C's `if (mod)` is true for a nan, which JS's is not: the
-// tests are `!== 0`, so an infinite or nan operand gives nan, not 0.)
-function fdivmod(a: number, b: number): [number, number] {
-  if (b === 0) return [a / b, a % b];
-  let mod = a % b;
+// The NaN of an invalid operation, as x86-64 (and so NumPy there) makes it: the sign bit set. Read from memory each
+// time: V8's compiled code makes a constant NaN, and that of x % 0, the positive one.
+const INVALID_NAN = new Float64Array(new BigUint64Array([0xfff8000000000000n]).buffer);
+
+// Python-semantics floor division and modulo for floats (as NumPy's npy_divmod).  (Two functions, not one that gives
+// a pair: V8 makes a NaN stored in a new array the positive one, now and then.)
+function ffloordiv(a: number, b: number): number {
+  if (a !== a) return a;
+  if (b !== b) return b;
+  if (b === 0) return a === 0 ? INVALID_NAN[0] : a / b;
+  if (a === Infinity || a === -Infinity) return INVALID_NAN[0];
+  const mod = a % b;
   let div = (a - mod) / b;
-  if (mod !== 0) {
-    if (b < 0 !== mod < 0) {
-      mod += b;
-      div -= 1;
-    }
-  } else mod = b < 0 ? -0 : 0;
-  let floordiv: number;
+  if (mod !== 0 && b < 0 !== mod < 0) div -= 1;
   if (div !== 0) {
-    floordiv = Math.floor(div);
-    if (div - floordiv > 0.5) floordiv += 1;
-  } else {
-    const q = a / b; // (its sign: copysign(0, a / b), -0.0 included)
-    floordiv = q < 0 || Object.is(q, -0) ? -0 : 0;
+    const floordiv = Math.floor(div);
+    return div - floordiv > 0.5 ? floordiv + 1 : floordiv;
   }
-  return [floordiv, mod];
+  const q = a / b; // (its sign: copysign(0, a / b), -0.0 included)
+  return q < 0 || Object.is(q, -0) ? -0 : 0;
+}
+function fremainder(a: number, b: number): number {
+  // (of two NaNs, a negative one gives way, as in NumPy's; signBit raises where the engine loses their signs)
+  if (a !== a) return b !== b && NAN_SIGN_KEPT && signBit(a) ? b : a;
+  if (b !== b) return b;
+  if (b === 0 || a === Infinity || a === -Infinity) return INVALID_NAN[0];
+  const mod = a % b;
+  if (mod === 0) return b < 0 ? -0 : 0;
+  return b < 0 !== mod < 0 ? mod + b : mod;
 }
 
 // (complex maximum/minimum (skip: fmax/fmin), as NumPy's loops: ordered by the real part, then the imaginary part; a
@@ -3960,8 +3975,8 @@ const BIN: Record<string, { f: Bin; c?: CBin; out?: "bool" | "float"; int?: Bin;
   subtract: { f: (x, y) => x - y, c: (a, b, c, d) => [a - c, b - d], noBool: true },
   multiply: { f: (x, y) => x * y, c: (a, b, c, d) => [a * c - b * d, a * d + b * c] },
   true_divide: { f: (x, y) => x / y, out: "float", c: cdiv },
-  floor_divide: { f: (x, y) => fdivmod(x, y)[0], int: (x, y) => (y === 0 ? 0 : Math.floor(x / y)) },
-  remainder: { f: (x, y) => fdivmod(x, y)[1], int: (x, y) => (y === 0 ? 0 : x - Math.floor(x / y) * y) },
+  floor_divide: { f: (x, y) => ffloordiv(x, y), int: (x, y) => (y === 0 ? 0 : Math.floor(x / y)) },
+  remainder: { f: (x, y) => fremainder(x, y), int: (x, y) => (y === 0 ? 0 : x - Math.floor(x / y) * y) },
   power: { f: glibcPow, c: cpow, int: ipow },
   // (maximum and minimum give the NaN operand itself, its sign kept, the first's if both are NaN, as NumPy's loops)
   maximum: { f: (x, y) => (x !== x ? x : y !== y ? y : Math.max(x, y)), c: cmaxmin(true, false) },
@@ -5341,8 +5356,8 @@ function wideScalarFloat(op: string, left: Weak, right: Weak, label: string): an
       if (a !== 0) scalarStatus("divide", label);
       scalarStatus("invalid", label);
     }
-    const [q, r] = fdivmod(a, b);
-    return tuple([pyScalarOf(D.float64, [q], 0), pyScalarOf(D.float64, [r], 0)]);
+    return tuple([pyScalarOf(D.float64, Float64Array.of(ffloordiv(a, b)), 0),
+      pyScalarOf(D.float64, Float64Array.of(fremainder(a, b)), 0)]);
   }
   const r = BIN[op].f(a, b);
   if (op === "power" && a === 0 && b < 0) scalarStatus("divide", label);
@@ -5350,7 +5365,7 @@ function wideScalarFloat(op: string, left: Weak, right: Weak, label: string): an
   else if (op === "remainder" && b === 0) scalarStatus("invalid", label);
   else if ((op === "true_divide" || op === "floor_divide") && b === 0) scalarStatus(a === 0 ? "invalid" : "divide", label);
   else if (!Number.isFinite(r)) scalarStatus("over", label);
-  return pyScalarOf(D.float64, [r], 0);
+  return pyScalarOf(D.float64, r !== r ? Float64Array.of(r) : [r], 0);
 }
 
 const integralScalar = (w: Weak): boolean => w.kind === "i" || w.kind === "b";
@@ -11179,10 +11194,32 @@ newBuiltinModule("_numpy", (m) => {
   });
   M("__iter__", (a: NDArray) => {
     if (a.ndim === 0) raise(T.TypeError, "iteration over a 0-d array");
-    const items = new Array(a.shape[0]);
-    for (let i = 0; i < a.shape[0]; i++) items[i] = isS(a) ? strGetitem(a, i) : isO(a) ? objGetitem(a, i) : getitem(a, i);
-    return new O.ListIter(items);
+    return new ArrayIter(a);
   });
+  // (an array's iterator, Python's sequence iterator as NumPy's array_iter returns: a[i] is read when it is asked for, so
+  // a loop sees what it or anything else has written since)
+  class ArrayIter extends O.GetitemIter {
+    num: boolean;
+    constructor(a: NDArray) {
+      super(a, null);
+      this.num = !isS(a) && !isO(a);
+    }
+    $next(): any {
+      if (this.done) return Obj.DONE;
+      const a: NDArray = this.o, i = this.i;
+      // (the shape as it is now: a.shape = () leaves nothing to index, which ends it, as NumPy's IndexError does)
+      if (!(i < a.shape[0])) {
+        this.done = true;
+        // (the array let go at the end, as NumPy's iterator does)
+        this.o = null;
+        return Obj.DONE;
+      }
+      const v = this.num ? (a.shape.length === 1 ? pyScalarOf(a.dt, a.data, a.offset + i * a.strides[0]) : getitem(a, i))
+        : isS(a) ? strGetitem(a as any, i) : a.shape.length === 1 ? a.data[a.offset + i * a.strides[0]] : objGetitem(a as any, i);
+      this.i = i + 1;
+      return v;
+    }
+  }
   // (unpacking assignment from an exact 1-d real numeric ndarray of the targets' length, while ndarray's __iter__ is this
   // one: each element as that __iter__ makes it, getitem's scalar, without the item list and its iterator; the right-
   // hand side of an ODE, x, y, z = Y, #4276)
@@ -12212,7 +12249,8 @@ newBuiltinModule("_numpy", (m) => {
           const f = spec.f;
           // (each operand in the loop's type first: a Python float with a float32 scalar is the float32 nearest)
           const v = ct === D.float32 ? castNum(rt, f(Math.fround(wa.v), Math.fround(wb.v))) : castNum(rt, f(wa.v, wb.v));
-          return pyScalarOf(rt, [v], 0);
+          // (a NaN not in a new array, which can lose its sign: ffloordiv)
+          return pyScalarOf(rt, v !== v ? Float64Array.of(v) : [v], 0);
         }
       }
     }
@@ -13268,6 +13306,41 @@ newBuiltinModule("_numpy", (m) => {
     }
     const out = empty(x.shape, x.dt);
     return zetaArray(x.data, q === null ? null : q.data, out.data, x.offset, q === null ? 0 : q.offset) ? out : null;
+  });
+  // The sample loops of np.convolve and scipy.signal (signal.ts), on dense arrays of one dtype from Python.
+  // (null: an empty operand, a dtype without a kernel, or integers past what a double sums exactly)
+  fn("_convolve_full", (a: NDArray, v: NDArray) => {
+    const dt = a.dt, real = dt === D.float64 || dt === D.float32, cplx = dt === D.complex128 || dt === D.complex64;
+    if (!dense(a, dt) || !dense(v, dt) || !v.size || !(real || cplx || dt.kind === "i" || dt.kind === "u")) return null;
+    if (!real && !cplx && !SG.exactProducts(a.data, v.data)) return null;
+    const out = empty([a.size + v.size - 1], dt);
+    (cplx ? SG.convolveComplex : SG.convolve)(a.data, v.data, out.data);
+    return out;
+  });
+  for (const [name, loops] of [
+    ["_lfilter", [SG.lfilter, SG.lfilterSingle, SG.lfilterComplex]],
+    ["_sosfilt", [SG.sosfilt, SG.sosfiltSingle, SG.sosfiltComplex]],
+  ] as [string, ((...xs: any[]) => void)[]][])
+    fn(name, (...xs: NDArray[]) => {
+      const x = xs[xs.length - 2], dt = x.dt, len = x.shape[x.ndim - 1];
+      const i = [D.float64, D.float32, D.complex128, D.complex64].indexOf(dt);
+      if (i < 0 || !xs.every((a) => dense(a, dt))) raise(T.TypeError, `${name} requires dense arrays of one inexact dtype`);
+      loops[Math.min(i, 2)](...xs.map((a) => a.data), len);
+      return null;
+    });
+  fn("_upfirdn_loop", (h: NDArray, x: NDArray, lead: number, n: number, up: number, down: number) => {
+    if (!cContig(h) || !cContig(x) || h.dt !== x.dt || !(x.dt.kind === "f" || x.dt.kind === "c")) raise(T.TypeError, "_upfirdn_loop requires C-contiguous arrays of one inexact dtype");
+    const out = empty([...x.shape.slice(0, -1), n], x.dt);
+    // (each one's own numbers: an array may be part of a longer one)
+    const k = x.dt.cplx ? 2 : 1, own = (a: NDArray) => a.data.subarray(k * a.offset, k * (a.offset + a.size));
+    if (out.size) SG.upfirdn(own(h), own(x), out.data, x.dt.cplx, x.shape[x.ndim - 1], lead, n, up, down);
+    return out;
+  });
+  fn("_running_median", (x: NDArray, width: number) => {
+    if (!dense(x, x.dt) || x.dt.cplx || width > x.size) raise(T.TypeError, "_running_median requires a dense real array");
+    const out = empty([x.size - width + 1], x.dt);
+    SG.runningMedian(x.data, width, out.data);
+    return out;
   });
   fn("_confluent", (name: string, a: NDArray, b: NDArray, x: NDArray) => {
     for (const col of [a, b, x]) {
