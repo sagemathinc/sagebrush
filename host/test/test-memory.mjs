@@ -70,6 +70,118 @@ const ft = (M, c, q, sc, opts) => { const r = M.forTurn(c, q, sc, opts); M.start
   ok(!M.change(f.note.id, { archived: true }, A).ok, "archiving what's archived: nothing changed");
 }
 
+// ================= a known key too short to refuse for (8 to 15 characters): masked in a note's text, refused in a name
+const MASKED = /\[key\] is in its place/, NAMED = /has a key this host knows in it/;
+const onDisk = (dir) => readdirSync(join(dir, "notes")).map((f) => readFileSync(join(dir, "notes", f), "utf8")).join("\n") + (existsSync(join(dir, "changes.json")) ? readFileSync(join(dir, "changes.json"), "utf8") : "");
+for (const key of ["samplexy", "vn3-wt8slr5-hd1"]) {
+  // (known: what the host knows, a key learned later pushed onto it)
+  const n = `${key.length} characters`, dir = join(home, `k${key.length}`), known = [key, "a-long-known-key-0123456789"], M = open(dir, { known: () => known }), kept = () => onDisk(dir);
+  const w = M.write({ kind: "lesson", description: `The endpoint takes ${key} now`, body: `key: ${key}\n\n"${key}", twice`, triggers: [`curl -H ${key}`] }, A);
+  ok(w.ok && w.note.description === "The endpoint takes [key] now" && w.note.body === 'key: [key]\n\n"[key]", twice' && w.note.triggers[0] === "curl -H [key]" && MASKED.test(w.warn) && !kept().includes(key), `${n}: a new note is kept with [key] in its place in its line, text and triggers, and its writer told`, [w, kept()]);
+  const cut = M.write({ kind: "lesson", description: "x".repeat(196) + key, triggers: ["y".repeat(56) + key] }, A);
+  ok(cut.ok && cut.note.description === "x".repeat(196) + "[key" && cut.note.triggers[0] === "y".repeat(56) + "[key", `${n}: a key where a long line or trigger is cut: no part of it kept`, cut);
+  ok(/already kept/.test(M.write({ kind: "lesson", description: `the endpoint takes ${key} now` }, A).why), `${n}: the same note again: known as the one kept`);
+  const e = M.edit(w.note.id, { body: `again ${key}` }), u = M.undo(e.entry?.id);
+  ok(e.ok && e.note.body === "again [key]" && MASKED.test(e.warn) && u.ok && M.get(w.note.id).body === 'key: [key]\n\n"[key]", twice' && !kept().includes(key), `${n}: an edit and its undo: masked, in the change log too`, [e, u]);
+  // (names)
+  const before = kept(), no = [
+    M.write({ kind: "task", description: "t", pr: { repo: `a/${key}`, number: 1 } }, A), M.write({ kind: "fact", description: "f", checks: [{ kind: "file-exists", path: `/${key}/x.md` }] }, A),
+    M.write({ kind: "fact", description: "g", checks: [{ kind: "gh-run", repo: `${key}/a`, id: 5 }] }, A), M.write({ kind: "brief", name: `run-${key}`, description: "b" }, A), M.write({ kind: "brief", name: `RUN-${key.toUpperCase()}`, description: "b" }, A),
+    M.edit(w.note.id, { checks: [{ kind: "file-exists", path: `/${key}` }] })];
+  ok(no.every((r) => !r.ok && NAMED.test(r.why) && !r.why.includes(key)) && kept() === before, `${n}: in a PR's repo, a check or a brief's name (capitals too): refused, and why`, no);
+  ok(!M.write({ kind: "fact", description: "long", body: `a-long-known-key-0123456789 ${key}` }, A).ok, "…a known key of 16 characters or more is refused, as before");
+}
+{
+  // (keys the host learns after a note was kept: each way a note is written again)
+  const K = "samplexy", kit = (name) => { const dir = join(home, name), known = [], M = open(dir, { known: () => known }); return { M, dir, learn: (k = K) => known.push(k), has: () => onDisk(dir).toLowerCase().includes(K) }; };
+  {
+    const { M, dir, learn, has } = kit("later-check"), path = `/${K}/x.md`;
+    const a = M.write({ kind: "lesson", description: "Look there", checks: [{ kind: "file-exists", path }] }, A).note;
+    learn();
+    const e = M.edit(a.id, { private: true });
+    ok(!e.ok && NAMED.test(e.why) && !existsSync(join(dir, "changes.json")), "a check with a key learned later: the note isn't written again with it", e);
+    const off = M.edit(a.id, { checks: [] }), back = M.undo(off.entry?.id);
+    ok(off.ok && !M.get(a.id).checks && !back.ok && /by hand/.test(back.why) && !M.get(a.id).checks && !has(), "…it's taken off: nothing of the key is left in the change log, and undo says why it doesn't bring it back", [off, back]);
+  }
+  {
+    const { M, dir, learn } = kit("later-pr");
+    const a = M.write({ kind: "task", description: "Ship it", pr: { repo: `a/${K}`, number: 1 } }, A).note;
+    learn();
+    const e = M.edit(a.id, { body: "more" }), g = M.garden(`archived task ${a.id}: its PR a/${K}#1 is merged`, [{ id: a.id, before: a, after: { ...a, archived: true, version: 2 } }], `task-done:${a.id}`);
+    ok(!e.ok && NAMED.test(e.why) && !g.ok && !existsSync(join(dir, "changes.json")) && M.get(a.id).version === 1, "a task whose PR has a key learned later: neither an edit nor the gardener writes it again", [e, g]);
+    const own = M.write({ kind: "fact", description: "Plain" }, A).note, g2 = M.garden(`archived: ${K}`, [{ id: own.id, before: own, after: { ...own, archived: true, version: 2 } }], "x");
+    ok(g2.ok && g2.entry.summary === "archived: [key]" && !readFileSync(join(dir, "changes.json"), "utf8").includes(K), "…and what the gardener says of a note is masked in the log", g2);
+    ok(M.change(a.id, { archived: true }, P).ok && M.get(a.id).archived, "…the person can still put that task away");
+  }
+  {
+    const { M, learn, has } = kit("later-undo");
+    const a = M.write({ kind: "fact", description: "old" }, P).note, e = M.edit(a.id, { description: K });
+    learn();
+    const u = M.undo(e.entry.id);
+    ok(u.ok && u.entry.summary.includes("[key]") && M.get(a.id).description === "old" && !has(), "an undo of words with a key learned later: masked in the log's old entry and in the new one", [u, M.changes()]);
+    const b = M.write({ kind: "fact", description: "second" }, P).note, e1 = M.edit(b.id, { body: "Kayak7!x" }), e2 = M.edit(b.id, { body: "gone" });
+    learn("Kayak7!x");
+    const u2 = M.undo(e2.entry.id);
+    ok(e1.ok && u2.ok && MASKED.test(u2.warn) && M.get(b.id).body === "[key]" && M.changes().every((x) => !JSON.stringify(x).includes("Kayak7!x")), "…an undo that brings such words back: masked, and the person told", [u2, M.get(b.id)]);
+  }
+  {
+    const { M, learn, has } = kit("later-text");
+    const a = M.write({ kind: "fact", description: "Fact", body: `was ${K}` }, A).note, b = M.write({ kind: "fact", description: `Own ${K}` }, A).note, c = M.write({ kind: "fact", description: "Third", body: K }, A).note;
+    learn();
+    ok(M.write({ kind: "fact", description: `own ${K}` }, B).why?.includes(b.id), "the words of a note with a key learned later, written again: known as that note");
+    const e = M.edit(a.id, { private: true });
+    ok(e.ok && e.note.body === "was [key]" && MASKED.test(e.warn) && JSON.stringify([...e.note.edits.at(-1).fields].sort()) === '["body","private"]', "an edit of another field of a note with a key learned later: masked, the text among what was edited, and the person told", e);
+    const ar = M.change(b.id, { archived: true }, A), sup = M.write({ kind: "fact", description: "Third, again", replaces: c.id }, A);
+    ok(ar.ok && MASKED.test(ar.warn) && M.get(b.id).description === "Own [key]" && sup.ok && /in the note it replaces, a key/.test(sup.warn) && M.get(c.id).body === "[key]" && !has(), "…put away, or replaced by a new version: the same", [ar, sup]);
+    const plain = M.edit(a.id, { body: "none" });
+    ok(plain.ok && plain.warn === undefined && M.change(a.id, { pinned: true }, P).warn === undefined, "…and nothing is said of a key where there is none", plain);
+  }
+  for (const last of [false, true]) {
+    // (briefs named before their keys were known, the newer one or the older one: each found by its own name, as approved)
+    const { M, learn } = kit(`later-name${last}`), mk = (name, body) => { t += 1000; const b = M.write({ kind: "brief", name, description: `About ${name.slice(4, 7)}`, body }, P).note; M.change(b.id, { approve: true }, P); return b; };
+    const [b, a] = last ? [mk(`run-${K}`, "B"), mk("run-key", "A")] : [mk("run-key", "A"), mk(`run-${K}`, "B")].reverse(), c = mk("run-text", `C ${K}`);
+    learn();
+    const st = M.standing(S);
+    ok(M.brief("run-key", S).note?.id === a.id && M.brief(`Run-${K}`, S).note?.id === b.id && ["- run-key: ", `- run-${K}: `].every((x) => st.includes(x)), "two briefs, one named after a key learned later: each found by its own name, both among the standing ones", st);
+    const v2 = M.write({ kind: "brief", name: "run-key", description: "About key, v2" }, P);
+    ok(v2.ok && v2.note.replaces === a.id && M.get(a.id).superseded_by === v2.note.id && !M.get(b.id).superseded_by, "…a new version of one replaces that one", v2);
+    ok(!M.edit(b.id, { private: true }).ok && M.get(b.id).name === `run-${K}`, "…and the one with the key in its name isn't edited, never renamed");
+    const pin = M.change(c.id, { pinned: true }, P);
+    ok(pin.ok && MASKED.test(pin.warn) && M.brief("run-text", S).note?.body === "C [key]", "an approved brief with a key learned later in its text, pinned: masked, and still approved", [pin, M.brief("run-text", S)]);
+    const ed = M.edit(c.id, { body: "C, changed" });
+    ok(ed.ok && /approve it again/.test(ed.warn) && !M.brief("run-text", S).ok, "…its text changed by an edit: not given until it's approved again", ed);
+  }
+  {
+    // (a name is checked as it's kept)
+    const M = open(join(home, "later-16"), { known: () => ["abcdefghijklmnop", "SampleXY"] });
+    const long = M.write({ kind: "brief", name: "run-ABCDEFGHIJKLMNOP", description: "x" }, A), mixed = M.write({ kind: "brief", name: "run-SampleXY", description: "x" }, A), r = M.write({ kind: "brief", name: "run", description: "x" }, A);
+    ok(!long.ok && /credential/.test(long.why) && !mixed.ok && NAMED.test(mixed.why) && r.ok, "a brief's name with a known key once in small letters, or as it was given: refused", [long, mixed, r]);
+  }
+}
+for (const known of [["k7qp-2xz", "k7qp-2xzw9rt4"], ["k7qp-2xzw9rt4", "k7qp-2xz"]]) {
+  const w = open(join(home, `kp${known[0].length}`), { known: () => known }).write({ kind: "fact", description: "has k7qp-2xzw9rt4", body: "k7qp-2xzw9rt4 and k7qp-2xz" }, A);
+  ok(w.ok && w.note.description === "has [key]" && w.note.body === "[key] and [key]", `two keys, one the start of the other, the ${known[0].length === 8 ? "shorter" : "longer"} known first: none of the longer one's end is kept`, w);
+}
+{
+  // (a text without a key: kept byte for byte, near misses of a key too)
+  const dir = join(home, "kb"), M = open(dir, { known: () => ["k7qp-2xz"] });
+  const body = 'k7qp-2x z, K7QP-2XZ, [key]\t"q" \\ $& $1\r\n\n\u6f22\u{1f600}\u200b e\u0301  end', description = 'Plain: k7qp-2x "q" \\ \u6f22';
+  const w = M.write({ kind: "fact", description, body }, A);
+  ok(w.ok && w.note.body === body && w.note.description === description && w.warn === undefined && Buffer.from(readFileSync(join(dir, "notes", `${w.note.id}.md`))).includes(Buffer.from(`\n---\n${body}\n`)) && open(dir, { known: () => ["k7qp-2xz"] }).get(w.note.id).body === body, "a note without a key: kept byte for byte as given, on disk and read back", w);
+}
+{
+  // (what every turn reads looks for no key: as fast however many the host knows)
+  const known = Array.from({ length: 80 }, (_, i) => `unseen-${String(i).padStart(4, "0")}`), took = (ks) => {
+    const M = open(join(home, `many${ks.length}`), { known: () => ks });
+    for (let i = 0; i < 160; i++) M.change(M.write({ kind: "brief", name: `brief-${i}`, description: `Brief ${i}`, body: "How it's done. ".repeat(20) }, P).note.id, { approve: true }, P);
+    M.standing(S);
+    return Math.min(...Array.from({ length: 5 }, () => { const at = performance.now(); M.standing(S); return performance.now() - at; }));
+  };
+  const none = took([]), many = took(known);
+  ok(many < 10 * none + 5, "160 approved briefs and 80 known keys: the standing part takes as long as with none", [none, many]);
+  console.log(`  (standing: ${none.toFixed(1)} ms with no key, ${many.toFixed(1)} ms with 80)`);
+}
+
 // ================= briefs
 {
   const M = open(join(home, "m2"));
