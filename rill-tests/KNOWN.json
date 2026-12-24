@@ -670,6 +670,36 @@
    "reason": "lm() with the program's own names.default(): refused (A3)",
    "sha256": "217daf998a1b26fb59459d5d47758a3e4f96374abc896e1cf96e3adf95aa3fde"
   },
+  "rill-tests/stats/test_921.R#r10-own-frame-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that R calls in summary(): refused (A3)",
+   "sha256": "daf496ba577d56b514dea8bd8a5fbac32dbe859c585f21bfe5bfb73978614333"
+  },
+  "rill-tests/stats/test_921.R#r10-own-frame-abs-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that R calls in summary(): refused (A3)",
+   "sha256": "d2f151b84932abd5a24b195c998fd3542954e705d71071e872efbbe20a19db49"
+  },
+  "rill-tests/stats/test_921.R#r10-own-frame-print-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that R calls for a summary: refused (A3)",
+   "sha256": "564adb8d56fb0b06f763060f9fbfd679101e5b6ab7975a611c29a07f1abd77d8"
+  },
+  "rill-tests/stats/test_921.R#r10-own-print-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that R calls for a summary: refused (A3)",
+   "sha256": "9ee1e26e8ec81ddc25c0ff97bde2ac78ddbff49df005c08fa49b8b4f6f810648"
+  },
+  "rill-tests/stats/test_921.R#r10-own-format-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that R calls for a summary: refused (A3)",
+   "sha256": "684bb528165028202b61632e763ddd3643e5f53502f086f11212398f090f974c"
+  },
+  "rill-tests/stats/test_921.R#r10-own-rev-refused": {
+   "class": "not-implemented",
+   "reason": "a method of the program's own that R calls for a summary: refused (A3)",
+   "sha256": "5c1e47b5c3782ddb36a22a03675b26adc64091aa22f37736eb012015eeeb5e94"
+  },
   "rill-tests/vec/test_4.R#match-incomparables": {
    "class": "r-inexact",
    "reason": "R's match() of a value among two or more incomparables depends on their order and the hash table: Rill refuses there (#16130)",

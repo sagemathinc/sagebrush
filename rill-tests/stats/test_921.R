@@ -98,3 +98,18 @@ print(tryCatch(lm(y ~ x, data.frame(x = c(1, 2, 3, 4), y = c(2, 1, 4, 3))), erro
 #-- r9-own-passed-over
 unique.integer <- function(x, ...) stop("called"); dim.numeric <- function(x, ...) stop("called")
 print(summary(c(5L, 2L, 9L))); print(summary(data.frame(a = c(1, 2.5))))
+#-- r10-own-frame-refused
+max.table <- function(..., na.rm = FALSE) 1e6; print(summary(data.frame(a = c(1.5, 2.25, 9))))
+#-- r10-own-frame-abs-refused
+abs.table <- function(x, ...) 1e6; print(summary(data.frame(a = c(1.5, 2.25, 9))))
+#-- r10-own-frame-print-refused
+s <- summary(data.frame(a = c(1.5, 2.25, 9))); is.na.default <- function(x, ...) stop("called"); print(s)
+#-- r10-own-print-refused
+is.numeric.summaryDefault <- function(x, ...) stop("called"); print(summary(c(1, 2, 4)))
+#-- r10-own-format-refused
+s <- summary(c("a", "b")); names.table <- function(x, ...) stop("called"); format(s)
+#-- r10-own-rev-refused
+rev.summaryDefault <- function(x, ...) "mine"; print(rev(summary(c(1, 2, 4))))
+#-- r10-own-passed-over
+s <- summary(c(1, 2, 4)); d <- summary(as.Date(c("2020-01-01", "2020-01-04"))); max.numeric <- is.na.summaryDefault <- dim.numeric <- names.numeric <- function(x, ...) stop("called")
+print(s); print(format(s)); print(d); print(format(d)); max.default <- function(..., na.rm = FALSE) stop("called"); print(summary(data.frame(a = c(1.5, 2.25, 9))))

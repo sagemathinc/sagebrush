@@ -1521,9 +1521,27 @@ def _own_more(x, column):
             return names
         if column:
             names += each("is.na", _SUMMARY[:2]) + each("[", _SUMMARY[::2])
-            names += each("round Math Summary", _SUMMARY[1:2]) if x.data else []
+            names += each("round abs max Math Summary", _SUMMARY[1:2]) + each("is.finite", _SUMMARY) if x.data else []
             names += each("as.vector", _SUMMARY[:2]) + ["as.character.table"] if nas else []
     return names + (each("dim is.numeric", _SUMMARY) if column else [])
+
+
+def refuse_own_shown(sess, v, what):
+    """Refuses print() or format() (what) of a summary v where R was seen to call a method of the program's own on the
+    way ("r10-own-..."): by the kind of its values, and beside a count of NAs."""
+    every, few = _SUMMARY, _SUMMARY[:2]
+    if has_class(v, "Date") or has_class(v, "difftime"):
+        ask = {"is.numeric": every[2:], "names": every if what == "format" else ()}
+    else:
+        ask = {"is.numeric": every, "names": every if what == "format" else few}
+        if v.type == "double":
+            ask.update({"dim": every, "is.na": few, "[": every[::2], **dict.fromkeys(("round", "max", "Math", "Summary"),
+                                                                                    every[1:2])})
+            if "NA's" in (v.attrs["names"].data if "names" in v.attrs else ()):
+                ask.update({"as.vector": few, "as.character": every[1:2]})
+        elif what == "print":
+            ask.update({"dim": few, "is.na": few})
+    refuse_own(sess, [g + "." + k for g, kinds in ask.items() for k in kinds], what + "() of a summary")
 
 
 def _own_methods(sess, frame):

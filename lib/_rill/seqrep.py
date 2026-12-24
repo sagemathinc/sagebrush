@@ -195,9 +195,11 @@ def rev(sess, call, args):
         # R 4.5.3)
         return x
     if has_class(x, "summaryDefault"):
-        # (rev() asks for its length: "r8-own-rev")
+        # (rev() asks for its length, a dim and the elements: "r8-own-rev", "r10-own-rev")
         from .stats import refuse_own
-        refuse_own(sess, ["length." + k for k in (*x.attrs["class"].data, "default")], "rev() of a summary")
+        kinds = (*x.attrs["class"].data, "default")
+        refuse_own(sess, [g + "." + k for g in ("length", "rev", "dim") for k in kinds] +
+                   ["[.default", "[.summaryDefault"], "rev() of a summary")
     if has_class(x, "summaryDefault") and "table" in x.attrs["class"].data:
         # (what is left is a table without a dim, which prints text without quotes and an NA as a blank: "r8-rev-text",
         # "r9-rev-class")

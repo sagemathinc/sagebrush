@@ -939,6 +939,8 @@ def format_(sess, call, args):
     if isinstance(x, RVector) and has_class(x, "summaryDefault"):
         from .dispatch import refuse_own_method
         refuse_own_method(sess, "format", x.attrs["class"].data)
+        from .stats import refuse_own_shown
+        refuse_own_shown(sess, x, "format")
         if has_class(x, "Date"):
             # (whatever the other arguments, a pattern too: "cx1-date-format")
             from .stats import check_date_digits, date_strings

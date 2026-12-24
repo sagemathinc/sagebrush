@@ -87,6 +87,8 @@ def print_time(sess, v, opts, limit, digits, quote):
     """Print Dates, time differences or Julian days.  R 4.5.3 prints the first max.print and a line counting the rest:
     Dates and matrices beyond max.print, a vector of differences or Julian days beyond one more, as numbers are."""
     if has_class(v, "summaryDefault"):
+        from .stats import refuse_own_shown
+        refuse_own_shown(sess, v, "print")
         if has_class(v, "Date"):
             from .stats import print_date_summary
             print_date_summary(sess, v, opts, limit)

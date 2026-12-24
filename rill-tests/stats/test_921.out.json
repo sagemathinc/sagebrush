@@ -203,6 +203,48 @@
    "status": 0,
    "stderr": "",
    "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n  2.000   3.500   5.000   5.333   7.000   9.000 \n       a        \n Min.   :1.000  \n 1st Qu.:1.375  \n Median :1.750  \n Mean   :1.750  \n 3rd Qu.:2.125  \n Max.   :2.500  \n"
+  },
+  {
+   "id": "r10-own-frame-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       a       \n Min.   :1.50  \n 1st Qu.:1.88  \n Median :2.25  \n Mean   :4.25  \n 3rd Qu.:5.62  \n Max.   :9.00  \n"
+  },
+  {
+   "id": "r10-own-frame-abs-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       a       \n Min.   :1.50  \n 1st Qu.:1.88  \n Median :2.25  \n Mean   :4.25  \n 3rd Qu.:5.62  \n Max.   :9.00  \n"
+  },
+  {
+   "id": "r10-own-frame-print-refused",
+   "status": 1,
+   "stderr": "Error in is.na.default(x) : called\nCalls: print -> print.table -> is.na -> is.na.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "r10-own-print-refused",
+   "status": 1,
+   "stderr": "Error in is.numeric.summaryDefault(x) : called\nCalls: print ... print.summaryDefault -> is.numeric -> is.numeric.summaryDefault\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "r10-own-format-refused",
+   "status": 1,
+   "stderr": "Error in names.table(x) : called\nCalls: format -> format.summaryDefault -> names -> names.table\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "r10-own-rev-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "r10-own-passed-over",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n  1.000   1.500   2.000   2.333   3.000   4.000 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n\"1.000\" \"1.500\" \"2.000\" \"2.333\" \"3.000\" \"4.000\" \n        Min.      1st Qu.       Median         Mean      3rd Qu.         Max. \n\"2020-01-01\" \"2020-01-01\" \"2020-01-02\" \"2020-01-02\" \"2020-01-03\" \"2020-01-04\" \n        Min.      1st Qu.       Median         Mean      3rd Qu.         Max. \n\"2020-01-01\" \"2020-01-01\" \"2020-01-02\" \"2020-01-02\" \"2020-01-03\" \"2020-01-04\" \n       a        \n Min.   :1.500  \n 1st Qu.:1.875  \n Median :2.250  \n Mean   :4.250  \n 3rd Qu.:5.625  \n Max.   :9.000  \n"
   }
  ],
  "file": "rill-tests/stats/test_921.R",
