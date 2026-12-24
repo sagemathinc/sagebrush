@@ -155,6 +155,78 @@
    "status": 1,
    "stderr": "Error: 'by' must match numbers of columns\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "repeated-names-in-y",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k v v.1\n1 1 2   3\n  k v v.2 v.1 v.3\n1 1 2   3   4   5\n  k v v.1\n1 1 2   3\n  k v w z\n1 1 0 3 4\n[1] \"k\"   \"v.x\" \"v.y\" \"w\"   \"w\"  \n[1] \"k\"   \"w\"   \"w\"   \"v\"   \"v.1\"\n[1] \"k\"   \"v.1\" \"v\"   \"v.1\"\n[1] \"k\" \"z\" \"v\" \"v\"\n"
+  },
+  {
+   "id": "suffixed-name-is-a-key",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v.y v.x v.y.y\n1   1   2     3\n  v.1 v v.1.y\n1   1 2     4\n  a a.y a.1\n1 1   3   4\n  a b a.y b.y\n1 1 1   3   4\n[1] \"v.y\" \"v.x\" \"v.y\"\n[1] \"v.x\" \"v.x\" \"v.y\"\n[1] \"v.y\"   \"v.x\"   \"v.y.y\" \"v.y\"  \n[1] \"v.y.y\" \"v.y\"   \"v.x\"   \"v.y.y\"\n"
+  },
+  {
+   "id": "another-column-named-as-the-key",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  v k v\n1 2 1 3\n  v k v.x v.y\n1 2 1   3   8\n  v  k  v\n1 2  1  3\n2 5 NA NA\n  v v v\n1 5 1 6\n  Row.names Row.names.x Row.names.y\n1         1           1           1\n  Row.names Row.names a\n1         1         1 1\n  Row.names a Row.names.y\n1         1 1           1\n  Row.names a z\n1         1 1 2\n"
+  },
+  {
+   "id": "by-row-names-beside-such-a-column",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'by' must specify a uniquely valid column \n'by' must specify a uniquely valid column \n'by' must specify a uniquely valid column \n'by' must specify uniquely valid columns \n  Row.names row.names.x row.names.y\n1         1           1           1\n  row.names\n1         1\n"
+  },
+  {
+   "id": "by-missing-number",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'by' must match numbers of columns \n'by' must match numbers of columns \nmissing value where TRUE/FALSE needed \nmissing value where TRUE/FALSE needed \n"
+  },
+  {
+   "id": "by-empty-of-a-wrong-type",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'by' must specify one or more columns as numbers, names or logical \n'by' must specify one or more columns as numbers, names or logical \n'by' must specify one or more columns as numbers, names or logical \n'by' must specify one or more columns as numbers, names or logical \n[1] 9\n[1] 9\n"
+  },
+  {
+   "id": "factor-with-an-na-level",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" \"b\" NA \n  k    v\n1 1    a\n2 2 <NA>\n3 3    b\n4 4 <NA>\n5 5 <NA>\n[1] 1 3 2 3 3\n  k    v\n1 1    a\n2 2 <NA>\n3 3    b\n4 4 <NA>\n5 5 <NA>\n[1]  1  3  2 NA NA\n[1] NA  3  2\n[1] 3 3 2\n[1]  1 NA  2\n[1] 1 3 2 3 3\n[1]  1 NA  2\n"
+  },
+  {
+   "id": "factor-with-an-na-level-as-a-key",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     k i.x i.y\n1    a   1   1\n2    b   3   3\n3 <NA>   2   2\n"
+  },
+  {
+   "id": "column-without-a-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k Var.2\n1 1     2\n"
+  },
+  {
+   "id": "incomparables-several-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 4\n[1] 1 2 3 4\n[1] 2 3 4\n[1] 1 3 4\n[1] 1 2 3 4\n[1] 2 3 4\n[1] 1 2 3 4\n  k\n1 1\n2 1\n3 2\n4 3\n5 3\n6 4\n[1] \"1\"    \"TRUE\" NA    \n[1] \"1\"    \"b\"    \"TRUE\"\n[1] \"1\"    \"a\"    \"b\"    \"TRUE\" NA    \n"
+  },
+  {
+   "id": "incomparables-of-another-type",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 3 4\n[1] \"a\"    \"b\"    \"TRUE\" NA    \n[1] \"1\" \"a\" \"b\" NA \n[1] FALSE    NA\n[1] TRUE   NA\n[1] b\nLevels: a b c\n[1] a b c\nLevels: a b c\n[1] \"1970-01-02\" \"1970-01-03\" \"1970-01-04\"\n[1] \"1970-01-03\" \"1970-01-04\"\n[1] 1 4\n"
+  },
+  {
+   "id": "incomparables-text-beside-numbers",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 3 4\n"
   }
  ],
  "file": "rill-tests/df/test_89.R",

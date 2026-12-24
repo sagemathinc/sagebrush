@@ -1544,6 +1544,21 @@
    "class": "not-implemented",
    "reason": "a missing argument's error handled as getvarError, which in R is the class in a function with a loop: Rill doesn't know its first class, so it is refused (A3: conditions)",
    "sha256": "05ddfea7c874ff7d792bb7095da4f87ca78ee7da185b131211a80b412323dbed"
+  },
+  "rill-tests/df/test_89.R#factor-with-an-na-level-as-a-key": {
+   "class": "not-implemented",
+   "reason": "merge() by a factor that has NA as a level is refused (B)",
+   "sha256": "77834924ca07880d7909db6e2b6d8fd6b557b6fc75ca12484324ab6d5e5ffd8e"
+  },
+  "rill-tests/df/test_89.R#column-without-a-name": {
+   "class": "not-implemented",
+   "reason": "merge() of a data frame with an empty column name is refused: R names some of them Var.2 (B)",
+   "sha256": "261faaa644582798be4596cddb1554603456d6a2e760c8e5c171fca79e5b4882"
+  },
+  "rill-tests/df/test_89.R#incomparables-text-beside-numbers": {
+   "class": "not-implemented",
+   "reason": "incomparables that are text beside numeric keys are refused, as in match() (B)",
+   "sha256": "e93b5a6ff23237e1c697ab69142b941d4d99874fb41a7b7adc8f54aff0573c20"
   }
  },
  "format": 1

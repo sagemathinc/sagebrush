@@ -97,3 +97,84 @@ merge(A, A, by.x = "q", by.y = 7)
 #-- by-x-checked-first-number
 A <- data.frame(a = 1, b = 1)
 merge(A, A, by.x = 7, by.y = "q")
+#-- repeated-names-in-y
+D <- function(...) data.frame(..., check.names = FALSE)
+k <- D(k = 1)
+merge(k, D(k = 1, v = 2, v = 3))
+merge(k, D(k = 1, v = 2, v = 3, v.1 = 4, v = 5))
+merge(k, D(v = 1, v = 2, v = 3), by.x = 1, by.y = 1)
+merge(D(k = 1, v = 0), D(k = 1, v = 2, w = 3, z = 4, z = 5)[c("k", "w", "z")], by = "k")
+names(suppressWarnings(merge(D(k = 1, v = 0), D(k = 1, v = 2, w = 3, w = 4), by = "k")))
+names(suppressWarnings(merge(D(k = 1, w = 0, w = 1), D(k = 1, v = 2, v = 4), by = "k")))
+names(suppressWarnings(merge(D(k = 1, v.1 = 0), D(k = 1, v = 2, v = 3), by = "k")))
+names(suppressWarnings(merge(k, D(z = 1, v = 2, v = 3), by = NULL)))
+#-- suffixed-name-is-a-key
+D <- function(...) data.frame(..., check.names = FALSE)
+merge(D(v.y = 1, v = 2), D(k = 1, v = 3), by.x = "v.y", by.y = "k")
+merge(D(v.1 = 1), D(k = 1, v = 2, v = 4), by.x = "v.1", by.y = "k")
+merge(D(a = 1), D(k = 1, a = 3, a = 4), by.x = "a", by.y = "k")
+merge(D(a = 1, b = 1), D(k = 1, j = 1, a = 3, b = 4), by.x = c("a", "b"), by.y = c("k", "j"))
+n <- function(x, y, ...) names(suppressWarnings(merge(x, y, ...)))
+n(D(v.y = 1, v = 2), D(k = 1, v = 3), by.x = "v.y", by.y = "k", no.dups = FALSE)
+n(D(v.x = 1, v = 2), D(k = 1, v = 3), by.x = "v.x", by.y = "k")
+n(D(v.y = 1, v = 2), D(k = 1, v = 3, v.y = 4), by.x = "v.y", by.y = "k")
+n(D(v.y.y = 1, v.y = 0, v = 2), D(k = 1, j = 0, v = 3), by.x = c("v.y.y", "v.y"), by.y = c("k", "j"))
+#-- another-column-named-as-the-key
+D <- function(...) data.frame(..., check.names = FALSE)
+x <- D(k = 1, v = 2, v = 3)
+suppressWarnings(merge(x, D(k = 2), by.x = 2, by.y = 1))
+merge(x, D(k = 2, v = 8), by.x = 2, by.y = 1)
+suppressWarnings(merge(x, D(k = c(2, 5)), by.x = 2, by.y = 1, all = TRUE))
+suppressWarnings(merge(D(v = 1, v = 5, v = 6), D(z = 5), by.x = 2, by.y = 1))
+R <- D(Row.names = 1)
+merge(R, R, by = 0)
+suppressWarnings(merge(R, D(a = 1), by = 0))
+merge(D(a = 1), R, by = 0)
+merge(D(a = "1"), D(Row.names = 1, z = 2), by.x = 0, by.y = 1)
+#-- by-row-names-beside-such-a-column
+r <- data.frame(a = 1); names(r) <- "row.names"
+t <- function(e) tryCatch(e, error = function(e) cat(conditionMessage(e), "\n"))
+t(merge(r, r, by = "row.names")); t(merge(data.frame(a = 1), r, by = "row.names")); t(merge(r, r))
+t(merge(r, r, by = c("row.names", "zz")))
+t(merge(r, r, by = 0)); t(merge(r, r, by = 1))
+#-- by-missing-number
+x <- data.frame(k = 1:3)
+t <- function(e) tryCatch(e, error = function(e) cat(conditionMessage(e), "\n"))
+t(merge(x, x, by = c(NA, 2))); t(merge(x, x, by = c(NaN, -1))); t(merge(x, x, by = c(1, NA))); t(merge(x, x, by = NA_integer_))
+#-- by-empty-of-a-wrong-type
+x <- data.frame(k = 1:3)
+t <- function(e) tryCatch(e, error = function(e) cat(conditionMessage(e), "\n"))
+t(merge(x, x, by = complex(0))); t(merge(x, x, by = 1i)); t(merge(x, x, by = list())); t(merge(x, x, by.x = "k", by.y = complex(0)))
+nrow(merge(x, x, by = numeric(0))); nrow(merge(x, x, by = character(0)))
+#-- factor-with-an-na-level
+f <- data.frame(k = 1:3, v = factor(c("a", NA, "b"), exclude = NULL)); x <- data.frame(k = 2:5)
+levels(merge(f, x)$v)
+m <- merge(f, x, all = TRUE); m; as.integer(m$v)
+m <- merge(x, f, all = TRUE); m; as.integer(m$v)
+as.integer(merge(f, f[-1, ], by = "k", all = TRUE)$v.y); as.integer(merge(f[-1, ], f, by = "k", all = TRUE)$v.x)
+g <- data.frame(k = 1:3, v = factor(c("a", "c", "b"), levels = c("a", "b", NA), exclude = NULL))
+as.integer(g$v); as.integer(merge(g, x, all = TRUE)$v); as.integer(merge(g, g, by = "k")$v.x)
+#-- factor-with-an-na-level-as-a-key
+f <- data.frame(k = factor(c("a", NA, "b"), exclude = NULL), i = 1:3)
+merge(f, f, by = "k")
+#-- column-without-a-name
+x <- data.frame(k = 1, v = 2); names(x) <- c("k", "")
+merge(x, data.frame(k = 1), by = "k")
+#-- incomparables-several-values
+u <- data.frame(k = 1:4)
+for (v in list(c(1, 3), integer(0), c(a = 1), c(NA, 2), NA, TRUE, c(FALSE, FALSE))) print(merge(u, u, incomparables = v)$k)
+merge(u, u, incomparables = c(1, 3), all = TRUE)
+s <- data.frame(k = c("a", "b", NA, "1", "TRUE"))
+for (v in list(c("a", "b"), c(NA, "a"), character(0))) print(merge(s, s, incomparables = v)$k)
+#-- incomparables-of-another-type
+u <- data.frame(k = 1:4); s <- data.frame(k = c("a", "b", NA, "1", "TRUE")); l <- data.frame(k = c(TRUE, FALSE, NA))
+merge(u, u, incomparables = 2.5)$k
+merge(s, s, incomparables = 1)$k; merge(s, s, incomparables = TRUE)$k
+merge(l, l, incomparables = 1)$k; merge(l, l, incomparables = 0)$k
+g <- data.frame(k = factor(c("a", "b", "c"))); d <- data.frame(k = as.Date(c(1, 2, 3)))
+merge(g, g, incomparables = c("a", "c"))$k; merge(g, g, incomparables = 1:2)$k
+merge(d, d, incomparables = 2)$k; merge(d, d, incomparables = "1970-01-02")$k
+merge(u, data.frame(k = as.character(1:4)), incomparables = c("2", "3"))$k
+#-- incomparables-text-beside-numbers
+u <- data.frame(k = 1:4)
+merge(u, u, incomparables = "2")$k
