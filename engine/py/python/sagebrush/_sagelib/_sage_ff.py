@@ -39,18 +39,25 @@ def _Integer(n):
     return _sa().Integer(n)
 
 
+def _is_proved(x):
+    try:
+        x._integer_()
+        return True
+    except TypeError:
+        return False
+
+
 def _whole(n):
-    """Integer(n), and an expression with a float in it that is whole, which
-    Integer refuses: Zmod(SR(5.0)) reads it by int(), as pow() does."""
+    """Integer(n), and a symbolic constant as int() reads it, if its double
+    is whole: Integer refuses Zmod(SR(5.0))'s modulus and what a rounding
+    error may have changed."""
     try:
         return _Integer(n)
     except TypeError:
-        if isinstance(n, _sa()._Expr):
-            from _sage_expr import _has_float
-            if _has_float(n._s) and not n.variables():
-                k = int(n)
-                if abs(float(n) - k) <= 2.0 ** -40 * max(1, abs(k)):
-                    return _Integer(k)
+        if isinstance(n, _sa()._Expr) and not n.variables():
+            k = int(n)
+            if abs(float(n) - k) <= 2.0 ** -40 * max(1, abs(k)):
+                return _Integer(k)
         raise
 
 
@@ -1673,6 +1680,10 @@ def Mod(a, n, parent=None):
     """
     if type(n) is int and n > 0 and type(a) is int and parent is None:
         return (_RINGS.get(("Z", n)) or IntegerModRing(n))(a)
+    if isinstance(n, _sa()._Expr):
+        given, n = n, _whole(n)
+        if n < 0 and not _is_proved(given):
+            raise NotImplementedError("a negative modulus that only a double shows is not available here")
     if n < 0:
         n = -n
     n = _whole(n)
