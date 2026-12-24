@@ -262,7 +262,7 @@ export function mountMemory(o: ViewOptions): View {
   }
   const win = makeWindow({
     label: "Memory",
-    sig: () => { left(); return JSON.stringify([query, kind, only, old, opened, edits, log, said, more, freshOn, [...drafts].map(([k, d]) => [k, d.kind, d.scope, d.replaces]), [...busy], [...tags], Math.floor(Date.now() / 60_000),
+    sig: () => { left(); return JSON.stringify([query, kind, only, old, opened, edits, log, said, more, freshOn, [...drafts].map(([k, d]) => [k, d.kind, d.scope, d.replaces]), [...busy], [...tags], Math.floor(Date.now() / 60_000), memory.extra().map((e) => e.textContent),
       memory.all().map((h) => [h.id, h.name, h.on, h.has, h.failed, h.logFailed, h.log?.map((e) => [e.id, e.undone]), [...h.notes.values()].map((n) => `${n.id} ${n.version}`)])]); },
     title: () => (log || edits === "new" ? [button("‹ All", "all", () => { log = false; edits = ""; said = ""; more = SHOWN; draw(); win.find("[data-key='find']")?.focus(); }, "win-back", { "aria-label": "All notes" }), el("span", "", {}, log ? "What changed" : "Remember")] : ["Memory"]),
     body, said: () => said,

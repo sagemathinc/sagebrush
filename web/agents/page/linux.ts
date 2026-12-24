@@ -19,7 +19,7 @@ import { agentRuns } from "./agent-pane";
 import { personName } from "./account";
 import { toast } from "./dom";
 import { renderHeader } from "./header";
-import { globalCall, globalContext, globalForget, globalGiven, globalInstruction, isGlobalTool } from "./global";
+import { globalCall, globalContext, globalForget, globalGiven, globalInstruction, globalTools, isGlobalTool } from "./global";
 import { linuxAgents, readsWide } from "./linux-frame";
 import { openLocationFile } from "./location-file";
 import { renderComposer } from "./render";
@@ -121,7 +121,7 @@ export async function offerLinuxClaude(): Promise<void> {
   const origin = linuxOrigin();
   if (!origin) return offerProto(); // (this preview: the prototype's client, served beside the page)
   try {
-    setLinuxClaude(linuxAgents({ origin, grant: linuxGrant, call: frameCall, pictures: picturesOf, more: globalContext, given: globalGiven, afresh: globalForget, say: (t) => toast(t, 8000) }));
+    setLinuxClaude(linuxAgents({ origin, grant: () => linuxGrant({ tools: globalTools(), instruction: globalInstruction() }), call: frameCall, pictures: picturesOf, more: globalContext, given: globalGiven, afresh: globalForget, say: (t) => toast(t, 8000) }));
     renderComposer();
     renderHeader(); // (after the composer: its placeholder names the agent, "Message Codex…")
   } catch (e) {

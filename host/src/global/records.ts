@@ -127,7 +127,7 @@ export function currentOf(l: Kept[]): Kept | undefined {
 export const nextN = (l: Kept[], person: boolean) => Math.min(N_MAX, 1 + Math.max(0, ...l.filter((k) => (person ? k.person : !isSigned(k.rec.by))).map((k) => k.rec.n)));
 
 /** The notes the records make, by id, each as whoever reads memory has it (memory/read.ts), its version a number that grows
- *  with each change of it. */
+ *  with each change of it, and as one turns out to be the person's. */
 export function notesOf(records: Iterable<Kept>): Map<string, Note> {
   const by = new Map<string, Kept[]>(), cur = new Map<string, Kept>(), out = new Map<string, Note>();
   for (const k of records) if (k.rec.kind === "note") { const l = by.get(k.rec.of); if (l) l.push(k); else by.set(k.rec.of, [k]); }
@@ -139,7 +139,7 @@ export function notesOf(records: Iterable<Kept>): Map<string, Note> {
     const claims = !person && (isSigned(by1) || by1.says === "person");
     const theirs = person && !said;
     out.set(id, {
-      id, kind: d.kind, scope: "global", description: d.description, body: d.body, created: d.created, updated: c.rec.at, version: l.length,
+      id, kind: d.kind, scope: "global", description: d.description, body: d.body, created: d.created, updated: c.rec.at, version: l.length + l.filter((k) => k.person).length,
       author: { by: theirs ? "person" : "agent", host: said?.name ?? "" },
       ...(said?.conversation ? { source: { conversation: said.conversation } } : {}),
       ...(said?.handle ? { from: said.handle } : {}),

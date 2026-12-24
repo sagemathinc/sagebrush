@@ -234,6 +234,7 @@ try {
   const ek = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]), b64 = (x) => Buffer.from(x).toString("base64url"), at = Date.now();
   const rec = { v: 1, kind: "note", of: `${at.toString(36)}-0badcafe`, n: 1, at, by: { key: b64(await crypto.subtle.exportKey("raw", ek.publicKey)) }, data: { kind: "decision", description: "Ask before a force push", body: "", created: at, confirmed: true } };
   rec.sig = b64(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, ek.privateKey, Buffer.from(textOf(rec))));
+  await told("one more thing");
   await H1.global.add([rec], "elsewhere");
   await openMem();
   ok("G-stranger", await seen(`/Another browser signed something here as you[^]*It's my browser/.test(document.querySelector("dialog.win .win-body").innerText)`) && !(await told2()).includes("force push"), "signed by a browser nobody here knows: asked about, and no agent's instruction", await text(D));
@@ -241,6 +242,7 @@ try {
   await mouse(key("browser true"));
   ok("G-vouched", await soon(async () => (await told2()).includes("Ask before a force push")) && await soon(() => [H1, H2].every((h) => h.memory.standing(S).includes("Ask before a force push"))) && await seen(`!document.querySelector("dialog.win .mem-browser")`), "one press, and it's the person's here and on both hosts", await text(D));
   await mouse(key("close")); await until(`!document.querySelector("dialog.win")`);
+  await answered();
 
   // ================= signed out
   ok("G-page", exceptions.length === 0, "nothing of it threw on the page", exceptions);

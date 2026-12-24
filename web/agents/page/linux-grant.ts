@@ -5,7 +5,6 @@ import type { ToolGrant, ToolSchema } from "../../workspace/agent-frame-host";
 import type { Grant } from "../../workspace/agent-grant";
 import type { PairState, RunSide } from "../../workspace/agent-pair";
 import { FILE_TOOLS, FILES_INSTRUCTION } from "../om/file-tools";
-import { globalInstruction, globalTools } from "./global";
 
 export const RUN_TOOLS: ToolSchema[] = [
   { name: "run_notebook", description: "Run a notebook in this browser (its path, /x.ipynb or browser:/x.ipynb), cell by cell, in the notebook beside the chat (opened there if it isn't): its outputs are shown and saved, and returned here.", inputSchema: { type: "object", properties: { path: { type: "string" }, timeout_s: { type: "integer", minimum: 1, maximum: 600 } }, required: ["path"], additionalProperties: false } },
@@ -14,10 +13,10 @@ export const RUN_TOOLS: ToolSchema[] = [
 ];
 export const RUN_NAMES = new Set(RUN_TOOLS.map((t) => t.name));
 export const RUN_INSTRUCTION = "Run what you make with run_notebook (a notebook), run_file (a .py or .sage script) and latex_build (a .tex document): they take a file in this browser, by its path (/notes/x.ipynb, or browser:/notes/x.ipynb). After you change a .tex file, build it and fix what the report says; after you change a notebook, run it or check it with notebook_check.";
-/** The grant, as the frame lists it to the guest's MCP servers. */
-export function linuxGrant(): ToolGrant {
+/** The grant, as the frame lists it to the guest's MCP servers. more: the person's memory and board (page/global.ts). */
+export function linuxGrant(more: { tools: ToolSchema[]; instruction: string } = { tools: [], instruction: "" }): ToolGrant {
   const tools: ToolSchema[] = FILE_TOOLS.map((t) => ({ name: t.name, description: t.doc, inputSchema: { type: "object", properties: t.args, required: t.required, additionalProperties: false } }));
-  return { tools: [...tools, ...RUN_TOOLS, ...globalTools()], instructions: `${FILES_INSTRUCTION} ${RUN_INSTRUCTION}${globalInstruction()}` };
+  return { tools: [...tools, ...RUN_TOOLS, ...more.tools], instructions: `${FILES_INSTRUCTION} ${RUN_INSTRUCTION}${more.instruction}` };
 }
 /** The places an agent in the browser may read for a chat (William, Dec 21: "My files by default"): this browser's own
  *  files only, unless the person turned on "also read my computers and Cloud" for that chat. Reads are the real bound on
