@@ -1202,58 +1202,75 @@ print(json.dumps(r))
 });
 
 // A loop that holds more than SMALL_BYTES makes a small reservation for each element: one reading of the host's memory
-// serves many of them, but every one is checked, and what was reserved since is taken off that reading.
-test("§8.5: small reservations share a reading of the host's memory, and none goes unchecked", () => {
+// serves many of them, 1 MiB together at most, and only a reading just taken refuses.
+test("§8.5: small reservations share a reading of the host's memory, and a refusal rests on a new one", () => {
   const got = py(`
 import json
 import _capacity, _memguard
 from _rill import mem
-real, readings, free, now = _capacity.capacity, [0], [1 << 40], [1000.0]
+readings, free, now = [0], [1 << 40], [1000.0]
 _capacity.capacity = lambda: readings.__setitem__(0, readings[0] + 1)
 _capacity.effective_guard_bytes = lambda rec: free[0]
 class Clock:
     monotonic = staticmethod(lambda: now[0])
 mem.time = Clock
 r, S = {}, mem.SMALL_BYTES
-def read(what, n):
+def read(n, size=1024):
     before = readings[0]
     for _ in range(n):
-        with mem.Reservation(1024, 0, "small"):
+        with mem.Reservation(size, 0, "small"):
             pass
-    r[what] = readings[0] - before
+    return readings[0] - before
 def refused(need):
+    # [refused, readings taken]
+    before = readings[0]
     try:
         with mem.Reservation(need, 0, "one"):
-            return False
+            return [False, readings[0] - before]
     except _memguard.SagebrushMemoryError:
-        return True
+        return [True, readings[0] - before]
 with mem.Reservation(2 * S, 0, "held"):
-    read("ten", 10)
-    read("4 MiB of them", 4096)
+    r["ten"] = read(10)
+    r["4 MiB of them"] = read(4096)
     now[0] += 1
-    read("after a while", 1)
-    # (what is large is always measured anew)
-    before = readings[0]
+    r["after a while"] = read(1)
+    # (what is large is always measured anew, and so is the next one after it)
     free[0] = 5 * S
-    r["large"] = [refused(3 * S), refused(3 * S + 1), readings[0] - before]
-    # (a large one, given back: its result may still be there, so the next small one is measured anew, at once)
-    free[0] = 6 * S
-    r["after a large one"] = [refused(3 * S)]
-    free[0] = 0
-    r["after a large one"].append(refused(1))
-    # (memory goes, unseen by the reading: the bytes reserved since, given back or not, still count against it)
-    free[0] = 2 * S + 64 * 1024
+    r["large"] = [refused(3 * S + 1), refused(3 * S), refused(1)]
+    # (1 MiB on one reading, to the byte: 1024 of 1 KiB, and the next takes a new one)
     now[0] += 1
-    r["admitted"] = next(i for i in range(1000) if refused(1024))
-    before = readings[0]
-    free[0] = 0
+    r["to the byte"] = [read(1024), read(1)]
     now[0] += 1
-    r["gone"] = [refused(1), readings[0] - before]
+    read(1024)
+    free[0] = 0
+    r["1 MiB after 1 MiB"] = refused(S)
+    # (memory goes, unseen by the reading: what was given back since still counts against it)
+    free[0], now[0] = 2 * S + 64 * 1024, now[0] + 1
+    read(1)
+    free[0] = 0
+    r["on the old reading"] = next(i for i in range(1000) if refused(1024)[0])
+    # (it stays free: nothing is refused for what was given back)
+    free[0], now[0] = 2 * S + 64 * 1024, now[0] + 1
+    r["it stays free"] = read(1000)
+    # (no figure: read as rarely, and the cap for one operation still holds)
+    free[0], now[0] = None, now[0] + 1
+    r["no figure"] = [read(1000), refused(mem.UNMEASURED_OPERATION_BYTES)[0]]
+# (a part within an open one is taken off once: what is needed in all is enough, a byte less isn't)
+def nested(n):
+    now[0] += 1
+    free[0] = n
+    with mem.Reservation(1040000, 0, "outer"):
+        return [refused(104000)[0] for _ in range(3)]
+r["nested"] = [nested(1144000), nested(1143999)]
+# (alone, a small one isn't measured)
+r["alone"] = refused(S)
 r["open"] = mem.open_bytes()
 print(json.dumps(r))
 `);
-  // (64 KiB free: the first reads anew and is admitted against all of it, the next 63 against what those before it left)
-  assert.deepEqual(got, { ten: 1, "4 MiB of them": 4, "after a while": 1, large: [false, true, 2], "after a large one": [false, true], admitted: 64, gone: [true, 1], open: 0 });
+  // (it stays free: a new reading whenever 64 KiB have been given back, 1000 / 64)
+  assert.deepEqual(got, { ten: 1, "4 MiB of them": 4, "after a while": 1, large: [[true, 1], [false, 1], [false, 1]],
+    "to the byte": [1, 1], "1 MiB after 1 MiB": [true, 1], "on the old reading": 63, "it stays free": 16,
+    "no figure": [1, true], nested: [[false, false, false], [true, true, true]], alone: [false, 0], open: 0 });
 });
 
 // print(max =) of a matrix, with or without element names, that max doesn't shorten prints as without it
