@@ -1063,24 +1063,45 @@ def _digits_option(a, call, sess=None):
     return d
 
 
-def print_value(sess, v, digits=None, width=None, right=None, quote=None):
-    """Print v, by the user's own print method for its class, if there is one."""
-    steps = _print(sess, v, digits, width, quote=quote, right=right)
+def print_value(sess, v, digits=None, width=None, right=None, quote=None, inside=False):
+    """Print v, by the user's own print method for its class, if there is one.  inside: as an element of a list given to
+    print(), where a method of R's own comes first."""
+    steps = _print(sess, v, digits, width, quote=quote, right=right, inside=inside)
     if steps is not None:
         from .printing import run
         run(sess, steps)
 
 
-def _print(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, args=None, right=None, na=None):
+def iter_once(method):
+    """The steps that enter method (printing.run)."""
+    yield method
+
+
+def _print(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, args=None, right=None, na=None,
+           inside=None):
     """Print v as print.default() does; or, unless it prints as Rill's own values do, printing.py's generator that
-    does.  args: print()'s own, None for a value whose print method is looked for."""
+    does.  args: print()'s own, None for a value whose print method is looked for.  inside: whether a list's elements
+    are printed by R's own methods before the program's, as with print()."""
     from .eval import is_language
+    inside = args is not None if inside is None else inside
     # (a loaded package's print method for v's class first: print.tbl_df, print.ggplot; dispatch.py)
     if sess.s3_methods:
         from .dispatch import print_method
         if print_method(sess, v):
             return
     attrs = getattr(v, "attrs", None)
+    if (attrs and "class" in attrs or isinstance(v, RClosure)) and (
+            sess.has_shown("print") or sess.has_shown("format")):
+        from .s3 import print_method, refuse_basic
+        method = print_method(sess, v, inside=inside) if args is None and not user_marked(v) else None
+        if method is not None:
+            return iter_once(method)
+        refuse_basic(sess, "print", v)
+    if isinstance(v, RBuiltin) and args is None and sess.has_shown("print"):
+        from .s3 import print_method
+        method = print_method(sess, v, inside=inside)
+        if method is not None:
+            return iter_once(method)
     if attrs and "row.vars" in attrs and isinstance(v, RVector):
         from .ftables import print_ftable
         print_ftable(sess, v, args, fmt.Options(sess.options["digits"] if digits is None else digits, sess.options["scipen"],
@@ -1088,7 +1109,7 @@ def _print(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, 
         return
     if attrs and not attrs.keys() <= PLAIN_ATTRS and ("class" not in attrs or user_marked(v)):
         from .printing import steps
-        found = steps(sess, v, digits, width, max_print, args)
+        found = steps(sess, v, digits, width, max_print, args, inside)
         if found is not None:
             return found
     atomic = isinstance(v, RVector) and (not v.attrs or set(v.attrs) == {"names"})
@@ -1122,9 +1143,6 @@ def _print(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, 
     opts = fmt.Options(sess.options["digits"] if digits is None else digits, sess.options["scipen"],
                        sess.options["width"] if width is None else width)
     limit = sess.options["max.print"] if max_print is None else max_print
-    if has_class(v, "summaryDefault"):
-        from .dispatch import refuse_own_method
-        refuse_own_method(sess, "print", ["summaryDefault"])
     if has_class(v, "Date") or has_class(v, "difftime") or isinstance(v, RVector) and v.attrs and "origin" in v.attrs:
         from .dates import print_time
         print_time(sess, v, opts, limit, digits, quote is not False)
@@ -1141,8 +1159,8 @@ def _print(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, 
     if _is_table_class(v):
         from .dispatch import refuse_own_method
         # (the generics R's print.table() was seen to call, as tables.CONSULTED's)
-        for g in ("print", "dim", "is.na", "is.numeric"):
-            refuse_own_method(sess, g, v.attrs["class"].data, g != "print")
+        for g in ("dim", "is.na", "is.numeric"):
+            refuse_own_method(sess, g, v.attrs["class"].data, True)
         if v.type == "character":
             from .stats import print_table
         else:
@@ -1192,11 +1210,12 @@ def _print(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, 
     if isinstance(v, RList) and v.attrs and "class" in v.attrs and v.attrs["class"].data == ["summary.table"]:
         raise NotSupported("printing the summary() of a table")
     if isinstance(v, RList):
-        if _print_list(sess, v, opts, limit, bool(right), (digits, width, max_print, quote_given, right)) is not None:
+        if _print_list(sess, v, opts, limit, bool(right), (digits, width, max_print, quote_given, right),
+                       inside) is not None:
             if right or max_print is not None:
                 raise NotSupported("print() of a list holding this value with these arguments")
             from .printing import list_steps
-            return list_steps(sess, v, opts, digits, width, args)
+            return list_steps(sess, v, opts, digits, width, args, inside)
         return
     if (isinstance(v, RVector) and v.attrs and "dim" in v.attrs and "names" in v.attrs
             and set(v.attrs) <= {"dim", "dimnames", "names"}):
@@ -1380,15 +1399,22 @@ def _own_print(e):
     return bool(getattr(e, "attrs", None)) and "class" in e.attrs or is_language(e)
 
 
-def _print_element(sess, e, given):
+def _print_element(sess, e, given, inside):
     """Print e, a list's element with a class or code, as print() does with the arguments the list's print was given."""
     digits, width, max_print, quote, right = given
     if max_print is not None or right is not None or quote is not None and not (quote and frames.is_df(e)):
         raise NotSupported("print() of a list holding this value with these arguments")
-    print_value(sess, e, digits, width, quote=quote)
+    print_value(sess, e, digits, width, quote=quote, inside=inside)
 
 
-def _print_list(sess, v, opts, limit, right=False, given=(None,) * 5):
+def _has_method(sess, v, inside=False):
+    """Whether the program has a print method that prints v, a value with a class of R's, at the prompt or, with inside,
+    as an element of a list given to print()."""
+    from .s3 import print_method
+    return print_method(sess, v, inside=inside) is not None
+
+
+def _print_list(sess, v, opts, limit, right=False, given=(None,) * 5, inside=False):
     """print() of a list, as R 4.5.3 prints one (rill-tests/list/): each element under its tag ($name, $`name`,
     $<NA>, or [[k]] where it has none), the tags of nested lists prefixed by their parents', each element followed
     by a blank line; an empty list is list() (named list() with names).  Every element is checked, and the peak
@@ -1405,6 +1431,7 @@ def _print_list(sess, v, opts, limit, right=False, given=(None,) * 5):
         write('attr(,"class")\n[1] "histogram"\n')
         return
     strings = extra = tag_chars = 0
+    own = sess.has_shown("print")
     stack = [(v, 0)]  # (list, the characters of its tag prefix)
     while stack:
         x, prefix = stack.pop()
@@ -1413,12 +1440,13 @@ def _print_list(sess, v, opts, limit, right=False, given=(None,) * 5):
         for i, e in enumerate(itertools.islice(x.data, _shown_elements(x, limit))):
             t = prefix + _list_tag_width(names.data[i] if names is not None else "", i)
             tag_chars = max(tag_chars, t)
-            if getattr(e, "attrs", None) and user_marked(e):
+            if getattr(e, "attrs", None) and (user_marked(e) or own and "class" in e.attrs and
+                                                 _has_method(sess, e, inside)):
                 return e
             if e is not NULL and _own_print(e) and not _printable_list_leaf(e):
                 sess.write_out = _nowhere
                 try:
-                    _print_element(sess, e, given)
+                    _print_element(sess, e, given, inside)
                 finally:
                     sess.write_out = write
             elif isinstance(e, RList):
@@ -1440,7 +1468,7 @@ def _print_list(sess, v, opts, limit, right=False, given=(None,) * 5):
         return
     # (a tag is built, then written with its newline: twice its characters)
     with mem.reserve(0, "character", (strings, "character"), extra_bytes=extra + 2 * (tag_chars + 1)):
-        _write_list(sess, v, opts, limit, right, given)
+        _write_list(sess, v, opts, limit, right, given, inside)
 
 
 def _nowhere(text):
@@ -1496,7 +1524,7 @@ def _list_tag(nm, i):
     return "$" + (nm if fmt.syntactic(nm) else "`" + fmt.escape_string(nm, "") + "`")
 
 
-def _write_list(sess, v, opts, limit, right=False, given=(None,) * 5):
+def _write_list(sess, v, opts, limit, right=False, given=(None,) * 5, inside=False):
     write = sess.write_out
     levels = [(v, "", 0)]
     while levels:
@@ -1514,7 +1542,7 @@ def _write_list(sess, v, opts, limit, right=False, given=(None,) * 5):
         write(tag + "\n")
         e = x.data[i]
         if e is not NULL and _own_print(e) and not _printable_list_leaf(e):
-            _print_element(sess, e, given)
+            _print_element(sess, e, given, inside)
             write("\n")
             continue
         if isinstance(e, RList) and e.data:
@@ -1523,7 +1551,7 @@ def _write_list(sess, v, opts, limit, right=False, given=(None,) * 5):
         if isinstance(e, RList):
             write("named list()\n" if e.attrs else "list()\n")
         elif isinstance(e, RVector) and e.attrs and "class" in e.attrs:
-            _print(sess, e, opts.digits, max_print=limit)
+            _print(sess, e, opts.digits, max_print=limit, inside=inside)
         elif isinstance(e, RVector) and not (e.attrs and "dim" in e.attrs) and len(e.data) > limit + 1:
             # (each element cut at max.print on its own, R 4.5.3)
             _print_prefix(sess, e, opts, limit, right)

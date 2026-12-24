@@ -1,0 +1,1951 @@
+{
+ "cases": [
+  {
+   "id": "own-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\nmine\n[1] \"mine\"\n[1] \"mine\"\n"
+  },
+  {
+   "id": "own-date",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\nmine\n[1] \"mine\"\n[1] \"mine\"\n"
+  },
+  {
+   "id": "own-data-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\nmine\n[1] \"mine\"\n[1] \"mine\"\n"
+  },
+  {
+   "id": "own-difftime",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\nmine\n[1] \"mine\"\n[1] \"mine\"\n"
+  },
+  {
+   "id": "own-table",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\nmine\n[1] \"mine\"\n[1] \"mine\"\n"
+  },
+  {
+   "id": "own-ordered",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\nmine\n[1] \"mine\"\n[1] \"mine\"\n"
+  },
+  {
+   "id": "own-numeric",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\nmine\n[1] \"mine\"\n[1] \"mine\"\n"
+  },
+  {
+   "id": "own-integer",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\nmine\n[1] \"mine\"\n[1] \"mine\"\n"
+  },
+  {
+   "id": "own-double",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\nmine\n[1] \"mine\"\n[1] \"mine\"\n"
+  },
+  {
+   "id": "own-character",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"\nmine\n[1] \"mine\"\n[1] \"mine\"\n"
+  },
+  {
+   "id": "own-logical",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\nmine\n[1] \"mine\"\n[1] \"mine\"\n"
+  },
+  {
+   "id": "own-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1\n\nmine\n[1] \"mine\"\n[1] \"mine\"\n"
+  },
+  {
+   "id": "own-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]    1\nmine\n[1] \"mine\"\n[1] \"mine\"\n"
+  },
+  {
+   "id": "own-array",
+   "status": 0,
+   "stderr": "",
+   "stdout": ", , 1\n\n     [,1]\n[1,]    1\n\nmine\n[1] \"mine\"\n[1] \"mine\"\n"
+  },
+  {
+   "id": "own-complex",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0+1i\nmine\n[1] \"mine\"\n[1] \"mine\"\n"
+  },
+  {
+   "id": "own-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\nmine\n"
+  },
+  {
+   "id": "own-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\nmine\n"
+  },
+  {
+   "id": "own-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a\nmine\n"
+  },
+  {
+   "id": "own-call",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a(1)\nmine\n"
+  },
+  {
+   "id": "own-formula",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\nmine\n"
+  },
+  {
+   "id": "own-lm",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\nmine\n"
+  },
+  {
+   "id": "own-condition",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\nmine\n"
+  },
+  {
+   "id": "own-simpleerror",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\nmine\n"
+  },
+  {
+   "id": "own-default",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\nmine\n[1] \"mine\"\n[1] \"mine\"\n"
+  },
+  {
+   "id": "own-environment",
+   "status": 0,
+   "stderr": "",
+   "stdout": "<environment: R_GlobalEnv>\nmine\n"
+  },
+  {
+   "id": "own-expression",
+   "status": 0,
+   "stderr": "",
+   "stdout": "expression(a)\nmine\n"
+  },
+  {
+   "id": "own-noquote",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\nmine\n"
+  },
+  {
+   "id": "own-rle",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\nmine\n"
+  },
+  {
+   "id": "own-summarydefault",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\nmine\n"
+  },
+  {
+   "id": "print-factor-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\nmine\n\n"
+  },
+  {
+   "id": "print-factor-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] a\nLevels: a\n\n"
+  },
+  {
+   "id": "print-function-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\nfunction (a) \n1\n\n"
+  },
+  {
+   "id": "print-simpleerror-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\nmine\n\n"
+  },
+  {
+   "id": "print-factor-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\n"
+  },
+  {
+   "id": "format-factor-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "summary-factor-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "print-condition-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\n"
+  },
+  {
+   "id": "print-error-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\n"
+  },
+  {
+   "id": "print-default-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] a\nLevels: a\n"
+  },
+  {
+   "id": "print-default-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2020-01-01\"\n"
+  },
+  {
+   "id": "print-default-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a\n1 1\n"
+  },
+  {
+   "id": "print-default-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "<simpleError: a>\n"
+  },
+  {
+   "id": "print-default-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "function (a) \n1\n"
+  },
+  {
+   "id": "print-default-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "function (a) \n1\n"
+  },
+  {
+   "id": "print-default-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "y ~ x\n"
+  },
+  {
+   "id": "print-default-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   1.00    1.25    1.50    1.50    1.75    2.00 \n"
+  },
+  {
+   "id": "print-default-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\n1 \n1 \n"
+  },
+  {
+   "id": "format-default-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"\n"
+  },
+  {
+   "id": "format-default-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2020-01-01\"\n"
+  },
+  {
+   "id": "format-numeric-1-refused",
+   "status": 0,
+   "stderr": "Warning message:\ncorrupt data frame: columns will be truncated or padded with NAs \n",
+   "stdout": "     a b\n1 mine x\n2 <NA> y\n"
+  },
+  {
+   "id": "format-numeric-2-refused",
+   "status": 0,
+   "stderr": "Warning message:\ncorrupt data frame: columns will be truncated or padded with NAs \n",
+   "stdout": "     a\n1 mine\n2 <NA>\n"
+  },
+  {
+   "id": "format-character-1-refused",
+   "status": 0,
+   "stderr": "Warning message:\ncorrupt data frame: columns will be truncated or padded with NAs \n",
+   "stdout": "     a\n1 mine\n2 <NA>\n"
+  },
+  {
+   "id": "format-default-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a\n1 x\n2 y\n"
+  },
+  {
+   "id": "format-factor-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a\n1 x\n2 y\n"
+  },
+  {
+   "id": "format-date-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "           a\n1 2020-01-01\n"
+  },
+  {
+   "id": "format-date-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2020-01-01\"\n"
+  },
+  {
+   "id": "format-date-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2020-01-01\"\n"
+  },
+  {
+   "id": "format-numeric-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1.5\"\n[1] 1.5\n1.5 \n     [,1]\n[1,]  1.5\n"
+  },
+  {
+   "id": "format-numeric-4-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] mine\n"
+  },
+  {
+   "id": "print-matrix-1-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\n"
+  },
+  {
+   "id": "print-matrix-2-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\n"
+  },
+  {
+   "id": "print-table-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\n"
+  },
+  {
+   "id": "print-character-1-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\n"
+  },
+  {
+   "id": "print-character-2-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\n"
+  },
+  {
+   "id": "print-character-3-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\nLevels: a\n"
+  },
+  {
+   "id": "print-integer-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\n1 \n1 \n"
+  },
+  {
+   "id": "print-numeric-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   1.00    1.25    1.50    1.50    1.75    2.00 \n"
+  },
+  {
+   "id": "print-numeric-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int 2\n  values : num 1\n"
+  },
+  {
+   "id": "print-numeric-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": " num 1\n[1] 1 2 3\nmine\n"
+  },
+  {
+   "id": "summary-numeric-1-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    a       \n NULL:mine  \n"
+  },
+  {
+   "id": "summary-default-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       a       \n Min.   :1.00  \n 1st Qu.:1.25  \n Median :1.50  \n Mean   :1.50  \n 3rd Qu.:1.75  \n Max.   :2.00  \n"
+  },
+  {
+   "id": "summary-factor-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": " a    \n 1:1  \n 2:1  \n"
+  },
+  {
+   "id": "summary-numeric-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "        Min.      1st Qu.       Median         Mean      3rd Qu.         Max. \n\"2020-01-01\" \"2020-01-01\" \"2020-01-01\" \"2020-01-01\" \"2020-01-01\" \"2020-01-01\" \n"
+  },
+  {
+   "id": "summary-numeric-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\" \"mine\"\n"
+  },
+  {
+   "id": "print-numeric-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\nmine\n"
+  },
+  {
+   "id": "format-numeric-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\" \"mine\"\n"
+  },
+  {
+   "id": "print-numeric-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "n  3 \n[1] 3.141593\nn  5 \n[1] 3.1416\n"
+  },
+  {
+   "id": "print-data-frame-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "df 2 \ndf 3 \n"
+  },
+  {
+   "id": "print-data-frame-2-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "df\n$a\n[1] 1 2\n\nattr(,\"class\")\n[1] \"data.frame\"\n"
+  },
+  {
+   "id": "print-factor-4-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "fac\n[1] 1\n"
+  },
+  {
+   "id": "format-date-4-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"<18262>\"\n"
+  },
+  {
+   "id": "summary-data-frame-1-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "sum\n  Length Class  Mode   \na 2      -none- numeric\n"
+  },
+  {
+   "id": "print-factor-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "local\n[1] 5\n[1] a\nLevels: a\n"
+  },
+  {
+   "id": "print-numeric-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "local\n[1] 5\n"
+  },
+  {
+   "id": "print-numeric-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\nmine\n"
+  },
+  {
+   "id": "print-numeric-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\n"
+  },
+  {
+   "id": "print-numeric-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "dbl\nnum\n"
+  },
+  {
+   "id": "print-matrix-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mat\n     [,1]\n[1,]    1\n[2,]    2\n"
+  },
+  {
+   "id": "print-function-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\nmine\nmine\n"
+  },
+  {
+   "id": "print-factor-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] a\nLevels: a\n"
+  },
+  {
+   "id": "print-factor-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\n"
+  },
+  {
+   "id": "print-factor-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\n"
+  },
+  {
+   "id": "print-factor-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\n"
+  },
+  {
+   "id": "print-ordered-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\n"
+  },
+  {
+   "id": "format-date-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2020-01-01\"\n"
+  },
+  {
+   "id": "format-date-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "summary-factor-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a \n1 \n"
+  },
+  {
+   "id": "summary-data-frame-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]         \n[1,] \"Min.   :1  \"\n[2,] \"1st Qu.:1  \"\n[3,] \"Median :1  \"\n[4,] \"Mean   :1  \"\n[5,] \"3rd Qu.:1  \"\n[6,] \"Max.   :1  \"\n"
+  },
+  {
+   "id": "print-numeric-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\n"
+  },
+  {
+   "id": "print-numeric-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\n"
+  },
+  {
+   "id": "print-factor-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\n"
+  },
+  {
+   "id": "print-factor-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\n"
+  },
+  {
+   "id": "print-factor-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\n"
+  },
+  {
+   "id": "print-factor-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\n"
+  },
+  {
+   "id": "print-factor-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\n"
+  },
+  {
+   "id": "print-factor-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\n"
+  },
+  {
+   "id": "print-factor-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[[1]]$a\nmine\n\n\n[[2]]\n[1] 2\n\n"
+  },
+  {
+   "id": "print-factor-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[[1]]$a\n[1] a\nLevels: a\n\n\n[[2]]\n[1] 2\n\n"
+  },
+  {
+   "id": "print-simpleerror-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\nmine\n\n"
+  },
+  {
+   "id": "print-ordered-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\nmine\n\n"
+  },
+  {
+   "id": "print-formula-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\nmine\n\n"
+  },
+  {
+   "id": "print-formula-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\ny ~ x\n\n"
+  },
+  {
+   "id": "print-data-frame-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\nmine\n\n"
+  },
+  {
+   "id": "print-table-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\nmine\n"
+  },
+  {
+   "id": "print-summarydefault-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\nmine\n"
+  },
+  {
+   "id": "format-table-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "summary-table-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "print-lm-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n\nCall:\nlm(formula = y ~ x, data = data.frame(x = 1:3, y = c(1, 3, 4)))\n\nCoefficients:\n(Intercept)            x  \n    -0.3333       1.5000  \n\n\n"
+  },
+  {
+   "id": "print-lm-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = y ~ x, data = data.frame(x = 1:3, y = c(1, 3, 4)))\n\nCoefficients:\n(Intercept)            x  \n    -0.3333       1.5000  \n\nlist()\n"
+  },
+  {
+   "id": "summary-lm-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "print-factor-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7\n"
+  },
+  {
+   "id": "print-factor-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7\n"
+  },
+  {
+   "id": "print-numeric-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7\n[1] 7\n"
+  },
+  {
+   "id": "format-numeric-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.5 2.0\n[1] \"mine\"\n[1] \"mine\"\n[1] \"TRUE\"\n"
+  },
+  {
+   "id": "print-numeric-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mi digits \nmi \n"
+  },
+  {
+   "id": "print-numeric-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\n[1] 5\nattr(,\"foo\")\n[1] 1\n"
+  },
+  {
+   "id": "print-zz-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "zz\n[1] 5\nattr(,\"class\")\n[1] \"yy\"\n"
+  },
+  {
+   "id": "print-integer-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] a\nLevels: a\n[1] \"2020-01-01\"\n[1] 1 2\n"
+  },
+  {
+   "id": "print-integer-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a\n1 1\n2 2\n"
+  },
+  {
+   "id": "print-character-4-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "chr\n"
+  },
+  {
+   "id": "print-character-5-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "chr\ny ~ x\nchr\n"
+  },
+  {
+   "id": "print-numeric-15-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time difference of 1 secs\nTime differences in secs\nnum\n\nCall:\nlm(formula = y ~ x, data = data.frame(x = 1:3, y = c(1, 3, 4)))\n\nCoefficients:\n(Intercept)            x  \n    -0.3333       1.5000  \n\n"
+  },
+  {
+   "id": "print-list-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[[1]][[1]]\n[1] 1\n\n\nlst\n  a\n1 1\n"
+  },
+  {
+   "id": "print-factor-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] a\nLevels: a\n"
+  },
+  {
+   "id": "print-factor-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\n"
+  },
+  {
+   "id": "summary-factor-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "print-factor-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\n"
+  },
+  {
+   "id": "summary-numeric-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     1 \n\"mine\" \n"
+  },
+  {
+   "id": "summary-factor-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$`1`\na b \n1 1 \n\n"
+  },
+  {
+   "id": "format-date-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "summary-data-frame-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "c(1, 1): 1\n       a       \n Min.   :1.00  \n 1st Qu.:1.25  \n Median :1.50  \n Mean   :1.50  \n 3rd Qu.:1.75  \n Max.   :2.00  \n"
+  },
+  {
+   "id": "summary-data-frame-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$`1`\n       a    \n Min.   :1  \n 1st Qu.:1  \n Median :1  \n Mean   :1  \n 3rd Qu.:1  \n Max.   :1  \n\n$`2`\n       a    \n Min.   :2  \n 1st Qu.:2  \n Median :2  \n Mean   :2  \n 3rd Qu.:2  \n Max.   :2  \n\n"
+  },
+  {
+   "id": "format-date-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] \"2020-01-01\"\n\n"
+  },
+  {
+   "id": "format-date-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2020-01-01\"\n"
+  },
+  {
+   "id": "format-numeric-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "print-noquote-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] a\n"
+  },
+  {
+   "id": "print-data-frame-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] q\nLevels: q\nmine\n"
+  },
+  {
+   "id": "print-factor-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\nmine\n\nattr(,\"foo\")\n[1] 1\n"
+  },
+  {
+   "id": "print-factor-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] a\nLevels: a\n\nattr(,\"class\")\n[1] \"zz\"\n"
+  },
+  {
+   "id": "print-factor-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] a\nLevels: a\n\nattr(,\"foo\")\n[1] 1\n"
+  },
+  {
+   "id": "print-factor-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\nmine\n"
+  },
+  {
+   "id": "print-factor-27",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\nmine\nmine\n"
+  },
+  {
+   "id": "inner-print-default-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.5 2.0\n"
+  },
+  {
+   "id": "inner-print-default-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n[1] \"a\"\n[1] TRUE\nNULL\n[[1]]\n[1] 1\n\n     [,1]\n[1,]    1\n[2,]    2\n"
+  },
+  {
+   "id": "inner-print-default-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\nattr(,\"class\")\n[1] \"foo\"\n"
+  },
+  {
+   "id": "inner-print-default-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] a\nLevels: a\n"
+  },
+  {
+   "id": "inner-print-default-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "own\nown\nown\nown\n[1] 1\n"
+  },
+  {
+   "id": "inner-print-default-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "own\n[[1]]\nown\n\n"
+  },
+  {
+   "id": "inner-print-default-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] a\nLevels: a\n\n[[1]]\n[1] a\n\n"
+  },
+  {
+   "id": "inner-print-default-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "own\nown\nown\n"
+  },
+  {
+   "id": "inner-format-default-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1.5\"\n[1] \"own\"\n[1] \"own\"\n[1] \"a\"\n[1] \"own\"\n"
+  },
+  {
+   "id": "inner-summary-default-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    1.5     1.5     1.5     1.5     1.5     1.5 \n\n[[2]]\n   Length     Class      Mode \n        1 character character \n\n[[3]]\n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    1.0     1.5     2.0     2.0     2.5     3.0 \n\n[[4]]\n   Mode    TRUE \nlogical       1 \n\n"
+  },
+  {
+   "id": "inner-summary-default-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "        [,1]\nMin.     1.5\n1st Qu.  1.5\nMedian   1.5\nMean     1.5\n3rd Qu.  1.5\nMax.     1.5\n[1] \"own\"\n[1] \"own\"\n[1] \"own\"\n"
+  },
+  {
+   "id": "inner-print-foo-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "foo\n[1] 1\nattr(,\"class\")\n[1] \"bar\"\n"
+  },
+  {
+   "id": "inner-print-foo-13-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "foo\nown\nfoo\nown\nfoo\n[1] 1\nattr(,\"class\")\n[1] \"foo\"\n"
+  },
+  {
+   "id": "inner-format-character-14-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"F\"\n"
+  },
+  {
+   "id": "inner-format-integer-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\n  1   2 \n\"2\" \"1\" \n"
+  },
+  {
+   "id": "inner-format-numeric-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\n  1   2 \n\"2\" \"1\" \n"
+  },
+  {
+   "id": "inner-format-character-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\n  1   2 \n\"2\" \"1\" \n"
+  },
+  {
+   "id": "inner-format-numeric-18-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"F secs\"\n"
+  },
+  {
+   "id": "inner-format-character-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1 secs\"\n"
+  },
+  {
+   "id": "inner-format-character-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2020-01-01\"\n[1] \"a\"\n"
+  },
+  {
+   "id": "inner-format-numeric-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2020-01-01\"\n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n \"1.00\"  \"1.25\"  \"1.50\"  \"1.50\"  \"1.75\"  \"2.00\" \n"
+  },
+  {
+   "id": "inner-format-character-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n \"1.00\"  \"1.25\"  \"1.50\"  \"1.50\"  \"1.75\"  \"2.00\" \n[1] \"a\" \"1\"\n"
+  },
+  {
+   "id": "inner-format-default-23-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"F\"\n[1] \"1 secs\"\n"
+  },
+  {
+   "id": "inner-summary-numeric-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "        Min.      1st Qu.       Median         Mean      3rd Qu.         Max. \n\"2020-01-01\" \"2020-01-01\" \"2020-01-01\" \"2020-01-01\" \"2020-01-01\" \"2020-01-01\" \nTime differences in secs\n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n      1       1       1       1       1       1 \na \n1 \n"
+  },
+  {
+   "id": "inner-format-integer-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\n  1   2 \n\"2\" \"1\" \n"
+  },
+  {
+   "id": "inner-format-integer-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   \n    1   2  \n  1 \"2\" \"0\"\n  2 \"0\" \"1\"\n"
+  },
+  {
+   "id": "inner-print-integer-27",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\n1 \n1 \n\n1 \n1 \n   \n    1\n  1 1\n"
+  },
+  {
+   "id": "inner-format-array-28",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\n  1 \n\"1\" \n   \n    1  \n  1 \"1\"\n"
+  },
+  {
+   "id": "inner-format-matrix-29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   \n    1  \n  1 \"1\"\n     [,1]\n[1,] \"1\" \n"
+  },
+  {
+   "id": "inner-format-default-30-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"F\"\n"
+  },
+  {
+   "id": "inner-format-default-31",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1 secs\"\n"
+  },
+  {
+   "id": "inner-format-character-32-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"F\"\n[1] \"1 secs\"\n"
+  },
+  {
+   "id": "inner-format-default-33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"\n"
+  },
+  {
+   "id": "inner-format-default-34",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n \"1.00\"  \"1.25\"  \"1.50\"  \"1.50\"  \"1.75\"  \"2.00\" \n"
+  },
+  {
+   "id": "inner-format-default-35",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2020-01-01\"\n[1] \"F\"\n"
+  },
+  {
+   "id": "inner-format-integer-36-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"\n[1] \"1 secs\"\n"
+  },
+  {
+   "id": "inner-format-double-37-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"F secs\"\n"
+  },
+  {
+   "id": "next-print-implicit",
+   "status": 0,
+   "stderr": "",
+   "stdout": "i\n[1] \"integer\" \"numeric\"\nn\n[1] 1 2 3\n"
+  },
+  {
+   "id": "next-print-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "m\ni\n     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n"
+  },
+  {
+   "id": "next-print-array-character",
+   "status": 0,
+   "stderr": "",
+   "stdout": "m\na\nc\n"
+  },
+  {
+   "id": "next-print-matrix-default",
+   "status": 0,
+   "stderr": "",
+   "stdout": "m\nd\n"
+  },
+  {
+   "id": "next-print-from-lapply",
+   "status": 0,
+   "stderr": "",
+   "stdout": "i\nn\n"
+  },
+  {
+   "id": "next-format-implicit",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"i n 1\" \"i n 2\" \"i n 3\"\n"
+  },
+  {
+   "id": "next-format-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"i n 5\"\n"
+  },
+  {
+   "id": "next-summary-implicit",
+   "status": 0,
+   "stderr": "",
+   "stdout": "i\nn\n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    1.0     1.5     2.0     2.0     2.5     3.0 \n"
+  },
+  {
+   "id": "reach-format-numeric-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\"\n"
+  },
+  {
+   "id": "reach-print-numeric-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "reach-summary-numeric-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n      1       1       1       1       1       1 \n\n"
+  },
+  {
+   "id": "reach-format-ordered-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"\n"
+  },
+  {
+   "id": "reach-print-ordered-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] a\nLevels: a\n"
+  },
+  {
+   "id": "reach-summary-ordered-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a \n1 \n"
+  },
+  {
+   "id": "reach-print-date-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] \"2020-01-01\"\n\n[[2]]\n[1] 1\nattr(,\"class\")\n[1] \"foo\"\n\n"
+  },
+  {
+   "id": "reach-print-factor-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "reach-print-matrix-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] a\nLevels: a\n"
+  },
+  {
+   "id": "reach-format-numeric-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    x\n1 abc\n"
+  },
+  {
+   "id": "reach-summary-logical-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n"
+  },
+  {
+   "id": "reach-format-integer-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1 secs\"\n"
+  },
+  {
+   "id": "reach-print-numeric-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time difference of 1 secs\n"
+  },
+  {
+   "id": "reach-print-numeric-14-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time differences in secs\nN"
+  },
+  {
+   "id": "reach-format-character-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\"\n"
+  },
+  {
+   "id": "reach-summary-numeric-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n"
+  },
+  {
+   "id": "reach-print-integer-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "reach-print-ordered-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] a\nLevels: a\n"
+  },
+  {
+   "id": "reach-format-factor-19-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\"\n"
+  },
+  {
+   "id": "reach-format-ordered-20-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\"\n"
+  },
+  {
+   "id": "reach-summary-integer-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n"
+  },
+  {
+   "id": "reach-print-ordered-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\nO\n[[2]]\n[1] b\nLevels: b\n\n"
+  },
+  {
+   "id": "reach-print-factor-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\nF\n[[2]]\n  a\n1 1\n\n"
+  },
+  {
+   "id": "reach-format-ordered-24-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x\n1 O\n"
+  },
+  {
+   "id": "reach-summary-ordered-25-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "O"
+  },
+  {
+   "id": "reach-print-logical-26-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "L"
+  },
+  {
+   "id": "reach-print-complex-27-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "C"
+  },
+  {
+   "id": "reach-format-numeric-28-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"X\" \"X\"\n"
+  },
+  {
+   "id": "reach-print-function-29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "F"
+  },
+  {
+   "id": "reach-format-default-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"D\"\n"
+  },
+  {
+   "id": "reach-summary-default-31",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"D\"\n"
+  },
+  {
+   "id": "reach-print-table-32",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\n1 \n1 \n"
+  },
+  {
+   "id": "reach-print-summarydefault-33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n      1       1       1       1       1       1 \n"
+  },
+  {
+   "id": "reach-none-34-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "P"
+  },
+  {
+   "id": "reach-summary-default-35-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 42\n"
+  },
+  {
+   "id": "reach-print-factor-36-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\nattr(,\"foo\")\nF"
+  },
+  {
+   "id": "reach-none-37",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1\nattr(,\"class\")\n[1] \"foo\"\n\n[[2]]\n[1] a\nLevels: a\n\n"
+  },
+  {
+   "id": "reach-summary-integer-38-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    V1   \n NULL:S  \n"
+  },
+  {
+   "id": "reach-format-integer-39-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     Length Class  Mode   \n[1,] F      -none- numeric\n"
+  },
+  {
+   "id": "reach-format-integer-40-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "        Length Class  Mode   \nlengths F      -none- numeric\nvalues  F      -none- numeric\n"
+  },
+  {
+   "id": "reach-format-numeric-41-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x\n1 F\n"
+  },
+  {
+   "id": "reach-format-double-42-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int [1:2] 1 1\n  values : num [1:2] F\n"
+  },
+  {
+   "id": "reach-format-character-43",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Run Length Encoding\n  lengths: int 1\n  values : chr \"a\"\n"
+  },
+  {
+   "id": "reach-format-integer-44",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time difference of 1 days\n"
+  },
+  {
+   "id": "reach-print-factor-45",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\nattr(,\"levels\")\n[1] \"a\"\n"
+  },
+  {
+   "id": "reach-print-ordered-46-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] a\nLevels: a\n"
+  },
+  {
+   "id": "reach-print-ordered-47-refused",
+   "status": 0,
+   "stderr": "Warning message:\nfactor levels must be \"character\" \n",
+   "stdout": "[1] 1\nLevels: \n"
+  },
+  {
+   "id": "reach-print-numeric-48",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"\n"
+  },
+  {
+   "id": "reach-print-numeric-49-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "reach-summary-integer-50-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    1.0     1.5     2.0     2.0     2.5     3.0 \n[1] \"summaryDefault\" \"table\"         \n Named num [1:6] 1 1.5 2 2 2.5 3\n - attr(*, \"names\")= chr [1:6] \"Min.\" \"1st Qu.\" \"Median\" \"Mean\" ...\n"
+  },
+  {
+   "id": "reach-summary-numeric-51",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    1.0     1.5     2.0     2.0     2.5     3.0 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n  1.235   1.676   2.117   2.117   2.559   3.000 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.    NA's \n      1       1       1       1       1       1       1 \n"
+  },
+  {
+   "id": "reach-summary-character-52",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Length     Class      Mode \n        1 character character \n"
+  },
+  {
+   "id": "reach-summary-logical-53",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Mode    TRUE \nlogical       1 \n"
+  },
+  {
+   "id": "reach-summary-list-54-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     Length Class  Mode   \n[1,] 1      -none- numeric\n"
+  },
+  {
+   "id": "reach-summary-matrix-55-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       V1      \n Min.   :1.00  \n 1st Qu.:1.25  \n Median :1.50  \n Mean   :1.50  \n 3rd Qu.:1.75  \n Max.   :2.00  \n"
+  },
+  {
+   "id": "reach-summary-array-56-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       V1      \n Min.   :1.00  \n 1st Qu.:1.25  \n Median :1.50  \n Mean   :1.50  \n 3rd Qu.:1.75  \n Max.   :2.00  \n"
+  },
+  {
+   "id": "reach-summary-ordered-57",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a \n1 \n"
+  },
+  {
+   "id": "reach-format-numeric-58",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1.00\"\n"
+  },
+  {
+   "id": "reach-print-function-59",
+   "status": 0,
+   "stderr": "",
+   "stdout": "function (x) \nx\n"
+  },
+  {
+   "id": "reach-print-numeric-60",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3.14\n"
+  },
+  {
+   "id": "reach-format-numeric-61-refused",
+   "status": 1,
+   "stderr": "Error: dims [product 2] do not match the length of object [1]\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "reach-format-numeric-62-refused",
+   "status": 1,
+   "stderr": "Error: dims [product 2] do not match the length of object [1]\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "reach-format-numeric-63-refused",
+   "status": 0,
+   "stderr": "Warning message:\ncorrupt data frame: columns will be truncated or padded with NAs \n",
+   "stdout": "     g x\n1    X X\n2 <NA> X\n"
+  },
+  {
+   "id": "reach-print-table-64",
+   "status": 0,
+   "stderr": "",
+   "stdout": "T\nT\n\n1 \n1 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n      1       1       1       1       1       1 \n"
+  },
+  {
+   "id": "reach-print-default-65",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\n1 \n1 \n\n1 \n1 \nD\n[1] 1\n[1] a\n[1] a\n[1] a\nLevels: a\n"
+  },
+  {
+   "id": "reach-print-table-66-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "T\n\n1 \n1 \nattr(,\"class\")\n[1] \"table\"\n"
+  },
+  {
+   "id": "reach-print-function-67",
+   "status": 0,
+   "stderr": "",
+   "stdout": "F\nF\nF\n"
+  },
+  {
+   "id": "reach-print-factor-69",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\nF\n\n[[2]]\n[1] \"2024-01-02\"\n\n[[3]]\n[1] b\n\n[[1]]\n[1] a\nLevels: a\n\n[[2]]\n[1] \"2024-01-02\"\n\n"
+  },
+  {
+   "id": "reach-print-factor-70",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\nF\n\n[[2]]\na + b\n\n[[3]]\ny ~ x\n\n[[4]]\n[[4]][[1]]\nF\n\n[[4]][[2]]\n\n1 \n1 \n\n\n"
+  },
+  {
+   "id": "reach-print-factor-71",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] a\nLevels: a\n\n[[2]]\n[1] 3.14\n\n"
+  },
+  {
+   "id": "reach-print-foo-72",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\nfoo\n\n[[2]]\n[1] a\nLevels: a\n\n[[3]]\n[[3]][[1]]\n[1] \"2024-01-02\"\n\n\n"
+  },
+  {
+   "id": "reach-print-foo-73",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$a\nfoo\n\n$b\n  x\n1 1\n\n"
+  },
+  {
+   "id": "reach-none-74-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1\nattr(,\"class\")\n[1] \"foo\"\n\n[[2]]\n[1] a\nLevels: a\n\n[[3]]\n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   1.00    1.25    1.50    1.50    1.75    2.00 \n\n[[4]]\nTime difference of 1 secs\n\n[[5]]\n<environment: R_GlobalEnv>\n\n[[6]]\nNULL\n\n[[7]]\nx\n\n"
+  },
+  {
+   "id": "reach-none-75",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1\nattr(,\"class\")\n[1] \"foo\"\n\n[[2]]\ny ~ x\n\n[[3]]\na + b\n\n"
+  },
+  {
+   "id": "reach-print-summarydefault-76",
+   "status": 0,
+   "stderr": "",
+   "stdout": "S\nS\n[[1]]\nS\n\n[[1]]\n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n      1       1       1       1       1       1 \n\n"
+  },
+  {
+   "id": "reach-format-table-77-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"T\"\n\n1 \n1 \n    x    \n NULL:T  \n         \n         \n         \n         \n         \n"
+  },
+  {
+   "id": "reach-none-78-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "df\n$x\n[1] 1\n\nattr(,\"class\")\n[1] \"data.frame\"\n"
+  },
+  {
+   "id": "reach-print-matrix-79-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "M\n"
+  },
+  {
+   "id": "reach-print-matrix-80-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "data frame with 0 columns and 0 rows\n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n      1       1       1       1       1       1 \n[1] \"2024-01-02\"\n\n1 \n1 \nM\n"
+  },
+  {
+   "id": "reach-print-character-81",
+   "status": 0,
+   "stderr": "",
+   "stdout": "factor()\nLevels: \nTime differences in secs\n[1] 1 2\n"
+  },
+  {
+   "id": "reach-format-character-82",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    x\n1 1.5\n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   1.00    1.25    1.50    1.50    1.75    2.00 \n[1] a\nLevels: a\n\na \n1 \n"
+  },
+  {
+   "id": "reach-format-logical-83",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    x\n1 1.5\n       x      \n Min.   :1.5  \n 1st Qu.:1.5  \n Median :1.5  \n Mean   :1.5  \n 3rd Qu.:1.5  \n Max.   :1.5  \n   Mode    TRUE \nlogical       1 \n"
+  },
+  {
+   "id": "reach-summary-character-84",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       x      \n Min.   :1.5  \n 1st Qu.:1.5  \n Median :1.5  \n Mean   :1.5  \n 3rd Qu.:1.5  \n Max.   :1.5  \na \n1 \n"
+  },
+  {
+   "id": "reach-summary-numeric-85",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      x            \n Length:1          \n Class :character  \n Mode  :character  \n        Min.      1st Qu.       Median         Mean      3rd Qu.         Max. \n\"2024-01-02\" \"2024-01-02\" \"2024-01-02\" \"2024-01-02\" \"2024-01-02\" \"2024-01-02\" \na \n1 \n[1] \"N\"\n"
+  },
+  {
+   "id": "reach-summary-numeric-86-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    x    \n NULL:N  \n"
+  },
+  {
+   "id": "reach-format-integer-87-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    x\n1 1.5\nTime difference of 1 secs\n[1] I\n"
+  },
+  {
+   "id": "reach-format-numeric-88-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    x\n1 1.5\n"
+  },
+  {
+   "id": "reach-format-date-89",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2024-01-02\"\n           d\n1 2024-01-02\n[1] \"2024-01-02\"\n"
+  },
+  {
+   "id": "reach-print-foo-90",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1\nattr(,\"class\")\n[1] \"foo\"\n\n"
+  },
+  {
+   "id": "reach-print-foo-91",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1\nattr(,\"class\")\n[1] \"foo\"\n\n[[2]]\n[1] 2\n\nlocal\n"
+  },
+  {
+   "id": "reach-format-foo-92",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\nattr(,\"class\")\n[1] \"foo\"\n[1] \"local\"\n"
+  },
+  {
+   "id": "reach-print-numeric-93",
+   "status": 0,
+   "stderr": "",
+   "stdout": "local\nlocal\nlocal\nlocal\n[1] 1\n"
+  },
+  {
+   "id": "reach-print-ordered-94",
+   "status": 0,
+   "stderr": "",
+   "stdout": "O\n[1] a\nLevels: a\nO\n[1] a\nLevels: a\n[[1]]\nO\n[1] a\nLevels: a\n\n[[1]]\nO\n[1] a\nLevels: a\n\nO\n[1] a\nLevels: a\n"
+  },
+  {
+   "id": "reach-summary-ordered-95",
+   "status": 0,
+   "stderr": "",
+   "stdout": "O\n(Other) \n      2 \n"
+  },
+  {
+   "id": "reach-print-default-96-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "D\n"
+  },
+  {
+   "id": "reach-format-default-97-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"D\"\n"
+  },
+  {
+   "id": "reach-none-98",
+   "status": 1,
+   "stderr": "Error in summary.default() : \n  argument \"object\" is missing, with no default\nCalls: summary -> summary.default -> is.factor\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "next-dots-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "m [1] 1\n"
+  },
+  {
+   "id": "next-dots-integer",
+   "status": 0,
+   "stderr": "",
+   "stdout": "m [1] 1 2 3\n"
+  },
+  {
+   "id": "next-dots-format-numeric",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1.23\"\n"
+  },
+  {
+   "id": "next-dots-format-date",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"18262\"\n"
+  },
+  {
+   "id": "next-dots-looked-at",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1.23\"\n"
+  },
+  {
+   "id": "next-dots-integer-then-numeric",
+   "status": 0,
+   "stderr": "",
+   "stdout": "i n [1] \"    7\"\n"
+  },
+  {
+   "id": "next-dots-changed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "i [1] \"  7.5\"\n"
+  },
+  {
+   "id": "next-dots-summary",
+   "status": 0,
+   "stderr": "",
+   "stdout": "m\n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   1.50    1.69    1.88    1.88    2.06    2.25 \n"
+  },
+  {
+   "id": "next-dots-summary-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "m\na b \n1 1 \n"
+  },
+  {
+   "id": "next-dots-object-named",
+   "status": 0,
+   "stderr": "",
+   "stdout": "m\n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   1.00    1.75    2.50    2.50    3.25    4.00 \n"
+  },
+  {
+   "id": "next-dots-x-named",
+   "status": 0,
+   "stderr": "",
+   "stdout": "m [1] 2.5\n"
+  },
+  {
+   "id": "next-dots-through-dots",
+   "status": 0,
+   "stderr": "",
+   "stdout": "m [1] 1.23\n"
+  },
+  {
+   "id": "next-dots-digits-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "d 3 [1] 1.23\n"
+  },
+  {
+   "id": "next-dots-own-class",
+   "status": 0,
+   "stderr": "",
+   "stdout": "foo [1] 1.23\nattr(,\"class\")\n[1] \"foo\"\n"
+  },
+  {
+   "id": "next-dots-effects",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x m [1] 1.23\n[1] 1\n"
+  },
+  {
+   "id": "next-dots-data-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    a \n\"1.2\" \n"
+  },
+  {
+   "id": "next-dots-chain",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 6\n"
+  },
+  {
+   "id": "next-formals-reordered-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\"\n"
+  },
+  {
+   "id": "next-replaced-by-difftime-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"2\"\n"
+  },
+  {
+   "id": "next-replaced-by-numbers-refused",
+   "status": 0,
+   "stderr": "Warning message:\nIn print.factor(x = ordered(\"a\")) : factor levels must be \"character\"\n",
+   "stdout": "[1] 1 2 3\nLevels: \n"
+  },
+  {
+   "id": "next-replaced-by-factor-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "next-replaced-plain",
+   "status": 0,
+   "stderr": "",
+   "stdout": "e [1] 2\ne [1] 2\n[1] \"b\"\n[1] 1\n"
+  },
+  {
+   "id": "summary-difftime-format-numeric-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time differences in secs\n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n      X       X       X       X       X       X \n"
+  },
+  {
+   "id": "summary-difftime-format-double-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time differences in mins\n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n      X       X       X       X       X       X \n"
+  },
+  {
+   "id": "summary-difftime-other-methods",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\nTime differences in mins\n[1] 1 2 3\nTime differences in mins\n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    1.0     1.5     2.0     2.0     2.5     3.0 \n"
+  },
+  {
+   "id": "outer-method-of-the-second",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,] \"1\" \n     [,1]  [,2] \n[1,] \"1.0\" \"1.0\"\n"
+  },
+  {
+   "id": "outer-method-of-the-first-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,] \"L\" \n"
+  },
+  {
+   "id": "data-methods-unseen-inside",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\" \"2\"\n[[1]]\n[1] \"1\"\n\n[[2]]\n[1] \"2\"\n\n[1] \"1\" \"2\"\n  x\n1 1\n2 2\n[1] 1\n[1] 2\n[[1]]\n[1] 1\n\n        [,1]\nMin.    1.00\n1st Qu. 1.25\nMedian  1.50\nMean    1.50\n3rd Qu. 1.75\nMax.    2.00\n       x       \n Min.   :1.00  \n 1st Qu.:1.25  \n Median :1.50  \n Mean   :1.50  \n 3rd Qu.:1.75  \n Max.   :2.00  \n     [,1] [,2]\n[1,] \"1\"  \"1\" \n[2,] \"2\"  \"2\" \n"
+  },
+  {
+   "id": "data-methods-own-class-inside",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1\nattr(,\"class\")\n[1] \"foo\"\n\n[1] 1\nattr(,\"class\")\n[1] \"foo\"\n\n1 2 \n1 1 \n[1] a\nLevels: a\n"
+  },
+  {
+   "id": "data-method-called-there-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "P\n"
+  }
+ ],
+ "file": "rill-tests/s3/test_3.R",
+ "format": "rill-out",
+ "v": 1
+}

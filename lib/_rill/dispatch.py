@@ -68,9 +68,9 @@ def refuse_own_method(sess, generic, classes, outside=False):
         name, frame = generic + "." + c, None if outside else sess.frame
         while frame is not None and name not in frame.bindings:
             frame = frame.parent
-        if frame is not None or name in sess.globals or sess.scopes or sess.attached:
+        if frame is not None or name in sess.globals or sess.scopes and not outside or sess.attached:
             from .s3 import find_method
-            if find_method(sess, name, None if outside else sess.frame) is not None:
+            if find_method(sess, name, None if outside else sess.frame, not outside) is not None:
                 from .eval import NotSupported
                 raise NotSupported("calling %s as the program defines it" % name)
 

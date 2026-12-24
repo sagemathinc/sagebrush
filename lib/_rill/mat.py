@@ -1477,6 +1477,12 @@ def outer(sess, call, args, whole={}):
     if name == "eigen":
         # ("eigen" by name is refused where track/r, which lacked it, refused it)
         raise NotSupported('outer(FUN = "eigen")')
+    if name in ("print", "format", "summary") and sess.has_shown(name):
+        from .s3 import refuse_fun
+        if any(k in ("x", "object") for k, _ in extra):
+            raise NotSupported("outer(FUN = %s) with this argument and a method of the program's own" % name)
+        # (FUN's first argument is X's)
+        refuse_fun(sess, "outer", name, (xs,))
     f = sess.function(name, call)
     # (X repeated as a whole, Y element by element; a factor stays one, names don't survive)
     keep = lambda v: {k: a for k, a in v.attrs.items() if k != "names"} if v.attrs else None

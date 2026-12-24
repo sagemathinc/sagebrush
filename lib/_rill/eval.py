@@ -274,6 +274,10 @@ class _Entry:
     __slots__ = ()
 
 
+# (s3.SHOWN, which isn't loaded at the start)
+_SHOWN = frozenset(("print", "format", "summary"))
+
+
 class _DefaultCall(ShownCall):
     """A call of a builtin as a generic's default method: it doesn't look for a method of the user's again."""
     __slots__ = ()
@@ -1036,7 +1040,8 @@ class Session:
                         done.append((e.args[order[i - 1]][0], val))
                         if i == 1 and type(val) is Lang and val.attrs and getattr(e.fn, "name", None) in FORMULA_DRAWN:
                             raise NotSupported("%s() of a formula" % e.fn.name)
-                        if i == 1 and getattr(val, "attrs", None) and user_marked(val):
+                        if i == 1 and (getattr(val, "attrs", None) and user_marked(val) or
+                                       e.fn.name in _SHOWN and self.has_shown(e.fn.name)):
                             # (a user's own method of [, mean, print, ... is called before the other arguments are
                             # evaluated, R 4.5.3: mean(f, stop("e")) with mean.foo <- function(x, ...) 1 is 1)
                             from .s3 import first_method
@@ -2030,6 +2035,10 @@ class Session:
                     check(e, plan)
             if sig is not None:
                 from .args import check_required
+                if not e.args and name in _SHOWN and self.has_shown(name):
+                    from .s3 import find_method
+                    if find_method(self, name + ".default", self.frame) is not None:
+                        raise NotSupported("%s() of nothing with the program's own %s.default()" % (name, name))
                 check_required(e, sig, plan)
         except (RError, NotSupported) as err:
             if args:
@@ -2223,6 +2232,15 @@ class Session:
             raise RError("empty alternative in numeric switch")
         return branch
 
+    def has_shown(self, generic):
+        """Whether the program has bound a name that a method of generic would have, print.numeric, where it is seen."""
+        prefix, frame = generic + ".", self.frame
+        while frame is not None:
+            if any(name.startswith(prefix) for name in frame.bindings):
+                return True
+            frame = frame.parent
+        return any(name.startswith(prefix) for scope in (self.globals, *(s for s, _ in self.scopes)) for name in scope)
+
     def _apply_now(self, f, e, done, konts):
         try:
             v = self._apply(f, e, done)
@@ -2252,6 +2270,14 @@ class Session:
                 return v
         # (plain: whether every argument is a vector without attributes, which none of the checks below is about)
         plain = True
+        if name in _SHOWN and type(e) is not _DefaultCall and self.has_shown(name):
+            # (a basic value or one of R's classes: a method of the program's for it, s3.shown_method)
+            from .s3 import builtin_method, once, position, refuse_basic
+            method = builtin_method(self, name, e, args) if args else None
+            if method is not None:
+                return Callback(once(method), preserve_visibility=True)
+            if name == "format" and args:
+                refuse_basic(self, name, args[position(name, e) if len(e.args) == len(args) else 0][1])
         for _, v in args:
             if type(v) is RVector and not v.attrs:
                 continue
