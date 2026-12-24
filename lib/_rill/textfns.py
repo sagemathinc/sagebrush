@@ -650,9 +650,10 @@ def _all_matches(rx, x, perl, ascii_only):
         total = most = 0
         for s in x:
             k = 0
+            refused = perl and s is not None and not s.isascii()
             for b, e, _ in () if s is None else rx.all(s):
                 k += 1
-                if b == e and perl and not s.isascii():
+                if refused and b == e:
                     raise NotSupported("gregexpr(perl = TRUE) at an empty match in text that isn't ASCII")
             total += max(1, k)
             most = max(most, k)
@@ -1082,7 +1083,9 @@ def _split(sess, call, x, split, options, share):
             # (raising this needs regex.py's and rxsame.py's times for a call measured anew: design/rill-regex.md)
             if len(rxs) > 25 and rxs[p] is not None:
                 raise NotSupported("strsplit() with over 25 different patterns")
-    stack = max((rx.stack for rx in rxs.values() if rx is not None), default=0)
+    # (a matcher that keeps its states keeps them to the end)
+    stacks = [(rx.keeps, rx.stack) for rx in rxs.values() if rx is not None]
+    stack = max([v for keeps, v in stacks if not keeps], default=0) + sum(v for keeps, v in stacks if keeps)
     with mem.reserve(0, "character", extra_bytes=stack):
         for i, s in enumerate(x.data):
             p = split[i % k]

@@ -1,0 +1,61 @@
+{
+ "cases": [
+  {
+   "id": "factor-not-attached",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: invalid first argument \n[1] \"package:stats\"\nE: invalid first argument \n[1] \"package:stats\"\n"
+  },
+  {
+   "id": "factor-not-attached-require",
+   "status": 0,
+   "stderr": "Loading required package: dplyr\nFailed with error:  ‘invalid first argument’\n",
+   "stdout": "quietly [1] FALSE\n[1] \"package:stats\"\n"
+  },
+  {
+   "id": "factor-not-attached-require-quietly",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n[1] \"package:stats\"\n"
+  },
+  {
+   "id": "factor-attached-already",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "factor-other-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: 'package' must be of length 1 \nE: the condition has length > 1 \nE: invalid package name \nE: invalid package name \nE: 'package' must be of length 1 \nE: there is no package called ‘nopkg’ \n[1] FALSE\n"
+  },
+  {
+   "id": "factor-by-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: there is no package called ‘x’ \nE: 'package' must be of length 1 \nE: the condition has length > 1 \n[1] \"package:stats\"\n"
+  },
+  {
+   "id": "factor-do-call",
+   "status": 0,
+   "stderr": "",
+   "stdout": "E: invalid first argument \n[1] \"package:stats\"\n[1] \"package:tibble\"\n"
+  },
+  {
+   "id": "factor-in-a-loop",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] \"package:tibble\"\n"
+  },
+  {
+   "id": "string-of-a-class",
+   "status": 0,
+   "stderr": "Loading required package: dplyr\n",
+   "stdout": "[1] TRUE\n[1] \"package:dplyr\"\n[1] \"package:tibble\"\n"
+  }
+ ],
+ "file": "rill-tests/pkgs/test_6.R",
+ "format": "rill-out",
+ "v": 1
+}

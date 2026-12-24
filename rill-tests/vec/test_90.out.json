@@ -1,0 +1,145 @@
+{
+ "cases": [
+  {
+   "id": "mean-cancelling",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.66666666666666663\n"
+  },
+  {
+   "id": "mean-trim-cancelling",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.66666666666666663\n"
+  },
+  {
+   "id": "mean-cancelling-integer",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.33333333333333331\n"
+  },
+  {
+   "id": "mean-cancelling-small",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3.3357286840137355e-17\n"
+  },
+  {
+   "id": "mean-plain",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.23333333333333334\n[1] 1.6999999999999999e+308\n[1] Inf\n[1] 0.39999999999999997\n[1] 0.5-0.49999999999999994i\n"
+  },
+  {
+   "id": "mean-long-equal",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] 0\n"
+  },
+  {
+   "id": "mean-long-prices",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 12.739999999999998\n[1] 12.739999999999998\n[1] 12.739999999999998+0.10000000000000001i\n"
+  },
+  {
+   "id": "mean-long-centred",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 500.005\n[1] 1.2762241263786223e-15\n"
+  },
+  {
+   "id": "mean-limits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"0x0p+0\"                  \"0x0.0000000000001p-1022\"\n[3] \"0x0.0000000000002p-1022\" \"-Inf\"                   \n[5] \"0x0.8p-1022\"            \n[1] \"0x1.fffffffffffffp+1023\"  \"0x1.5555555555555p+1022\" \n[3] \"0x1.1ccf385ebc8ap+1023\"   \"-0x1.fffffffffffffp+1023\"\n[1]  Inf -Inf  NaN  NaN  NaN  NaN\n[1] Inf Inf Inf Inf Inf\n[1] \"0x1p+0\"               \"0x1.0000000000002p+0\"\n"
+  },
+  {
+   "id": "mean-limits-cancelling",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.08\n[1] 0\n"
+  },
+  {
+   "id": "mean-last-digit",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.7845605583199909e-05\n"
+  },
+  {
+   "id": "mean-trim-last-digit",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -0.0021983367139083798\n"
+  },
+  {
+   "id": "mean-missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n[1] 2\n[1] NA\n[1] 1e+308\n[1] NA\n[1] NaN\n[1] NA\n[1] NaN\n"
+  },
+  {
+   "id": "mean-overflowing-sum",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1e+308\n[1] -1e+308\n[1] 1.25e+308\n[1] 1.3e+308\n[1] 1e+308+1i\n"
+  },
+  {
+   "id": "mean-integers",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2.3333333333333335\n[1] NA\n[1] 1\n[1] 2147483647\n[1] 0.66666666666666663\n[1] 5\n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n  1.000   1.500   2.000   2.333   3.000   4.000 \n"
+  },
+  {
+   "id": "sum-complex-extended",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 1\n[1] 0\n"
+  },
+  {
+   "id": "sort-complex-lengths",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"+++++-+\" \"+++---+\"\n[1] \"++++++-+\" \"++++---+\"\n[1] \"-++++++++\" \"-+++++--+\"\n[1] \"++++++++++++++++++++-+\" \"++++++++++++++++++---+\"\n[1] \"+++++++++++++++++++++-+\" \"+++++++++++++++++++---+\"\n[1] \"-+++++++++++++++++++++++\" \"-++++++++++++++++++++--+\"\n"
+  },
+  {
+   "id": "seq-length-integer-end",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"4.1428571428571423\" \"5.5714285714285712\" \"6.8571428571428568\"\n[1] \"0.30000000000000004\" \"0.60000000000000009\" \"0.70000000000000007\"\n[1] \"0.30000000000000004\" \"0.60000000000000009\" \"0.70000000000000007\"\n"
+  },
+  {
+   "id": "mean-largest-double",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.797693e+308 1.797693e+308           Inf           Inf           Inf\n[6] 1.797693e+308\n"
+  },
+  {
+   "id": "mean-overflow-cancelling",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n"
+  },
+  {
+   "id": "mean-in-summary",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n -1e+19  -5e+18   1e+00   1e+00   5e+18   1e+19 \n       x         \n Min.   :-1e+19  \n 1st Qu.:-5e+18  \n Median : 1e+00  \n Mean   : 1e+00  \n 3rd Qu.: 5e+18  \n Max.   : 1e+19  \n"
+  },
+  {
+   "id": "mean-in-median",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.64052369559864619\n               50% \n0.6405236955986463 \n[1] 0.64052369559864619\n"
+  },
+  {
+   "id": "mean-integer-long",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 12.039223300970875\n[1] 0.046076730287256604\n"
+  }
+ ],
+ "file": "rill-tests/vec/test_90.R",
+ "format": "rill-out",
+ "v": 1
+}
