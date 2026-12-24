@@ -25,6 +25,7 @@
 // A small index (the chats' ids, titles and pins, in order, and the chat shown last) is kept in localStorage, for the
 // order at load and for the notebook page's list of chats. Where IndexedDB won't open, the same records go into
 // localStorage, one key per chat (and the next page that opens IndexedDB moves them there).
+import { knocking } from "../../board/idb-open";
 import { entryKey, FOLDER, mergeSeq, mergeThread, OWN, writtenLast } from "./thread-merge";
 import { withoutWithheld, type Thread, type Turn, type UserEntry } from "./events";
 import type { Saved } from "./session";
@@ -127,7 +128,7 @@ export function openIdb(name = DB_NAME, ms = 4000): Promise<Backend> {
     let done = false;
     const timer = setTimeout(() => { if (!done) { done = true; rej(new Error("IndexedDB didn't open")); } }, ms);
     let r: IDBOpenDBRequest;
-    try { r = indexedDB.open(name, 1); } catch (e) { clearTimeout(timer); return rej(e); }
+    try { r = knocking(name, indexedDB.open(name, 1), ms); } catch (e) { clearTimeout(timer); return rej(e); }
     r.onupgradeneeded = () => {
       const db = r.result;
       if (!db.objectStoreNames.contains("threads")) db.createObjectStore("threads", { keyPath: "id" });
@@ -149,7 +150,7 @@ function openRaw(name: string, ms: number): Promise<IDBDatabase> {
   return new Promise((res, rej) => {
     const timer = setTimeout(() => rej(new Error("IndexedDB didn't open")), ms);
     let r: IDBOpenDBRequest;
-    try { r = indexedDB.open(name, 1); } catch (e) { clearTimeout(timer); return rej(e); }
+    try { r = knocking(name, indexedDB.open(name, 1), ms); } catch (e) { clearTimeout(timer); return rej(e); }
     // (a database deleted meanwhile is made again, as at the first open)
     r.onupgradeneeded = () => {
       const db = r.result;
