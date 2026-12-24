@@ -344,7 +344,7 @@ try {
     const long = tid(await tests2("board_post", { title: "A long one", text: "The first." })), at = H.board, t0 = at.get(long), many = (n, w) => { for (let i = 0; i < n; i++) at.reply(long, { text: `${w} ${i}.` }, { conversation: String(at.get(long).posts.length).replace(/\d/g, (d) => "abcdefghij"[d]).padStart(16, "z"), handle: "tests" }, new Set(["host"])); };
     const c = await paired(H), rule1 = /p[0-9a-f]{10}/.exec(await tests2("board_reply", { thread: long, text: "A rule in it.", kind: "proposal" }))[0];
     many(110, "early");
-    await click(row(long)); await has(MAIN, /early 109\./, 8000); await press("Show earlier posts");
+    await has(LIST, /A long one/, 8000); await click(row(long)); await has(MAIN, /early 109\./, 8000); await press("Show earlier posts");
     ok("B-long", !!t0 && await has(MAIN, /The first\.[^]*A rule in it\.[^]*early 0\.[^]*early 109\./, 8000), "earlier posts are shown when asked for", (await text(MAIN)).slice(0, 300));
     await verb(c, "board.decide", { post: rule1, keep: false });
     ok("B-long-changed", await has(card, /You dropped this/, 8000), "one of them that changed since shows it", await text(card));
