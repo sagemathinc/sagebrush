@@ -93,6 +93,9 @@ CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply", "eapply", "assign", "get
 # use; R 4.5.3, rill-tests/stats/test_23.R; stats.next_arguments)
 SPREAD_ORDER = {"cor": ("use", "method", "y", "x"), "cov": ("use", "method", "y", "x"), "var": ("na.rm", "use", "x", "y"),
                 "sd": ("na.rm", "x")}
+# (the summaries' orders, R 4.5.3; what falls to their `...` is never read: df/test_92 the-order-of-*)
+READ_ORDER = {"mean": ("x", "na.rm", "trim"), "median": ("x", "na.rm"),
+              "quantile": ("x", "type", "na.rm", "probs", "names", "digits", "fuzz")}
 LAZY_DOTS = {"outer", "rm", "stack", "with", "within", "transform", "subset", "det", "as.table", "aggregate", "plot", "boxplot",
              "seq", "merge"} | CALLBACK_DOTS
 # builtins (closures in R) with formals R forces only where the body reads them, or never: those reach the builtin
@@ -1643,6 +1646,8 @@ class Session:
     def _call_values(self, name, args, plan):
         if name in CALLBACK_DOTS:
             args = [(tag, self._argument(value.expr) if isinstance(value, LazyArg) else value) for tag, value in args]
+        elif name in READ_ORDER and plan is not None:
+            args, plan = _read(args, plan)
         return _named(args, plan)
 
     def callback_function(self, value, call):
@@ -2616,6 +2621,9 @@ def _argument_order(name, sig, plan, count):
                 # (y isn't read when x, which var reads first, is missing)
                 name == "var" and "x" not in plan and plan[j] == "y")]
             order = _FileOrder(sorted(order, key=lambda j: fs.index(plan[j])))
+        if name in READ_ORDER and "x" in plan:
+            fs = READ_ORDER[name]
+            order = sorted((j for j in order if plan[j] is not None), key=lambda j: fs.index(plan[j]))
         if name in TEXT_ORDER:
             order.sort(key=lambda j: TEXT_ORDER[name].index(plan[j]))
             for formal in sig.required:
@@ -2645,6 +2653,12 @@ def _argument_order(name, sig, plan, count):
             # cut(1:3, labels = print("L")) prints nothing)
             order = [j for j in order if plan[j] == "x"]
     return order
+
+
+def _read(args, plan):
+    """args without those never read (READ_ORDER), and their plan."""
+    kept = [j for j, (_, v) in enumerate(args) if not isinstance(v, LazyArg)]
+    return [args[j] for j in kept], [plan[j] for j in kept]
 
 
 def _first_later(sig, formal):

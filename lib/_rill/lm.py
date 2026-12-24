@@ -99,8 +99,10 @@ def _design(sess, terms, data, call):
     for e, v in zip(exprs, values):
         if not isinstance(v, RVector) or v.type not in ("logical", "integer", "double") or _is_factor(v):
             raise NotSupported("lm() with a variable that isn't numeric (factors come with model.matrix)")
-        if v.attrs and "dim" in v.attrs:
-            # (R fits each of its columns: a matrix response gives one model a column)
+        if v.attrs and "dim" in v.attrs and ((len(v.attrs["dim"].data) != 1 and v.attrs["dim"].data[1:] != [1]) or
+                                             e is exprs[0] and set(v.attrs) != {"dim"}):
+            # (R fits each of its columns: a matrix response gives one model a column.  One column is a vector:
+            # lm-of-a-matrix-of-one-column)
             raise NotSupported("lm() with a variable that is a matrix")
         if v.type == "logical" and e is not exprs[0]:
             # (R 4.5.3 expands a logical predictor to xFALSE and xTRUE columns, as it does a factor: refused)

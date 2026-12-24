@@ -5887,6 +5887,33 @@ print(json.dumps([[max(held[k]) - base, reserved[k], len(held[k])] for k in (1, 
   }
 });
 
+// (Codex on #23862) the values of a function of the program's own are kept until the last group's: 32 of 20,000 integers
+// are refused under a 2 MiB allowance, in a list too; one vector they all share counts once; nothing stays reserved
+test("§8.5: aggregate() reserves the values of a function of the program's own while it keeps them", () => {
+  const got = py(`
+import json
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+real, out = mem._allowance, []
+for fun, limit in (("rep(v, 20000)", 2), ("rep(v, 20000)", 1024), ("list(rep(v, 20000))", 2), ("k", 4)):
+    s = Session(lambda t: None, lambda t: None)
+    s.evaluate(parse("k <- rep(1L, 20000)")[0])
+    mem._reading[1] = None
+    mem._allowance = lambda: ((limit << 20) - mem.open_bytes(), None)
+    try:
+        s.evaluate(parse("aggregate(1:32, list(1:32), function(v) %s, simplify = FALSE)" % fun)[0])
+        r = "ok"
+    except Exception as e:
+        r = type(e).__name__
+    finally:
+        mem._allowance = real
+    out.append([r, mem.open_bytes()])
+print(json.dumps(out))
+`);
+  assert.deepEqual(got, [["SagebrushMemoryError", 0], ["ok", 0], ["SagebrushMemoryError", 0], ["ok", 0]]);
+});
+
 // (review of aggregate()) long string results: 1,000 of 8,192 characters, each kept until its column is made, stay
 // within what aggregate() has reserved at each FUN's return (CPython's traced memory, beyond the inputs); and with no
 // memory, each method is refused at its first reservation, before it builds anything per row of its 50,000

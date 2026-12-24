@@ -283,9 +283,10 @@ def _bound_function(sess, name, global_only=False):
         frame = owner.parent
 
 
-def _flag(sess, v, wrong, empty=False):
+def _flag(sess, v, wrong, empty=False, missing=False):
     """drop's or simplify's value, True when not given; wrong: the message for another type (flags-of-other-values);
-    empty: a string vector or list of no length has the message of any other value without one (drop-of-no-length)."""
+    empty: a string vector or list of no length has the message of any other value without one (drop-of-no-length);
+    missing: None for a missing value or none, whose error depends on what is asked next (simplify: _combined)."""
     if v is MISSING:
         return True
     val = force_arg(sess, v)
@@ -298,6 +299,8 @@ def _flag(sess, v, wrong, empty=False):
     if len(val.data) > 1:
         raise _error("'length = %d' in coercion to 'logical(1)'" % len(val.data), PLAIN, None)
     if not val.data or val.data[0] is None or val.data[0] != val.data[0]:
+        if missing:
+            return None
         raise _error("missing value where TRUE/FALSE needed", PLAIN, None)
     return bool(val.data[0])
 
@@ -461,7 +464,7 @@ def _steps(sess, path, name, xnames, xcols, keys, extra, n, flags, held=0):
             attrs = {a: v.attrs[a] for a in ("levels", "class")} if _factors().is_factor(v) else None
             out.append(RVector(v.type, [v.data[rows[starts[j]]] for j in range(g)], attrs))
         def simplified():
-            return _flag(sess, flags.get("simplify", MISSING), "invalid 'x' type in 'x && y'")
+            return _flag(sess, flags.get("simplify", MISSING), "invalid 'x' type in 'x && y'", missing=True)
         if isinstance(name, RClosure):
             results = yield from _own_results(sess, name, xcols, rows, starts, extra, simplified)
         else:
@@ -476,19 +479,49 @@ def _own_results(sess, fun, xcols, rows, starts, extra, simplified):
     from .apply import FUN_ARGS, FUN_CALL, _invoke
     extra = [(tag, sess._argument(v.expr) if isinstance(v, LazyArg) else v) for tag, v in extra]
     columns = []
-    for col in xcols:
-        attrs = {a: w for a, w in (col.attrs or {}).items() if a != "names"}
-        names = col.attrs.get("names") if col.attrs else None
-        values = []
-        for j in range(len(starts) - 1):
-            at = rows[starts[j]:starts[j + 1]]
-            own = dict(attrs, names=RVector("character", [names.data[i] for i in at])) if names is not None else attrs
-            part = RVector(col.type, [col.data[i] for i in at], own or None)
-            values.append((yield _invoke(fun, [(None, part)], extra, FUN_CALL, FUN_ARGS)))
-        if not columns:
-            simplify = simplified()
-        columns.append(_combined(sess, values, simplify))
-    return columns
+    # (every value is kept until the last one: long-values-of-its-own; one the values share, once)
+    with mem.Held() as held:
+        seen = set()
+        for col in xcols:
+            attrs = {a: w for a, w in (col.attrs or {}).items() if a != "names"}
+            names = col.attrs.get("names") if col.attrs else None
+            values = []
+            for j in range(len(starts) - 1):
+                at = rows[starts[j]:starts[j + 1]]
+                own = dict(attrs, names=RVector("character", [names.data[i] for i in at])) if names is not None else attrs
+                part = RVector(col.type, [col.data[i] for i in at], own or None)
+                v = yield _invoke(fun, [(None, part)], extra, FUN_CALL, FUN_ARGS)
+                size = _kept_bytes(v, seen)
+                if size:
+                    held.add(mem.reserve(0, "list", extra_bytes=size))
+                values.append(v)
+            if not columns:
+                simplify = simplified()
+            columns.append(_combined(sess, values, simplify))
+        return columns
+
+
+def _kept_bytes(v, seen):
+    """The bytes a value of FUN's holds beyond RESULT_BYTES, its elements', attributes' and strings'; seen: the lists
+    of elements counted before, all still kept."""
+    if type(v) is RVector and len(v.data) == 1 and not v.attrs and v.type != "character":
+        return 0
+    total, todo = 0, [v]
+    while todo:
+        x = todo.pop()
+        if not isinstance(x, (RVector, RList)) or id(x.data) in seen:
+            continue
+        seen.add(id(x.data))
+        if isinstance(x, RList):
+            total += len(x.data) * mem.PART_BYTES
+            todo += x.data
+        else:
+            total += len(x.data) * mem.ELEMENT_BYTES.get(x.type, 8)
+            if x.type == "character":
+                total += STRING_CHAR_BYTES * sum(len(e) for e in x.data if e is not None and len(e) > 16)
+        if x.attrs:
+            todo += x.attrs.values()
+    return total
 
 
 def _combined(sess, values, simplify):
@@ -498,7 +531,14 @@ def _combined(sess, values, simplify):
     from .dates import is_time
     if any(v is not NULL and type(v) not in (RVector, RList) for v in values):
         raise NotSupported("aggregate() whose FUN returns this kind of value")
+    if any(getattr(v, "attrs", None) and "class" in v.attrs for v in values) and (
+            sess.has_shown("length") or sess.has_shown("names")):
+        # (R asks these methods for the values' lengths and the matrix's headings)
+        raise NotSupported("aggregate() whose FUN returns values of a class with a length() or names() method")
     lengths = {0 if v is NULL else len(v) for v in values}
+    if simplify is None and len(lengths) == 1:
+        # (asked only of values of one length: simplify-missing)
+        raise _error("missing value where TRUE/FALSE needed", PLAIN, None)
     k = lengths.pop() if len(lengths) == 1 else 0
     if not simplify or not k:
         return RList(list(values))
@@ -607,9 +647,14 @@ def _apply_fun(sess, path, name, xcols, rows, starts, extra, simplified):
                         err.frames = [Shortened("aggregate ... aggregate.data.frame"), "lapply", "FUN", "lapply", "FUN"]
                     raise
             else:
-                from .eval import _argument_order
+                from .eval import READ_ORDER, _argument_order
                 first = [j - 1 for j in _argument_order(name, sig, given, len(given)) if j]
-                runs = first + [j for j in runs if j not in first]
+                if name in READ_ORDER:
+                    # (what falls to its `...` is never read)
+                    read = sorted(first)
+                    extra, runs = [extra[j] for j in read], [read.index(j) for j in first]
+                else:
+                    runs = first + [j for j in runs if j not in first]
     for i in runs:
         extra[i] = v = (extra[i][0], force_arg(sess, extra[i][1]))
         if early and not (isinstance(v[1], RVector) and len(v[1].data) == 1 and not v[1].attrs and
@@ -869,6 +914,13 @@ def _all_columns(lhs, rhs, columns):
     return all(isinstance(e, Sym) and (e.name in columns or e.name == ".") for e in parts)
 
 
+def _made_here(sess, call):
+    """Whether the call's formula is written in the call itself: its environment is where aggregate() is called."""
+    return (not sess.scopes and sess.data_columns is None and
+            any(n in (None, "x") and isinstance(a, Lang) and isinstance(a.fn, Sym) and a.fn.name == "~"
+                for n, a in call.args[:1]))
+
+
 def _is_dot(e):
     return isinstance(e, Sym) and e.name == "."
 
@@ -921,6 +973,15 @@ def _formula_method(sess, call, x, rest, depth=0):
     # (a `.` or cbind() response is one matrix variable: its columns of one type, a factor as its codes; any
     # other response is one variable, which the right side doesn't repeat)
     matrix = True
+    if _is_dot(lhs) or isinstance(lhs, Lang) and isinstance(lhs.fn, Sym) and lhs.fn.name == "cbind":
+        # (R binds the columns of `.` by cbind() too, the one seen where the formula was made)
+        from .formula import LEXICAL_ENV
+        from .values import RBuiltin
+        own = _bound_function(sess, "cbind")
+        if own is not None and not (isinstance(own, RBuiltin) and own.name == "cbind"):
+            raise NotSupported("aggregate() of a formula with a cbind() of the program's own")
+        if x.attrs.get(".Environment") is LEXICAL_ENV and not _made_here(sess, call):
+            raise NotSupported("aggregate() of a formula of several variables made in another function")
     if _is_dot(lhs):
         if columns is None or right is None:
             raise NotSupported("aggregate() of this formula with `.`")
@@ -929,10 +990,6 @@ def _formula_method(sess, call, x, rest, depth=0):
         left = [sym(c) for c in dict.fromkeys(data.attrs["names"].data) if c not in taken]
         names = [e.name for e in left]
     elif isinstance(lhs, Lang) and isinstance(lhs.fn, Sym) and lhs.fn.name == "cbind":
-        from .values import RBuiltin
-        own = _bound_function(sess, "cbind")
-        if own is not None and not (isinstance(own, RBuiltin) and own.name == "cbind"):
-            raise NotSupported("aggregate() of a formula with a cbind() of the program's own")
         if any(n == "deparse.level" for n, _ in lhs.args):
             # (a control argument, not a column: its names are R's V1, ... then; not modelled yet)
             raise NotSupported("aggregate() of a formula with cbind(deparse.level =)")
