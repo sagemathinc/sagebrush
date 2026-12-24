@@ -4,6 +4,7 @@
 
 import { isMarimo, fromMarimo } from "./marimo.js";
 import { looksLikeMagma } from "../../src/m-file.ts";
+import { parseNotebook, putNumbers, unmark } from "../../src/exact-json.ts";
 import { joinText, cellId, modeOf, cellOf, checkVersion, versionOf, FALLBACK_BASE } from "./nbformat.js";
 export { joinText, cellId };
 export { LINK_MODES, linkMode } from "./nbformat.js";
@@ -24,14 +25,15 @@ const KERNELSPEC = {
  * cell metadata: widgets, tags, ...; raw cells) is written back as it was
  * read; the kernelspec is the original one unless the mode changed. */
 export function toIpynb(doc) {
-  return JSON.stringify(ipynbObject(doc), null, 1);
+  return unmark(JSON.stringify(ipynbObject(doc), null, 1));
 }
 
 /** The .ipynb's JSON value, which toIpynb writes with one space of indent.  `toLines` makes a text (a string, or
  * an array of strings joined) into its list of lines: the export (web/workspace/export/stream.ts) passes one that
- * splits lazily, as it writes, so that a large output never splits in one piece of work. */
+ * splits lazily, as it writes, so that a large output never splits in one piece of work.  A number JSON doesn't keep
+ * (src/exact-json.ts) is a marked string in it, for unmark. */
 export function ipynbObject(doc, toLines = (t) => lines(joinText(t))) {
-  const md = doc.metadata ?? {};
+  const mdOf = (o) => putNumbers({ metadata: o.metadata ?? {} }).metadata, md = mdOf(doc);
   // (a notebook that names its kernel or its language, not changed here: left as it was. One that names no kernel gets
   // none, as in Jupyter: a kernelspec of Sagebrush's could name another language than it does)
   const same = (md.kernelspec || typeof md.language_info?.name === "string") && modeOf(md) === doc.mode;
@@ -49,7 +51,7 @@ export function ipynbObject(doc, toLines = (t) => lines(joinText(t))) {
     language_info: same && md.language_info ? md.language_info : { name: spec.language },
   };
   const cell = (c) => {
-    const base = { id: c.id, metadata: c.metadata ?? {}, source: toLines(c.code) };
+    const base = { id: c.id, metadata: mdOf(c), source: toLines(c.code) };
     if (c.type === "markdown" || c.type === "raw") {
       return { cell_type: c.type, ...base, ...(c.attachments ? { attachments: c.attachments } : {}) };
     }
@@ -57,16 +59,52 @@ export function ipynbObject(doc, toLines = (t) => lines(joinText(t))) {
     if (c.ms != null) base.metadata = { ...base.metadata, sagebrush: { ...(base.metadata.sagebrush ?? {}), ms: c.ms } };
     // snapshot() supplies code positions for reactive cells and their results. Classic and imported
     // documents can have different counts on the cell and each result, which round-trip independently.
-    return { cell_type: "code", ...base, execution_count: c.n == null ? null : +c.n, outputs: (c.outputs ?? []).map((o) => (o.output_type === "stream" ? { ...o, text: toLines(o.text) } : o)) };
+    return { cell_type: "code", ...base, execution_count: c.n == null ? null : +c.n, outputs: (c.outputs ?? []).map((o) => (o = putNumbers(o), o.output_type === "stream" ? { ...o, text: toLines(o.text) } : o)) };
   };
   return { cells: doc.cells.map(cell), metadata, nbformat: 4, nbformat_minor: Math.max(5, +doc.nbformat_minor || 0) };
 }
 
-/** A document from a file's name and text; `mode` for files that do not say (.py). */
+// IPython's cell magics (and R's and Cython's): "# %%time" in a .py file is one, commented so that the file runs as
+// Python, and never the marker of a new cell (jupytext 1.18.1); any other word after "# %%" is a cell's title
+const MAGIC = /^(?:# ?)*%%(?:bash|capture|code_wrap|cython|debug|file|html|HTML|javascript|js|latex|markdown|mypy|perl|prun|pypy|python|python2|python3|R|ruby|script|sh|sql|svg|SVG|sx|system|time|timeit|writefile)(?=\s|$)/;
+// What follows "# %%" on a cell's first line, as jupytext 1.18.1 reads it: its title, up to the options (from the word
+// before the first "=", or from the first "{" if that comes first; they aren't kept), its type, named in the title, and
+// its depth, the "%" the rest starts with ("# %%% Setup": 1)
+function heading(rest) {
+  const text = rest.trim(), curly = text.indexOf("{"), equal = text.indexOf("=");
+  let title;
+  if (curly >= 0 && !(equal >= 0 && equal < curly)) title = text.slice(0, curly).trim();
+  else {
+    const words = (equal >= 0 ? text.slice(0, equal) : text).split(" ");
+    if (equal >= 0) { while (words.length && !words.at(-1)) words.pop(); words.pop(); }
+    while (words.length && (!words.at(-1).trim() || words.at(-1).startsWith("."))) words.pop();
+    title = words.join(" ");
+  }
+  const kind = ["markdown", "raw", "md"].find((k) => title.includes(`[${k}]`));
+  if (kind) title = title.replaceAll(`[${kind}]`, "").trim();
+  const depth = /^%*/.exec(title)[0].length;
+  if (depth) title = title.slice(depth).trim();
+  return { type: kind && (kind === "raw" ? "raw" : "markdown"), title, depth };
+}
+
+/** Whether a text is a notebook file's, for a file whose name doesn't say: as fromFile reads one (NaN in it, and
+ *  nbformat 1, which names no version, too). Worksheets alone may be a spreadsheet's: they say a version, or have cells. */
+export function isNotebookText(text) {
+  if (!/^\s*\{/.test(text)) return false;
+  try {
+    const j = parseNotebook(text);
+    if (typeof versionOf(j) !== "number") return false;
+    return Array.isArray(j.cells) || (Array.isArray(j.worksheets) && (j.nbformat != null || j.worksheets.some((w) => Array.isArray(w?.cells))));
+  } catch { return false; }
+}
+/** The language a .py opens in from a notebook in `mode`: that one if it is a Python (`cpython`: whether CPython runs
+ * here), else Python. A .py never opens in another language: x = 3^2 is 1 in Python, 9 in MATLAB. */
+export const pyMode = (mode, cpython = true) => (mode === "sage" || (mode === "cpython" && cpython) ? mode : "python");
+/** A document from a file's name and text; `mode` for files that do not say (for a .py, only which Python: pyMode). */
 export function fromFile(name, text, mode = "python") {
   const base = name.replace(/\.[^.]*$/, "");
   if (/\.ipynb$/i.test(name)) {
-    const j = JSON.parse(text);
+    const j = parseNotebook(text);
     if (!j || typeof j !== "object" || !(Array.isArray(j.cells) || Array.isArray(j.worksheets))) throw new Error(`${name} is not a Jupyter notebook`);
     checkVersion(j.nbformat);
     // nbformat 3: the cells of every worksheet, in order (not only the first)
@@ -85,7 +123,7 @@ export function fromFile(name, text, mode = "python") {
   // not a cell; a cell a marker starts is kept even if empty, as jupytext keeps it
   text = text.replace(/\r\n?/g, "\n");
   const lang = /\.sage$/i.test(name) ? "sage" : /\.mag$/i.test(name) ? "magma" : /\.r$/i.test(name) ? "r"
-    : /\.m$/i.test(name) ? (/^\/\/ ?%%/m.test(text) || looksLikeMagma(text) ? "magma" : "matlab") : mode;
+    : /\.m$/i.test(name) ? (/^\/\/ ?%%/m.test(text) || looksLikeMagma(text) ? "magma" : "matlab") : /\.py$/i.test(name) ? pyMode(mode) : mode;
   const marker = lang === "matlab" ? /^%%(.*)$/ : lang === "magma" ? /^(?:#|\/\/) ?%%(.*)$/ : /^# ?%%(.*)$/;
   const comment = lang === "matlab" ? /^% ?/ : lang === "magma" ? /^(?:#|\/\/) ?/ : /^# ?/;
   let lines = text.split("\n");
@@ -101,20 +139,32 @@ export function fromFile(name, text, mode = "python") {
     if (end > 0 && lines.slice(1, end).every((l) => /^#/.test(l)) && lines.slice(1, end).some((l) => /^# ?jupyter:\s*$/.test(l))) lines = lines.slice(end + 1);
   }
   // (a Markdown or raw line "%%" toScript wrote as "#  %%", so that it does not read as a marker: one space less)
-  const unescape = (l) => (lang !== "matlab" && /^ +%%(?=\s|$)/.test(l) ? l.slice(1) : l);
+  const unescape = (l) => (lang !== "matlab" && /^ +%%(?:%*\s|$)/.test(l) ? l.slice(1) : l);
   // (in a Markdown or raw cell, a "# %%time" line right after another of its lines is the cell's text, as jupytext reads
-  // it, not a marker; after a blank line, or with a space after "%%", it is one)
+  // it, not a marker; after a blank line, or with a space after "%%", it is one, but never a cell magic's, MAGIC)
   let prev = "";
+  const script = lang !== "matlab" && lang !== "magma";
   const cells = [];
   let cur = { code: "" };
   for (const line of lines) {
-    const m = marker.exec(line), after = prev;
+    const magic = script && MAGIC.test(line.replace(comment, "")) && line.replace(comment, "");
+    // ("# %%!ls" is neither a marker nor uncommented, as in jupytext)
+    // (nor is "# %%%" alone a marker there: a depth has a title or a space after it)
+    const m = magic || (script && /^# ?%%!/.test(line)) || (lang !== "matlab" && comment.test(line) && /^%%%+$/.test(line.replace(comment, ""))) ? null : marker.exec(line), after = prev;
     prev = line;
-    if (m && lang !== "matlab" && cur.type && after !== "" && m[1] && !/^\s/.test(m[1])) { cur.code += unescape(line.replace(comment, "")) + "\n"; continue; }
+    if (magic !== false && !cur.type) {
+      // (at the top of a Python cell it is the cell's magic, or, commented once more, that comment (toScript))
+      cur.code += (lang !== "r" && /^# ?/.test(line) && !cur.code.trim() ? magic : line) + "\n";
+      continue;
+    }
+    if (m && lang !== "matlab" && cur.type && after !== "" && m[1] && !/^%*(?:\s|$)/.test(m[1])) { cur.code += unescape(line.replace(comment, "")) + "\n"; continue; }
     if (m) {
       if (cur.code.trim() || cur.marked || cells.length) cells.push(cur);
-      cur = /\[markdown\]|\[md\]/.test(m[1]) ? { type: "markdown", code: "" } : /\[raw\]/.test(m[1]) ? { type: "raw", code: "" } : { code: "" };
+      const { type, title, depth } = heading(m[1]);
+      cur = type ? { type, code: "" } : { code: "" };
       cur.marked = true;
+      // (its title and depth kept as jupytext keeps them, metadata.title and cell_depth, and written back by toScript)
+      if (lang !== "matlab" && (title || depth)) cur.metadata = { ...(title ? { title } : {}), ...(depth ? { cell_depth: depth } : {}) };
       if (lang === "matlab" && !cur.type && m[1].trim()) cur.code = "% " + m[1].trim() + "\n";
     } else cur.code += (cur.type ? unescape(line.replace(comment, "")) : line) + "\n";
   }
@@ -144,10 +194,28 @@ export function toScript(doc) {
   // "#  %%" does not, and fromFile takes the space off again; jupytext 1.18.1, which reads "#  %%" as a marker, loses
   // such a line either way; "%%time", "%%[x]" or "\%%" is written as it is, and fromFile reads it, after the cell's
   // other lines, as text)
-  const esc = (l) => (!matlab && /^ *%%(?=\s|$)/.test(l) ? " " + l : l);
+  const esc = (l) => (!matlab && /^ *%%(?:%*\s|$)/.test(l) ? " " + l : l);
   const commented = (code) => code.split("\n").map((l) => (l ? cm + " " + esc(l) : cm)).join("\n");
   // (a "#!" line fromFile read, or a notebook's jupytext "executable", first, as jupytext writes it; only if one line)
+  // (a cell's magic, "%%time" on its first line, is commented, as jupytext writes it, so that the file runs as Python; a
+  // comment "# %%time" there gets one more "# ": alone, it reads back as the magic itself)
+  const python = cm === "#" && doc.mode !== "r" && doc.mode !== "gnur";
+  const coded = (code) => (python ? code.replace(/^(?:[ \t]*(?:\r\n?|\n))*/, (blank, at, all) => (MAGIC.test(all.slice(blank.length)) ? `${blank}# ` : blank)) : code);
   const x = cm === "#" ? doc.metadata?.jupytext?.executable : undefined;
   const head = typeof x === "string" && !/[\r\n]/.test(x) ? `#!${x}\n` : "";
-  return head + doc.cells.map((c) => (c.type === "markdown" || c.type === "raw" ? `${mark} [${c.type}]\n` + commented(c.code) : mark + "\n" + c.code)).join("\n\n") + "\n";
+  // (a title that would read back as something else, as over two lines or naming a cell type, is left out)
+  const titled = (c) => {
+    if (matlab) return mark;
+    const { title, cell_depth: depth } = c.metadata ?? {}, type = c.type === "markdown" || c.type === "raw" ? c.type : undefined;
+    // (jupytext reads "# %%%" alone as text: a depth only before a title or a type)
+    const deep = mark + (Number.isInteger(depth) && depth > 0 && depth < 10 ? "%".repeat(depth) : ""), bare = type ? deep : mark;
+    if (typeof title !== "string" || /[\r\n\v\f\x1c-\x1e\x85\u2028\u2029]/.test(title)) return bare;
+    const t = title.trim(), down = deep.length - mark.length, back = heading(`${"%".repeat(down)} ${t}${type ? ` [${type}]` : ""}`);
+    return t && back.title === t && back.type === type && back.depth === down ? `${deep} ${t}` : bare;
+  };
+  const text = doc.cells.map((c) => (c.type === "markdown" || c.type === "raw" ? `${titled(c)} [${c.type}]\n` + commented(c.code) : titled(c) + "\n" + coded(c.code))).join("\n\n") + "\n";
+  // (Python reads "coding: latin-1" in a comment on a file's first two lines as its encoding: a title that says so goes
+  // after them)
+  const declares = python && /^#.*?coding[:=][ \t]*[-\w.]/.test(text.slice(0, text.indexOf("\n")));
+  return head + (declares ? (head ? "\n" : "\n\n") : "") + text;
 }

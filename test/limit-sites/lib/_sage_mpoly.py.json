@@ -31,6 +31,22 @@
   "class": "coverage",
   "owner": "affine plane curves"
  },
+ "lib/_sage_mpoly.py :: MPolynomial._generic_content :: raise NotImplementedError(\"the content over %s is not available in sagebrush yet\" % (B,)) #0": {
+  "class": "coverage",
+  "owner": "multivariate polynomials"
+ },
+ "lib/_sage_mpoly.py :: MPolynomial._over_larger :: except (TypeError, ValueError, AttributeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "multivariate polynomials"
+ },
+ "lib/_sage_mpoly.py :: MPolynomial.quo_rem :: raise NotImplementedError(\"Division of multivariate polynomials over non fields by non-monomials not implemented.\") #0": {
+  "class": "coverage",
+  "owner": "multivariate polynomials"
+ },
+ "lib/_sage_mpoly.py :: MPolynomial.resultant :: raise NotImplementedError(\"Resultants require base fields or integer base ring.\") #0": {
+  "class": "coverage",
+  "owner": "multivariate polynomials"
+ },
  "lib/_sage_mpoly.py :: MPolynomial.squarefree_decomposition :: raise NotImplementedError(\"squarefree decomposition requires ZZ, QQ or GF(p)\") #0": {
   "class": "coverage",
   "owner": "multivariate polynomials"
@@ -46,6 +62,11 @@
  "lib/_sage_mpoly.py :: MPolynomialIdeal._lift_points :: raise NotImplementedError(\"variety over %r of this ideal (the generators of its points could not be isolated) is not available in sagebrush yet\" % (ring,)) from None #0": {
   "class": "coverage",
   "owner": "ideals/varieties"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal._over_field :: raise NotImplementedError(\"%s for an ideal over ZZ (change_ring(QQ) gives the ideal over QQ)\" % what) #0": {
+  "class": "coverage",
+  "owner": "ideals/varieties",
+  "reason": "dimension, elimination, radical and the like of an ideal over ZZ (an unsupported feature, not a cap)"
  },
  "lib/_sage_mpoly.py :: MPolynomialIdeal._variety_algebraic :: B = I.normal_basis(_limit=_VARIETY_MAX_POINTS) #0": {
   "class": "2+3",
@@ -102,6 +123,10 @@
   "owner": "ideals/varieties",
   "row": "inv-12"
  },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal.groebner_basis :: raise NotImplementedError(\"groebner_basis with deg_bound or mult_bound (a truncated basis) is not available in sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "python"
+ },
  "lib/_sage_mpoly.py :: MPolynomialIdeal.groebner_fan :: NotImplementedError: groebner_fan is not implemented in sagebrush #0": {
   "class": "none",
   "owner": "ideals/varieties"
@@ -149,6 +174,10 @@
   "owner": "ideals/varieties",
   "reason": "The exact point solver requires rational input. Nonreal complex doubles cannot descend to QQ."
  },
+ "lib/_sage_mpoly.py :: MPolynomialRing_.__contains__ :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "multivariate polynomials"
+ },
  "lib/_sage_mpoly.py :: _PlaneCurve._check_plane :: raise NotImplementedError(\"curve operations require the same affine plane over QQ\") #0": {
   "class": "coverage",
   "owner": "affine plane curves"
@@ -171,6 +200,14 @@
  "lib/_sage_mpoly.py :: _closed_points :: \"\"\"Maximal ideals of a finite plane scheme over QQ, by the shape lemma.\"\"\" #0": {
   "class": "none",
   "owner": "affine plane curves"
+ },
+ "lib/_sage_mpoly.py :: _factor :: raise NotImplementedError(\"factorization over %r in several variables is not implemented\" % (R._base,)) #0": {
+  "class": "coverage",
+  "owner": "multivariate polynomials"
+ },
+ "lib/_sage_mpoly.py :: _factor :: raise NotImplementedError(\"the factorization of %s over %r is not available in sagebrush yet\" % (f, R._base)) #0": {
+  "class": "coverage",
+  "owner": "multivariate polynomials"
  },
  "lib/_sage_mpoly.py :: _lex_shape :: if not d or d > _VARIETY_MAX_POINTS: #0": {
   "class": "none",

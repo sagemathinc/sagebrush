@@ -11,6 +11,10 @@ installTables(await import("./engine/tables.mjs"));
 installLengths(await import("./engine/lengths.mjs"));
 import { keepLast, statesOf, tally, resultsText } from "./run-core.mjs";
 import { interactsHtml } from "./interact.ts";
+import { installRefNames, installSageShow } from "./engine/render.mjs";
+import * as refNamesCode from "./engine/refnames.mjs";
+import * as sageShowCode from "./engine/sageshow.mjs";
+installRefNames(refNamesCode); installSageShow(sageShowCode);
 setKatex((src) => "<span class=\"katex\">" + src.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]) + "</span>");
 
 const results = [];

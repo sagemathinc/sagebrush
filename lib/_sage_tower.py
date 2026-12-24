@@ -7,6 +7,7 @@ import operator
 import _sage_frac as _frac
 import _sage_mpoly as _multi
 import _sage_poly as _poly
+from _parents import FactorizationOrder as _FactorizationOrder
 from _sage_rpoly import _admit
 
 
@@ -686,7 +687,7 @@ class _TowerPolynomial:
         return roots if multiplicities else [x for x, e in roots]
 
 
-class _Factorization(list):
+class _Factorization(_FactorizationOrder, list):
     def __init__(self, items, unit):
         super().__init__(items)
         self._unit = unit

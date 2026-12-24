@@ -1,7 +1,7 @@
 // Text-mode symbols (LaTeX kernel, textcomp, textgreek, gensymb, amssymb text forms) -> Unicode.
 // (the astronomy classes' journal abbreviations, \apj and the rest, by name: their text is the lazy journals chunk's,
 //  engine/journals.mjs, fetched when a document uses one)
-export const JOURNAL_NAMES = new Set("aj actaa araa apj apjl apjs ao apss aap aapr aaps azh baas caa jrasc memras mnras na pra prb prc prd pre prl pasa pasp pasj qjras skytel solphys sovast ssr zap nat iaucirc aplett bain fcp gca grl jcp jgr jqsrt memsai nphysa physrep physscr planss procspie".split(" "));
+export const JOURNAL_NAMES = new Set("aj actaa araa apj apjl apjs ao apss aap aapr aaps azh baas caa jrasc memras mnras na pra prb prc prd pre prl pasa pasp pasj qjras skytel solphys sovast ssr zap nat iaucirc aplett bain fcp gca grl jcp jgr jqsrt memsai nphysa physrep physscr planss procspie jcap nar icarus rmxaa cjaa".split(" "));
 export const TEXT_SYMBOLS = {
   // kernel (\<return> and \<tab>, a backslash ending a line or before a tab, are control spaces, as plain TeX and LaTeX define
   //  \^^M and \^^I)

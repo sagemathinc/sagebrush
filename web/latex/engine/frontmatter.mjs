@@ -8,7 +8,20 @@
 // render's own this.fm is set (render.mjs, at the class), and otherwise does exactly what the core did.
 // SageTeX: a field's items are shown (so run) only when the block that prints them is printed, as the core's title
 // fields are (render.mjs captured/sageShown): each field here is captured, and its items marked shown by fmBlock.
-let esc = null, Flow = null;
+// IEEEtran's title block is the article's, so its this.fm stays null: only its own authors' commands and the title's notes
+// differ (this.ieee, the end of install).
+let esc = null, Flow = null, FNSYM = null, roman = null, cssDim = null;
+// (the commands each class defines, as pdfLaTeX's \ifdefined has them: a document's \providecommand of one is nothing)
+const SHARED = ["affiliation", "address"], AASREV = ["affiliation", "altaffiliation", "email", "keywords", "collaboration"];
+// (and revtex's journals, as it prints them)
+const JOURNALS = { apj: "Astrophys. J.", ao: "Appl. Opt.", pra: "Phys. Rev. A", prb: "Phys. Rev. B", prc: "Phys. Rev. C", prd: "Phys. Rev. D", pre: "Phys. Rev. E",
+  prl: "Phys. Rev. Lett.", nat: "Nature (London)", jcp: "J. Chem. Phys." };
+export const CLASS_COMMANDS = [
+  [/^revtex4-[12]$/, [...AASREV, "address", "homepage", "noaffiliation", "pacs", "preprint", ...Object.keys(JOURNALS)]],
+  [/^aastex\d*$/, [...AASREV, "correspondingauthor"]],
+  [/^IEEEtran$/, ["IEEEauthorblockN", "IEEEauthorblockA", "IEEEauthorrefmark", "IEEEmembership", "IEEEoverridecommandlockouts"]],
+  [/^elsarticle$/, [...SHARED, "ead", "corref", "cortext", "sep", "tnoteref", "tnotetext", "fnref", "fntext"]],
+];
 
 // (the footnote marks, in order: revtex's and aastex's ∗ † ‡ ...; elsarticle's corresponding marks ∗, ∗∗, ...)
 const MARKS = ["∗", "†", "‡", "§", "¶", "‖"];
@@ -22,7 +35,7 @@ const plain = (h) => h.replace(/<[^>]*>/g, "").trim();
 
 /** Called once by render.mjs installFrontmatter. */
 export function install(proto, CMDS, deps) {
-  ({ esc, Flow } = deps);
+  ({ esc, Flow, FNSYM, roman, cssDim } = deps);
   const core = {};
   for (const k of ["author", "email", "address", "maketitle", "keywords"]) core[k] = CMDS[k];
   // (an override for the journal classes only: the core's command for any other document)
@@ -64,6 +77,8 @@ export function install(proto, CMDS, deps) {
     return j;
   };
   own("affiliation", affil);
+  // (another class's journals, mnras's or AASTeX's: the renderer's)
+  for (const [nm, h] of Object.entries(JOURNALS)) CMDS[nm] = function (nodes, i, ctx, flow) { if (this.fm === "rev") flow.text(h, ctx.st); else if (!this.journal(nm, flow, ctx.st)) this.unk(nm, flow, ctx.st); return i; };
   only("address", affil);
   // (revtex's \altaffiliation[prefix]{place}: a note, the place with its prefix if one is given (none by default))
   own("altaffiliation", function (nodes, i, ctx) {
@@ -113,9 +128,11 @@ export function install(proto, CMDS, deps) {
     return j;
   });
 
+  installIeee(proto, CMDS);
+
   Object.assign(proto, {
-    // (the class's kind, for render.mjs's this.fm: revtex's, aastex's or elsarticle's)
-    fmKind(cls) { return /^revtex/.test(cls) ? "rev" : /^aastex/.test(cls) ? "aas" : cls === "elsarticle" ? "els" : null; },
+    // (the class's kind, for render.mjs's this.fm: revtex's, aastex's or elsarticle's; IEEEtran's none, but this.ieee)
+    fmKind(cls) { this.ieee = cls === "IEEEtran"; return /^revtex/.test(cls) ? "rev" : /^aastex/.test(cls) ? "aas" : cls === "elsarticle" ? "els" : null; },
     // (render.mjs sec(), first: a \thanks is a note on the author or affiliation before it, not the article's title
     //  note; aastex prints its title block before its first section, as TeX does; false: the core goes on)
     fmSec(n, ctx, flow) {
@@ -239,6 +256,83 @@ export function install(proto, CMDS, deps) {
       for (const k of shown) this.sageShown.add(k);
       return '<div class="titleblock">' + (title ? '<div class="title">' + title + "</div>" : "") + block + (date ? '<div class="date">(Dated: ' + date + ")</div>" : "") +
         "</div>" + abs + kw + (all.length ? '<div class="thanks">' + all.map((t) => "<div>" + t + "</div>").join("") + "</div>" : "");
+    },
+  });
+}
+
+// ---- IEEEtran: the authors' commands, their rows, and the title's notes, each as pdflatex prints it
+function installIeee(proto, CMDS) {
+  // (is this one of the class's options?)
+  const opt = (R, o) => hasOpt(R.clsOpt, o), conf = (R) => opt(R, "conference") && !opt(R, "peerreview") && !opt(R, "peerreviewca") && !opt(R, "technote");
+  // (a conference: no memberships, no title's notes, unless \IEEEoverridecommandlockouts before \maketitle)
+  const locked = (R) => !R.ieeeOpen && conf(R);
+  const own = (name, fn) => { CMDS[name] = function (nodes, i, ctx, flow) { if (!this.ieee) { this.unk(name, flow, ctx.st); return i; } return fn.call(this, nodes, i, ctx, flow); }; };
+  // (the author blocks: a line of their own each, the names' then the smaller affiliation's, but only in the modes that set
+  //  the authors as a table; in the others, a journal's, the class prints them in the line, "AliceNorth")
+  const block = (css) => function (nodes, i, ctx, flow) {
+    if (!conf(this) && !opt(this, "peerreviewca") && !opt(this, "transmag")) return i;
+    const [a, j] = this.arg(nodes, i); flow.html('<span style="display:block' + css + '">' + this.inline(a, this.innerCtx(ctx)) + "</span>", ctx.st); return j;
+  };
+  own("IEEEauthorblockN", block("")); own("IEEEauthorblockA", block(";font-size:.9em"));
+  // (\IEEEauthorrefmark{n}: \fnsymbol's marks, roman numerals after the ninth; transmag's are what is written)
+  own("IEEEauthorrefmark", function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i), n = opt(this, "transmag") ? NaN : parseInt(this.str(a), 10); if (!(n <= 0)) flow.html("<sup>" + (n > 0 ? FNSYM[n - 1] ?? roman(n) : this.inline(a, this.innerCtx(ctx))) + "</sup>", ctx.st); return j; });
+  // (in a conference's author field marked, and taken out where the title block is made: the override may still come)
+  own("IEEEmembership", function (nodes, i, ctx, flow) {
+    const [a, j] = this.arg(nodes, i), mark = this.inTF && conf(this), st = Object.assign({}, ctx.st, { i: true });
+    if (!mark && locked(this)) return j;
+    if (mark) flow.html("\u0001MB", ctx.st); this.walk(a, Object.assign({}, ctx, { st }), flow); if (mark) flow.html("\u0001ME", ctx.st); return j;
+  });
+  own("IEEEoverridecommandlockouts", function (nodes, i) { if (!this.titleSeen) this.ieeeOpen = true; return i; });
+  const author = CMDS.author;
+  CMDS.author = function (nodes, i, ctx, flow) {
+    if (!this.ieee) return author.call(this, nodes, i, ctx, flow);
+    const [a, j] = this.arg(nodes, i), parts = [[]], rows = new Map();
+    // (IEEEtran's \linebreakand, as its users write it, ends the author table and begins another below: an unended
+    //  @IEEEauthorhalign holding the rest, after an \hfill, an empty \mbox, a \par or \\[..], a \vspace, an \hspace: the
+    //  row's own space, kept. Centered by an \hfill after the break, as the first is; else at the left margin)
+    const rowGap = (p) => {
+      const v = [], h = []; let fill = false, broke = false; const cs = (k = 1) => this.csName(p[p.length - k]) ?? "", dim = (ns) => cssDim(this.str(ns).trim());
+      for (let x; (x = p[p.length - 1]); ) {
+        if (x.t === "g") {
+          const k = this.isChar(p[p.length - 2], 42) ? 3 : 2, m = /^([hv])space$/.exec(cs(k));
+          if (m) { const d = dim(x.kids); if (d) (m[1] === "v" ? v : h).push(d); p.length -= k; }
+          else if (!x.kids.length) p.pop(); else break;
+        } else if (this.isChar(x, 93)) {
+          let k = p.length - 2; while (k > 0 && !this.isChar(p[k], 91)) k--;
+          if (this.csName(p[k - 1]) !== "\\") break;
+          const d = dim(p.slice(k + 1, -1)); if (d) v.push(d); p.length = k;
+        } else if (this.isSp(x) || /^(hfill|mbox|par|\\)$/.test(cs())) { if (/^(par|\\)$/.test(cs())) broke = true; else if (cs() === "hfill" && !broke) fill = true; p.pop(); }
+        else break;
+      }
+      const sum = (l) => (l.length > 1 ? "calc(" + l.join(" + ") + ")" : l[0]);
+      return "display:block" + (v.length ? ";margin-top:" + sum(v) : "") + (fill || !broke ? "" : ";text-align:left") + '">' + (h.length ? '<span class="hsp" style="width:' + sum(h) + '"></span>' : "");
+    };
+    const split = (ns) => { for (const x of ns) {
+      if (this.csName(x) === "and") parts.push([]);
+      else if (x.t === "e" && x.env === "@IEEEauthorhalign") {
+        const p = parts[parts.length - 1], gap = rowGap(p);
+        if (p.length) parts.push([]); if (parts.length > 1) rows.set(parts.length - 1, gap); split(x.kids);
+      } else parts[parts.length - 1].push(x);
+    } };
+    split(a);
+    this.fieldThanks("author", () => {
+      const [hs, keys] = this.captured(() => parts.map((p, k) => (rows.has(k) ? (k > rows.keys().next().value ? "</span>" : "") + '<span style="' + rows.get(k) : "") + '<span class="auth">' + this.inline(p, ctx) + "</span>" + (rows.size && k === parts.length - 1 ? "</span>" : "")));
+      this.meta.author = hs.join(""); this.meta.authors = hs; this.metaSage.author = keys;
+    });
+    this.meta.authN = 1; return j;
+  };
+  const { sec, titleHtml, titleNotes } = proto;
+  Object.assign(proto, {
+    // (in a title's field a \thanks has no mark, and a \footnote isn't printed)
+    sec(n, ctx, flow) {
+      if (!this.ieee || !this.inTF || (n.cmd !== "thanks" && n.cmd !== "footnote")) return sec.call(this, n, ctx, flow);
+      const [h, ks] = this.captured(() => this.inline(n.kids, ctx)), k = this.meta.thanks.push(n.cmd === "thanks" ? h : "") - 1; this.metaSage.thanks[k] = ks;
+    },
+    titleHtml(m) { return titleHtml.call(this, this.ieee && m.author ? { ...m, author: m.author.replace(/\u0001MB([^]*?)\u0001ME/g, locked(this) ? "" : "$1") } : m); },
+    titleNotes(m) {
+      if (!this.ieee) return titleNotes.call(this, m);
+      const hs = locked(this) ? [] : this.thanksOrder(m).map(([k]) => m.thanks[k]).filter(Boolean);
+      return hs.length ? '<div class="thanks"><div>' + hs.join("</div><div>") + "</div></div>" : "";
     },
   });
 }

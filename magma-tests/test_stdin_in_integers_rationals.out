@@ -1,0 +1,106 @@
+true
+true
+true
+false
+true
+false
+false
+true
+false
+true
+false
+true
+true
+false
+true
+true
+true
+false
+true
+true
+true
+true
+false
+true
+true
+false
+false
+true
+false
+true
+false
+true
+false
+true
+true
+false
+true
+false
+false
+false
+true
+false
+false
+[
+    1
+]
+[
+    1,
+    1/2
+]
+false
+
+>> Z!3 in Rationals();
+       ^
+Runtime error in 'in': Bad argument types
+
+
+>> t in Rationals();
+     ^
+Runtime error in 'in': Bad argument types
+
+
+>> G!3 in Rationals();
+       ^
+Runtime error in 'in': Bad argument types
+
+
+>> GF(7)!1 in Rationals();
+           ^
+Runtime error in 'in': Bad argument types
+
+
+>> Integers(6)!1 in Rationals();
+                 ^
+Runtime error in 'in': Bad argument types
+
+
+>> GF(7)!1 notin Rationals();
+           ^
+Runtime error in 'notin': Bad argument types
+
+
+>> true in Integers();
+        ^
+Runtime error in 'in': Bad argument types
+
+
+>> "a" in Integers();
+       ^
+Runtime error in 'in': Bad argument types
+
+
+>> [1] in Integers();
+       ^
+Runtime error in 'in': Bad argument types
+
+
+>> {1} in Rationals();
+       ^
+Runtime error in 'in': Bad argument types
+
+
+>> Integers() in Integers();
+              ^
+Runtime error in 'in': Bad argument types
+

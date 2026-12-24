@@ -378,7 +378,7 @@ sine layout (24, 8)
 nonfinite ValueError array must not contain infs or NaNs
 unchanged [1.0, nan, 3.0]
 infinite ValueError array must not contain infs or NaNs
-large fit array([0., 0., 0.])
+large fit True
 ('breaks', -1) ValueError Shape mismatch: a and b should have the same number of rows (1 != 0).
 ('breaks', []) TypeError 'numpy.float64' object cannot be interpreted as an integer
 ('breaks', [2.0]) TypeError 'numpy.float64' object cannot be interpreted as an integer
