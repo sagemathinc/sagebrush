@@ -164,7 +164,7 @@ print(json.dumps(rows))
 test("Stop at any point of a statement, its clean-up too, leaves nothing to the next cell", { timeout: 300000 }, () => {
   // (a KeyboardInterrupt raised at the lines of the evaluator and the condition system, one run for each)
   const r = spawnSync("python3", ["-I", "-B", "-c", `
-import json, sys
+import gc, json, sys
 sys.path.insert(0, "lib")
 import _rill
 from _rill import eval as ev, mem
@@ -219,9 +219,13 @@ for program in PROGRAMS:
             f = frame.f_code.co_filename
             return line if "/_rill/" in f and f.rsplit("/", 1)[1] in FILES else None
         s, out = session()
+        # (the garbage collector waits meanwhile: Python drops an exception raised while the collector closes a generator
+        # that was left over, so a Stop at such a line is lost, and where the collector runs differs from build to build)
+        gc.disable()
         sys.settrace(call)
         got = cell(program)
         sys.settrace(None)
+        gc.enable()
         if left[0] > 0:
             break
         n += STEP - 1
