@@ -22,6 +22,9 @@ import { safePreviewHtml } from "../safe-preview.ts";
 import { PMap } from "./core/pmap.mjs";
 import { setKatex, installTables, installLengths, render, installBeamer, installExam, installFigures, installJournals, installNatbib, NEWPAGE, BOX_MAX, BOX_KEY, boxCost, fitsBoxes } from "./engine/render.mjs";
 installTables(await import("./engine/tables.mjs"));
+// (a heading's afterskip by a length, with the lengths' code not there yet: asked for, no throw; checked below)
+const gapDoc = "\\documentclass{article}\\makeatletter\\def\\p{\\@startsection{paragraph}{4}{0pt}{1ex}{\\gap}{}}\\makeatother\\newlength{\\gap}\\setlength{\\gap}{-1em}\\begin{document}\\p{Title} Body.\\end{document}";
+const gapFirst = new Engine().update(gapDoc, { cold: true });
 installLengths(await import("./engine/lengths.mjs"));
 import { itemKey } from "./engine/sagetex.mjs";
 import * as beamerCode from "./engine/beamer.mjs";
@@ -3898,6 +3901,29 @@ for (const [cls, ch, p] of [["article", "", "1."], ["scrbook", "\\chapter{C}", "
   check("a-replaced-titles-note-hidden-sage", rp.length === 1 && rp[0].err === "hidden", rp);
   const one = words(R("article", "\\title{T\\thanks{n}}\\author{A}\\date{}\\maketitle Body.\\footnote{f}"));
   check("one-title-as-before", one === "T ∗ A Body. 1 ∗ n 1 f", one);
+}
+
+// ---- \@startsection's afterskip given by a length (#13762), and a formula in a title \nameref copies as text (#16310):
+// each as pdflatex sets it
+{
+  const run = (pre, b) => new Engine().update("\\documentclass{article}\n\\usepackage{hyperref}\n" + pre + "\n\\begin{document}\n" + b + "\n\\end{document}\n", { cold: true }).chunks.join("");
+  const p = (set, skip) => "\\makeatletter\\newlength{\\gap}" + set + "\\def\\p{\\@startsection{paragraph}{4}{0pt}{1ex}{" + skip + "}{}}\\makeatother";
+  for (const [set, skip, runin] of [["\\setlength{\\gap}{-1em}", "\\gap", true], ["\\setlength{\\gap}{1em}", "\\gap", false], ["\\setlength{\\gap}{1em}", "-\\gap", true],
+    ["\\setlength{\\gap}{-1em}", "-\\gap", false], ["\\setlength{\\gap}{0pt}", "\\gap", true], ["\\let\\sl\\setlength\\sl{\\gap}{1em}", "\\gap", false], ["\\newcommand{\\sg}[1]{}\\expandafter\\setlength\\csname gap\\endcsname{1em}", "\\gap", false], ["\\setlength{\\gap}{4pt}", ".5\\gap plus 1pt", false]]) {
+    const h = run(p(set, skip), "\\p{Title} Body.");
+    check("heading-afterskip-by-a-length " + set + " " + skip, h.includes('class="runin"') === runin && h.includes("Title") && h.includes("Body."), h.slice(0, 300));
+  }
+  check("heading-afterskip-asks-for-the-lengths", gapFirst.needLengths === true && gapFirst.chunks.join("").includes("Title</h5>") && !new Engine().update(gapDoc, { cold: true }).needLengths, gapFirst.chunks);
+  // (a length that isn't known: as before, a heading of its own)
+  check("heading-afterskip-by-an-unread-length", !run(p("", "\\skip0"), "\\p{Title} Body.").includes('class="runin"'));
+  // (its value where the heading is, not where it was defined)
+  const late = run(p("\\setlength{\\gap}{0pt}", "\\gap"), "\\p{One} Body. \\setlength{\\gap}{2pt}\\p{Two} Text.");
+  check("heading-afterskip-by-a-length-as-it-stands", late.split('class="runin"').length === 2 && late.indexOf("One") > late.indexOf('class="runin"'), late.slice(0, 400));
+  // (a formula in it set as in the title, once, whatever references the title has)
+  const nr = run("", "\\section{See \\ref{a} and \\emph{the} $\\frac{w}{7}\\neq\\cite{tr}$}\\label{s}X \\nameref{s} Y\\section{End <}\\label{a}\\section{In \\nameref{a}}\\label{n}V \\nameref{n} W\\begin{thebibliography}{9}\\bibitem{tr} T.\\end{thebibliography}");
+  const t = /X (<a[^>]*>[^]*?<\/a>) Y/.exec(nr)?.[1] ?? "";
+  check("nameref-title-with-a-ref-and-a-formula-once", t.split('class="katex"').length === 2 && t.split("<mfrac").length === 2 && /See 2 and /.test(t) && t.includes(">the</span>") && t.includes("[1]") && !/[\u0001\u0002]|<a [^]*<a /.test(t), t);
+  check("nameref-title-with-a-nameref-escaped", /V <a[^>]*>In End &lt;<\/a> W/.test(nr), nr.slice(-900));
 }
 
 const failed = results.filter(([, ok]) => !ok).map(([n]) => n);

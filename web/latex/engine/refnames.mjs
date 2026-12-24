@@ -57,10 +57,13 @@ Object.assign(R, {
       if ((this.nameTaint ?? 0) === t0) memo.set(key, m);
       else { let at = memoAt.get(key); if (!at) memoAt.set(key, (at = new Map())); at.set(left, m); }
     }
-    // (in HTML: the title as made, its markup kept; one with references in it, as its text, escaped once)
+    // (in HTML: the title as made, its markup and formulas kept, the references in it as text, escaped once)
     //  (and a title cut at NAME_MAX, references in it or not, as the text it was cut to: what is shown is what was said,
     //  the correctness review's #682 r3 note)
-    return m === null ? null : plain ? m : /\u0001R/.test(L.name) || m.length > NAME_MAX ? esc(m) : L.name;
+    if (m === null || plain) return m;
+    return m.length > NAME_MAX ? esc(m) : L.name.replace(/\u0001R(\d+)\u0002/g, (x, i) => {
+      const q = this.refs[+i]; return q ? esc((q.cmd === "nameref" ? this.nameText(q.key, true, new Set([key])) : this.resolveRef(q, true)) ?? "??") : "";
+    });
   },
   // (each kind of cut said once, as a problem)
   nameSaid(why) { (this.nameWhy ??= new Set()).has(why) || (this.nameWhy.add(why), this.problem("expansion", "\\nameref: " + why)); },

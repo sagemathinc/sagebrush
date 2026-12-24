@@ -131,6 +131,13 @@ export function install(proto, { LENGTHS, SIZE_EM, PT, CAT, isCs, catOf, codeOf,
     const T = t.match(/\\[A-Za-z@]+|\s+|[^]/gu) ?? [], s = this.scan((k) => (/^\s/.test(T[k] ?? "") ? " " : T[k]), ctx), e = s.expr(0, true, 1);
     return e && s.sp(e[0]) >= T.length ? e[1] : null;
   };
+  // (a heading's afterskip given by a length of the document's: run in where it isn't above zero. As before for one that
+  //  isn't read, or that no assignment read here has set: a command not read may have, and 0 would be a guess)
+  proto.gapRunin = function (s, ctx, was) {
+    const own = (s.match(/\\[A-Za-z@]+/g) ?? []).filter((n) => this.lenNames.has(n));
+    const x = own.length && own.every((n) => ctx.lens?.[n] || this.lensG?.[n]) ? this.len(s, ctx) : null;
+    return !x || x.bad ? was : (x.pt || 0) + 10 * (x.em || 0) + 345 * (x.line || 0) + 550 * (x.page || 0) <= 0;
+  };
   // (an argument's text for CSS: of a named length or a sum, its parts')
   proto.dimText = function (s, ctx, abs) {
     const x = this.len(s, ctx);
