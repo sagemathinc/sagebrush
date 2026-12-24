@@ -498,11 +498,10 @@ try {
         const n = P.loads; done(); await until(() => P.loads > n, 20_000); await over(P, left); const now = await here(P);
         ok(paired && is(now, null, 0), "E-26.3: …the key's deletion unanswered as the sign-out ends: the page after it finishes", now);
       }
-      // (begun in a tab that still waits, and the same person is signed in: under way a while, then taken to have failed, so
+      // (begun by a tab that has closed, and the same person is signed in: under way a while, then taken to have failed, so
       //  their sign-in ending by itself later takes nothing)
-      const waits = (P) => P.ev(`new Promise((r) => { navigator.locks.request("sb-hosts-leaving", { mode: "shared" }, () => { r(true); return new Promise(() => {}); }); })`);
       {
-        const P = await begin(); await pairIn(P); const T = await second(); await waits(T); const begun = (ago) => P.ev(`localStorage.setItem("sb-hosts-leaving", JSON.stringify({ at: Date.now() - ${ago}, of: "acct-1" }))`);
+        const P = await begin(); await pairIn(P); const begun = (ago) => P.ev(`localStorage.setItem("sb-hosts-leaving", JSON.stringify({ at: Date.now() - ${ago}, of: "acct-1" }))`);
         const look = async () => { await reload(P); await over(P, async () => {}); return here(P); };
         await begun(0); const young = await look(); await begun(61_000); const old = await look(); signedIn = false; const out = await look();
         ok(!!young.begun && young.hosts === 1 && is(old, "acct-1", 1) && is(out, "acct-1", 1), "E-27: a sign-out begun that nothing came of, the same person signed in: over after a minute, and signed out later by itself, their hosts stay", { young, old, out });
@@ -526,17 +525,6 @@ try {
       {
         const P = await begin(), t = Date.now(), now = await P.ev(`(window.dispatchEvent(new StorageEvent("storage", { key: "sb-hosts-forget", newValue: "out ${t - 60_000} ${t - 30_000}-x acct-1" })), localStorage.getItem("sb-hosts-owner"))`);
         ok(now === "acct-1", "E-30: an old sign-out heard late: whose the hosts are now stays", now);
-      }
-      // (signed out on the site, its tab closed before the answer; signed in again within the minute, and a host paired.
-      //  Then that sign-in ends by itself, and no page has asked in between)
-      const age = (P) => P.ev(`(() => { const v = JSON.parse(localStorage.getItem("sb-hosts-leaving")); if (v) localStorage.setItem("sb-hosts-leaving", JSON.stringify({ ...v, at: v.at - 61_000 })); return !!v; })()`);
-      for (const [n, late] of [[1, false], [2, true]]) {
-        const P = await begin(), [p, done] = wait(); logoutLate = p; await leave(P); await until(() => !signedIn, 5000);
-        const T = await B.tab(), first = !late && (await alone(T), true);
-        signedIn = true; await go(T, site + "/agents/"); const paired = (await theirs(T)) && (await pairIn(T)), k = await T.ev(`h.publicKey()`), begun = (await here(T)).begun;
-        if (late) await alone(T);
-        const aged = first || (await age(T)); done(); signedIn = false; await reload(T); await over(T, async () => {}); const now = await here(T);
-        ok(paired && aged && (begun === null) === !late && is(now, "acct-1", 1) && (await T.ev(`h.publicKey()`)) === k, `E-31.${n}: signed out, its tab closed before the answer${late ? " but after they" : "; they"} signed in again and paired, and that sign-in ended by itself ${late ? "over a minute later" : "within the minute"}: the host, its key and whose it is stay`, { begun, now });
       }
       signedIn = true;
     }

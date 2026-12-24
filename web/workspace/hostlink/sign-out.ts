@@ -13,13 +13,14 @@
 //   once it has answered does. So a sign-out begun is kept (LEAVING_KEY: since when, and whose the hosts were), and ends
 //   with the first of these (settled, ownerSeen), in whichever tab, also one loaded after the first has closed:
 //     the site says          what is here now (kept or paired since the sign-out began)
-//     nobody is signed in    goes, all of it, whoever's: records, keys, copies, owner. (Unless the sign-out is a minute
-//                            old, no tab is at it, and somebody was seen signed in since: that sign-in ended by itself)
-//     the same person        stays: the sign-out failed, or they are signed in again. (While a tab still waits for the
-//                            sign-out's answer, it may be under way: it stays begun, a minute at most. The tab holds
-//                            a lock till then, so once it has closed, or where it never was, this ends it at once)
+//     nobody is signed in    goes, all of it, whoever's: records, keys, copies, owner
+//     the same person        stays: the sign-out failed, or they are signed in again. (Asked before the sign-out's own
+//                            answer it may still be under way: it stays begun, a minute at most)
 //     somebody else          goes, as at any change of account; what they pair after that is theirs
 //     no answer              stays, and so does the sign-out begun: the next answer says
+//   When in doubt it goes: an account's id doesn't prove a new sign-in. So after a sign-out whose tab closed before its
+//   answer, what the same person pairs in a new sign-in goes too, if that one ends before a page has asked who is signed
+//   in a minute or more after the sign-out.
 //   It is over only once the keys are known to be gone: till then the next page starts again. What is paired after that,
 //   signed out, is nobody's yet, and stays. An answer still on its way as it ends counts for nothing.
 // - A sign-in that ended by itself (expired, or ended on the server) isn't a sign-out: the same person usually comes
@@ -295,8 +296,6 @@ function tell(word: string) {
  */
 export async function forgetHosts(ask?: () => Promise<unknown>, read?: () => Promise<Answer>): Promise<void> {
   const from = Date.now(), before = leaving();
-  let over = () => {};
-  if (ask) try { const till = new Promise<void>((r) => { over = r; }); navigator.locks.request(LEAVING_KEY, { mode: "shared" }, () => till).catch(() => {}); } catch {}
   if (ask) try { localStorage.setItem(LEAVING_KEY, JSON.stringify({ at: from, of: ownerNow() ?? links.said ?? before?.of ?? "" })); } catch {}
   forgetNow();
   const gone = deleteAll();
@@ -310,7 +309,6 @@ export async function forgetHosts(ask?: () => Promise<unknown>, read?: () => Pro
       break;
     }
   }
-  over();
   await gone;
 }
 
@@ -318,21 +316,13 @@ function leaving(): Leaving | null {
   try { const v = JSON.parse(localStorage.getItem(LEAVING_KEY) ?? "null"); return v && typeof v.at === "number" && typeof v.of === "string" ? v : null; } catch { return null; }
 }
 const stay = () => { try { localStorage.removeItem(LEAVING_KEY); } catch {} };
-const old = (p: Leaving) => Date.now() - p.at > LEAVING_MS;
-/** Whether a tab waits for its sign-out's answer now (forgetHosts holds a lock meanwhile); not known without locks. */
-async function underWay(): Promise<boolean | undefined> {
-  try { return (await navigator.locks.query()).held?.some((l) => l.name === LEAVING_KEY); } catch { return undefined; }
-}
 
 /** The site says, asked at `at`, that nobody is signed in, and a sign-out had begun (here, at `from`; else in another tab
  *  or a page before): all that is here goes, and the sign-out is over once the keys are known to be gone. As ownerSeen:
  *  false when they aren't, "changed" when the answer is out of date. */
 const settled = (at: string, from?: number) => inTurn(async (): Promise<boolean | "changed"> => {
-  const busy = await underWay();
   if (stamp() !== at) return "changed";
   const p = leaving(), was = ownerNow();
-  // (an old one, and somebody signed in since: that sign-in has ended by itself, and their hosts stay)
-  if (p && from === undefined && was !== null && old(p) && !busy) { stay(); return true; }
   // (another tab has done it: what is here now was paired since)
   if (p || (from !== undefined && was !== null)) {
     // (from here on nobody's, till the keys are gone)
@@ -368,7 +358,6 @@ async function inTurn<T>(run: () => Promise<T>): Promise<T | false> {
  *  (hosts paired before this, or signed out): they're this account's from now on. True once that is so; false when the
  *  old key's deletion isn't confirmed; "changed" when the answer is out of date. */
 const ownerSeen = (id: string, at: string) => inTurn(async (): Promise<boolean | "changed"> => {
-  const busy = await underWay();
   if (stamp() !== at) return "changed";
   // (a sign-out begun: whose the hosts were, till it's over)
   const p = leaving(), kept = ownerNow(), was = kept ?? (p?.of || null), other = was !== null && was !== id;
@@ -380,7 +369,7 @@ const ownerSeen = (id: string, at: string) => inTurn(async (): Promise<boolean |
   }
   // (a full storage: the last one's id goes all the same, and the hosts are the first account's seen after)
   if (kept !== id) try { localStorage.removeItem(OWNER_KEY); localStorage.setItem(OWNER_KEY, id); } catch {}
-  if (p && (other || old(p) || busy === false)) stay();
+  if (p && (other || Date.now() - p.at > LEAVING_MS)) stay();
   links.kept = { id, at: Date.now() };
   return true;
 });
