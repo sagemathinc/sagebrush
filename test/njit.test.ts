@@ -1137,6 +1137,36 @@ test("the web worker's compiler gets every function of the runtime it uses (web/
   assert.deepEqual(missing, []);
 });
 
+test("a call on integers past 2**53 that is run both ways stores once, also into a whole array at its very end", () => {
+  const out = execFileSync(process.execPath, [CLI, "-c", `
+import numpy as np, _njit
+def inplace(a, o, n):
+    s = 0
+    for i in range(n): s += int(a[i])**3
+    o += 1
+    return s
+def filled(a, o, n):
+    s = 0
+    for i in range(n): s = (s * 31 + int(a[i])) % 2**61
+    o[:] = o + 1
+def element(a, o, n):
+    s = 0
+    for i in range(n): s += int(a[i])**3
+    o[0] += 1
+a = np.arange(900000, 903000)
+for f in (inplace, filled, element):
+    d, bad = _njit.dispatcher(f), 0
+    for size in (1, 4):
+        for n, calls in ((20, 1500), (300, 300), (3000, 100)):
+            o = np.zeros(size)
+            for k in range(calls):
+                d(a, o, n)
+                bad += o[0] != k + 1
+    print(bad, _njit.stats(d)[0] > 1900)
+`], { encoding: "utf8", timeout: 60000 });
+  assert.equal(out, "0 True\n".repeat(3));
+});
+
 test("a loop on integers past 2**53 goes back to the interpreter, and one that meets few of them stays compiled", () => {
   const out = py(`
 import _njit
