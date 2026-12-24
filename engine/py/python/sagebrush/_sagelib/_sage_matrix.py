@@ -748,12 +748,6 @@ class Vector(_FixedLength):
     def __isub__(self, other):
         return self - other
 
-    def _plus_zero(self):
-        # (a new mutable vector: changing v + 0 must not change v)
-        w = Vector(list.__iter__(self))
-        w._ring, w._space = self._ring, self._space
-        return w
-
     def __add__(self, other):
         if not isinstance(other, Vector):
             r = _no_vector(self, other, "+")
@@ -763,8 +757,6 @@ class Vector(_FixedLength):
             return NotImplemented
         if getattr(type(other), "_milp_vector", False):
             return NotImplemented
-        if isinstance(other, int) and other == 0:
-            return self._plus_zero()
         if _is_ffvector(other):
             return _ffmat()._vector_op(self, other, "+")
         if not isinstance(other, Vector):
@@ -787,11 +779,6 @@ class Vector(_FixedLength):
 
     def __imul__(self, other):
         return self * other
-
-    def __radd__(self, other):
-        if isinstance(other, int) and other == 0:
-            return self._plus_zero()
-        return super().__radd__(other)
 
     def __sub__(self, other):
         if not isinstance(other, Vector):
