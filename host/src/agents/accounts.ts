@@ -119,6 +119,8 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
     try { return `${s.agent}/${realpathSync(d)}`; } catch { return `${s.agent}/${resolve(o.work ?? ".", d)}`; }
   };
   const same = (s: AccountSpec) => { const p = placeOf(s); return listed(s.agent).filter((x) => x === s || placeOf(x) === p); };
+  /** The ids of one sign-in: its limits are said of each. */
+  const together = (k: AgentKind, id: string) => { const s = spec(k, id); return s ? same(s).map((x) => x.id) : [id]; };
   /** what each conversation's last turn ran on (a place) */
   const turnOn = new Map<string, string>();
   const toAccount = (s: AccountSpec): Account => ({ id: s.id, ...(s.configDir ? { configDir: s.configDir } : {}) });
@@ -212,7 +214,7 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
   }
   /** (its folder's name is random; a hash of it says nothing of where it is) */
   const keyOf = (s: AccountSpec) => createHash("sha256").update(`${s.agent}\0${s.configDir ?? ""}`).digest("hex").slice(0, 16);
-  /** `was`: the key of the one the person chose. */
+  /** `was`: the key of the one the person chose (the verbs always give it: an id alone may be another's by now). */
   const find = (k: AgentKind, id: string, was?: string) => {
     const s = spec(k, id) ?? refuse(`there's no ${agentName(k)} sign-in "${id}" on this host`);
     if (was !== undefined && was !== keyOf(s)) refuse(`"${id}" is another sign-in now, added under the same name: look again`);
@@ -225,9 +227,10 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
       const k = meta.agent as AgentKind, pool = pools.get(k);
       if (!AGENT_KINDS.includes(k)) { turnOn.delete(meta.id); return DEFAULT_ACCOUNT; } // (an open model has no sign-in)
       const on = (s: AccountSpec) => { ready(s); current.set(key(meta), s.id); turnOn.set(meta.id, placeOf(s)); return toAccount(s); };
-      const free = listed(k).filter((s) => !leaving.has(placeOf(s)));
+      // (one with something else, a link say, in its folder's place is no sign-in: no turn runs there)
+      const there = listed(k).filter((s) => folderOf(s) !== "replaced"), free = there.filter((s) => !leaving.has(placeOf(s)));
       // (said in the conversation; the message is dropped, so it can be sent again)
-      if (!free.length) throw new Error(`${agentName(k)} is being signed out on this host: send it again in a moment`);
+      if (!free.length) return refuse(there.length ? `${agentName(k)} is being signed out on this host: send it again in a moment` : `the folder of ${agentName(k)}'s sign-in on this host isn't the one it made: remove that sign-in, and add it again`);
       if (!pool) return on(free[0]);
       refreshOld(k);
       const mine = current.get(key(meta)), isFree = (id?: string) => !!id && free.some((s) => s.id === id);
@@ -240,16 +243,16 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
     },
     /** What the program said of a subscription's windows (as it says it, any time). */
     report(agent: AgentKind, id: string, info: unknown) {
-      saving(`${agent}/${id}`, () => poolOf(agent).report(id, info));
+      for (const x of together(agent, id)) saving(`${agent}/${x}`, () => poolOf(agent).report(x, info));
     },
     /** Its turn ended limited by that subscription: marked limited, unless the program already said until when. */
     limited(meta: ChatMeta) {
       const id = current.get(key(meta));
       if (!id || !AGENT_KINDS.includes(meta.agent as AgentKind)) return;
       const pool = poolOf(meta.agent as AgentKind);
-      const m = pool.members.find((x) => x.id === id);
-      if (!m) return;
-      if (!(m.limited_until && m.limited_until > Date.now())) saving(`${meta.agent}/${id}`, () => pool.report(id, { status: "rejected" }));
+      const mine = together(meta.agent as AgentKind, id), members = pool.members.filter((x) => mine.includes(x.id));
+      if (!members.length) return;
+      for (const m of members) if (!(m.limited_until && m.limited_until > Date.now())) saving(`${meta.agent}/${m.id}`, () => pool.report(m.id, { status: "rejected" }));
       log(`the subscription ${id} (${meta.agent}) is limited: the next turns use another while there is one`);
     },
     accounts: () => specs.map((a) => ({ ...a })),
@@ -288,7 +291,9 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
       try { makeFolder(dir); write([...now, s]); } catch (e) { try { if (isAccountFolder(dir)) rmSync(dir, { recursive: true }); } catch {} throw e; }
       known.set(kid(s), { signedIn: false, at: Date.now() });
       const pool = pools.get(agent);
-      if (pool) saving(kid(s), () => pool.add(id)); else pools.set(agent, first!);
+      if (pool) saving(kid(s), () => pool.add(id));
+      // (written now: what was only in memory till here, a limit of the computer's own, outlives a restart from here on)
+      else { pools.set(agent, first!); saving(kid(s), () => first!.save()); }
       log(`[accounts] added the ${agent} sign-in ${id}`);
       o.changed?.();
       return { id };
@@ -336,7 +341,8 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
     /** A sign-in terminal ended: ask again now, and tell the clients. */
     async refresh(agent: AgentKind, id: string): Promise<void> {
       const s = spec(agent, id);
-      if (s) { for (const x of same(s)) forgetKnown(x); await ask(s); }
+      // (one that was signed in stays so if the program can't say; any other may be by now, so it isn't passed over)
+      if (s) { for (const x of same(s)) { const c = known.get(kid(x)); forgetKnown(x); if (c?.signedIn) known.set(kid(x), { signedIn: true, at: 0 }); } await ask(s); }
       o.changed?.();
     },
   };

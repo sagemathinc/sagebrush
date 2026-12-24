@@ -2,10 +2,11 @@
 // can't call them, and no agent has a tool for them.
 //   accounts.list {}                  -> {agents: [{agent, name, installed, managed, accounts: [{id, key, signedIn, who?, removable, inUse}]}]}
 //   accounts.add {agent, name?}       -> {id}               (not signed in yet: that's done in a terminal on the host)
-//   accounts.signout {agent, id, key?} -> {signedOut: true}
-//   accounts.remove {agent, id, key?}  -> {removed: true, folderLeft?: true}    (signed out, and its folder deleted; folderLeft: it
+//   accounts.signout {agent, id, key} -> {signedOut: true}
+//   accounts.remove {agent, id, key}  -> {removed: true, folderLeft?: true}    (signed out, and its folder deleted; folderLeft: it
 //                                       couldn't be)
-// `key` (of the list): the sign-in the person chose; another one under the same name since is refused.
+// `key` (of the list): the sign-in the person chose; another one under the same name since is refused, so a call sent
+// again never signs out, or deletes, a newer one.
 // After a change every client is told accounts.changed {} (nothing in it: a client asks for the list again).
 // No answer has a credential, a folder or a program's output. An error that isn't one of the host's own refusals is told
 // without its words (they may name a folder); the log has its code.
@@ -23,7 +24,7 @@ const agentOf = (o: Record<string, unknown>): AgentKind => {
   if (!AGENT_KINDS.includes(o.agent as AgentKind)) throw new VerbError(ERR.BAD_PARAMS, `agent: ${AGENT_KINDS.join(" or ")}`);
   return o.agent as AgentKind;
 };
-const one = (raw: unknown) => { const o = only(raw, "agent", "id", "key"); return { agent: agentOf(o), id: str(o, "id", { max: 64 }), key: o.key === undefined ? undefined : str(o, "key", { max: 64 }) }; };
+const one = (raw: unknown) => { const o = only(raw, "agent", "id", "key"); return { agent: agentOf(o), id: str(o, "id", { max: 64 }), key: str(o, "key", { max: 64 }) }; };
 
 export function registerAccountVerbs(t: VerbTable, accounts: Pick<AccountChoice, "list" | "add" | "signOut" | "remove">, log: (s: string) => void = () => {}) {
   const told = async <T>(what: string, f: () => Promise<T>): Promise<T> => {
