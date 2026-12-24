@@ -100,11 +100,6 @@
    "reason": "complex power's last bit at 17 digits: R uses glibc's libm, Rill the runtime's; each part 1 ulp from R's, the same at 7 digits",
    "sha256": "ee51ca06041a2677b7f1a02d1383b7b58cf2deffedc2243f5a74f0490bbc124c"
   },
-  "rill-tests/closures/test_1.R#apply-zero-extent": {
-   "class": "not-implemented",
-   "reason": "The zero-extent array callback rules (A3).",
-   "sha256": "61b037aefd7c8a8e693ac6d0fe5714550ae86d526d3cfe1acede6729d10a957a"
-  },
   "rill-tests/df/test_11.R#agg-factor-mean": {
    "class": "not-implemented",
    "reason": "aggregate() of a factor with a summary FUN: refused until the summaries give a factor R's result (#3563; A3)",
