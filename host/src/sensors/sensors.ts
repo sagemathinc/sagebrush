@@ -279,7 +279,7 @@ export function openSensors(o: SensorsOptions) {
       //  still sends it. Killed between the two, it's owed and held: held or sent already under the same key, it isn't
       //  sent again. If it can't be saved, it stays owed and is tried again next tick)
       const key = by ? randomBytes(6).toString("hex") : createHash("sha256").update(`${s.id}\0${sha}\0${s.next}`).digest("hex").slice(0, 12);
-      const held = wakeOf(s, `a scheduled prompt the person approved:\n${v.spec.prompt.split(LINES).map((l) => `  ${l}`).join("\n")}`, v.spec.title, key);
+      const held = wakeOf(s, `${by ? "a prompt the person approved, and ran now" : "a scheduled prompt the person approved"}:\n${v.spec.prompt.split(LINES).map((l) => `  ${l}`).join("\n")}`, v.spec.title, key);
       if (!held) { if (by) record(s, { at: t0, ms: 0, exit: null, woke: false, error: "its wake couldn't be saved", by }); return; }
       if (!by) s.due = false;
       s.fails = 0;

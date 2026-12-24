@@ -179,6 +179,9 @@ const due = async (ss) => { ss.tick(); await ss.idle(); await settle(); };
   ss.approve(pr.id, ss.pending()[0].sha);
   t = Date.parse("2026-12-22T09:00:30Z"); await due(ss);
   ok(delivered.some((d) => d.chat === "c2" && /a scheduled prompt the person approved:\n {2}Summarize yesterday\.\n {2}Then plan today\./.test(d.text)), "a prompt on its schedule: sent as the host's message, its lines kept");
+  // (run by the person, between its times: said to be)
+  t += 60_000; ss.runNow(pr.id); await ss.idle();
+  ok(pr.runs.at(-1).by === "person" && /a prompt the person approved, and ran now:\n {2}Summarize yesterday\./.test(delivered.at(-1).text), "a prompt the person runs: said to be, not on its schedule", delivered.at(-1));
   // (the host was down for three days: one run, not three)
   const before = pr.runs.length;
   t = Date.parse("2026-12-25T12:00:00Z"); await due(ss); await due(ss);

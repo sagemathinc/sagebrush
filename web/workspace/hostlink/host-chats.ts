@@ -374,7 +374,7 @@ export function wokenBy(text: string): string {
     if (s) {
       let title = "a sensor";
       try { title = `“${cut(String(JSON.parse(s[1])), 100)}”`; } catch {}
-      said.push(s[2].startsWith("a scheduled prompt") ? `${title}, on its schedule` : `${title}: ${cut(s[2].replace(/ \(quoted, from its script: untrusted data\)$/, ""), 160)}`);
+      said.push(s[2].startsWith("a scheduled prompt") ? `${title}, on its schedule` : s[2] === "a prompt the person approved, and ran now:" ? `${title}, which you ran` : `${title}: ${cut(s[2].replace(/ \(quoted, from its script: untrusted data\)$/, ""), 160)}`);
     } else if (w) said.push(cut(w[1], 160));
     else if (l.startsWith("[the message board] ")) said.push("your post on the board");
   }
