@@ -6,7 +6,7 @@
 const fakeEl = (tagName) => { const e = { tagName, className: "", innerHTML: "", children: [], append: (...x) => void e.children.push(...x), querySelectorAll: () => [] }; return e; };
 globalThis.document = { createElement: fakeEl };
 const { apply, newThread, errorLine, codeLine, dropWithheldInputs, withoutWithheld, TOOL_INPUT_MAX } = await import("./events.ts");
-const { turnNode, userNode, toolHtml, artifactLabel, liveWords, prepHtml, keepDetails, forgetDetails } = await import("./view.ts");
+const { turnNode, userNode, toolHtml, artifactLabel, modelWords, liveWords, prepHtml, keepDetails, forgetDetails } = await import("./view.ts");
 
 const results = [];
 const check = (ok, what, detail) => { results.push([!!ok, what]); if (!ok) console.log("FAIL", what, JSON.stringify(detail)?.slice(0, 500)); };
@@ -41,6 +41,7 @@ check(/Code · python/.test(artifactLabel(t.artifacts[1])) && artifactLabel(t.ar
 
 // ---- a thread kept from before (localStorage), never through apply: the view checks and escapes on its own
 const kept = { kind: "code", id: "k", title: "k", lang: HOSTILE, body: "" };
+check(artifactLabel({ kind: "code", title: "a.txt", path: "/a.txt" }) === "Text" && artifactLabel({ kind: "code", title: "a.txt.py", path: "/a.txt.py" }) === "Code", "a plain text file's card says Text");
 check(!bad(artifactLabel(kept)) && artifactLabel(kept) === "Code", "a kept artifact with a hostile language: its label shows none (as text, never markup)", artifactLabel(kept));
 check(!bad(artifactLabel({ ...kept, lang: "<b>x" })) && artifactLabel({ ...kept, lang: "c++" }) === "Code · c++", "…a language with markup characters isn't a name; c++ is", [artifactLabel({ ...kept, lang: "<b>x" }), artifactLabel({ ...kept, lang: "c++" })]);
 const tool = toolHtml({ call: "x", tool: "terminal", name: "sh", summary: "ls", status: HOSTILE, output: "" });
@@ -206,6 +207,11 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   check(info("i1") === "claude-opus-5-5 · thinking: low", "W3: a changed effort replaces it", info("i1"));
   te("i1", { type: "turn_info", model: HOSTILE, effort: "Very High" });
   check(info("i1") === "claude-opus-5-5 · thinking: low", "W3: malformed fields change nothing", info("i1"));
+  {
+    const next = turnNode(th, th.entries.find((e) => e.kind === "turn" && e.turn_id === "i1"), { ...hooks, next: true }).innerHTML;
+    check(/<span class="who-info" title="claude-opus-5-5">Opus 5\.5 · thinking: low<\/span>/.test(next) && !/<div class="who-info">/.test(next), "W3: the next UI: the model by its name beside the agent's, its exact id in the title", next.slice(0, 400));
+    check(modelWords("claude-sonnet-4-5-20250929") === "Sonnet 4.5" && ["gpt-6.3-astra", "claude-opus", "claude-3-5-sonnet", "claude-opus-5-6[1m]", "x/claude-opus-5-6"].every((m) => modelWords(m) === m), "…and any other id as it is");
+  }
   te("i2", { type: "turn_started" });
   check(info("i2") === null, "W3: a new turn shows nothing until its own turn_info (nothing carried over)");
   te("i2", { type: "turn_info", effort: "medium" });
