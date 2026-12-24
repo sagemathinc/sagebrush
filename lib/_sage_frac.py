@@ -76,9 +76,13 @@ class _FractionField(_ParentMethods):
             1/x
         """
         R = self._R
+        if isinstance(num, FractionFieldElement) and den is None and num._num.parent() == R:
+            return num
+        if den is None and type(R).__name__ == "_TowerRing" and R._takes_symbols():
+            t = _sys.modules["_sage_mpoly"]._frac_more()._into_symbol_fractions(self, num)
+            if t is not None:
+                return t
         if isinstance(num, FractionFieldElement) and den is None:
-            if num._num.parent() == R:
-                return num
             # from another fraction field: numerator and denominator
             # converted, and a denominator that vanishes refused (QQ(t)'s
             # 1/5 was returned unchanged by GF(5)(t), the systematic
@@ -273,9 +277,8 @@ def _pair(a, b, op, reverse=False):
     if fraction and type(b).__name__ in ("MPolynomial", "MFraction"):
         P = a._num.parent()
         if type(a._num).__name__ == "_TowerPolynomial" and P._field and P._inner.base_ring() is _sa().SR:
-            from _sage_frac_more import _into_tower
-            t = _into_tower(b, P)  # (y of SR[x, y] beside a fraction of Frac(SR[x])[y])
-            return a, None if t is None else a.parent()(t)
+            from _sage_frac_more import _beside_symbols
+            return a, _beside_symbols(a.parent(), b)  # (y of SR[x, y] beside a fraction of Frac(SR[x])[y])
         return a, None  # (its own arithmetic)
     if not fraction and type(b).__name__ in ("MPolynomial", "MFraction", "QuotientRingElement"):
         # (a polynomial in the quotient's variable alone meets it over their common base ring)
@@ -947,7 +950,7 @@ class FractionFieldElement:
         # Inexact coefficients retain the supplied numerator and denominator
         # until an explicit reduce(). Never cancel near-equal factors.
         if (type(num).__name__ == "PolynomialInexact" or
-                type(num).__name__ == "_TowerPolynomial" and num.parent()._symbolic):
+                type(num).__name__ == "_TowerPolynomial" and num.parent()._takes_symbols()):
             reduce = False
         tower = (type(num).__name__ == "_TowerPolynomial"
                  and not (num.parent()._field or num.parent()._symbolic))
@@ -1001,7 +1004,7 @@ class FractionFieldElement:
                     n, d = u, v
             lc = d.leading_coefficient()
             self._num, self._den = n / lc, d / lc
-        elif type(self._num).__name__ == "_TowerPolynomial" and self._num.parent()._symbolic:
+        elif type(self._num).__name__ == "_TowerPolynomial" and self._num.parent()._takes_symbols():
             self._num, self._den = self._monic_pair(self._num, self._den)
 
     def numerator(self):
@@ -1159,7 +1162,10 @@ class FractionFieldElement:
         if type(o).__name__ == "_TowerPolynomial" and o.parent()._inner == self._num.parent():
             return o.is_constant() and self == o[0]
         if type(self._num).__name__ == "_TowerPolynomial" and not self._num.parent()._symbolic:
-            if type(o).__name__ == "MFraction":
+            if self._num.parent()._takes_symbols():
+                if self._num.parent()._field and type(o).__name__ in ("MFraction", "MPolynomial"):
+                    return _sys.modules["_sage_mpoly"]._frac_more()._equal_symbols(self, o)
+            elif type(o).__name__ == "MFraction":
                 return self._flat_fraction() == o
             if type(o).__name__ == "_TowerPolynomial" and self._num.parent() != o.parent():
                 if o.parent()._symbolic:
@@ -1179,13 +1185,13 @@ class FractionFieldElement:
 
     def __hash__(self):
         n, d = self._num, self._den
-        if type(n).__name__ == "_TowerPolynomial" and n.parent()._symbolic:
+        if type(n).__name__ == "_TowerPolynomial" and n.parent()._takes_symbols():
             n, d = self._monic_pair(n, d)
         if d == 1:
             # (as Sage: hash(F(x)) == hash(x))
             return hash(n)
         if type(n).__name__ == "_TowerPolynomial":
-            if not n.parent()._symbolic:
+            if not n.parent()._takes_symbols():
                 if n.is_constant() and d.is_constant():
                     return hash(n[0] / d[0])
                 # The printed numerator and denominator can retain a unit.
