@@ -53,6 +53,18 @@
    "status": 0,
    "stderr": "Warning message:\nIn summary.lm(lm(y ~ x), correlation = TRUE) :\n  essentially perfect fit: summary may be unreliable\n",
    "stdout": "            (Intercept)   x\n(Intercept)         NaN NaN\nx                   NaN NaN\n"
+  },
+  {
+   "id": "s4-own-length-table",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       V1             V2      \n Min.   :1.00   Min.   :3.00  \n 1st Qu.:1.25   1st Qu.:3.25  \n"
+  },
+  {
+   "id": "s4-own-length-summary",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       V1             V2      \n Min.   :1.00   Min.   :3.00  \n 1st Qu.:1.25   1st Qu.:3.25  \n"
   }
  ],
  "file": "rill-tests/stats/test_919.R",

@@ -1454,7 +1454,8 @@ _NUMBERS = {"integer": ("integer", "numeric"), "double": ("double", "numeric")}
 def _own_inside(sess, x, column=False):
     """Refuses the summary of a value where the program has a method that R's own summary() runs for it: of mean(),
     quantile() and sort() for its numbers' type, of levels() for a factor's or a logical's levels, of length() for a
-    column of a frame or a matrix.  R passes over the program's mean.default() and the like ("s4-own-...")."""
+    column of a frame or a matrix, for its summary and for the frame itself.  R passes over the program's
+    mean.default() and the like ("s4-own-...")."""
     names = []
     if isinstance(x, RVector):
         factor = _is_factor(x)
@@ -1464,7 +1465,7 @@ def _own_inside(sess, x, column=False):
             names.append("levels.factor")
     if column:
         classes = x.attrs["class"].data if getattr(x, "attrs", None) and "class" in x.attrs else ()
-        names += ["length." + k for k in (*classes, "default")]
+        names += ["length." + k for k in (*classes, "default", "table", "summaryDefault", "data.frame")]
     from .s3 import find_method
     for name in names:
         if sess.has_shown(name.split(".")[0]) and find_method(sess, name, None, False) is not None:

@@ -410,6 +410,16 @@
    "reason": "R's residuals of a fit perfect on paper are 0 or about 1e-16 by rounding (design/rill.md section 14)",
    "sha256": "1dbd89e96ccddfafafcbc316f3eab4ead358f784244f6ad2bebf798cd6441f8e"
   },
+  "rill-tests/stats/test_919.R#s4-own-length-table": {
+   "class": "not-implemented",
+   "reason": "summary() where the program has its own mean(), quantile(), sort(), length() or levels() method for a basic type: refused (A3)",
+   "sha256": "4942c107f70c2acd542e5af58f0c4b8adcf0b4dae4505008bc54b2522e3e86d1"
+  },
+  "rill-tests/stats/test_919.R#s4-own-length-summary": {
+   "class": "not-implemented",
+   "reason": "summary() where the program has its own mean(), quantile(), sort(), length() or levels() method for a basic type: refused (A3)",
+   "sha256": "236f7cf6f8255a76e81d4c3b101130438311020ae036584562e120775c3534ba"
+  },
   "rill-tests/vec/test_4.R#match-incomparables": {
    "class": "r-inexact",
    "reason": "R's match() of a value among two or more incomparables depends on their order and the hash table: Rill refuses there (#16130)",
