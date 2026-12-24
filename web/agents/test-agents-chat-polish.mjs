@@ -249,8 +249,39 @@ try {
     if (await ev(`document.querySelector('.sb-find').hidden`)) await click(".sb-find-btn");
     await ev(`(() => { const i = document.querySelector('.sb-find input'); i.value = "line 55"; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
     ok("FC-find", await maybe(`${B}.textContent === "Show less"`, 5000), "find in the chat, for words further down in it: opened", await ev(`document.activeElement?.outerHTML.slice(0, 200)`));
+    // (folded again with Find still open: a later message, and the search made again for it, leaves it folded)
+    await ev(`(${L}.parentElement.dataset.fc = "1", document.querySelector('[data-fc] .code-more').click(), true)`);
+    await field();
+    await send("Input.insertText", { text: "and hello again, line 55" });
+    await key("Enter", 8, "Enter", 13);
+    await maybe(`[...document.querySelectorAll('#log .user')].at(-1).textContent.includes("hello again") && /of 2/.test(document.querySelector('.sb-find').textContent) && document.querySelector('#stop').hidden`, 30000);
+    const kept = await ev(`[...document.querySelectorAll('#log .user .code-more')].at(-1)?.textContent + " / " + document.querySelector('.sb-find').textContent`);
+    ok("FC-find-less", /^Show all 60 lines .*of 2/.test(kept), "Show less with Find open: still folded after another message, though its match is the current one", kept);
     await ESC();
     await ev(`(document.querySelector('.copy-code').hidden = true, true)`);
+  }
+  // ---- what was opened stays open, and nothing else is, as a turn's message is drawn again in another shape (the same
+  //      code, given a turn's nodes by hand)
+  {
+    const dir = mkdtempSync(join(tmpdir(), "fold-"));
+    await Bun.write(join(dir, "e.ts"), `import { hooks } from ${JSON.stringify(join(here, "page/hooks.ts"))}; import { mountFoldCode } from ${JSON.stringify(join(here, "page/fold-code.ts"))};
+      mountFoldCode(); window.__fold = (html, e) => { const d = document.createElement("div"); d.innerHTML = html; for (const f of hooks.entryNode) f(d, { id: "t" }, e); return d; };`);
+    const b = await Bun.build({ entrypoints: [join(dir, "e.ts")], format: "iife", target: "browser" });
+    await ev(`(() => { ${await b.outputs[0].text()} })(), true`);
+    rmSync(dir, { recursive: true, force: true });
+    const r = await ev(`(() => {
+      const code = (name, n) => "<pre>" + Array.from({ length: n }, (_, i) => name + " " + i).join("\\n") + "</pre>", said = (html) => '<div class="msg" data-part="0">' + html + "</div>";
+      const steer = (html) => '<div class="inline-steer" data-steer="u2"><div class="bubble">' + html + "</div></div>", words = (d) => [...d.querySelectorAll(".code-more")].map((x) => x.textContent).join();
+      const T = { kind: "turn", turn_id: "T" }, U = { kind: "user", id: "u2" }, out = {};
+      const alone = __fold('<div class="bubble">' + code("mine", 31) + "</div>", U);
+      alone.querySelector("button").click();
+      out.opened = words(alone);
+      out.moved = words(__fold(said(code("reply", 60)) + steer(code("mine", 31)), T));
+      out.revised = words(__fold(said("prose") + steer(code("mine", 31)) + said(code("later", 32)), T));
+      out.twice = words(__fold(said(code("same", 40) + code("same", 40)), T));
+      return out; })()`);
+    ok("FC-moved", r.opened === "Show less" && r.moved === "Show all 60 lines,Show less", "a message opened while it waits: still open once it's in the running turn, and the reply's own code isn't", r);
+    ok("FC-revised", r.revised === "Show less,Show all 32 lines" && r.twice === "Show all 40 lines,Show all 40 lines", "…and after what's before it has changed; code that comes later starts folded", r);
   }
   // (the scripted agent's tool output is a code block too)
   // (its output done and the turn waiting on the person: nothing scrolls under the pointer)

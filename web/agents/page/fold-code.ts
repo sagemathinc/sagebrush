@@ -12,8 +12,15 @@ const opened = new Set<string>();
 export function mountFoldCode() {
   if (!uiNext()) return;
   hooks.entryNode.push((node: HTMLElement, t: Thread, e: UserEntry | Turn) => {
-    const id = `${t.id}\n${e.kind === "user" ? e.id : e.turn_id}`;
-    [...node.querySelectorAll<HTMLElement>(".bubble pre, .msg pre")].forEach((pre, i) => fold(pre, `${id}\n${i}`));
+    const turn = e.kind === "user" ? null : e.turn_id, seen = new Map<string, number>();
+    for (const pre of node.querySelectorAll<HTMLElement>(".bubble pre, .msg pre")) {
+      // (known by whose text it's in and its first line, not by its place in the turn: a message sent while a turn runs
+      //  moves into it, and what's before a block can still change)
+      const from = pre.closest<HTMLElement>(".inline-steer[data-steer]")?.dataset.steer ?? (turn === null ? (e as UserEntry).id : `turn ${turn}`);
+      const name = `${t.id}\n${from}\n${(pre.textContent ?? "").split("\n", 1)[0]}`, n = seen.get(name) ?? 0;
+      seen.set(name, n + 1);
+      fold(pre, `${name}\n${n}`);
+    }
   });
 }
 
