@@ -1,4 +1,4 @@
-.win { border: 1px solid var(--line); border-radius: 12px; padding: 0; width: min(680px, 95vw); max-height: min(86vh, 860px); background: var(--bg); color: var(--ink); font-size: 14px; line-height: 1.45; }
+.win { border: 1px solid var(--line); border-radius: 12px; padding: 0; width: min(680px, 95vw); max-height: min(86vh, 860px); background: var(--bg); color: var(--ink); font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
 .win[open] { display: flex; flex-direction: column; }
 .win *, .win *::before { box-sizing: border-box; }
 .win button { font: inherit; color: inherit; cursor: pointer; }

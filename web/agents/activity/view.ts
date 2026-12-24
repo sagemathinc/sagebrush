@@ -8,9 +8,9 @@
 //   changes while it's being read folds, and has to be read again.
 // - Approve takes the person's own click or key, never one made by a script on the page.
 // - A computer that isn't connected is shown as it last was, with nothing to press; one too old to say so says that.
-import { describeSchedule, nextRun } from "../../../host/src/sensors/schedule";
+import { describeSchedule, MIN_MINUTES, MIN_SCRIPT_MINUTES, nextRun } from "../../../host/src/sensors/schedule";
 import type { Answer } from "../window/computers";
-import type { Activity, Host, Item, Proposal } from "./data";
+import type { Activity, Budget, Host, Item, Proposal } from "./data";
 import { ended } from "./data";
 import { ago, cut, el, type Kid, makeWindow, plural, type Props, when, whole, written } from "../window/window";
 import css from "./activity.css" with { type: "text" };
@@ -39,7 +39,9 @@ export function mountActivity(o: ViewOptions): View {
   let where: Where | null = null, filter = "";
   /** the proposal being read, with its sha; the row opened; what's asked to confirm; the daily budget being typed */
   let reading: { key: string; sha: string } | null = null, opened = "", sure = "", typing: { host: string; text: string } | null = null, menu = "";
-  let timer: ReturnType<typeof setInterval> | undefined;
+  let timer: ReturnType<typeof setInterval> | undefined, clock: ReturnType<typeof setInterval> | undefined;
+  /** when the first of the runs shown with the proposal being read is past; the computers last drawn */
+  let due = Infinity, drawnHosts: string[] = [];
   /** what's under way, and what was last said */
   const busy = new Set<string>();
   let said = "";
@@ -52,7 +54,8 @@ export function mountActivity(o: ViewOptions): View {
     busy.add(key); said = ""; draw();
     let r: Answer<T>;
     try { r = await activity.call<T>(host, method, params); } finally { busy.delete(key); }
-    said = "ok" in r ? done(r.ok) : r.no;
+    // (forgotten meanwhile: nothing more of it is said)
+    said = !activity.get(host) ? "" : "ok" in r ? done(r.ok) : r.no;
     draw();
     await activity.load(host);
   }
@@ -61,11 +64,20 @@ export function mountActivity(o: ViewOptions): View {
 
   // ---- a proposal
   const words = (s: Proposal["spec"]) => { try { return describeSchedule(s.schedule); } catch { return "on a schedule this page can't read"; } };
-  function nextRuns(p: Proposal): number[] {
-    const out: number[] = [];
-    try { for (let t = Date.now(); out.length < 3; ) { const n = nextRun(p.spec.schedule, t); if (n === null || !(n > t)) break; out.push(n); t = n; } } catch {}
-    return out;
+  /** When it runs, were it approved now: as the computer goes from one run to the next, never two closer than its kind may. */
+  function runsOf(p: Proposal): string {
+    const out: number[] = [], gap = (p.spec.kind === "prompt" ? MIN_MINUTES : MIN_SCRIPT_MINUTES) * 60_000;
+    try { for (let t = Date.now(); out.length < 3; ) { const n = nextRun(p.spec.schedule, t); if (n === null || !(n > t)) break; out.push(n); t = n + gap - 1; } } catch {}
+    due = out[0] ?? Infinity;
+    return `${words(p.spec)}${out.length ? `; next ${out.map(when).join(", ")}` : ""}`;
   }
+  /** (a run shown is past: the words alone are said anew, what's read under them stays as it is) */
+  function tick() {
+    const e = Date.now() >= due && reading && win.find("[data-runs]"), p = e && activity.all().flatMap((h) => h.proposals.filter((x) => key(h, x) === reading!.key && x.sha === reading!.sha))[0];
+    if (e && p) e.textContent = runsOf(p);
+  }
+  /** Why the version approved before doesn't run, if it's paused itself. */
+  const oldPaused = (h: Host, id: string) => { const s = h.items.find((i) => i.id === id)?.state ?? ""; return s.startsWith("paused: ") ? s.slice(8) : ""; };
   function codeOf(p: Proposal): HTMLElement {
     const s = p.spec, text = s.kind === "script" ? s.script : s.prompt, pre = el("pre", "win-code", { tabIndex: 0, "data-scroll": `code ${p.id}`, "aria-label": s.kind === "script" ? "The whole script" : "The whole prompt" });
     const parts: [string, string][] = s.kind === "script" ? o.tokens(text, s.language) : [["", text]];
@@ -74,18 +86,18 @@ export function mountActivity(o: ViewOptions): View {
     return pre;
   }
   function proposal(h: Host, p: Proposal): HTMLElement {
-    const key = `${h.id}/${p.id}`, s = p.spec, open = reading?.key === key && reading.sha === p.sha, text = s.kind === "script" ? s.script : s.prompt, agent = agentOf(h.id, p.conversation);
+    const key = `${h.id}/${p.id}`, s = p.spec, open = reading?.key === key && reading.sha === p.sha, text = s.kind === "script" ? s.script : s.prompt, agent = agentOf(h.id, p.conversation), old = p.replaces ? oldPaused(h, p.id) : "";
     const card = el("article", `act-ask${open ? " open" : ""}`, { "data-proposal": p.id, "aria-label": s.title },
       el("div", "act-line", {}, el("span", "act-kind", {}, s.kind), el("b", "act-t", {}, s.title), el("span", "act-when", {}, words(s))),
       el("div", "act-sub", {}, `${agent} proposed ${p.replaces ? "a new version of this" : "this"} ${ago(p.at)}${where ? "" : ` in “${cut(titleOf(h.id, p.conversation), 60)}”`}, on ${h.name}`));
-    const decline = button("Decline", `no ${key}`, () => ask<{ rejected: boolean }>(h.id, `no ${key}`, "sensor.reject", { id: p.id }, (r) => (r.rejected ? `Declined “${s.title}”.${p.replaces ? " The version you approved before still runs." : ""}` : "It wasn't waiting any more.")), "btn", { disabled: !h.on || busy.has(`no ${key}`) });
+    const decline = button("Decline", `no ${key}`, () => ask<{ rejected: boolean }>(h.id, `no ${key}`, "sensor.reject", { id: p.id }, (r) => (r.rejected ? `Declined “${s.title}”.${!p.replaces ? "" : old ? " The version you approved before stays, paused." : " The version you approved before stays."}` : "It wasn't waiting any more.")), "btn", { disabled: !h.on || busy.has(`no ${key}`) });
     if (!open) {
       card.append(el("div", "act-acts", {}, button("Review", `read ${key}`, () => { reading = { key, sha: p.sha }; said = ""; draw(); }, "btn primary", { "aria-expanded": "false" }), decline));
       return card;
     }
-    const facts = el("dl", ""), add = (k: string, v: string) => facts.append(el("dt", "", {}, k), el("dd", "", {}, v)), next = nextRuns(p);
+    const facts = el("dl", ""), add = (k: string, v: string, props: Props = {}) => facts.append(el("dt", "", {}, k), el("dd", "", props, v));
     if (s.kind === "script" && s.purpose) add("What for", s.purpose);
-    add("Runs", `${words(s)}${next.length ? `; next ${next.map(when).join(", ")}` : ""}`);
+    add("Runs", runsOf(p), { "data-runs": "" });
     if (s.kind === "script") add("Time limit", `${s.timeout_seconds} seconds a run`);
     add("Version", p.sha.slice(0, 12));
     const lines = text.split("\n").length, hidden = p.invisible.n, seen = written(text).filter((x) => x.hidden).length;
@@ -93,7 +105,7 @@ export function mountActivity(o: ViewOptions): View {
       el("p", "act-warn", {}, s.kind === "script"
         ? `If you approve it, this ${s.language} script runs by itself on ${h.name}, as you, with your files there, and it can wake ${agent}. What it starts in the background can go on after its time limit.`
         : `If you approve it, this prompt is sent to ${agent} on ${h.name} by itself. Each time starts a turn on your account.`),
-      ...(p.replaces ? [el("p", "act-note", {}, "This is a new version of one you approved. The old one runs until you approve this one, and stays if you decline.")] : []),
+      ...(p.replaces ? [el("p", "act-note", {}, old ? `This is a new version of one you approved, which is paused: ${old}. If you approve this one, it runs; if you decline, the old one stays, paused.` : "This is a new version of one you approved. The old one stays as it is until you approve this one, and if you decline.")] : []),
       facts,
       ...(seen || hidden ? [el("p", "act-warn", {}, `${plural(Math.max(seen, hidden), "character")} in it ${Math.max(seen, hidden) === 1 ? "doesn't" : "don't"} show. ${seen >= hidden ? "They're written out below, like U+202E." : `${h.name} found them at ${p.invisible.marks.map((m) => `line ${m.line} (${m.code})`).join(", ")}.`}`)] : []),
       el("div", "act-cap", {}, `The whole ${s.kind}, ${plural(lines, "line")}`), codeOf(p),
@@ -108,20 +120,22 @@ export function mountActivity(o: ViewOptions): View {
   const waits = (i: Item) => i.state.startsWith("waiting");
   const off = (i: Item) => i.state.startsWith("paused");
   const paused = (h: Host, on: boolean) => ask<{ paused: boolean }>(h.id, `pause ${h.id}`, "sensor.pause", { paused: on }, () => (on ? `Nothing on ${h.name} wakes an agent until you resume. What comes up is kept.` : `Wake-ups on ${h.name} are on again.`));
-  const budget = (h: Host, p: { daily?: number | null; raise?: true }, done: string) => { typing = null; return ask(h.id, `budget ${h.id}`, "sensor.budget", p, () => done); };
+  const budget = (h: Host, p: { daily?: number | null; raise?: true }, done: (b: Budget) => string) => { typing = null; return ask<{ budget: Budget }>(h.id, `budget ${h.id}`, "sensor.budget", p, (r) => done(r.budget)); };
   function menuOf(h: Host): HTMLElement {
     const key = `menu ${h.id}`, item = (label: string, run: () => unknown) => button(label, `${key} ${label}`, () => { menu = ""; void run(); draw(); }, "", { role: "menuitem" });
     const b = button("⋯", key, () => { menu = menu === h.id ? "" : h.id; draw(); }, "act-dots", { "aria-label": `Wake-ups on ${h.name}`, "aria-haspopup": "menu", "aria-expanded": String(menu === h.id) });
     if (menu !== h.id) return el("span", "act-menu", {}, b);
     return el("span", "act-menu", {}, b, el("div", "", { role: "menu" },
       item(h.paused ? "Resume wake-ups" : "Pause wake-ups", () => paused(h, !h.paused)),
-      item("Allow 50 more for 24 hours", () => budget(h, { raise: true }, `50 more wakes on ${h.name} for 24 hours.`)),
+      item("Allow 50 more for 24 hours", () => budget(h, { raise: true }, () => `50 more wakes on ${h.name} for 24 hours.`)),
       item("Wakes a day…", () => { typing = { host: h.id, text: String(h.budget?.daily ?? h.budget?.limit ?? "") }; }),
-      ...(h.budget?.daily !== null && h.budget ? [item("Set the number by itself again", () => budget(h, { daily: null }, `${h.name} sets its number of wakes again.`))] : [])));
+      ...(h.budget?.daily !== null && h.budget ? [item("Set the number by itself again", () => budget(h, { daily: null }, () => `${h.name} sets its number of wakes again.`))] : [])));
   }
   function daily(h: Host): HTMLElement {
     const box = el("input", "", { type: "text", inputMode: "numeric", value: typing!.text, "data-key": `daily ${h.id}`, "aria-label": `Wakes a day on ${h.name}` });
-    const set = () => { const n = Number(box.value.trim()); if (!/^\d+$/.test(box.value.trim()) || n < 1) return say("Give a whole number of wakes a day."); return budget(h, { daily: n }, `At most ${plural(n, "wake")} a day on ${h.name}.`); };
+    const set = () => { const n = Number(box.value.trim()); if (!/^\d+$/.test(box.value.trim()) || n < 1 || n > 100_000) return say("Give a whole number of wakes a day, from 1 to 100,000.");
+      // (more allowed for 24 hours counts on top of it: the computer says how many it is in all)
+      return budget(h, { daily: n }, (b) => `At most ${plural(n, "wake")} a day on ${h.name}${b.limit > n ? `, and ${(b.limit - n).toLocaleString("en")} more you allowed for 24 hours: ${b.limit.toLocaleString("en")} for now` : ""}.`);  };
     box.oninput = () => { typing = { host: h.id, text: box.value }; };
     box.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); void set(); } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); typing = null; draw(); } };
     return el("div", "act-daily", {}, "At most", box, "wakes a day", button("Set", `set ${h.id}`, set), button("Cancel", `unset ${h.id}`, () => { typing = null; draw(); }));
@@ -175,7 +189,7 @@ export function mountActivity(o: ViewOptions): View {
     if (i.until) add("Ends", when(i.until));
     const on = (k: string) => ({ disabled: !h.on || busy.has(k) });
     const acts = sure === key
-      ? el("div", "act-acts", { role: "alertdialog", "aria-label": "Delete it?" }, el("span", "", {}, "Delete it? It stops, and won't wake the agent again."),
+      ? el("div", "act-acts", { role: "alertdialog", "aria-label": "Delete it?" }, el("span", "", {}, "Delete it? It won't run again. A wake it gave before, kept or on its way, still reaches the agent."),
         button("Delete", `end ${key}`, () => ask<{ ended: boolean }>(h.id, `end ${key}`, "sensor.end", { id: i.id }, (r) => { sure = ""; opened = ""; return r.ended ? "Deleted." : "It had ended already."; }), "btn danger", on(`end ${key}`)), button("Keep", `keep ${key}`, () => { sure = ""; draw(); }))
       : el("div", "act-acts", {},
         own && itsOwn && button("Resume", `resume ${key}`, () => ask(h.id, `resume ${key}`, "sensor.resume", { id: i.id }, () => "It runs again."), "btn", on(`resume ${key}`)),
@@ -188,7 +202,7 @@ export function mountActivity(o: ViewOptions): View {
     const q = filter.trim().toLowerCase(), l = q ? its.filter((i) => `${i.kind} ${i.what}`.toLowerCase().includes(q)) : its;
     const search = its.length > FILTER_OVER || q ? el("input", "act-find", { type: "search", placeholder: "Find one", value: filter, "aria-label": "Find one of them", "data-key": "find" }) : null;
     if (search) search.oninput = () => { filter = search.value; draw(); };
-    return [search, ...l.map((i) => row(h, i)), h.has && !l.length && el("p", "act-none", {}, q ? "None of them says that." : "Nothing wakes this chat's agent by itself.")];
+    return [search, ...l.map((i) => row(h, i)), h.has && !l.length && el("p", "act-none", {}, q ? "None of them says that." : h.held.some((x) => x.conversation === where!.conversation) ? "Nothing else wakes this chat's agent by itself." : "Nothing wakes this chat's agent by itself.")];
   }
 
   function go(w: Where | null) { where = w; opened = sure = filter = menu = said = ""; typing = null; reading = null; draw(); win.top(); win.find("[data-key='all'], [data-key='close']")?.focus(); }
@@ -197,6 +211,9 @@ export function mountActivity(o: ViewOptions): View {
     label: "Activity",
     sig() {
       const hosts = activity.all();
+      // (a computer forgotten takes what was said of it along)
+      if (drawnHosts.some((id) => !hosts.some((h) => h.id === id))) said = "";
+      drawnHosts = hosts.map((h) => h.id);
       if (!hosts.some((h) => h.id === where?.host)) where = null;
       // (what was being read changed, or is no longer there: it has to be looked at again)
       const now = reading && hosts.flatMap((h) => h.proposals.filter((p) => key(h, p) === reading!.key))[0];
@@ -219,15 +236,16 @@ export function mountActivity(o: ViewOptions): View {
     press: (t) => !!menu && !t.closest(".act-menu") && ((menu = ""), true),
     escape: () => !!menu && ((menu = ""), true),
     drawn(was) { const box = typing && was?.startsWith("menu ") && win.find<HTMLInputElement>(`[data-key="daily ${CSS.escape(typing.host)}"]`); if (box) { box.focus(); box.select(); } },
-    closed() { clearInterval(timer); reading = null; typing = null; },
+    closed() { clearInterval(timer); clearInterval(clock); reading = null; typing = null; },
   });
   const draw = win.draw;
   function open(w?: Where, sensor?: string) {
     where = w ?? null; filter = opened = sure = said = menu = ""; typing = null;
     const p = sensor && activity.get(w?.host ?? "")?.proposals.find((x) => x.id === sensor);
     reading = p ? { key: `${w!.host}/${p.id}`, sha: p.sha } : null;
-    clearInterval(timer);
+    clearInterval(timer); clearInterval(clock);
     timer = setInterval(() => activity.refresh(), 60_000);
+    clock = setInterval(tick, 1000);
     activity.refresh(true);
     win.open();
   }

@@ -3,7 +3,7 @@ import { putMarker, type Thread, type UserEntry } from "../../workspace/agent-ch
 import { $, toast } from "./dom";
 import { hooks } from "./hooks";
 import { lastOpen, mayLeaveThread, renderArtifacts } from "./pane";
-import { fileMode, leaveFiles } from "./home";
+import { fileMode, showChat } from "./home";
 import { renderAll, scrollToEnd } from "./render";
 import { current, isRunning, save, session, state } from "./session";
 import { LINUX_PROTO, artifactsPending, delegateUi, hostAgents, linuxClaude, linuxOf, setArtifactsPending, setOpenArtifact } from "./state";
@@ -218,22 +218,9 @@ export function renderSidebar() {
     // (before its name: a long one would push it out of sight)
     if (on?.waiting) a.prepend(Object.assign(document.createElement("span"), { className: "twait", textContent: "?", title: "Waiting for you: the agent asked you something" }));
     if (on ? on.running : isRunning(t)) a.append(Object.assign(document.createElement("span"), { className: "dot", title: "working" }));
-    a.onclick = async () => {
+    a.onclick = () => {
       if (on) { hostAgents!.open(t.id); return; }
-      // (a task's view shown: back to the chats, this one)
-      if (delegateUi.showing() !== null) delegateUi.close();
-      if (t.id === state.current && !fileMode) return;
-      // (the next UI: from Home, its files saved first; the chat shown before Home, shown again as it was)
-      if (!(await leaveFiles())) return;
-      if (t.id === state.current) { renderAll(); scrollToEnd(true); document.body.classList.remove("nav-open"); return; }
-      if (!(await mayLeaveThread())) return;
-      state.current = t.id;
-      // (the chat's latest artifact the person hasn't closed: a closed tab stays closed when the chat is shown again)
-      setOpenArtifact(lastOpen(t));
-      save();
-      renderAll();
-      scrollToEnd(true);
-      document.body.classList.remove("nav-open");
+      void showChat(t.id);
     };
     const more = Object.assign(document.createElement("button"), { className: "thread-more", type: "button", textContent: "⋯", title: uiNext() ? "Rename, pin, clone or delete this chat" : "Rename, pin or delete this chat" });
     more.setAttribute("aria-label", `More for ${t.title}`);
