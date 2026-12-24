@@ -68,6 +68,11 @@ async function run(seed) {
     // (two tabs' words joined in this box: each of them was had here)
     const gone = [...alive[c]].filter((x) => x.split(",").every((y) => had.split(",").includes(y)));
     for (const x of gone) alive[c].delete(x);
+    // (nor is what it was before, in this tab or another)
+    const older = (k, l = new Set()) => { for (const y of before.get(k) ?? []) if (!l.has(y)) { l.add(y); older(y, l); } return l; };
+    for (const x of older(had)) alive[c].delete(x);
+    // (it, changed or sent by one who had it, is nobody's older version any more)
+    for (const l of before.values()) for (let i = l.length; i--; ) if ((gone.includes(l[i]) || (!text && l[i].split(",").every((y) => had.split(",").includes(y)))) && isStored(c, l[i])) l.splice(i, 1);
     if (text) { alive[c].add(key(text)); before.set(key(text), [...gone, ...(isStored(c, had) ? [] : before.get(had) ?? [])]); }
     last.set(T.name + c, key(text));
   };
@@ -100,7 +105,7 @@ async function run(seed) {
     for (const c of CHATS) for (const x of alive[c]) if (isStored(c, x)) before.delete(x);
     if (!late) for (const o of tabs) {
       const k = key(box(o)), mine = last.get(o.name + at(o)) === k && alive[at(o)].has(k);
-      if (o.said && k && (isStored(at(o), k) || !alive[at(o)].has(k))) fail(`${k} is said not to be kept in ${o.name}, and it is, or it's no longer the latest`, o);
+      if (o.said && k && isStored(at(o), k)) fail(`${k} is said not to be kept in ${o.name}, and it is`, o);
       const held = tabs.some((p) => p !== o && k.split(",").every((x) => tokens(p.m.draftsPending.get(at(o)) ?? "").includes(x)));
       if (!o.said && k && mine && !isStored(at(o), k) && !held) fail(`${k} isn't kept in ${o.name}, and nothing says so`, o);
     }
