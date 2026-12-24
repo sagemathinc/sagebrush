@@ -1131,8 +1131,8 @@ export class Machine extends CoreMachine {
       }
       if (cls === "beamer") this.setS("m:column", this.getS("m:sb@column"), true);
       // (the class's secnumdepth and tocdepth, as TeX Live's classes set them: book, report and KOMA's two 2, memoir 1, the
-      //  rest (article) 3; so an \addtocounter on them starts from the class's value)
-      { const d = depthOf(cls); for (const c of ["secnumdepth", "tocdepth"]) { const r = this.counterReg(c); if (r >= 0) this.regSet(r, d, true); } }
+      //  rest (article) 3, llncs's tocdepth 0; so an \addtocounter on them starts from the class's value)
+      { const d = depthOf(cls); for (const c of ["secnumdepth", "tocdepth"]) { const r = this.counterReg(c); if (r >= 0) this.regSet(r, cls === "llncs" && c === "tocdepth" ? 0 : d, true); } }
       this.pushArg(cls);
       coreClass.call(this, t);
       // (LaTeX's numbering of headings: each level's \the<counter> its parent's and its own, a book's sections within
