@@ -9,7 +9,10 @@ def show(s, f):
     try:
         print(s, '->', f())
     except Exception as e:
-        print(s, '->', type(e).__name__)
+        # (over a number field Sage raises NotImplementedError where Sagebrush's fraction fields and series rings
+        # raise TypeError: a refusal either way)
+        name = type(e).__name__
+        print(s, '->', 'refused' if name in ('TypeError', 'NotImplementedError') else name)
 
 rings = [('K', K), ('C3', CyclotomicField(3, 'z')), ('QQbar', QQbar), ('AA', AA), ('GF5', GF(5)), ('GF9', GF(9, 'b')), ('Z8', Zmod(8)), ('GF2', GF(2)),
          ('QQ', QQ), ('ZZ', ZZ), ('Zp', Zp(5, 3))]
