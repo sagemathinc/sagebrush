@@ -39,7 +39,7 @@ from .eval import (EMPTY_DOT, Callback, NotSupported, PlainCall, RError, ValuesC
 from .errors import _alias_frames, _as_method
 from .marks import CONDITION_CLASSES, R_METHOD_CLASSES
 from .methcall import _Method, _Unmatched, call_args, values_call
-from .values import (MISSING, NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym, chr_, int_, lgl, sym,
+from .values import (MISSING, NULL, Lang, MadeCall, RBuiltin, RClosure, RList, RVector, Sym, chr_, int_, lgl, sym,
                      user_marked, written_args)
 
 
@@ -392,6 +392,7 @@ def _entered(sess, name, e, found, call, actuals, via=None, inside=False):
         via = () if name in UNFRAMED else (getattr(e, "alias", None) or name,)
     m = _Method(f, call, actuals, name, classes, None if inside else sess.frame, via, name in VISIBLE)
     m.inside = inside and name in SHOWN
+    m.made = inside or getattr(e, "made", False) or isinstance(e, MadeCall)
     return m
 
 
@@ -567,6 +568,10 @@ class _InsideMethod(_Method):
     "condition" before the user's, from NextMethod() too."""
     __slots__ = ()
 
+    def __init__(self, *args):
+        _Method.__init__(self, *args)
+        self.made = True
+
 
 def condition_method(sess, name, found, v, e):
     """The _Method for the user's method found of name, conditionMessage() or conditionCall(), for condition v, called
@@ -655,7 +660,9 @@ def use_method(sess, call):
         shown = "c('%s')" % "', '".join(classes) if len(classes) > 1 else classes[0]
         raise RError("no applicable method for '%s' applied to an object of class \"%s\"" % (generic, shown), call)
     f, name, rest = found
-    return (yield _Method(f, values_call(name, call_args(frame.call)), frame.actuals, generic, rest, where))
+    m = _Method(f, values_call(name, call_args(frame.call)), frame.actuals, generic, rest, where)
+    m.made = None
+    return (yield m)
 
 
 def _next_shown(sess, m, v):
@@ -786,7 +793,7 @@ def next_method(sess, call):
     shown = [(t, a) for t, a in call_args(frame.call) if t is None or t not in [x for x, _ in added]] + added
     kind = _InsideMethod if type(m) is _InsideMethod else _Method
     then = kind(f, values_call(name, shown), actuals, m.generic, rest, m.frame)
-    then.inside = m.inside
+    then.inside, then.made = m.inside, None
     return (yield then)
 
 

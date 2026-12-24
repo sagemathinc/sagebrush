@@ -1,0 +1,1213 @@
+{
+ "cases": [
+  {
+   "id": "with-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "with-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "with-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "with-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "with-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "with-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" \"b\"\n"
+  },
+  {
+   "id": "with-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "with-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "with-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"object 'k' not found\"\n"
+  },
+  {
+   "id": "with-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "with-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"enclos\" \"envir\"  \"expr\"  \n"
+  },
+  {
+   "id": "with-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"data\" \"expr\"\n"
+  },
+  {
+   "id": "with-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"d\" \"k\"\n"
+  },
+  {
+   "id": "with-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n"
+  },
+  {
+   "id": "with-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"R_GlobalEnv\"\n"
+  },
+  {
+   "id": "with-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"\"\n"
+  },
+  {
+   "id": "with-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"object 'a' not found\"\n"
+  },
+  {
+   "id": "with-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a\n2 2\n3 3\n"
+  },
+  {
+   "id": "with-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 1 2\n2 2 4\n"
+  },
+  {
+   "id": "with-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 1 2\n2 2 4\n"
+  },
+  {
+   "id": "with-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n"
+  },
+  {
+   "id": "with-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "with-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"environment\"\n"
+  },
+  {
+   "id": "with-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 9\n"
+  },
+  {
+   "id": "with-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  7 14\n"
+  },
+  {
+   "id": "with-27",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n"
+  },
+  {
+   "id": "with-28",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 10\n"
+  },
+  {
+   "id": "with-more-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 8\n"
+  },
+  {
+   "id": "with-more-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 8\n"
+  },
+  {
+   "id": "with-more-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"object 'a' not found\"\n"
+  },
+  {
+   "id": "with-more-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 3 4\n"
+  },
+  {
+   "id": "with-more-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"z\"\n"
+  },
+  {
+   "id": "with-more-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "with-more-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 9\n"
+  },
+  {
+   "id": "with-more-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "with-more-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "with-more-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "with-more-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "with-more-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "with-more-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"q\"\n"
+  },
+  {
+   "id": "with-more-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 11 12\n"
+  },
+  {
+   "id": "with-more-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 100\n[1] 1\n"
+  },
+  {
+   "id": "with-more-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a w\n1 1 7\n2 2 7\n"
+  },
+  {
+   "id": "with-more-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  b\n1 3\n2 4\n"
+  },
+  {
+   "id": "with-more-18",
+   "status": 1,
+   "stderr": "Error in g() : bad\nCalls: with -> with.default -> eval -> eval -> h -> g\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "with-more-19",
+   "status": 0,
+   "stderr": "Warning message:\nIn h() : careful\n",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "with-more-22",
+   "status": 0,
+   "stderr": "Warning message:\nIn log(-1) : NaNs produced\n",
+   "stdout": "[1] NaN\n"
+  },
+  {
+   "id": "with-more-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "with-more-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n"
+  },
+  {
+   "id": "with-more-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 2\n[1] 3\n"
+  },
+  {
+   "id": "with-more-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 2\n"
+  },
+  {
+   "id": "with-more-27",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$a\n[1] 1 2\n\n$b\n[1] 3 4\n\n"
+  },
+  {
+   "id": "with-more-29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "with-more-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 4\n"
+  },
+  {
+   "id": "with-more-31",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 4\n"
+  },
+  {
+   "id": "with-more-32",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n"
+  },
+  {
+   "id": "with-more-33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n"
+  },
+  {
+   "id": "with-more-34",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n"
+  },
+  {
+   "id": "with-more-35",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" \"b\" \"z\"\n"
+  },
+  {
+   "id": "with-more-36",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  b\n3 7\n4 8\n"
+  },
+  {
+   "id": "with-more-37",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "with-more-38",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"\"\n"
+  },
+  {
+   "id": "with-more-39",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 8\n"
+  },
+  {
+   "id": "with-more-40",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "with-more-41",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 8\n"
+  },
+  {
+   "id": "with-more-42",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n"
+  },
+  {
+   "id": "with-more-43",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 8\n"
+  },
+  {
+   "id": "with-more-44",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 11\n"
+  },
+  {
+   "id": "with-more-45",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "with-more-46",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a b\n1 1 3\n2 2 6\n"
+  },
+  {
+   "id": "with-more-47",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "with-more-48",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"err\"\n"
+  },
+  {
+   "id": "with-more-50",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "with-more-52",
+   "status": 1,
+   "stderr": "Error in g(stop(\"no\")) : no\nCalls: with -> with.default -> eval -> eval -> g\nExecution halted\n",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "with-more-53",
+   "status": 0,
+   "stderr": "Warning message:\nIn log(-a) : NaNs produced\n",
+   "stdout": "[1] NaN\n"
+  },
+  {
+   "id": "with-more-54",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "with-more-55",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "with-more-56",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "with-more-57",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "with-more-58",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "with-more-59",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "with-more-60",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "with-more-61",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "with-more-62",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.732051\n"
+  },
+  {
+   "id": "with-more-63",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "with-more-64",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n"
+  },
+  {
+   "id": "builtin-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "builtin-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "builtin-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "builtin-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "builtin-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n[1] \"5\" \"5\" \"5\" \"5\" \"5\" \"5\" \"5\"\n"
+  },
+  {
+   "id": "builtin-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "builtin-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "builtin-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "builtin-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "builtin-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "builtin-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "builtin-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"y\"\n"
+  },
+  {
+   "id": "builtin-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n"
+  },
+  {
+   "id": "builtin-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "builtin-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n"
+  },
+  {
+   "id": "builtin-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"5\"\n"
+  },
+  {
+   "id": "builtin-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"[1] 5\"\n"
+  },
+  {
+   "id": "builtin-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "method-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "5 \n"
+  },
+  {
+   "id": "method-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 \n"
+  },
+  {
+   "id": "method-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "method-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "method-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "method-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "method-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"5\"\n"
+  },
+  {
+   "id": "method-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "method-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "method-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "method-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "method-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n"
+  },
+  {
+   "id": "method-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 77\n"
+  },
+  {
+   "id": "method-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "method-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 9\n"
+  },
+  {
+   "id": "method-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "method-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "method-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "method-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "method-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n"
+  },
+  {
+   "id": "method-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"err\"\n"
+  },
+  {
+   "id": "method-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "method-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "method-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "method-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "method-26",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "method-27",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n[1] 1\n"
+  },
+  {
+   "id": "method-28",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n[1] 0\n"
+  },
+  {
+   "id": "method-29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "method-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "method-31",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "method-32",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"5 a\"\n"
+  },
+  {
+   "id": "method-33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "method-34",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "method-35",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 8\n"
+  },
+  {
+   "id": "method-36",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 8\n"
+  },
+  {
+   "id": "method-37",
+   "status": 1,
+   "stderr": "Error in get(\"x\", parent.frame()) : object 'x' not found\nCalls: with -> with.default -> eval -> eval -> h -> get\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "method-38",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "method-39",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "method-41",
+   "status": 1,
+   "stderr": "Error in h.default(y) : bad 2\nCalls: with -> with.default -> eval -> eval -> h -> h.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "method-42",
+   "status": 0,
+   "stderr": "5\n",
+   "stdout": "[1] \"5\"\n"
+  },
+  {
+   "id": "method-43",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"v5\"\n"
+  },
+  {
+   "id": "method-44",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a + 5\n"
+  },
+  {
+   "id": "method-46",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5 2 3\n"
+  },
+  {
+   "id": "method-47",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  5 10\n"
+  },
+  {
+   "id": "method-48",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1\n\n"
+  },
+  {
+   "id": "method-49",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  q w v\n1 1 5 5\n2 2 5 5\n"
+  },
+  {
+   "id": "method-50",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1\n"
+  },
+  {
+   "id": "method-51",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "method-52",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "generic-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 \n"
+  },
+  {
+   "id": "generic-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "generic-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\"\n"
+  },
+  {
+   "id": "generic-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n1 \n\n"
+  },
+  {
+   "id": "generic-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\"\n"
+  },
+  {
+   "id": "generic-6",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1\n\n"
+  },
+  {
+   "id": "generic-7",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "generic-8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5 5\n"
+  },
+  {
+   "id": "generic-9",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"yes\"\n"
+  },
+  {
+   "id": "generic-10",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "generic-11",
+   "status": 0,
+   "stderr": "",
+   "stdout": "5 \n[1] 0\n"
+  },
+  {
+   "id": "generic-12",
+   "status": 0,
+   "stderr": "",
+   "stdout": "5 \n[1] 0\n"
+  },
+  {
+   "id": "generic-13",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "generic-14",
+   "status": 0,
+   "stderr": "",
+   "stdout": "5 \n"
+  },
+  {
+   "id": "generic-15",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "generic-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "generic-17",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3 4 5\n"
+  },
+  {
+   "id": "generic-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "5 \n"
+  },
+  {
+   "id": "generic-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5 2 1\n"
+  },
+  {
+   "id": "generic-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "generic-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "generic-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "generic-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n"
+  },
+  {
+   "id": "generic-24",
+   "status": 0,
+   "stderr": "",
+   "stdout": "4 \n"
+  },
+  {
+   "id": "generic-25",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"5\"\n"
+  },
+  {
+   "id": "generic-27",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"5\"\n"
+  },
+  {
+   "id": "generic-28",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "generic-29",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 5 5\n"
+  },
+  {
+   "id": "generic-30",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a\n1 5\n"
+  },
+  {
+   "id": "generic-31",
+   "status": 0,
+   "stderr": "",
+   "stdout": "6 \n"
+  },
+  {
+   "id": "generic-32",
+   "status": 0,
+   "stderr": "",
+   "stdout": "5 \n"
+  },
+  {
+   "id": "generic-33",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"5 \"\n"
+  },
+  {
+   "id": "generic-34",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1 \"\n"
+  },
+  {
+   "id": "generic-35",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 2 \n5 5 \n"
+  },
+  {
+   "id": "generic-36",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "generic-37",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    2    3\n"
+  },
+  {
+   "id": "generic-38",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "generic-39",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "generic-40",
+   "status": 0,
+   "stderr": "",
+   "stdout": "TRUE \nTRUE \n"
+  },
+  {
+   "id": "generic-41",
+   "status": 0,
+   "stderr": "",
+   "stdout": "5 \n"
+  },
+  {
+   "id": "generic-42",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "generic-43",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "generic-44",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "generic-45",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1\n"
+  },
+  {
+   "id": "generic-46",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 \n[1] 0\n"
+  },
+  {
+   "id": "generic-47",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"5\"\n"
+  },
+  {
+   "id": "generic-48",
+   "status": 1,
+   "stderr": "Error: 1\nExecution halted\n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/env/test_19.R",
+ "format": "rill-out",
+ "v": 1
+}

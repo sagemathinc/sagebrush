@@ -8,8 +8,8 @@ import collections
 
 from . import mem
 from .collate import key
-from .eval import (DATASETS, PLAIN, UNFORCED, Callback, EnvFrame, LazyArg, MaskScope, NotSupported, RError, _Frame, _Promise,
-                   _missing_error, plain_call)
+from .eval import (DATASETS, PLAIN, UNFORCED, Callback, EnvFrame, LazyArg, MaskScope, NotSupported, NullScope, RError,
+                   ValuesCall, _Frame, _Promise, _missing_error, plain_call)
 from .r_names import NAMES
 from .values import (BASE_ENV, EMPTY_ENV, GLOBAL_ENV, INNER, MISSING, NULL, ExitFunction, HiddenCall, Lang, MadeCall,
                      PathFrame, check_name,
@@ -803,6 +803,16 @@ def _called_by_builtin(konts, i):
                       konts[i - 1][0] == "environment" and isinstance(konts[i - 1][4], ExitFunction))
 
 
+def _written_call(konts, i):
+    """Whether the function whose entry is konts[i], under a builtin's Callback, was called where the builtin was: by a
+    call the program wrote in an argument the builtin evaluates (suppressWarnings(f())), or by do.call()."""
+    if konts[i - 1][0] != "callback":
+        return False
+    call = konts[i][1].call
+    return type(call) is Lang and isinstance(call.fn, (Sym, Lang)) or \
+        isinstance(call, ValuesCall) and (konts[i - 1][1].frame_names or ("",))[-1] == "do.call"
+
+
 # (the arguments, of builtins that are closures in R, that R forces in the function's own frame, besides sysframes.py's:
 # R 4.5.3, f <- function() { x <- 2; mget("x", envir = as.environment(-1)) }; f() has f's x)
 _OWN_FRAME = {("environmentName", "env"), ("parent.env", "env"), ("mget", "envir"), ("rm", "envir"),
@@ -1212,7 +1222,11 @@ def parent_frame(sess, call, args):
 
 def ancestor(sess, frame, n):
     """The environment n calls up from frame's function."""
+    from .withdata import NULLS
     for _ in range(n):
+        if any(around is frame for around, _ in NULLS):
+            # (with(NULL, f()) evaluates by eval() in the environment around it: parent.frame(2) in f)
+            raise NotSupported("parent.frame() of an eval call")
         for konts in reversed(sess.stacks):
             for k in reversed(konts):
                 if k[0] in ("closure", "closure_exit"):
@@ -1247,10 +1261,18 @@ def _caller(sess, frame):
                 if frame.via_recall:
                     frame = k[2]
                     continue
-                if _called_by_builtin(konts, i):
+                if frame.s3 is not None and frame.s3.made is None:
+                    # (a method UseMethod() or NextMethod() called has the generic's caller, R 4.5.3)
+                    frame = k[2]
+                    continue
+                if frame.s3 is not None and frame.s3.made:
+                    raise NotSupported("parent.frame() of a method a function like lapply() called")
+                if _called_by_builtin(konts, i) and not _written_call(konts, i):
                     # (R's apply functions are closures: their frame would be FUN's parent)
                     raise NotSupported("parent.frame() of a function a builtin called")
-                if data_around(konts, i):
+                data = data_around(konts, i)
+                # (with(NULL, f()) evaluates in the environment around it)
+                if data and not (data[1] is None and all(type(scope) is NullScope for scope, _ in data[0])):
                     # (with()'s environment, which Rill marks but doesn't keep)
                     raise NotSupported("parent.frame() of a function called inside with()'s data")
                 return k[2]

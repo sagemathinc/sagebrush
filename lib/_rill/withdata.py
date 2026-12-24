@@ -36,7 +36,7 @@ per element of data, are reserved (as strings) for as long as expr runs.
 from . import mem
 from .eval import (EMPTY_DOT, LOOP_FRAMES, NO_JUMP, PLAIN, Forcing, LazyArg, NotSupported, NullScope, RError, _dot_index,
                    _LoopJump, _own_entry, _Promise, _ReturnJump, ended, pending_calls)
-from .values import MISSING, NULL, Lang, RList, RVector, Sym
+from .values import MISSING, NULL, Lang, RClosure, RList, RVector, Sym
 
 # (R 4.5.3's primitives among Rill's builtins and evaluator forms, recorded from the oracle with is.primitive():
 # they are no frame of R's "Calls:" line, so an argument evaluated for one is evaluated in eval's own context)
@@ -308,26 +308,32 @@ _FUNCTION = frozenset(("parent.frame", "sys.call", "sys.function", "sys.nframe",
                        "UseMethod", "NextMethod", "standardGeneric"))
 
 
+# (those a function called from the expression asks for the expression's environment)
+_CALLER = frozenset(("parent.frame", "eval.parent"))
+_ASKED = _CALLER | {"UseMethod"}
+
+
 def _asks(expr):
     """Whether expr calls one of _FUNCTION, or has it as a value: not a variable of its own by that name, a formal or
-    one it assigns."""
+    one it assigns.  parent.frame() in a function expr makes is that function's caller, no question of expr's."""
     from .language import _children
     from .values import Formals
-    called, named, bound, stack = set(), set(), set(), [expr]
+    called, named, bound, stack = set(), set(), set(), [(expr, False)]
     while stack:
-        v = stack.pop()
+        v, inner = stack.pop()
         if isinstance(v, Sym):
             named.add(v.name)
         elif isinstance(v, Formals):
             bound.update(n for n, _ in v.items)
-            stack.extend(a for _, a in v.items)
+            stack.extend((a, inner) for _, a in v.items)
         elif isinstance(v, Lang):
             f = v.fn.name if isinstance(v.fn, Sym) else None
-            if f is not None:
+            if f is not None and not (inner and f in _CALLER):
                 called.add(f)
             if f in ("<-", "=") and v.args and isinstance(v.args[0][1], Sym):
                 bound.add(v.args[0][1].name)
-            stack.extend(a for _, a in _children(v)[f is not None:])
+            inner = inner or f == "function"
+            stack.extend((a, inner) for _, a in _children(v)[f is not None:])
     return not _FUNCTION.isdisjoint(called) or not _FUNCTION.isdisjoint(named - bound)
 
 
@@ -338,7 +344,32 @@ def own_environment(sess, expr):
         return False
     from .evalenv import _names_used
     names = _names_used(expr)
-    return not _ENVIRONMENT.isdisjoint(names) and (_FUNCTION.isdisjoint(names) or not _asks(expr))
+    if _ENVIRONMENT.isdisjoint(names) and not _called_ask(sess, expr):
+        return False
+    return _FUNCTION.isdisjoint(names) or not _asks(expr)
+
+
+def _called_ask(sess, expr):
+    """Whether a function of the user's that expr names asks for the environment it is called from, or may have a
+    method that does."""
+    from .evalenv import _names_used
+    for name in _names_used(expr):
+        f = _function(sess, name)
+        if f is not None and not _ASKED.isdisjoint(_names_used(f.definition)):
+            return True
+    return False
+
+
+def _function(sess, name):
+    """The user's function name is in the environment around the data, or None."""
+    frame = sess.frame
+    while frame is not None:
+        v = frame.bindings.get(name) if type(frame.bindings) is dict else None
+        if isinstance(v, RClosure):
+            return v
+        frame = frame.parent
+    v = sess.globals.get(name)
+    return v if isinstance(v, RClosure) else None
 
 
 class Enclosed:

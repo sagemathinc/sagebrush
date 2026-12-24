@@ -11,12 +11,15 @@ class _Method(_Entry):
     on ([] for a default) and the frame methods are looked for from.  via: the frames of a builtin generic it was
     called from, on an error's "Calls:" line; visible: its value prints even when it is invisible, as a primitive's
     does.  generic None: no method, but a user's own replacement function (replace.py).  inside: whether a function of
-    R's called the generic, which has no default of the program's then (s3.shown_method)."""
-    __slots__ = ("target", "call", "actuals", "generic", "classes", "frame", "via", "visible", "inside")
+    R's called the generic, which has no default of the program's then (s3.shown_method).  made: whether one of
+    R's functions made the call of a builtin generic (sapply(x, length)): its frame is the method's parent.frame();
+    None for UseMethod()'s and NextMethod()'s, whose is the generic's caller."""
+    __slots__ = ("target", "call", "actuals", "generic", "classes", "frame", "via", "visible", "inside", "made")
 
     def __init__(self, target, call, actuals, generic, classes, frame, via=(), visible=False):
         self.target, self.call, self.actuals, self.generic = target, call, actuals, generic
         self.classes, self.frame, self.via, self.visible, self.inside = classes, frame, via, visible, False
+        self.made = False
 
     def written(self, actuals):
         """actuals, those the generic wasn't given through `...` as their expressions, as an "unused argument" error
