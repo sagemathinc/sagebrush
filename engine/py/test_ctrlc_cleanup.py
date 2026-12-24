@@ -480,7 +480,9 @@ def test_gc_wall_time_smoke():
     the injected clock's, above."""
     t1, t2, t3, (PER, BUDGET, ALIVE) = _gc_time_cases(False)
     bound = 4 * (BUDGET + PER + 0.03)
-    mid = [sorted(t)[len(t) // 2] for t in (t1, t2, t3)]
+    # (the lower one of two: case 3 goes in the file system's order and may take only two passes)
+    mid = [sorted(t)[(len(t) - 1) // 2] for t in (t1, t2, t3)]
+    assert len(t1) > 1 and len(t2) > 1, (len(t1), len(t2))  # (the real clock stops a pass, so one pass can't do a whole case)
     assert max(mid) <= bound, (mid, max(t1), max(t2), max(t3), bound)
     print("gc under real time (smoke): median passes of %.3f, %.3f and %.3f s (4x bound %.3f; the longest %.3f s), %d, %d and %d passes: ok"
           % (*mid, bound, max(t1 + t2 + t3), len(t1), len(t2), len(t3)))
