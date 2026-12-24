@@ -37,3 +37,10 @@ for f in (1/y, y/(y + 1), y, 1/r, r/t):
 print(sum([1/y, I]), sum([I, 1/y]), sum([1/r, I]), prod([I, 1/y, I]), I in [1/y, 1/r], I in [y/y*I, 1/y], I in [I*(r/r)])
 f = 1/AA['y'].gen()
 print(T(lambda: f + I^2), T(lambda: I^2*f))
+# polynomials over the parent of I: its base ring is that field, and QuadraticField(-1, 'I') is another one, with maps both ways
+G = parent(I); t = G['t'].gen(); Q = QuadraticField(-1, 'I'); q = Q['t'].gen(); c = (I*t)[1]; j = Q.gen()
+print(G['t'].base_ring() == G, parent(t[1]) == G, (t + I).base_ring() == G, G == Q, Q == G, G['t'] == Q['t'], Q['t'].base_ring() == G)
+print((t^2 + 1)(I), (t^2 + 1).subs(t=I), (t + I)(1 + I), (t + I)(t + 1), (I*t^2 + t)(I/2), (q^2 + 1)(I), (x^2 + 1)(I), (t^2 + 1)(j), (t + I)(q))
+print(c == I, I == c, hash(c) == hash(I), {I: 1}.get(c), [c].index(I), c*I, c - I, c + sqrt(2), c + j, j*c, c == j, j in G, c in Q)
+print(q + t, t*q, q == t, t - q, q + c, t + j, gcd(q^2 + 1, t - I), G['t'](q + 1), Q['t'](t + I), (t^2 + 1).factor(), (t^2 + 1).roots(), G['t']([I, 1]), G['t']([j, 1]))
+print(T(lambda: (l^2 + 1)(I)), T(lambda: (GF(7)['y'].gen() + 1)(I)), (QQbar['y'].gen() + 1)(I))

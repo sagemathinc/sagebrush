@@ -1001,8 +1001,8 @@ def _meet_i(c, f):
     R = f.parent()
     B = R.base_ring()
     if type(f).__name__ == "Polynomial":
-        from _sage_nf import QuadraticField
-        B = QuadraticField(-1, "I")
+        from _sage_nf import _gaussian_coordinates
+        B = _gaussian_coordinates()
         R = B[R.variable_name()]
     i = _own_i(c, B)
     return None if i is None else (R(f), R(i))

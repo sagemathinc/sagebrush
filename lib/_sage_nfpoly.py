@@ -95,8 +95,9 @@ class PolynomialRing_nf_:
 
     def __init__(self, K, name):
         if type(K).__name__ == "_GaussianField":
-            # (the field of I has symbolic elements; this one is equal to it in Sage, and has coordinates)
-            K = _sa().QuadraticField(-1, "I")
+            # (the elements of the field of I are symbolic; those of this one, equal to it, have coordinates)
+            from _sage_nf import _gaussian_coordinates
+            K = _gaussian_coordinates()
         self._base = K
         self._name = name
 
@@ -648,6 +649,8 @@ class Polynomial_nf:
         if isinstance(b, Polynomial_nf):
             if b._ring is R or b._ring == R:
                 return b
+            if b._ring._name == R._name and _sage_nf._both_q_i(b._ring._base, R._base):
+                return Polynomial_nf(R, [R._base(c) for c in b._c])
             raise TypeError("unsupported operand parent(s) for polynomials: '%r' and '%r'" % (R, b._ring))
         from _sage_poly import Polynomial
         if isinstance(b, Polynomial):
@@ -657,7 +660,7 @@ class Polynomial_nf:
         # (an element of another number field doesn't coerce, though K(x)
         # converts a rational one: mixed arithmetic is coercion, as Sage;
         # an element of a cyclotomic field inside R's does)
-        if isinstance(b, _sage_nf.NumberFieldElement) and b._K is not R._base and not _sage_nf._cyclo_maps(b._K, R._base):
+        if isinstance(b, _sage_nf.NumberFieldElement) and b._K is not R._base and not _sage_nf._cyclo_maps(b._K, R._base) and not _sage_nf._both_q_i(b._K, R._base):
             return None
         try:
             return Polynomial_nf(R, [R._base(b)])
@@ -851,6 +854,9 @@ class Polynomial_nf:
             if b is None:
                 return NotImplemented
         elif b._ring is not self._ring and b._ring != self._ring:
+            import _sage_nf
+            if self.variable_name() == b.variable_name() and _sage_nf._both_q_i(self._ring._base, b._ring._base):
+                return self._c == [self._ring._base(c) for c in b._c]
             if self.variable_name() != b.variable_name() or len(self._c) > 1 or len(b._c) > 1:
                 return False
             if not (self._ring._base == b._ring._base):

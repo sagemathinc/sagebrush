@@ -483,6 +483,8 @@ class NumberField_absolute(_ParentMethods):
     def _same_embedded_root(self, other):
         # Real and complex targets give distinct parents, but coordinates
         # in the same generator carry across unchanged in both directions.
+        if _both_q_i(self, other):
+            return True
         if self._uf != other._uf or self._name != other._name or type(self) is not type(other):
             return False
         if not self._emb or not other._emb:
@@ -2667,7 +2669,7 @@ class _GaussianField(NumberField_absolute):
     """The parent of the distinguished I, whose elements use the symbolic wire format."""
 
     def __eq__(self, other):
-        return self is other
+        return self is other or other is not None and other is _COORDINATES
 
     __hash__ = NumberField_absolute.__hash__
 
@@ -2692,6 +2694,28 @@ class _GaussianField(NumberField_absolute):
 
 
 _GAUSSIAN = None
+
+
+_COORDINATES = None
+
+
+def _gaussian_coordinates():
+    """The field of I once more, with elements a + b*I that have coordinates,
+    for polynomials over it: equal to the parent of I, and as in Sage not to
+    QuadraticField(-1, 'I')."""
+    global _COORDINATES
+    if _COORDINATES is None:
+        K = NumberField_absolute([1, 0, 1], "I", "1*I", irreducible=True)
+        K._embedding_key = ("complex", 1, "I")
+        _COORDINATES = _unique(K)
+    return _COORDINATES
+
+
+def _both_q_i(K, L):
+    """Whether one of K and L is the field of I and the other
+    QuadraticField(-1, 'I'), which map to each other."""
+    mine = lambda F: F is _COORDINATES or type(F) is _GaussianField
+    return (mine(K) or mine(L)) and (K._uf, K._name, K._emb) == (L._uf, L._name, L._emb)
 
 
 def _gaussian_field():

@@ -109,3 +109,8 @@ r/t I ((r + I*t)/t, Fraction Field of Multivariate Polynomial Ring in r, t over 
 ((r + (-I)*t)/t, Fraction Field of Multivariate Polynomial Ring in r, t over Algebraic Field) ((-r + I*t)/t, Fraction Field of Multivariate Polynomial Ring in r, t over Algebraic Field) (r/(I*t), Fraction Field of Multivariate Polynomial Ring in r, t over Algebraic Field) (I*t/r, Fraction Field of Multivariate Polynomial Ring in r, t over Algebraic Field) False False
 (I*y + 1)/y (I*y + 1)/y (I*r + 1)/r (-1)/y False True True
 ((-y + 1)/y, Fraction Field of Univariate Polynomial Ring in y over Algebraic Real Field) (-1/y, Fraction Field of Univariate Polynomial Ring in y over Algebraic Real Field)
+True True True False False False False
+0 0 2*I + 1 t + I + 1 1/4*I 0 0 0 t + I
+True True True 1 0 -1 0 sqrt(2) + I 2*I -1 True True True
+2*t t^2 True 0 t + I t + I t - I t + 1 t + I (t - I) * (t + I) [(I, 1), (-I, 1)] t + I t + I
+TypeError TypeError I + 1

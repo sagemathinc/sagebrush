@@ -3931,6 +3931,11 @@ def _value_over(B, x):
     P = getattr(x, "parent", None)
     if type(x) is int or callable(P) and P() is B:
         return x, None
+    if getattr(x, "_gaussian", False) and (B is _sa().QQbar or _ring_kind(B) == "nf"):
+        # (I is an element of B, if B has it)
+        from _sage_frac import _own_i
+        i = _own_i(x, B)
+        x = x if i is None else i
     _frac_more()._check_values(B, [x])
     T = _common_parent(B, [x])
     if T is not None:
