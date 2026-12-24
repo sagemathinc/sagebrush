@@ -1010,6 +1010,9 @@ class Polynomial_nf:
             return sa.PolynomialRing(R, self._ring._name, sparse=self._ring._sparse, _internal=True)([R(_rational(c)) for c in self._c])
         if is_number_field(R):
             return PolynomialRing_nf(R, self._ring._name, self._ring._sparse)(self._c)
+        if R is sa.AA or R is sa.QQbar or getattr(R, "_numeric", False):
+            # (by the field's embedding)
+            return sa.PolynomialRing(R, self._ring._name, _internal=True)([R(c) for c in self.list()])
         # a polynomial ring
         return R(self._c)
 

@@ -5876,7 +5876,7 @@ class MFraction:
 
     def __eq__(self, o):
         if type(o).__name__ == "FractionFieldElement" and type(o._num).__name__ == "_TowerPolynomial":
-            return o == self
+            return o.__eq__(self)  # (not o == self: without a common ring that asks here again)
         if type(o).__name__ == "_TowerPolynomial" and o.parent()._inner != self._num.parent():
             return o == self
         t = self._pair(o, "==")
