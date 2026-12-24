@@ -185,6 +185,7 @@ try {
     check(!v.copy && v.look.state === "stale" && v.look.stale && v.look.label === "stale" && v.next === "7" && v.exported.execution_count === 8 &&
       [v.live, v.record, v.reopened].every((c) => c.code === "1+1" && c.n === "8" && c.outputs[0]?.text === "[1] 2\n"),
       `${kind}: a late result is shown in a notebook reopened with another interpreter or none, and the next edit keeps it`, v);
+    check(v.look.kept.includes("[1] 2") && v.look.deleted === (kind.startsWith("otherLive") ? true : undefined), `${kind}: …and stays shown when the interpreter that ran it restarts${v.look.deleted ? ", its cell deleted before and restored after" : ""}`, v);
   }
   for (const kind of ["otherSilent", "otherSilentNone", "otherSilentJournal"]) {
     const v = r.late[kind];
@@ -280,7 +281,9 @@ try {
       const u = r.late[kind + suffix];
       check(!u.copy && [u.record, u.reopened].every(([a, b, c]) => a.n === "8" && c.n === "9" &&
         b.code.replace(/\r\n/g, "\n") === (kind === "blankCRLF" ? " \n" : "") && b.n === null &&
-        b.outputs.length === 0 && b.metadata?.tags?.[0] === "keep" && !b.metadata.sagebrush),
+        b.outputs.length === 0 && b.metadata?.tags?.[0] === "keep" &&
+        // (nothing of the run's left; the line endings of its file noted)
+        JSON.stringify(b.metadata.sagebrush_source) === (kind === "blankCRLF" ? '[" \\r\\n"]' : undefined)),
         `${kind}${suffix}: clear an imported blank with its original count and line endings`, u);
     }
   }
@@ -297,6 +300,11 @@ try {
       cs[1].code === code && (cs[2].code === "44" || recovered)),
       `${kind}: the stored error survives retry and the edit survives in the original or a recovery copy`, { record: v.record, recovered, error: v.error });
   }
+  {
+    const v = r.late.resent;
+    check(v.opened && v.end !== "waits" && v.letGo && v.output.length === 1 && (v.record[1] === "3" || v.copy?.[1] === "3"),
+      "a failed save sent again behind a late result's: both end, both are stored, and the store lets go", v);
+  }
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));
@@ -306,7 +314,7 @@ try {
   server?.stop(true);
   await sleep(100);
   rmSync(site, { recursive: true, force: true });
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks} checks\n  ` + fails.join("\n  ") : `ok: ${checks} checks`);
 process.exit(fails.length ? 1 : 0);

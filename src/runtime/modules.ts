@@ -12,6 +12,7 @@ import { INTR, INTR_GRADING } from "./interrupt";
 import { fullGc } from "./gc";
 import * as Ty from "./types";
 import { builtins, stdout, stderr, stdin, sysRef } from "./builtins";
+import { readSource } from "./source-coding";
 import * as FD from "./fdlibm";
 import * as CR from "./crmath";
 import * as PG from "./pygamma";
@@ -28,6 +29,11 @@ const factories: Record<string, (m: any) => void> = Object.create(null);
 // before an import returns it (raises to refuse: src/compile.ts).
 export const loader: {
   load: (name: string) => any | null;
+  // Notebook import dependencies, including negative searches and sys.modules hits.
+  search?: (base: string, isPackage: boolean) => void;
+  cached?: (module: any, name?: string) => void;
+  // A module file found on sys.path, about to run (raises to refuse it: web/worker.ts, the notebook's import rule).
+  admit?: (name: string, file: string, source: string) => void;
   exec: (src: string, g: any, mode: string, filename: string, opts?: { sage?: boolean; warned?: boolean; optimize?: number; future?: boolean }) => any;
   graded: (name: string, m: any) => void;
   astTree: (src: string, filename: string, mode: "exec" | "eval" | "single" | "func_type", featureVersion?: number) => any;
@@ -198,6 +204,7 @@ export function importModule(name: string): any {
     // (an import while a grading allowance is armed: a module already loaded is checked too, not only one
     // being loaded; bit 3 read as src/compile.ts reads it, not an interrupt poll; the hardening review's Q7 ruling on #628)
     if (Atomics.load(INTR, 0) & INTR_GRADING) loader.graded(name, existing);
+    loader.cached?.(existing, name);
     return existing;
   }
   const dot = name.lastIndexOf(".");
@@ -341,6 +348,13 @@ newBuiltinModule("_pyjs_ast", (m) => {
     if (typeof src !== "string" || typeof filename !== "string" || typeof version !== "number" || !["exec", "eval", "single", "func_type"].includes(mode)) raise(T.TypeError, "tree(source: str, filename: str, mode: 'exec', 'eval', 'single' or 'func_type', feature_version: int)");
     return loader.astTree(src, filename, mode, version < 0 ? undefined : version);
   }, "tree");
+  // (the str that compile() reads a bytes source as: its BOM, coding declaration or UTF-8, and their SyntaxErrors)
+  m.source = builtin((src: any, filename: any) => {
+    // (a str subclass is its value, as CPython's compile() takes one)
+    const name = typeof filename === "string" ? filename : isinstance(filename, T.str) ? unbox(filename) : undefined;
+    if (!(src instanceof PyBytes) || typeof name !== "string") raise(T.TypeError, "source(source: bytes, filename: str)");
+    return readSource(src.a.subarray(0, src.n), name, "string");
+  }, "source");
 });
 
 // builtins.__import__, and the import statements, which call a replaced
@@ -508,7 +522,11 @@ export function importFrom(m: any, name: string): any {
     raise(T.ImportError, `cannot import name '${name}' from '${typeName(m)}' object`);
   }
   const v = m[name];
-  if (v !== undefined && Object.prototype.hasOwnProperty.call(m, name)) return v;
+  if (v !== undefined && Object.prototype.hasOwnProperty.call(m, name)) {
+    // A previously imported child can already be bound on the package.
+    loader.cached?.(v);
+    return v;
+  }
   // (a session's module, Sage mode's __main__: a Sage name not loaded yet, `from __main__ import X`)
   if (m[NS_LAZY] !== undefined) {
     const lv = lazyName(m[NS_LAZY], name);
@@ -2020,6 +2038,58 @@ newBuiltinModule("math", (m) => {
     if (r === 0n) return a < 0 || Object.is(a, -0) ? -0 : 0;
     return fromOrd(r);
   };
+  // math.fma(x, y, z), Python 3.13's: x*y + z rounded once. Exact in integers: each float is an integer times a power
+  // of two, so is the sum, whose leading bits are then rounded half to even
+  const parts = (x: number): [bigint, number] => {
+    bitsF[0] = x;
+    const b = bitsI[0];
+    const e = Number((b >> 52n) & 0x7ffn), f = b & 0xfffffffffffffn;
+    const m = e === 0 ? f : f | 0x10000000000000n;
+    return [x < 0 ? -m : m, (e === 0 ? 1 : e) - 1075];
+  };
+  // (a NaN with its sign and payload, quiet)
+  const quiet = (x: number): number => {
+    bitsF[0] = x;
+    bitsI[0] |= 0x8000000000000n;
+    return bitsF[0];
+  };
+  const fmaOf = (x: number, y: number, z: number): number => {
+    // (of several NaNs y's, then x's, then z's: what CPython's gives on x86-64, whose instruction chooses so)
+    for (const v of [y, x, z]) if (Number.isNaN(v)) return quiet(v);
+    // (a zero product or an infinity: no rounding of the product to avoid)
+    if (x === 0 || y === 0 || !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return Number.isFinite(x) && Number.isFinite(y) ? (Number.isFinite(z) ? x * y + z : z) : x * y + z;
+    const [mx, ex] = parts(x), [my, ey] = parts(y), [mz, ez] = parts(z);
+    const ep = ex + ey, e = z === 0 ? ep : Math.min(ep, ez);
+    const s = ((mx * my) << BigInt(ep - e)) + (z === 0 ? 0n : mz << BigInt(ez - e));
+    if (s === 0n) return 0;
+    const a = s < 0n ? -s : s;
+    // (drop: the bits below the last place of the result, a subnormal's 2^-1074 at least)
+    const drop = Math.max(a.toString(2).length - 53, -1074 - e);
+    let q = a, k = e;
+    if (drop > 0) {
+      const d = BigInt(drop), half = 1n << (d - 1n), rest = a & ((1n << d) - 1n);
+      q = a >> d;
+      if (rest > half || (rest === half && (q & 1n) === 1n)) q++;
+      k += drop;
+    }
+    // (q at most 2^53, k at least -1074: exact, in two steps where 2^k is no double)
+    let r = Number(q);
+    if (k > 1000) (r *= 2 ** 1000), (k -= 1000);
+    if (k > 1023) return s < 0n ? -Infinity : Infinity;
+    if (k < -1000) (r *= 2 ** -74), (k += 74);
+    r *= 2 ** k;
+    return s < 0n ? -r : r;
+  };
+  fn(m, "fma", (...args: any[]) => {
+    if (args.length !== 3) raise(T.TypeError, `fma expected 3 arguments, got ${args.length}`);
+    const [a, b, c] = args;
+    const x = F(a), y = F(b), z = F(c), r = fmaOf(x, y, z);
+    if (Number.isNaN(r) && !Number.isNaN(x) && !Number.isNaN(y) && !Number.isNaN(z)) raise(T.ValueError, "invalid operation in fma");
+    if (!Number.isFinite(r) && Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)) raise(T.OverflowError, "overflow in fma");
+    return O.mkfloat(r);
+  });
+  m.fma.$argRange = [3, 3]; // (its own check, with CPython's message)
+  m.fma.$kw = (pos: any[], names: string[]) => (names.length ? raise(T.TypeError, "math.fma() takes no keyword arguments") : m.fma(...pos));
   m.nextafter = builtin((x: any, y: any, steps: any) => {
     let n = 1n;
     if (steps !== undefined && steps !== null) {
@@ -2359,7 +2429,7 @@ export class MT {
     if (isinstance(x, T.int) && lookupType(typeOf(x), "_pyjs_numpy_scalar") !== true) x = O.index(x);
     // seed(None): 256 bits of os.urandom, as CPython (it was the clock)
     if (x === null || x === undefined) v = [...(require("crypto").randomBytes(32) as Uint8Array)].reduce((a, b) => (a << 8n) | BigInt(b), 0n);
-    else if (O.isPyInt(x)) v = BigInt(typeof x === "boolean" ? +x : x);
+    else if (O.isPyInt(x)) v = BigInt(x);
     // (anything else, a float say: its hash cast to unsigned, as CPython's random_seed; the exact hash, never a
     // double's rounding of it: hash(1.5) is 2^60 + 1)
     else v = BigInt.asUintN(64, BigInt(O.hashExact(x)));
@@ -2394,29 +2464,82 @@ export class MT {
   }
 }
 
+// _random.Random's instances: the generator behind a `$` name, so an attribute a subclass's instance sets (`mt`,
+// `random`) is the instance's own, never the runtime's.
+export class PyRandom {
+  // (a class over it adds no JS layout: bases together, and __class__ assignment; object.ts's objectType)
+  static $joins = true;
+  $g = new MT();
+}
 newBuiltinModule("_random", (m) => {
-  const RandomType = Ty.builtinTypeFor("Random", MT, "_random", (x: any = undefined) => {
-    const r = new MT();
-    r.seed(x === undefined ? null : x);
+  // (random_seed's argument: one, positional; none is None)
+  const seed = (r: PyRandom, what: string, args: any[]): null => {
+    if (args.length > 1) raise(T.TypeError, `${what} expected at most 1 argument, got ${args.length}`);
+    r.$g.seed(args.length ? args[0] : null);
+    return null;
+  };
+  // (made with an all-zero state, then seeded by __init__, as CPython's PyType_GenericNew and random_init: a subclass
+  // whose __init__ never seeds draws zeros, as there. One word of the zeroed state is index 0, not "never seeded")
+  const make = (cls: any): PyRandom => {
+    const r = new PyRandom();
+    r.$g.mti = 0;
+    if (cls !== RandomType) Object.setPrototypeOf(r, cls.$ctor!.prototype);
+    return r;
+  };
+  const RandomType = Ty.builtinTypeFor("Random", PyRandom, "_random", (...args: any[]) => {
+    const r = make(RandomType);
+    seed(r, "Random", args);
     return r;
   });
-  Ty.method(RandomType, "seed", (r: MT, x: any = null) => (r.seed(x), null));
-  Ty.method(RandomType, "random", (r: MT) => O.mkfloat(r.random()));
+  (RandomType as any).$tpName = "_random.Random";
+  Ty.subclassable(RandomType, PyRandom);
+  Ty.allocator(RandomType, (cls: any, ..._args: any[]) => make(cls), (pos) => make(pos[0]));
+  const noKeywords = (names: string[]) => {
+    if (names.length) raise(T.TypeError, "Random() takes no keyword arguments");
+  };
+  (RandomType as any).$kw = (pos: any[], names: string[], _values: any[]) => (noKeywords(names), RandomType(...pos));
+  // (the methods' own help, CPython's __doc__ and __text_signature__)
+  const documented = (f: any, signature: string, doc: string) => ((f.__text_signature__ = signature), (f.__doc__ = doc), f);
+  const init = Ty.method(RandomType, "__init__", (r: PyRandom, ...args: any[]) => seed(r, "Random", args));
+  (init as any).$kw = (pos: any[], names: string[], _values: any[]) => (noKeywords(names), init(...pos));
+  documented(Ty.method(RandomType, "seed", (r: PyRandom, ...args: any[]) => seed(r, "seed", args)), "($self, n=None, /)",
+    "seed([n]) -> None.\n\nDefaults to use urandom and falls back to a combination\nof the current time and the process identifier.");
+  // (a wrong count named as CPython's METH_O and METH_NOARGS do, "Random.random() takes no arguments")
+  const counted = (name: string, signature: string, doc: string, f: any) => documented(Ty.method(RandomType, name, f, null, undefined, `Random.${name}`), signature, doc);
+  counted("random", "($self, /)", "random() -> x in the interval [0, 1).", (r: PyRandom) => O.mkfloat(r.$g.random()));
   // (k an index, as CPython's uint64_t argument: a float or a str a TypeError, a negative one or one past 64 bits a
   // ValueError or OverflowError in its words; a large one a MemoryError, getrandbits's admission)
-  Ty.method(RandomType, "getrandbits", (r: MT, k: any) => {
+  counted("getrandbits", "($self, k, /)", "getrandbits(k) -> x.  Generates an int with k random bits.", (r: PyRandom, k: any) => {
     const i = O.index(k);
     if (i < 0) raise(T.ValueError, "Cannot convert negative int");
     if (BigInt(i) >= 1n << 64n) raise(T.OverflowError, "Python int too large for C uint64_t");
-    return r.getrandbits(Number(i), String(i));
+    return r.$g.getrandbits(Number(i), String(i));
   });
-  Ty.method(RandomType, "getstate", (r: MT) => tuple([3, tuple([...r.mt, r.mti]), null]));
-  Ty.method(RandomType, "setstate", (r: MT, st: any) => {
-    const inner = O.toArray(st[1]);
-    r.mt = Uint32Array.from(inner.slice(0, 624).map(Number));
-    r.mti = Number(inner[624]);
+  // (random_getstate and random_setstate: a flat tuple of the 624 words and the index, checked whole before any of the
+  // state changes; a word is a C unsigned long, its low 32 bits kept)
+  counted("getstate", "($self, /)", "getstate() -> tuple containing the current state.", (r: PyRandom) => tuple([...r.$g.mt, r.$g.mti]));
+  counted("setstate", "($self, state, /)", "setstate(state) -> None.  Restores generator state.", (r: PyRandom, st: any) => {
+    if (!isinstance(st, T.tuple)) raise(T.TypeError, "state vector must be a tuple");
+    if (st.length !== 625) raise(T.ValueError, "state vector is the wrong size");
+    const mt = new Uint32Array(624);
+    for (let i = 0; i < 624; i++) {
+      const x = unbox(st[i]);
+      // (a NumPy integer, an int only here, is refused as there)
+      if (!O.isPyInt(x) || lookupType(typeOf(st[i]), "_pyjs_numpy_scalar") === true) raise(T.TypeError, "an integer is required");
+      const w = BigInt(x);
+      if (w < 0n) raise(T.OverflowError, "can't convert negative value to unsigned int");
+      if (w >= 1n << 64n) raise(T.OverflowError, "Python int too large to convert to C unsigned long");
+      mt[i] = Number(w & 0xffffffffn);
+    }
+    const at = BigInt(O.index(st[624]));
+    if (at >= 1n << 63n || at < -(1n << 63n)) raise(T.OverflowError, "Python int too large to convert to C long");
+    if (at < 0n || at > 624n) raise(T.ValueError, "invalid state");
+    r.$g.mt = mt;
+    r.$g.mti = Number(at);
     return null;
   });
+  RandomType.$dict.set("__doc__", "Random() -> create a random number generator with its own internal state.");
+  m.__doc__ = "Module implements the Mersenne Twister random number generator.";
   m.Random = RandomType;
 });
 
@@ -2654,7 +2777,7 @@ newBuiltinModule("_fs", (m) => {
   const fs = require("fs");
   fn(m, "read", (path: string) => {
     try {
-      return new PyBytes(new Uint8Array(fs.readFileSync(at(path))));
+      return new PyBytes(new Uint8Array((fs.readData ?? fs.readFileSync)(at(path))));
     } catch (e: any) {
       return oserr(e, path);
     }
@@ -2755,6 +2878,12 @@ newBuiltinModule("_fs", (m) => {
     }
     return null;
   });
+  // (importlib.reload's source, about to run in a module's namespace: as an import's, loader.admit may refuse it. Its
+  // bytes are read as an import reads them, so both name a source alike)
+  fn(m, "admit_module", (name: any, path: any, source: PyBytes) => {
+    loader.admit?.(String(name), require("path").resolve(String(at(path))), readSource(source.a.subarray(0, source.n), path, "string"));
+    return null;
+  });
   // Denied by a sandbox counts as absent, as os.path.exists does for EACCES.
   const quiet = (f: () => boolean) => {
     try {
@@ -2765,7 +2894,9 @@ newBuiltinModule("_fs", (m) => {
       return false;
     }
   };
-  fn(m, "exists", (path: string) => quiet(() => fs.existsSync(at(path))));
+  fn(m, "exists", (path: string) => quiet(() => (fs.existsRead ?? fs.existsSync)(at(path))));
+  // Exclusive creation is a write, even though it must first check for a collision.
+  fn(m, "exists_for_create", (path: string) => quiet(() => fs.existsSync(at(path))));
   // (open()'s "a": whether an existing file may be written, before its first flush writes it; one not there yet is
   // made at that flush, its error raised there)
   fn(m, "may_append", (path: string) => {
@@ -2776,7 +2907,7 @@ newBuiltinModule("_fs", (m) => {
     }
     return null;
   });
-  fn(m, "isdir", (path: string) => quiet(() => fs.existsSync(at(path)) && fs.statSync(at(path)).isDirectory()));
+  fn(m, "isdir", (path: string) => quiet(() => fs.statSync(at(path)).isDirectory()));
   // (CPython's path_converter, for os.path (lib/posixpath.py): a path argument
   // of stat ("stat", allowFd), lstat ("lstat"), or posix._path_normpath and
   // _path_splitroot_ex (not strict). In its order: a str or bytes, a
@@ -3230,7 +3361,19 @@ newBuiltinModule("os", (m) => {
   m.system.$sig = { args: ["command"], posonly: 0, vararg: null, kwonly: [], kwarg: null };
   fn(m, "getpid", () => process.pid);
   fn(m, "cpu_count", () => nodeOs.cpus().length);
-  fn(m, "urandom", (n: any) => new PyBytes(new Uint8Array(require("crypto").randomBytes(Number(n)))));
+  fn(m, "urandom", (n: any) => {
+    const i = BigInt(O.index(n));
+    if (i >= 1n << 63n || i < -(1n << 63n)) raise(T.OverflowError, "Python int too large to convert to C ssize_t");
+    const size = Number(i);
+    if (size < 0) raise(T.ValueError, "negative argument not allowed");
+    admitHeap(size, `urandom(${i})`);
+    // (in parts: node's randomBytes makes at most 2^31 - 1 at once)
+    const { randomBytes } = require("crypto"), most = 2 ** 26;
+    if (size <= most) return new PyBytes(new Uint8Array(randomBytes(size)));
+    const out = new Uint8Array(size);
+    for (let at = 0; at < size; at += most) out.set(randomBytes(Math.min(most, size - at)), at);
+    return new PyBytes(out);
+  });
   fn(m, "fspath", (p: any) => {
     // (a str or bytes, subclasses included, as it is; a bytearray is neither)
     if (isinstance(p, T.str) || isinstance(p, T.bytes)) return p;
