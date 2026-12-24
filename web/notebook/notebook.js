@@ -4135,7 +4135,12 @@ export function createNotebook(root, opts = {}) {
     budget = a === "always" ? Infinity : a === "never" ? 0 : typeof a === "number" && a >= 0 ? a : opts.budget ?? 10000;
     for (const c of cells()) if (c.type === "code") showManual(c);
     if (kernel.reactive) reactiveSync();
-    else engine().load({ fresh: kernel.ran ?? new Set() });
+    else {
+      // (`ranAs`: an interpreter taken back from an earlier page: a cell is as it ran only if it would be sent as the same
+      // code, in the same language)
+      const ran = kernel.ran ?? new Set(), as = kernel.ranAs, r = engine();
+      r.load({ fresh: as ? { has: (id) => ran.has(id) && (as(id, mode, r.effective(id)) || (ran.delete(id), false)) } : ran });
+    }
     seedTimes();
     emit("budget", budget); // (after: a listener may ask for the engine)
   }

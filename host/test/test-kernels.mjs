@@ -9,7 +9,7 @@ import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { join } from "node:path";
-import { openKernels, sagebrushCommand, startedAt } from "../src/kernels/kernels.ts";
+import { badOverride, openKernels, sagebrushCommand, startedAt } from "../src/kernels/kernels.ts";
 import { Place } from "../src/files/place.ts";
 import { ERR } from "../src/protocol.ts";
 import { startHost } from "../src/main.ts";
@@ -99,6 +99,10 @@ await new Promise((r) => setTimeout(r, 700));
 ok((await run(A2, "k1", 9, "echo on")) === "on", "and the kernel no longer waits to end");
 for (let i = 10; i < 15; i++) await run(A2, "k1", i, "echo " + "y".repeat(1500));
 ok((await A2.call("kernel.attach", { id: "k1", have: 1 })).result?.lost === true, "messages no longer kept: it says some were lost");
+const again = await page(devA, "browser", false);
+await again.call("kernel.attach", { id: "k1", have });
+ok([9, 10, 11, 12, 13, 14].every((i) => msgs(again, "k1").some((x) => x.m?.id === i && x.m.done)) && msgs(again, "k1").every((x, i, a) => !i || x.n > a[i - 1].n) && !text(again, "k1", 10), "…only output: where each run ended is kept, in order", msgs(again, "k1").map((x) => x.n));
+again.close();
 
 for (const seq of [1, 2, 2, 1]) await A2.call("kernel.send", { id: "k1", seq, m: { id: 100 + seq, code: `echo s${seq}` } });
 await A2.call("kernel.send", { id: "k1", seq: 3, m: { id: 103, code: "echo s3" } });
@@ -133,6 +137,11 @@ command = stub;
 // limits; a page that doesn't come back
 for (let i = 0; i < 4; i++) await A2.call("kernel.start", { id: `m${i}`, path: nb });
 ok(reason(await A2.call("kernel.start", { id: "m4", path: nb })) === "limit", "at most 4 from one page");
+const A3 = await page(devA, "browser", false);
+await A3.call("kernel.start", { id: "n0", path: nb });
+ok(reason(await A2.call("kernel.attach", { id: "n0", have: 0 })) === "limit" && (await A2.call("kernel.attach", { id: "m0", have: 0 })).result?.id === "m0", "…taking one back counts too; one it's with already doesn't");
+ok((await A2.call("kernel.stop", { id: "n0" })).result?.stopped === true && H.kernels.count() === 4 && exit(A3, "n0") === "stopped", "a kernel is stopped by another connection of its device");
+A3.close();
 for (let i = 0; i < 2; i++) await B.call("kernel.start", { id: `b${i}`, path: nb });
 ok(reason(await B.call("kernel.start", { id: "b2", path: nb })) === "limit" && H.kernels.count() === 6, "and at most 6 on this host");
 const mp = JSON.parse(await run(A2, "m0", 1, "where")).pid;
@@ -164,6 +173,11 @@ ok(JSON.parse(readFileSync(state, "utf8")).v === 99, "a newer host's list is lef
 // which program
 const none = () => null;
 ok(JSON.stringify(sagebrushCommand(dir, { SB_SAGEBRUSH: "bun /x/y.cjs" }, none)) === '["bun","/x/y.cjs"]' && JSON.stringify(sagebrushCommand(dir, { SB_SAGEBRUSH: '["/a b/sage"]' }, none)) === '["/a b/sage"]' && sagebrushCommand(dir, { SB_SAGEBRUSH: "[1]" }, none) === null, "SB_SAGEBRUSH: words, or a JSON list");
+{
+  const was = process.env.SB_SAGEBRUSH, says = (v) => { process.env.SB_SAGEBRUSH = v; const X = openKernels({ dir, place, log: () => {} }); try { X.start(quiet, "o", nb); return "started"; } catch (e) { return { m: e.message, r: e.reason, d: e.more }; } finally { X.stopAll(); if (was === undefined) delete process.env.SB_SAGEBRUSH; else process.env.SB_SAGEBRUSH = was; } };
+  const r = says("[]");
+  ok(r.r === "no_program" && /SB_SAGEBRUSH=\[\]/.test(r.m) && !r.d?.offer && badOverride({ SB_SAGEBRUSH: '["x"]' }) === null && badOverride({ SB_SAGEBRUSH: "x y" }) === null && badOverride({}) === null, "one that can't be read: that's said, and no installing offered, which wouldn't help", r);
+}
 ok(sagebrushCommand(dir, {}, none, root) === null && sagebrushCommand(dir, {}, () => "/usr/bin/sagebrush")?.[0] === "/usr/bin/sagebrush", "else the PATH's, else none");
 mkdirSync(join(root, "h2", ".local", "bin"), { recursive: true }); writeFileSync(join(root, "h2", ".local", "bin", "sagebrush"), "");
 ok(sagebrushCommand(dir, {}, none, join(root, "h2"))?.[0] === join(root, "h2", ".local", "bin", "sagebrush"), "or where its installer puts it, which a service's PATH may not have");

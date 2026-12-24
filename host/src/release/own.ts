@@ -30,7 +30,7 @@ const FOLDERS: Record<string, (name: string, path: string) => boolean> = {
   xchat: files("settings.json"),
   watches: files("watches.json", "budget.json"),
   sensors: (n, p) => files("sensors.json")(n, p) || (/^(approved|state)$/.test(n) && isFolder(p) && list(p).every((c) => SENSOR_FILE.test(c) && isFile(join(p, c)))),
-  agents: (n, p) => /^(claude|codex|sagebrush)-\d|^\.install-/.test(n) && isFolder(p),
+  agents: (n, p) => (/^(claude|codex)-\d|^\.install-/.test(n) && isFolder(p)) || (/^sagebrush-\d+\.\d+\.\d+$/.test(n) && isRealFolder(p) && list(p).every((c) => c === "sagebrush" && isFile(join(p, c)))),
   accounts: (n, p) => ACCOUNT_FOLDER_RE.test(n) && isFolder(p),
   logs: files("host.log"),
   // (a summary waiting for its clone's first turn, also half written)
@@ -63,6 +63,7 @@ function readSmall(p: string, max: number): string {
 }
 const isSocket = (p: string) => { try { return lstatSync(p).isSocket(); } catch { return false; } };
 const isFile = (p: string) => { try { return lstatSync(p).isFile(); } catch { return false; } };
+const isRealFolder = (p: string) => { try { return lstatSync(p).isDirectory(); } catch { return false; } };
 const isFolder = (p: string) => { try { return statSync(p).isDirectory(); } catch { return false; } };
 /** What in `dir` is the host's (paths; a folder of its own once, unless something else is in it), and what isn't. */
 export function ownEntries(dir: string): { own: string[]; other: string[] } {

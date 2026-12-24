@@ -418,7 +418,7 @@ export class WorkerKernel {
       }
       // (a request's one terminal message settles the language entry it was sent with)
       if (p.reply || m.skipped || m.done) this.settleMode(m.id, m.modeReady === true);
-      if (p.reply) { this.pending.delete(m.id); if (this.aheadOn && !p.ahead) this.readAhead(); return p.reply(m); }
+      if (p.reply) { this.pending.delete(m.id); if (this.aheadOn && !p.ahead) this.readAhead(); return m.unanswered ? p.stopped() : p.reply(m); }
       if (m.skipped) { this.pending.delete(m.id); this.runs.delete(m.id); if (this.aheadOn) this.readAhead(); return p.skipped ? p.skipped() : p.stopped(""); }
       const r = this.runs.get(m.id);
       if (r) {
@@ -634,7 +634,7 @@ export class WorkerKernel {
   ask(msg, mode, fallback, entry0 = null) {
     return new Promise((resolve) => {
       // (a question about code in a language this interpreter doesn't run has no answer here)
-      if (!this.worker || ((msg.complete !== undefined || msg.check !== undefined) && WorkerKernel.cantRun(mode))) return resolve(fallback);
+      if (!this.worker || this.worker.dead || ((msg.complete !== undefined || msg.check !== undefined) && WorkerKernel.cantRun(mode))) return resolve(fallback);
       this.retryStart();
       const id = this.nextId++;
       const entry = { reply: resolve, stopped: () => resolve(fallback), ahead: !!msg.ahead };
@@ -647,7 +647,7 @@ export class WorkerKernel {
 
   /** Rerun an @interact's function with new values (opts.clock: TimeTravel replay). */
   interact(iid, values, sink, opts = {}) {
-    if (!this.worker) return sink.stopped?.("\nThe interpreter was stopped.\n");
+    if (!this.worker || this.worker.dead) return sink.stopped?.("\nThe interpreter was stopped.\n");
     this.retryStart();
     const id = this.nextId++;
     this.pending.set(id, sink);
@@ -667,7 +667,7 @@ export class WorkerKernel {
    */
   evaluate(code, answer, mode, ms, by) {
     return new Promise((resolve) => {
-      if (!this.worker) return resolve({ ok: false, error: "the interpreter is not running" });
+      if (!this.worker || this.worker.dead) return resolve({ ok: false, error: "the interpreter is not running" });
       this.retryStart();
       const id = this.nextId++;
       let timer = null, over = false, waiting = null;
