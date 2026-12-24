@@ -672,8 +672,8 @@ def expand_grid(sess, call, args):
         if not isinstance(v, RVector) or v.type not in _NUMBERS + ("character",) or \
                 (v.attrs and set(v.attrs) != {"names"} and not is_factor(v) and not has_class(v, "Date")):
             raise NotSupported("expand.grid() of this kind of value")
-        if v.attrs and "names" in v.attrs:
-            # (R keeps the names on the column, where data.frame(), rbind() and others then find them)
+        if v.attrs and "names" in v.attrs and any(s != "" for s in v.attrs["names"].data):
+            # (R keeps the names on the column, where data.frame(), rbind() and others then find them; empty ones stay)
             raise NotSupported("expand.grid() of a vector with element names")
         total *= len(v.data)
     names = [k or "Var%d" % (i + 1) for i, (k, _) in enumerate(items)]

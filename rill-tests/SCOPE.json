@@ -335,6 +335,7 @@
   "rill-tests/lang/test_21.R",
   "rill-tests/lang/test_22.R",
   "rill-tests/lang/test_23.R",
+  "rill-tests/lang/test_24.R",
   "rill-tests/lang/test_11.R",
   "rill-tests/df/test_72.R",
   "rill-tests/df/test_73.R",
