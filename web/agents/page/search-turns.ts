@@ -8,6 +8,7 @@ import { $, toast } from "./dom";
 import { fileMode, leaveFiles } from "./home";
 import { hooks, type PageSlots } from "./hooks";
 import { lastOpen, mayLeaveThread } from "./pane";
+import { hostPlaces, onHostPlaces, openHostHit } from "./search-hosts";
 import { renderAll, renderThread, renderedNode } from "./render";
 import { current, save, state } from "./session";
 import { delegateUi, editor, setOpenArtifact } from "./state";
@@ -25,6 +26,7 @@ const shown = () => (taskShown() ? null : current());
 
 /** A result of Search chats: its chat shown (as its row in the chat list shows it), then found in it at its place. */
 async function openHit(h: OpenHit) {
+  if (h.source !== "browser") { await openHostHit(h, findBar!); return; }
   const t = state.threads.find((x) => x.id === h.chat);
   if (!t) { toast("That chat isn't in this browser any more.", 4000); return; }
   if (delegateUi && delegateUi.showing() !== null) delegateUi.close();
@@ -70,9 +72,11 @@ function start({ headerTools }: PageSlots) {
   chatsSearch = mountChatsSearch({
     head: $("#side-agents .sec-hrow"), body: $("#side-agents .sec-b"), list: $("#threads"),
     local: () => state.threads,
+    places: hostPlaces,
     show: showChats,
     open: (h) => void openHit(h),
   });
+  onHostPlaces(() => chatsSearch!.changed());
   // (tests: the find bar's, the search's and the Turns view's state)
   (window as unknown as { __sbFind: unknown }).__sbFind = { state: () => findBar!.state(), search: () => chatsSearch!.state(), openTurn: () => reader!.openId() };
 }

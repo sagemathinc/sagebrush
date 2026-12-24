@@ -5,8 +5,8 @@
 //     only the hits near the one shown are looked up in the DOM, highlighted (the CSS Custom Highlight API: no node is
 //     changed), and scrolled to, a closed tool row opened for it.
 //   - Search chats (mountChatsSearch): a box at the top of the Agents section (Ctrl/Cmd+Shift+F, or the heading's search
-//     icon). It searches this browser's chats; a host's chats (its own scan of its logs) join as a place to search with
-//     the host lanes. A result opens its chat at its place.
+//     icon). It searches this browser's chats, and those of each place it's given (`places`: the person's hosts,
+//     page/search-hosts.ts), whose results join the list as they come. A result opens its chat at its place.
 // Snippets are plain text (textContent), never Markdown or HTML.
 import type { Thread } from "../workspace/agent-chat/events";
 import { fieldsOf, matcher, searchThread, snippet, type Field, type FieldRef, type Hit, type SearchOptions } from "../workspace/agent-chat/search";
@@ -393,9 +393,17 @@ export function mountFindBar(o: FindBarOptions): FindBar {
 
 // ======== search chats
 
-/** A result: a field of a chat with a match (its first match's snippet, how many: `more`, at least that many). */
-export type ChatHit = { chat: string; title: string; t: number; entry: string; kind: "user" | "turn"; part: number; field: Field; key?: string; snippet: { text: string; start: number; end: number }; n: number; more?: true };
-export type OpenHit = { chat: string; entry: string; part: number; field: Field; key?: string; query: string; matchCase: boolean; wholeWord: boolean };
+/** A result: a field of a chat with a match (its first match's snippet, how many: `more`, at least that many; `by`: whose
+ *  text it is, where that's neither the person nor the agent). */
+export type ChatHit = { chat: string; title: string; t: number; entry: string; kind: "user" | "turn"; part: number; field: Field; key?: string; snippet: { text: string; start: number; end: number }; n: number; more?: true; by?: string };
+/** `source`: where it was found ("browser", or a place's id), `hit`: as it was given. */
+export type OpenHit = { source: string; hit: ChatHit; chat: string; entry: string; part: number; field: Field; key?: string; query: string; matchCase: boolean; wholeWord: boolean };
+
+/** What a place found. `status`: that in words, after its name; `missed`: it wasn't searched, and `status` says why. */
+export type Found = { hits: ChatHit[]; status: string; missed?: true };
+/** Another place with chats, searched beside this browser's. `scope`: its words in the menu of where to search (without:
+ *  not in it); `search`: tells what it found, as often as that changes. */
+export interface SearchPlace { id: string; name: string; scope?: string; search(query: string, o: SearchOptions, tell: (f: Found) => void): void }
 
 export interface ChatsSearchOptions {
   /** the Agents heading's row: the search button goes there */
@@ -406,6 +414,8 @@ export interface ChatsSearchOptions {
   list: HTMLElement;
   /** this browser's chats */
   local(): Thread[];
+  /** the other places there are now */
+  places?(): SearchPlace[];
   /** the box's place on the page shown, if it's hidden (the section folded, the sidebar away): asked before it opens */
   show?(): void;
   open(h: OpenHit): void;
@@ -432,13 +442,15 @@ export function searchLocal(threads: Thread[], query: string, o: SearchOptions =
   return { hits, cut, more: cut.size > 0 };
 }
 
-/** Where a search looked (this browser; a host, with the host lanes) and what it found there. */
-type Source = { id: string; name: string; hits: ChatHit[]; cut: Set<string>; status: string };
+/** Where a search looked (this browser, another place) and what it found there. */
+type Source = Found & { id: string; name: string; cut: Set<string> };
 
 export interface ChatsSearch {
-  /** scope: "all" or "browser" */
+  /** scope: "all", "browser" or a place's id */
   open(scope?: string, query?: string): void;
   close(): void;
+  /** the places may be others now: searched again, and nothing kept of one that's gone */
+  changed(): void;
   state(): { open: boolean; scope: string; query: string; sources: { id: string; name: string; status: string; hits: number }[]; groups: { chat: string; source: string; hits: number }[] };
 }
 
@@ -454,7 +466,12 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
   input.setAttribute("aria-label", "Search chats");
   const scope = el("select");
   scope.setAttribute("aria-label", "Where to search");
-  scope.append(el("option", { value: "all", textContent: "All chats" }), el("option", { value: "browser", textContent: "In this browser" }));
+  const scopes = (places: SearchPlace[] = []) => {
+    const was = scope.value;
+    scope.replaceChildren(...[["all", "All chats"], ["browser", "In this browser"], ...places.flatMap((p) => (p.scope ? [[p.id, p.scope]] : []))].map(([value, textContent]) => el("option", { value, textContent })));
+    scope.value = [...scope.options].some((x) => x.value === was) ? was : "all";
+  };
+  scopes();
   const caseB = el("button", { type: "button", textContent: "Aa", title: "Match case" });
   const wordB = el("button", { type: "button", textContent: "ab", title: "Whole words only" });
   wordB.style.textDecoration = "underline";
@@ -470,9 +487,13 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
 
   const opts = { matchCase: false, wholeWord: false };
   let query = "", sources: Source[] = [];
+  // (the searches so far: what a place says of one before the last is dropped)
+  let runs = 0;
 
   const draw = () => {
-    status.replaceChildren(...sources.map((s) => el("div", { textContent: `${s.name}: ${s.status}` })));
+    status.replaceChildren(...sources.map((s) => el("div", { textContent: `${s.name}${s.missed ? "" : ":"} ${s.status}` })));
+    // (the keyboard on a result as others come: it stays on it)
+    const on = results.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.key : undefined;
     // (each chat's results together, the chat with the newest first)
     const groups = new Map<string, { src: Source; chat: string; title: string; hits: ChatHit[]; t: number }>();
     for (const s of sources) for (const h of s.hits) {
@@ -484,6 +505,7 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
     const sorted = [...groups.values()].sort((a, b) => b.t - a.t);
     results.replaceChildren(...sorted.map((g) => {
       const head = el("div", { cls: "sb-cs-ghead", title: g.title }, g.title || "Chat");
+      if (g.src.id !== "browser") { head.prepend(el("small", { textContent: `${g.src.name} · ` })); head.title = `${g.src.name} · ${head.title}`; }
       if (g.src.cut.has(g.chat)) head.append(el("small", { textContent: ` · the first ${g.hits.length}` }));
       const box = el("div", { cls: "sb-cs-group" }, head);
       box.dataset.chat = g.chat;
@@ -492,26 +514,35 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
         const s = h.snippet;
         const b = el("button", { type: "button", cls: "sb-cs-hit" },
           s.text.slice(0, s.start), el("mark", { textContent: s.text.slice(s.start, s.end) }), s.text.slice(s.end),
-          el("span", { cls: "sb-cs-meta", textContent: [h.kind === "user" ? "message" : FIELD_WORD[h.field] || "agent", h.n > 1 ? `${h.n}${h.more ? "+" : ""} matches` : "", ago(h.t)].filter(Boolean).join(" · ") }));
+          el("span", { cls: "sb-cs-meta", textContent: [h.by ?? (h.kind === "user" ? "message" : FIELD_WORD[h.field] || "agent"), h.n > 1 ? `${h.n}${h.more ? "+" : ""} matches` : "", ago(h.t)].filter(Boolean).join(" · ") }));
         b.dataset.entry = h.entry;
-        b.onclick = () => o.open({ chat: h.chat, entry: h.entry, part: h.part, field: h.field, key: h.key, query, ...opts });
+        b.dataset.key = JSON.stringify([g.src.id, h.chat, h.entry, h.part, h.field]);
+        b.onclick = () => o.open({ source: g.src.id, hit: h, chat: h.chat, entry: h.entry, part: h.part, field: h.field, key: h.key, query, ...opts });
         box.append(b);
       }
       return box;
     }));
+    if (on) [...results.querySelectorAll<HTMLElement>(".sb-cs-hit")].find((b) => b.dataset.key === on)?.focus({ preventScroll: true });
   };
 
   const run = () => {
     query = input.value;
     sources = [];
+    const mine = ++runs, places = o.places?.() ?? [];
+    scopes(places);
     if (!query.trim()) { results.replaceChildren(); status.replaceChildren(); o.list.hidden = false; return; }
     o.list.hidden = true;
-    // (every place there is to search: this browser's chats, for now)
     if (scope.value === "all" || scope.value === "browser") {
       const { hits, cut, more } = searchLocal(o.local(), query, opts);
       sources.push({ id: "browser", name: "This browser", hits, cut, status: `${hits.length}${more ? "+" : ""} result${hits.length === 1 ? "" : "s"}` });
     }
+    const asked = places.filter((p) => scope.value === "all" || scope.value === p.id).map((p) => {
+      const s: Source = { id: p.id, name: p.name, hits: [], cut: new Set(), status: "searching…" };
+      sources.push(s);
+      return () => p.search(query, { ...opts }, (f) => { if (mine === runs) { Object.assign(s, { missed: undefined }, f); draw(); } });
+    });
     draw();
+    for (const f of asked) f();
   };
 
   let typing: ReturnType<typeof setTimeout> | undefined;
@@ -537,6 +568,7 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
       o.show?.();
       box.hidden = false;
       btn.setAttribute("aria-expanded", "true");
+      scopes(o.places?.());
       if (sc && [...scope.options].some((x) => x.value === sc)) scope.value = sc;
       if (q !== undefined) input.value = q;
       input.focus();
@@ -548,6 +580,12 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
       btn.setAttribute("aria-expanded", "false");
       clearTimeout(typing);
       o.list.hidden = false;
+    },
+    changed() {
+      if (!box.hidden) { run(); return; }
+      runs++;
+      sources = [];
+      results.replaceChildren(); status.replaceChildren();
     },
     state: () => ({
       open: !box.hidden, scope: scope.value, query,

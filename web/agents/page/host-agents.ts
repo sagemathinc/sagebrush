@@ -748,7 +748,9 @@ const hostAgents: import("./state").HostAgents = {
       return { id: l.record.id, name: l.record.name, state: stateOf(l), words: words(l), chats: [...[...fresh, ...mine].filter((c) => c.pinned), ...[...fresh, ...mine].filter((c) => !c.pinned)] };
     });
   },
-  open: (id) => void show(id),
+  open: show,
+  titleOn: (host, id) => { const c = live.get(host)?.chats.chats.find((x) => x.id === id); return c && titleOf(c); },
+  loaded: (id) => Promise.all([loads.get(id), hostOf(id)?.catching]),
   answer: (id, question) => void show(id).then(() => showQuestions(id, question)),
   panel,
   create: (host) => void create(host),
