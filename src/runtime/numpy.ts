@@ -647,6 +647,34 @@ function sizeString(bytes: bigint): string {
 // where the runtime normally stores exact int64 values in doubles. Even
 // odd byte strides are exact in element units (item sizes are powers of 2).
 // constant: nothing can write the bytes (a bytes object's), so a native copy of 64-bit integers can be kept (constantCopy)
+// While elements are only moved between arrays of one dtype (moved, keepWide), a 64-bit integer that no double holds is
+// read from bytes as a BigInt and stored from one, and a new int64 or uint64 array holds bytes, not doubles.
+let moving = false;
+export function moved<R>(f: () => R): R {
+  const old = moving;
+  moving = true;
+  try {
+    return f();
+  } finally {
+    moving = old;
+  }
+}
+const isRawWide = (a: NDArray): boolean => isWide(a.dt) && a.data.raw !== undefined;
+// f(), which only moves elements of arrs into new arrays: with an integer among them that no double holds, again, moved
+function keepWide<R>(arrs: NDArray[], f: () => R): R {
+  if (moving || !arrs.some(isRawWide)) return f();
+  try {
+    return f();
+  } catch (refusal) {
+    if (!Obj.isinstance(refusal, T.NotImplementedError)) throw refusal;
+    try {
+      return moved(f);
+    } catch (e) {
+      // (a BigInt met a double: more than a move)
+      throw e instanceof TypeError ? refusal : e;
+    }
+  }
+}
 function byteStorage(dt: DType, raw: Uint8Array, constant = false): any {
   const width = dt.itemsize / (dt.cplx ? 2 : 1);
   const little = dt.order !== ">";
@@ -658,7 +686,8 @@ function byteStorage(dt: DType, raw: Uint8Array, constant = false): any {
   const wide = isWide(dt);
   const get = (i: number): number => wide ? wideAt(dv, i * width, little, dt) : read(i * width, little);
   // (a 64-bit integer as its two halves: a double's integer modulo 2**32, then what is left of it)
-  const put = wide ? (i: number, v: number) => {
+  const put = wide ? (i: number, v: number | bigint) => {
+    if (typeof v === "bigint") return dv.setBigUint64(i * width, BigInt.asUintN(64, v), little);
     dv.setUint32(i * width + (little ? 0 : 4), v, little);
     dv.setUint32(i * width + (little ? 4 : 0), Math.floor(v / 4294967296), little);
   } : (i: number, v: number) => write(i * width, v, little);
@@ -706,7 +735,8 @@ function wideAt(dv: DataView, p: number, little: boolean, dt: DType): number {
   const h = p + (little ? 4 : 0), l = p + (little ? 0 : 4);
   const hi = dt.kind === "i" ? dv.getInt32(h, little) : dv.getUint32(h, little);
   if (hi >= -2097152 && hi < 2097152) return hi * 4294967296 + dv.getUint32(l, little);
-  return admitWide(dt.kind === "i" ? dv.getBigInt64(p, little) : dv.getBigUint64(p, little), dt);
+  const v = dt.kind === "i" ? dv.getBigInt64(p, little) : dv.getBigUint64(p, little);
+  return moving && BigInt(Number(v)) !== v ? (v as any) : admitWide(v, dt);
 }
 // (64-bit integers in bulk: n of them from element p, step apart, into out at q)
 function wideReader(dv: DataView, little: boolean, dt: DType) {
@@ -799,6 +829,19 @@ let foreignBools = false;
 // bytes: sort, take, where and concatenate read a itself). Any other array is a itself. The copy is laid out as a, so
 // a result in a's order is as before. It is for reading alone: never a view, a target or what a function returns.
 function loopArray(a: NDArray): NDArray {
+  if (!moving || !isRawWide(a)) return nativeArray(a);
+  const old = moving;
+  moving = false;
+  try {
+    return nativeArray(a);
+  } catch (e) {
+    if (!Obj.isinstance(e, T.NotImplementedError)) throw e;
+    return a;
+  } finally {
+    moving = old;
+  }
+}
+function nativeArray(a: NDArray): NDArray {
   const dt = a.dt;
   if (dt.kind === "b") {
     if (!foreignBools) return a;
@@ -841,7 +884,7 @@ function compactCopy(a: NDArray, dt: DType, read: (out: any, p: number, step: nu
 const wideArray = (a: NDArray): NDArray => (isWide(a.dt) && a.dt.order !== ">" ? loopArray(a) : a);
 function storage(dt: DType, n: number) {
   const data = new dt.ctor(dt.cplx ? 2 * n : n);
-  return dt.order === ">" ? byteStorage(dt, new Uint8Array(data.buffer)) : data;
+  return dt.order === ">" || (moving && isWide(dt)) ? byteStorage(dt, new Uint8Array(data.buffer)) : data;
 }
 export function empty(shape: number[], dt: DType): NDArray {
   admitArray(shape, dt);
@@ -1093,6 +1136,9 @@ export function ascontig(a: NDArray): NDArray {
   return copy(a);
 }
 export function copy(a: NDArray, dt: DType = a.dt): NDArray {
+  return isRawWide(a) && dt.name === a.dt.name ? keepWide([a], () => copied(a, dt)) : copied(a, dt);
+}
+function copied(a: NDArray, dt: DType): NDArray {
   const out = empty(a.shape, dt);
   assign(out, a);
   return out;
@@ -1539,7 +1585,7 @@ function f32Bits(d: any): any {
 // signalling: a float32 read as a JS number is quieted): float32 as one Uint32 word an element, float64 as two;
 // [the words, the words an element]. Integer and bool storage holds no NaN, so it is copied as numbers, exactly, as
 // it is (int64 and uint64 in their Float64Array too), one an element
-function rawWords(dt: DType, d: any): [any, number] {
+export function rawWords(dt: DType, d: any): [any, number] {
   if (dt.kind !== "f" && dt.kind !== "c") return [d, 1];
   if (d.words) return [d.words(), d.BYTES_PER_ELEMENT / 4];
   if (d instanceof Float32Array) return [new Uint32Array(d.buffer, d.byteOffset, d.length), 1];
@@ -1550,7 +1596,16 @@ function assign(out: NDArray, src: NDArray) {
   writable(out);
   // overlapping storage (a[1:] = a[:-1], a[:] = a[::-1]): read from a copy
   if (src.data.buffer === out.data.buffer) src = copy(src);
-  if (src.data.raw && src.dt.isInt) src = loopArray(src);
+  if (src.data.raw && src.dt.isInt) {
+    // (64-bit integers from bytes to bytes: exactly, whatever they are)
+    const bytes = isRawWide(out) && src.dt.name === out.dt.name, from = src;
+    src = bytes ? moved(() => loopArray(from)) : loopArray(src);
+    if (bytes && src.data.raw) {
+      const od = out.data, sd = src.data;
+      moved(() => loop2(out.shape, out.strides, out.offset, bstrides(src, out.shape), src.offset, (p, q) => (od[p] = sd[q])));
+      return;
+    }
+  }
   // (a float or complex array into one of its dtype and shape, both C-contiguous: the loop below's element-for-element
   // copy, as one copy of the buffer)
   if (src.dt === out.dt && (out.dt.kind === "f" || out.dt.cplx) && !src.data.words && src.data.constructor === out.data.constructor
@@ -1892,7 +1947,7 @@ function fill(out: NDArray, x: any) {
       const c = toC(v);
       d[2 * k] = c[0];
       d[2 * k + 1] = c[1];
-    } else if (v !== null && typeof v === "object" && v.$f32 !== undefined && d instanceof Float32Array) f32Bits(d)[k] = v.$f32; // (a float32 NaN scalar's bits, pyScalarOf's)
+    } else if (v !== null && typeof v === "object" && v.$f32 !== undefined && f32Bits(d) !== d) f32Bits(d)[k] = v.$f32; // (a float32 NaN scalar's bits, pyScalarOf's)
     else d[k] = castNum(dt, toNum(v, dt));
     k++;
   };
@@ -2113,15 +2168,19 @@ function toC(v: any): [number, number] {
   return [toNum(v), 0];
 }
 
+// (a function of its own: what it gives is kept with the storage, and must not keep the array viewed)
+function storageOver(dt: DType, whole: boolean, constant: boolean): (bytes: Uint8Array) => any {
+  const unit = dt.itemsize / (dt.cplx ? 2 : 1);
+  return (bytes) => (!isWide(dt) && dt.order !== ">" && whole && bytes.byteOffset % unit === 0
+    ? new dt.ctor(bytes.buffer, bytes.byteOffset, Math.floor(bytes.length / unit)) : byteStorage(dt, bytes, constant));
+}
 // a's bytes, shared, as dt's: a's dtype in the other byte order
 function swappedStorage(a: NDArray, dt: DType): any {
-  const d = a.data, unit = dt.itemsize / (dt.cplx ? 2 : 1);
+  const d = a.data;
   // (they are doubles here, whose bytes aren't the integers')
   if (isWide(dt) && d instanceof Float64Array)
     raise(T.NotImplementedError, "ndarray.view of a native int64 or uint64 array in the other byte order is not supported yet (astype gives a converted copy)");
-  const whole = Number.isInteger(a.offset) && a.strides.every(Number.isInteger);
-  const wrap = (bytes: Uint8Array) => !isWide(dt) && dt.order !== ">" && whole && bytes.byteOffset % unit === 0
-    ? new dt.ctor(bytes.buffer, bytes.byteOffset, Math.floor(bytes.length / unit)) : byteStorage(dt, bytes, d.constant);
+  const wrap = storageOver(dt, Number.isInteger(a.offset) && a.strides.every(Number.isInteger), d.constant);
   // (all the bytes: an unaligned array's need not be a whole number of elements)
   const raw = new Uint8Array(d.buffer, d.byteOffset, d.raw?.byteLength ?? d.length * d.BYTES_PER_ELEMENT), owner = mutableStorage.get(d)?.owner;
   return owner ? exportedStorage(owner, raw, wrap) : wrap(raw);
@@ -2611,11 +2670,14 @@ function pyScalarOf(dt: DType, data: any, p: number): any {
   // subclass instance: construct them directly (much cheaper than a call)
   if (ctor !== undefined && !dt.cplx && ctor.$ctor !== undefined) {
     const o = new ctor.$ctor();
-    const x = data[p];
+    const x = data.raw !== undefined && isWide(dt) ? moved(() => data[p]) : data[p];
     o.$v = dt.kind === "f" ? O.mkfloat(x) : dt.kind === "b" ? (x !== 0 ? 1 : 0) : intOf(x);
     // (a float32 NaN keeps its bits, as NumPy's scalar holds them: a signaling one read as a number would be quieted;
     // operand puts them back into a float32 array)
-    if (x !== x && data instanceof Float32Array) o.$f32 = f32Bits(data)[p];
+    if (x !== x && dt.itemsize === 4) {
+      const bits = f32Bits(data);
+      if (bits !== data) o.$f32 = bits[p];
+    }
     return o;
   }
   let v: any;
@@ -2638,20 +2700,25 @@ function ret0(r: any): any {
 }
 // (a complex element's words where a part is a NaN, else undefined: a signaling NaN read as a number is quieted)
 function cplxWords(data: any, p: number): Uint32Array | undefined {
-  if (!(data instanceof Float32Array || data instanceof Float64Array)) return undefined;
+  if (!(data instanceof Float32Array || data instanceof Float64Array || data.words)) return undefined;
   const re = data[2 * p], im = data[2 * p + 1];
   if (re === re && im === im) return undefined;
-  const n = data instanceof Float32Array ? 2 : 4;
-  return new Uint32Array(data.buffer, data.byteOffset + 2 * p * data.BYTES_PER_ELEMENT, n).slice();
+  const w = data.BYTES_PER_ELEMENT / 4, d = cplxBits(data), out = new Uint32Array(2 * w);
+  for (let i = 0; i < 2 * w; i++) out[i] = d[2 * w * p + wordAt(data, i)];
+  return out;
 }
 // (those words stored as element k of a complex array of the same width; false where it is another)
 function putCplxWords(d: any, k: number, words: Uint32Array | undefined): boolean {
   if (words === undefined) return false;
-  const t: Float32Array | Float64Array | null = d instanceof Float32Array && words.length === 2 ? d : d instanceof Float64Array && words.length === 4 ? d : null;
-  if (t === null) return false;
-  new Uint32Array(t.buffer, t.byteOffset + 2 * k * t.BYTES_PER_ELEMENT, words.length).set(words);
+  if (!(d instanceof Float32Array || d instanceof Float64Array || d.words)) return false;
+  const w = d.BYTES_PER_ELEMENT / 4, to = cplxBits(d);
+  if (words.length !== 2 * w) return false;
+  for (let i = 0; i < 2 * w; i++) to[2 * w * k + wordAt(d, i)] = words[i];
   return true;
 }
+const cplxBits = (d: any): any => (d.words ? d.words() : new Uint32Array(d.buffer, d.byteOffset, d.length * (d.BYTES_PER_ELEMENT / 4)));
+// (the i-th word, low before high, where a byte-swapped float64's high word comes first)
+const wordAt = (d: any, i: number): number => (d.words && !d.little && d.BYTES_PER_ELEMENT === 8 ? i ^ 1 : i);
 // (src/jit/rt.ts, the JIT's runtime: compiled code reads and makes arrays and scalars with these)
 export function jitSupport() {
   return {
@@ -3345,6 +3412,10 @@ export function take1d(a: NDArray | StrArray, kd: Float64Array, shape: number[])
     return new StrArray(a.dt, od, shape.slice(), allocStrides(shape));
   }
   // (float values copied as their raw bits, integers and bools as numbers: rawWords)
+  return isRawWide(a) ? keepWide([a], () => taken1d(a, kd, shape)) : taken1d(a, kd, shape);
+}
+function taken1d(a: NDArray, kd: Float64Array, shape: number[]): NDArray {
+  const m = kd.length, n = a.shape[0], ao = a.offset, as = a.strides[0];
   const out = empty(shape, a.dt), [od, w] = rawWords(a.dt, out.data), [ad] = rawWords(a.dt, a.data);
   if (w === 1 && ad instanceof Float64Array && n < 2 ** 31) {
     for (let k = gatherF64(kd, 0, 1, m, ad, ao, as, n, od); k < m; k++) od[k] = ad[ao + kd[k] * as];
@@ -3385,6 +3456,9 @@ function getitem(a: NDArray, key: any): any {
     if (i >= 0 && i < n) return pyScalarOf(a.dt, a.data, a.offset + i * a.strides[0]);
   }
   key = indexKey(key);
+  return isRawWide(a) ? keepWide([a], () => gather(a, key)) : gather(a, key);
+}
+function gather(a: NDArray, key: any): any {
   // (as many elements read as a has, or near: 64-bit integers in a buffer's bytes in bulk)
   if (key instanceof NDArray && key.size * 8 >= a.size) a = wideArray(a);
   // a[idx] on a 1-D array with an integer index array (a resampling loop's gather): each index wrapped once and
@@ -3549,6 +3623,17 @@ function admitSmallScalar(dt: DType, x: any, floats: boolean, npScalars: boolean
   if (rg && (big < BigInt(rg[0]) || big > BigInt(rg[1]))) raise(T.OverflowError, `Python integer ${big} out of bounds for ${dt.name}`);
 }
 
+// An integer no double holds (a Python or NumPy one, in a's dtype's range), for an array a whose 64-bit integers are
+// bytes: a 0-d array of it; else null
+function exactScalar(a: NDArray, value: any): NDArray | null {
+  const v = typeof value === "bigint" ? value : value !== null && typeof value === "object" && typeof value.$v === "bigint" ? value.$v : null;
+  if (v === null || !isRawWide(a) || BigInt(Number(v)) === v || (a.dt.kind === "i" ? BigInt.asIntN(64, v) : BigInt.asUintN(64, v)) !== v) return null;
+  return moved(() => {
+    const r = empty([], a.dt);
+    r.data[0] = v;
+    return r;
+  });
+}
 function setitem(a: NDArray, key: any, value: any) {
   writable(a);
   // (a[i] = x on a 1-D float64 array, x a Python or NumPy float or a small Python int: one store, as the general
@@ -3563,6 +3648,7 @@ function setitem(a: NDArray, key: any, value: any) {
     }
   }
   key = indexKey(key);
+  value = exactScalar(a, value) ?? value;
   const flat = value;
   value = unflat(value);
   // (the value converted after the index is read, and for an advanced index checked against its result before its
@@ -3603,12 +3689,17 @@ function setitem(a: NDArray, key: any, value: any) {
     src = (value instanceof ObjArray ? objAstype(value, a.dt) : strAstype(value, a.dt)) as NDArray;
   }
   if ("view" in r) return assign(r.view, viewValueCheck(r.view.shape, conv(true)));
-  const tmp = empty(r.shape, a.dt);
-  assign(tmp, conv(false));
-  // (float32 by its bits, as assign's)
-  const ad = f32Bits(a.data), td = f32Bits(tmp.data);
-  if (a.dt.cplx) r.offsets.forEach((p, k) => ((ad[2 * p] = td[2 * k]), (ad[2 * p + 1] = td[2 * k + 1])));
-  else r.offsets.forEach((p, k) => (ad[p] = td[k]));
+  const from = conv(false);
+  const store = () => {
+    const tmp = empty(r.shape, a.dt);
+    assign(tmp, from);
+    // (float32 by its bits, as assign's)
+    const ad = f32Bits(a.data), td = f32Bits(tmp.data);
+    if (a.dt.cplx) r.offsets.forEach((p, k) => ((ad[2 * p] = td[2 * k]), (ad[2 * p + 1] = td[2 * k + 1])));
+    else r.offsets.forEach((p, k) => (ad[p] = td[k]));
+  };
+  if (isRawWide(a) && isRawWide(from) && from.dt.name === a.dt.name) moved(store);
+  else store();
 }
 
 // ------------------------------------------------------------------ shape operations
@@ -5792,6 +5883,9 @@ function likePerm(a: NDArray, order: string): number[] | null {
 }
 // (a copy of a in dtype dt laid out as NewLikeArray lays it out for order)
 function copyOrder(a: NDArray, dt: DType, order: string): NDArray {
+  return isRawWide(a) && dt.name === a.dt.name ? keepWide([a], () => copiedIn(a, dt, order)) : copiedIn(a, dt, order);
+}
+function copiedIn(a: NDArray, dt: DType, order: string): NDArray {
   const perm = a.size > 0 ? likePerm(a, order) : null;
   if (perm === null) return copy(a, dt);
   const out = emptyInOrder(a.shape, dt, perm);
@@ -8787,6 +8881,8 @@ function sortAxis(a: NDArray, axis: number, arg: boolean, stable = false): NDArr
       if (!ii && im[i] !== im[j]) return im[i] < im[j] ? -1 : 1;
       return i - j;
     };
+    // (the elements stored by their bits, a signaling NaN's too)
+    const [sd, words] = rawWords(a.dt, t.data), od = arg ? null : rawWords(a.dt, out.data)[0], w = 2 * words;
     loop1(t.shape.slice(0, -1), t.strides.slice(0, -1), t.offset, (base, k) => {
       for (let i = 0; i < n; i++) {
         re[i] = t.data[2 * (base + i * st)];
@@ -8796,10 +8892,7 @@ function sortAxis(a: NDArray, axis: number, arg: boolean, stable = false): NDArr
       ix.sort(ccmp);
       for (let i = 0; i < n; i++) {
         if (arg) out.data[k * n + i] = ix[i];
-        else {
-          out.data[2 * (k * n + i)] = re[ix[i]];
-          out.data[2 * (k * n + i) + 1] = im[ix[i]];
-        }
+        else for (let c = 0, p = w * (k * n + i), q = w * (base + ix[i] * st); c < w; c++) od[p + c] = sd[q + c];
       }
     });
     const order = a.shape.map((_, i) => i).filter((i) => i !== axis);
@@ -10513,6 +10606,9 @@ function flatSelection(f: FlatIter, key: any, set = false) {
 function flatGet(f: FlatIter, key: any) {
   const a = f.base, sel = flatSelection(f, key);
   if (typeof sel === "number") return f.scalar(sel);
+  return a instanceof NDArray && isRawWide(a) ? keepWide([a], () => flatGather(a, sel)) : flatGather(a, sel);
+}
+function flatGather(a: FlatBase, sel: any) {
   const shape = sel.shape.slice();
   const out = isS(a) ? strEmpty(shape, a.dt) : isO(a) ? objEmpty(shape) : empty(shape, a.dt);
   // (integers in a buffer's own bytes read in bulk, where most are read; floats there by their raw words)
@@ -10903,7 +10999,8 @@ newBuiltinModule("_numpy", (m) => {
               if (a.dt.cplx) fail();
               value = Obj.callObj(a.dt.isInt ? T.int : T.float, [value]);
             }
-            value = a.dt.isInt ? flatItem(a.dt, value) : value;
+            const exact = exactScalar(a, value);
+            value = exact ?? (a.dt.isInt ? flatItem(a.dt, value) : value);
             // (text of any type, bytes too: parsed, as np.array parses it into the dtype)
             if (strLike(value) || value instanceof Obj.PyBytes) value = parsed(a.dt, value);
             setitem(new NDArray(a.dt, a.data, [1], [1], p), 0, value);
@@ -10933,14 +11030,18 @@ newBuiltinModule("_numpy", (m) => {
         return null;
       }
     }
-    const values = construct(a instanceof NDArray && a.dt.isInt ? flatItems(a.dt, value) : value, a.dt, null, order), n = values.size;
+    let values = construct(a instanceof NDArray && a.dt.isInt ? flatItems(a.dt, value) : value, a.dt, null, order);
+    const n = values.size;
     if (!n) return null;
+    // (64-bit integers in bytes: exactly from bytes to bytes, else as doubles, one refused before any is stored)
+    const wideMove = a instanceof NDArray && values instanceof NDArray && isRawWide(a) && isRawWide(values);
+    if (!wideMove && values instanceof NDArray && isRawWide(values)) values = loopArray(values);
     // (a buffer's own bytes: by raw words, an element read whole before it is written, as the two may overlap in part)
     const raw = a instanceof NDArray && !!(a.data.raw || (values as any).data.raw);
     const [src, words] = raw ? rawWords(a.dt as DType, values.data) : [f32Bits(values.data), 1];
     const dst = raw ? rawWords(a.dt as DType, a.data)[0] : f32Bits(a.data), width = words * (a.dt.cplx ? 2 : 1), el = new Array(width);
     let count = 0;
-    loop1(sel.shape, indices?.strides ?? sel.strides, indices?.offset ?? sel.offset, (j, k) => {
+    const walk = () => loop1(sel.shape, indices?.strides ?? sel.strides, indices?.offset ?? sel.offset, (j, k) => {
       if (sel.mask && !sel.mask.data[j]) return;
       const i = indices ? itemIndex(indices.data[j], a.size, null) : sel.mask ? k : j;
       if (sel.fancy) f.seek(i);
@@ -10953,6 +11054,8 @@ newBuiltinModule("_numpy", (m) => {
         dst[2 * p + 1] = src[2 * q + 1];
       } else dst[p] = src[q];
     });
+    if (wideMove) moved(walk);
+    else walk();
     return null;
   }
   Ty.getset(A, "flat", (a: FlatBase) => {
@@ -11461,6 +11564,7 @@ newBuiltinModule("_numpy", (m) => {
       loop1(a.shape, a.strides, a.offset, (p) => (a.data[p] = v));
     } else {
       writable(a);
+      v = exactScalar(a, v) ?? v;
       if (isSmallInt(a.dt) && !(v instanceof NDArray)) admitSmallInt(a.dt, v, true, true, false);
       // (a float into int64/uint64 as NumPy packs it, by int(), as setitem does: NaN, infinity and values past the
       // dtype refused; a NumPy float into uint64 is cast instead)
@@ -12287,9 +12391,12 @@ newBuiltinModule("_numpy", (m) => {
       if (axis === null) return strConcat(sa.map((a: StrArray) => strReshape(a, [a.size])), 0);
       return strConcat(sa, intNum(axis));
     }
-    const arrs = xs.map((x: any) => wideArray(asarray(x)));
-    if (axis === null) return concat(arrs.map(ravel), 0);
-    return concat(arrs, intNum(axis));
+    const as: NDArray[] = xs.map((x: any) => asarray(x));
+    return keepWide(as, () => {
+      const arrs = as.map(wideArray);
+      if (axis === null) return concat(arrs.map(ravel), 0);
+      return concat(arrs, intNum(axis));
+    });
   });
   // (lib/numpy's hstack (vert false) and vstack (vert true) with no dtype, when every item is a float64 operand that
   // atleast_1d / atleast_2d and concatenate take as they are: an exact float64 ndarray (1-d for hstack; 1-d, as its

@@ -20,6 +20,7 @@
   "test_b86_lstsq_complex.py",
   "test_b86_poly.py",
   "test_b86_roots_known.py",
+  "test_byte_moves.py",
   "test_choice_streq_fast.py",
   "test_clip_mask_pad_loadtxt.py",
   "test_compare_any.py",

@@ -258,3 +258,34 @@ for d in ('i8', 'u8'):
 `);
   assert.equal(out, "True [0, 1, 2] [0, 1, 2]\n".repeat(2));
 });
+
+// (a native int64 array can't hold the value: refused before anything is stored)
+test("a 64-bit integer no double holds is refused by a native array with nothing written", () => {
+  const out = py(`
+import numpy as np
+big = np.array([1, -2], '>i8').view('<i8')
+for write in (lambda a: a.__setitem__(slice(None), big), lambda a: a.flat.__setitem__(slice(None), big), lambda a: a.__setitem__([0, 1], big),
+              lambda a: setattr(a, 'flat', big)):
+    a = np.array([5, 6])
+    try:
+        write(a)
+    except NotImplementedError:
+        print(a.tolist())
+`);
+  assert.equal(out, "[5, 6]\n".repeat(4));
+});
+
+test("views of a buffer's array made again and again keep nothing of the ones before", () => {
+  const held = (n: number) => Number(execFileSync(process.execPath, ["-e", `
+require("v8").setFlagsFromString("--expose-gc");
+const gc = require("vm").runInNewContext("gc");
+process.argv.splice(1, process.argv.length, "node", ${JSON.stringify(__dirname + "/../src/cli.js")}, "-c", ${JSON.stringify(`
+import numpy as np
+v = np.frombuffer(bytearray(8), '<i4')
+for i in range(${n}): v = v.view('>i4').view('<i4')
+`)});
+process.on("exit", () => { gc(); gc(); process.stdout.write(String(process.memoryUsage().heapUsed)); });
+require(process.argv[1]);`], { encoding: "utf8" }));
+  // (20,000 pairs kept 37 MB)
+  assert.ok(held(20000) - held(100) < 10e6);
+});
