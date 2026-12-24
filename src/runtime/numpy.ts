@@ -2182,7 +2182,7 @@ export function jitSupport() {
     pairwise: (d: any, off: number, n: number, st: number): number => pairwise(d, off, n, st),
     unaligned: (a: NDArray): boolean => isUnaligned(a),
     // (np.errstate's 'print': the message goes out where the operation is done)
-    prints: (): boolean => Object.values(scalarModes).includes("print"),
+    prints: (): boolean => printing,
     // (a float32 NaN in an array of its own: the scalar keeps its bits)
     scalar: (name: string, x: number): any => pyScalarOf(D[name], x !== x && name === "float32" ? (oneFloat32[0] = x, oneFloat32) : [x], 0),
     scalarClass: (name: string): any => scalarCtors[name]?.$ctor,
@@ -4708,6 +4708,7 @@ const UN_BIG: Record<string, (a: bigint) => bigint> = { negative: (a) => -a, pos
 
 // Scalar operators may signal overflow even where the corresponding ufunc wraps silently.
 const scalarModes = { divide: "warn", over: "warn", under: "ignore", invalid: "warn" };
+let printing = false; // (whether one of them is "print")
 const scalarStatusText = { divide: "divide by zero", over: "overflow", under: "underflow", invalid: "invalid value" };
 function scalarStatus(flag: keyof typeof scalarModes, label: string): void {
   const mode = scalarModes[flag], kind = scalarStatusText[flag];
@@ -10095,6 +10096,7 @@ newBuiltinModule("_numpy", (m) => {
     scalarModes.divide = String(divide);
     scalarModes.over = String(over);
     scalarModes.under = String(under);
+    printing = Object.values(scalarModes).includes("print");
     return null;
   });
   // (the name a cast's warning gives its operation; returns the one it replaces)
