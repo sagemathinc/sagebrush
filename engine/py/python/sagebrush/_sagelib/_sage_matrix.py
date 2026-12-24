@@ -490,7 +490,7 @@ class Vector(list):
     def __add__(self, other):
         if _poly_scalar(other):
             return NotImplemented
-        if getattr(type(other), "_milp_vector", False):
+        if getattr(type(other), "_milp_vector", False) or type(other).__name__ == "ndarray":
             return NotImplemented
         if _is_ffvector(other):
             return _ffmat()._vector_op(self, other, "+")
@@ -501,7 +501,7 @@ class Vector(list):
     def __sub__(self, other):
         if _poly_scalar(other):
             return NotImplemented
-        if getattr(type(other), "_milp_vector", False):
+        if getattr(type(other), "_milp_vector", False) or type(other).__name__ == "ndarray":
             return NotImplemented
         if _is_ffvector(other):
             return _ffmat()._vector_op(self, other, "-")
@@ -541,6 +541,8 @@ class Vector(list):
         # expression. Keep its comparison operators for vector constraints.
         if hasattr(type(other), "_milp_vector_product"):
             return other._milp_vector_product(self)
+        if type(other).__name__ == "ndarray":
+            return NotImplemented
         # (over SR, as a vector of polynomials is: entry by entry)
         poly = _poly_scalar(other) and self.base_ring() is not _sa().SR
         if poly:
@@ -599,6 +601,8 @@ class Vector(list):
         return _over_qq(Vector(_norm(other * a) for a in self), self, other)
 
     def __truediv__(self, other):
+        if type(other).__name__ == "ndarray":
+            raise TypeError("unsupported operand parent(s) for /: '%s' and '%s'" % (self.parent(), type(other)))
         r = _ffmat()._nf_divide(self, other)
         if r is not None:
             return r

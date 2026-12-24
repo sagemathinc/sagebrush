@@ -49,6 +49,21 @@
   "owner": "NumPy shim",
   "reason": "String argmin and argmax compare values by Unicode code point. isMax selects the direction."
  },
+ "src/runtime/numpy.ts :: arrayOf :: M(\"__buffer__\", (_a: NDArray, _flags: any) => raise(T.NotImplementedError, \"NumPy ndarray buffer export is not supported yet\")); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "The native ndarray byte layout needed for buffer export and dtype reinterpretation is unsupported."
+ },
+ "src/runtime/numpy.ts :: arrayOf :: const i = normAxis(intNum(x), a.ndim, \"axis1\"), j = normAxis(intNum(y), a.ndim, \"axis2\"); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: normAxis's 'max' and set_printoptions's threshold parameter"
+ },
+ "src/runtime/numpy.ts :: arrayOf :: if (dt.name !== a.dt.name) raise(T.NotImplementedError, \"ndarray.view with a reinterpretation of storage is not supported yet\"); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "The native ndarray byte layout needed for buffer export and dtype reinterpretation is unsupported."
+ },
  "src/runtime/numpy.ts :: arrayTooBig :: if (bytes > INTP_MAX) raise(T.ValueError, \"array is too big; `arr.size * arr.dtype.itemsize` is larger than the maximum possible size.\"); #0": {
   "class": "none",
   "owner": "NumPy shim",
@@ -154,10 +169,15 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: isMax and the names of the complex maximum/minimum/fmax/fmin loops (NumPy's ordering of complex numbers), not a limit"
  },
- "src/runtime/numpy.ts :: cmpSide :: if (!Obj.isinstance(e, T.NotImplementedError) || !isSeq(o)) throw e; #0": {
+ "src/runtime/numpy.ts :: cmpSide :: if (!Obj.isinstance(e, T.NotImplementedError) || !(isSeq(o) || nestedBufferType(o))) throw e; #0": {
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: a comparison's list of integers past 2**53, which no int64 or uint64 array here holds, is compared exactly as Python integers instead of passing on the array conversion's NotImplementedError"
+ },
+ "src/runtime/numpy.ts :: conj :: if (!(a instanceof NDArray && b instanceof NDArray)) raise(T.NotImplementedError, \"shares_memory requires numeric arrays\"); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "Exact overlap for these inputs needs a more general stride intersection test."
  },
  "src/runtime/numpy.ts :: conj :: if (rank > MAX_DIMS) raise(T.ValueError, `ndmin must be <= ndmax (${MAX_DIMS})`); #0": {
   "class": "none",
@@ -168,6 +188,11 @@
   "class": "none",
   "owner": "NumPy shim",
   "reason": "refuses nothing: a bytes object's 64-bit integers that native storage cannot hold are left in the bytes, and only an operation that reads such a value refuses it"
+ },
+ "src/runtime/numpy.ts :: construct :: raise(T.NotImplementedError, \"an array sharing the memory of an array.array of characters (copy=False) is not supported yet: Sagebrush's string arrays hold strings\"); #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "an array over an array.array of characters would have to share its UTF-32 memory, which Sagebrush's string arrays, JavaScript strings, cannot; refused, never a copy made where none was allowed"
  },
  "src/runtime/numpy.ts :: constructor :: (seq.start > I64MAX) !== (last > I64MAX)) invalidIndex(); #0": {
   "class": "none",
@@ -329,6 +354,11 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing: Number.MAX_SAFE_INTEGER (2**53 - 1) keeps a 1-D gather's fast path to axes a double counts exactly; longer ones take the general (exact BigInt) path, the same values"
  },
+ "src/runtime/numpy.ts :: hasStr :: const hasStr = (x: any, depth = 0): boolean => depth < MAX_DIMS && isSeq(x) && !strLike(x) && Array.isArray(x) && x.some((v) => strLike(v) || hasStr(v, depth + 1)); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: MAX_DIMS, NumPy's NPY_MAXDIMS (64), the depth to which nested data is read, as NumPy's discovery stops there; NumPy's semantics, not a Sagebrush limit"
+ },
  "src/runtime/numpy.ts :: hits :: return raise(T.NotImplementedError, \"shares_memory with possibly interleaved strides is not supported\"); #0": {
   "class": "coverage",
   "owner": "NumPy shim",
@@ -484,6 +514,16 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing: normAxis's 'max' and set_printoptions's threshold parameter"
  },
+ "src/runtime/numpy.ts :: objBinary :: if (/^f?(max|min)/.test(op)) return objArith(x, y, (u, v) => (O.truth(/max/.test(op) ? O.ge(u, v) : O.le(u, v)) ? u : v)); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: max and min are the names of the ufuncs maximum, minimum, fmax and fmin of objects"
+ },
+ "src/runtime/numpy.ts :: objBinary :: return /^(float_power|copysign|nextafter|logaddexp2?|ldexp|heaviside)$/.test(op) ? unsupportedInput(op) : objRefuse(); #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "a ufunc of a sequence of objects: NumPy's TypeError where it has no loop for them, else (logical_and, bitwise operations by name) refused with NotImplementedError rather than computed as something else"
+ },
  "src/runtime/numpy.ts :: objConcat :: const ax = normAxis(axis, nd); #0": {
   "class": "none",
   "owner": "python",
@@ -494,25 +534,30 @@
   "owner": "python",
   "reason": "object arrays: operations not in sagebrush's numpy yet (arithmetic, ufuncs, an inner array cut off by the result's shape) refuse with NotImplementedError rather than compute something else"
  },
+ "src/runtime/numpy.ts :: objUnary :: if (/^(is|signbit|spacing)/.test(op)) unsupportedInput(op); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "not a cap: NumPy's own UFuncTypeError for a ufunc that has no loop for objects (divmod, isnan, copysign, heaviside of Fractions or Decimals), in its words"
+ },
+ "src/runtime/numpy.ts :: once :: if (isO(items) && !isO(o)) unsupportedInput(\"divmod\"); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "not a cap: NumPy's own UFuncTypeError for a ufunc that has no loop for objects (divmod, isnan, copysign, heaviside of Fractions or Decimals), in its words"
+ },
+ "src/runtime/numpy.ts :: once :: if (isO(items) && !isO(o)) unsupportedInput(\"divmod\"); #1": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "not a cap: NumPy's own UFuncTypeError for a ufunc that has no loop for objects (divmod, isnan, copysign, heaviside of Fractions or Decimals), in its words"
+ },
  "src/runtime/numpy.ts :: ost :: fn(\"amax\", (a: any, axis: any = null, keepdims: any = false, initial: any = null, first: any = false, model: any = true, src: any = null, mask: any = null) => minmax(loopArray(asarray(a)), opt(axis), !!keepdims, true, opt(initial), !!first, !!model, opt(src) && asarray(src), opt(mask) && asarray(mask))); #0": {
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: amax/amin, the max/min reduction's names, registered with initial=, the fmax tie flag, and the model/src/mask arguments of the into-out path (B74)"
  },
- "src/runtime/numpy.ts :: arrayOf :: M(\"__buffer__\", (_a: NDArray, _flags: any) => raise(T.NotImplementedError, \"NumPy ndarray buffer export is not supported yet\")); #0": {
-  "class": "coverage",
-  "owner": "NumPy shim",
-  "reason": "The native ndarray byte layout needed for buffer export and dtype reinterpretation is unsupported."
- },
- "src/runtime/numpy.ts :: arrayOf :: const i = normAxis(intNum(x), a.ndim, \"axis1\"), j = normAxis(intNum(y), a.ndim, \"axis2\"); #0": {
+ "src/runtime/numpy.ts :: ost :: fn(\"argmax\", (a: any, axis: any = null) => argminmax(isS(a) ? N(a) : loopArray(asarray(a)), opt(axis), true)); #0": {
   "class": "none",
   "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing: normAxis's 'max' and set_printoptions's threshold parameter"
- },
- "src/runtime/numpy.ts :: arrayOf :: if (dt.name !== a.dt.name) raise(T.NotImplementedError, \"ndarray.view with a reinterpretation of storage is not supported yet\"); #0": {
-  "class": "coverage",
-  "owner": "NumPy shim",
-  "reason": "The native ndarray byte layout needed for buffer export and dtype reinterpretation is unsupported."
+  "reason": "matched text that refuses nothing of a cap: argmax, the reduction's name"
  },
  "src/runtime/numpy.ts :: prod :: const INTP_MAX = 2n ** 63n - 1n; #0": {
   "class": "none",
@@ -543,6 +588,11 @@
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: I64MAX, U64MAX and I64MIN, the int64 and uint64 ranges, by which NumPy discovers a Python int's dtype (int64, uint64, or past both an object array); NumPy's semantics, not a Sagebrush limit"
+ },
+ "src/runtime/numpy.ts :: readSeqs :: if (!isSeq(x) || x instanceof Ty.PyRange || x instanceof Ty.PyBigRange || depth >= MAX_DIMS || protocolSeq(x)) return x; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: MAX_DIMS, NumPy's NPY_MAXDIMS (64), the depth to which nested data is read, as NumPy's discovery stops there; NumPy's semantics, not a Sagebrush limit"
  },
  "src/runtime/numpy.ts :: refuse :: if (objBackend.denseLimit !== null && n > objBackend.denseLimit) refuse(); #0": {
   "class": "none",
@@ -633,6 +683,11 @@
   "class": "coverage",
   "owner": "NumPy shim",
   "reason": "an unsupported feature, not a cap: NotImplementedError where Sagebrush's arrays can't represent what NumPy would (a non-native byte order; a dimension or stride past 2**53 that a double doesn't hold exactly, the int64 storage project, #2637), never a wrong or rounded result"
+ },
+ "src/runtime/numpy.ts :: sharedArray :: if (!dt) return raise(T.NotImplementedError, `array from memoryview format '${mv.fmt}' is not supported`); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "The option needs an unsupported buffer representation or conversion."
  },
  "src/runtime/numpy.ts :: simdMinmax :: const ax = axes === null ? a.shape.map((_, i) => i) : [...new Set(axes.map((x) => normAxis(x, nd)))]; #0": {
   "class": "none",
@@ -779,10 +834,25 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: MAX_DIMS, NumPy's NPY_MAXDIMS (64), past which NumPy itself refuses to make an array, with these messages (ValueError, the indexing IndexError, ndmin's ValueError, nested data's ValueError); NumPy's semantics, not a Sagebrush limit"
  },
+ "src/runtime/numpy.ts :: typed :: if (!Obj.isinstance(e, T.NotImplementedError) || typed(x)) throw e; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: a list of Python's own numbers that no int64 or uint64 array here holds is computed exactly as Python's objects instead of passing on the array conversion's NotImplementedError"
+ },
+ "src/runtime/numpy.ts :: unsupportedInput :: const unsupportedInput = (op: string): never => raise(T.TypeError, `ufunc '${op}' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''`); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "not a cap: NumPy's own UFuncTypeError for a ufunc that has no loop for objects (divmod, isnan, copysign, heaviside of Fractions or Decimals), in its words"
+ },
  "src/runtime/numpy.ts :: viaArrayProtocol :: if (path.length >= MAX_DIMS || path.includes(x)) return x; #0": {
   "class": "none",
   "owner": "NumPy shim",
   "reason": "During __array__ conversion, stop at NumPy's NPY_MAXDIMS or a recursive sequence and leave shape errors to dtype discovery."
+ },
+ "src/runtime/numpy.ts :: viaArrayProtocol :: if (path.length >= MAX_DIMS) nestedTooDeep(); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: MAX_DIMS, NumPy's NPY_MAXDIMS (64), past which NumPy itself refuses to make an array, with these messages (ValueError, the indexing IndexError, ndmin's ValueError, nested data's ValueError); NumPy's semantics, not a Sagebrush limit"
  },
  "src/runtime/numpy.ts :: walk :: if (d + v.ndim > MAX_DIMS) nestedTooDeep(); #0": {
   "class": "none",
@@ -808,20 +878,5 @@
   "class": "3",
   "owner": "NumPy shim",
   "row": "src-11"
- },
- "src/runtime/numpy.ts :: conj :: if (!(a instanceof NDArray && b instanceof NDArray)) raise(T.NotImplementedError, \"shares_memory requires numeric arrays\"); #0": {
-  "class": "coverage",
-  "owner": "NumPy shim",
-  "reason": "Exact overlap for these inputs needs a more general stride intersection test."
- },
- "src/runtime/numpy.ts :: ost :: fn(\"argmax\", (a: any, axis: any = null) => argminmax(isS(a) ? N(a) : loopArray(asarray(a)), opt(axis), true)); #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing of a cap: argmax, the reduction's name"
- },
- "src/runtime/numpy.ts :: sharedArray :: if (!dt) return raise(T.NotImplementedError, `array from memoryview format '${mv.fmt}' is not supported`); #0": {
-  "class": "coverage",
-  "owner": "NumPy shim",
-  "reason": "The option needs an unsupported buffer representation or conversion."
  }
 }

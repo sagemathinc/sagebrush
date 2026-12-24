@@ -353,12 +353,31 @@ def _complex_order(op, x, y, where=True):
     return r[()] if isinstance(r, ndarray) and r.ndim == 0 else r
 
 
+def _other_sequence(other):
+    """Whether other is a sequence of a class NumPy knows nothing of (a deque, a UserList), which it reads as an array."""
+    t = type(other)
+    return hasattr(t, "__getitem__") and hasattr(t, "__len__") and not isinstance(other, (str, bytes, bytearray, dict)) \
+        and not (hasattr(t, "leading_coefficient") and _builtins.any(
+            "leading_coefficient" in c.__dict__ and c.__module__.startswith(("_sage_", "sage_")) for c in t.__mro__)) \
+        and not _builtins.any(hasattr(t, a) for a in _ARRAYISH)
+
+
+def _repeats(other):
+    """Whether * with a number is the sequence's own repetition: a list's, a tuple's, a deque's and an array.array's (a
+    slot of the type in CPython), not a class's __mul__."""
+    return isinstance(other, (_builtins.list, _builtins.tuple)) or _builtins.any((c.__module__, c.__name__) in (("collections", "deque"), ("array", "array")) for c in type(other).__mro__)
+
+
 def _scalar_compare(name, self, other):
     """A NumPy number compared with a string or bytes (equal to none, no order), or with a sequence or an object with
     __array__, as its 0-d array is: an array, of one answer for each value."""
     if not isinstance(other, (list, tuple, range, str, bytes, bytearray, memoryview, type)):
         t = type(other)
-        if _builtins.any(hasattr(t, a) for a in ("__array_ufunc__", "__array_priority__")) or not hasattr(t, "__array__"):
+        if _other_sequence(other):
+            other = _np.seq_items(other, False)
+            if other is None:  # (its items can't be read: one object, left to its own operator)
+                return NotImplemented
+        elif _builtins.any(hasattr(t, a) for a in ("__array_ufunc__", "__array_priority__")) or not hasattr(t, "__array__"):
             return NotImplemented
     return _np.compare(name, self, other)
 
@@ -411,6 +430,9 @@ def _binop(name, rev=False, py=None):
             if pyop is not None and not no_loop and _object_operand(other):
                 v = _plain(self)
                 return pyop(other, v) if rev else pyop(v, other)
+            if not compares and (py is not None or not _repeats(other)) and _other_sequence(other) \
+                    and not (py == "__rtruediv__" and type(other).__module__.startswith("_sage_")):
+                return getattr(array(self), py or ("__rmul__" if rev else "__mul__"))(other)
             return _scalar_compare(name, self, other) if compares else NotImplemented
         return _np.binary(name, other, self, True) if rev else _np.binary(name, self, other, True)
     f.__name__ = name
@@ -441,7 +463,15 @@ def _arith(cls):
             r = _np.binary("divmod", o, self, True) if rev else _np.binary("divmod", self, o, True)
             if r is not NotImplemented:
                 return r
-            q = f(self, o)
+            try:
+                q = f(self, o)
+            except TypeError:
+                if isinstance(o, (str, bytes)) or not hasattr(type(o), "__len__"):
+                    raise
+                q = None  # (objects without such a loop)
+            if q is None or isinstance(q, ndarray) and q.dtype.kind == "O":
+                raise TypeError("ufunc 'divmod' not supported for the input types, and the inputs could not be safely "
+                                "coerced to any supported types according to the casting rule ''safe''")
             return NotImplemented if q is NotImplemented else (q, g(self, o))
         return h
     cls.__divmod__ = divmod_(fd, rm)
@@ -1456,6 +1486,11 @@ def full(shape, fill_value, dtype=None, order="C", *, device=None, like=None):
     # dtype=object), dtype=np.int64) is NumPy's OverflowError, nan its
     # ValueError, 1+2j its TypeError, never the wrap a plain list's integer
     # array is cast with; 300 into uint8 out of bounds, None into float nan)
+    if given and not isinstance(fill_value, (str, bytes, int, float, complex, list, tuple, ndarray, generic)):
+        # (another sequence, or a buffer, is read as its own array first, as a list is)
+        items = _np.seq_items(fill_value)
+        if items is not None:
+            fill_value = items
     explicit = given and isinstance(fill_value, ndarray)
     if given and isinstance(fill_value, (list, tuple)):
         # (a list fill with the dtype given: read as its own array first, as
@@ -4207,7 +4242,10 @@ def _heaviside(x1, x2):
     x1, x2 = _default_operands((x1, x2))
     loop = _default_loop("heaviside", "heaviside", (x1, x2))
     if loop is None:
-        x1 = _floats(x1)  # (an object or string operand: as before)
+        if asarray(x1).dtype.kind == "O" or asarray(x2).dtype.kind == "O":
+            raise TypeError("ufunc 'heaviside' not supported for the input types, and the inputs could not be safely "
+                            "coerced to any supported types according to the casting rule ''safe''")
+        x1 = _floats(x1)  # (a string operand: as before)
         return where(x1 < 0, 0.0, where(x1 > 0, 1.0, x2))
     if loop[2] == "e":
         raise NotImplementedError("np.heaviside of %s (NumPy computes it in float16): float16 (half precision) is not "
@@ -4226,6 +4264,24 @@ def sinc(x):
     x = pi * asarray(x)
     y = where(x, x, finfo(x.dtype).eps if x.dtype.kind == "f" else 1e-20)
     return sin(y) / y
+
+
+def _object_gcd(a, b):
+    # (NumPy's object loop: math.gcd, else Euclid's algorithm with the objects' own %)
+    try:
+        return _math.gcd(a, b)
+    except TypeError:
+        pass
+    if not (_math.isfinite(a) and _math.isfinite(b)):
+        raise ValueError("Can only find greatest common divisor of finite arguments, found \"%s\" and \"%s\"" % (a, b))
+    while b:
+        a, b = b, a % b
+    return _builtins.abs(a)
+
+
+def _object_lcm(a, b):
+    g = _object_gcd(a, b)
+    return _builtins.abs(a // g * b) if g else g
 
 
 def _gcd_lcm(name, f, a, b):
@@ -4260,7 +4316,11 @@ def _gcd_lcm(name, f, a, b):
     # (a Python int past 2**53 in a 64-bit loop is held as a 0-d object array (_cast_in, #14731): its value)
     av, bv = [[_builtins.int(x[()])] * _math.prod(shape) if dt.kind in "iu" and x.dtype.kind == "O" and x.ndim == 0
               else broadcast_to(x, shape).ravel().tolist() for x in (a, b)]
-    vals = [f(_builtins.int(x), _builtins.int(y)) for x, y in zip(av, bv)]
+    if dt.kind == "O":
+        f = _object_gcd if name == "gcd" else _object_lcm
+        vals = [f(x, y) for x, y in zip(av, bv)]
+    else:
+        vals = [f(_builtins.int(x), _builtins.int(y)) for x, y in zip(av, bv)]
     out = array([_scalar_cast(v, dt) for v in vals] if dt.kind in "iu" else vals, dtype=dt)
     return out.reshape(shape) if shape else out[0]
 
@@ -6997,6 +7057,9 @@ def _repeat_count(v, alone=False):
 def _repeat_counts(repeats):
     # (as NumPy's PyArray_Repeat: repeats read as an array of counts of at most one dimension, an array cast to intp
     # under the safe rule, any other sequence's elements each as one count)
+    items = None if isinstance(repeats, (ndarray, _builtins.list, _builtins.tuple, _builtins.int)) else _np.seq_items(repeats)
+    if items is not None:
+        repeats = items
     if isinstance(repeats, ndarray):
         if repeats.ndim > 1:
             raise ValueError("object too deep for desired array")
@@ -9952,6 +10015,10 @@ def _m_take(self, indices, axis=None, out=None, mode="raise"):
         mode = "clip" if mode == 0 else "wrap" if mode == 1 else "raise"
     else:
         raise TypeError("clipmode not understood")
+    if not isinstance(indices, (ndarray, _builtins.list, _builtins.tuple, _builtins.int)):
+        items = _np.seq_items(indices)  # (an array.array of floats is refused, as an array of them is)
+        if items is not None:
+            indices = items
     if isinstance(indices, ndarray) and not can_cast(indices.dtype, int64, "same_kind"):
         raise TypeError("Cannot cast %s from dtype('%s') to dtype('int64') according to the rule 'same_kind'"
                         % ("scalar" if indices.ndim == 0 else "array data", indices.dtype.name))

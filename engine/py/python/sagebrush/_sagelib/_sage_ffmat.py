@@ -1926,6 +1926,8 @@ class FFVector:
         import _sage_matrix
         if isinstance(o, _sage_matrix.Matrix):
             return _matrix_times_vector(o, self, True)
+        if type(o).__name__ == "ndarray":
+            return NotImplemented  # (the array's product, a 0-d one's too)
         c = _admit(self._base, o)
         if c is None:
             if isinstance(o, _F) or type(o).__name__ == "Rational":
@@ -2015,6 +2017,8 @@ class FFVector:
             inv = _sa()._QQ(1, o)
         else:
             try:
+                if type(o).__name__ == "ndarray":
+                    raise TypeError
                 inv = 1 / o
             except TypeError:
                 # (Sage's refusal, naming the vector's parent and o's class, whether
