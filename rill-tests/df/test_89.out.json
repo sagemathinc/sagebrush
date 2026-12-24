@@ -329,6 +329,30 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 1 3 4\n"
+  },
+  {
+   "id": "same-names-of-two-types-no-row-kept",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t1 obs. of  3 variables:\n $ k: int 2\n $ v: int NA\n $ v: int NA\n"
+  },
+  {
+   "id": "same-names-of-the-key-and-a-column-no-row-kept",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ k: int  2 3\n $ k: logi  NA NA\n"
+  },
+  {
+   "id": "same-names-of-two-types-a-row-kept",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  3 variables:\n $ k: int  1 2\n $ v: int  5 NA\n $ v: num  2.5 NA\n'data.frame':\t1 obs. of  3 variables:\n $ k: int 2\n $ v: int NA\n $ v: int NA\n"
+  },
+  {
+   "id": "incomparables-true-row-of-y-without-a-match",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] k\n<0 rows> (or 0-length row.names)\n"
   }
  ],
  "file": "rill-tests/df/test_89.R",

@@ -1609,6 +1609,21 @@
    "class": "r-inexact",
    "reason": "R leaves out y's row whose key is an incomparable value only as the type of x's key; Rill adds it as a row without a match, as ?merge says (design/rill.md section 14)",
    "sha256": "5c14ee8221ea7ae6453711bf4d1f7ebb3397841d56ff45c2167baa5a110e1a69"
+  },
+  "rill-tests/df/test_89.R#same-names-of-two-types-no-row-kept": {
+   "class": "not-implemented",
+   "reason": "merge() adding rows below columns of one name and of different types is refused: R gives the later one the type of the first (B)",
+   "sha256": "f7951a77ecbc3ba405290a5b026f15b0f3d9b3ea1bcefbbddbbb64bdf4b70eff"
+  },
+  "rill-tests/df/test_89.R#same-names-of-the-key-and-a-column-no-row-kept": {
+   "class": "not-implemented",
+   "reason": "merge() adding rows below columns of one name and of different types is refused: R gives the later one the type of the first (B)",
+   "sha256": "f7951a77ecbc3ba405290a5b026f15b0f3d9b3ea1bcefbbddbbb64bdf4b70eff"
+  },
+  "rill-tests/df/test_89.R#incomparables-true-row-of-y-without-a-match": {
+   "class": "r-inexact",
+   "reason": "R leaves out y's row whose key is an incomparable value only as the type of x's key; Rill adds it as a row without a match, as ?merge says (design/rill.md section 14)",
+   "sha256": "6b9577f38c2379b7a0b679f0ccd87640e22f7038de37ee283b57999be57ad0fd"
   }
  },
  "format": 1

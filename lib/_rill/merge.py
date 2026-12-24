@@ -315,7 +315,8 @@ def _of_x(c, rows):
 def _same_named(columns, names, rows):
     """Refuses a column of x whose name an earlier one has, before rows that only y has are added, unless it keeps its
     type: R's added rows go by the names, and the later column gets the earlier one's type (a 2 beside "p" becomes
-    "2"; same-names-of-two-types).  rows: x's; with none a wider type isn't kept either (-without-rows)."""
+    "2"; same-names-of-two-types).  rows: x's in the result; with none a wider type isn't kept either (-without-rows,
+    -no-row-kept)."""
     first = {}
     for c, s in zip(columns, names):
         d = first.setdefault(s, c)
@@ -434,7 +435,7 @@ def _joined(sess, x, y, bx, by_, inc, all_x, all_y, sort, keys, left, right, nam
             yi = [j for i in matched for j in partners[kx[i]]] + [None] * len(alone_x) + alone_y
             cols = [_take(c, xi) for c in xs]
             if alone_y:
-                _same_named([*xs, *(x.data[j] for j in left)], [*keys, *named[0]], m)
+                _same_named([*xs, *(x.data[j] for j in left)], [*keys, *named[0]], len(xi))
                 cols = [_bound_rows(sess, c, _take(d, alone_y)) for c, d in zip(cols, ys)]
             order = range(rows)
             if sort:

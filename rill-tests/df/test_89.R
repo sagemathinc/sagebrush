@@ -239,3 +239,15 @@ merge(data.frame(k = 1:2, i = 1:2), data.frame(k = c(1, 2, 3), j = 1:3), incompa
 #-- incomparables-text-beside-numbers
 u <- data.frame(k = 1:4)
 merge(u, u, incomparables = "2")$k
+#-- same-names-of-two-types-no-row-kept
+D <- function(...) data.frame(..., check.names = FALSE)
+str(suppressWarnings(merge(D(k = 1L, v = 5L, v = 2.5), D(k = 2L), by = "k", all.y = TRUE)))
+#-- same-names-of-the-key-and-a-column-no-row-kept
+D <- function(...) data.frame(..., check.names = FALSE)
+str(suppressWarnings(merge(D(k = TRUE, k = 5L), D(z = 2:3), by.x = 1, by.y = 1, all.y = TRUE)))
+#-- same-names-of-two-types-a-row-kept
+D <- function(...) data.frame(..., check.names = FALSE)
+str(suppressWarnings(merge(D(k = 1L, v = 5L, v = 2.5), D(k = 1:2), by = "k", all.y = TRUE)))
+str(suppressWarnings(merge(D(k = 1L, v = 5L, v = 6L), D(k = 2L), by = "k", all.y = TRUE)))
+#-- incomparables-true-row-of-y-without-a-match
+merge(data.frame(k = 1:2), data.frame(k = "1"), incomparables = TRUE, all.y = TRUE)
