@@ -129,5 +129,25 @@
       "integers",
       "data types"
     ]
+  },
+  {
+    "name": "typecast",
+    "kind": "function",
+    "signature": "Y = typecast(X, newtype)\nY = typecast(X, like=p)",
+    "summary": "Reinterprets a vector's bits as elements of another class.",
+    "doc": "Keeps the orientation of the input and the total number of bytes. A prototype supplies the output class and complexity.",
+    "examples": [
+      {
+        "code": "x=typecast(uint8(255),'int8'); fprintf('%s %d\\n',class(x),x)",
+        "expected": "int8 -1\n"
+      }
+    ],
+    "differs": [
+      "Uses little-endian storage. Refuses characters outside the basic multilingual plane, 64-bit integer results that lose precision, and bytes other than 0 and 1 as logical."
+    ],
+    "tags": [
+      "data types"
+    ],
+    "status": "partial"
   }
 ]
