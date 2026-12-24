@@ -1,0 +1,42 @@
+// The sagebrush-host executable: one program for the host and everything around it.
+//   sagebrush-host [run] [host options]       the host (main.ts)
+//   sagebrush-host install | uninstall | adopt | pair | upgrade | rollback ...   (release/service.ts)
+//   sagebrush-host version                    its version
+//   sagebrush-host tools-server               the agents' MCP server (tools/server.ts), as each agent starts it
+// `sagebrush host ...` runs this program too: the sagebrush command hands its arguments over (packages/sagebrush).
+import { adopt, install, pairCli, uninstall, upgradeCli } from "./release/service.ts";
+import { VERSION } from "./release/version.ts";
+
+const HELP = `sagebrush-host ${VERSION}: the Sagebrush agent host
+  sagebrush-host [run] [--dir D] [--name N] [--work W] [--relay URL] [--site URL] [--origin O]... [--port P]
+  sagebrush-host install [--dir D] [--name N] [--update-url URL] [--no-start] [--now] [--wait SECONDS]
+                         [--allow-downgrade] [--new-path] [host options]
+  sagebrush-host pair [--dir D]
+  sagebrush-host uninstall [--dir D] [--name N]
+  sagebrush-host upgrade [--now] [--cancel] [--status] [--check] [--dir D]
+  sagebrush-host rollback [--now] [--dir D]
+  sagebrush-host adopt [--dir D]
+  sagebrush-host version`;
+
+export async function cli(argv: string[]): Promise<void> {
+  const [cmd, ...rest] = argv;
+  switch (cmd) {
+    case "install": return install(rest);
+    case "uninstall": return uninstall(rest);
+    case "adopt": return adopt(rest);
+    case "pair": return pairCli(rest);
+    case "upgrade": return upgradeCli(rest);
+    case "rollback": return upgradeCli(rest, true);
+    case "version": case "--version": case "-V": console.log(VERSION); return;
+    case "help": case "--help": case "-h": console.log(HELP); return;
+    case "tools-server": { const { runToolServer } = await import("./tools/server.ts"); return runToolServer(); }
+    case "run": { const { runHost } = await import("./main.ts"); await runHost(rest); return; }
+    default:
+      if (cmd !== undefined && !cmd.startsWith("-")) { console.error(`sagebrush-host: no command ${cmd}\n${HELP}`); process.exit(2); }
+      { const { runHost } = await import("./main.ts"); await runHost(argv); }
+  }
+}
+
+if (import.meta.main) {
+  cli(process.argv.slice(2)).catch((e) => { console.error(`sagebrush-host: ${e?.message ?? e}`); process.exit(1); });
+}

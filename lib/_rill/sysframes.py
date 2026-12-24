@@ -110,7 +110,7 @@ def _running(sess, frame):
 def nframe(sess, call, args):
     """sys.nframe(): the number of the frame it is evaluated in, a promise's being its own function's; 0 at top
     level, and in a frame that has returned (R 4.5.3)."""
-    frame = _current(sess, "sys.nframe()")
+    frame = _current(sess, "sys.nframe()", True)
     if sess._in_eval():
         raise NotSupported("sys.nframe() in eval")
     at = _running(sess, frame) if frame is not None else None
@@ -127,7 +127,7 @@ def nframe(sess, call, args):
 def on_exit(sess, call, args):
     """sys.on.exit(): the expressions on.exit() has registered in the function it is evaluated in, a promise's being
     its own function's: the one as it is, several in a {, none (or in local()) NULL."""
-    frame = _current(sess, "sys.on.exit()")
+    frame = _current(sess, "sys.on.exit()", True)
     if sess._in_eval():
         raise NotSupported("sys.on.exit() in eval")
     exits = frame.exits if frame is not None else ()

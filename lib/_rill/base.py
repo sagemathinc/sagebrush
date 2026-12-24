@@ -1001,6 +1001,11 @@ def print_(sess, call, args):
     if len(args) > 1 and any(name == "x" and has_class(a, "noquote") for name, a in args):
         from .noquote import print_args
         args = print_args(call, args)
+    if len(args) > 1 and any(name == "x" and has_class(a, "summaryDefault") for name, a in args):
+        given = dict(args)
+        if "digits" in given and isinstance(given["x"], RVector):
+            from .stats import print_digits
+            print_digits(sess, given["x"], given["digits"])
     date = any(name == "x" and has_class(a, "Date") for name, a in args)
     if date:
         from .dates import print_args
@@ -1757,7 +1762,9 @@ def _cat(sess, args, sep):
                 elif v.type == "double":
                     # (each number at the session's digits and scipen, R 4.5.3: options(digits = 3); cat(pi) is 3.14,
                     # options(scipen = 1); cat(1e5) is 100000)
-                    out.append(fmt.format_real1(e, fmt.real_layout([e], sess.options["digits"], sess.options["scipen"])))
+                    # and in its own field, a column wider when it rounds up to a power of ten from 1e28 on
+                    # (rill-tests/print/test_34.R)
+                    out.append(fmt.format_real((e,), sess.options["digits"], sess.options["scipen"])[0])
                 elif v.type == "logical":
                     out.append("TRUE" if e else "FALSE")
                 else:
@@ -1826,6 +1833,13 @@ def _preflight_plot(call, plan):
 def _preflight_connection(call, plan, sess):
     # Refuse unsupported options before evaluating the path or any other argument.
     from .conns import preflight
+    if call.fn.name in ("write.csv", "write.csv2"):
+        from .args import match
+        from .writetab import CSV_FORMALS
+        try:
+            plan = match(call, CSV_FORMALS, call.fn.name)
+        except RError:
+            return    # (nothing is opened: the call itself gives this error, after row.names is read)
     preflight(call, plan, sess)
 
 
@@ -1847,6 +1861,9 @@ PREFLIGHT["file.remove"] = _preflight_connection
 PREFLIGHT["unlink"] = _preflight_connection
 PREFLIGHT["readLines"] = _preflight_connection
 PREFLIGHT["writeLines"] = _preflight_connection
+PREFLIGHT["write.table"] = _preflight_connection
+PREFLIGHT["write.csv"] = _preflight_connection
+PREFLIGHT["write.csv2"] = _preflight_connection
 PREFLIGHT["plot"] = _preflight_plot
 
 
@@ -1876,17 +1893,6 @@ PREFLIGHT["options"] = _preflight_options
 PREFLIGHT["warning"] = _preflight_warning
 
 
-def _preflight_index(call, plan):
-    # (x[..., drop = a, drop = b]: a factor's `[.factor` matches its formals before any argument runs, so R's
-    # matching error comes first and neither drop = is evaluated; a vector's `[` evaluates both.  Which one applies
-    # is known only once x is evaluated, so a repeated drop = whose value could have an effect or an error is
-    # refused before anything runs; constants come out the same either way: the #8347 TESTS round)
-    drops = [v for name, v in call.args[1:] if name == "drop"]
-    if len(drops) > 1 and any(isinstance(v, (Lang, Sym)) for v in drops):
-        raise NotSupported("drop = given more than once, not as constants")
-
-
-PREFLIGHT["["] = _preflight_index
 PREFLIGHT["format.pval"] = _preflight_coefmat
 PREFLIGHT["printCoefmat"] = _preflight_coefmat
 
@@ -1998,6 +2004,8 @@ def _lazy(module, name):
             from .combn import ENTRIES
         elif module == "everyday":
             from .everyday import ENTRIES
+        elif module == "writetab":
+            from .writetab import ENTRIES
         elif module == "runs":
             from .runs import ENTRIES
         elif module == "setops":
@@ -2157,6 +2165,10 @@ combn_ = _lazy("combn", "combn")
 make_names_ = _lazy("everyday", "make.names")
 file_path_ = _lazy("everyday", "file.path")
 modify_list_ = _lazy("everyday", "modifyList")
+# (writetab.py, loaded at the first call)
+write_table_ = _lazy("writetab", "write.table")
+write_csv_ = _lazy("writetab", "write.csv")
+write_csv2_ = _lazy("writetab", "write.csv2")
 # (runs.py, loaded at the first call)
 rle_ = _lazy("runs", "rle")
 inverse_rle_ = _lazy("runs", "inverse.rle")
@@ -2681,6 +2693,11 @@ FORMALS = {
     "setNames": Closure("object", "nm", required=("nm",)),
     "file.path": Closure(DOTS, "fsep"),
     "rle": Closure("x", required=("x",)),
+    # (x's lack is an error where it is read, after quote: onneed.py)
+    "write.table": Closure("x", "file", "append", "quote", "sep", "eol", "na", "dec", "row.names", "col.names", "qmethod",
+                           "fileEncoding"),
+    # (they match their arguments themselves, after row.names is read: writetab.py, CSV_FORMALS)
+    **dict.fromkeys(("write.csv", "write.csv2"), Closure(DOTS)),
     "inverse.rle": Closure("x", DOTS, required=("x",)),
     # (a missing one is an error only where it is read, after those before it: onneed.py)
     "row": Closure("x", "as.factor"),
@@ -3080,6 +3097,9 @@ BUILTINS["make.names"] = make_names_
 BUILTINS["file.path"] = file_path_
 BUILTINS["modifyList"] = modify_list_
 BUILTINS["rle"] = rle_
+BUILTINS["write.table"] = write_table_
+BUILTINS["write.csv"] = write_csv_
+BUILTINS["write.csv2"] = write_csv2_
 BUILTINS["inverse.rle"] = inverse_rle_
 BUILTINS["union"] = union_
 BUILTINS["setdiff"] = setdiff_

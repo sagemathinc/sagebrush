@@ -200,7 +200,7 @@ print(runif(1), digits = 17)
 .Random.seed <- s
 print(rnorm(1), digits = 17)
 #-- positions
-for (m in c(0L, 1L, 2L, 623L, 624L, 625L, 700L)) {
+for (m in c(0L, 1L, 2L, 623L, 624L, 626L, 700L)) {
   set.seed(1)
   s <- .Random.seed
   s[2] <- m

@@ -1,6 +1,7 @@
 // The site's disk gate (disk-gate.ts): armed before the first write after idle, cleared after idle; a failure to arm
-// stops the write; a disk error stops the whole site (no read served, no database closed, the -wal untouched); a
-// restart in the same boot is refused, and after a reboot every database is checked first.
+// stops the write; a disk error stops the whole site (no read served, no database closed, the -wal untouched).  A
+// restart in the same boot: refused after a disk error; after a kill, only once the disk equals the cache in every file
+// (disk-compare.ts).  After a reboot every database is checked first.
 //
 //   scripts/with-core.sh -- bun web/cloud/portable/test/disk-gate.ts <run-dir>
 //
@@ -9,10 +10,11 @@
 // gate's test seam where a statement or a bucket write would raise them.
 import { Database } from "bun:sqlite";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync, writeSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { exitWithParent } from "./watchdog";
-import { DiskGate, DiskPoisoned, integrityCheck, readRecord, recovery, setGate, freshSite } from "../disk-gate";
+import { compareSince, compareWithDisk as compareAsHere, type Compared, filesToCompare, type ToCompare, tryRoots, type CompareSeams } from "../disk-compare";
+import { databasesUnder, DiskGate, DiskPoisoned, type GateTestHooks, integrityCheck, keepStopped, readRecord, recovery, setGate, freshSite } from "../disk-gate";
 import { PortableD1 } from "../d1";
 import { PortableDiskBucket } from "../r2-disk";
 
@@ -50,12 +52,22 @@ async function child(mode: string, dir: string): Promise<void> {
     process.kill(process.pid, "SIGKILL");
   }
   const state = join(dir, "state");
-  const g = new DiskGate(state);
+  const hooks: GateTestHooks = {};
+  const g = new DiskGate(state, hooks);
   setGate(g);
   const db = g.open(join(dir, "data", "c.sqlite"));
   db.run("PRAGMA journal_mode=WAL");
   db.run("PRAGMA synchronous=FULL");
   db.run("CREATE TABLE IF NOT EXISTS t (x)");
+  if (mode === "short-write") {
+    // (under a file size limit, SIGXFSZ ignored: the write that crosses it stores a part and says so by its count
+    // alone, as on a disk with room for a part; only the next one fails)
+    const b = new PortableDiskBucket(join(dir, "bucket"));
+    await b.put("small", "fits");
+    const threw = await b.put("big", new Uint8Array(1_500_000).fill(7)).then(() => null, (e) => String((e as Error).message));
+    process.stdout.write(JSON.stringify({ threw, poisoned: g.poisoned, record: readRecord(state)?.state }) + "\n");
+    process.kill(process.pid, "SIGKILL");
+  }
   if (mode === "arm-fail") {
     // (idle first, so the next statement arms; then every fsync of the record fails (LD_PRELOAD): arming fails, so the
     // INSERT must not run; the poison record can't be made durable either, so the process must stop at once)
@@ -67,6 +79,72 @@ async function child(mode: string, dir: string): Promise<void> {
     } catch {}
     process.stdout.write(JSON.stringify({ survived: true }) + "\n");
     await new Promise(() => {});
+  }
+  if (mode === "left-alone") {
+    // (errors nobody waits for, on the stopped site: a promise left alone and a timer's throw; then one that isn't the
+    // stopped site's)
+    keepStopped(g);
+    g.poison("an injected disk error (test)", Object.assign(new Error("disk I/O error"), { code: "SQLITE_IOERR" }));
+    void (async () => db.run("INSERT INTO t VALUES (1)"))();
+    setTimeout(() => db.run("INSERT INTO t VALUES (2)"));
+    await sleep(300);
+    process.stdout.write(JSON.stringify({ alive: true, state: readRecord(state)?.state }) + "\n");
+    void Promise.reject(new Error("a bug, not the disk"));
+    await sleep(300);
+    process.stdout.write(JSON.stringify({ outlived: true }) + "\n");
+    process.kill(process.pid, "SIGKILL");
+  }
+  if (mode === "left-alone-running") {
+    keepStopped(g);
+    setTimeout(() => { throw new Error("a bug, on a running site"); });
+    await sleep(300);
+    process.stdout.write(JSON.stringify({ outlived: true }) + "\n");
+    process.kill(process.pid, "SIGKILL");
+  }
+  if (mode === "refused-object" || mode === "refused-object-running") {
+    // (one object with several callbacks waiting, as a document's queued presence updates are: two timers and a promise
+    // left alone; and one of an instance that was reset before.  Then a write meets a full disk, or, on the running
+    // site, the object alone is refused)
+    keepStopped(g);
+    const { PortableActor } = await import("../actor");
+    const open = async (name: string) => {
+      const a = new PortableActor({ name, file: join(dir, "objects", name + ".sqlite"), stateDir: state, construct: (st) => (st.storage.sql.exec("CREATE TABLE IF NOT EXISTS t (x)"), {}) });
+      await a.open();
+      return a;
+    };
+    const a = await open("one"), b = await open("two"), of = a.stateObject, before = b.stateObject;
+    const met: string[] = [];
+    const read = (st: typeof of) => {
+      try {
+        st.storage.sql.exec("SELECT x FROM t");
+        met.push("read");
+      } catch (e) {
+        met.push((e as Error).constructor.name);
+        throw e;
+      }
+    };
+    if (mode === "refused-object-running") {
+      setTimeout(() => read(of), 100);
+      a.refuse("refused alone (test)");
+      await sleep(300);
+      process.stdout.write(JSON.stringify({ outlived: true }) + "\n");
+      process.kill(process.pid, "SIGKILL");
+    }
+    (b as unknown as { reset(why: string): void }).reset("a reset (test)");
+    await sleep(100);
+    for (const ms of [100, 101]) setTimeout(() => read(of), ms);
+    void sleep(102).then(() => read(of));
+    setTimeout(() => read(before), 103);
+    hooks.fault = (_, sql) => {
+      if (sql?.startsWith("INSERT")) throw Object.assign(new Error("database or disk is full"), { code: "SQLITE_FULL" });
+    };
+    const write = await a.submit("write", () => void of.storage.sql.exec("INSERT INTO t VALUES (1)")).then(() => "written", (e) => (e as Error).constructor.name);
+    await sleep(400);
+    process.stdout.write(JSON.stringify({ alive: true, write, met, objects: [a.state, b.state], state: readRecord(state)?.state }) + "\n");
+    void Promise.reject(new Error("a bug, not the disk"));
+    await sleep(300);
+    process.stdout.write(JSON.stringify({ outlived: true }) + "\n");
+    process.kill(process.pid, "SIGKILL");
   }
   if (mode === "sigkill-armed") {
     db.run("INSERT INTO t VALUES ('armed')");
@@ -113,6 +191,26 @@ function runChild(mode: string, dir: string, env: Record<string, string> = {}): 
 }
 
 // ------------------------------------------------------------------ cases
+
+async function leftAlone(root: string) {
+  const dir = (n: string) => {
+    const d = join(root, n);
+    mkdirSync(join(d, "data"), { recursive: true });
+    freshSite(join(d, "state"));
+    return d;
+  };
+  const a = await runChild("left-alone", dir("left-alone"));
+  ok(/"alive":true,"state":"poisoned"/.test(a.out), `work in the background that meets the stopped site doesn't end the process (${a.out.slice(-200)})`);
+  ok(/a bug, not the disk/.test(a.out) && !/"outlived"/.test(a.out) && a.signal === "SIGKILL", `…another error does, with no database closed (${a.code} ${a.signal})`);
+  const b = await runChild("left-alone-running", dir("left-alone-running"));
+  ok(/a bug, on a running site/.test(b.out) && !/"outlived"/.test(b.out) && b.code === 1, `on a running site an error left to itself is printed and ends the process (${b.code} ${b.signal})`);
+  const c = await runChild("refused-object", dir("refused-object"));
+  ok(/"alive":true,"write":"DiskPoisoned"/.test(c.out) && /"objects":\["refused","ready"\],"state":"poisoned"/.test(c.out), `several callbacks waiting on one object when a write meets a full disk: none of them ends the process (${c.out.slice(-300)})`);
+  ok((c.out.match(/"ActorRefused"/g)?.length ?? 0) >= 2 && /"ActorRetry"\]/.test(c.out), "…refused by the object itself, once it is refused, and by an instance that was reset");
+  ok(/a bug, not the disk/.test(c.out) && !/"outlived"/.test(c.out) && c.signal === "SIGKILL", `…another error does (${c.code} ${c.signal})`);
+  const d = await runChild("refused-object-running", dir("refused-object-running"));
+  ok(/one is refused: refused alone/.test(d.out) && !/"outlived"/.test(d.out) && d.code === 1, `on a running site a refused object's callback is printed and ends the process, as before (${d.code} ${d.signal})`);
+}
 
 async function armAndClear(root: string) {
   const dir = join(root, "arm-clear"), state = join(dir, "state");
@@ -303,6 +401,19 @@ async function bucketFaults(root: string) {
   }
 }
 
+async function shortWrite(root: string) {
+  const dir = join(root, "short-write"), state = join(dir, "state");
+  mkdirSync(join(dir, "data"), { recursive: true });
+  freshSite(state);
+  const p = spawnSync("bash", ["-c", `trap '' XFSZ; ulimit -f 1024; exec "$@"`, "-", process.execPath, SELF, "--child", "short-write", dir], { encoding: "utf8", timeout: 60_000 });
+  const got = JSON.parse(p.stdout.trim() || "null") as { threw: string | null; poisoned: boolean; record: string } | null;
+  const raw = new Database(join(dir, "bucket", "index.sqlite"));
+  const kept = (raw.query("SELECT id, size FROM objects").all() as { id: string; size: number }[]).map((o) => [o.size, statSync(join(dir, "bucket", "data", o.id)).size]);
+  raw.close();
+  ok(!!got?.threw && got.poisoned && got.record === "poisoned", `a write the disk took only a part of: the put fails and the site stops, recorded (${JSON.stringify(got)} ${p.stderr.slice(-200)})`);
+  ok(JSON.stringify(kept) === "[[4,4]]", `…and the index has no object whose file is short: [size, on the disk] ${JSON.stringify(kept)}`);
+}
+
 async function bodyReadRace(root: string) {
   // (a body read waiting on the disk while another read stops the site: when its bytes arrive they aren't served.
   // The source is a stream whose read this test releases by hand)
@@ -370,6 +481,312 @@ async function killWhileArmed(root: string) {
     ok(!gone.ok && /no readable state\/disk-state\.json/.test(gone.message), "a deleted record, databases written this boot: refused, not cleared");
     writeFileSync(join(state, "disk-state.json"), "{not json");
     ok(!recovery(state, dirs, [], check).ok, "an unreadable record: refused the same way");
+  }
+}
+
+/** The comparison on an ext4 taken to have its journal, for the rows that need one done: a disk made without a journal
+ * (as our own CI runners' work disk is) is refused, rightly, and would decide them all.  The first case below asks the
+ * machine itself */
+const compareWithDisk = (what: ToCompare, say?: (line: string) => void, seams: CompareSeams = {}): Compared => compareAsHere(what, say, { journal: () => true, ...seams });
+
+async function killedThenCompared(root: string) {
+  // (a real kill while armed, on this directory's file system, then the start in the same boot.  The disk's side of each
+  // failure is the comparison's test seam; with a disk that really fails: vm/disk-kill-e2e.sh)
+  const site = async (name: string) => {
+    const dir = join(root, "compare-" + name), state = join(dir, "state"), dirs = [join(dir, "data"), state];
+    mkdirSync(dir, { recursive: true });
+    freshSite(state);
+    const k = await runChild("sigkill-armed", dir);
+    if (k.signal !== "SIGKILL" || readRecord(state)?.state !== "armed") throw new Error("the case's own kill: " + JSON.stringify(k));
+    let compared = 0, checked = 0;
+    const start = (seams: CompareSeams = {}, compare = compareWithDisk) => recovery(state, dirs, [], () => (checked++, integrityCheck(dirs, [])), (armed) => (compared++, compare(filesToCompare(dirs, [], compareSince(armed)), () => {}, seams)));
+    return { dir, state, start, db: join(dir, "data", "c.sqlite"), ran: () => [compared, checked].join() };
+  };
+  {
+    // (nothing replaced: what this machine's own disk gets.  Either answer is right somewhere; on GitHub's machines, an
+    // ext4 with its journal, it must be compared, so that finding the journal is checked for real)
+    const s = await site("as here"), here = tryRoots([root]), r = s.start({}, compareAsHere), why = here && "cannot" in here ? here.cannot.replace(root, "") : null;
+    ok(here === null ? r.ok && s.ran() === "1,1" : why !== null && !r.ok && r.message.includes("couldn't be compared without a reboot") && r.message.includes(why) && s.ran() === "1,0" && readRecord(s.state)?.state === "armed", `this machine's own disk, nothing replaced: ${here === null ? "can be compared, and the site starts" : "can't be compared, and the site is refused"}: ${JSON.stringify(here ?? r)}`);
+    if (process.env.RUNNER_ENVIRONMENT === "github-hosted") ok(here === null, "…on a GitHub machine it can be compared, its journal found");
+  }
+  {
+    const s = await site("fine"), r = s.start();
+    ok(r.ok && /files \(\d+ MB\) are on the disk as written/.test(r.note) && s.ran() === "1,1" && readRecord(s.state)?.state === "clean", "killed while armed, the same boot: compared with the disk, checked, clean: " + JSON.stringify(r));
+    ok(rows(s.db, "SELECT x FROM t").some((x) => x.x === "armed"), "…and the committed row is there");
+  }
+  {
+    // (the kernel's copy is newer than the disk's: the write-back failed, and nobody was left to hear it)
+    const s = await site("lost");
+    const older = (fd: number, into: Uint8Array, at: number) => { const n = readSync(fd, into, 0, into.length, at); if (at === 0) into[Math.min(n, 5000) - 1] ^= 1; return n; };
+    const r = s.start({ direct: older });
+    ok(!r.ok && /the disk lost a write/.test(r.message) && /reboot/.test(r.message) && s.ran() === "1,0", "one byte on the disk isn't the cache's: refused, no database opened");
+    ok(readRecord(s.state)?.state === "poisoned" && !s.start().ok && s.ran() === "1,0", "…recorded as a disk error: the next start in this boot is refused without comparing");
+    process.env.SAGEBRUSH_TEST_BOOT_ID = crypto.randomUUID();
+    ok(s.start().ok && s.ran() === "1,1", "…and after a reboot the check alone decides");
+    delete process.env.SAGEBRUSH_TEST_BOOT_ID;
+  }
+  {
+    const s = await site("fsync");
+    const r = s.start({ fsync: (_fd, f) => { if (f.endsWith("-wal") || f.endsWith("c.sqlite")) throw Object.assign(new Error("EIO: i/o error, fsync"), { code: "EIO" }); } });
+    ok(!r.ok && /EIO/.test(r.message) && readRecord(s.state)?.state === "poisoned" && s.ran() === "1,0", "an fsync error nobody had heard of: refused, recorded");
+    let reads = 0;
+    compareWithDisk(filesToCompare([join(s.dir, "data")], [], 0), () => {}, { fsync: () => { throw new Error("EIO"); }, probe: (_fd, into) => into.fill(0x5b).length, direct: () => (reads++, 0) });
+    ok(reads === 0, "…and nothing is read after it");
+  }
+  for (const [name, left] of [["missing", null], ["unreadable", "{not json"]] as const) {
+    // (no record says what happened: never decided by a comparison)
+    const s = await site(name + " record");
+    if (left === null) rmSync(join(s.state, "disk-state.json"));
+    else writeFileSync(join(s.state, "disk-state.json"), left);
+    const r = s.start();
+    ok(!r.ok && /no readable state\/disk-state\.json/.test(r.message) && s.ran() === "0,0", `${name} record, databases written this boot: refused without comparing`);
+  }
+  // (the small file: its fsync or its folder's fails, or the disk gives other bytes back: a lost write as any other; and a
+  // file the disk can't read)
+  for (const [name, seams, says] of [
+    ["probe fsync", { fsync: (_fd, f) => { if (f.includes(".disk-probe")) throw Object.assign(new Error("EIO: i/o error, fsync"), { code: "EIO", syscall: "fsync" }); } }, /to try: EIO/],
+    ["probe folder", { fsync: (_fd, f) => { if (f.endsWith("/data")) throw Object.assign(new Error("ENOSPC: no space left, fsync"), { code: "ENOSPC" }); } }, /to try: ENOSPC/],
+    ["direct read", { direct: () => { throw Object.assign(new Error("EIO: i/o error, read"), { code: "EIO" }); } }, /c\.sqlite: EIO: i\/o error, read/],
+    ["probe zeros", { probe: (fd, into) => { const n = readSync(fd, into, 0, into.length, 0); into.fill(0); return n; } }, /to try: the disk doesn't have what was written/],
+  ] as Array<[string, CompareSeams, RegExp]>) {
+    const s = await site(name), r = s.start(seams);
+    ok(!r.ok && says.test(r.message) && readRecord(s.state)?.state === "poisoned" && !s.start().ok && s.ran() === "1,0", `${name}: refused, recorded, and refused again without comparing: ` + JSON.stringify(r).slice(0, 220));
+    ok(!readdirSync(join(s.dir, "data")).some((f) => f.startsWith(".disk-probe")), "…and the small file is gone");
+  }
+  {
+    // (a comparison that was killed leaves its small file: in a bucket it is no object)
+    const d = join(root, "compare-left"), b = join(d, "bucket");
+    mkdirSync(join(b, "data"), { recursive: true });
+    for (const f of [".disk-probe", ".disk-probe.tmp", ".disk-probe-0123abcd", ".disk-probe-0123abce.tmp", "data/.disk-probe", "x"]) writeFileSync(join(b, f), "y".repeat(9000));
+    utimesSync(join(b, ".disk-probe-0123abcd"), new Date(0), new Date(0));
+    const w = filesToCompare([], [b], 0), r = compareWithDisk(w);
+    ok(w.files.map((f) => f.slice(b.length + 1)).join() === "data/.disk-probe,x" && r.cannot === null && !r.lost.length && r.files === 2, "a small file left by a comparison that was killed isn't compared, nor in the way: " + JSON.stringify(r));
+    ok(readdirSync(b).join() === ".disk-probe-0123abce.tmp,data,x" || readdirSync(b).sort().join() === ".disk-probe-0123abce.tmp,data,x", "…it is removed, but one that a `check` may be using now: " + readdirSync(b).sort().join());
+  }
+  if (process.getuid?.() !== 0) {
+    // (wrong bytes, and then the small file can't be removed either: still a lost write)
+    const s = await site("probe stuck"), data = join(s.dir, "data");
+    // (the first folder's only: the next one's bytes are right)
+    let first = true;
+    const r = s.start({ probe: (fd, into) => { if (!first) return readSync(fd, into, 0, into.length, 0); first = false; chmodSync(data, 0o500); return into.fill(0).length; } });
+    chmodSync(data, 0o700);
+    ok(!r.ok && /to try: the disk doesn't have what was written/.test(r.message) && readRecord(s.state)?.state === "poisoned", "wrong bytes read back, and a folder that takes no change after: a lost write: " + JSON.stringify(r).slice(0, 200));
+  }
+  {
+    // (a `check` beside the comparison makes and removes its small file while the folders are listed)
+    const d = join(root, "compare-beside");
+    mkdirSync(d);
+    const beside = spawn("bash", ["-c", `for i in $(seq 100000); do : > ${JSON.stringify(join(d, ".disk-probe-0123abcd.tmp"))}; rm ${JSON.stringify(join(d, ".disk-probe-0123abcd.tmp"))}; done`], { stdio: "ignore" });
+    let threw = "", listed = 0, seen = 0;
+    try {
+      for (const end = Date.now() + 3000; Date.now() < end; ) {
+        listed += filesToCompare([], [d], 0).files.length + databasesUnder([d]).length;
+        if (existsSync(join(d, ".disk-probe-0123abcd.tmp"))) seen++;
+      }
+    } catch (e) { threw = (e as Error).message; }
+    beside.kill("SIGKILL");
+    mkdirSync(join(d, ".disk-probe-0123abce.tmp"));
+    writeFileSync(join(d, ".disk-probe-0123abce.tmp", "x.sqlite"), "not a database");
+    ok(databasesUnder([d]).length === 1, "…and a folder with such a name hides no database");
+    ok(threw === "" && listed === 0 && seen > 0, `another process's small file coming and going isn't an error (there ${seen} times): ${threw}`);
+  }
+  {
+    // (what the small file says of a disk: an I/O error or bytes gone, a disk that takes no write, or nothing known)
+    const [d, e] = [join(root, "try-a"), join(root, "try-b")], real = tryRoots([root]);
+    mkdirSync(d), mkdirSync(e);
+    const err = (code: string) => { throw Object.assign(new Error(`${code}: made up`), { code }); };
+    // (as on a file system that is believed, whatever this one is)
+    const base: CompareSeams = { fsType: () => 0x58465342, probe: (_fd, into) => into.fill(0x5b).length, counted: (() => { let n = 0; return () => (n += 1 << 20); })() };
+    const kind = (seams: CompareSeams, roots = [d, e], some = false) => { const r = tryRoots(roots, { ...base, ...seams }, undefined, some); return r === null ? "fine" : "lost" in r ? "lost" : r.disk ? "disk" : "cannot"; };
+    let writes = 0, looks = 0;
+    const got = {
+      fine: kind({}),
+      removal: kind({ remove: () => err("EIO") }),
+      ...Object.fromEntries(["EIO", "ENOSPC", "EDQUOT", "EROFS", "EACCES", "EFBIG"].map((c) => [c, kind({ write: () => err(c) })])),
+      short: kind({ write: (fd, b) => writeSync(fd, b.subarray(0, 32768)) }),
+      type: kind({ fsType: () => err("EIO") }),
+      later: kind({ fsType: (f) => (f === d ? 1 : 0x58465342), write: () => err("ENOSPC") }),
+      // (only the first look at a folder fails, and all after it works)
+      look: kind({ there: () => (++looks === 1 ? err("EIO") : true) }, [d, e], true),
+      gone: kind({}, [d, join(root, "try-none")]),
+      passed: kind({}, [join(root, "try-none"), d], true),
+      worst: kind({ write: () => err(++writes === 1 ? "EACCES" : "EIO") }),
+    };
+    ok(JSON.stringify(got) === JSON.stringify({ fine: "fine", removal: "lost", EIO: "lost", ENOSPC: "disk", EDQUOT: "disk", EROFS: "disk", EACCES: "cannot", EFBIG: "cannot", short: "cannot", type: "lost", later: "disk", look: "lost", gone: "cannot", passed: "fine", worst: "lost" }), `what the small file says (here ${JSON.stringify(real)}): ` + JSON.stringify(got));
+    ok([d, e].every((x) => readdirSync(x).length === 0 || readdirSync(x).every((f) => f.startsWith(".disk-probe-"))) && readdirSync(e).length === 0, "…and it isn't left behind: " + readdirSync(d).join());
+    if (process.getuid?.() !== 0) {
+      chmodSync(root, 0o000);
+      let threw = "";
+      try { filesToCompare([d], [], 0); } catch (x) { threw = (x as { code?: string }).code ?? "?"; }
+      chmodSync(root, 0o700);
+      ok(threw === "EACCES", "a data directory that can't be looked at isn't one that isn't there: " + threw);
+    }
+  }
+  {
+    // (the clock set back while the site runs, a write, and the clock right again before the start)
+    const dir = join(root, "compare-clock"), state = join(dir, "state");
+    freshSite(state);
+    let clock = Date.now();
+    const g = new DiskGate(state, { now: () => clock });
+    g.enter("bucket", "put");
+    const first = readRecord(state)!;
+    clock -= 4 * 60_000;
+    g.enter("bucket", "put");
+    ok(typeof readRecord(state)!.up === "number", "the clock back by less than the margin: the record as it was");
+    clock -= 3_600_000;
+    g.enter("bucket", "put");
+    const back = readRecord(state)!;
+    ok(back.state === "armed" && back.at === first.at && back.up === undefined && compareSince(back, Date.parse(back.at) + 60_000, first.up! + 60) === -Infinity, "set back to before the record: recorded before the next write, so every file is compared, the clock right again or not: " + JSON.stringify(back));
+    clock += 7_200_000;
+    g.enter("bucket", "put");
+    ok(readRecord(state)!.up === undefined, "…and it stays so");
+    g.closeAll();
+    // (on the disk before the write goes on: read back at the point where the write itself would begin)
+    clock = Date.now();
+    let seen: unknown = "none", refuse = false;
+    const g1 = new DiskGate(state, { now: () => clock, kill: () => {}, fault: (where) => {
+      if (where === "record" && refuse) throw Object.assign(new Error("i/o error (test)"), { code: "EIO" });
+      if (where === "bucket") seen = readRecord(state);
+    } });
+    g1.enter("bucket", "put");
+    ok(typeof (seen as { up?: number }).up === "number" && readRecord(state)!.at === new Date(clock).toISOString(), "the next arming is a new record, the note gone with the old one");
+    clock -= 3_600_000;
+    g1.enter("bucket", "put");
+    ok((seen as { state: string; up?: number }).state === "armed" && !("up" in (seen as object)), "…the clock back again: the record on the disk says so before the write begins");
+    const g3 = new DiskGate(state, { now: () => clock, kill: () => {}, fault: (where) => {
+      if (where === "record" && refuse) throw Object.assign(new Error("i/o error (test)"), { code: "EIO" });
+      if (where === "bucket") seen = "written";
+    } });
+    g3.enter("bucket", "put");
+    clock -= 3_600_000;
+    refuse = true;
+    seen = "none";
+    let stopped = "";
+    try { g3.enter("bucket", "put"); } catch (e) { stopped = (e as Error).message; }
+    ok(/the record couldn't be written/.test(stopped) && seen === "none" && g3.poisoned, "…and if that can't be recorded, the write doesn't happen: " + stopped);
+    freshSite(state);
+    // (with no write after it: the timer sees it)
+    clock = Date.now();
+    const g2 = new DiskGate(state, { now: () => clock }), db = g2.open(join(dir, "a.sqlite"));
+    db.exec("BEGIN; CREATE TABLE t (x)");
+    clock -= 3_600_000;
+    for (let i = 0; i < 60 && readRecord(state)?.up !== undefined; i++) await sleep(100);
+    ok(readRecord(state)?.state === "armed" && readRecord(state)?.up === undefined, "…and without another write, within seconds");
+    db.exec("COMMIT");
+    g2.closeAll();
+  }
+  for (const [name, seams, says] of [
+    ["einval", { direct: () => { throw Object.assign(new Error("EINVAL: invalid argument, read"), { code: "EINVAL" }); } }, /can't be read past its cache/],
+    // (a file system that takes O_DIRECT and answers from its cache: the same bytes, and the kernel's count stands still)
+    ["cached", { direct: (_fd, into, at, f) => { const fd = openSync(f, "r"); try { return readSync(fd, into, 0, into.length, at); } finally { closeSync(fd); } } }, /answered from its cache/],
+    ["uncounted", { counted: () => null }, /doesn't say what was read/],
+    ["moving", { direct: (fd, into, at, f) => { const n = readSync(fd, into, 0, into.length, at); utimesSync(f, new Date(), new Date()); return n; } }, /changed while it was being read/],
+    // (one that isn't on the list, whatever it says of itself)
+    // (written by another program between the two reads: the bytes differ, and nothing was lost)
+    ["written meanwhile", { direct: (fd, into, at, f) => { const n = readSync(fd, into, 0, into.length, at); into[0] ^= 1; utimesSync(f, new Date(), new Date()); return n; } }, /changed while it was being read/],
+    ["no journal", { fsType: () => 0xef53, journal: () => false }, /ext4 whose own journal isn't found/],
+    // (the small file's own read: the right bytes, and the kernel's count stands still)
+    ["probe cached", { probe: (_fd, into) => into.fill(0x5b).length }, /to try: this file system answers a direct read from its cache/],
+    ["unlisted", { fsType: () => 0x9123683e }, /isn't ext4 or XFS \(type 0x9123683e\)/],
+  ] as Array<[string, CompareSeams, RegExp]>) {
+    const s = await site(name), r = s.start(seams);
+    ok(!r.ok && says.test(r.message) && /reboot/.test(r.message) && readRecord(s.state)?.state === "armed" && s.ran() === "1,0", `it can't be told (${name}): refused as before, not recorded as a disk error: ` + JSON.stringify(r).slice(0, 220));
+    ok(s.start().ok, "…and a start that can tell serves");
+  }
+  {
+    // (damaged for real, the disk and the cache alike: the comparison passes, the check doesn't)
+    const s = await site("damaged");
+    writeFileSync(join(s.dir, "data", "y.sqlite"), "not a database at all, ".repeat(400));
+    const r = s.start();
+    ok(!r.ok && /y\.sqlite/.test(r.message) && s.ran() === "1,1" && readRecord(s.state)?.state === "armed", "a damaged database is named, and the site stays refused");
+  }
+  {
+    // (which files: databases and their logs whatever their age, a bucket's files from 10 minutes before the record)
+    const d = join(root, "compare-files"), data = join(d, "data", "objects"), b = join(d, "bucket", "data");
+    mkdirSync(data, { recursive: true });
+    mkdirSync(b, { recursive: true });
+    for (const f of ["a.sqlite", "a.sqlite-wal", "a.sqlite-shm", "a.sqlite-journal", "note.txt"]) writeFileSync(join(data, f), "x");
+    writeFileSync(join(d, "bucket", "index.sqlite"), "x");
+    writeFileSync(join(b, "obj"), "x");
+    const list = (since: number) => filesToCompare([join(d, "data")], [join(d, "bucket")], since).files.map((f) => f.slice(d.length + 1)).join();
+    const always = "data/objects/a.sqlite,data/objects/a.sqlite-journal,data/objects/a.sqlite-wal";
+    ok(list(Date.now() - 60_000) === always + ",bucket/data/obj,bucket/index.sqlite", "compared: every database and log, and a bucket's file changed since: " + list(-Infinity));
+    ok(list(Date.now() + 60_000) === always + ",bucket/index.sqlite", "…an older one isn't");
+    // (written just now, but carrying an old time of its own: its change time counts)
+    utimesSync(join(b, "obj"), new Date(0), new Date(0));
+    ok(list(Date.now() - 60_000).includes("bucket/data/obj"), "…nor does an old modification time hide one written just now");
+    const t = Date.now(), iso = new Date(t).toISOString();
+    ok(compareSince({ at: iso, up: 1000 }, t + 60_000, 1060) === t - 600_000, "the clock and the machine agree on the time since: from the record, with the margin");
+    ok([compareSince({ at: "no time", up: 1000 }, t, 1060), compareSince({ at: iso, up: 1000 }, t - 3_600_000, 1060), compareSince({ at: iso, up: 1000 }, t + 5_000, 1060), compareSince({ at: iso }, t, 1060), compareSince({ at: iso, up: 1000 }, t, 900), compareSince({ at: iso, up: 1000 }, t, null)].every((x) => x === -Infinity), "the clock set back since, or no time or uptime to tell by: every file");
+    const w = filesToCompare([join(d, "data"), join(d, "none")], [join(d, "bucket")], 0);
+    ok(w.folders.map((f) => f.slice(d.length + 1)).join() === "data,data/objects,bucket,bucket/data" && w.roots.length === 2, "every folder is made durable, and a write tried in each data directory: " + w.folders.length);
+  }
+  {
+    // (larger than one chunk, not a whole number of blocks; and one with a hole, as SQLite leaves at 1 GiB)
+    const d = join(root, "compare-large");
+    mkdirSync(d, { recursive: true });
+    const big = new Uint8Array(9_000_123);
+    crypto.getRandomValues(big.subarray(0, 60_000));
+    big.fill(7, 8_999_000);
+    writeFileSync(join(d, "big"), big);
+    const fd = openSync(join(d, "hole"), "w");
+    writeSync(fd, big, 0, 8192, 0);
+    writeSync(fd, big, 0, 8192, 20 << 20);
+    closeSync(fd);
+    writeFileSync(join(d, "empty"), "");
+    const files = ["big", "hole", "empty"].map((f) => join(d, f)), all = { files, folders: [d], roots: [d] }, one = { files: [files[0]], folders: [], roots: [] }, c = compareWithDisk(all);
+    ok(c.files === 3 && !c.lost.length && c.cannot === null, "a file of many chunks, one with a hole, an empty one: compared: " + JSON.stringify(c));
+    let last = 0;
+    const tail = compareWithDisk(one, () => {}, { direct: (fd2, into, at) => { const n = readSync(fd2, into, 0, into.length, at); if (at + n >= big.length) into[big.length - at - 1] ^= 1; last = at; return n; } });
+    ok(tail.lost.length === 1 && last === 8 << 20, "…and a difference in the last byte is found");
+    const short = compareWithDisk(one, () => {}, { direct: (fd2, into, at) => Math.min(readSync(fd2, into, 0, into.length, at), at ? 100 : into.length) });
+    ok(short.lost.length === 1, "…and a file shorter on the disk");
+    // (space given to a file and never written, as a log left by a failed disk has: zeros, from no disk)
+    const spare = join(d, "spare");
+    if (spawnSync("fallocate", ["-l", "8192", spare]).status === 0) {
+      const z = compareWithDisk({ files: [spare], folders: [], roots: [d] });
+      ok(z.cannot === null && z.files === 1 && !z.lost.length, "space never written reads as zeros everywhere: nothing lost: " + JSON.stringify(z));
+      rmSync(spare);
+    }
+    // (a folder whose fsync fails: a lost name)
+    const name = compareWithDisk({ ...all, roots: [] }, () => {}, { fsync: (_fd, f) => { if (f === d) throw new Error("EIO: i/o error, fsync"); } });
+    ok(name.lost.length === 1 && name.lost[0].startsWith(d + ": EIO"), "…and a folder's own fsync error: " + name.lost.join());
+    // (the first read's read-ahead through the cache doesn't count for the second: each direct read by itself)
+    let near = 0;
+    const second = compareWithDisk({ files: [join(d, "big")], folders: [], roots: [] }, () => {}, {
+      counted: () => near,
+      direct: (_fd, into, at) => { const c = openSync(join(d, "big"), "r"); try { const n = readSync(c, into, 0, into.length, at); if (at === 0) near += 3 * into.length; return n; } finally { closeSync(c); } },
+    });
+    writeFileSync(join(d, "full"), new Uint8Array(9 << 20).fill(7));
+    near = 0;
+    const later = compareWithDisk({ files: [join(d, "full")], folders: [], roots: [] }, () => {}, {
+      counted: () => near,
+      direct: (_fd, into, at) => { const c = openSync(join(d, "full"), "r"); try { const n = readSync(c, into, 0, into.length, at); if (at === 0) near += 3 * into.length; return n; } finally { closeSync(c); } },
+    });
+    ok(/bytes of .*full and 0 were read from it/.test(later.cannot ?? "") && later.bytes === 4 << 20 && /bytes of .*big and 0 were read/.test(second.cannot ?? ""), "a second read answered from the cache isn't hidden by what the first one fetched: " + later.cannot);
+    // (the time each fsync takes, as a slow disk's: progress from the first ten seconds on)
+    const said: string[] = [], real = Date.now;
+    let skew = 0;
+    Date.now = () => real() + skew;
+    try {
+      compareWithDisk({ files: [join(d, "big")], folders: [d], roots: [] }, (l) => said.push(l), { fsync: () => { skew += 6000; } });
+    } finally {
+      Date.now = real;
+    }
+    ok(said.length === 1 && /Writing out what the system still holds: 2 of 2/.test(said[0]), "a slow disk: progress while files are made durable too: " + said.join(" | "));
+    const no = compareWithDisk({ ...all, roots: [join(d, "gone")] });
+    ok(/ENOENT/.test(no.cannot ?? "") && !readdirSync(d).some((f) => f.startsWith(".disk-probe")), "a data directory where nothing can be written: can't be told: " + no.cannot);
+    if (existsSync("/dev/shm")) {
+      const m = join("/dev/shm", "sagebrush-compare-" + process.pid);
+      mkdirSync(m);
+      writeFileSync(join(m, "a.sqlite"), "x".repeat(10_000));
+      const t = compareWithDisk({ files: [join(m, "a.sqlite")], folders: [m], roots: [] });
+      // (and, if it were on the list: it takes O_DIRECT and answers from its cache, which the probe shows)
+      const says = compareWithDisk({ files: [join(m, "a.sqlite")], folders: [m], roots: [m] }, () => {}, { fsType: () => 0xef53, journal: () => true });
+      rmSync(m, { recursive: true });
+      ok(/isn't ext4 or XFS/.test(t.cannot ?? ""), "a real file system that isn't on the list: " + t.cannot);
+      ok(/to try: this file system answers a direct read from its cache/.test(says.cannot ?? ""), "…nor believed if it were: " + says.cannot);
+    }
   }
 }
 
@@ -485,12 +902,15 @@ async function main() {
   const cc = spawnSync("cc", ["-shared", "-fPIC", "-O2", "-o", shim, join(dirname(import.meta.path), "fsync-fail.c"), "-ldl"], { encoding: "utf8" });
   if (cc.status !== 0) throw new Error("building the fsync shim failed: " + cc.stderr);
   await armAndClear(root);
+  await leftAlone(root);
   await armFailures(root, shim);
   await poisonServesNothing(root);
   await fullDisk(root);
   await bucketFaults(root);
+  await shortWrite(root);
   await bodyReadRace(root);
   await killWhileArmed(root);
+  await killedThenCompared(root);
   await barrierArmsFirst(root, shim);
   await commands(root, shim);
   await poisonedExitKeepsWal(root);

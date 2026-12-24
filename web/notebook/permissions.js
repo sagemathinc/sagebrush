@@ -220,7 +220,14 @@ export function createPermissions() {
   migrate();
   const api = {
     /** The host, as it opens `doc`: its provenance from its own metadata (absent: unknown, which counts as elsewhere). */
-    provenance(doc, how) { made.set(doc, how === "person" || how === "host" ? how : "elsewhere"); tell(doc); },
+    // (told only when it differs from the one held: a document opened again as it was has no permission changed, and a
+    // cell of it still running goes on being allowed what it was, #22896)
+    provenance(doc, how) {
+      const is = how === "person" || how === "host" ? how : "elsewhere";
+      if (made.get(doc) === is) return;
+      made.set(doc, is);
+      tell(doc);
+    },
     /** Whether `doc`'s code may do `perm` ("files" | "network") now. */
     may(doc, perm) {
       if (perm === "network") return false;
