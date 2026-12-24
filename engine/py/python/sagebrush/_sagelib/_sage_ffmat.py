@@ -405,6 +405,17 @@ def _nf():
     return _sage_ffmat_nf
 
 
+def _matrix_ring(R, S, op):
+    """_nf's _matrix_ring, which only number fields and rings not modelled here need."""
+    if R is S or R == S:
+        return R
+    return _nf()._matrix_ring(R, S, op) if {"nf", None} & {_ring_class(R), _ring_class(S)} else _vector_pushout(R, S)
+
+
+def _in_matrix_ring(P, x):
+    return _nf()._in_matrix_ring(P, x) if type(x).__name__ == "NumberFieldElement" else P(x)
+
+
 def _sr_entry(x):
     """x in SR when it is an element of a number field with an embedding, else x."""
     nf = _sys.modules.get("_sage_nf")
@@ -1268,7 +1279,7 @@ def _join_ring(R, S):
     field in a cyclotomic one, a real field with the decimals)."""
     classes = _ring_class(R), _ring_class(S)
     if "nf" in classes and None not in classes:
-        return _nf()._matrix_ring(R, S, "stack")
+        return _matrix_ring(R, S, "stack")
     return _meet_ring(R, S)
 
 
@@ -1343,7 +1354,7 @@ def _joined(A, B, how):
         _admit_size(P, m, n)
     else:
         _shape(m, n)
-    into = _symbolic_entry if P is _sa().SR else P if _ring_class(P) is None else lambda x: _nf()._in_matrix_ring(P, x)
+    into = _symbolic_entry if P is _sa().SR else P if _ring_class(P) is None else lambda x: _in_matrix_ring(P, x)
     if lifted:
         into = lambda x: P(_prime_residue(x))
     keep = [M.base_ring() is P and not _loose(M) for M in (A, B)]
@@ -3146,7 +3157,7 @@ class FFMatrix:
             return None
         if S is _sa().QQ:
             return None
-        P = _nf()._matrix_ring(R, S, "solve")
+        P = _matrix_ring(R, S, "solve")
         if P is R and _ring_class(S) not in ("SR", "nf"):
             return None
         if P is None:
@@ -3154,7 +3165,7 @@ class FFMatrix:
         if mat:
             return _nf()._matrices_meet(self, b, "solve")
         if _ring_class(P) in ("num", None):
-            conv = lambda x: _nf()._in_matrix_ring(P, x)
+            conv = lambda x: _in_matrix_ring(P, x)
             return FFMatrix(P, [[conv(x) for x in r] for r in self._rows], self._ncols), FFVector(P, [conv(x) for x in b])
         A = _nf()._matrices_meet(self, FFMatrix(S, [list(b)], len(b)) if isinstance(b, FFVector) else _vector_matrix(b), "solve")
         return A[0], (_sa().vector(P, A[1]._rows[0]) if P is _sa().SR else FFVector(A[0]._base, A[1]._rows[0]))
@@ -3320,12 +3331,12 @@ class FFMatrix:
         if _nf_ring(self._base):
             v = _nf()._nf_view(v)
         B = _vec_base(v)
-        P = _nf()._matrix_ring(self._base, B, "*") if len(v) == n else None
+        P = _matrix_ring(self._base, B, "*") if len(v) == n else None
         if P is None:
             raise TypeError("unsupported operand parent(s) for *: '%r' and '%r'" % ((v.parent(), self.parent()) if left else (self.parent(), v.parent())))
         if P is _sa().SR:
             return _nf()._sr_matrix(self), _over(P, [_nf()._symbolic(x) for x in v])
-        conv = lambda x: _nf()._in_matrix_ring(P, x)
+        conv = lambda x: _in_matrix_ring(P, x)
         A = self
         if P is not self._base:
             A = FFMatrix(P, [[conv(x) for x in r] for r in self._rows], self._ncols)
