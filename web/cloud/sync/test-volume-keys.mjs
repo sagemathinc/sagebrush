@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
 import { createCipheriv, createDecipheriv, createHash, hkdfSync } from "node:crypto";
-import { dispatch } from "../../miniflare-dispatch.mjs";
+import { dispatch } from "../auth/dispatch-named.mjs";
 import { migrate } from "./test-harness.mjs";
 import { useCrypto, webCrypto } from "../../workspace/fleet/core/index.mjs";
 import { keyFromSeed, verifyStrict } from "../../workspace/fleet/core/ed25519.mjs";
@@ -91,7 +91,7 @@ try {
   const call = async (s, id, method, path, body) => answer(await at(path, { method, headers: { ...hdr(s, id), ...(body !== undefined ? { "content-type": "application/json" } : {}) }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) }));
   const seam = async (id) => (await at("/__test/e2e?account=" + id, { method: "POST", body: "{}" })).json();
   // (a session's confirmed sign-in moved into the past, as time passing would leave it)
-  const age = (s, ms) => db.prepare("UPDATE sessions SET reauth_ms = reauth_ms - ?2 WHERE token_hash = ?1").bind(createHash("sha256").update(s.split("=")[1]).digest("hex"), ms).run();
+  const age = (s, ms) => db.prepare("UPDATE sessions SET reauth_ms = reauth_ms - ?2, fresh_until = fresh_until - ?2 WHERE token_hash = ?1").bind(createHash("sha256").update(s.split("=")[1]).digest("hex"), ms).run();
 
   // ---- a device's side, with the E2E core (test-sealed-ops.mjs's)
   const ctx = { aud: "https://dev.sagebrush.space", account: e2eIdOf(A) };
@@ -227,7 +227,7 @@ try {
   const before = await seam(A);
   await age(s, 16 * 60_000);
   const stale = await put(lap, vol("e"), 0, SEALED(3));
-  ok(stale.status === 401 && stale.error === "fresh_auth_required" && stale.max_age_ms === 15 * 60_000 && stale.reauth === "/auth/login?reauth=1", `a stale session's PUT gets fresh_auth_required (${stale.status} ${stale.error})`);
+  ok(stale.status === 401 && stale.error === "fresh_auth_required" && stale.max_age_ms === 15 * 60_000 && stale.action === "e2e.volume_key_put" && stale.reauth === "/auth/login?reauth=1", `a stale session's PUT gets fresh_auth_required (${stale.status} ${stale.error})`);
   ok((await keys(VOL)).status === 200, "a stale session still reads");
   ok(JSON.stringify(await seam(A)) === JSON.stringify(before) && (await keys(vol("e"))).keys.length === 0, "a refused PUT left nothing behind (the object's E2E tables unchanged)");
   await age(s, -16 * 60_000);
@@ -235,7 +235,9 @@ try {
   ok(fresh.status === 201, `(its control) confirmed again, the same PUT is stored (${fresh.status})`);
   await db.prepare("UPDATE sessions SET reauth_ms = NULL WHERE token_hash = ?1").bind(createHash("sha256").update(s.split("=")[1]).digest("hex")).run();
   ok((await put(lap, vol("n"), 0, SEALED(3))).status === 401, "a session never confirmed gets fresh_auth_required");
-  await db.prepare("UPDATE sessions SET reauth_ms = ?2 WHERE token_hash = ?1").bind(createHash("sha256").update(s.split("=")[1]).digest("hex"), Date.now()).run();
+  await db.prepare("UPDATE sessions SET reauth_ms = ?2, fresh_until = NULL WHERE token_hash = ?1").bind(createHash("sha256").update(s.split("=")[1]).digest("hex"), Date.now()).run();
+  ok((await put(lap, vol("h"), 0, SEALED(3))).error === "fresh_auth_required" && (await keys(vol("h"))).keys.length === 0, "a session confirmed just now whose grant was ended (End now) gets fresh_auth_required, nothing stored");
+  await db.prepare("UPDATE sessions SET reauth_ms = ?2, fresh_until = ?2 + 900000 WHERE token_hash = ?1").bind(createHash("sha256").update(s.split("=")[1]).digest("hex"), Date.now()).run();
 
   // a removal starts epoch 1: a removed device's PUT is refused; the key sealed again for the new epoch is a row of its own
   {

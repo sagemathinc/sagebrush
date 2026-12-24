@@ -36,3 +36,13 @@ export const STRONG_FACTORS: ReadonlySet<FreshFactor> = new Set(["passkey", "goo
 export function grantMs(choice: FreshChoice, factor: FreshFactor): number {
   return STRONG_FACTORS.has(factor) ? FRESH_CHOICES[choice] : FRESH_DEFAULT_MS;
 }
+
+/** A browser's name for the active-grants list, from its user agent: "Firefox on Linux". A grant keeps this name, never the
+ * user agent itself (sessions.fresh_ua). */
+export function browserOf(ua: string | null): string {
+  if (!ua) return "";
+  const b = /\bEdg(A|iOS)?\//.test(ua) ? "Edge" : /\b(OPR|OPT)\//.test(ua) ? "Opera" : /\bSamsungBrowser\//.test(ua) ? "Samsung Internet" : /\b(Firefox|FxiOS)\//.test(ua) ? "Firefox"
+    : /\b(Chrome|CriOS)\//.test(ua) ? "Chrome" : /\bSafari\//.test(ua) ? "Safari" : "A browser";
+  const os = /iPhone|iPad/.test(ua) ? "iOS" : /Android/.test(ua) ? "Android" : /Mac OS X/.test(ua) ? "macOS" : /Windows/.test(ua) ? "Windows" : /CrOS/.test(ua) ? "ChromeOS" : /Linux/.test(ua) ? "Linux" : "";
+  return os ? `${b} on ${os}` : b;
+}

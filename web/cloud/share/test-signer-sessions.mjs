@@ -127,6 +127,11 @@ const t0 = Date.now();
   const a = await login("", { app: true });
   const ast = stateOf(a.oauth);
   ok(a.r.status === 302 && ast.kind === "app" && ast.redirect_uri === `${APP_ORIGIN}/auth/callback` && a.to.searchParams.get("redirect_uri") === `${APP_ORIGIN}/auth/callback` && !a.to.searchParams.has("max_age"), "H2: the app's state names kind app and AUTH_ORIGIN's redirect_uri", ast);
+  // (a sign-in in a window of its own: the dialog's id in the signed state, and the callback answers with the page to close)
+  const pop = "p".repeat(22), lp = await login(`?reauth=1&popup=${pop}`);
+  const cp = await callback(lp, "user_popup", "session_popup1");
+  ok(stateOf(lp.oauth).popup === pop && cp.status === 200 && !!cookieOf(cp, SIGNER_COOKIE) && /You can close this window/.test(await cp.text()), "S1: a sign-in for the keys page's dialog ends on the page to close, signed in", cp.status);
+  ok((await gate("/auth/login?reauth=1&popup=short")).status === 404, "H3: login with an id that isn't a dialog's: 404");
   // (H3's login keys: reauth=1 accepted and ignored, return accepted; reauth=0, screen or anything else is 404)
   ok((await login("?reauth=1")).to?.searchParams.get("max_age") === "0", "H3: login with reauth=1: accepted (and fresh, as always)");
   for (const q2 of ["?reauth=0", "?screen=sign-up", "?return=/x&x=1", "?return=/a&return=/b", "?reauth=1&reauth=1", "?Return=/x"]) {
@@ -530,7 +535,11 @@ const allow = await allowTable();
   const erin = await signerSignIn("user_01ERIN", "session_erin1");
   const erinApp = await appSignIn("user_01ERIN", "session_erinapp");
   const [erow] = await sessions("token_hash = ?1", sha(tokenOf(erin.cookie)));
-  const purge = await pub("/api/share/delete-everything", { method: "POST", headers: { cookie: erinApp.cookie, origin: APP_ORIGIN, "content-type": "application/json" }, body: JSON.stringify({ confirm: "delete" }) });
+  const purging = () => pub("/api/share/delete-everything", { method: "POST", headers: { cookie: erinApp.cookie, origin: APP_ORIGIN, "content-type": "application/json", "x-sagebrush-account": erow.account_id }, body: JSON.stringify({ confirm: "delete" }) });
+  const unconfirmed = await purging();
+  ok(unconfirmed.status === 401 && (await jsonOf(unconfirmed))?.action === "share.delete_everything" && (await fleetSession(erin.cookie)).status === 200 && (await sessions("account_id = ?1", erow.account_id)).length === 2, "G8: with an ordinary sign-in, deleting everything asks for a new one and ends nothing", unconfirmed.status);
+  await db.prepare("UPDATE sessions SET reauth_ms = ?2, fresh_until = ?2 + 900000 WHERE token_hash = ?1").bind(sha(tokenOf(erinApp.cookie)), Date.now()).run();
+  const purge = await purging();
   ok(purge.status === 200 && (await fleetSession(erin.cookie)).status === 401 && (await sessions("account_id = ?1", erow.account_id)).length === 0, "G8: deleting everything (purge) ends the signer session", purge.status);
   // (a sign-in that started before the sign-out everywhere makes no signer session: the barrier, as for the app's)
   const frank = await signerSignIn("user_01FRANK", "session_frank1");
@@ -541,6 +550,21 @@ const allow = await allowTable();
   await pub("/auth/logout-everywhere", { method: "POST", headers: { cookie: frankApp.cookie, origin: APP_ORIGIN } });
   const late = await callback(pending, "user_01FRANK", "session_frank2");
   ok(late.status === 403 && !cookieLine(late, SIGNER_COOKIE) && (await sessions("account_id = ?1", frow.account_id)).length === 0, "G8: a signer sign-in started before sign-out everywhere makes no session", late.status);
+}
+
+// ---- 5b. "End all" at the app's origin ends the keys page's confirmed sign-in too (cloud/auth/active-grants.ts)
+{
+  const hana = await signerSignIn("user_01HANA", "session_hana1"), hanaApp = await appSignIn("user_01HANA", "session_hanaapp");
+  const app = async (path, body) => jsonOf(await pub(path, { method: body ? "POST" : "GET", headers: { cookie: hanaApp.cookie, origin: APP_ORIGIN, "content-type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) }));
+  // (a signed write that names its session, and is no entry: the gate judges it before its body is read)
+  const [hrow] = await sessions("token_hash = ?1", sha(tokenOf(hana.cookie)));
+  const write = async () => { const r = await gate("/api/fleet/v1/chain", { method: "POST", headers: { cookie: hana.cookie, origin: SIGNER_ORIGIN, "sec-fetch-site": "same-origin", "content-type": "application/json", "x-fleet-expect-account": hrow.account_id, "x-fleet-expect-reauth-ms": String(hrow.reauth_ms) }, body: "{}" }); return { status: r.status, error: (await jsonOf(r))?.error }; };
+  const before = await write(), seen = await app("/api/share/fresh");
+  ok(before.status === 400 && before.error === "bad_form", "AG8 (control): the keys page's write passes the sign-in gate", before);
+  ok(seen.grants.length === 1 && seen.grants[0].keys === true && seen.grants[0].current === false, "AG8: the app lists the keys page's confirmed sign-in", seen);
+  const ended = await app("/api/share/fresh/end", { all: true }), after = await write();
+  ok(ended.ended === 1 && after.status === 401 && after.error === "fresh_auth_required", "AG8: End all at the app's origin: the keys page's write then asks for a sign-in", { ended, after });
+  ok((await fleetSession(hana.cookie)).status === 200, "AG8: and it stays signed in");
 }
 
 // ---- 6. a new signer sign-in replaces the signer session it held, and nothing of the app's

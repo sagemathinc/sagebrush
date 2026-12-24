@@ -10,7 +10,8 @@
 //     /hosts/<id>/grants): a host opens a kernel or a terminal only under such a grant. A machine of the fleet with no
 //     grant yet is listed under the form with a button doing just that grant.
 // Every signed write needs a sign-in under fresh_ms (GET /api/fleet/v1/session): the page names that session in the
-// x-fleet-expect-* headers, and offers a fresh sign-in when it has run out.
+// x-fleet-expect-* headers, and at the click asks for a new sign-in in a window of its own when it has run out
+// (confirmed below), so what the page shows stays.
 //   - Opened by the site's hosts page as /fleet/#bind: the browser-key binding (bindBrowserKey). Its messages go only to
 //     the opener, at the exact site origin, and only a message from exactly that origin and that window, for this
 //     browser's own fleet, is read; the person sees the site, the fleet, the key's fingerprint and the expiry, and
@@ -19,6 +20,7 @@
 //   - It reads nothing from its URL but the #bind mode itself, and talks only to its own origin (connect-src 'self')
 //     and, in bind mode, to its opener by postMessage.
 import { advancePinOnChain, approveHostPair, bindBrowserKey, BIND_LIFE_MS, createFleet, deviceKey, fleetsHere, grantHostEngine, pin, resetUnfinished, type NewFleet, type PairLookup } from "../../../workspace/fleet-device.ts";
+import { DURATIONS, fleetSessionNow, pageRequester } from "../../../auth-client/dialog.ts";
 import { fleetCore } from "../../../workspace/fleet/install.ts";
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
@@ -78,12 +80,23 @@ async function session(): Promise<Session | null> {
 /** Whether the session's sign-in is recent enough for a signed write (with a margin for the time the person takes). */
 const fresh = (s: Session) => s.reauth_ms !== null && s.now_ms - s.reauth_ms < s.fresh_ms - 30_000;
 
-function reauthLink(why: string) {
-  const p = el("p", why + " ");
-  const a = el("a", "Sign in again");
-  a.href = "/auth/login?return=%2Ffleet%2F&reauth=1";
-  p.append(a);
-  return p;
+// (a session here lasts 8 hours at most, so nothing longer is offered. The window's own page can't say it is done: this
+//  origin runs no script but the page's (keys.ts HEADERS). Coming back to this page asks the service.)
+const request = pageRequester(window, undefined, {
+  durations: DURATIONS.filter(([v]) => v === "" || v === "8h"),
+  session: async () => { const s = await session(); return s && fleetSessionNow({ account: s.account, reauthMs: s.reauth_ms, nowMs: s.now_ms, freshMs: s.fresh_ms }); },
+});
+/** The session now, `account`'s and recent enough for a signed write, the person asked to sign in again when it isn't;
+ * or why there is none. */
+async function confirmed(account: string, action: string): Promise<Session | "cancelled" | "other-account"> {
+  const now = await session();
+  if (!now || now.account !== account) return "other-account";
+  if (fresh(now)) return now;
+  const a = await request.confirm(account, { action, max_age_ms: now.fresh_ms, own_limit: false });
+  if (a !== "confirmed") return a;
+  const then = await session();
+  if (!then || then.account !== account) return "other-account";
+  return fresh(then) ? then : "cancelled";
 }
 
 /** The fleet's chain from the server, verified from genesis; this device's pin moved to its head (a fork is refused,
@@ -113,15 +126,14 @@ async function syncChain(f: Fleet): Promise<{ seq: number; hash: string; state: 
 
 // ---- create
 
-function createScreen(s: Session, aud: string | null) {
+function createScreen(s: Session, aud: string | null, called = "This browser") {
   clear();
   app.append(el("h2", "Create your fleet"));
   app.append(el("p", "Your fleet is the set of machines you can open from Sagebrush. Creating it makes a key in this browser that never leaves it, and a recovery code for you to keep."));
   if (!aud) { app.append(el("p", "Fleets are created only at keys.sagebrush.space (or keys-dev.sagebrush.space for testing).")); return; }
-  if (!fresh(s)) { app.append(reauthLink("Creating a fleet needs a recent sign-in.")); return; }
   const label = el("label", "This browser's name ");
   const name = el("input");
-  name.value = "This browser";
+  name.value = called;
   name.maxLength = 64;
   label.append(name);
   const go = el("button", "Create my fleet");
@@ -130,16 +142,16 @@ function createScreen(s: Session, aud: string | null) {
     go.disabled = true;
     try {
       // (the sign-in as it is now, not as the page found it (the Codex review, #5))
-      const now = await session();
-      if (!now || now.account !== s.account) { say("Not created: you're no longer signed in with this account. Reload the page."); return; }
-      if (!fresh(now)) { label.remove(); go.remove(); app.append(reauthLink("Creating a fleet needs a recent sign-in.")); say("Sign in again to create your fleet."); return; }
+      const now = await confirmed(s.account, "fleet.chain");
+      if (now === "other-account") { say("Not created: you're no longer signed in with this account. Reload the page."); return; }
+      if (now === "cancelled") { say("Not created: creating a fleet needs a recent sign-in."); go.disabled = false; return; }
       s = now;
       const fleet = fleetCore().newId() as string;
       say("Creating your fleet…");
       // (judged and dated by the service's clock and this session's own window, both read just above: #13131)
       const made = await createFleet(fleet, { aud, authTimeMs: s.reauth_ms as number, name: name.value, now: s.now_ms, freshMs: s.fresh_ms });
       label.remove(); go.remove();
-      await finishCreate(s, { fleet, aud }, made);
+      await finishCreate(s, { fleet, aud }, made, name.value);
     } catch (e) {
       say(`Not created: ${msg(e)}`);
       go.disabled = false;
@@ -151,7 +163,7 @@ function createScreen(s: Session, aud: string | null) {
  * in this function's hands, so a failed POST (network, 5xx, a lost answer) offers "Try again" with the SAME entry (the
  * server takes an identical genesis as applied). Nothing is kept in this browser until the server has the fleet: then
  * commit() runs at once, before anything else is awaited or shown (the security review's note on #6730), and only then
- * is the code shown. A refused POST (a sign-in that ran out, stale_auth) leaves nothing here. */
+ * is the code shown. A refused POST (a sign-in that ran out, fresh_auth_required) leaves nothing here. */
 /** The server has the fleet: keep this browser's key (commit), then show the code. A commit that fails (storage full,
  * the database closed) kept nothing and may run again: the entry stays pending, with a button to save again, since
  * the server already holds this genesis and this key is its only device (the Codex review's final round). */
@@ -167,7 +179,8 @@ async function keep(made: NewFleet) {
   showRecovery(made.recoveryCode);
 }
 
-async function finishCreate(s: Session, f: Fleet, made: NewFleet) {
+/** `called`: the name typed for this browser, for the form if it is offered again. */
+async function finishCreate(s: Session, f: Fleet, made: NewFleet, called: string) {
   // (until the server has the fleet and this browser keeps its key, leaving the page loses the entry and the code: the
   //  browser asks first (the Codex review, #2; the code is never stored, G4))
   pending = true;
@@ -175,7 +188,8 @@ async function finishCreate(s: Session, f: Fleet, made: NewFleet) {
   if (outcome === "ok") {
     return keep(made);
   }
-  if (outcome === "refused") { pending = false; if (reauth) app.append(reauthLink("")); return; }
+  // (a sign-in that ran out on the way: nothing is kept, so the form is offered again)
+  if (outcome === "refused") { pending = false; if (reauth) createScreen(s, f.aud, called); return; }
   const again = el("button", "Try again");
   app.append(again);
   // (a sign-in to renew while the server may hold this fleet: in a new tab, so this page keeps the entry and the code)
@@ -204,7 +218,7 @@ async function finishCreate(s: Session, f: Fleet, made: NewFleet) {
       app.append(again, renew);
       return;
     }
-    await finishCreate(now, f, made);
+    await finishCreate(now, f, made, called);
   };
 }
 
@@ -221,9 +235,13 @@ async function serverGenesis(entry: Uint8Array): Promise<"ours" | "other" | "non
   } catch { return "unknown"; }
 }
 
+/** Whether a refusal says the sign-in ran out. (stale_auth: the service's name for it before fresh_auth_required; this
+ * page and the service are deployed apart, so either may be the older one.) */
+const ranOut = (error: string | null) => error === "fresh_auth_required" || error === "stale_auth";
+
 /** POST the genesis: "ok" once the server has it; "refused" when it never will; "retry" when it may yet. Any answer
  * but 200 is checked against the server's chain first: an earlier send may have been applied with its answer lost, and
- * a later send of the same entry can then be refused for other reasons (a 409, or stale_auth once the sign-in it names
+ * a later send of the same entry can then be refused for other reasons (a 409, or fresh_auth_required once the sign-in it names
  * has run out or been renewed: the service checks the sign-in before it compares the genesis). So the server's genesis
  * byte for byte this page's entry is "ok", whatever the answer (the security review's (1b); the final review). Only a
  * chain that is readably absent or another fleet's lets the answer stand; an unreadable one keeps "Try again", and the
@@ -232,7 +250,7 @@ async function sendGenesis(s: Session, entry: Uint8Array): Promise<{ outcome: "o
   let r: { status: number; error: string | null };
   try { r = await post("/api/fleet/v1/chain", s, new Uint8Array(entry)); } catch (e) { say(`Not created yet: Sagebrush didn't answer (${msg(e)}).`); return { outcome: "retry", reauth: false }; }
   if (r.status === 200) return { outcome: "ok", reauth: false };
-  const reauth = r.error === "stale_auth" || r.error === "session_changed";
+  const reauth = ranOut(r.error) || r.error === "session_changed";
   let held = await serverGenesis(entry);
   // (a chain read is the account the cookie holds at that moment: an answer of no fleet or another fleet counts only if
   //  the session read after it is still this account (the Codex review's final round); else nothing is concluded)
@@ -249,7 +267,7 @@ async function sendGenesis(s: Session, entry: Uint8Array): Promise<{ outcome: "o
   if (held === "unknown") { say(`Not created yet: Sagebrush answered ${r.error ?? r.status}, and your fleet's chain couldn't be read to check it.`); return { outcome: "retry", reauth }; }
   // (the server holds no chain for this account: the answer stands, and nothing of this fleet is anywhere)
   if (r.status >= 500 || r.status === 408 || r.status === 429 || r.status === 409 || r.error === "session_changed") { say(`Not created yet: Sagebrush answered ${r.error ?? r.status}.`); return { outcome: "retry", reauth }; }
-  if (r.error === "stale_auth") { say("Not created: the sign-in this fleet was made with has run out. Sign in again, then create your fleet."); return { outcome: "refused", reauth: true }; }
+  if (ranOut(r.error)) { say("Not created: the sign-in this fleet was made with has run out. Create it again: you'll be asked to sign in."); return { outcome: "refused", reauth: true }; }
   say(`Not created: the server refused the fleet (${r.error ?? r.status}).`);
   return { outcome: "refused", reauth: false };
 }
@@ -379,9 +397,9 @@ async function machinesWithoutGrant(s: Session, f: Fleet, into: HTMLElement): Pr
       turning.set(h.host, row);
       const tell = begin();
       try {
-        const now = await session();
-        if (!now || now.account !== s.account) { tell("You're no longer signed in with this account. Reload the page."); return; }
-        if (!fresh(now)) { go.remove(); row.append(reauthLink("Turning them on needs a recent sign-in.")); return; }
+        const now = await confirmed(s.account, "fleet.host_grant");
+        if (now === "other-account") { tell("You're no longer signed in with this account. Reload the page."); return; }
+        if (now === "cancelled") { tell("Not turned on: turning them on needs a recent sign-in."); go.disabled = false; return; }
         s = now;
         tell("Checking your fleet…");
         const t = await turnOn(now, f, h.cert, 1);
@@ -454,7 +472,6 @@ async function showHost(s: Session, f: Fleet, lookup: PairLookup, into: HTMLElem
   into.append(el("p", "Machine: " + String(lookup.name)));
   into.append(el("p", "Fingerprint: " + c.showFingerprint(full), "fingerprint"));
   into.append(el("p", "Compare this fingerprint with the one on the GPU card. Approve only if they are the same."));
-  if (!fresh(s)) { into.append(reauthLink("Approving needs a recent sign-in.")); return; }
   const ok = el("button", "Approve this machine");
   into.append(ok);
   ok.onclick = async () => {
@@ -465,9 +482,9 @@ async function showHost(s: Session, f: Fleet, lookup: PairLookup, into: HTMLElem
     const redraw = () => { done(); refresh(); };
     try {
       // (the sign-in as it is now (the Codex review, #5))
-      const now = await session();
-      if (!now || now.account !== s.account) { tell("Not approved: you're no longer signed in with this account. Reload the page."); return; }
-      if (!fresh(now)) { ok.remove(); into.append(reauthLink("Approving needs a recent sign-in.")); tell("Sign in again to approve."); return; }
+      const now = await confirmed(s.account, "fleet.pair_approve");
+      if (now === "other-account") { tell("Not approved: you're no longer signed in with this account. Reload the page."); return; }
+      if (now === "cancelled") { tell("Not approved: approving needs a recent sign-in."); ok.disabled = false; return; }
       s = now;
       tell("Checking your fleet…");
       await syncChain(f);

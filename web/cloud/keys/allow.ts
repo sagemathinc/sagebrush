@@ -23,8 +23,9 @@ const upTo = (n: number): Key => ({ ok: (v) => bytes(v) >= 1 && bytes(v) <= n })
 export const QUERY_MAX = 4096;
 /** /auth/login's: a return path (still run through returnPath against SIGNER_ORIGIN by the handler), reauth=1,
  * which is accepted and ignored there (a signer sign-in is always a fresh one), and a fresh-auth grant asked for
- * (fresh-grant.ts; a signer session's grant ends with the session, at most 8 hours). */
-const LOGIN: Shape = [{ required: {}, optional: { return: upTo(512), reauth: { ok: (v) => v === "1" }, fresh: { ok: (v) => v === "8h" || v === "24h" || v === "72h" } } }];
+ * (fresh-grant.ts; a signer session's grant ends with the session, at most 8 hours), and the id of the page's dialog that
+ * waits for a sign-in in a window of its own (auth/confirmed.ts POPUP_ID: the callback answers with a page to close). */
+const LOGIN: Shape = [{ required: {}, optional: { return: upTo(512), reauth: { ok: (v) => v === "1" }, fresh: { ok: (v) => v === "8h" || v === "24h" || v === "72h" }, popup: { ok: (v) => /^[A-Za-z0-9_-]{22}$/.test(v) } } }];
 /** /auth/callback's: WorkOS's answer, a success or an error, never both. */
 const CALLBACK: Shape = [
   { required: { code: upTo(512), state: upTo(256) }, optional: {} },

@@ -1328,6 +1328,82 @@ const counts = async () => (await db.prepare("SELECT (SELECT COUNT(*) FROM accou
     ok(r.status === 302 && st.reauth === true && st.ret === "/", `RA3 reauth=1 keeps the return check: ${ret} becomes / (${st.ret})`);
   }
 
+  // the confirming window (web/auth-client/dialog.ts; cloud/auth/confirmed.ts): its dialog's id goes in the signed state
+  // only, and the callback then answers with a page that says so on the channel, the new session's cookie set
+  const PID = "Ab0_-Ab0_-Ab0_-Ab0_-Ab";
+  const pop = await login(`&reauth=1&popup=${PID}`);
+  ok(pop.r.status === 302 && stateOf(pop).popup === PID && !pop.to.href.includes(PID) && !("popup" in stateOf(re)), "RP1 the dialog's id is in the signed state, not in the address the provider sees");
+  for (const q of [`&popup=${PID}`, `&reauth=0&popup=${PID}`, "&reauth=1&popup=", "&reauth=1&popup=1", `&reauth=1&popup=${PID}x`, `&reauth=1&popup=${PID.slice(1)}`, `&reauth=1&popup=${PID.slice(1)}%22`, `&reauth=1&popup=${PID}%0A`]) {
+    const b = await login(q);
+    ok(b.r.status === 400 && b.to === null && !b.oauth, `RP2 ${q}: refused before the provider is asked (${b.r.status})`);
+  }
+  const landing = async (r) => {
+    const text = await r.text(), js = /<script>(.*?)<\/script>/.exec(text)?.[1] ?? "", csp = r.headers.get("content-security-policy") ?? "";
+    const said = [];
+    const run = () => new Function("history", "BroadcastChannel", "window", js)({ replaceState: (_s, _t, u) => said.push(u) }, class { constructor(n) { this.n = n; } postMessage(m) { said.push([this.n, m]); } close() {} }, { close: () => said.push("closed") });
+    return { text, js, csp, said, run };
+  };
+  const rp = await callback(pop, "user_01REAUTH", "session_01RP1", { query: "&popup=ZZZZZZZZZZZZZZZZZZZZZZ" });
+  const lp = await landing(rp);
+  lp.run();
+  ok(rp.status === 200 && rp.headers.get("location") === null && JSON.stringify(lp.said) === JSON.stringify(["/auth/callback", ["sb-fresh-auth", { type: "sb-fresh-auth", id: PID, ok: true }], "closed"]), `RP3 the page says exactly {type, id, ok}, its id the state's and never its own address's (${JSON.stringify(lp.said)})`);
+  ok(lp.csp === `default-src 'none'; script-src 'sha256-${createHash("sha256").update(lp.js).digest("base64")}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` && rp.headers.get("cache-control") === "no-store" && rp.headers.get("content-type") === "text/html; charset=utf-8", `RP3 its own script alone runs there; not stored (${lp.csp}, ${rp.headers.get("cache-control")})`);
+  const sp = cookieOf(rp, "__Host-sb_session");
+  ok(!!sp && (await rowOf(sp))?.reauth_ms !== null && /__Host-sb_oauth=;/.test(rp.headers.getSetCookie().join("\n")) && !lp.text.includes(tok(sp)) && !lp.text.includes("REAUTH"), "RP3 the new session's cookie is set, the state's cleared, and the page names neither");
+  const plainPop = await callback(await login(""), "user_01REAUTH", "session_01RP2", { query: `&popup=${PID}` });
+  ok(plainPop.status === 302 && plainPop.headers.get("location") === "/x", "RP4 a dialog's id on the callback's address alone does nothing");
+  // (what the dialog asks: durations, and both names of the account; a page's session alone)
+  const now1 = async (c) => { const r = await fetchSite(mf, "/api/share/session", c ? { headers: { cookie: c } } : {}); return { status: r.status, cc: r.headers.get("cache-control"), b: await r.json() }; };
+  const sn = await now1(sp), idOf = (await (await me(sp)).json()).account_id;
+  ok(sn.status === 200 && sn.cc === "no-store" && sn.b.account_id === idOf && sn.b.account === createHash("sha256").update("sagebrush-account\n" + idOf).digest("hex") && sn.b.confirmed_ago_ms >= 0 && sn.b.confirmed_ago_ms < 60_000 && sn.b.fresh_left_ms > 13 * 60_000 && sn.b.fresh_left_ms <= 15 * 60_000 && Object.keys(sn.b).length === 4, `RP5 /api/share/session: a confirmed sign-in (${JSON.stringify(sn)})`);
+  const so = await now1(cookieOf(plainPop, "__Host-sb_session"));
+  ok(so.b.confirmed_ago_ms === null && so.b.fresh_left_ms === 0, "RP5 an ordinary sign-in: never confirmed, nothing left");
+  const ended = tok(sp);
+  await db.prepare("UPDATE sessions SET fresh_until = NULL WHERE token_hash = ?1").bind(createHash("sha256").update(ended).digest("hex")).run();
+  const se = await now1(sp);
+  ok(se.b.fresh_left_ms === 0 && se.b.confirmed_ago_ms !== null && (await now1(null)).status === 401, "RP5 a grant that was ended: nothing left; signed out: 401");
+
+  // where sign-ins still count, and ending them early (cloud/auth/active-grants.ts)
+  {
+    const reauth = async (who, sid) => cookieOf(await callback(await login("&reauth=1"), who, sid), "__Host-sb_session");
+    const list = async (c) => { const r = await fetchSite(mf, "/api/share/fresh", c ? { headers: { cookie: c } } : {}); return { status: r.status, cc: r.headers.get("cache-control"), b: await r.json() }; };
+    const end = async (c, body, headers = {}) => { const r = await fetchSite(mf, "/api/share/fresh/end", { method: "POST", headers: { ...(c ? { cookie: c } : {}), origin: SITE, "content-type": "application/json", ...headers }, body: typeof body === "string" ? body : JSON.stringify(body) }); return { status: r.status, b: await r.json().catch(() => null) }; };
+    const left = async (c) => (await now1(c)).b.fresh_left_ms > 0;
+    const hashOf = (c) => createHash("sha256").update(tok(c)).digest("hex");
+    const g1 = await reauth("user_01GRANTS", "session_01G1"), g2 = await reauth("user_01GRANTS", "session_01G2"), g3 = await reauth("user_01GRANTS", "session_01G3");
+    const other = await reauth("user_01OTHERG", "session_01G4"), never = cookieOf(await callback(await login(""), "user_01GRANTS", "session_01G5"), "__Host-sb_session");
+    const l = await list(g1);
+    ok(l.status === 200 && l.cc === "no-store" && l.b.grants.length === 3 && l.b.more === false && l.b.account === (await now1(g1)).b.account && l.b.account_id === (await now1(g1)).b.account_id, `AG1 the account's three confirmed sign-ins are listed, and neither its ordinary one nor another account's (${JSON.stringify(l.b)})`);
+    ok(l.b.grants[0].current && l.b.grants.filter((g) => g.current).length === 1 && l.b.grants.every((g) => /^[0-9a-f]{32}$/.test(g.id) && !g.keys && g.left_ms > 13 * 60_000 && g.left_ms <= 15 * 60_000 && g.started_ago_ms >= 0 && Object.keys(g).join() === "id,current,keys,browser,factor,started_ago_ms,left_ms"), "AG1 this browser's first, each with its own times");
+    ok(![g1, g2, g3].some((c) => JSON.stringify(l.b).includes(tok(c)) || JSON.stringify(l.b).includes(hashOf(c)) || l.b.grants.some((g) => hashOf(c).startsWith(g.id))), "AG1 no session's token nor its stored hash is told");
+    ok(l.b.grants[0].id === createHash("sha256").update("fresh-auth-session:" + hashOf(g1)).digest("hex").slice(0, 32), "AG1 a row's id is made for this list alone");
+    ok((await list(null)).status === 401 && (await end(null, { all: true })).status === 401, "AG2 signed out: 401");
+    ok((await list(never)).b.grants.every((g) => !g.current) && (await end(never, { current: true })).b.ended === 0, "AG2 a session never confirmed isn't listed, and has nothing to end");
+    for (const bad of ["{}", "[]", "null", "x", { all: false }, { all: true, current: true }, { id: "x" }, { id: hashOf(g1) }, { current: 1 }]) ok((await end(g1, bad)).status === 400, `AG3 ${JSON.stringify(bad)}: 400`);
+    ok((await end(g1, { all: true }, { origin: "https://evil.test", "sec-fetch-site": "cross-site" })).status === 403, "AG3 from another site: 403");
+    ok((await end(g1, { all: true }, { "x-sagebrush-account": (await now1(other)).b.account })).status === 409, "AG3 naming another account: 409");
+    ok((await end(g1, { id: (await list(other)).b.grants[0].id })).b.ended === 0, "AG3 another account's id ends nothing");
+    ok((await left(g1)) && (await left(g2)) && (await left(g3)) && (await left(other)), "AG3 and all of that ended nothing");
+    // (the row's own id, from the list as the other browser sees itself)
+    const id2 = (await list(g2)).b.grants[0].id;
+    ok((await end(g1, { id: id2 })).b.ended === 1 && !(await left(g2)) && (await left(g1)) && (await left(g3)), "AG4 End now on another browser's row ends that one alone");
+    ok((await me(g2)).status === 200 && (await now1(g2)).b.confirmed_ago_ms !== null && (await end(g1, { id: id2 })).b.ended === 0 && (await list(g1)).b.grants.length === 2, "AG4 it stays signed in; ending it again is no error; it is off the list");
+    ok((await end(g1, { current: true })).b.ended === 1 && !(await left(g1)) && (await left(g3)), "AG5 End now on this browser's own ends it alone");
+    // (a session whose hourly check is due is still signed in, so it is listed; one past its own end isn't)
+    await db.prepare("UPDATE sessions SET validated = ?2, expires = ?3 WHERE token_hash = ?1").bind(hashOf(g3), nowS() - 3700, nowS() - 1).run();
+    ok((await list(g1)).b.grants.length === 1, "AG6 a session past its hour, not yet checked again, is listed");
+    await db.prepare("UPDATE sessions SET abs_expires = ?2 WHERE token_hash = ?1").bind(hashOf(g3), nowS() - 1).run();
+    ok((await list(g1)).b.grants.length === 0, "AG6 one past its absolute end isn't");
+    // (End all isn't bounded by the list)
+    const uid = (await (await me(g1)).json()).account_id, t = Date.now();
+    await db.batch(Array.from({ length: 60 }, (_, i) => db.prepare("INSERT INTO sessions (token_hash, account_id, created, expires, kind, abs_expires, validated, reauth_ms, fresh_until, fresh_ms, fresh_factor) VALUES (?1, ?2, ?3, ?4, 'dev', ?4, ?3, ?5, ?5 + 900000, 900000, 'password')").bind(createHash("sha256").update("ag" + i).digest("hex"), uid, nowS(), nowS() + 3600, t)));
+    const many = await list(g1);
+    ok(many.b.grants.length === 50 && many.b.more === true, `AG7 sixty more: fifty are listed, and that there are more (${many.b.grants.length})`);
+    const alive = async () => (await db.prepare("SELECT COUNT(*) n FROM sessions WHERE account_id = ?1 AND fresh_until IS NOT NULL").bind(uid).first()).n;
+    ok((await end(g1, { all: true })).b.ended === 61 && (await alive()) === 0 && (await left(other)), "AG7 End all ends every one, and none of another account's");
+    ok((await me(g1)).status === 200 && (await me(g2)).status === 200, "AG7 and signs nobody out");
+  }
+
   // T4: only a callback whose SIGNED state carries reauth sets reauth_ms; it is D1's clock when the session is made
   const t0 = Date.now();
   const ra = await callback(await login("&reauth=1"), "user_01REAUTH", "session_01RA1");
@@ -1469,14 +1545,21 @@ const counts = async () => (await db.prepare("SELECT (SELECT COUNT(*) FROM accou
   const st1 = stateOf(await login("&reauth=1"));
   const forgedFresh = await fetchSite(mf, `/auth/callback?code=x&state=${st1.state}`, { headers: { cookie: signed({ ...st1, fresh: "72h" }).replace(/\.[0-9a-f]+$/, ".00") } });
   ok(forgedFresh.status === 400 && !cookieOf(forgedFresh, "__Host-sb_session"), `FA5 a state claiming 72h under a bad signature: refused, no session (${forgedFresh.status})`);
-  // the user agent at the grant, cut to 80 characters
-  {
+  // the browser at the grant: its name, as the list shows it, and never its user agent
+  for (const [i, [ua, name]] of [
+    ["Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Mobile/15E148 Safari/604.1", "Safari on iOS"],
+    ["Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36", "Chrome on Windows"],
+    ["Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0", "Edge on Windows"],
+    ["Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:145.0) Gecko/20100101 Firefox/145.0", "Firefox on macOS"],
+    ["U".repeat(2000), "A browser"],
+  ].entries()) {
     const b = await login("&reauth=1");
     const code = b64url(Buffer.from(Math.random().toString()));
-    fake.codes.set(code, { subject: "user_01REAUTH", sid: "session_01FUA", challenge: b.to.searchParams.get("code_challenge"), method: "Passkey" });
-    const r = await fetchSite(mf, `/auth/callback?code=${code}&state=${b.to.searchParams.get("state")}`, { headers: { cookie: b.oauth, "user-agent": "U".repeat(200) } });
+    fake.codes.set(code, { subject: "user_01REAUTH", sid: "session_01FUA" + i, challenge: b.to.searchParams.get("code_challenge"), method: "Passkey" });
+    const r = await fetchSite(mf, `/auth/callback?code=${code}&state=${b.to.searchParams.get("state")}`, { headers: { cookie: b.oauth, "user-agent": ua } });
     const row = await grantOf(cookieOf(r, "__Host-sb_session"));
-    ok(row?.fresh_ua === "U".repeat(80), `FA6 the grant's user agent, at most 80 characters (${row?.fresh_ua?.length})`);
+    const l = await (await fetchSite(mf, "/api/share/fresh", { headers: { cookie: cookieOf(r, "__Host-sb_session") } })).json();
+    ok(row?.fresh_ua === name && l.grants[0].current && l.grants[0].browser === name, `FA6 the grant's browser, kept and listed: ${name} (${row?.fresh_ua}, ${l.grants[0]?.browser})`);
   }
   // /auth/dev: 15 minutes
   const dv2 = await fetchSite(mf, "/auth/dev", { method: "POST", headers: { "content-type": "application/json", origin: SITE }, body: JSON.stringify({ token: "dev-token", account_id: "5ea1ed00-0000-4000-8000-00000000fa07" }) });
