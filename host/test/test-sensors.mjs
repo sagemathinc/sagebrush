@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Checker } from "../src/checks/checks.ts";
 import { startHost } from "../src/main.ts";
-import { checkSchedule, describeSchedule, nextRun } from "../src/sensors/schedule.ts";
+import { checkSchedule, describeSchedule, nextAllowed, nextRun } from "../src/sensors/schedule.ts";
 import { openSensors, parseWake, shaOf, SYSTEM_PATH, validateSpec } from "../src/sensors/sensors.ts";
 import { openWatches } from "../src/watches/watches.ts";
 import { builtInChannel, builtInKeys } from "../src/release/key.ts";
@@ -102,6 +102,25 @@ const due = async (ss) => { ss.tick(); await ss.idle(); await settle(); };
   ok(delivered.length === 2, "…so nothing runs at once");
   ok(ss.runs(p.sensor.id).length === 2 && ss.runs(p.sensor.id)[0].by === "person" && !ss.runs(p.sensor.id)[1].by && ss.runs("s00000000") === null, "its runs, the last first", ss.runs(p.sensor.id));
   delivered.pop();
+  // (what the page says of a new version's next run, and what it is: one rule for both. Its first run too keeps the
+  //  minimum after the last one of the version before)
+  {
+    const t1 = t, { ws: w2, ss: s2 } = harness("slot-new"), daily = (time) => ({ kind: "prompt", title: "plan", prompt: "Plan.", schedule: { kind: "daily", times: [time], timezone: "UTC" } });
+    const first = [];
+    for (const time of ["09:04", "09:05"]) {
+      t = Date.parse("2026-12-24T08:59:00Z");
+      const q = s2.propose("c1", daily("09:00")).sensor; ok(s2.pending()[0].slot === undefined, "one that never ran: no last time said");
+      s2.approve(q.id, s2.pending()[0].sha);
+      t = Date.parse("2026-12-24T09:00:10Z"); await due(s2);
+      t = Date.parse("2026-12-24T09:01:00Z"); s2.propose("c1", daily(time), q.id);
+      const p2 = s2.pending()[0], says = nextAllowed(p2.spec, p2.slot, t);
+      s2.approve(q.id, p2.sha);
+      first.push([new Date(says).toISOString().slice(5, 16), says === q.next && p2.slot === Date.parse("2026-12-24T09:00:00Z")]);
+      s2.suspend(q.id);
+    }
+    ok(JSON.stringify(first) === JSON.stringify([["12-25T09:04", true], ["12-24T09:05", true]]), "a new version four minutes after the last run: the next day, five minutes after: the same, as said before it's approved", first);
+    s2.stop(); w2.stop?.(); t = t1;
+  }
   // (paused by the person, then a new version approved: that starts it, as the page says before they approve)
   {
     const { ws: w2, ss: s2 } = harness("suspend-new"), q = s2.propose("c1", spec);

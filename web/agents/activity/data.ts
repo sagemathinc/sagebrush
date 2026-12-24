@@ -16,8 +16,9 @@ export type Item = {
 export type Spec =
   | { kind: "script"; title: string; purpose: string; language: string; script: string; schedule: Schedule; timeout_seconds: number }
   | { kind: "prompt"; title: string; prompt: string; schedule: Schedule };
-/** What an agent proposed, whole: `sha` is what the person approves. */
-export type Proposal = { id: string; conversation: string; replaces: boolean; sha: string; spec: Spec; at: number; invisible: { n: number; marks: { line: number; column: number; code: string }[] } };
+/** What an agent proposed, whole: `sha` is what the person approves. slot: the last time on its schedule of the one it
+ *  replaces. */
+export type Proposal = { id: string; slot?: number; conversation: string; replaces: boolean; sha: string; spec: Spec; at: number; invisible: { n: number; marks: { line: number; column: number; code: string }[] } };
 export type Held = { conversation: string; n: number; oldest: number; why: string };
 export type Budget = { limit: number; used: number; daily: number | null; formula: string };
 /** One computer's. */
