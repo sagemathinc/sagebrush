@@ -227,7 +227,7 @@ M("__getitem__", (m: PyMemoryView, k: any) => {
     return share(m, new PyMemoryView(m.obj, m.fmt, m.itemsize, m.offset(start), n, m.step * step, m.readonly));
   }
   if (!O.isPyInt(k) && Ty.lookupDunder(k, "__index__") === undefined) raise(T.TypeError, "memoryview: invalid slice key");
-  let i = Number(O.index(k));
+  let i = O.seqIndexRaw(k, "memoryview");
   if (i < 0) i += m.n;
   if (i < 0 || i >= m.n) raise(T.IndexError, "index out of bounds on dimension 1");
   return m.get(i);
@@ -253,7 +253,7 @@ M("__setitem__", (m: PyMemoryView, k: any, v: any) => {
     for (let i = 0, j = start; i < n; i++, j += step) m.set(j, items[i]);
     return null;
   }
-  let i = Number(O.index(k));
+  let i = O.seqIndexRaw(k, "memoryview");
   if (i < 0) i += m.n;
   if (i < 0 || i >= m.n) raise(T.IndexError, "index out of bounds on dimension 1");
   m.set(i, v);
@@ -313,6 +313,7 @@ Ty.method(MV, "cast", (m: PyMemoryView, fmt: any, shape: any = undefined) => {
     if (shape.length > 64) raise(T.ValueError, "memoryview: number of dimensions must not exceed 64");
     if (m.zeroDim && shape.length !== 1) raise(T.TypeError, "memoryview: cast must be 1D -> ND or ND -> 1D");
   }
+  if (/[^\x00-\x7f]/.test(fmt)) Ty.encode(fmt, "ascii"); // (its UnicodeEncodeError)
   if (!(fmt in FORMATS)) raise(T.ValueError, "memoryview: destination format must be a native single character format prefixed with an optional '@'");
   const byteFormat = (f: string) => f === "B" || f === "b" || f === "c";
   if (!byteFormat(m.fmt) && !byteFormat(fmt)) raise(T.TypeError, "memoryview: cannot cast between two non-byte formats");

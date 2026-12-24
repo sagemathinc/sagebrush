@@ -118,6 +118,20 @@ class PolynomialRing_nf_:
     def __hash__(self):
         return hash((self._name, self._base))
 
+    def zero(self):
+        """The polynomial 0.
+
+        EXAMPLES::
+
+            sage: P = QuadraticField(2)['t']; P.zero(), P.one()
+            (0, 1)
+        """
+        return self(0)
+
+    def one(self):
+        """The polynomial 1."""
+        return self(1)
+
     def base_ring(self):
         """The number field.
 
@@ -647,6 +661,9 @@ class Polynomial_nf:
             return None
         if _inexact_polynomial(b):
             # (the polynomial over RR, CC, ... decides, refusing the pair as Sage)
+            return None
+        if isinstance(b, (list, tuple)) or type(b).__name__ in ("Vector", "FFVector"):
+            # (the field converts a list or a vector as an element's coordinates: x*vector([1, 1]) was (s + 1)*x)
             return None
         if isinstance(b, Polynomial_nf):
             if b._ring is R or b._ring == R:

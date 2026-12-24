@@ -855,9 +855,9 @@
   {
    "name": "sage_all.Graph.minimum_outdegree_orientation",
    "old": "(self, use_edge_labels=, solver=, verbose=, **kwds=)",
-   "new": "(self, by_weight=, weight_function=, check_weight=, solver=, verbose=, use_edge_labels=, **kwds=)",
-   "reason": "Sage 10.10's order of arguments, probed: minimum_outdegree_orientation(True, lambda e: 1) takes the function as the weight function, which was silently read as the solver. use_edge_labels stays as a keyword.",
-   "pr": 22914
+   "new": "(*args=, **kwds=)",
+   "reason": "Sage 10.10's own signature (by_weight, weight_function, check_weight, solver, verbose, integrality_tolerance), behind a wrapper that takes use_edge_labels as the old name of by_weight, as Sage does",
+   "pr": 22961
   },
   {
    "name": "matplotlib.gridspec.GridSpec.subplots",
@@ -916,12 +916,68 @@
    "pr": 22848
   },
   {
+   "name": "sage_all.DiGraph.copy",
+   "old": "(self, immutable=)",
+   "new": "(self, weighted=, data_structure=, sparse=, immutable=, hash_labels=)",
+   "reason": "Sage 10.10's own signature",
+   "pr": 22961
+  },
+  {
+   "name": "sage_all.DiGraph.edge_iterator",
+   "old": "(self, vertices=, labels=, sort=, key=, sort_vertices=)",
+   "new": "(self, vertices=, labels=, ignore_direction=, sort_vertices=)",
+   "reason": "Sage 10.10's own signature",
+   "pr": 22961
+  },
+  {
+   "name": "sage_all.DiGraph.edges",
+   "old": "(self, vertices=, labels=, sort=, key=, sort_vertices=)",
+   "new": "(self, vertices=, labels=, sort=, key=, ignore_direction=, sort_vertices=)",
+   "reason": "Sage 10.10's own signature",
+   "pr": 22961
+  },
+  {
+   "name": "sage_all.Graph.copy",
+   "old": "(self, immutable=)",
+   "new": "(self, weighted=, data_structure=, sparse=, immutable=, hash_labels=)",
+   "reason": "Sage 10.10's own signature",
+   "pr": 22961
+  },
+  {
+   "name": "sage_all.Graph.edge_iterator",
+   "old": "(self, vertices=, labels=, sort=, key=, sort_vertices=)",
+   "new": "(self, vertices=, labels=, ignore_direction=, sort_vertices=)",
+   "reason": "Sage 10.10's own signature",
+   "pr": 22961
+  },
+  {
+   "name": "sage_all.Graph.edges",
+   "old": "(self, vertices=, labels=, sort=, key=, sort_vertices=)",
+   "new": "(self, vertices=, labels=, sort=, key=, ignore_direction=, sort_vertices=)",
+   "reason": "Sage 10.10's own signature",
+   "pr": 22961
+  },
+  {
    "name": "numpy.vectorize",
    "kind": true,
    "old": "(function)",
    "new": "(class)",
    "reason": "NumPy's vectorize is a class (NumPy 2.5.1), with the signature (pyfunc=, otypes=, doc=, excluded=, cache=, signature=) and the attributes pyfunc, otypes, excluded, signature and cache. The recorded function ignored excluded and signature, so a call that gave them had a wrong answer. Calls with pyfunc and otypes, by place or by keyword, keep their meaning.",
    "pr": 23785
+  },
+  {
+   "name": "sage_all.srange",
+   "old": "(start, stop=, step=)",
+   "new": "(start, end=, step=, universe=, *, coerce=, include_endpoint=, endpoint_tolerance=)",
+   "reason": "Sage 10.10's own signature, probed: srange(1, end=4) is 1, 2, 3 and srange(1, stop=4) is a TypeError there, so a call by keyword stop= was never Sage code. By position nothing changes.",
+   "pr": 23647
+  },
+  {
+   "name": "sage_all.xsrange",
+   "old": "(start, stop=, step=)",
+   "new": "(start, end=, step=, universe=, *, coerce=, include_endpoint=, endpoint_tolerance=)",
+   "reason": "Sage 10.10's own signature, probed: xsrange(1, end=4) is 1, 2, 3 and xsrange(1, stop=4) is a TypeError there, so a call by keyword stop= was never Sage code. By position nothing changes.",
+   "pr": 23647
   }
  ]
 }

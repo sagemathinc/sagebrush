@@ -972,6 +972,9 @@ class MPolynomialRing_(_ParentMethods):
                 return self(cs[0] if cs else 0)
             raise TypeError("cannot convert %r into %r" % (x, self))
         if hasattr(x, "_s") and hasattr(x, "_op"):
+            if self._base is _sa().SR:
+                # (the symbol t is a constant of SR['t, u'], not its variable)
+                return MPolynomial(self, {(0,) * self._n: x})
             # a symbolic expression in the variables
             return _eval_string(self, repr(x))
         if isinstance(x, MFraction):
@@ -1506,7 +1509,8 @@ def _common_ring(R, S):
     multi = isinstance(S, MPolynomialRing_)
     a, b = tuple(R._names), tuple(S._names) if multi else (str(S.variable_name()),)
     C = _float_base(A, B, _common_base(A, B), a, b if multi else ())
-    if C is None or C is _sa().SR:
+    SR = _sa().SR
+    if C is None or C is SR and A is not SR and B is not SR:
         T = None
     elif C == A and set(b) <= set(a):
         T = R
@@ -1711,8 +1715,19 @@ _ARITHMETIC = ("+", "-", "*", "/")
 
 def _symbolic(f, o):
     """(f, o) in the symbolic ring, for a polynomial or a fraction f and an expression o; None where f
-    has no image there (characteristic p)."""
+    has no image there (characteristic p).  Over SR the expression is a constant of f's ring.
+
+    EXAMPLES::
+
+        sage: T, U = SR['t, u'].gens(); a = SR.var('a')
+        sage: (a*T).parent() is T.parent(), (a/T).parent(), (a*T + 1).subs(t=U)
+        (True, Fraction Field of Multivariate Polynomial Ring in t, u over Symbolic Ring, a*u + 1)
+    """
     SR = _sa().SR
+    R = f._num._ring if isinstance(f, MFraction) else f._ring
+    if R._base is SR:
+        c = MPolynomial(R, {(0,) * R._n: o})
+        return f, c if isinstance(f, MPolynomial) else MFraction(c, R.one(), False)
     try:
         if isinstance(f, MFraction):
             return (None if f._num._ring.characteristic() else (SR(f._num) / SR(f._den), o))
@@ -1825,6 +1840,8 @@ class MPolynomial:
     """
 
     __slots__ = ("_ring", "_dd", "_lt", "_b")
+
+    _sb_ring_element = True  # (an entry of a matrix, never one of its rows)
 
     def __init__(self, ring, d):
         dom = ring._dom
@@ -2262,7 +2279,7 @@ class MPolynomial:
         R = self._ring
         dom = R._dom
         names = R._names
-        cx = dom.generic and _kind(R._base) in ("complex", "QQbar", "CIF", "adic")
+        cx = dom.generic and (_kind(R._base) in ("complex", "QQbar", "CIF", "adic") or R._base is _sa().SR)
         out = []
         signed = dom.generic and (_ring_kind(dom.base) in ("real", "complex") or type(dom.base).__name__ in ("_AlgebraicField", "_AlgebraicRealField"))
         complexes = signed and (_ring_kind(dom.base) == "complex" or type(dom.base).__name__ == "_AlgebraicField")
@@ -2288,7 +2305,7 @@ class MPolynomial:
             a = dom._neg(c) if neg else c
             cs = dom._repr(a)
             if cx:
-                # (a complex or an algebraic constant term bare, with its sign)
+                # (a complex, algebraic or symbolic constant term bare, with its sign)
                 if not mono and not neg and cs.startswith("-"):
                     neg, cs = True, cs[1:]
                 elif mono and c == -dom.one:

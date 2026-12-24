@@ -345,6 +345,20 @@ class PolynomialRingInexact:
     def __hash__(self):
         return hash((self._name, repr(self._base)))
 
+    def zero(self):
+        """The polynomial 0.
+
+        EXAMPLES::
+
+            sage: P = RR['t']; P.zero(), P.one()
+            (0, 1.00000000000000)
+        """
+        return self(0)
+
+    def one(self):
+        """The polynomial 1."""
+        return self(1)
+
     def base_ring(self):
         """The field of coefficients.
 

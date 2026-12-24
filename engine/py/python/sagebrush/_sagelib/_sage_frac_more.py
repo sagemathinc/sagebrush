@@ -106,6 +106,9 @@ def mfraction_reduce(num, den):
     R = num._ring
     dom = R._dom
     zz = R._base is _sa().ZZ
+    sr = R._base is _sa().SR
+    if sr and not num._d:
+        return num, R.one()
     own = _nested(R._base)
     if own and not own[1] and any(_is_fraction(v) for f in (num, den) for v in f._d.values()):
         # (the x of QQ[t][x] comes with the coefficient 1/1)
@@ -119,7 +122,9 @@ def mfraction_reduce(num, den):
             v = v * m
             return A(v.numerator()) // A(v.denominator()) if _is_fraction(v) else A(v)
         num, den = (MPolynomial(R, {e: whole(v) for e, v in f._d.items()}) for f in (num, den))
-    g = _gcd_shown(num, den)
+    # (over SR nothing is cancelled, as Sage: t/t stays; the remainders of a
+    # gcd need to know which expressions are 0, and may never end)
+    g = R.one() if sr else _gcd_shown(num, den)
     if (g != 1) if zz else not g.is_constant():
         num, den = _exact_div(num, g), _exact_div(den, g)
     if own and not own[1]:
