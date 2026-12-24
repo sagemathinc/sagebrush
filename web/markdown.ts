@@ -67,11 +67,13 @@ const quoteMarkers = /^(?: {0,3}>[ \t]?)+/gm;
 
 // A heading's text without the ASCII white space around it, as CommonMark and nbconvert have it, where Marked's trim()
 // takes a no-break space too.  (Loops: a regular expression for the end is slow in a long run of spaces.)
-const asciiSpace = (c: string | undefined) => c !== undefined && " \t\n\v\f\r".includes(c);
+// (by code, not as a string of them: the minifier writes its \n as a real line end, after the space and the tab, and an
+// exported board whose lines an editor trims would lose those two)
+const asciiSpace = (c: number) => c === 32 || (c >= 9 && c <= 13);
 function trimAscii(s: string): string {
   let a = 0, b = s.length;
-  while (a < b && asciiSpace(s[a])) a++;
-  while (b > a && asciiSpace(s[b - 1])) b--;
+  while (a < b && asciiSpace(s.charCodeAt(a))) a++;
+  while (b > a && asciiSpace(s.charCodeAt(b - 1))) b--;
   return s.slice(a, b);
 }
 // ("# text #": closing #s aren't text, alone or after a space or tab.  In nbconvert's ids (`ids`) any of Python's white
