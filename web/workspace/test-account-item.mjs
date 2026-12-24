@@ -397,7 +397,7 @@ try {
   // code running or paused (▶ Run shown): the whole bar in the window, each of its targets 24 px or spaced as one of
   // 24 px (WCAG 2.2's 2.5.8), the account's control uncovered; with pages,
   // the page picker is ⋯'s Page item, its whole page name in the window, its list turning the page (the item following),
-  // and PageDown still turning it. At 460 px the bar is as wide screens have it: the page picker on the bar, no Page item
+  // and PageDown still turning it. At 560 px the bar is as wide screens have it: the page picker on the bar, no Page item
   // (401 and 450: just above 400 px, the default board's wide bar went past the window's edge, #6267)
   const barOut = (acct) => ev(`(() => { const a = document.querySelector(${J(B)} + " " + ${J(acct)}), r = a?.getBoundingClientRect(), at = r && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
     const out = [...document.querySelectorAll("#board [data-sbb=top] button, #board [data-sbb=top] a, #board [data-sbb=top] select")].filter((e) => e.getClientRects().length && !e.closest(".menu")).map((e) => [e.dataset.sbb || e.className, e.getBoundingClientRect()]).filter(([, q]) => q.left < 0 || q.right > innerWidth + 0.5 || q.width === 0).map(([n, q]) => n + "@" + Math.round(q.left) + "-" + Math.round(q.right));
@@ -478,18 +478,21 @@ try {
       check(!bad.length, `…${w} px, signed ${who}: on one, two and three pages, running or paused, the whole bar in the window, its targets 24 px or spaced as 24 (WCAG 2.5.8), the account's control uncovered; ⋯'s Page item its whole page name, its list and PageDown turning the page`, bad);
     }
   }
-  // (at 460 px, as wide screens: the page picker on the bar, no Page item in ⋯, Sagebrush whole; the default board's
+  // (at 560 px, as wide screens: the page picker on the bar, no Page item in ⋯, Sagebrush its S beside it up to 960 px; the default board's
   //  wide bar, its narrowest, signed out (its widest account), the whole bar in the window, Sign in uncovered, #6267)
-  await send("Emulation.setDeviceMetricsOverride", { width: 460, height: 640, deviceScaleFactor: 2, mobile: true });
+  await send("Emulation.setDeviceMetricsOverride", { width: 560, height: 640, deviceScaleFactor: 2, mobile: true });
   mode = "out";
-  check(await load(base + "board/") && await until(shown(B + " a"), 10000), "a 460-px window, the board page signed out: loaded, Sign in shown");
+  check(await load(base + "board/") && await until(shown(B + " a"), 10000), "a 560-px window, the board page signed out: loaded, Sign in shown");
   await ev(`window.sagebrush.board.load(${J(boards[0][1])}).then(() => 1)`); await sleep(300);
   await ev(`(document.querySelector('#board [data-sbb="runpaused"]').hidden = true, 1)`); await sleep(150);
-  const at460bar = await barOut("a"), wideHome = await ev(`document.querySelector('#board [data-sbb="home"]').innerText.trim()`);
-  check(wideHome === "Sagebrush" && at460bar.acct && at460bar.acct[0] >= 0 && at460bar.acct[1] <= at460bar.width - 8 && at460bar.covered === null && !at460bar.out.length, "…the wide bar (Sagebrush whole) on a one-page board: the whole bar in the window, Sign in uncovered", { wideHome, ...at460bar });
+  const at560bar = await barOut("a"), wideHome = await ev(`document.querySelector('#board [data-sbb="home"]').innerText.trim()`);
+  check(wideHome === "Sagebrush" && at560bar.acct && at560bar.acct[0] >= 0 && at560bar.acct[1] <= at560bar.width - 8 && at560bar.covered === null && !at560bar.out.length, "…the wide bar (Sagebrush whole) on a one-page board: the whole bar in the window, Sign in uncovered", { wideHome, ...at560bar });
   await ev(`window.sagebrush.board.load(${J(boards[2][1])}).then(() => 1)`); await sleep(400);
-  const at460 = await ev(`(() => ({ pages: !!document.querySelector('#board [data-sbb="pgsel"]').getClientRects().length, item: getComputedStyle(document.querySelector('#board [data-sbb="pageitem"]')).display, fit: !!document.querySelector('#board [data-sbb="fit"]').getClientRects().length, home: document.querySelector('#board [data-sbb="home"]').innerText.trim() }))()`);
-  check(at460.pages && at460.item === "none" && at460.fit && at460.home === "Sagebrush", "…at 460 px the bar as on wide screens: the page picker on it, ⤢, Sagebrush; no Page item in ⋯", at460);
+  const pageBar = () => ev(`(() => ({ pages: !!document.querySelector('#board [data-sbb="pgsel"]').getClientRects().length, item: getComputedStyle(document.querySelector('#board [data-sbb="pageitem"]')).display, fit: !!document.querySelector('#board [data-sbb="fit"]').getClientRects().length, home: document.querySelector('#board [data-sbb="home"]').innerText.trim() }))()`);
+  const at560 = await pageBar();
+  await send("Emulation.setDeviceMetricsOverride", { width: 960, height: 640, deviceScaleFactor: 2, mobile: true }); await sleep(200);
+  const at960 = await pageBar();
+  check(at560.pages && at560.item === "none" && at560.fit && at560.home === "S" && at960.pages && at960.item === "none" && at960.fit && at960.home === "Sagebrush", "…at 560 px the bar as on wide screens: the page picker on it, ⤢; no Page item in ⋯; Sagebrush is its S, whole from 960 px", { at560, at960 });
   // (a short window, the early-alpha notice taking the board's foot: each of the bar's menus, narrow (445 px, ⋯ with Show
   //  everything in it) and wide, kept above the board's foot, every item in it reachable (the menu scrolled to it, not
   //  the board; nothing over it); the board clips what is past its foot, #6267's review)
