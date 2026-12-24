@@ -66,6 +66,8 @@ export interface StoreEnv {
   tab?: string;
   /** the records as read already (an early read the page made, if any), instead of the backend's first read */
   initial?: Rec[];
+  /** when that early read began: a chat deleted since is deleted, however late this store starts from it */
+  readAt?: number;
   /** the old single key is merged in but never removed or backed up (another page still reads it: see above) */
   keepLegacy?: boolean;
 }
@@ -244,11 +246,12 @@ function localKeys(ls: KV, prefix: string): string[] {
   return out;
 }
 
-/** The page's channel to its other tabs, or null where there's none. */
-export function broadcastChannel(name = CHANNEL_NAME): Channel | null {
-  if (typeof BroadcastChannel === "undefined") return null;
-  const c = new BroadcastChannel(name);
-  return { post: (m) => { try { c.postMessage(m); } catch {} }, listen: (f) => { c.onmessage = (e) => f(e.data); } };
+/** The page's channel to its other tabs, or null where there's none. `early`: one the page opened before this, and what it
+ *  heard so far, which the listener gets first (nothing said between the early read and this is missed). */
+export function broadcastChannel(name = CHANNEL_NAME, early?: { channel: Pick<BroadcastChannel, "postMessage" | "onmessage">; heard: unknown[] }): Channel | null {
+  if (!early && typeof BroadcastChannel === "undefined") return null;
+  const c = early?.channel ?? new BroadcastChannel(name);
+  return { post: (m) => { try { c.postMessage(m); } catch {} }, listen: (f) => { c.onmessage = (e: MessageEvent) => f(e.data); for (const m of early?.heard.splice(0) ?? []) f(m); } };
 }
 
 /** A tab's journal: what it hadn't written when it went away (`seq`: its write that would have; `rev`: each chat's record
@@ -367,7 +370,7 @@ export class ChatStore {
     // (the old key kept for the classic page: its last merged copy is in the database, read first)
     if (env.keepLegacy && env.local && (() => { try { return env.local!.getItem(LEGACY_KEY) !== null; } catch { return false; } })()) return null;
     const s = new ChatStore(env);
-    s.loadFrom(recs, new Map());
+    s.loadFrom(recs, new Map(), env.readAt ?? s.now());
     env.channel?.listen((m) => s.heard(m));
     return s;
   }
@@ -380,8 +383,9 @@ export class ChatStore {
   }
 
   private async load() {
-    let recs: Rec[] = this.env.initial ?? [];
-    if (!this.env.initial) try { recs = await this.env.backend.all(); } catch {}
+    const early = this.env.initial;
+    let recs: Rec[] = early ?? [], at = (early && this.env.readAt) || this.now();
+    if (!early) try { recs = await this.env.backend.all(); } catch {}
     delete this.env.initial;
     // (each journal's tab: whether its write finished after all)
     const done = new Map<string, unknown>();
@@ -390,12 +394,14 @@ export class ChatStore {
       const j = parse(this.env.local.getItem(k)) as Journal | null;
       if (j && typeof j.tab === "string") done.set(j.tab, await this.env.backend.meta("tab:" + j.tab).catch(() => undefined));
     }
-    this.loadFrom(recs, done);
+    // (a tab that left: its write, marked done, may have come after the early read, and it was gone before it could say so)
+    if (early && done.size) { const again = this.now(); try { recs = await this.env.backend.all(); at = again; } catch {} }
+    this.loadFrom(recs, done, at);
   }
 
-  /** The chats from the records, and the copies from elsewhere merged in (`done`: each journal's tab's mark). */
-  private loadFrom(recs: Rec[], done: Map<string, unknown>) {
-    const { local } = this.env, now = this.now();
+  /** The chats from the records, read at `now`, and the copies from elsewhere merged in (`done`: each journal's tab's mark). */
+  private loadFrom(recs: Rec[], done: Map<string, unknown>, now: number) {
+    const { local } = this.env;
     const threads = new Map<string, Thread>();
     for (const r of recs) {
       if (r.deleted !== undefined) { this.dead.set(r.id, r.deleted); continue; }
@@ -925,13 +931,20 @@ const made1 = (s: ChatStore) => {
   return s;
 };
 
+/** What the page's early read (web/agents/chats-early.js) left for the store besides the records: when it began, and the
+ *  channel it has listened on since. */
+function earlyEnv(): Pick<StoreEnv, "channel" | "readAt"> {
+  const g = globalThis as { __sbChatsEarlyAt?: number; __sbChatsEarlyChannel?: { channel: BroadcastChannel; heard: unknown[] } };
+  return { channel: broadcastChannel(CHANNEL_NAME, g.__sbChatsEarlyChannel), ...(typeof g.__sbChatsEarlyAt === "number" ? { readAt: g.__sbChatsEarlyAt } : {}) };
+}
+
 /** The page's store at once, when the chats were read already (window.__sbChatsEarlyValue: an early read the page made
  *  as its HTML was parsed, if any) and nothing else must be read first: the page's start never waits for them. Else null. */
 export function chatStoreNow(opts: Pick<StoreEnv, "keepLegacy"> = {}): ChatStore | null {
   if (made) return made;
   const recs = (globalThis as { __sbChatsEarlyValue?: unknown }).__sbChatsEarlyValue;
   if (!Array.isArray(recs)) return null;
-  const s = ChatStore.openNow({ backend: lazyBackend(startChatStore), channel: broadcastChannel(), ...storages(), ...opts }, recs as Rec[]);
+  const s = ChatStore.openNow({ backend: lazyBackend(startChatStore), ...earlyEnv(), ...storages(), ...opts }, recs as Rec[]);
   return s ? made1(s) : null;
 }
 
@@ -941,9 +954,11 @@ export async function openChatStore(opts: Pick<StoreEnv, "keepLegacy"> = {}): Pr
   // (the chats read as the page's HTML was parsed: the store starts from them, its own connection still opening,
   //  used from its first write; else read here once it's open)
   const early = (globalThis as { __sbChatsEarly?: Promise<Rec[] | null> }).__sbChatsEarly;
-  const initial = early ? await early.catch(() => null) : null;
+  // (an early read still waiting (another page holds the database): no longer than this page's own open waits before it
+  //  falls back to localStorage)
+  const initial = early ? await Promise.race([early, startChatStore().then(() => null)]).catch(() => null) : null;
   if (made) return made;
   const backend = Array.isArray(initial) ? lazyBackend(startChatStore) : await startChatStore();
-  const s = await ChatStore.open({ backend, channel: broadcastChannel(), ...storages(), ...opts, ...(Array.isArray(initial) ? { initial } : {}) });
+  const s = await ChatStore.open({ backend, ...earlyEnv(), ...storages(), ...opts, ...(Array.isArray(initial) ? { initial } : {}) });
   return made ?? made1(s);
 }
