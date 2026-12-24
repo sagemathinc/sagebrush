@@ -328,7 +328,7 @@ class Item {
 // Long lines break at spaces, with two spaces of indentation (SPEC.md §3.4).
 // The break needs at least three bytes before it, counting indentation
 // (wrap-first-word). If no such space fits, use the next space, if any.
-function wrapLine(line: string): string {
+export function wrapLine(line: string): string {
   const lines: string[] = [];
   let start = 0;
   // BibTeX measures its output in bytes.
@@ -338,6 +338,7 @@ function wrapLine(line: string): string {
     if (line[i] === " " && length >= 3) {
       if (length > 79 && lastSpace < 0) {
         lines.push((start ? "  " : "") + line.slice(start, i));
+        while (line[i + 1] === " ") i++;
         start = i + 1;
         length = 2;
         continue;
