@@ -787,5 +787,10 @@
   "class": "coverage",
   "owner": "Sage-mode symbolic sums",
   "reason": "a sum from -oo is refused as Sage refuses it (Maxima asks for the summand's sign), and its doctest: an unsupported question, not a cap"
+ },
+ "lib/_sage_expr.py :: _ball :: except (NotImplementedError, MemoryError, ValueError, ArithmeticError): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "an enclosure past the engine's budget: undecided, the callers go on to the other tests"
  }
 }
