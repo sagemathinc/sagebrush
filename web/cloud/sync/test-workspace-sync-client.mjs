@@ -6,6 +6,8 @@
 // the session cookie, and can drop, fake or hold what passes, as a network or a server would.  The cases are in
 // core's web/workspace/sync-client-cases.js, at core.lock.
 //   CHROME=google-chrome node web/cloud/sync/test-workspace-sync-client.mjs     (in the core overlay: scripts/with-core.sh)
+// It runs as two parts side by side, each with its own server, front, Chrome and time limit: the cases mostly wait,
+// and all of them in one page took more than ten minutes.  PART=1/2 runs one part alone, ONLY=caseA,caseB those cases.
 import { spawn, execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, readFileSync, readdirSync, writeFileSync, copyFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -19,6 +21,32 @@ import { migrations as shareMigrations } from "../share/migrations.mjs";
 import { dispatch } from "../../miniflare-dispatch.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
+
+const PARTS = 2, PART = process.env.PART ?? "";
+if (PART && !(/^[1-9]\/[1-9]$/.test(PART) && Number(PART[2]) === PARTS && Number(PART[0]) <= PARTS)) throw new Error(`PART=${PART}: 1/${PARTS} to ${PARTS}/${PARTS}`);
+if (!PART && !process.env.ONLY) {
+  // (each part's output whole, when it ends; a part that fails doesn't stop the other)
+  const kids = new Set();
+  for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => { for (const k of kids) k.kill(sig); });
+  const ended = await Promise.all(Array.from({ length: PARTS }, (_, i) => new Promise((ok) => {
+    const part = `${i + 1}/${PARTS}`, out = [], t0 = Date.now(), { CDP_PORT: _port, ...env } = process.env;
+    const k = spawn(process.execPath, [fileURLToPath(import.meta.url)], { env: { ...env, PART: part }, stdio: ["ignore", "pipe", "pipe"] });
+    kids.add(k);
+    for (const s of [k.stdout, k.stderr]) s.on("data", (d) => out.push(d));
+    k.on("error", (e) => { kids.delete(k); console.error(`FAIL: part ${part} didn't start: ${e.message}`); ok(null); });
+    k.on("close", (code, signal) => {
+      kids.delete(k);
+      const text = Buffer.concat(out).toString(), n = /^ok: sync's client \(step 3\), part \d\/\d, (\d+) checks$/m.exec(text)?.[1];
+      console.log(`---- part ${part}, ${Math.round((Date.now() - t0) / 1000)} s\n${text}`);
+      if (code !== 0 || !n) console.error(`FAIL: part ${part} ended with ${signal ?? code}`);
+      ok(code === 0 && n ? Number(n) : null);
+    });
+  })));
+  if (ended.includes(null)) process.exit(1);
+  console.log(`ok: sync's client (step 3), ${ended.reduce((a, b) => a + b)} checks, in ${PARTS} parts`);
+  process.exit(0);
+}
+
 const require = createRequire(join(here, "../../site/package.json"));
 const { Miniflare, convertV4MiniflareOptions } = require("miniflare");
 const { WebSocketServer } = require("ws");
@@ -59,10 +87,22 @@ for (let grew = true; grew; ) {
   grew = false;
   for (const [n, src] of fnSource) if (!kitUsers.has(n) && [...kitUsers].some((k) => src.includes(k + "("))) { kitUsers.add(n); grew = true; }
 }
-const E2E_SKIP = [...casesSrc.matchAll(/^const CASES = \{([^}]*)\}/gm)].flatMap((m) => m[1].split(",").map((n) => n.trim()))
+const CASE_NAMES = [...casesSrc.matchAll(/^const CASES = \{([^}]*)\}/gm)].flatMap((m) => m[1].split(",").map((n) => n.trim())).filter(Boolean);
+const E2E_SKIP = CASE_NAMES
   .filter((n) => /^(sealed|release[A-Z]|docKey)/.test(n) || kitUsers.has(n));
 for (const n of E2E_SKIP) console.log(`skipped: ${n} (end-to-end encryption: SYNC_E2E off on every site here)`);
 if (E2E_SKIP.length === 0) console.log("(no end-to-end encryption cases in core's cases at core.lock)");
+// (the other part's cases, skipped by name: a case this list missed would run in both parts, never in none)
+// (the longest first, each to the part with the least so far; SECONDS: what the slow ones take, Dec 24 2026, any other about one.
+//  They only even the parts out: a wrong or missing one makes a part longer, nothing else)
+const SECONDS = { overtakenOffline: 113, firstTrashPlaces: 61, manyMismatches: 58, noRoomForBoth: 26, overtakenThree: 26, noCopyPlaces: 25, firstTrashFolder: 24, readoptedFolder: 22, noRoomSleeps: 15, overtakenTrash: 14, pace: 13, s5Flood: 12, overtakenAway: 11, readoptedWhose: 11, noCopyKept: 10, readoptedTrash: 10, readoptedModel: 10, overtakenModel: 10, noCopyName: 8, replayCapped: 6, readoptedPurged: 5 };
+const takes = (n) => (Object.hasOwn(SECONDS, n) ? SECONDS[n] : 1), sums = Array(PARTS).fill(0), partOf = new Map();
+for (const n of CASE_NAMES.filter((n) => !E2E_SKIP.includes(n)).sort((a, b) => takes(b) - takes(a))) {
+  const k = sums.indexOf(Math.min(...sums));
+  sums[k] += takes(n);
+  partOf.set(n, k + 1);
+}
+const OTHERS = PART ? [...partOf].filter(([, k]) => k !== Number(PART[0])).map(([n]) => n) : [];
 // (the protocol's own batch check, as the canonical reference server runs it (sync-protocol's checkFgen and clientOf),
 // bundled for this front: every page's batch passes it here first, whatever server is behind)
 writeFileSync(join(site, "canon-entry.ts"), `export { checkFgen } from ${JSON.stringify(join(here, "../../sync-protocol/doc-protocol.ts"))};\nexport { clientOf } from ${JSON.stringify(join(here, "../../sync-protocol/protocol.ts"))};\n`);
@@ -457,7 +497,7 @@ try {
   const limit = Number(process.env.RUN_LIMIT_S ?? 720) * 1000;
   let timer;
   const results = await Promise.race([
-    ev(`window.run(${JSON.stringify(process.env.ONLY ?? "")}, ${JSON.stringify(E2E_SKIP.join(","))})`),
+    ev(`window.run(${JSON.stringify(process.env.ONLY ?? "")}, ${JSON.stringify([...E2E_SKIP, ...OTHERS].join(","))})`),
     new Promise((_, no) => { timer = setTimeout(() => no(new Error("timeout")), limit); }),
   ]).catch(async (e) => {
     const where = await Promise.race([ev("JSON.stringify({ progress: window.progress })"), sleep(5000).then(() => "(the page doesn't answer)")]);
@@ -473,7 +513,7 @@ try {
   for (const e of errors) fails.push("page error: " + e);
   if (fails.length) console.error(`FAIL: ${fails.length} of ${results.length} checks\n  ` + fails.join("\n  "));
   else {
-    console.log(`ok: sync's client (step 3), ${results.length} checks`);
+    console.log(`ok: sync's client (step 3),${PART && ` part ${PART},`} ${results.length} checks`);
     if (process.env.SHOW) for (const [, what] of results) console.log("  " + what);
     code = 0;
   }
