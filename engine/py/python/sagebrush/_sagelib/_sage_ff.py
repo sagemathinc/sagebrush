@@ -5738,7 +5738,9 @@ class Polynomial_ff:
         if r is None:
             r = self._ring._base.zero() if not isinstance(x, Polynomial_ff) else Polynomial_ff(x._ring, [])
         cs = list(self._c)
-        if cs and type(x).__name__ == "Series":
+        if type(x).__name__ == "Series":
+            if len(cs) < 2:
+                return (cs or [self._ring._base.zero()])[0] * x ** 0  # (a constant, in the series ring)
             r = cs.pop()  # (0*(w^-2 + O(w^-1)) is O(w^-1), not 0)
         for c in reversed(cs):
             r = r * x + c
