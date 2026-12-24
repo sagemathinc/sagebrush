@@ -616,6 +616,51 @@ pub fn rem(a: &[u64], b: &[u64], m: &Modulus) -> Poly {
     divrem(a, b, m).1
 }
 
+/// Field specialization of zpoly::subresultants. Inputs are nonzero,
+/// trimmed, with m prime. All divisions are by nonzero leading factors.
+pub fn subresultants(mut a: Poly, mut g: Poly, m: &Modulus) -> Vec<(usize, Poly)> {
+    if a.len() < g.len() {
+        std::mem::swap(&mut a, &mut g);
+    }
+    let mut out = Vec::new();
+    if g.len() <= 1 {
+        return out;
+    }
+    let l = g[g.len() - 1];
+    let mut s = m.pow(l, (a.len() - g.len()) as u64);
+    let mut factor = m.pow(m.neg(l), (a.len() - g.len() + 1) as u64);
+    loop {
+        sagebrush_interrupt::check();
+        let n = g.len() - 1;
+        rem_in_place(&mut a, &g, m.inv(g[n]).unwrap(), m, None, &mut Poll::new());
+        if a.is_empty() {
+            break;
+        }
+        let r = scale(&a, factor, m);
+        let k = r.len() - 1;
+        let d = n - k;
+        let b = r[k];
+        let ratio = m.mul(b, m.inv(s).unwrap());
+        out.push((n - 1, r.clone()));
+        if d > 1 {
+            out.push((k, scale(&r, m.pow(ratio, (d - 1) as u64), m)));
+        }
+        if k == 0 {
+            break;
+        }
+        let c = out.last().unwrap().1[k];
+        factor = m.mul(m.mul(ratio, c), m.inv(g[n]).unwrap());
+        if d % 2 == 0 {
+            factor = m.neg(factor);
+        }
+        s = c;
+        a = g;
+        g = r;
+    }
+    out.reverse();
+    out
+}
+
 /// The monic gcd (n prime): Euclid for short inputs, otherwise the
 /// half-gcd ([`hgcd`]), O(M(n) log n).
 pub fn gcd(a: &[u64], b: &[u64], m: &Modulus) -> Poly {
