@@ -3171,6 +3171,8 @@ function edges(): Row[] {
     ["i = 0\nv = 0.0\nfor i, v in enumerate(a):\n    x += i * v\nreturn x, i, v", "np.arange(1., 7.)*1.5, 0, 0"],
     ["i = v = None\nfor i, v in enumerate(a, y):\n    x += i * v\nreturn x", "np.arange(1., 7.)*1.5, 0, 3", "refuse"],
     ["for i, v in enumerate(a, start=y):\n    x += i * v\nreturn x", "np.arange(1., 7.)*1.5, 0, 3"],
+    // (a loop sees what it writes to its array: #23747)
+    ["for i, p in enumerate(a):\n    if p and i > 1:\n        x += 1\n        for j in range(i*i, len(a), i): a[j] = False\nreturn x", "np.ones(60, dtype=np.bool_), 0, 3"],
     ["for i, (v, w) in enumerate(zip(a, a[::-1])):\n    x += i * v - w\n    if v > 5: break\nelse:\n    x = -1.0\nreturn x", "np.arange(1., 7.)*1.5, 0.0, 3"],
     ["for p in zip(a, a[2:]):\n    x += p[0] * p[1]\nreturn x", "np.arange(1., 7.)*1.5, 0.0, 3"],
     ["for i, v in zip(range(10, 0, -3), a):\n    x += i * v\nreturn x", "np.arange(1., 7.)*1.5, 0.0, 3"],
