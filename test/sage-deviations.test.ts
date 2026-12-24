@@ -204,3 +204,38 @@ test("characteristic 2, codes, and predicates Sage 10.10 doesn't decide", () => 
   assert.deepEqual(out, [...sagebrush, "True 7 6", "8", "True"]);
   assert.ok(sagebrush.every((l, i) => l !== sage[i]));
 });
+
+test("series whose coefficients are series keep O(s^n), and exp and log over Zmod(n) (Sage 10.10 drops it, or refuses)", () => {
+  const src = [
+    "def show(f):",
+    "    try: print(f())",
+    "    except Exception as e: print(type(e).__name__)",
+    "S.<s> = QQ[[]]; R.<y> = PowerSeriesRing(S); f = R([1, O(s^3)], 4)",
+    "Z.<m> = PowerSeriesRing(Zmod(8)); U.<v> = PowerSeriesRing(ZZ['u']); T = PowerSeriesRing(ZZ[['s']], 'y')",
+    "show(lambda: f)",
+    "show(lambda: f - f)",
+    "show(lambda: R([O(s^3), 1], 4)^2)",
+    "show(lambda: R([s + O(s^3), 1]) == R([s, 1]))",
+    "show(lambda: 1/R([O(s^3), 1], 4))",
+    "show(lambda: (1 + 4*m).log(4))",
+    "show(lambda: (2*m).exp(3))",
+    "show(lambda: 1/R([s, 1], 2))",
+    "show(lambda: T([0, 1]).integral())",
+    "show(lambda: (v + O(v^3)).exp())",
+  ].join("\n");
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
+  assert.deepEqual(out.trimEnd().split("\n"), [
+    "1 + O(s^3)*y + O(y^4)",
+    "O(s^3)*y + O(y^4)",
+    "O(s^6) + O(s^3)*y + y^2 + O(y^4)",
+    "True",
+    "ZeroDivisionError",
+    "4*m + O(m^4)",
+    "1 + 2*m + 2*m^2 + O(m^3)",
+    "s^-1 + (-s^-2)*y + O(y^2)",
+    "1/2*y^2",
+    "1 + v + 1/2*v^2 + O(v^3)",
+  ]);
+  // Sage 10.10: 1 + O(y^4); O(y^4); O(s^3)*y + y^2 + O(y^5); False; y^-1 + O(y^2); ZeroDivisionError twice;
+  // ValueError; TypeError twice.
+});

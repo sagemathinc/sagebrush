@@ -757,3 +757,55 @@ In one cyclotomic field Sage 10.10 answers `False` to every `<` and `True` to ev
 $v=\cos(\pi/4)$ and $u=v+\frac12$ in `CyclotomicField(8)` both `v > u` and `u > v` hold. Sagebrush compares real elements by
 their value under the field's embedding, $\zeta_n=e^{2\pi i/n}$, and the others by real part, then imaginary part, as `QQbar`
 does. Pinned by `sage-tests/test_nf_embeddings_order.sage`, whose deviations file lists the rows.
+
+## Series whose coefficients are series
+
+`S.<s> = QQ[[]]; R.<y> = PowerSeriesRing(S)`. A coefficient O(s^3) stands for every series in $s^3\mathbb{Q}[[s]]$, and an
+answer is right when it holds for each of them.
+
+| Input | Sage 10.10 | Sagebrush | Why Sage's answer is wrong |
+|---|---|---|---|
+| `f = R([1, O(s^3)], 4)` | `1 + O(y^4)` | `1 + O(s^3)*y + O(y^4)` | $1 + s^3 y$ is one of the series meant, and its coefficient of $y$ is not 0 |
+| `f - f` | `O(y^4)` | `O(s^3)*y + O(y^4)` | Two series that `f` stands for can differ by $s^3 y$ |
+| `R([O(s^3), 1], 4)^2` | `O(s^3)*y + y^2 + O(y^5)` | `O(s^6) + O(s^3)*y + y^2 + O(y^4)` | $(s^3 + y)^2$ has the constant term $s^6$; and $(s^3 + y + y^4)^2$ has the term $2s^3y^4$, which $(s^3 + y)^2$ lacks |
+| `1/R([O(s^3), 1], 4)` | `y^-1 + O(y^2)` | `ZeroDivisionError` | $1/(s^3 + y) = s^{-3} - s^{-6}y + \cdots$ has no term $y^{-1}$; no expansion holds for both $s^3 + y$ and $y$ |
+
+Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).
+
+`R([s + O(s^3), 1]) == R([s, 1])` is `True` in Sagebrush and `False` in Sage 10.10. Both systems compare series to their
+common precision, `s + O(s^3) == s` is `True` in both, and the two series agree in each coefficient by that comparison.
+
+## Series that Sage refuses and Sagebrush answers
+
+With `R` as above, `T = PowerSeriesRing(ZZ[['s']], 'y')`, `Z.<m> = PowerSeriesRing(Zmod(8))` and
+`U.<v> = PowerSeriesRing(ZZ['u'])`. Sage 10.10 gives no answer here, so none of its answers is contradicted; each of
+Sagebrush's is proved below.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `(1 + 4*m).log(4)` | `ZeroDivisionError` | `4*m + O(m^4)` |
+| `(2*m).exp(3)` | `ZeroDivisionError` | `1 + 2*m + 2*m^2 + O(m^3)` |
+| `1/R([s, 1], 2)` | `ValueError` | `s^-1 + (-s^-2)*y + O(y^2)` |
+| `T([0, 1]).integral()` | `TypeError` | `1/2*y^2` |
+| `(v + O(v^3)).exp()` | `TypeError` | `1 + v + 1/2*v^2 + O(v^3)` |
+
+*Logarithm and exponential over $\mathbb{Z}/n$.* The series is lifted to $\mathbb{Z}$, with constant term 1 for log and 0
+for exp; its log or exp is computed over $\mathbb{Q}$ and reduced modulo $n$, when every denominator is prime to $n$
+(otherwise Sage's `ZeroDivisionError`). The result doesn't depend on the lift. Two lifts are $f$ and $f + ng$, $g$ over
+$\mathbb{Z}$ with constant term 0, and
+
+$$\log(f + ng) - \log f = \sum_{k \ge 1} \frac{(-1)^{k+1} n^k}{k} \left(\frac{g}{f}\right)^k, \qquad
+\exp(f + ng) = \exp(f) \sum_{k \ge 0} \frac{n^k}{k!}\, g^k .$$
+
+Here $g/f$ is over $\mathbb{Z}$, since $f$ has constant term 1. Let $p^a$, $a \ge 1$, be the power of the prime $p$ in $n$. By
+Legendre's formula $v_p(k) \le v_p(k!) \le (k-1)/(p-1) \le k - 1$ for $k \ge 1$, so $v_p(n^k/k!) \ge ka - (k-1) \ge a$, and
+likewise for $n^k/k$. Every term with $k \ge 1$ is therefore 0 modulo $n$, and so are its products with $\exp(f)$, whose
+denominators are prime to $n$. For the first row, $4^k/k$ is divisible by 8 for $k \ge 2$, which leaves $4m$; for the second,
+$\exp(2m) = 1 + 2m + 2m^2 + \cdots$ over $\mathbb{Q}$.
+
+*Inverse.* Over the Laurent series in $s$, a field, $(s + y)(s^{-1} - s^{-2}y) = 1 - s^{-2}y^2 = 1 + O(y^2)$.
+
+*Integral and exponential.* The values are over $\mathbb{Q}[[s]]$ and $\mathbb{Q}[u]$, which are the coefficient rings of
+their parents. The derivative of $y^2/2$ is $y$, with constant term 0; and $e^v = 1 + v + v^2/2 + O(v^3)$ by definition.
+
+Both sections are pinned by `test/sage-deviations.test.ts`.

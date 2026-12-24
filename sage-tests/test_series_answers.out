@@ -1,0 +1,126 @@
+p-adic polynomials and series
+p + f -> (1 + O(5^4) + (2 + O(5^4))*c + O(c^3), Power Series Ring in c over 5-adic Ring with capped relative precision 4)
+f + p -> (1 + O(5^4) + (2 + O(5^4))*c + O(c^3), Power Series Ring in c over 5-adic Ring with capped relative precision 4)
+p - f -> 4 + 4*5 + 4*5^2 + 4*5^3 + O(5^4) + O(5^4)*c + O(c^3)
+p * f -> (1 + O(5^4))*c + (1 + O(5^4))*c^2 + O(c^4)
+(p^2 + 1) * f -> 1 + O(5^4) + (1 + O(5^4))*c + (1 + O(5^4))*c^2 + O(c^3)
+over Qp -> (1 + O(5^4) + (3 + O(5^4))*c + O(c^3), Power Series Ring in c over 5-adic Field with capped relative precision 4)
+Qp left -> ((1 + O(5^4))*c + (1 + O(5^4))*c^2 + O(c^4), Power Series Ring in c over 5-adic Field with capped relative precision 4)
+p + g, g over QQ -> (1 + O(5^4) + (2 + O(5^4))*c + O(c^3), Power Series Ring in c over 5-adic Field with capped relative precision 4)
+p + g, another prime -> TypeError
+p + g, another variable -> TypeError
+p == c -> (True, True, False, False)
+coefficients known to a precision
+difference -> O(s^3) + y
+coefficient -> O(s^3)
+sum -> 2 + (2*s + O(s^2))*y
+product -> 1 + (2*s + O(s^2))*y + (s^2 + O(s^3))*y^2
+O(s^3) first -> O(s^3) + y
+composition -> s + (1 + O(s^3))*y^2 + O(y^6)
+exact composition -> y^2 + O(y^6)
+a series in the coefficients' variable
+converted -> (s, -s^2, s + O(s^2), s + O(y^3))
+equal -> (True, True, False, True, True)
+sum -> (s + y, -s + y, s - y, O(s^2) + y)
+product -> (s*y, s*y, O(s^3)*y, (s^-1)*y)
+quotient -> s - s*y + s*y^2 + O(y^3)
+rings -> (Power Series Ring in y over Laurent Series Ring in s over Rational Field, Power Series Ring in y over Power Series Ring in s over Rational Field)
+value -> 1 + s*y + O(y^3)
+at the coefficients' variable -> ((2*s + s^2, Power Series Ring in s over Rational Field), 2*s + O(s^3), 2*s + O(s^2))
+at 0 -> (s, s, s)
+without precision -> IndexError
+over GF(5)[[s]] -> (1 + y + 3*y^2 + y^3 + O(y^4), y + 2*y^2 + 2*y^3 + O(y^4))
+ZZ and GF(5) -> (2 + 3*y + O(y^3), Power Series Ring in y over Power Series Ring in s over Finite Field of size 5)
+reversion -> y - s*y^2 + 2*s^2*y^3 + O(y^4)
+another variable -> TypeError
+operands of other rings
++ QQ['s'] -> (1 + 2*s + y + O(y^3), Power Series Ring in y over Power Series Ring in s over Rational Field)
+* QQ['s'] -> (s + s^2 + s*y + O(y^3), Power Series Ring in y over Power Series Ring in s over Rational Field)
++ QQ['y'] -> (1 + s + 2*y + O(y^3), Power Series Ring in y over Power Series Ring in s over Rational Field)
+* QQ['y'] -> ((1 + s)*y + y^2 + O(y^4), Power Series Ring in y over Power Series Ring in s over Rational Field)
++ QQ['z'] -> TypeError
+* QQ['z'] -> TypeError
++ 1/s -> (s^-1 + 1 + s + y + O(y^3), Power Series Ring in y over Laurent Series Ring in s over Rational Field)
+* 1/s -> (s^-1 + 1 + (s^-1)*y + O(y^3), Power Series Ring in y over Laurent Series Ring in s over Rational Field)
++ 0.5 -> (1.50000000000000 + 1.00000000000000*s + 1.00000000000000*y + O(y^3), Power Series Ring in y over Power Series Ring in s over Real Field with 53 bits of precision)
+* 0.5 -> (0.500000000000000 + 0.500000000000000*s + 0.500000000000000*y + O(y^3), Power Series Ring in y over Power Series Ring in s over Real Field with 53 bits of precision)
++ 1/2 -> (3/2 + s + y + O(y^3), Power Series Ring in y over Power Series Ring in s over Rational Field)
+* 1/2 -> (1/2 + 1/2*s + 1/2*y + O(y^3), Power Series Ring in y over Power Series Ring in s over Rational Field)
++ Qp -> (5^-1 + 1 + O(5^3) + (1 + O(5^4))*s + (1 + O(5^4))*y + O(y^3), Power Series Ring in y over Power Series Ring in s over 5-adic Field with capped relative precision 4)
+* Qp -> (5^-1 + O(5^3) + (5^-1 + O(5^3))*s + (5^-1 + O(5^3))*y + O(y^3), Power Series Ring in y over Power Series Ring in s over 5-adic Field with capped relative precision 4)
++ series in q -> TypeError
+* series in q -> TypeError
++ series over ZZ[[s]] -> (2 + s + y + O(y^3), Power Series Ring in y over Power Series Ring in s over Rational Field)
+* series over ZZ[[s]] -> (1 + s + y + O(y^3), Power Series Ring in y over Power Series Ring in s over Rational Field)
++ series over QQ['z'] -> TypeError
+* series over QQ['z'] -> TypeError
+exp and log
+log mod 8 -> ZeroDivisionError
+exp mod 8 -> ZeroDivisionError
+log mod 9 -> m + 4*m^2 + O(m^3)
+log mod 6 -> ZeroDivisionError
+log mod 5 -> m + 2*m^2 + 2*m^3 + O(m^4)
+log mod 15 -> m + 7*m^2 + O(m^3)
+exp over QQ[[s]] -> 1 + s*y + (1 + 1/2*s^2)*y^2 + (s + 1/6*s^3)*y^3 + O(y^4)
+log over QQ[[s]] -> s*y + (1 - 1/2*s^2)*y^2 + (-s + 1/3*s^3)*y^3 + O(y^4)
+log over QQ -> t - 1/2*t^2 + 1/3*t^3 + O(t^4)
+over GF(7)['u'], past the characteristic -> ZeroDivisionError
+over GF(7)['u'] -> (1 + u*v + (4*u^2 + 1)*v^2 + (6*u^3 + u)*v^3 + O(v^4), u*v + 3*u^2*v^2 + 5*u^3*v^3 + O(v^4))
+values
+pole at 0 -> ZeroDivisionError
+only a pole -> ZeroDivisionError
+exact pole -> ZeroDivisionError
+no pole -> 3
+by its name -> (3, 1 + t^2)
+by another name -> (1 + t, 1 + t)
+both -> ValueError
+a coefficient's name -> (2 + 2*b, 3*a, a + a*b)
+polynomial at a pole -> w^-4 + O(w^-3)
+polynomial at a multiple -> -12*w^-2 + O(w^-1)
+over GF(5) -> h^-4 + O(h^-3)
+polynomial at a series -> 1/3 + 1/2*t^2 + O(t^4)
+over QQ at a series over ZZ -> (10 + 4*t + O(t^6), Power Series Ring in t over Rational Field)
+over ZZ -> (10 + 4*t + O(t^6), Power Series Ring in t over Integer Ring)
+matrices
+N^2 -> ([    1 + O(t)            0]
+[           0 t^2 + O(t^6)], [    1 + O(t)            0]
+[           0 t^2 + O(t^6)])
+N^3 -> [    1 + O(t)            0]
+[           0 t^3 + O(t^7)]
+N^0 -> [1 0]
+[0 1]
+unipotent -> [           1 5*t + O(t^4)]
+[           0   1 + O(t^3)]
+rings
+default_prec -> (False, True)
+elements -> True
+SR -> (Power Series Ring in y over Symbolic Ring, Univariate Polynomial Ring in y over Symbolic Ring)
+  1/(1 - y) -> 1 + y + y^2 + O(y^3)
+RR -> (Power Series Ring in y over Real Field with 53 bits of precision, Univariate Polynomial Ring in y over Real Field with 53 bits of precision)
+  1/(1 - y) -> 1.00000000000000 + 1.00000000000000*y + 1.00000000000000*y^2 + O(y^3)
+CC -> (Power Series Ring in y over Complex Field with 53 bits of precision, Univariate Polynomial Ring in y over Complex Field with 53 bits of precision)
+  1/(1 - y) -> 1.00000000000000 + 1.00000000000000*y + 1.00000000000000*y^2 + O(y^3)
+RDF -> (Power Series Ring in y over Real Double Field, Univariate Polynomial Ring in y over Real Double Field)
+  1/(1 - y) -> 1.0 + 1.0*y + 1.0*y^2 + O(y^3)
+AA -> (Power Series Ring in y over Algebraic Real Field, Univariate Polynomial Ring in y over Algebraic Real Field)
+  1/(1 - y) -> 1 + y + y^2 + O(y^3)
+QQbar -> (Power Series Ring in y over Algebraic Field, Univariate Polynomial Ring in y over Algebraic Field)
+  1/(1 - y) -> 1 + y + y^2 + O(y^3)
+GF(5) -> (Power Series Ring in y over Finite Field of size 5, Univariate Polynomial Ring in y over Finite Field of size 5)
+  1/(1 - y) -> 1 + y + y^2 + O(y^3)
+QQ['a'] -> (Power Series Ring in y over Univariate Polynomial Ring in a over Rational Field, Univariate Polynomial Ring in y over Univariate Polynomial Ring in a over Rational Field)
+  1/(1 - y) -> 1 + y + y^2 + O(y^3)
+ZZ['a'] -> (Power Series Ring in y over Univariate Polynomial Ring in a over Integer Ring, Univariate Polynomial Ring in y over Univariate Polynomial Ring in a over Integer Ring)
+  1/(1 - y) -> 1 + y + y^2 + O(y^3)
+RR['a'] -> (Power Series Ring in y over Univariate Polynomial Ring in a over Real Field with 53 bits of precision, Univariate Polynomial Ring in y over Univariate Polynomial Ring in a over Real Field with 53 bits of precision)
+  1/(1 - y) -> 1.00000000000000 + 1.00000000000000*y + 1.00000000000000*y^2 + O(y^3)
+GF(5)['a'] -> (Power Series Ring in y over Univariate Polynomial Ring in a over Finite Field of size 5, Univariate Polynomial Ring in y over Univariate Polynomial Ring in a over Finite Field of size 5)
+  1/(1 - y) -> 1 + y + y^2 + O(y^3)
+QQ['a,b'] -> (Power Series Ring in y over Multivariate Polynomial Ring in a, b over Rational Field, Univariate Polynomial Ring in y over Multivariate Polynomial Ring in a, b over Rational Field)
+  1/(1 - y) -> 1 + y + y^2 + O(y^3)
+Frac(QQ['a']) -> (Power Series Ring in y over Fraction Field of Univariate Polynomial Ring in a over Rational Field, Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in a over Rational Field)
+  1/(1 - y) -> 1 + y + y^2 + O(y^3)
+Frac(QQ['a,b']) -> (Power Series Ring in y over Fraction Field of Multivariate Polynomial Ring in a, b over Rational Field, Univariate Polynomial Ring in y over Fraction Field of Multivariate Polynomial Ring in a, b over Rational Field)
+  1/(1 - y) -> 1 + y + y^2 + O(y^3)
+QuadraticField(5)['z'] -> (Power Series Ring in y over Univariate Polynomial Ring in z over Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?, Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?)
+  1/(1 - y) -> 1 + y + y^2 + O(y^3)
