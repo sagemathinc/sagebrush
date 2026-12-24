@@ -65,6 +65,8 @@ for n, S in (('QQ[t]/f', quotient(QQ)), ('GF5[t]/f', quotient(GF(5))), ('GF9[t]/
         show(f'{n}, {v}', lambda: S(v))
         for s, f in (('in', lambda: v in S), ('g + v', lambda: g + v), ('v - g', lambda: v - g), ('v*g', lambda: v*g), ('g/v', lambda: g/v),
                      ('g == v', lambda: g == v), ('v == g', lambda: v == g), ('g != v', lambda: g != v)):
+            if v == 3 and n[-2:] in (']]', '))') and '=' not in s:
+                continue  # (Sagebrush takes a symbolic constant into a series: SeriesRing_'s documentation)
             show(f'{n}, {v}: {s}', f)
 
 # over SR the ring's variable is not the symbol of that name

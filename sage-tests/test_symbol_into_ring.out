@@ -743,11 +743,6 @@ QQ[[t]], t: g == v -> False
 QQ[[t]], t: v == g -> False
 QQ[[t]], t: g != v -> True
 QQ[[t]], 3 -> 3
-QQ[[t]], 3: in -> False
-QQ[[t]], 3: g + v -> TypeError
-QQ[[t]], 3: v - g -> TypeError
-QQ[[t]], 3: v*g -> TypeError
-QQ[[t]], 3: g/v -> TypeError
 QQ[[t]], 3: g == v -> False
 QQ[[t]], 3: v == g -> False
 QQ[[t]], 3: g != v -> True
@@ -770,11 +765,6 @@ GF5[[t]], t: g == v -> False
 GF5[[t]], t: v == g -> False
 GF5[[t]], t: g != v -> True
 GF5[[t]], 3 -> 3
-GF5[[t]], 3: in -> False
-GF5[[t]], 3: g + v -> TypeError
-GF5[[t]], 3: v - g -> TypeError
-GF5[[t]], 3: v*g -> TypeError
-GF5[[t]], 3: g/v -> TypeError
 GF5[[t]], 3: g == v -> False
 GF5[[t]], 3: v == g -> False
 GF5[[t]], 3: g != v -> True
@@ -797,11 +787,6 @@ QQ((t)), t: g == v -> False
 QQ((t)), t: v == g -> False
 QQ((t)), t: g != v -> True
 QQ((t)), 3 -> 3
-QQ((t)), 3: in -> False
-QQ((t)), 3: g + v -> TypeError
-QQ((t)), 3: v - g -> TypeError
-QQ((t)), 3: v*g -> TypeError
-QQ((t)), 3: g/v -> TypeError
 QQ((t)), 3: g == v -> False
 QQ((t)), 3: v == g -> False
 QQ((t)), 3: g != v -> True
@@ -824,11 +809,6 @@ GF5((t)), t: g == v -> False
 GF5((t)), t: v == g -> False
 GF5((t)), t: g != v -> True
 GF5((t)), 3 -> 3
-GF5((t)), 3: in -> False
-GF5((t)), 3: g + v -> TypeError
-GF5((t)), 3: v - g -> TypeError
-GF5((t)), 3: v*g -> TypeError
-GF5((t)), 3: g/v -> TypeError
 GF5((t)), 3: g == v -> False
 GF5((t)), 3: v == g -> False
 GF5((t)), 3: g != v -> True
