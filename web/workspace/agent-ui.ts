@@ -86,8 +86,10 @@ export const onlyCurrent = (current: () => AgentPairing | null, f: (c: Created, 
 const CSS = `
 .sbag-dlg { position: fixed; inset: 0; background: rgba(20,25,18,.35); display: grid; place-items: center; z-index: 1000; font: 14px/1.45 system-ui, sans-serif; color: #1d241a; }
 .sbag-box { background: #fff; border-radius: 10px; padding: 18px 20px; width: min(440px, 92vw); box-shadow: 0 10px 40px rgba(0,0,0,.25); display: grid; gap: 10px; }
+.sbag-box.grant { box-sizing: border-box; max-height: 96vh; max-height: 96dvh; grid-template-rows: auto minmax(0, 1fr) auto; }
+.sbag-box .grant-body { display: grid; grid-auto-rows: max-content; gap: 10px; overflow: auto; }
 .sbag-box h2 { margin: 0; font-size: 16px; }
-.sbag-box>*,.sbag-box select{min-width:0}
+.sbag-box>*,.grant-body>*,.sbag-box select{min-width:0}
 .sbag-box label { display: flex; gap: 8px; align-items: center; }
 .sbag-box input[type=text] { font: inherit; padding: 5px 8px; border: 1px solid #cfd5c8; border-radius: 6px; flex: 1; }
 .sbag-box .folders { max-height: 160px; overflow: auto; border: 1px solid #e6e9e1; border-radius: 6px; padding: 6px 8px; display: grid; gap: 2px; }
@@ -184,7 +186,7 @@ async function again(deadline: number, mine: () => boolean): Promise<boolean> {
 /** The page's pairing: a dialog to connect, a bar while connected.  Returns the button's handler. `reload` (A14) turns on
  * the reload record: its scope, and a callback for the restore's states; `quietLoss` leaves an involuntary loss to the
  * page's own bar (no dialog). */
-export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => string | null; button?: HTMLElement | null; onPairing?: (p: AgentPairing) => void; egressTurn?: boolean; notebookEdit?: (edit: NotebookEdit, may: () => boolean, hold?: () => Promise<() => void>, turnId?: string) => Promise<unknown>; branches?: { gitBranch: typeof gitBranch; gitBranchParams: typeof gitBranchParams; gitBranchProblem: typeof gitBranchProblem; watchBranches: typeof watchBranches; gitServe?: typeof gitServe }; reload?: { scope: ReloadScope; storage?: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null; onState?: (s: RestoreState) => void; onRemembered?: (g: Kept["grant"]) => void }; quietLoss?: boolean; program?: string; runVerbs?: RunVerbs; extra?: (close: () => void) => HTMLElement; open?: (c: Created) => void; onCreated?: (c: Created, p: AgentPairing) => void } = {}) {
+export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => string | null; button?: HTMLElement | null; onPairing?: (p: AgentPairing) => void; egressTurn?: boolean; notebookEdit?: (edit: NotebookEdit, may: () => boolean, hold?: () => Promise<() => void>, turnId?: string) => Promise<unknown>; branches?: { gitBranch: typeof gitBranch; gitBranchParams: typeof gitBranchParams; gitBranchProblem: typeof gitBranchProblem; watchBranches: typeof watchBranches; gitServe?: typeof gitServe }; reload?: { scope: ReloadScope; storage?: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null; onState?: (s: RestoreState) => void; onRemembered?: (g: Kept["grant"]) => void }; quietLoss?: boolean; program?: string; runVerbs?: RunVerbs; extra?: (close: () => void) => HTMLElement; open?: (c: Created) => void; onCreated?: (c: Created, p: AgentPairing) => void; grantExtra?: (p: AgentPairing) => { nodes: Node[]; grant(): { delegate?: true }; allowed(on: boolean): void } | null } = {}) {
   style();
   // `program`: the page's own program (the Agents page: sagebrush-agent) named in the dialog instead of sagebrush-mcp
   const named = (s: string) => o.program ? s.replace(/(the agent's |your agent's )?sagebrush-mcp/g, o.program) : s;
@@ -396,7 +398,9 @@ export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => st
     const top = (await ws.list("/")).filter((e) => e.kind === "folder" && e.path !== TRASH).map((e) => e.path);
     const hello = p.hello!;
     dialog("Allow this agent?", (box, close) => {
-      box.append(h("div", { textContent: `${agentSays(hello.agent.name, hello.agent.client)} wants to ${hello.wants.write ? "read and change" : "read"} files in your workspace.` }));
+      box.classList.add("grant");
+      const body = h("div", { className: "grant-body" });
+      body.append(h("div", { textContent: `${agentSays(hello.agent.name, hello.agent.client)} wants to ${hello.wants.write ? "read and change" : "read"} files in your workspace.` }));
       // (Everything ticked when it opens: the default, D; the folders a narrowing, chat plan r4)
       const all = h("input", { type: "checkbox" });
       all.checked = true;
@@ -417,6 +421,9 @@ export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => st
       const syncRemember = () => { remember.disabled = how.value === "page"; if (remember.disabled) remember.checked = false; };
       how.onchange = syncRemember;
       syncRemember();
+      // (what the page asks for besides: the Agents page's Delegate tasks, delegate-ui.ts grantField, which offers it
+      //  only for an agent on this computer; AgentPairing.allow refuses delegate over a relay again)
+      const x = o.grantExtra?.(p);
       const err = h("div", { className: "err" });
       const allow = h("button", { className: "primary", textContent: "Allow" });
       const cancel = h("button", { textContent: "Cancel" });
@@ -425,12 +432,16 @@ export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => st
         const chosen = all.checked ? ["/"] : boxes.filter((c) => c.checked).map((c) => c.value);
         if (!chosen.length) { err.textContent = "Choose at least one folder (or Everything)."; return; }
         try {
-          await p.allow({ folders: chosen, write: write.checked, run: run.checked, expires: how.value === "page" ? null : Date.now() + Number(how.value) }, remember.checked);
+          // Remember the choice submitted with this grant, even if the box changes while saving.
+          const submitted = x?.grant();
+          await p.allow({ folders: chosen, write: write.checked, run: run.checked, ...submitted, expires: how.value === "page" ? null : Date.now() + Number(how.value) }, remember.checked);
+          x?.allowed(submitted?.delegate === true);
           close();
           showBar();
         } catch (e) { err.textContent = String((e as Error).message ?? e); }
       };
-      box.append(h("div", { textContent: "Folders it may use:" }), folders, h("label", {}, write, "may change files (else read only)"), h("label", {}, run, "May run code"), h("div", { className: "note", textContent: "Runs notebooks and .py and .sage files in Sagebrush's sandbox, using only the files it may read and write." }), h("label", {}, "Allow\u00a0it ", how), ...(p.link ? [] : [h("label", {}, remember, "Remember this agent (reconnect without a new code)")]), err, h("div", { className: "row" }, cancel, allow));
+      body.append(h("div", { textContent: "Folders it may use:" }), folders, h("label", {}, write, "may change files (else read only)"), h("label", {}, run, "May run code"), h("div", { className: "note", textContent: "Runs notebooks and .py and .sage files in Sagebrush's sandbox, using only the files it may read and write." }), ...(x?.nodes || []), h("label", {}, "Allow\u00a0it ", how), ...(p.link ? [] : [h("label", {}, remember, "Remember this agent (reconnect without a new code)")]), err);
+      box.append(body, h("div", { className: "row" }, cancel, allow));
       // (focus on its first control when it opens, as the code dialog does: a keyboard path lands in it; board's B-A14-2)
       setTimeout(() => all.focus());
     });
