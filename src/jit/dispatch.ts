@@ -6,7 +6,6 @@ import { truth } from "../runtime/ops";
 import { newBuiltinModule, sysExtras } from "../runtime/modules";
 import { always, known, dispatchers, type Dispatcher } from "./state";
 import { loadCompiler } from "./load";
-import { settle } from "./wide";
 
 // Capture identities at import, before a user can replace a module attribute.
 // A function already patched before the first compilation isn't an intrinsic.
@@ -67,7 +66,7 @@ function dispatcher(py: any) {
         const t = performance.now();
         try { return py(...args); } finally {
           d.undoing = false;
-          settle(again.s, again.ms, performance.now() - t);
+          again(performance.now() - t);
         }
       }
       if (d.deopts !== before) {

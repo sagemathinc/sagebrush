@@ -35,8 +35,8 @@ export interface Dispatcher {
   /** Compiled without the person having marked it: a NaN's object is then part of the result (see exactNaN). */
   exact: boolean;
   bigints: number;
-  /** The call just made was undone, to be repeated and timed by the interpreter. */
-  repeat?: { s: Spec; ms: number };
+  /** The call just made was undone, to be repeated by the interpreter; told the time that took. */
+  repeat?: (ms: number) => void;
   why: Map<string, number>;
 }
 
