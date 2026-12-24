@@ -4,9 +4,9 @@
 //   - In a word, or at its edge, the caret stays with that word, wherever in its line it is now, if only one it can be.
 //   - Else it stays after what it follows, before anything put in there.
 //   - At the start of a line (or in the space before its first word) it goes with its line, below lines put in above it.
-//   - A selection is kept only where that is certain: all that changed is outside it, so it's the same text, or all of it is
-//     inside, so it's that text as changed. Anything else (lines or words moved, an end of it gone, two places it could be):
-//     nothing is selected, the caret where its end is. So typing never takes away what wasn't selected.
+//   - A selection is kept only where all that changed is on one side of it, or all of it strictly inside it, by what the two
+//     texts begin and end with alike (kept, below): nothing is looked for. Anything else: nothing is selected, the caret
+//     where its end is. So typing never takes away what wasn't selected.
 import { type Change, lineDiff, mapPos, singleEdit } from "../latex/posmap";
 
 export interface Places {
@@ -206,33 +206,36 @@ export function placesIn(a: string, b: string): Places {
     near,
     range(s, e) {
       const z = at(e);
-      return s === e ? [z, z] : kept(a, b, s, e, lines.changes) ?? [z, z];
+      return s === e ? [z, z] : kept(a, b, s, e) ?? [z, z];
     },
   };
 }
 
-/** Where the selection from `s` to `e` of `a` is in `b`, if that's certain; else null. `lines`: the lines that changed. */
-function kept(a: string, b: string, s: number, e: number, lines: Change[]): [number, number] | null {
-  const m = Math.min(a.length, b.length), by = b.length - a.length;
-  // (as much as both begin with, and end with: together more than the shorter has, where what was put in or taken out could
-  //  be in more places than one, "a" beside another)
-  let p = 0, z = 0;
-  while (p < m && a[p] === b[p]) p++;
-  while (z < m && a[a.length - 1 - z] === b[b.length - 1 - z]) z++;
-  if (p === a.length && !by) return [s, e];
-  const before = e <= p, after = s >= a.length - z;
-  if (before && after) return null;
-  if (before) return [s, e];
-  if (after) return [s + by, e + by];
-  // (wherever it could be, it's between the selection's first letter and its last)
-  if (s < Math.min(p, m - z) && Math.max(a.length - z, p + Math.max(0, -by)) < e) return [s, e + by];
-  // (changes above it and below: its lines as they were, there once before and once now)
-  const from = s && a.lastIndexOf("\n", s - 1) + 1, end = a.indexOf("\n", e - 1), own = a.slice(from, end < 0 ? a.length : end);
-  const once = (t: string) => { const x = `\n${t}\n`, k = x.indexOf(`\n${own}\n`); return k >= 0 && x.indexOf(`\n${own}\n`, k + 1) < 0 ? k : -1; };
-  if (!own.trim() || once(a) < 0) return null;
-  const k = once(b), to = from + own.length + 1;
-  if (k < 0 || lines.some((c) => c.from < to && c.to > from) || lines.some((c) => c.from > from && c.from < to) || mapPos(from, lines, 1) !== k) return null;
-  return b.slice(k + s - from, k + e - from) === a.slice(s, e) ? [k + s - from, k + e - from] : null;
+/** Where the selection from `s` to `e` of `a` is in `b`, if that's certain; else null. What both texts begin with, and end
+ *  with, is as it was, the rest changed, as one part. They're counted in whole words, and in whole lines where more than one
+ *  line changed: "x" isn't the beginning of "x_fit", nor "import" the same one with its line below another. */
+function kept(a: string, b: string, s: number, e: number): [number, number] | null {
+  if (a === b) return [s, e];
+  const A = a.length, B = b.length, m = Math.min(A, B), word = (c: string | undefined) => c !== undefined && /[\p{L}\p{N}\p{M}\p{Cs}_]/u.test(c), end = (c: string | undefined) => c === undefined || c === "\n";
+  const start = (max: number) => { let p = 0; while (p < max && a[p] === b[p]) p++; return p; };
+  const tail = (max: number) => { let z = 0; while (z < max && a[A - 1 - z] === b[B - 1 - z]) z++; return z; };
+  const p0 = start(m), z0 = tail(m - p0), lines = a.slice(p0, A - z0).includes("\n") || b.slice(p0, B - z0).includes("\n");
+  // (a line with its end; the last one may have none)
+  const cutStart = (p: number) => {
+    if (lines) return (p === A || p === B) && end(a[p]) && end(b[p]) ? p : p && a.lastIndexOf("\n", p - 1) + 1;
+    if (word(a[p]) || word(b[p])) while (p && word(a[p - 1])) p--;
+    return p;
+  };
+  const cutTail = (z: number) => {
+    const i = A - z, j = B - z;
+    if (lines) { if (end(a[i - 1]) && end(b[j - 1])) return z; const k = a.indexOf("\n", i); return k < 0 ? 0 : A - k - 1; }
+    if (word(a[i - 1]) || word(b[j - 1])) while (z && word(a[A - z])) z--;
+    return z;
+  };
+  const is = (p: number, z: number): [number, number] | null => (e <= p ? [s, e] : s >= A - z ? [s + B - A, e + B - A] : s < p && A - z < e ? [s, e + B - A] : null);
+  // (what was put in beside the same could be either of the two: kept only if both say so)
+  const p1 = cutStart(p0), z2 = cutTail(tail(m)), x = is(p1, cutTail(tail(m - p1))), y = is(cutStart(start(m - z2)), z2);
+  return x && y && x[0] === y[0] && x[1] === y[1] ? x : null;
 }
 
 /** The blank lines a text begins with, and what follows its last line that isn't blank. */
