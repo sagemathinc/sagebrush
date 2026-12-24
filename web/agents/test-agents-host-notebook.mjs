@@ -218,7 +218,9 @@ try {
   await more("runon");
   await run("first");
   await onHost(() => H.kernels.count() === 1, 30000);
-  await until(`${idle("first")}`, 30000);
+  // (the cells that depend on it have run too: with one running, closing asks first)
+  await until(`${idle("first")} && ${out("first")}.trim() === "proj only-on-the-host"`, 30000);
+  for (let quiet = 0; quiet < 10; await sleep(100)) quiet = (await ev(`!!${nb}.querySelector('.cell.running, .cell.queued')`)) ? 0 : quiet + 1;
   await press(`document.querySelector('#artifacts .pane-head [data-tab] .tab-x, #artifacts .pane-head .tab-x, #artifacts .pane-head [aria-label^="Close"]')`);
   ok("HN-close", await onHost(() => H.kernels.count() === 0), "closing the notebook ends its kernel", H.kernels.count());
   ok("HN-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
