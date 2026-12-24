@@ -86,6 +86,8 @@ export type Sensor = {
   label?: { kind: Spec["kind"]; title: string };
   /** a run is owed (its time came; saved before it waits for a slot, so a restart still runs it, once) */
   due?: boolean;
+  /** the last time of its schedule that came (the kind's minimum holds after it, a pause between included) */
+  slot?: number;
   next: number | null; fails: number; runs: Run[]; fired: number[];
 };
 /** proposed: per conversation, when it proposed in the last day (the daily cap holds across restarts) */
@@ -402,6 +404,9 @@ export function openSensors(o: SensorsOptions) {
   /** The run after `slot` (the one just due), at least a kind's minimum after it (a schedule's slots on either side
    *  of a clock change or a day's end can fall closer than that). */
   const nextAfter = (s: Sensor, slot: number, t: number) => nextRun(s.approved!.schedule, Math.max(t, slot + (s.approved!.kind === "prompt" ? MIN_MINUTES : MIN_SCRIPT_MINUTES) * 60_000 - 1));
+  /** The next run from now on, for one that starts again (resumed, or a new version approved): as far from the last one
+   *  as any other. */
+  const nextFrom = (s: Sensor) => (Number.isFinite(s.slot) ? nextAfter(s, s.slot!, now()) : nextRun(s.approved!.schedule, now()));
   /** Sensors due now are owed a run (once, however many were missed), their next set, both saved before they wait for
    *  a slot (if that can't be saved, the run waits for the next tick: never run twice). Not while paused. */
   function tick() {
@@ -411,8 +416,8 @@ export function openSensors(o: SensorsOptions) {
       if (s.state !== "active" || !s.approved) continue;
       if (s.next === null) { s.next = nextRun(s.approved.schedule, t); saveSoon(); continue; }
       if (t < s.next) continue;
-      const next = nextAfter(s, s.next, t);
-      try { apply((x) => { const y = x.sensors.find((z) => z.id === s.id)!; y.next = next; y.due = true; }); }
+      const slot = s.next, next = nextAfter(s, slot, t);
+      try { apply((x) => { const y = x.sensors.find((z) => z.id === s.id)!; y.next = next; y.slot = slot; y.due = true; }); }
       catch (e) { log(`[sensors] ${s.id}: its run waits: its next time couldn't be saved: ${(e as Error).message}`); }
     }
     for (const s of st.sensors) if (s.due && s.state === "active") enqueue(s);
@@ -461,7 +466,8 @@ export function openSensors(o: SensorsOptions) {
       changed();
       return { ok: true, sensor: s, text: `Proposed ${s.id} (${v.spec.kind} ${quote(v.spec.title, 100)}, ${describeSchedule(v.spec.schedule)}; sha ${sha.slice(0, 12)}). It runs only once the person approves it in the Agents page: don't wait for it.${note}` };
     },
-    /** The person approves the proposal they saw (its sha): the approved copy written, then it runs on its schedule. */
+    /** The person approves the proposal they saw (its sha): the approved copy written, then it runs on its schedule (a
+     *  new version of one that is paused, by them or after failures, too: approving it starts it). */
     approve(id: string, sha: string): { ok: true } | { ok: false; why: string } {
       const s = st.sensors.find((x) => x.id === id && x.state !== "ended");
       if (!s?.proposal) return { ok: false, why: "no proposal waits for that sensor" };
@@ -474,7 +480,7 @@ export function openSensors(o: SensorsOptions) {
         x.approved = { sha, at: now(), title: spec.title, kind: spec.kind, schedule: spec.schedule };
         // (a new version runs on its own schedule: a run owed under the old one is dropped)
         x.label = { kind: spec.kind, title: spec.title }; x.due = false;
-        delete x.proposal; x.state = "active"; delete x.why; x.fails = 0; x.next = nextRun(spec.schedule, now());
+        delete x.proposal; x.state = "active"; delete x.why; x.fails = 0; x.next = nextFrom(x);
       });
       tidy();
       changed();
@@ -497,11 +503,14 @@ export function openSensors(o: SensorsOptions) {
       changed();
       return true;
     },
-    /** The person pauses one that runs: its schedule stops until they resume it, and a run owed is let go (one under way
-     *  ends as it would). They may still run it by hand. */
+    /** The person pauses one that runs: its schedule stops until they resume it or approve a new version of it, and a run
+     *  owed is let go, one waiting for a slot too (one under way ends as it would; one they asked for themselves still
+     *  runs). They may still run it by hand. */
     suspend(id: string): boolean {
       if (!st.sensors.some((x) => x.id === id && x.state === "active")) return false;
       apply((t) => { const x = t.sensors.find((y) => y.id === id)!; x.state = "paused"; x.why = "by the person"; x.next = null; x.due = false; });
+      const i = queue.findIndex((q) => q.s.id === id);
+      if (i >= 0 && !queue[i].by) { if (queue[i].asked) queue[i].by = "person"; else queue.splice(i, 1); }
       changed();
       return true;
     },
@@ -521,7 +530,7 @@ export function openSensors(o: SensorsOptions) {
       if (!s) return { ok: false, why: "no paused sensor with that id" };
       const v = approvedSpec(s);
       if (!v.ok) return v;
-      apply((t) => { const x = t.sensors.find((y) => y.id === id)!; x.state = "active"; delete x.why; x.fails = 0; x.next = nextRun(x.approved!.schedule, now()); });
+      apply((t) => { const x = t.sensors.find((y) => y.id === id)!; x.state = "active"; delete x.why; x.fails = 0; x.next = nextFrom(x); });
       changed();
       return { ok: true };
     },
