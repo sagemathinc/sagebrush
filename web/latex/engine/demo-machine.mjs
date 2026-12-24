@@ -176,7 +176,7 @@ const OWNED = ("amsmath eqref/natbib citep citet/cleveref cref Cref/nameref name
 //  packages, "names>loads>options:adds", or removes, "-", the last one given deciding; "@": loaded at \begin{document}.
 //  Here, not asked of implied.mjs, which the main group doesn't have. memoir has a \hyperlink of its own, and provides \Cref)
 const OWNERS = ("ams(art|book|proc)>amsmath>nomath:-amsmath/beamer>amsmath hyperref>noamsthm:-amsmath/" +
-  "acmart>amsmath natbib hyperref>natbib=false:-natbib>natbib|natbib=true:natbib/revtex4-[12]>natbib>amsmath:amsmath/" +
+  "acmart>amsmath natbib hyperref>natbib=false:-natbib>natbib|natbib=true:natbib/revtex4(-[12])?>natbib>amsmath:amsmath/" +
   "elsarticle>natbib>nonatbib:-natbib/mnras>hyperref>usenatbib:natbib/achemso|emulateapj|har2nat>natbib/aastex\\d+|tufte-.*>natbib hyperref/" +
   "jmlr>amsmath natbib hyperref/aomart|cas-[ds]c>amsmath hyperref/amsdtx|ltxdoc>doc/l3doc>amsmath hyperref fancyvrb shortvrb/" +
   "memoir>nameref needspace shortvrb hyperlink @Cref/subfiles>import/apa7|powerdot|attachfile|bookmark|doi|footnotebackref|pdfcomment>hyperref/" +
