@@ -4,6 +4,7 @@ an ordered factor's extremes; and the error of cumsum() and its kin (summary.fac
 methcall import this at the first need, so Rill's start doesn't carry it)."""
 
 import itertools
+import math
 
 from . import mem
 from .eval import PLAIN, NotSupported, RError, _condition, is_plain
@@ -129,7 +130,7 @@ def summary(sess, call, args, name, vals):
                                       and not (given.attrs and "class" in given.attrs)):
             raise NotSupported("%s() of an ordered factor with this na.rm" % name)
         more = () if given is NULL else given.data
-        if any(c is not None and (c != c or c < 0 or c != int(c)) for c in more):
+        if any(c is not None and (c != c or abs(c) != math.inf and (c < 0 or c != int(c))) for c in more):
             raise NotSupported("%s() of an ordered factor with this na.rm" % name)
         args = [(n, v) for n, v in args if n != "na.rm"]
         given = None
@@ -156,7 +157,7 @@ def summary(sess, call, args, name, vals):
     out = {"min": [lo], "max": [hi], "range": [lo, hi]}[name]
     if more:
         # (a code past the levels has none, and 0 is no element)
-        out = [None if c is None or c > len(levels) else int(c) for c in out if c != 0]
+        out = [None if c is None or not 0 <= c <= len(levels) else int(c) for c in out if c != 0]
     if None in levels:
         # (the result's levels are remade without NA, and an extreme that is the level NA is NA, R 4.5.3)
         na = levels.index(None) + 1

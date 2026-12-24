@@ -224,8 +224,9 @@ def _range_held(sess, call, args):
             return dates.range_(sess, call, [(None, v) for name, v in dots if name != "recursive"] + flags)
         # (finite = is a value too, and no time difference: R's error)
         return dates.summary(sess, call, [(None, v) for _, v in dots] + flags, "range")
-    # (use.names = twice is the error even beside recursive =, in either order, R 4.5.3)
-    if sum(name == "use.names" for name, _ in dots) > 1:
+    # (use.names = NULL after the first of these is dropped too; use.names = twice is the error even beside
+    # recursive =, in either order, R 4.5.3)
+    if sum(name == "use.names" and (k == 0 or v is not NULL) for k, (name, v) in enumerate(dots)) > 1:
         raise RError("repeated formal argument 'use.names'", PLAIN)
     if given:
         raise RError("repeated formal argument 'recursive'", PLAIN)
@@ -262,13 +263,22 @@ def _range_of(sess, x, na_rm, finite):
     elif numeric and na_rm is not None:
         na_rm = RVector("logical", [_condition(na_rm, PLAIN)])
     flag = [("na.rm", na_rm)] if na_rm is not None else []
+    if na_rm is not None and (na_rm is NULL or isinstance(na_rm, RVector) and (
+            len(na_rm.data) != 1 or summary._has_names(na_rm))) and (
+            _is_factor_value(x) and "ordered" in x.attrs["class"].data or has_class(x, "difftime")):
+        # (min() and max() take it as a value among the others, or as none: range-finite-first-and-a-named-flag)
+        if has_class(x, "difftime"):
+            from . import dates
+            lo, hi = (dates.summary(sess, PLAIN, [(None, x)] + flag, which) for which in ("min", "max"))
+        else:
+            lo, hi = (summary.factor_summary(sess, PLAIN, [(None, x)] + flag, which) for which in ("min", "max"))
+        return RVector(lo.type, lo.data + hi.data, lo.attrs)
     if _is_factor_value(x):
         # (a factor after finite =: an ordered one's extremes, else the error of min(), the first of the two)
         if "ordered" not in x.attrs["class"].data:
             return summary.factor_summary(sess, PLAIN, [(None, x)], "min")
         if flag:
-            if not (isinstance(na_rm, RVector) and len(na_rm.data) == 1):
-                # (na.rm = NULL and na.rm = c(TRUE, FALSE) give a value in R)
+            if not isinstance(na_rm, RVector):
                 raise NotSupported("range() of an ordered factor with this na.rm")
             # (read by min() here, not as a condition: na.rm = "yes" is "NA in coercion to boolean")
             flag = [("na.rm", RVector("logical", [summary._na_rm(flag, PLAIN)]))]
@@ -432,6 +442,9 @@ def diff(sess, call, args):
     factor = x is not NULL and bool(x.attrs) and "class" in x.attrs and "factor" in x.attrs["class"].data
     # (other arguments go to diff's ..., which ignores them, R 4.5.3)
     lag, times, reach = _steps(sess, _arg(args, "lag"), _arg(args, "differences"), call)
+    if reach > INT_MAX and all(isinstance(_arg(args, k), RVector) and _arg(args, k).type == "integer"
+                               for k in ("lag", "differences")):
+        raise NotSupported("diff() of a lag and differences whose product is past the integers")
     if x is NULL:
         return NULL
     dim = x.attrs.get("dim") if x.attrs else None

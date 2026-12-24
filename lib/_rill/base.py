@@ -336,6 +336,27 @@ def _factor_kind(v):
     return "ordered" if "ordered" in cls.data else "factor"
 
 
+def _empty_attrs(call, a, b, t):
+    """The attributes of arithmetic between a factor and an ordered one, one of them empty: an empty one's dim, or the
+    names of an empty first one, never class and levels (R 4.5.3, quotient-of-no-elements), but where the result, whole
+    numbers, takes the memory of an empty operand that isn't a variable, the second first, with its attributes."""
+    empty = [v for v in (a, b) if not v.data]
+    if t == "integer":
+        for v, (_, e) in ((b, call.args[1]), (a, call.args[0])):
+            if v.data or isinstance(e, Sym):
+                continue
+            if not (isinstance(e, Lang) and isinstance(e.fn, Sym) and e.fn.name in ("factor", "ordered", "[")) or any(
+                    set(w.attrs) != {"levels", "class"} for w in empty):
+                raise NotSupported("arithmetic between an ordered and a plain factor of no elements")
+            return dict(v.attrs)
+    shaped = [v for v in empty if "dim" in v.attrs]
+    if shaped:
+        if len(shaped) == 2 and "dimnames" in b.attrs and "dimnames" not in a.attrs:
+            raise NotSupported("arithmetic between an ordered and a plain factor of no elements")
+        return {k: w for k, w in shaped[0].attrs.items() if k in ("dim", "dimnames")}
+    return {"names": a.attrs["names"]} if not a.data and "names" in a.attrs else {}
+
+
 def _factor_ops(sess, call, op, vs):
     """Arithmetic on a factor, as R's Ops.factor (Ops.ordered) answers it: a warning and NA, as long as the
     longest operand (R 4.5.3: factor(c("a", "b")) + 1 is NA NA, with "'+' not meaningful for factors")."""
@@ -354,10 +375,7 @@ def _factor_ops(sess, call, op, vs):
             raise RError("non-conformable arrays", call)
         r = arith(sess, call, [(None, RVector(v.type, v.data)) for v in vs])
         if la == 0 or lb == 0:
-            # (an empty operand: none beside a dimensioned nonempty one, as R 4.5.3 gives integer(0); else the
-            # first's, as before; R's own result here can depend on whether an operand is a temporary, backlog)
-            other = b if la == 0 else a
-            attrs = {} if len(other.data) and "dim" in other.attrs else dict(a.attrs)
+            attrs = _empty_attrs(call, a, b, r.type)
         elif la == lb:
             attrs = {**b.attrs, **a.attrs}
             if "dim" in attrs:

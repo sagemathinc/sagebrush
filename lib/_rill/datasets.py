@@ -405,6 +405,19 @@ def _objects(name):
     return (name,) if name in DATASETS and not any(name in objects for objects in FILES.values()) else None
 
 
+def _plain_numbers(e):
+    """e with its whole numbers as data() writes them, without the L (data-of-a-whole-number)."""
+    if isinstance(e, Lang):
+        return Lang(_plain_numbers(e.fn), [(n, _plain_numbers(a)) for n, a in e.args], e.attrs)
+    if not isinstance(e, RVector) or e.type != "integer":
+        return e
+    k = e.data[0] if len(e.data) == 1 and not e.attrs else 100000
+    if k and not k % 100000:
+        # (100000L is 100000, where the double is 1e+05)
+        raise NotSupported("data() of a whole number's expression")
+    return RVector("logical", [None]) if k is None else RVector("double", [float(k)])
+
+
 def _written(arg):
     """The name an argument in data()'s `...` stands for: a string's text, a name, any other expression as written."""
     from .base import coerce
@@ -426,7 +439,7 @@ def _written(arg):
         return "NULL"
     if not isinstance(e, Lang):
         raise NotSupported("data() of this argument")
-    lines = deparse_lines(e)
+    lines = deparse_lines(_plain_numbers(e))
     if len(lines) != 1:
         raise NotSupported("data() of a long expression")
     return lines[0]
@@ -456,6 +469,10 @@ def data_(sess, call, args):
                 raise RError("is.character(list) is not TRUE", call)
             # (its names name the result's elements, "" for those in `...`; data-list-names)
             nm = names_of(v)
+            if nm is None and len(getattr(v.attrs.get("dim") if v.attrs else None, "data", ())) == 1:
+                # (an array of one dimension has names: data-list-array)
+                nm = v.attrs["dimnames"].data[0] if "dimnames" in v.attrs else None
+                nm = None if nm is NULL else nm
             titles = None if nm is None else [""] * len(names) + list(nm.data)
             names += v.data
     package = given.get("package", NULL)

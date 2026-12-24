@@ -169,6 +169,7 @@ def weighted_mean_(sess, call, args):
         if len(x.data) != len(w.data):
             raise RError("'x' and 'w' must have the same length", method_call(call, "weighted.mean.default"))
     na_rm = force_arg(sess, given.get("na.rm", MISSING))
+    sess.visible = True
     if na_rm is not MISSING and not (type(na_rm) is RVector and na_rm.type == "logical" and len(na_rm.data) == 1
                                      and na_rm.data[0] is not None):
         raise NotSupported("weighted.mean(na.rm =) other than TRUE or FALSE")
