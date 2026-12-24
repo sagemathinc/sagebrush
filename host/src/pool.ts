@@ -97,12 +97,13 @@ export const POOL_FORMAT: StateFormat<PoolData> = {
 export class Pool {
   members: Member[];
   samples: number[] = [];
-  constructor(private file: string, ids: string[]) {
-    const old = readState(file, POOL_FORMAT);
+  /** `file`: null, kept in memory only */
+  constructor(private file: string | null, ids: string[]) {
+    const old = file === null ? POOL_FORMAT.initial() : readState(file, POOL_FORMAT);
     this.members = ids.map((id) => ({ ...(old.members?.find((m) => m.id === id) ?? {}), id, reserved: 0 }));
     this.samples = (old.samples ?? []).slice(-200);
   }
-  save() { writeState(this.file, POOL_FORMAT, { members: this.members.map(({ reserved: _r, ...m }) => m), samples: this.samples }); }
+  save() { if (this.file !== null) writeState(this.file, POOL_FORMAT, { members: this.members.map(({ reserved: _r, ...m }) => m), samples: this.samples }); }
   cost(): Cost { return turnCost(this.samples); }
   /** Among the subscriptions `usable` says can take a turn (signed in), or all when none can (the turn then says why). */
   pick(current?: string, now = Date.now(), usable?: (id: string) => boolean): Pick {
@@ -111,6 +112,8 @@ export class Pool {
   }
   /** A subscription the person added on this host, or removed. */
   add(id: string) { if (!this.members.some((m) => m.id === id)) { this.members.push({ id, reserved: 0 } as Member); this.save(); } }
+  /** Someone else signs in there now: its limits forgotten, its place kept. */
+  reset(id: string) { this.members = this.members.map((m) => (m.id === id ? { id, reserved: 0 } as Member : m)); this.save(); }
   remove(id: string) { this.members = this.members.filter((m) => m.id !== id); this.save(); }
   /** What Claude Code reported (a rate_limit_event's rate_limit_info) for a subscription. */
   report(id: string, info: any, now = Date.now()) {

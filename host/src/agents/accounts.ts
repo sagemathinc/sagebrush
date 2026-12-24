@@ -15,20 +15,22 @@
 // The list is the host's accounts.json (a versioned state file): [{id, agent, configDir?}]; one without a folder is the
 // program's own default sign-in on this computer.
 // The person's clients list, add, sign out and remove them (verbs/accounts.ts):
-//   - an added one has a folder of its own, <host>/accounts/<agent>-<random> (0700): its name is only its id, so a name
-//     used again never finds an older one's files. The first one added lists the default sign-in too, in the same write:
+//   - an added one has a folder of its own, <host>/accounts/<agent>-<random> (0700), with a file in it that says the host
+//     made it: its name is only its id, so a name used again never finds an older one's files. The first one added lists the default sign-in too, in the same write:
 //     adding never takes the computer's own out of use;
 //   - signing in is the program's own, in a terminal on the host: signIn() says what to run. The caller gives an agent
 //     and an id, never a program, a flag, a folder or a variable;
 //   - signing out, or removing, ends the subscription's idle processes too (a process keeps its sign-in in memory), and
-//     is refused while a turn runs on it;
+//     is refused while a turn runs on it; no turn starts on it meanwhile;
 //   - removing deletes only a folder the host made, and only once the program has signed out: on a Mac the secret may be
-//     in the keychain, where deleting the folder would leave it.
+//     in the keychain, where deleting the folder would leave it. Something else in its place (a link) is never followed;
+//   - two entries of one folder are one sign-in: in use, signed out and limited together.
 // No credential, folder or program output is ever in an answer or the log: a view has the id, whether it's signed in and
 // who as (programs.ts readStatus, which makes that text itself), and errors are this file's own sentences.
-import { randomBytes } from "node:crypto";
-import { lstatSync, mkdirSync, rmdirSync, rmSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { createHash, randomBytes } from "node:crypto";
+import { lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
 import type { ChatMeta } from "../chats/log.ts";
 import { Pool } from "../pool.ts";
 import { readState, type StateFormat, writeState } from "../state-file.ts";
@@ -52,13 +54,27 @@ export const ACCOUNTS: StateFormat<{ accounts: AccountSpec[] }> = {
 };
 
 export const DEFAULT_ACCOUNT: Account = { id: "default" };
-/** The name of a folder the host makes for an added sign-in (own.ts knows it as the host's by the same form). */
-export const ACCOUNT_FOLDER_RE = /^(claude|codex)-[0-9a-f]{16}$/;
+/** The name of a folder the host makes for an added sign-in, and the file in it that says so (the folder's name). */
+const FOLDER_RE = /^(claude|codex)-[0-9a-f]{16}$/, MARK = ".sagebrush-host-account";
+const isFolder = (p: string) => { try { return lstatSync(p).isDirectory(); } catch { return false; } };
+const isThere = (p: string) => { try { lstatSync(p); return true; } catch { return false; } };
+function makeFolder(p: string) { mkdirSync(p, { mode: 0o700 }); writeFileSync(join(p, MARK), `${basename(p)}\n`, { mode: 0o600, flag: "wx" }); }
+/** Whether the host made this folder for a sign-in: its name's form and the file in it (or nothing in it), never the
+ *  name alone, and never a link. Only such a one is ever deleted, here or by uninstall (release/own.ts). */
+export function isAccountFolder(p: string): boolean {
+  if (!FOLDER_RE.test(basename(p)) || !isFolder(p)) return false;
+  try {
+    const m = join(p, MARK);
+    if (!isThere(m)) return readdirSync(p).length === 0;
+    const l = lstatSync(m);
+    return l.isFile() && l.size < 100 && readFileSync(m, "utf8") === `${basename(p)}\n`;
+  } catch { return false; }
+}
 /** What's known of a sign-in is asked again after this long: signed in, and not. */
 const ASK_IN_MS = 10 * 60_000, ASK_OUT_MS = 60_000;
 
-/** A sign-in as the person's clients see it. */
-export type AccountView = { id: string; signedIn: boolean; who?: string; removable: boolean; inUse: boolean };
+/** A sign-in as the person's clients see it. `key`: which sign-in it is, whatever its name: one added under a removed one's name has another. */
+export type AccountView = { id: string; key: string; signedIn: boolean; who?: string; removable: boolean; inUse: boolean };
 /** A program and its sign-ins. `managed`: false for a program given as the host started (SB_CLAUDE, SB_CODEX), whose
  *  sign-in isn't the host's to change. */
 export type AgentAccounts = { agent: AgentKind; name: string; installed: boolean; managed: boolean; accounts: AccountView[] };
@@ -67,7 +83,9 @@ export class AccountError extends Error {}
 
 export type AccountsOptions = {
   /** the programs, for their sign-in status and sign-out; without them nothing can be listed or changed */
-  programs?: Pick<AgentPrograms, "find" | "statusAsync" | "signOutAsync" | "signInCommand">;
+  programs?: Pick<AgentPrograms, "find" | "findAsync" | "statusAsync" | "signOutAsync" | "signInCommand">;
+  /** the folder turns run in: what a listed folder that isn't a whole path is from, as the programs read it */
+  work?: string;
   /** whether a conversation's turn runs now */
   running?: (chat: string) => boolean;
   /** end the program's processes on this sign-in (one still in a turn ends with it) */
@@ -78,16 +96,31 @@ export type AccountsOptions = {
 
 export function accountChoice(stateDir: string, log: (s: string) => void = () => {}, o: AccountsOptions = {}) {
   const file = join(stateDir, "accounts.json"), root = join(stateDir, "accounts");
-  let specs = readState(file, ACCOUNTS).accounts;
+  let specs = readState(file, ACCOUNTS).accounts.map((a) => (a.configDir ? { ...a, configDir: resolve(o.work ?? ".", a.configDir) } : a));
+  /** a program's own sign-in on this computer, while none is listed for it */
+  const own: Record<AgentKind, AccountSpec> = { claude: { id: DEFAULT_ACCOUNT.id, agent: "claude" }, codex: { id: DEFAULT_ACCOUNT.id, agent: "codex" } };
+  const listed = (k: AgentKind) => { const mine = specs.filter((a) => a.agent === k); return mine.length ? mine : [own[k]]; };
   const pools = new Map<AgentKind, Pool>();
   for (const k of AGENT_KINDS) {
     const ids = specs.filter((a) => a.agent === k).map((a) => a.id);
     if (ids.length) pools.set(k, new Pool(join(stateDir, `pool-${k}.json`), ids));
   }
+  /** what the programs said of the limits of a sign-in of their own, while none is listed: the first one added must not
+   *  lose it */
+  const alone: Record<AgentKind, Pool> = { claude: new Pool(null, [DEFAULT_ACCOUNT.id]), codex: new Pool(null, [DEFAULT_ACCOUNT.id]) };
+  const poolOf = (k: AgentKind) => pools.get(k) ?? alone[k];
   // (a conversation's subscription, per program: a conversation switched to the other program never carries one over)
   const current = new Map<string, string>();
   const key = (meta: ChatMeta) => `${meta.agent}/${meta.id}`;
-  const spec = (k: AgentKind, id: string) => specs.find((a) => a.agent === k && a.id === id);
+  const spec = (k: AgentKind, id: string) => listed(k).find((a) => a.id === id);
+  /** Where a sign-in really is: two entries of one place are one sign-in. */
+  const placeOf = (s: AccountSpec) => {
+    const d = s.configDir ?? (s.agent === "codex" ? process.env.CODEX_HOME ?? join(homedir(), ".codex") : process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude"));
+    try { return `${s.agent}/${realpathSync(d)}`; } catch { return `${s.agent}/${resolve(o.work ?? ".", d)}`; }
+  };
+  const same = (s: AccountSpec) => { const p = placeOf(s); return listed(s.agent).filter((x) => x === s || placeOf(x) === p); };
+  /** what each conversation's last turn ran on (a place) */
+  const turnOn = new Map<string, string>();
   const toAccount = (s: AccountSpec): Account => ({ id: s.id, ...(s.configDir ? { configDir: s.configDir } : {}) });
   /** The one variable that makes the program use this sign-in's folder. */
   const envOf = (s: AccountSpec): Record<string, string> => (s.configDir ? (s.agent === "codex" ? { CODEX_HOME: s.configDir } : { CLAUDE_CONFIG_DIR: s.configDir }) : {});
@@ -95,21 +128,25 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
   const saving = (what: string, f: () => void) => { try { f(); } catch (e) { log(`the subscription pool couldn't be saved (${what}): ${(e as Error).message}`); } };
 
   // ---- signed in or not, as last heard
-  type Known = { signedIn: boolean; at: number };
+  // (signedIn absent: asked, and the program didn't say)
+  type Known = { signedIn?: boolean; at: number };
   const known = new Map<string, Known>(), asking = new Map<string, Promise<SignInStatus>>();
   const kid = (s: AccountSpec) => `${s.agent}/${s.id}`;
-  /** Being signed out or removed: no new turn starts on it. */
+  /** Being signed out or removed (places): no new turn starts on it. */
   const leaving = new Set<string>();
   /** Ask the program (one question at a time per sign-in). An answer about one changed meanwhile isn't kept. */
   function ask(s: AccountSpec): Promise<SignInStatus> {
     const id = kid(s), have = asking.get(id);
     if (have) return have;
     const p = (async () => {
-      let st: SignInStatus = { signedIn: false };
+      let st: SignInStatus = { signedIn: false, unknown: true };
       try { if (o.programs) st = await o.programs.statusAsync(s.agent, envOf(s)); } catch {}
       if (asking.get(id) === p) {
         asking.delete(id);
-        if (specs.includes(s)) known.set(id, { signedIn: st.signedIn, at: Date.now() });
+        // (a program that failed to say changes nothing of what was known)
+        const was = known.get(id)?.signedIn;
+        if (st.unknown && was !== undefined) st = { signedIn: was };
+        if (listed(s.agent).includes(s)) known.set(id, { ...(st.unknown ? {} : { signedIn: st.signedIn }), at: Date.now() });
       }
       return st;
     })();
@@ -133,53 +170,83 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
   let line: Promise<unknown> = Promise.resolve();
   const inLine = <T>(f: () => Promise<T>): Promise<T> => { const p = line.then(f, f); line = p.catch(() => {}); return p; };
   const refuse = (why: string): never => { throw new AccountError(why); };
-  const inUse = (s: AccountSpec) => [...current].some(([c, id]) => id === s.id && c.startsWith(`${s.agent}/`) && !!o.running?.(c.slice(s.agent.length + 1)));
+  const inUse = (s: AccountSpec) => { const p = placeOf(s); return [...turnOn].some(([c, x]) => x === p && !!o.running?.(c)); };
   /** The program, if the host may change its sign-ins. */
-  const mayChange = (k: AgentKind) => {
-    const f = o.programs?.find(k) ?? null;
+  const mayChange = async (k: AgentKind) => {
+    const f = (await o.programs?.findAsync(k)) ?? null;
     if (!f) return refuse(`${agentName(k)} isn't installed on this host yet: the first chat with it installs it`);
     if (f.how === "given") return refuse(`${agentName(k)} here was given to the host when it started: its sign-in isn't the host's to change`);
   };
-  /** A folder the host made for a sign-in: right in <host>/accounts, by its name's form. */
-  const isOurs = (s: AccountSpec) => !!s.configDir && dirname(s.configDir) === root && ACCOUNT_FOLDER_RE.test(s.configDir.slice(root.length + 1));
-  const realFolder = (p: string) => { try { return lstatSync(p).isDirectory(); } catch { return false; } };
-  const write = (next: AccountSpec[]) => { writeState(file, ACCOUNTS, { accounts: next }); specs = next; };
-  /** Sign out with the program; the processes on it end first, and again after (a turn may have started one meanwhile). */
-  async function signedOut(s: AccountSpec) {
+  /** What's where the host would have made this sign-in's folder (right in <host>/accounts): the folder it made
+   *  ("ours"), nothing ("gone"), a folder it didn't make, or something else, a link say. "listed": the entry's folder is
+   *  elsewhere, or it has none. */
+  const folderOf = (s: AccountSpec): "listed" | "ours" | "gone" | "theirs" | "replaced" => {
+    const d = s.configDir;
+    if (!d || dirname(d) !== root || !FOLDER_RE.test(basename(d))) return "listed";
+    if (isThere(root) && !isFolder(root)) return "replaced";
+    return !isThere(d) ? "gone" : isAccountFolder(d) ? "ours" : isFolder(d) ? "theirs" : "replaced";
+  };
+  /** One the host made and someone deleted is made again before a program uses it (it would make its own, unmarked). */
+  const ready = (s: AccountSpec) => { if (folderOf(s) === "gone") try { mkdirSync(root, { recursive: true, mode: 0o700 }); makeFolder(s.configDir!); } catch (e) { log(`[accounts] the folder of the ${s.agent} sign-in ${s.id} couldn't be made (${(e as NodeJS.ErrnoException).code})`); } };
+  const write = (next: AccountSpec[]) => { if (!next.every(isSpec)) refuse("a sign-in's folder has too long a path to be kept: nothing was changed"); writeState(file, ACCOUNTS, { accounts: next }); specs = next; };
+  /** Do `f` while no turn can start on this sign-in; refused if one runs on it. */
+  async function leave<T>(s: AccountSpec, f: () => Promise<T>): Promise<T> {
     if (inUse(s)) refuse(`"${s.id}" is in use: a chat is working on it now`);
-    leaving.add(kid(s));
-    try {
-      o.drop?.(s.agent, s.id);
-      if (!(await o.programs!.signOutAsync(s.agent, envOf(s)))) refuse(`${agentName(s.agent)} couldn't sign "${s.id}" out: nothing was changed`);
-    } finally { leaving.delete(kid(s)); o.drop?.(s.agent, s.id); forgetKnown(s); }
+    const p = placeOf(s);
+    leaving.add(p);
+    try { return await f(); } finally { leaving.delete(p); }
   }
-  const find = (k: AgentKind, id: string) => spec(k, id) ?? refuse(`there's no ${agentName(k)} sign-in "${id}" on this host`);
+  /** Sign out with the program, its idle processes ended first; whatever comes after, it's known to be signed out. */
+  async function signedOut(s: AccountSpec) {
+    if (folderOf(s) === "replaced") refuse(`the folder of "${s.id}" isn't the one this host made: nothing was changed`);
+    ready(s);
+    const all = same(s);
+    for (const x of all) o.drop?.(x.agent, x.id);
+    const done = await o.programs!.signOutAsync(s.agent, envOf(s));
+    for (const x of all) forgetKnown(x);
+    if (!done) refuse(`${agentName(s.agent)} couldn't sign "${s.id}" out: nothing was changed`);
+    const pool = poolOf(s.agent);
+    // (whoever signs in here next has limits of their own)
+    for (const x of all) { known.set(kid(x), { signedIn: false, at: Date.now() }); saving(kid(x), () => pool.reset(x.id)); }
+    o.changed?.();
+  }
+  /** (its folder's name is random; a hash of it says nothing of where it is) */
+  const keyOf = (s: AccountSpec) => createHash("sha256").update(`${s.agent}\0${s.configDir ?? ""}`).digest("hex").slice(0, 16);
+  /** `was`: the key of the one the person chose. */
+  const find = (k: AgentKind, id: string, was?: string) => {
+    const s = spec(k, id) ?? refuse(`there's no ${agentName(k)} sign-in "${id}" on this host`);
+    if (was !== undefined && was !== keyOf(s)) refuse(`"${id}" is another sign-in now, added under the same name: look again`);
+    return s;
+  };
 
   return {
     /** The subscription for this conversation's next turn: always one of its program's (or the default sign-in). */
     account(meta: ChatMeta): Account {
-      const k = meta.agent as AgentKind, pool = pools.get(k); // (an open model has no pool: the default)
-      if (!pool) { if (AGENT_KINDS.includes(k)) current.set(key(meta), DEFAULT_ACCOUNT.id); return DEFAULT_ACCOUNT; }
+      const k = meta.agent as AgentKind, pool = pools.get(k);
+      if (!AGENT_KINDS.includes(k)) { turnOn.delete(meta.id); return DEFAULT_ACCOUNT; } // (an open model has no sign-in)
+      const on = (s: AccountSpec) => { ready(s); current.set(key(meta), s.id); turnOn.set(meta.id, placeOf(s)); return toAccount(s); };
+      const free = listed(k).filter((s) => !leaving.has(placeOf(s)));
+      // (said in the conversation; the message is dropped, so it can be sent again)
+      if (!free.length) throw new Error(`${agentName(k)} is being signed out on this host: send it again in a moment`);
+      if (!pool) return on(free[0]);
       refreshOld(k);
-      const mine = current.get(key(meta)), member = (id?: string) => !!id && pool.members.some((m) => m.id === id);
-      const usable = (id: string) => known.get(`${k}/${id}`)?.signedIn !== false && !leaving.has(`${k}/${id}`);
+      const mine = current.get(key(meta)), isFree = (id?: string) => !!id && free.some((s) => s.id === id);
+      const usable = (id: string) => known.get(`${k}/${id}`)?.signedIn !== false && isFree(id);
       let p: ReturnType<Pool["pick"]> = {};
-      try { p = pool.pick(member(mine) ? mine : undefined, Date.now(), usable); } catch (e) { log(`the subscription pool couldn't pick: ${(e as Error).message}`); }
-      // (none can take a turn now: its own, but never one signed out or on its way out while another is there)
-      const own = member(mine) && usable(mine!) ? mine : undefined, next = "next" in p && member(p.next) ? p.next : undefined;
-      const id = "id" in p && member(p.id) ? p.id : own ?? next ?? pool.members[0].id;
-      current.set(key(meta), id);
-      return toAccount(spec(k, id)!);
+      try { p = pool.pick(isFree(mine) ? mine : undefined, Date.now(), usable); } catch (e) { log(`the subscription pool couldn't pick: ${(e as Error).message}`); }
+      // (none can take a turn now: its own, but never one signed out while another is there, nor one on its way out)
+      const kept = isFree(mine) && usable(mine!) ? mine : undefined, next = "next" in p && isFree(p.next) ? p.next : undefined;
+      return on(spec(k, "id" in p && isFree(p.id) ? p.id : kept ?? next ?? free[0].id)!);
     },
     /** What the program said of a subscription's windows (as it says it, any time). */
     report(agent: AgentKind, id: string, info: unknown) {
-      const pool = pools.get(agent);
-      if (pool) saving(`${agent}/${id}`, () => pool.report(id, info));
+      saving(`${agent}/${id}`, () => poolOf(agent).report(id, info));
     },
     /** Its turn ended limited by that subscription: marked limited, unless the program already said until when. */
     limited(meta: ChatMeta) {
-      const pool = pools.get(meta.agent as AgentKind), id = current.get(key(meta));
-      if (!pool || !id) return;
+      const id = current.get(key(meta));
+      if (!id || !AGENT_KINDS.includes(meta.agent as AgentKind)) return;
+      const pool = poolOf(meta.agent as AgentKind);
       const m = pool.members.find((x) => x.id === id);
       if (!m) return;
       if (!(m.limited_until && m.limited_until > Date.now())) saving(`${meta.agent}/${id}`, () => pool.report(id, { status: "rejected" }));
@@ -187,85 +254,89 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
     },
     accounts: () => specs.map((a) => ({ ...a })),
     /** A conversation is gone. */
-    forget(chat: string) { for (const k of AGENT_KINDS) current.delete(`${k}/${chat}`); },
+    forget(chat: string) { turnOn.delete(chat); for (const k of AGENT_KINDS) current.delete(`${k}/${chat}`); },
 
     /** Every program and its sign-ins, each asked now whether it's signed in. */
     async list(): Promise<AgentAccounts[]> {
       return Promise.all(AGENT_KINDS.map(async (agent) => {
-        const f = o.programs?.find(agent) ?? null, managed = f?.how !== "given";
-        const mine = specs.filter((s) => s.agent === agent), all = mine.length ? mine : [{ id: DEFAULT_ACCOUNT.id, agent }];
-        const accounts = await Promise.all(all.map(async (s): Promise<AccountView> => {
+        const f = (await o.programs?.findAsync(agent)) ?? null, managed = f?.how !== "given";
+        const accounts = await Promise.all(listed(agent).map(async (s): Promise<AccountView> => {
           const st = f ? await ask(s) : { signedIn: false };
-          return { id: s.id, signedIn: st.signedIn, ...(st.signedIn && st.who ? { who: st.who } : {}), removable: managed && isOurs(s), inUse: inUse(s) };
+          return { id: s.id, key: keyOf(s), signedIn: st.signedIn, ...(st.signedIn && st.who ? { who: st.who } : {}), removable: managed && ["ours", "gone", "replaced"].includes(folderOf(s)), inUse: inUse(s) };
         }));
         return { agent, name: agentName(agent), installed: !!f, managed, accounts };
       }));
     },
     /** A new sign-in, not signed in yet, in a folder of its own. `name`: the person's; its id is made from it. */
     add: (agent: AgentKind, name = ""): Promise<{ id: string }> => inLine(async () => {
-      mayChange(agent);
+      await mayChange(agent);
       const mine = specs.filter((s) => s.agent === agent);
-      const now = mine.length ? specs : [...specs, { id: DEFAULT_ACCOUNT.id, agent }];
+      const now = mine.length ? specs : [...specs, own[agent]];
       if (now.length >= MAX_ACCOUNTS) refuse(`this host has ${MAX_ACCOUNTS} sign-ins, the most it keeps: remove one first`);
       const taken = (id: string) => now.some((s) => s.agent === agent && s.id === id);
       const base = name.toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^[-_]+|[-_]+$/g, "").slice(0, 30) || agent;
       let id = base;
       for (let n = 2; id === DEFAULT_ACCOUNT.id || taken(id); n++) id = `${base}-${n}`;
       const dir = join(root, `${agent}-${randomBytes(8).toString("hex")}`);
-      mkdirSync(root, { recursive: true, mode: 0o700 });
-      if (!realFolder(root)) refuse("the host's folder for sign-ins isn't a folder of its own: nothing was added");
-      mkdirSync(dir, { mode: 0o700 });
       const s: AccountSpec = { id, agent, configDir: dir };
-      try { write([...now, s]); } catch (e) { try { rmdirSync(dir); } catch {} throw e; }
+      // (everything that can fail comes before the list is written, which is what adds it)
+      if (!isSpec(s)) refuse("the host's folder has too long a path for another sign-in: nothing was added");
+      let first: Pool | null = null;
+      if (!pools.has(agent)) try { first = new Pool(join(stateDir, `pool-${agent}.json`), [own[agent].id, id]); first.members[0] = { ...first.members[0], ...alone[agent].members[0] }; } catch (e) { log(`[accounts] pool-${agent}.json can't be read (${(e as Error).name})`); refuse(`what this host noted of ${agentName(agent)}'s limits can't be read (pool-${agent}.json): nothing was added`); }
+      mkdirSync(root, { recursive: true, mode: 0o700 });
+      if (!isFolder(root)) refuse("the host's folder for sign-ins isn't a folder of its own: nothing was added");
+      try { makeFolder(dir); write([...now, s]); } catch (e) { try { if (isAccountFolder(dir)) rmSync(dir, { recursive: true }); } catch {} throw e; }
       known.set(kid(s), { signedIn: false, at: Date.now() });
       const pool = pools.get(agent);
-      if (pool) saving(kid(s), () => pool.add(id)); else pools.set(agent, new Pool(join(stateDir, `pool-${agent}.json`), specs.filter((x) => x.agent === agent).map((x) => x.id)));
+      if (pool) saving(kid(s), () => pool.add(id)); else pools.set(agent, first!);
       log(`[accounts] added the ${agent} sign-in ${id}`);
       o.changed?.();
       return { id };
     }),
     /** Signed out, with the program's own sign-out. */
-    signOut: (agent: AgentKind, id: string): Promise<void> => inLine(async () => {
-      const s = spec(agent, id) ?? (id === DEFAULT_ACCOUNT.id && !pools.has(agent) ? { id, agent } : find(agent, id));
-      mayChange(agent);
-      await signedOut(s);
-      // (whoever signs in here next has limits of their own)
-      const pool = pools.get(agent);
-      if (pool) { known.set(kid(s), { signedIn: false, at: Date.now() }); saving(kid(s), () => { pool.remove(id); pool.add(id); }); }
+    signOut: (agent: AgentKind, id: string, was?: string): Promise<void> => inLine(async () => {
+      const s = find(agent, id, was);
+      await mayChange(agent);
+      await leave(s, () => signedOut(s));
       log(`[accounts] signed the ${agent} sign-in ${id} out`);
-      o.changed?.();
     }),
-    /** Signed out, off the list, and its folder deleted. */
-    remove: (agent: AgentKind, id: string): Promise<void> => inLine(async () => {
-      const s = find(agent, id);
-      mayChange(agent);
-      if (!isOurs(s)) refuse(`"${id}" wasn't added here: only a sign-in added here can be removed`);
-      await signedOut(s);
-      // (a turn that started on it while the program signed out: it stays until that ends)
-      if (inUse(s)) refuse(`"${id}" was signed out, but a chat began working on it: remove it once that's done`);
-      // (off the list first: a crash here leaves a folder nothing uses, never an entry without one)
-      write(specs.filter((x) => x !== s));
-      forgetKnown(s);
-      for (const [c, x] of [...current]) if (x === id && c.startsWith(`${agent}/`)) current.delete(c);
-      const pool = pools.get(agent);
-      if (specs.some((x) => x.agent === agent)) saving(kid(s), () => pool!.remove(id)); else pools.delete(agent);
-      let left = "";
-      try { if (realFolder(root) && realFolder(s.configDir!)) rmSync(s.configDir!, { recursive: true, force: true }); } catch { left = "; its folder couldn't be deleted"; }
-      log(`[accounts] removed the ${agent} sign-in ${id}${left}`);
+    /** Signed out, off the list, and its folder deleted (`folderLeft`: that couldn't be done). */
+    remove: (agent: AgentKind, id: string, was?: string): Promise<{ folderLeft: boolean }> => inLine(async () => {
+      const s = find(agent, id, was);
+      await mayChange(agent);
+      const at = folderOf(s);
+      if (at === "listed" || at === "theirs") refuse(`"${id}" wasn't added here: only a sign-in added here can be removed`);
+      let folderLeft = false;
+      await leave(s, async () => {
+        // (with something else in its folder's place there's nothing of this sign-in to sign out, or delete; and another
+        //  entry of the same folder goes on using it)
+        const only = same(s).length === 1;
+        if (at !== "replaced" && only) await signedOut(s);
+        // (off the list first: a crash here leaves a folder nothing uses, never an entry without one)
+        write(specs.filter((x) => x !== s));
+        forgetKnown(s);
+        for (const [c, x] of [...current]) if (x === id && c.startsWith(`${agent}/`)) current.delete(c);
+        const pool = pools.get(agent);
+        if (specs.some((x) => x.agent === agent)) saving(kid(s), () => pool!.remove(id)); else pools.delete(agent);
+        try { if (only && folderOf(s) === "ours") rmSync(s.configDir!, { recursive: true, force: true }); } catch { folderLeft = true; }
+      });
+      log(`[accounts] removed the ${agent} sign-in ${id}${folderLeft ? "; its folder couldn't be deleted" : ""}`);
       o.changed?.();
+      return { folderLeft };
     }),
     /** What a terminal on this host runs to sign this one in, or null (no such sign-in, or not the host's to change). For
      *  the host's own terminal only: never in an answer. */
     signIn(agent: AgentKind, id: string): { argv: string[]; env: Record<string, string> } | null {
-      const s = spec(agent, id) ?? (id === DEFAULT_ACCOUNT.id && !pools.has(agent) ? { id, agent } : undefined);
-      if (!s || leaving.has(kid(s)) || (o.programs?.find(agent)?.how ?? "given") === "given") return null;
+      const s = spec(agent, id);
+      if (!s || leaving.has(placeOf(s)) || folderOf(s) === "replaced" || (o.programs?.find(agent)?.how ?? "given") === "given") return null;
       const argv = o.programs!.signInCommand(agent);
+      if (argv) ready(s);
       return argv && { argv, env: envOf(s) };
     },
     /** A sign-in terminal ended: ask again now, and tell the clients. */
     async refresh(agent: AgentKind, id: string): Promise<void> {
       const s = spec(agent, id);
-      if (s) { forgetKnown(s); await ask(s); }
+      if (s) { for (const x of same(s)) forgetKnown(x); await ask(s); }
       o.changed?.();
     },
   };

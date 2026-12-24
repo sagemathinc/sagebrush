@@ -3,7 +3,7 @@
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { ACCOUNT_FOLDER_RE } from "../agents/accounts.ts";
+import { isAccountFolder } from "../agents/accounts.ts";
 import { EXE, FORMAT, MANIFEST_MAX, SIG_MAX, VERSION_RE, isLink, isSignature, layout, linkVersion } from "./upgrade.ts";
 
 // (a file being written when its host was killed: state-file.ts, admin.ts, upgrade.ts, service.ts)
@@ -31,7 +31,7 @@ const FOLDERS: Record<string, (name: string, path: string) => boolean> = {
   watches: files("watches.json", "budget.json"),
   sensors: (n, p) => files("sensors.json")(n, p) || (/^(approved|state)$/.test(n) && isFolder(p) && list(p).every((c) => SENSOR_FILE.test(c) && isFile(join(p, c)))),
   agents: (n, p) => (/^(claude|codex)-\d|^\.install-/.test(n) && isFolder(p)) || (/^sagebrush-\d+\.\d+\.\d+$/.test(n) && isRealFolder(p) && list(p).every((c) => c === "sagebrush" && isFile(join(p, c)))),
-  accounts: (n, p) => ACCOUNT_FOLDER_RE.test(n) && isFolder(p),
+  accounts: (_n, p) => !isLink(dirname(p)) && isAccountFolder(p),
   logs: files("host.log"),
   // (a summary waiting for its clone's first turn, also half written)
   clones: (n, p) => (n === "clones.json" || /^\.?brief-[a-z2-7]{16}\.txt(\.[0-9a-f]{12}\.tmp)?$/.test(n)) && isFile(p),
