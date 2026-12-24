@@ -523,7 +523,11 @@ def _elements(v):
 
 def lines(sess, v, **how):
     """v's deparse as lines; refused where it holds a function of R's own, whose source Rill doesn't show."""
-    out = fmt.deparse_lines(v, scipen=sess.options["scipen"], **how)
+    return _lines(v, sess.options["scipen"], **how)
+
+
+def _lines(v, scipen, **how):
+    out = fmt.deparse_lines(v, scipen=scipen, **how)
     if any(fmt.UNSHOWN in s for s in out) and fmt.unshown(fmt.pieces(v, how.get("attributes", False))):
         raise NotSupported("deparsing one of R's own functions, or this kind of value")
     return out
@@ -682,7 +686,8 @@ def as_expression(sess, call, args):
         out = _named_list(_elements(x), RExpr)
         if isinstance(x, RList):
             unnamed = _na_names(x, 0)
-            if unnamed and out.attrs is None:
+            # (names that are all "" stay: as.expression(list(1, a = 2)[1]), R 4.5.3)
+            if out.attrs is None and x.attrs and "names" in x.attrs:
                 out.attrs = {"names": chr_([""] * n)}
             for k in unnamed:
                 out.attrs["names"].data[k] = None
@@ -1120,8 +1125,9 @@ def _setter(sess, f, call, args):
         raise RError("subscript out of bounds", call)
     if value is NULL and isinstance(x, Lang):
         return _removed(x, i, call)
-    if isinstance(x, RExpr) and isinstance(value, (RList, REnv, RClosure, RBuiltin)) and not isinstance(value, RPairlist):
-        # (R 4.5.3)
+    if isinstance(x, RExpr) and isinstance(value, (RList, REnv, RClosure, RBuiltin)) and not isinstance(value, RPairlist) \
+            and _length_of(i) == 1:
+        # (R 4.5.3; a longer subscript sets a part of an element: rill-tests/lang/test_18.R part-of-an-element)
         if isinstance(value, RBuiltin):
             raise NotSupported("[[<- of an expression vector with one of R's own functions")
         raise RError("incompatible types (from expression to %s) in %s" % (
@@ -1270,6 +1276,9 @@ def _compared(v):
 
 
 def _pasted(v):
+    if isinstance(v, Lang) and v.attrs and "class" in v.attrs and not (isinstance(v.fn, Sym) and v.fn.name == "~"):
+        # (R 4.5.3 looks for the function: could not find function "zz")
+        raise NotSupported("paste() of a formula whose function was replaced")
     return chr_(as_character(v))
 
 
