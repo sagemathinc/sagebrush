@@ -1,6 +1,6 @@
 # ast.parse, dump, walk, the visitors, unparse and the location helpers on ordinary source (#17637). The .out is
-# CPython 3.14.10's (python3 -I test/ast_cases.py); test/ast.test.ts runs Sagebrush on it. Its known divergences (a
-# cp1252 source, an eval-mode SyntaxError at the end of input) are pinned in test/ast.test.ts beside CPython's answers.
+# CPython 3.14.10's (python3 -I test/ast_cases.py); test/ast.test.ts runs Sagebrush on it. Eval-mode
+# SyntaxErrors at the end of input are in test/syntaxerror_eval_cases.py.
 import ast
 import hashlib
 import os
