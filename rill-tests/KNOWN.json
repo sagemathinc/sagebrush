@@ -4057,17 +4057,17 @@
   },
   "rill-tests/env/test_14.R#data-error-subset-line": {
    "class": "internal-call",
-   "reason": "R's Calls: line also lists its own functions between subset() and the program's; Rill names only subset(); the header matches R",
+   "reason": "R's Calls: line also lists its own functions between subset() and the program's; Rill names only subset() (clean room); the header matches R",
    "sha256": "2a159a4328e7db4fa3ee6978f5ec42e79b2b5d627b88f9c8884b7e6f46d610d3"
   },
   "rill-tests/env/test_14.R#data-error-within-line": {
    "class": "internal-call",
-   "reason": "R's Calls: line also lists its own functions between within() and the program's; Rill names only within(); the header matches R",
+   "reason": "R's Calls: line also lists its own functions between within() and the program's; Rill names only within() (clean room); the header matches R",
    "sha256": "cfa3d2af8560323f5edf502b9c3fc10dc429a466c955963924b1e057f8fa5842"
   },
   "rill-tests/env/test_14.R#data-error-transform-line": {
    "class": "internal-call",
-   "reason": "R's Calls: line also lists its own functions between transform() and the program's; Rill names only transform(); the header matches R",
+   "reason": "R's Calls: line also lists its own functions between transform() and the program's; Rill names only transform() (clean room); the header matches R",
    "sha256": "5e468fe552b7a07b6c72298e3ced4f7edd315391b44c95f3a7c5529ac226146e"
   }
  },
