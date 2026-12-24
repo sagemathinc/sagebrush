@@ -50,7 +50,8 @@ Rules that keep marking free of cost:
 
 - Integers past $2^{53}$ are as fast in the interpreter as in compiled code; the rest of the loop may gain. So it is
   measured (`src/jit/wide.ts`): where most of a call's time goes to such integers, a call is now and then undone and
-  repeated by the interpreter, and the faster of the two is kept for the next calls with these argument types.
+  repeated by the interpreter, and the faster of the two is kept for the next calls with these argument types. Until
+  that is known, the first calls of a long loop of only such integers can take about 1.4 times as long as unmarked.
 - `math` and scalar NumPy functions call the runtime's own kernels on plain numbers. If the result is not finite (for
   NumPy also zero or subnormal), the ordinary function is called instead, which raises or warns.
 - A refusal is kept per signature, and found again without making the argument types when all are Python scalars.
