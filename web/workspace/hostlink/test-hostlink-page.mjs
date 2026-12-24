@@ -448,12 +448,12 @@ try {
     ok(paired === 1 && (await P.ev(`h.open()`))?.open === 1, "F-1: paired again, a link open in this tab");
     const e0 = await P.ev(`h.epoch()`);
     // (what the Agents page keeps of the hosts' chats: chat-cache.ts, agents/page/host-agents.ts)
-    const kept = () => P.ev(`(async () => ({ dbs: (await indexedDB.databases()).map((d) => d.name).filter((n) => n === "sagebrush-host-chats-v1"), keys: [...Object.keys(localStorage), ...Object.keys(sessionStorage)].filter((k) => /^sb-host-(chat|draft|early)/.test(k)) }))()`);
-    await P.ev(`(async () => { for (const k of ["lists", "pins", "choice"]) localStorage.setItem("sb-host-chat-" + k + "-v1", "{}"); sessionStorage.setItem("sb-host-draft-v1", "{}"); localStorage.setItem("sb-host-early-v1", "[]"); await new Promise((r) => { const q = indexedDB.open("sagebrush-host-chats-v1", 1); q.onsuccess = () => { q.result.close(); r(); }; }); })()`);
+    const kept = () => P.ev(`(async () => ({ dbs: (await indexedDB.databases()).map((d) => d.name).filter((n) => n === "sagebrush-host-chats-v1"), keys: [...Object.keys(localStorage), ...Object.keys(sessionStorage)].filter((k) => /^sb-host-(chat|draft|early|terms)/.test(k)) }))()`);
+    await P.ev(`(async () => { for (const k of ["lists", "pins", "choice"]) localStorage.setItem("sb-host-chat-" + k + "-v1", "{}"); sessionStorage.setItem("sb-host-draft-v1", "{}"); sessionStorage.setItem("sb-host-terms-v1", "[]"); localStorage.setItem("sb-host-early-v1", "[]"); await new Promise((r) => { const q = indexedDB.open("sagebrush-host-chats-v1", 1); q.onsuccess = () => { q.result.close(); r(); }; }); })()`);
     const k0 = await kept();
     await P.ev(`h.forget()`);
     const k1 = await kept();
-    ok(k0.dbs.length === 1 && k0.keys.length === 5 && !k1.dbs.length && !k1.keys.length, "F-1: forgetHosts forgets this browser's copies of the hosts' chats, their lists, pins and choices, and what was typed before it was known whose they are", { k0, k1 });
+    ok(k0.dbs.length === 1 && k0.keys.length === 6 && !k1.dbs.length && !k1.keys.length, "F-1: forgetHosts forgets this browser's copies of the hosts' chats, their lists, pins and choices, what was typed before it was known whose they are, and which terminals this tab had there", { k0, k1 });
     const r = await P.ev(`(async () => ({ ended: h.ended(), records: h.records().length, kept: localStorage.getItem("sb-hosts-v1"), db: await h.hasDeviceDb(), epoch: h.epoch() }))()`);
     ok(r.ended[0]?.reason === "signed out" && r.records === 0 && r.kept === null && r.db === false && r.epoch > e0, "F-1: forgetHosts closes this tab's own link, and forgets the records and the device key", r);
     const twice = await P.ev(`(async () => { try { await h.forget(); await h.forget(); return { ok: true, records: h.records().length, db: await h.hasDeviceDb() }; } catch (e) { return { ok: false, e: String(e) }; } })()`);
