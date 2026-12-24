@@ -38,7 +38,7 @@ const key = () => core.keyFromSeed(new Uint8Array(32).fill(seedN++ & 255).map((x
 const nonce = () => core.b64(core.random(16));
 
 // ---- the Worker in Miniflare, with the migrations the route and the writers read
-const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser"], { encoding: "utf8" });
+const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser"], { encoding: "utf8", maxBuffer: 64 << 20 });
 const mf = new Miniflare(convertV4MiniflareOptions({
   workers: [{ name: "fleet", modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["FLEET_DB"], bindings: { FLEET_AUD: AUD } }],
 }));
