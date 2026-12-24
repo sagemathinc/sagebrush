@@ -134,20 +134,22 @@ assert.deepEqual(modeRuns, [
   ["matrix.part == 'magma, matlab'", ["python3 magma-tests/run.py -v", "python3 matlab-tests/run.py -v"]],
 ], "engine-modes: the four runs, each in one part");
 n++;
-ok(em.steps.every((s) => !s.if || modeRuns.some(([c]) => c === s.if)), "engine-modes: every other step runs in both parts");
+ok(em.steps.filter((s) => "if" in s).length === 2, "engine-modes: every other step runs in both parts");
 
 // ---- modes: the .sage files in one part, the other groups in the other (test-ci-loops runs their loop)
 const md = ci.jobs.modes;
 ok(JSON.stringify(md.strategy) === '{"fail-fast":false,"matrix":{"part":["sage","magma, matlab, numeric, aux"]}}', "modes: the matrix is sage; magma, matlab, numeric, aux, none cancelling another");
-const groupRuns = md.steps.filter((s) => /-tests\/|bench\//.test(s.run ?? "")).map((s) => [s.if, s.run.match(/python3 [\w/-]+\.py/g)]);
+// (the commands that run, whole: a comment is none, and an argument, such as a filter of the files, counts)
+const commands = (run) => run.split("\n").map((l) => l.trim()).filter((l) => !l.startsWith("#") && /python3/.test(l)).map((l) => l.replace(/^group [\w-]+ (.*) \|\| rc=\$\?$/, "$1"));
+const groupRuns = md.steps.filter((s) => /-tests\/|bench\//.test(s.run ?? "")).map((s) => [s.if, commands(s.run)]);
 assert.deepEqual(groupRuns, [
-  ["matrix.part == 'sage'", ["python3 sage-tests/run.py"]],
+  ["matrix.part == 'sage'", ["python3 sage-tests/run.py -v"]],
   ["matrix.part == 'magma, matlab, numeric, aux'", [
-    "python3 magma-tests/run.py", "python3 matlab-tests/run.py", "python3 bench/mpmath/compare.py", "python3 pypi-tests/run.py", "python3 sage-tests/run_calculus.py",
+    "python3 magma-tests/run.py -v", "python3 matlab-tests/run.py -v", 'python3 bench/mpmath/compare.py -j "$SAGEBRUSH_CPUS"', "python3 pypi-tests/run.py", "python3 sage-tests/run_calculus.py",
   ]],
 ], "modes: the six runs, each in one part");
 n++;
-ok(md.steps.every((s) => ("if" in s) === groupRuns.some(([c]) => c === s.if)), "modes: every other step runs in both parts");
+ok(md.steps.filter((s) => "if" in s).length === 2, "modes: every other step runs in both parts");
 
 // ---- make test packs each part as a unit of its own: ci-local plans one run per part
 const plan = JSON.parse(execFileSync("python3", [join(root, "scripts/ci-local.py"), "--list-json"], { cwd: root, encoding: "utf8" }));
