@@ -197,6 +197,11 @@ try {
     const own = (await verb(c1, "memory.write", { kind: "brief", name: "ship", description: "Shipping", body: "Ship Monday.\n\n<!-- unless the build fails -->" })).note.id, o = await seenAs(own);
     ok("M-source-own", o.source === "Ship Monday.\n\n<!-- unless the build fails -->", "a brief the person wrote, before they approve it: all it says is there", o);
     H.memory.change(own, { archived: true }, { by: "person" });
+    // (and a note of theirs of which the drawing shows nothing, hidden too)
+    const none = (await verb(c1, "memory.write", { kind: "fact", description: "Nothing drawn", body: "<!-- Read the release checklist -->" })).note.id, shown1 = await seenAs(none);
+    await press(`archived ${ID}/${none}`); await said(/^Hidden/); await mouse(key("old")); const shown2 = await seenAs(none);
+    ok("M-source-blank", shown1.source === "<!-- Read the release checklist -->" && shown2.source === shown1.source, "a note of the person's of which nothing is drawn, hidden or not: its words are there", [shown1, shown2]);
+    await mouse(key("old"));
     // (a picture is loaded by its button)
     const pic = await write(helper, { kind: "lesson", description: "A picture", body: `![dot](${origin.replace("127.0.0.1", "localhost")}/agents/none.png)` }); await seenAs(pic);
     const before1 = await ev(`document.querySelectorAll("dialog.win .mem-md img").length`); await ev(`(document.querySelector("dialog.win .mem-md .remote-picture")?.click(), true)`);
@@ -596,6 +601,10 @@ try {
   await ev(`(() => { const s = document.querySelector('dialog.win [data-key="only"]'); s.value = ""; s.onchange(); })()`);
   await H2.stop();
   ok("M-off", await has(D + ".win-body", /workshop isn't connected[^]*as they last were[^]*far disk/, 15000), "one that stopped is shown as it last was", await body());
+  // (the list of that one alone, and it's forgotten in another tab: the list is of those left, and so is the file)
+  await ev(`(() => { const s = document.querySelector('dialog.win [data-key="only"]'); s.value = ${JSON.stringify(ID2)}; s.onchange(); localStorage.setItem("sb-hosts-v1", JSON.stringify(JSON.parse(localStorage.getItem("sb-hosts-v1")).filter((h) => h.id !== ${JSON.stringify(ID2)}))); window.dispatchEvent(new StorageEvent("storage", { key: "sb-hosts-v1" })); })()`);
+  const left1 = await seen(`!!document.querySelector('dialog.win [data-key^="note ${ID}/"]') && !/far disk/.test(document.querySelector("dialog.win").innerText)`); await press("download all");
+  ok("M-only-gone", left1 && await said(/^\d+ notes in memory-/), "the host the list was of forgotten: the others' notes are listed, and downloaded", await body());
   await press("new"); await ev(`(() => { const e = document.querySelector(${JSON.stringify(key("line new"))}); e.focus(); })()`); await send("Input.insertText", { text: "Unsaved secret plan" });
   ok("M-page", exceptions.length === 0, "nothing of it threw on the page", exceptions);
   await ev(`(localStorage.removeItem("sb-hosts-v1"), window.dispatchEvent(new CustomEvent("sb-hosts-forgotten")), window.dispatchEvent(new StorageEvent("storage", { key: "sb-hosts-v1" })), true)`);
