@@ -1,6 +1,6 @@
 # ast.parse, dump, walk, the visitors, unparse and the location helpers on ordinary source (#17637). The .out is
-# CPython 3.14.10's (python3 -I test/ast_cases.py); test/ast.test.ts runs Sagebrush on it. Its known divergences (a
-# cp1252 source, an eval-mode SyntaxError at the end of input) are pinned in test/ast.test.ts beside CPython's answers.
+# CPython 3.14.10's (python3 -I test/ast_cases.py); test/ast.test.ts runs Sagebrush on it. Eval-mode
+# SyntaxErrors at the end of input are in test/syntaxerror_eval_cases.py.
 import ast
 import hashlib
 import os
@@ -168,6 +168,7 @@ show("bytearray", lambda: ast.parse(bytearray(b"x = 1")))
 show("memoryview", lambda: ast.parse(memoryview(b"x = 1")))
 show("bytes BOM", lambda: ast.parse(b"\xef\xbb\xbfx = '\xc3\xa9'"))
 show("latin-1 cookie", lambda: ast.parse(b"# -*- coding: latin-1 -*-\nx = '\xe9'"))
+show("cp1252 cookie", lambda: ast.parse(b"# coding: cp1252\nx = '\x80'"))
 show("cookie on line 2", lambda: ast.parse(b"#!/usr/bin/env python\n# vim: set fileencoding=latin-1 :\nx = '\xe9'"))
 show("cookie after code", lambda: ast.parse(b"x = 1\n# coding: latin-1\ny = '\xe9'"))
 show("non-UTF-8", lambda: ast.parse(b"x = 1\ny = '\xe9'\n"))

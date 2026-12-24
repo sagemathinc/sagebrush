@@ -31,7 +31,7 @@ import * as Cx from "./complex";
 import * as FO from "./file-once";
 import { cIntArg } from "./argconv";
 import { admitHeap } from "./heap";
-import { decodeSource, sourceCoding } from "./source-coding";
+import { readSource } from "./source-coding";
 O.complexHooks.pow = Cx.complexPow;
 
 O.arrayHooks.cls = Arr.PyArray;
@@ -717,19 +717,14 @@ const codeType = Ty.builtinTypeFor("code", CodeObject, "builtins", () => raise(T
 Ty.getset(codeType, "co_filename", (c) => c.filenameObj ?? c.filename);
 Ty.getset(codeType, "co_name", (c) => c.name);
 
-function bytesSource(b: Uint8Array, utf8: () => string): string {
-  const codec = sourceCoding(b);
-  return codec === null ? utf8() : decodeSource(b, codec);
-}
-function sourceOf(src: any, fn: string): [string, string] {
+function sourceOf(src: any, fn: string, filename = "<string>"): [string, string] {
   if (src instanceof CodeObject && src.mode === "frame") raise(T.NotImplementedError, `${fn}() of a frame's code object: sys._getframe's frames have no code to run`);
   if (src instanceof CodeObject) return [src.src, src.filename];
   // (bytes: in the codec a coding declaration names, PEP 263, else UTF-8)
-  if (src instanceof Obj.PyBytes) return [bytesSource(src.a.subarray(0, src.n), () => Ty.decode(src)), "<string>"];
-  const buf = O.bufferOf(src);
-  if (buf !== undefined) return [bytesSource(buf, () => Ty.decode(new Obj.PyBytes(buf.slice()))), "<string>"];
+  const buf = typeof src === "string" ? undefined : O.bufferOf(src);
+  if (buf !== undefined) return [readSource(buf, filename, "string"), filename];
   if (typeof src !== "string") raise(T.TypeError, `${fn}() arg 1 must be a string, bytes or code object`);
-  return [src, "<string>"];
+  return [src, filename];
 }
 
 // (what compile() was told of a code object's source; a source string's is only what its caller's code passes on)
@@ -806,7 +801,7 @@ function compileSource(src: any, rawFilename: any, mode: any, sage: boolean, opt
   //  displayLast), for a LaTeX sageblock's last-line value; compile() itself keeps CPython's three modes)
   // (the mode checked before the source is read, as CPython's: a coding declaration's error comes after it)
   if (mode !== "exec" && mode !== "eval" && mode !== "single" && !(sage && mode === "cell")) raise(T.ValueError, "compile() mode must be 'exec', 'eval' or 'single'");
-  const [text] = sourceOf(src, "compile");
+  const [text] = sourceOf(src, "compile", filename);
   M.loader.exec(text, null, mode === "eval" ? "check-eval" : mode === "single" ? "check-single" : "check", filename, { sage, optimize, future });
   const code = new CodeObject(text, filename, mode, sage);
   // (code compiled again, or run: what compile()'s optimize dropped stays dropped)
@@ -1181,13 +1176,13 @@ function displayValue(v: any, kind: "result" | "display" | "show"): boolean {
       }
       // (text only: printed, as before; none (its __repr__ raised, said): nothing)
       if ("text/plain" in b) {
-        if (result && host.result) host.result(() => B.stdout.write(b["text/plain"] + "\n"));
-        else B.stdout.write(b["text/plain"] + "\n");
+        if (result && host.result) host.result(() => B.stdout.show(b["text/plain"] + "\n"));
+        else B.stdout.show(b["text/plain"] + "\n");
       }
       return false;
     }
   }
-  B.stdout.write(displayText(v) + "\n");
+  B.stdout.show(displayText(v) + "\n");
   return false;
 }
 B.builtins.__pyjs_display__ = Obj.builtin((v: any, plain = false) => displayValue(v, plain ? "display" : "show"), "display");
@@ -1204,20 +1199,45 @@ B.builtins.__pyjs_host__ = Obj.builtin((op: any, ...args: any[]) => {
 // page: R.host.input(prompt) gives the line typed, without its newline; null
 // at the end of input; {interrupted: true} if a Stop came while it waited);
 // the prompt and the line are then written as output, as Jupyter shows them.
-// With no such host: the prompt written, then a line of stdin when it is a
-// pipe or a file (R.stdinInput), not echoed, as CPython's with a redirected
-// stdin; else, or at its end, EOFError, as CPython's with no stdin.
+// With no such host, as CPython's with a redirected stdin: the prompt written to sys.stdout as it is now, then a line
+// of sys.stdin as it is now, not echoed; the program's own stdin only when it is a pipe or a file (R.stdinInput), else,
+// or at its end, EOFError.
 B.builtins.input = Obj.builtin((...args: any[]) => {
   if (args.length > 1) raise(T.TypeError, `input expected at most 1 argument, got ${args.length}`);
-  const prompt = args.length ? String(F.str(args[0])) : "";
   const ask = R.host != null && Object.hasOwn(R.host, "input") ? R.host.input : null;
   if (typeof ask !== "function") {
-    if (prompt) B.stdout.write(prompt);
-    B.stdout.flush();
-    const line = R.stdinInput === true ? B.stdinReadline() : "";
-    if (line === "") return raise(T.EOFError, "EOF when reading a line");
-    return line.endsWith("\n") ? line.slice(0, -1) : line;
+    const sys = B.sysRef.m;
+    const [fin, fout, ferr] = sys === null ? [B.stdin, B.stdout, B.stderr] : ["stdin", "stdout", "stderr"].map((k) => sys[k] ?? raise(T.RuntimeError, `lost sys.${k}`));
+    // (whatever a flush raises is dropped, as CPython's PyErr_Clear does)
+    const flush = (f: any) => {
+      try {
+        Obj.callObj(Obj.getattr(f, "flush"), []);
+      } catch (e) {
+        if (!Obj.isinstance(e, T.BaseException)) throw e;
+      }
+    };
+    if (ferr !== B.stderr) flush(ferr);
+    if (args.length) {
+      const write = fout === B.stdout ? (s: any) => B.stdout.write(String(s)) : Obj.getattr(fout, "write");
+      // (a str subclass's instance from __str__ is written as it is)
+      const text = Obj.callObj(T.str, [args[0]]);
+      if (fout === B.stdout) write(Obj.unbox(text));
+      else Obj.callObj(write, [text]);
+    }
+    if (fout === B.stdout) B.stdout.flush();
+    else flush(fout);
+    const line = fin === B.stdin ? (R.stdinInput === true ? B.stdinReadline() : "") : Obj.callObj(Obj.getattr(fin, "readline"), []);
+    // (the last newline cut by the line's own characters, never by a subclass's methods)
+    if (line instanceof Obj.PyBytes && !(line instanceof Obj.PyByteArray)) {
+      if (line.n === 0) return raise(T.EOFError, "EOF when reading a line");
+      return line.a[line.n - 1] === 10 ? new Obj.PyBytes(line.a.slice(0, line.n - 1)) : line;
+    }
+    const text = Obj.unbox(line);
+    if (typeof text !== "string") return raise(T.TypeError, "object.readline() returned non-string");
+    if (text === "") return raise(T.EOFError, "EOF when reading a line");
+    return text.endsWith("\n") ? text.slice(0, -1) : line;
   }
+  const prompt = args.length ? String(F.str(args[0])) : "";
   B.stdout.flush();
   const line = ask(prompt);
   if (line !== null && typeof line === "object" && line.interrupted === true) {
@@ -1430,6 +1450,7 @@ export function classDef(name: string, qualname: string, module: string, bases: 
 // ------------------------------------------------------------------ tracebacks
 
 export interface ScriptInfo {
+  sage?: boolean;
   filename: string;
   lines: string[]; // Python source lines
   lineMap: number[]; // JS line (1-based) -> Python line

@@ -8,8 +8,6 @@ from _sage_nf import (NumberField_absolute, NumberFieldElement, CyclotomicField,
                       _cyclotomic, _inexact_number, _is_algebraic, _is_expression, _is_rational_polynomial, _nf_embedded,
                       _prime_divisors, _refuse_inexact, _sa)
 
-_RATIONAL_KINDS = ("FractionFieldElement", "MFraction")
-
 
 def _with_inexact(a, b, op, rev=False):
     """a op b (b op a when rev) of an element a and an inexact number b.  A rational
@@ -35,9 +33,9 @@ def _common_pair(a, b):
     if type(a._K) is NumberField_absolute and _is_rational_polynomial(b):
         f = a._K[b.variable_name()](b.list())
         return f.parent()(a), f
-    if type(a._K) is NumberField_absolute and type(b).__name__ in _RATIONAL_KINDS and a._is_rational() and b.parent().base_ring() in (_sa().ZZ, _sa().QQ):
-        # (a rational function times 3 in K, over QQ as Sage; u^2 + K(-2) in QQ[u, v] is over K in Sage, where it
-        # factors, so polynomials in several variables and series are refused)
+    if type(a._K) is NumberField_absolute and type(b).__name__ == "FractionFieldElement" and a._is_rational() and b.parent().base_ring() in (_sa().ZZ, _sa().QQ):
+        # (a rational function of one variable times 3 in K, over QQ as Sage; one of several variables answers
+        # itself, over K; series are refused)
         return _sa().QQ(a._c[0]), b
     return _cyclo_pushout(a, b)
 
@@ -83,7 +81,7 @@ def _power(x, e):
 def _nf_real(K):
     """Whether the embedding of K is real."""
     n = _cyclo_order(K)
-    return n < 3 if n is not None else not str(K._emb).endswith("I")
+    return n < 3 if n is not None else K._real_embedding()
 
 
 def _quadratic_parts(x):
@@ -95,17 +93,8 @@ def _quadratic_parts(x):
         return None
     h0, h1 = int(K._f[0]), int(K._f[1])
     D = h1 * h1 - 4 * h0
-    s = 1
-    emb = K._emb
-    if emb is not None:
-        t = str(emb).replace("?", "").replace(" ", "")
-        if D < 0:
-            import re
-            m = re.search(r"([+-]?)[0-9.]*(?:e[+-]?[0-9]+)?\*?I$", t)
-            s = -1 if m.group(1) == "-" else 1
-        else:
-            # (d times the generator is (-h1 +- sqrt(D))/2)
-            s = 1 if float(t) * K._d > -h1 / 2 else -1
+    # (the field's roots go up by real part, then by imaginary part: the second is the larger or the upper one)
+    s = -1 if K._embedding_key is not None and K._embedding_key[1] == 0 else 1
     if h1 == 0:
         # (sqrt(-h0) as it is)
         return x._c[0], x._c[1] * s, -h0
@@ -680,39 +669,28 @@ class ElementMethods:
         return self * self.denominator()
 
     def _sign(self):
-        """-1, 0 or 1, of a rational element or one of a real quadratic field, by its embedding (at
-        +sqrt(D) without one, as Sage orders it); TypeError otherwise."""
+        """-1, 0 or 1, of a rational element, one of a real quadratic field (at +sqrt(D) without an
+        embedding, as Sage orders it) or of a field with a real embedding; TypeError otherwise."""
         if self._is_rational():
             return _RationalValue._sign(self)
-        t = _quadratic_parts(self) if type(self._K) is NumberField_absolute else None
-        if t is None or t[2] < 0:
+        K = self._K
+        if type(K) is not NumberField_absolute or not (K._f[1] ** 2 > 4 * K._f[0] if K._n == 2 else K._real_embedding()):
             raise TypeError("sign not well defined for %r" % (self,))
-        p, q, D = t
-        if p == 0 or (p > 0) == (q > 0):
-            return 1 if q > 0 else -1
-        return 1 if (p * p > q * q * D) == (p > 0) else -1
+        return self._compare(0)
 
     def _order(self, other, op):
-        """self op other for "<", "<=", ">", ">=": the order of the real numbers they are.  (Sage orders
-        the elements of other fields arbitrarily: refused, unless both are rational.)"""
+        """self op other for "<", "<=", ">", ">=" and an operand that is no element of the field: beside a
+        field with an embedding, an inexact number (for a rational element), or one of SR, AA or QQbar."""
         import operator
-        if type(self._K) is not NumberField_absolute:
+        if type(self._K) is not NumberField_absolute or not _nf_embedded(self._K):
             return NotImplemented
         f = {"<": operator.lt, "<=": operator.le, ">": operator.gt, ">=": operator.ge}[op]
         if _inexact_number(other):
-            if not (_nf_embedded(self._K) and self._is_rational()):
-                return NotImplemented
-            return f(_sa().QQ(self._c[0]), other)
-        if _nf_embedded(self._K):
-            if _is_expression(other):
-                return f(_sa().SR(self), other)
-            if _is_algebraic(other):
-                import _sage_qqbar
-                return f(_sage_qqbar._convert(self), other)
-        try:
-            return f((self - self._coerce(other))._sign(), 0)
-        except TypeError:
-            return NotImplemented
+            return f(_sa().QQ(self._c[0]), other) if self._is_rational() else NotImplemented
+        if _is_expression(other):
+            return f(_sa().SR(self), other)
+        import _sage_qqbar
+        return f(_sage_qqbar._convert(self), other)
 
     def sqrt(self):
         """A square root: in the field for the square of a rational number, in a quadratic field for r^2 D and,
