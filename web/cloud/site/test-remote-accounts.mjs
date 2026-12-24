@@ -49,7 +49,7 @@ ok(!listed.includes(UNLISTED), "(the unlisted account below is not in it)");
 ok(!config.includes("REMOTE_TIERS"), "no REMOTE_TIERS anywhere in the config (CoCalc's tiers are gone)");
 
 // ---- core's remotes server with that list: each listed account approves its own device, the unlisted one can't
-const script = execFileSync("bun", ["build", join(here, "../remote/test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8" });
+const script = execFileSync("bun", ["build", join(here, "../remote/test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8", maxBuffer: 64 << 20 });
 const bindings = { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", REMOTE_CHAL_KEY: "chal-key", REMOTE_ACCOUNTS: value };
 const mf = new Miniflare(convertV4MiniflareOptions({
   workers: [{ name: "remote", modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"], bindings }],

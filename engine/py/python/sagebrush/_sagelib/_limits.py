@@ -47,7 +47,7 @@ them.
     sage: L.validate('{"ff.wrok": 1}')
     Traceback (most recent call last):
     ...
-    ValueError: limits: ff.wrok is not a limit of this engine (its limits: ff.conway_work, ff.embed_max, ff.root_bits, ff.work)
+    ValueError: limits: ff.wrok is not a limit of this engine (its limits: ff.conway_work, ff.embed_max, ...)
 """
 
 import sys as _sys
@@ -70,6 +70,11 @@ TABLE = {
     "ff.embed_max": (UNLIMITED, 2 ** 8, 2 ** 20),
     "ff.root_bits": (UNLIMITED, 64, 1024),
     "ff.work": (UNLIMITED, 10 ** 5, 10 ** 8),
+    # the search for a weighted minimum_outdegree_orientation (_sage_graph),
+    # in edges tried one way or the other: its work can grow exponentially
+    # with the graph (the problem with weights is NP-hard), and it stops with
+    # NotImplementedError at a finite value
+    "graphs.orientation_work": (UNLIMITED, 1, 2 ** 62),
     # C0's per-area follow-up (engine/classgroup, engine/poly): opt-in
     # limits of the class-group searches, the unconditional certificate and
     # integer-polynomial factorization (poly.work also covers Miller

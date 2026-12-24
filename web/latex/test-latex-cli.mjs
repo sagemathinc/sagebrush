@@ -1,4 +1,4 @@
-// ci: checks.3 order=95 chrome env=LATEX_CLI_PNG=1
+// ci: web-browser/latex order=900 chrome env=LATEX_CLI_PNG=1
 // `sagebrush latex check|render` (src/latex-cli.ts, built as build/cli/sagebrush-latex.cjs) on real files in a temp
 // folder, through the CLI's own bundle: what an agent runs to verify a .tex and see it. Check's problems and their
 // lines, frames, images and exit codes; render's HTML (self-contained, no script); beamer frames as slides (titles,
@@ -6,6 +6,7 @@
 // an overflowing frame reported.
 //   node scripts/build-cli.mjs && node web/latex/test-latex-cli.mjs
 //   (CHROME=/path/to/chrome for the PNGs; LATEX_CLI_PNG=1 makes a missing browser a failure, not a skip)
+import { inflateSync } from "node:zlib";
 import { mkdtempSync, writeFileSync, readFileSync, rmSync, existsSync, readdirSync, statSync, mkdirSync, copyFileSync, symlinkSync, truncateSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -123,6 +124,13 @@ try {
   // (#5907: a control sequence KaTeX doesn't know, in math, which KaTeX shows in red with no katex-error: a warning at
   //  its line naming it (pdfLaTeX: "! Undefined control sequence."), in display, inline, \text and align, the same
   //  formula again (KaTeX's cache) said again; the formula still shown, the typo in red; KaTeX's own errors still errors)
+  // (#13637, #13829: after a formula over two lines, a command on its last line is on that line)
+  { writeFileSync(join(dir, "typo2.tex"), "\\documentclass{article}\n\\begin{document}\n$a+\nb$ and $\\makebox{ok}+\\textbg{x}$\n\\end{document}\n");
+    const c = await run(dir, "check", "typo2.tex", "--json"), at = (c.json?.problems ?? []).filter((x) => x.kind === "mathcommand").map((x) => x.line + ":" + x.name).join(" ");
+    check("check-math-line-after-a-formula-over-two-lines", at === "4:makebox 4:textbg", c.json?.problems);
+    // (its closing $ alone on the next line)
+    writeFileSync(join(dir, "typo3.tex"), "\\documentclass{article}\n\\begin{document}\n$a+b\n$ and $\\textbg{x}$\n\\end{document}\n");
+    const c3 = await run(dir, "check", "typo3.tex", "--json"); check("check-math-line-after-a-closing-dollar", (c3.json?.problems ?? []).filter((x) => x.kind === "mathcommand").map((x) => x.line + ":" + x.name).join(" ") === "4:textbg", c3.json?.problems); }
   const TYPO = "\\documentclass{article}\n\\begin{document}\n\\[\\textbg{x}\\]\nA $\\textbg{x}$ b $\\text{\\nope{y}}$.\n\\begin{align}a&=\\foo+1\\end{align}\n$\\frac{1}{2}$ $\\textbg{x}$\n$\\frac{1}{$\n\\end{document}\n";
   writeFileSync(join(dir, "typo.tex"), TYPO);
   const cy = await run(dir, "check", "typo.tex", "--json"), cyp = cy.json?.problems ?? [];
@@ -134,21 +142,21 @@ try {
   const ty = existsSync(join(dir, "typo.html")) ? readFileSync(join(dir, "typo.html"), "utf8") : "";
   check("render-math-undefined-command-shown", ry.code === 0 && (ty.match(/mathcolor="#cc0000"><mtext>\\textbg</g) ?? []).length === 3 && /<mtext>\\foo</.test(ty), { code: ry.code, err: ry.err });
   // (#10779's review: each command at its own line in a formula over several lines, in the main file and in an \input
-  //  file; every unknown one of a formula, a LaTeX command the preview lacks (\mbox) not hiding a typo after it, and the
+  //  file; every unknown one of a formula, a LaTeX command the preview lacks (\makebox; \mbox is the math fix-ups', engine/mathfix.mjs) not hiding a typo after it, and the
   //  message claiming nothing of LaTeX; a character after the backslash that doesn't show named as U+hex; 500 such
   //  warnings not crowding out an error after them)
   writeFileSync(join(dir, "typosub.tex"), "\\[\n a\n +\\zork{x}\n\\]\n");
-  const TYPO2 = "\\documentclass{article}\n\\begin{document}\n\\[\n a+b\n +\\textbg{x}\n\\]\n$\\mbox{ok}+\\textbg{x}+\\mbox{z}$\n\\input{typosub}\n$a\\\u2009b$\n\\end{document}\n";
+  const TYPO2 = "\\documentclass{article}\n\\begin{document}\n\\[\n a+b\n +\\textbg{x}\n\\]\n$\\makebox{ok}+\\textbg{x}+\\makebox{z}$\n\\input{typosub}\n$a\\\u2009b$\n\\end{document}\n";
   writeFileSync(join(dir, "typo2.tex"), TYPO2);
   const cy2 = await run(dir, "check", "typo2.tex", "--json"), cyp2 = cy2.json?.problems ?? [];
   const said2 = cyp2.filter((x) => x.kind === "mathcommand").map((x) => `${x.file ?? ""}:${x.line}:${x.name}`).join(" ");
-  check("check-math-undefined-command-lines-and-all", cy2.code === 0 && said2 === ":5:textbg :7:mbox :7:textbg typosub.tex:3:zork :9:U+2009", cyp2);
-  check("check-math-undefined-command-message", /^\\mbox in math is unknown to the preview \(shown in red\): a typo, or a LaTeX or package command it doesn't have$/.test(cyp2.find((x) => x.name === "mbox")?.message ?? ""), cyp2);
-  writeFileSync(join(dir, "flood.tex"), "\\documentclass{article}\n\\begin{document}\n" + "$\\mbox{x}$\n".repeat(500) + "$\\frac{1}{$\n\\end{document}\n");
+  check("check-math-undefined-command-lines-and-all", cy2.code === 0 && said2 === ":5:textbg :7:makebox :7:textbg typosub.tex:3:zork :9:U+2009", cyp2);
+  check("check-math-undefined-command-message", /^\\makebox in math is unknown to the preview \(shown in red\): a typo, or a LaTeX or package command it doesn't have$/.test(cyp2.find((x) => x.name === "makebox")?.message ?? ""), cyp2);
+  writeFileSync(join(dir, "flood.tex"), "\\documentclass{article}\n\\begin{document}\n" + "$\\makebox{x}$\n".repeat(500) + "$\\frac{1}{$\n\\end{document}\n");
   const cf = await run(dir, "check", "flood.tex", "--json"), cfp = cf.json?.problems ?? [];
   check("check-math-undefined-command-flood-keeps-error", cf.code === 1 && cfp.filter((x) => x.kind === "mathcommand").length === 500 && cfp.some((x) => x.kind === "math" && x.line === 503), { code: cf.code, n: cfp.length, last: cfp.slice(-2) });
   // (and an input file that isn't there, after 500 such warnings: still the missing file's error, exit 1, as pdfLaTeX)
-  writeFileSync(join(dir, "flood-input.tex"), "\\documentclass{article}\n\\begin{document}\n" + "$\\mbox{x}$\n".repeat(500) + "\\input{discussion}\n\\end{document}\n");
+  writeFileSync(join(dir, "flood-input.tex"), "\\documentclass{article}\n\\begin{document}\n" + "$\\makebox{x}$\n".repeat(500) + "\\input{discussion}\n\\end{document}\n");
   const ci = await run(dir, "check", "flood-input.tex", "--json"), cip = ci.json?.problems ?? [];
   check("check-math-undefined-command-flood-keeps-missing-input", ci.code === 1 && cip.filter((x) => x.kind === "mathcommand").length === 500 && cip.some((x) => x.kind === "input" && x.name === "discussion" && x.line === 503), { code: ci.code, n: cip.length, last: cip.slice(-2) });
   // (a frame the editor's preview shows as a placeholder, over 128 KiB of markup: a warning at its line, exit 0; a
@@ -181,6 +189,47 @@ ${"many words ".repeat(14000)}
     && /^<section[^>]*><div class="placeholder toolarge">\[this slide is too large[^\]]*\]<\/div><\/section>$/.test(frameOf(2)) && /^<section[^>]*><div class="placeholder toolarge">\[this slide is too large[^\]]*\]<\/div><\/section>$/.test(frameOf(3))
     && !hh.includes("many words many words") && !hh.includes("more words more words"), { code: rl.code, slides: (hh.match(/<section class="slide"/g) || []).length, f2: frameOf(2).slice(0, 300), f3: frameOf(3).slice(0, 300) });
   check("check-frame-over-2MiB-warning", ch.json?.frames?.length === 3 && (ch.json?.problems ?? []).some((x) => x.kind === "toolarge" && x.line === lineOf(HUGE, "\\begin{frame}{Huge}") && /over 2048 KiB/.test(x.message)), ch.json?.problems);
+
+  // (an admitted image whose base64 is over 2 MiB is still one asset; the markup limits above still apply)
+  const ASSET = `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><!--${"x".repeat(1700000)}--><circle cx="5" cy="5" r="4"/></svg>`;
+  writeFileSync(join(dir, "asset.svg"), ASSET);
+  writeFileSync(join(dir, "asset.tex"), String.raw`\documentclass{article}\usepackage{graphicx}\begin{document}
+\begin{figure}\includegraphics{asset.svg}\caption{One asset}\end{figure}
+\begin{figure}\includegraphics{asset.svg}\caption{The same asset again}\end{figure}\end{document}`);
+  const ac = await run(dir, "check", "asset.tex", "--json");
+  const ar = await run(dir, "render", "asset.tex", "-o", "asset.html", "--json");
+  const ah = existsSync(join(dir, "asset.html")) ? readFileSync(join(dir, "asset.html"), "utf8") : "";
+  const embedded = [...ah.matchAll(/<img\s[^>]*?\ssrc="data:image\/svg\+xml;base64,([^"]*)"/g)];
+  check("large-assets: check agrees with render", ac.code === 0 && ac.json?.images?.[0]?.found === true && !ac.json.problems.some((p) => p.kind === "toolarge"), ac.json?.problems);
+  check("large-assets: embedded intact once per occurrence", ar.code === 0 && embedded.length === 2 && embedded.every((m) => Buffer.from(m[1], "base64").toString() === ASSET) && !ah.includes("sb-latex-cli-asset") && !ah.includes('class="placeholder toolarge"'), { code: ar.code, images: embedded.length });
+  // (repeating one admitted asset still has a bound: each omitted occurrence has a placeholder and warning)
+  writeFileSync(join(dir, "asset-repeat.tex"), "\\documentclass{article}\\usepackage{graphicx}\\begin{document}\n" + "\\includegraphics{asset.svg}\n\n".repeat(40) + "\\end{document}");
+  const repeatCheck = await run(dir, "check", "asset-repeat.tex", "--json");
+  const repeatRender = await run(dir, "render", "asset-repeat.tex", "-o", "asset-repeat.html", "--json");
+  const repeatHtml = existsSync(join(dir, "asset-repeat.html")) ? readFileSync(join(dir, "asset-repeat.html"), "utf8") : "";
+  const kept = Math.floor((64 * 2 ** 20) / ("data:image/svg+xml;base64," + Buffer.from(ASSET).toString("base64")).length);
+  const warnings = repeatCheck.json?.problems.filter((p) => p.kind === "image-embed") ?? [];
+  check("large-assets: repeated bytes bounded and omissions reported", repeatCheck.code === 0 && repeatRender.code === 0 && warnings.length === 40 - kept && warnings.every((p) => p.severity === "warning" && /64 MiB/.test(p.message)) && (repeatHtml.match(/<img\b/g) ?? []).length === kept && (repeatHtml.match(/class="imgph"/g) ?? []).length === 40 - kept && !repeatHtml.includes("sb-latex-cli-asset"), { kept, warnings: warnings.length, images: (repeatHtml.match(/<img\b/g) ?? []).length });
+  // (Codex R1: temporary URLs must cost no more markup than the data URLs they replace, even near a frame's bound)
+  const ICON = '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><circle cx="5" cy="5" r="4"/></svg>'.padEnd(96, " ");
+  writeFileSync(join(dir, "icon.svg"), ICON);
+  writeFileSync(join(dir, "icon-grid.tex"), "\\documentclass{beamer}\n\\begin{document}\n\\begin{frame}{Grid}\n\\includegraphics{icon.svg}\n" + "$\\frac{1}{2}$ ".repeat(95) + "\\includegraphics{icon.svg}".repeat(16) + "\n\\end{frame}\n\\end{document}");
+  const gridCheck = await run(dir, "check", "icon-grid.tex", "--json"), gridRender = await run(dir, "render", "icon-grid.tex", "-o", "icon-grid.html", "--json");
+  const gridHtml = existsSync(join(dir, "icon-grid.html")) ? readFileSync(join(dir, "icon-grid.html"), "utf8") : "";
+  check("large-assets: icons near markup bound keep the frame", gridCheck.code === 0 && gridRender.code === 0 && !gridCheck.json.problems.some(p=>p.kind==="toolarge") && (gridHtml.match(/<img\b/g)||[]).length === 17, gridCheck.json?.problems);
+  // (Codex R1: six placements in one paragraph: the sixth exceeds 64 MiB, so its own line is reported)
+  const FULL_HEAD = '<svg xmlns="http://www.w3.org/2000/svg"><!--', FULL_END = '--></svg>';
+  writeFileSync(join(dir, "full.svg"), FULL_HEAD + "x".repeat(8 * 2 ** 20 - FULL_HEAD.length - FULL_END.length) + FULL_END);
+  const SIX_IMAGES = "\\includegraphics{full.svg}\n".repeat(6);
+  writeFileSync(join(dir, "full-repeat.tex"), "\\documentclass{article}\n\\usepackage{graphicx}\n\\begin{document}\n" + SIX_IMAGES + "\\end{document}\n");
+  const fullCheck = await run(dir, "check", "full-repeat.tex", "--json");
+  const omissions = fullCheck.json?.problems.filter(p=>p.kind==="image-embed") ?? [];
+  check("large-assets: omitted occurrence has its own source line", fullCheck.code === 0 && omissions.length === 1 && omissions[0].line === 9 && omissions[0].severity === "warning", omissions);
+  writeFileSync(join(dir, "embed-part.tex"), SIX_IMAGES);
+  writeFileSync(join(dir, "full-input.tex"), "\\documentclass{article}\n\\usepackage{graphicx}\n\\begin{document}\n\\input{embed-part}\n\\end{document}\n");
+  const inputCheck = await run(dir, "check", "full-input.tex", "--json");
+  const inputOmissions = inputCheck.json?.problems.filter(p=>p.kind==="image-embed") ?? [];
+  check("large-assets: omitted included occurrence keeps file and line", inputCheck.code === 0 && inputOmissions.length === 1 && inputOmissions[0].line === 6 && inputOmissions[0].file === "embed-part.tex" && inputOmissions[0].input_line === 4, inputOmissions);
 
   // ---- images as TeX finds them (William's L2, Nov 2): the file's folder, a parent (../), \graphicspath, a leading /
   // (the folder the command runs in); when not found, the folders searched and the name to write. Never outside the
@@ -389,6 +438,28 @@ srv.listen(0, "127.0.0.1", () => fs.writeFileSync(path.join(prof, "DevToolsActiv
     writeFileSync(join(dir, "breaks.tex"), "\\documentclass{article}\n\\begin{document}\n\\newpage\nOne.\n\\newpage\nTwo.\\pagebreak[2] Still two.\\clearpage\\newpage Three.\\pagebreak Four.\n\\newpage\n\\end{document}\n");
     const bk = await runOpts({ env: { CHROME: browser } }, CLI, dir, "render", "breaks.tex", "--pdf", "breaks.pdf", "--json");
     check("pdf: an article's \\newpage, \\clearpage and \\pagebreak are its pages, as TeX's (3, none blank)", bk.code === 0 && bk.json?.pdf?.pages === 3, { code: bk.code, pdf: bk.json?.pdf, err: bk.json?.pdf_error ?? bk.err.slice(-300) });
+    // (the PDF's paper is the document's: every one came out as US Letter. pdflatex's: a4paper 210 x 297 mm, geometry's
+    //  size, landscape; without an option Letter, as LaTeX's own default; a paper no browser prints on, Letter)
+    const papers = { a4: ["[a4paper]", "", 210, 297], land: ["[a4paper,landscape]", "", 297, 210], geo: ["", "\\usepackage[paperwidth=100mm,paperheight=150mm,margin=1cm]{geometry}\n", 100, 150], plain: ["", "", 215.9, 279.4], tiny: ["", "\\usepackage[paperwidth=5mm,paperheight=5mm]{geometry}\n", 215.9, 279.4],
+      // (just outside the browser's 1 and 100 inches; a length that isn't read; small ones, with all their text on one page)
+      under: ["", "\\usepackage[paperwidth=0.9999in,paperheight=2in]{geometry}\n", 215.9, 279.4], over: ["", "\\usepackage[paperwidth=100.0001in,paperheight=9in]{geometry}\n", 215.9, 279.4], unread: ["", "\\newlength{\\pw}\\usepackage[paperwidth=\\pw,paperheight=5in]{geometry}\n", 215.9, 279.4],
+      narrow: ["", "\\usepackage[paperwidth=1in,paperheight=2in,margin=0.1in]{geometry}\n", 25.4, 50.8], low: ["", "\\usepackage[paperwidth=2in,paperheight=1in,margin=0.1in]{geometry}\n", 50.8, 25.4], card: ["", "\\usepackage[paperwidth=3in,paperheight=1.5in,margin=0.1in]{geometry}\n", 76.2, 38.1] };
+    const got = Object.fromEntries(await Promise.all(Object.entries(papers).map(async ([n, [o, pre]]) => {
+      writeFileSync(join(dir, "paper-" + n + ".tex"), "\\documentclass" + o + "{article}\n" + pre + "\\begin{document}\nHello.\n\\end{document}\n");
+      const r = await runOpts({ env: { CHROME: browser } }, CLI, dir, "render", "paper-" + n + ".tex", "--pdf", "paper-" + n + ".pdf", "--json");
+      const m = /\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*\]/.exec(r.code === 0 ? readFileSync(join(dir, "paper-" + n + ".pdf")).toString("latin1") : "");
+      // (its pages, and how much text is drawn on them, in hex digits of glyphs)
+      const pdfRaw = r.code === 0 ? readFileSync(join(dir, "paper-" + n + ".pdf")) : Buffer.alloc(0); let glyphs = 0;
+      for (let k = pdfRaw.indexOf("stream\n"); k >= 0; k = pdfRaw.indexOf("stream\n", k + 7)) try { for (const g of inflateSync(pdfRaw.subarray(k + 7), { finishFlush: 2 }).toString("latin1").matchAll(/<([0-9A-Fa-f]+)>(?= ?Tj)|\[((?:<[0-9A-Fa-f]+>|[-\d.\s])+)\]\s*TJ/g)) glyphs += (g[1] ?? [...g[2].matchAll(/<([^>]+)>/g)].map((x) => x[1]).join("")).length; } catch { /* not a deflated stream */ }
+      return [n, m ? [...[m[1], m[2]].map((x) => Math.round((+x / 72) * 254) / 10), r.json?.pdf?.pages, glyphs] : r.json?.pdf_error ?? r.err.slice(-200)];
+    })));
+    check("pdf: the paper is the document's own (a4paper, landscape, geometry's), Letter by default", Object.entries(papers).every(([n, [, , w, h]]) => Math.abs(got[n][0] - w) < 0.6 && Math.abs(got[n][1] - h) < 0.6), got);
+    check("pdf: Hello. whole on one page, on small paper too", got.plain[3] >= 6 && Object.values(got).every((g) => g[2] === 1 && g[3] === got.plain[3]), got);
+    // (the PNGs of a small paper are the same with --pdf as without: the PDF's smaller padding left the second one blank)
+    writeFileSync(join(dir, "cards.tex"), "\\documentclass{article}\\usepackage[a6paper]{geometry}\\begin{document}Front\\newpage Back\\end{document}\n");
+    const [c1, c2] = await Promise.all([["--png", "cards1"], ["--png", "cards2", "--pdf", "cards.pdf"]].map((o, k) => runOpts({ env: { CHROME: browser } }, CLI, dir, "render", "cards.tex", "-o", `cards${k}.html`, ...o, "--json")));
+    const shots = (d) => (existsSync(join(dir, d)) ? readdirSync(join(dir, d)).sort().map((f) => readFileSync(join(dir, d, f)).toString("base64")) : []);
+    check("png: a6paper's pages the same with a PDF as without", c1.code === 0 && c2.code === 0 && c2.json?.pdf?.pages === 2 && shots("cards1").length === 2 && shots("cards2").join() === shots("cards1").join(), { c1: c1.json?.png ?? c1.err, c2: c2.json?.png ?? c2.err, same: shots("cards2").map((x, k) => x === shots("cards1")[k]) });
     // (a display wider than the text (as in a long real-world paper): TeX lets it run on into the margin with an
     //  "Overfull \hbox" warning, nothing lost; the PDF had it cut off at its box's edge, the check saying nothing. Now
     //  printed it runs on (the print rules), and render reports it: one warning, on its line, the exit 0 and ok as
@@ -747,6 +818,29 @@ $\sage{1/0}$ then $\sage{2+2}$.
   const rcite = await run(dir, "render", "cites.tex", "-o", "cites.html");
   const hc = existsSync(join(dir, "cites.html")) ? readFileSync(join(dir, "cites.html"), "utf8").replace(/<[^>]+>/g, "").replace(/\s+/g, " ") : "";
   check("render-cite-in-macro", rcite.code === 0 && /See \[1\]\./.test(hc) && /Bob Writer/.test(hc) && !/Ann Other/.test(hc), { code: rcite.code, err: rcite.err.slice(0, 300), h: hc.slice(0, 300) });
+  // (a package already loaded is nothing again, through the CLI's own bundle, which has no implied-loads table (Codex
+  //  HOLD on #19907 at f67b0f14): hyperref loads url, so a later \usepackage{url} keeps the document's \renewcommand{\url})
+  writeFileSync(join(dir, "edition.sty"), "\\RequirePackage{hyperref}\n");
+  writeFileSync(join(dir, "editionurl.sty"), "\\RequirePackage{url}\n");
+  const urlCases = [
+    ["url-after-required-hyperref", "\\usepackage{edition}\n\\renewcommand{\\url}[1]{See #1}\n\\usepackage{url}"],
+    ["url-in-a-mixed-list", "\\usepackage{edition}\n\\renewcommand{\\url}[1]{See #1}\n\\usepackage{amsmath,url}"],
+    ["url-required-by-a-later-package", "\\usepackage{edition}\n\\renewcommand{\\url}[1]{See #1}\n\\usepackage{editionurl}"],
+    ["url-after-hyperref", "\\usepackage{hyperref}\n\\renewcommand{\\url}[1]{See #1}\n\\usepackage{amsmath,url}"],
+    ["url-after-a-class-that-loads-it", "\\renewcommand{\\url}[1]{See #1}\n\\usepackage{url}", "acmart"],
+  ];
+  for (const [name, pre, cls = "article"] of urlCases) {
+    writeFileSync(join(dir, name + ".tex"), "\\documentclass{" + cls + "}\n" + pre + "\n\\begin{document}\nX \\url{manual.pdf} Y\n\\end{document}\n");
+    const r = await run(dir, "render", name + ".tex", "-o", name + ".html");
+    const h = existsSync(join(dir, name + ".html")) ? readFileSync(join(dir, name + ".html"), "utf8").replace(/<[^>]+>/g, "").replace(/\s+/g, " ") : "";
+    check("render-" + name, r.code === 0 && /See manual\.pdf/.test(h), { code: r.code, err: r.err.slice(0, 300), h: h.slice(0, 200) });
+  }
+  // (a \cite inside a TikZ picture in math (Codex round 1 on #22056): cited, so BibTeX's list keeps its entry; plain's
+  //  order is by author, so the later \cite{other} is [1] and tr's entry [2]; without the fix, tr's entry is missing)
+  writeFileSync(join(dir, "picite.tex"), "\\documentclass{article}\n\\usepackage{tikz}\n\\begin{document}\n\\[\\begin{tikzpicture}\\node {\\cite{tr}};\\end{tikzpicture}\\]\nSee \\cite{other}.\n\\bibliographystyle{plain}\n\\bibliography{refs}\n\\end{document}\n");
+  const rpc = await run(dir, "render", "picite.tex", "-o", "picite.html");
+  const hpc = existsSync(join(dir, "picite.html")) ? readFileSync(join(dir, "picite.html"), "utf8").replace(/<[^>]+>/g, "").replace(/\s+/g, " ") : "";
+  check("render-cite-in-tikz-in-math", rpc.code === 0 && /See \[1\]\./.test(hpc) && /Bob Writer/.test(hpc) && /Ann Other/.test(hpc), { code: rpc.code, err: rpc.err.slice(0, 300), h: hpc.slice(-300) });
   rmSync(dir, { recursive: true, force: true });
 }
 const bad = results.filter(([, ok]) => !ok);

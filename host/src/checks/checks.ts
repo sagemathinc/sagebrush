@@ -1,4 +1,4 @@
-// Checks (P6; P7's watches use the same module): what an agent's note, or a watch, says about state outside the host
+// Checks (P6; P7's watches use the same module: ghJson, below): what an agent's note, or a watch, says about state outside the host
 // (a PR, a workflow run, a file), checked when it's used instead of trusted. One module, so there is one list of what
 // may be checked, one way each is run, one cache and one way a result is shown.
 //   - Declarative and allowlisted: a check is data ({kind, repo, number}), never a command. The host turns it into a
@@ -93,8 +93,13 @@ export const commandOf = (c: Check) => (c.kind === "file-exists" ? `file-exists 
 /** A check's cache key: what it runs (two checks that differ only in what they expect share a result). */
 export const checkKey = (c: Check) => commandOf(c);
 
-/** Untrusted text as data: one line, no control characters, at most `n` characters, as a JSON string. */
-export const quote = (s: unknown, n = 160) => JSON.stringify(String(s ?? "").replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ").replace(/\s+/g, " ").trim().slice(0, n));
+/** Characters that don't show (format, bidi, zero-width, tags, every variation selector, the grapheme joiner, the
+ *  Hangul fillers, the braille blank) and controls but tab and
+ *  newline: removed from untrusted text, so what an agent reads is what a person would see. One list, shared. */
+export const INVISIBLE_SRC = "\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\p{Cf}\\u{E0000}-\\u{E007F}\\uFE00-\\uFE0F\\u{E0100}-\\u{E01EF}\\u180B-\\u180F\\u034F\\u115F\\u1160\\u3164\\uFFA0\\u2800";
+export const INVISIBLE = new RegExp(`[${INVISIBLE_SRC}]`, "gu");
+/** Untrusted text as data: one line, nothing invisible, at most `n` characters, as a JSON string. */
+export const quote = (s: unknown, n = 160) => JSON.stringify(String(s ?? "").replace(/[\t\n\r\u0085\u2028\u2029]+/g, " ").replace(INVISIBLE, "").replace(/\s+/g, " ").trim().slice(0, n));
 
 /** A PR's checks (statusCheckRollup), summed up: "passing (3)", "failing (1 of 4)", "pending (2 of 4)", "none". */
 export function rollup(r: unknown): string {
@@ -127,9 +132,10 @@ export function compare(c: Check, r: CheckResult): { matches: boolean; diffs: st
 
 const utc = (t: number) => new Date(t).toISOString().slice(0, 16).replace("T", " ") + " UTC";
 /** A check and its result, for an agent to read: the command, when, the outcome; the result quoted as untrusted data. */
-export function renderCheck(c: Check, r: CheckResult | undefined, indent = "  "): string {
-  if (!r) return `${indent}check \`${commandOf(c)}\`: not run yet`;
-  const head = `${indent}check \`${r.command}\` at ${utc(r.at)}: `;
+export function renderCheck(c: Check, r: CheckResult | undefined, indent = "  ", show?: (path: string) => string): string {
+  const command = c.kind === "file-exists" && show ? `file-exists ${show(c.path)}` : commandOf(c);
+  if (!r) return `${indent}check \`${command}\`: not run yet`;
+  const head = `${indent}check \`${r.command === commandOf(c) ? command : r.command}\` at ${utc(r.at)}: `;
   if (r.status === "unavailable") return head + `unavailable: ${r.error}`;
   if (r.status === "failed") return head + `FAILED: ${quote(r.error, 200)}`;
   const src = c.kind === "file-exists" ? "this host's files" : "GitHub";
@@ -202,6 +208,37 @@ export class Checker {
   /** Start runs of the checks whose kept result is missing or stale, and return at once (for showing next time). */
   refresh(cs: Check[]) { for (const c of cs) void this.run(c); }
 
+  /** A watch's GitHub read (watches/watches.ts): gh with a fixed argv the HOST built (never an agent's), its JSON,
+   *  through the same sign-in check, slots, limits and cache as checks: kept per argv for maxAgeMs, and a read under
+   *  way shared, so however many watches ask about one PR or repo, gh is asked once per poll. Never rejects. */
+  ghJson(argv: string[], maxAgeMs: number): Promise<{ status: "ok"; json: unknown; at: number } | { status: "failed" | "unavailable"; error: string; at: number }> {
+    const k = "gh " + argv.join(" "), kept = this.reads.get(k);
+    if (kept && this.now() - kept.at < maxAgeMs) return Promise.resolve(kept);
+    let p = this.reading.get(k);
+    if (!p) {
+      p = this.readOne(argv).catch((e) => ({ status: "failed" as const, error: String((e as Error)?.message ?? e).slice(0, 200), at: this.now() }))
+        .then((r) => { this.reads.set(k, r); if (this.reads.size > 2000) this.reads.delete(this.reads.keys().next().value!); this.reading.delete(k); return r; });
+      this.reading.set(k, p);
+    }
+    return p;
+  }
+  private reads = new Map<string, { status: "ok"; json: unknown; at: number } | { status: "failed" | "unavailable"; error: string; at: number }>();
+  private reading = new Map<string, Promise<{ status: "ok"; json: unknown; at: number } | { status: "failed" | "unavailable"; error: string; at: number }>>();
+  /** gh reads made, by when (the person's view of the watches' GitHub use) */
+  readonly ghCalls: number[] = [];
+  private async readOne(argv: string[]) {
+    const g = await this.gh();
+    if (!g.ok) return { status: "unavailable" as const, error: g.why, at: this.now() };
+    await this.slot();
+    try {
+      this.ghCalls.push(this.now()); while (this.ghCalls.length && this.now() - this.ghCalls[0] > 3_600_000) this.ghCalls.shift();
+      const r = await this.exec(g.gh, argv);
+      if (r.why) return { status: "failed" as const, error: r.why, at: this.now() };
+      if (r.code !== 0) return { status: "failed" as const, error: `gh exited ${r.code}: ${(r.err.trim().split("\n")[0] ?? "").slice(0, 200)}`, at: this.now() };
+      try { return { status: "ok" as const, json: JSON.parse(r.out) as unknown, at: this.now() }; } catch { return { status: "failed" as const, error: "gh's answer wasn't JSON", at: this.now() }; }
+    } finally { this.free(); }
+  }
+
   private env() {
     const base = this.o.env?.() ?? process.env;
     return { ...base, GH_PROMPT_DISABLED: "1", NO_COLOR: "1", GH_NO_UPDATE_NOTIFIER: "1", GH_SPINNER_DISABLED: "1" };
@@ -214,21 +251,22 @@ export class Checker {
       });
     });
   }
-  /** gh, if it's here and signed in (asked at most every 10 minutes; its output never kept or shown). */
+  /** gh, if it's here and signed in: a yes is kept for 10 minutes, a no for 15 seconds (gh says no too when it can't reach
+   *  GitHub, so one dropped connection never turns GitHub off for long). Its output is never kept or shown. */
   private async gh(): Promise<{ ok: true; gh: string } | { ok: false; why: string }> {
     const g = this.o.gh ? this.o.gh() : Bun.which("gh", { PATH: process.env.PATH ?? "" });
     if (!g) return { ok: false, why: "no gh on this host" };
     // (one sign-in check at a time, shared by every check that asks meanwhile)
-    while (!this.auth || this.auth.gh !== g || this.now() - this.auth.at > 10 * 60_000) {
+    while (!this.auth || this.auth.gh !== g || this.now() - this.auth.at > (this.auth.ok ? 10 * 60_000 : 15_000)) {
       if (!this.authing) {
         this.authing = (async () => {
           await this.slot();
-          try { this.auth = { gh: g, at: this.now(), ok: (await this.exec(g, ["auth", "status"])).code === 0 }; } finally { this.free(); this.authing = null; }
+          try { const ok = (await this.exec(g, ["auth", "status"])).code === 0; this.auth = { gh: g, at: this.now(), ok }; } finally { this.free(); this.authing = null; }
         })();
       }
       await this.authing;
     }
-    return this.auth.ok ? { ok: true, gh: g } : { ok: false, why: "gh isn't signed in on this host" };
+    return this.auth.ok ? { ok: true, gh: g } : { ok: false, why: "gh isn't signed in on this host, or can't reach GitHub now" };
   }
   // (a freed slot is handed straight to the next waiter, so no new caller slips in between: never more than CONCURRENT)
   private async slot() { if (this.active >= CONCURRENT) { await new Promise<void>((r) => this.waiting.push(r)); return; } this.active++; }

@@ -3,9 +3,8 @@ import zlib
 import numpy as np
 
 # np.unique of a 1-D float array and its signed zeros: with return_index NumPy keeps each group's first occurrence
-# (its stable sort), and so does Sagebrush, here compared with NumPy. Without return_index NumPy keeps whichever zero
-# its SIMD sort leaves first, which varies with the CPU; Sagebrush keeps the first occurrence there too (a stated
-# divergence), checked against Sagebrush's own rule and printed the same under NumPy. equal_nan=False keeps each NaN
+# (its stable sort), and so does Sagebrush. NumPy's other paths depend on its SIMD sort or argsort.
+# Sagebrush's plain path keeps the first occurrence. Compare the short value and index sorts separately below.
 
 
 def bits(x):
@@ -38,7 +37,17 @@ for dt in (np.float64, np.float32):
             ok = ok and bits(plain) == bits(u) and bits(np.unique(a, axis=0)) == bits(u)
             ok = ok and bits(np.unique(a, return_counts=True)[0]) == bits(u) and bits(np.unique(a, return_inverse=True)[0]) == bits(u)
             rule = rule and bool(ok)
-print("each kept zero is the first occurrence's, in every path (Sagebrush; NumPy's plain path may keep another's)", rule)
+print("first zero retained on these seeded rows (Sagebrush; NumPy's plain path may keep another's)", rule)
+
+# A value sort (counts or equal_nan=False) and an argsort (inverse)
+# can choose opposite zeros on the same input. Compare the signs directly.
+for dt in (np.float64, np.float32):
+    for vals in ([2., 0., -0., -1., -3.], [2., -0., 0., -1., -3.], [0.] * 4 + [-0.],
+                 [0., -0., 1., -2., -0., 0., 2., -1.] * 2, [0., -0., 2., 1., -1.] * 6):
+        a = np.array(vals, dtype=dt)
+        u, counts = np.unique(a, return_counts=True)
+        print("zero ties", u.dtype, u.tolist(), counts.tolist(), np.unique(a, equal_nan=False).tolist(),
+              np.unique(a, return_inverse=True)[0].tolist(), np.unique(a, return_index=True)[0].tolist())
 
 # the examples from the issue: NumPy's own answers here are its sort's, so only the stable path is compared
 for vals in ([0.0, -0.0], [-0.0, 0.0], [0.0, -0.0, 1.0], [3.0, 1.0, -0.0, 3.0, 0.0]):

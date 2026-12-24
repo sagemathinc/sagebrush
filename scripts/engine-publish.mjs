@@ -7,11 +7,13 @@
 //   2. the published engine/<id>/manifest.json is read FIRST: another manifest there refuses before any write; this
 //      one there means the engine is published (only missing lib/ objects are put);
 //   3. lib/ objects (content-named, shared by every engine): one there with this size is kept; one there with
-//      ANOTHER size refuses, never overwritten (a HEAD answered without a length: the object's sha256 decides);
+//      ANOTHER size refuses, never overwritten (a HEAD answered without a length: the object's sha256 decides).
+//      Another engine's publish may put the same one meanwhile: each is written only where none is, and one that got
+//      there first is kept if its sha256 is the manifest's, else refused;
 //   4. the engine's own files, then its manifest LAST, so an engine is served only once all of it is in;
 //   5. the manifest is read back and must be this one, byte for byte.
 // Prints keys and counts, never a credential.
-//   publishEngine({ dir, s3, log }) -> { id, uploaded, kept }
+//   publishEngine({ dir, s3, log, sleep }) -> { id, uploaded, kept }
 //   node scripts/engine-publish.mjs <engine-dir>   (env R2_ACCOUNT_ID, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY: the
 //                                                   wasm-publish environment's, as scripts/wasm-publish.mjs reads them)
 import { createHash } from "node:crypto";
@@ -47,7 +49,7 @@ export function validate(dir) {
   return { id: man.id, man, manBytes, bytes };
 }
 
-export async function publishEngine({ dir, s3, log = console.log }) {
+export async function publishEngine({ dir, s3, log = console.log, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   const { id, man, manBytes, bytes } = validate(dir);
   const got = await s3.get(`engine/${id}/manifest.json`);
   let published = false;
@@ -77,18 +79,39 @@ export async function publishEngine({ dir, s3, log = console.log }) {
     if (r.status !== 200) throw new Error(`PUT ${key}: ${r.status}`);
     uploaded++;
   };
-  for (const f of want) await put(f, bytes.get(f), man.files[f].headers["Content-Type"]);
+  // (a lib object, written only where none is.  412: another engine's publish put it since the HEAD; 429: R2 takes one
+  //  write a second to a key, and another is writing this one now.  Either way what is there decides, by its sha256; nothing
+  //  there yet: again, a little later)
+  let late = 0;
+  const putLib = async (f) => {
+    for (let tries = 1; ; tries++) {
+      const r = await s3.put(f, bytes.get(f), man.files[f].headers["Content-Type"], { onlyIfAbsent: true });
+      if (r.status === 200) { uploaded++; return; }
+      if (r.status !== 412 && r.status !== 429) throw new Error(`PUT ${f}: ${r.status}`);
+      const g = await s3.get(f);
+      if (g.status === 200) {
+        if (sha(g.body) !== man.files[f].sha256) throw new Error(`${f} was put meanwhile with ANOTHER content (sha256 ${sha(g.body).slice(0, 16)}..., ${g.body.length} bytes): refusing to overwrite it`);
+        late++;
+        return;
+      }
+      if (g.status !== 404) throw new Error(`GET ${f}: ${g.status}, after PUT ${r.status}`);
+      if (tries === 5) throw new Error(`PUT ${f}: ${r.status}, ${tries} times, and nothing is there`);
+      await sleep(1000 * tries);
+    }
+  };
+  for (const f of want) await putLib(f);
+  const kept = lib.length - want.length + late;
   if (published) {
-    log(`engine ${id} is already published with this manifest (${want.length} missing lib objects put)`);
-    return { id, uploaded, kept: lib.length - want.length };
+    log(`engine ${id} is already published with this manifest (${uploaded} missing lib objects put)`);
+    return { id, uploaded, kept };
   }
   for (const f of Object.keys(man.files).filter((f) => !SHARED.test(f))) await put(`engine/${id}/${f}`, bytes.get(f), man.files[f].headers["Content-Type"]);
   await put(`engine/${id}/manifest.json`, manBytes, "application/json");
   // (read back: what is served now is this manifest, byte for byte)
   const back = await s3.get(`engine/${id}/manifest.json`);
   if (back.status !== 200 || !Buffer.from(back.body ?? []).equals(manBytes)) throw new Error(`engine ${id}'s manifest didn't read back as written (GET ${back.status})`);
-  log(`engine ${id} published: ${uploaded} objects put, ${lib.length - want.length} lib objects already there; its manifest read back`);
-  return { id, uploaded, kept: lib.length - want.length };
+  log(`engine ${id} published: ${uploaded} objects put, ${kept} lib objects already there; its manifest read back`);
+  return { id, uploaded, kept };
 }
 
 export function s3FromEnv(env = process.env, fetchImpl = globalThis.fetch) {

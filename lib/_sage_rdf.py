@@ -348,6 +348,9 @@ class RealDoubleElement(float):
     def __floordiv__(self, o):
         if type(o).__name__ in ("RealNumberMP", "_RealLiteralMP") and o.parent().precision() < 53:
             return NotImplemented
+        if type(o).__name__ == "MPolynomial":
+            # (the polynomials' quotient, 0: self / o is a fraction)
+            return NotImplemented
         return self / o
 
     def __rfloordiv__(self, o):
@@ -616,6 +619,17 @@ class RealDoubleElement(float):
             3
         """
         return _sa().Integer(round(float(self)))
+
+    def factor(self):
+        """The factorization: a nonzero element of a field is a unit, so it has
+        no prime factors and is its own unit, however integral its value.
+
+        EXAMPLES::
+
+            sage: RDF(12).factor(), list(RDF(12).factor()), RDF(-6).factor().unit()
+            (12.0, [], -6.0)
+        """
+        return _sa()._unit_factorization(self)
 
     def is_integer(self):
         """Whether an integer.
@@ -946,6 +960,13 @@ class ComplexDoubleElement:
     def __complex__(self):
         return self._z
 
+    def __array__(self, dtype=None, copy=None):
+        # (a complex128 to NumPy, as Sage's, by its __array_interface__)
+        # (a real or integer dtype: its float() or int(), which refuse a value that isn't real)
+        import numpy
+        kind = "c" if dtype is None else numpy.dtype(dtype).kind
+        return numpy.array(float(self) if kind in "fiu" else self._z, dtype=dtype)
+
     def __float__(self):
         # (as Sage's CDF: its real part when the imaginary part is 0; NaN
         # printed as nan in the message)
@@ -1031,23 +1052,30 @@ class ComplexDoubleElement:
         if type(e).__name__ == "Expression":
             # (a symbolic exponent: the symbolic power, as Sage's CDF(1, 2)^x)
             return NotImplemented
+        z = self._z
+        if z == 0 and isinstance(e, int) and not isinstance(e, bool) and e < 0:
+            # (Sage's integer powers of 0: 0^-1 is NaN, its inverse; 0^-2 and below are infinite (Codex's
+            # final round on #9255), an even power +infinity and an odd one an infinity of the real part's
+            # sign: CDF(-0.0)^-3 is -infinity, CDF(0, -0.0)^-3 +infinity (#14213). The parity is the
+            # exponent's double's: from 2^53 every double is even, so CDF(-0.0)^-(2^53+1) is +infinity, and
+            # an Integer past a double's range is +infinity too (Codex review of #15878). Before the
+            # exponent's conversion, which such an Integer would overflow. Sage's Python int there raises
+            # OverflowError; Sagebrush's Integer is Python's int, so both give the Integer's +infinity:
+            # sage-tests/test_aa_zero_pow_b1876.deviations.md.)
+            if e == -1:
+                nan = float("nan")
+                return ComplexDoubleElement(nan, nan)
+            odd = e % 2 and e > -2 ** 53
+            return ComplexDoubleElement(math.copysign(math.inf, z.real) if odd else math.inf, 0.0)
         w = self._c(e)
         if w is None:
             # (no number: the other operand's power, M.__rpow__)
             return NotImplemented
-        z = self._z
         if z == 0:
             # (as Sage: 0^0 is 1.0, also through an algebraic base, QQbar(0)^RDF(0); any power of 0
-            # other than a negative integer one is 0.0 (Codex review of #9255))
+            # other than a negative integer one, above, is 0.0 (Codex review of #9255))
             if w == 0:
                 return ComplexDoubleElement(1.0, 0.0)
-            if isinstance(e, int) and not isinstance(e, bool) and e < 0:
-                # (Sage's integer powers: 0^-1 is NaN, its inverse; 0^-2 and below are +infinity
-                # (Codex's final round on #9255); a rational or real exponent gives 0.0 below)
-                if e == -1:
-                    nan = float("nan")
-                    return ComplexDoubleElement(nan, nan)
-                return ComplexDoubleElement(float("inf"), 0.0)
             return ComplexDoubleElement(0.0, 0.0)
         # as Sage (GSL's gsl_complex_pow, with its log |z|)
         lr = _logabs(z.real, z.imag)
@@ -1060,10 +1088,14 @@ class ComplexDoubleElement:
         return CDF(b) ** self
 
     def __eq__(self, o):
+        if type(o).__name__ == "ndarray":
+            return NotImplemented  # (the array answers for each of its values)
         if getattr(o, "_is_ffmatrix", False):
             return NotImplemented  # (the matrix compares: c == A as A == c)
         if type(o).__name__ == "Expression":
             return NotImplemented  # (a symbolic relation, CDF(1, 2) == x, not False)
+        if type(o).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement"):
+            return NotImplemented  # (the element knows its embedding: CDF(3) == K(3) as K(3) == CDF(3))
         if isinstance(o, (str, bytes)):
             return False  # (a string is never a number: CDF(1) == "1" is False, as Sage's, B1931)
         v = self._c(o)
@@ -1094,6 +1126,17 @@ class ComplexDoubleElement:
             (True, True, False)
         """
         return not self
+
+    def factor(self):
+        """The factorization: a nonzero element of a field is a unit, so it has
+        no prime factors and is its own unit, however integral its value.
+
+        EXAMPLES::
+
+            sage: CDF(1, -2).factor(), list(CDF(12).factor())
+            (1.0 - 2.0*I, [])
+        """
+        return _sa()._unit_factorization(self)
 
     def is_infinity(self):
         """Whether a part is infinite, as Sage's.
@@ -1544,7 +1587,140 @@ def _singular_values(M):
     return [RealDoubleElement(x) for x in np.linalg.svd(_array(M), compute_uv=False).tolist()]
 
 
+def _cholesky(M):
+    """The lower Cholesky factor of a symmetric positive definite RDF matrix."""
+    return _cholesky_checked(M, False)
+
+
+def _cholesky_checked(M, classify):
+    if M._base is not RDF:
+        raise NotImplementedError("Cholesky factorization requires an RDF matrix")
+    # A NaN difference does not exceed the symmetry tolerance. Reject
+    # nonfinite entries separately, after the Hermitian check.
+    if not M.is_square() or any(abs(M._rows[i][j] - M._rows[j][i]) > 1e-12
+                                for i in range(M.nrows()) for j in range(i)):
+        raise ValueError("matrix is not Hermitian")
+    if any(not math.isfinite(x) for row in M._rows for x in row):
+        if classify:
+            return None
+        raise ValueError("array must not contain infs or NaNs")
+    try:
+        np = _np()
+    except ImportError:
+        np = None
+    if np is None:
+        # Without NumPy (the CPython engine's minimal wheel), the same
+        # Cholesky-Crout recurrence LAPACK's unblocked potrf uses, in doubles.
+        L = _cholesky_rows(M._rows)
+        if L is None:
+            raise ValueError("matrix is not positive definite")
+        if classify:
+            return True
+        import _sage_ffmat
+        factor = _sage_ffmat.FFMatrix(M._base, [[_elt(M._base, x) for x in r] for r in L], len(L))
+        factor.set_immutable()
+        return factor
+    try:
+        L = np.linalg.cholesky(_array(M))
+    except np.linalg.LinAlgError:
+        raise ValueError("matrix is not positive definite")
+    if classify:
+        return True
+    factor = _from_array(M._base, L)
+    factor.set_immutable()
+    return factor
+
+
+def _cholesky_rows(rows):
+    n = len(rows)
+    L = [[0.0] * n for _ in range(n)]
+    for j in range(n):
+        d = float(rows[j][j])
+        for k in range(j):
+            d -= L[j][k] * L[j][k]
+        if not d > 0.0:
+            return None
+        L[j][j] = math.sqrt(d)
+        for i in range(j + 1, n):
+            t = float(rows[i][j])
+            for k in range(j):
+                t -= L[i][k] * L[j][k]
+            L[i][j] = t / L[j][j]
+    return L
+
+
+def _is_positive_definite(M):
+    try:
+        return _cholesky_checked(M, True)
+    except ValueError:
+        return False
+
+
+def _reflector_dot(x, v):
+    # (a plain dot product: LAPACK builds differ in their summation order,
+    # so the last bits of a QR are not reproducible across machines anyway)
+    return math.fsum(a * b for a, b in zip(x, v))
+
+
+def _real_qr(M):
+    """Unblocked Householder QR (Golub and Van Loan, Matrix Computations).
+    Use the LAPACK convention H = I - tau v v^T with v[0] = 1 and
+    identity reflectors for columns already zero below the diagonal."""
+    from _sage_ffmat import FFMatrix
+    m, n = M.dimensions()
+    R = [[float(x) for x in row] for row in M._rows]
+    Q = [[float(i == j) for j in range(m)] for i in range(m)]
+    reflectors = []
+
+    def apply(B, width, k, v, tau):
+        for j in range(k + 1, width):
+            d = _reflector_dot([B[i][j] for i in range(k, m)], v)
+            scale = -tau * d
+            for i in range(k, m):
+                B[i][j] += v[i-k] * scale
+
+    for k in range(min(m, n)):
+        a = R[k][k]
+        tail = [R[i][k] for i in range(k + 1, m)]
+        # A power of two keeps the reflector unchanged. Scale before
+        # taking the norm so even the smallest subnormal retains its
+        # direction, and neither a - beta nor its reciprocal overflows.
+        peak = max(map(abs, tail), default=0.0)
+        if not peak:
+            for i in range(k + 1, m):
+                Q[i][k] = -0.0 * R[i][k]
+            continue
+        exponent = math.frexp(max(abs(a), peak))[1]
+        a = math.ldexp(a, -exponent)
+        tail = [math.ldexp(t, -exponent) for t in tail]
+        norm = math.hypot(*tail)
+        hi, lo = max(abs(a), norm), min(abs(a), norm)
+        ratio = lo / hi
+        beta = -math.copysign(hi * math.sqrt(1.0 + ratio * ratio), a)
+        tau = (beta - a) / beta
+        inv = 1.0 / (a - beta)
+        v = [1.0] + [t * inv for t in tail]
+        R[k][k] = math.ldexp(beta, exponent)
+        for i in range(k + 1, m):
+            R[i][k] = 0.0
+        reflectors.append((k, v, tau))
+        apply(R, n, k, v, tau)
+    for k, v, tau in reversed(reflectors):
+        apply(Q, m, k, v, tau)
+        Q[k][k] = 1.0 - tau
+        for i in range(k + 1, m):
+            Q[i][k] = -tau * v[i-k]
+    return FFMatrix(RDF, Q, m), FFMatrix(RDF, R, n)
+
+
 def _QR(M):
+    if M._base is RDF:
+        from _sage_ffmat import _admit_size
+        from _sage_matrix import _allocation_allowance, _SLOT_BYTES
+        m, n = M.dimensions()
+        _admit_size(RDF, m, m + n)
+        if m * (m + n) * min(m, n) <= _allocation_allowance() // _SLOT_BYTES:
+            return _real_qr(M)
     np = _np()
     q, r = np.linalg.qr(_array(M), mode="complete")
     return _from_array(M._base, q), _from_array(M._base, r)
@@ -1585,5 +1761,6 @@ NUMERIC = {
     "eigenvalues": _eigenvalues, "eigenvectors_right": _eigenvectors_right, "eigenvectors_left": _eigenvectors_left,
     "right_eigenvectors": _eigenvectors_right, "left_eigenvectors": _eigenvectors_left,
     "eigenmatrix_right": _eigenmatrix_right, "eigenmatrix_left": _eigenmatrix_left, "SVD": _SVD, "singular_values": _singular_values, "QR": _QR,
+    "cholesky": _cholesky, "is_positive_definite": _is_positive_definite,
     "norm": _norm, "numpy": _numpy, "is_symmetric": _is_symmetric,
 }

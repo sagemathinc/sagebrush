@@ -15,6 +15,7 @@
 import { parse } from "../pyparse/src/index";
 import { preparse } from "./sagepre";
 import { isTranslated, type ModeName } from "./modes";
+import { octaveName } from "./matlab";
 import { matlabNamesInWorkspace, matlabReachesWorkspace, renameMatlabCell, matlabRebindsFieldOnly } from "./rename-matlab";
 import { leadingIndent } from "./help-syntax";
 
@@ -50,7 +51,7 @@ type Shadow = boolean | "store" | "maybe";
 // the scopes a class body's names are not visible in
 const SCOPES = new Set(["FunctionDef", "AsyncFunctionDef", "ClassDef", "Lambda", "ListComp", "SetComp", "DictComp", "GeneratorExp"]);
 // CPython's columns are UTF-8 byte offsets
-const enc = new TextEncoder(), dec = new TextDecoder();
+const enc = new TextEncoder(), dec = new TextDecoder("utf-8", { ignoreBOM: true }); // (a slice's leading U+FEFF is text)
 const bytesLen = (s: string) => enc.encode(s).length;
 const byteSlice = (s: string, a: number, b?: number) => dec.decode(enc.encode(s).subarray(a, b));
 
@@ -111,6 +112,32 @@ const TYPE_BUILTINS = ["object", "int", "float", "complex", "str", "bytes", "byt
   "UnicodeEncodeError", "UnicodeError", "UnicodeTranslateError", "ValueError", "ZeroDivisionError", "Warning", "BytesWarning",
   "DeprecationWarning", "EncodingWarning", "FutureWarning", "ImportWarning", "PendingDeprecationWarning", "ResourceWarning",
   "RuntimeWarning", "SyntaxWarning", "UnicodeWarning", "UserWarning"];
+
+// Whether statement `st` surely evaluates `g.__annotations__`: not in a compound statement's body (`if debug:
+// print(g.__annotations__)`), nor in a part of an expression that may be skipped, or that runs later (#15416).
+function surelyAsks(st: any, g: string): boolean {
+  const sure = (q: any): boolean => {
+    if (!q || typeof q !== "object") return false;
+    if (Array.isArray(q)) return q.some(sure);
+    switch (q._type) {
+      case "Attribute": return (q.attr === "__annotations__" && q.value._type === "Name" && q.value.id === g) || sure(q.value);
+      case "BoolOp": return sure(q.values[0]);
+      case "IfExp": return sure(q.test) || (sure(q.body) && sure(q.orelse));
+      case "Compare": return sure([q.left, q.comparators[0]]);
+      case "Lambda": return sure([q.args.defaults, q.args.kw_defaults]);
+      case "ListComp": case "SetComp": case "DictComp": case "GeneratorExp": return sure(q.generators[0].iter);
+    }
+    return Object.keys(q).some((k) => k !== "_type" && sure(q[k]));
+  };
+  // (a compound statement's head, evaluated first; an annotated assignment's own annotation isn't evaluated there)
+  switch (st._type) {
+    case "Expr": case "Assign": case "AugAssign": return sure(st);
+    case "AnnAssign": return sure([st.value, st.target]);
+    case "If": case "While": case "Assert": return sure(st.test);
+    case "For": return sure(st.iter);
+  }
+  return false;
+}
 
 // What a scope's own code binds (not the bodies of the functions, lambdas, classes and comprehensions in it; a
 // comprehension's `:=` binds here), each name to its bindings: a class statement's node, or "other" (an assignment, a
@@ -530,10 +557,15 @@ function occurrences(tree: any, name: string, lines: string[], types: Set<string
           for (const k of Object.keys(q)) if (k !== "_type") scan(q[k]);
         };
         scan(b);
-        return ok;
+        // (nor where the same statement binds the name by a `:=`, before it asks or after)
+        return ok && walrusBinds(b, name) === "no" && surelyAsks(b, st.name);
       };
       const first = uses[0];
-      const s: Shadow = then === bound || (!st.decorator_list.length && !uses.length) ? now()
+      // (the name bound the same at the def and at the class's end, and nothing after the def binds or deletes it: so it
+      // is whenever the annotation is asked for)
+      const later = n.body.slice(n.body.indexOf(st) + 1);
+      const steady = then === bound && !later.some((q: any) => binds(q) || deletes(q));
+      const s: Shadow = steady || (!st.decorator_list.length && !uses.length) ? now()
         : !st.decorator_list.length && first && n.body.indexOf(first) > n.body.indexOf(st) && asks(first) && stateAt.has(first) ? shadowOf(stateAt.get(first)!) : "maybe";
       walk(st.returns, s, stmt, [...at, [st, "returns"]], outer);
       walk([...a.posonlyargs, ...a.args, ...a.kwonlyargs, a.vararg, a.kwarg].filter(Boolean).map((x: any) => x.annotation), s, stmt, [...at, [st, "annotations"]], outer);
@@ -1385,6 +1417,11 @@ export const initLine = (to: string, from: string) => `if '${from}' in (lambda: 
  * its line numbers are the cell's as written.
  */
 export function takeInitLines(code: string): { code: string; inits: [string, string, number, number?][] } {
+  // (the lexer takes a U+FEFF off the start: its lines and columns are of the text after it, #17782)
+  if (code.charCodeAt(0) === 0xfeff && code.charCodeAt(1) !== 0xfeff) {
+    const r = takeInitLines(code.slice(1));
+    return { code: "\ufeff" + r.code, inits: r.inits };
+  }
   const inits: [string, string, number, number?][] = [];
   const N = "[\\p{L}_][\\p{L}\\p{N}\\p{Mn}\\p{Mc}_\\u02b9]*";
   const re = new RegExp(`^if '(${N})' in \\(lambda: 0\\)\\.__globals__ or '\\1' in \\(lambda: 0\\)\\.__builtins__: (${N}) = \\(lambda: \\1\\)\\(\\)  # page-order scoping$`, "u");
@@ -1486,7 +1523,13 @@ function maskMagics(source: string, name: string | null): string | null {
   return refused ? null : lines.join("\n");
 }
 
-export function renameInCell(source: string, name: string, to: string, opts: { mode?: Mode; from?: "all" | "definition"; before?: string; rebound?: boolean; types?: Set<string> } = {}): string | null {
+export function renameInCell(source: string, name: string, to: string, opts: { mode?: Mode; from?: "all" | "definition"; before?: string; rebound?: boolean; octave?: boolean; types?: Set<string> } = {}): string | null {
+  // (the lexer takes a U+FEFF off the start of a source: its columns on the first line are of the text after it, #17782)
+  if (source.charCodeAt(0) === 0xfeff && opts.mode !== "matlab" && opts.mode !== "magma") {
+    if (source.charCodeAt(1) === 0xfeff) return null; // (only one is taken off: a second is a syntax error)
+    const r = renameInCell(source.slice(1), name, to, opts);
+    return r === null ? null : "\ufeff" + r;
+  }
   // (MATLAB in its own tokens: src/rename-matlab.ts; Magma is not renamed yet)
   if (opts.mode === "matlab") return renameMatlabCell(source, name, to, opts);
   if (isTranslated(opts.mode)) return null;
@@ -1827,6 +1870,7 @@ export function renameRedefinitions(
   taken: Set<string>,
   mode: Mode = "python",
   sep = "_",
+  octave = false,
 ): Map<string, string> | null {
   // (a Python or Sage cell as it runs: its common leading indent removed, IPython's, as its analysis reads it; the
   // renamed code runs so, Codex round 1 on #10795)
@@ -1848,8 +1892,8 @@ export function renameRedefinitions(
   // renamed spellings, even one that never names it: refused, Codex round 1 on #9253)
   // (MATLAB: a cell that makes isfield, strcmp and the like its own: their string arguments may reach a variable by
   // name in any cell, the Codex review of #7560 round 2)
-  const rebound = mode === "matlab" && cells.some((c) => matlabRebindsFieldOnly(c.code));
-  if (mode === "matlab" && cells.some((c, i) => i >= renamedFrom && (matlabReachesWorkspace(c.code) || matlabNamesInWorkspace(c.code, name, rebound)))) return null;
+  const rebound = mode === "matlab" && cells.some((c) => matlabRebindsFieldOnly(c.code, octave));
+  if (mode === "matlab" && cells.some((c, i) => i >= renamedFrom && (matlabReachesWorkspace(c.code, octave) || matlabNamesInWorkspace(c.code, name, rebound, octave)))) return null;
   // (Sage: a notebook that binds its own var (a def, an assignment, an import, read in its tree): its calls are not
   // Sage's, and cannot be told apart, B1303-12; a cell that only reads the name but calls var('x') rebinds it, B1303
   // review 6)
@@ -1861,7 +1905,9 @@ export function renameRedefinitions(
   const fresh = () => {
     let n: string;
     do n = `${name}${sep}${++k}`;
-    while (taken.has(n));
+    // The notebook's taken set includes identifiers in every cell, even
+    // later ones. Reserve the runtime spelling as well as the graph name.
+    while (taken.has(n) || (octave && taken.has(octaveName(n))));
     taken.add(n);
     return n;
   };
@@ -1870,7 +1916,7 @@ export function renameRedefinitions(
       const to = fresh();
       // its reads before its definition are of the previous name (one pass: a Sage
       // cell is mapped back through the preparser by the original name)
-      let code = renameInCell(c.code, name, to, { mode, rebound, from: "definition", types, ...(current === name ? {} : { before: current }) });
+      let code = renameInCell(c.code, name, to, { mode, octave, rebound, from: "definition", types, ...(current === name ? {} : { before: current }) });
       if (code === null) return null;
       if (code === c.code && mode === "sage") code = renameVar(c.code, name, to, current, types);
       if (code === null || code === c.code) return null;
@@ -1886,7 +1932,7 @@ export function renameRedefinitions(
     } else if (c.defines) {
       seen = true;
     } else if (c.reads && current !== name) {
-      const code = renameInCell(c.code, name, current, { mode, rebound, types });
+      const code = renameInCell(c.code, name, current, { mode, octave, rebound, types });
       if (code === null) return null;
       out.set(c.id, code);
     }
@@ -2077,13 +2123,13 @@ function varCallsBound(code: string, name: string, to: string): string | null {
     const names = call[2].split(/[\s,]+/).filter(Boolean), as = names.map((v) => (v === name ? to : v));
     const lhs = /^([\p{L}_][\p{L}\p{N}\p{Mn}\p{Mc}_\u02b9]*(?:\s*,\s*[\p{L}_][\p{L}\p{N}\p{Mn}\p{Mc}_\u02b9]*)*)\s*=\s*((?:\(\s*)*)$/u.exec(code.slice(start, i));
     const closes = lhs ? (lhs[2].match(/\(/g)?.length ?? 0) : 0;
-    const tail = new RegExp(`(?:[ \\t]*\\)){${closes}}[ \\t]*(?:#[^\\n]*)?(?:\\n|$)`, "y");
+    const tail = new RegExp(`(?:[ \\t]*\\)){${closes}}[ \\t]*(?:#[^\\n]*)?(?:\\r?\\n|$)`, "y");
     tail.lastIndex = end;
     if (!tail.test(code)) return null;
     if (lhs) {
       const targets = lhs[1].split(/\s*,\s*/);
       if (targets.length !== as.length || as.some((v, k) => targets[k] !== v)) return null;
-    } else if (start === i) inserts.push([i, as.join(", ") + " = "]);
+    } else if (start === i) inserts.push([i, as.join(", ") + (as.length === 1 && call[2].includes(",") ? ", = " : " = ")]); // (var('x,') gives a tuple)
     else return null;
   }
   // (the targets given, in one pass: last first above, so each position is the cell's as written)

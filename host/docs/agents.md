@@ -12,8 +12,8 @@ as the page sees them, the MCP tools and the subscription pool come in the next 
 `src/agents/programs.ts` looks for each program in this order:
 1. **Given when the host starts** (`SB_CLAUDE`, `SB_CODEX`): used as it is.
 2. **The host's own copy**, in `<host folder>/agents/<kind>-<version>/`.
-3. **One on the PATH**, if `--version` says it is at least the oldest the host works with (Claude Code 2.1.300,
-   Codex 0.170.0).
+3. **One on the PATH**, if `--version` says it is at least the oldest the host works with (Claude Code 2.1.354, the
+   first that knows Opus 5.6 and Sonnet 5.6 and asks for their whole output budget; Codex 0.170.0).
 4. **Otherwise none yet.** The host never runs a program it didn't find this way (an older one on the PATH is left
    alone): a turn then ends saying so, and the pinned version (`src/agents/pins.json`) is installed on first use:
    - it is the platform's npm package, fetched from the registry with no npm needed;
@@ -77,6 +77,29 @@ and for the session lookup a result needs.
   or the last lines of its stderr.
 - A rate limit marks the turn `limited` and is passed to the pool for that account, so the conversation can move to
   another subscription.
+
+## Claude's models
+
+The host offers the Claude models in `src/agents/claude-models.ts`, each by its exact API ID, and only the newest of
+each line. The table changes with each Claude Code pin bump; today, with 2.1.354:
+
+| model | ID |
+|---|---|
+| Opus 5.6 (the default) | `claude-opus-5-6` |
+| Fable 5.2 | `claude-fable-5-2` |
+| Sonnet 5.6 | `claude-sonnet-5-6` |
+| Haiku 5.5 | `claude-haiku-5-5` |
+
+Claude Code is always started with one of these exact IDs (`--model`), never an alias it resolves on its own, so the
+model a client shows is the model that runs. A conversation's saved model counts as its line's current one: an alias
+(`opus`), an older ID (`claude-opus-5-5`) or a dated one runs as `claude-opus-5-6`, and no model at all as the
+default, Opus 5.6. Codex's models and open models are their own, untouched by this. Clients get the list from
+`chat.list` (`claudeModels`, [chats.md](chats.md)).
+
+A process's model can change without the host: Claude Code's own `/model`, sent as a message, switches it. So the
+driver notes each process `/model` was sent to, and a model chosen after that (`chat.set`, even the one the process was
+started with) ends it: the next turn starts a new one, on the same session, with the chosen model's ID. With no model
+chosen since, the process is kept, on the model `/model` switched it to.
 
 ## Sessions and threads
 

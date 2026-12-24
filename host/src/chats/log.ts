@@ -6,7 +6,7 @@
 //   chunks/<a>-<b>.jsonl  closed chunks of events a..b, never changed again (Cloud keeps them as they close)
 // An event is {seq, t, method, params}: "chat.message" (a message, the person's or an agent's; one that starts a turn of
 // its own names it, turn_id), "chat.receipt" (what became of a message: delivered into a running turn, queued for the
-// next one, started with the next one, or dropped) or "turn.event" (a turn's event, as the drivers emit them, with the
+// next one, started with the next one, or dropped), "chat.ask" and "chat.dismiss" (questions.ts) or "turn.event" (a turn's event, as the drivers emit them, with the
 // agent that ran it). Messages and receipts are synced to disk as they're written (what a restart recovers from). The line format's version is meta's `log`; a log newer than this host reads is refused.
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, statSync, truncateSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
@@ -24,8 +24,13 @@ export type ChatMeta = {
   thread?: string;
   /** the person's choices for it: a model, a thinking level */
   model?: string; effort?: string;
-  /** what its agent asked the person (ask_person), until the person's next message */
+  /** the same choices as they were for the agents it isn't on now: back on one, they're its own again */
+  others?: Partial<Record<ChatAgent, { model?: string; effort?: string }>>;
+  /** what its agent last asked the person, as a host before questions had ids kept it (questions.ts works them out from
+   *  the log instead): read, never written */
   asking?: string;
+  /** the key its maker gave it (chat.create key): the same one again is this conversation, never a second */
+  key?: string;
 };
 
 export const LOG_FORMAT = 1;
@@ -35,8 +40,6 @@ const THREAD_RE = /^[0-9A-Za-z][0-9A-Za-z_-]{0,127}$/;
 // (a model or effort goes on an agent's argv as the value of --model or --effort: it starts with a letter or digit, so
 //  it can never be read as a flag of its own)
 const OPT_RE = /^[A-Za-z0-9][A-Za-z0-9._:\/-]{0,63}$/;
-/** the longest question an agent may ask the person (ask_person) */
-export const MAX_ASK = 4000;
 // (a chunk closes at a turn's end, and every CHUNK_EVENTS events in a long turn)
 const CHUNK_EVENTS = 500;
 
@@ -47,7 +50,9 @@ const isMeta = (m: any): m is ChatMeta => !!m && typeof m === "object"
   && (m.thread === undefined || (typeof m.thread === "string" && THREAD_RE.test(m.thread)))
   && (m.model === undefined || (typeof m.model === "string" && OPT_RE.test(m.model)))
   && (m.effort === undefined || (typeof m.effort === "string" && OPT_RE.test(m.effort)))
-  && (m.asking === undefined || (typeof m.asking === "string" && m.asking.length <= MAX_ASK));
+  && (m.others === undefined || (typeof m.others === "object" && m.others !== null && Object.entries(m.others).every(([a, c]: [string, any]) => (CHAT_AGENTS as readonly string[]).includes(a) && !!c && typeof c === "object"
+    && [c.model, c.effort].every((v) => v === undefined || (typeof v === "string" && OPT_RE.test(v))))))
+  && (m.asking === undefined || (typeof m.asking === "string" && m.asking.length <= 4000));
 
 export const CHAT_META: StateFormat<ChatMeta | null> = {
   name: "chat meta",

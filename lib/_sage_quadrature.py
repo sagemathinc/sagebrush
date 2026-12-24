@@ -1,5 +1,9 @@
 """Double precision quadrature (Piessens et al., QUADPACK, 1983).
 
+The algorithms are QUADPACK's (public domain). The order of evaluation
+and of the sums, and the defaults, were fitted to the results Sage 10.10
+prints.
+
 The symmetric rules below are computed from moments on [-1, 1]. Start
 with the monic Legendre polynomial P of degree n. Solve for monic Q of
 degree n+1 with integral(P Q x^j) = 0 for 0 <= j <= n. Interlace their
@@ -11,6 +15,7 @@ GK tables give nonnegative nodes in descending order, Gauss weights
 give only new nodes, then weights in order of evaluation, center last.
 """
 
+import bisect
 import math
 
 _GK15 = (
@@ -304,7 +309,8 @@ def _extrapolate(table, history, value, eps):
     return best, max(error, 5 * eps * abs(best))
 
 
-def _adaptive(f, a, b, eps_abs, eps_rel, limit, rule, extrapolate=False, eps=_EPS):
+def _adaptive(f, a, b, eps_abs, eps_rel, limit, rule, extrapolate=False, eps=_EPS, parts=None):
+    # A list given as parts receives the final parts (lo, hi, area, error).
     # Keep the larger-error half in the original slot. Sum the final
     # areas in slot order, independently of the running tolerance test.
     area, err, absolute, deviation = _pair(f, a, b, rule, eps)
@@ -312,8 +318,8 @@ def _adaptive(f, a, b, eps_abs, eps_rel, limit, rule, extrapolate=False, eps=_EP
     target = max(eps_abs, eps_rel * abs(area))
     if not math.isfinite(area) or not math.isfinite(err):
         # QAG bisects once before stopping on a nonfinite error. An
-        # isolated pole at the midpoint is no longer sampled on either half.
-        if not extrapolate and limit > 1 and math.isinf(area):
+        # isolated pole or 0/0 at the midpoint is no longer sampled on either half.
+        if not extrapolate and limit > 1 and not math.isfinite(area):
             mid = (a + b) * 0.5
             area = _pair(f, a, mid, rule, eps)[0] + _pair(f, mid, b, rule, eps)[0]
             count *= 3
@@ -324,7 +330,8 @@ def _adaptive(f, a, b, eps_abs, eps_rel, limit, rule, extrapolate=False, eps=_EP
         return area, err, count, 2
     if err == 0 or (err <= target and err != deviation):
         return area, err, count, 0
-    parts = [(a, b, area, err)]
+    parts = [] if parts is None else parts
+    parts.append((a, b, area, err))
     table, history = [area], []
     width = 0.375 * abs(b - a)
     wider_error = err
@@ -423,7 +430,9 @@ def _adaptive(f, a, b, eps_abs, eps_rel, limit, rule, extrapolate=False, eps=_EP
     return value, err, count * (2 * len(parts) - 1), status
 
 
-def _integrate(f, a, b, eps_abs, eps_rel, limit, rule, algorithm, checked=False):
+def _integrate(f, a, b, eps_abs, eps_rel, limit, rule, algorithm, checked=False, ends=None):
+    # A list given as ends receives the points where the final parts meet.
+    parts = []
     if eps_abs <= 0 and eps_rel < 50 * _EPS:
         return 0.0, 0.0
     # Extrapolating rules reserve a workspace slot after the first
@@ -448,11 +457,190 @@ def _integrate(f, a, b, eps_abs, eps_rel, limit, rule, algorithm, checked=False)
         else:
             def g(t):
                 return f(a + (1 - t) / t) / t / t
-        result = _adaptive(g, 0.0, 1.0, eps_abs, eps_rel, limit, _GK15, True)
+        result = _adaptive(g, 0.0, 1.0, eps_abs, eps_rel, limit, _GK15, True, parts=parts)
     else:
-        result = _adaptive(f, a, b, eps_abs, eps_rel, limit, _RULES[rule - 1])
+        result = _adaptive(f, a, b, eps_abs, eps_rel, limit, _RULES[rule - 1], parts=parts)
+    if ends is not None:
+        for t in {part[0] for part in parts} - {0.0 if infinite else a}:
+            x = (1 - t) / t if infinite else t
+            if not infinite:
+                ends.append(x)
+            else:
+                if math.isinf(b):
+                    ends.append((0.0 if math.isinf(a) else a) + x)
+                if math.isinf(a):
+                    ends.append((0.0 if math.isinf(b) else b) - x)
     if checked:
         if result[3] or not math.isfinite(result[0]):
             raise ValueError("numerical integration did not converge")
         return result[0]
     return result[:2]
+
+
+def _peak(f, lo, p, hi, base):
+    """(p, w): the top p of f between lo and hi, by golden section from the
+    best point p known, and the distance w at which f is half way down to
+    base."""
+    top = f(p)
+    w = 1e-9 * (hi - lo) + 2 * _EPS * abs(p) + 1e-300
+    for _ in range(80):
+        if hi - lo <= 1e-9 * max(abs(p), hi - lo, 1e-300):
+            break
+        q = p + 0.381966 * (hi - p) if hi - p > p - lo else p - 0.381966 * (p - lo)
+        v = f(q)
+        if v > top:
+            lo, hi = (p, hi) if q > p else (lo, p)
+            p, top = q, v
+        elif q > p:
+            hi = q
+        else:
+            lo = q
+    # (from the top outwards: f may be as high again far from the peak)
+    half = base + 0.5 * (top - base)
+    while w < abs(p) + 1.0 and (f(p + w) > half or f(p - w) > half):
+        w *= 2
+    return p, 0.5 * w
+
+
+def _descend(values, i, step):
+    """The least of values met going down from place i, up to a place without
+    a value (-inf); -inf when that is the first."""
+    if not (0 <= i + step < len(values) and values[i + step] > -math.inf):
+        return -math.inf
+    while 0 <= i + step < len(values) and -math.inf < values[i + step] <= values[i]:
+        i += step
+    return values[i]
+
+
+def _break_points(f, a, b, points):
+    """Points of ]a, b[ to split at, and an estimate of the integral of |f|.
+
+    An unbounded side is cut at the powers of 2 and a bounded interval into
+    eighths. Every part is sampled, more closely towards the given points
+    and the ends. Each narrow peak or dip seen there is framed by points at
+    distances growing from its width, so that no rule on the parts can pass
+    over it (QUADPACK's QAGP takes such points from the user).
+    """
+    if math.isinf(a) or math.isinf(b):
+        start = 0.0 if math.isinf(a) and math.isinf(b) else (b if math.isinf(a) else a)
+        cuts = {start}
+        for k in range(-4, 21):
+            if math.isinf(b):
+                cuts.add(start + 2.0 ** k)
+            if math.isinf(a):
+                cuts.add(start - 2.0 ** k)
+    else:
+        cuts = {a + (b - a) * k / 8 for k in range(9)}
+    cuts = sorted(cuts.union(p for p in points if a < p < b))
+    grid = {cuts[-1]}
+    for lo, hi in zip(cuts, cuts[1:]):
+        grid.update(lo + (hi - lo) * k / 24 for k in range(24))
+    for p in {c for c in points if a <= c <= b} | {c for c in (a, b) if math.isfinite(c)}:
+        for k in range(1, 25):
+            grid.update((p - 0.25 ** k, p + 0.25 ** k))
+    grid = sorted(t for t in grid if cuts[0] <= t <= cuts[-1])
+
+    def value(t):
+        # (a sample outside the interval, or without a value, is no peak)
+        v = float(f(t)) if a < t < b else math.nan
+        return v if math.isfinite(v) else None
+
+    values = [value(t) for t in grid]
+    mass = sum((abs(u or 0.0) + abs(v or 0.0)) * 0.5 * (hi - lo) for u, v, lo, hi in zip(values, values[1:], grid, grid[1:]))
+    peaks = []
+    for sign in (1, -1):
+        # the peaks, then the dips, each measured from its own foot
+        def height(t):
+            v = value(t)
+            return -math.inf if v is None else sign * v
+        heights = [-math.inf if v is None else sign * v for v in values]
+        for i in range(1, len(grid) - 1):
+            top = heights[i]
+            if top == -math.inf or not heights[i - 1] <= top >= heights[i + 1]:
+                continue
+            base = max(_descend(heights, i, -1), _descend(heights, i, 1))
+            if base == -math.inf:
+                base = min(0.0, top)
+            if not base < top:
+                continue
+            p, w = _peak(height, grid[i - 1], grid[i], grid[i + 1], base)
+            j = min(max(bisect.bisect_right(cuts, p), 1), len(cuts) - 1)
+            part = cuts[j] - cuts[j - 1]
+            near, cut = min((p - cuts[j - 1], cuts[j - 1]), (cuts[j] - p, cuts[j]))
+            # The width of a singularity at a cut shrinks with the distance to
+            # it: the extrapolation on the part beside it deals with that. A
+            # peak has a value at the cut too.
+            if w < part / 24 and (near >= 1e-3 * part or w >= 100 * near or height(cut) > 0.5 * (base + top)):
+                # (the narrowest first: the rule alone resolves a wave)
+                peaks.append(((w < part / 100, (top - base) * w), p, w, part, near))
+    peaks.sort(reverse=True)
+    framed = []
+    for _, p, w, part, near in peaks:
+        # (a flat top is seen at several places)
+        if len(framed) == 8 or any(abs(p - q) <= max(w, u) for q, u in framed):
+            continue
+        framed.append((p, w))
+        if near > 0.1 * w:
+            cuts.append(p)
+        while w < part:
+            cuts.extend((p - w, p + w))
+            w *= 4
+    return sorted({c for c in cuts if a < c < b}), mass
+
+
+def _confirmed(f, a, b, value, points, known=()):
+    """value, the integral of f from a to b by one adaptive rule, or a better
+    one where a second computation shows that the rule missed a peak or lost
+    digits at a singular endpoint.
+
+    The second computation is QAGS on the parts between the break points and
+    the points known, where the parts of the first rule met: what that rule
+    saw, this one sees too, with at least as many samples. It replaces value
+    only when its own error estimate is small. When it cannot tell, value
+    stands.
+    """
+    try:
+        cuts, mass = _break_points(f, a, b, points)
+        known = {p for p in known if a < p < b}
+        found = _on_parts(f, [a] + sorted(known.union(cuts)) + [b], value)
+        if found is None or found[1] > 1e-9 * abs(found[0]):
+            # The first rule crowds its parts at a singularity, down to where
+            # f is all rounding error. The extrapolation needs none of those,
+            # and _break_points samples closely there.
+            width = 1e-3 * (b - a if math.isfinite(b - a) else 1.0)
+            crowded = [p for p in (a, b, *points) if math.isfinite(p)]
+            known = {p for p in known if all(abs(p - q) > width for q in crowded)}
+            found = _on_parts(f, [a] + sorted(known.union(cuts)) + [b], value)
+    except (ArithmeticError, ValueError):
+        return value
+    if found is None:
+        return value
+    second, error = found
+    if abs(value - second) <= error + 1e-13 * max(abs(second), mass) or error > 1e-9 * abs(second):
+        return value
+    return second
+
+
+def _on_parts(f, ends, value):
+    """(integral, error estimate) of f as a sum over the parts between
+    consecutive ends, for an integral near value. None when a part has no
+    value or the sum takes too many samples."""
+    small = 1e-13 * max(abs(value), 1e-300)
+    parts, error, count = [], 0.0, 0
+    for lo, hi in zip(ends, ends[1:]):
+        # (an unbounded part is as wide as its end is far: the tail of
+        # 1/x^2 past 2^20 is all within t < 1e-6 otherwise)
+        if math.isinf(lo):
+            scale = max(abs(hi), 1.0)
+            part = _adaptive(lambda t: scale * f(hi - scale * (1 - t) / t) / t / t, 0.0, 1.0, small, 1e-12, 60, _GK15, True)
+        elif math.isinf(hi):
+            scale = max(abs(lo), 1.0)
+            part = _adaptive(lambda t: scale * f(lo + scale * (1 - t) / t) / t / t, 0.0, 1.0, small, 1e-12, 60, _GK15, True)
+        else:
+            part = _adaptive(f, lo, hi, small, 1e-12, 60, _GK61, True)
+        parts.append(part[0])
+        error += part[1]
+        count += part[2]
+        if count > 60000 or not math.isfinite(part[0] + error):
+            return None
+    return math.fsum(parts), error

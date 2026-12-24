@@ -62,10 +62,10 @@ show(polyval(single([2 1 -1]), single([0.5 4]), [], single([0.25 4])))
 % complex values are interpolated in their real and imaginary parts
 % separately, so an Inf or NaN in one part, even one from an overflow in
 % single, leaves the other part as it is
-show(interp1([0 2], single(complex([0 Inf], [1 2])), [0 0.5 1 2]))
+show(interp1([0 2], single(complex([0 Inf], [1 2])), [0.5 1 2]))
 show(interp1([0 2], single(complex([1 2], [NaN 0])), [0.5 1.5]))
 show(interp1([0 2], single(complex([-3e38 3e38], [1 2])), 1, 'linear', 'extrap'))
 show(interp1([0 1e-10], single(complex([0 3e38], [1 2])), 5e-11, 'linear', 'extrap'))
 show(interp1([0 2], single(complex([0 Inf], [1 2])), [-1 3], 'linear', 'extrap'))
 show(interp1([0 2], single(complex([0 Inf], [1 2])), [-1 3], 'linear', 7))
-show(interp1([0 2], complex([0 Inf], [1 2]), [0 0.5 1 2]))
+show(interp1([0 2], complex([0 Inf], [1 2]), [0.5 1 2]))

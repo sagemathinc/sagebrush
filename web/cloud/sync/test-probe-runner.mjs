@@ -42,22 +42,24 @@ const goodRun = (f) => ({
 const goodCheck = { tables: [], runtime_tables: [], databaseSize: 4096, alarm: null };
 
 /** Run the runner against a server answering `answer(op, fixture)` ({status, body}); its record, output and exit. */
-async function runWith(answer) {
-  const seen = [];
+async function runWith(answer, { waitMs = 20_000 } = {}) {
+  const seen = [], waits = [], sockets = new Set();
   const server = createServer((req, res) => {
     let body = "";
     req.on("data", (d) => (body += d));
     req.on("end", () => {
       const b = JSON.parse(body);
-      seen.push({ op: b.op, fixture: b.fixture, run: b.run, token: b.token });
-      const a = answer(b.op, b.fixture);
+      if (b.op === "version") waits.push({ before: seen.length, token: b.token }), sockets.add(req.socket);
+      else seen.push({ op: b.op, fixture: b.fixture, run: b.run, token: b.token });
+      const a = answer(b.op, b.fixture, waits.length);
+      if (a.hang) return;
       res.writeHead(a.status ?? 200, { "content-type": "application/json" });
-      res.end(typeof a.body === "string" ? a.body : JSON.stringify({ op: b.op, fixture: b.fixture, run: b.run, name: "doc:x:y", version: VERSION, driver, result: a.body }));
+      res.end(typeof a.body === "string" ? a.body : JSON.stringify({ op: b.op, fixture: b.fixture, run: b.run, name: "doc:x:y", version: a.version ?? VERSION, driver, result: a.body }));
     });
   });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   const out = mkdtempSync(join(tmpdir(), "probe-runner-mock-"));
-  const env = { ...process.env, DEV_AUTH_TOKEN: TOKEN, EXPECT_VERSION: VERSION, PROBE_ORIGIN: `http://127.0.0.1:${server.address().port}`, OUT_DIR: out, CLOUD_SHA: "c".repeat(40), CORE_SHA: "d".repeat(40) };
+  const env = { ...process.env, DEV_AUTH_TOKEN: TOKEN, EXPECT_VERSION: VERSION, PROBE_ORIGIN: `http://127.0.0.1:${server.address().port}`, OUT_DIR: out, CLOUD_SHA: "c".repeat(40), WAIT_MS: String(waitMs), WAIT_POLL_MS: "10", CORE_SHA: "d".repeat(40) };
   const child = spawn(process.execPath, [join(here, "dev-dbsize-probe.mjs")], { env });
   let stdout = "", stderr = "";
   child.stdout.on("data", (d) => (stdout += d));
@@ -69,7 +71,7 @@ async function runWith(answer) {
   const rec = file ? JSON.parse(readFileSync(file, "utf8")) : null;
   const mode = file ? (statSync(file).mode & 0o777).toString(8) : null;
   const sha = file ? createHash("sha256").update(readFileSync(file)).digest("hex") : null;
-  return { code, stdout, stderr, rec, mode, sha, seen };
+  return { code, stdout, stderr, rec, mode, sha, seen, waits, sockets: sockets.size };
 }
 /** The common fail-closed expectations, and the named failure. */
 function closedFail(r, what, named) {
@@ -84,12 +86,49 @@ function closedFail(r, what, named) {
   }
   ok(!JSON.stringify(r.rec).includes(TOKEN) && !r.stdout.includes(TOKEN), `${what}: the token is in neither the record nor the output`);
 }
-const answer = (over) => (op, f) => over(op, f) ?? { body: op === "run" ? goodRun(f) : op === "check" ? goodCheck : { attempts: [] } };
+const answer = (over) => (op, f, n) => over(op, f, n) ?? { body: op === "run" ? goodRun(f) : op === "check" ? goodCheck : { attempts: [] } };
 
 // the control: well-formed answers pass
 {
   const r = await runWith(answer(() => null));
   ok(r.code === 0 && /^PASS/m.test(r.stdout) && r.rec?.evaluation?.pass === true && r.mode === "444", `control: well-formed answers PASS, frozen (exit ${r.code}; ${r.stdout.split("\n").find((l) => /PASS|FAIL/.test(l))})`);
+}
+// the wait for the new version: nothing is sent to a fixture until 5 answers in a row are the expected version's
+{
+  const passed = (r, what) => ok(r.code === 0 && r.rec?.evaluation?.pass === true && r.rec.wait.agreed === true, `${what}: PASS (exit ${r.code}; ${r.stdout.slice(0, 300)} ${r.stderr.slice(0, 300)})`);
+  const first = (r, what, n) => ok(r.waits.length === n && r.waits.every((w) => w.before === 0) && r.rec.wait.answers.length === n && r.rec.requests.every((q) => q.op !== "version"), `${what}: ${n} version requests, all before the first fixture, kept apart from the fixtures' (${r.waits.length})`);
+  const now = await runWith(answer(() => null));
+  passed(now, "wait: the version already live"), first(now, "wait: the version already live", 5);
+  ok(now.sockets === 5, `wait: each version request on a connection of its own (${now.sockets})`);
+  // (the old Worker's code answers 404 to the op it doesn't know; with this code already, its own version)
+  const old = (upTo, a) => answer((op, f, n) => (op === "version" && n <= upTo ? a : null));
+  const r1 = await runWith(old(3, { status: 404, body: "" }));
+  passed(r1, "wait: an old Worker without the op"), first(r1, "wait: an old Worker without the op", 8);
+  const r2 = await runWith(old(3, { version: "old-version", body: null }));
+  passed(r2, "wait: an old version"), first(r2, "wait: an old version", 8);
+  // (the row starts over: 4 new, 1 old, then 5 new)
+  const r3 = await runWith(answer((op, f, n) => (op === "version" && n === 5 ? { version: "old-version", body: null } : null)));
+  passed(r3, "wait: an old answer in between"), first(r3, "wait: an old answer in between", 10);
+  // (never agreeing: the wait ends, every fixture runs once, and the answers' own versions decide)
+  const never = answer((op) => (op === "version" ? { status: 404, body: "" } : null));
+  const r4 = await runWith(never, { waitMs: 5000 });
+  ok(r4.code === 0 && r4.rec.wait.agreed === false && r4.rec.wait.answers.length > 1 && r4.rec.wait.ms <= 20_000, `wait: past it, the fixtures' own answers decide: PASS when each is the expected version's (exit ${r4.code})`);
+  const r5 = await runWith(answer((op, f) => (op === "version" || (op === "run" && f === "f1") ? { version: "old-version", body: op === "run" ? goodRun(f) : null } : null)), { waitMs: 200 });
+  closedFail(r5, "wait: one fixture still answered by the old version", /every response carries the expected deployment version/);
+  // (a request nobody answers is cut off at the wait's end, not after a request's own 10 s)
+  const r7 = await runWith(answer((op, f, n) => (op !== "version" ? null : n < 4 ? { status: 404, body: "" } : { hang: true })), { waitMs: 1500 });
+  ok(r7.code === 0 && r7.rec.wait.agreed === false && r7.rec.wait.answers.length === 4 && /Timeout/.test(r7.rec.wait.answers[3].transport_error) && r7.rec.wait.ms < 5000, `wait: an unanswered request ends with the wait (${JSON.stringify(r7.rec?.wait)})`);
+  // (the route's limit, 60 a minute from one address: in any minute at most the fixtures' requests, each with a clean-up,
+  //  the canary's first, and polls at the faster of the two runners' paces)
+  const source = (f) => readFileSync(join(here, f), "utf8"), num = (s, re) => Number(re.exec(s)?.[1]?.replace("_", ""));
+  const pace = Math.min(num(source("dev-dbsize-probe.mjs"), /WAIT_POLL_MS \?\? (\d+)/), num(source("dev-purge-canary.mjs"), /POLL_MS \?\? (\d+)/));
+  const limit = num(source("../site/cloudflare.config.ts"), /SYNC_PREAUTH: bindings\.rateLimit\(\{[^}]*limit: (\d+), period: 60 /);
+  const most = 3 * Object.keys(SPECS).length + 1 + Math.floor(60_000 / pace) + 1;
+  ok(limit > 0 && pace > 0 && most <= limit, `the two runners, one after the other, stay within the route's limit: at most ${most} requests in any minute, of ${limit}`);
+  // (agreed, then one old answer to a fixture all the same: still a FAIL)
+  const r6 = await runWith(answer((op, f) => (op === "check" && f === "f3" ? { version: "old-version", body: goodCheck } : null)));
+  closedFail(r6, "wait: agreed, then an old answer", /every response carries the expected deployment version/);
+  ok(r6.rec.wait.agreed === true, "wait: agreed, then an old answer: the wait had ended well");
 }
 // CORR-PR23-1's two reproductions, and their kin
 closedFail(await runWith(answer((op, f) => (op === "run" && f === "f2" ? { body: { ...goodRun(f), after: {} } } : null))), "after: {}", /f2: no fixture table after the clean-up/);

@@ -57,6 +57,17 @@ const tok = async (label) => (await (await post("/api/relay/v1/tokens", { label 
 const HOST_TOKEN = await tok("site host"), CLIENT_TOKEN = await tok("site page");
 ok(/^sbr_/.test(HOST_TOKEN ?? "") && /^sbr_/.test(CLIENT_TOKEN ?? ""), "(two relay tokens made on the site)");
 
+// ---- the page is told of a site's own relay only by a self-hosted site (web/cloud/portable/sync-server.ts): never here
+const me = await dispatch(mf, base + "/api/share/me", { headers: { cookie } });
+const meText = await me.text();
+ok(me.status === 200 && JSON.parse(meText).account_id === A && !("relay" in JSON.parse(meText)), "the hosted site's GET /api/share/me never has a `relay` field, though it serves the relay to this account", meText);
+{
+  // (a text or JSON binding of the self-hosted server's name wouldn't do it either: web/cloud/portable/test/relay.ts)
+  const root = join(here, "../../.."), sh = (...a) => spawnSync("git", a, { cwd: root, encoding: "utf8" }).stdout.trim().split("\n").filter(Boolean);
+  const names = sh("grep", "-l", "HOST_RELAY_SELF", "--", "web/cloud", ".github", "scripts").filter((f) => !/^web\/cloud\/(portable|hostrelay)\//.test(f));
+  ok(names.length === 0, "…and no Worker's configuration or deployment names it", names);
+}
+
 // ---- the host and the page
 const run = spawnSync("bun", [join(here, "../../../host/test/hostrelay-site-host.mjs")], { encoding: "utf8", timeout: 100_000, env: { ...process.env, SITE: base, RELAY: `${base}/relay`, HOST_TOKEN, CLIENT_TOKEN } });
 let o = {};

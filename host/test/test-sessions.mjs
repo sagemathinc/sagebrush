@@ -43,6 +43,7 @@ const throws = (f, re, what) => { let e = null; try { f(); } catch (x) { e = x; 
   t += 5 * 60_000 + 1;
   const late = s.hello(b, { kind: "browser", code: "X" });
   ok(!late.ok && late.reason === "expired", "a code after its 5 minutes: expired", late);
+  ok([none, again, late].every((x) => /`~\/\.sagebrush-host\/bin\/current pair`/.test(x.message)), "a link that's used, expired or replaced: the refusal names the command that makes a new one", [none, again, late].map((x) => x.message));
   const { code: c2 } = s.newCode();
   t += 5 * 60_000 + 1;
   ok(!s.hello(b, { kind: "browser", code: c2 }).ok, "…even the right one");

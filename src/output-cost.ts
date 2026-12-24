@@ -1,3 +1,6 @@
+// Maximum serialized control redraw, shared with the fallback worker.
+export const UPDATE_MAX_BYTES = 256 * 1024;
+
 // What a display costs against an output budget (board run's: the worker,
 // src/notebook-session.ts, and the main thread, src/board-run.ts collect,
 // charge it the same): its strings, its MIME types' names and an envelope

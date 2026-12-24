@@ -18,14 +18,18 @@ download signed and install when the person asks, rolling back by themselves if 
 
 | file | what |
 |---|---|
-| `src/cli.ts` | the executable's commands: `run`, `install`, `uninstall`, `upgrade`, `rollback`, `adopt`, `version`, `tools-server` |
+| `src/cli.ts` | the executable's commands: `run`, `install`, `uninstall`, `pair`, `upgrade`, `rollback`, `adopt`, `version`, `tools-server` |
 | `src/release/upgrade.ts` | the signed manifest, the install layout (`versions/`, `bin/current`, `bin/previous`), a pending upgrade's health and rollback, draining, verified downloads, the updater |
-| `src/release/admin.ts` | upgrading the running host: the local admin endpoint (127.0.0.1, a token in a 0600 file) and `host.status` / `host.upgrade` |
-| `src/release/service.ts` | the systemd user unit and the LaunchAgent, `install`, `uninstall`, `adopt`, and the `upgrade` / `rollback` commands |
+| `src/release/admin.ts` | upgrading the running host: the local admin endpoint (a Unix socket only this user can reach, and a token; also `pair`, and an install over a running host) and `host.status` / `host.check` / `host.upgrade` |
+| `src/release/ask.ts` | asking the running host from the command line: which socket is trusted, and each answer checked before it's printed |
+| `src/release/own.ts` | the host's own files in its folder, told from others; the folders a host can't have |
+| `src/options.ts` | the host's options, read by the host and, before anything changes, by `install` |
+| `src/release/advice.ts` | what the command line tells the person to do next: commands by their full path, where a pairing link works, lingering, a shell with no user session |
+| `src/release/service.ts` | the systemd user unit and the LaunchAgent, `install`, `uninstall`, `adopt`, and the `pair` / `upgrade` / `rollback` commands |
 | `src/release/key.ts`, `version.ts` | the active and recovery keys and the channel a build embeds (a release build refuses the prototype's key), and its version |
 | `build.ts` | `bun build --compile`, one executable per platform |
 | `install.sh` | the one-line installer: the manifest's signature, the executable's sha256, then `install` |
-| `docker/` | the container: its Dockerfile and the entrypoint that restarts the host for an upgrade |
+| `docker/` | the container: its Dockerfile, the entrypoint that restarts the host for an upgrade, and `sagebrush-host` for `docker exec` |
 | `release/manifest.ts`, `release/install-sh.ts` | a release's unsigned manifest, and its install.sh with the production keys filled in |
 | `release/sign.sh`, `release/workflow.yml` | the signer (OpenSSL only: manifests, and key statements by the recovery key), and the proposed two-job release workflow |
 
@@ -40,6 +44,7 @@ one rule: the host's own folder (its keys, devices, admin token, conversations) 
 | `src/files/place.ts` | the files: read, write (atomic, etag-guarded), list and pages in the tree's order, move, copy, the Trash, search; the host's folder refused by real path |
 | `src/files/noreplace.ts` | a rename that never replaces anything, in one step where the system has it (Linux `renameat2`, macOS `renameatx_np`, through Bun's FFI) |
 | `src/files/watch.ts` | folder watches: one OS watch a folder, capped per connection and per host, ended with the connection |
+| `src/files/agent-path.ts` | a path as an agent writes it, for the tools that keep one |
 | `src/files/edit.ts` | revisions (a file's SHA-256) and exact edits, so an agent never writes over a change it hasn't read |
 | `src/verbs/fs.ts` | `fs.home`, `fs.list`, `fs.stat`, `fs.read`, `fs.write`, `fs.mkdir`, `fs.rename`, `fs.copy`, `fs.trash`, `fs.trashList`, `fs.restore`, `fs.watch`, `fs.unwatch`, `fs.search`; `fs.changed` to the watching connection |
 | `src/tools/file-tools.ts` | the agents' `ls`, `read`, `write`, `edit`, `search`, `copy`, `move`, `trash`, by address (`<place>:~/…`, `<place>:/…`) |
@@ -70,11 +75,17 @@ conversations themselves, and their verbs, are in `src/chats/` and `src/verbs/ch
 |---|---|
 | `src/agents/programs.ts`, `pins.json` | which program runs (given, the host's copy, the PATH), and installing the pinned version (sha512, size) |
 | `src/agents/claude.ts` | Claude Code: stream-json, one process per conversation on its session, streaming, steering, artifacts |
+| `src/agents/claude-models.ts` | the Claude models offered (exact IDs, "Opus 5.6"), the newest of each line; a saved alias or older ID read as its line's current one |
 | `src/agents/codex.ts` | Codex: `app-server`, the conversation's thread, steering, rate limits |
 | `src/agents/turn.ts`, `tools.ts` | the turn events' shapes, and tool calls in words |
 | `src/chats/log.ts`, `chats.ts` | conversations: the numbered event log on disk, messages starting, steering or queueing turns ([docs/chats.md](docs/chats.md)) |
-| `src/verbs/chat.ts` | `chat.create`, `chat.list`, `chat.send`, `chat.events`, `chat.interrupt`, `chat.set`, `chat.remove`, and the `chat.event` / `chat.list` notifications |
+| `src/chats/questions.ts` | the agents' open questions to the person ([docs/tools.md](docs/tools.md)) |
+| `src/system-text.ts` | what every agent on the host is told as it starts |
+| `src/verbs/chat.ts` | `chat.create`, `chat.list`, `chat.send`, `chat.questions`, `chat.answer`, `chat.dismiss`, `chat.events`, `chat.interrupt`, `chat.set`, `chat.remove`, and the `chat.event` / `chat.list` notifications |
 | `src/memory/store.ts`, `src/checks/checks.ts` | memory: notes as files, the person's word vs an agent's, what a turn is given; checks: the one allowlisted, cached way to check a PR, a run or a file ([docs/memory.md](docs/memory.md)) |
+| `src/board/store.ts`, `person.ts` | the message board: threads the agents post to, one agent's claim at a time, and the person's posts, which are instructions ([docs/board.md](docs/board.md)) |
+| `src/watches/watches.ts`, `budget.ts`, `src/verbs/sensor.ts`, `src/tools/watch-tools.ts` | watches: what can wake an agent (a PR, a repo, a reminder, a file), read through the checks module; wakes as the host's messages; the person's pause, the wake budget, one overview ([docs/sensors.md](docs/sensors.md)) |
+| `src/sensors/sensors.ts`, `schedule.ts`, `src/tools/sensor-tools.ts` | sensors: scripts and prompts on a schedule, proposed by an agent, approved by the person by their exact sha, only the host's approved copy run ([docs/sensors.md](docs/sensors.md)) |
 | `src/tools/` | the agents' tools over MCP: the table, the loopback endpoint (a conversation's own token), the MCP server the agents start, how each program is told, `ask_person` ([docs/tools.md](docs/tools.md)) |
 | `src/agents/accounts.ts` | which subscription a turn runs on: the pool (`src/pool.ts`), sticky per conversation, a limited one left for another |
 | `src/main.ts` | `sagebrush host` assembled: transport, verbs, conversations, tools; the pairing link (in the fragment) in its own terminal |
@@ -95,6 +106,7 @@ encrypted:
 | `src/link/keys.ts` | the host's keys (Ed25519 for the relay, X25519 for Noise), a versioned state file at 0600; the prototype's migrated |
 | `src/link/channel.mjs` | the channel on master's Noise core (`web/workspace/fleet/channel/noise-core.mjs`): IK, AES-GCM, text in pieces |
 | `src/link/conn.ts`, `relaylink.ts`, `loopback.ts` | a connection is its device key, by either way in: the relay's pipes, or loopback with the same Noise channel |
+| `src/link/port.ts` | the loopback port: chosen at the first start, then kept |
 | `src/link/pair-link.ts` | the pairing link for the host's own terminal or panel: the site's Agents page, the pairing in the URL's fragment (never its query), its relay the base URL the host dials |
 | `src/sessions.ts` | the person's devices: the one-time pairing code, adding with a fingerprint confirmation, removal, the idle limit |
 | `src/verbs/device.ts` | `hello`, `device.add`, `device.remove`, `device.list` |
@@ -108,7 +120,7 @@ host knows a device by that key whichever way it comes, the relay or loopback; n
 local (on a shared computer every agent and every user is local).
 - **Pairing:** an unknown key is let in only with the host's one-time code, which the host shows in its own terminal
   or panel, never in a message. The code works once, for 5 minutes, and after 5 wrong tries pairing locks until a new
-  code is made on the host.
+  code is made on the host (`sagebrush-host pair`).
 - **Adding from a device the host knows** (`device.add`) is two calls, never one: the request answers the new key's
   fingerprint, the person compares it with the one the new device shows, and only a second call with that
   fingerprint adds it. A new device is announced to the connected ones (`device.added`) and in the host's log.
@@ -116,6 +128,10 @@ local (on a shared computer every agent and every user is local).
   device makes a new key to come back).
 - A device unused for 90 days is let go (it pairs again); each device's last use is in `device.list`. A connection
   that sends nothing for 30 minutes is closed.
+- **Sign out** in the site's account menu forgets the browser's paired hosts (`web/workspace/hostlink/sign-out.ts`):
+  its host records, its device key, its open host connections and any pairing under way, in every tab. The host lists
+  the old key until it's removed there or let go, but nothing can use it. Only that menu's Sign out forgets hosts: a
+  browser that wasn't signed out there stays paired, so on a shared computer choose it when you're done.
 
 ### The relay: what it sees
 
@@ -132,6 +148,22 @@ It logs host ids, accounts and refusals, and once an hour each account's pipes a
 or an address. Its limits: WebSocket connections per IP and in all, registrations per IP per minute, pipes per host
 id open at once and opened per minute (a token bucket), frame size (one Noise message), deadlines to register and to accept, pipe idle time, bytes held before the host
 accepts and bytes buffered for a reader that stopped reading.
+
+The token list (`--tokens FILE`) is a versioned state file. It holds each token's SHA-256, never the token:
+
+```json
+{"v":1,"data":{"tokens":[{"sha256":"<64 hex>","account":"..."}]}}
+```
+
+- `sha256`: `printf %s "$TOKEN" | sha256sum`, 64 lowercase hex digits. A token has at least 16 characters; make one with
+  `openssl rand -base64 32`.
+- `account`: 1 to 200 characters, any name you choose. A client reaches only hosts registered under its own token's
+  account, so give a person's host and their clients the same one.
+- The file is read again when it changes, so adding or removing a line needs no restart. A removed token opens nothing
+  new; what it has open stays open. A bad file stops the relay at start; a bad edit later leaves the last good list.
+
+A self-hosted Sagebrush site can be the relay itself, with no token file
+(`web/cloud/portable/RUNBOOK.md`, section 14).
 
 ## P0, foundations
 

@@ -6,17 +6,30 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ACCOUNTS, accountChoice } from "../src/agents/accounts.ts";
+import { CLAUDE_CHOICES, codexCatalog, modelChoices } from "../src/agents/models.ts";
 import { startHost } from "../src/main.ts";
+import { adminCall } from "../src/release/ask.ts";
+import { readPending, writePending } from "../src/release/upgrade.ts";
+import { VERSION } from "../src/release/version.ts";
 import { ERR } from "../src/protocol.ts";
 import { writeState } from "../src/state-file.ts";
 import { newDevice, pairedClient } from "./client.mjs";
-import { check, spawnTracked, tempHome, until } from "./kit.mjs";
+import { check, freePort, spawnTracked, tempHome, until } from "./kit.mjs";
 
 const { ok, done } = check("host");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const home = tempHome();
 const STUBS = new URL("./stubs/", import.meta.url).pathname;
 process.env.STUB_LOG = join(home, "stub.log");
+
+// ================= the model choices: an empty Codex catalog isn't kept (Codex installed after the first ask)
+{
+  let bin = join(home, "no-codex-here");
+  const choices = modelChoices({ codexBin: () => bin });
+  ok((await choices.get()).codex.models.length === 0, "no Codex yet: no Codex models");
+  bin = join(STUBS, "codex");
+  ok((await choices.get()).codex.models.map((m) => m.slug).join() === "gpt-stub,gpt-stub-mini", "Codex installed later: its catalog is read on the next ask, without a restart");
+}
 
 // ================= the subscriptions
 {
@@ -41,6 +54,14 @@ process.env.STUB_LOG = join(home, "stub.log");
   ok(refused([{ id: "../x", agent: "claude" }]) && refused([{ id: "x", agent: "gemini" }]) && refused([{ id: "x", agent: "claude", configDir: "" }]), "an id with odd characters, an unknown program, an empty config folder: refused");
 }
 
+// ================= the models a client may choose
+{
+  ok(codexCatalog("not json").length === 0 && codexCatalog("{}").length === 0 && codexCatalog(JSON.stringify({ models: "x" })).length === 0, "Codex's catalog: output that isn't a catalog gives no models (its default only)");
+  const many = codexCatalog(JSON.stringify({ models: Array.from({ length: 60 }, (_, i) => ({ slug: `m${i}`, visibility: "list", priority: i })) }));
+  ok(many.length === 40 && many[0].slug === "m0", "…at most 40 models, by priority");
+  ok(codexCatalog(JSON.stringify({ models: [{ slug: "-m", visibility: "list" }, { slug: "ok", visibility: "list", display_name: "x".repeat(200) }] })).map((m) => `${m.slug}:${m.name.length}`).join() === "ok:60", "…a slug that could be read as a flag left out; names cut to 60 characters");
+}
+
 // ================= the host, in this process
 {
   const H = startHost({ dir: join(home, "state"), name: "test host", work: join(home, "work"), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, release: { version: "0.1.0-dev", keys: { active: "", recovery: "" }, channel: "dev", service: false }, log: () => {} });
@@ -54,17 +75,24 @@ process.env.STUB_LOG = join(home, "stub.log");
   const cr = await client.call("chat.create", { agent: "claude", title: "first" });
   const id = cr.result?.conversation?.id;
   ok(/^[a-z2-7]{16}$/.test(id ?? ""), "chat.create works on the assembled host", cr);
+  ok(/called test-host\b/.test(H.chats.claude.o.system(id)) && H.chats.claude.o.system(id).includes("test-host:~/"), "its agents are told the computer's name and how its files are named");
   await client.call("chat.send", { conversation: id, id: "m1", text: "hello host" });
   ok(await until(() => client.notes.some((n) => n.method === "chat.event" && n.params.event.params.event?.type === "turn_finished"), 15_000), "a turn runs on the stub agent, its events notified to the client");
   ok(client.notes.some((n) => n.method === "chat.event" && n.params.event.params.event?.text === "stub reply to: hello host"), "…with the reply");
   // (the agent's own tool, through the host's endpoint, for its conversation)
   const r = await H.tools.call(id, "ask_person", { question: "Shall I go on?" });
-  ok(/finish your turn/.test(r.text) && await until(() => client.notes.some((n) => n.method === "chat.event" && n.params.event.method === "chat.ask")), "ask_person: the question reaches the client as a chat.event");
+  ok(/^Asked \(q1\)/.test(r.text) && await until(() => client.notes.some((n) => n.method === "chat.event" && n.params.event.method === "chat.ask")), "ask_person: the question reaches the client as a chat.event");
+  // (what a client may choose per conversation: the Claude models and levels, Codex's catalog from the program itself)
+  const models = (await client.call("chat.models", {})).result;
+  ok(models?.claude?.models?.map((m) => m.slug).join() === CLAUDE_CHOICES.map((m) => m.slug).join() && /^claude-opus-\d/.test(CLAUDE_CHOICES[0].slug) && models.claude.models.every((m) => /\d$/.test(m.name)) && models.claude.efforts.includes("high"), "chat.models: the Claude models by exact version, and Claude Code's thinking levels", models);
+  ok(models?.codex?.models?.map((m) => m.slug).join() === "gpt-stub,gpt-stub-mini" && models.codex.models[0].isDefault === true, "…and Codex's own catalog (its listed models, by priority; a hidden one and one that isn't a plain option left out)", models?.codex);
+  ok(models?.codex?.models?.[0]?.efforts?.join() === "medium", "…each Codex model with its levels, a level that isn't a plain option left out");
   const list = await client.call("chat.list", {});
   ok(list.result?.chats?.[0]?.asking === "Shall I go on?", "…and chat.list shows the conversation waiting for the person");
   // (upgrades, from a paired device: the status, and an upgrade refused when the host isn't under a service)
   const hs = await client.call("host.status", {});
   ok(hs.result?.version === "0.1.0-dev" && hs.result?.service === false && hs.result?.installed === false, "host.status: the version, not under a service, not installed", hs);
+  ok(hs.result?.turns === 0 && (await client.call("host.check", {})).result?.version === "0.1.0-dev", "…how many turns run; host.check answers the same, at once", hs);
   const hu = await client.call("host.upgrade", { when: "now" });
   ok(hu.result?.ok === false && /service/.test(hu.result?.error), "host.upgrade not under a service: refused, saying why", hu);
   ok((await client.call("host.upgrade", { when: "soon" })).error?.code === -32602, "host.upgrade: when is idle or now");
@@ -130,7 +158,7 @@ process.env.STUB_LOG = join(home, "stub.log");
   ok(await until(() => finished(O).length === 1), "(a turn with only an old Claude Code on the PATH)");
   const err = O.after(0, 1e9).find((e) => e.params.event?.type === "turn_error")?.params.event.message ?? "";
   const runsAfter = readFileSync(process.env.STUB_LOG, "utf8").split("\n").filter((l) => l.includes('"argv":["-p"')).length;
-  ok(/isn't installed|older than 2\.1\.300/.test(err) && runsAfter === runsBefore, "only an old Claude Code on the PATH: never run; the turn says so (and the pinned one is installed)", err);
+  ok(/isn't installed|older than 2\.1\.354/.test(err) && runsAfter === runsBefore, "only an old Claude Code on the PATH: never run; the turn says so (and the pinned one is installed)", err);
   H2.stop();
   // (a start that fails after the tool endpoint is up: nothing is left listening, and the process can exit)
   const sdir = join(home, "r1-fail");
@@ -151,5 +179,86 @@ process.env.STUB_LOG = join(home, "stub.log");
   ok(/loopback port \d+/.test(out), "…and the loopback port");
   p.kill("SIGTERM");
   ok(await until(() => p.exitCode !== null, 5000) && p.exitCode === 0, "SIGTERM: it stops cleanly", p.exitCode);
+}
+// ================= under its service: no link in the log, and a taken port is waited for
+{
+  const dir = join(home, "svc");
+  const start = (args, env = {}) => {
+    const p = spawnTracked(process.execPath, [new URL("../src/cli.ts", import.meta.url).pathname, "run", "--dir", dir, "--work", join(home, "cliwork"), ...args], { env: { ...process.env, SB_CLAUDE: join(STUBS, "claude"), SB_CODEX: join(STUBS, "codex"), SB_HOST_SERVICE: "1", ...env }, stdio: ["ignore", "pipe", "pipe"] });
+    const r = { p, out: "" };
+    p.stdout.on("data", (d) => { r.out += d; }); p.stderr.on("data", (d) => { r.out += d; });
+    return r;
+  };
+  const stop = async (r) => { r.p.kill("SIGTERM"); await until(() => r.p.exitCode !== null, 5000); return r.p.exitCode; };
+  const P = await freePort(), sq = Bun.listen({ hostname: "127.0.0.1", port: P, socket: { data() {} } });
+  mkdirSync(dir, { recursive: true });
+  writePending(dir, { from: "0.0.1", to: VERSION, attempts: 0, at: Date.now() });
+  let r = start(["--port", String(P)]);
+  const s = await until(async () => { const x = await adminCall(dir, "status"); return x?.waiting && x; }, 15_000);
+  await sleep(4000);
+  ok(s?.waiting?.port === P && /is taken/.test(s.waiting.why) && r.p.exitCode === null && r.out.split("is taken").length === 2 && !/#pair=/.test(r.out), "its port taken, under the service: the host stays, says so once, and answers the command line", { s, out: r.out });
+  ok(readPending(dir)?.attempts === 0, "…and its start isn't counted against a new version", readPending(dir));
+  sq.stop(true);
+  const up = await until(async () => { const x = await adminCall(dir, "status"); return x && !x.waiting && x; }, 15_000);
+  ok(up?.port === P && up.pid === r.p.pid && !readPending(dir), "the port free again: the same process starts, on it, and is healthy", up);
+  ok(/is running/.test(r.out) && !/#pair=/.test(r.out) && / pair /.test(r.out), "under the service no pairing link is in the log: it names the command that makes one", r.out);
+  ok(await stop(r) === 0 && !existsSync(join(dir, "state", "admin.json")), "SIGTERM: it stops cleanly");
+  r = start(["--port", String(P)], { SB_HOST_SERVICE: "" });
+  ok(await until(() => /#pair=/.test(r.out), 15_000), "in a terminal it prints a link");
+  await stop(r);
+  if (process.getuid?.() !== 0) {
+    // (a port this user can't have, and one that can't be kept: the same waiting.  Where the port may be had, as in most
+    //  containers, the child lets go of it: left listening, it never ended, and this test with it)
+    const low = Bun.spawnSync([process.execPath, "-e", "try { Bun.listen({ hostname: '127.0.0.1', port: 1, socket: { data() {} } }).stop(true); } catch (e) { process.stdout.write(String(e.code)); }"], { timeout: 15_000 }).stdout.toString();
+    if (low === "EACCES") {
+      r = start(["--port", "1"]);
+      ok(await until(async () => /EACCES/.test((await adminCall(dir, "status"))?.waiting?.why ?? ""), 15_000) && r.p.exitCode === null, "a port this user may not listen on: waits, saying so", r.out);
+      await stop(r);
+    } else console.log(`     (left out: a port this user may not listen on; port 1 is ${low || "allowed"} here)`);
+    const Q = await freePort(), pf = join(dir, "state", "loopback-port.json");
+    rmSync(pf); mkdirSync(pf); writeFileSync(join(pf, "x"), "");
+    r = start(["--port", String(Q)]);
+    ok(await until(async () => /couldn't keep the loopback port/.test((await adminCall(dir, "status"))?.waiting?.why ?? ""), 15_000) && !/is running/.test(r.out), "a port that can't be kept (its file can't be written): it isn't up on it, and waits", r.out);
+    rmSync(pf, { recursive: true });
+    ok(await until(async () => (await adminCall(dir, "status"))?.port === Q, 15_000) && JSON.parse(readFileSync(pf, "utf8")).data.port === Q, "…until it can", r.out);
+    await stop(r);
+  }
+}
+// ================= the loopback port: chosen at the first start, then kept
+{
+  const dir = join(home, "ports"), runs = [];
+  const start = (...args) => {
+    const p = spawnTracked(process.execPath, [new URL("../src/cli.ts", import.meta.url).pathname, "run", "--dir", dir, "--work", join(home, "cliwork"), ...args], { env: { ...process.env, SB_CLAUDE: join(STUBS, "claude"), SB_CODEX: join(STUBS, "codex"), SB_HOST_SERVICE: "" }, stdio: ["ignore", "pipe", "pipe"] });
+    const r = { p, out: "" };
+    p.stdout.on("data", (d) => { r.out += d; }); p.stderr.on("data", (d) => { r.out += d; });
+    runs.push(r);
+    return r;
+  };
+  const portOf = async (r) => { await until(() => /#pair=\S+\n/.test(r.out) || r.p.exitCode !== null, 15_000); return Number(/loopback port (\d+)/.exec(r.out)?.[1]); };
+  const stop = async (r) => { r.p.kill("SIGTERM"); await until(() => r.p.exitCode !== null, 5000); };
+  const kept = () => JSON.parse(readFileSync(join(dir, "state", "loopback-port.json"), "utf8")).data.port;
+  let r = start();
+  const P = await portOf(r);
+  ok(P > 0 && kept() === P, "a first start with no --port: a port chosen, and kept", { P, out: r.out });
+  const second = start();
+  ok(await until(() => second.p.exitCode !== null, 15_000) && second.p.exitCode === 1 && second.out.includes(`port ${P} on 127.0.0.1 is taken`) && second.out.includes(`process ${r.p.pid}`) && !/#pair=/.test(second.out), "a second host on the same folder: the port is taken, said with who has it; it doesn't start on another", second.out);
+  await stop(r);
+  r = start();
+  ok(await portOf(r) === P, "started again: the same port");
+  await stop(r);
+  const Q = await freePort();
+  r = start("--port", String(Q));
+  ok(await portOf(r) === Q && kept() === Q, "--port wins, and is kept…");
+  await stop(r);
+  r = start();
+  ok(await portOf(r) === Q, "…by the next start without it");
+  await stop(r);
+  r = start("--port", "0");
+  const any = await portOf(r);
+  ok(any > 0 && any !== Q && kept() === Q, "--port 0 (tests): any port, this time only", any);
+  await stop(r);
+  writeFileSync(join(dir, "state", "loopback-port.json"), "not json");
+  r = start();
+  ok(await until(() => r.p.exitCode !== null, 15_000) && r.p.exitCode === 1 && /loopback-port\.json/.test(r.out) && readFileSync(join(dir, "state", "loopback-port.json"), "utf8") === "not json", "a port file it can't read: it says so and doesn't start (never another port quietly)", r.out);
 }
 done();

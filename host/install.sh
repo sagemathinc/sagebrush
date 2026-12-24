@@ -10,8 +10,12 @@
 #      entry for this platform names;
 #   4. runs `sagebrush-host install --update-url B` (it copies itself into ~/.sagebrush-host, writes the systemd --user
 #      unit or the LaunchAgent and starts it; later versions download by themselves, each checked by the host); a
-#      relative --dir or --work is from the folder this was run in (SB_CALLER_CWD), not this script's temporary one;
-#   5. prints the host's pairing link, for the browser you want to pair (the pairing is in the link's #fragment).
+#      relative --dir or --work is from the folder this was run in (SB_CALLER_CWD), not this script's temporary one.
+#      Once the host answers, it prints the pairing link, for the browser you want to pair (the pairing is in the
+#      link's #fragment). This script ends as that command does: 0 only if the version installed is the one running
+#      (or with --no-start).
+# Run again on a computer that has the host: it restarts into the new version, keeping the options it had, once its
+# running turns end (--now stops them). An older version than the one there is refused, unless --allow-downgrade is given.
 # Signatures are checked with OpenSSL 3. Where no OpenSSL here can check Ed25519, it says so and relies on HTTPS for
 # this first download, unless SB_REQUIRE_SIGNATURE=1, which refuses instead. Downloads are HTTPS only, redirects too
 # (plain HTTP only for a release folder on this computer). Everything runs from main, at the end, so a download cut
@@ -44,16 +48,6 @@ unchecked() {
 }
 # (a JSON array of keys, from flattened JSON on stdin: the keys of field $1, one per line)
 keys_of() { sed -n "s/.*\"$1\":\[\([A-Za-z0-9+\/=\",]*\)\].*/\1/p" | tr ',' '\n' | tr -d '"'; }
-
-link() {
-  i=0
-  while [ $i -lt 60 ]; do
-    l=$("$@" 2>/dev/null | grep -o 'https\{0,1\}://[^ ]*/agents/#[^ ]*' | tail -n 1) || true
-    [ -n "$l" ] && { printf '\nOpen this link in the browser you want to pair (it works once, for 5 minutes; never send it to anyone):\n  %s\n' "$l"; return 0; }
-    sleep 1; i=$((i + 1))
-  done
-  echo "No link yet: it's in the host's log (above)."
-}
 
 host() {
   os=$(uname -s) arch=$(uname -m)
@@ -110,19 +104,8 @@ host() {
   [ "$(sum "$E")" = "$want" ] && [ "$(wc -c <"$E" | tr -d ' ')" = "$size" ] || die "$E isn't the one the manifest names for $P (sha256 or size): refusing it"
   echo "$E: sha256 OK"
   chmod +x "$E"
-  # 4. install, and 5. the link
-  dir=${SB_HOST_DIR:-$HOME/.sagebrush-host} name=sagebrush-host start=1 prev=
-  for a in "$@"; do
-    case $prev in --dir) dir=$a ;; --name) name=$a ;; esac
-    case $a in --dir=*) dir=${a#--dir=} ;; --name=*) name=${a#--name=} ;; --no-start) start= ;; esac
-    prev=$a
-  done
-  # (a relative folder is from where this was run, not this script's temporary folder)
-  case $dir in /*) ;; *) dir=$here/$dir ;; esac
-  log=$dir/logs/host.log; skip=$(($(cat "$log" 2>/dev/null | wc -l) + 1)); t0=$(date +%s)
+  # 4. install, start, and the link
   SB_CALLER_CWD=$here "./$E" install --update-url "$B" "$@" </dev/null
-  [ -n "$start" ] || return 0
-  if [ "$os" = Darwin ]; then link tail -n "+$skip" "$log"; else link journalctl --user -u "$name" --since "@$t0" -o cat; fi
 }
 
 main() {
@@ -135,7 +118,9 @@ main() {
   esac
   command -v curl >/dev/null 2>&1 || die "curl isn't installed here"
   here=$(pwd)
-  tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT; cd "$tmp"
+  # (the download goes when this ends, however it ends: some shells run the EXIT trap only on a plain exit)
+  tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT; trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM
+  cd "$tmp"
   host "$@"
 }
 main "$@"

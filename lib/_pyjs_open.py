@@ -204,7 +204,7 @@ class _Mixin:
             # truncate or flush writes it: _refresh)
             r = super().write(s)
             if len(s):
-                self._pend.append(bytes(s))
+                self._pend.append(bytes(memoryview(s)))
             return r
         if self._append and len(s):
             # (a text appender writes at the end whatever its position, as O_APPEND does and as CPython's tell() and
@@ -1767,7 +1767,7 @@ def open(file, mode="r", buffering=-1, encoding=None, errors=None, newline=None,
     # with plain operands writes and closes at once, src/emit.ts's fileOnceCall)
     if "r" in mode and "+" not in mode:
         _show(file)
-    if "x" in mode and _fs.exists(file):
+    if "x" in mode and _fs.exists_for_create(file):
         raise FileExistsError(17, "File exists", file)
     if "r" in mode and "+" not in mode:
         s = _fs.open_stream(file)

@@ -35,7 +35,9 @@ conversations open as usual.
 - `chat.receipt`: what became of a message sent while a turn ran: `dispatching` (a steer, recorded before the agent
   is given it), `delivered` into it, `queued` for the next turn, `started` (a queued message, when its turn begins),
   `possibly_delivered` (a steer whose outcome a restart didn't find: never run again), or `dropped`, with a `reason`
-  when it wasn't an interrupt (`stopped`, `restart`, `storage`, `not_started`). A dropped message never ran.
+  when it wasn't an interrupt (`stopped`, `restart`, `storage`, `not_started`). A dropped message never ran. Then,
+  of a steer, `read`, once its agent is known to have it; and of an answer (or a message that carried a dismissal's
+  note) whose turn a restart ended before its agent had it, `unread`: its question is open again.
 - `turn.event`: a turn's event, as the drivers emit it, with its `turn_id` and the `agent` that ran it (`claude` or
   `codex`), so a turn read back after the conversation switched agents keeps its own.
 
@@ -57,8 +59,8 @@ retried). A dropped message isn't a duplicate: sending it again (the same id) ru
   like any message, never recorded as on its way): if that can't be written the agent never gets it and the send
   fails (sending it again runs it once); once it is, it's sent (sending it again is a duplicate), and a restart that
   finds no outcome after it reports it `possibly_delivered` and doesn't run it again;
-- or else is queued (`queued`). Queued messages run together as the next turn when this one ends, before anything
-  sent later, even if the turn's chunk couldn't be closed (it stays in `live.jsonl` and closes later).
+- or else is queued (`queued`). Queued messages run together as the next turn when this one ends (one of Claude
+  Code's own commands, `/compact`, in a turn of its own: its line has `command`), before anything sent later, even if the turn's chunk couldn't be closed (it stays in `live.jsonl` and closes later).
 
 If a turn's events can't be written (the disk is full, or the folder isn't writable), the turn ends rather than run
 on where no client can see it, and what was queued behind it is dropped (`storage`), so it can be sent again.
@@ -69,7 +71,8 @@ so is a logged message that was never accepted (no receipt, or its own turn logg
 
 **The person's choices** (a model, a thinking level, the agent itself) take effect at the next turn, never in a turn
 already under way. A change is all or nothing: one bad choice refuses the whole change. The agent's process restarts
-on the same session or thread. Another agent can't be chosen while a turn runs.
+on the same session or thread. Another agent can't be chosen while a turn runs. A model and a thinking level belong to
+one agent: a conversation switched to another has that one's own as they were last there, or its defaults.
 
 **Removing** a conversation moves its folder into `.removed/` first, then stops its agent. It is never deleted
 outright. If the move fails, the conversation stays as it was and removing can be tried again.
@@ -77,14 +80,27 @@ outright. If the move fails, the conversation stays as it was and removing can b
 ## The verbs
 
 ```
-chat.create {agent: "claude"|"codex", title?}               -> {conversation}
-chat.list {}                                                -> {chats: [meta + last, running, queued]}
+chat.create {agent: "claude"|"codex", title?, key?}         -> {conversation}   (the same key again: the one it made)
+chat.list {}                                                -> {chats: [meta + last, running, queued], claudeModels}
 chat.send {conversation, id, text, steer?}                  -> {state: started|delivered|queued|duplicate}
 chat.events {conversation, after, max?}                     -> {events, last}
+chat.questions {conversation}                               -> {questions}   (its agent's open questions: docs/tools.md)
+chat.answer {conversation, question, id, text}              -> {state: as chat.send, or closed}
+chat.dismiss {conversation, question}                       -> {dismissed}
 chat.interrupt {conversation}                               -> {interrupted}
 chat.set {conversation, title?, model?, effort?, agent?}    -> {conversation}
 chat.remove {conversation}                                  -> {removed}
 ```
+
+`claudeModels` is the Claude models the host offers, for a client's model menu: `[{id, label, line}]` in menu order,
+the default first (today `{id: "claude-opus-5-6", label: "Opus 5.6", line: "opus"}`, then Fable 5.2, Sonnet 5.6 and
+Haiku 5.5: [agents.md](agents.md)). A Claude conversation's `model`, in `chat.list`, `chat.create` and `chat.set`, is
+always one of their ids, the one it runs: with no model chosen, the default's. `chat.set` keeps a Claude
+conversation's model as its line's exact id (`opus`, `opus[1m]` or `claude-opus-5-5` becomes `claude-opus-5-6`) and
+refuses, with `BAD_PARAMS` and nothing changed, one naming no Claude line: only a whole name counts (a line's alias,
+`opusplan`, `opus[1m]`, `sonnet[1m]`, or an exact Claude ID of a line), never one with a line's name somewhere in it
+(`sonneteer`). A model chosen after Claude Code's own `/model` switched a conversation's running process restarts it on the
+same session, so the next turn runs the model chosen. A Codex or open model's conversation's model is as chosen.
 
 **Notifications to every paired client:**
 - `chat.event {event}`, for each new event;

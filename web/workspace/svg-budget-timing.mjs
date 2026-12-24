@@ -16,7 +16,7 @@ const chrome = spawn(chromePath, ["--headless=new", "--no-sandbox", "--disable-g
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // (Chrome and its profile are this run's own: let go of however the run ends; every wait bounded)
 let ws;
-const cleanup = () => { try { ws?.close(); } catch {} chrome.kill(); rmSync(prof, { recursive: true, force: true }); };
+const cleanup = () => { try { ws?.close(); } catch {} chrome.kill(); rmSync(prof, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); };
 process.on("SIGINT", () => { cleanup(); process.exit(130); });
 const within = (p, ms, what) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(`${what}: no answer in ${ms} ms`)), ms))]);
 try {

@@ -13,7 +13,8 @@ import { spawn, type Subprocess } from "bun";
 import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, delimiter, join, relative, resolve, sep } from "node:path";
-import { agentEnv, tailOf, toolBody, type Account, type Emit, type Turn } from "./turn.ts";
+import { claudeModel } from "./claude-models.ts";
+import { agentEnv, steerReads, tailOf, toolBody, type Account, type Emit, type Turn } from "./turn.ts";
 import { HIDDEN_TOOLS, toolOutcome, toolWords } from "./tools.ts";
 
 const LANGS: Record<string, string> = { py: "python", sage: "python", m: "matlab", mag: "magma", js: "javascript", ts: "typescript", tex: "latex", json: "json", sh: "bash", r: "r", rs: "rust", c: "c", cpp: "cpp", go: "go", html: "html", css: "css", toml: "toml", yaml: "yaml", yml: "yaml" };
@@ -82,12 +83,14 @@ export function privateMode(mode: number, platform: string = process.platform): 
   return platform === "win32" || (mode & 0o077) === 0;
 }
 
-type TurnState = { emit: Emit; ended: boolean; limited: boolean; calls: Map<string, { at: number; tool: string; on: string; input: string }>; end(outcome: string, message?: string): void };
+type TurnState = { emit: Emit; reads: ReturnType<typeof steerReads>; ended: boolean; limited: boolean; calls: Map<string, { at: number; tool: string; on: string; input: string }>; end(outcome: string, message?: string): void };
 /** A callback of the host's (persistence, the pool): a throw is the host's failure, never one that stops a turn. */
 const safely = (f: () => void): string | null => { try { f(); return null; } catch (e: any) { return String(e?.message ?? e); } };
 type Proc = {
   p: Subprocess<"pipe", "pipe", "pipe">; account: Account; opts: string; owner: TurnState | null; pending: number;
   idle: ReturnType<typeof setTimeout> | undefined; model: string | null; stale: boolean; dead: boolean;
+  /** Claude Code's own /model was sent to it: it may run another model than the one it was started with */
+  switched: boolean;
   // (the message streaming now: its id; per content block, the text not yet sent; the streamed text blocks' indexes in
   //  order, and how many of them a whole message has replaced so far)
   live: { id: string; buf: Map<number, string>; timer?: ReturnType<typeof setTimeout>; texts: number[]; replaced: number } | null;
@@ -111,13 +114,15 @@ export type ClaudeOptions = {
   /** the conversation's session id, and whether Claude Code has started it; started() is called when it has */
   session: (chat: string) => { id: string; started: boolean };
   started: (chat: string) => void;
-  /** the conversation's chosen model and thinking level (--model, --effort) */
+  /** the conversation's chosen model and thinking level (--model: always its exact ID, claude-models.ts; --effort) */
   opts?: (chat: string) => { model?: string; effort?: string };
   /** the session's transcript after each result (the host keeps a copy), and the host's copy to put back */
   onTranscript?: (chat: string, file: string) => void;
   kept?: (chat: string) => string;
   /** what Claude Code says of the subscription's limits (its rate_limit_event's rate_limit_info) */
   onRateLimit?: (account: string, info: unknown) => void;
+  /** a conversation's context was compacted: what its agent was told earlier may be gone from it */
+  onCompact?: (chat: string) => void;
 };
 
 export class ClaudeDriver {
@@ -139,6 +144,10 @@ export class ClaudeDriver {
   /** The process stops being the conversation's (the next turn starts a new one), and ends. */
   private retire(chat: string, me: Proc) { if (this.procs.get(chat) === me) this.procs.delete(chat); this.kill(me); }
 
+  /** A model was chosen for the conversation (chat.set): a process that Claude Code's own /model switched ends (now if
+   *  idle, else when its turn ends), so the next turn runs the chosen one, even the one it was started with. Comparing
+   *  the chosen model with the one it was started with alone wouldn't see that switch. */
+  modelChosen(chat: string) { if (this.procs.get(chat)?.switched) this.drop(chat); }
   /** The conversation's process ends (Clear, a switch): now if idle, else when its turn ends. */
   drop(chat: string) {
     const me = this.procs.get(chat);
@@ -180,7 +189,9 @@ export class ClaudeDriver {
     // (the standing instructions are per conversation and rarely change; a change, like another model or thinking level,
     //  restarts the process on the same session)
     const system = typeof this.o.system === "function" ? this.o.system(chat) : this.o.system;
-    const o = this.o.opts?.(chat) ?? {}, opts = `${o.model ?? ""}/${o.effort ?? ""}/${system.length}:${Bun.hash(system)}`;
+    // (always an exact model ID: the saved one's line's current model, or the default (claude-models.ts), never an alias
+    //  Claude Code resolves on its own, so the model the person sees is the one that runs)
+    const o = this.o.opts?.(chat) ?? {}, model = claudeModel(o.model), opts = `${model}/${o.effort ?? ""}/${system.length}:${Bun.hash(system)}`;
     if (have && have.account.id === account.id && have.opts === opts) return have;
     if (have) this.drop(chat);
     const s = this.o.session(chat), cwd = this.o.cwd;
@@ -192,17 +203,19 @@ export class ClaudeDriver {
       "--append-system-prompt-file", this.privateFile(chat, "system.txt", system),
       ...(this.o.dirs ?? []).flatMap((d) => ["--add-dir", d]),
       ...(s.started ? ["--resume", s.id] : ["--session-id", s.id]),
-      ...(o.model ? ["--model", o.model] : []), ...(o.effort ? ["--effort", o.effort] : []),
+      "--model", model, ...(o.effort ? ["--effort", o.effort] : []),
     ];
     mkdirSync(cwd, { recursive: true });
     const dirs = this.o.pathDirs?.() ?? [];
     const env: Record<string, string | undefined> = {
       ...agentEnv(), ...(this.o.env?.(chat) ?? {}), DISABLE_AUTOUPDATER: "1",
+      // (one memory: the person's, which this host keeps and their other agents read; not Claude Code's own beside it)
+      CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
       ...(dirs.length ? { PATH: [...dirs, process.env.PATH ?? ""].join(delimiter) } : {}),
       ...(account.configDir ? { CLAUDE_CONFIG_DIR: account.configDir } : {}),
     };
     const p = spawn([this.o.bin(), ...args], { cwd, stdin: "pipe", stdout: "pipe", stderr: "pipe", env });
-    const me: Proc = { p, account, opts, owner: null, pending: 0, idle: undefined, model: null, stale: false, dead: false, live: null };
+    const me: Proc = { p, account, opts, owner: null, pending: 0, idle: undefined, model: null, stale: false, dead: false, switched: false, live: null };
     this.procs.set(chat, me);
     this.all.add(me);
     let errTail = "";
@@ -240,6 +253,7 @@ export class ClaudeDriver {
       if (m.rate_limit_info?.status === "rejected" && me.owner) me.owner.limited = true;
       return;
     }
+    if (m.type === "system" && m.subtype === "compact_boundary") { safely(() => this.o.onCompact?.(chat)); return; }
     if (m.type === "system" && m.subtype === "init") {
       if (typeof m.model === "string") { me.model = m.model.slice(0, 64); me.owner?.emit({ type: "turn_info", model: me.model }); }
       const bad = safely(() => this.o.started(chat));
@@ -252,8 +266,9 @@ export class ClaudeDriver {
     //  replaces them as revision 2, so nothing is shown twice)
     if (m.type === "stream_event" && m.event) {
       const ev = m.event;
-      if (ev.type === "message_start") { this.flush(me); me.live = { id: String(ev.message?.id ?? `m${Date.now()}`), buf: new Map(), texts: [], replaced: 0 }; }
+      if (ev.type === "message_start") { if (!m.parent_tool_use_id) t.reads.request(); this.flush(me); me.live = { id: String(ev.message?.id ?? `m${Date.now()}`), buf: new Map(), texts: [], replaced: 0 }; }
       else if (ev.type === "content_block_delta" && ev.delta?.type === "text_delta" && me.live) {
+        t.reads.work();
         const k = Number(ev.index ?? 0), id = `${me.live.id}:${k}`;
         if (!me.live.texts.includes(k)) { me.live.texts.push(k); t.emit({ type: "message_revised", message: id, revision: 1 }); }
         me.live.buf.set(k, (me.live.buf.get(k) ?? "") + String(ev.delta.text ?? ""));
@@ -262,6 +277,7 @@ export class ClaudeDriver {
       return;
     }
     if (m.type === "assistant" && Array.isArray(m.message?.content)) {
+      t.reads.work();
       this.flush(me);
       const L = me.live && me.live.id === String(m.message.id) ? me.live : null;
       for (const [k, c] of m.message.content.entries()) {
@@ -277,7 +293,9 @@ export class ClaudeDriver {
       }
     } else if (m.type === "user" && Array.isArray(m.message?.content)) {
       for (const c of m.message.content) if (c.type === "tool_result") this.toolFinished(t, c.tool_use_id, !c.is_error, typeof c.content === "string" ? c.content : (c.content ?? []).map((x: any) => x?.text ?? "").join(""));
+      if (!m.parent_tool_use_id) t.reads.step();
     } else if (m.type === "result") {
+      t.reads.next();
       if (m.usage) t.emit({ type: "turn_usage", usage: { input_tokens: m.usage.input_tokens ?? 0, output_tokens: m.usage.output_tokens ?? 0, cache_read_tokens: m.usage.cache_read_input_tokens ?? 0, cache_write_tokens: m.usage.cache_creation_input_tokens ?? 0 } });
       me.pending = Math.max(0, me.pending - 1);
       // (the session's transcript, kept by the host, before the turn ends: a failure to keep it is said, never a hang)
@@ -349,13 +367,14 @@ export class ClaudeDriver {
   }
 
   private write(me: Proc, text: string) {
+    if (/^\s*\/model(\s|$)/.test(text)) me.switched = true;
     me.p.stdin.write(JSON.stringify({ type: "user", message: { role: "user", content: text } }) + "\n");
     me.p.stdin.flush();
   }
 
   /** A turn: `prompt` to the conversation's process, its events to `emit`. A turn asked for while another runs in the
    *  same conversation waits for it to end. */
-  turn(chat: string, turnId: string, prompt: string, emit: Emit, account: Account = { id: "default" }): Turn {
+  turn(chat: string, turnId: string, prompt: string, emit: Emit, account: Account = { id: "default" }, _anew?: () => string, handing?: () => void): Turn {
     let finish!: (o: string) => void;
     const done = new Promise<string>((r) => (finish = r));
     let me: Proc | null = null, began = false;
@@ -364,7 +383,7 @@ export class ClaudeDriver {
     const slot = new Promise<void>((r) => (freeSlot = r));
     const before = this.last.get(chat);
     const t: TurnState = {
-      emit, ended: false, limited: false, calls: new Map(),
+      emit, reads: steerReads(), ended: false, limited: false, calls: new Map(),
       end(outcome, message) {
         if (t.ended) return;
         t.ended = true;
@@ -386,7 +405,7 @@ export class ClaudeDriver {
       me.owner = t;
       if (me.model) emit({ type: "turn_info", model: me.model });
       me.pending++;
-      try { self.write(me, prompt); } catch (e: any) { self.release(chat, me, t, "error", `Couldn't reach Claude Code: ${e?.message ?? e}`); }
+      try { handing?.(); self.write(me, prompt); } catch (e: any) { self.release(chat, me, t, "error", `Couldn't reach Claude Code: ${e?.message ?? e}`); }
     };
     this.last.set(chat, slot);
     void slot.then(() => { if (this.last.get(chat) === slot) this.last.delete(chat); });
@@ -397,12 +416,13 @@ export class ClaudeDriver {
       get ended() { return t.ended; },
       get limited() { return t.limited; },
       canSteer: () => canSteer(),
-      steer(text: string) {
+      steer(text: string, read?: () => void) {
         const p = me;
         if (!p || !canSteer()) return false;
         p.pending++;
         clearTimeout(p.idle);
         try { self.write(p, text); } catch { p.pending--; return false; }
+        t.reads.add(read);
         return true;
       },
       // (only this turn's own process, and only while this turn runs: a late interrupt never touches a later turn)

@@ -10,6 +10,7 @@
 
 import { KERNELS_WASM, KERNELS_RELAXED_WASM } from "./kernels_wasm";
 import { checkRoom, growTo } from "./wasm_room";
+import { getattr, hooks } from "./object";
 import { pollInterrupt } from "./ops";
 
 interface Exports {
@@ -17,10 +18,9 @@ interface Exports {
   dgemm(a: number, b: number, c: number, m: number, n: number, k: number, bp: number): void;
   dgetrf(a: number, n: number, piv: number): number;
   dgetrs(lu: number, n: number, x: number, m: number): void;
-  dgeqr(c: number, m: number, n: number, v: number, beta: number, q: number, qc: number): void;
-  dqtb(v: number, beta: number, m: number, k: number, b: number, nb: number): void;
+  dgeqr(a: number, m: number, n: number, tau: number, q: number, qc: number): void;
+  dqtb(a: number, tau: number, m: number, k: number, b: number, nb: number): void;
   dsyev(w: number, n: number, d: number, e: number): number;
-  dgeev(h: number, n: number, w: number, d: number, e: number, ort: number, tmp: number): number;
   dgesvd(a: number, m: number, n: number, u: number, v: number, s: number, e: number, work: number): number;
   vexp(x: number, y: number, n: number, tab: number): void;
   vlog(x: number, y: number, n: number, tab: number): void;
@@ -156,44 +156,23 @@ export function wasmLuSolve(L: { lu: Float64Array; piv: number[] }, n: number, B
   return f64.slice(x, x + n * m);
 }
 
-// Householder QR of the m x n matrix A (row-major), as qr() in
-// numpy_linalg.ts: [Q (m x qc), R, qc].
-export function wasmQR(A: Float64Array, m: number, n: number, complete: boolean): [Float64Array, Float64Array, number] | null {
+// Unblocked Householder QR (LAPACK's dgeqr2) of the m x n A, as qrLoops() in numpy_linalg.ts, and with the arguments
+// and the result of ndQr (nd.ts): "r" factors A, "q" also forms Q's first nc columns in C (dorg2r), "qtc" overwrites the
+// m x nc C by Q^T C; `load` writes the operands, column-major, at their places. Valid until the next call of a kernel.
+// null where the loops are to run.
+export function wasmQr(op: "r" | "q" | "qtc", m: number, n: number, nc: number, load: (f64: Float64Array, a: number, tau: number, c: number) => void):
+  { f64: Float64Array; a: number; tau: number; c: number } | null {
   if (m * n * Math.min(m, n) < WORK_MIN || !kernels()) return null;
-  const k = Math.min(m, n), qc = complete ? m : k;
-  const [a, c, v, beta, q, qt] = layout(m * n, m * n, k * m, k, qc * m, m * qc);
-  view(a, m * n).set(A);
-  K!.transpose(a, m, n, c);
-  const C = view(c, m * n);
-  K!.dgeqr(c, m, n, v, beta, q, qc);
-  K!.transpose(q, qc, m, qt);
-  const Q = view(qt, m * qc).slice();
-  const rr = complete ? m : k, R = new Float64Array(rr * n);
-  for (let i = 0; i < Math.min(rr, m); i++) for (let col = i; col < n; col++) R[i * n + col] = C[col * m + i];
-  return [Q, R, qc];
+  const k = Math.min(m, n), [a, tau, c] = layout(m * n, k, m * nc);
+  load(f64, a / 8, tau / 8, c / 8);
+  K!.dgeqr(a, m, n, tau, c, op === "q" ? nc : 0);
+  if (op === "qtc") K!.dqtb(a, tau, m, k, c, nc);
+  return { f64, a: a / 8, tau: tau / 8, c: c / 8 };
 }
 
-// Q^T B of the m x n matrix A (row-major) without forming Q, as qrQtb() in
-// numpy_linalg.ts: B is m x nb (row-major); [C (rr x nb), R (rr x n)], rr = m
-// when complete, else min(m, n): dgeqr's factorization, then its reflectors
-// applied to B's columns in increasing order (dqtb).
-export function wasmQRQtb(A: Float64Array, m: number, n: number, B: Float64Array, nb: number, complete: boolean): [Float64Array, Float64Array] | null {
-  if (m * n * Math.min(m, n) < WORK_MIN || !kernels()) return null;
-  const k = Math.min(m, n), rr = complete ? m : k;
-  const [a, c, v, beta, bs, b] = layout(m * n, m * n, k * m, k, m * nb, m * nb);
-  view(a, m * n).set(A);
-  K!.transpose(a, m, n, c);
-  const C = view(c, m * n);
-  K!.dgeqr(c, m, n, v, beta, 0, 0);
-  view(bs, m * nb).set(B);
-  K!.transpose(bs, m, nb, b);
-  K!.dqtb(v, beta, m, k, b, nb);
-  const Bc = view(b, m * nb), out = new Float64Array(rr * nb);
-  for (let i = 0; i < rr; i++) for (let col = 0; col < nb; col++) out[i * nb + col] = Bc[col * m + i];
-  const R = new Float64Array(rr * n);
-  for (let i = 0; i < Math.min(rr, m); i++) for (let col = i; col < n; col++) R[i * n + col] = C[col * m + i];
-  return [out, R];
-}
+/** wasmQr's workspace in float64s: its arrays, and where the kernel runs their spacing (layout) and the memory's page. */
+export const wasmQrUnits = (m: number, n: number, nc: number): number =>
+  m * n + Math.min(m, n) + m * nc + (m * n * Math.min(m, n) < WORK_MIN || !kernels() ? 0 : 3 * 73 + 8192);
 
 // Symmetric eigenproblem: eigenvalues d (unsorted) and the eigenvector of
 // d[j] in W[j*n .. j*n+n]; "noconv" if QL did not converge.
@@ -206,14 +185,41 @@ export function wasmSymEig(A: Float64Array, n: number): { d: Float64Array; W: Fl
   return { d: view(d, n).slice(), W: W.slice() };
 }
 
-// General eigenproblem: eigenvalues d + i e and V^T (Schur vectors turned
-// eigenvectors, before normalization); "noconv" if QR did not converge.
-export function wasmGenEig(A: Float64Array, n: number): { d: Float64Array; e: Float64Array; W: Float64Array } | "noconv" | null {
-  if (n < EIG_MIN || !kernels()) return null;
-  const [h, w, d, e, ort, tmp] = layout(n * n, n * n, n, n, n, n);
-  view(h, n * n).set(A);
-  if (K!.dgeev(h, n, w, d, e, ort, tmp)) return "noconv";
-  return { d: view(d, n).slice(), e: view(e, n).slice(), W: view(w, n * n).slice() };
+// kernels/geev, a module and memory of its own: its bytes are the library file numpy/_geev_wasm.py, imported here at the
+// first eig of 4 rows or more (in the notebook a chunk of its own, fetched then). null: no kernels, the TypeScript runs.
+interface Geev {
+  memory: WebAssembly.Memory;
+  dgeev(h: number, n: number, lo: number, hi: number, z: number, vectors: number, d: number, e: number, work: number): number;
+  dgeev_work(n: number): number;
+}
+let G: Geev | null = null;
+let gbase = 0;
+function geevKernel(): Geev | null {
+  if (G || !kernels()) return G;
+  const e = instantiate(getattr(hooks.importModule("numpy._geev_wasm"), "WASM")) as unknown as Geev | null;
+  if (e) gbase = e.memory.buffer.byteLength;
+  return (G = e);
+}
+
+// General eigenproblem, as geev() in geev.ts (h: the balanced matrix by columns); "noconv" if QR did not converge.
+export function wasmGenEig(h: Float64Array, n: number, lo: number, hi: number, vectors: boolean):
+  { d: Float64Array; e: Float64Array; z: Float64Array | null } | "noconv" | null {
+  if (n < EIG_MIN) return null;
+  const k = geevKernel();
+  if (!k) return null;
+  // (each array 9 cache lines past the one before it, as layout())
+  const at: number[] = [];
+  let o = gbase;
+  for (const len of [n * n, vectors ? n * n : 0, n, n, k.dgeev_work(n)]) {
+    at.push(o);
+    o += (len + (len & 1) + 72) * 8;
+  }
+  growTo(k.memory, o);
+  const [a, z, d, e, w] = at, m = new Float64Array(k.memory.buffer);
+  const view = (p: number, len: number) => m.subarray(p / 8, p / 8 + len);
+  view(a, n * n).set(h);
+  if (k.dgeev(a, n, lo, hi, z, vectors ? 1 : 0, d, e, w)) return "noconv";
+  return { d: view(d, n).slice(), e: view(e, n).slice(), z: vectors ? view(z, n * n).slice() : null };
 }
 
 // SVD of the m x n (m >= n) matrix A: U's n columns, S (n), V's n columns,

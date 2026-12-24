@@ -5,11 +5,11 @@
 //   bun host/test/test-install-sh.mjs
 // ci: checks.1 order=69 runner=bun
 import { generateKeyPairSync, createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { installScript } from "../release/install-sh.ts";
 import { FORMAT, KEYS_FORMAT, signManifest } from "../src/release/upgrade.ts";
-import { check, tempHome } from "./kit.mjs";
+import { check, tempHome, until } from "./kit.mjs";
 
 const { ok, done } = check("install-sh");
 const keyOf = () => { const { privateKey, publicKey } = generateKeyPairSync("ed25519"); return { privateKey, raw: Buffer.from(publicKey.export({ format: "jwk" }).x, "base64url").toString("base64") }; };
@@ -20,7 +20,7 @@ const script = join(home, "install.sh"), bare = join(home, "bare.sh");
 writeFileSync(script, installScript({ active: K.raw, recovery: R.raw }, src));
 writeFileSync(bare, src);
 const arch = { x64: "x64", arm64: "arm64" }[process.arch], plat = `${process.platform}-${arch}`, E = `sagebrush-host-${plat}`;
-const stub = Buffer.from(`#!/bin/sh\necho "$@" > "$HOME/install-args"\nprintf '%s' "$SB_CALLER_CWD" > "$HOME/install-cwd"\n`);
+const stub = Buffer.from(`#!/bin/sh\necho "$@" > "$HOME/install-args"\nprintf '%s' "$SB_CALLER_CWD" > "$HOME/install-cwd"\n[ -z "$STUB_SLEEP" ] || { : > running; sleep "$STUB_SLEEP"; }\n[ -z "$STUB_SAYS" ] || echo "$STUB_SAYS"\nexit "\${STUB_EXIT:-0}"\n`);
 const sha = (b) => createHash("sha256").update(b).digest("hex");
 const iso = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
 const release = {}, redirects = {};
@@ -118,5 +118,25 @@ publish();
 const callerDir = join(home, "caller"); mkdirSync(callerDir, { recursive: true });
 r = await run([B, "--no-start", "--dir", "rel/host", "--work", "./project"], {}, script, callerDir);
 ok(r.code === 0 && readFileSync(join(home, "install-cwd"), "utf8") === callerDir, "install runs with SB_CALLER_CWD, the folder install.sh was run in, for a relative --dir or --work", { out: r.out, cwd: existsSync(join(home, "install-cwd")) ? readFileSync(join(home, "install-cwd"), "utf8") : null });
+// (it ends as install does, at once, and adds nothing of its own to what install said: no "Started", no waiting for a link)
+let t0 = Date.now();
+r = await run([B], { STUB_EXIT: "1", STUB_SAYS: "NOT STARTED. why" });
+ok(r.code === 1 && /NOT STARTED/.test(r.out) && !/Open this link|No link yet/.test(r.out) && Date.now() - t0 < 15_000, "install didn't start the host: install.sh exits 1 too, right away", r);
+t0 = Date.now();
+r = await run([B, "--now"], { STUB_SAYS: "the link" });
+ok(r.code === 0 && r.args === `install --update-url ${B} --now` && r.out.trim().endsWith("the link") && Date.now() - t0 < 15_000, "started: exit 0, install's own output last (it prints the link), --now handed on", r);
+// (stopped while install waits: the download goes too)
+if (Bun.which("setsid")) {
+  const T = join(home, "tmpdir");
+  mkdirSync(T);
+  for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) {
+    // (a stand-in for the terminal: the signal goes to the shell and to what it runs)
+    const p = Bun.spawn(["setsid", "sh", script, B, "--now"], { cwd: home, env: { HOME: home, PATH: process.env.PATH, TMPDIR: T, STUB_SLEEP: "30" }, stdout: "ignore", stderr: "ignore" });
+    const there = await until(() => readdirSync(T).some((d) => existsSync(join(T, d, "running"))), 15_000);
+    process.kill(-p.pid, sig);
+    await p.exited;
+    ok(there && p.exitCode !== 0 && readdirSync(T).length === 0, `${sig} while install runs: nothing is left in the temporary folder`, { there, code: p.exitCode, left: readdirSync(T) });
+  }
+}
 srv.stop(true);
 done();

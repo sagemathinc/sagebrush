@@ -6,7 +6,9 @@
 import katex from "katex";
 import { applyStep } from "./overlay.ts";
 import { Engine } from "./engine/pipeline.mjs";
-import { setKatex, installBeamer } from "./engine/render.mjs";
+import { setKatex, installTables, installLengths, installBeamer } from "./engine/render.mjs";
+installTables(await import("./engine/tables.mjs"));
+installLengths(await import("./engine/lengths.mjs"));
 import * as beamer from "./engine/beamer.mjs";
 
 setKatex(katex.renderToString, katex.__renderToHTMLTree);
@@ -156,7 +158,7 @@ const html = (r) => r.chunks.join("");
 // [t] column beside a [b] row shares its baseline (inline blocks: [t] its first line's, [b] its last line's)
 {
   const w = (pre, x) => (/class="minipage[^"]*" style="width:([^";]+)/.exec(html(deck(pre, "\\begin{frame}{F}\\begin{columns}" + x + "\\end{columns}\\end{frame}"))) ?? [])[1];
-  check(w("\\newlength{\\w}\\setlength{\\w}{\\textwidth}\n", "\\begin{column}{\\w}\\centering Centered\\end{column}") === "100%" && w("", "\\column{--,4\\textwidth}A") === "40.00%", "a named length's column: full width, as base; repeated signs read", [w("\\newlength{\\w}\\setlength{\\w}{\\textwidth}\n", "\\begin{column}{\\w}X\\end{column}"), w("", "\\column{--,4\\textwidth}A")]);
+  check(w("\\newlength{\\w}\\setlength{\\w}{\\textwidth}\n", "\\begin{column}{\\w}\\centering Centered\\end{column}") === "100.00%" && w("", "\\column{--,4\\textwidth}A") === "40.00%", "a named length's column: full width, as base; repeated signs read", [w("\\newlength{\\w}\\setlength{\\w}{\\textwidth}\n", "\\begin{column}{\\w}X\\end{column}"), w("", "\\column{--,4\\textwidth}A")]);
   const c = html(deck("", "\\begin{frame}{F}\\begin{columns}\\column<2->{.4\\textwidth}\\centering Alpha\\\\Again\\column{.4\\textwidth}Beta\\end{columns}\\end{frame}"));
   check(/<div class="ov" data-ov="2-" data-ovm="uncover"><div class="p al-c">Alpha/.test(c), "a column's overlay: its \\centering still centres", c.slice(c.indexOf("bcols"), c.indexOf("bcols") + 300));
   const al = html(deck("", "\\begin{frame}{F}\\begin{columns}\\column<alert@2>{.4\\textwidth}Alpha\\column{.4\\textwidth}Beta\\end{columns}\\end{frame}"));
@@ -171,6 +173,18 @@ const html = (r) => r.chunks.join("");
   const h = html(deck("\\usetheme{Madrid}\\title{On $x\\cite{tr}$}\n", "\\begin{frame}Hello\\end{frame}\n\\begin{frame}\\begin{thebibliography}{9}\\bibitem{tr} T.\\end{thebibliography}\\end{frame}"));
   const shown = h.replace(/<span class="katex-mathml">[\s\S]*?<\/span>(?=<span class="katex-html")/g, "").replace(/<[^>]+>/g, "").replace(/\s+/g, "");
   check((shown.match(/Onx\[1\]/g) || []).length >= 2 && !shown.includes("[?]"), "a math \\cite in the title: [1] in the footers", shown.slice(0, 300));
+}
+
+// ---- the footline prints the fields as they are at its frame's end, a \today given anew and a \date between two frames
+//      too, and a \date without a [short] form drops the last one's: pdflatex's pages, Madrid's "A  T  Red  1 / 2"
+{
+  const TA = "\\usetheme{Madrid}\\title{T}\\author{A}", text = (pre, body) => html(deck(TA + pre, body)).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  const f = (x) => "\\begin{frame}" + x + "\\end{frame}", blue = "\\renewcommand{\\today}{Blue}", two = "T A Red A T Red 1 / 2 T A Blue A T Blue 2 / 2";
+  for (const [pre, body, want] of [
+    ["\\renewcommand{\\today}{Red}", f("\\titlepage") + blue + f("\\titlepage"), two],
+    ["\\renewcommand{\\today}{Red}", f("\\maketitle") + blue + f("\\maketitle"), two],
+    ["\\date[S1]{May}", f("X") + "\\date{June}" + f("Y") + "\\title{N}\\maketitle", "X A T S1 1 / 3 Y A T June 2 / 3 N A June A N June 3 / 3"],
+  ]) { const g = text(pre, body); check(g === want, "a frame's own fields in its footline", [want, g]); }
 }
 
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}:\n  ${fails.join("\n  ")}` : `ok: a beamer deck's features, ${checks} checks`);

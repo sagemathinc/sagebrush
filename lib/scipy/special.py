@@ -14,7 +14,8 @@ For the SciPy 1.18 ufuncs:
 - Where SciPy has a value that Sagebrush doesn't compute (a complex Bessel
   argument, say), it raises NotImplementedError, never a guess.
 
-Scalar values come from lib/_special.py and scipy/_special_kernels.py.
+Real zeta uses a native loop. Other scalar values come from
+lib/_special.py and scipy/_special_kernels.py.
 The latter ports real kernels from SciPy 1.18.1's xsf (see NOTICE.md).
 The comparison convention is in scipy-tests/_special_check.py. In
 particular the oscillatory Airy functions lose relative precision near
@@ -46,7 +47,7 @@ except ImportError:  # standalone numerical probes under CPython
 
 __all__ = [
     "gamma", "gammaln", "loggamma", "psi", "digamma", "polygamma", "rgamma",
-    "zeta", "beta", "betaln", "gammainc", "gammaincc", "gammaincinv", "gammainccinv",
+    "zeta", "zetac", "beta", "betaln", "gammainc", "gammaincc", "gammaincinv", "gammainccinv",
     "betainc", "betaincc", "betaincinv", "betainccinv",
     "erf", "erfc", "erfcx", "erfi", "erfinv", "erfcinv",
     "ndtr", "log_ndtr", "ndtri", "exp1", "expi", "lambertw", "spence",
@@ -60,10 +61,11 @@ __all__ = [
     "roots_jacobi", "roots_sh_jacobi", "roots_gegenbauer",
     "roots_legendre", "roots_sh_legendre", "roots_chebyt", "roots_chebyu",
     "roots_chebyc", "roots_chebys", "roots_sh_chebyt", "roots_sh_chebyu",
-    "binom", "comb", "perm", "factorial", "poch",
+    "binom", "comb", "perm", "factorial", "poch", "hyp2f1",
     "xlogy", "xlog1py", "expit", "logit", "log_expit", "entr", "rel_entr", "kl_div",
     "exp10", "exp2", "expm1", "log1p", "cbrt",
     "logsumexp", "softmax", "log_softmax",
+    "hyp1f1", "hyperu",
 ]
 
 _NAN = float("nan")
@@ -140,32 +142,45 @@ def _admit(name, work, cols):
                                   % (name, total, count, _WORK_MAX))
 
 
-def _ufunc(name, nin, real, cplx=None, work=None, nout=1, integer=False, complex_output=False):
+def _ufunc(name, nin, real, cplx=None, work=None, nout=1, integer=False, complex_output=False,
+           finish=None, label=None):
     """A SciPy-like ufunc from scalar functions real(*floats) and cplx(*complexes);
-    work(*floats) -> (terms, reason) declares a real loop's variable work."""
+    work(*floats) -> (terms, reason) declares a real loop's variable work.
+    label, when given, is the public name its errors use (the ufunc's own name is SciPy's internal one)."""
+    shown = label or name
 
     def f(*args, **kw):
+        subok = np._check_subok(kw.pop("subok", True))
         if kw:
-            raise NotImplementedError("scipy.special.%s: keyword arguments (%s) are not supported in Sagebrush" % (name, ", ".join(sorted(kw))))
+            raise NotImplementedError("scipy.special.%s: keyword arguments (%s) are not supported in Sagebrush" % (shown, ", ".join(sorted(kw))))
         if nin < len(args) <= nin + nout:
-            raise NotImplementedError("scipy.special.%s: positional out is not supported in Sagebrush" % name)
+            raise NotImplementedError("scipy.special.%s: positional out is not supported in Sagebrush" % shown)
         if len(args) != nin:
-            raise TypeError("%s() takes from %d to %d positional arguments but %d were given" % (name, nin, nin + nout, len(args)))
+            raise TypeError("%s() takes from %d to %d positional arguments but %d were given" % (shown, nin, nin + nout, len(args)))
         if integer and name != "expn":
             if name != "eval_hermite" and np.asarray(args[-1]).dtype.kind == "c":
-                raise NotImplementedError("scipy.special.%s: complex polynomial argument" % name)
+                raise NotImplementedError("scipy.special.%s: complex polynomial argument" % shown)
             if not np.can_cast(np.asarray(args[0]).dtype, "l", "safe"):
                 if name == "eval_hermite" or np.asarray(args[0]).dtype.kind not in "fu":
                     raise _unsupported(name)
-                raise NotImplementedError("scipy.special.%s: non-integer degree dtype" % name)
-        c, arrs = _loop(name, args, cplx is not None)
+                raise NotImplementedError("scipy.special.%s: non-integer degree dtype" % shown)
+        confluent = shown in ("hyp1f1", "hyperu")
+        c, arrs = _loop(shown, args, confluent or cplx is not None)
+        if confluent:
+            if c in "FD":
+                raise NotImplementedError("scipy.special.%s: complex arguments are not in Sagebrush yet" % shown)
+            # Booleans with a Python integer and no other array take the default
+            # integer's loop.
+            if (any(type(x) is int for x in args)
+                    and all(v.dtype.kind == "b" for x, v in zip(args, arrs) if not _weak(x))):
+                c = "d"
         # A weak integer promotes a boolean operand to the default
         # integer before these ufuncs choose their floating loop.
-        if (name in ("iv", "ive", "kv", "kve", "hankel1", "hankel2", "struve", "ellipj", "ellipkinc", "ellipeinc")
-                and any(type(x) is int for x in args) and any(a.dtype.kind == "b" for a in arrs)):
+        if (c in "fd" and any(type(x) is int for x in args)
+                and all(a.dtype.kind == "b" for x, a in zip(args, arrs) if not _weak(x))):
             c = "d"
         # An ld->d (or lddd->d) loop precedes the all-floating loops.
-        if integer and np.can_cast(arrs[0].dtype, "l", "safe") and c in "fd":
+        if (integer or name == "eval_legendre") and np.can_cast(arrs[0].dtype, "l", "safe") and c in "fd":
             c = "d"
         try:
             b = np.broadcast_arrays(*arrs)
@@ -175,13 +190,25 @@ def _ufunc(name, nin, real, cplx=None, work=None, nout=1, integer=False, complex
         shape = b[0].shape
         # Account for broadcast columns and tuple outputs before flattening.
         if nout > 1 or integer or complex_output or work is not None:
-            _admit_work(b[0].size * (nin + nout + 1) * 16, "scipy.special." + name)
+            _admit_work(b[0].size * (nin + nout + 1) * 16, "scipy.special." + shown)
+        if shown == "zeta" and c in "fd":
+            # (wrapped as every ufunc's result: an operand's __array_wrap__, a scalar for a 0-d one)
+            return np._ufunc_result(f, args, _zeta_vector(b, c), subok, index=0)
+        if confluent:
+            from _numpy import _confluent
+            _admit_work(b[0].size * (nin + 2) * 16, "scipy.special." + shown)
+            cols = [(a if a.dtype.char == c else a.astype(c)).ravel() for a in b]
+            result = _confluent(shown, *cols)
+            if type(result) is int:
+                raise NotImplementedError("scipy.special.%s(%r, %r, %r): an accurate value needs more work than one element may take"
+                                          % (shown, *(float(v[result]) for v in cols)))
+            return np._ufunc_result(f, args, result.reshape(shape), subok, index=0)
         is_c = c in "FD"
         one = cplx if is_c else real
         conv = complex if is_c else float
         cols = [x.astype(c).ravel().tolist() for x in b]
         if work is not None and not is_c:
-            _admit(name, work, cols)
+            _admit(shown, work, cols)
         out = []
         for vals in (zip(*cols) if cols else ()):
             if work is not None:
@@ -190,12 +217,14 @@ def _ufunc(name, nin, real, cplx=None, work=None, nout=1, integer=False, complex
         if complex_output:
             c = "F" if c in "fF" else "D"
 
-        def result(values):
+        def result(values, index=0):
             res = np.array(values, dtype=c).reshape(shape)
-            return res[()] if shape == () else res
+            if finish is not None:
+                res = finish(arrs[0], res)
+            return np._ufunc_result(f, args, res, subok, index=index)
 
         if nout > 1:
-            return tuple(result([v[j] for v in out]) for j in range(nout))
+            return tuple(result([v[j] for v in out], j) for j in range(nout))
         return result(out)
 
     f.__name__ = name
@@ -273,7 +302,7 @@ def _gammaln(x):
         return x  # (SciPy: +inf at +inf, -inf at -inf)
     if _is_nonpos_int(x):
         return _INF
-    return _math.lgamma(x)
+    return _S._lgamma(x)
 
 
 gammaln = _ufunc("gammaln", 1, _guard("gammaln", _gammaln, pole=lambda x: _INF))
@@ -355,8 +384,7 @@ def _psi_real(x):
 
 psi = _ufunc("psi", 1, _guard("psi", _psi_real, pole=_psi_pole),
              _guard("psi", lambda z: complex(_S.psi(z)), pole=lambda z: complex(_NAN, _NAN)))
-digamma = _ufunc("digamma", 1, _guard("digamma", _psi_real, pole=_psi_pole),
-                 _guard("digamma", lambda z: complex(_S.psi(z)), pole=lambda z: complex(_NAN, _NAN)))
+digamma = psi
 
 
 def polygamma(n, x):
@@ -366,58 +394,56 @@ def polygamma(n, x):
     n, x = np.asarray(n), np.asarray(x)
     with np.errstate(invalid="ignore"):
         fac2 = (-1.0) ** (n + 1) * gamma(n + 1.0) * zeta(n + 1, x)
-    return np.where(n == 0, psi(x), fac2)
+    # (psi is a Python loop, so only for a call that has an n = 0; its dtype
+    # is never wider than fac2's)
+    zero = n == 0
+    return np.where(zero, psi(x) if zero.any() else fac2, fac2)
 
 
 # ------------------------------------------------------------------ zeta, beta, incomplete gamma
 
-def _zeta1(x):
-    if x == 1:
-        return _INF
-    if x == _INF:
-        return 1.0
-    return float(_S.zeta(x))
+try:
+    from _numpy import _zeta_array
+except ImportError:
+    _zeta_array = None
+_zeta_fast = [0]  # completed calls through the real array kernel
 
 
-def _hurwitz(x, q):
-    # (Cephes's domain: x > 1; a negative q only for integer x, by the sum
-    # of the terms (q + k)^-x up to a positive q)
-    if x == 1:
-        return _INF
-    if x < 1:
-        return _NAN
-    if q <= 0:
-        if q == _math.floor(q):
-            return _INF
-        if x != _math.floor(x):
-            return _NAN
-        n = int(_math.floor(-q)) + 1
-        if n > _WORK_MAX:
-            # (_admit refuses this before any element; kept so that the loop
-            # itself never runs past the bound)
-            raise _S.NotCovered("a q at or below -%d (its head sum's work)" % _WORK_MAX)
-        head = 0.0
-        for k in range(n):
-            head += (q + k) ** -x
-        return head + float(_S.hurwitz_zeta(x, q + n))
-    if q == _INF:
-        return 0.0
-    if x == _INF:
-        # (Cephes's sum at x = inf: q^-x alone below 1e8, then its asymptotic
-        # 0; its tail correction makes nan of 0 * inf above q = 1)
-        if q > 1e8:
-            return 0.0
-        return _INF if q < 1 else (1.0 if q == 1 else _NAN)
-    return float(_S.hurwitz_zeta(x, q))
+def _zeta_vector(arrays, dtype):
+    # Cast before evaluation (including weak scalars), as in _ufunc.
+    # Allow for dense columns, copies and the output.
+    n = arrays[0].size
+    _admit_work(n * (len(arrays) + 2) * 16, "scipy.special.zeta")
+    cols = [(a if a.dtype.char == dtype else a.astype(dtype)).ravel() for a in arrays]
+    if _zeta_array is None:
+        raise NotImplementedError("scipy.special.zeta: real arguments require the native kernel")
+    values = _zeta_array(cols[0], cols[1] if len(cols) == 2 else None)
+    if values is None:
+        # Reproduce the original per-value or aggregate refusal before
+        # any element starts. The native scan may stop at the first excess.
+        _admit("zeta", _hurwitz_work, [a.tolist() for a in cols])
+        raise NotImplementedError("scipy.special.zeta: unsupported columns")
+    _zeta_fast[0] += 1
+    if len(cols) == 2:
+        _work_started[0] += n
+    return values.reshape(arrays[0].shape)
 
 
-_zeta_1 = _ufunc("zeta", 1, _guard("zeta", _zeta1, pole=lambda x: _INF),
-                 _guard("zeta", lambda z: complex(_S.zeta(z)), pole=lambda z: complex(_INF, 0)))
+def _zeta_real(*args):
+    # The ufuncs' _real callers already have doubles.
+    cols = [np.array([x], dtype="d") for x in args]
+    return float(_zeta_vector(cols, "d")[0])
+
+
+def _zeta1_c(z):
+    # (left of 0 on the real axis the real function: 0 at the trivial zeros -2, -4, ..., and no imaginary part)
+    if z.imag == 0 and z.real < 0:
+        return complex(_zeta_real(z.real), 0.0)
+    return complex(_S.zeta(z))
+
+
 def _hurwitz_work(x, q):
-    # (the head sum's terms, exactly as _hurwitz takes them; 0 where it
-    # returns without the loop.  A non-finite x or q never reaches the loop:
-    # _hurwitz gives nan or, through its guard, the pole; it is classified
-    # first, since floor() of an infinity raises)
+    # Match count() in the kernel. Nonfinite inputs never enter the head.
     if not (_math.isfinite(x) and _math.isfinite(q)):
         return 0, ""
     if x <= 1 or q > 0 or q == _math.floor(q) or x != _math.floor(x):
@@ -425,7 +451,9 @@ def _hurwitz_work(x, q):
     return int(_math.floor(-q)) + 1, "a q at or below -%d (its head sum's work)" % _WORK_MAX
 
 
-_zeta_2 = _ufunc("zeta", 2, _guard("zeta", _hurwitz, pole=lambda x, q: _INF), work=_hurwitz_work)
+_zeta_1 = _ufunc("_riemann_zeta", 1, _zeta_real,
+                 _guard("zeta", _zeta1_c, pole=lambda z: complex(_INF, 0)), label="zeta")
+_zeta_2 = _ufunc("_zeta", 2, _zeta_real, work=_hurwitz_work, label="zeta")
 
 
 def zeta(x, q=None, out=None):
@@ -434,6 +462,12 @@ def zeta(x, q=None, out=None):
     if out is not None:
         raise NotImplementedError("scipy.special.zeta: out= is not supported in Sagebrush")
     return _zeta_1(x) if q is None else _zeta_2(x, q)
+
+
+# (zeta(x) - 1, real x only, as SciPy's loops; nan at -inf)
+# (below 1/2 zeta itself, whose native kernel is closer than _special's)
+zetac = _ufunc("zetac", 1, _guard("zetac", lambda x: _NAN if x == -_INF else _zeta_real(x) - 1.0 if x < 0.5 else _S._zetac1(x),
+                                  pole=lambda x: _INF))
 
 
 def _gamma_sign(x):
@@ -485,6 +519,8 @@ betaln = _ufunc("betaln", 2, _guard("betaln", _betaln, pole=lambda a, b: _INF, n
 def _gammainc(a, x):
     if a < 0 or x < 0:
         return _NAN
+    if a == _INF:
+        return _NAN if x == _INF else 0.0
     if a == 0:
         return 1.0 if x > 0 else _NAN
     if x == _INF:
@@ -495,6 +531,8 @@ def _gammainc(a, x):
 def _gammaincc(a, x):
     if a < 0 or x < 0:
         return _NAN
+    if a == _INF:
+        return _NAN if x == _INF else 1.0
     if a == 0:
         return 0.0 if x > 0 else _NAN
     if x == _INF:
@@ -559,13 +597,38 @@ erfinv = _ufunc("erfinv", 1, _guard("erfinv", lambda y: 0.0 if y == 0 else float
 erfcinv = _ufunc("erfcinv", 1, _guard("erfcinv", lambda q: -0.0 if q == 1 else float(_S.erfcinv(q)), domain=lambda q: 0 <= q <= 2))
 
 
+# xsf/cephes/ndtr.h: erf near zero and erfc outside. A single ulp in Phi can
+# change which observation attains the maximum in a two-sided KS test.
+_NDTR_P = (2.46196981473530512524E-10, 5.64189564831068821977E-1, 7.46321056442269912687E0,
+           4.86371970985681366614E1, 1.96520832956077098242E2, 5.26445194995477358631E2,
+           9.34528527171957607540E2, 1.02755188689515710272E3, 5.57535335369399327526E2)
+_NDTR_Q = (1.32281951154744992508E1, 8.67072140885989742329E1, 3.54937778887819891062E2,
+           9.75708501743205489753E2, 1.82390916687909736289E3, 2.24633760818710981792E3,
+           1.65666309194161350182E3, 5.57535340817727675546E2)
+_NDTR_R = (5.64189583547755073984E-1, 1.27536670759978104416E0, 5.01905042251180477414E0,
+           6.16021097993053585195E0, 7.40974269950448939160E0, 2.97886665372100240670E0)
+_NDTR_S = (2.26052863220117276590E0, 9.39603524938001434673E0, 1.20489539808096656605E1,
+           1.70814450747565897222E1, 9.60896809063285878198E0, 3.36907645100081516050E0)
+_NDTR_T = (9.60497373987051638749E0, 9.00260197203842689217E1, 2.23200534594684319226E3,
+           7.00332514112805075473E3, 5.55923013010394962768E4)
+_NDTR_U = (3.35617141647503099647E1, 5.21357949780152679795E2, 4.59432382970980127987E3,
+           2.26290000613890934246E4, 4.92673942608635921086E4)
+
+
 def _ndtr(a):
     # (Cephes's ndtr, as SciPy's)
     x = a * _SQRT1_2
     z = abs(x)
-    if z < _SQRT1_2:
-        return 0.5 + 0.5 * float(_S.erf(x))
-    y = 0.5 * float(_S.erfc(z))
+    if z < 1.0:
+        erf = z * _polevl(z*z, _NDTR_T) / _p1evl(z*z, _NDTR_U)
+        if z < _SQRT1_2:
+            return 0.5 + 0.5 * (-erf if x < 0 else erf)
+        y = 0.5 * (1.0 - erf)
+    elif z*z > 709.782712893384:
+        y = 0.0
+    else:
+        p, q = (_NDTR_P, _NDTR_Q) if z < 8.0 else (_NDTR_R, _NDTR_S)
+        y = 0.5 * (_math.exp(-z*z) * _polevl(z, p) / _p1evl(z, q))
     return 1.0 - y if x > 0 else y
 
 
@@ -629,15 +692,32 @@ def _ndtri(y0):
         y2 = y * y
         x = y + y * (y2 * _polevl(y2, _NDTRI_P0) / _p1evl(y2, _NDTRI_Q0))
         return x * 2.50662827463100050242E0
-    x = _math.sqrt(-2.0 * _math.log(y))
+    x = _ndtri_tail(_math.log(y))
+    return -x if code != 0 else x
+
+
+def _ndtri_exp(y):
+    """Scalar inverse of log_ndtr, retaining the tail when exp(y) underflows."""
+    if y > 0:
+        return _NAN
+    if y < -2.:
+        return -_ndtri_tail(y)
+    if y > _math.log1p(-_math.exp(-2.)):
+        return -_ndtri(-_math.expm1(y))
+    return _ndtri(_math.exp(y))
+
+
+def _ndtri_tail(log_y):
+    x = _math.sqrt(-2. * log_y)
+    if x == _math.inf:
+        return _math.sqrt(-log_y) * _math.sqrt(2.)
     x0 = x - _math.log(x) / x
     z = 1.0 / x
     if x < 8.0:
         x1 = z * _polevl(z, _NDTRI_P1) / _p1evl(z, _NDTRI_Q1)
     else:
         x1 = z * _polevl(z, _NDTRI_P2) / _p1evl(z, _NDTRI_Q2)
-    x = x0 - x1
-    return -x if code != 0 else x
+    return x0 - x1
 
 
 def _ndtr_c(z):
@@ -707,24 +787,39 @@ def lambertw(z, k=0, tol=1e-8):
     """lambertw(z, k=0, tol=1e-8): the branch k of the Lambert W function,
     always complex, as SciPy's (tol is accepted; the result is accurate to
     double precision)."""
-    zs, ks = np.broadcast_arrays(np.asarray(z), np.asarray(k))
+    z, tol = np.asarray(z), np.asarray(tol)
+    if z.dtype.kind not in "biufc" or tol.dtype.kind not in "biuf":
+        raise TypeError("ufunc '_lambertw' not supported for the input types, and the inputs could not be safely "
+                        "coerced to any supported types according to the casting rule ''safe''")
+    # (SciPy's: the branch truncated to a C long; single precision only where both z and tol are)
+    ks = np.asarray(k)
+    ks = np.asarray([int(v) for v in ks.ravel().tolist()], dtype="l").reshape(ks.shape)
+    dt = "F" if z.dtype.char == "F" and np.can_cast(tol.dtype, "f") else "D"
+    zs, ks, _ = np.broadcast_arrays(z, ks, tol)
     out = []
     for zv, kv in zip(zs.astype("D").ravel().tolist(), ks.ravel().tolist()):
         zv = complex(zv)
-        if zv != zv:
-            out.append(complex(_NAN, _NAN))
+        if zv != zv or zv == 0 and kv == 0:
+            out.append(zv)
             continue
-        if zv.real == _INF and zv.imag == 0:
-            # (SciPy: inf + 2 pi k i)
-            out.append(complex(_INF, 2 * _math.pi * int(kv)))
+        if _math.isinf(zv.real):
+            # (log z + 2 pi k i, as SciPy: arg z is taken from the finite imaginary part)
+            out.append(complex(_INF, zv.imag + 2 * _math.pi * kv if zv.real > 0 else
+                               -zv.imag + (2 * _math.pi * kv + _math.pi)))
             continue
+        if zv == 0:
+            out.append(complex(-_INF, 0.0))
+            continue
+        if kv == -1 and zv.imag == 0 and -1 / _math.e < zv.real < 0:
+            # (SciPy's: W_-1's real value on (-1/e, 0) for a zero imaginary part of either sign)
+            zv = zv.real
         try:
             out.append(complex(_S.lambert_w(zv, int(kv))))
         except _S.NotCovered as e:
             raise NotImplementedError("scipy.special.lambertw(%r, %r): %s" % (zv, kv, e)) from None
         except (ValueError, OverflowError, ZeroDivisionError):
             out.append(complex(_NAN, _NAN))
-    res = np.array(out, dtype="D").reshape(zs.shape)
+    res = np.array(out, dtype=dt).reshape(zs.shape)
     return res[()] if zs.shape == () else res
 
 
@@ -763,6 +858,165 @@ def _ellipe(m):
 
 ellipk = _ufunc("ellipk", 1, _guard("ellipk", _ellipk, pole=lambda m: _INF))
 ellipe = _ufunc("ellipe", 1, _guard("ellipe", _ellipe))
+
+
+# SciPy 1.18.1, xsf/amos/amos.h (BSD-3-Clause, see NOTICE.md). Specialize
+# AMOS besj to J_v(x) = exp(i*pi*v/2) I_v(-ix) for positive half-integer
+# orders. Keep the two rotations separate: their rounding is visible in
+# quadrature, particularly in the difference between Gauss and Kronrod sums.
+_AMOS_TOL = 2.220446049250313e-16
+_AMOS_DIG = 52 * 0.3010299956639812
+_AMOS_RL = 1.2 * _AMOS_DIG + 3.0
+_AMOS_FNUL = 10.0 + 6.0 * (_AMOS_DIG - 3.0)
+_AMOS_ALIM = 2.303 * (1021 * 0.3010299956639812 - 3.0) - 2.303 * _AMOS_DIG
+_AMOS_CF = (8.33333333333333333e-02, -2.77777777777777778e-03, 7.93650793650793651e-04,
+            -5.95238095238095238e-04, 8.41750841750841751e-04, -1.91752691752691753e-03,
+            6.41025641025641026e-03, -2.95506535947712418e-02, 1.79644372368830573e-01,
+            -1.39243221690590112e+00, 1.34028640441683920e+01, -1.56848284626002017e+02,
+            2.19310333333333333e+03, -3.61087712537249894e+04, 6.91472268851313067e+05,
+            -1.52382215394074162e+07, 3.82900751391414141e+08, -1.08822660357843911e+10,
+            3.47320283765002252e+11, -1.23696021422692745e+13, 4.88788064793079335e+14,
+            -2.13203339609193739e+16)
+
+
+def _amos_gamln(z):
+    # Shift to AMOS's binary64 zmin = 7 before the Stirling expansion.
+    shift = max(0, 7 - int(z))
+    x = z + shift
+    p = 1.0 / x
+    p2 = p * p
+    s = _AMOS_CF[0] * p
+    tol = s * _AMOS_TOL
+    for c in _AMOS_CF[1:]:
+        p *= p2
+        term = c * p
+        if abs(term) < tol:
+            break
+        s += term
+    prod = 1.0
+    for i in range(shift):
+        prod *= z + i
+    t = _math.log(x)
+    return x * (t - 1) - _math.log(prod) + 0.5 * (1.83787706640934548 - t) + s
+
+
+def _amos_log(x):
+    # Real part of the complex logarithm on the imaginary axis.
+    return 0.5 * _math.log1p((x - 1) * (x + 1)) if 0.5 <= x < 2 else _math.log(x)
+
+
+def _amos_norm(q):
+    # Match the binary64 complex modulus used to normalize Miller's sum.
+    # Borges's differential correction, as in glibcHypot in libm.ts. The
+    # recurrence starts near underflow, so scale before squaring.
+    a, b = abs(q.real), abs(q.imag)
+    if a < b:
+        a, b = b, a
+    if b <= a * 2.0**-54:
+        return a
+    scale = 2.0**600 if b < 2.0**-459 else 1.0
+    a, b = a * scale, b * scale
+    h = _math.sqrt(a * a + b * b)
+    if h <= 2 * b:
+        d = h - b
+        residual = a * (2 * d - a) + (d - 2 * (a - b)) * d
+    else:
+        d = h - a
+        residual = 2 * d * (a - 2 * b) + ((4 * d - b) * b + d * d)
+    return (h - residual / (2 * h)) / scale
+
+
+def _amos_mlri(n, x):
+    # Miller backward recurrence with Neumann normalization for v = n + 1/2,
+    # using the forward recurrence to determine the starting order.
+    rz = 2.0 / x
+    k = int(x) + 1
+    ck = k / x
+    ack = (k + 1) / x
+    rho = ack + _math.sqrt(ack * ack - 1)
+    r2 = rho * rho
+    tst = (r2 + r2) / ((r2 - 1) * (rho - 1)) / _AMOS_TOL
+    p, q = 0j, 1.0
+    while True:
+        p, q = q, p - (ck * 1j) * q
+        ck += rz
+        if abs(q) > tst * k * k:
+            break
+        k += 1
+    k += 1
+    if n >= int(x):
+        # Also bound the relative error of the ratio at the requested order.
+        j = n + 1
+        ck = j / x
+        tst = _math.sqrt(ck / _AMOS_TOL)
+        p, q = 0j, 1.0
+        refined = False
+        while True:
+            p, q = q, p - (ck * 1j) * q
+            j += 1
+            ck += rz
+            if abs(q) >= tst:
+                if refined:
+                    break
+                rho = min(ck + _math.sqrt(ck * ck - 1), abs(q) / abs(p))
+                tst *= _math.sqrt(rho / (rho * rho - 1))
+                refined = True
+        k = max(k, j)
+    # For half orders the integer gamln table is log(k!) and log((k+1)!).
+    def logfact(j):
+        if j < 100:
+            return _math.log(float(_math.factorial(j)))
+        return _amos_gamln(j + 1.0)
+
+    bk = _math.exp(logfact(k + 1) - logfact(k))
+    p, q = 0j, 2.2250738585072014e-308 / _AMOS_TOL
+    total = 0j
+    for j in range(k, 0, -1):
+        p, q = q, p + ((j + 0.5) * rz * 1j) * q
+        ak = bk * (1 - 1.0 / (j + 1))
+        total += (ak + bk) * p
+        bk = ak
+        if j == n + 1:
+            y = q
+    q += total
+    scale = 1.0 / _amos_norm(q)
+    phase = -_math.pi / 4 - x
+    mag = _math.exp(-0.5 * _amos_log(rz) - _amos_gamln(1.5))
+    ck = complex(mag * _math.cos(phase), mag * _math.sin(phase)) * scale
+    return y * (ck * (q.conjugate() * scale))
+
+
+def _amos_jv_half(v, x):
+    n = int(v)
+    if x * x * 0.25 <= v + 1:
+        # seri, unscaled, one term of the sequence
+        z = 0.5 * x
+        logmag = _amos_log(z) * v - _amos_gamln(v + 1)
+        if logmag <= -_AMOS_ALIM:
+            return float(_S.besselj(v, x))
+        mag = _math.exp(logmag)
+        arg = -_math.pi / 2 * v
+        coef = complex(mag * _math.cos(arg), mag * _math.sin(arg))
+        cz = -z * z
+        s = v + 1
+        step = s + 2
+        term = total = 1.0
+        bound = 2.0
+        tol = _AMOS_TOL * abs(cz) / s
+        if abs(cz) >= _AMOS_TOL * s:
+            while bound > tol:
+                inv = 1.0 / s
+                term = term * cz * inv
+                total += term
+                s += step
+                step += 2
+                bound = bound * abs(cz) * inv
+        y = total * coef
+    else:
+        y = _amos_mlri(n, x)
+    angle = (v - 2 * (n // 2)) * (_math.pi / 2)
+    phase = complex(_math.cos(angle), _math.sin(angle))
+    return (y * (-phase if n // 2 % 2 else phase)).real
 
 
 def _complex_bessel(name):
@@ -848,6 +1102,9 @@ def _jv(v, x):
         return _NAN
     if _math.isinf(x):
         return _NAN
+    # Below AMOS's asymptotic threshold rl, away from scaled underflow.
+    if 2.2250738585072014e-305 < x < _AMOS_RL and 0 < v <= _AMOS_FNUL and v % 1 == 0.5:
+        return _amos_jv_half(v, x)
     return float(_S.besselj(v, x))
 
 
@@ -855,7 +1112,22 @@ def _yv(v, x):
     if x < 0:
         return _NAN
     if x == 0:
-        return -_INF
+        if v >= 0 or v == -_INF:
+            return -_INF
+        # Y_-a = cos(pi a) Y_a + sin(pi a) J_a. Reduce the order exactly
+        # for the sign, including odd integers beyond 2**31.
+        r = -v % 2
+        if r == 0.5 or r == 1.5:
+            # At negative half-integers the limit is zero. SciPy 1.18.1
+            # instead gives the sign from the rounded angle, reversing it
+            # for even integer parts below -2**31, then NaN past 1e10.
+            if v < -1e10:
+                return _NAN
+            c = _math.cos(_math.pi * v)
+            if r == 0.5 and v < -(2 ** 31 + 1):
+                c = -c
+            return _INF if c < 0 else -_INF
+        return _INF if 0.5 < r < 1.5 else -_INF
     if x == _INF:
         return _NAN
     return float(_S.bessely(v, x))
@@ -1117,6 +1389,8 @@ def _legendre(n, x):
         return 1.0
     if n == 1:
         return x
+    if _math.isinf(x):
+        return _INF if x > 0 or n % 2 == 0 else -_INF
     if abs(x) < 1e-5:
         a = n // 2
         d = 1.0 if a % 2 == 0 else -1.0
@@ -1142,12 +1416,19 @@ def _legendre(n, x):
 
 
 def _lpmv(m, v, x):
-    if abs(x) > 1:
+    if _math.isinf(v):
+        # (SciPy's: inf at x = -1 for an integer or infinite order, and past 1 for order 0)
+        return _INF if x == -1 and (_math.isinf(m) or m == _math.floor(m)) or m == 0 and x > 1 else _NAN
+    if abs(x) > 1 and (m != 0 or x < 0 and v != _math.floor(v)):
         return _NAN
     if v != _math.floor(v) or m != _math.floor(m):
         raise _S.NotCovered("a non-integer degree or order")
     if v < 0:
         v = -v - 1
+    if m == 0 and abs(x) > 1:
+        # (a polynomial, at every x; by abs(x), where no two terms of the recurrence cancel, past the doubles too)
+        r = _legendre(v, abs(x))
+        return -r if x < 0 and v % 2 == 1 else r
     return float(_S.assoc_legendre_p(int(v), int(m), x))
 
 
@@ -1163,8 +1444,11 @@ def _legendre_work(n, x):
     return (n if n >= 2 else 0), "a degree above %d (its recurrence's work)" % _WORK_MAX
 
 
-eval_legendre = _ufunc("eval_legendre", 2, _guard("eval_legendre", _legendre), work=_legendre_work)
-lpmv = _ufunc("lpmv", 3, _guard("lpmv", _lpmv))
+_legendre_real = _guard("eval_legendre", _legendre)
+# (P_0 = P_-1 = 1 at every x, a NaN too, and P_n(1) = 1 for every n, as SciPy's)
+eval_legendre = _ufunc("eval_legendre", 2, lambda n, x: 1.0 if x == 1 or n in (0, -1) else _legendre_real(n, x), work=_legendre_work)
+lpmv = _ufunc("lpmv", 3, _guard("lpmv", _lpmv),
+              work=lambda m, v, x: _legendre_work(v, x) if m == 0 and abs(x) > 1 else (0, ""))
 
 
 # Integer loops of scipy.special.orthogonal_eval. The order of the
@@ -1718,9 +2002,13 @@ def roots_sh_chebyu(n, mu=False):
 
 def _binom(n, k):
     # (xsf's binom: the product for small integer k, the beta function otherwise)
-    if n < 0 and n == _math.floor(n):
+    if n < 0 and (n == -_INF or n == _math.floor(n)):
         return _NAN
+    if _math.isinf(k):
+        return 0.0 if k < 0 else _NAN
     kx = _math.floor(k)
+    if n == _INF and k == kx:
+        return 0.0 if k < 0 else 1.0 if k == 0 else _INF
     if k == kx and (abs(n) > 1e-8 or n == 0):
         nx = _math.floor(n)
         if nx == n and kx > nx / 2 and nx > 0:
@@ -1738,8 +2026,13 @@ def _binom(n, k):
     if n >= 1e10 * k and k > 0:
         return _math.exp(-float(_S.betaln(1 + n - k, 1 + k)) - _math.log(n + 1))
     if k > 1e8 * abs(n):
-        num = _gamma_real(1 + n) / abs(k) + _gamma_real(1 + n) * n / (2 * k * k)
-        num /= _math.pi * abs(k) ** n
+        try:
+            num = _gamma_real(1 + n) / abs(k) + _gamma_real(1 + n) * n / (2 * k * k)
+            num /= _math.pi * abs(k) ** n
+        except OverflowError:
+            if n > 0:
+                return 0.0  # (|binom(n, k)| < (n / |k|)^n, and |k|^n is past every double)
+            raise
         if k > 0:
             kx = _math.floor(k)
             if kx == k:
@@ -1754,6 +2047,8 @@ def _binom(n, k):
             return 0.0
         return num * _math.sin(k * _math.pi)
     b = _beta(1 + n - k, 1 + k)
+    if b == 0:  # (below the doubles, so the value is past them)
+        return _math.copysign(_INF, _math.copysign(n + 1, n + 1) * _math.copysign(1.0, b))
     return 1 / (n + 1) / b
 
 
@@ -1796,27 +2091,34 @@ def _poch_exact(a, m):
 def _poch(a, m):
     # (an integer order: the exact product of the double a's factors, correctly rounded, where it is cheap
     # (_poch_exact); past that, at a zero factor, or with an infinite a or m, Cephes's steps (_poch_cephes), as
-    # SciPy's. Any other order: Cephes's steps for a > 1e4 (its asymptotic series), else the gamma ratio
-    # exp(lgamma(a + m) - lgamma(a)) with the gamma functions' signs, as before)
+    # SciPy's. Any other order: _special's poch_frac)
     if m == 0:
         return 1.0
+    if m == -_INF:
+        # (1/((a - 1) (a - 2) ...) from a zero of 1/Gamma; SciPy's nan elsewhere)
+        return 0.0 if _math.isfinite(a) and _is_nonpos_int(a) else _NAN
+    if a == -_INF and m == _INF:
+        return _NAN
+    if a == _INF and m < 0:
+        return 0.0  # (the limit, 1 / ((a - 1) ... (a + m)))
     if _math.isinf(m) or _math.isinf(a) or m == _math.floor(m):
         if _math.isfinite(a) and _math.isfinite(m) and abs(m) < 1e9:
             v = _poch_exact(a, m)
             if v is not None:
                 return v
+        if _math.isfinite(a) and _math.isfinite(m) and _is_nonpos_int(a) and a + m > 0:
+            return 0.0  # (0 is among the factors a, a + 1, ..., a + m - 1)
+        if m < 0 < a and a == _math.floor(a) and _math.isfinite(m) and a + m <= 0:
+            return _INF  # (0 is among the divisors a - 1, ..., a + m, as SciPy's)
+        if m == -_INF and _is_nonpos_int(a):
+            return 0.0  # (1 / ((a - 1) (a - 2) ...), as SciPy's)
         return _poch_cephes(a, m)
-    if a > 1e4:
-        # (Cephes's steps and asymptotic series, where the gamma ratio of large arguments would cancel:
-        # poch(1e5, 0.5) and poch(1e5, 2.5) to SciPy's digits, not 2e-10 and 4e-10 off)
-        return _poch_cephes(a, m)
-    if _is_nonpos_int(a + m):
-        return _INF if not _is_nonpos_int(a) else _NAN
     if _is_nonpos_int(a):
-        return 0.0
-    s1 = _math.copysign(1.0, _gamma_real(a + m)) if a + m < 0 else 1.0
-    s2 = _math.copysign(1.0, _gamma_real(a)) if a < 0 else 1.0
-    return s1 * s2 * _math.exp(_math.lgamma(a + m) - _math.lgamma(a))
+        return 0.0  # (1/Gamma(a) is 0, and a + m is no pole, m being no integer)
+    s, e = _S._two_sum(a, m)
+    if e == 0 and _is_nonpos_int(s):
+        return _INF
+    return _S.poch_frac(a, m)  # (finite where a + m only rounds to a pole)
 
 
 def _poch_cephes(a, m):
@@ -1928,7 +2230,8 @@ def _scaled(r, e, d, plain=None):
         return _math.copysign(_INF, v)
 
 
-poch = _ufunc("poch", 2, _guard("poch", _poch))
+_poch_real = _guard("poch", _poch)
+poch = _ufunc("poch", 2, lambda a, m: 1.0 if m == 0 else _poch_real(a, m))  # (1 at m = 0 for a NaN a too)
 
 
 def _comb_int(n, k):
@@ -1948,11 +2251,17 @@ def comb(N, k, *, exact=False, repetition=False):
         else:
             k, N = np.asarray(k), np.asarray(N)
             cond = (k == 0) & (N >= 0)
+            # (0 for integers with a negative one, as with exact=True. binom
+            # is nan at some of them. A fractional N has its own value.)
+            zero = ((N < 0) | (k < 0)) & (N == np.floor(N)) & (k == np.floor(k)) & np.isfinite(N) & np.isfinite(k)
             vals = binom(N + k - 1, k)
             if isinstance(vals, np.ndarray):
                 vals[cond] = 1.0
+                vals[zero] = 0.0
+            elif zero:
+                vals = vals.dtype.type(0.0)
             elif cond:
-                vals = np.float64(1.0)
+                vals = vals.dtype.type(1.0)
             return vals
         return comb(N + k - 1, k, exact=exact)
     if exact:
@@ -2065,7 +2374,7 @@ def _cmul_plain(x, w):
 
 
 xlogy = _ufunc("xlogy", 2, _xlogy, lambda x, y: 0j if (x == 0 and y == y) else _cmul_plain(x, _c99_log(y)))
-xlog1py = _ufunc("xlog1py", 2, _xlog1py, lambda x, y: 0j if (x == 0 and y == y) else _cmul_plain(x, _c99_log(1 + y)))
+xlog1py = _ufunc("xlog1py", 2, _xlog1py, lambda x, y: 0j if (x == 0 and y == y) else _cmul_plain(x, _clog1p(y)))
 
 
 def _expit(x):
@@ -2101,21 +2410,14 @@ def _log_expit(x):
     return -_math.log1p(_math.exp(-x))
 
 
-_expit_values = _ufunc("expit", 1, _guard("expit", _expit))
-
-
-def expit(*args, **kw):
+def _expit_nans(x, r):
     # (a NaN x: xsf's exp(-x) carries -x's NaN through, quieted, so SciPy's NaN is x's payload with its sign bit
     # flipped and its quiet bit set. Done on the bytes: a NaN carried as a JavaScript number may lose its sign or
     # payload)
-    y = _expit_values(*args, **kw)
-    r = np.asarray(y)
-    if r.dtype.kind != "f":
-        return y
-    x = np.broadcast_to(np.asarray(args[0]), r.shape).astype(r.dtype)
+    x = x.astype(r.dtype)
     nans = np.flatnonzero(np.isnan(x)).tolist()
     if not nans:
-        return y
+        return r
     w = r.dtype.itemsize
     q = 0x08 if w == 8 else 0x40
     xb = x.tobytes()
@@ -2132,10 +2434,10 @@ def expit(*args, **kw):
         j = i + 1
     parts.append(rb[j * w:])
     # (a copy: frombuffer's array is read-only, a ufunc's result is not)
-    res = np.frombuffer(b"".join(parts), dtype=r.dtype).reshape(r.shape).copy()
-    return res[()] if r.shape == () else res
+    return np.frombuffer(b"".join(parts), dtype=r.dtype).reshape(r.shape).copy()
 
 
+expit = _ufunc("expit", 1, _guard("expit", _expit), finish=_expit_nans)
 logit = _ufunc("logit", 1, _guard("logit", _logit))
 log_expit = _ufunc("log_expit", 1, _guard("log_expit", _log_expit))
 
@@ -2313,13 +2615,15 @@ def logsumexp(a, axis=None, b=None, keepdims=False, return_sign=False):
     the largest term is taken out and the rest summed through log1p (real
     arguments; a complex one is not supported in Sagebrush)."""
     a = np.asarray(a)
+    dt = a.dtype
     if b is not None:
+        # (a Python number leaves a's type alone, as NumPy's promotion)
+        dt = np.result_type(a, b if isinstance(b, (int, float, complex)) and not isinstance(b, np.generic) else np.asarray(b))
         b = np.asarray(b)
     if a.dtype.kind == "c" or (b is not None and b.dtype.kind == "c"):
         raise NotImplementedError("scipy.special.logsumexp: complex arguments are not supported in Sagebrush")
     # (SciPy's xp_promote(a, b, force_floating=True): their common type, a
     # floating one kept as it is, an integer or bool one as float64)
-    dt = np.result_type(a, b) if b is not None else a.dtype
     if dt.kind not in "fc":
         dt = np.dtype(np.float64)
     a = a.astype(dt)
@@ -2330,6 +2634,9 @@ def logsumexp(a, axis=None, b=None, keepdims=False, return_sign=False):
         a = a.reshape(1)
         b = b.reshape(1) if b is not None else b
     axis = tuple(range(a.ndim)) if axis is None else axis
+    if b is not None:
+        # (a term of weight zero is absent, also where exp overflows)
+        a = np.where(b == 0, -np.inf, a)
     if a.size != 0:
         with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
             b_exp_a = np.exp(a) if b is None else b * np.exp(a)
@@ -2337,17 +2644,23 @@ def logsumexp(a, axis=None, b=None, keepdims=False, return_sign=False):
             sgn_inf = np.sign(sum_) if return_sign else None
             sum_ = np.abs(sum_) if return_sign else sum_
             out_inf = np.log(sum_)
-        with np.errstate(divide="ignore", invalid="ignore"):
-            out, sgn = _logsumexp(a, b, axis, return_sign)
+        # (weights can overflow a sum, which is then done again)
+        with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+            out, sgn, unsure = _logsumexp(a, b, axis)
         out_finite = np.isfinite(out)
         out = np.where(out_finite, out, out_inf)
         sgn = np.where(out_finite, sgn, sgn_inf) if return_sign else sgn
+        if unsure is not None:
+            _logsumexp_redo(a, b, axis, unsure, out, sgn)
+        if not return_sign and b is not None:
+            # (after the direct sum, whose exp can underflow and lose the sign)
+            out = np.where(sgn < 0, np.nan, out)
     else:
         shape = list(a.shape)
         for ax in (axis if isinstance(axis, tuple) else (axis,)):
             shape[ax] = 1
-        out = np.full(tuple(shape), -np.inf)
-        sgn = np.sign(out)
+        out = np.full(tuple(shape), -np.inf, dtype=dt)
+        sgn = np.zeros_like(out) if return_sign else None
     if not keepdims:
         out = np.squeeze(out, axis=axis)
         sgn = np.squeeze(sgn, axis=axis) if sgn is not None else sgn
@@ -2356,33 +2669,220 @@ def logsumexp(a, axis=None, b=None, keepdims=False, return_sign=False):
     return (out, sgn) if return_sign else out
 
 
-def _logsumexp(a, b, axis, return_sign):
-    # (SciPy 1.18's _logsumexp, for real a and b)
-    if b is not None:
-        a = np.where(b == 0, -np.inf, a)
+def _logsumexp(a, b, axis):
+    # (SciPy 1.18's _logsumexp, for real a and b, a -inf where b is 0; and
+    # where to redo it, None for nowhere)
     a_max = np.max(a, axis=axis, keepdims=True)
     i_max = a == a_max
-    a = np.where(i_max, -np.inf, a)
+    rest = np.where(i_max, -np.inf, a)
     i_max_dt = i_max.astype(a.dtype)
     b_i_max = i_max_dt if b is None else b * i_max_dt
     m = np.sum(b_i_max, axis=axis, keepdims=True)
-    exp = b * np.exp(a - a_max) if b is not None else np.exp(a - a_max)
+    exp = b * np.exp(rest - a_max) if b is not None else np.exp(rest - a_max)
     s = np.sum(exp, axis=axis, keepdims=True)
+    if b is not None:
+        # The sum's relative error is within a few eps times its condition
+        # number, size / |total|. Redo it where that is large, and where a sum
+        # overflowed or is so small that underflow could matter.
+        total = m + s
+        size = np.abs(total)
+        single = a.dtype == np.float32
+        # (small beside the largest weight: of all of b, and where that isn't
+        # enough of the slice, which takes longer to find)
+        weights, tiny = np.abs(b), 1e-30 if single else 1e-290
+        enough = size >= tiny * max(1.0, float(np.max(weights)))
+        if not np.all(enough):
+            enough = size >= tiny * np.maximum(np.max(weights, axis=axis, keepdims=True), 1.0)
+        sure = enough & (size < np.inf)
+        if np.any(b < 0):
+            bound = np.sum(np.abs(b_i_max), axis=axis, keepdims=True) + np.sum(np.abs(exp), axis=axis, keepdims=True)
+            sure &= (bound < np.inf) & (bound <= size * (16 if single else _sum_limit(a.size // max(1, m.size))))
     s = np.where(s == 0, s, s / m)
     sgn = np.sign(s + 1) * np.sign(m)
     s = np.where(s < -1, -s - 2, s)
     m = np.abs(m)
     out = np.log1p(s) + np.log(m) + a_max
-    if not return_sign:
-        out = np.where(sgn < 0, np.nan, out)
-    return out, sgn
+    unsure = None
+    if b is not None:
+        # (also where m cancelled or s / m overflowed, though the total is
+        # fine. An infinity or a nan in the input keeps SciPy's answer.)
+        sure &= np.isfinite(out)
+        if not np.all(sure):
+            unsure = ~sure & np.isfinite(a_max) & np.all(np.isfinite(b), axis=axis, keepdims=True)
+            if not np.any(unsure):
+                unsure = None
+    return out, sgn, unsure
+
+
+def _sum_limit(n):
+    # The largest condition number accepted for a double sum of n terms.
+    return max(1024, 64 * n)
+
+
+def _logsumexp_redo(a, b, axis, unsure, out, sgn):
+    # out and sgn, in place, where unsure.
+    axes = axis if isinstance(axis, tuple) else (axis,)
+    dest = tuple(range(-len(axes), 0))
+    pick = unsure.reshape(-1)
+    x = np.moveaxis(a, axes, dest).reshape(pick.size, -1)[pick].astype(np.float64)
+    w = np.moveaxis(b, axes, dest).reshape(pick.size, -1)[pick].astype(np.float64)
+    out[unsure], sgn[unsure] = _signed_sums(x, w)
+
+
+def _row_max(x):
+    if x.shape[1] > 32:
+        return np.max(x, axis=1)
+    m = x[:, 0]
+    for k in range(1, x.shape[1]):
+        m = np.maximum(m, x[:, k])
+    return m
+
+
+def _signed_sums(x, w):
+    """log|sum(w exp(x))| and the sum's sign for each row (float64, w finite, x finite or -inf).
+
+    Equal exponents are summed exactly or correctly rounded, so a group that
+    cancels is known to and is dropped. What is still ill-conditioned then
+    goes to _signed_sum, as does a row with weights far from 1."""
+    count, n = x.shape
+    value, sign = np.full(count, -np.inf), np.zeros(count)
+    limit = _sum_limit(n)
+    w = np.where(x == -np.inf, 0.0, w)
+    rows, given, weights = np.arange(count), x, w
+    # Within these bounds no sum of weights, and no term that matters, can
+    # leave the range where doubles have full precision.
+    mags = np.abs(w)
+    far = ((mags < 2.0 ** -200) & (w != 0)) | (mags > 2.0 ** 200)
+    slow = []
+    if np.count_nonzero(far):
+        far = np.any(far, axis=1)
+        slow = rows[far].tolist()
+        rows, x, w = rows[~far], x[~far], w[~far]
+    for _ in range(8):
+        if not rows.size:
+            break
+        peak = _row_max(x)
+        top = x == peak[:, None]
+        group = np.where(top, w, 0.0)
+        sums = np.cumsum(group, axis=1)
+        m = sums[:, -1].copy()
+        if n > 1:
+            # The running sums are exact where every step's error is 0.
+            p, v, t = sums[:, :-1], group[:, 1:], sums[:, 1:]
+            q = t - p
+            wrong = np.add.reduce(np.abs((p - (t - q)) + (v - q)), axis=1) != 0
+            if np.count_nonzero(wrong):
+                at = np.flatnonzero(wrong)
+                m[at] = [_math.fsum(g) for g in group[at].tolist()]
+        with np.errstate(invalid="ignore", under="ignore"):
+            rest = np.where(top, 0.0, w * np.exp(x - peak[:, None]))
+        total = m + np.add.reduce(rest, axis=1)
+        size = np.abs(total)
+        # (an exp below the normal range has lost digits: an error of at most 2^-875 a term with these weights. A sum no
+        # larger than that by far is taken again from its own largest term, once the group above has cancelled)
+        done = (size > 1e-240) & (np.abs(m) + np.add.reduce(np.abs(rest), axis=1) <= size * limit)
+        if np.count_nonzero(done):
+            at = rows[done]
+            value[at] = peak[done] + np.log(size[done])
+            sign[at] = np.sign(total[done])
+        # A group that cancelled goes. A row with none left is the empty sum.
+        zero = ~done & (m == 0) & (peak > -np.inf)
+        stuck = ~done & (m != 0)
+        if np.count_nonzero(stuck):
+            slow += rows[stuck].tolist()
+        rows, x, w = rows[zero], np.where(top, -np.inf, x)[zero], np.where(top, 0.0, w)[zero]
+    slow += rows.tolist()
+    for i in slow:
+        value[i], sign[i] = _signed_sum(given[i].tolist(), weights[i].tolist())
+    return value, sign
+
+
+_LN2_FIXED = {}
+
+
+def _ln2_fixed(q):
+    # floor of 2^q log 2, from 2 atanh(1/3)
+    if q not in _LN2_FIXED:
+        t = (2 << (q + 20)) // 3
+        total, k = 0, 1
+        while t:
+            total += t // k
+            t //= 9
+            k += 2
+        _LN2_FIXED[q] = total >> 20
+    return _LN2_FIXED[q]
+
+
+def _exp_fixed(num, den, q):
+    # (s, k), exp(num / den) = s 2^(k - q) within about 2^(16 - q) relative, for |num / den| up to a few thousand
+    k, t = divmod((num << q) // den, _ln2_fixed(q))
+    t >>= 8
+    s = term = 1 << q
+    i = 1
+    while term:
+        term = (term * t >> q) // i
+        s += term
+        i += 1
+    for _ in range(8):
+        s = s * s >> q
+    return s, k
+
+
+def _signed_sum(x, w):
+    """log|sum(w exp(x))| and the sum's sign, for lists of floats.
+
+    The coefficients of equal exponents are added exactly. If any is nonzero
+    then so is the sum (Lindemann-Weierstrass: exponentials of distinct
+    algebraic numbers are linearly independent), so raising the precision
+    until the sum stands clear of the error ends."""
+    groups = {}
+    for v, c in zip(x, w):
+        if c:
+            # (every double is an integer times 2^-1074)
+            n, d = c.as_integer_ratio()
+            groups[v] = groups.get(v, 0) + n * ((1 << 1074) // d)
+    terms = sorted(((v, c) for v, c in groups.items() if c), reverse=True)
+    if not terms:
+        return -_INF, 0.0
+    peak = terms[0][0]
+    pn, pd = peak.as_integer_ratio()
+    q = 160
+    while True:
+        total = size = 0
+        for v, c in terms:
+            # (coefficients differ by at most a factor 2^2100, so these don't count)
+            if v - peak < -2000 - q:
+                break
+            n, d = v.as_integer_ratio()
+            s, k = _exp_fixed(n * pd - pn * d, d * pd, q)
+            t = c * s >> -k
+            total += t
+            size += abs(t)
+        if abs(total) << (q - 80) > size * len(terms):
+            break
+        q *= 2
+    # |total| = f 2^e, with f in [1/2, 1)
+    bits = abs(total).bit_length()
+    e = bits - 1074 - q
+    f = abs(total) / (1 << bits)
+    log = _math.log(_math.ldexp(f, e)) if -1000 < e < 1000 else _math.log(f) + e * _LN2
+    return peak + log, 1.0 if total > 0 else -1.0
+
+
+def _maximum(x, axis):
+    # (x, its maximum), ready to subtract: an integer difference can wrap, so
+    # those are converted to the dtype of exp(x), float32 for 8 bits.
+    x_max = np.amax(x, axis=axis, keepdims=True)
+    if x.dtype.kind in "iu":
+        dt = np.result_type(x, np.float32)
+        return x.astype(dt), x_max.astype(dt)
+    return x, x_max
 
 
 def softmax(x, axis=None):
     """exp(x) / sum(exp(x)) along axis, as SciPy's (a floating x keeps its
     dtype)."""
-    x = np.asarray(x)
-    x_max = np.amax(x, axis=axis, keepdims=True)
+    x, x_max = _maximum(np.asarray(x), axis)
     exp_x_shifted = np.exp(x - x_max)
     return exp_x_shifted / np.sum(exp_x_shifted, axis=axis, keepdims=True)
 
@@ -2390,8 +2890,7 @@ def softmax(x, axis=None):
 def log_softmax(x, axis=None):
     """log(softmax(x)) along axis, computed stably, as SciPy's (a floating x
     keeps its dtype)."""
-    x = np.asarray(x)
-    x_max = np.amax(x, axis=axis, keepdims=True)
+    x, x_max = _maximum(np.asarray(x), axis)
     if x_max.ndim > 0:
         x_max = np.where(np.isfinite(x_max), x_max, 0)
     elif not np.isfinite(x_max):
@@ -2402,6 +2901,63 @@ def log_softmax(x, axis=None):
         s = np.sum(exp_tmp, axis=axis, keepdims=True)
         out = np.log(s)
     return tmp - out
+
+
+# Both scalar and array calls take the native real loop.
+hyp1f1 = _ufunc("hyp1f1", 3, None)
+hyperu = _ufunc("hyperu", 3, None)
+
+
+# ------------------------------------------------------------------ Gauss's hypergeometric function
+
+try:
+    from _numpy import _hyp2f1_array
+except ImportError:  # standalone numerical probes under CPython
+    _hyp2f1_array = None
+
+
+def _hyp2f1_values(cols):
+    if _hyp2f1_array is None:
+        raise NotImplementedError("scipy.special.hyp2f1 needs Sagebrush's numpy")
+    y = _hyp2f1_array(*cols)
+    if isinstance(y, int):
+        raise NotImplementedError("scipy.special.hyp2f1(%s): a value that needs more work or precision than "
+                                  "the kernel allows is not in Sagebrush yet" % ", ".join(repr(float(a[y])) for a in cols))
+    return y
+
+
+def hyp2f1(*args, **kw):
+    """hyp2f1(a, b, c, x): Gauss's hypergeometric function 2F1(a, b; c; x)
+    for real arguments, with SciPy's values at the special points.  (Sagebrush
+    evaluates it by its own kernel, src/runtime/hyp2f1.ts: where SciPy loses
+    digits the two differ, and a value it can't certify is refused.)"""
+    if kw:
+        raise NotImplementedError("scipy.special.hyp2f1: keyword arguments (%s) are not supported in Sagebrush" % ", ".join(sorted(kw)))
+    if len(args) == 5:
+        raise NotImplementedError("scipy.special.hyp2f1: positional out is not supported in Sagebrush")
+    if len(args) != 4:
+        raise TypeError("hyp2f1() takes from 4 to 5 positional arguments but %d were given" % len(args))
+    if all(type(x) is float or type(x) is int and -2**53 <= x <= 2**53 for x in args):
+        # (weak Python numbers: the d loop on one row)
+        return _hyp2f1_values([np.array([x], dtype="d") for x in args])[0]
+    dtype, arrs = _loop("hyp2f1", args, True)
+    if dtype == "f" and any(type(x) is int for x in args) and all(a.dtype.kind == "b" for a, x in zip(arrs, args) if not _weak(x)):
+        dtype = "d"  # (a weak integer makes booleans alone int64)
+    if dtype in "FD":
+        if any(a.dtype.kind == "c" for a in arrs[:3]):
+            raise _unsupported("hyp2f1")
+        raise NotImplementedError("scipy.special.hyp2f1: a complex x is not in Sagebrush yet")
+    try:
+        cols = np.broadcast_arrays(*arrs)
+    except ValueError:
+        shapes = " ".join(str(a.shape) for a in arrs)
+        raise ValueError("operands could not be broadcast together with shapes %s " % shapes) from None
+    shape = cols[0].shape
+    # (the broadcast columns, their casts and the result)
+    _admit_work(cols[0].size * 6 * 16, "scipy.special.hyp2f1")
+    cols = [a.astype(dtype).ravel() for a in cols]
+    y = _hyp2f1_values(cols).reshape(shape)
+    return np._ufunc_result(hyp2f1, args, y, True, index=0)
 
 
 try:

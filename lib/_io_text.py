@@ -366,7 +366,7 @@ class _StatelessDecoder(IncrementalDecoder):
     name = None
 
     def decode(self, input, final=False):
-        return bytes(input).decode(self.name, self.errors)
+        return bytes(memoryview(input)).decode(self.name, self.errors)
 
 
 class _Utf8Decoder(BufferedIncrementalDecoder):
