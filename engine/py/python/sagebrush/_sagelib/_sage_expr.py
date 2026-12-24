@@ -428,7 +428,7 @@ def _infinite_relation(kind, a, b):
     if kind in ("==", "!="):
         return kind == "!="
     s = ia if ia is not None else ib
-    if s == 0 or _call("const_sign", c._s)[0] == "":
+    if s == 0 or _const_sign(c) is None:
         return False
     # a finite real constant lies strictly between -oo and +oo
     sa, sb = (s, 0) if ia is not None else (0, s)
@@ -579,14 +579,88 @@ def _exact_sign(d):
     return _sage_expr_more._exact_sign(d)
 
 
+def _ball(e, bits):
+    """The engine's enclosure of the constant e, computed with that many bits: its real and its imaginary part, each
+    as the two ends of an interval, an end (m, x) being m*2^x.  None where these bits don't suffice, "base" where a
+    function has no enclosure (zeta, erf, gamma of a complex number)."""
+    try:
+        r = _call("enclose_ball", e._s, str(bits), "")
+    except (NotImplementedError, MemoryError, ValueError, ArithmeticError):
+        return None
+    if len(r) != 8:
+        return None if r[0] == "retry" else "base"
+    ends = [(int(r[i], 16), int(r[i + 1])) for i in range(0, 8, 2)]
+    return ends[:2], ends[2:]
+
+
+def _ball_signs(e, bits):
+    """The signs of the real and of the imaginary part of the constant e by _ball: 1, -1, 0 where the part is exactly
+    0, None where the enclosure holds 0 and more."""
+    b = _ball(e, bits)
+    if b is None or b == "base":
+        return None, None
+    return tuple(1 if lo[0] > 0 else -1 if hi[0] < 0 else 0 if lo[0] == hi[0] == 0 else None for lo, hi in b)
+
+
+def _quick_signs(e):
+    """_ball_signs, by the enclosure in doubles first (there is one for real constants only)."""
+    r = _call("enclose", e._s)
+    if len(r) == 2:
+        if float(r[0]) > 0:
+            return 1, 0
+        if float(r[1]) < 0:
+            return -1, 0
+    return _ball_signs(e, 128)
+
+
 def _const_sign(e):
     """The certified sign of a constant expression: -1, 0, 1, or None when undecided or not real."""
+    if not e.is_numeric():
+        # (enclosures first: the engine's const_sign and _exact_sign expand what they can't decide, which took a
+        # minute for (pi - 2)^1000 against the double beside it)
+        re, im = _quick_signs(e)
+        if im:
+            return None
+        if re is not None and im == 0:
+            return re
     sg = _call("const_sign", e._s)[0]
     if sg == "":
         sg = _exact_sign(e)
+        if sg is None:
+            # (cos(10^-50) - 1 and other close values that aren't algebraic)
+            for bits in (512, 2048):
+                re, im = _ball_signs(e, bits)
+                if im == 0 and re is not None:
+                    return re
         if sg is None or sg == "c":
             return None
     return int(sg)
+
+
+def _difference(a, b):
+    """a - b for constants; a double (or a real of RealField(p)) against an expression counts as the exact number it
+    is: sqrt(5)/4 - 1/4 - v rounded -1/4 - v, so that a value beside a double wasn't told from it."""
+    if a.is_numeric() != b.is_numeric():
+        if a.is_numeric():
+            a = _exact_values(a) or a
+        else:
+            b = _exact_values(b) or b
+    return a - b
+
+
+def _unequal(a, b):
+    """Whether the constants a and b are certified different by an enclosure of a - b (False: undecided).  With
+    floating-point numbers only for a number against an exact constant: elsewhere == allows for their rounding."""
+    d = _difference(a, b)
+    if d.is_numeric() or d._names() or d.is_relational():
+        return False
+    if not any(_quick_signs(d)):
+        return False
+    return not any(_has_float(t) for t in ((b,) if a.is_numeric() else (a,) if b.is_numeric() else (a, b)))
+
+
+def _has_float(e):
+    return e._op()[0] in ("float", "mp", "mpc") or any(_has_float(t) for t in e.operands())
 
 
 def _positive_form(kind, a, b):
@@ -1295,6 +1369,8 @@ class Expression:
                 z = _is_mirror(a, b) or _call("is_zero", _one("sub", a._s, b._s)._s)[0] == "1"
                 return z if kind == "==" else not z
             if kind in ("==", "!="):
+                if _unequal(a, b):
+                    return kind == "!="
                 if "F3:log" in self._s or "cp" in self._s or "P{ce}" in self._s:
                     equal = self._log_equal(a, b)
                 else:
@@ -1332,15 +1408,9 @@ class Expression:
                     return _implied(kind, a - b) is True or _implied_offset(*_positive_form(kind, a, b), offset=len((a - b).variables()) == 1)
                 return False
             # constants: only a certified sign of a - b decides (exact for
-            # rationals); undecided is False, as in Sage
-            sg = _call("const_sign", (a - b)._s)[0]
-            if sg == "":
-                # (an algebraic constant: its sign exactly; not real: False)
-                sg = _exact_sign(a - b)
-                if sg is None or sg == "c":
-                    return False
-            sg = int(sg)
-            return {"<": sg < 0, "<=": sg <= 0, ">": sg > 0, ">=": sg >= 0}[kind]
+            # rationals and algebraic numbers); undecided and not real are False, as in Sage
+            sg = _const_sign(_difference(a, b))
+            return sg is not None and {"<": sg < 0, "<=": sg <= 0, ">": sg > 0, ">=": sg >= 0}[kind]
         return not self.is_zero()
 
     def add_to_both_sides(self, x):
@@ -1653,6 +1723,8 @@ class Expression:
             (True, False, True, False)
             sage: (u^2 + 1).is_real(), (x^2).is_real(), sqrt(u).is_real(), sin(u).is_real()
             (True, False, False, True)
+            sage: arcsin(1/3).is_real(), arccosh(2).is_real(), arcsin(2).is_real()  # sagebrush only
+            (True, True, False)
             sage: forget()
         """
         return _is_real(self, sage=True)
@@ -2897,19 +2969,15 @@ Expression.__module__ = "sage.symbolic.expression"
 Expression._defined_in = "_sage_expr"
 
 def _real_imag(e, k):
-    """The real part (k = 0) or the imaginary part (k = 1) of the constant e: in closed form where there is one
-    (lib/_sage_parts.py), else a double."""
+    """The real part (k = 0) or the imaginary part (k = 1) of the constant e: in closed form where that serves as well
+    as a double (lib/_sage_parts.py), else a double."""
     if e._names():
         raise NotImplementedError("real and imaginary parts of expressions with variables")
-    r = _number_parts(e) or _arc_hyp_parts(e)
+    r = _number_parts(e)
     if r is not None:
         return r[k]
     from _sage_parts import constant_part
-    r = constant_part(e, k)
-    if r is None:
-        c = complex(e)
-        r = _expr(c.imag if k else c.real)
-    return r
+    return constant_part(e, k)
 
 
 def _number_parts(e):
@@ -2936,36 +3004,6 @@ def _number_parts(e):
         return tuple(Expression("d%s;" % _bits(float(q))) for q in r[1:3])
     c = complex(e)
     return _expr(c.real), _expr(c.imag) if c.imag else zero
-
-
-def _arc_hyp_parts(e):
-    """The exact real and imaginary parts of arctanh(q) or arccosh(q), q an exact rational off the real
-    domain, as Sage's: arctanh(2) is 1/2*log(3) + 1/2*pi*I, arccosh(-2) is -arccosh(2) + pi*I; a double
-    lost the parts' precision (audit B1901). None for anything else."""
-    op = e._op()
-    if op[0] == "mul" and len(op) == 3 and op[1].startswith("n"):
-        # (a rational multiple, as arctanh(-3) is -arctanh(3))
-        parts = _arc_hyp_parts(Expression(op[2]))
-        if parts is None:
-            return None
-        c = Expression(op[1])
-        return (c * parts[0], c * parts[1])
-    if len(op) != 2 or op[0] not in ("fun:arctanh", "fun:arccosh") or not op[1].startswith("n"):
-        return None
-    import sage_all as S
-    num, den = op[1][1:].rstrip(";").split("/")
-    q = S.QQ(int(num)) / S.QQ(int(den))
-    if op[0] == "fun:arctanh":
-        if abs(q) == 1:
-            return None
-        if abs(q) < 1:
-            return (S.log((1 + q) / (1 - q)) / 2, Expression("n0/1;"))
-        return (S.log((q + 1) / (q - 1)) / 2, (S.pi / 2) if q > 0 else (-S.pi / 2))
-    if q >= 1:
-        return None
-    if q > -1:
-        return (Expression("n0/1;"), S.arccos(q))
-    return (-S.arccosh(-q), S.pi)
 
 
 class Typeset:
@@ -5121,6 +5159,9 @@ def _assume_simplify(e):
 # undefined function('real_part') or function('max_symbolic') is not real.
 _REAL_AT_REAL = frozenset("sin cos tan cot sec csc sinh cosh tanh coth sech csch arctan arccot arcsinh zeta factorial".split())
 
+# functions real on a part of the real numbers: known for a constant argument only
+_REAL_IN_DOMAIN = frozenset("arcsin arccos arccosh arctanh".split())
+
 
 def _is_integer_expr(e):
     """Whether e is certainly an integer: an integer, a symbol assumed
@@ -5227,7 +5268,10 @@ def _is_positive(e, sage=False):
             return True
         # (as Sage answers is_real(), its weaker sign: the engine's alone, not
         # the exact check that _const_sign falls back to, #16801)
-        return _call("const_sign", e._s)[0] == "1" if sage else _const_sign(e) == 1
+        if not sage:
+            return _const_sign(e) == 1
+        # (the engine's has no arcsin, arccos, arccosh and arctanh: log(pi + arcsin(1/3)) is real)
+        return _call("const_sign", e._s)[0] == "1" or any(f in e._s for f in _REAL_IN_DOMAIN) and _ball_signs(e, 128) == (1, 0)
     if t == "symbol":
         return "positive" in _features(str(e)) or _sym_bound(str(e), sage) == 1
     if t == "add":
@@ -5321,6 +5365,9 @@ def _is_real(e, sage=False):
             return (_is_real(y, sage) and _is_positive(x, sage)) or (_is_positive(-x, sage) and (_is_positive(y, sage) or _is_positive(-y, sage)))
         if f in ("log", "gamma"):
             return len(args) == 1 and _is_positive(args[0], sage)
+        if f in _REAL_IN_DOMAIN and not e._names():
+            # (arcsin(1/3) and arccosh(2) are real, arcsin(2) isn't)
+            return _ball_signs(e, 128)[1] == 0
         return False
     if t == "symbol":
         name = str(e)
@@ -5752,6 +5799,11 @@ def _function(name, numeric=None, cnumeric=None):
             k = _integer_multiple_of_pi(_expr(args[0]))
             if k is not None:
                 return _expr(0) if name != "cos" else (-1) ** k
+        if name in ("sgn", "heaviside") and len(args) == 1 and not r.is_numeric() and not r._names():
+            # (sgn(log(2)) is 1, as Sage's)
+            sg = _const_sign(_expr(args[0]))
+            if sg:
+                return _expr(sg if name == "sgn" else max(sg, 0))
         if all(not isinstance(a, Expression) and not _is_poly(a) for a in args):
             v = _py_number(r._s)
             if v is not None:

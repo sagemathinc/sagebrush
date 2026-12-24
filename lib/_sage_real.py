@@ -5753,6 +5753,9 @@ def _ev(s, R, prec):
             P = a._R
             return a if a._special == "nan" else (P.pi() if a._signbit() else P(0))
         f = getattr(a, alias.get(name, name), None)
+        if f is None and name in ("coth", "sech", "csch"):
+            # (RealField(200)(coth(2)))
+            return 1 / getattr(a, {"coth": "tanh", "sech": "cosh", "csch": "sinh"}[name])()
         if f is None:
             raise TypeError("cannot evaluate %s numerically" % name)
         return f()
@@ -5958,6 +5961,24 @@ class RealIntervalField_:
     def __init__(self, prec):
         self._prec = prec
 
+    def _ball_box(self, x):
+        """The ends of the engine's enclosure of the real constant x, narrower than this field's precision, or None
+        (a function without one, a value that isn't real, not separated from 0, or past 2^(10^6))."""
+        import _sage_expr
+        for w in (self._prec + 32, 4 * self._prec + 256, 16 * self._prec + 1024):
+            b = _sage_expr._ball(x, w)
+            if b == "base":
+                return None
+            if b is None or any(m for m, _ in b[1]):
+                continue
+            (a, i), (c, j) = b[0]
+            if max(abs(i), abs(j)) > 10 ** 6:
+                return None
+            lo, hi = (_F(m * 2 ** k) if k >= 0 else _F(m, 2 ** -k) for m, k in ((a, i), (c, j)))
+            if hi - lo <= min(abs(lo), abs(hi)) / 2 ** (self._prec + 2):
+                return lo, hi
+        return None
+
     def _tree(self, x, count, depth):
         """x evaluated in this field: rationals, pi, e, sums, products,
         quotients, integer powers and square roots (also x^(p/2)); anything
@@ -6143,6 +6164,9 @@ class RealIntervalField_:
             except (_NoTree, RecursionError):
                 pass
             import _sage_expr
+            r = self._ball_box(x)
+            if r is not None:
+                return self._mk(*r)
             r = _sage_expr._call("enclose", s)
             if len(r) == 2:
                 return self._mk(_F(float(r[0])), _F(float(r[1])))
