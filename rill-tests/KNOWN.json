@@ -400,6 +400,26 @@
    "reason": "formatC(digits = 0) of an integer longer than 10 characters: R 4.5.3 cuts it short, Rill refuses it",
    "sha256": "ec0fd53c0e0538aece73649f6625b81e2a7e74f2a0508b2eaa39ebd790f02fe6"
   },
+  "rill-tests/print/test_901.R#fmt-x-raw": {
+   "class": "not-implemented",
+   "reason": "raw vectors: refused (A3)",
+   "sha256": "b8379960d0c5edf057ff9128fc00ef2d906363154f85b7e4cdf81d15752407bf"
+  },
+  "rill-tests/print/test_901.R#fmt-x-posixct": {
+   "class": "not-implemented",
+   "reason": "as.POSIXct(): refused (A3)",
+   "sha256": "cdc6e36799239b32aafb9414d917093d9280accfa6489f29b716659e5085426a"
+  },
+  "rill-tests/print/test_901.R#fmt-x-ts": {
+   "class": "not-implemented",
+   "reason": "ts(): refused (A3)",
+   "sha256": "df22cc921724734a08330e6b79c0810b023a20c6417724ecfc7499f89943eca8"
+  },
+  "rill-tests/print/test_901.R#c-bytes": {
+   "class": "not-implemented",
+   "reason": "nchar(type =): refused (A3)",
+   "sha256": "79433321fe73dc49afa9b45eb64b1e019274b287fb0f97e9a17e569c26895159"
+  },
   "rill-tests/print/test_903.R#b-mark-group": {
    "class": "not-implemented",
    "reason": "formatC() with a backslash and a digit in a mark, where R writes digits twice: refused (A3)",

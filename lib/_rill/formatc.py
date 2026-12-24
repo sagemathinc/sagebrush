@@ -1007,8 +1007,8 @@ class _Marks:
         self.grown += len(text) > room
         if self.keep == "individual" and len(text) > room:
             if len(text) - room > _MOST_ADDED:
-                raise NotSupported(
-                    'formatC(preserve.width = "individual") with more than %d characters added to a number' % _MOST_ADDED)
+                raise NotSupported('formatC(preserve.width = "individual") with more than %d characters added to a '
+                                   "number" % _MOST_ADDED)
             # (blanks in front make room for the marks, a blank for the sign too: fmtc-17230-grouping-space)
             blanks = len(text) - len(text.lstrip(" "))
             text = text[min(blanks, len(text) - room):]
