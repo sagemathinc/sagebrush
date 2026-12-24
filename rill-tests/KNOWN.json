@@ -3919,6 +3919,11 @@
    "class": "not-implemented",
    "reason": "the error for a word an option does not have (phase D)",
    "sha256": "a51d27e1da49740d95f81a5e319dd38de3219942aa613e7388e112e798806fd0"
+  },
+  "rill-tests/dplyr/test_26.R#keep-with-a-name-refused": {
+   "class": "not-implemented",
+   "reason": "left_join(keep = c(flag = TRUE)) is an error of dplyr's own code; refused in words (B)",
+   "sha256": "bba6b771db3e1bc49ed73b67c5e6b203e500760eda6efc9f848683368000a9f5"
   }
  },
  "format": 1

@@ -1,0 +1,87 @@
+#-- arguments-in-order
+library(dplyr, warn.conflicts = FALSE)
+p <- function(k, v) { cat(k, ""); v }; m <- function(e) tryCatch(e, error = function(e) cat(conditionMessage(e), "\n"))
+x <- data.frame(k = 1, v = 2); y <- data.frame(k = 1, v = 3)
+for (f in list(left_join, right_join, inner_join)) print(f(relationship = p("rel", NULL), p("x", x), unmatched = p("un", "drop"), p("y", y), multiple = p("mult", "all"), by = p("by", "k"), suffix = p("suffix", c("a", "b")), keep = p("keep", NULL), na_matches = p("na", "na")))
+full_join(p("x", x), p("y", y), multiple = p("mult", "all"), relationship = p("rel", NULL), by = p("by", "k"), suffix = p("suffix", c("a", "b")), na_matches = p("na", "na"))
+semi_join(p("x", x), p("y", y), by = p("by", "k"), na_matches = p("na", "na")); anti_join(p("x", x), p("y", y), na_matches = p("na", "na"), by = p("by", "k"))
+cross_join(suffix = p("suffix", c("a", "b")), p("x", x), p("y", y))
+#-- copy-is-never-read
+library(dplyr, warn.conflicts = FALSE)
+p <- function(k, v) { cat(k, ""); v }; m <- function(e) tryCatch(e, error = function(e) cat(conditionMessage(e), "\n"))
+x <- data.frame(k = 1, v = 2); y <- data.frame(k = 1, v = 3)
+left_join(x, y, "k", copy = stop("read")); semi_join(x, y, "k", copy = 3); cross_join(x, y, copy = stop("read"))
+#-- the-first-wrong-argument
+library(dplyr, warn.conflicts = FALSE)
+p <- function(k, v) { cat(k, ""); v }; m <- function(e) tryCatch(e, error = function(e) cat(conditionMessage(e), "\n"))
+x <- data.frame(k = 1, v = 2); y <- data.frame(k = 1, v = 3)
+m(left_join(p("x", x), p("y", y), by = p("by", "bad"), suffix = p("suffix", 1), multiple = p("mult", "all"))); m(left_join(p("x", x), p("y", y), by = p("by", "k"), suffix = p("suffix", 1), multiple = p("mult", "all"))); m(left_join(p("x", x), p("y", y), by = p("by", "bad"), keep = p("keep", 3)))
+m(left_join(p("x", x), p("y", data.frame(k = "a")), by = p("by", "k"), suffix = p("suffix", c("a", "b")), multiple = p("mult", "all"))); m(left_join(x, p("y", y), "k", p("dots", 1), zz = 2))
+#-- by-with-na
+library(dplyr, warn.conflicts = FALSE)
+p <- function(k, v) { cat(k, ""); v }; m <- function(e) tryCatch(e, error = function(e) cat(conditionMessage(e), "\n"))
+x <- data.frame(k = 1, v = 2); y <- data.frame(k = 1, v = 3)
+m(left_join(x, x, by = setNames("k", NA))); m(left_join(x, x, by = setNames(c("k", "v"), c("k", NA)))); m(left_join(x, x, by = c("k", NA))); left_join(x, y, by = setNames(c("k", "v"), c("", "v")))
+#-- keep-na-with-a-name
+library(dplyr, warn.conflicts = FALSE)
+p <- function(k, v) { cat(k, ""); v }; m <- function(e) tryCatch(e, error = function(e) cat(conditionMessage(e), "\n"))
+x <- data.frame(k = 1, v = 2); y <- data.frame(k = 1, v = 3)
+m(left_join(x, x, "k", keep = c(flag = NA))); m(left_join(x, x, "k", keep = NA))
+#-- keep-with-a-name-refused
+library(dplyr, warn.conflicts = FALSE)
+p <- function(k, v) { cat(k, ""); v }; m <- function(e) tryCatch(e, error = function(e) cat(conditionMessage(e), "\n"))
+x <- data.frame(k = 1, v = 2); y <- data.frame(k = 1, v = 3)
+m(left_join(x, x, "k", keep = c(flag = TRUE)))
+#-- join-by-one-side-named
+library(dplyr, warn.conflicts = FALSE)
+p <- function(k, v) { cat(k, ""); v }; m <- function(e) tryCatch(e, error = function(e) cat(conditionMessage(e), "\n"))
+x <- data.frame(k = 1, v = 2); y <- data.frame(k = 1, v = 3)
+left_join(x, y, join_by(x$k == k)); left_join(x, y, join_by(k == y$k)); left_join(x, y, join_by(y$k == x$k)); left_join(x, y, join_by(y$k == x$v))
+#-- join-by-one-table-twice
+library(dplyr, warn.conflicts = FALSE)
+p <- function(k, v) { cat(k, ""); v }; m <- function(e) tryCatch(e, error = function(e) cat(conditionMessage(e), "\n"))
+x <- data.frame(k = 1, v = 2); y <- data.frame(k = 1, v = 3)
+m(join_by(y$k == k)); m(join_by(k == x$k)); m(join_by(v, x$k == x$k)); m(join_by(y$k == y$k)); m(join_by(x$k)); m(left_join(x, y, join_by(k, y$v)))
+#-- join-by-forwarded
+library(dplyr, warn.conflicts = FALSE)
+p <- function(k, v) { cat(k, ""); v }; m <- function(e) tryCatch(e, error = function(e) cat(conditionMessage(e), "\n"))
+x <- data.frame(k = 1, v = 2); y <- data.frame(k = 1, v = 3)
+f <- function(...) left_join(x, y, join_by(...)); f(k); f(k == k, v == v); f("k"); f <- function(a) left_join(x, y, join_by({{ a }})); f(k); f <- function(a) left_join(x, y, join_by({{ a }} == k)); f(v); f <- function(a) left_join(x, y, join_by(a)); m(f(k))
+a <- "k"; left_join(x, y, join_by(!!a)); left_join(x, y, join_by(!!a == v)); left_join(x, y, join_by(v == !!as.name(a)))
+#-- join-by-expressions-kept
+library(dplyr, warn.conflicts = FALSE)
+p <- function(k, v) { cat(k, ""); v }; m <- function(e) tryCatch(e, error = function(e) cat(conditionMessage(e), "\n"))
+x <- data.frame(k = 1, v = 2); y <- data.frame(k = 1, v = 3)
+identical(join_by(k), join_by(k)); identical(join_by(k), join_by(k == k)); identical(join_by("k"), join_by(k)); identical(join_by(k == v), join_by(k == v)); length(unclass(join_by(k, v))$exprs); unclass(join_by(k, v == w))$exprs; f <- function(...) join_by(...); identical(f(k), join_by(k)); a <- "k"; identical(join_by(!!a), join_by("k"))
+#-- more-rows-than-an-integer-counts
+library(dplyr, warn.conflicts = FALSE)
+p <- function(k, v) { cat(k, ""); v }; m <- function(e) tryCatch(e, error = function(e) cat(conditionMessage(e), "\n"))
+x <- data.frame(k = 1, v = 2); y <- data.frame(k = 1, v = 3)
+b <- data.frame(k = rep(1, 50000)); m(left_join(b, b, "k")); m(full_join(b, b, "k", relationship = "one-to-one")); m(inner_join(b, b, "k")); nrow(semi_join(b, b, "k")); nrow(left_join(b, b, "k", multiple = "first"))
+#-- full-join-of-one-key
+library(dplyr, warn.conflicts = FALSE)
+p <- function(k, v) { cat(k, ""); v }; m <- function(e) tryCatch(e, error = function(e) cat(conditionMessage(e), "\n"))
+x <- data.frame(k = 1, v = 2); y <- data.frame(k = 1, v = 3)
+b <- data.frame(k = rep(1, 300)); nrow(full_join(b, data.frame(k = c(2, rep(1, 300), 3)), "k", relationship = "many-to-many")); tail(full_join(b, data.frame(k = c(2, 1, 3)), "k"), 3)
+#-- options-in-any-order
+library(dplyr, warn.conflicts = FALSE)
+p <- function(k, v) { cat(k, ""); v }; m <- function(e) tryCatch(e, error = function(e) cat(conditionMessage(e), "\n"))
+x <- data.frame(k = 1, v = 2); y <- data.frame(k = 1, v = 3)
+n <- data.frame(k = c(NA, 1)); nrow(inner_join(n, n, "k", na_matches = c("never", "na"))); nrow(inner_join(n, n, "k", na_matches = c("na", "never"))); nrow(inner_join(n, n, "k", na_matches = c(a = "never", b = "na")))
+m(left_join(x, rbind(y, y), "k", relationship = c("many-to-one", "one-to-one", "one-to-many", "many-to-many")))
+#-- by-as-a-matrix
+library(dplyr, warn.conflicts = FALSE)
+p <- function(k, v) { cat(k, ""); v }; m <- function(e) tryCatch(e, error = function(e) cat(conditionMessage(e), "\n"))
+x <- data.frame(k = 1, v = 2); y <- data.frame(k = 1, v = 3)
+left_join(x, x, by = matrix(c("k", "v"), 1)); left_join(x, y, by = structure("k", note = 1))
+#-- empty-logical-key
+library(dplyr, warn.conflicts = FALSE)
+p <- function(k, v) { cat(k, ""); v }; m <- function(e) tryCatch(e, error = function(e) cat(conditionMessage(e), "\n"))
+x <- data.frame(k = 1, v = 2); y <- data.frame(k = 1, v = 3)
+e <- data.frame(k = logical()); m(left_join(e, data.frame(k = "a"), "k")); m(full_join(data.frame(k = as.Date("2024-01-01")), e, "k")); str(full_join(e, data.frame(k = 1L), "k"))
+#-- options-of-another-type-or-length
+library(dplyr, warn.conflicts = FALSE)
+m <- function(e) tryCatch(e, error = function(e) cat(conditionMessage(e), "\n")); x <- data.frame(k = 1, v = 2)
+m(left_join(x, x, "k", multiple = NULL)); m(left_join(x, x, "k", multiple = 1)); m(left_join(x, x, "k", multiple = c("all", "any"))); m(left_join(x, x, "k", multiple = NA_character_))
+m(left_join(x, x, "k", unmatched = c("drop", "error"))); m(inner_join(x, x, "k", unmatched = c("drop", "error", "drop"))); m(left_join(x, x, "k", unmatched = NULL)); m(left_join(x, x, "k", unmatched = 1)); m(right_join(x, x, "k", unmatched = TRUE)); m(right_join(x, x, "k", unmatched = character()))
+m(semi_join(x, x, "k", na_matches = NULL)); m(left_join(x, x, "k", na_matches = 1)); m(left_join(x, x, "k", na_matches = list("na"))); m(left_join(x, x, "k", relationship = 1)); m(left_join(x, x, "k", multiple = list("all"))); m(left_join(x, x, "k", multiple = TRUE))

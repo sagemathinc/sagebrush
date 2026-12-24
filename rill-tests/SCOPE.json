@@ -412,6 +412,7 @@
   "rill-tests/dplyr/test_23.R",
   "rill-tests/dplyr/test_24.R",
   "rill-tests/dplyr/test_25.R",
+  "rill-tests/dplyr/test_26.R",
   "rill-tests/dplyr/test_14.R",
   "rill-tests/files/test_6.R",
   "rill-tests/files/test_7.R",

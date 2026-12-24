@@ -6,6 +6,8 @@ cross_join() and join_by() of equalities, as black boxes on R 4.5.3 give them (r
 - Rows.  x's rows in their order, each with its rows of y in theirs; then, for right_join() and full_join(), y's rows
   that matched none.  semi_join() and anti_join() keep x's rows and their names.
 - Columns.  x's, the keys in their common type, then y's others.  A name both have gets its suffix until it is free.
+- Arguments.  Read in the order na_matches, keep, by, suffix, unmatched, relationship, multiple, each checked before the
+  next is read; copy never, as y is a data frame (arguments-in-order).
 - Many rows of x matching many of y is a warning unless relationship = "many-to-many".
 
 Refused: other joins than by equality, the deprecated values of multiple, matrices and data frames as columns, and an
@@ -28,6 +30,7 @@ from .rlang import RlangError
 JOIN_BY = "dplyr_join_by"
 _MANY = ("dplyr_warning_join_relationship_many_to_many", "dplyr_warning_join", "dplyr_warning", "rlang_warning", "warning",
          "condition")
+_ROWS = 2147483647
 _KEEP = ("keep", "na_matches", "multiple", "unmatched", "relationship")
 _FORMALS = {
     **dict.fromkeys(("left_join", "right_join", "inner_join"), ("x", "y", "by", "copy", "suffix", "...", *_KEEP)),
@@ -93,7 +96,7 @@ def _code(e):
 
 
 def _arguments(sess, call, args, fn):
-    """The arguments' values by their formals, evaluated by the evaluator (yielded to it)."""
+    """(x and y, evaluated by the evaluator (yielded to it); the code of the arguments given beside them, by formals)."""
     args = [(name, a.expr if isinstance(a, LazyArg) else a) for name, a in args]
     try:
         plan = match(Lang(call.fn, args), Closure(*_FORMALS[fn]), fn)
@@ -112,10 +115,6 @@ def _arguments(sess, call, args, fn):
         raise NotSupported("%s() without a data frame" % fn)
     out = {"x": (yield given.pop("x"))}
     _checked(out["x"], fn)
-    if "y" not in given:
-        if call.args is None or len(call.args) != len(args) or fn == "cross_join":
-            raise NotSupported("%s() without y" % fn)
-        raise RError('argument "y" is missing, with no default', Lang(Sym(fn + ".data.frame"), call.args))
     if extra:
         lines = ["✖ Problematic argument%s:" % "s"[len(extra) == 1:]]
         for i, (name, e) in enumerate(extra):
@@ -123,14 +122,13 @@ def _arguments(sess, call, args, fn):
         if any(name is None for name, _ in extra):
             lines.append("ℹ Did you forget to name an argument?")
         raise JoinError(sess, "`...` must be empty.", lines, call, fn)
-    for formal in _FORMALS[fn]:
-        if formal in given:
-            out[formal] = yield given[formal]
+    if "y" not in given:
+        if call.args is None or len(call.args) != len(args) or fn == "cross_join":
+            raise NotSupported("%s() without y" % fn)
+        raise RError('argument "y" is missing, with no default', Lang(Sym(fn + ".data.frame"), call.args))
+    out["y"] = yield given.pop("y")
     _checked(out["y"], fn)
-    copy = out.get("copy")
-    if copy is not None and not (isinstance(copy, RVector) and copy.type == "logical" and len(copy.data) == 1):
-        raise NotSupported("%s(copy =) other than TRUE or FALSE" % fn)
-    return out
+    return out, given
 
 
 def _checked(df, fn):
@@ -140,9 +138,33 @@ def _checked(df, fn):
         raise NotSupported("%s() of a data frame of another class" % fn)
 
 
-def _word(v, words, fn, what):
+def _option(sess, v, words, call, fn, what):
+    """_word(), after dplyr's error for a value of another type or length."""
+    def wrong(text):
+        raise JoinError(sess, "`%s` must be %s." % (what, text), [], call, fn)
+    if v is not None and not (isinstance(v, (RVector, RList)) and v.attrs and "class" in v.attrs):
+        text = isinstance(v, RVector) and v.type == "character"
+        n = 0 if v is NULL else len(v.data) if isinstance(v, (RVector, RList)) else None
+        if what == "multiple":
+            if not text or n != 1 or v.data == [None]:
+                wrong("a string")
+        elif what == "unmatched":
+            if n != 1 and (text or v is NULL):
+                wrong("length 1%s, not %d" % (" or 2" if fn == "inner_join" else "", n))
+            if not text and n == 1 and isinstance(v, RVector) and not v.attrs:
+                wrong("a character vector, not %s" % _described(v))
+        elif not text:
+            wrong("a string or character vector")
+    return _word(v, words, fn, what, what != "multiple" and what != "unmatched")
+
+
+def _word(v, words, fn, what, any_order=False):
+    """An option's word; any_order: all of them in some order stand for the first."""
     if v is None:
         return words[0]
+    if any_order and isinstance(v, RVector) and v.type == "character" and len(v.data) == len(words) and \
+            set(v.data) == set(words):
+        return v.data[0]
     if not (isinstance(v, RVector) and v.type == "character" and len(v.data) == 1 and v.data[0] in words):
         raise NotSupported("%s(%s =) other than %s" % (fn, what, ", ".join('"%s"' % w for w in words)))
     return v.data[0]
@@ -152,8 +174,13 @@ def _keep(sess, v, call, fn):
     if v is None or v is NULL:
         return False
     if isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None:
+        if v.attrs:
+            # (an error of dplyr's own code, once the other arguments are read)
+            raise NotSupported("%s(keep =) with a name or another attribute" % fn)
         return v.data[0]
-    raise JoinError(sess, "`keep` must be `TRUE`, `FALSE`, or `NULL`, not %s." % _described(v), [], call, fn)
+    named_na = isinstance(v, RVector) and v.type == "logical" and v.data == [None] and set(v.attrs or ()) == {"names"}
+    raise JoinError(sess, "`keep` must be `TRUE`, `FALSE`, or `NULL`, not %s." % ("`NA`" if named_na else _described(v)),
+                    [], call, fn)
 
 
 def _suffixes(sess, v, call, fn):
@@ -168,12 +195,12 @@ def _suffixes(sess, v, call, fn):
                     % (text, 0 if v is NULL else len(v.data)), [], call, fn)
 
 
-def _unmatched(v, fn):
+def _unmatched(sess, v, call, fn):
     """Whether x's rows without a match are an error, and y's."""
     if fn == "inner_join" and isinstance(v, RVector) and v.type == "character" and len(v.data) == 2 and \
             set(v.data) <= {"drop", "error"}:
         return v.data[0] == "error", v.data[1] == "error"
-    error = _word(v, ("drop", "error"), fn, "unmatched") == "error"
+    error = _option(sess, v, ("drop", "error"), call, fn, "unmatched") == "error"
     return error and fn != "left_join", error and fn != "right_join"
 
 
@@ -205,12 +232,14 @@ def _keys(sess, by, x, y, call, fn):
         kx, ky = list(part["x"].data), list(part["y"].data)
         if len(kx) != len(ky) or not kx:
             raise NotSupported("%s(by =) with this list" % fn)
-    elif isinstance(by, RVector) and by.type == "character" and not (by.attrs or {}).keys() - {"names"}:
+    elif isinstance(by, RVector) and by.type == "character" and "class" not in (by.attrs or ()):
+        if by.attrs and "dimnames" in by.attrs:
+            raise NotSupported("%s(by =) an array with names" % fn)
         ky = list(by.data)
         if not ky:
             raise NotSupported("%s(by = character())" % fn)
-        names = by.attrs["names"].data if by.attrs else ky
-        kx = [k if name in ("", None) else name for name, k in zip(names, ky)]
+        names = by.attrs["names"].data if by.attrs and "names" in by.attrs else ky
+        kx = [k if name == "" else name for name, k in zip(names, ky)]
     else:
         raise JoinError(sess, "`by` must be a (named) character vector, list, `join_by()` result, or NULL, not %s."
                         % _described(RVector(by.type, by.data) if isinstance(by, RVector) and
@@ -250,32 +279,62 @@ def _side(e):
     raise NotSupported("join_by() of this expression")
 
 
+def _sides(sess, e, i, call):
+    """The columns of x and y that expression i, e, compares."""
+    def wrong(first, second):
+        raise JoinError(sess, first, ["ℹ Expression %d %s `%s`." % (i, second, _code(e))], call, "join_by")
+    if isinstance(e, Lang) and isinstance(e.fn, Sym) and e.fn.name == "==" and len(e.args) == 2:
+        (s, left), (t, right) = [_side(a) for _, a in e.args]
+        if s == t and s or (s, t) in ((None, "x"), ("y", None)):
+            wrong("The left and right-hand sides of a binary expression must reference different tables.", "contains")
+        return (right, left) if s == "y" else (left, right)
+    side, name = _side(e)
+    if side is not None:
+        wrong("Can't use `$` when specifying a single column name.", "is")
+    return name, name
+
+
+def _injected(sess, e):
+    """e with the values of `!!a`, `!!a == k` (rlang reads it as (!!a) == k) and `k == !!a`."""
+    def f(e):
+        fn = e.fn.name if isinstance(e, Lang) and isinstance(e.fn, Sym) else None
+        if fn == "==" and len(e.args) == 2:
+            return Lang(e.fn, [(name, f(a)) for name, a in e.args])
+        inner = e.args[0][1] if fn == "!" and len(e.args) == 1 else None
+        if not (isinstance(inner, Lang) and isinstance(inner.fn, Sym) and inner.fn.name == "!"):
+            return e
+        body = inner.args[0][1]
+        name = body.fn.name if isinstance(body, Lang) and isinstance(body.fn, Sym) else None
+        if name == "==" and len(body.args) == 2:
+            (_, left), (_, right) = body.args
+            return Lang(body.fn, [(None, f(Lang(e.fn, [(None, Lang(e.fn, [(None, left)]))]))), (None, f(right))])
+        if not (isinstance(body, Sym) or name and (name in ("$", "[[") or name[0].isalpha())):
+            raise NotSupported("join_by() of this expression")
+        v = sess.evaluate(body)
+        if not (isinstance(v, Sym) or isinstance(v, RVector) and v.type == "character" and len(v.data) == 1 and not v.attrs):
+            raise NotSupported("join_by() of this value by !!")
+        return v
+    return f(e)
+
+
 def join_by_(sess, call, args):
     if not args:
         raise JoinError(sess, "Must supply at least one expression.",
                         ["ℹ If you want a cross join, use `cross_join()`."], call, "join_by")
     if any(name is not None for name, _ in args):
         raise JoinError(sess, "Can't name join expressions.", ["ℹ Did you use `=` instead of `==`?"], call, "join_by")
-    kx, ky = [], []
-    for _, a in args:
-        e = a.expr if isinstance(a, LazyArg) else a
-        if isinstance(e, Lang) and isinstance(e.fn, Sym) and e.fn.name == "==" and len(e.args) == 2:
-            (s, left), (t, right) = [_side(a) for _, a in e.args]
-            if (s, t) not in ((None, None), ("x", "y"), ("y", "x")):
-                raise NotSupported("join_by() of this expression")
-            if s == "y":
-                left, right = right, left
-        else:
-            side, left = _side(e)
-            if side is not None:
-                raise NotSupported("join_by() of this expression")
-            right = left
+    from .mask import quosures
+    kx, ky, exprs = [], [], []
+    args = [(name, a.expr if isinstance(a, LazyArg) else a) for name, a in args]
+    for i, (_, e) in enumerate(quosures(sess, [(name, _injected(sess, e)) for name, e in args], "join_by")):
+        e = e.expr if isinstance(e, Quosure) else e
+        left, right = _sides(sess, e, i + 1, call)
         kx.append(left)
         ky.append(right)
-    own = {"class": RVector("character", [JOIN_BY])}
-    # (exprs: R's keeps the expressions, which nothing can read here)
-    return JoinBy([JoinBy([], own), *(RVector("character", v) for v in (["=="] * len(kx), ["none"] * len(kx), kx, ky))],
-                  {"names": RVector("character", ["exprs", "condition", "filter", "x", "y"]), **own})
+        exprs.append(as_written(e))
+    return JoinBy([RList(exprs), *(RVector("character", v) for v in (["=="] * len(kx), ["none"] * len(kx), kx, ky))],
+                  {"names": RVector("character", ["exprs", "condition", "filter", "x", "y"]),
+                   "class": RVector("character", [JOIN_BY])})
 
 
 join_by_.unevaluated = True
@@ -328,8 +387,6 @@ def _key_columns(sess, a, b, name_x, name_y, call, fn):
             raise NotSupported("%s() by columns with different attributes" % fn)
         _incompatible(sess, a, b, name_x, name_y, call, fn)
     elif not (a.type in _RANK and b.type in _RANK):
-        if not a.data and a.type == "logical" or not b.data and b.type == "logical":
-            raise NotSupported("%s() by an empty logical column and one of another type" % fn)
         _incompatible(sess, a, b, name_x, name_y, call, fn)
     t = _Type(a, None)
     if fa and fb:
@@ -399,6 +456,14 @@ def _matches(kx, ky, nx, ny, never):
     return [None if key is None else table.get(key) for key in rows_of(kx, nx)]
 
 
+def _used(found):
+    """y's rows that match (rows of x with one key share their list: each looked at once)."""
+    used = set()
+    for rows in {id(rows): rows for rows in found if rows}.values():
+        used.update(rows)
+    return used
+
+
 def _error(sess, first, second, call, fn):
     raise JoinError(sess, first, [second], call, fn)
 
@@ -423,7 +488,7 @@ def _related(sess, found, ny, relationship, errors, call, fn):
     lost_x = next((i for i, rows in enumerate(found) if not rows), None) if errors[0] else None
     lost_y = None
     if errors[1]:
-        matched = {j for rows in found for j in rows or ()}
+        matched = _used(found)
         lost_y = next((j for j in range(ny) if j not in matched), None)
     if (lost_x is not None or lost_y is not None) and (bad_x or bad_y or warns):
         # (which of them R reports depends on the rows' order)
@@ -478,25 +543,30 @@ def _key_bytes(n, count):
 
 
 def join(sess, call, args, fn):
-    given = yield from _arguments(sess, call, args, fn)
+    given, code = yield from _arguments(sess, call, args, fn)
     x, y = given["x"], given["y"]
     filtering = fn in ("semi_join", "anti_join")
-    never = _word(given.get("na_matches"), ("na", "never"), fn, "na_matches") == "never"
-    keep = False if filtering else _keep(sess, given.get("keep"), call, fn)
+
+    def read(formal):
+        return (yield code[formal]) if formal in code else None
+    never = _option(sess, (yield from read("na_matches")), ("na", "never"), call, fn, "na_matches") == "never"
+    keep = False if filtering else _keep(sess, (yield from read("keep")), call, fn)
+    by_ = yield from read("by")
     cx, cy = _frames(sess, given, call, fn)
     bx, by = dict(cx), dict(cy)
-    kx, ky = _keys(sess, given.get("by"), bx, by, call, fn)
-    suffix = None if filtering else _suffixes(sess, given.get("suffix"), call, fn)
+    kx, ky = _keys(sess, by_, bx, by, call, fn)
+    suffix = None if filtering else _suffixes(sess, (yield from read("suffix")), call, fn)
     nx, ny = nrow_of(x), nrow_of(y)
     with mem.reserve((nx + ny) * len(kx), "character", (nx, "list"), extra_bytes=_key_bytes(nx + ny, len(kx))):
         keys = [_key_columns(sess, bx[a], by[b], a, b, call, fn) for a, b in zip(kx, ky)]
         errors, one, relationship = (False, False), "all", "many-to-many"
         if not filtering:
-            errors = (False, False) if fn == "full_join" else _unmatched(given.get("unmatched"), fn)
-            relationship = given.get("relationship")
-            relationship = None if relationship is None or relationship is NULL else _word(
-                relationship, ("one-to-one", "one-to-many", "many-to-one", "many-to-many"), fn, "relationship")
-            one = _word(given.get("multiple"), ("all", "any", "first", "last"), fn, "multiple")
+            if fn != "full_join":
+                errors = _unmatched(sess, (yield from read("unmatched")), call, fn)
+            relationship = yield from read("relationship")
+            relationship = None if relationship is None or relationship is NULL else _option(
+                sess, relationship, ("one-to-one", "one-to-many", "many-to-one", "many-to-many"), call, fn, "relationship")
+            one = _option(sess, (yield from read("multiple")), ("all", "any", "first", "last"), call, fn, "multiple")
         found = _matches([k[0] for k in keys], [k[1] for k in keys], nx, ny, never)
         if filtering:
             rows = [i for i in range(nx) if bool(found[i]) == (fn == "semi_join")]
@@ -504,10 +574,18 @@ def join(sess, call, args, fn):
                 return _result(x, [(k, _taken(_column(c, fn), rows)) for k, c in cx], len(rows), rows)
         if one != "all":
             found = [rows and [rows[-1 if one == "last" else 0]] for rows in found]
-        _related(sess, found, ny, relationship, errors, call, fn)
         outer_x, outer_y = fn in ("left_join", "full_join"), fn in ("right_join", "full_join")
-        rest = [] if not outer_y else sorted(set(range(ny)).difference(j for rows in found for j in rows or ()))
+        rest = []
+        if outer_y:
+            used = _used(found)
+            rest = [j for j in range(ny) if j not in used]
         n = sum(len(rows) if rows else outer_x for rows in found) + len(rest)
+        if n > _ROWS:
+            raise JoinError(sess, "This join would result in more rows than dplyr can handle.",
+                            ["ℹ %d rows would be returned. %d rows is the maximum number allowed." % (n, _ROWS),
+                             "ℹ Double check your join keys. This error commonly occurs due to a missing join key, or an "
+                             "improperly specified join condition."], call, fn)
+        _related(sess, found, ny, relationship, errors, call, fn)
         own = cy if keep else [(k, c) for k, c in cy if k not in ky]
         with mem.reserve(n, "integer", (n, "integer"), (n * (len(cx) + len(own)), "character")):
             ix, iy = [], []
@@ -553,11 +631,13 @@ def _merged(col, key, ix, iy, matched, fn):
 
 def cross_join(sess, call, args):
     fn = "cross_join"
-    given = yield from _arguments(sess, call, args, fn)
-    suffix = _suffixes(sess, given.get("suffix"), call, fn)
+    given, code = yield from _arguments(sess, call, args, fn)
     cx, cy = _frames(sess, given, call, fn)
+    suffix = _suffixes(sess, (yield code["suffix"]) if "suffix" in code else None, call, fn)
     nx, ny = nrow_of(given["x"]), nrow_of(given["y"])
     n = nx * ny
+    if n > _ROWS:
+        raise NotSupported("cross_join() of more rows than an integer counts")
     with mem.reserve(n, "integer", (n, "integer"), (n * (len(cx) + len(cy)), "character")):
         ix, iy = [i for i in range(nx) for _ in range(ny)], list(range(ny)) * nx
         bx, by = {k for k, _ in cx}, {k for k, _ in cy}

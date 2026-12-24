@@ -1,0 +1,103 @@
+{
+ "cases": [
+  {
+   "id": "arguments-in-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x y na keep by suffix un rel mult   k va vb\n1 1  2  3\nx y na keep by suffix un rel mult   k va vb\n1 1  2  3\nx y na keep by suffix un rel mult   k va vb\n1 1  2  3\nx y na by suffix rel mult   k va vb\n1 1  2  3\nx y na by   k v\n1 1 2\nx y na by [1] k v\n<0 rows> (or 0-length row.names)\nx y suffix   ka va kb vb\n1  1  2  1  3\n"
+  },
+  {
+   "id": "copy-is-never-read",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k v.x v.y\n1 1   2   3\n  k v\n1 1 2\n  k.x v.x k.y v.y\n1   1   2   1   3\n"
+  },
+  {
+   "id": "the-first-wrong-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x y by Join columns in `x` must be present in the data.\n✖ Problem with `bad`. \nx y by suffix `suffix` must be a character vector of length 2, not the number 1 of\nlength 1. \nx y keep `keep` must be `TRUE`, `FALSE`, or `NULL`, not the number 3. \nx y by suffix Can't join `x$k` with `y$k` due to incompatible types.\nℹ `x$k` is a <double>.\nℹ `y$k` is a <character>. \n`...` must be empty.\n✖ Problematic argument:\n• zz = 2 \n"
+  },
+  {
+   "id": "by-with-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Join columns in `x` can't be `NA`.\n✖ Problem at position 1. \nJoin columns in `x` can't be `NA`.\n✖ Problem at position 2. \nJoin columns in `x` can't be `NA`.\n✖ Problem at position 2. \n  k v\n1 1 2\n"
+  },
+  {
+   "id": "keep-na-with-a-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "`keep` must be `TRUE`, `FALSE`, or `NULL`, not `NA`. \n`keep` must be `TRUE`, `FALSE`, or `NULL`, not `NA`. \n"
+  },
+  {
+   "id": "keep-with-a-name-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Can't subset columns with `merge`.\n✖ `merge` must be logical, numeric, or character, not a function. \n"
+  },
+  {
+   "id": "join-by-one-side-named",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k v.x v.y\n1 1   2   3\n  k v.x v.y\n1 1   2   3\n  k v.x v.y\n1 1   2   3\n  k v v.y\n1 1 2  NA\n"
+  },
+  {
+   "id": "join-by-one-table-twice",
+   "status": 0,
+   "stderr": "",
+   "stdout": "The left and right-hand sides of a binary expression must reference\ndifferent tables.\nℹ Expression 1 contains `y$k == k`. \nThe left and right-hand sides of a binary expression must reference\ndifferent tables.\nℹ Expression 1 contains `k == x$k`. \nThe left and right-hand sides of a binary expression must reference\ndifferent tables.\nℹ Expression 2 contains `x$k == x$k`. \nThe left and right-hand sides of a binary expression must reference\ndifferent tables.\nℹ Expression 1 contains `y$k == y$k`. \nCan't use `$` when specifying a single column name.\nℹ Expression 1 is `x$k`. \nCan't use `$` when specifying a single column name.\nℹ Expression 2 is `y$v`. \n"
+  },
+  {
+   "id": "join-by-forwarded",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k v.x v.y\n1 1   2   3\n  k v\n1 1 2\n  k v.x v.y\n1 1   2   3\n  k v.x v.y\n1 1   2   3\n  k v v.y\n1 1 2  NA\nJoin columns in `x` must be present in the data.\n✖ Problem with `a`. \n  k v.x v.y\n1 1   2   3\n  k v k.y\n1 1 2  NA\n  k v v.y\n1 1 2  NA\n"
+  },
+  {
+   "id": "join-by-expressions-kept",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] FALSE\n[1] FALSE\n[1] TRUE\n[1] 2\n[[1]]\nk\n\n[[2]]\nv == w\n\n[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "more-rows-than-an-integer-counts",
+   "status": 0,
+   "stderr": "",
+   "stdout": "This join would result in more rows than dplyr can handle.\nℹ 2500000000 rows would be returned. 2147483647 rows is the maximum number\n  allowed.\nℹ Double check your join keys. This error commonly occurs due to a missing join\n  key, or an improperly specified join condition. \nThis join would result in more rows than dplyr can handle.\nℹ 2500000000 rows would be returned. 2147483647 rows is the maximum number\n  allowed.\nℹ Double check your join keys. This error commonly occurs due to a missing join\n  key, or an improperly specified join condition. \nThis join would result in more rows than dplyr can handle.\nℹ 2500000000 rows would be returned. 2147483647 rows is the maximum number\n  allowed.\nℹ Double check your join keys. This error commonly occurs due to a missing join\n  key, or an improperly specified join condition. \n[1] 50000\n[1] 50000\n"
+  },
+  {
+   "id": "full-join-of-one-key",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 90002\n    k\n300 1\n301 2\n302 3\n"
+  },
+  {
+   "id": "options-in-any-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 2\n[1] 1\nEach row in `x` must match at most 1 row in `y`.\nℹ Row 1 of `x` matches multiple rows in `y`. \n"
+  },
+  {
+   "id": "by-as-a-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k v\n1 1 2\n  k v.x v.y\n1 1   2   3\n"
+  },
+  {
+   "id": "empty-logical-key",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Can't join `x$k` with `y$k` due to incompatible types.\nℹ `x$k` is a <logical>.\nℹ `y$k` is a <character>. \nCan't join `x$k` with `y$k` due to incompatible types.\nℹ `x$k` is a <date>.\nℹ `y$k` is a <logical>. \n'data.frame':\t1 obs. of  1 variable:\n $ k: int 1\n"
+  },
+  {
+   "id": "options-of-another-type-or-length",
+   "status": 0,
+   "stderr": "",
+   "stdout": "`multiple` must be a string. \n`multiple` must be a string. \n`multiple` must be a string. \n`multiple` must be a string. \n`unmatched` must be length 1, not 2. \n`unmatched` must be length 1 or 2, not 3. \n`unmatched` must be length 1, not 0. \n`unmatched` must be a character vector, not the number 1. \n`unmatched` must be a character vector, not `TRUE`. \n`unmatched` must be length 1, not 0. \n`na_matches` must be a string or character vector. \n`na_matches` must be a string or character vector. \n`na_matches` must be a string or character vector. \n`relationship` must be a string or character vector. \n`multiple` must be a string. \n`multiple` must be a string. \n"
+  }
+ ],
+ "file": "rill-tests/dplyr/test_26.R",
+ "format": "rill-out",
+ "v": 1
+}
