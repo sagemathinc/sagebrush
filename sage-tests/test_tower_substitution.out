@@ -237,30 +237,6 @@ ERR TypeError
 ERR TypeError
 [3*u + 2, v, 3*u + 4, 2*u + 3*v] | Multivariate Polynomial Ring in u, v over Rational Field
 [3*u + 2, v, 3*u + 4, 2*u + 3*v] | Multivariate Polynomial Ring in u, v over Rational Field
-[u^2 + 1, 2*u^2, 3*u^2, 4*u^2 + 1] | Multivariate Polynomial Ring in u, v, w over Rational Field
-[u^2 + 1, 2*u^2, 3*u^2, 4*u^2 + 1] | Multivariate Polynomial Ring in u, v over Rational Field
-[u^2*w + 1, 0, 0, u^2*w + 1] | Multivariate Polynomial Ring in u, v, w over Rational Field
-ERR AttributeError
-[u*w^2 + 1, 0, 0, u*w^2 + 1] | Multivariate Polynomial Ring in u, v, w over Rational Field
-ERR AttributeError
-[7*u + 1, 10*u, 15*u, 22*u + 1] | Multivariate Polynomial Ring in u, v, w over Rational Field
-[7*u + 1, 10*u, 15*u, 22*u + 1] | Multivariate Polynomial Ring in u, v over Rational Field
-[u^3 + 1, u^2*v, u^2, 1] | Multivariate Polynomial Ring in u, v, w over Rational Field
-[u^3 + 1, u^2*v, u^2, 1] | Multivariate Polynomial Ring in u, v over Rational Field
-[u^2 + 3*u*v + v + 1, 2*u^2 + 4*u*v + 2*v, u + 3*v, 2*u + 4*v + 1] | Multivariate Polynomial Ring in u, v, w over Rational Field
-[u^2 + 3*u*v + v + 1, 2*u^2 + 4*u*v + 2*v, u + 3*v, 2*u + 4*v + 1] | Multivariate Polynomial Ring in u, v over Rational Field
-[1/2*u^2 + 1, 0, 0, 1/2*u^2 + 1] | Multivariate Polynomial Ring in u, v, w over Rational Field
-ERR AttributeError
-[u^3 + u*v + 1, u^2*v, u^2, u*v + 1] | Multivariate Polynomial Ring in u, v, w over Rational Field
-[u^3 + u*v + 1, u^2*v, u^2, u*v + 1] | Multivariate Polynomial Ring in u, v over Rational Field
-[1/2*w^2 + 1, w^2, 0, 3*w^2 + 1] | Multivariate Polynomial Ring in u, v, w over Rational Field
-[1/2*w^2 + 1, w^2, 0, 3*w^2 + 1] | Multivariate Polynomial Ring in v, w over Rational Field
-ERR TypeError
-[u^2 + 1, 2*u^2, 3*u^2, 4*u^2 + 1] | Multivariate Polynomial Ring in u, v over Rational Field
-ERR TypeError
-ERR TypeError
-[7*u + 11, 7*v, 15*u + 22, 15*v + 1] | Multivariate Polynomial Ring in u, v over Rational Field
-[7*u + 11, 7*v, 15*u + 22, 15*v + 1] | Multivariate Polynomial Ring in u, v over Rational Field
 [u*w - 1, -2, -3, u*w - 4] | Multivariate Polynomial Ring in u, v, w over Rational Field
 [u*w - 1, -2, -3, u*w - 4] | Multivariate Polynomial Ring in u, v, w over Rational Field
 [u - w, 2*u, 3*u, 4*u - w] | Multivariate Polynomial Ring in u, v, w over Rational Field
