@@ -161,6 +161,10 @@ def kind(f):
         return type(e).__name__
 print(kind(lambda: srange(1.5, 3, step=0, universe=ZZ)), kind(lambda: srange(0, 3, 1/2, universe=int)), kind(lambda: srange(0, 3, universe=RIF)), kind(lambda: srange(0, 3, 1, ZZ, True)))
 show(164, lambda: srange(0, 1.0, 1/2, coerce=False))
+show(165, lambda: srange(0, 5, 3/2, universe=int, coerce=False))
+show(166, lambda: xsrange(0, 5, 3/2, universe=int, coerce=False))
+show(167, lambda: srange(0, 5, 1.5, universe=int, coerce=False))
+show(168, lambda: xsrange(0, 5, 3/2, universe=QQ, coerce=True))
 # infinite and undefined counts
 show(170, lambda: srange(0, RR('+infinity')))
 show(171, lambda: srange(0, RR('NaN')))

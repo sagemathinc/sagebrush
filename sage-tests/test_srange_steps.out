@@ -129,6 +129,10 @@ MemoryError MemoryError MemoryError
 163 ValueError: step argument must not be zero
 TypeError ValueError TypeError TypeError
 164 [0, 1/2] Rational int
+165 [0, 3/2, 3, 9/2] Rational int
+166 [0, 3/2, 3, 9/2] Rational int
+167 [0, 1.50000000000000, 3.00000000000000, 4.50000000000000] RealNumber int
+168 [0, 3/2, 3, 9/2] Rational
 170 ValueError: Calling ceil() on infinity or NaN
 171 ValueError: Calling ceil() on infinity or NaN
 172 OverflowError: cannot convert float infinity to integer

@@ -5573,7 +5573,8 @@ def sqrt(x):
 def srange(start, end=None, step=1, universe=None, *, coerce=True, include_endpoint=False, endpoint_tolerance=1e-5):
     """The list start, start + step, ... of the numbers before end (with
     include_endpoint, end too if a step hits it).  They all have one type,
-    that of the arguments together or universe (coerce=False: as they are).
+    that of the arguments together or universe (coerce=False: as they are,
+    universe unused).
     For real numbers a step hits end if it is within endpoint_tolerance steps
     of it.
 
@@ -5596,7 +5597,7 @@ def _progression(start, end, step, universe, coerce, endpoint, room, tolerance):
     from _sage_lang import _common, progression
     if end is None:
         start, end = 0, start
-    if universe is not None:
+    if coerce and universe is not None:
         start, end, step = universe(start), universe(end), universe(step)
     elif not step:
         step = 0  # (progression refuses it)
