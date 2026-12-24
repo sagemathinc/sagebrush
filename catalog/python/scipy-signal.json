@@ -15,7 +15,7 @@
       }
     ],
     "differs": [
-      "With distance, of equal peaks closer than distance the later is kept; SciPy 1.18.1's choice between them follows NumPy's unstable sort, which differs by CPU, and may be an earlier one (#11663)."
+      "With distance, of equal peaks closer than distance the one kept follows argsort's tie order, NumPy 2.5.1's X86_V3 (AVX2) order, as SciPy 1.18.1 on the pinned oracle; on other CPUs SciPy's choice may differ (#11663)."
     ],
     "status": "full",
     "upstream_version": "SciPy 1.18.1"
@@ -46,7 +46,9 @@
         "expected": "(array([0.75 , 3.25 , 2.125, 0.875]), array([1.5, 1.5, 2.5, 2.5]), array([0.75, 2.25, 6.5 , 9.5 ]), array([ 1.5  ,  5.5  ,  8.625, 10.375]))\n"
       }
     ],
-    "differs": [],
+    "differs": [
+      "With a prominence below 0 in prominence_data, a peak at the first sample has its right crossing there, and one at the last its left; SciPy 1.18.1 reads outside x for them."
+    ],
     "status": "full",
     "upstream_version": "SciPy 1.18.1"
   }

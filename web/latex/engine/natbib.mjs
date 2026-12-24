@@ -13,7 +13,7 @@ const STYLES = { __proto__: null, plainnat: SQ, abbrvnat: SQ, unsrtnat: SQ, plai
 // (\citealt and \citealp: \citet and \citep without the brackets)
 const NAMED = new Set(["citealt", "citealp"]);
 // (the title's fields: set where \maketitle prints them, in its order)
-const FIELDS = ["title", "subtitle", "author", "institute", "date"];
+const FIELDS = ["title", "subtitle", "author", "institute", "date"], ELS = [...FIELDS, "address", "affiliation"];   // (elsarticle prints the addresses after the authors)
 
 export function install(R, { esc, htmlPlain, TAG_MARK }) {
 class Natbib {
@@ -23,27 +23,31 @@ class Natbib {
   //  it, or nowhere): longnamesfirst names every author there)
   natScan() {
     if (this.natDoc) return this.natDoc;
-    const d = { style: null, ay: true }, seen = new Set(), title = new Map();
+    const F = this.cls === "elsarticle" ? ELS : FIELDS, d = { style: null, ay: true }, seen = new Set(), title = new Map();
     // (a citation, its keys' first ones marked)
     const cite = (n) => { const first = n.key.split(",").map((k) => k.trim()).filter((k) => k && !seen.has(k)); for (const k of first) seen.add(k); if (first.length) n.first = first; };
     // (late: null where text is set; a title's field when it is given, false, read for its lists and style only; when it
     //  is printed, a list, of the \thanks notes met, set after the whole title)
+    // (the title block: its fields' citations, then their notes')
+    const block = () => {
+      const fields = F.flatMap((f) => title.get(f) || []), notes = []; title.clear();
+      for (const a of fields) walk(a, notes);
+      for (const k of notes) walk(k, []);
+    };
     const walk = (nodes, late = null) => {
       for (let i = 0; i < nodes.length; i++) {
         const n = nodes[i], cs = this.csName(n);
         if (cs === "bibliographystyle") d.style ??= this.str(this.arg(nodes, i)[0]).trim();
-        else if (late === null && FIELDS.includes(cs)) {
+        else if (late === null && F.includes(cs)) {
           const [a, j] = this.arg(nodes, this.opt(nodes, i)[1]);
           walk(a, false);
-          if (cs === "author" && title.has(cs)) title.get(cs).push(a); else title.set(cs, [a]);
+          if (/^a[udf]/.test(cs) && title.has(cs)) title.get(cs).push(a); else title.set(cs, [a]);
           i = Math.max(i, j);
-        } else if (late === null && (cs === "maketitle" || cs === "titlepage")) {
-          const fields = FIELDS.flatMap((f) => title.get(f) || []), notes = []; title.clear();
-          for (const a of fields) walk(a, notes);
-          for (const k of notes) walk(k, []);
-        } else if (n.t === "R" && late !== false && /^cite/.test(n.cmd)) cite(n);
+        } else if (late === null && (cs === "maketitle" || cs === "titlepage")) block(); else if (n.t === "R" && late !== false && /^cite/.test(n.cmd)) cite(n);
         if (n.t === "e" && n.env === "thebibliography") n.kids.forEach((k, m) => { if (d.ay && this.csName(k) === "bibitem") { const o = this.opt(n.kids, m)[0]; d.ay = !!o && !!this.ayLabel(o); } });
         if (n.kids) { if (n.cmd === "thanks" && late) late.push(n.kids); else walk(n.kids, late); }
+        // (elsarticle prints the title block at the front matter's end; its abstract is typeset before it, where written)
+        if (n.env === "frontmatter" && late === null && this.cls === "elsarticle") block();
       }
     };
     walk(this.nodes);
@@ -70,13 +74,14 @@ class Natbib {
     if (!br && !semi && !comma && !sup && !aas && !set && this.cls !== "elsarticle") Object.assign(nat, STYLES[doc.style]);
     nat.ay = !nat.numbers && doc.ay;
   }
-  // (a \bibitem's natbib label, its parts as HTML; null if it isn't natbib's)
+  // (a \bibitem's natbib label, its parts as HTML; null if it isn't natbib's. keys: the code items (\sage) of each part,
+  //  shown only where a citation prints that part: one the reader never sees is never run)
   natLabel(o, ctx) {
-    const L = this.ayLabel(o), h = (ns) => this.inline(ns, ctx);
+    const L = this.ayLabel(o), h = (ns) => { const [t, ks] = this.captured(() => this.inline(ns, ctx)); keys.push(ks); return t; }, keys = [];
     // (none in author-year citations: a list the scan didn't find, in a command's argument that is drawn)
-    if (!L) { const t = this.nat.ay ? h(o) : ""; return this.nat.ay ? { short: t, long: t, year: "", y: "" } : null; }
-    const short = h(L.short);
-    return { short, long: L.long ? h(L.long) : short, year: h(L.year), y: L.y };
+    if (!L) { const t = this.nat.ay ? h(o) : ""; return this.nat.ay ? { short: t, long: t, year: "", y: "", keys: { short: keys[0], long: keys[0], year: [] } } : null; }
+    const short = h(L.short), long = L.long ? h(L.long) : short, year = h(L.year);
+    return { short, long, year, y: L.y, keys: { short: keys[0], long: keys[L.long ? 1 : 0], year: keys.at(-1) } };
   }
   // (a citation's entries, in the order given, or the bibliography's with sort)
   natFound(r) {
@@ -91,6 +96,7 @@ class Natbib {
     const first = new Set(this.nat.lnf ? r.first || [] : []), groups = [], dated = (b) => !this.nat.ay || !!b.ay.y;
     for (const { k, b } of found) {
       const long = !!b && (r.all || first.delete(k)), last = groups[groups.length - 1], au = b && ((long ? b.ay?.long : b.ay?.short) || (this.nat.ay ? "" : "(author?)"));
+      for (const x of b?.ay?.keys[long ? "long" : "short"] ?? []) this.sageSeen(x);
       if (b && last && last.au === au && dated(b) && dated(last.items[0])) last.items.push(b); else groups.push({ k, au, items: b ? [b] : [] });
     }
     return groups;
@@ -133,17 +139,21 @@ class Natbib {
       return who + (pre ? " " + up(bo) : "") + g.items.map((b, i) => pre + up((i === 0 && !pre ? bo : "") + link(b) + (i === end && !note ? bc : ""))).join(pre ? ", " : ",") + (note ? note + up(bc) : "");
     }).join(supSep + " ");
   }
+  // (a part of a label as a link to its entry, without the label's own links, \href's: HTML has none inside another)
+  natLink(b, h) { return h && '<a href="#' + b.id + '">' + h.replace(/<\/?a\b[^>]*>/g, "") + "</a>"; }
   // (natbib's other citations, as pdflatex sets them, their keys apart as \citep's are: \citealt and \citealp;
-  //  \citeauthor, \citeyear and \citeyearpar from the labels under numbers too, "(author?)" and "(year?)" without them.
+  //  \citeauthor, \citeyear and \citeyearpar from the labels under numbers too, "(author?)" and "(year?)" without them
+  //  (by author and year, nothing); \citeyear*{a}, whose key is the "*", an entry without a year, and then "a".
   //  Under numbers \citeauthor's and \citeyear's notes are not printed, nor \citeyearpar's or its brackets under super)
   natAlt(r, plain) {
     if (NAMED.has(r.cmd)) return this.nat.ay ? this.ayCite(r, plain) : this.natCite(r, plain);
     const { sup, ay, lnf, br } = this.nat, first = new Set(lnf ? r.first || [] : []), txt = (h) => (plain ? htmlPlain(h) : h);
     const parts = this.natFound(r).map(({ k, b }) => {
-      if (!b) return this.citeMiss(k, plain);
-      if (r.cmd !== "citeauthor") { const y = txt(b.ay && (ay || b.ay.y) ? b.ay.year : "(year?)"); return plain ? y : '<a href="#' + b.id + '">' + y + "</a>"; }
-      const long = r.all || first.delete(k);
-      return txt((long ? b.ay?.long : b.ay?.short) || "(author?)");
+      const au = r.cmd === "citeauthor", part = !au ? "year" : r.all || first.delete(k) ? "long" : "short";
+      if (!b && (au || k !== "*")) return this.citeMiss(k, plain);
+      for (const x of b?.ay?.keys[part] ?? []) this.sageSeen(x);
+      const h = b?.ay?.[part] || (ay ? "" : au ? "(author?)" : "(year?)");
+      return plain || !b ? txt(h) : this.natLink(b, h);
     }).join(sup ? this.nat.supSep + " " : this.nat.sep);
     const note = r.opt ? ", " + this.noteHtml(r.opt, plain) : "";
     if (r.cmd !== "citeyearpar") return parts + (ay ? note : "");
@@ -189,17 +199,19 @@ class Natbib {
   ayCite(r, plain) {
     const cmd = r.cmd === "cite" ? (this.nat.citep || r.opt != null || r.pre != null ? "citep" : "citet") : r.cmd;
     const { aysep } = this.nat, [bo, bc] = NAMED.has(cmd) ? ["", ""] : [...this.nat.br].map((c) => (plain ? c : esc(c))), cs = this.nat.sep, pre = this.preNote(r, plain), note = r.opt ? ", " + this.noteHtml(r.opt, plain) : "";
-    const txt = (h) => (plain ? htmlPlain(h) : h), link = (b, h) => (plain ? txt(h) : '<a href="#' + b.id + '">' + h + "</a>"), groups = this.natGroups(r, this.natFound(r));
+    const txt = (h) => (plain ? htmlPlain(h) : h), link = (b, h) => (plain ? txt(h) : this.natLink(b, h)), groups = this.natGroups(r, this.natFound(r));
     // (one year's letters together, "2020a,b", capitals too, and after the year alone, "2020,a"; one year twice, "2000, 2000",
     //  where natbib prints "2000,?" and warns that the entries can't be told apart)
     const LETTERED = /^(.*\d)([A-Za-z]*)$/;
     const years = (g) => g.items.map((b, n) => {
       const p = g.items[n - 1], m = LETTERED.exec(b.ay.y), mp = p && LETTERED.exec(p.ay.y);
       if (m && m[2] && mp && m[1] === mp[1]) return "," + link(b, m[2]);
+      for (const x of b.ay.keys.year) this.sageSeen(x);
       return (n ? ", " : "") + link(b, b.ay.year);
     }).join("");
-    // (an entry without a year, [Ann()]: its author alone, linked, and no brackets: "(Ann)", "Ann")
-    const dated = (g) => !!g.items[0].ay.y, who = (g) => (dated(g) ? txt(g.au) : link(g.items[0], g.au));
+    // (the author linked as well as each year, as hyperref links them. An entry without a year, [Ann()]: its author alone,
+    //  and no brackets: "(Ann)", "Ann")
+    const dated = (g) => !!g.items[0].ay.y, who = (g) => link(g.items[0], g.au);
     // (\citet's note after in its last group, a missing key's too: "Ann (see 2000); ?, p. 2")
     if (cmd === "citet" || cmd === "citealt") return groups.map((g, n) => { const nt = n === groups.length - 1 ? note : ""; return !g.items.length ? this.citeMiss(g.k, plain) + nt : dated(g) ? who(g) + " " + bo + pre + years(g) + nt + bc : who(g) + nt; }).join(cs);
     return bo + pre + groups.map((g) => (g.items.length ? who(g) + (dated(g) ? aysep + years(g) : "") : this.citeMiss(g.k, plain))).join(cs) + note + bc;

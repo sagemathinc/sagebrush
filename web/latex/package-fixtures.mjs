@@ -14,7 +14,9 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import katex from "katex";
 import { Engine } from "./engine/pipeline.mjs";
-import { setKatex, installFigures, installNatbib } from "./engine/render.mjs";
+import { setKatex, installTables, installAlgorithms, installFigures, installNatbib, installFrontmatter } from "./engine/render.mjs";
+installTables(await import("./engine/tables.mjs")); installFrontmatter(await import("./engine/frontmatter.mjs"));
+import * as algorithmsCode from "./engine/algorithms.mjs";
 import * as figuresCode from "./engine/figures.mjs";
 import * as natbibCode from "./engine/natbib.mjs";
 import { classify } from "./engine/classify.mjs";
@@ -41,6 +43,7 @@ export function texTokens(name) {
 export function renderFixture(name) {
   setKatex((src, o) => katex.renderToString(src, { ...o, output: "html" }), katex.__renderToHTMLTree);
   installFigures(figuresCode);
+  installAlgorithms(algorithmsCode);
   installNatbib(natbibCode);
   const r = new Engine().update(readFileSync(join(FIXTURES, name, "main.tex"), "utf8"));
   const html = r.chunks.join("\n");

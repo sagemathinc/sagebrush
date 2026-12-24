@@ -22,8 +22,9 @@
 // matlab-more, magma-more; MATLAB's sparse LU, _matlab_lu and _matlab_colamd,
 // is matlab-lu, and its matrix functions, _matlab_matfun, matlab-matfun) or are a group of their own (mod-<name>: a
 // top-level module or package, its name in lowercase letters, digits and
-// "-"; scipy.special, scipy.stats, scipy.optimize, scipy.linalg and scipy.spatial are mod-scipy-special,
-// mod-scipy-stats, mod-scipy-optimize, mod-scipy-linalg and mod-scipy-spatial, apart from scipy's other submodules; numpy._ufunc_loops is mod-numpy-ufunc-loops;
+// "-"; scipy.special, scipy.stats, scipy.optimize, scipy.linalg, scipy.ndimage, scipy.spatial and scipy.signal are mod-scipy-special,
+// mod-scipy-stats, mod-scipy-optimize, mod-scipy-linalg, mod-scipy-ndimage, mod-scipy-spatial and mod-scipy-signal, apart from scipy's other submodules (scipy.interpolate with
+// _bsplines and _fitpack is mod-scipy-interpolate, scipy._minpack and _lsq mod-scipy-minpack); numpy._ufunc_loops is mod-numpy-ufunc-loops;
 // fredapi, yfinance and _sbdata_live together are mod-live-data).  Each package (packages/<name>/, scripts/packages.mjs) is a group too,
 // pkg-<name>, its files by "<name>/<path>", with its compiled code too if a
 // mode's start imports it (recorded as "pkg:<name>/<path>"), and in that
@@ -51,6 +52,8 @@ export type LibManifest = {
   packages: { registry: unknown; dirs: Record<string, string> };
   /** group -> its offline item (web/offline-inventory.mts), set by web/build.ts */
   items?: Record<string, string>;
+  /** compiler code, only on a decorated call */
+  jit?: ChunkRef;
   /** the pinned zone data's index (web/tzdata-chunks.mts), for a browser's time */
   tzdata?: ChunkRef & { version: string };
 };
@@ -124,6 +127,12 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   if (top === "_matlab_data") return "matlab-data";
   // (MATLAB's function functions, optimization and quadrature, the same way: matlab-funfun)
   if (top === "_matlab_funfun") return "matlab-funfun";
+  // (and the text functions with the number and index conversions, the same way, and _matlab_text, which imports them)
+  if (/^_matlab_(more|text|str2num)$/.test(top)) return "matlab-text";
+  // (and the sparse matrices, the same way: matlab-sparse)
+  if (top === "_matlab_sparse") return "matlab-sparse";
+  // (and the matrix factorizations with the polynomial, interpolation and counting functions: matlab-numeric)
+  if (/^_matlab_(linalg|poly)$/.test(top)) return "matlab-numeric";
   // (and eigs, the same way: matlab-eigs)
   if (top === "_matlab_eigs") return "matlab-eigs";
   // (and the nonstiff ODE solvers, the same way: matlab-ode)
@@ -132,14 +141,21 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   // their own group, so that matlab-more's other users don't fetch them; one lazy group per MATLAB family,
   // design/matlab.md)
   if (top === "_matlab_matfun") return "matlab-matfun";
+  // (the set functions, with the array functions: setxor is one of these; and the random numbers)
+  if (/^_matlab_(sets|random)$/.test(top)) return "matlab-arrays";
+  if (/^_matlab_(arguments|arrays|text|fileio)$/.test(top)) return "matlab-" + top.slice("_matlab_".length);
   if (/^_matlab/.test(top)) return "matlab-more";
   if (/^_magma/.test(top)) return "magma-more";
-  // (scipy.special, scipy.stats, scipy.optimize, scipy.linalg and scipy.spatial: each a group of its own,
-  // mod-scipy-special, mod-scipy-stats, mod-scipy-optimize, mod-scipy-linalg and mod-scipy-spatial, so that
+  // (scipy.special, scipy.stats, scipy.optimize, scipy.linalg, scipy.ndimage, scipy.spatial and scipy.signal: each a group of its own,
+  // mod-scipy-special, mod-scipy-stats, mod-scipy-optimize, mod-scipy-linalg, mod-scipy-ndimage, mod-scipy-spatial and mod-scipy-signal, so that
   // importing scipy's other submodules (mod-scipy) doesn't fetch them, nor they
   // those)
-  const sub = /^scipy\/(special|stats|optimize|linalg|spatial)(?:\.py$|\/)/.exec(path);
+  const sub = /^scipy\/(special|stats|optimize|linalg|ndimage|spatial|signal)(?:\.py$|\/)/.exec(path);
   if (sub) return "mod-scipy-" + sub[1];
+  // (scipy.interpolate with its splines, and the solvers behind scipy.optimize's root and least_squares, imported by
+  // those calls only: a group each, so that neither mod-scipy's nor mod-scipy-optimize's other users fetch them)
+  if (/^scipy\/(interpolate|_bsplines|_fitpack)\.py$/.test(path)) return "mod-scipy-interpolate";
+  if (/^scipy\/(_minpack|_lsq)\.py$/.test(path)) return "mod-scipy-minpack";
   // (numpy._ufunc_loops, the ufunc loop selection, imported by a ufunc call's first dtype=, signature= or casting='no'
   // or 'equiv': a group of its own, mod-numpy-ufunc-loops, apart from numpy's other lazy files (mod-numpy), so that
   // neither's users fetch the other)
@@ -148,8 +164,8 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
 }
 // Sage-layer modules whose group is their own though they import another at module level: Graph imports sage_plot,
 // and in its group plot()'s users, more than Graph's, would fetch Graph's 66 kB too (16 kB compressed), to save
-// Graph's users one fetch
-const SAGE_OWN_GROUP = new Set(["_sage_graph"]);
+// Graph's users one fetch; _sage_nf imports its ideals inside functions, so a number field alone doesn't fetch them
+const SAGE_OWN_GROUP = new Set(["_sage_graph", "_sage_nf_ideal"]);
 // The group of Sage-layer module `top` no start uses: its DEPS parent's, while that isn't a start's, else its own
 function sageDomainGroup(top: string, sets: Record<string, Set<string>>): string {
   return "mod-sage-" + sageDomainRoot(top, sets).replace(/^_?sage_/, "").replace(/_/g, "-");
@@ -181,7 +197,8 @@ export function sageDeps(): Record<string, string[]> {
 const modGroup = (top: string) => "mod-" + top.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 
 /** The chunks (name -> bytes) and the manifest, for `lib` (path -> source)
- * and each mode's recording (py, sci, sage, matlab, magma). */
+ * and each recording: the modes' starts, and modules kept compiled ahead though no mode's start imports them
+ * (web/build.ts STARTS). */
 export function libChunks(lib: Record<string, string>, recordings: Record<string, Recording>, build: string, packages: Packages = { registry: { packages: {} }, files: {} }): { manifest: LibManifest; chunks: Map<string, Buffer> } {
   for (const [m, r] of Object.entries(recordings)) if (r.build !== build) throw new Error(`the ${m} recording is not this build's`);
   const sets = Object.fromEntries(Object.entries(recordings).map(([m, r]) => [m, new Set(Object.values(r.modules).map((x) => x.path))]));

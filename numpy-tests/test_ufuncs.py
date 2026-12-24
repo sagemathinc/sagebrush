@@ -10,6 +10,12 @@ print(repr(np.isnan(np.array([1, np.nan]))), repr(np.isinf(np.array([np.inf, -np
 print(repr(np.arctan2(np.array([1, -1]), np.array([-1, -1]))), repr(np.hypot(3, 4)), repr(np.hypot(np.array([3.0]), np.array([4.0]))))
 print(repr(np.round(np.array([0.5, 1.5, 2.5, -0.5, 2.675]), 0)), repr(np.round(np.array([1.2345, 2.5678]), 2)), repr(np.around(3.14159, 3)))
 print(repr(np.clip(np.arange(10), 2, 7)), repr(np.clip(np.array([-1.5, 0.5, 9.0]), 0, 1)))
+# Two bounds retain a tied input zero, one bound uses the ufunc's tie order.
+for dt in (np.float32, np.float64):
+    zeros = np.array([-0., 0., -1., 1.], dtype=dt)
+    for lo, hi in ((0., 1.), (-1., -0.), (0., -0.), (0., None), (None, -0.)):
+        clipped = np.clip(zeros, lo, hi)
+        print("clip zeros", clipped.dtype, clipped.tolist())
 print(repr(np.sin(np.pi)), repr(np.sqrt(2)), repr(np.exp(1)), repr(np.abs(-3)), repr(np.floor(-2.5)), repr(np.maximum(1, 2.5)))
 print(repr(np.add.reduce(np.arange(5))), repr(np.multiply.reduce(np.arange(1, 6))), repr(np.add.accumulate(np.arange(5))), repr(np.multiply.outer(np.arange(3), np.arange(3))))
 print(repr(np.add(np.arange(3), 1, out=np.zeros(3))), np.add, np.sin)

@@ -17,7 +17,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { devtoolsPort } from "./test-port.mjs";
+import { devtoolsPort, devtoolsTargets, launchChrome } from "./test-port.mjs";
 import { runChild } from "./test-deadline.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -37,8 +37,7 @@ await (build = runChild(process.env.BUN ?? "bun", [join(here, "cocalc-entry.mts"
 const server = spawn("python3", [join(here, "serve.py"), "0"], { env: { ...process.env, SB_DIST: out }, stdio: ["ignore", "pipe", "ignore"] });
 const port = await new Promise((r) => server.stdout.once("data", (d) => r(Number(String(d).trim()))));
 const base = `http://127.0.0.1:${port}/`;
-const profile = mkdtempSync(join(tmpdir(), "sb-entry-chrome-"));
-const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore" });
+const { chrome, profile, close } = launchChrome("sb-entry-chrome-", ["--headless", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", "about:blank"]);
 try {
   // the headers, as served
   at = "fetching the page's headers";
@@ -57,9 +56,8 @@ try {
   }
 
   at = "starting Chrome";
-  const cdp = await devtoolsPort(profile);
-  let targets;
-  for (let i = 0; i < 300; i++) { try { targets = await (await fetch(`http://127.0.0.1:${cdp}/json`)).json(); break; } catch { await sleep(100); } }
+  const cdp = await devtoolsPort(profile, undefined, { child: chrome });
+  const targets = await devtoolsTargets(cdp);
   const ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
   await new Promise((r) => (ws.onopen = r));
   let n = 0; const waiting = new Map();
@@ -83,8 +81,8 @@ try {
       cells: [{ id: "c1", cell_type: "code", source: "print(6 * 7)", metadata: {}, outputs: [], execution_count: null }] });
     const bytes = new TextEncoder().encode(nb), version = { size: bytes.length, mtime_ns: "1", ino: 1 };
     globalThis.__SAGEBRUSH_TEST_COCALC__ = {
-      fetch: async () => new Response(JSON.stringify({ token: "tok-entry-test", exp: Date.now() + 900000, sid: "sid-t", project: { id: "6a1d2c3b-0000-4000-8000-000000000001", title: "Entry test" },
-        account: { account_id: "11111111-1111-4111-8111-111111111111", name: "Tester" }, host: { id: "h", connect_url: "https://h.cocalc.ai" }, path: "lab.ipynb" }), { status: 200, headers: { "content-type": "application/json" } }),
+      fetch: async (_url, init) => new Response(JSON.stringify({ token: "tok-entry-test", exp: Date.now() + 900000, sid: "sid-t", project: { id: "6a1d2c3b-0000-4000-8000-000000000001", title: "Entry test" },
+        account: { account_id: "11111111-1111-4111-8111-111111111111", name: "Tester" }, host: { id: "h", connect_url: "https://h.cocalc.ai" }, path: JSON.parse(init?.body ?? "{}").code === "SECOND" ? "two.ipynb" : "lab.ipynb" }), { status: 200, headers: { "content-type": "application/json" } }),
       connect: () => ({ close() {}, versions: async (ps) => ps.map((path) => ({ path, ...version })), read: async () => ({ bytes, version, sha256: "s1" }), list: async () => ({ entries: [] }) }),
     };
   })();` });
@@ -95,6 +93,14 @@ try {
   ok((await ev("globalThis.crossOriginIsolated")) === true, "the page is cross-origin isolated");
   ok((await ev(`document.querySelector('meta[name="sagebrush-entry"]')?.content`)) === "cocalc", "…and says it is the entry");
   ok((await ev("location.hash")) === "" && /Files in CoCalc project Entry test · signed in as Tester\./.test(await ev("document.querySelector('.sb-trust-bar')?.textContent ?? ''")), "the landing fragment gone, the trust bar naming the project");
+
+  // (#6243: a second landing link in this same tab: only the fragment changes, and the page opens that link too. The hub
+  //  here names the notebook by the code it is given)
+  at = "a second landing link in the same tab";
+  await ev(`(globalThis.__firstPage = true, location.hash = "#code=SECOND&project=6a1d2c3b-0000-4000-8000-000000000001&path=two.ipynb", true)`);
+  await until("!globalThis.__firstPage && window.sagebrush && sagebrush.notebook?.store?.path === 'two.ipynb' && document.querySelectorAll('#cells .cell').length > 0 && sagebrush.kernel?.ready", 120000,
+    "({ first: !!globalThis.__firstPage, path: sagebrush.notebook?.store?.path, hash: location.hash.length })");
+  ok((await ev("location.hash")) === "", "a second landing link pasted into the open tab opens its notebook, its fragment gone (#6243)");
 
   at = "running Python";
   // (#6276: the cell's text locked while the entry can't write, and the cell run by its own Run button, a real hover and
@@ -108,25 +114,38 @@ try {
     `({ ...${kernelState}, input: sagebrush.notebook.cells()[0].input?.value ?? null, output: sagebrush.notebook.cells()[0].out.textContent })`);
   ok((await ev("sagebrush.notebook.cells()[0].out.textContent")).trim() === "42" && readOnlyAtRun === true && runAt.w > 0 && runShown, `Python runs under the entry's headers, by the cell's Run button, its text locked here (#6276: ${JSON.stringify({ readOnlyAtRun, runAt, runShown })})`);
 
+  // (#6243: after that run, whose output isn't saved, a link asks before it is opened; stayed, the page is as it was)
+  at = "a landing link after a run";
+  let staying = true;
+  const asks = [], onAsk = (m) => { if (m.method === "Page.javascriptDialogOpening") { asks.push(m.params.type === "confirm" ? m.params.message : m.params.type); void send("Page.handleJavaScriptDialog", { accept: staying === false }); } };
+  await send("Page.enable"); events.push(onAsk);
+  await ev(`(location.hash = "#code=THIRD&project=6a1d2c3b-0000-4000-8000-000000000001&path=three.ipynb", true)`);
+  await until("location.hash === ''", 30000);
+  ok(asks.length === 1 && /isn't saved will be lost/.test(asks[0]) && (await ev("sagebrush.notebook.store.path === 'two.ipynb' && sagebrush.notebook.cells()[0].out.textContent.trim()")) === "42", `after a run, a landing link asks first; stayed, the notebook and its output are kept (${JSON.stringify(asks)})`);
+  // (accepted, with work the browser itself would ask about: it is opened, and nothing asked twice)
+  at = "a landing link accepted after a run";
+  staying = false; asks.length = 0;
+  await ev(`(globalThis.__firstPage = true, addEventListener("beforeunload", (e) => { e.preventDefault(); e.returnValue = ""; }), location.hash = "#code=SECOND&project=6a1d2c3b-0000-4000-8000-000000000001&path=two.ipynb", true)`);
+  await until("!globalThis.__firstPage && window.sagebrush && sagebrush.notebook?.store?.path === 'two.ipynb' && document.querySelectorAll('#cells .cell').length > 0 && sagebrush.kernel?.ready", 120000,
+    "({ first: !!globalThis.__firstPage, hash: location.hash.length })");
+  events.splice(events.indexOf(onAsk), 1);
+  ok(asks.length === 1 && /isn't saved will be lost/.test(asks[0]) && (await ev("location.hash")) === "", `accepted, the link is opened, asked once (${JSON.stringify(asks)})`);
+
   at = "the service worker's copy";
-  await until("navigator.serviceWorker.controller !== null || (location.reload(), false)", 60000).catch(() => {});
-  // (with no server, so the page can only come from the service worker's cache: a copy it keeps only if it is the page its
-  // record names, served with the record's headers)
-  await ev("navigator.serviceWorker.ready.then(() => true)");
-  await sleep(2000);
+  // Install caches the shell and activate claims this page. Reloading while
+  // registration is pending can cancel it and also loses the landing fragment.
+  await until('navigator.serviceWorker.controller?.state === "activated"', 60000,
+    `navigator.serviceWorker.getRegistration().then(r => ({ installing: r?.installing?.state, waiting: r?.waiting?.state, active: r?.active?.state, controller: navigator.serviceWorker.controller?.state }))`);
   // (the server stopped: the browser's offline emulation doesn't reach the service worker's own fetches)
-  server.kill("SIGKILL");
-  await sleep(300);
+  const stopped = new Promise((resolve) => server.once("exit", resolve));
+  if (!server.kill("SIGKILL")) throw new Error("the entry server was already gone");
+  await stopped;
   const sw = await ev(`(async () => { try { const r = await fetch("./"); return { via: !!navigator.serviceWorker.controller, status: r.status, xfo: r.headers.get("x-frame-options"), csp: r.headers.get("content-security-policy"), meta: (await r.text()).includes('name="sagebrush-entry"') }; } catch (e) { return { error: String(e) }; } })()`);
   ok(sw.via && sw.status === 200 && sw.meta && sw.xfo === "DENY" && /frame-ancestors 'none'/.test(sw.csp ?? ""), `with the server gone, the service worker serves the entry's page with the entry's headers (${JSON.stringify({ ...sw, csp: undefined })})`);
 
   at = "the notebook read-only while the entry can't write";
-  // (#6276: milestone M1's store can't write (entry-boot.js ENTRY_WRITES), so the notebook opens run-only (as it did
-  // before the reload above, where its cell ran): text typed into a cell isn't taken, nor a new text cell, a title or a
-  // language, so no edit is offered and then refused as a save.  The page may still be the one whose cell ran (the
-  // service worker already in control, no reload): the run's own save, of the notebook as it was, was refused then, and
-  // is kept.  What is checked is that no edit reached a refused save: a refused document, if any, is the notebook as
-  // it stood before the typing: its one cell's code, no new cell, the title not the one typed, its language)
+  // (#6276: no typing or page controls may reach a refused save. The run's
+  // own save can be refused, but only with the original code, title and mode.)
   const editRefused = `((d, b) => d != null && (d.cells?.length !== 1 || d.cells[0].code !== "print(6 * 7)" || /Renamed/.test(d.name ?? "") || d.mode !== b.mode))(sagebrush.notebook.store?.refusedDoc, globalThis.__before)`;
   const typed = await ev(`(() => {
     const nb = sagebrush.notebook, ta = nb.cells()[0].ta; globalThis.__before = nb.snapshot(); const refusedBefore = ${editRefused}; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
@@ -179,7 +198,7 @@ try {
     const ta = sagebrush.notebook.cells()[0].ta; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
     if (!document.execCommand("insertText", false, " # kept")) return "no insertText";
     // (this edit's own autosave not run yet: the document a save refused, if any, doesn't hold it.  One may be there
-    //  already: the run's output, refused on a page the service worker didn't reload first (#8383))
+    //  already: the run's output, refused before the edit (#8383))
     const before = !sagebrush.notebook.store?.refusedDoc?.cells?.some((c) => (c.code ?? "").includes("# kept"));
     const b = [...document.querySelectorAll('.sb-trust-bar button')].find((x) => x.textContent === "Sign out of Sagebrush" && !x.hidden);
     if (!b) return "no Sign out button";
@@ -209,9 +228,9 @@ try {
 } catch (e) {
   ok(false, `${at}: ${e?.message ?? e}`);
 } finally {
-  chrome.kill("SIGKILL"); server.kill("SIGKILL");
-  await sleep(200);
-  rmSync(profile, { recursive: true, force: true }); rmSync(out, { recursive: true, force: true });
+  server.kill("SIGKILL");
+  await close();
+  rmSync(out, { recursive: true, force: true });
 }
 console.log(failures ? `FAIL: ${failures} of ${count} checks` : `ok: the CoCalc entry's page, ${count} checks`);
 process.exit(failures ? 1 : 0);

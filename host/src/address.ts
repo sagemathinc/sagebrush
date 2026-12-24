@@ -13,7 +13,8 @@
 //
 // The place is the first segment only ("lite:/a:b.txt" is the file "/a:b.txt" on lite). Place names are lowercase
 // [a-z0-9-], at least 2 characters (so a Windows drive, "C:/x", is never a place). "cloud" is the Cloud drive's,
-// reserved: no host may be named that, and it has no home folder (cloud:~ is refused). A path is absolute, or "~" or
+// reserved: no host may be named that, and it has no home folder (cloud:~ is refused); "browser" (a page's own files) is
+// reserved the same way. A path is absolute, or "~" or
 // "~/…" (the place's home folder: only its host knows where that is, resolveHome), normalised ("." and ".." resolved,
 // ".." above the root or above ~ refused), with no control characters. A trailing ":N" or ":N-M" is always a line
 // reference. Both forms are read everywhere; what's shown or copied is format(a, home): "~/…" for a path under home, an
@@ -33,13 +34,17 @@ export const isPlace = (s: unknown): s is string => typeof s === "string" && PLA
 /** The Cloud drive's place name. (Spelled once, here: scripts/check-no-server-imports.mjs lists this line as the word
  *  used as data, not a path into web/cloud/.) */
 export const CLOUD_PLACE = "cloud";
-/** A name a host may have as its place: a place name that isn't the Cloud drive's. */
-export const isHostPlace = (s: unknown): s is string => isPlace(s) && s !== CLOUD_PLACE;
+/** A browser page's own files' place name (its workspace): reserved as the Cloud drive's is, so a page and a host never
+ *  read "browser:" two ways. */
+export const BROWSER_PLACE = "browser";
+/** A name a host may have as its place: a place name that isn't the Cloud drive's or a browser page's. */
+export const isHostPlace = (s: unknown): s is string => isPlace(s) && s !== CLOUD_PLACE && s !== BROWSER_PLACE;
 
-/** A host's place name from its name ("Lite.local" → "lite-local"; "cloud", too short or empty → "host-<name>" or "host"). */
+/** A host's place name from its name ("Lite.local" → "lite-local"; "cloud", "browser", too short or empty →
+ *  "host-<name>" or "host"). */
 export function placeOf(hostName: string): string {
   let s = String(hostName ?? "").toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/-+/g, "-").replace(/^-+|-+$/g, "").slice(0, 63).replace(/-+$/, "");
-  if (s === CLOUD_PLACE || s.length < 2) s = `host${s ? "-" + s : ""}`;
+  if (s === CLOUD_PLACE || s === BROWSER_PLACE || s.length < 2) s = `host${s ? "-" + s : ""}`;
   return s;
 }
 
@@ -106,6 +111,7 @@ function checkPlace(place: string, raw: string) {
 
 function checkHome(place: string, raw: string) {
   if (place === CLOUD_PLACE) throw new AddressError(`"${raw}": Cloud has no home folder: write cloud:/… (e.g. cloud:/notes.md)`);
+  if (place === BROWSER_PLACE) throw new AddressError(`"${raw}": this browser has no home folder: write ${BROWSER_PLACE}:/… (e.g. ${BROWSER_PLACE}:/notes.md)`);
 }
 
 /** An address, either form, read: {place, path, lines?}. Throws AddressError, saying why, if it isn't one. */
@@ -160,7 +166,8 @@ function checked(a: Address, home?: string | null): Address {
   let path = normAddrPath(a.path);
   if (path === null) throw new AddressError(`"${a.path}" isn't an absolute path (or one under ~)`);
   if (isHomePath(path)) checkHome(a.place, `${a.place}:${path}`);
-  else if (a.place !== CLOUD_PLACE) path = homeRelative(path, home);
+  // (Cloud and a browser page have no home folder: their paths are never written ~/…, which neither reads)
+  else if (a.place !== CLOUD_PLACE && a.place !== BROWSER_PLACE) path = homeRelative(path, home);
   if (a.lines) linesOf(String(a.lines[0]), String(a.lines[1]));
   return { place: a.place, path, ...(a.lines ? { lines: [a.lines[0], a.lines[1]] as [number, number] } : {}) };
 }

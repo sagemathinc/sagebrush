@@ -69,6 +69,26 @@ try {
   check(r?.reactive?.queued === 2 && r.reactive.queuedEnd === 0, "reactive Run all: a cell the scheduler queued counts while the first runs; none after", r?.reactive);
   check(r?.reactive?.deleted?.beforeDelete === 2 && r.reactive.deleted.end === 0, "a queued cell deleted while it waits: its count goes; none once the run ends", r?.reactive?.deleted);
   check(r?.reactive?.button?.beforeButton === 2 && r.reactive.button.end === 0, "a queued cell deleted with its Delete button: its count goes; none once the run ends", r?.reactive?.button);
+  // Opening a notebook runs nothing and loses nothing: cells with errors keep their saved output, the error said over it.
+  // (the reactive notebook numbers its cells by position)
+  const oe = r?.openErrors, keptBad = [["bad", "1", "saved\n"], ["p", "2", "P\n"], ["q", "3", "Q\n"], ["none", "4", ""]];
+  const told = (v) => /SyntaxError/.test(v?.said[0]) && /in a cycle/.test(v?.said[1]) && /in a cycle/.test(v?.said[2]) && /SyntaxError/.test(v?.said[3]) && v.said[4] === null && J(v.error) === J([true, true, true, true, false]);
+  check(J(oe?.opened.cells) === J([...keptBad, ["ok", "5", "OK\n"]]) && told(oe?.opened), "cells with a syntax error or in a cycle, opened: their saved outputs kept, the error said over them (#2891)", oe?.opened);
+  check(J(oe?.exported) === J([[1, "saved\n"], [2, "P\n"], [3, "Q\n"], [4, ""], [5, "OK\n"]]), "...and in the download", oe?.exported);
+  check(J(oe?.otherRun.cells.slice(0, 4)) === J(keptBad) && told(oe?.otherRun) && J(oe?.record.slice(0, 4)) === J(keptBad), "...kept when another cell is run, on the page and in the saved notebook", { run: oe?.otherRun, record: oe?.record });
+  check(J(oe?.back.cells) === J(oe?.otherRun.cells) && J(oe?.backRun.cells.slice(0, 4)) === J(keptBad) && told(oe?.backRun) && J(oe?.backRun.record.slice(0, 4)) === J(keptBad), "...and after another notebook is shown and this one again, a cell run and saved", { back: oe?.back, run: oe?.backRun });
+  check(oe?.itselfRun.cells[0][2] === "its own SyntaxError\n" && oe?.itselfRun.said[0] === null && J(oe?.itselfRun.cells.slice(1, 4)) === J(keptBad.slice(1)), "the cell itself run: its saved output replaced, the others' kept", oe?.itselfRun);
+  check(J(oe?.saidOnce.cells[0]) === J(["bad", "1", "its own SyntaxError\n"]) && oe.saidOnce.said[0] === null, "...said once: its own output, no line over it, when another cell is run", oe?.saidOnce);
+  check(oe?.mended.said[0] === null && oe.mended.error[0] === false && /in a cycle/.test(oe.mended.said[1]), "the cell mended and run: its error gone", oe?.mended);
+  check(oe?.made.cells[1][2] === "V\n" && /in a cycle/.test(oe.made.problem) && oe.made.error[1] && !/U/.test(oe.made.cells[0][2]) && /in a cycle/.test(oe.made.cells[0][2]), "a cell run into a cycle with one nobody ran: its own output is the error, the other's saved output kept", oe?.made);
+  check(oe?.markdown.length === 3 && oe.markdown[2] === null, "a cell with an error made Markdown: nothing said over it", oe?.markdown);
+  check(oe?.cycle.two?.length === 1 && J(oe.cycle.now) === J(oe.cycle.two) && /cell 3/.test(oe.cycle.a.said) && oe.cycle.a.error === oe.cycle.a.said, "a cycle changed by another cell's run: the output this cell's own run left is kept, the new cycle said over it", oe?.cycle);
+  check(oe?.ranCycle.said === null && /in a cycle/.test(oe.ranCycle.out) && /in a cycle/.test(oe.ranCycle.error), "a cell run into a cycle: said once, in its output", oe?.ranCycle);
+  for (const k of ["replaced", "reverted"]) check(oe?.[k].out === "saved\n" && /in a cycle/.test(oe[k].said) && oe[k].error === oe[k].said, `its output replaced by a revert (${k}): the error said over the one shown`, oe?.[k]);
+  check(oe?.twice.length === 3 && oe.twice.reduce((n, c) => n + c.buttons, 0) > 0 && J(oe.twiceAgain.map((c) => [c.buttons, c.out.trim() === "" ? "" : c.error])) === J(oe.twice.map((c) => [c.buttons, c.out.trim() === "" ? "" : c.error])) && oe.twiceAgain.every((c, i) => c.error !== null || oe.twice[i].error === null) && oe.twiceAgain.every((c) => !c.said || !c.out.includes(c.said)), "saved diagnostics opened again: said once, with the same rename buttons", { twice: oe?.twice, again: oe?.twiceAgain });
+  check(/SyntaxError/.test(oe?.undone.before.said) && oe.undone.edited.said === null && oe.undone.edited.error === null && oe.undone.ran.said === null && oe.undone.undone.said === oe.undone.before.said && oe.undone.undone.error === oe.undone.before.said && oe.undone.undone.out === "saved\n", "a cell with an error edited: nothing said of the new text; the edit undone after another cell's run: said again", oe?.undone);
+  check(J(oe?.late) === J([0, 1].map(() => ({ said: null, error: false, out: "", buttons: 0 }))), "a cell made Markdown or raw before its analysis is back: no code error on it", oe?.late);
+  check(oe?.off.said.every((x) => x === null), "the reactive notebook turned off: no notices", oe?.off);
   const so = r?.switchOwner, ends = so?.events?.filter((e) => !e.on) ?? [];
   check(so?.shownB === true && ends.length === 1 && ends[0].a === true && ends[0].b === false && ends[0].shownB === true && so.afterAttach === 1 && so.end === 0, "a run started in notebook A that ends after B is attached: still counted once B is shown, and its running false comes after, while B is shown, naming A's store, never B's (#12690)", so);
   check(r?.owned === true, "each running event names the store whose document the cell is in", r?.owned);
@@ -160,6 +180,29 @@ try {
       c.code === "1+1" && c.n === "1" && c.outputs[0]?.text === "[1] 2\n"),
       `${kind}: a detached reactive result is saved and exported at its code position`, v);
   }
+  for (const kind of ["otherOpening", "otherLive", "otherNone", "otherOpeningJournal", "otherLiveJournal"]) {
+    const v = r.late[kind];
+    check(!v.copy && v.look.state === "stale" && v.look.stale && v.look.label === "stale" && v.next === "7" && v.exported.execution_count === 8 &&
+      [v.live, v.record, v.reopened].every((c) => c.code === "1+1" && c.n === "8" && c.outputs[0]?.text === "[1] 2\n"),
+      `${kind}: a late result is shown in a notebook reopened with another interpreter or none, and the next edit keeps it`, v);
+  }
+  for (const kind of ["otherSilent", "otherSilentNone", "otherSilentJournal"]) {
+    const v = r.late[kind];
+    check(!v.copy && v.look.state === "stale" && v.look.stale && v.look.label === "stale" && v.look.prompt === "[8]" && v.next === "7" &&
+      [v.live, v.record].every((c) => c.n === "8" && !c.outputs?.length), `${kind}: a late run that printed nothing is shown stale too`, v);
+  }
+  for (const [kind, text] of [["otherRerun", ""], ["otherRerunSame", "[1] 2\n"], ["otherRerunJournal", ""]]) {
+    const v = r.late[kind];
+    check(v.copy?.outputs[0]?.text === "[1] 2\n" && v.look.state === "ok" && !v.look.stale && v.next === "7" &&
+      [v.live, v.record].every((c) => (c.outputs ?? []).map((o) => o.text).join("") === text && c.ms === 21),
+      `${kind}: run again there since, that newer run stays, the late one a copy`, v);
+  }
+  for (const kind of ["otherPosition", "otherPositionNone", "otherPositionNoneJournal"]) {
+    const v = r.late[kind];
+    check(!v.copy && v.look.state === "stale" && v.next === "7" && v.exported.execution_count === 1 &&
+      [v.live, v.record].every((c) => c.n === "1" && c.outputs[0]?.text === "[1] 2\n"),
+      `${kind}: a late reactive result keeps its cell's place as its count`, v);
+  }
   const lines = r.late.lines;
   check(!lines.copy && [lines.record, lines.reopened].every((c) => c.n === "8" && c.outputs[0]?.text === "[1] 2\n"),
     "a textarea normalizing CRLF preserves the executed source", lines);
@@ -190,6 +233,12 @@ try {
       check(!v.copy && both.every(([, b]) => b.code === "" && b.n === null && b.outputs.length === 0 && b.ms === 120 &&
         b.metadata?.tags?.[0] === "keep" && !b.metadata.sagebrush), `${kind}: Run all clears the blank's output, count and result flags in storage and on reopen`, v);
     }
+  }
+  // (a cell run in this page, erased, then Run all: its old result goes too, whether the notebook stays open or not)
+  for (const kind of ["blankHere", "blankHereLeft", "blankHereJournal", "blankHereLeftJournal"]) {
+    const v = r.late[kind];
+    check(!v.copy && [v.record, v.reopened].every(([a, b, c]) => a.n === "8" && b.code === "" && b.n === null && b.outputs.length === 0 &&
+      c.n === "9" && c.outputs[0]?.text === "[1] 43\n"), `${kind}: Run all clears a cell run here and then erased`, v);
   }
   for (const kind of ["blankReadCount", "blankReadEdit", "blankReadOutput", "blankReadTag", "blankTag", "blankRaceCount"]) {
     const v = r.late[kind], tag = kind.endsWith("Tag");
@@ -237,10 +286,12 @@ try {
   }
   for (const [kind, code] of Object.entries({ busy: "42", refused: "45", reopen: "46", leaveAgain: "46" })) {
     const v = r.late[kind];
-    if (kind === "reopen" || kind === "leaveAgain")
-      check(!v.superseded && boom(v.autosaved[0], "1") && v.autosaved[1].code === code && v.autosaved[2].code === "43",
-        `${kind}: autosave committed the new edit and R error before retry`, v);
-    check(v.failure.includes(kind === "refused" ? "open for editing in another tab" : "busy") && v.pending.every((n) => n === 1) && v.stillFailed, `${kind}: the late result leaves the failed edit outstanding until saved()`, v);
+    // (opened again: with the text of the save that failed, so the next autosave stores that too)
+    const again = kind === "reopen" || kind === "leaveAgain";
+    if (again)
+      check(!v.superseded && boom(v.autosaved[0], "1") && v.autosaved[1].code === code && v.autosaved[2].code === "44",
+        `${kind}: autosave committed the new edit, the failed one and the R error, with no retry asked for`, v);
+    check(v.failure.includes(kind === "refused" ? "open for editing in another tab" : "busy") && (again ? /^1+0+$/.test(v.pending.join("")) && !v.stillFailed : v.pending.every((n) => n === 1) && v.stillFailed), `${kind}: the late result leaves the failed edit outstanding until ${again ? "it is stored" : "saved()"}`, v);
     const recovered = v.recoveredEdit === "44" && v.files.length === 1 && v.files[0] === v.copy;
     check(!v.error && !v.outstanding && [v.record, v.reopened].every((cs) => boom(cs[0], "1") &&
       cs[1].code === code && (cs[2].code === "44" || recovered)),

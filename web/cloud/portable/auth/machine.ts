@@ -27,7 +27,11 @@ interface PendingOp {
   actor: string;
 }
 /** Ends a session's sync sockets, durably (the sync account object's revoke); throws if it can't be recorded */
-export type Revoke = (account: string, session: string, expiresMs: number) => Promise<void>;
+export type Revoke = ((account: string, session: string, expiresMs: number) => Promise<void>) & {
+  /** Ends the relay's connections any session of the account opened, live or expired since; `all`: every one of the
+   * account's, and its hosts' registrations (it is disabled).  Nothing to record: they end with the process too */
+  account?(account: string, all: boolean): Promise<void>;
+};
 
 export class OpRefused extends Error {}
 
@@ -84,6 +88,8 @@ export async function finish(db: Database, account: string, revoke: Revoke, gate
   const x = byId(db, account);
   if (!x || x.pending_op === null) return null;
   const p = JSON.parse(x.pending_op) as PendingOp;
+  // (first, so that a sync revoke that fails below doesn't leave these open)
+  await revoke.account?.(account, p.op === "disable");
   for (const s of p.captured) {
     if (p.revoked.includes(s.h)) continue;
     await revoke(account, s.h, s.exp * 1000);
