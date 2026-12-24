@@ -548,6 +548,12 @@ async function installLocked(dir: string, got: Record<string, string | true>, mu
       if (!r?.ok) { putBack(); return fail(`NOT RESTARTED: ${r?.error ?? "the running host didn't answer"}. It's still sagebrush-host ${s0!.version}, and its options are as they were.`); }
       say(`Restarting the running host${s0!.version === VERSION ? "" : `, ${s0!.version} → ${VERSION}`}.`);
       if (r.waiting && when === "now") say(`Stopping ${r.waiting} running turn(s) first.`);
+      else if (r.notebooks) say([
+        `It's waiting for ${r.notebooks} notebook(s) on this host that hold variables a restart would lose: until they're closed, at most a day, and it takes messages meanwhile. From another terminal, this restarts now, and those variables are lost:`,
+        `  ${command(dir, "upgrade", "--now")}`,
+        `and this leaves the host as it is, with the options it had:`,
+        `  ${command(dir, "upgrade", "--cancel")}`,
+      ].join("\n"));
       else if (r.waiting) say([
         `It's waiting for ${r.waiting} running turn(s) to end, and takes no new messages until then. From another terminal, this stops the turn(s) and restarts now:`,
         `  ${command(dir, "upgrade", "--now")}`,
@@ -688,7 +694,9 @@ async function uninstallLocked(dir: string, got: Record<string, string | true>) 
 
 // ---- upgrade and rollback, through the running host's admin endpoint (ask.ts)
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const showStatus = (s: HostStatus) => `sagebrush-host ${s.version} on ${s.dir}: ${s.waiting ? `not up yet: ${s.waiting.why}` : s.status}${s.service ? ", under its service" : ", not under a service"}${s.draining ? `; restarting for ${s.draining.to} (${s.draining.when}, waiting for ${s.draining.waiting} turn(s))` : ""}${s.note ? `\n${s.note.text}` : ""}`;
+/** What a restart waits for: first notebooks with variables (while messages are still taken), then running turns. */
+const waitsFor = (s: HostStatus) => (s.draining?.when === "idle" && !s.draining.paused && s.notebooks ? `${s.notebooks} notebook(s) that hold variables` : `${s.draining?.waiting ?? 0} turn(s)`);
+const showStatus = (s: HostStatus) => `sagebrush-host ${s.version} on ${s.dir}: ${s.waiting ? `not up yet: ${s.waiting.why}` : s.status}${s.service ? ", under its service" : ", not under a service"}${s.draining ? `; restarting for ${s.draining.to} (${s.draining.when}, waiting for ${waitsFor(s)})` : ""}${s.note ? `\n${s.note.text}` : ""}`;
 
 const notRunning = (dir: string) => `no sagebrush-host is running on ${dir}${inContainer() ? "" : isInstalled(dir) ? `. To start its service, or see why it isn't up:${lines(command(dir, "install"))}` : ""}`;
 const isOld = (dir: string, o: { pid: number; version: string | null }) => `the host running on ${dir} (process ${o.pid}${o.version ? `, ${o.version}` : ""}) is from before this command could reach it. Installing a newer version over it, with install.sh and --now, makes it one this command reaches`;
@@ -765,7 +773,7 @@ async function waitRestart(dir: string, pid: number, to: string, seconds: number
       return { is: "cancelled", s };
     }
     if (s) gone = 0; else gone ||= Date.now();
-    const line = s ? `waiting for ${s.draining!.waiting} turn(s)` : "restarting…";
+    const line = s ? `waiting for ${waitsFor(s)}` : "restarting…";
     if (line !== last) { say(line); last = line; }
   }
   // (restarted already, and waiting for its port: nothing more comes of its turns)

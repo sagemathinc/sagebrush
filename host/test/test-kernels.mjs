@@ -1,0 +1,182 @@
+// Notebooks on the host (host/src/kernels/, host/src/verbs/kernel.ts) on the assembled host over the real transport,
+// with a stand-in for the sagebrush program (stubs/sagebrush): a kernel starts in its notebook's folder without the
+// host's secrets; messages come numbered to its own page only; a dropped page's device takes it back with what it
+// missed; paths, ids, sizes and limits are refused with a reason; it ends, with what it started, on a stop, a lost
+// page, its server's end, the host's stop, and at the next start of a host that was killed.
+//   bun host/test/test-kernels.mjs            (REAL="bun /path/to/pyjs.cjs": the real program's checks too)
+// ci: checks.1 order=88 runner=bun
+import { spawn } from "node:child_process";
+import { mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import http from "node:http";
+import { join } from "node:path";
+import { openKernels, sagebrushCommand, startedAt } from "../src/kernels/kernels.ts";
+import { Place } from "../src/files/place.ts";
+import { ERR } from "../src/protocol.ts";
+import { startHost } from "../src/main.ts";
+import { newDevice, pairedClient } from "./client.mjs";
+import { check, tempHome, until } from "./kit.mjs";
+
+const { ok, done } = check("kernels");
+const root = tempHome("sbkern-"), home = join(root, "home"), dir = join(home, ".sagebrush-host"), nb = join(home, "work dir", "a.ipynb");
+mkdirSync(join(home, "work dir"), { recursive: true });
+writeFileSync(join(home, "work dir", "notes.txt"), "x");
+const STUBS = new URL("./stubs/", import.meta.url).pathname, stub = [process.execPath, join(STUBS, "sagebrush")];
+const alive = (pid) => { try { return !/^\d+ \(.*\) Z/.test(readFileSync(`/proc/${pid}/stat`, "utf8")); } catch { if (process.platform === "linux") return false; try { process.kill(pid, 0); return true; } catch { return false; } } };
+let command = stub;
+const lines = [];
+// (a proxy that counts what it's sent: a kernel's requests never go to one)
+let proxied = 0;
+const proxy = http.createServer((q, r) => { proxied++; r.end(); });
+await new Promise((r) => proxy.listen(0, "127.0.0.1", r));
+process.env.HTTP_PROXY = process.env.http_proxy = `http://127.0.0.1:${proxy.address().port}`;
+process.env.SB_RELAY_TOKEN = "host-secret"; process.env.KERNEL_TEST = "kept";
+const H = startHost({ dir, name: "Box", work: join(home, "work"), home, port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, kernels: { command: () => command, limits: { detachedMs: 700, startMs: 1500, perHost: 6, keepBytes: 5000, sendBytes: 2000, messageBytes: 200_000 } }, log: (s) => lines.push(s) });
+const at = { url: `ws://127.0.0.1:${H.transport.loopbackPort}/sagebrush`, hostId: H.transport.keys.id, hostKey: H.transport.keys.noise.raw };
+const page = async (device, kind = "browser", fresh = true) => (await pairedClient({ ...at, device }, { kind, ...(fresh ? { code: H.pairingLink().code } : {}) })).client;
+const msgs = (c, id) => c.notes.filter((m) => m.method === "kernel.msg" && m.params.id === id).map((m) => m.params);
+const exit = (c, id) => c.notes.find((m) => m.method === "kernel.exit" && m.params.id === id)?.params.why;
+const text = (c, id, run) => msgs(c, id).filter((x) => x.m?.id === run && x.m.text !== undefined).map((x) => x.m.text).join("");
+const over = (c, id, run) => until(() => msgs(c, id).find((x) => x.m?.id === run && x.m.done), 8000);
+const run = async (c, id, n, code) => { const r = await c.call("kernel.send", { id, m: { id: n, code } }); return r.error ? r : ((await over(c, id, n)), text(c, id, n)); };
+const reason = (r) => r.error?.data?.reason;
+
+const devA = newDevice(), A = await page(devA), B = await page(newDevice());
+const s1 = await A.call("kernel.start", { id: "k1", path: nb });
+ok(s1.result?.id === "k1" && s1.result.path === nb, "kernel.start: a notebook not written yet, in a folder with a space", s1);
+await A.call("kernel.send", { id: "k1", m: { init: {} } });
+const w = JSON.parse((await run(A, "k1", 1, "where")) || "{}");
+ok(w.cwd === join(home, "work dir") && w.folder === w.cwd && w.what === "notebook" && w.pid !== process.pid, "it runs in the notebook's folder, in a process of its own", w);
+ok(w.env?.includes("KERNEL_TEST") && !w.env.includes("SB_RELAY_TOKEN"), "with the host's environment, but not its relay token");
+ok(msgs(A, "k1").every((x, i) => x.n === i + 1) && msgs(A, "k1")[0].m.ready === true, "its messages come in order, numbered from 1");
+ok(!B.notes.some((m) => m.method.startsWith("kernel.")), "no other page is told anything of it");
+ok(proxied === 0, "nothing goes to the proxy HTTP_PROXY names", proxied);
+ok(!lines.some((l) => /abab|echo|host-secret/.test(l)) && lines.some((l) => l.includes("kernel k1 starting")), "the log has its start, not its token or code");
+
+// who may
+for (const [m, p] of [["kernel.send", { m: { id: 9, code: "echo B" } }], ["kernel.interrupt", { upTo: 9 }], ["kernel.attach", { have: 0 }]]) ok(reason(await B.call(m, { id: "k1", ...p })) === "not_running", `another device's ${m}: as if it weren't running`);
+ok((await B.call("kernel.stop", { id: "k1" })).result?.stopped === false && (await run(A, "k1", 2, "echo still")) === "still", "another device can't stop it");
+ok(reason(await B.call("kernel.start", { id: "k1", path: nb })) === "exists", "nor start one under its id");
+const cli = await page(newDevice(), "cli");
+ok((await cli.call("kernel.start", { id: "c1", path: nb })).error?.code === ERR.NOT_ALLOWED && H.kernels.count() === 1, "a client that isn't a browser: refused");
+ok(H.tools.names().length > 5 && !H.tools.names().some((n) => /kernel|notebook/.test(n)), "agents have no tool for it");
+
+// what's refused
+symlinkSync(dir, join(home, "sneaky"));
+for (const [path, why] of [[join(dir, "x.ipynb"), "denied"], [join(home, "sneaky", "x.ipynb"), "denied"], ["a.ipynb", "refused"], [join(home, "a\u0007.ipynb"), "refused"], [join(home, "none", "x.ipynb"), "not_found"], [join(home, "work dir", "notes.txt", "x.ipynb"), "not_a_folder"], [join(home, "work dir", "notes.txt"), "not_a_notebook"], [join(home, ".ipynb"), "not_a_notebook"]]) {
+  const r = await A.call("kernel.start", { id: "bad", path });
+  ok(reason(r) === why, `a kernel for ${JSON.stringify(path.replace(root, ""))}: ${why}`, r);
+}
+for (const [m, p] of [["kernel.start", { id: "a b", path: nb }], ["kernel.start", { id: "x" }], ["kernel.send", { id: "k1", m: [1] }], ["kernel.interrupt", { id: "k1", upTo: -1 }], ["kernel.attach", { id: "k1" }]]) ok((await A.call(m, p)).error?.code === ERR.BAD_PARAMS, `${m} ${JSON.stringify(p).slice(0, 50)}: BAD_PARAMS`);
+ok(reason(await A.call("kernel.send", { id: "k1", m: { id: 3, code: "x".repeat(3000) } })) === "too_large", "a message over the limit: too_large");
+H.chats.paused = "the host is restarting";
+ok(reason(await A.call("kernel.start", { id: "p", path: nb })) === "restarting", "none starts while the host is about to restart");
+H.chats.paused = null;
+
+// Stop, and what an upgrade waits for
+await A.call("kernel.send", { id: "k1", m: { id: 4, code: "wait 5000" } });
+await until(() => text(A, "k1", 4) === "" && msgs(A, "k1").some((x) => x.m?.id === 4 && x.m.start));
+ok(H.kernels.holding() === 1, "a kernel that ran something holds variables: an upgrade when idle waits for it");
+await A.call("kernel.interrupt", { id: "k1", upTo: 4 });
+ok((await over(A, "k1", 4))?.m.error === true, "kernel.interrupt ends the run");
+
+// a message too large to send: told by its size, and the ones after it still come
+await run(A, "k1", 5, "big 600000");
+const big = msgs(A, "k1").find((x) => x.dropped);
+ok(big?.dropped > 600_000 && big.dropped < 600_100 && big.m === undefined && (await run(A, "k1", 6, "echo after")) === "after", "a message over the limit is said by its size, and the next ones come", big);
+
+// the connection drops: the same device takes it back
+const have = msgs(A, "k1").at(-1).n;
+await A.call("kernel.send", { id: "k1", m: { id: 7, code: "wait 10" } });
+await A.call("kernel.send", { id: "k1", m: { id: 8, code: "echo missed" } });
+A.close();
+await new Promise((r) => setTimeout(r, 400));
+const A2 = await page(devA, "browser", false);
+const back = await A2.call("kernel.attach", { id: "k1", have });
+const got = msgs(A2, "k1");
+ok(back.result?.n === got.at(-1)?.n && !back.result.lost && got[0]?.n === have + 1 && text(A2, "k1", 8) === "missed", "the same device attaches: what it missed came before the answer, nothing twice", [have, back, got.length]);
+await new Promise((r) => setTimeout(r, 700));
+ok((await run(A2, "k1", 9, "echo on")) === "on", "and the kernel no longer waits to end");
+for (let i = 10; i < 15; i++) await run(A2, "k1", i, "echo " + "y".repeat(1500));
+ok((await A2.call("kernel.attach", { id: "k1", have: 1 })).result?.lost === true, "messages no longer kept: it says some were lost");
+
+// ends
+const child = Number(await run(A2, "k1", 20, "child"));
+ok(alive(w.pid) && alive(child), "(its server and a process it started run)");
+ok((await A2.call("kernel.stop", { id: "k1" })).result?.stopped === true && !!(await until(() => !alive(w.pid) && !alive(child), 3000)) && exit(A2, "k1") === "stopped", "kernel.stop ends the server and what it started");
+const after = await A2.call("kernel.attach", { id: "k1", have: 0 }), other1 = await B.call("kernel.attach", { id: "k1", have: 0 });
+ok(reason(await A2.call("kernel.send", { id: "k1", m: {} })) === "not_running" && /more: stopped$/.test(after.error?.message) && /any more$/.test(other1.error?.message), "one that ended: not_running, and why, to its own device only", [after, other1]);
+await A2.call("kernel.start", { id: "k2", path: nb });
+await A2.call("kernel.send", { id: "k2", m: { id: 1, code: "die" } });
+ok(/ended with status 9: Error: out of memory/.test((await until(() => exit(A2, "k2"))) ?? ""), "its server ends: the page is told, with what it said", exit(A2, "k2"));
+process.env.STUB_FAIL = "1";
+await A2.call("kernel.start", { id: "k3", path: nb });
+ok(/^it didn't start: .*status 3: Error: no notebook page here$/.test((await until(() => exit(A2, "k3"))) ?? ""), "a program that fails to start: its own words, no stack", exit(A2, "k3"));
+delete process.env.STUB_FAIL; process.env.STUB_SILENT = "1";
+await A2.call("kernel.start", { id: "k4", path: nb });
+ok(/in time/.test((await until(() => exit(A2, "k4"))) ?? ""), "one that never listens: ended after the limit", exit(A2, "k4"));
+delete process.env.STUB_SILENT;
+command = [join(root, "nothing")];
+await A2.call("kernel.start", { id: "k5", path: nb });
+ok(/couldn't be run \(ENOENT\)/.test((await until(() => exit(A2, "k5"))) ?? ""), "a program that isn't there", exit(A2, "k5"));
+command = null;
+ok(reason(await A2.call("kernel.start", { id: "k6", path: nb })) === "no_program", "no sagebrush on the host: no_program");
+command = stub;
+
+// limits; a page that doesn't come back
+for (let i = 0; i < 4; i++) await A2.call("kernel.start", { id: `m${i}`, path: nb });
+ok(reason(await A2.call("kernel.start", { id: "m4", path: nb })) === "limit", "at most 4 from one page");
+for (let i = 0; i < 2; i++) await B.call("kernel.start", { id: `b${i}`, path: nb });
+ok(reason(await B.call("kernel.start", { id: "b2", path: nb })) === "limit" && H.kernels.count() === 6, "and at most 6 on this host");
+const mp = JSON.parse(await run(A2, "m0", 1, "where")).pid;
+A2.close();
+await until(() => lines.some((l) => /device|close/.test(l)), 200);
+const b2 = await until(async () => { const r = await B.call("kernel.start", { id: "b2", path: nb }); return r.result; }, 600, 20);
+ok(b2?.id === "b2" && H.kernels.count() === 6, "at the limit, one no page is with makes room");
+ok(!!(await until(() => H.kernels.count() === 3 && !alive(mp), 3000)), "the rest end when their page doesn't come back", H.kernels.count());
+
+// the host stops; a host that was killed
+const bp = JSON.parse(await run(B, "b0", 1, "where")).pid;
+const state = join(dir, "kernels.json");
+ok(JSON.parse(readFileSync(state, "utf8")).data.servers.length === 3 && (statSync(state).mode & 0o777) === 0o600, "the servers running are on disk, for this user only");
+H.stop();
+ok(!!(await until(() => !alive(bp), 3000)) && JSON.parse(readFileSync(state, "utf8")).data.servers.length === 0, "the host stops: its kernels end");
+const left = spawn("sleep", ["300"], { detached: true, stdio: "ignore" }), other = spawn("sleep", ["300"], { detached: true, stdio: "ignore" });
+writeFileSync(state, JSON.stringify({ v: 1, data: { servers: [{ pid: left.pid, started: startedAt(left.pid) }, { pid: other.pid, started: "another boot 1" }] } }));
+const place = new Place({ home, dir });
+openKernels({ dir, place, log: () => {} });
+ok(!!(await until(() => !alive(left.pid), 3000)) && alive(other.pid), "after a kill, the next start ends the server it left, and never another process with a used id");
+other.kill("SIGKILL");
+writeFileSync(state, JSON.stringify({ v: 99, data: {} }));
+const K = openKernels({ dir, place, log: () => {}, command: () => stub });
+const quiet = { id: "c", device: "d", notify: () => true };
+K.start(quiet, "z", nb); K.stopAll();
+ok(JSON.parse(readFileSync(state, "utf8")).v === 99, "a newer host's list is left as it is, and kernels still start");
+
+// which program
+const none = () => null;
+ok(JSON.stringify(sagebrushCommand(dir, { SB_SAGEBRUSH: "bun /x/y.cjs" }, none)) === '["bun","/x/y.cjs"]' && JSON.stringify(sagebrushCommand(dir, { SB_SAGEBRUSH: '["/a b/sage"]' }, none)) === '["/a b/sage"]' && sagebrushCommand(dir, { SB_SAGEBRUSH: "[1]" }, none) === null, "SB_SAGEBRUSH: words, or a JSON list");
+ok(sagebrushCommand(dir, {}, none, root) === null && sagebrushCommand(dir, {}, () => "/usr/bin/sagebrush")?.[0] === "/usr/bin/sagebrush", "else the PATH's, else none");
+mkdirSync(join(root, "h2", ".local", "bin"), { recursive: true }); writeFileSync(join(root, "h2", ".local", "bin", "sagebrush"), "");
+ok(sagebrushCommand(dir, {}, none, join(root, "h2"))?.[0] === join(root, "h2", ".local", "bin", "sagebrush"), "or where its installer puts it, which a service's PATH may not have");
+mkdirSync(join(dir, "bin"), { recursive: true }); writeFileSync(join(dir, "bin", "sagebrush"), "");
+ok(sagebrushCommand(dir, {}, () => "/usr/bin/sagebrush")?.[0] === join(dir, "bin", "sagebrush"), "the host's own copy before the PATH's");
+
+if (process.env.REAL) {
+  writeFileSync(state, JSON.stringify({ v: 1, data: { servers: [] } }));
+  const seen = [], P = { id: "c", device: "d", notify: (m, p) => { seen.push({ m, p }); return true; } };
+  const R = openKernels({ dir, place, log: () => {}, command: () => process.env.REAL.split(" ") });
+  const out = (id) => seen.filter((x) => x.p.m?.id === id && typeof x.p.m.text === "string").map((x) => x.p.m.text).join("");
+  const fin = (id, ms = 40_000) => until(() => seen.find((x) => x.p.m?.id === id && x.p.m.done), ms);
+  R.start(P, "r", nb); R.send(P, "r", { init: { limits: null } });
+  R.send(P, "r", { id: 1, code: "import os\nx = 7\nprint(os.getcwd(), open('notes.txt').read())" });
+  ok(!!(await fin(1)) && out(1).startsWith(join(home, "work dir") + " x"), "REAL: a cell runs in the notebook's folder", [out(1), seen.at(-1)]);
+  R.send(P, "r", { id: 2, code: "import time\nfor i in range(200):\n    print('tick', i, flush=True)\n    time.sleep(0.1)" });
+  await until(() => /tick 2/.test(out(2)), 15_000);
+  R.interrupt(P, "r", 2);
+  ok(!!(await fin(2, 8000))?.p.m.error && /KeyboardInterrupt/.test(out(2)), "REAL: interrupted", out(2).slice(-200));
+  R.send(P, "r", { id: 3, code: "print(x * 6)" });
+  ok(!!(await fin(3, 8000)) && out(3).trim() === "42", "REAL: its variables are kept", out(3));
+  R.stopAll();
+}
+proxy.close();
+done();

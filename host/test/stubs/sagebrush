@@ -1,0 +1,41 @@
+#!/usr/bin/env bun
+// A stand-in for `sagebrush notebook FOLDER --no-browser --port N` (src/notebook.ts): the same printed line, token,
+// session routes and event stream, with a toy interpreter whose "code" is one of the words below.
+import { spawn } from "node:child_process";
+import http from "node:http";
+const [what, folder, , , port0] = process.argv.slice(2);
+if (process.env.STUB_FAIL) { console.error("Error: no notebook page here\n    at main (x.js:1:1)"); process.exit(3); }
+if (process.env.STUB_SILENT) setInterval(() => {}, 1000);
+const token = "ab".repeat(24), sessions = new Map();
+let port = Number(port0);
+const server = http.createServer(async (req, res) => {
+  if (req.headers.host !== `127.0.0.1:${port}` || req.headers.cookie !== `sagebrush_token=${token}`) return void res.writeHead(403).end();
+  const m = /^\/nb\/.+?\.ipynb\/api\/session\/([\w-]+)\/(events|send|interrupt)$/.exec(req.url);
+  if (!m) return void res.writeHead(404).end();
+  if (m[2] === "events") {
+    res.writeHead(200, { "Content-Type": "text/event-stream" }); res.write(": sagebrush\n\n");
+    sessions.set(m[1], { res, stopped: 0, chain: Promise.resolve() });
+    res.write(`data: ${JSON.stringify({ ready: true })}\n\n`);
+    return;
+  }
+  const s = sessions.get(m[1]);
+  if (!s) return void res.writeHead(404).end();
+  const parts = []; for await (const c of req) parts.push(c);
+  const body = JSON.parse(Buffer.concat(parts).toString());
+  res.end("ok");
+  if (m[2] === "interrupt") { s.stopped = body.upTo; return; }
+  const post = (x) => s.res.write(`data: ${JSON.stringify(x)}\n\n`), id = body.id;
+  s.chain = s.chain.then(async () => {
+    if (body.init) return;
+    const [word, arg] = String(body.code).split(" "), say = (text) => post({ id, stream: "stdout", text });
+    post({ id, start: true });
+    if (word === "echo") say(arg);
+    if (word === "where") say(JSON.stringify({ pid: process.pid, cwd: process.cwd(), folder, what, env: Object.keys(process.env) }));
+    if (word === "child") say(String(spawn("sleep", ["300"], { stdio: "ignore" }).pid));
+    if (word === "big") say("é".repeat(Number(arg) / 2));
+    if (word === "die") { console.error("Error: out of memory"); process.exit(9); }
+    if (word === "wait") for (let i = 0; i < Number(arg) && s.stopped < id; i++) await new Promise((r) => setTimeout(r, 20));
+    post({ id, done: true, ...(s.stopped >= id ? { error: true } : {}) });
+  });
+});
+if (!process.env.STUB_SILENT) { server.on("error", () => server.listen(++port, "127.0.0.1")); server.listen(port, "127.0.0.1", () => console.log(`Sagebrush notebook: serving ${folder}\n  http://127.0.0.1:${port}/?token=${token}\n(Ctrl-C stops it)`)); }
