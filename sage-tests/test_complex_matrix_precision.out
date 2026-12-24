@@ -1,0 +1,37 @@
+2 ZeroDivisionError LinAlgError
+['ZeroDivisionError', 'ZeroDivisionError', 'ZeroDivisionError', 'ZeroDivisionError', 'LinAlgError', 'LinAlgError']
+['ZeroDivisionError', 'ZeroDivisionError', 'ZeroDivisionError', 'ZeroDivisionError', 'LinAlgError', 'LinAlgError', 'LinAlgError']
+[4503599627370497.0, -4503599627370496.0, -4503599627370496.0, 4503599627370496.0]
+True
+True
+True ()
+[4503599627370497.0, -4503599627370496.0, -4503599627370496.0, 4503599627370496.0]
+True
+True
+True ()
+() ()
+[1.00000000000000*I] [-1.00000000000000*I, 1.00000000000000*I]
+[] 2
+[1.00000000000000*I] [-1.00000000000000*I, 1.00000000000000*I]
+[] 2
+[1.00000000000000000*I] [1.00000000000000000*I]
+64 True True
+[True, True] [64, 64, 64]
+[[True, True], [True, True]]
+True True
+True True True
+100 True True
+[True, True] [100, 100, 128]
+[[True, True], [True, True]]
+True True
+True True True
+200 True True
+[True, True] [200, 200, 256]
+[[True, True], [True, True]]
+True True
+True True True
+500 True True
+[True, True] [500, 500, 512]
+[[True, True], [True, True]]
+True True
+True True True

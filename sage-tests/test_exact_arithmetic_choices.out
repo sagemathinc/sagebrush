@@ -28,3 +28,6 @@ QQ(1) modulo a polynomial | 1
 r modulo t^2 | 1/2*r
 a small eigenvalue beside large entries | [False, True, False]
 eigenvalues over CC of a singular matrix | [True, False]
+a singular CDF matrix, from the left | ERR LinAlgError Singular matrix
+two equal directions of very different size | ERR ZeroDivisionError input matrix must be nonsingular
+a singular system with solutions | True

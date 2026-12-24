@@ -1500,6 +1500,71 @@ def _complex_solve_scaled(a, b):
         return None
 
 
+# (primes p with a square root of -1 modulo p)
+_SPLIT_PRIMES = ((2147483629, 1518275076), (2147483549, 895500278))
+
+
+def _exactly_singular(a):
+    """Whether the square matrix a of finite doubles, taken as the exact
+    numbers they are, is singular: its rank modulo two primes near 2^31, with
+    i a square root of -1.  Full rank modulo either is a proof that it isn't;
+    a nonzero determinant that both divide has odds of about 2^-61."""
+    n, cx = len(a), a.dtype.kind == "c"
+    for p, i in _SPLIT_PRIMES:
+        def mod(x):
+            u, d = x.as_integer_ratio()
+            return u * pow(d, -1, p)
+        F = _sa().GF(p)
+        rows = [[F((mod(z.real) + i * mod(z.imag) if cx else mod(z)) % p) for z in r] for r in a.tolist()]
+        if _sa().matrix(F, n, n, [z for r in rows for z in r]).rank() == n:
+            return False
+    return True
+
+
+def _refuse_singular_inverse(np, a, x):
+    """numpy's error where a is exactly singular but the rounding of the
+    elimination left no pivot 0, so that x is only rounding errors: the
+    inverse of [[1, 2, 3], [4, 5, 6], [7, 8, 9]].  A singular a has
+    |a| |x| > 1/(n^3 u) up to the growth in the elimination, so an x that
+    is far from it needs no check."""
+    if a.size and not len(a) ** 3 * float(abs(a).max()) * float(abs(x).max()) < 2.0 ** 40 and _exactly_singular(a):
+        raise np.linalg.LinAlgError("Singular matrix")
+    return x
+
+
+def _refuse_singular_solution(np, a, x, b):
+    """The same for a solution x of a x = b (b and x with a column for each
+    right-hand side): an exactly singular a is refused unless x solves the
+    system, to 2^-20 of the column of b: then b was consistent, and x is right."""
+    if not x.size:
+        return x
+    n, eps = len(a), 2.0 ** -20
+    with np.errstate(all="ignore"):
+        size = abs(b).max(axis=0)
+        slack = n * n * 2.0 ** -52 * abs(a).max() * abs(x).max(axis=0)
+        if bool((abs(a @ x - b).max(axis=0) + slack <= eps * size).all()) or not _exactly_singular(a):
+            return x
+    from fractions import Fraction
+
+    def parts(z):
+        return Fraction(z.real), Fraction(z.imag)
+    rows = [[parts(z) for z in r] for r in a.tolist()]
+    if np.isfinite(x).all():
+        for xs, bs, top in zip(x.T.tolist(), b.T.tolist(), size.tolist()):
+            xs, bs, most = [parts(z) for z in xs], [parts(z) for z in bs], (Fraction(top) * Fraction(eps)) ** 2
+            for r, (br, bi) in zip(rows, bs):
+                re = sum((u * s - v * t for (u, v), (s, t) in zip(r, xs)), -br)
+                im = sum((u * t + v * s for (u, v), (s, t) in zip(r, xs)), -bi)
+                if re * re + im * im > most:
+                    break
+            else:
+                continue
+            break
+        else:
+            return x
+    raise np.linalg.LinAlgError("Singular matrix")
+
+
 def _inverse(M):
     np = _np()
     if not M.is_square():
@@ -1509,15 +1574,19 @@ def _inverse(M):
         if not n or not cdf and _doubles_hold(M):
             return None
         x = (_complex_solve if cdf else _complex_solve_scaled)(a, [[complex(i == j) for j in range(n)] for i in range(n)])
-        if x is None:
-            if cdf:
-                raise ZeroDivisionError("input matrix must be nonsingular")
+        if x is None and not cdf:
             return None
-        return _from_array(M._base, np.array(x, dtype=complex))
+        try:
+            if x is None:
+                raise np.linalg.LinAlgError("Singular matrix")
+            return _from_array(M._base, _refuse_singular_inverse(np, _array(M), np.array(x, dtype=complex)))
+        except np.linalg.LinAlgError:
+            raise ZeroDivisionError("input matrix must be nonsingular") from None
     if not _doubles_hold(M):
         return None
     try:
-        return _from_array(M._base, np.linalg.inv(_array(M)))
+        a = _array(M)
+        return _from_array(M._base, _refuse_singular_inverse(np, a, np.linalg.inv(a)))
     except np.linalg.LinAlgError:
         if M._base is not RDF:
             return None
@@ -1530,6 +1599,7 @@ def _scalar_over(c, M):
     -3.9999999999999996); numpy's LinAlgError when M is singular."""
     np = _np()
     A, I = _array(M).T, np.eye(M.nrows())
+    _refuse_singular_inverse(np, A, np.linalg.solve(A, I))
     import _sage_ffmat
     if _sage_ffmat._complex_kind(c) is None:
         return _from_array(M._base, np.linalg.solve(A, float(c) * I).T)
@@ -1609,6 +1679,8 @@ def _field_eigenvalues(M, args, kwds):
     out = _precise_spectrum(M, prec if algorithm in ("flint", "mpmath") else 64 if algorithm is None else -(-prec // 64) * 64)
     if algorithm is None:
         return out
+    if _is_complex_base(M._base) and (algorithm != "pari" or any(x.imag() for r in M._rows for x in r)):
+        return out  # (all of them are in the field)
     real = [x for x in out if x.is_real()]
     if algorithm == "pari":
         if _is_complex_base(M._base) or extend and len(real) < len(out):
@@ -1652,7 +1724,8 @@ def _precise_entries(M):
     if spread > 8192:
         raise NotImplementedError("eigenvalues and singular values of a matrix whose entries' exponents are more than 8192 apart are not available in sagebrush yet")
     real = not any(z[1] for r in parts for z in r) if cx else True
-    rows = [[z[0] if real else mp.mpc(*z) for z in r] for r in parts]
+    # (make_mpc keeps every bit: mpc() rounds to mpmath's current precision, 53 bits here)
+    rows = [[z[0] if real else mp.make_mpc((z[0]._mpf_, z[1]._mpf_)) for z in r] for r in parts]
     return rows, real, prec + 256 + spread, hi or 0
 
 
@@ -2067,6 +2140,8 @@ def _solve_right(M, b):
     many = isinstance(b, _sage_ffmat.FFMatrix)
     if not M.is_square():
         return _least_squares(M, b, many)
+    if not M.nrows():
+        return _sa().matrix(M._base, 0, b.ncols()) if many else _sa().vector(M._base, [])
     if _is_complex_base(M._base):
         rhs = [[complex(t) for t in r] for r in (b._rows if many else zip(b))]
         a = _array(M)
@@ -2082,9 +2157,10 @@ def _solve_right(M, b):
             x = _complex_solve_scaled(a.tolist(), rhs)
             if x is None:
                 return None
+        x = _refuse_singular_solution(np, a, np.array(x, dtype=complex), np.array(rhs, dtype=complex))
         if many:
-            return _from_array(M._base, np.array(x, dtype=complex).reshape((len(x), b.ncols())))
-        return _sa().vector(M._base, [_elt(M._base, t) for (t,) in x])
+            return _from_array(M._base, x)
+        return _sa().vector(M._base, [_elt(M._base, t) for (t,) in x.tolist()])
     if double:
         _finite_entries(M)
         _finite(np.array([float(t) for r in (b._rows if many else [b]) for t in r]))
@@ -2118,10 +2194,13 @@ def _least_squares(M, b, many):
 
 
 def _solve_square(np, M, b, many):
+    a = _array(M)
     if many:
-        return _from_array(M._base, np.linalg.solve(_array(M), _array(b)))
-    x = np.linalg.solve(_array(M), np.array([complex(t) if _is_complex_base(M._base) else float(t) for t in b]))
-    return _sa().vector(M._base, [_elt(M._base, t) for t in x.tolist()])
+        rhs = _array(b)
+        return _from_array(M._base, _refuse_singular_solution(np, a, np.linalg.solve(a, rhs), rhs))
+    rhs = np.array([[float(t)] for t in b])
+    x = _refuse_singular_solution(np, a, np.linalg.solve(a, rhs), rhs)
+    return _sa().vector(M._base, [_elt(M._base, t) for (t,) in x.tolist()])
 
 
 def _numpy(M, dtype=None):

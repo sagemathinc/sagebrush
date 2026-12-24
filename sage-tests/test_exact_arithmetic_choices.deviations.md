@@ -49,3 +49,10 @@ The `.out` file is Sagebrush's output. Sage's is quoted below; each entry says w
   -1e616 leaves 1e150 for the middle one.
 - `matrix(CC, [[1, 2], [2, 4]]).eigenvalues()`: the determinant is 0 exactly, so 0 is an eigenvalue; Sage's own first
   value is 0 as well, and the test pins that ours is not a rounding residue.
+- `S.solve_left(b)` for the singular CDF matrix whose third row is the sum of the first two, and the inverse of
+  [[1e200, 1e200], [1e-200, 1e-200]] over RDF: the determinants of these doubles are 0 exactly. Sage raises an error
+  where the rounding of its elimination happens to leave a pivot 0, as it does for `S.solve_right(b)`; here it returns
+  numbers near 2.7e16 and 1e200 that are rounding residue. A matrix that is exactly singular never has an
+  inverse here, and a system with it is refused unless the solution found solves it.
+- [[1, 2, 3], [4, 5, 6], [7, 8, 9]] x = b over RDF for a b in the column space: Sage raises a LinAlgError. The solution
+  found solves the system to rounding.
