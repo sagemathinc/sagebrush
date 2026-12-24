@@ -5,6 +5,8 @@
 //   - after it, every call is checked against sessions.ts first: a device removed (or let go as idle) is refused at
 //     its next call and its connection closed, and device.remove closes all of its connections at once;
 //   - a connection that sends nothing for connIdleMs is closed; calls in flight per connection are bounded;
+//   - a call may say until when it may be begun, in the host's time (`by`, beside its params; beat.ts): one that comes
+//     later, held up in a connection that froze, is refused (ERR.LATE) and nothing of it done;
 //   - a new device is said on every other connected device (device.added) and in the host's log, by its fingerprint;
 //   - JSON-RPC 2.0's errors: text that isn't JSON is -32700, a request that isn't one (no jsonrpc "2.0", a method
 //     that isn't a string, params neither an object nor a list, an id that isn't a short string or an integer) is
@@ -13,6 +15,7 @@
 //     running: no relay registration, no loopback listener.
 // The pairing code is made here, for the host's own terminal or panel (pairing()), never by a verb.
 import { join } from "node:path";
+import { Beats, type Clocks } from "./beat.ts";
 import { MAX_TEXT } from "./link/channel.mjs";
 import { noiseServer, type Conn, type ConnHandlers } from "./link/conn.ts";
 import { loadKeys } from "./link/keys.ts";
@@ -38,6 +41,8 @@ export type TransportOptions = {
   connIdleMs?: number;
   helloMs?: number;
   maxInflight?: number;
+  /** the clocks its time is told by (tests) */
+  clocks?: Clocks;
 };
 
 type Live = { conn: Conn; paired: boolean; kind?: ClientKind; protocol: number; inflight: number; busy: boolean; aborts: Set<AbortController>; idle?: ReturnType<typeof setTimeout>; hello?: ReturnType<typeof setTimeout>; closed?: boolean; onClose?: (() => void)[]; id: string };
@@ -76,7 +81,8 @@ export function startTransport(o: TransportOptions) {
     } else log("pairing locked after too many wrong codes: make a new link on the host (its pair command) to unlock it");
   }
   const sessions = new Sessions({ ...o.sessions, path: join(o.stateDir, "sessions.json"), onChange });
-  registerDeviceVerbs(o.verbs, { sessions, host: { id: keys.id, name: o.host.name } });
+  const beats = new Beats(o.clocks);
+  registerDeviceVerbs(o.verbs, { sessions, host: { id: keys.id, name: o.host.name }, beats });
 
   const touch = (l: Live) => { clearTimeout(l.idle); l.idle = setTimeout(() => kill(l, 4408, "idle"), connIdleMs); };
 
@@ -154,6 +160,7 @@ export function startTransport(o: TransportOptions) {
         return;
       }
       if (id === undefined) return; // (no notifications from clients in protocol 1)
+      if (m.by !== undefined && beats.late(m.by)) { send(l, { jsonrpc: "2.0", id, error: { code: ERR.LATE, message: "it came too late, so it wasn't done", data: { reason: "late", beat: beats.now() } } }); return; }
       if (l.inflight >= maxInflight) { send(l, { jsonrpc: "2.0", id, error: { code: ERR.NOT_ALLOWED, message: `at most ${maxInflight} calls at once on a connection` } }); return; }
       void call(l, id, m.method, m.params);
     },

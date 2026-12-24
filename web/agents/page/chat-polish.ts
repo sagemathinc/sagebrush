@@ -46,7 +46,7 @@ function messageOf(t: Thread, turn: Turn): UserEntry | null {
  *  model. */
 export function retryableOf(t: Thread, turn: Turn): { other: boolean; words?: string } | null {
   // (an agent's program that couldn't be installed on its host: the host has the message, and runs it once it is)
-  if (uiNext() && hostAgents?.has(t.id)) return installOf(turn) === "failed" && t.entries.findLast((e) => e.kind === "turn") === turn ? { other: false, words: "Try again" } : null;
+  if (uiNext() && hostAgents?.has(t.id)) return installOf(turn) === "failed" && !turn.parts.some((p) => p.kind === "prep" && p.back) && t.entries.findLast((e) => e.kind === "turn") === turn ? { other: false, words: "Try again" } : null;
   if (!uiNext() || !session.canRetry(t) || !messageOf(t, turn)) return null;
   const i = t.entries.indexOf(turn);
   if (t.entries.slice(i + 1).some((e) => e.kind === "turn" || asks(e))) return null;

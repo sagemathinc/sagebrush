@@ -136,6 +136,22 @@ try {
   R.limit = Infinity;
   ok(await seen(`/stub reply to: survive this[^]*stub reply to: and also this/.test(${log})`, 60_000) && await P.ev(`document.querySelectorAll("#log .turn").length === 2`) && times("and also this") === 1 && times("survive this") === 1 && await noError(), "HI-restart-runs: …and the message runs, once, then one sent meanwhile with Send now", await P.ev(log));
 
+  // ---- taken back while it's installed, and once that failed: its card says so, and offers nothing
+  const BACK = "Taken back: Claude Code didn't get it", cardOnly = `!document.querySelector("#log .retry") && !/Working|Interrupted/.test(${log})`;
+  const theirs = (chat) => H.chats.get(chat).after(0, 1e9).find((e) => e.method === "chat.message").params.id;
+  uninstall("claude"); R.limit = Math.round(bytes * 0.1);
+  const f = H.chats.create("claude", "taken back").id; await open(f);
+  await say("not this"); await seen(`/^Installing Claude Code 10%/.test(${card})`, 30_000);
+  ok(H.chats.withdraw(f, theirs(f)) === "withdrawn" && await seen(`${card} === ${JSON.stringify(BACK)} && ${cardOnly}`), "HI-back: taken back while it's installed: said so, in few words", await P.ev(log));
+  await shot(P, "install-wide-4-taken-back");
+  R.limit = Infinity; await until(() => !!H.programs.find("claude"), 60_000); uninstall("claude"); R.status = 404;
+  const g = H.chats.create("claude", "taken back late").id; await open(g);
+  await say("nor this"); await seen(`!!document.querySelector("#log .retry")`);
+  ok(H.chats.withdraw(g, theirs(g)) === "withdrawn" && await seen(`${card} === ${JSON.stringify(BACK)} && ${cardOnly}`), "HI-back-failed: …and once the install failed: no Try again", await P.ev(log));
+  await open(g); await seen(`${card} === ${JSON.stringify(BACK)}`);
+  ok(await P.ev(cardOnly) && await noError() && times("not this") === 0 && times("nor this") === 0, "HI-back-again: the page opened again shows the same", await P.ev(log));
+  R.status = 200;
+
   // ---- a host from before all this: its error isn't one either
   const o = H.chats.create("claude", "an older host").id; await open(o);
   const L = H.chats.get(o), ev = (event) => L.append("turn.event", { turn_id: "told", agent: "claude", event });

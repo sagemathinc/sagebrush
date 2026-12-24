@@ -7077,6 +7077,41 @@ async function sealedEchoFirst() {
   }
 }
 
+async function sealedEchoOther() {
+  // (this device's own sealed op, confirmed, but its page never applied: read again, it is taken only if it is the envelope
+  // confirmed here, the chain's last link; any other, though it opens, is not this device's: halted, diverged)
+  for (const other of [false, true]) {
+    const tag = other ? "another envelope" : "the same envelope";
+    const f = await sealedFixture(await account()), w = await fresh(), e2e = { keys: f.provider, kit: f.kit }, base = W.confirmedIndex(w);
+    let failed = 0;
+    const c = viewClient(w, { e2e, onIndex: async (page) => {
+      if (!page.ops.some((o) => o.path === "/again")) return base(page);
+      failed++;
+      throw new Error("the page isn't kept (a test's)");
+    } });
+    check(await until(() => settled(w, c)), `sealed echo again (${tag}): synced`);
+    await w.mkdir("/again");
+    const { fid } = await w.stat("/again"), entry = () => W.confirmedEntry(w, nsOf(c), fid);
+    check(await until(async () => failed > 0 && (await outbox(w)) === 0, 15_000), `sealed echo again (${tag}): confirmed, its page not applied: ` + J([failed, c.status]));
+    check((await entry()) === undefined, `sealed echo again (${tag}): (the folder isn't in the confirmed index)`);
+    await stop(c);
+    const ns = nsOf(c), k = `sync:${ns}:sealedPrev`, last = await metaGet(w.ws, k), cursor0 = await metaGet(w.ws, `sync:${ns}:cursor`);
+    check(last?.dseq >= 1 && typeof last.hash === "string", `sealed echo again (${tag}): (the chain's last link is kept): ` + J(last));
+    if (other) await metaPutRaw(w.ws, k, { ...last, hash: (last.hash[0] === "A" ? "B" : "A") + last.hash.slice(1) });
+    const c2 = viewClient(w, { e2e });
+    if (other) {
+      // (halted as diverged, then as one that can't rebuild from sealed ops yet: the reason is the one recorded)
+      check(await until(async () => c2.debug().halted === "sealed-rebuild" && (await metaGet(w.ws, `sync:${ns}:rebuild`))?.why === "diverged", 15_000), `sealed echo again (${tag}): halted, diverged: ` + J([c2.debug().halted, await metaGet(w.ws, `sync:${ns}:rebuild`), c2.status]));
+      check((await metaGet(w.ws, `sync:${ns}:cursor`)) === cursor0 && (await entry()) === undefined && c2.status.state !== "synced", `sealed echo again (${tag}): nothing of it applied, and nothing says synced: ` + J(c2.status));
+    } else {
+      check(await until(async () => (await settled(w, c2)) && (await metaGet(w.ws, `sync:${ns}:cursor`)) > (cursor0 ?? 0), 15_000), `sealed echo again (${tag}): read: ` + J([c2.debug().halted, c2.status]));
+      const e = await entry(), op = (await serverOps(w)).mine.find((o) => o.dseq === last.dseq);
+      check(e?.path === "/again" && op && e.seq === op.seq, `sealed echo again (${tag}): and applied: the folder in the confirmed index, at its op's seq: ` + J([e, op?.seq]));
+    }
+    await stop(c2);
+  }
+}
+
 async function sealedEchoNoKit() {
   // (this device's own sealed op, read back by a client given no sealing module: not read, halted, said)
   const id = await account();
@@ -7204,6 +7239,43 @@ async function sealedBusy() {
   const sends = sealedSends(await ctl("log"));
   check(sends.length >= 2 && sends[1].json[0] === sends[0].json[0], "sealed busy: sent again with the identical bytes (nothing was decided, the head didn't move)");
   await stop(c);
+}
+
+// The key chain, read again, has something this version doesn't know (a newer client wrote it): the client ends, saying to
+// update, whether it met the new head while sending or while reading. It doesn't connect again and again, and it lets the
+// lock go: an updated tab of the same browser, waiting for it, syncs.
+async function sealedNewer() {
+  const id = await account();
+  const f = await sealedFixture(id);
+  const w = await fresh();
+  let reads = 0, newer = false;
+  const older = { ...f.provider, chain: async (refresh) => { if (refresh && newer) { reads++; throw Object.assign(new Error("newer"), { code: "unsupported_op" }); } return f.provider.chain(refresh); } };
+  const c = client(w, { e2e: { keys: older, kit: f.kit } });
+  check(await until(() => settled(w, c)), "sealed newer: synced");
+  // (the updated tab, waiting for the lock)
+  const c2 = client(w, { e2e: { keys: f.provider, kit: f.kit } });
+  await sleep(300);
+  check(c2.stats.connects === 0, "sealed newer: the other tab waits for the lock");
+  const said = (x) => x.status.state === "paused" && /update Sagebrush/.test(x.status.reason ?? "");
+  // (sending: the server is past the head this device seals under)
+  newer = true;
+  await f.move();
+  await w.mkdir("/newer");
+  check(await until(() => said(c), 15_000), "sealed newer: sending, ended, saying to update: " + J(c.status));
+  check(await until(() => settled(w, c2), 15_000), "sealed newer: the updated tab takes the lock and sends the kept record: " + J(c2.status));
+  const n = c.stats.connects;
+  await sleep(1500);
+  check(reads === 1 && c.stats.connects === n && c.stats.ends.outdated === 1 && said(c), "sealed newer: it doesn't connect again, and still says why: " + J({ reads, n, now: c.stats.connects, ends: c.stats.ends, s: c.status }));
+  await stop(c); await stop(c2);
+  // (reading: another device's op, under a head this one hasn't read yet)
+  const w3 = await fresh(), other = client(w3, { e2e: { keys: await f.device(), kit: f.kit } });
+  check(await until(() => settled(w3, other), 15_000), "sealed newer: another device synced: " + J(other.status));
+  await ctl("log", { reset: true });
+  await w3.mkdir("/theirs");
+  check(await until(async () => sealedSends(await ctl("log")).length > 0 && settled(w3, other), 15_000), "sealed newer: its op in the log: " + J(other.status));
+  const c4 = viewClient(w, { e2e: { keys: older, kit: f.kit } });
+  check(await until(() => said(c4), 15_000) && !(await w.stat("/theirs")), "sealed newer: reading, ended, saying to update, nothing of the op applied: " + J({ s: c4.status, reads }));
+  await stop(c4); await stop(other);
 }
 
 async function sealedLogFull() {
@@ -8360,6 +8432,125 @@ async function docKeyExact() {
   await stop(b2);
 }
 
+/** (#22928) "synced" is said only once the log is read up to the head the welcome named; and then it is, whatever that was */
+async function syncedWhenRead() {
+  const { a, b, ca, cb } = await twoDevices(), index = W.confirmedIndex(b);
+  let c = null, said = [];
+  const connect = (opts = {}) => {
+    said = [];
+    c = viewClient(b, opts);
+    c.onStatus((s) => said.push([s.state, c.debug().cursor]));
+    return c;
+  };
+  const synced = () => until(() => c.status.state === "synced", 10_000), headNow = async () => (await serverOps(a)).all.at(-1)?.seq ?? 0;
+  const add = async (p) => { await a.create(p, { content: p }); if (!(await until(() => settled(a, ca)))) throw new Error(`${p}: not up`); return headNow(); };
+  try {
+    await stop(cb);
+    // another device's changes to read, and the first page's keeping held up
+    let head = await add("/1.txt"), open, asked = false;
+    const gate = new Promise((ok) => { open = ok; });
+    connect({ onIndex: async (page) => { asked = true; await gate; return index(page); } });
+    check(await until(() => asked), "synced when read: (a page is here, not yet kept)");
+    c.kick();
+    await sleep(500);
+    check(c.status.state === "syncing" && !said.some(([x]) => x === "synced"), "synced when read: not synced while a page is still to be kept: " + J(said));
+    check(W.foot(c.status) === "Syncing…", "synced when read: said without a count of nothing: " + W.foot(c.status));
+    open();
+    check((await synced()) && said.filter(([x]) => x === "synced").every(([, at]) => at >= head), `synced when read: synced once it is, up to ${head}: ` + J(said));
+    // a page that can't be kept, as when the browser is full: not at any of the connections that try it
+    await stop(c);
+    head = await add("/2.txt");
+    let tries = 0;
+    connect({ onIndex: async (page) => { if (page.ops.length && ++tries <= 3) throw new DOMException("the quota (a test's)", "QuotaExceededError"); return index(page); } });
+    check((await until(() => tries > 3, 30_000)) && (await synced()) && said.filter(([x]) => x === "synced").every(([, at]) => at >= head), `synced when read: a page refused three times: not synced before it is kept, up to ${head}: ` + J([tries, said]));
+    // nothing new: at once, with nothing to pull
+    await stop(c);
+    await ctl("log", { reset: true });
+    connect();
+    check((await synced()) && !said.some(([x]) => x === "syncing"), "synced when read: nothing new, no \"syncing\" on the way: " + J(said));
+    check(!(await ctl("log")).sent.some((m) => m.t === "pull_index"), "synced when read: …and no page asked for");
+    // a server that names no head, or one past its log's end (what it counts there it doesn't send)
+    for (const [what, more] of [["no head named", null], ["a head past the log's end", 5]]) for (const fresh1 of [false, true]) {
+      await stop(c);
+      head = fresh1 ? await add(`/${more}.txt`) : await headNow();
+      await ctl("set", { set: { rewriteWelcome: { index_head: more === null ? null : head + more } } });
+      connect();
+      check(await synced(), `synced when read: ${what}, ${fresh1 ? "a change to read" : "nothing new"}: synced all the same: ` + J([said, c.debug()]));
+      check(await until(async () => (await W.cursorOf(b, nsOf(c))) >= head), `synced when read: ${what}: …and the log read`);
+    }
+  } finally {
+    await stop(ca);
+    if (c) await stop(c);
+  }
+}
+async function syncedAfterRebuild() {
+  // (a rebuild stopped once it had read the log and taken up again by another connection, which reads none of it: said
+  // "synced" when it is done, with what came meanwhile, without waiting for the idle pull)
+  for (const later of [false, true]) {
+    const tag = `synced after a rebuild taken up again${later ? ", a change since" : ""}`;
+    const { a, b, ca, cb } = await twoDevices(), before = W.REBUILD.before;
+    let c1 = null, c2 = null, at = 0, open;
+    try {
+      await stop(cb);
+      const ns = nsOf(cb);
+      // (asked for with nothing of this device's own to send, whose answer would have it read on)
+      await rawTx(b.ws, ["meta"], (tx) => { tx.objectStore("meta").put({ why: "refused", n: 1, at: Date.now() }, `sync:${ns}:rebuild`); tx.objectStore("meta").put(1, `sync:${ns}:rebuildN`); });
+      W.REBUILD.before = async (phase) => {
+        if (phase === "log" && !(await a.stat("/during"))) { await a.mkdir("/during"); await until(() => settled(a, ca)); }
+        if (phase === "capture" && !at++) void c1.stop();
+      };
+      c1 = viewClient(b);
+      check(await until(() => at > 0 && c1.status.state === "off", 20_000), `${tag}: stopped once it had read the log`);
+      await c1.run;
+      const place = (await metaGet(b.ws, `sync:${ns}:cursor`)) ?? 0, passed = await metaGet(b.ws, `sync:${ns}:pass:cursor`);
+      check(passed > place && (await metaGet(b.ws, `sync:${ns}:pass`))?.phase === "capture", `${tag}: (the rebuild has read further than this device had): ` + J([place, passed]));
+      if (later) { await a.mkdir("/since"); await until(() => settled(a, ca)); }
+      // (the first page comes while the rebuild goes on, and is left; no notice comes after it, which would have it read on)
+      const held = { on: true, queue: [] }, gate = new Promise((ok) => { open = ok; });
+      let again = false;
+      W.REBUILD.before = async (phase) => { if (phase === "capture") { again = true; await gate; } };
+      c2 = viewClient(b, { WebSocket: holdingIndexWS(held) });
+      check(await until(() => again && held.queue.length > 0), `${tag}: (taken up again, and the first page came)`);
+      held.on = false;
+      for (const f of held.queue.splice(0)) f();
+      await sleep(100);
+      check(c2.status.state !== "synced", `${tag}: not synced before it is done: ` + J(c2.status));
+      open();
+      check(await until(async () => c2.status.state === "synced" && (await settled(b, c2)), 15_000), `${tag}: synced once it is: ` + J([c2.status, c2.debug()]));
+      check(!!(await b.stat("/during")) && (!later || !!(await b.stat("/since"))), `${tag}: with what the other device made`);
+    } finally {
+      W.REBUILD.before = before;
+      open?.();
+      await stop(ca);
+      if (c1) await stop(c1);
+      if (c2) await stop(c2);
+    }
+  }
+}
+async function firstSyncHeadPast() {
+  // (a first sync with something in Trash waits until the log is read: to its end, whatever head the welcome named)
+  for (const other of [false, true]) {
+    const tag = `first sync, a head past the log's end${other ? ", a change to read" : ""}`;
+    await account();
+    const w = await fresh(), a = other ? await fresh() : null, ca = a && viewClient(a);
+    let c = null;
+    try {
+      if (a) { await a.mkdir("/theirs"); await until(() => settled(a, ca)); }
+      await w.create("/old.txt", { content: "old" });
+      await w.remove("/old.txt");
+      await w.create("/keep.txt", { content: "keep" });
+      await ctl("set", { set: { rewriteWelcome: { index_head: other ? 6 : 5 } } });
+      c = viewClient(w);
+      check(await until(() => settled(w, c), 10_000), `${tag}: synced: ` + J([c.status, c.debug()]));
+      check((await serverOps(w)).mine.some((o) => o.path === "/keep.txt"), `${tag}: this device's files up`);
+    } finally {
+      await ctl("set", { set: { rewriteWelcome: null } });
+      if (ca) await stop(ca);
+      if (c) await stop(c);
+    }
+  }
+}
+
 // (one a line: two branches that each add one merge without a conflict)
 /** (a large folder renamed twice here before the first rename's echo has come back: what is in it goes with it, and sync ends) */
 async function largeRenamedTwice() {
@@ -8418,6 +8609,7 @@ async function largeRenamedTwice() {
 }
 
 const CASES = {
+  sealedNewer,
   t14Figures,
   largeRenamedTwice,
   sealedDocFrames,
@@ -8449,6 +8641,9 @@ const CASES = {
   storageFull,
   tooLarge,
   reservation,
+  syncedWhenRead,
+  syncedAfterRebuild,
+  firstSyncHeadPast,
   pace,
   wakesBounded,
   byteMismatch,
@@ -8579,6 +8774,7 @@ const CASES = {
   sealedTamper,
   sealedEchoFirst,
   sealedEchoNoKit,
+  sealedEchoOther,
   sealedEchoMalformed,
   sealedPull,
   sealedPullHalt,

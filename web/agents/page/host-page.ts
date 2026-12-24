@@ -8,6 +8,7 @@
 import type { ChatSummary } from "../../workspace/hostlink/host-chats";
 import { openLink, type HostLink } from "./host-live";
 import { factsOf, type Device } from "./host-facts";
+import { hooks } from "./hooks";
 import { updatesOf, versionLine } from "./host-update";
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -63,7 +64,7 @@ export function openHostPage(d: HTMLDialogElement, h: Host, first: HostView = "m
   views.main = el("section", { className: "hp-main" },
     el("div", { className: "hp-row hp-state" }, dot, state, again),
     el("div", { className: "hp-row hp-ver" }, el("span", { className: "hp-k", textContent: "Version" }), version, up),
-    el("div", { className: "row" }, Object.assign(button("New chat", () => { d.close(); h.create(); }, "primary"), { autofocus: true, title: `A new chat on ${r.name}` })),
+    el("div", { className: "row" }, Object.assign(button("New chat", () => { d.close(); h.create(); }, "primary"), { autofocus: true, title: `A new chat on ${r.name}` }), ...hooks.hostPanel.map((b) => button(b.label, () => { d.close(); b.run(r.id); }))),
     details);
   views.updates = el("section", { className: "hp-over" }, whole, none);
   const x = Object.assign(button("✕", () => d.close(), "hp-x"), { title: "Close" });

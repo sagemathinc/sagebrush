@@ -39,7 +39,7 @@ export type TurnEvent = { seq: number; turn_id: string } & (
   // (a model getting ready on this browser's GPU (WebLLM): its download, its load onto the GPU, its shaders; then ready
   //  (how long it took, and whether it was downloaded or loaded from this browser) or failed (why). One card in the turn,
   //  its line and bar replaced by each event, never appended; nothing of it in Thinking)
-  //  (`program`: not a model but the agent's own program, being installed on its host; step: "unpack", once it's downloaded)
+  //  (`program`: not a model but the agent's own program, being installed on its host; step: "unpack", once it's downloaded; "back", its message was taken back)
   | { type: "model_prep"; state: PrepState; text: string; done?: number; total?: number; frac?: number; ms?: number; program?: string; step?: string }
   // (how the turn's model is doing right now, for the Working line: waiting for its first token (or, a model that
   //  answers all at once, generating), streaming at a speed, or running a tool; ms: since that phase began)
@@ -80,6 +80,8 @@ export interface UserEntry {
   //  person sends it. `unsent_why`: why it couldn't go, "run": its agent has started again since; absent, it isn't known whether it went)
   unsent?: true;
   unsent_why?: "full" | "over" | "disconnected" | "run";
+  /** (a chat on a host) it went, and no answer came: whether the host has it isn't known. The person may take it back */
+  doubt?: true;
   /** one that hasn't gone: whom it was written for. The paired agent, by its name, and its run (undefined: one without a
    *  log); or `here`: whoever answers this chat in the page. It goes to no other by itself; absent (a message kept from
    *  before), it isn't known, and it goes to none */
@@ -161,7 +163,7 @@ export type Part =
   //  steer message needs to be shown inline in the right spot in the conversation"); the UserEntry of that id)
   | { kind: "steer"; id: string }
   // (the model getting ready on this browser's GPU: one per turn, updated in place)
-  | { kind: "prep"; state: PrepState; text: string; done?: number; total?: number; frac?: number; ms?: number; program?: string; unpack?: true };
+  | { kind: "prep"; state: PrepState; text: string; done?: number; total?: number; frac?: number; ms?: number; program?: string; unpack?: true; back?: true };
 
 export interface Turn {
   kind: "turn";
@@ -511,7 +513,7 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
       if (!oneOf(e.state, PREP_STATES) || typeof e.text !== "string") break;
       const frac = typeof e.frac === "number" && e.frac >= 0 && e.frac <= 1 ? e.frac : undefined;
       const done = count(e.done), total = count(e.total), ms = count(e.ms);
-      const value: Extract<Part, { kind: "prep" }> = { kind: "prep", state: e.state, text: e.text.slice(0, 300), ...(done !== undefined ? { done } : {}), ...(total !== undefined ? { total } : {}), ...(frac !== undefined ? { frac } : {}), ...(ms !== undefined ? { ms } : {}), ...(typeof e.program === "string" && e.program ? { program: e.program.slice(0, 40) } : {}), ...(e.step === "unpack" ? { unpack: true as const } : {}) };
+      const value: Extract<Part, { kind: "prep" }> = { kind: "prep", state: e.state, text: e.text.slice(0, 300), ...(done !== undefined ? { done } : {}), ...(total !== undefined ? { total } : {}), ...(frac !== undefined ? { frac } : {}), ...(ms !== undefined ? { ms } : {}), ...(typeof e.program === "string" && e.program ? { program: e.program.slice(0, 40) } : {}), ...(e.step === "unpack" ? { unpack: true as const } : {}), ...(e.step === "back" ? { back: true as const } : {}) };
       // (one card per turn, replaced in place; a second preparation (a reload after the GPU dropped the model) too)
       const i = turn.parts.findIndex((p) => p.kind === "prep");
       if (i >= 0) turn.parts[i] = value;

@@ -3,8 +3,8 @@
 // costs only what's new. On disk, per conversation (a folder named by its id):
 //   meta.json             what the conversation is: a versioned state file (state-file.ts, CHAT_META)
 //   live.jsonl            the events since the last closed chunk, one JSON object per line, appended
-//   waiting.json          only while a turn waits for its agent's program: what its messages came with that no event says
-//                         (WAITING), so a restart gives them as they were sent
+//   waiting.json          only while a turn waits for its agent's program, or to be tried again after that couldn't be
+//                         installed: what its messages came with that no event says (Waits), so they're given as they were sent
 //   chunks/<a>-<b>.jsonl  closed chunks of events a..b, never changed again (Cloud keeps them as they close)
 // An event is {seq, t, method, params}: "chat.message" (a message, the person's or an agent's; one that starts a turn of
 // its own names it, turn_id), "chat.receipt" (what became of a message: delivered into a running turn, queued for the
@@ -64,16 +64,17 @@ export const CHAT_META: StateFormat<ChatMeta | null> = {
 };
 export const validOption = (s: string) => OPT_RE.test(s);
 
-/** A turn that waits: its messages' ids (`of`; their receipts come after its first events), the model and thinking level
- *  it started with, and what was open beside the chat as each of its messages, and of those behind it, was sent (by the
- *  message's id). */
-export type Waits = { turn: string; of: string[]; model?: string; effort?: string; context: Record<string, unknown> };
+/** What no event says of what waits: the turn that waits for its program (`turn`), with its messages' ids (`of`; their
+ *  receipts come after its first events) and the model and thinking level it started with; and what was open beside the
+ *  chat as each of its messages, and of those behind it, was sent (by the message's id). */
+export type Waits = { turn?: { id: string; of?: string[]; model?: string; effort?: string }; context: Record<string, unknown> };
 export const WAITING: StateFormat<Waits | null> = {
-  name: "waiting turn",
+  name: "waiting messages",
   version: 1,
   initial: () => null,
   check(d: any) {
-    if (!d || typeof d.turn !== "string" || !Array.isArray(d.of) || !d.context || typeof d.context !== "object" || [d.model, d.effort].some((v) => v !== undefined && !(typeof v === "string" && OPT_RE.test(v)))) throw new Error("a turn that waits");
+    const t = d?.turn ?? { id: "" };
+    if (!d?.context || typeof d.context !== "object" || typeof t.id !== "string" || t.of !== undefined && !Array.isArray(t.of) || [t.model, t.effort].some((v) => v !== undefined && !(typeof v === "string" && OPT_RE.test(v)))) throw new Error("what waits");
     return d;
   },
 };
@@ -84,7 +85,7 @@ const pad = (n: number) => String(n).padStart(12, "0");
 export class ConversationLog {
   readonly dir: string;
   meta: ChatMeta;
-  /** the turn that waits, if one does (saveWaits) */
+  /** what no event says of what waits, if anything does (saveWaits) */
   waits: Waits | null = null;
   private live: LogEvent[] = [];
   private chunks: { a: number; b: number; file: string }[] = [];
@@ -153,7 +154,7 @@ export class ConversationLog {
   /** Write the meta (or `next`, which becomes the meta only once it's on disk). */
   saveMeta(next: ChatMeta = this.meta) { writeState(join(this.dir, "meta.json"), CHAT_META, next); this.meta = next; }
 
-  /** Write what the turn that waits needs after a restart; null: none waits. */
+  /** Write what a restart needs of what waits; null: nothing. */
   saveWaits(next: Waits | null) {
     const f = join(this.dir, "waiting.json");
     if (next) writeState(f, WAITING, next); else if (existsSync(f)) rmSync(f, { force: true });
