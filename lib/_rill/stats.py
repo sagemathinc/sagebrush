@@ -316,7 +316,8 @@ def _fuzz(v, t, call):
 
 
 def _named(v, n):
-    """names, as R's `names && n > 0` reads it (n-names-..., c-names-odd, c-digits-order)."""
+    """Whether the n quantiles get names: by default when there are any; names = is one logical value or number, and what
+    else is an error, also without probs, is in the cases n-names-..., c-names-odd and c-digits-order."""
     if v is MISSING:
         return n > 0
     if not isinstance(v, RVector) or v.type not in ("logical", "integer", "double", "complex") or _is_factor(v):
