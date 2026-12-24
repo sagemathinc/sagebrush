@@ -134,7 +134,8 @@ def matrix(sess, call, args):
             # (its values as strings, NA where it is: vec/test_85 matrix-and-bind-of-a-factor)
             from .factors import labels_of
             with mem.reserve(len(data.data), "character"):
-                data = RVector("character", labels_of(data))
+                text = RVector("character", labels_of(data))
+                return matrix(sess, call, [("data", text), *(p for p in args if p[0] != "data")])
     _atomic(data, "matrix()")
     vals = data.data
     n = len(vals)

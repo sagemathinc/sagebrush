@@ -6123,14 +6123,15 @@ from _rill import mem
 from _rill.eval import Session, RError
 from _rill.parse import parse
 s = Session(lambda t: None, lambda t: None)
-for pre in ["d <- data.frame(x = rep(1, 8192), y = rep(2L, 8192))", "g <- factor(1, levels = 1:160000)", "x <- rep(1, 200000)"]:
+for pre in ["d <- data.frame(x = rep(1, 8192), y = rep(2L, 8192))", "g <- factor(1, levels = 1:160000)", "x <- rep(1, 200000)",
+            "f <- factor(rep(1, 10000))", "z <- data.frame(row.names = 1:10000)", "h <- rep(list(f), 40)"]:
     s.evaluate(parse(pre)[0])
 d16 = ", ".join(["d"] * 16)
 out = {}
 real_enter = mem.Reservation.__enter__
 tracemalloc.start()
 for src in ["sum(%s)" % d16, "prod(%s)" % d16, "max(%s)" % d16, "range(%s)" % d16, "tapply(1, g, sum, simplify = FALSE)",
-            "cut(x, Inf)"]:
+            "cut(x, Inf)", "tapply(z, h, sum)", "matrix(f, 100)", "unlist(list(f, 1))"]:
     e = parse(src)[0]
     for _ in range(2):
         try:

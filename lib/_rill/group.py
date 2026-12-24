@@ -752,8 +752,9 @@ def _tapply(run, args):
         with run.under(PLAIN, "lapply"):
             return (yield from _call_fun(target, part, extra))
     empty = frame and not x.data
-    with mem.reserve(n if empty else 0, "integer", *_take_need(x)):
+    with mem.reserve(0, "list", *_take_need(x), extra_bytes=8 * n if empty else 0):
         if empty:
+            # (a list of one object: 8 bytes a place)
             missing = [None] * n
             fs = [RVector("integer", missing, f.attrs) for f in fs]
         return (yield from _cells(run, fs, titles, n, frame and not empty, each, vals, run.call))
