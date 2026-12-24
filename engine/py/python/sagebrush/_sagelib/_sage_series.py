@@ -456,15 +456,16 @@ class SeriesRing_(_ParentMethods):
         # polynomial in the series variable gives its coefficients, one in another variable is
         # converted by the base
         if type(x).__name__ == "Expression" and not _coerces_into(x, self._base):
-            # (symbolic, by the variable's name: Sage's S(w) is an error for w != the series variable)
+            # (symbolic, by the variable's name: Sage's S(w) is an error for w != the series variable,
+            # by the base, which converts the coefficients)
+            for v in x._names():
+                if v != self._name and v not in _letters(self._base):
+                    raise TypeError("%s is not a variable of %r" % (v, self))
             try:
-                P = _sa().PolynomialRing(self._base, self._name)
-            except NotImplementedError:
-                P = None  # (none over RIF: the coefficients one by one)
-                for v in x._names():
-                    if v != self._name:
-                        raise TypeError("%s is not a variable of %r" % (v, self)) from None
-            r = Series(self, 0, [self._base(c) for c in (x.list(self._name) if P is None else P(x).list())], None)
+                c = x.list(self._name)
+            except ValueError:
+                c = _sa().PolynomialRing(self._base, self._name)(x).list()  # ((t^2 - 1)/(t - 1) is t + 1)
+            r = Series(self, 0, [self._base(_exact_number(a)) for a in c], None)
             return r.add_bigoh(prec) if prec is not None else r
         if self._var_poly(x):
             r = Series(self, 0, [self._coefficient(c) for c in x.list()], None)
@@ -544,6 +545,25 @@ def _inexact_parent(o):
 def _names(R):
     """A ring's variable names as a tuple."""
     return tuple(R.variable_names()) if hasattr(R, "variable_names") else (R.variable_name(),)
+
+
+def _exact_number(a):
+    """The symbolic a as a number if it is a rational one (which GF(9) takes, and not SR(3)), else a."""
+    if type(a).__name__ != "Expression":
+        return a
+    from _sage_expr import _inexact, _py_number
+    v = _py_number(a._s)
+    return a if v is None or _inexact(v) else v
+
+
+def _letters(R):
+    """The variables a ring's elements are written in, those of its coefficients included; () for a ring of numbers."""
+    if type(R).__name__ == "_FractionField":
+        R = R.ring()
+    if not (hasattr(R, "variable_names") or hasattr(R, "variable_name")):
+        return ()
+    k = R.base_ring() if hasattr(R, "base_ring") else R  # (none over Zp and Qp)
+    return _names(R) + (() if k is R else _letters(k))
 
 
 def _foreign_nf(o, B):

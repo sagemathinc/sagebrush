@@ -122,3 +122,12 @@ for bits in (30, 53, 100, 200):
         show(f'RIF({bits}) series w', lambda: S(w))
 z = ComplexField(100)
 show('ComplexField(100) pi + I', lambda: (z['t'](pi + I), z['t'](I*t), LaurentSeriesRing(z, 't')(pi*I*t)))
+
+# series over rings that have their own conversion only
+for n, B in (('QQ[[x]]', QQ[['x']]), ('QQ((x))', LaurentSeriesRing(QQ, 'x')), ('ZZ[(1 + sqrt 5)/2]', QuadraticField(5, 'a').ring_of_integers()), ('QQ[i]', QQ['x'].quotient(QQ['x'].gen()^2 + 1, 'i')),
+             ('RealField(100)[x]', RealField(100)['x']), ('QQ[x, y]', QQ['x, y']), ('GF9', GF(9, 'b')), ('QQ(s)', QQ['s'].fraction_field()), ('Zp', Zp(5, 3)), ('K', K), ('QQbar', QQbar)):
+    for S in (PowerSeriesRing(B, 't'), LaurentSeriesRing(B, 't')):
+        for v in (t, t^2/2 + 1, SR(3), w, w*t, pi, SR.var('x')*t, s*t):
+            show(f'{n} {S}({v})', lambda: S(v))
+        if n in ('GF9', 'QQ(s)', 'Zp', 'K'):
+            show(f'{n} {S}({e})', lambda: S(e))
