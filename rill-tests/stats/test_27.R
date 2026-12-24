@@ -35,3 +35,17 @@ for (v in list(c(a = "pearson", b = "kendall", c = "spearman"), c(a = "pearson",
 }
 R(cor(cars, method = matrix(m, 1))); R(cov(cars, method = c(a = "pearson", b = "kendall", c = "spearman")))
 R(cor(x, y, use = "foo", method = matrix(m, 1))); R(cor(stop("x"), y, method = m)); R(var(x, y, method = m))
+#-- use-call
+R <- function(e) cat(tryCatch(format(e, digits = 4), error = function(e) conditionMessage(e)), "\n")
+x <- c(1, NA, 3, 7); y <- c(2, 5, 1, 4)
+R(cor(c(1, NA, 3), 1:3, use = quote(complete.obs())))
+for (u in list(quote(everything()), quote(all.obs()), quote(na.or.complete()), quote(pairwise.complete.obs()), quote(c()), quote("complete"()), as.call(list("e")), as.call(list(as.name("p"))))) {
+  R(cor(x, y, use = u)); R(cov(x, y, use = u)); R(var(x, y, use = u)); R(cor(cbind(x, y), use = u)); R(var(stop("x"), na.rm = stop("rm"), use = u))
+}
+#-- use-call-other
+R <- function(e) cat(tryCatch(format(e, digits = 4), error = function(e) conditionMessage(e)), "\n")
+x <- c(1, NA, 3, 7); y <- c(2, 5, 1, 4)
+for (u in list(quote(foo()), quote(complete.obsx()), quote(Complete()), quote(c()()), quote((c)()), quote(a$c()), quote({}), as.call(list(1)), as.call(list(c("c", "e"))), as.call(list("")),
+               quote(complete.obs(1)), quote(c(...)), quote((c)), quote(-c), list(quote(c())), "c()", as.name("c()"))) {
+  R(cor(x, y, use = u)); R(cov(x, y, use = u)); R(var(stop("x"), na.rm = stop("rm"), use = u))
+}

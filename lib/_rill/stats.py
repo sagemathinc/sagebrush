@@ -924,25 +924,28 @@ def _need_x(sess, call, args, fn):
 
 
 def _use(v, call):
-    """The value of use =, which may be abbreviated: a string, or a factor, a symbol or a list of one string or symbol
-    that says it (stats/test_23.R, use-other-kinds)."""
+    """The value of use =, which may be abbreviated: a string, or a factor, a symbol, a call without arguments or a list
+    of one string or symbol that says it (stats/test_23.R, use-other-kinds)."""
     if v is MISSING:
         return USES[0]
     if v is NULL or isinstance(v, (RVector, RList)) and len(v.data) == 0:
         raise plain_error("argument is of length zero")
     if isinstance(v, (RVector, RList)) and len(v.data) > 1 or isinstance(v, Lang) and v.args:
         raise plain_error("the condition has length > 1")
-    if type(v) is RList and not (v.attrs and "class" in v.attrs):
+    if isinstance(v, Lang):
+        # (a call without arguments says its function's name, a symbol or a string: stats/test_27.R, use-call and
+        # use-call-other; one inside a list doesn't)
+        v = v.fn
+        if not isinstance(v, Sym) and not (isinstance(v, RVector) and v.type == "character" and len(v.data) == 1):
+            raise RError("invalid 'use' argument", call)
+    elif type(v) is RList and not (v.attrs and "class" in v.attrs):
         v = v.data[0]
-        if _is_factor(v) or isinstance(v, RVector) and len(v.data) != 1 or isinstance(v, RList) or v is NULL:
+        if isinstance(v, (Lang, RList)) or _is_factor(v) or isinstance(v, RVector) and len(v.data) != 1 or v is NULL:
             raise RError("invalid 'use' argument", call)
     elif _is_factor(v):
         from .factors import levels_of
         code = v.data[0]
         v = RVector("character", [None if code is None else levels_of(v)[code - 1]])
-    if isinstance(v, Lang):
-        # (a call without arguments, quote(f()))
-        raise RError("invalid 'use' argument", call)
     if isinstance(v, Sym):
         v = RVector("character", [v.name])
     if not isinstance(v, RVector):

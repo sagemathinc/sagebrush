@@ -23,6 +23,18 @@
    "status": 0,
    "stderr": "",
    "stdout": "'arg' must be of length 1 \n'arg' must be of length 1 \n'arg' must be of length 1 \n'arg' must be of length 1 \n'arg' must be of length 1 \n'arg' must be of length 1 \n'arg' must be of length 1 \n'arg' must be of length 1 \n'arg' must be of length 1 \n'arg' must be of length 1 \n'arg' must be of length 1 \n'arg' must be of length 1 \n'arg' must be of length 1 \n'arg' must be of length 1 \n'arg' must be of length 1 \n'arg' must be of length 1 \n'arg' must be of length 1 \n'arg' must be of length 1 \n'arg' must be of length 1 \n'arg' must be of length 1 \n'arg' must be of length 1 \n'arg' must be of length 1 \n'arg' must be of length 1 \n'arg' must be of length 1 \n'arg' must be of length 1 \n'arg' must be of length 1 \n'arg' must be of length 1 \n'arg' must be of length 1 \n'arg' must be of length 1 \n'arg' must be of length 1 \n'arg' must be of length 1 \n'arg' must be of length 1 \n'arg' must be of length 1 \n'arg' must be of length 1 \n'arg' must be of length 1 \n'arg' must be of length 1 \n'arg' must be of length 1 \n'arg' must be of length 1 \n'arg' must be of length 1 \n'arg' must be of length 1 \n'arg' must be of length 1 \n'arg' must be of length 1 \n'arg' must be of length 1 \n'arg' must be of length 1 \n'arg' must be of length 1 \n'arg' must be of length 1 \n'arg' must be of length 1 \n'arg' must be of length 1 \n'arg' must be of length 1 \n'arg' must be of length 1 \ninvalid 'use' argument \nx \nunused argument (method = m) \n"
+  },
+  {
+   "id": "use-call",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 \nNA \nNA \nNA \n 1 NA NA  1 \nx \nmissing observations in cov/cor \nmissing observations in cov/cor \nmissing observations in cov/cor \nmissing observations in cov/cor \nx \n0.7857 \n3.667 \n3.667 \n1.0000 0.7857 0.7857 1.0000 \nx \n0.7857 \n3.667 \n3.667 \n1.0000 0.7857 0.7857 1.0000 \nx \n0.7857 \n3.667 \n3.667 \n1.0000 0.7857 0.7857 1.0000 \nx \n0.7857 \n3.667 \n3.667 \n1.0000 0.7857 0.7857 1.0000 \nx \nNA \nNA \nNA \n 1 NA NA  1 \nx \n0.7857 \n3.667 \n3.667 \n1.0000 0.7857 0.7857 1.0000 \nx \n"
+  },
+  {
+   "id": "use-call-other",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \nthe condition has length > 1 \nthe condition has length > 1 \nthe condition has length > 1 \nthe condition has length > 1 \nthe condition has length > 1 \nthe condition has length > 1 \nthe condition has length > 1 \nthe condition has length > 1 \nthe condition has length > 1 \nthe condition has length > 1 \nthe condition has length > 1 \nthe condition has length > 1 \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \ninvalid 'use' argument \n"
   }
  ],
  "file": "rill-tests/stats/test_27.R",
