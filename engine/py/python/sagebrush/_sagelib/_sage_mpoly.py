@@ -1074,7 +1074,11 @@ def _coerces_into(S, R):
     if hasattr(S, "_coefficient_names") and S._coefficient_names():
         source = S._coefficient_names() + (S._name,)
         it = iter(names)
-        return all(n in it for n in source) and _base_coerces(S.base_ring().base_ring(), B)
+        if all(n in it for n in source):
+            return _base_coerces(S.base_ring().base_ring(), B)
+        if not (_nested(B) and S._name in names):
+            return False
+        # (A[t][x] and A[t][x,y]: by its base ring, below)
     # a power or Laurent series ring: its elements are not polynomials, whatever its variable
     if callable(getattr(S, "default_prec", None)) and hasattr(S, "_laurent"):
         return False
