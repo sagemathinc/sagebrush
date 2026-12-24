@@ -10,7 +10,7 @@ import { linkOf, onOurs, openLink, ourHosts } from "./host-live";
 import { over } from "./left";
 import { md, typeset } from "./render";
 import { state } from "./session";
-import { openArtifact } from "./state";
+import { delegateUi, openArtifact } from "./state";
 import { uiNext } from "./ui-flag";
 
 type View = import("../board/view").View;
@@ -75,8 +75,9 @@ function hide(say = true) {
   if (say) syncPlaceUrl();
 }
 /** (a chat opened from elsewhere than the sidebar; `same`: the one behind the board, which nothing else draws: the
- *  address says it again) */
-export const leaveBoard = (same = false) => hide(same);
+ *  address says it again; not with a task's view over it, which goes then, and the address with it: the task is no step
+ *  of its own on the way) */
+export const leaveBoard = (same = false) => hide(same && delegateUi.showing() === null);
 let under: string | null = null;
 boardPlace.pop = (q) => {
   if (!q.has("board")) { hide(false); return false; }
@@ -92,7 +93,7 @@ export function mountBoardPlace() {
   // (whatever opens a chat or a file from the sidebar leaves the board, also the one that is shown behind it)
   $("nav.side").addEventListener("click", (e) => {
     const t = (e.target as Element).closest?.<HTMLElement>("#threads .thread");
-    if (boardPlace.on && t?.dataset.thread === state.current && !fileMode) hide();
+    if (boardPlace.on && t?.dataset.thread === state.current && !fileMode) leaveBoard(true);
     else if (boardPlace.on && (e.target as Element).closest?.("#brand, #new, #threads .thread, #threads .asks-row, #tasks .task, #side-files .ft-row:not(.ft-dir)")) hide(false);
   }, true);
   const sync = () => boards.sync();
