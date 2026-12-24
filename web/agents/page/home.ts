@@ -11,13 +11,14 @@ import { freePath } from "../../workspace/paths";
 import { mergeList3 } from "../../workspace/agent-chat/thread-merge";
 import { $, toast } from "./dom";
 import { hooks } from "./hooks";
-import { artifactBrowser, lastOpen, leaveHosts, mayClosePane, mayLeaveThread, renderArtifacts } from "./pane";
+import { artifactBrowser, hostKey, lastOpen, leaveHosts, mayClosePane, mayLeaveThread, moveHost, renderArtifacts } from "./pane";
 import { renderAll } from "./render";
-import { current, save, state } from "./session";
+import { current, save, session, state } from "./session";
 import { open3d, space3dHere } from "./files";
 import { openFromSide, refreshSideFiles } from "./side";
-import { delegateUi, openArtifact, setFullscreen, setOpenArtifact, workspace } from "./state";
+import { delegateUi, hosts, openArtifact, setFullscreen, setOpenArtifact, workspace } from "./state";
 import { uiNext } from "./ui-flag";
+import { hasUnsaved, locationArtifactId } from "./location-file";
 
 // (B0: Home is where the app opens: a chat only when the address names one (?chat, the current one if empty), asks for
 //  a new one (?new), or pairs (a pair link: pair-link.ts has taken it out of the address already, and keeps it on its
@@ -79,6 +80,60 @@ export async function leaveFiles(): Promise<boolean> {
   setOpenArtifact(lastOpen(current()));
   return true;
 }
+/** Home's tabs of a place's files let go (`of`: which places): its host was forgotten. One with text typed and not saved
+ *  stays, its text only here, unless `all`: a sign-out, after which nothing of the hosts is left in this browser. */
+export function dropTabsOf(of: (place: string) => boolean, all: boolean) {
+  const gone = FILES.artifacts.filter((a) => a.location && of(a.location) && (all || !hasUnsaved(a.location, a.path ?? "")));
+  if (!gone.length) return;
+  for (const a of gone) dropHost(hostKey(FILES.id, a.id));
+  FILES.artifacts = FILES.artifacts.filter((a) => !gone.includes(a));
+  if (gone.some((a) => a.id === homeOpen)) homeOpen = null;
+  if (fileMode && gone.some((a) => a.id === openArtifact)) setOpenArtifact(FILES.artifacts.at(-1)?.id ?? null);
+  saveHome();
+  if (fileMode) renderAll();
+}
+/** The same for the files open beside this browser's own chats, at a sign-out: their tabs, and the text in them. */
+export function dropFilesBeside(of: (place: string) => boolean) {
+  let any = false;
+  for (const t of state.threads) {
+    const gone = t.artifacts.filter((a) => a.location && of(a.location));
+    if (!gone.length) continue;
+    any = true;
+    for (const a of gone) dropHost(hostKey(t.id, a.id));
+    t.artifacts = t.artifacts.filter((a) => !gone.includes(a));
+    if (!fileMode && t === current() && gone.some((a) => a.id === openArtifact)) setOpenArtifact(lastOpen(t));
+  }
+  if (!any) return;
+  save();
+  if (!fileMode) renderAll();
+}
+function dropHost(k: string) { const h = hosts.get(k); if (!h) return; void h.dispose?.(); hosts.delete(k); h.el.remove(); }
+/** A chat is gone (its host forgotten): what was typed and not saved in the files open beside it becomes tabs of Home,
+ *  where it is still theirs to copy or save; its other files are let go. `shown`: the one that was shown there, opened in
+ *  Home. `out`: a sign-out: nothing of the hosts' files stays, this browser's own do. */
+export async function toHomeUnsaved(threadId: string, files: Artifact[], shown?: string, out = false) {
+  const keyOf = (a: Artifact) => hostKey(threadId, a.id), left: { a: Artifact; id: string }[] = [];
+  if (out) { for (const a of files) if (a.location?.startsWith("machine:")) dropHost(keyOf(a)); files = files.filter((a) => !a.location?.startsWith("machine:")); }
+  await leaveHosts(threadId);
+  for (const a of files) {
+    if (!a.path) continue;
+    // (still here: it could neither save nor be kept, so its tab goes to Home as it is; one of another place may have
+    //  gone, its text kept for the place's return)
+    const h = hosts.get(keyOf(a)), own = a.location ? locationArtifactId(a.location, a.path) : a.path;
+    if (!h && !(a.location && hasUnsaved(a.location, a.path))) continue;
+    let id = own;
+    for (let n = 2; h && hosts.has(hostKey(FILES.id, id)); n++) id = `${own} (${n})`;
+    if (h) moveHost(h, FILES.id, id);
+    if (!FILES.artifacts.some((x) => x.id === id)) FILES.artifacts.push({ id, kind: a.kind, title: a.title, path: a.path, ...(a.location ? { location: a.location } : {}), body: a.location ? "" : a.kind === "notebook" ? "notebook" : a.kind === "board" ? "board" : "", turn_id: "", ...(a.lang ? { lang: a.lang } : {}) });
+    left.push({ a, id });
+  }
+  if (!left.length) return;
+  const open = left.find((x) => x.a.id === shown);
+  if (!fileMode) homeOpen = (open ?? left[0]).id;
+  saveHome();
+  toast(`${left.map((x) => x.a.title).join(", ")}: your last changes aren't saved. ${left.length > 1 ? "They're" : "It's"} open in Home.`, 8000);
+  if (open || fileMode) await goHome(true, fileMode ? undefined : open!.id);
+}
 /** Home's tab `id`, if Home still has it, else none. */
 const homeTab = (id: string | null) => (id && FILES.artifacts.some((a) => a.id === id) ? id : null);
 /** Home (the brand, A1/A7): the files on their own, as Home was left (its tab, or none); the chat shown is left as
@@ -110,11 +165,17 @@ export async function openInHome(a: Artifact) {
 
 // (A2: the address says the place, and Home's file: ?home[&file=<id>] or ?chat=<id>; other parameters (a test's) kept.
 //  A new place is a new history entry, so Back goes to the place before; a file within Home replaces it)
+/** The message board (board.ts), a place that lies over the others: whether it's shown; `pop`: Back or Forward went to
+ *  another entry (true: it was the board's); `moved`: the place under it was drawn. */
+export const boardPlace: { on: boolean; pop: (q: URLSearchParams) => boolean; moved: () => void } = { on: startQ.has("board") && uiNext(), pop: () => false, moved: () => {} };
 const placeKey = () => (fileMode ? "home" : `chat:${state.current}`);
-function syncPlaceUrl() {
+export function syncPlaceUrl() {
   if (!placeReady) return;
+  if (boardPlace.on) boardPlace.moved();
+  // (the address is the board's while it's shown; what comes after it is a new entry)
+  if (boardPlace.on) { placePushed = "board"; return; }
   const q = new URLSearchParams(location.search);
-  for (const k of ["home", "chat", "file", "new"]) q.delete(k);
+  for (const k of ["home", "chat", "file", "new", "board"]) q.delete(k);
   const extra = q.toString();
   const ours = fileMode ? "home" + (openArtifact ? "&file=" + encodeURIComponent(openArtifact) : "") : "chat=" + encodeURIComponent(state.current);
   const url = location.pathname + "?" + ours + (extra ? "&" + extra : "") + location.hash;
@@ -126,6 +187,7 @@ function syncPlaceUrl() {
 }
 function onPopState() {
   const q = new URLSearchParams(location.search);
+  if (boardPlace.pop(q)) return;
   if (q.has("home")) {
     // (the entry's own file; none in it: Home with no file open. A tab closed since: Home as it was left)
     const f = q.get("file");
@@ -134,11 +196,11 @@ function onPopState() {
   }
   const id = q.get("chat");
   // (a chat deleted since: the place shown stays, and the address says that one)
-  if (!id || !state.threads.some((t) => t.id === id)) { placePushed = placeKey(); syncPlaceUrl(); return; }
+  if (!id || !session.chat(id)) { placePushed = placeKey(); syncPlaceUrl(); return; }
   placePushed = `chat:${id}`;
   const row = [...document.querySelectorAll<HTMLButtonElement>("#threads .thread")].find((b) => b.dataset.thread === id);
   if (row) row.click();
-  else void leaveFiles().then(async (ok) => { if (!ok) return; if (id !== state.current) { if (!(await mayLeaveThread())) return; state.current = id; setOpenArtifact(lastOpen(current())); save(); } renderAll(); });
+  else void leaveFiles().then(async (ok) => { if (!ok) return; if (id !== state.current) { if (!(await mayLeaveThread()) || !session.chat(id)) return; state.current = id; setOpenArtifact(lastOpen(current())); save(); } renderAll(); });
 }
 
 /** renderArtifacts' part for the places (the next UI only): the body's classes for Home, Home's tab kept, the address. */
@@ -230,8 +292,8 @@ export function mountHome() {
  *  Home and its tab, or the chat; from now on the address follows the place. */
 export function startPlace() {
   if (!uiNext()) return;
-  if (startHome !== null) {
-    fileMode = true;
+  // (unless Home was left already, for a chat: a host paired while the page was still starting)
+  if (startHome !== null && fileMode) {
     setOpenArtifact(homeTab(startHome) ?? homeTab(homeOpen));
   }
   placeReady = true;

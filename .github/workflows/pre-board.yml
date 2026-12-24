@@ -9,9 +9,9 @@
 # ref, where a pull request's code could write caches that master's jobs restore.)
 #
 # What each job runs is what a train would run for the same change: scripts/ci-paths.mjs is asked as for a train's pull
-# request, and the steps are ci.yml's own, which scripts/test-pre-board.mjs checks, so the two can't drift apart.  Only
-# the split differs: node-tests in eight shards, beside engine-wasm, and web-runner in two, since GitHub's standard
-# runners cost nothing and the slowest job decides when the run ends.
+# request, and the steps are ci.yml's own, which scripts/test-pre-board.mjs checks, so the two can't drift apart.  Two
+# things differ: node-tests runs beside engine-wasm, and web-runner in two shards, since GitHub's standard runners cost
+# nothing and the slowest job decides when the run ends.
 #
 # It reads the repository and nothing else: no secret, no variable, a read-only token, GitHub's runners.
 name: pre-board
@@ -179,11 +179,10 @@ jobs:
           python3 sage-tests/run_calculus.py
 
   node-tests:
-    # (beside engine-wasm, not after it as in ci.yml: these runners cost nothing, and the 4 minutes are the run's own.
-    #  Eight shards, ci.yml has five: the slowest one decides when the run ends)
+    # (beside engine-wasm, not after it as in ci.yml: these runners cost nothing, and the 4 minutes are the run's own)
     needs: [changes, wasm-modules]
     if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && needs.changes.outputs.node_tests == 'true' }}
-    # (shard 1 too, though the pull request's own CI ran it: its shards are other ones)
+    # (shards 1 and 2 too, though the pull request's own CI ran them: a test file added on master since moves others between shards)
     strategy:
       fail-fast: false
       matrix:

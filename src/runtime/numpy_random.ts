@@ -867,7 +867,7 @@ newBuiltinModule("_nprandom", (m) => {
     const N = Number(popSize), k = Number(size);
     const lem = (i: number) => lemireBounded(g, i);
     let idx: number[];
-    if (N > 10000 && k > Math.floor(N / 50)) {
+    if (N > 10000 && k > Math.floor(N / (shuffle ? 50 : 20))) {
       const arr = Array.from({ length: N }, (_, i) => i);
       for (let i = N - 1; i >= Math.max(N - k, 1); i--) {
         const j = lem(i);

@@ -20,7 +20,7 @@ const dir = join(root, ".github", "workflows");
 const parse = (file) => JSON.parse(execFileSync("bun", ["-e", "console.log(JSON.stringify(Bun.YAML.parse(await Bun.file(process.argv[1]).text())))", join(dir, file)], { encoding: "utf8" }));
 const text = readFileSync(join(dir, "pre-board.yml"), "utf8");
 const w = parse("pre-board.yml"), ci = parse("ci.yml");
-/** what differs from ci.yml on purpose: how many machines share a job, and what it waits for */
+/** the jobs run in shards here, and in how many (ci.yml's node-tests has as many, its web-runner one) */
 const SHARDS = { "node-tests": 8, "web-runner": 2 };
 const code = text.split("\n").filter((l) => !/^\s*#/.test(l)).join("\n");
 
@@ -58,8 +58,7 @@ const meant = (name) => bare(structuredClone(ci.jobs[name].steps)).map((s) => {
   if (s.uses?.startsWith("Swatinem/rust-cache@")) s.with["save-if"] = "false";
   // (the parity scope: here the commit is always the merge ci.yml has on a pull request only)
   if (name === "node-tests" && s.if === "github.event_name == 'pull_request'") delete s.if;
-  // (more shards than ci.yml's five, and web-runner's two)
-  if (name === "node-tests") for (const k of ["name", "run"]) s[k] = s[k]?.replaceAll("${{ matrix.shard }}/5", `\${{ matrix.shard }}/${SHARDS[name]}`);
+  // (web-runner in two)
   if (name === "web-runner") s.run = s.run?.replace(/(node scripts\/web-tests\.mjs run web-runner)$/m, `$1 --shard \${{ matrix.shard }}/${SHARDS[name]}`);
   return Object.fromEntries(Object.entries(s).filter(([, v]) => v !== undefined));
 });
@@ -69,7 +68,7 @@ const command = (name, at) => ci.jobs[name].steps.flatMap((s) => (s.run ?? "").s
 assert.equal(ci.jobs["web-runner"].strategy, undefined, "ci.yml's web-runner is one job");
 assert.deepEqual(command("web-runner", "web-tests.mjs"), ["node scripts/web-tests.mjs run web-runner"], "ci.yml's web-runner runs every suite");
 assert.deepEqual(ci.jobs["node-tests"].strategy, { "fail-fast": false, matrix: { shard: "${{ fromJSON(needs.changes.outputs.node_tests_shards) }}" } }, "ci.yml's node-tests: the shards scripts/ci-paths.mjs picks");
-assert.deepEqual(command("node-tests", "--shard").map((l) => l.match(/--shard (.*?) -- /)?.[1]), ["${{ matrix.shard }}/5"], "ci.yml's node-tests: K of 5");
+assert.deepEqual(command("node-tests", "--shard").map((l) => l.match(/--shard (.*?) -- /)?.[1]), ["${{ matrix.shard }}/8"], "ci.yml's node-tests: K of 8");
 /** the jobs that read the quarantine list, which first take it from the merge's first parent */
 const QUARANTINE = "master's quarantine list", READS_LIST = /quarantine\.mjs run|web-tests\.mjs run/;
 const readsList = JOBS.filter((name) => ci.jobs[name].steps.some((s) => READS_LIST.test(s.run ?? "")));

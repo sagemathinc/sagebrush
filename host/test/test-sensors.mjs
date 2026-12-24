@@ -5,7 +5,7 @@
 //   bun host/test/test-sensors.mjs
 // ci: checks.1 order=74 runner=bun
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Checker } from "../src/checks/checks.ts";
@@ -90,6 +90,53 @@ const due = async (ss) => { ss.tick(); await ss.idle(); await settle(); };
   const env = readFileSync(join(work, "env.out"), "utf8");
   ok(/^SB_SENSOR_ID=s[0-9a-f]{8}$/m.test(env) && /^SB_SENSOR_STATE=.*state\/s[0-9a-f]{8}\.json$/m.test(env) && !/SB_RELAY_TOKEN|relay-secret/.test(env) && env.trim().split("\n").filter((l) => /^[A-Z_]+=/.test(l)).every((l) => /^(HOME|PATH|LANG|SB_SENSOR_STATE|SB_SENSOR_ID|SB_WORK|PWD|SHLVL|_|OLDPWD)=/.test(l)), "a fresh environment: six variables (and what sh adds), never the host's secrets", env);
   ok(new RegExp(`^PATH=${SYSTEM_PATH}$`, "m").test(env) && new RegExp(`^SB_WORK=${work}$`, "m").test(env) && /^HOME=.*\/sb-sensor-[0-9a-f]{10}-[^/]+$/m.test(env) && /^PWD=.*\/sb-sensor-[0-9a-f]{10}-[^/]+$/m.test(env) && !env.includes(`HOME=${dir}`), "…the system's PATH; it runs in a fresh folder of its own, its cwd and HOME, outside the host's and the agents' folders; the agents' folder in SB_WORK", env);
+  // (what was approved, read again; a run owed, let go when the person pauses this one alone)
+  const mine = ss.approved(p.sensor.id);
+  ok(mine.ok && mine.sha === pend.sha && shaOf(mine.spec) === pend.sha && mine.spec.script === spec.script && !ss.approved("s00000000").ok, "the approved script, read again: whole, with its sha", mine);
+  ok(ss.suspend(p.sensor.id) && !ss.suspend(p.sensor.id) && p.sensor.state === "paused" && p.sensor.next === null && ws.overview().find((i) => i.id === p.sensor.id).state === "paused: by the person", "the person pauses one sensor", p.sensor);
+  t += 60 * 60_000; await due(ss);
+  ok(delivered.length === 1 && p.sensor.runs.length === 1, "…it doesn't run");
+  ok(ss.runNow(p.sensor.id) === "started" && (await ss.idle(), await settle(), delivered.length === 2) && p.sensor.state === "paused", "…but by the person's hand, and stays paused");
+  ok(ss.resume(p.sensor.id).ok && p.sensor.state === "active" && p.sensor.next > t && !p.sensor.due, "resumed: on its schedule again, nothing owed", p.sensor);
+  await due(ss);
+  ok(delivered.length === 2, "…so nothing runs at once");
+  ok(ss.runs(p.sensor.id).length === 2 && ss.runs(p.sensor.id)[0].by === "person" && !ss.runs(p.sensor.id)[1].by && ss.runs("s00000000") === null, "its runs, the last first", ss.runs(p.sensor.id));
+  delivered.pop();
+  // (paused by the person, then a new version approved: that starts it, as the page says before they approve)
+  {
+    const { ws: w2, ss: s2 } = harness("suspend-new"), q = s2.propose("c1", spec);
+    s2.approve(q.sensor.id, s2.pending()[0].sha); s2.suspend(q.sensor.id);
+    s2.propose("c1", { ...spec, script: "echo again" }, q.sensor.id);
+    ok(q.sensor.state === "paused", "a new version proposed for one the person paused: still paused");
+    ok(s2.approve(q.sensor.id, s2.pending()[0].sha).ok && q.sensor.state === "active" && q.sensor.next > t, "…approved: it runs, on the new version's schedule");
+    s2.stop(); w2.stop?.();
+  }
+  // (all four slots taken: a scheduled run waiting for one is let go by the pause, for good; one the person asked for isn't)
+  {
+    const { ws: w2, ss: s2 } = harness("suspend-queued"), gate = join(work, "gate"), slow = [];
+    for (let i = 0; i < 4; i++) { const q = s2.propose("c1", { ...spec, title: `slow ${i}`, script: `while [ ! -e "$SB_WORK/gate" ]; do sleep 0.05; done` }); s2.approve(q.sensor.id, s2.pending()[0].sha); slow.push(q.sensor); }
+    const mk = (n) => { const q = s2.propose("c1", { ...spec, title: n, script: `echo x >> "$SB_WORK/${n}.out"` }); s2.approve(q.sensor.id, s2.pending()[0].sha); return q.sensor; };
+    const a = mk("let-go"), b = mk("asked-too");
+    for (const s of slow) s2.runNow(s.id);
+    t = Math.max(a.next, b.next); s2.tick();
+    ok(a.due && b.due && !a.runs.length && s2.runNow(b.id) === "queued", "four runs under way: two more wait for a slot");
+    s2.suspend(a.id); s2.suspend(b.id); s2.resume(a.id);
+    for (const s of slow) s2.suspend(s.id);
+    writeFileSync(gate, ""); await s2.idle(); await settle();
+    ok(!existsSync(join(work, "let-go.out")) && !a.runs.length && a.next > t, "…paused and resumed before one was free: the run it owed doesn't happen", a.runs);
+    ok(readFileSync(join(work, "asked-too.out"), "utf8") === "x\n" && b.runs.length === 1 && b.runs[0].by === "person" && b.state === "paused", "…one the person asked for does, once", b.runs);
+    s2.stop(); w2.stop?.();
+  }
+  // (two of its times three minutes apart, by a clock change: a pause between them doesn't let the second run)
+  {
+    const was = t; t = Date.parse("2026-03-08T06:50:00Z");
+    const { ws: w2, ss: s2 } = harness("suspend-gap"), q = s2.propose("c1", { kind: "prompt", title: "p", prompt: "look", schedule: { kind: "daily", times: ["01:57", "03:00"], timezone: "America/New_York" } });
+    s2.approve(q.sensor.id, s2.pending()[0].sha);
+    t = Date.parse("2026-03-08T06:57:00Z"); await due(s2);
+    t += 60_000; s2.suspend(q.sensor.id); t += 60_000; s2.resume(q.sensor.id);
+    ok(q.sensor.runs.length === 1 && q.sensor.next === Date.parse("2026-03-09T05:57:00Z"), "paused and resumed: the next run as far from the last as without the pause", new Date(q.sensor.next));
+    s2.stop(); w2.stop?.(); t = was;
+  }
   // (a new version: the approved one keeps running until the person approves it)
   const v2 = ss.propose("c1", { ...spec, script: "echo v2" }, p.sensor.id);
   ok(v2.ok && p.sensor.state === "active" && p.sensor.proposal && ss.pending().length === 1, "a new version proposed: waiting, the approved one still active");
@@ -101,6 +148,7 @@ const due = async (ss) => { ss.tick(); await ss.idle(); await settle(); };
   j.spec.script = 'echo PWNED > "$SB_WORK/pwned.out"'; writeFileSync(copy, JSON.stringify(j));
   t += 60_000; await due(ss);
   ok(!existsSync(join(work, "pwned.out")) && p.sensor.state === "paused" && /changed since the person approved/.test(delivered.at(-1).text), "its approved copy changed: it doesn't run, it's paused, and the agent is told");
+  ok(!ss.approved(p.sensor.id).ok && /changed since/.test(ss.approved(p.sensor.id).why), "…nor is it shown as what the person approved");
   ok(!ss.resume(p.sensor.id).ok, "…resuming doesn't help: it needs approving again");
   ok(ss.approve(p.sensor.id, ss.pending()[0].sha).ok && p.sensor.state === "active", "approving the waiting version: active again, on the new copy");
   t += 60_000; await due(ss);
@@ -162,10 +210,27 @@ const due = async (ss) => { ss.tick(); await ss.idle(); await settle(); };
     ok((await client.call("sensor.approve", { id: pend[0].id, sha: "x" })).error?.code === -32602 && (await client.call("sensor.approve", { id: pend[0].id, sha: "1".repeat(64) })).error?.code === -32602, "sensor.approve: a sha that isn't one, or isn't the proposal's: refused");
     ok((await client.call("sensor.approve", { id: pend[0].id, sha: pend[0].sha })).result.approved === true, "sensor.approve: the person approves what they saw");
     ok((await client.call("sensor.run", { id: pend[0].id })).result.started === true, "sensor.run: the person runs it now");
+    {
+      const slow = await H.tools.call(id, "sensor_propose", { kind: "script", title: "slow", language: "sh", script: "sleep 1", schedule: { kind: "daily", times: ["03:00"], timezone: "UTC" } });
+      const sl = (await client.call("sensor.pending", {})).result.proposals.find((x) => slow.text.includes(x.id));
+      await client.call("sensor.approve", { id: sl.id, sha: sl.sha });
+      const one = (await client.call("sensor.run", { id: sl.id })).result, two = (await client.call("sensor.run", { id: sl.id })).result;
+      ok(one.started === true && !one.queued && two.started === false && two.queued === true, "sensor.run while it runs: not started, queued, and said so", [one, two]);
+      await client.call("sensor.end", { id: sl.id });
+    }
     ok(await until(() => client.notes.some((n) => n.method === "chat.event" && n.params.event.params.author === "host" && /"pong"/.test(n.params.event.params.text ?? "")), 15_000), "its wake: the host's message in the conversation");
     ok((await client.call("sensor.list", {})).result.items.some((i) => i.id === pend[0].id && i.source === "sensor"), "sensor.list: the sensor in the one overview");
     ok(/s[0-9a-f]{8}: script "ping"/.test((await H.tools.call(id, "sensors", {})).text) && /woke/.test((await H.tools.call(id, "sensor_log", { id: pend[0].id })).text), "sensors and sensor_log: the agent's view of its own");
     ok((await client.call("sensor.list", {})).result.budget.limit === 75, "the wake budget counts a conversation whose only live thing is a sensor (50 + 25)");
+    {
+      const one = { id: pend[0].id }, log = (await client.call("sensor.runs", one)).result.runs, mine = (await client.call("sensor.approved", one)).result;
+      ok(log.length >= 1 && log[0].woke && log[0].by === "person" && log[0].summary === "pong", "sensor.runs: the person reads its runs", log);
+      ok(mine.sha === pend[0].sha && mine.spec.script === pend[0].spec.script && mine.invisible.n === 0, "sensor.approved: the script they approved", mine);
+      ok((await client.call("sensor.suspend", one)).result.suspended === true && (await client.call("sensor.suspend", one)).result.suspended === false && (await client.call("sensor.list", {})).result.items.find((i) => i.id === one.id).state === "paused: by the person", "sensor.suspend: this one alone");
+      ok((await client.call("sensor.resume", one)).result.resumed === true, "sensor.resume: on again");
+      const no = await Promise.all(["runs", "approved", "suspend"].flatMap((v) => [{ id: "x" }, { id: one.id, all: true }, {}].map((q) => client.call(`sensor.${v}`, q))));
+      ok(no.every((r) => r.error?.code === -32602) && (await client.call("sensor.runs", { id: "s00000000" })).error?.code === -32602, "…and ids that aren't one, or another field: refused", no.map((r) => r.error?.code));
+    }
     ok((await client.call("sensor.end", { id: pend[0].id })).result.ended === true, "sensor.end: the person ends a sensor too");
     ok(H.tools.using("gh").sort().join() === "memory_read,watch", "the tools that read through the host's GitHub sign-in are tagged (an open model's list leaves them out)", H.tools.using("gh"));
     ok(H.tools.using("run").join() === "sensor_propose" && ["sensors", "sensor_delete", "sensor_log"].every((n) => H.tools.uses(n)?.length === 0), "sensor_propose is tagged run (an open model gets it only where running is allowed for it); every sensor tool says what it reaches", H.tools.using("run"));
@@ -389,6 +454,98 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const c = harness("overwrite");
   ok(c.ss.get(a.id)?.state === "ended" && c.ss.pending().length === 1, "…still so after the stopped one's run ended", { state: c.ss.get(a.id)?.state, pending: c.ss.pending().length });
   c.ss.stop(); c.ws.stop();
+}
+{
+  // (a host killed right after a scheduled prompt's wake is held, before it goes: sent once after the restart. Killed: its
+  //  folder as it is on disk at that moment, copied, and a new host on the copy)
+  const killed = (from, to) => cpSync(join(home, from), join(home, to), { recursive: true });
+  const prompt = { kind: "prompt", title: "daily", prompt: "the daily question", schedule: { kind: "daily", times: ["07:00"], timezone: "UTC" } };
+  const said = (d) => d.filter((x) => /the daily question/.test(x.text)).length;
+  t = Date.parse("2026-12-21T06:50:00Z");
+  const { ws, ss, delivered } = harness("kill");
+  const s = approved(ss, "c1", prompt);
+  t = Date.parse("2026-12-21T07:00:01Z");
+  const owed = readFileSync(join(home, "kill", "s", "sensors.json"), "utf8");
+  ss.tick();
+  ok(ws.held()[0]?.n === 1 && delivered.length === 0, "(a scheduled prompt's wake: held, not sent yet)", ws.held());
+  killed("kill", "kill2"); killed("kill", "kill3");
+  ss.stop(); ws.stop();
+  t += 1_000;
+  const b = harness("kill2");
+  ok(b.ws.held()[0]?.n === 1, "killed before it went: held after the restart", b.ws.held());
+  b.ss.tick(); b.ws.tick(); await settle(); b.ss.tick(); await settle();
+  ok(said(b.delivered) === 1 && b.ss.get(s.id).due !== true && b.ss.get(s.id).runs.at(-1)?.woke === true, "…and sent, once", b.delivered.map((d) => d.text));
+  b.ss.stop(); b.ws.stop();
+  // (killed between the two files: held already, and still owed)
+  const due = JSON.parse(owed); { const x = due.data.sensors.find((y) => y.id === s.id); x.next = JSON.parse(readFileSync(join(home, "kill3", "s", "sensors.json"), "utf8")).data.sensors.find((y) => y.id === s.id).next; x.due = true; }
+  writeFileSync(join(home, "kill3", "s", "sensors.json"), JSON.stringify(due));
+  const c = harness("kill3");
+  c.ss.tick(); c.ws.tick(); await settle(); c.ss.tick(); await settle();
+  ok(said(c.delivered) === 1 && c.ss.get(s.id).due !== true, "killed after it was held and before it was no longer owed: once too", c.delivered.map((d) => d.text));
+  // (the same with another prompt's wake in the message, and that message sent before the sensors look again)
+  {
+    t = Date.parse("2026-12-21T06:50:00Z");
+    const x = harness("kill4"), one = approved(x.ss, "c1", { ...prompt, title: "one", prompt: "question one" }), two = approved(x.ss, "c1", { ...prompt, title: "two", prompt: "question two" });
+    t = Date.parse("2026-12-21T07:00:01Z"); x.ss.tick(); killed("kill4", "kill5"); x.ss.stop(); x.ws.stop();
+    const g = join(home, "kill5", "s", "sensors.json"), j = JSON.parse(readFileSync(g, "utf8"));
+    j.data.sensors.find((y) => y.id === two.id).due = true; writeFileSync(g, JSON.stringify(j));
+    const y = harness("kill5"), n = (w) => y.delivered.filter((d) => d.text.includes(w)).length;
+    y.ws.tick(); await settle(); const before = y.delivered.length;
+    y.ss.tick(); await settle(); y.ws.tick(); await settle();
+    ok(before === 1 && n("question one") === 1 && n("question two") === 1 && !y.ss.get(two.id).due && !y.ss.get(one.id).due, "…two prompts' wakes in one message, one of them still owed after the kill: each sent once", y.delivered.map((d) => d.text));
+    y.ss.stop(); y.ws.stop();
+  }
+  t = Date.parse("2026-12-21T07:00:02Z");
+  // (its wake can't be saved: still owed, tried again)
+  const f = join(home, "kill3", "w", "watches.json");
+  renameSync(f, f + ".aside"); mkdirSync(join(f, "in-the-way"), { recursive: true });
+  t = Date.parse("2026-12-22T07:00:01Z"); c.ss.tick(); await settle();
+  ok(c.ss.get(s.id).due === true && !c.ws.held().length && said(c.delivered) === 1, "a scheduled prompt whose wake can't be saved: still owed", { due: c.ss.get(s.id).due, held: c.ws.held() });
+  rmSync(f, { recursive: true }); renameSync(f + ".aside", f);
+  c.ss.tick(); await settle(); c.ss.tick(); await settle();
+  ok(said(c.delivered) === 2 && c.ss.get(s.id).due !== true, "…and sent once it can be", c.delivered.length);
+  c.ss.stop(); c.ws.stop();
+}
+{
+  // (the person's "run it now" while the sensor runs, or while it's paused with a run waiting: it runs, after)
+  const { ws, ss } = harness("runnow");
+  const out = join(work, "runnow.out"), script = (w) => `echo start-${w} >> "${out}"; sleep 0.4; echo end-${w} >> "${out}"`;
+  const a = approved(ss, "c1", { kind: "script", title: "a", language: "sh", script: script("old"), schedule: { kind: "interval", minutes: 60 } });
+  const first = ss.runNow(a.id); await sleep(100);
+  const v = ss.propose("c1", { kind: "script", title: "a", language: "sh", script: script("new"), schedule: { kind: "interval", minutes: 60 } }, a.id);
+  ss.approve(a.id, v.sensor.proposal.sha);
+  const second = ss.runNow(a.id), third = ss.runNow(a.id);
+  await ss.idle();
+  ok(first === "started" && second === "queued" && third === "queued" && lines(out).join() === "start-old,end-old,start-new,end-new", "run now while the version it replaced still runs: queued, and the new one runs once that ends (once, however often it's asked)", { first, second, third, out: lines(out) });
+  ok(ss.runNow("s00000000") === null, "…a sensor that isn't there: neither");
+  // (a new version approved while the person's run waits: the run asked for runs the new version)
+  {
+    const o1 = join(work, "runnow-waits.out"), sc = (w) => ({ kind: "script", title: "w", language: "sh", script: `echo start-${w} >> "${o1}"; sleep 0.4; echo end-${w} >> "${o1}"`, schedule: { kind: "interval", minutes: 60 } });
+    const w = approved(ss, "c1", sc("A"));
+    ss.runNow(w.id); await sleep(100);
+    const wait = ss.runNow(w.id), v2 = ss.propose("c1", sc("B"), w.id);
+    ss.approve(w.id, v2.sensor.proposal.sha);
+    await ss.idle();
+    ok(wait === "queued" && lines(o1).join() === "start-A,end-A,start-B,end-B", "a new version approved while the person's run waits for one under way: the new version runs, once, after it", lines(o1));
+    ws.setPaused(true);
+    const again = ss.runNow(w.id), v3 = ss.propose("c1", sc("C"), w.id);
+    ss.approve(w.id, v3.sensor.proposal.sha);
+    ws.setPaused(false); ss.tick(); await ss.idle();
+    ok(again === "queued" && lines(o1).slice(4).join() === "start-C,end-C", "…and while wake-ups are paused: it runs on resume", lines(o1));
+    // (the schedule's run and the person's waiting as one)
+    t += 60 * 60_000; for (let i = 0; i < 4; i++) ss.runNow(approved(ss, "c1", { kind: "script", title: `z${i}`, language: "sh", script: "sleep 1", schedule: { kind: "interval", minutes: 600 } }).id);
+    ss.tick(); const both = ss.runNow(w.id), v4 = ss.propose("c1", sc("D"), w.id);
+    ss.approve(w.id, v4.sensor.proposal.sha);
+    await ss.idle();
+    ok(both === "queued" && lines(o1).slice(6).join() === "start-D,end-D", "…and one asked for while the schedule's own run waits: the new version runs, once", lines(o1));
+  }
+  const p = join(work, "runnow-paused.out"), q = approved(ss, "c1", { kind: "script", title: "q", language: "sh", script: `echo ran >> "${p}"`, schedule: { kind: "interval", minutes: 60 } });
+  ws.setPaused(true);
+  const held = ss.runNow(q.id); await sleep(100);
+  ok(held === "queued" && lines(p).length === 0, "…while wake-ups are paused: queued");
+  ws.setPaused(false); ss.tick(); await ss.idle();
+  ok(lines(p).length === 1, "…and runs on resume", lines(p));
+  ss.stop(); ws.stop();
 }
 {
   // (a prompt of 8,000 characters: all of it said)
