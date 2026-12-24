@@ -233,9 +233,11 @@ const dictation = mountDictation({
   before: $("#row-gap"),
   conversation: () => draftOf || current().id,
   // (the words heard, at the end of the draft of the chat they were spoken for: the composer's if it is shown)
+  draft: (chat) => { const conv = hostAgents?.nowId(chat) ?? chat; return (draftOf || current().id) === conv ? editor.value : draftsPending.get(conv) ?? readDrafts()[conv] ?? ""; },
   append: (chat, text) => {
     const conv = hostAgents?.nowId(chat) ?? chat; // (a new chat for a host, made there meanwhile)
-    const join = (a: string) => (!a ? text : /\s$/.test(a) ? a + text : a + " " + text);
+    // (a mark that was said first goes on the word it's put after)
+    const join = (a: string) => (!a ? text : /\s$/.test(a) || /^[.,?!:;)”…\n]/.test(text) ? a + text : a + " " + text);
     if ((draftOf || current().id) === conv) {
       editor.value = join(editor.value);
       putDraft(conv, editor.value);

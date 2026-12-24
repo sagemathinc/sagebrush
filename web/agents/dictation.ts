@@ -6,7 +6,10 @@
 // Discard drops it. Sending, another chat, a hidden tab or a failure stop it, and what was heard goes into the draft
 // it was spoken for: the words recognized are never lost without the person's Discard (a part still being recognized
 // when it stops is). Where the browser
-// can't turn speech into text, there is no mic at all.
+// can't turn speech into text, there is no mic at all. The service gives bare words: spoken.ts writes them, with the marks
+// that were said and a sentence's end at a long pause.
+
+import { beginsAfter, type Phrase, written } from "./spoken";
 
 export const DICTATION_COPY = {
   start: "Dictate",
@@ -16,6 +19,7 @@ export const DICTATION_COPY = {
   turnOn: "Turn on",
   notNow: "Not now",
   listening: "Listening (your browser's speech service)…",
+  marks: "You can say “comma”, “period” or “new line”; a pause ends the sentence.",
   turnOff: "Turn off",
   discard: "Discard",
   denied: "The microphone isn't allowed for this page. Allow it in the browser's site settings to dictate.",
@@ -41,6 +45,8 @@ export interface DictationHost {
   before: HTMLElement;
   /** the chat whose draft the composer holds: dictation belongs to the one it started in */
   conversation(): string;
+  /** that chat's draft, as it is */
+  draft(conversation: string): string;
   /** adds words at the end of a chat's draft (the composer's, if that chat is shown) */
   append(conversation: string, text: string): void;
   toast(text: string, ms?: number): void;
@@ -77,8 +83,11 @@ export function mountDictation(h: DictationHost) {
   let rec: Recognition | null = null;
   // (the chat it is listening for, and what has been heard for it: final words, and the part still being recognized)
   let conv = "";
-  let heard = "";
+  let heard: Phrase[] = [];
   let interim = "";
+  /** (when the last phrase was over, and how long the pause after it was, once the next has begun) */
+  let over = 0, gap: number | null = null, lang = "";
+  const paused = () => (gap ??= over ? performance.now() - over : 0);
 
   function draw() {
     const listening = !!rec;
@@ -86,7 +95,8 @@ export function mountDictation(h: DictationHost) {
     btn.setAttribute("aria-pressed", String(listening));
     btn.setAttribute("aria-label", listening ? DICTATION_COPY.stop : DICTATION_COPY.start);
     status.hidden = !listening;
-    heardEl.textContent = listening ? join(heard, interim) : "";
+    heardEl.textContent = !listening ? "" : written(interim ? [...heard, { text: interim, after: gap ?? 0 }] : heard, lang, beginsAfter(h.draft(conv)), false) || (/^en\b/i.test(lang) ? DICTATION_COPY.marks : "");
+    heardEl.classList.toggle("hint", listening && !heard.length && !interim);
   }
   function start() {
     if (rec) return; // (one at a time)
@@ -95,21 +105,22 @@ export function mountDictation(h: DictationHost) {
       r = new Ctor!();
       r.continuous = true;
       r.interimResults = true;
-      r.lang = navigator.language || "en-US";
+      r.lang = lang = navigator.language || "en-US";
     } catch (err) {
       h.toast(`${DICTATION_COPY.failed}: ${(err as Error)?.message ?? err}`, 8000);
       return;
     }
     conv = h.conversation();
-    heard = "";
+    heard = [];
     interim = "";
+    over = 0; gap = null;
     r.onresult = (e) => {
       if (rec !== r) return;
       // (new final words added once, from resultIndex; the part still being recognized, from every result not final)
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const res = e.results[i];
         const text = (res[0]?.transcript ?? "").trim();
-        if (text && res.isFinal) heard = join(heard, text);
+        if (text && res.isFinal) { heard.push({ text, after: paused() }); over = performance.now(); gap = null; }
       }
       interim = "";
       for (let i = 0; i < e.results.length; i++) {
@@ -117,6 +128,7 @@ export function mountDictation(h: DictationHost) {
         const text = (res[0]?.transcript ?? "").trim();
         if (text && !res.isFinal) interim = join(interim, text);
       }
+      if (interim) paused();
       draw();
     };
     r.onerror = (e) => {
@@ -144,8 +156,8 @@ export function mountDictation(h: DictationHost) {
     if (!r) return;
     rec = null;
     try { r.abort(); } catch {}
-    const words = heard;
-    heard = interim = "";
+    const words = written(heard, lang, beginsAfter(h.draft(conv)), true);
+    heard = []; interim = "";
     draw();
     if (words) h.append(conv, words);
   }
@@ -155,7 +167,7 @@ export function mountDictation(h: DictationHost) {
     if (!r) return;
     rec = null;
     try { r.abort(); } catch {}
-    heard = interim = "";
+    heard = []; interim = "";
     draw();
   }
   btn.onclick = () => {

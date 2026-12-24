@@ -90,6 +90,20 @@ try {
   ok(/a sine/.test(h5a ?? "") && d5a.trim() === "Plot" && h5b === "a sine wave" && d5b.trim() === "Plot", "D5: what is heard shows by the mic only, while it listens; the draft stays the person's", { h5a, d5a, h5b, d5b });
   ok(d5c.trim() === "Plot a sine wave" && m5.aborted && m5.pressed === "false" && m5.status === null, "D6: Stop (the mic again) stops listening and puts what was heard at the end of the draft", { d5c, m5 });
 
+  // ---- D6b: marks that are said are written, and a long pause ends the sentence; a hint says so until something is heard
+  await setDraft(P, "");
+  await clickMic(P);
+  const h6 = await heardNow(P);
+  await P.ev(`(window.__say([["first plot it comma then fit a line", true]]), true)`);
+  await sleep(1400);
+  await P.ev(`(window.__one = (t, fin, i) => window.__recs.at(-1).onresult({ resultIndex: i, results: [["first plot it comma then fit a line", true], [t, fin]].map(([x, f]) => Object.assign([{ transcript: x }], { isFinal: f })) }), window.__one("can", false, 1), true)`);
+  const h6b = await heardNow(P);
+  await P.ev(`(window.__one("can you do that question mark", true, 1), true)`);
+  await clickMic(P);
+  await sleep(100);
+  const d6 = await draftOf(P);
+  ok(/“comma”, “period” or “new line”/.test(h6 ?? "") && h6b === "First plot it, then fit a line. Can" && d6.trim() === "First plot it, then fit a line. Can you do that?", "D6b: a mark that is said is written, a long pause ends the sentence, the next begins with a capital", { h6, h6b, d6 });
+
   // ---- D7: turned on is kept: after a reload, a click listens at once
   await P.navigate(`${site}/agents/?speed=20`);
   await sleep(1000);
@@ -112,7 +126,7 @@ try {
   await sleep(200);
   const m9 = await mic(P);
   const sent9 = await P.ev(`[...document.querySelectorAll('#log .user')].at(-1)?.textContent ?? ''`);
-  ok(m9.aborted && m9.pressed === "false" && (await P.ev(`document.querySelectorAll('#log .user').length`)) === users9 + 1 && /What can you do\? tell me/.test(sent9), "D9: sending stops listening; the words heard went with the message, which is in the chat", { m9, sent9 });
+  ok(m9.aborted && m9.pressed === "false" && (await P.ev(`document.querySelectorAll('#log .user').length`)) === users9 + 1 && /What can you do\? Tell me/.test(sent9), "D9: sending stops listening; the words heard went with the message, which is in the chat", { m9, sent9 });
   await P.until(`document.querySelector('#stop').hidden`, 60000).catch(() => {});
 
   // ---- D10: Turn off: it stops (what was heard kept in the draft), and the next click asks again
@@ -124,7 +138,7 @@ try {
   const m10a = await mic(P), d10 = await draftOf(P);
   await clickMic(P);
   const m10b = await mic(P);
-  ok(m10a.aborted && m10a.pressed === "false" && d10.trim() === "kept words" && m10b.ask !== null && m10b.recs === m10a.recs && (await P.ev(`localStorage.getItem('sb-dictation-on-v1')`)) === null, "D10: Turn off stops listening (what was heard kept in the draft) and turns dictation off: the next click asks again", { m10a, m10b, d10 });
+  ok(m10a.aborted && m10a.pressed === "false" && d10.trim() === "Kept words" && m10b.ask !== null && m10b.recs === m10a.recs && (await P.ev(`localStorage.getItem('sb-dictation-on-v1')`)) === null, "D10: Turn off stops listening (what was heard kept in the draft) and turns dictation off: the next click asks again", { m10a, m10b, d10 });
   await P.ev(`([...document.querySelectorAll('#mic-ask button')].find((b) => b.textContent === 'Turn on').click(), true)`); // (on again, listening)
 
   // ---- D11: Discard drops what was heard; the draft, typed while it listened, stays exactly the person's
@@ -143,7 +157,7 @@ try {
   await sleep(50);
   const m12 = await mic(P);
   await P.ev(`(delete document.visibilityState, true)`);
-  ok(m12.aborted && m12.pressed === "false" && /hidden words$/.test((await draftOf(P)).trim()), "D12: when the tab is hidden, listening stops; what was heard is in the draft, not lost", m12);
+  ok(m12.aborted && m12.pressed === "false" && /hidden words$/i.test((await draftOf(P)).trim()), "D12: when the tab is hidden, listening stops; what was heard is in the draft, not lost", m12);
   const sent12 = await P.ev(`document.querySelectorAll('#log .user').length`);
   const d12 = await draftOf(P);
   await clickMic(P);
