@@ -291,6 +291,12 @@ def _pair(a, b, op, reverse=False):
         # (polynomials over a polynomial ring: their own coercion)
         return a, a._coerce(b)
     R = a._num.parent() if fraction else a._S._R
+    if fraction and (type(R).__name__ == "_TowerRing" or _tower(b)):
+        t = _sys.modules["_sage_mpoly"]._frac_more()._one_symbol_parent(a, b)
+        if t:
+            return t if isinstance(t[0], FractionFieldElement) else (a, None)  # (x beside y: y's own arithmetic)
+        if t is False:
+            return _no_common_parent(a, b, op, reverse)
     if fraction and type(b).__name__ in ("_RelativeElement", "_TowerElement"):
         K, k = b.parent(), R.base_ring()
         if k is _sa().QQ or k is _sa().ZZ or k is K.base_field():
@@ -1159,13 +1165,17 @@ class FractionFieldElement:
             return NotImplemented  # (the array answers for each of its values)
         if isinstance(o, QuotientElement) and not _is_number_field(o.parent()):
             return o == self
+        if _tower(self) or _tower(o):
+            t = _sys.modules["_sage_mpoly"]._frac_more()._one_symbol_parent(self, o)
+            if t is not None:
+                return bool(t) and (t[0] == t[1] if type(t[0]).__name__ == "_TowerPolynomial" else t[0]._num * t[1]._den == t[1]._num * t[0]._den)
         if type(o).__name__ == "_TowerPolynomial" and o.parent()._inner == self._num.parent():
             return o.is_constant() and self == o[0]
         if type(self._num).__name__ == "_TowerPolynomial" and not self._num.parent()._symbolic:
             if self._num.parent()._takes_symbols():
                 if self._num.parent()._field and type(o).__name__ in ("MFraction", "MPolynomial"):
                     return _sys.modules["_sage_mpoly"]._frac_more()._equal_symbols(self, o)
-            elif type(o).__name__ == "MFraction":
+            elif type(o).__name__ == "MFraction" and not _sys.modules["_sage_mpoly"]._frac_more()._over_sr(o.parent()):
                 return self._flat_fraction() == o
             if type(o).__name__ == "_TowerPolynomial" and self._num.parent() != o.parent():
                 if o.parent()._symbolic:

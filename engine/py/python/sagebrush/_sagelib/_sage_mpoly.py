@@ -2235,7 +2235,7 @@ class MPolynomial:
         R = self._ring
         dom = R._dom
         names = R._names
-        cx = dom.generic and _kind(R._base) in ("complex", "QQbar", "CIF", "adic")
+        cx = dom.generic and (_kind(R._base) in ("complex", "QQbar", "CIF", "adic") or _over_symbol_field(self))
         out = []
         signed = dom.generic and (_ring_kind(dom.base) in ("real", "complex") or type(dom.base).__name__ in ("_AlgebraicField", "_AlgebraicRealField"))
         complexes = signed and (_ring_kind(dom.base) == "complex" or type(dom.base).__name__ == "_AlgebraicField")
@@ -5802,7 +5802,12 @@ class MFraction:
             t = _over_base(o, self)  # (a coefficient of o)
             t = t and (t[1], t[0])
         if t is None:
-            t = _fraction_operands(self, o, op == "==")
+            try:
+                t = _fraction_operands(self, o, op == "==")
+            except TypeError:
+                if op != "==":
+                    raise
+                t = False  # (no comparison raises)
         if t is False and op != "==":
             P, Q = "%s" % (self.parent(),), _parent_text(o)
             if reflected:
@@ -5879,7 +5884,8 @@ class MFraction:
 
     def __eq__(self, o):
         if not _over_symbol_field(self):
-            if type(o).__name__ == "FractionFieldElement" and type(o._num).__name__ == "_TowerPolynomial" and not o._num.parent()._symbolic:
+            if type(o).__name__ == "FractionFieldElement" and type(o._num).__name__ == "_TowerPolynomial" and not o._num.parent()._symbolic and (
+                    o._num.parent()._takes_symbols() or not _over_symbols(self)):
                 return o == self
             if type(o).__name__ == "_TowerPolynomial" and o.parent()._inner != self._num.parent():
                 return o == self

@@ -104,6 +104,8 @@ def mfraction_reduce(num, den):
     # denominator moved up (x*y/(-y) is -x); no other constant
     # normalized
     R = num._ring
+    if not num:
+        return num, R.one()
     dom = R._dom
     zz = R._base is _sa().ZZ
     own = _nested(R._base)
@@ -343,14 +345,21 @@ def _symbolic_fraction(f, o, op):
 
 def _over_symbol_field(f, o):
     """(f, o) in the ring T of polynomials in several variables over F = Frac(SR[x]) that one of them has, or in its
-    field; None if both are there already or o is nothing T has, False if they have no common parent.  The x of
-    another ring over SR is F's, its other variables are T's; what isn't over SR is a constant.
+    field; None if o is over F too (two rings over one field meet as any others do: F[y, z] and F[z, w] in
+    F[y, z, w]) or is nothing T has, False if they have no common parent.  The x of another ring over SR is F's, its
+    other variables are T's, those T lacks joining it; what isn't over SR is a constant.
 
     EXAMPLES::
 
         sage: F = 1/SR['x'].gen(); x, y, z = SR['x,y,z'].gens(); g = y*z + F
         sage: g*x - x*y*z, g - y*z == F, (y/z + g)*z == y + g*z
         (x/x, True, True)
+        sage: K = F.parent(); y, z = K['y,z'].gens(); y + K['z,w'].gen(1), y + SR['x,z,w'].gen(0) + SR['z,w'].gen(1)
+        (y + w, y + w + x)
+        sage: y + K['w'].gen()
+        Traceback (most recent call last):
+        ...
+        TypeError: unsupported operand parent(s) for +: ...
     """
     import _sage_mpoly as M
     from _sage_mpoly import MFraction, MPolynomial, _sa
@@ -361,11 +370,23 @@ def _over_symbol_field(f, o):
     T = f._ring if isinstance(f, MPolynomial) else f._num._ring
     F = T._base
     x = str(F.ring().variable_name())
+    S = o._ring if isinstance(o, MPolynomial) else o._num._ring if isinstance(o, MFraction) else None
+    if S is not None and S._base == F:
+        return None
+    if S is not None and S._base is SR:
+        names = _merge_names(T._names, [n for n in S._names if n != x or x in T._names]) if not {x, *T._names}.issuperset(S._names) else T._names
+        if names is None:
+            return False
+        if len(names) > T._n:
+            T = F[",".join(names)]
+            f = M._into(T, f) if isinstance(f, MPolynomial) else T.fraction_field()(M._into(T, f._num), M._into(T, f._den))
 
     def into(g):
         if M._is_fraction(g):
             if g.parent() == F:
                 return T(g)
+            if not _over_sr(g.parent()):
+                return not g.parent().characteristic() and T(F(_expression(g)))
             n, d = into(g.numerator()), into(g.denominator())
             return False if n is False or d is False else T.fraction_field()(n, d)
         P = g.parent() if callable(getattr(g, "parent", None)) else None
@@ -373,15 +394,18 @@ def _over_symbol_field(f, o):
             return g if P == T else T(F(g))
         if P is None or P is SR or not hasattr(P, "variable_names"):
             return None if M._number_parent(g) is None and P is not SR else T(F(SR(g)))
-        if P.characteristic() if P.base_ring() is not SR else not {x, *T._names}.issuperset(map(str, P.variable_names())):
+        if P.characteristic() if not _over_sr(P) else P.base_ring() != F and (
+                P.base_ring() is not SR or not {x, *T._names}.issuperset(map(str, P.variable_names()))):
             return False
+        if P.base_ring() == F:
+            y = str(P.variable_name())
+            return y in T._names and T({tuple(k if n == y else 0 for n in T._names): c for k, c in enumerate(g.list())})
         if P.base_ring() is not SR:
-            return T(F(_expression(g))) if P.base_ring() != F else T({tuple(k if n == str(P.variable_name()) else 0 for n in T._names): c
-                                                             for k, c in enumerate(g.list())})
+            return T(F(_expression(g)))
         r = T.zero()
         for e, c in g.dict().items():
             m = dict(zip(map(str, P.variable_names()), e if isinstance(e, tuple) else (e,)))
-            r = r + T({tuple(m.get(n, 0) for n in T._names): F(c) * F.gen() ** m.get(x, 0)})
+            r = r + T({tuple(m.get(n, 0) for n in T._names): F(c) * F.gen() ** (0 if x in T._names else m.get(x, 0))})
         return r
     try:
         g = into(o)
@@ -393,6 +417,54 @@ def _over_symbol_field(f, o):
         K = T.fraction_field()
         return K(f), K(g)
     return f, g
+
+
+def _one_symbol_parent(f, o):
+    """(f, o) for two polynomials or fractions in one variable each, over SR or over Frac(SR[x]) at the bottom, in
+    their common parent: of two different rings, one is the other's coefficients, or both have one variable and one
+    has SR where the other has Frac(SR[x]); or a ring that isn't over SR, whose elements are constants.  None if
+    neither is over SR, or one is no such element; False without a common parent.
+
+    EXAMPLES::
+
+        sage: x = SR['x'].gen(); K = parent(1/x); y = K['y'].gen(); w = SR['w'].gen()
+        sage: 1/y + x, SR['y'].gen() + 1/y, y == K['z'].gen(), 1/w == y
+        ((x*y + 1)/y, (y^2 + 1)/y, False, False)
+        sage: q = QQ['x']['y'].gen(); (q + y) - y == q, q + 1/y == 1/y + q, q == y, (q + w).degree()
+        (True, True, False, 1)
+        sage: 1/w + y
+        Traceback (most recent call last):
+        ...
+        TypeError: unsupported operand parent(s) for +: ...
+    """
+    from _sage_mpoly import _univariate_ring
+    rings = []
+    for g in (f, o):
+        if type(g).__name__ not in ("FractionFieldElement", "_TowerPolynomial") and _univariate_ring(g) is None:
+            return None
+        P = g.parent()
+        P = P.ring() if hasattr(P, "ring") else P
+        rings.append(P if type(P).__name__ == "_TowerRing" and P._takes_symbols() else None)
+    A, B = rings
+    if A is None or B is None:
+        P, g = (o, f) if A is None else (f, o)
+        A = A or B
+        if A is None or _over_sr(g.parent()):
+            return None
+        if g.parent().characteristic():
+            return False
+        g = A([A.base_ring()(_expression(g))])
+        g = g if type(P).__name__ == "_TowerPolynomial" else P.parent()(g)
+        return (g, P) if P is o else (P, g)
+    if A != B:
+        if B._field and (A == B._inner or A._symbolic and A._name == B._name):
+            A = B
+        elif not (A._field and (B == A._inner or B._symbolic and A._name == B._name)):
+            return False
+    if all(type(g).__name__ == "_TowerPolynomial" or A._field and g.parent() == A.base_ring() for g in (f, o)):
+        return A(f), A(o)
+    F = A.fraction_field()
+    return F(f), F(o)
 
 
 def _over_sr(P):
@@ -440,8 +512,17 @@ def _symbol_constant(f, o):
     if not M._over_symbols(f):
         t = _symbol_constant(o, f)
         return t and (t[1], t[0])
-    if o.parent().characteristic() or _over_sr(o.parent()):
+    if o.parent().characteristic():
         return None
+    if _over_sr(o.parent()):
+        T, S = (P.ring() if hasattr(P, "ring") else P for P in (o.parent(), f.parent()))
+        if type(T).__name__ != "_TowerRing" or not T._field or T._name not in S._names:
+            return None
+        if {T._name, T._inner._name}.issuperset(S._names):
+            K = T.fraction_field() if M._is_fraction(f) or M._is_fraction(o) else T
+            return K(f), K(o)
+        t = _several_symbols(T, S, o, f)
+        return t and (t[1], t[0])
     return M._symbolic(f, _expression(o))
 
 
@@ -472,13 +553,17 @@ def _several_symbols(T, S, f, o):
     """(f, o) for f over T = Frac(SR[x])[y] and o over S, a ring in several variables over SR, in the ring of all of
     them over Frac(SR[x]); None if they don't meet."""
     x, y = str(T._inner.variable_name()), str(T.variable_name())
-    names = [y] + [n for n in map(str, S.variable_names()) if n not in (x, y)]
+    names = [n for n in map(str, S.variable_names()) if n != x]
+    names = names if y in names else [y] + names
     if len(names) == 1:
         names.append(next(n for n in (y + "0", y + "1") if n != x))  # (a ring in several variables)
     import _sage_mpoly as M
     one = M._sa().PolynomialRing(T.base_ring(), names).one()
     a, b = _over_symbol_field(one, f), _over_symbol_field(one, o)
-    return (a[1], b[1]) if a and b else None
+    if not a or not b:
+        return None
+    K = one.parent().fraction_field()
+    return (K(a[1]), K(b[1])) if M._is_fraction(a[1]) or M._is_fraction(b[1]) else (a[1], b[1])
 
 
 def _from_symbols(R, x):
@@ -561,15 +646,16 @@ def _beside_symbols(K, b):
         sage: X = SR['x'].gen(); Y = X.parent().fraction_field()['y'].gen(); u, v = QQ['x,y'].gens(); s, t = SR['y,x'].gens()
         sage: u/Y, s/Y == 1, t*Y == X*Y
         (x/y, True, True)
-        sage: SR['y,z'].gen(0) + 1/Y
+        sage: SR['z,w'].gen(0) + 1/Y
         Traceback (most recent call last):
         ...
         TypeError: unsupported operand parent(s) for +: ...
     """
+    import _sage_mpoly as M
     P, T = b.parent(), K.ring() if hasattr(K, "ring") else K
     P = P.ring() if hasattr(P, "ring") else P
     names = {str(T.variable_name()), str(T._inner.variable_name())}
-    if not names.issuperset(map(str, P.variable_names())) if _over_sr(P) else P.characteristic():
+    if (P.base_ring() is not M._sa().SR or not names.issuperset(map(str, P.variable_names()))) if _over_sr(P) else P.characteristic():
         return None
     return K(b)
 
