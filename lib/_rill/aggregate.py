@@ -182,6 +182,9 @@ def _fun_name(sess, path, v, forced):
         raise _error('argument "FUN" is missing, with no default', path.head, path.frames("match.fun"))
     from .values import RBuiltin, RClosure
     val = force_arg(sess, v) if forced is MISSING else forced
+    if _is_force(val):
+        # (its groups' values are identity's)
+        return "identity"
     if isinstance(val, RClosure):
         # (a function written in R: aggregate() doesn't call one yet)
         raise NotSupported("aggregate(FUN =) of a function written in R")
@@ -197,6 +200,8 @@ def _fun_name(sess, path, v, forced):
                 raise _error("object 'FUN' of mode 'function' was not found", PLAIN, path.frames("match.fun", "get"))
             if path.method == "aggregate.data.frame":
                 target = _bound_function(sess, v.expr.name)
+                if _is_force(target) or target is None and v.expr.name == "force":
+                    return "identity"
                 if isinstance(target, RClosure):
                     raise NotSupported("aggregate(FUN =) of a function written in R")
                 name = target.name if isinstance(target, RBuiltin) else v.expr.name
@@ -228,6 +233,8 @@ def _fun_name(sess, path, v, forced):
             # to a function comes first, a builtin under another name (mean <- sum) or one written in R; through
             # the default or the formula method it finds the builtin, R 4.5.3)
             target = _bound_function(sess, name)
+            if _is_force(target) or target is None and name == "force":
+                return "identity"
             if isinstance(target, RClosure):
                 raise NotSupported("aggregate(FUN =) of a function written in R")
             if isinstance(target, RBuiltin):
@@ -257,8 +264,8 @@ _NAMESPACE_FIRST = frozenset("""
     as.complex as.double as.formula as.integer as.logical as.numeric as.raw as.vector attr c cat cbind ceiling
     character chol chol2inv class complex conditionMessage cor cov crossprod cummax cummin cumprod cumsum cut
     data.frame dbinom det dexp df diag diff dim dnorm do.call double dpois droplevels dt dunif duplicated
-    eigen endsWith environment exists exp expm1 factor fivenum floor format format.pval formatC formula head inherits
-    integer invisible is.character is.complex is.double is.factor is.finite is.function is.infinite is.integer
+    eigen endsWith environment exists exp expm1 factor fivenum floor format format.pval formatC formula head
+    identity inherits integer invisible is.character is.complex is.double is.factor is.finite is.function is.infinite is.integer
     is.list is.logical is.na is.nan is.null is.numeric is.ordered is.vector isFALSE isTRUE labels lapply length
     levels lines list lm log log10 log1p log2 logical ls mad mapply match matrix max mean median min model.frame
     model.matrix names nchar ncol nlevels nrow numeric options order ordered outer paste paste0 pbinom pexp pf
@@ -277,19 +284,32 @@ def _namespace_lookup(sess, name):
     other name among the global variables (h <- sum: sum), R 4.5.3."""
     from .r_names import NAMES
     from .values import RBuiltin, RClosure
+    if name == "force":
+        return "identity"
     if name in sess.builtins and name in _NAMESPACE_FIRST:
         return name
     if name in sess.builtins:
         target = _bound_function(sess, name, global_only=True)
+        if _is_force(target):
+            return "identity"
         if isinstance(target, RClosure):
             raise NotSupported("aggregate(FUN =) of a function written in R")
         return target.name if isinstance(target, RBuiltin) else name
     if name in NAMES:
         raise NotSupported('aggregate(FUN = "%s") through the default or formula method' % name)
     target = _bound_function(sess, name, global_only=True)
+    if _is_force(target):
+        return "identity"
     if isinstance(target, RClosure):
         raise NotSupported("aggregate(FUN =) of a function written in R")
     return target.name if isinstance(target, RBuiltin) else name
+
+
+def _is_force(v):
+    """Whether v is force (base.py), under any name: what it gives is what identity gives."""
+    from .base import FORCE
+    from .values import RClosure
+    return isinstance(v, RClosure) and v.definition is FORCE.definition
 
 
 def _bound_function(sess, name, global_only=False):

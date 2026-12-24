@@ -27,8 +27,8 @@ from .strings import (LETTERS, MONTH_ABB, MONTH_NAME, endsWith, format_, letters
                       pretty_num, sprintf, startsWith, substr, substring, tolower, toupper, trimws)
 from .seqrep import rep, rep_len, rev, seq, seq_along, seq_len
 from .summary import max_, mean, min_, prod, sum_
-from .eval import Callback, LazyArg, NotSupported, RError, Shortened
-from .values import GLOBAL_ENV, MISSING, MATCH_ATTRS, NULL, PLAIN_ATTRS, Lang, RBuiltin, RClosure, REnv, RExpr, RList, RPairlist, RVector, Sym, cplx_na, cplx_of, cplx_parts, has_class, lgl, sym, unmatched, user_marked, written_args
+from .eval import Callback, EnvFrame, LazyArg, NotSupported, RError, Shortened
+from .values import GLOBAL_ENV, MISSING, MATCH_ATTRS, NULL, PLAIN_ATTRS, Formals, Lang, RBuiltin, RClosure, REnv, RExpr, RList, RPairlist, RVector, Sym, cplx_na, cplx_of, cplx_parts, has_class, lgl, sym, unmatched, user_marked, written_args
 
 INT_MAX = 2147483647
 COLON_FUZZ = 2.0 ** -23  # `:`'s length allowance, single precision's epsilon (R 4.5.3, rill-tests/core/test_3.R)
@@ -1183,6 +1183,8 @@ def _print(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, 
         print_environment(sess, v)
         return
     if isinstance(v, RClosure):
+        if v.enclosing is BASE_CODE:
+            raise NotSupported("printing one of R's own functions")
         if v.enclosing is not None:
             raise NotSupported("printing a closure with a local enclosing environment")
         fmt.print_value(v, sess.write_out, fmt.Options(scipen=sess.options["scipen"]))
@@ -3679,6 +3681,12 @@ METHODS = {"seq": ("seq", "seq.default"), "str": ("str", "str.default"), "mean":
 # base's constants (values, not functions)
 VALUES = {"pi": RVector("double", [math.pi]), "T": RVector("logical", [True]), "F": RVector("logical", [False])}
 VALUES["letters"] = letters
+# force(x) is the function of x whose value is x (?force): a function written in R, not a builtin, so a call of it is
+# called, matched, forced and named as any other (R 4.5.3, rill-tests/closures/test_7802.R).  Its environment is base's:
+# one that binds nothing here and that Rill doesn't show, so printing force is refused, as R prints more than its code.
+BASE_CODE = EnvFrame(None, None)
+FORCE = RClosure(Lang(sym("function"), [(None, Formals([("x", MISSING)])), (None, sym("x"))]), Closure("x"), BASE_CODE)
+VALUES["force"] = FORCE
 VALUES["LETTERS"] = LETTERS
 VALUES["month.name"] = MONTH_NAME
 VALUES["month.abb"] = MONTH_ABB

@@ -1650,7 +1650,8 @@ class Session:
         return None
 
     def attached_function(self, name):
-        """The newest attached package's or object's function `name` (packages.py, searchpath.py), or None.  An
+        """The newest attached package's or object's function `name` (packages.py, searchpath.py), then base's own one
+        written in R (base.FORCE), or None.  An
         unforced promise on the way is the result: the caller forces it and asks again, as R's lookup of a function
         goes on past one of another value (R 4.5.3: delayedAssign("f", sqrt, assign.env = e); f(16) is 4)."""
         if self.attached:
@@ -1662,7 +1663,9 @@ class Session:
                     v = v.value
                 if isinstance(v, (RClosure, RBuiltin)):
                     return v
-        return None
+        # (then base's functions that Rill holds as functions written in R: force)
+        v = (self.values.maps[-1] if self.attached else self.values).get(name)
+        return v if type(v) is RClosure else None
 
     # ---------------------------------------------------------------- replacement
 

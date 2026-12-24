@@ -710,6 +710,10 @@
    "decision": "internal",
    "why": "a constant R value"
   },
+  "value:force": {
+   "decision": "internal",
+   "why": "function(x) x (base.py): no host effect"
+  },
   "value:letters": {
    "decision": "internal",
    "why": "a constant R value"
