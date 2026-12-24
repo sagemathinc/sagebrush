@@ -524,22 +524,14 @@ class PolynomialRingInexact:
             return PolynomialInexact(self, [B(c) for c in x._c])
         if hasattr(x, "_c") and hasattr(x, "_ring") and hasattr(x, "variable_name"):
             return PolynomialInexact(self, [B(c) for c in x._c])
+        from _sage_poly import _numbers, _symbolic_poly
         if isinstance(x, (list, tuple)):
-            return PolynomialInexact(self, [B(c) for c in x])
+            return PolynomialInexact(self, [B(c) for c in _numbers(x, B)])
         if isinstance(x, str):
             return self(eval(x.replace("^", "**"), {self._name: self.gen(), "__builtins__": {}}))
-        if type(x).__name__ == "Expression" and not x.is_numeric():
-            v = _sa().SR.var(self._name)
-            others = [str(u) for u in x.variables() if str(u) != self._name]
-            if others:
-                # (Sage names the first other variable: RR['t'](x + y) is "x is
-                # not a variable of Univariate Polynomial Ring in t over ...")
-                raise TypeError("%s is not a variable of %r" % (others[0], self))
-            d = int(x.degree(v))
-            _admit(d + 1, "Converting an expression of degree %d to a dense polynomial" % d)
-            return PolynomialInexact(self, [B(_num(x.coefficient(v, i))) for i in range(d + 1)])
-        if type(x).__name__ == "Expression":
-            x = _num(x)
+        p = _symbolic_poly(x, self)
+        if p is not None:
+            return p
         return PolynomialInexact(self, [B(x)])
 
 

@@ -78,6 +78,8 @@ and runs on a runtime library with MATLAB's semantics:
   - **lib/_matlab_linalg.py** and **lib/_matlab_poly.py** (lazy, in the chunk
     matlab-numeric): the matrix factorizations, and the polynomial, interpolation
     and counting functions
+  - **lib/_matlab_validate.py** (lazy, in the chunk matlab-more): the validation
+    functions, mustBeNumeric to mustBeFolder
   - **lib/_matlab_eigs.py** (lazy, its own chunk matlab-eigs: a stub in lib/_matlab.py
     imports it on the first call): eigs, a direct (thick) Ritz-vector
     restarted Arnoldi method, the Lanczos form for a Hermitian operator,
@@ -306,6 +308,12 @@ ones, but not `KeyboardInterrupt` (Ctrl-C) or `SystemExit`.
     - comparisons always;
     - most elementwise functions, reductions and shape functions.
 - **Other classes:** `Char` stores its character codes the same way.
+  - **A deliberate difference:** a character outside the 16-bit range (an
+    emoji, U+1F600) is one character: it counts once in `length`, `size` and
+    indexing, and `double` gives its one code, 128512. MATLAB stores two
+    UTF-16 codes, 55357 and 56832. Sagebrush's strings hold such a character
+    as one, so the positions that `strfind`, `regexp` and indexing use agree
+    with each other (test/matlab-wide-characters.test.ts).
   `Cell`, `Struct` (one dict per element, fields in order) and `StrArr` keep
   their elements in column-major order. Function handles are `Anon`,
   `Handle`, `Function` and `Builtin`.

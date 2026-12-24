@@ -7,6 +7,7 @@ import { openBoards } from "../board/data";
 import { $, toast } from "./dom";
 import { boardPlace, syncPlaceUrl } from "./home";
 import { linkOf, onOurs, openLink, ourHosts } from "./host-live";
+import { over } from "./left";
 import { md, typeset } from "./render";
 import { openArtifact } from "./state";
 import { uiNext } from "./ui-flag";
@@ -42,6 +43,7 @@ async function load(): Promise<View | null> {
   return opening;
 }
 function address(push: boolean) {
+  if (over) return; // (as home.ts's: a document that is over no longer moves the address)
   const q = new URLSearchParams(location.search);
   for (const k of ["home", "chat", "file", "new", "board"]) q.delete(k);
   const extra = q.toString(), url = `${location.pathname}?board${at ? `=${encodeURIComponent(at).replace("%2F", "/")}` : ""}${extra ? `&${extra}` : ""}${location.hash}`;
