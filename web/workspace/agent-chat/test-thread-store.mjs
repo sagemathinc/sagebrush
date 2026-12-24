@@ -369,6 +369,31 @@ const storedThread = async (env, id) => { const r = await stored(env, id); retur
   check(![...env.backend.meta.map.keys()].some((k) => k.startsWith("legacy-")), "…and still no backups piling up in the store");
 }
 
+{
+  // What a web tool was given isn't kept: a chat from an earlier page that holds it is taken in without it, wherever it
+  // comes from (the old key as the page opens or later, another tab, a chat new here or not), and no copy of it stays
+  // anywhere this page writes: the chats, the old key's copy beside them, the old key itself.
+  const searched = (id) => { const t = turn("s-" + id, ["found"], { outcome: "completed" }); t.tools = { c: { call: "c", tool: "WebSearch", name: "WebSearch", summary: "", input: "orchid colors", status: "ok", output: "" }, p: { call: "p", tool: "run_python", summary: "", input: "print(1)", status: "ok", output: "1" } }; t.parts.push({ kind: "tool", call: "c" }, { kind: "tool", call: "p" }); return thread(id, [user("m-" + id, "look"), t]); };
+  const all = async (env) => JSON.stringify([await env.backend.all(), [...env.backend.meta.map.entries()], [...Array(env.local.length ?? 0).keys()].map((i) => env.local.getItem(env.local.key(i))), env.local.m instanceof Map ? [...env.local.m.entries()] : env.local.m]);
+  const env = { backend: memoryBackend(), bus: bus(), local: kv() };
+  env.local.setItem(LEGACY_KEY, JSON.stringify({ threads: [searched("p")], current: "p" }));
+  const T = await tab(env, { keepLegacy: true });
+  await T.store.flush();
+  check(!/orchid/.test(JSON.stringify(T.state)) && !/orchid/.test(await all(env)) && /print\(1\)/.test(await all(env)), "a search's words in the old key: in no copy after the first write, the old key and the copy of it included", await all(env));
+  // (the old key written again by a classic page still open, with a chat unknown here)
+  const again = JSON.stringify({ threads: [searched("p"), searched("q")], current: "q" });
+  env.local.setItem(LEGACY_KEY, again);
+  await T.store.takeLegacy(again); await T.store.flush();
+  check(!!T.x("q") && !/orchid/.test(JSON.stringify(T.state)) && !/orchid/.test(await all(env)), "…nor when it's written again with a new chat", await all(env));
+  const T2 = await tab(env, { keepLegacy: true }); await T2.store.flush();
+  check(["p", "q"].every((x) => T2.x(x)) && T2.state.threads.length === 2 && env.local.getItem(LEGACY_KEY) !== null, "…the old key still there for the classic page, its chats once each", T2.state.threads.map((t) => t.id));
+  // (another tab, of an earlier page, stores a chat unknown here)
+  await env.backend.update(["r"], () => ({ put: [{ id: "r", rev: 1, at: Date.now(), json: JSON.stringify(searched("r")) }], meta: [] }));
+  T.store.heard({ chats: ["r"], from: "older" });
+  await T.store.takeRemote(); await T.store.flush();
+  check(!!T.x("r") && !/orchid/.test(JSON.stringify(T.state)) && !/orchid/.test(JSON.stringify(await env.backend.all())), "…nor from another tab's new chat, whose record is written again without it", JSON.stringify(await env.backend.all()));
+}
+
 // ---- found in a review (Dec 21): each a case that went wrong before
 {
   // (a chat deleted here while a write of it (merging another tab's change) is under way: it stays deleted)
