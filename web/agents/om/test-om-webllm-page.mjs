@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=23 runner=bun chrome
+// ci: web-runner-sync.1 order=43 runner=bun chrome
 // The next UI's in-browser models (WebLLM, om/webllm/) in the Agents page, against a stand-in for WebLLM's worker (the
 // same messages worker.ts speaks, served at /agents/webllm-worker.js; WebGPU stood in too): no GPU, no download.
 // - the picker's "This browser (WebLLM)" tab: the pinned models, each with its size, its weights' licence and whether
