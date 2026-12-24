@@ -369,10 +369,12 @@ def pnorm(x, mu, sigma, lower, log_p):
         return NAN
     if sigma < 0:
         return NAN
-    # (x - mean infinite is certain either way, sd = Inf too, where the quotient would be Inf / Inf: test_7.R, d7-pnorm-*)
-    if sigma == 0 or math.isinf(x - mu):
+    # (an infinite x or mean is certain either way, sd = Inf too, where the quotient would be Inf / Inf: test_7.R, d7-pnorm-*)
+    if sigma == 0 or math.isinf(x) or math.isinf(mu):
         return _certain(x >= mu, lower, log_p)
-    z = (x - mu) / sigma
+    d = x - mu
+    # (past the doubles: halves, as in dnorm: test_40.R, d40-pnorm-wide)
+    z = (x / 2 - mu / 2) / sigma * 2 if math.isinf(d) else d / sigma
     if abs(z) >= Z_CERTAIN:
         return _certain(z > 0, lower, log_p)
     return _pnorm_std(z, lower, log_p)
@@ -486,7 +488,13 @@ def qnorm(p, mu, sigma, lower, log_p):
     # (For sd > 0, P(X <= q) = P(Z <= (q - mean) / sd), so q is the quantile when (q - mean) / sd = z, Z's quantile: solved for
     # q, mean + sd z.  That is two roundings, u |sd z| + u |q| at most to first order, u = 2^-53.  sd (mean / sd + z), the same
     # number, has a third, of mean / sd, which can also leave the doubles for a small sd: test_8.R, d8-qnorm-scale, fails with it)
-    return mu + sigma * _qnorm_std(p, lower, log_p)
+    z = _qnorm_std(p, lower, log_p)
+    d = sigma * z
+    if math.isinf(d) and sigma != INF:
+        # (|sd z| < 2^1025 wherever the sum is a double, as |mean| < 2^1024: a quarter of each is a double, exact at this size, and
+        # the two roundings stay the same: test_40.R, d40-qnorm-far-mean)
+        return 4.0 * (mu / 4 + sigma / 4 * z)
+    return mu + d
 
 
 # ---------------------------------------------------------------- uniform
@@ -496,6 +504,11 @@ def dunif(x, a, b, log_):
         return NAN
     if not a <= x <= b:
         return -INF if log_ else 0.0
+    w = b - a
+    if w == INF and not math.isinf(a) and not math.isinf(b):
+        # (a range past the doubles: its half isn't: test_40.R, d40-unif-wide)
+        w = b / 2 - a / 2
+        return -(math.log(w) + LN2) if log_ else 0.5 / w
     # (the log as -log(b - a): 1 / (b - a) overflows for a range below the smallest normal double)
     return -math.log(b - a) if log_ else 1.0 / (b - a)
 
@@ -503,6 +516,9 @@ def dunif(x, a, b, log_):
 def punif(x, a, b, lower, log_p):
     if b < a or math.isinf(a) or math.isinf(b):
         return NAN
+    if b - a == INF:
+        # (halves of all three have the same quotient: test_40.R, d40-unif-wide)
+        x, a, b = x / 2, a / 2, b / 2
     if x >= b:
         p = 1.0
     elif x <= a:

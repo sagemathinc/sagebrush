@@ -1879,6 +1879,31 @@
    "class": "r-inexact",
    "reason": "exact 2.00706811296523272e-47 and -1.3010426067133408e-18 (mpmath); R gives 7.3955709864469857e-32 and -4.3368086899420177e-19",
    "sha256": "ff1976bdafb6647038f3da7e8baf9b7d2153b8600d2fff0f529cbecc65eabd97"
+  },
+  "rill-tests/distributions/test_40.R#d40-qnorm-far-mean": {
+   "class": "r-inexact",
+   "reason": "sd * z is past the doubles, the quantile isn't: exactly -9.5888354872514461e307 and 9.5888354872561134e307 (mpmath, 400 bits); R gives an infinity (design/rill.md section 14)",
+   "sha256": "91cdedcc94e602079cd0fd7cd0651642211d20a8e327fa52de6dc7b8db1b372b"
+  },
+  "rill-tests/distributions/test_40.R#d40-qnorm-far-mean-log": {
+   "class": "r-inexact",
+   "reason": "the third quantile is exactly -1.12842712474619e308: only sd * z is past the doubles, and R gives -Inf (design/rill.md section 14)",
+   "sha256": "b2394943fcd3cb71153fab1119c6dd32c853e168f62b4c50199187ee6c157dd9"
+  },
+  "rill-tests/distributions/test_40.R#d40-pnorm-wide": {
+   "class": "r-inexact",
+   "reason": "x - mean is past the doubles, z isn't: exactly 0.99865010196836991 at z = 3, and 1/2 for sd = Inf; R gives 1 and 0 (design/rill.md section 14)",
+   "sha256": "69223b57f7b6874023a550ac89263cdf92283d1a1ca64dfb733ba6d7c671a073"
+  },
+  "rill-tests/distributions/test_40.R#d40-unif-wide": {
+   "class": "r-inexact",
+   "reason": "max - min is past the doubles: exactly 1/2, 1, 16/27, -log(2), a density of 5e-309 and its log -709.8894; R gives 0 and -Inf (design/rill.md section 14)",
+   "sha256": "887c4f26e82d3958ff18a3ea66fb2740e58e49fcfd90a5c0b061988b1795e296"
+  },
+  "rill-tests/distributions/test_7.R#d7-pnorm-difference-overflows": {
+   "class": "r-inexact",
+   "reason": "x - mean is past the doubles, z isn't: exactly 0.9986501 at z = 3, and 1/2 for sd = Inf; R gives 1 and 0 (design/rill.md section 14)",
+   "sha256": "ff35cde17f457fb051322183d673bad989e799fe5c93ae900f64692a712509cc"
   }
  },
  "format": 1
