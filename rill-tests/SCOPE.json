@@ -299,6 +299,7 @@
   "rill-tests/lm/test_3.R",
   "rill-tests/math/test_8.R",
   "rill-tests/lm/test_5.R",
+  "rill-tests/lm/test_8.R",
   "rill-tests/distributions/test_6.R",
   "rill-tests/closures/test_8.R",
   "rill-tests/closures/test_9.R",

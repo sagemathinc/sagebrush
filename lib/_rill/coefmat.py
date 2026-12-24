@@ -330,7 +330,7 @@ def print_coefmat(sess, call, args):
             heads.append("")
         if rn is not None:
             rn = RVector("character", ["NA" if s is None else fmt.escape_string(s, "") for s in rn.data])
-        mat.print_columns(nr, rn, heads, formatted, sess.write_out, sess.options["width"] - 1,
+        mat.print_columns(nr, rn, heads, formatted, sess.write_out, sess.options["width"],
                           left=not right, gap=gap, left_head=cn is None, row_width=len("[%d,]" % (nr + 1)))
         if codes is not None and _flag(_arg(args, "signif.legend"), "printCoefmat(signif.legend =)", True, call):
             _legend(sess, decimal)

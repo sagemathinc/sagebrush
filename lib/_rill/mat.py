@@ -2014,11 +2014,9 @@ def print_matrix(x, write, opts, quote=True, right=False, limit=None):
             raise NotSupported("printing named dimnames whose names have control characters")
         # (the label column is as wide as the rows' title escaped, though the title prints raw: "r\\s" takes 4)
         titles = (titles[0], titles[1], fmt.width(fmt.escape_string(titles[0], "")))
-    # (a matrix's line is always narrower than the width: a block of exactly opts.width wraps its last column, with
-    # rows or without, R 4.5.3: print(matrix(1:15, 1), width = 85) puts [,15] on a second line, width 86 doesn't)
     left = x.type == "character"
     print_columns(nr, rn, heads, cols, write, opts.width, left=left and not right, empty=empty,
-                  left_head=left and cn is None, titles=titles, strict=True, rows=shown_nr)
+                  left_head=left and cn is None, titles=titles, rows=shown_nr)
     omitted = ["%d %s%s" % (k, what, "" if k == 1 else "s")
                for k, what in ((nr - shown_nr, "row"), (nc - shown_nc, "column")) if k]
     if omitted:
@@ -2044,12 +2042,11 @@ def print_cut(sess, v, opts, limit, right=False):
 
 
 def print_columns(nr, rn, heads, cols, write, width, left=False, gap=1, empty=0, left_head=False, row_width=None,
-                  titles=None, strict=False, rows=None):
+                  titles=None, rows=None):
     """Print preformatted matrix columns, repeating row labels when they wrap.  With titles (the names of
     named dimnames), each block starts with a line of the columns' title, then the rows' title before the column
-    heads, the row labels indented by two (as a table prints, R 4.5.3).  strict: a line must be narrower than
-    width (a matrix's rule); otherwise a line of exactly width fits when there are rows.  rows: only the first so
-    many are written, every row still counting for the widths."""
+    heads, the row labels indented by two (as a table prints, R 4.5.3).  A line is shorter than width, unless one
+    column alone is longer.  rows: only the first so many are written, every row still counting for the widths."""
     nc = len(heads)
     if rn is not None:
         rlab = ["<NA>" if s is None else s for s in rn.data]
@@ -2072,10 +2069,9 @@ def print_columns(nr, rn, heads, cols, write, width, left=False, gap=1, empty=0,
             write(rlab[i] + "\n")
         return True
     spacer = " " * gap
-    # (a matrix of no rows wraps its headings one column earlier: a line of exactly width doesn't fit, R 4.5.3,
-    # print(matrix(integer(), 0, 15), width = 85) puts [,15] on a second line, widths 84 and 86 as below)
-    # (with titles too: a block as wide as width wraps its last column, R 4.5.3, as a table's does)
-    room = width - 1 if strict or nr == 0 or titles is not None else width
+    # (a line as long as the width wraps, with rows or without, in print() and in printCoefmat(); the columns' title
+    # doesn't count: R 4.5.3, cm-width-* in rill-tests/lm/test_8.R)
+    room = width - 1
     j0 = 0
     while j0 < nc:
         j1, w = j0, rw
