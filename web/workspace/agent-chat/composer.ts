@@ -178,7 +178,9 @@ export function renderComposerState(busy: boolean, queued: number, away = false,
   steer = busy && canSteer;
   nowFirst = busy && !canSteer && !away;
   $("#send").textContent = steer ? "Steer" : nowFirst ? "Send now" : busy || away ? "Queue" : "Send";
+  // (the way the arrow sends now, in words where it isn't just that: Queue, Steer; else only the menu's own mark)
   $("#send-mode").textContent = $("#send").textContent!;
+  $("#send-mode").classList.toggle("plain", $("#send").textContent === "Send");
   $("#send").title = steer ? "Send to the running turn: the agent reads it at its next step (Shift+Enter)" : nowFirst ? "Stop the running turn and send this now (Shift+Enter; Alt+Enter queues it instead)" : busy ? "Send after the current turn (Shift+Enter)" : away ? "Send once the agent says how its last turn went (Shift+Enter)" : "Send (Shift+Enter)";
   $("#send-now").hidden = !busy;
   // (the menu's rows: the arrow button's action first, then the other way to send while a turn runs, then Note)

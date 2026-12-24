@@ -7,6 +7,7 @@
 // "@name". The list is made of DOM nodes and textContent; nothing in it is markup.
 import { CLOUD_PLACE, type Address } from "../workspace/address";
 import { written } from "../workspace/address-text";
+import { fileIcon, icon } from "../workspace/icons";
 
 /** A file the menu may offer: its address (parsed, and its text as shown and inserted) and whether it's a folder. */
 export type AtFile = { addr: Address; text: string; dir: boolean; why?: "open" | "recent" };
@@ -146,9 +147,10 @@ export function mountAtMenu(box: HTMLElement, h: AtHooks) {
       b.setAttribute("role", "option");
       b.setAttribute("aria-selected", String(i === on));
       b.dataset.addr = f.text;
-      const name = f.addr.path.split("/").pop() || "/";
+      const name = f.addr.path.split("/").pop() || "/", named = document.createElement("b");
+      named.append(icon(f.dir ? "folder" : f.addr.place === CLOUD_PLACE ? "cloud" : fileIcon(name)), ` ${name}`);
       b.append(
-        Object.assign(document.createElement("b"), { textContent: `${f.dir ? "📁" : f.addr.place === CLOUD_PLACE ? "☁" : "📄"} ${name}` }),
+        named,
         Object.assign(document.createElement("span"), { textContent: `${h.label(f.addr.place)} · ${h.folder(f.addr)}${f.why ? ` · ${f.why}` : ""}` }),
       );
       // (by a click: a swipe that scrolls the list, or a right click, chooses nothing)
