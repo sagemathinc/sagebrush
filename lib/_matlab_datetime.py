@@ -149,10 +149,12 @@ def _render(fmt, y, mo, d, h, mi, s, dow, doy):
         if c is None:
             out.append(n)
         elif c == "y":
+            # (the Gregorian year: negative before the common era and never 0, where u counts 1 BCE as year 0)
+            g = y - 1 if y <= 0 else y
             if n == 2:
-                out.append("%02d" % (abs(y) % 100))
+                out.append("%02d" % (abs(g) % 100))
             else:
-                out.append(("-" if y < 0 else "") + str(abs(y)).zfill(n))
+                out.append(("-" if g < 0 else "") + str(abs(g)).zfill(n))
         elif c == "u":
             # (the ISO year: never cut to two digits, uu included)
             out.append(("-" if y < 0 else "") + str(abs(y)).zfill(n))
@@ -767,10 +769,9 @@ def _g5(x):
 
 
 def _dur_text(ms, fmt):
-    if ms != ms:
-        return "NaN"
-    if ms in (float("inf"), float("-inf")):
-        return ("-" if ms < 0 else "") + "Inf"
+    if ms != ms or ms in (float("inf"), float("-inf")):
+        # (a unit format names its unit after these too: seconds(NaN) is NaN sec)
+        return ("NaN" if ms != ms else "-Inf" if ms < 0 else "Inf") + (" " + _UNITS[fmt][2] if fmt in _UNITS else "")
     if fmt in _UNITS:
         size, one, many = _UNITS[fmt]
         x = ms / size

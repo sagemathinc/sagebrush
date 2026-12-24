@@ -159,6 +159,9 @@ def fwrite_(nargout, fid, A, precision=None, skip=None, machinefmt=None):
     if h is None:
         raise _err("Invalid file identifier.  Use fopen to generate a valid file identifier.", "MATLAB:FileIO:InvalidFid")
     import struct
+    if _istext(skip) and machinefmt is None:
+        # (fwrite(fid, A, precision, machinefmt): the skip may be left out)
+        skip, machinefmt = None, skip
     big, l64 = _machine(h, machinefmt, "MATLAB:fwrite:InvalidMachineFormat")
     code, nbytes, cls, _o = _precision(precision, l64=l64)
     gap = 0 if skip is None or _numel(skip) == 0 else _int_arg(skip)

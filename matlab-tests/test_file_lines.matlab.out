@@ -1,0 +1,27 @@
+double 1x1 2
+double 1x1 2
+double 1x1 1
+logical 1x1 false
+logical 1x1 false
+logical 1x1 false
+logical 1x1 true
+double 1x1 5
+double 1x1 -1
+logical 1x1 false
+char 1x2 ['ab']
+double 1x12 [0 0 0 1 0 0 0 2 0 0 0 3]
+double 1x4 [0 1 0 2]
+double 1x6 [0 0 1 0 0 2]
+double 1x6 [0 1 0 0 2 0]
+char 1x3 ['a/b']
+char 1x5 ['//a/b']
+char 1x2 ['/a']
+char 1x8 ['a/b/c/d/']
+char 1x8 ['a/../b/.']
+char 1x2 ['a/']
+char 1x10 ['-0001 0000']
+char 1x14 ['-0006 -0005 06']
+char 1x17 ['2024 2024 24 2024']
+char 1x7 ['NaN sec']
+char 1x7 ['-Inf hr']
+char 1x3 ['NaN']

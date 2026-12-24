@@ -13552,8 +13552,12 @@ def fullfile_(*parts):
         return Char("")
     out = names[0]
     for t in names[1:]:
-        out = out.rstrip("/") + "/" + t.lstrip("/") if out else t
-    out = _re.sub(r"/+", "/", out)
+        out = out.rstrip("/") + "/" + t.lstrip("/") if out.strip("/") else out + t.lstrip("/")
+    # (fullfile's page: repeated separators become one but at the start of the path, and a folder "." goes unless it
+    # ends the path; ".." stays)
+    lead = out[:len(out) - len(out.lstrip("/"))]
+    parts = _re.split(r"/+", out[len(lead):])
+    out = lead + "/".join(p for k, p in enumerate(parts) if p != "." or k in (0, len(parts) - 1))
     return Str(out) if any(type(p) is Str for p in parts) else Char(out)
 
 
@@ -13769,7 +13773,9 @@ class _ByteFile:
     def readline(self, n=None):
         if n is None:
             line = self.raw.readline()
-            if not line.endswith(b"\n"):
+            if not line.endswith(b"\n") or not self._more():
+                # (fgetl and fgets look one character ahead, so feof is true once the last line is read, its newline
+                # included: the table in MathWorks' page on reading text files with low-level I/O)
                 self.eof = True
             return line.decode(self.enc, "replace")
         chars = []
@@ -13779,8 +13785,18 @@ class _ByteFile:
                 break
             chars.append(c)
             if c == "\n":
+                self.eof = not self._more()
                 break
         return "".join(chars)
+
+    def _more(self):
+        """whether a byte follows; the position stays (and in a file that can't go back, the question isn't asked)"""
+        if not self.raw.seekable():
+            return True
+        if not self.raw.read(1):
+            return False
+        self.raw.seek(-1, 1)
+        return True
 
     def tell(self):
         return self.raw.tell()
