@@ -94,7 +94,8 @@ class CompositeGenericTransform:
     transData - transData is the IdentityTransform."""
 
     def __init__(self, ax=None, inverse=False, frozen=None):
-        # (frozen: the affine (sx, tx, sy, ty) fixed when it was made, an inverted transData's)
+        # (frozen: the affine (sx, tx, sy, ty), and the values its steps are between, fixed when it was made, an
+        # inverted transData's)
         self._ax, self._inverse, self._frozen = ax, inverse, frozen
 
     def __sub__(self, other):
@@ -103,17 +104,23 @@ class CompositeGenericTransform:
         raise NotImplementedError("subtracting another transform from transData is not in Sagebrush yet")
 
     def _affine(self):
-        """(sx, tx, sy, ty): display = s * data + t on each axis"""
+        """((sx, tx, sy, ty), warp): display = s * data + t on each axis, but the data's place among the values of warp
+        (the axis, the values: a boundary colorbar's scale) on its axis"""
         ax = self._ax
         if ax is None:
             raise NotImplementedError("transData.transform (display coordinates) is not in Sagebrush yet")
-        if ax.get_xscale() != "linear" or ax.get_yscale() != "linear":
+        warp = next(((k, ax._opts[a + "warp"]) for k, a in enumerate("xy") if ax._opts.get(a + "warp")), None)
+        if any(name != "linear" and (warp is None or warp[0] != k) for k, name in enumerate((ax.get_xscale(), ax.get_yscale()))):
             raise NotImplementedError("transData.transform on a %s axis is not in Sagebrush yet"
                                       % ("log" if "log" in (ax.get_xscale(), ax.get_yscale()) else "nonlinear"))
         fig = ax.figure
         w, h = fig.get_size_inches()
         w, h = w * fig.dpi, h * fig.dpi
-        (x0, x1), (y0, y1) = ax.get_xlim(), ax.get_ylim()
+        ends = [ax.get_xlim(), ax.get_ylim()]
+        if warp is not None:
+            from _graphics import _even_steps
+            ends[warp[0]] = [_even_steps(warp[1], v) for v in ends[warp[0]]]
+        (x0, x1), (y0, y1) = ends
         drawn = ax.__dict__.get("_drawn_box")
         if drawn is not None:
             # (while the figure is drawn: the box Sagebrush drew the Axes in (SVG units, 100 an inch, y down), so a
@@ -126,16 +133,22 @@ class CompositeGenericTransform:
             bx0, bw, bh = b.x0 * w, (b.x1 - b.x0) * w, (b.y1 - b.y0) * h
             by1 = b.y1 * h
         sx, sy = bw / (x1 - x0), bh / (y1 - y0)
-        return sx, bx0 - sx * x0, sy, (by1 - bh) - sy * y0
+        return (sx, bx0 - sx * x0, sy, (by1 - bh) - sy * y0), warp
 
     def transform(self, values):
         import numpy as np
         a = np.asarray(values, dtype=float)
         pts = a.reshape(-1, 2)
-        sx, tx, sy, ty = self._frozen if self._frozen is not None else self._affine()
+        (sx, tx, sy, ty), warp = self._frozen if self._frozen is not None else self._affine()
         if self._inverse:
             out = np.column_stack(((pts[:, 0] - tx) / sx, (pts[:, 1] - ty) / sy))
+            if warp is not None:
+                out[:, warp[0]] = np.interp(out[:, warp[0]], np.arange(len(warp[1])), warp[1])
         else:
+            if warp is not None:
+                from _graphics import _even_steps
+                pts = pts.copy()
+                pts[:, warp[0]] = [_even_steps(warp[1], v) for v in pts[:, warp[0]].tolist()]
             out = np.column_stack((sx * pts[:, 0] + tx, sy * pts[:, 1] + ty))
         return out.reshape(a.shape)
 
