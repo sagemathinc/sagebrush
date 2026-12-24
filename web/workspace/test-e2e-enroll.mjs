@@ -138,8 +138,18 @@ try {
   const both = await PE.ev(`code(async () => { const v = await keys.chain(true); return [v.device(${J(made.ok)}) !== null, v.device(${J(fin.ok?.id)}) !== null]; })`);
   ok(J(both.ok) === J([true, true]), "E's view: both devices current", both);
 
-  // ---- a cancel before phase 5: the keys and the session go; E's approval goes nowhere
+  // ---- a new browser below the floor (e2e/floor.ts; HMAC gives a wrong answer): refused before it makes keys, so
+  // nothing is posted to the mailbox and no setup is left pending; the same page then asks normally (the next row)
   const PN2 = await open(ON2);
+  const low = await PN2.ev(`(async () => {
+    const S = crypto.subtle, t = transport("A"); let posts = 0, code = null;
+    S.sign = async (...a) => { const out = await SubtleCrypto.prototype.sign.apply(S, a); if (a[0] === "HMAC" || a[0]?.name === "HMAC") new Uint8Array(out)[0] ^= 1; return out; };
+    try { const r = await K.DeviceKeys.enroll("old", await idOf("A"), (m, p, b) => { if (m !== "GET") posts++; return t(m, p, b); }); await r.cancel(); } catch (e) { code = e.code; } finally { delete S.sign; }
+    return { code, posts };
+  })()`);
+  ok(low.code === "no_crypto" && low.posts === 0, "N: a browser below the floor is refused before it makes keys; nothing is posted", low);
+
+  // ---- a cancel before phase 5: the keys and the session go; E's approval goes nowhere
   const s2 = await PN2.ev(`code(async () => { window.req = await K.DeviceKeys.enroll("phone", await idOf("A"), transport("A")); return req.session; })`);
   const e2 = PE.ev(`code(async () => { window.ap2 = await keys.approveEnrollment(${J(s2.ok)}, fast); return await ap2.code(fast); })`);
   const n2 = await PN2.ev(`code(() => req.code(fast).then((c) => (window.lastCode = c)))`);

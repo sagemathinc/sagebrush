@@ -17,7 +17,9 @@
 // name another site, or carry another script.)
 
 import type { EngineParts } from "./code";
+import { sha256Hex } from "../sha256";
 import { engineIdText, isManifest } from "../engine-id.mts";
+import { refusedByPolicy } from "./refused";
 
 /** The engine this script was built with (web/build.ts): its id, its api, and its files' SHA-256s. */
 declare const __SB_ENGINE__: { id: string; api: number; files: Record<string, string> } | undefined;
@@ -71,7 +73,8 @@ export const engineFiles = (sage: boolean, names: string[]) => [
 type Bytes = (name: string) => Promise<ArrayBuffer>;
 
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
-export const sha256 = async (b: ArrayBuffer) => hex(await crypto.subtle.digest("SHA-256", b));
+// (a page on plain http has no crypto.subtle)
+export const sha256 = async (b: ArrayBuffer) => (globalThis.crypto?.subtle ? hex(await crypto.subtle.digest("SHA-256", b)) : sha256Hex(new Uint8Array(b)));
 
 /** gzip, and base64 for a <script> (export.ts) */
 export async function pack(b: ArrayBuffer): Promise<string> {
@@ -105,10 +108,11 @@ export function embeddedText(): Map<string, string> {
 }
 
 /** The engine's parts from `base` (<site>/engine/<id>/). */
-/** An engine part that couldn't be had from `site`: it can't be reached (no network, or a local page that's gone), or it
- * doesn't have it (404: an engine never published there). */
+/** An engine part that couldn't be had from `site`: it can't be reached (no network, or a local page that's gone), it
+ * doesn't have it (404: an engine never published there), or the file's page policy doesn't let it be asked (an address a
+ * policy can't name, or one that leads to another site). */
 export class EnginePartError extends Error {
-  constructor(message: string, readonly kind: "unreachable" | "missing", readonly site: string) { super(message); }
+  constructor(message: string, readonly kind: "unreachable" | "missing" | "refused", readonly site: string) { super(message); }
 }
 
 export function fetched(base: string): Bytes {
@@ -116,8 +120,9 @@ export function fetched(base: string): Bytes {
     let r: Response;
     // (a request that fails before any answer is a TypeError in every browser, whatever its words: Chrome's "Failed
     // to fetch", Safari's "Load failed", Firefox's "NetworkError when attempting to fetch resource.")
-    try { r = await fetch(new URL(name, base)); } catch (e) {
-      if (e instanceof TypeError) throw new EnginePartError(`${name}: ${e.message}`, "unreachable", base);
+    const url = new URL(name, base);
+    try { r = await fetch(url); } catch (e) {
+      if (e instanceof TypeError) throw new EnginePartError(`${name}: ${e.message}`, (await refusedByPolicy(url.href)) ? "refused" : "unreachable", base);
       throw e;
     }
     if (r.status === 404) throw new EnginePartError(`${name}: 404 ${r.statusText}`, "missing", base);
@@ -132,6 +137,8 @@ export function whyNoEngine(e: EnginePartError, name: string): string {
   try { host = new URL(e.site).host; } catch {}
   return e.kind === "missing"
     ? `this file's code needs parts of Sagebrush it doesn't carry (${name}), and ${host}, where it looks for them, doesn't have them: the version of Sagebrush it was made with isn't published there. Download it again in offline mode, so it carries them.`
+    : e.kind === "refused"
+    ? `this file's code needs parts of Sagebrush it doesn't carry (${name}), and a downloaded file can't fetch them from ${host}. Download it again in offline mode, so it carries them.`
     : `this file's code needs parts of Sagebrush it doesn't carry (${name}), from ${host}, which can't be reached (no network, or a page that isn't open any more). Download it again in offline mode, so it carries them.`;
 }
 
