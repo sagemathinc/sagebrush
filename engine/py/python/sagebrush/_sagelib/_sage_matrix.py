@@ -498,6 +498,13 @@ class Vector(list):
                 w._space = self._space
         return w
 
+    # (a list would extend itself; as in Sage a new vector)
+    def __iadd__(self, other):
+        return self + other
+
+    def __isub__(self, other):
+        return self - other
+
     def _plus_zero(self):
         # (a new mutable vector: changing v + 0 must not change v)
         w = Vector(list.__iter__(self))
@@ -4243,7 +4250,7 @@ class _BasisVector(Vector):
     def _immutable(self, *args, **kwds):
         raise ValueError("vector is immutable; please change a copy instead (use copy())")
 
-    __setitem__ = __delitem__ = __iadd__ = __imul__ = _immutable
+    __setitem__ = __delitem__ = _immutable
     append = extend = insert = pop = remove = sort = reverse = clear = _immutable
 
     def __reduce__(self):

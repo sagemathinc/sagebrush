@@ -44,3 +44,18 @@ for S in (M.row_space(), M.right_kernel(), M.change_ring(QQ).row_space(), M.chan
         except TypeError: r.append('TypeError')
     print(r)
 print(F(vector(GF(2), [1, 1])))
+import operator
+# v += w, v -= w and v *= c make a new vector: another name of the old one keeps its value
+for v in (vector([1, 2]), vector(QQ, [1, 1/2]), vector(SR, [1, x]), vector(R, [x, 2]), vector(RDF, [1, 2]), vector(K, [1, a]), matrix(QQ, [[1, 2]]).row_space().basis()[0], (QQ^2).basis()[0]):
+    old = str(v)
+    w = v; w += v; r = [w]
+    w = v; w -= v; r.append(w)
+    w = v; w *= 3; r.append(w)
+    w = v; w *= v; r.append(w)
+    w = v; w += 0; r.append(w is v)
+    w = v; w /= 1; r.append(w)
+    print(r, str(v) == old)
+u = vector([1, 2])
+for g in (lambda: operator.iadd(u, [3]), lambda: operator.iadd(u, vector([1, 2, 3])), lambda: operator.iadd(u, 1)):
+    try: print(g())
+    except (TypeError, ArithmeticError): print(u)

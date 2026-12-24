@@ -131,3 +131,14 @@ Ring of integers modulo 2147483648 True 2 entries must be a list of length 3
 [False, False, 1, 'TypeError', 'TypeError']
 [False, False, 1, 'TypeError', 'TypeError']
 c + 1
+[(2, 4), (0, 0), (3, 6), 5, False, (1, 2)] True
+[(2, 1), (0, 0), (3, 3/2), 5/4, False, (1, 1/2)] True
+[(2, 2*x), (0, 0), (3, 3*x), x^2 + 1, False, (1, x)] True
+[(2*x, 4), (0, 0), (3*x, 6), x^2 + 4, False, (x, 2)] True
+[(2.0, 4.0), (0.0, 0.0), (3.0, 6.0), 5.0, False, (1.0, 2.0)] True
+[(2, 2*a), (0, 0), (3, 3*a), 3, False, (1, a)] True
+[(2, 4), (0, 0), (3, 6), 5, False, (1, 2)] True
+[(2, 0), (0, 0), (3, 0), 1, False, (1, 0)] True
+(1, 2)
+(1, 2)
+(1, 2)
