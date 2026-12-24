@@ -11,7 +11,7 @@
 import { R } from "../runtime/index";
 import * as Obj from "../runtime/object";
 import * as O from "../runtime/ops";
-import { NDArray, admitWork, empty, copy as ndCopy, jitSupport } from "../runtime/numpy";
+import { NDArray, admitWork, empty, copy as ndCopy, jitSupport, warnsOnWrite } from "../runtime/numpy";
 import { glibcPow } from "../runtime/libm";
 import { INTR } from "../runtime/interrupt";
 import { MAX_TUPLE_DEPTH, MAX_TUPLE_WIDTH } from "./infer";
@@ -129,7 +129,7 @@ function classify(x: any, depth: number): Ty | null {
         return els.every((t): t is Ty => t !== null) ? { k: "tuple", els } : null;
       }
       if (x instanceof NDArray) {
-        if ((x as any).$cls !== (NDArray.prototype as any).$cls || x.ro) return null;
+        if ((x as any).$cls !== (NDArray.prototype as any).$cls || x.ro || warnsOnWrite(x)) return null;
         const nd = x.shape.length;
         if (nd < 1 || nd > 2) return null;
         const el = x.dt === D.float64 ? NP_FLOAT : x.dt === D.int64 ? NP_INT : x.dt === D.bool ? NP_BOOL : null;
@@ -520,9 +520,19 @@ export const H = {
     }
     if ((up && down) || most * a.size > 1e308) bail("a sum that overflows, or of both infinities");
   },
-  meanF(a: NDArray): number {
+  /** A sum of integers in any order, exact while their sizes add up to at most 2**53 - 1. (NumPy adds them as floats.) */
+  exactSum(c: Ctx, a: NDArray): number {
+    const d = a.data, w = a.shape[a.ndim - 1], step = a.strides[a.ndim - 1], m = a.ndim === 2 ? a.shape[0] : 1;
+    let r = 0, size = 0;
+    for (let i = 0, p = a.offset; i < m; i++, p += a.ndim === 2 ? a.strides[0] : 0) {
+      if (INTR[0] & 17) H.intr(c);
+      for (let j = 0, q = p; j < w; j++, q += step) { r += d[q]; size += Math.abs(d[q]); }
+    }
+    return size > SAFE ? bail("a mean of integers whose sum is past 2**53") : r + 0;
+  },
+  meanF(c: Ctx, a: NDArray): number {
     const n = a.size;
-    return n === 0 ? bail("mean of an empty array") : H.sumF(a) / n;
+    return n === 0 ? bail("mean of an empty array") : (a.dt === D.float64 ? H.sumF(a) : H.exactSum(c, a)) / n;
   },
   /** np.sum of an int64 or bool array, exact within ±(2^53-1); Stop polled every 2^16 elements. */
   sumI(c: Ctx, a: NDArray): number {

@@ -850,6 +850,8 @@ export function copy(a: NDArray, dt: DType = a.dt): NDArray {
 
 // A view inherits its source's read-only and warn-on-write flags.
 const warnOnWrite = new WeakSet<object>();
+/** A store into it warns first (np.broadcast_arrays' results). */
+export const warnsOnWrite = (a: NDArray): boolean => warnOnWrite.has(a);
 function viewOf(v: NDArray, a: NDArray): NDArray {
   v.ro = a.ro;
   if (warnOnWrite.has(a)) warnOnWrite.add(v);

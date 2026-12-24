@@ -7,7 +7,7 @@ export { mathIntrinsics, mathKernels } from "../src/runtime/modules";
 export { FloatBox, T, builtin, callKw, callObj, getattr, isinstance, tuple, typeName, typeOf } from "../src/runtime/object";
 export { PySlice, and, f64Bools, f64Class, f64FastOk, f64Make, floatDivmod, floordiv, getitem, lshift, matmul, pos,
   mkfloat, mod, normBig, or, pow, rshift, truediv, truth, xor } from "../src/runtime/ops";
-export { NDArray, admitWork, empty, copy, jitSupport } from "../src/runtime/numpy";
+export { NDArray, admitWork, empty, copy, jitSupport, warnsOnWrite } from "../src/runtime/numpy";
 export { MT19937, maskedBounded, mask32 } from "../src/runtime/numpy_random";
 export { glibcPow } from "../src/runtime/libm";
 export { INTR } from "../src/runtime/interrupt";

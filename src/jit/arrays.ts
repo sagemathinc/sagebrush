@@ -191,6 +191,8 @@ function kernel(root: Inst, inner: Set<Inst>, inplace: boolean): { leaves: Value
       `let out; if (m > 1 && (${all(k => `(r${k} !== 0 && Math.abs(r${k}) < Math.abs(s${k}))`, " || ")}) && E.columns(STEPS, [${leaves.map((_, k) => `x${k}$`).join(", ")}])) {`,
       `const t = m; m = n; n = t; ${arrays.map(k => `{ const t = r${k}; r${k} = s${k}; s${k} = t; }`).join(" ")}`,
       `out = H.turned(E.make(E.${ty.el.rep}, [m, n])); } else out = E.make(E.${ty.el.rep}, shape);`, `const o = out.data;`].join("\n"),
+    // (nothing to compute, however many rows: an operation in between may have elements, and an error to raise)
+    `if (m * n === 0) { ${inner.size ? `if (${all(k => `x${k}$.size`, " + ")} !== 0) H.bail("an operation of no elements"); ` : ""}m = 0; }`,
     // (rows that follow each other are one row)
     `if (m > 1 && ${all(k => `s${k} === 1 && r${k} === n`, " && ")}) { n *= m; m = 1; }`,
     `for (let i = 0, q = ${inplace ? "start" : 0}; i < m; i++, q += n) {`, `if (INTR[0] & 17) H.intr(c);`,
@@ -312,6 +314,7 @@ function fill(c: Ctx, a: NDArray, view: NDArray, value: any, own: boolean): void
     across = v.shape[v.ndim - 1] !== 1 ? v.strides[v.ndim - 1] : 0;
     rows = v.ndim === 2 && v.shape[0] !== 1 ? v.strides[0] : 0;
   }
+  if (m * n === 0) return;
   let put = putter(c, a, m * n, own);
   if (put && step === 1 && n > 4) {
     for (let i = 0; i < m; i++) H.piece(c, d, view.offset + i * down, n);
@@ -347,14 +350,16 @@ class SliceStore {
       if (m.shape.length !== a.shape.length || m.shape.some((x, k) => x !== a.shape[k])) return bail("a mask of another shape");
       const w = a.shape[a.ndim - 1];
       // (one number, or as many as the mask selects)
-      const from = v instanceof NDArray ? v.data.buffer === a.data.buffer ? H.copy(v) : v : null;
+      const from = v instanceof NDArray ? v : null;
+      if (from && from.data.buffer === a.data.buffer) return bail("a store of an array into itself through a mask");
       if (from && count(m) !== from.size) return bail("as many values as the mask selects");
       const put = putter(c, a, a.size, own);
+      const truth = from?.dt === D.bool;
       let used = 0;
       for (let i = 0, k = 0; k < a.size; i++) {
         let p = a.offset + (a.ndim === 2 ? i * a.strides[0] : 0), q = m.offset + (m.ndim === 2 ? i * m.strides[0] : 0);
         for (let j = 0; j < w; j++, k++, p += a.strides[a.ndim - 1], q += m.strides[m.ndim - 1]) if (m.data[q]) {
-          const x = from ? +from.data[from.offset + used * from.strides[0]] : v;
+          const y = from ? from.data[from.offset + used * from.strides[0]] : v, x = truth ? +!!y : y;
           used++;
           if (put) put(a.data, p, x);
           else a.data[p] = x;
