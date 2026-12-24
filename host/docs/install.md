@@ -28,6 +28,11 @@ curl -fsSL $B/install.sh | sh -s $B
 
 Options go at the end of that line, after `$B`: `curl -fsSL $B/install.sh | sh -s $B --port 20500`.
 
+A site's Agents page shows this line whole, with `$B` and the site's own `--relay`, `--site` and `--origin`, under "Add a
+host". Its `$B` is the site build's `SAGEBRUSH_HOST_RELEASE` (`web/workspace/hostlink/install-line.ts`): an `https:` folder,
+or a path of the site's own, such as `/agent-host`; `HOST=folder` names it for one site only, and several go with commas
+between them, as one build can serve several sites. A page whose build names none for it says hosts can't be added from it.
+
 `$B` is the release folder: the HTTPS address where `manifest.json` and the executables are published. No public release
 is published yet, so today that's a folder you or your site made (a build with its own keys: `host/build.ts --keys`, and
 "Releases" below). The release's own `install.sh` has the release keys filled in (the repository's copy has none, and
@@ -218,7 +223,7 @@ only when it's newer than the volume's (`adopt --if-newer`), runs `bin/current`,
   anything not newer than itself (never a downgrade), and downloads its platform's executable into `versions/<v>/`,
   checking its size and sha256 while it comes and at the end. Nothing is installed by a download.
 - **Installing:** `sagebrush-host upgrade` installs the version downloaded; right after an install, or to not wait for the
-  hourly check, run `sagebrush-host upgrade --check` first, which looks for one and downloads it. `upgrade` (or the page's "Restart to update", `host.upgrade`) drains: no new messages
+  hourly check, run `sagebrush-host upgrade --check` first, which looks for one and downloads it. `upgrade` (or the page's "Update", on the host's page there and in "Your hosts"; its "Check now" is `host.check`) drains: no new messages
   are taken, and the running turns end (or, with `--now`, are interrupted). Then `bin/current` switches to the new
   version (`bin/previous` keeps the old one), the pending upgrade is written (first: if it can't be, nothing is
   switched), and the host exits with 75 for its service to start the new one. Only under a service: otherwise nothing

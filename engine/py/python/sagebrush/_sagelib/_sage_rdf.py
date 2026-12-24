@@ -960,6 +960,13 @@ class ComplexDoubleElement:
     def __complex__(self):
         return self._z
 
+    def __array__(self, dtype=None, copy=None):
+        # (a complex128 to NumPy, as Sage's, by its __array_interface__)
+        # (a real or integer dtype: its float() or int(), which refuse a value that isn't real)
+        import numpy
+        kind = "c" if dtype is None else numpy.dtype(dtype).kind
+        return numpy.array(float(self) if kind in "fiu" else self._z, dtype=dtype)
+
     def __float__(self):
         # (as Sage's CDF: its real part when the imaginary part is 0; NaN
         # printed as nan in the message)

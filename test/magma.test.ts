@@ -2239,6 +2239,8 @@ test("BaseRing, CoefficientRing, CyclotomicField and a number field's Basis, as 
     const o = run(e).replace(/\s+/g, " ");
     assert.ok(o.includes(m) && o.endsWith("end ") && !/Traceback|TypeError|ZeroDivision/.test(o), e + " => " + o);
   }
+  // (equal elements of two cyclotomic fields are one element of a set; Magma 2.18)
+  assert.equal(run("a := CyclotomicField(3).1; b := CyclotomicField(6).1; {a} eq {b^2};"), "true\nend\n");
   // (class number 1 by Masley and Montgomery's theorem, without a search:
   // orders 17, 19 and 60, of degree 16, 18 and 16, and the largest, 84, of degree 24)
   assert.equal(run("[ClassNumber(CyclotomicField(n)) : n in [17, 19, 60, 84]]; #ClassGroup(CyclotomicField(17));"), "[ 1, 1, 1, 1 ]\n1\nend\n");

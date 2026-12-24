@@ -10,7 +10,7 @@
 // the classic UI, no host node (checked with the host still paired); the next UI shows it with or without the preview.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-files.mjs
 import { execFileSync, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -235,6 +235,8 @@ try {
   await press(`[...document.querySelectorAll("#side-files-body .ft-trashrow")].find((r) => r.dataset.place === ${JSON.stringify(LOC)})`);
   const back = (n) => `[...document.querySelectorAll(".ft-trash .ft-trash-item")].find((r) => r.querySelector(".ft-trash-name")?.textContent === ${JSON.stringify(n)})?.querySelector("button.primary")`;
   await until(`!!${back("old.txt")} && !!${back("old2.txt")}`, 10000);
+  const wasIn = await ev(`[...document.querySelectorAll(".ft-trash .ft-trash-item")].find((r) => r.querySelector(".ft-trash-name")?.textContent === "old.txt")?.querySelector(".ft-trash-from")?.textContent`);
+  ok("HF-trash-from", wasIn === "/proj", "a Trash item says the folder it was in", wasIn);
   await press(back("old.txt"));
   const restoredAs = async (n, want) => { const t = Date.now(); while (Date.now() - t < 10000) { try { if (readFileSync(join(home, "proj", n), "utf8") === want) return true; } catch {} await sleep(100); } return false; };
   ok("HF-restore", await restoredAs("old (restored).txt", "older") && readFileSync(join(home, "proj", "old.txt"), "utf8") === "newer", "a Trash item's Restore: back beside the newer file of its name, as \"old (restored).txt\"");
@@ -251,6 +253,19 @@ try {
   await ev(`(localStorage.setItem("sb-ui", "next"), localStorage.removeItem("sb-hosts-preview"), true)`);
   await go(`${origin}/agents/?speed=20`);
   ok("HF-no-switch", (await ev(stillPaired)) && await seen(`!!${row("proj/")}`, 15000), "the next UI without the hosts preview, with a host paired: its node is there (a paired host is shown; the switch only offers the way to add a first one)");
+
+  // ---- on a page just loaded: a new file named from a folder's menu, the caret in its field at once
+  await ev(`(() => { const x = ${row("proj/")}, b = x.getBoundingClientRect(); x.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: b.left + 20, clientY: b.top + 5 })); return true; })()`);
+  await until(`!!document.querySelector(".ft-menu")`, 5000);
+  await press(`[...document.querySelectorAll(".ft-menu button")].find((b) => /^New file/.test(b.textContent))`);
+  await until(`!!document.querySelector("#side-files-body input.ft-input")`, 5000);
+  await sleep(300);
+  const inName = await ev(`document.activeElement === document.querySelector("#side-files-body input.ft-input") || document.activeElement?.outerHTML.slice(0, 80)`);
+  await send("Input.insertText", { text: "typed" });
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, ...(type === "keyDown" ? { text: "\r" } : {}) });
+  const madeThere = () => readdirSync(join(home, "proj")).filter((n) => /^typed/.test(n));
+  for (let i = 0; i < 50 && !madeThere().length; i++) await sleep(100);
+  ok("HF-name-caret", inName === true && madeThere().length === 1, "a new file from a folder's menu: what's typed is its name", { inName, made: madeThere() });
 
   // ---- the way in, seen where a host's files are: inside the sidebar's box, over nothing else
   const plus = await ev(`(() => { const b = document.getElementById("sb-hosts-btn"), r = b?.getBoundingClientRect(), s = document.querySelector("nav.side").getBoundingClientRect(); return b && { text: b.textContent, w: r.width, inside: r.left >= s.left && r.right <= s.right, top: document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === b }; })()`);
