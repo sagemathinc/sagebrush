@@ -3303,6 +3303,15 @@ function edges(): Row[] {
   for (const v of ["[1e308, 1e308]", "[np.inf, -np.inf]", "[0., -1.]", "[1000., 1.]"]) for (const f of ["np.sum(a, axis=0)", "np.mean(a, axis=0)", "np.log(a)", "np.exp(a)", "np.std(a)", "np.prod(a)", "np.linalg.norm(a)", "a @ a", "np.arcsin(a)"])
     rows.push([`return ${f} + 1`, `np.array(${v}), 0, 0`, "any"]);
   rows.push(["return a.sum(1, axis=0)", "np.ones((3, 2)), 0, 0", "refuse"], ["return np.maximum(a, 0, dtype=np.float32)", "np.ones(3), 0, 0", "refuse"]);
+  // a sum that is Python's 0.0 or an np.float32: the type of what is made of it; bools beside a float32; warnings
+  for (const v of ["[2]", "[]", "[1.3, .7]"]) for (const e of ["np.sqrt(s), np.sin(s)", "s*2.0, s+a[:1], abs(s)", "np.maximum(s, 1.0)", "math.sqrt(s), float(s)"])
+    rows.push([`s = 0.0\nfor v in a: s += v\nreturn ${e}`, `np.array(${v}, np.float32), 0, 0`, "any"]);
+  rows.push(["return np.where(a > 0, a, np.bool_(True)) + 1, np.where(a > 0, a, a > 0) + 1", "np.array([16777216], np.float32), 0, 0", "any"],
+    ["return np.where(a > 0, a, np.bool_(True)) + 1", "np.array([1, 0], np.int32), 0, 0", "any"],
+    ["b = a.astype(np.float32)\nb.ravel()[0] = 99\nreturn b[0, 0]", "np.arange(6, dtype=np.int32).reshape(3, 2).T, 0, 0", "any"],
+    ["return a.astype(np.float32).sum(), (a + 0).sum()", "np.array([[1e20, 1.], [-1e20, 1.]], np.float32).T, 0, 0", "any"],
+    ["return np.sum(a, axis=0) + 1", "np.array([3e38, 3e38], np.float32), 0, 0", "any"], ["return a.sum() + 1", "np.array([3e38, 3e38], np.float32), 0, 0", "any"]);
+  for (const k of ["False", "True", "1.0"]) rows.push(["b = a.copy()\nb[x] = 7\nreturn b", `np.arange(3, dtype=np.int32), ${k}, 0`, "any"]);
   // operands in every order in memory: the result's order is NumPy's, and with it the last digit of a sum of it
   const layouts = ["m", "m.T", "m.T[::-1]", "m[::2]", "m.T[:, ::2]", "m[:1]", "m.T[:1]", "m[:, :1]", "m.T[:, :1]", "m[0]", "m[:0]", "q", "q.T"];
   const other = (s: string) => s.replace("m", "(m * 0.7)").replace("q", "(q + 0.3)");
