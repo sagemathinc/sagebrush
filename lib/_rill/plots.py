@@ -196,6 +196,8 @@ def _text_width(s, scale):
             width += _KERN.get(s[i - 1:i + 1], 0)
     # (504 points are ?pdf's 7 inches; sizes are whole points: strwidth("M", cex = k) in R 4.5.3 is that of 6, 8, 10, 12,
     # 12, 13 and 14 points for k = 0.5, 0.66, 0.83, 1, 1.03, 1.05 and 1.2)
+    if math.isinf(12 * scale):
+        return math.inf  # (past the largest double: graphics/test_15 legend-huge)
     return 0.001 * width * math.floor(12 * scale + 0.5) / 504
 
 
@@ -280,15 +282,16 @@ def _legend_text_width(v, call):
 
 def _legend_has_lines(v, lwd_given):
     """Whether the keys have room for lines. ?legend: one of lty and lwd must be specified. In R 4.5.3 lwd makes room
-    whatever its value, also NULL and NA; lty if one is above 0, or a name, also "blank"; NA alone is an error."""
+    whatever its value, also NULL and NA; lty if one is above 0, or a name, also "blank" or NA beside strings
+    (graphics/test_15 legend-lty-na); a number's NA alone is an error."""
     kinds = []
     if v is not MISSING and v is not NULL:
         if not isinstance(v, RVector) or v.type not in ("logical", "integer", "double", "character"):
             raise NotSupported("legend(lty =) of this kind of value")
         for e in v.data:
-            if v.type == "character" and e not in _LINE_TYPES or v.type == "logical" and e is not None:
+            if v.type == "character" and e is not None and e not in _LINE_TYPES or v.type == "logical" and e is not None:
                 raise NotSupported("legend(lty =) other than line type numbers or names")
-            kinds.append(None if e is None or e != e else True if v.type == "character" else e > 0)
+            kinds.append(True if v.type == "character" else None if e is None or e != e else e > 0)
     if lwd_given or True in kinds:
         return True
     return _flag(_lv(None)) if None in kinds else False
@@ -479,6 +482,10 @@ def _legend(sess, call, args, read, heading, labels):
     # its product with cex: legend-sizes-shrinking-layouts, legend-sizes-other-layouts)
     size = sess.graphics_par["cex"].data[0]
     scale = cex * size
+    if math.isinf(12 * scale):
+        # (a height past the largest double, though the character's width, not measured in points, isn't:
+        # graphics/test_15 legend-huge)
+        char_h = math.inf
     to_line = _LEG_EDGE + (_LEG_FILL[0] if has_fill else 0) - (_LEG_MERGED if merge and has_lines else 0)
     to_text = to_line + (seg_len if has_lines else 0) + x_gap
     # (an NA label is as wide as an empty one: legend-na-label)
@@ -533,7 +540,10 @@ def _legend(sess, call, args, read, heading, labels):
 
     text_x = [None if starts[k] is None else left + starts[k] + to_text * char_w + shift for k in columns]
     text_y = [top - downs[i % rows] * char_h for i in range(n)]
-    shown = _yes([("plot", read("plot"))], "plot", "legend", True)
+    # (R 4.5.3's rules and errors for plot = are barplot()'s, for 13 values: graphics/test_15 legend-plot-values)
+    shown = _legend_colour(_bar_plotted, read("plot"), "legend")
+    if shown and math.isinf(12 * scale):
+        raise NotSupported("legend(cex =) this large, drawn")
     if shown:
         parts = (True, has_fill, has_lines or symbols, has_lines, symbols)
         with mem.reserve(n, "double", extra_bytes=n * sum(b for b, there in zip(_LEG_BYTES, parts) if there)):
@@ -1076,7 +1086,8 @@ def _value_window(lim, values):
         # (the limits as they are, without the 4% other axes add: graphics/test_3 barplot-usr)
         lo, hi = lim
     if lo > hi:
-        raise NotSupported("barplot() with reversed limits of the values")
+        # (the same window the other way round: graphics/test_15 barplot-reversed)
+        return _value_window((hi, lo), values)[::-1]
     if lo == hi:
         # (40% of the value to each side, 1 around 0: graphics/test_3 barplot-equal-limits, test_5 factor-zero)
         d = 0.4 * abs(lo) if lo != 0 else 1.0
@@ -1099,8 +1110,13 @@ _BARPLOT_ARGS = ("height", "width", "space", "names.arg", "beside", "horiz", "co
                  "xlim", "ylim", "plot")
 
 
-def _bar_plotted(v):
-    """barplot(plot =) as TRUE or FALSE, or R's error for it."""
+# (those that R 4.5.3 doesn't read with plot = FALSE, whatever they are: graphics/test_15 unused-barplot)
+_BARPLOT_UNREAD = ("names.arg", "density", "angle", "border", "main", "sub", "xlab", "ylab", "xpd", "axes", "axisnames",
+                   "cex.axis", "cex.names", "axis.lty", "add", "ann", "args.legend")
+
+
+def _bar_plotted(v, fn="barplot"):
+    """barplot(plot =), or legend()'s, as TRUE or FALSE, or R's error for it."""
     # (R 4.5.3's messages, which aren't _flag()'s: NULL, strings (also "TRUE") and lists have the first, whatever their
     # length, two values the second, an NA, a NaN and logical(0) the third; other numbers are TRUE unless 0.
     # graphics/test_3 barplot-plot-na, test_6 condition-length-barplot)
@@ -1109,7 +1125,7 @@ def _bar_plotted(v):
     if v is NULL or isinstance(v, RList) or isinstance(v, RVector) and v.type == "character":
         raise _error("invalid 'x' type in 'x && y'")
     if not isinstance(v, RVector) or v.type not in ("logical", "integer", "double", "complex"):
-        raise NotSupported("barplot(plot =) of this kind of value")
+        raise NotSupported(fn + "(plot =) of this kind of value")
     if len(v.data) > 1:
         raise _error("'length = %d' in coercion to 'logical(1)'" % len(v.data))
     if not v.data or v.data[0] is None or v.data[0] != v.data[0]:
@@ -1151,7 +1167,8 @@ def _bar_heights(v, call):
 
 
 def _bar_positions(sess, args, n, shape, beside):
-    """The bars' places along their axis, one (left, middle, right) each, None where a width or space is NA."""
+    """The bars' places along their axis, one (left, middle, right) each, None where a width or space is NA; NaN or
+    infinite after such a one."""
     width, space = _arg(args, "width", _dv(1.0)), _arg(args, "space")
     grouped = beside and shape is not None
     # (the lengths are looked at before any copy is made: either may be far longer than the bars)
@@ -1165,9 +1182,8 @@ def _bar_positions(sess, args, n, shape, beside):
     widths = _numbers(RVector(width.type, given[:n], width.attrs) if len(given) > n else width, "barplot(width =)")
     # (?barplot, space: "it defaults to c(0,1) if height is a matrix and beside is TRUE, and to 0.2 otherwise")
     spaces = ([0.0, 1.0] if grouped else [0.2]) if space in (MISSING, NULL) else _numbers(space, "barplot(space =)")
-    if not widths or not spaces or any(e is not None and not math.isfinite(e) for e in spaces) \
-            or any(e is not None and not math.isfinite(e) for e in given):
-        raise NotSupported("barplot() with no or infinite widths or spaces")
+    if not widths or not spaces:
+        raise NotSupported("barplot() with no widths or spaces")
     if grouped:
         rows, cols = shape
         # (the widths start again in each group, a longer vector's rest unused: graphics/test_3 barplot-beside-widths,
@@ -1190,12 +1206,20 @@ def _bar_positions(sess, args, n, shape, beside):
     # (?barplot, space: "as a fraction of the average bar width". The average is of width as given, before it is recycled
     # or cut: c(1, 2) for three bars gives spaces of 0.3, graphics/test_3 barplot-width-recycled, and 1:3 for two
     # bars 0.4, R 4.5.3)
-    mean = None if any(e is None for e in given) else sum(float(e) for e in given) / len(given)
-    out, at = [], 0.0
+    from .summary import _LD
+    total = _LD()
+    for e in given:
+        total = total.add(_LD.of(e))
+    mean = None if any(e is None for e in given) else total.div_int(len(given)).to_double()
+    # (the places are the running sums of space and width together, as cumsum()'s, whose own precision R keeps: a width
+    # isn't lost beside a space of 1e17 that a later one takes back. R 4.5.3's midpoints for the spaces c(1e17, 0, -1e17),
+    # 1e17 1e17 0.5, and c(1e16, 0.2, 0.2), and for a NaN or infinite space: graphics/test_15 barplot-huge-spaces)
+    out, so_far = [], _LD()
     for i in range(n):
         s, w = spaces[i % len(spaces)], own[i % len(own)]
         # (an NA is passed on to all later places, R 4.5.3)
-        at = None if None in (at, s, w, mean) else at + (s * mean + w)
+        so_far = None if None in (so_far, s, w, mean) else so_far.add(_LD.of(s * mean + w))
+        at = None if so_far is None else so_far.to_double()
         out.append((None, None, None) if at is None else (at - w, at - w / 2, at))
     return out
 
@@ -1247,17 +1271,32 @@ def _bar_names(args, own, places, mids, shape, beside, call):
         placed = [x for x in at if x is not None]
         shown = dict(zip(placed, _shown_names(names, placed, "barplot(names.arg =)"))) if names.data[0] else {}
         return at, [shown.get(x) for x in at]
+    if names.type in ("integer", "double", "complex") and set(names.attrs or ()) <= {"names"}:
+        # (as.character()'s text, up to 15 digits: (1:5) / 7 has 0.142857142857143, 1e15 1e+15, 2^53 9007199254740992, NaN
+        # NaN, 100000L 100000, and NA no name; R 4.5.3's pdf(), the same as under boxes, _box_names)
+        from .base import coerce_elt
+        return at, [None if e is None else coerce_elt(e, names.type, "character") for e in names.data]
     return at, _strings(names, "barplot(names.arg =)", na=None)
 
 
 def barplot(sess, call, args):
     """barplot(height): bars for a vector, stacked or (beside = TRUE) side by side for a matrix's columns. Its value is
     the bars' midpoints, invisible when they are drawn (?barplot, Value; graphics/test_3)."""
+    height = _arg(args, "height")
+    if not (isinstance(height, RVector) and height.attrs and "dim" in height.attrs):
+        args = _without(args, "beside")  # (R 4.5.3 doesn't read it for a vector: graphics/test_15 unused-barplot)
+    elif _arg(args, "space") is MISSING:
+        # (space's default depends on it; with space given it is read after col, below)
+        args = _force_each(sess, args, ("beside",))
+    # (plot is checked before height: barplot(NULL, plot = NA) has plot's error, R 4.5.3)
+    args = _force_each(sess, args, ("space", "width", "plot"))
+    drawn = _bar_plotted(_arg(args, "plot"))
+    # (in the order R 4.5.3 reads them; without drawing col, horiz, xlim and ylim are read and the others not:
+    # graphics/test_15 unused-barplot)
+    args = _force_each(sess, args, ("names.arg", "col", "beside", "horiz", "xlim", "ylim", "border", "main", "xlab", "ylab")) if drawn \
+        else _force_each(sess, args, ("col", "beside", "horiz", "xlim", "ylim"), _BARPLOT_UNREAD)
     _only(args, _BARPLOT_ARGS, "barplot")
     _refuse(args, "barplot", ("width",))
-    # (plot is checked before height: barplot(NULL, plot = NA) has plot's error, R 4.5.3)
-    drawn = _bar_plotted(_arg(args, "plot"))
-    height = _arg(args, "height")
     beside, horiz = _yes(args, "beside", "barplot", False), _yes(args, "horiz", "barplot", False)
     main, xlab, ylab = (_string1(_arg(args, k), "barplot(%s =)" % k) for k in ("main", "xlab", "ylab"))
     n = len(height.data) if isinstance(height, RVector) else 0
@@ -1304,9 +1343,8 @@ def barplot(sess, call, args):
                 # (from the first bar's left to the last one's right, 4% more at each end: graphics/test_3 barplot-usr;
                 # the least left and the greatest right with a negative width or space, R 4.5.3)
                 lo, hi = lim or (min(p[0] for p in places), max(p[2] for p in places))
-                if lo > hi:
-                    raise NotSupported("barplot() with a reversed %slim" % axis)
-                usr += _window((lo, hi), (), axis)
+                # (reversed limits: the same window the other way round, graphics/test_15 barplot-reversed)
+                usr += _window((lo, hi), (), axis) if lo <= hi else _window((hi, lo), (), axis)[::-1]
             return usr
 
         # (colours and names are read before the page is started, so that a refused one leaves no half-drawn page; their
@@ -1336,8 +1374,8 @@ def barplot(sess, call, args):
             if base is None or end is None or not (math.isfinite(base) and math.isfinite(end)):
                 continue  # (not drawn: c(Inf, 1) with ylim = c(0, 5) has its second bar only, R 4.5.3)
             left, _, right = places[i // rows if stacked else i % len(places)]
-            if left is None:
-                continue  # (no place, after an NA width or space, with limits given: R 4.5.3 draws the others)
+            if left is None or not (math.isfinite(left) and math.isfinite(right)):
+                continue  # (no place, after an NA or infinite width or space, with limits given: R 4.5.3 draws the others)
             # (a stacked bar's colours start again at each column's foot; side by side they go on over all bars, R 4.5.3
             # and test/rill-graphics)
             fill = fills[(i % rows if stacked else i) % len(fills)]
@@ -1346,6 +1384,7 @@ def barplot(sess, call, args):
         # (the bars are there when the names' number is wrong: graphics/test_8 failed-window)
         if names_error is not None:
             raise names_error
+        names = [x if x is not None and math.isfinite(x) else None for x in names[0]], names[1]
         if names[0] and all(x is None for x in names[0]):
             # (R 4.5.3 with width = NA and xlim = c(0, 3): also when every name is empty or NA)
             raise _error("no locations are finite")
@@ -1372,10 +1411,6 @@ def _bar_fills(args, call, shape):
         return ["#BEBEBE"] if shape is None else _greys(shape[0])
     # (every colour is read, also the ones past the last bar: R 4.5.3 stops at an invalid one there)
     with mem.reserve(count, "character"):
-        if isinstance(v, RVector) and v.data and any(e is None for e in v.data):
-            # (an NA is a bar without fill, R 4.5.3)
-            return [None if e is None else _fills([("col", RVector(v.type, [e]))], "barplot", call, 1)[0]
-                    for e in v.data]
         return _fills(args, "barplot", call, count)
 
 

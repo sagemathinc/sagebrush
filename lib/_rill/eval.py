@@ -84,7 +84,16 @@ LAZY_DOTS = {"outer", "rm", "stack", "with", "within", "transform", "subset", "d
 # unevaluated too (eigen(Inf, symmetric = absent) is the matrix's error; eigen's EISPACK is never read)
 # (as.difftime of numbers never reads format and tz, and units only once tim is known to be numbers, R 4.5.3)
 LAZY_FORMALS = {"eigen": {"symmetric", "only.values", "EISPACK"}, "as.difftime": {"format", "units", "tz"},
-                "xtabs": {"subset", "na.action"}, "ftable": {"subset"}}
+                "xtabs": {"subset", "na.action"}, "ftable": {"subset"},
+                # (what is only drawn is never read with plot = FALSE, R 4.5.3: plots.py, graphics.py;
+                # graphics/test_15 unused-barplot, unused-hist, unused-boxplot)
+                "barplot": {"width", "space", "names.arg", "beside", "horiz", "density", "angle", "col", "border", "main",
+                            "sub", "xlab", "ylab", "xlim", "ylim", "xpd", "axes", "axisnames", "cex.axis", "cex.names",
+                            "plot", "axis.lty", "add", "ann", "args.legend"},
+                "hist": {"breaks", "freq", "probability", "include.lowest", "right", "col", "border", "main", "xlim",
+                         "ylim", "xlab", "ylab", "plot"},
+                "boxplot": {"range", "width", "varwidth", "notch", "outline", "names", "plot", "border", "col", "log",
+                            "pars", "ann", "horizontal", "add", "at", "data"}}
 # builtins (closures in R) that get every argument as a promise and force it when R would: match.fun looks the
 # callback up before the other arguments are forced (R 4.5.3: f <- 1; Map(f, { f <- sum; 2 }) is "object 'f' of
 # mode 'function' was not found", and Map(3, stop("x")) is the non-function error, not x)
