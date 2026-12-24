@@ -27,7 +27,7 @@ among them, as it can their files. Separate users or a container are what keep a
 The last two are kept 10 minutes for their browser when its connection goes, then ended. Closing them, or removing that
 device from the host, ends them at once. The shell isn't ended when a device is removed.
 Ending one is a hang-up, as when an ssh connection ends; the shell and the program in front in it, if they ignore that, are
-killed 3 seconds later (at once when the host itself stops). What was left to go on in the background (`nohup`, `tmux`)
+killed 3 seconds later (at once when the host itself stops, also one that was ended just before). What was left to go on in the background (`nohup`, `tmux`)
 goes on.
 
 ## Output and input
@@ -42,6 +42,11 @@ goes on.
   and nothing is typed ahead of a part that was refused.
 - When a program doesn't read, at most 1 MiB of typing waits; more is refused, and nothing of that call is typed.
 
+- With the shell open in more than one page, one is in use: the last the person went to or typed in (`term.resize` with
+  `use`). The shell has that page's size, and only that page answers what a program asks of its terminal, such as where the
+  cursor is; the host tells each page which it is (`term.pages`). When it goes, the page that joined last is.
+- Ending names the run that was meant (`term.end` with `run`): a shell started since isn't ended by a late request.
+
 ## What is logged
 
 That a terminal opened and ended, its kind, the device's fingerprint, how long, and the exit code. Never what was
@@ -49,5 +54,5 @@ typed or shown, the folder, or which sign-in.
 
 ## Limits
 
-Four of its own per browser (one that ended counts until its page has its last output, at most 10 minutes), sixteen on the host (one place is always the shell's), 10 to 500 columns, 3 to 200 rows. No
+Four of its own per browser (one that ended counts until its page has its last output, at most 10 minutes after its end: that output isn't thrown away for a new terminal, which is refused), sixteen on the host (one place is always the shell's), 10 to 500 columns, 3 to 200 rows. No
 terminal on Windows yet.
