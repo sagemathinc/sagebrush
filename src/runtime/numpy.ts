@@ -4154,6 +4154,9 @@ function setitem(a: NDArray, key: any, value: any) {
     const part = r.view;
     // (a number or an array holds no lists to look into)
     if (typeof value === "number" || value instanceof Obj.FloatBox || value instanceof NDArray) return assign(part, viewValueCheck(part.shape, conv(true)));
+    // (nor does a list of plain numbers, into floats)
+    const plain = part.ndim > 0 && a.dt.kind === "f" && Array.isArray(value) ? flatFromPy(value, null) : null;
+    if (plain !== null) return assign(part, viewValueCheck(part.shape, plain));
     return intoPart(part.shape, value, a.dt, (v) => {
       value = v;
       return assign(part, viewValueCheck(part.shape, conv(true)));
