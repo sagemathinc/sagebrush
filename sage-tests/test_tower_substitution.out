@@ -283,3 +283,112 @@ ERR TypeError
 [y*t, 2*y*t, 3*y*t, 4*y*t] | Multivariate Polynomial Ring in z, t, x over Univariate Polynomial Ring in y over Finite Field of size 7
 [x*y, 2*x*y, 3*x*y, -3*x*y] | Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
 ERR TypeError
+[0.100000000000000*t, 0.200000000000000*t, 0.300000000000000*t, 0.400000000000000*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 53 bits of precision
+[0.100000000000000*t, 0.200000000000000*t, 0.300000000000000*t, 0.400000000000000*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 53 bits of precision
+[0.100000000000000*t, 0.200000000000000*t, 0.300000000000000*t, 0.400000000000000*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 53 bits of precision
+[0.100000000000000*t, 0.200000000000000*t, 0.300000000000000*t, 0.400000000000000*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 53 bits of precision
+[0.100000000000000*t, 0.200000000000000*t, 0.300000000000000*t, 0.400000000000000*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 53 bits of precision
+[0.100000000000000*z, 0.200000000000000*z, 0.300000000000000*z, 0.400000000000000*z] | Multivariate Polynomial Ring in x, y, z over Real Field with 53 bits of precision
+[t + 0.100000000000000, 0.200000000000000, 0.300000000000000, t + 0.400000000000000] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 53 bits of precision
+[t + 0.100000000000000, 0.200000000000000, 0.300000000000000, t + 0.400000000000000] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 53 bits of precision
+[t + 0.100000000000000, 2.00000000000000*t, 3.00000000000000*t, 4.00000000000000*t + 0.100000000000000] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 53 bits of precision
+[t + 0.100000000000000, 0.200000000000000, 0.300000000000000, t + 0.400000000000000] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 53 bits of precision
+[t + 0.100000000000000, 0.200000000000000, 0.300000000000000, t + 0.400000000000000] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 53 bits of precision
+[z + 0.100000000000000, 0.200000000000000, 0.300000000000000, z + 0.400000000000000] | Multivariate Polynomial Ring in x, y, z over Real Field with 53 bits of precision
+[3.14159265358979*t, 6.28318530717959*t, 9.42477796076938*t, 12.5663706143592*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 53 bits of precision
+[3.14159265358979*t, 6.28318530717959*t, 9.42477796076938*t, 12.5663706143592*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 53 bits of precision
+[3.14159265358979*t, 6.28318530717959*t, 9.42477796076938*t, 12.5663706143592*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 53 bits of precision
+[3.14159265358979*t, 6.28318530717959*t, 9.42477796076938*t, 12.5663706143592*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 53 bits of precision
+[3.14159265358979*t, 6.28318530717959*t, 9.42477796076938*t, 12.5663706143592*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 53 bits of precision
+[3.14159265358979*z, 6.28318530717959*z, 9.42477796076938*z, 12.5663706143592*z] | Multivariate Polynomial Ring in x, y, z over Real Field with 53 bits of precision
+[t + 3.14159265358979, 6.28318530717959, 9.42477796076938, t + 12.5663706143592] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 53 bits of precision
+[t + 3.14159265358979, 6.28318530717959, 9.42477796076938, t + 12.5663706143592] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 53 bits of precision
+[t + 3.14159265358979, 2.00000000000000*t, 3.00000000000000*t, 4.00000000000000*t + 3.14159265358979] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 53 bits of precision
+[t + 3.14159265358979, 6.28318530717959, 9.42477796076938, t + 12.5663706143592] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 53 bits of precision
+[t + 3.14159265358979, 6.28318530717959, 9.42477796076938, t + 12.5663706143592] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 53 bits of precision
+[z + 3.14159265358979, 6.28318530717959, 9.42477796076938, z + 12.5663706143592] | Multivariate Polynomial Ring in x, y, z over Real Field with 53 bits of precision
+[0.1*t, 0.2*t, 0.30000000000000004*t, 0.4*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Double Field
+[0.1*t, 0.2*t, 0.30000000000000004*t, 0.4*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Double Field
+[0.1*t, 0.2*t, 0.30000000000000004*t, 0.4*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Double Field
+[0.1*t, 0.2*t, 0.30000000000000004*t, 0.4*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Double Field
+[0.1*t, 0.2*t, 0.30000000000000004*t, 0.4*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Double Field
+[0.1*z, 0.2*z, 0.30000000000000004*z, 0.4*z] | Multivariate Polynomial Ring in x, y, z over Real Double Field
+[t + 0.1, 0.2, 0.30000000000000004, t + 0.4] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Double Field
+[t + 0.1, 0.2, 0.30000000000000004, t + 0.4] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Double Field
+[t + 0.1, 2.0*t, 3.0*t, 4.0*t + 0.1] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Double Field
+[t + 0.1, 0.2, 0.30000000000000004, t + 0.4] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Double Field
+[t + 0.1, 0.2, 0.30000000000000004, t + 0.4] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Double Field
+[z + 0.1, 0.2, 0.30000000000000004, z + 0.4] | Multivariate Polynomial Ring in x, y, z over Real Double Field
+[0.10000000000000000000000000000*t, 0.20000000000000000000000000000*t, 0.30000000000000000000000000000*t, 0.40000000000000000000000000000*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 100 bits of precision
+[0.10000000000000000000000000000*t, 0.20000000000000000000000000000*t, 0.30000000000000000000000000000*t, 0.40000000000000000000000000000*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 100 bits of precision
+[0.10000000000000000000000000000*t, 0.20000000000000000000000000000*t, 0.30000000000000000000000000000*t, 0.40000000000000000000000000000*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 100 bits of precision
+[0.10000000000000000000000000000*t, 0.20000000000000000000000000000*t, 0.30000000000000000000000000000*t, 0.40000000000000000000000000000*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 100 bits of precision
+[0.10000000000000000000000000000*t, 0.20000000000000000000000000000*t, 0.30000000000000000000000000000*t, 0.40000000000000000000000000000*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 100 bits of precision
+[0.10000000000000000000000000000*z, 0.20000000000000000000000000000*z, 0.30000000000000000000000000000*z, 0.40000000000000000000000000000*z] | Multivariate Polynomial Ring in x, y, z over Real Field with 100 bits of precision
+[t + 0.10000000000000000000000000000, 0.20000000000000000000000000000, 0.30000000000000000000000000000, t + 0.40000000000000000000000000000] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 100 bits of precision
+[t + 0.10000000000000000000000000000, 0.20000000000000000000000000000, 0.30000000000000000000000000000, t + 0.40000000000000000000000000000] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 100 bits of precision
+[t + 0.10000000000000000000000000000, 2.0000000000000000000000000000*t, 3.0000000000000000000000000000*t, 4.0000000000000000000000000000*t + 0.10000000000000000000000000000] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 100 bits of precision
+[t + 0.10000000000000000000000000000, 0.20000000000000000000000000000, 0.30000000000000000000000000000, t + 0.40000000000000000000000000000] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 100 bits of precision
+[t + 0.10000000000000000000000000000, 0.20000000000000000000000000000, 0.30000000000000000000000000000, t + 0.40000000000000000000000000000] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Real Field with 100 bits of precision
+[z + 0.10000000000000000000000000000, 0.20000000000000000000000000000, 0.30000000000000000000000000000, z + 0.40000000000000000000000000000] | Multivariate Polynomial Ring in x, y, z over Real Field with 100 bits of precision
+[1/3*t, 2/3*t, t, 4/3*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[1/3*t, 2/3*t, t, 4/3*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[1/3*t, 2/3*t, t, 4/3*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[1/3*t, 2/3*t, t, 4/3*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[1/3*t, 2/3*t, t, 4/3*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[1/3*z, 2/3*z, z, 4/3*z] | Multivariate Polynomial Ring in x, y, z over Rational Field
+[t + 1/3, 2/3, 1, t + 4/3] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[t + 1/3, 2/3, 1, t + 4/3] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[t + 1/3, 2*t, 3*t, 4*t + 1/3] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[t + 1/3, 2/3, 1, t + 4/3] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[t + 1/3, 2/3, 1, t + 4/3] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[z + 1/3, 2/3, 1, z + 4/3] | Multivariate Polynomial Ring in x, y, z over Rational Field
+[2*t, 4*t, 6*t, 8*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[2*t, 4*t, 6*t, 8*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[2*t, 4*t, 6*t, 8*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[2*t, 4*t, 6*t, 8*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[2*t, 4*t, 6*t, 8*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[2*z, 4*z, 6*z, 8*z] | Multivariate Polynomial Ring in x, y, z over Rational Field
+[t + 2, 4, 6, t + 8] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[t + 2, 4, 6, t + 8] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[t + 2, 2*t, 3*t, 4*t + 2] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[t + 2, 4, 6, t + 8] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[t + 2, 4, 6, t + 8] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[z + 2, 4, 6, z + 8] | Multivariate Polynomial Ring in x, y, z over Rational Field
+[t, 2*t, 3*t, 4*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[t, 2*t, 3*t, 4*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[t, 2*t, 3*t, 4*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[t, 2*t, 3*t, 4*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[t, 2*t, 3*t, 4*t] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[z, 2*z, 3*z, 4*z] | Multivariate Polynomial Ring in x, y, z over Rational Field
+[t + 1, 2, 3, t + 4] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[t + 1, 2, 3, t + 4] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[t + 1, 2*t, 3*t, 4*t + 1] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[t + 1, 2, 3, t + 4] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[t + 1, 2, 3, t + 4] | Univariate Polynomial Ring in t over Univariate Polynomial Ring in s over Rational Field
+[z + 1, 2, 3, z + 4] | Multivariate Polynomial Ring in x, y, z over Rational Field
+True True True
+[a, 2.00000000000000*a, 3.00000000000000*a, 4.00000000000000*a] | Multivariate Polynomial Ring in a, b over Real Field with 53 bits of precision
+[a, 2.00000000000000*a, 3.00000000000000*a, 4.00000000000000*a] | Multivariate Polynomial Ring in a, b over Real Field with 53 bits of precision
+[a, 2.00000000000000*a, 3.00000000000000*a, 4.00000000000000*a] | Multivariate Polynomial Ring in a, b over Real Field with 53 bits of precision
+[7.00000000000000*a, 10.0000000000000*a, 15.0000000000000*a, 22.0000000000000*a] | Multivariate Polynomial Ring in a, b over Real Field with 53 bits of precision
+[a, 2.0*a, 3.0*a, 4.0*a] | Multivariate Polynomial Ring in a, b over Real Double Field
+[a, 2.0*a, 3.0*a, 4.0*a] | Multivariate Polynomial Ring in a, b over Real Double Field
+[a, 2.0*a, 3.0*a, 4.0*a] | Multivariate Polynomial Ring in a, b over Real Double Field
+[7.0*a, 10.0*a, 15.0*a, 22.0*a] | Multivariate Polynomial Ring in a, b over Real Double Field
+[a, 2.00000000000000*a, 3.00000000000000*a, 4.00000000000000*a] | Multivariate Polynomial Ring in a, b over Real Field with 53 bits of precision
+[a, 2.00000000000000*a, 3.00000000000000*a, 4.00000000000000*a] | Multivariate Polynomial Ring in a, b over Real Field with 53 bits of precision
+[a, 2.00000000000000*a, 3.00000000000000*a, 4.00000000000000*a] | Multivariate Polynomial Ring in a, b over Real Field with 53 bits of precision
+[7.00000000000000*a, 10.0000000000000*a, 15.0000000000000*a, 22.0000000000000*a] | Multivariate Polynomial Ring in a, b over Real Field with 53 bits of precision
+[a, 2.0*a, 3.0*a, 4.0*a] | Multivariate Polynomial Ring in a, b over Real Double Field
+[a, 2.0*a, 3.0*a, 4.0*a] | Multivariate Polynomial Ring in a, b over Real Double Field
+[a, 2.0*a, 3.0*a, 4.0*a] | Multivariate Polynomial Ring in a, b over Real Double Field
+[7.0*a, 10.0*a, 15.0*a, 22.0*a] | Multivariate Polynomial Ring in a, b over Real Double Field
+[a, 2.00000000000000*a, 3.00000000000000*a, 4.00000000000000*a] | Multivariate Polynomial Ring in a, b over Real Field with 53 bits of precision
+[a, 2.00000000000000*a, 3.00000000000000*a, 4.00000000000000*a] | Multivariate Polynomial Ring in a, b over Real Field with 53 bits of precision
+[a, 2.00000000000000*a, 3.00000000000000*a, 4.00000000000000*a] | Multivariate Polynomial Ring in a, b over Real Field with 53 bits of precision
+[7.00000000000000*a, 10.0000000000000*a, 15.0000000000000*a, 22.0000000000000*a] | Multivariate Polynomial Ring in a, b over Real Field with 53 bits of precision
+[a, 2.0*a, 3.0*a, 4.0*a] | Multivariate Polynomial Ring in a, b over Real Double Field
+[a, 2.0*a, 3.0*a, 4.0*a] | Multivariate Polynomial Ring in a, b over Real Double Field
+[a, 2.0*a, 3.0*a, 4.0*a] | Multivariate Polynomial Ring in a, b over Real Double Field
+[7.0*a, 10.0*a, 15.0*a, 22.0*a] | Multivariate Polynomial Ring in a, b over Real Double Field

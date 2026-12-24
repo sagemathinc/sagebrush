@@ -57,3 +57,13 @@ for c in (sqrt(2), pi, qq):
 print(bool(f.subs(x=I, y=M)[1,1] == 4*I*z), bool(f(u, M, I)[0,0] == I*u), bool(f(I, u, M)[0,0] == I*u))
 rows(lambda: f(u, I2, 2)); rows(lambda: f(I2, u, v)); rows(lambda: f(W, v, 1)); rows(lambda: f(1, u, W))
 T = GF(7)['z,t,x'].gen(1); rows(lambda: (X*Y*Z)(T, M, y1)); rows(lambda: (X*Y*Z)(T, M, y2)); rows(lambda: (X*Y*Z).subs(z=y2, y=M)); rows(lambda: (X*Y*Z).subs(z=H, y=matrix(GF(5), 2, [1, 2, 3, 4])))
+
+# a real number beside a matrix and a polynomial over polynomials stays a real number, and the matrix over doubles beside RR
+t = QQ['s']['t'].gen(); tz = ZZ['s']['t'].gen(); g = x*y + z; p = (10*x - 1)*y*z; I2 = identity_matrix(2); D = matrix(RDF, 2, [1, 2, 3, 4]); a = RR['a,b'].gen(); d = RDF['a,b'].gen()
+for c in (RR(0.1), RR(pi), RDF(0.1), RealField(100)(0.1), 1/3, 2, True):
+    for h in (f, g):
+        rows(lambda: h(c, M, t)); rows(lambda: h(M, c, t)); rows(lambda: h(t, M, c)); rows(lambda: h.subs(x=c, y=M, z=t)); rows(lambda: h(c, M, tz)); rows(lambda: h.subs(x=c, y=M))
+print(p(0.1, I2, t) == 0, p.subs(x=0.1, y=I2, z=t) == 0, p(1/10, I2, t) == 0)
+for F in (f, RR['x,y,z'](f), RDF['x,y,z'](f)):
+    for b in (a, d):
+        rows(lambda: F(D, b, 1)); rows(lambda: F(b, D, 1)); rows(lambda: F(M, b, 1)); rows(lambda: F(b, D, M.change_ring(RR)))

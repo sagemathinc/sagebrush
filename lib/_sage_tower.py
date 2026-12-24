@@ -57,17 +57,6 @@ class _TowerRing(_poly.PolynomialRing_):
         """The variables of the coefficients, () for fractions and SR."""
         return () if self._symbolic or self._field else tuple(self._inner.variable_names())
 
-    def _no_map_either_way(self, F):
-        """Whether F, in several variables, has those of this ring and its
-        coefficients, but not in this order: QQ['n']['m'] and QQ['m,n'] have
-        no map either way and no common ring in Sage, QQ['n,m'] takes the
-        first, and QQ['n']['m'] and ZZ['m,n'] have a common ring."""
-        inner, names = self._coefficient_names(), F.variable_names()
-        if not inner or self._name in inner or not set(inner + (self._name,)) <= set(names) or _multi._nested(F.base_ring()):
-            return False
-        at = [names.index(n) for n in inner]
-        return at == sorted(at) and names.index(self._name) < at[-1] and _multi._base_coerces(self._inner.base_ring(), F.base_ring())
-
     def _flat_ring(self):
         A = self._inner
         names = A.variable_names() + (self._name,)
@@ -367,8 +356,6 @@ class _TowerPolynomial:
         try:
             if not self._ring._symbolic and isinstance(other, _multi.MFraction) and other.parent().ring() != self._ring._inner:
                 return self._flat_value() == other
-            if isinstance(other, _multi.MPolynomial) and other.parent() != self._ring._inner and self._ring._no_map_either_way(other.parent()):
-                return False
             if isinstance(other, _frac.FractionFieldElement) and isinstance(other.numerator(), _TowerPolynomial):
                 return other == self
             a, b = self._pair(other)

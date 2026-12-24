@@ -4137,6 +4137,9 @@ def _with_matrices(f, vals):
         # (matrices and numbers: their own arithmetic, but 1/2 is 3 modulo 5)
         reduces = lambda v: _is_matrix(v) and v.base_ring() is _sa().QQ and _ring_kind(B) in ("mod", "ff") and B.is_field()
         return [v.change_ring(B) if i in used and reduces(v) else v for i, v in enumerate(vals)]
+    inexact = [P for P in [B] + [_coefficient_ring(vals[i]) for i in used] if _ring_kind(P) in ("real", "complex")]
+    if len({"Double" in type(P).__name__ for P in inexact}) > 1:
+        return vals  # (doubles beside RR: the operations tell which of them the entries are over)
     S = None
     for i in used:
         v = vals[i]
@@ -4147,7 +4150,7 @@ def _with_matrices(f, vals):
                 raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (S, _parent_text(v)))
             S = T
         P = Q.base_ring() if Q is not None else v.base_ring() if _is_matrix(v) else _sa().parent(v)
-        if P is B or type(v) is int:
+        if P is B or type(v) in (int, bool):
             continue
         if _is_matrix(v) and P is _sa().QQ and B is f._ring._base and _ring_kind(B) in ("mod", "ff") and B.is_field():
             continue  # (1/2 is 3 modulo 5: a coefficient acts on the matrix)
@@ -4182,13 +4185,15 @@ def _with_matrices(f, vals):
 
 def _beside_tower(vals, used):
     """The values, matrices beside polynomials of which one is over polynomials, with the polynomials in the ring where
-    they meet: t*M for t in GF(7)['z,t,x'] meets no y in GF(7)['y']['z'], but t*y does."""
+    they meet: t*M for t in GF(7)['z,t,x'] meets no y in GF(7)['y']['z'], but t*y does.  Numbers are left as they
+    are: 0.1*M*t is over RR, while 0.1 + t is a polynomial over QQ."""
     out, zero = list(vals), 0
+    used = [i for i in used if not _is_matrix(vals[i]) and _polynomial_ring_of(vals[i]) is not None]
     try:
         for i in used:
-            zero = zero if _is_matrix(vals[i]) else zero + 0 * vals[i]
+            zero = zero + 0 * vals[i]
         for i in used:
-            out[i] = vals[i] if _is_matrix(vals[i]) else vals[i] + zero
+            out[i] = vals[i] + zero
     except (TypeError, NotImplementedError):
         return vals
     return out
