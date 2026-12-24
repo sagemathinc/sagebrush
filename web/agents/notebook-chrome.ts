@@ -53,6 +53,8 @@ export type NotebookChrome = {
   mode(): void;
   /** the connection's word beside where it runs ("" for none) */
   status(text: string): void;
+  /** it runs in another place now: said, and its kernel not started */
+  moved(): void;
   /** the kernel's own status ("loading…", "ready …", "error: …"), as WorkerKernel says it */
   kernelStatus(text: string): void;
   /** once the notebook is attached: the toolbar wired to it */
@@ -69,13 +71,15 @@ export type NotebookChrome = {
 /**
  * The chrome of a notebook mounted in `art` (whose component's root is `nbRoot`): its toolbar wired to `comp()`, a
  * kernel `kernel()` of this browser's (WorkerKernel: started on the first Run), `mod()` the component's module.
- * `where`: the line's words for where it runs; `whereTitle`, more of it. `name` and `path`: the file's. File's items
+ * `where`: the line's words for where it runs; `whereTitle`, more of it; `runsIn`: that place's name ("this browser"). Each
+ * may change (a notebook moved to another interpreter): moved() then says them again. `other`: the other place it can run,
+ * offered in ⋯. `name` and `path`: the file's. File's items
  * that need its place: `address` (Copy address), `saveCopy` (Save a copy…, beside it). `history`: a TimeTravel kept
  * in this browser under that key (null: none here). `pyFiles`: Python's files (the kernel is the caller's own, given
  * them at each start: pyFilesNow, pyFileMessage).
  */
 export function notebookChrome(o: {
-  art: HTMLElement; nbRoot: HTMLElement; path: string; where: string; whereTitle?: string; savedIn: string;
+  art: HTMLElement; nbRoot: HTMLElement; path: string; where: () => string; whereTitle?: () => string; runsIn?: () => string; other?: () => { label: string; title: string; run: () => void } | null; savedIn: string;
   comp(): any; mod(): any; kernel(): any; text(): string; flush(): Promise<void>;
   address?: string | null; saveCopy?: (name: string, bytes: Uint8Array) => Promise<string>;
   history?: string | null; pyFiles?: boolean; workspace?: () => Promise<unknown>;
@@ -91,7 +95,7 @@ export function notebookChrome(o: {
   // (under it: where it runs, the kernel's state (its details from it), and saved or not)
   const line = el("div", "hnb-line");
   const where = el("span", "hnb-where"), saved = el("span", "hnb-saved", "");
-  if (o.whereTitle) where.title = o.whereTitle;
+  const runsIn = () => o.runsIn?.() ?? "this browser";
   const kbtn = Object.assign(el("button", "hnb-kstate"), { type: "button" }) as HTMLButtonElement;
   kbtn.setAttribute("aria-haspopup", "dialog");
   kbtn.setAttribute("aria-expanded", "false");
@@ -109,21 +113,22 @@ export function notebookChrome(o: {
   document.body.append(T.fileMenu, T.moreMenu, docDlg.dlg);
   const folder = o.path.replace(/\/[^/]*$/, "") || "/";
   let kstatus = "", alive = true, running = 0;
-  const showWhere = () => { where.textContent = `${o.where}${kstatus ? ` · ${kstatus}` : ""}`; };
+  const showWhere = () => { where.title = o.whereTitle?.() ?? ""; where.textContent = `${o.where()}${kstatus ? ` · ${kstatus}` : ""}`; };
   showWhere();
   // ---- the kernel's state: from the kernel's status (loading…, ready, error: …) and the cells running; an error keeps
   //      its whole text, shown in its details
   let kstate: KernelState = "off", kerror = "", kready = "", kwhen = 0;
   const STATE_WORD: Record<KernelState, string> = { off: "not started", starting: "starting", idle: "idle", busy: "busy", error: "error" };
-  const STATE_TITLE: Record<KernelState, string> = {
-    off: "The kernel starts in this browser at the first Run", starting: "Starting the kernel in this browser", idle: "The kernel in this browser is ready",
-    busy: "The kernel in this browser is running cells", error: "The kernel failed: its details say why",
-  };
+  const stateTitle = (s: KernelState) => ({
+    off: `The kernel starts ${at()} at the first Run`, starting: `Starting the kernel ${at()}`, idle: `The kernel ${at()} is ready`,
+    busy: `The kernel ${at()} is running cells`, error: "The kernel failed: its details say why",
+  })[s];
+  const at = () => (runsIn() === "this browser" ? "in this browser" : `on ${runsIn()}`);
   const showState = () => {
     const s: KernelState = kstate === "idle" && running > 0 ? "busy" : kstate;
     kbtn.dataset.state = s;
     kbtn.textContent = STATE_WORD[s];
-    kbtn.title = `${STATE_TITLE[s]} (details)`;
+    kbtn.title = `${stateTitle(s)} (details)`;
     if (!kpop.hidden) drawPop();
   };
   const setKernel = (s: KernelState, err = "") => { kstate = s; kwhen = Date.now(); if (s === "error") kerror = err; showState(); };
@@ -135,14 +140,15 @@ export function notebookChrome(o: {
   };
   showState();
   function drawPop() {
-    const rows: [string, string][] = [["Runs in", "this browser"], ["Notebook", o.path], ["Kernel", STATE_WORD[kbtn.dataset.state as KernelState] ?? kstate]];
+    const rows: [string, string][] = [[runsIn() === "this browser" ? "Runs in" : "Runs on", runsIn()], ["Notebook", o.path], ["Kernel", STATE_WORD[kbtn.dataset.state as KernelState] ?? kstate]];
     if (kready) rows.push(["Interpreter", kready.replace(/^ready \(?/, "").replace(/\)$/, "")]);
     if (kstatus) rows.push(["Connection", kstatus]);
     if (kwhen) rows.push(["Since", new Date(kwhen).toLocaleTimeString()]);
     const dl = el("dl", "hnb-kinfo");
     for (const [k, v] of rows) dl.append(el("dt", "", k), el("dd", "", v));
     const kids: Node[] = [dl];
-    if (o.whereTitle) kids.push(el("p", "muted hnb-knote", o.whereTitle));
+    const more = o.whereTitle?.();
+    if (more) kids.push(el("p", "muted hnb-knote", more));
     if (kstate === "error" && kerror) {
       kids.push(el("b", "", "Error"));
       kids.push(Object.assign(el("pre", "hnb-kerr", kerror), { tabIndex: 0 }));
@@ -167,7 +173,7 @@ export function notebookChrome(o: {
     warnEl.replaceChildren(el("span", "", text), ...actions.map((a) => { const b = btn(a.label); b.onclick = a.run; return b; }));
     warnEl.hidden = false;
   };
-  const startKernel = () => { const kernel = o.kernel(); if (kernel && !kernel.worker) { try { kernel.start(); } catch (e) { setKernel("error", String((e as Error)?.message ?? e)); } } };
+  const startKernel = () => { const kernel = o.kernel(); if (kernel && (!kernel.worker || kernel.worker.dead)) { try { kernel.start(); } catch (e) { setKernel("error", String((e as Error)?.message ?? e)); } } };
   const restartKernel = () => { const kernel = o.kernel(); if (kernel?.worker) o.comp()?.restart(); else startKernel(); };
 
   // ---- the toolbar, wired as the notebook page's (index.html), on this notebook, once it's loaded
@@ -240,10 +246,16 @@ export function notebookChrome(o: {
   const addMd = item("+ Text cell", "Add a Markdown (text) cell at the end", "M");
   addMd.dataset.nb = "addtext";
   addMd.onclick = () => o.comp()?.addCell("", null, true, "markdown");
-  const restartItem = item("Restart interpreter", "A fresh interpreter in this browser; the outputs stay, marked stale");
+  const restartItem = item("Restart interpreter", "A fresh interpreter; the outputs stay, marked stale");
   restartItem.dataset.nb = "restart";
   restartItem.onclick = () => restartKernel();
   M.append(searchItem, el("hr"), addMd, restartItem);
+  // (another place it can run)
+  const otherItem = item("");
+  otherItem.dataset.nb = "runon";
+  otherItem.onclick = () => o.other?.()?.run();
+  const showOther = () => { const x = o.other?.() ?? null; otherItem.hidden = !x; if (x) { otherItem.textContent = x.label; otherItem.title = x.title; } };
+  if (o.other) M.append(otherItem);
   const figuresGroup = menuGroup(M, "Figures", "figures", () => syncFigures());
   figuresGroup.button.title = "How this notebook's figures are shown, in every language (kept in the notebook), unless its code chooses otherwise";
   const figureItems = ([["auto", "Auto", "An SVG, sharp at any zoom; for a figure whose SVG would be over 1 MiB, a sharp PNG"], ["svg", "SVG", "Always the SVG, however many points a figure has"], ["png", "PNG", "A PNG drawn at twice the size; SVG if PNG can't be drawn"]] as const).map(([f, label, title]) => {
@@ -265,8 +277,9 @@ export function notebookChrome(o: {
   const termItem = item("Terminal", "A bash shell on your workspace's files");
   termItem.dataset.nb = "terminal";
   termItem.onclick = () => void shell?.toggle();
+  let filesItem: HTMLButtonElement | null = null;
   if (o.pyFiles) {
-    const filesItem = item("Python's files", "Files in your browser, which Python's open() reads and writes");
+    filesItem = item("Python's files", "Files in your browser, which Python's open() reads and writes");
     filesItem.dataset.nb = "pyfiles";
     filesItem.setAttribute("aria-pressed", "false");
     filesItem.onclick = () => showPyFiles(pyPanel.hidden === true);
@@ -474,7 +487,17 @@ export function notebookChrome(o: {
     mode: () => showMode(o.comp()?.mode ?? "python"),
     status: (t) => { kstatus = t; showWhere(); if (!kpop.hidden) drawPop(); },
     kernelStatus,
+    moved() {
+      const here = runsIn() === "this browser";
+      kready = kerror = "";
+      setKernel("off");
+      showWhere(); showOther();
+      if (filesItem) filesItem.hidden = !here;
+      if (!here) showPyFiles(false);
+    },
     wire() {
+      showOther();
+      if (filesItem) filesItem.hidden = runsIn() !== "this browser";
       const comp = o.comp();
       showMode(comp.mode);
       comp.on("mode", (m: string) => showMode(m));
