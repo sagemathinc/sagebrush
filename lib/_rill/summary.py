@@ -815,7 +815,8 @@ def _mean(values, n):
                 break
             parts.append(rest)
     except ValueError:
-        # (Inf and -Inf)
+        # (Inf and -Inf.  This and OverflowError are fsum's in the browser's Python as in CPython: vec/test_90.R,
+        # mean-missing and mean-overflowing-sum, run in both)
         return math.nan
     except OverflowError:
         # (a sum on the way past the largest double)

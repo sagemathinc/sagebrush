@@ -1604,6 +1604,26 @@
    "class": "r-inexact",
    "reason": "R 4.5.3's mean of doubles isn't the exact mean rounded here, Rill's is (design/rill.md section 14): its last digit is another one",
    "sha256": "8567756b214e0284c5bfce530cce1ceeec25a404d9508d7763e204aa725af8ac"
+  },
+  "rill-tests/vec/test_90.R#mean-largest-double": {
+   "class": "r-inexact",
+   "reason": "R 4.5.3's mean of doubles isn't the exact mean rounded here, Rill's is (design/rill.md section 14): Inf for three, six and seven copies of the largest double",
+   "sha256": "84af9caf724f9dbfe6ff3b3be5053e693ed2a0cbc0e4f50aa74c231475fd5e3d"
+  },
+  "rill-tests/vec/test_90.R#mean-overflow-cancelling": {
+   "class": "r-inexact",
+   "reason": "R 4.5.3's mean of doubles isn't the exact mean rounded here, Rill's is (design/rill.md section 14): 0 for 0.2",
+   "sha256": "f6d39e4e950db2941a4feed096ec259ced7711c7dc4eaec68b9a4ddc7f5b2428"
+  },
+  "rill-tests/vec/test_90.R#mean-in-summary": {
+   "class": "r-inexact",
+   "reason": "R 4.5.3's mean of doubles isn't the exact mean rounded here, Rill's is (design/rill.md section 14): 1 for 1/3 in summary()",
+   "sha256": "85d7f55187a608667ecba5d7a545ffa9236f171058269482cf7f679d56581b37"
+  },
+  "rill-tests/vec/test_90.R#mean-in-median": {
+   "class": "r-inexact",
+   "reason": "R 4.5.3's mean of doubles isn't the exact mean rounded here, Rill's is (design/rill.md section 14): the last digit of median()",
+   "sha256": "734597a329a8a1b3ba52e09a098c34a6f6f45523584ae966dc88f53e80aeebcd"
   }
  },
  "format": 1

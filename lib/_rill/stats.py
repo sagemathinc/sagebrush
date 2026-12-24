@@ -12,7 +12,7 @@ What R gives, observed:
   x[j + 1] for type 2's 1/2.  Probabilities within 100 eps outside [0, 1] are moved to it; the names are the
   percentages to `digits` significant digits in fixed notation, without trailing zeros (NA's name is empty).
 - median: x[NA_integer_] for an NA (na.rm = FALSE) or no values; an odd length's middle element in x's own type
-  (TRUE for logicals); else the mean of the two middle ones (mean's extended-precision rule).
+  (TRUE for logicals); else the mean of the two middle ones (summary._mean).
 - var and sd: the extended-precision sum over n, rounded to a double, is the mean; the squared deviations from it
   are summed in extended precision and divided by n - 1 there, then rounded once; sd is var's square root.
   Strings and complex numbers are coerced as as.double coerces them, with R's warnings.

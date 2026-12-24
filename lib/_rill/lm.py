@@ -333,7 +333,7 @@ def summary_lm(sess, obj, call=None):
             rows.append(names[col]); est.append(b); se.append(s); tv.append(t)
             pv.append(_tail(sess, "t", t, rdf) if rdf and t == t else math.nan)
         f = fit.data
-        # (R's sums and mean in extended precision: with y near 1e15 the fitted values' spread survives)
+        # (R's sums in extended precision: with y near 1e15 the fitted values' spread survives; the mean: summary._mean)
         if intercept:
             from . import summary
             m = summary._mean(lambda: iter(f), len(f))

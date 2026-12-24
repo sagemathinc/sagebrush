@@ -66,3 +66,19 @@ f <- function(n, m) { r <- sort(c(1i, complex(real = c(rep(0, n - m), rep(-0, m)
 for (n in c(6, 7, 8, 21, 22, 23)) print(c(f(n, 1), f(n, 3)))
 #-- seq-length-integer-end
 sprintf("%.17g", seq(FALSE, 7L, length.out = 50)[c(30, 40, 49)]); sprintf("%.17g", seq(0L, 1L, length.out = 11)[c(4, 7, 8)]); sprintf("%.17g", seq(0L, 1.1, length.out = 12)[c(4, 7, 8)])
+#-- mean-largest-double
+b <- 1.7976931348623157e308
+c(mean(b), mean(c(b, b)), mean(c(b, b, b)), mean(rep(b, 6)), mean(rep(b, 7)), mean(rep(b, 8)))
+#-- mean-overflow-cancelling
+b <- 1.7976931348623157e308
+mean(c(b, b, 1, -b, -b))
+#-- mean-in-summary
+summary(c(1e19, 1, -1e19))
+summary(data.frame(x = c(1e19, 1, -1e19)))
+#-- mean-in-median
+print(median(c(1.2810473911972924, 1.110494075168278e-16)), digits = 17)
+print(quantile(c(1.2810473911972924, 1.110494075168278e-16), 0.5, type = 2), digits = 17)
+print(Re(median(complex(real = c(1.2810473911972924, 1.110494075168278e-16), imaginary = 1:2))), digits = 17)
+#-- mean-integer-long
+print(mean(c(rep(13L, 202), rep(12L, 4948))), digits = 17)
+print(mean(rep(c(TRUE, FALSE, TRUE), c(202, 4948, 37))), digits = 17)
