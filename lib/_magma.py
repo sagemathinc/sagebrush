@@ -876,11 +876,17 @@ class MSeq(list):
         return _str(self)
 
 
+def _is_poly(x):
+    return isinstance(x, (_sp.Polynomial, _MFFPoly)) or _MMPoly is not None and isinstance(x, _MMPoly)
+
+
 def _product_ring(R, S, pos):
     # A common parent is stricter than coercion by value: 1/2 can be
     # reduced mod 7, but Q and GF(7) have no common universe.
-    if R is S:
+    if R is S or isinstance(R, _MModSpace) and R == S:
         return R
+    if isinstance(R, _MModSpace) or isinstance(S, _MModSpace):
+        return None
     if isinstance(R, _MFinField) and isinstance(S, _MFinField):
         return _cat_field(MSeq([], R), MSeq([], S), pos)
     d, e = _udesc(R), _udesc(S)
@@ -943,8 +949,10 @@ class _MPairUniverse:
         for R, v in zip(self.rings, x):
             if isinstance(v, (MSeq, MRange, MSet, MTuple)):
                 return _NOCOERCE
-            y = _ff_into(R, v, budget) if isinstance(R, _MFinField) else _coerce_struct(v, R)
-            if isinstance(y, _smat.Matrix) and y.base_ring() != R.base_ring():
+            if not _num(v) and (_is_poly(v) or isinstance(v, _MResElt) or isinstance(R, _MModSpace)):
+                v = _more().part_into(R, v)
+            y = v if v is _NOCOERCE else _ff_into(R, v, budget) if isinstance(R, _MFinField) else v if isinstance(R, _MModSpace) else _coerce_struct(v, R)
+            if isinstance(y, _smat.Matrix) and not isinstance(R, _MModSpace) and y.base_ring() != R.base_ring():
                 y = y.change_ring(R.base_ring())
             if y is None or y is _NOCOERCE:
                 return _NOCOERCE
@@ -1011,6 +1019,15 @@ class _MIntFact(MSeq):
     def _table_copy(v, t):
         # (an assigned copy, F := Factorization(n), is a factorization too)
         return _MIntFact(t, v.universe)
+
+
+def _fact_like(old, new):
+    """new, the component of a tuple in old's place: an integer's factorization when old is one, as Magma's."""
+    if isinstance(old, _MIntFact) and type(new) is MSeq:
+        t = _MIntFact(new, new.universe)
+        t._inf = getattr(new, "_inf", None)
+        return t
+    return new
 
 
 def _fact_ok(F):
@@ -3071,7 +3088,7 @@ def _fixed_universe(c):
 _LIKE_DEPTH_MAX = 100
 
 
-def _like(c, val, refuse, depth=2):
+def _like(c, val, refuse, depth=2, spent=None):
     """val made an element of the same universe as c (the first defined
     element of the collection val goes into), all the way down, or
     refused: Magma fixed one universe for the collection's elements
@@ -3087,6 +3104,10 @@ def _like(c, val, refuse, depth=2):
     depth is val's level in the value it goes into (an element of a
     sequence is at level 2): past 100 it is refused in words, before the
     host's recursion limit, whatever bounds the caller has (HARD-934-1)."""
+    # (spent: the entries of the matrices that the scalars in the whole of val become)
+    if type(val) is int and type(c) is int:
+        return val
+    spent = [0] if spent is None else spent
     if depth > _LIKE_DEPTH_MAX and isinstance(val, (MSeq, MSet, MTuple, MRange)):
         raise MagmaError("a value nested more than %d deep is not supported yet" % _LIKE_DEPTH_MAX)
     if isinstance(c, MRange):
@@ -3105,7 +3126,10 @@ def _like(c, val, refuse, depth=2):
         u = _fixed_universe(c)
         if isinstance(u, _MMRing) and isinstance(c, MSeq):
             return MSeq(_into_universe(val, u, "seq"), u)
-        known = u is not None and (_udesc(u) is not None or isinstance(u, (_MFinField, _MPairUniverse)) or _is_perm_group(u))
+        known = u is not None and (_udesc(u) is not None or isinstance(u, (_MFinField, _MPairUniverse, _MResRing, _MFFPolyRing, _MVectorSpace))
+                                   or _is_perm_group(u) or u is c.universe and isinstance(u, (MSet, MSeq, MRange)))
+        if isinstance(u, _MVectorSpace):
+            _vspace_admit(u, len(val), ":=")
         budget = [] if isinstance(u, _MPairUniverse) else None
         # (else the elements are made like c's first defined element; an
         # emptied c keeps its sample, CORR-9348-FU1)
@@ -3119,7 +3143,7 @@ def _like(c, val, refuse, depth=2):
             if inner is not None and u is None and isinstance(val, MSeq) and not len(val) and _row_depth(inner) < _KNOWN:
                 x = _stands_for(val)
                 if isinstance(x, MSeq):  # ([[1/2]] emptied, put beside [[]]: its rows' universe stays)
-                    t = MSeq([], c.universe, _like(inner, x, refuse, depth + 1))
+                    t = MSeq([], c.universe, _like(inner, x, refuse, depth + 1, spent))
                     t._inf = getattr(c, "_inf", None)
                     return t
         out = []
@@ -3127,12 +3151,12 @@ def _like(c, val, refuse, depth=2):
             if x is _UNDEF:
                 out.append(x)
             elif known:
-                y = u.coerce(x, budget) if budget is not None else _coerce_struct(x, u)
+                y = u.coerce(x, budget) if budget is not None else _more().part_into(u, x, spent)
                 if y is _NOCOERCE:
                     raise refuse()
                 out.append(y)
             elif inner is not None:
-                out.append(_like(inner, x, refuse, depth + 1))
+                out.append(_like(inner, x, refuse, depth + 1, spent))
             elif u is not None:
                 raise MagmaError("an element of a collection over %s is not supported yet" % _str(u))
             else:
@@ -3155,10 +3179,10 @@ def _like(c, val, refuse, depth=2):
     if isinstance(c, MTuple):
         if not isinstance(val, MTuple) or len(val) != len(c):
             raise refuse()
-        return MTuple([_like(p, q, refuse, depth + 1) for p, q in zip(c, val)])
-    if isinstance(val, (MSeq, MSet, MTuple, MRange)):
+        return MTuple([_fact_like(p, _like(p, q, refuse, depth + 1, spent)) for p, q in zip(c, val)])
+    if isinstance(val, (MSet, MTuple)) or isinstance(val, (MSeq, MRange)) and not isinstance(c, (_MVector, _MPerm)):
         raise refuse()
-    y = _elt_into(val, c)
+    y = _more().element_like(c, val, spent)
     if y is _NOCOERCE:
         raise refuse()
     if y is not None:
@@ -13419,8 +13443,10 @@ def _into(x, d, ring):
         if dx[0] == "Mat":
             if (dx[1], dx[2]) != (n, m):
                 return _NOCOERCE
-            if dx[3] == base or dx[3] == "Z":
+            if dx[3] == base:
                 return x
+            if dx[3] == "Z":
+                return x.change_ring(_sp.QQ) if base == "Q" else x
             # rational entries go into the integers when they are integers
             rows = [[_m_num(v) for v in r] for r in x.rows()]
             if all(_Fraction(v).denominator == 1 for r in rows for v in r):
@@ -13791,7 +13817,7 @@ def Eltseq(x):
         if u is not None or v is not None:
             et = "%sElt[%s]" % (u._cat(), _ring_cat(u.base)) if u is not None else _ext_type(v)
             raise MagmaError("Bad argument types\nArgument types given: %s[%s]" % (_type(x), et), "'Eltseq'", True)
-    if isinstance(x, _MVectorSpace):
+    if isinstance(x, (MSet, _MVectorSpace)):
         raise _bad_types("Eltseq", (x,))
     if isinstance(x, _MFFMat):
         # (over a finite field: its entries row by row, the field their universe, kept when the sequence is
@@ -13808,7 +13834,7 @@ def Eltseq(x):
     if _groups_in(x):
         # (its group kept, as Magma's: what is put in afterwards goes into it or is refused)
         return MSeq(x, _groups().universe(x))
-    if isinstance(x, (MSet, MTuple, MReal, _MResElt)) or not hasattr(x, "__iter__"):
+    if isinstance(x, (MTuple, MReal, _MResElt)) or not hasattr(x, "__iter__"):
         raise _bad_types("Eltseq", (x,))
     return MSeq(x)
 

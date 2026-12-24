@@ -69,3 +69,41 @@ test("Eltseq of an integer and of a rational (#18799)", () => {
     ["Eltseq(Integers(6)!4);", "Runtime error in 'Eltseq': Bad argument types Argument types given: RngIntResElt"],
   ]);
 });
+
+test("a replaced component keeps its structure: factorizations, declared universes, vectors, matrices, permutations (#18853)", () => {
+  rows([
+    ["t := <Factorization(12),1>; t[1] := t[1]; Type(t[1]); Divisors(t[1]); t[1] := [<5,1>]; Type(t[1]);", "RngIntEltFact [ 1, 2, 3, 4, 6, 12 ] RngIntEltFact"],
+    ["R := Integers(6); t := <[R|],1>; t[1] := [R|2]; t; Universe(t[1]);", "<[ 2 ], 1> Residue class ring of integers modulo 6"],
+    ["V := VectorSpace(Rationals(),2); t := <[V|],1>; t[1] := [V.1]; t;", "<[ (1 0) ], 1>"],
+    ["P<x> := PolynomialRing(GF(7)); t := <[P|],1>; t[1] := [x]; t; t[1] := [3]; Type(t[1][1]);", "<[ x ], 1> RngUPolElt"],
+    ["W := {1,2}; t := <[W|1],1>; t[1] := [3];", "Runtime error in :=: New component not in cartesian product"],
+    ["t[1] := [2]; t; Universe(t[1]);", "<[ 2 ], 1> { 1, 2 }"],
+    ["C := Matrix(GF(3),2,2,[0,0,0,0]); t := <[C],1>; t[1] := [1,2]; t[1];", "[ [1 0] [0 1], [2 0] [0 2] ]"],
+    ["t := <V.1,1>; t[1] := Vector([1,2,3]);", "Runtime error in :=: New component not in cartesian product"],
+    ["t[1] := Vector([1,2]); BaseRing(t[1]); t;", "Rational Field <(1 2), 1>"],
+    ["t := <Vector([1,2]),1>; t[1] := Vector([1/2,1]);", "Runtime error in :=: New component not in cartesian product"],
+    ["t := <Matrix(Rationals(),1,1,[1]),1>; t[1] := Matrix(Integers(),1,1,[2]); BaseRing(t[1]);", "Rational Field"],
+    ["A := Matrix(Rationals(),1,2,[1,2]); B := A*Transpose(A); t := <B,1>; t[1] := 3;", "Runtime error in :=: New component not in cartesian product"],
+    ["t[1] := Matrix(Rationals(),1,1,[7]); Type(t[1]);", "ModMatFldElt"],
+    ["t := <Matrix(Rationals(),2,2,[1,2,3,4]),1>; t[1] := 3; Type(t[1]); t[1];", "AlgMatElt [3 0] [0 3]"],
+    ["Q<y> := PolynomialRing(Rationals()); p := Q!1; U := Universe(Roots(y-1)); <p,1> in U; <y,1> in U; <Q!(1/2),1> in Universe([<1,1>]);", "true false false"],
+    ["t := <1/2,1>; t[1] := p; Type(t[1]); t[1] := y;", "FldRatElt Runtime error in :=: New component not in cartesian product"],
+    ["S := [<B,1>]; U := Universe(S); S[1] in U; f := map<U -> Integers() | x :-> x[2]>; f(S[1]);", "true 1"],
+    ["<3,1> in U;", "Runtime error in 'in': Arguments have no covering structure"],
+    ["<B,1> in Universe([<1/2,1>]);", "Runtime error in 'in': Arguments have no covering structure"],
+    ["G := Sym(3); Eltseq({G.1});", "Runtime error in 'Eltseq': Bad argument types Argument types given: SetEnum[GrpPermElt]"],
+    ["t := <<G.1,1>,1>; t[1] := <1,1>; t;", "<<Id(G), 1>, 1>"],
+    ["t := <[G.1],1>; t[1] := [1]; t;", "<[ Id(G) ], 1>"],
+    ["t := <[],1>; t[1] := [1/2];", "Runtime error in :=: New component not in cartesian product"],
+    ["t := <[1,2],1>; t[1] := [1..3]; t;", "<[ 1 .. 3 ], 1>"],
+    ["t := <[1],1>; t[1] := [Integers(6)|2]; Universe(t[1]);", "Integer Ring"],
+  ]);
+});
+
+test("scalars that become matrices in a tuple's sequence are bounded together", () => {
+  const src = "C := Matrix(GF(3),32,32,[0 : i in [1..1024]]); t := <[C],1>; t[1] := [1..1000];\nD := Matrix(Rationals(),32,32,[0 : i in [1..1024]]); u := <[[D]],1>; u[1] := [[1..500],[1..500]];\n#t[1]; #u[1];\n";
+  const r = spawnSync(process.execPath, [CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(120000) });
+  const said = (r.stdout + r.stderr).replace(/\s+/g, " ");
+  assert.equal(said.match(/larger than Sagebrush allows/g)?.length, 2, said);
+  assert.match(said, /1 1 ?$/);
+});

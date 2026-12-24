@@ -890,12 +890,16 @@ def in_product(x, P):
     apart = MagmaError("Arguments have no covering structure", "'in'", True)
     if len(x) != len(P.rings):
         raise apart
+    # (a module of matrices takes the algebra's of its shape by value, but no scalar)
+    plain = lambda S: _smat.MatrixSpace(S.base, S.n, S.n) if isinstance(S, _m._MModSpace) else S
     inside, budget = True, [_m._ffsub.WORK]
     for R, v in zip(P.rings, x):
         one = _MPairUniverse((R,))
-        if ring_element(v):
+        if isinstance(R, _m._MModSpace) and not isinstance(v, _smat.Matrix) or isinstance(v, _m._MModMat) and not isinstance(R, _m._MATRIX_SPACES):
+            raise apart
+        if ring_element(v) or isinstance(v, _MFFPoly):
             try:
-                common = _m._product_ring(R, Parent(v), None)
+                common = _m._product_ring(plain(R), plain(Parent(v)), None)
             except MagmaError:
                 common = None  # (finite fields of two characteristics)
             if common is None:
@@ -910,20 +914,78 @@ def tuple_component(old, val, pos):
     """val as the component of a tuple it replaces: in the structure of the one there (t[1] := 3 in <1/2, 1> is a
     rational, 1/2 doesn't go into <1, 2>), as Magma's, whose tuple keeps its product."""
     refuse = lambda: MagmaError("New component not in cartesian product", ":=", False, pos)
-    if isinstance(old, _m._MPerm):
-        y = _coerce_struct(val, old.G)
-        if y is _NOCOERCE:
-            raise refuse()
-        return y
     if _m._struct_cat(old) is not None and _m._struct_cat(val) != _m._struct_cat(old):
         raise refuse()
+    if (isinstance(old, (MSeq, MSet)) and not len(old) and _fixed_universe(old) is None and getattr(old, "sample", None) is None
+            and isinstance(val, (MSeq, MRange, MSet)) and size(val)):
+        raise refuse()  # (the null sequence or set takes no elements)
+    if isinstance(val, MRange) and (isinstance(old, MRange) or isinstance(old, MSeq) and _fixed_universe(old) is _ZZ):
+        return val  # (a range stays one)
     try:
-        return _m._like(old, val, refuse)
+        return _m._fact_like(old, _m._like(old, val, refuse))
     except MagmaError as e:
         # (of a structure not modelled: a value of the same type as it is)
-        if "not supported yet" in str(e) and type(old) is type(val) and not isinstance(val, (MSeq, MSet, MTuple)):
+        if "not supported yet" in str(e) and type(old) is type(val) and not isinstance(val, (MSeq, MSet, MTuple, _m._MVector, _smat.Matrix)):
             return val
         raise
+
+
+def part_into(R, x, spent=None):
+    """x coerced into the structure R, by value: a constant polynomial is its number in a ring of numbers, a matrix
+    goes into the space of its shape, a scalar into an algebra of matrices (whose entries spent counts) but into no
+    module.  _NOCOERCE where it can't, None where R's elements are not known."""
+    if isinstance(R, _m._MATRIX_SPACES):
+        base, m, n = _m._matrix_space_data(R)
+        if not isinstance(x, (_smat.Matrix, _m._MFFMat)):
+            if isinstance(R, _m._MModSpace) or m != n:
+                return _NOCOERCE
+            x = _m._rational(x)
+            if spent is not None:
+                spent[0] += m * n
+                _m._admit_matrix_lifts(spent[0], 1, 1)
+        try:
+            return _m._matrix_coerce(R, x)
+        except MagmaError as e:
+            if "not supported yet" in str(e):
+                raise
+            return _NOCOERCE
+    if R is _ZZ and isinstance(x, _MResElt):
+        return _ZZ(x)
+    if _m._is_poly(x) and (R is _ZZ or R is _QQ or isinstance(R, (_MFinField, RealField_, _MResRing))):
+        if isinstance(x, _sp.Polynomial):
+            x = _scalar(x)
+        elif isinstance(x, _MFFPoly):
+            x = None if x.p.degree() > 0 else x.p[0]
+        else:
+            x = x.p.constant_coefficient() if x.p.is_constant() else None
+        if x is None:
+            return _NOCOERCE
+    return _coerce_struct(x, R)
+
+
+def element_like(c, x, spent):
+    """x as an element of the parent of c, which is no collection: _NOCOERCE where it can't, None where not known."""
+    if isinstance(c, _smat.Matrix) and (c.base_ring() is _sa.ZZ or c.base_ring() is _sa.QQ):
+        R = (_m._MModSpace(c.base_ring(), c.nrows()) if isinstance(c, _m._MModMat)
+             else _smat.MatrixSpace(c.base_ring(), c.nrows(), c.ncols()))
+        return part_into(R, x, spent)
+    if isinstance(c, _m._MFFMat) and c.is_square() and not isinstance(x, (_smat.Matrix, _m._MFFMat)):
+        spent[0] += c.nrows() ** 2
+        _m._admit_matrix_lifts(spent[0], 1, 1)
+    elif isinstance(c, (_m._MVector, _m._MFFVec)) and not isinstance(x, _m._MFFVec):
+        try:
+            if isinstance(c, _m._MFFVec):
+                return _m._ffvec_coerce(_m._MFFVecSpace(c.F, len(c.v)), x)
+            return Parent(c)._magma_coerce(x)
+        except MagmaError as e:
+            if "not supported yet" in str(e):
+                raise
+            return _NOCOERCE
+    elif isinstance(c, _m._MPerm):
+        return _coerce_struct(x, c.G)
+    elif (_m._is_poly(x) or isinstance(x, _MResElt)) and (_num(c) or isinstance(c, (MReal, _MResElt)) or _is_ff(c)):
+        return part_into(Parent(c), x)
+    return _elt_into(x, c)
 
 
 def modules_equal(a, b, op, pos):
