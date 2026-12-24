@@ -39,7 +39,8 @@ export const HOST_ANSWERS = "sb-host-answers-v1";
 export const BOARD_DRAFTS = "sb-host-board-drafts-v1";
 /** What's typed in a host's chat before the site has said who is signed in (agents/page/drafts.ts): a list of {chat, page,
  *  of, at, text}, `of` the account this browser's hosts were of then ("" for none). Only that account gets them back;
- *  they outlast another one's signing in, and go at a sign-out. */
+ *  they outlast another one's signing in, and go at a sign-out. Also what's typed in a chat, of a host or of this
+ *  browser (`of` ""), whose draft another tab wrote meanwhile: beside it, until that page is closed. */
 export const HOST_EARLY = "sb-host-early-v1";
 /** The Agents page's own records, in which some of it is of the hosts: the drafts by chat (agents/page/drafts.ts), Home's
  *  tabs (home.ts), the chat list's sections (sidebar.ts), and in sessionStorage the unsaved text of files elsewhere
@@ -228,7 +229,13 @@ function forgetNow(id?: string) {
   forgetKept();
   for (const k of [HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_CHAT_CHOICE, HOST_SENT, HOST_ANSWERS]) { try { localStorage.removeItem(k); } catch {} }
   try { sessionStorage.removeItem(HOST_DRAFT); sessionStorage.removeItem(BOARD_DRAFTS); } catch {}
-  if (!other) for (const k of [OWNER_KEY, HOST_EARLY]) { try { localStorage.removeItem(k); } catch {} }
+  if (!other) {
+    try { localStorage.removeItem(OWNER_KEY); } catch {}
+    // (this browser's own chats' words in it stay, as their drafts do)
+    let own: unknown[] = [];
+    try { const v = JSON.parse(localStorage.getItem(HOST_EARLY) ?? "[]"); if (Array.isArray(v)) own = v.filter((x) => typeof x?.chat === "string" && !isNewHostChat(x.chat) && !isHostChat(x.chat)); } catch {}
+    try { if (own.length) localStorage.setItem(HOST_EARLY, JSON.stringify(own)); else localStorage.removeItem(HOST_EARLY); } catch {}
+  }
   dropLinks(false, other ? "other" : "signed out");
   const when = `${Date.now()}-${Math.random()}`, word = other ? `other ${when} ${id}` : `forget ${when}`;
   // (on this tab's own channel, which doesn't hear its own message: this tab has dropped its links already)

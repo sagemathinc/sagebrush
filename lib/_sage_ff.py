@@ -4993,8 +4993,8 @@ class PolynomialRing_ff_(_ParentMethods):
             sage: GF(5)['x'][['y']]
             Power Series Ring in y over Univariate Polynomial Ring in x over Finite Field of size 5
         """
-        from _sage_poly import _bracket_ring
-        return _bracket_ring(self, names)
+        import _sage_poly
+        return _sage_poly._bracket_ring(self, names)
 
 
 def PolynomialRing_ff(base, name="x"):

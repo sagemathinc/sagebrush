@@ -37,7 +37,8 @@ export function buildHost(o: { version?: string; channel?: string; out: string; 
   for (const t of o.targets) {
     if (!/^(linux|darwin|windows)-(x64|arm64)$/.test(t)) throw new Error(`not a target: ${t}`);
     const exe = join(o.out, `sagebrush-host-${t}${t.startsWith("windows") ? ".exe" : ""}`);
-    const args = ["build", "--compile", `--target=bun-${t}`, "--minify-syntax", "--minify-whitespace",
+    // (it reads no settings from the folder it starts in)
+    const args = ["build", "--compile", "--no-compile-autoload-bunfig", "--no-compile-autoload-dotenv", `--target=bun-${t}`, "--minify-syntax", "--minify-whitespace",
       ...(o.version ? ["--define", `SB_BUILD_VERSION=${JSON.stringify(o.version)}`] : []),
       "--define", `SB_ACTIVE_KEY=${JSON.stringify(keys.active)}`, "--define", `SB_RECOVERY_KEY=${JSON.stringify(keys.recovery)}`,
       "--define", `SB_CHANNEL=${JSON.stringify(channel)}`,

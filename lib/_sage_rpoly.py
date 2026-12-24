@@ -474,8 +474,8 @@ class PolynomialRingInexact:
             sage: RR['x'][['y']]
             Power Series Ring in y over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
         """
-        from _sage_poly import _bracket_ring
-        return _bracket_ring(self, names)
+        import _sage_poly
+        return _sage_poly._bracket_ring(self, names)
 
     def fraction_field(self):
         if type(self._base).__name__ not in ("_RealField", "RealField_"):

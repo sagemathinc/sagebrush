@@ -1467,6 +1467,17 @@ def PolynomialRing_padic(base, name="x"):
 
 
 class PolynomialRing_padic_:
+    def __getitem__(self, names):
+        """A ring over this one: Zp(5)['t'][['w']], power series in w.
+
+        EXAMPLES::
+
+            sage: Zp(5)['t'][['w']]
+            Power Series Ring in w over Univariate Polynomial Ring in t over 5-adic Ring with capped relative precision 20
+        """
+        import _sage_poly
+        return _sage_poly._bracket_ring(self, names)
+
     def __init__(self, base, name):
         self._base, self._name = base, name
 
