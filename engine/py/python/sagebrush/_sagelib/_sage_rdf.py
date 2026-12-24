@@ -1224,7 +1224,7 @@ class ComplexDoubleElement:
             sage: CDF(3, 4).norm()
             25.0
         """
-        return RealDoubleElement(abs(self._z) ** 2)
+        return RealDoubleElement(self._z.real * self._z.real + self._z.imag * self._z.imag)
 
     def arg(self):
         """The argument.
@@ -1726,7 +1726,37 @@ def _norm(M, p=2):
         return RealDoubleElement(float(np.linalg.norm(a, "fro")))
     from _sage_ffmat import _inf_sign
     sign = _inf_sign(p)
+    if p == 2 and np.iscomplexobj(a):
+        # (X + iY has the singular values of the real matrix [[X, -Y], [Y, X]], each once more)
+        a = np.vstack([np.hstack([a.real, -a.imag]), np.hstack([a.imag, a.real])])
     return RealDoubleElement(float(np.linalg.norm(a, sign * np.inf if sign else p)))
+
+
+def matrix_norm(M, p=2):
+    """The norm of a matrix over another ring than the inexact fields: of its image over RDF or CDF."""
+    from _sage_ffmat import _inf_sign
+    char = M._base.characteristic() if hasattr(M._base, "characteristic") else 0
+    if char and p != 2:
+        raise ArithmeticError("the %s-norm is not defined over %r" % (p, M._base))
+    known = p in (1, 2) or p == "frob" or _inf_sign(p) == 1
+    rows = [[x for x in r] for r in M._rows]
+    if not rows or not rows[0]:
+        return RealDoubleElement(0.0)
+    if char:
+        if not all(hasattr(x, "lift") for r in rows for x in r):
+            raise TypeError("unable to convert the entries of a matrix over %r to numbers" % (M._base,))
+        rows = [[int(x.lift()) for x in r] for r in rows]  # (as Sage converts a residue)
+    for F in (RDF, CDF):
+        try:
+            image = _sa().matrix(F, [[F(x) for x in r] for r in rows])
+        except (TypeError, ValueError):
+            continue
+        if not known:
+            break
+        return _norm(image, p)
+    else:
+        raise TypeError("unable to convert the entries of a matrix over %r to numbers" % (M._base,))
+    raise ValueError("the norm of a matrix is 1, 2, Infinity or 'frob', not %r" % (p,))
 
 
 def _solve_right(M, b):

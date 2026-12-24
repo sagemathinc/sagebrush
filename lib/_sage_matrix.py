@@ -3577,6 +3577,21 @@ class Matrix:
             raise ValueError("self must be a square matrix")
         return self._out(sum(self._rows[i][i] for i in range(self.nrows())))
 
+    def norm(self, p=2):
+        """The p-norm, in RDF, for p = 1, 2 (the largest singular value), Infinity or 'frob'.
+
+        EXAMPLES::
+
+            sage: A = matrix([[1, 2], [3, -4]]); [A.norm(p) for p in (1, Infinity, 'frob')], norm(matrix([[3, 4]]))
+            ([6.0, 7.0, 5.477225575051661], 5.0)
+            sage: matrix(SR, [[x, 1]]).norm()
+            Traceback (most recent call last):
+            ...
+            TypeError: unable to convert the entries of a matrix over Symbolic Ring to numbers
+        """
+        from _sage_rdf import matrix_norm
+        return matrix_norm(self, p)
+
     # ---- eigenvalues and eigenvectors (exact: QQ and QQbar)
     def _eigen_factors(self):
         """[(g, e)]: the irreducible factors of the characteristic polynomial

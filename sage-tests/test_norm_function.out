@@ -1,0 +1,82 @@
+[1 2];[3 4] | 5.464985704219043
+[1/2   2] | 2.0615528128088303
+[1 2];[3 4] | 5.464985704219043
+[1.0 2.0];[3.0 4.0] | 5.464985704219043
+[1 2];[3 4] | 5.464985704219043
+[a 1] | 1.7320508075688772
+[] | 0.0
+x | TypeError
+x^2 + 1 | TypeError
+x/(x + 1) | AttributeError
+3 | AttributeError
+-3 | AttributeError
+3/4 | 3/4
+-3/4 | -3/4
+-2.5 | AttributeError
+(1+2j) | AttributeError
+-2.50000000000000 | AttributeError
+-2.0 | AttributeError
+-2 | AttributeError
+1.00000000000000 + 2.00000000000000*I | 5.00000000000000
+1.0 + 2.0*I | 5.0
+I | 1
+I | 1
+sqrt(2) | 2
+sqrt(2) + 1 | 2*sqrt(2) + 3
+3 | 3
+z | 2
+5 | 5
+a | -2
+1.414213562373095?*I | 2.000000000000000?
+2*5 + O(5^21) | 2*5 + O(5^21)
+True | AttributeError
+'abc' | AttributeError
+None | AttributeError
+[3, 4] | AttributeError
+(1, 2) | AttributeError
+(3, 4) | 5
+(1, I) | sqrt(2)
+(3, 4) | ArithmeticError
+s | AttributeError
+u | AttributeError
+pi | pi^2
+{1} | AttributeError
+[1 2];[3 4] 1 | 6.0 | Real Double Field
+[1 2];[3 4] 2 | 5.464985704219043 | Real Double Field
+[1 2];[3 4] +Infinity | 7.0 | Real Double Field
+[1 2];[3 4] frob | 5.477225575051661 | Real Double Field
+[1.0 2.0];[3.0 4.0] 1 | 6.0 | Real Double Field
+[1.0 2.0];[3.0 4.0] 2 | 5.464985704219043 | Real Double Field
+[1.0 2.0];[3.0 4.0] +Infinity | 7.0 | Real Double Field
+[1.0 2.0];[3.0 4.0] frob | 5.477225575051661 | Real Double Field
+[1/2  -2] 1 | 2.0 | Real Double Field
+[1/2  -2] 2 | 2.0615528128088303 | Real Double Field
+[1/2  -2] +Infinity | 2.5 | Real Double Field
+[1/2  -2] frob | 2.0615528128088303 | Real Double Field
+[y 1] 1 | TypeError | TypeError
+[y 1] 2 | TypeError | TypeError
+[y 1] +Infinity | TypeError | TypeError
+[y 1] frob | TypeError | TypeError
+[1 2];[3 4] 1 | ArithmeticError | ArithmeticError
+[1 2];[3 4] 2 | 5.464985704219043 | Real Double Field
+[1 2];[3 4] +Infinity | ArithmeticError | ArithmeticError
+[1 2];[3 4] frob | ArithmeticError | ArithmeticError
+[0 0];[0 0] 1 | 0.0 | Real Double Field
+[0 0];[0 0] 2 | 0.0 | Real Double Field
+[0 0];[0 0] +Infinity | 0.0 | Real Double Field
+[0 0];[0 0] frob | 0.0 | Real Double Field
+[1.50000000000000 2.00000000000000];[3.00000000000000 4.00000000000000] 1 | 6.0 | Real Double Field
+[1.50000000000000 2.00000000000000];[3.00000000000000 4.00000000000000] 2 | 5.5901699437494745 | Real Double Field
+[1.50000000000000 2.00000000000000];[3.00000000000000 4.00000000000000] +Infinity | 7.0 | Real Double Field
+[1.50000000000000 2.00000000000000];[3.00000000000000 4.00000000000000] frob | 5.5901699437494745 | Real Double Field
+[1 I];[2 3] ['4.0', '3.751862633', '5.0', '3.872983346'] 3.751862633
+[1.414213562373095?                  1] ['1.414213562', '1.732050808', '2.414213562', '1.732050808'] 1.732050808
+[      I       1];[sqrt(3)      pi] ['4.141592654', '3.734547269', '4.873643461', '3.856112602'] 3.734547269
+[3.00000000000000 + 4.00000000000000*I                     0.000000000000000] ['5.0', '5.0', '5.0', '5.0'] 5.0
+[2 3 6] ['6.0', '7.0', '11.0', '7.0'] 7.0
+[2];[3];[6] ['11.0', '7.0', '6.0', '7.0'] 7.0
+[] ['0.0', '0.0', '0.0', '0.0'] 0.0
+[1 0 0 0];[0 1 0 0];[0 0 1 0];[0 0 0 1] ['1.0', '1.0', '1.0', '2.0'] 1.0
+[100000000000000000000                     1] ['1e+20', '1e+20', '1e+20', '1e+20'] 1e+20
+[5 2] ['ArithmeticError', '5.385164807', 'ArithmeticError', 'ArithmeticError'] 5.385164807
+True True True
