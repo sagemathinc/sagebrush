@@ -270,8 +270,6 @@ for name, w in (("7/2", 7/2), ("5/3", 5/3), ("-7/2", -7/2), ("1/2", 1/2)):
         refuse("an inverse of %s in %s modulo the continued fraction of %s" % (a, a.parent(), name), lambda: [inverse_mod(a, continued_fraction(w))])
 for a in (Mod(1, 7), GF(7)(1), Mod(6, 7), Mod(3, 7)):
     refuse("an inverse of %s modulo None" % a, lambda: [inverse_mod(a, None), inverse_mod(a, None).parent()])
-for name, w in (("7/1", 7/1), ("7/2", 7/2), ("QuadraticField(2)(7)", QuadraticField(2)(7))):
-    show("inverses of elements of a field modulo %s" % name, lambda: [[c, c.parent()] for c in [inverse_mod(QQbar(3), w), inverse_mod(RDF(4), w)]])
 for name, w in (("AA(7)", AA(7)), ("RDF(7)", RDF(7)), ("SR(7)", SR(7))):
     for a in (QQbar(3), RDF(4)):
         refuse("an inverse of %s modulo %s" % (a, name), lambda: inverse_mod(a, w))

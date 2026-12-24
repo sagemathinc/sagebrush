@@ -815,3 +815,4 @@ for w in (SR(2^60+1), SR(5/2), SR(7/2), SR(2^70), SR(2^53+1)/2, pi, sqrt(SR(2))*
     show("round(%s, 0)" % w, lambda: [round(w, 0), round(w, 0).parent(), int(round(w, 0))])
 for name, w in (("1", 1), ("2r", 2r), ("-1", -1), ("2/1", 2/1), ("SR(2)", SR(2)), ("True", True), ("GF(5)(2)", GF(5)(2)), ("400", 400), ("None", None), ("SR(0)", SR(0)), ("0/1", 0/1), ("1/2", 1/2), ("SR(1/2)", SR(1/2)), ("'1'", '1'), ("1.0", 1.0), ("1.0r", 1.0r), ("2.5", 2.5), ("sqrt(2)", sqrt(2)), ("x", x)):
     show("round(pi, %s)" % name, lambda: [round(pi, w), round(pi, w).parent()])
+show("halves go to the even side", lambda: [round(w) for w in (SR(5)/2, SR(7)/2, -SR(5)/2, SR(1)/2, log(SR(243))/log(SR(9)), log(SR(2187))/log(SR(9)))])

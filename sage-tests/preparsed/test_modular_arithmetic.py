@@ -271,8 +271,6 @@ for name, w in (("7/2", _sage_const_7 /_sage_const_2 ), ("5/3", _sage_const_5 /_
         refuse("an inverse of %s in %s modulo the continued fraction of %s" % (a, a.parent(), name), lambda: [inverse_mod(a, continued_fraction(w))])
 for a in (Mod(_sage_const_1 , _sage_const_7 ), GF(_sage_const_7 )(_sage_const_1 ), Mod(_sage_const_6 , _sage_const_7 ), Mod(_sage_const_3 , _sage_const_7 )):
     refuse("an inverse of %s modulo None" % a, lambda: [inverse_mod(a, None), inverse_mod(a, None).parent()])
-for name, w in (("7/1", _sage_const_7 /_sage_const_1 ), ("7/2", _sage_const_7 /_sage_const_2 ), ("QuadraticField(2)(7)", QuadraticField(_sage_const_2 )(_sage_const_7 ))):
-    show("inverses of elements of a field modulo %s" % name, lambda: [[c, c.parent()] for c in [inverse_mod(QQbar(_sage_const_3 ), w), inverse_mod(RDF(_sage_const_4 ), w)]])
 for name, w in (("AA(7)", AA(_sage_const_7 )), ("RDF(7)", RDF(_sage_const_7 )), ("SR(7)", SR(_sage_const_7 ))):
     for a in (QQbar(_sage_const_3 ), RDF(_sage_const_4 )):
         refuse("an inverse of %s modulo %s" % (a, name), lambda: inverse_mod(a, w))

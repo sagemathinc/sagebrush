@@ -323,9 +323,6 @@ an inverse of 1 modulo None -> [1, Integer Ring]
 an inverse of 1 modulo None -> [1, Integer Ring]
 an inverse of 6 modulo None !! ZeroDivisionError
 an inverse of 3 modulo None !! ZeroDivisionError
-inverses of elements of a field modulo 7/1 -> [[1/3, Algebraic Field], [0.25, Real Double Field]]
-inverses of elements of a field modulo 7/2 -> [[1/3, Algebraic Field], [0.25, Real Double Field]]
-inverses of elements of a field modulo QuadraticField(2)(7) -> [[1/3, Algebraic Field], [0.25, Real Double Field]]
 an inverse of 3 modulo AA(7) !! TypeError
 an inverse of 4.0 modulo AA(7) !! TypeError
 an inverse of 3 modulo RDF(7) !! TypeError

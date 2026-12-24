@@ -1543,7 +1543,7 @@ def _with_error(e, memo):
             steps = [t for t in (max(da, 2 * math.ulp(z.real)) if da else 0, 1j * max(db, 2 * math.ulp(z.imag)) if db else 0) if t]
             ends = [value(zs[:i] + [z + t] + zs[i + 1:]) - v for s in steps for t in (s, -s)]
             if steps and tag not in _STEPS:
-                _check_ends(tag, zs, i, da + db, v, ends)
+                _check_ends(tag, parts, i, v, ends)
             a += 2 * max((abs(t.real) for t in ends), default=0.0)
             b += 2 * max((abs(t.imag) for t in ends), default=0.0)
         if tag not in ("fun:floor", "fun:ceil", "fun:sgn", "fun:sign", "fun:heaviside"):
@@ -1566,21 +1566,22 @@ _STEPS = frozenset("fun:" + t for t in ("floor", "ceil", "sgn", "sign", "heavisi
 _GROWING = frozenset("fun:" + t for t in ("log_gamma", "psi"))
 
 
-def _check_ends(tag, zs, i, d, v, ends):
+def _check_ends(tag, parts, i, v, ends):
     """Refuse (ArithmeticError) where the values of a function at the ends of
-    the error d of its operand zs[i] don't bound its change between them: a
+    the error of its i-th operand don't bound its change between them: a
     period or a pole can lie there.  sin(10^20*Ei(2)) can be any number, and
     its double at both ends near its double in the middle."""
-    z = zs[i]
+    z, da, db = parts[i]
+    d = da + db
     if tag == "pow":
         # (z^w = e^(w*log(z)): the error of the phase)
-        b, w = zs
-        turns = b.imag != 0 or w.imag != 0 or b.real <= 0
+        (b, _, be), (w, _, we) = parts
+        turns = b.imag or w.imag or be or we or b.real <= 0
         phase = d * (abs(w / b) if i == 0 else abs(cmath.log(b))) if turns else 0.0
-        if b.imag == w.imag == 0 and i == 0 and w.real == math.floor(w.real) and abs(w.real) < 2.0 ** 53:
+        if not (b.imag or w.imag or be or we) and i == 0 and w.real == math.floor(w.real) and abs(w.real) < 2.0 ** 53:
             phase = 0.0
     elif tag == "fun:exp":
-        phase = d if z.imag else 0.0
+        phase = db
     elif tag[4:] in _INVERSE or tag in ("fun:log", "fun:sqrt", "fun:erf", "fun:erfc", "fun:arg", "fun:arctan2") or tag in _GROWING and z.real > 0:
         phase = 0.0
     else:
@@ -1675,6 +1676,8 @@ class _DoubleReader(_Reader):
             self.near_jump = True
             return _const(f(v))
         except _ERRORS:
+            # (not real by its double: nothing is taken from it)
+            self.near_jump = True
             return None
 
     def _floor(self, forms, xs):

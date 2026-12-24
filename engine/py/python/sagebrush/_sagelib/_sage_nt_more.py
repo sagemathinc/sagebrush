@@ -260,8 +260,19 @@ def _refused_modulus(m):
     return _real_kind(m) is not None or __import__("_sage_real")._is_algebraic(m) or type(m).__name__.endswith("Infinity")
 
 
+def _is_padic(a):
+    return type(a).__name__.startswith("pAdic")
+
+
+def _own_pow(a):
+    # numbers whose own pow(a, k, m) answers: p-adic, algebraic and complex ones, and RDF
+    return (type(a).__name__ in _COMPLEX or _real_kind(a) == "rdf" or __import__("_sage_real")._is_algebraic(a) or _is_padic(a))
+
+
 def _inverse_mod_general(a, m):
     # inverse_mod beyond a pair of ints with a nonzero modulus.
+    if _own_pow(a):
+        return pow(a, -1, m)
     if isinstance(a, _Expr):
         return pow(a, -1, m)   # (as before, a TypeError)
     from _sage_ff import FiniteFieldElement, IntegerMod
@@ -289,7 +300,7 @@ def _inverse_mod_general(a, m):
                 raise ValueError("an element of a proper ideal does not have an inverse modulo that ideal")
             return ~a
         if m is None:
-            if a == 1:
+            if a == 1 and a:
                 return Integer(1)
             raise ZeroDivisionError("inverse of Mod(%s, 0) does not exist" % a)
         if type(m).__name__ == "_ContinuedFraction" and a in list(m):
@@ -304,13 +315,6 @@ def _inverse_mod_general(a, m):
         raise TypeError("inverse_mod: unsupported modulus %s for a rational" % (m,))
     if not isinstance(a, (int, _Fraction)) and hasattr(a, "inverse_mod"):
         return a.inverse_mod(m)
-    if ((__import__("_sage_real")._is_algebraic(a) or type(a).__name__ == "RealDoubleElement") and m is not None
-            and (not isinstance(m, (int, float, str, bytes)) or type(m).__name__ == "RealDoubleElement")):
-        # A unit of its own field modulo a fraction or an element of a number
-        # field; no other type of modulus is reduced to an integer.
-        if a and m and (isinstance(m, _Fraction) or type(m).__name__ == "NumberFieldElement"):
-            return a.parent()(1) / a
-        raise TypeError("inverse_mod: unsupported modulus %s for %s" % (m, a))
     a, m = Integer(a), _proved_integer(m)
     if m != 0:
         return inverse_mod(a, m)
@@ -363,12 +367,16 @@ def power_mod(a, k, m):
         raise TypeError("power_mod: unsupported base of type %s" % type(a).__name__)
     if not m:
         raise ZeroDivisionError("modulus must be nonzero")
+    if _own_pow(a) and type(a).__name__ not in _COMPLEX and _real_kind(a) != "rdf" or _is_padic(m):
+        return pow(a, k, m)
     k = _proved_integer(k)
     if isinstance(m, IntegerMod) and isinstance(a, int):
         a = m.parent()(a)
     if isinstance(a, IntegerMod):
         if isinstance(m, Polynomial_ff) and m.base_ring() is a.parent() and m.degree() > 0:
             return a ** k
+        if k < 0 and isinstance(m, IntegerMod):
+            raise TypeError("power_mod: a negative exponent modulo a residue")
         c = _constant_modulus(m)
         b = a._reduce_mod(c)
         if k >= 0 or c is not m or m == 1:
@@ -412,6 +420,8 @@ def power_mod(a, k, m):
         if _real_kind(a) == "rr" and (__import__("_sage_real")._is_algebraic(m) or type(m).__name__ == "NumberFieldElement"):
             if m != 1 and (k == 0 or not a and k > 0):
                 return a ** k
+            if k < -1 or type(m).__name__ == "AlgebraicNumber":
+                raise TypeError("power_mod: an integer modulo %s" % m)
             try:
                 m = parent(a)(m)
             except TypeError:

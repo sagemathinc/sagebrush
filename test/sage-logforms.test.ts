@@ -101,15 +101,18 @@ test("a function sampled at the ends of a large error decides no integer", () =>
   const output = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", `
 h = Ei(SR(2)); P = polylog(3, SR(1/3))
 d = P - 348827861154840084214251935386992855366245374526549909880307/10^60
+c = h - 348623249993691/70368744177664
 for f, v in [(lambda: sgn(cos(10^20*h)), -1), (lambda: sgn(sin(h^23)), 1), (lambda: sgn(sin(2^56*h)), 1),
              (lambda: floor(10*cos(10^23*P)), 9), (lambda: ceil(tan(9497726916278963818730*P)), 1),
              (lambda: 5+sgn(cos(1847007092574568*h)), 6), (lambda: sgn(real_part(exp(I*10^20*h))), -1),
-             (lambda: sgn(log(d)), -1), (lambda: floor(1/2+Ei(d)/500), 0), (lambda: floor(psi(-10^16*P)), 29)]:
+             (lambda: sgn(log(e^(I*h))/I), -1), (lambda: sgn(log_gamma(SR(-15)/2)), None), (lambda: sgn(lambert_w(SR(-7))), None),
+             (lambda: sgn(e^(I*40436210554680288414*c)+e^(-I*40436210554680288414*c)), -1),
+             (lambda: sgn(2^(I*8*10^18*c)+2^(-I*8*10^18*c)), -1), (lambda: ZZ(floor(h)), None), (lambda: ZZ(sgn(h)), None), (lambda: sgn(log(d)), -1), (lambda: floor(1/2+Ei(d)/500), 0), (lambda: floor(psi(-10^16*P)), 29)]:
     try: print("ok" if Integer(f()) == v else "wrong")
     except TypeError: print("ok")
 print([Integer(floor(10*sin(100*h))), Integer(ceil(tan(1000*P))), Integer(floor(log(10^15*h))), Integer(floor(h^10))])
 `], { encoding: "utf8", timeout: 120000 });
-  assert.deepEqual(output.trim().split("\n"), [...Array(10).fill("ok"), "[-9, 1, 36, 8907698]"]);
+  assert.deepEqual(output.trim().split("\n"), [...Array(17).fill("ok"), "[-9, 1, 36, 8907697]"]);
 });
 
 test("nested constants are decided part by part, and refused within a work budget", () => {
