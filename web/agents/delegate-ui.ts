@@ -275,11 +275,11 @@ export function mountDelegate(h: DelegateHost) {
   // (Ask for changes' unsent note, kept per task in this browser)
   const noteKey = (task: string) => `sb-delegate-ask-v1:${task}`;
 
-  // (what the person asked of each task: the request, then each later note, `at` how many turns it had then. The agent
+  // (what the person asked of each task: the request, then each later note, `at` the task's seq then, which places it
+  //  among the turns whether or not they had been read yet. The agent
   //  doesn't give them back, so they're kept here for this tab's session, as the conflict picks are)
   type Asked = { text: string; at: number }[];
   const askedKey = (task: string) => `sb-delegate-asked-v1:${task}`, asks = new Map<string, Asked>();
-  const turnsOf = (task: string) => D.task(task)?.thread.entries.filter((e) => e.kind === "turn").length ?? 0;
   function askedOf(task: string): Asked {
     let a = asks.get(task);
     if (!a) {
@@ -291,7 +291,7 @@ export function mountDelegate(h: DelegateHost) {
     return a;
   }
   function noteAsked(task: string, text: string, at: number) {
-    askedOf(task).push({ text: text.trim(), at });
+    askedOf(task).push({ text, at });
     try { h.session?.setItem(askedKey(task), JSON.stringify(askedOf(task))); } catch { /* (no room: until the page is left) */ }
     render();
   }
@@ -385,7 +385,7 @@ export function mountDelegate(h: DelegateHost) {
     const form = el("form", {},
       el("h3", { textContent: T.sheetTitle }),
       el("p", { className: "about", textContent: T.sheetBody(h.agent()) }),
-      el("div", { className: "field task-line" }, el("span", {}, T.sheetTask), el("q", { id: "delegate-task", textContent: task.trim() })),
+      el("div", { className: "field task-line" }, el("span", {}, T.sheetTask), el("q", { id: "delegate-task", textContent: task })),
       el("div", { className: "field" }, el("span", {}, T.sheetDocs), docs, el("label", { className: "add" }, T.addDoc, " ", more)),
       el("details", { className: "options" }, el("summary", { textContent: T.options }),
         el("div", { className: "field" }, el("label", {}, el("input", { type: "radio", checked: true, name: "where" }), " ", T.where), el("small", { textContent: T.whereNote })),
@@ -669,9 +669,9 @@ export function mountDelegate(h: DelegateHost) {
         const at = seen();
         if (!at) throw new AgentError("stale", DELEGATE_TEXT.askMoved);
         const current: DelegateDoc[] = await currentOf(at.files, h.readDoc);
-        const turns = turnsOf(task);
+        const asOf = D.seqOf(task);
         const r = await D.ask(task, { proposal: commit, seq: at.seq, note: box.value, current });
-        noteAsked(task, sent, turns);
+        noteAsked(task, sent.trim(), asOf);
         try { if (localStorage.getItem(noteKey(task)) === sent) localStorage.removeItem(noteKey(task)); } catch { /* (no storage) */ }
         block.replaceChildren(el("p", { className: "st asked", textContent: T.askSent(r.round) }));
       } catch (e) {
@@ -718,9 +718,9 @@ export function mountDelegate(h: DelegateHost) {
       const text = note.value;
       if (!text.trim()) throw new Error(DELEGATE_TEXT.noteEmpty);
       if (s.mode === "stop" && D.task(id)?.entry.status === "working") await D.stop(id);
-      const turns = turnsOf(id);
+      const asOf = D.seqOf(id);
       await D.resume(id, text);
-      noteAsked(id, text, turns);
+      noteAsked(id, text.trim(), asOf);
       note.value = "";
       form.hidden = true;
     });
@@ -788,9 +788,8 @@ export function mountDelegate(h: DelegateHost) {
     if (readErr) parts.push(el("p", { className: "msg", role: "alert", textContent: T.unreadable }));
     // (what the person asked, as typed, each before the turn that answers it)
     const said = [...askedOf(t.entry.task)];
-    const say = (upTo: number) => { while (said.length && said[0].at <= upTo) parts.push(el("div", { className: "user asked" }, el("div", { className: "bubble", textContent: said.shift()!.text }))); };
-    let n = 0;
-    for (const e of t.thread.entries) if (e.kind === "turn") { say(n++); parts.push(h.turnNode(t.thread, e)); }
+    const say = (began: number) => { while (said.length && said[0].at < began) parts.push(el("div", { className: "user asked" }, el("div", { className: "bubble", textContent: said.shift()!.text }))); };
+    for (const e of t.thread.entries) if (e.kind === "turn") { say(t.starts.get(e.turn_id) ?? 0); parts.push(h.turnNode(t.thread, e)); }
     say(Infinity);
     if (t.skipped) parts.push(el("p", { className: "skipped", textContent: T.skipped(t.skipped) }));
     const p = t.proposal;

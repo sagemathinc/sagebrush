@@ -385,7 +385,9 @@
   #agent-opts select:hover { color: var(--ink); }
   /* (the keys, once there's something to send: the empty prompt shows none, #1806; the place is kept, nothing moves) */
   .composer .hint kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; background: var(--side); }
-  #queued { font-size: 12px; color: var(--accent); }
+  /* (in the row's free space, never asking for more: what follows it stays on the row) */
+  #queued { font-size: 12px; color: var(--accent); flex: 1000 1 0; min-width: 0; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .composer .row:has(#stop:not([hidden])):has(#queued:not(:empty)) :is(#stop, #send-mode) { padding-left: 4px; padding-right: 4px; }
   #send { background: var(--ink); color: #fff; border-color: var(--ink); }
   #send[aria-disabled="true"] { opacity: .45; cursor: default; }
   .ws-error { background: #fdecea; border-bottom: 1px solid #f0b7ae; font-size: 13px; padding: 6px 14px; color: #7a2418; flex: none; }
@@ -593,9 +595,13 @@
   #task-view .steer .msg:empty { display: none; }
   #task-view .msg, .delegate-dlg .msg { color: var(--bad); }
   /* (under the chats, never in their place: where they don't both fit, this list gives way first, down to its heading
-     and two tasks, and scrolls by itself) */
+     and two tasks, and scrolls by itself; a short one keeps to its lines. The chats keep a row or two whatever the
+     height: the section scrolls when even that doesn't fit) */
+  #threads:has(~ #tasks:not([hidden])) { min-height: 37px; }
+  #threads:has(~ #tasks:not([hidden])):has(> :nth-child(2)) { min-height: 74px; }
   #tasks { display: flex; flex-direction: column; gap: 2px; margin-top: 10px; flex: 0 1000 auto; min-height: 104px; overflow-y: auto; }
-  #tasks.folded { flex: none; min-height: 0; }
+  #tasks[hidden] { display: none; }
+  #tasks.folded, #tasks:not(:has(> details[open], > .list > :nth-child(3))) { flex: none; min-height: 0; }
   #tasks > * { flex: none; }
   #tasks .list { display: flex; flex-direction: column; gap: 2px; }
   #tasks .tasks-h { border: 0; background: none; text-align: left; cursor: pointer; font-size: 12px; color: var(--muted); padding: 4px 9px; text-transform: uppercase; letter-spacing: .04em; }
