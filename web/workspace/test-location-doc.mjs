@@ -197,9 +197,25 @@ const until = async (f, ms = 2000) => { const t = Date.now(); while (Date.now() 
   await L.theirs("/k.md", "theirs");
   await until(() => d.state().kind === "conflict");
   const kept = await d.close();
-  ok(/^\/k\.md: your last changes weren't saved there; they're kept as \/k \(copy\)\.md\.$/.test(d.keptSay ?? ""), "…said, with the copy's name", d.keptSay);
+  ok(/^\/k\.md: your last changes weren't saved there; they're kept as \/k \(copy\)\.md\.$/.test(d.keptSay?.text ?? d.keptSay ?? "") && (d.keptSay?.as ?? "/k (copy).md") === "/k (copy).md", "…said, with the copy's name", d.keptSay);
   ok(kept === null && L.now("/k.md (copy)") === null ? L.now("/k (copy).md") === "mine" : false, "Close in a conflict: the person's text kept as name (copy).ext", { kept, creates: L.creates });
   ok(L.now("/k.md") === "theirs", "…theirs untouched");
+}
+// 14b. a write still going past the close's bound, a copy made meanwhile: what's said is so once the copy is there
+for (const [what, writeMs, copy, want, kept] of [
+  ["it landed while the copy was made", 120, 200, /^\/n\.txt: your last changes are saved; there's a copy of them too, \/n \(copy\)\.txt\.$/, null],
+  ["it's still going", 600, 0, /may not be saved there; they're kept as \/n \(copy\)\.txt\.$/, null],
+  ["it landed, and no copy could be made", 120, "no", /^$/, null],
+  ["it's still going, and no copy could be made", 600, "no", /^$/, "mine"],
+]) {
+  const L = stand({ "/n.txt": "a" }, { writeDelay: writeMs }), create = L.create;
+  L.create = async (...a) => { await sleep(copy === "no" ? 200 : copy); if (copy === "no") throw new Error("full"); return create(...a); };
+  const { d } = open(L, "/n.txt");
+  await until(() => d.state().kind === "clean");
+  d.edit("mine");
+  const r = await d.close(50), said = d.keptSay?.text ?? d.keptSay ?? "";
+  await sleep(writeMs === 600 ? 700 : 50);
+  ok(want.test(said) && (r?.text ?? null) === kept && L.now("/n.txt") === "mine", `closed with a slow write: ${what}`, { said, r, creates: L.creates });
 }
 // 15. Close where nothing new can be made: handed back, never dropped
 {

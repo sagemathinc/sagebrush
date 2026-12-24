@@ -47,6 +47,8 @@ export type PlaceNotebook = {
 export function mountPlaceNotebook(o: {
   box: HTMLElement; loc: FileLocation; path: string; address: string | null;
   workspace?: () => Promise<unknown>; toast: (text: string, ms?: number) => void;
+  /** closed, what wasn't in the file kept as the copy `as`: `text` says so */
+  copied(as: string, text: string): void;
   state(): void; running?(on: boolean): void;
   /** the person changed it (a cell typed, added, run), or what they changed is saved now: whether some of it isn't in the
    *  file may have changed */
@@ -324,7 +326,7 @@ export function mountPlaceNotebook(o: {
         lock();
         return { ok: false, why: `Your last changes to ${o.path} couldn't be saved or kept as a copy (${kept.why}).` };
       }
-      if (doc.keptSay) o.toast(doc.keptSay, 8000);
+      if (doc.keptSay) o.copied(doc.keptSay.as, doc.keptSay.text);
       await dispose();
       return { ok: true };
     },

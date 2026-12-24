@@ -355,9 +355,10 @@ try {
   await settle(`!${closeX}`);
   await sleep(300);
   ok("LF-close-twice", (await ev(`window.__testLoc.creates`)) === 1 && (await ev(`window.__testLoc.files.get("/notes (copy).txt")?.t`)) === mineWaiting + " newest", "Close clicked twice in a conflict: one copy, with the newest text", await ev(`({ n: window.__testLoc.creates, files: [...window.__testLoc.files.keys()] })`));
-  const toastNow = () => ev(`document.querySelector("#toast:not([hidden])")?.textContent ?? ""`);
+  const toastNow = () => ev(`[...document.querySelectorAll("#toast:not([hidden]), #kept-said:not([hidden]) .kept-line")].map((x) => x.textContent).join("|")`);
+  const hideToast = () => ev(`(document.querySelectorAll("#toast, #kept-said").forEach((x) => { x.hidden = true; }), true)`);
   ok("LF-close-copy-said", (await toastNow()).startsWith("/notes.txt: your last changes weren't saved there; they're kept as /notes (copy).txt."), "…and said, with the copy's name", await toastNow());
-  await ev(`(document.querySelector("#toast")?.setAttribute("hidden", ""), true)`);
+  await hideToast();
   // (Save as new double-clicked, the name taken again meanwhile: the question that comes up under the pointer isn't answered
   //  by the second click; a click after a moment is)
   await register("one");
@@ -572,6 +573,32 @@ try {
     const got = await fileText(p);
     ok("LF-caret-writer-" + id, n >= 5 && got === want && (await ev(bar)) === "" && (await ev(`document.activeElement === ${FIELD}`)), "a writer once a second, typing without a pause: every key at its place, in order, and all the writer wrote", { n, typed: typed.length, bar: await ev(bar), got: got.slice(0, 200), end: got.slice(-60) });
     await shut(p);
+  }
+  // (several files closed at once, each asked about: every copy is said, whole, and opens)
+  const inConflict = async (p) => { await writeIn(p, "one\n", "one"); await send("Input.insertText", { text: " mine" }); await ev(`(window.__testLoc.theirs("${p}", "theirs\\n"), true)`); await settle(`/changed elsewhere/.test(${bar})`); };
+  await hideToast();
+  await inConflict("/ka.txt"); await inConflict("/kb.txt"); await inConflict("/kc.md");
+  await tap(`document.querySelector("#artifacts #close")`);
+  await settle(`["/ka (copy).txt", "/kb (copy).txt", "/kc (copy).md"].every((p) => window.__testLoc.files.get(p)?.t === "one mine\\n")`, 6000);
+  await sleep(300);
+  const three = await toastNow();
+  ok("LF-kept-each", ["/ka.txt: your last changes weren't saved there; they're kept as /ka (copy).txt.", "/kb (copy).txt.", "/kc (copy).md."].every((x) => three.includes(x)), "a pane with three files asked about closed: each one's copy is said", three);
+  await ev(`([...document.querySelectorAll("#kept-said .kept-line")].find((x) => x.textContent.includes("/kb.txt:"))?.querySelector("button")?.click(), true)`);
+  const opened = await until(`[...document.querySelectorAll('#artifacts [data-close="loc:machine:test:/kb (copy).txt"]')].some((x) => x.offsetParent !== null) && /one mine/.test(document.querySelector("#artifacts").textContent)`, 5000).catch(() => false);
+  ok("LF-kept-open", opened && !(await toastNow()).includes("/kb.txt:") && (await toastNow()).includes("/ka.txt:"), "…Open shows that copy, the others' lines stay", await toastNow());
+  await hideToast();
+  if (opened) await shut("/kb (copy).txt");
+  // (a name with two spaces, a long one on a phone: as they are, on the screen)
+  for (const [id, p, wide] of [["spaces", "/report  draft.py", 1600], ["long", "/results_" + "a".repeat(64) + ".txt", 390]]) {
+    await inConflict(p);
+    if (wide < 900) await size(wide, 844);
+    await sleep(200);
+    await tap(`([...document.querySelectorAll('#artifacts [data-close="loc:machine:test:${p}"]')].find((x) => x.offsetParent !== null) ?? document.querySelector("#artifacts #close"))`);
+    await settle(`!!document.querySelector("#kept-said:not([hidden]), #toast:not([hidden])")`);
+    const name = p.replace(/(\.\w+)$/, " (copy)$1");
+    const at = await ev(`(() => { if (!document.querySelector("#kept-said:not([hidden]) .kept-line, #toast:not([hidden])")) return { none: ${JSON.stringify(p)}, tabs: [...document.querySelectorAll("#artifacts [data-close]")].map((x) => x.dataset.close), bar: ${bar}, files: [...window.__testLoc.files.keys()] }; const w = document.createTreeWalker(document.querySelector("#kept-said:not([hidden]) .kept-line, #toast:not([hidden])"), NodeFilter.SHOW_TEXT), t = w.nextNode(), k = t.data.indexOf(${JSON.stringify(name)}), r = document.createRange(); if (k < 0) return { text: t.data }; r.setStart(t, k); r.setEnd(t, k + ${name.length}); const b = [...r.getClientRects()]; return { drawn: getSelection().removeAllRanges() ?? (getSelection().addRange(r), getSelection().toString()), left: Math.min(...b.map((x) => x.left)), right: Math.max(...b.map((x) => x.right)), wide: innerWidth }; })()`);
+    ok("LF-kept-name-" + id, at.drawn === name && at.left >= 0 && at.right <= at.wide, "the copy's name is said as it is, all of it on the screen", at);
+    await size(1600); await hideToast(); await sleep(200);
   }
   ok("LF-caret-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 

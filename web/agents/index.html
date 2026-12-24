@@ -548,6 +548,13 @@
   #toast .toast-x { background: none; border: 0; color: inherit; opacity: .7; cursor: pointer; margin-left: 8px; font-size: 12px; } #toast .toast-x:hover { opacity: 1; }
   #toast .toast-act { margin-left: 12px; border: 0; background: none; color: #9cc3ff; font: inherit; font-weight: 650; cursor: pointer; padding: 0; }
   #toast button { pointer-events: auto; }
+  /* (where closed files' text is: names as they are, each space of them, whole on a phone too) */
+  #kept-said { position: fixed; bottom: 132px; left: 50%; transform: translateX(-50%); width: max-content; max-width: min(640px, calc(100vw - 24px)); max-height: 40vh; overflow: auto; box-sizing: border-box; background: var(--ink); color: #fff; padding: 6px 34px 6px 14px; border-radius: 8px; font-size: 13px; z-index: 30; }
+  #kept-said[hidden] { display: none; }
+  #kept-said .kept-line { padding: 2px 0; }
+  #kept-said .kept-line span { white-space: pre-wrap; overflow-wrap: anywhere; }
+  #kept-said .toast-x { position: absolute; top: 6px; right: 8px; border: 0; background: none; color: inherit; opacity: .7; cursor: pointer; font-size: 12px; }
+  #kept-said .toast-act { margin-left: 12px; border: 0; background: none; color: #9cc3ff; font: inherit; font-weight: 650; cursor: pointer; padding: 0; }
 
   @media (max-width: 900px) {
     nav.side { position: fixed; z-index: 15; top: 0; bottom: 0; left: 0; transform: translateX(-100%); transition: transform .15s; }

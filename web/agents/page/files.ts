@@ -7,7 +7,7 @@ import { langOf } from "../../code/langs";
 import { modeKey, modeOf, rememberMode, type DocMode } from "../../doc-mode";
 import type { Artifact } from "../../workspace/agent-chat/events";
 import { guardGestures, type Guard } from "../notebook-artifact";
-import { toast } from "./dom";
+import { toast, toastKept } from "./dom";
 import { md, typeset } from "./render";
 import { hosts, openArtifact, workspace } from "./state";
 import { FILES, paneOf, saveHome } from "./home";
@@ -299,7 +299,7 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
         const t = setTimeout(() => ctl.abort(), 5000);
         try {
           const name = await keepFileCopy(path, now, ctl.signal);
-          toast(`${path}: your last changes weren't saved there; they were kept as ${name}.`, 8000);
+          toastKept(`${path}: your last changes weren't saved there; they were kept as ${name}.`);
         } catch (e) {
           const why = ctl.signal.aborted ? "the workspace is busy" : (e as Error).message;
           say("Not saved, nor kept as a copy");

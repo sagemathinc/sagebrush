@@ -138,8 +138,8 @@ export class LocationDoc {
   private disputed: string | null = null; // (the version the view can't show, asked about: the text here didn't come from it)
   private choice = 0; // (each click on the question numbered: the last one counts)
   private asks = 0; // (each time the person is asked numbered)
-  /** Close kept what wasn't in the file as this copy beside it, in words for the person; null: it made none. */
-  keptSay: string | null = null;
+  /** Close kept what wasn't in the file as the copy `as` beside it, `text` in words for the person; null: it made none. */
+  keptSay: { as: string; text: string } | null = null;
   private closing: Promise<{ text: string; why: string } | null> | null = null;
 
   constructor(private loc: FileLocation, readonly path: string, private ev: DocEvents) {
@@ -634,12 +634,14 @@ export class LocationDoc {
     let kept: { text: string; why: string } | null = null;
     if (lost) {
       if (this.loc.writable()) {
-        // (a write that never answered may have landed: not said to be lost there)
+        // (a write past the bound may have ended while the copy was made, in the file after all: said as it is once that's
+        //  done. One that never answered may have landed: not said to be lost there)
+        const saved = () => !this.unsaved() && !this.sent.length && this.st.kind !== "conflict" && this.st.kind !== "gone";
         try {
           const name = await within(this.keepCopy(out), 10_000, "keeping a copy");
-          this.keptSay = `${this.path}: your last changes ${this.sent.length ? "may not be" : "weren't"} saved there; they're kept as ${name}.`;
+          this.keptSay = { as: name, text: `${this.path}: ${saved() ? "your last changes are saved; there's a copy of them too," : `your last changes ${this.sent.length ? "may not be" : "weren't"} saved there; they're kept as`} ${name}.` };
         }
-        catch (e) { kept = { text: value, why: msg(e) }; }
+        catch (e) { if (!saved()) kept = { text: value, why: msg(e) }; }
       } else kept = { text: value, why: "this place takes no new files here" };
     }
     // (kept nowhere: still open, so a Try again can keep it; else let go)
