@@ -22,6 +22,9 @@ const { ok, done } = check("sensors");
 const home = tempHome();
 const STUBS = new URL("./stubs/", import.meta.url).pathname;
 const work = join(home, "work");
+// (a script's wait for a file the test makes. It ends by itself if the test is stopped first: once the file's folder is
+//  gone, and after about a minute in any case)
+const waitFor = (gate) => `n=0; while [ ! -e "${gate}" ]; do n=$((n+1)); [ -d "${work}" ] && [ $n -le 1200 ] || exit 1; sleep 0.05; done`;
 mkdirSync(work, { recursive: true });
 let t = Date.parse("2026-12-21T06:59:00Z");
 const now = () => t;
@@ -133,7 +136,7 @@ const due = async (ss) => { ss.tick(); await ss.idle(); await settle(); };
   // (all four slots taken: a scheduled run waiting for one is let go by the pause, for good; one the person asked for isn't)
   {
     const { ws: w2, ss: s2 } = harness("suspend-queued"), gate = join(work, "gate"), slow = [];
-    for (let i = 0; i < 4; i++) { const q = s2.propose("c1", { ...spec, title: `slow ${i}`, script: `while [ ! -e "$SB_WORK/gate" ]; do sleep 0.05; done` }); s2.approve(q.sensor.id, s2.pending()[0].sha); slow.push(q.sensor); }
+    for (let i = 0; i < 4; i++) { const q = s2.propose("c1", { ...spec, title: `slow ${i}`, script: waitFor(gate) }); s2.approve(q.sensor.id, s2.pending()[0].sha); slow.push(q.sensor); }
     const mk = (n) => { const q = s2.propose("c1", { ...spec, title: n, script: `echo x >> "$SB_WORK/${n}.out"` }); s2.approve(q.sensor.id, s2.pending()[0].sha); return q.sensor; };
     const a = mk("let-go"), b = mk("asked-too");
     for (const s of slow) s2.runNow(s.id);
@@ -531,23 +534,26 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 {
   // (the person's "run it now" while the sensor runs, or while it's paused with a run waiting: it runs, after)
   const { ws, ss } = harness("runnow");
-  const out = join(work, "runnow.out"), script = (w) => `echo start-${w} >> "${out}"; sleep 0.4; echo end-${w} >> "${out}"`;
+  // (each first run ends only once its gate file is there, made when the others are asked for: never by the clock)
+  const gated = (o, w, gate) => `echo start-${w} >> "${o}"; ${waitFor(gate)}; echo end-${w} >> "${o}"`;
+  const started = async (o, w) => ok(await until(() => lines(o).includes(`start-${w}`), 30_000), `the first run (${w}) has started, before the others are asked for`, lines(o));
+  const out = join(work, "runnow.out"), gate = join(work, "runnow.gate"), script = (w) => gated(out, w, gate);
   const a = approved(ss, "c1", { kind: "script", title: "a", language: "sh", script: script("old"), schedule: { kind: "interval", minutes: 60 } });
-  const first = ss.runNow(a.id); await sleep(100);
+  const first = ss.runNow(a.id); await started(out, "old");
   const v = ss.propose("c1", { kind: "script", title: "a", language: "sh", script: script("new"), schedule: { kind: "interval", minutes: 60 } }, a.id);
   ss.approve(a.id, v.sensor.proposal.sha);
   const second = ss.runNow(a.id), third = ss.runNow(a.id);
-  await ss.idle();
+  writeFileSync(gate, ""); await ss.idle();
   ok(first === "started" && second === "queued" && third === "queued" && lines(out).join() === "start-old,end-old,start-new,end-new", "run now while the version it replaced still runs: queued, and the new one runs once that ends (once, however often it's asked)", { first, second, third, out: lines(out) });
   ok(ss.runNow("s00000000") === null, "…a sensor that isn't there: neither");
   // (a new version approved while the person's run waits: the run asked for runs the new version)
   {
-    const o1 = join(work, "runnow-waits.out"), sc = (w) => ({ kind: "script", title: "w", language: "sh", script: `echo start-${w} >> "${o1}"; sleep 0.4; echo end-${w} >> "${o1}"`, schedule: { kind: "interval", minutes: 60 } });
+    const o1 = join(work, "runnow-waits.out"), g1 = join(work, "runnow-waits.gate"), sc = (w) => ({ kind: "script", title: "w", language: "sh", script: gated(o1, w, g1), schedule: { kind: "interval", minutes: 60 } });
     const w = approved(ss, "c1", sc("A"));
-    ss.runNow(w.id); await sleep(100);
+    ss.runNow(w.id); await started(o1, "A");
     const wait = ss.runNow(w.id), v2 = ss.propose("c1", sc("B"), w.id);
     ss.approve(w.id, v2.sensor.proposal.sha);
-    await ss.idle();
+    writeFileSync(g1, ""); await ss.idle();
     ok(wait === "queued" && lines(o1).join() === "start-A,end-A,start-B,end-B", "a new version approved while the person's run waits for one under way: the new version runs, once, after it", lines(o1));
     ws.setPaused(true);
     const again = ss.runNow(w.id), v3 = ss.propose("c1", sc("C"), w.id);

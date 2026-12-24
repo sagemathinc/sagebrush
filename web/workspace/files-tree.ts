@@ -822,6 +822,8 @@ export function createFiles(hooks: TreeHooks) {
     let at = root.firstElementChild;
     for (const x of want) { if (at === x) { at = at.nextElementSibling; continue; } root.insertBefore(x, at); changed = true; }
     padTop.style.height = `${tops[s]}px`; padEnd.style.height = `${tops[n] - tops[e]}px`;
+    // (a name's field just made: the caret in it at once, before its row's height, once measured, has all drawn again)
+    if (changed && editing) root.querySelector<HTMLInputElement>(TYPING)?.focus();
     // (each drawn row's selection and focus, as they are now)
     const fk = focusKey && keep.has(focusKey) ? focusKey : null;
     let first: HTMLElement | null = null;
