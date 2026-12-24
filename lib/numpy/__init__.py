@@ -4169,8 +4169,8 @@ def _heaviside(x1, x2):
 
 
 def sinc(x):
-    x = _floats(x)
-    y = pi * where(x == 0, 1.0e-20, x)
+    x = pi * asarray(x)
+    y = where(x, x, finfo(x.dtype).eps if x.dtype.kind == "f" else 1e-20)
     return sin(y) / y
 
 
@@ -7303,7 +7303,21 @@ def where(condition, x=_NoValue, y=_NoValue):
         return nonzero(condition)
     if x is _NoValue or y is _NoValue:
         raise ValueError("either both or neither of x and y should be given")
+    if type(x) is _builtins.int or type(y) is _builtins.int:
+        x, y = _where_values(x, y)
     return _np.where3(asarray(condition, bool_), x, y)
+
+
+def _where_values(x, y):
+    # (a Python int takes the integer dtype of the other value: one out of its range is an error, never wrapped)
+    x, y = [v if isinstance(v, (_builtins.int, _builtins.float, _builtins.complex)) else asarray(v) for v in (x, y)]
+    for v, w in ((x, y), (y, x)):
+        if type(v) is _builtins.int:
+            dt = w.dtype if isinstance(w, (ndarray, generic)) and w.dtype.kind in "iu" else dtype(int64)
+            info = iinfo(dt)
+            if not info.min <= v <= info.max and (dt.kind == "u" or not isinstance(w, (ndarray, generic)) or w.dtype.kind in "ib"):
+                raise _int_out_of_bounds(v, dt)
+    return x, y
 
 
 def nonzero(a):
@@ -8399,20 +8413,46 @@ def histogram_bin_edges(a, bins=10, range=None, weights=None):
     return histogram(a, bins, range)[1]
 
 
+def _bincount_arg(a, dt):
+    # (one-dimensional, and cast safely; an empty list has no type yet)
+    x = asarray(a)
+    if x.ndim != 1:
+        raise ValueError("object too deep for desired array" if x.ndim else "object of too small depth for desired array")
+    if not can_cast(x.dtype, dt) and (x.size or isinstance(a, ndarray)) and not (dt is int64 and x.dtype == uint64):
+        raise TypeError("Cannot cast array data from %r to %r according to the rule 'safe'" % (x.dtype, dtype(dt)))
+    return x
+
+
 def bincount(x, weights=None, minlength=0):
-    xs = asarray(x).tolist()
+    if minlength is None:
+        raise TypeError("use 0 instead of None for minlength")
+    x = _bincount_arg(x, int64)
     minlength = _index(_scalar_arg(minlength))
-    n = _builtins.max((_builtins.max(xs) + 1) if xs else 0, minlength)
-    if weights is None:
-        res = [0] * n
-        for v in xs:
-            res[v] += 1
-        return array(res, dtype=int64)
-    w = asarray(weights).tolist()
-    res = [0.0] * n
+    if minlength < 0:
+        raise ValueError("'minlength' must not be negative")
+    if x.size == 0:
+        return zeros(minlength, int64 if weights is None else float64)
+    if x.min() < 0:
+        raise ValueError("'list' argument must have no negative elements")
+    xs = x.tolist()
+    n = _builtins.max(_builtins.max(xs) + 1, minlength)
+    w, dt = [1] * len(xs), int64
+    if weights is not None:
+        w, dt = _bincount_arg(weights, float64).tolist(), float64
+        if len(w) != len(xs):
+            raise ValueError("The weights and list don't have the same length.")
+    if n > 4 * len(xs) + 1000:
+        # (mostly zeros: an array made at once, refused where it is too large, and the bins that have a value)
+        totals = {}
+        for v, wt in zip(xs, w):
+            totals[v] = totals.get(v, 0) + wt
+        res = zeros(n, dt)
+        res[array(list(totals), dtype=int64)] = array(list(totals.values()), dtype=dt)
+        return res
+    res = [0 if weights is None else 0.0] * n
     for v, wt in zip(xs, w):
         res[v] += wt
-    return array(res)
+    return array(res, dtype=dt)
 
 
 def digitize(x, bins, right=False):
@@ -8759,9 +8799,13 @@ def kron(a, b):
     a, b = asarray(a), asarray(b)
     if a.ndim == 1 and b.ndim == 1:
         return outer(a, b).ravel()
-    a2, b2 = atleast_2d(a), atleast_2d(b)
-    r = a2[:, None, :, None] * b2[None, :, None, :]
-    return r.reshape(a2.shape[0] * b2.shape[0], a2.shape[1] * b2.shape[1])
+    if a.ndim == 0 or b.ndim == 0:
+        return a * b
+    # (the smaller shape with 1s in front; then axis k of a, axis k of b, axis k + 1 of a, ...)
+    nd = _builtins.max(a.ndim, b.ndim)
+    sa, sb = (1,) * (nd - a.ndim) + a.shape, (1,) * (nd - b.ndim) + b.shape
+    r = a.reshape([n for m in sa for n in (m, 1)]) * b.reshape([n for m in sb for n in (1, m)])
+    return r.reshape([m * n for m, n in zip(sa, sb)])
 
 
 def trace(a, offset=0, axis1=0, axis2=1, dtype=None, out=None):
@@ -8852,40 +8896,84 @@ def _with_bytes(a):
     return x
 
 
-def vectorize(pyfunc, otypes=None, excluded=None, signature=None):
-    ots = _vectorize_otypes(otypes)
+class vectorize:
+    """A function of scalars as one of arrays, with NumPy's rules for the arguments and the output types."""
 
-    def f(*args):
+    def __init__(self, pyfunc=_NoValue, otypes=None, doc=None, excluded=None, cache=False, signature=None):
+        if pyfunc is not _NoValue and not callable(pyfunc):
+            raise TypeError("When used as a decorator, only accepts keyword arguments.")
+        self.pyfunc, self.cache, self.signature, self._doc = pyfunc, cache, signature, doc
+        self.__doc__ = getattr(pyfunc, "__doc__", None) if doc is None else doc
+        if hasattr(pyfunc, "__name__"):
+            self.__name__ = pyfunc.__name__
+        self._ots = _vectorize_otypes(otypes)
+        self.otypes = otypes if otypes is None or isinstance(otypes, str) else list(self._ots)
+        self.excluded = set(() if excluded is None else excluded)
+        if signature is not None:
+            from numpy._on_demand import _gufunc_signature
+            self._dims = _gufunc_signature(signature)
+
+    def __call__(self, *args, **kwargs):
+        f = self.pyfunc
+        if f is _NoValue:  # (a decorator with options: its function)
+            self.pyfunc = f = args[0]
+            self.__name__ = f.__name__
+            self.__doc__ = f.__doc__ if self._doc is None else self._doc
+            return self
+        if kwargs or self.excluded:
+            # (the excluded arguments are given to the function as they are, at every call)
+            names = [n for n in kwargs if n not in self.excluded]
+            inds = [i for i in _builtins.range(len(args)) if i not in self.excluded]
+            given, pyfunc = list(args), f
+
+            def f(*vals):
+                for i, v in zip(inds, vals):
+                    given[i] = v
+                kwargs.update(zip(names, vals[len(inds):]))
+                return pyfunc(*given, **kwargs)
+            args = [args[i] for i in inds] + [kwargs[n] for n in names]
+        if self.signature is not None:
+            from numpy._on_demand import _vectorize_signature
+            return _vectorize_signature(f, self._dims, self._ots, args)
         if not args:
-            return pyfunc()
-        arrs = broadcast_arrays(*[_with_bytes(a) for a in args])
-        shape = arrs[0].shape
-        # (as NumPy's: without otypes, the outputs' number and types come from
-        # the first call, so an empty input is an error)
-        if ots is None and arrs[0].size == 0:
+            return f()
+        return _vectorize_call(f, self._ots, args, self.cache)
+
+
+def _vectorize_call(f, ots, args, cache):
+    given = [_with_bytes(a) for a in args]
+    first = []
+    if ots is None:
+        # (as NumPy's: without otypes, the outputs' number and types come from a call on the first elements, so an empty
+        # input is an error; with cache, that call's result is the first one's)
+        if _builtins.any(a.size == 0 for a in given):
             raise ValueError("cannot call `vectorize` on size 0 inputs unless `otypes` is set")
-        flat = [a.ravel().tolist() for a in arrs]
-        res = [pyfunc(*vals) for vals in zip(*flat)]
-        if ots is not None:
-            nout = len(ots)
+        out = f(*[a[(0,) * a.ndim] for a in given])
+        outs = out if isinstance(out, tuple) else (out,)
+        ots = [asarray(v).dtype for v in outs]
+        ots = [d.char if d.char in "SU" else d for d in ots]
+        first = [out] if cache else []
+    nout = len(ots)
+    arrs = broadcast_arrays(*given)
+    shape = arrs[0].shape
+    vals = zip(*[a.ravel().tolist() for a in arrs])
+    for _ in first:
+        next(vals)
+    res = first + [f(*v) for v in vals]
+    outs = []
+    for col in [res] if nout == 1 else [[r[k] for r in res] for k in _builtins.range(nout)]:
+        dt = ots[len(outs)]
+        # (an empty output has the declared otype, as NumPy's, never float64)
+        if not isinstance(dt, str) and dt.kind == "O":
+            # (an object output holds each result as it is, a tuple or list too, never discovered as nested, as
+            # NumPy's ufunc loop stores them)
+            a = empty(len(col), dtype=object)
+            for i, v in enumerate(col):
+                a[i] = v
         else:
-            nout = len(res[0]) if isinstance(res[0], tuple) else 1
-        cols = [res] if nout == 1 else [[r[k] for r in res] for k in range(nout)]
-        outs = []
-        for k, col in enumerate(cols):
-            dt = ots[k] if ots is not None else None
-            # (an empty output has the declared otype, as NumPy's, never float64)
-            if dt is not None and not isinstance(dt, str) and dt.kind == "O":
-                # (an object output holds each result as it is, a tuple or list too, never discovered as nested, as
-                # NumPy's ufunc loop stores them)
-                a = empty(len(col), dtype=object)
-                for i, v in enumerate(col):
-                    a[i] = v
-            else:
-                a = array(col, dtype=dt) if col else empty(0, dtype=dt)
-            outs.append(a.reshape(shape))
-        return outs[0] if nout == 1 else tuple(outs)
-    return f
+            a = array(col, dtype=dt) if col else empty(0, dtype=dt)
+        outs.append(a.reshape(shape))
+    return outs[0] if nout == 1 else tuple(outs)
 
 
 def piecewise(x, condlist, funclist, *args, **kw):
@@ -10529,14 +10617,13 @@ class poly1d:
     """A one-dimensional polynomial, highest power first."""
 
     def __init__(self, c_or_r, r=False, variable=None):
-        if isinstance(c_or_r, poly1d):
-            c_or_r = c_or_r.coeffs
-        c = atleast_1d(poly(c_or_r) if r else c_or_r)
+        given = c_or_r.coeffs if isinstance(c_or_r, poly1d) else c_or_r
+        c = atleast_1d(poly(given) if r else given)
         if c.ndim > 1:
             raise ValueError("Polynomial must be 1d only.")
         nz = flatnonzero(c)
         self.coeffs = c[int(nz[0]):] if len(nz) else array([0], dtype=c.dtype)
-        self.variable = variable or "x"
+        self.variable = variable or getattr(c_or_r, "variable", "x")
 
     @property
     def order(self):
@@ -10564,8 +10651,11 @@ class poly1d:
 
     def __getitem__(self, power):
         if power > self.order or power < 0:
-            return self.coeffs.dtype.type(0) if False else 0
+            return self.coeffs.dtype.type(0)
         return self.coeffs[self.order - power]
+
+    def __iter__(self):
+        return iter(self.coeffs)
 
     def __array__(self, *a):
         return self.coeffs
@@ -10639,6 +10729,8 @@ class poly1d:
         return poly1d(-self.coeffs)
 
     def __pow__(self, n):
+        if n != int(n) or n < 0:
+            raise ValueError("Power to non-negative integers only.")
         r = poly1d([1])
         for _ in range(n):
             r = r * self

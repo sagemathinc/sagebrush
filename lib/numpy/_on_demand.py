@@ -1152,3 +1152,59 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
 for _f in (block, einsum, genfromtxt, load, loadtxt, save, savetxt):
     _f.__module__ = "numpy"
 del _f
+
+
+# NumPy 2.5.1, lib/_function_base_impl.py (BSD-3-Clause, see NOTICE.md): the signature of a vectorize, and its call.
+def _gufunc_signature(signature):
+    import re
+    text = re.sub(r"\s+", "", signature)
+    argument = r"\((?:\w+(?:,\w+)*)?\)"
+    if not re.match(f"^{argument}(?:,{argument})*->{argument}(?:,{argument})*$", text):
+        raise ValueError(f"not a valid gufunc signature: {text}")
+    return [[tuple(re.findall(r"\w+", a)) for a in re.findall(argument, side)] for side in text.split("->")]
+
+
+def _core_sizes(sizes, arg, dims):
+    if arg.ndim < len(dims):
+        raise ValueError(f"{arg.ndim}-dimensional argument does not have enough dimensions for all core dimensions {dims!r}")
+    for dim, size in zip(dims, arg.shape[arg.ndim - len(dims):]):
+        if sizes.setdefault(dim, size) != size:
+            raise ValueError(f"inconsistent size for core dimension {dim!r}: {size!r} vs {sizes[dim]!r}")
+
+
+def _vectorize_signature(func, dims, otypes, args):
+    ins, outs = dims
+    if len(args) != len(ins):
+        raise TypeError(f"wrong number of positional arguments: expected {len(ins)!r}, got {len(args)!r}")
+    args = [np.asarray(a) for a in args]
+    sizes = {}
+    for a, d in zip(args, ins):
+        _core_sizes(sizes, a, d)
+    shape = np.broadcast_shapes(*[a.shape[:a.ndim - len(d)] for a, d in zip(args, ins)])
+    args = [np.broadcast_to(a, shape + tuple(sizes[n] for n in d)) for a, d in zip(args, ins)]
+    nout = len(outs)
+    outputs = None
+
+    def arrays(dtypes):
+        return tuple(np.empty(shape + tuple(sizes[n] for n in d), dtype=t) for d, t in zip(outs, dtypes))
+    for index in np.ndindex(*shape):
+        results = func(*[a[index] for a in args])
+        count = len(results) if isinstance(results, tuple) else 1
+        if count != nout:
+            raise ValueError(f"wrong number of outputs from pyfunc: expected {nout!r}, got {count!r}")
+        if nout == 1:
+            results = (results,)
+        if outputs is None:
+            for r, d in zip(results, outs):
+                if d:
+                    _core_sizes(sizes, r, d)
+            outputs = arrays(otypes or [np.asarray(r).dtype for r in results])
+        for o, r in zip(outputs, results):
+            o[index] = r
+    if outputs is None:  # (not one call)
+        if otypes is None:
+            raise ValueError("cannot call `vectorize` on size 0 inputs unless `otypes` is set")
+        if not all(n in sizes for d in outs for n in d):
+            raise ValueError("cannot call `vectorize` with a signature including new output dimensions on size 0 inputs")
+        outputs = arrays(otypes)
+    return outputs[0] if nout == 1 else outputs

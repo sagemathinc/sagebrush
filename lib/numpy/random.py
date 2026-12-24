@@ -117,8 +117,25 @@ def _integers(g, low, high, size, dtype, lemire, endpoint):
     return dtype(r) if dtype is int or dtype is bool else dt.type(r)
 
 
+def _reals(*params):
+    """parameters as float64, scalars as Python floats, whatever their dtypes (NumPy draws in C doubles)"""
+    return [_np.asarray(x, float) if _np.shape(x) else _math.ldexp(x, 0) for x in params]
+
+
+_LAM_MAX = 2.0**63 - 10 * _math.sqrt(2.0**63)
+
+
 def _poisson(g, lam, size):
-    _nonneg(lam, "lam")
+    if _np.shape(lam):
+        lam = _np.asarray(lam, float)
+        if not _np.all(lam <= _LAM_MAX):
+            raise ValueError("lam value too large")
+        if not _np.all(lam >= 0):
+            raise ValueError("lam < 0 or lam contains NaNs")
+    elif not lam >= 0:
+        raise ValueError("lam < 0 or lam is NaN")
+    if not _np.shape(lam) and lam > _LAM_MAX:
+        raise ValueError("lam value too large")
     size = _bsize(size, lam)
     if not _np.shape(lam):
         return _r.poisson(g, lam.item() if isinstance(lam, _np.ndarray) else lam, _size(size))
@@ -250,11 +267,15 @@ class RandomState:
     def normal(self, loc=0.0, scale=1.0, size=None):
         _nonneg(scale, "scale")
         size = _bsize(size, loc, scale)
+        loc, scale = _reals(loc, scale)
         z = _r.legacy_gauss(self._g, _size(size))
         return _np.asarray(loc) + _np.asarray(scale) * z if _size(size) is not None or not isinstance(z, float) else float(loc + scale * z)
 
     def uniform(self, low=0.0, high=1.0, size=None):
         size = _bsize(size, low, high)
+        low, high = _reals(low, high)
+        if not _np.all(_np.isfinite(high - low)):
+            raise OverflowError("Range exceeds valid bounds")
         u = _r.doubles(self._g, _size(size))
         return _np.asarray(low) + (_np.asarray(high) - _np.asarray(low)) * u if size is not None else low + (high - low) * u
 
@@ -264,6 +285,7 @@ class RandomState:
     def exponential(self, scale=1.0, size=None):
         _nonneg(scale, "scale")
         size = _bsize(size, scale)
+        scale, = _reals(scale)
         return (_np.asarray(scale) if size is not None else scale) * _r.legacy_exponential(self._g, _size(size))
 
     def poisson(self, lam=1.0, size=None):
@@ -316,6 +338,8 @@ class RandomState:
     def choice(self, a, size=None, replace=True, p=None):
         a = _np._scalar_arg(a)
         pop = _np.arange(a) if isinstance(a, int) else _np.asarray(a)
+        if pop.ndim != 1:
+            raise ValueError("a must be 1-dimensional" + ("" if pop.ndim else " or an integer"))
         n = len(pop)
         shape = size
         # (draws with replacement from a 1-D real or string array: the indices randint draws, the same stream, gathered
@@ -835,7 +859,8 @@ class Generator:
     def uniform(self, low=0.0, high=1.0, size=None):
         size = _bsize(size, low, high)
         scalar = not _np.shape(low) and not _np.shape(high)
-        rng = _np.asarray(high, float) - _np.asarray(low, float)
+        low, high = _reals(low, high)
+        rng = high - low
         if not _np.all(_np.isfinite(rng)):
             raise OverflowError("high - low range exceeds valid bounds" if scalar else "Range exceeds valid bounds")
         if _np.any(rng < 0):
@@ -849,6 +874,7 @@ class Generator:
     def normal(self, loc=0.0, scale=1.0, size=None):
         _nonneg(scale, "scale")
         size = _bsize(size, loc, scale)
+        loc, scale = _reals(loc, scale)
         z = _r.zig_normal(self._g, _size(size))
         return _np.asarray(loc) + _np.asarray(scale) * z if size is not None else loc + scale * z
 
@@ -860,6 +886,7 @@ class Generator:
     def exponential(self, scale=1.0, size=None):
         _nonneg(scale, "scale")
         size = _bsize(size, scale)
+        scale, = _reals(scale)
         return (_np.asarray(scale) if size is not None else scale) * _r.zig_exponential(self._g, _size(size))
 
     def poisson(self, lam=1.0, size=None):
