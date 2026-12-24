@@ -251,7 +251,8 @@ export const LATEX_LAZY_CAPS = {
   // (Dec 22 2026: 9,399 / 3,673 measured + 64)
   //  Dec 23: IEEEtran's authors and title notes, out of the main group (12,896 / 5,026 measured + 64)
   //  Dec 24: the \footnotes of IEEEtran's one-column titles (14,155 / 5,523 measured + 64)
-  FRONTMATTER: { label: "the LaTeX front matter chunk", raw: 14219, gzip: 5587 },
+  //  Dec 24: the title block's citations in the order it prints them (14,656 / 5,726 measured + 64)
+  FRONTMATTER: { label: "the LaTeX front matter chunk", raw: 14720, gzip: 5790 },
   // (the math fix-ups: engine/mathfix.mjs, macros and column specifications for what KaTeX lacks, the worker's, fetched
   //  when a document has a formula KaTeX can't draw as written (Dec 18 2026, latex-math slice C): 1,518 / 732 measured
   //  + 64; lazy: a document whose formulas KaTeX draws as they are never pays for it)
@@ -340,7 +341,8 @@ export const LATEX_LAZY_CAPS = {
   //  14,749 / 5,987 measured (bun 1.4.4, Node v24's zlib), + 64)
   // (20,289 / 8,276: Dec 24 2026, natbib labels by style for a bibliography made from a .bib: 20,225 / 8,212 measured
   //  (bun 1.4.4, Node v26's zlib), + 64)
-  BIB: { label: "the LaTeX .bib chunk", raw: 20289, gzip: 8276 },
+  // (21,297 / 8,843: Dec 24 2026, the list as cited for the styles that do so: 21,233 / 8,779 measured, + 64)
+  BIB: { label: "the LaTeX .bib chunk", raw: 21297, gzip: 8843 },
   // (TeX Live's package and class names and LaTeX's documented command names, web/latex/tex-names.ts: the worker's,
   //  fetched when a document loads a package the preview doesn't list or uses a command it doesn't know; names only,
   //  with engine/classify.mjs. 96,791 / 36,027: Dec 7 2026, 96,727 / 35,963 measured, + 64)
