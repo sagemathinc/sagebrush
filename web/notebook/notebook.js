@@ -2184,7 +2184,7 @@ export function createNotebook(root, opts = {}) {
     if (Object.keys(sb).length) md.sagebrush = sb;
     else delete md.sagebrush;
     cell.metadata = Object.keys(md).length ? md : null;
-    if (on) kernel?.reactive?.wasManual.add(cell.id);
+    if (on) kernel?.reactive?.waitsForRun.add(cell.id);
     showManual(cell);
     schedule();
   }
