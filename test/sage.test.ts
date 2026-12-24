@@ -193,11 +193,11 @@ test("ellipsis_range with 16,000 ranges is linear", () => {
 // zero ideals over 24000 variables took 11 s), and a rational's square root
 // at a huge precision is refused before the integer square root (prec=10^8
 // ran for minutes in 480 MB)
-test("ideal conversion is linear in the arity; sqrt(prec) is admitted first", () => {
+test("ideal conversion is linear in the arity (the sum of ideals of two rings is refused, as in Sage); sqrt(prec) is admitted first", () => {
   const t = Date.now();
-  const src = "import time\nS = PolynomialRing(QQ, 24000, 'x'); T = PolynomialRing(QQ, 24000, 'y')\nt = time.time(); K = S.ideal(S(0)) + T.ideal(T(0)); print(len(K.gens()), time.time() - t < 2)\n" +
+  const src = "import time\nS = PolynomialRing(QQ, 24000, 'x'); T = PolynomialRing(QQ, 24000, 'y')\nt = time.time()\ntry: S.ideal(S(0)) + T.ideal(T(0))\nexcept TypeError as e: print('refused', e)\nprint(time.time() - t < 2)\n" +
     "try: QQ(2).sqrt(prec=100000000)\nexcept NotImplementedError as e: print('refused', 'limit' in str(e))\nprint((2/1).sqrt(prec=60000) > 1)";
-  assert.equal(cli("--sage", "-c", src), "2 True\nrefused True\nTrue\n");
+  assert.equal(cli("--sage", "-c", src), "refused right must be a system over same ring as self.\nTrue\nrefused True\nTrue\n");
   assert.ok(Date.now() - t < WALL(30000), `took ${Date.now() - t} ms`);
 });
 

@@ -797,5 +797,40 @@
   "class": "none",
   "owner": "Sage numerics",
   "reason": "a sample 0*oo with no exact value either: it stays NaN, as in C"
+ },
+ "lib/_sage_expr.py :: _inexact_parts :: \"\"\"(precision, real part, imaginary part) of a serialized inexact number, None if it isn't finite or is too large to compare.\"\"\" #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "a docstring: numbers past 2^20000 in size are compared as they are printed when two assumptions are matched; nothing is refused"
+ },
+ "lib/_sage_expr.py :: Expression._maxima_ :: def _maxima_(self): #0": {
+  "class": "none",
+  "owner": "Sage symbolic ring",
+  "reason": "The name identifies a symbolic interface."
+ },
+ "lib/_sage_expr.py :: _LogArc.ev :: raise NotImplementedError(\"logarc currently supports arcsinh\") #0": {
+  "class": "coverage",
+  "owner": "Sage symbolic ring",
+  "reason": "Only the arcsinh logarithmic identity is supported."
+ },
+ "lib/_sage_expr.py :: _Piecewise.fourier_series_partial_sum.coefficient :: raise NotImplementedError(\"cannot evaluate this Fourier coefficient\") #0": {
+  "class": "coverage",
+  "owner": "Sage symbolic ring",
+  "reason": "Only definite integrals in the piecewise variable and evaluable Fourier coefficients are supported."
+ },
+ "lib/_sage_expr.py :: _Piecewise.integral :: raise NotImplementedError(\"piecewise integration requires the piecewise variable\") #0": {
+  "class": "coverage",
+  "owner": "Sage symbolic ring",
+  "reason": "Only definite integrals in the piecewise variable and evaluable Fourier coefficients are supported."
+ },
+ "lib/_sage_expr.py :: desolve :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage symbolic ring",
+  "reason": "Retry a separable equation after extracting a positive scale factor."
+ },
+ "lib/_sage_expr.py :: piecewise :: raise NotImplementedError(\"piecewise supports open intervals given as pairs\") #0": {
+  "class": "coverage",
+  "owner": "Sage symbolic ring",
+  "reason": "The supported domains are disjoint open intervals."
  }
 }

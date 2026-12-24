@@ -17,7 +17,9 @@
 // started at) and saves again.  So two tabs editing different cells keep both
 // edits, and no write is lost to a stale one (the systematic review's
 // R2-DOC-F1).  A save without baseRev is written as it is.
+import { fitCells } from "./nbformat.js";
 import { noteToken, HIST_STORES } from "../history/tokens";
+import { knocking } from "../board/idb-open";
 
 // The record to write for doc over cur (the stored one), or null on a conflict.
 function revise(cur, doc) {
@@ -134,7 +136,7 @@ function primaryDb(name) {
   if (!p) {
     p = new Promise((ok, no) => {
       let absent = false;
-      const r = indexedDB.open(name);
+      const r = knocking(name, indexedDB.open(name));
       r.onupgradeneeded = () => { absent = true; r.transaction.abort(); };
       r.onsuccess = () => {
         const db = r.result;
@@ -417,7 +419,7 @@ function open(name, stores, onVersionChange, version = undefined) {
   return new Promise((resolve) => {
     try {
       let blocked = false;
-      const r = version === undefined ? indexedDB.open(name) : indexedDB.open(name, version);
+      const r = knocking(name, version === undefined ? indexedDB.open(name) : indexedDB.open(name, version));
       r.onupgradeneeded = () => {
         for (const [store, opts] of Object.entries(stores)) if (!r.result.objectStoreNames.contains(store)) r.result.createObjectStore(store, opts ?? undefined);
       };
@@ -559,8 +561,9 @@ export class IdbStore {
   }
   /** Empty Trash takes the workspace lock exclusively. Keep it shared from the existence check
    * through the update, including a detached writer's recovery. Other writers can share it, so
-   * still compare and swap against the revision that supplied the document. */
-  updateExisting(change, { patches = null, recover = null } = {}) {
+   * still compare and swap against the revision that supplied the document. `turn`: the save's, if it was queued
+   * (the journal store's queued). */
+  updateExisting(change, { patches = null, recover = null, turn = null } = {}) {
     return underLock(false, async () => {
       let current = await this.loadRecord();
       if (!current) return { removed: true };
@@ -572,7 +575,7 @@ export class IdbStore {
         if (recover) current = await recover();
         const doc = change(current);
         if (!doc) return { conflict: current };
-        return await this.save({ ...doc, baseRev: current.rev ?? 0 }, { lockHeld: true });
+        return await this.save({ ...doc, baseRev: current.rev ?? 0 }, { lockHeld: true, ...(turn ? { turn } : {}) });
       } finally {
         lockedUpdates.delete(this);
         if (patches) lockedUpdates.delete(patches);
@@ -625,6 +628,8 @@ export class IdbStore {
           return;
         }
         const { j: _j, hash: _h, unjournaled: _u, at: _a, from: _f, proof: _p, historyAutosaveId: _aId, ...plain } = doc;
+        // (whoever saves it: no cell's note of a text it no longer has)
+        if (plain.cells) plain.cells = fitCells(plain.cells);
         const j = jw?.keep ? get.result?.j ?? 0 : jw?.j;
         const rec = (jw && (get.result?.j ?? 0) > j) ? null : revise(get.result, { ...plain, id: this.id, updated: Date.now(), ...(!jw && opts.autosaveId ? { historyAutosaveId: opts.autosaveId } : {}), ...(jw ? { j, hash: jw.hash, ...(jw.unjournaled ? { unjournaled: jw.unjournaled } : {}), ...(jw.at ? { at: jw.at, proof: jw.proof } : {}), ...(jw.from ? { from: jw.from, proof: jw.proof } : {}) } : {}) });
         if (!rec) result = { conflict: get.result };
@@ -632,7 +637,7 @@ export class IdbStore {
           // The record and its full replay input survive or abort together.
           if (!jw && opts.autosaveId && opts.base) {
             tx.objectStore("pendingHistory").put({
-              nb: this.id, rev: rec.rev, autosaveId: opts.autosaveId, base: opts.base, doc: rec,
+              nb: this.id, rev: rec.rev, autosaveId: opts.autosaveId, base: { ...opts.base, cells: fitCells(opts.base.cells) }, doc: rec,
             });
           }
           st.put(rec);
