@@ -171,6 +171,8 @@ export function mountFindBar(o: FindBarOptions): FindBar {
   const opts: SearchOptions = { matchCase: false, wholeWord: false };
   let hits: Hit[] = [], capped = false, total = 0, idx = -1, ms = 0, query = "", threadId: string | null = null;
   let target: (FindTarget & { until: number }) | null = null;
+  // (till when the turn of the hit gone to is still to be opened: it wasn't drawn yet as the person searched)
+  let owed = 0;
   let domCache = new Map<HTMLElement, Range[]>();
   const opened = new Set<HTMLDetailsElement>();
   let flashEl: HTMLElement | null = null;
@@ -224,6 +226,7 @@ export function mountFindBar(o: FindBarOptions): FindBar {
       const h = hits[idx];
       // (the Turns view shows one turn at a time: the one holding the hit, opened)
       if (go && !o.node(h.turn ?? h.entry) && o.reveal?.(h.turn ?? h.entry)) domCache = new Map();
+      if (go) owed = o.node(h.turn ?? h.entry) ? 0 : Date.now() + 15_000;
       cur = rangeOf(h);
       // (the hits near the current one, all highlighted; the rest are a step away)
       for (let i = Math.max(0, idx - 150); i < Math.min(hits.length, idx + 150); i++) { const r = i === idx ? cur : rangeOf(hits[i]); if (r) all.push(r); }
@@ -353,6 +356,7 @@ export function mountFindBar(o: FindBarOptions): FindBar {
       if (bar.hidden) return;
       bar.hidden = true;
       target = null;
+      owed = 0;
       // (a search still to come, of what was just typed or of the chat drawn again: not after this)
       clearTimeout(typing);
       clearTimeout(soon);
@@ -362,8 +366,9 @@ export function mountFindBar(o: FindBarOptions): FindBar {
     refresh() {
       if (bar.hidden || !query) return;
       clearTimeout(soon);
-      // (another chat shown: its hits from what's in view; the same chat drawn again: the same hit kept)
-      soon = setTimeout(() => run(o.thread()?.id !== threadId ? "new" : "keep"), o.thread()?.id !== threadId ? 0 : 150);
+      // (another chat shown: its hits from what's in view; the same chat drawn again: the same hit kept, and gone to if it
+      //  wasn't drawn as it was searched for)
+      soon = setTimeout(() => (o.thread()?.id !== threadId ? run("new") : run("keep", Date.now() < owed)), o.thread()?.id !== threadId ? 0 : 150);
     },
     isOpen: () => !bar.hidden,
     state: () => ({ open: !bar.hidden, query, count: hits.length, capped, index: idx, current: idx >= 0 ? hits[idx] : null, ms, thread: threadId }),

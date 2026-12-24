@@ -2,7 +2,7 @@
 // The Agents page's find in this chat, Search chats and the Turns view (the next UI: page/search-turns.ts) where they
 // meet each other and the rest of the page, over chats put in its store: a turn marked unread stays so with the find bar
 // open; a hit far down a long turn is scrolled to from the list; a search still to come stops with the bar; the same words
-// searched again as the bar opens again; a result of Search chats opens at its own place (a message a steer split; past
+// searched again as the bar opens again; one made before the chat is drawn is gone to once it is; a result of Search chats opens at its own place (a message a steer split; past
 // the 10,000 matches kept), its caps said; Search chats opens where its section is folded or its sidebar away; j then o
 // (or Enter) from the Turns button; a sign-in error in the page's words. (What's found and what's read, apart from any page:
 // agent-chat/test-search.mjs, test-reader.mjs.)
@@ -67,7 +67,7 @@ try {
   await send("Page.enable");
 
   /** The page opened on the chat `current`, its store holding CHATS as they are above, nothing else kept. */
-  const open = async (current, width = 1400) => {
+  const open = async (current, width = 1400, early = false) => {
     await size(width);
     // (a page of the site that opens no database of its own, to write the chats from)
     await send("Page.navigate", { url: `${origin}/agents/connect/` });
@@ -83,7 +83,7 @@ try {
     await send("Page.navigate", { url: `${origin}/agents/?speed=20&ui=next&chat` });
     if (!(await until(`location.pathname === '/agents/' && document.readyState === 'complete' && !!document.querySelector('#editor .mb') && !!window.__sbFind`))) throw new Error("the page didn't load");
     // (…and the chat drawn: its Turns list, or its log)
-    if (!(await until(`document.body.classList.contains('reader-list') ? document.querySelectorAll('#reader-list .rl-row').length === 3 : !!document.querySelector('#log .turn')`))) throw new Error("the chat wasn't drawn");
+    if (!early && !(await until(`document.body.classList.contains('reader-list') ? document.querySelectorAll('#reader-list .rl-row').length === 3 : !!document.querySelector('#log .turn')`))) throw new Error("the chat wasn't drawn");
     await sleep(300);
   };
   const key = async (key, code, vk, modifiers = 0) => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode: vk, modifiers }); };
@@ -136,6 +136,25 @@ try {
     await sleep(500);
     const c2 = await look();
     ok("ST-find-closed", !c1.open && c1.list && !c1.marks && before.open && !c2.open && c2.list && !c2.turn && !c2.marks, "the bar closed with a search still to come: nothing highlighted, no turn opened", { c1, c2 });
+  }
+
+  // ---- find as the page starts, before the chat is drawn (as on a slow machine: the search at once when the bar is there)
+  {
+    const { identifier } = await send("Page.addScriptToEvaluateOnNewDocument", { source: `if (location.pathname === '/agents/') { let v; Object.defineProperty(window, '__sbFind', { configurable: true, get: () => v, set: (x) => { v = x; queueMicrotask(() => {
+      document.querySelector('.sb-find-btn').click();
+      const i = document.querySelector('${FIND}'); i.value = 'goalpost'; i.dispatchEvent(new Event('input')); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      window.__early = { count: x.state().count, drawn: document.querySelectorAll('#reader-list .rl-row, #log .turn').length };
+    }); } }); }` });
+    await open("turns", 1400, true);
+    await send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+    const early = await ev("window.__early"), l = await when((l) => l.turn === "u:u1" && l.inView);
+    ok("ST-find-early", !early.drawn && l.turn === "u:u1" && l.label === "1 of 1" && l.inView, "searched before the chat is drawn: its turn opened once it is, and the match in view", { early, l });
+    // (gone to once: back at the list, it stays there as the chat is drawn again)
+    await click("#reader-bar .rb-back");
+    await when((l) => l.list);
+    await sleep(700);
+    const back = await look();
+    ok("ST-find-early-back", back.list && !back.turn && back.open, "…then back to the list: it stays", back);
   }
 
   // ---- the Turns button's keys: j, then o; j, then Enter
