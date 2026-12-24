@@ -53,6 +53,8 @@ export const BRIEF_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
 export const NOTE_MAX = 16_000, DESC_MAX = 200;
 export const TRIGGERS_MAX = 10;
 /** notes in one import */
+/** why there's no private note for every host */
+export const PRIVATE_GLOBAL = "a private note's scope is host or a group: it never leaves its host";
 /** Whether a note in a file is marked as the person's word there: a decision or profile they confirmed, a brief they
  *  approved. It means nothing by itself: only the person says, as they upload the file, that its marks hold here. */
 export function markedIn(x: Record<string, unknown>): boolean {

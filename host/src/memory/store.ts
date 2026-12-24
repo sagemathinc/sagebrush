@@ -32,7 +32,7 @@ import { join } from "node:path";
 import { type Check, type CheckResult, type Checker, checkKey, renderCheck, validateCheck, validateChecks } from "../checks/checks.ts";
 import { readState, type StateFormat, writeFileAtomic, writeState } from "../state-file.ts";
 import { hasCredential } from "../secrets.ts";
-import { BRIEF_NAME, DESC_MAX, fingerprintOf, HANDLE_RE, ID_RE, IMPORT_MAX, type Kind, KINDS, lineKey, type LogEntry, markedIn, type Note, NOTE_MAX, oneLine, openReader, OWN_WORD, type R, SCOPE_RE, TRIGGERS_MAX, triggersOf, type Who, wordsOf } from "./read.ts";
+import { BRIEF_NAME, DESC_MAX, fingerprintOf, HANDLE_RE, ID_RE, IMPORT_MAX, type Kind, KINDS, lineKey, type LogEntry, markedIn, type Note, NOTE_MAX, oneLine, openReader, OWN_WORD, PRIVATE_GLOBAL, type R, SCOPE_RE, TRIGGERS_MAX, triggersOf, type Who, wordsOf } from "./read.ts";
 
 export * from "./read.ts";
 
@@ -237,7 +237,7 @@ export function openMemory(o: MemoryOptions) {
     const ex = extras(input, kind);
     if (!ex.ok) return ex;
     if (hasSecret({ description, body, name, triggers, checks: ex.checks, pr: ex.pr }, o.known?.() ?? [])) return { ok: false, why: "it contains what looks like a credential (a key or token); notes never hold secrets" };
-    if (input.private === true && scope === "global") return { ok: false, why: "a private note's scope is host or a group: it never leaves this host" };
+    if (input.private === true && scope === "global") return { ok: false, why: PRIVATE_GLOBAL };
     if (input.private !== undefined && typeof input.private !== "boolean") return { ok: false, why: "private is true or false" };
     let replaces = typeof input.replaces === "string" ? input.replaces : undefined;
     if (kind === "brief") {
@@ -346,7 +346,7 @@ export function openMemory(o: MemoryOptions) {
     if (patch.private !== undefined) {
       if (typeof patch.private !== "boolean") return { ok: false, why: "private is true or false" };
       if (patch.private !== !!n.private) {
-        if (patch.private && n.scope === "global") return { ok: false, why: "a private note's scope is host or a group: it never leaves this host" };
+        if (patch.private && n.scope === "global") return { ok: false, why: PRIVATE_GLOBAL };
         if (patch.private) next.private = true; else delete next.private;
         fields.push("private");
       }
@@ -414,14 +414,18 @@ export function openMemory(o: MemoryOptions) {
       if (!w.ok) return no(w.why);
       if (typeof scope !== "string" || !SCOPE_RE.test(scope)) return no("scope is global, host or group:<tag>");
       if (w.kind === "handoff") return no("a handoff is between two agents: it isn't imported");
+      if (i.private !== undefined && typeof i.private !== "boolean") return no("private is true or false");
+      if (i.private === true && scope === "global") return no(PRIVATE_GLOBAL);
       const { kind, description, body, triggers, name } = w, own = opts.confirmed === true && scope !== "global" && markedIn(i), count = scope === "global" ? "global" : "here";
       if (hasSecret({ description, body, name, triggers }, o.known?.() ?? [])) return no("it contains what looks like a credential (a key or token); notes never hold secrets");
       const l = there.get(lineKey({ kind, scope, description })) ?? [], twin = l.find((n) => n.description === description && n.body === body);
+      // (kept once already, and for more than the file says it may be: said, not passed over)
+      if (twin && i.private === true && !twin.private) return no(`it's there already, as ${twin.id}, and not private: mark it private there`);
       if (twin) { same++; if (own && !made.some((n) => n.id === twin.id) && change(twin.id, kind === "brief" ? { approve: true } : { confirm: true }, { by: "person" }).ok) confirmed++; return; }
       if (l.length) return no(`there's a note with the same line and other words, ${l[0].id}`);
       if (held[count] >= NOTES_MAX) return no(`memory holds ${held[count]} notes, its limit`);
       const t = now();
-      const n: Note = { id: newId(), kind, scope, description, body, created: t, updated: t, version: 1, author: { by: "agent", host: o.host }, imported: true, provenance: !OWN_WORD(kind) ? "agent" : own ? "confirmed" : "relayed", ...(name ? { name } : {}), ...(triggers.length ? { triggers } : {}), ...(own && kind === "brief" ? { approved: { fingerprint: fingerprint({ description, body }), at: t } } : {}) };
+      const n: Note = { id: newId(), kind, scope, description, body, created: t, updated: t, version: 1, author: { by: "agent", host: o.host }, imported: true, provenance: !OWN_WORD(kind) ? "agent" : own ? "confirmed" : "relayed", ...(name ? { name } : {}), ...(triggers.length ? { triggers } : {}), ...(i.private === true ? { private: true } : {}), ...(own && kind === "brief" ? { approved: { fingerprint: fingerprint({ description, body }), at: t } } : {}) };
       try { save(n); } catch (e) { return no(`it couldn't be saved: ${(e as Error).message}`); }
       made.push(n); put(n); held[count]++; if (own) confirmed++;
     });

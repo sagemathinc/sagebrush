@@ -1,15 +1,17 @@
 // In the Memory window: the notes the person uploaded that still wait for them, confirmed with one press and one more to
-// be sure, not one at a time. Those an agent wrote are never among them: each of those is read and confirmed by itself.
+// be sure, not one at a time. Those an agent wrote are never among them: each of those is read and confirmed by itself. Nor
+// is one for every host that came from elsewhere, for a host could say of any that it was uploaded.
 import { confirmAll } from "../memory/bulk";
 import { type Host, type Memory, type Note, waits } from "../memory/data";
 import { el } from "../window/window";
 import { toast } from "./dom";
+import { GLOBAL, globalNow } from "./global";
 
 /** `draw`: something of it changed. */
 export function openUploads(memory: () => Memory | null, draw: () => void) {
   /** what is being asked about: as it was shown then, so what comes meanwhile isn't confirmed unseen */
   let asked: { h: Host; notes: { id: string; version: number }[] }[] | null = null, busy = "";
-  const all = (): NonNullable<typeof asked> => (memory()?.all() ?? []).filter((h) => h.on && h.has).map((h) => ({ h, notes: [...h.notes.values()].filter((n: Note & { imported?: true }) => n.imported && waits(h, n)).map((n) => ({ id: n.id, version: n.version })) })).filter((x) => x.notes.length);
+  const all = (): NonNullable<typeof asked> => (memory()?.all() ?? []).filter((h) => h.on && h.has).map((h) => ({ h, notes: [...h.notes.values()].filter((n: Note & { imported?: true }) => n.imported && (h.id !== GLOBAL || globalNow()?.notes.uploadedHere(n.id)) && waits(h, n)).map((n) => ({ id: n.id, version: n.version })) })).filter((x) => x.notes.length);
   const count = (l: NonNullable<typeof asked>) => l.reduce((n, x) => n + x.notes.length, 0);
   // (only the person's own press, never a script's)
   const button = (label: string, key: string, cls: string, run: () => void) => { const b = el("button", cls, { type: "button", "data-key": key, disabled: !!busy }, label); b.onclick = (e: MouseEvent) => { if (e.isTrusted && !busy) run(); }; return b; };

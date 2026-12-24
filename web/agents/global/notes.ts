@@ -3,7 +3,7 @@
 // memory window's verbs, answered here as a host answers them. For the agents in this page: tools.ts.
 //   - The person's word is signed here, by what they press in the page; an agent's never is.
 //   - Undo needs no log of its own: the versions of a note are all here, and one is put back as a new version.
-import { fingerprintOf, IMPORT_MAX, lineKey, markedIn, type Note, NOTE_MAX, oneLine, openReader, OWN_WORD, type R, SCOPE_RE, triggersOf, wordsOf } from "../../../host/src/memory/read";
+import { fingerprintOf, IMPORT_MAX, lineKey, markedIn, type Note, NOTE_MAX, oneLine, openReader, OWN_WORD, PRIVATE_GLOBAL, type R, SCOPE_RE, triggersOf, wordsOf } from "../../../host/src/memory/read";
 import { agentOf, currentOf, dataOf, isSigned, type Kept, type NoteData, notesOf, type Said } from "../../../host/src/global/records";
 import { hasCredential } from "../../../host/src/secrets";
 import { type Copy, hashOf } from "./copy";
@@ -112,6 +112,7 @@ export function openNotes(copy: Copy, now: () => number = Date.now) {
       const i = x as Record<string, unknown>, w = wordsOf(i);
       if (!w.ok) { bad((w as { why: string }).why); continue; }
       if (i.scope !== undefined && !(typeof i.scope === "string" && SCOPE_RE.test(i.scope))) { bad("scope is global, host or group:<tag>"); continue; }
+      if (i.private !== undefined && i.private !== false) { bad(i.private === true ? PRIVATE_GLOBAL : "private is true or false"); continue; }
       const { kind, description, body, triggers, name } = w, own = opts.confirmed === true && markedIn(i);
       if (kind === "handoff") { bad("a handoff is between two agents: it isn't imported"); continue; }
       if (hasCredential(JSON.stringify([description, body, name, triggers]))) { bad(SECRET); continue; }
@@ -132,6 +133,8 @@ export function openNotes(copy: Copy, now: () => number = Date.now) {
   /** Whether a note is one the person can confirm (a brief: approve), and hasn't. */
   const waitsFor = (n: Note) => !n.archived && !n.superseded_by && (n.kind === "brief" ? n.approved?.fingerprint !== hashOf(fingerprintOf(n)) : (OWN_WORD(n.kind) && n.provenance !== "confirmed") || !!n.claims);
   const vouched = (n: Note) => ({ kind: "note" as const, of: n.id, data: dataOf(n.kind === "brief" ? { ...n, approved: { fingerprint: hashOf(fingerprintOf(n)), at: now() } } : { ...n, provenance: "confirmed" }, true, authorOf(copy.of(n.id))), by: "person" as const });
+  /** Whether a note was uploaded in this browser: what a record from elsewhere says of itself doesn't make it so. */
+  const uploadedHere = (id: string) => { const c = currentOf(copy.of(id)); return !!c && !c.from && c.rec.data.imported === true; };
   /** Many at once are the person's word, each as they were shown it. */
   const confirmAll = (list: { id?: unknown; version?: unknown }[]) => copy.turn(async () => {
     const refused: { at: number; why: string }[] = [], ok = new Map<string, { at: number; n: Note }>();
@@ -175,6 +178,6 @@ export function openNotes(copy: Copy, now: () => number = Date.now) {
     const r = await tried(() => sign({ ...n, description: before!.description, body: before!.body }));
     return r.ok ? { ok: true, entry: { id: currentOf(copy.of(n.id))!.id } } : r;
   });
-  return { ...reader, all, get: (id: string) => all().get(id), write, edit, change, archive, importNotes, confirmAll, changes, undo };
+  return { ...reader, all, get: (id: string) => all().get(id), write, edit, change, archive, importNotes, confirmAll, uploadedHere, changes, undo };
 }
 export type Notes = ReturnType<typeof openNotes>;
