@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=29 runner=bun chrome
+// ci: web-runner-sync.1 order=53 runner=bun chrome
 // The message board in the Agents page's next UI (agents/board/view.ts, page/board.ts), in headless Chromium against two
 // assembled hosts whose agents post with their own tools: one list over both computers, what needs the person marked and
 // counted; an instruction posted, answered, changed, withdrawn and ended with its thread; how many agents "Wake them now"
