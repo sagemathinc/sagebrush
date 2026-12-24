@@ -14,6 +14,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { withMark } from "../src/exact-json.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 let failures = 0;
@@ -95,10 +96,13 @@ for (const [file, allowed] of Object.entries(ALLOWED)) {
   //  own metadata, which no kernel writes: a reload or a synced copy, with this browser's interpreter bound, still draws
   //  it isolated, and output metadata is never changed)
   {
+    // (withMark, run: the mark set, and taken out, whatever metadata the cell's file has)
+    const marks = [undefined, null, {}, { a: 1 }, ...["x", 3, null, {}, [], [1], { own: 1 }, { hostOutputs: "yes" }, { hostOutputs: false }, { replaced: '"x"' }, { numbers: { '["metadata","sagebrush"]': '"x"' } }].map((sagebrush) => ({ sagebrush }))]
+      .every((md) => { const on = withMark(md, "hostOutputs", true); return on?.sagebrush?.hostOutputs === true && withMark(on, "failed", true)?.sagebrush?.hostOutputs === true && withMark(withMark(on, "failed", true), "failed", undefined)?.sagebrush?.hostOutputs === true && withMark(on, "hostOutputs", undefined)?.sagebrush?.hostOutputs === undefined; });
     const b = body("appendDisplay") ?? "", run = body("execCell") ?? "", mark = body("setHostOutputs") ?? "";
     const set = b.indexOf("const host = sinkHost || hostCell(box);"), use = b.indexOf("drawingHost = host;"), draw = b.indexOf("drawDisplay(box, b, md)");
     ok(set >= 0 && use > set && draw > use && /finally \{\s*drawingHost = outer;/.test(b) && !/sbMd = \{|HOST_MARK/.test(b)
-      && /setHostOutputs\(cell, !!runK\?\.remote\)/.test(run) && /const k = runK;/.test(run) && /\}, k, keep \? replaceOutput : null\),/.test(run) && /display\(b, md, result\) \{ beforeDisplay\?\.\(\); return appendDisplay\(box, b, md, result, !!k\?\.remote\); \}/.test(src) && /areaSink\(interactBox\(target\), undefined, k\)/.test(src) && /appendDisplay\(box\(\), b, md, false, !!ik\?\.remote\)/.test(src) && /execCell\(cell, code, forget, scoped, extra, null, k\)/.test(src) && /\}, k\) : Promise\.resolve\(undefined\)/.test(src) && /sb\.hostOutputs = true/.test(mark) && /hostOutputs === true/.test(src)
+      && /setHostOutputs\(cell, !!runK\?\.remote\)/.test(run) && /const k = runK;/.test(run) && /\}, k, keep \? replaceOutput : null\),/.test(run) && /display\(b, md, result\) \{ beforeDisplay\?\.\(\); return appendDisplay\(box, b, md, result, !!k\?\.remote\); \}/.test(src) && /areaSink\(interactBox\(target\), undefined, k\)/.test(src) && /appendDisplay\(box\(\), b, md, false, !!ik\?\.remote\)/.test(src) && /execCell\(cell, code, forget, scoped, extra, null, k\)/.test(src) && /\}, k\) : Promise\.resolve\(undefined\)/.test(src) && /^\s*if \(on === \(cell\.metadata\?\.sagebrush\?\.hostOutputs === true\)\) return;\s*cell\.metadata = withMark\(cell\.metadata, "hostOutputs", on \|\| undefined\);\s*$/.test(mark.replace(/^[^{]*\{|\}\s*$/g, "")) && marks && /hostOutputs === true/.test(src)
       && /parked \?\?= new Map\(\)\)\.set\(cell\.id, \{[^\n]*host: !!k\?\.remote \}\)/.test(run) && /live\.out\.replaceChildren\(\.\.\.cell\.out\.childNodes\);\s*setHostOutputs\(live, !!k\?\.remote\);/.test(run) && /c\.out\.replaceChildren\(\.\.\.r\.nodes\);\s*setHostOutputs\(c, r\.host\);/.test(src)
       && /const mark = !keepLocal && "metadata" in rc \? remoteMark : baseMark === null \? localMark \|\| remoteMark : localMark !== baseMark \? localMark : remoteMark;\s*(\/\/[^\n]*\s*)*setHostOutputs\(c, mark\);\s*if \(mark !== localMark\) redrawAs\(c\.out, mark, rc\.outputs\);/.test(src)
       && /if \(host \? el\.tagName === "FIGURE" && !el\.querySelector\("svg"\) : !\(el\.matches\(HOST_DRAWN\) \|\| el\.querySelector\(HOST_DRAWN\)\)\) continue;\s*(\/\/[^\n]*\s*)*const tmp = document\.createElement\("div"\);\s*el\.replaceWith\(tmp\);\s*appendDisplay\(tmp, \{ \.\.\.\(el\.sbBundle \?\? \{\}\), \.\.\.\(el\.sbFull \?\? \{\}\) \}, el\.sbMd \?\? \{\}, !!el\.sbResult, host\);/.test(src)

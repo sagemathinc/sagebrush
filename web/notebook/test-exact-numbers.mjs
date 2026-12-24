@@ -4,7 +4,7 @@
 //   bun web/notebook/test-exact-numbers.mjs
 import { fromFile, toIpynb } from "./ipynb.js";
 import { fromNbformat } from "./nbformat.js";
-import { NOTES_MAX, exactNotebook, parseExact, parseNotebook, stringifyExact, unmark } from "../../src/exact-json.ts";
+import { NOTES_MAX, exactNotebook, parseExact, parseNotebook, stringifyExact, unmark, withMark } from "../../src/exact-json.ts";
 import { Counter, notebookBytes, notebookSlices, sizes } from "../workspace/export/stream";
 import { published } from "../share-client/versions";
 import { ipynbObject } from "../workspace/file-bytes";
@@ -242,6 +242,25 @@ for (const sb of ["9007199254740993", "NaN", '"x"', "{}", "null", "[1,NaN]", "0"
   doc.cells[0].ms = 7;
   same(text(parseExact(toIpynb(doc)).cells[0]), sb === '{"own":NaN}' ? '{"own":NaN,"ms":7}' : sb, `a cell's sagebrush ${sb}${more}, run`);
   same(text(parseExact(toIpynb({ ...doc, mode: "cpython" }))), sb === '{"own":NaN}' ? '{"own":NaN,"mode":"cpython"}' : '{"mode":"cpython"}', `the notebook's sagebrush ${sb}${more}, a runtime chosen`);
+}
+// (a mark of Sagebrush's put in a `sagebrush` of the file's that can't hold one (#23333): the file's own noted beside it, also
+// in the file written, and as it was once no mark is left, whichever goes first, also after a save and an open between)
+for (const sb of ['"x"', "3", "null", "{}", "[]", "[1,NaN]", "false", "9007199254740993", '"a\\"}"', undefined, '{"own":NaN}', '{"replaced":{"a":1}}', '{"replaced":"no JSON"}']) for (const more of ["", '"k":9007199254740993']) for (const between of [false, true]) {
+  const md = [sb && `"sagebrush":${sb}`, more].filter(Boolean).join(), what = `marks beside the file's own ${sb} (${more}${between ? ", saved between" : ""})`;
+  const t = `{"cells":[{"cell_type":"code","id":"a","metadata":{${md}},"source":[],"execution_count":null,"outputs":[]}],"metadata":{},"nbformat":4,"nbformat_minor":5}`;
+  let doc = clone(open(t));
+  const text = () => stringifyExact(parseExact(toIpynb(doc)).cells[0].metadata), its = JSON.stringify;
+  const set = (k, v) => { const c = doc.cells[0], was = its(c.metadata), next = withMark(c.metadata, k, v); check(its(c.metadata) === was, "withMark leaves what it is given as it was"); if (next) c.metadata = next; else delete c.metadata; if (between) doc = clone(open(toIpynb(doc))); };
+  const first = text();
+  same(first, `{${md}}`, `${what}: opened`);
+  set("failed", true);
+  const marked = parseExact(toIpynb(doc)).cells[0].metadata.sagebrush, holds = sb?.startsWith("{") && sb !== "{}";
+  same([marked.failed, holds || sb === undefined ? undefined : marked.replaced], [true, holds ? undefined : sb], `${what}: the mark and the file's own, both in the file`);
+  if (holds) same(stringifyExact(marked), sb.slice(0, -1) + ',"failed":true}', `${what}: an object holds the mark itself`);
+  set("manual", true); set("failed", undefined);
+  same(parseExact(toIpynb(doc)).cells[0].metadata.sagebrush.manual, true, `${what}: one mark of two gone`);
+  set("failed", undefined); set("manual", undefined);
+  same(text(), first, `${what}: no mark left`);
 }
 // (Sagebrush's own note of a runtime goes with it)
 same("sagebrush" in JSON.parse(toIpynb(open('{"cells":[],"metadata":{"sagebrush":{"mode":"cpython"},"kernelspec":{"name":"python3","language":"python"}},"nbformat":4,"nbformat_minor":5}').mode === "cpython" ? { mode: "python", cells: [], metadata: { sagebrush: { mode: "cpython" } } } : { cells: [] })).metadata, false, "no runtime left: no note");

@@ -221,7 +221,7 @@ export function cellOf(c, v3 = 0) {
     ms = md.sagebrush.ms;
     const { ms: _ms, ...sb } = md.sagebrush;
     const { sagebrush: _sb, ...others } = md;
-    md = Object.keys(sb).length ? { ...others, sagebrush: sb } : others;
+    md = Object.keys(sb).length ? { ...md, sagebrush: sb } : others;
   }
   if (v3 && c.cell_type === "code" && c.collapsed !== undefined) md = { ...md, collapsed: c.collapsed };
   // (a heading's text is made here, on one line)

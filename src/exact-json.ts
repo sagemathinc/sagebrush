@@ -163,3 +163,39 @@ export const exactNotebook = (doc: any): any => (!doc || !Array.isArray(doc.cell
   ...putNumbers(doc),
   cells: doc.cells.map((c: any) => (object(c) ? { ...putNumbers(c), ...(Array.isArray(c.outputs) ? { outputs: c.outputs.map((o: any) => (object(o) ? putNumbers(o) : o)) } : {}) } : c)),
 });
+
+/** The value a file's own `sagebrush` has beside a mark of Sagebrush's put there (withMark), by its JSON text; undefined
+ * for what isn't one. */
+const REPLACED = "replaced";
+function replacedText(sb: any): string | undefined {
+  const text = sb[REPLACED];
+  if (typeof text !== "string") return undefined;
+  try { const v = parseExact(text); return plain(v) && Object.keys(v).length ? undefined : text; } catch { return undefined; }
+}
+/** `metadata` (a cell's or a notebook's) with a mark of Sagebrush's own, `sagebrush[key]`, set to `value`, or (undefined)
+ * taken out; null for none left.  A `sagebrush` of the file's that can't hold a mark ("x", 3, null, {}) is noted beside it,
+ * as its JSON text, and is there again when the last mark goes: as putNumbers puts it back.  `metadata` isn't changed. */
+export function withMark(metadata: any, key: string, value: unknown): any {
+  const md = { ...(metadata ?? {}) }, has = Object.hasOwn(md, "sagebrush"), old = md.sagebrush;
+  if (value === undefined && !(plain(old) && Object.hasOwn(old, key))) return metadata ?? null;
+  const sb = plain(old) ? { ...old } : {};
+  if (value !== undefined) {
+    // (already noted, for numbers beside it: by one of the two notes, never both)
+    const noted = plain(sb.numbers) ? sb.numbers[SB] : undefined;
+    if (typeof noted === "string" && !Object.hasOwn(sb, REPLACED)) {
+      const { [SB]: _was, ...numbers } = sb.numbers;
+      if (Object.keys(numbers).length) sb.numbers = numbers; else delete sb.numbers;
+      sb[REPLACED] = noted;
+    } else if (has && !Object.keys(sb).length) sb[REPLACED] = stringifyExact(old);
+    sb[key] = value;
+  } else {
+    delete sb[key];
+    const own = Object.keys(sb).every((k) => k === REPLACED || k === "numbers") ? replacedText(sb) : undefined;
+    if (own !== undefined) {
+      delete sb[REPLACED];
+      sb.numbers = { [SB]: own, ...(plain(sb.numbers) ? sb.numbers : {}) };
+    }
+  }
+  if (Object.keys(sb).length) md.sagebrush = sb; else delete md.sagebrush;
+  return Object.keys(md).length ? md : null;
+}
