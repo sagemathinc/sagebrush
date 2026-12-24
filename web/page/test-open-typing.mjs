@@ -315,6 +315,7 @@ try {
           if (again) await press("Try again");
           const opened = await until(`${NB}.store && ${editable}`, 5000), id = await ev(`${NB}.store?.id`);
           say(/kept$/.test(text) && re === !again && opened && id !== d && id !== other && (await shown()) === text && (await type(" + 20")) && (await has(() => stored(id), "+ kept + 20")), `a notebook kept as a new one, its open failed, then opened again by ${again ? '"Try again"' : "sync's reopen"}: with its text`, { text, re, opened, shown: await shown(), bar: await ev(bar) });
+          say(await has(() => stored(d), "x = 0 + kept"), "…and the notebook it was typed in has it too", await stored(d));
           if (!opened) { await fail(0); await open(d); }
         }
       }
