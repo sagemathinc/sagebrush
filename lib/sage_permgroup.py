@@ -168,6 +168,35 @@ def _images(g, n=None, exact_domain=False):
     return im
 
 
+def _exponent(k):
+    """k as an int where Sage takes it for the exponent of a permutation: an
+    integer, an element of ZZ/n (its least residue), a Fraction with
+    denominator 1, a NumPy integer or a 0-dimensional array of one.  None
+    otherwise; __index__ alone does not suffice, as in Sage.
+
+    EXAMPLES::
+
+        sage: from sage_permgroup import _exponent
+        sage: [_exponent(k) for k in (3, Mod(-1, 5), GF(5)(2), 3/2, GF(25, 'a')(2), 2.0)]
+        [3, 4, 2, None, None, None]
+    """
+    if isinstance(k, int):
+        # (sympy's Integer is an int here, not in Sage)
+        return None if type(k).__module__.startswith("sympy") else int(k)
+    if callable(getattr(k, "parent", None)):
+        from _sage_ff import IntegerMod
+        return int(k) if isinstance(k, IntegerMod) else None
+    if type(k).__name__ == "Fraction":
+        return k.numerator if k.denominator == 1 else None
+    kind = getattr(getattr(k, "dtype", None), "kind", None)
+    if kind is not None and getattr(k, "ndim", None) == 0:
+        if kind in ("i", "u", "b"):
+            return int(k)
+        if kind == "O":
+            return _exponent(k.item())
+    return None
+
+
 class PermutationGroupElement:
     """A permutation of 1..n, printed in cycle notation as Sage does.
 
@@ -235,10 +264,11 @@ class PermutationGroupElement:
         return a, b
 
     def __mul__(self, other):
-        if not isinstance(other, (PermutationGroupElement, str, tuple, list)):
-            return NotImplemented
         if not isinstance(other, PermutationGroupElement):
-            other = PermutationGroupElement(other)
+            if isinstance(other, list) and callable(getattr(other, "parent", None)):
+                # (an empty vector would answer with itself)
+                raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (self._parent, other.parent()))
+            return NotImplemented
         left, right = self._parent, other._parent
         if left is right and left is not None:
             parent = left
@@ -273,9 +303,6 @@ class PermutationGroupElement:
         domain = left.domain() if left._labels is not None else range(1, n + 1)
         return PermutationGroup(list(left.gens()) + list(right.gens()), domain=domain)
 
-    def __rmul__(self, other):
-        return PermutationGroupElement(other) * self
-
     def inverse(self):
         """The inverse permutation.
 
@@ -292,7 +319,24 @@ class PermutationGroupElement:
     __invert__ = inverse
 
     def __pow__(self, k):
-        k = int(k)
+        """self^k for an integer k.
+
+        EXAMPLES::
+
+            sage: g = SymmetricGroup(4)('(1,2,3)'); g^2, g^-1, g^(10^30)
+            ((1,3,2), (1,3,2), (1,2,3))
+            sage: g^(1/2)
+            Traceback (most recent call last):
+            ...
+            TypeError: unsupported operand parent(s) for ^: 'Symmetric group of order 4! as a permutation group' and 'Rational Field'
+        """
+        e = _exponent(k)
+        if e is None:
+            if not callable(getattr(k, "parent", None)):
+                return NotImplemented
+            from sage_all import parent
+            raise TypeError("unsupported operand parent(s) for ^: '%s' and '%s'" % (parent(self), parent(k)))
+        k = e
         base = self if k >= 0 else self.inverse()
         r = PermutationGroupElement._make(range(len(self._im)), self._parent)
         k = abs(k)
@@ -305,7 +349,7 @@ class PermutationGroupElement:
 
     def __truediv__(self, other):
         if not isinstance(other, PermutationGroupElement):
-            other = PermutationGroupElement(other)
+            return NotImplemented
         return self * other.inverse()
 
     def __call__(self, i):
@@ -334,6 +378,8 @@ class PermutationGroupElement:
         return r if r is NotImplemented else not r
 
     def __lt__(self, other):
+        if not isinstance(other, PermutationGroupElement):
+            return NotImplemented
         a, b = self._common(other)
         return a < b
 
