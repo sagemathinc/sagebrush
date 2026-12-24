@@ -274,6 +274,11 @@
   "owner": "Sage kernel",
   "reason": "Sage's own TypeError for this operand of a vector (a number, a list or a string), independent of input size"
  },
+ "lib/_sage_matrix.py :: SeriesVector.dot_product :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (self.parent(), type(other))) #0": {
+  "class": "none",
+  "owner": "Sage-mode complex numbers (CC's double range)",
+  "reason": "Sage's TypeError for operands without a common parent: no limit on size."
+ },
  "lib/_sage_matrix.py :: Vector.__mul__ :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (self.parent(), other.parent())) #0": {
   "class": "none",
   "owner": "Sage-mode matrices (shape and exponent checks)",

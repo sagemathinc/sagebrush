@@ -5329,6 +5329,15 @@ def _series_entry(R, x, convert=False):
     return y
 
 
+def _is_vector(o):
+    return isinstance(o, Vector) or _is_ffvector(o)
+
+
+def _series_op(u, v, op):
+    from _sage_series import _vector_series_op
+    return _vector_series_op(u, v, op)
+
+
 class SeriesVector(Vector):
     """A vector over a power series ring R: entries in R, kept in R by
     +, -, negation and scalar multiplication (as Sage's free module).
@@ -5364,39 +5373,31 @@ class SeriesVector(Vector):
             out.append(_series_entry(R, 0 if x is None else x, True))
         return out
 
-    def _same(self, other):
-        if not isinstance(other, SeriesVector) or other._ring is not self._ring:
-            other = SeriesVector(self._ring, [_series_entry(self._ring, x) for x in _bounded_list(other)])
-        if len(other) != len(self):
-            raise ArithmeticError("vectors of different lengths")
-        return other
-
+    # (with another vector: in the ring where the two parents meet)
     def __add__(self, other):
-        r = None if isinstance(other, Vector) else _no_vector(self, other, "+")
-        if r is not None:
-            return r
-        o = self._same(other)
-        return SeriesVector(self._ring, [a + b for a, b in zip(self, o)])
+        if _is_vector(other):
+            return _series_op(self, other, "+")
+        r = _no_vector(self, other, "+")
+        return NotImplemented if r is None else r
 
     def __radd__(self, other):
-        return self + other if isinstance(other, Vector) else _FixedLength.__radd__(self, other)
+        return _series_op(other, self, "+") if _is_vector(other) else _FixedLength.__radd__(self, other)
 
     def __sub__(self, other):
-        r = None if isinstance(other, Vector) else _no_vector(self, other, "-")
-        if r is not None:
-            return r
-        o = self._same(other)
-        return SeriesVector(self._ring, [a - b for a, b in zip(self, o)])
+        if _is_vector(other):
+            return _series_op(self, other, "-")
+        r = _no_vector(self, other, "-")
+        return NotImplemented if r is None else r
 
     def __rsub__(self, other):
-        return self._same(other) - self if isinstance(other, Vector) else _FixedLength.__rsub__(self, other)
+        return _series_op(other, self, "-") if _is_vector(other) else _FixedLength.__rsub__(self, other)
 
     def __neg__(self):
         return SeriesVector(self._ring, [-a for a in self])
 
     def __mul__(self, other):
-        if isinstance(other, Vector):
-            return self.dot_product(other)
+        if _is_vector(other):
+            return _series_op(self, other, "*")
         if other is None or isinstance(other, _SEQUENCES):
             raise TypeError("unsupported operand type(s) for *: 'SeriesVector' and '%s'" % type(other).__name__)
         if isinstance(other, Matrix):
@@ -5413,18 +5414,26 @@ class SeriesVector(Vector):
                     t = t + self[i] * rows[i][j]
                 out.append(t)
             return SeriesVector(R, out)
-        if type(other).__name__ in ("FFMatrix", "PadicMatrix", "FFVector", "Vector"):
+        if type(other).__name__ in ("FFMatrix", "PadicMatrix"):
             raise NotImplementedError("products of vectors over power series rings with %s are not available in sagebrush yet" % type(other).__name__)
-        c = _series_entry(self._ring, other)
-        return SeriesVector(self._ring, [a * c for a in self])
+        return self._scaled(other, False)
+
+    def _scaled(self, c, left, divide=False):
+        from _sage_series import _vector_scaled
+        r = _vector_scaled(self, c, left, divide)
+        if r is None:
+            c = _series_entry(self._ring, 1 / c if divide else c)
+            r = SeriesVector(self._ring, [c * a if left else a * c for a in self])
+        return r
 
     def __rmul__(self, other):
         if type(other).__name__ in ("FFMatrix", "PadicMatrix"):
             raise NotImplementedError("products of %s with vectors over power series rings are not available in sagebrush yet" % type(other).__name__)
-        if other is None or isinstance(other, _SEQUENCES) and not isinstance(other, Vector):
+        if _is_vector(other):
+            return _series_op(other, self, "*")
+        if other is None or isinstance(other, _SEQUENCES):
             raise TypeError("unsupported operand type(s) for *: '%s' and 'SeriesVector'" % type(other).__name__)
-        c = _series_entry(self._ring, other)
-        return SeriesVector(self._ring, [c * a for a in self])
+        return self._scaled(other, True)
 
     def _matvec(self, M):
         """M v for a matrix M over ZZ or QQ: M's entries converted into R
@@ -5460,14 +5469,14 @@ class SeriesVector(Vector):
         return self * other
 
     def __truediv__(self, other):
-        raise NotImplementedError("division of vectors over power series rings is not available in sagebrush yet")
+        if _is_vector(other) or isinstance(other, (Matrix, *_SEQUENCES)) or getattr(other, "_is_ffmatrix", False):
+            return NotImplemented
+        return self._scaled(other, False, True)
 
     def dot_product(self, other):
-        o = self._same(other)
-        r = self._ring(0)
-        for a, b in zip(self, o):
-            r = r + a * b
-        return r
+        if not _is_vector(other):
+            raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (self.parent(), type(other)))
+        return _series_op(self, other, "dot")
 
     def base_ring(self):
         return self._ring

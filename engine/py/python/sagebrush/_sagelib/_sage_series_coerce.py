@@ -333,6 +333,15 @@ def target(R, o):
                 T = None
         elif _s._tower(B) and N is P and _is_poly_ring(N) and set(_s._names(N)) <= {*_vars(B.base_ring()), *_s._names(B)} and len(_s._names(N)) > 1:
             raise _missing(B, P)  # (ZZ['x']['y'] and ZZ['x,y'] meet in the latter)
+        elif _s._tower(N) and _s._names(N) == (R._name,):
+            # (1/t over QQ['p'][['t']] beside a series in t over ZZ: a series in t too, not a coefficient)
+            T = common_ring(B, N.base_ring())
+            if T is not None and N is not P:
+                T, laurent = _s._frac(T), True
+            elif laurent and T != B:
+                T = None  # (Sage has none for QQ((t)) and QQ['p'][['t']])
+        elif _s._tower(N) and N is not P and not _polynomials(B) and set(_s._names(N)).isdisjoint(_vars(B)):
+            T = None  # (1/t is a series: no coefficient of one in y)
         elif not _is_poly_ring(N) and type(N).__name__ != "PolynomialRing_padic_":
             if _is_poly_ring(B):
                 k, K = _kind(P), B.base_ring()

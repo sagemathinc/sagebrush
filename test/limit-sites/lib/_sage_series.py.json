@@ -64,6 +64,10 @@
   "owner": "sage kernel",
   "reason": "a TypeError for a series and an element of another ring with no common parent (Sage's coercion refusal, as probed: another variable, GF(p) with QQ, Laurent and power series' own rules); refuses nothing for size"
  },
+ "lib/_sage_series.py :: Series._residue_base :: raise TypeError(\"unsupported operand parent(s) for %s: '%r' and '%r'\" % ((op or \"+\").lstrip(\"r\"), self._R, S)) #0": {
+  "class": "none",
+  "owner": "Sage kernel"
+ },
  "lib/_sage_series.py :: Series._residue_target :: TypeError: unsupported operand parent(s) for +: 'Power Series Ring in t over Rational Field' and 'Power Series Ring in t over Finite Field of size 7' #0": {
   "class": "none",
   "owner": "series rings",
@@ -73,10 +77,6 @@
   "class": "none",
   "owner": "series rings",
   "reason": "Sage's own coercion error: series over QQ or a number field and over residues, or over residues of two characteristics, have no common parent; not a limit Sagebrush adds"
- },
- "lib/_sage_series.py :: Series._residue_base :: raise TypeError(\"unsupported operand parent(s) for %s: '%r' and '%r'\" % ((op or \"+\").lstrip(\"r\"), self._R, S)) #0": {
-  "class": "none",
-  "owner": "Sage kernel"
  },
  "lib/_sage_series.py :: Series._slice :: raise NotImplementedError(\"slices of Laurent series\") #0": {
   "class": "coverage",
@@ -157,5 +157,15 @@
   "class": "coverage",
   "owner": "Sage kernel",
   "reason": "an unsupported case, not a cap: K[['x', 'y']] is a multivariate power series ring in Sage; refused here rather than a ring in x alone (the extra names were dropped before)"
+ },
+ "lib/_sage_series.py :: _vector_series_op :: raise TypeError(\"unsupported operand parent(s) for %s: '%r' and '%r'\" % (\"*\" if op == \"dot\" else op, u.parent(), v.parent())) from None #0": {
+  "class": "none",
+  "owner": "series rings",
+  "reason": "Sage's TypeError for operands without a common parent: no limit on size."
+ },
+ "lib/_sage_series.py :: _vector_series_op :: raise TypeError(\"unsupported operand parent(s) for %s: '%r' and '%r'\" % (op, u.parent(), v.parent())) #0": {
+  "class": "none",
+  "owner": "series rings",
+  "reason": "Sage's TypeError for operands without a common parent: no limit on size."
  }
 }

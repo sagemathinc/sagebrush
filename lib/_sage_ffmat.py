@@ -1604,9 +1604,14 @@ def _coerced_eq(x, y):
     groups = _sys.modules.get("_sage_groups")
     if groups is not None and isinstance(y, groups._MatrixGroupElement):
         return y == x
+    import _sage_matrix
+    if isinstance(x, _sage_matrix.SeriesVector) or isinstance(y, _sage_matrix.SeriesVector):
+        if all(isinstance(w, (_sage_matrix.Vector, FFVector)) for w in (x, y)):
+            return _sage_matrix._series_op(x, y, "==")
+        if _integral_zero(y):
+            return not any(x)
     # A nonconstant polynomial cannot equal a matrix of constants.
     # Compare constant polynomials by their scalar coefficients.
-    import _sage_matrix
     if _sage_matrix._poly_scalar(y) and _sage_matrix._polynomials_ring(x) is None:
         frac = _sys.modules.get("_sage_frac")
         if frac is not None and isinstance(y, frac.FractionFieldElement):
@@ -2381,6 +2386,9 @@ class FFVector:
             ...
             ArithmeticError: degrees (2 and 1) must be the same
         """
+        import _sage_matrix
+        if isinstance(o, _sage_matrix.SeriesVector):
+            return _sage_matrix._series_op(self, o, "dot")
         if _vec_base(o) is None:
             raise TypeError("Cannot convert %s to sage.modules.free_module_element.FreeModuleElement" % type(o).__name__)
         return _vector_op(self, o, "dot")
@@ -2924,6 +2932,7 @@ class FFMatrix:
         rs, cs = _select(i, len(self._rows))[0], _select(j, self._ncols)[0]
         rows = self._rows
         return FFMatrix(self._base, [[rows[r][c] for c in cs] for r in rs], len(cs))
+
     def __iter__(self):
         """The rows, one after the other, as vectors that may be changed (M[i] and M.rows() are immutable)."""
         return (FFVector(self._base, self._rows[i]) for i in range(len(self._rows)))

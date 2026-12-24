@@ -729,6 +729,79 @@ def _series_multiple(v, s, left):
     return SeriesVector(t.parent(), r)
 
 
+def _vector_ring(R, S):
+    """The series ring where vectors over the series rings R and S meet; a TypeError where there is none."""
+    if R is S:
+        return R
+    return _wide((R(1) + S(1)).parent(), R._laurent or S._laurent)
+
+
+def _wide(R, laurent):
+    return (LaurentSeriesRing if laurent else PowerSeriesRing)(R._base, R._name, R._dp)
+
+
+def _vector_series_op(u, v, op):
+    """u op v for vectors u and v, one of them over a series ring: "+", "-", "*" and "dot" (the dot product) or "=="
+    in the ring where the two parents meet, as Sage.
+
+    EXAMPLES::
+
+        sage: t = QQ[['t']].gen(); v = vector(GF(5), [1, 2]); z = ZZ[['t']].gen()
+        sage: (v/z)*z == v, (vector([1, 2])/z)*(v/z), vector([1, 2])*(vector([1, 2])/t)
+        (True, 0, 5*t^-1)
+    """
+    from _sage_matrix import SeriesVector
+    if len(u) != len(v):
+        if op == "==":
+            return False
+        if op == "dot":
+            raise ArithmeticError("degrees (%d and %d) must be the same" % (len(u), len(v)))
+        raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (op, u.parent(), v.parent()))
+    s = [w._ring if isinstance(w, SeriesVector) else None for w in (u, v)]
+    try:
+        if s[0] is not None and s[1] is not None:
+            P = _vector_ring(*s)
+        else:
+            R, w = (s[0], v) if s[1] is None else (s[1], u)
+            F = w.base_ring()
+            if _finite(R._base) and _sa().QQ in (F, F.base_ring()):
+                raise TypeError  # (QQ acts on GF(p)'s vectors, but does not coerce into GF(p))
+            P = _series_multiple(w, R(1), True)._ring
+        a, b = ([x if R is P else P(x) for x in w] for w, R in ((u, s[0]), (v, s[1])))
+    except TypeError:
+        if op == "==":
+            return False
+        raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % ("*" if op == "dot" else op, u.parent(), v.parent())) from None
+    if op == "==":
+        return all(bool(x == y) for x, y in zip(a, b))
+    if op in ("+", "-"):
+        return SeriesVector(P, [x + y if op == "+" else x - y for x, y in zip(a, b)])
+    r = P(0)
+    for x, y in zip(a, b):
+        r = r + x * y
+    return r
+
+
+def _vector_scaled(v, c, left, divide=False):
+    """c*v, v*c or v/c for a vector v over a series ring and a scalar c, over the ring where they meet; None when c has
+    no product with a series."""
+    from _sage_matrix import SeriesVector
+    if divide:
+        c = ~c if isinstance(c, Series) else _sa()._QQ(1, c) if isinstance(c, int) else 1 / c
+    R = v._ring
+    if isinstance(c, Series):
+        P = _vector_ring(R, c._R)
+    else:
+        t = c * R(1) if left else R(1) * c
+        if not isinstance(t, Series) or t._R._name != R._name:
+            return None
+        P = _wide(t._R, R._laurent or t._R._laurent)
+    if P is not R:
+        v = [P(x) for x in v]
+        c = P(c)
+    return SeriesVector(P, [c * x if left else x * c for x in v])
+
+
 def _names(R):
     """A ring's variable names as a tuple."""
     return tuple(R.variable_names()) if hasattr(R, "variable_names") else (R.variable_name(),)
@@ -1754,7 +1827,7 @@ class Series:
             return None  # (a residue: _residue_base, which knows the operation)
         from _sage_series_coerce import Undecided, scalar_kind, target
         k = None if isinstance(o, Series) else scalar_kind(o, B)
-        if k is None and not (isinstance(o, Series) or _polynomial(o) or type(o).__name__ == "FractionFieldElement"):
+        if k is None and not (isinstance(o, Series) or _polynomial(o) or type(o).__name__ in ("FractionFieldElement", "_TowerPolynomial")):
             return None
         if k == "finite" and B is _sa().QQ and not isinstance(o, Series):
             return None  # (_residue_target: a series over QQ times a number of GF(7) is over GF(7))
