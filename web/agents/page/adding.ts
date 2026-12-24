@@ -25,11 +25,15 @@ function show() {
   line.textContent = names.length ? `Adding ${names.length < 3 ? names.join(" and ") : `${names[0]} and ${names.length - 1} more`}…` : "";
 }
 
-/** These files are on their way into that chat's message, until the function given back is called. */
-export function filesAdding(chat: string, names: string[]): () => void {
-  const w = { chat, names };
+/** These files are on their way into that chat's message, until the function given back is called: with a file's place in
+ *  `names`, that one no more; with none, all. */
+export function filesAdding(chat: string, names: string[]): (file?: number) => void {
+  const left = new Map(names.entries()), w = { chat, get names() { return [...left.values()]; } };
   fileOnWay(chat, true);
   const t = setTimeout(() => { now.add(w); show(); }, SAY_MS);
-  return () => { clearTimeout(t); fileOnWay(chat, false); now.delete(w); show(); };
+  return (file) => {
+    if (file !== undefined) { left.delete(file); if (now.has(w)) show(); return; }
+    clearTimeout(t); fileOnWay(chat, false); now.delete(w); show();
+  };
 }
 hooks.threadRender.push(show);
