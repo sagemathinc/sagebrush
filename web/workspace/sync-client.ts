@@ -37,6 +37,8 @@ import { seedLedger, hubOf, driveObsolete, ledgerKeys } from "./sync-ledger";
 import { bytesFor } from "./sync-pins";
 import { cursorOf, applyOps, genPrefix, genKey, idbStore, drainConfirmed, sealedPullKey } from "./sync-confirmed";
 import { capture as captureAdoption } from "./sync-adopt";
+import { makeNoCopies } from "./sync-nocopy";
+import { KEPT_OUT, keptOut, tellKept } from "./sync-kept";
 import { SENDER_HOLD, ReplayHalted, runReplay } from "./sync-replay";
 import { Halt } from "./sync-overlay";
 import { ReleaseHalt, RELEASE_OP as RELEASE, REFS, addRow, duePairs, heldAs, refusalVerdict, type RefPair } from "./sync-refs";
@@ -73,6 +75,9 @@ export const CLIENT = {
   uploadsAtOnce: 2,
   /** the largest single PUT the server takes (share/server.ts MAX_PUT) */
   maxPut: 95 * 2 ** 20,
+  /** (#22928) texts a conflict had no name for that couldn't be made files yet: tried again after this long, then twice as
+   * long each time */
+  textsMs: 60_000,
   /** (#23025) downloads that wait for room in this browser: asked for again after this long, then twice as
    * long each time there is still none */
   roomMs: 60_000,
@@ -749,8 +754,11 @@ export class SyncClient {
     if (this.aheadNs === ns || (await this.metaGet(key(ns, "ahead"))) !== undefined) return this.aheadStop(ns, ob);
     // (with the confirmed index: the first sync's adoption captured (the tree as of W1) before the socket opens (C3);
     // without it (step 3): the scan starts at the latest op)
-    if (this.opts.onIndex) await captureAdoption(this.w, ns);
-    else if ((await ob.status()).scanned === undefined) await ob.begin(await this.w.lastSeq());
+    if (this.opts.onIndex) {
+      await captureAdoption(this.w, ns);
+      // (a first visit's notebook it left out: every tab's owner watches it from now on)
+      tellKept(this.w);
+    } else if ((await ob.status()).scanned === undefined) await ob.begin(await this.w.lastSeq());
     // (task #14: the namespace's ledger seeded once, after the adoption (its boundary then W1) and before anything
     // is scanned or sent; then this holder announced, with the ledger's revision, before any scan or ack of its own)
     await seedLedger(this.w, ns, (o, dseq) => wireOf(o, dseq));
@@ -934,6 +942,7 @@ export class SyncClient {
     if (!c.writable) this.say({ state: "paused", ns: c.ns, reason: m.state === "readonly" ? "read-only" : String(m.state) });
     // (D11: a large move's rewrite or view left by a reload, resumed now, not at the next page (quiescence))
     if (this.opts.onIndex && !c.halted) this.largeKick(c);
+    if (this.opts.onIndex) this.textsKick(c);
     this.armIdle(c);
     this.armLive(c);
     this.fetchKick(c);
@@ -947,6 +956,7 @@ export class SyncClient {
     } else if (this.opts.docs && c.writable && !c.halted) void this.opts.docs.connected({
       owner: c.account,
       reserve: () => ++c.req,
+      kept: (id) => inTx(this.w.ws, KEPT_OUT, "readonly", async (tx) => (await keptOut(tx, c.ns)).has(id)),
       ask: (req, msg) => new Promise((answer) => {
         if (this.conn !== c || !c.writable || (c.halted && !DOCS_UNDER_HALT.has(c.halted))) return answer({ t: "error", code: "busy", detail: { message: "not connected" } });
         c.pending.set(req, { kind: "doc", answer });
@@ -1103,20 +1113,28 @@ export class SyncClient {
       const recs = new Map((await c.ob.records(lo, Math.max(1, hi - lo + 1))).map((r) => [r.dseq, r]));
       const kept = mine.some(sealedRow) ? await c.ob.sealed(mine.filter(sealedRow).map((o) => o.dseq)) : new Map();
       const ok: number[] = [], echoed = new Map<number, string>(), passed = new Set<number>(), seqs = new Map<number, number>();
-      let sealedTop: number | undefined;
+      let sealedTop: Awaited<ReturnType<Outbox["sealedLast"]>>;
       for (const o of mine) {
         const r = recs.get(o.dseq);
         if (!r) {
-          // (a sealed echo whose record is gone: one this device already confirmed (at or before its chain's last link)
-          // is read again from an earlier cursor, and is passed over, not read (its op was applied here when made); any
-          // other is no op of this device's)
+          // (a sealed echo whose record is gone: one this device already confirmed, at or before its chain's last link;
+          // any other is no op of this device's)
           if (sealedRow(o)) {
-            if (sealedTop === undefined) sealedTop = (await c.ob.sealedLast())?.dseq ?? 0;
-            if (o.dseq > sealedTop) {
+            if (sealedTop === undefined) sealedTop = await c.ob.sealedLast();
+            if (o.dseq > (sealedTop?.dseq ?? 0)) {
               await this.halt(c, "diverged", `the server's sealed op ${o.seq} for dseq ${o.dseq} has no record here`);
               return;
             }
-            passed.add(o.seq);
+            // (read again from an earlier cursor, its page applied then: passed over.  One not verified before is of a
+            // page that never was applied (the browser full, or the tab closed, after its record was confirmed): read, as
+            // the op it opened to just now: signed by a device of this account and in its place in this device's chain of
+            // envelopes, whose last link must be the one confirmed here)
+            const op = opened.get(o.seq);
+            if (!op) passed.add(o.seq);
+            else if (o.dseq === sealedTop!.dseq && (await this.opts.e2e!.kit.envHashOf((o as unknown as { env: string }).env)) !== sealedTop!.hash) {
+              await this.halt(c, "diverged", `the server's sealed op ${o.seq} for dseq ${o.dseq} isn't the envelope this device sealed`);
+              return;
+            } else ops[ops.indexOf(o)] = { ...op, seq: o.seq, device: o.device, dseq: o.dseq } as unknown as IndexOp;
           }
           continue;
         }
@@ -1206,6 +1224,7 @@ export class SyncClient {
     if (this.dk.size) await this.dkSettle(c);
     // (the view may have queued fetches; and a page is a moment to look at the queue anyway)
     this.fetchKick(c);
+    if (this.opts.onIndex && ops.length) this.textsKick(c);
     this.cursor = last;
     c.reading = m.more;
     this.pullState = pullAfter;
@@ -2398,6 +2417,21 @@ export class SyncClient {
 
   // ---- large moves (D11): driven in the connection's message chain, as the pages that wait for them are
 
+  private texting = false;
+  private textsAgain = false;
+  /** (#22928) The texts of this device's that a conflict had no name for, made files: at each connection and after each page;
+   * what can't be yet (this browser or the workspace is full), again later, each time twice as long, up to about two hours. */
+  private textsKick(c: Conn, n = 0) {
+    if (this.conn !== c || this.stopped) return;
+    if (this.texting) { this.textsAgain = true; return; }
+    this.texting = true;
+    this.textsAgain = false;
+    void makeNoCopies(this.w).catch((e) => { console.warn("sync: a conflict's text:", e); return true; }).then((left) => {
+      this.texting = false;
+      if (this.textsAgain && this.conn && !this.stopped) this.textsKick(this.conn);
+      else if (left && this.conn === c) this.wake(c, "texts", this.clock.now() + CLIENT.textsMs * 2 ** Math.min(n, 7), () => this.textsKick(c, n + 1));
+    });
+  }
   /** This namespace's pending large-move work (its confirmed rewrite, its view's replay) run in the message chain. */
   private largeKick(c: Conn) {
     c.chain = c.chain.then(async () => {

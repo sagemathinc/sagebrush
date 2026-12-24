@@ -59,6 +59,15 @@ try {
   const ed = await client.call("memory.edit", { id, body: "run warm.sh, then wait a minute" });
   ok(ed.result?.note?.version === 2 && (await client.call("memory.changes", {})).result.entries.length === 1, "memory.edit: in place, in the change log");
   ok((await client.call("memory.undo", { entry: ed.result.entry.id })).result?.entry && H.memory.get(id).body === "run warm.sh first", "memory.undo: exactly as it was");
+  // (what the person read is what they change)
+  {
+    const v = (x) => client.call("memory.change", { id, ...x }), at = H.memory.get(id).version;
+    const old = await v({ version: at - 1, pinned: true }), oldEdit = await client.call("memory.edit", { id, version: at - 1, description: "from an old copy" }), n = H.memory.get(id);
+    ok(old.error?.code === -32602 && /changed since it was shown/.test(old.error.message) && /changed since it was shown/.test(oldEdit.error?.message ?? "") && !n.pinned && n.version === at && n.description !== "from an old copy", "a version that isn't the note's any more: neither changed nor edited", [old, oldEdit]);
+    const now = await v({ version: at, pinned: true });
+    ok(now.result?.note.pinned === true && (await client.call("memory.edit", { id, version: at + 1, body: "run warm.sh, then wait two minutes" })).result?.note.version === at + 2 && (await v({ version: at + 2, pinned: false })).result?.note.pinned === undefined, "its own version: done", now);
+    ok((await Promise.all([0, 1.5, "2", null].map((version) => v({ version, pinned: true })))).every((r) => r.error?.code === -32602) && !H.memory.get(id).pinned, "a version that isn't a number of one: refused");
+  }
   ok((await client.call("memory.change", { id: "x", pinned: true })).error?.code === -32602 && (await client.call("memory.change", { id, pinned: "yes" })).error?.code === -32602, "memory.change: a note's id, and true or false only");
 
   // ---- what a turn is given

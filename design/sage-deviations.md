@@ -147,6 +147,52 @@ original double evaluation. The same rule applies to zeta, Ei, Lambert W,
 complex gamma and complex arcsine. The [special function tests](../sage-tests/test_special.sage)
 exercise the original symbolic calls.
 
+### arctanh and arccosh off the real domain
+
+Sage has two branches of arctanh on its cuts, and so does Sagebrush. The `n()` of an exact constant, `arctanh(2).n()`,
+has imaginary part sign(x)π/2, and `arccosh(-2).n()` is −arccosh(2) + iπ. An element of a complex field, a float in a
+symbolic expression and the infinities have the principal logarithms' values: (log(1 + x) − log(1 − x))/2, of imaginary
+part −sign(x)π/2, and arccosh(−x) + iπ. The differences below are where Sage gives NaN or drops a component.
+
+| Input | Sage 10.10 | Sagebrush | Why |
+| --- | --- | --- | --- |
+| `arctanh(pi).n()` | `NaN` | `0.329765314956699 + 1.57079632679490*I` | Its tanh is π, and it is the branch of Sage's own `arctanh(3).n()` |
+| `arccosh(-pi).n()` | `NaN` | `-1.81152627246085 + 3.14159265358979*I` | Its cosh is −π, and it is the branch of Sage's own `arccosh(-3).n()` |
+| `arccosh(sqrt(2)/2).n()` | `NaN` | `0.785398163397448*I` | cosh(iπ/4) = cos(π/4) = √2/2 |
+| `arccosh(RR(-2))` | `NaN` | `1.31695789692482 + 3.14159265358979*I` | Sage's own `arccosh(CC(-2))` and `arccosh(RDF(-2))` |
+| `arctanh(CDF(1, oo))` | `1.1780972450961724*I` | `1.5707963267948966*I` | The limit is iπ/2; Sage has 3iπ/8, and `NaN + 1.5707963267948966*I` for `CDF(oo, 1)`. The same for a Python `complex` |
+| `arccosh(CDF(oo, 1))` | `+infinity + NaN*I` | `+infinity` | The imaginary part tends to 0, and to π for `CDF(-oo, 1)`. The same for a Python `complex` |
+| `arctanh(SR(1e200))` | `-1.57079632679490*I` | `1.00000000000000e-200 - 1.57079632679490*I` | The real part is atanh(1/x), about 1/x; Sage's own `arctanh(CC(1e200))` has it |
+| `arctanh(ComplexField(100)(2^-300, 3)).real()` | `1.4693679385278593849609206715e-39` | `4.9090934652977265530957719550e-92` | For small x the real part is x/(1 + y²) = 2^-300/10 |
+| `arctanh(SR(ComplexField(100)(2^40)))` | `9.0949470177292823791503906250e-13 - 1.5707963267948966192313216916*I` | `9.0949470177292823791503931327e-13 - 1.5707963267948966192313216916*I` | atanh(2^-40) = 2^-40 + 2^-120/3 + ...; Sage's real part is 2^-40 |
+
+### Infinities in symbolic expressions
+
+An infinity times a constant keeps its direction, as in Sage: `I*SR(oo)` is `(I)*Infinity`. Sage writes the direction of
+a real constant as c/|c| (`SR(oo)*(pi - 3)` is `((pi - 3)/abs(pi - 3))*Infinity`); Sagebrush gives the number it is,
+`+Infinity`. An expression without a value is a `RuntimeError` in Sage's symbolic ring (`SR(oo) - SR(oo)`) and a
+`SignError` in its infinity ring (`oo - oo`). `oo` is one object for the two here, so both raise `SignError`, which is
+also a `RuntimeError`.
+
+## `function('sin')` is not sin
+
+`function(name)` makes a function of its own whatever the name, and Sage prints `function('sin')(0)` as `sin(0)`,
+unevaluated. But Sage hands comparisons, `integrate` and `simplify` to Maxima by name, where it is the sine again.
+In Sagebrush it stays undefined there too.
+
+| Input | Sage 10.10 | Sagebrush |
+| --- | --- | --- |
+| `bool(function('sin')(x) == sin(x))` | `True` | `False` |
+| `integrate(function('sin')(x), x)` | `-cos(x)` | `integrate(sin(x), x)` |
+| `function('sin')(pi/2).simplify_full()` | `1` | `sin(1/2*pi)` |
+| `bool(function('H', nargs=1)(x) == function('H')(x))` | `True` | `False` |
+| `function('exp', nargs=1)(pi).n()` | `23.1406926327793` | `ValueError` |
+
+The row of `H` is the same thing: the two functions differ (`function('H', nargs=1) == function('H')` is `False` in Sage
+too, and the difference of the two terms isn't 0), but Maxima gets one name.
+
+Pinned by `test/sage-deviations.test.ts`.
+
 ## `solver='GLPK'` never overspends a budget
 
 GLPK accepts an integer variable that is within `10^-5` of an integer in its relaxation, and doesn't check the
@@ -440,6 +486,90 @@ go in product code verbatim. The facts both texts share are pinned against Sage 
 `sage-tests/test_latex_mathjax.sage`, and Sagebrush's own first line by the doctest of `LatexExamples` in
 `lib/_sage_expr.py`.
 
+## Polynomials over two rings
+
+Operations with polynomials over different rings follow Sage's coercion, its errors included.  In the cases below
+Sage 10.10's answer is wrong, and Sagebrush keeps the right one.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `(s*x + 1) // (3*z + 1)`, `s = sqrt(2)`, `x` in `QQ(s)[x]`, `z` the variable of `ZZ[x]` | `(-1/17*s + 6/17)*x + 3/17*s - 1/17` | `1/3*s` |
+| `y == Y`, `y` in `QQ[y,x]`, `Y` in `RR[x,y]` | `False` (and `y == X` is `True`) | `True` (and `y == X` is `False`) |
+| `(2*y + 1) + (3*Y + 1)`, the same rings | `2.0*x + 3.0*y + 2.0` | `5.0*y + 2.0` |
+| `1/2/w`, `w` in `ZZ[t]/(t^2 - 1)` | `ValueError: could not complete rational reconstruction` | `1/2*w` |
+| `w + 1/2`, `w` in `ZZ[t]/(t^2 + 1)` | the same `ValueError` | `w + 1/2` |
+| `g.subs(GF(7)(0))`, `g = u^2 + 3*u + 5` in `ZZ[u]` | `u^2 + 3*u + 5` | `5` in `GF(7)` |
+| `(u^2 + 3*v + 1)^3` in `(Z/6)[u,v]` | `u^6 + 3*u^4*v + 3*u^4 + 3*u^2*v^20*u^2*v + ...` | the same without the terms `0*...` |
+| `a*x < (a + 1)*x`, `(a + 1)*x < a*x` in `GF(9)[x,y]` or `QQ(sqrt(2))[x,y]` | `True`, `True` | `True`, `False` |
+| `5*W + 3*w`, `W` in `ZZ[x]/(x^3 + 2)`, `w` in `GF(7)[x]/(x^3 + 2)` | `8*w` over `ZZ` (and `3*w + 5*W` is `w` over `GF(7)`) | `w` over `GF(7)`, in both orders |
+| `5*W + 2*w - 7*w`, the same rings | `7*w` | `0` |
+| `w + c*v`, `v` in `GF(49)[x]/(x^3 + 2)`, `c` the generator of `GF(49)` | `ValueError: c is not in the image of ...` | `(c + 1)*w` over `GF(49)` |
+| `(x + 3)/Zmod(6)(5)`, `x` in `ZZ[x,y]` | `TypeError: self must be an integral domain` | `5*x + 3` over `Z/6` |
+| `w == v` and `w + v`, `w` in `GF(7)[x]/(x^3 + 2)`, `v` in `ZZ[x]/(x^2 + 1)`, both named `w` | `True` and `0` (in a quotient by 1) | `False` and `TypeError` |
+| `a + b` and `b + a`, `a` in `(Z/6)[x]/(x^3 + 2)`, `b` in `(Z/14)[x]/(x^3 + 2)` | `2*w` over `Z/6` and `2*w` over `Z/14` | `0` over `Z/2`, in both orders |
+| `a == b` and `b == a`, `a` in `GF(7)[x]/((x + 1)*(x^2 + 2))`, `b` in `(Z/14)[x]/((x + 1)*(x^3 + 2))` | `False` and `True` | `True` and `True` |
+| `s + 1/x`, `s*(1/x)`, `s = sqrt(2)`, `1/x` over `QQ`, in one variable or in several | `TypeError` (and `s/x` is `s/x`) | `(s*x + 1)/x`, `s/x` over `QQ(s)` |
+| `x in I`, `1 in I`, `I = ideal(x/y)` in the fraction field of `QQ[x,y]` | `TypeError` | `True`, as `x/y in I` |
+| `1/2 % x` in `QQ[x,y]`, `GF(7)(3) % u` in `GF(7)[x,y]`, `1.5 % x` | `TypeError` (and `3 % x` is `3`) | `1/2`, `3`, `1.50000000000000` |
+| `t*c`, `S(3) + e`, `t` in `S = ZZ[s,t]`, `c = 1/5` and `e = 1` in the ring over `QQ` with no variables | `TypeError`, and `4` over `ZZ` (and `t*(1/5)` is `1/5*t`) | `1/5*t`, and `4` over `QQ` |
+| `u + e`, `u == e`, `u = 1` in `GF(7)[x,y]` | `2`, `True` (and `u == QQ(1)` is `False`) | `TypeError`, `False` |
+| `w/(W + 2)` and `W/(w + 2)`, `w` in `GF(7)[x]/(x^2 + 1)`, `W` in `ZZ[x]/(x^2 + 1)` | `TypeError` and `ArithmeticError` | `6*w + 3` over `GF(7)`, both |
+| `W/(v + 2)`, `v` in `QQ[x]/(x^2 + 1)`; `x/(W + 1)`, `x` in `QQ[x,y]` | `ArithmeticError`; `RuntimeError` (a bug in the coercion model, it says) | `2/5*w + 1/5`; `1/2*w + 1/2` |
+| `s*X/t`, `t/(s*X)`, `s = sqrt(2)`, `X` in `QQ(s)[x]`, `t = y` in `QQ[x][y]` | `TypeError` (and `s*X*t` is `s*x*y`) | `s*x/y`, `1/2*s/x*y` |
+| `(x + z).lcm(s/X)`, `x + z` in `QQ[x,y,z]` | `AttributeError` | `s*x + s*z` |
+| `(2*y).gcd(c)`, `(2*y).lcm(c)`, `c = Zmod(7)(2)`, `y` in `ZZ[x,y]` | `NotImplementedError`, `TypeError` (for `c = GF(7)(2)`: `1`, `-3*y`) | `1`, `4*y` |
+| `t == y`, `t + y`, `t` as above, `y` in `QQ[y,x]` | `False`, `TypeError` (and `t == y` for `y` in `ZZ[y,x]` is `True`) | `True`, `2*y` |
+| `x in Q`, `Q = QQ[x]/(x^2 + 1)`, `x` in `QQ[y,x]` | `False` (and `True` for `x` in `QQ[x,y]`; `Q(x)` is `w` for both) | `True` |
+
+Proofs:
+- **Division.**  Over a field the quotient `q` and remainder `r` of `f` by `g` are the unique polynomials with
+  `f = q*g + r` and `deg r < deg g`.  `(s*x + 1) - (s/3)*(3*x + 1) = 1 - s/3` has degree 0, so `q = s/3`.  Sage's
+  quotient has degree 1, so its product with `3*x + 1` has degree 2, and with its remainder `1 - s/3` it does not add
+  up to `s*x + 1`.
+- **Order of the variables.**  Sage maps `QQ[y,x]` to `RR[x,y]` by position, so `y` goes to `x`.  It maps `QQ[y,x]` to
+  `QQ[x,y]` by name, and `QQ[x,y]` to `RR[x,y]` by name; the two maps together send `y` to `y`.  Coercions must
+  commute, so the first is wrong.  The same holds for `RDF`, `CC`, `AA` and `QQbar`.
+- **Quotients of `ZZ[t]`.**  The map `ZZ[t]/(f) -> QQ[t]/(f)` exists for every monic `f`; Sage uses it for
+  `t^3 + 2`.  There `w*w = 1` for `f = t^2 - 1`, so `(1/2)/w = w/2`.
+- **Substitution of zero.**  `g(GF(7)(0))` is `5` in Sage too; `subs` returns `g` for any value that is false.
+- **Powers modulo 6.**  The text of Sage's power has terms `0*u^2*v` without a sign before them and does not parse.
+- **Order of coefficients.**  `f < g` and `g < f` can not both hold.  Sage compares the leading coefficients in the
+  generator `a` only; where these are equal, the next ones decide here.
+- **Quotients of `ZZ[x]` and `GF(7)[x]`.**  Reduction modulo 7 is a ring map from `ZZ[x]/(x^3 + 2)` to
+  `GF(7)[x]/(x^3 + 2)`.  There is none the other way: 7 is zero in the second ring and not in the first.  So a sum lies
+  in the second, where `5 + 3 = 1` and `5 + 2 - 7 = 0`.  Sage gives that ring for the sum in the other order.
+- **Quotients over `GF(7)` and `GF(49)`.**  `GF(7)` is contained in `GF(49)` and the modulus is the same, so `w` maps
+  to `v`, and `v + c*v = (c + 1)*v`.
+- **Quotients with coprime moduli.**  `x^3 + 2` and `x^2 + 1` generate the unit ideal of `GF(7)[x]`, so the only ring
+  that both quotients map to with `x` going to `x` is the zero ring.  There all elements are equal, `1 == 0` too; for
+  `ZZ[x]/(x^3 + 2)` and `ZZ[x]/(x^2 + 1)` Sage itself has `False` and `TypeError`.
+- **Quotients over `Z/6` and `Z/14`.**  There is no ring map from `Z/14` to `Z/6` (14 is not a multiple of 6) or back;
+  both map to `Z/2`, where the sum is `2*w = 0`.  Sage has `a == b`, but `a + b` and `b + a` with different parents.
+- **Quotients with a common factor.**  Both rings map to `GF(7)[x]/(x + 1)`, and `a` and `b` go to `x`.  Equality is
+  symmetric.
+- **A number and a fraction.**  `QQ(x)` is contained in `QQ(s)(x)` and so is `s`; `s*(1/x)` is the quotient `s/x`,
+  which Sage has.
+- **Ideals of a field.**  An ideal with a nonzero element is the whole field, so `x` and `1` are in it.
+- **The remainder of a number.**  `1/2 = 0*x + 1/2`, and no term of `1/2` is divisible by the leading term of `x`, so
+  `1/2` is its remainder.  Sage has this for an integer; for other numbers it tries to convert `x` to the number's ring.
+- **A ring with no variables.**  `QQ[]` is `QQ`, which is contained in `QQ[s,t]`, the ring of `t*(1/5)` in Sage too.
+  There is no ring map from `QQ` to `GF(7)`.
+- **Quotients divided by each other.**  In the ring where the two meet `w + 2` is a unit: `(w + 2)*(2 - w) = 4 - w^2
+  = 5`.  Over `QQ` that gives `w/(w + 2) = w*(2 - w)/5 = (2*w + 1)/5`, and over `GF(7)`, where `1/5 = 3`, it is `6*w +
+  3`.  In the same way `(w + 1)*(1 - w) = 2`, so `w/(w + 1) = (w + 1)/2`.
+- **Division of nested polynomials.**  `QQ(s)[x][y]` contains both operands, and the quotient is in its field of
+  fractions.  Sage finds this ring for the product.
+- **`lcm` over `QQ(s)`.**  `x + z` and `s/X` are in the fraction field of `QQ(s)[x,y,z]`, where the lcm is the lcm of
+  the numerators over the gcd of the denominators, `(x + z)*s/1`.
+- **`Z/7`.**  This is the field `GF(7)`, where Sage has these answers; `4 = -3` there.
+- **Names, not places.**  Sage maps `QQ[x][y]` to `ZZ[y,x]` and `QQ[x,y]` to `Q` by name; under the same rule `y` is `y`
+  and `x` goes to `w` for `QQ[y,x]`.
+- **Division by a unit.**  `5*5 = 25 = 1` modulo 6, so `1/5 = 5` and `5*(x + 3) = 5*x + 15 = 5*x + 3`.  Sage's
+  `(x + 3)*(1/Zmod(6)(5))` gives the same.
+
+Basis: the project's rule to keep an answer that is proved right where Sage's is wrong.  Pinned by
+`test/sage-polynomial-deviations.test.ts`.
+
 ## The default Cayley graph of a subgroup
 
 For `T = SymmetricGroup(4)` and `H = T.subgroup([T((3,4)), T((1,2))])`, Sage 10.10's `H.cayley_graph()` stops with an
@@ -467,6 +597,23 @@ factorization. Sagebrush raises the error Sage has for 0, and has itself for `CD
 Ruling: December 22, 2026 (where Sage's answer is wrong and the right one can be proved, Sagebrush gives the right
 one). Pinned by `test/sage-deviations.test.ts`. The products u * u^-1 are pinned against Sage 10.10 by
 `sage-tests/test_factor_inexact.sage`.
+
+## Real and imaginary parts of constants
+
+`real_part()` and `imag_part()` of a constant are written out where there is a closed form that serves as well as a double: it is known to be real, `float()` is right to 2e-15, `RIF()` encloses it, and comparisons with the doubles beside it are decided. Otherwise the part is a double, rounded from an enclosure where there is one; Sage keeps `real_part(...)`.
+
+| Input | Sage 10.10 | Sagebrush | Why |
+|---|---|---|---|
+| `arctan(1+I).real_part()` | `real_part(arctan(I + 1))` | `-1/2*arctan(2) + 1/2*pi` | The same number, written out |
+| `arcsin(1/3).real_part()` | `real_part(arcsin(1/3))` | `arcsin(1/3)` | A real number is its own real part |
+| `sqrt(1-sqrt(2)).real_part()` | `sqrt(abs(-sqrt(2) + 1))*cos(1/2*arctan2(0, -sqrt(2) + 1))`, whose `float()` is `3.94...e-17` | `0` | The square root of a negative number is imaginary |
+| `zeta(3).real_part()`, `gamma(1+I).real_part()` | `zeta(3)`, `real_part(gamma(I + 1))` | `1.20205690315959`, `0.498015668118356` | Doubles: these functions have no enclosure here yet |
+| `float((10^16*arctanh(1/10^16)).real_part())` | `1.1102230246251563` | `1.0` | The value is $1 + 3.3 \cdot 10^{-33}$ |
+| `float(log(1+1/10^20).real_part())`, `float(sin(pi+1/10^20).real_part())` | `0.0`, `1.2246467991473532e-16` | `1e-20`, `-1e-20` | $\log(1+t) = t + O(t^2)$ and $\sin(\pi+t) = -t + O(t^3)$ |
+| `arcsin(1/3).is_real()`, `arccosh(2).is_real()` | `False` | `True` | $\lvert 1/3 \rvert \le 1$ and $2 \ge 1$; Sage gives `True` for `real_part(...)` of them |
+| `bool(cos(1/10^50) < 1)` | `False` | `True` | $\cos t < 1$ for $0 < t < 2\pi$ |
+
+Pinned by `test/sage-deviations.test.ts` and `sage-tests/test_exact_parts.sage`.
 
 ## `euler_phi` of a complex number that isn't real
 
@@ -500,6 +647,20 @@ The proof: $2^{-125}$ is exactly representable in `RR` (53-bit), and it is the p
 
 Ruling: December 21, 2026 (project ruling), as a general rule: where Sage's numeric answer is wrong by more than its own working precision, Sagebrush returns the correct value and records the case here as an intentional divergence, with the exact value as proof, not as a mismatch. Found by the algorithm-atlas audit of area 3. Pinned by the example in `lib/_sage_poly.py` (`Polynomial.roots`).
 
+
+## Roots that Sage rounds below its own precision
+
+For a root far below 1 that is exactly representable in the target field, Sage 10.10's `roots(RR)` and `roots(CC)` return 0.0: an accuracy loss, more than Sage's own working precision away from the true root. Sagebrush returns the correctly rounded root.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `x = QQ['x'].gen(); (x - QQ(1)/2**125).roots(RR)` | `[(0.000000000000000, 1)]` | `[(2.35098870164458e-38, 1)]` |
+| the same with `CC` | `[(0.000000000000000, 1)]` | `[(2.35098870164458e-38, 1)]` |
+
+The proof: $2^{-125}$ is exactly representable in `RR` (53-bit), and it is the polynomial's only root.
+
+Ruling: December 21, 2026 (project ruling), as a general rule: where Sage's numeric answer is wrong by more than its own working precision, Sagebrush returns the correct value and records the case here as an intentional divergence, with the exact value as proof, not as a mismatch. Found by the algorithm-atlas audit of area 3. Pinned by the example in `lib/_sage_poly.py` (`Polynomial.roots`).
+
 ## Inverses modulo a polynomial with rational coefficients
 
 `f.inverse_mod(m)` over GF(q)[x], q not a prime, converts a modulus over QQ into the ring first. (Over a prime field Sage refuses a modulus with a denominator, and so does Sagebrush.) For a modulus with a denominator, Sage 10.10 returns 0 even when `f` has a nonzero inverse, or none.
@@ -510,6 +671,30 @@ Ruling: December 21, 2026 (project ruling), as a general rule: where Sage's nume
 | the same over GF(8) | `0` | `ArithmeticError: element is non-invertible` |
 
 **Proof.** Over GF(49), 1/3 = 5, so the modulus is 5*x + 1, whose root is x = 4. Since f(4) = 64 + 8 + 1 = 3 in GF(7), the inverse is 1/3 = 5, and 5*f - 1 is divisible by the modulus. Zero can't be an inverse modulo a polynomial of positive degree. Over GF(8), 1/3 = 1, so the modulus is x + 1, and f(1) = 1 + 0 + 1 = 0: f is divisible by it and has no inverse. The first case is pinned by a doctest of `inverse_mod`.
+
+## A series at a series over a ring that maps to its coefficients
+
+`f(x)` with `f` over `GF(7)` and `x` over `ZZ` (or the other way around) is the value over `GF(7)` with both taken there first. Sage 10.10 looks at `x` before it is reduced, and so it refuses some values and gives others to a lower precision than is known. With `r`, `s` the generators of `ZZ[['t']]` and `GF(7)[['t']]`:
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `(1 + s + O(s^3))(7 + r)` | `ValueError` | `1 + t + O(t^3)` |
+| `(s^-1)(7 + r)` | `ValueError: constant term 7 is not a unit` | `t^-1` |
+| `(1 + s + O(s^3))(7*r + r^2)` | `1 + t^2 + O(t^3)` | `1 + t^2 + O(t^6)` |
+| `(1 + 7*r + r^2 + O(r^3))(s)` | `1 + t^2 + O(t^4)` | `1 + t^2 + O(t^3)` |
+| `(1 + s + O(s^3))(7*r)` | `1 + O(t^3)` | `1` |
+| `(1 + s^-1)(3)` | `TypeError` | `6` |
+| `(1 + s^-1 + O(s^3))(y)`, `y` the generator of `ZZ['t']` | `TypeError` | `t^-1 + 1 + O(t^3)` |
+| `(1 + s^-1)(7*r)`, `(1 + s^-1)(7)` | `TypeError` | `ZeroDivisionError` |
+| `(v^-1/2)(7*r)`, `v` the generator of `LaurentSeriesRing(QQ, 't')` | `TypeError` | `1/14*t^-1` |
+
+The proof: reduction is a continuous ring map $\varphi:\mathbb{Z}[[t]]\to\mathbb{F}_7[[t]]$, and an operation between the two rings takes place in $\mathbb{F}_7[[t]]$ (in Sage as well: `(1 + s)(7 + r)` is `1 + t` there). So $f(x)=f(\varphi(x))$, with $\varphi(7+t)=t$ and $\varphi(7t+t^2)=t^2$, and $f=1+s+O(s^3)$ at $t^2$ is $1+t^2+O(t^6)$. In the last row Sage's answer is wrong: $1+7r+r^2+r^3$ is one of the series that $1+7r+r^2+O(r^3)$ stands for, and its value is $1+t^2+t^3$, which `1 + t^2 + O(t^4)` excludes.
+
+The new rows are the same rule: $\varphi(7t)=0$ and $\varphi(7)=0$, where a series without negative powers has its constant term as its value and one with a pole has none; $3$ is a unit of $\mathbb{F}_7$ with inverse $5$; and $7t$ has the inverse $\tfrac17t^{-1}$ in $\mathbb{Q}((t))$, the ring where the two meet.
+
+Where the common ring has nilpotents, a Laurent series $x^v u(x)$ with $v>0$ is the product of $\varphi(x)^v$ and $u(\varphi(x))$, whose precision can be higher still, as $\varphi(x)^v$ may start later than $v$ times $\varphi(x)$ does.
+
+Pinned by the examples in `lib/_sage_series.py` (`Series.__call__`) and by `sage-tests/test_series_common_parent2` and `test_series_common_parent3`.
 
 ## Square roots modulo n
 
@@ -611,6 +796,28 @@ In one more case both answers are right: over `GF(9, 'a')` with modulus $x^2 + 1
 Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer). Pinned by
 `test/sage-deviations.test.ts`.
 
+## The denominator of a symbolic matrix is least
+
+`matrix(SR, rows).denominator()` in Sage depends on how each entry is written, and on the order in which one run
+stores its terms. The result can contain a factor that no entry needs. Sagebrush reduces each entry to a fraction
+over a polynomial ring and takes the least common multiple. It prints Sage's form when that form has the least
+value, up to a constant factor, and the factored form otherwise.
+
+| Entry | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `exp(x)/(exp(-x) + 1)` | `(e^(-x) + 1)^2/(e^x + 1)` | `e^(-x) + 1` |
+| `3/(x*y + x)/(x + 1) + (2 - y)/3 - 3*(2*x + 2)` | `3*(x*y + x)^2*(x + 1)/(x*(y + 1))` | `3*(x*y + x)*(x + 1)` |
+| `1/(x*(x + 1) - x^2 - x)` (a division by zero) | `0` | `ZeroDivisionError` |
+| `1/((x+I)*(x-I)), 1/(x^2+1)` | `ValueError` | `x^2 + 1` |
+
+Functions, roots and powers with a symbolic exponent count as variables of their own, so `e^x` and `e^(2*x)` are
+independent, as in Sage. Several entries with roots are combined by Sage's rule, which gives `sqrt(x)` for
+`[1/sqrt(x), 1/x]`.
+
+Ruling: December 22, 2026 (the value comes first, the printed form second). Pinned by the doctest of
+`Matrix.denominator` in `lib/_sage_matrix.py`, and the values by `sage-tests/test_sr_denominator_sums.sage`, which
+compares random nested entries with fractions over `QQ[x,y]`.
+
 ## Modular forms: equal forms and forms of other levels
 
 | Input | Sage 10.10 | Sagebrush | Why |
@@ -620,3 +827,10 @@ Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keep
 | `CuspForms(1, 12)(CuspForms(11).0)` | the form of weight 12 | `ValueError` | Nonzero forms of different weights are not equal. |
 
 Pinned by `engine/py/test_modular_forms.py`.
+
+## Real numbers of cyclotomic fields are ordered by their value
+
+In one cyclotomic field Sage 10.10 answers `False` to every `<` and `True` to every `>` between different elements, so for
+$v=\cos(\pi/4)$ and $u=v+\frac12$ in `CyclotomicField(8)` both `v > u` and `u > v` hold. Sagebrush compares real elements by
+their value under the field's embedding, $\zeta_n=e^{2\pi i/n}$, and the others by real part, then imaginary part, as `QQbar`
+does. Pinned by `sage-tests/test_nf_embeddings_order.sage`, whose deviations file lists the rows.

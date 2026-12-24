@@ -1,9 +1,10 @@
 // The struct module: pack/unpack of C structs via DataView, with CPython's
 // native ('@') sizes and alignment for a 64-bit little-endian platform.
 
-import { T, PyBytes, PyByteArray, raise, typeName, tuple, objectType, isinstance, callObj, table, positionalArray, checkArity } from "./object";
+import { T, PyBytes, PyByteArray, StrLayout, unbox, raise, typeName, tuple, objectType, isinstance, callObj, table, positionalArray, checkArity } from "./object";
 import * as O from "./ops";
 import * as Ty from "./types";
+import { str } from "./format";
 import { newBuiltinModule } from "./modules";
 
 interface Item {
@@ -26,14 +27,29 @@ const NATIVE: Record<string, number> = table({ ...STD, l: 8, L: 8, n: 8, N: 8, P
 let StructError: any;
 const cache = new Map<string, Layout>();
 
-function layout(fmt: any): Layout {
+function layout(fmt: any, struct = false): Layout {
+  // (the functions look the format up in a cache first, so an unhashable one is refused as a dict key is, but a bytes
+  // or a bytes subclass's; Struct() reads it itself)
+  if (typeof fmt !== "string" && (!(fmt instanceof PyBytes) || fmt instanceof PyByteArray)) {
+    const name = typeName(fmt);
+    if (!struct) {
+      try {
+        O.hashAny(fmt);
+      } catch (e) {
+        if (!isinstance(e, T.TypeError)) throw e;
+        raise(T.TypeError, `cannot use '${name}' as a dict key (${str(e)})`);
+      }
+    }
+    if (!(fmt instanceof StrLayout)) raise(T.TypeError, `Struct() argument 1 must be a str or bytes object, not ${name}`);
+  }
+  if (fmt instanceof StrLayout) fmt = fmt.$v; // (a str subclass: its own characters)
   const given = fmt;
   if (fmt instanceof PyBytes) fmt = Ty.decode(fmt, "latin1");
-  if (typeof fmt !== "string") raise(T.TypeError, `Struct() argument 1 must be a str or bytes object, not ${typeName(fmt)}`);
   let L = cache.get(fmt);
   if (L !== undefined) return L;
   // (ASCII only, as CPython's: a str's or the bytes' own character in the error)
   if (/[^\x00-\x7f]/.test(fmt)) Ty.encode(given instanceof PyBytes ? Ty.decode(given, "ascii", "surrogateescape") : fmt, "ascii");
+  if (fmt.includes("\0")) raise(StructError, "embedded null character");
   let i = 0;
   let native = true, little = true;
   const c0 = fmt[0];
@@ -346,9 +362,9 @@ newBuiltinModule("struct", (m) => {
   fn("iter_unpack", iterUnpack);
   const Struct = objectType("Struct", [T.object], new Map(), "struct");
   Ty.method(Struct, "__init__", (self: any, fmt: any) => {
-    layout(fmt);
-    self.format = fmt instanceof PyBytes ? Ty.decode(fmt, "latin1") : fmt;
-    self.size = layout(fmt).size;
+    layout(fmt, true);
+    self.format = fmt instanceof PyBytes ? Ty.decode(fmt, "latin1") : unbox(fmt);
+    self.size = layout(self.format, true).size;
     return null;
   });
   positionalArray(Ty.method(Struct, "pack", (self: any, ...a: any[]) => packArgs(self.format, a)), (a) => packArgs(a[0].format, a.slice(1)));
