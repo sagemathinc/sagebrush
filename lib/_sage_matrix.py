@@ -2793,6 +2793,8 @@ class Matrix:
             sage: Z = matrix(QQ, 0, 3, []); (Z + 0).dimensions(), (0 - Z).dimensions(), (-Z).dimensions()
             ((0, 3), (0, 3), (0, 3))
         """
+        if _is_ffvector(other):  # (no scalar: its sum with a matrix is Sage's TypeError)
+            return NotImplemented
         other = self._sr_number(other)
         L, other = self._scalar_lift(other, "+")
         if L is not None:
@@ -2811,6 +2813,8 @@ class Matrix:
         return Matrix(self._same(other), [[a + b for a, b in zip(r, s)] for r, s in zip(self._rows, other._rows)], self.ncols())
 
     def __radd__(self, other):
+        if _is_ffvector(other):
+            return NotImplemented
         other = self._sr_number(other)
         L, other = self._scalar_lift(other, "+", True)
         if L is not None:
@@ -2820,6 +2824,8 @@ class Matrix:
         return NotImplemented
 
     def __sub__(self, other):
+        if _is_ffvector(other):
+            return NotImplemented
         other = self._sr_number(other)
         L, other = self._scalar_lift(other, "-")
         if L is not None:
@@ -2838,6 +2844,8 @@ class Matrix:
         return Matrix(self._same(other), [[a - b for a, b in zip(r, s)] for r, s in zip(self._rows, other._rows)], self.ncols())
 
     def __rsub__(self, other):
+        if _is_ffvector(other):
+            return NotImplemented
         other = self._sr_number(other)
         L, other = self._scalar_lift(other, "-", True)
         if L is not None:
