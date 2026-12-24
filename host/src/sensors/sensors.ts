@@ -519,6 +519,9 @@ export function openSensors(o: SensorsOptions) {
     pending() { return st.sensors.filter((s) => s.proposal && s.state !== "ended").map((s) => { const sp = s.proposal!.spec; return { id: s.id, conversation: s.chat, replaces: !!s.approved, sha: s.proposal!.sha, spec: sp, at: s.proposal!.at, invisible: invisibleIn(sp.kind === "script" ? sp.script : sp.prompt) }; }); },
     list(chat: string) { return st.sensors.filter((s) => s.chat === chat); },
     get(id: string) { return st.sensors.find((s) => s.id === id) ?? null; },
+    /** What a conversation's sensors run, ended ones aside: each approved spec, checked as before a run, or else the one
+     *  proposed (a clone proposes them again: clones/clones.ts). */
+    specs(chat: string): Spec[] { return st.sensors.filter((s) => s.chat === chat && s.state !== "ended").flatMap((s) => { const a = approvedSpec(s); return a.ok ? [a.spec] : s.proposal ? [s.proposal.spec] : []; }); },
     describe,
     log(chat: string, id: string) { const s = st.sensors.find((x) => x.id === id && x.chat === chat); return s ? s.runs : null; },
     live() { return live().length; },
