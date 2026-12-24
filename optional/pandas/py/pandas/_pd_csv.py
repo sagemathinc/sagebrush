@@ -882,7 +882,11 @@ class _Builder(object):
         if st in ("int", "float"):
             dt = "int64" if st == "int" else "float64"
             b.charge(16 * n, "a column's output")
-            col = Column(dt, np.frombuffer(memoryview(self.nums), dtype=dt).copy())
+            # (stored into a new array, which refuses an integer beyond 2**53: a copy of the buffer's would hold it, and
+            # the column's operations refuse it later)
+            vals = np.empty(n, dtype=dt)
+            vals[:] = np.frombuffer(memoryview(self.nums), dtype=dt)
+            col = Column(dt, vals)
             self.nums = None
             b.release(self.charged + 8 * n)
             self.charged = 0
