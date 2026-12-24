@@ -444,6 +444,9 @@ def _bquote(sess, call, args):
                     n = len(got.data)
                     held.add(mem.hold(_element_bytes(got) + 4 * n * SLOT, n))
                     many[k] = _elements(got)
+                    for j in _na_names(got, 0):
+                        # (an argument's name is never NA, R 4.5.3: rill-tests/lang/test_17.R na-names-spliced)
+                        many[k][j] = ("NA", many[k][j][1])
             if many and node.fn is FUNCTION and any(len(m) != 1 for m in many.values()):
                 raise NotSupported("a function's body replaced by other than one expression")
         return tag, node, enumerate(parts), many, []
@@ -1177,10 +1180,25 @@ def _names_setter(sess, f, call, args):
     lst = items(x)
     if value is NULL:
         return like(x, RList(lst.data))
-    if not (isinstance(value, RVector) and value.type == "character" and len(value.data) == len(lst.data)
-            and None not in value.data):
+    n = len(lst.data)
+    if isinstance(value, RList) and not value.attrs:
+        # (each part's text: names(q) <- c("", quote(k), "w"))
+        value = chr_(as_character(RExpr(value.data)))
+    if not isinstance(value, RVector) or value.attrs and "dim" in value.attrs:
         raise NotSupported("names<- of a language object with this value")
-    return like(x, RList(lst.data, {"names": chr_(list(value.data))}))
+    if len(value.data) > n:
+        raise RError("'names' attribute [%d] must be the same length as the vector [%d]" % (len(value.data), n), call)
+    from .assign import _as_text
+    value = _as_text(value)
+    with mem.reserve(n, "character", extra_bytes=mem.text_extra(value)):
+        names = [element_text(value.type, e) for e in value.data] + [None] * (n - len(value.data))
+        if not isinstance(x, RExpr):
+            # (an expression vector keeps an NA name; a call and a pairlist have none, nor names that are all empty, R
+            # 4.5.3: rill-tests/lang/test_17.R names-assigned-*)
+            names = [e or "" for e in names]
+            if not any(names):
+                return like(x, RList(lst.data))
+        return like(x, RList(lst.data, {"names": chr_(names)}))
 
 
 def _as_character(sess, f, call, args):

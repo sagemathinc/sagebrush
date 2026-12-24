@@ -272,6 +272,9 @@ def _expand(e, style, braces=False, follow=None):
                 name = _extracted(b, style)
                 if name is not None:
                     return _left(a, op) + [f, name]
+                if _strings(b):
+                    # (R 4.5.3, dollar-of-strings: y$c("a b", "c"))
+                    return _left(a, op) + [f, b]
             elif f == ":" and isinstance(a, RunEnd) and isinstance(b, RunEnd):
                 # (a vector's integer run as dput writes it in an error's call, its ends without L: R 4.5.3,
                 # 100000:100001. Only RunEnd, which the parser never makes: 1L:3L written by a user keeps its L,
@@ -352,15 +355,21 @@ def _pairlist_parts(items, style):
 
 
 def _extracted(b, style):
-    """The name after $ or @: a symbol, or a string, bare when it is a name (R 4.5.3: x$"ab" is x$ab, x$"a b" keeps
-    its quotes); None for anything else, which R writes as a call of `$`."""
+    """The name after $ or @: a symbol, or the first of strings, bare when it is a name (R 4.5.3: x$"ab" is x$ab, x$"a b"
+    keeps its quotes); None for anything else."""
     if b is MISSING:
         return ""
     if isinstance(b, Sym):
         return style.symbol(b.name)
-    if isinstance(b, RVector) and b.type == "character" and len(b.data) == 1 and b.data[0] is not None and not b.attrs:
-        return b.data[0] if syntactic(b.data[0]) else '"' + escape_string(b.data[0]) + '"'
+    if _strings(b) and syntactic(b.data[0]):
+        return b.data[0]
     return None
+
+
+def _strings(b):
+    """Whether b is strings with one that isn't NA first, which R writes after $ or @: the first alone where it is a
+    name (y$a for c("a", "b"), whatever its attributes), else all of them (R 4.5.3, rill-tests/lang/test_17.R)."""
+    return isinstance(b, RVector) and b.type == "character" and len(b.data) > 0 and b.data[0] is not None
 
 
 def _formal_parts(items, style):
@@ -413,8 +422,12 @@ def _data_parts(v, data, attrs, names, style):
         parts = ["%d:%d" % (data[0], data[-1])]
         tags = None
     else:
-        # (names that are all empty, or with an NA, or of a run of integers, aren't written as tags)
-        tags = names.data if names is not None and data and not span and None not in names.data and any(names.data) else None
+        # (names that are all empty, or of a run of integers, aren't written as tags; one that is NA is `NA` where a call
+        # or an expression is shown, and deparse() has structure() for it: R 4.5.3, rill-tests/lang/test_17.R na-names-*)
+        tags = names.data if names is not None and data and not span and (
+            any(names.data) if None not in names.data else not style.attributes) else None
+        if tags is not None and None in tags:
+            tags = ["NA" if n is None else n for n in tags]
         shown = data if style.limit is None else data[:style.limit]
         if span:
             parts = ["%d:%d" % (data[0], data[-1])]
