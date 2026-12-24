@@ -1114,6 +1114,10 @@ def _setter(sess, f, call, args):
         return None
     if len(args) != 3:
         raise NotSupported("[[<- of a language object with these arguments")
+    if value is NULL and isinstance(x, (Lang, RPairlist)) and isinstance(i, RVector) and i.type == "character" and \
+            _placed(items(x), i, call)[1] is not None:
+        # (R 4.5.3, where z$a <- NULL leaves z as it is: rill-tests/lang/test_17.R part-removed-not-there)
+        raise RError("subscript out of bounds", call)
     if value is NULL and isinstance(x, Lang):
         return _removed(x, i, call)
     if isinstance(x, RExpr) and isinstance(value, (RList, REnv, RClosure, RBuiltin)) and not isinstance(value, RPairlist):

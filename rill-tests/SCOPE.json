@@ -330,6 +330,7 @@
   "rill-tests/lang/test_14.R",
   "rill-tests/lang/test_15.R",
   "rill-tests/lang/test_16.R",
+  "rill-tests/lang/test_17.R",
   "rill-tests/lang/test_11.R",
   "rill-tests/df/test_72.R",
   "rill-tests/df/test_73.R",
