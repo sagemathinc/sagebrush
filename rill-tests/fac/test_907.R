@@ -188,4 +188,3 @@ S <- function(v, ...) {
 zz <- tryCatch(suppressWarnings(S(factor(complex(real = NaN, imaginary = 1)))), error = e)
 zz <- tryCatch(suppressWarnings(S(factor(list(NaN), exclude = NaN))), error = e)
 zz <- tryCatch(suppressWarnings(S(factor(list(c(NaN, 1))))), error = e)
-
