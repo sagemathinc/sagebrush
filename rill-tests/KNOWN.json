@@ -1763,7 +1763,7 @@
   "rill-tests/distributions/test_11.R#d11-qunif-halves": {
    "class": "r-inexact",
    "reason": "R is within 2 ulps of the larger end, Rill within 1; exact -0.744000000000000105, -0.654700000000000026, -0.650000000000000022, -0.645300000000000018, -0.55599999999999994, and the same back",
-   "sha256": "12d57915da30e72f626c391e923a12b51017c9f403df32a4a21c07f865fe0baf"
+   "sha256": "6beb0ac8ae1aa8a8aa83ef33194b4e289c13badc9d21ab20c69f22c0fe3d2590"
   },
   "rill-tests/tails/test_1.R#t17": {
    "class": "r-inexact",

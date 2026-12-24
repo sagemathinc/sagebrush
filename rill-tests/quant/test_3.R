@@ -26,3 +26,8 @@ sprintf("%.17g", c(qpois(-x, c(x, x * (1 - 2^-52), 1e300), log.p = TRUE), qpois(
 x <- 1.7976931348623157e308; suppressWarnings(qbinom(-x, x, 0.5, log.p = TRUE)); pbinom(0, x, 0.5, log.p = TRUE) > -x
 #-- quant-23
 qpois(-1e200, 1e200, log.p = TRUE); sprintf("%.13g", qpois(-1e307, 1.7976931348623157e308, log.p = TRUE))
+#-- quant-24
+f <- function(re, im) { z <- median(complex(real = re, imaginary = im)); 1 / c(Re(z), Im(z)) }
+f(c(1, 2), c(-0, 0)); f(c(1, 2), c(0, -0)); f(c(0, -0), c(1, 2)); f(c(-0, 0), c(2, 1)); f(c(-0, 0), c(-0, 0))
+#-- quant-25
+median(c(2+3i, 1-5i)); median(c(1+1i, 1-1i, 4+0i, 0+9i)); 1 / median(c(-0, 0)); 1 / median(c(0, -0)); 1 / mean(c(-0, 0), trim = 0.5); 1 / mad(c(-0, 0)); 1 / mad(c(1, 1))

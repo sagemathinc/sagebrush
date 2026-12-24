@@ -377,7 +377,7 @@ def _sorted_numbers(vals):
 
 
 def _middle_two(a, b):
-    """The mean of two doubles a <= b, neither NaN, rounded once to nearest even; either may be infinite (-Inf and Inf: NaN).
+    """The mean of two doubles, neither NaN, rounded once to nearest even; either may be infinite (-Inf and Inf: NaN).
 
     The sum of two doubles is a multiple of 2^-1074.  Below 2^-1021 in size it is a double, so exact, and only the halving
     rounds.  From there on the sum rounds once (Goldberg, "What every computer scientist should know about floating-point
@@ -453,8 +453,7 @@ def _median_other(sess, x, na_rm):
         if n % 2:
             return RVector("complex", [xs[n // 2]])
         a, b = xs[n // 2 - 1], xs[n // 2]
-        return RVector("complex", [cplx_of(_middle_two(min(a.real, b.real), max(a.real, b.real)),
-                                           _middle_two(min(a.imag, b.imag), max(a.imag, b.imag)))])
+        return RVector("complex", [cplx_of(_middle_two(a.real, b.real), _middle_two(a.imag, b.imag))])
 
 
 # ---------------------------------------------------------------- var and sd

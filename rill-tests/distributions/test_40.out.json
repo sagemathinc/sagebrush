@@ -41,6 +41,30 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] \"0.5\"                     \"6.2499999999999982e-309\"\n[3] \"-709.66621227141184\"    \n[1] 0 1\n[1] 0\n[1] -Inf\n"
+  },
+  {
+   "id": "d40-qunif-half",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  0.000000e+00 9.881313e-324\n[1]  0.000000e+00 9.881313e-324\n[1] -4.940656e-324\n"
+  },
+  {
+   "id": "d40-qunif-half-tails",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE TRUE TRUE TRUE TRUE TRUE TRUE\n"
+  },
+  {
+   "id": "d40-qunif-half-log",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n[1] 0\n"
+  },
+  {
+   "id": "d40-qunif-subnormal",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  0.000000e+00 9.881313e-324\n[1] 9.881313e-324  0.000000e+00\n[1] 4.940656e-324  0.000000e+00\n"
   }
  ],
  "file": "rill-tests/distributions/test_40.R",

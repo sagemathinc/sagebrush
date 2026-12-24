@@ -590,6 +590,9 @@ def qunif(p, a, b, lower, log_p):
     elif p > 0.5:
         lower = not lower
         p = 1.0 - p
+    if p == 0.5:
+        # (the same point from either end: taken from the lower one, so that both tails round alike: test_40.R, d40-qunif-half)
+        lower = True
     return a + p * w if lower else b - p * w
 
 
