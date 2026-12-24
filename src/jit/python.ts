@@ -667,6 +667,7 @@ function lowerWith(def: Def, types: Ty[], bound: Set<string>, scope: Scope, flag
     if (!rule && ts.some(t => t.k === "arr") &&
         ["neg", "cmp", "add", "sub", "mul", "div"].includes(i.op)) {
       if (i.flavor?.endsWith("inplace")) return refuse("an operation in place on a whole array is not supported");
+      if (ts.some(hasRational)) return refuse("a Rational and an array in one operation");
       const op = i.op === "cmp" ? String(i.imm) : i.op;
       const resolve = (args: Ty[]) => arrayOp(op, args);
       rules.set(i, resolve);
