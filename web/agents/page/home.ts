@@ -253,6 +253,15 @@ function openTabs() {
   p.toggleAttribute("data-at-host", files.every(atHost));
 }
 
+/** The hosts were forgotten: what still names their files is out of the page at once. The redraw that leaves them out may
+ *  wait (a press in the chat list holds it), and from here on nothing hides them (index.html, hosts-ask). */
+export function unnameHosts() {
+  for (const e of document.querySelectorAll("#home-open button[data-at-host], #artifacts .tab-wrap[data-at-host]")) e.remove();
+  const open = $("#home-open"), bar = $("#artifacts .pane-bar");
+  if (!open.querySelector("button")) open.hidden = true;
+  if (bar?.hasAttribute("data-at-host")) { bar.hidden = true; bar.replaceChildren(); }
+}
+
 // (a new document from Home: in this browser's files, at their top, under the next free name, opened at once in Home)
 const NEW_TEX = "\\documentclass{article}\n\\begin{document}\n\n\\end{document}\n";
 // (a new whitespace: a board in 3D, the prototype's files-tree.ts NEW_SPACE)

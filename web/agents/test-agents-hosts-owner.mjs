@@ -203,6 +203,28 @@ try {
     ok(!HERS.test(w) && !/Open now/.test(w) && await seen(P, `/^Open now:\\s*secret-plan.txt$/.test(document.querySelector("#home-open").innerText.trim()) && document.querySelector("#home-open button").checkVisibility({ visibilityProperty: true })`), "Home's start names a host's file still open there once it's known whose the hosts are, and nothing before", await P.ev(`document.querySelector("#home-open").innerText`));
     held = null;
   }
+  // (somebody else, the answer coming while a press in the chat list is held: the redraw waits for its end, the names don't.
+  //  At Home's start with the host's file alone, with one of this browser's beside it, and with the host's file open)
+  for (const [what, open, own] of [["the host's file alone", false, false], ["a file of this browser's beside it", false, true], ["the host's file open", true, true]]) {
+    who = "acct-1"; held = null;
+    await seed(open);
+    if (own) await P.ev(`(() => { const t = JSON.parse(localStorage.getItem("sb-home-tabs-v1")); t.tabs.push({ id: "/mine.txt", kind: "code", title: "mine.txt", path: "/mine.txt" }); localStorage.setItem("sb-home-tabs-v1", JSON.stringify(t)); return true; })()`);
+    const answer = hold0(); who = "acct-2";
+    await go("&home");
+    await new Promise((r) => setTimeout(r, 500));
+    const named = () => P.ev(`[...document.querySelectorAll("#home-open button, #artifacts .tab-wrap")].map((b) => b.textContent.trim()).join(" | ")`);
+    const n0 = await named(), w0 = await words();
+    await P.ev(`(document.querySelector("#threads").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerId: 1 })), true)`);
+    answer();
+    await seen(P, `localStorage.getItem("sb-hosts-owner") === "acct-2" && !document.body.classList.contains("hosts-ask")`);
+    const w1 = await words(), n1 = await named();
+    await new Promise((r) => setTimeout(r, 400));
+    const w2 = await words();
+    await P.ev(`(window.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, button: 0, pointerId: 1 })), true)`);
+    await new Promise((r) => setTimeout(r, 200));
+    const w3 = await words(), n3 = await named();
+    ok(/secret-plan/.test(n0) && !/secret-plan/.test(n1 + n3) && !HERS.test(w0 + w1 + w2 + w3) && (!own || (/mine/.test(n1) && /mine/.test(n3))), `somebody else, a press held in the chat list as the answer comes, ${what}: never named`, { n0, n1, n3, w: [w0, w1, w2, w3].map((w) => HERS.exec(w)?.[0]) });
+  }
   // (the same person: their hosts as they were, once the site has said so, at the chat the address names)
   who = "acct-1"; held = null;
   await seed();
