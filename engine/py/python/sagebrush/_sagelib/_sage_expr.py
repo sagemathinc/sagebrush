@@ -571,6 +571,297 @@ def _log_form(e, hashing=False):
     return _sage_logforms.decide(e, hashing=hashing)
 
 
+# a power of 0 or 1 to a non-real Gaussian rational; one of u = -1, I or -I to
+# any numeric or constant exponent, and such a power to a Gaussian rational
+_HELD_RE = _re.compile(r"P\{(n[01]/1;)\}\{(z[^{}]*)\}")
+_UNITS = {"n-1/1;": 2, "z0/1;1/1;": 1, "z0/1;-1/1;": -1}     # log u = q I pi/2
+_UNIT = r"P\{(n-1/1;|z0/1;-?1/1;)\}\{"
+_UNIT_RE = _re.compile(_UNIT)
+_UNIT_POWER_RE = _re.compile(_UNIT + r"([nz][^{}]*)\}")
+_UNIT_ROOT_RE = _re.compile(r"P\{(n-1/1;|z0/1;-?1/1;)\}\{(n[^{}]*)\}")
+
+
+def _zero_power(x):
+    """0^x for a constant x, by the sign of x's real part: 0, 1 (x = 0) or
+    ValueError; None when that sign is not decided.
+
+    EXAMPLES::
+
+        sage: SR(0)^(1/2+I), bool(0^(1+pi*I) == 0)
+        (0, True)
+        sage: N(0^(1+pi*I))  # sagebrush only
+        0.000000000000000
+        sage: SR(0)^(I-1)
+        Traceback (most recent call last):
+        ...
+        ValueError: power::eval(): division by zero
+    """
+    if x._s.startswith(("n", "z")):
+        re, im = x._gaussian_parts()
+    else:
+        from _sage_real import _certified_n
+        try:
+            # (not at 53 bits, where a part past the doubles is refused:
+            # 1 + I*exp(1000))
+            v = _certified_n(x, 64)
+        except (NotImplementedError, TypeError):
+            return None
+        if v is None:
+            return None
+        re, im = v.real(), v.imag()
+        if not all(t == 0 or t - t == 0 for t in (re, im)):   # (an infinity or a NaN)
+            return None
+    if re > 0:
+        return _expr(0)
+    if re < 0:
+        raise ValueError("power::eval(): division by zero")
+    if im:
+        raise ValueError("power::eval(): pow(0,I) is undefined")
+    return _expr(1)
+
+
+def _ceil_q(t):
+    return -(-t.numerator // t.denominator)
+
+
+def _principal(t):
+    """t in (-2, 2] with e^(I pi t/2) unchanged: the principal argument in
+    quarter turns."""
+    return t - 4 * _ceil_q((t - 2) / 4)
+
+
+def _exponent_end(s, i):
+    """The index past the brace that closes the group whose text starts at i."""
+    depth = 1
+    while depth:
+        depth += {"{": 1, "}": -1}.get(s[i], 0)
+        i += 1
+    return i
+
+
+def _unit_exponential(u, x):
+    """u^x for u = -1, I or -I and an exact constant x, as u^r e^y with r
+    rational: u^x is e^(x log u), so a sum splits; None when x has no
+    explicit imaginary term."""
+    q = _UNITS[u]
+    terms = x.operands() if x._op()[0] == "add" else [x]
+    a, y = _Fraction(0), []
+    for t in terms:
+        if t._s.startswith(("n", "z")):
+            re, im = t._gaussian_parts()
+            a += re
+            y.append(-im * pi * q / 2)
+        else:
+            y.append(t * Expression("z0/1;1/1;") * pi * q / 2)
+    if not any(_re.search(r"z", t._s) for t in terms):
+        return None
+    return _one("pow", u, _to_s(_principal(a * q) / q)) * exp(sum(y).expand())
+
+
+def _unit_roots(e):
+    """e with each rational power of -1, I or -I in radicals where the engine
+    knows them, else as a power of -1, so that equal roots of unity in
+    products are the same expression: sqrt(I) is (1 + I)/sqrt(2)."""
+    rules = []
+    for m in _UNIT_ROOT_RE.finditer(e._s):
+        a = Expression(m[2])._gaussian_parts()[0]
+        t = _principal(a * _UNITS[m[1]]) / 2
+        v = cos(pi * t) + Expression("z0/1;1/1;") * sin(pi * t)
+        if "F" in v._s:
+            v = _one("pow", "n-1/1;", _to_s(t))
+        rules.extend((m[0], v._s))
+    # (not expanded: a power of a sum can have millions of terms)
+    return _one("subs", e._s, *rules) if rules else e
+
+
+def _polar(s):
+    """(a, b) with s = e^(pi (a + I b/2)), b in (-2, 2], for a constant built
+    from 1, -1, I and -I by powers to Gaussian rationals, products, abs and
+    conjugate; None for any other.  Exact: z^w is e^(w log z) with the
+    principal logarithm pi (a + I b/2) of z."""
+    if s == "n1/1;":
+        return _Fraction(0), _Fraction(0)
+    if s in _UNITS:
+        return _Fraction(0), _Fraction(_UNITS[s])
+    op = Expression(s)._op()
+    if op[0] == "pow" and op[2].startswith(("n", "z")):
+        z = _polar(op[1])
+        if z is None:
+            return None
+        c, d = Expression(op[2])._gaussian_parts()
+        return z[0] * c - z[1] * d / 2, _principal(2 * z[0] * d + z[1] * c)
+    if op[0] == "mul":
+        zs = [_polar(t) for t in op[1:]]
+        if None in zs:
+            return None
+        return sum(z[0] for z in zs), _principal(sum(z[1] for z in zs))
+    if op[0] in ("fun:abs", "fun:conjugate"):
+        z = _polar(op[1])
+        return z and (z[0], _principal(-z[1]) if op[0] == "fun:conjugate" else _Fraction(0))
+    return None
+
+
+def _nested_units(s, rules):
+    """Collect in rules the value of each largest part of s that _polar
+    knows and that is not a plain power of -1, I or -I."""
+    if s in rules or not _UNIT_POWER_RE.search(s) or _UNIT_POWER_RE.fullmatch(s):
+        return
+    op = Expression(s)._op()
+    if op[0] in ("pow", "fun:abs", "fun:conjugate"):
+        z, r = _polar(s), None
+        if z is None and op[0] == "pow":
+            # ((r z)^w = r^w z^w for a rational r > 0)
+            b = Expression(op[1])._op()
+            if b[0] == "mul" and b[1].startswith("n") and not b[1].startswith("n-"):
+                r = _one("pow", b[1], op[2])
+                z = _polar(_one("pow", _one("div", op[1], b[1])._s, op[2])._s)
+        if z is not None:
+            v = _one("pow", "n-1/1;", _to_s(z[1] / 2)) * exp(pi * z[0])
+            rules[s] = (v if r is None else r * v)._s
+            return
+    for t in op[1:]:
+        _nested_units(t, rules)
+
+
+def _free_held(e, held):
+    """e, with symbols for the held powers of 0 and 1 (held: symbol to
+    power), as Sage builds it from the powers themselves: a power that is a
+    factor, a term of a sum or raised to an integer is evaluated (an
+    undefined one stays as a term); one inside a call or another power
+    stays."""
+    def value(t):
+        return _zero_power(Expression(_HELD_RE.fullmatch(held[t])[2])) if held[t].startswith("P{n0") else _expr(1)
+
+    def walk(s):
+        if not any(t in s for t in held) or s in held:
+            return s
+        op = Expression(s)._op()
+        kids = [walk(t) for t in op[1:]]
+        if op[0] == "pow" and kids[0] in held and _re.fullmatch(r"n-?[0-9]+/1;", kids[1]):
+            kids[0] = value(kids[0])._s
+        elif op[0] in ("add", "mul"):
+            for i, t in enumerate(kids):
+                if t in held:
+                    try:
+                        kids[i] = value(t)._s
+                    except ValueError:
+                        if op[0] == "mul":
+                            raise
+        if kids == op[1:]:
+            return s
+        if op[0] in ("add", "mul"):
+            r = kids[0]
+            for t in kids[1:]:
+                r = _one(op[0], r, t)._s
+            return r
+        if op[0] == "pow":
+            return _one("pow", *kids)._s
+        return _one("subs", s, *[t for pair in zip(op[1:], kids) if pair[0] != pair[1] for t in pair])._s
+
+    return Expression(walk(e._s))
+
+
+def _subs_held(s, pairs):
+    """The substitution of pairs in s, where s or a pair has a held power of
+    0 or 1: what was there stays, and what the substitution forms is
+    evaluated (x^(1+I) + f(0^(1+I)) at x = 0 is f(0^(I + 1)))."""
+    held, names, keys = {}, {}, pairs[0::2]
+    text = [s] + pairs
+    prefix = "_held"
+    while any(prefix in t for t in text):
+        prefix += "_"
+    for t in text:
+        for m in _HELD_RE.finditer(t):
+            # (0^(1+I) with 1+I = 2 is 0^2)
+            if m[0] not in names and m[2] not in keys:
+                names[m[0]] = _sym_s("%s%d_" % (prefix, len(names)))
+                held[names[m[0]]] = m[0]
+    if names:
+        back = [t for k, v in names.items() for t in (k, v)]
+        text = [_one("subs", t, *back)._s if _HELD_RE.search(t) else t for t in text]
+    r = _one("subs", *text)
+    if r._s == text[0]:
+        return Expression(s)
+    before = None
+    while r._s != before:
+        # (a value can form another such power: (x^(1+I))^(1+I) at x = 0)
+        before = r._s
+        r = _settled(r)
+        if held:
+            r = _free_held(r, held)
+    return _one("subs", r._s, *[t for pair in held.items() for t in pair]) if held else r
+
+
+def _settled(e, constants=False):
+    """e with its powers of 0 and 1 to a Gaussian rational evaluated
+    (ValueError where one is undefined).  With constants, for a decision or an approximation, also 0^c for
+    a constant c (0^pi stays in SR), and the powers of -1, I and -I as
+    u^(a+bi) = u^a e^(-b arg u): an enclosure of the power itself cannot
+    tell that a part of it is exactly 0.
+
+    EXAMPLES::
+
+        sage: 0^pi, 0^pi + 1, bool(0^pi + 1 == 1)
+        (0^pi, 0^pi + 1, True)
+        sage: (-1)^(1+I), N(I^(1+I)), N((-1)^(1+I), 100)  # sagebrush only
+        ((-1)^(I + 1), 0.207879576350762*I, -0.043213918263772249774417737172)
+        sage: bool((I^I)^I == -I), bool((-1)^(I*sqrt(2)) == e^(-pi*sqrt(2)))
+        (True, True)
+    """
+    s = e._s
+    if "P{n0/1;}{" not in s and "P{n1/1;}{z" not in s and not (constants and _UNIT_RE.search(s)):
+        return e
+    if constants and _UNIT_POWER_RE.search(s):
+        rules = {}
+        _nested_units(s, rules)
+        if rules:
+            e = _one("subs", s, *[t for pair in rules.items() for t in pair])
+            s = e._s
+    rules = []
+    for m in _HELD_RE.finditer(s):
+        v = _zero_power(Expression(m[2])) if m[1] == "n0/1;" else _expr(1)
+        rules.extend((m[0], v._s))
+    if rules:
+        e = _one("subs", s, *rules)
+        s = e._s
+    if constants:
+        before = s
+        rules = []
+        for m in _UNIT_RE.finditer(s):
+            end = _exponent_end(s, m.end())
+            x = Expression(s[m.end():end - 1])
+            v = None if x._names() else _unit_exponential(m[1], x)
+            if v is not None:
+                rules.extend((s[m.start():end], v._s))
+        if rules:
+            e = _one("subs", s, *rules)
+            s = e._s
+        rules, at = [], 0
+        while (at := s.find("P{n0/1;}{", at)) >= 0:
+            start = at + len("P{n0/1;}{")
+            end = _exponent_end(s, start)
+            x = Expression(s[start:end - 1])
+            v = None if x._names() else _zero_power(_settled(x, True))
+            if v is not None:
+                rules.extend((s[at:end], v._s))
+            at = end
+        if rules:
+            e = _one("subs", s, *rules)
+        if e._s != before:
+            # (a value can form another such power: (0^pi)^(1+I) is 0^(1+I))
+            return _settled(e, True)
+    return e
+
+
+def _simplified_powers(e, constants=False):
+    """_settled for a zero test or a simplification, where Sage raises
+    TypeError for an undefined power of 0."""
+    try:
+        return _settled(e, constants)
+    except ValueError as err:
+        raise TypeError("undefined power of 0: %s" % err) from None
+
+
 def _exact_sign(d):
     """The exact sign of a constant relation's difference, for when the
     engine and the double enclosure cannot decide it: 0, 1, -1, "c" (not
@@ -995,7 +1286,8 @@ def _ring_roots(f, x, ring):
 
 def _gaussian_hash(a, b):
     """The hash of a + b*I, b != 0, for rational a and b: an element of a number field equal to it hashes so too."""
-    return hash(("I", a, b))
+    from _sage_nf import _trace_norm_hash
+    return _trace_norm_hash(a, b, 0, 1)
 
 
 class Expression:
@@ -1043,10 +1335,32 @@ class Expression:
         return SR_parent
 
     # --- arithmetic
-    def _unit_power(self):
-        # An exact Gaussian exponent leaves the power unevaluated in SR.
-        # Keep its operands for display, but decide relations using one.
-        return self._s.startswith("P{n1/1;}{z")
+    def _is_held(self):
+        # An exact Gaussian exponent leaves the power unevaluated in SR,
+        # also of 0 and 1. It keeps its operands for display; arithmetic and
+        # relations use its value.
+        return _HELD_RE.fullmatch(self._s) is not None
+
+    def _held_value(self, term=False):
+        """The value of a held power of 0 or 1 (ValueError where it is
+        undefined, or the power itself as a term of a sum), or the
+        expression itself.
+
+        EXAMPLES::
+
+            sage: 0^(1+I), 0^(1+I)*2, 2*1^I
+            (0^(I + 1), 0, 2)
+            sage: 0^I*2
+            Traceback (most recent call last):
+            ...
+            ValueError: power::eval(): pow(0,I) is undefined
+        """
+        try:
+            return _settled(self) if self._is_held() else self
+        except ValueError:
+            if term:
+                return self
+            raise
 
     def _gaussian_parts(self):
         parts = self._s[1:-1].split(";")
@@ -1067,6 +1381,24 @@ class Expression:
             return NotImplemented
         if self._gaussian and (_exp_in_own_field(other) or _algebraic(other)):
             return self._gaussian_op(op, other, rev)
+        # (a power evaluates its base to an integer only, not its exponent, as
+        # Sage: (0^(1+I))^2 is 0, and sqrt(0^(1+I)) and x^(0^I) stay)
+        # An undefined power stays as a term of a sum (0^I + 1), but not
+        # where it is negated or multiplied.
+        if op != "pow":
+            self = self._held_value(op == "add" or op == "sub" and not rev)
+            if isinstance(other, Expression):
+                other = other._held_value(op == "add" or op == "sub" and rev)
+        elif not rev and self._is_held():
+            k = _to_s(other) or ""
+            if k.startswith("n") and k.endswith("/1;") and k not in ("n0/1;", "n1/1;"):
+                self = self._held_value()
+            elif k.startswith("z"):
+                # (the exponents multiply: a real product is evaluated)
+                a, b = Expression(_HELD_RE.fullmatch(self._s)[2])._gaussian_parts()
+                c, d = Expression(k)._gaussian_parts()
+                if a * d + b * c == 0:
+                    return _zero_power(_expr(a * c - b * d)) if self._s.startswith("P{n0") else _expr(1)
         if _algebraic(other) and op != "pow":
             # (a number of SR and an algebraic number are two numbers: SR(2) + AA(5).sqrt() is 4.236067977499789?,
             # as Sage; with sqrt(2), pi or x the sum is an expression)
@@ -1107,6 +1439,14 @@ class Expression:
                     return Expression("P{%s}{%s}" % ((o, self._s) if rev else (self._s, o)))
                 if a and a.denominator == 1:
                     raise NotImplementedError("non-integral exponents not supported")
+                exponent = a
+            if exponent < 0 and (o if rev else self._s) == "n0/1;":
+                # (0 as an element of QQ or of the Gaussian field, not of SR)
+                raise ZeroDivisionError("rational division by zero")
+        elif op == "pow":
+            b, k = (o, self._s) if rev else (self._s, o)
+            if b == "n0/1;" and k.startswith("z"):
+                return _zero_power(Expression(k))
         r = _one(op, o, self._s) if rev else _one(op, self._s, o)
         if gaussian and r._s.startswith(("n", "z")):
             r._gaussian = True
@@ -1145,6 +1485,7 @@ class Expression:
     def __neg__(self):
         if self._s[:1] == "R":
             return _rel_arith("mul", self, Expression(_to_s(-1)), False)
+        self = self._held_value()
         r = _one("neg", self._s)
         r._gaussian = self._gaussian
         return r
@@ -1187,6 +1528,7 @@ class Expression:
         if self._gaussian:
             from sage_all import sqrt
             return sqrt(self._gaussian_norm())
+        self = self._held_value()
         r = _one("fun", "abs", self._s)
         if _ASSUMPTIONS and r._op()[0] == "fun:abs":
             sg = _sign_of(self)
@@ -1216,7 +1558,7 @@ class Expression:
                 return cmp(other.parent()(self), other)
             if _exp_in_own_field(other):
                 return cmp(*self._gaussian_pair(other))
-        if op not in ("==", "!=") and _algebraic(other) and not self._unit_power() and (
+        if op not in ("==", "!=") and _algebraic(other) and not self._is_held() and (
                 not other._is_real() or _nonreal_algebraic(self)):
             # (an order with a non-real element of QQbar, on either side, is
             # QQbar's own, as before it converted: SR(2) > QQbar(I) and
@@ -1400,6 +1742,18 @@ class Expression:
             sage: parent(1^I), bool(1^I == 1), bool(1 != 1^I)
             (Symbolic Ring, True, False)
 
+        A power of 0 with positive real part of the exponent is 0, and one
+        of 1, -1, I or -I to a Gaussian rational is its principal value::
+
+            sage: bool(0^(1+I) == 0), bool(0^pi == 0), bool(0^(1+I) < 1)
+            (True, True, True)
+            sage: bool(I^I == e^(-pi/2)), bool((-1)^(1+I) == -(-1)^I), bool((-1)^I > 0)
+            (True, True, True)
+            sage: bool(0^I == 0)
+            Traceback (most recent call last):
+            ...
+            TypeError: undefined power of 0: power::eval(): pow(0,I) is undefined
+
         A relation with an infinity: see _infinite_relation.
         """
         op = self._op()
@@ -1413,10 +1767,33 @@ class Expression:
                     self, a, b = _one("rel", kind, u._s, v._s), u, v
                     if not self.is_relational():
                         return bool(self)
-            if a._unit_power():
-                a = Expression("n1/1;")
-            if b._unit_power():
-                b = Expression("n1/1;")
+            try:
+                u, v = _settled(a, True), _settled(b, True)
+            except ValueError as err:
+                # (Sage's error: TypeError from its equality test, ValueError
+                # from an order, with an infinity or for two powers of 0)
+                if a._is_held() and b._is_held() and \
+                        a._s.startswith("P{n0") and b._s.startswith("P{n0") or \
+                        any(t._s in ("c+", "c-", "cu") for t in (a, b)):
+                    raise
+                # (0^(-pi) == 0^(-pi), x + 0^(-pi) == x + 0^(-pi): where the
+                # undefined powers cancel, the rest decides)
+                try:
+                    d = _settled(_one("sub", a._s, b._s), True)
+                except ValueError:
+                    if kind not in ("==", "!=") and _HELD_RE.search(self._s):
+                        raise err from None
+                    raise TypeError("undefined power of 0: %s" % err) from None
+                return bool(_one("rel", kind, d._s, "n0/1;"))
+            changed = (u._s, v._s) != (a._s, b._s)
+            if kind in ("==", "!=") and (changed or _UNIT_ROOT_RE.search(self._s)) and \
+                    not any(t._s in ("c+", "c-", "cu") or t._s[:1] == "R" for t in (u, v)):
+                # (the difference first: what cancels need not be compared)
+                d = _unit_roots(_one("sub", u._s, v._s))
+                if changed or d._s == "n0/1;":
+                    return bool(_one("rel", kind, d._s, "n0/1;"))
+            elif changed:
+                return bool(_one("rel", kind, _unit_roots(u)._s, _unit_roots(v)._s))
             inf = _infinite_relation(kind, a, b)
             if inf is not None:
                 return inf
@@ -1726,6 +2103,8 @@ class Expression:
             (True, True)
         """
         self = _release(self, True)
+        settled = _simplified_powers(self, True)
+        self = _unit_roots(settled) if _UNIT_ROOT_RE.search(settled._s) else settled
         proved = _log_form(self)
         return proved if proved is not None else _call("is_zero", self._s)[0] == "1"
 
@@ -1908,7 +2287,9 @@ class Expression:
             if _nonzero_proved(Expression(pairs[i + 1])):
                 keys.add(rk._s)
                 extra.extend((rk._s, _one("pow", pairs[i + 1], _to_s(-1))._s))
-        result = _one("subs", self._s, *(pairs + extra))
+        # (x^(1+I) at x = 0 is 0, x^I there undefined; what was there before,
+        # 0^I inside a call, stays)
+        result = _subs_held(self._s, pairs + extra)
         return _reduce_maxima(result) if "F4:@max" in result._s else result
 
     substitute = subs
@@ -1999,6 +2380,7 @@ class Expression:
                             else "cannot evaluate symbolic expression numerically")
         if self._s.startswith("F4:@max") and self._op()[0] == "fun:max":
             return max(t.n(prec, digits) for t in self.operands())
+        self = _settled(self, True)
         import _sage_real
         if digits is not None or (prec is not None and int(prec) != 53):
             return _sage_real.N(self, prec, digits)
@@ -2519,6 +2901,7 @@ class Expression:
             (x, x^(3/2))
         """
         self = _release(self)
+        self = _simplified_powers(self)
         if _log_form(self) is True:
             return _expr(0)
         # (Sage's simplify() only applies Maxima's simplification, which uses
@@ -2570,6 +2953,7 @@ class Expression:
         if self.is_relational():
             r = self._map_rel("simplify_full")
         else:
+            self = _simplified_powers(self)
             r = _expr(0) if _log_form(self) is True else _one("simplify_full", self._s)
         return _assume_simplify(r) if _ASSUMPTIONS else r
 
@@ -4133,6 +4517,12 @@ def _encode_value(v):
     return _call("float", repr(float(v)))[0]
 
 
+def _rr_psi(x):
+    """psi of the double x, correctly rounded, as an element of RR has it."""
+    from sage_all import RR
+    return float(psi(RR(x)))
+
+
 def _check_special_range(name, args, vals, v):
     """Refuse v = name(*vals), a special function's double value at engine
     numbers args of RR or CC, where Sage's value is past the doubles: an
@@ -4179,7 +4569,10 @@ def _complete_special(s):
             name, args = op[0][4:], op[1:]
             vals = [_py_val(*_num_pair(t)) for t in args]
             try:
-                v = _special_value(name, vals, kinds=False)
+                if name == "psi" and len(args) == 1 and _call("number", args[0])[3:4] == ["RR"]:
+                    v = _rr_psi(_num_pair(args[0])[0])
+                else:
+                    v = _special_value(name, vals, kinds=False)
             except _AmbiguousPole:
                 raise
             except (_Keep, NotImplementedError):
@@ -4516,7 +4909,8 @@ def _lower_special(s):
         name, args = op[0][4:], op[1:]
         vals = [_py_val(*_num_pair(_lower_special(t))) for t in args]
         try:
-            v = _special_value(name, vals, kinds=False)
+            v = _rr_psi(vals[0]) if name == "psi" and len(vals) == 1 and isinstance(vals[0], float) \
+                else _special_value(name, vals, kinds=False)
         except _Keep:
             raise ValueError("cannot evaluate %s numerically" % _call("str", c)[0])
         rules += [c, _encode_value(v)]
@@ -5948,7 +6342,7 @@ def _rr_special_exact(name, v, fl):
 
 
 def _rr_special(name, args):
-    """name(*args) in RR past the doubles: gamma and log_gamma in the MP
+    """name(*args) in RR past the doubles: gamma, log_gamma and psi in the MP
     field; the other special functions raise NotImplementedError (never a
     double's overflowed infinity or underflowed zero)."""
     import _sage_lang
@@ -5961,6 +6355,9 @@ def _rr_special(name, args):
                 return v
         else:
             return _sage_lang._rr_from_mp(v)
+    if name == "psi" and len(args) == 1:
+        from _sage_real import _digamma
+        return _sage_lang._rr_from_mp(_digamma(_sage_lang._rr_operand(args[0])))
     raise NotImplementedError("%s(%s): the value in RR, past the double range, is not available in sagebrush yet"
                               % (name, ", ".join(map(str, args))))
 
@@ -5983,7 +6380,7 @@ def _special_function(name, nargs=(1,)):
             value = _sage_expr_more._field_special(name, args[0], f)
             if value is not None:
                 return value
-        from _sage_real import RealNumberMP
+        from _sage_real import RealNumberMP, _digamma
         if len(args) == 1 and isinstance(args[0], RealNumberMP):
             a = args[0]
             R = a.parent()
@@ -5992,13 +6389,8 @@ def _special_function(name, nargs=(1,)):
                     from _sage_real import ComplexField
                     return ComplexField(a.prec())(_m.nan, _m.nan)
                 return a.log_gamma()
-            if name == "psi" and a.is_integer():
-                if a <= 0:
-                    return R(_m.nan)
-                if a == 1:
-                    return -R.euler_constant()
-                if a == 2:
-                    return 1 - R.euler_constant()
+            if name == "psi":
+                return _digamma(a)
             if name == "zeta" and a.is_integer():
                 if a == 1:
                     return R(_m.inf)
@@ -6017,7 +6409,7 @@ def _special_function(name, nargs=(1,)):
         if all(_numeric_arg(a) or isinstance(a, int) for a in args) and any(_numeric_arg(a) for a in args) \
                 and not (name == "psi" and len(args) == 2) and name != "zetaderiv":
             rr = _rr_args(args)
-            if rr == 2:
+            if rr == 2 or rr and name == "psi":
                 return _rr_special(name, args)
             fl = [complex(a) if isinstance(a, complex) else float(a) for a in args]
             try:

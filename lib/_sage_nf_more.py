@@ -6,7 +6,7 @@ from fractions import Fraction as _F
 
 from _sage_nf import (NumberField_absolute, NumberFieldElement, CyclotomicField, _RationalValue, _cyclo_maps, _cyclo_order,
                       _cyclotomic, _cyclotomic_coordinates, _inexact_number, _is_algebraic, _is_expression, _is_rational_polynomial,
-                      _nf_embedded, _prime_divisors, _refuse_inexact, _sa)
+                      _nf_embedded, _prime_divisors, _refuse_inexact, _sa, _trace_norm_hash)
 
 _RATIONAL_KINDS = ("FractionFieldElement", "MFraction")
 
@@ -103,6 +103,68 @@ def _quadratic_parts(x):
     return x._c[0] - x._c[1] * h1 / 2, x._c[1] * s / 2, D
 
 
+_ROOTS = {}
+
+
+def _root_of_discriminant(D):
+    """The coordinates in Q(zeta_m), m = |D|, of sqrt(D) for a fundamental discriminant D, positive or i times
+    positive: Gauss's sum of (D/k) zeta_m^k over k."""
+    c = _ROOTS.get(D)
+    if c is None:
+        m = abs(D)
+        kronecker = _sa().kronecker_symbol
+        c = _cyclo_fold([(k, int(kronecker(D, k))) for k in range(1, m)], m)
+        if len(_ROOTS) >= 256:
+            _ROOTS.clear()
+        _ROOTS[D] = c
+    return c
+
+
+def _discriminants(n):
+    """The fundamental discriminants dividing the even one of n and 2n, whose square roots are in Q(zeta_n)."""
+    N = n if n % 2 == 0 else 2 * n
+    odd = [1]
+    for p in _prime_divisors(n):
+        if p % 2:
+            odd += [d * (p if p % 4 == 1 else -p) for d in odd]
+    ds = odd[1:]
+    if N % 4 == 0:
+        ds += [-4 * d for d in odd]
+    if N % 8 == 0:
+        ds += [8 * d for d in odd] + [-8 * d for d in odd]
+    return ds
+
+
+def _quadratic_in_cyclotomic(x, K):
+    """The element x of an embedded quadratic field in the cyclotomic field K, None where K does not hold it.
+    Known difference from Sage: equal numbers of such fields hash alike, so that a set holds one of them.
+
+    EXAMPLES::
+
+        sage: s = QuadraticField(5).gen(); z = CyclotomicField(5).gen(); z.parent().coerce(s), s == 1 + 2*z + 2*z^4
+        (-2*zeta5^3 - 2*zeta5^2 - 1, True)
+        sage: i = QuadraticField(-1).gen(); w = CyclotomicField(8).gen()^2
+        sage: len({s, 1 + 2*z + 2*z^4}), len({i, w, CyclotomicField(4).gen(), I})  # sagebrush only
+        (1, 1)
+    """
+    p, q, D = _quadratic_parts(x)
+    if not q:
+        # (a rational element too only where the fields have a map)
+        return K(p) if _quadratic_in_cyclotomic(x._K.gen(), K) is not None else None
+    for d in _discriminants(_cyclo_order(K)):
+        if (d > 0) == (D > 0):
+            r = _rational_root(_F(D) / d)
+            if r is not None:
+                # (kept with the field: a table of roots compared or multiplied took this sum each time)
+                roots = K.__dict__.setdefault("_discriminant_roots", {})
+                if d not in roots:
+                    roots[d] = _cyclo_embed(abs(d), [_F(a) for a in _root_of_discriminant(d)], K)._c
+                c = [q * r * a for a in roots[d]]
+                c[0] += p
+                return K._element_class(K, c)
+    return None
+
+
 def _gaussian_of(x):
     """(a, b), rational, with x = a + b*i for the i of x's field by its embedding (_i_of); None for another x."""
     from _sage_ffmat_nf import _i_of
@@ -119,17 +181,29 @@ def _gaussian_of(x):
 
 
 def _hash(x):
-    """The hash of an irrational element x: equal elements of different cyclotomic fields hash alike, by their
-    coordinates in the smallest cyclotomic field holding them (Sage's zeta9^3 and zeta3 are equal with different
-    hashes, audit B1356), and a + b*i as the built-in a + b*I it equals (I in {j} for j^2 = -1, as in Sage)."""
+    """The hash of an irrational element x of no quadratic field with an embedding: equal elements of different
+    fields hash alike, one of a cyclotomic field by its coordinates in the smallest cyclotomic field holding it
+    (Sage's zeta9^3 and zeta3 are equal with different hashes, audit B1356), or by its trace and norm where it is
+    in a quadratic field."""
     if hasattr(x._K, "_cyclotomic_order") and _cyclo_order(x._K) is None:
         return hash(_cyclotomic_coordinates(x))  # (Magma mode's cyclotomic fields)
-    g = _gaussian_of(x)
-    if g is not None:
-        from _sage_expr import _gaussian_hash
-        return _gaussian_hash(_F(g[0]), _F(g[1]))
-    n = _cyclo_order(x._K)
-    return hash(tuple(x._c)) if n is None else hash(_cyclo_lowest(n, x._c))
+    n, c = _cyclo_order(x._K), x._c
+    if n is None:
+        g = _gaussian_of(x)
+        return hash(tuple(c)) if g is None else _trace_norm_hash(g[0], g[1], 0, 1)
+    n, c = _cyclo_lowest(n, c)
+    if n in (3, 4):
+        return _trace_norm_hash(c[0], c[1], 1 if n == 3 else 0, 1)
+    for D in _discriminants(n):
+        if abs(D) == n:
+            # (p + q sqrt(D)?)
+            r = _root_of_discriminant(D)
+            k = next(k for k, a in enumerate(r) if k and a)
+            q = _F(c[k]) / r[k]
+            p = c[0] - q * r[0]
+            if all(b == q * a for a, b in zip(r[1:], c[1:])):
+                return _trace_norm_hash(p, q, 0, -D)
+    return hash((n, c))
 
 
 def _from_expression(e, K):
@@ -327,6 +401,10 @@ def _cyclo_pushout(a, b):
     if not (isinstance(a, NumberFieldElement) and isinstance(b, NumberFieldElement)):
         return None
     m, n = _cyclo_order(a._K), _cyclo_order(b._K)
+    if n and not m and a._K._embedded_image(b) is None:
+        # (sqrt(5) + zeta5 is in Q(zeta5))
+        y = b._K._embedded_image(a)
+        return None if y is None else (y, b)
     if not (m and n) or _cyclo_maps(b._K, a._K):
         return None
     if _cyclo_maps(a._K, b._K):

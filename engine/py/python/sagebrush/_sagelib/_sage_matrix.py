@@ -6952,7 +6952,7 @@ class ComplexNumber(complex):
             return NotImplemented
         c = _cc_or_none(o)
         if c is None:
-            return NotImplemented
+            return self._coarse_op(o, lambda x, y: x + y)
         return _cc_sum(complex(self) + c, complex(self), c, "+")
 
     __radd__ = __add__
@@ -6962,7 +6962,7 @@ class ComplexNumber(complex):
             return NotImplemented
         c = _cc_or_none(o)
         if c is None:
-            return NotImplemented
+            return self._coarse_op(o, lambda x, y: x - y)
         return _cc_sum(complex(self) - c, complex(self), c, "-")
 
     def __rsub__(self, o):
@@ -6970,7 +6970,16 @@ class ComplexNumber(complex):
             return NotImplemented
         c = _cc_or_none(o)
         if c is None:
-            return NotImplemented
+            # (as Sage: self - o rounded in the field's direction, then
+            # negated; a part that cancels is +0, on log's upper side of the
+            # cut, and -0.0 - 0 is -0.0)
+            r = self._coarse_op(o, lambda x, y: -(x - y))
+            if r is NotImplemented or r.real() and r.imag():
+                return r
+            re, im = r.real() or abs(r.real()), r.imag() or abs(r.imag())
+            if o == 0 and (1 / o) < 0 and re == 0 and _math.copysign(1, complex(self).real) > 0:
+                re = -re
+            return r.parent()(re, im)
         return _cc_sum(c - complex(self), c, complex(self), "-")
 
     def n(self, prec=None, digits=None):
@@ -7022,6 +7031,12 @@ class ComplexNumber(complex):
         if isinstance(c, ComplexNumberMP) and isinstance(z, ComplexNumberMP) and z._C._prec == 53:
             return _cc_from_mp(z, allow_wide=True)
         return NotImplemented if z is NotImplemented else self._from_mp(z)
+
+    def _coarse_op(self, o, op):
+        # (a real of fewer than 53 bits has no complex number of its own
+        # precision to reflect to: the sum is in ComplexField(its precision))
+        from _sage_real import RealNumberMP
+        return self._mp_op(o, op) if isinstance(o, RealNumberMP) else NotImplemented
 
     def _mp_route(self, c):
         return hasattr(c, "_pair") or hasattr(c, "_R") or not _cc_finite(complex(self), complex(c))

@@ -607,6 +607,40 @@ class Polynomial_nf:
         return poly_hash({((n, i),) if i else (): c for i, c in enumerate(self._c)})
 
     # ---- arithmetic
+    def _embedded_coefficients(self, b):
+        """The coefficients of b, a polynomial in the same variable over
+        another embedded number field, in this one's field; None when the
+        embeddings give no map.
+
+        EXAMPLES::
+
+            sage: K.<a> = QuadraticField(2); L.<b> = QuadraticField(8)
+            sage: x = polygen(K, 'x'); y = polygen(L, 'x')
+            sage: (x + a) * (y + b), x + a == y + b/2
+            (x^2 + 3*a*x + 4, True)
+        """
+        K, L = self._ring._base, b._ring._base
+        if b._ring._name != self._ring._name or not (hasattr(K, "_embedded_image") and hasattr(L, "_embedded_image")):
+            return None
+        c = [K._embedded_image(t) for t in b._c]
+        if not c:
+            # (0: by the generators)
+            return [] if K._embedded_image(L.gen()) is not None else None
+        return None if None in c else c
+
+    def _embedded_scalar(self, b):
+        """The element b of another number field in this polynomial's field,
+        by their embeddings; None when they give no map.
+
+        EXAMPLES::
+
+            sage: K.<a> = QuadraticField(2); L.<b> = QuadraticField(8); x = polygen(K, 'x')
+            sage: x * b, b - x, (x/b).parent() is x.parent(), (x/b).denominator()
+            (2*a*x, -x + 2*a, True, 4)
+        """
+        f = getattr(self._ring._base, "_embedded_image", None)
+        return None if f is None else f(b)
+
     def _coerce(self, b):
         R = self._ring
         import _sage_nf
@@ -618,17 +652,22 @@ class Polynomial_nf:
         if isinstance(b, Polynomial_nf):
             if b._ring is R or b._ring == R:
                 return b
+            c = self._embedded_coefficients(b)
+            if c is not None:
+                return Polynomial_nf(R, c)
             raise TypeError("unsupported operand parent(s) for polynomials: '%r' and '%r'" % (R, b._ring))
         from _sage_poly import Polynomial
         if isinstance(b, Polynomial):
             if b.degree() > 0 and b.variable_name() != R._name:
                 return None
             return Polynomial_nf(R, b.list())
-        # (an element of another number field doesn't coerce, though K(x)
-        # converts a rational one: mixed arithmetic is coercion, as Sage;
-        # an element of a cyclotomic field inside R's does)
+        # (an element of another number field coerces by the embeddings or by an
+        # inclusion of cyclotomic fields only, though K(x) converts a rational
+        # one: mixed arithmetic is coercion, as Sage)
         if isinstance(b, _sage_nf.NumberFieldElement) and b._K is not R._base and not _sage_nf._cyclo_maps(b._K, R._base):
-            return None
+            b = self._embedded_scalar(b)
+            if b is None:
+                return None
         try:
             return Polynomial_nf(R, [R._base(b)])
         except (TypeError, ValueError, ZeroDivisionError):
@@ -752,7 +791,8 @@ class Polynomial_nf:
         # field, unlike +, -, *, / and %; as Sage)
         import _sage_nf
         if isinstance(b, _sage_nf.NumberFieldElement) and b._K is not self._ring._base:
-            b = self._ring._base(b)
+            y = self._embedded_scalar(b)
+            b = self._ring._base(b) if y is None else y
         if self._coerce(b) is None:
             return NotImplemented
         return self.quo_rem(b)[0]
@@ -798,7 +838,9 @@ class Polynomial_nf:
         if _sage_nf._is_container(b):
             return NotImplemented
         if isinstance(b, _sage_nf.NumberFieldElement) and b._K is not self._ring._base:
-            return NotImplemented
+            b = self._embedded_scalar(b)
+            if b is None:
+                return NotImplemented
         # (nor anything over another number field, a series over K say: its
         # rational coefficients would convert, as master never did)
         try:
@@ -818,6 +860,9 @@ class Polynomial_nf:
             if b is None:
                 return NotImplemented
         elif b._ring is not self._ring and b._ring != self._ring:
+            c = self._embedded_coefficients(b)
+            if c is not None:
+                return self._c == c
             if self.variable_name() != b.variable_name() or len(self._c) > 1 or len(b._c) > 1:
                 return False
             if not (self._ring._base == b._ring._base):
@@ -879,6 +924,18 @@ class Polynomial_nf:
         return self(x)
 
     substitute = subs
+
+    def denominator(self):
+        """The least common denominator of the coefficients.
+
+        EXAMPLES::
+
+            sage: K.<a> = QuadraticField(2); x = polygen(K, 'x')
+            sage: (x/a).denominator(), (x^2/3 + a/2).denominator(), K['x'](0).denominator()
+            (2, 6, 1)
+        """
+        from math import lcm
+        return _sa().Integer(lcm(*[_F(x).denominator for c in self._c for x in c._K._to_user(c._c)]))
 
     def monic(self):
         """self divided by its leading coefficient.

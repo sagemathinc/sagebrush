@@ -1507,7 +1507,7 @@ def _field_special(name, a, real_function):
                     raise PariError("gamma outside the double range")
                 return CDF(float(v))
             return _cc_from_mp(C(v), allow_wide=True)
-        if isinstance(a, ComplexNumberMP):
+        if isinstance(a, ComplexNumberMP) or name == "psi" and R is not CDF:
             return R(real_function(x))
     if R is CDF:
         try:

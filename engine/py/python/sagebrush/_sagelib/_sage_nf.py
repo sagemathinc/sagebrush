@@ -148,6 +148,22 @@ def _count_real_classes(D):
     return h
 
 
+# the hashes that do not give a rational's residue
+_NO_RESIDUE = frozenset((-2, _sys.hash_info.inf, -_sys.hash_info.inf))
+
+
+def _residue(x):
+    """The rational x modulo the prime of Python's numeric hashes (-1 when it
+    divides the denominator)."""
+    x, P = _F(x), _sys.hash_info.modulus
+    return -1 if x.denominator % P == 0 else x.numerator * pow(x.denominator, -1, P) % P
+
+
+def _trace_norm_hash(a, b, p, q):
+    """The hash of a + b y in a quadratic field, y^2 + p y + q = 0: its trace and norm."""
+    return hash((_residue(2 * a - b * p), _residue(a * a - a * b * p + b * b * q)))
+
+
 def _q(c):
     """A coefficient for printing: int or a Sage Rational."""
     f = _F(c)
@@ -403,9 +419,9 @@ class NumberField_absolute(_ParentMethods):
             return self._from_model(x._p[0]._c) if base else self(x._p[0])
         if isinstance(x, NumberFieldElement):
             if x._K is not self:
-                if self._same_embedded_root(x._K):
-                    return self._from_model(x._c)
-                y = _more()._cyclo_convert(x, self) if _cyclo_order(self) and _cyclo_order(x._K) else None
+                y = self._embedded_image(x)
+                if y is None and _cyclo_order(self) and _cyclo_order(x._K):
+                    y = _more()._cyclo_convert(x, self)
                 if y is not None:
                     return y
                 # (a conversion, not a coercion, as Sage: an element of another
@@ -474,6 +490,72 @@ class NumberField_absolute(_ParentMethods):
             return False
         return self._real_embedding() != other._real_embedding() and self._chosen_root() == other._chosen_root()
 
+    @_ft.cached_property
+    def _root_sign(self):
+        """For an embedded quadratic field with generator g, the sign s with
+        2g + p = s sqrt(p^2 - 4q) (the principal root), g^2 + pg + q = 0;
+        None without a numerical embedding."""
+        if len(self._uf) != 3 or _symbolic_embedding(self):
+            return None
+        if getattr(self, "_cyclotomic_order", None):
+            return 1    # e^(2 pi i/n), in the upper half plane
+        if not self._emb:
+            return None
+        if self._embedding_key is not None:
+            return -1 if self._embedding_key[1] == 0 else 1
+        return -1 if self._emb.startswith("-") else 1
+
+    @_ft.cached_property
+    def _hash_constants(self):
+        """(P, p, q) for an embedded quadratic field: P the prime of Python's
+        hashes, y^2 + py + q the model's polynomial modulo P (p None when P
+        divides a denominator); None for another field."""
+        if self._root_sign is None:
+            return None
+        q, p = self._monic_quadratic()
+        P, d = _sys.hash_info.modulus, _F(self._d)
+        r, s = _F(p) * d, _F(q) * d * d
+        if r.denominator % P == 0 or s.denominator % P == 0:
+            return P, None, None
+        return P, _residue(r), _residue(s)
+
+    def _monic_quadratic(self):
+        q, p, lead = self._uf
+        return _F(q, lead), _F(p, lead)
+
+    def _quadratic_map(self, other):
+        """(u, v) with other's generator equal to u + v (this one's) as
+        embedded quadratic numbers, or None."""
+        s, t = self._root_sign, other._root_sign
+        if s is None or t is None:
+            return None
+        from math import isqrt
+        q, p = self._monic_quadratic()
+        q2, p2 = other._monic_quadratic()
+        r = _F(p2 * p2 - 4 * q2) / (p * p - 4 * q)
+        if r <= 0:
+            return None
+        n, d = isqrt(r.numerator), isqrt(r.denominator)
+        if n * n != r.numerator or d * d != r.denominator:
+            return None
+        v = _F(s * t * n, d)
+        return (v * p - p2) / 2, v
+
+    def _embedded_image(self, x):
+        """The element x of another embedded field as one of this field, by
+        their embeddings, or None when no such map is known: the same root in
+        another target, or quadratic fields (a conjugate root too)."""
+        other = x._K
+        if self._same_embedded_root(other):
+            return self._from_model(x._c)
+        if _cyclo_order(self) and len(other._uf) == 3 and other._root_sign is not None and not _cyclo_order(other):
+            return _more()._quadratic_in_cyclotomic(x, self)
+        m = self._quadratic_map(other)
+        if m is None:
+            return None
+        a, b = other._to_user(x._c)
+        return self._element_class(self, _reduce(self._from_user([a + b * m[0], b * m[1]]), self._f))
+
     def has_coerce_map_from(self, S):
         """Whether there is a canonical map from S: the field itself, ZZ and QQ
         (and their Python types); a copy of the same embedded field with a
@@ -494,7 +576,8 @@ class NumberField_absolute(_ParentMethods):
         if S is self or S is sa.ZZ or S is sa.QQ or S is int:
             return True
         if isinstance(S, NumberField_absolute):
-            return self._same_embedded_root(S) or _cyclo_maps(S, self)
+            return (self._same_embedded_root(S) or self._quadratic_map(S) is not None or _cyclo_maps(S, self)
+                    or bool(_cyclo_order(self)) and self._embedded_image(S.gen()) is not None)
         if _is_tower_field(S) or S in (bool, float, complex, _F):
             return False
         # (no inexact parent, real or complex, and neither QQbar nor AA, maps
@@ -511,10 +594,9 @@ class NumberField_absolute(_ParentMethods):
         """x by the canonical map into this field: an element of the field, an
         integer or a rational, or matching embedded coordinates."""
         if isinstance(x, NumberFieldElement):
-            if x._K is self:
-                return x
-            if self._same_embedded_root(x._K):
-                return self(x)
+            y = x if x._K is self else self._embedded_image(x)
+            if y is not None:
+                return y
             if _cyclo_maps(x._K, self):
                 return _more()._cyclo_embed(_cyclo_order(x._K), x._c, self)
             raise TypeError("no canonical coercion from %s to %s" % (x._K, self))
@@ -570,7 +652,7 @@ class NumberField_absolute(_ParentMethods):
         if _is_tower_element(x):
             return x.parent().base_field() == self and x._p.degree() <= 0
         if isinstance(x, NumberFieldElement):
-            return x._K is self or self._same_embedded_root(x._K) or bool(_cyclo_order(self) and _cyclo_order(x._K)) and _more()._cyclo_convert(x, self) is not None
+            return x._K is self or self._embedded_image(x) is not None or bool(_cyclo_order(self) and _cyclo_order(x._K)) and _more()._cyclo_convert(x, self) is not None
         if isinstance(x, (int, _F, _sa().Rational)):
             return True
         if _inexact_number(x) and (self._emb is not None or hasattr(self, "_cyclotomic_order")):
@@ -1905,6 +1987,18 @@ class NumberFieldElement(_RationalValue):
     def __hash__(self):
         if all(x == 0 for x in self._c[1:]):
             return hash(self._c[0])
+        constants = self._K._hash_constants
+        if constants is not None:
+            # (equal numbers of two embedded quadratic fields hash equal: the
+            # trace and the norm, modulo the prime of Python's own hash of a
+            # rational, which is its residue except for -1 and for a
+            # denominator divisible by that prime)
+            P, p, q = constants
+            a, b = map(hash, self._c)
+            if p is None or a in _NO_RESIDUE or b in _NO_RESIDUE:
+                (a, b), (q, p) = self._K._to_user(self._c), self._K._monic_quadratic()
+                return _trace_norm_hash(a, b, p, q)
+            return hash(((2 * a - b * p) % P, (a * a - a * b * p + b * b * q) % P))
         return _more()._hash(self)
 
     def multiplicative_order(self):
@@ -1936,8 +2030,14 @@ class NumberFieldElement(_RationalValue):
         # polynomial is not implicitly a field element. Explicit K(x^2)
         # conversion is allowed, but equality must preserve matching hashes.
         if isinstance(other, NumberFieldElement):
-            if other._K is self._K or other._K == self._K or self._K._same_embedded_root(other._K):
+            if other._K is self._K or other._K == self._K:
                 return other._c == self._c
+            y = self._K._embedded_image(other)
+            if y is not None:
+                return y._c == self._c
+            y = other._K._embedded_image(self)
+            if y is not None:
+                return y._c == other._c
             # Cyclotomic generators have compatible standard embeddings.
             if hasattr(self._K, "_cyclotomic_order") and hasattr(other._K, "_cyclotomic_order"):
                 return _cyclotomic_coordinates(self) == _cyclotomic_coordinates(other)
@@ -1953,6 +2053,8 @@ class NumberFieldElement(_RationalValue):
             if other.degree() > 0:
                 return False
             other = other[0]
+        elif _is_nf_polynomial(other):
+            return NotImplemented  # (compare in the polynomial's ring)
         if type(other).__name__ == "FractionFieldElement":
             return NotImplemented  # (N(3) == 3*x/x in Frac(N[x]))
         if _is_expression(other) and not _nf_embedded(self._K):
@@ -2027,8 +2129,9 @@ class NumberFieldElement(_RationalValue):
             raise TypeError("explicit conversion required")
         if isinstance(other, NumberFieldElement):
             if other._K is not self._K:
-                if self._K._same_embedded_root(other._K):
-                    return self._K._from_model(other._c)
+                y = self._K._embedded_image(other)
+                if y is not None:
+                    return y
                 if _cyclo_maps(other._K, self._K):
                     return _more()._cyclo_embed(_cyclo_order(other._K), other._c, self._K)
                 raise TypeError("no coercion between different number fields")
