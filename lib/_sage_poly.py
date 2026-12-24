@@ -162,6 +162,19 @@ def _latex_variable_name(x, is_fname=False):
     return "%s_{%s}" % (atom(x[:i]), x[i:])
 
 
+_NOT_GIVEN = object()
+
+
+def _takes_no_base(x):
+    """Whether Sage converts x to ZZ by a map that takes no base: rationals, integers modulo n, p-adic numbers and
+    polynomials."""
+    if isinstance(x, (_sa().Rational, Polynomial)):
+        return True
+    names = {C.__name__ for C in type(x).__mro__ if C.__module__ != "__main__"}
+    return not names.isdisjoint(("IntegerMod_int", "IntegerMod_int64", "IntegerMod_gmp", "IntegerMod", "pAdicCappedRelativeElement",
+                                 "Polynomial_nf", "MPolynomial"))
+
+
 class _Ring:
     """ZZ and QQ, which also make polynomial rings: ZZ['x']."""
 
@@ -172,7 +185,7 @@ class _Ring:
     def __repr__(self):
         return self._name
 
-    def __call__(self, x=0, *base, **kw):
+    def __call__(self, x=_NOT_GIVEN, *base, **kw):
         """Convert x into the ring (ZZ(x, base) as Integer(x, base)).
 
         EXAMPLES::
@@ -180,6 +193,11 @@ class _Ring:
             sage: ZZ(7), QQ(3/6), QQ('2/3'), ZZ(4/2)
             (7, 1/2, 2/3, 2)
         """
+        if x is _NOT_GIVEN:
+            if "base" in kw and not self._field:
+                raise NotImplementedError("ZZ(base=...) without a number")
+            x = 0
+        given = x
         if isinstance(x, Polynomial):
             if x.degree() > 0:
                 raise TypeError("not a constant polynomial")
@@ -190,17 +208,20 @@ class _Ring:
             if x.degree() > 0:
                 raise TypeError("%s is not a constant polynomial" % (x,))
             x = x[0]
+        if "base" in kw:
+            # (QQ('10', base=2) and ZZ([1, 2], base=10), as Sage takes them)
+            base = base + (kw.pop("base"),)
         if self._field:
-            if "base" in kw:
-                # (QQ('10', base=2), as Sage takes it)
-                base = base + (kw.pop("base"),)
             if kw:
                 raise TypeError("unexpected keyword argument %r" % next(iter(kw)))
             return _sa()._QQ_call(x, *base)
         if kw:
             raise TypeError("unexpected keyword argument %r" % next(iter(kw)))
-        if _sa()._real_kind(x) is None and hasattr(x, "_integer_") and not isinstance(x, (int, _F, str)):
-            return x._integer_()
+        if base:
+            if len(base) > 1:
+                raise TypeError("ZZ() got more than one base")
+            if _takes_no_base(given):
+                raise NotImplementedError("ZZ(x, base) for an element x of %s" % type(given).__name__)
         # (Sage's conversion: integral reals, whole rationals, strings with a
         # prefix or in a base, None as 0; TypeError otherwise)
         return _sa().Integer(x, *base)
@@ -2550,6 +2571,71 @@ class Polynomial:
         d = da ** (len(B) - 1) * db ** (len(A) - 1) if r else 1
         g = _sa().gcd(r, d)
         return _sa().Rational._from_coprime_ints(r // g, d // g)
+
+    def subresultants(self, other):
+        """Nonzero Sylvester subresultants, in increasing index below the
+        smaller degree. A degree gap can give two proportional rows.
+
+        EXAMPLES::
+
+            sage: R.<x> = ZZ[]
+            sage: (x^2 + 1).subresultants(x)
+            [1]
+            sage: f, g = 3*x^5 + 2*x + 1, 5*x^4 + 2
+            sage: g.subresultants(f)
+            [3637, 320*x + 400, 20*x + 25]
+            sage: (f/2).subresultants(g/3)
+            [3637/3888, 40/81*x + 50/81, 10/9*x + 25/18]
+            sage: f.subresultants(f), g.subresultants(2)
+            ([], [])
+            sage: R(0).subresultants(x)
+            Traceback (most recent call last):
+            ...
+            ZeroDivisionError: Pseudo-division by zero is not possible
+        """
+        import _capacity
+        import _memguard
+        from _sagebrush_lib import poly
+        f, g = self, self._coerce(other)
+        if g is None:
+            raise TypeError("expected a polynomial or a number")
+        if not f or not g:
+            raise ZeroDivisionError("Pseudo-division by zero is not possible")
+        if f.degree() < g.degree():
+            f, g = g, f
+        m, n = len(f._c) - 1, len(g._c) - 1
+        if not n:
+            return []
+        ring = self._qq_ring() if f._ring._base is QQ or g._ring._base is QQ else self._ring
+        da, a = f._integral()
+        db, b = g._integral()
+        # Sum the minor sizes over j: sum(j+1)(n-j) = N(n+2)/3.
+        # Include the denominator and the hex reply alongside the result.
+        count = n * (n + 1) // 2
+        x = max(abs(c).bit_length() for c in a) + len(a).bit_length() + (da - 1).bit_length()
+        y = max(abs(c).bit_length() for c in b) + len(b).bit_length() + (db - 1).bit_length()
+        bits = count * ((n + 2) * x + (3 * m - 2 * n + 2) * y) // 3
+        need = 4096 + 256 * count + bits + 128 * (m + n)
+        limit = _capacity.poly_share()
+        if limit is None:
+            limit = _ENGINE_POLY_DEFAULT_BYTES
+        if need > limit:
+            raise _memguard.memory_guard("Polynomial subresultants", need, limit, "one polynomial computation")
+        # The engine has trimmed each row. As in _from_tokens, build
+        # each coefficient just once, keeping integral ones as ints.
+        from math import gcd
+        rat = _sa().Rational._from_coprime_ints
+        out = []
+        for j, row in poly._subresultants(a, b):
+            d = da ** (n - j) * db ** (m - j)
+            if d != 1:
+                for i, c in enumerate(row):
+                    h = gcd(c, d)
+                    row[i] = c // h if h == d else rat(c // h, d // h)
+            p = Polynomial.__new__(Polynomial)
+            p._ring, p._c = ring, row
+            out.append(p)
+        return out
 
     def discriminant(self):
         """The discriminant.
