@@ -1363,3 +1363,22 @@ print(before, [m for m in ('_sage_poly', 'sage_all') if m in sys.modules])
 `);
   assert.equal(out, "[2, 3] [-1, 0, 1] [-1/2, 1/2]\n[-1/2, 1/2] [1/3, 1/2, 1]\n[] []\n");
 });
+
+// The engine writes oo*(Y - 1) as oo*Y - oo, which is not the same at Y = 0
+// (SymPy: -oo and nan) or Y = 2 (oo and nan), so a further replacement in it
+// is refused; a complex power of -oo too.
+test("sympy: a replacement in a sum of several infinite terms, and a root of -oo, are refused", () => {
+  const out = py(`
+from sympy import sqrt
+from sympy.abc import X, Y, Z
+inf = float("inf")
+for f in (lambda: (X*(Y - 1)).subs([(X, inf), (Y, 0)]), lambda: (X*(Y - 1)).subs(X, inf).subs(Y, 2),
+          lambda: (X - X*Y).subs({X: inf, Y: 1}), lambda: sqrt(X).subs(X, -inf), lambda: (X*sqrt(Y)).subs([(X, inf), (Y, -1)]),
+          lambda: (X*Y).subs([(X, inf), (Y, 0)]), lambda: (X*Y + Z).subs([(X, inf), (Z, 2)])):
+    try:
+        print(f())
+    except NotImplementedError:
+        print("NotImplementedError")
+`);
+  assert.equal(out, "NotImplementedError\n".repeat(5) + "nan\noo*Y + 2\n");
+});

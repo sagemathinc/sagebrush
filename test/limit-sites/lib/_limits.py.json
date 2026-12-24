@@ -15,6 +15,16 @@
   "class": "3",
   "owner": "finite fields + configuration"
  },
+ "lib/_limits.py ::  :: \"graphs.orientation_work\": (UNLIMITED, 1, 2 ** 62), #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "graphs.orientation_work"
+   }
+  },
+  "owner": "Sage graphs",
+  "reason": "the opt-in limit of the search for a weighted minimum_outdegree_orientation (NP-hard), unlimited by default"
+ },
  "lib/_limits.py ::  :: \"matlab.lu_work\": (UNLIMITED, 10 ** 5, 2 ** 62), #0": {
   "class": "3",
   "owner": "MATLAB sparse linear algebra + configuration"
@@ -119,6 +129,11 @@
  "lib/_limits.py ::  :: UNLIMITED_TEXT = \"unlimited\" #0": {
   "class": "3",
   "owner": "finite fields + configuration"
+ },
+ "lib/_limits.py ::  :: ValueError: limits: ff.wrok is not a limit of this engine (its limits: ff.conway_work, ff.embed_max, ...) #0": {
+  "class": "none",
+  "owner": "finite fields + configuration",
+  "reason": "the expected output of a docstring example, not a cap"
  },
  "lib/_limits.py ::  :: and subtract like any number. Memory guards are not limits of this module #0": {
   "class": "none",

@@ -10,7 +10,7 @@
 // recordings, SAGEBRUSH_PRECOMPILE_OUT): a file goes to the first of
 //   core    what plain Python imports first, and what Sage and the
 //           scientific modules share
-//   sci     numpy, matplotlib, k3d, ipywidgets (MATLAB's start too; scipy.io
+//   sci     numpy, matplotlib, k3d (MATLAB's start too; scipy.io
 //           is a package's, @sagebrush/scipy-io)
 //   sage    Sage mode's start (Magma's too)
 //   matlab  MATLAB mode's start
@@ -22,8 +22,9 @@
 // matlab-more, magma-more; MATLAB's sparse LU, _matlab_lu and _matlab_colamd,
 // is matlab-lu, and its matrix functions, _matlab_matfun, matlab-matfun) or are a group of their own (mod-<name>: a
 // top-level module or package, its name in lowercase letters, digits and
-// "-"; scipy.special, scipy.stats, scipy.optimize, scipy.linalg, scipy.spatial and scipy.signal are mod-scipy-special,
-// mod-scipy-stats, mod-scipy-optimize, mod-scipy-linalg, mod-scipy-spatial and mod-scipy-signal, apart from scipy's other submodules; numpy._ufunc_loops is mod-numpy-ufunc-loops;
+// "-"; scipy.special, scipy.stats, scipy.optimize, scipy.linalg, scipy.ndimage, scipy.spatial, scipy.signal and scipy.sparse are mod-scipy-special,
+// mod-scipy-stats, mod-scipy-optimize, mod-scipy-linalg, mod-scipy-ndimage, mod-scipy-spatial, mod-scipy-signal and mod-scipy-sparse, apart from scipy's other submodules (scipy.interpolate with
+// _bsplines and _fitpack is mod-scipy-interpolate, scipy._minpack and _lsq mod-scipy-minpack, and scipy.sparse.csgraph is mod-scipy-csgraph); numpy._ufunc_loops is mod-numpy-ufunc-loops;
 // fredapi, yfinance and _sbdata_live together are mod-live-data).  Each package (packages/<name>/, scripts/packages.mjs) is a group too,
 // pkg-<name>, its files by "<name>/<path>", with its compiled code too if a
 // mode's start imports it (recorded as "pkg:<name>/<path>"), and in that
@@ -51,6 +52,8 @@ export type LibManifest = {
   packages: { registry: unknown; dirs: Record<string, string> };
   /** group -> its offline item (web/offline-inventory.mts), set by web/build.ts */
   items?: Record<string, string>;
+  /** compiler code, only on a decorated call */
+  jit?: ChunkRef;
   /** the pinned zone data's index (web/tzdata-chunks.mts), for a browser's time */
   tzdata?: ChunkRef & { version: string };
 };
@@ -65,7 +68,7 @@ const SHARED_MOD_GROUPS = new Set(["mod-live-data", "mod-pathlib", "mod-xml", "m
 // start: `import time` fetched MATLAB's, weakref Magma's and os.path the scientific group (and Rill's
 // `import operator` before them).  libChunks refuses a build where a mode's group holds anything else.)
 export const MODE_FAMILIES: Record<string, (top: string) => boolean> = {
-  sci: (t) => ["numpy", "matplotlib", "k3d", "ipywidgets", "scipy", "IPython", "mpl_toolkits", "pylab"].includes(t),
+  sci: (t) => ["numpy", "matplotlib", "k3d", "scipy", "IPython", "mpl_toolkits", "pylab"].includes(t),
   sage: (t) => /^_?sage/.test(t),
   matlab: (t) => /^_matlab/.test(t),
   magma: (t) => /^_magma/.test(t),
@@ -124,6 +127,10 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   if (top === "_matlab_data") return "matlab-data";
   // (MATLAB's function functions, optimization and quadrature, the same way: matlab-funfun)
   if (top === "_matlab_funfun") return "matlab-funfun";
+  // (and the figures and plots, the same way: matlab-plot)
+  if (top === "_matlab_plot") return "matlab-plot";
+  // (and the text functions with the number and index conversions, the same way, and _matlab_text, which imports them)
+  if (/^_matlab_(more|text|str2num)$/.test(top)) return "matlab-text";
   // (and the sparse matrices, the same way: matlab-sparse)
   if (top === "_matlab_sparse") return "matlab-sparse";
   // (and the matrix factorizations with the polynomial, interpolation and counting functions: matlab-numeric)
@@ -136,14 +143,23 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   // their own group, so that matlab-more's other users don't fetch them; one lazy group per MATLAB family,
   // design/matlab.md)
   if (top === "_matlab_matfun") return "matlab-matfun";
+  // (the set functions, with the array functions: setxor is one of these; and the random numbers)
+  if (/^_matlab_(sets|random)$/.test(top)) return "matlab-arrays";
+  if (/^_matlab_(arguments|arrays|text|fileio)$/.test(top)) return "matlab-" + top.slice("_matlab_".length);
   if (/^_matlab/.test(top)) return "matlab-more";
   if (/^_magma/.test(top)) return "magma-more";
-  // (scipy.special, scipy.stats, scipy.optimize, scipy.linalg, scipy.spatial and scipy.signal: each a group of its own,
-  // mod-scipy-special, mod-scipy-stats, mod-scipy-optimize, mod-scipy-linalg, mod-scipy-spatial and mod-scipy-signal, so that
+  // (scipy.special, scipy.stats, scipy.optimize, scipy.linalg, scipy.ndimage, scipy.spatial, scipy.signal and scipy.sparse (with sparse.linalg): each a group of its own,
+  // mod-scipy-special, mod-scipy-stats, mod-scipy-optimize, mod-scipy-linalg, mod-scipy-ndimage, mod-scipy-spatial, mod-scipy-signal and mod-scipy-sparse, so that
   // importing scipy's other submodules (mod-scipy) doesn't fetch them, nor they
   // those)
-  const sub = /^scipy\/(special|stats|optimize|linalg|spatial|signal)(?:\.py$|\/)/.exec(path);
+  // (scipy.sparse.csgraph, the graph algorithms, imported at their first use: a group of its own, mod-scipy-csgraph)
+  if (path === "scipy/sparse/csgraph.py") return "mod-scipy-csgraph";
+  const sub = /^scipy\/(special|stats|optimize|linalg|ndimage|spatial|signal|sparse)(?:\.py$|\/)/.exec(path);
   if (sub) return "mod-scipy-" + sub[1];
+  // (scipy.interpolate with its splines, and the solvers behind scipy.optimize's root and least_squares, imported by
+  // those calls only: a group each, so that neither mod-scipy's nor mod-scipy-optimize's other users fetch them)
+  if (/^scipy\/(interpolate|_bsplines|_fitpack)\.py$/.test(path)) return "mod-scipy-interpolate";
+  if (/^scipy\/(_minpack|_lsq)\.py$/.test(path)) return "mod-scipy-minpack";
   // (numpy._ufunc_loops, the ufunc loop selection, imported by a ufunc call's first dtype=, signature= or casting='no'
   // or 'equiv': a group of its own, mod-numpy-ufunc-loops, apart from numpy's other lazy files (mod-numpy), so that
   // neither's users fetch the other)
@@ -152,8 +168,8 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
 }
 // Sage-layer modules whose group is their own though they import another at module level: Graph imports sage_plot,
 // and in its group plot()'s users, more than Graph's, would fetch Graph's 66 kB too (16 kB compressed), to save
-// Graph's users one fetch
-const SAGE_OWN_GROUP = new Set(["_sage_graph"]);
+// Graph's users one fetch; _sage_nf imports its ideals inside functions, so a number field alone doesn't fetch them
+const SAGE_OWN_GROUP = new Set(["_sage_graph", "_sage_graph_more", "_sage_graph_plot", "_sage_nf_ideal"]);
 // The group of Sage-layer module `top` no start uses: its DEPS parent's, while that isn't a start's, else its own
 function sageDomainGroup(top: string, sets: Record<string, Set<string>>): string {
   return "mod-sage-" + sageDomainRoot(top, sets).replace(/^_?sage_/, "").replace(/_/g, "-");

@@ -74,7 +74,15 @@ export type NsState = {
   /** a write passed over while an unpinned record waits for its decision */
   held?: boolean;
   /** the current state to send once there is room, based on `base` (a held identity's, once its record was decided) */
-  successor?: { base?: string };
+  successor?: { base?: string; out?: true };
+  /** (#22856) deleted for good by a device that hadn't read what brought it back, or this device's text of it: it stays
+   * here and is made again, under its own identity */
+  again?: true;
+  /** (#22856) deleted for good by another device, and not to be made again: it goes once nothing of this device's is still to
+   * go for it.  Where it was here then: one in Trash and brought back since is made again after all */
+  goes?: "live" | "trash";
+  /** (#22984) its adopt sent from inside a folder the person here had in Trash; until its echo has been read */
+  fromTrash?: true;
   /** (task #14) the newest held write's seq: its ledger row goes to the successor that carries it */
   heldSeq?: number;
   /** (#22836) the newest write here that the server won't get as a record of its own (collapsed, held or refused): its
@@ -165,7 +173,7 @@ export const stateOf = (p: Pending, ns: string): NsState => p.byNs?.[ns] ?? {};
 /** `p` with namespace `ns`'s state `s` (none when nothing is pending for it there), written, or deleted when
  * nothing is pending at all (no namespace's state, and its latest op scanned: `scanned`). */
 export function putPending(tx: IDBTransaction, p: Pending, ns: string, s: NsState, scanned: number | undefined) {
-  const settled = (!s.allocated || s.allocated.state === "confirmed") && !s.acceptedTip && !s.held && !s.successor && !s.unsent;
+  const settled = (!s.allocated || s.allocated.state === "confirmed") && !s.acceptedTip && !s.held && !s.successor && !s.fromTrash && !s.again && !s.goes && !s.unsent;
   const keep: NsState = settled ? { ...(s.collapsed !== undefined ? { collapsed: s.collapsed } : {}), ...(s.cutoff !== undefined ? { cutoff: s.cutoff } : {}), ...(s.allocated ? { allocated: s.allocated } : {}) } : s;
   const byNs = { ...(p.byNs ?? {}) };
   const latestDone = !p.latest || (scanned !== undefined && p.latest.seq <= scanned);
@@ -185,6 +193,9 @@ export const unsentOf = (db: IDBDatabase, fid: string): Promise<string | undefin
 });
 /** Whether op `o`, of the bytes its file already had, sends them all the same: they never went up (refused). */
 export const again = (st: NsState | undefined, o: { sha256?: string }) => st?.unsent !== undefined && st.unsent.sha256 === o.sha256;
+/** Whether op `o`, not scanned yet, has a text the scan sends: not the bytes its file already had, nor one that a later
+ * record's bytes stand for. */
+export const sendsText = (st: NsState, o: Op) => ["create", "write", "adopt"].includes(o.op) && (!sameAgain(o) || again(st, o)) && o.seq! > Math.max(st.collapsed ?? -1, st.cutoff ?? -1);
 
 /** The op `rec` (just added, its seq known) noted as its identity's latest, in its change's transaction, and,
  * for a data file's new bytes (`pin`), those bytes pinned, tagged with the epoch.  Nothing if sync is off. */

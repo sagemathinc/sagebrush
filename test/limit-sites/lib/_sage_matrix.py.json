@@ -139,11 +139,6 @@
   "owner": "Sage-mode matrices (shape and exponent checks)",
   "reason": "the Matrix class's documentation of Sage's refusals (shapes that don't agree, non-integral powers): examples, not limits"
  },
- "lib/_sage_matrix.py :: Matrix.LLL :: NotImplementedError, one outside (1/4, 1] a ValueError (it was #0": {
-  "class": "coverage",
-  "owner": "matrices",
-  "reason": "the docstring of matrix.LLL(): a delta above 99/100 is not implemented (an unsupported parameter, not a cap)"
- },
  "lib/_sage_matrix.py :: Matrix.__getitem__ :: A 100000 x 100000 matrix needs about 80 GB, but Sagebrush has a fixed limit of about 33 MB for one matrix. #0": {
   "class": "none",
   "owner": "memory guards' message (item D)"
@@ -158,10 +153,10 @@
   "owner": "Sage-mode matrices (shape and exponent checks)",
   "reason": "Sage's TypeError for a sum, difference or product of matrices and vectors of incompatible shapes (Sage's parent wording); it was zipped or truncated, a wrong answer; refuses nothing Sage computes"
  },
- "lib/_sage_matrix.py :: Matrix.__mul__ :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (self.parent(), other.parent())) #2": {
-  "class": "none",
-  "owner": "Sage-mode matrices (shape and exponent checks)",
-  "reason": "Sage's TypeError for a sum, difference or product of matrices and vectors of incompatible shapes (Sage's parent wording); it was zipped or truncated, a wrong answer; refuses nothing Sage computes"
+ "lib/_sage_matrix.py :: Matrix.__pow__ :: raise NotImplementedError(\"non-integral exponents not supported\") #0": {
+  "class": "coverage",
+  "owner": "Sage-mode matrices",
+  "reason": "An unsupported exponent type, independent of input size."
  },
  "lib/_sage_matrix.py :: Matrix.__rpow__ :: raise NotImplementedError(\"non-integral exponents not supported\") #0": {
   "class": "none",
@@ -192,6 +187,10 @@
   "class": "none",
   "owner": "Sage-mode matrices (shape and exponent checks)",
   "reason": "Sage's TypeError for a sum, difference or product of matrices and vectors of incompatible shapes (Sage's parent wording); it was zipped or truncated, a wrong answer; refuses nothing Sage computes"
+ },
+ "lib/_sage_matrix.py :: Matrix.denominator :: raise NotImplementedError(\"matrix denominator requires ZZ, QQ or SR\") #0": {
+  "class": "coverage",
+  "owner": "Sage arithmetic"
  },
  "lib/_sage_matrix.py :: Matrix.eigenmatrix_right :: NotImplementedError: generalized eigenvector decomposition is implemented for RDF and CDF, but not for Rational Field #0": {
   "class": "none",
@@ -245,10 +244,20 @@
   "owner": "Sage kernel",
   "reason": "Krylov sequence method name or dimension check"
  },
+ "lib/_sage_matrix.py :: Matrix.right_kernel :: raise NotImplementedError(\"right_kernel(basis=%r) over %s is not available in sagebrush yet\" % (basis, self._base)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a case Sagebrush does not compute yet, or arguments Sage refuses too; not a cap"
+ },
  "lib/_sage_matrix.py :: Matrix.right_kernel_matrix :: raise NotImplementedError(\"right_kernel_matrix over %s is not available in sagebrush yet\" % (self._base,)) #0": {
   "class": "coverage",
   "owner": "Sage kernel",
   "reason": "a method's refusal outside what this release covers (another base ring, or an option not implemented), not a cap"
+ },
+ "lib/_sage_matrix.py :: Matrix.right_kernel_matrix :: raise NotImplementedError(\"right_kernel_matrix(basis='computed') over %s is not available in sagebrush yet\" % (self._base,)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a case Sagebrush does not compute yet, or arguments Sage refuses too; not a cap"
  },
  "lib/_sage_matrix.py :: MatrixSpace_.list :: raise NotImplementedError(\"cannot list an infinite set\") #0": {
   "class": "coverage",
@@ -269,6 +278,11 @@
   "class": "none",
   "owner": "sage kernel",
   "reason": "a TypeError for a number and a matrix or vector that do not meet (a non-square matrix, a vector), Sage's coercion message; refuses nothing for size"
+ },
+ "lib/_sage_matrix.py :: Vector.dot_product :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (self.parent(), type(other))) #0": {
+  "class": "none",
+  "owner": "Sage-mode vectors (operands that are no vectors)",
+  "reason": "Sage's TypeError for a list or tuple as a vector operand: not a limit"
  },
  "lib/_sage_matrix.py :: _HnfPairsAdmit.__init__ :: self.limit = _capacity.heap_figure() // 4 #0": {
   "class": "2",
@@ -469,6 +483,21 @@
   "owner": "Sage kernel",
   "reason": "Krylov sequence method name or dimension check"
  },
+ "lib/_sage_matrix.py :: _no_sequence :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (op, P(u), P(v))) #0": {
+  "class": "none",
+  "owner": "Sage-mode vectors (operands that are no vectors)",
+  "reason": "Sage's TypeError for a list or tuple as a vector operand: not a limit"
+ },
+ "lib/_sage_matrix.py :: _over_residues :: TypeError: unsupported operand parent(s) for +: 'Full MatrixSpace of 1 by 1 dense matrices over Rational Field' and 'Finite Field of size 11' #0": {
+  "class": "none",
+  "owner": "Sage matrices",
+  "reason": "a doctest's expected text of the refusal below; refuses nothing"
+ },
+ "lib/_sage_matrix.py :: _over_residues :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (op, P, Q)) #0": {
+  "class": "none",
+  "owner": "Sage matrices",
+  "reason": "Sage's coercion error: a matrix or vector over QQ has no common parent with an element of a finite field or Z/n in a sum, a difference or c/M, nor in a product over Z/n; refuses nothing for size"
+ },
  "lib/_sage_matrix.py :: _qq_engine_product :: def _qq_engine_product(M, rows, work, threshold, other_base): #0": {
   "class": "none",
   "owner": "sage layer (QQ product engine route)",
@@ -508,5 +537,25 @@
   "class": "none",
   "owner": "matrices (constructor allocation)",
   "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
+ },
+ "lib/_sage_matrix.py :: _strict_scalar_ring :: raise TypeError(\"unsupported operand parent(s): '%s' and '%s'\" % (base, P)) #0": {
+  "class": "none",
+  "owner": "Sage-mode vectors (operands that are no vectors)",
+  "reason": "Sage's TypeError where SR meets GF(q) or a number field without an embedding: not a limit"
+ },
+ "lib/_sage_matrix.py :: _symbolic_entry :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "An algebraic number that SR doesn't take stays an entry as it is."
+ },
+ "lib/_sage_matrix.py :: matrix :: raise NotImplementedError(\"matrix(..., %s=...) is not available in sagebrush yet\" % sorted(set(kwds) - {\"sparse\"})[0]) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "matrix() keywords and nrows=/ncols= forms not modelled: an unsupported feature, not a cap"
+ },
+ "lib/_sage_matrix.py :: vector :: raise NotImplementedError(\"vector of a dict is not available in sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "vector() of a dict of positions is not modelled: an unsupported feature, not a cap"
  }
 }

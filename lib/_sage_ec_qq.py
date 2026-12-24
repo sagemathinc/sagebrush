@@ -1,7 +1,7 @@
 """Lazy helpers for rational elliptic curves and their period lattices."""
 
 from _sage_modular import (EllipticCurve, EllipticCurvePoint, EllipticCurve_rational_field,
-                           _cremona, _exact_int, _is_RR, _legendre, _qfrac)
+                           _cremona, _is_RR, _legendre, _qfrac, _zz_int)
 
 
 def _isogeny_members(label):
@@ -229,6 +229,13 @@ class _PeriodLattice:
         return "Period lattice associated to %r" % (self._E,)
 
 
+def _refuse_number_field(coefficients):
+    """Refuse a curve over a number field, given by its elements only: rational ones were read as
+    rationals, and the curve was over QQ (torsion of order 6 instead of 12 for y^2 = x^3 + 1 over QQ(sqrt(-3)))."""
+    for t in coefficients:
+        if type(t).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement"):
+            import _sage_ec_ff
+            _sage_ec_ff.elliptic_curve(t.parent(), [0, 1])  # (its refusal, in its words)
 # (Sage's classes of complex values, in its TypeError for ZZ: CDF's, else
 # ComplexField's)
 _COMPLEX_CLASS = {"ComplexDoubleElement": "sage.rings.complex_double.ComplexDoubleElement"}
@@ -278,21 +285,35 @@ def _check_coefficients(x, y):
 
 def construct(x, y, j, minimal_twist):
     import re as _re
+    from fractions import Fraction
     import _sage_ff
     from _sage_modular import _coefficients
     from _sage_poly import QQ, ZZ
     if j is not None:
+        if x is None:
+            _refuse_number_field((j,))
         import _sage_ec as ec
         if y is not None:
             raise TypeError("unexpected coefficients with j")
         if x is None and isinstance(j, (_sage_ff.IntegerMod, _sage_ff.FiniteFieldElement, float)):
             from sage_all import RR, parent
             x = RR if isinstance(j, float) else parent(j)
-        if x is None or x is QQ:
-            return EllipticCurve_rational_field(ec.from_j(_qfrac(j), minimal_twist))
+        if x is None or x is QQ or x is ZZ:
+            q = _qfrac(j)
+            if x is ZZ and q.denominator != 1:
+                raise ValueError("First parameter must be a ring containing %s" % (j,))
+            a = ec.from_j(q, minimal_twist)
+            return EllipticCurve(ZZ, a) if x is ZZ else EllipticCurve_rational_field(a)
         if not (_is_RR(x) or isinstance(x, (_sage_ff.IntegerModRing_, _sage_ff.FiniteField_ext))):
             raise NotImplementedError("j construction requires QQ, RR or a finite field")
-        j = x(j)
+        if isinstance(x, _sage_ff.IntegerModRing_):
+            from sage_all import is_prime
+            if not is_prime(x._n):
+                raise TypeError("self must be an integral domain")
+        try:
+            j = x(j)
+        except ZeroDivisionError:
+            raise ValueError("First parameter must be a ring containing %s" % (j,)) from None
         p = 0 if _is_RR(x) else x.characteristic()
         if p == 2:
             a = [1, 0, 0, 0, 1/j] if j else [0, 0, 1, 0, 0]
@@ -314,18 +335,28 @@ def construct(x, y, j, minimal_twist):
             # (the ring given: a real coefficient is converted, as QQ(RR(0.5))
             # is 1/2; Sage's errors first, in the coefficients' order)
             _check_coefficients(x, y)
+        if x is ZZ:
+            from _sage_ec_ring import EllipticCurve_generic_with_category
+            return EllipticCurve_generic_with_category(ZZ, _coefficients(list(map(ZZ, y))))
+        if x is QQ:
             x, y = list(map(x, y)), None
         else:
             import _sage_ec_ff
             return _sage_ec_ff.elliptic_curve(x, y)
+    if isinstance(y, str) and (x is QQ or x is ZZ):
+        E = EllipticCurve(y)
+        return EllipticCurve(ZZ, E.a_invariants()) if x is ZZ else E
     if y is not None:
         x = [x, y]
+    if hasattr(x, "__iter__") and not isinstance(x, str):
+        x = list(x)
+        _refuse_number_field(x)
     if isinstance(x, (list, tuple)):
         # coefficients in GF(p) or Zmod(p) (Mod(7, 11), GF(p)(3)): the curve over that ring
         for t in x:
             if isinstance(t, (_sage_ff.IntegerMod, _sage_ff.FiniteFieldElement)):
                 import _sage_ec_ff
-                return _sage_ec_ff.elliptic_curve(t.parent(), x, explicit=False)
+                return _sage_ec_ff.elliptic_curve(_sage_ec_ff.common_ring(x), x, explicit=False)
         # a real coefficient: the curve over its field, as Sage infers it
         # (RR when any coefficient is in RR, the field the others coerce to;
         # a complex one makes it a curve over CC, not available yet)
@@ -335,6 +366,8 @@ def construct(x, y, j, minimal_twist):
                 P = t.parent() if hasattr(t, "parent") else "Complex Field with 53 bits of precision"
                 raise NotImplementedError("elliptic curves over %s are not available in Sagebrush yet" % (P,))
         if any(isinstance(t, _sage_lang.RealNumber) for t in x):
+            for t in x:
+                _rational_or_real(t)
             import _sage_ec_rr
             return _sage_ec_rr.elliptic_curve(x)
         for t in x:
@@ -360,11 +393,28 @@ def construct(x, y, j, minimal_twist):
     if any(isinstance(t, _sage_expr.Expression) and t._s in ("c+", "c-") for t in x):
         # (Sage's curve arithmetic meets oo*0 or oo - oo)
         raise _sage_expr.SignError("cannot multiply infinity by zero")
+    for t in x:
+        _rational_or_real(t, False)
     a = _coefficients(x)
     E = EllipticCurve_rational_field(a)
     if E.discriminant() == 0:
-        raise ArithmeticError("invariants %s define a singular curve" % (tuple(a),))
+        raise ArithmeticError("%s defines a singular curve" % E._equation())
     return E
+
+
+def _rational_or_real(t, real=True):
+    """An error unless the coefficient t is rational or, with real, a real
+    number: an element of another ring, a rational one too, is refused, as
+    the curve is over that ring (sqrt(2) in SR was read as a float)."""
+    from fractions import Fraction
+    if isinstance(t, (int, Fraction)) or type(t).__module__ == "numpy":
+        return
+    if callable(getattr(t, "parent", None)):
+        S = t.parent()
+        if not (real and repr(S).startswith(("Real Field", "Real Double Field", "Algebraic Real Field"))):
+            raise NotImplementedError("elliptic curves over %s are not available in Sagebrush yet" % (S,))
+    elif not (real and isinstance(t, float)):
+        raise TypeError("%r is not a coefficient of an elliptic curve" % (t,))
 
 
 def isogeny_class(self):
@@ -411,8 +461,10 @@ def integral_points(self, mw_base, both_signs):
     return sorted(P for P in pts if both_signs or P <= -P)
 
 
-def division_polynomial(E, m, x, multiplicity):
+def division_polynomial(E, m, x, multiplicity, R=None):
     """Silverman III.2, exercise 3.7. Strip psi_2 from even indices.
+    R is QQ, or ZZ for the curves over ZZ (then a value is in the ring that
+    the coordinates it depends on share, a finite field too).
 
     Evaluate in the requested ring throughout. Memoizing only the needed
     neighbours at each halving avoids constructing degree O(m^2) polynomials
@@ -420,26 +472,27 @@ def division_polynomial(E, m, x, multiplicity):
     """
     from sage_all import QQ, PolynomialRing
     from _sage_ff import FiniteFieldElement, IntegerMod
-    n = _exact_int(m, "m")
+    n = _zz_int(m, "m")
+    R = R or QQ
     if n < -2 or not n or multiplicity not in (0, 1, 2):
         raise ValueError("invalid division polynomial index or multiplicity")
     if x is None:
         if multiplicity == 1:
-            x, y = PolynomialRing(QQ, "x,y").gens()
+            x, y = PolynomialRing(R, "x,y").gens()
         else:
-            x = PolynomialRing(QQ, "x").gen()
+            x = PolynomialRing(R, "x").gen()
     elif multiplicity == 1:
         if isinstance(x, EllipticCurvePoint):
             x = x.xy()
         if not isinstance(x, (tuple, list)) or len(x) != 2:
             raise ValueError("multiplicity one needs a pair of coordinates")
         x, y = x
-    if isinstance(x, (IntegerMod, FiniteFieldElement)):
+    if R is QQ and isinstance(x, (IntegerMod, FiniteFieldElement)):
         if n == 1 or (n == 2 and multiplicity == 0):
             return x.parent()(1)
         raise TypeError("cannot evaluate a rational division polynomial in a finite field")
     if isinstance(x, int):
-        x = QQ(x)
+        x = R(x)
     b2, b4, b6, b8 = E.b_invariants()
     F = ((4*x+b2)*x+2*b4)*x+b6
     one = x**0

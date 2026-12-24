@@ -150,7 +150,7 @@ def _fields(spec):
     elif 'names' in spec and 'formats' in spec:
         names, formats = list(spec['names']), spec['formats']
         for key in ('formats', 'offsets', 'titles'):
-            if key in spec and (not hasattr(spec[key], '__len__') or len(spec[key]) != len(names)):
+            if key in spec and (not hasattr(spec[key], '__len__') or len(spec[key]) < len(names)):  # extra entries are ignored
                 raise ValueError("'names', 'formats', 'offsets', and 'titles' dict entries must have the same length")
         for i, name in enumerate(names):
             if not isinstance(name, str):

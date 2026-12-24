@@ -1,0 +1,1090 @@
+# resultant
+y^3 + y*z + z | x^3 + x^2*z + z^2 | -x*y - y^2 - x
+1 1 1 0
+-2*z 8 8
+-v^3 - 3 1 1
+-t^3 - 6 1
+NotImplementedError: Resultants require base fields or integer base ring.
+# homogenize
+x^2 + y*h + h^2 | Multivariate Polynomial Ring in x, y, z, h over Rational Field
+x^2 + y*w + w^2 | x^2 + y*z + z^2 | x^2 + y*z + z^2 | x^2 + 2*y^2
+2*x^2 | Multivariate Polynomial Ring in x, y, z over Rational Field | 0 | Multivariate Polynomial Ring in x, y, z over Rational Field
+TypeError: Variable index 3 must be < parent(self).ngens().
+TypeError: Parameter var must be either a variable, a string or an integer.
+s^2 + 3*t*h | u^3 + 2*v^3
+# powers
+x + 2*y | x - y | x^6 + 6*x^5*y + 15*x^4*y^2 + 20*x^3*y^3 + 15*x^2*y^4 + 6*x*y^5 + y^6 | 2*x | x + 1
+ValueError: not a 2nd power
+ValueError: not a 2nd power
+ValueError: not a perfect 2nd power
+ValueError: not a perfect 2nd power
+2 1/2 Multivariate Polynomial Ring in x, y, z over Rational Field
+x^2*y^2 + 2*x*y + 1 | s - 2*t | u + v
+1/x 1/(x^2 + 2*x*y + y^2) Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field 1/3 Multivariate Polynomial Ring in x, y, z over Rational Field
+4*y/(-2*x) y^2/x^2 x/y
+ZeroDivisionError: 
+ZeroDivisionError: fraction field element division by zero
+TypeError: self must be an integral domain
+TypeError: y is neither an integer nor a rational
+# division
+x^2*y + z by x*y + 1 => x | -x + z | x | -x + z | True
+x^2 + y^2 by 2*x => 1/2*x | y^2 | 1/2*x | y^2 | True
+x*y^2 + 1 by y - z => 0 | x*y^2 + 1 | 0 | x*y^2 + 1 | True
+x^3 - y^3 by x - y => x^2 + x*y + y^2 | 0 | x^2 + x*y + y^2 | 0 | True
+x + 1 by 2 => 1/2*x + 1/2 | 0 | 1/2*x + 1/2 | 0 | True
+5 by x => 0 | 5 | 0 | 5 | True
+x*z^2 + y*z by x + z => -x^2 + x*z + y | x^3 - x*y | -x^2 + x*z + y | x^3 - x*y | True
+7*s^2 + 3*s*t + 1 by 2*s => (3*s + t, s^2 + s*t + 1) 3*s + t
+-7*s by 2*s => (-3, -s) -3
+5*s by 3 => (s, 2*s) s
+6*s*t + 4*s by 2*s => (3*t + 2, 0) 3*t + 2
+1/2*x + 1/2 Multivariate Polynomial Ring in x, y, z over Rational Field | 1/2*s + 1/2 | 1/2*x | -2*u - 2
+True True False True False True
+ZeroDivisionError: 
+ZeroDivisionError: 
+NotImplementedError: Division of multivariate polynomials over non fields by non-monomials not implemented.
+# gcd and lcm
+x - y | x | -2*x | 3*x + 2*y
+2*s | 2 | 8*x*y | 12*s*t | u + v
+# mixed arithmetic
+s + 1/2 | Multivariate Polynomial Ring in s, t over Rational Field | 1/3*t | s - 1/2 | -s + 1/2
+Multivariate Polynomial Ring in x, y, z over Real Field with 53 bits of precision | Multivariate Polynomial Ring in s, t over Real Field with 53 bits of precision
+5/2 | False True False True
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+# elements of two rings
+0 1 x z => z + x z*x False Multivariate Polynomial Ring in z, x, y over Rational Field
+0 1 y z => z + y z*y False Multivariate Polynomial Ring in z, x, y over Rational Field
+0 2 x x => 2*x x^2 True Multivariate Polynomial Ring in x, y, z over Rational Field
+0 2 y x => x + y x*y False Multivariate Polynomial Ring in x, y, z over Rational Field
+0 3 x x => TypeError False
+0 3 y x => TypeError False
+0 4 x y => x + y x*y False Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+0 4 y y => 2*y y^2 True Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+0 5 x y => x + y x*y False Multivariate Polynomial Ring in x, y, z over Real Field with 53 bits of precision
+0 5 y y => 2.00000000000000*y y^2 True Multivariate Polynomial Ring in x, y, z over Real Field with 53 bits of precision
+0 6 x t => TypeError False
+0 6 y t => TypeError False
+0 7 x x => TypeError False
+0 7 y x => TypeError False
+1 0 z x => z + x z*x False Multivariate Polynomial Ring in z, x, y over Rational Field
+1 0 x x => 2*x x^2 True Multivariate Polynomial Ring in z, x, y over Rational Field
+1 2 z x => x + z x*z False Multivariate Polynomial Ring in x, y, z over Rational Field
+1 2 x x => 2*x x^2 True Multivariate Polynomial Ring in x, y, z over Rational Field
+1 3 z x => z + x z*x False Multivariate Polynomial Ring in z, x over Rational Field
+1 3 x x => 2*x x^2 True Multivariate Polynomial Ring in z, x over Rational Field
+1 4 z y => TypeError False
+1 4 x y => TypeError False
+1 5 z y => y + z y*z False Multivariate Polynomial Ring in y, z, x over Real Field with 53 bits of precision
+1 5 x y => y + x y*x False Multivariate Polynomial Ring in y, z, x over Real Field with 53 bits of precision
+1 6 z t => t + z t*z False Multivariate Polynomial Ring in t, z, x over Rational Field
+1 6 x t => t + x t*x False Multivariate Polynomial Ring in t, z, x over Rational Field
+1 7 z x => TypeError False
+1 7 x x => TypeError False
+2 0 x x => 2*x x^2 True Multivariate Polynomial Ring in x, y, z over Rational Field
+2 0 y x => x + y x*y False Multivariate Polynomial Ring in x, y, z over Rational Field
+2 0 z x => x + z x*z False Multivariate Polynomial Ring in x, y, z over Rational Field
+2 1 x z => x + z x*z False Multivariate Polynomial Ring in x, y, z over Rational Field
+2 1 y z => y + z y*z False Multivariate Polynomial Ring in x, y, z over Rational Field
+2 1 z z => 2*z z^2 True Multivariate Polynomial Ring in x, y, z over Rational Field
+2 3 x x => 2*x x^2 True Multivariate Polynomial Ring in x, y, z over Rational Field
+2 3 y x => x + y x*y False Multivariate Polynomial Ring in x, y, z over Rational Field
+2 3 z x => x + z x*z False Multivariate Polynomial Ring in x, y, z over Rational Field
+2 4 x y => TypeError False
+2 4 y y => TypeError False
+2 4 z y => TypeError False
+2 5 x y => x + y x*y False Multivariate Polynomial Ring in x, y, z over Real Field with 53 bits of precision
+2 5 y y => 2.00000000000000*y y^2 True Multivariate Polynomial Ring in x, y, z over Real Field with 53 bits of precision
+2 5 z y => y + z y*z False Multivariate Polynomial Ring in x, y, z over Real Field with 53 bits of precision
+2 6 x t => TypeError False
+2 6 y t => TypeError False
+2 6 z t => TypeError False
+2 7 x x => TypeError False
+2 7 y x => TypeError False
+2 7 z x => TypeError False
+3 0 x x => TypeError False
+3 0 z x => TypeError False
+3 1 x z => z + x z*x False Multivariate Polynomial Ring in z, x over Rational Field
+3 1 z z => 2*z z^2 True Multivariate Polynomial Ring in z, x over Rational Field
+3 2 x x => 2*x x^2 True Multivariate Polynomial Ring in x, y, z over Rational Field
+3 2 z x => x + z x*z False Multivariate Polynomial Ring in x, y, z over Rational Field
+3 4 x y => TypeError False
+3 4 z y => TypeError False
+3 5 x y => TypeError False
+3 5 z y => TypeError False
+3 6 x t => TypeError False
+3 6 z t => TypeError False
+3 7 x x => 2*x x^2 True Multivariate Polynomial Ring in x, z over Finite Field in c of size 7^2
+3 7 z x => x + z x*z False Multivariate Polynomial Ring in x, z over Finite Field in c of size 7^2
+4 0 y x => x + y x*y False Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+4 0 z x => x + z x*z False Multivariate Polynomial Ring in x, y, z over Finite Field of size 7
+4 1 y z => TypeError False
+4 1 z z => TypeError False
+4 2 y x => TypeError False
+4 2 z x => TypeError False
+4 3 y x => TypeError False
+4 3 z x => TypeError False
+4 5 y y => TypeError False
+4 5 z y => TypeError False
+4 6 y t => TypeError False
+4 6 z t => TypeError False
+4 7 y x => TypeError False
+4 7 z x => TypeError False
+5 0 y x => x + y x*y False Multivariate Polynomial Ring in x, y, z over Real Field with 53 bits of precision
+5 0 z x => x + z x*z False Multivariate Polynomial Ring in x, y, z over Real Field with 53 bits of precision
+5 1 y z => y + z y*z False Multivariate Polynomial Ring in y, z, x over Real Field with 53 bits of precision
+5 1 z z => 2.00000000000000*z z^2 True Multivariate Polynomial Ring in y, z, x over Real Field with 53 bits of precision
+5 2 y x => x + y x*y False Multivariate Polynomial Ring in x, y, z over Real Field with 53 bits of precision
+5 2 z x => x + z x*z False Multivariate Polynomial Ring in x, y, z over Real Field with 53 bits of precision
+5 3 y x => TypeError False
+5 3 z x => TypeError False
+5 4 y y => TypeError False
+5 4 z y => TypeError False
+5 6 y t => TypeError False
+5 6 z t => TypeError False
+5 7 y x => TypeError False
+5 7 z x => TypeError False
+6 0 t x => TypeError False
+6 0 z x => TypeError False
+6 1 t z => t + z t*z False Multivariate Polynomial Ring in t, z, x over Rational Field
+6 1 z z => 2*z z^2 True Multivariate Polynomial Ring in t, z, x over Rational Field
+6 2 t x => TypeError False
+6 2 z x => TypeError False
+6 3 t x => TypeError False
+6 3 z x => TypeError False
+6 4 t y => TypeError False
+6 4 z y => TypeError False
+6 5 t y => TypeError False
+6 5 z y => TypeError False
+6 7 t x => TypeError False
+6 7 z x => TypeError False
+7 0 x x => TypeError False
+7 0 z x => TypeError False
+7 1 x z => TypeError False
+7 1 z z => TypeError False
+7 2 x x => TypeError False
+7 2 z x => TypeError False
+7 3 x x => 2*x x^2 True Multivariate Polynomial Ring in x, z over Finite Field in c of size 7^2
+7 3 z x => x + z x*z False Multivariate Polynomial Ring in x, z over Finite Field in c of size 7^2
+7 4 x y => TypeError False
+7 4 z y => TypeError False
+7 5 x y => TypeError False
+7 5 z y => TypeError False
+7 6 x t => TypeError False
+7 6 z t => TypeError False
+1/2*x True
+# comparison
+True True True True False True True True [-x, 1, z, y, x, x*y]
+x z [x, 2*x, 3*x, 3*x + 1]
+False True True False True False True False True False True
+False False True False True False
+[False, False, False, False, False, True, True, True, False, False, False, True, True, True, True, True, False, True, False, True]
+# coefficients
+2/15 10*x*y - 12*z + 90 15 2/3 Rational Field Multivariate Polynomial Ring in x, y, z over Integer Ring
+6 -4/5 [2/3, -4/5, 6] 2 1
+Rational Field Rational Field
+# factor
+(6) * y * x^2 | 2 * 3 | -1 * 2^-2 * 3 | (-1) * (x - 1) * y^2
+2^2 * 3 * t * (s - t)^2 * s | (-1) * s * (s - t)^2 * t^3 | 2 * s^2 | (-1) * 2 * 3 * s | 2^2 * (s - 1) * (s + 1)
+(-1) * x * (-y + z)^2 * (x^2 + y) | 1 | [(2, 2), (3, 1), (s, 1)]
+True False
+# different characteristics
+TypeError
+TypeError
+False False
+TypeError
+TypeError
+False False
+TypeError
+TypeError
+False False
+TypeError
+TypeError
+False False
+TypeError
+TypeError
+False False
+TypeError
+TypeError
+False False
+TypeError
+TypeError
+False False
+TypeError
+TypeError
+False False
+TypeError
+TypeError
+False False
+TypeError
+TypeError
+False False
+TypeError
+TypeError
+False
+TypeError
+TypeError
+False
+TypeError
+TypeError
+False
+TypeError
+TypeError
+False
+TypeError
+TypeError
+False
+TypeError
+TypeError
+False
+TypeError
+TypeError
+False
+x + y | Multivariate Polynomial Ring in x, y over Ring of integers modulo 6
+TypeError
+TypeError
+# a float enters
+2.00000000000000*x | Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+0.500000000000000 | Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+2.00000000000000 | Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+0 | Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+2.00000000000000*s | Multivariate Polynomial Ring in s, t over Real Field with 53 bits of precision
+[ 2.00000000000000*x   0.500000000000000]
+[0.500000000000000*y 0.500000000000000*x]
+y^2 + 0.500000000000000*y | Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+x^2 + 0.500000000000000*x | Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+y^2 + 0.500000000000000*y | Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+2.00000000000000*w | w + 1/2 | 4.50000000000000
+True True True True True
+TypeError
+1.00000000000000 | Real Field with 53 bits of precision
+2.00000000000000 | Real Field with 53 bits of precision
+1.00000000000000 | Real Field with 53 bits of precision
+(x - 0.500000000000000) * (x + 0.500000000000000) | (2.00000000000000) * (x - 0.500000000000000) | x
+NotImplementedError
+# number fields and real numbers
+m + 0.500000000000000 | Multivariate Polynomial Ring in m, n over Real Field with 53 bits of precision
+1.50000000000000*m | Multivariate Polynomial Ring in m, n over Real Field with 53 bits of precision
+2.00000000000000*m | Multivariate Polynomial Ring in m, n over Real Field with 53 bits of precision
+m + 0.500000000000000 | Multivariate Polynomial Ring in m, n over Real Field with 53 bits of precision
+-m + 0.500000000000000 | Multivariate Polynomial Ring in m, n over Real Field with 53 bits of precision
+True False False
+m + 0.500000000000000 | Multivariate Polynomial Ring in m, n over Complex Field with 53 bits of precision
+1.50000000000000*m | Multivariate Polynomial Ring in m, n over Complex Field with 53 bits of precision
+2.00000000000000*m | Multivariate Polynomial Ring in m, n over Complex Field with 53 bits of precision
+m + 0.500000000000000 | Multivariate Polynomial Ring in m, n over Complex Field with 53 bits of precision
+-m + 0.500000000000000 | Multivariate Polynomial Ring in m, n over Complex Field with 53 bits of precision
+True False False
+m + 0.500000000000000 | Multivariate Polynomial Ring in m, n over Complex Field with 53 bits of precision
+1.50000000000000*m | Multivariate Polynomial Ring in m, n over Complex Field with 53 bits of precision
+2.00000000000000*m | Multivariate Polynomial Ring in m, n over Complex Field with 53 bits of precision
+m + 0.500000000000000 | Multivariate Polynomial Ring in m, n over Complex Field with 53 bits of precision
+-m + 0.500000000000000 | Multivariate Polynomial Ring in m, n over Complex Field with 53 bits of precision
+True False False
+[0.500000000000000, m]
+2.23606797749979*m + 0.500000000000000 | Multivariate Polynomial Ring in m, n over Real Field with 53 bits of precision
+2.236067977499790?*m + 1.414213562373095? | Multivariate Polynomial Ring in m, n over Algebraic Field
+2.2360679774997896964091736687*m + 1.5000000000000000000000000000 | Multivariate Polynomial Ring in m, n over Real Field with 100 bits of precision
+2.23606797749979*m + 1.00000000000000 + 2.00000000000000*I | Multivariate Polynomial Ring in m, n over Complex Field with 53 bits of precision
+TypeError
+TypeError
+False
+# rings with some of the variables
+1/2*x^2 | Multivariate Polynomial Ring in x, y, z over Rational Field
+True True False
+x + x : 3/2*x in x True True
+x + y : TypeError False
+x + z : TypeError False
+x + x,y : x + 1/2*y in x,y True True
+x + y,x : 3/2*x in y,x True False
+x + x,z : x + 1/2*z in x,z True True
+x + z,x : 3/2*x in z,x True False
+x + y,z : TypeError False
+x + z,y : TypeError False
+x + x,y,z : x + 1/2*z in x,y,z True True
+x + z,y,x : 3/2*x in z,y,x True False
+x + y,x,z : x + 1/2*z in y,x,z True False
+x + x,z,w : x + 1/2*w in x,z,w True True
+x + w,x,y : x + 1/2*y in w,x,y True False
+x + z,w : TypeError False
+y + x : TypeError False
+y + y : 3/2*y in y True True
+y + z : TypeError False
+y + x,y : 3/2*y in x,y True False
+y + y,x : y + 1/2*x in y,x True True
+y + x,z : TypeError False
+y + z,x : TypeError False
+y + y,z : y + 1/2*z in y,z True True
+y + z,y : 3/2*y in z,y True False
+y + x,y,z : y + 1/2*z in x,y,z True False
+y + z,y,x : y + 1/2*x in z,y,x True False
+y + y,x,z : y + 1/2*z in y,x,z True True
+y + x,z,w : TypeError False
+y + w,x,y : 3/2*y in w,x,y True False
+y + z,w : TypeError False
+z + x : TypeError False
+z + y : TypeError False
+z + z : 3/2*z in z True True
+z + x,y : TypeError False
+z + y,x : TypeError False
+z + x,z : 3/2*z in x,z True False
+z + z,x : z + 1/2*x in z,x True True
+z + y,z : 3/2*z in y,z True False
+z + z,y : z + 1/2*y in z,y True True
+z + x,y,z : 3/2*z in x,y,z True False
+z + z,y,x : z + 1/2*x in z,y,x True True
+z + y,x,z : 3/2*z in y,x,z True False
+z + x,z,w : z + 1/2*w in x,z,w True False
+z + w,x,y : TypeError False
+z + z,w : z + 1/2*w in z,w True True
+x,y + x : 3/2*x in x,y True True
+x,y + y : x + 1/2*y in x,y True False
+x,y + z : TypeError False
+x,y + x,y : x + 1/2*y in x,y True True
+x,y + y,x : 3/2*x in y,x True False
+x,y + x,z : TypeError False
+x,y + z,x : 3/2*x in z,x,y True False
+x,y + y,z : x + 1/2*z in x,y,z True False
+x,y + z,y : TypeError False
+x,y + x,y,z : x + 1/2*z in x,y,z True True
+x,y + z,y,x : 3/2*x in z,y,x True False
+x,y + y,x,z : x + 1/2*z in y,x,z True False
+x,y + x,z,w : TypeError False
+x,y + w,x,y : x + 1/2*y in w,x,y True False
+x,y + z,w : TypeError False
+y,x + x : y + 1/2*x in y,x True False
+y,x + y : 3/2*y in y,x True True
+y,x + z : TypeError False
+y,x + x,y : 3/2*y in x,y True False
+y,x + y,x : y + 1/2*x in y,x True True
+y,x + x,z : y + 1/2*z in y,x,z True False
+y,x + z,x : TypeError False
+y,x + y,z : TypeError False
+y,x + z,y : 3/2*y in z,y,x True False
+y,x + x,y,z : y + 1/2*z in x,y,z True False
+y,x + z,y,x : y + 1/2*x in z,y,x True False
+y,x + y,x,z : y + 1/2*z in y,x,z True True
+y,x + x,z,w : y + 1/2*w in y,x,z,w True False
+y,x + w,x,y : 3/2*y in w,x,y True False
+y,x + z,w : TypeError False
+x,z + x : 3/2*x in x,z True True
+x,z + y : TypeError False
+x,z + z : x + 1/2*z in x,z True False
+x,z + x,y : TypeError False
+x,z + y,x : 3/2*x in y,x,z True False
+x,z + x,z : x + 1/2*z in x,z True True
+x,z + z,x : 3/2*x in z,x True False
+x,z + y,z : TypeError False
+x,z + z,y : x + 1/2*y in x,z,y True False
+x,z + x,y,z : x + 1/2*z in x,y,z True True
+x,z + z,y,x : 3/2*x in z,y,x True False
+x,z + y,x,z : x + 1/2*z in y,x,z True False
+x,z + x,z,w : x + 1/2*w in x,z,w True True
+x,z + w,x,y : TypeError False
+x,z + z,w : x + 1/2*w in x,z,w True False
+z,x + x : z + 1/2*x in z,x True False
+z,x + y : TypeError False
+z,x + z : 3/2*z in z,x True True
+z,x + x,y : z + 1/2*y in z,x,y True False
+z,x + y,x : TypeError False
+z,x + x,z : 3/2*z in x,z True False
+z,x + z,x : z + 1/2*x in z,x True True
+z,x + y,z : 3/2*z in y,z,x True False
+z,x + z,y : TypeError False
+z,x + x,y,z : 3/2*z in x,y,z True False
+z,x + z,y,x : z + 1/2*x in z,y,x True True
+z,x + y,x,z : 3/2*z in y,x,z True False
+z,x + x,z,w : z + 1/2*w in x,z,w True False
+z,x + w,x,y : TypeError False
+z,x + z,w : TypeError False
+y,z + x : TypeError False
+y,z + y : 3/2*y in y,z True True
+y,z + z : y + 1/2*z in y,z True False
+y,z + x,y : 3/2*y in x,y,z True False
+y,z + y,x : TypeError False
+y,z + x,z : TypeError False
+y,z + z,x : y + 1/2*x in y,z,x True False
+y,z + y,z : y + 1/2*z in y,z True True
+y,z + z,y : 3/2*y in z,y True False
+y,z + x,y,z : y + 1/2*z in x,y,z True False
+y,z + z,y,x : y + 1/2*x in z,y,x True False
+y,z + y,x,z : y + 1/2*z in y,x,z True True
+y,z + x,z,w : TypeError False
+y,z + w,x,y : 3/2*y in w,x,y,z True False
+y,z + z,w : y + 1/2*w in y,z,w True False
+z,y + x : TypeError False
+z,y + y : z + 1/2*y in z,y True False
+z,y + z : 3/2*z in z,y True True
+z,y + x,y : TypeError False
+z,y + y,x : z + 1/2*x in z,y,x True False
+z,y + x,z : 3/2*z in x,z,y True False
+z,y + z,x : TypeError False
+z,y + y,z : 3/2*z in y,z True False
+z,y + z,y : z + 1/2*y in z,y True True
+z,y + x,y,z : 3/2*z in x,y,z True False
+z,y + z,y,x : z + 1/2*x in z,y,x True True
+z,y + y,x,z : 3/2*z in y,x,z True False
+z,y + x,z,w : TypeError False
+z,y + w,x,y : TypeError False
+z,y + z,w : TypeError False
+x,y,z + x : 3/2*x in x,y,z True True
+x,y,z + y : x + 1/2*y in x,y,z True False
+x,y,z + z : x + 1/2*z in x,y,z True False
+x,y,z + x,y : x + 1/2*y in x,y,z True True
+x,y,z + y,x : TypeError False
+x,y,z + x,z : x + 1/2*z in x,y,z True True
+x,y,z + z,x : TypeError False
+x,y,z + y,z : x + 1/2*z in x,y,z True False
+x,y,z + z,y : TypeError False
+x,y,z + x,y,z : x + 1/2*z in x,y,z True True
+x,y,z + z,y,x : 3/2*x in z,y,x True False
+x,y,z + y,x,z : x + 1/2*z in y,x,z True False
+x,y,z + x,z,w : x + 1/2*w in x,y,z,w True True
+x,y,z + w,x,y : x + 1/2*y in w,x,y,z True False
+x,y,z + z,w : x + 1/2*w in x,y,z,w True False
+z,y,x + x : z + 1/2*x in z,y,x True False
+z,y,x + y : z + 1/2*y in z,y,x True False
+z,y,x + z : 3/2*z in z,y,x True True
+z,y,x + x,y : TypeError False
+z,y,x + y,x : z + 1/2*x in z,y,x True False
+z,y,x + x,z : TypeError False
+z,y,x + z,x : z + 1/2*x in z,y,x True True
+z,y,x + y,z : TypeError False
+z,y,x + z,y : z + 1/2*y in z,y,x True True
+z,y,x + x,y,z : 3/2*z in x,y,z True False
+z,y,x + z,y,x : z + 1/2*x in z,y,x True True
+z,y,x + y,x,z : 3/2*z in y,x,z True False
+z,y,x + x,z,w : TypeError False
+z,y,x + w,x,y : TypeError False
+z,y,x + z,w : TypeError False
+y,x,z + x : y + 1/2*x in y,x,z True False
+y,x,z + y : 3/2*y in y,x,z True True
+y,x,z + z : y + 1/2*z in y,x,z True False
+y,x,z + x,y : TypeError False
+y,x,z + y,x : y + 1/2*x in y,x,z True True
+y,x,z + x,z : y + 1/2*z in y,x,z True False
+y,x,z + z,x : TypeError False
+y,x,z + y,z : y + 1/2*z in y,x,z True True
+y,x,z + z,y : TypeError False
+y,x,z + x,y,z : y + 1/2*z in x,y,z True False
+y,x,z + z,y,x : y + 1/2*x in z,y,x True False
+y,x,z + y,x,z : y + 1/2*z in y,x,z True True
+y,x,z + x,z,w : y + 1/2*w in y,x,z,w True False
+y,x,z + w,x,y : TypeError False
+y,x,z + z,w : y + 1/2*w in y,x,z,w True False
+x,z,w + x : 3/2*x in x,z,w True True
+x,z,w + y : TypeError False
+x,z,w + z : x + 1/2*z in x,z,w True False
+x,z,w + x,y : TypeError False
+x,z,w + y,x : 3/2*x in y,x,z,w True False
+x,z,w + x,z : x + 1/2*z in x,z,w True True
+x,z,w + z,x : TypeError False
+x,z,w + y,z : TypeError False
+x,z,w + z,y : TypeError False
+x,z,w + x,y,z : x + 1/2*z in x,y,z,w True True
+x,z,w + z,y,x : TypeError False
+x,z,w + y,x,z : x + 1/2*z in y,x,z,w True False
+x,z,w + x,z,w : x + 1/2*w in x,z,w True True
+x,z,w + w,x,y : TypeError False
+x,z,w + z,w : x + 1/2*w in x,z,w True False
+w,x,y + x : w + 1/2*x in w,x,y True False
+w,x,y + y : w + 1/2*y in w,x,y True False
+w,x,y + z : TypeError False
+w,x,y + x,y : w + 1/2*y in w,x,y True False
+w,x,y + y,x : TypeError False
+w,x,y + x,z : TypeError False
+w,x,y + z,x : TypeError False
+w,x,y + y,z : w + 1/2*z in w,x,y,z True False
+w,x,y + z,y : TypeError False
+w,x,y + x,y,z : w + 1/2*z in w,x,y,z True False
+w,x,y + z,y,x : TypeError False
+w,x,y + y,x,z : TypeError False
+w,x,y + x,z,w : TypeError False
+w,x,y + w,x,y : w + 1/2*y in w,x,y True True
+w,x,y + z,w : 3/2*w in z,w,x,y True False
+z,w + x : TypeError False
+z,w + y : TypeError False
+z,w + z : 3/2*z in z,w True True
+z,w + x,y : TypeError False
+z,w + y,x : TypeError False
+z,w + x,z : 3/2*z in x,z,w True False
+z,w + z,x : TypeError False
+z,w + y,z : 3/2*z in y,z,w True False
+z,w + z,y : TypeError False
+z,w + x,y,z : 3/2*z in x,y,z,w True False
+z,w + z,y,x : TypeError False
+z,w + y,x,z : 3/2*z in y,x,z,w True False
+z,w + x,z,w : z + 1/2*w in x,z,w True False
+z,w + w,x,y : z + 1/2*y in z,w,x,y True False
+z,w + z,w : z + 1/2*w in z,w True True
+# division
+358 50 1 True
+(-x + 2*y, x^2 + x*y + y^2) -x + 2*y x^2 + x*y + y^2
+(-2, -14*x - y) -2 -14*x - y
+(-y + 1, 2*x*y^2 + 6*x*y - 9*x) -y + 1 2*x*y^2 + 6*x*y - 9*x
+(-y, y^2 + 3*y) -y y^2 + 3*y
+(x, 12*x^2 - 6*x*y + 5*y^2) x 12*x^2 - 6*x*y + 5*y^2
+(-x^2 - x*y - 1, -8*x^3 - 13*x^2*y - 7*x*y^2 - x^2 - 8*x - 6*y) -x^2 - x*y - 1 -8*x^3 - 13*x^2*y - 7*x*y^2 - x^2 - 8*x - 6*y
+(-4, x*y + 12*y - 12) -4 x*y + 12*y - 12
+(-5*y, 10*y^2 + 4*y) -5*y 10*y^2 + 4*y
+(1/2*x^2, x + 1/2) -1 x^3 + x
+# signs
+x - 0.500000000000000 | -x + 0.500000000000000 | -x - y | x - 2.50000000000000*y | x*y - 1.00000000000000 | -x*y^2 + 3.00000000000000
+x - 0.5 | -x + 0.5 | -x - y | x - 2.5*y | x*y - 1.0 | -x*y^2 + 3.0
+x - 1/2 | -x + 1/2 | -x - y | x - 5/2*y | x*y - 1 | -x*y^2 + 3
+x - 0.500000000000000 | -x + 0.500000000000000 | -x - y | x + (-2.50000000000000)*y | x*y - 1.00000000000000 | -x*y^2 + 3.00000000000000
+x - 0.5 | -x + 0.5 | -x - y | x + (-2.5)*y | x*y - 1.0 | -x*y^2 + 3.0
+x - 1/2 | -x + 1/2 | -x - y | x + (-5/2)*y | x*y - 1 | -x*y^2 + 3
+True
+True
+True
+(x, 2*x)
+TypeError
+TypeError
+True
+True
+True
+(x, 2*x)
+TypeError
+TypeError
+True
+True
+True
+(x, 2*x)
+TypeError
+TypeError
+True
+True
+True
+(x, 2*x)
+TypeError
+TypeError
+# fractions and scalars or fractions of other rings
+(x + 1)/y * 2 => (2*x + 2)/y
+(x + 1)/y == 2 => False
+(x + 1)/y r== 2 => False
+(x + 1)/y - 2 => (-x + 2*y - 1)/y
+(x + 1)/y * 7/3 => (-x - 1)/y
+(x + 1)/y == 7/3 => False
+(x + 1)/y r== 7/3 => False
+(x + 1)/y - 7/3 => (-x - y - 1)/y
+(x + 1)/y * 2 => (2*x + 2)/y
+(x + 1)/y == 2 => False
+(x + 1)/y r== 2 => False
+(x + 1)/y - 2 => (-x + 2*y - 1)/y
+(x + 1)/y * 2 => TypeError
+(x + 1)/y == 2 => False
+(x + 1)/y r== 2 => False
+(x + 1)/y - 2 => TypeError
+(x + 1)/y * 2 => TypeError
+(x + 1)/y == 2 => False
+(x + 1)/y r== 2 => False
+(x + 1)/y - 2 => TypeError
+(x + 1)/y * 2 => TypeError
+(x + 1)/y == 2 => False
+(x + 1)/y r== 2 => False
+(x + 1)/y - 2 => TypeError
+(x + 1)/y * 2.00000000000000 => TypeError
+(x + 1)/y == 2.00000000000000 => False
+(x + 1)/y r== 2.00000000000000 => False
+(x + 1)/y - 2.00000000000000 => TypeError
+(x + 1)/y * 2.0 => TypeError
+(x + 1)/y == 2.0 => False
+(x + 1)/y r== 2.0 => False
+(x + 1)/y - 2.0 => TypeError
+(x + 1)/y * x => (x^2 + x)/y
+(x + 1)/y == x => False
+(x + 1)/y r== x => False
+(x + 1)/y - x => (x*y - x - 1)/y
+(x + 1)/y * y => TypeError
+(x + 1)/y == y => False
+(x + 1)/y r== y => False
+(x + 1)/y - y => TypeError
+(x + 1)/y * x => TypeError
+(x + 1)/y == x => False
+(x + 1)/y r== x => False
+(x + 1)/y - x => TypeError
+(x + 1)/y * y => TypeError
+(x + 1)/y == y => False
+(x + 1)/y r== y => False
+(x + 1)/y - y => TypeError
+(x + 1)/y * (x + 1)/y => (x^2 + 2*x + 1)/y^2
+(x + 1)/y == (x + 1)/y => True
+(x + 1)/y r== (x + 1)/y => True
+(x + 1)/y - (x + 1)/y => 0
+(x + 1)/y * (x + 1)/y => TypeError
+(x + 1)/y == (x + 1)/y => False
+(x + 1)/y r== (x + 1)/y => False
+(x + 1)/y - (x + 1)/y => TypeError
+(x + 1)/y * (x + 1)/y => TypeError
+(x + 1)/y == (x + 1)/y => False
+(x + 1)/y r== (x + 1)/y => False
+(x + 1)/y - (x + 1)/y => TypeError
+(x + 1)/y * 2 => (2*x + 2)/y
+(x + 1)/y == 2 => False
+(x + 1)/y r== 2 => False
+(x + 1)/y - 2 => (-x + 2*y - 1)/y
+(x + 1)/y * 7/3 => 0
+(x + 1)/y == 7/3 => False
+(x + 1)/y r== 7/3 => False
+(x + 1)/y - 7/3 => (-x - 1)/y
+(x + 1)/y * 2 => TypeError
+(x + 1)/y == 2 => False
+(x + 1)/y r== 2 => False
+(x + 1)/y - 2 => TypeError
+(x + 1)/y * 2 => (2*x + 2)/y
+(x + 1)/y == 2 => False
+(x + 1)/y r== 2 => False
+(x + 1)/y - 2 => (-x + 2*y - 1)/y
+(x + 1)/y * 2 => TypeError
+(x + 1)/y == 2 => False
+(x + 1)/y r== 2 => False
+(x + 1)/y - 2 => TypeError
+(x + 1)/y * 2 => TypeError
+(x + 1)/y == 2 => False
+(x + 1)/y r== 2 => False
+(x + 1)/y - 2 => TypeError
+(x + 1)/y * 2.00000000000000 => TypeError
+(x + 1)/y == 2.00000000000000 => False
+(x + 1)/y r== 2.00000000000000 => False
+(x + 1)/y - 2.00000000000000 => TypeError
+(x + 1)/y * 2.0 => TypeError
+(x + 1)/y == 2.0 => False
+(x + 1)/y r== 2.0 => False
+(x + 1)/y - 2.0 => TypeError
+(x + 1)/y * x => TypeError
+(x + 1)/y == x => False
+(x + 1)/y r== x => False
+(x + 1)/y - x => TypeError
+(x + 1)/y * y => x + 1
+(x + 1)/y == y => False
+(x + 1)/y r== y => False
+(x + 1)/y - y => (y^2 - x - 1)/y
+(x + 1)/y * x => TypeError
+(x + 1)/y == x => False
+(x + 1)/y r== x => False
+(x + 1)/y - x => TypeError
+(x + 1)/y * y => TypeError
+(x + 1)/y == y => False
+(x + 1)/y r== y => False
+(x + 1)/y - y => TypeError
+(x + 1)/y * (x + 1)/y => TypeError
+(x + 1)/y == (x + 1)/y => False
+(x + 1)/y r== (x + 1)/y => False
+(x + 1)/y - (x + 1)/y => TypeError
+(x + 1)/y * (x + 1)/y => (x^2 + 2*x + 1)/y^2
+(x + 1)/y == (x + 1)/y => True
+(x + 1)/y r== (x + 1)/y => True
+(x + 1)/y - (x + 1)/y => 0
+(x + 1)/y * (x + 1)/y => TypeError
+(x + 1)/y == (x + 1)/y => False
+(x + 1)/y r== (x + 1)/y => False
+(x + 1)/y - (x + 1)/y => TypeError
+(x + 1)/y * 2 => (2*x + 2)/y
+(x + 1)/y == 2 => False
+(x + 1)/y r== 2 => False
+(x + 1)/y - 2 => (-x + 2*y - 1)/y
+(x + 1)/y * 7/3 => (7/3*x + 7/3)/y
+(x + 1)/y == 7/3 => False
+(x + 1)/y r== 7/3 => False
+(x + 1)/y - 7/3 => (-x + 7/3*y - 1)/y
+(x + 1)/y * 2 => TypeError
+(x + 1)/y == 2 => False
+(x + 1)/y r== 2 => False
+(x + 1)/y - 2 => TypeError
+(x + 1)/y * 2 => TypeError
+(x + 1)/y == 2 => False
+(x + 1)/y r== 2 => False
+(x + 1)/y - 2 => TypeError
+(x + 1)/y * 2 => TypeError
+(x + 1)/y == 2 => False
+(x + 1)/y r== 2 => False
+(x + 1)/y - 2 => TypeError
+(x + 1)/y * 2 => (2*x + 2)/y
+(x + 1)/y == 2 => False
+(x + 1)/y r== 2 => False
+(x + 1)/y - 2 => (-x + 2*y - 1)/y
+(x + 1)/y * 2.00000000000000 => Fraction Field of Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+(x + 1)/y == 2.00000000000000 => False
+(x + 1)/y r== 2.00000000000000 => False
+(x + 1)/y - 2.00000000000000 => Fraction Field of Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+(x + 1)/y * 2.0 => Fraction Field of Multivariate Polynomial Ring in x, y over Real Double Field
+(x + 1)/y == 2.0 => False
+(x + 1)/y r== 2.0 => False
+(x + 1)/y - 2.0 => Fraction Field of Multivariate Polynomial Ring in x, y over Real Double Field
+(x + 1)/y * x => TypeError
+(x + 1)/y == x => False
+(x + 1)/y r== x => False
+(x + 1)/y - x => TypeError
+(x + 1)/y * y => TypeError
+(x + 1)/y == y => False
+(x + 1)/y r== y => False
+(x + 1)/y - y => TypeError
+(x + 1)/y * x => (x^2 + x)/y
+(x + 1)/y == x => False
+(x + 1)/y r== x => False
+(x + 1)/y - x => (x*y - x - 1)/y
+(x + 1)/y * y => Fraction Field of Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+(x + 1)/y == y => False
+(x + 1)/y r== y => False
+(x + 1)/y - y => Fraction Field of Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+(x + 1)/y * (x + 1)/y => TypeError
+(x + 1)/y == (x + 1)/y => False
+(x + 1)/y r== (x + 1)/y => False
+(x + 1)/y - (x + 1)/y => TypeError
+(x + 1)/y * (x + 1)/y => TypeError
+(x + 1)/y == (x + 1)/y => False
+(x + 1)/y r== (x + 1)/y => False
+(x + 1)/y - (x + 1)/y => TypeError
+(x + 1)/y * (x + 1)/y => (x^2 + 2*x + 1)/y^2
+(x + 1)/y == (x + 1)/y => True
+(x + 1)/y r== (x + 1)/y => True
+(x + 1)/y - (x + 1)/y => 0
+(x + 1)/y * 2 => (2*x + 2)/y
+(x + 1)/y == 2 => False
+(x + 1)/y r== 2 => False
+(x + 1)/y - 2 => (-x + 2*y - 1)/y
+(x + 1)/y * 7/3 => (7*x + 7)/(3*y)
+(x + 1)/y == 7/3 => False
+(x + 1)/y r== 7/3 => False
+(x + 1)/y - 7/3 => (-3*x + 7*y - 3)/(3*y)
+(x + 1)/y * 2 => (2*x + 2)/y
+(x + 1)/y == 2 => False
+(x + 1)/y r== 2 => False
+(x + 1)/y - 2 => (-x + 2*y - 1)/y
+(x + 1)/y * 2 => (2*x + 2)/y
+(x + 1)/y == 2 => False
+(x + 1)/y r== 2 => False
+(x + 1)/y - 2 => (-x + 2*y - 1)/y
+(x + 1)/y * 2 => TypeError
+(x + 1)/y == 2 => False
+(x + 1)/y r== 2 => False
+(x + 1)/y - 2 => TypeError
+(x + 1)/y * 2 => (2*x + 2)/y
+(x + 1)/y == 2 => False
+(x + 1)/y r== 2 => False
+(x + 1)/y - 2 => (-x + 2*y - 1)/y
+(x + 1)/y * 2.00000000000000 => Fraction Field of Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+(x + 1)/y == 2.00000000000000 => False
+(x + 1)/y r== 2.00000000000000 => False
+(x + 1)/y - 2.00000000000000 => Fraction Field of Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+(x + 1)/y * 2.0 => Fraction Field of Multivariate Polynomial Ring in x, y over Real Double Field
+(x + 1)/y == 2.0 => False
+(x + 1)/y r== 2.0 => False
+(x + 1)/y - 2.0 => Fraction Field of Multivariate Polynomial Ring in x, y over Real Double Field
+(x + 1)/y * x => (x^2 + x)/y
+(x + 1)/y == x => False
+(x + 1)/y r== x => False
+(x + 1)/y - x => (x*y - x - 1)/y
+(x + 1)/y * y => x + 1
+(x + 1)/y == y => False
+(x + 1)/y r== y => False
+(x + 1)/y - y => (y^2 - x - 1)/y
+(x + 1)/y * x => (x^2 + x)/y
+(x + 1)/y == x => False
+(x + 1)/y r== x => False
+(x + 1)/y - x => (x*y - x - 1)/y
+(x + 1)/y * y => Fraction Field of Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+(x + 1)/y == y => False
+(x + 1)/y r== y => False
+(x + 1)/y - y => Fraction Field of Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+(x + 1)/y * (x + 1)/y => (x^2 + 2*x + 1)/y^2
+(x + 1)/y == (x + 1)/y => True
+(x + 1)/y r== (x + 1)/y => True
+(x + 1)/y - (x + 1)/y => 0
+(x + 1)/y * (x + 1)/y => (x^2 + 2*x + 1)/y^2
+(x + 1)/y == (x + 1)/y => True
+(x + 1)/y r== (x + 1)/y => True
+(x + 1)/y - (x + 1)/y => 0
+(x + 1)/y * (x + 1)/y => (x^2 + 2*x + 1)/y^2
+(x + 1)/y == (x + 1)/y => True
+(x + 1)/y r== (x + 1)/y => True
+(x + 1)/y - (x + 1)/y => 0
+(x + 1.00000000000000)/y * 2 => Fraction Field of Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+(x + 1.00000000000000)/y == 2 => False
+(x + 1.00000000000000)/y r== 2 => False
+(x + 1.00000000000000)/y - 2 => Fraction Field of Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+(x + 1.00000000000000)/y * 7/3 => Fraction Field of Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+(x + 1.00000000000000)/y == 7/3 => False
+(x + 1.00000000000000)/y r== 7/3 => False
+(x + 1.00000000000000)/y - 7/3 => Fraction Field of Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+(x + 1.00000000000000)/y * 2 => TypeError
+(x + 1.00000000000000)/y == 2 => False
+(x + 1.00000000000000)/y r== 2 => False
+(x + 1.00000000000000)/y - 2 => TypeError
+(x + 1.00000000000000)/y * 2 => TypeError
+(x + 1.00000000000000)/y == 2 => False
+(x + 1.00000000000000)/y r== 2 => False
+(x + 1.00000000000000)/y - 2 => TypeError
+(x + 1.00000000000000)/y * 2 => TypeError
+(x + 1.00000000000000)/y == 2 => False
+(x + 1.00000000000000)/y r== 2 => False
+(x + 1.00000000000000)/y - 2 => TypeError
+(x + 1.00000000000000)/y * 2 => (2.00000000000000*x + 2.00000000000000)/y
+(x + 1.00000000000000)/y == 2 => False
+(x + 1.00000000000000)/y r== 2 => False
+(x + 1.00000000000000)/y - 2 => (-x + 2.00000000000000*y - 1.00000000000000)/y
+(x + 1.00000000000000)/y * 2.00000000000000 => Fraction Field of Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+(x + 1.00000000000000)/y == 2.00000000000000 => False
+(x + 1.00000000000000)/y r== 2.00000000000000 => False
+(x + 1.00000000000000)/y - 2.00000000000000 => Fraction Field of Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+(x + 1.00000000000000)/y * 2.0 => Fraction Field of Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+(x + 1.00000000000000)/y == 2.0 => False
+(x + 1.00000000000000)/y r== 2.0 => False
+(x + 1.00000000000000)/y - 2.0 => Fraction Field of Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+(x + 1.00000000000000)/y * x => TypeError
+(x + 1.00000000000000)/y == x => False
+(x + 1.00000000000000)/y r== x => False
+(x + 1.00000000000000)/y - x => TypeError
+(x + 1.00000000000000)/y * y => TypeError
+(x + 1.00000000000000)/y == y => False
+(x + 1.00000000000000)/y r== y => False
+(x + 1.00000000000000)/y - y => TypeError
+(x + 1.00000000000000)/y * x => Fraction Field of Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+(x + 1.00000000000000)/y == x => False
+(x + 1.00000000000000)/y r== x => False
+(x + 1.00000000000000)/y - x => Fraction Field of Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+(x + 1.00000000000000)/y * y => Fraction Field of Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+(x + 1.00000000000000)/y == y => False
+(x + 1.00000000000000)/y r== y => False
+(x + 1.00000000000000)/y - y => Fraction Field of Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+(x + 1.00000000000000)/y * (x + 1)/y => TypeError
+(x + 1.00000000000000)/y == (x + 1)/y => False
+(x + 1.00000000000000)/y r== (x + 1)/y => False
+(x + 1.00000000000000)/y - (x + 1)/y => TypeError
+(x + 1.00000000000000)/y * (x + 1)/y => TypeError
+(x + 1.00000000000000)/y == (x + 1)/y => False
+(x + 1.00000000000000)/y r== (x + 1)/y => False
+(x + 1.00000000000000)/y - (x + 1)/y => TypeError
+(x + 1.00000000000000)/y * (x + 1)/y => Fraction Field of Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+(x + 1.00000000000000)/y == (x + 1)/y => True
+(x + 1.00000000000000)/y r== (x + 1)/y => True
+(x + 1.00000000000000)/y - (x + 1)/y => Fraction Field of Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+# fractions at fractions
+y/x
+y/x
+x
+y/x
+(x*y + y)/x
+(y^2 + 1)/(-y^2 + 1)
+5
+t/s
+v/u
+1/x
+(y^3 + 1)/y^2
+0.666666666666667
+Real Field with 53 bits of precision
+ZeroDivisionError
+1
+# real and complex factorization
+(p - 1.00000000000000) * (p + 1.00000000000000) * (p^2 + 1.00000000000000) | 1.00000000000000 True
+(p - 1.00000000000000) * (p + 1.00000000000000)^2 | 1.00000000000000 True
+p^2 + 1.00000000000000 | 1.00000000000000 True
+(p - 1.00000000000000) * (p^2 + p + 1.00000000000000) | 1.00000000000000 True
+(p - 3.00000000000000) * (p^2 + 1.00000000000000)^2 | 1.00000000000000 True
+p^2 * (p^2 + 1.00000000000000) | 1.00000000000000 True
+(3.00000000000000) * (p - 1.00000000000000) * (p + 1.00000000000000) * (p^2 + 1.00000000000000) | 3.00000000000000 True
+(p - 1.00000000000000) * (p + 1.00000000000000) * (p^2 - p + 1.00000000000000) * (p^2 + p + 1.00000000000000) | 1.00000000000000 True
+(q - 1.00000000000000) * (q + 1.00000000000000) * (q^2 + 1.00000000000000) | 1.00000000000000 True
+(p - 1.00000000000000)^2 * (p + 1.00000000000000)^3 | 1.00000000000000 True
+(p^2 - 1.41421356237310*p + 1.00000000000000) * (p^2 + 1.41421356237310*p + 1.00000000000000) | 1.00000000000000 True
+(p - 1.25992104989487) * (p^2 + 1.25992104989487*p + 1.58740105196820) | 1.00000000000000 True
+True
+True
+True
+True
+(p + 1.00000000000000) * (p - 1.00000000000000)^2 | (p - 1.00000000000000*I) * (p + 1.00000000000000*I)
+# division by zero with zero divisors
+ZeroDivisionError
+ZeroDivisionError
+ZeroDivisionError
+ZeroDivisionError
+ZeroDivisionError
+NotImplementedError
+a*b
+ZeroDivisionError
+ZeroDivisionError
+ZeroDivisionError
+# fractional powers over finite fields
+2*u
+2*u + 2
+ValueError
+-u
+-u + 2*v
+ValueError
+2*u
+3*u + v + 1
+2*u
+2
+ValueError
+z*g + h
+g + (z + 1)*h
+c*k + l
+u
+[[12, 9, 2, 3, 6, 5], [8, 3, 9], [3*w + 1, 3, 4*w + 3, 4, 2*w + 4, 2, w + 2, 2*w + 1], [w^2 + w + 1, w^2 + w, w^3], [2*w, w^2, 2*w + 1, w^2 + 2*w, w^2 + 2*w + 1, w^2 + w + 1, 2*w^2 + w + 1, 2*w^2 + 2, 2*w + 2, w^2 + w, 2*w^2 + 2*w + 1, w^2 + 2, 2], [26, 2, 4, 8, 16]]
+6 2 2 3
+e + 1 | 2*x + 2
+# comparison over extension fields
+True True
+True False False True False True True False False True True
+True False True False True False True
+# roots over inexact fields
+ValueError
+2.00000000000000*p
+p
+2.00000000000000*p
+4.00000000000000*p
+ValueError
+ValueError
+2.00000000000000
+TypeError
+TypeError
+(True, 0)
+(True, 0)
+(True, 0)
+(True, 0)
+(True, 0)
+ValueError
+2.00000000000000*p
+p
+2.00000000000000*p
+4.00000000000000*p
+ValueError
+ValueError
+2.00000000000000
+TypeError
+TypeError
+(True, 0)
+(True, 0)
+(True, 0)
+(True, 0)
+(True, 0)
+ValueError
+2.0*p
+p
+2.0*p
+4.0*p
+ValueError
+ValueError
+2.0
+TypeError
+TypeError
+(True, 0)
+(True, 0)
+(True, 0)
+(True, 0)
+(True, 0)
+ValueError
+2.0*p
+p
+2.0*p
+4.0*p
+ValueError
+ValueError
+2.0
+TypeError
+TypeError
+(True, 0)
+(True, 0)
+(True, 0)
+(True, 0)
+(True, 0)
+ValueError
+2.0000000000000000000000000000*p
+p
+2.0000000000000000000000000000*p
+4.0000000000000000000000000000*p
+ValueError
+ValueError
+2.0000000000000000000000000000
+TypeError
+TypeError
+(True, 0)
+(True, 0)
+(True, 0)
+(True, 0)
+(True, 0)
+# gcd and lcm over number fields
+2*m + 3*n | 2*m + 3*n | 2*m + 3*n | 2*m + 3*n | 2*m^2 + 3*m*n | 8*m*n | m | d*m
+d*m + n | d*m^2 + m*n + d*m + n | (-d)*m + 2*n | (-1/2*d)*m^2 + d*n^2 | 1 | 2*m
+d*m + d*n | d*m + d*n | m + n | m + n | d*m + d*n | m | d*m + d*n
+2*x + 3*y | u - 2*v | (c + 1)*k
+# rational scalars
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+u + 2
+-3*u
+TypeError
+TypeError
+2/u
+TypeError
+Multivariate Polynomial Ring in s, t over Rational Field
+Multivariate Polynomial Ring in s, t over Rational Field
+Multivariate Polynomial Ring in s, t over Rational Field
+Multivariate Polynomial Ring in s, t over Rational Field
+Multivariate Polynomial Ring in s, t over Integer Ring
+1/2*s
+Fraction Field of Multivariate Polynomial Ring in s, t over Integer Ring
+1/2*s
+0
+Multivariate Polynomial Ring in m, n over Number Field in d with defining polynomial x^2 - 2 with d = 1.414213562373095?
+# a number divided by a polynomial
+TypeError
+TypeError
+1/2/s
+Fraction Field of Multivariate Polynomial Ring in s, t over Rational Field
+Fraction Field of Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+1/2/x
+d/m
+d/x
+Fraction Field of Multivariate Polynomial Ring in s, t over Number Field in d with defining polynomial x^2 - 2 with d = 1.414213562373095?
+3/s
+TypeError
+TypeError
+3/u
+TypeError
+1.00000000000000/x
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+1
+1/4
+Multivariate Polynomial Ring in s, t over Rational Field
+TypeError
+ZeroDivisionError
+0
+0
+1
+0
+0
+3
+1
+d
+# division by a polynomial in one variable over a finite field
+1/(x + 1)
+ZeroDivisionError
+0
+TypeError
+TypeError
+x^2
+TypeError
+TypeError
+TypeError
+x - 1
+# constant factors
+Integer Ring | True | 2 * 3 * 5^-1 | Integer Ring | Integer Ring
+Integer Ring | Integer Ring | Multivariate Polynomial Ring in s, t over Integer Ring | True
+-1 * 2^2 * 3 | -1 * 2 * 3 | 2 * 3 * s | (6) * x | -1 | Integer Ring | 3
+[(2, 2), (3, 1)] | [(2, 1), (3, 1), (s, 2)] | 2^{2} \cdot 3 | 2 \cdot 3 \cdot s | True
+x^2 | x

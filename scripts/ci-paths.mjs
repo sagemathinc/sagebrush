@@ -10,7 +10,7 @@ import { BUILD_INPUT_PATHS } from "./build-inputs.mjs";
 import { listExamples, select as selectExamples, shardCount } from "./examples-lib.mjs";
 import { onTrack, runRefs } from "./pin-policy.mjs";
 import { MODULES, ROOT, pinsTextState, sourceOf } from "./wasm-modules.mjs";
-import { pathShards } from "./node-test-shards.mjs";
+import { FAST_SHARDS, SHARDS, pathShards } from "./node-test-shards.mjs";
 
 const event = process.env.GITHUB_EVENT_NAME ?? "local";
 const ref = process.env.GITHUB_REF ?? "";
@@ -547,9 +547,10 @@ const outputs = {
   slow_scope: slowScope,
   // (the size comparison's own inputs: never docs-only)
   // (a dispatch or a schedule has no file list: its gate always runs on the measurement, never docs-only)
-  // (on a track the engine ships as built, not as pinned (scripts/pin-policy.mjs), so an engine source moves the
-  // measured bytes there and is a gate input too)
-  size_inputs: event === "workflow_dispatch" || event === "schedule" || gateInputs(files).length > 0 ||
+  // (and an engine change, on master as on a track: its run builds the modules and size-totals measures that build, so
+  // the engine's growth is counted by the change that makes it.  Before Dec 24 2026 a change to engine sources alone
+  // skipped size-totals on master, and its train, with no totals to add up, was rebuilt each time master moved: #23336)
+  size_inputs: event === "workflow_dispatch" || event === "schedule" || gateInputs(files).length > 0 || engineChange ||
     (onTrack(runRefs(process.env)) && files.some((file) => enginePaths.some((p) => p.test(file)))),
   files: files.length,
   // (the examples job: the ids it runs and its shard matrix, at most 64 examples a shard (SHARD_MAX); plan U7 section 2)
@@ -683,21 +684,22 @@ outputs.magma_gates = event === "pull_request" && files.some((f) => MAGMA_GATE_P
 if (event === "pull_request") outputs.census = true;
 outputs.pr_light = prLight;
 outputs.pr_fast = prFast;
-// (node-tests' shards: all five, or under PR CI fast the first alone (unless the change touches R, below), still 1 of
-// 5 by the packed weights, so a fast shard is the same files as shard 1 of a full run)
+// (node-tests' shards: all of them, or under PR CI fast FAST_SHARDS alone (unless the change touches R, below), still K of
+// SHARDS by the packed weights, so a fast shard is the same files as that shard of a full run)
 // A fast pull request touching R (Rill's modules, its recorded R outputs, the R conformance profile, Rill's tests and their data, src/rill.ts, the R gates or the R catalog) runs
-// all five: R's tests are spread over every shard by weight (the conf-r-001 module-hash test sat in shard 2), so a
+// all of them: R's tests are spread over every shard by weight (the conf-r-001 module-hash test sat in shard 2), so a
 // shard-1 run left a Rill module change green alone and red in every train it joined (#10798, #8234, Dec 13 2026).
 export const RILL_SHARD_PATHS = [/^lib\/_rill\//, /^rill-tests\//, /^test\/conformance\/r\//, /^test\/(?:precompile-)?rill[^/]*$/,
   /^src\/rill\.ts$/, /^scripts\/rill-/, /^catalog\/rill\//];
-outputs.node_tests_shards = JSON.stringify(prFast && !matches(RILL_SHARD_PATHS) ? [1] : [1, 2, 3, 4, 5]);
+const allShards = Array.from({ length: SHARDS }, (_, i) => i + 1);
+outputs.node_tests_shards = JSON.stringify(prFast && !matches(RILL_SHARD_PATHS) ? FAST_SHARDS : allShards);
 // (under PR CI fast without R, plus the shards holding the tests its paths can trip, test/node-test-paths.json: shard 1
 // alone let #7659 and #11098 board trains untested against the shard-3 tests they broke (the queue's 17:30Z analysis,
 // Dec 14 2026; the coordinator's ruling).  A mapping or weights file that can't be read selects every shard, never fewer)
 if (prFast && !matches(RILL_SHARD_PATHS)) {
   let extra;
-  try { extra = pathShards(files); } catch { extra = [1, 2, 3, 4, 5]; }
-  outputs.node_tests_shards = JSON.stringify([...new Set([1, ...extra])].sort((a, b) => a - b));
+  try { extra = pathShards(files); } catch { extra = allShards; }
+  outputs.node_tests_shards = JSON.stringify([...new Set([...FAST_SHARDS, ...extra])].sort((a, b) => a - b));
 }
 // engine-clippy's own flag: engine-cpython's selection, but never under PR CI light (light keeps engine-cpython for
 // its tests, #5267's lesson; clippy's lint passes stay with the master push, as before)
