@@ -227,23 +227,26 @@ tryCatch(gl(2, 1, c(1, 1, 1, 1, 1)), error = function(e) paste("error:", conditi
 tryCatch(gl(2, 1, numeric(0)), error = function(e) paste("error:", conditionMessage(e)))
 tryCatch(gl(2, 1, c(NA, 3)), error = function(e) paste("error:", conditionMessage(e)))
 #-- labels-count
-tryCatch(print(gl(3, 2, labels = c("a", "b"))), error = function(e) paste("error:", conditionMessage(e)))
 tryCatch(print(gl(3, 2, 4, labels = c("a", "b"))), error = function(e) paste("error:", conditionMessage(e)))
-tryCatch(print(gl(3, 2, labels = "a")), error = function(e) paste("error:", conditionMessage(e)))
 tryCatch(print(gl(1, 2, labels = "a")), error = function(e) paste("error:", conditionMessage(e)))
-tryCatch(print(gl(2, 2, labels = "a")), error = function(e) paste("error:", conditionMessage(e)))
 tryCatch(print(gl(2, 2, labels = c("a", "b", "c"))), error = function(e) paste("error:", conditionMessage(e)))
-tryCatch(print(gl(3, 2, labels = character(0))), error = function(e) paste("error:", conditionMessage(e)))
-tryCatch(print(gl(3, 2, labels = NULL)), error = function(e) paste("error:", conditionMessage(e)))
 tryCatch(print(gl(3, 2, 0, labels = c("a", "b"))), error = function(e) paste("error:", conditionMessage(e)))
 tryCatch(print(gl(3, 0, labels = c("a", "b"))), error = function(e) paste("error:", conditionMessage(e)))
 tryCatch(print(gl(3, 2, 0, labels = "a")), error = function(e) paste("error:", conditionMessage(e)))
+#-- labels-count-too-few
+tryCatch(print(gl(3, 2, labels = c("a", "b"))), error = function(e) paste("error:", conditionMessage(e)))
+tryCatch(print(gl(3, 2, labels = "a")), error = function(e) paste("error:", conditionMessage(e)))
+tryCatch(print(gl(2, 2, labels = "a")), error = function(e) paste("error:", conditionMessage(e)))
+tryCatch(print(gl(3, 2, labels = character(0))), error = function(e) paste("error:", conditionMessage(e)))
+tryCatch(print(gl(3, 2, labels = NULL)), error = function(e) paste("error:", conditionMessage(e)))
 #-- labels-structure
 look <- function(x, ...) { print(as.integer(x)); print(levels(x)); print(names(attributes(x))) }
-tryCatch(look(gl(2, 2, labels = "a")), error = function(e) paste("error:", conditionMessage(e)))
 tryCatch(look(gl(2, 2, labels = c("a", "b", "c"))), error = function(e) paste("error:", conditionMessage(e)))
 tryCatch(look(gl(1, 2, labels = "a")), error = function(e) paste("error:", conditionMessage(e)))
 tryCatch(look(gl(3, 2, 4, labels = c("a", "b"))), error = function(e) paste("error:", conditionMessage(e)))
+#-- labels-structure-too-few
+look <- function(x, ...) { print(as.integer(x)); print(levels(x)); print(names(attributes(x))) }
+tryCatch(look(gl(2, 2, labels = "a")), error = function(e) paste("error:", conditionMessage(e)))
 tryCatch(attributes(gl(2, 1, labels = NULL)), error = function(e) paste("error:", conditionMessage(e)))
 tryCatch(attributes(gl(2, 1, labels = character(0))), error = function(e) paste("error:", conditionMessage(e)))
 #-- labels-duplicated
@@ -257,10 +260,12 @@ tryCatch(look(gl(2, 1, labels = c("", "a"))), error = function(e) paste("error:"
 look <- function(x, ...) { print(as.integer(x)); print(levels(x)); print(names(attributes(x))) }
 tryCatch(print(gl(2, 2, labels = c("a", NA))), error = function(e) paste("error:", conditionMessage(e)))
 tryCatch(print(gl(2, 2, labels = c(NA, NA))), error = function(e) paste("error:", conditionMessage(e)))
-tryCatch(print(gl(2, 1, labels = NA)), error = function(e) paste("error:", conditionMessage(e)))
 tryCatch(look(gl(2, 1, labels = c(NaN, 1))), error = function(e) paste("error:", conditionMessage(e)))
 tryCatch(print(is.na(gl(2, 1, labels = c("a", NA)))), error = function(e) paste("error:", conditionMessage(e)))
 tryCatch(print(levels(gl(2, 1, labels = c("a", NA)))), error = function(e) paste("error:", conditionMessage(e)))
+#-- labels-na-too-few
+look <- function(x, ...) { print(as.integer(x)); print(levels(x)); print(names(attributes(x))) }
+tryCatch(print(gl(2, 1, labels = NA)), error = function(e) paste("error:", conditionMessage(e)))
 #-- labels-types
 look <- function(x, ...) { print(as.integer(x)); print(levels(x)); print(names(attributes(x))) }
 tryCatch(look(gl(2, 1, labels = c(10, 20))), error = function(e) paste("error:", conditionMessage(e)))
@@ -276,19 +281,23 @@ tryCatch(look(gl(2, 1, labels = as.Date(c("2020-01-01", "2020-01-02")))), error 
 tryCatch(look(gl(2, 1, labels = list("a", "b"))), error = function(e) paste("error:", conditionMessage(e)))
 tryCatch(look(gl(2, 1, labels = list("a", 2))), error = function(e) paste("error:", conditionMessage(e)))
 tryCatch(look(gl(2, 1, labels = list("a", 1:2))), error = function(e) paste("error:", conditionMessage(e)))
-tryCatch(print(gl(2, 1, labels = quote(a))), error = function(e) paste("error:", conditionMessage(e)))
 tryCatch(look(gl(2, 1, labels = quote(f(x)))), error = function(e) paste("error:", conditionMessage(e)))
 tryCatch(print(gl(2, 1, labels = function(...) 1)), error = function(e) paste("error:", conditionMessage(e)))
+#-- labels-types-too-few
+look <- function(x, ...) { print(as.integer(x)); print(levels(x)); print(names(attributes(x))) }
+tryCatch(print(gl(2, 1, labels = quote(a))), error = function(e) paste("error:", conditionMessage(e)))
 #-- labels-attributes
 look <- function(x, ...) { print(as.integer(x)); print(levels(x)); print(names(attributes(x))) }
 tryCatch(look(gl(2, 1, labels = c(x = "a", y = "b"))), error = function(e) paste("error:", conditionMessage(e)))
 tryCatch(look(gl(1, 2, labels = c(x = "a"))), error = function(e) paste("error:", conditionMessage(e)))
-tryCatch(look(gl(3, 1, labels = c(x = "a"))), error = function(e) paste("error:", conditionMessage(e)))
 tryCatch(look(gl(4, 1, labels = matrix(c("a", "b", "c", "d"), 2))), error = function(e) paste("error:", conditionMessage(e)))
 tryCatch(look(gl(2, 1, labels = c(x = 1, y = 2))), error = function(e) paste("error:", conditionMessage(e)))
 tryCatch(look(gl(2, 1, labels = list(x = "a", y = "b"))), error = function(e) paste("error:", conditionMessage(e)))
 tryCatch(levels(gl(2, 1, labels = c(x = "a", y = "b"))), error = function(e) paste("error:", conditionMessage(e)))
-#-- labels-list-as-levels
+#-- labels-attributes-too-few
+look <- function(x, ...) { print(as.integer(x)); print(levels(x)); print(names(attributes(x))) }
+tryCatch(look(gl(3, 1, labels = c(x = "a"))), error = function(e) paste("error:", conditionMessage(e)))
+#-- labels-list-as-levels-too-few
 look <- function(x, ...) { print(as.integer(x)); print(levels(x)); print(names(attributes(x))) }
 tryCatch(look(gl(3, 1, labels = list(A = 1:2, B = 3))), error = function(e) paste("error:", conditionMessage(e)))
 tryCatch(look(gl(2, 1, labels = list(A = "a"))), error = function(e) paste("error:", conditionMessage(e)))
@@ -320,12 +329,13 @@ tryCatch(gl(2, 1, ordered = factor("TRUE")), error = function(e) paste("error:",
 tryCatch(gl(2, 1, ordered = quote(a)), error = function(e) paste("error:", conditionMessage(e)))
 tryCatch(gl(2, 1, ordered = c(a = TRUE)), error = function(e) paste("error:", conditionMessage(e)))
 #-- ordered-odd-labels
-tryCatch(print(gl(3, 1, labels = "a", ordered = TRUE)), error = function(e) paste("error:", conditionMessage(e)))
 tryCatch(print(gl(0, 1, ordered = TRUE)), error = function(e) paste("error:", conditionMessage(e)))
-tryCatch(print(gl(3, 1, labels = c("a", "b"), ordered = TRUE)), error = function(e) paste("error:", conditionMessage(e)))
 tryCatch(print(gl(2, 1, labels = c("a", "a"), ordered = TRUE)), error = function(e) paste("error:", conditionMessage(e)))
 tryCatch(print(gl(2, 1, labels = c("a", NA), ordered = TRUE)), error = function(e) paste("error:", conditionMessage(e)))
 tryCatch(print(gl(3, 1, 2, ordered = TRUE) < "2"), error = function(e) paste("error:", conditionMessage(e)))
+#-- ordered-odd-labels-too-few
+tryCatch(print(gl(3, 1, labels = "a", ordered = TRUE)), error = function(e) paste("error:", conditionMessage(e)))
+tryCatch(print(gl(3, 1, labels = c("a", "b"), ordered = TRUE)), error = function(e) paste("error:", conditionMessage(e)))
 #-- missing
 tryCatch(gl(), error = function(e) paste("error:", conditionMessage(e)))
 tryCatch(gl(2), error = function(e) paste("error:", conditionMessage(e)))

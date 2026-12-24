@@ -14,13 +14,10 @@ def _as_names(nm):
         # [nm-types-language]
         kind = "closure" if isinstance(nm, RClosure) else "environment"
         raise RError("cannot coerce type '%s' to vector of type 'character'" % kind)
-    if isinstance(nm, RExpr) or isinstance(nm, Lang) and isinstance(nm.fn, Sym) and nm.fn.name == "~":
+    if isinstance(nm, (RExpr, RList)) or isinstance(nm, Lang) and isinstance(nm.fn, Sym) and nm.fn.name == "~":
         # (the parts of a formula or an expression vector as text [nm-types-language, nm-types-19])
-        from .language import as_character
-        return RVector("character", as_character(nm))
-    if isinstance(nm, RList):
-        from .listops import text_of
-        return text_of(nm)
+        from .listops import strings_of
+        return RVector("character", strings_of(nm))
     if nm is not NULL and not isinstance(nm, RVector):
         raise NotSupported("setNames(nm =) of this kind of value")
     return nm

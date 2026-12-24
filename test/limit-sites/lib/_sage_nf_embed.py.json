@@ -1,0 +1,7 @@
+{
+ "lib/_sage_nf_embed.py :: _embeddings :: raise NotImplementedError(\"unsupported target for number field embeddings\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "Only real, complex and algebraic target fields are supported."
+ }
+}

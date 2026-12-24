@@ -13,7 +13,7 @@ Each builtin is called as f(session, call, args), args being (formal or name, va
 import math
 
 from . import collate, mem
-from .eval import PLAIN, NotSupported, RError
+from .eval import PLAIN, NotSupported, RError, plain_error
 from .values import MISSING, NULL, RVector, has_class, unmatched
 
 
@@ -30,11 +30,17 @@ def levels_of(f):
     return f.attrs["levels"].data
 
 
+def _malformed(f):
+    """Whether a code of f isn't an integer within its levels."""
+    k = len(levels_of(f))
+    return f.type != "integer" or any(c is not None and not 1 <= c <= k for c in f.data)
+
+
 def labels_of(f):
     """A factor's values as strings (None where NA): each code's level.  Codes that aren't integers within the
     levels (arithmetic on a factor and an ordered one makes them) are R's "malformed factor"."""
     lev = levels_of(f)
-    if f.type != "integer" or any(c is not None and not 1 <= c <= len(lev) for c in f.data):
+    if _malformed(f):
         err = RError("malformed factor", PLAIN)
         err.frames = ["as.character", "as.character.factor"]
         raise err
@@ -146,6 +152,8 @@ def droplevels(sess, call, args):
             isinstance(exclude, RVector) and exclude.type == "character" and not exclude.attrs and None not in exclude.data):
         raise NotSupported("droplevels() with these arguments")
     n = len(x.data)
+    if _malformed(x):
+        raise plain_error("malformed factor")   # (fr2-codes-without-level)
     with mem.reserve(n, "integer", (len(levels_of(x)), "character")):
         lev = levels_of(x)
         used, na = used_levels(x.data, lev)
@@ -208,6 +216,16 @@ def as_vector(sess, call, args):
     n = len(x.data)
     if is_factor(x) and to in ("any", "character"):
         with mem.reserve(n, "character"):
+            if x.type != "integer":
+                # (a factor divided by an ordered one: as.vector() is "a" where as.character() is an error)
+                raise NotSupported("as.vector() of a factor whose codes aren't integers")
+            if _malformed(x):
+                # (a code above the levels is NA, 0 is left out: fr2-codes-without-level; the codes 0 -1 -2 of a b c give "c")
+                lev = levels_of(x)
+                if any(c is not None and c < 0 for c in x.data):
+                    raise NotSupported("as.vector() of a factor with a negative code")
+                return RVector("character", [None if c is None or c > len(lev) else lev[c - 1]
+                                             for c in x.data if c != 0])
             return RVector("character", labels_of(x))
     # (as.vector is a closure: a coercion's warning names its call, inside with() too, R 4.5.3's
     # "In as.vector(c("1", "x"), "numeric") : NAs introduced by coercion")
@@ -355,7 +373,8 @@ def cut(sess, call, args):
 
 
 def _interval(e, breaks, right, lowest):
-    """The 1-based interval holding e, or None (outside, or on an excluded end)."""
+    """The 1-based interval holding e, or None (outside, or on an excluded end): (a, b] or [a, b) as ?cut defines
+    them, compared exactly, so 0.1 * 3 lies above a break of 0.3 (R 4.5.3, rill-tests/fac/test_15.R#cut-near-breaks)."""
     k = len(breaks) - 1
     for i in range(k):
         a, b = breaks[i], breaks[i + 1]

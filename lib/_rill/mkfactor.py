@@ -16,7 +16,10 @@ from . import collate, mem
 from .eval import PLAIN, NotSupported, RError, _condition, plain_error
 from .factors import _arg, _class, is_factor, make
 from .frames import is_df
-from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_na
+from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RExpr, RList, RVector, Sym, cplx_na
+
+# (what factor() takes as a vector: an expression vector is one too, fr2-expression-arguments)
+_VECTORS = (RVector, RList, RExpr)
 
 # (classes on numbers or strings whose texts are those of the bare elements: A5-difftime, A5-other-classes, C5-table)
 _BARE_TEXT = (["AsIs"], ["noquote"], ["difftime"], ["table"])
@@ -85,14 +88,11 @@ def _side(v):
     """A vector, a list or NULL as a _Side."""
     if v is NULL:
         return _Side([], {})
-    if isinstance(v, RList):
+    if isinstance(v, (RList, RExpr)):
         if v.attrs and "class" in v.attrs and not is_df(v):
             raise NotSupported("factor() of a list with a class")
-        if any(isinstance(e, RVector) and e.type == "complex" and any(c is None or c != c for c in e.data) for e in v.data):
-            # (R writes complex(real=1, imaginary=NaN) for one: R2-list-nan-text)
-            raise NotSupported("factor() of a list with a complex NA or NaN")
-        from .listops import text_of  # (as.character() of a list: A7-list-more, B-list)
-        items = text_of(v).data
+        from .listops import strings_of  # (as.character() of a list: A7-list-more, B-list, R2-list-nan-text)
+        items = strings_of(v)
         return _Side(items, dict.fromkeys(items))
     # (R's data is a list, or packed; the items stay the same objects from here on, so that a NaN is found again)
     items = v.data if type(v.data) is list else list(v.data)
@@ -126,12 +126,17 @@ def _table_bytes(d):
     return 20 * slots if d else 0
 
 
+def _count(v):
+    """The elements v has as a vector: a call's are its function and its arguments (fr2-call-values)."""
+    return len(v) if isinstance(v, _VECTORS) else 1 + len(v.args) if isinstance(v, Lang) else 1
+
+
 def _distinct_bound(v, n):
     """At least as many as v has distinct items.  They are counted, so that many equal elements aren't taken for as many
     levels, but not where each may be a long text (options(scipen =)): the count is held before the texts are known to
     fit.  It is made a piece at a time, each time with room for a table a piece longer, beside x's n codes."""
     if not isinstance(v, RVector) or mem.long_text_possible(v):
-        return len(v) if isinstance(v, (RVector, RList)) else 1
+        return _count(v)
     held = 0 if type(v.data) is list else mem.ELEMENT_BYTES[v.type]
     seen = {}
     for i in range(0, len(v.data), _PIECE):
@@ -168,19 +173,21 @@ def _reservation(n, x, levels, labels, exclude):
                 held += m * (mem.ELEMENT_BYTES["character"] * (1 if plain else 3) + 16) + mem.text_extra(v)
             else:
                 held += 32 * m
-        elif isinstance(v, RList):
+        elif isinstance(v, (RList, RExpr, Lang)):
             from .listops import _room
+            data = v.data if not isinstance(v, Lang) else ()
             tables.append(m)
             held += m * mem.ELEMENT_BYTES["character"] + (
-                _room(v, True) if any(len(getattr(e, "data", "")) != 1 for e in v.data) else 0)
+                _room(v, True) if any(len(getattr(e, "data", "")) != 1 for e in data) else 0)
     # (the levels, repeated ones too: lists of them, of their labels, and the tables of codes, places and own levels)
-    k = d[id(x)] if own else len(levels) if isinstance(levels, (RVector, RList)) else 1
+    k = d[id(x)] if own else _count(levels)
     # (a label for each level, or one that is numbered)
-    texts = d[id(labels)] if isinstance(labels, (RVector, RList)) and len(labels) > 1 else k
-    k = max(k, len(labels) if isinstance(labels, (RVector, RList)) else 1)
+    several = labels is not MISSING and _count(labels) > 1
+    texts = d[id(labels)] if several else k
+    k = max(k, _count(labels))
     tables += [texts, d[id(x if own else levels)], d[id(x)]] + ([k] if own else [])
     held += 64 * k + mem.ELEMENT_BYTES["integer"] * texts
-    if labels is not MISSING and k > 1 and (not isinstance(labels, (RVector, RList)) or len(labels) == 1):
+    if labels is not MISSING and k > 1 and _count(labels) == 1:
         # (one label written once for each level)
         held += k * (mem.ELEMENT_BYTES["character"] + _label_bytes(labels))
     sizes = [_table_bytes(m) for m in tables]
@@ -202,6 +209,9 @@ def _label_bytes(v):
         texts = v.data
     elif isinstance(v, Sym):
         texts = [v.name]
+    elif isinstance(v, (RExpr, Lang)):
+        from .listops import strings_of
+        texts = strings_of(v)
     elif isinstance(v, RList):
         from .listops import _room
         return _room(v, True)
@@ -278,7 +288,7 @@ def _own_levels(sess, x, nmax):
     G-order-of-errors): x is no vector, nmax, too many values, values that can't be sorted."""
     if isinstance(x, REnv):
         raise plain_error("invalid type/length (environment/0) in vector allocation")
-    if x is not NULL and not isinstance(x, (RVector, RList)):
+    if x is not NULL and not isinstance(x, _VECTORS):
         raise plain_error("unique() applies only to vectors")
     if is_df(x):
         _no_limit(nmax, "a data frame")
@@ -299,15 +309,24 @@ def _own_levels(sess, x, nmax):
     if x.attrs and "dim" in x.attrs:
         _no_limit(nmax, "a matrix, an array or a table")
     most = _limit(sess, nmax)
-    if isinstance(x, RList):
+    if isinstance(x, (RList, RExpr)):
         if len(x.data) > 1:
             _no_limit(nmax, "a list")
             if not all(_same(x.data[0], e) for e in x.data[1:]):
-                # (the message ends with a line break of its own: A7-list)
-                raise plain_error("unimplemented type 'list' in 'orderVector1'\n")
+                # (the message ends with a line break of its own: A7-list, fr2-expression-values)
+                raise plain_error("unimplemented type '%s' in 'orderVector1'\n" % x.type)
         side = _side(x)
         return side, side.items[:1]
     side = _side(x)
+    if most is not None and x.type == "complex":
+        # (how many a set of NA and NaN counts for isn't settled: 0i NaN 1 NaN+1i are too many for nmax = 2, 0i NA 1
+        # NA_complex_ aren't.  Answered where it doesn't matter: R2-complex-na, fr2-nmax-complex)
+        odd = sum(e is None or e != e for e in side.distinct)
+        if odd and len(side.distinct) - odd + 1 <= most < len(side.distinct):
+            raise NotSupported("factor(nmax =) of complex numbers with NA or NaN among them")
+        if odd and len(side.distinct) > most:
+            raise plain_error("hash table is full")
+        most = max(most, len(side.distinct)) if odd else most
     if most is not None:
         _check_count(x, side, most)
     return side, _increasing(side, x)
@@ -315,43 +334,51 @@ def _own_levels(sess, x, nmax):
 
 def _same(a, b):
     """Whether two elements of a list are the same value: of one type (list(1, 1L) has two: C5-list-equal), with equal
-    elements and equal attributes (F-list-same)."""
+    elements and equal attributes (F-list-same).  Lists are compared by listops._key, which walks them by a stack of its
+    own: they may be nested thousands deep (fr2-nested-deep)."""
     if a is b:
         return True
     if type(a) is not type(b):
         return False
-    if isinstance(a, (RVector, RList)):
-        p, q = a.attrs or {}, b.attrs or {}
-        if p.keys() != q.keys() or len(a.data) != len(b.data):
+    if isinstance(a, RVector):
+        if a.type != b.type or len(a.data) != len(b.data):
             return False
-        if list(p) != list(q):
+        if not a.attrs and not b.attrs and a.type != "complex":
+            return all(e == g or e != e and g != g for e, g in zip(a.data, b.data))
+    from .listops import _PARTS, _key, _nodes, _room
+    # (the two keys: a tuple for each value and one of its elements, and the walk's iterators, less than its text)
+    with mem.reserve(0, "list", extra_bytes=2 * _room(RList([a, b]))):
+        budget = _PARTS + 10 * len(getattr(a, "data", ()))      # (_room's: a longer value is refused by it)
+        if _key(a, [budget]) != _key(b, [budget]):
+            return False
+        orders = ([list(getattr(v, "attrs", None) or ()) for v in _nodes(w, [budget])] for w in (a, b))
+        if next(orders) != next(orders):
             raise NotSupported("factor() of a list whose elements have the same attributes in another order")
-        if not all(_same(p[k], q[k]) for k in p):
-            return False
-        if isinstance(a, RList):
-            return all(map(_same, a.data, b.data))
-        return a.type == b.type and all(e == g or e != e and g != g for e, g in zip(a.data, b.data))
-    raise NotSupported("factor() of a list with elements of this kind")
+        return True
 
 
 # ---------------------------------------------------------------- factor()
 
 def _texts_of(v):
     """as.character(v) of the labels, or of an x that isn't a vector, as a list."""
-    if v is NULL or isinstance(v, (RVector, RList)):
+    if v is NULL or isinstance(v, _VECTORS):
         side = _side(v)
         return [side.text[e] for e in side.items]
     if isinstance(v, Sym):
         return [v.name]
     if isinstance(v, RClosure):
         raise plain_error("cannot coerce type 'closure' to vector of type 'character'")
-    kind = "function" if isinstance(v, RBuiltin) else "call or environment"
+    if isinstance(v, Lang):
+        # (its function's name bare, its arguments' as written: fr2-call-labels)
+        from .listops import strings_of
+        return strings_of(v)
+    kind = "function" if isinstance(v, RBuiltin) else "environment"
     raise NotSupported("factor() with a %s as text" % kind)
 
 
 def _entries(v):
     """levels = or exclude = as a _Side."""
-    if v is not NULL and not isinstance(v, (RVector, RList)):
+    if v is not NULL and not isinstance(v, _VECTORS):
         raise plain_error("'match' requires vector arguments")
     return _side(v)
 
@@ -377,12 +404,12 @@ def factor(sess, call, args, force_ordered=False):
         _arg(args, name) for name in ("x", "levels", "labels", "exclude", "ordered", "nmax"))
     if x is MISSING:
         x = RVector("character", [])
-    n = len(x) if isinstance(x, (RVector, RList)) else 1
+    n = _count(x)
     with _reservation(n, x, levels, labels, exclude):
         if levels is MISSING:
             side, items = _own_levels(sess, x, nmax)
             entries = side.levels(items)
-        elif x is NULL or isinstance(x, (RVector, RList)):
+        elif x is NULL or isinstance(x, _VECTORS):
             side, entries = _side(x), None
         else:
             if isinstance(x, REnv):
@@ -433,8 +460,18 @@ def factor(sess, call, args, force_ordered=False):
             place.setdefault(level_key[e], code[t])
         table = {e: place.get(key[e]) for e in side.distinct}
         codes = [table[e] for e in side.items]
-        from .access import names_or_1d
-        return make(codes, list(code), is_ordered, names_or_1d(x))
+        return make(codes, list(code), is_ordered, _names_of(x))
+
+
+def _names_of(x):
+    """names(x), a call's too: its arguments' tags (fr2-call-values)."""
+    if isinstance(x, RExpr):
+        return (x.attrs or {}).get("names")
+    if isinstance(x, Lang):
+        tags = [""] + [name or "" for name, _ in x.args]
+        return RVector("character", tags) if any(tags) else None
+    from .access import names_or_1d
+    return names_or_1d(x)
 
 
 def ordered(sess, call, args):

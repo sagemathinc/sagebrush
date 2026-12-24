@@ -12,10 +12,12 @@ from . import mem
 from .eval import PLAIN, NotSupported, RError, _condition
 from .factors import is_factor, labels_of, make
 from .onneed import needed, on_need, value
-from .values import MISSING, NULL, Lang, RClosure, REnv, RList, RVector, Sym, cplx_parts, has_class
+from .values import MISSING, NULL, Lang, RClosure, REnv, RExpr, RList, RVector, Sym, cplx_parts, has_class
 
 # (the largest integer of R, help page base/integer; nothing larger was recorded)
 LARGEST = 2 ** 31 - 1
+# (the largest k recorded with levels: gl(2, 3e9, 3) is 1 1 1)
+LARGEST_K = 3 * 10 ** 9
 BAD_N = "argument must be coercible to non-negative integer"
 BAD_K = "invalid 'times' value"
 BAD_LENGTH = "invalid 'length.out' value"
@@ -40,10 +42,10 @@ def _classed(v):
     return bool(v.attrs) and "class" in v.attrs and not is_factor(v)
 
 
-def _whole(x, what):
+def _whole(x, what, largest=LARGEST):
     """x cut to an integer [n-fraction, k-fraction, length-fraction]."""
-    if x > LARGEST:
-        raise NotSupported("gl() with %s above %d" % (what, LARGEST))
+    if x > largest:
+        raise NotSupported("gl() with %s above %d" % (what, largest))
     return int(x)
 
 
@@ -93,10 +95,8 @@ def _group_size(sess, k, n, call):
         if not (isinstance(k, RVector) and k.type in ("logical", "integer", "double") and len(k.data) == 1
                 and not (k.attrs and "class" in k.attrs)):
             raise NotSupported("gl() without levels and with a k other than one number")
-        x = _number(sess, k, "k", PLAIN)
-        if x is not None and math.isfinite(x) and x > LARGEST:
-            raise NotSupported("gl() with k above %d" % LARGEST)
-        return x
+        # (however large: gl(0, 3e9, 3) is NA NA NA)
+        return _number(sess, k, "k", PLAIN)
     if k is NULL:
         raise RError("unimplemented type 'NULL' in 'rep3'\n", call)     # [k-types]
     if isinstance(k, RList) and _one_number(k):
@@ -109,7 +109,7 @@ def _group_size(sess, k, n, call):
     # (-0.5 is cut to 0, -1 is an error [k-negative])
     if _no_number(x) or x <= -1:
         raise RError(BAD_K, call)
-    _whole(x, "k")
+    _whole(x, "k", LARGEST_K)
     return x
 
 
@@ -148,13 +148,10 @@ def _levels(sess, v, call):
         return [v.name]
     if isinstance(v, RClosure):
         raise RError("cannot coerce type 'closure' to vector of type 'character'", call)
-    if isinstance(v, RList):
-        from .listops import text_of
-        return text_of(v).data
-    if isinstance(v, Lang):
-        # (its function, then its arguments [labels-types: quote(f(x))])
-        from .listops import text_of
-        return text_of(RList([v.fn] + [a for _, a in v.args])).data
+    if isinstance(v, (RList, RExpr, Lang)):
+        # (a call is its function, then its arguments [labels-types: quote(f(x)); fr2-call-labels])
+        from .listops import strings_of
+        return strings_of(v)
     if is_factor(v):
         return labels_of(v)
     if not isinstance(v, RVector):
@@ -200,7 +197,7 @@ def _gl(sess, call, args):
         raise RError(BAD_LENGTH, call)
     size = _whole(size, "a length")
     # (without levels k isn't used)
-    group = _whole(y, "k") if count else 0
+    group = _whole(y, "k", LARGEST_K) if count else 0
     levels = None
     if "labels" in given:
         labels = yield from value(given["labels"], "gl")
@@ -212,6 +209,10 @@ def _gl(sess, call, args):
     ordered = "ordered" in given and _ordered((yield from value(given["ordered"], "gl")), call)
     # (the levels some element has: as many as there are groups begun, n at most)
     used = min(count, -(-size // group)) if group else 0
+    if levels is not None and used > len(levels):
+        # (R gives such a factor, whose codes have no label: droplevels() of it is an error, as.vector() has NA,
+        # fr2-gl-too-few-labels)
+        raise NotSupported("gl() with fewer labels than the levels its elements have")
     # (the refusal names the larger part: gl(2^31 - 1, 1, 3) is all levels)
     parts = [(size, "integer"), (count if levels is None else len(levels), "character")]
     parts.sort(reverse=True)

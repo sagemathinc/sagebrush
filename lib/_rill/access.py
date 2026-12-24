@@ -251,15 +251,16 @@ def _index_factor(sess, call, args):
     level kept, or with drop = TRUE only those that occur (?Extract.factor; the names in parentheses are cases of
     rill-tests/fac/test_903.R)."""
     x = args[0][1]
-    drop, subs = MISSING, []
+    drop, dropped, subs = MISSING, False, []
     for name, v in args[1:]:
         if name == "x":
             # (R takes that value for the factor: S6-x-named)
             raise NotSupported("`[` of a factor with a subscript named x")
         if name != "drop":
             subs.append(v)
-        elif drop is MISSING:
-            drop = v
+        elif not dropped:
+            # (an empty one is given too: fr2-empty-drop-twice)
+            drop, dropped = v, True
         else:
             # (the help page's method, with the arguments `[` got: drop-factor-error-duplicate)
             err = RError('formal argument "drop" matched by multiple actual arguments',
