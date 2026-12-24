@@ -1448,8 +1448,33 @@ def _summary_class():
     return RVector("character", ["summaryDefault", "table"])
 
 
+_NUMBERS = {"integer": ("integer", "numeric"), "double": ("double", "numeric")}
+
+
+def _own_inside(sess, x, column=False):
+    """Refuses the summary of a value where the program has a method that R's own summary() runs for it: of mean(),
+    quantile() and sort() for its numbers' type, of levels() for a factor's or a logical's levels, of length() for a
+    column of a frame or a matrix.  R passes over the program's mean.default() and the like ("s4-own-...")."""
+    names = []
+    if isinstance(x, RVector):
+        factor = _is_factor(x)
+        if not factor:
+            names = [g + "." + k for g in ("mean", "quantile", "sort") for k in _NUMBERS.get(x.type, ())]
+        if factor or x.type == "logical":
+            names.append("levels.factor")
+    if column:
+        classes = x.attrs["class"].data if getattr(x, "attrs", None) and "class" in x.attrs else ()
+        names += ["length." + k for k in (*classes, "default")]
+    from .s3 import find_method
+    for name in names:
+        if sess.has_shown(name.split(".")[0]) and find_method(sess, name, None, False) is not None:
+            raise NotSupported("summary() with the program's own %s()" % name)
+
+
 def _own_methods(sess, frame):
     """Refuses the summary of a data frame, or of a matrix's columns, one of whose columns the program has a method for."""
+    for column in frame.data:
+        _own_inside(sess, column, True)
     if sess.has_shown("summary") or sess.has_shown("format"):
         from .s3 import refuse_basic
         refuse_basic(sess, "summary", frame)
@@ -1464,6 +1489,7 @@ def summary(sess, call, args):
         given, dots = _match_method(args, ("object", "maxsum", "digits", "..."), "summary.data.frame", call)
         qtype = _quantile_type_of(dots, call if any(not _is_factor(c) for c in obj.data) else None)
         return _summary_df(sess, obj, given.get("digits", MISSING), given.get("maxsum", MISSING), qtype, call)
+    _own_inside(sess, obj)
     if _is_factor(obj):
         given, _ = _match_method(args, ("object", "maxsum", "..."), "summary.factor", call)
         return _summary_factor(sess, obj, given.get("maxsum", MISSING))

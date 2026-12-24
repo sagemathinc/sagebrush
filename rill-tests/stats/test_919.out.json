@@ -1,0 +1,61 @@
+{
+ "cases": [
+  {
+   "id": "s4-own-mean-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       V1               V2       \n Min.   : 1.500   Min.   : 4.00  \n 1st Qu.: 1.625   1st Qu.: 5.25  \n Median : 1.750   Median : 6.50  \n Mean   :42.000   Mean   :42.00  \n 3rd Qu.: 1.875   3rd Qu.: 7.75  \n Max.   : 2.000   Max.   : 9.00  \n"
+  },
+  {
+   "id": "s4-own-quantile-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       V1              V2       \n Min.   :100.0   Min.   :100.0  \n 1st Qu.:101.0   1st Qu.:101.0  \n Median :102.0   Median :102.0  \n Mean   :  1.5   Mean   :  3.5  \n 3rd Qu.:103.0   3rd Qu.:103.0  \n Max.   :104.0   Max.   :104.0  \n"
+  },
+  {
+   "id": "s4-own-mean-difftime-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       t             \n Min.   : 1.00 mins  \n 1st Qu.: 1.75 mins  \n Median : 2.50 mins  \n Mean   :42.00 mins  \n 3rd Qu.: 4.75 mins  \n Max.   : 7.00 mins  \n"
+  },
+  {
+   "id": "s4-own-sort-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       V1              V2      \n Min.   :1.500   Min.   :9.00  \n 1st Qu.:1.625   1st Qu.:7.75  \n Median :1.750   Median :6.50  \n Mean   :1.750   Mean   :6.50  \n 3rd Qu.:1.875   3rd Qu.:5.25  \n Max.   :2.000   Max.   :4.00  \n"
+  },
+  {
+   "id": "s4-own-length-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       V1             V2      \n Min.   :1.00   Min.   :3.00  \n 1st Qu.:1.25   1st Qu.:3.25  \n"
+  },
+  {
+   "id": "s4-own-levels-logical-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    V1             V2         \n Mode:logical   Mode:logical  \n zz  :1         zz  :1        \n"
+  },
+  {
+   "id": "s4-own-mean-vector",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 42\n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   1.50    1.75    2.00   42.00    5.50    9.00 \n"
+  },
+  {
+   "id": "s4-row-lm-constant-as-written",
+   "status": 0,
+   "stderr": "Warning message:\nIn summary.lm(lm(c(3, 3, 3, 3) ~ c(1, 2, 3, 5)), correlation = TRUE) :\n  essentially perfect fit: summary may be unreliable\n",
+   "stdout": "              (Intercept) c(1, 2, 3, 5)\n(Intercept)           NaN           NaN\nc(1, 2, 3, 5)         NaN           NaN\n"
+  },
+  {
+   "id": "s4-row-lm-constant-variables",
+   "status": 0,
+   "stderr": "Warning message:\nIn summary.lm(lm(y ~ x), correlation = TRUE) :\n  essentially perfect fit: summary may be unreliable\n",
+   "stdout": "            (Intercept)   x\n(Intercept)         NaN NaN\nx                   NaN NaN\n"
+  }
+ ],
+ "file": "rill-tests/stats/test_919.R",
+ "format": "rill-out",
+ "v": 1
+}

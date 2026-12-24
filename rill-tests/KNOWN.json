@@ -365,6 +365,51 @@
    "reason": "summary() of a matrix whose columns the program has a method of its own for: refused by name (A3: S3 methods)",
    "sha256": "5c05fbd960c8b5f6791a47239e4c699ba267cc78db699b62d9178bc8d61c6e8a"
   },
+  "rill-tests/stats/test_919.R#s4-own-mean-matrix": {
+   "class": "not-implemented",
+   "reason": "summary() where the program has its own mean(), quantile(), sort(), length() or levels() method for a basic type: refused (A3)",
+   "sha256": "2e8d39cfccdccc22df98cac93adcc6d92b9dae23f2df506590e302ac33f147c8"
+  },
+  "rill-tests/stats/test_919.R#s4-own-quantile-matrix": {
+   "class": "not-implemented",
+   "reason": "summary() where the program has its own mean(), quantile(), sort(), length() or levels() method for a basic type: refused (A3)",
+   "sha256": "3611862a79909f7baf8b2a928ad3c66c15e8bb4892dad3fef2211369f2402ab7"
+  },
+  "rill-tests/stats/test_919.R#s4-own-mean-difftime-frame": {
+   "class": "not-implemented",
+   "reason": "summary() where the program has its own mean(), quantile(), sort(), length() or levels() method for a basic type: refused (A3)",
+   "sha256": "63a7261bea6c5f8e17b4d023b5a5b457077b40c2e53d0c8e69534b0149df6c31"
+  },
+  "rill-tests/stats/test_919.R#s4-own-sort-matrix": {
+   "class": "not-implemented",
+   "reason": "summary() where the program has its own mean(), quantile(), sort(), length() or levels() method for a basic type: refused (A3)",
+   "sha256": "c234abf7d6759dd71a1036fb7b887c28156cd070406ebaa897cbdb00ec550103"
+  },
+  "rill-tests/stats/test_919.R#s4-own-length-matrix": {
+   "class": "not-implemented",
+   "reason": "summary() where the program has its own mean(), quantile(), sort(), length() or levels() method for a basic type: refused (A3)",
+   "sha256": "bbba7c6d57d7d773eb766a391d22552adabe7a1cf0b02f6cfc72ad9b8a8c2cb5"
+  },
+  "rill-tests/stats/test_919.R#s4-own-levels-logical-matrix": {
+   "class": "not-implemented",
+   "reason": "summary() where the program has its own mean(), quantile(), sort(), length() or levels() method for a basic type: refused (A3)",
+   "sha256": "d0407936895fd73a052ed732a6ae2e240fe14957676118cc4632d07f76e8a34d"
+  },
+  "rill-tests/stats/test_919.R#s4-own-mean-vector": {
+   "class": "not-implemented",
+   "reason": "summary() where the program has its own mean(), quantile(), sort(), length() or levels() method for a basic type: refused (A3)",
+   "sha256": "ae73e8a92152f609f4dd9a322f33939f99b235d53d02e3aa2eb9325490c5530e"
+  },
+  "rill-tests/stats/test_919.R#s4-row-lm-constant-as-written": {
+   "class": "not-implemented",
+   "reason": "lm() of a transformed term: refused (A3)",
+   "sha256": "252c099a29cf06d0245eb72aafd6fb16b4d9faf6aa4b479b1aa06974953c0bcb"
+  },
+  "rill-tests/stats/test_919.R#s4-row-lm-constant-variables": {
+   "class": "r-inexact",
+   "reason": "R's residuals of a fit perfect on paper are 0 or about 1e-16 by rounding (design/rill.md section 14)",
+   "sha256": "1dbd89e96ccddfafafcbc316f3eab4ead358f784244f6ad2bebf798cd6441f8e"
+  },
   "rill-tests/vec/test_4.R#match-incomparables": {
    "class": "r-inexact",
    "reason": "R's match() of a value among two or more incomparables depends on their order and the hash table: Rill refuses there (#16130)",
