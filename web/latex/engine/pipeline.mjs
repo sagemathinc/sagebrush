@@ -24,20 +24,22 @@ function hash32(s) { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h 
 // A result that needs beamer's code (needBeamer: engine/beamer.mjs, the worker's chunk of its own): load() it, then
 // again(), the same text rendered with it. If it can't be loaded, the result without it, saying why at its top and that
 // a reload tries again (a browser keeps a module that failed to load as failed: the correctness review, #637)
-// (a source that declares the class beamer as its first content, read from its first KiB only (the coordinator's ruling on
+// (a source that declares beamer or exam as its first content, read from its first KiB only (the coordinator's ruling on
 //  the hardening review's BEAMER641-DECL-1 and the correctness review's BEAMER641-SCAN-1): blank and % lines skipped, and \RequirePackage[..]{..}
-//  and \PassOptionsToClass{..}{..} lines; then \documentclass at a line's start, its class exactly beamer. Not a
+//  and \PassOptionsToClass{..}{..} lines; then \documentclass at a line's start, its class exactly beamer or exam. Not a
 //  declaration quoted or stored before (a \verb, a verbatim, a macro's body) or after a \\: false, as is anything
-//  else, and needBeamer finds those (an overlay command, an \input). Each pattern's repeats don't overlap, on 1 KiB)
+//  else, and needBeamer or needExam finds those (an overlay command, an \input). Each pattern's repeats don't overlap, on 1 KiB)
 const SKIP = /[ \t\r\ufeff]*(?:%[^\n]*)?\n|[ \t]*\\(?:RequirePackage|PassOptionsToClass)[ \t]*(?:\[[^\]\n]*\][ \t]*)?\{[^}\n]*\}(?:\{[^}\n]*\})?[ \t]*(?:%[^\n]*)?\n/y;
-const DECL = /[ \t\ufeff]*\\documentclass[ \t]*(?:\[[^\]]*\][ \t]*)?\{beamer\}/y;
-export function declaresBeamer(text) {
+const DECL = /[ \t\ufeff]*\\documentclass[ \t]*(?:\[[^\]]*\][ \t]*)?\{(beamer|exam)\}/y;
+function declaredClass(text) {
   const head = text.slice(0, 1024);
   let p = 0;
   for (SKIP.lastIndex = 0; SKIP.test(head); ) p = SKIP.lastIndex;
   DECL.lastIndex = p;
-  return DECL.test(head);
+  return DECL.exec(head)?.[1];
 }
+export const declaresBeamer = (text) => declaredClass(text) === "beamer";
+export const declaresExam = (text) => declaredClass(text) === "exam";
 // (load(), once: the same promise for every caller, a failed one too)
 export function once(load) { let p = null; return () => (p ??= load()); }
 export const withBeamer = async (r, load, again) => (r.needBeamer ? withChunk(r, "Beamer's slides", "beamer", load, again) : r);
@@ -48,15 +50,16 @@ export const withGeometry = async (r, load, again) => (r.needGeometry ? withChun
 /** The same for natbib's citations (engine/natbib.mjs): a result that needs it (needNatbib). */
 export const withNatbib = async (r, load, again) => (r.needNatbib ? withChunk(r, "natbib's citations", "natbib", load, again) : r);
 // (a document that loads geometry in its first 4,096 characters: its chunk fetched before the first render, so the
-//  first paint has the page; one this misses is needGeometry's, one render later. Read as TeX reads it: a comment (a %
-//  not escaped by an odd run of backslashes) dropped with its line end, so a declaration over lines is one; \verb's
-//  text dropped; then \usepackage or \RequirePackage, its options, and geometry exactly among its names)
+//  first paint has the page; one this misses is needGeometry's, one render later. Read as TeX reads it, left to
+//  right: \verb's text dropped (\verb*'s too, spaces before its delimiter, any character: a * or a letter after the
+//  star; a % in the text is its own), and a comment (a % not escaped) with its line end, so a declaration over lines is
+//  one; then \usepackage or \RequirePackage, its options, and geometry exactly among its names)
 const PKG_DECL = /\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\]\s*)?\{([^}]*)\}/g;
 export const declaresGeometry = (text) => declaresPkg(text, "geometry");
 // (natbib by \usepackage, or by a class that cites with it: aastex, elsarticle)
 export const declaresNatbib = (text) => declaresPkg(text, "natbib", /\\documentclass\s*(?:\[[^\]]*\]\s*)?\{\s*(?:aastex\w*|elsarticle)\s*\}/);
 function declaresPkg(text, name, cls) {
-  const head = text.slice(0, 4096).replace(/(?<!\\)((?:\\\\)*)%[^\n]*(\n[ \t]*)?/g, "$1").replace(/\\verb\*?([^a-zA-Z\s*])[^\n]*?\1/g, "");
+  const head = text.slice(0, 4096).replace(/\\verb(?![a-zA-Z])\*?[ \t]*(\S)[^\n]*?\1|(\\[^])|%[^\n]*(?:\n[ \t]*)?/g, "$2");
   for (const m of head.matchAll(PKG_DECL)) if (m[1].split(",").some((n) => n.trim() === name)) return true;
   return !!cls && cls.test(head);
 }
@@ -103,11 +106,18 @@ function has(text, begin) {
   }
   return false;
 }
+/** The same for the math fix-ups (engine/mathfix.mjs): a result that needs them (needMath), after every chunk that can make a formula. */
+export const withMath = async (r, load, again) => (r.needMath ? withChunk(r, "The math fix-ups", "mathfix", load, again) : r);
+// (a document whose text uses a command or column specification the fix-ups are for: their chunk fetched before its
+//  first render, as a declared beamer class is, so its formulas aren't drawn red first; any other is needMath's, after
+//  one render. A cheap look, not a parse: a match in a comment only fetches it early)
+const MATH_FIX = /\\(?:ensuremath|mathds|mathbbm|Tilde|normalfont|xspace|intertext|shortintertext|DeclareMathSymbol|toprule|midrule|bottomrule)(?![A-Za-z@])|\\mbox\s*\{[^}]*\$|\\begin\s*\{array\}\s*\{[^}]*[@!<>*]/;
+export const declaresMath = (text) => MATH_FIX.test(text);
 /** The same for journal classes' front matter (engine/frontmatter.mjs): a result that needs it (needFrontmatter). */
 export const withFrontmatter = async (r, load, again) => (r.needFrontmatter ? withChunk(r, "The journal class's title block", "frontmatter", load, again) : r);
 // (a document whose \documentclass is one of those classes: the chunk fetched before its first render, as beamer's is)
 //  (comments dropped first: a commented-out \documentclass declares nothing)
-export const declaresFrontmatter = (text) => /\\documentclass\s*(?:\[[^\]]*\])?\s*\{\s*(?:revtex4-[12]|aastex\d*|elsarticle)\s*\}/.test(text.slice(0, 20000).replace(/(^|[^\\])((?:\\\\)*)%.*$/gm, "$1$2"));
+export const declaresFrontmatter = (text) => /\\documentclass\s*(?:\[[^\]]*\])?\s*\{\s*(?:revtex4-[12]|aastex\d*|elsarticle|IEEEtran)\s*\}/.test(text.slice(0, 20000).replace(/(^|[^\\])((?:\\\\)*)%.*$/gm, "$1$2"));
 /** The same for PythonTeX's results pass (engine/pythontex.mjs): a result that needs it (needPy). */
 export const withPythontex = async (r, load, again) => (r.needPy ? withChunk(r, "PythonTeX's results", "pythontex", load, again) : r);
 // (a chunk that failed to load: its notice at the front and its problem, once, on this result and on every result the
@@ -131,9 +141,9 @@ async function withChunk(r, what, kind, load, again) {
   return r2;
 }
 /** Every chunk a result needs, in the one order that loses nothing: beamer's (the class decides the rest), a journal
- *  class's front matter (the class decides it; it makes no result or picture), algorithms (definitions can change the items), PythonTeX's results pass (a result can make a table or a picture), the tables', then the
- *  figures' (TikZ's drawing; nothing it draws makes a result or a class). Each loads once and renders the same text
- *  again (again()); a failed one's notice stays on what follows. */
+ *  class's front matter (the class decides it; it makes no result or picture), algorithms (definitions can change the items), PythonTeX's results pass (a result can make a table or a picture), exam's questions, the tables', then the
+ *  figures' (TikZ's drawing; nothing it draws makes a result or a class), natbib's, the references' names, then the math fix-ups', then geometry's
+ *  and the journals'. Each loads once and renders the same text again (again()); a failed one's notice stays on what follows. */
 // (whether the document needs the names chunk, docnames.mjs: it uses \figurename or its like or \sectionautorefname, loads
 //  babel, gives the caption package a name=, or has \autoref and a name of its own, hyperref's next choice: \lemmaname)
 const DOC_NAME = /^(?:(?:contents|ref|bib|figure|table|part|chapter|appendix|abstract|proof|listfigure|listtable|index)name|.+autorefname)$/;
@@ -143,11 +153,13 @@ export async function withChunks(r, {
   frontmatter,
   pythontex,
   algorithms: loadAlgorithms,
+  exam,
   tables,
   figures,
   geometry,
   journals,
   docnames,
+  math,
   natbib,
   sageshow,
   refnames,
@@ -162,11 +174,14 @@ export async function withChunks(r, {
   // (before PythonTeX's pass, which reads the results' states)
   if (r && r.needSageShow && sageshow) r = await withChunk(r, "The code's results", "sageshow", sageshow, again);
   if (r && r.needPy) r = await withPythontex(r, pythontex, again);
+  if (r && r.needExam) r = await withChunk(r, "Exam questions", "exam", exam, again);
   // (the tables' before the figures': a cell can hold a picture)
   if (r && r.needTables && tables) r = await withChunk(r, "The tables", "tables", tables, again);
   if (r && r.needFigures) r = await withFigures(r, figures, again);
   if (r && r.needNatbib && natbib) r = await withNatbib(r, natbib, again);
   if (r && r.needRefNames && refnames) r = await withChunk(r, "The references' names", "refnames", refnames, again);
+  // (the math fix-ups after those: a formula another chunk's code makes is fixed too, and they make nothing the others need)
+  if (r && r.needMath && math) r = await withMath(r, math, again);
   // (geometry's and the journals' text last: neither changes anything the others decide)
   if (r && r.needGeometry && geometry) r = await withGeometry(r, geometry, again);
   return r && r.needJournals && journals ? withJournals(r, journals, again) : r;
@@ -297,6 +312,7 @@ export class Engine {
       chunks: out.chunks, chunkPos: out.chunkPos, sageItems: out.sageItems, sageStates: out.sageStates || [], imageRefs: out.imageRefs || [], inputRefs: [...inputRefs],
       frames: out.frames || [], problems: out.problems || [], cites: out.cites, beamer: !!out.beamer,
       needBeamer: !!out.needBeamer,
+      needExam: !!out.needExam,
       needFigures: !!out.needFigures,
       needTables: !!out.needTables,
       needFrontmatter: !!out.needFrontmatter,
@@ -305,6 +321,7 @@ export class Engine {
       needGeometry: !!out.needGeometry,
       needJournals: !!out.needJournals,
       needDocNames: wantsNames(res.intern, events, [...files.values()]),
+      needMath: !!out.needMath,
       needNatbib: !!out.needNatbib,
       needRefNames: !!out.needRefNames,
       needSageShow: !!out.needSageShow,
