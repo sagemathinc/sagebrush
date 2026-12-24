@@ -22,6 +22,7 @@ import { INTR, INTR_GRADING } from "./runtime/interrupt";
 import { listingEpoch } from "./runtime/listing-epoch";
 import { classCellReport, endsWithSemicolon } from "./magic-syntax";
 import { sha256Hex } from "./runtime/sha256";
+import { rememberNumpy } from "./jit/dispatch";
 import { intDigits } from "./runtime/format";
 import { sourceText } from "./runtime/source-coding";
 
@@ -57,6 +58,9 @@ export interface CompileOptions {
   transform?: (tree: any) => void;
   /** a %%time or %%timeit cell's: the number of its lines before its body (magic-syntax.ts cellMagicBodyStart) */
   cellMagicBody?: number;
+  /** compile()'s optimize, and its or its caller's `from __future__ import annotations` (frontend.ts parse) */
+  optimize?: number;
+  future?: boolean;
   /** told the parser's SyntaxWarnings (syntaxWarnings: warnings.warn_explicit's), as they are found */
   warn?: (w: ParseWarning) => void;
 }
@@ -482,7 +486,7 @@ export function execModule(source: string, filename: string, name: string, isPac
     if (e instanceof PySyntaxError) throw syntaxError(e);
     throw e;
   }
-  R.scripts.set(jsName, { filename, lines: source.split("\n"), lineMap: compiled.lineMap, globals: new WeakRef(m), module: true });
+  R.scripts.set(jsName, { filename, lines: source.split("\n"), lineMap: compiled.lineMap, globals: new WeakRef(m), sage, module: true });
   const fn = script.runInThisContext();
   try {
     if (sage) R.loader.exec("import _sage_lazy as _sage_lazy_; _sage_lazy_.session(globals()); del _sage_lazy_\n", m, "exec", "<sage>");
@@ -492,6 +496,7 @@ export function execModule(source: string, filename: string, name: string, isPac
     throw e;
   }
   libraryModuleRan(m, libRelPath(filename));
+  if (name === "numpy" || name === "numpy.random") rememberNumpy(m, libRelPath(filename));
   // (the module the import gives is what sys.modules holds once the code has run, as CPython's _load_unlocked: a
   // module that replaced its own entry, the lazy-module idiom, is imported as its replacement)
   // (under the key it was registered as: the library's own modules are registered under their private name first)
@@ -626,7 +631,7 @@ R.loader.exec = (src: string, ns: any, mode: string, filename: string, opts: Com
   }
   if (mode === "check" || mode === "check-eval" || mode === "check-single") return null;
   const jsName = `py:<exec-${++execCounter}>`; // no spaces: it may become a //# sourceURL
-  R.scripts.set(jsName, { filename, lines: src.split("\n"), lineMap: compiled.lineMap, globals: new WeakRef(ns) });
+  R.scripts.set(jsName, { filename, lines: src.split("\n"), lineMap: compiled.lineMap, globals: new WeakRef(ns), sage: copts.sage });
   return pyEntry(runInThisContext(compiled.code, { filename: jsName }), ns, R, frameState);
 };
 
@@ -655,9 +660,9 @@ R.loader.resourceNames = (dir: string): string[] | null => {
 };
 
 // CPython's AST of `src` as Python values (lib/ast.py's literal_eval), or its SyntaxError
-R.loader.astTree = (src: string, filename: string, mode: "exec" | "eval") => {
+R.loader.astTree = (src: string, filename: string, mode: "exec" | "eval" | "single" | "func_type", featureVersion?: number) => {
   try {
-    return astValue(rawTree(src, filename, mode, syntaxWarnings(filename), intDigits.max));
+    return astValue(rawTree(src, filename, mode, syntaxWarnings(filename), intDigits.max, featureVersion));
   } catch (e) {
     if (e instanceof PySyntaxError) throw syntaxError(e);
     throw e;

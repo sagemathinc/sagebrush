@@ -7,6 +7,7 @@
 // asks nothing for a job cancelled meanwhile, and checks a new copy though a read of the one before stalled.  In the
 // browser: web/test-ask-again-page.mjs.
 //   bun web/test-ask-again.mjs
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -69,6 +70,17 @@ const J = JSON.stringify;
   const w = await worker((f) => (f.endsWith(".tzif") ? flipped(files.get(f)) : undefined));
   const e = said(() => w.zone("Asia/Tokyo"));
   ok(e === "the zone data's Asia/Tokyo is not the one this worker was built with (tried twice)" && w.asked.length === 3, "a pack wrong twice: refused: " + e);
+}
+// (the Python JIT's compiler, a file of its own: the same second try, and one wrong twice never runs)
+for (const [what, wrong] of [["right the second time", 1], ["wrong twice", 2]]) {
+  const jit = "lib/jit.test.json", said = [];
+  files.set(jit, new TextEncoder().encode(J("globalThis.__JIT_RAN__ = true; module.exports = { host: jitHost };")));
+  const w = await worker((f, i) => (i <= wrong ? flipped(files.get(f)) : undefined));
+  globalThis.__SB_LIB__.jit = { file: jit, sha256: createHash("sha256").update(files.get(jit)).digest("hex") };
+  delete globalThis.__JIT_RAN__;
+  const { loadJit } = await import("./lib-lazy.ts?again=" + n), host = { R: { stderr: { write: (t) => said.push(t) } } }, c = loadJit(host);
+  ok(J(w.asked) === J([[jit, false], [jit, true]]) && (wrong === 1 ? c?.host === host && said.length === 0 : c === null && !globalThis.__JIT_RAN__ && /not the chunk this worker was built with \(tried twice\)/.test(said.join(""))),
+    `the JIT's compiler, ${what}: ${J(w.asked)} ${said.join("").trim()}`);
 }
 {
   const w = await worker((f) => flipped(files.get(f)));

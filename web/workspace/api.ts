@@ -37,12 +37,12 @@ import { isBoard } from "../board/doc";
 import { copyBoardPictures, filePictureNames, type PictureFile, type PictureKeep } from "./board-pictures";
 import { fromNbformat, kernelMode, withCellIds } from "../notebook/nbformat.js";
 import { reserve, tryReserve, type Release } from "./reserve";
-import { lowestWatermark } from "./sync-outbox";
-import { syncState as ledgerState, waitSync as ledgerWait, type SyncAnswer, type SyncLevel, type WaitResult } from "./sync-ledger";
+import { lowestWatermark, syncState as ledgerState, waitSync as ledgerWait, type SyncAnswer, type SyncLevel, type WaitResult } from "./sync-ledger";
 import { entriesOf, fenceCheck, physicalOf, busyError, dropView, rewriting, under, D11, RW, FENCE_READ, STAGE, type ERecord } from "./sync-rewrite";
 import { noteToken, chainOf, HIST_STORES, type Chain } from "../history/tokens";
 import { authorOf, type Author, type Step } from "./author";
 import { BLOB_STORES, BlobError, blobPresent, inBlobReset, readBlob } from "./blobs";
+import type { NoRooms } from "./sync-fetch";
 import { VDUE, VOVER, PINS, SYNC_STORES, RELEASE_STORES, noteChange, unsentOf, pinOfCurrent, charge, release, collapse, scheduleClean, capNow, liveLease, pinTotal, epochOf, finishBackfillFor, afterReleases, GONE, filePage, type Pin } from "./sync-pins";
 
 export type Entry = {
@@ -103,9 +103,11 @@ export type Entry = {
   /** a data file listed from the server: the SHA-256 whose bytes are to be fetched (the fetch queue, index byFetch:
    * design/sync-client.md L1); gone once they are installed, or once the file is written here */
   fetch?: string;
+  /** …the size of the bytes it still has here, which the download replaces (#23025); none here, not there */
+  had?: number;
   /** a data file whose bytes couldn't be downloaded yet (B5): why, and when; `final` when it is set apart for good
    * (sync-fetch.ts finalize), else it is tried again; gone once they are installed or the server lists new bytes */
-  fetchFailed?: { why: string; at: number; final?: boolean };
+  fetchFailed?: { why: string; at: number; final?: boolean; /** (#23025) it waits for room to keep what this device has too: how often there was none, and when it is asked for next */ room?: { n: number; next: number } };
 };
 /** An op's identity as the op left it (design/sync-client.md §3): its identity, the folder it is in (that
  * folder's fid; null for the root, or for something put in Trash itself), its name, its kind, a data file's
@@ -1452,7 +1454,7 @@ export class Workspace {
       }
       return opts.recursive ? ev.subtree(f) : ev.list(f);
     });
-    const shown = all.filter((e) => (opts.recursive || parentOf(e.path) === f) && (within(f, TRASH) || !within(e.path, TRASH)));
+    const shown = all.filter((e) => (opts.recursive || parentOf(e.path) === f) && (within(f, TRASH) || !within(e.path, TRASH))).map((e) => this.withNote(e));
     if (!admit) return shown;
     const folders = new Map(shown.filter((e) => e.kind === "folder").map((e) => [e.path, e]));
     return shown.filter((e) => {
@@ -1527,7 +1529,16 @@ export class Workspace {
   async stat(p: string, opts: Admitted = {}): Promise<Entry | undefined> {
     const q = path(p), admit = admitOf(opts.admit);
     this.open();
-    return inTx(this.ws, "entries", "readonly", async (tx) => (admit ? this.admitIn(tx, admit, "stat", "target", q) : (await entriesOf(tx)).get(q)));
+    const e = await inTx(this.ws, "entries", "readonly", async (tx) => (admit ? this.admitIn(tx, admit, "stat", "target", q) : (await entriesOf(tx)).get(q)));
+    return e && this.withNote(e);
+  }
+  /** (#23025) The files whose download waits for room in this browser (sync-fetch.ts): kept here, so for as long as the
+   * page is open, whatever becomes of the connection. */
+  readonly noRooms: NoRooms = new Map();
+  /** `e` with the note that it waits for room, also where there was none even to write that note on it. */
+  private withNote(e: Entry): Entry {
+    const x = e.fetch && e.fid ? this.noRooms.get(e.fid) : undefined;
+    return x?.note && x.sha256 === e.fetch && x.rev === (e.rev ?? 0) && !(e.fetchFailed && e.fetchFailed.at >= x.note.at) ? { ...e, fetchFailed: x.note } : e;
   }
 
   /** An entry and its contents: a notebook's document, a board's document,
@@ -1680,7 +1691,10 @@ export class Workspace {
     // (each cell with its id: one it was given, or the one the page gives it on every device and load (nbformat.js
     //  cellIdFor), so the notebook stored is the one shown: an agent's notebook that runs by itself is compared by its
     //  cells' ids)
-    const want = { ...rest, cells: withCellIds(ref, rest.cells) };
+    // (and in the form a tab that shows it keeps it, or its record is another document than this one (#15454): an empty
+    //  notebook has one empty cell, and a line of code or Markdown ends in LF alone; a raw cell's text is kept as it is)
+    const given = rest.cells.length ? rest.cells.map((c: any) => (c?.type !== "raw" && typeof c?.code === "string" && c.code.includes("\r") ? { ...c, code: c.code.replace(/\r\n?/g, "\n") } : c)) : [{ code: "" }];
+    const want = { ...rest, cells: withCellIds(ref, given) };
     // (an ok: the record holds this whole document (notebook-form docValue: every field but the store's envelope, each
     // cell whole), its language too if it names one)
     const withMode = want.mode !== undefined, key = docValue(want, withMode);
@@ -2145,6 +2159,7 @@ export class Workspace {
         // (its own bytes now: a fetch of the server's (C5) finds another revision and is discarded)
         delete next.remote;
         delete next.fetch;
+        delete next.had;
         st.put(next);
         await this.log(tx, ops, { op: "write", path: e.path, kind: "file" }, next, undefined, base, !same);
         return next;
@@ -3391,17 +3406,22 @@ export class Workspace {
     }
   }
   /** (sync, #22836) The bytes data file `fid` had here, which a download is about to replace, as a version to keep: null
-   * for none, empty ones, or ones too large to keep (the download still goes on: the server's version is shown). */
-  async replacedVersion(fid: string): Promise<{ v: Version; bytes: Uint8Array } | null> {
-    const bytes = (await inTx(this.ws, "fileBytes", "readonly", (tx) => req(tx.objectStore("fileBytes").get(fid)))) as Uint8Array | undefined;
+   * for none, empty ones, or ones too large to keep (the download still goes on: the server's version is shown).  Read
+   * only while the file still waits for the bytes `sha256`: they are then as large as its `had`, which is reserved. */
+  async replacedVersion(fid: string, sha256: string): Promise<{ v: Version; bytes: Uint8Array } | null> {
+    const bytes = await inTx(this.ws, ["entries", "fileBytes"], "readonly", async (tx) => {
+      const e = (await req(tx.objectStore("entries").index("byIdent").get(fid))) as Entry | undefined;
+      return e?.fetch === sha256 ? ((await req(tx.objectStore("fileBytes").get(fid))) as Uint8Array | undefined) : undefined;
+    });
     if (!bytes?.length || bytes.length > this.limits.maxVersionBytes) return null;
     const v = await this.versionOf({ fid } as Entry, bytes);
     return v && { v, bytes };
   }
-  /** …kept, in the download's transaction (with VERSION_STORES), unless the file's latest version is those bytes. */
+  /** …kept, in the download's transaction (with VERSION_STORES), unless the file's latest version is those bytes (and
+   * will be for a while yet). */
   async keepReplaced(tx: IDBTransaction, { v, bytes }: { v: Version; bytes: Uint8Array }) {
     const latest = await this.latestVersion(tx, v.fid);
-    if (latest?.sha256 !== v.sha256 || latest.t <= v.t - this.limits.maxVersionAgeMs) await this.putVersion(tx, v, bytes);
+    if (latest?.sha256 !== v.sha256 || latest.t <= v.t - this.limits.maxVersionAgeMs / 2) await this.putVersion(tx, v, bytes);
   }
   /** The record of `bytes` kept as `e`'s version (hashed here, before any transaction), or null for a file with no id. */
   private async versionOf(e: Entry, bytes: Uint8Array, sha256?: string): Promise<Version | null> {
