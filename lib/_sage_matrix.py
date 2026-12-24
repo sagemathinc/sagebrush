@@ -73,6 +73,10 @@ def _symbolic_equal(u, v):
     """
     if type(u) is type(v):
         return bool(u == v)
+    if "_TowerPolynomial" in (type(u).__name__, type(v).__name__):
+        # (the t of SR['t'] is no symbol t)
+        p, e = (u, v) if type(u).__name__ == "_TowerPolynomial" else (v, u)
+        return p.is_constant() and _symbolic_equal(p[0], e)
     try:
         u, v = _symbolic_entry(u), _symbolic_entry(v)
     except TypeError:

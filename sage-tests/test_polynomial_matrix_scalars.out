@@ -1,0 +1,704 @@
+SR[t] v + t | TypeError
+SR[t] v - t | TypeError
+SR[t] t + v | TypeError
+SR[t] t - v | TypeError
+SR[t] v + t^2 | TypeError
+SR[t] v - t^2 | TypeError
+SR[t] t^2 + v | TypeError
+SR[t] t^2 - v | TypeError
+SR[t] v + 1 | TypeError
+SR[t] v - 1 | TypeError
+SR[t] 1 + v | TypeError
+SR[t] 1 - v | TypeError
+SR[t] v + 0 | TypeError
+SR[t] v - 0 | TypeError
+SR[t] 0 + v | TypeError
+SR[t] 0 - v | TypeError
+(t, 2*t) (t, 2*t) [  t 2*t] True
+F9 m*a | [a/X   a] | Fraction Field of Multivariate Polynomial Ring in X, Y over Finite Field in a of size 3^2
+F9 a*m | [a/X   a] | Fraction Field of Multivariate Polynomial Ring in X, Y over Finite Field in a of size 3^2
+F9 m*GF(5)(2) | TypeError
+F9 GF(5)(2)*m | TypeError
+F9 m*GF(3)(2) | [(-1)/X     -1] | Fraction Field of Multivariate Polynomial Ring in X, Y over Finite Field in a of size 3^2
+F9 GF(3)(2)*m | [(-1)/X     -1] | Fraction Field of Multivariate Polynomial Ring in X, Y over Finite Field in a of size 3^2
+F9 m*2 | [(-1)/X     -1] | Fraction Field of Multivariate Polynomial Ring in X, Y over Finite Field in a of size 3^2
+F9 2*m | [(-1)/X     -1] | Fraction Field of Multivariate Polynomial Ring in X, Y over Finite Field in a of size 3^2
+F9 m*Zmod(6)(5) | [(-1)/X     -1] | Fraction Field of Multivariate Polynomial Ring in X, Y over Finite Field in a of size 3^2
+F9 Zmod(6)(5)*m | [(-1)/X     -1] | Fraction Field of Multivariate Polynomial Ring in X, Y over Finite Field in a of size 3^2
+F9 v*a | (a/X, a) | Fraction Field of Multivariate Polynomial Ring in X, Y over Finite Field in a of size 3^2
+F9 a*v | (a/X, a) | Fraction Field of Multivariate Polynomial Ring in X, Y over Finite Field in a of size 3^2
+F9 v*GF(5)(2) | TypeError
+F9 GF(5)(2)*v | TypeError
+F9 v*GF(3)(2) | ((-1)/X, -1) | Fraction Field of Multivariate Polynomial Ring in X, Y over Finite Field in a of size 3^2
+F9 GF(3)(2)*v | ((-1)/X, -1) | Fraction Field of Multivariate Polynomial Ring in X, Y over Finite Field in a of size 3^2
+F9 v*2 | ((-1)/X, -1) | Fraction Field of Multivariate Polynomial Ring in X, Y over Finite Field in a of size 3^2
+F9 2*v | ((-1)/X, -1) | Fraction Field of Multivariate Polynomial Ring in X, Y over Finite Field in a of size 3^2
+F9 v*Zmod(6)(5) | ((-1)/X, -1) | Fraction Field of Multivariate Polynomial Ring in X, Y over Finite Field in a of size 3^2
+F9 Zmod(6)(5)*v | ((-1)/X, -1) | Fraction Field of Multivariate Polynomial Ring in X, Y over Finite Field in a of size 3^2
+F9 s*a | [a/X   a]
+[  0 a*X] | Fraction Field of Multivariate Polynomial Ring in X, Y over Finite Field in a of size 3^2
+F9 a*s | [a/X   a]
+[  0 a*X] | Fraction Field of Multivariate Polynomial Ring in X, Y over Finite Field in a of size 3^2
+F9 s*GF(5)(2) | TypeError
+F9 GF(5)(2)*s | TypeError
+F9 s*GF(3)(2) | [(-1)/X     -1]
+[     0     -X] | Fraction Field of Multivariate Polynomial Ring in X, Y over Finite Field in a of size 3^2
+F9 GF(3)(2)*s | [(-1)/X     -1]
+[     0     -X] | Fraction Field of Multivariate Polynomial Ring in X, Y over Finite Field in a of size 3^2
+F9 s*2 | [(-1)/X     -1]
+[     0     -X] | Fraction Field of Multivariate Polynomial Ring in X, Y over Finite Field in a of size 3^2
+F9 2*s | [(-1)/X     -1]
+[     0     -X] | Fraction Field of Multivariate Polynomial Ring in X, Y over Finite Field in a of size 3^2
+F9 s*Zmod(6)(5) | [(-1)/X     -1]
+[     0     -X] | Fraction Field of Multivariate Polynomial Ring in X, Y over Finite Field in a of size 3^2
+F9 Zmod(6)(5)*s | [(-1)/X     -1]
+[     0     -X] | Fraction Field of Multivariate Polynomial Ring in X, Y over Finite Field in a of size 3^2
+F5 m*a | TypeError
+F5 a*m | TypeError
+F5 m*GF(5)(2) | [2/x   2] | Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 5
+F5 GF(5)(2)*m | [2/x   2] | Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 5
+F5 m*GF(3)(2) | TypeError
+F5 GF(3)(2)*m | TypeError
+F5 m*2 | [2/x   2] | Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 5
+F5 2*m | [2/x   2] | Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 5
+F5 m*Zmod(6)(5) | TypeError
+F5 Zmod(6)(5)*m | TypeError
+F5 v*a | TypeError
+F5 a*v | TypeError
+F5 v*GF(5)(2) | (2/x, 2) | Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 5
+F5 GF(5)(2)*v | (2/x, 2) | Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 5
+F5 v*GF(3)(2) | TypeError
+F5 GF(3)(2)*v | TypeError
+F5 v*2 | (2/x, 2) | Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 5
+F5 2*v | (2/x, 2) | Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 5
+F5 v*Zmod(6)(5) | TypeError
+F5 Zmod(6)(5)*v | TypeError
+F5 s*a | TypeError
+F5 a*s | TypeError
+F5 s*GF(5)(2) | [2/x   2]
+[  0 2*x] | Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 5
+F5 GF(5)(2)*s | [2/x   2]
+[  0 2*x] | Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 5
+F5 s*GF(3)(2) | TypeError
+F5 GF(3)(2)*s | TypeError
+F5 s*2 | [2/x   2]
+[  0 2*x] | Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 5
+F5 2*s | [2/x   2]
+[  0 2*x] | Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 5
+F5 s*Zmod(6)(5) | TypeError
+F5 Zmod(6)(5)*s | TypeError
+ZZ m*a | [a/g   a] | Fraction Field of Multivariate Polynomial Ring in g, h over Finite Field in a of size 3^2
+ZZ a*m | [a/g   a] | Fraction Field of Multivariate Polynomial Ring in g, h over Finite Field in a of size 3^2
+ZZ m*GF(5)(2) | [2/g   2] | Fraction Field of Multivariate Polynomial Ring in g, h over Finite Field of size 5
+ZZ GF(5)(2)*m | [2/g   2] | Fraction Field of Multivariate Polynomial Ring in g, h over Finite Field of size 5
+ZZ m*GF(3)(2) | [(-1)/g     -1] | Fraction Field of Multivariate Polynomial Ring in g, h over Finite Field of size 3
+ZZ GF(3)(2)*m | [(-1)/g     -1] | Fraction Field of Multivariate Polynomial Ring in g, h over Finite Field of size 3
+ZZ m*2 | [2/g   2] | Fraction Field of Multivariate Polynomial Ring in g, h over Integer Ring
+ZZ 2*m | [2/g   2] | Fraction Field of Multivariate Polynomial Ring in g, h over Integer Ring
+ZZ m*Zmod(6)(5) | TypeError
+ZZ Zmod(6)(5)*m | TypeError
+ZZ v*a | (a/g, a) | Fraction Field of Multivariate Polynomial Ring in g, h over Finite Field in a of size 3^2
+ZZ a*v | (a/g, a) | Fraction Field of Multivariate Polynomial Ring in g, h over Finite Field in a of size 3^2
+ZZ v*GF(5)(2) | (2/g, 2) | Fraction Field of Multivariate Polynomial Ring in g, h over Finite Field of size 5
+ZZ GF(5)(2)*v | (2/g, 2) | Fraction Field of Multivariate Polynomial Ring in g, h over Finite Field of size 5
+ZZ v*GF(3)(2) | ((-1)/g, -1) | Fraction Field of Multivariate Polynomial Ring in g, h over Finite Field of size 3
+ZZ GF(3)(2)*v | ((-1)/g, -1) | Fraction Field of Multivariate Polynomial Ring in g, h over Finite Field of size 3
+ZZ v*2 | (2/g, 2) | Fraction Field of Multivariate Polynomial Ring in g, h over Integer Ring
+ZZ 2*v | (2/g, 2) | Fraction Field of Multivariate Polynomial Ring in g, h over Integer Ring
+ZZ v*Zmod(6)(5) | TypeError
+ZZ Zmod(6)(5)*v | TypeError
+ZZ s*a | [a/g   a]
+[  0 a*g] | Fraction Field of Multivariate Polynomial Ring in g, h over Finite Field in a of size 3^2
+ZZ a*s | [a/g   a]
+[  0 a*g] | Fraction Field of Multivariate Polynomial Ring in g, h over Finite Field in a of size 3^2
+ZZ s*GF(5)(2) | [2/g   2]
+[  0 2*g] | Fraction Field of Multivariate Polynomial Ring in g, h over Finite Field of size 5
+ZZ GF(5)(2)*s | [2/g   2]
+[  0 2*g] | Fraction Field of Multivariate Polynomial Ring in g, h over Finite Field of size 5
+ZZ s*GF(3)(2) | [(-1)/g     -1]
+[     0     -g] | Fraction Field of Multivariate Polynomial Ring in g, h over Finite Field of size 3
+ZZ GF(3)(2)*s | [(-1)/g     -1]
+[     0     -g] | Fraction Field of Multivariate Polynomial Ring in g, h over Finite Field of size 3
+ZZ s*2 | [2/g   2]
+[  0 2*g] | Fraction Field of Multivariate Polynomial Ring in g, h over Integer Ring
+ZZ 2*s | [2/g   2]
+[  0 2*g] | Fraction Field of Multivariate Polynomial Ring in g, h over Integer Ring
+ZZ s*Zmod(6)(5) | TypeError
+ZZ Zmod(6)(5)*s | TypeError
+K[v0,v1] v*0.5 | (0.500000000000000*v0, 0.500000000000000*v1) | Multivariate Polynomial Ring in v0, v1 over Real Field with 53 bits of precision
+K[v0,v1] 0.5*m | [0.500000000000000*v0    0.500000000000000] | Multivariate Polynomial Ring in v0, v1 over Real Field with 53 bits of precision
+K[v0,v1] v/0.5 | (2.00000000000000*v0, 0.666666666666667) | Multivariate Polynomial Ring in v0, v1 over Real Field with 53 bits of precision
+K[v0,v1] s + 0.5 | [v0 + 0.500000000000000       1.00000000000000]
+[                     0 v1 + 0.500000000000000] | Multivariate Polynomial Ring in v0, v1 over Real Field with 53 bits of precision
+K[v0,v1] s == 0.5 | False
+K[v0,v1] c == 0.5 | False
+K[v0,v1] 0.5 in [s] | False
+K[v0,v1] v*float | (0.5*v0, 0.5*v1) | Multivariate Polynomial Ring in v0, v1 over Real Double Field
+K[v0,v1] float*m | [0.5*v0    0.5] | Multivariate Polynomial Ring in v0, v1 over Real Double Field
+K[v0,v1] v/float | (2.0*v0, 0.6666666666666666) | Multivariate Polynomial Ring in v0, v1 over Real Double Field
+K[v0,v1] s + float | [v0 + 0.5      1.0]
+[       0 v1 + 0.5] | Multivariate Polynomial Ring in v0, v1 over Real Double Field
+K[v0,v1] s == float | False
+K[v0,v1] c == float | False
+K[v0,v1] float in [s] | False
+K[v0,v1] v*RDF(2) | (2.0*v0, 2.0*v1) | Multivariate Polynomial Ring in v0, v1 over Real Double Field
+K[v0,v1] RDF(2)*m | [2.0*v0    2.0] | Multivariate Polynomial Ring in v0, v1 over Real Double Field
+K[v0,v1] v/RDF(2) | (0.5*v0, 0.16666666666666666) | Multivariate Polynomial Ring in v0, v1 over Real Double Field
+K[v0,v1] s + RDF(2) | [v0 + 2.0      1.0]
+[       0 v1 + 2.0] | Multivariate Polynomial Ring in v0, v1 over Real Double Field
+K[v0,v1] s == RDF(2) | False
+K[v0,v1] c == RDF(2) | True
+K[v0,v1] RDF(2) in [s] | False
+K[v0,v1] v*RR(2) | (2.00000000000000*v0, 2.00000000000000*v1) | Multivariate Polynomial Ring in v0, v1 over Real Field with 53 bits of precision
+K[v0,v1] RR(2)*m | [2.00000000000000*v0    2.00000000000000] | Multivariate Polynomial Ring in v0, v1 over Real Field with 53 bits of precision
+K[v0,v1] v/RR(2) | (0.500000000000000*v0, 0.166666666666667) | Multivariate Polynomial Ring in v0, v1 over Real Field with 53 bits of precision
+K[v0,v1] s + RR(2) | [v0 + 2.00000000000000      1.00000000000000]
+[                    0 v1 + 2.00000000000000] | Multivariate Polynomial Ring in v0, v1 over Real Field with 53 bits of precision
+K[v0,v1] s == RR(2) | False
+K[v0,v1] c == RR(2) | True
+K[v0,v1] RR(2) in [s] | False
+K[v0,v1] v*CC(1, 1) | ((1.00000000000000 + 1.00000000000000*I)*v0, (1.00000000000000 + 1.00000000000000*I)*v1) | Multivariate Polynomial Ring in v0, v1 over Complex Field with 53 bits of precision
+K[v0,v1] CC(1, 1)*m | [(1.00000000000000 + 1.00000000000000*I)*v0      1.00000000000000 + 1.00000000000000*I] | Multivariate Polynomial Ring in v0, v1 over Complex Field with 53 bits of precision
+K[v0,v1] v/CC(1, 1) | ((0.500000000000000 - 0.500000000000000*I)*v0, 0.166666666666667 - 0.166666666666667*I) | Multivariate Polynomial Ring in v0, v1 over Complex Field with 53 bits of precision
+K[v0,v1] s + CC(1, 1) | [v0 + 1.00000000000000 + 1.00000000000000*I                           1.00000000000000]
+[                                         0 v1 + 1.00000000000000 + 1.00000000000000*I] | Multivariate Polynomial Ring in v0, v1 over Complex Field with 53 bits of precision
+K[v0,v1] s == CC(1, 1) | False
+K[v0,v1] c == CC(1, 1) | False
+K[v0,v1] CC(1, 1) in [s] | False
+K[v0,v1] v*CDF(1, 1) | ((1.0 + 1.0*I)*v0, (1.0 + 1.0*I)*v1) | Multivariate Polynomial Ring in v0, v1 over Complex Double Field
+K[v0,v1] CDF(1, 1)*m | [(1.0 + 1.0*I)*v0      1.0 + 1.0*I] | Multivariate Polynomial Ring in v0, v1 over Complex Double Field
+K[v0,v1] v/CDF(1, 1) | ((0.4999999999999999 - 0.4999999999999999*I)*v0, 0.16666666666666663 - 0.16666666666666663*I) | Multivariate Polynomial Ring in v0, v1 over Complex Double Field
+K[v0,v1] s + CDF(1, 1) | [v0 + 1.0 + 1.0*I              1.0]
+[               0 v1 + 1.0 + 1.0*I] | Multivariate Polynomial Ring in v0, v1 over Complex Double Field
+K[v0,v1] s == CDF(1, 1) | False
+K[v0,v1] c == CDF(1, 1) | False
+K[v0,v1] CDF(1, 1) in [s] | False
+K[v0,v1] v*RealField(100)(2) | (2.0000000000000000000000000000*v0, 2.0000000000000000000000000000*v1) | Multivariate Polynomial Ring in v0, v1 over Real Field with 100 bits of precision
+K[v0,v1] RealField(100)(2)*m | [2.0000000000000000000000000000*v0    2.0000000000000000000000000000] | Multivariate Polynomial Ring in v0, v1 over Real Field with 100 bits of precision
+K[v0,v1] v/RealField(100)(2) | (0.50000000000000000000000000000*v0, 0.16666666666666666666666666667) | Multivariate Polynomial Ring in v0, v1 over Real Field with 100 bits of precision
+K[v0,v1] s + RealField(100)(2) | [v0 + 2.0000000000000000000000000000      1.0000000000000000000000000000]
+[                                  0 v1 + 2.0000000000000000000000000000] | Multivariate Polynomial Ring in v0, v1 over Real Field with 100 bits of precision
+K[v0,v1] s == RealField(100)(2) | False
+K[v0,v1] c == RealField(100)(2) | True
+K[v0,v1] RealField(100)(2) in [s] | False
+K[v0,v1] v*ComplexField(30)(2) | (2.0000000*v0, 2.0000000*v1) | Multivariate Polynomial Ring in v0, v1 over Complex Field with 30 bits of precision
+K[v0,v1] ComplexField(30)(2)*m | [2.0000000*v0    2.0000000] | Multivariate Polynomial Ring in v0, v1 over Complex Field with 30 bits of precision
+K[v0,v1] v/ComplexField(30)(2) | (0.50000000*v0, 0.16666667) | Multivariate Polynomial Ring in v0, v1 over Complex Field with 30 bits of precision
+K[v0,v1] s + ComplexField(30)(2) | [v0 + 2.0000000      1.0000000]
+[             0 v1 + 2.0000000] | Multivariate Polynomial Ring in v0, v1 over Complex Field with 30 bits of precision
+K[v0,v1] s == ComplexField(30)(2) | False
+K[v0,v1] c == ComplexField(30)(2) | True
+K[v0,v1] ComplexField(30)(2) in [s] | False
+K[v0,v1] mixed | (v0, 0.500000000000000) | Multivariate Polynomial Ring in v0, v1 over Real Field with 53 bits of precision
+K[v0,v1] vector | v0 + 2.0 | Real Double Field
+K[u] v*0.5 | (0.500000000000000*u, 0.500000000000000*u) | Univariate Polynomial Ring in u over Real Field with 53 bits of precision
+K[u] 0.5*m | [0.500000000000000*u   0.500000000000000] | Univariate Polynomial Ring in u over Real Field with 53 bits of precision
+K[u] v/0.5 | (2.00000000000000*u, 0.666666666666667) | Univariate Polynomial Ring in u over Real Field with 53 bits of precision
+K[u] s + 0.5 | [u + 0.500000000000000      1.00000000000000]
+[                    0 u + 0.500000000000000] | Univariate Polynomial Ring in u over Real Field with 53 bits of precision
+K[u] s == 0.5 | False
+K[u] c == 0.5 | False
+K[u] 0.5 in [s] | False
+K[u] v*float | (0.5*u, 0.5*u) | Univariate Polynomial Ring in u over Real Double Field
+K[u] float*m | [0.5*u   0.5] | Univariate Polynomial Ring in u over Real Double Field
+K[u] v/float | (2.0*u, 0.6666666666666666) | Univariate Polynomial Ring in u over Real Double Field
+K[u] s + float | [u + 0.5     1.0]
+[      0 u + 0.5] | Univariate Polynomial Ring in u over Real Double Field
+K[u] s == float | False
+K[u] c == float | False
+K[u] float in [s] | False
+K[u] v*RDF(2) | (2.0*u, 2.0*u) | Univariate Polynomial Ring in u over Real Double Field
+K[u] RDF(2)*m | [2.0*u   2.0] | Univariate Polynomial Ring in u over Real Double Field
+K[u] v/RDF(2) | (0.5*u, 0.16666666666666666) | Univariate Polynomial Ring in u over Real Double Field
+K[u] s + RDF(2) | [u + 2.0     1.0]
+[      0 u + 2.0] | Univariate Polynomial Ring in u over Real Double Field
+K[u] s == RDF(2) | False
+K[u] c == RDF(2) | True
+K[u] RDF(2) in [s] | False
+K[u] v*RR(2) | (2.00000000000000*u, 2.00000000000000*u) | Univariate Polynomial Ring in u over Real Field with 53 bits of precision
+K[u] RR(2)*m | [2.00000000000000*u   2.00000000000000] | Univariate Polynomial Ring in u over Real Field with 53 bits of precision
+K[u] v/RR(2) | (0.500000000000000*u, 0.166666666666667) | Univariate Polynomial Ring in u over Real Field with 53 bits of precision
+K[u] s + RR(2) | [u + 2.00000000000000     1.00000000000000]
+[                   0 u + 2.00000000000000] | Univariate Polynomial Ring in u over Real Field with 53 bits of precision
+K[u] s == RR(2) | False
+K[u] c == RR(2) | True
+K[u] RR(2) in [s] | False
+K[u] v*CC(1, 1) | ((1.00000000000000 + I)*u, (1.00000000000000 + I)*u) | Univariate Polynomial Ring in u over Complex Field with 53 bits of precision
+K[u] CC(1, 1)*m | [(1.00000000000000 + I)*u     1.00000000000000 + I] | Univariate Polynomial Ring in u over Complex Field with 53 bits of precision
+K[u] v/CC(1, 1) | ((0.500000000000000 - 0.500000000000000*I)*u, 0.166666666666667 - 0.166666666666667*I) | Univariate Polynomial Ring in u over Complex Field with 53 bits of precision
+K[u] s + CC(1, 1) | [u + 1.00000000000000 + I         1.00000000000000]
+[                       0 u + 1.00000000000000 + I] | Univariate Polynomial Ring in u over Complex Field with 53 bits of precision
+K[u] s == CC(1, 1) | False
+K[u] c == CC(1, 1) | False
+K[u] CC(1, 1) in [s] | False
+K[u] v*CDF(1, 1) | ((1.0 + I)*u, (1.0 + I)*u) | Univariate Polynomial Ring in u over Complex Double Field
+K[u] CDF(1, 1)*m | [(1.0 + I)*u     1.0 + I] | Univariate Polynomial Ring in u over Complex Double Field
+K[u] v/CDF(1, 1) | ((0.4999999999999999 - 0.4999999999999999*I)*u, 0.16666666666666663 - 0.16666666666666663*I) | Univariate Polynomial Ring in u over Complex Double Field
+K[u] s + CDF(1, 1) | [u + 1.0 + I         1.0]
+[          0 u + 1.0 + I] | Univariate Polynomial Ring in u over Complex Double Field
+K[u] s == CDF(1, 1) | False
+K[u] c == CDF(1, 1) | False
+K[u] CDF(1, 1) in [s] | False
+K[u] v*RealField(100)(2) | (2.0000000000000000000000000000*u, 2.0000000000000000000000000000*u) | Univariate Polynomial Ring in u over Real Field with 100 bits of precision
+K[u] RealField(100)(2)*m | [2.0000000000000000000000000000*u   2.0000000000000000000000000000] | Univariate Polynomial Ring in u over Real Field with 100 bits of precision
+K[u] v/RealField(100)(2) | (0.50000000000000000000000000000*u, 0.16666666666666666666666666667) | Univariate Polynomial Ring in u over Real Field with 100 bits of precision
+K[u] s + RealField(100)(2) | [u + 2.0000000000000000000000000000     1.0000000000000000000000000000]
+[                                 0 u + 2.0000000000000000000000000000] | Univariate Polynomial Ring in u over Real Field with 100 bits of precision
+K[u] s == RealField(100)(2) | False
+K[u] c == RealField(100)(2) | True
+K[u] RealField(100)(2) in [s] | False
+K[u] v*ComplexField(30)(2) | (2.0000000*u, 2.0000000*u) | Univariate Polynomial Ring in u over Complex Field with 30 bits of precision
+K[u] ComplexField(30)(2)*m | [2.0000000*u   2.0000000] | Univariate Polynomial Ring in u over Complex Field with 30 bits of precision
+K[u] v/ComplexField(30)(2) | (0.50000000*u, 0.16666667) | Univariate Polynomial Ring in u over Complex Field with 30 bits of precision
+K[u] s + ComplexField(30)(2) | [u + 2.0000000     1.0000000]
+[            0 u + 2.0000000] | Univariate Polynomial Ring in u over Complex Field with 30 bits of precision
+K[u] s == ComplexField(30)(2) | False
+K[u] c == ComplexField(30)(2) | True
+K[u] ComplexField(30)(2) in [s] | False
+K[u] mixed | (u, 0.500000000000000) | Univariate Polynomial Ring in u over Real Field with 53 bits of precision
+K[u] vector | u + 2.0 | Real Double Field
+C5[w0,w1] v*0.5 | (0.500000000000000*w0, 0.500000000000000*w1) | Multivariate Polynomial Ring in w0, w1 over Complex Field with 53 bits of precision
+C5[w0,w1] 0.5*m | [0.500000000000000*w0    0.500000000000000] | Multivariate Polynomial Ring in w0, w1 over Complex Field with 53 bits of precision
+C5[w0,w1] v/0.5 | (2.00000000000000*w0, 0.666666666666667) | Multivariate Polynomial Ring in w0, w1 over Complex Field with 53 bits of precision
+C5[w0,w1] s + 0.5 | [w0 + 0.500000000000000       1.00000000000000]
+[                     0 w1 + 0.500000000000000] | Multivariate Polynomial Ring in w0, w1 over Complex Field with 53 bits of precision
+C5[w0,w1] s == 0.5 | False
+C5[w0,w1] c == 0.5 | False
+C5[w0,w1] 0.5 in [s] | False
+C5[w0,w1] v*float | (0.5*w0, 0.5*w1) | Multivariate Polynomial Ring in w0, w1 over Complex Double Field
+C5[w0,w1] float*m | [0.5*w0    0.5] | Multivariate Polynomial Ring in w0, w1 over Complex Double Field
+C5[w0,w1] v/float | (2.0*w0, 0.6666666666666666) | Multivariate Polynomial Ring in w0, w1 over Complex Double Field
+C5[w0,w1] s + float | [w0 + 0.5      1.0]
+[       0 w1 + 0.5] | Multivariate Polynomial Ring in w0, w1 over Complex Double Field
+C5[w0,w1] s == float | False
+C5[w0,w1] c == float | False
+C5[w0,w1] float in [s] | False
+C5[w0,w1] v*RDF(2) | (2.0*w0, 2.0*w1) | Multivariate Polynomial Ring in w0, w1 over Complex Double Field
+C5[w0,w1] RDF(2)*m | [2.0*w0    2.0] | Multivariate Polynomial Ring in w0, w1 over Complex Double Field
+C5[w0,w1] v/RDF(2) | (0.5*w0, 0.16666666666666666) | Multivariate Polynomial Ring in w0, w1 over Complex Double Field
+C5[w0,w1] s + RDF(2) | [w0 + 2.0      1.0]
+[       0 w1 + 2.0] | Multivariate Polynomial Ring in w0, w1 over Complex Double Field
+C5[w0,w1] s == RDF(2) | False
+C5[w0,w1] c == RDF(2) | True
+C5[w0,w1] RDF(2) in [s] | False
+C5[w0,w1] v*RR(2) | (2.00000000000000*w0, 2.00000000000000*w1) | Multivariate Polynomial Ring in w0, w1 over Complex Field with 53 bits of precision
+C5[w0,w1] RR(2)*m | [2.00000000000000*w0    2.00000000000000] | Multivariate Polynomial Ring in w0, w1 over Complex Field with 53 bits of precision
+C5[w0,w1] v/RR(2) | (0.500000000000000*w0, 0.166666666666667) | Multivariate Polynomial Ring in w0, w1 over Complex Field with 53 bits of precision
+C5[w0,w1] s + RR(2) | [w0 + 2.00000000000000      1.00000000000000]
+[                    0 w1 + 2.00000000000000] | Multivariate Polynomial Ring in w0, w1 over Complex Field with 53 bits of precision
+C5[w0,w1] s == RR(2) | False
+C5[w0,w1] c == RR(2) | True
+C5[w0,w1] RR(2) in [s] | False
+C5[w0,w1] v*CC(1, 1) | ((1.00000000000000 + 1.00000000000000*I)*w0, (1.00000000000000 + 1.00000000000000*I)*w1) | Multivariate Polynomial Ring in w0, w1 over Complex Field with 53 bits of precision
+C5[w0,w1] CC(1, 1)*m | [(1.00000000000000 + 1.00000000000000*I)*w0      1.00000000000000 + 1.00000000000000*I] | Multivariate Polynomial Ring in w0, w1 over Complex Field with 53 bits of precision
+C5[w0,w1] v/CC(1, 1) | ((0.500000000000000 - 0.500000000000000*I)*w0, 0.166666666666667 - 0.166666666666667*I) | Multivariate Polynomial Ring in w0, w1 over Complex Field with 53 bits of precision
+C5[w0,w1] s + CC(1, 1) | [w0 + 1.00000000000000 + 1.00000000000000*I                           1.00000000000000]
+[                                         0 w1 + 1.00000000000000 + 1.00000000000000*I] | Multivariate Polynomial Ring in w0, w1 over Complex Field with 53 bits of precision
+C5[w0,w1] s == CC(1, 1) | False
+C5[w0,w1] c == CC(1, 1) | False
+C5[w0,w1] CC(1, 1) in [s] | False
+C5[w0,w1] v*CDF(1, 1) | ((1.0 + 1.0*I)*w0, (1.0 + 1.0*I)*w1) | Multivariate Polynomial Ring in w0, w1 over Complex Double Field
+C5[w0,w1] CDF(1, 1)*m | [(1.0 + 1.0*I)*w0      1.0 + 1.0*I] | Multivariate Polynomial Ring in w0, w1 over Complex Double Field
+C5[w0,w1] v/CDF(1, 1) | ((0.4999999999999999 - 0.4999999999999999*I)*w0, 0.16666666666666663 - 0.16666666666666663*I) | Multivariate Polynomial Ring in w0, w1 over Complex Double Field
+C5[w0,w1] s + CDF(1, 1) | [w0 + 1.0 + 1.0*I              1.0]
+[               0 w1 + 1.0 + 1.0*I] | Multivariate Polynomial Ring in w0, w1 over Complex Double Field
+C5[w0,w1] s == CDF(1, 1) | False
+C5[w0,w1] c == CDF(1, 1) | False
+C5[w0,w1] CDF(1, 1) in [s] | False
+C5[w0,w1] v*RealField(100)(2) | (2.0000000000000000000000000000*w0, 2.0000000000000000000000000000*w1) | Multivariate Polynomial Ring in w0, w1 over Complex Field with 100 bits of precision
+C5[w0,w1] RealField(100)(2)*m | [2.0000000000000000000000000000*w0    2.0000000000000000000000000000] | Multivariate Polynomial Ring in w0, w1 over Complex Field with 100 bits of precision
+C5[w0,w1] v/RealField(100)(2) | (0.50000000000000000000000000000*w0, 0.16666666666666666666666666667) | Multivariate Polynomial Ring in w0, w1 over Complex Field with 100 bits of precision
+C5[w0,w1] s + RealField(100)(2) | [w0 + 2.0000000000000000000000000000      1.0000000000000000000000000000]
+[                                  0 w1 + 2.0000000000000000000000000000] | Multivariate Polynomial Ring in w0, w1 over Complex Field with 100 bits of precision
+C5[w0,w1] s == RealField(100)(2) | False
+C5[w0,w1] c == RealField(100)(2) | True
+C5[w0,w1] RealField(100)(2) in [s] | False
+C5[w0,w1] v*ComplexField(30)(2) | (2.0000000*w0, 2.0000000*w1) | Multivariate Polynomial Ring in w0, w1 over Complex Field with 30 bits of precision
+C5[w0,w1] ComplexField(30)(2)*m | [2.0000000*w0    2.0000000] | Multivariate Polynomial Ring in w0, w1 over Complex Field with 30 bits of precision
+C5[w0,w1] v/ComplexField(30)(2) | (0.50000000*w0, 0.16666667) | Multivariate Polynomial Ring in w0, w1 over Complex Field with 30 bits of precision
+C5[w0,w1] s + ComplexField(30)(2) | [w0 + 2.0000000      1.0000000]
+[             0 w1 + 2.0000000] | Multivariate Polynomial Ring in w0, w1 over Complex Field with 30 bits of precision
+C5[w0,w1] s == ComplexField(30)(2) | False
+C5[w0,w1] c == ComplexField(30)(2) | True
+C5[w0,w1] ComplexField(30)(2) in [s] | False
+C5[w0,w1] mixed | (w0, 0.500000000000000) | Multivariate Polynomial Ring in w0, w1 over Complex Field with 53 bits of precision
+C5[w0,w1] vector | w0 + 2.0 | Complex Double Field
+no embedding v*0.5 | TypeError
+no embedding 0.5*m | TypeError
+no embedding s == 0.5 | False
+no embedding c == 0.5 | False
+no embedding 0.5 in [s] | False
+no embedding v*float | TypeError
+no embedding float*m | TypeError
+no embedding s == float | False
+no embedding c == float | False
+no embedding float in [s] | False
+no embedding v*RDF(2) | TypeError
+no embedding RDF(2)*m | TypeError
+no embedding s == RDF(2) | False
+no embedding c == RDF(2) | False
+no embedding RDF(2) in [s] | False
+no embedding v*RR(2) | TypeError
+no embedding RR(2)*m | TypeError
+no embedding s == RR(2) | False
+no embedding c == RR(2) | False
+no embedding RR(2) in [s] | False
+no embedding v*CC(1, 1) | TypeError
+no embedding CC(1, 1)*m | TypeError
+no embedding s == CC(1, 1) | False
+no embedding c == CC(1, 1) | False
+no embedding CC(1, 1) in [s] | False
+no embedding v*CDF(1, 1) | TypeError
+no embedding CDF(1, 1)*m | TypeError
+no embedding s == CDF(1, 1) | False
+no embedding c == CDF(1, 1) | False
+no embedding CDF(1, 1) in [s] | False
+no embedding v*RealField(100)(2) | TypeError
+no embedding RealField(100)(2)*m | TypeError
+no embedding s == RealField(100)(2) | False
+no embedding c == RealField(100)(2) | False
+no embedding RealField(100)(2) in [s] | False
+no embedding v*ComplexField(30)(2) | TypeError
+no embedding ComplexField(30)(2)*m | TypeError
+no embedding s == ComplexField(30)(2) | False
+no embedding c == ComplexField(30)(2) | False
+no embedding ComplexField(30)(2) in [s] | False
+no embedding mixed | TypeError
+no embedding vector | TypeError
+RR s == sqrt(2) | False
+RR sqrt(2) != s | True
+RR 1 == sqrt(2) | False
+RR s == zeta5 | False
+RR zeta5 != s | True
+RR 1 == zeta5 | False
+RR s == 1/3 in K | False
+RR 1/3 in K != s | True
+RR 1 == 1/3 in K | False
+RR v*(1/3 in K) | (0.333333333333333*u, 0.333333333333333) | Univariate Polynomial Ring in u over Real Field with 53 bits of precision
+RR v/0 | ZeroDivisionError
+RR A/0 | ZeroDivisionError
+RR v/QQ(0) | ZeroDivisionError
+RR A/QQ(0) | ZeroDivisionError
+RR v/0.0 | (+infinity*u + NaN, +infinity) | Univariate Polynomial Ring in u over Real Field with 53 bits of precision
+RR A/0.0 | [+infinity*u + NaN         +infinity]
+[+infinity*u + NaN +infinity*u + NaN] | Univariate Polynomial Ring in u over Real Field with 53 bits of precision
+RR v/float 0 | (+infinity*u + NaN, +infinity) | Univariate Polynomial Ring in u over Real Field with 53 bits of precision
+RR A/float 0 | [+infinity*u + NaN         +infinity]
+[+infinity*u + NaN +infinity*u + NaN] | Univariate Polynomial Ring in u over Real Field with 53 bits of precision
+RR s == sqrt(2) | False
+RR sqrt(2) != s | True
+RR 1 == sqrt(2) | False
+RR s == zeta5 | False
+RR zeta5 != s | True
+RR 1 == zeta5 | False
+RR s == 1/3 in K | False
+RR 1/3 in K != s | True
+RR 1 == 1/3 in K | False
+RR v*(1/3 in K) | (0.333333333333333*X, 0.333333333333333) | Multivariate Polynomial Ring in X, Y over Real Field with 53 bits of precision
+RR v/0 | ZeroDivisionError
+RR A/0 | ZeroDivisionError
+RR v/QQ(0) | ZeroDivisionError
+RR A/QQ(0) | ZeroDivisionError
+RR v/0.0 | (+infinity*X, +infinity) | Multivariate Polynomial Ring in X, Y over Real Field with 53 bits of precision
+RR A/0.0 | [+infinity*X   +infinity]
+[+infinity*Y +infinity*Y] | Multivariate Polynomial Ring in X, Y over Real Field with 53 bits of precision
+RR v/float 0 | (+infinity*X, +infinity) | Multivariate Polynomial Ring in X, Y over Real Field with 53 bits of precision
+RR A/float 0 | [+infinity*X   +infinity]
+[+infinity*Y +infinity*Y] | Multivariate Polynomial Ring in X, Y over Real Field with 53 bits of precision
+CC s == sqrt(2) | False
+CC sqrt(2) != s | True
+CC 1 == sqrt(2) | False
+CC s == zeta5 | False
+CC zeta5 != s | True
+CC 1 == zeta5 | False
+CC s == 1/3 in K | False
+CC 1/3 in K != s | True
+CC 1 == 1/3 in K | False
+CC v*(1/3 in K) | (0.333333333333333*u, 0.333333333333333) | Univariate Polynomial Ring in u over Complex Field with 53 bits of precision
+CC v/0 | ZeroDivisionError
+CC A/0 | ZeroDivisionError
+CC v/QQ(0) | ZeroDivisionError
+CC A/QQ(0) | ZeroDivisionError
+CC s == sqrt(2) | False
+CC sqrt(2) != s | True
+CC 1 == sqrt(2) | False
+CC s == zeta5 | False
+CC zeta5 != s | True
+CC 1 == zeta5 | False
+CC s == 1/3 in K | False
+CC 1/3 in K != s | True
+CC 1 == 1/3 in K | False
+CC v*(1/3 in K) | (0.333333333333333*X, 0.333333333333333) | Multivariate Polynomial Ring in X, Y over Complex Field with 53 bits of precision
+CC v/0 | ZeroDivisionError
+CC A/0 | ZeroDivisionError
+CC v/QQ(0) | ZeroDivisionError
+CC A/QQ(0) | ZeroDivisionError
+RDF s == sqrt(2) | False
+RDF sqrt(2) != s | True
+RDF 1 == sqrt(2) | False
+RDF s == zeta5 | False
+RDF zeta5 != s | True
+RDF 1 == zeta5 | False
+RDF s == 1/3 in K | False
+RDF 1/3 in K != s | True
+RDF 1 == 1/3 in K | False
+RDF v*(1/3 in K) | (0.3333333333333333*u, 0.3333333333333333) | Univariate Polynomial Ring in u over Real Double Field
+RDF v/0 | ZeroDivisionError
+RDF A/0 | ZeroDivisionError
+RDF v/QQ(0) | ZeroDivisionError
+RDF A/QQ(0) | ZeroDivisionError
+RDF s == sqrt(2) | False
+RDF sqrt(2) != s | True
+RDF 1 == sqrt(2) | False
+RDF s == zeta5 | False
+RDF zeta5 != s | True
+RDF 1 == zeta5 | False
+RDF s == 1/3 in K | False
+RDF 1/3 in K != s | True
+RDF 1 == 1/3 in K | False
+RDF v*(1/3 in K) | (0.3333333333333333*X, 0.3333333333333333) | Multivariate Polynomial Ring in X, Y over Real Double Field
+RDF v/0 | ZeroDivisionError
+RDF A/0 | ZeroDivisionError
+RDF v/QQ(0) | ZeroDivisionError
+RDF A/QQ(0) | ZeroDivisionError
+CDF s == sqrt(2) | False
+CDF sqrt(2) != s | True
+CDF 1 == sqrt(2) | False
+CDF s == zeta5 | False
+CDF zeta5 != s | True
+CDF 1 == zeta5 | False
+CDF s == 1/3 in K | False
+CDF 1/3 in K != s | True
+CDF 1 == 1/3 in K | False
+CDF v*(1/3 in K) | (0.3333333333333333*u, 0.3333333333333333) | Univariate Polynomial Ring in u over Complex Double Field
+CDF v/0 | ZeroDivisionError
+CDF A/0 | ZeroDivisionError
+CDF v/QQ(0) | ZeroDivisionError
+CDF A/QQ(0) | ZeroDivisionError
+CDF s == sqrt(2) | False
+CDF sqrt(2) != s | True
+CDF 1 == sqrt(2) | False
+CDF s == zeta5 | False
+CDF zeta5 != s | True
+CDF 1 == zeta5 | False
+CDF s == 1/3 in K | False
+CDF 1/3 in K != s | True
+CDF 1 == 1/3 in K | False
+CDF v*(1/3 in K) | (0.3333333333333333*X, 0.3333333333333333) | Multivariate Polynomial Ring in X, Y over Complex Double Field
+CDF v/0 | ZeroDivisionError
+CDF A/0 | ZeroDivisionError
+CDF v/QQ(0) | ZeroDivisionError
+CDF A/QQ(0) | ZeroDivisionError
+RealField(30) s == sqrt(2) | False
+RealField(30) sqrt(2) != s | True
+RealField(30) 1 == sqrt(2) | False
+RealField(30) s == zeta5 | False
+RealField(30) zeta5 != s | True
+RealField(30) 1 == zeta5 | False
+RealField(30) s == 1/3 in K | False
+RealField(30) 1/3 in K != s | True
+RealField(30) 1 == 1/3 in K | False
+RealField(30) v*(1/3 in K) | (0.33333333*u, 0.33333333) | Univariate Polynomial Ring in u over Real Field with 30 bits of precision
+RealField(30) v/0 | ZeroDivisionError
+RealField(30) A/0 | ZeroDivisionError
+RealField(30) v/QQ(0) | ZeroDivisionError
+RealField(30) A/QQ(0) | ZeroDivisionError
+RealField(30) s == sqrt(2) | False
+RealField(30) sqrt(2) != s | True
+RealField(30) 1 == sqrt(2) | False
+RealField(30) s == zeta5 | False
+RealField(30) zeta5 != s | True
+RealField(30) 1 == zeta5 | False
+RealField(30) s == 1/3 in K | False
+RealField(30) 1/3 in K != s | True
+RealField(30) 1 == 1/3 in K | False
+RealField(30) v*(1/3 in K) | (0.33333333*X, 0.33333333) | Multivariate Polynomial Ring in X, Y over Real Field with 30 bits of precision
+RealField(30) v/0 | ZeroDivisionError
+RealField(30) A/0 | ZeroDivisionError
+RealField(30) v/QQ(0) | ZeroDivisionError
+RealField(30) A/QQ(0) | ZeroDivisionError
+Real Field with 53 bits of precision Multivariate Polynomial Ring in X, Y over Real Field with 53 bits of precision True 1 0 0
+Complex Field with 53 bits of precision Multivariate Polynomial Ring in X, Y over Complex Field with 53 bits of precision True 1 0 0
+Real Double Field Multivariate Polynomial Ring in X, Y over Real Double Field True 1 0 0
+Complex Double Field Multivariate Polynomial Ring in X, Y over Complex Double Field True 1 0 0
+K[v0,v1] [2, 1; 0, 2] == 2.0 | False
+K[v0,v1] [p, 0; 0, p] == 2.0 | False
+K[v0,v1] [2, 0; 0, 2] == 2.0 | True
+K[v0,v1] [2, 1; 0, 2] == 0.0 | False
+K[v0,v1] [p, 0; 0, p] == 0.0 | False
+K[v0,v1] [2, 0; 0, 2] == 0.0 | False
+K[v0,v1] [2, 1; 0, 2] == AA(2) | False
+K[v0,v1] [p, 0; 0, p] == AA(2) | False
+K[v0,v1] [2, 0; 0, 2] == AA(2) | True
+K[v0,v1] [2, 1; 0, 2] == K(2) | False
+K[v0,v1] [p, 0; 0, p] == K(2) | False
+K[v0,v1] [2, 0; 0, 2] == K(2) | True
+K[u] [2, 1; 0, 2] == 2.0 | False
+K[u] [p, 0; 0, p] == 2.0 | False
+K[u] [2, 0; 0, 2] == 2.0 | True
+K[u] [2, 1; 0, 2] == 0.0 | False
+K[u] [p, 0; 0, p] == 0.0 | False
+K[u] [2, 0; 0, 2] == 0.0 | False
+K[u] [2, 1; 0, 2] == AA(2) | False
+K[u] [p, 0; 0, p] == AA(2) | False
+K[u] [2, 0; 0, 2] == AA(2) | True
+K[u] [2, 1; 0, 2] == K(2) | False
+K[u] [p, 0; 0, p] == K(2) | False
+K[u] [2, 0; 0, 2] == K(2) | True
+SR[X,Y] [2, 1; 0, 2] == 2.0 | False
+SR[X,Y] [p, 0; 0, p] == 2.0 | False
+SR[X,Y] [2, 0; 0, 2] == 2.0 | True
+SR[X,Y] [2, 1; 0, 2] == 0.0 | False
+SR[X,Y] [p, 0; 0, p] == 0.0 | False
+SR[X,Y] [2, 0; 0, 2] == 0.0 | False
+SR[X,Y] [2, 1; 0, 2] == AA(2) | False
+SR[X,Y] [p, 0; 0, p] == AA(2) | False
+SR[X,Y] [2, 0; 0, 2] == AA(2) | True
+SR[X,Y] [2, 1; 0, 2] == K(2) | False
+SR[X,Y] [p, 0; 0, p] == K(2) | False
+SR[X,Y] [2, 0; 0, 2] == K(2) | True
+RR[X,Y] [2, 1; 0, 2] == 2.0 | False
+RR[X,Y] [p, 0; 0, p] == 2.0 | False
+RR[X,Y] [2, 0; 0, 2] == 2.0 | True
+RR[X,Y] [2, 1; 0, 2] == 0.0 | False
+RR[X,Y] [p, 0; 0, p] == 0.0 | False
+RR[X,Y] [2, 0; 0, 2] == 0.0 | False
+RR[X,Y] [2, 1; 0, 2] == AA(2) | False
+RR[X,Y] [p, 0; 0, p] == AA(2) | False
+RR[X,Y] [2, 0; 0, 2] == AA(2) | True
+RR[X,Y] [2, 1; 0, 2] == K(2) | False
+RR[X,Y] [p, 0; 0, p] == K(2) | False
+RR[X,Y] [2, 0; 0, 2] == K(2) | True
+RR RDF Univariate Polynomial Ring in u over Real Field with 53 bits of precision | Univariate Polynomial Ring in u over Real Field with 53 bits of precision | Univariate Polynomial Ring in u over Real Field with 53 bits of precision | Univariate Polynomial Ring in u over Real Field with 53 bits of precision | Real Field with 53 bits of precision
+RR CDF Univariate Polynomial Ring in u over Complex Field with 53 bits of precision | Univariate Polynomial Ring in u over Complex Field with 53 bits of precision | Univariate Polynomial Ring in u over Complex Field with 53 bits of precision | Univariate Polynomial Ring in u over Complex Field with 53 bits of precision | Complex Double Field
+RR CC Univariate Polynomial Ring in u over Complex Field with 53 bits of precision | Univariate Polynomial Ring in u over Complex Field with 53 bits of precision | Univariate Polynomial Ring in u over Complex Field with 53 bits of precision | Univariate Polynomial Ring in u over Complex Field with 53 bits of precision | Complex Field with 53 bits of precision
+RR RR Univariate Polynomial Ring in u over Real Field with 53 bits of precision | Univariate Polynomial Ring in u over Real Field with 53 bits of precision | Univariate Polynomial Ring in u over Real Field with 53 bits of precision | Univariate Polynomial Ring in u over Real Field with 53 bits of precision | Real Field with 53 bits of precision
+RealField(100) RDF Univariate Polynomial Ring in u over Real Field with 53 bits of precision | Univariate Polynomial Ring in u over Real Field with 53 bits of precision | Univariate Polynomial Ring in u over Real Field with 53 bits of precision | Univariate Polynomial Ring in u over Real Field with 53 bits of precision | Real Double Field
+RealField(100) CDF Univariate Polynomial Ring in u over Complex Field with 53 bits of precision | Univariate Polynomial Ring in u over Complex Field with 53 bits of precision | Univariate Polynomial Ring in u over Complex Field with 53 bits of precision | Univariate Polynomial Ring in u over Complex Field with 53 bits of precision | Complex Double Field
+RealField(100) CC Univariate Polynomial Ring in u over Complex Field with 53 bits of precision | Univariate Polynomial Ring in u over Complex Field with 53 bits of precision | Univariate Polynomial Ring in u over Complex Field with 53 bits of precision | Univariate Polynomial Ring in u over Complex Field with 53 bits of precision | Complex Field with 53 bits of precision
+RealField(100) RR Univariate Polynomial Ring in u over Real Field with 53 bits of precision | Univariate Polynomial Ring in u over Real Field with 53 bits of precision | Univariate Polynomial Ring in u over Real Field with 53 bits of precision | Univariate Polynomial Ring in u over Real Field with 53 bits of precision | Real Field with 53 bits of precision
+ComplexField(100) RDF Univariate Polynomial Ring in u over Complex Field with 53 bits of precision | Univariate Polynomial Ring in u over Complex Field with 53 bits of precision | Univariate Polynomial Ring in u over Complex Field with 53 bits of precision | Univariate Polynomial Ring in u over Complex Field with 53 bits of precision | Complex Field with 53 bits of precision
+ComplexField(100) CDF Univariate Polynomial Ring in u over Complex Field with 53 bits of precision | Univariate Polynomial Ring in u over Complex Field with 53 bits of precision | Univariate Polynomial Ring in u over Complex Field with 53 bits of precision | Univariate Polynomial Ring in u over Complex Field with 53 bits of precision | Complex Double Field
+ComplexField(100) CC Univariate Polynomial Ring in u over Complex Field with 53 bits of precision | Univariate Polynomial Ring in u over Complex Field with 53 bits of precision | Univariate Polynomial Ring in u over Complex Field with 53 bits of precision | Univariate Polynomial Ring in u over Complex Field with 53 bits of precision | Complex Field with 53 bits of precision
+ComplexField(100) RR Univariate Polynomial Ring in u over Complex Field with 53 bits of precision | Univariate Polynomial Ring in u over Complex Field with 53 bits of precision | Univariate Polynomial Ring in u over Complex Field with 53 bits of precision | Univariate Polynomial Ring in u over Complex Field with 53 bits of precision | Complex Field with 53 bits of precision
+RDF RDF Univariate Polynomial Ring in u over Real Double Field | Univariate Polynomial Ring in u over Real Double Field | Univariate Polynomial Ring in u over Real Double Field | Univariate Polynomial Ring in u over Real Double Field | Real Double Field
+RDF CDF Univariate Polynomial Ring in u over Complex Double Field | Univariate Polynomial Ring in u over Complex Double Field | Univariate Polynomial Ring in u over Complex Double Field | Univariate Polynomial Ring in u over Complex Double Field | Complex Double Field
+RDF CC Univariate Polynomial Ring in u over Complex Field with 53 bits of precision | Univariate Polynomial Ring in u over Complex Field with 53 bits of precision | Univariate Polynomial Ring in u over Complex Field with 53 bits of precision | Univariate Polynomial Ring in u over Complex Field with 53 bits of precision | Complex Field with 53 bits of precision
+RDF RR Univariate Polynomial Ring in u over Real Double Field | Univariate Polynomial Ring in u over Real Double Field | Univariate Polynomial Ring in u over Real Double Field | Univariate Polynomial Ring in u over Real Double Field | Real Double Field
+RR[u] v*I | (I*u, I) | Univariate Polynomial Ring in u over Complex Field with 53 bits of precision
+CC[X,Y] v*I | (1.00000000000000*I*X, 1.00000000000000*I) | Multivariate Polynomial Ring in X, Y over Complex Field with 53 bits of precision
+SR[X,Y] s == sqrt(2) in QQbar | False
+SR[X,Y] in sqrt(2) in QQbar | False
+SR[X,Y] 1 == sqrt(2) in QQbar | False
+SR[X,Y] s == sqrt(2) in AA | False
+SR[X,Y] in sqrt(2) in AA | False
+SR[X,Y] 1 == sqrt(2) in AA | False
+SR[X,Y] s == 1 | False
+SR[X,Y] in 1 | False
+SR[X,Y] 1 == 1 | True
+SR[X,Y] s == 1.0 | False
+SR[X,Y] in 1.0 | False
+SR[X,Y] 1 == 1.0 | True
+SR[X,Y] s == QQbar(1) | False
+SR[X,Y] in QQbar(1) | False
+SR[X,Y] 1 == QQbar(1) | True
+SR[X,Y] s == sqrt(2) in K | False
+SR[X,Y] in sqrt(2) in K | False
+SR[X,Y] 1 == sqrt(2) in K | False
+SR[X,Y] s == SR(1) | False
+SR[X,Y] in SR(1) | False
+SR[X,Y] 1 == SR(1) | True
+SR[X,Y] s == GF(5)(1) | False
+SR[X,Y] in GF(5)(1) | False
+SR[X,Y] 1 == GF(5)(1) | False
+SR[X,Y] s == None | False
+SR[X,Y] in None | False
+SR[X,Y] 1 == None | False
+SR[X,Y] X + X | (X + X) | Multivariate Polynomial Ring in X, Y over Symbolic Ring
+SR[X,Y] X + t | [X + t     2] | Multivariate Polynomial Ring in X, Y over Symbolic Ring
+SR[X,Y] dot | X*X + 1 | Symbolic Ring
+SR[X,Y] entries | (t, X, 1/t, X) | Multivariate Polynomial Ring in X, Y over Symbolic Ring
+SR[X,Y] times X | [X*X   X]
+[X*X X*X] | Multivariate Polynomial Ring in X, Y over Symbolic Ring
+SR[X,Y] over X | (1/X*X) | Multivariate Polynomial Ring in X, Y over Symbolic Ring
+SR[X,Y] == QQ[X,Y] | False
+SR[X,Y] == QQ[X,Y] constants | True
+SR(t) A*x | [x/t   x]
+[  0 x*t] | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+SR(t) A + x | [(x*t + 1)/t           1]
+[          0       t + x] | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+SR(t) A*pi | [pi/t   pi]
+[   0 pi*t] | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+SR(t) A + pi | [(pi*t + 1)/t            1]
+[           0       t + pi] | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+SR[t] v*(1/t) | (t/t, (t + 1)/t) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+SR[t] . QQ[t] | t*t + 1 | t*t + 1
+SR[t] . ZZ[t] | t*t + 1 | t*t + 1
+SR[t] . QQ[X,Y] | X*t + 1 | X*t + 1
+SR[t] == QQ[t] | False
+SR[t] == AA | False
+SR[t] 1 == AA | True
+v*Zmod(5) | (2*t, 2) | Univariate Polynomial Ring in t over Ring of integers modulo 5
+m*Zmod(5) | [2*t   2] | Univariate Polynomial Ring in t over Ring of integers modulo 5
+V*Zmod(5) | (2*X, 2) | Multivariate Polynomial Ring in X, Y over Ring of integers modulo 5
+v*GF(9) | (a*t, a) | Univariate Polynomial Ring in t over Finite Field in a of size 3^2
+m*GF(9) | [a*t   a] | Univariate Polynomial Ring in t over Finite Field in a of size 3^2
+V*GF(9) | (a*X, a) | Multivariate Polynomial Ring in X, Y over Finite Field in a of size 3^2
+v*Zmod(6) | TypeError
+m*Zmod(6) | TypeError
+V*Zmod(6) | TypeError
+v*Zmod(9) | TypeError
+m*Zmod(9) | TypeError
+V*Zmod(9) | TypeError
+v*Zmod(1) | TypeError
+m*Zmod(1) | TypeError
+V*Zmod(1) | TypeError
+m + QQ(0) | TypeError
+QQ(0) - m | TypeError
+s + QQ(0) | [t 1]
+[1 t] | Univariate Polynomial Ring in t over Rational Field
+QQ(0) - s | [-t -1]
+[-1 -t] | Univariate Polynomial Ring in t over Rational Field
+M + QQ(0) | TypeError
+QQ(0) - M | TypeError
+m + 0 | [t 1] | Univariate Polynomial Ring in t over Rational Field
+0 - m | [-t -1] | Univariate Polynomial Ring in t over Rational Field
+s + 0 | [t 1]
+[1 t] | Univariate Polynomial Ring in t over Rational Field
+0 - s | [-t -1]
+[-1 -t] | Univariate Polynomial Ring in t over Rational Field
+M + 0 | [1/t   1] | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+0 - M | [-1/t   -1] | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+m + int(0) | [t 1] | Univariate Polynomial Ring in t over Rational Field
+int(0) - m | [-t -1] | Univariate Polynomial Ring in t over Rational Field
+s + int(0) | [t 1]
+[1 t] | Univariate Polynomial Ring in t over Rational Field
+int(0) - s | [-t -1]
+[-1 -t] | Univariate Polynomial Ring in t over Rational Field
+M + int(0) | [1/t   1] | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+int(0) - M | [-1/t   -1] | Fraction Field of Univariate Polynomial Ring in t over Rational Field
+m + RR(0) | TypeError
+RR(0) - m | TypeError
+s + RR(0) | [               t 1.00000000000000]
+[1.00000000000000                t] | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+RR(0) - s | [               -t -1.00000000000000]
+[-1.00000000000000                -t] | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+M + RR(0) | TypeError
+RR(0) - M | TypeError
+m + K(0) | TypeError
+K(0) - m | TypeError
+s + K(0) | [t 1]
+[1 t] | Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+K(0) - s | [-t -1]
+[-1 -t] | Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+M + K(0) | TypeError
+K(0) - M | TypeError
+m + 0 in QQ[t] | TypeError
+0 in QQ[t] - m | TypeError
+s + 0 in QQ[t] | [t 1]
+[1 t] | Univariate Polynomial Ring in t over Rational Field
+0 in QQ[t] - s | [-t -1]
+[-1 -t] | Univariate Polynomial Ring in t over Rational Field
+M + 0 in QQ[t] | TypeError
+0 in QQ[t] - M | TypeError
+ZZ(t) == Zmod(6) | False

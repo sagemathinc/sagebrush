@@ -394,6 +394,11 @@
   "owner": "linear algebra/runtime memory",
   "row": "inv-6"
  },
+ "lib/_sage_ffmat.py :: _meet_ring :: raise NotImplementedError(\"matrices over %r and %r are not available together in sagebrush yet\" % (R, S)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "polynomials over SR in several variables beside those in one: Sage nests them, which has no ring here; not a cap"
+ },
  "lib/_sage_ffmat.py :: _mul_bin :: (_mul_wide_route). Else None, below the threshold without importing #0": {
   "class": "none",
   "owner": "linear algebra/runtime memory",

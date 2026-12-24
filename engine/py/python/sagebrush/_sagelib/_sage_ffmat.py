@@ -956,6 +956,38 @@ def _numerators(R):
     return R if type(R).__name__ != "_FractionField" else R.ring() if hasattr(R, "ring") else R._R
 
 
+def _symbolic_several(R):
+    """Whether R is a ring of polynomials in several variables over SR, or
+    its fractions."""
+    N = _numerators(R)
+    return type(N).__name__ == "MPolynomialRing_" and N.base_ring() is _sa().SR
+
+
+def _beside_constants(R, S):
+    """The ring of the coefficients of polynomials over R beside constants
+    of S: as _coefficients_meet, but RR or CC, not RDF or CDF, where only
+    the constants are in one of those, as Sage (RR['x'] and CDF: CC['x'])."""
+    P = _coefficients_meet(R, S)
+    r, s = _num_kind(R), _num_kind(S)
+    if r and s and s[1] and not r[1] and _num_kind(P)[1]:
+        return _sa().CC if _num_kind(P)[0] else _sa().RR
+    return P
+
+
+def _coefficients_meet(R, S):
+    """The ring where the coefficients of polynomials over R and S meet: as
+    _meet_ring, and a number field with an embedding meets the numbers of a
+    precision in them, or in the complex ones when its embedding isn't real."""
+    classes = _ring_class(R), _ring_class(S)
+    if set(classes) != {"nf", "num"}:
+        return _meet_ring(R, S)
+    K, N = (R, S) if classes[0] == "nf" else (S, R)
+    import _sage_nf
+    if not _sage_nf._nf_embedded(K):
+        return None
+    return N if _sage_nf._more()._nf_real(K) else _complexified(N)
+
+
 def _poly_meet(R, S):
     """The polynomial ring (or fraction field) where R and S, one of them
     such a ring, meet: over the ring where their coefficients meet, in the
@@ -977,7 +1009,7 @@ def _poly_meet(R, S):
     if several and names <= set(map(str, several[0].gens())):
         # (QQ['x'] lies in QQ['x, y'])
         N, U = several[0], next(X for X in rings if X is not several[0])
-        base = _meet_ring(N.base_ring(), U.base_ring())
+        base = _coefficients_meet(N.base_ring(), U.base_ring())
         if base is None:
             return None
         P = N if base == N.base_ring() else N.change_ring(base)
@@ -988,7 +1020,8 @@ def _poly_meet(R, S):
     bases = [X.base_ring() if _poly_ring(X) else X for X in rings]
     if any(_tower(B) for B in bases):
         raise NotImplementedError("matrices over %r and %r are not available together in sagebrush yet" % (R, S))
-    base = _meet_ring(*bases)
+    whole = [_poly_ring(X) for X in rings]
+    base = _coefficients_meet(*bases) if all(whole) else _beside_constants(*(bases if whole[0] else reversed(bases)))
     if base is None:
         return None
     # (a ring in other variables, QQ['y,w'], goes into the coefficients only
@@ -999,6 +1032,8 @@ def _poly_meet(R, S):
     P = base[names.pop()]
     if not any(isinstance(X, _FractionField) for X in (R, S)):
         return P
+    if type(base).__name__ == "IntegerModRing_" and not base.is_field():
+        return None  # (Zmod(6)['x'] has zero divisors)
     if not hasattr(P, "fraction_field"):
         raise NotImplementedError("matrices over %r and %r are not available together in sagebrush yet" % (R, S))
     return P.fraction_field()
@@ -1071,6 +1106,12 @@ def _meet_ring(R, S):
     R, S = _order_field(R), _order_field(S)
     if R is S or R == S:
         return R
+    if _symbolic_several(R) != _symbolic_several(S):
+        # (SR['x, y']: anything SR takes is a constant of it, as Sage)
+        P, K = (R, S) if _symbolic_several(R) else (S, R)
+        if type(K).__name__ == "_TowerRing":
+            raise NotImplementedError("matrices over %r and %r are not available together in sagebrush yet" % (R, S))
+        return P if _characteristic(K) == 0 and not (_ring_class(K) == "nf" and not _embedded(K)) else None
     if _poly_ring(R) or _poly_ring(S):
         return _poly_meet(R, S)
     if not (_tower(R) or _tower(S)):
@@ -1089,10 +1130,11 @@ def _meet_ring(R, S):
                 pass
         M, K = (R, S) if classes[0] is None else (S, R)
         N = getattr(M, "_R", None) if type(M).__name__ == "_FractionField" else M
-        if type(N).__name__ == "MPolynomialRing_" and (_ring_class(K) in ("num", "AA", "QQbar") or N is not M and _ring_class(K) == "nf"):
+        if type(N).__name__ == "MPolynomialRing_" and (_ring_class(K) in ("num", "AA", "QQbar") or _ring_class(K) == "nf" and (N is not M or _ring_class(N.base_ring()) == "num")
+                                                       or N is not M and _ring_class(K) == "mod"):
             # (polynomials in several variables, or fractions of them, beside numbers: over the ring where the coefficients meet)
-            B = _meet_ring(N.base_ring(), K)
-            if B is None:
+            B = _beside_constants(N.base_ring(), K)
+            if B is None or N is not M and type(B).__name__ == "IntegerModRing_" and not B.is_field():
                 return None
             P = N.change_ring(B)
             return P if N is M else P.fraction_field()
@@ -1463,6 +1505,8 @@ def _coerced_eq(x, y):
             # (no coercion of a scalar into a free module or a non-square
             # matrix space; an integral zero converts to its zero)
             return _integral_zero(y) and not any(_entries(rows))
+        if _sage_matrix._polynomials_ring(x) is not None:
+            return _sage_matrix._mp()._equals_scalar(R, rows, y, b[1])
         P, field = _compare_over(R, b[1])
         if P is None:
             # (Sage meets a ring of positive characteristic and the symbolic
@@ -1494,6 +1538,8 @@ def _coerced_eq(x, y):
         r = _nf()._nf_eq(x, y, R, b[1], rows, b[2])
         if r is not None:
             return r
+    if _symbolic_several(R) != _symbolic_several(b[1]):
+        return all(_sage_matrix._mp()._equal_beside_symbolic(u, v) for u, v in zip(_entries(rows), _entries(b[2])))
     try:
         P, field = _compare_over(R, b[1])
     except NotImplementedError:
