@@ -1,0 +1,31 @@
+{
+ "cases": [
+  {
+   "id": "str-braces",
+   "status": 0,
+   "stderr": "",
+   "stdout": " language {  a; b }\n language { }\n language {  a; {; b; d; }; g(1) }\n language {  {; } }\n language {  \"a  b\" }\n language {  kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk| __truncated__\n language {  kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk| __truncated__\n language {  kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk| __truncated__\n language {  kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk| __truncated__\n"
+  },
+  {
+   "id": "str-call-lines",
+   "status": 0,
+   "stderr": "",
+   "stdout": " language f({     a ...\n language f({ })\n language, mode \"(\": (a + b)\n language, mode \"(\": ((a))\n language (a) + 1\n language, mode \"(\": ({     a ...\n language a_function(with_a_long_argument_one, with_a_long_argument_two, with_a_long_argument_three,      and_four)\n"
+  },
+  {
+   "id": "str-call-cut",
+   "status": 0,
+   "stderr": "",
+   "stdout": " language f(kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk)\n language f(kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk)\n language f(kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk| __truncated__\n language f(kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk| __truncated__\n symbol kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk\n symbol kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk\n symbol kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk| __truncated__\n symbol kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk| __truncated__\n"
+  },
+  {
+   "id": "str-call-width",
+   "status": 0,
+   "stderr": "",
+   "stdout": " language f(kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk, b)\n language f(kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk,      b)\n language f(kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk, b)\n language f(kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk,      b)\n language f(kkkkkkkkkkkkkkkkk, b)\n language f(kkkkkkkkkkkkkkkkkk,      b)\n language f(kkkkkkkkkkkkkkkk, b)\n language f(kkkkkkkkkkkkkkkkk,      b)\n language f(kkkkkkkkkkkkkkkk, b)\n language f(kkkkkkkkkkkkkkkkk,      b)\n"
+  }
+ ],
+ "file": "rill-tests/lang/test_23.R",
+ "format": "rill-out",
+ "v": 1
+}

@@ -1,0 +1,55 @@
+{
+ "cases": [
+  {
+   "id": "v91-sum-past-largest",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] Inf\n[1] -Inf\n[1] Inf\n[1] Inf\n[1] Inf\n[1] Inf\n  1 \nInf \n"
+  },
+  {
+   "id": "v91-sum-largest",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.797693e+308\n[1] 1.797693e+308\n[1] 1.797693e+308\n[1] 1.797693e+308\n[1] Inf\n[1] Inf\n[1] -Inf\n[1] 0\n[1] 1.797693e+308\n[1] Inf\n[1] Inf\n"
+  },
+  {
+   "id": "v91-prod-past-largest",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] Inf\n[1] Inf\n[1] -Inf\n"
+  },
+  {
+   "id": "v91-prod-largest",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.797693e+308\n[1] 1.797693e+308\n[1] Inf\n[1] Inf\n[1] 1.797693e+308\n[1] Inf\n[1] 8.988466e+307\n[1] -Inf\n"
+  },
+  {
+   "id": "v91-mean-largest-three",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] Inf\n"
+  },
+  {
+   "id": "v91-mean-largest",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 8.988466e+307\n[1] 1.797693e+308\n[1] 5.99231e+307\n[1] -8.988466e+307\n[1] 0\n"
+  },
+  {
+   "id": "v91-cumsum-largest",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.797693e+308 1.797693e+308\n[1] 1.797693e+308           Inf\n[1] 1.797693e+308           Inf 1.797693e+308\n[1] 8.988466e+307           Inf 8.988466e+307\n[1]  5.000000e+00 1.797693e+308\n"
+  },
+  {
+   "id": "v91-row-sums-largest",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.797693e+308\n[1] 8.988466e+307\n[1] 1.797693e+308\n[1] 8.988466e+307\n[1] Inf\n[1] Inf   0\n           [,1]\n1 1.797693e+308\n"
+  }
+ ],
+ "file": "rill-tests/vec/test_91.R",
+ "format": "rill-out",
+ "v": 1
+}

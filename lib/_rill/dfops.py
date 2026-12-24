@@ -11,7 +11,7 @@ import contextlib
 import math
 
 from . import fmt, mem
-from .eval import NotSupported, RError, method_call, plain_error
+from .eval import NotSupported, RError, method_call, pipes_only, plain_error
 from .factors import is_factor, labels_of, levels_of, make
 from .frames import (_auto_rows, _cells, _flag, _is_auto_rows, _is_time_column, _pick, _pick_reservation, _rows_index, _take,
                      class_last, is_df, make_df, make_unique, nrow_of, _repair_names)
@@ -110,10 +110,25 @@ def _own_rows(df):
     return None if _is_auto_rows(rn) or not rn.data else [str(r) for r in rn.data]
 
 
-def as_matrix(sess, df, force=None):
+def _has_text(df):
+    return any(is_factor(c) or _is_time_column(c) or c.type == "character" for c in df.data)
+
+
+def refuse_own_format(sess, df):
+    """R formats a column of numbers beside strings with format() on a data frame's way to a matrix, so with the
+    program's method if it has one at the top level: refused (df/test_90.R).  Also for the functions that stop at the
+    strings right after it."""
+    if nrow_of(df) and _has_text(df):
+        from .dispatch import refuse_own_method
+        for c in df.data:
+            if c.type in ("integer", "double") and not (c.attrs and "class" in c.attrs):
+                refuse_own_method(sess, "format", (c.type, "numeric"), outside=True)
+
+
+def as_matrix(sess, df, force=None, shown=True):
     """as.matrix() of a data frame: numbers and logicals as their widest type; with any other column everything as
     strings, a column of numbers formatted together (so "1.5" beside "10.0"), NA and NaN as NA.  force:
-    rownames.force =, TRUE or FALSE."""
+    rownames.force =, TRUE or FALSE.  shown: whether the strings count, not only that there are some."""
     nr, nc = nrow_of(df), len(df.data)
     rows = _own_rows(df) if force is None else [str(r) for r in df.attrs["row.names"].data] if force else None
     names = list(_names(df))
@@ -122,9 +137,11 @@ def as_matrix(sess, df, force=None):
         # (with no columns the dimnames are there and hold nothing, R 4.5.3)
         attrs.setdefault("dimnames", RList([NULL, NULL]))
         return RVector("logical", [], attrs)
-    text = any(is_factor(c) or _is_time_column(c) or c.type == "character" for c in df.data)
+    text = _has_text(df)
     if any(c.type not in _NUMBERS + ("character",) for c in df.data):
         raise NotSupported("as.matrix() of a data frame with a column of this kind")
+    if shown:
+        refuse_own_format(sess, df)
     from .base import RANK, coerce
     kind = "character" if text else max((c.type for c in df.data), key=RANK.get)
     with mem.reserve(nr * nc, kind, (nr, kind), (nr + nc, "character")):
@@ -482,7 +499,7 @@ def _not(sess, name, f, e, args):
         if any(c.attrs and "class" in c.attrs for c in df.data):
             # (R gives a factor's column as NA, with a warning)
             raise NotSupported("! of a data frame with a column of this kind")
-        return f(sess, Lang(sym("!"), [(None, sym("x"))]), [(None, as_matrix(sess, df))])
+        return f(sess, Lang(sym("!"), [(None, sym("x"))]), [(None, as_matrix(sess, df, shown=False))])
 
 
 def math_(sess, name, f, e, args):
@@ -585,7 +602,11 @@ def as_data_frame(sess, call, args):
         if not x.data and not given:
             # (no elements: text row names, none of them, R 4.5.3)
             given = [("row.names", RVector("character", []))]
-        return class_last(data_frame(sess, inner, [(name, x)] + given + options + unchecked))
+        out = data_frame(sess, inner, [(name, x)] + given + options + unchecked)
+        if own is not None and own.data == [""] and not given:
+            # (its name is the row's here, though not in data.frame(x), R 4.5.3: rill-tests/lang/test_25.R)
+            out.attrs["row.names"] = RVector("character", [""])
+        return class_last(out)
 
 
 def _one_string(v, what):
@@ -672,8 +693,8 @@ def expand_grid(sess, call, args):
         if not isinstance(v, RVector) or v.type not in _NUMBERS + ("character",) or \
                 (v.attrs and set(v.attrs) != {"names"} and not is_factor(v) and not has_class(v, "Date")):
             raise NotSupported("expand.grid() of this kind of value")
-        if v.attrs and "names" in v.attrs:
-            # (R keeps the names on the column, where data.frame(), rbind() and others then find them)
+        if v.attrs and "names" in v.attrs and any(s != "" for s in v.attrs["names"].data):
+            # (R keeps the names on the column, where data.frame(), rbind() and others then find them; empty ones stay)
             raise NotSupported("expand.grid() of a vector with element names")
         total *= len(v.data)
     names = [k or "Var%d" % (i + 1) for i, (k, _) in enumerate(items)]
@@ -685,7 +706,11 @@ def expand_grid(sess, call, args):
             if strings and v.type == "character":
                 levels = list(dict.fromkeys(e for e in v.data if e is not None))
                 code = {s: j + 1 for j, s in enumerate(levels)}
+                own = v.attrs["names"] if v.attrs and "names" in v.attrs else None
                 v = make([code.get(e) for e in v.data], levels)
+                if own is not None:
+                    # (the factor keeps the names, R 4.5.3: rill-tests/lang/test_25.R)
+                    v.attrs["names"] = own
             cols.append(_take(v, at))
             step *= size
         out = make_df(cols, names, _auto_rows(total))
@@ -738,7 +763,7 @@ def stack(sess, call, args):
     drop = "drop" in more and _flag(sess.evaluate(more["drop"].expr), "stack(drop =)")
     frame = isinstance(x, RList) and x.attrs and is_df(x)
     if "select" in more:
-        if sess.frame is not None:
+        if not pipes_only(sess.frame):
             raise NotSupported("stack(select =) inside a function")
         if not frame:
             raise NotSupported("stack(select =) of something other than a data frame")

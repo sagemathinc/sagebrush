@@ -1,0 +1,73 @@
+{
+ "cases": [
+  {
+   "id": "matmul-operands",
+   "status": 0,
+   "stderr": "",
+   "stdout": "2^`%*%`() \n`%*%`()^2 \n2^`%*%`(1, 3, 4) \n-`%*%`() \n2 %*% `%*%`() \n2^(`%o%`()) \n2^`%/%`() \n"
+  },
+  {
+   "id": "matmul-one-operand",
+   "status": 0,
+   "stderr": "",
+   "stdout": "%*%1 \n2^%*%1 \n(%*%1)^2 \n%*%%*%1 \n%*%(1 + 2) \n(%*%1)[2] \n%*%1 \n%*%(`%in%`()) \n"
+  },
+  {
+   "id": "matmul-named-operands",
+   "status": 0,
+   "stderr": "",
+   "stdout": "1 %*% 3 \n2^(1 %*% 3) \n2 %in% (1 %*% 3) \n"
+  },
+  {
+   "id": "matmul-in-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "list(1 %*% 2)\nlist(1 %*% 2)\nlist(\"%*%\"())\nlist(\"%*%\"(1, 2, 3))\n"
+  },
+  {
+   "id": "matmul-if",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"%*%if (a) b else c\"\n[1] \"`%*%`(if (a) b else c, 2, 3)\"\n[1] \"{\"              \"    %*%if (a) \" \"        b\"      \"    else c\"    \n[5] \"}\"             \n"
+  },
+  {
+   "id": "as-data-frame-empty-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"\"\n[1] \"1\"\n[1] \"q\"\n x\n 1\n[1] \"\"\n[1] \"\"\n[1] \"\"\n[1] \"1\" \"2\"\n[1] \"1\"\n[1] \"1\"\n[1] \"b\"\n"
+  },
+  {
+   "id": "expand-grid-empty-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"\"\n[1] \"\"\n[1] \"\" \"\" \"\" \"\"\nNULL\n        \np q p q \nLevels: p q\n[1] \"\" \"\" \"\" \"\"\n[1] \"\" \"\"\n"
+  },
+  {
+   "id": "names-too-long",
+   "status": 1,
+   "stderr": "Error in names(q) <- L(10001) : variable names are limited to 10000 bytes\nExecution halted\n",
+   "stdout": "[1] 10000     0\n"
+  },
+  {
+   "id": "names-too-long-kinds",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"variable names are limited to 10000 bytes\"\n[1] \"variable names are limited to 10000 bytes\"\n[1] \"variable names are limited to 10000 bytes\"\n[1] 5000    0\n[1] \"variable names are limited to 10000 bytes\"\n[1] 10001     0\n[1] \"variable names are limited to 10000 bytes\"\n[1] \"variable names are limited to 10000 bytes\"\n[1] \"variable names are limited to 10000 bytes\"\n"
+  },
+  {
+   "id": "names-too-long-part",
+   "status": 1,
+   "stderr": "Error in q[[strrep(\"a\", 10001)]] <- 1 : \n  variable names are limited to 10000 bytes\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "str-call-wide",
+   "status": 0,
+   "stderr": "",
+   "stdout": " language f(界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界)\n language f(界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界| __truncated__\n language f(界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界| __truncated__\n language f(a界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界| __truncated__\n symbol 界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界\n symbol 界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界| __truncated__\n language f(ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé| __truncated__\n"
+  }
+ ],
+ "file": "rill-tests/lang/test_25.R",
+ "format": "rill-out",
+ "v": 1
+}

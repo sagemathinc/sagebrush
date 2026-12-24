@@ -22,8 +22,8 @@ from ..fmt import deparse_symbol
 from ..frames import is_df, nrow_of
 from ..values import MISSING, NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym
 from ..withdata import PRIMITIVES
-from .mask import (ACTIVE, CHOOSING, ColumnFrame, PLANS, SIZES, Quosure, _call_text, _calls, _symbols, caused, column_frame, enclosing,
-                   inner_group, jumps, outside, written_in)
+from .mask import (ACTIVE, CHOOSING, ColumnFrame, PLANS, SIZES, Quosure, _call_text, _calls, _symbols, caused,
+                   column_frame, enclosing, inner_group, jumps, outside, written_in)
 from .frame import classed, columns, take, tibble_of
 from .rlang import OUTSIDE, RlangError
 from .tidyselect import Names, SelectError, select_columns
@@ -288,6 +288,94 @@ def _inline(sess, e, mask):
             raise NotSupported("assigning a column's name in across()'s function")
 
 
+# (beside a call of one of these in the formula, or one handed over as a function, the pipe is left as it is: code read as
+# written, a selection, a field's name.  test_15.R dot-left-as-it-is.  A column or a variable of that name is read as any
+# other: dot-beside-a-column-named-quote)
+_NOT_WITH_DOTS = {"function", "~", "quote", "eval", "evalq", "$", "@"} | _SELECTING | _LOOK_UP
+
+
+def _uses(sess, e, names, cols):
+    """Whether e calls one of names, or reads one that is a function: no column and no variable with another value."""
+    if isinstance(e, Quosure):
+        return _uses(sess, e.expr, names, cols)
+    if isinstance(e, Sym):
+        return e.name in names and e.name not in cols and \
+            isinstance(sess._binding(e.name, sess.frame)[0], (type(None), RClosure, RBuiltin))
+    if not isinstance(e, Lang):
+        return False
+    return (e.fn.name in names if isinstance(e.fn, Sym) else _uses(sess, e.fn, names, cols)) or \
+        any(_uses(sess, a, names, cols) for _, a in e.args)
+
+
+def _dots_first(sess, e, mask, call):
+    """e, a formula in an unnamed across() that is mutate()'s or summarise()'s whole argument, with the column in place
+    of `.` before a %>% in it reads its own `.` there (dplyr 1.2.1: mutate(d, across(a, ~ .x %>% sum(., 1))) gives
+    sum(a, a, 1), and ~ .x %>% sum(1) %>% sum(., 2) sum(sum(a, 1), a, 2)).  Any other is left as it is.  Observed as a
+    black box: rill-tests/dplyr/test_15.R."""
+    used = _symbols(e.args[0][1]) if _calls(e, "~") and len(e.args) == 1 and _single(e) else ()
+    if not {"%>%", "."} <= set(used) or not _calls(mask.expr, "across") or not _apart(mask, call) or \
+            mask.verb not in ("mutate", "summarise") or "." in mask.cols or ".y" in used or \
+            _uses(sess, e.args[0][1], _NOT_WITH_DOTS, mask.cols) or \
+            any(re.fullmatch(r"\.\.\d+", name) for name in used) or {".", ".x"} & set(_assigned(e, set())):
+        return e
+    return _with_x(e)
+
+
+def _dot_of_pipe(e, column=".x"):
+    """Whether a %>% in e has a `.` on its right that isn't the same value once it is the column: one that is an
+    argument (a %>% sum(a, 1) is sum(a, a, 1)), or any where the left side isn't the column itself, which a formula
+    calls .x; a function(.) has no other name for it (None)."""
+    if not isinstance(e, Lang):
+        return False
+    if _calls(e, "%>%") and len(e.args) == 2:
+        left, right = e.args[0][1], e.args[1][1]
+        # (a pipe that starts at `.` is refused in its own words, attach._value)
+        if isinstance(left, Sym) and left.name == ".":
+            return False
+        direct = isinstance(right, Lang) and any(isinstance(a, Sym) and a.name == "." for _, a in right.args)
+        if direct or "." in _symbols(right) and not (isinstance(left, Sym) and left.name == column):
+            return True
+    return _dot_of_pipe(e.fn, column) or any(_dot_of_pipe(a, column) for _, a in e.args)
+
+
+def _in_pipe(e, names):
+    """Whether a %>% in e has one of names, on either side."""
+    return isinstance(e, Lang) and (_calls(e, "%>%") and not names.isdisjoint(_symbols(e)) or _in_pipe(e.fn, names) or
+                                    any(_in_pipe(a, names) for _, a in e.args))
+
+
+def _verb_of(call):
+    # (library.QUALIFIED: a package's function by its whole name)
+    return call.fn.name.rpartition(":")[2].lstrip("\0")
+
+
+def _dot_is_column(e, mask, call):
+    """Whether dplyr puts the column in place of each `.` in e, a function written in the call: in a formula of
+    across(), and where the call is the verb's whole argument in a function(.) too; if_any() and if_all() do so as
+    filter()'s whole argument alone.  A formula with .y or ..1 is called as it stands (dplyr 1.2.1; test_7805.R)."""
+    if not _single(e) or (e.args[0][1].items[0][0] != "." if _calls(e, "function") else len(e.args) != 1) or \
+            set(mask.cols) == {"."}:
+        return False
+    if any(name == ".y" or re.fullmatch(r"\.\.\d+", name) for name in _symbols(e.args[-1][1])) and _calls(e, "~"):
+        return False
+    if _verb_of(call) == "across":
+        return _calls(e, "~") or _apart(mask, call)
+    return _apart(mask, call) and mask.verb == "filter"
+
+
+def _dot_field(e):
+    """Whether e takes a field named `.` or .x: v$."""
+    return isinstance(e, Lang) and ((_calls(e, "$") or _calls(e, "@")) and len(e.args) == 2 and
+                                    isinstance(e.args[1][1], Sym) and e.args[1][1].name in (".", ".x") or
+                                    _dot_field(e.fn) or any(_dot_field(a) for _, a in e.args))
+
+
+def _with_x(e):
+    if isinstance(e, Lang):
+        return Lang(_with_x(e.fn), [(n, _with_x(a)) for n, a in e.args])
+    return Sym(".x") if isinstance(e, Sym) and e.name == "." else e
+
+
 def _single(e):
     """Whether e, written in the call, is one that dplyr computes as part of the verb's argument: a formula, or a
     function of one parameter (1.2.1: with u <- "x", in across(x, function(v, u = "y") sum(pick(all_of(u)))) and in
@@ -322,6 +410,17 @@ def function_of(sess, e, frame, other=None, mask=None, call=None):
         e = e.args[0][1]
     if mask is not None and (_calls(e, "~") or _calls(e, "function")):
         _inline(sess, e, mask)
+        if _calls(e, "~") and _dot_field(e):
+            # (dplyr 1.2.1 has the column's own name there: mutate(d, across(a, ~ v$.)) is v$a.  test_7801.R field-named-dot)
+            raise NotSupported("$ with this name")
+        if call is not None:
+            e = _dots_first(sess, e, mask, call)
+            body, column = (e.args[1][1], None) if _calls(e, "function") else (e.args[-1][1], ".x")
+            # (and a column named `.` is the pipe's own `.` once its name is there for .x or the function's argument, or
+            # starts one: dplyr 1.2.1, mutate(data.frame(. = 1:2), across(everything(), ~ 4 %>% {sum(.x)})) gives 4 4)
+            if _dot_is_column(e, mask, call) and _dot_of_pipe(body, column) or "." in mask.cols and _single(e) and \
+                    _in_pipe(body, {".x", "..1"} if column else {e.args[0][1].items[0][0]} - {"."}):
+                raise NotSupported("%s() of a function with %%>%% and its dot in this form" % _verb_of(call))
         if e.args and call is not None and _apart(mask, call) and _single(e):
             _mark(sess, e.args[1][1] if _calls(e, "function") else e.args[-1][1], mask)
     if _calls(e, "~") and "~" not in sess.shadowed:

@@ -585,7 +585,7 @@ def qunif(p, a, b, lower, log_p):
         elif p < EXP_NORMAL:
             # (w can be up to 2^1024: test_14.R, d14-qunif-far)
             d = _far_exp(EXP_M512 * w, p)
-            return a + d if lower else b - d
+            return a + d if lower else b - d + 0.0
         else:
             p = math.exp(p)
     elif p > 0.5:
@@ -594,7 +594,9 @@ def qunif(p, a, b, lower, log_p):
     if p == 0.5:
         # (the same point from either end: taken from the lower one, so that both tails round alike: test_40.R, d40-qunif-half)
         lower = True
-    return a + p * w if lower else b - p * w
+    # (+ 0.0: an upper end of 0 is reached as +0 where it is given as -0 too, and a lower one as it is given:
+    # test_41.R, d41-qunif-zero-ends)
+    return a + p * w if lower else b - p * w + 0.0
 
 
 # ---------------------------------------------------------------- exponential

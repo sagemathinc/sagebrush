@@ -73,6 +73,38 @@ def _element_at(x, i):
     return _Literal(e) if e is MISSING else e
 
 
+# a callback's one value, held as a result: its RVector and its list (mem.PART_BYTES without the pair)
+_RESULT_BYTES = mem.PART_BYTES - mem.PAIR_BYTES
+# (they are counted each time there are so many more)
+_COUNTED = 1024
+
+
+class _Counted:
+    """Admits what a list of n callback results takes in those of one value, each made by its own call: at every 1024, for
+    the ones there are and as many as may come before the next count.  (Admitted, not held while the callbacks run, which
+    would have every operation of theirs read the host's memory.  Longer ones can be one vector returned each time.)"""
+    __slots__ = ("results", "n", "ones")
+
+    def __init__(self, results, n):
+        self.results, self.n, self.ones = results, n, 0
+
+    def _ones(self, start):
+        return sum(1 for v in itertools.islice(self.results, start, None) if isinstance(v, RVector) and len(v.data) == 1)
+
+    def bytes(self):
+        """What those there are take, once there are 1024."""
+        k = len(self.results)
+        return (self.ones + self._ones(k - k % _COUNTED)) * _RESULT_BYTES if k >= _COUNTED else 0
+
+    def next(self):
+        """After each result."""
+        k = len(self.results)
+        if not k % _COUNTED:
+            self.ones += self._ones(k - _COUNTED)
+            with mem.reserve(0, "list", extra_bytes=(self.ones + min(_COUNTED, self.n - k)) * _RESULT_BYTES):
+                pass
+
+
 def _names(names):
     return {"names": names} if names is not None else None
 
@@ -513,10 +545,12 @@ def _iterate(sess, call, args, name, callback=None):
         return (yield from _typed(sess, call, template, target, x, names, extra, use_names))
     with mem.reserve(n, "list"):
         data = []
+        counted = _Counted(data, n)
         if name == "sapply" and isinstance(target, RBuiltin) and target.name == "warning":
             callback.frame_call = PLAIN
         for i in range(n):
             data.append((yield _invoke(target, [(None, _element_at(x, i))], extra, FUN_CALL, FUN_ARGS)))
+            counted.next()
         if name == "sapply":
             # (read after the calls; an error in it has no "Calls:" line: errfmt/test_4.R sapply-use-names-error)
             callback.frame_call, callback.frame_names = call, ("sapply",)
@@ -1052,6 +1086,9 @@ def _reduce(sess, call, vals, callback):
     positions = iter(range(len(x) - 1, -1, -1) if right else range(len(x)))
     written = [e for _, e in REDUCE_ARGS[right].args]
     total = (yield from _force(vals["init"], call)) if init else _element_at(x, next(positions))
+    if not init and x.data[-1 if right else 0] is MISSING:
+        # (R 4.5.3, whether the function uses it or not: rill-tests/lang/test_22.R reduce-from-empty-symbol)
+        raise RError('argument "init" is missing, with no default', PLAIN)
     if accumulate:
         # (a result of one element, at least, for each: admitted at the start, not held, since every operation of the
         # function would then read the host's memory)
@@ -1120,13 +1157,17 @@ def _filter(sess, call, vals, callback):
         callback.frame_call, callback.frame_names = PLAIN, _own_frames(call, "unlist", "lapply")
     with mem.reserve(len(values), kind, (len(values), "character") if names is not None else (0, "list")):
         results = []
+        counted = _Counted(results, len(values))
         for i in range(len(values)):
             results.append((yield _invoke(target, [(None, _element_at(values, i))], written=FUN_ARGS)))
-        flags = _flags(sess, results, call)
+            counted.next()
+        with mem.reserve(len(results), "list", (len(results), "list"), extra_bytes=counted.bytes()):
+            flags = _flags(sess, results, call)
         # (the results as one logical vector, whose TRUEs are positions: one of two values shifts those after it, and
         # one past the end is NULL or NA, R 4.5.3)
         n, m = len(values), sum(map(len, flags))
-        with mem.reserve(m, kind, (m, "integer"), (m, "list"), (0 if names is None else m, "character")):
+        with mem.reserve(m, kind, (m, "integer"), (m, "list"), (0 if names is None else m, "character"),
+                         extra_bytes=counted.bytes()):
             at = [i for i, e in enumerate(itertools.chain.from_iterable(flags)) if e]
             from .frames import is_df
             if is_df(x):
@@ -1146,8 +1187,9 @@ def _filter(sess, call, vals, callback):
                 # (x[these], an expression or a call, and NULL for no part of a call, R 4.5.3: rill-tests/lang/ filter-*)
                 if at and at[-1] >= n and names is not None or isinstance(x, Lang) and x.attrs:
                     raise NotSupported("Filter() with this function and this call or expression")
-                from .language import like
-                return like(x, RList(selected, attrs))
+                from .language import _pairs, like
+                with _pairs(len(at), 8) if isinstance(x, Lang) else mem.NOTHING:
+                    return like(x, RList(selected, attrs))
             return RList(selected, attrs) if isinstance(values, RList) else RVector(kind, selected, attrs)
 
 
@@ -1157,6 +1199,9 @@ def _flags(sess, results, call):
     results = [v for v in results if v is not NULL]
     if all(isinstance(v, RVector) and v.type == "logical" for v in results):
         return [v.data for v in results]
+    if all(isinstance(v, RVector) and v.type in ("logical", "integer", "double") and not v.attrs for v in results):
+        # (numbers: whichever type they take together, those that aren't 0 or missing)
+        return [[e is not None and e == e and e != 0 for v in results for e in v.data]]
     if any(isinstance(v, (Lang, Sym, RClosure, RBuiltin, REnv)) for v in results):
         raise RError("'list' object cannot be coerced to type 'logical'", call)
     from .access import as_logical
@@ -1170,7 +1215,8 @@ def _flags(sess, results, call):
         with mem.reserve(sum(map(len, results)), "list"):
             parts = [chr_(labels_of(v)) for v in results]
     else:
-        parts = [RVector(v.type, v.data) if isinstance(v, RVector) else v for v in results]
+        with mem.reserve(0, "list", extra_bytes=len(results) * _RESULT_BYTES if len(results) >= _COUNTED else 0):
+            parts = [RVector(v.type, v.data) if isinstance(v, RVector) else v for v in results]
     v = unlist_(sess, None, [("x", RList(parts)), ("use.names", lgl([False]))])
     if isinstance(v, RVector) and v.type == "complex":
         return [[z is not None and z == z and z != 0 for z in v.data]]

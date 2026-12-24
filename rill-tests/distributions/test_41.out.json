@@ -1,0 +1,43 @@
+{
+ "cases": [
+  {
+   "id": "d41-qunif-zero-ends",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] Inf Inf\n[1] Inf\n[1]  Inf -Inf\n[1] Inf\n"
+  },
+  {
+   "id": "d41-qunif-zero-ends-log",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] Inf\n[1] Inf Inf\n[1] Inf Inf\n[1] -Inf\n"
+  },
+  {
+   "id": "d41-qunif-zero-ends-equal",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -Inf\n[1] Inf Inf Inf\n[1] -Inf -Inf -Inf\n[1] Inf\n"
+  },
+  {
+   "id": "d41-qunif-zero-ends-wide",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] Inf\n[1] Inf\n[1] Inf Inf\n[1] Inf Inf\n[1] Inf\n"
+  },
+  {
+   "id": "d41-zero-ends-others",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] Inf Inf\n[1] -Inf\n[1] Inf Inf\n[1] Inf\n[1] 0\n[1] Inf Inf Inf\n[1] Inf\n"
+  },
+  {
+   "id": "d41-zero-ends-t-f",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] Inf\n[1] Inf\n[1] Inf Inf\n[1] Inf\n"
+  }
+ ],
+ "file": "rill-tests/distributions/test_41.R",
+ "format": "rill-out",
+ "v": 1
+}

@@ -40,6 +40,7 @@ Memory (design section 8.5): the comparisons stream over the vectors without cop
 are reserved before they are built.
 """
 
+import itertools
 import math
 
 from . import fmt, mem
@@ -340,13 +341,25 @@ def _same_row_names(x, y):
 
 _KINDS = (RVector, RList, Lang, Sym, Missing, RBuiltin, RClosure)
 _CALLS = (Lang, TaggedCall)
+_BLOCK = 64
 _LANGUAGE = (Lang, Sym, Formals, RExpr, type(MISSING))
 
 
 def _identical(x, y):
-    """identical() of two values, walked with a stack of its own (no host recursion), a shared part compared once."""
-    todo = [(x, y)]
-    while todo:
+    """identical() of two values, walked with a stack of its own (no host recursion), a shared part compared once.  The
+    pairs of a value of more than _BLOCK elements are made a block at a time (later: what was left to do before it, and
+    its pairs from the last), so comparing makes no list as long as the values."""
+    todo, later = [(x, y)], []
+    while True:
+        if not todo:
+            if not later:
+                return True
+            todo.extend(itertools.islice(later[-1][1], _BLOCK))
+            if todo:
+                todo.reverse()
+            else:
+                todo = later.pop()[0]
+            continue
         x, y = todo.pop()
         if isinstance(x, HiddenCall) or isinstance(y, HiddenCall):
             # (a condition's call that R's own code made: conditions.py)
@@ -382,22 +395,31 @@ def _identical(x, y):
             # (a pairlist isn't a list: R 4.5.3, identical(x, as.list(x)) is FALSE for formals)
             if len(x.data) != len(y.data) or isinstance(x, RPairlist) != isinstance(y, RPairlist):
                 return False
-            todo.extend(zip(x.data, y.data))
+            if len(x.data) <= _BLOCK:
+                todo.extend(zip(x.data, y.data))
+            else:
+                later.append((todo, zip(reversed(x.data), reversed(y.data))))
+                todo = []
         elif type(x) in _CALLS and type(y) in _CALLS:
             # (calls, formulas and terms: the same function and arguments, each under the same name, R 4.5.3)
             if len(x.args) != len(y.args) or any(a[0] != b[0] for a, b in zip(x.args, y.args)) or \
                     getattr(x, "fn_tag", None) != getattr(y, "fn_tag", None):
                 return False
             todo.append((x.fn, y.fn))
-            todo.extend((a, b) for (_, a), (_, b) in zip(x.args, y.args))
+            if len(x.args) <= _BLOCK:
+                todo.extend([(a[1], b[1]) for a, b in zip(x.args, y.args)])
+            else:
+                later.append((todo, ((a[1], b[1]) for a, b in zip(reversed(x.args), reversed(y.args)))))
+                todo = []
         elif isinstance(x, Sym) and isinstance(y, Sym) or isinstance(x, RBuiltin) and isinstance(y, RBuiltin) and x.name == y.name:
             if x.name != y.name:
                 return False
             continue
         elif isinstance(x, Formals) and type(x) is type(y):
-            if [k for k, _ in x.items] != [k for k, _ in y.items]:
+            if len(x.items) != len(y.items) or any(a[0] != b[0] for a, b in zip(x.items, y.items)):
                 return False
-            todo.extend((a, b) for (_, a), (_, b) in zip(x.items, y.items))
+            later.append((todo, ((a[1], b[1]) for a, b in zip(reversed(x.items), reversed(y.items)))))
+            todo = []
             continue
         elif isinstance(x, Formals) and isinstance(y, Formals) or \
                 isinstance(x, _KINDS) and isinstance(y, _KINDS) and type(x) is not type(y):
@@ -409,12 +431,16 @@ def _identical(x, y):
             if isinstance(x, RExpr):
                 if len(x.data) != len(y.data):
                     return False
-                todo.extend(zip(x.data, y.data))
+                later.append((todo, zip(reversed(x.data), reversed(y.data))))
+                todo = []
             else:
-                p, q = (x.items, y.items) if isinstance(x, Formals) else ([(None, x.fn)] + x.args, [(None, y.fn)] + y.args)
-                if [n for n, _ in p] != [n for n, _ in q]:
+                p, q = (x.items, y.items) if isinstance(x, Formals) else (x.args, y.args)
+                if len(p) != len(q) or any(a[0] != b[0] for a, b in zip(p, q)):
                     return False
-                todo.extend((u, w) for (_, u), (_, w) in zip(p, q))
+                if not isinstance(x, Formals):
+                    todo.append((x.fn, y.fn))
+                later.append((todo, ((a[1], b[1]) for a, b in zip(reversed(p), reversed(q)))))
+                todo = []
                 if isinstance(x, Formals):
                     continue
         else:
@@ -429,7 +455,6 @@ def _identical(x, y):
                     return False
             else:
                 todo.append((u, w))
-    return True
 
 
 def _identical_steps(sess, call, args):
