@@ -60,6 +60,19 @@ ok((await open(A, "a", "one")).result?.run && await until(() => exits(A, "a")[0]
   await sleep(1700);
   ok(r.result?.removed && had.length === 1 && !left.length && !folders().length && /signed out or removed/.test(exits(B, "c")[0]?.why ?? ""), "removed: the same, and no folder of it comes back", { r, left, now: folders() });
 }
+// ================= its page closed the terminal just before
+{
+  await A.call("accounts.add", { agent: "claude", name: "shut" });
+  for (const what of ["signout", "remove"]) {
+    const n = pids().length;
+    await open(A, `x-${what}`, "shut"); await until(() => pids().length === n + 1);
+    await A.call("term.close", { id: `x-${what}` });
+    const r = await A.call(`accounts.${what}`, { agent: "claude", id: "shut", key: (await view("shut")).key }), left = pids().slice(n).filter(alive);
+    await sleep(1700);
+    const v = await view("shut");
+    ok(!r.error && !left.length && (what === "signout" ? v.signedIn === false : !folders().length), `closed in its page, then ${what}: nothing of it goes on`, { r, left, v, now: folders() });
+  }
+}
 // ================= one just being opened, and another sign-in's
 {
   await A.call("accounts.add", { agent: "claude", name: "two" }); await A.call("accounts.add", { agent: "claude", name: "three" });
