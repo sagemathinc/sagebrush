@@ -132,3 +132,20 @@ for n, M in Ms:
 for V in [matrix(SR, [[1, pi, 0], [2, 2*pi, 0], [0, 0, 0]]).right_kernel(), (QQ^3).subspace([[1, 0, 2], [0, 1, 1]])]:
     v, w = V.basis()
     show('cross', lambda: (v.cross_product(w), v.cross_product(w).parent(), v.cross_product(w) in V))
+# vectors made by the space, and membership by the vector's ring
+for n, M in Ms + [('zero', matrix(SR, [[1, 0], [0, 1]])), ('full', matrix(SR, 2, 2))]:
+    V = M.right_kernel()
+    z = V.zero()
+    show(n + ' 0', lambda: (z, z.base_ring(), z.parent() == V, V(0) == z, 0 in V, 1 in V, z in V))
+    for v in V.basis():
+        w = V(list(2*v))
+        show(n + ' V(list)', lambda: (w, w.base_ring(), w[0].parent(), w.parent() == V, (w + w).parent() == V, w in V, list(w) in V, tuple(w) in V))
+V = matrix(SR, [[1, 2], [2, 4]]).right_kernel()
+for R in [ZZ, QQ, SR, RR, AA, QQbar, CC, RDF, GF(5), QQ['t']]:
+    show('member %s' % R, lambda: (vector(R, [2, -1]) in V, vector(R, [0, 0]) in V))
+    show('V(v) %s' % R, lambda: (V(vector(R, [2, -1])).base_ring(), V(vector(R, [2, -1])).parent() == V))
+V = matrix(SR, [[a, b]]).right_kernel(); v = V.basis()[0]; W = matrix(QQ, [[1, 2]]).right_kernel(); w = W.basis()[0]
+for s, u in [('a*v', a*v), ('v*sqrt(2)', v*sqrt(2)), ('v/a', v/a), ('a*v + v', a*v + v), ('v*I', v*I)]:
+    show(s, lambda: (u, u.parent() == V, u in V))
+for s, u in [('2*w', 2*w), ('sqrt(2)*w', sqrt(2)*w), ('w*a', w*a), ('w/2', w/2)]:
+    show(s, lambda: (u, u.parent()))

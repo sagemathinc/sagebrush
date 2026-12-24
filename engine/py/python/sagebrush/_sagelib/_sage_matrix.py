@@ -972,7 +972,7 @@ def _in_space(r, operands):
             if o._space is None or space is not None and space != o._space:
                 return r
             space = o._space
-        elif not isinstance(o, (int, _F)):
+        elif not isinstance(o, (int, _F)) and type(o).__name__ != "Expression":
             return r
     if space is not None and r.base_ring() is space.base_ring():
         r._space = space
@@ -4015,7 +4015,7 @@ class FreeModule_:
 
     def _over_base(self, entries):
         v = Vector(entries)
-        if self._base is _sa().QQ:
+        if self._base is _sa().QQ or self._base is _sa().SR:
             v._ring = self._base
         return v
 
@@ -4030,13 +4030,16 @@ class FreeModule_:
             Traceback (most recent call last):
             ...
             TypeError: element [1, 2] is not in free module
+            sage: V = matrix(SR, [[1, 2]]).right_kernel(); v = V([2, -1]); v, v.base_ring(), (v + v).parent() == V
+            ((2, -1), Symbolic Ring, True)
         """
         if isinstance(x, int) and x == 0:
             x = [0] * self._degree
-        x = [_norm(_exact_entry(_sa().QQ, t)) for t in _bounded_list(x, self._degree)]
+        symbolic = self._base is _sa().SR
+        x = [_sa().SR(t) if symbolic else _norm(_exact_entry(_sa().QQ, t)) for t in _bounded_list(x, self._degree)]
         if len(x) != self._degree:
             raise TypeError("entries must be a list of length %d" % self._degree)
-        if x not in self:
+        if not (self._contains_symbolic(x) if symbolic else x in self):
             raise TypeError("element %r is not in free module" % (x,))
         v = self._over_base(x)
         v._space = self
@@ -4110,7 +4113,7 @@ class FreeModule_:
             raise ArithmeticError("vector is not in free module")
 
     def _contains_symbolic(self, v):
-        """Whether the list v is in this subspace over SR.
+        """Whether the vector with the entries v is in this subspace over SR.
 
         EXAMPLES::
 
@@ -4159,6 +4162,10 @@ class FreeModule_:
         return hash((repr(self._base), self._degree, tuple(tuple(r) for r in self._basis or ())))
 
     def __contains__(self, v):
+        if self._base is _sa().SR:
+            # (0 and vectors over SR only, as Sage: not vector(ZZ, [2, -1]), nor a list)
+            return isinstance(v, int) and v == 0 or isinstance(v, Vector) and len(v) == self._degree and v.base_ring() is self._base \
+                and self._contains_symbolic(v)
         try:
             v = _bounded_list(v, self._degree)
         except ValueError:
@@ -4167,8 +4174,6 @@ class FreeModule_:
             return False
         if not self._basis:
             return all(x == 0 for x in v)
-        if self._base is _sa().SR:
-            return self._contains_symbolic(v)
         from _sagebrush_lib import linalg
         if linalg.rank(self._basis + [v]) != len(self._basis):
             return False
