@@ -173,8 +173,12 @@ try {
     await t.ev(`document.body.innerHTML = '<div id="d" contenteditable></div>'; d.textContent = "draft"; window.hold = true; start(openNotebooks("one"))`);
     await t.until("held === 1");
     await t.go("/b");
-    is(await t.ev(`window.hold = true; start(openWorkspaceDb("two")); new Promise((r) => setTimeout(() => r([held, said]), 420))`), [1, 0], "an open that isn't queued (its own upgrade runs) sends nothing");
-    ok((await t.ev(`openWorkspaceDb("two").then((d) => d.close()); new Promise((r) => setTimeout(() => r(said), 420))`)) >= 2, "(one queued behind it does)");
+    // (counted from when its upgrade began: on a slow machine that takes over 100 ms, and a message before it is right)
+    await t.ev(`window.hold = true; start(openWorkspaceDb("two"))`);
+    ok(await t.until("held === 1"), "(its own open's upgrade runs)");
+    is(await t.ev(`{ const n = said; new Promise((r) => setTimeout(() => r([held, said - n]), 420)); }`), [1, 0], "an open that isn't queued (its own upgrade runs) sends nothing");
+    await t.ev(`window.before = said; openWorkspaceDb("two").then((d) => d.close()); 1`);
+    ok(await t.until("said - before >= 2"), "(one queued behind it does)");
     await t.ev("window.halted = true");
     await t.until("!!db");
     if (kept(await t.back("/a"), t, "a page left with an open of another database stays in the cache")) is(await t.ev("d.textContent"), "draft", "with the text typed in it");
@@ -192,9 +196,9 @@ try {
     ok((await t.ev("channels")) === 3, "but can still be told to go: each holds its channel until it is answered");
     await t.ev("keeps.close(); 1");
     ok(await t.until("channels === 0"), "which is then closed");
-    // (the notebooks' open has no deadline: blocked, it answers null)
+    // (the notebooks' open has no deadline: blocked, it answers null; counted from then)
     await t.ev(`all(Object.assign(indexedDB.open("nbs", 1), { onupgradeneeded: () => {} })).then((d) => { window.keeps = d; return 1; })`);
-    is(await t.ev(`(async () => { const n = said, d = await openNotebooks("nbs", {}); await new Promise((r) => setTimeout(r, 400)); d?.close(); return said - n; })()`), 0, "nor does the notebooks' open");
+    is(await t.ev(`(async () => { const d = await openNotebooks("nbs", {}), n = said; await new Promise((r) => setTimeout(r, 400)); d?.close(); return said - n; })()`), 0, "nor does the notebooks' open");
     await t.close();
   }
 
