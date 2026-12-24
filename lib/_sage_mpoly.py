@@ -6614,6 +6614,9 @@ class MPolynomialIdeal:
             if self._ring._order._name in _sage_mpoly_more._DEGREE_FIRST:
                 D = _sage_mpoly_more._high_degree([g._leading()[0] for g in G], self._ring)
             return not _sage_mpoly_more.normal_form(f, G, D)._d
+        if self._ring._base is _sa().ZZ:
+            import _sage_mpoly_more
+            return _sage_mpoly_more.int_contains(f, self._groebner())
         return not self._residue(f)._d
 
     def __eq__(self, o):
@@ -6652,6 +6655,8 @@ class MPolynomialIdeal:
         if o._ring != self._ring:
             if o._ring._base != self._ring._base or o._ring._names != self._ring._names:
                 return False
+            if o._ring._order.is_global() != self._ring._order.is_global():
+                return False  # (an ideal of the polynomials and one of their localization, from either side)
             o = o.change_ring(self._ring)  # (another term order)
         if self._ring._base is _sa().ZZ:
             if self._gens == o._gens:
@@ -6678,7 +6683,19 @@ class MPolynomialIdeal:
             if not callable(getattr(o, "ring", None)) or o.ring().base_ring() != self._ring._base:
                 raise TypeError("no common canonical parent for the ideals %s and %s" % (self, o))
             return all(g in o for g in self._gens)
-        return all(g in o for g in o._here(self, "'<=' not supported between instances of 'MPolynomialIdeal' and 'MPolynomialIdeal'"))
+        A, B = self._ring, o._ring
+        if A._base != B._base or tuple(A._names) != tuple(B._names):
+            # (as Sage: ideals over ZZ and QQ don't compare, either way; (2*x) and (x) are equal over QQ and
+            # not over ZZ, so an answer would depend on the presentation.  Nor do those of QQ['x,y'] and
+            # QQ['y,x'].  Global term orders among themselves don't matter)
+            raise TypeError("ideals of %r and %r are not compared by inclusion" % (A, B))
+        if A._order.is_global() != B._order.is_global():
+            # (an ideal of the polynomials and one of their localization: compared as the ideals their
+            # generators make among the polynomials, as Sage; whatever was computed before.  (x, y) is in
+            # (x + y^2, y + x^2) in the localization, not among the polynomials, which vanish at (-1, -1) too)
+            P = MPolynomialRing(B._base, None, tuple(B._names), "degrevlex")
+            o = MPolynomialIdeal(P, [MPolynomial(P, g._d) for g in o._gens])
+        return all(g in o for g in o._here(self, "the ideals are of different rings"))
 
     def _here(self, J, refuse):
         """The generators of the ideal J as elements of this ring (coerced,
