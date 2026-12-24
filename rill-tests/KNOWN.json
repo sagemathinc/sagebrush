@@ -905,11 +905,6 @@
    "reason": "A5 graphics: boxplot() of a formula made in a function that has returned; its environment is not kept, so variables data does not have are refused.",
    "sha256": "128e3ce6a059ea597ccadb414fc85365f87a8e0ad08f10833d470ce354a7ddd7"
   },
-  "rill-tests/apply/test_22464.R#aggregate-c-1-5-9-list-g-c-1-1-2-p-68": {
-   "class": "not-implemented",
-   "reason": "phase B: more than one value from aggregate()'s FUN",
-   "sha256": "f5599d1bb4bc92058a4ac3c132936248d038ccad5f1606e2df7e3065146b4450"
-  },
   "rill-tests/apply/test_22464.R#mapply-function-x-y-y-1-2-moreargs-72": {
    "class": "not-implemented",
    "reason": "phase B: quoted code in mapply()'s MoreArgs that the function uses, evaluated by R in mapply's own frame; refused",
@@ -3755,11 +3750,6 @@
    "reason": "aggregate() of a formula with `.` where a column named on the left is repeated (B)",
    "sha256": "d06869dc3f6da6e8cdf34c4df36bb7422ecaa9077ff3cdc6c7f2aa7b7f1f42c0"
   },
-  "rill-tests/group/test_6.R#fun-identity": {
-   "class": "not-implemented",
-   "reason": "aggregate() whose FUN returns other than one value (B)",
-   "sha256": "f5599d1bb4bc92058a4ac3c132936248d038ccad5f1606e2df7e3065146b4450"
-  },
   "rill-tests/group/test_6.R#lapply-without-its-function": {
    "class": "internal-call",
    "reason": "the \"Calls:\" line goes on inside R's own function, where Rill's ends at FUN; the message and header are R's (design/rill.md §14)",
@@ -3783,12 +3773,7 @@
   "rill-tests/group/test_6.R#whose-function-modifyList": {
    "class": "not-implemented",
    "reason": "the error of a FUN that takes a list (B)",
-   "sha256": "f5599d1bb4bc92058a4ac3c132936248d038ccad5f1606e2df7e3065146b4450"
-  },
-  "rill-tests/group/test_6.R#whose-function-str": {
-   "class": "not-implemented",
-   "reason": "a FUN that gives NULL (B)",
-   "sha256": "6e2126c05fcb418e2c83cd7166c0501333a167a293bf827fc3521e82cd14075c"
+   "sha256": "6cbb8ded6a8f0716a66e842c3f66cccc8f3188d6d129acd2a96dbc8ee2f250b3"
   },
   "rill-tests/group/test_6.R#fun-local": {
    "class": "not-implemented",
@@ -3889,6 +3874,91 @@
    "class": "not-implemented",
    "reason": "the scipen that counts for min() after options() and a function that calls itself (B)",
    "sha256": "efef918ce01ec9b8622edd557efacddbfbe8ddb81134409bd947927e74274d42"
+  },
+  "rill-tests/df/test_41.R#agg-89": {
+   "class": "not-implemented",
+   "reason": "a function made inside with() (B)",
+   "sha256": "800f0ad0deb78de85e69551ae250870c956ddefd7abcb43f233dae9f915431dc"
+  },
+  "rill-tests/df/test_41.R#agg-159": {
+   "class": "not-implemented",
+   "reason": "a function made inside with() (B)",
+   "sha256": "800f0ad0deb78de85e69551ae250870c956ddefd7abcb43f233dae9f915431dc"
+  },
+  "rill-tests/df/test_41.R#agg-164": {
+   "class": "not-implemented",
+   "reason": "Negate() (B)",
+   "sha256": "db34dffb3c58509ca608508e4d849a607a551ddb90e2fb3abd75ab7e6cf1c18b"
+  },
+  "rill-tests/df/test_41.R#agg-175": {
+   "class": "not-implemented",
+   "reason": "a function made inside with() (B)",
+   "sha256": "800f0ad0deb78de85e69551ae250870c956ddefd7abcb43f233dae9f915431dc"
+  },
+  "rill-tests/df/test_90.R#its-caller-refused": {
+   "class": "not-implemented",
+   "reason": "parent.frame() of a function aggregate() calls (B)",
+   "sha256": "2094c3e6a19d779241d6682c1c06420055a2211cc1eb2f7d5e3a92e6359e77f8"
+  },
+  "rill-tests/df/test_90.R#merge-with-a-matrix-column-refused": {
+   "class": "not-implemented",
+   "reason": "merge() of a data frame with a matrix column (B)",
+   "sha256": "e723f29f4bc4fbecd19c8c9e97fd2e85550ff4df828fca7aa8154c2e366fc7dc"
+  },
+  "rill-tests/df/test_90.R#a-shared-class-refused": {
+   "class": "not-implemented",
+   "reason": "results of one class that c() has a method for (B)",
+   "sha256": "b455d067b9c284ae45926a9266fb7457b45e6dd8830ae3eb960683519a355242"
+  },
+  "rill-tests/df/test_90.R#a-shared-class-with-a-method-refused": {
+   "class": "not-implemented",
+   "reason": "results of one class that c() has a method for (B)",
+   "sha256": "b455d067b9c284ae45926a9266fb7457b45e6dd8830ae3eb960683519a355242"
+  },
+  "rill-tests/df/test_90.R#a-cbind-of-the-programs-own-refused": {
+   "class": "not-implemented",
+   "reason": "aggregate() of a formula with a cbind() of the program itself (B)",
+   "sha256": "92c4edc29170390a958f9f625b99ebd8f0ce19533f2cca6d2a4f0ccd272c3b93"
+  },
+  "rill-tests/df/test_90.R#lm-of-a-matrix-column-refused": {
+   "class": "not-implemented",
+   "reason": "lm() with a variable that is a matrix (B)",
+   "sha256": "93219dce08eacdee7fe980bc947afadc853a14b6623eb2f2b9f06fca24356e1e"
+  },
+  "rill-tests/df/test_92.R#a-cbind-seen-by-the-formula-refused": {
+   "class": "not-implemented",
+   "reason": "aggregate() of a formula of several variables made in another function (B)",
+   "sha256": "a8e375d822e73e7f835b817293779ec13639616dbc2a76ef5b1b25b59dbdc77c"
+  },
+  "rill-tests/df/test_92.R#a-cbind-of-the-programs-own-and-a-dot-refused": {
+   "class": "not-implemented",
+   "reason": "aggregate() of a formula with a cbind() of the program's own (B)",
+   "sha256": "92c4edc29170390a958f9f625b99ebd8f0ce19533f2cca6d2a4f0ccd272c3b93"
+  },
+  "rill-tests/df/test_92.R#a-length-method-refused": {
+   "class": "not-implemented",
+   "reason": "aggregate() whose FUN returns values of a class with a length() method (B)",
+   "sha256": "94ed4716885f03063f66268b779032a295678fe3710f7501d88d5bd7c6909386"
+  },
+  "rill-tests/df/test_92.R#a-names-method-refused": {
+   "class": "not-implemented",
+   "reason": "aggregate() whose FUN returns values of a class with a names() method (B)",
+   "sha256": "94ed4716885f03063f66268b779032a295678fe3710f7501d88d5bd7c6909386"
+  },
+  "rill-tests/df/test_91.R#subset-of-a-formula-from-elsewhere-refused": {
+   "class": "not-implemented",
+   "reason": "aggregate(subset =) of a function's variable with a formula made elsewhere (B)",
+   "sha256": "ab7e1530a0f80360b4275ed5a80da221f19942d342f833a7c6d61028d6a226ae"
+  },
+  "rill-tests/df/test_91.R#subset-by-a-part-of-a-row-name-refused": {
+   "class": "not-implemented",
+   "reason": "aggregate(subset =) by a part of a row's name (B)",
+   "sha256": "12ef5ef0ccd2365a64c9e9c14fbc4bb0dc35d7dad655fc6f91e2192d086e596d"
+  },
+  "rill-tests/df/test_91.R#subset-by-a-matrix-refused": {
+   "class": "not-implemented",
+   "reason": "aggregate(subset =) by a matrix of numbers (B)",
+   "sha256": "8900f60a1d41123a6106a6bc9ab5f1e9ed69af837ec5bed20eeb3d10063e17b1"
   },
   "rill-tests/lm/test_5.R#perfect-both-infinite": {
    "class": "r-inexact",
@@ -4019,6 +4089,66 @@
    "class": "not-implemented",
    "reason": "a formula made in a function, whose variables R finds there (B)",
    "sha256": "4c46e1fff4db4c8c44ebf996f9de9b03d5d2dc792a7db9af8f35f276252c02c1"
+  },
+  "rill-tests/df/test_94.R#day-without-end-as-a-group-refused": {
+   "class": "not-implemented",
+   "reason": "an infinite date as a group is refused (B)",
+   "sha256": "6eef7c88d13b17e522aa11c50329ad4b4c94e05d125c7a583ddecb165a5f4967"
+  },
+  "rill-tests/df/test_94.R#dates-by-another-function-refused": {
+   "class": "not-implemented",
+   "reason": "only the functions of _TIME_FUNS take a date column (B)",
+   "sha256": "88a1b96bb611c7a772a46586405eb092c1f24fe4f85ae89b90ce42c4ae688628"
+  },
+  "rill-tests/df/test_94.R#no-date-left-refused": {
+   "class": "not-implemented",
+   "reason": "the warning names the call of max.default() (B)",
+   "sha256": "a6e3e336b91d93f87e3192797248d82b239a5906d1816154859d4d1d609b51d7"
+  },
+  "rill-tests/df/test_94.R#a-list-as-x-without-names-refused": {
+   "class": "not-implemented",
+   "reason": "the names R makes from the vectors text (B)",
+   "sha256": "d658a7bf3dbe4d947c8f60ec47d6808d64a520ca9f4e73afd0702a38034290a1"
+  },
+  "rill-tests/df/test_94.R#a-list-as-x-of-uneven-vectors-refused": {
+   "class": "not-implemented",
+   "reason": "the error names the call of data.frame() (B)",
+   "sha256": "e77e3f61d2692157bf7cac1fa363ec27d374fb5a88886a9402c0e0c5b55266fc"
+  },
+  "rill-tests/df/test_94.R#cbind-of-uneven-variables-refused": {
+   "class": "not-implemented",
+   "reason": "cbind() repeats the shorter variable; not modelled (B)",
+   "sha256": "0dae58159e3a2b9375e9beea53e39b86f52b764d7f27292efcde300c72087f9f"
+  },
+  "rill-tests/df/test_91.R#subset-of-large-numbers-and-several-variables-refused": {
+   "class": "not-implemented",
+   "reason": "aggregate(cbind(...) ~ g, subset =) by a row number past the integers, where R warns too: refused (B)",
+   "sha256": "d9a1a5eb9642467e1fed29a41ba09300b6d92d75a2c059cf851d808da2d84ff9"
+  },
+  "rill-tests/df/test_91.R#subset-by-a-part-of-a-response-name-refused": {
+   "class": "not-implemented",
+   "reason": "aggregate(subset =) by a part of a name of the response: refused (B)",
+   "sha256": "12ef5ef0ccd2365a64c9e9c14fbc4bb0dc35d7dad655fc6f91e2192d086e596d"
+  },
+  "rill-tests/df/test_94.R#a-method-of-its-own-for-fun-refused": {
+   "class": "not-implemented",
+   "reason": "aggregate() of dates or time differences where the program has a method of its own that R calls: refused (B)",
+   "sha256": "79ba5e242d7c8545737496840a1c9f3e615f22e9c2e1ba9b6eede6f6e14a546b"
+  },
+  "rill-tests/df/test_94.R#a-length-method-of-its-own-refused": {
+   "class": "not-implemented",
+   "reason": "aggregate() of dates or time differences where the program has a method of its own that R calls: refused (B)",
+   "sha256": "9b7f755c919f9578c4dee14130fad9a7fc799534b7dad1241577f207da1000cf"
+  },
+  "rill-tests/df/test_94.R#a-method-of-its-own-for-time-differences-refused": {
+   "class": "not-implemented",
+   "reason": "aggregate() of dates or time differences where the program has a method of its own that R calls: refused (B)",
+   "sha256": "57af1a9a11f5806ed9327e3c5d9e3bcac38a7c60ee997a4a5c12c3011d1bf65a"
+  },
+  "rill-tests/df/test_94.R#a-method-of-its-own-for-the-groups-refused": {
+   "class": "not-implemented",
+   "reason": "aggregate() of dates or time differences where the program has a method of its own that R calls: refused (B)",
+   "sha256": "879ba2c9c98fec715b70730dece2a9ae4bdb82038f04f635f429eb0065f50f58"
   }
  },
  "format": 1

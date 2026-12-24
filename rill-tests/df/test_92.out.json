@@ -1,0 +1,97 @@
+{
+ "cases": [
+  {
+   "id": "the-order-of-the-summaries-arguments",
+   "status": 0,
+   "stderr": "",
+   "stdout": "type na.rm probs names [1] 3\nx type probs names digits 50% \n  3 \nna.rm trim [1] 3.75\nx trim [1] 3\nx na.rm [1] 3\nx type probs 50% \n  3 \n"
+  },
+  {
+   "id": "the-summaries-never-read-their-dots",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3.75\n[1] 3\n  0%  25%  50%  75% 100% \n1.00 1.75 3.00 5.00 8.00 \n[1] 3.75\n50% \n  3 \n[1] 3\n"
+  },
+  {
+   "id": "the-order-through-the-apply-family",
+   "status": 0,
+   "stderr": "",
+   "stdout": "type na.rm probs 50% \n  3 \nna.rm trim [1] 3.75\nna.rm trim   1   2 \n1.5 6.0 \nna.rm trim [1] 2.5 5.0\ntype na.rm probs 50% \n  3 \n"
+  },
+  {
+   "id": "the-order-in-aggregate",
+   "status": 0,
+   "stderr": "",
+   "stdout": "na.rm trim   Group.1   x\n1       1 1.5\n2       2 6.0\ntype na.rm probs names   Group.1   x\n1       1 1.5\n2       2 6.0\nna.rm   Group.1   x\n1       1 1.5\n2       2 6.0\n  Group.1   x\n1       1 1.5\n2       2 6.0\n  Group.1 x.0% x.25% x.50% x.75% x.100%\n1       1 1.00  1.25  1.50  1.75   2.00\n2       2 4.00  5.00  6.00  7.00   8.00\n     50% 100%\n[1,] 1.5    2\n[2,] 3.5    4\n     50% 100%\n[1,] 1.5    2\n[2,] 3.5    4\n"
+  },
+  {
+   "id": "a-method-of-mean-reads-its-own-dots",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n[1] 1\n"
+  },
+  {
+   "id": "simplify-missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1 2\n\n[[2]]\n[1] 3\n\n[[1]]\n[1] 1 2\n\n[[2]]\n[1] 3\n\n[[1]]\n[1] 1 2\n\n[[2]]\n[1] 3\n\nmissing value where TRUE/FALSE needed \nmissing value where TRUE/FALSE needed \nmissing value where TRUE/FALSE needed \n"
+  },
+  {
+   "id": "a-cbind-seen-by-the-formula-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g cbind(x, y)\n1 1           4\n2 2           6\n"
+  },
+  {
+   "id": "a-cbind-of-the-programs-own-and-a-dot-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g cbind(x, y)\n1 1           4\n2 2           6\n"
+  },
+  {
+   "id": "several-variables-in-a-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g x y\n1 1 1 3\n2 2 2 4\n  g x y\n1 1 1 3\n2 2 2 4\n  g x y\n1 1 1 3\n2 2 2 4\n"
+  },
+  {
+   "id": "a-length-method-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "a-names-method-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"lo\" \"hi\"\n"
+  },
+  {
+   "id": "long-values-of-its-own",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 32\n[1] 640000\n"
+  },
+  {
+   "id": "lm-of-a-matrix-of-one-column",
+   "status": 0,
+   "stderr": "",
+   "stdout": "(Intercept)           x \n          1           2 \n\nCall:\nlm(formula = y ~ x)\n\nCoefficients:\n(Intercept)            x  \n          1            2  \n\n(Intercept)           x \n          1           2 \n(Intercept)           x \n          1           2 \n(Intercept)           x \n   6.000000    2.581989 \n(Intercept)           x \n        0.5         2.3 \n"
+  },
+  {
+   "id": "lm-of-a-response-with-dimnames",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = y ~ x)\n\nCoefficients:\n(Intercept)            x  \n    -0.6667       2.5000  \n\n         1          2          3 \n 0.1666667 -0.3333333  0.1666667 \n       1        2        3 \n1.833333 4.333333 6.833333 \n\nCall:\nlm(formula = y ~ x)\n\nResiduals:\n      1       2       3 \n 0.1667 -0.3333  0.1667 \n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)  \n(Intercept)  -0.6667     0.6236  -1.069   0.4788  \nx             2.5000     0.2887   8.660   0.0732 .\n---\nSignif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1\n\nResidual standard error: 0.4082 on 1 degrees of freedom\nMultiple R-squared:  0.9868,\tAdjusted R-squared:  0.9737 \nF-statistic:    75 on 1 and 1 DF,  p-value: 0.07319\n\n(Intercept)           x \n    -0.6667      2.5000 \n         a          b          c \n 0.1666667 -0.3333333  0.1666667 \n       a        b        c \n1.833333 4.333333 6.833333 \n  y x\na 2 1\nb 4 2\nc 7 3\na c \n0 0 \n         a          b          c \n 0.1666667 -0.3333333  0.1666667 \n"
+  },
+  {
+   "id": "quantile-reads-fuzz-before-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "fuzz \nnames \nfuzz \nfuzz \nfuzz \n"
+  }
+ ],
+ "file": "rill-tests/df/test_92.R",
+ "format": "rill-out",
+ "v": 1
+}
