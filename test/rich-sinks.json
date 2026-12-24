@@ -1092,6 +1092,10 @@
   "web/agents/page/board.ts :: load :: markdown: (e, text) => { e.innerHTML = md(text); for (const x of e.querySelectorAll(\"[style]\")) x.removeAttribute(\"style\"); typeset(e); }, #0": {
    "kind": "host",
    "owner": "host"
+  },
+  "web/mdedit/from-html.ts :: fromHtml :: const body = new DOMParser().parseFromString(html, \"text/html\").body; #0": {
+   "kind": "none",
+   "owner": "host"
   }
  }
 }

@@ -133,8 +133,50 @@
     "see_also": [
       "interp1",
       "interp2",
+      "interpn",
       "slice",
       "meshgrid"
+    ],
+    "tags": [
+      "interpolation"
+    ]
+  },
+  {
+    "name": "interpn",
+    "kind": "function",
+    "signature": "Vq = interpn(X1, ..., Xn, V, Xq1, ..., Xqn)\nVq = interpn(V, Xq1, ..., Xqn)\nVq = interpn(V)\nVq = interpn(V, k)\nVq = interpn(___, method)\nVq = interpn(___, method, extrapval)",
+    "summary": "Interpolates values V, given on an ndgrid grid in any number of dimensions, at query points: linear by default, or nearest, cubic or spline.",
+    "doc": "X1, ..., Xn are ndgrid arrays or grid vectors, Xk along V's dimension k; each increasing or decreasing. With V alone the grid is 1:size(V,k) along each dimension, and interpn(V, k) refines it k times (2^k-1 points between neighbours). Query points of one size give a result of that size; vectors of different orientations are used as a grid. Dimensions of V past the n-th are separate data sets, and come after the queries' dimensions in the result. Outside the grid the result is NaN, or extrapval when given; 'spline' extrapolates unless given extrapval. In one dimension there are 'pchip' and 'makima' too ('makima' extrapolates). Integer values need 'nearest'.",
+    "examples": [
+      {
+        "code": "[X1, X2] = ndgrid(1:3, 1:2); V = X1 + 10*X2;\ninterpn(X1, X2, V, 2.5, 1.5)",
+        "expected": "\nans =\n\n   17.5000\n\n"
+      },
+      {
+        "code": "[X1, X2] = ndgrid(1:3, 1:2); V = X1 + 10*X2;\ninterpn(V, [1 3], [1; 2])",
+        "expected": "\nans =\n\n    11    21\n    13    23\n\n"
+      },
+      {
+        "code": "interpn([1 2; 3 4])",
+        "expected": "\nans =\n\n    1.0000    1.5000    2.0000\n    2.0000    2.5000    3.0000\n    3.0000    3.5000    4.0000\n\n"
+      },
+      {
+        "code": "interpn([1 2; 3 4], 5, 1, 'linear', -1)",
+        "expected": "\nans =\n\n    -1\n\n"
+      }
+    ],
+    "differs": [
+      "In two or more dimensions the 'makima' method is refused, and so are 'next' and 'previous', which MATLAB's interpn page doesn't list.",
+      "A vector together with a scalar as query points, which MATLAB's page doesn't describe, is refused.",
+      "Integer values at query points outside the grid are refused.",
+      "'cubic' and 'spline' results can differ from MATLAB's in the last digits."
+    ],
+    "status": "partial",
+    "see_also": [
+      "interp1",
+      "interp2",
+      "interp3",
+      "ndgrid"
     ],
     "tags": [
       "interpolation"
