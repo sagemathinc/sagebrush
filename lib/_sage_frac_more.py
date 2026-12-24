@@ -306,6 +306,68 @@ def _scaled(f, o):
     return _map_vars(f, T), T(o)
 
 
+def _symbolic_fraction(f, o, op):
+    """(f, o) in their common parent, for f a polynomial or a fraction in several variables and o in
+    Frac(SR[x]); False if they have none.  Another ring of characteristic 0 maps to SR, f to a constant; over SR
+    the x of SR[x, y] is o's, and f + o a polynomial in y over Frac(SR[x]).
+
+    EXAMPLES::
+
+        sage: F = 1/SR['x'].gen(); u, v = QQ['x,y'].gens(); u + F, F - u*v, u/v*F
+        ((x*x + 1)/x, (-x*y*x + 1)/x, x/y/x)
+        sage: u, v = SR['x,y'].gens(); u + F, (u + F).parent()
+        ((x^2 + 1)/x, Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Symbolic Ring)
+    """
+    from _sage_mpoly import MFraction, MPolynomial, _sa, _symbolic
+    SR = _sa().SR
+    R = f._ring if isinstance(f, MPolynomial) else f._num._ring
+    if R._base is not SR:
+        if R.characteristic():
+            if op in ("*", "/"):
+                from _sage_ff import _no_coercion
+                _no_coercion("*", R._base.one(), SR(1))  # (the scalars act first, there)
+            return False
+        t = _symbolic(f, o)
+        return t and (o.parent()(t[0]), o)
+    x = str(o._num.parent().variable_name())
+    if x not in R._names or R._n == 1:
+        return False
+    if isinstance(f, MFraction) or R._names[0] != x:
+        i = R._names.index(x)
+        n, d = (R({tuple(k if j == i else 0 for j in range(R._n)): c for k, c in enumerate(p.list())}) for p in (o._num, o._den))
+        return R.fraction_field()(f), MFraction(n, d)
+    T = o.parent()[",".join(R._names[1:])]
+    return _into_tower(f, T), T(o) if R._n > 2 else o
+
+
+def _into_tower(f, T):
+    """f, a polynomial or a fraction over SR in x and more variables, in the ring T of the others over Frac(SR[x])
+    or in its field of fractions; None if T has other variables.
+
+    EXAMPLES::
+
+        sage: u, v = SR['x,y'].gens(); w = v + 1/SR['x'].gen(); w*u + v, w == v, 1/w + 0*u == 1/w
+        ((x + 1)*y + x/x, False, True)
+    """
+    from _sage_mpoly import MFraction, _sa
+    if isinstance(f, MFraction):
+        n, d = _into_tower(f._num, T), _into_tower(f._den, T)
+        return None if n is None else T.fraction_field()(n, d)
+    R, F = f._ring, T.base_ring()
+    X = F.ring()
+    if R._base is not _sa().SR or X.base_ring() is not R._base or R._names != (str(X.variable_name()),) + tuple(map(str, T.variable_names())):
+        return None
+    r = T.zero()
+    y = [T(F.gen())] + list(T.gens())
+    for e, c in f._d.items():
+        m = T(F(c))
+        for v, k in zip(y, e):
+            if k:
+                m = m * v ** k
+        r = r + m
+    return r
+
+
 def _compare(f, g):
     """-1, 0 or 1: Sage's order of two polynomials of one ring.  The first
     term that differs decides: by the sign of its coefficient if only one of

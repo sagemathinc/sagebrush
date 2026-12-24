@@ -1472,8 +1472,8 @@ def _common_ring(R, S):
     multi = isinstance(S, MPolynomialRing_)
     a, b = tuple(R._names), tuple(S._names) if multi else (str(S.variable_name()),)
     C = _float_base(A, B, _common_base(A, B), a, b if multi else ())
-    if C is None or C is _sa().SR:
-        T = None
+    if C is None or C is _sa().SR and not A is B is C:
+        T = None  # (a ring that maps to SR maps to it with its variables, as constants)
     elif C == A and set(b) <= set(a):
         T = R
     elif multi and C == B and set(a) <= set(b):
@@ -2333,6 +2333,8 @@ class MPolynomial:
         t = None
         if op in _ARITHMETIC and type(o).__name__ == "Expression":
             t = _symbolic(self, o)
+        elif type(o).__name__ == "FractionFieldElement" and o._num.parent().base_ring() is _sa().SR:
+            t = _frac_more()._symbolic_fraction(self, o, op)
         elif op == "*" or op == "/" and not reflected:
             t = _frac_more()._scaled(self, o)
         if t is None:
@@ -2577,7 +2579,7 @@ class MPolynomial:
             return NotImplemented
         f, o = t
         if not f:
-            raise ZeroDivisionError()
+            raise ZeroDivisionError(*("fraction field element division by zero",) * (type(o).__name__ == "FractionFieldElement"))
         if isinstance(f, MPolynomial) and f.is_constant() and not f._ring.is_integral_domain():
             return o * f._ring._inverse(f._d[(0,) * f._ring._n])
         if isinstance(f, MPolynomial) and f.is_constant() and isinstance(o, MPolynomial) and o._ring is f._ring and (
@@ -5768,6 +5770,8 @@ class MFraction:
         t = None
         if op in _ARITHMETIC and type(o).__name__ == "Expression":
             t = _symbolic(self, o)
+        elif type(o).__name__ == "FractionFieldElement" and o._num.parent().base_ring() is _sa().SR:
+            t = _frac_more()._symbolic_fraction(self, o, op)
         elif isinstance(o, MPolynomial) and _nested(o._ring._base):
             t = _over_base(o, self)  # (a coefficient of o)
             t = t and (t[1], t[0])
@@ -5848,7 +5852,7 @@ class MFraction:
         return MFraction(self._num ** n, self._den ** n, False)
 
     def __eq__(self, o):
-        if type(o).__name__ == "FractionFieldElement" and type(o._num).__name__ == "_TowerPolynomial":
+        if type(o).__name__ == "FractionFieldElement" and type(o._num).__name__ == "_TowerPolynomial" and not o._num.parent()._symbolic:
             return o == self
         if type(o).__name__ == "_TowerPolynomial" and o.parent()._inner != self._num.parent():
             return o == self
