@@ -236,3 +236,30 @@ float (the parts of complex constants are doubles), or its `floor`, `ceil` or
 | `Integer(factorial(abs(floor(imag_part(zeta(1/2+I))*10))))` | 40320 |
 | `len(range(abs(Integer(floor(imag_part(zeta(1/2+I))*10)))))` | 8 |
 | `Integer(2^floor(Ei(SR(2))+0.5))` | 32 |
+
+## Values beyond the range of a double
+
+For u = `Ei(SR(2))/10^400`, whose double is 0, `ceil(u)`, `floor(-u)` and
+`sgn(u)` are 1, -1 and 1, as in Sage: the sign of a product or power is that of
+its factors, each decided by a double that is far enough from 0. Where the
+factors do not decide it, `Integer` refuses (an error that underflows counts as
+2^-1022, not as 0):
+
+| input, with h = `Ei(SR(2))` | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `Integer(floor(5+u))`, `Integer(ceil(5+u))`, `Integer(floor(5-u))`, `Integer(ceil(5-u))` | 5, 6, 4, 5 | TypeError |
+| `Integer(sgn(1/u))`, `Integer(sgn(h*10^400))`, `Integer(ceil(exp(-h*200)))` | 1 | TypeError |
+| `Integer(ceil(u+1/10^400))`, `Integer(ceil(max_symbolic(u,-u)))` | 1 | TypeError |
+| `ZZ(ceil(u))` (`ZZ` takes no double) | 1 | TypeError |
+
+Quotients of logarithms of numbers next to 1, with d = `1/10^400`:
+
+| input | Sage 10.10 | Sagebrush | proof |
+|---|---|---|---|
+| `Integer(log((1+2*d)^2)/log(1+2*d))` | TypeError | 2 | log(b^2) = 2*log(b) |
+| `round(log(1+3*d)/log(1+2*d))` | ValueError | 1 | log(1+3*d) < 3*d - 4*d^2 and log(1+2*d) > 2*d - 2*d^2, so the quotient is below 3/2 |
+| `floor(log(1-d)/log(1+d))` | ValueError | -2 | -log(1-d) > d > log(1+d) > 0, and the quotient is above -2 |
+
+`round(x, n)` takes the n that Sage takes, but not an expression with a float
+(`round(pi, SR(1.0))` is 3.1 in Sage), and `round(SR(10)^400*pi, 1)`, infinity
+in Sage, is a TypeError.

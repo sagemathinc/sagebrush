@@ -1191,3 +1191,23 @@ show("int(3*2^floor(-0.5+Ei(SR(1)/4)))", lambda: int(3*2^floor(-0.5+Ei(SR(1)/4))
 show("Integer(2^floor(Ei(SR(5)))/2^floor(Ei(SR(5))))", lambda: Integer(2^floor(Ei(SR(5)))/2^floor(Ei(SR(5)))))
 show("Integer(2^floor(Ei(SR(3)))-1)", lambda: Integer(2^floor(Ei(SR(3)))-1))
 show("int(2^floor(Ei(SR(2))+0.5))", lambda: int(2^floor(Ei(SR(2))+0.5)))
+# Values beyond the range of a double: the sign of each factor decides.
+u, g, h = Ei(SR(2))/10^400, erf(SR(1)), Ei(SR(2))
+for name, w in (("u", u), ("-u", -u), ("u*h", u*h), ("u^2", u^2), ("u^3*(-g)", u^3*(-g)), ("u/g", u/g), ("u-u/2", u-u/2), ("h-h", h-h), ("h*2^-1073", h*2^-1073), ("h*2^-1075", h*2^-1075), ("-h*2^-1022", -h*2^-1022), ("u*sin(1)", u*sin(1)), ("u*sin(4)", u*sin(4)), ("sin(1)/10^400", sin(1)/10^400), ("-pi/10^400", -pi/10^400), ("u*10^400", u*10^400), ("u*10^399", u*10^399), ("(-u)^3", (-u)^3), ("u^(1/3)", u^(1/3)), ("u*(h-5)", u*(h-5)), ("u*floor(h)", u*floor(h)), ("exp(-h*100)", exp(-h*100)), ("(g-1)*u", (g-1)*u), ("-zeta(3)/10^350", -zeta(SR(3))/10^350), ("psi(1/3)/10^400", psi(SR(1/3))/10^400), ("h^2/10^161/10^161", h^2/10^161/10^161), ("erfc(27)", erfc(SR(27))), ("h/10^20", h/10^20), ("1-g", 1-g), ("ceil(u)", ceil(u)), ("sgn(-u)+h", sgn(-u)+h)):
+    show("floor, ceil and sgn of %s" % name, lambda: [Integer(floor(w)), Integer(ceil(w)), Integer(sgn(w))])
+    show("int of floor, ceil and sgn of %s" % name, lambda: [int(floor(w)), int(ceil(w)), int(sgn(w))])
+show("integers built from them", lambda: [Integer(ceil(u)+3), Integer(floor(h)^25*ceil(u)), Integer(ceil(u)^2+floor(-u)^3), Integer(2^ceil(u)), Integer(factorial(3*ceil(u))), Integer(floor(h)^30-(floor(h)^30-1)), Integer(ceil(u)*2^60), Zmod(ceil(u)+4).order()])
+# Quotients of logarithms of numbers next to 1.
+v = log(1+3/10^400)/log(1+2/10^400)
+show("Integer of a quotient of logarithms next to 0", lambda: Integer(v))
+show("ZZ of it", lambda: ZZ(v))
+show("its floor and ceiling", lambda: [floor(v), ceil(v)])
+show("of numbers on both sides of 1", lambda: Integer(log(1-1/10^400)/log(1+1/10^400)))
+show("a multiple of 1", lambda: Integer(3*log(1+2/10^400)/log(1+2/10^400)))
+show("next to 1 at two distances", lambda: Integer(log(1+1/10^20)/log(1+1/10^400)))
+# round with a precision.
+import numpy
+for w in (SR(2^60+1), SR(5/2), SR(7/2), SR(2^70), SR(2^53+1)/2, pi, sqrt(SR(2))*10^20, -SR(7/2)):
+    show("round(%s, 0)" % w, lambda: [round(w, 0), round(w, 0).parent(), int(round(w, 0))])
+for name, w in (("1", 1), ("2r", 2r), ("-1", -1), ("2/1", 2/1), ("SR(2)", SR(2)), ("True", True), ("numpy.int64(2)", numpy.int64(2)), ("GF(5)(2)", GF(5)(2)), ("400", 400), ("None", None), ("SR(0)", SR(0)), ("0/1", 0/1), ("1/2", 1/2), ("SR(1/2)", SR(1/2)), ("'1'", '1'), ("1.0", 1.0), ("1.0r", 1.0r), ("2.5", 2.5), ("sqrt(2)", sqrt(2)), ("x", x)):
+    show("round(pi, %s)" % name, lambda: [round(pi, w), round(pi, w).parent()])

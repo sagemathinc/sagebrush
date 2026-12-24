@@ -57,12 +57,12 @@ def _exact_integer(x, reader=None):
     """
     if x.is_relational() or x.variables():
         return None
-    r = _log_ratio(x)
-    if r is not None:
-        return _log_ratio_integer(*r)
-    if len(x._s) > _CHARS:
-        return None
     try:
+        r = _log_ratio(x)
+        if r is not None:
+            return _log_ratio_integer(*r)
+        if len(x._s) > _CHARS:
+            return None
         return (reader or _Reader()).integer(x)
     except (_Stop,) + _ERRORS:
         return None
@@ -157,7 +157,7 @@ def _from_double(x, strict=False):
         # (a rounding error can decide one of them: int(float(x)), as before)
         return None if strict else int(v)
     if whole:
-        return None if strict and abs(v) >= 2.0 ** 53 else round(v)
+        return None if strict and (abs(v) >= 2.0 ** 53 or _jumps(round, v, x)) else round(v)
     # (a double keeps no record of its rounding error: imag_part(e^(7 + 7*pi*I))
     # is 9.4e-13.  One just above an integer is that integer, as int() had it)
     n = int(v)
@@ -1504,6 +1504,8 @@ def _jumps(f, v, x):
 # a special function, which has zeros).  The largest in 18,720 values against
 # 60 digits were 43, for arctanh near 1, and 178, for gamma of complex numbers.
 _UNIT, _UNITS, _SPECIAL_UNITS = 2.0 ** -53, 256, 4096
+# What an operation can lose besides, when its value or its error underflows.
+_LEAST = 2.0 ** -1022
 
 
 def _with_error(e, memo):
@@ -1519,7 +1521,8 @@ def _with_error(e, memo):
         z = complex(e)
         q = _py_number(e._s)
         exact = isinstance(q, (int, Fraction)) and Fraction(z.real) == q
-        r = z, 0.0 if exact else _UNIT * abs(z.real), _UNIT * abs(z.imag)
+        real = q is None or isinstance(q, (int, Fraction, float))
+        r = z, 0.0 if exact else _UNIT * abs(z.real) + _LEAST, 0.0 if real and not z.imag else _UNIT * abs(z.imag) + _LEAST
     elif tag == "add":
         z = sum(p[0] for p in parts)
         u = len(parts) * _UNIT
@@ -1541,7 +1544,7 @@ def _with_error(e, memo):
             b += 2 * max((abs(t.imag) for t in ends), default=0.0)
         if tag not in ("fun:floor", "fun:ceil", "fun:sgn", "fun:sign", "fun:heaviside"):
             basic = tag == "pow" or tag[4:] in _TRIGONOMETRIC or tag[4:] in _INVERSE or tag[4:] in _BASIC
-            d = _UNIT * (_UNITS * abs(v) if basic else _SPECIAL_UNITS * max(1, abs(v)))
+            d = _UNIT * (_UNITS * abs(v) if basic else _SPECIAL_UNITS * max(1, abs(v))) + _LEAST
             a += d
             if v.imag or b or any(p[2] or p[0].imag for p in parts):
                 b += d
@@ -1557,12 +1560,36 @@ def _times_with_error(x, y):
     (p, a, b), (q, c, d) = x, y
     pr, pi, qr, qi = abs(p.real), abs(p.imag), abs(q.real), abs(q.imag)
     u = 4 * _UNIT
-    return (p * q, pr * c + qr * a + a * c + pi * d + qi * b + b * d + u * (pr * qr + pi * qi),
-            pr * d + qi * a + a * d + pi * c + qr * b + b * c + u * (pr * qi + pi * qr))
+    return (p * q, pr * c + qr * a + a * c + pi * d + qi * b + b * d + u * (pr * qr + pi * qi) + _LEAST,
+            pr * d + qi * a + a * d + pi * c + qr * b + b * c + u * (pr * qi + pi * qr) + (_LEAST if pi or qi or b or d else 0.0))
 
 
 def _signum(v):
     return (v > 0) - (v < 0)
+
+
+def _sign_by_factors(x):
+    """The sign of a real constant x from the doubles of its factors, or None
+    where the error of one of them could change it: Ei(2)/10^400 is positive,
+    and its double 0."""
+    v, (tag, ops) = _py_number(x._s), (x._op()[0], x.operands())
+    if isinstance(v, (int, Fraction)):
+        return _signum(v)
+    if tag == "mul":
+        r = 1
+        for o in ops:
+            s = _sign_by_factors(o)
+            if s is None:
+                return None
+            r *= s
+        return r
+    if tag == "pow":
+        s, n = _sign_by_factors(ops[0]), _py_number(ops[1]._s)
+        if s and isinstance(n, int):
+            return s if n % 2 else 1
+        return 1 if s == 1 and isinstance(n, Fraction) else None
+    v = float(x)
+    return _signum(v) if math.isfinite(v) and not _jumps(_signum, v, x) else None
 
 
 class _DoubleReader(_Reader):
@@ -1591,16 +1618,27 @@ class _DoubleReader(_Reader):
             return r
 
     def by_double(self, r, x, f):
-        if r is None:
+        if r is not None:
+            return r
+        try:
+            v = float(x)
+            if math.isfinite(v) and not _jumps(f, v, x):
+                return _const(f(v))
             try:
-                v = float(x)
-                if not math.isfinite(v):
-                    return None
-                r = _const(f(v))
-                self.near_jump |= _jumps(f, v, x)
+                s = _sign_by_factors(x)
             except _ERRORS:
-                pass
-        return r
+                s = None
+            if s is not None and f is _signum:
+                return _const(s)
+            self.near_jump |= s is None
+            if not math.isfinite(v):
+                return None
+            if s is not None and not _jumps(lambda t: abs(t) < 0.5, v, x) and abs(v) < 0.5:
+                return _const(f(s / 2))
+            self.near_jump = True
+            return _const(f(v))
+        except _ERRORS:
+            return None
 
     def _floor(self, forms, xs):
         return self.by_double(super()._floor(forms, xs), xs[0], math.floor)
@@ -1923,11 +1961,13 @@ def _log_ratio_integer(c, a, b):
     # estimate, confirmed by the exact powers.
 
     def log2(v):
-        # (a double, also beyond their range)
+        # (a double, also beyond their range, or a fraction for a v next to 1)
         def lg(m):
             k = max(m.bit_length() - 64, 0)
             return math.log2(m >> k) + k
         n, d = v.numerator, v.denominator
+        if abs(v - 1) < Fraction(1, 1 << 60):
+            return (v - 1) * Fraction(1 / math.log(2))
         if abs(n.bit_length() - d.bit_length()) < 2:
             return math.log1p(float((v - 1))) / math.log(2)
         return lg(n) - lg(d)
@@ -1937,11 +1977,11 @@ def _log_ratio_integer(c, a, b):
 
     if a == 1 or c == 0:
         return 0
-    t = log2(a) / log2(b)
+    t = Fraction(log2(a)) / Fraction(log2(b))
     if not abs(t) <= 2.0 ** 40:
         return None
     # i/j in lowest terms: j is at most the bits of b (b = r^j, r != 1)
-    q = Fraction(t).limit_denominator(bits(b))
+    q = t.limit_denominator(bits(b))
     i, j = q.numerator, q.denominator
     if j * bits(a) > _POWER_BITS or abs(i) * bits(b) > _POWER_BITS + 2 * j * bits(a):
         return None

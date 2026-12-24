@@ -214,14 +214,44 @@ def _is_modulus_one(m):
     # (Sage compares the modulus, of any type but str and bool, with 1 first)
     if isinstance(m, _Expr):
         return m._s == SR(1)._s
-    return not (m is None or m is True or isinstance(m, str)) and bool(m == 1)
+    if type(m).__name__ == "_ContinuedFraction":
+        return len(m) == 1 and m[0] == 1
+    return type(m) is not complex and not (m is None or m is True or isinstance(m, str)) and bool(m == 1)
+
+
+def _constant_modulus(m):
+    # The integer a constant of another ring is (QQ['q'](7), CC(7), RIF(7)),
+    # as Sage reduces a residue modulo it, or m itself. (The lift, for a
+    # constant of characteristic p.)
+    from _sage_ff import FiniteFieldElement, Polynomial_ff
+    if m is None or isinstance(m, (int, _Fraction, float, str, bytes, list, tuple)):
+        return m
+    if isinstance(m, Polynomial_ff):
+        if m.degree() > 0:
+            return m
+        m = m.constant_coefficient()
+    if isinstance(m, FiniteFieldElement):
+        c = m.polynomial().list()
+        return m if len(c) > 1 else Integer(int(c[0]) if c else 0)
+    for part in (lambda: m.constant_coefficient(), lambda: m.numerator().constant_coefficient(), lambda: m[0],
+                 lambda: m.lower(), lambda: complex(m).real, lambda: complex(m.constant_coefficient()).real):
+        try:
+            c = Integer(part())
+            if c and bool(m == c):
+                return c
+        except (TypeError, ValueError, ArithmeticError, AttributeError, LookupError, NotImplementedError):
+            pass
+    return m
 
 
 def _refused_modulus(m):
     # the moduli Sage refuses for a residue (I is not one; it is symbolic here)
     from _sage_ff import IntegerMod
     if isinstance(m, _Expr):
-        return m._op()[0] not in ("rational", "complex")
+        # (1.0*I is a number of CC in Sage)
+        return m._op()[0] not in ("rational", "complex") and not (m._op()[0] == "float" and complex(m).imag)
+    if type(m).__name__ == "_ContinuedFraction":
+        return len(m) != 1
     if isinstance(m, (IntegerMod, list, tuple, set, frozenset, dict, range)) or type(m) is complex:
         return True
     return _real_kind(m) is not None or __import__("_sage_real")._is_algebraic(m) or type(m).__name__.endswith("Infinity")
@@ -324,11 +354,12 @@ def power_mod(a, k, m):
     if isinstance(a, IntegerMod):
         if isinstance(m, Polynomial_ff) and m.base_ring() is a.parent() and m.degree() > 0:
             return a ** k
-        b = a._reduce_mod(m)
-        if k >= 0 or m == 1:
+        c = _constant_modulus(m)
+        b = a._reduce_mod(c)
+        if k >= 0 or c is not m or m == 1:
             return b ** k
         a = inverse_mod(b, m)
-        return a if k == -1 else power_mod(a, -k, m)
+        return a if k == -1 else power_mod(a, -k, abs(m) if isinstance(m, int) else m)
     if isinstance(a, (int, _Fraction)) and isinstance(m, (int, _Fraction)):
         m = int(_proved_integer(m))
         if m == 1 or (k == 0 and not isinstance(a, _Fraction)):
@@ -342,6 +373,8 @@ def power_mod(a, k, m):
                 return a
             k = -k
         return Integer(pow(int(a), int(k), m))
+    if isinstance(a, FiniteFieldElement) and a.parent().degree() == 1:
+        m = _constant_modulus(m)
     # (before the modulus is reduced into the base's ring)
     trivial = m == 1
     if trivial and _real_kind(a) is not None:

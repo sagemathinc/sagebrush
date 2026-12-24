@@ -1989,10 +1989,15 @@ class Expression:
         return self._whole_number("ceil")
 
     def __round__(self, ndigits=None):
-        if ndigits is not None:
-            from sage_all import RDF
-            return RDF(round(float(self), int(ndigits)))
-        return self.round()
+        # (a precision that is 0 gives an Integer, any other a float, as Sage;
+        # an integer of another type counts, 1/2, 1.0 and "1" do not)
+        if not ndigits:
+            return self.round()
+        import operator
+        from sage_all import Integer, RDF
+        if isinstance(ndigits, (_Fraction, Expression)):
+            ndigits = Integer(ndigits)
+        return RDF(round(float(self), operator.index(ndigits)))
 
     def round(self):
         """The nearest integer to a real constant, the even one of two.

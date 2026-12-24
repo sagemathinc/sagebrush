@@ -249,3 +249,67 @@ a residue modulo numpy.float64(0) !! ZeroDivisionError inverse of Mod(3, 0) does
 an element of GF(9) modulo numpy.float64(0) !! ZeroDivisionError inverse of Mod(2, 0) does not exist
 a residue modulo numpy.float64(7.50000000000000) !! TypeError cannot convert non-integral float to integer
 an element of GF(9) modulo numpy.float64(7.50000000000000) !! TypeError cannot convert non-integral float to integer
+powers of an element of Ring of integers modulo 7 modulo QQ['q'](7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Finite Field of size 7 modulo QQ['q'](7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Ring of integers modulo 7 modulo QQ['q'](-7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Finite Field of size 7 modulo QQ['q'](-7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Ring of integers modulo 7 modulo QQ['q'](1) -> [[0, Ring of integers modulo 1], [0, Ring of integers modulo 1], [0, Ring of integers modulo 1], [0, Ring of integers modulo 1]]
+powers of an element of Finite Field of size 7 modulo QQ['q'](1) -> [[0, Ring of integers modulo 1], [0, Ring of integers modulo 1], [0, Ring of integers modulo 1], [0, Ring of integers modulo 1]]
+powers of an element of Ring of integers modulo 7 modulo ZZ['z'](7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Finite Field of size 7 modulo ZZ['z'](7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Ring of integers modulo 7 modulo RR['r'](7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Finite Field of size 7 modulo RR['r'](7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Ring of integers modulo 7 modulo CC['c'](7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Finite Field of size 7 modulo CC['c'](7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Ring of integers modulo 7 modulo K5['n'](7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Finite Field of size 7 modulo K5['n'](7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Ring of integers modulo 7 modulo QQ['q','w'](7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Finite Field of size 7 modulo QQ['q','w'](7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Ring of integers modulo 7 modulo QQ[['t']](7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Finite Field of size 7 modulo QQ[['t']](7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Ring of integers modulo 7 modulo Laurent 7 -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Finite Field of size 7 modulo Laurent 7 -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Ring of integers modulo 7 modulo CC(7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Finite Field of size 7 modulo CC(7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Ring of integers modulo 7 modulo CC(-7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Finite Field of size 7 modulo CC(-7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Ring of integers modulo 7 modulo CC(1) -> [[0, Ring of integers modulo 1], [0, Ring of integers modulo 1], [0, Ring of integers modulo 1], [0, Ring of integers modulo 1]]
+powers of an element of Finite Field of size 7 modulo CC(1) -> [[0, Ring of integers modulo 1], [0, Ring of integers modulo 1], [0, Ring of integers modulo 1], [0, Ring of integers modulo 1]]
+powers of an element of Ring of integers modulo 7 modulo CDF(7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Finite Field of size 7 modulo CDF(7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Ring of integers modulo 7 modulo RIF(7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Finite Field of size 7 modulo RIF(7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Ring of integers modulo 7 modulo K5(7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Finite Field of size 7 modulo K5(7) -> [[5, Ring of integers modulo 7], [6, Ring of integers modulo 7], [1, Ring of integers modulo 7], [2, Ring of integers modulo 7]]
+powers of an element of Ring of integers modulo 7 modulo GF(9)(1) -> [[0, Ring of integers modulo 1], [0, Ring of integers modulo 1], [0, Ring of integers modulo 1], [0, Ring of integers modulo 1]]
+powers of an element of Finite Field of size 7 modulo GF(9)(1) -> [[0, Ring of integers modulo 1], [0, Ring of integers modulo 1], [0, Ring of integers modulo 1], [0, Ring of integers modulo 1]]
+powers of an element of Ring of integers modulo 7 modulo GF(7)['p'](1) -> [[0, Ring of integers modulo 1], [0, Ring of integers modulo 1], [0, Ring of integers modulo 1], [0, Ring of integers modulo 1]]
+powers of an element of Finite Field of size 7 modulo GF(7)['p'](1) -> [[0, Ring of integers modulo 1], [0, Ring of integers modulo 1], [0, Ring of integers modulo 1], [0, Ring of integers modulo 1]]
+powers modulo a divisor -> [[3, Ring of integers modulo 8], [3, Ring of integers modulo 8], [1, Ring of integers modulo 8], [1, Ring of integers modulo 8], [3, Ring of integers modulo 4], [3, Ring of integers modulo 4], [1, Ring of integers modulo 4], [1, Ring of integers modulo 4], [3, Ring of integers modulo 4], [3, Ring of integers modulo 4], [1, Ring of integers modulo 4], [1, Ring of integers modulo 4], [3, Ring of integers modulo 4], [3, Ring of integers modulo 4], [1, Ring of integers modulo 4], [1, Ring of integers modulo 4], [3, Ring of integers modulo 4], [3, Ring of integers modulo 4], [1, Ring of integers modulo 4], [1, Ring of integers modulo 4], [3, Ring of integers modulo 8], [3, Ring of integers modulo 8], [1, Ring of integers modulo 8], [1, Ring of integers modulo 8], [3, Ring of integers modulo 8], [3, Ring of integers modulo 8], [1, Ring of integers modulo 8], [1, Ring of integers modulo 8]]
+powers modulo the lift of an element of GF(9) -> [1, 1]
+power of an element of Ring of integers modulo 7 modulo QQ['q'](5) !! ArithmeticError
+power of an element of Finite Field of size 7 modulo QQ['q'](5) !! ArithmeticError
+power of an element of Ring of integers modulo 7 modulo QQ['q'](14) !! ArithmeticError
+power of an element of Finite Field of size 7 modulo QQ['q'](14) !! ArithmeticError
+power of an element of Ring of integers modulo 7 modulo QQ['q'](7/2) !! TypeError
+power of an element of Finite Field of size 7 modulo QQ['q'](7/2) !! TypeError
+power of an element of Ring of integers modulo 7 modulo CC(7.5) !! TypeError
+power of an element of Finite Field of size 7 modulo CC(7.5) !! TypeError
+power of an element of Ring of integers modulo 7 modulo RR['r'](7.5) !! TypeError
+power of an element of Finite Field of size 7 modulo RR['r'](7.5) !! TypeError
+power of an element of Ring of integers modulo 7 modulo CC(0, 1) !! TypeError
+power of an element of Finite Field of size 7 modulo CC(0, 1) !! TypeError
+power of an element of Ring of integers modulo 7 modulo QQ[['t']]([7, 1]) !! TypeError
+power of an element of Finite Field of size 7 modulo QQ[['t']]([7, 1]) !! TypeError
+power of an element of Ring of integers modulo 7 modulo 1.0*I !! TypeError
+power of an element of Finite Field of size 7 modulo 1.0*I !! TypeError
+power of an element of Ring of integers modulo 7 modulo GF(9)(2) !! ArithmeticError
+power of an element of Finite Field of size 7 modulo GF(9)(2) !! ArithmeticError
+power of an element of Ring of integers modulo 7 modulo GF(7)['p'](3) !! ArithmeticError
+power of an element of Finite Field of size 7 modulo GF(7)['p'](3) !! ArithmeticError
+inverses modulo 1.0*I -> [[5, Ring of integers modulo 7], [3, Ring of integers modulo 8], [5, Ring of integers modulo 9], [2, Finite Field in c of size 3^2]]
+inverses modulo 1.0 + I -> [[5, Ring of integers modulo 7], [3, Ring of integers modulo 8], [5, Ring of integers modulo 9], [2, Finite Field in c of size 3^2]]
+inverses modulo 2.0*I -> [[5, Ring of integers modulo 7], [3, Ring of integers modulo 8], [5, Ring of integers modulo 9], [2, Finite Field in c of size 3^2]]
+inverses modulo the continued fraction of 7 -> [[5, Ring of integers modulo 7], [3, Ring of integers modulo 8], [5, Ring of integers modulo 9], [2, Finite Field in c of size 3^2]]
+inverses modulo the continued fraction of 1 -> [[1, Ring of integers modulo 7], [1, Ring of integers modulo 8], [1, Ring of integers modulo 9], [1, Finite Field in c of size 3^2]]
+inverses modulo the continued fraction of 0 -> [[5, Ring of integers modulo 7], [3, Ring of integers modulo 8], [5, Ring of integers modulo 9], [2, Finite Field in c of size 3^2]]

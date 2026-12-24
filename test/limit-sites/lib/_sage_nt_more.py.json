@@ -4,6 +4,11 @@
   "owner": "number theory",
   "reason": "Positive definiteness is undefined over finite fields."
  },
+ "lib/_sage_nt_more.py :: _constant_modulus :: except (TypeError, ValueError, ArithmeticError, AttributeError, LookupError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage number theory",
+  "reason": "control flow: a modulus without this way to read its constant is tried in the next one, and else kept as it is; not a size or work limit"
+ },
  "lib/_sage_nt_more.py :: _guard_modular_memory :: budget, record = snapshot #0": {
   "class": "none",
   "owner": "sage"

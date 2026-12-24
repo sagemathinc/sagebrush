@@ -64,6 +64,22 @@ for x in near:
   ]);
 });
 
+test("an error bound that underflows certifies no integer", () => {
+  // The rows Sage refuses, or answers and Sagebrush does not: test_integer_symbolic.deviations.md.
+  const output = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", `
+h = Ei(SR(2)); u = h/10^400; d = 1/10^400
+print([Integer(ceil(u)), Integer(floor(-u)), Integer(sgn(u))])
+for f in [lambda: Integer(floor(5+u)), lambda: Integer(ceil(5+u)), lambda: Integer(floor(5-u)), lambda: Integer(ceil(5-u)),
+          lambda: Integer(sgn(1/u)), lambda: Integer(sgn(h*10^400)), lambda: Integer(ceil(exp(-h*200))),
+          lambda: Integer(ceil(u+1/10^400)), lambda: Integer(ceil(max_symbolic(u,-u))), lambda: ZZ(ceil(u)),
+          lambda: Integer(floor((1+u)*(1-u))), lambda: round(pi, SR(1.0))]:
+    try: print("a value", f())
+    except TypeError: pass
+print(Integer(log((1+2*d)^2)/log(1+2*d)), round(log(1+3*d)/log(1+2*d)), floor(log(1-d)/log(1+d)))
+`], { encoding: "utf8", timeout: 120000 });
+  assert.deepEqual(output.trim().split("\n"), ["[1, -1, 1]", "2 1 -2"]);
+});
+
 test("nested constants are decided part by part, and refused within a work budget", () => {
   // Values Sage 10.10 refuses (test_integer_symbolic.deviations.md), then constants near an integer. The second list
   // ran past 240 s and 3 GB when the engine's simplification expanded e^60.

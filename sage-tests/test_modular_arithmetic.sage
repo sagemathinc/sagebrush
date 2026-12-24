@@ -255,3 +255,15 @@ import numpy
 for k in (7, -7, 5, 1, -1, 0, 7.5):
     show("a residue modulo numpy.float64(%s)" % k, lambda: inverse_mod(Mod(3, 7), numpy.float64(k)), True)
     show("an element of GF(9) modulo numpy.float64(%s)" % k, lambda: inverse_mod(GF(9, 'c')(2), numpy.float64(k)), True)
+# A residue modulo a constant of another ring: the integer the constant is.
+QX = QQ['q']; KX = K5['n']; C1 = 1.0*I
+for name, w in (("QQ['q'](7)", QX(7)), ("QQ['q'](-7)", QX(-7)), ("QQ['q'](1)", QX(1)), ("ZZ['z'](7)", Z(7)), ("RR['r'](7)", RR['r'](7)), ("CC['c'](7)", CC['c'](7)), ("K5['n'](7)", KX(7)), ("QQ['q','w'](7)", QQ['q','w'](7)), ("QQ[['t']](7)", QQ[['t']](7)), ("Laurent 7", LaurentSeriesRing(QQ, 't')(7)), ("CC(7)", CC(7)), ("CC(-7)", CC(-7)), ("CC(1)", CC(1)), ("CDF(7)", CDF(7)), ("RIF(7)", RIF(7)), ("K5(7)", K5(7)), ("GF(9)(1)", F9(1)), ("GF(7)['p'](1)", GF(7)['p'](1))):
+    for a in (Mod(3, 7), GF(7)(3)):
+        show("powers of an element of %s modulo %s" % (a.parent(), name), lambda: [[c, c.parent()] for c in [power_mod(a, k, w) for k in (-1, -3, 0, 2)]])
+show("powers modulo a divisor", lambda: [[c, c.parent()] for c in [power_mod(Mod(3, 8), k, w) for w in (QX(8), QX(4), Z(4), CC(4), CDF(4), RIF(8), K5(8)) for k in (-1, -3, 0, 2)]])
+show("powers modulo the lift of an element of GF(9)", lambda: [power_mod(Mod(3, 8), k, F9(2)) for k in (0, 2)])
+for name, w in (("QQ['q'](5)", QX(5)), ("QQ['q'](14)", QX(14)), ("QQ['q'](7/2)", QX(7/2)), ("CC(7.5)", CC(7.5)), ("RR['r'](7.5)", RR['r'](7.5)), ("CC(0, 1)", CC(0, 1)), ("QQ[['t']]([7, 1])", QQ[['t']]([7, 1])), ("1.0*I", C1), ("GF(9)(2)", F9(2)), ("GF(7)['p'](3)", GF(7)['p'](3))):
+    for a in (Mod(3, 7), GF(7)(3)):
+        refuse("power of an element of %s modulo %s" % (a.parent(), name), lambda: power_mod(a, -1, w))
+for name, w in (("1.0*I", C1), ("1.0 + I", 1.0+I), ("2.0*I", 2.0*I), ("the continued fraction of 7", continued_fraction(7)), ("the continued fraction of 1", continued_fraction(1)), ("the continued fraction of 0", continued_fraction(0))):
+    show("inverses modulo %s" % name, lambda: [[c, c.parent()] for c in [inverse_mod(a, w) for a in (Mod(3, 7), Mod(3, 8), Mod(2, 9), GF(9, 'c')(2))]])
