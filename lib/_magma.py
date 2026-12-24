@@ -2740,9 +2740,9 @@ def _no_poly_seq(name, *args):
         raise _bad_types(name, args, _located(name))
 
 
-def _complete(s, name, message="All of the sequence elements must be defined"):
+def _complete(s, name, message="All of the sequence elements must be defined", more=()):
     """Magma's error for a sequence with holes, for what reads them all (Sort, Reverse, &+)."""
-    _no_poly_seq(name, s)
+    _no_poly_seq(name, s, *more)
     if isinstance(s, MSeq) and any(x is _UNDEF for x in s):
         raise MagmaError(message, "'%s'" % name, True, _located(name))
 
@@ -13536,6 +13536,7 @@ def Remove(s, i):
 def Insert(s, i, x):
     if not isinstance(i, int) or isinstance(i, bool):
         raise _bad_types("Insert", (s, i, x), _located("Insert"))
+    _no_poly_seq("Insert", s, i, x)
     if i < 1:
         raise MagmaError("Argument 2 must be positive", "'Insert'", True, _located("Insert"))
     if i >= 1 << 30:
@@ -13583,7 +13584,7 @@ class Perm(tuple):
 
 
 def Sort(s, f=None):
-    _complete(s, "Sort")
+    _complete(s, "Sort", more=() if f is None else (f,))
     items = list(s)
     if f is None:
         return _carry(MSeq(sorted(items, key=_matrix_sort_key(items)), _declared(s)), s)

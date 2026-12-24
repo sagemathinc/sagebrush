@@ -47,6 +47,14 @@ test("Norm of a rational polynomial or a real is that value, of a vector its squ
 test("a polynomial is not the sequence of its coefficients", () => {
   const bad = ["(x^2 + 1)[1]", "#(x^2 + 1)", "Reverse(x^2 + 3)", "Sort(x^2)", "Append(x, 1)", "Include(x, 5)", "3 in x^2 + 3"];
   assert.equal(runMagma(HEAD + bad.map((s) => s + ";\n").join("")).split("Bad argument types\n").length - 1, bad.length);
+  // (every argument is named, as Magma 2.18-5)
+  for (const [s, types] of [
+    ["Insert(x, 1, \"a\");", "RngUPolElt[RngInt], RngIntElt, MonStgElt"],
+    ["Insert(x, 0, 1);", "RngUPolElt[RngInt], RngIntElt, RngIntElt"],
+    ["Sort(x, func<a,b|a-b>);", "RngUPolElt[RngInt], UserProgram"],
+    ["Sort(x);", "RngUPolElt[RngInt]"],
+    ["Append(x, 1);", "RngUPolElt[RngInt], RngIntElt"],
+  ]) assert.ok(runMagma(HEAD + s + "\n").includes(`Bad argument types\nArgument types given: ${types}\n`), s);
 });
 
 test("residues and polynomials over prime fields lift into Z[x] and integer matrices; booleans, strings, tuples and vectors do not go in", () => {
