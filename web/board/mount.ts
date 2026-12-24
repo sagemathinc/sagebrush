@@ -533,6 +533,8 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   if (host.codeGate?.ref) globalThis.addEventListener?.("pagehide", onPageHide);
   /** the digest of the code shown, as last decided (Run approves it) */
   let shownDigest: string | null = null;
+  /** the board's language when its code was last decided on */
+  let shownMode: string | null = null;
   // (N1: a board whose last run the person stopped, or left running, opens paused until they run it)
   let stoppedHere = !!host.codeGate?.ref && wasStopped(host.codeGate.ref);
   let fallbacksHere = false, usesFallback = false;
@@ -571,13 +573,19 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       const any = order.length > 0 || !empty;
       const sameBoard = codeEpoch === board.epoch;
       codeEpoch = board.epoch;
+      const recoloured = shownMode !== null && shownMode !== mode;
+      shownMode = mode;
       if (stoppedHere || (!confinedNow() && !mayRun(digest))) {
         // On a write to this board, keep the last outputs and the cells to
         // diff against on approval. Never sync held code. Retire a language
         // when its last item goes, even if there's no Run button left.
         if (code) {
           code.hold(sameBoard && !stoppedHere ? order : [], d.seed);
-          board.setCode(board.code);
+          // (states and outputs only: the items built again here, at every layout, changed their outputs' sizes, which
+          // laid the board out again, about 15 times a second while an item was being written. Built again once when the
+          // board's language has changed: their code is coloured by it, the one being written too)
+          if (recoloured) board.setCode(board.code);
+          else board.codeStates();
         }
         return holdCode(stoppedHere ? "stopped" : "unconfined", any);
       }
@@ -618,7 +626,8 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     let math: { typeset: (el: Element) => void } | null = null;
     if (host.math && hasMath(JSON.stringify(d))) {
       mathModule ??= host.math();
-      math = await mathModule;
+      // (it can't be loaded: the board shown, and a change to it kept, with its math as written; tried again next time)
+      try { math = await mathModule; } catch (e) { mathModule = null; console.warn("board: its math isn't drawn, KaTeX couldn't be loaded:", e); }
       if (over()) return false;
     }
     if (!view && !replacing && doc !== again) return false;
@@ -2802,8 +2811,10 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     bench,
     /** What is being written where it is, ended and kept in the document (the host saves it): before
      * the host leaves the board, whichever way (the correctness review's CORR-BCD-1). */
-    keepWriting: () => editor.keepWriting(),
+    keepWriting: () => editor.keepAll(),
     writing: () => editor.writing,
+    /** Whether a change made here hasn't been given to the host to save yet. */
+    unkept: () => editor.unkept,
     /** Nothing written or changed by the person while the page makes where it goes (the correctness review's CORR-134-1). */
     freeze: (on: boolean) => editor.holdForLeaving(on),
     /** The board's title made `t` if it is `was` (its file renamed by the

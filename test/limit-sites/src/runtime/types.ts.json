@@ -1,4 +1,9 @@
 {
+ "src/runtime/types.ts :: expand :: if (depth > 0) raise(T.ValueError, \"Max string recursion exceeded\"); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython's own limits and error texts (_sre.MAXGROUPS, str.format's recursion depth, an unsupported format character), which match its results; nothing Sagebrush can't do is refused"
+ },
  "src/runtime/types.ts :: flush :: if (size > MAX_STR) raise(T.MemoryError); #0": {
   "class": "2",
   "owner": "pyjs containers/runtime memory",

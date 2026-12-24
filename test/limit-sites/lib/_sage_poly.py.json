@@ -69,11 +69,6 @@
   "owner": "univariate polynomials (engine)",
   "reason": "Admit the triangular output, working space and transport against the polynomial or heap share."
  },
- "lib/_sage_poly.py :: Polynomial.xgcd :: ....: except NotImplementedError as e: #0": {
-  "class": "none",
-  "owner": "Sage kernel",
-  "reason": "a doctest's text around xgcd's refusal over ZZ; refuses nothing"
- },
  "lib/_sage_poly.py :: Polynomial.xgcd :: raise NotImplementedError(\"xgcd of polynomials over %s is not available in sagebrush yet\" % (self._ring._base,)) #0": {
   "class": "coverage",
   "owner": "Sage kernel",

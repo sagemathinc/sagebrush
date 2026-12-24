@@ -2696,6 +2696,7 @@ dependencies = [
  "tauri-plugin-dialog",
  "tauri-plugin-fs",
  "tiny_http",
+ "winapi-util",
  "zeroize",
 ]
 
