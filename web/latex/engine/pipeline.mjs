@@ -113,7 +113,7 @@ export const withMath = async (r, load, again) => (r.needMath ? withChunk(r, "Th
 // (a document whose text uses a command or column specification the fix-ups are for: their chunk fetched before its
 //  first render, as a declared beamer class is, so its formulas aren't drawn red first; any other is needMath's, after
 //  one render. A cheap look, not a parse: a match in a comment only fetches it early)
-const MATH_FIX = /\\(?:ensuremath|mathds|mathbbm|Tilde|normalfont|xspace|intertext|shortintertext|DeclareMathSymbol|toprule|midrule|bottomrule)(?![A-Za-z@])|\\mbox\s*\{[^}]*\$|\\begin\s*\{array\}\s*\{[^}]*[@!<>*]/;
+const MATH_FIX = /\\(?:ensuremath|mathds|mathbbm|Tilde|normalfont|xspace|intertext|shortintertext|DeclareMathSymbol|toprule|midrule|bottomrule|[dp]?dv|dd|comm|expval|qty|textsc|nicefrac)(?![A-Za-z@])|\\mbox\s*\{[^}]*\$|\\begin\s*\{array\}\s*\{[^}]*[@!<>*]/;
 export const declaresMath = (text) => MATH_FIX.test(text);
 /** The same for journal classes' front matter (engine/frontmatter.mjs): a result that needs it (needFrontmatter). */
 export const withFrontmatter = async (r, load, again) => (r.needFrontmatter ? withChunk(r, "The journal class's title block", "frontmatter", load, again) : r);

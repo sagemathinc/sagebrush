@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
+import { FAST_SHARDS, SHARDS, nodeTestFiles } from "./node-test-shards.mjs";
 import { LIST, SHARD_SLOTS, UNWIRED, WEIGHTS, expired, expiringSoon, inForce, notYet, today, nextestArgs, plan, problems, read, shardFiles } from "./quarantine.mjs";
 import { CLOUD_ROOT } from "./check-no-server-imports.mjs";
 
@@ -177,6 +178,14 @@ const skipOf = (name) => `--test-skip-pattern=^${name.replace(/[.*+?^${}()|[\]\\
     const want = [1, 2].map((k) => shardFiles(tail, [k, 2], tw, slots === 2.5 ? 2 : 6));
     assert.deepEqual([1, 2].map((k) => shardFiles(tail, [k, 2], tw, slots)), want, `${slots} slots: no crash, as ${slots === 2.5 ? 2 : "the files' count"}`);
   }
+  // (a file as long as the others' whole shards: its shard's free slot takes its share of the rest, 6 + 2 + 2 of 30 s)
+  const hw = Object.fromEntries([["a", 6], ..."bcdefghijklm"].map((x) => [f(x[0]), x === x[0] ? 2 : 6]));
+  const heavy = [1, 2, 3].map((k) => shardFiles(Object.keys(hw), [k, 3], hw, 2));
+  assert.ok(heavy[0].includes(f("a")), "the heaviest file is in shard 1");
+  assert.deepEqual(heavy.map((x) => x.reduce((t, y) => t + hw[y], 0)), [10, 10, 10], "a heavy file's shard isn't left with it alone");
+  // (the committed weights as node-tests runs them: every shard has its share of the work)
+  const share = Array.from({ length: SHARDS }, (_, i) => shardFiles(names, [i + 1, SHARDS], recorded, SHARD_SLOTS).reduce((t, x) => t + recorded[x], 0));
+  assert.ok(Math.min(...share) >= 0.8 * Math.max(...share), `weights: ${SHARDS} shards' work within 20% (${share.map(Math.round).join(", ")} s)`);
   // (the committed weights at CI's 4 slots: no shard later than by least load, and within 15% of the best any packing
   // could do, the larger of a quarter of a shard's share and the heaviest file)
   const end = (fs) => {
@@ -188,7 +197,13 @@ const skipOf = (name) => `--test-skip-pattern=^${name.replace(/[.*+?^${}()|[\]\\
   const byEnd = Math.max(...[1, 2, 3, 4].map((k) => end(shardFiles(names, [k, 4], recorded, 4))));
   const best = Math.max(Object.values(recorded).reduce((t, v) => t + v, 0) / 16, ...Object.values(recorded));
   assert.ok(byEnd <= byLoad && byEnd <= 1.15 * best, `weights: 4 shards of 4 slots end by ${Math.round(byEnd)} s (by load ${Math.round(byLoad)}, best ${Math.round(best)})`);
-  n += 38;
+  // (a fast pull request's shards: together at least a fifth of the work and of the files, what shard 1 of five had)
+  const all = nodeTestFiles(root, recorded), median = Object.values(recorded).sort((a, b) => a - b)[names.length >> 1];
+  const work = (fs) => fs.reduce((t, x) => t + (recorded[x] ?? median), 0);
+  const fast = FAST_SHARDS.flatMap((k) => shardFiles(all, [k, SHARDS], recorded, SHARD_SLOTS));
+  assert.ok(new Set(fast).size === fast.length && FAST_SHARDS.every((k) => k >= 1 && k <= SHARDS), "fast shards: distinct ones");
+  assert.ok(work(fast) >= work(all) / 5 && fast.length >= all.length / 5, `fast shards ${FAST_SHARDS}: ${fast.length} of ${all.length} files, ${Math.round((100 * work(fast)) / work(all))}% of the work`);
+  n += 43;
 }
 {
   const dir = mkdtempSync(join(tmpdir(), "sb-quarantine-"));

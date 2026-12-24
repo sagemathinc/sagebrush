@@ -6,8 +6,7 @@ def S(m):
     # the ring by an entry: Sagebrush reports a matrix of polynomials over SR
     return "%s | %s" % (parent(m.list()[0]), m.list())
 # the pairs that differ from Sage or are refused: see the deviations file
-skip = """Z1 augment Q3, Z1 augment Q2, Z1 augment RR, Z1 augment CC, Z1 augment G2, Z1 augment Z2, Z1 augment G5, Z1 augment G4, Z1 augment G4u, Z1 augment
-G25, Z1 augment K, Z1 augment E, Z1 augment T, Z1 augment iT, Z1 augment X, Z1 augment t, Z1 augment AA, Z1 augment QB, Z1 augment SRpi, Z1 augment
+skip = """Z1 augment Q3, Z1 augment Q2, Z1 augment RR, Z1 augment CC, Z1 augment K, Z1 augment E, Z1 augment T, Z1 augment iT, Z1 augment X, Z1 augment t, Z1 augment AA, Z1 augment QB, Z1 augment SRpi, Z1 augment
 SRci, RR augment E, RR stack E, RR augment AA, RR stack AA, CC augment E, CC stack E, CC augment AA, CC stack AA, G2 augment G4, G2 augment G4u, G2
 augment t, Z2 augment G2, Z2 augment G4, Z2 augment G4u, Z2 augment t, G4 augment Z1, G4 augment G2, G4 augment Z2, G4 augment t, G4u augment Z1, G4u
 augment G2, G4u augment Z2, G4u augment t, E augment RR, E stack RR, E augment CC, E stack CC, E augment AA, E stack AA, E augment QB, E stack QB, E
@@ -16,7 +15,7 @@ stack t, X augment T, X stack T, X augment iT, X stack iT, t augment T, t stack 
 CC, AA stack CC, AA augment E, AA stack E, AA augment SRpi, AA stack SRpi, AA augment SRci, AA stack SRci, QB augment E, QB stack E, SRpi augment E,
 SRpi stack E, SRci augment E, SRci stack E, X_1 augment iT_1, X_1 stack iT_1, X_1 augment T_1, X_1 stack T_1, X_1 stack SR_1, iT_1 augment X_1, iT_1
 stack X_1, iT_1 augment t_1, iT_1 stack t_1, T_1 augment X_1, T_1 stack X_1, T_1 augment t_1, T_1 stack t_1, Z_1 augment X_1, Z_1 augment K_1, Z_1
-augment iT_1, Z_1 augment T_1, Z_1 augment Q_1, Z_1 augment t_1, Z_1 augment G5_1, Z_1 augment RR_1, Z_1 augment AA_1, Z_1 augment SR_1, Z_1 augment
+augment iT_1, Z_1 augment T_1, Z_1 augment Q_1, Z_1 augment t_1, Z_1 augment RR_1, Z_1 augment AA_1, Z_1 augment SR_1, Z_1 augment
 E_1, t_1 augment iT_1, t_1 stack iT_1, t_1 augment T_1, t_1 stack T_1, t_1 stack SR_1, RR_1 augment AA_1, RR_1 stack AA_1, RR_1 augment E_1, RR_1
 stack E_1, AA_1 augment RR_1, AA_1 stack RR_1, AA_1 stack AA_1, AA_1 augment SR_1, AA_1 stack SR_1, AA_1 augment E_1, AA_1 stack E_1, SR_1 stack X_1,
 SR_1 stack t_1, SR_1 stack AA_1, SR_1 stack SR_1, SR_1 augment E_1, SR_1 stack E_1, E_1 augment RR_1, E_1 stack RR_1, E_1 augment AA_1, E_1 stack
