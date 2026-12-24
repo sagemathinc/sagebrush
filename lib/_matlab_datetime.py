@@ -530,7 +530,7 @@ def _days_in_month_one(y, m):
         np.array([y]), np.array([m]), np.array([1]))[0]
 
 
-_TEXT_DEFAULTS = ("yyyy-MM-dd", "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH:mm:ss.SSS", "dd-MMM-uuuu",
+_TEXT_DEFAULTS = ("uuuu-MM-dd", "uuuu-MM-dd HH:mm:ss", "uuuu-MM-dd HH:mm:ss.SSS", "dd-MMM-uuuu",
                   "dd-MMM-uuuu HH:mm:ss", "dd-MMM-uuuu HH:mm:ss.SSS")
 
 
@@ -557,7 +557,7 @@ def _from_text(t, v):
         # ISO layout would make that a guess, so there the ISO formats don't stand in for it)
         swapped = "yyyy-dd-MM" in fmt.replace("uuuu", "yyyy")
         for f in _TEXT_DEFAULTS:
-            if not (swapped and f.startswith("yyyy")):
+            if not (swapped and f.startswith("uuuu")):
                 got = [_parse(f, x) for x in texts]
                 if None not in got:
                     vals = got

@@ -55,6 +55,9 @@ logical 4x5 [true false false false false;false true false false false;false fal
 logical 4x5 [true false false false false;false true false false false;false false true false false;false false false false true]
 logical 4x5 [true false false false false;false true false false false;false false true false false;false false false false true]
 logical 1x3 [true false false]
+logical 1x3 [true false false]
+logical 1x3 [false true false]
+logical 1x3 [true false false]
 logical 1x1 true
 double 1x4 [2049 1950 -48 -4]
 char 1x7 ['refused']

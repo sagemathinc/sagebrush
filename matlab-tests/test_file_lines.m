@@ -44,6 +44,7 @@ for F = {'yyyy-MM-dd', 'uuuu-MM-dd', 'dd-MMM-yyyy', 'yyyyMMdd', 'uuuuMMdd'}
   d.Format = F{1}; c = cellstr(d); show([d == c{1}; d == c{2}; d == c{3}; d == c{5}]);
 end
 d = datetime([-1 0 1], 1, 2, 'Format', 'uuuu-MM-dd'); show(d == '-0001-01-02');
+d.Format = 'dd-MMM-uuuu'; show(d == '-0001-01-02'); show(d == '0000-01-02'); show(d == '-0001-01-02 00:00:00');
 d = datetime(-9999, 1, 2, 'Format', 'yyyy-MM-dd'); show(d == char(d));
 show(year(datetime({'49-01-02', '50-01-02', '-49-01-02', '-5-01-02'}, 'InputFormat', 'y-MM-dd', 'PivotYear', 1950)));
 try
