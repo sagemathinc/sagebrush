@@ -2439,6 +2439,31 @@
    "class": "not-implemented",
    "reason": "dplyr writes the column in the place of .x (B)",
    "sha256": "9e393f10f8d063b3e7d480c78e6929bf30461003dc81a38ac08a0eade2072c39"
+  },
+  "rill-tests/dplyr/test_15.R#dot-formula-quotes-dot": {
+   "class": "not-implemented",
+   "reason": "%>% with `.` in an across() function that quotes its argument (B)",
+   "sha256": "3b3e0c2fac1f6ca6a1b082abc07b15e25b28b5cf5cd9623ec6b9265fed87fabe"
+  },
+  "rill-tests/dplyr/test_15.R#dot-formula-assigns-dot": {
+   "class": "not-implemented",
+   "reason": "%>% with `.` in an across() function that assigns its argument (B)",
+   "sha256": "0a08f5b06b248a59aea880f9c80e665bb529595a782580309bf750a79b633fac"
+  },
+  "rill-tests/dplyr/test_15.R#dot-alone-at-the-left": {
+   "class": "not-implemented",
+   "reason": "a function made by . %>% (B)",
+   "sha256": "4005b7610e75f83e64cb8fdba9081237813e4e45b281a5761d1d004ad0be5420"
+  },
+  "rill-tests/dplyr/test_15.R#dot-alone-as-across-function": {
+   "class": "not-implemented",
+   "reason": "a function made by . %>% (B)",
+   "sha256": "4005b7610e75f83e64cb8fdba9081237813e4e45b281a5761d1d004ad0be5420"
+  },
+  "rill-tests/dplyr/test_15.R#dot-alone-at-the-left-bound": {
+   "class": "not-implemented",
+   "reason": "a function made by . %>% (B)",
+   "sha256": "4005b7610e75f83e64cb8fdba9081237813e4e45b281a5761d1d004ad0be5420"
   }
  },
  "format": 1

@@ -400,6 +400,7 @@
   "rill-tests/access/test_6.R",
   "rill-tests/lm/test_6.R",
   "rill-tests/dplyr/test_9.R",
+  "rill-tests/dplyr/test_15.R",
   "rill-tests/dplyr/test_10.R",
   "rill-tests/dplyr/test_8.R",
   "rill-tests/dplyr/test_7789.R",
@@ -410,6 +411,7 @@
   "rill-tests/dplyr/test_7798.R",
   "rill-tests/dplyr/test_7799.R",
   "rill-tests/dplyr/test_7800.R",
+  "rill-tests/dplyr/test_7801.R",
   "rill-tests/dplyr/test_16.R"
  ],
  "format": 1,

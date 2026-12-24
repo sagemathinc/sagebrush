@@ -20,10 +20,10 @@ from ..errors import stop_call
 from ..eval import Callback, EnvFrame, LazyArg, NotSupported, RError, _Promise
 from ..fmt import deparse_symbol
 from ..frames import is_df, nrow_of
-from ..values import MISSING, NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym
+from ..values import MISSING, NULL, Formals, Lang, RBuiltin, RClosure, RList, RVector, Sym
 from ..withdata import PRIMITIVES
-from .mask import (ACTIVE, CHOOSING, ColumnFrame, PLANS, SIZES, Quosure, _call_text, _calls, _symbols, caused, column_frame, enclosing,
-                   inner_group, jumps, outside, written_in)
+from .mask import (ACTIVE, CHOOSING, ColumnFrame, PLANS, SIZES, Quosure, _call_text, _calls, _symbols, caused,
+                   column_frame, enclosing, inner_group, jumps, outside, written_in)
 from .frame import classed, columns, take, tibble_of
 from .rlang import OUTSIDE, RlangError
 from .tidyselect import Names, SelectError, select_columns
@@ -288,6 +288,46 @@ def _inline(sess, e, mask):
             raise NotSupported("assigning a column's name in across()'s function")
 
 
+def _dots_first(e):
+    """e, a formula or a function written in the call, with the column in place of `.` before a %>% in it reads its own
+    `.` there (dplyr 1.2.1: mutate(d, across(a, ~ .x %>% sum(., 1))) gives sum(a, a, 1), as with a function(.), and
+    ~ .x %>% sum(1) %>% sum(., 2) sum(sum(a, 1), a, 2)).  One that dplyr calls as it stands isn't changed, nor one
+    with ..1, ..2 or .y (~ ..1 %>% sum(., 1) gives sum(a, 1)).  Observed as a black box:
+    rill-tests/dplyr/test_15.R."""
+    if not e.args or "%>%" not in _symbols(e) or not _single(e):
+        return e
+    formula = _calls(e, "~")
+    body = e.args[-1][1] if formula else e.args[1][1]
+    if formula:
+        if _symbols(body) & {"..1", "..2", ".y", "..."}:
+            return e
+    elif [nm for nm, _ in e.args[0][1].items] != ["."]:
+        return e
+    if not _mentions(body, {"."}):
+        return e
+    if {".", ".x"} & set(_assigned(body, set())) or not formula and ".x" in _symbols(body):
+        raise NotSupported("%>% in across()'s function that assigns its argument, or has .x beside it")
+    if _symbols(body) & _SELECTING:
+        # (_mark() and the mask keep the selections they have read by their place in the code)
+        raise NotSupported("a selection beside %>% and `.` in across()'s function")
+    body = _with_x(body)
+    if formula:
+        return Lang(e.fn, [(None, body)])
+    ((_, default),) = e.args[0][1].items
+    return Lang(e.fn, [(e.args[0][0], Formals([(".x", default)])), (e.args[1][0], body)] + e.args[2:])
+
+
+def _with_x(e):
+    """e with .x for `.`, but in the functions and formulas it defines."""
+    if isinstance(e, Sym):
+        return Sym(".x") if e.name == "." else e
+    if not isinstance(e, Lang) or _calls(e, "function") or _calls(e, "~"):
+        return e
+    if _calls(e, "quote") and _mentions(e, {"."}):
+        raise NotSupported("quote(.) in across()'s function")
+    return Lang(_with_x(e.fn), [(n, _with_x(a)) for n, a in e.args])
+
+
 def _single(e):
     """Whether e, written in the call, is one that dplyr computes as part of the verb's argument: a formula, or a
     function of one parameter (1.2.1: with u <- "x", in across(x, function(v, u = "y") sum(pick(all_of(u)))) and in
@@ -322,6 +362,7 @@ def function_of(sess, e, frame, other=None, mask=None, call=None):
         e = e.args[0][1]
     if mask is not None and (_calls(e, "~") or _calls(e, "function")):
         _inline(sess, e, mask)
+        e = _dots_first(e)
         if e.args and call is not None and _apart(mask, call) and _single(e):
             _mark(sess, e.args[1][1] if _calls(e, "function") else e.args[-1][1], mask)
     if _calls(e, "~") and "~" not in sess.shadowed:
