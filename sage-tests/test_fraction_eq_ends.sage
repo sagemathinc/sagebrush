@@ -17,3 +17,13 @@ for p in (1/X, X/Y, X/X, (2*X)/X, 1/(X + 1), (X*0)/X, 1/U, 1/Z, Z/ZY, Z/Z, i/j):
     for q in right:
         print("  ", q, "|", t(lambda: p == q), "|", t(lambda: q == p), "|", t(lambda: p != q), "|", t(lambda: q != p), "|", p in [q], q in [p])
 r = 1/X == W/(W + 1); print(bool(r.subs(x=1)), bool(r.subs(x=2)), (W/W)*(sin(a)^2 + cos(a)^2) == X/X)
+# Zero keeps its denominator, and two constants give their relation.
+F = SR['x'].fraction_field(); X, Y = QQ['x,y'].gens()
+zeros = [F(0), F(1), F(a), F(2), 0/W, 1/W - 1/W, F(W), (W*0)/(W + 1), F(sin(a)^2 + cos(a)^2 - 1), W/W, F(1/a)]
+def val(f):
+    try: return f()
+    except ZeroDivisionError: return "pole"
+for q in zeros: print(q, "|", q.numerator(), "|", q.denominator(), "|", val(lambda: q(0)), val(lambda: q(1)), bool(q), q in [F(0)])
+for p in (1/X, X/X, X/Y, (X*0)/X, (2*X)/X, 1/Z, Z/Z, (Z*0)/Z):
+    for q in zeros: print("  ", q, "|", t(lambda: p == q), "|", t(lambda: q == p), "|", t(lambda: p != q), "|", t(lambda: q != p), "|", p in [q], q in [p])
+print(list(solve(X/Y == F(0), SR.var("x"))))

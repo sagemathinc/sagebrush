@@ -510,17 +510,16 @@ def _symbolic_compared(m, w, reverse=False, ne=False):
             return not ne
         l, r = (r, l) if reverse else (l, r)
         return l != r if ne else l == r
-    if a.is_trivial_zero() or not n:
-        if n and n.degree() == 0:
-            l, r = n[0] * b, SR(0)
-            return l != r if ne else l == r
-        return (not n and a.is_trivial_zero()) != ne
-    if n.degree() != d.degree():
+    # (cross-multiplied: a*d == b*n; two constants give their relation even when it is known to hold)
+    l, r = ([] if c.is_trivial_zero() else [p[i] * c for i in range(p.degree() + 1)] for p, c in ((n, b), (d, a)))
+    if len(l) != len(r) and max(len(l), len(r)) > 1:
         return ne
-    for i in range(n.degree(), -1, -1):
-        l, r = n[i] * b, d[i] * a
-        if not l == r:
-            return l != r if ne else l == r
+    if len(l) < 2 and (l or r):
+        l, r = (l or [SR(0)])[0], (r or [SR(0)])[0]
+        return l != r if ne else l == r
+    for x, y in zip(reversed(l), reversed(r)):
+        if not x == y:
+            return x != y if ne else x == y
     return not ne
 
 

@@ -496,8 +496,6 @@ class FractionFieldElement:
         if (type(num).__name__ == "PolynomialInexact" or
                 type(num).__name__ == "_TowerPolynomial" and num.parent()._symbolic):
             reduce = False
-            if not num and type(num).__name__ == "_TowerPolynomial":
-                den = den.parent()(1)  # (0/x is 0, as Sage prints it)
         tower = (type(num).__name__ == "_TowerPolynomial"
                  and not (num.parent()._field or num.parent()._symbolic))
         if reduce and (tower or _over_zz(num.parent())):
@@ -584,8 +582,8 @@ class FractionFieldElement:
         return FractionField_(self._num.parent())
 
     def __repr__(self):
-        if self._den == 1:
-            return _plain_repr(self._num)
+        if self._den == 1 or not self._num:
+            return _plain_repr(self._num)  # (0/x keeps its denominator, a pole, and prints as 0)
         n, d = _plain_repr(self._num), _plain_repr(self._den)
         if not _atomic_num(n):
             n = "(" + n + ")"
@@ -597,7 +595,7 @@ class FractionFieldElement:
 
     def _latex_(self):
         from sage_all import latex
-        if self._den == 1:
+        if self._den == 1 or not self._num:
             return str(latex(self._num))
         return "\\frac{%s}{%s}" % (latex(self._num), latex(self._den))
 
