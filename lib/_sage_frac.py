@@ -294,6 +294,46 @@ def _pair(a, b, op, reverse=False):
     return S(a._p.change_ring(B)), S(b)
 
 
+def _whole_exponent(a, n):
+    """The exponent n of the fraction or the element a of a quotient ring, never truncated, as Sage: for a fraction over
+    ZZ or QQ a rational number (p/q as a pair), over another ring a number with an integer value, for an element of a
+    quotient ring an integer or a residue.
+
+    EXAMPLES::
+
+        sage: x = QQ['x'].gen(); (4/x^2)^(1/2), (1/x)^QQ(2), (8/x^3)^(-2/3)
+        (2/x, 1/x^2, 1/4*x^2)
+        sage: (1/x)^(3/2)
+        Traceback (most recent call last):
+        ...
+        ValueError: not a 2nd power
+    """
+    from _sage_poly import Polynomial, _int_value
+    k = _int_value(n)
+    if k is not None:
+        return k
+    if type(n).__module__ == "numpy" and hasattr(type(n), "__index__"):
+        return int(n)
+    quotient = not isinstance(a, FractionFieldElement)
+    ff = _sys.modules.get("_sage_ff")
+    if quotient and type(a._S) is QuotientRing_ and not (ff is not None and isinstance(n, ff.IntegerMod)):
+        _no_common_parent(a, n, "^", False)
+    if not quotient and type(a._num) is Polynomial:
+        return Polynomial._exponent(n)
+    try:
+        k = Polynomial._exponent(n)
+    except TypeError:
+        if isinstance(n, complex) or not isinstance(n, float) and not hasattr(n, "parent"):
+            raise
+        try:
+            k = int(_sa().ZZ(n))
+        except (TypeError, ValueError, ArithmeticError):
+            k = ()
+    if type(k) is tuple:
+        raise TypeError("non-integral exponents not supported")
+    return k
+
+
 def _no_common_parent(a, b, op, reverse):
     """Sage's TypeError for a OP b (b OP a when reverse); for ==, (a, None):
     elements without a common parent are unequal."""
@@ -992,7 +1032,14 @@ class FractionFieldElement:
         return NotImplemented if o is None else o / self
 
     def __pow__(self, n):
-        n = int(n)
+        n = _whole_exponent(self, n)
+        if type(n) is tuple:
+            (p, q), a = n, self
+            if not a._num:
+                if p < 0:
+                    raise ZeroDivisionError("fraction field element division by zero")
+                return a
+            return FractionFieldElement(a._num._nth_root(q), a._den._nth_root(q)) ** p
         if n and type(self._num).__name__ == "PolynomialInexact":
             a, b = (self._num, self._den) if n > 0 else (self._den, self._num)
             return a._monic_fraction(a ** abs(n), b ** abs(n))
@@ -2004,7 +2051,7 @@ class QuotientElement:
         return NotImplemented if o is None else self.__mul__(o)
 
     def __pow__(self, n, mod=None):
-        n = int(n)
+        n = _whole_exponent(self, n)
         if n < 0:
             return (~self) ** (-n)
         f = self._S._f

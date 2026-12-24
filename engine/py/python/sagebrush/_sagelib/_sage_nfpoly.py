@@ -704,6 +704,9 @@ class Polynomial_nf:
 
     def __pow__(self, e, mod=None):
         e = _exact_int(e)
+        if e < 0 and mod is None:
+            # (a constant's inverse is a constant, as in Sage)
+            return Polynomial_nf(self._ring, [self._c[0] ** e]) if len(self._c) == 1 else 1 / self ** -e
         if e < 0:
             raise ValueError("negative exponent")
         r = Polynomial_nf(self._ring, [1])

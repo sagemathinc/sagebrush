@@ -1,0 +1,1084 @@
+ZZ x ^ 3/2 :: ValueError
+ZZ x ^ 1/2 :: ValueError
+ZZ x ^ 4/2 :: x^2 | Univariate Polynomial Ring in x over Integer Ring
+ZZ x ^ -1 :: 1/x | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+ZZ x ^ SR2 :: x^2 | Univariate Polynomial Ring in x over Integer Ring
+ZZ x ^ pi :: TypeError
+ZZ x ^ RR2 :: TypeError
+ZZ x ^ RR2.5 :: TypeError
+ZZ x ^ 2.0r :: TypeError
+ZZ x ^ GF :: x^2 | Univariate Polynomial Ring in x over Integer Ring
+ZZ x ^ Z6 :: x^2 | Univariate Polynomial Ring in x over Integer Ring
+ZZ x ^ AA2 :: TypeError
+ZZ x ^ K2 :: TypeError
+ZZ x ^ x :: TypeError
+ZZ x ^ c2 :: TypeError
+ZZ 1/x ^ 3/2 :: ValueError
+ZZ 1/x ^ 1/2 :: ValueError
+ZZ 1/x ^ 4/2 :: 1/x^2 | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+ZZ 1/x ^ -1 :: x | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+ZZ 1/x ^ SR2 :: 1/x^2 | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+ZZ 1/x ^ pi :: TypeError
+ZZ 1/x ^ RR2 :: TypeError
+ZZ 1/x ^ RR2.5 :: TypeError
+ZZ 1/x ^ 2.0r :: TypeError
+ZZ 1/x ^ GF :: 1/x^2 | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+ZZ 1/x ^ Z6 :: 1/x^2 | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+ZZ 1/x ^ AA2 :: TypeError
+ZZ 1/x ^ K2 :: TypeError
+ZZ 1/x ^ x :: TypeError
+ZZ 1/x ^ c2 :: TypeError
+ZZ x2/1 ^ 3/2 :: x^3 | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+ZZ x2/1 ^ 1/2 :: x | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+ZZ x2/1 ^ 4/2 :: x^4 | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+ZZ x2/1 ^ -1 :: 1/x^2 | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+ZZ x2/1 ^ SR2 :: x^4 | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+ZZ x2/1 ^ pi :: TypeError
+ZZ x2/1 ^ RR2 :: TypeError
+ZZ x2/1 ^ RR2.5 :: TypeError
+ZZ x2/1 ^ 2.0r :: TypeError
+ZZ x2/1 ^ GF :: x^4 | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+ZZ x2/1 ^ Z6 :: x^4 | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+ZZ x2/1 ^ AA2 :: TypeError
+ZZ x2/1 ^ K2 :: TypeError
+ZZ x2/1 ^ x :: TypeError
+ZZ x2/1 ^ c2 :: TypeError
+ZZ 4/x^2 ^ 3/2 :: 8/x^3 | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+ZZ 4/x^2 ^ 1/2 :: 2/x | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+ZZ 4/x^2 ^ 4/2 :: 16/x^4 | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+ZZ 4/x^2 ^ -1 :: x^2/4 | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+ZZ 4/x^2 ^ SR2 :: 16/x^4 | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+ZZ 4/x^2 ^ pi :: TypeError
+ZZ 4/x^2 ^ RR2 :: TypeError
+ZZ 4/x^2 ^ RR2.5 :: TypeError
+ZZ 4/x^2 ^ 2.0r :: TypeError
+ZZ 4/x^2 ^ GF :: 16/x^4 | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+ZZ 4/x^2 ^ Z6 :: 16/x^4 | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+ZZ 4/x^2 ^ AA2 :: TypeError
+ZZ 4/x^2 ^ K2 :: TypeError
+ZZ 4/x^2 ^ x :: TypeError
+ZZ 4/x^2 ^ c2 :: TypeError
+ZZ 1f ^ 3/2 :: 1 | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+ZZ 1f ^ 1/2 :: 1 | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+ZZ 1f ^ 4/2 :: 1 | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+ZZ 1f ^ -1 :: 1 | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+ZZ 1f ^ SR2 :: 1 | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+ZZ 1f ^ pi :: TypeError
+ZZ 1f ^ RR2 :: TypeError
+ZZ 1f ^ RR2.5 :: TypeError
+ZZ 1f ^ 2.0r :: TypeError
+ZZ 1f ^ GF :: 1 | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+ZZ 1f ^ Z6 :: 1 | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+ZZ 1f ^ AA2 :: TypeError
+ZZ 1f ^ K2 :: TypeError
+ZZ 1f ^ x :: TypeError
+ZZ 1f ^ c2 :: TypeError
+ZZ t ^ 3/2 :: TypeError
+ZZ t ^ 1/2 :: TypeError
+ZZ t ^ 4/2 :: TypeError
+ZZ t ^ -1 :: -t | Univariate Quotient Polynomial Ring in t over Integer Ring with modulus x^2 + 1
+ZZ t ^ SR2 :: TypeError
+ZZ t ^ pi :: TypeError
+ZZ t ^ RR2 :: TypeError
+ZZ t ^ RR2.5 :: TypeError
+ZZ t ^ 2.0r :: TypeError
+ZZ t ^ GF :: -1 | Univariate Quotient Polynomial Ring in t over Integer Ring with modulus x^2 + 1
+ZZ t ^ Z6 :: -1 | Univariate Quotient Polynomial Ring in t over Integer Ring with modulus x^2 + 1
+ZZ t ^ AA2 :: TypeError
+ZZ t ^ K2 :: TypeError
+ZZ t ^ x :: TypeError
+ZZ t ^ c2 :: TypeError
+QQ x ^ 3/2 :: ValueError
+QQ x ^ 1/2 :: ValueError
+QQ x ^ 4/2 :: x^2 | Univariate Polynomial Ring in x over Rational Field
+QQ x ^ -1 :: 1/x | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ x ^ SR2 :: x^2 | Univariate Polynomial Ring in x over Rational Field
+QQ x ^ pi :: TypeError
+QQ x ^ RR2 :: TypeError
+QQ x ^ RR2.5 :: TypeError
+QQ x ^ 2.0r :: TypeError
+QQ x ^ GF :: x^2 | Univariate Polynomial Ring in x over Rational Field
+QQ x ^ Z6 :: x^2 | Univariate Polynomial Ring in x over Rational Field
+QQ x ^ AA2 :: TypeError
+QQ x ^ K2 :: TypeError
+QQ x ^ x :: TypeError
+QQ 1/x ^ 3/2 :: ValueError
+QQ 1/x ^ 1/2 :: ValueError
+QQ 1/x ^ 4/2 :: 1/x^2 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ 1/x ^ -1 :: x | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ 1/x ^ SR2 :: 1/x^2 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ 1/x ^ pi :: TypeError
+QQ 1/x ^ RR2 :: TypeError
+QQ 1/x ^ RR2.5 :: TypeError
+QQ 1/x ^ 2.0r :: TypeError
+QQ 1/x ^ GF :: 1/x^2 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ 1/x ^ Z6 :: 1/x^2 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ 1/x ^ AA2 :: TypeError
+QQ 1/x ^ K2 :: TypeError
+QQ 1/x ^ x :: TypeError
+QQ 1/x ^ c2 :: TypeError
+QQ x2/1 ^ 3/2 :: x^3 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ x2/1 ^ 1/2 :: x | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ x2/1 ^ 4/2 :: x^4 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ x2/1 ^ -1 :: 1/x^2 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ x2/1 ^ SR2 :: x^4 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ x2/1 ^ pi :: TypeError
+QQ x2/1 ^ RR2 :: TypeError
+QQ x2/1 ^ RR2.5 :: TypeError
+QQ x2/1 ^ 2.0r :: TypeError
+QQ x2/1 ^ GF :: x^4 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ x2/1 ^ Z6 :: x^4 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ x2/1 ^ AA2 :: TypeError
+QQ x2/1 ^ K2 :: TypeError
+QQ x2/1 ^ x :: TypeError
+QQ x2/1 ^ c2 :: TypeError
+QQ 4/x^2 ^ 3/2 :: 8/x^3 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ 4/x^2 ^ 1/2 :: 2/x | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ 4/x^2 ^ 4/2 :: 16/x^4 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ 4/x^2 ^ -1 :: 1/4*x^2 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ 4/x^2 ^ SR2 :: 16/x^4 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ 4/x^2 ^ pi :: TypeError
+QQ 4/x^2 ^ RR2 :: TypeError
+QQ 4/x^2 ^ RR2.5 :: TypeError
+QQ 4/x^2 ^ 2.0r :: TypeError
+QQ 4/x^2 ^ GF :: 16/x^4 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ 4/x^2 ^ Z6 :: 16/x^4 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ 4/x^2 ^ AA2 :: TypeError
+QQ 4/x^2 ^ K2 :: TypeError
+QQ 4/x^2 ^ x :: TypeError
+QQ 4/x^2 ^ c2 :: TypeError
+QQ 1f ^ 3/2 :: 1 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ 1f ^ 1/2 :: 1 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ 1f ^ 4/2 :: 1 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ 1f ^ -1 :: 1 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ 1f ^ SR2 :: 1 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ 1f ^ pi :: TypeError
+QQ 1f ^ RR2 :: TypeError
+QQ 1f ^ RR2.5 :: TypeError
+QQ 1f ^ 2.0r :: TypeError
+QQ 1f ^ GF :: 1 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ 1f ^ Z6 :: 1 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ 1f ^ AA2 :: TypeError
+QQ 1f ^ K2 :: TypeError
+QQ 1f ^ x :: TypeError
+QQ 1f ^ c2 :: TypeError
+QQ t ^ 3/2 :: TypeError
+QQ t ^ 1/2 :: TypeError
+QQ t ^ 4/2 :: TypeError
+QQ t ^ -1 :: -t | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+QQ t ^ SR2 :: TypeError
+QQ t ^ pi :: TypeError
+QQ t ^ RR2 :: TypeError
+QQ t ^ RR2.5 :: TypeError
+QQ t ^ 2.0r :: TypeError
+QQ t ^ GF :: -1 | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+QQ t ^ Z6 :: -1 | Univariate Quotient Polynomial Ring in t over Rational Field with modulus x^2 + 1
+QQ t ^ AA2 :: TypeError
+QQ t ^ K2 :: TypeError
+QQ t ^ x :: TypeError
+QQ t ^ c2 :: TypeError
+QQbar x ^ 3/2 :: TypeError
+QQbar x ^ 1/2 :: TypeError
+QQbar x ^ 4/2 :: x^2 | Univariate Polynomial Ring in x over Algebraic Field
+QQbar x ^ -1 :: 1/x | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar x ^ SR2 :: x^2 | Univariate Polynomial Ring in x over Algebraic Field
+QQbar x ^ pi :: TypeError
+QQbar x ^ RR2 :: x^2 | Univariate Polynomial Ring in x over Algebraic Field
+QQbar x ^ RR2.5 :: TypeError
+QQbar x ^ 2.0r :: x^2 | Univariate Polynomial Ring in x over Algebraic Field
+QQbar x ^ GF :: x^2 | Univariate Polynomial Ring in x over Algebraic Field
+QQbar x ^ Z6 :: x^2 | Univariate Polynomial Ring in x over Algebraic Field
+QQbar x ^ AA2 :: x^2 | Univariate Polynomial Ring in x over Algebraic Field
+QQbar x ^ K2 :: x^2 | Univariate Polynomial Ring in x over Algebraic Field
+QQbar x ^ x :: TypeError
+QQbar 1/x ^ 3/2 :: TypeError
+QQbar 1/x ^ 1/2 :: TypeError
+QQbar 1/x ^ 4/2 :: 1/x^2 | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar 1/x ^ -1 :: x | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar 1/x ^ SR2 :: 1/x^2 | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar 1/x ^ pi :: TypeError
+QQbar 1/x ^ RR2 :: 1/x^2 | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar 1/x ^ RR2.5 :: TypeError
+QQbar 1/x ^ 2.0r :: 1/x^2 | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar 1/x ^ GF :: 1/x^2 | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar 1/x ^ Z6 :: 1/x^2 | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar 1/x ^ AA2 :: 1/x^2 | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar 1/x ^ K2 :: 1/x^2 | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar 1/x ^ x :: TypeError
+QQbar 1/x ^ c2 :: 1/x^2 | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar x2/1 ^ 3/2 :: TypeError
+QQbar x2/1 ^ 1/2 :: TypeError
+QQbar x2/1 ^ 4/2 :: x^4 | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar x2/1 ^ -1 :: 1/x^2 | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar x2/1 ^ SR2 :: x^4 | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar x2/1 ^ pi :: TypeError
+QQbar x2/1 ^ RR2 :: x^4 | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar x2/1 ^ RR2.5 :: TypeError
+QQbar x2/1 ^ 2.0r :: x^4 | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar x2/1 ^ GF :: x^4 | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar x2/1 ^ Z6 :: x^4 | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar x2/1 ^ AA2 :: x^4 | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar x2/1 ^ K2 :: x^4 | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar x2/1 ^ x :: TypeError
+QQbar x2/1 ^ c2 :: x^4 | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar 4/x^2 ^ 3/2 :: TypeError
+QQbar 4/x^2 ^ 1/2 :: TypeError
+QQbar 4/x^2 ^ 4/2 :: 16/x^4 | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar 4/x^2 ^ -1 :: 1/4*x^2 | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar 4/x^2 ^ SR2 :: 16/x^4 | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar 4/x^2 ^ pi :: TypeError
+QQbar 4/x^2 ^ RR2 :: 16/x^4 | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar 4/x^2 ^ RR2.5 :: TypeError
+QQbar 4/x^2 ^ 2.0r :: 16/x^4 | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar 4/x^2 ^ GF :: 16/x^4 | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar 4/x^2 ^ Z6 :: 16/x^4 | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar 4/x^2 ^ AA2 :: 16/x^4 | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar 4/x^2 ^ K2 :: 16/x^4 | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar 4/x^2 ^ x :: TypeError
+QQbar 4/x^2 ^ c2 :: 16/x^4 | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar 1f ^ 3/2 :: TypeError
+QQbar 1f ^ 1/2 :: TypeError
+QQbar 1f ^ 4/2 :: 1 | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar 1f ^ -1 :: 1 | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar 1f ^ SR2 :: 1 | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar 1f ^ pi :: TypeError
+QQbar 1f ^ RR2 :: 1 | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar 1f ^ RR2.5 :: TypeError
+QQbar 1f ^ 2.0r :: 1 | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar 1f ^ GF :: 1 | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar 1f ^ Z6 :: 1 | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar 1f ^ AA2 :: 1 | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar 1f ^ K2 :: 1 | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar 1f ^ x :: TypeError
+QQbar 1f ^ c2 :: 1 | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar t ^ 3/2 :: TypeError
+QQbar t ^ 1/2 :: TypeError
+QQbar t ^ 4/2 :: TypeError
+QQbar t ^ -1 :: -t | Univariate Quotient Polynomial Ring in t over Algebraic Field with modulus x^2 + 1
+QQbar t ^ SR2 :: TypeError
+QQbar t ^ pi :: TypeError
+QQbar t ^ RR2 :: TypeError
+QQbar t ^ RR2.5 :: TypeError
+QQbar t ^ 2.0r :: TypeError
+QQbar t ^ GF :: -1 | Univariate Quotient Polynomial Ring in t over Algebraic Field with modulus x^2 + 1
+QQbar t ^ Z6 :: -1 | Univariate Quotient Polynomial Ring in t over Algebraic Field with modulus x^2 + 1
+QQbar t ^ AA2 :: TypeError
+QQbar t ^ K2 :: TypeError
+QQbar t ^ x :: TypeError
+QQbar t ^ c2 :: TypeError
+GF5 x ^ 3/2 :: TypeError
+GF5 x ^ 1/2 :: TypeError
+GF5 x ^ 4/2 :: x^2 | Univariate Polynomial Ring in x over Finite Field of size 5
+GF5 x ^ -1 :: 1/x | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+GF5 x ^ SR2 :: x^2 | Univariate Polynomial Ring in x over Finite Field of size 5
+GF5 x ^ pi :: TypeError
+GF5 x ^ RR2.5 :: TypeError
+GF5 x ^ GF :: x^2 | Univariate Polynomial Ring in x over Finite Field of size 5
+GF5 x ^ Z6 :: x^2 | Univariate Polynomial Ring in x over Finite Field of size 5
+GF5 x ^ x :: TypeError
+GF5 1/x ^ 3/2 :: TypeError
+GF5 1/x ^ 1/2 :: TypeError
+GF5 1/x ^ 4/2 :: 1/x^2 | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+GF5 1/x ^ -1 :: x | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+GF5 1/x ^ SR2 :: 1/x^2 | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+GF5 1/x ^ pi :: TypeError
+GF5 1/x ^ RR2.5 :: TypeError
+GF5 1/x ^ GF :: 1/x^2 | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+GF5 1/x ^ Z6 :: 1/x^2 | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+GF5 1/x ^ x :: TypeError
+GF5 x2/1 ^ 3/2 :: TypeError
+GF5 x2/1 ^ 1/2 :: TypeError
+GF5 x2/1 ^ 4/2 :: x^4 | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+GF5 x2/1 ^ -1 :: 1/x^2 | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+GF5 x2/1 ^ SR2 :: x^4 | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+GF5 x2/1 ^ pi :: TypeError
+GF5 x2/1 ^ RR2.5 :: TypeError
+GF5 x2/1 ^ GF :: x^4 | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+GF5 x2/1 ^ Z6 :: x^4 | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+GF5 x2/1 ^ x :: TypeError
+GF5 4/x^2 ^ 3/2 :: TypeError
+GF5 4/x^2 ^ 1/2 :: TypeError
+GF5 4/x^2 ^ 4/2 :: 1/x^4 | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+GF5 4/x^2 ^ -1 :: 4*x^2 | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+GF5 4/x^2 ^ SR2 :: 1/x^4 | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+GF5 4/x^2 ^ pi :: TypeError
+GF5 4/x^2 ^ RR2.5 :: TypeError
+GF5 4/x^2 ^ GF :: 1/x^4 | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+GF5 4/x^2 ^ Z6 :: 1/x^4 | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+GF5 4/x^2 ^ x :: TypeError
+GF5 1f ^ 3/2 :: TypeError
+GF5 1f ^ 1/2 :: TypeError
+GF5 1f ^ 4/2 :: 1 | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+GF5 1f ^ -1 :: 1 | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+GF5 1f ^ SR2 :: 1 | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+GF5 1f ^ pi :: TypeError
+GF5 1f ^ RR2.5 :: TypeError
+GF5 1f ^ GF :: 1 | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+GF5 1f ^ Z6 :: 1 | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+GF5 1f ^ x :: TypeError
+GF5 t ^ 3/2 :: TypeError
+GF5 t ^ 1/2 :: TypeError
+GF5 t ^ 4/2 :: TypeError
+GF5 t ^ -1 :: 4*t | Univariate Quotient Polynomial Ring in t over Finite Field of size 5 with modulus x^2 + 1
+GF5 t ^ SR2 :: TypeError
+GF5 t ^ pi :: TypeError
+GF5 t ^ RR2 :: TypeError
+GF5 t ^ RR2.5 :: TypeError
+GF5 t ^ 2.0r :: TypeError
+GF5 t ^ GF :: 4 | Univariate Quotient Polynomial Ring in t over Finite Field of size 5 with modulus x^2 + 1
+GF5 t ^ Z6 :: 4 | Univariate Quotient Polynomial Ring in t over Finite Field of size 5 with modulus x^2 + 1
+GF5 t ^ AA2 :: TypeError
+GF5 t ^ K2 :: TypeError
+GF5 t ^ x :: TypeError
+GF5 t ^ c2 :: TypeError
+RR 1/x ^ 3/2 :: TypeError
+RR 1/x ^ 1/2 :: TypeError
+RR 1/x ^ 4/2 :: 1.00000000000000/x^2 | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR 1/x ^ -1 :: x | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR 1/x ^ SR2 :: 1.00000000000000/x^2 | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR 1/x ^ pi :: TypeError
+RR 1/x ^ RR2 :: 1.00000000000000/x^2 | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR 1/x ^ RR2.5 :: TypeError
+RR 1/x ^ 2.0r :: 1.00000000000000/x^2 | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR 1/x ^ GF :: 1.00000000000000/x^2 | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR 1/x ^ Z6 :: 1.00000000000000/x^2 | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR 1/x ^ AA2 :: 1.00000000000000/x^2 | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR 1/x ^ K2 :: 1.00000000000000/x^2 | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR 1/x ^ x :: TypeError
+RR 1/x ^ c2 :: 1.00000000000000/x^2 | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR x2/1 ^ 3/2 :: TypeError
+RR x2/1 ^ 1/2 :: TypeError
+RR x2/1 ^ 4/2 :: x^6/x^2 | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR x2/1 ^ -1 :: x/x^3 | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR x2/1 ^ SR2 :: x^6/x^2 | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR x2/1 ^ pi :: TypeError
+RR x2/1 ^ RR2 :: x^6/x^2 | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR x2/1 ^ RR2.5 :: TypeError
+RR x2/1 ^ 2.0r :: x^6/x^2 | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR x2/1 ^ GF :: x^6/x^2 | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR x2/1 ^ Z6 :: x^6/x^2 | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR x2/1 ^ AA2 :: x^6/x^2 | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR x2/1 ^ K2 :: x^6/x^2 | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR x2/1 ^ x :: TypeError
+RR x2/1 ^ c2 :: x^6/x^2 | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR 4/x^2 ^ 3/2 :: TypeError
+RR 4/x^2 ^ 1/2 :: TypeError
+RR 4/x^2 ^ 4/2 :: 16.0000000000000/x^4 | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR 4/x^2 ^ -1 :: 0.250000000000000*x^2 | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR 4/x^2 ^ SR2 :: 16.0000000000000/x^4 | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR 4/x^2 ^ pi :: TypeError
+RR 4/x^2 ^ RR2 :: 16.0000000000000/x^4 | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR 4/x^2 ^ RR2.5 :: TypeError
+RR 4/x^2 ^ 2.0r :: 16.0000000000000/x^4 | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR 4/x^2 ^ GF :: 16.0000000000000/x^4 | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR 4/x^2 ^ Z6 :: 16.0000000000000/x^4 | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR 4/x^2 ^ AA2 :: 16.0000000000000/x^4 | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR 4/x^2 ^ K2 :: 16.0000000000000/x^4 | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR 4/x^2 ^ x :: TypeError
+RR 4/x^2 ^ c2 :: 16.0000000000000/x^4 | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR 1f ^ 3/2 :: TypeError
+RR 1f ^ 1/2 :: TypeError
+RR 1f ^ 4/2 :: x^2/x^2 | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR 1f ^ -1 :: x/x | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR 1f ^ SR2 :: x^2/x^2 | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR 1f ^ pi :: TypeError
+RR 1f ^ RR2 :: x^2/x^2 | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR 1f ^ RR2.5 :: TypeError
+RR 1f ^ 2.0r :: x^2/x^2 | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR 1f ^ GF :: x^2/x^2 | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR 1f ^ Z6 :: x^2/x^2 | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR 1f ^ AA2 :: x^2/x^2 | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR 1f ^ K2 :: x^2/x^2 | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR 1f ^ x :: TypeError
+RR 1f ^ c2 :: x^2/x^2 | Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+a ^ 1/2 :: ValueError
+a ^ 1/3 :: -2/x | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+a ^ -1/2 :: ValueError
+a ^ -2/3 :: 1/4*x^2 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+a ^ 3/2 :: ValueError
+a ^ -3 :: -1/512*x^9 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+a ^ 0 :: 1 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+a ^ True :: -8/x^3 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+a ^ I :: TypeError
+a ^ K2 :: TypeError
+a ^ Kw :: TypeError
+a ^ inf :: TypeError
+a ^ str :: TypeError
+a ^ None :: TypeError
+a ^ SR1/2 :: TypeError
+a ^ 6/2 :: -512/x^9 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+a ^ CC :: TypeError
+a ^ RDF :: TypeError
+a ^ QQbar :: TypeError
+a ^ 1/xx :: TypeError
+b ^ 1/2 :: ValueError
+b ^ 1/3 :: ValueError
+b ^ -1/2 :: ValueError
+b ^ -2/3 :: ValueError
+b ^ 3/2 :: ValueError
+b ^ -3 :: -1/64*x^6 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+b ^ 0 :: 1 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+b ^ True :: -4/x^2 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+b ^ I :: TypeError
+b ^ K2 :: TypeError
+b ^ Kw :: TypeError
+b ^ inf :: TypeError
+b ^ str :: TypeError
+b ^ None :: TypeError
+b ^ SR1/2 :: TypeError
+b ^ 6/2 :: -64/x^6 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+b ^ CC :: TypeError
+b ^ RDF :: TypeError
+b ^ QQbar :: TypeError
+b ^ 1/xx :: TypeError
+c ^ 1/2 :: 2*x/(3*x + 3) | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+c ^ 1/3 :: ValueError
+c ^ -1/2 :: (3*x + 3)/(2*x) | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+c ^ -2/3 :: ValueError
+c ^ 3/2 :: 8*x^3/(27*x^3 + 81*x^2 + 81*x + 27) | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+c ^ -3 :: (729*x^6 + 4374*x^5 + 10935*x^4 + 14580*x^3 + 10935*x^2 + 4374*x + 729)/(64*x^6) | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+c ^ 0 :: 1 | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+c ^ True :: 4*x^2/(9*x^2 + 18*x + 9) | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+c ^ I :: TypeError
+c ^ K2 :: TypeError
+c ^ Kw :: TypeError
+c ^ inf :: TypeError
+c ^ str :: TypeError
+c ^ None :: TypeError
+c ^ SR1/2 :: TypeError
+c ^ 6/2 :: 64*x^6/(729*x^6 + 4374*x^5 + 10935*x^4 + 14580*x^3 + 10935*x^2 + 4374*x + 729) | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+c ^ CC :: TypeError
+c ^ RDF :: TypeError
+c ^ QQbar :: TypeError
+c ^ 1/xx :: TypeError
+d ^ 1/2 :: ValueError
+d ^ 1/3 :: ValueError
+d ^ -1/2 :: ValueError
+d ^ -2/3 :: ValueError
+d ^ 3/2 :: ValueError
+d ^ -3 :: 1/8*x^6 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+d ^ 0 :: 1 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+d ^ True :: 2/x^2 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+d ^ I :: TypeError
+d ^ K2 :: TypeError
+d ^ Kw :: TypeError
+d ^ inf :: TypeError
+d ^ str :: TypeError
+d ^ None :: TypeError
+d ^ SR1/2 :: TypeError
+d ^ 6/2 :: 8/x^6 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+d ^ CC :: TypeError
+d ^ RDF :: TypeError
+d ^ QQbar :: TypeError
+d ^ 1/xx :: TypeError
+e ^ 1/2 :: (1/2*x + 1/2)/x^2 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+e ^ 1/3 :: ValueError
+e ^ -1/2 :: 2*x^2/(x + 1) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+e ^ -2/3 :: ValueError
+e ^ 3/2 :: (1/8*x^3 + 3/8*x^2 + 3/8*x + 1/8)/x^6 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+e ^ -3 :: 64*x^12/(x^6 + 6*x^5 + 15*x^4 + 20*x^3 + 15*x^2 + 6*x + 1) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+e ^ 0 :: 1 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+e ^ True :: (1/4*x^2 + 1/2*x + 1/4)/x^4 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+e ^ I :: TypeError
+e ^ K2 :: TypeError
+e ^ Kw :: TypeError
+e ^ inf :: TypeError
+e ^ str :: TypeError
+e ^ None :: TypeError
+e ^ SR1/2 :: TypeError
+e ^ 6/2 :: (1/64*x^6 + 3/32*x^5 + 15/64*x^4 + 5/16*x^3 + 15/64*x^2 + 3/32*x + 1/64)/x^12 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+e ^ CC :: TypeError
+e ^ RDF :: TypeError
+e ^ QQbar :: TypeError
+e ^ 1/xx :: TypeError
+f ^ 1/2 :: 0 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+f ^ 1/3 :: 0 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+f ^ -1/2 :: ZeroDivisionError
+f ^ -2/3 :: ZeroDivisionError
+f ^ 3/2 :: 0 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+f ^ -3 :: ZeroDivisionError
+f ^ 0 :: 1 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+f ^ True :: 0 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+f ^ big :: 0 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+f ^ I :: TypeError
+f ^ K2 :: TypeError
+f ^ Kw :: TypeError
+f ^ inf :: TypeError
+f ^ str :: TypeError
+f ^ None :: TypeError
+f ^ SR1/2 :: TypeError
+f ^ 6/2 :: 0 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+f ^ CC :: TypeError
+f ^ RDF :: TypeError
+f ^ QQbar :: TypeError
+f ^ 1/xx :: TypeError
+g ^ 1/2 :: TypeError
+g ^ 1/3 :: TypeError
+g ^ -1/2 :: TypeError
+g ^ -2/3 :: TypeError
+g ^ 3/2 :: TypeError
+g ^ -3 :: x^3 | Fraction Field of Univariate Polynomial Ring in x over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095?
+g ^ 0 :: 1 | Fraction Field of Univariate Polynomial Ring in x over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095?
+g ^ True :: 1/x | Fraction Field of Univariate Polynomial Ring in x over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095?
+g ^ I :: TypeError
+g ^ K2 :: 1/x^2 | Fraction Field of Univariate Polynomial Ring in x over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095?
+g ^ Kw :: TypeError
+g ^ inf :: TypeError
+g ^ str :: TypeError
+g ^ None :: TypeError
+g ^ SR1/2 :: TypeError
+g ^ 6/2 :: 1/x^3 | Fraction Field of Univariate Polynomial Ring in x over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095?
+g ^ CC :: TypeError
+g ^ RDF :: 1/x^2 | Fraction Field of Univariate Polynomial Ring in x over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095?
+g ^ QQbar :: 1/x^3 | Fraction Field of Univariate Polynomial Ring in x over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095?
+g ^ 1/xx :: TypeError
+h ^ 1/2 :: TypeError
+h ^ 1/3 :: TypeError
+h ^ -1/2 :: TypeError
+h ^ -2/3 :: TypeError
+h ^ 3/2 :: TypeError
+h ^ -3 :: x^3 | Fraction Field of Univariate Polynomial Ring in x over Finite Field in c of size 2^2
+h ^ 0 :: 1 | Fraction Field of Univariate Polynomial Ring in x over Finite Field in c of size 2^2
+h ^ True :: 1/x | Fraction Field of Univariate Polynomial Ring in x over Finite Field in c of size 2^2
+h ^ I :: TypeError
+h ^ K2 :: 1/x^2 | Fraction Field of Univariate Polynomial Ring in x over Finite Field in c of size 2^2
+h ^ Kw :: TypeError
+h ^ inf :: TypeError
+h ^ str :: TypeError
+h ^ None :: TypeError
+h ^ SR1/2 :: TypeError
+h ^ 6/2 :: 1/x^3 | Fraction Field of Univariate Polynomial Ring in x over Finite Field in c of size 2^2
+h ^ CC :: TypeError
+h ^ RDF :: 1/x^2 | Fraction Field of Univariate Polynomial Ring in x over Finite Field in c of size 2^2
+h ^ QQbar :: 1/x^3 | Fraction Field of Univariate Polynomial Ring in x over Finite Field in c of size 2^2
+h ^ 1/xx :: TypeError
+i ^ 1/2 :: ValueError
+i ^ 1/3 :: ValueError
+i ^ -1/2 :: ValueError
+i ^ -2/3 :: ValueError
+i ^ 3/2 :: ValueError
+i ^ 0 :: 1 | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+i ^ True :: -1/x^2 | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+i ^ I :: TypeError
+i ^ K2 :: TypeError
+i ^ Kw :: TypeError
+i ^ inf :: TypeError
+i ^ str :: TypeError
+i ^ None :: TypeError
+i ^ SR1/2 :: TypeError
+i ^ 6/2 :: -1/x^6 | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+i ^ CC :: TypeError
+i ^ RDF :: TypeError
+i ^ QQbar :: TypeError
+i ^ 1/xx :: TypeError
+j ^ 1/2 :: ValueError
+j ^ 1/3 :: -1/x | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+j ^ -1/2 :: ValueError
+j ^ -2/3 :: x^2 | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+j ^ 3/2 :: ValueError
+j ^ 0 :: 1 | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+j ^ True :: -1/x^3 | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+j ^ I :: TypeError
+j ^ K2 :: TypeError
+j ^ Kw :: TypeError
+j ^ inf :: TypeError
+j ^ str :: TypeError
+j ^ None :: TypeError
+j ^ SR1/2 :: TypeError
+j ^ 6/2 :: -1/x^9 | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+j ^ CC :: TypeError
+j ^ RDF :: TypeError
+j ^ QQbar :: TypeError
+j ^ 1/xx :: TypeError
+k ^ 1/2 :: ValueError
+k ^ 1/3 :: 2/(3*x) | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+k ^ -1/2 :: ValueError
+k ^ -2/3 :: 9*x^2/4 | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+k ^ 3/2 :: ValueError
+k ^ -3 :: 19683*x^9/512 | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+k ^ 0 :: 1 | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+k ^ True :: 8/(27*x^3) | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+k ^ I :: TypeError
+k ^ K2 :: TypeError
+k ^ Kw :: TypeError
+k ^ inf :: TypeError
+k ^ str :: TypeError
+k ^ None :: TypeError
+k ^ SR1/2 :: TypeError
+k ^ 6/2 :: 512/(19683*x^9) | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+k ^ CC :: TypeError
+k ^ RDF :: TypeError
+k ^ QQbar :: TypeError
+k ^ 1/xx :: TypeError
+ZZ x -1 Integer Ring :: 1/x | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+ZZ x -2 Integer Ring :: 1/x^2 | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+ZZ x -1 Rational Field :: 1/x | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+ZZ x -1/2 Rational Field :: ValueError
+ZZ x+1 -1 Integer Ring :: 1/(x + 1) | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+ZZ x+1 -2 Integer Ring :: 1/(x^2 + 2*x + 1) | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+ZZ x+1 -1 Rational Field :: 1/(x + 1) | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+ZZ x+1 -1/2 Rational Field :: ValueError
+ZZ 2 -1 Integer Ring :: 1/2 | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+ZZ 2 -2 Integer Ring :: 1/4 | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+ZZ 2 -1 Rational Field :: 1/2 | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+ZZ 2 -1/2 Rational Field :: ValueError
+ZZ 3 -1 Integer Ring :: 1/3 | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+ZZ 3 -2 Integer Ring :: 1/9 | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+ZZ 3 -1 Rational Field :: 1/3 | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+ZZ 3 -1/2 Rational Field :: ValueError
+ZZ 0 -1 Integer Ring :: ZeroDivisionError
+ZZ 0 -2 Integer Ring :: ZeroDivisionError
+ZZ 0 -1 Rational Field :: ZeroDivisionError
+ZZ 0 -1/2 Rational Field :: ZeroDivisionError
+ZZ 2x -1 Integer Ring :: 1/(2*x) | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+ZZ 2x -2 Integer Ring :: 1/(4*x^2) | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+ZZ 2x -1 Rational Field :: 1/(2*x) | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+ZZ 2x -1/2 Rational Field :: ValueError
+QQ x -1 Integer Ring :: 1/x | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ x -2 Integer Ring :: 1/x^2 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ x -1 Rational Field :: 1/x | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ x -1/2 Rational Field :: ValueError
+QQ x+1 -1 Integer Ring :: 1/(x + 1) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ x+1 -2 Integer Ring :: 1/(x^2 + 2*x + 1) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ x+1 -1 Rational Field :: 1/(x + 1) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ x+1 -1/2 Rational Field :: ValueError
+QQ 2 -1 Integer Ring :: 1/2 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ 2 -2 Integer Ring :: 1/4 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ 2 -1 Rational Field :: 1/2 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ 2 -1/2 Rational Field :: ValueError
+QQ 3 -1 Integer Ring :: 1/3 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ 3 -2 Integer Ring :: 1/9 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ 3 -1 Rational Field :: 1/3 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ 3 -1/2 Rational Field :: ValueError
+QQ 0 -1 Integer Ring :: ZeroDivisionError
+QQ 0 -2 Integer Ring :: ZeroDivisionError
+QQ 0 -1 Rational Field :: ZeroDivisionError
+QQ 0 -1/2 Rational Field :: ZeroDivisionError
+QQ 2x -1 Integer Ring :: 1/2/x | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ 2x -2 Integer Ring :: 1/4/x^2 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ 2x -1 Rational Field :: 1/2/x | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+QQ 2x -1/2 Rational Field :: ValueError
+QQbar x -1 Integer Ring :: 1/x | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar x -2 Integer Ring :: 1/x^2 | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar x -1 Rational Field :: 1/x | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar x -1/2 Rational Field :: TypeError
+QQbar x+1 -1 Integer Ring :: 1/(x + 1) | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar x+1 -2 Integer Ring :: 1/(x^2 + 2*x + 1) | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar x+1 -1 Rational Field :: 1/(x + 1) | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar x+1 -1/2 Rational Field :: TypeError
+QQbar 0 -1 Integer Ring :: ZeroDivisionError
+QQbar 0 -2 Integer Ring :: ZeroDivisionError
+QQbar 0 -1 Rational Field :: ZeroDivisionError
+QQbar 0 -1/2 Rational Field :: TypeError
+QQbar 2x -1 Integer Ring :: 1/2/x | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar 2x -2 Integer Ring :: 1/4/x^2 | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar 2x -1 Rational Field :: 1/2/x | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar 2x -1/2 Rational Field :: TypeError
+K x -1 Integer Ring :: 1/x | Fraction Field of Univariate Polynomial Ring in x over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095?
+K x -2 Integer Ring :: 1/x^2 | Fraction Field of Univariate Polynomial Ring in x over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095?
+K x -1 Rational Field :: 1/x | Fraction Field of Univariate Polynomial Ring in x over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095?
+K x -1/2 Rational Field :: TypeError
+K x+1 -1 Integer Ring :: 1/(x + 1) | Fraction Field of Univariate Polynomial Ring in x over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095?
+K x+1 -2 Integer Ring :: 1/(x^2 + 2*x + 1) | Fraction Field of Univariate Polynomial Ring in x over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095?
+K x+1 -1 Rational Field :: 1/(x + 1) | Fraction Field of Univariate Polynomial Ring in x over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095?
+K x+1 -1/2 Rational Field :: TypeError
+K 0 -1 Integer Ring :: ZeroDivisionError
+K 0 -2 Integer Ring :: ZeroDivisionError
+K 0 -1 Rational Field :: ZeroDivisionError
+K 0 -1/2 Rational Field :: TypeError
+K 2x -1 Integer Ring :: 1/2/x | Fraction Field of Univariate Polynomial Ring in x over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095?
+K 2x -2 Integer Ring :: 1/4/x^2 | Fraction Field of Univariate Polynomial Ring in x over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095?
+K 2x -1 Rational Field :: 1/2/x | Fraction Field of Univariate Polynomial Ring in x over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095?
+K 2x -1/2 Rational Field :: TypeError
+GF5 x -1 Integer Ring :: 1/x | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+GF5 x -2 Integer Ring :: 1/x^2 | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+GF5 x -1 Rational Field :: 1/x | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+GF5 x -1/2 Rational Field :: TypeError
+GF5 x+1 -1 Integer Ring :: 1/(x + 1) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+GF5 x+1 -2 Integer Ring :: 1/(x^2 + 2*x + 1) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+GF5 x+1 -1 Rational Field :: 1/(x + 1) | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+GF5 x+1 -1/2 Rational Field :: TypeError
+GF5 2 -1 Integer Ring :: 3 | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+GF5 2 -2 Integer Ring :: 4 | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+GF5 2 -1 Rational Field :: 3 | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+GF5 2 -1/2 Rational Field :: TypeError
+GF5 3 -1 Integer Ring :: 2 | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+GF5 3 -2 Integer Ring :: 4 | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+GF5 3 -1 Rational Field :: 2 | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+GF5 3 -1/2 Rational Field :: TypeError
+GF5 0 -1 Integer Ring :: 0 | Univariate Polynomial Ring in x over Finite Field of size 5
+GF5 0 -2 Integer Ring :: 0 | Univariate Polynomial Ring in x over Finite Field of size 5
+GF5 0 -1 Rational Field :: 0 | Univariate Polynomial Ring in x over Finite Field of size 5
+GF5 0 -1/2 Rational Field :: TypeError
+GF5 2x -1 Integer Ring :: 3/x | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+GF5 2x -2 Integer Ring :: 4/x^2 | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+GF5 2x -1 Rational Field :: 3/x | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+GF5 2x -1/2 Rational Field :: TypeError
+GF4 x -1 Integer Ring :: 1/x | Fraction Field of Univariate Polynomial Ring in x over Finite Field in c of size 2^2
+GF4 x -2 Integer Ring :: 1/x^2 | Fraction Field of Univariate Polynomial Ring in x over Finite Field in c of size 2^2
+GF4 x -1 Rational Field :: 1/x | Fraction Field of Univariate Polynomial Ring in x over Finite Field in c of size 2^2
+GF4 x -1/2 Rational Field :: TypeError
+GF4 x+1 -1 Integer Ring :: 1/(x + 1) | Fraction Field of Univariate Polynomial Ring in x over Finite Field in c of size 2^2
+GF4 x+1 -2 Integer Ring :: 1/(x^2 + 1) | Fraction Field of Univariate Polynomial Ring in x over Finite Field in c of size 2^2
+GF4 x+1 -1 Rational Field :: 1/(x + 1) | Fraction Field of Univariate Polynomial Ring in x over Finite Field in c of size 2^2
+GF4 x+1 -1/2 Rational Field :: TypeError
+GF4 2 -1 Integer Ring :: 0 | Univariate Polynomial Ring in x over Finite Field in c of size 2^2
+GF4 2 -2 Integer Ring :: 0 | Univariate Polynomial Ring in x over Finite Field in c of size 2^2
+GF4 2 -1 Rational Field :: 0 | Univariate Polynomial Ring in x over Finite Field in c of size 2^2
+GF4 2 -1/2 Rational Field :: TypeError
+GF4 3 -1 Integer Ring :: 1 | Fraction Field of Univariate Polynomial Ring in x over Finite Field in c of size 2^2
+GF4 3 -2 Integer Ring :: 1 | Fraction Field of Univariate Polynomial Ring in x over Finite Field in c of size 2^2
+GF4 3 -1 Rational Field :: 1 | Fraction Field of Univariate Polynomial Ring in x over Finite Field in c of size 2^2
+GF4 3 -1/2 Rational Field :: TypeError
+GF4 0 -1 Integer Ring :: 0 | Univariate Polynomial Ring in x over Finite Field in c of size 2^2
+GF4 0 -2 Integer Ring :: 0 | Univariate Polynomial Ring in x over Finite Field in c of size 2^2
+GF4 0 -1 Rational Field :: 0 | Univariate Polynomial Ring in x over Finite Field in c of size 2^2
+GF4 0 -1/2 Rational Field :: TypeError
+GF4 2x -1 Integer Ring :: 0 | Univariate Polynomial Ring in x over Finite Field in c of size 2^2
+GF4 2x -2 Integer Ring :: 0 | Univariate Polynomial Ring in x over Finite Field in c of size 2^2
+GF4 2x -1 Rational Field :: 0 | Univariate Polynomial Ring in x over Finite Field in c of size 2^2
+GF4 2x -1/2 Rational Field :: TypeError
+Z6 x -1 Integer Ring :: TypeError
+Z6 x -2 Integer Ring :: TypeError
+Z6 x -1 Rational Field :: TypeError
+Z6 x -1/2 Rational Field :: TypeError
+Z6 x+1 -1 Integer Ring :: TypeError
+Z6 x+1 -2 Integer Ring :: TypeError
+Z6 x+1 -1 Rational Field :: TypeError
+Z6 x+1 -1/2 Rational Field :: TypeError
+Z6 2 -1 Integer Ring :: TypeError
+Z6 2 -2 Integer Ring :: TypeError
+Z6 2 -1 Rational Field :: TypeError
+Z6 2 -1/2 Rational Field :: TypeError
+Z6 3 -1 Integer Ring :: TypeError
+Z6 3 -2 Integer Ring :: TypeError
+Z6 3 -1 Rational Field :: TypeError
+Z6 3 -1/2 Rational Field :: TypeError
+Z6 0 -1 Integer Ring :: 0 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+Z6 0 -2 Integer Ring :: 0 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+Z6 0 -1 Rational Field :: 0 | Univariate Polynomial Ring in x over Ring of integers modulo 6
+Z6 0 -1/2 Rational Field :: TypeError
+Z6 2x -1 Integer Ring :: TypeError
+Z6 2x -2 Integer Ring :: TypeError
+Z6 2x -1 Rational Field :: TypeError
+Z6 2x -1/2 Rational Field :: TypeError
+Z4 x -1 Integer Ring :: TypeError
+Z4 x -2 Integer Ring :: TypeError
+Z4 x -1 Rational Field :: TypeError
+Z4 x -1/2 Rational Field :: TypeError
+Z4 x+1 -1 Integer Ring :: TypeError
+Z4 x+1 -2 Integer Ring :: TypeError
+Z4 x+1 -1 Rational Field :: TypeError
+Z4 x+1 -1/2 Rational Field :: TypeError
+Z4 2 -1 Integer Ring :: TypeError
+Z4 2 -2 Integer Ring :: TypeError
+Z4 2 -1 Rational Field :: TypeError
+Z4 2 -1/2 Rational Field :: TypeError
+Z4 3 -1 Integer Ring :: TypeError
+Z4 3 -2 Integer Ring :: TypeError
+Z4 3 -1 Rational Field :: TypeError
+Z4 3 -1/2 Rational Field :: TypeError
+Z4 0 -1 Integer Ring :: 0 | Univariate Polynomial Ring in x over Ring of integers modulo 4
+Z4 0 -2 Integer Ring :: 0 | Univariate Polynomial Ring in x over Ring of integers modulo 4
+Z4 0 -1 Rational Field :: 0 | Univariate Polynomial Ring in x over Ring of integers modulo 4
+Z4 0 -1/2 Rational Field :: TypeError
+Z4 2x -1 Integer Ring :: TypeError
+Z4 2x -2 Integer Ring :: TypeError
+Z4 2x -1 Rational Field :: TypeError
+Z4 2x -1/2 Rational Field :: TypeError
+Integer Ring 0: 162*x^8 + 432*x^7 + 1080*x^6 + 1488*x^5 + 1868*x^4 + 1488*x^3 + 1080*x^2 + 432*x + 162 ^ 5/4 :: ValueError
+Integer Ring 0: (162*x^8 + 432*x^7 + 1080*x^6 + 1488*x^5 + 1868*x^4 + 1488*x^3 + 1080*x^2 + 432*x + 162)/(81*x^8 - 108*x^7 - 162*x^6 + 204*x^5 + 145*x^4 - 136*x^3 - 72*x^2 + 32*x + 16) ^ 5/4 :: ValueError
+Integer Ring 0: (3*x^2 + 2*x + 3)/(-3*x^2 + x + 2) ^ 5/4 :: ValueError
+Integer Ring 1: -16 ^ 5/3 :: ValueError
+Integer Ring 1: 16 ^ 5/3 :: ValueError
+Integer Ring 1: 2 ^ 5/3 :: ValueError
+Integer Ring 2: 1 ^ -1/3 :: 1 | Univariate Polynomial Ring in x over Integer Ring
+Integer Ring 2: 1/-27 ^ -1/3 :: -3 | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+Integer Ring 2: 1/-3 ^ -1/3 :: ValueError
+Integer Ring 3: 243*x^5 + 1215*x^4 + 2430*x^3 + 2430*x^2 + 1215*x + 243 ^ 3/5 :: 27*x^3 + 81*x^2 + 81*x + 27 | Univariate Polynomial Ring in x over Integer Ring
+Integer Ring 3: (243*x^5 + 1215*x^4 + 2430*x^3 + 2430*x^2 + 1215*x + 243)/(243*x^5 - 810*x^4 + 1080*x^3 - 720*x^2 + 240*x - 32) ^ 3/5 :: (27*x^3 + 81*x^2 + 81*x + 27)/(27*x^3 - 54*x^2 + 36*x - 8) | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+Integer Ring 3: (3*x + 3)/(3*x - 2) ^ 3/5 :: ValueError
+Integer Ring 4: 27*x^9 - 81*x^8 + 27*x^7 + 27*x^6 + 90*x^5 - 18*x^4 - 44*x^3 - 60*x^2 - 24*x - 8 ^ -2/3 :: 1/(9*x^6 - 18*x^5 - 3*x^4 + 16*x^2 + 8*x + 4) | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+Integer Ring 4: (27*x^9 - 81*x^8 + 27*x^7 + 27*x^6 + 90*x^5 - 18*x^4 - 44*x^3 - 60*x^2 - 24*x - 8)/-8 ^ -2/3 :: 4/(9*x^6 - 18*x^5 - 3*x^4 + 16*x^2 + 8*x + 4) | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+Integer Ring 4: (3*x^3 - 3*x^2 - 2*x - 2)/-2 ^ -2/3 :: ValueError
+Integer Ring 5: x^6 - 6*x^5 + 9*x^4 + 4*x^3 - 9*x^2 - 6*x - 1 ^ 2/3 :: x^4 - 4*x^3 + 2*x^2 + 4*x + 1 | Univariate Polynomial Ring in x over Integer Ring
+Integer Ring 5: (x^6 - 6*x^5 + 9*x^4 + 4*x^3 - 9*x^2 - 6*x - 1)/(-8*x^6 - 24*x^5 + 40*x^3 - 24*x + 8) ^ 2/3 :: (x^4 - 4*x^3 + 2*x^2 + 4*x + 1)/(4*x^4 + 8*x^3 - 4*x^2 - 8*x + 4) | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+Integer Ring 5: (x^2 - 2*x - 1)/(-2*x^2 - 2*x + 2) ^ 2/3 :: ValueError
+Integer Ring 6: 1 ^ 3/5 :: 1 | Univariate Polynomial Ring in x over Integer Ring
+Integer Ring 6: 1/(-32*x^5 - 160*x^4 - 320*x^3 - 320*x^2 - 160*x - 32) ^ 3/5 :: 1/(-8*x^3 - 24*x^2 - 24*x - 8) | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+Integer Ring 6: -1/(-2*x - 2) ^ 3/5 :: ValueError
+Integer Ring 7: -x^4 - 2*x^3 - 7*x^2 - 6*x - 9 ^ 3/2 :: ValueError
+Integer Ring 7: -x^4 - 2*x^3 - 7*x^2 - 6*x - 9 ^ 3/2 :: ValueError
+Integer Ring 7: x^2 + x + 3 ^ 3/2 :: ValueError
+Integer Ring 8: 2*x^2 - 12*x + 18 ^ 3/2 :: ValueError
+Integer Ring 8: (2*x^2 - 12*x + 18)/(4*x^2 + 4*x + 1) ^ 3/2 :: ValueError
+Integer Ring 8: (-x + 3)/(-2*x - 1) ^ 3/2 :: ValueError
+Integer Ring 9: -2*x^6 + 12*x^5 - 42*x^4 + 88*x^3 - 126*x^2 + 108*x - 54 ^ 1/3 :: ValueError
+Integer Ring 9: (-2*x^6 + 12*x^5 - 42*x^4 + 88*x^3 - 126*x^2 + 108*x - 54)/(x^3 - 9*x^2 + 27*x - 27) ^ 1/3 :: ValueError
+Integer Ring 9: (-x^2 + 2*x - 3)/(x - 3) ^ 1/3 :: ValueError
+Integer Ring 10: 0 ^ -1/4 :: ZeroDivisionError
+Integer Ring 10: 0 ^ -1/4 :: ZeroDivisionError
+Integer Ring 10: 0 ^ -1/4 :: ZeroDivisionError
+Integer Ring 11: 432 ^ 1/3 :: ValueError
+Integer Ring 11: 432/(-x^3 + 3*x^2 - 3*x + 1) ^ 1/3 :: ValueError
+Integer Ring 11: 3/(-x + 1) ^ 1/3 :: ValueError
+Integer Ring 12: -1 ^ -1/4 :: ValueError
+Integer Ring 12: -1/(x^8 - 12*x^7 + 42*x^6 - 189*x^4 + 378*x^2 + 324*x + 81) ^ -1/4 :: ValueError
+Integer Ring 12: 1/(-x^2 + 3*x + 3) ^ -1/4 :: ValueError
+Integer Ring 13: -4 ^ -1/2 :: ValueError
+Integer Ring 13: -4/(x^2 + 2*x + 1) ^ -1/2 :: ValueError
+Integer Ring 13: -2/(x + 1) ^ -1/2 :: ValueError
+Integer Ring 14: 27*x^6 - 27*x^5 - 45*x^4 + 35*x^3 + 30*x^2 - 12*x - 8 ^ 1 :: 27*x^6 - 27*x^5 - 45*x^4 + 35*x^3 + 30*x^2 - 12*x - 8 | Univariate Polynomial Ring in x over Integer Ring
+Integer Ring 14: (27*x^6 - 27*x^5 - 45*x^4 + 35*x^3 + 30*x^2 - 12*x - 8)/(-x^3 + 6*x^2 - 12*x + 8) ^ 1 :: (27*x^6 - 27*x^5 - 45*x^4 + 35*x^3 + 30*x^2 - 12*x - 8)/(-x^3 + 6*x^2 - 12*x + 8) | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+Integer Ring 14: (-3*x^2 + x + 2)/(-x + 2) ^ 1 :: (-3*x^2 + x + 2)/(-x + 2) | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+Integer Ring 15: 8*x^3 + 24*x^2 + 24*x + 8 ^ 1/3 :: 2*x + 2 | Univariate Polynomial Ring in x over Integer Ring
+Integer Ring 15: (x^3 + 3*x^2 + 3*x + 1)/-x^3 ^ 1/3 :: (x + 1)/-x | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+Integer Ring 15: (x + 1)/-x ^ 1/3 :: ValueError
+Integer Ring 16: 2*x^6 + 8*x^5 - 28*x^3 - 16*x^2 + 24*x + 18 ^ -1 :: 1/(2*x^6 + 8*x^5 - 28*x^3 - 16*x^2 + 24*x + 18) | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+Integer Ring 16: (2*x^6 + 8*x^5 - 28*x^3 - 16*x^2 + 24*x + 18)/(x^2 - 6*x + 9) ^ -1 :: (x^2 - 6*x + 9)/(2*x^6 + 8*x^5 - 28*x^3 - 16*x^2 + 24*x + 18) | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+Integer Ring 16: (x^3 + 2*x^2 - 2*x - 3)/(-x + 3) ^ -1 :: (-x + 3)/(x^3 + 2*x^2 - 2*x - 3) | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+Integer Ring 17: 64 ^ 2/5 :: ValueError
+Integer Ring 17: 64/243 ^ 2/5 :: ValueError
+Integer Ring 17: 2/3 ^ 2/5 :: ValueError
+Integer Ring 18: 2*x^4 + 16*x^3 + 48*x^2 + 64*x + 32 ^ 1/2 :: ValueError
+Integer Ring 18: (x^4 + 8*x^3 + 24*x^2 + 32*x + 16)/8 ^ 1/2 :: ValueError
+Integer Ring 18: (x + 2)/2 ^ 1/2 :: ValueError
+Integer Ring 19: 18*x^6 - 36*x^5 - 6*x^4 + 12*x^3 + 20*x^2 + 8*x + 2 ^ 1 :: 18*x^6 - 36*x^5 - 6*x^4 + 12*x^3 + 20*x^2 + 8*x + 2 | Univariate Polynomial Ring in x over Integer Ring
+Integer Ring 19: (18*x^6 - 36*x^5 - 6*x^4 + 12*x^3 + 20*x^2 + 8*x + 2)/(4*x^2 + 4*x + 1) ^ 1 :: (18*x^6 - 36*x^5 - 6*x^4 + 12*x^3 + 20*x^2 + 8*x + 2)/(4*x^2 + 4*x + 1) | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+Integer Ring 19: (3*x^3 - 3*x^2 - 2*x - 1)/(-2*x - 1) ^ 1 :: (3*x^3 - 3*x^2 - 2*x - 1)/(-2*x - 1) | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+Integer Ring 20: -2*x^9 + 12*x^8 - 12*x^7 - 32*x^6 + 24*x^5 + 48*x^4 + 16*x^3 ^ -2/3 :: ValueError
+Integer Ring 20: (-2*x^9 + 12*x^8 - 12*x^7 - 32*x^6 + 24*x^5 + 48*x^4 + 16*x^3)/(-x^3 - 3*x^2 - 3*x - 1) ^ -2/3 :: ValueError
+Integer Ring 20: (-x^3 + 2*x^2 + 2*x)/(-x - 1) ^ -2/3 :: ValueError
+Integer Ring 21: 0 ^ 2/5 :: 0 | Univariate Polynomial Ring in x over Integer Ring
+Integer Ring 21: 0 ^ 2/5 :: 0 | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+Integer Ring 21: 0 ^ 2/5 :: 0 | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+Integer Ring 22: -x^9 - 9*x^8 - 30*x^7 - 42*x^6 - 12*x^5 + 24*x^4 + 14*x^3 - 6*x^2 - 3*x + 1 ^ 1/3 :: -x^3 - 3*x^2 - x + 1 | Univariate Polynomial Ring in x over Integer Ring
+Integer Ring 22: (-x^9 - 9*x^8 - 30*x^7 - 42*x^6 - 12*x^5 + 24*x^4 + 14*x^3 - 6*x^2 - 3*x + 1)/(27*x^6 - 81*x^5 + 54*x^4 + 27*x^3 - 18*x^2 - 9*x - 1) ^ 1/3 :: (-x^3 - 3*x^2 - x + 1)/(3*x^2 - 3*x - 1) | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+Integer Ring 22: (x^3 + 3*x^2 + x - 1)/(3*x^2 - 3*x - 1) ^ 1/3 :: ValueError
+Integer Ring 23: -4*x^4 - 8*x^3 - 8*x^2 - 4*x - 1 ^ 3/2 :: ValueError
+Integer Ring 23: (-4*x^4 - 8*x^3 - 8*x^2 - 4*x - 1)/9 ^ 3/2 :: ValueError
+Integer Ring 23: (2*x^2 + 2*x + 1)/3 ^ 3/2 :: ValueError
+Integer Ring 24: 1296*x^4 + 1728*x^3 + 864*x^2 + 192*x + 16 ^ 3/4 :: 216*x^3 + 216*x^2 + 72*x + 8 | Univariate Polynomial Ring in x over Integer Ring
+Integer Ring 25: -81*x^8 + 108*x^7 - 54*x^6 + 12*x^5 - x^4 ^ 3/4 :: ValueError
+Integer Ring 25: (-81*x^8 + 108*x^7 - 54*x^6 + 12*x^5 - x^4)/(81*x^8 + 216*x^7 + 432*x^6 + 528*x^5 + 520*x^4 + 352*x^3 + 192*x^2 + 64*x + 16) ^ 3/4 :: ValueError
+Integer Ring 25: (3*x^2 - x)/(3*x^2 + 2*x + 2) ^ 3/4 :: ValueError
+Integer Ring 26: 162*x^4 + 432*x^3 + 432*x^2 + 192*x + 32 ^ 3/4 :: ValueError
+Integer Ring 26: (162*x^4 + 432*x^3 + 432*x^2 + 192*x + 32)/(16*x^4 - 96*x^3 + 216*x^2 - 216*x + 81) ^ 3/4 :: ValueError
+Integer Ring 26: (3*x + 2)/(-2*x + 3) ^ 3/4 :: ValueError
+Integer Ring 27: -16*x^4 + 32*x^3 - 24*x^2 + 8*x - 1 ^ 3/4 :: ValueError
+Integer Ring 27: (-16*x^4 + 32*x^3 - 24*x^2 + 8*x - 1)/81 ^ 3/4 :: ValueError
+Integer Ring 27: (-2*x + 1)/3 ^ 3/4 :: ValueError
+Integer Ring 28: 512 ^ 3/5 :: ValueError
+Integer Ring 28: 16/(-x^10 + 5*x^8 - 10*x^6 + 10*x^4 - 5*x^2 + 1) ^ 3/5 :: ValueError
+Integer Ring 28: 1/(-x^2 + 1) ^ 3/5 :: ValueError
+Integer Ring 29: -64*x^10 - 480*x^9 - 1120*x^8 - 240*x^7 + 2060*x^6 + 954*x^5 - 2060*x^4 - 240*x^3 + 1120*x^2 - 480*x + 64 ^ 3/5 :: ValueError
+Integer Ring 29: -64*x^10 - 480*x^9 - 1120*x^8 - 240*x^7 + 2060*x^6 + 954*x^5 - 2060*x^4 - 240*x^3 + 1120*x^2 - 480*x + 64 ^ 3/5 :: ValueError
+Integer Ring 29: -2*x^2 - 3*x + 2 ^ 3/5 :: ValueError
+Integer Ring 30: 8*x^3 + 24*x^2 + 24*x + 8 ^ 2/3 :: 4*x^2 + 8*x + 4 | Univariate Polynomial Ring in x over Integer Ring
+Integer Ring 31: -x^3 - 9*x^2 - 27*x - 27 ^ 1/3 :: -x - 3 | Univariate Polynomial Ring in x over Integer Ring
+Integer Ring 32: x^6 + 4*x^5 + 4*x^4 - 2*x^3 - 4*x^2 + 1 ^ -1/2 :: 1/(-x^3 - 2*x^2 + 1) | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+Integer Ring 32: x^6 + 4*x^5 + 4*x^4 - 2*x^3 - 4*x^2 + 1 ^ -1/2 :: 1/(-x^3 - 2*x^2 + 1) | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+Integer Ring 32: x^3 + 2*x^2 - 1 ^ -1/2 :: ValueError
+Integer Ring 33: -x^3 - 9*x^2 - 27*x - 27 ^ 5/3 :: -x^5 - 15*x^4 - 90*x^3 - 270*x^2 - 405*x - 243 | Univariate Polynomial Ring in x over Integer Ring
+Integer Ring 33: (-x^3 - 9*x^2 - 27*x - 27)/27 ^ 5/3 :: (-x^5 - 15*x^4 - 90*x^3 - 270*x^2 - 405*x - 243)/243 | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+Integer Ring 33: (-x - 3)/3 ^ 5/3 :: ValueError
+Integer Ring 34: -x^8 + 4*x^7 + 6*x^6 - 32*x^5 - 19*x^4 + 96*x^3 + 54*x^2 - 108*x - 81 ^ 1/4 :: ValueError
+Integer Ring 34: (-x^8 + 4*x^7 + 6*x^6 - 32*x^5 - 19*x^4 + 96*x^3 + 54*x^2 - 108*x - 81)/(x^8 - 4*x^7 + 10*x^6 - 16*x^5 + 19*x^4 - 16*x^3 + 10*x^2 - 4*x + 1) ^ 1/4 :: ValueError
+Integer Ring 34: (x^2 - x - 3)/(-x^2 + x - 1) ^ 1/4 :: ValueError
+Integer Ring 35: x^9 + 6*x^8 + 15*x^7 + 29*x^6 + 51*x^5 + 60*x^4 + 64*x^3 + 63*x^2 + 27*x + 27 ^ -1/3 :: 1/(x^3 + 2*x^2 + x + 3) | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+Integer Ring 35: (x^9 + 6*x^8 + 15*x^7 + 29*x^6 + 51*x^5 + 60*x^4 + 64*x^3 + 63*x^2 + 27*x + 27)/(-8*x^3) ^ -1/3 :: -2*x/(x^3 + 2*x^2 + x + 3) | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+Integer Ring 35: (x^3 + 2*x^2 + x + 3)/(-2*x) ^ -1/3 :: ValueError
+Integer Ring 36: -243*x^15 + 405*x^14 - 1080*x^13 + 360*x^12 - 555*x^11 - 1499*x^10 + 110*x^9 - 1290*x^8 - 1320*x^7 - 360*x^6 - 912*x^5 - 720*x^4 - 240*x^3 - 240*x^2 - 160*x - 32 ^ -2/5 :: 1/(9*x^6 - 6*x^5 + 13*x^4 + 8*x^3 + 8*x + 4) | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+Integer Ring 36: (-243*x^15 + 405*x^14 - 1080*x^13 + 360*x^12 - 555*x^11 - 1499*x^10 + 110*x^9 - 1290*x^8 - 1320*x^7 - 360*x^6 - 912*x^5 - 720*x^4 - 240*x^3 - 240*x^2 - 160*x - 32)/(32*x^5 + 240*x^4 + 720*x^3 + 1080*x^2 + 810*x + 243) ^ -2/5 :: (4*x^2 + 12*x + 9)/(9*x^6 - 6*x^5 + 13*x^4 + 8*x^3 + 8*x + 4) | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+Integer Ring 36: (-3*x^3 + x^2 - 2*x - 2)/(2*x + 3) ^ -2/5 :: ValueError
+Integer Ring 37: 16*x^10 + 80*x^9 + 240*x^8 + 480*x^7 + 720*x^6 + 816*x^5 + 720*x^4 + 480*x^3 + 240*x^2 + 80*x + 16 ^ 1/5 :: ValueError
+Integer Ring 37: -16*x^10 - 80*x^9 - 240*x^8 - 480*x^7 - 720*x^6 - 816*x^5 - 720*x^4 - 480*x^3 - 240*x^2 - 80*x - 16 ^ 1/5 :: ValueError
+Integer Ring 37: -x^2 - x - 1 ^ 1/5 :: ValueError
+Integer Ring 38: -x^10 - 10*x^8 - 40*x^6 - 80*x^4 - 80*x^2 - 32 ^ -1/5 :: 1/(-x^2 - 2) | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+Integer Ring 38: (-x^10 - 10*x^8 - 40*x^6 - 80*x^4 - 80*x^2 - 32)/(243*x^10) ^ -1/5 :: 3*x^2/(-x^2 - 2) | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+Integer Ring 38: (-x^2 - 2)/(3*x^2) ^ -1/5 :: ValueError
+Integer Ring 39: -x^4 ^ 5/4 :: ValueError
+Integer Ring 39: -x^4 ^ 5/4 :: ValueError
+Integer Ring 39: x ^ 5/4 :: ValueError
+Integer Ring 40: -3888*x^5 ^ 3/5 :: ValueError
+Integer Ring 40: -243*x^5/2 ^ 3/5 :: ValueError
+Integer Ring 40: -3*x/2 ^ 3/5 :: ValueError
+Integer Ring 41: -512*x^10 + 3840*x^9 - 15360*x^8 + 40320*x^7 - 76320*x^6 + 107568*x^5 - 114480*x^4 + 90720*x^3 - 51840*x^2 + 19440*x - 3888 ^ 2/5 :: ValueError
+Integer Ring 41: (-512*x^10 + 3840*x^9 - 15360*x^8 + 40320*x^7 - 76320*x^6 + 107568*x^5 - 114480*x^4 + 90720*x^3 - 51840*x^2 + 19440*x - 3888)/-243 ^ 2/5 :: ValueError
+Integer Ring 41: (-2*x^2 + 3*x - 3)/-3 ^ 2/5 :: ValueError
+Integer Ring 42: -16*x^8 - 96*x^7 - 120*x^6 + 216*x^5 + 351*x^4 - 324*x^3 - 270*x^2 + 324*x - 81 ^ 1/2 :: ValueError
+Integer Ring 42: (-16*x^8 - 96*x^7 - 120*x^6 + 216*x^5 + 351*x^4 - 324*x^3 - 270*x^2 + 324*x - 81)/(16*x^4 - 96*x^3 + 216*x^2 - 216*x + 81) ^ 1/2 :: ValueError
+Integer Ring 42: (-2*x^2 - 3*x + 3)/(-2*x + 3) ^ 1/2 :: ValueError
+Integer Ring 43: x^12 + 12*x^11 + 62*x^10 + 184*x^9 + 357*x^8 + 492*x^7 + 506*x^6 + 396*x^5 + 238*x^4 + 108*x^3 + 36*x^2 + 8*x + 1 ^ -1/4 :: 1/(x^3 + 3*x^2 + 2*x + 1) | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+Integer Ring 43: (x^12 + 12*x^11 + 62*x^10 + 184*x^9 + 357*x^8 + 492*x^7 + 506*x^6 + 396*x^5 + 238*x^4 + 108*x^3 + 36*x^2 + 8*x + 1)/(81*x^8 - 324*x^7 + 162*x^6 + 648*x^5 - 405*x^4 - 648*x^3 + 162*x^2 + 324*x + 81) ^ -1/4 :: (-3*x^2 + 3*x + 3)/(x^3 + 3*x^2 + 2*x + 1) | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+Integer Ring 43: (x^3 + 3*x^2 + 2*x + 1)/(3*x^2 - 3*x - 3) ^ -1/4 :: ValueError
+Integer Ring 44: -16*x^8 + 32*x^7 - 56*x^6 + 56*x^5 - 49*x^4 + 28*x^3 - 14*x^2 + 4*x - 1 ^ 3/4 :: ValueError
+Integer Ring 44: (-16*x^8 + 32*x^7 - 56*x^6 + 56*x^5 - 49*x^4 + 28*x^3 - 14*x^2 + 4*x - 1)/(x^8 + 12*x^6 + 54*x^4 + 108*x^2 + 81) ^ 3/4 :: ValueError
+Integer Ring 44: (2*x^2 - x + 1)/(-x^2 - 3) ^ 3/4 :: ValueError
+Integer Ring 45: -16 ^ 1/3 :: ValueError
+Integer Ring 45: -16/(-27*x^6 + 54*x^5 - 36*x^4 + 8*x^3) ^ 1/3 :: ValueError
+Integer Ring 45: -1/(-3*x^2 + 2*x) ^ 1/3 :: ValueError
+Integer Ring 46: 2*x^9 + 18*x^7 + 18*x^6 + 54*x^5 + 108*x^4 + 108*x^3 + 162*x^2 + 162*x + 54 ^ 1/3 :: ValueError
+Integer Ring 46: (x^9 + 9*x^7 + 9*x^6 + 27*x^5 + 54*x^4 + 54*x^3 + 81*x^2 + 81*x + 27)/(4*x^6 + 12*x^5 + 24*x^4 + 28*x^3 + 24*x^2 + 12*x + 4) ^ 1/3 :: ValueError
+Integer Ring 46: (x^3 + 3*x + 3)/(2*x^2 + 2*x + 2) ^ 1/3 :: ValueError
+Integer Ring 47: -32*x^15 + 160*x^14 - 80*x^13 - 480*x^12 - 80*x^11 + 1232*x^10 + 1080*x^9 - 1040*x^8 - 2610*x^7 - 1430*x^6 + 1043*x^5 + 2330*x^4 + 1880*x^3 + 880*x^2 + 240*x + 32 ^ -1/5 :: 1/(-2*x^3 + 2*x^2 + 3*x + 2) | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+Integer Ring 47: (-32*x^15 + 160*x^14 - 80*x^13 - 480*x^12 - 80*x^11 + 1232*x^10 + 1080*x^9 - 1040*x^8 - 2610*x^7 - 1430*x^6 + 1043*x^5 + 2330*x^4 + 1880*x^3 + 880*x^2 + 240*x + 32)/(243*x^5) ^ -1/5 :: 3*x/(-2*x^3 + 2*x^2 + 3*x + 2) | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+Integer Ring 47: (-2*x^3 + 2*x^2 + 3*x + 2)/(3*x) ^ -1/5 :: ValueError
+Integer Ring 48: 81*x^12 + 216*x^11 + 108*x^10 - 12*x^9 + 142*x^8 + 76*x^7 - 46*x^6 + 52*x^5 + 13*x^4 - 16*x^3 + 14*x^2 - 4*x + 1 ^ 1/4 :: 3*x^3 + 2*x^2 - x + 1 | Univariate Polynomial Ring in x over Integer Ring
+Integer Ring 48: (81*x^12 + 216*x^11 + 108*x^10 - 12*x^9 + 142*x^8 + 76*x^7 - 46*x^6 + 52*x^5 + 13*x^4 - 16*x^3 + 14*x^2 - 4*x + 1)/(16*x^4 + 32*x^3 + 24*x^2 + 8*x + 1) ^ 1/4 :: (3*x^3 + 2*x^2 - x + 1)/(2*x + 1) | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+Integer Ring 48: (3*x^3 + 2*x^2 - x + 1)/(-2*x - 1) ^ 1/4 :: ValueError
+Integer Ring 49: -32*x^10 + 80*x^9 - 160*x^8 + 200*x^7 - 210*x^6 + 161*x^5 - 105*x^4 + 50*x^3 - 20*x^2 + 5*x - 1 ^ 1 :: -32*x^10 + 80*x^9 - 160*x^8 + 200*x^7 - 210*x^6 + 161*x^5 - 105*x^4 + 50*x^3 - 20*x^2 + 5*x - 1 | Univariate Polynomial Ring in x over Integer Ring
+Integer Ring 49: (-32*x^10 + 80*x^9 - 160*x^8 + 200*x^7 - 210*x^6 + 161*x^5 - 105*x^4 + 50*x^3 - 20*x^2 + 5*x - 1)/(-243*x^10 + 1215*x^9 - 2025*x^8 + 810*x^7 + 945*x^6 - 567*x^5 - 315*x^4 + 90*x^3 + 75*x^2 + 15*x + 1) ^ 1 :: (-32*x^10 + 80*x^9 - 160*x^8 + 200*x^7 - 210*x^6 + 161*x^5 - 105*x^4 + 50*x^3 - 20*x^2 + 5*x - 1)/(-243*x^10 + 1215*x^9 - 2025*x^8 + 810*x^7 + 945*x^6 - 567*x^5 - 315*x^4 + 90*x^3 + 75*x^2 + 15*x + 1) | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+Integer Ring 49: (-2*x^2 + x - 1)/(-3*x^2 + 3*x + 1) ^ 1 :: (-2*x^2 + x - 1)/(-3*x^2 + 3*x + 1) | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+Rational Field 0: 54 ^ 1 :: 54 | Univariate Polynomial Ring in x over Rational Field
+Rational Field 0: -16/(x^6 - 2*x^5 + 13/3*x^4 - 116/27*x^3 + 13/3*x^2 - 2*x + 1) ^ 1 :: -16/(x^6 - 2*x^5 + 13/3*x^4 - 116/27*x^3 + 13/3*x^2 - 2*x + 1) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Rational Field 0: -2/(x^2 - 2/3*x + 1) ^ 1 :: -2/(x^2 - 2/3*x + 1) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Rational Field 1: 8/9 ^ 1/2 :: ValueError
+Rational Field 1: 8/(x^4 - 12*x^3 + 18*x^2 + 108*x + 81) ^ 1/2 :: ValueError
+Rational Field 1: 2/(x^2 - 6*x - 9) ^ 1/2 :: ValueError
+Rational Field 2: -x^3 ^ 2/3 :: x^2 | Univariate Polynomial Ring in x over Rational Field
+Rational Field 2: x^3 ^ 2/3 :: x^2 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Rational Field 2: x ^ 2/3 :: ValueError
+Rational Field 3: -1 ^ 1 :: -1 | Univariate Polynomial Ring in x over Rational Field
+Rational Field 3: -1/(x^10 + 5*x^9 + 15*x^8 + 30*x^7 + 45*x^6 + 51*x^5 + 45*x^4 + 30*x^3 + 15*x^2 + 5*x + 1) ^ 1 :: -1/(x^10 + 5*x^9 + 15*x^8 + 30*x^7 + 45*x^6 + 51*x^5 + 45*x^4 + 30*x^3 + 15*x^2 + 5*x + 1) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Rational Field 3: -1/(x^2 + x + 1) ^ 1 :: -1/(x^2 + x + 1) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Rational Field 4: -1/243*x^10 + 10/243*x^8 - 40/243*x^6 + 80/243*x^4 - 80/243*x^2 + 32/243 ^ 1/5 :: -1/3*x^2 + 2/3 | Univariate Polynomial Ring in x over Rational Field
+Rational Field 4: (-1/243*x^10 + 10/243*x^8 - 40/243*x^6 + 80/243*x^4 - 80/243*x^2 + 32/243)/(x^5 - 15*x^4 + 90*x^3 - 270*x^2 + 405*x - 243) ^ 1/5 :: (-1/3*x^2 + 2/3)/(x - 3) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Rational Field 4: (-1/3*x^2 + 2/3)/(x - 3) ^ 1/5 :: ValueError
+Rational Field 5: x^4 - 4*x^3 + 6*x^2 - 4*x + 1 ^ -1/2 :: 1/(x^2 - 2*x + 1) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Rational Field 5: (x^4 - 4*x^3 + 6*x^2 - 4*x + 1)/(x^4 + 6*x^3 + 27/2*x^2 + 27/2*x + 81/16) ^ -1/2 :: (x^2 + 3*x + 9/4)/(x^2 - 2*x + 1) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Rational Field 5: (x - 1)/(x + 3/2) ^ -1/2 :: ValueError
+Rational Field 6: 2*x^12 - 8*x^11 - 4*x^10 + 56*x^9 - 46*x^8 - 128*x^7 + 208*x^6 + 64*x^5 - 304*x^4 + 128*x^3 + 128*x^2 - 128*x + 32 ^ -1/4 :: ValueError
+Rational Field 6: (162*x^12 - 648*x^11 - 324*x^10 + 4536*x^9 - 3726*x^8 - 10368*x^7 + 16848*x^6 + 5184*x^5 - 24624*x^4 + 10368*x^3 + 10368*x^2 - 10368*x + 2592)/(x^8 + 36*x^7 + 450*x^6 + 1944*x^5 - 1701*x^4 - 17496*x^3 + 36450*x^2 - 26244*x + 6561) ^ -1/4 :: ValueError
+Rational Field 6: (-3*x^3 + 3*x^2 + 6*x - 6)/(x^2 + 9*x - 9) ^ -1/4 :: ValueError
+Rational Field 7: 2*x^9 - 6*x^8 + 10*x^6 - 6*x^4 - 2*x^3 ^ -1/3 :: ValueError
+Rational Field 7: 2/27*x^9 - 2/9*x^8 + 10/27*x^6 - 2/9*x^4 - 2/27*x^3 ^ -1/3 :: ValueError
+Rational Field 7: 1/3*x^3 - 1/3*x^2 - 1/3*x ^ -1/3 :: ValueError
+Rational Field 8: -16 ^ 5/3 :: ValueError
+Rational Field 8: 54/(x^3 - 27/2*x^2 + 243/4*x - 729/8) ^ 5/3 :: ValueError
+Rational Field 8: 3/2/(x - 9/2) ^ 5/3 :: ValueError
+Rational Field 9: -1/243*x^5 + 5/162*x^4 - 5/54*x^3 + 5/36*x^2 - 5/48*x + 1/32 ^ 3/5 :: -1/27*x^3 + 1/6*x^2 - 1/4*x + 1/8 | Univariate Polynomial Ring in x over Rational Field
+Rational Field 9: -32/59049*x^5 + 80/19683*x^4 - 80/6561*x^3 + 40/2187*x^2 - 10/729*x + 1/243 ^ 3/5 :: -8/729*x^3 + 4/81*x^2 - 2/27*x + 1/27 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Rational Field 9: 2/9*x - 1/3 ^ 3/5 :: ValueError
+Rational Field 10: 16/81*x^12 - 32/81*x^11 - 8/9*x^10 - 8/81*x^9 + 361/81*x^8 + 112/27*x^7 - 34/9*x^6 - 44/3*x^5 - 19/2*x^4 + 6*x^3 + 18*x^2 + 27/2*x + 81/16 ^ 5/4 :: -32/243*x^15 + 80/243*x^14 + 160/243*x^13 - 80/243*x^12 - 1090/243*x^11 - 659/243*x^10 + 665/81*x^9 + 1045/54*x^8 + 35/9*x^7 - 55/2*x^6 - 83/2*x^5 - 45/4*x^4 + 225/8*x^3 + 675/16*x^2 + 405/16*x + 243/32 | Univariate Polynomial Ring in x over Rational Field
+Rational Field 11: 9/2*x^2 + 12*x + 8 ^ 1/2 :: ValueError
+Rational Field 11: (2*x^2 + 16/3*x + 32/9)/(x^2 - 4/3*x + 4/9) ^ 1/2 :: ValueError
+Rational Field 11: (x + 4/3)/(x - 2/3) ^ 1/2 :: ValueError
+Rational Field 12: 32*x^12 - 128*x^11 + 192*x^10 - 160*x^9 + 128*x^8 - 96*x^7 + 44*x^6 - 24*x^5 + 12*x^4 - 2*x^3 + 2*x^2 + 1/8 ^ -1/2 :: ValueError
+Rational Field 12: 512*x^12 - 2048*x^11 + 3072*x^10 - 2560*x^9 + 2048*x^8 - 1536*x^7 + 704*x^6 - 384*x^5 + 192*x^4 - 32*x^3 + 32*x^2 + 2 ^ -1/2 :: ValueError
+Rational Field 12: -4*x^3 + 4*x^2 + 1 ^ -1/2 :: ValueError
+Rational Field 13: -27/8*x^6 - 81/4*x^5 - 243/8*x^4 + 27/2*x^3 + 243/8*x^2 - 81/4*x + 27/8 ^ -2/3 :: 4/9/(x^4 + 4*x^3 + 2*x^2 - 4*x + 1) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Rational Field 13: (27*x^6 + 162*x^5 + 243*x^4 - 108*x^3 - 243*x^2 + 162*x - 27)/(x^6 + 12*x^4 + 48*x^2 + 64) ^ -2/3 :: (1/9*x^4 + 8/9*x^2 + 16/9)/(x^4 + 4*x^3 + 2*x^2 - 4*x + 1) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Rational Field 13: (-3*x^2 - 6*x + 3)/(x^2 + 4) ^ -2/3 :: ValueError
+Rational Field 14: -1 ^ 5/2 :: ValueError
+Rational Field 14: -1/(x^2 - 6*x + 9) ^ 5/2 :: ValueError
+Rational Field 14: -1/(x - 3) ^ 5/2 :: ValueError
+Rational Field 15: 162*x^4 - 432*x^3 + 432*x^2 - 192*x + 32 ^ -1/4 :: ValueError
+Rational Field 15: (162*x^4 - 432*x^3 + 432*x^2 - 192*x + 32)/(x^8 + 8/3*x^7 + 20/3*x^6 + 248/27*x^5 + 934/81*x^4 + 248/27*x^3 + 20/3*x^2 + 8/3*x + 1) ^ -1/4 :: ValueError
+Rational Field 15: (3*x - 2)/(x^2 + 2/3*x + 1) ^ -1/4 :: ValueError
+Rational Field 16: x^8 + 2*x^7 + 11/2*x^6 + 13/2*x^5 + 145/16*x^4 + 13/2*x^3 + 11/2*x^2 + 2*x + 1 ^ 5/4 :: x^10 + 5/2*x^9 + 15/2*x^8 + 45/4*x^7 + 285/16*x^6 + 561/32*x^5 + 285/16*x^4 + 45/4*x^3 + 15/2*x^2 + 5/2*x + 1 | Univariate Polynomial Ring in x over Rational Field
+Rational Field 16: (81/16*x^8 + 81/8*x^7 + 891/32*x^6 + 1053/32*x^5 + 11745/256*x^4 + 1053/32*x^3 + 891/32*x^2 + 81/8*x + 81/16)/(x^8 - 18*x^7 + 243/2*x^6 - 729/2*x^5 + 6561/16*x^4) ^ 5/4 :: (-243/32*x^10 - 1215/64*x^9 - 3645/64*x^8 - 10935/128*x^7 - 69255/512*x^6 - 136323/1024*x^5 - 69255/512*x^4 - 10935/128*x^3 - 3645/64*x^2 - 1215/64*x - 243/32)/(x^10 - 45/2*x^9 + 405/2*x^8 - 3645/4*x^7 + 32805/16*x^6 - 59049/32*x^5) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Rational Field 16: (3/2*x^2 + 3/4*x + 3/2)/(x^2 - 9/2*x) ^ 5/4 :: ValueError
+Rational Field 17: 16*x^6 - 48*x^5 - 12*x^4 + 104*x^3 - 12*x^2 - 48*x + 16 ^ 5/2 :: 1024*x^15 - 7680*x^14 + 15360*x^13 + 16640*x^12 - 85440*x^11 + 30624*x^10 + 161440*x^9 - 132480*x^8 - 132480*x^7 + 161440*x^6 + 30624*x^5 - 85440*x^4 + 16640*x^3 + 15360*x^2 - 7680*x + 1024 | Univariate Polynomial Ring in x over Rational Field
+Rational Field 17: (16*x^6 - 48*x^5 - 12*x^4 + 104*x^3 - 12*x^2 - 48*x + 16)/(x^2 + 4*x + 4) ^ 5/2 :: (1024*x^15 - 7680*x^14 + 15360*x^13 + 16640*x^12 - 85440*x^11 + 30624*x^10 + 161440*x^9 - 132480*x^8 - 132480*x^7 + 161440*x^6 + 30624*x^5 - 85440*x^4 + 16640*x^3 + 15360*x^2 - 7680*x + 1024)/(x^5 + 10*x^4 + 40*x^3 + 80*x^2 + 80*x + 32) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Rational Field 17: (-x^3 + 3/2*x^2 + 3/2*x - 1)/(x + 2) ^ 5/2 :: ValueError
+Rational Field 18: 1 ^ 1/4 :: 1 | Univariate Polynomial Ring in x over Rational Field
+Rational Field 19: 9/2*x^4 - 9*x^3 + 45/2*x^2 - 18*x + 18 ^ -1/2 :: ValueError
+Rational Field 19: (81/8*x^4 - 81/4*x^3 + 405/8*x^2 - 81/2*x + 81/2)/(x^4 - 6*x^3 + 27*x + 81/4) ^ -1/2 :: ValueError
+Rational Field 19: (9/4*x^2 - 9/4*x + 9/2)/(x^2 - 3*x - 9/2) ^ -1/2 :: ValueError
+Rational Field 20: 432*x^3 - 648*x^2 + 324*x - 54 ^ -2/3 :: ValueError
+Rational Field 20: 432*x^3 - 648*x^2 + 324*x - 54 ^ -2/3 :: ValueError
+Rational Field 20: 3*x - 3/2 ^ -2/3 :: ValueError
+Rational Field 21: 16 ^ 5/2 :: 1024 | Univariate Polynomial Ring in x over Rational Field
+Rational Field 21: 64/x^2 ^ 5/2 :: 32768/x^5 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Rational Field 21: 2/x ^ 5/2 :: ValueError
+Rational Field 22: 27/4 ^ 5/3 :: ValueError
+Rational Field 22: -27/4/(x^6 - 3*x^5 + 3*x^4 - x^3) ^ 5/3 :: ValueError
+Rational Field 22: -3/2/(x^2 - x) ^ 5/3 :: ValueError
+Rational Field 23: 64/9*x^6 + 32*x^5 + 452/9*x^4 + 160/3*x^3 + 496/9*x^2 + 64/3*x + 16 ^ 3/2 :: 512/27*x^9 + 128*x^8 + 3104/9*x^7 + 1672/3*x^6 + 6560/9*x^5 + 2192/3*x^4 + 14336/27*x^3 + 1120/3*x^2 + 128*x + 64 | Univariate Polynomial Ring in x over Rational Field
+Rational Field 23: 256/81*x^6 + 128/9*x^5 + 1808/81*x^4 + 640/27*x^3 + 1984/81*x^2 + 256/27*x + 64/9 ^ 3/2 :: 4096/729*x^9 + 1024/27*x^8 + 24832/243*x^7 + 13376/81*x^6 + 52480/243*x^5 + 17536/81*x^4 + 114688/729*x^3 + 8960/81*x^2 + 1024/27*x + 512/27 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Rational Field 23: -4/9*x^3 - x^2 - 4/9*x - 2/3 ^ 3/2 :: ValueError
+Rational Field 24: 0 ^ 1 :: 0 | Univariate Polynomial Ring in x over Rational Field
+Rational Field 24: 0 ^ 1 :: 0 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Rational Field 24: 0 ^ 1 :: 0 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Rational Field 25: 81/16 ^ 3/4 :: 27/8 | Univariate Polynomial Ring in x over Rational Field
+Rational Field 25: 1/x^4 ^ 3/4 :: 1/x^3 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Rational Field 25: 1/x ^ 3/4 :: ValueError
+Rational Field 26: 64*x^2 + 64*x + 16 ^ -1/2 :: 1/8/(x + 1/2) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Rational Field 26: (256/9*x^2 + 256/9*x + 64/9)/(x^4 + 4/3*x^2 + 4/9) ^ -1/2 :: (3/16*x^2 + 1/8)/(x + 1/2) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Rational Field 26: (-4/3*x - 2/3)/(x^2 + 2/3) ^ -1/2 :: ValueError
+Rational Field 27: 1 ^ 1 :: 1 | Univariate Polynomial Ring in x over Rational Field
+Rational Field 27: -8 ^ 1 :: -8 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Rational Field 27: 2 ^ 1 :: 2 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Rational Field 28: 2/81 ^ 1/4 :: ValueError
+Rational Field 28: 2/81/(x^8 + 12*x^7 + 66*x^6 + 216*x^5 + 459*x^4 + 648*x^3 + 594*x^2 + 324*x + 81) ^ 1/4 :: ValueError
+Rational Field 28: -1/3/(x^2 + 3*x + 3) ^ 1/4 :: ValueError
+Rational Field 29: -16/81 ^ -1/2 :: ValueError
+Rational Field 29: -16/81/(x^4 + 4*x^3 + 6*x^2 + 4*x + 1) ^ -1/2 :: ValueError
+Rational Field 29: 2/3/(x + 1) ^ -1/2 :: ValueError
+Rational Field 30: 2/9*x^2 - 8/3*x + 8 ^ 1 :: 2/9*x^2 - 8/3*x + 8 | Univariate Polynomial Ring in x over Rational Field
+Rational Field 30: (1/18*x^2 - 2/3*x + 2)/(x^2 - 2/3*x + 1/9) ^ 1 :: (1/18*x^2 - 2/3*x + 2)/(x^2 - 2/3*x + 1/9) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Rational Field 30: (-1/6*x + 1)/(x - 1/3) ^ 1 :: (-1/6*x + 1)/(x - 1/3) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Rational Field 31: 0 ^ 3/2 :: 0 | Univariate Polynomial Ring in x over Rational Field
+Rational Field 31: 0 ^ 3/2 :: 0 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Rational Field 31: 0 ^ 3/2 :: 0 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Rational Field 33: x^6 + 6*x^5 + 12*x^4 + 8*x^3 ^ -1/3 :: 1/(x^2 + 2*x) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Rational Field 33: (-x^6 - 6*x^5 - 12*x^4 - 8*x^3)/(x^3 - x^2 + 1/3*x - 1/27) ^ -1/3 :: (-x + 1/3)/(x^2 + 2*x) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Rational Field 33: (x^2 + 2*x)/(x - 1/3) ^ -1/3 :: ValueError
+Rational Field 34: 1/8 ^ 1/2 :: ValueError
+Rational Field 34: 1/128/(x^4 + 2*x^3 + 3/2*x^2 + 1/2*x + 1/16) ^ 1/2 :: ValueError
+Rational Field 34: -1/4/(x + 1/2) ^ 1/2 :: ValueError
+Rational Field 35: 1 ^ 1/5 :: 1 | Univariate Polynomial Ring in x over Rational Field
+Rational Field 35: 1 ^ 1/5 :: 1 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Rational Field 35: -1 ^ 1/5 :: -1 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Rational Field 36: 432*x^9 + 432*x^8 + 576*x^7 + 736*x^6 + 480*x^5 + 384*x^4 + 256*x^3 + 96*x^2 + 48*x + 16 ^ 1 :: 432*x^9 + 432*x^8 + 576*x^7 + 736*x^6 + 480*x^5 + 384*x^4 + 256*x^3 + 96*x^2 + 48*x + 16 | Univariate Polynomial Ring in x over Rational Field
+Rational Field 36: (-432*x^9 - 432*x^8 - 576*x^7 - 736*x^6 - 480*x^5 - 384*x^4 - 256*x^3 - 96*x^2 - 48*x - 16)/(x^3 - 6*x^2 + 12*x - 8) ^ 1 :: (-432*x^9 - 432*x^8 - 576*x^7 - 736*x^6 - 480*x^5 - 384*x^4 - 256*x^3 - 96*x^2 - 48*x - 16)/(x^3 - 6*x^2 + 12*x - 8) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Rational Field 36: (-3*x^3 - x^2 - x - 1)/(x - 2) ^ 1 :: (-3*x^3 - x^2 - x - 1)/(x - 2) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Rational Field 37: -16/27 ^ -1/3 :: ValueError
+Rational Field 37: -128/27 ^ -1/3 :: ValueError
+Rational Field 37: -2/3 ^ -1/3 :: ValueError
+Rational Field 38: 32/243*x^15 + 80/81*x^13 + 80/243*x^12 + 80/27*x^11 + 160/81*x^10 + 1160/243*x^9 + 40/9*x^8 + 130/27*x^7 + 1120/243*x^6 + 29/9*x^5 + 175/81*x^4 + 280/243*x^3 + 10/27*x^2 + 5/81*x + 1/243 ^ -2/5 :: 9/4/(x^6 + 3*x^4 + x^3 + 9/4*x^2 + 3/2*x + 1/4) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Rational Field 38: (-32*x^15 - 240*x^13 - 80*x^12 - 720*x^11 - 480*x^10 - 1160*x^9 - 1080*x^8 - 1170*x^7 - 1120*x^6 - 783*x^5 - 525*x^4 - 280*x^3 - 90*x^2 - 15*x - 1)/(x^10 + 15*x^9 + 105*x^8 + 450*x^7 + 1305*x^6 + 2673*x^5 + 3915*x^4 + 4050*x^3 + 2835*x^2 + 1215*x + 243) ^ -2/5 :: (1/4*x^4 + 3/2*x^3 + 15/4*x^2 + 9/2*x + 9/4)/(x^6 + 3*x^4 + x^3 + 9/4*x^2 + 3/2*x + 1/4) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Rational Field 38: (-2*x^3 - 3*x - 1)/(x^2 + 3*x + 3) ^ -2/5 :: ValueError
+Rational Field 39: 1/27*x^6 - 1/2*x^5 + 5/4*x^4 + 45/8*x^3 - 45/4*x^2 - 81/2*x - 27 ^ 1 :: 1/27*x^6 - 1/2*x^5 + 5/4*x^4 + 45/8*x^3 - 45/4*x^2 - 81/2*x - 27 | Univariate Polynomial Ring in x over Rational Field
+Rational Field 39: (1/216*x^6 - 1/16*x^5 + 5/32*x^4 + 45/64*x^3 - 45/32*x^2 - 81/16*x - 27/8)/(x^6 - 9/4*x^5 + 27/16*x^4 - 27/64*x^3) ^ 1 :: (1/216*x^6 - 1/16*x^5 + 5/32*x^4 + 45/64*x^3 - 45/32*x^2 - 81/16*x - 27/8)/(x^6 - 9/4*x^5 + 27/16*x^4 - 27/64*x^3) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Rational Field 39: (1/6*x^2 - 3/4*x - 3/2)/(x^2 - 3/4*x) ^ 1 :: (1/6*x^2 - 3/4*x - 3/2)/(x^2 - 3/4*x) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Rational Field 40: -1/9*x^4 - 2/3*x^3 - 7/9*x^2 + 2/3*x - 1/9 ^ 1/2 :: ValueError
+Rational Field 40: (-1/81*x^4 - 2/27*x^3 - 7/81*x^2 + 2/27*x - 1/81)/(x^4 - 2/3*x^3 + 7/9*x^2 - 2/9*x + 1/9) ^ 1/2 :: ValueError
+Rational Field 40: (-1/9*x^2 - 1/3*x + 1/9)/(x^2 - 1/3*x + 1/3) ^ 1/2 :: ValueError
+Rational Field 41: 16 ^ -1/5 :: ValueError
+Rational Field 41: 16/(x^5 - 10/3*x^4 + 40/9*x^3 - 80/27*x^2 + 80/81*x - 32/243) ^ -1/5 :: ValueError
+Rational Field 41: 1/(x - 2/3) ^ -1/5 :: ValueError
+Rational Field 42: -x^8 - 4/3*x^7 + 10/3*x^6 + 104/27*x^5 - 379/81*x^4 - 104/27*x^3 + 10/3*x^2 + 4/3*x - 1 ^ -1/4 :: ValueError
+Rational Field 42: -1/81*x^8 - 4/243*x^7 + 10/243*x^6 + 104/2187*x^5 - 379/6561*x^4 - 104/2187*x^3 + 10/243*x^2 + 4/243*x - 1/81 ^ -1/4 :: ValueError
+Rational Field 42: -1/3*x^2 - 1/9*x + 1/3 ^ -1/4 :: ValueError
+Rational Field 43: 256 ^ 3/4 :: 64 | Univariate Polynomial Ring in x over Rational Field
+Rational Field 43: 256/(x^8 + 8/3*x^7 + 8/3*x^6 + 32/27*x^5 + 16/81*x^4) ^ 3/4 :: 64/(x^6 + 2*x^5 + 4/3*x^4 + 8/27*x^3) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Rational Field 43: 2/(x^2 + 2/3*x) ^ 3/4 :: ValueError
+Rational Field 44: -1/243*x^5 ^ -1/5 :: -3/x | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Rational Field 44: 32/243*x^5 ^ -1/5 :: 3/2/x | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Rational Field 44: -2/3*x ^ -1/5 :: ValueError
+Rational Field 45: -9/4*x^4 - 9*x^3 - 12*x^2 - 6*x - 1 ^ -1 :: -4/9/(x^4 + 4*x^3 + 16/3*x^2 + 8/3*x + 4/9) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Rational Field 45: (-9/4*x^4 - 9*x^3 - 12*x^2 - 6*x - 1)/(x^2 + 2/3*x + 1/9) ^ -1 :: (-4/9*x^2 - 8/27*x - 4/81)/(x^4 + 4*x^3 + 16/3*x^2 + 8/3*x + 4/9) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Rational Field 45: (-3/2*x^2 - 3*x - 1)/(x + 1/3) ^ -1 :: (-2/3*x - 2/9)/(x^2 + 2*x + 2/3) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Rational Field 46: 8/9*x^4 + 4*x^3 - 5/6*x^2 - 12*x + 8 ^ 5/2 :: ValueError
+Rational Field 46: 8/9*x^4 + 4*x^3 - 5/6*x^2 - 12*x + 8 ^ 5/2 :: ValueError
+Rational Field 46: 2/3*x^2 + 3/2*x - 2 ^ 5/2 :: ValueError
+Rational Field 47: -3888*x^15 + 12960*x^14 - 36720*x^13 + 82800*x^12 - 146400*x^11 + 230912*x^10 - 312000*x^9 + 365280*x^8 - 383760*x^7 + 348480*x^6 - 276048*x^5 + 192240*x^4 - 110160*x^3 + 51840*x^2 - 19440*x + 3888 ^ 2/5 :: ValueError
+Rational Field 47: (-3888*x^15 + 12960*x^14 - 36720*x^13 + 82800*x^12 - 146400*x^11 + 230912*x^10 - 312000*x^9 + 365280*x^8 - 383760*x^7 + 348480*x^6 - 276048*x^5 + 192240*x^4 - 110160*x^3 + 51840*x^2 - 19440*x + 3888)/(x^5 - 5*x^4 + 10*x^3 - 10*x^2 + 5*x - 1) ^ 2/5 :: ValueError
+Rational Field 47: (-3*x^3 + 2*x^2 - 3*x + 3)/(x - 1) ^ 2/5 :: ValueError
+Rational Field 48: 1/243*x^10 + 10/243*x^9 + 85/243*x^8 + 440/243*x^7 + 1970/243*x^6 + 6332/243*x^5 + 1970/27*x^4 + 440/3*x^3 + 255*x^2 + 270*x + 243 ^ 1 :: 1/243*x^10 + 10/243*x^9 + 85/243*x^8 + 440/243*x^7 + 1970/243*x^6 + 6332/243*x^5 + 1970/27*x^4 + 440/3*x^3 + 255*x^2 + 270*x + 243 | Univariate Polynomial Ring in x over Rational Field
+Rational Field 48: -1/243*x^10 - 10/243*x^9 - 85/243*x^8 - 440/243*x^7 - 1970/243*x^6 - 6332/243*x^5 - 1970/27*x^4 - 440/3*x^3 - 255*x^2 - 270*x - 243 ^ 1 :: -1/243*x^10 - 10/243*x^9 - 85/243*x^8 - 440/243*x^7 - 1970/243*x^6 - 6332/243*x^5 - 1970/27*x^4 - 440/3*x^3 - 255*x^2 - 270*x - 243 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Rational Field 48: -1/3*x^2 - 2/3*x - 3 ^ 1 :: -1/3*x^2 - 2/3*x - 3 | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Rational Field 49: 16*x^6 - 24*x^4 + 12*x^2 - 2 ^ 2/3 :: ValueError
+sign 0: x^2 - 2*x + 1 ^ 1/2 :: -x + 1 | Univariate Polynomial Ring in x over Rational Field
+sign 1: x^2 - 2*x + 1 ^ 3/2 :: -x^3 + 3*x^2 - 3*x + 1 | Univariate Polynomial Ring in x over Integer Ring
+sign 2: x^4 - 2*x^3 + x^2 ^ 1/2 :: -x^2 + x | Univariate Polynomial Ring in x over Integer Ring
+sign 3: x^4 - 4*x^3 + 6*x^2 - 4*x + 1 ^ 1/4 :: -x + 1 | Univariate Polynomial Ring in x over Integer Ring
+sign 4: x^4 - 4*x^3 + 6*x^2 - 4*x + 1 ^ 3/4 :: -x^3 + 3*x^2 - 3*x + 1 | Univariate Polynomial Ring in x over Integer Ring
+sign 5: (x^2 - 2*x + 1)/(x^2 - 4*x + 4) ^ 1/2 :: (-x + 1)/(-x + 2) | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+sign 6: (x^2 - 2*x + 1)/(x^2 - 4*x + 4) ^ -1/2 :: (x - 2)/(x - 1) | Fraction Field of Univariate Polynomial Ring in x over Rational Field
+sign 7: (x^4 - 2*x^2 + 1)/x^2 ^ 5/2 :: (-x^10 + 5*x^8 - 10*x^6 + 10*x^4 - 5*x^2 + 1)/x^5 | Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+sign 8: 4 ^ 1/2 :: 2 | Univariate Polynomial Ring in x over Integer Ring
+sign 9: 1/4 ^ 1/2 :: 1/2 | Univariate Polynomial Ring in x over Rational Field
+sign 10: (x^2 - 2*x + 1)/(x^4 - 8*x^3 + 24*x^2 - 32*x + 16) ^ 1/2 :: (-x + 1)/(x^2 - 4*x + 4) | Fraction Field of Univariate Polynomial Ring in x over Rational Field

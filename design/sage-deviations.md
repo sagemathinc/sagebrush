@@ -548,6 +548,7 @@ the embedding, or in a quotient ring the constant polynomial, and refuses an irr
 | `SR(I)*(2/(3*x))` for `x = AA['x'].gen()` (`SR(I)*x` and `SR(I)*(1/x)` are computed) | `TypeError: unsupported operand parent(s) for *: ...` | `2/3*I/x` |
 | `1/x + I`, `I*(1/x)` for `x = QQ['x'].gen()` (`SR(I) + 1/x` is computed) | `TypeError: unsupported operand parent(s) for +: ...` | `1/x + I`, `I/x` in the symbolic ring |
 | `(SR(I)*x).parent()` for `x = QQbar['x'].gen()`, or over a number field that contains I | Symbolic Ring | QQbar[x], the ring of `I*x`: `SR(I)` and `I` are the same object here |
+| `(x^2 - 2).gcd(x - sqrt(2))` for `x = QQbar['x'].gen()`, where `x - sqrt(2)` is in the symbolic ring | `1`, in the symbolic ring | `TypeError: no common canonical parent for objects with parents: ...`; with `QQbar(sqrt(2))` both give `x - 1.414213562373095?` |
 | `AA(1) + CyclotomicField(2)(1)` | `TypeError: unsupported operand parent(s) for +: ...` | `2` |
 | `GF(5)['x'].gen() * vector(QQ, [1/5, 3])` | segmentation fault | `ZeroDivisionError` |
 | `s + (s + QQ(1)/2)` for `s = ZZ['x'].quotient(x^2 + 1, 's').gen()` | `TypeError: unsupported operand parent(s) for +: ...` | `2*s + 1/2` |
