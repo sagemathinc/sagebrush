@@ -7,7 +7,7 @@ import math
 
 from . import mem
 from .eval import PLAIN, NotSupported, RError, _condition, is_plain
-from .fmt import RunEnd, VectorCall
+from .deparse import RunEnd, VectorCall
 from .summary import _is_factor, _na_rm
 from .values import NULL, Lang, RList, RVector, sym
 

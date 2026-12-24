@@ -1,0 +1,37 @@
+{
+ "cases": [
+  {
+   "id": "transform-recycles-in-turn",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   a b\n1 10 a\n2 20 b\n3 10 c\n4 20 d\n"
+  },
+  {
+   "id": "transform-is-visible",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  a\n1 5\n2 5\n"
+  },
+  {
+   "id": "with-an-element-named-like-syntax",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 99\n"
+  },
+  {
+   "id": "with-as-a-callback-in-a-model-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 11 12\n"
+  },
+  {
+   "id": "with-warning-inside-an-argument",
+   "status": 0,
+   "stderr": "Warning message:\nNAs introduced by coercion \n",
+   "stdout": "[1] NA\n"
+  }
+ ],
+ "file": "rill-tests/env/test_10.R",
+ "format": "rill-out",
+ "v": 1
+}

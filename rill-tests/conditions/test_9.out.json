@@ -1,0 +1,61 @@
+{
+ "cases": [
+  {
+   "id": "warnings-kept-49",
+   "status": 0,
+   "stderr": "There were 49 warnings (use warnings() to see them)\n",
+   "stdout": "[1] 49\n"
+  },
+  {
+   "id": "warnings-kept-50",
+   "status": 0,
+   "stderr": "There were 50 or more warnings (use warnings() to see the first 50)\n",
+   "stdout": "[1] 50\n"
+  },
+  {
+   "id": "warnings-printed-81-columns",
+   "status": 0,
+   "stderr": "Warning message:\nIn g(m(67)) :\n  mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm\n",
+   "stdout": "Warning message:\nIn g(m(67)) : mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm\n"
+  },
+  {
+   "id": "warnings-printed-82-columns",
+   "status": 0,
+   "stderr": "Warning message:\nIn g(m(68)) :\n  mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm\n",
+   "stdout": "Warning message:\nIn g(m(68)) :\n  mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm\n"
+  },
+  {
+   "id": "warnings-printed-short-call",
+   "status": 0,
+   "stderr": "Warning message:\nIn g(a, b) : NAs introduced by coercion\n",
+   "stdout": "[1] NA\nWarning message:\nIn g(a, b) : NAs introduced by coercion\n"
+  },
+  {
+   "id": "frames-of-stop-of-a-condition",
+   "status": 0,
+   "stderr": "",
+   "stdout": "7 \n[1] 1\n"
+  },
+  {
+   "id": "frames-of-warning-of-a-condition",
+   "status": 0,
+   "stderr": "Warning message:\na \n",
+   "stdout": "6 \n"
+  },
+  {
+   "id": "signalled-text-class",
+   "status": 0,
+   "stderr": "",
+   "stdout": "seen simpleCondition condition \nNULL\n"
+  },
+  {
+   "id": "package-not-found-class",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"packageNotFoundError\" \"error\"                \"condition\"           \n"
+  }
+ ],
+ "file": "rill-tests/conditions/test_9.R",
+ "format": "rill-out",
+ "v": 1
+}

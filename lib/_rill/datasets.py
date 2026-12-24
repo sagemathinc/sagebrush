@@ -407,7 +407,7 @@ def _objects(name):
 def _written(arg):
     """The name an argument in data()'s `...` stands for: a string's text, a name, any other expression as written."""
     from .base import coerce
-    from .fmt import deparse_lines
+    from .deparse import deparse_lines
     from .library import _expr
     e = _expr(arg)
     if isinstance(e, Sym):
