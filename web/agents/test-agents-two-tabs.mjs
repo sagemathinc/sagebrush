@@ -152,6 +152,49 @@ try {
       ok(!C1.texts().includes(m2) && !C1.texts().includes(m3) && (await P.ev(`!${row(m3)} && !/Queued|Not sent/.test(${row(m2)}.textContent)`)), "its own agent back: neither goes there too, and that tab shows the same", C1.texts());
     }
   }
+  // ---- one chat in two tabs, words typed in both: none of them is lost
+  // (no agent in these tabs, so a note is what goes: the box is emptied as by any message)
+  {
+    const note = async (T, text) => { if (text) await T.draft(text); for (const type of ["keyDown", "keyUp"]) await T.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 2 }); if (text) await T.until(`!!${row(text)}`); };
+    const goTo = async (T, id) => { await front(T); await T.until(`!!document.querySelector('#threads .thread[data-thread="${id}"]')`); await T.ev(`(document.querySelector('#threads .thread[data-thread="${id}"]').click(), true)`); await T.until(`document.querySelector("#threads .thread.on")?.dataset.thread === "${id}"`); await sleep(200); };
+    const tab = async () => { const T = await B.tab(); await T.navigate(`${site}/agents/?ui=next&chat`); await T.until(`!!document.querySelector("#editor")`); return T; };
+    const box = (T) => T.ev(`[...document.querySelectorAll("#editor .mb-block, #editor textarea")].map((e) => e.value ?? e.innerText).join(" ").replace(/\\s+/g, " ").trim()`), shows = async (T, want, ms = 8000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(50)) if ((await box(T)) === want) return true; return false; };
+    const kept = (T) => T.ev(`localStorage.getItem("sagebrush-agents-drafts-v1") + (localStorage.getItem("sb-host-early-v1") ?? "")`);
+    const again = async (T) => { await front(T); await T.send("Page.reload"); await sleep(300); await T.until(`document.readyState === "complete" && !!document.querySelector("#editor")`); };
+    let S = await tab(), T;
+    await front(S); await newChat(S); await note(S, "shared chat"); await sleep(1000);
+    const chat = await S.ev(`document.querySelector("#threads .thread.on").dataset.thread`);
+    T = await tab(); await goTo(T, chat);
+    await front(S); await S.draft("a careful draft"); await sleep(600);
+    await front(T); await note(T, "a quick one"); await sleep(600);
+    const after = await kept(T);
+    await again(S);
+    ok(after.includes("a careful draft") && await shows(S, "a careful draft"), "a message sent in another tab, where the draft was never shown: the draft stays, back after a reload", [after, await box(S)]);
+    ok(await box(T) === "", "…and the other tab's box is empty after it");
+    // (typed in both; the second closed, its words come below the first's)
+    await front(T); await T.draft("typed in the other"); await sleep(600);
+    const two = await kept(T);
+    await again(S);
+    ok(two.includes("a careful draft") && two.includes("typed in the other") && await shows(S, "a careful draft") && await box(T) === "typed in the other", "typed in both tabs: both are kept, each shows its own", [two, await box(S), await box(T)]);
+    await front(T); await newChat(T); await sleep(300); await goTo(T, chat);
+    ok(await box(T) === "typed in the other", "…also after another chat was shown there", await box(T));
+    await again(T);
+    ok(await shows(T, "a careful draft typed in the other"), "…that one loaded again: its words below the draft", await box(T));
+    // (sent where both are: gone in the storage; the first tab's own words sent: nothing comes back)
+    await note(T); await sleep(600);
+    const sent = await kept(T);
+    await again(T);
+    ok(!/careful|typed in the other/.test(sent) && await shows(T, ""), "sent there: neither comes back", [sent, await box(T)]);
+    await front(S); await S.draft("own words, sent"); await sleep(600); await note(S); await sleep(600);
+    ok(!/own words/.test(await kept(S)), "a draft of a tab's own is gone once it's sent");
+    // (the tab whose draft is stored gone, what's typed in the other is the draft then)
+    await S.draft("first"); await sleep(600); await front(T); await T.draft("second"); await sleep(600);
+    await front(S); await note(S, "first"); await sleep(600);
+    await B.send("Target.closeTarget", { targetId: T.targetId }); await sleep(600);
+    await again(S);
+    ok(await shows(S, "second"), "the first sent and the second tab closed: its words are the chat's draft", [await kept(S), await box(S)]);
+    ok(!S.errors.length && !T.errors.length, "neither tab threw", [S.errors, T.errors]);
+  }
   ok(!P.errors.length && !Q.errors.length, "no page threw", [P.errors, Q.errors]);
 } catch (e) {
   ok(false, "it ran to its end", String(e?.stack ?? e).slice(0, 900));
