@@ -31,7 +31,7 @@ import * as Cx from "./complex";
 import * as FO from "./file-once";
 import { cIntArg } from "./argconv";
 import { admitHeap } from "./heap";
-import { decodeSource, sourceCoding } from "./source-coding";
+import { readSource } from "./source-coding";
 O.complexHooks.pow = Cx.complexPow;
 
 O.arrayHooks.cls = Arr.PyArray;
@@ -717,43 +717,19 @@ const codeType = Ty.builtinTypeFor("code", CodeObject, "builtins", () => raise(T
 Ty.getset(codeType, "co_filename", (c) => c.filenameObj ?? c.filename);
 Ty.getset(codeType, "co_name", (c) => c.name);
 
-function bytesSource(b: Uint8Array, filename: string): string {
-  const codec = sourceCoding(b);
-  if (codec !== null) return decodeSource(b, codec);
-  try {
-    return Ty.decode(new Obj.PyBytes(b.slice()));
-  } catch (e) {
-    if (!Obj.isinstance(e, T.UnicodeDecodeError)) throw e;
-    // (bytes that are not UTF-8: CPython's SyntaxError, at the line and column)
-    const at = Number(Obj.getattr(e, "start"));
-    let line = 1, from = 0;
-    // (a line ends at \n, \r\n or a lone \r)
-    for (let i = 0; i < at; i++) if (b[i] === 10 || (b[i] === 13 && b[i + 1] !== 10)) (line++, (from = i + 1));
-    let end = at;
-    while (end < b.length && b[end] !== 10 && b[end] !== 13) end++;
-    if (from === 0 && b[0] === 0xef && b[1] === 0xbb && b[2] === 0xbf && at > 2) from = 3; // (a byte order mark is not the line's)
-    const utf8 = new TextDecoder("utf-8", { ignoreBOM: true });
-    const text = utf8.decode(b.subarray(from, end)), col = [...utf8.decode(b.subarray(from, at))].length + 1;
-    const msg = `Non-UTF-8 code starting with '\\x${b[at].toString(16)}' on line ${line}, but no encoding declared; see https://peps.python.org/pep-0263/ for details`;
-    throw Obj.raiseExc(T.SyntaxError(msg, Obj.tuple([filename, line, col, text, line, col])));
-  }
-}
 function sourceOf(src: any, fn: string, filename = "<string>"): [string, string] {
   if (src instanceof CodeObject && src.mode === "frame") raise(T.NotImplementedError, `${fn}() of a frame's code object: sys._getframe's frames have no code to run`);
   if (src instanceof CodeObject) return [src.src, src.filename];
   // (bytes: in the codec a coding declaration names, PEP 263, else UTF-8)
-  // (a NUL is refused before anything is decoded, as CPython's _Py_SourceAsString)
-  const nul = (has: boolean) => has && raise(T.SyntaxError, "source code string cannot contain null bytes");
   // (a buffer that is not contiguous, a memoryview with steps, is no source, as in CPython)
   const buf = src instanceof Obj.PyBytes ? src.a.subarray(0, src.n) : O.bufferViewOf(src);
-  if (buf !== undefined) nul(buf.includes(0));
-  if (buf !== undefined) return [bytesSource(buf, filename), "<string>"];
+  if (buf !== undefined) return [readSource(buf, filename, "string"), filename];
   if (src instanceof Obj.StrLayout) src = src.$v; // (a str subclass: its own characters)
   if (typeof src !== "string") raise(T.TypeError, `${fn}() arg 1 must be a string, bytes or ${fn === "compile" ? "AST" : "code"} object`);
   // (its UTF-8, as CPython's tokenizer reads it: a lone surrogate's UnicodeEncodeError, before a NUL's refusal)
   if (/\p{Surrogate}/u.test(src)) Ty.encode(src, "utf-8");
-  nul(src.includes("\0"));
-  return [src, "<string>"];
+  if (src.includes("\0")) raise(T.SyntaxError, "source code string cannot contain null bytes");
+  return [src, filename];
 }
 // (U+FEFF at the start: a byte order mark in bytes, one taken off; in a str, or after that one, a character no source
 // may have, as in CPython, whose tokenizer looks for a mark in bytes and files only)
@@ -1214,13 +1190,13 @@ function displayValue(v: any, kind: "result" | "display" | "show"): boolean {
       }
       // (text only: printed, as before; none (its __repr__ raised, said): nothing)
       if ("text/plain" in b) {
-        if (result && host.result) host.result(() => B.stdout.write(b["text/plain"] + "\n"));
-        else B.stdout.write(b["text/plain"] + "\n");
+        if (result && host.result) host.result(() => B.stdout.show(b["text/plain"] + "\n"));
+        else B.stdout.show(b["text/plain"] + "\n");
       }
       return false;
     }
   }
-  B.stdout.write(displayText(v) + "\n");
+  B.stdout.show(displayText(v) + "\n");
   return false;
 }
 B.builtins.__pyjs_display__ = Obj.builtin((v: any, plain = false) => displayValue(v, plain ? "display" : "show"), "display");

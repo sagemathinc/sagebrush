@@ -114,8 +114,9 @@ def reload(module):
     lib = _os.path.dirname(_os.path.dirname(__file__)) + _os.sep
     if isinstance(path, str) and path.endswith((".py", ".sage")) and not path.startswith(lib):
         try:
-            with open(path) as fh:
-                src = fh.read().removeprefix("\ufeff")  # (a file's byte order mark, which a str source may not have)
+            # (bytes: compile() reads them in the codec their coding declaration names)
+            with open(path, "rb") as fh:
+                src = fh.read()
         except OSError:
             src = None
     if src is None:
