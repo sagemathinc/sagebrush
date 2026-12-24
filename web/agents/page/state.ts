@@ -57,7 +57,8 @@ export type HostAgents = {
   settings(id: string): void;
   /** the chat list's sections: each host's chats (`row` draws one), and how many hosts there are */
   hosts(): { id: string; name: string; state: "on" | "wait" | "off"; words: string; chats: { id: string; title: string; pinned?: boolean; running: boolean; waiting: boolean; questions: { id?: string; text: string; at: number }[] }[] }[];
-  open(id: string): void;
+  /** resolves once it's shown, or stays closed */
+  open(id: string): void | Promise<void>;
   /** the chat shown with its agent's questions beside it, at `question` */
   answer(id: string, question?: string): void;
   panel(host: string): void;

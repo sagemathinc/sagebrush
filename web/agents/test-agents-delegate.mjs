@@ -500,7 +500,7 @@ try {
   ok((await P.composer()) === code && await available(true), "the next UI: the other chat's draft is back when it is shown", await P.composer());
   // (Back and Forward: a task's view is a step of its own, over the chat it was opened over; going back adds none)
   const step = async (n, what) => { await P.ev(`(history.go(${n}), true)`); const t = Date.now(); let at = await placeAt(); while (at.what !== what && Date.now() - t < 5000) { await sleep(50); at = await placeAt(); } await sleep(500); return placeAt(); };
-  const placeAt = async () => { const x = await P.ev(`(() => { const q = new URLSearchParams(location.search), v = document.querySelector('#task-view'); return { n: history.length, home: document.body.classList.contains('file-main'), task: v.hidden ? null : v.querySelector('h2').textContent, chat: document.querySelector('#threads .thread.on')?.dataset.thread ?? null, url: q.has('home') ? 'home' : q.has('task') ? 'task ' + q.get('task') : 'chat ' + q.get('chat') }; })()`); const what = x.home ? "home" : x.task ? "task" : x.chat === one ? "one" : x.chat === two ? "two" : "?"; return { n: x.n, what, url: x.url === `task ${A.task}` ? "task" : x.url === `chat ${one}` ? "one" : x.url === `chat ${two}` ? "two" : x.url }; };
+  const placeAt = async () => { const x = await P.ev(`(() => { const q = new URLSearchParams(location.search), v = document.querySelector('#task-view'); return { n: history.length, home: document.body.classList.contains('file-main'), task: v.hidden ? null : v.querySelector('h2').textContent, chat: document.querySelector('#threads .thread.on')?.dataset.thread ?? null, url: q.has('home') ? 'home' : q.has('task') ? 'task ' + q.get('task') : 'chat ' + q.get('chat'), over: q.get('chat') }; })()`); const what = x.home ? "home" : x.task ? "task" : x.chat === one ? "one" : x.chat === two ? "two" : "?"; return { n: x.n, what, url: x.url === `task ${A.task}` ? (x.over === x.chat && x.chat === two ? "task" : "task over another chat") : x.url === `chat ${one}` ? "one" : x.url === `chat ${two}` ? "two" : x.url }; };
   const openA = `document.querySelector('#tasks .task[data-task="${A.task}"]').click()`;
   await P.ev(`document.querySelector('#brand').click()`);
   await P.until(`document.body.classList.contains('file-main')`);
@@ -518,6 +518,55 @@ try {
   await sleep(500);
   const closed = await placeAt();
   ok(on.n === len + 2 && on.url === "one" && backTo.what === "task" && closed.what === closed.url && closed.n === len + 2, "the next UI: a chat clicked from a task is one step, Back is the task, and Back to chats a step of its own", { len, on, backTo, closed });
+  ok(closed.what === "two" && (await P.composer()) === code, "the next UI: …and it's the chat the task was opened over, with its draft", closed);
+  // (a page loaded there, by a reload or Back from another page: the task again, once the agent has listed it)
+  {
+  await P.ev(openA);
+  await P.until(`/[?&]task=/.test(location.search)`);
+  const listed = () => P.until(`document.querySelector('#connect').textContent === 'Connected' && document.querySelectorAll('#tasks button.task').length > 0`, 20000);
+  const n1 = (await placeAt()).n;
+  await P.reload();
+  await listed(); await sleep(600);
+  const reloaded = await placeAt();
+  await P.send("Page.navigate", { url: `${site}/agents/connect.html` }); await sleep(600);
+  await P.ev(`(history.back(), true)`).catch(() => {});
+  await sleep(500); await listed(); await sleep(600);
+  const cameBack = await placeAt();
+  ok(reloaded.n === n1 && [reloaded, cameBack].every((x) => x.what === "task" && x.url === "task"), "the next UI: a page loaded at a task's address shows it over its chat once the agent has listed it", { n1, reloaded, cameBack });
+  // (Tasks turned off, and Back to the task's entry: its chat, and the task once they're on again; written in meanwhile, the chat stays)
+  const works = [...H.tasks.values()].filter((t) => t.status === "working");
+  const turn = async (on) => { await P.ev(`document.querySelector('#delegate-switch').click()`); await P.until(`!!document.querySelector('dialog.delegate-dlg[open]')`); await P.ev(`[...document.querySelectorAll('dialog.delegate-dlg[open] button')].find((b) => b.textContent === ${JSON.stringify(on ? "Turn on" : "Turn off")}).click()`); await P.until(`document.querySelector('#delegate-switch').textContent === ${JSON.stringify(on ? "Tasks: on" : "Tasks: off")}`); await sleep(600); };
+  for (const wrote of [false, true]) {
+    await turn(false);
+    const off = await placeAt(), at = await step(-1, "two");
+    if (wrote) { await P.draft(" "); await sleep(200); }
+    const then = await placeAt();
+    await turn(true); await listed(); await sleep(300);
+    const on = await placeAt();
+    ok(off.what === "two" && off.url === "two" && at.what === "two" && on.n === at.n && (wrote ? then.url === "two" && on.what === "two" && on.url === "two" : on.what === "task" && on.url === "task"), wrote ? "the next UI: …written in the chat meanwhile: it stays shown, at its own address" : "the next UI: Tasks off, then Back to a task: its chat, and the task when they're on again", { off, at, then, on });
+    if (wrote) { await P.ev(openA); await P.until(`/[?&]task=/.test(location.search)`); const again = await placeAt(); ok(again.n === on.n + 1 || again.url === "task", "the next UI: the task opened again is a step", { on, again }); }
+  }
+  // (a chat clicked from a task, the chat under it left only once its file is saved, which takes its time: one step still)
+  await toChat(two);
+  await H.call("workspace.create", { path: "/slow.txt", content: { text: "slow\n" } });
+  const row = `document.querySelector('#side-files-body .ft-row[data-place="browser"][data-path="/slow.txt"]')`, field = `document.querySelector('#artifacts .file-body textarea')`;
+  await P.until(`!!${row}`, 10000); await P.ev(`${row}.click()`); await P.until(`!!${field} || !![...document.querySelectorAll('#artifacts .mode-toggle')].find((b) => /Edit/.test(b.textContent))`, 10000);
+  await P.ev(`(${field} || [...document.querySelectorAll('#artifacts .mode-toggle')].find((b) => /Edit/.test(b.textContent)).click(), true)`); await P.until(`!!${field}`, 10000);
+  await P.ev(openA); await P.until(`/[?&]task=/.test(location.search)`);
+  await P.ev(`(navigator.locks.request("sagebrush-workspace", { mode: "exclusive" }, () => new Promise((r) => (window.__release = r))), true)`);
+  await P.until(`typeof window.__release === "function"`);
+  await P.ev(`(() => { const t = ${field}; t.focus(); t.setSelectionRange(0, 0); document.execCommand("insertText", false, "edited "); })()`);
+  const n3 = (await placeAt()).n;
+  await P.ev(`document.querySelector('#threads .thread[data-thread="${one}"]').click()`);
+  await sleep(900);
+  const waits = await placeAt();
+  await P.ev(`(window.__release(), true)`);
+  await P.until(`document.querySelector('#threads .thread.on')?.dataset.thread === ${JSON.stringify(one)}`); await sleep(500);
+  const left = await placeAt(), backThere = await step(-1, "task");
+  ok(waits.n === n3 && left.n === n3 + 1 && left.url === "one" && backThere.what === "task" && backThere.url === "task", "the next UI: a chat clicked from a task and shown only later is one step, and Back is the task", { n3, waits, left, backThere });
+  await P.ev(`document.querySelector('#task-view .task-head .link').click()`); await sleep(500);
+  for (const t of works) H.emit(t.task, { type: "task_status", status: "working" });
+  }
   await toChat(two);
   H.tasks.delete([...H.tasks.values()].find((t) => t.title === "Plot the zeros").task);
   await P.navigate(`${site}/agents/?ui=classic`);
