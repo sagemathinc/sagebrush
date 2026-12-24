@@ -493,7 +493,7 @@ class Vector(list):
         # A linear combination in a shared subspace stays in it. An
         # ambient operand or a change of base ring loses that parent.
         w = _over_qq(Vector(entries), self, *others)
-        if self._space is not None and w.base_ring() is self._ring:
+        if self._space is not None and w.base_ring() is self.base_ring():
             if all(isinstance(t, (int, _F)) or getattr(t, "_space", None) is self._space for t in others):
                 w._space = self._space
         return w

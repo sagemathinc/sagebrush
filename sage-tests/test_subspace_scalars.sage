@@ -59,3 +59,7 @@ u = vector([1, 2])
 for g in (lambda: operator.iadd(u, [3]), lambda: operator.iadd(u, vector([1, 2, 3])), lambda: operator.iadd(u, 1)):
     try: print(g())
     except (TypeError, ArithmeticError): print(u)
+# a combination of combinations stays in the subspace
+for N in (matrix(ZZ, [[1, 2, 3]]), matrix(QQ, [[1, 2, 3]]), matrix(GF(7), [[1, 2, 3]]), matrix(K, [[1, a, 3]])):
+    u, v = N.right_kernel().basis()
+    print([w.parent().dimension() for w in (2*u, u + v, 2*u - v, v - 2*u, (u + v) + v, -(u - v)*2, (2*u + 0) - v, 2*u + vector([1, 2, 3]))])
