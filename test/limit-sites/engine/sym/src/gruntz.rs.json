@@ -9,6 +9,11 @@
   "owner": "symbolic limits",
   "reason": "The highest power of a sum the method expands; past it the method gives no answer and the older rules answer or refuse."
  },
+ "engine/sym/src/gruntz.rs ::  :: const MAX_SIMPLIFIED: f64 = 16.0; #0": {
+  "class": "none",
+  "owner": "symbolic limits",
+  "reason": "The highest power of a sum a coefficient is simplified with; past it the coefficient is kept as it is, and its sign is certified where it matters."
+ },
  "engine/sym/src/gruntz.rs ::  :: const MAX_SIZE: usize = 400; #0": {
   "class": "none",
   "owner": "symbolic limits",
@@ -24,6 +29,11 @@
   "owner": "symbolic limits",
   "reason": "Not a limit on size: the word is the mathematical limit."
  },
+ "engine/sym/src/gruntz.rs :: coeff :: if has_const(c, &|n| high_power(n, MAX_SIMPLIFIED)) { #0": {
+  "class": "none",
+  "owner": "symbolic limits",
+  "reason": "The highest power of a sum a coefficient is simplified with; past it the coefficient is kept as it is, and its sign is certified where it matters."
+ },
  "engine/sym/src/gruntz.rs :: lead :: if self.depth >= MAX_DEPTH { #0": {
   "class": "none",
   "owner": "symbolic limits",
@@ -34,7 +44,7 @@
   "owner": "symbolic limits",
   "reason": "Not a limit on size: the word is the mathematical limit."
  },
- "engine/sym/src/gruntz.rs :: real_constants :: let high = matches!(&e.kind, Kind::Pow(b, p) if matches!(b.kind, Kind::Add(_)) && p.as_rat().is_some() && crate::eval::to_f64(p).is_none_or(|v| v.abs() > MAX_POWER as f64)); #0": {
+ "engine/sym/src/gruntz.rs :: real_constants :: !high_power(e, MAX_POWER as f64) && e.children().iter().all(real_constants) #0": {
   "class": "none",
   "owner": "symbolic limits",
   "reason": "The highest power of a sum the method expands; past it the method gives no answer and the older rules answer or refuse."

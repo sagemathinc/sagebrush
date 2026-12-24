@@ -29,6 +29,9 @@ const MAX_SIZE: usize = 400;
 const TERMS: [usize; 4] = [2, 4, 7, 11];
 /// The highest power of a sum handled.
 const MAX_POWER: i64 = 64;
+/// The highest power of a sum a coefficient is simplified with: as one fraction with other functions, (1 - 1/x)^30
+/// took seconds.
+const MAX_SIMPLIFIED: f64 = 16.0;
 /// The nesting of limits inside limits.
 const MAX_DEPTH: u32 = 40;
 
@@ -95,8 +98,12 @@ fn real_constants(e: &Expr) -> bool {
     if free_symbols(e).is_empty() {
         return crate::domain::real_const(e);
     }
-    let high = matches!(&e.kind, Kind::Pow(b, p) if matches!(b.kind, Kind::Add(_)) && p.as_rat().is_some() && crate::eval::to_f64(p).is_none_or(|v| v.abs() > MAX_POWER as f64));
-    !high && e.children().iter().all(real_constants)
+    !high_power(e, MAX_POWER as f64) && e.children().iter().all(real_constants)
+}
+
+/// Whether e is a power of a sum past the given one.
+fn high_power(e: &Expr, most: f64) -> bool {
+    matches!(&e.kind, Kind::Pow(b, p) if matches!(b.kind, Kind::Add(_)) && p.as_rat().is_some() && crate::eval::to_f64(p).is_none_or(|v| v.abs() > most))
 }
 
 /// A constant's sign, 0 when it simplifies to 0.
@@ -428,6 +435,10 @@ impl G {
     fn coeff(&mut self, c: &Expr) -> M<Expr> {
         self.tick(c)?;
         if c.is_num() || c.as_sym().is_some() {
+            return Ok(c.clone());
+        }
+        // (not simplified, it is not taken for 0; its sign is certified where it matters)
+        if has_const(c, &|n| high_power(n, MAX_SIMPLIFIED)) {
             return Ok(c.clone());
         }
         let s = simplify_rational(c);

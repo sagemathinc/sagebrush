@@ -294,7 +294,7 @@ fn fail<T>(msg: impl Into<String>) -> R<T> {
 }
 
 fn tidy(e: &Expr) -> Expr {
-    let e = &at_infinity(e);
+    let e = &settle(at_infinity(e));
     if e.is_infinite() || e.is_const(Const::Undefined) {
         return e.clone();
     }
@@ -328,6 +328,10 @@ fn is_finite_value(e: &Expr) -> bool {
 
 fn has_infinity(e: &Expr) -> bool {
     e.is_infinite() || e.is_const(Const::Undefined) || e.children().iter().any(has_infinity)
+}
+
+fn has_undefined(e: &Expr) -> bool {
+    e.is_const(Const::Undefined) || e.children().iter().any(has_undefined)
 }
 
 /// A term c*f(u)^2, f sin or cos, as each (c, f, u) it can be read as.
@@ -559,11 +563,22 @@ fn lim(e: &Expr, x: &str, a: &Expr, dir: Dir, depth: u32) -> R<Expr> {
                     }
                 }
             }
-            let Some(s) = sum_of_limits(ls).or_else(|| rest_limit(&unbounded_part(e, x)?, x, a, dir)) else {
-                return fail("limit: the signs of infinite terms are not established");
+            // the varying bounded terms, which have limits here, apart from the rest
+            let apart = |ls: &[Expr]| -> Option<Expr> {
+                let l = rest_limit(&unbounded_part(e, x)?, x, a, dir)?;
+                if !is_finite_value(&l) {
+                    return Some(l);
+                }
+                let of_bounded = v.iter().zip(ls).filter(|(t, _)| depends(t, x) && bounded(t, x)).map(|(_, l)| l.clone());
+                Some(add(std::iter::once(l).chain(of_bounded).collect()))
             };
-            if !s.is_const(Const::Undefined) {
-                return Ok(s);
+            match sum_of_limits(ls.clone()) {
+                Some(s) if !s.is_const(Const::Undefined) => return Ok(s),
+                s => match apart(&ls) {
+                    Some(l) => return Ok(l),
+                    None if s.is_none() => return fail("limit: the signs of infinite terms are not established"),
+                    None => {}
+                },
             }
             // oo - oo: one fraction, then L'Hopital
             let (n, d) = together(e);
@@ -893,7 +908,12 @@ fn quotient_limit(n: &Expr, d: &Expr, x: &str, a: &Expr, dir: Dir, depth: u32) -
     }
     let ln = settle(lim(n, x, a, dir, depth + 1)?);
     let zero_zero = ln.is_zero() && ld.is_zero();
-    let inf_inf = ln.is_infinite() && ld.is_infinite();
+    // (b*oo is infinite too)
+    let infinite = |l: &Expr| has_infinity(l) && !has_undefined(l);
+    if has_undefined(&ln) && infinite(&ld) {
+        return fail("limit: the numerator has no limit");
+    }
+    let inf_inf = infinite(&ln) && infinite(&ld);
     // a limit that is 0 without being written 0 (sin(1)^2 + cos(1)^2 - 1) is
     // 0/0; c/0 is an infinity only for c certified nonzero (a/x for a
     // parameter a: the systematic review's R2-SYMCALC-F7)
@@ -908,7 +928,7 @@ fn quotient_limit(n: &Expr, d: &Expr, x: &str, a: &Expr, dir: Dir, depth: u32) -
             // c/0: an infinity, signed by the side
             return Ok(signed_infinity(n, d, x, a, dir, &ln));
         }
-        if ld.is_infinite() {
+        if infinite(&ld) {
             return Ok(zero());
         }
         return Ok(settle(div(&ln, &ld)));
@@ -916,14 +936,10 @@ fn quotient_limit(n: &Expr, d: &Expr, x: &str, a: &Expr, dir: Dir, depth: u32) -
     // (x + sin(x))/x: bounded terms beside an infinite denominator, or in it,
     // change nothing: n/d = (n0 + b)/(d0 + c) with b/d0 and c/d0 -> 0
     // (sin(x) has no limit for L'Hopital's rule to find)
-    if inf_inf && real_near(n, x, a, dir) && real_near(d, x, a, dir) {
-        let (n0, d0) = (unbounded_part(n, x), unbounded_part(d, x));
-        if n0.is_some() || d0.is_some() {
-            let q = div(&n0.unwrap_or_else(|| n.clone()), &d0.unwrap_or_else(|| d.clone()));
-            if let Some(l) = rest_limit(&q, x, a, dir) {
-                return Ok(l);
-            }
-        }
+    let (n0, d0) = if inf_inf && real_near(n, x, a, dir) && real_near(d, x, a, dir) { (unbounded_part(n, x), unbounded_part(d, x)) } else { (None, None) };
+    // (and 2^x/e^sqrt(x), whose derivatives only grow)
+    if let Some(l) = rest_limit(&div(&n0.unwrap_or_else(|| n.clone()), &d0.unwrap_or_else(|| d.clone())), x, a, dir) {
+        return Ok(l);
     }
     let dn = simplify_rational(&diff(n, x));
     let dd = simplify_rational(&diff(d, x));

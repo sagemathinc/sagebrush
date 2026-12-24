@@ -9,10 +9,20 @@
   "owner": "symbolic calculus",
   "reason": "the limit of a sum whose terms have no limit apart: sin(u)^2 + cos(u)^2 = 1 is only tried in Sage's shape (a pair, bounded size, small powers); outside it the terms' own refusal stands, as before, never a wrong value; not a resource cap"
  },
- "engine/sym/src/limit.rs :: lim :: let Some(s) = sum_of_limits(ls) else { return fail(\"limit: the signs of infinite terms are not established\") }; #0": {
+ "engine/sym/src/limit.rs :: lim :: None if s.is_none() => return fail(\"limit: the signs of infinite terms are not established\"), #0": {
   "class": "none",
   "owner": "symbolic limits",
   "reason": "A mathematical limit that is not established, refused in words."
+ },
+ "engine/sym/src/limit.rs :: lim :: let l = rest_limit(&unbounded_part(e, x)?, x, a, dir)?; #0": {
+  "class": "none",
+  "owner": "symbolic limits",
+  "reason": "Not a limit on size: the word is the mathematical limit."
+ },
+ "engine/sym/src/limit.rs :: lim :: match sum_of_limits(ls.clone()) { #0": {
+  "class": "none",
+  "owner": "symbolic limits",
+  "reason": "Not a limit on size: the word is the mathematical limit."
  },
  "engine/sym/src/limit.rs :: powers_ok :: crate::simplify::size(e) <= MAX_SIZE && pythagorean_pair(v, Some(x)).is_some() && powers_ok(e, x) #0": {
   "class": "coverage",
@@ -29,7 +39,7 @@
   "owner": "symbolic limits",
   "reason": "L'Hopital's rule on a quotient whose derivatives only grow: a clear refusal where it ran without end (sinh(x)/e^x)."
  },
- "engine/sym/src/limit.rs :: quotient_limit :: if let Some(l) = rest_limit(&q, x, a, dir) { #0": {
+ "engine/sym/src/limit.rs :: quotient_limit :: if let Some(l) = rest_limit(&div(&n0.unwrap_or_else(|| n.clone()), &d0.unwrap_or_else(|| d.clone())), x, a, dir) { #0": {
   "class": "none",
   "owner": "symbolic limits",
   "reason": "Not a limit on size: the word is the mathematical limit."
@@ -38,6 +48,11 @@
   "class": "none",
   "owner": "symbolic limits",
   "reason": "The refusal for a quotient whose derivatives only grow, in the words of the rule's other refusal."
+ },
+ "engine/sym/src/limit.rs :: quotient_limit :: return fail(\"limit: the numerator has no limit\"); #0": {
+  "class": "none",
+  "owner": "symbolic limits",
+  "reason": "A mathematical limit that is not established, refused in words."
  },
  "engine/sym/src/limit.rs :: rest_infinite :: let l = rest_limit(e, x, a, dir).or_else(|| { #0": {
   "class": "none",

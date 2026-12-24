@@ -55,6 +55,14 @@ fn by_the_fastest_part() {
         (x*sqrt(x + 1) + sin(x))/exp(x); oo; ; 0
         2*b + 3*sin(x) - x*sqrt((x - 4)^2); oo; ; -Infinity
         3*b*x + 2*exp(x) + erf(x); oo; ; +Infinity
+        b*x^2/(x + 1) - b*x + erf(x); oo; ; -b + 1
+        b*x^2/(x + 1) - b*x + atan(x); oo; ; -b + 1/2*pi
+        x^2/(x + 1) - x + tanh(x); oo; ; 0
+        b*x/log(x) - 3*sqrt(x + 1)/(sqrt((x - 4)^2) + 3*tanh(x)); oo; ; +Infinity*b
+        erf(x) - x^2 + (x^(1/3) - exp(1/x))/log(x + 1); oo; ; -Infinity
+        (3/x - erf(x))*sqrt(x); oo; ; -Infinity
+        (log(log(x)) - 3*log(x + 1) - sin(x)^2)/(2*exp(x)) - 2^x/(3*exp(sqrt(x))); oo; ; -Infinity
+        (tan(x) + exp(1/x))/(1/sin(x) + 3*(1 + x)^30 + 2*exp(-1/x^2)); 0; -; 0
         x/(tanh(x) + 1 - gamma(1 + x)); 0; +; 1/(euler_gamma + 1)
         (sinh(x) + sin(x))/exp(x); oo; ; 1/2
         (exp(x) + sin(x))/(sinh(x) + cos(x)); oo; ; 2
