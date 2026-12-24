@@ -951,14 +951,53 @@ fn resultant_tree(rows: &[(u32, u32)], weight: BigInt) -> Crt {
     Crt { x: if x >= m { x - &m } else { x }, m }
 }
 
+// Coefficients modulo 31-bit primes by a dot product of base-2^32
+// digits with the powers of 2^32. Each pair contributes < 2^64.
+// Accumulate overflows separately, worth 2^64 mod p each (at most one
+// per limb, < 2^32 on wasm).
+struct SmallReducer {
+    powers: Vec<u64>,
+    p: u64,
+}
+
+impl SmallReducer {
+    /// For coefficients of at most `bits` bits.
+    fn new(bits: u64) -> SmallReducer {
+        SmallReducer { powers: vec![1; 2 * bits.div_ceil(64) as usize], p: 1 }
+    }
+
+    fn set_prime(&mut self, p: u64) {
+        self.p = p;
+        for i in 1..self.powers.len() {
+            self.powers[i] = (self.powers[i - 1] << 32) % p;
+        }
+    }
+
+    fn reduce(&self, v: &[BigInt]) -> Vec<u64> {
+        let (powers, p) = (&self.powers, self.p);
+        let radix = powers.get(2).copied().unwrap_or(0); // one limb cannot carry
+        v.iter().map(|c| {
+            let (mut sum, mut carry, mut i) = (0u64, 0u64, 0);
+            for_each_u64_limb(c, |w| {
+                let term = (w as u32 as u64) * powers[i] + (w >> 32) * powers[i + 1];
+                let (s, overflow) = sum.overflowing_add(term);
+                sum = s;
+                carry += overflow as u64;
+                i += 2;
+            });
+            let r = if carry == 0 { sum % p } else { (sum % p + carry * radix) % p };
+            if c.is_negative() && r != 0 { p - r } else { r }
+        }).collect()
+    }
+}
+
 // A 31-bit prime lets wasm use single-word products both in
 // coefficient reduction and in the Euclidean remainder loop. Use
 // the general kernel if the supply of such primes runs out.
 #[cfg(any(test, target_arch = "wasm32"))]
 fn resultant_small_primes(a: &[BigInt], b: &[BigInt], bound: u128) -> Option<BigInt> {
     let mut rows = Vec::new();
-    let words = max_bits(a).max(max_bits(b)).div_ceil(64) as usize;
-    let mut powers = vec![1u64; 2 * words];
+    let mut red = SmallReducer::new(max_bits(a).max(max_bits(b)));
     let mut p = 1 << 31;
     // Every accepted prime exceeds 2^30, so M > 2^(bound+1)
     // before reconstruction, independent of the residues.
@@ -968,33 +1007,12 @@ fn resultant_small_primes(a: &[BigInt], b: &[BigInt], bound: u128) -> Option<Big
         if p < 1 << 30 {
             return None;
         }
-        let md = Modulus::new(p);
-        // Evaluate the base-2^32 digits by a dot product. Each pair
-        // contributes < 2^64. Accumulate overflows separately, worth
-        // 2^64 mod p each (at most one per limb, < 2^32 on wasm).
-        for i in 1..powers.len() {
-            powers[i] = (powers[i - 1] << 32) % p;
-        }
-        let radix = powers.get(2).copied().unwrap_or(0); // one limb cannot carry
-        let reduce = |v: &[BigInt]| {
-            v.iter().map(|c| {
-                let (mut sum, mut carry, mut i) = (0u64, 0u64, 0);
-                for_each_u64_limb(c, |w| {
-                    let term = (w as u32 as u64) * powers[i] + (w >> 32) * powers[i + 1];
-                    let (s, overflow) = sum.overflowing_add(term);
-                    sum = s;
-                    carry += overflow as u64;
-                    i += 2;
-                });
-                let r = if carry == 0 { sum % p } else { (sum % p + carry * radix) % p };
-                if c.is_negative() { md.neg(r) } else { r }
-            }).collect::<Vec<_>>()
-        };
-        let (aa, bb) = (reduce(a), reduce(b));
+        red.set_prime(p);
+        let (aa, bb) = (red.reduce(a), red.reduce(b));
         if aa.last() == Some(&0) || bb.last() == Some(&0) {
             continue;
         }
-        let r = nmod_poly::resultant_owned(aa, bb, &md, None);
+        let r = nmod_poly::resultant_owned(aa, bb, &Modulus::new(p), None);
         rows.push((p as u32, r as u32));
     }
     Some(resultant_tree(&rows, BigInt::one()).signed())
@@ -1041,6 +1059,9 @@ fn const_pow(c: &BigInt, e: usize) -> BigInt {
     }
     from_limbs(c.is_negative() && e & 1 == 1, &acc)
 }
+
+mod xgcd;
+pub use xgcd::{xgcd, xgcd_monic, XgcdSize, XgcdMonic};
 
 #[cfg(test)]
 mod tests {

@@ -127,12 +127,11 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
   const setHistory = (inProject, notice) => {
     // This entry has a project origin of its own. If storage is unavailable,
     // show the notice again on the next open. Keep it through status updates.
-    let showing = false;
-    if (!inProject) student = "";
-    if (inProject && store?.recorder?.input && !checked) {
+    // (it is shown before the history has opened; only then does it count as shown)
+    if (!inProject) { student = ""; checked = false; }
+    if (inProject && store?.inputJournal && !checked) {
       checked = true;
       if (!shared?.getItem(noticeKey)) {
-        showing = true;
         student = " Sagebrush records your edit history, including how and when text was typed or pasted. Your instructor can see it." +
           " It's kept in this project's hidden folder .local/share/sagebrush, readable by anyone with access to the project." +
           " CoCalc's own TimeTravel separately keeps the edits made in CoCalc.";
@@ -140,7 +139,7 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
     }
     text.textContent = trustText(String(session.project?.title ?? ""), String(session.account?.name ?? ""), { historyInProject: inProject })
       + student + (notice ? " " + notice : "");
-    if (showing) shared?.setItem(noticeKey, "1");
+    if (student && store?.recorder) shared?.setItem(noticeKey, "1");
   };
   setHistory(historyInProject);
   const open = doc.createElement("a");
