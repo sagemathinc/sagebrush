@@ -20,7 +20,7 @@ import * as pictures from "./pictures";
 import type { Shown } from "./pictures";
 import { LINUX_PROTO, editor, hostAgents, pageAgent, setOpenArtifact, workspace } from "./state";
 import { uiNext } from "./ui-flag";
-import { typesetChat, type MathModule } from "../chat-macros";
+import { chatMacros, chatTex, chatTexts, typesetChat, type MathModule } from "../chat-macros";
 import { retryTurn, retryableOf } from "./chat-polish";
 
 // ---------------------------------------------------------------------------

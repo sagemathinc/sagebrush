@@ -12,9 +12,9 @@
 //   - What runs is the person's own code as the person's own user. The path's check (files/place.ts) keeps a mistaken
 //     path out of the host's own folder; it doesn't confine the code.
 //   - Requests to the server are made with node:http, straight to 127.0.0.1.
-import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import http from "node:http";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -23,7 +23,9 @@ import { agentEnv } from "../agents/turn.ts";
 import { absOf, FsError, type Place } from "../files/place.ts";
 import { MAX_TEXT } from "../link/channel.mjs";
 import { readState, writeState, type StateFormat } from "../state-file.ts";
-import { notebookProgram, ownCopy, type ProgramOptions } from "./program.ts";
+import { ownCopy } from "./copy.ts";
+import { notebookProgram, type ProgramOptions } from "./program.ts";
+import { startedAt } from "./started.ts";
 
 export const LIMITS = {
   /** kernels one connection may have, and the host */
@@ -100,20 +102,6 @@ const SERVERS: StateFormat<{ servers: Server[] }> = {
     return f;
   },
 };
-/** When process `pid` started, as this system tells it (with the boot it was in, on Linux); null: no such process, or
- *  the system doesn't say. Two processes with the same id never have the same one. */
-export function startedAt(pid: number): string | null {
-  try {
-    if (process.platform === "linux") {
-      const s = readFileSync(`/proc/${pid}/stat`, "utf8");
-      // (after the name, which may hold spaces and parentheses: the 22nd field, starttime, is the 20th from there)
-      const t = s.slice(s.lastIndexOf(")") + 2).split(" ")[19];
-      return t ? `${readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim()} ${t}` : null;
-    }
-    const r = spawnSync("ps", ["-o", "lstart=", "-p", String(pid)], { encoding: "utf8", env: { PATH: "/usr/bin:/bin", LC_ALL: "C" }, timeout: 5000 });
-    return r.status === 0 ? r.stdout.trim() || null : null;
-  } catch { return null; }
-}
 /** The server and what it started (it leads a process group of its own). */
 const killGroup = (pid: number) => { try { process.kill(-pid, "SIGKILL"); } catch {} };
 

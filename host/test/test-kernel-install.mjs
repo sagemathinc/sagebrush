@@ -3,11 +3,14 @@
 // its pinned size and SHA-256 before anything runs it, and in the host's own folder only.
 //   bun host/test/test-kernel-install.mjs      (REAL=1: also the pinned release itself, about 37 MB downloaded)
 // ci: checks.1 order=89 runner=bun
+import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { sagebrushCommand } from "../src/kernels/kernels.ts";
-import { notebookProgram, ownCopy } from "../src/kernels/program.ts";
+import { ownCopy } from "../src/kernels/copy.ts";
+import { notebookProgram } from "../src/kernels/program.ts";
 import PINNED from "../src/kernels/program.json";
+import { startedAt } from "../src/kernels/started.ts";
 import { startHost } from "../src/main.ts";
 import { ERR } from "../src/protocol.ts";
 import { ownEntries } from "../src/release/own.ts";
@@ -68,12 +71,49 @@ ok(r.state === "failed" && /doesn't run here/.test(r.error) && !r.left.length, "
   ok(r.state === "failed" && readFileSync(at2(d), "utf8") === "a file", "a file there: left as it is", r);
   d = fresh(); const away = fresh(); writeFileSync(join(away, "sagebrush"), "theirs"); symlinkSync(away, at2(d)); r = await tries(v, d);
   ok(r.state === "failed" && readFileSync(join(away, "sagebrush"), "utf8") === "theirs" && ownEntries(d).other.includes(at2(d)), "a link there: what it leads to is left as it is", r);
-  d = fresh(); mkdirSync(at2(d)); writeFileSync(join(at2(d), "sagebrush"), "#!/bin/sh\n"); chmodSync(join(at2(d), "sagebrush"), 0o600);
+  d = fresh(); mkdirSync(at2(d)); writeFileSync(join(at2(d), "sagebrush"), program("2.0.0")); chmodSync(join(at2(d), "sagebrush"), 0o600);
   ok(ownCopy(d) === null && sagebrushCommand(d, {}, () => "/usr/bin/sagebrush")?.[0] === "/usr/bin/sagebrush" && notebookProgram({ dir: d, log: () => {}, ...v }).install(false).state === "none", "a copy that can't be run isn't the program: the PATH's is used");
   r = await tries(v, d);
   ok(r.state === "installed" && ownCopy(d) === join(at2(d), "sagebrush"), "…and installing puts a good one in its place", r);
+  // a file of the person's that has the program's name: told by what's in it, so never run, replaced or named for deleting
+  const path = join(root, "path-sagebrush"), word = (c) => spawnSync(c[0], [...c.slice(1), "x"], { encoding: "utf8" }).stdout;
+  writeFileSync(path, "#!/bin/sh\necho works\n", { mode: 0o755 });
+  const uses = (d) => word(sagebrushCommand(d, {}, () => path)) === "works\n", state = (d) => notebookProgram({ dir: d, log: () => {}, ...v }).install(false).state, uninstall = (d) => ownEntries(d).other.join() === at2(d);
+  for (const [what, text, mode, more] of [["a text of theirs", "my words", 0o600], ["a program of theirs", "#!/bin/sh\nexit 3\n", 0o700], ["one beside their notes", "#!/bin/sh\nexit 3\n", 0o700, "notes.txt"], ["one that can't start", "#!/no/such/interpreter\n", 0o700], ["the program with a byte changed", program("2.0.0").replace("exit 0", "exit 1"), 0o700]]) {
+    d = fresh(); mkdirSync(at2(d)); const f = join(at2(d), "sagebrush"); writeFileSync(f, text, { mode }); if (more) writeFileSync(join(at2(d), more), "mine");
+    n = R.asked.length; r = await tries(v, d);
+    ok(uses(d) && r.state === "failed" && /something else at/.test(r.error) && R.asked.length === n && readFileSync(f, "utf8") === text && uninstall(d), `${what} at the program's place: the PATH's runs, nothing is downloaded or changed, and uninstall leaves it`, r);
+  }
+  d = fresh(); const mine = fresh(); writeFileSync(join(mine, "sagebrush"), program("2.0.0"), { mode: 0o700 }); symlinkSync(mine, at2(d)); n = R.asked.length; r = await tries(v, d);
+  ok(uses(d) && r.state === "failed" && R.asked.length === n && uninstall(d), "a link to a folder of theirs, even with the program in it: the same", r);
+  for (const [what, make] of [["a folder", (p) => mkdirSync(p)], ["a link", (p) => symlinkSync(path, p)], ["a link to nothing", (p) => symlinkSync("/no/such", p)]]) {
+    d = fresh(); mkdirSync(at2(d)); make(join(at2(d), "sagebrush")); n = R.asked.length; r = await tries({ ...v, url: `${R.url}/none` }, d);
+    ok(r.state === "failed" && /something else at/.test(r.error) && R.asked.length === n && uninstall(d), `${what} named sagebrush in it: said before anything is downloaded`, r);
+  }
+  d = fresh(); symlinkSync("/no/such", at2(d)); n = R.asked.length; r = await tries(v, d);
+  ok(r.state === "failed" && /something else at/.test(r.error) && R.asked.length === n, "a link to nothing in its place: said before anything is downloaded", r);
+  if (process.getuid?.() !== 0) {
+    d = fresh(); mkdirSync(at2(d)); writeFileSync(join(at2(d), "notes.txt"), "mine"); chmodSync(at2(d), 0o300); r = await tries(v, d); const left = uninstall(d); chmodSync(at2(d), 0o700);
+    ok(left && r.state === "failed" && readFileSync(join(at2(d), "notes.txt"), "utf8") === "mine", "a folder there that can't be read isn't uninstall's to remove, nor the installer's", r);
+    d = fresh(); writeFileSync(join(d, "agents", "notes.txt"), "mine"); chmodSync(join(d, "agents"), 0o300); const o = ownEntries(d); chmodSync(join(d, "agents"), 0o700);
+    ok(o.other.join() === join(d, "agents") && !o.own.length, "…nor is a folder of the host's own that can't be read", o);
+  }
+  // (the person's own program, put there while it's being downloaded)
+  let go; const slow = () => { const wait = new Promise((ok) => { go = ok; }); R.hold(wait); };
+  slow(); d = fresh(); let p = notebookProgram({ dir: d, log: () => {}, ...v }); p.install(true); await until(() => p.install(false).got > 0, 5000);
+  mkdirSync(at2(d)); writeFileSync(join(at2(d), "sagebrush"), "theirs", { mode: 0o700 }); go(); await until(() => p.install(false).state !== "installing", 10_000);
+  ok(p.install(false).state === "failed" && /something else at/.test(p.install(false).error) && readFileSync(join(at2(d), "sagebrush"), "utf8") === "theirs" && readdirSync(join(d, "agents")).length === 1, "one put there during the download: left as it is", p.install(false));
+  // another host on the same folder, started meanwhile
+  slow(); d = fresh(); p = notebookProgram({ dir: d, log: () => {}, ...v }); p.install(true); await until(() => p.install(false).got > 0, 5000);
+  notebookProgram({ dir: d, log: () => {}, ...v }); go(); await until(() => p.install(false).state !== "installing", 10_000);
+  ok(p.install(false).state === "installed" && sagebrushCommand(d, {}, () => path)[0] === ownCopy(d), "a second host starting on the folder leaves a download that's going on", p.install(false));
+  // …told by its process and that process's start, not by its number alone
+  d = fresh(); const live = spawn("sleep", ["60"], { stdio: "ignore" }), ended = new Promise((r) => live.on("exit", r)), at3 = (pid, by, i) => { const q = join(d, "agents", `.install-sagebrush-${pid}-${i}`); mkdirSync(q); writeFileSync(join(q, "by"), by); return q; };
+  const going = at3(live.pid, startedAt(live.pid), 1), again = at3(live.pid, "another start", 2), old = at3(process.pid, "another start", 3);
+  notebookProgram({ dir: d, log: () => {}, ...v }); live.kill(); await ended;
+  ok(existsSync(going) && !existsSync(again) && !existsSync(old), "a folder whose process is running stays; one whose process's number was given to another goes", readdirSync(join(d, "agents")));
   // left when the host ended while it was installing
-  d = fresh(); const part = join(d, "agents", ".install-sagebrush-12-1700000000000"), kept = join(d, "agents", ".install-sagebrush-12-1700000000001"), others = [".install-claude-1", "sagebrush-2.0.0.backup"];
+  d = fresh(); const part = join(d, "agents", ".install-sagebrush-4194999-1700000000000"), kept = join(d, "agents", ".install-sagebrush-4194999-1700000000001"), others = [".install-claude-1", "sagebrush-2.0.0.backup"];
   mkdirSync(part); writeFileSync(join(part, "sagebrush.xz.part"), "half"); mkdirSync(kept); writeFileSync(join(kept, "other.txt"), "mine");
   for (const o of others) mkdirSync(join(d, "agents", o));
   notebookProgram({ dir: d, log: () => {}, ...v });
@@ -86,7 +126,7 @@ r.p.install(true);
 ok(r.p.install(false).state === "installing", "…and begun again when the person tries again");
 await until(() => r.p.install(false).state !== "installing", 10_000);
 ok(notebookProgram({ dir: root, log: () => {}, platform: "plan9-mips" }).offer() === null && notebookProgram({ dir: root, log: () => {}, platform: "plan9-mips" }).install(true) === null, "a computer it isn't built for: nothing offered");
-ok(["linux-x64", "linux-arm64", "darwin-arm64", "darwin-x64"].every((k) => { const f = PINNED.files[k]; return f && /^[0-9a-f]{64}$/.test(f.sha256) && f.size > 1e7 && f.size < 1e8 && f.name.endsWith(".xz"); }), "the pinned release has Linux and macOS, on both processors");
+ok(["linux-x64", "linux-arm64", "darwin-arm64", "darwin-x64"].every((k) => { const f = PINNED.files[k]; return f && /^[0-9a-f]{64}$/.test(f.sha256) && /^[0-9a-f]{64}$/.test(f.exe.sha256) && f.exe.sha256 !== f.sha256 && f.exe.size > f.size && f.size > 1e7 && f.size < 1e8 && f.name.endsWith(".xz"); }), "the pinned release has Linux and macOS, on both processors");
 
 if (process.env.REAL) {
   const d = mkdtempSync(join(root, "real-")), p = notebookProgram({ dir: d, log: console.log });
