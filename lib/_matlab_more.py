@@ -470,8 +470,8 @@ def count_(nargout, *args):
         fold = bool(_m.cond(args[3]))
     texts, dims, _ = _texts(args[0], "count")
     pats, _, _ = _texts(args[1], "count", "pat")
-    if "" in pats:
-        raise _err("count: pat must not be empty text.")
+    if "" in pats and len(pats) > 1:
+        raise _err("count: empty text among several patterns is not supported in Sagebrush.")
     if fold:
         texts, pats = [t.lower() for t in texts], [q.lower() for q in pats]
     out = []

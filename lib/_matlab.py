@@ -2658,7 +2658,13 @@ class Builtin:
             raise _err("%s with %d inputs is not supported in Sagebrush (it takes at most %d here)." % (self.name, len(args), self.hi))
         if len(args) < self.lo:
             raise _err("Not enough input arguments.", "MATLAB:minrhs")
-        return self.f(nargout, *args)
+        try:
+            return self.f(nargout, *args)
+        except MatlabError as e:
+            if "'the operation'" in e.message:
+                e.message = e.message.replace("'the operation'", "'%s'" % self.name)
+                e.args = (e.message,)
+            raise
 
     def __repr__(self):
         return "<built-in %s>" % self.name
@@ -4685,7 +4691,7 @@ def _set_numeric(cur, pos, v):
     tv = type(v)
     if tv is Cell or tv is Struct or tv is Str or tv is StrArr or _iscallable(v):
         raise _err("Conversion to %s from %s is not possible." % (class_(cur), class_(v)), "MATLAB:invalidConversion")
-    va = _arr(v)
+    va = _arr(v) if tc is not Char or tv is Char else _char_codes(_arr(v))
     out = _contig(a)
     k = out.dtype.kind
     if va.dtype.kind == "c":
@@ -4987,7 +4993,7 @@ def _cat(vals, dim, narrow=True, keep=None):
             if ax != axis and a.shape[ax] != ref[ax]:
                 raise _err("Dimensions of arrays being concatenated are not consistent.", "MATLAB:catenate:dimensionMismatch")
     if cls == "char":
-        out = np.concatenate([a.astype(np.float64) if a.dtype.kind != "c" else a.real for a in arrs], axis=axis)
+        out = np.concatenate([a if type(v) is Char else _char_codes(a) for a, v in zip(arrs, parts)], axis=axis)
         return Char(out)
     if cls in _INTS:
         conv = [_int_round(a, cls) if a.dtype.kind not in "iu" or a.dtype != _INTS[cls][0] else a for a in arrs]
@@ -6361,10 +6367,10 @@ def size_(nargout, x, *dims):
     # (a containers.Map is Count-by-1 to size, as MATLAB's is; numel stays 1)
     d = [len(x.d), 1] if type(x) is MapObj else list(_dims(x))
     if dims:
-        if len(dims) == 1 and _numel(dims[0]) > 1:
-            ks = [int(k) for k in _arr(dims[0]).reshape(-1)]
+        if len(dims) == 1 and _numel(dims[0]) != 1 and _isnumlike(dims[0]):
+            ks = [_dim_of(float(k), "size") for k in _arr(dims[0]).reshape(-1)]
         else:
-            ks = [_int_arg(k) for k in dims]
+            ks = [_dim_of(k, "size") for k in dims]
         vals = [float(d[k - 1]) if k <= len(d) else 1.0 for k in ks]
         if nargout <= 1:
             return vals[0] if len(vals) == 1 else np.array(vals).reshape((len(vals), 1))
@@ -6614,6 +6620,16 @@ def char_(*args):
             a = np.trunc(np.clip(a, 0.0, 65535.0))
         return Char(_contig(a))
     return _pad_rows([r for x in args for r in (list(x.a) if type(x) is StrArr else [r for e in x.a for r in _char_rows(e)] if type(x) is Cell else _char_rows(x))])
+
+
+def _char_codes(a):
+    """numbers as a char array holds them: whole codes, 0 to 65535 (char's page)"""
+    a = a.real if a.dtype.kind == "c" else a
+    if a.dtype.kind != "f":
+        return np.clip(a.astype(np.float64), 0.0, 65535.0)
+    if a.size and np.isnan(a).any():
+        raise _err("char of NaN is not supported in Sagebrush yet.")
+    return np.trunc(np.clip(a, 0.0, 65535.0)).astype(np.float64)
 
 
 def _char_rows(x):
@@ -9102,8 +9118,8 @@ def repelem_(x, *args):
 
 @_bs("cat")
 def cat_(dim, *args):
-    k = _int_arg(dim)
-    if all(_numel(v) == 0 for v in args) and k >= 1 and not _empties_fit(args, k):
+    k = _dim_of(dim, "cat")
+    if all(_numel(v) == 0 for v in args) and not _empties_fit(args, k):
         # (horzcat and vertcat, and so [...], join such empty arrays to a 0-by-0 one; cat's page wants sizes that fit)
         raise _err("Dimensions of arrays being concatenated are not consistent.", "MATLAB:catenate:dimensionMismatch")
     return _cat(list(args), k) if args else np.zeros((0, 0))
@@ -9781,7 +9797,8 @@ def _conv(m, item, width, prec):
             return _nonfinite(x, m, width)
         if x == _math.floor(x):
             return _pyspec(m, "s", width, prec) % _char_code(x)
-        return _pyspec(m, "s", width, prec) % ("%e" % x)
+        # (a precision is that conversion's, not a cut of its text)
+        return _pyspec(m, "e", width, prec) % x
     if conv == "c":
         x = item
         if type(x) is str:
@@ -10130,7 +10147,10 @@ def mat2str_(x, *opts):
             return Char("''")
         return Char("[" + ";".join("'" + r.replace("'", "''") + "'" for r in rows) + "]")
     if t is Str:
-        return Char('"' + x.s + '"' if x.s is not None else "string(missing)")
+        return Char('"' + x.s.replace('"', '""') + '"' if x.s is not None else "string(missing)")
+    if t is StrArr and len(x.shape) == 2 and x.a:
+        items = [mat2str_(Str(s)).text() for s in x.a]
+        return Char("[" + ";".join(" ".join(items[i::x.shape[0]]) for i in range(x.shape[0])) + "]")
     if not _isnumlike(x):
         raise _err("Input argument must be a numeric, character, or logical array.")
     d = _dims(x)
@@ -10492,6 +10512,8 @@ def strrep_(s, old, new):
     if type(old) is not Cell and type(new) is not Cell and type(old) is not StrArr and type(new) is not StrArr:
         o = _text(old)
         nw = _text(new)
+        if o is None or nw is None:
+            raise _err("strrep: OLD and NEW must not be missing strings.")
         return _textlike_map(s, lambda t: _strrep_text(t, o, nw))
     # (OLD or NEW an array: each element of STR with the corresponding OLD and NEW, a
     # scalar going with every element; the page asks for "compatible sizes" without
@@ -10557,6 +10579,8 @@ def strfind_(s, pat):
 @_bi("strsplit")
 def strsplit_(nargout, s, *args):
     t = _one_row(s, "strsplit")
+    if t is None:
+        raise _err("strsplit of a missing string is not supported in Sagebrush.")
     delims = None
     collapse = True
     rest = list(args)
@@ -10639,6 +10663,9 @@ def _text_pred(name, f):
             raise _err("%s: the only option is 'IgnoreCase', with a value, true or false." % name)
         ic = bool(opts) and _flag_arg(opts[1], "IgnoreCase")
         pats = [_one_row(e, name) for e in p.a] if type(p) is Cell else ([v for v in p.a] if type(p) is StrArr else [_one_row(p, name)])
+        # (a missing string is found in no text)
+        pats = [q for q in pats if q is not None]
+
         def one(t):
             if t is None:
                 # (a missing string holds no text)
@@ -10654,6 +10681,7 @@ def _text_pred(name, f):
 _text_pred("contains", lambda t, q: q in t)
 _text_pred("startsWith", lambda t, q: t.startswith(q))
 _text_pred("endsWith", lambda t, q: t.endswith(q))
+_text_pred("matches", lambda t, q: t == q)
 
 
 def _char_pred(f):
@@ -15102,8 +15130,8 @@ _lazy_family("_matlab_funfun", ("fminbnd", "fminsearch", "fzero", "integral", "i
 # (lib/_matlab_eigs.py, eigs: lazy, its own chunk matlab-eigs (web/lib-chunks.mts), imported by its first call)
 _lazy_family("_matlab_eigs", ("eigs",))
 _lazy_family("_matlab_arguments", ("nargin", "nargout", "narginchk", "nargoutchk"))
-_lazy_family("_matlab_arrays", ("anynan", "issorted", "setxor", "typecast"))
-_lazy_family("_matlab_text", ("strtok", "base2dec"))
+_lazy_family("_matlab_arrays", ("anynan", "issorted", "setxor", "typecast", "height", "width"))
+_lazy_family("_matlab_text", ("strtok", "base2dec", "isStringScalar", "convertStringsToChars", "convertCharsToStrings"))
 _lazy_family("_matlab_fileio", ("fscanf", "fseek", "ftell", "sscanf", "textscan"))
 import _matlab_special  # noqa: E402,F401  (special functions)
 # (lib/_matlab_more.py, split, replace, pad and the others, dec2bin, sub2ind, ind2sub, mat2cell: lazy, in the chunk

@@ -1,7 +1,7 @@
 """Tokenization and conversion from text in an arbitrary base."""
 
 import _matlab as _m
-from _matlab import Char, _bi, _bs, _err
+from _matlab import Cell, Char, Str, StrArr, _bi, _bs, _err
 from _matlab_more import _WSPACE, _as, _from_base, _texts
 
 
@@ -43,6 +43,47 @@ def base2dec_(s, base):
     if not 2 <= radix <= 36:
         raise _err("base2dec: base must be an integer between 2 and 36.")
     return _from_base("base2dec", [s], radix, _parse_digits)
+
+
+@_bs("isStringScalar")
+def isstringscalar_(x):
+    return type(x) is Str
+
+
+def _converted(nargout, args, one):
+    if nargout > len(args):
+        raise _err("Too many output arguments.", "MATLAB:TooManyOutputs")
+    out = [one(a) for a in args]
+    return out[0] if nargout <= 1 else out[:nargout]
+
+
+@_bi("convertStringsToChars")
+def convertstringstochars_(nargout, *args):
+    """each string scalar as a character vector, each string array as a cell array of them, other values as they are"""
+    if not args:
+        raise _err("Not enough input arguments.", "MATLAB:minrhs")
+
+    def one(a):
+        if type(a) is Str:
+            return Char(a.s or "")
+        return Cell([Char(t or "") for t in a.a], a.shape) if type(a) is StrArr else _m.cp(a)
+    return _converted(nargout, args, one)
+
+
+@_bi("convertCharsToStrings")
+def convertcharstostrings_(nargout, *args):
+    """each character array as a string scalar (a matrix's characters column by column), each cell array of character
+    vectors as a string array, other values as they are"""
+    if not args:
+        raise _err("Not enough input arguments.", "MATLAB:minrhs")
+
+    def one(a):
+        if type(a) is Char:
+            return Str("".join(chr(int(c)) for c in a.a.reshape(-1).tolist()))
+        if type(a) is Cell and all(type(e) is Char and _m._dims(e)[0] <= 1 for e in a.a):
+            return _m._strarr([e.text() for e in a.a], a.shape)
+        return _m.cp(a)
+    return _converted(nargout, args, one)
 
 
 _m._lazy_loaded("_matlab_text")
