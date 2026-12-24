@@ -887,12 +887,29 @@ def _sr_constants(x):
     return gaussian, root
 
 
+def _sr_coefficients(x):
+    """The numbers (re, im) in front of the terms of the expanded x."""
+    x = x.expand()
+    out = []
+    for t in x.operands() if x._op()[0] == "add" else [x]:
+        c = _F(1), _F(0)
+        for u in t.operands() if t._op()[0] == "mul" else [t]:
+            q = _sr_rational(u)
+            if isinstance(q, (int, _F)):
+                c = c[0] * q, c[1] * q
+            elif u._op()[0] == "complex":
+                a, b = _F(_sr_rational(u.real_part())), _F(_sr_rational(u.imag_part()))
+                c = c[0] * a - c[1] * b, c[0] * b + c[1] * a
+        out.append(c)
+    return out
+
+
 def _sr_written_denominator(x, den, roots=False):
     """The denominator den of x in the form that Sage prints when the terms
     of x have polynomial denominators. The caller compares the values.
 
-    roots: whether a root occurs in any entry. The factors with I that are
-    kept as written could then not be compared with those of other entries."""
+    roots: whether a root occurs in any of several entries. The factors with
+    I that are kept as written could then not be compared between entries."""
     fraction, restore = _sr_rational_form(x)
     gaussian, root = _sr_constants(x)
     gaussian = gaussian and not roots
@@ -901,16 +918,23 @@ def _sr_written_denominator(x, den, roots=False):
         den = factored
     elif (gaussian or root) and den._op()[0] == "add":
         # A sum inside a power or product, such as 1/(sqrt(2)/x - 1).
-        factored = fraction.simplify_rational().factor().denominator()
+        simplified = fraction.simplify_rational()
+        factored = simplified.factor().denominator()
         if factored._op()[0] == "add" and str(factored).startswith("-"):
             factored = (-factored).expand()  # x - 1, not -x + 1
-        written = factored.subs(restore)
-        ratio = _sr_ratio(written, den)
+        ratio = _sr_ratio(factored.subs(restore), den)
         if ratio in ([1], [-1], [1, 0], [-1, 0]):
             den = factored
-        elif gaussian and _sr_constants(den)[0] and _sr_associated(written, den, integral=True):
-            # (an integer that can be taken out is left out, and I if none is left)
-            if not isinstance(_sr_rational((written / den).factor()), (int, _F)):
+        elif gaussian and ratio is not None:
+            # I cancels if it is in every term of the numerator and of the
+            # denominator, and so does a common integer, but not against a
+            # numerator of one term if the denominator has an I.
+            above, below = _sr_coefficients(simplified.numerator()), _sr_coefficients(factored)
+            if any(re for re, im in above + below):
+                parts = [q for c in above + below for q in c]
+                n = _math.gcd(*[q.numerator for q in parts]) if all(q.denominator == 1 for q in parts) else 1
+                if n > 1 and (len(above) > 1 or not any(im for re, im in below)):
+                    factored = (factored / n).expand()
                 den = factored
     # Keep a common denominator in its original form, e.g. x^2 - 1.
     if fraction._op()[0] == "add":
@@ -1148,13 +1172,14 @@ def common_denominator(entries):
     initial = None
     content, powers = 1, {}
     known, parts = {}, {}
+    several = roots and len({x._s for x in entries}) > 1
     values = fractions, dict(replace)
     for x, form in zip(entries, forms):
         if x._s not in known:
             n, factors = value = fractions.denominator(form)
             den = fractions.expression(value, restore)
-            written = _sr_written_denominator(x, den, roots) if factors else den
-            if _sr_associated(written, den, integral=True, known=values, strict=roots):
+            written = _sr_written_denominator(x, den, several) if factors else den
+            if _sr_associated(written, den, integral=True, known=values, strict=several):
                 den = written
             known[x._s] = n, factors, den
         n, factors, den = known[x._s]

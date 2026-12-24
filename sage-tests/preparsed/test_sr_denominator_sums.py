@@ -68,3 +68,6 @@ for v in [[sqrt(_sage_const_2 )/((_sage_const_1  + I)*x + _sage_const_1 ), _sage
 # A quotient inside a quotient: an integer that can be taken out is not left in.
 for v in [[-_sage_const_2 /(_sage_const_4 /z + _sage_const_2 )], [-_sage_const_2 /(_sage_const_2 *sqrt(_sage_const_2 )/z + _sage_const_2 )], [_sage_const_4 /(_sage_const_2 *sqrt(_sage_const_2 )/z + _sage_const_2 )], [_sage_const_2 *I/(_sage_const_4 /z + _sage_const_2 )], [_sage_const_2 *I/(I/y + _sage_const_4 *I)], [-_sage_const_2 /(_sage_const_4 *I/z + _sage_const_2 )], [_sage_const_2 /(-sqrt(_sage_const_2 )/(_sage_const_2 *z - _sage_const_1 ) - _sage_const_1 ) - _sage_const_6 *sqrt(_sage_const_2 )/((_sage_const_2 *x - _sage_const_3 )*(_sage_const_2 *y - _sage_const_2 ))]]:
     print(matrix(SR, [v]).denominator())
+# With I: what the numerator has in common (an integer, or I in every term) is taken out, nothing else.
+for e in [-_sage_const_6 /(_sage_const_6 /(_sage_const_2 *I/(x + _sage_const_1 ) + _sage_const_2 /_sage_const_3 ) + _sage_const_1 ), _sage_const_1 /(_sage_const_4 *I/z + _sage_const_2 *I), _sage_const_4 *sqrt(_sage_const_2 )/(_sage_const_1 /z + _sage_const_8 *I), sqrt(_sage_const_2 )/(I/(x + _sage_const_1 ) + _sage_const_4 *I), _sage_const_2 *I/(I/z + _sage_const_4 *I), _sage_const_2 /(_sage_const_4 *I/z + _sage_const_2 )]:
+    print(matrix(SR, [[e]]).denominator())

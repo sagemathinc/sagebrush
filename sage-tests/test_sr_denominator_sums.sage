@@ -67,3 +67,6 @@ for v in [[sqrt(2)/((1 + I)*x + 1), 1/((1 + I)*x + 1)^2], [sqrt(x)/((1 + I)*x + 
 # A quotient inside a quotient: an integer that can be taken out is not left in.
 for v in [[-2/(4/z + 2)], [-2/(2*sqrt(2)/z + 2)], [4/(2*sqrt(2)/z + 2)], [2*I/(4/z + 2)], [2*I/(I/y + 4*I)], [-2/(4*I/z + 2)], [2/(-sqrt(2)/(2*z - 1) - 1) - 6*sqrt(2)/((2*x - 3)*(2*y - 2))]]:
     print(matrix(SR, [v]).denominator())
+# With I: what the numerator has in common (an integer, or I in every term) is taken out, nothing else.
+for e in [-6/(6/(2*I/(x + 1) + 2/3) + 1), 1/(4*I/z + 2*I), 4*sqrt(2)/(1/z + 8*I), sqrt(2)/(I/(x + 1) + 4*I), 2*I/(I/z + 4*I), 2/(4*I/z + 2)]:
+    print(matrix(SR, [[e]]).denominator())
