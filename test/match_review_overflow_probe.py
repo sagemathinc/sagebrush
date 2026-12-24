@@ -1,4 +1,4 @@
-# astra's match-statement review probe (overflow_probe.py, dfe4fb6b), compared with CPython 3.14 by test/match.test.ts
+# the correctness review's match-statement review probe (overflow_probe.py, dfe4fb6b), compared with CPython 3.14 by test/match.test.ts
 def check(label, pattern):
     src='match {}:\n case '+pattern+': pass\n'
     try:

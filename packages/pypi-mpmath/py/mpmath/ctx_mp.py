@@ -61,6 +61,52 @@ elif BACKEND == 'sagebrush':
             raise ImportError("mpmath's backend 'sagebrush': %s.%s is not "
                               "_sagebrush_mpcore's" % (_m, _n))
     del _backend, _m, _n
+    # (NumPy's scalars: Sagebrush's integer and bool scalars are int
+    # subclasses, its float32 and complex64 float and complex ones, and its
+    # str_ a str (each marked _pyjs_numpy_scalar), where CPython's NumPy's,
+    # but for float64, complex128 and str_, are none; so mpmath's int, float
+    # and complex tests took them, np.True_ as 1. Each conversion takes them
+    # where CPython's mpmath takes NumPy's: mp's convert to npconvert, which
+    # refuses np.True_ and np.str_; mpf() of one refused, as upstream's
+    # mpf_convert_arg has no NumPy branch; and iv's convert refusing them)
+    from . import ctx_mp_python as _cmp, ctx_iv as _civ
+    def _np_number(x):
+        t = type(x)
+        return (t is not int and t is not float and
+                getattr(t, '_pyjs_numpy_scalar', False) and
+                isinstance(x, (int, float, complex)))
+    def _convert(ctx, x, strings=True, _upstream=_cmp.PythonMPContext.convert):
+        if type(x) in ctx.types: return x
+        if getattr(type(x), '_pyjs_numpy_scalar', False): return ctx.npconvert(x)
+        # RR can store a binary exponent outside the range of a float.
+        if type(x) is not float and isinstance(x, float) and hasattr(x, "_mpf_"):
+            return ctx.make_mpf(x._mpf_)
+        return _upstream(ctx, x, strings)
+    _cmp.PythonMPContext.convert = _convert
+    def _mpf_convert_arg(cls, x, prec, rounding,
+                         _upstream=_cmp._mpf.__dict__['mpf_convert_arg'].__func__):
+        if _np_number(x):
+            raise TypeError("cannot create mpf from " + repr(x))
+        if type(x) is not float and isinstance(x, float) and hasattr(x, "_mpf_"):
+            return x._mpf_
+        return _upstream(cls, x, prec, rounding)
+    _cmp._mpf.mpf_convert_arg = classmethod(_mpf_convert_arg)
+    # (mpf's comparisons and reflected operators: a NumPy complex scalar is
+    # taken as npconvert takes it, an mpc, before the complex test, which
+    # would make mpf(x.real) of Sagebrush's np.float32 and be refused; so
+    # mpf < np.complex64 fails in mpf_lt as CPython's does, as mpf < complex)
+    def _mpf_convert_rhs(cls, x,
+                         _upstream=_cmp._mpf.__dict__['mpf_convert_rhs'].__func__):
+        if _np_number(x) and isinstance(x, complex):
+            return cls.context.npconvert(x)
+        return _upstream(cls, x)
+    _cmp._mpf.mpf_convert_rhs = classmethod(_mpf_convert_rhs)
+    def _iv_convert(ctx, x, _upstream=_civ.MPIntervalContext.convert):
+        if _np_number(x):
+            raise NotImplementedError
+        return _upstream(ctx, x)
+    _civ.MPIntervalContext.convert = _iv_convert
+    del _cmp, _civ
 else:
     from .ctx_mp_python import PythonMPContext as BaseMPContext
     from . import ctx_mp_python as _mpf_module

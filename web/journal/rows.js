@@ -134,7 +134,9 @@ export async function t1Write(st, id, { row, intent, start, local = true, noun =
     lv.bytes = rowCharge([row.nb, row.time], { env: row.env, j }) + rowCharge(lkey, { ...lv, bytes: Number.MAX_SAFE_INTEGER });
     const debt = { count: slot.debt.count + 1, bytes: slot.debt.bytes + lv.bytes };
     const ns = (await rq(st.get(DEBT)))?.v ?? { count: 0, bytes: 0 };
-    if (debt.count > SYNC_DEBT.docCount || debt.bytes > SYNC_DEBT.docBytes || ns.count + 1 > SYNC_DEBT.nsCount || ns.bytes + lv.bytes > SYNC_DEBT.nsBytes) throw refusedWith(NO_ROOM_DEBT);
+    // (at both bounds, only this document's own ack can make room)
+    if (debt.count > SYNC_DEBT.docCount || debt.bytes > SYNC_DEBT.docBytes) throw Object.assign(refusedWith(NO_ROOM_DEBT), { debt: "doc" });
+    if (ns.count + 1 > SYNC_DEBT.nsCount || ns.bytes + lv.bytes > SYNC_DEBT.nsBytes) throw Object.assign(refusedWith(NO_ROOM_DEBT), { debt: "namespace" });
     st.put(rowOf(DEBT, { count: ns.count + 1, bytes: ns.bytes + lv.bytes }));
     st.put(rowOf(lkey, lv));
     changes.s = { ...slot, cseq: slot.cseq + 1, last: row.time, debt };
@@ -146,7 +148,7 @@ export async function t1Write(st, id, { row, intent, start, local = true, noun =
 
 /** A new client for the document's slot (after a final refusal, an epoch move, `unknown_client`: 2c-3, 2c-4): its
  * generation raised, its cseq from 1 (the server counts a client's patches 1, 2, 3, …), unclaimed.  The old client's l rows stay as they are, each with its own gen and
- * client, so delayed work for it can still find them, and never touches the new one's (astra's pin 2). */
+ * client, so delayed work for it can still find them, and never touches the new one's (the correctness review's pin 2). */
 export async function rotate(st, id, client, { noun = "notebook" } = {}) {
   const reg = await registered(st, id), slot = reg && (await rq(st.get(rowKey(reg.h, "s"))))?.v;
   if (!slot) throw refusedWith(`this ${noun}'s synced history hasn't started`);
@@ -186,7 +188,7 @@ async function eachOf(st, h, gen, client, upTo, f) {
 
 /** The l rows of client (`gen`, `client`) up to cseq `upTo`, marked sent, in `st`, before the request `req` carries them
  * (CORR-SS2B-1): with the client's fence generation `fgen`, the epoch the batch names and the request, so an answer
- * is bound to exactly the rows it answers (astra's A4 on 2c-3).  A row marked by an earlier request is marked again
+ * is bound to exactly the rows it answers (the correctness review's A4 on 2c-3).  A row marked by an earlier request is marked again
  * (a resend).  Resolves how many. */
 export async function markSent(st, id, { gen, client, upTo, fgen, epoch = null, req = null }) {
   const reg = await registered(st, id);
@@ -203,7 +205,7 @@ export async function acked(st, id, { gen, client, upTo, epoch, req }) {
   const reg = await registered(st, id), slot = reg && (await rq(st.get(rowKey(reg.h, "s"))))?.v;
   if (!slot) return 0;
   let n = 0, bytes = 0;
-  // (with a request: only the rows that request carried, in its epoch (astra's A4 on 2c-3); a later resend re-marks them)
+  // (with a request: only the rows that request carried, in its epoch (the correctness review's A4 on 2c-3); a later resend re-marks them)
   const mine = (r) => req === undefined || (r.v.sent?.req === req && r.v.sent?.epoch === epoch);
   await eachOf(st, reg.h, gen, client, upTo, (r) => { if (mine(r)) { st.delete([r.nb, r.time]); n++; bytes += r.v.bytes; } });
   if (!n) return 0;
@@ -235,9 +237,9 @@ export async function readCursor(st, id) {
 const canon = (v) => JSON.stringify(v, (k, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map((key) => [key, x[key]])) : x));
 
 /** One page of the server's batches applied, in `st` (one history transaction): only if the cursor is still `expect`
- * (a compare and swap: two pages checked against the same cursor can't both be applied, astra's A2), each patch of
+ * (a compare and swap: two pages checked against the same cursor can't both be applied, the correctness review's A2), each patch of
  * `rows` ([{time, env}], in the server's order) appended to the synced history with the next j and no l row and no
- * debt (it's the server's); one already stored is skipped only if it is exactly that patch (astra's A4), and a different
+ * debt (it's the server's); one already stored is skipped only if it is exactly that patch (the correctness review's A4), and a different
  * one under the same id refuses the page; then the cursor is `next`.  A document not started here yet is started with
  * `start` ({client}), no root of its own: the server's patches are its history.  Resolves {j, applied}; refused
  * (thrown, with `refusal`), nothing of it is written. */
@@ -290,7 +292,8 @@ export async function pruneIntents(st, id, upTo) {
   return rows.length;
 }
 
-/** A dropped document's journal rows deleted, in the drop's transaction, and their charges released. */
+/** A dropped document's journal rows deleted, in the drop's transaction, and their charges released.
+ * A truthy result asks the caller to notify writers once that transaction commits. */
 export async function dropRows(st, id) {
   // (an id no journal row can have: none to drop)
   let reg;
@@ -310,6 +313,7 @@ export async function dropRows(st, id) {
   await charge(st, META, -reg.meta, Infinity, "");
   st.delete(IDBKeyRange.bound([SYNC_NB + reg.h, ""], [SYNC_NB + reg.h, "\uffff"]));
   st.delete(reg.key);
+  return !!slot?.debt?.count;
 }
 
 /** The document's journal as the history database has it: {J, intents: [{j, srev, value}] in increasing j, jOf:

@@ -1,4 +1,4 @@
-# Sagebrush's cached_method keeps a method's results in the instance's own __dict__ (astra's C1 on #912): nothing
+# Sagebrush's cached_method keeps a method's results in the instance's own __dict__ (the correctness review's C1 on #912): nothing
 # outside the instance holds it, so dropping the instance drops its cache; an instance with no __dict__ keeps nothing.
 import _sage_cached
 def show(label, f):

@@ -123,7 +123,7 @@ const runIn = (program: string) => {
   }
 };
 
-// (the grader's survivors of #797's first pin: each line matplotlib 3.11.1's
+// (the test review's survivors of #797's first pin: each line matplotlib 3.11.1's
 // own output for the same program; the boxes as drawn, read from the SVG
 // here and from the Axes' window extent there)
 test("subplot spacing, given rects, datalim before and after drawing, log aspects, which limits datalim moves, inverted views, rotations, log tick labels, refusals, autoscale off, Bbox: matplotlib 3.11.1's", () => {

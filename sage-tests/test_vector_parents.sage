@@ -1,4 +1,4 @@
-# Vectors with vectors, as Sage (astra's vector hunt on d26542a6): the dimensions and the rings are checked
+# Vectors with vectors, as Sage (the correctness review's vector hunt on d26542a6): the dimensions and the rings are checked
 # before any entry is computed (vector(GF(7), [1,2]).dot_product(vector(GF(7), [3])) was 3, unequal lengths
 # zipped), sums, products and cross products lie over the ring where the two base rings meet (ZZ * GF(7) was an
 # outer product over SR, AA + QQbar stayed over AA, QQ + QQ fell to ZZ), and norms are computed in their own
@@ -67,7 +67,7 @@ T('RDF norm fro', lambda: vector(RDF, [3, 4]).norm('fro'))
 print('Zmod6 parent ::', vector(Zmod(6), [1, 2]).parent())
 for D in [-1, -4, -9, -2, 3]:
     print('QuadraticField(%d) ::' % D, QuadraticField(D, 'b'))
-# astra's CORR-923-1: CDF with a real field below 53 bits meets in ComplexField of that precision, in both orders
+# the correctness review's CORR-923-1: CDF with a real field below 53 bits meets in ComplexField of that precision, in both orders
 for bits in [24, 52, 53, 54]:
     F = RealField(bits)
     a, b = vector(F, [F('1.0000001'), 2, 3]), vector(CDF, [CDF('1.0000002'), 3, 4])
@@ -101,7 +101,7 @@ T('Zmod4 + Zmod1', lambda: vector(Zmod(4), [1, 2]) + vector(Zmod(1), [1, 2]))
 T('Zmod1 + GF3', lambda: vector(Zmod(1), [1, 2]) + vector(GF(3), [1, 2]))
 T('GF2 + Zmod1', lambda: vector(GF(2), [1, 2]) + vector(Zmod(1), [1, 2]))
 T('Zmod4 + Zmod9', lambda: vector(Zmod(4), [1, 2]) + vector(Zmod(9), [1, 2]))
-# astra's CORR-910-1: CC strings with digit separators are rejected; CORR-910-2: an empty symbolic vector's norm is 0 in QQ
+# the correctness review's CORR-910-1: CC strings with digit separators are rejected; CORR-910-2: an empty symbolic vector's norm is 0 in QQ
 for s in ['1_0e-400j', '1e-4_00j', '1e4_00j', '1_0e400j', '1_0', '2_5j']:
     T('CC(%s)' % s, lambda: CC(s))
 for p in [2, 1, Infinity, 3]:

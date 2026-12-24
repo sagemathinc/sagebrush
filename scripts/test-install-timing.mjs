@@ -76,7 +76,7 @@ try {
   }
   check("order: alternates A→B, B→A by round", [1, 2, 3, 4, 5, 6, 7].map((r) => order(r).join("")).join(",") === "AB,BA,AB,BA,AB,BA,AB");
   check("7 rounds", ROUNDS === 7);
-  // ---- versions as integers (astra2: no float parsing)
+  // ---- versions as integers (the correctness review: no float parsing)
   check("version: stable names parse", JSON.stringify(parseVersion("v0.10.2")?.map(String)) === '["0","10","2"]');
   for (const bad of ["v1.0.0-rc.1", "v1.0", "vbad", "v01.0.0", "1.0.0", "v1.0.0+b", "v1.0.0 ", "release-x"]) check(`version: ${JSON.stringify(bad)} is not stable`, parseVersion(bad) === null);
   check("version: integer order (0.10 > 0.9)", cmpVersion(parseVersion("v0.10.0"), parseVersion("v0.9.0")) > 0);
@@ -179,7 +179,7 @@ try {
     const steps = [...wf.matchAll(/\n        timeout-minutes: (\d+)/g)].map((m) => Number(m[1]));
     check("contract: the step timeouts fit the job's", steps.length === 3 && steps.reduce((a, b) => a + b, 0) + 5 <= outer, `${steps} vs ${outer}`);
     check("contract: the summary and upload always run", /name: the summary\n\s+if: always\(\)/.test(wf) && /upload-artifact@[0-9a-f]{40} # v4\.\d+\.\d+\n\s+if: always\(\)/.test(wf));
-    check("contract: the same pins as checks", wf.includes('node-version: "24.21.0"') && wf.includes('bun-version: "1.4.4"'));
+    check("contract: the same pins as checks", wf.includes("node-version-file: .node-version") && !wf.includes("node-version:") && readFileSync(join(root, ".node-version"), "utf8") === "24.22.3\n" && wf.includes('bun-version: "1.4.4"'));
     const ci = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
     // (by their test-discovery target: scripts/web-tests.mjs)
     check("contract: these tests run in checks", targetsOf("scripts/test-install-timing.mjs").some((t) => ci.includes(`node scripts/web-tests.mjs run ${t}\n`)));

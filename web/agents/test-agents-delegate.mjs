@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=30 runner=bun chrome
+// ci: web-runner-sync.1 order=30 runner=bun chrome
 // ci: web-artifacts.2 order=20 runner=bun chrome env=AGENTS_LATEX=1
 // Delegate on the Agents page (Pair and Delegate plan, UI-3), end to end in headless Chromium: the built page
 // (SAGEBRUSH_AGENTS=1), served by web/serve.py, paired as a person pairs it (a ?pair= link, Connect, the grant dialog)
@@ -10,11 +10,11 @@
 // Delegate… (the sheet: the composer's text, the documents, May run code) and Start; the switch off, with the running
 // tasks closed first when ticked, Delegate… disabled while it turns off, then the host told. A proposal's .tex: its
 // diff, and (AGENTS_LATEX=1, the LaTeX test build) the document rendered read only beside Before; without the LaTeX
-// editor on this host, its diff only. A proposal's .md: its diff, and the text rendered by the page's own Markdown
+// editor in this build, its diff only. A proposal's .md: its diff, and the text rendered by the page's own Markdown
 // renderer (a remote picture click-to-load), As proposed and Before.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-delegate.mjs
 import { spawn } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { startServe } from "../test-port.mjs";
 import { browser } from "./a14-cases.mjs";
@@ -53,7 +53,10 @@ try {
   ok((await ui()).sw === null && !(await ui()).btn, "before the grant: no Delegate switch, no Delegate…");
   await P.ev(`[...document.querySelectorAll('.sbag-dlg button')].find((b) => b.textContent === 'Connect').click()`);
   await P.until(`[...document.querySelectorAll('.sbag-dlg button')].some((b) => b.textContent === 'Allow')`, 30000);
-  await P.ev(`(() => { const d = [...document.querySelectorAll('.sbag-dlg')].at(-1); const all = [...d.querySelectorAll('label')].find((l) => l.textContent.startsWith('Everything')).querySelector('input'); all.checked = true; all.dispatchEvent(new Event('change')); [...d.querySelectorAll('button')].find((b) => b.textContent === 'Allow').click(); })()`);
+  // (the Allow dialog asks for Delegate tasks too, for an agent that offers them; unticked while this browser hasn't chosen)
+  const allowAsk = await P.ev(`(() => { const d = [...document.querySelectorAll('.sbag-dlg')].at(-1); const l = [...d.querySelectorAll('label')].find((l) => l.textContent === 'Delegate tasks'); return l ? { ticked: l.querySelector('input').checked, note: l.nextElementSibling?.textContent ?? '' } : null; })()`);
+  ok(allowAsk && !allowAsk.ticked && /work by itself on its own copy/.test(allowAsk.note) && /read every Delegate task of this agent installation/.test(allowAsk.note), "the Allow dialog: Delegate tasks, unticked (nothing chosen yet), with what it allows", allowAsk);
+  await P.ev(`(() => { const d = [...document.querySelectorAll('.sbag-dlg')].at(-1); const all = [...d.querySelectorAll('label')].find((l) => l.textContent.startsWith('Everything')).querySelector('input'); all.checked = true; all.dispatchEvent(new Event('change')); [...d.querySelectorAll('label')].filter((l) => l.textContent === 'Delegate tasks').forEach((l) => { l.querySelector('input').checked = false; }); [...d.querySelectorAll('button')].find((b) => b.textContent === 'Allow').click(); })()`);
   await P.until(`document.querySelector('#connect').textContent === 'Connected'`);
   await P.until(`!!document.querySelector('#delegate-switch')?.offsetParent`);
   // (the grant reaches the host on its own message, which can come after the page shows the switch)
@@ -78,6 +81,7 @@ try {
   await P.until(`document.querySelectorAll('#tasks .task').length === 2`);
   u = await ui();
   ok(H.grant.delegate === true && u.sw === "Delegate: on", "Turn on: the host told (delegate: true), the switch on", u.sw);
+  ok((await P.ev(`localStorage.getItem('sb-delegate-wanted-v1:claude-code:Claude Code')`)) === "1", "Turn on: this browser keeps the choice, for the next pairing's Allow dialog");
   await shot("2-tasks");
   ok(u.tasks?.join() === "Plot it · Working,Factor the polynomial · Proposal ready", "the Tasks list, newest first, each with its chip", u.tasks);
 
@@ -101,8 +105,8 @@ try {
   await P.ev(`document.querySelector('#tasks .task[data-task="${A.task}"]').click()`);
   await P.until(`!!document.querySelector('#task-view .proposal-card')`);
   await shot("3-task");
-  const card = await P.ev(`document.querySelector('#task-view .proposal-card').textContent`);
-  ok(card === `Proposal: 2 files changed · base ${A.base.slice(0, 7)} · proposal ${A.proposal.slice(0, 7)}`, "a task with a proposal: its card, the files changed and both commits", card);
+  const card = await P.ev(`[...document.querySelectorAll('#task-view .proposal-card > span')].map((e) => e.textContent)`);
+  ok(card[0] === `Proposal: 2 files changed · base ${A.base.slice(0, 7)} · proposal ${A.proposal.slice(0, 7)}` && card[1] === "Review and merge…", "a task with a proposal: its card, the files changed and both commits, and says it opens the review, where Merge is", card);
   await P.ev(`document.querySelector('#task-view .proposal-card').click()`);
   await P.until(`!!document.querySelector('dialog.proposal[open] .sbpv .file')`, 20000);
   const rows = await P.ev(`[...document.querySelectorAll('dialog.proposal[open] .sbpv .file')].map((r) => r.textContent.slice(0, 60))`);
@@ -216,6 +220,7 @@ try {
   ok(closeSent?.proposal === r4 && closeSent?.seq === A.log.length - 1, "Close: tasks.close for the round shown, at the seq it was read at", { closeSent, log: A.log.length });
   await P.until(`!document.querySelector('dialog.proposal[open]') && document.querySelector('#tasks .task[data-task="${A.task}"] .chip')?.textContent === 'Closed'`);
   ok(true, "closed: the dialog goes, and the task's chip says Closed");
+  ok(await P.ev(`document.querySelector('#task-view .proposal-card .done.closed')?.textContent === 'Closed: not used' && !document.querySelector('#task-view .proposal-card .cta')`), "closed card: Closed: not used, no review action");
   await P.ev(`document.querySelector('#task-view .task-head .link').click()`);
   u = await ui();
   ok(!u.view && u.log, "Back to chats: the chat shown again", u);
@@ -224,7 +229,7 @@ try {
   ok(back.footer && back.seen, "A1: back in the chats: the access is the composer footer's icon again", back);
 
   // ---- a proposal's .tex: its diff, and the document rendered (the LaTeX page module's read-only preview), As proposed
-  //  and Before; on a host without the LaTeX editor, its diff only
+  //  and Before; in a build without the LaTeX editor, its diff only
   const TEX0 = "\\documentclass{article}\n\\begin{document}\n\\section{Introduction}\nHello.\n\\end{document}\n";
   const C = await H.addTask({ title: "Add a results section", status: "proposal", base: { "work/paper.tex": TEX0 }, proposal: { "work/paper.tex": TEX0.replace("\\end{document}", "\\section{Results}\nIt works.\n\\end{document}") } });
   await P.until(`!!document.querySelector('#tasks .task[data-task="${C.task}"]')`);
@@ -232,7 +237,10 @@ try {
   await P.until(`!!document.querySelector('#task-view .proposal-card')`);
   await P.ev(`document.querySelector('#task-view .proposal-card').click()`);
   await P.until(`!!document.querySelector('dialog.proposal[open] .sbpv pre.diff')`, 20000);
-  const latexHere = process.env.AGENTS_LATEX === "1";
+  // (whether this web/dist has the LaTeX editor, the build's own answer: it is on wherever it is built (no host list,
+  //  #18147), so a default build renders the document too; AGENTS_LATEX=1 insists that it has it)
+  const latexHere = existsSync(join(here, "..", "dist", "sagebrush-latex.js"));
+  if (process.env.AGENTS_LATEX === "1" && !latexHere) throw new Error("AGENTS_LATEX=1 but this web/dist has no sagebrush-latex.js");
   if (latexHere) {
     // (P.until only waits (it resolves to the time it took, 0 when already true): each check reads the page itself)
     const texShown = () => P.ev(`document.querySelector('dialog.proposal[open] .tex-rendered .tex-preview')?.textContent ?? ''`);
@@ -248,7 +256,7 @@ try {
     ok(/Introduction/.test(beforeText) && !/Results/.test(beforeText), "Before: the document as it was rendered in its place (no Results section)", beforeText.slice(0, 200));
   } else {
     await sleep(500);
-    ok(await P.ev(`!document.querySelector('dialog.proposal[open] .tex-rendered') && !document.querySelector('dialog.proposal[open] .file .msg')`), "a proposal's .tex where this host has no LaTeX editor: its diff only, nothing said");
+    ok(await P.ev(`!document.querySelector('dialog.proposal[open] .tex-rendered') && !document.querySelector('dialog.proposal[open] .file .msg')`), "a proposal's .tex in a build without the LaTeX editor: its diff only, nothing said");
   }
   await P.ev(`document.querySelector('dialog.proposal[open] .x').click()`);
   await P.ev(`document.querySelector('#task-view .task-head .link').click()`);
@@ -287,6 +295,15 @@ try {
   await P.ev(`document.querySelector('dialog.sheet[open] button[type=submit]').click()`);
   await sleep(200);
   ok(/No documents/.test(await P.ev(`document.querySelector('dialog.sheet[open] .msg').textContent`)) && !H.got.some((m) => m.method === "tasks.start"), "Start with no documents: says so, nothing sent");
+  // (a document that isn't in the workspace: said so, with what to do, nothing sent)
+  await P.ev(`(() => { const i = document.querySelector('#delegate-add'); i.value = 'work/absent.md'; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })); document.querySelector('dialog.sheet[open] button[type=submit]').click(); })()`);
+  await P.until(`/isn't in this workspace yet/.test(document.querySelector('dialog.sheet[open] .msg')?.textContent ?? '')`, 5000).catch(() => {});
+  const absent = await P.ev(`document.querySelector('dialog.sheet[open] .msg').textContent`);
+  ok(absent === "work/absent.md isn't in this workspace yet: create it first (Files…), or choose a file that's there." && !H.got.some((m) => m.method === "tasks.start"), "Start with a document that isn't in the workspace: said so, with what to do; nothing sent", absent);
+  await P.ev(`[...document.querySelectorAll('dialog.sheet[open] .docs li')].find((l) => l.dataset.path === 'work/absent.md').querySelector('button').click()`);
+  // (the title is optional: emptied, Start takes the task's first line)
+  await P.ev(`(() => { const t = document.querySelector('dialog.sheet[open] #delegate-title'); t.value = ''; t.dispatchEvent(new Event('input')); })()`);
+  ok(!(await P.ev(`document.querySelector('dialog.sheet[open] #delegate-title').required`)), "the title isn't required");
   await P.ev(`(() => { const i = document.querySelector('#delegate-add'); i.value = 'work/notes.txt'; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })); document.querySelector('dialog.sheet[open] button[type=submit]').click(); })()`);
   await hostUntil(() => H.got.some((m) => m.method === "tasks.start"));
   const start = H.got.find((m) => m.method === "tasks.start")?.params;
@@ -380,6 +397,23 @@ try {
   await P.until(`document.querySelector('#connect').textContent === 'Connected' && document.querySelectorAll('#tasks button.task').length === ${before?.length ?? -1}`, 20000);
   ok(!(await P.ev(`document.querySelector('#tasks').classList.contains('away')`)), "#1622: connected again: the list is the agent's own again, its tasks open");
 
+  // ---- the next UI: the same switch, Delegate… and tasks (the list without its heading); a task opened from Home, where
+  //      the chat isn't shown: its view in the chat's place
+  await P.navigate(`${site}/agents/?ui=next&chat`);
+  await P.until(`document.querySelector('#connect').textContent === 'Connected' && document.querySelectorAll('#tasks button.task').length === ${before?.length ?? -1}`, 20000).catch(() => {});
+  u = await ui();
+  const heading = () => P.ev(`(() => { const h = document.querySelector('#tasks .tasks-h'); return !!h && h.offsetParent !== null; })()`);
+  ok(u.sw === "Delegate: on" && u.btn && same(u.tasks, before) && !(await heading()), "the next UI: the Delegate switch, Delegate… and the tasks are shown, with no Tasks heading", { u, before });
+  await P.ev(`document.querySelector('#brand').click()`);
+  await P.until(`document.body.classList.contains('file-main')`, 10000).catch(() => {});
+  await P.ev(`document.querySelector('#tasks .task[data-task="${A.task}"]').click()`);
+  await P.until(`!document.body.classList.contains('file-main') && !!document.querySelector('#task-view h2')?.offsetParent`, 10000).catch(() => {});
+  const fromHome = await P.ev(`({ home: document.body.classList.contains('file-main'), title: document.querySelector('#task-view h2')?.offsetParent ? document.querySelector('#task-view h2').textContent : null, chat: /[?&]chat=/.test(location.search) })`);
+  ok(!fromHome.home && fromHome.title === "Factor the polynomial" && fromHome.chat, "the next UI: a task clicked in Home opens in the chat's place", fromHome);
+  await P.navigate(`${site}/agents/?ui=classic`);
+  await P.until(`document.querySelector('#connect').textContent === 'Connected' && document.querySelectorAll('#tasks button.task').length === ${before?.length ?? -1}`, 20000);
+  ok(await heading(), "the classic page: the tasks under their heading, as before");
+
   // ---- the switch off: the running tasks closed first (ticked), Delegate… disabled while it turns off, then the host told
   await P.ev(`document.querySelector('#delegate-switch').click()`);
   await P.until(`!!document.querySelector('#delegate-also-close')`);
@@ -403,11 +437,15 @@ try {
   // ---- an agent that runs a task's code (delegate.run, 0.8.13 on Linux): May run code offered, and ticked by default
   //      where the thread may run code (#1612's ruling)
   H.features = [...H.features, "delegate.run"];
+  ok((await P.ev(`localStorage.getItem('sb-delegate-wanted-v1:claude-code:Claude Code')`)) === null, "turned off: the kept choice forgotten");
+  // (a choice kept on: the next pairing's Allow dialog opens with Delegate tasks ticked)
+  await P.ev(`localStorage.setItem('sb-delegate-wanted-v1:claude-code:Claude Code', '1')`);
   await P.navigate(`${site}/agents/?pair=123-456&port=${H.port}`);
   await P.until(`[...document.querySelectorAll('.sbag-dlg button')].some((b) => b.textContent === 'Connect')`, 30000);
   await P.ev(`[...document.querySelectorAll('.sbag-dlg button')].find((b) => b.textContent === 'Connect').click()`);
   await P.until(`[...document.querySelectorAll('.sbag-dlg button')].some((b) => b.textContent === 'Allow')`, 30000);
-  await P.ev(`(() => { const d = [...document.querySelectorAll('.sbag-dlg')].at(-1); const all = [...d.querySelectorAll('label')].find((l) => l.textContent.startsWith('Everything')).querySelector('input'); all.checked = true; all.dispatchEvent(new Event('change')); [...d.querySelectorAll('button')].find((b) => b.textContent === 'Allow').click(); })()`);
+  ok((await P.ev(`[...[...document.querySelectorAll('.sbag-dlg')].at(-1).querySelectorAll('label')].find((l) => l.textContent === 'Delegate tasks')?.querySelector('input').checked`)) === true, "a choice kept on: the next pairing's Allow dialog has Delegate tasks ticked");
+  await P.ev(`(() => { const d = [...document.querySelectorAll('.sbag-dlg')].at(-1); const all = [...d.querySelectorAll('label')].find((l) => l.textContent.startsWith('Everything')).querySelector('input'); all.checked = true; all.dispatchEvent(new Event('change')); [...d.querySelectorAll('label')].filter((l) => l.textContent === 'Delegate tasks').forEach((l) => { l.querySelector('input').checked = false; }); [...d.querySelectorAll('button')].find((b) => b.textContent === 'Allow').click(); })()`);
   await P.until(`document.querySelector('#connect').textContent === 'Connected' && !!document.querySelector('#delegate-switch')?.offsetParent`);
   await P.ev(`document.querySelector('#delegate-switch').click()`);
   await P.until(`!!document.querySelector('dialog.delegate-dlg[open]')`);
@@ -417,7 +455,18 @@ try {
   await P.until(`!!document.querySelector('dialog.sheet[open]')`);
   const runs = await P.ev(`(() => { const r = document.querySelector('dialog.sheet[open] #delegate-run'); return { disabled: r.disabled, checked: r.checked, note: r.closest('.field').querySelector('small').textContent, threadRuns: !!document.querySelector('.sbag-bar .chip')?.title.includes('may run code') }; })()`);
   ok(runs.threadRuns && !runs.disabled && runs.checked && runs.note === "Fixed for this task once it starts.", "an agent that offers delegate.run: May run code can be chosen, and starts ticked as the thread may run code", runs);
-  await P.ev(`[...document.querySelectorAll('dialog.sheet[open] button')].find((b) => b.textContent === 'Cancel').click()`);
+  // At the old cut, the emoji's high surrogate alone made tasks.list reject the new task.
+  const prompt = "a".repeat(78) + "😀z";
+  await P.ev(`(() => {
+    document.querySelector('#delegate-prompt').value = ${JSON.stringify(prompt)};
+    document.querySelector('#delegate-title').value = '';
+    document.querySelector('#delegate-add').value = 'work/notes.txt';
+    document.querySelector('dialog.sheet[open] button[type=submit]').click();
+  })()`);
+  await P.until(`!document.querySelector('dialog.sheet[open]')`);
+  const listed = await P.ev(`document.querySelector('#tasks .task.on .t')?.textContent`);
+  const opened = await P.ev(`document.querySelector('#task-view')?.offsetParent && document.querySelector('#task-view h2')?.textContent`);
+  ok(listed === prompt && opened === prompt, "blank title at the emoji boundary: task listed and opened with its full first line", { listed, opened });
   ok(P.errors.length === 0, "no page errors", P.errors);
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e));

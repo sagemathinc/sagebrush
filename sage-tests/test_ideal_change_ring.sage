@@ -1,5 +1,5 @@
 # An ideal moved to another polynomial ring takes that ring's term order (the
-# sagebook, p. 208: J_lex.change_ring(R_invlex) kept the lex basis; astra's
+# sagebook, p. 208: J_lex.change_ring(R_invlex) kept the lex basis; the correctness review's
 # HUNT-E4A-1)
 R_lex.<x,y> = PolynomialRing(QQ, order='lex')
 J_lex = (x*y+x+y^2+1, x^2*y+x*y^2+1)*R_lex; print(J_lex.gens())

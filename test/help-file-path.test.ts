@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 
 // A help page's File: line names a library module as lib/<module>.py wherever the library was loaded from: the
 // bundle's /$pyjs/lib/, or a checkout's lib/ in the development CLI, with "/" or Windows' "\" separators. It never
-// prints one machine's path (the examples' leak check, #543; daybreak3's DB3-543-1 for Windows). Paths outside the
+// prints one machine's path (the examples' leak check, #543; the hardening review's DB3-543-1 for Windows). Paths outside the
 // library, a sibling folder such as lib2/ or lib_old/ included, are shown as they are.
 test("help's File: line: the library's own files as lib/<module>.py on every platform; other paths as they are", () => {
   const f = join(mkdtempSync(join(tmpdir(), "help-file-")), "check.py");

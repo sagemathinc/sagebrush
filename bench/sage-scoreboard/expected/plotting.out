@@ -1,0 +1,41 @@
+plot-repr	Graphics object consisting of 1 graphics primitive
+plot-bounds	(-1.0, 2.0)
+plot-ymin-ymax	(0.0, 4.0)
+plot-sum	2
+plot-list	3
+plot-options	'red'
+plot-legend	'sin'
+plot-function-python	Graphics object consisting of 1 graphics primitive
+plot-poly	Graphics object consisting of 1 graphics primitive
+plot-axes-labels	None
+plot-aspect	1.0
+plot-bad-range	!TypeError
+point-repr	Graphics object consisting of 1 graphics primitive
+points-len	Graphics object consisting of 1 graphics primitive
+line	Graphics object consisting of 1 graphics primitive
+circle	Graphics object consisting of 1 graphics primitive
+polygon	Graphics object consisting of 1 graphics primitive
+text	Graphics object consisting of 1 graphics primitive
+arrow	Graphics object consisting of 1 graphics primitive
+disk	Graphics object consisting of 1 graphics primitive
+graphics-sum-count	3
+empty-graphics	Graphics object consisting of 0 graphics primitives
+parametric-plot	Graphics object consisting of 1 graphics primitive
+polar-plot	Graphics object consisting of 1 graphics primitive
+implicit-plot	Graphics object consisting of 1 graphics primitive
+contour-plot	Graphics object consisting of 1 graphics primitive
+density-plot	Graphics object consisting of 1 graphics primitive
+list-plot	Graphics object consisting of 1 graphics primitive
+list-plot-pairs	Graphics object consisting of 1 graphics primitive
+bar-chart	Graphics object consisting of 1 graphics primitive
+region-plot	Graphics object consisting of 1 graphics primitive
+vector-field	Graphics object consisting of 1 graphics primitive
+plot3d-repr	Graphics3d Object
+parametric-plot3d	Graphics3d Object
+sphere	Graphics3d Object
+point3d	Graphics3d Object
+graphics-array	Graphics Array of size 1 x 2
+graphics-array-shape	2
+ellcurve-plot	Graphics object consisting of 2 graphics primitives
+matrix-plot	Graphics object consisting of 1 graphics primitive
+complex-plot	Graphics object consisting of 1 graphics primitive

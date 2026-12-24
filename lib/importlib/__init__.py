@@ -10,7 +10,8 @@ import operation (_pyjs_import.find_and_load), never through
 builtins.__import__ or importlib.__import__, whoever replaced them, and
 returns the module itself, as _bootstrap._gcd_import does. What this runtime can't do is refused, never
 approximated: reload() (a module is not re-executed here), and the
-submodules it does not have (util, machinery, abc, resources) are missing,
+submodules util and resources have what this runtime can do, and the ones it
+does not have (machinery, abc) are missing,
 an ImportError.
 """
 import sys
@@ -113,7 +114,8 @@ def reload(module):
     lib = _os.path.dirname(_os.path.dirname(__file__)) + _os.sep
     if isinstance(path, str) and path.endswith((".py", ".sage")) and not path.startswith(lib):
         try:
-            with open(path) as fh:
+            # (bytes: compile() reads them in the codec their coding declaration names)
+            with open(path, "rb") as fh:
                 src = fh.read()
         except OSError:
             src = None

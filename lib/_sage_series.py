@@ -8,6 +8,7 @@ A series is x^v (c_0 + c_1 x + ...) + O(x^prec), stored as the valuation v,
 the coefficients c_i (c_0 nonzero) and the absolute precision prec (None for
 an exact element, a polynomial)."""
 
+import math as _math
 from fractions import Fraction as _F
 
 
@@ -27,7 +28,9 @@ def _series_ring_from_list(base, names):
     flat = []
     for t in names:
         flat += [u.strip() for u in str(t).split(",")] if "," in str(t) else [str(t)]
-    names = _sage_poly.ring_names(flat) if flat else ["x"]
+    if not flat:
+        raise TypeError("power series rings must have at least one variable")
+    names = _sage_poly.ring_names(flat)
     if len(names) > 1:
         raise NotImplementedError("multivariate power series rings are not available in sagebrush yet")
     return PowerSeriesRing(base, names[0])
@@ -147,10 +150,21 @@ def PowerSeriesRing(base, name=None, arg2=None, names=None, sparse=False, defaul
     if multi:
         # (Sage: a multivariate power series ring, PowerSeriesRing(QQ, 'x,y') or (QQ, 1, 'x'))
         raise NotImplementedError("multivariate power series rings are not available in sagebrush yet")
-    key = ("P", id(base), str(name), int(default_prec))
+    _check_implementation(base, kwds.get("implementation"))
+    key = ("P", id(base), str(name), int(default_prec), bool(sparse))
     if key not in _RINGS:
-        _RINGS[key] = SeriesRing_(base, str(name), int(default_prec), False)
+        _RINGS[key] = SeriesRing_(base, str(name), int(default_prec), False, bool(sparse))
     return _RINGS[key]
+
+
+def _check_implementation(base, impl):
+    """Sage's implementations of the underlying polynomials: None, 'pari' and 'generic'; another
+    name is refused (it was ignored)."""
+    if impl is None or impl in ("pari", "generic"):
+        return
+    if impl == "mpoly":
+        raise AssertionError()
+    raise ValueError("unknown implementation %r for dense polynomial rings over %r" % (impl, base))
 
 
 def LaurentSeriesRing(base, name=None, arg2=None, names=None, sparse=False, default_prec=None, **kwds):
@@ -166,13 +180,15 @@ def LaurentSeriesRing(base, name=None, arg2=None, names=None, sparse=False, defa
     # (as Sage: every name is checked, and the ring is in the first one,
     # LaurentSeriesRing(QQ, 'x,y') in x and (QQ, 2, 'x') in x0)
     name, multi, default_prec = _series_names(name, arg2, names, default_prec, laurent=True)
-    key = ("L", id(base), str(name), int(default_prec))
+    _check_implementation(base, kwds.get("implementation"))
+    key = ("L", id(base), str(name), int(default_prec), bool(sparse))
     if key not in _RINGS:
-        _RINGS[key] = SeriesRing_(base, str(name), int(default_prec), True)
+        _RINGS[key] = SeriesRing_(base, str(name), int(default_prec), True, bool(sparse))
     return _RINGS[key]
 
 
-class SeriesRing_:
+from _parents import ParentMethods as _ParentMethods  # Sage's generic parent methods (defaults)
+class SeriesRing_(_ParentMethods):
     """A power series ring or Laurent series ring.
 
     EXAMPLES::
@@ -181,8 +197,14 @@ class SeriesRing_:
         10
     """
 
-    def __init__(self, base, name, default_prec, laurent):
+    @property
+    def cardinality(self):
+        # Sage's series rings have no cardinality (AttributeError), so the parent defaults' one is hidden
+        raise AttributeError("'%s' object has no attribute 'cardinality'" % type(self).__name__)
+
+    def __init__(self, base, name, default_prec, laurent, sparse=False):
         self._base, self._name, self._dp, self._laurent = base, name, default_prec, laurent
+        self._sparse = sparse  # (a sparse ring is another ring, printed so, as Sage's)
         sa = _sa()
         self._exact = base is sa.QQ or base is sa.ZZ
 
@@ -205,16 +227,16 @@ class SeriesRing_:
         return a / b
 
     def __repr__(self):
-        return "%s Series Ring in %s over %r" % ("Laurent" if self._laurent else "Power", self._name, self._base)
+        return "%s%s Series Ring in %s over %r" % ("Sparse " if self._sparse else "", "Laurent" if self._laurent else "Power", self._name, self._base)
 
     def _latex_(self):
         return "%s[[%s]]" % (getattr(self._base, "_latex_", lambda: repr(self._base))(), self._name)
 
     def __eq__(self, o):
-        return isinstance(o, SeriesRing_) and (o._base, o._name, o._laurent) == (self._base, self._name, self._laurent)
+        return isinstance(o, SeriesRing_) and (o._base, o._name, o._laurent, o._sparse) == (self._base, self._name, self._laurent, self._sparse)
 
     def __hash__(self):
-        return hash((repr(self._base), self._name, self._laurent))
+        return hash((repr(self._base), self._name, self._laurent, self._sparse))
 
     def base_ring(self):
         """The ring of coefficients.
@@ -307,7 +329,7 @@ class SeriesRing_:
             sage: QQ[['x']].laurent_series_ring()
             Laurent Series Ring in x over Rational Field
         """
-        return LaurentSeriesRing(self._base, self._name, self._dp)
+        return LaurentSeriesRing(self._base, self._name, self._dp, sparse=self._sparse)
 
     def power_series_ring(self):
         """The power series ring with the same variable.
@@ -317,7 +339,7 @@ class SeriesRing_:
             sage: LaurentSeriesRing(QQ, 'x').power_series_ring()
             Power Series Ring in x over Rational Field
         """
-        return PowerSeriesRing(self._base, self._name, self._dp)
+        return PowerSeriesRing(self._base, self._name, self._dp, sparse=self._sparse)
 
     def characteristic(self):
         """The characteristic of the base ring.
@@ -355,24 +377,95 @@ class SeriesRing_:
     def _zero(self):
         return self._base(0)
 
-    def __call__(self, x=0, prec=None):
-        """Convert x (a number, polynomial, series, list of coefficients).
+    def __call__(self, x=0, *args, **kwds):
+        """Convert x (a number, polynomial, series, list of coefficients):
+        R(x, prec) for a power series ring, L(x, n, prec) = x t^n + O(t^prec)
+        for a Laurent series ring (n is where the coefficients start, not a
+        precision: Sage's).
 
         EXAMPLES::
 
             sage: R.<t> = QQ[[]]; R([1, 2, 3]), R(1/(1 - t)), R(5)
             (1 + 2*t + 3*t^2, 1 + t + t^2 + t^3 + t^4 + t^5 + t^6 + t^7 + t^8 + t^9 + t^10 + t^11 + t^12 + t^13 + t^14 + t^15 + t^16 + t^17 + t^18 + t^19 + O(t^20), 5)
+            sage: L.<u> = LaurentSeriesRing(QQ); L([1], -1), L([1, 2], -1), L([1], 3)
+            (u^-1, u^-1 + 2, u^3)
+            sage: R({1: 1, 3: 2}), L({-1: 1})
+            (t + 2*t^3, u^-1)
+
+        A symbolic expression converts by the ring's own variable, but one with a variable in it
+        doesn't mix with a series; a symbolic constant does (Sage refuses that)::
+
+            sage: S.<q> = QQ[[]]; S(SR.var('q')^2 + 1), q == SR.var('q'), q == SR.var('v')
+            (1 + q^2, False, False)
+            sage: q + SR(3)  # sagebrush only
+            3 + q
+
+        Arguments beyond those are refused, as Sage's (they were dropped)::
+
+            sage: for f in (lambda: L([1], 0, 4, 5), lambda: R([1], 2, prec=3)):
+            ....:     try:
+            ....:         f()
+            ....:     except TypeError:
+            ....:         print("TypeError")
+            TypeError
+            TypeError
+
+        A dict's exponent span is admitted before its coefficient list is made::
+
+            sage: try:
+            ....:     R({0: 1, 10^12: 1})
+            ....: except MemoryError as e:
+            ....:     print(type(e).__name__, e.allowance_for)
+            SagebrushMemoryError one series
         """
+        if self._laurent:
+            # (Sage's signatures, (x, n=0, prec=infinity) and (f, prec=infinity, check=True): an
+            # extra argument, or one given twice, is a TypeError, not dropped)
+            n, prec = _laurent_args(*args, **kwds)
+            r = self._element(x, None)
+            n = int(n)
+            if n:
+                r = Series(self, r._v + n, r._c, r._prec + n if r._prec is not None else None)
+            return r.add_bigoh(prec) if prec is not None else r
+        prec = _power_args(*args, **kwds)
+        return self._element(x, prec)
+
+    def _element(self, x, prec):
+        """x converted, to precision prec."""
         if isinstance(x, Series):
             if x._R is self:
                 r = x
+            elif x._R is self._base:
+                # (a coefficient, in the other variable)
+                r = Series(self, 0, [x], None)
             else:
                 if not self._laurent and x._v < 0:
                     raise TypeError("self is not a power series")
                 r = Series(self, x._v, [self._base(c) for c in x._c], x._prec)
             return r.add_bigoh(prec) if prec is not None else r
         if isinstance(x, (list, tuple)):
-            r = Series(self, 0, [self._base(c) for c in x], None)
+            r = Series(self, 0, [self._coefficient(c) for c in x], None)
+            return r.add_bigoh(prec) if prec is not None else r
+        if isinstance(x, dict):
+            # (exponent: coefficient, as Sage's R({1: 1}), x; it was converted as a scalar)
+            if not x:
+                r = Series(self, 0, [], None)
+            else:
+                lo = min(int(e) for e in x)
+                if lo < 0 and not self._laurent:
+                    raise ValueError("series has negative valuation")
+                span = max(int(e) for e in x) - lo + 1
+                # (the dense coefficient list spans the exponents, admitted first: R({10^9: 1}) is a
+                # 10^9-slot list from a one-entry dict)
+                _admit_slots(span, "a series from a dict of exponents")
+                c = [self._base(0)] * span
+                for e, a in x.items():
+                    c[int(e) - lo] = self._coefficient(a)
+                r = Series(self, lo, c, None)
+            return r.add_bigoh(prec) if prec is not None else r
+        if _is_symbolic(x):
+            from _sage_series_coerce import from_symbolic
+            r = from_symbolic(x, self)
             return r.add_bigoh(prec) if prec is not None else r
         # an element of the base (or of a ring that coerces into it) is a constant, whatever its
         # variable is called (a in QQ['a'][[x]], and x in QQ['x'][[x]]: Sage's a*x, x*x); another
@@ -392,6 +485,9 @@ class SeriesRing_:
     def _coefficient(self, c):
         """c in the base; an element of GF(p) that the base does not take, by its integer lift
         (Sage's S(GF(5)['x'].gen()) over K['x'] is the series x)."""
+        if _is_symbolic(c):
+            from _sage_series_coerce import from_symbolic
+            return from_symbolic(c, self._base)
         try:
             return self._base(c)
         except (TypeError, ValueError):
@@ -410,11 +506,46 @@ class SeriesRing_:
                 and not _coerces_into(x, self._base) and _variable_of(x) in (None, self._name))
 
     def __contains__(self, x):
+        if _foreign_symbol(x, self._base):
+            return False  # (a symbolic q converts, but is not equal to the series q)
         try:
             self(x)
             return True
         except (TypeError, ValueError):
             return False
+
+
+def _is_symbolic(o):
+    """Whether o is a symbolic expression, a truncated symbolic series included."""
+    return type(o).__name__ in ("Expression", "_SeriesExpr")
+
+
+def _symbolic_factor(R, o):
+    """o as a factor or divisor of a series in R: over the symbolic ring a truncated symbolic series
+    is one coefficient there (Sage's action), where R(o) and a sum expand it."""
+    if type(o).__name__ == "_SeriesExpr" and _symbolic_base(R._base):
+        return Series(R, 0, [R._coefficient(o)], None)
+    return o
+
+
+def _symbolic_base(B):
+    """Whether B is the symbolic ring or a ring of polynomials or series over it: symbolic
+    variables are among its elements."""
+    while type(B).__name__ != "_SymbolicRing":
+        if not hasattr(B, "base_ring"):
+            return False
+        k = B.base_ring()
+        if k is B or k is None:
+            return False
+        B = k
+    return True
+
+
+def _foreign_symbol(o, B):
+    """Whether o is a symbolic expression in some variable, and series over B take no such
+    coefficient: it doesn't mix with them, whatever the variable is called (Sage: the series q and
+    the symbolic q have no common parent, and are not equal)."""
+    return _is_symbolic(o) and not _symbolic_base(B) and (type(o).__name__ == "_SeriesExpr" or bool(o._names()))
 
 
 def _coerces_into(x, B):
@@ -440,6 +571,8 @@ def _coerces_into(x, B):
 def _inexact_parent(o):
     """The field of o when o is an inexact real or complex number (RR, RDF, CC, CDF, RealField(p),
     ComplexField(p), a float literal), else None."""
+    if type(o) in (float, complex):
+        return _sa().RDF if type(o) is float else _sa().CDF  # (Python's own, as Sage's coercion)
     if isinstance(o, bool) or not hasattr(o, "parent"):
         return None
     try:
@@ -452,6 +585,43 @@ def _inexact_parent(o):
 def _names(R):
     """A ring's variable names as a tuple."""
     return tuple(R.variable_names()) if hasattr(R, "variable_names") else (R.variable_name(),)
+
+
+def _foreign_nf(o, B):
+    """Whether o is an element of a number field that doesn't coerce into the
+    base B (_foreign_field)."""
+    return type(o).__name__ == "NumberFieldElement" and _foreign_field(o.parent(), B)
+
+
+def _foreign_nf_ring(o, B):
+    """Whether o is an element of a ring over a number field (K['x'] and the
+    like) that doesn't coerce into the base B (_foreign_field): its
+    coefficients convert when rational, but q + K['x'].gen() over QQ[[u]] is a
+    TypeError, as Sage and master."""
+    try:
+        P = o.parent()
+        k = P.base_ring()
+    except Exception:
+        return False
+    if k is P or not _number_field(k) or not _foreign_field(k, B):
+        return False
+    # (a zero series or polynomial converts, as on master: u / L['u'](0) is a
+    # ZeroDivisionError; a zero vector is refused, as master: u + vector(L, [0, 0]))
+    from _sage_nfpoly import _is_zero_elt
+    return not _is_zero_elt(o)
+
+
+def _foreign_field(K, B):
+    """Whether the number field K has no coercion into the base B, where B is
+    QQ, ZZ, a p-adic ring or another number field: their conversion takes a
+    rational element of K (K2(x), QQ(x), Qp(x)), but mixed arithmetic is
+    coercion, which refuses it, as Sage (u + L(3) over K[[u]] or Qp(5)[[u]] is
+    a TypeError; over QQ[[u]] or ZZ[[u]] Sage's pushout into L is #3761, a
+    TypeError here as on master).  Other bases convert as they did."""
+    if K is B:
+        return False
+    sa = _sa()
+    return B is sa.QQ or B is sa.ZZ or _number_field(B) or _is_padic(B)
 
 
 def _number_field(K):
@@ -488,8 +658,93 @@ def _variable_of(x):
         return None
 
 
+def _residues(B):
+    """Whether B is a ring of residues: Z/n, GF(p) or GF(p^k)."""
+    return type(B).__name__ in ("IntegerModRing_", "FiniteField_ext")
+
+
+def _residue_ring(B, S):
+    """The common ring of the coefficient rings B and S when at least one is a ring of residues:
+    S where ZZ, or B, coerces into S; Z/gcd(m, n) for Z/m and Z/n; None where there is none (QQ, a
+    number field, residues of coprime characteristics, GF(49, 'a') and GF(49, 'b')).  False when the
+    rule does not apply.
+
+    EXAMPLES::
+
+        sage: from _sage_series import _residue_ring
+        sage: _residue_ring(ZZ, GF(7)), _residue_ring(Zmod(12), Zmod(8)), _residue_ring(Zmod(14), GF(49, 'a'))
+        (Finite Field of size 7, Ring of integers modulo 4, Finite Field in a of size 7^2)
+        sage: _residue_ring(QQ, GF(7)), _residue_ring(Zmod(4), Zmod(9)), _residue_ring(ZZ, QQ)
+        (None, None, False)
+    """
+    sa = _sa()
+    rb, rs = _residues(B), _residues(S)
+    if not (rb or rs) or not all(r or R is sa.ZZ or R is sa.QQ or _number_field(R) for r, R in ((rb, B), (rs, S))):
+        return False
+    if S is B or S == B or S is sa.ZZ:
+        return B
+    if B is sa.ZZ:
+        return S
+    if not (rb and rs):
+        return None
+    m, n = int(B.characteristic()), int(S.characteristic())
+    g = _math.gcd(m, n)
+    eb, es = type(B).__name__ == "FiniteField_ext", type(S).__name__ == "FiniteField_ext"
+    # (Z/1, the zero ring, takes every Z/n, but no field GF(q), as Sage)
+    if g == 1 and (eb or es or B._is_gf or S._is_gf or 1 not in (m, n)):
+        return None
+    if eb and es:
+        # (one field in another only by Sage's own embeddings, between fields given no name (GF(16), GF(4, prefix='w')))
+        from _sage_ff import _ff_embeds
+        if _ff_embeds(S, B):
+            return B
+        if _ff_embeds(B, S):
+            return S
+        if B._prefix is None or B._prefix != S._prefix:
+            return None
+        return sa.GF(g ** _math.lcm(int(B.degree()), int(S.degree())), prefix=B._prefix)
+    if eb or es:
+        return B if eb else S
+    # (GF(p) before Z/p)
+    for R in sorted((B, S), key=lambda R: not R._is_gf):
+        if R._n == g:
+            return R
+    return sa.Zmod(g)
+
+
+def _check_point(B, x):
+    """Refuse the series x as the point of a polynomial over B when the residues of the one don't meet
+    the coefficients of the other (Sage's TypeError)."""
+    if _residue_ring(B, x._R._base) is None:
+        raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (B, x._R))
+
+
+def _point_ring(B, S):
+    """The ring where a series over B and a point with coefficients in S meet, for ZZ, QQ, residues and
+    number fields; None where they don't; False for the other rings."""
+    T = _residue_ring(B, S)
+    if T is not False:
+        return T
+    sa = _sa()
+    if not all(R is sa.ZZ or R is sa.QQ or _number_field(R) for R in (B, S)):
+        return False
+    return B if _coef_coerces(S, B) else S if _coef_coerces(B, S) else False
+
+
 def _is_padic(B):
     return type(B).__name__ in ("pAdicRingCappedRelative", "pAdicFieldCappedRelative")
+
+
+def _finite_base(B):
+    return type(B).__name__ in ("IntegerModRing_", "FiniteField_ext")
+
+
+def _integral_domain(B):
+    """Whether the coefficient ring B has no zero divisors (Zmod(n) has, for n not a prime, and
+    polynomials over it)."""
+    while _poly_base(B):
+        B = B.base_ring()
+    return type(B).__name__ != "IntegerModRing_" or bool(_sa().is_prime(B.characteristic()))
 
 
 def _frac(B):
@@ -515,10 +770,22 @@ def _poly_elt(o):
         return False
 
 
+def _polynomial(o):
+    """Whether o is a polynomial, over an inexact field too."""
+    return _poly_elt(o) or type(o).__name__ in ("PolynomialInexact", "Polynomial_padic")
+
+
 def _poly_base(B):
     """Whether B is a polynomial ring (QQ['a'], ZZ['a'], GF(5)['a'], QQ['a,b']): not a
     field, so a quotient by a non-unit lands in its fraction field, as in Sage."""
     return type(B).__name__ in ("PolynomialRing_", "MPolynomialRing_", "PolynomialRing_ff_", "PolynomialRing_nf_")
+
+
+def _coefficient_order(B):
+    # A polynomial ring itself has infinite order even in finite characteristic.
+    while _poly_base(B):
+        B = B.base_ring()
+    return int(B.order())
 
 
 def _poly_unit(c, B):
@@ -532,7 +799,7 @@ def _poly_unit(c, B):
         return False
     if _is_zero(c0):
         return False
-    return c0 in (1, -1) if k is _sa().ZZ else True
+    return _is_unit(c0, k)
 
 
 def _is_unit(c, B):
@@ -541,8 +808,11 @@ def _is_unit(c, B):
         return c == 1 or c == -1
     if _is_padic(B):
         return not c.is_zero() and (B._field or c.valuation() == 0)
-    if _poly_base(B):
+    if _poly_base(B) or type(B).__name__.startswith(("PolynomialRing", "MPolynomialRing")):
+        # (over an inexact field too: a + 1 in RR['a'] was taken for a unit, and the division never ended)
         return _poly_unit(c, B)
+    if not _is_domain(B) and hasattr(c, "is_unit"):
+        return bool(c.is_unit())  # (2 is no unit of Zmod(4))
     return not _is_zero(c)
 
 
@@ -563,6 +833,41 @@ def _exact_quo(x, c, B):
             return None
         return q if _is_zero(r) else None
     return x / c
+
+
+def _sage_type_name(n):
+    """Sage's qualified class name of an index (in its error messages)."""
+    t = type(n).__name__
+    return {"_RealLiteral": "sage.rings.real_mpfr.RealLiteral", "RealNumber": "sage.rings.real_mpfr.RealNumber",
+            "Rational": "sage.rings.rational.Rational"}.get(t, t)
+
+
+
+def _laurent_args(n=0, prec=None):
+    """A Laurent series ring's arguments after x, as Sage's L(x, n, prec)."""
+    return n, prec
+
+
+def _power_args(prec=None, check=True):
+    """A power series ring's arguments after f, as Sage's R(f, prec, check)."""
+    return prec
+
+
+def _admit_slots(n, what):
+    """Admit a list of n coefficient slots (8 bytes of reference each, twice over for the
+    working copies) against a quarter of the heap, or raise the memory guard's refusal."""
+    import _capacity
+    need = 16 * n + 64
+    limit = _capacity.heap_figure() // 4
+    if need > limit:
+        import _memguard
+        raise _memguard.memory_guard(what, need, limit, "one series")
+
+
+def _is_domain(B):
+    """Whether the base ring is an integral domain (assumed when it does not say)."""
+    f = getattr(B, "is_integral_domain", None)
+    return True if f is None else bool(f())
 
 
 def _inexact(c):
@@ -616,6 +921,122 @@ def _latex_coeff(c):
     return lc, unit, atomic
 
 
+# (engine-bypass audit #2: the coefficients on a side from which an exact
+# product or power over QQ or ZZ takes engine/arith zseries, the report's
+# crossover)
+_SERIES_ENGINE_MIN = 32
+
+
+def _newton_reversion_base(B, c):
+    """Whether reverse() may use Newton's iteration over coefficients in B, for the linear
+    coefficient c: QQ, ZZ when c is 1 or -1, and exact fields (finite fields, number fields);
+    False when either is unknown."""
+    sa = _sa()
+    if B is sa.QQ:
+        return True
+    if B is sa.ZZ:
+        return c == 1 or c == -1
+    try:
+        if type(B).__name__ in ("IntegerModRing_", "FiniteField_ext"):
+            return B.is_field() is True
+        return B.is_exact() is True and B.is_field() is True
+    except Exception:
+        return False
+
+
+def _series_engine(B, a, b, n, k=None):
+    """The first n coefficients of a * b (b None: of a^k) by the engine's
+    series_mul (series_pow), coefficients in B; for B QQ or ZZ, n and each
+    side's length at least _SERIES_ENGINE_MIN.  Only the first n
+    coefficients of each side are sent (and their denominators cleared).
+    None otherwise, and when the engine refuses, for memory or past its own
+    bounds (4096-bit coefficients, 131072 terms, its exponent and output
+    estimates: a ValueError): the caller then computes them in Python, as
+    before, so the route refuses nothing."""
+    sa = _sa()
+    if (B is not sa.QQ and B is not sa.ZZ) or n < _SERIES_ENGINE_MIN or len(a) < _SERIES_ENGINE_MIN:
+        return None
+    if b is not None and len(b) < _SERIES_ENGINE_MIN:
+        return None
+    from _sagebrush_lib import linalg, poly
+    from math import lcm
+
+    def scaled(cs):
+        nd = [linalg._num_den(x) for x in cs]
+        d = lcm(*[q for _, q in nd])
+        return [x * (d // q) for x, q in nd], d
+
+    try:
+        na, da = scaled(a[:n])
+        if b is None:
+            r = poly.series_pow(na, k, n, da=da)
+        else:
+            nb, db = scaled(b[:n])
+            r = poly.series_mul(na, nb, n, da=da, db=db)
+    except (MemoryError, ValueError):
+        return None
+    return [B(x) for x in r]
+
+
+_SQRT_NEWTON_MIN = 64
+# (the coefficient size, in bits, past which the engine's series_mul refuses: Newton's inverse
+# root then has nothing fast to multiply with, and the term-by-term solution is the faster one)
+_SQRT_NEWTON_BITS = 4096
+
+
+def _mul_trunc(R, a, b, n, strict=False):
+    """The first n coefficients of a * b (lists of coefficients in R's base), by the engine's
+    series_mul when _series_engine takes them, else by the schoolbook product; with strict,
+    None instead when the engine refuses a product it was offered (n and both sides of
+    _SERIES_ENGINE_MIN terms or more; shorter ones are not offered and go to the schoolbook)."""
+    c = _series_engine(R._base, a, b, n)
+    if c is None and strict and min(n, len(a), len(b)) >= _SERIES_ENGINE_MIN:
+        return None
+    if c is None:
+        z = R._zero()
+        c = [z] * n
+        for i, x in enumerate(a[:n]):
+            if _is_zero(x):
+                continue
+            for j, y in enumerate(b[:n - i]):
+                c[i + j] = c[i + j] + x * y
+    return list(c[:n]) + [R._zero()] * (n - len(c))
+
+
+def _sqrt_newton(R, a, s0, n):
+    """The first n coefficients of the square root of the series with coefficients a (constant
+    term a[0] = s0^2, nonzero), with constant term s0: Newton's iteration h <- h + h(1 - a h^2)/2
+    for a^(-1/2), which doubles the number of exact coefficients each step (over QQ every step is
+    exact), with products by _mul_trunc; then the root is a * h.  None when its coefficients
+    would outgrow the engine (the k-th coefficient of a^(-1/2) has about k times the bits of
+    a/a[0]'s), judged first from a and then by any product the engine refuses: the caller then
+    solves term by term."""
+    from fractions import Fraction
+    from _sagebrush_lib import linalg
+    c0 = Fraction(*linalg._num_den(a[0]))
+    bits = 1
+    for x in a:
+        q = Fraction(*linalg._num_den(x)) / c0
+        bits = max(bits, q.numerator.bit_length(), q.denominator.bit_length())
+    if n * (bits + 2) > _SQRT_NEWTON_BITS:
+        return None
+    half = R._div(R._one(), R._base(2))
+    h = [R._div(R._one(), s0)]
+    k = 1
+    while k < n:
+        k = min(2 * k, n)
+        h2 = _mul_trunc(R, h, h, k, True)
+        e = h2 and _mul_trunc(R, a[:k], h2, k, True)
+        if e is None:
+            return None
+        d = [R._zero()] + [-x for x in e[1:]]
+        hd = _mul_trunc(R, h, d, k, True)
+        if hd is None:
+            return None
+        h = [(h[i] if i < len(h) else R._zero()) + hd[i] * half for i in range(k)]
+    return _mul_trunc(R, a, h, n, True)
+
+
 class Series:
     """A power series or Laurent series.
 
@@ -644,6 +1065,8 @@ class Series:
         (True, True, True)
     """
 
+    # (an element of a ring: iterable, as Sage's, but an entry, never a matrix or vector row)
+    _sb_ring_element = True
     __slots__ = ("_R", "_v", "_c", "_prec")
 
     def __init__(self, R, v, c, prec):
@@ -674,6 +1097,10 @@ class Series:
         """
         return self._R
 
+    def base_ring(self):
+        """The coefficient ring of the series."""
+        return self._R.base_ring()
+
     def prec(self):
         """The absolute precision (+Infinity for an exact series).
 
@@ -701,7 +1128,13 @@ class Series:
 
             sage: R.<t> = QQ[[]]; (t^2 + O(t^5)).precision_relative()
             3
+            sage: R(0).precision_relative(), R(1).precision_relative()
+            (0, +Infinity)
         """
+        # (no known term, an exact zero or O(t^p): nothing to be relative to,
+        # Sage's Python int 0)
+        if not self._c:
+            return 0
         if self._prec is None:
             return _sa().infinity
         return _sa().Integer(self._prec - self._v)
@@ -713,10 +1146,41 @@ class Series:
 
             sage: R.<t> = QQ[[]]; (t^2 + t^3 + O(t^5)).valuation()
             2
+            sage: O(t^5).valuation()
+            5
+            sage: L.<u> = LaurentSeriesRing(QQ); O(u^5).valuation()
+            +Infinity
+
+        A power series with no known term has its precision as valuation; a
+        Laurent series, infinity (Sage's two conventions).
         """
         if not self._c:
-            return self.prec()
-        return _sa().Integer(self._v)
+            return _sa().infinity if self._R._laurent else self.prec()
+        # (a leading coefficient that is zero to its precision, O(5^2), does not count: Sage's
+        # R([O(5^2), 1]).valuation() is 1)
+        k = next((i for i, c in enumerate(self._c) if bool(c)), None)
+        if k is None:
+            return _sa().infinity if self._prec is None or self._R._laurent else self.prec()
+        return _sa().Integer(self._v + k)
+
+    def valuation_zero_part(self):
+        """self divided by x^valuation.
+
+        EXAMPLES::
+
+            sage: R.<t> = QQ[[]]; (t^2 + t^3).valuation_zero_part(), (t + O(t^3)).valuation_zero_part()
+            (1 + t, 1 + O(t^2))
+            sage: R(0).valuation_zero_part()
+            Traceback (most recent call last):
+            ...
+            ValueError: power series has no valuation 0 part
+        """
+        v = self.valuation()
+        if v is _sa().infinity or not self._c:
+            raise ValueError("power series has no valuation 0 part")
+        v = int(v)
+        k = v - self._v
+        return Series(self._R, 0, self._c[k:], self._prec - v if self._prec is not None else None)
 
     def degree(self):
         """The largest exponent of a nonzero term.
@@ -729,6 +1193,31 @@ class Series:
         if not self._c:
             return _sa().Integer(-1)
         return _sa().Integer(self._v + len(self._c) - 1)
+
+    def __iter__(self):
+        """The coefficients, as list() (iteration by index alone would never
+        end: a coefficient past the precision is 0).
+
+        EXAMPLES::
+
+            sage: R.<t> = QQ[[]]; list(1 + 2*t + t^3 + O(t^5))
+            [1, 2, 0, 1]
+
+        A deliberate divergence (a coordinator ruling): equal series give
+        equal lists, the coefficients up to the last nonzero one. Sage 10.10
+        lists a p-adic series' explicit trailing zeros, so its two equal
+        series below give [1 + O(3^5), 0, 0] and 0 in each is True::
+
+            sage: R.<t> = PowerSeriesRing(Qp(3, 5))  # sagebrush only
+            sage: [(list(f), 0 in f) for f in (R([1, 0, 0]), (1 + t^3).add_bigoh(3))]  # sagebrush only
+            [([1 + O(3^5)], False), ([1 + O(3^5)], False)]
+        """
+        if not self._c:
+            # (no coefficient known, at any precision, even 0: list()'s own [0] over Qp and Zp,
+            # [] otherwise; indexing would read past the precision)
+            return iter(self.list())
+        start = self._v if (self._R._laurent or self._v < 0) else 0
+        return (self[start + k] for k in range(len(self.list())))
 
     def list(self):
         """The coefficients from x^0 (power series) or x^valuation.
@@ -806,7 +1295,15 @@ class Series:
             IndexError: coefficient not known
         """
         if isinstance(n, slice):
-            raise NotImplementedError("slices of series")
+            return self._slice(n)
+        if not isinstance(n, int) and type(n).__name__ != "Integer" and not (type(n).__name__ == "Rational" and n.denominator() == 1):
+            # (as Sage: an index past the terms, before the first or after the last, is 0, x[3/2] and
+            # x[1.5]; among them it must be an integer; truncated, x[3/2] was the coefficient of x)
+            if self._prec is not None and n >= self._prec:
+                raise IndexError("coefficient not known")
+            if n < (self._v if self._R._laurent else 0) or n > self.degree():
+                return self._zero_coef()
+            raise TypeError("'%s' object cannot be interpreted as an integer" % _sage_type_name(n))
         n = int(n)
         if self._prec is not None and n >= self._prec:
             raise IndexError("coefficient not known")
@@ -815,6 +1312,43 @@ class Series:
             from _sage_poly import _qq_coeff
             return _qq_coeff(c)
         return c
+
+    def _slice(self, sl):
+        """f[:n], the terms below x^n with f's precision, as Sage's (a power series)."""
+        if self._R._laurent:
+            raise NotImplementedError("slices of Laurent series")
+        if sl.step is not None:
+            raise IndexError("polynomial slicing with a step is not defined")
+        if sl.start is not None:
+            raise IndexError("polynomial slicing with a start is not defined")
+        if sl.stop is None:
+            return self
+        k = max(0, int(sl.stop) - self._v)
+        return Series(self._R, self._v, self._c[:k], self._prec)
+
+    def shift(self, n):
+        """self times x^n (for a power series, the terms that stay at a nonnegative exponent).
+
+        EXAMPLES::
+
+            sage: R.<t> = QQ[[]]; t.shift(1), (t + O(t^3)).shift(-1), t.shift(-2)
+            (t^2, 1 + O(t^2), 0)
+        """
+        n = int(n)
+        p = None if self._prec is None else self._prec + n
+        if self._R._laurent:
+            return Series(self._R, self._v + n, self._c, p)
+        v, c = self._v + n, self._c
+        if v < 0:
+            c, v = c[-v:], 0
+        return Series(self._R, v, c, None if p is None else max(p, 0))
+
+    def _zero_coef(self):
+        z = _out(self._R._zero())
+        if self._R._base is _sa().QQ:
+            from _sage_poly import _qq_coeff
+            return _qq_coeff(z)
+        return z
 
     def _coef(self, n):
         # the coefficient of x^n, 0 past the known ones (for the code here)
@@ -877,7 +1411,8 @@ class Series:
             return False
         c = self._c[0]
         B = self._R._base
-        return bool(c) if B.is_field() else (B(c).is_unit() if hasattr(B(c), "is_unit") else abs(int(c)) == 1)
+        # (over ZZ['a'] the constant term is a polynomial: int() of it raised TypeError)
+        return bool(c) if B.is_field() else _is_unit(B(c), B)
 
     # ---- printing
     def __repr__(self):
@@ -971,7 +1506,29 @@ class Series:
                 return Series(self._R, o._v, o._c, o._prec)
             if o._R._laurent and not self._R._laurent and o._R._base == self._R._base:
                 return o
+            # (a series over another number field: its coefficients convert
+            # when rational, but don't coerce: u + S(3), S over L, as Sage)
+            # (raised, as master's failed conversion did: Q(3) == S(3) is not
+            # silently False; a zero series converts, so u / S(0) is still a
+            # ZeroDivisionError)
+            if _number_field(o._R._base) and o._R._base is not self._R._base:
+                from _sage_series_coerce import embeds
+                if embeds(self._R._base):
+                    return o._over(self._R._base, laurent=self._R._laurent or o._R._laurent)
+            if _number_field(o._R._base) and _foreign_field(o._R._base, self._R._base) and any(not _is_zero(c) for c in o._c):
+                raise TypeError("no canonical coercion from %s to %s" % (o._R, self._R))
             return self._R(o)
+        if type(o).__name__ == "NumberFieldElement" and o.parent() is not self._R._base:
+            from _sage_series_coerce import convert, embeds
+            if embeds(self._R._base):
+                return self._R(convert(o, self._R._base))
+        if _foreign_nf(o, self._R._base) or _foreign_nf_ring(o, self._R._base) or _foreign_symbol(o, self._R._base):
+            return None
+        if _residues(self._R._base) and (isinstance(o, float) or _inexact_parent(o) is not None):
+            return None
+        if type(self._R._base).__name__ == "PolynomialRingInexact" and _polynomial(o) and _names(o.parent()) == _names(self._R._base):
+            # (the a of QQ['a'] is a coefficient over RR['a']: it was read as the series variable)
+            o = self._R._base(o)
         try:
             return self._R(o)
         except (TypeError, ValueError, ArithmeticError):
@@ -984,19 +1541,52 @@ class Series:
         Laurent series over ZZ in QQ((z)), whichever comes first; the
         review's CORR-078-1)."""
         R = self._R
-        base = self._target_base(o, op)
-        laurent = R._laurent or (isinstance(o, Series) and o._R._laurent)
+        t = self._common_target(o)
+        base, laurent = (self._target_base(o, op), R._laurent) if t is None else t
+        laurent = laurent or (isinstance(o, Series) and o._R._laurent)
         if base is R._base and laurent == R._laurent:
             return self
         # the default precision as Sage: the other operand's parent when it
         # is the common one, the larger of the two when the common parent is
         # new (QQ[[z]], default 5, meets ZZ((z)), default 20, in QQ((z))
         # with 20), self's with a scalar (the review's CORR-6F0-1)
-        dp = R._dp
+        dp, sparse = R._dp, R._sparse
         if isinstance(o, Series):
             S = o._R
-            dp = S._dp if (base is S._base and laurent == S._laurent) else max(R._dp, S._dp)
-        return self._over(base, laurent=laurent, dp=dp)
+            if base is S._base and laurent == S._laurent:
+                dp, sparse = S._dp, S._sparse
+            else:
+                dp = max(R._dp, S._dp)
+        elif base is not R._base and (R._var_poly(o) or laurent and R._base is _sa().QQ and _residues(base)):
+            sparse = False
+        return self._over(base, laurent=laurent, dp=dp, sparse=sparse)
+
+    def _common_target(self, o):
+        """(base, laurent) of the common parent with a series over another ring, a polynomial, or a
+        number of another field (_sage_series_coerce, which may raise a TypeError); None when
+        _target_base decides."""
+        B = self._R._base
+        if isinstance(o, _F):
+            rational = type(o).__name__ == "Rational"
+            if _finite_base(B) and (rational or o.denominator != 1):
+                # (1/2 converts to GF(7), but QQ does not coerce into it: as for GF(7)(3)*(1/2) and polynomials)
+                raise TypeError("unsupported operand parent(s): '%r' and 'Rational Field'" % (self._R,))
+            # (an element of QQ, integral or not, moves ZZ to QQ and Zp to Qp)
+            return (_frac(B), self._R._laurent) if rational and (B is _sa().ZZ or _is_padic(B)) else None
+        if isinstance(o, int) or (isinstance(o, Series) and o._R._base is B and o._R._laurent == self._R._laurent):
+            return None
+        from _sage_series_coerce import Undecided, scalar_kind, target
+        k = None if isinstance(o, Series) else scalar_kind(o, B)
+        if k is None and not (isinstance(o, Series) or _polynomial(o) or type(o).__name__ == "FractionFieldElement"):
+            return None
+        if k == "finite" and B is _sa().QQ and not isinstance(o, Series):
+            return None  # (_residue_target: a series over QQ times a number of GF(7) is over GF(7))
+        if _is_padic(B) and (k in ("padic", "nf") or isinstance(o, Series) and _is_padic(o._R._base)):
+            return None
+        try:
+            return target(self._R, o)
+        except Undecided:
+            return None
 
     def _target_base(self, o, op=None):
         """The coefficient ring of self's parent with o.  p-adic bases: an
@@ -1021,6 +1611,9 @@ class Series:
             if isinstance(o, Series) and not _coerces(P, B) and _coerces(B, P):
                 return P
             return _series_pushout(B, P)
+        T = self._residue_target(o, op)
+        if T is not None:
+            return T
         # an inexact number (RR, RDF, CC, CDF, RealField(p), ComplexField(p)) moves an exact base
         # to its field: QQ[[y]] times RR(1.5) is over RR, not 3/2 over QQ (Sage)
         I = None if isinstance(o, Series) else _inexact_parent(o)
@@ -1035,6 +1628,8 @@ class Series:
             return B
         if isinstance(o, Series):
             return F if o._R._base is F else B
+        if self._R._var_poly(o) and o.parent().base_ring() is F:
+            return F
         try:
             B(o)
             return B
@@ -1045,6 +1640,74 @@ class Series:
         except (TypeError, ValueError, ArithmeticError):
             return B
         return F
+
+    def _residue_target(self, o, op=None):
+        """The base of self's parent with o when the coefficients of just one of them, or of
+        both, are residues (GF(q), Z/n): the ring that the other coerces into, so ZZ meets
+        GF(7) in GF(7), never the residues' integer lifts in ZZ.  Residues don't meet QQ, a
+        number field or residues of a coprime characteristic (Sage's TypeError; _residue_ring),
+        but a series over QQ times or divided by a number of GF(q) is over GF(q) (Sage's action).
+        A polynomial in another variable than the series' is refused too.
+        None when this rule does not apply.
+
+        EXAMPLES::
+
+            sage: R.<t> = ZZ[[]]; S.<t> = GF(7)[[]]
+            sage: (1 + 10*R.gen()) + (1 + 5*t), (1 + 10*R.gen()) * GF(7)(3)
+            (2 + t, 3 + 2*t)
+            sage: QQ[['t']].gen() + t
+            Traceback (most recent call last):
+            ...
+            TypeError: unsupported operand parent(s) for +: 'Power Series Ring in t over Rational Field' and 'Power Series Ring in t over Finite Field of size 7'
+        """
+        R = self._R
+        B = R._base
+        series, poly = isinstance(o, Series), False
+        if o is None or type(o) in (str, list, tuple, dict, set) or type(o).__name__ == "Expression" and (
+                _residues(B) or (_number_field(B) or B is _sa().ZZ or B is _sa().QQ) and _foreign_symbol(o, B)):
+            # (R("1") and R([1, 2]) convert; no operation does. An expression u was read as a polynomial, u as t;
+            # a symbolic constant over QQ, SR(3), still mixes)
+            raise TypeError("no common parent of %r and a %s" % (R, type(o).__name__))
+        if isinstance(o, int) or (series and o._R is R) or (isinstance(o, _F) and not _residues(B)):
+            return None
+        try:
+            P = o.parent()
+            t = type(P).__name__
+            if series:
+                S = P._base
+            elif t in ("PolynomialRing_", "PolynomialRing_ff_", "PolynomialRing_nf_", "MPolynomialRing_") and not _poly_base(B):
+                S, poly = P.base_ring(), True
+            elif P is B:
+                return None
+            else:
+                S = P
+        except Exception:
+            return None
+        def refuse():
+            return TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (
+                (op or "+").lstrip("r"), *((P, R) if (op or "").startswith("r") else (R, P))))
+        sa = _sa()
+        if poly and (B is sa.ZZ or B is sa.QQ or _residues(B) or _number_field(B)):
+            # (a polynomial in another variable is no series in this one)
+            if R._name not in _names(P):
+                raise refuse()
+            if t == "MPolynomialRing_":
+                return None  # (_common_target's rule)
+        T = _residue_ring(B, S)
+        if T and not series and B is not T and _residues(B) and int(T.characteristic()) == 1:
+            # (a number of the zero ring Z/1 and a series over Z/n have no common ring, as Sage: 0 would
+            # equal every series; two series meet over Z/1)
+            raise refuse()
+        if poly and op == "/" and _residues(S) and not _is_domain(S):
+            # (a division by a polynomial is one in the fraction field, which Z/n[t] has not)
+            raise refuse()
+        if T is False or T is B:
+            return None
+        if T is None:
+            if not series and not poly and B is sa.QQ and (op or "").lstrip("r") in ("*", "/") and op != "r/" and S.is_field():
+                return S
+            raise refuse()
+        return T
 
     def _poly_target(self, o, op=None):
         """The base of self's parent with o when the base B is a polynomial ring k[V], as Sage
@@ -1070,7 +1733,7 @@ class Series:
                     k = _coef_pushout(k0, S)
                     # (Sage, as probed: a field of characteristic 0 with a finite field meets only by
                     # *, so + and - and o/s (r/) are refused, while QQ or ZZ with a number field meets
-                    # in it; the grader's r760 U9. s/o is a RuntimeError)
+                    # in it; the test review's r760 U9. s/o is a RuntimeError)
                     char = lambda R: getattr(R, "characteristic", lambda: 0)()
                     action = k is not None and k0 is not sa.ZZ and char(k0) == 0 and char(k) != 0
                     if k is None or (action and op in ("+", "-", "r/")):
@@ -1098,7 +1761,7 @@ class Series:
         # meets a Laurent series not at all, nor QQ with GF(p); a division by a polynomial in
         # the base's variables over other coefficients fails (a RuntimeError in Sage), while
         # such a polynomial divided by a series (r/) is a series over the pushout (the
-        # grader's r760b V5)
+        # the test review's r760b V5)
         qq_gf = k0 is sa.QQ and getattr(k, "is_prime_field", lambda: False)() and getattr(k, "characteristic", lambda: 0)() != 0
         if (qq_gf and op in ("+", "-")) or (in_var and (self._R._laurent or qq_gf)):
             raise TypeError("unsupported operand parent(s): '%r' and '%r'" % (self._R, S))
@@ -1106,12 +1769,18 @@ class Series:
             raise RuntimeError("no common parent of the coefficients for a division")
         return B.change_ring(k)
 
-    def _over(self, base, laurent=None, dp=None):
+    def _over(self, base, laurent=None, dp=None, sparse=None):
         """self in the series ring over base (a Laurent series ring if asked;
-        default precision dp, else self's)."""
+        default precision dp, else self's; a sparse ring as self's unless given)."""
         R = self._R
         lau = R._laurent if laurent is None else laurent
-        return (LaurentSeriesRing if lau else PowerSeriesRing)(base, R._name, R._dp if dp is None else dp)(self)
+        S = (LaurentSeriesRing if lau else PowerSeriesRing)(base, R._name, R._dp if dp is None else dp,
+                                                               sparse=R._sparse if sparse is None else sparse)
+        if _number_field(R._base) and base is not R._base:
+            from _sage_series_coerce import converter, embeds
+            if embeds(base):
+                return Series(S, self._v, list(map(converter(R._base, base), self._c)), self._prec)
+        return S(self)
 
     def _ring_for(self, o, v):
         R = self._R
@@ -1146,6 +1815,7 @@ class Series:
         return Series(self._ring_for(o, v), v, c, p)
 
     def __radd__(self, o):
+        self._residue_target(o, "r+")  # (refuses in the operands' order)
         return self.__add__(o)
 
     def __neg__(self):
@@ -1162,6 +1832,7 @@ class Series:
         return self + (-o)
 
     def __rsub__(self, o):
+        self._residue_target(o, "r-")
         lifted = self._lift_base(o, "-")
         if lifted is not self:
             return lifted.__rsub__(o)
@@ -1171,13 +1842,19 @@ class Series:
         return o + (-self)
 
     def __mul__(self, o):
+        o = _symbolic_factor(self._R, o)
         self._check_var(o, "*")
         lifted = self._lift_base(o, "*")
         if lifted is not self:
             return lifted.__mul__(o)
+        series = isinstance(o, Series)
         o = self._coerce(o)
         if o is None:
             return NotImplemented
+        if (not self._c and self._prec is None) or (series and not o._c and o._prec is None):
+            # (an exact zero series factor gives the exact zero, as Sage's: R(0)*(x + O(x^3)) is 0, not
+            # O(x^3); a scalar 0 keeps the precision, 0*(x + O(x^3)) is O(x^3))
+            return Series(self._ring_for(o, 0), 0, [], None)
         # absolute precision: min(v(a) + prec(b), v(b) + prec(a))
         va = self._v if self._c else (self._prec or 0)
         vb = o._v if o._c else (o._prec or 0)
@@ -1186,17 +1863,22 @@ class Series:
         n = len(self._c) + len(o._c) - 1
         if p is not None:
             n = min(n, max(0, p - v))
-        c = [self._R._zero()] * max(0, n)
-        for i, x in enumerate(self._c):
-            if i >= n:
-                break
-            for j, y in enumerate(o._c):
-                if i + j >= n:
+        # (over QQ or ZZ, from 32 coefficients a side: engine/arith zseries's
+        # series_mul, 7x at 32 terms and 265x at 1024, engine-bypass audit #2)
+        c = _series_engine(self._R._base, self._c, o._c, n)
+        if c is None:
+            c = [self._R._zero()] * max(0, n)
+            for i, x in enumerate(self._c):
+                if i >= n:
                     break
-                c[i + j] = c[i + j] + x * y
+                for j, y in enumerate(o._c):
+                    if i + j >= n:
+                        break
+                    c[i + j] = c[i + j] + x * y
         return Series(self._ring_for(o, v), v, c, p)
 
     def __rmul__(self, o):
+        self._residue_target(o, "r*")
         return self.__mul__(o)
 
     def _check_var(self, o, op):
@@ -1205,8 +1887,17 @@ class Series:
             raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (op, self._R, o._R))
 
     def __truediv__(self, o):
+        o = _symbolic_factor(self._R, o)
         self._check_var(o, "/")
+        if self._residue_target(o, "/") is not None:
+            return self._lift_base(o, "/").__truediv__(o)
         B = self._R._base
+        if type(o).__name__ == "FractionFieldElement" and _names(o.parent()._R) == (self._R._name,):
+            # (1/(1 + p), p in QQ['x'], divides as a series, not as a scalar: x/(1/(1 + p)) over QQ['a'] was (a + 1)*x)
+            t = self._common_target(o)
+            if t is not None:
+                s = self._over(t[0], laurent=t[1])
+                return s.__truediv__(s._R(o))
         # (a polynomial in the series variable divides as a series, not as a scalar)
         scalar = not isinstance(o, Series) and not self._R._var_poly(o)
         if scalar and _inexact_parent(o) is not None:
@@ -1215,9 +1906,14 @@ class Series:
             if T is not B:
                 return self._over(T).__truediv__(o)
         if _is_padic(B) and scalar:
+            self._common_target(o)  # (a TypeError for RR(2), GF(5)(2): no common ring)
             # by a scalar: over the fraction field (Sage: T/2 and T/Zp(5)(2)
             # are over Qp; the review's CORR-D9E-2), joined with the
             # scalar's own fraction field
+            # (not another number field's element, which Qp converts when
+            # rational, nor a vector over one: a TypeError, as Sage and master)
+            if _foreign_nf(o, B) or _foreign_nf_ring(o, B):
+                return NotImplemented
             F = B if B._field else B.fraction_field()
             if type(o).__name__ == "pAdicCappedRelativeElement" and o.parent().prime() == B.prime():
                 from _sage_padic import _series_pushout
@@ -1225,8 +1921,17 @@ class Series:
             s = self if F is B else self._over(F)
             c = F(o)
             if c.is_zero():
-                raise ZeroDivisionError("division by zero")
+                # (Sage's two errors: an exact zero, and a zero known to a precision)
+                if _inexact(c):
+                    from _sage_padic import PrecisionError
+                    raise PrecisionError("cannot divide by something indistinguishable from zero")
+                raise ZeroDivisionError("cannot divide by zero")
             return Series(s._R, s._v, [x / c for x in s._c], s._prec)
+        if scalar and not isinstance(o, int):
+            # by a number of another field, or a fraction: in the common ring first
+            lifted = self._lift_base(o, "/")
+            if lifted._R._laurent != self._R._laurent or lifted._R._base is not B and lifted._R._base is not _frac(B):
+                return lifted.__truediv__(o)
         F = _frac(B)
         if _poly_base(B) and not isinstance(o, Series):
             # the common parent first (Sage: x/(1/2) over ZZ[x] is in QQ[x][[x]]; a
@@ -1240,7 +1945,10 @@ class Series:
                 return s
         if F is not B and scalar:
             # by a scalar: over the fraction field (Sage: z/2 and z/1 are in
-            # QQ[[z]])
+            # QQ[[z]]); not another number field's element, which QQ(x)
+            # converts when rational (Sage's pushout into it is #3761)
+            if _foreign_nf(o, F):
+                return NotImplemented
             s = self._over(F)
             c = F(o)
             if _is_zero(c):
@@ -1253,13 +1961,15 @@ class Series:
         if o2 is None:
             return NotImplemented
         if not o2._c:
-            raise ZeroDivisionError("division by zero series")
+            raise ZeroDivisionError("Can't divide by something indistinguishable from 0")
         if o2._R._laurent and not self._R._laurent:
             # by a Laurent series: the quotient is one too (Sage: z/L(1) in L)
             return self._over(self._R._base, laurent=True).__truediv__(o2)
         if F is not B:
             # over ZZ or Zp: Sage's rule for a base that is not a field
             return self._ring_div(o2)
+        if not _is_domain(B) and not _is_unit(o2._c[0], B):
+            raise ValueError("constant term %r is not a unit" % (o2._c[0],))
         if not self._c and self._prec is None:
             # an exact zero stays exact (Sage: 0/(1 + t) is 0)
             return Series(self._R, 0, [], None)
@@ -1272,7 +1982,11 @@ class Series:
                 inv = self._R._div(self._R._one(), d)
                 return Series(self._R, self._v, [c * inv for c in self._c], None)
             return Series(self._R, self._v, [self._R._div(c, d) for c in self._c], None)
-        return self * o2.inverse()
+        q = self * o2.inverse()
+        if not self._R._laurent and not o2._R._laurent and q._R._laurent and (q._v >= 0 if q._c else q._prec is None or q._prec >= 0):
+            # (no negative powers: a power series, as Sage's x/x and (x^2 + O(x^5))/x; x/x^2 is a Laurent series)
+            return Series(q._R.power_series_ring(), q._v, q._c, q._prec)
+        return q
 
     def _poly_scalar_div(self, o):
         """self / o over a polynomial base B when o is a unit of B (x/2 over QQ['a']), or a
@@ -1342,6 +2056,17 @@ class Series:
         return self._over(F, laurent=True) / g._over(F, laurent=True)
 
     def __rtruediv__(self, o):
+        o = _symbolic_factor(self._R, o)
+        T = None if isinstance(o, Series) else self._residue_target(o, "r/")
+        if T is not None:
+            # (its inverse over ZZ would do, so a Laurent series over Z/n is fine here)
+            s = self._over(T, sparse=self._R._sparse and not self._R._var_poly(o))
+            if s._R._laurent and not _is_domain(T) and s._c and _is_unit(s._c[0], T):
+                o = s._coerce(o)
+                return o if o._prec is None and not o._c else o * s.inverse()
+            return s.__rtruediv__(o)
+        if self._R._laurent and not isinstance(o, Series) and not _is_domain(self._R._base):
+            raise ValueError("must be an integral domain")  # (Sage: 1/(1 + x) over Zmod(4))
         lifted = self._lift_base(o, "r/")
         if lifted is not self:
             return lifted.__rtruediv__(o)
@@ -1370,10 +2095,18 @@ class Series:
             sage: z/2, (2*z)/z, z/(2*z), (1/z).parent()
             (1/2*z, 2, 1/2, Laurent Series Ring in z over Rational Field)
         """
-        if not self._c:
-            raise ZeroDivisionError("division by zero series")
         R = self._R
         B = R._base
+        if not self._c:
+            # (as Sage's: an exact zero, and any Laurent O-term, have no inverse; a power series
+            # O(x^0) inverts to O(x^0), and O(x^p), p > 0, has no valuation 0 part)
+            if self._prec is None or R._laurent:
+                raise ZeroDivisionError()
+            if self._prec > 0:
+                raise ValueError("power series has no valuation 0 part")
+            return Series(R, 0, [], 0)
+        if R._laurent and not _is_unit(self._c[0], B) and not _is_domain(B):
+            raise ValueError("must be an integral domain")
         if self._prec is None and len(self._c) == 1:
             # an exact monomial has an exact inverse (Sage: 1/z is z^-1;
             # 1/2 in ZZ[[z]] is the Laurent series 1/2 over QQ)
@@ -1390,29 +2123,89 @@ class Series:
             # over ZZ (or Zp) the constant term must be a unit, as Sage
             raise ValueError("constant term %r is not a unit" % (self._c[0],))
         rel = (self._prec - self._v) if self._prec is not None else R._dp
+        if rel <= 0 and self._prec is None:
+            raise ValueError("the precision must be positive, got %d" % rel)  # (default precision 0)
         c0inv = R._div(1, self._c[0])
-        a = self._c + [R._zero()] * rel
-        b = [R._zero()] * rel
-        b[0] = c0inv
-        for n in range(1, rel):
-            s = R._zero()
-            for k in range(1, n + 1):
-                if not _is_zero(a[k]):
-                    s = s + a[k] * b[n - k]
-            b[n] = -s * c0inv
+        b = self._inverse_terms(c0inv, rel)
         v = -self._v
         if v < 0 and not R._laurent:
             R = R.laurent_series_ring()
         return Series(R, v, b, v + rel)
 
+    def _inverse_terms(self, c0inv, rel):
+        """The first rel coefficients of the inverse of the valuation-zero part; c0inv the inverse
+        of its constant term.  Term by term over self's nonzero terms alone (1/(1 - x) to precision
+        100000 is linear), and by Newton's iteration, h <- h + h (1 - a h), for a long series over QQ
+        or ZZ while the engine takes the products."""
+        R = self._R
+        terms = [(k, c) for k, c in enumerate(self._c[:rel]) if k and not _is_zero(c)]
+        if rel >= _SQRT_NEWTON_MIN and len(terms) >= _SERIES_ENGINE_MIN and R._base in (_sa().QQ, _sa().ZZ):
+            h, k = [c0inv], 1
+            while k < rel:
+                k = min(2 * k, rel)
+                e = _mul_trunc(R, self._c[:k], h, k, True)
+                d = e and _mul_trunc(R, h, [R._zero()] + [-c for c in e[1:]], k, True)
+                if d is None:
+                    break
+                h = [x + y for x, y in zip(h + [R._zero()] * (k - len(h)), d)]
+            else:
+                return h
+        b = [R._zero()] * rel
+        b[0] = c0inv
+        for n in range(1, rel):
+            s = R._zero()
+            for k, c in terms:
+                if k > n:
+                    break
+                s = s + c * b[n - k]
+            b[n] = -s * c0inv
+        return b
+
     __invert__ = inverse
 
     def __pow__(self, n, mod=None):
-        if isinstance(n, _F) and n.denominator != 1 or (isinstance(n, float)):
+        """self^n for an integer or rational n (a real exponent is refused, as Sage's).
+
+        EXAMPLES::
+
+            sage: R.<t> = QQ[[]]; (t^2)^(1/2), ((1 + t)^2)^(1/2), (t^2 + O(t^5))^(1/2)
+            (t, 1 + t, t + O(t^4))
+
+        An even root of a negative real leading coefficient is refused, as Sage's (it was the
+        positive root, whose square has the other sign)::
+
+            sage: S.<r> = RR[[]]
+            sage: try:
+            ....:     (-4*r^2)^(1/2)
+            ....: except ValueError as e:
+            ....:     print(e)
+            taking an even root of a negative number
+
+        A large numerator stays a series to the precision: the exactness
+        check runs only when the root fits the computed terms::
+
+            sage: ((1 + t)^(200001/2)).prec(), ((1 + t)^(1/1024)).prec(), ((1 + t)^(1000001/1000000)).prec()
+            (20, 20, 20)
+        """
+        if type(n).__name__ == "Rational":
+            n = _F(int(n.numerator()), int(n.denominator()))
+        if isinstance(n, _F) and n.denominator != 1:
             return self._rpow(n)
+        if not isinstance(n, (int, _F)) and type(n).__name__ != "Integer":
+            # (a real or complex exponent, 1.5 or RR(2): Sage's refusal; 1.5 was taken as 3/2)
+            raise ValueError("exponent must be a rational number or power series")
         n = int(n)
         if n < 0:
             return self.inverse() ** (-n)
+        if n >= 2 and self._c:
+            # (over QQ or ZZ, from 32 coefficients: series_pow, the power's
+            # valuation n v and relative precision self's, as the products
+            # below give them)
+            rel = None if self._prec is None else self._prec - self._v
+            L = rel if rel is not None else n * (len(self._c) - 1) + 1
+            c = _series_engine(self._R._base, self._c, None, L, n)
+            if c is not None:
+                return Series(self._R, n * self._v, c, None if rel is None else n * self._v + rel)
         r = self._R(1)
         b = self
         while n:
@@ -1424,14 +2217,55 @@ class Series:
         return r
 
     def _rpow(self, e):
+        """self^e, e = a/d not an integer, as Sage's: self = c x^v u with u(0) = 1 gives
+        c^e x^(v e) u^e, for v a multiple of d and c a d-th power; exact when u is 1 or the
+        root is exact."""
+        R = self._R
         e = _F(e)
-        if self._v != 0:
-            if (self._v * e).denominator != 1:
-                raise ValueError("the valuation times the exponent must be an integer")
+        if not self._c:
+            raise ValueError("power series has no valuation 0 part")
+        d = e.denominator
+        if self._v % d:
+            raise ValueError("power series valuation is not a multiple of %d" % d)
+        ve = self._v * e.numerator // d
         c0 = self._c[0]
-        if c0 != 1:
-            raise NotImplementedError("rational powers need constant term 1")
-        return (self.log() * self._R._base(e)).exp()
+        if c0 == 1:
+            root = R._one()
+        else:
+            try:
+                root = R._base(c0).nth_root(d)
+            except ValueError as err:
+                # (a real field's even root of a negative number keeps Sage's own words, as Sage's
+                # (-4*x^2)^(1/2) over RR does)
+                if "even root of a negative" in str(err):
+                    raise
+                raise ValueError("not a perfect %d%s power" % (d, {1: "st", 2: "nd", 3: "rd"}.get(d % 10 if d % 100 not in (11, 12, 13) else 0, "th"))) from None
+            except (ArithmeticError, AttributeError):
+                raise ValueError("not a perfect %d%s power" % (d, {1: "st", 2: "nd", 3: "rd"}.get(d % 10 if d % 100 not in (11, 12, 13) else 0, "th"))) from None
+        cpow = root ** e.numerator if e.numerator > 0 else R._div(1, root ** -e.numerator)
+        rel = (self._prec - self._v) if self._prec is not None else None
+        u = Series(R, 0, [R._div(c, c0) for c in self._c], rel)
+        S = R if ve >= 0 or R._laurent else R.laurent_series_ring()
+        if rel is None and len(self._c) == 1:
+            return Series(S, ve, [cpow], None)  # (a monomial: exact, (x^2)^(1/2) is x)
+        P = PowerSeriesRing(R._base, R._name, R._dp) if R._laurent else R
+        uP = Series(P, 0, u._c, u._prec)
+        p = rel if rel is not None else R._dp - ve
+        g = (uP._log_impl(p) * R._base(e))._exp_impl(p)
+        r = Series(S, ve, [cpow * c for c in g._c], None if g._prec is None else g._prec + ve)
+        if rel is None and e.numerator > 0 and r._prec is not None and r._c:
+            # (an exact power: exact, as Sage's ((1 + x)^2)^(1/2) is 1 + x.  A polynomial root has degree
+            # D = deg(self) a/d; it is a candidate only when D is an integer below the computed length
+            # and the computed terms end at x^D, decided before any power is taken: (1 + x)^(1/64)
+            # has a nonzero last term, so no 20-term root is raised to the 64th power.  Then both
+            # sides have degree d D, admitted first, and compared)
+            D, rem = divmod(int(self.degree()) * e.numerator, d)
+            if not rem and D < r._prec and r._v + len(r._c) - 1 == D:
+                _admit_slots(d * D + 1, "the exactness check of a rational power")
+                t = Series(S, r._v, r._c, None)
+                if t ** d == Series(S, self._v, self._c, None) ** e.numerator:
+                    return t
+        return r
 
     def __eq__(self, o):
         """Whether the difference is zero to the common precision: its
@@ -1445,14 +2279,60 @@ class Series:
             sage: S.<T> = Qp(3, 5)[[]]; g = S([Qp(3, 5)(1, 2), 3], 4)
             sage: g == g, g == g + 9, g == g + 3, S([Qp(3, 5)(0, 2)], 3) == 0
             (True, True, False, True)
+            sage: 1 + 7*ZZ[['t']].gen() == GF(7)[['t']](1), QQ[['t']](1) == GF(7)[['t']](1)
+            (True, False)
+
+        In the common parent, and False when there is none::
+
+            sage: Z.<t> = ZZ[[]]; t == R.gen(), t == R.gen()/2, t == QQ['y'].gen()
+            (True, False, False)
         """
+        if type(o).__name__ == "ndarray":
+            return NotImplemented  # (the array answers for each of its values)
+        if isinstance(o, Series) and o._R._name != self._R._name:
+            # (series in two variables have no common ring, except where one is a coefficient of the other's)
+            if o._R._base is self._R:
+                return o == self
+            if o._R is not self._R._base:
+                return False
+        try:
+            T = self._residue_target(o)
+        except TypeError:
+            return False
+        if T is not None:
+            return self._lift_base(o) == o
+        if not isinstance(o, (int, Series)) and not _is_symbolic(o) or isinstance(o, Series) and o._R != self._R:
+            from _sage_series_coerce import equal
+            eq = equal(self, o)
+            if eq is not None:
+                return eq
         o = self._coerce(o)
         if o is None:
             return False
-        return (self - o).is_zero()
+        if not self._R._laurent:
+            return (self - o).is_zero()
+        # a Laurent series, coefficient by coefficient to the common precision: equal, or a
+        # difference that is zero to its precision (p-adic O(p^k)); a difference made inf - inf a
+        # NaN, so f == f was False for f = +infinity*x (Sage's Laurent series: True; its power
+        # series: False, as here)
+        p = _minp(self._prec, o._prec)
+        vs = [t._v for t in (self, o) if t._c]
+        if not vs:
+            return True
+        # (over the stored terms only: between them both coefficients are 0, so u^-N against u^N is
+        # two terms, not 2N)
+        es = sorted({t._v + i for t in (self, o) for i in range(len(t._c))})
+        for e in es:
+            if p is not None and e >= p:
+                break
+            a, b = self._coef(e), o._coef(e)
+            if not (a == b) and bool(a - b):
+                return False
+        return True
 
     def __ne__(self, o):
-        return not self == o
+        r = self.__eq__(o)
+        return r if r is NotImplemented else not r
 
     def __hash__(self):
         # equality is at the common precision, so u + O(u^2) equals u + u^2
@@ -1477,7 +2357,15 @@ class Series:
 
             sage: R.<t> = QQ[[]]; (1 + t + O(t^5)).add_bigoh(3)
             1 + t + O(t^3)
+            sage: R(1).add_bigoh(-1)
+            Traceback (most recent call last):
+            ...
+            ValueError: prec (= -1) must be nonnegative
         """
+        if str(prec) in ("+Infinity", "Infinity", "inf") or prec == float("inf"):
+            return self  # (O(x^oo) is nothing: Sage's x.add_bigoh(oo) is x)
+        if not self._R._laurent and int(prec) < 0:
+            raise ValueError("prec (= %s) must be nonnegative" % prec)
         p = _minp(self._prec, int(prec))
         return Series(self._R, self._v, self._c, p)
 
@@ -1508,10 +2396,11 @@ class Series:
 
         EXAMPLES::
 
-            sage: R.<t> = QQ[[]]; (t + O(t^3)).common_prec(t + O(t^5))
-            3
+            sage: R.<t> = QQ[[]]; (t + O(t^3)).common_prec(t + O(t^5)), t.common_prec(t)
+            (3, +Infinity)
         """
-        return _minp(self._prec, o._prec)
+        p = _minp(self._prec, o._prec)
+        return _sa().infinity if p is None else _sa().Integer(p)
 
     # ---- calculus
     def derivative(self, *args):
@@ -1524,11 +2413,13 @@ class Series:
             sage: f = 1 + w + w^2 + w^3 + O(w^5); f.derivative(w, 2), f.derivative([w, w]), f.derivative(w, 0) == f
             (2 + 6*w + O(w^3), 2 + 6*w + O(w^3), True)
 
-        A pure O-term keeps its uncertainty (Sage 10.10's Laurent series
-        give 0 here, an exact zero)::
+        The precision drops by the number of derivatives, below 0 too; a
+        Laurent O-term's derivative is the exact 0, as Sage's::
 
-            sage: L.<z> = LaurentSeriesRing(QQ); O(z^3).derivative(), (z^-3 + O(z^-1)).derivative()  # sagebrush only
-            (O(z^2), -3*z^-4 + O(z^-2))
+            sage: L.<z> = LaurentSeriesRing(QQ); O(z^3).derivative(), (z^-3 + O(z^-1)).derivative()
+            (0, -3*z^-4 + O(z^-2))
+            sage: O(w^0).derivative(), (w^3).derivative(2)
+            (O(w^-1), 6*w)
         """
         R = self._R
         if len(args) == 1 and isinstance(args[0], (list, tuple)):
@@ -1543,12 +2434,12 @@ class Series:
             if not isinstance(a, (int, Series)) and str(a) != R._name and "/" in str(a) and str(a).replace("/", "").lstrip("-").isdigit():
                 raise ValueError("cannot differentiate with respect to %s" % a)  # a fractional count (CORR-EC3-2)
             if isinstance(a, int) or (not isinstance(a, Series) and str(a).lstrip("-").isdigit()):
-                if not have:
-                    raise ValueError("a derivative count needs a variable before it")
                 k = int(str(a)) if not isinstance(a, int) else int(a)
                 if k < 0:
                     raise ValueError("the number of derivatives must be nonnegative")
-                n += k - 1
+                # (after a variable, its count; alone, a count of the series variable, as Sage's
+                # (x^3).derivative(2), 6*x, and derivative(2, x), 6)
+                n += k - 1 if have else k
                 have = False
             else:
                 if str(a) != R._name:
@@ -1586,7 +2477,9 @@ class Series:
         # lowers p by one, except that O(1)' is O(1) (the x^0 term's is 0)
         p = self._prec
         if p is not None:
-            p = p - n if (p < 0 or p >= n) else 0
+            if R._laurent and not self._c:
+                return Series(R, 0, [], None)  # (Sage's Laurent series: O(x^p)' is the exact 0)
+            p = p - n  # (as Sage's: O(x^0)' is O(x^-1), (x^-1 + O(1))' is -x^-2 + O(x^-1))
         return Series(R, self._v - n, c, p)
 
     diff = differentiate = derivative
@@ -1602,23 +2495,134 @@ class Series:
         R = self._R
         if any(self._v + i == -1 and not _is_zero(c) for i, c in enumerate(self._c)):
             raise ArithmeticError("the integral of a series with a 1/x term")
-        c = [R._zero() if self._v + i + 1 == 0 else R._div(self._c[i], self._v + i + 1) for i in range(len(self._c))]
+        B = R._base
+
+        def div(c, m):
+            # c/m in the base ring, or Sage's refusal: over ZZ and ZZ['a'], x.integral() has 1/2,
+            # which is not a coefficient there (it was put in ZZ['a'][[x]] anyway)
+            try:
+                if _poly_base(B) and B.base_ring() is _sa().ZZ:
+                    cs = [int(t) for t in c.list()]
+                    if any(t % m for t in cs):
+                        raise ArithmeticError("%s/%d" % (c, m))
+                    return B([t // m for t in cs])
+                return R._div(c, m)
+            except ZeroDivisionError:
+                raise  # (dividing by the characteristic: Sage's inverse of Mod(0, 3) does not exist)
+            except ArithmeticError:
+                if R._laurent:
+                    raise ArithmeticError("Coefficients of integral cannot be coerced into the base ring") from None
+                raise TypeError("no conversion of this rational to integer") from None
+
+        c = [R._zero() if self._v + i + 1 == 0 else div(self._c[i], self._v + i + 1) for i in range(len(self._c))]
         return Series(R, self._v + 1, c, self._prec + 1 if self._prec is not None else None)
 
-    def exp(self, prec=None):
+    def _residue(self):
+        """The coefficient of the inverse of the Laurent generator."""
+        return self[-1]
+
+    @property
+    def residue(self):
+        if not self._R._laurent:
+            raise AttributeError("'sage.rings.power_series_poly.PowerSeries_poly' object has no attribute 'residue'")
+        return self._residue
+
+    def _trig(self, prec, sine):
+        name = "sin" if sine else "cos"
+        if not _is_zero(self[0]):
+            raise ValueError("can only apply %s to formal power series with zero constant term" % name)
+        if not self._c and self._prec is None:
+            raise TypeError("unsupported operand parent(s) for //: 'The Infinity Ring' and 'The Infinity Ring'")
+        if prec is not None and not isinstance(prec, int):
+            # Clamp before conversion. For a truncation at the leading
+            # term Sage needs an index, beyond it an exact integer.
+            if self._prec is not None and self._prec <= prec:
+                prec = self._prec
+            elif prec <= (self._v if sine else 0) + 1:
+                if not hasattr(prec, "__index__"):
+                    raise TypeError("'%s' object cannot be interpreted as an integer" % _sage_type_name(prec))
+                prec = prec.__index__()
+            else:
+                p = _sa()._int_value(prec)
+                if _sa()._real_kind(prec) == "rr":
+                    raise TypeError("unsupported operand parent(s) for //: '%s' and '%s'" % (prec.parent(), prec.parent()))
+                prec = p
+        p = self._target_prec(prec)
+        x = self.add_bigoh(p)
+        term = x if sine else self._R.one().add_bigoh(p)
+        if not x._c:
+            return term
+        # Each successive Taylor term gains twice the valuation. Include
+        # the term at the precision boundary for factorial invertibility.
+        last = p // x._v
+        first = 3 if sine else 2
+        if last < first:
+            return term
+        self._admit_terms(p, name)
+        last -= (last - first) % 2
+        self._divides_char(last + 1)
+        # Over ZZ[a] factorials need not be units. Accumulate in its
+        # fraction field from the first division, including the initial term.
+        B = self._R._base
+        if _poly_base(B) and B.base_ring() is _sa().ZZ:
+            x = x._over(_frac(B))
+            term = term._over(x._R._base)
+        square = (x * x).add_bigoh(p)
+        result = term
+        for k in range(first, last + 1, 2):
+            term = -(term * square).add_bigoh(p) / (k * (k - 1))
+            result += term
+        return result
+
+    def _sin(self, prec=None):
+        """Sine of a power series with zero constant term."""
+        return self._trig(prec, True)
+
+    def _cos(self, prec=None):
+        """Cosine of a power series with zero constant term."""
+        return self._trig(prec, False)
+
+    @property
+    def sin(self):
+        if self._R._laurent:
+            raise AttributeError("'sage.rings.laurent_series_ring_element.LaurentSeries' object has no attribute 'sin'")
+        return self._sin
+
+    @property
+    def cos(self):
+        if self._R._laurent:
+            raise AttributeError("'sage.rings.laurent_series_ring_element.LaurentSeries' object has no attribute 'cos'")
+        return self._cos
+
+    def _exp_impl(self, prec=None):
         """exp(self), for a series with constant term 0.
 
         EXAMPLES::
 
             sage: R.<q> = QQ[[]]; (q + O(q^5)).exp()
             1 + q + 1/2*q^2 + 1/6*q^3 + 1/24*q^4 + O(q^5)
+            sage: (q + O(q^5)).exp(prec=2), q.exp(prec=0)
+            (1 + q + O(q^2), O(q^0))
+            sage: try:
+            ....:     q.exp(prec=10^8)
+            ....: except MemoryError as e:
+            ....:     print(type(e).__name__, e.allowance_for)
+            SagebrushMemoryError one series
         """
         R = self._R
+        p = self._target_prec(prec)
+        # (in characteristic c < p the series divides by c: Sage's refusal,
+        # before its constant term is looked at)
+        self._divides_char(p)
+        self._admit_terms(p, "exp")
         # exp needs positive valuation: a constant term, or negative powers
         # (exp(1/x) is not a Laurent series), are refused
         if any(self._v + i <= 0 and not _is_zero(c) for i, c in enumerate(self._c)):
+            if not R._laurent:
+                raise ArithmeticError("constant term of power series does not support exponentiation")
             raise ValueError("can only take the exponential of a series with constant term 0 and no negative powers")
-        p = self._prec if self._prec is not None else (prec or R._dp)
+        if p <= 0:
+            return Series(R, 0, [], 0)
         # f' = g' f, f(0) = 1
         g = [self._coef(i) for i in range(p)]
         f = [R._zero()] * p
@@ -1631,43 +2635,186 @@ class Series:
             f[n] = R._div(s, n)
         return Series(R if not R._laurent else R, 0, f, p)
 
-    def log(self, prec=None):
+    def _log_impl(self, prec=None):
         """log(self), for a series with constant term 1.
 
         EXAMPLES::
 
             sage: R.<q> = QQ[[]]; (1 + q + O(q^4)).log()
             q - 1/2*q^2 + 1/3*q^3 + O(q^4)
+            sage: (1 + q + O(q^5)).log(prec=2), R(1).log(prec=3)
+            (q + O(q^2), O(q^3))
         """
         if self._v != 0 or self._c[0] != 1:
+            if not self._R._laurent:
+                raise ArithmeticError("constant term of power series is not 1")
             raise ValueError("can only take the logarithm of a series with constant term 1")
-        return (self.derivative() / self).integral()
+        p = self._target_prec(prec)
+        if self._prec is None and prec is not None:
+            # (an exact series' logarithm is the integral of f'/f with 1/f to the ring's default
+            # precision, as Sage computes it: (1 + x).log(prec=20) is O(x^9) at default 8)
+            d = self.derivative()
+            if d._c:
+                p = min(p, self._R._dp + d._v + 1)
+        # (in characteristic c < p the integral divides by c: Sage's refusal)
+        self._divides_char(p)
+        if p <= 0:
+            return Series(self._R, 0, [], 0)
+        self._admit_terms(p, "log")
+        # (to the precision asked: self truncated first, so log(1 + O(q^p)) is O(q^p))
+        f = Series(self._R, self._v, self._c, p)
+        return (f.derivative() / f).integral()
 
-    def sqrt(self, prec=None):
-        """The square root, for a series with constant term a square.
+    def _exp_get(self):
+        if self._R._laurent:
+            # (Sage's Laurent series have no exp or log: L(1).log() is an AttributeError)
+            raise AttributeError("'sage.rings.laurent_series_ring_element.LaurentSeries' object has no attribute 'exp'")
+        return self._exp_impl
+
+    def _log_get(self):
+        if self._R._laurent:
+            raise AttributeError("'sage.rings.laurent_series_ring_element.LaurentSeries' object has no attribute 'log'")
+        return self._log_impl
+
+    exp = property(_exp_get, doc=_exp_impl.__doc__)
+    log = property(_log_get, doc=_log_impl.__doc__)
+
+    def _divides_char(self, p):
+        """Sage's ZeroDivisionError when exp or log to precision p divides by
+        the characteristic c (c < p)."""
+        B = self._R._base
+        c = int(B.characteristic())
+        if c and c < p:
+            # (Sage's two messages: a prime field's residue, an extension's field)
+            if _coefficient_order(B) == c:
+                raise ZeroDivisionError("inverse of Mod(0, %d) does not exist" % c)
+            raise ZeroDivisionError("division by zero in finite field")
+
+    def _admit_terms(self, p, what):
+        """Admit exp's or log's p coefficients, or raise the memory guard's
+        refusal: an upper estimate of their bytes (over a field of
+        characteristic 0 the n-th has about n bits(p) bits, as 1/n! has; over a
+        finite field, its order's), twice over for the working lists, against
+        a quarter of the heap (_capacity.heap_figure, the guards' figure)."""
+        if p <= 0:
+            return
+        B = self._R._base
+        c = int(B.characteristic())
+        per = (p * p.bit_length() if not c else _coefficient_order(B).bit_length()) // 8 + 64
+        if c and _poly_base(B):
+            per *= p  # allow for degree growth in successive powers
+        need = 2 * p * per
+        import _capacity
+        limit = _capacity.heap_figure() // 4
+        if need > limit:
+            import _memguard
+            raise _memguard.memory_guard("%s of a series to precision %d" % (what, p), need, limit, "one series")
+
+    def _target_prec(self, prec):
+        """The precision of exp and log: the series' own, or prec if that is
+        less; an exact series, prec or the ring's default (Sage's)."""
+        if prec is None:
+            return self._prec if self._prec is not None else self._R._dp
+        prec = int(prec)
+        return prec if self._prec is None else min(self._prec, prec)
+
+    def sqrt(self, prec=None, extend=False, all=False, name=None):
+        """The square root, for a series with constant term a square; with all, the list of the
+        square roots, r and -r (refused over a ring with zero divisors, which can have more: 1, 3, 5
+        and 7 over Zmod(8)).  (extend is accepted; the extension ring by a root that is not a series is
+        not available.)
 
         EXAMPLES::
 
             sage: R.<q> = QQ[[]]; (1 + q + O(q^5)).sqrt()
             1 + 1/2*q - 1/8*q^2 + 1/16*q^3 - 5/128*q^4 + O(q^5)
+            sage: R(0).sqrt(), O(q^4).sqrt()
+            (0, O(q^2))
+            sage: ((1 + q)^2).sqrt(), (4*q^2).sqrt(), (1 + q).sqrt(prec=3)
+            (1 + q, 2*q, 1 + 1/2*q - 1/8*q^2 + O(q^3))
+            sage: Z.<z> = ZZ[[]]; (1 - 3*z + O(z^2)).sqrt(), ((1 + z)^2).sqrt().parent()
+            (1 - 3/2*z + O(z^2), Power Series Ring in z over Rational Field)
+            sage: Z(4).sqrt(4, False), (1 + z).sqrt(3, all=True)
+            (2, [1 + 1/2*z - 1/8*z^2 + O(z^3), -1 - 1/2*z + 1/8*z^2 + O(z^3)])
         """
+        if (extend or all) and self._R._laurent:
+            raise NotImplementedError("sqrt of a Laurent series with extend or all")
+        if all and not _integral_domain(self._R._base):
+            raise NotImplementedError("all roots not implemented over a non-integral domain")
+        try:
+            r = self._sqrt(prec)
+        except ValueError as e:
+            if not extend or "square root" not in str(e):
+                raise
+            if name is None:
+                raise ValueError("the square root generates an extension, so you must specify the name of the square root") from None
+            raise NotImplementedError("the extension of %s by a square root" % (self._R,)) from None
+        if not all:
+            return r
+        return [r] if not r._c or -r == r else [r, -r]
+
+    def _sqrt(self, prec=None, root=None):
+        """sqrt() to precision prec, with leading coefficient root if given."""
         R = self._R
+        if not self._c:
+            # (zero is its own root, exactly; in a power series ring O(q^p) has
+            # O(q^(p/2)), for p even, and in a Laurent series ring O(q^p), as
+            # Sage's)
+            if self._prec is None or R._laurent:
+                return Series(R, 0, [], self._prec)
+            if self._prec % 2:
+                raise TypeError("no conversion of this rational to integer")
+            return Series(R, 0, [], self._prec // 2)
         if self._v % 2:
+            if not R._laurent:
+                raise ValueError("power series does not have a square root since it has odd valuation.")
             raise ValueError("the valuation must be even")
+        exact = self._prec is None
         c0 = self._c[0]
-        s0 = _sa().sqrt(c0) if not hasattr(c0, "sqrt") else c0.sqrt()
-        p = self._prec if self._prec is not None else (self._v + (prec or R._dp))
+        F = _frac(R._base)
+        if F is not R._base and not R._laurent and not (self._v == 0 and len(self._c) == 1):
+            # (halves: over ZZ the root is over QQ, also when its coefficients are integers, as Sage's;
+            # not a constant's, 4 + O(x^3))
+            return self._over(F)._sqrt(prec, F(self._base_sqrt(c0)))
+        s0 = self._base_sqrt(c0) if root is None else root
+        if exact and self._v == 0 and len(self._c) == 1:
+            # (an exact constant: its root, exactly, whatever prec, as Sage's)
+            return Series(R, 0, [s0], None)
+        if exact and prec is not None and int(prec) <= 0:
+            raise ValueError("N (=%d) must be a positive integer" % int(prec))
+        # (an exact series: to relative precision prec, or the ring's default;
+        # a finite one keeps its own, whatever prec, as Sage's)
+        p = self._prec if not exact else (self._v + (int(prec) if prec is not None else R._dp))
         rel = p - self._v
+        self._admit_terms(rel, "sqrt")
         a = self._c + [R._zero()] * rel
-        b = [R._zero()] * rel
-        b[0] = R._base(s0)
-        two_b0 = 2 * b[0]
-        for n in range(1, rel):
-            s = a[n]
-            for k in range(1, n):
-                s = s - b[k] * b[n - k]
-            b[n] = R._div(s, two_b0)
+        b = _sqrt_newton(R, a[:rel], s0, rel) if R._base is _sa().QQ and rel >= _SQRT_NEWTON_MIN else None
+        if b is None:
+            b = [R._zero()] * rel
+            b[0] = s0
+            two_b0 = 2 * b[0]
+            for n in range(1, rel):
+                s = a[n]
+                for k in range(1, n):
+                    s = s - b[k] * b[n - k]
+                b[n] = R._div(s, two_b0)
+        if exact:
+            # (Sage's exact answer: the root's terms, exactly, when only the
+            # leading one was asked for, or when their square is the series'
+            # terms below q^rel)
+            t = Series(R, self._v // 2, b, None)
+            if rel == 1 or t * t == Series(R, self._v, self._c[:max(0, rel - self._v)], None):
+                return t
         return Series(R, self._v // 2, b, self._v // 2 + rel)
+
+    def _base_sqrt(self, c0):
+        """The square root of the leading coefficient c0, in the base."""
+        R = self._R
+        try:
+            return R._base(_sa().sqrt(c0) if not hasattr(c0, "sqrt") else c0.sqrt())
+        except (TypeError, ValueError):
+            # (no root of the leading coefficient in the base: Sage's refusal)
+            raise ValueError("unable to take the square root of %s" % c0) from None
 
     def reverse(self, precision=None):
         """The compositional inverse (for valuation 1).
@@ -1680,8 +2827,43 @@ class Series:
         R = self._R
         if self._v != 1:
             raise ValueError("the series must have valuation 1")
+        # (the requested precision, if less than the series' own: Sage's (x + O(x^3)).reverse(precision=2))
+        # (Sage's: a negative precision is refused; a precision of 0 means none, except that an
+        # exact series then has no precision to use)
+        if precision is not None and int(precision) < 0:
+            raise ValueError("prec (= %s) must be nonnegative" % int(precision))
+        if precision is not None and int(precision) == 0 and self._prec is None:
+            raise TypeError("an integer is required")
         p = self._prec if self._prec is not None else (precision or R._dp)
-        # Newton-free: solve g(f) = x term by term
+        if precision:
+            p = min(p, int(precision))
+        if p <= 1:
+            return Series(R, 1, [], p)
+        if not _newton_reversion_base(R._base, self._c[0]):
+            return self._reverse_by_terms(p)
+        # Newton's iteration g <- g - (f(g) - x)/f'(g), which doubles the number of correct
+        # coefficients each step; f(g) and f'(g) by Horner's rule on f's coefficients below the
+        # working precision.  Only over exact bases where the linear coefficient is a unit
+        # (_newton_reversion_base): over other bases the term-by-term solution below keeps Sage's coefficients, precisions and
+        # parents (the division by f'(g) would need a fraction field over a polynomial ring,
+        # forming f' can overflow a floating-point coefficient, and it changes p-adic precisions)
+        f = self if self._prec is not None and self._prec <= p else self.add_bigoh(p)
+        df = f.derivative()
+        x = R.gen()
+        # (g is kept exact, its coefficients below the working precision k: add_bigoh only
+        # lowers a precision, so an approximation carrying O(x^k) could not be refined)
+        g = Series(R, 1, [R._div(1, self._c[0])], None)
+        k = min(2, p)
+        while k < p:
+            k = min(2 * k, p)
+            new = g - (f._horner(g, k) - x) / df._horner(g, k)
+            g = Series(R, 1, [new._c[n - new._v] if 0 <= n - new._v < len(new._c) else R._zero()
+                              for n in range(1, k)], None)
+        return g.add_bigoh(p)
+
+    def _reverse_by_terms(self, p):
+        """reverse() to precision p by solving g(f) = x term by term."""
+        R = self._R
         g = Series(R, 1, [R._div(1, self._c[0])], p)
         for n in range(2, p):
             comp = self._compose_into(g, p)
@@ -1704,39 +2886,215 @@ class Series:
             pw = (pw * g).add_bigoh(p)
         return res
 
+    def _horner(self, g, k):
+        """self(g) to precision k, by Horner's rule on self's coefficients of degree below k
+        (self of valuation at least 0, g of valuation at least 1)."""
+        R = self._R
+        top = min(self._v + len(self._c), k) - 1
+        res = Series(R, 0, [], k)
+        for n in range(top, -1, -1):
+            res = (res * g).add_bigoh(k)
+            i = n - self._v
+            c = self._c[i] if 0 <= i < len(self._c) else None
+            if c is not None and not _is_zero(c):
+                res = res + Series(R, 0, [c], k)
+        return res
+
+    def _compose_over(self, x, T, up):
+        """self(x) over the common ring T; up moves self's coefficients there.
+
+        x's valuation w in its own ring makes self's O(t^P) an O(y^(P w)).  With k >= 1 the first
+        exponent in self over T, x mod y^(w (P - k + 1)) is enough for that, as x^k then has the error
+        y^(P w).  So x is cut there, before it moves to T.  (Where T is an exact ring that _point_ring
+        knows, __call__ has moved both to T already, so that w is x's valuation in T.)"""
+        P, w = self._prec, x._v
+        terms = [(self._v + i, up(c)) for i, c in enumerate(self._c)]
+        terms = [(n, c) for n, c in terms if not _is_zero(c)]
+        k = min([n for n, _ in terms if n], default=None)
+        if P is not None and k is not None:
+            x = x.add_bigoh(w * (P - k + 1))
+        S = x if T is x._R._base else x._over(T)
+        res = Series(S._R, 0, [], P * w if P is not None and k is None else None)
+        pw, e = Series(S._R, 0, [S._R._one()], None), 0
+        for n, c in terms:
+            pw, e = pw * S ** (n - e) if n > e else pw, n
+            res = res + pw * c
+        return res
+
+    def _at(self, x, T):
+        """self(x) over T, the common ring of the coefficients of both, where both are taken first."""
+        f = self if self._R._base is T else self._over(T)
+        if isinstance(x, Series):
+            x = x if x._R._base is T else x._over(T)
+        elif _poly_elt(x):
+            P = x.parent()
+            P = P if P.base_ring() is T else P.change_ring(T)
+            x = P(x)
+            if f._prec is not None and x and len(_names(P)) == 1:
+                x = PowerSeriesRing(T, _names(P)[0])(x)
+        else:
+            x = T(x)
+        if isinstance(x, Series):
+            zero = not x._c and x._prec is None
+        else:
+            zero = _is_zero(x)
+        if zero and f._c and f._v < 0:
+            raise ZeroDivisionError("division by zero: a pole at 0")
+        if isinstance(x, Series):
+            if f._R._laurent and f._v > 0 and f._c and f._prec is not None and not zero:
+                # (x^v u(x): where T has nilpotents, x^v may start later than v times x does)
+                return x ** f._v * Series(f._R, 0, f._c, f._prec - f._v)(x)
+            return f(x)
+        if f._prec is not None:
+            if not zero:
+                raise ValueError("Can only substitute elements of positive valuation")
+            if f._prec <= 0:
+                raise IndexError("coefficient not known")
+            return T(_out(f._coef(0)))
+        if _poly_elt(x):
+            v = x.parent()(0)
+            for i, c in enumerate(f._c):
+                if f._v + i >= 0:
+                    v = v + x ** (f._v + i) * c
+            for i, c in enumerate(f._c[:max(0, -f._v)]):
+                v = v + T(c) / x ** -(f._v + i)
+            return v
+        if f._v < 0:
+            T = _frac(T)
+            inv = T(1) / x
+        v = T(0)
+        for i, c in enumerate(f._c):
+            e = f._v + i
+            v = v + (x ** e if e >= 0 else inv ** -e) * c
+        return T(v)
+
     def __call__(self, x):
-        """Substitute x (a number, or a series of positive valuation).
+        """Substitute x (a number, a polynomial, or a series of positive valuation), over the common ring
+        of the coefficients of both.
 
         EXAMPLES::
 
             sage: R.<t> = QQ[[]]; (1 + t + t^2)(2), (1 + t + O(t^3))(t^2)
             (7, 1 + t^2 + O(t^6))
+            sage: (1 + t + O(t^5))(t^2 + O(t^5)), O(t^3)(t^2 + O(t^5)), (1 + t + O(t^5))(R(0))
+            (1 + t^2 + O(t^5), O(t^6), 1)
+
+        A series over ZZ at one over GF(7), or the other way around, is over GF(7), where both are taken
+        first (Sage refuses the first two and gives O(t^3) and O(t^4) in the others,
+        design/sage-deviations.md)::
+
+            sage: r = ZZ[['t']].gen(); s = GF(7)[['t']].gen()
+            sage: (1 + s + O(s^3))(7 + r), (s^-1)(7 + r)
+            (1 + t + O(t^3), t^-1)
+            sage: (1 + s + O(s^3))(7*r + r^2), (1 + 7*r + r^2 + O(r^3))(s)
+            (1 + t^2 + O(t^6), 1 + t^2 + O(t^3))
+            sage: (1 + s^-1)(3), (1 + s + O(s^3))(7*r), (1 + s^-1 + O(s^3))(ZZ['t'].gen())
+            (6, 1, t^-1 + 1 + O(t^3))
+            sage: (1 + s^-1)(7*r)
+            Traceback (most recent call last):
+            ...
+            ZeroDivisionError: division by zero: a pole at 0
+            sage: v = LaurentSeriesRing(QQ, 't').gen(); (v^-1/2)(7*r), (v^-1/2)(1 + r + O(r^3))
+            (1/14*t^-1, 1/2 - 1/2*t + 1/2*t^2 + O(t^3))
         """
+        S = _point_base(x)
+        T = False if S is None else _point_ring(self._R._base, S)
+        rational = type(x).__name__ == "FractionFieldElement"
+        if rational and _poly_elt(x.numerator()):
+            P = x.numerator().parent()
+            Q = _point_ring(self._R._base, P.base_ring())
+            if Q is None and (self._prec is not None or self._R._base is not _sa().QQ):
+                T = None
+            elif Q not in (None, False, _sa().QQ) and Q is not P.base_ring():
+                P = P.change_ring(Q)
+                x = P(x.numerator()) / P(x.denominator())
+        if self._prec is not None:
+            if (T is None or not self._R._laurent) and (
+                    x._prec is None and not x._c if isinstance(x, Series) else
+                    (S is not None or rational) and _is_zero(x)):
+                # (an exact 0 of any ring is the point 0 of a truncated series, whose value is its
+                # constant term, for a power series unreduced: (8 + r + O(r^3))(GF(7)(0)) is 8, as in Sage)
+                return self._at(self._zero_coef(), self._R._base)
+        if T is None:
+            raise (TypeError if self._prec is None else ValueError)("Cannot substitute this value: %r is not over %r" % (x, self._R._base))
+        if T is not False and not (isinstance(x, Series) and S == self._R._base):
+            return self._at(x, T)
         if isinstance(x, Series):
-            if x._v < 1:
-                raise ValueError("can only substitute series of positive valuation")
-            p = None
+            zero = not x._c and x._prec is None
             if self._prec is not None:
-                p = self._prec * x._v
-            if x._prec is not None and self._v >= 0:
-                q = x._prec + (self._v - 1) * x._v if self._c else x._prec
-                p = q if p is None else min(p, q)
+                if self._prec <= 0 and (zero or x._v >= 1):
+                    # (no coefficient of self is known, not even the constant: Sage's IndexError)
+                    raise IndexError("coefficient not known")
+                if zero:
+                    # (a finite series at an exact 0: its constant term, an
+                    # element of the base, as Sage's)
+                    c = _out(self._coef(0))
+                    if isinstance(c, int) and not isinstance(c, bool) and self._R._base is _sa().QQ:
+                        from _sage_poly import _qq_coeff
+                        return _qq_coeff(c)
+                    return c
+                if x._v < 1:
+                    raise ValueError("Can only substitute elements of positive valuation")
+            elif zero and self._c and self._v < 0:
+                raise ZeroDivisionError("division by zero: a pole at 0")
+            T, up = x._R._base, x._R._base
+            if T is not self._R._base:
+                # (over the common ring of the coefficients: x(y) with x over RR and y over QQ is over RR)
+                from _sage_series_coerce import argument_base, converter
+                T = argument_base(self, x)
+                up = converter(self._R._base, T)
+            if not self._R._laurent or not self._v or not self._c:
+                return self._compose_over(x, T, up)
+            if T is not x._R._base:
+                # (t^v u(t): u(x) x^v, 1/x being x's in its own ring)
+                v = self._v
+                u = Series(self._R, 0, self._c, None if self._prec is None else self._prec - v)
+                pw = x._over(T) ** v if v > 0 else (x.inverse() ** -v)._over(T)
+                return pw * u._compose_over(x, T, up)
+            p = None
+            w = x._v
+            if self._prec is not None:
+                # (self's O(t^P) is O(x^(P w)))
+                p = self._prec * w
+            if x._prec is not None and w >= 1 and self._v >= 0:
+                # (x's O(x^Q) reaches a_k x^k as O(x^(Q + (k - 1) w)), from the
+                # first k >= 1 with a_k != 0; the constant term owes x nothing)
+                ks = [self._v + i for i, c in enumerate(self._c) if self._v + i >= 1 and not _is_zero(c)]
+                if ks:
+                    q = x._prec + (min(ks) - 1) * w
+                    p = q if p is None else min(p, q)
             # (exact inputs give an exact result: no cutoff at the default
             # precision; negative powers use 1/x)
             first = self._v if self._v < 0 else 0
             pw = x.inverse() ** (-first) if first < 0 else Series(x._R, 0, [x._R._one()], None)
+            # (the precision and the inverse are x's in its own ring, as Sage's: 1/x at 5*y + y^2 over
+            # ZZ is refused, for x over GF(5) too)
+            if T is not x._R._base:
+                x, pw = x._over(T), pw._over(T)
             res = Series(pw._R, 0, [], p)
             for k in range(first, self._v + len(self._c)):
                 c = self._coef(k)
                 if not _is_zero(c):
-                    res = res + pw * x._R._base(c)
+                    res = res + pw * up(c)
                 if k + 1 < self._v + len(self._c):
                     pw = pw * x
                 if p is not None and pw._v >= p:
                     break
             return res.add_bigoh(p) if p is not None else res
         if self._prec is not None:
-            raise ValueError("cannot evaluate a series with finite precision at a number")
+            # (as Sage's: a p-adic number of positive valuation w gives the value with O(p^(P w)),
+            # x.add_bigoh(3)(Qp(5)(5)) is 5 + O(5^3); an exact 0 gives the constant term; any other
+            # number is refused)
+            if type(x).__name__ == "pAdicCappedRelativeElement" and not (x.is_zero() and not _inexact(x)):
+                w = x.valuation()
+                if w >= 1:
+                    val = sum((_out(c) * x ** (self._v + i) for i, c in enumerate(self._c)), x.parent()(0))
+                    return val + x.parent()(0).add_bigoh(self._prec * int(w))
+            elif type(x).__name__ == "pAdicCappedRelativeElement" or (not isinstance(x, bool) and x == 0):
+                if self._c and self._v < 0:
+                    raise ZeroDivisionError("division by zero: a pole at 0")
+                return self._coef(0) if self._prec > 0 else self[0]
+            raise ValueError("Can only substitute elements of positive valuation")
         s = 0
         for i, c in enumerate(self._c):
             s = s + _out(c) * x ** (self._v + i)
@@ -1745,6 +3103,21 @@ class Series:
             from _sage_poly import _qq_coeff
             return _qq_coeff(s)
         return s
+
+
+def _point_base(x):
+    """The ring of coefficients of the point x of a series: a series', a polynomial's, a number's own
+    ring; None for anything else."""
+    if isinstance(x, Series):
+        return x._R._base
+    if isinstance(x, int) and not isinstance(x, bool):
+        return _sa().ZZ
+    if isinstance(x, _F):
+        return _sa().QQ
+    if _poly_elt(x):
+        return x.parent().base_ring()
+    P = x.parent() if hasattr(x, "parent") else None
+    return P if P is not None and (_residues(P) or _number_field(P)) else None
 
 
 def _minp(a, b):
@@ -1806,9 +3179,11 @@ def O(x):
         (O(t^3), t + O(t^3))
     """
     if isinstance(x, Series):
-        if len(x._c) != 1:
-            raise ValueError("O(x) is defined only for x a power of the variable")
-        return Series(x._R, x._v, [], x._v)
+        # (any series, as Sage's: O(f) is O(x^deg f) for a power series, O(x^val f) for a Laurent
+        # series; it was refused unless f was a monomial)
+        if x._R._laurent:
+            return x._R(0).add_bigoh(x.valuation())
+        return x._R(0).add_bigoh(x.degree())
     if hasattr(x, "degree") and hasattr(x, "list") and hasattr(x, "parent"):
         R = x.parent()
         S = PowerSeriesRing(R.base_ring(), R.variable_name())

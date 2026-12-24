@@ -32,7 +32,7 @@ FILE_CAP = 8_000_000           # snapshot.json, bytes
 ENTRIES_CAP = 2000
 URL_CAP = 2048                 # UTF-8 bytes
 # (an entry key's bound is derived from its method and the url cap, checked
-# after the url: len(method) + 1 + URL_CAP, 2053 for HEAD; grader X6)
+# after the url: len(method) + 1 + URL_CAP, 2053 for HEAD; the test review's X6)
 META_CAP = 512
 STRING_CAP = 4096              # the parser's bound on any one string
 ENTRY_CAP = 50_000_000         # one entry's size
@@ -297,7 +297,7 @@ class _Parser:
                             c = chr(0x10000 + ((ord(c) - 0xD800) << 10) + (int(h2, 16) - 0xDC00))
                             i += 6
                     # (a lone or reversed surrogate is no character: refused
-                    # here, so no later encode can raise (astra3, RP-CODE-3))
+                    # here, so no later encode can raise (the correctness review, RP-CODE-3))
                     if 0xD800 <= ord(c) < 0xE000:
                         raise Refused("surrogate")
                 else:

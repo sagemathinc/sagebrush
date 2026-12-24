@@ -1,0 +1,132 @@
+{
+ "lib/_ast_unparse.py ::  :: _INFSTR = \"1e\" + repr(sys.float_info.max_10_exp + 1) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10's Lib/_ast_unparse.py: _INFSTR is the literal an infinite float unparses to (float_info.max_10_exp + 1), not a Sagebrush limit"
+ },
+ "lib/_ast_unparse.py :: Unparser._function_helper :: with self.delimit(\"(\", \")\"): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10's Lib/_ast_unparse.py: matched text that refuses nothing (delimit writes a pair of brackets around unparsed source)"
+ },
+ "lib/_ast_unparse.py :: Unparser._type_params_helper :: with self.delimit(\"[\", \"]\"): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10's Lib/_ast_unparse.py: matched text that refuses nothing (delimit writes a pair of brackets around unparsed source)"
+ },
+ "lib/_ast_unparse.py :: Unparser._write_interpolation :: with self.delimit(\"{\", \"}\"): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10's Lib/_ast_unparse.py: matched text that refuses nothing (delimit writes a pair of brackets around unparsed source)"
+ },
+ "lib/_ast_unparse.py :: Unparser.delimit :: def delimit(self, start, end): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10's Lib/_ast_unparse.py: matched text that refuses nothing (delimit writes a pair of brackets around unparsed source)"
+ },
+ "lib/_ast_unparse.py :: Unparser.delimit_if :: def delimit_if(self, start, end, condition): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10's Lib/_ast_unparse.py: matched text that refuses nothing (delimit writes a pair of brackets around unparsed source)"
+ },
+ "lib/_ast_unparse.py :: Unparser.delimit_if :: return self.delimit(start, end) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10's Lib/_ast_unparse.py: matched text that refuses nothing (delimit writes a pair of brackets around unparsed source)"
+ },
+ "lib/_ast_unparse.py :: Unparser.maybe_semicolon :: \"\"\"Adds a \"; \" delimiter if it isn't the start of generated source\"\"\" #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10's Lib/_ast_unparse.py: matched text that refuses nothing (delimit writes a pair of brackets around unparsed source)"
+ },
+ "lib/_ast_unparse.py :: Unparser.require_parens :: return self.delimit_if(\"(\", \")\", self.get_precedence(node) > precedence) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10's Lib/_ast_unparse.py: matched text that refuses nothing (delimit writes a pair of brackets around unparsed source)"
+ },
+ "lib/_ast_unparse.py :: Unparser.visit_AnnAssign :: with self.delimit_if(\"(\", \")\", not node.simple and isinstance(node.target, Name)): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10's Lib/_ast_unparse.py: matched text that refuses nothing (delimit writes a pair of brackets around unparsed source)"
+ },
+ "lib/_ast_unparse.py :: Unparser.visit_Call :: with self.delimit(\"(\", \")\"): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10's Lib/_ast_unparse.py: matched text that refuses nothing (delimit writes a pair of brackets around unparsed source)"
+ },
+ "lib/_ast_unparse.py :: Unparser.visit_ClassDef :: with self.delimit_if(\"(\", \")\", condition = node.bases or node.keywords): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10's Lib/_ast_unparse.py: matched text that refuses nothing (delimit writes a pair of brackets around unparsed source)"
+ },
+ "lib/_ast_unparse.py :: Unparser.visit_Constant :: with self.delimit(\"(\", \")\"): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10's Lib/_ast_unparse.py: matched text that refuses nothing (delimit writes a pair of brackets around unparsed source)"
+ },
+ "lib/_ast_unparse.py :: Unparser.visit_Dict :: with self.delimit(\"{\", \"}\"): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10's Lib/_ast_unparse.py: matched text that refuses nothing (delimit writes a pair of brackets around unparsed source)"
+ },
+ "lib/_ast_unparse.py :: Unparser.visit_DictComp :: with self.delimit(\"{\", \"}\"): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10's Lib/_ast_unparse.py: matched text that refuses nothing (delimit writes a pair of brackets around unparsed source)"
+ },
+ "lib/_ast_unparse.py :: Unparser.visit_FunctionType :: with self.delimit(\"(\", \")\"): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10's Lib/_ast_unparse.py: matched text that refuses nothing (delimit writes a pair of brackets around unparsed source)"
+ },
+ "lib/_ast_unparse.py :: Unparser.visit_GeneratorExp :: with self.delimit(\"(\", \")\"): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10's Lib/_ast_unparse.py: matched text that refuses nothing (delimit writes a pair of brackets around unparsed source)"
+ },
+ "lib/_ast_unparse.py :: Unparser.visit_List :: with self.delimit(\"[\", \"]\"): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10's Lib/_ast_unparse.py: matched text that refuses nothing (delimit writes a pair of brackets around unparsed source)"
+ },
+ "lib/_ast_unparse.py :: Unparser.visit_ListComp :: with self.delimit(\"[\", \"]\"): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10's Lib/_ast_unparse.py: matched text that refuses nothing (delimit writes a pair of brackets around unparsed source)"
+ },
+ "lib/_ast_unparse.py :: Unparser.visit_MatchClass :: with self.delimit(\"(\", \")\"): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10's Lib/_ast_unparse.py: matched text that refuses nothing (delimit writes a pair of brackets around unparsed source)"
+ },
+ "lib/_ast_unparse.py :: Unparser.visit_MatchMapping :: with self.delimit(\"{\", \"}\"): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10's Lib/_ast_unparse.py: matched text that refuses nothing (delimit writes a pair of brackets around unparsed source)"
+ },
+ "lib/_ast_unparse.py :: Unparser.visit_MatchSequence :: with self.delimit(\"[\", \"]\"): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10's Lib/_ast_unparse.py: matched text that refuses nothing (delimit writes a pair of brackets around unparsed source)"
+ },
+ "lib/_ast_unparse.py :: Unparser.visit_Set :: with self.delimit(\"{\", \"}\"): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10's Lib/_ast_unparse.py: matched text that refuses nothing (delimit writes a pair of brackets around unparsed source)"
+ },
+ "lib/_ast_unparse.py :: Unparser.visit_SetComp :: with self.delimit(\"{\", \"}\"): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10's Lib/_ast_unparse.py: matched text that refuses nothing (delimit writes a pair of brackets around unparsed source)"
+ },
+ "lib/_ast_unparse.py :: Unparser.visit_Subscript :: with self.delimit(\"[\", \"]\"): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10's Lib/_ast_unparse.py: matched text that refuses nothing (delimit writes a pair of brackets around unparsed source)"
+ },
+ "lib/_ast_unparse.py :: Unparser.visit_Tuple :: with self.delimit_if( #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10's Lib/_ast_unparse.py: matched text that refuses nothing (delimit writes a pair of brackets around unparsed source)"
+ }
+}

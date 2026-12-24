@@ -14,18 +14,16 @@
 //   - a leg lost, and a refused hello in the runner's words;
 //   - after Disconnect and a reload, nothing of the runner's pairing in localStorage, sessionStorage or IndexedDB.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-chat-here.mjs
-import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, existsSync, statSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, existsSync, statSync } from "node:fs";
 import { join, normalize } from "node:path";
-import { devtoolsPort } from "../test-port.mjs";
+import { TestTimeout, waitFor } from "../test-deadline.mjs";
+import { devtoolsPort, devtoolsTargets, launchChrome } from "../test-port.mjs";
 import { BAR_CLEAR } from "../workspace/agent-bar-check.mjs";
 
 const here = new URL(".", import.meta.url).pathname;
 const dist = join(here, "..", "dist");
 let failures = 0;
 const ok = (c, msg, detail) => { console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 600) : "")); if (!c) failures++; };
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 if (!existsSync(join(dist, "agents", "agents.js"))) { console.error("no web/dist/agents: SAGEBRUSH_AGENTS=1 bun web/build.ts first"); process.exit(1); }
 
 // ---- the site's headers, as web/serve.py applies them
@@ -88,6 +86,7 @@ const server = Bun.serve({
   },
   websocket: {
     open(ws) { R.legs.push(ws); },
+    close(ws) { ws.data.closed = true; },
     message(ws, text) {
       if (text === '{"relay":"ping"}') return ws.send('{"relay":"pong"}');
       const env = JSON.parse(text);
@@ -97,7 +96,7 @@ const server = Bun.serve({
         ws.data.hello = m.params;
         if (R.mode === "refuse") { ws.send(JSON.stringify({ jsonrpc: "2.0", id: m.id, error: { code: -32000, message: R.refusal, data: { code: "refused", message: R.refusal } } })); return ws.close(1000); }
         ws.send(JSON.stringify({ jsonrpc: "2.0", id: m.id, result: { protocol: 1, purpose: "agent", via: "relay", token: TOKEN, nonce: NONCE, maxFrameBytes: 4 * 1024 * 1024 - 4096, limits: { frame: 4 * 1024 * 1024 - 2048 }, gen: 3, incarnation: "0123456789abcdef", remote_id: "rid-laptop-01", channels: ["agent"], resumed: false } }));
-        rpc(ws, "agent.ready", { agent: { name: "Claude", client: "claude-agent-sdk", version: "0.4.0" }, features: ["notebook.edit", "permission.digest"], child: "child-laptop-1" });
+        rpc(ws, "agent.ready", { agent: { name: "Claude", client: "claude-agent-sdk", version: "0.4.0" }, features: ["notebook.edit", "permission.digest", "delegate.1"], child: "child-laptop-1" });
         return;
       }
       ws.data.msgs.push(m);
@@ -121,31 +120,50 @@ const server = Bun.serve({
 });
 const site = `http://127.0.0.1:${server.port}`;
 
+// The bar reflects the local pairing. The leg may still be signing and sending its messages.
+async function received(leg, from, step, ready) {
+  const messages = () => leg.data.msgs.slice(from);
+  try {
+    await waitFor("Chat here", step, () => ready(messages()), 5000);
+  } catch (e) {
+    throw new Error(`${e.message}. Received ${JSON.stringify(messages())}, closed=${!!leg.data.closed}`);
+  }
+  return messages();
+}
+
 // ---- Chromium
-const profile = mkdtempSync(join(tmpdir(), "sb-chat-here-"));
-let cdp = Number(process.env.CDP_PORT || 0);
-const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", `--remote-debugging-port=${cdp}`, `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore" });
+const cdp = Number(process.env.CDP_PORT || 0);
+const { chrome, profile, close } = launchChrome("sb-chat-here-", ["--headless", "--no-sandbox", `--remote-debugging-port=${cdp}`, "about:blank"]);
 try {
-  if (!cdp) cdp = await devtoolsPort(profile);
-  let targets;
-  for (let i = 0; i < 300; i++) { try { targets = await (await fetch(`http://127.0.0.1:${cdp}/json`)).json(); break; } catch { await sleep(100); } }
+  const targets = await devtoolsTargets(cdp || await devtoolsPort(profile, undefined, { child: chrome }));
   const sock = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
   await new Promise((r) => (sock.onopen = r));
-  let n = 0;
+  let n = 0, loads = 0;
   const waiting = new Map();
   const violations = [];
   sock.onmessage = (e) => {
     const m = JSON.parse(e.data);
+    if (m.method === "Page.loadEventFired") loads++;
     if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m); waiting.delete(m.id); }
     if (m.method === "Runtime.consoleAPICalled" || m.method === "Log.entryAdded") { const t = JSON.stringify(m.params); if (/Content Security Policy|Refused to connect/.test(t)) violations.push(t.slice(0, 300)); }
   };
   const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); sock.send(JSON.stringify({ id, method, params })); });
   const ev = async (expr) => { const r = await send("Runtime.evaluate", { expression: expr, awaitPromise: true, returnByValue: true }); if (r.result?.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails).slice(0, 400)); return r.result?.result?.value; };
-  const until = async (expr, ms = 15000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(100); } return false; };
+  // (a poll that keeps its deadline: each evaluation races what is left of it (test-deadline.mjs waitFor), so one still
+  // pending at the deadline doesn't stretch the wait (#16192: a 15 s poll passed after 16 s); false at the deadline, an
+  // evaluation that throws counts as false, any other failure throws)
+  const until = (expr, ms = 15000) => waitFor("Chat here until", expr, () => ev(expr).catch(() => false), ms).then(() => true, (e) => { if (e instanceof TestTimeout) return false; throw e; });
   await send("Runtime.enable");
   await send("Log.enable");
   await send("Page.enable");
-  const open = async () => { await send("Page.navigate", { url: site + "/agents/" }); await sleep(300); return until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb') && !document.querySelector('#connect').hidden`, 30000); };
+  // On reload the previous document already satisfies the readiness check.
+  const open = async (reload = false) => {
+    const before = loads;
+    if (reload) await send("Page.reload");
+    else await send("Page.navigate", { url: site + "/agents/" });
+    await waitFor("Chat here", reload ? "reload" : "navigation", () => loads > before);
+    return until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb') && !document.querySelector('#connect').hidden`, 30000);
+  };
   const text = (sel) => ev(`document.querySelector(${JSON.stringify(sel)})?.textContent ?? null`);
   const dialogText = () => ev(`[...document.querySelectorAll('.sbag-dlg')].at(-1)?.textContent ?? ''`);
   const bar = () => ev(`({ alert: document.querySelector('#conn-alert').textContent, status: document.querySelector('#conn-status').textContent })`);
@@ -176,10 +194,14 @@ try {
   const leg = R.legs.at(-1);
   ok(leg.data.hello?.fresh === true && leg.data.hello?.purpose === "agent" && !("remember" in leg.data.hello) && !("resume" in leg.data.hello), "the hello asks a fresh agent and remembers nothing", leg.data.hello);
   ok(!(await ev(`[...document.querySelectorAll('.sbag-dlg label')].some((l) => l.textContent.startsWith('Remember'))`)), "Remember this agent isn't offered for a computer's agent");
+  ok(!(await ev(`[...document.querySelectorAll('.sbag-dlg label')].some((l) => l.textContent === 'Delegate tasks')`)), "a relay advertising delegate.1: no Delegate tasks box");
   await ev(`[...document.querySelectorAll('.sbag-dlg button')].find((b) => b.textContent === 'Allow').click()`);
   ok(await until(`document.querySelector('#who').textContent.includes('Claude') && document.querySelector('#who').textContent.includes('on laptop')`), "allowed: \"Claude on laptop\"", await text("#who"));
   ok((await text("#connect")) === "Connected", "the button stays Connected");
-  ok(leg.data.msgs.some((m) => m.method === "grant.changed" && m.params?.folders) && leg.data.msgs.some((m) => m.method === "page.features" && m.params.features.includes("permission.digest")), "the grant is told to the agent, and permission.digest among the page's features");
+  const allowed = await received(leg, 0, "Allow: page.features and grant.changed", (msgs) =>
+    msgs.some((m) => m.method === "page.features") && msgs.some((m) => m.method === "grant.changed"));
+  ok(allowed.some((m) => m.method === "grant.changed" && m.params?.folders) && allowed.some((m) => m.method === "page.features" && m.params?.features?.includes("permission.digest")),
+    "the grant is told to the agent, and permission.digest among the page's features", allowed);
   ok(violations.length === 0, "no Content Security Policy refusal: connect-src 'self' covers the page's own wss origin", violations);
   ok(await until(`${BAR_CLEAR} === true`, 5000), "the Agents page: the agent's bar is in its own row, over nothing the person types in or reads", await ev(BAR_CLEAR).catch((e) => String(e)));
   // (A1, #1546: the agent's access is an icon at the start of the composer's footer row, not a box above it; its words
@@ -209,20 +231,30 @@ try {
   await ev(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
   ok(kb && await until(`!document.querySelector('.sbag-bar').classList.contains('open')`, 3000), "A1: by keyboard too: ArrowDown on the icon opens its menu on the first control, Escape closes it");
   // (a phone's width: the icon stays in the row, inside the composer, and Send stays in view)
+  const width = await ev("innerWidth");
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 800, deviceScaleFactor: 1, mobile: true });
-  await sleep(300);
+  ok(await until("innerWidth === 390"), "A1: the phone viewport takes effect", await ev("innerWidth"));
+  // (at this width the side list is a drawer, slid off to the left by a .15 s transform transition: measured before the
+  //  slide ends, its Files foot (Trash) still sits where it was, over the composer's row, which no one sees once the
+  //  transition has run; so wait for the drawer to be off screen, as a person sees it)
+  ok(await until("document.querySelector('nav.side').getBoundingClientRect().right <= 0", 3000), "A1: at a phone's width the closed side list has slid off screen", await ev("(() => { const r = document.querySelector('nav.side').getBoundingClientRect(); return [r.left, r.right]; })()"));
   const phone = await ev(`(() => { const c = document.querySelector('.composer').getBoundingClientRect(), i = document.querySelector('.sbag-bar button.chip').getBoundingClientRect(), s = document.querySelector('#send').getBoundingClientRect();
     return { icon: i.width > 0 && i.left >= c.left && i.right <= c.right, send: s.width > 0 && s.right <= innerWidth && s.left >= 0 }; })()`);
+  // Switching to the phone layout slides the sidebar off screen. Check overlap after it settles.
+  await until(`document.querySelector('nav.side').getBoundingClientRect().right <= 0`, 5000);
   const clear = await ev(BAR_CLEAR);
   ok(phone.icon && phone.send && clear === true, "A1: at a phone's width the icon stays inside the composer's row, over nothing the person types in, and Send stays in view", { phone, clear });
   await send("Emulation.clearDeviceMetricsOverride");
-  await sleep(300);
+  ok(await until(`innerWidth === ${width}`), "A1: the original viewport returns", await ev("innerWidth"));
   const title = await ev(`[...document.querySelectorAll('.sbag-bar button')].find((b) => b.textContent === 'Disconnect')?.title ?? null`);
   ok(title === "Disconnect and stop the agent on laptop", "the bar's Disconnect: \"Disconnect and stop the agent on laptop\"", title);
 
   // a chat turn through the leg
   await ev(`document.querySelector('#new').click()`);
-  await until(`!!document.querySelector('[data-try]')?.offsetParent`);
+  // (the example buttons must all be shown: every [data-try], by checkVisibility with visibility and opacity, as a
+  // hidden one would still take a programmatic click below (#16369); offsetParent alone misses visibility:hidden)
+  const TRIES_SHOWN = "(() => { const b = [...document.querySelectorAll('[data-try]')]; return b.length > 0 && b.every((x) => x.checkVisibility({ visibilityProperty: true, opacityProperty: true })); })()";
+  ok(await until(TRIES_SHOWN), "a new chat shows its example buttons, every one", await ev(`[...document.querySelectorAll('[data-try]')].map((x) => x.checkVisibility({ visibilityProperty: true, opacityProperty: true }))`).catch((e) => String(e)));
   await ev(`document.querySelector('[data-try]').click()`);
   ok(await until(`document.body.innerText.includes('hello from laptop')`), "a message goes to the agent on laptop, and its turn comes back");
 
@@ -230,18 +262,16 @@ try {
   const before = leg.data.msgs.length;
   await ev(`[...document.querySelectorAll('.sbag-bar button')].find((b) => b.textContent === 'Disconnect').click()`);
   ok(await until(`document.querySelector('#conn-status').textContent.length > 0`), "Disconnect: the bar says so");
-  const after = leg.data.msgs.slice(before);
+  // Wait through the close so the comparison also catches trailing messages and the runner has answered.
+  const after = await received(leg, before, "Disconnect: grant.changed {}, then unpair and close", (msgs) => msgs.length >= 2 && leg.data.closed);
   ok(JSON.stringify(after) === JSON.stringify([{ jsonrpc: "2.0", method: "grant.changed", params: {} }, { unpair: true }]), "…grant.changed {}, then {\"unpair\":true}", after);
-  await sleep(300);
   const b1 = await bar();
   ok(b1.status === "Disconnected. The agent on laptop may keep running for up to 5 minutes." && !b1.alert && !(await ev(`document.body.innerText.includes('The agent stopped')`)), "…only \"Disconnected. The agent on laptop may keep running for up to 5 minutes.\" (the runner's agent.ended isn't shown)", b1);
 
   // after Disconnect and a reload: nothing of the runner's pairing kept in any store
-  await send("Page.reload", {});
-  await sleep(300);
   // (Connect shown: the workspace open and the pairing's Connect wired, as open() waits for; the composer alone comes
   //  first, and under load a Chat here's click on Connect before that did nothing)
-  await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb') && !document.querySelector('#connect').hidden`, 30000);
+  ok(await open(true), "after Disconnect: the Agents page reloads");
   const stores = await ev(`(async () => {
     const out = { local: JSON.stringify({ ...localStorage }), session: JSON.stringify({ ...sessionStorage }), idb: "" };
     for (const { name } of await indexedDB.databases()) {
@@ -375,8 +405,7 @@ try {
   // (a site without computers at all, a local one (404): no section, nothing about computers; the link field still there)
   R.peersStatus = 404;
   await ev(`document.querySelector('#connect').click()`);
-  await until(`[...document.querySelectorAll('.sbag-dlg button')].some((b) => b.textContent === 'Connect' && b.offsetParent)`);
-  await sleep(500);
+  ok(await until(`[...document.querySelectorAll('.sbag-dlg button')].some((b) => b.textContent === 'Connect' && b.offsetParent) && !document.querySelector('.sbag-dlg .runners')`), "404: the computers section is removed", await dialogText());
   const d404 = await ev(`[...document.querySelectorAll('.sbag-dlg')].at(-1)?.textContent ?? ''`);
   ok(!/computers/i.test(d404) && /Link/.test(d404), "404 (a site without computers): no \"Your computers\" section at all, the link field still there", d404);
   await ev(`[...document.querySelectorAll('.sbag-dlg button')].find((b) => b.textContent === 'Cancel').click()`);
@@ -385,9 +414,8 @@ try {
   ok(await until(`([...document.querySelectorAll('.sbag-dlg')].at(-1)?.textContent ?? '').includes("Your computers: this site can't list your computers (HTTP 500)")`), "another failure: its reason");
   ok(await ev(`!([...document.querySelectorAll('.sbag-dlg')].at(-1)?.querySelector('a.sign-in'))`), "…and no sign-in link");
 } finally {
-  chrome.kill();
   server.stop(true);
-  try { rmSync(profile, { recursive: true, force: true }); } catch {}
+  await close();
 }
 console.log(failures ? `test-agents-chat-here: ${failures} failed` : "test-agents-chat-here: all passed");
 process.exit(failures ? 1 : 0);

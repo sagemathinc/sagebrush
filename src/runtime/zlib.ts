@@ -3,20 +3,63 @@
 // no compression), crc32 and adler32; base64 and hex for binascii.  Enough
 // for scipy.io.loadmat's compressed MATLAB arrays and for base64 data.
 
-import { T, PyBytes, raise, objectType, tuple, typeName, withExport } from "./object";
-import { newBuiltinModule } from "./modules";
-import { ARRAY_LIMITS } from "./numpy";
+import { T, PyBytes, raise, objectType, tuple, typeName, typeOf, withExport } from "./object";
+import { newBuiltinModule, importModule } from "./modules";
+import { admitWork, ARRAY_LIMITS } from "./numpy";
 import * as Ty from "./types";
-import { sig, builtin } from "./object";
+import { sig, builtin, callObj, getattr, isinstance, unbox, unexpectedKeyword } from "./object";
+import { acquireExport } from "./re";
 import * as O from "./ops";
 
 let ZlibError: any;
 
-function bytesOf(b: any): Uint8Array {
-  if (b instanceof PyBytes) return b.a.subarray(0, b.n);
-  if (typeof b === "string") return new TextEncoder().encode(b);
-  raise(T.TypeError, `a bytes-like object is required, not '${typeName(b)}'`);
+const viewBytes = (view: any): Uint8Array => {
+  const copy = callObj(getattr(view, "tobytes"), []);
+  return copy.a.subarray(0, copy.n);
+};
+// f with a reader of b's bytes, b's buffer asked for once, held while f runs and released on every path, as CPython's
+// Py_buffer argument (y*, PyBUF_SIMPLE): bytes and bytearray, a memoryview, an array, a Python class's __buffer__
+// (PEP 688).  A str is none (zlib.compress("a") and binascii.hexlify("a") are TypeErrors) but for a decoder, `ascii`,
+// which takes one of ASCII characters (a subclass's too) and has its own words for all it refuses (ascii_buffer_converter)
+function withBuffer<R>(b: any, ascii: boolean, f: (read: () => Uint8Array) => R): R {
+  if (ascii && isinstance(b, T.str)) {
+    const s: string = unbox(b);
+    if (/[^\x00-\x7f]/.test(s)) raise(T.ValueError, "string argument should contain only ASCII characters");
+    const bytes = new TextEncoder().encode(s);
+    return f(() => bytes);
+  }
+  const own = Ty.pyExporter(b);
+  if (!own && b instanceof PyBytes) return withExport(b, () => f(() => b.a.subarray(0, b.n)));
+  let held: { read: () => Uint8Array; release: () => void; view: any };
+  try {
+    if (own) {
+      const x = acquireExport(b, 0);
+      // (read through the view, as the memory is then, even where a write gave its bytearray new storage)
+      held = { ...x, read: () => (x.view.released ? x.read() : viewBytes(x.view)) };
+    } else {
+      // (a memoryview with steps is refused, as CPython does, not copied)
+      const view = callObj(T.memoryview, [b]);
+      if (!O.truth(getattr(view, "c_contiguous"))) raise(T.BufferError, "memoryview: underlying buffer is not C-contiguous");
+      held = {
+        read: () => viewBytes(view),
+        release: () => void callObj(getattr(view, "release"), []),
+        view,
+      };
+    }
+  } catch (e) {
+    if (ascii && isinstance(e, T.Exception)) raise(T.TypeError, `argument should be bytes, buffer or ASCII string, not '${typeName(b)}'`);
+    if (!own && isinstance(e, T.TypeError)) raise(T.TypeError, `a bytes-like object is required, not '${typeName(b)}'`);
+    throw e;
+  }
+  try {
+    // (a view doesn't count as an export of the bytearray it is of (memoryview.ts), which mustn't be re-sized meanwhile)
+    return withExport(getattr(held.view, "obj"), () => f(held.read));
+  } finally {
+    held.release();
+  }
 }
+// (b's bytes, its buffer released: a bytes' or bytearray's own storage, else a copy)
+const bytesOf = (b: any, ascii = false): Uint8Array => withBuffer(b, ascii, (read) => read());
 
 // ------------------------------------------------------------------ inflate
 
@@ -105,6 +148,9 @@ export class Inflater {
   bp = 0;
   // every byte ever made (a distance can't reach before the first)
   total = 0;
+  // the window's size (zlib's 1 << windowBits): a call's matches reach back over its own output and at most this
+  // much of what came before it, as zlib's, whose window holds only that between calls
+  wsize = WSIZE;
 
   get done(): boolean {
     return this.phase === PH_DONE;
@@ -129,9 +175,20 @@ export class Inflater {
     this.pos -= keep;
   }
 
+  /** zlib's inflateSetDictionary: the dictionary's last `wsize` bytes (the
+   *  window's size) are the history before the stream's first byte, which
+   *  its matches may reach back into. */
+  setDictionary(dict: Uint8Array): void {
+    const w = dict.subarray(Math.max(0, dict.length - this.wsize));
+    this.buf = new Uint8Array(Math.max(w.length, 1024));
+    this.buf.set(w);
+    this.bp = w.length;
+    this.total = w.length;
+  }
+
   /** Between calls (its output copied out): keep only the window, and give
    *  back a buffer grown for a large call, so a paused stream holds at most
-   *  the window and its unread input (astra's ZLIB687-WINDOW-1). */
+   *  the window and its unread input (the correctness review's ZLIB687-WINDOW-1). */
   compact(): void {
     const keep = Math.min(this.bp, WSIZE);
     if (this.buf.length <= Math.max(2 * WSIZE, 1024) && this.bp <= WSIZE) return;
@@ -169,6 +226,8 @@ export class Inflater {
       this.bp = WSIZE;
     }
     const start = this.bp;
+    // (the history this call's matches may reach, before its own output)
+    const hist = Math.min(this.total, this.wsize);
     const limit = Math.min(room, cap);
     const left = () => limit - (this.bp - start);
     const ensure = (n: number) => {
@@ -220,6 +279,8 @@ export class Inflater {
     };
     for (;;) {
       if (this.mlen > 0) {
+        // (a match a call's room stopped: zlib reads its rest from the window, which may no longer reach that far)
+        if (this.mdist > hist + (this.bp - start)) raise(ZlibError, "Error -3 while decompressing data: invalid distance too far back");
         const n = Math.min(this.mlen, left());
         if (n > 0) {
           ensure(n);
@@ -312,7 +373,7 @@ export class Inflater {
           const dt = dist.table, dmask = (1 << dist.bits) - 1, dbits = dist.bits;
           const opEnd = limit === Infinity ? Infinity : start + limit - 258;
           let p = this.pos, bb = this.bitbuf, bc = this.bitcnt, op = this.bp, buf = this.buf;
-          const op0 = op, total0 = this.total;
+          const op0 = op;
           while (p < end && op <= opEnd) {
             if (op + 258 > buf.length) {
               this.bp = op;
@@ -364,7 +425,7 @@ export class Inflater {
             const d = DBASE[di] + (bb & ((1 << ext) - 1));
             bb >>>= ext;
             bc -= ext;
-            if (d > total0 + (op - op0)) raise(ZlibError, "Error -3 while decompressing data: invalid distance too far back");
+            if (d > hist + (op - start)) raise(ZlibError, "Error -3 while decompressing data: invalid distance too far back");
             for (let k = 0; k < len; k++, op++) buf[op] = buf[op - d];
           }
           this.pos = p;
@@ -412,7 +473,7 @@ export class Inflater {
             this.phase = this.final ? PH_DONE : PH_HEADER;
             break;
           } else {
-            if (d > this.total) raise(ZlibError, "Error -3 while decompressing data: invalid distance too far back");
+            if (d > hist + (this.bp - start)) raise(ZlibError, "Error -3 while decompressing data: invalid distance too far back");
             this.mlen = len;
             this.mdist = d;
             const n = Math.min(len, left());
@@ -448,7 +509,7 @@ export class Inflater {
 function inflateRaw(src: Uint8Array, pos: number, limit = Infinity): [Uint8Array, number] {
   const f = new Inflater();
   f.feed(src.subarray(pos), true);
-  // (zlib.decompress and gzip with no limit of their own: the array limit, as decompressobj's calls (astra's ZLIB687-CAP-1))
+  // (zlib.decompress and gzip with no limit of their own: the array limit, as decompressobj's calls (the correctness review's ZLIB687-CAP-1))
   const cap = Math.min(limit, ARRAY_LIMITS.bytes);
   const out = f.run(Infinity, cap, () =>
     raise(ZlibError, cap < limit ? `Error -5 while decompressing data: output exceeds Sagebrush's limit of ${cap} bytes` : `Error -5 while decompressing data: more than ${limit} bytes`),
@@ -518,12 +579,13 @@ export function gunzipMember(data: Uint8Array, start: number): [Uint8Array, numb
   return [out, end + 8];
 }
 
-/** zlib's windowBits: the kind of stream and the largest window a zlib
- *  header may ask for (0: the header's own), or null when zlib refuses it. */
+/** zlib's windowBits: the kind of stream and its window's bits (a zlib
+ *  stream's: the largest window its header may ask for), 0 for the header's
+ *  own (gzip's: 15), or null when zlib refuses it. */
 function wbitsKind(wbits: number): [string, number] | null {
-  if (wbits >= -15 && wbits <= -8) return ["raw", 0];
+  if (wbits >= -15 && wbits <= -8) return ["raw", -wbits];
   if (wbits === 0 || (wbits >= 8 && wbits <= 15)) return ["zlib", wbits];
-  if (wbits === 16 || (wbits >= 24 && wbits <= 31)) return ["gzip", 0];
+  if (wbits === 16 || (wbits >= 24 && wbits <= 31)) return ["gzip", wbits & 15];
   if (wbits === 32 || (wbits >= 40 && wbits <= 47)) return ["auto", wbits - 32];
   return null;
 }
@@ -559,12 +621,13 @@ export function decompressLimited(data: Uint8Array, limit: number): [Uint8Array,
   return [out, end + 4];
 }
 
-/** A valid zlib stream of stored (uncompressed) blocks. */
+/** A valid zlib stream of stored (uncompressed) blocks, with zlib's header for
+ *  the default level (78 9c: a 32K window, FLEVEL 2), as zlib.compress(data). */
 export function compress(data: Uint8Array): Uint8Array {
   const nblocks = Math.max(1, Math.ceil(data.length / 65535));
   const out = new Uint8Array(2 + data.length + nblocks * 5 + 4);
   out[0] = 0x78;
-  out[1] = 0x01;
+  out[1] = 0x9c;
   let op = 2;
   for (let b = 0; b < nblocks; b++) {
     const start = b * 65535, len = Math.min(65535, data.length - start);
@@ -602,15 +665,48 @@ export class PyDecompress {
   eof = false;
   unused: Uint8Array = new Uint8Array(0);
   tail: Uint8Array = new Uint8Array(0);
-  // the largest window a zlib header may ask for (0: the header's own)
+  // the window's bits (a zlib header's largest; 0: the header's own, gzip's 15)
   wbits: number;
-  constructor(wbits: number) {
+  // the preset dictionary (zdict), a buffer read when the stream asks for it
+  zdict: any;
+  // a zlib header asked for a dictionary not yet set (its id, the dictionary's Adler-32)
+  needDict = false;
+  dictId = 0;
+  constructor(wbits: number, zdict: any = undefined) {
     const k = wbitsKind(wbits);
     if (!k) raise(T.ValueError, "Invalid initialization option");
     [this.kind, this.wbits] = k;
+    this.zdict = zdict;
     if (this.kind === "raw") this.phase = 1;
     this.check = this.kind === "zlib" ? 1 : 0;
+    if (this.kind === "raw") this.inf.wsize = 1 << this.wbits;
+    // (raw deflate's dictionary at once, as CPython sets it; a zlib stream's once its header asks for it; gzip has none)
+    if (this.kind === "raw" && zdict !== undefined) this.inf.setDictionary(zdictBytes(zdict));
   }
+}
+
+/** zdict's bytes, read as zlib reads a buffer when it needs it: any C-contiguous buffer (a class's __buffer__ too),
+ *  else CPython's errors (BufferError, ValueError for a released memoryview, TypeError). */
+function zdictBytes(zdict: any): Uint8Array {
+  // (a bytes or bytearray itself; a subclass's own __buffer__ is its buffer, through _zdict)
+  if (typeOf(zdict) === T.bytes || typeOf(zdict) === T.bytearray) return bytesOf(zdict);
+  return bytesOf(callObj(getattr(importModule("_zlib_stream"), "_zdict"), [zdict]));
+}
+
+/** A zlib stream's header asked for a dictionary (zlib's Z_NEED_DICT), which
+ *  each call tries to set before its input: with no zdict that is Error 2,
+ *  the input left as unconsumed_tail; with a zdict that can't be read, or
+ *  whose Adler-32 isn't the header's id, the call's input is dropped (as
+ *  CPython's). */
+function presetDict(d: PyDecompress, input: Uint8Array): void {
+  if (d.zdict === undefined) {
+    d.tail = input.slice();
+    raise(ZlibError, "Error 2 while decompressing data");
+  }
+  const dict = zdictBytes(d.zdict);
+  if (adler32(dict) !== d.dictId) raise(ZlibError, "Error -3 while setting zdict: invalid input data");
+  d.inf.setDictionary(dict);
+  d.needDict = false;
 }
 
 const cat = (a: Uint8Array, b: Uint8Array) => {
@@ -640,10 +736,13 @@ function headerLength(d: PyDecompress, h: Uint8Array): number {
   if (d.kind === "zlib") {
     if (h.length < 2) return 0;
     zlibHeader(h, d.wbits);
+    d.inf.wsize = 1 << (d.wbits || (h[0] >> 4) + 8);
     if (!(h[1] & 0x20)) return 2;
-    // (a preset dictionary, which needs zdict: not here; zlib asks for it once the dictionary's id has come)
+    // (a preset dictionary: zlib asks for it once the dictionary's id, its Adler-32, has come; presetDict sets it)
     if (h.length < 6) return 0;
-    raise(ZlibError, "Error 2 while decompressing data");
+    d.needDict = true;
+    d.dictId = ((h[2] << 24) | (h[3] << 16) | (h[4] << 8) | h[5]) >>> 0;
+    return 6;
   }
   // (each of the gzip header's checks as soon as its byte comes, as zlib's)
   if (h.length < 2) return 0;
@@ -652,7 +751,7 @@ function headerLength(d: PyDecompress, h: Uint8Array): number {
   if (h.length < 4) return 0;
   if (h[2] !== 8) raise(ZlibError, "Error -3 while decompressing data: unknown compression method");
   const flg = h[3];
-  // (as zlib: reserved flags refused, and the header's CRC-16 checked when FHCRC says it is there; daybreak3's ZLIB687-GZIPHDR-1)
+  // (as zlib: reserved flags refused, and the header's CRC-16 checked when FHCRC says it is there; the hardening review's ZLIB687-GZIPHDR-1)
   if (flg & 0xe0) raise(ZlibError, "Error -3 while decompressing data: unknown header flags set");
   if (h.length < 10) return 0;
   let p = 10;
@@ -671,7 +770,9 @@ function headerLength(d: PyDecompress, h: Uint8Array): number {
     if ((crc32(h.subarray(0, p)) & 0xffff) !== (h[p] | (h[p + 1] << 8))) raise(ZlibError, "Error -3 while decompressing data: header crc mismatch");
     p += 2;
   }
-  return h.length >= p ? p : 0;
+  if (h.length < p) return 0;
+  d.inf.wsize = 1 << (d.wbits || 15);
+  return p;
 }
 
 /** The output of one call: inflate up to `room` (Infinity: the array limit),
@@ -715,8 +816,8 @@ function step(d: PyDecompress, room: number): Uint8Array {
   return out;
 }
 
-export function decompressCall(d: PyDecompress, data: any, maxLength: any): PyBytes {
-  const input = bytesOf(data);
+export function decompressCall(d: PyDecompress, data: any, maxLength: any, strict = false): PyBytes {
+  let input = bytesOf(data);
   const ml = maxLength === undefined ? 0 : Number(O.index(maxLength));
   if (ml < 0) raise(T.ValueError, "max_length must be non-negative");
   d.tail = new Uint8Array(0);
@@ -728,19 +829,26 @@ export function decompressCall(d: PyDecompress, data: any, maxLength: any): PyBy
     d.pre = cat(d.pre, input.slice());
     const n = headerLength(d, d.pre);
     if (!n) return new PyBytes(new Uint8Array(0));
-    d.inf.feed(d.pre.subarray(n));
+    input = d.pre.subarray(n);
     d.pre = new Uint8Array(0);
     d.phase = 1;
-  } else if (d.phase === 1) d.inf.feed(input);
-  else d.pre = cat(d.pre, input.slice());
-  const out = step(d, ml || Infinity);
+  } else if (d.phase === 2) d.pre = cat(d.pre, input.slice());
+  if (d.phase === 1) {
+    if (d.needDict) presetDict(d, input);
+    d.inf.feed(input);
+  }
+  // (strict, _ZlibDecompressor's: a max_length of 0 is no output at all, the header, empty blocks and the trailer still
+  // read; decompressobj's 0 is no bound)
+  const out = step(d, strict ? ml : ml || Infinity);
   // (stopped by max_length: the input it didn't read is the caller's again)
-  if (ml && out.length === ml && d.phase === 1) d.tail = d.inf.takeUnread();
+  if ((ml || strict) && out.length === ml && d.phase === 1) d.tail = d.inf.takeUnread();
   return new PyBytes(out);
 }
 
 function flushCall(d: PyDecompress): PyBytes {
   if (d.phase === 3) return new PyBytes(new Uint8Array(0));
+  // (a dictionary still asked for: CPython's flush never sets one, and its tail stays)
+  if (d.needDict) raise(ZlibError, "Error 2 while decompressing data");
   // (CPython's flush reads the unconsumed tail too, and has no output bound: length is only a buffer size)
   const t = d.tail;
   d.tail = new Uint8Array(0);
@@ -763,12 +871,65 @@ newBuiltinModule("zlib", (m) => {
   m.DEFLATED = 8;
   m.Z_DEFAULT_COMPRESSION = -1;
   m.ZLIB_VERSION = "1.3.1";
+  m.ZLIB_RUNTIME_VERSION = "1.3.1";
+  m.DEF_BUF_SIZE = 16384;
+  m.DEF_MEM_LEVEL = 8;
+  // (zlib.h's flush modes, levels and strategies)
+  Object.assign(m, { Z_NO_FLUSH: 0, Z_PARTIAL_FLUSH: 1, Z_SYNC_FLUSH: 2, Z_FULL_FLUSH: 3, Z_FINISH: 4, Z_BLOCK: 5, Z_TREES: 6 });
+  Object.assign(m, { Z_NO_COMPRESSION: 0, Z_BEST_SPEED: 1, Z_BEST_COMPRESSION: 9 });
+  Object.assign(m, { Z_DEFAULT_STRATEGY: 0, Z_FILTERED: 1, Z_HUFFMAN_ONLY: 2, Z_RLE: 3, Z_FIXED: 4 });
+  // (the streaming objects, and compress() with a level or wbits of its own: lib/_zlib_stream.py's, made on first use)
+  const stream = (name: string, args: any[]) => callObj(getattr(importModule("_zlib_stream"), name), args);
   const fn = (name: string, f: any) => {
     f.__name__ = name;
     m[name] = f;
   };
   fn("decompress", (data: any, wbits: any = 15, _bufsize: any = 16384) => new PyBytes(decompress(bytesOf(data), Number(wbits))));
-  fn("compress", (data: any, _level: any = -1, _wbits: any = 15) => new PyBytes(compress(bytesOf(data))));
+  // MAT v5 compares entire miCOMPRESSED elements, including the deflate stream.
+  // Keep this separate from compress() and its streaming stored-block contract.
+  fn("_deflate", (data: any) => {
+    const bytes = bytesOf(data);
+    // The default 32 KiB window, hash tables, pending block and Huffman
+    // workspace, plus output chunks and their joined copy (compressBound).
+    const n = bytes.length;
+    const bound = n + Math.floor(n / 4096) + Math.floor(n / 16384) + Math.floor(n / 33554432) + 13;
+    admitWork(512 * 1024 + 2 * bound, "zlib compression");
+    // Node and the single-file CLI initialize pako here. The browser resolves
+    // this require to a shim that reads the same deflater from a checked chunk.
+    let compressed: Uint8Array;
+    try {
+      compressed = require("pako/lib/deflate").deflate(bytes);
+    } catch (e: any) {
+      raise(ZlibError, String(e?.message ?? e));
+    }
+    return new PyBytes(compressed);
+  });
+  m.compress = builtin(
+    (data: any, level: any = -1, wbits: any = 15) =>
+      // (bytes with the defaults: the stored stream here; any other argument, a bytes subclass too (its own __buffer__,
+      // PEP 688), through _zlib_stream's checks (a str refused, a non-contiguous buffer BufferError), which make the
+      // same stream)
+      level === -1 && wbits === 15 && typeOf(data) === T.bytes ? new PyBytes(compress(bytesOf(data))) : stream("compress", [data, level, wbits]),
+    "compress",
+    sig(["data", "level", "wbits"], { posonly: 1 }),
+  );
+  m.compressobj = builtin(
+    (level: any = -1, method: any = 8, wbits: any = 15, memLevel: any = 8, strategy: any = 0, zdict: any = undefined) =>
+      stream("compressobj", zdict === undefined ? [level, method, wbits, memLevel, strategy] : [level, method, wbits, memLevel, strategy, zdict]),
+    "compressobj",
+    sig(["level", "method", "wbits", "memLevel", "strategy", "zdict"]),
+  );
+  // (the class itself, lib/_zlib_stream.py's, read on first use and then kept, as os.supports_follow_symlinks is)
+  Object.defineProperty(m, "_ZlibDecompressor", {
+    enumerable: true,
+    configurable: true,
+    get: () => {
+      const value = getattr(importModule("_zlib_stream"), "_ZlibDecompressor");
+      Object.defineProperty(m, "_ZlibDecompressor", { value, writable: true, enumerable: true, configurable: true });
+      return value;
+    },
+    set: (value: any) => Object.defineProperty(m, "_ZlibDecompressor", { value, writable: true, enumerable: true, configurable: true }),
+  });
   // (Sagebrush's: one gzip member and the offset after it, for readers of
   // multi-member files, which zlib.decompress stops after the first of)
   fn("_gzip_member", (data: any, start: any = 0) => {
@@ -783,21 +944,24 @@ newBuiltinModule("zlib", (m) => {
   });
   fn("crc32", (data: any, start: any = 0) => crc32(bytesOf(data), Number(start)));
   fn("adler32", (data: any, start: any = 1) => adler32(bytesOf(data), Number(start)));
-  // zlib.decompressobj (CPython's; zdict and copy() are not here)
+  // zlib.decompressobj (CPython's; copy() is not here)
   const D = Ty.builtinTypeFor("Decompress", PyDecompress, "zlib", () => raise(T.TypeError, "cannot create 'zlib.Decompress' instances"));
   Ty.method(D, "decompress", (d: PyDecompress, data: any, maxLength: any = undefined) => decompressCall(d, data, maxLength), sig(["self", "data", "max_length"], { posonly: 2 }));
   Ty.method(D, "flush", (d: PyDecompress, length: any = undefined) => {
     if (length !== undefined && Number(O.index(length)) <= 0) raise(T.ValueError, "length must be greater than zero");
     return flushCall(d);
   });
+  Ty.method(D, "_bounded", (d: PyDecompress, data: any, maxLength: any) => decompressCall(d, data, maxLength, true), sig(["self", "data", "max_length"], { posonly: 3 }));
   Ty.method(D, "copy", () => raise(T.NotImplementedError, "zlib: Decompress.copy() is not in Sagebrush's zlib"));
   Ty.getset(D, "unused_data", (d: PyDecompress) => new PyBytes(d.unused.slice()));
   Ty.getset(D, "unconsumed_tail", (d: PyDecompress) => new PyBytes(d.tail.slice()));
   Ty.getset(D, "eof", (d: PyDecompress) => d.eof);
   m.decompressobj = builtin(
     (wbits: any = 15, zdict: any = undefined) => {
-      if (zdict !== undefined && bytesOf(zdict).length) raise(T.NotImplementedError, "zlib: decompressobj(zdict=) is not in Sagebrush's zlib");
-      return new PyDecompress(Number(O.index(wbits === undefined ? 15 : wbits)));
+      const w = Number(O.index(wbits === undefined ? 15 : wbits));
+      // (any buffer, as CPython's, checked here (its type, not its layout or state) and read when the stream asks for it)
+      if (zdict !== undefined && !(zdict instanceof PyBytes) && !O.truth(stream("_zdict_ok", [zdict]))) raise(T.TypeError, "zdict argument must support the buffer protocol");
+      return new PyDecompress(w, zdict);
     },
     "decompressobj",
     sig(["wbits", "zdict"]),
@@ -809,8 +973,6 @@ newBuiltinModule("zlib", (m) => {
 const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 const B64INV = new Int16Array(256).fill(-1);
 for (let i = 0; i < 64; i++) B64INV[B64.charCodeAt(i)] = i;
-B64INV["-".charCodeAt(0)] = 62;
-B64INV["_".charCodeAt(0)] = 63;
 
 export function b64encode(a: Uint8Array): Uint8Array {
   const out = new Uint8Array(Math.ceil(a.length / 3) * 4);
@@ -832,29 +994,52 @@ export function b64encode(a: Uint8Array): Uint8Array {
   return out;
 }
 
-export function b64decode(a: Uint8Array): Uint8Array {
-  const out = new Uint8Array(Math.floor((a.length * 3) / 4) + 3);
-  let o = 0, acc = 0, n = 0;
+// The bytes of base64 text, or CPython 3.14's message for text it refuses (binascii.a2b_base64).  A character outside the
+// alphabet (- and _ too: base64.urlsafe_b64decode translates them first) is skipped, and refused if `strict`; padding is
+// checked at the end of the data, and if `strict` wherever it stands.
+export function b64decode(a: Uint8Array, strict = false): Uint8Array | string {
+  const out = new Uint8Array(Math.floor(a.length / 4) * 3 + 3);
+  let o = 0, left = 0, quad = 0, pads = 0;
+  const single = () => `Invalid base64-encoded string: number of data characters (${Math.floor(o / 3) * 4 + 1}) cannot be 1 more than a multiple of 4`;
   for (let i = 0; i < a.length; i++) {
-    const v = B64INV[a[i]];
-    if (v < 0) continue; // padding, newlines
-    acc = (acc << 6) | v;
-    if (++n === 4) {
-      out[o++] = (acc >> 16) & 255;
-      out[o++] = (acc >> 8) & 255;
-      out[o++] = acc & 255;
-      acc = 0;
-      n = 0;
+    const c = a[i];
+    if (c === 61) {
+      pads++;
+      if (!strict) continue;
+      if (quad === 1) return single();
+      if (quad === 0) return i === 0 ? "Leading padding not allowed" : "Excess padding not allowed";
+      if (quad + pads > 4) return "Excess padding not allowed";
+      continue;
+    }
+    const v = B64INV[c];
+    if (v < 0) {
+      if (strict) return "Only base64 data is allowed";
+      continue;
+    }
+    if (strict && pads > 0) return quad + pads === 4 ? "Excess data after padding" : "Discontinuous padding not allowed";
+    pads = 0;
+    if (quad === 0) {
+      left = v;
+      quad = 1;
+    } else if (quad === 1) {
+      out[o++] = (left << 2) | (v >> 4);
+      left = v & 15;
+      quad = 2;
+    } else if (quad === 2) {
+      out[o++] = (left << 4) | (v >> 2);
+      left = v & 3;
+      quad = 3;
+    } else {
+      out[o++] = (left << 6) | v;
+      quad = 0;
     }
   }
-  if (n === 2) out[o++] = (acc >> 4) & 255;
-  else if (n === 3) {
-    out[o++] = (acc >> 10) & 255;
-    out[o++] = (acc >> 2) & 255;
-  }
+  if (quad === 1) return single();
+  if (quad !== 0 && quad + pads < 4) return "Incorrect padding";
   return out.subarray(0, o);
 }
 
+const hexDigit = (c: number) => (c >= 48 && c <= 57 ? c - 48 : c >= 97 && c <= 102 ? c - 87 : c >= 65 && c <= 70 ? c - 55 : -1);
 newBuiltinModule("binascii", (m) => {
   m.Error = objectType("Error", [T.ValueError], new Map(), "binascii");
   m.Incomplete = objectType("Incomplete", [T.Exception], new Map(), "binascii");
@@ -866,12 +1051,13 @@ newBuiltinModule("binascii", (m) => {
   const b2a = (data: any, newline: any = true) => {
     // (as CPython: the buffer first, then newline's truth, which may run
     // Python code, then the encoding, of the buffer as it is then, CORR-644-1)
-    // (a bytearray's buffer is exported meanwhile, as CPython's: newline's
-    // __bool__ may write it but not re-size it, and the encoding reads the
+    // (the buffer is held meanwhile, as CPython's: newline's __bool__ may
+    // write a bytearray but not re-size it, and the encoding reads the
     // storage as it is after, CORR-59A-1, -2)
-    bytesOf(data);
-    const nl = withExport(data, () => O.truth(newline)); // (Python's truth: newline=[] is false, and __bool__'s errors propagate)
-    const e = b64encode(bytesOf(data));
+    const [e, nl] = withBuffer(data, false, (read) => {
+      const nl = O.truth(newline); // (Python's truth: newline=[] is false, and __bool__'s errors propagate)
+      return [b64encode(read()), nl];
+    });
     if (!nl) return new PyBytes(e);
     const out = new Uint8Array(e.length + 1);
     out.set(e);
@@ -881,11 +1067,24 @@ newBuiltinModule("binascii", (m) => {
   fn("b2a_base64", (data: any) => b2a(data));
   m.b2a_base64.$kw = (pos: any[], names: string[], values: any[]) => {
     if (pos.length !== 1) raise(T.TypeError, `b2a_base64() takes exactly one positional argument (${pos.length} given)`);
-    for (const n of names) if (n !== "newline") raise(T.TypeError, `b2a_base64() got an unexpected keyword argument '${n}'`);
+    for (const n of names) if (n !== "newline") unexpectedKeyword("b2a_base64", n, ["newline"]);
     return b2a(pos[0], names.includes("newline") ? values[names.indexOf("newline")] : true);
   };
-  fn("a2b_base64", (data: any) => new PyBytes(b64decode(bytesOf(data))));
-  fn("hexlify", (data: any) => {
+  const a2b = (data: any, strictMode: any = false) => {
+    // (the argument first, then strict_mode's truth, which may run Python code, then the data as it is then)
+    const got = withBuffer(data, true, (read) => {
+      const strict = O.truth(strictMode);
+      return b64decode(read(), strict);
+    });
+    return typeof got === "string" ? raise(m.Error, got) : new PyBytes(got);
+  };
+  fn("a2b_base64", (data: any) => a2b(data));
+  m.a2b_base64.$kw = (pos: any[], names: string[], values: any[]) => {
+    if (pos.length !== 1) raise(T.TypeError, `a2b_base64() takes exactly 1 positional argument (${pos.length} given)`);
+    for (const n of names) if (n !== "strict_mode") unexpectedKeyword("a2b_base64", n, ["strict_mode"]);
+    return a2b(pos[0], names.includes("strict_mode") ? values[names.indexOf("strict_mode")] : false);
+  };
+  const hexlify = () => (data: any) => {
     const a = bytesOf(data);
     const out = new Uint8Array(a.length * 2);
     const h = "0123456789abcdef";
@@ -894,15 +1093,21 @@ newBuiltinModule("binascii", (m) => {
       out[2 * i + 1] = h.charCodeAt(a[i] & 15);
     }
     return new PyBytes(out);
-  });
-  m.b2a_hex = m.hexlify;
-  fn("unhexlify", (data: any) => {
-    const a = bytesOf(data);
+  };
+  fn("hexlify", hexlify());
+  fn("b2a_hex", hexlify());
+  const unhexlify = () => (data: any) => {
+    const a = bytesOf(data, true);
     if (a.length % 2) raise(m.Error, "Odd-length string");
     const out = new Uint8Array(a.length / 2);
-    for (let i = 0; i < out.length; i++) out[i] = parseInt(String.fromCharCode(a[2 * i], a[2 * i + 1]), 16);
+    for (let i = 0; i < out.length; i++) {
+      const hi = hexDigit(a[2 * i]), lo = hexDigit(a[2 * i + 1]);
+      if (hi < 0 || lo < 0) raise(m.Error, "Non-hexadecimal digit found");
+      out[i] = 16 * hi + lo;
+    }
     return new PyBytes(out);
-  });
-  m.a2b_hex = m.unhexlify;
+  };
+  fn("unhexlify", unhexlify());
+  fn("a2b_hex", unhexlify());
   fn("crc32", (data: any, start: any = 0) => crc32(bytesOf(data), Number(start)));
 });

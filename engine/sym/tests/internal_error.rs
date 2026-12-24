@@ -1,5 +1,5 @@
 //! An internal error of the factoring engine through a symbolic caller
-//! (rank-3 plan r3 section 3.5; CORR-RANK3-INTERNAL-2, astra2).  Integrating
+//! (rank-3 plan r3 section 3.5; CORR-RANK3-INTERNAL-2, the correctness review).  Integrating
 //! 1/(x S_4) factors the denominator x S_4 (S_4 has 8 quadratic factors
 //! modulo every good prime, so recombination runs); with the pre-pass
 //! skipped (an injected fault, feature test-faults), x | g reaches the

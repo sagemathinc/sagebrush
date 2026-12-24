@@ -150,7 +150,7 @@ print("print_exc outside:", repr(out.getvalue()))
 show("print_exc unknown keyword", lambda: traceback.print_exc(colour=1))
 show("print_exc too many", lambda: traceback.print_exc(1, None, True, 4))
 
-# limits CPython refuses, and the edges it accepts (astra's CORR-484-3)
+# limits CPython refuses, and the edges it accepts (the correctness review's CORR-484-3)
 class Idx:
     def __index__(self):
         return 1
@@ -170,7 +170,7 @@ show("format_exc limit 2**100 outside", lambda: traceback.format_exc(2**100))
 
 
 # a negative limit is deque's maxlen, -limit: an int or int subclass, by its
-# payload, within ssize_t either way, then non-negative (astra's CORR-484-3)
+# payload, within ssize_t either way, then non-negative (the correctness review's CORR-484-3)
 class I(int):
     pass
 

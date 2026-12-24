@@ -2,12 +2,12 @@
 // The reader's copy (web/share-client/view.ts), its makeCopy and CopyStore (their source, transpiled, with the page's
 // own fetchChecked and folderOf), the real MemoryStore, a workspace with revision-checked writes that refuses a taken
 // path, as the real one does.
-//   - Another tab (astra's B1-COPY-1): the revision a copy's later saves are based on is the one its creation wrote.
+//   - Another tab (the correctness review's B1-COPY-1): the revision a copy's later saves are based on is the one its creation wrote.
 //     Another tab's write, made while the copy's data files are fetched or between the creation and its read, is never
 //     written over: this tab's next save is a conflict, said, and the other tab's contents stay, whichever part of the
 //     notebook it changed alone (its metadata, a cell's outputs, its language). With none (the control), or with only
 //     the store's own envelope changed (a journal's mark, no new revision), every save is kept.
-//   - What the copy writes (grader's r3 pins): a data file whose bytes don't match the collection's SHA-256 isn't
+//   - What the copy writes (the test review's r3 pins): a data file whose bytes don't match the collection's SHA-256 isn't
 //     written, and the reader is told (B3); a data file the reader already has there is kept (B4); a file already at
 //     the copy's own path is kept, the copy going to "… (2).ipynb" (B9); the folder is one name made from the title,
 //     never "." or ".." (B12); the copy holds none of the book's own id or revision (B10).
@@ -35,7 +35,7 @@ const DATA = "x,y\n1,2\n";
 // competitor: "fetch" (while the data file is fetched) | "read" (between the creation and its read) | "meta", "outputs",
 // "mode" (there, a change of the metadata, a cell's outputs or the language alone) | "mark" (there, the envelope alone:
 // no new revision) | null.  o: { title, pre: {path: content}, served (the data file's bytes as served), first (the
-// first edit's notebook) }
+// first edit's notebook), drops (the fields the store leaves out of a record) }
 async function run(competitor, o = {}) {
   const files = new Map(), status = { textContent: "" }, created = [];
   const folder = folderOf(o.title ?? "Book"), path = `${folder}/ch.ipynb`;
@@ -56,7 +56,7 @@ async function run(competitor, o = {}) {
   const ws = {
     async stat(p) { return files.get(p); },
     async mkdir(p) { if (files.has(p)) throw new Error("exists"); files.set(p, { folder: true }); },
-    async create(p, x) { if (files.has(p)) throw new Error(`${p} exists: a taken path is refused`); created.push([p, x.content]); files.set(p, p.endsWith(".ipynb") ? stored({ mode: "python", ...x.content }, 1) : { content: x.content, rev: 1 }); },
+    async create(p, x) { if (files.has(p)) throw new Error(`${p} exists: a taken path is refused`); created.push([p, x.content]); files.set(p, p.endsWith(".ipynb") ? stored({ mode: "python", ...Object.fromEntries(Object.entries(x.content).filter(([k]) => !o.drops?.includes(k))) }, 1) : { content: x.content, rev: 1 }); },
     async read(p) { if (["read", "meta", "outputs", "mode", "mark"].includes(competitor) && !raced) other(); const row = files.get(p); return { content: structuredClone(row.content), rev: row.rev }; },
     async write(p, content, x) { const row = files.get(p); if (x.base !== row.rev) throw Object.assign(new Error("conflict"), { code: "conflict" }); files.set(p, stored(content, row.rev + 1)); return { rev: row.rev + 1 }; },
   };
@@ -159,6 +159,20 @@ for (const when of ["fetch", "read"]) {
   const r = await run(null, { first: { ...doc("first edit"), id: "the-book's-id", rev: 7 } });
   const nb = r.created.find(([p]) => p.endsWith(".ipynb"))?.[1];
   ok(nb && !("id" in nb) && !("rev" in nb) && codeOf(nb) === "first edit", `the copy is created without the book's id or revision (${JSON.stringify(nb && Object.keys(nb))})`);
+}
+{
+  // (a copy made again from a copy the notebook page saved: the page's document still holds the store's own fields, the
+  // autosave's id among them, and the store leaves them out of the new record. The fields as IdbStore.save lists them,
+  // so one added there and not here fails)
+  const save = /const \{ ([^}]*), \.\.\.plain \} = doc;/.exec(readFileSync(new URL("../notebook/stores.js", import.meta.url), "utf8"));
+  const own = (save?.[1] ?? "").split(",").map((x) => x.split(":")[0].trim()).filter(Boolean);
+  ok(own.includes("historyAutosaveId") && own.includes("j"), `(the store's own fields: ${own.join(", ")})`);
+  const said = [];
+  for (const k of own) {
+    const r = await run(null, { first: { ...doc("first edit"), [k]: "kept by the page" }, drops: own });
+    if (r.afterFirst || r.final !== "next edit") said.push([k, r.afterFirst, r.final]);
+  }
+  ok(said.length === 0, `a copy whose document holds one of them is made, and the next edit is saved (${JSON.stringify(said)})`);
 }
 console.log(failures ? `${failures} failed` : "all passed");
 process.exit(failures ? 1 : 0);

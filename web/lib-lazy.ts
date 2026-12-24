@@ -11,12 +11,17 @@
 // module compiles from its source.
 //
 // The packages' files (packages/, src/compile.ts) are fetched the same way,
-// as globalThis.__SAGEBRUSH_PACKAGES__ {registry, files}.
+// as globalThis.__SAGEBRUSH_PACKAGES__ {registry, files}. The worker carries
+// each package's registry entry without its per-file pins and the package's
+// directory, not each file: the pins are in the package's own src chunk, read
+// from the same checked bytes as its files when the chunk is installed, and
+// held to them strictly (pkgChunk).
 //
 // It must be imported before src/compile.ts, which reads __PYJS_LIB__ and
 // __SAGEBRUSH_PACKAGES__ when it is loaded.
 import { sha256Hex } from "../src/runtime/sha256";
-import type { LibManifest } from "./lib-chunks.mts";
+import { retrySync } from "./fetch-retry";
+import type { ChunkRef, LibManifest } from "./lib-chunks.mts";
 
 declare const __SB_LIB__: LibManifest;
 const g = globalThis as any;
@@ -24,6 +29,45 @@ const M = __SB_LIB__;
 type Kind = "src" | "pre";
 const sources: Record<string, string> = Object.create(null);
 const pkgSources: Record<string, string> = Object.create(null);
+// (each installed package group's pins: "<dir>/<path>" -> SHA-256, from its src chunk)
+const pkgPins: Record<string, Record<string, string>> = Object.create(null);
+const DIRS: Record<string, string> = M.packages.dirs;
+const HEX64 = /^[0-9a-f]{64}$/;
+// The package group a package path "<dir>/<path>" is in, by its directory, or undefined: only a well-formed path (no
+// empty, "." or ".." segment, no leading "/", backslash or NUL) of a known directory, matched at the segment boundary,
+// and never a path the library owns
+function pkgGroupOf(path: unknown): string | undefined {
+  if (typeof path !== "string" || path.startsWith("/") || path.includes("\\") || path.includes("\0")) return undefined;
+  const parts = path.split("/");
+  if (parts.length < 2 || parts.some((x) => x === "" || x === "." || x === "..")) return undefined;
+  if (!Object.hasOwn(DIRS, parts[0]) || Object.hasOwn(M.files, path)) return undefined;
+  return DIRS[parts[0]];
+}
+// A package's src chunk, checked whole before any of it is used: its pins an object of its own paths -> 64 hex
+// digits, exactly its files (a file without a pin, or a pin without its file, refuses the package), every path its
+// own directory's
+function pkgChunk(group: string, c: any): { files: Record<string, string>; pins: Record<string, string> } {
+  const files = c?.files, pins = c?.pins?.files;
+  const bad = (why: string) => new Error(`the package chunk ${group} is refused: ${why}`);
+  if (files === null || typeof files !== "object" || Array.isArray(files)) throw bad("no files");
+  if (pins === null || typeof pins !== "object" || Array.isArray(pins)) throw bad("no pins");
+  const reg: any = M.packages.registry;
+  const id = c.pins.id;
+  if (typeof id !== "string" || !Object.hasOwn(reg?.packages ?? {}, id) || DIRS[reg.packages[id].dir] !== group) throw bad("its pins are not this package's");
+  // (the pins are the registry's, by the path in the package; its files are "<dir>/<path>")
+  const dir: string = reg.packages[id].dir;
+  for (const [path, pin] of Object.entries(pins)) {
+    if (typeof pin !== "string" || !HEX64.test(pin)) throw bad(`${path}'s pin is not 64 hex digits`);
+    if (pkgGroupOf(dir + "/" + path) !== group) throw bad(`${path} is not one of its own paths`);
+    if (!Object.hasOwn(files, dir + "/" + path)) throw bad(`${path} is pinned but not there`);
+  }
+  for (const [path, text] of Object.entries(files)) {
+    if (typeof text !== "string") throw bad(`${path} is not text`);
+    if (pkgGroupOf(path) !== group) throw bad(`${path} is not one of its own paths`);
+    if (!Object.hasOwn(pins, path.slice(dir.length + 1))) throw bad(`${path} has no pin`);
+  }
+  return { files, pins };
+}
 const installed = new Set<string>(); // group + "." + kind
 const precompiled = { build: M.build, modules: Object.create(null) };
 g.__SAGEBRUSH_PRECOMPILED__ = precompiled;
@@ -61,15 +105,22 @@ function install(group: string, kind: Kind, bytes: Uint8Array) {
   if (installed.has(group + "." + kind)) return;
   const c = JSON.parse(new TextDecoder().decode(bytes));
   if (c?.build !== M.build || c.group !== group || c.kind !== kind) throw new Error("not this build's chunk");
-  if (kind === "src") {
+  if (kind === "src" && Object.values(DIRS).includes(group)) {
+    // (a package's: checked whole first, so a refused one installs nothing)
+    const { files, pins } = pkgChunk(group, c);
+    for (const [path, text] of Object.entries(files)) pkgSources[path] = text as string;
+    pkgPins[group] = pins;
+  } else if (kind === "src") {
     for (const [path, text] of Object.entries(c.files ?? {})) {
       if (typeof text !== "string") continue;
       if (Object.hasOwn(M.files, path) && M.files[path] === group) sources[path] = text;
-      else if (Object.hasOwn(M.packages.files, path) && M.packages.files[path] === group) pkgSources[path] = text;
     }
   } else {
+    // (a package's compiled code only once its sources are installed, checked whole: never for a refused package. The
+    // async prefetch may have it first; it is then installed after the sources, by the next use, loadSync)
+    if (Object.values(DIRS).includes(group) && !installed.has(group + ".src")) return;
     // (a library file's, or a package file's: "pkg:<dir>/<path>", src/compile.ts)
-    const groupOf = (p: unknown) => (typeof p !== "string" ? undefined : p.startsWith("pkg:") ? (Object.hasOwn(M.packages.files, p.slice(4)) ? M.packages.files[p.slice(4)] : undefined) : Object.hasOwn(M.files, p) ? M.files[p] : undefined);
+    const groupOf = (p: unknown) => (typeof p !== "string" ? undefined : p.startsWith("pkg:") ? pkgGroupOf(p.slice(4)) : Object.hasOwn(M.files, p) ? M.files[p] : undefined);
     for (const [key, m] of Object.entries<any>(c.modules ?? {})) if (m && groupOf(m.path) === group) precompiled.modules[key] = m;
   }
   installed.add(group + "." + kind);
@@ -88,27 +139,71 @@ let onMissing: ((m: OfflineMissing) => void) | null = null;
 export function onOfflineMissing(f: (m: OfflineMissing) => void) {
   onMissing = f;
 }
-const ITEM_NAMES: Record<string, string> = { python: "Python library", scientific: "Scientific Python library", sage: "Sage library", matlab: "MATLAB library", magma: "Magma library", modules: "Python module" };
+const ITEM_NAMES: Record<string, string> = { python: "Python library", scientific: "Scientific Python library", sage: "Sage library", matlab: "MATLAB library", magma: "Magma library", rill: "R library", modules: "Python module" };
 
 // (a synchronous fetch ends within this, a stalled connection's included: the import that needed it then fails, naming
 // the chunk, and nothing of the group is installed, so the next use tries again; a worker's synchronous request may
-// have a timeout, a page's may not)
+// have a timeout, a page's may not).  A dropped connection, a 5xx or 429 is tried twice more first (web/fetch-retry.ts)
 export const SYNC_FETCH_MS = 60_000;
-function fetchSync(url: string): Uint8Array {
+function fetchSync(url: string, again = false): Uint8Array {
   // (in the runner, which has no network, the page fetches it: web/runner)
-  if (typeof g.__SAGEBRUSH_FETCH_SYNC__ === "function") return g.__SAGEBRUSH_FETCH_SYNC__(url);
+  if (typeof g.__SAGEBRUSH_FETCH_SYNC__ === "function") return g.__SAGEBRUSH_FETCH_SYNC__(url, again);
+  return again ? fetchOnce(url, true) : retrySync(() => fetchOnce(url));
+}
+// The bytes at `url` if they have the SHA-256 `want`. Wrong ones may be a bad copy the browser's own cache keeps (these
+// files may be cached for a year), which every later try would get again: so the server is asked once more, past that
+// cache, and its answer is held to the same check; `wrong` is the error, saying the file was tried twice.  A file whose
+// first answer a mode's start already found wrong (prefetchMode) has had its first try.  (A downloaded file's own copy,
+// files mode, has no server to ask.)
+const foundWrong = new Set<string>();
+function fetchChecked(url: string, want: string, wrong: string): Uint8Array {
+  let bytes: Uint8Array;
+  if (!foundWrong.delete(url) || g.__SB_FILES__) {
+    bytes = fetchSync(url);
+    if (sha256Hex(bytes) === want) return bytes;
+    if (g.__SB_FILES__) throw new Error(wrong);
+  }
+  try {
+    bytes = fetchSync(url, true);
+  } catch (e: any) {
+    throw Object.assign(new Error(`${wrong}; asked for again, which failed: ${e?.message ?? e}`), typeof e?.status === "number" ? { status: e.status } : {});
+  }
+  if (sha256Hex(bytes) === want) return bytes;
+  throw new Error(`${wrong} (tried twice)`);
+}
+function fetchOnce(url: string, again = false): Uint8Array {
   const x = new XMLHttpRequest();
   x.open("GET", url, false);
+  // (past the browser's cache: Safari ignores the first header here, and the second, naming no copy there is, makes any
+  // browser ask the server; the service worker knows the first and asks with cache: "reload": web/sw.js fetchAndKeep)
+  if (again) for (const [k, v] of [["Cache-Control", "no-cache"], ["If-None-Match", '"again"']]) x.setRequestHeader(k, v);
   x.responseType = "arraybuffer";
   x.timeout = SYNC_FETCH_MS;
   try {
     x.send();
   } catch (e: any) {
-    if (e?.name === "TimeoutError") throw new Error(`no answer within ${SYNC_FETCH_MS / 1000} s`);
+    if (e?.name === "TimeoutError") throw Object.assign(new Error(`no answer within ${SYNC_FETCH_MS / 1000} s`), { timeout: true });
     throw e;
   }
   if (x.status !== 200) throw Object.assign(new Error(`HTTP ${x.status}`), { status: x.status });
   return new Uint8Array(x.response);
+}
+
+function checkedBytes(ref: ChunkRef): Uint8Array {
+  const url = chunkUrl(ref.file);
+  if (url === null) throw new Error("not in this file's engine");
+  return fetchChecked(url, ref.sha256, "not the chunk this worker was built with");
+}
+
+// Offline only when the browser says so: an online failure never says "offline".
+function missing(group: string, file: string, e: any, item = M.items?.[group] ?? group) {
+  const offline = navigator.onLine === false;
+  const what = item.startsWith("pkg-") ? `The package ${item.slice(4)}` : `The ${ITEM_NAMES[item] ?? item} (${group})`;
+  try {
+    onMissing?.({ code: offline ? "SB_OFFLINE_MISSING" : "SB_FETCH_FAILED", item, group, offline, ...(typeof e?.status === "number" ? { status: e.status } : {}) });
+  } catch {}
+  return offline ? `${what} is not on this device and this device is offline. Storage → Offline lists what is downloaded`
+    : `Could not fetch the Python library's ${group} modules (${file}: ${e?.message ?? e})`;
 }
 
 // A group, now: its sources (or an error saying why not), and its compiled
@@ -118,27 +213,46 @@ function loadSync(group: string) {
     const ref = M.chunks[group]?.[kind];
     if (!ref || installed.has(group + "." + kind)) continue;
     try {
-      const url = chunkUrl(ref.file);
-      if (url === null) throw new Error("not in this file's engine");
-      const bytes = fetchSync(url);
-      if (sha256Hex(bytes) !== ref.sha256) throw new Error("not the chunk this worker was built with");
-      install(group, kind, bytes);
-    } catch (e: any) {
-      if (kind !== "src") continue;
-      // (offline only when the browser says so: an online failure never says "offline")
-      const offline = navigator.onLine === false, item = M.items?.[group] ?? group;
-      const what = item.startsWith("pkg-") ? `The package ${item.slice(4)}` : `The ${ITEM_NAMES[item] ?? item} (${group})`;
-      try {
-        onMissing?.({ code: offline ? "SB_OFFLINE_MISSING" : "SB_FETCH_FAILED", item, group, offline, ...(typeof e?.status === "number" ? { status: e.status } : {}) });
-      } catch {}
-      if (offline) throw new Error(`${what} is not on this device and this device is offline. Storage → Offline lists what is downloaded`);
-      throw new Error(`Could not fetch the Python library's ${group} modules (${ref.file}: ${e?.message ?? e})`);
+      install(group, kind, checkedBytes(ref));
+    } catch (e) {
+      if (kind === "src") throw new Error(missing(group, ref.file, e));
     }
   }
 }
 
+// Called once per worker, by the dispatcher. Only the pinned bytes may
+// supply code. The strict factory has private exports and no require.
+export function loadJit(host: typeof import("./jit-host")): typeof import("../src/jit/compiler") | null {
+  const ref = M.jit;
+  if (!ref) return null;
+  try {
+    const code = JSON.parse(new TextDecoder().decode(checkedBytes(ref)));
+    const factory = new Function("jitHost", `"use strict"; const module = { exports: {} };
+${code}
+return module.exports;`);
+    const compiler = factory(host);
+    if (!g.__SB_FILES__) {
+      try { onInstalled?.(ref.file); } catch {}
+    }
+    return compiler;
+  } catch (e) {
+    const why = missing("mod-jit", ref.file, e, "modules");
+    try { host.R.stderr.write(`JIT unavailable, running interpreted. ${why}\n`); } catch {}
+    return null;
+  }
+}
+
+// The deflater is a checked library chunk too. Only the worker shim can
+// request it, so reading or listing the Python library never loads it.
+const MAT_DEFLATE = "_mat_deflate.js";
+export function matDeflateSource(): string {
+  loadSync(M.files[MAT_DEFLATE]);
+  return sources[MAT_DEFLATE];
+}
+
 const lib: Record<string, string> = {};
-for (const [path, group] of Object.entries(M.files))
+for (const [path, group] of Object.entries(M.files)) {
+  if (path === MAT_DEFLATE) continue;
   Object.defineProperty(lib, path, {
     enumerable: true,
     get() {
@@ -146,23 +260,61 @@ for (const [path, group] of Object.entries(M.files))
       return sources[path];
     },
   });
+}
 g.__PYJS_LIB__ = lib;
-const pkgFiles: Record<string, string> = {};
-for (const [path, group] of Object.entries(M.packages.files))
-  Object.defineProperty(pkgFiles, path, {
-    enumerable: true,
+// (a package's files and pins: its group fetched the first time either is asked for, src/compile.ts mountPackage)
+const pkgLoaded = (group: string) => {
+  if (!installed.has(group + ".src")) loadSync(group);
+};
+const pkgFiles = new Proxy(Object.create(null) as Record<string, string>, {
+  get(_t, key) {
+    const group = pkgGroupOf(key);
+    if (group === undefined) return undefined;
+    pkgLoaded(group);
+    return pkgSources[key as string];
+  },
+  has(_t, key) {
+    const group = pkgGroupOf(key);
+    if (group === undefined) return false;
+    pkgLoaded(group);
+    return Object.hasOwn(pkgSources, key as string);
+  },
+  // (the files installed so far: enumerating fetches nothing)
+  ownKeys() {
+    return Object.keys(pkgSources);
+  },
+  getOwnPropertyDescriptor(_t, key) {
+    const group = pkgGroupOf(key);
+    if (group === undefined) return undefined;
+    pkgLoaded(group);
+    return Object.hasOwn(pkgSources, key as string) ? { value: pkgSources[key as string], enumerable: true, configurable: true, writable: false } : undefined;
+  },
+});
+const reg: any = M.packages.registry;
+const pkgEntries: Record<string, unknown> = {};
+for (const [id, entry] of Object.entries<any>(reg?.packages ?? {})) {
+  const e = { ...entry };
+  const group = DIRS[entry.dir];
+  // (not enumerable: the registry's JSON, for importlib.metadata and the docs search (src/compile.ts
+  // __pyjs_package_registry__), never asks for it, so a query about one package fetches no package's chunk)
+  Object.defineProperty(e, "files", {
+    enumerable: false,
     get() {
-      if (!(path in pkgSources)) loadSync(group);
-      return pkgSources[path];
+      if (group === undefined) throw new Error(`the package ${id} has no chunk in this worker`);
+      pkgLoaded(group);
+      return pkgPins[group];
     },
   });
-g.__SAGEBRUSH_PACKAGES__ = { registry: M.packages.registry, files: pkgFiles };
+  pkgEntries[id] = e;
+}
+g.__SAGEBRUSH_PACKAGES__ = { registry: { ...reg, packages: pkgEntries }, files: pkgFiles };
 
 // The pinned zone data (web/tzdata-chunks.mts), for the browser's time
 // (lib/_pytime.py, through _time._pinned): a zone's TZif file, or null where
-// the pinned data has none; the index and the file are fetched the first time
-// they are needed, each checked against its SHA-256 (the index's in the
-// manifest, the file's in the index).
+// the pinned data has none; the index and the pack with the zone's file are
+// fetched the first time they are needed, each checked against its SHA-256 (the
+// index's in the manifest, the pack's in the index). A checked pack is kept, so
+// its other zones fetch nothing; one that failed isn't, so the next use tries again.
 let tzIndex: Record<string, string> | null = null;
 const loadTzIndex = (): Record<string, string> => {
   const ref = M.tzdata;
@@ -170,8 +322,7 @@ const loadTzIndex = (): Record<string, string> => {
   if (tzIndex === null) {
     const url = chunkUrl(ref.file);
     if (url === null) throw new Error("the zone data is not in this file's engine");
-    const bytes = fetchSync(url);
-    if (sha256Hex(bytes) !== ref.sha256) throw new Error("the zone data's index is not the one this worker was built with");
+    const bytes = fetchChecked(url, ref.sha256, "the zone data's index is not the one this worker was built with");
     const index = JSON.parse(new TextDecoder().decode(bytes));
     if (index?.format !== "sagebrush-tzdata" || typeof index.zones !== "object") throw new Error("not a zone data index");
     tzIndex = index.zones as Record<string, string>;
@@ -180,18 +331,65 @@ const loadTzIndex = (): Record<string, string> => {
 };
 // (the zones' names, for zoneinfo's available_timezones and its tzdata package)
 g.__SAGEBRUSH_TZDATA_ZONES__ = (): string[] => Object.keys(loadTzIndex());
+const tzPacks = new Map<string, { zones: Record<string, [number, number]>; files: Uint8Array }>();
 g.__SAGEBRUSH_TZDATA__ = (zone: string): Uint8Array | null => {
   const tzIndex = loadTzIndex();
   if (!Object.hasOwn(tzIndex, zone)) return null;
   const sha = tzIndex[zone];
-  const url = chunkUrl(`lib/tzdata/${sha}.tzif`);
-  if (url === null) throw new Error("the zone data is not in this file's engine");
-  const bytes = fetchSync(url);
-  if (sha256Hex(bytes) !== sha) throw new Error(`the zone data's ${zone} is not the one this worker was built with`);
-  return bytes;
+  let pack = tzPacks.get(sha);
+  if (pack === undefined) {
+    const url = chunkUrl(`lib/tzdata/${sha}.tzif`);
+    if (url === null) throw new Error("the zone data is not in this file's engine");
+    const bytes = fetchChecked(url, sha, `the zone data's ${zone} is not the one this worker was built with`);
+    const end = bytes.indexOf(10) + 1;
+    pack = { zones: JSON.parse(new TextDecoder().decode(bytes.subarray(0, end))).zones, files: bytes.subarray(end) };
+    tzPacks.set(sha, pack);
+  }
+  const [at, length] = pack.zones[zone];
+  return pack.files.slice(at, at + length); // (a copy: the caller's to change)
 };
 
-const MODE_NAMES: Record<string, string> = { sage: "Sage", matlab: "MATLAB", magma: "Magma" };
+/** The URLs of the chunks holding these library files that are not here yet. */
+export function chunkUrls(paths: readonly string[]): string[] {
+  const groups = [...new Set(paths.map((p) => M.files[p]))];
+  return groups.flatMap((group) => (["src", "pre"] as Kind[]).flatMap((kind) => {
+    const ref = M.chunks[group]?.[kind], key = group + "." + kind;
+    return (ref && !installed.has(key) && aheadTried.get(key) !== null && chunkUrl(ref.file)) || [];
+  }));
+}
+
+/** Fetch the chunks holding these library files, ahead of the import that needs them: "here" (nothing to fetch),
+ * "fetched", or "failed" (some sources couldn't be had, or a checked chunk isn't this build's; an import then fetches
+ * them itself). Compiled code that couldn't be had is done without, and is not asked for again. */
+const aheadTried = new Map<string, Promise<void> | null>(); // (null: over)
+export async function prefetchFiles(paths: readonly string[], fetchBytes: (url: string) => Promise<ArrayBuffer | Uint8Array>): Promise<"here" | "fetched" | "failed"> {
+  let got: "here" | "fetched" = "here";
+  for (const group of new Set(paths.map((p) => M.files[p]))) {
+    for (const kind of ["src", "pre"] as Kind[]) {
+      const ref = M.chunks[group]?.[kind], key = group + "." + kind;
+      if (!ref || installed.has(key)) continue;
+      // (asked again while an earlier request's fetch, which a Stop gave up, is still on its way: that one is awaited)
+      let p = aheadTried.get(key);
+      if (p === null) continue;
+      got = "fetched";
+      if (!p) {
+        p = (async () => {
+          const url = chunkUrl(ref.file);
+          const bytes = url === null ? null : await fetchBytes(url);
+          if (bytes && !installed.has(key) && (await digestHex(bytes)) === ref.sha256) install(group, kind, bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes));
+        })().catch(() => {}).then(() => void aheadTried.set(key, null));
+        aheadTried.set(key, p);
+      }
+      await p;
+    }
+    if (!installed.has(group + ".src")) return "failed";
+  }
+  return got;
+}
+
+const MODE_NAMES: Record<string, string> = { sage: "Sage", matlab: "MATLAB", magma: "Magma", r: "R" };
+// (a mode's groups, by the name its library's groups go by: R's interpreter is lib/_rill, the "rill" groups)
+const MODE_GROUPS: Record<string, string> = { r: "rill" };
 const pending = new Map<string, Promise<void>>();
 /** Fetch the groups mode `mode` starts with, if not here yet; `loading` is
  * told when that has to fetch something (with the mode's name), and when it
@@ -202,7 +400,7 @@ const pending = new Map<string, Promise<void>>();
  * run, and the next call starts afresh.  Compiled code that stalled twice is
  * done without: its modules compile from their sources. */
 export function prefetchMode(mode: string, fetchBytes: (url: string) => Promise<ArrayBuffer | Uint8Array>, loading: (what: string | null) => void): Promise<void> {
-  const todo = (M.modes[mode] ?? []).flatMap((group) => (["src", "pre"] as Kind[]).filter((k) => M.chunks[group]?.[k] && !installed.has(group + "." + k)).map((k) => [group, k] as [string, Kind]));
+  const todo = (M.modes[MODE_GROUPS[mode] ?? mode] ?? []).flatMap((group) => (["src", "pre"] as Kind[]).filter((k) => M.chunks[group]?.[k] && !installed.has(group + "." + k)).map((k) => [group, k] as [string, Kind]));
   if (!todo.length) return Promise.resolve();
   const p =
     pending.get(mode) ??
@@ -218,7 +416,7 @@ export function prefetchMode(mode: string, fetchBytes: (url: string) => Promise<
                 const url = chunkUrl(ref.file);
                 if (url === null) return;
                 const bytes = await fetchBytes(url);
-                if ((await digestHex(bytes)) !== ref.sha256) return;
+                if ((await digestHex(bytes)) !== ref.sha256) return void foundWrong.add(url);
                 install(group, kind, bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes));
                 return;
               } catch (e: any) {

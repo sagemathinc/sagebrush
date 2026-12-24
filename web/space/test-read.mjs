@@ -93,6 +93,14 @@ try {
   ok(await refuses(() => checkSpace(sp({ tree: { files: "not a list" } })), /tree/), "a tree whose files aren't a list is refused");
   ok(await refuses(() => checkSpace(sp({ nodes: "x" })), /objects aren't a list/), "objects that aren't a list are refused");
 
+  for (const ranAt of [0, Date.now(), 8.64e15])
+    ok(checkSpace(sp({ nodes: [{ ranAt }] })).nodes[0].ranAt === ranAt, "run time preserved", ranAt);
+  for (const ranAt of [-1, 8.64e15 + 1, Infinity, NaN, "123", null])
+    ok(await refuses(() => checkSpace(sp({ nodes: [{ ranAt }] })), /ranAt/), "invalid run time refused");
+  ok(checkSpace(sp({ nodes: [{ groundPosition: [-1.5, 0] }] })).nodes.length === 1, "an optional ground position");
+  for (const p of [null, [1], [1, 2, 3], ["1", 2], [0, Infinity]])
+    ok(await refuses(() => checkSpace(sp({ nodes: [{ groundPosition: p }] })), /groundPosition/), "a malformed ground position is refused");
+
   // ---- the whole space's bytes, wherever it comes from: its strings and keys, in UTF-8, LIMITS.bytes in all
   ok(utf8Bytes("a€😀") === 1 + 3 + 4, "UTF-8 lengths: a, €, and a character beyond the BMP", utf8Bytes("a€😀"));
   const mib = "m".repeat(1 << 20);

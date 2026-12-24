@@ -1,0 +1,559 @@
+{
+ "cases": [
+  {
+   "id": "return-global",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "return-local",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "quote-global",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "quote-local",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "switch-global",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "switch-local",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"A\"\n"
+  },
+  {
+   "id": "paren",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "brace",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "if",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "for",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "while",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "repeat",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "assign-arrow",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\n"
+  },
+  {
+   "id": "superassign",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\n"
+  },
+  {
+   "id": "andand",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "oror",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "tilde",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "break",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\n1 \nmine\n2 \n"
+  },
+  {
+   "id": "next",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\n1 \nmine\n2 \n"
+  },
+  {
+   "id": "assign-equals",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\n"
+  },
+  {
+   "id": "quote-formal-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "switch-builtin-binding",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"A\"\n"
+  },
+  {
+   "id": "return-local-closure-chain",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "return-nonfunction-global",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "return-nonfunction-local",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "quote-nonfunction",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a\n"
+  },
+  {
+   "id": "quote-nonfunction-local",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a\n"
+  },
+  {
+   "id": "switch-nonfunction",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "if-nonfunction",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "brace-nonfunction",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "paren-nonfunction",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "assign-nonfunction",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "andand-nonfunction",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "function-nonfunction",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "for-nonfunction",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n"
+  },
+  {
+   "id": "quote-formal-nonfunction",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a\n"
+  },
+  {
+   "id": "quote-formal-missing",
+   "status": 1,
+   "stderr": "Error in quote(a) : argument \"quote\" is missing, with no default\nCalls: f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "return-formal-default-nonfunction",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "return-rebound-then-removed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "quote-shadow-outside-scope",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\na\n"
+  },
+  {
+   "id": "bracket-user",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "dollar-user",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "missing-user",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "recall-user",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "on-exit-user",
+   "status": 0,
+   "stderr": "",
+   "stdout": "mine\n[1] 1\n"
+  },
+  {
+   "id": "invisible-user",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "own-quote",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a\n"
+  },
+  {
+   "id": "own-return",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "own-switch",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "own-if",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "own-brace",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "own-paren",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "own-for",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n"
+  },
+  {
+   "id": "own-while",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "own-repeat",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "own-break",
+   "status": 1,
+   "stderr": "Error in f(`break`) : no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": "1 \n"
+  },
+  {
+   "id": "own-next",
+   "status": 1,
+   "stderr": "Error in f(`next`) : no loop for break/next, jumping to top level\nExecution halted\n",
+   "stdout": "1 \n"
+  },
+  {
+   "id": "own-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "own-assign-arrow",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "own-assign-equals",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "own-superassign",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 9\n"
+  },
+  {
+   "id": "own-andand",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "own-oror",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "own-tilde",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"formula\"\n"
+  },
+  {
+   "id": "own-quote-through-promise",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a\n"
+  },
+  {
+   "id": "own-quote-named",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a\n"
+  },
+  {
+   "id": "own-quote-default-recursive",
+   "status": 1,
+   "stderr": "Error in f() : \n  promise already under evaluation: recursive default argument reference or earlier problems?\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "own-quote-global-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"mine\"\n"
+  },
+  {
+   "id": "own-quote-global-nonfunction",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a\n"
+  },
+  {
+   "id": "own-return-in-loop",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "missing-sum-direct",
+   "status": 1,
+   "stderr": "Error in sum(1) : argument \"sum\" is missing, with no default\nCalls: f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "missing-sum-for",
+   "status": 1,
+   "stderr": "Error in f() : argument \"sum\" is missing, with no default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "missing-sum-while",
+   "status": 1,
+   "stderr": "Error in f() : argument \"sum\" is missing, with no default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "missing-sum-repeat",
+   "status": 1,
+   "stderr": "Error in f() : argument \"sum\" is missing, with no default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "missing-sum-if",
+   "status": 1,
+   "stderr": "Error in sum(1) : argument \"sum\" is missing, with no default\nCalls: f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "missing-sum-brace",
+   "status": 1,
+   "stderr": "Error in sum(1) : argument \"sum\" is missing, with no default\nCalls: f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "missing-length-for",
+   "status": 1,
+   "stderr": "Error in f() : argument \"length\" is missing, with no default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "missing-plus-for",
+   "status": 1,
+   "stderr": "Error in f() : argument \"+\" is missing, with no default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "missing-c-while",
+   "status": 1,
+   "stderr": "Error in f() : argument \"c\" is missing, with no default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "missing-do-call",
+   "status": 1,
+   "stderr": "Error in g(1) : argument \"g\" is missing, with no default\nCalls: f -> do.call\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "function-three-formals",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "function-two-formals",
+   "status": 1,
+   "stderr": "Error in function(x) x : unused argument (NULL)\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "function-four-formals",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE FALSE FALSE  TRUE\n"
+  },
+  {
+   "id": "function-one-formal",
+   "status": 1,
+   "stderr": "Error in function(x) x : unused arguments (x, NULL)\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "function-no-formals",
+   "status": 1,
+   "stderr": "Error in function(x, y = 2) x : \n  unused arguments (as.pairlist(alist(x = , y = 2)), x, NULL)\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "function-third-is-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "function-empty-formals-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "function-body-promise",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7\n"
+  },
+  {
+   "id": "function-lambda",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "function-local-two-formals",
+   "status": 1,
+   "stderr": "Error in function(x) x : unused argument (NULL)\nCalls: f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "function-formals-length",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  }
+ ],
+ "file": "rill-tests/syntax-shadow/test_1.R",
+ "format": "rill-out",
+ "v": 1
+}

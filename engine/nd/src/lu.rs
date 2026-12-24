@@ -58,7 +58,7 @@ fn swap_rows(a: &mut [f64], lda: usize, cols: usize, i: usize, p: usize) {
 
 /// Apply interchanges `ipiv[k0..k1]` (row k with row ipiv[k], in order) to `cols` columns (dlaswp): column by
 /// column, so each column's swaps touch contiguous memory; the same result as swapping whole rows in order.
-fn laswp(a: &mut [f64], lda: usize, cols: usize, ipiv: &[usize], k0: usize, k1: usize) {
+pub(crate) fn laswp(a: &mut [f64], lda: usize, cols: usize, ipiv: &[usize], k0: usize, k1: usize) {
     for j in 0..cols {
         let col = &mut a[j * lda..];
         for k in k0..k1 {
@@ -317,15 +317,17 @@ pub(crate) fn lower_unit_col(l: &[f64], ldl: usize, n: usize, col: &mut [f64]) {
 }
 
 /// One column of X := U^-1 X (non-unit upper) by back substitution, blocked by four from the bottom: each
-/// block's rows by plain substitution (a zero x_k skips its division and update, as dtrsm), the rows above by
-/// one fused update over the block's columns in decreasing order. The bits are plain back substitution's.
+/// block's rows by plain substitution (a zero x_k skips its division and update, as dtrsm, except over a zero
+/// u_kk: there 0 / 0 is the NaN [`Status::Singular`] promises, carried up as OpenBLAS's dgetrs carries it), the
+/// rows above by one fused update over the block's columns in decreasing order. The bits are plain back
+/// substitution's.
 #[inline(always)]
 pub(crate) fn upper_col(u: &[f64], ldu: usize, n: usize, col: &mut [f64]) {
     let mut kend = n;
     while kend > 0 {
         let k0 = kend.saturating_sub(SMALL_NB);
         for k in (k0..kend).rev() {
-            if col[k] != 0.0 {
+            if col[k] != 0.0 || u[k + k * ldu] == 0.0 {
                 col[k] /= u[k + k * ldu];
                 let xk = col[k];
                 for i in k0..k {
@@ -384,7 +386,7 @@ fn trsm_lower_unit(kern: Kernel, l: &[f64], ldl: usize, n: usize, x: &mut [f64],
 
 /// X := U^-1 X for the n x n upper triangle of `u` (non-unit diagonal) and the n x r X: bottom first, then the
 /// top updated, then the top (dtrsm, left, upper, no transpose, non-unit; a zero x_k skips its division, as
-/// the reference BLAS does). `tmp` holds at least (n - n / 2) * r elements.
+/// the reference BLAS does, unless u_kk is 0: [`upper_col`]). `tmp` holds at least (n - n / 2) * r elements.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn trsm_upper(kern: Kernel, u: &[f64], ldu: usize, n: usize, x: &mut [f64], ldx: usize, r: usize, tmp: &mut [f64], scratch: &mut [f64]) {
     if n == 0 || r == 0 {
@@ -650,7 +652,7 @@ fn upper_pairs2(u: &[f64], ldu: usize, n: usize, x: &mut [f64], ldx: usize, r: u
             let k0 = kend.saturating_sub(SMALL_NB);
             for col in [&mut *c, &mut *d] {
                 for k in (k0..kend).rev() {
-                    if col[k] != 0.0 {
+                    if col[k] != 0.0 || u[k + k * ldu] == 0.0 {
                         col[k] /= u[k + k * ldu];
                         let xk = col[k];
                         for i in k0..k {
@@ -960,7 +962,7 @@ pub(crate) mod tests {
     }
 
     /// The recursive LU's pivots equal unblocked dgetf2's where every pivot choice wins by a clear margin
-    /// (daybreak3 ruling: rounding order may differ, so equality is only claimed above a stated gap).
+    /// (the hardening review's ruling: rounding order may differ, so equality is only claimed above a stated gap).
     pub(crate) const PIVOT_GAP: f64 = 1e-6;
 
     /// The smallest relative gap between the chosen pivot and the runner-up, over the steps of an unblocked
@@ -1045,7 +1047,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// The LAPACK fixtures (grader design item 1; @sagebrush's ruling: exact ties, or gaps above PIVOT_GAP):
+    /// The LAPACK fixtures (the test review design item 1; the coordinator's ruling: exact ties, or gaps above PIVOT_GAP):
     /// every kernel's getrf chooses LAPACK's pivots and reports LAPACK's first zero pivot.
     #[test]
     fn pivots_equal_lapack_fixtures() {
@@ -1110,7 +1112,7 @@ pub(crate) mod tests {
         g[11 + 12] = 0.0; // A(11, 1)
         g[11 + 2 * 12] = f64::NAN; // A(11, 2)
         cases.push((12, 12, g));
-        // (grader U3: the same witness for a pair's second column: column 7 zero, column 6 not, so in the first
+        // (the test review U3: the same witness for a pair's second column: column 7 zero, column 6 not, so in the first
         // panel's trailing pairs (4, 5), (6, 7) the fused update must not run with column 7's zero multipliers)
         let mut g7 = seeded(12 * 12, &mut 11);
         for i in 0..12 {
@@ -1121,7 +1123,7 @@ pub(crate) mod tests {
         g7[11 + 12] = 0.0;
         g7[11 + 2 * 12] = f64::NAN;
         cases.push((12, 12, g7));
-        // (grader U1: a subnormal pivot through getf2b, n > GETF2_TINY: column 0's largest entry is 2^-1060, so
+        // (the test review U1: a subnormal pivot through getf2b, n > GETF2_TINY: column 0's largest entry is 2^-1060, so
         // 1 / pivot overflows and dgetf2 divides; the rows below hold 2^-1070 or 0, which a reciprocal would
         // turn into 2^-10 * ... and 0 * Inf = NaN)
         let n1 = 40;
@@ -1139,7 +1141,7 @@ pub(crate) mod tests {
             assert_eq!((px, ix), (py, iy), "{m}x{n}: pivots");
             assert!(x.iter().zip(&y).all(|(p, q)| p.to_bits() == q.to_bits()), "{m}x{n}: bits differ");
         }
-        // (grader U2: two zero pivots through getf2b, n > GETF2_TINY; both report the FIRST, dgetf2's info)
+        // (the test review U2: two zero pivots through getf2b, n > GETF2_TINY; both report the FIRST, dgetf2's info)
         let n2 = 40;
         let mut z2 = seeded(n2 * n2, &mut 13);
         for i in 0..n2 {
@@ -1171,12 +1173,12 @@ pub(crate) mod tests {
             assert!(p.iter().zip(&q).all(|(a, b)| a.to_bits() == b.to_bits()), "lower n={n}");
             // upper non-unit: plain
             let mut p = x0.clone();
-            for k in (0..n).rev() { if p[k] != 0.0 { p[k] /= t[k + k * n]; let xk = p[k]; for i in 0..k { p[i] -= xk * t[i + k * n]; } } }
+            for k in (0..n).rev() { if p[k] != 0.0 || t[k + k * n] == 0.0 { p[k] /= t[k + k * n]; let xk = p[k]; for i in 0..k { p[i] -= xk * t[i + k * n]; } } }
             let mut q = x0.clone();
             upper_col(&t, n, n, &mut q);
             if n > 6 {
-                // (and the case where the skip decides: a zero diagonal at row 4 with x_4 = 0 and nothing above it
-                // to change that; plain substitution leaves x_4 = 0, a division would make it 0 / 0 = NaN)
+                // (and the case where the skip would decide: a zero diagonal at row 4 with x_4 = 0 and nothing above
+                // it to change that; a singular solve's X has division's result there, 0 / 0 = NaN, B157 #5)
                 let mut tz = t.clone();
                 for k in 5..n {
                     tz[4 + k * n] = 0.0;
@@ -1185,11 +1187,11 @@ pub(crate) mod tests {
                 xz[4] = 0.0;
                 let mut q2 = xz.clone();
                 upper_col(&tz, n, n, &mut q2);
-                assert_eq!(q2[4], 0.0, "upper n={n}: x_4 must stay 0");
+                assert!(q2[4].is_nan(), "upper n={n}: x_4 must be 0 / 0");
             }
             assert!(p.iter().zip(&q).all(|(a, b)| a.to_bits() == b.to_bits() || (a.is_nan() && b.is_nan())), "upper n={n}");
         }
-        // (grader U3: a zero x_k in a full block must skip its column even where the fused update would run:
+        // (the test review U3: a zero x_k in a full block must skip its column even where the fused update would run:
         // x_0 = 0 with l(8, 0) = Inf below the first block, x_11 = 0 with u(2, 11) = Inf above the last; the
         // plain loops never multiply them, a fused update would make Inf * 0 = NaN)
         let n = 12;
@@ -1228,12 +1230,13 @@ pub(crate) mod tests {
         y
     }
 
-    /// Plain back substitution, non-unit upper (a zero x_k skips its division and column, as dtrsm).
+    /// Plain back substitution, non-unit upper (a zero x_k skips its division and column, as dtrsm, unless u_kk
+    /// is 0: then 0 / 0 is NaN, as a singular solve promises).
     fn plain_upper(u: &[f64], n: usize, x: &[f64], r: usize) -> Vec<f64> {
         let mut y = x.to_vec();
         for j in 0..r {
             for k in (0..n).rev() {
-                if y[k + j * n] != 0.0 {
+                if y[k + j * n] != 0.0 || u[k + k * n] == 0.0 {
                     y[k + j * n] /= u[k + k * n];
                     let yk = y[k + j * n];
                     for i in 0..k {
@@ -1294,16 +1297,17 @@ pub(crate) mod tests {
                         x0[n - 1 + j * n] = 0.0;
                     }
                 }
-                // (grader Q8: rows 5 and 8 of U zero to the right of their diagonals, which are 0 and -1.5, and
+                // (the test review Q8: rows 5 and 8 of U zero to the right of their diagonals, which are 0.5 and -1.5, and
                 // x_5 = x_8 = +0 in every column: both stay +0, and back substitution must skip their divisions, in
-                // pairs as single; a division would give 0 / 0 = NaN and +0 / -1.5 = -0)
+                // pairs as single; a division would give +0 / -1.5 = -0. A zero diagonal is divided through, 0 / 0 =
+                // NaN, as a singular solve promises: a_zero_right_hand_side_over_a_zero_pivot_is_divided_through)
                 for k in 6..n {
                     u[5 + k * n] = 0.0;
                 }
                 for k in 9..n {
                     u[8 + k * n] = 0.0;
                 }
-                u[5 + 5 * n] = 0.0;
+                u[5 + 5 * n] = 0.5;
                 u[8 + 8 * n] = -1.5;
                 for j in 0..r {
                     x0[5 + j * n] = 0.0;
@@ -1334,7 +1338,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// The narrow-solve threshold, pinned at its value (grader U4): above TRSM_SMALL, r = 4 right-hand sides are
+    /// The narrow-solve threshold, pinned at its value (the test review U4): above TRSM_SMALL, r = 4 right-hand sides are
     /// still solved by plain substitution, with its bits, for both triangles; r = 5 recurses (GEMM updates:
     /// other bits, the same solution within u).
     #[test]
@@ -1354,7 +1358,7 @@ pub(crate) mod tests {
     #[test]
     fn the_small_threshold_is_where_the_recursion_starts() {
         // at T and below, getrf is dgetf2 exactly (same bits); above it, the recursion (still within the oracle)
-        // (pinned at the pre-registered value, grader U5: 64 is dgetf2's bits, 65 the recursion's)
+        // (pinned at the pre-registered value, the test review U5: 64 is dgetf2's bits, 65 the recursion's)
         assert_eq!(LU_SMALL, 64);
         for n in [63, 64, 65] {
             let a = random(n, 21);
@@ -1398,8 +1402,8 @@ pub(crate) mod tests {
     }
 
     /// The smallest systems, n = 0 and n = 1, with 0, 1, 3 and 17 right-hand sides and dense or padded ldb:
-    /// solved (n = 0 writes nothing; astra ND-S1: the finite check once sliced B's empty later columns), and a
-    /// refused call (work one short) writes nothing (grader T1).
+    /// solved (n = 0 writes nothing; the correctness review ND-S1: the finite check once sliced B's empty later columns), and a
+    /// refused call (work one short) writes nothing (the test review T1).
     #[test]
     fn smallest_systems_every_rhs_count_and_ldb() {
         for n in [0usize, 1] {
@@ -1430,7 +1434,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// The subnormal pivot (grader T6): below SFMIN its reciprocal would overflow, so dgetf2 divides. The pivot
+    /// The subnormal pivot (the test review T6): below SFMIN its reciprocal would overflow, so dgetf2 divides. The pivot
     /// 2^-1044 and the entry below it 2^-1045 are exact subnormals: their quotient is exactly 0.5, where the
     /// reciprocal (2^1044, Inf in f64) times the entry would give Inf.
     #[test]
@@ -1445,7 +1449,7 @@ pub(crate) mod tests {
         assert_eq!(a[1], 0.5);
     }
 
-    /// The triangular solve's threshold, pinned at its value (grader advisory, U5): at n = 64 both triangles
+    /// The triangular solve's threshold, pinned at its value (the test review advisory, U5): at n = 64 both triangles
     /// substitute directly (the plain substitution's bits); at 65 they recurse (a GEMM update: other bits, the
     /// same solution within u). r = 8, above the narrow threshold.
     #[test]
@@ -1497,6 +1501,59 @@ pub(crate) mod tests {
         assert_eq!(a[3], 3.0);
     }
 
+    /// A compatible singular right-hand side (audit B157 #5): the zero x_k over a zero pivot is divided through
+    /// (0 / 0 = NaN), as [`Status::Singular`] promises and OpenBLAS's dgetrs gives, not skipped. [[1, 1], [1, 1]]
+    /// \\ [1, 1]: U = [[1, 1], [0, 0]], y = [1, 0], x = [NaN, NaN] (it was [1, 0]); and through getrs directly with
+    /// the factors of [[1, 1], [0, 0]] and b = [1, 0]. Every kernel, the pairs and quads of right-hand sides too; a
+    /// nonzero x_k over the zero pivot still gives Inf.
+    #[test]
+    fn a_zero_right_hand_side_over_a_zero_pivot_is_divided_through() {
+        for k in kernels() {
+            for r in [1usize, 2, 4, 5] {
+                let (x, st, _, _) = run(k, &[1.0, 1.0, 1.0, 1.0], &vec![1.0; 2 * r], 2, r, 2, 2);
+                assert_eq!(st, Status::Singular(1), "{}", k.name());
+                assert!(x.iter().all(|v| v.is_nan()), "{} r={r}: {x:?}", k.name());
+            }
+            let mut work = vec![0.0; solve_work_len(2, 1).unwrap()];
+            let mut b = [1.0, 0.0];
+            getrs(k, &[1.0, 0.0, 1.0, 0.0], 2, 2, &[0, 1], &mut b, 1, 2, &mut work).unwrap();
+            assert!(b[0].is_nan() && b[1].is_nan(), "{}: {b:?}", k.name());
+            let mut b = [1.0, 2.0];
+            getrs(k, &[1.0, 0.0, 1.0, 0.0], 2, 2, &[0, 1], &mut b, 1, 2, &mut work).unwrap();
+            assert_eq!(b[1], f64::INFINITY);
+            assert_eq!(b[0], f64::NEG_INFINITY);
+        }
+    }
+
+    /// Overflow before cancellation in the recursive LU (audit B157 #1): the identity of order n with
+    /// A[n-1, 0..2] = 1, A[0..2, n-1] = h and A[n-1, n-1] = h (h = 2^1023), b = A's last column. U(n-1, n-1) =
+    /// h - h - h = -h, and x is the last unit vector exactly (the reference LAPACK's answer). Above LU_SMALL the
+    /// trailing update's GEMM block sum h + h overflowed: U(n-1, n-1) was -Inf and x [h, h, 0, ..., 0].
+    #[test]
+    fn an_overflowing_trailing_update_that_cancels_is_exact() {
+        let h = 2f64.powi(1023);
+        for k in kernels() {
+            for n in [3usize, 63, 64, 65, 66, 128, 129] {
+                let mut a = vec![0.0; n * n];
+                for i in 0..n {
+                    a[i + i * n] = 1.0;
+                }
+                a[n - 1] = 1.0;
+                a[(n - 1) + n] = 1.0;
+                a[(n - 1) * n] = h;
+                a[1 + (n - 1) * n] = h;
+                a[(n - 1) + (n - 1) * n] = h;
+                let b = a[(n - 1) * n..].to_vec();
+                let (x, st, _, lu) = run(k, &a, &b, n, 1, n, n);
+                assert_eq!(st, Status::Solved, "{} n={n}", k.name());
+                assert_eq!(lu[(n - 1) + (n - 1) * n], -h, "{} n={n}: U(n-1, n-1)", k.name());
+                let mut e = vec![0.0; n];
+                e[n - 1] = 1.0;
+                assert_eq!(x, e, "{} n={n}", k.name());
+            }
+        }
+    }
+
     #[test]
     fn exact_cases() {
         // an integer system with an exact solution, a permutation, the identity
@@ -1524,7 +1581,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// The per-family bit pins (grader 2): the same seeded 120 x 120 system with 3 right-hand sides solves to
+    /// The per-family bit pins (the test review 2): the same seeded 120 x 120 system with 3 right-hand sides solves to
     /// one set of bits per kernel family. The Wasm SIMD128 module must give SOLVE_FNV (test/nd-wasm.test.ts).
     pub(crate) const SOLVE_FNV: u64 = 0xd44c10badbe88400;
     pub(crate) const SOLVE_FNV_FMA: u64 = 0x6b97bbab2f230dbc;
@@ -1564,9 +1621,9 @@ pub(crate) mod tests {
         assert_eq!(solve(k, &mut a, usize::MAX / 2, usize::MAX / 2, &mut b, 1, n, &mut ipiv, &mut work), Err(Refused::Layout));
         assert!(a == a0 && b.iter().all(|&x| x == 1.0), "a refused solve wrote");
         assert!(getrf_work_len(usize::MAX, usize::MAX).is_none() && solve_work_len(usize::MAX / 2, 3).is_none());
-        // (grader T4: getrs's own sizing overflows to None, not a wrapped short length)
+        // (the test review T4: getrs's own sizing overflows to None, not a wrapped short length)
         assert!(getrs_work_len(1, usize::MAX).is_none() && getrs_work_len(usize::MAX, 2).is_none());
-        // (grader T5: B long enough for n x r but not for its padded ldb: refused before A is touched)
+        // (the test review T5: B long enough for n x r but not for its padded ldb: refused before A is touched)
         let (n2, r2, ldb2) = (4usize, 3usize, 6usize);
         let mut a2 = random(n2, 8);
         let a20 = a2.clone();
@@ -1627,7 +1684,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// The signed-zero system (grader's #630 follow-up; shared with test/nd-solve-wasm.test.ts): n = 128, so
+    /// The signed-zero system (the test review's #630 follow-up; shared with test/nd-solve-wasm.test.ts): n = 128, so
     /// getrf's one GEMM update A22 := A22 - A21 A12 runs with A21 = +0 against a negative A12, every product -0.
     /// A11 = I, A21 = +0, A12 < 0, A22 = 4 I with off-diagonal zeros of both signs. Every step is exact and every
     /// zero multiplier skips its update, so the factors are A itself, bit for bit, -0s included: a kernel whose

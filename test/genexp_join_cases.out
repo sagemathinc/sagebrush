@@ -1,0 +1,21 @@
+3,1,2
+AC
+0-0-0-1-0-2
+''
+11+12
+TypeError: sequence item 1: expected str instance, int found
+ZeroDivisionError: item 2
+S.join(generator)
+a;b
+b'x,y'
+J.join(generator, [2, 4])
+eval sep
+eval iterable
+eval item
+eval item
+a|b
+1,2,3 3
+AttributeError: 'int' object has no attribute 'join'
+''.join 131072
+tuple tuple
+''.join 131072

@@ -122,7 +122,7 @@ fn in_exclusive_mode_everything_runs_on_the_calling_thread_in_order() {
 
 #[test]
 fn the_scope_body_runs_under_the_callers_context() {
-    // astra2's probe: the root callback of a rayon scope may run on a pool
+    // the correctness review's probe: the root callback of a rayon scope may run on a pool
     // worker; it (a direct reservation, a nested wrapper) is the caller's
     let _g = setup();
     let op = Operation::enter();
@@ -144,7 +144,7 @@ fn the_scope_body_runs_under_the_callers_context() {
 
 #[test]
 fn every_spawn_takes_the_spawning_threads_context_at_the_spawn() {
-    // astra2's probe and daybreak2's LIMIT-C2CI-2: a context entered between
+    // the correctness review's probe and the hardening review's LIMIT-C2CI-2: a context entered between
     // the scope's construction and a spawn is the one the spawned closure
     // gets; an exclusive one makes the spawn run here, now
     let _g = setup();

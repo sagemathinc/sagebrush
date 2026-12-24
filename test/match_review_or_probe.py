@@ -1,4 +1,4 @@
-# astra's match-statement review probe (or_probe.py, 35611c48), compared with CPython 3.14 by test/match.test.ts
+# the correctness review's match-statement review probe (or_probe.py, 35611c48), compared with CPython 3.14 by test/match.test.ts
 patterns = [
     '[x, ([x] | [x])]',
     '[([x] | [x]), x]',

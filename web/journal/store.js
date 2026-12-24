@@ -12,12 +12,16 @@
 //   versionedOf(doc)   what its history keeps of a document: what the record's hash is of (hashOf)
 //   history(store)     its history over a journal's patch store: a PatchHistory (web/notebook/patch-history.js) or a
 //                      subclass, with record(doc, base) and mergedWith(doc, base).  The store uses its record,
-//                      mergedWith, refused, init, close, session (value), codec (toString, fromString), paused,
+//                      mergedWith, refused, resumeAfterAck, init, close, session (value), codec (toString, fromString), paused,
 //                      rebuilding, clientId, lastMs, sessionOptions, and its patch store's subscribe and onAcked
 //   toRecords(doc), fromRecords(records)   a document as the history's records and back (its versioned part only)
 //   withValue(rec, records)  the record with its versioned part replaced by `records`, its other parts kept.  The law,
 //                      tested for each kind: withValue(rec, toRecords(rec)) is rec but for the store's own fields
 //   empty(id, initial) a new document: `initial` (the store's) with what it lacks, and its id
+//   needsVersion       (optional) true: recovery gives an open history without a version its first one, though the
+//                      record already reads as the new document it stands for (notebooks: an agent's first write is
+//                      made from it).  Left out for boards: that second write would drop the row's `stampOf`, which
+//                      a pending edit from before the journal is matched by, and write `pages: []` as `nodes: []`
 //   apply(lastSynced, shown, remote, wins), conflictCopy   2c-3's merge (web/journal/core.js), of documents (the
 //                      store gives it fromRecords's documents, and makes the record from toRecords of its value)
 // The store's own fields of a record, the same for every kind, never a document's: rev, j, hash, unjournaled, and
@@ -26,11 +30,11 @@
 // `Base`, the kind's record store (T2): constructor(db, id, initial, {journal: true}) with `id` and `initial`;
 // loadRecord(), the record or null; save(doc, {journal: {j, hash, unjournaled, keep?, markOnly?}}), a compare and swap
 // on doc.baseRev, resolving {saved, rev}, {conflict}, or a refusal's text (web/notebook/stores.js IdbStore's).
-import { bytesHash } from "../notebook/stores.js";
+import { bytesHash, tellAcked } from "../notebook/stores.js";
 import { t1Write, dropRows, readJournal, roomRefused, syncedKey, acked, markSent, rotate } from "./rows.js";
 import { writeIntent, prune, neverFits, replay, journalTexts } from "./core.js";
 import { makeClientId, decodePatchId } from "patchflow";
-import { NO_VERSIONS } from "../notebook/patch-history.js";
+import { NO_VERSIONS, authoredTooLarge } from "../notebook/patch-history.js";
 import { LIMITS } from "../sync-protocol/protocol";
 
 const canonical = (v) => JSON.stringify(v, (k, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map((key) => [key, x[key]])) : x));
@@ -52,7 +56,7 @@ export function journalStoreClasses({ IdbStore, IdbPatchStore }, kindOf) {
     // (`start`: a synced history's start, set by the store for its root's append (2c-2))
     const store = new IdbPatchStore(hdb, id, { journal: { t1: (st, row, intent) => (store.writerOK?.() === false ? Promise.resolve({ refused: journalTexts(kind.noun).NOT_WRITER }) : t1Write(st, id, { row, intent, start: row && store.start?.time === row.time ? store.start : undefined, noun: kind.noun })), drop: (st) => dropRows(st, id) } });
     // (the document's journal identity, for good: `store.id` is its history's key, which a synced document's start
-    // changes to `<id>:s<n>`; every journal row is the document's (astra's CORR-2C2-1))
+    // changes to `<id>:s<n>`; every journal row is the document's (the correctness review's CORR-2C2-1))
     store.docId = id; store.noun = kind.noun;
     // (F4: paused, a save's T1 is its intent alone; nothing to write for a version that isn't a save's)
     store.writePending = () => (store.intent ? writeIntent(store, store.intent) : Promise.resolve({ refused: journalTexts(kind.noun).PAUSED }));
@@ -82,7 +86,7 @@ function useClient(history, client, last) {
  *     stamped with a merge that made no new version has both sides' versions at or below its j, and the highest alone
  *     would read that merge as an edit of its own and keep the other side's text twice;
  *   - refused, never a partial or one-version value in its place, when a version it needs isn't held here or the
- *     history can't merge them exactly (astra3's BASE-1). */
+ *     history can't merge them exactly (the correctness review's BASE-1). */
 export function mergeBaseOf(jOf, recJ, start, session) {
   let time = null, best = -1;
   for (const [t, j] of jOf) if (j <= recJ && j > best) { best = j; time = t; }
@@ -126,7 +130,7 @@ export const writerLock = (Base) => class extends Base {
     if (!locks || typeof locks.request !== "function") { this.readOnly = "nolocks"; return (this.acquiring = Promise.resolve(false)); }
     const name = this.kind.lockPrefix + this.id, gen = this.lockGen;
     // (a grant kept only while nothing let go since it was asked for: else returned at once, and the next store's
-    // own request has it (astra's CORR-215-2))
+    // own request has it (the correctness review's CORR-215-2))
     const stale = () => gen !== this.lockGen || this.released;
     const hold = () => {
       this.writer = true; this.readOnly = null;
@@ -147,7 +151,7 @@ export const writerLock = (Base) => class extends Base {
     return this.acquiring;
   }
   // (waiting in the lock's queue: granted when the writer's tab lets go, in turn; then this tab writes, once its
-  // reload has recovered (load): told by onTakeover, now or whenever it is asked (astra's CORR-215-3).  Granted while
+  // reload has recovered (load): told by onTakeover, now or whenever it is asked (the correctness review's CORR-215-3).  Granted while
   // another tab was used more recently than this one and wants it (`passOn`, the page's focus takeover, which may ask
   // that tab again first, the lock held meanwhile): passed on, nothing loaded or written, and this tab back in the queue)
   enqueue() {
@@ -209,21 +213,22 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
     // (the document's kind (its history, records, merge, texts, lock and switch) and its texts)
     this.kind = kindOf(mod); this.T = journalTexts(this.kind.noun);
     this.patches = journalPatchStore(hdb, id, this.kind);
-    // (two phases of a writer (daybreak3's P2): `ready`, its load and recovery done: saves, versions, clears and drops
+    // (two phases of a writer (the hardening review's P2): `ready`, its load and recovery done: saves, versions, clears and drops
     // from outside; `recovering`, its load's own writes only (recovery's T1 catch-up, T2 and prune). T1's hook allows
     // either; a clear or a drop (mutateOK) and a public save only the first)
-    this.patches.writerOK = () => this.writer && !this.released && (this.ready || this.recovering);
+    // (and a save taken before a release, which waits for it (drain): the lock still held, so its T1 is this writer's)
+    this.patches.writerOK = () => this.writer && (!this.released || this.saving > 0) && (this.ready || this.recovering);
     this.patches.mutateOK = () => this.writer && !this.released && this.ready;
     this.history = this.kind.history(this.patches);
     this.recovered = null;
-    this.inflight = 0; this.released = false; this.opening = null; this.idleWaiters = []; this.mutating = null;
-    // (a TimeTravel clear or a drop deletes the versions a mark's proof rests on (astra's CORR-229-1): it waits until no
+    this.inflight = 0; this.turns = new Set(); this.savedWaiters = []; this.released = false; this.opening = null; this.idleWaiters = []; this.mutating = null;
+    // (a TimeTravel clear or a drop deletes the versions a mark's proof rests on (the correctness review's CORR-229-1): it waits until no
     // save is between its proof and its T2, marks the record first (durably, so a crash after it leaves the record
     // marked), and saves asked for meanwhile wait for it; the next save, or recovery, unmarks it by the proof again)
     for (const k of ["clear", "drop"]) {
       const f = this.patches[k].bind(this.patches);
       // (a started document's TimeTravel isn't cleared: its versions are what sync sends, and a clear's re-record would
-      // be a root the server can't take (astra's pin 1 on 2c-2); until 2c-4's clear)
+      // be a root the server can't take (the correctness review's pin 1 on 2c-2); until 2c-4's clear)
       this.patches[k] = (opts) => (k === "clear" && this.synced ? Promise.reject(new Error(this.T.NO_CLEAR_SYNCED)) : this.exclusive(() => f(opts)));
     }
     // (the writer's lock: `writer` once held; `readOnly` why not (READ_ONLY's keys), while waiting for it)
@@ -246,20 +251,25 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
   // with this device's value, once, after the burst)
   watchRemote(client) {
     this.unwatchRemote?.();
-    const off = this.patches.subscribe((env) => {
+    this.unwatchRemote = this.patches.subscribe((env) => {
       if (typeof env?.time !== "string" || env.time.slice(12) === client) return;
       clearTimeout(this.remoteTimer);
       // (`remoteHold`, tests only: a promise the merge waits for, holding open the window in which the history has
       // another device's patch and the page doesn't (test-doc-sync.mjs, the lagging device's case))
       this.remoteTimer = setTimeout(() => { void Promise.resolve(this.remoteHold).then(() => this.remoteArrived()).catch((e) => console.warn("sync: a remote change not merged:", e)); }, 50);
     });
-    // (an acknowledgement over the wire (doc-sync.ts) released the debt: a history paused for want of room resumes, as
-    // ackedUpTo's does (astra's CORR-2C3-3))
-    const offAcked = this.patches.onAcked(() => { void this.resumeAfterAck().catch((e) => console.warn("sync: a paused history not resumed:", e)); });
-    this.unwatchRemote = () => { off(); offAcked(); };
+    // (a handover stops merging patches while it quiesces, but may be cancelled: keep hearing releases
+    // until the writer actually lets go)
+    this.unwatchAcked ??= this.patches.onAcked((own) => this.resumeAfterAck(own));
   }
-  async resumeAfterAck() {
-    if (this.history.paused && this.writer && this.ready && !this.released) await this.history.init();
+  async resumeAfterAck(own) {
+    if (!this.writer || this.released) return;
+    if (!this.ready) {
+      // null until a release, then false for shared debt or true for any own ack.
+      if (this.recovering) this.releaseDuringRecovery ||= own;
+      return;
+    }
+    if (this.history.paused) await this.history.resumeAfterAck(own).catch((e) => console.warn("sync: a paused history not resumed:", e));
   }
   async remoteArrived() {
     if (!this.writer || !this.ready || this.released) return;
@@ -276,17 +286,17 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
   /** The merge of the server's patches with `mine` (this device's value: the record's, or what the editor shows).
    * Theirs is the history's head; the base is mergeBaseOf's (a notebook's: the merged value of every version at or
    * below the record's j, or the synced root; a board's: the version at that j).  A base this history can't give
-   * completely refuses: deferMerge, nothing written or sent, and the next arrival tries again (astra3's BASE-1).
+   * completely refuses: deferMerge, nothing written or sent, and the next arrival tries again (the correctness review's BASE-1).
    * The kind merges (its apply), told which side is the later by patch id (`wins`: the side with the later patch,
    * the same on every device, so they converge):
    * - a notebook: exact merges (plan-exact-only r1), its records by dbMerge3 with the later side as dbMerge3's `b`.
    *   Every edit is kept, text merged within a cell; never a clash.
    * - a board: boardMerge3.  A clash (or a refused merge, which keeps the later side whole) is reported, and the other
-   *   side's version stays in TimeTravel (its patches are stored on both devices), never dropped quietly (astra's A3
+   *   side's version stays in TimeTravel (its patches are stored on both devices), never dropped quietly (the correctness review's A3
    *   on 2c-3).
    * A marked record's value (saved with no room for its version, 2c-1d-iii) is in no version, so its side is always
    * the later one (`shown`): kept whole on a board's clash, dbMerge3's `b` for a notebook.  The merge stays marked
-   * until its catch-up keeps it as a version, which then reaches the other devices (astra's CORR-2C3-2).
+   * until its catch-up keeps it as a version, which then reaches the other devices (the correctness review's CORR-2C3-2).
    * Resolves {doc, clashes, kept}: `clashes` is always [] for a notebook, so `kept` is null; for a board, `kept`
    * names the side kept on a clash ("theirs" or "mine"). */
   async mergeRemote(mine) {
@@ -304,7 +314,7 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
     if (!proved && rec?.unjournaled === true) throw Object.assign(new Error("sync: a change from elsewhere waits: this notebook's last save here is in no version"), { deferMerge: true });
     const mb = proved ? { time: proved.time, value: proved.value } : mergeBaseOf(js.jOf, rec?.j ?? 0, js.start, session);
     // (a base the history here can't give completely: no merge now (nothing saved, nothing sent); the next arrival tries
-    // again, once the versions it needs are here (astra3's BASE-1))
+    // again, once the versions it needs are here (the correctness review's BASE-1))
     if (mb.refuse) throw Object.assign(new Error(`sync: a change from elsewhere waits: ${mb.refuse}`), { deferMerge: true });
     const baseTime = mb.time, base = mb.value ? this.kind.fromRecords(mb.value) : null;
     const head = this.kind.fromRecords(session.value());
@@ -330,7 +340,7 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
     // (the root patch measured as doc-sync will send it, its payload without time and parents (doc-sync.ts send): one
     // over the batch bound would be stopped there for good, so the history isn't started at all.  Measured on the
     // session's preview, before anything is committed or appended, and the envelope committed is the one measured
-    // (history.admit, patch-history.js commit; astra3's A-SA-2 on #353); the value is the one recovered under the
+    // (history.admit, patch-history.js commit; the correctness review's A-SA-2 on #353); the value is the one recovered under the
     // writer's lock (A-SA-1))
     this.history.admit = (env) => {
       const { time: _t, parents: _p, ...payload } = env;
@@ -349,7 +359,7 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
     this.patches.id = old;
     this.history.clientId = was.client; delete this.history.sessionOptions; this.history.lastMs = was.lastMs;
     await this.history.init();
-    // (the refusal kept with the error: for room (roomRefused), too large, or another (the grader's R-SA-1 on #353))
+    // (the refusal kept with the error: for room (roomRefused), too large, or another (the test review's R-SA-1 on #353))
     throw Object.assign(new Error(r.refused ?? "not kept"), { refusal: r });
   }
   /** A new client for this document's slot (2c-3, 2c-4: after a final refusal, an epoch move, `unknown_client`): the
@@ -362,10 +372,13 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
     return r.slot;
   }
   /** The server's acknowledgement of this document's client (gen, client) up to cseq `upTo` (2c-3): its l rows and debt
-   * released, in the history's queue; a history paused for want of room then resumes (astra's pin 3 on 2c-2). */
+   * released, in the history's queue; a history paused for want of room then resumes (the correctness review's pin 3 on 2c-2). */
   async ackedUpTo(which) {
     const r = await this.patches.queue(() => this.patches.journalTx(async (st) => ({ j: 0, n: await acked(st, this.id, which) })));
-    if (r?.n) await this.resumeAfterAck();
+    if (r?.n) {
+      await this.resumeAfterAck(true);
+      await tellAcked(this.patches.id, this.hdb.name, this.patches);
+    }
     return r;
   }
   /** This document's client's l rows up to cseq `upTo`, marked sent with fence generation `fgen` (2c-3, before a send). */
@@ -389,11 +402,12 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
   }
   // (the one way this store lets go, whatever asks (the page leaving it, a failed takeover, a release while saves run):
   // only once nothing of it can still commit: its load's writes (recovery's catch-up, T2 and prune), every save running
-  // (T1, T2, prune) and its history's queue, each waited for until none is left (astra's CORR-215-5, CORR-215-6))
+  // (T1, T2, prune) and its history's queue, each waited for until none is left (the correctness review's CORR-215-5, CORR-215-6))
   async drain() {
     await this.settle();
     if (!this.released) return;
     this.unwatchRemote?.(); this.unwatchRemote = null; clearTimeout(this.remoteTimer);
+    this.unwatchAcked?.(); this.unwatchAcked = null;
     this.history.close();
     return this.letGo();
   }
@@ -404,6 +418,7 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
     for (;;) {
       const a = this.patches.appending, l = this.loading, m = this.mutating;
       await Promise.allSettled([a, l, m]);
+      if (this.saving) { await new Promise((r) => { this.savedWaiters.push(r); }); continue; }
       if (this.inflight) { await new Promise((r) => { this.whenIdle = r; }); continue; }
       if (a === this.patches.appending && l === this.loading && m === this.mutating) return { a, l, m };
     }
@@ -429,7 +444,7 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
       for (;;) {
         const mark = await this.settle();
         if (this.released || !this.writer) return false;
-        if (!this.inflight && this.patches.appending === mark.a && this.loading === mark.l && this.mutating === mark.m) break;
+        if (!this.saving && !this.inflight && this.patches.appending === mark.a && this.loading === mark.l && this.mutating === mark.m) break;
       }
       // (`still()`, the page's, asked last with nothing in between: no want stands any more (this tab used since, later
       // than every want): kept, merging again)
@@ -437,12 +452,58 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
         if (client && !this.released) this.watchRemote(client);
         return false;
       }
+      this.unwatchAcked?.(); this.unwatchAcked = null;
       await this.letGo();
       if (!this.released) this.enqueue();
       return true;
     } finally {
       this.yielding = false;
     }
+  }
+  /** One agent write on a private, freshly recovered writer, with the workspace lock held.
+   * Unlike an editor's autosave, a rejected request must never replay on the next load.
+   * Commit the complete record first using the journal's marked-record fallback. Its
+   * base proof lets recovery finish a save interrupted before the version or stamp. */
+  async saveHeadless(doc, base, meta) {
+    if (!this.writer || !this.ready || this.released) return this.T.NOT_WRITER;
+    const hash = await hashOf(this.kind, doc);
+    const h = this.history;
+    const next = h.mergedWith(doc, base);
+    const proof = this.fromProof({ from: h.heads() });
+    if (!proof.from || canonical(this.kind.versionedOf(this.withValue(doc, next))) !== canonical(this.kind.versionedOf(doc)))
+      return "the journal cannot keep this exact change on the current history";
+    const saved = await super.save(doc, { journal: { keep: true, hash, unjournaled: true, ...proof } });
+    if (!saved?.saved) return saved;
+    // The change is now durable. A failed append leaves the mark for catch-up,
+    // and a failed stamp leaves the version safely committed in TimeTravel.
+    try {
+      h.admit = env => authoredTooLarge(env) ? { refused: "too large for TimeTravel" } : null;
+      const env = h.commit(next, meta);
+      if (!env || env.notAdmitted) return saved;
+      const row = await this.patches.appended(env.time);
+      if (row.j === undefined) return saved;
+      saved.time = env.time;
+      if (this.synced) this.toldSaved();
+      await super.save({ ...doc, baseRev: saved.rev }, { journal: { j: row.j, hash, at: [env.time], proof: PROOF } });
+    } catch (e) {
+      console.warn("journal: saved record awaiting recovery", e);
+    } finally { h.admit = undefined; }
+    return saved;
+  }
+  /** An agent's write (S6, web/page/handover.ts): the next save of exactly `doc` (its versioned value) commits its
+   * version with `meta` ({author, step}); any other save first clears it.  Returns the mark: its `time` set once that
+   * version is kept. */
+  authorNext(doc, meta) {
+    const mark = { content: canonical(this.kind.versionedOf(doc)), meta, time: null };
+    this.authorMark = mark;
+    return mark;
+  }
+  /** Whether this notebook's TimeTravel is recording now, its latest version `doc` (the record as it is): open, not
+   *  paused nor catching up, its head's hash `doc`'s (S6: an agent's write keeps the state before it). */
+  async recordingHolds(doc) {
+    const h = this.history;
+    if (!h?.session || h.paused || h.tail) return false;
+    return h.head() !== null && (await this.headHash()) === (await hashOf(this.kind, doc));
   }
   // (the codec's text of a document's versioned records: an intent's value)
   textOf(doc) { return this.history.codec.toString(this.kind.toRecords(doc)); }
@@ -462,15 +523,33 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
     // (the head this save is merged with, taken before its first try: a refused version stays in the session until
     // its rebuild, so a retry's head would be this save's own value)
     const heads = before?.heads ?? this.history.heads(), under = before?.under ?? this.kind.fromRecords(this.history.committed());
+    const content = (d) => canonical(this.kind.versionedOf(d));
+    // (a document its own records can't hold (a part with no id, or two with one: records are kept by id) can't be kept
+    // by any version: refused as such, before the merge, rather than by the merge's check below on every try)
+    if (content(this.kind.withValue(doc, this.kind.toRecords(doc))) !== content(doc)) return { refused: "a part of it has no id, or two share one, so it can't be kept as it is" };
     const next = this.history.mergedWith(doc, base), merged = this.withValue(doc, next);
+    // (the merge held to its own rule, by content (the kind's versioned value as canonical JSON, as hashOf hashes it) and
+    // not by the kind's record compare: with nothing from elsewhere since `base` (the head's value is the base's), what it
+    // keeps is exactly the document saved. So a record compare that misses a change (nested keys left out of it) refuses
+    // the save, with nothing written, rather than keeping the old value and answering saved. Compared synchronously: no
+    // await may come between the merge and its commit, or another device's patch stored meanwhile would be committed
+    // under, and reverted by, this stale merge)
+    if (!base?.noVersions && content(under) === content(base) && content(merged) !== content(doc))
+      return { refused: "the history would have kept another value than this save's: nothing was written" };
     const intent = { srev: doc.baseRev ?? null, value: this.textOf(merged) };
+    // (an agent's write's mark (authorNext): used by this save if it is of that document, else let go)
+    const mark = this.authorMark && this.authorMark.content === content(merged) ? this.authorMark : null;
+    this.authorMark = null;
     this.patches.intent = intent;
+    if (mark) this.history.admit = (env) => (authoredTooLarge(env) ? { refused: "this version with its author is too large for TimeTravel to sync" } : null);
     let env;
-    try { env = this.history.commit(next); } finally { this.patches.intent = undefined; }
+    try { env = this.history.commit(next, mark?.meta); } finally { this.patches.intent = undefined; if (mark) this.history.admit = undefined; }
+    if (env?.notAdmitted) return { refused: env.notAdmitted.refused };
     const r = await (env?.pending ?? (env ? this.patches.appended(env.time) : writeIntent(this.patches, intent)));
     // (`at`: the patches whose value the merged one is, its proof (§ the base); none while paused (a pending intent
     // with no version: unproved))
     const at = env?.pending ? null : env ? [env.time] : heads.length && heads.length <= MAX_AT ? heads : null;
+    if (mark && env && !env.pending && r.j !== undefined) mark.time = env.time;
     if (r.j !== undefined || env?.pending || !env) {
       // (kept for the next save of the document this one had (save's), never for the store's own merge, which no page showed)
       if (!merging && (r.j !== undefined || env?.pending)) this.lastT1 = { baseRev: doc.baseRev, local: doc };
@@ -478,7 +557,8 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
     }
     // (a version the journal didn't keep: the history paused, the session rebuilt without it, and the save's intent
     // written alone instead, once)
-    this.history.refused(env.time);
+    this.history.refused(env.time, r.debt);
+    if (again && mark) this.authorMark = mark;
     return again ? this.t1(doc, base, false, merging, { heads, under }) : { ...r, merged, under, from: heads };
   }
   // (`f`, a clear or a drop, alone: after the ones asked for before it, once no save is between its proof and its T2,
@@ -545,8 +625,33 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
     if (opts.journal) return super.save(doc, opts);
     // (only this document's writer here saves, once its load and recovery are done: for the milestone, one tab per
     // device; a read-only tab's own state, flushed as it is reattached at a takeover, is refused (board's B), and so is
-    // a save while recovery runs or after a release (daybreak3's P2))
-    if (!this.writer || !this.ready || this.released) return this.T.NOT_WRITER;
+    // a save while recovery runs or after a release (the hardening review's P2))
+    // (while a release waits, a save queued before it (`opts.turn`, queued's) is still this writer's; a new one isn't)
+    const { turn, ...rest } = opts, told = this.turns.has(turn);
+    if (!this.writer || !this.ready || (this.released && !told)) return this.T.NOT_WRITER;
+    // (counted from here, so a release right after it waits for it: its base below is read before writeSave counts it.
+    // Not `inflight`: a clear or a drop waits for that one, and writeSave for them)
+    const end = told ? null : this.queued();
+    try {
+      return await this.saveTaken(doc, rest);
+    } finally {
+      end?.();
+    }
+  }
+  /** How many saves a release waits for: those running, and those queued. */
+  get saving() { return this.turns.size; }
+  /** A save to come, waiting its turn behind an earlier one: counted from now until the function returned is called, so
+   * a release meanwhile waits for it, and it is taken, given that function as its `opts.turn`. Null once released: a new
+   * save. (`ahead`: one that those a release still waits for are queued behind, so it was asked for before the release
+   * too: a late result's, notebook.js saveParked.) */
+  queued(ahead = false) {
+    if (this.released && !(ahead && this.saving)) return null;
+    const turn = () => { if (this.turns.delete(turn) && !this.saving) for (const w of this.savedWaiters.splice(0)) w(); };
+    this.turns.add(turn);
+    return turn;
+  }
+  // (a save this store has taken: its base, then writeSave)
+  async saveTaken(doc, opts) {
     if (!opts.base) {
       const b = await this.baseFor(doc);
       if (b.conflict) return b;
@@ -586,7 +691,7 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
     return neverFits(this.textOf(doc)) ? "too-large" : true;
   }
   // (a save's T1, T2 and prune, counted while they run: a release waits for them (drain))
-  async writeSave(given, { base, merging = false, ...opts } = {}) {
+  async writeSave(given, { base, merging = false, afterMerge, ...opts } = {}) {
     // (not while a clear or a drop runs: its versions gone, this save's proof is read after it)
     while (this.mutating) await this.mutating;
     this.inflight++;
@@ -594,6 +699,8 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
       // (what is kept, T1 and T2 alike, is the merged value: never the page's document where it lags)
       // (the merged value keeps the revision T2's compare and swap requires: a kind's withValue needn't carry it)
       const r = await this.t1(given, base, true, merging);
+      // Refresh unversioned fields derived from the final order (reactive notebook counts).
+      if (r.merged) afterMerge?.(r.merged);
       // (`t2Hold`, tests only: a promise T2 waits for, its T1 kept: a change from elsewhere landing between the two
       // (test-doc-sync.mjs 12f))
       if (this.t2Hold) await this.t2Hold;
@@ -643,16 +750,16 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
     }
     // (the writer from here: its saves and versions allowed; a tab taking over from a read-only view reads its history
     // again, as the writer left it; not ready again until this load's recovery is done, even if an earlier load was:
-    // a load or recovery that fails writes nothing more, no save, no version, until a load succeeds (astra's
+    // a load or recovery that fails writes nothing more, no save, no version, until a load succeeds (the correctness review's
     // CORR-215-5); the page then lets the lock go)
-    this.recovering = true; this.ready = false;
+    this.recovering = true; this.ready = false; this.releaseDuringRecovery = null;
     this.loading = (async () => {
-      // (not while a clear or a drop runs (astra's CORR-229-2): recovery's T2 would unmark the record it marked before
+      // (not while a clear or a drop runs (the correctness review's CORR-229-2): recovery's T2 would unmark the record it marked before
       // deleting; not ready now, so its turn refuses it if it hasn't deleted yet, and the mark stays until the proof
       // below.  The load's own saves wait for nothing else: nothing can be running here when a store first loads)
       while (this.mutating) await this.mutating;
       // (the synced history's key and client read again now, under the writer's lock: a start or a rotation by the tab
-      // that held it before is adopted, never an earlier read's (astra's CORR-2C2-2)); the history made again from it
+      // that held it before is adopted, never an earlier read's (the correctness review's CORR-2C2-2)); the history made again from it
       await this.useSynced();
       this.viewed = false;
       await this.history.init();
@@ -681,12 +788,14 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
         this.startRefused = { message: String(e?.message ?? e), tooLarge: !!r?.tooLarge, room: !!r && roomRefused(r) };
         console.warn(`sync: a ${this.kind.noun}'s synced history not started:`, e);
       });
-      return this.recovered.doc;
+      const doc = this.seen(this.recovered.doc);
+      this.ready = true;
+      // (room freed while a catch-up was being refused: finish its rebuild before the first edit)
+      if (this.releaseDuringRecovery !== null) await this.resumeAfterAck(this.releaseDuringRecovery);
+      return doc;
     })();
     try {
-      const doc = this.seen(await this.loading);
-      this.ready = true;
-      return doc;
+      return await this.loading;
     } finally {
       this.recovering = false;
     }
@@ -736,7 +845,7 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
       // (2c-3: started here, no record, and none of its synced history yet (a start whose pull brought nothing, or rows
       // a remove dropped meanwhile): still arriving, and nothing written.  A fresh record here would fork it: its first
       // save is a local root patch on the synced history (t1Write's l row), which the page's DocSync sends before any
-      // page could stop it (sync-docs' N-2C3-1, after the grader's N-ST-2))
+      // page could stop it (sync-docs' N-2C3-1, after the test review's N-ST-2))
       return { doc: null, row: "arriving" };
     }
     if (!rec && !chosen) {
@@ -751,19 +860,24 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
     const value = chosen ? chosen.value : recText, own = value === recText;
     let doc = own ? (({ j: _j, hash: _h, rev: _r, unjournaled: _u, ...d }) => d)(base) : this.withValue(base, this.history.codec.fromString(value));
     // (2c-3: another device's patches stored above the record's j (a page applied, its T2 not written yet): merged
-    // with the chosen value, never reverted by the catch-up below (astra's A1 on 2c-3))
+    // with the chosen value, never reverted by the catch-up below (the correctness review's A1 on 2c-3))
     const slotClient = state.slot?.client;
     const merged = !!rec && !!slotClient && [...state.jOf].some(([time, j]) => j > (rec.j ?? 0) && time.slice(12) !== slotClient);
     if (merged) {
       // (a merge whose base this history can't give yet (mergeBaseOf's refusal): nothing written now, the record shown as
-      // it is; its intents stay, and the next load or arrival tries again (astra3's BASE-1))
+      // it is; its intents stay, and the next load or arrival tries again (the correctness review's BASE-1))
       try { doc = (await this.mergeRemote(doc)).doc; } catch (e) { if (e?.deferMerge) return { doc: rec, row: "deferred" }; throw e; }
     }
     let hash = await hashOf(this.kind, doc);
     const big = neverFits(merged ? this.textOf(doc) : value);
     // (consistent: its own value, j and hash right, and unmarked, or marked too large with nothing to try (§4))
     const settled = (mark) => rec && own && rec.j === state.J && rec.hash === hash && (rec.unjournaled ?? false) === mark;
-    if (settled(false) || (big && settled("too-large"))) {
+    // (an open history with no version reads as a new document of its kind (an empty Python notebook), so such a
+    // record's hash is its head's though no version holds it: for a kind that needs one it is made below all the same,
+    // the state an agent's first write is made from (recordingHolds, #21810).  Never on a synced history: its root is
+    // startSynced's, or on its way here)
+    const unheld = !!this.kind.needsVersion && !this.synced && !!this.history.session && this.history.head() === null;
+    if ((settled(false) && !unheld) || (big && settled("too-large"))) {
       if (state.intents.some((it) => it.j <= rec.j)) await prune(this.patches, rec.j);
       return { doc: rec, row: "consistent" };
     }
@@ -774,7 +888,7 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
     // record's own when its value is kept as it was; else what the catch-up made, taken with it)
     let j = state.J, catchUp = null, legacy = null;
     let proof = own && rec?.proof === PROOF ? (Array.isArray(rec.at) ? { at: rec.at } : Array.isArray(rec.from) ? { from: rec.from } : {}) : {};
-    if (!big && (await this.headHash()) !== hash) {
+    if (!big && (unheld || (await this.headHash()) !== hash)) {
       // (what the value changed is merged in from the version it is, never the value over the head (William's
       // reverted edit); a value that is no version is set aside whole, in the record, and the head shown: nothing of
       // it recorded or sent until the person decides (the legacy rule))
@@ -801,7 +915,7 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
           if (this.recoverHold) await this.recoverHold(this);
         }
         else {
-          if (env && !env.pending) this.history.refused(env.time);
+          if (env && !env.pending) this.history.refused(env.time, r.debt);
           proof = heads0.length ? (env ? { from: heads0 } : { at: heads0 }) : {};
         }
       } else {

@@ -61,6 +61,10 @@
 .board-img { display: block; width: 100%; height: auto; margin: 2px 0 6px; border-radius: 4px; }
 .board-item.board-picture { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
 .board-item.board-picture .board-img { margin: 0; height: 100%; border-radius: 2px; }
+/* a picture a downloaded file couldn't load: its address (refused.ts) */
+.board-refused { font-size: 13px; overflow-wrap: anywhere; }
+.board-refused.board-img { box-sizing: border-box; overflow: auto; }
+.board-note.board-shape:has(.board-refused) { justify-content: safe center; }
 .board-item > b { display: block; margin-bottom: 4px; font-size: 15px; }
 .board-item p { margin: 0 0 6px; }
 .board-item p:last-child { margin-bottom: 0; }
@@ -80,7 +84,7 @@
 .board-group.reveal, .board-group.found { z-index: 3; contain: layout; }
 .board-group.reveal > b, .board-group.found > b { white-space: normal; overflow: visible; width: max-content; max-width: 60ch; position: relative; background: var(--board-plate); border-radius: 4px; box-shadow: 0 1px 4px var(--board-shadow-soft); padding: 2px 4px; margin: -2px -4px; }
 .board-group .board-text { color: var(--board-group-text); max-width: 70ch; }
-.board-group a { pointer-events: auto; }
+.board-group a, .board-group .remote-picture { pointer-events: auto; }
 
 [data-sbb=top] { position: absolute; top: 0; left: 0; right: 0; z-index: 2; display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: var(--board-topbar-bg); border-bottom: 1px solid var(--board-hairline-soft); pointer-events: none; }
 [data-sbb=top] > * { pointer-events: auto; }
@@ -104,12 +108,14 @@
 :where(.sbb, .sbb-layer) .menuwrap { position: relative; }
 :where(.sbb, .sbb-layer) .menu { position: absolute; right: 0; top: calc(100% + 4px); background: var(--board-surface); border: 1px solid var(--board-border); border-radius: 8px; box-shadow: 0 6px 20px var(--board-shadow-popover); padding: 4px; display: flex; flex-direction: column; min-width: 200px; }
 :where(.sbb, .sbb-layer) .menu[hidden] { display: none; }
+/* (a menu kept above the board's foot scrolls (mount.ts): its items keep their heights) */
+:where(.sbb, .sbb-layer) .menu > * { flex-shrink: 0; }
 :where(.sbb, .sbb-layer) .menu button { border: 0; text-align: left; padding: 6px 10px; border-radius: 5px; background: none; }
 :where(.sbb, .sbb-layer) .menu button:hover { background: var(--board-hover); }
 /* (which Sagebrush runs the board's code, at the ⋯ menu's foot: round 0's 17) */
 :where(.sbb, .sbb-layer) dialog .ver { border-top: 1px solid var(--board-hairline-soft); margin: 12px 0 8px; padding: 8px 0 0; font-size: 11px; color: var(--board-version-ink); }
 :where(.sbb, .sbb-layer) .menu button[hidden] { display: none; }
-[data-sbb=lang] { display: flex; align-items: center; gap: 4px; padding: 4px 10px; color: var(--board-ink-soft); }
+[data-sbb=lang] { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 4px 10px; color: var(--board-ink-soft); }
 [data-sbb=lang] button { padding: 3px 9px; border: 1px solid var(--board-border); border-radius: 5px; }
 [data-sbb=lang] button[aria-pressed="true"] { background: var(--board-accent); border-color: var(--board-accent); color: var(--board-on-accent); }
 :where(.sbb, .sbb-layer) .board.editing { cursor: default; }
@@ -131,8 +137,8 @@
 .board-code.code-queued .board-code-n::after { content: " waiting"; font-weight: 400; color: var(--board-code-status); }
 .board-code.code-stale .board-code-out, .board-code.code-cancelled .board-code-out { opacity: .55; }
 /* a slow item's preview, kept in the file (preview.ts): said so until it runs */
-/* (outputs from the cache are as computed: not greyed) */
-.board-code.code-stale .board-code-out:has(> [data-cached]) { opacity: 1; }
+/* (outputs from the cache are as computed: not greyed, unless the code was edited since) */
+.board-code.code-stale .board-code-out:has(> [data-cached]:not([data-outdated])) { opacity: 1; }
 .board-code.code-stale .board-code-out > [data-preview]::before { content: attr(data-preview); display: block; font: italic 12px system-ui, sans-serif; color: var(--board-stale-ink); margin: 0 0 4px; }
 .board-code.code-error, .board-code.code-failed { border-color: var(--board-code-error); box-shadow: 0 0 0 1px var(--board-code-error); }
 /* { }: show or hide an item's code (its output stays) */
@@ -376,6 +382,8 @@
 .sbb .ink-row button[aria-pressed="true"] { border-color: var(--board-accent); background: var(--board-hover); }
 .sbb .ink-row .ink-c span { display: block; width: 16px; height: 16px; border-radius: 50%; background: var(--c); }
 .sbb .ink-row .ink-s span { display: block; border-radius: 50%; background: currentColor; }
+.sbb .ink-row .ink-x > span { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; }
+.sbb .ink-row .ink-x i { display: block; width: 10px; height: 10px; border-radius: 50%; background: var(--c, var(--board-surface)); box-shadow: 0 0 0 2px var(--board-surface); }
 .sbb .ink-row .ink-sep { width: 1px; height: 20px; margin: 0 3px; background: var(--board-separator); }
 .sbb .ink-row svg { width: 18px; height: 18px; }
 @media (max-width: 600px) { .sbb .ink-row { padding: 2px 3px; } .sbb .ink-row button { min-width: 30px; height: 34px; padding: 0 2px; } }
@@ -461,7 +469,65 @@
 :where(.sbb, .sbb-layer) [data-sbb=sharebtn] svg { width: 14px; height: 14px; }
 /* (on a phone, the top bar's one line with room for its title: no Share button, since what it offers is File ▸ Download
    ▸ HTML, there too; the name a size down) */
-@media (max-width: 600px) { :where(.sbb, .sbb-layer) [data-sbb=sharebtn] { display: none; } [data-sbb=home] { font-size: 17px; } }
+@media (max-width: 600px) { [data-sbb=home] { font-size: 17px; } }
+/* (up to 660 px, not 600: with Share the plain bar, signed out, is about 613 px in a wide system font) */
+@media (max-width: 659.98px) { :where(.sbb, .sbb-layer) [data-sbb=sharebtn] { display: none; } }
+/* (a bar with a page menu or a paused board's Run, up to 1024 px: its labels short, as on a phone, else its account ends
+   past the window's edge, on a tablet held upright too: paused, with pages and signed out, it is 850 px wide and the
+   page's name. Not 960: a wide system font left the page menu 38 px there) */
+@media (max-width: 1023.98px) {
+  [data-sbb=top]:has([data-sbb=pages]:not([hidden]), [data-sbb=runpaused]:not([hidden])) :is(.sbb-wide, [data-sbb=edit] .lbl, [data-sbb=pgprev], [data-sbb=pgnext], [data-sbb=help]) { display: none; }
+}
+/* (the page menu, as wide as its longest page's name, gives way before anything else in the bar) */
+[data-sbb=top] > [data-sbb=pages] { flex: 0 1000 auto; min-width: 48px; }
+[data-sbb=pages] > [data-sbb=pgsel] { flex: 0 1 auto; min-width: 0; }
+/* (a narrow window, below 560 px: the bar fits the window, the account at its right end whole. Sagebrush is its S, a
+   44-px target still; ⤢ is in ⋯, Show everything (0); the paused board's Run is ▶ Run, its name still the whole
+   "Run this board's code". Wider, none of this shows. Not 460: the bar
+   of a paused board with pages, signed out, needs about 550 px, and its Sign in went past the window's edge (#10720)) */
+:where(.sbb, .sbb-layer) .menu .sbb-narrow, :where(.sbb, .sbb-layer) .menu .sbb-pagelist { display: none; }
+@media (max-width: 559.98px) {
+  [data-sbb=top] { gap: 3px; padding-right: 8px; }
+  .sbb-wide { display: none; }
+  [data-sbb=home] { display: inline-flex; align-items: center; justify-content: flex-start; min-width: 44px; min-height: 44px; margin: -6px 0; }
+  [data-sbb=fit] { display: none; }
+  [data-sbb=top] > [data-sbb=runpaused] { white-space: nowrap; padding-left: 5px; padding-right: 5px; }
+  :where(.sbb, .sbb-layer) .menu { max-width: calc(100vw - 16px); box-sizing: border-box; }
+  [data-sbb=top] [data-sbb=pages] { display: none; }
+  [data-sbb=top] [data-sbb=title] { margin-left: 0; }
+  [data-sbb=top]:has([data-sbb=runpaused]:not([hidden])) [data-sbb=title] { display: none; }
+  :where(.sbb, .sbb-layer) .menu .sbb-narrow[hidden], :where(.sbb, .sbb-layer) .menu .sbb-pagelist[hidden] { display: none; }
+  :where(.sbb, .sbb-layer) .menu [data-sbb=pageitem].sbb-narrow:not([hidden]) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+  :where(.sbb, .sbb-layer) .menu .sbb-pagelist:not([hidden]) { display: block; max-height: min(50vh, 320px); overflow-y: auto; overscroll-behavior: contain; }
+  /* (in a menu kept above the board's foot (mount.ts's fitMenu), the menu is the one scroller: the list all of it) */
+  :where(.sbb, .sbb-layer) .menu.sbb-menu-fit .sbb-pagelist:not([hidden]) { max-height: none; overflow-y: visible; }
+  :where(.sbb, .sbb-layer) .menu .sbb-pagelist button { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; width: 100%; box-sizing: border-box; text-align: left; white-space: normal; overflow-wrap: anywhere; padding-left: 22px; }
+  :where(.sbb, .sbb-layer) .menu .sbb-pagelist button[aria-current] { font-weight: 600; }
+  [data-sbb=top] > button, [data-sbb=top] .menuwrap > button { padding-left: 7px; padding-right: 7px; }
+  [data-sbb=top] .sbacct-in { padding-left: 8px; padding-right: 8px; }
+  :where(.sbb, .sbb-layer) .menu .sbb-narrow { display: flex; align-items: center; gap: 16px; }
+  .menu .sbb-narrow kbd { margin-left: auto; font: inherit; font-size: 11px; opacity: .7; }
+}
+/* (below 340 px, the narrowest phones, the bar's buttons, Sign in and the gap between them a little closer still: the
+   bar paused and signed out, its widest, fits with some pixels to spare whatever the system's font measures) */
+@media (max-width: 339.98px) {
+  [data-sbb=top] { gap: 2px; }
+  [data-sbb=top] > button, [data-sbb=top] .menuwrap > button, [data-sbb=top] > [data-sbb=runpaused] { padding-left: 5px; padding-right: 5px; }
+  [data-sbb=top] .sbacct-in { padding-left: 6px; padding-right: 6px; }
+}
+/* (the board being renamed: up to 1100 px the bar is its name's, else hidden or without room beside a page menu or Run) */
+[data-sbb=top] > [data-sbb=title]:has(> input) { min-width: 200px; }
+@media (max-width: 1099.98px) {
+  [data-sbb=top]:has(> [data-sbb=title] > input) > :not([data-sbb=home], [data-sbb=title]) { display: none !important; }
+  [data-sbb=top] > [data-sbb=title]:has(> input) { display: block !important; }
+}
+/* (below 310 px, the paused board's ▶ Run is ▶ alone, its name still the whole "Run this board's code", and the bar's
+   buttons a pixel closer, each still a 24-px target at least (WCAG 2.2's 2.5.8): the bar paused and signed out is
+   otherwise about 297 px wide whatever the window, and Sign in would end past a 280-px one) */
+@media (max-width: 309.98px) {
+  [data-sbb=top] > [data-sbb=runpaused] .sbb-runword { display: none; }
+  [data-sbb=top] > button, [data-sbb=top] .menuwrap > button, [data-sbb=top] > [data-sbb=runpaused] { padding-left: 4px; padding-right: 4px; min-width: 24px; }
+}
 /* The drawer (drawer.ts): a note's whole content beside the board, its card keeping its size; its left edge resizes
    it.  On a board under 600 px wide, a sheet at the bottom, its top edge resizing it.  The tour's caption and the Edit
    toolbar are centered in the board's clear part beside it, or above the sheet. */

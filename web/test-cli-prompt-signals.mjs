@@ -1,10 +1,8 @@
 // ci: checks.1 order=20
-// Signals and the interactive prompt (the launcher runs it on its main
-// thread, where a signal handler runs only when the thread is idle).  While
-// the prompt waits for input, SIGTERM and SIGHUP remove its figures and end
-// it; while it evaluates, they keep their default action, so a computation
-// that never returns still ends, in a closed terminal too (SIGHUP), instead
-// of running on unseen.  SIGINT keeps the prompt's own handler in both.
+// Signals and the interactive prompt. While it waits for input, SIGTERM
+// and SIGHUP remove its figures and end it. They also end a computation
+// that never returns, even when its terminal closes (SIGHUP). SIGINT
+// keeps the prompt's own handler in both cases.
 // A pty (python3's pty module) stands in for the terminal.
 //   node web/test-cli-prompt-signals.mjs [launcher]
 //   (default packages/sagebrush/bin/sagebrush.cjs, the npm package's
@@ -51,10 +49,11 @@ for i, line in enumerate(spec["lines"]):
     n = prompts()
     os.write(fd, line.encode() + b"\\n")
     if i == len(spec["lines"]) - 1 and spec["busy"]:
-        read_until(lambda: False, 1.5)  # (it runs: no prompt comes back)
+        marker = spec["busy"].encode()
+        read_until(lambda: marker in out or prompts() > n, 60)
     else:
         read_until(lambda: prompts() > n, 60)
-busy_ok = prompts() == len(spec["lines"]) if spec["busy"] else True
+busy_ok = not spec["busy"] or (marker in out and prompts() == len(spec["lines"]))
 t0 = time.time()
 if spec["signal"] == "CLOSE":
     os.close(fd)  # (the terminal goes away: the kernel hangs up the session's foreground group)
@@ -115,10 +114,12 @@ const check = (name, ok, detail) => {
 };
 const SIGNUM = { SIGHUP: 1, SIGINT: 2, SIGTERM: 15 };
 const PLOT = "import matplotlib.pyplot as plt; plt.plot([1, 2, 3]); plt.show()";
-const BUSY = "while True: pass";
+// A marker made inside the loop, never in the echoed input. A busy prompt must
+// reach its marker without returning to the prompt before the signal.
+const BUSY = "while True: print('BUSY' + '_REACHED_7', flush=True); exec('while True: pass')";
 // (a flush hook that marks it was reached, flushed to the terminal, then never
 // returns (Sagebrush's os has no write); the marker is built when the hook runs, so the terminal's echo of
-// the entry can't match it, astra2)
+// the entry can't match it, the correctness review)
 const HOOK = "import _pyjs_open as f, sys; f._flush_all = lambda: (sys.stdout.write('FLUSH' + '_REACHED_%d' % 7), sys.stdout.flush(), exec('while True: pass'))";
 
 for (const mode of [[], ["--sage"]]) {
@@ -126,11 +127,11 @@ for (const mode of [[], ["--sage"]]) {
   for (const sig of ["SIGTERM", "SIGHUP"]) {
     // evaluating: the default action, at once (it ended the process even
     // though the computation never returns)
-    let r = prompt([BUSY], sig, { busy: true, args: mode });
+    let r = prompt([BUSY], sig, { busy: "BUSY_REACHED_7", args: mode });
     check(`${sig} ends a computing prompt${m}`, r.busy_ok && r.how?.[0] === "signal" && r.how[1] === SIGNUM[sig] && r.secs < 2, r);
     // after the entry, Python's file flush that never returns (it is
     // Python code too): still busy, still the default action
-    r = prompt([HOOK], sig, { busy: true, args: mode });
+    r = prompt([HOOK], sig, { busy: "FLUSH_REACHED_7", args: mode });
     check(`${sig} ends a prompt whose post-entry flush never returns${m}`, /FLUSH_REACHED_7/.test(r.out) && r.busy_ok && r.how?.[0] === "signal" && r.how[1] === SIGNUM[sig] && r.secs < 2, r);
     // waiting for input, after a computation and a figure: the prompt's
     // handler again, which removes the figures, then ends it by the signal
@@ -141,16 +142,14 @@ for (const mode of [[], ["--sage"]]) {
 // the terminal closed under it (its pty's master closed), busy or idle: the
 // kernel's hangup ends it as the direct SIGHUP above does
 {
-  let r = prompt([BUSY], "CLOSE", { busy: true });
+  let r = prompt([BUSY], "CLOSE", { busy: "BUSY_REACHED_7" });
   check("closing its terminal ends a computing prompt", r.busy_ok && r.how !== null && r.secs < 2, r);
   r = prompt([PLOT], "CLOSE");
   check("closing its terminal at the prompt ends it and removes its figures", r.how !== null && r.figures?.length === 0, r);
 }
-// SIGINT is the prompt's own, evaluating or not: a computing prompt is not
-// ended by it (the prompt runs user code on its thread, so nothing sees it
-// until the computation returns: a known limit, a follow-up), and at the
-// prompt it removes the figures and ends it, as before
-let r = prompt([BUSY], "SIGINT", { busy: true });
+// SIGINT leaves a computing prompt alive. At the prompt it removes the
+// figures and ends the process.
+let r = prompt([BUSY], "SIGINT", { busy: "BUSY_REACHED_7" });
 check("SIGINT doesn't kill a computing prompt (its handler stays)", r.busy_ok && r.how === null, r);
 r = prompt([PLOT], "SIGINT");
 check("SIGINT at the prompt removes its figures, as before", r.how?.[0] === "signal" && r.how[1] === SIGNUM.SIGINT && r.figures?.length === 0, r);

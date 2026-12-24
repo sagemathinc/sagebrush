@@ -33,7 +33,7 @@ const S = {
   "\\part": "\\part{P}", "\\subparagraph": "\\subparagraph{S}", "\\maketitle": "\\title{T}\\author{A}\\maketitle", "\\tableofcontents": "\\tableofcontents",
   abstract: "\\begin{abstract}x\\end{abstract}", "\\appendix": "\\appendix",
   "\\textbf": "\\textbf{x}", "\\textit": "\\textit{x}", "\\emph": "\\emph{x}", "\\texttt": "\\texttt{x}", "\\textsc": "\\textsc{x}", "\\underline": "\\underline{x}",
-  "\\footnote": "\\footnote{x}\\footnote[7]{y}", "\\marginpar": "\\marginpar{x}", "\\verb": "\\verb|x|", verbatim: "\\begin{verbatim}\nx\n\\end{verbatim}",
+  "\\footnote": "\\footnote{x}\\footnote[7]{y}", "\\footnotemark": "x\\footnotemark{} y\\footnotemark[7]", "\\footnotetext": "\\footnotetext{x}\\footnotetext[7]{y}", "\\marginpar": "\\marginpar{x}", "\\verb": "\\verb|x|", verbatim: "\\begin{verbatim}\nx\n\\end{verbatim}",
   itemize: "\\begin{itemize}\\item x\\end{itemize}", enumerate: "\\begin{enumerate}\\item x\\end{enumerate}", description: "\\begin{description}\\item[a] x\\end{description}",
   equation: "\\begin{equation}x\\end{equation}", align: "\\begin{align}x&=1\\tag{A}\\\\\\intertext{and}y&=\\text{t}\\boxed{z}\\cancel{w}\\end{align}", gather: "\\begin{gather}x\\end{gather}",
   multline: "\\begin{multline}x\\\\y\\end{multline}", split: "\\[\\begin{split}x\\end{split}\\]", aligned: "\\[\\begin{aligned}x\\end{aligned}\\]", cases: "\\[\\begin{cases}x\\end{cases}\\]",
@@ -77,7 +77,7 @@ for (const cls of CLASSES) {
 
 // ---- Not supported: a snippet for every name, each reported (by its name), or, for BibTeX, its line shown
 const U = {
-  "\\multirow": "\\multirow{2}{*}{x}", "\\addlinespace": "\\begin{tabular}{l}a\\\\\\addlinespace b\\end{tabular}", "\\footnotetext": "\\footnotetext{x}",
+  "\\multirow": "\\multirow{2}{*}{x}", "\\addlinespace": "\\begin{tabular}{l}a\\\\\\addlinespace b\\end{tabular}",
   "\\rotatebox": "\\rotatebox{90}{x}", "\\mintinline": "\\mintinline{python}|x|", "\\resizebox": "\\resizebox{1cm}{!}{x}", "\\scalebox": "\\scalebox{2}{x}", "\\reflectbox": "\\reflectbox{x}",
   "\\SI": "\\SI{3}{m}", "\\si": "\\si{m}", "\\num": "\\num{3}", "\\qty": "\\qty{3}{m}", "\\unit": "\\unit{m}", "\\ang": "\\ang{30}",
   "\\autocite": "\\autocite{k}", "\\textcite": "\\textcite{k}", "\\parencite": "\\parencite{k}", "\\footcite": "\\footcite{k}", "\\citeauthor": "\\citeauthor{k}", "\\citeyear": "\\citeyear{k}",
@@ -85,7 +85,7 @@ const U = {
   subfigure: "\\begin{subfigure}{3cm}x\\end{subfigure}", subequations: "\\begin{subequations}\\begin{equation}x\\end{equation}\\end{subequations}",
   algorithm: "\\begin{algorithm}x\\end{algorithm}", algorithmic: "\\begin{algorithmic}x\\end{algorithmic}", tcolorbox: "\\begin{tcolorbox}x\\end{tcolorbox}",
   mdframed: "\\begin{mdframed}x\\end{mdframed}", framed: "\\begin{framed}x\\end{framed}", landscape: "\\begin{landscape}x\\end{landscape}",
-  tikzpicture: "\\begin{tikzpicture}\\clip (0,0) rectangle (1,1);\\end{tikzpicture}",
+  tikzpicture: "\\begin{tikzpicture}\\pic {x};\\end{tikzpicture}",
 };
 const UNOT = new Set(["\\bibliography", ".bib", "\\cite", "\\usepackage"]);
 const uns = rows(section("Not supported, and what you see instead")).flatMap((l) => ticks(l.split(" | ")[0])).filter((t) => !UNOT.has(t));
@@ -95,15 +95,20 @@ for (const [name, snip] of Object.entries(U)) {
   const f = "u-" + name.replace(/\W/g, "") + ".tex";
   writeFileSync(join(dir, f), "\\documentclass{article}\n\\begin{document}\n" + snip + "\n\\end{document}\n");
   const r = latex("check", "--json", f), nm = name.replace(/^\\/, "");
-  // (a picture's problem names what it needs: "tikzpicture (\\clip isn't drawn by the preview yet)")
+  // (a picture's problem names what it needs: "tikzpicture (\\pic isn't drawn by the preview yet)")
   ok(r.json?.problems?.some((p) => (p.name === nm || p.name.startsWith(nm + " (")) && ["command", "environment", "not-rendered"].includes(p.kind)), "Not supported: " + name + " reported by check", r.json?.problems);
 }
-writeFileSync(join(dir, "refs.bib"), "@article{knuth84, author = {D. Knuth}, title = {Literate Programming}, year = {1984}}\n");
 writeFileSync(join(dir, "bib.tex"), "\\documentclass{article}\n\\begin{document}\n\\cite{knuth84}\n\\bibliography{refs}\n\\end{document}\n");
 latex("render", "bib.tex", "-o", "bib.html");
 const html = existsSync(join(dir, "bib.html")) ? readFileSync(join(dir, "bib.html"), "utf8") : "";
 ok(html.includes("[bibliography from refs.bib: BibTeX is not run]") && /\[\s*knuth84\s*\]/.test(html.replace(/<[^>]+>/g, "")), "Not supported: BibTeX's line shown, and \\cite as the key in brackets, as the page says", html.length);
 ok(PAGE.includes('"[bibliography from refs.bib: BibTeX is not run]"'), "the page quotes the BibTeX line as the preview shows it");
+// (the .bib beside it, and no .bbl: its entries in plain's style, each \cite numbered, as the page says)
+writeFileSync(join(dir, "refs.bib"), "@article{knuth84, author = {D. Knuth}, title = {Literate Programming}, year = {1984}}\n");
+latex("render", "bib.tex", "-o", "bib1.html");
+const html1 = existsSync(join(dir, "bib1.html")) ? readFileSync(join(dir, "bib1.html"), "utf8") : "";
+ok(!html1.includes("BibTeX is not run") && /\[\s*1\s*\]/.test(html1.replace(/<[^>]+>/g, "")) && /D\.(?:\s|&nbsp;|\u00a0)Knuth\.\s*Literate programming\./.test(html1.replace(/<[^>]+>/g, "")), "a .bib and no .bbl: its entries in plain's style, \\cite numbered, as the page says", html1.length);
+ok(/the \.bib files it names, in BibTeX's plain style/.test(PAGE) && /plain style \(sorted by author, numbered\)/.test(PAGE), "the page says the .bib is read, in plain's style");
 // (and the .bbl BibTeX made beside the .tex: read by \bibliography, as the page says)
 writeFileSync(join(dir, "bib.bbl"), "\\begin{thebibliography}{1}\n\\bibitem{knuth84}\nD.~Knuth.\n\\newblock Literate programming, 1984.\n\\end{thebibliography}\n");
 latex("render", "bib.tex", "-o", "bib2.html");
@@ -111,7 +116,7 @@ const html2 = existsSync(join(dir, "bib2.html")) ? readFileSync(join(dir, "bib2.
 ok(!html2.includes("BibTeX is not run") && /\[\s*1\s*\]/.test(html2.replace(/<[^>]+>/g, "")) && /Literate programming, 1984/.test(html2), "a .bbl beside the .tex: its references shown, and \\cite numbered, as the page says", html2.length);
 ok(/\\bibliography reads the \.bbl BibTeX made beside the \.tex/.test(PAGE), "the page says a .bbl beside the .tex is read");
 
-// ---- PythonTeX's indented code (@sagebrush's ruling, #978): dedented and run here, where PythonTeX stops; the page says so
+// ---- PythonTeX's indented code (the coordinator's ruling, #978): dedented and run here, where PythonTeX stops; the page says so
 {
   const DEDENT = "Code in `pycode` or `pyblock` that is indented as a whole (every line by the same amount) is dedented first and runs; real PythonTeX stops there with an IndentationError.";
   writeFileSync(join(dir, "ind.tex"), "\\documentclass{article}\n\\begin{document}\n\\begin{pycode}\n    x = 6\n    print(x * 7)\n\\end{pycode}\n\\begin{pyblock}\n  print('B')\n\\end{pyblock}\n\\end{document}\n");

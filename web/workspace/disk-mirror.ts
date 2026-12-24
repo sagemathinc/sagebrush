@@ -31,6 +31,9 @@
 import { TRASH, kindOf, nameOf, parentOf, splitExt, within } from "./paths";
 import { notebookFileText, boardFileText } from "./file-bytes";
 import { Images } from "../board/images";
+import { tauri } from "../tauri-ipc";
+import { parseNotebook } from "../../src/exact-json";
+import { boardPictureFiles } from "./board-pictures";
 
 export type DiskStat = { path: string; dir: boolean; size: number; mtime: number; sha256?: string | null };
 /** What the page expects a file to be (disk.rs Expect). */
@@ -205,7 +208,7 @@ export async function fileBytes(ws: any, p: string): Promise<Uint8Array | null> 
   const { entry, content } = await ws.read(p);
   if (entry.kind === "notebook") return enc.encode(notebookFileText(content));
   if (entry.kind === "board") {
-    const images = new Images();
+    const images = new Images(boardPictureFiles(ws, entry.ref));
     try { return enc.encode(await boardFileText(content, images)); } finally { images.dispose(); }
   }
   if (entry.kind === "file") return content instanceof Uint8Array ? content : typeof content === "string" ? enc.encode(content) : new Uint8Array(content);
@@ -221,7 +224,7 @@ export async function importDisk(ws: any, disk: Disk, now: () => number = () => 
   let files = 0, bytes = 0;
   const file = async (e: DiskStat, p: string) => {
     const b = await disk.read(e.path), kind = kindOf(p);
-    const content = kind === "file" ? b : JSON.parse(dec.decode(b));
+    const content = kind === "file" ? b : (kind === "notebook" ? parseNotebook : JSON.parse)(dec.decode(b));
     await ws.create(p, { content });
     known.set(e.path, { ...e, sha256: await sha256Hex(b) });
     files++;
@@ -338,7 +341,7 @@ export async function reconcileDisk(ws: any, disk: Disk, st: MirrorState): Promi
     try {
       const w = workspacePathOf(e.path, alias, rev), p = w.path;
       const b = await disk.read(e.path), kind = kindOf(p);
-      const content = kind === "file" ? b : JSON.parse(dec.decode(b));
+      const content = kind === "file" ? b : (kind === "notebook" ? parseNotebook : JSON.parse)(dec.decode(b));
       // (the workspace's file whose disk path this is: its contents again; another disk name read back as a path
       // that is taken (by a file whose disk path is another): at a free path beside it)
       let at = p;
@@ -461,7 +464,7 @@ export class DiskMirror {
         if (k && k.size === e.size && k.mtime === e.mtime) continue;
         const b = await this.disk.read(e.path), sha256 = await sha256Hex(b);
         if (k?.sha256 === sha256 && (await this.ws.stat(p))) { this.known.set(e.path, { ...e, sha256 }); continue; }
-        const kind = kindOf(p), content = kind === "file" ? b : JSON.parse(dec.decode(b));
+        const kind = kindOf(p), content = kind === "file" ? b : (kind === "notebook" ? parseNotebook : JSON.parse)(dec.decode(b));
         let at = p;
         if (!w.alias && (await this.ws.stat(p))) await this.quietly(p, () => this.ws.write(p, content));
         else { at = await freeIn(this.ws, p); await this.quietly(at, () => this.ws.create(at, { content })); }
@@ -862,7 +865,7 @@ export async function diskWorkspace(ws: any, invoke: (cmd: string, args?: any, o
   // (another window's changes to the disk, #1541: read again, a moment after the last one told)
   const me = (window as any).__TAURI_INTERNALS__?.metadata?.currentWebview?.label;
   let soon: ReturnType<typeof setTimeout> | null = null;
-  (window as any).__TAURI__?.event?.listen?.("sb-disk-changed", (ev: any) => {
+  tauri()?.event.listen("sb-disk-changed", (ev: any) => {
     if (!me || ev?.payload?.from === me) return;
     if (soon) clearTimeout(soon);
     soon = setTimeout(() => { soon = null; m.pull(); }, 150);

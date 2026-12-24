@@ -1,5 +1,5 @@
 // Opt-in limits (scope item G): the host's scope state machine.  Design:
-// /scratch/sagebrush-reviews/design-optin-limits-g-r3.md §1.2–1.3, §3.1–3.2,
+// a review evidence folder §1.2–1.3, §3.1–3.2,
 // §4.2 and §5; implementation order plan-optin-limits-g-impl-r3, PR G-1.
 //
 // A pure library.  The host (the page, the grader harness, the runner) owns
@@ -20,7 +20,7 @@
 // - the grace deadline is first_hit + grace, fixed when the first allowance
 //   latches; completion is compared with it at the host boundary by the
 //   clock, whenever the timer's callback runs, and completion AT the
-//   deadline is late (§4.2; astra's r3 check 1);
+//   deadline is late (§4.2; the correctness review's r3 check 1);
 // - recognition_s is set only from a recognition the runtime reported, never
 //   from a stop having been requested (check 2);
 // - terminated is published only once the terminator confirms the end

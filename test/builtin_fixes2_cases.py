@@ -1,4 +1,4 @@
-# Builtins as CPython 3.14's, found by @sagebrush-sage2's time/datetime
+# Builtins as CPython 3.14's, found by the engine review's time/datetime
 # cases: the Unicode errors' attributes and messages, int's conversions of
 # a subclass, int's and float's rounding dunders, and a getset descriptor's
 # __get__ without its owner. Compared with CPython by
@@ -85,7 +85,7 @@ t("real.__get__ none at all", lambda: int.real.__get__())
 t("doc getset", lambda: type.__dict__["__name__"].__get__(int))
 
 
-# (@sagebrush-astra's review of 1f3f19fc: CORR-1F3-1..4)
+# (the correctness review's review of 1f3f19fc: CORR-1F3-1..4)
 t("constructor codec", lambda: "abc".encode("constructor"))
 t("constructor decode", lambda: b"abc".decode("constructor"))
 t("toString codec", lambda: b"abc".decode("toString"))
@@ -140,7 +140,7 @@ class R(str):
 t("reason __str__", lambda: str(UnicodeEncodeError("ascii", "a", 0, 1, R("why"))))
 B = bytearray(b"ab")
 t("decode object bytes", lambda: (type(UnicodeDecodeError("a", B, 0, 1, "r").object), UnicodeDecodeError("a", b"ab", 0, 1, "r").object))
-# (astra CORR-30C-1: the object attribute's str check takes bytes and its
+# (the correctness review CORR-30C-1: the object attribute's str check takes bytes and its
 # subclasses, not a bytearray, though the constructor converts one)
 class BS(bytes):
     pass

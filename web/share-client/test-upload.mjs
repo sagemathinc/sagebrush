@@ -1,7 +1,7 @@
 // ci: web-sync.4 order=50 runner=bun
 // uploadCollection (web/share-client/upload.ts): the batch is sent before the next file is read
 // whenever that file would take it over the limit, or its size isn't known, so at most
-// max(batchBytes, the largest file) is held (#172 r2's review: daybreak3's LIMIT-SHAREB-1, astra3's
+// max(batchBytes, the largest file) is held (#172 r2's review: the hardening review's LIMIT-SHAREB-1, the correctness review's
 // observation).  A fake share API records the order of reads and requests, and the bytes held.
 //   bun web/share-client/test-upload.mjs
 import { uploadCollection, AttemptError, signInUrl } from "./upload.ts";
@@ -16,7 +16,7 @@ const ok = (cond, what) => {
   }
 };
 globalThis.location = { href: "https://sagebrush.test/" };
-let events = [], live = new Set(), peak = 0, answer = null, failing = null, oldServer = false;
+let events = [], live = new Set(), peak = 0, answer = null, failing = null, oldServer = false, versionGone = false, record = 404;
 const track = () => (peak = Math.max(peak, [...live].reduce((n, d) => n + d.length, 0)));
 globalThis.fetch = async (url, init = {}) => {
   const u = String(url), body = init.body;
@@ -42,7 +42,14 @@ globalThis.fetch = async (url, init = {}) => {
   }
   if (u.includes("/versions")) {
     events.push("version");
+    if (versionGone) return new Response('{"error":"no such collection"}', { status: 404 });
     return json({ version: "v", url: "/s/c1", frozen: "/s/c1@v" });
+  }
+  // (a share's public record: what the page reads to tell a deleted share from any other 404)
+  if (u.includes("/api/share/c/") && (init.method ?? "GET") === "GET") {
+    events.push("record " + decodeURIComponent(u.slice(u.indexOf("/api/share/c/") + "/api/share/c/".length)));
+    if (record === "none") throw new TypeError("Failed to fetch");
+    return new Response("{}", { status: record });
   }
   throw new Error("unexpected " + u);
 };
@@ -133,7 +140,7 @@ const run = async (files, limit) => {
   ok(used instanceof AttemptError && used.kind === "used" && used.share?.id === "c7" && used.share.url === "https://sagebrush.test/s/c7" && gone instanceof AttemptError && gone.kind === "retired", "U4 409 attempt_used and 410 attempt_retired: typed errors (the earlier share named), never a result");
 }
 {
-  // U5 (daybreak3's S2): this page against a server from before this change (a Worker rolled back), which has
+  // U5 (the hardening review's S2): this page against a server from before this change (a Worker rolled back), which has
   // no first-upload route (404) and whose /api/share/collections would make an empty collection: the upload
   // fails, and nothing is ever sent to that older path
   events = [];
@@ -143,11 +150,30 @@ const run = async (files, limit) => {
   ok(e instanceof Error && /not found/.test(e.message) && !events.includes("create"), `U5 against a rolled-back server: the upload fails (${e?.message}), and no empty collection is asked for (${JSON.stringify(events)})`);
 }
 {
-  // U6 (astra3's L1): beforeCommit runs before the first-upload request, and its refusal sends nothing
+  // U6 (the correctness review's L1): beforeCommit runs before the first-upload request, and its refusal sends nothing
   events = [];
   let called = 0;
   const e = await uploadCollection({ id: null, attempt: ATT, title: "t", files: [lazy("a", 4)] }, () => {}, { beforeCommit: () => { called++; throw new Error("the notebook's share changed"); } }).then(() => null, (x) => x);
   ok(called === 1 && e?.message === "the notebook's share changed" && !events.some((x) => x.startsWith("new ")), `U6 beforeCommit refuses: no first-upload request (${JSON.stringify(events)})`);
+}
+
+// A new version refused with 404 is the share deleted (`gone`) only if the share's own public record answers 404 too:
+// the same 404 answers a share that is another account's (a sign-in changed), and a record that couldn't be read (a
+// 503, or no answer) is never taken for a deletion (the 404/503 rows of web/share/test-share-gone.mjs, moved here)
+{
+  versionGone = true;
+  const attempt = async (rec) => {
+    record = rec; events = [];
+    const e = await uploadCollection({ id: "c9", title: "t", files: [lazy("a", 4)] }).then(() => null, (x) => x);
+    return { e, asked: events.filter((x) => x.startsWith("record ")) };
+  };
+  const deleted = await attempt(404);
+  ok(deleted.e instanceof AttemptError && deleted.e.kind === "gone" && JSON.stringify(deleted.asked) === JSON.stringify(["record c9"]), "G1 a new version refused 404, the share's own record 404 too: gone (its record read once, by id)");
+  for (const [rec, what] of [[200, "another account's share (its record is there)"], [503, "the record answering 503"], ["none", "the record not answering"]]) {
+    const r = await attempt(rec);
+    ok(!(r.e instanceof AttemptError) && r.e?.status === 404 && r.asked.length === 1, `G2 a new version refused 404, ${what}: a plain error (status 404), never gone`);
+  }
+  versionGone = false; record = 404; failing = null;
 }
 
 // Sign in's return never carries a quick link's cells (they'd reach the server, and its sign-in cookie): the fragment

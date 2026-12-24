@@ -1,5 +1,5 @@
 // ci: web-browser/latex order=30 chrome
-// The LaTeX worker's beamer chunk (dist/sagebrush-latex-beamer.js) in a real browser (astra, #637): the built worker
+// The LaTeX worker's beamer chunk (dist/sagebrush-latex-beamer.js) in a real browser (the correctness review, #637): the built worker
 // (dist/sagebrush-latex-worker.js) in headless Chrome, a beamer document rendered twice, from a server that serves
 // web/dist under /ok/ and the same with the chunk a 404 under /bad/:
 //   - /ok/: one request for the chunk, the slides on both renders, the first in one pass (the worker fetches the chunk

@@ -64,7 +64,7 @@ const search = async (q) => {
   return ev(`[...document.querySelectorAll("#docresults li:not(.req)")].map((li) => li.textContent)`);
 };
 const mode = () => ev("window.sagebrush.notebook.mode");
-// (the language menu's tooltip: what the selected language does, sage's n8 walkthrough)
+// (the language menu's tooltip: what the selected language does, the Sage agent's n8 walkthrough)
 const tip = () => ev(`document.querySelector("#mode").title`);
 
 try {

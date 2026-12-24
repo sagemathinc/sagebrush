@@ -1,0 +1,33 @@
+category [1] None bool [True]
+category [1] ['missing'] object [nan]
+category [1] [0, 'missing'] object [True, nan]
+category [1, None] None object [True, nan]
+category [1, None] ['missing'] object [nan]
+category [1, None] [0, 'missing'] object [True, nan]
+category [''] None bool [False]
+category [''] ['missing'] object [nan]
+category [''] [0, 'missing'] object [False, nan]
+category [False] None bool [False]
+category [False] ['missing'] object [nan]
+category [False] [0, 'missing'] object [False, nan]
+date index 2000-01-02 DatetimeIndex datetime64[us] time ['2000-01-01 00:00:00', '2000-01-02 00:00:00'] [1, 2]
+date index 2000-01-01 12:00:00 DatetimeIndex datetime64[us] time ['2000-01-01 00:00:00', '2000-01-01 12:00:00'] [1, 2]
+date index other Index object time ['2000-01-01 00:00:00', 'other'] [1, 2]
+empty apply [] 0 Series (0,)
+empty apply [] 0 Series (0,)
+empty apply [] 0 DataFrame (0, 0)
+empty apply [] 1 Series (0,)
+empty apply [] 1 Series (0,)
+empty apply [] 1 DataFrame (0, 0)
+empty apply ['x'] 0 Series (1,)
+empty apply ['x'] 0 Series (1,)
+empty apply ['x'] 0 DataFrame (0, 1)
+empty apply ['x'] 1 DataFrame (0, 1)
+empty apply ['x'] 1 Series (0,)
+empty apply ['x'] 1 DataFrame (0, 1)
+empty apply ['x', 'y'] 0 Series (2,)
+empty apply ['x', 'y'] 0 Series (2,)
+empty apply ['x', 'y'] 0 DataFrame (0, 2)
+empty apply ['x', 'y'] 1 DataFrame (0, 2)
+empty apply ['x', 'y'] 1 Series (0,)
+empty apply ['x', 'y'] 1 DataFrame (0, 2)

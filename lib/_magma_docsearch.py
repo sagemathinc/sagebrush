@@ -25,6 +25,22 @@ TABLE = {
     "RSpace": (["matrices"], "The full space of row vectors of degree n over the integers (or over the rationals)."),
     "Generators": (["matrices"], "The set of the unit vectors of a full vector space."),
     "Zero": (["structures"], "The zero of the integers, the rationals or a full vector space."),
+    "IdentityMatrix": (["matrices"], "The identity matrix of degree n over R. Without R the entries are integers."),
+    "ZeroMatrix": (["matrices"], "The m by n zero matrix over R. Without R the entries are integers."),
+    "ScalarMatrix": (["matrices"], "The n by n matrix with c on the diagonal and zeros elsewhere. An optional first argument gives the ring."),
+    "DiagonalMatrix": (["matrices"], "The square matrix with entries of Q down the diagonal, over R or the universe of Q if R is omitted."),
+    "HorizontalJoin": (["matrices"], "Place B to the right of A. Both matrices must have the same number of rows."),
+    "VerticalJoin": (["matrices"], "Place B below A. Both matrices must have the same number of columns."),
+    "DirectSum": (["matrices"], "The matrix with A and B as diagonal blocks and zeros elsewhere."),
+    "InsertBlock": (["matrices"], "A copy of A with B written into it starting at row i, column j."),
+    "BlockMatrix": (["matrices"], "Assemble the matrices of Q into m rows and n columns of blocks, in row order."),
+    "MatrixRing": (["matrices"], "The full algebra of n by n matrices over R. Coercing a scalar gives a scalar matrix."),
+    "MatrixAlgebra": (["matrices"], "The full algebra of n by n matrices over R, also called MatrixRing."),
+    "IsSymmetric": (["matrices"], "Whether A equals its transpose."),
+    "Minors": (["matrices"], "The determinants of square submatrices of order k, choosing rows then columns."),
+    "NullspaceMatrix": (["matrices"], "A matrix whose rows form a basis of the solutions of v * A = 0."),
+    "Adjoint": (["matrices"], "The transpose of the cofactor matrix of a square matrix A."),
+    "IsConsistent": (["matrices"], "Whether X * A = B has a solution. A unique solution and the left kernel of A are also returned."),
     "Submatrix": (["matrices"], "A block of a matrix, by its top left entry and its size."),
     "Subsets": (["sequences and sets"], "The set of the subsets of a set, or of those of a given size."),
     "Sym": (["structures"], "The symmetric group on 1 .. n, whose elements are permutations."),
@@ -34,6 +50,7 @@ TABLE = {
     "Orbits": (["structures"], "The orbits of a permutation group on its points, smallest first."),
     "Orbit": (["structures"], "The orbit of a point under a permutation group."),
     "Stabilizer": (["structures"], "The subgroup of a permutation group fixing a point."),
+    "Stabiliser": (["structures"], "Stabilizer's other spelling: the subgroup of a permutation group fixing a point."),
     "IsTransitive": (["structures"], "Whether a permutation group is transitive on its points."),
     "IsAbelian": (["structures"], "Whether a permutation group is abelian."),
     "IsSolvable": (["structures"], "Whether a permutation group is solvable."),
@@ -97,6 +114,7 @@ TABLE = {
     "CRT": (["integers"], "The same as ChineseRemainderTheorem."),
     # numbers in general
     "IsZero": (["integers", "rationals and reals"], "Whether x is zero."),
+    "IsMinusOne": (["integers", "polynomials"], "Whether x is minus one."),
     "IsOne": (["integers", "rationals and reals"], "Whether x is one."),
     "IsUnit": (["integers", "rationals and reals"], "Whether x is a unit of its ring."),
     "Abs": (["integers", "rationals and reals"], "The absolute value."),
@@ -123,6 +141,8 @@ TABLE = {
     # sequences and sets
     "Append": (["sequences and sets"], "A sequence with one more element at the end."),
     "Include": (["sequences and sets"], "A set or sequence with an element added (if not already there)."),
+    "Multiplicity": (["sequences and sets"], "How many times an element occurs in a multiset."),
+    "Explode": (["sequences and sets"], "A sequence's elements as separate values, one per assigned name."),
     "Exclude": (["sequences and sets"], "A set or sequence with an element removed."),
     "Remove": (["sequences and sets"], "A sequence without its i-th element."),
     "Insert": (["sequences and sets"], "A sequence with an element inserted at position i."),
@@ -143,13 +163,19 @@ TABLE = {
     "Names": (["records"], "The field names of a record format or a record."),
     "Format": (["records"], "The format of a record."),
     # polynomials
-    "PolynomialRing": (["polynomials"], "A polynomial ring over a ring."),
-    "Degree": (["polynomials"], "The degree of a polynomial."),
-    "Coefficients": (["polynomials"], "The coefficients of a polynomial, constant term first."),
+    "Polynomial": (["polynomials"], "A univariate polynomial from its coefficients, constant term first."),
+    "PolynomialRing": (["polynomials"], "A polynomial ring in one variable or in n variables with lexicographic order."),
+    "TotalDegree": (["polynomials"], "The largest total degree of a term in the multivariate polynomial f."),
+    "Terms": (["polynomials"], "The nonzero terms of f in descending lexicographic order."),
+    "Monomials": (["polynomials"], "The monomials of f in descending lexicographic order, each with coefficient one."),
+    "LeadingTerm": (["polynomials"], "The first term of a nonzero multivariate polynomial in lexicographic order, including its coefficient."),
+    "GroebnerBasis": (["polynomials"], "The reduced lexicographic Gröbner basis of the polynomial ideal I."),
+    "Degree": (["polynomials"], "The degree of a polynomial, using total degree in several variables."),
+    "Coefficients": (["polynomials"], "The coefficients in ascending degree for one variable, or nonzero coefficients in descending lexicographic order for several variables."),
     "Coefficient": (["polynomials"], "The coefficient of x^i in a polynomial."),
     "LeadingCoefficient": (["polynomials"], "The coefficient of the highest power."),
     "Evaluate": (["polynomials"], "A polynomial's value at a point."),
-    "Derivative": (["polynomials"], "The derivative of a polynomial."),
+    "Derivative": (["polynomials"], "The derivative of a polynomial, or its partial derivative with respect to a generator."),
     "Integral": (["polynomials"], "The integral of a polynomial over the rationals, with constant term 0."),
     "Normalize": (["polynomials"], "A polynomial over the rationals divided by its leading coefficient (monic)."),
     "Normalise": (["polynomials"], "The same as Normalize."),
@@ -189,8 +215,10 @@ TABLE = {
     "aInvariants": (["elliptic curves"], "The a-invariants [a1, a2, a3, a4, a6] of an elliptic curve."),
     "jInvariant": (["elliptic curves"], "The j-invariant of an elliptic curve."),
     "CremonaReference": (["elliptic curves"], "The Cremona label of an elliptic curve over Q."),
+    "HyperellipticCurve": (["elliptic curves"], "The curve y^2 = f(x) for a polynomial f over Q."),
+    "FourDescent": (["elliptic curves"], "The everywhere locally soluble 4-coverings above a 2-covering y^2 = quartic."),
     "TorsionSubgroup": (["elliptic curves"], "The torsion subgroup of the rational points of an elliptic curve."),
-    "Rank": (["elliptic curves", "matrices"], "The rank of an elliptic curve or a matrix."),
+    "Rank": (["elliptic curves", "matrices", "polynomials"], "The rank of an elliptic curve or a matrix, or the number of variables in a multivariate polynomial ring."),
     # finite fields
     "GF": (["finite fields"], "The finite field with q = p^n elements, GF(q) or GF(p, n), defined by the Conway polynomial."),
     "FiniteField": (["finite fields"], "The finite field with q elements: the same as GF(q) or GF(p, n)."),
@@ -231,6 +259,9 @@ TABLE = {
     "Matrix": (["matrices"], "A matrix from rows or from a size and entries."),
     "HermiteForm": (["matrices"], "The Hermite normal form of an integer matrix."),
     "EchelonForm": (["matrices"], "The echelon form of a matrix."),
+    "Kernel": (["matrices"], "The kernel {v : v * A = 0} of a matrix, a subspace with its echelonized basis, and its inclusion map."),
+    "NullSpace": (["matrices"], "The same as Kernel."),
+    "Nullspace": (["matrices"], "The same as Kernel."),
     "SmithForm": (["matrices"], "The Smith normal form of an integer matrix."),
     "ElementaryDivisors": (["matrices"], "The elementary divisors of an integer matrix."),
     "LLL": (["matrices"], "An LLL-reduced basis of the lattice spanned by a matrix's rows."),
@@ -261,6 +292,78 @@ EXAMPLES = {
 > A := Matrix(Rationals(), 2, 2, [1, 2, 3, 4]);
 > Solution(A, Vector(Rationals(), [4, 6]));
 (1 1)""",
+    "IdentityMatrix": """\
+> IdentityMatrix(Rationals(), 2);
+[1 0]
+[0 1]""",
+    "ZeroMatrix": """\
+> ZeroMatrix(Integers(), 2, 3);
+[0 0 0]
+[0 0 0]""",
+    "ScalarMatrix": """\
+> ScalarMatrix(2, 7);
+[7 0]
+[0 7]""",
+    "DiagonalMatrix": """\
+> DiagonalMatrix(Rationals(), [1,2,3]);
+[1 0 0]
+[0 2 0]
+[0 0 3]""",
+    "HorizontalJoin": """\
+> A := Matrix(Integers(),2,2,[1,2,3,4]); B := IdentityMatrix(Integers(),2);
+> HorizontalJoin(A, B);
+[1 2 1 0]
+[3 4 0 1]""",
+    "VerticalJoin": """\
+> A := Matrix(Integers(),2,2,[1,2,3,4]); B := IdentityMatrix(Integers(),2);
+> VerticalJoin(A, B);
+[1 2]
+[3 4]
+[1 0]
+[0 1]""",
+    "DirectSum": """\
+> A := Matrix(Integers(),2,2,[1,2,3,4]); B := IdentityMatrix(Integers(),2);
+> DirectSum(A, B);
+[1 2 0 0]
+[3 4 0 0]
+[0 0 1 0]
+[0 0 0 1]""",
+    "InsertBlock": """\
+> A := Matrix(Integers(),2,2,[1,2,3,4]); B := IdentityMatrix(Integers(),2);
+> InsertBlock(ZeroMatrix(Integers(),3,3), A, 2, 2);
+[0 0 0]
+[0 1 2]
+[0 3 4]""",
+    "BlockMatrix": """\
+> A := Matrix(Integers(),2,2,[1,2,3,4]); B := IdentityMatrix(Integers(),2);
+> BlockMatrix(1, 2, [A, B]);
+[1 2 1 0]
+[3 4 0 1]""",
+    "MatrixRing": """\
+> MatrixRing(Rationals(), 2);
+Full Matrix Algebra of degree 2 over Rational Field""",
+    "MatrixAlgebra": """\
+> MatrixAlgebra(GF(5), 2);
+Full Matrix Algebra of degree 2 over GF(5)""",
+    "IsSymmetric": """\
+> A3 := Matrix(Rationals(),3,3,[2,1,0, 1,3,1, 0,1,4]);
+> IsSymmetric(A3);
+true""",
+    "Minors": """\
+> Minors(Matrix(Integers(),2,3,[1,2,3,4,5,6]), 2);
+[ -3, -6, -3 ]""",
+    "NullspaceMatrix": """\
+> NullspaceMatrix(Matrix(Rationals(),2,3,[1,2,3,2,4,6]));
+[ 2 -1]""",
+    "Adjoint": """\
+> B2 := Matrix(Rationals(),2,2,[1,2,3,4]);
+> Adjoint(B2);
+[ 4 -2]
+[-3  1]""",
+    "IsConsistent": """\
+> B2 := Matrix(Rationals(),2,2,[1,2,3,4]);
+> b, X := IsConsistent(B2, Matrix(Rationals(),1,2,[1,1])); X;
+[-1/2  1/2]""",
     "Submatrix": """\
 > C := Matrix(Integers(), 3, 3, [1, 2, 3, 4, 5, 6, 7, 8, 9]);
 > Submatrix(C, 2, 2, 2, 2);
@@ -574,6 +677,9 @@ false""",
     "IsZero": """\
 > IsZero(0), IsZero(3/4);
 true false""",
+    "IsMinusOne": """\
+> IsMinusOne(-1), IsMinusOne(1);
+true false""",
     "IsOne": """\
 > IsOne(1), IsOne(-1);
 true false""",
@@ -653,6 +759,13 @@ FF""",
     "Include": """\
 > Include({1, 2}, 5);
 { 1, 2, 5 }""",
+    "Multiplicity": """\
+> Multiplicity({* 1, 1, 2 *}, 1);
+2""",
+    "Explode": """\
+> a, b := Explode([1, 2]); a; b;
+1
+2""",
     "Exclude": """\
 > Exclude({1, 2, 5}, 2);
 { 1, 5 }""",
@@ -714,6 +827,10 @@ true
 > r := rec< F | a := 1 >;
 > Names(Format(r));
 [ a, b ]""",
+    "Polynomial": """\
+> f := Polynomial([1,2,3]); f; Parent(f);
+3*$.1^2 + 2*$.1 + 1
+Univariate Polynomial Ring over Integer Ring""",
     "PolynomialRing": """\
 > P<t> := PolynomialRing(Rationals());
 > f := (t + 1)^3;
@@ -726,6 +843,42 @@ t^3 + 3*t^2 + 3*t + 1
 > Q<y> := PolynomialRing(GF(5));
 > (y + 1)^5;
 y^5 + 1""",
+    "TotalDegree": """\
+> P<x,y> := PolynomialRing(Rationals(), 2);
+> f := x^2*y + 3*x*y^2 - 1;
+> TotalDegree(f);
+3""",
+    "Terms": """\
+> P<x,y> := PolynomialRing(Rationals(), 2);
+> f := x^2*y + 3*x*y^2 - 1;
+> Terms(f);
+[
+    x^2*y,
+    3*x*y^2,
+    -1
+]""",
+    "Monomials": """\
+> P<x,y> := PolynomialRing(Rationals(), 2);
+> f := x^2*y + 3*x*y^2 - 1;
+> Monomials(f);
+[
+    x^2*y,
+    x*y^2,
+    1
+]""",
+    "LeadingTerm": """\
+> P<x,y> := PolynomialRing(Rationals(), 2);
+> f := x^2*y + 3*x*y^2 - 1;
+> LeadingTerm(f);
+x^2*y""",
+    "GroebnerBasis": """\
+> P<x,y> := PolynomialRing(Rationals(), 2);
+> I := ideal<P | x^2 - y, x*y - 1>;
+> GroebnerBasis(I);
+[
+    x - y^2,
+    y^3 - 1
+]""",
     "Degree": """\
 > P<x> := PolynomialRing(Integers());
 > Degree(x^5 - x);
@@ -935,6 +1088,9 @@ GSet{@ 3, 4, 5, 1, 2 @}""",
     "Stabilizer": """\
 > #Stabilizer(Sym(6), 2);
 120""",
+    "Stabiliser": """\
+> #Stabiliser(Sym(6), 2);
+120""",
     "IsTransitive": """\
 > IsTransitive(sub<Sym(5) | (1,2), (3,4,5)>);
 false""",
@@ -966,6 +1122,14 @@ true""",
     "Conductor": """\
 > Conductor(EllipticCurve([1, 0, 0, 0, 1]));
 433""",
+    "HyperellipticCurve": """\
+> P<x> := PolynomialRing(Rationals());
+> HyperellipticCurve(x^4 + 4*x + 4);
+Hyperelliptic Curve defined by y^2 = x^4 + 4*x + 4 over Rational Field""",
+    "FourDescent": """\
+> P<x> := PolynomialRing(Rationals());
+> #FourDescent(HyperellipticCurve(x^4 + 4*x + 4));
+1""",
     "aInvariants": """\
 > aInvariants(EllipticCurve([3, 5]));
 [ 0, 0, 0, 3, 5 ]""",
@@ -1086,6 +1250,22 @@ $.1^2 - 2*$.1 - 6""",
 > EchelonForm(Matrix(Rationals(), 2, 3, [1, 2, 3, 2, 4, 7]));
 [1 2 0]
 [0 0 1]""",
+    "Kernel": """\
+> Kernel(Matrix(Integers(), 3, 2, [1, 2, 2, 4, 3, 6]));
+RSpace of degree 3, dimension 2 over Integer Ring
+Echelonized basis:
+( 1  1 -1)
+( 0  3 -2)""",
+    "NullSpace": """\
+> NullSpace(Matrix(Rationals(), 2, 1, [2, 4]));
+Vector space of degree 2, dimension 1 over Rational Field
+Echelonized basis:
+(   1 -1/2)""",
+    "Nullspace": """\
+> Nullspace(Matrix(GF(5), 2, 2, [1, 2, 2, 4]));
+Vector space of degree 2, dimension 1 over GF(5)
+Echelonized basis:
+(1 2)""",
     "SmithForm": """\
 > D := SmithForm(Matrix(Integers(), 2, 2, [2, 4, 6, 8]));
 > D;
@@ -1181,6 +1361,8 @@ SIGNATURES = {
     },
     "CyclicGroup": {
         "RngIntElt": ("The cyclic group of order n, generated by (1, 2, ..., n).", "> #CyclicGroup(7);\n7"),
+        "Cat, RngIntElt": ("CyclicGroup(GrpPerm, n): the same group as CyclicGroup(n); another category is refused.",
+                           "> #CyclicGroup(GrpPerm, 7);\n7"),
     },
     "Orbits": {
         "GrpPerm": ("The orbits on 1 .. n, smallest first, each from its least point.", "> #Orbits(PermutationGroup<6 | (1,6,2,5)>);\n3"),
@@ -1190,6 +1372,9 @@ SIGNATURES = {
     },
     "Stabilizer": {
         "GrpPerm, RngIntElt": ("The subgroup fixing the point x (its generators are Sagebrush's own).", "> #Stabilizer(Alt(5), 5);\n12"),
+    },
+    "Stabiliser": {
+        "GrpPerm, RngIntElt": ("Stabilizer's other spelling: the subgroup fixing the point x.", "> #Stabiliser(Alt(5), 5);\n12"),
     },
     "IsTransitive": {
         "GrpPerm": ("Whether the group has one orbit on 1 .. n.", "> IsTransitive(Sym(5));\ntrue"),
@@ -1212,6 +1397,12 @@ SIGNATURES = {
     },
     "Identity": {
         "GrpPerm": ("The identity permutation of a symmetric group.", "> Order(Identity(Sym(5)));\n1"),
+    },
+    "Polynomial": {
+        "SeqEnum": ("The polynomial over the universe of Q with coefficients Q, constant term first.",
+                    "> Polynomial([GF(7)|1,2]);\n2*$.1 + 1"),
+        "Rng, SeqEnum": ("The polynomial over R with coefficients from Q, constant term first.",
+                         "> P<x> := PolynomialRing(Rationals());\n> g := Polynomial(Rationals(),[1,2,3]); g; Parent(g) eq P;\n3*x^2 + 2*x + 1\ntrue"),
     },
     "ChangeRing": {
         "RngUPol, Rng": ("The univariate polynomial ring over R (the integers, the rationals or a finite field), and the map to it.",
@@ -1253,6 +1444,7 @@ LANGUAGE = [
      "is reported and the next one runs, and a runtime or syntax error stops the file; standard input (a session) reports every error and goes on; "
      "a notebook cell stops at its first error"),
     ("maps", "map< A -> B | x :-> e >, pmap< >, hom< > by a rule (with an inverse rule), a graph of pairs or arrows; f(x), x @ f, y @@ f, composition f * g"),
+    ("polynomials", "P<x,y> := PolynomialRing(R, 2) over the rationals, integers or a prime field, and ideals ideal< P | f, g >"),
     ("constructors", "name< ... >: those not implemented yet raise a clear error"),
 ]
 
@@ -1261,6 +1453,9 @@ def _magma_signature(name, f):
     """name(x, y [, z] : Param): from the parameters of Sagebrush's own
     function (optional positional arguments in brackets; capitalized ones
     with defaults are Magma's named parameters)."""
+    # The one-argument form omits R. Q is positional in both forms.
+    if name == "DiagonalMatrix":
+        return name + "(R, Q)"
     from _pyjs_help import signature
     try:
         sig = signature(f) or ""

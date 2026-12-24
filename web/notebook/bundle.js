@@ -8,7 +8,7 @@ import { bytesHash, putBlob, idb, docIdProblem } from "./stores.js";
 import { bundleHashes } from "./bundle-blobs.mjs";
 
 export const BUNDLE = "sagebrush-notebook-history";
-/** What a bundle may hold, checked before anything of it is kept (daybreak2's LIMIT-4B3-1): its
+/** What a bundle may hold, checked before anything of it is kept (the hardening review's LIMIT-4B3-1): its
  * JSON unpacked, as it is unpacked (a small gzip can unpack to anything); its history's
  * envelopes; its files, how many, each, and all of them, decoded. */
 export const BUNDLE_LIMITS = { unpacked: 256 * 2 ** 20, history: 200_000, blobs: 10_000, blobBytes: 200 * 2 ** 20, blobsBytes: 256 * 2 ** 20 };
@@ -54,6 +54,8 @@ export async function readBundle(bytes, limits = BUNDLE_LIMITS) {
   const raw = await unpack(bytes, limits.unpacked);
   const b = JSON.parse(new TextDecoder().decode(raw));
   if (b?.format !== BUNDLE || !Array.isArray(b.history) || !b.notebook) throw new Error("not a Sagebrush notebook with history");
+  // (a later bundle format is refused, never read as this one; a bundle without a version is the first's)
+  if (b.version !== undefined && b.version !== 1) throw new Error(`a Sagebrush notebook with history of a version this page can't read (${JSON.stringify(b.version).slice(0, 20)}): open it in a newer Sagebrush`);
   if (b.history.length > limits.history) throw new Error(`a notebook with history has at most ${limits.history} changes in it`);
   const blobs = b.blobs ?? {};
   if (!blobs || typeof blobs !== "object" || Array.isArray(blobs)) throw new Error("not a Sagebrush notebook with history: its files aren't a map");

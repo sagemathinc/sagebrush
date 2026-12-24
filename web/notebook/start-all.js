@@ -67,7 +67,7 @@ export async function startAll(s) {
 }
 
 /** The page's startOf seam over a journal read (readJournal(hdb, ref)): a read that fails rejects, so the walk counts
- * the notebook as failed rather than passing over it (astra3's N-SA-1 on #353). */
+ * the notebook as failed rather than passing over it (the correctness review's N-SA-1 on #353). */
 export const journalStartOf = (read) => async (ref) => (await read(ref)).start;
 
 /** What the person is told of a walk: null when there is nothing to say. */

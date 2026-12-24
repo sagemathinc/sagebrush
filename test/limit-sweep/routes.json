@@ -33,6 +33,11 @@
    "where": "src/runtime/mpcore.ts::limit"
   },
   {
+   "id": "engine-ledger-memory",
+   "kind": "memory",
+   "where": "engine/ledger/src/lib.rs::reserve"
+  },
+  {
    "id": "engine-budget-memory",
    "kind": "memory",
    "where": "engine/poly/src/budget.rs::reserve"

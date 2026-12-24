@@ -18,7 +18,7 @@ test("np.arange and np.linspace give NumPy's elements, to the bit, and its lengt
   for (let i = 0; i < Math.max(want.length, got.length); i++) assert.equal(got[i], want[i], `${name} line ${i + 1}`);
 });
 
-// LIMIT-PR55-1 (daybreak2): every array is admitted before it is allocated
+// LIMIT-PR55-1 (the hardening review): every array is admitted before it is allocated
 // (admitArray, in empty): at most 2**32 elements and, in a browser, 2**32
 // bytes, both inclusive (on the person's own computer, the desktop app's engine
 // and the CLI, there is no byte cap: the test below it). Each dtype width at
@@ -96,7 +96,7 @@ test("on the person's own computer (the CLI) there is no byte cap: an array of m
   assert.equal(r.trim(), `${2 ** 32 + 8} (${2 ** 31 + 4},)`);
 });
 
-// LIMIT-PR55-2 (daybreak2): frombuffer and histogram's counts are admitted
+// LIMIT-PR55-2 (the hardening review): frombuffer and histogram's counts are admitted
 // before they allocate. With the caps lowered to 1 MiB in this process:
 // exactly 1 MiB is made, one element more refused, and the refused call
 // allocates nothing (arrayBuffers, measured around it); int64 and uint64 are

@@ -7,6 +7,7 @@ description = "Rigorous ball arithmetic for Sagebrush's certificates: enclosures
 
 [dependencies]
 sagebrush-bigint = { path = "../bigint" }
+sagebrush-interrupt = { path = "../interrupt" }
 num-integer = "0.1"
 num-traits = "0.2"
 

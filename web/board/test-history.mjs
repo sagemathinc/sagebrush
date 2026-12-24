@@ -136,7 +136,7 @@ try {
   // document loaded each start one afresh, the one before gone; kept across a reload
   const groups = () => ev(`new Promise((res) => { const r = indexedDB.open("sagebrush-board-history"); r.onsuccess = () => { const q = r.result.transaction("history").objectStore("history").getAll(); q.onsuccess = () => { const by = {}; for (const row of q.result) if (row.nb !== "__sagebrush-workspace__") by[row.nb] = (by[row.nb] ?? 0) + 1; r.result.close(); res(by); }; }; })`);
   check(Object.keys(await groups()).length === 1, "(one board's history so far: " + JSON.stringify(await groups()) + ")");
-  // (reloaded, the history not opened before the next document: CORR-F75-1, daybreak)
+  // (reloaded, the history not opened before the next document: CORR-F75-1, the hardening review)
   await send("Page.reload");
   await until(`${B}?.snapshot().items.length > 0`, 60000);
   const leftAt = await ev("location.href");
@@ -185,7 +185,7 @@ try {
   await ev("document.querySelector('[data-sbb=ttclose]').click(), 1");
   check(await until("!!document.querySelector('[data-code=path] .board-code-out') && !!document.querySelector('.board-code-run')", 5000), "closed, the board's outputs are back");
   check(before !== after, "(the edit had run)");
-  // (every corpus board renamed to .board.json, Nov 7 2026 (grader's B1, B2, B5): each old address opens its new file
+  // (every corpus board renamed to .board.json, Nov 7 2026 (the test review's B1, B2, B5): each old address opens its new file
   // in place (no history entry of its own), and this browser's edits of it are read under the old name)
   const renamed = ["live", "sagebrush", "primes", "museum-tour", "polynomials"]
     .map((n) => ["examples/" + n + ".json", "examples/" + n + ".board.json"]).concat([["examples/mermaid.md", "examples/mermaid.board.json"]]);
@@ -204,7 +204,7 @@ try {
   await until(`${B}?.snapshot().items.length > 0`, 60000);
   check((await ev("location.search + location.hash")) === "?doc=examples%2Fprimes.board.json#p2", "an old address keeps its #hash: " + await ev("location.search + location.hash"));
   check(await until(`${B}.snapshot().page === 1`, 10000), "...and opens at the page it names");
-  // (only the six old names: an address naming an Object.prototype property is not one of them (grader's B3))
+  // (only the six old names: an address naming an Object.prototype property is not one of them (the test review's B3))
   const errs0 = errors.length;
   for (const name of ["toString", "constructor", "__proto__"]) {
     await send("Page.navigate", { url: `${base}board/?doc=${name}` });
@@ -213,7 +213,7 @@ try {
     check((await ev("new URLSearchParams(location.search).get('doc')")) === name, `?doc=${name}: not redirected`);
   }
   errors.length = errs0; // (those documents don't exist: their load errors are expected here)
-  // (no ?doc: the default board, the architecture board as a .board.json (grader's B9))
+  // (no ?doc: the default board, the architecture board as a .board.json (the test review's B9))
   await send("Page.navigate", { url: `${base}board/` });
   check(await until(`${B}?.snapshot().items.length > 0`, 60000), "/board/ opens a board");
   check((await ev(`${B}.snapshot().doc.title`)) === JSON.parse(readFileSync(new URL("../../examples/board/how-sagebrush-is-built/sagebrush.board.json", import.meta.url), "utf8")).title, "...the default, examples/sagebrush.board.json");

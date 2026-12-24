@@ -1,0 +1,37 @@
+{
+ "engine/arith/src/zpoly.rs :: compose_affine :: let slot = max_bits(f) + (f.len() as u64 - 1) * grow + log2_ceil(f.len()) + 2; #0": {
+  "class": "none",
+  "owner": "poly_compose",
+  "reason": "A derived size, or the text of a refusal emitted by the composition meter."
+ },
+ "engine/arith/src/zpoly.rs :: compose_mul :: let (ab, bb) = (max_bits(a), max_bits(b)); #0": {
+  "class": "none",
+  "owner": "poly_compose",
+  "reason": "A derived size, or the text of a refusal emitted by the composition meter."
+ },
+ "engine/arith/src/zpoly.rs :: mul :: pub(crate) const COMPOSE_WORK: &str = \"the composition exceeds the polynomial work budget (use smaller inputs)\"; #0": {
+  "class": "none",
+  "owner": "poly_compose",
+  "reason": "A derived size, or the text of a refusal emitted by the composition meter."
+ },
+ "engine/arith/src/zpoly.rs :: resultant :: 2 * u128::from(max_bits(v)) + u128::from(log2_ceil(v.len())) #0": {
+  "class": "none",
+  "owner": "univariate polynomials (engine)",
+  "reason": "Largest coefficient size in the integer Hadamard bound for CRT reconstruction."
+ },
+ "engine/arith/src/zpoly.rs :: resultant_small_prime_tree :: let bound = 16 * (u128::from(max_bits(&a).max(max_bits(&b))) + 2); #0": {
+  "class": "none",
+  "owner": "univariate polynomials (engine)",
+  "reason": "Coefficient bit lengths for digit powers or an independent CRT test bound. No refusal."
+ },
+ "engine/arith/src/zpoly.rs :: resultant_small_primes :: let mut red = SmallReducer::new(max_bits(a).max(max_bits(b))); #0": {
+  "class": "none",
+  "owner": "univariate polynomials (engine)",
+  "reason": "The largest coefficient size gives the number of digit powers. No refusal."
+ },
+ "engine/arith/src/zpoly.rs :: subresultants_impl :: let bits = max_bits(&g).max(max_bits(&r)); #0": {
+  "class": "none",
+  "owner": "univariate polynomials (engine)",
+  "reason": "Operand bit lengths determine the precision and select between two exact row algorithms. No refusal."
+ }
+}

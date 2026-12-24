@@ -2,7 +2,7 @@
 // (src/notebook-session.ts in a worker thread, the one `sagebrush board run` starts: cli.ts boardRunWorker, spawned by
 // its workerData), and the notebook's own scheduler over the document's cells (src/notebook-reactive.ts: the graph from
 // analyzeCell, page-order scoping by rename, a cell that raises cancelling what reads it, the budget). Used by
-// `sagebrush latex run` (step 2b); `sagebrush board run` adopts it next (step 2c, @sagebrush's condition), so the two
+// `sagebrush latex run` (step 2b); `sagebrush board run` adopts it next (step 2c, the coordinator's condition), so the two
 // keep one semantics; until then test/reactive-session.test.ts runs the shared fixtures through both. The messages are
 // board-run's (#532's cycleText, with the cells' noun, when it lands).
 //
@@ -20,6 +20,7 @@ import { Reactive, SCOPE_SEP, type Analysis, type CellState, type RunReport } fr
 import type { CellError } from "./notebook-graph";
 import { analyzeCell, ImportStarError } from "./dataflow";
 import { renameRedefinitions } from "./rename";
+import { matlabSpellings } from "./rename-matlab";
 import { modeFlags, type DocumentMode } from "./modes";
 
 export type Mode = DocumentMode;
@@ -106,8 +107,8 @@ export interface CellsRun {
   errors: Map<string, string>;
 }
 
-/** The cells run as the reactive notebook runs them, in this interpreter. Two explicit behaviours (@sagebrush's
- * ruling on daybreak3's #557 HOLD), never one implicit: `only: [N]`, N and its stale ancestors, nothing after (`latex
+/** The cells run as the reactive notebook runs them, in this interpreter. Two explicit behaviours (the coordinator's
+ * ruling on the hardening review's #557 HOLD), never one implicit: `only: [N]`, N and its stale ancestors, nothing after (`latex
  * run --item N`); `descendantsWithinMs` added, also its descendants within that autorun budget, by each one's last
  * measured time (`lastMs`), a slower one left stale (the editor's Run). Neither given: all. Each run's messages go to
  * `onMessage`.
@@ -135,6 +136,7 @@ export async function runCells(interp: Interpreter, cells: Cell[], o: { mode: Mo
       return { ok: !r.error, ms: r.ms, ...(r.timedOut ? { stopped: true, interrupted: true } : r.dead ? { stopped: true } : {}), ...(typeof r.shown === "boolean" ? { shown: r.shown } : {}) };
     },
     forget: (names) => interp.send({ cell: "forget", code: "", opts: { forget: names } }, () => {}).then(() => {}),
+    spellings: (code, name) => (o.mode === "matlab" ? matlabSpellings(code, name) : null),
     rename: async (q) => {
       try { const r = renameRedefinitions(q.cells, q.name, new Set(q.taken), o.mode, SCOPE_SEP); return r ? [...r] : null; } catch { return null; }
     },
@@ -148,7 +150,7 @@ export async function runCells(interp: Interpreter, cells: Cell[], o: { mode: Mo
     await reactive.load({ stale: true });
     // (a fresh session: every cell starts stale, nothing is up to date before this Run. The editor's rule below (a
     //  descendant sent only if every cell it reads ran ok in this Run) is valid only so: a persistent session needs the
-    //  fresh-parent rule, daybreak3's DB3-RS-4 (L1b step 3, @sagebrush's ruling). Checked, never assumed.)
+    //  fresh-parent rule, the hardening review's DB3-RS-4 (L1b step 3, the coordinator's ruling). Checked, never assumed.)
     const upToDate = cells.filter((c) => !reactive.stale.has(c.key) && !reactive.errors.has(c.key)).map((c) => c.key);
     if (upToDate.length) throw new Error("runCells: a fresh session must start with every cell stale (" + upToDate.slice(0, 3).join(", ") + " aren't): a persistent session needs the fresh-parent rule (DB3-RS-4)");
     // (each cell's predicted time, as the budget counts it: its last measured time before this run)
@@ -167,7 +169,7 @@ export async function runCells(interp: Interpreter, cells: Cell[], o: { mode: Mo
     }
     // (valid only for a fresh session: every cell starts stale; persistent sessions need the fresh-parent rule (L1b
     //  step 3). The editor's Run: then the descendants, one at a time, in the graph's order (ties in page order), by one rule
-    //  (@sagebrush, after daybreak3's DB3-RS-3): remaining = the budget minus the predicted times of the cells sent in
+    //  (the coordinator, after the hardening review's DB3-RS-3): remaining = the budget minus the predicted times of the cells sent in
     //  this Run; a descendant is sent iff every cell it reads ran ok in this Run and its predicted time is at most what
     //  remains. No reservations: a cell not sent spends nothing; one that fails or runs out of time leaves its readers
     //  unsent (their parent didn't run ok). Each is run alone (budget 0: nothing of its own descendants with it).

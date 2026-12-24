@@ -1,5 +1,5 @@
-// astra's probes on sync-ops 6b7d8e3c (CORR-6B7-1: durable stale marks win over a done migration; an older
-// tab's writes each kept), verbatim from /scratch/astra-sync-ops-6b7/web/workspace/astra-6b7-cases.js
+// the correctness review's probes on sync-ops 6b7d8e3c (CORR-6B7-1: durable stale marks win over a done migration; an older
+// tab's writes each kept), verbatim from a review evidence folder
 import * as W from './ws.js';
 const enc=s=>new TextEncoder().encode(s),dec=b=>new TextDecoder().decode(b);
 const put=(w,s)=>new Promise((ok,no)=>{const tx=w.main.transaction('files','readwrite');tx.objectStore('files').put(enc(s),'/cut.bin');tx.oncomplete=ok;tx.onerror=()=>no(tx.error)});

@@ -351,7 +351,7 @@ sys.modules["json.blocked_child"] = None
 show("a blocked submodule of a real package", lambda: __import__("json.blocked_child"))
 
 
-# astra's CORR-5E9-1: slice.indices and range slices are exact; a concrete
+# the correctness review's CORR-5E9-1: slice.indices and range slices are exact; a concrete
 # container's slice clamps its step, as PySlice_Unpack does
 for step in [2**54, -2**54, 2**100, -2**100, 2**63, -2**63 - 1]:
     show("slice(None, None, %d).indices(10)" % step, lambda: slice(None, None, step).indices(10))
@@ -368,7 +368,7 @@ show("range big [1.5:]", lambda: range(2**70)[1.5:])
 show("slice indices negative length", lambda: slice(1).indices(-1))
 
 
-# astra's CORR-5E9-2: start and end converted once, before the prefix is
+# the correctness review's CORR-5E9-2: start and end converted once, before the prefix is
 # looked at, whatever the tuple holds
 class Moving:
     def __init__(self):
@@ -404,7 +404,7 @@ for subj, alts, empty, bad in [("xy", ("q", "x"), (), 5), (b"xy", (b"q", b"x"), 
     show("%s conversions per call" % kind, counted)
 
 
-# astra's CORR-5E9-3: a callable replacement is called, a str subclass
+# the correctness review's CORR-5E9-3: a callable replacement is called, a str subclass
 # included; a replacement of the other kind fails only when joined
 class Repl(str):
     def __call__(self, m):
@@ -432,7 +432,7 @@ for pat, subj in [("a", "aba"), ("q", "aba"), ("b", "abc"), (b"a", b"aba"), (b"q
         show("re.subn(%r, %s, %r)" % (pat, name, subj), lambda: (re.compile(pat).subn(repl, subj), calls))
 
 
-# astra's CORR-5E9-4: a failed __init__ sets args and keeps the rest
+# the correctness review's CORR-5E9-4: a failed __init__ sets args and keeps the rest
 def reinit_bad():
     e = ImportError("old", name="n", path="p", name_from="f")
     try:

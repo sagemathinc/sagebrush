@@ -6,8 +6,8 @@
 // nothing.  Every name passes, in order: the chapter-name rule (D2, with its reason code), the extension (once),
 // normPath (D3), the folder's containment (D4), the entry's kind (D5); each refusal names which.
 import type { Workspace, Entry } from "./api";
-import { join, nameOf, parentOf } from "./paths";
-import { resolveIn } from "./book-names";
+import { join, nameOf } from "./paths";
+import { bookFolderOf, resolveIn, resolvePart } from "./book-names";
 import { isMystHead, HEAD_BYTES, TEXT } from "../notebook/myst-head.js";
 import { convertCopy, findCopy, sha256Hex } from "./upload";
 
@@ -52,24 +52,38 @@ export function bookAccess(host: BookHost) {
     const path = await w.pathOf("notebook", ref).catch(() => undefined);
     const b0 = { gen, ws: w, ref, root: "", self: "" };
     if (!path || !live(b0)) return null;
-    const root = parentOf(path);
-    const listed = await w.list(root).catch(() => [] as Entry[]);
-    if (!live(b0)) return null;
-    if (!listed.some((e) => e.path === join(root, "_toc.yml") && e.kind === "file")) return null;
-    return makeCap({ gen, ws: w, ref, root, self: nameOf(path) });
+    // (its folder's _toc.yml, else the nearest above it: a chapter may sit in a subfolder of its book)
+    const found = await bookFolderOf(path, async (root) => {
+      const listed = await w.list(root).catch(() => [] as Entry[]);
+      // (another document opened meanwhile: no more listings for this one)
+      if (!live(b0)) return null;
+      return listed.some((e) => e.path === join(root, "_toc.yml") && e.kind === "file");
+    });
+    if (!found || !live(b0)) return null;
+    return makeCap({ gen, ws: w, ref, root: found.root, self: found.self });
   }
 
   function makeCap(b: Binding) {
     // a name's entry, if the capability is live and the name passes every check: else the reason
-    const entryOf = async (name: string, open: boolean): Promise<{ entry: Entry } | { refused: string }> => {
+    // (`open`: "part" for a file that isn't a chapter, any extension)
+    const entryOf = async (name: string, open: boolean | "part"): Promise<{ entry: Entry } | { refused: string }> => {
       if (!live(b)) return { refused: "stale" };
-      const r = resolveIn(b.root, name, open);
+      const r = open === "part" ? resolvePart(b.root, name) : resolveIn(b.root, name, open);
       if ("refused" in r) return r;
       const e = await b.ws.stat(r.path).catch(() => undefined);
       if (!live(b)) return { refused: "stale" };
       if (!e) return { refused: "missing" };
       if (e.kind !== "file") return { refused: "kind" };
       return { entry: e };
+    };
+    const readAs = async (name: string, max: number, as: false | "part"): Promise<{ bytes?: Uint8Array; refused?: string }> => {
+      const r = await entryOf(name, as);
+      if ("refused" in r) return r;
+      try {
+        const got = await b.ws.readUpTo(r.entry.path, max);
+        if (!live(b)) return { refused: "stale" };
+        return { bytes: got.content };
+      } catch (err: any) { return { refused: err?.code === "limit" || /larger than/.test(String(err?.message)) ? "large" : "unreadable" }; }
     };
     return {
       book: b.root,
@@ -79,15 +93,8 @@ export function bookAccess(host: BookHost) {
         const r = await entryOf(name, false);
         return "entry" in r;
       },
-      async read(name: string, max: number): Promise<{ bytes?: Uint8Array; refused?: string }> {
-        const r = await entryOf(name, false);
-        if ("refused" in r) return r;
-        try {
-          const got = await b.ws.readUpTo(r.entry.path, max);
-          if (!live(b)) return { refused: "stale" };
-          return { bytes: got.content };
-        } catch (err: any) { return { refused: err?.code === "limit" || /larger than/.test(String(err?.message)) ? "large" : "unreadable" }; }
-      },
+      read: (name: string, max: number) => readAs(name, max, false),
+      part: (name: string, max: number) => readAs(name, max, "part"),
       async open(name: string, target: { label?: string; cell?: string; number?: number; title?: string; back?: { name: string; cell: string; number: number } }): Promise<"opened" | "cancelled" | { refused: string }> {
         const r = await entryOf(name, true);
         if ("refused" in r) return { refused: r.refused === "stale" ? "stale" : `"${name}" can't be opened from this book (${r.refused})` };

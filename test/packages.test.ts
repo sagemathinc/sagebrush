@@ -224,6 +224,8 @@ test("scripts/packages.mjs: a well-formed package is registered, and each malfor
   assert.equal(check({ "packages/demo/sagebrush.json": manifest({}), "packages/demo/py/demo.py": "D = 1\n", "packages/demo/py/more.py": "" }), "packages/demo: py/more.py is not in files (every file is pinned)");
   assert.equal(check({ "packages/other/sagebrush.json": manifest({}), "packages/other/py/demo.py": "D = 1\n" }), 'packages/other: its name must be @sagebrush/other, the directory\'s (it is "@sagebrush/demo")');
   assert.equal(check({ "packages/demo/sagebrush.json": manifest({}), "packages/demo/py/demo.py": "D = 1\n" }, { "demo.py": "" }), "packages/demo: module demo is also in lib/, which would shadow it");
+  // (a package's directory is matched by name in the browser's worker, web/lib-lazy.ts: never one of the library's)
+  assert.equal(check({ "packages/demo/sagebrush.json": manifest({}), "packages/demo/py/demo.py": "D = 1\n" }, { "demo/x.py": "" }), "packages/demo: lib/ has demo too: a package's directory may not be one of the library's names");
   assert.equal(check({ "packages/demo/sagebrush.json": manifest({ files: { "../x.py": sha("") } }), "packages/demo/py/demo.py": "D = 1\n" }), "packages/demo: py/demo.py is not in files (every file is pinned)");
   assert.equal(check({ "packages/demo/sagebrush.json": manifest({ files: { "py/demo.py": sha("D = 1\n"), "../x.py": sha("") } }), "packages/demo/py/demo.py": "D = 1\n" }), 'packages/demo: "../x.py" is not a path inside the package');
   assert.equal(check({ "packages/demo/sagebrush.json": manifest({ python: { root: "py", modules: ["demo", "gone"] } }), "packages/demo/py/demo.py": "D = 1\n" }), "packages/demo: it has no file for module gone");

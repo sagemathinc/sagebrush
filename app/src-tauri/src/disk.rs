@@ -400,26 +400,28 @@ mod settings_tests {
         std::fs::create_dir_all(&dir).unwrap();
         let obj = |v: serde_json::Value| v.as_object().unwrap().clone();
         let now = || super::settings_now(&dir).unwrap();
+        // (sagebrush-reactive: no other test here changes it.  A key's versions are the process's, so another test's
+        // change at the same moment would be the later version read below)
         // (none yet: a change makes it, and versions its key)
-        let v1 = super::settings_change(&dir, obj(json!({ "sagebrush-theme": "dark" })), &[]).unwrap()["sagebrush-theme"].as_u64().unwrap();
+        let v1 = super::settings_change(&dir, obj(json!({ "sagebrush-reactive": "on" })), &[]).unwrap()["sagebrush-reactive"].as_u64().unwrap();
         // (another window changes another key: the first's stays, as it is, not as that window last read it)
         super::settings_change(&dir, obj(json!({ "sagebrush-files-sort": "name" })), &[]).unwrap();
-        assert_eq!(serde_json::Value::Object(now()), json!({ "sagebrush-theme": "dark", "sagebrush-files-sort": "name" }));
+        assert_eq!(serde_json::Value::Object(now()), json!({ "sagebrush-reactive": "on", "sagebrush-files-sort": "name" }));
         // (each change of a key a later version than the last, which a read gives with the values)
-        let v2 = super::settings_change(&dir, obj(json!({ "sagebrush-theme": "solar" })), &[]).unwrap()["sagebrush-theme"].as_u64().unwrap();
+        let v2 = super::settings_change(&dir, obj(json!({ "sagebrush-reactive": "off" })), &[]).unwrap()["sagebrush-reactive"].as_u64().unwrap();
         assert!(v2 > v1);
         let r = super::settings_versioned(&dir).unwrap();
-        assert_eq!(r["values"]["sagebrush-theme"], "solar");
-        assert_eq!(r["versions"]["sagebrush-theme"].as_u64(), Some(v2));
+        assert_eq!(r["values"]["sagebrush-reactive"], "off");
+        assert_eq!(r["versions"]["sagebrush-reactive"].as_u64(), Some(v2));
         // (a removal removes its key alone)
-        super::settings_change(&dir, obj(json!({})), &["sagebrush-theme".into()]).unwrap();
+        super::settings_change(&dir, obj(json!({})), &["sagebrush-reactive".into()]).unwrap();
         assert_eq!(serde_json::Value::Object(now()), json!({ "sagebrush-files-sort": "name" }));
         // (a key that isn't one of the app's settings: refused, nothing written)
         assert!(super::settings_change(&dir, obj(json!({ "not-a-setting": "x" })), &[]).is_err());
         assert_eq!(serde_json::Value::Object(now()), json!({ "sagebrush-files-sort": "name" }));
         // (settings.json made by another program, not the app's: never written over)
         std::fs::write(dir.join("settings.json"), "not json").unwrap();
-        assert!(super::settings_change(&dir, obj(json!({ "sagebrush-theme": "dark" })), &[]).is_err());
+        assert!(super::settings_change(&dir, obj(json!({ "sagebrush-reactive": "on" })), &[]).is_err());
         assert_eq!(std::fs::read_to_string(dir.join("settings.json")).unwrap(), "not json");
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -654,11 +656,12 @@ fn granted(app: &tauri::AppHandle, id: &str) -> Result<Grant, String> {
     s.1.iter().find(|(k, _)| k == id).map(|(_, g)| g.clone()).ok_or_else(|| "not a file this window was given".to_string())
 }
 
-/// The app's Open dialog, over its window: the notebook picked, granted; None if the person cancelled.
+/// The app's Open dialog, over its window: the notebook picked, granted; None if the person cancelled. (Its extensions:
+/// the Import button's in web/index.html, with R both cases (GTK's filters are case-sensitive); web/test-open-filters.mjs.)
 #[tauri::command]
 pub async fn file_open_dialog(app: tauri::AppHandle) -> Result<Option<serde_json::Value>, String> {
     use tauri_plugin_dialog::DialogExt;
-    let mut b = app.dialog().file().add_filter("Notebooks", &["ipynb", "sage", "py", "m"]);
+    let mut b = app.dialog().file().add_filter("Notebooks", &["ipynb", "sage", "py", "m", "mag", "R", "r"]);
     if let Some(w) = app.get_webview_window("main") {
         b = b.set_parent(&w);
     }

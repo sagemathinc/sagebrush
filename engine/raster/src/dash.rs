@@ -37,13 +37,26 @@ impl Pattern {
         if array.iter().any(|v| !v.is_finite() || *v < 0.0) {
             return None;
         }
-        let array: Vec<f64> = array.iter().map(|&v| v as f64).collect();
+        Pattern::start(array.iter().map(|&v| v as f64).collect(), offset as f64)
+    }
+
+    /// The pattern as it is `along` further on.
+    pub fn later(&self, along: f64) -> Option<Pattern> {
+        let phase = self.array[..=self.first_index].iter().sum::<f64>() - self.first_len;
+        Pattern::start(self.array.clone(), phase + along)
+    }
+
+    pub fn period(&self) -> f64 {
+        self.array.iter().sum()
+    }
+
+    fn start(array: Vec<f64>, offset: f64) -> Option<Pattern> {
         let period: f64 = array.iter().sum();
         if !(period > 0.0 && period.is_finite()) {
             return None;
         }
         // the offset wrapped into [0, period); a negative one counts back
-        let mut phase = offset as f64;
+        let mut phase = offset;
         if phase < 0.0 {
             phase = -phase;
             if phase > period {
@@ -72,20 +85,20 @@ impl Pattern {
 }
 
 #[derive(Clone, Copy)]
-enum Seg {
+pub enum Seg {
     Line([P; 2]),
     Quad([P; 3]),
     Cubic([P; 4]),
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-struct P(f64, f64);
+pub struct P(pub f64, pub f64);
 
 impl P {
     fn of(p: Point) -> P {
         P(p.x as f64, p.y as f64)
     }
-    fn dist(self, o: P) -> f64 {
+    pub fn dist(self, o: P) -> f64 {
         (self.0 - o.0).hypot(self.1 - o.1)
     }
     /// A quadratic piece's midpoint, from its control point (self) and its
@@ -112,7 +125,7 @@ fn blossom3(p: &[P; 4], u: f64, v: f64, w: f64) -> P {
 }
 
 impl Seg {
-    fn at(&self, t: f64) -> P {
+    pub fn at(&self, t: f64) -> P {
         match self {
             Seg::Line(p) => {
                 if t == 1.0 {
@@ -123,6 +136,57 @@ impl Seg {
             }
             Seg::Quad(p) => blossom2(p, t, t),
             Seg::Cubic(p) => blossom3(p, t, t, t),
+        }
+    }
+
+    /// Its points: the ends, and a curve's control points between them.
+    pub fn points(&self) -> &[P] {
+        match self {
+            Seg::Line(p) => p,
+            Seg::Quad(p) => p,
+            Seg::Cubic(p) => p,
+        }
+    }
+
+    pub fn end(&self) -> P {
+        match self {
+            Seg::Line([.., p]) | Seg::Quad([.., p]) | Seg::Cubic([.., p]) => *p,
+        }
+    }
+
+    pub fn map(&self, f: &impl Fn(P) -> P) -> Seg {
+        match self {
+            Seg::Line(p) => Seg::Line(p.map(f)),
+            Seg::Quad(p) => Seg::Quad(p.map(f)),
+            Seg::Cubic(p) => Seg::Cubic(p.map(f)),
+        }
+    }
+
+    /// Its two halves, whose outer ends are exactly its own: a t near 1 can't tell apart the points of a curve that
+    /// comes from very far away.
+    pub fn halves(&self) -> (Seg, Seg) {
+        let mid = |a: P, b: P| P((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0);
+        match *self {
+            Seg::Line([a, b]) => (Seg::Line([a, mid(a, b)]), Seg::Line([mid(a, b), b])),
+            Seg::Quad([a, b, c]) => {
+                let (p, q) = (mid(a, b), mid(b, c));
+                (Seg::Quad([a, p, mid(p, q)]), Seg::Quad([mid(p, q), q, c]))
+            }
+            Seg::Cubic([a, b, c, d]) => {
+                let (p, q, r) = (mid(a, b), mid(b, c), mid(c, d));
+                let (u, v) = (mid(p, q), mid(q, r));
+                (Seg::Cubic([a, p, u, mid(u, v)]), Seg::Cubic([mid(u, v), v, r, d]))
+            }
+        }
+    }
+
+    /// The whole segment, after the path's current point.
+    pub fn add_to(&self, pb: &mut PathBuilder) {
+        let f = |q: P| (q.0 as f32, q.1 as f32);
+        match *self {
+            Seg::Line([_, p]) => pb.line_to(f(p).0, f(p).1),
+            Seg::Quad([_, p, q]) => pb.quad_to(f(p).0, f(p).1, f(q).0, f(q).1),
+            Seg::Cubic([_, p, q, r]) => pb.cubic_to(f(p).0, f(p).1, f(q).0, f(q).1, f(r).0, f(r).1),
         }
     }
 
@@ -159,7 +223,7 @@ impl Seg {
     /// largest coordinate difference: a quadratic's midpoint against its
     /// chord's; a cubic's two inner control points against the chord's
     /// thirds.
-    fn flat(&self, t0: f64, t1: f64, tol: f64) -> bool {
+    pub fn flat(&self, t0: f64, t1: f64, tol: f64) -> bool {
         let far = |p: P, q: P| (p.0 - q.0).abs().max((p.1 - q.1).abs()) > tol;
         match self {
             Seg::Line(_) => true,
@@ -177,7 +241,7 @@ impl Seg {
 
 /// A measured contour: its segments, and in `marks` the distance along it at
 /// the end of each piece measured (segment, t at the piece's end, distance).
-struct Contour {
+pub struct Contour {
     segs: Vec<Seg>,
     marks: Vec<(usize, f64, f64)>,
     length: f64,
@@ -188,10 +252,10 @@ struct Contour {
 /// 2^-20, the resolution tiny-skia measures curves to (its t is 30 bits and
 /// a span stops being split below 2^10 of them).  A numerical floor, not a
 /// limit on the drawing: each curve is at most 2^20 pieces.
-const MIN_SPAN: f64 = 1.0 / (1u32 << 20) as f64;
+pub const MIN_SPAN: f64 = 1.0 / (1u32 << 20) as f64;
 
 impl Contour {
-    fn measure(segs: Vec<Seg>, closed: bool, tol: f64) -> Contour {
+    pub fn measure(segs: Vec<Seg>, closed: bool, tol: f64) -> Contour {
         let mut marks = vec![];
         let mut d = 0.0f64;
         let mut stack: Vec<(f64, f64)> = vec![];
@@ -255,7 +319,7 @@ impl Contour {
 
 /// The path's contours, each as its segments of nonzero length (a close
 /// adds the line back to the contour's start).
-fn contours(path: &Path) -> Vec<(Vec<Seg>, bool)> {
+pub fn contours(path: &Path) -> Vec<(Vec<Seg>, bool)> {
     let mut out = vec![];
     let (mut segs, mut closed) = (vec![], false);
     let (mut start, mut last) = (P(0.0, 0.0), P(0.0, 0.0));
@@ -316,18 +380,17 @@ pub fn dash(path: &Path, pat: &Pattern, res_scale: f32) -> Result<Option<Path>, 
     let tol = 0.5 / (res_scale as f64).max(f64::MIN_POSITIVE);
     let mut pb = PathBuilder::new();
     for (segs, closed) in contours(path) {
-        let c = Contour::measure(segs, closed, tol);
-        if !c.length.is_finite() || c.marks.is_empty() {
-            continue;
-        }
-        dash_contour(&c, pat, 0.0, &mut pb)?;
+        dash_contour(&Contour::measure(segs, closed, tol), pat, 0.0, &mut pb)?;
     }
     Ok(pb.finish())
 }
 
 /// One contour's dashes, the pattern starting at distance `from` (0; a
 /// test starts it further on).
-fn dash_contour(c: &Contour, pat: &Pattern, from: f64, pb: &mut PathBuilder) -> Result<(), Fail> {
+pub fn dash_contour(c: &Contour, pat: &Pattern, from: f64, pb: &mut PathBuilder) -> Result<(), Fail> {
+    if !c.length.is_finite() || c.marks.is_empty() {
+        return Ok(());
+    }
     let n = pat.array.len();
     let mut skip_first = c.closed;
     let mut added = false;
@@ -364,6 +427,27 @@ fn dash_contour(c: &Contour, pat: &Pattern, from: f64, pb: &mut PathBuilder) -> 
     // a closed contour that ended inside a dash joins it to the first,
     // which was skipped at the start
     if c.closed && pat.first_index % 2 == 0 && pat.first_len >= 0.0 {
+        if from + pat.first_len >= c.length {
+            // (the first dash covers the whole contour: the contour itself,
+            // still closed, so the stroke joins it at its start as a solid
+            // stroke does; drawn open, it got two end caps there.  Built as
+            // the path was: its segments, the line back to the start left to
+            // the close, which a hairline would otherwise draw as a
+            // zero-length segment, a dot under a square cap)
+            if let Some(first) = c.segs.first() {
+                let start = first.at(0.0);
+                pb.move_to(start.0 as f32, start.1 as f32);
+                let k = match c.segs.last() {
+                    Some(Seg::Line([_, b])) if *b == start => c.segs.len() - 1,
+                    _ => c.segs.len(),
+                };
+                for s in &c.segs[..k] {
+                    s.piece_to(0.0, 1.0, pb);
+                }
+                pb.close();
+            }
+            return Ok(());
+        }
         c.piece(0.0, pat.first_len, !added, pb);
     }
     Ok(())
@@ -372,7 +456,7 @@ fn dash_contour(c: &Contour, pat: &Pattern, from: f64, pb: &mut PathBuilder) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tiny_skia::{LineCap, Paint, Pixmap, Stroke, StrokeDash, Transform};
+    use tiny_skia::{LineCap, LineJoin, Paint, Pixmap, Stroke, StrokeDash, Transform};
 
     fn polyline(points: &[(f32, f32)], close: bool) -> Path {
         let mut pb = PathBuilder::new();
@@ -450,6 +534,72 @@ mod tests {
         let square = polyline(&[(10.0, 10.0), (100.0, 10.0), (100.0, 100.0), (10.0, 100.0)], true);
         let (n, max) = compare(&square, &[30.0, 7.0], 11.0, 3.0, LineCap::Butt, Transform::from_scale(1.2, 1.2), 128);
         assert!(n <= 8 && max <= 1, "closed: {} bytes differ, by up to {}", n, max);
+    }
+
+    /// A closed path stroked solid and stroked with ours: how many bytes
+    /// differ, and by at most how much.
+    fn against_solid(path: &Path, array: &[f32], width: f32, ending: LineCap, join: LineJoin) -> (usize, u8) {
+        against_solid_at(path, array, 0.0, width, ending, join)
+    }
+
+    fn against_solid_at(path: &Path, array: &[f32], offset: f32, width: f32, ending: LineCap, join: LineJoin) -> (usize, u8) {
+        let mut paint = Paint::default();
+        paint.set_color_rgba8(0, 0, 0, 255);
+        paint.anti_alias = true;
+        let s = Stroke { width, line_cap: ending, line_join: join, ..Stroke::default() };
+        let mut solid = Pixmap::new(64, 64).unwrap();
+        solid.stroke_path(path, &paint, &s, Transform::identity(), None);
+        let mut ours = Pixmap::new(64, 64).unwrap();
+        let pat = Pattern::new(array, offset).unwrap();
+        if let Some(d) = dash(path, &pat, 1.0).unwrap() {
+            ours.stroke_path(&d, &paint, &s, Transform::identity(), None);
+        }
+        let (mut n, mut worst) = (0, 0u8);
+        for d in solid.data().iter().zip(ours.data()).map(|(a, b)| a.abs_diff(*b)) {
+            if d > 0 {
+                n += 1;
+                if d > worst {
+                    worst = d;
+                }
+            }
+        }
+        (n, worst)
+    }
+
+    #[test]
+    fn a_dash_covering_a_closed_contour_is_the_solid_stroke() {
+        // (Codex EN13 F1) a 1000-unit dash on an 80-unit square, and on a
+        // triangle: the contour stays closed, so its start is joined, not
+        // capped (it differed at 16 pixels by up to 255); every cap and join
+        let square = polyline(&[(10.0, 10.0), (30.0, 10.0), (30.0, 30.0), (10.0, 30.0)], true);
+        let triangle = polyline(&[(8.0, 40.0), (24.0, 6.0), (40.0, 40.0)], true);
+        // (dashes past each perimeter, and the square's exactly: 80)
+        for (path, arrays) in [(&square, [&[1000.0f32, 10.0][..], &[80.0, 10.0][..]]), (&triangle, [&[1000.0f32, 10.0][..], &[200.0, 10.0][..]])] {
+            for ending in [LineCap::Butt, LineCap::Round, LineCap::Square] {
+                for join in [LineJoin::Miter, LineJoin::Round, LineJoin::Bevel] {
+                    for array in arrays {
+                        let (n, worst) = against_solid(path, array, 8.0, ending, join);
+                        assert!(n == 0, "{:?} {:?} {:?}: {} bytes differ from the solid stroke, by up to {}", array, ending, join, n, worst);
+                    }
+                }
+            }
+        }
+        // (a hairline, width 1: the close draws the last edge; the audit's width-1 polygon
+        // with a covering dash and an offset, every cap and join, and
+        // widths 1 to 10)
+        let quad = polyline(&[(44.0, 30.0), (46.0, 9.0), (38.0, 33.0), (32.0, 40.0)], true);
+        for width in 1..=10 {
+            for ending in [LineCap::Butt, LineCap::Round, LineCap::Square] {
+                for join in [LineJoin::Miter, LineJoin::Round, LineJoin::Bevel] {
+                    let (n, worst) = against_solid_at(&quad, &[10000.0, 10.0], 1.0, width as f32, ending, join);
+                    assert!(n == 0, "width {} {:?} {:?}: {} bytes differ from the solid stroke, by up to {}", width, ending, join, n, worst);
+                }
+            }
+        }
+        // a dash just short of the whole contour still ends in caps (a gap
+        // at the start, so not the solid stroke)
+        let (n, _) = against_solid(&square, &[79.0, 1.0], 8.0, LineCap::Butt, LineJoin::Miter);
+        assert!(n > 0);
     }
 
     #[test]

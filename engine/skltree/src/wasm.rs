@@ -2,7 +2,7 @@
 //! caller).  Single-threaded: the instance's datasets are one thread-local
 //! table.  The heap and its page bound are engine/wasmheap's: the host admits
 //! each call's page-rounded growth and sets the bound to exactly that with
-//! skt_begin before the call (design note sklearn-trees r3 §6).
+//! skt_begin before the call (the decision-tree design note r3 §6).
 //!
 //! A call's outcome: >= 0, its result; < 0, a failure (data::Error), whose
 //! detail skt_detail_row / skt_detail_col give.  Nothing here reads or

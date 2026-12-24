@@ -1,4 +1,4 @@
-# sage2's core-semantics findings, compared with CPython by
+# the engine review's core-semantics findings, compared with CPython by
 # test/core-semantics.test.ts
 import pickle, datetime
 
@@ -182,7 +182,7 @@ print(pickle.dumps(s, 4).hex())
 try: s.__reduce_ex__(1)
 except TypeError as e: print(e)
 
-# astra's HOLD on d77a5fe1: a subclass's slot of a base slot's name is
+# the correctness review's HOLD on d77a5fe1: a subclass's slot of a base slot's name is
 # another slot (CORR-D77-1)
 class SA:
     __slots__ = ('x',)

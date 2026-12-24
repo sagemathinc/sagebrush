@@ -1,5 +1,5 @@
 // ci: web-browser/board-a order=130 runner=bun
-// SVG pictures (P9a) are only ever images, in a real browser (astra's SEC conditions): a board with an
+// SVG pictures (P9a) are only ever images, in a real browser (the correctness review's SEC conditions): a board with an
 // ordinary plot, a hostile SVG (a script, an onload handler, remote images by href and xlink:href, a CSS
 // @import, a web font, a paint server, a foreignObject's <img>, and a nested SVG data: image with its own
 // script and remote image), one past MAX_SIDE, and a code item whose stored preview is that hostile SVG.
@@ -131,7 +131,7 @@ try {
   rmSync(file, { force: true });
   rmSync(out, { recursive: true, force: true });
   await sleep(300);
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 if (fails.length) {
   console.log(`FAIL\n  ${fails.join("\n  ")}`);

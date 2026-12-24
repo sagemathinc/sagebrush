@@ -1,13 +1,13 @@
 // Leaving the file shown (page.ts: a switch to another file, Back or Forward to another file's entry): the editor shown
-// settles first (astra U8-DURABLE-CLOSE-1): its latest edit written, or durable in its draft. The editor is held
+// settles first (the correctness review U8-DURABLE-CLOSE-1): its latest edit written, or durable in its draft. The editor is held
 // read-only from the start of the wait, so the edit settled and asked about is the last one: no newer edit can come
 // between that and the close (a single, frozen close). Only the newest intent goes on: a switch asked for meanwhile, or
-// a return to the file shown (intent(), astra U8-SWITCH-2), makes this one do nothing (null), and the hold is let go
+// a return to the file shown (intent(), the correctness review U8-SWITCH-2), makes this one do nothing (null), and the hold is let go
 // unless a newer switch holds it.
 // (the editor shown changing under the wait with no newer intent: the mount's placeholder replaced by the file's
 //  editor once its read is done. That editor is the one to settle, so the wait starts again on it; the request isn't
-//  dropped (astra, grader H10))
-// Apart from page.ts so its order can be tested with fake editors (test-latex-autosave.mjs; grader H10b, R2, R3).
+//  dropped (the correctness review, the test review H10))
+// Apart from page.ts so its order can be tested with fake editors (test-latex-autosave.mjs; the test review H10b, R2, R3).
 
 /** The editor shown, as leaving sees it: settled, asked whether anything is still unsaved, held read-only. */
 export interface Leavable {

@@ -1,5 +1,5 @@
 # Lone surrogates through str.encode and bytes.decode, every codec and error
-# handler as CPython 3.14's (sage2's time/datetime cases found
+# handler as CPython 3.14's (the engine review's time/datetime cases found
 # '\ud800'.encode('utf-8') giving b'\xef\xbf\xbd'): compared with CPython by
 # test/unicode-errors.test.ts
 

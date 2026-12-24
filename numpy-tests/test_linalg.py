@@ -1,3 +1,4 @@
+import sys
 import numpy as np
 np.random.seed(7)
 def show(name, x, digits=10):
@@ -65,7 +66,7 @@ for shp in [(0, 0), (0, 3), (2, 0)]:
     u, s, vh = np.linalg.svd(Z, full_matrices=False)
     print("svd empty econ", shp, u.shape, s.shape, vh.shape)
     print("svdvals/pinv/rank empty", shp, np.linalg.svd(Z, compute_uv=False).shape, np.linalg.pinv(Z).shape, int(np.linalg.matrix_rank(Z)))
-# stacks of empty matrices, and empty stacks (daybreak3 on #647)
+# stacks of empty matrices, and empty stacks (the hardening review on #647)
 for shp in [(2, 0, 3), (2, 2, 0), (0, 2, 3), (0, 0, 0)]:
     Z = np.zeros(shp)
     u, s, vh = np.linalg.svd(Z)
@@ -76,13 +77,13 @@ for shp in [(2, 0, 3), (2, 2, 0), (0, 2, 3), (0, 0, 0)]:
 for shp in [(0, 2, 2), (3, 0, 0)]:
     Z = np.zeros(shp)
     print("square stack", shp, np.linalg.det(Z).shape, np.linalg.inv(Z).shape, [x.shape for x in np.linalg.qr(np.zeros(shp))])
-# a large empty stack: shapes only, no work or memory proportional to the matrix size (daybreak3 on #647 r2)
+# a large empty stack: shapes only, no work or memory proportional to the matrix size (the hardening review on #647 r2)
 Z = np.zeros((0, 10000, 10000))
 print("big empty stack", [x.shape for x in np.linalg.svd(Z)], np.linalg.svd(Z, compute_uv=False).shape, np.linalg.det(Z).shape, np.linalg.inv(Z).shape, [x.shape for x in np.linalg.qr(Z)], np.linalg.pinv(Z).shape, np.linalg.matrix_rank(Z).shape)
 for shp in [(0, 3, 3), (2, 0, 0)]:
     Z = np.zeros(shp)
     print("eig/eigh/slogdet/cholesky stack", shp, [x.shape for x in np.linalg.eig(Z)], [x.dtype.kind for x in np.linalg.eig(Z)], [x.shape for x in np.linalg.eigh(Z)], [x.shape for x in np.linalg.slogdet(Z)], np.linalg.cholesky(Z).shape)
-# empty matrices in norm, cond and pinv's dtype (sage2 on #647: NORM-1, COND-2, PINV-3)
+# empty matrices in norm, cond and pinv's dtype (the engine review on #647: NORM-1, COND-2, PINV-3)
 def err(f):
     try:
         r = f()
@@ -94,9 +95,26 @@ for shp in [(0, 3), (3, 0), (0, 0), (2, 0, 3)]:
     ax = (-2, -1)
     print("norm 2/-2/nuc/fro", shp, err(lambda: np.linalg.norm(Z, 2, axis=ax)), err(lambda: np.linalg.norm(Z, -2, axis=ax)), err(lambda: np.linalg.norm(Z, "nuc", axis=ax)), err(lambda: np.linalg.norm(Z, "fro", axis=ax)))
     print("cond", shp, err(lambda: np.linalg.cond(Z)), err(lambda: np.linalg.cond(Z, "fro")), err(lambda: np.linalg.cond(Z, -2)))
+# numpy#18527, including an empty batch of empty matrices
 for dt in (np.int64, bool, np.float32, np.float64):
-    print("pinv empty dtype", dt.__name__ if hasattr(dt, "__name__") else dt, np.linalg.pinv(np.zeros((0, 3), dtype=dt)).dtype, np.linalg.pinv(np.zeros((2, 2, 0), dtype=dt)).dtype)
-# pinv's dtype on an empty stack of nonempty matrices: float64, as NumPy's ordinary path (sage2/daybreak3 PINV-3b)
+    expected = np.float64 if sys.implementation.name == "pyjs" and dt in (np.int64, bool) else dt
+    for shape in ((0, 3), (2, 2, 0), (0, 0, 0)):
+        inverse = np.linalg.pinv(np.zeros(shape, dtype=dt))
+        assert inverse.dtype == expected and inverse.shape == shape[:-2] + shape[-2:][::-1]
+# pinv's dtype on an empty stack of nonempty matrices: float64, as NumPy's ordinary path (the engine and hardening reviews PINV-3b)
 for dt in (np.int64, bool):
     Z = np.zeros((0, 2, 2), dtype=dt)
-    print("pinv empty stack dtype", np.linalg.pinv(Z).dtype, np.linalg.pinv(Z, rcond=1e-10).dtype, np.linalg.pinv(Z, hermitian=True).dtype, np.linalg.pinv(np.zeros((0, 0, 0), dtype=dt)).dtype, np.linalg.pinv(Z).shape)
+    print("pinv empty stack dtype", np.linalg.pinv(Z).dtype, np.linalg.pinv(Z, rcond=1e-10).dtype, np.linalg.pinv(Z, hermitian=True).dtype, np.linalg.pinv(Z).shape)
+
+# #21954: the triangles disagree. Check the seeded random A above with the general eigensolver too.
+B = np.array([[1., 0.], [2., 1.]])
+batch = np.stack([B, B.T])
+for uplo in ("u", "U", "l", "L"):
+    show("eigh " + uplo, np.linalg.eigh(B, UPLO=uplo)[0])
+    show("eigvalsh " + uplo, np.linalg.eigvalsh(batch, uplo))
+for uplo, sym in [("u", np.triu(A) + np.triu(A, 1).T), ("l", np.tril(A) + np.tril(A, -1).T)]:
+    expected = np.sort(np.linalg.eigvals(sym))
+    print("eigvalsh vs eigvals", uplo, np.allclose(np.linalg.eigvalsh(A, UPLO=uplo), expected, rtol=1e-12, atol=0))
+for f in (np.linalg.eigh, np.linalg.eigvalsh):
+    for a, uplo in [(B, "X"), (batch, "UL"), (batch[:0], ""), (B + 1j, "X"), (B, None)]:
+        print(f.__name__, a.shape, repr(uplo), err(lambda: f(a, UPLO=uplo)))

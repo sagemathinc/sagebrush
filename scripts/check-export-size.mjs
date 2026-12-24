@@ -2,7 +2,7 @@
 // ceiling in web/workspace/export/size-ceiling.json, tightly: over its ceiling fails, and so does more than 1024 bytes
 // under it (the ceiling is then lowered in the same change, as a growth marker is).  The pages' own growth is the size
 // gate's (its cli/pyjs.cjs marker); this guards the lazy files themselves, which no core bundle row measures alone
-// (E1 r2, daybreak2's E1-D2-2).  Measured as CI builds them: bun 1.4.4, after `bun web/build.ts`.
+// (E1 r2, the hardening review's E1-D2-2).  Measured as CI builds them: bun 1.4.4, after `bun web/build.ts`.
 //   node scripts/check-export-size.mjs           check
 //   node scripts/check-export-size.mjs --print   the sizes now
 import { readFileSync, statSync } from "node:fs";

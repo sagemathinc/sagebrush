@@ -58,7 +58,7 @@ try:
     re.compile('(\n\n\\9')
 except re.PatternError as x:
     print(x, x.pos, x.lineno, x.colno)
-# astra's HOLD on 079989b6: zero repetitions are 0 wide, whatever the item
+# the correctness review's HOLD on 079989b6: zero repetitions are 0 wide, whatever the item
 # (CORR-079-1), in a look-behind and in every scan
 for p in [r'(?<=(?:a*){0})a', r'(?<=(?:a+){0})a', r'(?<=(a*){0})a', r'(?:a*){0}a*?', r'(a*){0}a*?', r'(?:(?:a*){0})a*?', r'a{0}a*?']:
     print(p, re.findall(p, 'a'), [m.span() for m in re.finditer(p, 'a')], re.sub(p, 'X', 'a'), re.split(p, 'a'))

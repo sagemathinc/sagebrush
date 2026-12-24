@@ -3,7 +3,7 @@
 // click only; their states written as `sagebrush latex run`'s results file (results v1, FILE.tex.results.json), which
 // the page then reads and shows as it shows the CLI's. This file is the part without a page: the session's script,
 // and how what it printed becomes the results.
-// An item that fails stops the rest, as in the CLI (@sagebrush's ruling, Nov 10, for every language): the script ends
+// An item that fails stops the rest, as in the CLI (the coordinator's ruling, Nov 10, for every language): the script ends
 // there, a refused item isn't sent nor anything after it, and each later item says so (BLOCKED, board's M4).
 // SECURITY: the items' code reaches the session only as base64 inside the script (never spliced into it as text); what
 // the session prints is parsed, never evaluated, and each result is checked here as the CLI checks it (the LaTeX's
@@ -37,9 +37,9 @@ const b64 = (s) => {
 // (_sx_prev: the previous Run's folder, whose modules go too; _sx_added: the sys.path entry a Run appended, the only
 //  one taken off: "/" and the runtime's own entries, there before, stay where they are)
 // (a result over its cap, or a plot that isn't an SVG (SVG_HEAD), fails in the script too, before the next item runs
-//  (daybreak3's STOP-RESULT-1 on #985): statesOf's own check says so, the same tests)
-// (the modules imported from the .tex's folder so far: printed with each item, before its result (daybreak3's
-//  ENGINE-DEPS-PARTIAL-1: a Run stopped later still records what its earlier results used; astra's DEP-PARTIAL-COMMIT-1:
+//  (the hardening review's STOP-RESULT-1 on #985): statesOf's own check says so, the same tests)
+// (the modules imported from the .tex's folder so far: printed with each item, before its result (the hardening review's
+//  ENGINE-DEPS-PARTIAL-1: a Run stopped later still records what its earlier results used; the correctness review's DEP-PARTIAL-COMMIT-1:
 //  a result printed is always after a line naming what it used), the last line counting; the results file records
 //  them with their hashes, so an edited helper's old results are never used (Codex W01))
 /** The session's script (run in Sage mode, so preparsed itself: it is written to mean the same after that): each item
@@ -281,7 +281,7 @@ export { wsReader, seenOf, checkedResults } from "./results-check.mjs";
 /** A Run's count for its status line: the items that ran (ok, raised or over a cap), and of those, how many failed;
  * a refused item, one after the session ended and one after a failure (blocked) never ran (board, #985). */
 export const tally = (states) => { const r = states.filter((x) => x.s !== "blocked" && x.ran !== false); return { ran: r.length, failed: r.filter((x) => x.s === "error").length }; };
-/** A Run's states, each item it didn't reach keeping its value from an earlier run (@sagebrush's ruling, Nov 12): one
+/** A Run's states, each item it didn't reach keeping its value from an earlier run (the coordinator's ruling, Nov 12): one
  *  after a failed item (blocked), or one the Run never got to (stopped, or the session ended), takes the earlier value
  *  of the same occurrence of its code (its key: the n-th item with a key takes the n-th earlier result with it), if
  *  that one was ok or kept already: stale, with why ("failed", "stopped" or "ended": the
@@ -316,7 +316,7 @@ export const resultsText = (states, deps = []) => JSON.stringify({ format: RESUL
  * only safe relative ones, at most DEPS_MAX; [] if it printed none. */
 export function parseDeps(out) {
   // (the last line counts; none at all, one not of the shape (a path not safe, too many), or a result with no line of
-  //  its own before it (astra's DEP-PARTIAL-COMMIT-1: what it used not named): null, the record incomplete: never read
+  //  its own before it (the correctness review's DEP-PARTIAL-COMMIT-1: what it used not named): null, the record incomplete: never read
   //  as an older results file's no record)
   let got = null, fresh = false;
   for (const line of String(out).split("\n")) {
@@ -336,7 +336,7 @@ export async function depsWith(rels, files, dir) {
   return out;
 }
 
-// ---- the session: in the runner, the opaque-origin sandbox, only (astra's LATEX-RUN-2)
+// ---- the session: in the runner, the opaque-origin sandbox, only (the correctness review's LATEX-RUN-2)
 // The board's siteEngine gives the runner a fallback, a plain worker of the page's own origin, for a frame that
 // doesn't start; this path has none: document code never runs in the page's origin. A runner that fails says so (its
 // status, "error: ..."), or doesn't start in startMs: the start fails with SANDBOX_FAILED, the kernel is stopped, and
@@ -356,7 +356,7 @@ export const NO_SANDBOX = "Run needs the sandbox Sagebrush runs code in, which t
 /** A Sage session, started once on the first call and kept; a start that fails is forgotten (the next call starts
  * again). `eng`: sandboxEngine(classes, base). Resolves to the kernel, ready; rejects with SANDBOX_FAILED.
  * `mount` (a share page's: [path, {url, sha256, size}][], the shared files its code may read): given to each worker
- * this session starts, after it is told it may change no file. get.dispose() ends the session for good (astra, daybreak3:
+ * this session starts, after it is told it may change no file. get.dispose() ends the session for good (the correctness review, the hardening review:
  * dispose wins over a start at every step): a kernel started is stopped, one starting is stopped at once and never
  * returned, an engine still loading makes none, and every call after it rejects, never returning a kernel. */
 export function sessionOf(eng, startMs = SANDBOX_START_MS, mount = null) {
@@ -365,7 +365,7 @@ export function sessionOf(eng, startMs = SANDBOX_START_MS, mount = null) {
     const mod = await eng.module();
     // (ended while the engine loaded: nothing made)
     if (get.disposed) throw new Error(SANDBOX_FAILED);
-    // (first, before anything runs: the document's code changes no file (astra's LATEX-RUN-2), the page writing the
+    // (first, before anything runs: the document's code changes no file (the correctness review's LATEX-RUN-2), the page writing the
     //  results file itself; and a new worker has none of the folder's files yet)
     // (a worker started again (after a stop, say): given the last admitted folder again, so a Run admitted against it
     //  never runs on an empty one)
@@ -405,7 +405,7 @@ export function sessionOf(eng, startMs = SANDBOX_START_MS, mount = null) {
   get.sent = new Set();
   get.snapshot = [];
   // (one Run at a time in the session: its folder put in, its script run, then the next; a Run of another document,
-  //  or one started while another still runs, never changes the files or the folder under it (astra))
+  //  or one started while another still runs, never changes the files or the folder under it (the correctness review))
   let turn = Promise.resolve();
   get.serial = (fn) => { const r = turn.then(fn, fn); turn = r.catch(() => {}); return r; };
   return get;
@@ -439,7 +439,7 @@ export async function folderFiles(ws, texPath, codes = [], lim = FOLDER_LIMITS) 
       // (files only in the cloud aren't given to Sage: counted, so the Run can say so (board's COPY advisory))
       if (e.remote) { remote++; continue; }
       if (want.size > lim.files) return tooMany();
-      // (one listed past what is left: refused unread (grader's Z7); each read bounded by what is left (daybreak3): a file
+      // (one listed past what is left: refused unread (the test review's Z7); each read bounded by what is left (the hardening review): a file
       //  grown since it was listed is refused, never read whole)
       let over = bytes + e.size > lim.bytes;   // (a size not listed: read, bounded)
       const got = over ? null : await ws.readUpTo(e.path, lim.bytes - bytes).catch((err) => { over = err?.code === "limit"; return null; });
@@ -475,7 +475,7 @@ export const runIn = (k, code, max) => new Promise((resolve) => {
   });
 });
 
-// ---- a Run, start to results file (astra's LATEX-RUN-1)
+// ---- a Run, start to results file (the correctness review's LATEX-RUN-1)
 // A Run whose page was closed or replaced, or that a newer Run has superseded (`current()` false), writes nothing:
 // checked after every wait, and once more inside the workspace's lock (write's admit) before the bytes are written.
 // The results file is pinned: an existing one is written only if it is still that file (its fid) at the revision just
@@ -504,7 +504,7 @@ export async function runAndSave(o) {
   }));
   if (!ran || stale()) return { stale: true };
   if (ran.moved) return { msg: "Not run: the .tex was moved meanwhile; press Run again" };
-  // (a distinct mark: runIn's own `stopped` is why a Run that ran ended early, its results still written (astra))
+  // (a distinct mark: runIn's own `stopped` is why a Run that ran ended early, its results still written (the correctness review))
   if (ran.stoppedBefore === true) return { msg: "Stopped before it ran" };
   const states = await statesAfter(o, ran);
   if (!states) return { stale: true };
@@ -563,12 +563,12 @@ function scriptRun(o, k, dir, before) {
     //  it; elsewhere this folds away)
     if (typeof __SB_LATEX_TEST__ !== "undefined" && __SB_LATEX_TEST__) await globalThis.__sbTexRunHold?.();
     if (stale()) return null;
-    // (this Run stopped (its own Stop) while it waited: nothing runs (astra's LATEX-QUEUE-STOP-1))
+    // (this Run stopped (its own Stop) while it waited: nothing runs (the correctness review's LATEX-QUEUE-STOP-1))
     if (o.stop?.aborted) return { stoppedBefore: true };
     if (before) {
       const b = await before();
       if (b !== undefined) return b;
-      // (admitted again after that wait, just before the script runs: a Run replaced or stopped meanwhile runs nothing (astra))
+      // (admitted again after that wait, just before the script runs: a Run replaced or stopped meanwhile runs nothing (the correctness review))
       if (stale()) return null;
       if (o.stop?.aborted) return { stoppedBefore: true };
     }
@@ -586,7 +586,7 @@ function scriptRun(o, k, dir, before) {
 }
 /** A Run's states from what its script printed, an item it didn't reach keeping its value (keepLast); null if the Run
  * went stale meanwhile. An item's @interacts are checked by the interact chunk's interactsOf: fetched only when the
- * session returned one, so a document without any never fetches it (daybreak2's SIZE design for the Beamer plan's
+ * session returned one, so a document without any never fetches it (the hardening review's SIZE design for the Beamer plan's
  * PR 3); not there, none kept. */
 async function statesAfter(o, ran) {
   const got = parseOutput(ran.out);

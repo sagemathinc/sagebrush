@@ -34,10 +34,12 @@ async function site() {
   try {
     const serve = startServe(() => (server = spawn("python3", [join(here, "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] })));
     const upstream = await serve.port;
-    const s = { asked: [], served: [], tamper: false };
+    const s = { asked: [], served: [], tamper: false, open: 0 };
     front = createServer((req, res) => {
       const path = new URL(req.url, "http://x").pathname;
       s.asked.push(path);
+      s.open++;
+      res.once("close", () => { s.open--; });
       const up = request({ host: "127.0.0.1", port: upstream, path: req.url, method: req.method, headers: { ...req.headers, "if-none-match": "", "if-modified-since": "" } }, (r) => {
         if (path === "/sagebrush-app.js") s.served.push({ status: r.statusCode, tampered: false, length: 0, whole: 0 });
         if (path !== "/sagebrush-app.js" || r.statusCode !== 200) { res.writeHead(r.statusCode, r.headers); return r.pipe(res); }
@@ -95,10 +97,23 @@ async function visit(withSW) {
   };
   const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
   const ev = async (expression) => (await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true })).result?.value;
+  // (a state waited for, polled until it holds or the bound passes)
   const until = async (expr, ms = 30000) => { for (let i = 0; i < ms / 100; i++) { if (await ev(expr)) return true; await sleep(100); } return false; };
   const ready = () => until("document.querySelector('#status')?.textContent.startsWith('ready')", 60000);
   const name = withSW ? "service worker, its caches emptied:" : "no service worker:";
-  const load = async () => { logs.length = 0; refused.length = 0; s.asked.length = 0; s.served.length = 0; await send("Network.clearBrowserCache"); await send("Page.reload", { ignoreCache: false }); await sleep(1000); };
+  // (the page loaded anew.  The page before it may still be fetching in the background (a /lib/ chunk), and a request of
+  // its own, made after the lists are cleared, would count as the new page's: so it is left first, for an empty page,
+  // and the lists are cleared once the site has had no request open for half a second)
+  const load = async () => {
+    await send("Page.navigate", { url: "about:blank" });
+    let quiet = 0;
+    for (let i = 0; i < 600 && quiet < 10; i++) { await sleep(50); quiet = s.open === 0 ? quiet + 1 : 0; }
+    ok(quiet === 10 && (await ev("location.href")) === "about:blank", `${name} (the page before is gone, and nothing of it is being fetched)`);
+    logs.length = 0; refused.length = 0; s.asked.length = 0; s.served.length = 0;
+    await send("Network.clearBrowserCache");
+    await send("Page.navigate", { url: s.url });
+    await sleep(1000);
+  };
   try {
     await send("Page.enable");
     await send("Runtime.enable");
@@ -116,8 +131,14 @@ async function visit(withSW) {
     ok(await ready(), `${name} the right bytes: the notebook is ready`);
     if (withSW) {
       ok(await until("navigator.serviceWorker.controller !== null", 60000), `${name} (the service worker controls the page)`);
-      // (it has kept nothing: whatever it is asked for comes from the network)
-      ok(await ev("caches.keys().then((ks) => Promise.all(ks.map((k) => caches.delete(k)))).then(() => caches.keys()).then((ks) => ks.length === 0)"), `${name} (its caches emptied)`);
+      // (it has kept nothing: whatever it is asked for comes from the network.  The worker still writes its caches
+      // after it controls the page (its activate's package cache; a chunk the page fetched, kept in the background), so
+      // one delete-then-look could meet a write landing in between (CI run 48936952584): its activate settled first,
+      // then emptied until a look finds none, bounded; never a fixed delay.  A chunk kept after that changes none of
+      // the rows below: only a copy of the app's script would, and the row "hasn't kept those bytes" looks for one.)
+      const settled = await until("navigator.serviceWorker.getRegistration().then((r) => r?.active?.state === 'activated' && !r.installing && !r.waiting)", 60000);
+      const emptied = await until("caches.keys().then((ks) => Promise.all(ks.map((k) => caches.delete(k)))).then(() => caches.keys()).then((ks) => ks.length === 0)", 30000);
+      ok(settled && emptied, `${name} (its caches emptied, its activate settled first): ` + JSON.stringify({ settled, emptied, left: emptied ? [] : await ev("caches.keys()") }));
     } else {
       ok((await ev("navigator.serviceWorker.controller === null")), `${name} (no service worker controls the page)`);
     }

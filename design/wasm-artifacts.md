@@ -4,9 +4,12 @@ Status: implemented (sections 1 to 11), and since Nov 28 2026 section 13: **a pu
 master's CI commits it after the merge. Where an earlier section says a pull request commits its pin, or a stale pin
 fails a run, section 13 replaces it.
 
-**Since the decision-tree kernel (Nov 2026) there are five modules:** `sagebrush-skltree.wasm`, built by
+**Since the browser cloud core (Dec 2026) there are six modules** (`sagebrush-cloud-core.wasm`, built by
+`scripts/build-cloud-core.mjs` from `cloud-core/`, its own crate with the same pinned toolchain; see section 13,
+"Adding a module"). **Since the decision-tree kernel (Nov 2026) there were five:** `sagebrush-skltree.wasm`, built by
 `scripts/build-skltree.mjs` (engine/skltree), joined the four below under the same rule. Where this design says
-"four", read "five": `pins.json` names exactly the five, and every check covers all five.
+"four" or "five", read "six": current pins name all six (pending ones may omit a module just added: section 13,
+"Adding a module"), and every check covers all six.
 
 The four WebAssembly modules in `wasm/` are build outputs of Rust code in `engine/`:
 
@@ -134,8 +137,8 @@ Whether a job waits for `engine-wasm` follows from that decision, never from dis
   covers the engine jobs, `checks` (the size records), node-tests, web-browser and modes, all of which can exercise
   the engine. Then:
   - **the artifact matches the PR's pin:** the jobs run pinned (the artifact is the pinned bytes);
-  - **it doesn't, on a pull request:** only the named engine test jobs (`engine-node`, `engine-language`,
-    `engine-modes`) run, in fresh mode, labelled, to show the author what the change does. `checks` (the size
+  - **it doesn't, on a pull request:** only the named engine test jobs (`node-tests` and `language-node` on the engine pass, which
+    replaced `engine-node` and `engine-language`, and `engine-modes`) run, in fresh mode, labelled, to show the author what the change does. `checks` (the size
     gate), and every other reader, fail with "the pin is stale: commit the pins.json lines this run printed".
   - **it doesn't, on a dispatch (the landing gate), a master push or the schedule:** an error, as today's
     `check-fresh-wasm.mjs`.
@@ -290,7 +293,7 @@ the limits without it.
 | PyPI (`pypi.yml`, `pypi-mcp.yml`) | doesn't read `wasm/` (native extension) | unchanged |
 | CI jobs | the committed files; the engine jobs overlay the fresh engine module | section 4 |
 | `scripts/ci-local.py`, `scripts/test-all.sh`, `scripts/build-all.sh` | the committed files; `ci-local.py` restores the committed engine after its own build, and `build-all.sh` reports whether its fresh engine matches the committed one | fetch first and print each module's state; both compare with the pin instead |
-| the size gate (`size-base`, `checks`) | `web/dist`, built from the committed files | `size-base`: the base commit's published pins; `checks`: the head's pinned modules (section 4). Same bytes, same governed rows. |
+| the size gate (`size-base`, `size-totals`) | `web/dist`, built from the committed files | `size-base`: the base commit's published pins; `size-totals`: the head's pinned modules (section 4). Same bytes, same governed rows. |
 | tests that read `wasm/` (`test/engine-retire.test.ts`, `test/png.test.ts`, `test/nd-wasm.test.ts`, `engine/web/tests/wasm_designated.mjs`, `engine/bench/run_wasm.cjs`) | the committed files | the files of the run's mode |
 
 ## 8. Checks, and their planted controls
@@ -427,8 +430,6 @@ Removing the `.mjs` changes 1,071 refs: every tag, and every branch whose histor
    explicit list that a maintainer approves. Fewer refs to rewrite.
 6. **Inventory the commit SHAs that files use.** Search tests, scripts and fixtures for SHAs passed to git
    (`git show`, `rev-parse`, `cat-file`, and fields like `"commit"` and `"rev"`). Known so far:
-   - `test/arraybuffer-sites.base.json`'s `header.commit` (`c7f538f9...`), which
-     `test/arraybuffer-sites.test.ts` recomputes and fetches;
    - `07b50cf5` in `web/share/test-share.mjs` and `web/cloud/share/test-share.mjs`, which print SKIP without it;
    - `test/limit-sweep/manifest.json`'s `rev` (`8a0cc5d6...`).
 
@@ -511,6 +512,11 @@ the modules are built from (`SOURCE_PATHS` in `scripts/wasm-modules.mjs`: `engin
 the five builders with the installer they import, and what cargo reads above `engine/`: the root `.cargo/` (its
 `config.toml` or legacy `config`; cargo merges every parent's) and a root `Cargo.toml` and `Cargo.lock`, absent today
 and counted as absent. `scripts/engine-cache.mjs` keys its builds by the same paths).
+Less what no module is built from (`SOURCE_EXCLUDED`, Dec 12 2026): `engine/py`, the native Python module and
+the pure-Python package beside it, but not its `Cargo.toml`, so a `_sagelib` edit no longer makes the pins pending.
+`scripts/test-wasm-source-excluded.mjs`, in the checks job of every ci run, fails, naming the crate and file, if a
+module's crate ever depends on, includes or reads an excluded path. Each engine crate's integration tests are left out
+too (section 14).
 `wasm/pins.json` isn't one of them, so committing it keeps the source. Any checkout can tell, with no network and no
 build, which state its pins are in (`pinsState`, `node scripts/wasm-pins.mjs --state`):
 - **current:** they record this commit's own source, so they are its build;
@@ -545,7 +551,28 @@ engine moves).
 
 **A pull request doesn't change `wasm/pins.json`** (`wasm-pins.mjs --pr-check`, in the `changes` job). The one
 exception is pins that are current for the merge commit, which CI then checks against its own build: a pins-only pull
-request, the manual path while no pins App is configured.
+request: the pin's own pull request from `pins/auto` (below), or the manual path while no pins App is configured.
+
+**Adding a module** (Dec 15 2026; the browser cloud core, `sagebrush-cloud-core.wasm`, is the first since this
+section). A new name in `MODULES` has no pin until master's pin commit after its merge, and the rule above stands: the
+pull request that adds it doesn't write `wasm/pins.json`. So, until that pin commit:
+- **Pins that omit a module of `MODULES` are pending, always.** `readPins` (`scripts/wasm-modules.mjs`) reports the
+  pins, their state and the omitted (`unpinned`) modules. Pins are current only when they record this very source
+  *and* pin every module, so the exact set returns at master's pin commit, which writes every module's pin
+  (`formatPins` covers all of `MODULES`). A release (`wasm-fetch.mjs --release`) therefore refuses pins that omit one.
+- **The strict readers keep the exact set:** `parsePins` and `loadPins` by default. Only `readPins` accepts an omission,
+  and even it refuses a name outside `MODULES` or pins without the engine's.
+- **Every reader of pending pins uses this run's own build of an omitted module, or fails naming it.** None falls back
+  to nothing:
+  - the artifact policy labels the module's build fresh, with no pin yet, and still refuses it on a tag;
+  - the module check never calls it pinned (local mode uses a labelled local build; otherwise it errors with the
+    builder to run);
+  - `wasm-fetch.mjs` refuses before any request (nothing is published for it);
+  - the fresh-build check reports it as having no pin yet;
+  - `--verify-published` checks the pins that exist and names the unpinned module;
+  - size-base already reads the base's own set (`baseModules`).
+- `scripts/test-wasm-new-module.mjs` holds these rules, row by row. `scripts/test-wasm-pin-commit.mjs` starts from
+  master's pins without the new module, and checks that the first pin commit pins it.
 
 **Master's pin commit** (the `wasm-pins` job, `scripts/wasm-pin-commit.mjs`). After a push to master whose pins aren't
 this commit's build:
@@ -556,17 +583,42 @@ this commit's build:
    - the artifact is this run's;
    - the pins don't already record this source with this build (then there is nothing to do);
    - they don't record this source with other bytes (then a person must look).
-3. It writes `wasm/pins.json` for the build, with the source, and commits exactly that file.
-4. It pushes the commit as a fast-forward of the run's commit, never forced. When master has moved on, the push is
-   refused and nothing changes: the newer commit's own run pins it. Its concurrency group keeps one job at a time, and
-   the newest pending run always runs.
-5. The push starts the pin commit's own CI run. `ci-paths.mjs` sees a push to master changing only `wasm/pins.json`
-   (`pin_commit`), so no test runs again, as for a push the merge queue already tested. Its modules are still built,
-   and since its pins now record its source, the run fails unless the build equals them.
+3. It writes `wasm/pins.json` for the build, with the source, and commits exactly that file on the run's commit.
+4. **It sends the commit through the merge queue, never pushing master** (Nov 29 2026: a direct pin push reset every
+   queued group, and threw away 76 minutes of the head group's CI). It uses one branch, `pins/auto`, written only by
+   the App, and at most one open pull request from it:
+   - **The open pull request already has these pins.** If it is queued or has auto-merge on, nothing is done.
+     Otherwise it is queued now, as its head, so a run whose queueing failed is completed by the next run.
+   - **No pull request yet, or one with an older pin.** In this order:
+     - the older pin's entry is dequeued (one already in a merge group can't be, and the force-update drops it);
+     - its auto-merge is turned off;
+     - `pins/auto` is force-updated to the new pin commit and read back;
+     - the pull request is opened, or its text updated;
+     - auto-merge is turned on with `expectedHeadOid` set to the pin commit. The queue then takes exactly the commit
+       checked here, once its checks pass.
+   - **Any failure** fails the job, with nothing queued unchecked: two open pin pull requests, a branch that doesn't
+     read back, or a refused queueing.
 
-**The pins App.** Master's ruleset requires a pull request and the merge queue, with no bypass, so the job pushes as a
-GitHub App: one with Contents read and write on this repository only, and the ruleset's one bypass actor. Its client id
-is the repository variable `SB_PINS_APP_CLIENT_ID`. Its private key is the secret `SB_PINS_APP_KEY` of the environment
+   Its concurrency group keeps one job at a time, and the newest pending run always runs.
+5. **The pin's pull request and its queue group.**
+   - On the pull request, `--pr-check` accepts the pins only while they are current for the merge commit. A pin
+     whose source master has since moved past is refused there, and waits for the next push's job to replace it.
+   - In the queue, `ci-paths.mjs` sees a group whose whole diff from its target branch (the group head's diff from
+     its merge-base with `origin/master`, renames as a deletion and an addition) is exactly `wasm/pins.json`
+     (`pin_group`). So no test runs again. Its modules are still built and checked against the pins: pins of this
+     source with other bytes fail.
+   - Its diff from the group's own `base_sha` is not enough. When queue entries are stacked, `base_sha` is the
+     previous entry's head, and the queue merges every entry under a green head. A pin group stacked on entries whose
+     own groups failed would then skip every suite, pass, and merge them all (a census failure reached master that
+     way on Dec 2 2026). Stacked on unmerged entries, the pin group runs the full tier like any other group.
+   - A push to master that changes only `wasm/pins.json` (`pin_commit`), as the merged pin's squash commit does, also
+     runs no test again.
+
+**The pins App.** The job acts as a GitHub App, on this repository only: Contents read and write (for `pins/auto`)
+and Pull requests read and write (the pin's pull request, and its queueing). The job's token requests exactly these two
+permissions. Master moves only through the merge queue, so once the first pin has landed through the queue, the App is
+removed from the ruleset's bypass list. That is a maintainer's change, made with the ruleset JSON before and after.
+Its client id is the repository variable `SB_PINS_APP_CLIENT_ID`. Its private key is the secret `SB_PINS_APP_KEY` of the environment
 `wasm-pins`, whose deployment branches are master only, as with `wasm-publish`. Pull request and queue runs never reach
 the job or the key. A maintainer creates the App and the environment.
 
@@ -580,3 +632,33 @@ records the source.
 - unpinned bytes never reach a release;
 - only master's push publishes, and only the App, from master's push, writes a pin.
 
+## 14. A crate's integration tests aren't part of the source (Dec 22 2026)
+
+Every change to an engine crate's integration tests (`engine/<crate>/tests/`) used to change the source, so a pull
+request that only added tests made master's pins pending. Cargo compiles those files only for `cargo test`, never into
+a module.
+
+**The rule, "wasm-source v3"** (`scripts/wasm-modules.mjs`: `SOURCE_EXCLUDED_TESTS`, beside `SOURCE_EXCLUDED`). Each
+source path has an id, whose form depends on the rules and on what git has at the path:
+- nothing there: `-`;
+- a file, or a directory the rules exclude nothing under (`.cargo`, `cloud-core`): its git object id. An empty tree has
+  one too, so it is neither absent nor a listing's hash;
+- a directory the rules exclude something under (`engine`): `less-excluded:` and the sha256 of its recursive listing
+  without the excluded files, even when none is excluded or none is left. So a crate's first test added, or its last
+  one removed, leaves the id as it was.
+
+Excluded means a crate's own `tests/` directory and nothing deeper: `src/tests/` is compiled with its crate and still
+counts. So do `cloud-core/tests/`, examples and benches.
+
+**One implementation.** The DEV deploy's planner (`web/cloud/auto-dev/pins.mjs`) runs this file's own `sourceOf` for a
+commit with the same rule, and calls a commit with any other rule past v1 pending. Its tests compare the two readers on
+explicitly empty trees.
+
+**What keeps it true.** `scripts/test-wasm-source-excluded.mjs`, on every ci run, fails if a file that can be built into
+a module reads anything in a crate's `tests/`: an include, `#[path]`, a `build.rs`, a manifest's path, a symlink or a
+build script. Examples and benches may (five of `engine/group`'s do), and no other file may read those. What the test
+can't resolve fails: a build script in a module's crate, unless its content is listed as reviewed (none has one), and
+any string naming a `tests/`, `examples/` or `benches/` directory, however the path is put together, unless it is listed
+or is the plain argument of an include that stays under the file's own directory.
+
+The switch changes the source once: master's pins are pending from the merge to the next pin commit.

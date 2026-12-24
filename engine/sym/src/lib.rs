@@ -4,6 +4,7 @@
 //! calculus on them.
 
 pub mod api;
+mod certified;
 pub mod definite;
 pub mod diff;
 pub mod err;
@@ -21,6 +22,7 @@ pub mod ops;
 pub mod parse;
 pub mod poly;
 pub mod mpoly;
+pub mod mpnum;
 pub mod print;
 pub mod qpoly;
 pub mod rewrite;
@@ -29,6 +31,7 @@ pub mod series;
 pub mod simplify;
 pub mod solve;
 pub mod special;
+pub mod zero;
 
 pub use err::{catch, SymError};
 pub use expr::Expr;

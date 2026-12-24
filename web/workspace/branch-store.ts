@@ -17,7 +17,7 @@ import { sha256Hex as bytesHash } from "./sha256-hex";
 import type { Canon } from "./branch-canon";
 
 const MiB = 1024 * 1024;
-/** Lifetime bounds of a workspace's branch history, and of what a review carries (astra's point 6). */
+/** Lifetime bounds of a workspace's branch history, and of what a review carries (the correctness review's point 6). */
 export const STORE_LIMITS = Object.freeze({
   /** commits on one branch, the first (its base) included */
   commits: 200,

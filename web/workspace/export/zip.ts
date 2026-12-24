@@ -8,7 +8,7 @@
 // A member is at most 200 MiB (its kind's cap) and is in memory once read, so no member's own sizes need Zip64; an
 // offset past 4 GiB does, and gets a Zip64 extra field in its central record.
 //
-// The slices (E1 r2a heap plan r2c §3, astra's H-A2): a slice is a 1 MiB buffer and its valid length; each spool and
+// The slices (E1 r2a heap plan r2c §3, the correctness review's H-A2): a slice is a 1 MiB buffer and its valid length; each spool and
 // the archive keep two, recycled.  A flush hands the buffer over with its valid length; whoever takes it touches only
 // [0, length) and gives the buffer back (the worker transfers it back in its reply; the picker's write is awaited; a
 // Blob copies it), and the slice is free only then.  Meanwhile the other slice is written; before a slice is reused
@@ -28,7 +28,7 @@ export const ZIP_OUT = 256 * 1024;
 export const DEFLATE_FEED = 256 * 1024;
 
 export class ExportStopped extends Error {
-  /** `plain`: `why` is a whole sentence, shown as it is (the no-OPFS refusal, @sagebrush's condition) */
+  /** `plain`: `why` is a whole sentence, shown as it is (the no-OPFS refusal, the coordinator's condition) */
   constructor(public why: string, public plain = false) { super(why); }
 }
 
@@ -66,7 +66,7 @@ export class ExportWorker {
   private n = 0;
   private waiting = new Map<number, [(v: any) => void, (e: Error) => void]>();
   private stopped = false;
-  /** (astra's E1 code R3) why the worker can't be used any more: it failed (its module didn't load, or it threw), and
+  /** (the correctness review's E1 code R3) why the worker can't be used any more: it failed (its module didn't load, or it threw), and
    * every request then, and every one after, is refused at once, never left waiting */
   failed: string | null = null;
   constructor(private w: Worker) {
@@ -87,7 +87,7 @@ export class ExportWorker {
     this.waiting.clear();
   }
   ask<T = unknown>(op: string, args: Record<string, unknown> = {}, transfer: Transferable[] = []): Promise<T> {
-    // (a stopped or failed worker answers nothing: refused at once, never left waiting (astra's E1-A3, E1 code R3))
+    // (a stopped or failed worker answers nothing: refused at once, never left waiting (the correctness review's E1-A3, E1 code R3))
     if (this.failed) return Promise.reject(new Error(this.failed));
     if (this.stopped) return Promise.reject(new Error("the export's worker was stopped"));
     const id = ++this.n;
@@ -97,7 +97,7 @@ export class ExportWorker {
       try { this.w.postMessage({ id, op, ...args }, transfer); } catch (e) { this.waiting.delete(id); no(e as Error); }
     });
   }
-  /** A Cancel ends every request waiting on the worker at once (astra's E1-A4): each rejects as cancelled, and its
+  /** A Cancel ends every request waiting on the worker at once (the correctness review's E1-A4): each rejects as cancelled, and its
    * late answer is ignored.  The worker takes requests one at a time, in order (worker.ts), so a cleanup asked after
    * the Cancel runs after whatever was still running there. */
   cancelOn(signal: AbortSignal) {
@@ -166,7 +166,7 @@ export class OpfsSink implements Sink {
     // (the disk-backed File, handed to the download; the scratch file is removed once the download has its bytes:
     // the promise returned settles then, and the caller keeps the worker (and the export's lock) until it does)
     const file = await this.fileOf();
-    // (astra's E1 code R2: the handoff called here, not inside a promise's executor, so a failure before the download
+    // (the correctness review's E1 code R2: the handoff called here, not inside a promise's executor, so a failure before the download
     // starts rejects close(): nothing is committed and the abort removes the scratch file.  Only once it has started is
     // the delayed removal what is left to happen)
     let done!: () => void;

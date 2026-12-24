@@ -6,7 +6,7 @@ True Thing(2)
 6 True mine True
 Twice x.
 Thing(7)
-Thing(4) True False TypeError
+Thing(4) True False no error: True
 AttributeError
 7
 True True

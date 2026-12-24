@@ -7,8 +7,8 @@ implementation. Run each question three times, before and after, using
 
 ```
 python3 bench/readability/run.py --sha COMMIT \
-  --out /scratch/readability-results/before \
-  --work /scratch/readability-sessions --jobs 3
+  --out out/before \
+  --work out/sessions --jobs 3
 ```
 
 Run the harness in a project terminal. It follows the existing L1 evaluation
@@ -61,9 +61,9 @@ metadata in addition to the fields printed by `examples/bnf.rs`.
 cargo build --release --locked --manifest-path bench/readability/corpus/Cargo.toml
 python3 bench/readability/corpus.py --sha COMMIT \
   --binary bench/readability/corpus/target/release/readability-corpus \
-  --out /home/user/readability-before
+  --out out/corpus-before
 python3 bench/readability/corpus.py --compare \
-  /home/user/readability-before /home/user/readability-after
+  out/corpus-before out/corpus-after
 ```
 
 The driver removes `QCL_*` settings from each child process so the comparison

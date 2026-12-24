@@ -1,5 +1,5 @@
 // ci: web-runner order=122 chrome
-// shutil and its os calls on the browser's file system (P3b-2, the design note astra and daybreak2 cleared), in
+// shutil and its os calls on the browser's file system (P3b-2, the design note the correctness and hardening reviews cleared), in
 // headless Chromium against the built worker (web/worker.ts, web/shims/fs.ts):
 //   - test/shutil_cases.py, run in a worker, prints what CPython 3.14 prints for it, line for line;
 //   - descriptors keep their file through a rename, an unlink and a replacement, as CPython's do (IDENTITY, against
@@ -41,7 +41,7 @@ const IDENTITY = [
   "print(sorted(os.listdir('.')))",
 ].join("\n");
 const cpyDir = (tag) => mkdtempSync(join(tmp, `cpy-${tag}-`));
-const cpython = (code, tag) => execFileSync("python3", ["-c", code], { cwd: cpyDir(tag), encoding: "utf8", env: { PATH: process.env.PATH ?? "", HOME: tmp } });
+const cpython = (code, tag) => execFileSync("python3", ["-c", code], { cwd: cpyDir(tag), encoding: "utf8", env: { PATH: process.env.PATH ?? "", HOME: tmp, ...(process.env.LD_LIBRARY_PATH ? { LD_LIBRARY_PATH: process.env.LD_LIBRARY_PATH } : {}) } });
 const wantCases = cpython(CASES, "cases"), wantIdentity = cpython(IDENTITY, "id");
 const serve = spawn("python3", [join(here, "serve.py"), "0"], { stdio: ["ignore", "pipe", "inherit"] });
 const port = await new Promise((r) => serve.stdout.once("data", (d) => r(Number(String(d).trim().split(/\s+/).pop()))));
@@ -212,7 +212,7 @@ try {
   check(dl[3] === "NotImplementedError dir_fd unavailable on this platform" && dl[4] === dl[3], `os.stat and os.lstat with dir_fd: NotImplementedError (${dl[3]}; ${dl[4]})`);
   check((await log("perm")).changed.length === 0, "the page was told of no change for them");
 
-  // ---- the bounds (design note §Allocations, astra's OPEN-FLAGS-1): flags beyond a C int refused before any effect; a
+  // ---- the bounds (design note §Allocations, the correctness review's OPEN-FLAGS-1): flags beyond a C int refused before any effect; a
   // descriptor's file at most a bytes object's 2**32 - 1 bytes, a seek past it EINVAL and a write past it EFBIG, with
   // nothing allocated or changed; a read's result exactly the bytes read, a count no bytes object holds MemoryError
   const BOUNDS = [

@@ -1,5 +1,5 @@
-// Confinement phase 2: what a document's code may change, as both sides decide it (design: PACKET-r3, astra's and
-// daybreak3's DESIGN CLEAR). Pure: the worker's check (web/worker.ts, with web/shims/fs.ts) and the page's ceilings
+// Confinement phase 2: what a document's code may change, as both sides decide it (design: PACKET-r3, the correctness review's and
+// the hardening review's DESIGN CLEAR). Pure: the worker's check (web/worker.ts, with web/shims/fs.ts) and the page's ceilings
 // and admission (web/index.html makeKernel) share these, and web/notebook/test-confine.mjs pins them.
 //   - A write tree is a canonical folder ("/", or "/a/b"); it covers itself and what is below it, by path segment.
 //   - The state of a list: "on" (it has "/"), "scoped" (some folders), "off" (none).

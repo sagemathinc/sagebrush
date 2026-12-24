@@ -75,6 +75,9 @@ body.wsfiles .tex-page { left: 272px; }
 .tex-page .page .p { margin: 0; text-indent: 1.5em; text-align: justify; hyphens: auto; }
 .tex-page .page .p.ni, .tex-page .page .ni { text-indent: 0; }
 .tex-page .page .ch { display: block; }
+.page.tex-preview { position: relative; contain: paint; overflow-x: auto; }
+html.tex-print .page.tex-preview { contain: none; overflow: visible; }
+@media print { .page.tex-preview { contain: none; overflow: visible; } }
 .tex-page .page .ch + .ch > .p { margin-top: .35em; }
 .tex-page .page h1, .tex-page .page h2, .tex-page .page h3, .tex-page .page h4 { font-weight: 700; line-height: 1.2; margin: 1.4em 0 .6em; }
 .tex-page .page h1.chapter { font-size: 1.9em; margin-top: 2.2em; }
@@ -88,7 +91,8 @@ body.wsfiles .tex-page { left: 272px; }
 .tex-page .titleblock { text-align: center; margin: 1em 0 2em; }
 .tex-page .titleblock .title { font-size: 1.75em; margin-bottom: .6em; }
 .tex-page .titleblock .author { font-size: 1.15em; }
-.tex-page .titleblock .auth { display: inline-block; margin: 0 1em; }
+.tex-page .titleblock .auth sup { line-height: 0; }
+.tex-page .titleblock .auth { display: inline-table; margin: 0 1em; }
 .tex-page .titleblock .date { margin-top: .4em; font-size: 1.05em; }
 .tex-page .titleblock .thanks { font-size: .8em; margin-top: 1em; text-align: left; }
 .tex-page .abstract { margin: 1.2em 3em; font-size: .93em; }
@@ -140,6 +144,12 @@ body.wsfiles .tex-page { left: 272px; }
 .tex-page .minipage { display: inline-block; vertical-align: middle; }
 .tex-page .minipage.va-t { vertical-align: top; }
 .tex-page .minipage.va-b { vertical-align: bottom; }
+.tex-page .bcols { white-space: nowrap; margin: .3em 0; }
+.tex-page .bcols > .minipage { white-space: normal; }
+.tex-page .bcols > .col-t { vertical-align: baseline; baseline-source: first; }
+.tex-page .bcols > .col-b { vertical-align: baseline; baseline-source: last; }
+.tex-page .bcols > .col-T { vertical-align: top; }
+.tex-page .bcols > .col-c { vertical-align: middle; }
 .tex-page .minipage .p { text-indent: 0; }
 .tex-page ul.list, .tex-page ol.list { list-style: none; margin: .5em 0; padding-left: 2.2em; }
 .tex-page ul.list li, .tex-page ol.list li { position: relative; margin: .2em 0; }
@@ -256,6 +266,29 @@ body.wsfiles .tex-page { left: 272px; }
 .tex-page .slide-head .cur, .tex-page .slide-side .cur { opacity: 1; font-weight: bold; }
 .tex-page .slide.sbar { padding-left: 21%; }
 .tex-page .slide > .slide-side { position: absolute; inset: 0 auto 0 0; width: 20%; box-sizing: border-box; padding: .5em .4em; background: #e6e6f2; color: #2d2da0; font-size: calc(var(--sfs) * .6cqw); }
+.tex-page .slide.th-metro { background: #fafafa; color: #23373b; }
+.tex-page .th-metro > .slide-title { display: flex; flex-direction: column; justify-content: center; box-sizing: border-box; min-height: 2.5em; padding: .2em 1em; font-size: calc(var(--sfs) * 1.1cqw); font-weight: bold; background: #23373b; color: #fafafa; }
+.tex-page .slide > .mprog { flex-shrink: 0; height: .15cqw; }
+.tex-page .mprog > div { height: 100%; }
+.tex-page .slide > .mfoot { position: absolute; right: 1.9cqw; bottom: 2.2cqw; font-size: calc(var(--sfs) * .75cqw); }
+.tex-page .th-metro .alert { color: #eb811b; }
+.tex-page .th-metro .lbl { font-family: Arial, "Helvetica Neue", sans-serif; }
+.tex-page .th-metro .bblock { box-shadow: none; border-radius: 0; }
+.tex-page .th-metro .bblock-title, .tex-page .th-metro .bblock-body { background: none; color: inherit; padding: 0; }
+.tex-page .th-metro .bblock-title { font-weight: bold; }
+.tex-page .th-metro .bblock.alertblock .bblock-title { background: none; color: #eb811b; }
+.tex-page .th-metro .bblock.exampleblock .bblock-title { background: none; color: #14b03d; }
+.tex-page .slide.th-metro.mstand { background: #23373b; color: #fafafa; }
+.tex-page .mstand .slide-body { align-items: center; text-align: center; }
+.tex-page .mstand .slide-body .p { text-align: center; }
+.tex-page .th-metro.titlesl .slide-body { padding: 0 6.25cqw; }
+.tex-page .th-metro .titleblock { text-align: left; }
+.tex-page .th-metro .titleblock .title { color: inherit; font-weight: bold; font-size: 1.44em; }
+.tex-page .th-metro .titleblock .subtitle { margin-top: .9em; }
+.tex-page .th-metro .titleblock .auth { margin: 0; }
+.tex-page .th-metro .titleblock .mrule { height: .15cqw; margin: 1.9em 0 2.2em; }
+.tex-page .th-metro .titleblock .author, .tex-page .th-metro .titleblock .date { font-size: .8em; margin-top: .5em; }
+.tex-page .slide .titleblock .subtitle { font-size: .9em; }
 </style>
 <style>
 body { margin: 0; background: #eef0f2; }
@@ -274,7 +307,7 @@ body { margin: 0; background: #eef0f2; }
 <body><div class="tex-page sb-standalone"><div class="page tex-preview">
 <h2 id="sec-1">TikZ and pgfplots</h2>
 <div class="p ni"><span class="it">In this preview:</span> TikZ pictures are drawn: their paths (lines, curves, circles and arcs, grids, arrows), styles, transforms, <span class="tt">\foreach</span>, and their nodes, the text in a picture, typeset like the preview’s mathematics. pgfplots isn’t drawn yet: its picture shows as a placeholder naming what it needs. A full LaTeX run draws it.</div>
-<div class="center"><div class="p al-c"><span class="tikz" data-box="-45.72 -45.72 45.72 45.72" style="display:inline-block;position:relative;vertical-align:baseline;width:91.45pt;height:91.45pt"><svg width="91.45pt" height="91.45pt" viewBox="0 0 91.45 91.45" style="display:block;overflow:visible"><defs><marker id="tk2" markerUnits="userSpaceOnUse" refX="0" refY="0" orient="auto-start-reverse" overflow="visible"><path d="M-2.08 -2.4C-1.52 -0.94 -0.62 -0.26 0 0C-0.62 0.26 -1.52 0.94 -2.08 2.4" fill="none" stroke="rgb(0,0,0)" stroke-width="0.4" stroke-linecap="round" stroke-linejoin="round"/></marker></defs><path d="M3.04,88.4M3.04,88.4M88.4,3.04M17.27,88.4L17.27,3.04M45.72,88.4L45.72,3.04M74.17,88.4L74.17,3.04M3.04,74.17L88.4,74.17M3.04,45.72L88.4,45.72M3.04,17.27L88.4,17.27" fill="none" stroke="rgb(191,191,191)" stroke-width="0.2"/><path d="M0.2,45.72L91.24,45.72" fill="none" stroke="rgb(0,0,0)" stroke-width="0.4" marker-end="url(#tk2)"/><path d="M45.72,91.24L45.72,0.2" fill="none" stroke="rgb(0,0,0)" stroke-width="0.4" marker-end="url(#tk2)"/><path d="M45.72,45.72M74.17,45.72C74.17,30.01 61.43,17.27 45.72,17.27C30.01,17.27 17.27,30.01 17.27,45.72C17.27,61.43 30.01,74.17 45.72,74.17C61.43,74.17 74.17,61.43 74.17,45.72Z" fill="none" stroke="rgb(0,0,0)" stroke-width="0.4"/><path d="M45.72,45.72L67.52,27.43" fill="none" stroke="rgb(255,0,0)" stroke-width="0.8"/><path d="M54.26,45.72C54.26,43.71 53.55,41.77 52.26,40.23" fill="none" stroke="rgb(255,0,0)" stroke-width="0.4"/><path d="M67.52,27.43L67.52,45.72" fill="none" stroke="rgb(0,0,0)" stroke-width="0.4" stroke-dasharray="3 3"/></svg></span></div></div>
+<div class="center"><div class="p al-c"><span class="tikz" data-box="-45.72 -45.72 45.72 45.72" style="display:inline-block;position:relative;vertical-align:baseline;width:91.45pt;height:91.45pt"><svg width="91.45pt" height="91.45pt" viewBox="0 0 91.45 91.45" style="display:block;overflow:visible"><defs><marker id="tk2" markerUnits="userSpaceOnUse" refX="0" refY="0" orient="auto-start-reverse" overflow="visible"><path d="M-2.08 -2.4C-1.52 -0.94 -0.62 -0.26 0 0C-0.62 0.26 -1.52 0.94 -2.08 2.4" fill="none" stroke="rgb(0,0,0)" stroke-width="0.4" stroke-linecap="round" stroke-linejoin="round"/></marker></defs><path d="M3.04,88.4M3.04,88.4M88.4,3.04M3.04,74.17L88.4,74.17M3.04,45.72L88.4,45.72M3.04,17.27L88.4,17.27M17.27,88.4L17.27,3.04M45.72,88.4L45.72,3.04M74.17,88.4L74.17,3.04" fill="none" stroke="rgb(191,191,191)" stroke-width="0.2"/><path d="M0.2,45.72L91.24,45.72" fill="none" stroke="rgb(0,0,0)" stroke-width="0.4" marker-end="url(#tk2)"/><path d="M45.72,91.24L45.72,0.2" fill="none" stroke="rgb(0,0,0)" stroke-width="0.4" marker-end="url(#tk2)"/><path d="M45.72,45.72M74.17,45.72C74.17,30.01 61.43,17.27 45.72,17.27C30.01,17.27 17.27,30.01 17.27,45.72C17.27,61.43 30.01,74.17 45.72,74.17C61.43,74.17 74.17,61.43 74.17,45.72Z" fill="none" stroke="rgb(0,0,0)" stroke-width="0.4"/><path d="M45.72,45.72L67.52,27.43" fill="none" stroke="rgb(255,0,0)" stroke-width="0.8"/><path d="M54.26,45.72C54.26,43.71 53.55,41.77 52.26,40.23" fill="none" stroke="rgb(255,0,0)" stroke-width="0.4"/><path d="M67.52,27.43L67.52,45.72" fill="none" stroke="rgb(0,0,0)" stroke-width="0.4" stroke-dasharray="3 3"/></svg></span></div></div>
 <div class="center"><div class="placeholder">[tikzpicture: the axis environment inside a picture isn&#39;t drawn by the preview yet]</div></div>
 <div class="center"><div class="p al-c"><span class="tikz" data-box="-28.85 -28.85 97.94 70.02" style="display:inline-block;position:relative;vertical-align:baseline;width:126.79pt;height:98.87pt"><svg width="126.79pt" height="98.87pt" viewBox="0 0 126.79 98.87" style="display:block;overflow:visible"><defs><marker id="tk3" markerUnits="userSpaceOnUse" refX="0" refY="0" orient="auto-start-reverse" overflow="visible"><path d="M-2.08 -2.4C-1.52 -0.94 -0.62 -0.26 0 0C-0.62 0.26 -1.52 0.94 -2.08 2.4" fill="none" stroke="rgb(0,0,0)" stroke-width="0.4" stroke-linecap="round" stroke-linejoin="round"/></marker></defs><path d="M23.16,70.02L114.21,70.02" fill="none" stroke="rgb(0,0,0)" stroke-width="0.4" marker-end="url(#tk3)"/><path d="M28.85,75.71L28.85,13.11" fill="none" stroke="rgb(0,0,0)" stroke-width="0.4" marker-end="url(#tk3)"/><path d="M28.85,70.02M57.3,70.02C57.3,54.31 44.56,41.57 28.85,41.57C13.14,41.57 0.4,54.31 0.4,70.02C0.4,85.73 13.14,98.47 28.85,98.47C44.56,98.47 57.3,85.73 57.3,70.02Z" fill="none" stroke="rgb(0,0,255)" stroke-width="0.8"/><path d="M57.3,41.57M59.3,41.57C59.3,40.46 58.41,39.57 57.3,39.57C56.2,39.57 55.3,40.46 55.3,41.57C55.3,42.67 56.2,43.57 57.3,43.57C58.41,43.57 59.3,42.67 59.3,41.57Z" fill="rgb(255,0,0)" stroke="none"/></svg><span class="tikz-n" data-name="" data-c="91.75 0" data-box="85.56 -5.49 97.94 5.49" data-edges="" style="position:absolute;left:0;top:0;color:rgb(0,0,0)"><span style="position:absolute;left:117.74pt;top:67.87pt;width:5.72pt;display:flex;justify-content:center;line-height:0;white-space:nowrap"><span class="katex" style="line-height:0;font-size:10pt"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>x</mi></mrow><annotation encoding="application/x-tex">{x}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.4306em;"></span><span class="mord"><span class="mord mathnormal">x</span></span></span></span></span></span></span><span class="tikz-n" data-name="" data-c="0 63.56" data-box="-5.96 57.11 5.96 70.02" data-edges="" style="position:absolute;left:0;top:0;color:rgb(0,0,0)"><span style="position:absolute;left:26.22pt;top:3.33pt;width:5.26pt;display:flex;justify-content:center;line-height:0;white-space:nowrap"><span class="katex" style="line-height:0;font-size:10pt"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>y</mi></mrow><annotation encoding="application/x-tex">{y}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:0.625em;vertical-align:-0.1944em;"></span><span class="mord"><span class="mord mathnormal" style="margin-right:0.0359em;">y</span></span></span></span></span></span></span><span class="tikz-n" data-name="" data-c="43.1 36.99" data-box="28.65 28.65 57.54 45.32" data-edges="" style="position:absolute;left:0;top:0;color:rgb(255,0,0)"><span style="position:absolute;left:60.84pt;top:28.04pt;width:22.22pt;display:flex;justify-content:center;line-height:0;white-space:nowrap"><span class="katex" style="line-height:0;font-size:10pt"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false">(</mo><mn>1</mn><mo separator="true">,</mo><mn>1</mn><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">{(1,1)}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord"><span class="mopen">(</span><span class="mord">1</span><span class="mpunct">,</span><span class="mspace" style="margin-right:0.1667em;"></span><span class="mord">1</span><span class="mclose">)</span></span></span></span></span></span></span></span></div></div>
 </div></div></body></html>

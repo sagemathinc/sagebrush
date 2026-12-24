@@ -308,3 +308,6 @@ x^3 - 68*x^2 + 1221*x - 2178
 x^3 - 3*x^2 + 3*x - 1
 x^3 - x^2 - x + 1
 Cuspidal subspace of dimension 32 of Modular Forms space of dimension 33 for Congruence Subgroup Gamma0(389) of weight 2 over Rational Field Modular Forms subspace of dimension 1 of Modular Forms space of dimension 2 for Congruence Subgroup Gamma0(11) of weight 2 over Rational Field Modular Forms space of dimension 2 for Modular Group SL(2,Z) of weight 12 over Rational Field
+(2,0) ((1,0), (1,8), (1,9)) [(1,0), (1,8), (1,9)]
+False True
+[(1,0), (1,29), (1,32)] 3

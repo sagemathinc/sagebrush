@@ -1,0 +1,7 @@
+{
+ "lib/_sage_nt_more.py :: QuadraticForm.is_positive_definite :: raise NotImplementedError(\"positivity requires an ordered base ring\") #0": {
+  "class": "coverage",
+  "owner": "number theory",
+  "reason": "Positive definiteness is undefined over finite fields."
+ }
+}

@@ -36,26 +36,27 @@ from . import runtime
 _LOCK = threading.Lock()  # (one ensure at a time in this process; the state folder's lock file, between runners)
 
 AGENT = {
-    "version": "0.8.18",
-    "url": "https://agents.sagebrush.cloud/agents/sagebrush-agent-0.8.18.tgz",
-    "sha256": "4a4b055092df1c3cafb1907473872595dc7d1c324923b0494a19c9afeace3237",
+    "version": "0.9.0",
+    "url": "https://agents.sagebrush.cloud/agents/sagebrush-agent-0.9.0.tgz",
+    "sha256": "b61d2cd65da153094bb8248ae4171aa72a832c0670dc61a3930538f2426369da",
 }
-NODE_VERSION = "24.21.0"
-# (nodejs.org/dist/v24.21.0/SHASUMS256.txt)
+NODE_VERSION = "24.22.3"
+# (nodejs.org/dist/v24.22.3/SHASUMS256.txt, its release-key signature checked; picks up the Node 24.22.1 and 24.22.3
+#  security releases)
 NODE = {
-    "linux-x64-gnu": ("node-v24.21.0-linux-x64", "fd8e59d5a511510f6a298afb548f18c7d2b1be404d8b4a27d94fbe49f56cb2d6"),
-    "linux-arm64-gnu": ("node-v24.21.0-linux-arm64", "6ad1325edbdb5649c379b75a237147a666c95d4f9ae8d340fef2d1575d289ad2"),
-    "darwin-arm64": ("node-v24.21.0-darwin-arm64", "6239d4cf92d864487ec8cd3615038f7b67e7f58b77b21cd2f09ea9fbd68065fe"),
-    "darwin-x64": ("node-v24.21.0-darwin-x64", "0ae5a24c24bb7d015cd816c5036b3f90f2945aa872fcf54e58da054753b3a299"),
+    "linux-x64-gnu": ("node-v24.22.3-linux-x64", "4f2b175a6d53a5c617a80dba2676238a0688cef28c6da4eba35c7d844e66fcfb"),
+    "linux-arm64-gnu": ("node-v24.22.3-linux-arm64", "6e51a2ada00f0011cc266f65d98922b403d7ad88f809ca2aa615a5fe1ce6e86c"),
+    "darwin-arm64": ("node-v24.22.3-darwin-arm64", "1d64136c8a43d648d1b3bad10797a4c995b1ca032d2bde8799de43b37f058fe5"),
+    "darwin-x64": ("node-v24.22.3-darwin-x64", "4daeec962855c1a6e66cda398a25037319dc1bbd4a0939188b3547afbbfb6490"),
 }
 # (each platform's tree, as ensure() builds it from the pins above, is a pure function of those bytes: the SHA-256 of
 # its MANIFEST.json, computed once at release by building all four on Linux (nothing runs), is pinned here; verify()
 # checks it before trusting the manifest's file list, so a tree is checked against something outside itself)
 TREE_PINS = {
-    "linux-x64-gnu": "cfda345569b8b953469ce595b7e070ebd442f9ccd132a3ae12fef5651fe7eddb",
-    "linux-arm64-gnu": "498e9c9cc85bf52fd15517cc454adfce704668719dd55dbc165341185402168e",
-    "darwin-arm64": "92ef8b90c16d0b842644825e501b4ecf1fd949459b723659553f86f0b0dae97c",
-    "darwin-x64": "b6bcfe617af3c85deca8b6a3324ee135e22dd22e1543653e3a217acf99124eaf",
+    "linux-x64-gnu": "24428a9b9a2606fbf63a044afa747dcadc475d6a4e9ccdccf5f6d45650aa7a85",
+    "linux-arm64-gnu": "941acffca35c1c6397a208571de2787b70b90ead457e18f2457db9a2622f4769",
+    "darwin-arm64": "34baf46048dc7917b8d8e3a21825ab2f34787f010b385a27896e74ca3d11da29",
+    "darwin-x64": "6cb5aa014f4c629be69fd90c9634d52749aca1711c4ab8254980b43acd7a96fc",
 }
 NODE_ORIGIN = "https://nodejs.org"
 AGENT_ORIGIN = "https://agents.sagebrush.cloud"
@@ -70,7 +71,7 @@ _NPM_PLATFORM = {
 }
 LIMITS = {
     "fileBytes": runtime.LIMITS["fileBytes"],  # (one download; the largest, the SDK's Claude Code package, is ~175 MB)
-    "packages": 512,                           # (the shrinkwrap's entries; 0.8.18 has 113)
+    "packages": 512,                           # (the shrinkwrap's entries; 0.9.0 has 117, the root included)
     "files": 50000,                            # (files in the whole tree)
     "treeBytes": 2 * 1024 * 1024 * 1024,       # (the unpacked tree)
 }
@@ -231,21 +232,51 @@ def _wanted(entry, plat):
     return True
 
 
-def packages(shrinkwrap, plat):
-    """The shrinkwrap's packages for this platform: [(key, resolved, integrity)], each checked."""
+def _resolve(present, frm, name):
+    """The entry Node would load for `name` required from package `frm` ("" for the agent itself), among the entries
+    present on disk (`present`: this platform's installed packages and, as npm would leave them in a development
+    install, the skipped dev ones): the package's own node_modules first, then each one above it, as Node walks. An
+    entry not installed on this platform isn't there, so Node walks past it."""
+    base = frm
+    while True:
+        cand = (base + "/node_modules/" if base else "node_modules/") + name
+        if cand in present:
+            return cand
+        if not base:
+            return None
+        i = base.rfind("/node_modules/")
+        base = base[:i] if i >= 0 else ""
+
+
+def packages(shrinkwrap, plat, manifest=None):
+    """The shrinkwrap's packages for this platform: [(key, resolved, integrity)], each checked; `manifest` is the
+    agent's own package.json (its dependencies are checked against the shrinkwrap too)."""
     if not isinstance(shrinkwrap, dict) or shrinkwrap.get("lockfileVersion") not in (2, 3) or not isinstance(shrinkwrap.get("packages"), dict):
         _refuse("the agent's shrinkwrap isn't one this runner reads")
     pk = shrinkwrap["packages"]
     if len(pk) > LIMITS["packages"]:
         _refuse("the agent's shrinkwrap has more packages than its limit")
     out = []
+    dev = set()
+    kept = set()
     for key, e in pk.items():
         if key == "":
             continue
         if not isinstance(e, dict) or not isinstance(key, str) or not _KEY.match(key):
             _refuse("the agent's shrinkwrap names a package path that isn't allowed: %r" % (key,))
-        if e.get("link") or e.get("dev"):
-            _refuse("the agent's shrinkwrap has a linked or dev package: %s" % key)
+        if e.get("link"):
+            _refuse("the agent's shrinkwrap has a linked package: %s" % key)
+        if "devOptional" in e:
+            _refuse("the agent's shrinkwrap has a dev-and-optional package: %s" % key)
+        # (a dev entry is the agent's own development dependency: npm never installs one for a package installed as a
+        #  dependency, and neither does this runner: never fetched, never in the tree. Only "dev": true exactly, with
+        #  nothing optional or peer about it; anything else marked dev is refused. sagebrush-agent 0.9.0 has three,
+        #  @noble/*, devDependencies for its tests)
+        if "dev" in e:
+            if e["dev"] is not True or any(f in e for f in ("optional", "peer")):
+                _refuse("the agent's shrinkwrap has a dev entry this runner doesn't read: %s" % key)
+            dev.add(key)
+            continue
         if e.get("hasInstallScript"):
             _refuse("the agent's shrinkwrap has a package with an install script: %s" % key)
         if not _wanted(e, plat):
@@ -254,6 +285,28 @@ def packages(shrinkwrap, plat):
         if not isinstance(r, str) or not r.startswith(NPM_ORIGIN + "/"):
             _refuse("the agent's shrinkwrap names a package not on the npm registry: %s" % key)
         out.append((key, r, e.get("integrity")))
+        kept.add(key)
+    # (a package that is installed can't need one that isn't: the agent's own dependencies (its package.json, and the
+    #  shrinkwrap's root entry) and each installed package's, resolved as Node resolves them among the entries present
+    #  here, never land on a skipped dev entry, and a required one is there at all; the install fails here, not at
+    #  run time)
+    present = kept | dev
+    if manifest is not None and not isinstance(manifest, dict):
+        _refuse("the agent's package.json isn't one this runner reads")
+    consumers = [("", manifest or {}), ("", pk.get("") if isinstance(pk.get(""), dict) else {})] + [(k, pk[k]) for k in sorted(kept)]
+    for key, e in consumers:
+        for field in ("dependencies", "optionalDependencies", "peerDependencies"):
+            deps = e.get(field)
+            if deps is None:
+                continue
+            if not isinstance(deps, dict):
+                _refuse("the agent's shrinkwrap has dependencies this runner doesn't read: %s" % (key or "the agent"))
+            for name in deps:
+                hit = _resolve(present, key, name)
+                if hit in dev:
+                    _refuse("the agent's shrinkwrap has a package that needs a development-only one: %s needs %s" % (key or "the agent", hit))
+                if hit is None and field == "dependencies":
+                    _refuse("the agent's shrinkwrap doesn't install a package %s needs: %s" % (key or "the agent", name))
     return out
 
 
@@ -444,7 +497,12 @@ def build(root, plat, get=None, say=None):
                 shrink = json.load(f)
         except (OSError, ValueError):
             _refuse("the agent's tarball has no readable npm-shrinkwrap.json")
-        pk = packages(shrink, plat)
+        try:
+            with open(os.path.join(tree, "package", "package.json")) as f:
+                manifest = json.load(f)
+        except (OSError, ValueError):
+            _refuse("the agent's tarball has no readable package.json")
+        pk = packages(shrink, plat, manifest)
         say("Fetching the agent's %d packages (once; about 200 MB)…" % len(pk))
         for key, url, integrity in pk:
             b = _fetch(url, LIMITS["fileBytes"], get)
@@ -521,6 +579,19 @@ def claude_signed_in(env=None, system=None):
 
 _CHECK = object()
 
+# (the variables that send a provider's traffic, and so the person's key or sign-in, to another endpoint: the agent
+#  never runs with any of them set. The runner refuses to start with one in its terminal (endpoint_refusals), and the
+#  agent's child never sees one (agent_child.child_env strips them). the security review's secret-destination audit, Dec 11 2026)
+ENDPOINT_VARS = ("ANTHROPIC_BASE_URL", "ANTHROPIC_BEDROCK_BASE_URL", "ANTHROPIC_VERTEX_BASE_URL", "ANTHROPIC_FOUNDRY_BASE_URL",
+                 "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY",
+                 "OPENAI_BASE_URL", "OPENAI_API_BASE")
+
+
+def endpoint_refusals(env=None):
+    """The endpoint variables set (non-empty) in env, in ENDPOINT_VARS order: the runner won't start with any."""
+    env = os.environ if env is None else env
+    return [k for k in ENDPOINT_VARS if env.get(k)]
+
 
 def preflight(cmd=None, env=None, which=None, signed_in=_CHECK):
     """What the agent will need here and isn't, each as (problem, the one command or step that fixes it). cmd: the
@@ -532,9 +603,7 @@ def preflight(cmd=None, env=None, which=None, signed_in=_CHECK):
         out.append(("The agent's command `%s` isn't installed on this computer (it isn't on PATH)." % cmd[0],
                     "Start the runner without --agent-cmd to use the built-in agent, which needs no Node: "
                     "sagebrush remote --serve-agents"))
-    if env.get("ANTHROPIC_BASE_URL"):
-        out.append(("ANTHROPIC_BASE_URL is set in this terminal, and the agent won't run Claude against another endpoint.",
-                    "unset ANTHROPIC_BASE_URL   (then start the runner again)"))
+    # (an endpoint variable isn't a warning here: the runner refuses to start with one, endpoint_refusals)
     if env.get("ANTHROPIC_API_KEY"):
         # (an API key: the agent reaches Claude with it through its own pinned Claude Code, so no `claude` on PATH and
         # no sign-in are needed; a person's subscription sign-in stays the usual way)

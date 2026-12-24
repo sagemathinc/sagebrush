@@ -13,7 +13,7 @@ test(`match: CPython's results, errors and SyntaxErrors (${name})`, () => {
   for (let i = 0; i < Math.max(want.length, got.length); i++) assert.equal(got[i], want[i], `${name} line ${i + 1}`);
 });
 
-// Cost (daybreak2): the cases are a flat chain, each case's test linear in
+// Cost (the hardening review): the cases are a flat chain, each case's test linear in
 // its pattern, so 5000 cases compile and run, and a pattern nested 80 deep
 // matches, in well under the bounds here; the subject is evaluated once and
 // each case's test only until one matches
@@ -39,7 +39,7 @@ test("match: 5000 cases and an 80-deep pattern compile and run quickly", () => {
   assert.equal(out, "247499 7 None True True");
 });
 
-// ... and wide patterns (daybreak2, 23329bff): 3000 keyword attributes in a
+// ... and wide patterns (the hardening review, 23329bff): 3000 keyword attributes in a
 // class pattern, and an or-pattern of 3000 alternatives after 3000 captures,
 // compile and match linearly, well under the bounds here
 test("match: wide class keywords and or-patterns after many captures compile and run quickly", () => {

@@ -64,7 +64,7 @@ try {
   for (const m of ["Page.enable", "Runtime.enable"]) await send(m);
   // (?workspace=0: a dropped file opens in the board shown, the in-place path whose races this
   // tests (the library's); with the workspace it is uploaded instead, test-workspace-upload.mjs)
-  await send("Page.navigate", { url: `${base}board/?runner=0&workspace=0` });
+  await send("Page.navigate", { url: `${base}board/?runner=0&gate=0&workspace=0` });
   if (!(await until(`${B}?.snapshot().items.length > 0`, 60000))) throw new Error("the board did not open");
   await ev("history.replaceState(null, '', location.pathname + location.search)");
   await ev(`${B}.load(${JSON.stringify(DOC)}).then(() => 1)`);
@@ -100,7 +100,7 @@ try {
   w = await where();
   check(w.page === 2 && w.hash === "#p3", "a link in the caption: its page: " + JSON.stringify(w));
 
-  // (astra's probes, UI-07E-1 and 2)
+  // (the correctness review's probes, UI-07E-1 and 2)
   const TOUR = { title: "Original", pages: [
     { id: "ov", title: "Overview", intro: "Overview intro", nodes: [{ id: "a", title: "A", text: "[this page](#ov) [numbered page](#p1)", ref: "#ov" }], steps: [{ focus: "a", say: "Original first" }, { focus: "a", say: "Original second" }] },
     { id: "target", title: "Target", nodes: [{ id: "b", title: "B" }], steps: [{ focus: "b", say: "Target first" }, { focus: "b", say: "Target second" }] },

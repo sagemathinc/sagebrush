@@ -7,7 +7,7 @@
 // While a shell is empty, that environment uses the packaged srcdoc variant; it never
 // falls back to inline rich output.  Filling one in is a reviewed change, with the
 // hosted gates (final URL, headers, cookies, ancestors) rerun on that exact config first
-// (daybreak3's ruling, Nov 7).  No DEV page may point at a production shell.
+// (the hardening review's ruling, Nov 7).  No DEV page may point at a production shell.
 import { forbiddenContentRoots } from "../content-domains.mts";
 
 export const SITES = Object.freeze({

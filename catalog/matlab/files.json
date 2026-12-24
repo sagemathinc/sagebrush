@@ -1,0 +1,208 @@
+[
+  {
+    "name": "writematrix",
+    "kind": "function",
+    "signature": "writematrix(A, filename)\nwritematrix(A, filename, Name, Value)",
+    "summary": "Writes a numeric or logical matrix to a delimited text file, one row per line.",
+    "doc": "The file is `.txt`, `.dat` or `.csv` (no extension adds `.txt`). Values are comma-separated unless `'Delimiter'` is `'space'`, `'tab'`, `'semi'` or `'bar'`. Numbers are written in long g format (15 significant digits; single, 7), with `NaN`, `Inf`, `-Inf` and `-0` as written. `'WriteMode', 'append'` adds to the end of the file. An array with more than two dimensions is written with its trailing dimensions collapsed into columns.",
+    "examples": [
+      {
+        "code": "writematrix([1 2.5 NaN; -Inf pi 1e20], 'm.csv')\ntype m.csv",
+        "expected": "1,2.5,NaN\n-Inf,3.14159265358979,1e+20\n"
+      }
+    ],
+    "differs": [
+      "The file name is required: writematrix(A), which names the file after the variable, is refused.",
+      "Spreadsheet files (.xls, .xlsx) are refused; write a .csv file.",
+      "Only numeric and logical arrays: char, string, cell and complex values are refused.",
+      "Of the options, only Delimiter, WriteMode and FileType ('text') are supported."
+    ],
+    "status": "partial",
+    "see_also": [
+      "fprintf",
+      "dlmwrite"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "readmatrix",
+    "kind": "function",
+    "signature": "A = readmatrix(filename)\nA = readmatrix(filename, Name, Value)",
+    "summary": "Reads the numbers of a delimited text file as a matrix.",
+    "doc": "The delimiter (comma, tab, semicolon, bar or spaces) and the header lines (leading lines that are not mostly numbers) are found when not given. An empty or non-numeric field is NaN (a comma inside a number is not a thousands separator: `1,5` is NaN), double-quoted fields may hold the delimiter, and a short row is padded with NaN. Options: `'Delimiter'`, `'NumHeaderLines'` and `'OutputType'` (numeric classes; NaN is 0 in an integer class).",
+    "examples": [
+      {
+        "code": "writematrix([1 2; 3 4], 'r.csv')\nreadmatrix('r.csv')",
+        "expected": "\nans =\n\n     1     2\n     3     4\n\n"
+      }
+    ],
+    "differs": [
+      "Spreadsheet files are refused; save the sheet as a .csv file.",
+      "Of the options, only Delimiter, NumHeaderLines and OutputType (numeric classes) are supported.",
+      "The header and delimiter detection is a simple heuristic, not MATLAB's."
+    ],
+    "status": "partial",
+    "see_also": [
+      "writematrix",
+      "load"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "fread",
+    "kind": "function",
+    "signature": "A = fread(fileID)\nA = fread(fileID, sizeA, precision, skip, machinefmt)\n[A, count] = fread(___)",
+    "summary": "Reads binary data from a file opened with fopen.",
+    "doc": "`sizeA` is `Inf` (a column of all that is left, the default), `n`, `[m n]` or `[m Inf]`; a partial last column is padded with zeros. `precision` is `'uint8'` (the default), `'int16'`, `'double'`, ...: it reads into double, `'*int16'` keeps the class, and `'int16=>single'` converts. `'char'` reads UTF-8 characters. The machine format (or fopen's) can be `'ieee-be'`.",
+    "examples": [
+      {
+        "code": "f = fopen('b.bin', 'w'); fwrite(f, [1 2 300], 'uint16'); fclose(f);\nf = fopen('b.bin'); [A, n] = fread(f, Inf, 'uint16'), fclose(f);",
+        "expected": "\nA =\n\n     1\n     2\n   300\n\n\nn =\n\n     3\n\n"
+      }
+    ],
+    "differs": [
+      "Bit precisions ('ubit3', 'bit4') are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "fwrite",
+      "fopen"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "fwrite",
+    "kind": "function",
+    "signature": "count = fwrite(fileID, A)\ncount = fwrite(fileID, A, precision, skip, machinefmt)",
+    "summary": "Writes an array's elements to a file in binary, in column order.",
+    "doc": "`precision` is `'uint8'` by default; an integer precision rounds and saturates, as MATLAB's does. The machine format (or fopen's) can be `'ieee-be'`.",
+    "examples": [
+      {
+        "code": "f = fopen('w.bin', 'w'); n = fwrite(f, [1.5 300 -2], 'uint8'), fclose(f);\nf = fopen('w.bin'); fread(f)', fclose(f);",
+        "expected": "\nn =\n\n     3\n\n\nans =\n\n     2   255     0\n\n"
+      }
+    ],
+    "differs": [
+      "Bit precisions are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "fread",
+      "fopen"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "fscanf",
+    "kind": "function",
+    "signature": "[A, count] = fscanf(fileID, formatSpec)\n[A, count] = fscanf(fileID, formatSpec, sizeA)",
+    "summary": "Reads formatted text until a mismatch, the requested size or end of file.",
+    "doc": "Repeats the format and fills columns in order. A field width restricts the characters read. Put `*` after `%` to skip a field. Numeric formats return a column by default. The size and the count are in fields: `fscanf(f,'%s',1)` reads one word. `%d` does not read a number with a decimal point, nor `%i` one such as `08`.",
+    "examples": [
+      {
+        "code": "f=fopen('a.txt','w'); fprintf(f,'1+2I'); fclose(f);\nf=fopen('a.txt'); [a,n]=fscanf(f,'%f'); fclose(f); fprintf('%d %d %d\\n',a,n)",
+        "expected": "1 2 2\n"
+      }
+    ],
+    "differs": [
+      "Reads local files in the encodings fopen takes; invalid UTF-8 is refused. White space listed in a bracket pattern without `^` is refused. Inexact 64-bit integer results are refused."
+    ],
+    "tags": [
+      "files"
+    ],
+    "status": "partial",
+    "see_also": [
+      "sscanf"
+    ]
+  },
+  {
+    "name": "textscan",
+    "kind": "function",
+    "signature": "C = textscan(fileID, formatSpec)\nC = textscan(fileID, formatSpec, N)\nC = textscan(chr, formatSpec)\nC = textscan(chr, formatSpec, N)\nC = textscan(___, Name, Value)\n[C, position] = textscan(___)",
+    "summary": "Reads the fields of an open text file, or of text, in a format: a cell array with a column for each conversion.",
+    "doc": "The format is used N times (Inf by default), or until a field doesn't match. The conversions are %d, %d8 to %d64, %u, %u8 to %u64, %f, %f32, %f64, %n, %x and %b with their integer types, %s, %q, %c, %[...] and %[^...], with a field width, and * to skip the field; other text in the format is matched and left out. Fields are separated by white space, or by the characters or texts of 'Delimiter'. An empty numeric field is 'EmptyValue' (NaN, and 0 in an integer class). A last line with too few fields is filled up when it ends with an end of line. The other options are 'CollectOutput', 'CommentStyle', 'EndOfLine', 'ExpChars', 'HeaderLines', 'MultipleDelimsAsOne', 'ReturnOnError', 'TextType', 'TreatAsEmpty' and 'Whitespace'. For a file, the next read goes on where this one stopped. position is the file's position, or the number of characters read.",
+    "examples": [
+      {
+        "code": "C = textscan('0.41 8.24 3.57', '%f');\nC{1}",
+        "expected": "\nans =\n\n    0.4100\n    8.2400\n    3.5700\n\n"
+      },
+      {
+        "code": "C = textscan(sprintf('a,1\\nb,\\n'), '%s %f', 'Delimiter', ',');\nC{2}",
+        "expected": "\nans =\n\n     1\n   NaN\n\n"
+      },
+      {
+        "code": "C = textscan('Level1 Level2', 'Level%d8');\nC{1}'",
+        "expected": "\nans =\n\n  1×2 int8 row vector\n\n   1   2\n\n"
+      },
+      {
+        "code": "C = textscan('1 2 3 4', '%f %f', 'CollectOutput', true);\nC{1}",
+        "expected": "\nans =\n\n     1     2\n     3     4\n\n"
+      }
+    ],
+    "differs": [
+      "%D, %T and %C are refused: read the field with %s and convert it with datetime, duration or categorical.",
+      "Where MathWorks' page doesn't say what is read, the call is refused rather than guessed: a line with fewer fields than the format before the last line, blank lines between lines with a delimiter given, a line that ends with a delimiter after the format's last field, and a number with a decimal point or an exponent in an integer field.",
+      "64-bit integers beyond 2^53 are refused.",
+      "The option 'DateLocale' is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "fscanf",
+      "sscanf",
+      "fgetl",
+      "strsplit"
+    ],
+    "tags": [
+      "files",
+      "text"
+    ]
+  },
+  {
+    "name": "fseek",
+    "kind": "function",
+    "signature": "fseek(fileID, offset, origin)\nstatus = fseek(___)",
+    "summary": "Moves to a position in an open file.",
+    "doc": "`offset` is in bytes from `origin`: `'bof'` or -1, the beginning; `'cof'` or 0, the current position; `'eof'` or 1, the end. `status` is 0, or -1 when the position would be before the beginning or after the end; the file's position then does not change.",
+    "examples": [
+      {
+        "code": "f=fopen('a.txt','w'); fprintf(f,'abcdef'); fclose(f);\nf=fopen('a.txt'); fseek(f,-2,'eof'); disp(fgetl(f)); disp(ftell(f)); fclose(f);",
+        "expected": "ef\n     6\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "ftell",
+      "fread"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "ftell",
+    "kind": "function",
+    "signature": "position = ftell(fileID)",
+    "summary": "Returns the file position in bytes from the beginning of an open file.",
+    "doc": "The first byte is at position zero.",
+    "examples": [
+      {
+        "code": "f=fopen('a.txt','w'); fprintf(f,'abc'); disp(ftell(f)); fclose(f);",
+        "expected": "     3\n"
+      }
+    ],
+    "differs": [],
+    "tags": [
+      "files"
+    ],
+    "status": "full"
+  }
+]

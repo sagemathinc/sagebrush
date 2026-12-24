@@ -2,7 +2,7 @@
 # least positive real period), and quadratic twists, on curves of conductor
 # below 1000 given by their a-invariants.  The expected output comes from
 # a Sage with eclib (Sage's default implementation; the full oracle Sage,
-# /scratch/sage-oracle/sage/sage).  784i1 and 121b1 (N a square, root
+# the local Sage oracle).  784i1 and 121b1 (N a square, root
 # number -1: no twist by D > 0 normalizes them exactly) are refused by
 # sagebrush, so they are doctests, not cases here.
 cusps = [0, 1/2, 1/3, 2/5, 1/7, -3/7, 3/11, 5/13, 1/25, 11/60, 13/97]

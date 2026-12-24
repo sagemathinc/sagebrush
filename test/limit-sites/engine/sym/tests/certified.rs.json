@@ -1,0 +1,27 @@
+{
+ "engine/sym/tests/certified.rs ::  :: use sagebrush_poly::{with_default_limits, Limits}; #0": {
+  "class": "none",
+  "owner": "symbolic numerical evaluation",
+  "reason": "Exercises refusal under injected work and memory limits."
+ },
+ "engine/sym/tests/certified.rs :: bounds_and_refusals :: assert!(work.starts_with(\"err\\x1fNotImplementedError\"), \"{work}\"); #0": {
+  "class": "none",
+  "owner": "symbolic numerical evaluation",
+  "reason": "Exercises refusal under injected work and memory limits."
+ },
+ "engine/sym/tests/certified.rs :: bounds_and_refusals :: let small = with_default_limits(Limits { memory: 16384, ..Limits::DEFAULT }, prove); #0": {
+  "class": "none",
+  "owner": "symbolic numerical evaluation",
+  "reason": "Verify that a small memory share skips the optional proof."
+ },
+ "engine/sym/tests/certified.rs :: bounds_and_refusals :: let space = with_default_limits(Limits { memory: 1, ..Limits::DEFAULT }, || enclose(\"cp\")); #0": {
+  "class": "none",
+  "owner": "symbolic numerical evaluation",
+  "reason": "Exercises refusal under injected work and memory limits."
+ },
+ "engine/sym/tests/certified.rs :: bounds_and_refusals :: let work = with_default_limits(Limits { work: 1, ..Limits::DEFAULT }, || enclose(\"cp\")); #0": {
+  "class": "none",
+  "owner": "symbolic numerical evaluation",
+  "reason": "Exercises refusal under injected work and memory limits."
+ }
+}

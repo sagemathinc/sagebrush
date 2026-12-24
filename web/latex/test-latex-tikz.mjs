@@ -10,8 +10,16 @@ import katex from "katex";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { renderTikz, TikzError, evalMath, colorRgb, TIKZ_LIMITS } from "./engine/tikz.mjs";
-import { Engine } from "./engine/pipeline.mjs";
-import { setKatex, tikzLabel, charWidthRenders } from "./engine/render.mjs";
+import { Engine, withFigures, declaresFigures } from "./engine/pipeline.mjs";
+import { setKatex, installTables, installLengths, installFigures } from "./engine/render.mjs";
+import { tikzLabel, charWidthRenders } from "./engine/picture.mjs";
+installTables(await import("./engine/tables.mjs"));
+installLengths(await import("./engine/lengths.mjs"));
+import * as figuresCode from "./engine/figures.mjs";
+import { installRefNames, installSageShow } from "./engine/render.mjs";
+import * as refNamesCode from "./engine/refnames.mjs";
+import * as sageShowCode from "./engine/sageshow.mjs";
+installRefNames(refNamesCode); installSageShow(sageShowCode);
 setKatex(katex.renderToString, katex.__renderToHTMLTree);
 
 const results = [];
@@ -22,6 +30,40 @@ const R = () => ({ colors: {}, idn: 0 });
 const label = (t, f) => tikzLabel(t, f);
 const draw = (src, opts = { label }, r = R()) => renderTikz(src, opts, r);
 const named = (src) => { try { draw(src); return null; } catch (e) { return e instanceof TikzError ? e.why : "NOT NAMED: " + e?.message; } };
+// ---- the figures' chunk (engine/figures.mjs, TikZ's drawing, a lazy chunk of its own): before it is installed a picture
+// is a neutral placeholder ([tikzpicture], right too under a failed load's notice), the render says it needs it (needFigures) and check has no problem for it; a document
+// without a picture never needs it; a failed load is the chunk's notice; installed, the same text rendered again draws
+// the picture without expanding it again. (First in the file: installing is once, for the whole module.)
+{
+  const doc = (b) => "\\documentclass{article}\n\\usepackage{tikz}\n\\begin{document}\n" + b + "\n\\end{document}\n";
+  const pic = doc("A\n\\begin{tikzpicture}\\draw (0,0) -- (1,1);\\end{tikzpicture}\nB");
+  const eng = new Engine(), before = eng.update(pic), bh = before.chunks.join("");
+  check("figures-chunk-needed", before.needFigures === true && bh.includes('<div class="placeholder">[tikzpicture]</div>') && !/class="tikz"/.test(bh) && bh.includes("A") && bh.includes("B") && !(before.problems || []).some((p) => /tikz/.test(p.name)), { need: before.needFigures, problems: before.problems });
+  const plain = new Engine().update(doc("no picture"));
+  check("figures-chunk-not-needed", plain.needFigures === false, plain.needFigures);
+  check("figures-declared", declaresFigures(pic) && !declaresFigures(doc("\\tikz is not a picture")) && !declaresFigures("\\begin{tikzpicturex}x"), null);
+  // (#18030: a picture after a % on its line is a comment's, and fetches nothing; \% is a percent sign, \\% a line
+  //  break then a comment; a real picture on the next line, or later on a line after another, is declared)
+  const declared = { "% \\begin{tikzpicture}\nplain text": false, "a % b \\begin{tikzpicture}": false, "a \\\\% \\begin{tikzpicture}": false,
+    "50\\% \\begin{tikzpicture}": true, "% \\begin{tikzpicture}\n\\begin{tikzpicture}": true, "\\begin{tikzpicture} % \\begin{tikzpicture}": true,
+    "x % \\begin{tikzpicture} \\begin{tikzpicture}": false };
+  const wrong = Object.entries(declared).filter(([t, want]) => declaresFigures(doc(t)) !== want);
+  check("figures-declared-not-in-comments", wrong.length === 0, wrong);
+  { const long = "% " + "\\begin{tikzpicture}".repeat(200_000), t0 = performance.now(), d = declaresFigures(long);
+    check("figures-declared-linear", d === false && performance.now() - t0 < 500, performance.now() - t0); }
+  let failed;
+  withFigures(new Engine().update(pic), () => Promise.reject(new Error("HTTP 404")), () => null).then((r) => { failed = r; });
+  await Promise.resolve(); await Promise.resolve(); await new Promise((f) => setTimeout(f, 0));
+  check("figures-chunk-load-failed", !!failed && /TikZ(?:'|&#39;)s pictures could not be loaded \(HTTP 404\)/.test(failed.chunks[0]) && failed.problems.some((p) => p.kind === "figures"), failed?.problems);
+  installFigures(figuresCode);
+  const after = eng.update(pic), ah = after.chunks.join("");
+  check("figures-chunk-installed", after.needFigures === false && after.stats.mode === "unchanged" && /class="tikz"/.test(ah) && !ah.includes('<div class="placeholder">[tikzpicture]</div>'), { need: after.needFigures, mode: after.stats.mode });
+  // (#18057: what a picture paints outside its box is shown, not clipped: TeX paints it in full (an arrow's tip, a
+  //  label wider in the browser than KaTeX's metrics). The svg and every arrow marker are overflow:visible)
+  { const h = draw("\\draw[->] (0,0) -- (1,0) node[right] {$x$};");
+    const svgs = h.match(/<svg[^>]*>/g) || [], markers = h.match(/<marker[^>]*>/g) || [];
+    check("overflow-visible", svgs.length === 1 && /style="[^"]*overflow:visible/.test(svgs[0]) && markers.length > 0 && markers.every((m) => /overflow="visible"/.test(m)), { svgs, markers }); }
+}
 // a hostile case in its own process (tikz-case.mjs), killed at a real deadline: {why, ms}, ms the child's own time
 const CASE = new URL("./tikz-case.mjs", import.meta.url).pathname;
 const guarded = (src, limits, label = false) => {
@@ -37,9 +79,266 @@ const box = (h) => /data-box="([^"]+)"/.exec(h)[1].split(" ").map(Number);
 const points = (h) => { const [x0, , , y1] = box(h); return [.../d="([^"]+)"/.exec(h)[1].matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map((m) => [+m[1] + x0, y1 - +m[2]]); };
 const CM = 72.27 / 2.54, near = (a, b, e = 0.02) => Math.abs(a - b) <= e;
 
-// ---- the bounding box as TeX's: [name, source, TeX's x0 y0 x1 y1 in pt], within 0.05 pt (our numbers are to 0.01)
+// ---- rounded corners, and nodes placed by pos on a rectangle, a corner, an arc, a closing line (#19244, #19265, #19269):
+// each [name, source, the box, the path] from pdflatex (pgf 3.1, the operators of its uncompressed page, in pt)
+section("rounded-and-pos", () => {
+  const ROUND = [
+    ["rect", "\\fill[rounded corners=10pt] (0,0) rectangle (2,2);", [0.0, 0.0, 56.91, 56.91], "M0,0 M0,10 L0,46.91 C0,52.43,4.48,56.91,10,56.91 L46.91,56.91 C52.43,56.91,56.91,52.43,56.91,46.91 L56.91,10 C56.91,4.48,52.43,0,46.91,0 L10,0 C4.48,0,0,4.48,0,10 M56.91,56.91"],
+    ["rectneg", "\\draw[rounded corners=10pt] (2,2) rectangle (0,1);", [-0.2, 28.25, 57.11, 57.11], "M56.91,56.91 M56.91,46.91 L56.91,38.45 C56.91,32.93,52.43,28.45,46.91,28.45 L10,28.45 C4.48,28.45,0,32.93,0,38.45 L0,46.91 C0,52.43,4.48,56.91,10,56.91 L46.91,56.91 C52.43,56.91,56.91,52.43,56.91,46.91 M0,28.45"],
+    ["tri", "\\draw[rounded corners=5pt] (0,0)--(2,0)--(1,2)--cycle;", [-0.2, -0.2, 57.11, 57.11], "M5,0 L51.91,0 C54.67,0,55.91,2,54.67,4.47 L30.69,52.43 C29.45,54.9,27.45,54.9,26.22,52.43 L2.24,4.47 C1,2,2.24,0,5,0"],
+    ["open", "\\draw[rounded corners=5pt] (0,0)--(2,0)--(1,2)--(0,2);", [-0.2, -0.2, 57.11, 57.11], "M0,0 L51.91,0 C54.67,0,55.91,2,54.67,4.47 L30.69,52.43 C29.45,54.9,26.21,56.91,23.45,56.91 L0,56.91"],
+    ["backnocycle", "\\draw[rounded corners=5pt] (0,0)--(2,0)--(2,2)--(0,0);", [-0.2, -0.2, 57.11, 57.11], "M0,0 L51.91,0 C54.67,0,56.91,2.24,56.91,5 L56.91,51.91 C56.91,54.67,55.32,55.32,53.37,53.37 L0,0"],
+    ["backcycle", "\\draw[rounded corners=5pt] (0,0)--(2,0)--(2,2)--(0,0)--cycle;", [-0.2, -0.2, 57.11, 57.11], "M5,0 L51.91,0 C54.67,0,56.91,2.24,56.91,5 L56.91,51.91 C56.91,54.67,55.32,55.32,53.37,53.37 L3.54,3.54 C1.58,1.58,0,2.24,0,5 L0,5 C0,2.24,2.24,0,5,0"],
+    ["curve", "\\draw[rounded corners=5pt] (0,0)--(1,0)..controls (1,1) and (2,0)..(2,1)--(3,1);", [-0.2, -0.2, 85.56, 28.65], "M0,0 L23.45,0 C26.21,0,28.45,2.24,28.45,5 C28.45,28.45,56.91,0,56.91,23.45 C56.91,26.21,59.15,28.45,61.91,28.45 L85.36,28.45"],
+    ["curveclose", "\\draw[rounded corners=5pt] (0,0)..controls (0,1) and (1,1)..(1,0)--cycle;", [-0.2, -0.2, 28.65, 28.65], "M0,5 C0,28.45,28.45,28.45,28.45,5 C28.45,2.24,26.21,0,23.45,0 L5,0 C2.24,0,0,2.24,0,5"],
+    ["twocurves", "\\draw[rounded corners=5pt] (0,0)..controls (0,1) and (1,1)..(1,0)..controls (2,0) and (2,1)..(3,1);", [-0.2, -0.2, 85.56, 28.65], "M0,0 C0,28.45,28.45,28.45,28.45,5 C28.45,2.24,30.69,0,33.45,0 C56.91,0,56.91,28.45,85.36,28.45"],
+    ["small", "\\draw[rounded corners=10pt] (0,0) rectangle (15pt,40pt);", [-0.2, -0.2, 15.2, 40.2], "M0,0 M0,10 L0,30 C0,35.52,4.48,40,10,40 L5,40 C10.52,40,15,35.52,15,30 L15,10 C15,4.48,10.52,0,5,0 L10,0 C4.48,0,0,4.48,0,10 M15,40"],
+    ["tiny", "\\draw[rounded corners=10pt] (0,0) rectangle (5pt,5pt);", [-0.2, -0.2, 5.2, 5.2], "M0,0 M0,10 L0,-5 C0,0.52,4.48,5,10,5 L-5,5 C0.52,5,5,0.52,5,-5 L5,10 C5,4.48,0.52,0,-5,0 L10,0 C4.48,0,0,4.48,0,10 M5,5"],
+    ["rectthen", "\\draw[rounded corners=5pt] (0,0) rectangle (1,1) -- (2,2) -- (3,1);", [-0.2, -0.2, 85.56, 57.11], "M0,0 M0,5 L0,23.45 C0,26.21,2.24,28.45,5,28.45 L23.45,28.45 C26.21,28.45,28.45,26.21,28.45,23.45 L28.45,5 C28.45,2.24,26.21,0,23.45,0 L5,0 C2.24,0,0,2.24,0,5 M28.45,28.45 L53.37,53.37 C55.32,55.32,58.49,55.32,60.44,53.37 L85.36,28.45"],
+    ["cyclethen", "\\draw[rounded corners=5pt] (0,0)--(1,0)--(1,1)--cycle--(-1,-1)--(-2,0);", [-57.11, -28.65, 28.65, 28.65], "M5,0 L23.45,0 C26.21,0,28.45,2.24,28.45,5 L28.45,23.45 C28.45,26.21,26.87,26.87,24.92,24.92 L3.54,3.54 C1.58,1.58,2.24,0,5,0 L-24.64,-25.21 C-26.75,-27,-30.04,-26.87,-31.99,-24.92 L-56.91,0"],
+    ["xscale", "\\draw[xscale=2,rounded corners=5pt] (0,0) rectangle (1,1);", [-0.2, -0.2, 57.11, 28.65], "M0,0 M0,5 L0,23.45 C0,26.21,2.24,28.45,5,28.45 L51.91,28.45 C54.67,28.45,56.91,26.21,56.91,23.45 L56.91,5 C56.91,2.24,54.67,0,51.91,0 L5,0 C2.24,0,0,2.24,0,5 M56.91,28.45"],
+    ["scale", "\\draw[scale=2,rounded corners=5pt] (0,0) rectangle (1,1);", [-0.2, -0.2, 57.11, 57.11], "M0,0 M0,5 L0,51.91 C0,54.67,2.24,56.91,5,56.91 L51.91,56.91 C54.67,56.91,56.91,54.67,56.91,51.91 L56.91,5 C56.91,2.24,54.67,0,51.91,0 L5,0 C2.24,0,0,2.24,0,5 M56.91,56.91"],
+    ["rot", "\\draw[rotate=30,rounded corners=5pt] (0,0) rectangle (1,1);", [-14.43, -0.2, 24.84, 39.07], "M0,0 M-2.5,4.33 L-11.73,20.31 C-13.11,22.7,-12.29,25.76,-9.9,27.14 L6.08,36.37 C8.48,37.75,11.53,36.93,12.91,34.54 L22.14,18.56 C23.52,16.16,22.7,13.11,20.31,11.73 L4.33,2.5 C1.94,1.12,-1.12,1.94,-2.5,4.33 M10.41,38.87"],
+    ["circ", "\\draw[rounded corners=5pt] (0,0) circle (1);", [-28.65, -28.65, 28.65, 28.65], "M0,0 M28.45,0 C28.45,15.71,15.71,28.45,0,28.45 C-15.71,28.45,-28.45,15.71,-28.45,0 C-28.45,-15.71,-15.71,-28.45,0,-28.45 C15.71,-28.45,28.45,-15.71,28.45,0 M0,0"],
+    ["node", "\\node[draw,rounded corners=5pt] {ABCDEF};", [-24.92, -6.95, 24.92, 6.95], "M19.72,6.75 L-19.72,6.75 C-22.48,6.75,-24.72,4.51,-24.72,1.75 L-24.72,-1.75 C-24.72,-4.51,-22.48,-6.75,-19.72,-6.75 L19.72,-6.75 C22.48,-6.75,24.72,-4.51,24.72,-1.75 L24.72,1.75 C24.72,4.51,22.48,6.75,19.72,6.75 M-24.72,-6.75"],
+    ["straight", "\\draw[rounded corners=5pt] (0,0)--(1,0)--(2,0)--(2,1);", [-0.2, -0.2, 57.11, 28.65], "M0,0 L23.45,0 C26.21,0,30.69,0,33.45,0 L51.91,0 C54.67,0,56.91,2.24,56.91,5 L56.91,28.45"],
+    ["hv", "\\draw[rounded corners=5pt] (0,0)-|(2,1)|-(0,2)--cycle;", [-0.2, -0.2, 57.11, 57.11], "M5,0 L51.91,0 C54.67,0,56.91,2.24,56.91,5 L56.91,23.45 C56.91,26.21,56.91,30.69,56.91,33.45 L56.91,51.91 C56.91,54.67,54.67,56.91,51.91,56.91 L5,56.91 C2.24,56.91,0,54.67,0,51.91 L0,5 C0,2.24,2.24,0,5,0"],
+    ["flat", "\\draw[rounded corners=5pt] (0,0) rectangle (2,0);", [-0.2, -0.2, 57.11, 0.2], "M0,0 M0,5 L0,5 C0,2.24,2.24,0,5,0 L51.91,0 C54.67,0,56.91,2.24,56.91,5 L56.91,5 C56.91,2.24,54.67,0,51.91,0 L5,0 C2.24,0,0,2.24,0,5 M56.91,0"],
+    ["arc180", "\\draw[rounded corners=5pt] (0,0)--(1,0) arc (0:180:1)--(-1,-1)--cycle;", [-28.65, -28.65, 28.65, 28.65], "M5,0 L23.45,0 C26.21,0,28.45,2.24,28.45,5 C28.45,15.71,15.71,28.45,0,28.45 C-15.71,28.45,-28.45,15.71,-28.45,5 C-28.45,2.24,-28.45,-2.24,-28.45,-5 L-28.45,-23.45 C-28.45,-26.21,-26.87,-26.87,-24.92,-24.92 L-3.54,-3.54 C-1.58,-1.58,2.24,0,5,0"],
+    ["arcstart", "\\draw[rounded corners=5pt] (1,0) arc (0:180:1)--cycle;", [-28.65, -0.2, 28.65, 28.65], "M28.45,5 C28.45,15.71,15.71,28.45,0,28.45 C-15.71,28.45,-28.45,15.71,-28.45,5 C-28.45,2.24,-26.21,0,-23.45,0 L23.45,0 C26.21,0,28.45,2.24,28.45,5"],
+    ["arcfull", "\\draw[rounded corners=5pt] (1,0) arc (0:360:1)--cycle;", [-28.65, -28.65, 28.65, 28.65], "M28.45,5 C28.45,15.71,15.71,28.45,0,28.45 C-15.71,28.45,-28.45,15.71,-28.45,0 C-28.45,-15.71,-15.71,-28.45,0,-28.45 C15.71,-28.45,28.45,-15.71,28.45,-5 C28.45,-2.24,28.45,2.24,28.45,5 L28.45,5 C28.45,2.24,28.45,2.24,28.45,5"],
+    ["smooth", "\\draw[rounded corners=5pt] plot[smooth] coordinates {(0,0) (1,1) (2,0)} -- (3,0);", [-0.2, -0.2, 85.56, 28.65], "M0,0 C0,0,20.56,28.45,23.45,28.45 C26.21,28.45,30.69,28.45,33.45,28.45 C36.35,28.45,56.91,0,56.91,5 C56.91,2.24,59.15,0,61.91,0 L85.36,0"],
+    ["smoothcyc", "\\draw[rounded corners=5pt] plot[smooth cycle] coordinates {(0,0) (1,1) (2,0)};", [-4.15, -4.15, 61.05, 28.65], "M33.45,28.45 C36.35,28.45,60.85,3.95,60.44,3.54 C58.49,1.58,55.32,-1.58,53.37,-3.54 C52.96,-3.95,3.95,-3.95,3.54,-3.54 C1.58,-1.58,-1.58,1.58,-3.54,3.54 C-3.95,3.95,20.56,28.45,23.45,28.45 C26.21,28.45,28.45,30.69,28.45,33.45 L28.45,33.45 C28.45,30.69,30.69,28.45,33.45,28.45"],
+    ["bend", "\\draw[rounded corners=5pt] (0,0) to[bend left] (2,0) -- (2,2);", [-0.2, -0.2, 57.11, 57.11], "M0,0 C19.22,11.1,37.69,11.1,52.58,2.5 C54.97,1.12,56.91,2.24,56.91,5 L56.91,56.91"],
+    ["circleline", "\\draw[rounded corners=5pt] (0,0) circle (1) -- (3,0) -- (3,1);", [-28.65, -28.65, 85.56, 28.65], "M0,0 M28.45,0 C28.45,15.71,15.71,28.45,0,28.45 C-15.71,28.45,-28.45,15.71,-28.45,0 C-28.45,-15.71,-15.71,-28.45,0,-28.45 C15.71,-28.45,28.45,-15.71,28.45,0 M0,0 L80.36,0 C83.12,0,85.36,2.24,85.36,5 L85.36,28.45"],
+    ["sharpcircleline", "\\draw (0,0) circle (1) -- (3,0) -- (3,1);", [-28.65, -28.65, 85.56, 28.65], "M0,0 M28.45,0 C28.45,15.71,15.71,28.45,0,28.45 C-15.71,28.45,-28.45,15.71,-28.45,0 C-28.45,-15.71,-15.71,-28.45,0,-28.45 C15.71,-28.45,28.45,-15.71,28.45,0 M0,0 L85.36,0 L85.36,28.45"],
+    ["linecircle", "\\draw[rounded corners=5pt] (0,0)--(2,0) circle (1);", [-0.2, -28.65, 85.56, 28.65], "M0,0 L56.91,0 M85.36,0 C85.36,15.71,72.62,28.45,56.91,28.45 C41.19,28.45,28.45,15.71,28.45,0 C28.45,-15.71,41.19,-28.45,56.91,-28.45 C72.62,-28.45,85.36,-15.71,85.36,0 M56.91,0"],
+    ["linerect", "\\draw[rounded corners=5pt] (0,0)--(2,0) rectangle (3,1);", [-0.2, -0.2, 85.56, 28.65], "M0,0 L56.91,0 M56.91,5 L56.91,23.45 C56.91,26.21,59.15,28.45,61.91,28.45 L80.36,28.45 C83.12,28.45,85.36,26.21,85.36,23.45 L85.36,5 C85.36,2.24,83.12,0,80.36,0 L61.91,0 C59.15,0,56.91,2.24,56.91,5 M85.36,28.45"],
+    ["movemove", "\\draw[rounded corners=5pt] (0,0) (3,0)--(3,1)--cycle;", [-0.2, -0.2, 85.56, 28.65], "M0,0 M85.36,5 L85.36,23.45 C85.36,26.21,85.36,26.21,85.36,23.45 L85.36,5 C85.36,2.24,85.36,2.24,85.36,5"],
+    ["dup", "\\draw[rounded corners=5pt] (0,0)--(1,0)--(1,0)--(1,1);", [-0.2, -0.2, 28.65, 28.65], "M0,0 L23.45,0 C26.21,0,28.45,2.24,28.45,5 L28.45,5 C28.45,2.24,28.45,2.24,28.45,5 L28.45,28.45"],
+    ["nodeedge", "\\node (a) at (0,0) {A};\\node (b) at (3,1) {B};\\draw[rounded corners=5pt] (a)-|(b);", [-7.08, -6.75, 92.23, 35.2], "M7.28,0 L80.36,0 C83.12,0,85.36,2.24,85.36,5 L85.36,21.5"],
+    ["nodethrough", "\\node (a) at (0,0) {A};\\draw[rounded corners=5pt] (-2,0)--(a)--(0,2);", [-57.11, -6.75, 7.08, 57.11], "M-56.91,0 L-7.28,0 M0,6.95 L0,56.91"],
+    ["yneg", "\\draw[yscale=-1,rounded corners=5pt] (0,0) rectangle (1,2);", [-0.2, -57.11, 28.65, 0.2], "M0,0 M0,-5 L0,-51.91 C0,-54.67,2.24,-56.91,5,-56.91 L23.45,-56.91 C26.21,-56.91,28.45,-54.67,28.45,-51.91 L28.45,-5 C28.45,-2.24,26.21,0,23.45,0 L5,0 C2.24,0,0,-2.24,0,-5 M28.45,-56.91"],
+  ];
+  // (a path as points along it, its moves that draw nothing left out; the furthest a point of either is from the other)
+  const along = (d) => {
+    const out = []; let c = null, st = null;
+    const run = (at) => { for (let i = 0; i <= 8; i++) out.push(at(i / 8)); };
+    for (const [, op, v] of d.matchAll(/([MLCZ])([^MLCZ]*)/g)) {
+      const a = c, p = (v.match(/-?[\d.]+/g) || []).map(Number), e = op === "Z" ? st : p.slice(-2);
+      if (op === "M") st = e;
+      else run((t) => [0, 1].map((k) => (op === "C" ? (1 - t) ** 3 * a[k] + 3 * (1 - t) ** 2 * t * p[k] + 3 * (1 - t) * t * t * p[k + 2] + t ** 3 * e[k] : a[k] + t * (e[k] - a[k]))));
+      c = e;
+    }
+    return out;
+  };
+  const far = (A, B) => Math.max(...A.map((p) => Math.min(...B.map((q) => Math.hypot(p[0] - q[0], p[1] - q[1])))));
+  const bad = [];
+  for (const [name, src, want, path] of ROUND) {
+    const h = draw(src), b = box(h), ds = [...h.matchAll(/<path d="([^"]+)"/g)].map((m) => m[1].replace(/(-?[\d.]+),(-?[\d.]+)/g, (_, x, y) => +x + b[0] + "," + (b[3] - +y)));
+    // (1.6 pt: the points along a long curve are up to 3 pt apart; the witness's own path is exact below)
+    const e = Math.max(far(along(ds.join("")), along(path)), far(along(path), along(ds.join(""))));
+    if (!(e < 1.6) || want.some((v, q) => Math.abs(v - b[q]) > 0.05)) bad.push([name, +e.toFixed(2), b, want]);
+  }
+  check("rounded-corners-as-pgf", bad.length === 0, bad);
+  // (every corner exactly: the witness's path, four curves; and a clip's, #19265)
+  const four = "M0,46.91L0,10C0,4.48 4.48,0 10,0L46.91,0C52.43,0 56.91,4.48 56.91,10L56.91,46.91C56.91,52.43 52.43,56.91 46.91,56.91L10,56.91C4.48,56.91 0,52.43 0,46.91Z";
+  check("rounded-rectangle-four-corners", draw("\\fill[rounded corners=10pt] (0,0) rectangle (2,2);").includes(four), draw("\\fill[rounded corners=10pt] (0,0) rectangle (2,2);"));
+  check("rounded-clip-four-corners", new RegExp("<clipPath[^>]*><path d=\"[^\"]*" + four).test(draw("\\clip[rounded corners=10pt] (0,0) rectangle (2,2);\\fill[red] (-1,-1) rectangle (3,3);")), null);
+  const NODES = [
+    ["mid", "\\draw (0,0) rectangle (2,2) node[midway,name=A] {A};", [28.45, 28.45]],
+    ["pos5", "\\draw (0,0) rectangle (2,2) node[pos=.5] (A) {A};", [28.45, 28.45]],
+    ["pos25", "\\draw (0,0) rectangle (4,2) node[pos=.25] (A) {A};", [28.45, 14.23]],
+    ["pos0", "\\draw (0,0) rectangle (4,2) node[pos=0] (A) {A};", [0.0, 0.0]],
+    ["start", "\\draw (0,0) rectangle (4,2) node[at start] (A) {A};", [0.0, 0.0]],
+    ["near", "\\draw (0,0) rectangle (4,2) node[near end] (A) {A};", [85.36, 42.68]],
+    ["none", "\\draw (0,0) rectangle (4,2) node (A) {A};", [113.81, 56.91]],
+    ["neg", "\\draw (4,2) rectangle (0,1) node[pos=.25] (A) {A};", [85.36, 49.79]],
+    ["inline", "\\draw (0,0) rectangle node (A) {A} (8,2);", [113.81, 28.45]],
+    ["inlinepos", "\\draw (0,0) rectangle node[pos=.25] (A) {A} (8,2);", [56.91, 14.23]],
+    ["rot", "\\draw[rotate=30] (0,0) rectangle (4,2) node[midway] (A) {A};", [35.06, 53.09]],
+    ["relc", "\\draw (1,1) rectangle +(2,2) node[midway] (A) {A};", [56.91, 56.91]],
+    ["circ", "\\draw (1,1) circle (1) node[midway] (A) {A};", [0.0, 0.0]],
+    ["circ2", "\\draw (0,0) -- (1,1) circle (1) node[midway] (A) {A};", [14.23, 14.23]],
+    ["grid", "\\draw (0,0) grid (4,2) node[midway] (A) {A};", [0.0, 0.0]],
+    ["after", "\\draw (0,0) rectangle (2,2) (5,5) node[midway] (A) {A};", [28.45, 28.45]],
+    ["two", "\\draw (0,0) rectangle (4,2) node[midway] {B} node[pos=.75] (A) {A};", [85.36, 42.68]],
+    ["cyc", "\\draw (0,0) -- (4,0) -- (4,2) -- cycle node[midway] (A) {A};", [56.91, 28.45]],
+    ["hv", "\\draw (0,0) -| (4,2) node[pos=.25] (A) {A};", [56.91, 0.0]],
+    ["hv5", "\\draw (0,0) -| (4,2) node[pos=.5] (A) {A};", [113.81, 0.0]],
+    ["hvmid", "\\draw (0,0) |- (4,2) node[pos=.75] (A) {A};", [56.91, 56.91]],
+    ["coordm", "\\draw (0,0) rectangle (4,2) coordinate[midway] (A);", [56.91, 28.45]],
+    ["arc", "\\draw (0,0) arc (0:90:2) node[midway] (A) {A};", [-16.67, 40.24]],
+    ["nodecorner", "\\node[draw] (n) at (0,0) {N};\\draw (n) rectangle (4,2) node[midway] (A) {A};", [56.91, 28.45]],
+    ["moveonly", "\\draw (1,1) node[midway] (A) {A};", [0.0, 0.0]],
+    ["plotmid", "\\draw plot coordinates {(0,0) (1,0) (3,2)} node[midway] (A) {A};", [0.0, 0.0]],
+    ["linethenplot", "\\draw (0,0)--(0,2) plot coordinates {(1,0) (3,2)} node[midway] (A) {A};", [0.0, 28.45]],
+    ["hvinline", "\\draw (0,0) -| node (A) {A} (4,2);", [113.81, 0.0]],
+    ["vhinline", "\\draw (0,0) |- node[near end] (A) {A} (4,2);", [56.91, 56.91]],
+    ["cycinline", "\\draw (0,0) -- (4,0) -- (4,2) -- node (A) {A} cycle;", [56.91, 28.45]],
+    ["hvnodes", "\\node[draw] (a) at (0,0) {aaaa};\\node[draw] (b) at (4,2) {bb};\\draw (a) -| (b) node[pos=.25] (A) {A};", [63.67, 0.0]],
+    ["hvnodes75", "\\node[draw] (a) at (0,0) {aaaa};\\node[draw] (b) at (4,2) {bb};\\draw (a) -| (b) node[pos=.75] (A) {A};", [113.81, 24.95]],
+    ["arcr", "\\draw (1,0) arc (0:270:1) node[pos=.25] (A) {A};", [10.89, 26.29]],
+    ["arce", "\\draw (1,0) arc[start angle=20,end angle=200,x radius=2,y radius=1] node[near end] (A) {A};", [-76.6, 2.29]],
+    ["rectthenline", "\\draw (0,0) rectangle (1,1) -- (3,0) node[midway] (A) {A};", [56.91, 14.23]],
+    ["circthenline", "\\draw (0,0) circle (1) -- (3,0) node[midway] (A) {A};", [42.68, 0.0]],
+    ["roundmid", "\\draw[rounded corners=10pt] (0,0)--(2,0)--(2,2) node[midway] (A) {A};", [56.91, 28.45]],
+    ["cycnodes", "\\node[draw] (a) at (0,0) {aaaa};\\draw (a) -- (4,0) -- (4,2) -- cycle node[midway] (A) {A};", [63.67, 28.45]],
+    ["cyctwice", "\\draw (0,0) -- (4,0) -- cycle -- (0,3) node[midway] (A) {A};", [0.0, 42.68]],
+  ];
+  // (a finished to leaves the last segment as it was, a node inside it is on it; "cycle" ends where the next word begins)
+  NODES.push(["to-after", "\\draw (0,0) to[bend left] (2,0) node[midway] (A) {A};", [0, 0]], ["line-then-to", "\\draw (0,0) -- (2,0) to[out=90,in=0] (2,2) node[midway] (A) {A};", [28.45, 0]],
+    ["to-inside", "\\draw (0,0) to[bend left] node (A) {A} (2,0);", [28.45, 8.32]], ["cycle-circle", "\\draw (0,0) -- (2,0) -- (2,1) -- cycle circle (1) node[midway] (A) {A};", [28.45, 14.23]]);
+  const off = [];
+  for (const [name, src, want] of NODES) {
+    let at; try { const h = draw(src + "\\draw (A.center) -- +(1pt,0);"), b = box(h), d = [...h.matchAll(/<path d="M(-?[\d.]+),(-?[\d.]+)/g)].at(-1); at = [+d[1] + b[0], b[3] - +d[2]]; } catch (e) { at = String(e.why ?? e.message); }
+    if (typeof at === "string" || Math.hypot(at[0] - want[0], at[1] - want[1]) > 0.05) off.push([name, at, want]);
+  }
+  check("nodes-by-pos-as-tikz", off.length === 0, off);
+  // (280 paths with nodes, closings, arcs, plots and grids, each with pdflatex's own path operators and node centres
+  //  (pgf 3.1, uncompressed pages), operator for operator: test-fixtures/tikz-paths.json, [source, {name: centre}, path])
+  {
+    const off = [];
+    const ops = (d) => { const out = []; for (const [, op, v] of d.matchAll(/([MLCZ])([^MLCZ]*)/g)) { const q = [op, ...(v.match(/-?[\d.]+/g) || []).map(Number)]; if (op === "M" && out.at(-1)?.[0] === "M") out.pop(); out.push(q); } if (out.at(-1)?.[0] === "M") out.pop(); return out; };
+    for (const [src, at, path] of JSON.parse(readFileSync(new URL("test-fixtures/tikz-paths.json", import.meta.url), "utf8"))) {
+      const h = draw(src), b = box(h);
+      const got = ops([...h.replace(/<defs>.*?<\/defs>/g, "").matchAll(/<path d="([^"]+)"/g)].map((m) => m[1].replace(/(-?[\d.]+),(-?[\d.]+)/g, (_, x, y) => +x + b[0] + "," + (b[3] - +y))).join("")), want = ops(path);
+      // (pgf's lengths are approximate, to 0.4%: a bend's control points, and what is rounded next to one)
+      const tol = src.includes("bend") ? 0.4 : 0.12;
+      const same = got.length === want.length && got.every((q, k) => q[0] === want[k][0] && q.slice(1).every((v, j) => Math.abs(v - want[k][j + 1]) < tol));
+      // (a coordinate isn't drawn: its place is that of an empty node put at it)
+      const cen = (h, n) => new RegExp('data-name="' + n + '" data-c="([-\\d.]+) ([-\\d.]+)"').exec(h);
+      const c = Object.entries(at).filter(([n, w]) => { const m = cen(h, n) ?? cen(draw(src + "\\node (probe) at (" + n + ") {};"), "probe"); return !m || Math.abs(+m[1] - w[0]) > tol || Math.abs(+m[2] - w[1]) > tol; });
+      if (!same || c.length) off.push([src, c, same ? "" : got]);
+    }
+    check("paths-and-nodes-as-pgf", off.length === 0, off.slice(0, 3));
+  }
+  // (a coordinate's labels are drawn, where TikZ puts them: X over the rectangle's middle, below a \coordinate)
+  const lab = draw("\\draw (0,0) rectangle (2,2) coordinate[midway,label=above:X] (M);"), lab2 = draw("\\coordinate[label=below:X] (A) at (1,1);\\draw (A)--(2,2);");
+  const centre = (h) => /data-c="([-\d.]+) ([-\d.]+)"/.exec(h)?.slice(1).map(Number) ?? [NaN, NaN];
+  check("coordinate-label", near(centre(lab)[0], 28.45, 0.1) && near(centre(lab)[1], 28.45 + 6.95, 0.3) && near(centre(lab2)[1], 28.45 - 6.95, 0.3), [centre(lab), centre(lab2)]);
+  // (TeX's largest length bounds the radius, and a rounded corner's points are held to the picture's limit)
+  check("rounded-radius-bound", /16383\.99pt/.test(named("\\draw[rounded corners=17000pt] (0,0)--(1,0)--(1,1);") ?? "") && named("\\draw[rounded corners=1200pt] (0,0)--(20pt,0)--(20pt,20pt);") === null, named("\\draw[rounded corners=17000pt] (0,0)--(1,0)--(1,1);"));
+  check("rounded-output-bound", /a point farther than/.test(named("\\draw[rounded corners=10pt] (2845275pt,0)--(2845274pt,0)--(2845274pt,1pt);") ?? ""), named("\\draw[rounded corners=10pt] (2845275pt,0)--(2845274pt,0)--(2845274pt,1pt);"));
+  // (a document's own cmyk and gray colours mix in their models in a picture, the last definition of a name the one used)
+  const docInk = (defs, c) => /fill="(rgb\([^)]*\))"/.exec(new Engine().update("\\documentclass{article}\\usepackage{tikz}" + defs + "\\begin{document}\n\\begin{tikzpicture}\\fill[" + c + "] (0,0) rectangle (1,1);\\end{tikzpicture}\n\\end{document}").chunks.join(""))?.[1];
+  const ink = "\\definecolor{ink}{cmyk}{1,0,0,.5}";
+  const inks = [docInk(ink, "ink!50!olive"), docInk(ink, "ink"), docInk(ink + "\\definecolor{ink}{rgb}{1,0,0}", "ink!50!olive"), docInk("\\definecolor{g}{gray}{.5}", "g!50!olive")];
+  check("document-cmyk-in-a-mix", JSON.stringify(inks) === JSON.stringify(["rgb(0,128,0)", "rgb(0,128,128)", "rgb(191,64,0)", "rgb(128,128,0)"]), inks);
+  // (#19298, #19281: olive is a cmyk colour to xcolor, so its mixes are made there)
+  const mixes = { "white!50!olive": [191, 191, 64], "olive!50": [191, 191, 64], "ink!50!olive": [0, 128, 0], "olive!50!ink": [0, 128, 0], "olive!30!red": [217, 38, 0], "red!30!olive": [166, 89, 0], "olive!70!black": [89, 89, 0], "olive": [128, 128, 0], "olive!50!cyan": [64, 191, 64] };
+  const wrong = Object.entries(mixes).filter(([c, v]) => { const g = /fill="rgb\((.*?)\)"/.exec(draw("\\definecolor{ink}{cmyk}{1,0,0,.5}\\fill[" + c + "] (0,0) rectangle (1,1);")); return !g || g[1] !== v.join(","); });
+  check("olive-mixes-in-cmyk", wrong.length === 0, wrong);
+});
+
+// ---- the bounding box as TeX's: [name, source, TeX's x0 y0 x1 y1 in pt], within 0.05 pt (our numbers are to 0.01).
+// Measured with \usetikzlibrary{arrows.meta} loaded, as the preview takes it to be (#18040: its tips widen the box)
 const TEX = [
   ["line", "\\draw (0,0) -- (2,1);", [-0.2, -0.2, 57.10548, 28.65274]],
+  // (Dec 18 2026: \par in a picture, a blank line or written, is nothing to TikZ (32 scoreboard documents had a picture
+  //  the preview stopped on for it))
+  ["par-blank-line", "\\draw (0,0) -- (2,1);\n\n\\draw (3,0) -- (4,2);", [-0.2, -0.2, 114.01097, 57.10548]],
+  ["par-written", "\\par\\draw (0,0) -- (1,1);\\par\\par", [-0.2, -0.2, 28.65274, 28.65274]],
+  // (#18035: \par or a blank line where the path reads its next operation: after a point, between operations, before
+  //  a node or the ;, after the options. pdflatex 3.1.11a's boxes)
+  ["par-in-path", "\\draw (0,0) \\par -- (1,1);", [-0.2, -0.2, 28.65274, 28.65274]],
+  ["par-in-path-blank-line", "\\draw (0,0)\n\n-- (1,1);", [-0.2, -0.2, 28.65274, 28.65274]],
+  ["par-in-path-between", "\\draw (0,0) -- (1,1) \\par -- (2,0) \\par\\par -- (2,2);", [-0.2, -0.2, 57.10548, 57.10548]],
+  ["par-in-path-before-end", "\\draw (0,0) -- (1,1) \\par;", [-0.2, -0.2, 28.65274, 28.65274]],
+  ["par-in-path-after-options", "\\draw[thick] \\par\\par (0,0) circle (1);", [-28.85274, -28.85274, 28.85274, 28.85274]],
+  ["par-in-path-before-node", "\\draw (0,0) rectangle (1,1) \\par node[above] {x};", [-0.2, -0.2, 34.42462, 39.62424]],
+  // (Codex on #18562: a braced \foreach body may hold a \par in its path; a \par between the path's option groups is
+  //  skipped too)
+  ["par-in-path-foreach-braced", "\\foreach \\x in {1,2} {\\draw (\\x,0) \\par -- (\\x,1);}", [28.25275, -0.2, 57.10548, 28.65274]],
+  ["par-in-path-foreach-braced-blank-line", "\\foreach \\x in {1,2} {\\draw (\\x,0)\n\n-- (\\x,1);}", [28.25275, -0.2, 57.10548, 28.65274]],
+  ["par-between-option-groups", "\\draw[red] \\par [thick] (0,0) -- (1,1);", [-0.4, -0.4, 28.85274, 28.85274]],
+  ["par-between-option-groups-blank-line", "\\draw[red]\n\n[thick] (0,0) -- (1,1);", [-0.4, -0.4, 28.85274, 28.85274]],
+  // (#18040: with arrows.meta loaded, the legacy tips (to, stealth, latex) still add nothing to the box)
+  ["legacy-to-meta", "\\draw[-to] (0,0) -- (1,0);", [-0.2, -0.2, 28.65274, 0.2]],
+  ["legacy-stealth-meta", "\\draw[-stealth] (0,0) -- (1,0);", [-0.2, -0.2, 28.65274, 0.2]],
+  ["legacy-latex-meta", "\\draw[-latex] (0,0) -- (1,0);", [-0.2, -0.2, 28.65274, 0.2]],
+  ["meta-Stealth", "\\draw[-Stealth] (0,0) -- (1,0);", [-0.2, -1.79999, 28.65274, 1.79999]],
+  // (Codex on #18630: > and >> are the default tip as the path ends, the last >= read, a style's too; >> takes its width)
+  ["default-tip-late", "[>=stealth] \\draw[->,>=Stealth] (0,0) -- (1,0);", [-0.2, -1.79999, 28.65274, 1.79999]],
+  ["default-tip-late-style", "[>=stealth] \\tikzset{myarr/.style={->,>=Stealth}} \\draw[myarr] (0,0) -- (1,0);", [-0.2, -1.79999, 28.65274, 1.79999]],
+  ["default-tip-legacy", "\\draw[>=latex,->] (0,0) -- (1,0);", [-0.2, -0.2, 28.65274, 0.2]],
+  ["default-tip-meta", "\\draw[>=Latex,->] (0,0) -- (1,0);", [-0.2, -1.79999, 28.65274, 1.79999]],
+  ["doubled-legacy-default", "\\draw[>=stealth,->>] (0,0) -- (1,0);", [-0.2, -0.2, 28.65274, 0.2]],
+  ["doubled-legacy-default-start", "\\draw[>=stealth,<<-] (0,0) -- (1,0);", [-0.2, -0.2, 28.65274, 0.2]],
+  ["doubled-legacy-default-arrows", "\\draw[>=stealth,arrows={->>}] (0,0) -- (1,0);", [-0.2, -0.2, 28.65274, 0.2]],
+  ["doubled-meta-default", "\\draw[>=Stealth,->>] (0,0) -- (1,0);", [-0.2, -1.79999, 28.65274, 1.79999]],
+  // (shapes.geometric's regular polygon: sides, text and minimum sizes, rotation, an edge cut at its border, its compass
+  //  and angle anchors, a style as a document writes it, not drawn; pdflatex 3.1.11a with shapes.geometric loaded)
+  ["poly-triangle-text", "\\node[regular polygon, regular polygon sides=3, draw, inner sep=1pt] {x};", [-9.11346, -5.34618, 9.11346, 10.49236]],
+  ["poly-triangle-min-width", "\\node[regular polygon, regular polygon sides=3, draw, minimum width=0.9cm, inner sep=1pt] {};", [-11.2883, -6.60182, 11.2883, 13.00365]],
+  ["poly-square-wide-text", "\\node[regular polygon, regular polygon sides=4, draw] {WWW};", [-26.71753, -26.71753, 26.71753, 26.71753]],
+  ["poly-pentagon-default", "\\node[regular polygon, draw] {x};", [-10.12825, -8.64545, 10.12825, 10.6391]],
+  ["poly-hexagon-text", "\\node[regular polygon, regular polygon sides=6, draw, inner sep=1pt] {x};", [-6.14194, -5.34587, 6.14194, 5.34587]],
+  ["poly-octagon-min-height", "\\node[regular polygon, regular polygon sides=8, draw, minimum height=1cm] {};", [-13.34293, -13.34293, 13.34293, 13.34293]],
+  ["poly-rotate", "\\node[regular polygon, regular polygon sides=5, regular polygon rotate=20, draw, minimum width=1cm, inner sep=1pt] {};", [-14.41766, -13.8752, 11.99422, 13.56847]],
+  ["poly-shape-key", "\\node[shape=regular polygon, regular polygon sides=6, draw, thick, minimum size=1cm] {};", [-14.62636, -12.72041, 14.62636, 12.72041]],
+  ["poly-edge-cut", "\\node[regular polygon, regular polygon sides=3, draw, minimum width=0.9cm] (a) at (0,0) {}; \\coordinate (t) at (0,2); \\draw (a) -- (2,0) (a) -- (t) (a) -- (-1.5,-1);", [-42.8791, -28.65274, 57.10548, 57.10548]],
+  ["poly-anchors", "\\node[regular polygon, regular polygon sides=6, minimum width=1cm] (a) {}; \\fill (a.north east) circle (1pt) (a.200) circle (1pt) (a.west) circle (1pt);", [-15.45772, -12.32042, 14.22636, 12.32042]],
+  ["poly-style", "\\tikzset{dagobs/.style={regular polygon, regular polygon sides=3, draw=black, thick, minimum width=0.9cm, inner sep=1pt}} \\node[dagobs] (u) at (0,0) {$U$}; \\node[dagobs] (v) at (2,0) {$V$}; \\draw[->] (u) -- (v);", [-12.54707, -7.51033, 69.62097, 14.62067]],
+  ["poly-not-drawn", "\\node[regular polygon, regular polygon sides=6, minimum width=1cm] {}; \\draw (0,0) -- (0.1,0);", [-14.22636, -12.32042, 14.22636, 12.32042]],
+  ["poly-rounded", "\\node[draw, regular polygon, regular polygon sides=3, rounded corners=4pt, minimum size=40pt] {};", [-17.52055, -10.2, 17.52055, 20.2]],
+  // (every shape's minimum width and height are 1pt unless set: an empty node with no inner sep is no smaller)
+  ["poly-empty-min-size", "\\node[draw, regular polygon, inner sep=0pt] {};", [-0.67552, -0.6045, 0.67552, 0.7]],
+  ["node-empty-min-size", "\\node[draw, inner sep=0pt] {}; \\node[draw, circle, inner sep=0pt] {};", [-0.7, -0.7, 0.7, 0.7]],
+  ["poly-min-size-zero", "\\node[draw, regular polygon, inner sep=0pt, minimum size=0pt] {};", [-0.2, -0.2, 0.2, 0.2]],
+  // (Dec 18 2026: \useasboundingbox, and the option use as bounding box: its path, not drawn unless asked, joins the box
+  //  as it stands and then fixes it: later paths, nodes and bounding boxes don't change it, until the end of the scope it
+  //  was in (75 pictures of the scoreboard's TikZ cluster stopped on it))
+  ["ubox-after", "\\useasboundingbox (0,0) rectangle (1,1); \\draw (-1,-1) -- (2,2);", [0, 0, 28.45274, 28.45274]],
+  ["ubox-before-inside", "\\draw (0,0) -- (4,4); \\useasboundingbox (1,1) rectangle (2,2);", [-0.2, -0.2, 114.01097, 114.01097]],
+  ["ubox-before-and-after", "\\draw (0,0) -- (1,1); \\useasboundingbox (2,2) rectangle (3,3); \\draw (5,5) -- (6,6);", [-0.2, -0.2, 85.35823, 85.35823]],
+  ["ubox-option", "\\path[use as bounding box] (0,0) rectangle (2,1); \\draw (0,0) -- (5,5);", [0, 0, 56.90549, 28.45274]],
+  ["ubox-twice", "\\useasboundingbox (0,0) rectangle (1,1); \\useasboundingbox (2,2) rectangle (3,3); \\draw (4,4) -- (5,5);", [0, 0, 28.45274, 28.45274]],
+  ["ubox-node-after", "\\useasboundingbox (0,0) rectangle (1,1); \\node[draw] at (3,3) {x};", [0, 0, 28.45274, 28.45274]],
+  ["ubox-drawn", "\\draw[use as bounding box] (0,0) rectangle (1,1); \\draw (2,2) -- (3,3);", [-0.2, -0.2, 28.65274, 28.65274]],
+  ["ubox-scope-ends", "\\begin{scope}\\useasboundingbox (0,0) rectangle (1,1);\\end{scope} \\draw (2,2) -- (3,3);", [0, 0, 85.55823, 85.55823]],
+  // (round 2, the Codex review and the coordinator's narrow of #18032, each TeX's box from pdflatex: a box alone; \foreach's
+  //  passes each a group; the path's own nodes in it; a path with no segment; the key on a scope or a node does nothing;
+  //  a style appended to the key; a plot's variable kept; a drawn node at the path's end; an undrawn path before it,
+  //  and any undrawn path, reserving its space)
+  ["ubox-alone", "\\useasboundingbox (0,0) rectangle (2,1);", [0, 0, 56.90549, 28.45274]],
+  ["ubox-foreach", "\\foreach \\x in {1,2} \\draw[use as bounding box] (0,0) -- (\\x,\\x);", [-0.2, -0.2, 57.10548, 57.10548]],
+  ["ubox-foreach-after", "\\foreach \\x in {1,2} \\draw[use as bounding box] (0,0) -- (\\x,\\x); \\draw (0,0) -- (3,3);", [-0.2, -0.2, 85.55823, 85.55823]],
+  ["ubox-node-on-path", "\\useasboundingbox (0,0) rectangle (1,1) node[minimum size=20pt] {}; \\draw (0,0) -- (2,2);", [0, 0, 38.45274, 38.45274]],
+  ["ubox-empty-path", "\\draw (0,0) -- (1,1); \\useasboundingbox; \\draw (0,0) -- (2,2);", [-0.2, -0.2, 28.65274, 28.65274]],
+  ["ubox-scope-option", "\\begin{scope}[use as bounding box]\\draw (0,0) -- (1,1); \\draw (0,0) -- (2,2);\\end{scope}", [-0.2, -0.2, 57.10548, 57.10548]],
+  ["ubox-node-option", "\\node[draw,use as bounding box,minimum size=20pt] {}; \\draw (0,0) -- (2,2);", [-10.2, -10.2, 57.10548, 57.10548]],
+  ["ubox-style", "\\tikzset{use as bounding box/.append style={draw}} \\useasboundingbox (0,0) rectangle (1,1); \\draw (2,2) -- (3,3);", [-0.2, -0.2, 28.65274, 28.65274]],
+  ["ubox-plot-variable", "\\foreach \\t in {1} \\useasboundingbox[draw,variable=\\t,samples=2,domain=0:1] plot (\\t,\\t);", [-0.2, -0.2, 28.65274, 28.65274]],
+  ["ubox-drawn-node", "\\draw[use as bounding box] (0,0) -- (2,1) node[right, minimum size=20pt] {}; \\draw (5,5) -- (6,6);", [-0.2, -0.2, 77.10548, 38.45274]],
+  ["ubox-undrawn-before", "\\path (0,0) rectangle (4,3); \\draw[use as bounding box] (0,0) -- (2,1);", [-0.2, -0.2, 113.81097, 85.35823]],
+  ["undrawn-path-reserves", "\\path (-1,-1) -- (0,0); \\draw (0,0) -- (1,1);", [-28.45274, -28.45274, 28.65274, 28.65274]],
+  // (round 2: a .style of the document's replaces the key, so nothing is fixed and a later path grows the box; .style
+  //  then .append style, the same)
+  ["ubox-style-replaces", "\\tikzset{use as bounding box/.style={draw}} \\useasboundingbox (0,0) rectangle (1,1); \\draw (2,2) -- (3,3);", [-0.2, -0.2, 85.55823, 85.55823]],
+  ["ubox-style-then-append", "\\tikzset{use as bounding box/.style={draw}, use as bounding box/.append style={red}} \\useasboundingbox (0,0) rectangle (1,1); \\draw (2,2) -- (3,3);", [-0.2, -0.2, 85.55823, 85.55823]],
+  // (plot, Nov 27 2026: the bounding box as pgf's, its curves' control points in it; \x^2 at -1 is -1, as pgfmath
+  //  reads -1^2; a stray ) as pgfmath reads it)
+  ["plot-smooth-stray", "\\draw[smooth, samples=9, domain=-1.5:1.5] plot (\\x, {(\\x)^2)});", [-42.8791, -0.2, 42.8791, 64.21866]],
+  ["plot-x-squared", "\\draw[domain=-1:1, samples=5] plot (\\x, \\x^2);", [-28.65274, -28.65274, 28.65274, 28.65274]],
+  ["plot-coords-smooth", "\\draw[smooth] plot coordinates {(0,0) (1,1) (2,0) (3,1)};", [-0.2, -0.2, 85.55823, 28.65274]],
+  ["plot-line-to", "\\draw (0,-1) -- plot[domain=0:1, samples=3] (\\x, {(\\x)^2});", [-0.2, -28.65274, 28.65274, 28.65274]],
+  // (Dec 2 2026, a review's cases: TikZ's samples (\foreach's "..." in TeX's fixed point: the default domain stops at
+  //  4.583, 24 points; samples=2.5 isn't rounded), samples at written in as text (1+2 in \x^2 is 5; 1cm is a length), a
+  //  range's precision, the plot's own shift, + points in plot coordinates, a stray ) in the x part)
+  ["plot-default-domain", "\\draw plot (\\x,\\x);", [-142.46371, -142.46371, 130.61172, 130.61172]],
+  ["plot-samples-fractional", "\\draw[domain=0:1,samples=2.5] plot (\\x,\\x);", [-0.2, -0.2, 19.1695, 19.1695]],
+  ["plot-samples-at-text", "\\draw[samples at={1+2,4}] plot (\\x,{\\x^2});", [85.15823, 142.06372, 114.01097, 455.4439]],
+  ["plot-samples-at-units", "\\draw[x=2cm,samples at={1cm,2cm}] plot (\\x,0);", [28.25275, -0.2, 57.1055, 0.2]],
+  ["plot-local-shift", "\\draw (0,0) -- (0,0.1); \\draw plot[yshift=1cm] coordinates {(0,0) (1,0)};", [-0.2, -0.2, 28.65274, 28.65274]],
+  ["plot-relative", "\\draw (3,2) -- plot coordinates {+(1,0) +(0,1)};", [85.15823, 56.70549, 114.01097, 85.55823]],
+  // (an empty plot: the current point kept, + and ++ after it from the origin (#3587))
+  ["plot-empty-then-rel", "\\draw (0,0) -- (1,0) plot coordinates {} -- +(0,1);", [-0.2, -0.2, 28.65274, 28.65274]],
+  ["plot-empty-then-rel-off-origin", "\\draw (2,3) -- (1,1) plot coordinates {} -- +(0,1);", [-0.2, 28.25275, 57.10548, 85.55823]],
+  ["plot-empty-then-rel-endpoint", "\\draw (1,0) -- (2,0) plot coordinates {} -- +(0,1);", [-0.2, -0.2, 57.10548, 28.65274]],
+  ["plot-empty-then-relrel", "\\draw (2,3) -- (1,1) -- plot coordinates {} ++(1,0) -- +(0,1);", [28.25275, -0.2, 57.10548, 85.55823]],
+  ["plot-stray-paren-x", "\\draw[domain=1:2,samples=2] plot ({1+2)*\\x},\\x);", [85.15823, 28.25275, 170.91646, 57.10548]],
+  ["plot-samples-at-range", "\\draw[samples at={0,0.125,...,0.5}] plot ({8*\\x},0);", [-0.2, -0.2, 114.01097, 0.2]],
   ["thickline", "\\draw[line width=4pt] (0,0) -- (2,0);", [-2.0, -2.0, 58.90549, 2.0]],
   ["arrow", "\\draw[->] (0,0) -- (2,0);", [-0.2, -2.59998, 57.10548, 2.59998]],
   ["stealth", "\\draw[-Stealth] (0,0) -- (2,0);", [-0.2, -1.79999, 57.10548, 1.79999]],
@@ -85,6 +384,13 @@ const TEX = [
   ["fillnoline", "\\fill (0,0) rectangle (1,1);", [0.0, 0.0, 28.45274, 28.45274]],
   ["gridcorner", "\\draw[step=1] (0.2,0.2) grid (0.8,0.8);", [5.49046, 5.49046, 28.65274, 28.65274]],
 ];
+// (an empty plot that starts the path leaves no point: a relative point, a curve or a bend after it is said, as master
+//  says it, not drawn from a guess (the review of #16295: TikZ goes on from the origin there; the preview doesn't yet))
+section("empty-plot-first", () => {
+  const said = ["\\draw plot coordinates {} +(1,0) -- +(0,1);", "\\draw plot coordinates {} .. controls +(1,0) and +(0,1) .. +(2,1) (3,3) -- (4,4);", "\\draw plot coordinates {} |- +(1,2);", "\\draw plot coordinates {} -| +(1,2);"]
+    .map((src) => { try { draw(src); return [src, "drawn"]; } catch (e) { return [src, e instanceof TikzError && !/internal/.test(e.message) ? "said" : "INTERNAL " + e.message]; } });
+  check("empty-plot-first-then-relative-said", said.every(([, r]) => r === "said"), said);
+});
 section("tex-boxes", () => {
   const bad = [];
   for (const [name, src, t] of TEX) {
@@ -92,7 +398,36 @@ section("tex-boxes", () => {
     const d = Math.max(...b.map((v, q) => Math.abs(v - t[q])));
     if (!(d <= 0.05)) bad.push([name, b, t, +d.toFixed(3)]);
   }
-  check("tex-bounding-boxes", bad.length === 0 && TEX.length === 45, bad);
+  check("tex-bounding-boxes", bad.length === 0 && TEX.length === 123, bad);
+  // (#18035: a \par inside an operation, after -- before its point, is TeX's error ("Cannot parse this coordinate"):
+  //  named, not drawn)
+  // (Codex on #18562: an UNBRACED \foreach body is \pgffor@next's argument, which can't hold a paragraph: TeX stops,
+  //  "Paragraph ended before \pgffor@next was complete"; the preview names it, as master did, never draws it)
+  for (const [n, src] of [["par", "\\foreach \\x in {1,2} \\draw (\\x,0) \\par -- (\\x,1);"], ["blank-line", "\\foreach \\x in {1,2} \\draw (\\x,0)\n\n-- (\\x,1);"]])
+    check("par-in-unbraced-foreach-named-" + n, /unbraced \\foreach body/.test(named(src) ?? ""), named(src));
+  check("par-inside-operation-named", typeof named("\\draw (0,0) -- \\par (1,1);") === "string", named("\\draw (0,0) -- \\par (1,1);"));
+  // (Codex on #18630: a doubled tip is painted as two heads whatever the default tip, as master paints it and TeX does:
+  //  ->> under >=Stealth, >=stealth, >=Latex, >=latex or >=| draws the same markers as plain ->>, never ->'s one head)
+  const markers = (src) => (draw(src).match(/<marker[\s\S]*?<\/marker>/g) || []).map((m) => m.replace(/id="[^"]+"/, "")).join("");
+  const twoHeads = markers("\\draw[->>] (0,0) -- (1,0);"), oneHead = markers("\\draw[->] (0,0) -- (1,0);");
+  const singled = ["Stealth", "stealth", "Latex", "latex", "|"].filter((d) => markers("\\draw[>=" + d + ",->>] (0,0) -- (1,0);") !== twoHeads || markers("\\draw[>=" + d + ",<<-] (0,0) -- (1,0);") === oneHead);
+  check("doubled-tip-two-heads", twoHeads !== oneHead && singled.length === 0, singled);
+  // (what is painted, not only the box (Codex on #18032: a change that painted no bounding path passed the boxes):
+  //  \useasboundingbox paints nothing, its draw or a style's draw paints it, a path outside the fixed box is painted)
+  const painted = (src) => (draw(src).match(/<path /g) || []).length;
+  const paints = [["\\useasboundingbox (0,0) rectangle (2,1);", 0], ["\\useasboundingbox (0,0) rectangle (1,1); \\draw (-1,-1) -- (2,2);", 1],
+    ["\\path[use as bounding box] (0,0) rectangle (2,1); \\draw (0,0) -- (5,5);", 1], ["\\draw[use as bounding box] (0,0) rectangle (1,1); \\draw (2,2) -- (3,3);", 2],
+    ["\\tikzset{use as bounding box/.append style={draw}} \\useasboundingbox (0,0) rectangle (1,1); \\draw (2,2) -- (3,3);", 2], ["\\path (-1,-1) -- (0,0); \\draw (0,0) -- (1,1);", 1]];
+  const wrongPaint = paints.map(([src, n]) => [src, painted(src), n]).filter(([, got, n]) => got !== n);
+  check("ubox-painted", wrongPaint.length === 0, wrongPaint);
+  // (round 2: a box fixed while still empty: TeX's own box is pgf's empty one (16000pt, 16000pt, -16000pt, -16000pt), and
+  //  the page reserves 0 x 0 for the picture (pdflatex: the tikzpicture's \hbox is 0.0pt wide, high and deep) while
+  //  everything after it is painted, outside: the preview reserves 0 0 0 0 and paints it, never "an empty picture")
+  const emptyFirst = [["\\useasboundingbox; \\draw (0,0) -- (3,3);", 1], ["\\path[use as bounding box]; \\draw (0,0) -- (3,3);", 1],
+    ["\\useasboundingbox; \\node[draw, minimum size=20pt] at (1,1) {};", 1], ["\\useasboundingbox; \\draw (2,1) -- (3,3);", 1]];
+  const wrongEmpty = emptyFirst.map(([src, n]) => { try { const h = draw(src); return [src, box(h).join(" "), painted(src), n]; } catch (e) { return [src, String(e.why || e.message), -1, n]; } })
+    .filter(([, b, got, n]) => b !== "0 0 0 0" || got !== n);
+  check("ubox-fixed-empty-paints", wrongEmpty.length === 0, wrongEmpty);
   // (the transform order TeX applies: the last option first. shift then rotate is not rotate then shift)
   const tb = (n) => TEX.find((r) => r[0] === n)[2];
   check("transform-order-pinned", tb("shift-rotate")[1] > 28 && tb("rotate-shift")[1] > 56 && tb("scale-xshift")[0] > 113 && tb("xshift-scale")[0] < 86, null);
@@ -287,6 +622,155 @@ section("nodes", () => {
   check("every-node-style", near(box(draw("[every node/.style={draw}] \\node at (0,0) {A};"))[2], 7.28297, 0.02) && named("\\node {$\\notacommand x$};") === "a node's text KaTeX can't typeset: $\\notacommand x$", named("\\node {$\\notacommand x$};"));
 });
 
+// ---- regular polygons beyond the box (Dec 18 2026, pgf 3.1.11a's own paths, read from its PDF, bp taken to pt): where the path starts
+// (corner 1, so a dash pattern starts where TikZ's does), every corner rounded, edges cut at the border, compass and angle
+// anchors; a fractional count of sides named; a border lookup costs the same for any count of sides
+section("polygons", () => {
+  const start = (src) => points(draw(src))[0];
+  const s3 = start("\\node[draw, regular polygon, regular polygon sides=3, minimum size=42pt] {};"), s4 = start("\\node[draw, regular polygon, regular polygon sides=4, minimum size=42pt] {};");
+  const s6 = start("\\node[draw, dashed, regular polygon, regular polygon sides=6, minimum size=42pt] {};");
+  check("poly-starts-at-corner-1", near(s3[0], 0) && near(s3[1], 21) && near(s4[0], 14.84944) && near(s4[1], 14.84944) && near(s6[0], 10.5) && near(s6[1], 18.18653), [s3, s4, s6]);
+  const rd = draw("\\node[draw, regular polygon, regular polygon sides=3, rounded corners=4pt, minimum size=40pt] {};");
+  check("poly-rounded-every-corner", (/d="([^"]+)"/.exec(rd)[1].match(/C/g) || []).length === 3, rd);
+  // (Codex on #18857: each cutback measured from the polygon's own corners, so all six are equal (4pt, a straight 2pt left
+  //  of each 10pt side), and the path starts just after corner 1, as pgf's does: its on-curve points, M, L and each
+  //  curve's end, in order)
+  const onCurve = (h) => { const [x0, , , y1] = box(h); return [.../d="([^"]+)"/.exec(h)[1].matchAll(/([MLC])([^MLCZ]+)/g)].map((m) => m[2].trim().split(" ").pop().split(",").map(Number)).map((q) => [q[0] + x0, y1 - q[1]]); };
+  const h6 = onCurve(draw("\\node[draw, regular polygon, regular polygon sides=6, rounded corners, minimum size=20pt] {};"));
+  const w6 = [[1, 8.6604], [-1, 8.6604], [-7, 5.1963], [-8, 3.4641], [-8, -3.4641], [-7, -5.1963], [-1, -8.6604], [1, -8.6604], [7, -5.1963], [8, -3.4641], [8, 3.4641], [7, 5.1963], [1, 8.6604]];
+  check("poly-rounded-equal-cutbacks", h6.length === w6.length && h6.every((q, k) => near(q[0], w6[k][0], 0.03) && near(q[1], w6[k][1], 0.03)), h6);
+  const d6 = start("\\node[draw, dashed, regular polygon, regular polygon sides=6, rounded corners=2pt, minimum size=42pt] {};");
+  check("poly-rounded-dash-start", near(d6[0], 8.5) && near(d6[1], 18.1868), d6);
+  const h = draw("\\node[regular polygon, regular polygon sides=3, draw, minimum width=0.9cm] (a) at (0,0) {}; \\coordinate (t) at (0,2); \\draw (a) -- (2,0) (a) -- (t) (a) -- (-1.5,-1);"), [x0, , , y1] = box(h);
+  const ms = [...[...h.matchAll(/ d="([^"]+)"/g)].pop()[1].matchAll(/M(-?[\d.]+),(-?[\d.]+)/g)].map((m) => [+m[1] + x0, y1 - +m[2]]);
+  const want = [[7.62374, 0], [0, 13.20442], [-9.90349, -6.60237]];
+  check("poly-edge-cut-starts", ms.length === 3 && ms.every((q, k) => near(q[0], want[k][0], 0.05) && near(q[1], want[k][1], 0.05)), ms);
+  const hp = draw("\\node[regular polygon, regular polygon sides=7, minimum width=2cm] (a) at (0,0) {}; \\draw (a.east) -- (a.north) (a.200) -- (a.south west);"), [hx, , , hy] = box(hp);
+  const hq = [...hp.matchAll(/ d="([^"]+)"/g)].pop()[1].match(/-?[\d.]+,-?[\d.]+/g).map((t) => t.split(",").map(Number)).map((q) => [q[0] + hx, hy - q[1]]);
+  const hw = [[26.49938, 0], [0, 28.67633], [-25.61114, -9.32171], [-18.38526, -18.38526]];
+  check("poly-heptagon-anchors", hq.length === 4 && hq.every((q, k) => near(q[0], hw[k][0], 0.05) && near(q[1], hw[k][1], 0.05)), hq);
+  const frac = named("\\node[draw, regular polygon, minimum size=40pt, regular polygon sides=3.5] {};");
+  check("poly-fractional-sides-named", typeof frac === "string" && /regular polygon's sides/.test(frac), frac);
+  const t0 = performance.now(), big = named("\\node[regular polygon, regular polygon sides=20000] (p) {}; \\foreach \\i in {1,...,10000} \\draw (p.east) -- (1,0);"), ms2 = performance.now() - t0;
+  check("poly-border-lookup-constant", ms2 < 1500 && (big === null || !/NOT NAMED/.test(big)), [ms2, big]);
+});
+// ---- the baseline option (Dec 19 2026): the picture's y that sits on the text's baseline, so its bottom is that far
+// below it (TeX's box: depth max(0, b - y0), height max(0, y1 - b)). TeX's numbers from pdflatex (pgf 3.1.11a): each
+// picture's \\dp, or b - y0 when it is above or below the picture. A bare number is pt; plain baseline is 0pt. Read when
+// the picture ends, so the current bounding box and every node are known
+section("baseline", () => {
+  const BASE = [
+    ["none", "", "\\draw (0,0) rectangle (1,2);", null],
+    ["plain", "baseline", "\\draw (0,-1) rectangle (1,2);", 28.65274],
+    ["bbox-center", "baseline=(current bounding box.center)", "\\draw (0,0) rectangle (1,2);", 28.65274],
+    ["ex", "baseline=-0.5ex", "\\draw (0,-1) rectangle (1,1);", 26.49997],
+    ["yshift-bbox", "baseline={([yshift=-1ex]current bounding box.center)}", "\\draw (0,0) rectangle (1,2);", 24.3472],
+    ["node-base", "baseline=(char.base)", "\\node[draw] (char) at (0,1) {x}; \\draw (0,0) -- (1,0);", 26.49997],
+    ["above", "baseline=3cm", "\\draw (0,0) rectangle (1,2);", 85.55826],
+    ["below", "baseline=-2cm", "\\draw (0,0) rectangle (1,2);", -56.70551],
+    ["node-center", "baseline=(M.center)", "\\node (M) at (2,3) {$M$}; \\draw (0,0) -- (1,1);", 85.55823],
+    ["scaled-north", "scale=2,baseline=(current bounding box.north)", "\\draw (0,0) rectangle (1,1);", 57.30548],
+    ["xy-point", "baseline={(0,0.5)}", "\\draw (0,0) rectangle (1,2);", 14.42636],
+    ["bare-number", "baseline=1", "\\draw (0,0) rectangle (1,2);", 1.2],
+    ["bbox-south", "baseline=(current bounding box.south)", "\\draw[->] (0,0) -- (1,1);", 0],
+    // (TESTS and Codex on #19053: the point and its shift are read in the canvas, outside the picture's scale, rotate,
+    //  x/y vectors; a node's mid anchor is half the picture font's ex above its base, whatever the node's own font)
+    ["scale-half-yshift", "scale=0.5,baseline={([yshift=-.5ex]current bounding box.center)}", "\\draw (0,0) rectangle (2,2);", 12.27],
+    ["scale-yshift-ex", "scale=2,baseline={([yshift=-.5ex]current bounding box.center)}", "\\draw (0,0) rectangle (1,1);", 26.5],
+    ["scale-yshift-cm", "scale=2,baseline={([yshift=0.5cm]current bounding box.center)}", "\\draw (0,0) rectangle (1,1);", 42.88],
+    ["scale-point", "scale=2,baseline={(0,0.25)}", "\\draw (0,0) rectangle (1,1);", 7.31],
+    ["xy-vectors-point", "x=2cm,y=2cm,baseline={(0,0.5)}", "\\draw (0,0) rectangle (1,1);", 14.43],
+    ["yscale-point", "yscale=0.5,baseline={(0,1)}", "\\draw (0,0) rectangle (1,2);", 28.65],
+    ["scale-point-tall", "scale=2,baseline={(0,0.5)}", "\\draw (0,0) rectangle (1,2);", 14.42636],
+    ["scale-yshift-pt", "scale=2,baseline={([yshift=5pt]current bounding box.center)}", "\\draw (0,0) rectangle (1,2);", 62.10548],
+    ["rotate-xshift", "rotate=90,baseline={([xshift=10pt]current bounding box.center)}", "\\draw (0,0) rectangle (1,2);", 14.42638],
+    ["node-mid-large", "baseline=(A.mid)", "\\node[font=\\Large] (A) {x};", 5.48575],
+  ];
+  const bad = [];
+  for (const [name, o, body, want] of BASE) {
+    let got;
+    try { const va = /vertical-align:([^;]+);/.exec(draw((o ? "[" + o + "]" : "") + body))[1]; got = va === "baseline" ? null : -parseFloat(va); } catch (e) { got = "ERR " + (e.why ?? e.message); }
+    if (!(want === null ? got === null : typeof got === "number" && Math.abs(got - want) <= 0.05)) bad.push([name, got, want]);
+  }
+  check("baseline-as-tex", bad.length === 0 && BASE.length === 23, bad);
+  // (a picture under 1pt tall, its span 1pt: its top on the baseline, as TeX's box of height 0 and depth 0.4pt, the
+  //  stroke below the baseline, not above it)
+  const thin = draw("[baseline=(current bounding box.north)] \\draw (0,0) -- (1,0);"), tva = parseFloat(/vertical-align:([^;]+);/.exec(thin)[1]), th = parseFloat(/height:([\d.]+)pt/.exec(thin)[1]);
+  check("baseline-thin-picture-top", near(tva + th, 0), [tva, th]);
+  // (what it doesn't draw is named: another option before the point, an anchor of the bounding box it doesn't have)
+  const rot = named("[baseline={([rotate=10]current bounding box.center)}] \\draw (0,0) -- (1,1);"), anc = named("[baseline=(current bounding box.base)] \\draw (0,0) -- (1,1);");
+  const nw = named("[baseline=(current bounding box.northwest)] \\draw (0,0) -- (1,1);");
+  check("baseline-unsupported-named", /baseline option/.test(rot ?? "") && /current bounding box/.test(anc ?? "") && /current bounding box/.test(nw ?? ""), [rot, anc, nw]);
+});
+// ---- \\clip and \\definecolor in a picture (Dec 19 2026; R's tikzDevice writes both, many times in one picture). A clip
+// path's own extent joins the box, which then takes nothing more until its scope ends (pdflatex, pgf 3.1.11a: each
+// picture's current bounding box); what follows it in its scope is painted inside it, nested clips inside each other.
+// \\definecolor is xcolor's (rgb, RGB, gray, HTML, cmyk), local to the picture and to its scope, as TeX's groups
+section("clip-definecolor", () => {
+  const CLIP = [
+    ["clip-first", "\\clip (0,0) rectangle (1,1); \\draw (-1,-1) -- (3,3);", [0, 0, 28.45274, 28.45274]],
+    ["clip-after", "\\draw (-1,-1) -- (3,3); \\clip (0,0) rectangle (1,1);", [-28.65274, -28.65274, 85.55823, 85.55823]],
+    ["clip-scope-ends", "\\begin{scope}\\path[clip] (0,0) rectangle (1,1); \\draw (-1,-1) -- (3,3);\\end{scope} \\draw (0,0) -- (2,0);", [-0.2, -0.2, 57.10548, 28.45274]],
+    ["clip-nested", "\\path[clip] (0,0) rectangle (2,2); \\clip (1,1) rectangle (3,3); \\draw (-1,-1) -- (4,4);", [0, 0, 56.90549, 56.90549]],
+    ["clip-drawn", "\\path[draw,clip] (0,0) rectangle (1,1); \\fill (0.5,0.5) circle (1);", [-0.2, -0.2, 28.65274, 28.65274]],
+    ["clip-empty-scope", "\\begin{scope}\\clip (0,0) rectangle (1,1);\\end{scope} \\draw (-1,-1) -- (3,3);", [-28.65274, -28.65274, 85.55823, 85.55823]],
+    ["clip-circle", "\\clip (0,0) circle (1); \\fill (-2,-2) rectangle (2,2);", [-28.45274, -28.45274, 28.45274, 28.45274]],
+  ];
+  const bad = [];
+  for (const [name, src, t] of CLIP) { let b; try { b = box(draw(src)); } catch (e) { bad.push([name, e.why ?? e.message]); continue; } if (!b.every((v, q) => Math.abs(v - t[q]) <= 0.05)) bad.push([name, b, t]); }
+  check("clip-boxes-as-tex", bad.length === 0, bad);
+  // (painted inside: the path after a clip refers to it, the one before doesn't; a nested clip is inside the outer one;
+  //  after its scope, nothing is clipped)
+  const h = draw("\\draw (0,0) -- (1,0); \\begin{scope}\\clip (0,0) rectangle (2,2); \\clip (1,1) rectangle (3,3); \\draw (-1,-1) -- (4,4);\\end{scope} \\draw (0,1) -- (1,1);");
+  const ps = [...h.matchAll(/<path d="[^"]*" fill="[^"]*" stroke="[^"]*"( clip-path="url\(#([^)]+)\)")?/g)].map((m) => m[2] ?? null), cps = [...h.matchAll(/<clipPath id="([^"]+)"( clip-path="url\(#([^)]+)\)")?>/g)].map((m) => [m[1], m[3] ?? null]);
+  check("clip-painted-inside", ps.length === 3 && ps[0] === null && ps[2] === null && cps.length === 2 && ps[1] === cps[1][0] && cps[1][1] === cps[0][0] && cps[0][1] === null, [ps, cps]);
+  // (a node's text is drawn when it lies inside the clip, named when the clip would cut it)
+  const inside = named("\\clip (0,0) rectangle (2,1); \\node at (1,0.5) {$x$};"), across = named("\\clip (0,0) rectangle (2,1); \\node at (2,0.5) {$x$};"), round = named("\\clip (0,0) circle (1); \\node at (0,0) {$x$};");
+  check("clip-node-text", inside === null && /text across a clip/.test(across ?? "") && /text across a clip/.test(round ?? ""), [inside, across, round]);
+  // (\definecolor: each model's colour as xcolor's; a later one replaces an earlier; local to its scope and its picture)
+  const col = (src) => [...draw(src).matchAll(/stroke="(rgb\([^)]+\)|#[0-9A-Fa-f]{6})"/g)].map((m) => m[1]);
+  const c1 = col("\\definecolor{a}{gray}{0.20} \\draw[a] (0,0) -- (1,0); \\definecolor{a}{RGB}{50,136,189} \\draw[a] (0,0) -- (1,1); \\definecolor{b}{rgb}{1,0.5,0} \\draw[b] (0,0) -- (0,1); \\definecolor{c}{HTML}{3288BD} \\draw[c] (0,0) -- (1,2); \\definecolor{d}{cmyk}{0,1,1,0.5} \\draw[d] (0,0) -- (2,1);");
+  check("definecolor-models", JSON.stringify(c1) === JSON.stringify(["rgb(51,51,51)", "rgb(50,136,189)", "rgb(255,128,0)", "rgb(50,136,189)", "rgb(128,0,0)"]), c1);
+  const R1 = { colors: {}, idn: 0 }, scoped = named("\\begin{scope}\\definecolor{z}{gray}{0.5}\\end{scope} \\draw[draw=z] (0,0) -- (1,0);");
+  draw("\\definecolor{z}{gray}{0.5} \\draw[z] (0,0) -- (1,0);", { label }, R1);
+  check("definecolor-local", /colour the preview doesn't know: z/.test(scoped ?? "") && !Object.hasOwn(R1.colors, "z"), [scoped, R1.colors]);
+  const unk = named("\\definecolor{q}{hsb}{0.5,1,1} \\draw[q] (0,0) -- (1,0);"), out = named("\\definecolor{q}{RGB}{300,0,0} \\draw[q] (0,0) -- (1,0);");
+  // (Codex on #19239 at 3baebced, pdflatex's results: a definition replaces xcolor's own name; a \\foreach pass is a TeX
+  //  group for colours but not for clips (a pgf scope); cmyk as xcolor converts it (1 - min(1, c + k)); a mix rounded
+  //  once, at the end; any name and 0. read; an empty \\clip clips everything; the box frozen after the clip path's own
+  //  nodes; a triangle is not a rectangle, a closed --- rectangle is; a rectangle and a circle leave a hole (pgf's
+  //  rectangle goes up its first side); clip's .style replaces it, .append style adds; fill with clip refused)
+  const fillOf = (src) => { try { return (/<path d="[^"]*" fill="([^"]+)"/.exec(draw(src)) || [])[1]; } catch (e) { return "ERR " + (e.why ?? e.message); } };
+  const tryDraw = (src) => { try { return draw(src); } catch (e) { return "ERR " + (e.why ?? e.message); } }, tryBox = (h) => (h.startsWith("ERR") ? [NaN, NaN, NaN, NaN] : box(h));
+  const cx = [
+    [fillOf("\\definecolor{red}{RGB}{0,0,255}\\fill[red] (0,0) rectangle (1,1);"), "rgb(0,0,255)"],
+    [fillOf("\\definecolor{foo}{rgb}{1,0,0}\\foreach \\i in {1}{\\definecolor{foo}{rgb}{0,0,1}}\\fill[foo] (0,0) rectangle (1,1);"), "rgb(255,0,0)"],
+    [fillOf("\\definecolor{ink}{cmyk}{.5,.25,0,.5}\\fill[red!50!ink] (0,0) rectangle (1,1);"), "rgb(128,32,64)"],
+    // (Codex round 2: a tint of a cmyk colour mixes in cmyk, white there 0,0,0,0: (0.5,0,0,0.25), RGB (64,191,191))
+    [fillOf("\\definecolor{ink}{cmyk}{1,0,0,.5}\\fill[ink!50] (0,0) rectangle (1,1);"), "rgb(64,191,191)"],
+    // (Codex's final review: a gray first (white, gray, black...) takes the other's model, so white!50!ink is the same
+    //  cmyk tint; a 0% mix takes the other colour as it is, model and all; a tiny cmyk component is read)
+    [fillOf("\\definecolor{ink}{cmyk}{1,0,0,.5}\\fill[white!50!ink] (0,0) rectangle (1,1);"), "rgb(64,191,191)"],
+    [fillOf("\\definecolor{ink}{cmyk}{1,0,0,.5}\\fill[ink!0!red!50!ink] (0,0) rectangle (1,1);"), "rgb(128,64,64)"],
+    [fillOf("\\definecolor{ink}{cmyk}{.0000001,0,0,.5}\\fill[ink] (0,0) rectangle (1,1);"), "rgb(128,128,128)"],
+    [fillOf("\\definecolor{foo}{rgb}{.5,.5,.5}\\fill[foo!50] (0,0) rectangle (1,1);"), "rgb(191,191,191)"],
+    [fillOf("\\definecolor{123}{RGB}{0,255,0}\\fill[123] (0,0) rectangle (1,1);"), "rgb(0,255,0)"],
+    [fillOf("\\definecolor{foo}{gray}{0.}\\fill[foo] (0,0) rectangle (1,1);"), "rgb(0,0,0)"],
+  ];
+  check("definecolor-as-xcolor", cx.every(([g, w]) => g === w), cx);
+  const e6 = tryDraw("\\draw (0,0)--(1,0);\\clip;\\fill[red] (0,0) rectangle (2,2);"), e7 = tryDraw("\\foreach \\i in {1}{\\clip (0,0) rectangle (1,1);}\\fill[red] (-1,-1) rectangle (3,3);");
+  check("clip-empty-and-foreach", tryBox(e6).every((v, q) => Math.abs(v - [-0.2, -0.2, 28.65274, 0.2][q]) <= 0.05) && /fill="rgb\(255,0,0\)"[^>]*clip-path/.test(e6) && /fill="rgb\(255,0,0\)"[^>]*clip-path/.test(e7), [tryBox(e6), tryBox(e7)]);
+  const b10 = tryBox(tryDraw("\\clip (0,0) rectangle (2,2) node[draw,minimum size=1cm] {};"));
+  check("clip-own-nodes-in-box", b10.every((v, q) => Math.abs(v - [0, 0, 71.33185, 71.33185][q]) <= 0.05), b10);
+  const tri = named("\\clip (0,0)--(2,0)--(2,2)--(2,2)--cycle;\\node at (.5,1.5) {A};"), lin = named("\\clip (0,0)--(2,0)--(2,2)--(0,2)--(0,0);\\node at (1,1) {A};");
+  check("clip-rect-or-not", /text across a clip/.test(tri ?? "") && lin === null, [tri, lin]);
+  const hole = /<clipPath[^>]*><path d="M0,113.82M0,113.82L0,0L113.82,0L113.82,113.82Z/.test(tryDraw("\\clip (-2,-2) rectangle (2,2) (0,0) circle (1);\\fill[blue] (-3,-3) rectangle (3,3);"));
+  check("rectangle-pgf-direction", hole, null);
+  const st13 = tryDraw("\\tikzset{clip/.style={draw}}\\clip (0,0) rectangle (1,1);\\fill[red] (-1,-1) rectangle (2,2);"), ap13 = tryDraw("\\tikzset{clip/.append style={draw}}\\clip (0,0) rectangle (1,1);\\fill[red] (-1,-1) rectangle (2,2);");
+  check("clip-style-semantics", !/<clipPath/.test(st13) && /stroke="rgb\(0,0,0\)"/.test(st13) && /<clipPath/.test(ap13) && /stroke="rgb\(0,0,0\)"/.test(ap13), null);
+  check("clip-fill-refused", /clipping path that is also filled/.test(named("\\path[clip,fill=blue] (0,0) rectangle (2,2);\\fill[red] (1,1) rectangle (3,3);") ?? ""), null);
+  check("definecolor-unsupported-named", /definecolor the preview doesn't draw/.test(unk ?? "") && /definecolor the preview doesn't draw/.test(out ?? ""), [unk, out]);
+});
 section("bounds", () => {
   const t0 = Date.now();
   const cases = {
@@ -304,7 +788,7 @@ section("bounds", () => {
     "a later variable in a value (2)": "\\foreach \\a/\\b in {" + "\\b".repeat(300) + "/" + "red ".repeat(300).trim() + "} {\\draw[\\a](0,0)--(1,1);}",
     "a later variable in a value (3)": "\\foreach \\a/\\b in {\\b/" + "Z".repeat(100) + "} {" + "\\a ".repeat(10000) + "}",
     "picture text read past its total": "\\foreach \\x in {1,...,9999} {%" + "c".repeat(200000) + "\n}",
-    "a range that never ends": "\\foreach \\a in {1,0,...,5} \\draw (0,0) -- (1,0);",
+    "a range that never ends": "\\foreach \\a in {1,1,...,5} \\draw (0,0) -- (1,0);",
     "a grid past its lines": "\\draw[step=0.001] (0,0) grid (10,10);",
     "a grid step of 0": "\\draw[step=0] (0,0) grid (1,1);",
     "a point too far": "\\draw (0,0) -- (1000000,0);",
@@ -325,9 +809,9 @@ section("bounds", () => {
     "an anchor unknown": "\\node (A) {}; \\draw (A.top) -- (1,0);",
     "a node not defined": "\\node[right=of Z] {};",
     "a font unknown": "\\node[font=\\Tiny] {};",
-    "a turned node": "\\node[rotate=30] {};",
-    "a node turned with its picture": "\\begin{scope}[rotate=30, transform shape] \\node {}; \\end{scope}",
-    "\\clip": "\\clip (0,0) rectangle (1,1);",
+    "a node stretched to nothing": "\\node[xscale=0] {};",
+    "a distance after a turn": "\\node[rotate=30, above=10pt] {};",
+    "\\shade": "\\shade (0,0) rectangle (1,1);",
     "an axis inside": "\\begin{axis} \\end{axis}",
     "a picture past its source size": "\\draw (0,0) -- (1,0);" + " ".repeat(TIKZ_LIMITS.SRC_MAX),
     "an empty picture": "",
@@ -347,8 +831,8 @@ section("bounds", () => {
     "a scale of 0 then a named point": /flattens the picture/, "a command without its ;": /without its ;$/, "an unbalanced (": /^an unbalanced \(/,
     "an unknown command": /^\\frobnicate isn't drawn/, "an unknown option": /: wiggly$/, "a node's text width": /^a node's text width isn't drawn by the preview yet$/,
     "too many nodes": /^more than 2000 nodes in a picture$/, "an anchor unknown": /^an anchor the preview doesn't know: top$/, "a node not defined": /^a node not defined before it is used: \(Z\)$/,
-    "a font unknown": /^a font the preview doesn't set: \\Tiny$/, "a turned node": /^a turned or stretched node isn't drawn by the preview yet$/, "a node turned with its picture": /\(transform shape\)/,
-    "\\clip": /^\\clip isn't drawn/, "an axis inside": /^the axis environment inside a picture/, "a picture past its source size": /^a picture over 256 KiB/, "an empty picture": /^an empty picture$/,
+    "a font unknown": /^a font the preview doesn't set: \\Tiny$/, "a node stretched to nothing": /^a node scaled to nothing$/, "a distance after a turn": /^above= with this distance depends on whether the positioning library is loaded/,
+    "\\shade": /^\\shade isn't drawn/, "an axis inside": /^the axis environment inside a picture/, "a picture past its source size": /^a picture over 256 KiB/, "an empty picture": /^an empty picture$/,
   };
   // (each in its own process, killed at 10 s; each must also finish its own work within 1.5 s)
   const slow = [];
@@ -413,6 +897,11 @@ section("engine", () => {
   const r2 = new Engine().update(doc("\\begin{tikzpicture}\n\\draw (0,0) -- (1,1) node[right, text width=2cm] {x};\n\\end{tikzpicture}"));
   const h2 = r2.chunks.join("");
   check("engine-placeholder-named", !/class="tikz"/.test(h2) && /\[tikzpicture: a node(?:'|&#39;)s text width isn(?:'|&#39;)t drawn by the preview yet\]/.test(h2) && (r2.problems || []).some((p) => p.kind === "not-rendered" && /text width/.test(p.name)), r2.problems);
+  // (\par in a picture, as a blank line in the document makes it (32 scoreboard documents): nothing to TikZ, the picture
+  //  drawn whole; before Dec 18 2026 the preview stopped on it)
+  const rp = new Engine().update(doc("\\begin{tikzpicture}\n\\draw (0,0) -- (2,1);\n\n\\draw (3,0) -- (4,2);\n\n\\end{tikzpicture}"));
+  const hp = rp.chunks.join("");
+  check("engine-par-in-picture", /class="tikz"/.test(hp) && (box(hp) || []).join(" ") === "-0.2 -0.2 114.01 57.11" && !(rp.problems || []).some((p) => /tikz/.test(p.name)), { box: /data-box="[^"]+"/.exec(hp)?.[0], problems: rp.problems });
   // a node through the engine: its text typeset by KaTeX (the renderer's own label), its data on the page
   const r5 = new Engine().update(doc("\\begin{tikzpicture}\\node[draw] (A) {$x^2$}; \\draw[->] (A) -- (2,0);\\end{tikzpicture}"));
   const h5 = r5.chunks.join("");
@@ -434,6 +923,716 @@ section("engine", () => {
   const ids = (h) => { const defs = [...h.matchAll(/<marker id="([^"]+)"/g)].map((m) => m[1]), refs = [...h.matchAll(/url\(#([^)]+)\)/g)].map((m) => m[1]); return { defs, refs, ok: defs.length === new Set(defs).size && refs.every((r) => defs.includes(r)) && defs.length >= 4 }; };
   const a = ids(e.update(doc(pic + pic)).chunks.join("")), b = ids(e.update(doc(pic + "Text.\n" + pic + pic)).chunks.join(""));
   check("marker-ids-unique-after-edits", a.ok && b.ok && b.defs.length >= 6, { a, b });
+});
+
+// ---- plot: pgfmath's stray ), smooth controls (clean-room corpus coords-three-tdefault), the variable's
+//      samples, and what the preview can't draw
+section("plot", () => {
+  // (pgfmath's ^ left to right: 2^3^2 is 64, 2)^3^2 too (TeX Live 2025); \foreach's "..." as pgffor's: {0,0.1,...,1}
+  //  is ten items, 0.20001 the third, 1 not reached (TeX Live 2025's own list)
+  check("plot-pgfmath-power-left", evalMath("2^3^2").v === 64 && evalMath("2)^3^2").v === 64 && evalMath("2^-1").v === 0.5 && evalMath("-2^2").v === -4, [evalMath("2^3^2").v, evalMath("2)^3^2").v]);
+  const fe = draw("\\foreach \\v in {0,0.1,...,1} \\draw (\\v,0) -- (\\v,1);");
+  check("plot-foreach-dots-as-pgffor", (fe.match(/M/g) || []).length === 10, (fe.match(/M/g) || []).length);
+  // (a plot's variable shadows an outer \\foreach's of the same name, as in TeX: through (0,0), (0.5,0.5), (1,1) cm; with
+  //  variable=\\t the outer \\x is the \\foreach's, y = 2 cm; the \\foreach's other uses still replaced)
+  const sh = (src) => points(draw(src)).map(([x, y]) => [+(x / CM).toFixed(3), +(y / CM).toFixed(3)]);
+  check("plot-shadows-foreach", JSON.stringify(sh("\\foreach \\x in {2} { \\draw[domain=0:1,samples=3] plot (\\x,\\x); }")) === JSON.stringify([[0, 0], [0.5, 0.5], [1, 1]])
+    && JSON.stringify(sh("\\foreach \\x in {2} { \\draw[variable=\\t,domain=0:1,samples=3] plot (\\t,\\x); }")) === JSON.stringify([[0, 2], [0.5, 2], [1, 2]])
+    && JSON.stringify(sh("\\foreach \\x in {3} { \\draw (\\x,0) -- (\\x,1); }")) === JSON.stringify([[3, 0], [3, 1]])
+    // (the \\foreach's own name declared as the plot's, on the path or on the plot: the declaration kept, the plot's own)
+    && JSON.stringify(sh("\\foreach \\t in {2} { \\draw[variable=\\t,domain=0:1,samples=3] plot (\\t,\\t); }")) === JSON.stringify([[0, 0], [0.5, 0.5], [1, 1]])
+    && JSON.stringify(sh("\\foreach \\t in {2} { \\draw plot[variable=\\t,domain=0:1,samples=3] (\\t,\\t); }")) === JSON.stringify([[0, 0], [0.5, 0.5], [1, 1]]),
+    [sh("\\foreach \\x in {2} { \\draw[domain=0:1,samples=3] plot (\\x,\\x); }"), sh("\\foreach \\x in {2} { \\draw[variable=\\t,domain=0:1,samples=3] plot (\\t,\\x); }")]);
+  // (a node's text "variable=\\t" is text, not a declaration: the \\foreach's value written in, as PGF 3.1.11a shows
+  //  variable=2 and variable=3; a braced declaration on the path still kept)
+  const nv = draw("\\foreach \\t in {2,3} { \\node at (\\t,0) {variable=\\t}; }");
+  check("plot-variable-in-node-text", /variable=2/.test(nv) && /variable=3/.test(nv) && !/variable=\\t/.test(nv) && !/can.t typeset/.test(nv)
+    && JSON.stringify(sh("\\foreach \\t in {2} { \\draw[variable={\\t},domain=0:1,samples=3] plot (\\t,\\t); }")) === JSON.stringify([[0, 0], [0.5, 0.5], [1, 1]]), nv.slice(0, 400));
+  // (a node's options aren't a declaration either: label={variable=\\t} gets the value, as PGF 3.1.11a shows variable=2
+  //  and variable=3; a "[" in math, $a\\in[0,1)$, leaves a following plot's declaration read, through (0,0), (0.5,0.5),
+  //  (1,1) cm, as PGF draws it)
+  const lv = draw("\\foreach \\t in {2,3} { \\node[label={variable=\\t}] at (\\t,0) {}; }");
+  const iv = draw("\\foreach \\t in {2} { \\node at (0,2) {$a\\in[0,1)$}; \\draw[variable=\\t,domain=0:1,samples=3] plot (\\t,\\t); }");
+  check("plot-variable-in-node-options-and-math", /variable=2/.test(lv) && /variable=3/.test(lv) && !/can.t/.test(lv) && !/can.t read/.test(iv)
+    && JSON.stringify(points(iv).map(([x, y]) => [+(x / CM).toFixed(3), +(y / CM).toFixed(3)])) === JSON.stringify([[0, 0], [0.5, 0.5], [1, 1]]), [lv.slice(0, 300), iv.slice(0, 300)]);
+  // (inside braces in a path's options, every node/.style={variable=\\t}, it is another key's value, not the path's
+  //  declaration: \\t is the \\foreach's, y = 2 cm)
+  check("plot-variable-braced-value", JSON.stringify(sh("\\foreach \\t in {2} { \\draw[domain=0:1,samples=3,every node/.style={variable=\\t}] plot (\\x,\\t); }")) === JSON.stringify([[0, 2], [0.5, 2], [1, 2]]),
+    (() => { try { return sh("\\foreach \\t in {2} { \\draw[domain=0:1,samples=3,every node/.style={variable=\\t}] plot (\\x,\\t); }"); } catch (e) { return String(e.message); } })());
+  // ("plot" in a label's text is text, label={plot[variable=\\t]}: PGF 3.1.11a shows plot[variable=2]; an escaped brace in
+  //  a path's options, label={$\\{$}, doesn't hide the path's variable=\\t, through (0,0), (0.5,0.5), (1,1) cm, on the path
+  //  or the plot)
+  const pl = draw("\\foreach \\t in {2} { \\node at (0,2) {$a\\in[0,1)$}; \\node[label={plot[variable=\\t]}] at (\\t,0) {}; }");
+  const diag = JSON.stringify([[0, 0], [0.5, 0.5], [1, 1]]);
+  const eb = (s) => { try { return JSON.stringify(sh(s)); } catch (e) { return String(e.message); } };
+  check("plot-variable-literal-plot-and-escaped-brace", /plot\[variable=2\]/.test(pl) && !/can.t/.test(pl)
+    && eb("\\foreach \\t in {2} { \\draw[label={$\\{$},variable=\\t,domain=0:1,samples=3] plot (\\t,\\t); }") === diag
+    && eb("\\foreach \\t in {2} { \\draw plot[label={$\\{$},variable=\\t,domain=0:1,samples=3] (\\t,\\t); }") === diag,
+    [pl.slice(0, 300), eb("\\foreach \\t in {2} { \\draw[label={$\\{$},variable=\\t,domain=0:1,samples=3] plot (\\t,\\t); }")]);
+  // ("plot[...]" in a node's text, after a word, with no plot after it: text, as PGF 3.1.11a shows
+  //  Example plot[label={,variable=2])
+  const npl = draw("\\foreach \\t in {2} { \\node at (0,0) {Example plot[label=$\\{$,variable=\\t]}; }");
+  check("plot-variable-plot-words-in-node-text", /variable=2/.test(npl) && !/can.t/.test(npl), npl.slice(0, 300));
+  // (an inline node before -- plot is drawn)
+  // (an empty group after a coordinate is nothing, as in TeX: \\coordinate (A) at (-1,0) {}; is common)
+  for (const c of ["\\coordinate (A) at (-1,0) {}; \\draw (A) -- (1,1);", "\\coordinate[label=above:X] (A) at (1,0) {}; \\draw (A) -- (1,1);", "\\draw (0,0) -- (1,0) coordinate (A) {} -- (1,1);", "\\path (0,0) -- (1,0) coordinate[midway] (A) { }; \\draw (A) -- (2,2);"])
+    check("coordinate-empty-group", /<path /.test(draw(c)) && draw(c) === draw(c.replace(/ \{ ?\}/, "")), c);
+  check("plot-inline-node", /class="tikz-n"/.test(draw("\\draw (0,0) -- node {a} plot coordinates {(1,0) (2,0)};")), null);
+  check("plot-pgfmath-stray-paren", evalMath("(2)^2)").v === 4 && evalMath("1+2)*3").v === 9 && evalMath("2*3)+4").v === 10 && evalMath("(1+2))*3").v === 9 && evalMath("2)-4").v === -2, null);
+  // (three points, smooth: M p0 C p0 (p1 - d) p1 C (p1 + d) p2 p2, d = 0.13875 (p2 - p0); in cm, y up)
+  const pts = points(draw("\\draw[smooth] plot coordinates {(0,0) (1,1) (2,0)};")).map(([x, y]) => [x / CM, y / CM]);
+  const T = 0.2775 * 0.5, want = [[0, 0], [0, 0], [1 - 2 * T, 1], [1, 1], [1 + 2 * T, 1], [2, 0], [2, 0]];
+  check("plot-smooth-as-pgf", pts.length === 7 && pts.every((p, k) => near(p[0], want[k][0], 0.001) && near(p[1], want[k][1], 0.001)), pts);
+  // (samples: 5 over -1:1 is -1, -0.5, 0, 0.5, 1; a sharp plot's points; samples at a list)
+  const sp = points(draw("\\draw[domain=-1:1, samples=5] plot (\\x, {2*\\x});")).map(([x, y]) => [x / CM, y / CM]);
+  check("plot-samples", sp.length === 5 && sp.every((p, k) => near(p[0], -1 + k / 2, 0.001) && near(p[1], 2 * (-1 + k / 2), 0.001)), sp);
+  const sa = points(draw("\\draw[samples at={0,1,3}] plot (\\x, 0);")).map(([x]) => x / CM);
+  check("plot-samples-at", sa.length === 3 && near(sa[0], 0, 0.001) && near(sa[1], 1, 0.001) && near(sa[2], 3, 0.001), sa);
+  // (-- plot: a line to its first point; plot alone: a move)
+  const dOf = (src) => /d="([^"]+)"/.exec(draw(src))[1];
+  const lt = dOf("\\draw (0,-1) -- plot[domain=0:1, samples=2] (\\x, 0);"), mv = dOf("\\draw (0,-1) plot[domain=0:1, samples=2] (\\x, 0);");
+  check("plot-line-to-and-move", (lt.match(/M/g) || []).length === 1 && (lt.match(/L/g) || []).length === 2 && (mv.match(/M/g) || []).length === 2 && (mv.match(/L/g) || []).length === 1, [lt, mv]);
+  // (what the preview doesn't draw, named; a plot past the picture's segments bound, named)
+  check("plot-file-function-named", /plot file/.test(named("\\draw plot file {data.txt};")) && /plot function/.test(named("\\draw plot function {x**2};")), [named("\\draw plot file {data.txt};"), named("\\draw plot function {x**2};")]);
+  // (the bound: each drawn segment counted once, so a plot of 19,000 samples is drawn and one of 30,000 refused by name;
+  //  a step under 0.0001 gives the two ends, as TikZ's: samples=30000 over 0:1 is two points)
+  check("plot-bounded", /20000|segments|items/i.test(named("\\draw[samples=30000, domain=0:30000] plot (\\x, 0);") ?? "") && named("\\draw[samples=19000, domain=0:19000] plot (\\x, 0);") === null
+    && (/d="([^"]+)"/.exec(draw("\\draw[samples=30000, domain=0:1] plot (\\x, 0);"))[1].match(/[ML]/g) || []).length === 2, [named("\\draw[samples=30000, domain=0:30000] plot (\\x, 0);"), named("\\draw[samples=19000, domain=0:19000] plot (\\x, 0);")]);
+});
+
+// ---- where a node is put: distances under transform shape, the old form (right of=a), coordinates, labels' angles, and an
+// ellipse's box in a picture with more in it. Centres and boxes are pdflatex's (TikZ 3.1.11a), the same with and without
+// the positioning library wherever both take the source. N: minimum width=40pt,minimum height=20pt
+{
+  const wide = (s) => s.replaceAll("N]", "minimum width=40pt,minimum height=20pt]").replaceAll("N,", "minimum width=40pt,minimum height=20pt,");
+  const off = (rows, get) => rows.map(([src, t]) => { try { return [src, get(wide(src)), t]; } catch (e) { return [src, [NaN], e.why ?? e.message]; } }).filter(([, c, t]) => !(c.length === t.length && c.every((v, k) => near(v, t[k], 0.03))));
+  const at = (s) => lastPoints(draw(s + " \\draw (n.center) -- (500pt,500pt);"))[0], size = (s) => box(draw(s));
+  const same = (name, get, rows) => section(name, () => { const bad = off(rows, get); check(name, !bad.length, bad); });
+  same("side-distance-with-transform-shape", at, [
+    ["\\begin{scope}[rotate=90,transform shape]\\node[draw,below=20pt,N] (n) at (2,0) {};\\end{scope}", [30.2, 56.90549]],
+    ["\\begin{scope}[rotate=30,transform shape]\\node[draw,above=10pt,N] (n) at (0,0) {};\\end{scope}", [-10.09999, 17.49376]],
+    ["\\begin{scope}[scale=2,transform shape]\\node[draw,above=10pt,N] (n) at (0,0) {};\\end{scope}", [0.0, 40.4]],
+    ["\\begin{scope}[xscale=2,rotate=30,transform shape]\\node[draw,above=10pt,N] (n) at (0,0) {};\\end{scope}", [-20.2, 17.49376]],
+    ["\\begin{scope}[rotate=30,transform shape]\\node[draw,N] (a) at (0,0) {};\\node[draw,right=10pt of a,N] (n) {};\\end{scope}", [43.64784, 25.20001]],
+    ["\\begin{scope}[rotate=30,transform shape]\\node[draw,N] (a) at (0,0) {};\\node[draw,above right=10pt of a,N] (n) {};\\end{scope}", [27.37578, 47.52628]],
+    ["\\begin{scope}[rotate=30,transform shape]\\node[draw,N] (a) at (0,0) {};\\node[draw,right=of a,N] (n) {};\\end{scope}", [59.62842, 34.42638]],
+    ["\\begin{scope}[rotate=30,transform shape]\\node[draw,N] (a) at (0,0) {};\\node[draw,right=1 of a,N] (n) {};\\end{scope}", [59.62842, 34.42638]],
+    ["\\begin{scope}[scale=2,transform shape]\\node[draw,N] (a) at (0,0) {};\\node[draw,right of=a,N] (n) {};\\end{scope}", [56.90549, 0.0]],
+    ["\\begin{scope}[xscale=2,rotate=30,transform shape]\\node[draw,N] (a) at (0,0) {};\\node[draw,right=10pt of a,N] (n) {};\\end{scope}", [87.29568, 25.20001]],
+    ["\\begin{scope}[rotate=30]\\node[draw,N] (a) at (0,0) {};\\node[draw,right=10pt of a,transform shape,N] (n) {};\\end{scope}", [46.3541, 15.09999]],
+    ["\\begin{scope}[rotate=30]\\node[draw,N] (a) at (0,0) {};\\node[draw,right of=a,transform shape,N] (n) {};\\end{scope}", [24.64085, 14.22636]]]);
+  same("side-distance-and-of-turned", at, [
+    ["\\node[draw,N] (a) at (0,0) {};\\node[draw,rotate=90,right of=a,N] (n) {};", [0.0, 28.45274]],
+    ["\\node[draw,N] (a) at (0,0) {};\\tikzset{every node/.style={rotate=90}}\\node[draw,right of=a,N] (n) {};", [0.0, 28.45274]],
+    ["\\begin{scope}[rotate=30,transform shape]\\node[draw,N] (a) at (0,0) {};\\node[draw,right of=a,N] (n) {};\\end{scope}", [24.64085, 14.22636]],
+    ["\\node[draw,N] (a) at (0,0) {};\\node[draw,scale=2,right of=a,N] (n) {};", [56.90549, 0.0]],
+    ["\\node[draw,N] (a) at (0,0) {};\\node[draw,rotate=30,xshift=10pt,right of=a,N] (n) {};", [33.30113, 19.22636]],
+    ["\\node[draw,N] (a) at (0,0) {};\\node[draw,rotate=30,scale=2,right of=a,N] (n) {};", [49.28172, 28.45274]],
+    ["\\begin{scope}[rotate=30,transform shape]\\node[draw,N] (a) at (0,0) {};\\node[draw,rotate=20,right of=a,N] (n) {};\\end{scope}", [18.28918, 21.79628]],
+    ["\\begin{scope}[scale=2,transform shape]\\node[draw,N] (a) at (0,0) {};\\node[draw,rotate=20,right of=a,N] (n) {};\\end{scope}", [53.47392, 19.46313]],
+    ["\\node[draw,N] (a) at (0,0) {};\\node[draw,rotate=90,right=10pt of a,N] (n) {};", [30.2, 20.2]],
+    ["\\node[draw,N] (a) at (0,0) {};\\node[draw,rotate=30,above right=10pt of a,N] (n) {};", [39.66484, 36.20454]],
+    ["\\begin{scope}[rotate=30,transform shape]\\node[draw,N] (a) at (0,0) {};\\node[draw,rotate=20,right=10pt of a,N] (n) {};\\end{scope}", [39.13847, 30.57426]],
+    ["\\node[draw,N] (a) at (0,0) {};\\node[draw,right of=a,above=10pt,N] (n) {};", [28.45274, 20.2]],
+    ["\\node[draw,N] (a) at (0,0) {};\\node[draw,above=10pt,right of=a,N] (n) {};", [28.45274, 10.0]],
+    ["\\node[draw,N] (a) at (0,0) {};\\node[draw,right=10pt of a,right of=a,N] (n) {};", [38.45274, 0.0]],
+    ["\\node[draw,N] (a) at (0,0) {};\\node[draw,above of=a,left,N] (n) {};", [-20.2, 28.45274]],
+    ["\\node[draw,N] (a) at (0,0) {};\\node[draw,node distance=10pt and 20pt,above right=of a,N] (n) {};", [60.4, 30.4]],
+    ["\\node[draw,N] (a) at (0,0) {};\\node[draw,above right=of a,N] (n) {};", [68.85274, 48.85274]],
+    ["\\node[draw,N] (a) at (0,0) {};\\node[draw,node distance=2,right=of a,N] (n) {};", [97.30548, 0.0]],
+    ["\\node[draw,N] (a) at (0,0) {};\\node[draw,above right=1 of a,N] (n) {};", [60.51913, 40.51913]],
+    ["\\node[draw,N] (a) at (0,0) {};\\node[draw,above=10pt,right=10pt of a,N] (n) {};", [50.4, 0.0]],
+    ["\\node[draw,N] (a) at (0,0) {};\\node[draw,right=10pt of a,left=5pt,N] (n) {};", [-5.0, 0.0]],
+    ["\\node[draw,N] (a) at (0,0) {};\\node[draw,right=10pt of a,rotate=30,above=5pt,N] (n) {};", [15.1, 13.83348]],
+    ["\\node[draw,N] (a) at (0,0) {};\\node[draw,right=10pt of a,above=1,N] (n) {};", [20.2, 38.65274]],
+    ["\\node[draw,N] (a) at (0,0) {};\\node[draw,right of=a,above of=a,N] (n) {};", [28.45274, 28.45274]],
+    ["\\begin{scope}[x=2cm,y=3cm]\\node[draw,N] (a) at (0,0) {};\\node[draw,right=1 of a,N] (n) {};\\end{scope}", [97.3055, 0.0]],
+    ["\\begin{scope}[x=2cm,y=3cm]\\node[draw,N] (a) at (0,0) {};\\node[draw,above right=1 of a,N] (n) {};\\end{scope}", [80.63829, 80.75746]]]);
+  same("coordinate-options", at, [
+    ["\\path (0,0);\\coordinate[rotate=90] (n) at (50pt,0);", [50.0, 0.0]],
+    ["\\begin{scope}[scale=2]\\path (0,0);\\coordinate[xshift=10pt] (n) at (5pt,0);\\end{scope}", [20.0, 0.0]],
+    ["\\begin{scope}[scale=2,transform shape]\\path (0,0);\\coordinate[xshift=10pt] (n) at (5pt,0);\\end{scope}", [30.0, 0.0]],
+    ["\\begin{scope}[rotate=30]\\path (0,0);\\coordinate[xshift=10pt] (n) at (50pt,0);\\end{scope}", [53.30139, 25.0]],
+    ["\\begin{scope}[scale=2]\\path (0,0);\\coordinate[shift={(10pt,5pt)}] (n) at (5pt,0);\\end{scope}", [20.0, 5.0]],
+    ["\\node[draw,N] (a) at (0,0) {};\\coordinate[right=10pt of a] (n);", [30.2, 0.0]],
+    ["\\node[draw,N] (a) at (0,0) {};\\coordinate[right of=a] (n);", [28.45274, 0.0]],
+    ["\\tikzset{every node/.style={xshift=10pt}}\\path (0,0);\\coordinate[yshift=0pt] (n) at (50pt,0);", [60.0, 0.0]],
+    ["\\draw (0,0) -- (1,0) coordinate[midway] (n);", [14.22636, 0.0]],
+    ["\\path (0,0) -- (1,0) coordinate[pos=.25,above=10pt] (n);", [7.11317, 10.0]],
+    ["\\node[coordinate,draw,label={[draw,minimum size=6pt,inner sep=0pt]above:{}}] (n) at (1,1) {};", [28.45274, 28.45274]],
+    ["\\coordinate[rotate=30,xshift=10pt] (n) at (50pt,0);", [58.66028, 5.0]],
+    ["\\begin{scope}[rotate=30,transform shape]\\coordinate (a) at (5pt,0);\\coordinate[right of=a] (n);\\end{scope}", [28.971, 16.72636]]]);
+  same("coordinate-labels", size, [
+    ["\\path (0,0);\\coordinate[label={[draw,minimum size=6pt,inner sep=0pt]above:{}}] (n) at (50pt,0);", [0.0, 0.0, 53.2, 6.4]],
+    ["\\path (0,0);\\coordinate[label={[draw,minimum size=6pt,inner sep=0pt]20:{}}] (n) at (50pt,0);", [0.0, 0.0, 56.4, 6.4]],
+    ["\\path (0,0);\\coordinate[rotate=30,label={[draw,minimum size=6pt,inner sep=0pt]above:{}}] (n) at (50pt,0);", [0.0, 0.0, 53.2, 6.4]],
+    ["\\draw (0,0) -- (1,0) coordinate[midway,label={[draw,minimum size=6pt,inner sep=0pt]above:{}}] (n);", [-0.2, -0.2, 28.65274, 6.4]],
+    ["\\path (0,0);\\coordinate[scale=2,label={[draw,minimum size=6pt,inner sep=0pt]above:{}}] (n) at (50pt,0);", [0.0, 0.0, 53.2, 6.4]],
+    ["\\path (0,0);\\coordinate[label={[draw,minimum size=6pt,inner sep=0pt]above left:{}}] (n) at (50pt,0);", [0.0, 0.0, 50.0, 6.4]],
+    ["\\begin{scope}[rotate=30,transform shape]\\path (0,0);\\coordinate[label={[draw,minimum size=6pt,inner sep=0pt]above:{}}] (n) at (50pt,0);\\end{scope}", [0.0, 0.0, 45.99965, 32.06946]]]);
+  same("label-angle-cut-to-a-degree", at, [
+    ["\\node[draw,N,label={[draw,minimum size=6pt,inner sep=0pt,name=n]2.5:{}}] (nn) at (0,0) {};", [23.4, 0.70522]],
+    ["\\node[draw,N,label={[draw,minimum size=6pt,inner sep=0pt,name=n]-2.5:{}}] (nn) at (0,0) {};", [23.4, -0.70522]],
+    ["\\node[draw,N,label={[draw,minimum size=6pt,inner sep=0pt,name=n]2.9:{}}] (nn) at (0,0) {};", [23.4, 0.70522]],
+    ["\\node[draw,N,label={[draw,minimum size=6pt,inner sep=0pt,name=n]-0.5:{}}] (nn) at (0,0) {};", [23.4, 0.0]],
+    ["\\node[draw,N,label={[draw,minimum size=6pt,inner sep=0pt,name=n]-3.7:{}}] (nn) at (0,0) {};", [23.4, -4.25874]],
+    ["\\node[draw,N,label={[draw,minimum size=6pt,inner sep=0pt,name=n]45.5:{}}] (nn) at (0,0) {};", [13.40092, 13.4]],
+    ["\\node[draw,N,label={[draw,minimum size=6pt,inner sep=0pt,name=n]-45.5:{}}] (nn) at (0,0) {};", [13.40092, -13.4]],
+    ["\\node[draw,N,label={[draw,minimum size=6pt,inner sep=0pt,name=n]87.9:{}}] (nn) at (0,0) {};", [3.7346, 13.4]],
+    ["\\node[draw,N,label={[draw,minimum size=6pt,inner sep=0pt,name=n]92.9:{}}] (nn) at (0,0) {};", [-0.3561, 13.4]],
+    ["\\node[draw,N,label={[draw,minimum size=6pt,inner sep=0pt,name=n]177.9:{}}] (nn) at (0,0) {};", [-23.4, 4.25874]],
+    ["\\node[draw,N,label={[draw,minimum size=6pt,inner sep=0pt,name=n]0.9:{}}] (nn) at (0,0) {};", [23.4, 0.0]],
+    ["\\node[draw,N,label={[draw,minimum size=6pt,inner sep=0pt,name=n]-89.5:{}}] (nn) at (0,0) {};", [0.17804, -13.4]]]);
+  same("ellipse-box-in-a-wider-picture", size, [
+    ["\\begin{scope}[rotate=-13,transform shape]\\draw (0,0)--(1,0);\\node[fill,ellipse,N] at (6,3) {};\\end{scope}", [-0.2, -6.6003, 206.27074, 54.6485]],
+    ["\\path (0,0)--(300pt,0);\\node[fill,ellipse,N,rotate=-13] at (170pt,85pt) {};", [0.0, 0.0, 300.0, 94.88023]],
+    ["\\node[fill,ellipse,N,rotate=-13] at (170pt,85pt) {};\\path (0,0)--(300pt,0);", [0.0, 0.0, 300.0, 97.22835]],
+    ["\\path (300pt,0);\\node[fill,ellipse,N,rotate=-13] at (170pt,85pt) {};", [149.27036, 0.0, 300.0, 97.22835]],
+    ["\\path (0,0)--(300pt,0);\\node[fill,ellipse,N,rotate=30] at (170pt,85pt) {};", [0.0, 0.0, 300.0, 99.1832]],
+    ["\\path (0,0)--(300pt,0);\\node[ellipse,N,rotate=30] at (170pt,85pt) {};", [0.0, 0.0, 300.0, 99.1832]],
+    ["\\path (0,0)--(300pt,0);\\path[rotate=30] (170pt,85pt) ellipse (20pt and 10pt);", [0.0, 0.0, 300.0, 172.79556]],
+    ["\\path (0,0)--(300pt,0) node[midway,ellipse,rotate=30,N]{};", [0.0, -14.1832, 300.0, 14.1832]],
+    ["\\path (0,0) -- (100pt,0) (170pt,85pt) node[fill,ellipse,rotate=30,N]{} (300pt,0);", [0.0, 0.0, 300.0, 99.1832]],
+    ["\\draw[line width=10pt] (0,0)--(149pt,0);\\node[fill,ellipse,N,rotate=30] at (170pt,85pt) {};", [-5.0, -5.0, 190.08202, 99.1832]]]);
+  same("ellipse-box-when-drawn", size, [
+    ["\\path (0,0)--(300pt,0);\\draw[rotate around={-13:(170pt,85pt)}] (170pt,85pt) ellipse (20pt and 10pt);", [0.0, 0.0, 300.0, 97.42834]],
+    ["\\path (0,0)--(300pt,0);\\node[draw,circle,minimum width=40pt,rotate=-30] at (170pt,85pt) {};", [0.0, 0.0, 300.0, 108.04347]],
+    ["\\path (0,0)--(300pt,0);\\filldraw[rotate around={-13:(170pt,85pt)}] (170pt,85pt) ellipse (20pt and 10pt);", [0.0, 0.0, 300.0, 97.42834]],
+    ["\\path (0,0)--(300pt,0);\\node[draw,fill,circle,minimum width=40pt,rotate=-30] at (170pt,85pt) {};", [0.0, 0.0, 300.0, 108.04347]],
+    ["\\path (0,0)--(300pt,0);\\fill[rotate around={-13:(170pt,85pt)}] (170pt,85pt) ellipse (20pt and 10pt);", [0.0, 0.0, 300.0, 94.88023]],
+    ["\\path (0,0)--(300pt,0);\\draw[rotate around={-13:(170pt,85pt)}] (170pt,85pt) ellipse (20pt and 10pt) (300pt,0) circle (3pt);", [0.0, -30.187, 300.0, 97.42834]],
+    ["\\path (0,0)--(300pt,0);\\draw[rotate around={-13:(170pt,85pt)}] (0,0) circle (3pt) (170pt,85pt) ellipse (20pt and 10pt);", [-18.25821, 0.0, 300.0, 95.08023]],
+    ["\\path (0,0)--(300pt,0);\\draw[draw=none,rotate around={-13:(170pt,85pt)}] (170pt,85pt) ellipse (20pt and 10pt);", [0.0, 0.0, 300.0, 94.88023]],
+    ["\\path (0,0)--(300pt,0);\\path[clip,draw,rotate around={-13:(170pt,85pt)}] (170pt,85pt) ellipse (20pt and 10pt);", [0.0, 0.0, 300.0, 97.42834]]]);
+  same("coordinate-followed-by-nothing-of-its-own", at, [
+    ["\\coordinate (n) at (1,0) {};", [28.45274, 0.0]],
+    ["\\coordinate (n) at (1,0) \\par;", [28.45274, 0.0]],
+    ["\\coordinate (n) at (1,0) {} [xshift=10pt];", [28.45274, 0.0]],
+    ["\\coordinate (n) at (1,0) [xshift=10pt];", [28.45274, 0.0]],
+    ["\\node[draw,N] (a) at (0,0) {};\\coordinate (n) at (2,2) [right of=a];", [56.90549, 56.90549]],
+    ["\\path (0,0) coordinate (n) {} -- (2,0);", [0.0, 0.0]]]);
+  same("coordinate-label-after-its-name", size, [
+    ["\\path (0,0);\\coordinate (n) at (1,0) [label=right:{x}];", [0.0, 0.0, 0.0, 0.0]]]);
+  same("bare-distances-along-the-picture-s-vectors", at, [
+    ["\\begin{scope}[y=-1cm]\\node[draw,N] (a) at (0,0) {};\\node[draw,N,below=1 of a] (n) {};\\end{scope}", [0.0, 8.05275]],
+    ["\\begin{scope}[y=-1cm]\\node[draw,N] (a) at (0,0) {};\\node[draw,N,above=10pt of a] (n) {};\\end{scope}", [0.0, 30.4]],
+    ["\\begin{scope}[y=-1cm]\\node[draw,N] (a) at (0,0) {};\\node[draw,N,above right=1 and 2 of a] (n) {};\\end{scope}", [97.30548, -8.05275]],
+    ["\\begin{scope}[x={(1cm,0.5cm)},y={(-0.3cm,1cm)}]\\node[draw,N] (a) at (0,0) {};\\node[draw,N,right=1 of a] (n) {};\\end{scope}", [60.31683, 0.0]],
+    ["\\begin{scope}[x={(1cm,0.5cm)},y={(-0.3cm,1cm)}]\\node[draw,N] (a) at (0,0) {};\\node[draw,N,left=1 of a] (n) {};\\end{scope}", [-60.31683, 0.0]],
+    ["\\begin{scope}[x={(1cm,0.5cm)},y={(-0.3cm,1cm)}]\\node[draw,N] (a) at (0,0) {};\\node[draw,N,above=1 of a] (n) {};\\end{scope}", [0.0, 63.0791]],
+    ["\\begin{scope}[x={(1cm,0.5cm)},y={(-0.3cm,1cm)}]\\node[draw,N] (a) at (0,0) {};\\node[draw,N,below=1 of a] (n) {};\\end{scope}", [0.0, -63.0791]],
+    ["\\begin{scope}[x={(1cm,0.5cm)},y={(-0.3cm,1cm)}]\\node[draw,N] (a) at (0,0) {};\\node[draw,N,above right=1 of a] (n) {};\\end{scope}", [54.48334, 50.5787]],
+    ["\\begin{scope}[x={(1cm,0.5cm)},y={(-0.3cm,1cm)}]\\node[draw,N] (a) at (0,0) {};\\node[draw,N,above left=1 and 2 of a] (n) {};\\end{scope}", [-88.76958, 77.30547]],
+    ["\\begin{scope}[x={(1cm,0.5cm)},y={(-0.3cm,1cm)}]\\node[draw,N] (a) at (0,0) {};\\node[draw,N,above right=1 and 20pt of a] (n) {};\\end{scope}", [51.86409, 48.85274]],
+    ["\\begin{scope}[x={(1cm,0.5cm)},y={(-0.3cm,1cm)}]\\node[draw,N] (a) at (0,0) {};\\node[draw,N,above right=20pt and 1 of a] (n) {};\\end{scope}", [68.85274, 54.62636]],
+    ["\\begin{scope}[x={(1cm,0.5cm)},y={(-0.3cm,1cm)}]\\node[draw,N] (a) at (0,0) {};\\node[draw,N,above right=20pt and 10pt of a] (n) {};\\end{scope}", [50.4, 40.4]],
+    ["\\begin{scope}[x={(1cm,0.5cm)},y={(-0.3cm,1cm)}]\\node[draw,N] (a) at (0,0) {};\\node[draw,N,node distance=1,right=of a] (n) {};\\end{scope}", [60.31683, 0.0]],
+    ["\\begin{scope}[x={(1cm,0.5cm)},y={(-0.3cm,1cm)}]\\node[draw,N] (a) at (0,0) {};\\node[draw,N,node distance=1 and 2,below right=of a] (n) {};\\end{scope}", [88.76958, -77.30547]],
+    ["\\begin{scope}[x={(1cm,0.5cm)},y={(-0.3cm,1cm)}]\\node[draw,N] (a) at (0,0) {};\\node[draw,N,above right=of a] (n) {};\\end{scope}", [68.85274, 48.85274]],
+    ["\\begin{scope}[x={(1cm,0.5cm)},y={(-0.3cm,1cm)},rotate=30,transform shape]\\node[draw,N] (a) at (0,0) {};\\node[draw,N,above right=1 and 2 of a] (n) {};\\end{scope}", [38.22426, 111.3335]],
+    ["\\begin{scope}[x={(1cm,0.5cm)},y=-1cm]\\node[draw,N] (a) at (0,0) {};\\node[draw,N,above=1 of a] (n) {};\\end{scope}", [0.0, 6.17361]],
+    ["\\begin{scope}[x={(1cm,0.5cm)},y=-1cm]\\node[draw,N] (a) at (0,0) {};\\node[draw,N,above left=1 and 2 of a] (n) {};\\end{scope}", [-97.30548, 20.39998]],
+    ["\\node[draw,N] (a) at (0,0) {};\\begin{scope}[node distance=1]\\node[draw,N,above=of a,y=-1cm] (n) {};\\end{scope}", [0.0, 48.85274]],
+    ["\\node[draw,N] (a) at (0,0) {};\\begin{scope}[scale=2,transform shape,y=-1cm]\\node[draw,N,above right=1 of a] (n) {};\\end{scope}", [100.83826, -9.6383]]]);
+  same("label-positions", at, [
+    ["\\node[draw,N,label={[draw,minimum size=6pt,inner sep=0pt,name=n]center:{}}] (a) at (0,0) {};", [0.0, 0.0]],
+    ["\\node[draw,N,label={[draw,minimum size=6pt,inner sep=0pt,name=n]{90+72*1}:{}}] (a) at (0,0) {};", [-23.4, 9.76338]],
+    ["\\node[draw,N,label={[draw,minimum size=6pt,inner sep=0pt,name=n]{45}:{}}] (a) at (0,0) {};", [13.40092, 13.4]],
+    ["\\node[draw,N,label={[draw,minimum size=6pt,inner sep=0pt,name=n]+45:{}}] (a) at (0,0) {};", [13.40092, 13.4]],
+    ["\\node[draw,N,label={[draw,minimum size=6pt,inner sep=0pt,name=n]north east:{}}] (a) at (0,0) {};", [23.4, 13.4]],
+    ["\\node[draw,N,label={[draw,minimum size=6pt,inner sep=0pt,name=n]south:{}}] (a) at (0,0) {};", [0.0, -13.4]],
+    ["\\node[draw,N,label={[draw,minimum size=6pt,inner sep=0pt,name=n]mid:{}}] (a) at (0,0) {};", [0.0, 5.35277]],
+    ["\\node[draw,N,label={[draw,minimum size=6pt,inner sep=0pt,name=n]base east:{}}] (a) at (0,0) {};", [23.4, 0.0]],
+    ["\\node[draw,N,label={[draw,minimum size=6pt,inner sep=0pt,name=n]{north west}:{}}] (a) at (0,0) {};", [-23.4, 13.4]],
+    ["\\node[draw,N,label={[draw,minimum size=6pt,inner sep=0pt,name=n]--45:{}}] (a) at (0,0) {};", [13.40092, 13.4]],
+    ["\\node[draw,N,label={[draw,minimum size=6pt,inner sep=0pt,name=n]90+45:{}}] (a) at (0,0) {};", [-13.40092, 13.4]],
+    ["\\node[draw,N,label={[draw,minimum size=6pt,inner sep=0pt,name=n]above  left:{}}] (a) at (0,0) {};", [-13.40092, 13.4]],
+    ["\\node[draw,N,label={[draw,minimum size=6pt,inner sep=0pt,name=n]{center}:{}}] (a) at (0,0) {};", [0.0, 0.0]],
+    ["\\node[draw,N,label={[draw,minimum size=6pt,inner sep=0pt,name=n]mid east:{}}] (a) at (0,0) {};", [23.4, 5.35277]],
+    ["\\node[draw,N,label={[draw,minimum size=6pt,inner sep=0pt,name=n]{sin(30)*90}:{}}] (a) at (0,0) {};", [13.40092, 13.4]],
+    ["\\node[draw,N,label={[draw,minimum size=6pt,inner sep=0pt,name=n]-400:{}}] (a) at (0,0) {};", [15.35732, -13.4]],
+    ["\\node[draw,N,rotate=30,label={[draw,minimum size=6pt,inner sep=0pt,name=n]center:{}}] (a) at (0,0) {};", [0.0, 0.0]],
+    ["\\node[draw,N,rotate=30,label={[draw,minimum size=6pt,inner sep=0pt,name=n]north east:{}}] (a) at (0,0) {};", [15.59377, 22.13347]],
+    ["\\node[draw,N,rotate=30,label={[draw,minimum size=6pt,inner sep=0pt,name=n]south:{}}] (a) at (0,0) {};", [8.29999, -12.03348]],
+    ["\\node[draw,N,rotate=70,label={[draw,minimum size=6pt,inner sep=0pt,name=n]north east:{}}] (a) at (0,0) {};", [-5.87599, 25.67052]],
+    ["\\node[draw,N,ellipse,label={[draw,minimum size=6pt,inner sep=0pt,name=n]north east:{}}] (a) at (0,0) {};", [17.48357, 10.41249]],
+    ["\\node[draw,N,label={[draw,minimum size=6pt,inner sep=0pt,name=n]{}}] (a) at (0,0) {};", [0.0, 13.4]],
+    ["\\node[draw,N,label={[draw,minimum size=6pt,inner sep=0pt,name=n]:{}}] (a) at (0,0) {};", [0.0, 13.4]],
+    ["\\coordinate[label={[draw,minimum size=6pt,inner sep=0pt,name=n]center:{}}] (a) at (0,0);", [0.0, 0.0]],
+    ["\\node[draw,regular polygon,minimum size=40pt,label={[draw,minimum size=6pt,inner sep=0pt,name=n]north east:{}}] (a) at (0,0) {};", [14.92819, 14.92819]]]);
+  same("label-s-own-anchor-or-side", at, [
+    ["\\node[draw,N,label={[draw,minimum size=6pt,inner sep=0pt,name=n,anchor=west]above:{}}] (a) at (0,0) {};", [3.2, 10.2]],
+    ["\\node[draw,N,label={[draw,minimum size=6pt,inner sep=0pt,name=n,anchor=west]20:{}}] (a) at (0,0) {};", [23.4, 7.35214]],
+    ["\\node[draw,N,label={[draw,minimum size=6pt,inner sep=0pt,name=n,anchor=north]above:{}}] (a) at (0,0) {};", [0.0, 7.0]],
+    ["\\node[draw,N,label={[draw,minimum size=6pt,inner sep=0pt,name=n,right]above:{}}] (a) at (0,0) {};", [3.2, 10.2]],
+    ["\\node[draw,N,label={[draw,minimum size=6pt,inner sep=0pt,name=n,above=5pt]above:{}}] (a) at (0,0) {};", [0.0, 18.4]],
+    ["\\node[draw,N,label={[draw,minimum size=6pt,inner sep=0pt,name=n,below]above:{}}] (a) at (0,0) {};", [0.0, 7.0]],
+    ["\\node[draw,N,label={[draw,minimum size=6pt,inner sep=0pt,name=n,rotate=30]above:{}}] (a) at (0,0) {};", [-1.59999, 12.97128]],
+    ["\\node[draw,N,label={[draw,minimum size=6pt,inner sep=0pt,name=n,anchor=20]20:{}}] (a) at (0,0) {};", [17.0, 6.18745]],
+    ["\\node[draw,N,label={[draw,minimum size=6pt,inner sep=0pt,name=n,above left]above:{}}] (a) at (0,0) {};", [-3.2, 13.4]],
+    ["\\node[draw,N,label={[draw,minimum size=6pt,inner sep=0pt,name=n,right=3pt]above:{}}] (a) at (0,0) {};", [6.2, 10.2]],
+    ["\\node[draw,N,label={[draw,minimum size=6pt,inner sep=0pt,name=n,right of=a]above:{}}] (a) at (0,0) {};", [28.45274, 10.2]],
+    ["\\tikzset{every node/.style={xshift=3pt}}\\node[draw,N,label={[draw,minimum size=6pt,inner sep=0pt,name=n]above:{}}] (a) at (0,0) {};", [6.0, 13.4]],
+    ["\\tikzset{every node/.style={right}}\\node[draw,N,label={[draw,minimum size=6pt,inner sep=0pt,name=n]above:{}}] (a) at (0,0) {};", [20.2, 13.4]]]);
+  same("of-with-a-point-or-a-place-on-a-path", at, [
+    ["\\node[draw,N] (a) at (0,0) {};\\node[draw,N,right of=a] (n) at (2,2) {};", [85.35823, 56.90549]],
+    ["\\node[draw,N] (a) at (0,0) {};\\node (n) at (2,2) [draw,N,right of=a] {};", [28.45274, 0.0]],
+    ["\\node[draw,N] (a) at (0,0) {};\\node at (2,2) [draw,N,right of=a] (n) {};", [28.45274, 0.0]],
+    ["\\node[draw,N] (a) at (0,0) {};\\node[draw,N,right=10pt of a] (n) at (2,2) {};", [87.10548, 56.90549]],
+    ["\\node[draw,N] (a) at (0,0) {};\\node (n) at (2,2) [draw,N,right=10pt of a] {};", [50.4, 0.0]],
+    ["\\node[draw,N] (a) at (0,0) {};\\path (0,0) -- (4,2) node[midway,draw,N,right of=a] (n) {};", [85.35823, 28.45274]],
+    ["\\node[draw,N] (a) at (0,0) {};\\path (0,0) -- (4,2) node[draw,N,right of=a,midway] (n) {};", [85.35823, 28.45274]],
+    ["\\node[draw,N] (a) at (0,0) {};\\path (0,0) -- (4,2) node[midway,draw,N,right=10pt of a] (n) {};", [87.10548, 28.45274]],
+    ["\\node[draw,N] (a) at (0,0) {};\\path (0,0) -- (4,2) node[draw,N,right=10pt of a] (n) {};", [50.4, 0.0]],
+    ["\\node[draw,N] (a) at (0,0) {};\\path (0,0) -- node[draw,N,right of=a] (n) {} (4,2);", [85.35823, 28.45274]],
+    ["\\node[draw,N] (a) at (0,0) {};\\path (0,0) -- node[draw,N,right=10pt of a] (n) {} (4,2);", [87.10548, 28.45274]],
+    ["\\node[draw,N] (a) at (0,0) {};\\path (0,0) -- (4,2) node[draw,N,right of=a] (n) at (3,3) {};", [113.81097, 85.35823]],
+    ["\\node[draw,N] (a) at (0,0) {};\\path (0,0) -- (4,2) node[pos=1,draw,N,right of=a] (n) {};", [142.26372, 56.90549]],
+    ["\\node[draw,N] (a) at (0,0) {};\\coordinate[right of=a] (n) at (2,2);", [85.35823, 56.90549]],
+    ["\\node[draw,N] (a) at (0,0) {};\\path (0,0) -- (4,2) node[draw,N,right of=a,pos=.25] (n) at (3,3) {};", [56.90549, 14.22636]],
+    ["\\node[draw,N] (a) at (0,0) {};\\path (0,0) -- (4,2) node[draw,N,midway] (n) at (3,3) {};", [56.90549, 28.45274]],
+    ["\\node[draw,N] (a) at (0,0) {};\\path (0,0) -- (4,2) node (n) at (3,3) [draw,N,right of=a] {};", [28.45274, 0.0]],
+    ["\\node[draw,N] (a) at (0,0) {};\\path (0,0) -- (4,2) node (n) at (3,3) [draw,N,midway,right of=a] {};", [85.35823, 28.45274]],
+    ["\\node[draw,N] (a) at (0,0) {};\\tikzset{every node/.style={right of=a}}\\node[draw,N] (n) at (2,2) {};", [85.35823, 56.90549]],
+    ["\\node[draw,N] (a) at (0,0) {};\\tikzset{every node/.style={right of=a}}\\node[draw,N] (n) {};", [28.45274, 0.0]],
+    ["\\node[draw,N] (a) at (0,0) {};\\path (0,0) -- (4,2) node[draw,N,right=10pt of a] (n) at (3,3) {};", [115.55823, 85.35823]],
+    ["\\node[draw,N] (a) at (0,0) {};\\path (0,0) -- (4,2) coordinate[midway,right=10pt of a] (n);", [66.90549, 28.45274]]]);
+  // (refused by name: what depends on the positioning library, and curves to a turned node at an angle)
+  // (a \coordinate isn't one of the counted nodes)
+  section("coordinates-not-counted", () => {
+    const why = named("\\foreach \\i in {1,...,400} {" + "\\coordinate (c) at (1,1);".repeat(6) + "} \\draw (0,0) -- (c);");
+    check("coordinates-not-counted", why === null && 2400 > TIKZ_LIMITS.NODES, why);
+  });
+  section("refused-by-name", () => {
+    const lib = /depends on whether the positioning library is loaded/, bend = /at a turned or stretched node isn't drawn/, a = "\\node[draw,rotate=30,N] (a) at (0,0) {}; ";
+    const rows = [["\\node[scale=2,above=10pt] {A};", lib], ["\\node[above right=10pt,rotate=30] {A};", lib], ["\\node[above right=10pt,scale=2] {A};", lib], ["\\node[rotate=30,above=10pt] {A};", lib], ["\\node[above=1] {A};", lib],
+      ["\\node[above=10pt,left=10pt] {A};", lib], ["\\node[above=10pt,above=0pt] {A};", lib], ["\\node[above=10pt,left=0pt] {A};", lib], ["\\node[above=0pt,above=10pt] {A};", null], ["\\begin{scope}[rotate=30,transform shape]\\node[below left=10pt] {A};\\end{scope}", lib],
+      ["\\node[xscale=2,above=10pt] {A};", null], ["\\node[above=10pt,rotate=30] {A};", null], ["\\node[above right=10pt] {A};", null]];
+    const bends = [[a + "\\draw (a) to[bend left] (3,2);", bend], [a + "\\draw (3,2) to[out=90,in=20] (a);", bend], [a + "\\draw (a) to (3,2);", null], [a + "\\draw (a.east) to[bend left] (3,2);", null]];
+    const refused = (rows) => rows.map(([s, re]) => [s, named(wide(s)), re]).filter(([, why, re]) => (re ? !re.test(why ?? "") : why !== null)).map(([s, why]) => [s, why]);
+    check("library-distance-refused", !refused(rows).length, refused(rows));
+    const labels = ["$f:A$", "{a:b}", "text:{x}", "base:{x}"].map((l) => ["\\node[draw,label=" + l + "] {};", /a label's position the preview can't read/]);
+    check("label-position-refused", !refused(labels).length, refused(labels));
+    const after = [["\\path (0,0) coordinate (a) [xshift=10pt] -- (2,0);", /a path the preview can't read/], ["\\coordinate (a) at (1,0) -- (2,0);", /followed by more than its at/], ["\\coordinate (a) at (1,0) {text};", /followed by more than its at/]];
+    check("after-a-coordinate-s-name-refused", !refused(after).length, refused(after));
+    check("bend-at-turned-node-refused", !refused(bends).length, refused(bends));
+  });
+}
+
+// ---- turned and stretched nodes: rotate, xscale, yscale, scale, rotate around and shifts in a node's options, in the order
+// given, about the point it is put at; with transform shape, its picture's too. Each box and anchor (the node's, in pt)
+// is pdflatex's (TikZ 3.1.11a, \\pgfgetlastxy)
+section("turned-curves", () => {
+  // (TeX's box skips a first control point within its x range in a circle or an ellipse, never in another curve)
+  const CURVES = [
+    ["\\draw[rotate=30] (0,0) ellipse (20pt and 10pt);", [-20.28201, -14.3832, 20.28201, 14.3832]],
+    ["\\path[rotate=30] (-60pt,0) -- (60pt,0) (0,0) ellipse (20pt and 10pt);", [-51.96167, -30.0, 51.96167, 30.0]],
+    ["\\path[rotate=30] (20pt,0) arc (0:360:20pt and 10pt);", [-20.08202, -14.78299, 20.08202, 14.78299]],
+    ["\\path (-50pt,0) -- (50pt,0) (0,0) .. controls (5pt,-20pt) and (10pt,0) .. (10pt,0);", [-50.0, -20.0, 50.0, 0.0]],
+    ["\\path (0,0) -- (50pt,0) (30pt,0) circle (10pt);", [0.0, -10.0, 50.0, 10.0]],
+    ["\\path[rotate=50] (5pt,3pt) ellipse (20pt and 10pt) (40pt,0) circle (15pt);", [-16.17075, -9.56218, 42.52734, 46.62949]],
+    ["\\node[draw,ellipse,rotate=50,minimum width=40pt,minimum height=20pt] at (0,0) {};", [-17.28659, -15.52074, 17.28659, 19.07082]],
+    ["\\node[draw,rounded corners=6pt,rotate=50,minimum width=40pt,minimum height=20pt] at (0,0) {};", [-20.7162, -21.94865, 20.7162, 21.94865]],
+    ["\\node[draw,circle,rounded corners=6pt,rotate=50,minimum width=40pt] at (0,0) {};", [-22.6209, -21.51735, 22.6209, 22.6209]]];
+  const off = CURVES.map(([src, t]) => [src, box(draw(src)), t]).filter(([, b, t]) => !b.every((v, q) => near(v, t[q], 0.03)));
+  check("turned-curves-tex-boxes", !off.length, off);
+});
+section("turned-nodes", () => {
+  const TURNED = [
+    ["rotate", "\\node[draw,rotate=30,minimum width=40pt,minimum height=20pt] (n) at (0,0) {};", [-22.52055, -18.86028, 22.52055, 18.86028], {"east": [17.49376, 10.09999]}],
+    ["rotate, not drawn", "\\node[ellipse,rotate=30,minimum width=40pt,minimum height=20pt] (n) at (0,0) {};", [-20.08202, -14.1832, 20.08202, 14.78299], {}],
+    ["circle", "\\node[draw,circle,rotate=30,minimum size=30pt] (n) at (0,0) {};", [-17.3326, -17.3326, 17.3326, 17.3326], {"north": [-7.6, 13.16362]}],
+    ["polygon", "\\node[draw,regular polygon,regular polygon sides=3,rotate=20,minimum size=40pt] (n) at (0,0) {};", [-13.05582, -15.52104, 19.89633, 18.99394], {"north": [-6.97762, 19.17062], "east": [11.06783, 4.0284]}],
+    ["anchor", "\\node[draw,rotate=30,anchor=west,minimum width=40pt,minimum height=20pt] (n) at (10pt,5pt) {};", [4.9732, -3.76028, 50.01431, 33.96027], {"center": [27.49376, 15.09999], "east": [44.98752, 25.19998]}],
+    ["xscale, yscale", "\\node[draw,xscale=2,yscale=.5,minimum width=40pt,minimum height=20pt] (n) at (10pt,5pt) {};", [-30.2, -0.2, 50.2, 10.2], {"45": [30.40186, 10.09999]}],
+    ["rotate then xscale", "\\node[draw,rotate=30,xscale=2,minimum width=40pt,minimum height=20pt] (n) at (0,0) {};", [-39.84111, -28.86028, 39.84111, 28.86028], {"east": [34.98752, 20.2]}],
+    ["xscale then rotate", "\\node[draw,xscale=2,rotate=30,minimum width=40pt,minimum height=20pt] (n) at (0,0) {};", [-44.84111, -18.86028, 44.84111, 18.86028], {"north": [-10.2, 8.83348], "east": [34.98752, 10.09999]}],
+    ["mirrored", "\\node[draw,xscale=-1,minimum width=40pt,minimum height=20pt] (n) at (0,0) {};", [-20.2, -10.2, 20.2, 10.2], {"east": [-20.2, 0]}],
+    ["two turns and a scale", "\\node[draw,rotate=30,rotate=20,scale=2,minimum width=40pt,minimum height=20pt] (n) at (0,0) {};", [-41.23271, -43.69792, 41.23271, 43.69792], {"north": [-15.62746, 13.11295]}],
+    ["shift after a turn", "\\node[draw,rotate=30,xshift=20pt,minimum width=40pt,minimum height=20pt] (n) at (10pt,0) {};", [4.8, -8.86028, 49.84111, 28.86028], {"center": [27.32056, 10]}],
+    ["shift before a turn", "\\node[draw,xshift=20pt,rotate=30,minimum width=40pt,minimum height=20pt] (n) at (10pt,0) {};", [7.47945, -18.86028, 52.52055, 18.86028], {"center": [30, 0]}],
+    ["a shift in a scaled picture", "\\begin{scope}[scale=2]\\node[draw,xshift=10pt,minimum width=40pt,minimum height=20pt] (n) at (5pt,0) {};\\end{scope}", [-0.2, -10.2, 40.2, 10.2], {"center": [20, 0]}],
+    ["rotate around", "\\node[draw,rotate around={30:(10pt,0)},minimum width=40pt,minimum height=20pt] (n) at (0,0) {};", [-21.18083, -23.86028, 23.86028, 13.86028], {"center": [1.33972, -5]}],
+    ["in a turned picture", "\\begin{scope}[rotate=30]\\node[draw,rotate=20,minimum width=40pt,minimum height=20pt] (n) at (50pt,0) {};\\end{scope}", [20.88719, 8.56252, 65.71559, 41.43748], {"east": [62.28351, 31.90903]}],
+    ["transform shape", "\\begin{scope}[rotate=30]\\node[draw,transform shape,rotate=20,minimum width=40pt,minimum height=20pt] (n) at (50pt,0) {};\\end{scope}", [22.58504, 3.05104, 64.01775, 46.94896], {"east": [56.28578, 40.47424]}],
+    ["transform shape, a shift", "\\begin{scope}[rotate=30,scale=2]\\node[draw,transform shape,xshift=10pt,minimum width=40pt,minimum height=20pt] (n) at (0,0) {};\\end{scope}", [-27.52055, -27.52055, 62.16167, 47.52055], {"center": [17.32056, 10], "east": [52.30807, 30.2]}],
+    ["transform shape, a stretch", "\\begin{scope}[xscale=2]\\node[draw,transform shape,rotate=30,minimum width=40pt,minimum height=20pt] (n) at (0,0) {};\\end{scope}", [-44.84111, -18.86028, 44.84111, 18.86028], {"north": [-10.2, 8.83348]}],
+    ["right of a turned node", "\\node[draw,rotate=30,minimum width=40pt,minimum height=20pt] (a) at (0,0) {}; \\node[draw,right=10pt of a,minimum size=20pt] (n) {};", [-22.52055, -18.86028, 47.89375, 20.29999], {"center": [37.69376, 10.09999]}],
+    ["above, then turned", "\\node[draw,above=10pt,rotate=30,minimum width=40pt,minimum height=20pt] (n) at (0,0) {};", [-27.62054, -0.0268, 17.42056, 37.69376], {"center": [-5.09999, 18.83348]}],
+    ["on a path", "\\draw (0,0) -- node[draw,rotate=30,above,minimum width=40pt,minimum height=20pt] (n) {} (100pt,0);", [-0.2, -10.0268, 100.2, 27.69376], {"center": [44.90001, 8.83348]}]];
+  const bad = [];
+  for (const [name, src, t, at] of TURNED) {
+    try {
+      const h = draw(src), b = box(h);
+      if (!b.every((v, q) => near(v, t[q], 0.03))) bad.push([name, b, t]);
+      for (const [a, p] of Object.entries(at)) {
+        const e = lastPoints(draw(src + " \\draw (n." + a + ") -- (500pt,500pt);"))[0];
+        if (!(near(e[0], p[0], 0.03) && near(e[1], p[1], 0.03))) bad.push([name, a, e, p]);
+      }
+    } catch (e) { bad.push([name, e.why ?? e.message]); }
+  }
+  check("turned-node-tex-boxes-and-anchors", bad.length === 0 && TURNED.length === 21, bad);
+});
+section("turned-ends", () => {
+  // (a line to a turned node stops on its turned border: the lines' first points in the PDF)
+  const ends = [["rotate=30,minimum width=40pt,minimum height=20pt", "(100pt,60pt)", [17.324, 10.394]], ["rotate=30,minimum width=40pt,minimum height=20pt", "(-10pt,80pt)", [-1.374, 10.985]],
+    ["ellipse,rotate=30,xscale=2,minimum width=40pt,minimum height=20pt", "(100pt,60pt)", [34.571, 20.742]], ["regular polygon,regular polygon sides=5,rotate=25,minimum size=40pt", "(100pt,60pt)", [15.372, 9.223]]]
+    .map(([o, to, p]) => [o, lastPoints(draw("\\node[" + o + "] (n) at (0,0) {}; \\draw (n) -- " + to + ";"))[0], p]);
+  check("turned-node-line-ends", ends.every(([, e, p]) => near(e[0], p[0], 0.03) && near(e[1], p[1], 0.03)), ends);
+});
+section("stretched-corners", () => {
+  // (a stretched node's corners are cut by the same 4 pt on every side: the four sides' ends in the PDF)
+  const rd = points(draw("\\node[draw,rotate=30,xscale=2,rounded corners=4pt,minimum width=40pt,minimum height=20pt] at (0,0) {};"));
+  check("stretched-node-rounded-corners", [[-36.178, -9.34], [-37.642, -14.804], [-31.641, -25.197], [-26.177, -26.661], [36.178, 9.34], [37.642, 14.804]].every((p) => rd.some((q) => near(q[0], p[0], 0.03) && near(q[1], p[1], 0.03))), rd);
+});
+section("turned-text", () => {
+  // (its text: a tikzDevice axis title, turned 90 degrees about the node's centre, its baseline at the anchor, x = 13.08)
+  const ht = draw("\\node[rotate= 90.00,anchor=base,inner sep=0pt, outer sep=0pt, scale=  1.10] (n) at ( 13.08pt,136.61pt) {Response};");
+  const tm = /transform-origin:([-\d.]+)pt ([-\d.]+)pt;transform:matrix\(([^)]*)\)/.exec(ht), wd = /width:([\d.]+)pt;display:flex/.exec(ht);
+  check("turned-node-text", near(centre(ht, "n")[0], 10.39111, 0.1) && near(centre(ht, "n")[1], 136.61, 0.02) && tm && tm[3] === "0,-1,1,0,0,0" && near(+tm[1], +wd[1] / 2, 0.02) && near(+tm[2], (7.5166 + 2.1389) / 2, 0.1), [ht.slice(-700), tm && tm[0]]);
+  check("unturned-node-text-has-no-transform", !/transform/.test(draw("\\node[scale=2] {A};")), null);
+});
+section("turned-text-clip", () => {
+  // (its text under a clip: inside when its turned box is, named when that box crosses it)
+  check("turned-node-text-in-clip", named("\\clip (-10pt,-30pt) rectangle (10pt,30pt); \\node[rotate=90] at (0,0) {Response};") === null
+    && /across a clip/.test(named("\\clip (-30pt,-10pt) rectangle (30pt,10pt); \\node[rotate=90] at (0,0) {Response};") ?? ""), null);
+});
+section("node-labels", () => {
+  // (a label on a node: at the angle of its direction on the node's own border, above left 135 degrees, its anchor facing
+  //  back by where that lies on the page: a side's near an axis, else a corner's. The label's centre)
+  const lb = [["rotate=30,minimum width=40pt,minimum height=20pt", "above left", [-17.13426, 6.93301]], ["rotate=30,minimum width=40pt,minimum height=20pt", "20", [17.01768, 19.66714]], ["rotate=30,minimum width=40pt,minimum height=20pt", "below", [8.3, -12.03348]], ["rotate=30,xscale=3,minimum width=40pt,minimum height=20pt", "110", [-17.94527, 6.46478]], ["xscale=-1,minimum width=40pt,minimum height=20pt", "20", [-23.4, 10.55214]], ["rotate=100,minimum width=40pt,minimum height=20pt", "above left", [-11.4738, -15.01721]], ["xscale=3,minimum width=40pt,minimum height=20pt", "above left", [-33.80278, 13.4]], ["minimum size=20pt", "20", [13.4, 6.91246]], ["minimum size=20pt", "1", [13.4, 0.17804]], ["minimum size=20pt", "3", [13.4, 3.7346]], ["minimum size=20pt", "87", [3.7346, 13.4]], ["minimum size=20pt", "92", [-0.3561, 13.4]], ["minimum size=20pt", "183", [-13.4, -3.7346]], ["minimum size=20pt", "270", [0, -13.4]], ["minimum size=20pt", "357", [13.4, -3.7346]], ["minimum size=20pt,rotate=2", "above", [-0.35594, 13.39377]], ["minimum size=20pt,rotate=3", "above", [-3.73383, 13.38599]], ["minimum size=20pt,rotate=90", "right", [0, 13.4]], ["minimum size=20pt,rotate=-90", "above", [13.4, 0]]]
+    .map(([o, d, p]) => { try { return [o, d, centre(draw("\\node[draw," + o + ",label={[draw,minimum size=6pt,inner sep=0pt,name=l]" + d + ":{}}] (n) at (0,0) {};"), "l"), p]; } catch (e) { return [o, d, [NaN, NaN], e.why ?? e.message]; } });
+  check("labels-as-tex", lb.every(([, , c, p]) => near(c[0], p[0], 0.03) && near(c[1], p[1], 0.03)), lb.filter(([, , c, p]) => !(near(c[0], p[0], 0.03) && near(c[1], p[1], 0.03))));
+});
+section("places-as-tex", () => {
+  // (where nodes and coordinates go, pdflatex's (TikZ 3.1.11a) boxes and points: a node's own x and y vectors, named and
+  //  computed points in its shifts and turns; pos= along the last operation with a way (an elbow's halves, a rectangle's
+  //  diagonal, an arc by angle, a cycle, cut at a node's border) or from the origin; a coordinate with a shape; how an
+  //  arc is split)
+  const ROWS = [
+    ["\\tikzset{every node/.style={y=-1cm}}\\coordinate (n) at (1,1);\\draw (0,0)--(n);", [-0.2, -0.2, 28.65, 28.65], {"n": [28.45, 28.45]}],
+    ["\\coordinate (a) at (30pt,0);\\node[scale=2,shift={($(a)+(10pt,0)$)}] (n) at (10pt,0) {};", [43.33, -6.67, 56.67, 6.67], {"n": [50, 0]}],
+    ["\\coordinate (a) at (30pt,0);\\node[rotate around={90:($(a)+(10pt,0)$)}] (n) at (20pt,0) {};", [36.67, -23.33, 43.33, -16.67], {"n": [40, -20]}],
+    ["\\path (0,0) -| (40pt,20pt) node[midway] (n) at (40pt,0) {};", [0, -3.33, 43.33, 20], {"n": [40, 0]}],
+    ["\\path (0,0) rectangle (40pt,20pt) node[midway] (n) at (20pt,10pt) {};", [0, 0, 40, 20], {"n": [20, 10]}],
+    ["\\path (0,0) arc (0:180:20pt) node[midway] (n) at (20pt,10pt) {};", [-40, 0, 0, 23.33], {"n": [-20, 20]}],
+    ["\\path (0,0) -- (40pt,20pt) (60pt,0) node[midway] (n) at (40pt,0) {};", [0, 0, 60, 20], {"n": [20, 10]}],
+    ["\\node[midway] (n) at (20pt,10pt) {};", [-3.33, -3.33, 3.33, 3.33], {"n": [0, 0]}],
+    ["\\coordinate[rotate=90,draw,circle,minimum size=40pt,label={[draw,name=n,minimum size=10pt]right:{}}] (a) at (0,0);", [-20.2, -20.2, 20.2, 30.6], {"n": [0, 25.4], "a": [0, 0], "a.east": [0, 20.2]}],
+    ["\\coordinate[label={[draw,name=n,minimum size=10pt]3:{}}] (a) at (0,0);", [0, -5.2, 10.4, 5.2], {"n": [5.2, 0]}],
+    ["\\node[draw,minimum size=20pt,rotate=-2.5,label={[name=n,minimum size=8pt]above:{}}] (a) {};", [-10.63, -10.63, 10.63, 18.39], {"n": [0.44, 14.39]}],
+    ["\\node[minimum width=40pt,minimum height=20pt,rotate=90] (n) {};\\draw (100pt,50pt) -| (n);", [-10, -20, 100.2, 50.2], {"n": [0, 0]}],
+    ["\\node[minimum width=40pt,minimum height=20pt,rotate=90] (n) {};\\draw (100pt,50pt) |- (n);", [-10, -20, 100.2, 50.2], {"n": [0, 0]}],
+    ["\\node[minimum size=10pt] (n) at (-30pt,0) {};\\draw[rotate=45] (n) -- (0,0) (0,0) ellipse (20pt and 10pt);", [-35, -15.08, 18.25, 15.08]],
+    ["\\node[rotate around={90:(1,0)},x=2cm] (n) at (0,0) {};", [53.57, -60.24, 60.24, -53.57], {"n": [56.91, -56.91]}],
+    ["\\coordinate[x=2cm] (n) at (1,1);\\draw (0,0)--(n);", [-0.2, -0.2, 28.65, 28.65], {"n": [28.45, 28.45]}],
+    ["\\node (a) at (30pt,0) {};\\node[shift={(a)}] (n) at (20pt,0) {};", [26.67, -3.33, 33.33, 3.33], {"n": [30, 0]}],
+    ["\\node (a) at (30pt,0) {};\\node[rotate around={90:(a)}] (n) at (20pt,0) {};", [26.67, -13.33, 33.33, 3.33], {"n": [30, -10]}],
+    ["\\path (0,0) -| (40pt,20pt) node[midway] (n) {};", [0, -3.33, 43.33, 20], {"n": [40, 0]}],
+    ["\\path (0,0) -| (40pt,20pt) node[pos=0.25] (n) {};", [0, -3.33, 40, 20], {"n": [20, 0]}],
+    ["\\path (0,0) |- (40pt,20pt) node[pos=0.75] (n) {};", [0, 0, 40, 23.33], {"n": [20, 20]}],
+    ["\\path (0,0) rectangle (40pt,20pt) node[midway] (n) {};", [0, 0, 40, 20], {"n": [20, 10]}],
+    ["\\path (0,0) -- (40pt,0) circle (10pt) node[midway] (n) {};", [0, -10, 50, 10], {"n": [20, 0]}],
+    ["\\path (0,0) arc (0:90:20pt) node[midway] (n) {};", [-20, 0, 0, 20], {"n": [-5.86, 14.14]}],
+    ["\\path (0,0) arc (0:180:20pt) node[pos=0.25] (n) {};", [-40, 0, 0, 20], {"n": [-5.86, 14.14]}],
+    ["\\path (0,0) arc (0:270:20pt) node[near end] (n) {};", [-41.81, -20, 0, 20], {"n": [-38.48, -7.65]}],
+    ["\\path (5pt,7pt) node[midway] (n) {};", [-3.33, -3.33, 5, 7], {"n": [0, 0]}],
+    ["\\path (0,0) grid (1,1) node[midway] (n) {};", [-3.33, -3.33, 28.45, 28.45], {"n": [0, 0]}],
+    ["\\path (0,0) -- (40pt,0) grid (60pt,20pt) node[midway] (n) {};", [0, -3.33, 60, 20], {"n": [20, 0]}],
+    ["\\path (0,0) -- (40pt,0) -- (40pt,30pt) -- cycle node[midway] (n) {};", [0, 0, 40, 30], {"n": [20, 15]}],
+    ["\\path (0,0) .. controls (10pt,30pt) and (30pt,30pt) .. (40pt,0) node[midway] (n) at (3pt,3pt) {};", [0, 0, 40, 30], {"n": [20, 22.5]}],
+    ["\\path (0,0) .. controls (10pt,30pt) and (30pt,30pt) .. (40pt,0) (60pt,0) node[midway] (n) {};", [0, 0, 60, 30], {"n": [20, 22.5]}],
+    ["\\path (0,0) to[bend left] (40pt,0) node[midway] (n) at (3pt,3pt) {};", [-3.33, -3.33, 40, 7.8], {"n": [0, 0]}],
+    ["\\path (0,0) to (40pt,0) node[midway] (n) at (3pt,3pt) {};", [-3.33, -3.33, 40, 3.33], {"n": [0, 0]}],
+    ["\\path (0,0) -- (40pt,0) plot coordinates {(0,10pt) (10pt,0) (30pt,0)} node[midway] (n) {};", [0, -3.33, 40, 10], {"n": [20, 0]}],
+    ["\\path plot[smooth] coordinates {(0,0) (10pt,10pt) (30pt,0)} node[midway] (n) {};", [-3.33, -3.33, 30, 10], {"n": [0, 0]}],
+    ["\\path (0,0) -- (40pt,0) +(10pt,10pt) node[midway] (n) {};", [0, -3.33, 50, 10], {"n": [20, 0]}],
+    ["\\path (0,0) -- (40pt,0) coordinate (q) node[midway] (n) {};", [0, -3.33, 40, 3.33], {"n": [20, 0], "q": [40, 0]}],
+    ["\\path (0,0) -- (40pt,0) node {} (50pt,0) node[midway] (n) at (1pt,1pt) {};", [0, -3.33, 50, 3.33], {"n": [20, 0]}],
+    ["\\path (0,0) -- (40pt,20pt) (60pt,0) node[at end] (n) {};", [0, 0, 60, 23.33], {"n": [40, 20]}],
+    ["\\path (0,0) -| node[midway] (n) {} (40pt,20pt);", [0, -3.33, 43.33, 20], {"n": [40, 0]}],
+    ["\\path (0,0) |- node[near start] (n) {} (40pt,20pt);", [-3.33, 0, 40, 20], {"n": [0, 10]}],
+    ["\\path (0,0) -| node (n) {} (40pt,20pt);", [0, -3.33, 43.33, 20], {"n": [40, 0]}],
+    ["\\node[draw,minimum size=20pt] (a) {};\\path (0,0) -- (20pt,0) to (60pt,0) node[midway] (n) {};", [-10.2, -10.2, 60, 10.2], {"n": [10, 0]}],
+    ["\\path (0,0) -- (20pt,0) -- plot coordinates {(40pt,0) (60pt,0)} node[midway] (n) {};", [0, -3.33, 60, 3.33], {"n": [10, 0]}],
+    ["\\begin{scope}[shift={(10pt,5pt)},scale=2]\\node[midway] (n) at (20pt,10pt) {};\\end{scope}", [3.33, -1.67, 16.67, 11.67], {"n": [10, 5]}],
+    ["\\begin{scope}[shift={(10pt,5pt)}]\\path (3pt,3pt) node[midway] (n) {};\\end{scope}", [6.67, 1.67, 13.33, 8.33], {"n": [10, 5]}],
+    ["\\node[draw] (a) at (40pt,0) {};\\node[right=10pt of a,midway] (n) {};", [10.2, -3.53, 43.53, 3.53], {"n": [13.53, 0]}],
+    ["\\node[draw] (a) at (40pt,0) {};\\node[midway,right=10pt of a] (n) {};", [10.2, -3.53, 43.53, 3.53], {"n": [13.53, 0]}],
+    ["\\node[draw] (a) at (40pt,0) {};\\path (0,0) -- (10pt,10pt) node[midway,right=10pt of a] (n) {};", [0, -3.53, 43.53, 10], {"n": [18.53, 5]}],
+    ["\\tikzset{every node/.style={midway}}\\node (n) at (40pt,0) {};", [-3.33, -3.33, 3.33, 3.33], {"n": [0, 0]}],
+    ["\\tikzset{every node/.style={midway}}\\path (0,0) -- (10pt,0) coordinate (n);", [0, 0, 10, 0], {"n": [5, 0]}],
+    ["\\path (0,0) -- (10pt,0) coordinate[midway] (n);", [0, 0, 10, 0], {"n": [5, 0]}],
+    ["\\node[draw,minimum size=20pt] (a) {};\\node[draw,circle,minimum size=20pt] (b) at (60pt,40pt) {};\\path (a) -| (b) node[pos=0.25] (n) {} node[pos=0.75] (m) {} node[midway] (k) {} node[at end] (e) {};", [-10.2, -10.2, 70.2, 50.2], {"n": [35.1, 0], "m": [60, 14.9], "k": [60, 0], "e": [60, 29.8]}],
+    ["\\node[draw,minimum size=20pt] (a) {};\\node[draw,circle,minimum size=20pt] (b) at (60pt,40pt) {};\\path (a) |- (b) node[pos=0.25] (n) {} node[pos=0.75] (m) {} node[midway] (k) {} node[at end] (e) {} node[at start] (f) {};", [-10.2, -10.2, 70.2, 50.2], {"n": [0, 25.1], "m": [24.9, 40], "k": [0, 40], "e": [49.8, 40], "f": [0, 10.2]}],
+    ["\\node[draw,minimum size=20pt] (a) {};\\node[draw,circle,minimum size=20pt] (b) at (60pt,0) {};\\path (a) -| (b) node[pos=0.25] (n) {} node[pos=0.75] (m) {} node[midway] (k) {} node[at end] (e) {};", [-10.2, -10.2, 70.2, 10.2], {"n": [35.1, 0], "m": [60, 0], "k": [60, 0], "e": [60, 0]}],
+    ["\\node[draw,minimum size=20pt] (a) {};\\path (a) rectangle (40pt,20pt) node[midway] (n) {} node[at start] (m) {};", [-10.2, -10.2, 40, 20], {"n": [20, 10], "m": [0, 0]}],
+    ["\\node[draw,minimum size=20pt] (a) {};\\path (40pt,20pt) rectangle (a) node[midway] (n) {} node[at end] (m) {};", [-10.2, -10.2, 40, 20], {"n": [20, 10], "m": [0, 0]}],
+    ["\\node[draw,minimum size=20pt] (a) {};\\path (0,40pt) -- (40pt,40pt) -- (a) -- cycle node[midway] (n) {} node[at start] (m) {};", [-10.2, -10.2, 40, 40], {"n": [0, 0], "m": [0, 0]}],
+    ["\\node[draw,minimum size=20pt] (a) {};\\path (a) -- (40pt,40pt) -- (40pt,0) -- cycle node[midway] (n) {} node[at end] (m) {};", [-10.2, -10.2, 40, 40], {"n": [25.1, 5.1], "m": [10.2, 10.2]}],
+    ["\\node[draw,minimum size=20pt] (a) {};\\path (0,40pt) -- (40pt,40pt) -- node[midway] (n) {} cycle;", [-10.2, -10.2, 40, 43.33], {"n": [20, 40]}],
+    ["\\path (0,0) -| (40pt,20pt) node[pos=0.5,name=n] {} -- (60pt,20pt) node[midway] (m) {};", [0, -3.33, 60, 23.33], {"n": [40, 0], "m": [50, 20]}],
+    ["\\path[rotate=30] (0,0) -| (40pt,20pt) node[pos=0.25] (n) {};", [0, 0, 34.64, 37.32], {"n": [17.32, 10]}],
+    ["\\path[scale=2] (0,0) arc (30:120:20pt and 10pt) node[pos=0.3] (n) {};", [-54.64, 0, 0, 12.84], {"n": [-12.86, 6.77]}],
+    ["\\path[rotate=30] (0,0) arc[start angle=0,end angle=-200,x radius=20pt,y radius=10pt] node[pos=0.3] (n) {} node[pos=0.8] (m) {};", [-35.67, -25.69, 2.76, 0], {"n": [-4.33, -12.5], "m": [-31.89, -22.36]}],
+    ["\\path (0,0) -- (40pt,0) arc (0:0:10pt) node[pos=0.3] (n) {};", [0, -3.33, 43.33, 3.33], {"n": [40, 0]}],
+    ["\\path (10pt,0) plot[domain=0:1] (\\x,\\x) node[midway] (n) {};", [-3.33, -3.33, 28.45, 28.45], {"n": [0, 0]}],
+    ["\\coordinate (a) at (30pt,10pt);\\node[shift={(a)},scale=2] (n) at (10pt,0) {};", [23.33, 3.33, 36.67, 16.67], {"n": [30, 10]}],
+    ["\\coordinate (a) at (30pt,10pt);\\node[scale=2,shift={(a)}] (n) at (10pt,0) {};", [23.33, 3.33, 36.67, 16.67], {"n": [30, 10]}],
+    ["\\coordinate (a) at (30pt,10pt);\\node[xshift=5pt,rotate=30,shift={(a)},xshift=3pt] (n) at (10pt,0) {};", [28.05, 6.95, 37.15, 16.05], {"n": [32.6, 11.5]}],
+    ["\\coordinate (a) at (30pt,10pt);\\begin{scope}[rotate=30,scale=2]\\node[xshift=5pt,shift={(a)},xshift=3pt] (n) at (10pt,0) {};\\end{scope}", [29.67, 6.67, 36.33, 13.33], {"n": [33, 10]}],
+    ["\\coordinate (a) at (30pt,10pt);\\begin{scope}[rotate=30,scale=2,transform shape]\\node[xshift=5pt,shift={($(a)+(1pt,1pt)$)},xshift=3pt] (n) at (10pt,0) {};\\end{scope}", [26.82, 6.63, 45.03, 24.84], {"n": [35.93, 15.73]}],
+    ["\\coordinate (a) at (30pt,10pt);\\node[draw] (b) at (5pt,50pt) {};\\node[right=10pt of b,shift={($(a)+(1pt,1pt)$)},xshift=3pt] (n) {};", [1.47, 7.67, 40.87, 53.53], {"n": [37.53, 11]}],
+    ["\\coordinate (a) at (30pt,10pt);\\node[draw] (b) at (5pt,50pt) {};\\node[xshift=3pt,shift={($(a)+(1pt,1pt)$)},right of=b,xshift=3pt] (n) {};", [1.47, 7.67, 65.79, 53.53], {"n": [62.45, 11]}],
+    ["\\coordinate (a) at (30pt,10pt);\\node[draw] (b) at (5pt,50pt) {};\\node[right of=b,xshift=3pt,shift={($(a)+(1pt,1pt)$)}] (n) {};", [1.47, 7.67, 34.33, 53.53], {"n": [31, 11]}],
+    ["\\coordinate (a) at (30pt,10pt);\\node[anchor=west,shift={(a)},minimum size=20pt] (n) {};", [30.2, 0, 50.2, 20], {"n": [40.2, 10]}],
+    ["\\coordinate (a) at (30pt,10pt);\\path (0,0) -- (20pt,20pt) node[midway,shift={(a)},minimum size=20pt] (n) {};", [0, 0, 40, 20], {"n": [30, 10]}],
+    ["\\node[draw,minimum size=20pt] (a) at (30pt,10pt) {};\\node[shift={(a.north)}] (n) at (3pt,3pt) {};", [19.8, -0.2, 40.2, 23.53], {"n": [30, 20.2]}],
+    ["\\node[draw,minimum size=20pt] (a) at (30pt,10pt) {};\\begin{scope}[shift={(a)},rotate=20]\\node (n) at (3pt,3pt) {};\\end{scope}", [19.8, -0.2, 40.2, 20.2], {"n": [31.79, 13.85]}],
+    ["\\node[draw,minimum size=20pt] (a) at (30pt,10pt) {};\\begin{scope}[rotate=20,scale=2,shift={(a.north)}]\\node (n) at (3pt,3pt) {};\\end{scope}", [19.8, -0.2, 40.2, 31.22], {"n": [33.58, 27.89]}],
+    ["\\node[draw,minimum size=20pt] (a) at (30pt,10pt) {};\\begin{scope}[xshift=5pt,rotate around={40:(a)}]\\node (n) at (3pt,3pt) {};\\end{scope}", [14.31, -12.84, 40.2, 20.2], {"n": [17.65, -9.5]}],
+    ["\\node[draw,minimum size=20pt] (a) at (30pt,10pt) {};\\begin{scope}[xshift=5pt,rotate around={40:($(a)+(2pt,0)$)}]\\node (n) at (3pt,3pt) {};\\end{scope}", [14.78, -14.12, 40.2, 20.2], {"n": [18.11, -10.79]}],
+    ["\\node[draw,minimum size=20pt] (a) at (30pt,10pt) {};\\path[shift={(a)}] (0,0) -- (10pt,10pt) coordinate (n);", [19.8, -0.2, 40.2, 20.2], {"n": [40, 20]}],
+    ["\\node[shift={(1,0)},x=2cm] (n) at (1,1) {};", [110.48, 25.12, 117.14, 31.79], {"n": [113.81, 28.45]}],
+    ["\\begin{scope}[shift={(1,0)},x=2cm]\\node (n) at (1,1) {};\\end{scope}", [82.03, 25.12, 88.69, 31.79], {"n": [85.36, 28.45]}],
+    ["\\node[scale=2,shift={(1,0)},y=2cm,rotate around={30:(0,1)}] (n) at (1,1) {};", [133.16, 63.05, 151.37, 81.26], {"n": [142.26, 72.15]}],
+    ["\\node[x=2cm,shift={(1,0)},x=3cm] (n) at (1,1) {};", [167.38, 25.12, 174.05, 31.79], {"n": [170.72, 28.45]}],
+    ["\\node[draw,x=2cm] (b) {};\\node[x=2cm,right=1 of b,minimum size=10pt,draw] (n) {};", [-3.53, -5.2, 70.84, 5.2], {"n": [65.64, 0]}],
+    ["\\begin{scope}[x=2cm]\\node[draw] (b) {};\\node[right=1 of b,x=1cm,minimum size=10pt,draw] (n) {};\\end{scope}", [-3.53, -5.2, 70.84, 5.2], {"n": [65.64, 0]}],
+    ["\\node[draw,x=2cm] (n) at ($(1,1)+(1,0)$) {};", [110.28, 24.92, 117.34, 31.99], {"n": [113.81, 28.45]}],
+    ["\\path[x=2cm] (1,0) node[x=3cm] (n) at (1,1) {};", [56.91, 0, 88.69, 31.79], {"n": [85.36, 28.45]}],
+    ["\\coordinate[circle,minimum size=20pt] (a) at (5pt,5pt);", [-5, -5, 15, 15], {"a": [5, 5], "a.east": [15.2, 5]}],
+    ["\\coordinate[draw,rectangle] (a) at (5pt,5pt);", [1.47, 1.47, 8.53, 8.53], {"a": [5, 5], "a.east": [8.53, 5], "a.north east": [8.53, 8.53]}],
+    ["\\coordinate[draw,shape=ellipse,inner sep=5pt] (a) at (5pt,5pt);", [-2.27, -2.27, 12.27, 12.27], {"a": [5, 5], "a.east": [12.27, 5]}],
+    ["\\path (0,0) -- (30pt,0) coordinate[draw,circle,minimum size=10pt,midway] (a);", [0, -5.2, 30, 5.2], {"a": [15, 0], "a.east": [20.2, 0]}],
+    ["\\coordinate[draw,circle,minimum size=20pt,anchor=west] (a) at (5pt,5pt);\\draw (a) -- (40pt,5pt);", [5, -5.2, 40.2, 15.2], {"a": [15.2, 5], "a.east": [25.4, 5]}],
+    ["\\coordinate[draw,circle,minimum size=20pt] (a) at (5pt,5pt) {};", [-5.2, -5.2, 15.2, 15.2], {"a": [5, 5]}],
+    ["\\coordinate[draw,regular polygon,minimum size=20pt] (a) at (5pt,5pt);", [-4.71, -3.29, 14.71, 15.2], {"a": [5, 5], "a.east": [13.72, 5]}],
+    ["\\tikzset{every node/.style={y=-1cm}}\\node (n) at (1,1) {};", [25.12, -31.79, 31.79, -25.12], {"n": [28.45, -28.45]}],
+    ["\\tikzset{every node/.style={y=-1cm}}\\path (0,0) node (n) at (1,1) {};", [0, -31.79, 31.79, 0], {"n": [28.45, -28.45]}],
+    ["\\tikzset{every node/.style={y=-1cm}}\\path (0,0) coordinate (n) at (1,1);", [0, 0, 0, 0], {"n": [28.45, 28.45]}],
+    ["\\node (n) at (1,1) [x=2cm] {};", [53.57, 25.12, 60.24, 31.79], {"n": [56.91, 28.45]}],
+    ["\\node[x=2cm] (n) at (1,1) [x=3cm] {};", [82.03, 25.12, 88.69, 31.79], {"n": [85.36, 28.45]}],
+    ["\\node [x=2cm] (n) at (1,1) {};", [53.57, 25.12, 60.24, 31.79], {"n": [56.91, 28.45]}],
+    ["\\path (0,0) coordinate[x=2cm] (n) at (1,1);", [0, 0, 0, 0], {"n": [28.45, 28.45]}],
+    ["\\path (0,0) coordinate (n) at (1,1);", [0, 0, 0, 0], {"n": [28.45, 28.45]}],
+    ["\\path (0,0) node[x=2cm] (n) at (1,1) {};", [0, 0, 60.24, 31.79], {"n": [56.91, 28.45]}],
+    ["\\path (0,0) coordinate[shift={(1,0)},x=2cm] (n) at (1,1);", [0, 0, 0, 0], {"n": [85.36, 28.45]}],
+    ["\\tikzset{every node/.style={midway}}\\path (0,0) coordinate (n) at (1,1);", [0, 0, 0, 0], {"n": [0, 0]}],
+    ["\\node[transform shape,scale=2,x=2cm] (n) at (1,1) {};", [50.24, 21.79, 63.57, 35.12], {"n": [56.91, 28.45]}],
+    ["\\node[x=2cm,right=1cm] (n) at (1,1) {};", [85.56, 25.12, 92.22, 31.79], {"n": [88.89, 28.45]}],
+    ["\\begin{scope}[x=2cm]\\node[draw] (b) {};\\node[x=1cm,right=1 of b,minimum size=10pt,draw] (n) {};\\end{scope}", [-3.53, -5.2, 42.39, 5.2], {"n": [37.19, 0]}],
+    ["\\node[draw] (b) {};\\node[right=1 of b,x=2cm,minimum size=10pt,draw] (n) {};", [-3.53, -5.2, 42.39, 5.2], {"n": [37.19, 0]}],
+    ["\\node[draw] (b) {};\\node[node distance=1,x=2cm,right=of b,minimum size=10pt,draw] (n) {};", [-3.53, -5.2, 70.84, 5.2], {"n": [65.64, 0]}],
+    ["\\path (10pt,10pt) -- (40pt,10pt) -- node (n) {} cycle;", [10, 6.67, 40, 13.33], {"n": [25, 10]}],
+    ["\\path (10pt,10pt) -- (40pt,10pt) -- (40pt,50pt) -- node (n) {} cycle;", [10, 10, 40, 50], {"n": [25, 30]}],
+    ["\\path (10pt,10pt) -- (40pt,10pt) -- (40pt,50pt) -- node[near end] (n) {} cycle;", [10, 10, 40, 50], {"n": [17.5, 20]}],
+    ["\\node[draw,minimum size=20pt] (a) at (5pt,6pt) {};\\path (0,40pt) -- (40pt,40pt) -- (a) -- cycle node[midway] (n) {} node[at end] (m) {};", [-5.2, -4.2, 40, 40], {"n": [5, 6], "m": [5, 6]}],
+    ["\\node[draw,minimum size=20pt] (a) at (5pt,6pt) {};\\path (0,40pt) -- (40pt,40pt) -- (a) -- node[midway] (n) {} node[at end] (m) {} cycle;", [-5.2, -4.2, 40, 40], {"n": [5, 6], "m": [5, 6]}],
+    ["\\path (0,0) -- (40pt,0) -- (40pt,20pt) -- cycle node[midway] (n) {};", [0, 0, 40, 20], {"n": [20, 10]}],
+    ["\\draw (0,0) -- (40pt,0) -- (40pt,20pt) -- cycle;\\node[draw,minimum size=20pt] (a) at (5pt,6pt) {};\\draw (a) -- (50pt,50pt) -- cycle;", [-5.2, -4.2, 50.2, 50.2]],
+    ["\\path (0,0) to node (n) {} (40pt,20pt);", [0, 0, 40, 20], {"n": [20, 10]}],
+    ["\\path (0,0) to node[near end] (n) {} (40pt,20pt) node[midway] (m) {};", [-3.33, -3.33, 40, 20], {"n": [30, 15], "m": [0, 0]}],
+    ["\\path (5pt,5pt) to[bend left] node[near end] (n) {} (40pt,20pt) node[midway] (m) {};", [-3.33, -3.33, 40, 23.41], {"n": [29.56, 20.07], "m": [0, 0]}],
+    ["\\node[draw,minimum size=20pt] (a) {};\\node[draw,minimum size=20pt] (b) at (80pt,30pt) {};\\path (a) to node[near end] (n) {} (b) node (m) {};", [-10.2, -10.2, 90.2, 40.2], {"n": [54.9, 20.59], "m": [80, 30]}],
+    ["\\node[draw,minimum size=20pt] (a) {};\\path (0,0) -- (60pt,0) (a) node[midway] (m) {} -- (90pt,50pt);", [-10.2, -10.2, 90, 50], {"m": [30, 0]}],
+    ["\\node[draw,minimum size=20pt] (a) {};\\path (a) -- (60pt,0) (3pt,0) node[midway] (m) {} -- (90pt,50pt);", [-10.2, -10.2, 90, 50], {"m": [35.1, 0]}],
+    ["\\node[draw,minimum size=20pt] (a) {};\\path (a) node[midway] (m) {} -- (60pt,0);", [-10.2, -10.2, 60, 10.2], {"m": [0, 0]}],
+    ["\\node[draw,minimum size=20pt] (a) {};\\node[draw,minimum size=20pt] (b) at (60pt,40pt) {};\\path (a) -| (b) -- (90pt,90pt) node[midway] (m) {};", [-10.2, -10.2, 90, 90], {"m": [78.06, 70.1]}],
+    ["\\node[draw,minimum size=20pt] (a) {};\\node[draw,minimum size=20pt] (b) at (60pt,40pt) {};\\path[rotate=30] (a) -| (b) node[near start] (m) {} node[near end] (n) {};", [-10.2, -10.2, 70.2, 50.2], {"m": [36.26, 20.93], "n": [64.11, 32.89]}],
+    ["\\node[draw,minimum size=20pt] (a) {};\\node[draw,minimum size=20pt] (b) at (60pt,40pt) {};\\path (a.north) |- (b.west) node[near start] (m) {} node[near end] (n) {};", [-10.2, -10.2, 70.2, 50.2], {"m": [0, 25.1], "n": [24.9, 40]}],
+    ["\\node[draw,minimum size=20pt] (a) {};\\path (a) -| (3pt,40pt) node[near start] (m) {} node[near end] (n) {} node[at start] (k) {};", [-10.2, -10.2, 13.53, 40], {"m": [6.6, 0], "n": [3, 20], "k": [10.2, 0]}],
+    ["\\node[draw,minimum size=20pt] (a) {};\\path (a) |- (3pt,4pt) node[near start] (m) {} node[near end] (n) {} node[at start] (k) {};", [-10.2, -10.2, 10.2, 13.53], {"m": [0, 7.1], "n": [1.5, 4], "k": [0, 10.2]}],
+    ["\\path (0,0) -| (40pt,20pt) node[pos=1.5] (n) {} node[pos=-0.5] (m) {};", [-43.33, -3.33, 43.33, 43.33], {"n": [40, 40], "m": [-40, 0]}],
+    ["\\path (0,0) -| (40pt,20pt) node[pos=0.4999] (n) {} node[pos=0.5001] (m) {};", [0, -3.33, 43.33, 20], {"n": [39.99, 0], "m": [40, 0]}],
+    ["\\path (0,0) -- (30pt,10pt) coordinate (q) (50pt,50pt) node[midway,below] (n) {};", [0, -1.87, 50, 50], {"n": [15, 1.47]}],
+    ["\\begin{scope}[rotate=30,scale=2]\\node[midway,minimum width=20pt] (n) {};\\end{scope}", [-20.65, -15.77, 20.65, 15.77], {"n": [0, 0], "n.east": [17.67, 10.2]}],
+    ["\\begin{scope}[rotate=30,scale=2]\\path (3pt,3pt) node[midway,xshift=5pt,minimum width=20pt] (n) {};\\end{scope}", [-11.99, -10.77, 29.31, 20.77], {"n": [8.66, 5], "n.east": [26.33, 15.2]}],
+    ["\\begin{scope}[rotate=30,scale=2]\\path (3pt,3pt) -- (9pt,3pt) node[midway,xshift=5pt,minimum width=20pt] (n) {};\\end{scope}", [2.2, 7.86, 22.39, 14.53], {"n": [12.39, 11.2], "n.east": [22.59, 11.2]}],
+    ["\\begin{scope}[rotate=30,scale=2]\\path (3pt,3pt) to (9pt,3pt) node[midway,xshift=5pt,minimum width=20pt] (n) {};\\end{scope}", [-11.99, -10.77, 29.31, 20.77], {"n": [8.66, 5], "n.east": [26.33, 15.2]}],
+    ["\\begin{scope}[rotate=30,scale=2]\\node[midway,right=10pt,minimum width=20pt] (n) {};\\end{scope}", [14.33, 4.43, 55.64, 35.97], {"n": [34.99, 20.2], "n.east": [52.65, 30.4]}],
+    ["\\begin{scope}[rotate=30,scale=2]\\coordinate[midway,xshift=10pt] (n);\\node (m) {};\\end{scope}", [-3.33, -3.33, 3.33, 3.33], {"n": [17.32, 10], "m": [0, 0]}],
+    ["\\draw[rotate=30] (0,0) arc[start angle=0,end angle=-200,x radius=20pt,y radius=10pt];", [-35.87, -24.08, 2.96, 0.2]],
+    ["\\draw (0,0) arc[start angle=0,end angle=-200,x radius=20pt,y radius=10pt];", [-41.02, -10.2, 0.2, 3.62]],
+    ["\\draw[rotate=30] (0,0) arc[start angle=0,end angle=200,x radius=20pt,y radius=10pt];", [-36.3, -22.56, 0.2, 4.98]],
+    ["\\draw[rotate=30] (0,0) arc[start angle=0,end angle=90,x radius=20pt,y radius=10pt];", [-22.52, -1.54, 0.2, 4.98]],
+    ["\\draw (0,0) arc (10:101:20pt);", [-23.71, -0.2, 0.2, 17.05]],
+    ["\\draw (0,0) arc (10:-81:20pt);", [-16.77, -23.43, 1.44, 0.2]],
+    ["\\draw (0,0) arc (10:-104:20pt);", [-24.73, -24.63, 1.44, 0.2]],
+    ["\\draw (0,0) arc (10:126:20pt);", [-31.65, -0.2, 0.2, 18.34]],
+    ["\\draw (0,0) arc (10:-170:20pt);", [-39.59, -25.29, 2.12, 0.2]],
+    ["\\draw (0,0) arc (10:124.9:20pt);", [-31.34, -0.2, 0.2, 17.75]],
+    ["\\draw[rotate=20] (0,0) arc (0:-114.9:20pt and 10pt);", [-23.8, -18.44, 1.42, 0.2]],
+    ["\\draw (0,0) arc (10:125.1:20pt);", [-31.4, -0.2, 0.2, 18.34]],
+    ["\\draw[rotate=20] (0,0) arc (0:-115.1:20pt and 10pt);", [-23.87, -18.45, 2.09, 0.2]],
+    ["\\draw (0,0) arc (10:215:20pt);", [-40.92, -15.14, 0.2, 18.34]],
+    ["\\draw (0,0) arc (10:215.1:20pt);", [-41.51, -15.17, 0.2, 18.34]],
+    ["\\draw (0,0) arc (10:370:20pt);", [-41.51, -25.29, 2.12, 18.34]],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw (0,0) -- (b) -- (50pt,50pt) -- cycle node[midway] (n) {} node[at end] (m) {};", [-0.2, -10.2, 110.2, 50.2], {"n": [69.9, 30.1], "m": [89.81, 10.2]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw (0,0) -- (b) -- (50pt,50pt) -- cycle -- ++(3pt,-50pt) node[midway] (n) {} coordinate (m);", [-0.2, -40, 110.2, 50.2], {"n": [91.31, -14.8], "m": [92.81, -39.8]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw (0,0) rectangle (40pt,20pt) -- (60pt,0) -- cycle -- ++(3pt,-50pt) node[midway] (n) {} coordinate (m);", [-0.2, -30.2, 110.2, 20.2], {"n": [41.5, -5], "m": [43, -30]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw (0,0) -- (40pt,0) circle (10pt) -- (40pt,20pt) -- cycle node[midway] (n) {} node[at end] (m) {};", [-3.33, -10.2, 110.2, 20.2], {"n": [20, 10], "m": [0, 0]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw (0,0) -- (40pt,0) circle (10pt) -- (40pt,20pt) -- cycle -- ++(3pt,-50pt) node[midway] (n) {} coordinate (m);", [-0.2, -50.2, 110.2, 20.2], {"n": [41.5, -25], "m": [43, -50]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw (0,0) grid[step=5pt] (50pt,10pt) -- (40pt,20pt) -- cycle node[midway] (n) {} node[at end] (m) {};", [-3.33, -10.2, 110.2, 20.2], {"n": [20, 10], "m": [0, 0]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw (0,0) grid[step=5pt] (50pt,10pt) -- (40pt,20pt) -- cycle -- ++(3pt,-50pt) node[midway] (n) {} coordinate (m);", [-0.2, -40.2, 110.2, 20.2], {"n": [51.5, -15], "m": [53, -40]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw (0,0) grid[step=5pt] (50pt,10pt) -- cycle -- ++(3pt,-50pt) node[midway] (n) {} coordinate (m);", [-0.2, -40.2, 110.2, 10.2], {"n": [51.5, -15], "m": [53, -40]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw (0,0) -- (40pt,0) plot coordinates {(10pt,5pt) (30pt,7pt)} -- (40pt,20pt) -- cycle -- ++(3pt,-50pt) node[midway] (n) {} coordinate (m);", [-0.2, -45.2, 110.2, 20.2], {"n": [11.5, -20], "m": [13, -45]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw (3pt,4pt) plot[smooth cycle] coordinates {(10pt,5pt) (30pt,7pt) (20pt,30pt)} -- (40pt,20pt) -- cycle -- ++(3pt,-50pt) node[midway] (n) {} coordinate (m);", [2.8, -43.2, 110.2, 30.48], {"n": [31.5, -18], "m": [33, -43]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw plot coordinates {(10pt,5pt) (30pt,7pt) (40pt,30pt)} -- cycle node[midway] (n) {} node[at end] (m) {};", [-3.33, -10.2, 110.2, 30.2], {"n": [20, 15], "m": [0, 0]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw plot[smooth] coordinates {(10pt,5pt) (30pt,7pt) (40pt,30pt)} -- cycle node[midway] (n) {} node[at end] (m) {};", [-3.33, -10.2, 110.2, 30.2], {"n": [20, 15], "m": [0, 0]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw (b) -- (50pt,50pt) -- cycle -- ++(3pt,-50pt) node[midway] (n) {} coordinate (m);", [49.8, -40, 110.2, 50.2], {"n": [91.31, -14.8], "m": [92.81, -39.8]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw (b) to (20pt,50pt) -- (0,5pt) -- cycle node[midway] (n) {} node[at end] (m) {};", [-3.33, -10.2, 110.2, 50.2], {"n": [0, 2.5], "m": [0, 0]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw (0,0) -- (b) circle (3pt) -- (20pt,50pt) -- (0,5pt) -- cycle node[midway] (n) {} node[at end] (m) {};", [-0.2, -10.2, 110.2, 50.2], {"n": [50, 2.5], "m": [100, 0]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw (0,0) -- (b) circle (3pt) -- (20pt,50pt) -- (0,5pt) -- cycle -- ++(3pt,-50pt) node[midway] (n) {} coordinate (m);", [-0.2, -50.2, 110.2, 50.2], {"n": [101.5, -25], "m": [103, -50]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw (0,0) -- (b) -- plot coordinates {(50pt,50pt) (20pt,50pt)} -- cycle node[midway] (n) {} node[at end] (m) {};", [-0.2, -10.2, 110.2, 50.2], {"n": [60, 25], "m": [100, 0]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw (0,0) -- (b) -- plot coordinates {(50pt,50pt) (20pt,50pt)} -- cycle -- ++(3pt,-50pt) node[midway] (n) {} coordinate (m);", [-0.2, -50.2, 110.2, 50.2], {"n": [101.5, -25], "m": [103, -50]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw (0,0) -- (40pt,0) ellipse (10pt and 5pt) circle (3pt) -- (40pt,20pt) -- cycle -- ++(3pt,-50pt) node[midway] (n) {} coordinate (m);", [-0.2, -50.2, 110.2, 20.2], {"n": [41.5, -25], "m": [43, -50]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw (b) grid[step=5pt] (50pt,10pt) -- (40pt,20pt) -- cycle node[midway] (n) {} node[at end] (m) {};", [39.8, -10.2, 110.2, 20.2], {"n": [70, 10], "m": [100, 0]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw (b) grid[step=5pt] (50pt,10pt) -- (40pt,20pt) -- cycle -- ++(3pt,-50pt) node[midway] (n) {} coordinate (m);", [39.8, -40.2, 110.2, 20.2], {"n": [51.5, -15], "m": [53, -40]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw (0,0) -- (b) to (20pt,50pt) -- (0,5pt) -- cycle node[midway] (n) {} node[at end] (m) {};", [-3.33, -10.2, 110.2, 50.2], {"n": [0, 2.5], "m": [0, 0]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw (0,0) -- (b) to[bend left] (20pt,50pt) -- (0,5pt) -- cycle node[midway] (n) {} node[at end] (m) {};", [-3.33, -10.2, 110.2, 50.2], {"n": [0, 2.5], "m": [0, 0]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw (0,0) -- (b) to[bend left] (20pt,50pt) -- (0,5pt) -- cycle -- ++(3pt,-50pt) node[midway] (n) {} coordinate (m);", [-0.2, -49.84, 110.2, 50.2], {"n": [91.3, -24.64], "m": [92.8, -49.64]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw (7pt,7pt) -- (20pt,9pt) (b) circle (5pt) -- (50pt,50pt) -- (b) node[midway] (n) {} -- (7pt,-30pt) -- cycle node[midway] (m) {};", [6.8, -30.2, 110.2, 50.2], {"n": [69.9, 30.1], "m": [48.4, -16.64]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw (7pt,7pt) -- (20pt,9pt) (b) plot coordinates {(50pt,50pt) (20pt,50pt)} -- cycle node[midway] (n) {} node[at end] (m) {};", [6.8, -10.2, 110.2, 50.2], {"n": [60, 25], "m": [100, 0]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw (7pt,7pt) -- (20pt,9pt) (b.north) -- (50pt,50pt) -- cycle -- ++(3pt,-50pt) node[midway] (n) {} coordinate (m);", [6.8, -40, 110.2, 50.2], {"n": [101.5, -14.8], "m": [103, -39.8]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw (7pt,7pt) -- (20pt,9pt) -- cycle -- (50pt,50pt) -- (0,70pt) -- cycle -- ++(3pt,-50pt) node[midway] (n) {} coordinate (m);", [-0.2, -43.2, 110.2, 70.2], {"n": [8.5, -18], "m": [10, -43]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw (7pt,7pt) rectangle (20pt,9pt) -- cycle -- (50pt,50pt) -- (0,70pt) -- (b) node[midway] (n) {} -- (7pt,-30pt) -- cycle node[midway] (m) {};", [-0.2, -30.2, 110.2, 70.2], {"n": [44.9, 38.57], "m": [48.4, -16.64]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw (7pt,7pt) -- (b) -- cycle -- (50pt,50pt) -- (0,70pt) -- cycle node[midway] (n) {} node[at end] (m) {};", [-0.2, -10.2, 110.2, 70.2], {"n": [50, 35], "m": [100, 0]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw (7pt,7pt) -- (b) -- cycle -- ++(3pt,-50pt) node[midway] (n) {} coordinate (m);", [6.8, -50.2, 110.2, 10.2], {"n": [101.5, -25], "m": [103, -50]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw (7pt,7pt) -| (b) |- (3pt,90pt) -- cycle -- ++(3pt,-50pt) node[midway] (n) {} coordinate (m);", [2.8, -40, 110.2, 90.2], {"n": [101.5, -14.8], "m": [103, -39.8]}],
+    ["\\tikzset{every node/.style={diamond,draw}}\\coordinate (n) at (1,1);\\draw (0,60pt)--(n);", [-0.2, 28.25, 28.65, 60.2], {"n": [28.45, 28.45]}],
+    ["\\tikzset{every node/.style={text width=2cm,draw}}\\coordinate (n) at (1,1);\\draw (0,60pt)--(n);", [-0.2, 28.25, 28.65, 60.2], {"n": [28.45, 28.45]}],
+    ["\\tikzset{every node/.style={xshift=5pt,diamond}}\\coordinate (n) at (1,1);\\draw (0,60pt)--(n);", [-0.2, 28.25, 33.65, 60.2], {"n": [33.45, 28.45]}],
+    ["\\tikzset{every node/.style={shape=star}}\\coordinate (n) at (1,1);\\draw (0,60pt)--(n);", [-0.2, 28.25, 28.65, 60.2], {"n": [28.45, 28.45]}],
+    ["\\tikzset{fancy/.style={diamond,xshift=3pt},every node/.style={fancy}}\\path (0,0) -- (1,1) coordinate[midway] (n);", [0, 0, 28.45, 28.45], {"n": [17.23, 14.23]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[] (10pt,3pt) -- (20pt,0) -- (20pt,15pt) -- cycle -| (40pt,40pt) node[near start] (n) {} node[near end] (m) {};", [9.8, -10.2, 110.2, 40.2], {"n": [25, 3], "m": [40, 21.5]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[] (10pt,3pt) -- (b) -- (20pt,30pt) -- cycle -- (40pt,40pt) -- cycle node[midway] (n) {} coordinate (m);", [9.8, -10.2, 110.2, 40.2], {"n": [64.9, 21.91], "m": [89.8, 3.82]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[] (10pt,3pt) rectangle (20pt,15pt) -- (30pt,5pt) -- cycle -- plot coordinates {(30pt,3pt) (40pt,40pt)} node[midway] (n) {} coordinate (m);", [9.8, -10.2, 110.2, 40.2], {"n": [25, 10], "m": [40, 40]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[] (10pt,3pt) -- (9pt,0) circle (5pt) -- (20pt,15pt) -- cycle -- (40pt,40pt) node[midway] (n) {} coordinate (m);", [3.8, -10.2, 110.2, 40.2], {"n": [24.5, 20], "m": [40, 40]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[scale=2] (10pt,3pt) -- (20pt,0) -- (20pt,15pt) -- cycle -- (b) node[midway] (n) {} -- (5pt,-20pt) coordinate (m);", [9.8, -40.2, 110.2, 30.2], {"n": [64.9, 7.02], "m": [10, -40]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[scale=2] (10pt,3pt) -- (20pt,0) -- (20pt,15pt) -- cycle -- plot coordinates {(30pt,3pt) (40pt,40pt)} node[midway] (n) {} coordinate (m);", [19.8, -10.2, 110.2, 80.2], {"n": [30, 18], "m": [80, 80]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[scale=2] (10pt,3pt) -- (b) -- (20pt,30pt) -- cycle rectangle (40pt,40pt) node[midway] (n) {} coordinate (m);", [19.8, -10.2, 179.8, 80.2], {"n": [129.8, 50.2], "m": [80, 80]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[scale=2] (10pt,3pt) rectangle (20pt,15pt) -- (30pt,5pt) -- cycle -- (40pt,40pt) node[midway] (n) {} coordinate (m);", [19.8, -10.2, 110.2, 80.2], {"n": [80, 70], "m": [80, 80]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[scale=2] (10pt,3pt) rectangle (20pt,15pt) -- (30pt,5pt) -- cycle +(3pt,3pt) node (n) {} -- +(5pt,0) coordinate (m);", [19.8, -10.2, 110.2, 69.33], {"n": [86, 66], "m": [90, 60]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[scale=2] (10pt,3pt) -- (b) -- cycle circle (5pt) -- (40pt,40pt) node[midway] (n) {} coordinate (m);", [19.8, -10.2, 210.2, 80.2], {"n": [140, 40], "m": [80, 80]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[scale=2] (10pt,3pt) -- (9pt,0) circle (5pt) -- (20pt,15pt) -- cycle -- ++(0,20pt) node[midway] (n) {} coordinate (m);", [7.8, -10.2, 110.2, 40.2], {"n": [36, 20], "m": [36, 40]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[scale=2] (10pt,3pt) -- (9pt,0) circle (5pt) -- (20pt,15pt) -- cycle to (40pt,40pt) coordinate (n) coordinate (m);", [7.8, -10.2, 110.2, 80.2], {"n": [80, 80], "m": [80, 80]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[shift={(9pt,4pt)}] (10pt,3pt) -- (20pt,0) -- (20pt,15pt) -- cycle to (40pt,40pt) coordinate (n) coordinate (m);", [18.8, -10.2, 110.2, 44.2], {"n": [49, 44], "m": [49, 44]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[shift={(9pt,4pt)}] (10pt,3pt) rectangle (20pt,15pt) -- (30pt,5pt) -- cycle node[below] (n) {} coordinate (m);", [18.8, -10.2, 110.2, 22.8], {"n": [38, 19.47], "m": [38, 23]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[shift={(9pt,4pt)}] (10pt,3pt) -- (b) -- cycle -| (40pt,40pt) node[near start] (n) {} node[near end] (m) {};", [18.8, -10.2, 110.2, 44.2], {"n": [79, 4], "m": [49, 24]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[shift={(9pt,4pt)}] (10pt,3pt) -- (9pt,0) circle (5pt) -- (20pt,15pt) -- cycle -- (40pt,40pt) -- cycle node[midway] (n) {} coordinate (m);", [12.8, -10.2, 110.2, 44.2], {"n": [34, 25.5], "m": [27, 8]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[rotate=30] (10pt,3pt) -- (20pt,0) -- (20pt,15pt) -- cycle -- cycle node[midway] (n) {} coordinate (m);", [1.45, -10.2, 110.2, 23.19], {"n": [4.78, 8.88], "m": [2.4, 10.16]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[rotate=30] (10pt,3pt) rectangle (20pt,15pt) -- (30pt,5pt) -- cycle -- (b) node[midway] (n) {} -- (5pt,-20pt) coordinate (m);", [0.96, -15.02, 110.2, 23.19], {"n": [43.41, 13.64], "m": [14.33, -14.82]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[rotate=30] (10pt,3pt) -- (b) -- cycle rectangle (40pt,40pt) node[midway] (n) {} coordinate (m);", [6.96, -10.2, 110.2, 84.84], {"n": [50.62, 52.32], "m": [14.64, 54.64]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[rotate=30] (10pt,3pt) -- (9pt,0) circle (5pt) -- (20pt,15pt) -- cycle +(3pt,3pt) node (n) {} -- +(5pt,0) coordinate (m);", [1.88, -10.2, 110.2, 23.19], {"n": [5.6, 11.89], "m": [8.83, 10.29]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[xshift=5pt,scale=1.5,rotate=20] (10pt,3pt) -- (b) -- (20pt,30pt) -- cycle node[below] (n) {} coordinate (m);", [17.36, -10.2, 131.58, 55.06], {"n": [128.25, 51.73], "m": [128.25, 55.26]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[xshift=5pt,scale=1.5,rotate=20] (10pt,3pt) rectangle (20pt,15pt) -- (30pt,5pt) -- cycle -| (40pt,40pt) node[near start] (n) {} node[near end] (m) {};", [11.2, -10.2, 110.2, 77.1], {"n": [35.05, 61.07], "m": [43.07, 70.84]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[xshift=5pt,scale=1.5,rotate=20] (10pt,3pt) -- (b) -- cycle -- (40pt,40pt) -- cycle node[midway] (n) {} coordinate (m);", [17.36, -10.2, 110.2, 77.1], {"n": [70.44, 38.45], "m": [145.97, 51.31]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[xshift=5pt,scale=1.5,rotate=20] (10pt,3pt) -- (9pt,0) circle (5pt) -- (20pt,15pt) -- cycle -- plot coordinates {(30pt,3pt) (40pt,40pt)} node[midway] (n) {} coordinate (m);", [9.02, -10.2, 110.2, 77.1], {"n": [21.53, 20.38], "m": [40.86, 76.9]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[yscale=-1] (10pt,3pt) -- (b) -- (20pt,30pt) -- cycle -- (b) node[midway] (n) {} -- (5pt,-20pt) coordinate (m);", [4.8, -30.2, 110.2, 20.2], {"n": [89.8, 3.82], "m": [5, 20]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[yscale=-1] (10pt,3pt) rectangle (20pt,15pt) -- (30pt,5pt) -- cycle rectangle (40pt,40pt) node[midway] (n) {} coordinate (m);", [9.8, -40.2, 110.2, 15.2], {"n": [30, -12.5], "m": [40, -40]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[yscale=-1] (10pt,3pt) -- (b) -- cycle +(3pt,3pt) node (n) {} -- +(5pt,0) coordinate (m);", [9.8, -10.2, 110.2, 10.2], {"n": [103, -3], "m": [105, 0]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[x=2cm,y=-1cm] (10pt,3pt) -- (20pt,0) -- (20pt,15pt) -- cycle node[below] (n) {} coordinate (m);", [6.67, -10.2, 110.2, 15.2], {"n": [10, -0.53], "m": [10, 3]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[x=2cm,y=-1cm] (10pt,3pt) -- (b) -- (20pt,30pt) -- cycle -| (40pt,40pt) node[near start] (n) {} node[near end] (m) {};", [9.8, -10.2, 110.2, 40.2], {"n": [64.9, 3.82], "m": [40, 21.91]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[x=2cm,y=-1cm] (10pt,3pt) rectangle (20pt,15pt) -- (30pt,5pt) -- cycle -- (40pt,40pt) -- cycle node[midway] (n) {} coordinate (m);", [9.8, -10.2, 110.2, 40.2], {"n": [30, 27.5], "m": [20, 15]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[x=2cm,y=-1cm] (10pt,3pt) -- (b) -- cycle -- plot coordinates {(30pt,3pt) (40pt,40pt)} node[midway] (n) {} coordinate (m);", [9.8, -10.2, 110.2, 40.2], {"n": [100, 0], "m": [40, 40]}],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[rounded corners] (0,0) -- (2,0) -- (2,1) -- cycle node[below] (n) {A} -| (3,2);", [-7.08, -13.7, 110.2, 57.11]],
+    ["\\node[draw,minimum size=20pt] (b) at (100pt,0) {};\\draw[rounded corners] (0,0) circle (1) -- (3,2) -- (0,3);", [-28.65, -28.65, 110.2, 85.56]],
+    ["\\draw[scale=2] (1,1) +(1,0) -- +(0,1) coordinate (n);", [56.71, 56.71, 114.01, 114.01], {"n": [56.91, 113.81]}],
+    ["\\draw[scale=2] (1,1) +(1,0) -- ++(0,1) -- +(1,1) coordinate (n);", [56.71, 56.71, 114.01, 170.92], {"n": [113.81, 170.72]}],
+    ["\\draw[scale=2] (1,1) ++(1,0) -- +(0,1) coordinate (n);", [56.71, 56.71, 114.01, 114.01], {"n": [113.81, 113.81]}],
+    ["\\draw[scale=2] (1,1) -- +(1,0) +(0,1) -- (0,0) coordinate (n);", [-0.2, -0.2, 114.01, 114.01], {"n": [0, 0]}],
+    ["\\draw (1,1) +(1,0) circle (3pt) +(0,1) coordinate (n);", [28.25, 25.25, 60.11, 57.11], {"n": [28.45, 56.91]}],
+    ["\\draw[scale=2] (1,1) +(1,0) circle (3pt) +(0,1) coordinate (n);", [56.71, 50.71, 120.01, 114.01], {"n": [56.91, 113.81]}],
+    ["\\draw (1,1) +(1,0) rectangle +(2,2) +(0,1) coordinate (n);", [28.25, 28.25, 85.56, 85.56], {"n": [28.45, 56.91]}],
+    ["\\draw[scale=2] (1,1) +(1,0) rectangle +(2,2) +(0,1) coordinate (n);", [56.71, 56.71, 170.92, 170.92], {"n": [56.91, 113.81]}],
+    ["\\draw[scale=2] (1,1) +(1,0) -- +(0,1) -- cycle coordinate (n);", [56.71, 56.71, 114.01, 114.01], {"n": [227.62, 113.81]}],
+    ["\\draw[scale=2] (1,1) +(1,0) arc (0:90:5pt) -- +(1,1) coordinate (n);", [56.71, 56.71, 160.92, 124.01], {"n": [160.72, 123.81]}],
+    ["\\draw (1,1) +(1,0) grid +(1,1) +(0,3) coordinate (n);", [28.25, 28.25, 57.11, 114.01], {"n": [28.45, 113.81]}],
+    ["\\draw[scale=2] (1,1) +(1,0) grid +(1,1) +(0,3) coordinate (n);", [56.71, 56.71, 114.01, 227.82], {"n": [56.91, 227.62]}],
+    ["\\draw (1,1) +(1,0) to +(1,1) -- +(0,3) coordinate (n);", [28.25, 28.25, 57.11, 114.01], {"n": [28.45, 113.81]}],
+    ["\\draw[scale=2] (1,1) +(1,0) to +(1,1) -- +(0,3) coordinate (n);", [56.71, 56.71, 114.01, 227.82], {"n": [56.91, 227.62]}],
+    ["\\draw[scale=2] (1,1) +(1,0) plot coordinates {(0,0) (1,3)} -- +(0,3) coordinate (n);", [-0.2, -0.2, 114.01, 341.63], {"n": [56.91, 341.43]}],
+    ["\\draw[scale=2] (0,0) -- (1,0) -- (1,1) -- cycle circle (3pt);", [-6.2, -6.2, 57.11, 57.11]],
+    ["\\draw[scale=2] (1,0) -- (2,0) -- (2,1) -- cycle node[below] (n) {A};", [56.71, -13.7, 120.89, 57.11], {"n": [113.81, -6.95]}],
+    ["\\draw[scale=2] (1,0) -- (2,0) -- (2,1) -- cycle -- ++(0,1) node (n) {A};", [56.71, -0.2, 120.89, 63.66], {"n": [113.81, 56.91]}],
+    ["\\draw[scale=2] (1,0) -- (2,0) -- (2,1) -- cycle to[bend left] (3,3) coordinate (n);", [56.71, -0.2, 170.92, 170.92], {"n": [170.72, 170.72]}],
+    ["\\draw[scale=2] (1,0) -- (2,0) -- (2,1) -- cycle coordinate (n) (3,0) -- (4,0);", [56.71, -0.2, 227.82, 57.11], {"n": [113.81, 0]}],
+    ["\\draw[scale=2] (1,0) -- (2,0) -- (2,1) -- cycle grid (3,1) coordinate (n);", [56.71, -0.2, 170.92, 57.11], {"n": [170.72, 56.91]}],
+    ["\\draw[scale=2] (1,0) -- (2,0) -- (2,1) -- cycle -- cycle coordinate (n);", [56.71, -0.2, 114.01, 57.11], {"n": [113.81, 0]}],
+    ["\\draw[scale=2] (1,0) -- (2,0) -- node[above] (n) {} cycle;", [56.71, -0.2, 114.01, 6.87], {"n": [85.36, 3.53]}],
+    ["\\draw[scale=2] (1,0) -- (2,0) -- (2,1) -- cycle |- (5,5) coordinate (n);", [56.71, -0.2, 284.73, 284.73], {"n": [284.53, 284.53]}]];
+  const bad = [];
+  for (const [src, t, at = {}] of ROWS) {
+    try {
+      const b = box(draw(src));
+      if (!b.every((v, q) => near(v, t[q], 0.06))) bad.push([src, b, t]);
+      for (const [a, p] of Object.entries(at)) {
+        const e = lastPoints(draw(src + "\\begin{scope}\\draw (" + (a.includes(".") ? a : a + ".center") + ") -- (900pt,900pt);\\end{scope}"))[0];
+        if (!(near(e[0], p[0], 0.06) && near(e[1], p[1], 0.06))) bad.push([src, a, e, p]);
+      }
+    } catch (e) { bad.push([src, e.why ?? e.message]); }
+  }
+  check("places-as-tex", bad.length === 0 && ROWS.length === 252, [bad.length, bad]);
+  // (an elbow's line stops at a node's border at either end, a turned one too: its first and last points in the PDF)
+  const TN = "\\node[minimum width=40pt,minimum height=20pt,rotate=90] (n) {};";
+  const el = [["(100pt,50pt) -| (n)", [100, 50], [0, 20.2]], ["(100pt,50pt) |- (n)", [100, 50], [10.2, 0]], ["(n) -| (100pt,50pt)", [10.2, 0], [100, 50]], ["(n) |- (100pt,50pt)", [0, 20.2], [100, 50]]]
+    .map(([d, a, z]) => { const q = lastPoints(draw(TN + "\\draw " + d + ";")); return [d, q[0], a, q[q.length - 1], z]; });
+  check("elbow-ends-at-turned-node", el.every(([, a, p, z, q]) => near(a[0], p[0], 0.03) && near(a[1], p[1], 0.03) && near(z[0], q[0], 0.03) && near(z[1], q[1], 0.03)), el);
+});
+section("label-facing", () => {
+  // (which anchor of a label faces back, by its place's angle on a coordinate (true) or a node, and by a node's own turn)
+  const FA = [[true,1,[5.2,0]],[false,1,[15.4,0.18]],[true,3,[5.2,0]],[false,3,[15.4,5.73]],[true,4,[5.2,5.2]],[false,4,[15.4,5.91]],[true,45,[5.2,5.2]],[false,45,[15.4,15.4]],[true,87,[0,5.2]],[false,87,[5.73,15.4]],[true,88,[0,5.2]],[false,88,[0.36,15.4]],[true,93,[0,5.2]],[false,93,[-5.73,15.4]],[true,94,[-5.2,5.2]],[false,94,[-5.91,15.4]],[true,177,[-5.2,0]],[false,177,[-15.4,5.73]],[true,183,[-5.2,0]],[false,183,[-15.4,-5.73]],[true,267,[0,-5.2]],[false,267,[-5.73,-15.4]],[true,270,[0,-5.2]],[false,270,[0,-15.4]],[true,273,[0,-5.2]],[false,273,[5.73,-15.4]],[true,357,[5.2,0]],[false,357,[15.4,-5.73]]];
+  const FT = [[2.4,"above",[-0.43,15.39]],[2.4,"left",[-15.39,-0.43]],[2.5,"above",[-0.44,15.39]],[2.5,"left",[-15.39,-0.44]],[2.8,"above",[-0.5,15.39]],[2.8,"left",[-15.39,-0.5]],[2.9,"above",[-5.72,15.39]],[2.9,"left",[-15.39,-5.72]],[3,"above",[-5.73,15.39]],[3,"left",[-15.39,-5.73]],[-2.5,"above",[0.44,15.39]],[-2.5,"left",[-15.39,0.44]],[-2.8,"above",[0.5,15.39]],[-2.8,"left",[-15.39,0.5]],[-2.9,"above",[5.72,15.39]],[-2.9,"left",[-15.39,5.72]],[-3,"above",[5.73,15.39]],[-3,"left",[-15.39,5.73]]];
+  const lab = "label={[draw,name=n,minimum size=10pt]";
+  const got = [...FA.map(([c, a, p]) => ["\\" + (c ? "coordinate[" : "node[draw,minimum size=20pt,") + lab + a + ":{}}] (a) at (0,0)" + (c ? ";" : " {};"), p]),
+    ...FT.map(([r, d, p]) => ["\\node[draw,minimum size=20pt,rotate=" + r + "," + lab + d + ":{}}] (a) {};", p])].map(([s, p]) => { let c; try { c = centre(draw(s), "n"); } catch (e) { c = [NaN, NaN]; } return [s, c, p]; });
+  const off = got.filter(([, c, p]) => !(near(c[0], p[0], 0.03) && near(c[1], p[1], 0.03)));
+  check("label-facing-as-tex", !off.length && got.length === 46, off);
+});
+section("drawn-lines-as-tex", () => {
+  // (the lines drawn, pdflatex's own path operators: where a line starts after a rectangle, a circle, a grid, a closed part
+  //  or a node, and where a cycle closes. A move with nothing drawn after it is left out)
+  const B = "\\node[draw,minimum size=20pt] (b) at (100pt,0) {};";
+  const LINES = [
+    ["(0,0) rectangle (40pt,20pt) -- (60pt,0)", "M0,0 L0,20 L40,20 L40,0 Z M40,20 L60,0"],
+    ["(0,0) circle (5pt) -- (0,30pt) -- (60pt,0)", "M5,0 C0,5 C-5,0 C0,-5 C5,0 Z M0,0 L0,30 L60,0"],
+    ["(0,0) circle (5pt) -- (b)", "M5,0 C0,5 C-5,0 C0,-5 C5,0 Z M0,0 L89.8,0"],
+    ["(0,0) circle (5pt) .. controls (10pt,30pt) .. (b)", "M5,0 C0,5 C-5,0 C0,-5 C5,0 Z M0,0 C89.8,3.4"],
+    ["(0,0) rectangle (9pt,9pt) -| (b)", "M0,0 L0,9 L9,9 L9,0 Z M9,9 L100,9 L100,10.2"],
+    ["(0,0) -- (b) -- (50pt,50pt) -- cycle -- (b) -- (70pt,70pt)", "M0,0 L89.8,0 M89.8,10.2 L50,50 Z L89.8,10.2 M95.6,10.2 L70,70"],
+    ["(0,0) rectangle (40pt,20pt) -- (60pt,0) -- cycle -- ++(3pt,-50pt)", "M0,0 L0,20 L40,20 L40,0 Z M40,20 L60,0 Z L43,-30"],
+    ["(0,0) -- (40pt,0) circle (10pt) -- (40pt,20pt) -- cycle -- ++(3pt,-50pt)", "M0,0 L40,0 M50,0 C40,10 C30,0 C40,-10 C50,0 Z M40,0 L40,20 Z L43,-50"],
+    ["(0,0) circle (5pt) -- (b) -- (7pt,-30pt) -- cycle", "M5,0 C0,5 C-5,0 C0,-5 C5,0 Z M0,0 L89.8,0 M89.8,-3.3 L7,-30 Z"],
+    ["(0,0) -- (b) -- plot coordinates {(50pt,50pt) (20pt,50pt)} -- cycle -- ++(3pt,-50pt)", "M0,0 L89.8,0 M100,0 L50,50 L20,50 Z L103,-50"],
+    ["(0,0) -- (b) arc (0:90:10pt) -- (0,40pt) -- cycle", "M0,0 L89.8,0 M100,0 C90,10 L0,40 Z"],
+    ["(b) circle (3pt) -- (0,0)", "M103,0 C100,3 C97,0 C100,-3 C103,0 Z M100,0 L0,0"],
+    ["(0,0) -- (3pt,0) (b) -| (20pt,50pt) -- (0,5pt) -- cycle -- (b)", "M0,0 L3,0 M89.8,0 L20,0 L20,50 L0,5 Z L89.8,0"],
+    ["(100pt,50pt) -| (b) -- (0,50pt)", "M100,50 L100,50 L100,10.2 M89.8,5.1 L0,50"]];
+  const ops = (h) => { const b = box(h), all = [...h.matchAll(/ d="([^"]+)"/g)], r = [];
+    for (const c of all[all.length - 1][1].matchAll(/([MLCZ])([^MLCZ]*)/g)) {
+      if (r.length && r[r.length - 1][0] === "M" && c[1] === "M") r.pop();
+      if (c[1] === "Z") { r.push("Z"); continue; }
+      const n = c[2].match(/-?[\d.]+/g).map(Number), q = n.length - 2;
+      r.push(c[1] + (n[q] + b[0]).toFixed(1) + "," + (b[3] - n[q + 1]).toFixed(1));
+    }
+    return r; };
+  const same = (a, b) => a.length === b.length && a.every((x, k) => x[0] === b[k][0] && (x === "Z" || x.slice(1).split(",").every((v, q) => near(+v, +b[k].slice(1).split(",")[q], 0.16))));
+  const off = LINES.map(([p, t]) => { let got; try { got = ops(draw(B + "\\draw " + p + ";")); } catch (e) { got = [e.why ?? e.message]; } return [p, got, t.split(" ")]; }).filter(([, a, b]) => !same(a, b));
+  check("drawn-lines-as-tex", !off.length && LINES.length === 14, off);
+});
+section("coordinate-every-node-unseen", () => {
+  // (an option of every node's that only shows on a shape or a text doesn't stop a coordinate's picture; one that would
+  //  show does, and so does the coordinate's own shape)
+  const P = (o, c) => named("\\tikzset{every node/.style={" + o + "}}\\coordinate" + c + " (n) at (1,1);\\draw (0,0) -- (n);");
+  check("coordinate-every-node-unseen", P("diamond,draw", "") === null && P("text width=2cm", "") === null && /diamond/.test(P("diamond", "[draw,circle]") ?? "") && /pin/.test(P("pin=above:x", "") ?? "")
+    && ["\\path -- cycle;", "\\draw -| (1,1);"].every((s) => /before it starts/.test(named(s) ?? ""))
+    && /arc right after a cycle/.test(named("\\draw[scale=2] (1,0) -- (2,0) -- (2,1) -- cycle arc (0:90:5pt);") ?? ""), null);
+});
+section("olive", () => {
+  // (olive is cmyk (0, 0, 1, 0.5) in xcolor, so a mix it starts is mixed in cmyk)
+  const ol = [["olive", "rgb(128,128,0)"], ["olive!50", "rgb(191,191,64)"], ["olive!40!blue", "rgb(51,51,102)"], ["red!40!olive", "rgb(179,77,0)"], ["black!30!olive", "rgb(89,89,0)"]].map(([c, want]) => [c, colorRgb(c), want]);
+  check("olive-cmyk", ol.every(([, got, want]) => got === want), ol);
 });
 
 const failed = results.filter(([, ok]) => !ok).map(([n]) => n);

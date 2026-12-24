@@ -97,10 +97,13 @@ coroutine = type(_coro)
 _coro.close()  # Prevent ResourceWarning
 del _coro
 ## asynchronous generator ##
-# (Sagebrush has no async generators yet: their type is a placeholder,
-# which nothing is an instance of)
-class async_generator:
-    pass
+# (Sagebrush has no async generators yet: their type is types.AsyncGeneratorType's placeholder, which nothing is an
+# instance of, registered as CPython registers the real one)
+try:
+    from types import AsyncGeneratorType as async_generator
+except ImportError:
+    class async_generator:
+        pass
 
 
 ### ONE-TRICK PONIES ###
@@ -454,7 +457,17 @@ class Buffer(metaclass=ABCMeta):
     @classmethod
     def __subclasshook__(cls, C):
         if cls is Buffer:
-            return _check_methods(C, "__buffer__")
+            # (the builtin buffers count as having __buffer__, which CPython's
+            # have and Sagebrush's don't, so the hook finds them whatever
+            # becomes of the registry, as CPython's)
+            array = sys.modules.get("array")
+            builtin = (bytes, bytearray, memoryview) + ((array.array,) if array is not None else ())
+            for B in C.__mro__:
+                if "__buffer__" in B.__dict__:
+                    return NotImplemented if B.__dict__["__buffer__"] is None else True
+                if any(B is t for t in builtin):
+                    return True
+            return NotImplemented
         return NotImplemented
 
 

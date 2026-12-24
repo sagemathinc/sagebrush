@@ -1,0 +1,2176 @@
+python 3.14.9 x86_64 glibc
+package et_xmlfile 2.0.0
+package numpy 2.5.1
+package openpyxl 3.1.5
+package pandas 3.1.0
+package python-dateutil 3.0.0
+package six 1.17.0
+package tzdata 2026.6
+pyarrow absent
+future.infer_string True
+str dtype <StringDtype(storage='python', na_value=nan)>
+option display.max_rows 60
+option display.min_rows 10
+option display.max_columns 0
+option display.width 80
+option display.precision 6
+option display.max_colwidth 50
+--
+== issue.dt-nat-mid.all.loc.none
+'float64 2024-01-01 00:00:00:nan NaT:nan 2024-01-03 00:00:00:nan'
+== issue.dt-nat-mid.all.loc.nanlab
+'float64 2024-01-01 00:00:00:nan NaT:nan 2024-01-03 00:00:00:nan'
+== issue.dt-nat-mid.all.br.none
+'float64 2024-01-01 00:00:00:nan NaT:nan 2024-01-03 00:00:00:nan'
+== issue.dt-nat-mid.all.br.nanlab
+'float64 2024-01-01 00:00:00:nan NaT:nan 2024-01-03 00:00:00:nan'
+== issue.dt-nat-mid.mid.loc.none
+'float64 2024-01-01 00:00:00:1.0 NaT:nan 2024-01-03 00:00:00:3.0'
+== issue.dt-nat-mid.mid.loc.nanlab
+'float64 2024-01-01 00:00:00:1.0 NaT:nan 2024-01-03 00:00:00:3.0'
+== issue.dt-nat-mid.mid.br.none
+'float64 2024-01-01 00:00:00:1.0 NaT:nan 2024-01-03 00:00:00:3.0'
+== issue.dt-nat-mid.mid.br.nanlab
+'float64 2024-01-01 00:00:00:1.0 NaT:nan 2024-01-03 00:00:00:3.0'
+== issue.dt-nat-first.all.loc.none
+'float64 NaT:nan 2024-01-02 00:00:00:nan 2024-01-03 00:00:00:nan'
+== issue.dt-nat-first.all.loc.nanlab
+'float64 NaT:nan 2024-01-02 00:00:00:nan 2024-01-03 00:00:00:nan'
+== issue.dt-nat-first.all.br.none
+'float64 NaT:nan 2024-01-02 00:00:00:nan 2024-01-03 00:00:00:nan'
+== issue.dt-nat-first.all.br.nanlab
+'float64 NaT:nan 2024-01-02 00:00:00:nan 2024-01-03 00:00:00:nan'
+== issue.dt-nat-first.ends.loc.none
+'float64 NaT:nan 2024-01-02 00:00:00:2.0 2024-01-03 00:00:00:nan'
+== issue.dt-nat-first.ends.loc.nanlab
+'float64 NaT:nan 2024-01-02 00:00:00:2.0 2024-01-03 00:00:00:nan'
+== issue.dt-nat-first.ends.br.none
+'float64 NaT:nan 2024-01-02 00:00:00:2.0 2024-01-03 00:00:00:nan'
+== issue.dt-nat-first.ends.br.nanlab
+'float64 NaT:nan 2024-01-02 00:00:00:2.0 2024-01-03 00:00:00:nan'
+== issue.str-empty.all.loc.nat
+'float64 a:nan b:nan :nan'
+== issue.str-empty.ends.loc.nat
+'float64 a:nan b:2.0 :nan'
+== issue.obj-none.all.loc.nanlab
+'float64 a:nan None:nan 3:nan'
+== issue.obj-none.all.br.nanlab
+'float64 a:nan None:nan 3:nan'
+== issue.obj-none.mid.loc.nanlab
+'float64 a:1.0 None:nan 3:3.0'
+== issue.obj-none.mid.br.nanlab
+'float64 a:1.0 None:nan 3:3.0'
+== issue.obj-nan.all.loc.none
+'float64 a:6.0 nan:nan c:nan'
+== issue.obj-nan.all.br.none
+'float64 a:6.0 nan:nan c:nan'
+== issue.obj-nan.mid.loc.none
+'float64 a:1.0 nan:nan c:3.0'
+== issue.obj-nan.mid.br.none
+'float64 a:1.0 nan:nan c:3.0'
+== issue.flt-nan.all.loc.none
+'float64 1.5:nan nan:nan 3.5:nan'
+== issue.flt-nan.all.br.none
+'float64 1.5:nan nan:nan 3.5:nan'
+== issue.flt-nan.mid.loc.none
+'float64 1.5:1.0 nan:nan 3.5:3.0'
+== issue.flt-nan.mid.br.none
+'float64 1.5:1.0 nan:nan 3.5:3.0'
+== kin.dt-nat-mid.all.loc.nat
+'float64 2024-01-01 00:00:00:6.0 NaT:5.0 2024-01-03 00:00:00:nan'
+== kin.dt-nat-first.ends.br.nat
+'float64 NaT:5.0 2024-01-02 00:00:00:2.0 2024-01-03 00:00:00:nan'
+== kin.str-empty.all.br.nat
+'float64 a:nan b:nan :nan'
+== kin.obj-none.mid.loc.none
+'float64 a:1.0 None:5.0 3:3.0'
+== kin.obj-nan.all.br.nanlab
+'float64 a:nan nan:5.0 c:nan'
+== kin.flt-nan.mid.loc.nanlab
+'float64 1.5:1.0 nan:5.0 3.5:3.0'
+== grid.dt.dt
+'float64 2024-01-01 00:00:00:nan NaT:5.0'
+== grid.dt.obj-none
+'float64 2024-01-01 00:00:00:nan NaT:nan'
+== grid.dt.obj-nan
+'float64 2024-01-01 00:00:00:nan NaT:nan'
+== grid.dt.obj-nat
+'float64 2024-01-01 00:00:00:nan NaT:5.0'
+== grid.dt.obj-dec
+'float64 2024-01-01 00:00:00:nan NaT:nan'
+== grid.dt.flt
+'float64 2024-01-01 00:00:00:nan NaT:nan'
+== grid.dt.str
+'float64 2024-01-01 00:00:00:nan NaT:nan'
+== grid.obj-none.dt
+'float64 x:nan None:nan'
+== grid.obj-none.obj-none
+'float64 x:nan None:5.0'
+== grid.obj-none.obj-nan
+'float64 x:nan None:nan'
+== grid.obj-none.obj-nat
+'float64 x:nan None:nan'
+== grid.obj-none.obj-dec
+'float64 x:nan None:nan'
+== grid.obj-none.flt
+'float64 x:nan None:nan'
+== grid.obj-none.str
+'float64 x:nan None:nan'
+== grid.obj-nan.dt
+'float64 x:nan nan:nan'
+== grid.obj-nan.obj-none
+'float64 x:nan nan:nan'
+== grid.obj-nan.obj-nan
+'float64 x:nan nan:5.0'
+== grid.obj-nan.obj-nat
+'float64 x:nan nan:nan'
+== grid.obj-nan.obj-dec
+'float64 x:nan nan:nan'
+== grid.obj-nan.flt
+'float64 x:nan nan:5.0'
+== grid.obj-nan.str
+'float64 x:nan nan:5.0'
+== grid.obj-nat.dt
+'float64 x:nan NaT:5.0'
+== grid.obj-nat.obj-none
+'float64 x:nan NaT:nan'
+== grid.obj-nat.obj-nan
+'float64 x:nan NaT:nan'
+== grid.obj-nat.obj-nat
+'float64 x:nan NaT:5.0'
+== grid.obj-nat.obj-dec
+'float64 x:nan NaT:nan'
+== grid.obj-nat.flt
+'float64 x:nan NaT:nan'
+== grid.obj-nat.str
+'float64 x:nan NaT:nan'
+== grid.obj-dec.dt
+'float64 x:nan NaN:nan'
+== grid.obj-dec.obj-none
+'float64 x:nan NaN:nan'
+== grid.obj-dec.obj-nan
+'float64 x:nan NaN:nan'
+== grid.obj-dec.obj-nat
+'float64 x:nan NaN:nan'
+== grid.obj-dec.obj-dec
+'float64 x:nan NaN:nan'
+== grid.obj-dec.flt
+'float64 x:nan NaN:nan'
+== grid.obj-dec.str
+'float64 x:nan NaN:nan'
+== grid.flt.dt
+'float64 0.5:nan nan:nan'
+== grid.flt.obj-none
+'float64 0.5:nan nan:nan'
+== grid.flt.obj-nan
+'float64 0.5:nan nan:5.0'
+== grid.flt.obj-nat
+'float64 0.5:nan nan:nan'
+== grid.flt.obj-dec
+'float64 0.5:nan nan:nan'
+== grid.flt.flt
+'float64 0.5:nan nan:5.0'
+== grid.flt.str
+'float64 0.5:nan nan:5.0'
+== grid.str.dt
+'float64 x:nan nan:nan'
+== grid.str.obj-none
+'float64 x:nan nan:nan'
+== grid.str.obj-nan
+'float64 x:nan nan:5.0'
+== grid.str.obj-nat
+'float64 x:nan nan:nan'
+== grid.str.obj-dec
+'float64 x:nan nan:nan'
+== grid.str.flt
+'float64 x:nan nan:5.0'
+== grid.str.str
+'float64 x:nan nan:5.0'
+== grid.obj-times.dt
+'float64 2024-01-01 00:00:00:nan None:5.0'
+== grid.obj-times.obj-none
+'float64 2024-01-01 00:00:00:nan None:5.0'
+== grid.obj-times.obj-nan
+'float64 2024-01-01 00:00:00:nan None:nan'
+== grid.obj-times.obj-nat
+'float64 2024-01-01 00:00:00:nan None:nan'
+== grid.obj-times.obj-dec
+'float64 2024-01-01 00:00:00:nan None:nan'
+== grid.obj-times.flt
+'float64 2024-01-01 00:00:00:nan None:nan'
+== grid.obj-times.str
+'float64 2024-01-01 00:00:00:nan None:nan'
+== equal.none-nan
+'float64 None:5.0 a:6.0 b:7.0'
+== equal.none-nan-reordered
+'float64 None:nan a:7.0 b:6.0'
+== equal.str-none
+'float64 nan:5.0 a:6.0 b:7.0'
+== equal.str-none-other
+'float64 nan:nan a:6.0 b:nan'
+== equal.flt-none-ints
+'float64 nan:5.0 1.0:6.0 2.0:7.0'
+== equal.flt-none-reordered
+'float64 1.0:6.0 2.0:7.0 nan:nan'
+== equal.times-dt
+'float64 2024-01-01 00:00:00:5.0 nan:6.0'
+== equal.dt-times
+'float64 2024-01-01 00:00:00:5.0 NaT:6.0'
+== equal.dt-flt-nat-alone
+'float64 NaT:5.0'
+== equal.flt-dt-nat-alone
+'float64 nan:nan'
+== equal.dt-flt
+'float64 NaT:nan 2024-01-01 00:00:00:nan'
+== lookup.times-in-dt
+'float64 2024-01-01 00:00:00:nan None:6.0'
+== lookup.dt-in-times
+'float64 2024-01-01 00:00:00:nan NaT:nan'
+== lookup.strings-in-dt
+'float64 2024-01-01:nan x:nan'
+== lookup.nat-string-in-dt
+'float64 NaT:nan x:nan'
+== lookup.none-and-nan-apart
+'float64 None:6.0 a:nan'
+== lookup.nan-and-none-apart
+'float64 nan:6.0 a:nan'
+== lookup.none-twice
+!! ValueError: cannot reindex on an axis with duplicate labels
+== lookup.decimal-itself
+'float64 x:nan NaN:5.0'
+== lookup.decimal-another
+'float64 x:nan NaN:nan'
+== lookup.complex-another
+'float64 x:nan (nan+0j):5.0'
+== lookup.complex-nan
+'float64 x:nan (nan+0j):nan'
+== equal.decimal-another
+'float64 x:5.0 NaN:6.0'
+== equal.decimal-none
+'float64 x:5.0 NaN:nan'
+== equal.complex-none
+'float64 x:5.0 (nan+0j):6.0'
+== equal.complex-nan
+'float64 x:5.0 (nan+0j):nan'
+== equal.nat-none
+'float64 x:5.0 NaT:nan'
+== paths.dt-none
+['float64 2024-01-01 00:00:00:nan NaT:nan', 'float64 2024-01-01 00:00:00:nan NaT:nan', 'float64 2024-01-01 00:00:00:nan NaT:nan', 'float64 2024-01-01 00:00:00:nan NaT:nan']
+== paths.dt-nan
+['float64 2024-01-01 00:00:00:nan NaT:nan', 'float64 2024-01-01 00:00:00:nan NaT:nan', 'float64 2024-01-01 00:00:00:nan NaT:nan', 'float64 2024-01-01 00:00:00:nan NaT:nan']
+== paths.dt-nat
+['float64 2024-01-01 00:00:00:6.0 NaT:5.0', 'float64 2024-01-01 00:00:00:6.0 NaT:5.0', 'float64 2024-01-01 00:00:00:6.0 NaT:5.0', 'float64 2024-01-01 00:00:00:6.0 NaT:5.0']
+== paths.obj-none-nan
+['float64 a:nan None:nan', 'float64 a:nan None:nan', 'float64 a:nan None:nan', 'float64 a:nan None:nan']
+== paths.obj-nan-none
+['float64 a:nan nan:nan', 'float64 a:nan nan:nan', 'float64 a:nan nan:nan', 'float64 a:nan nan:nan']
+== paths.flt-none
+['float64 1.5:nan nan:nan', 'float64 1.5:nan nan:nan', 'float64 1.5:nan nan:nan', 'float64 1.5:nan nan:nan']
+== paths.empty-str-nat
+['float64 :nan b:nan', 'float64 :nan b:nan', 'float64 :nan b:nan', 'float64 :nan b:nan']
+== paths.equal-none-nan
+['float64 None:5.0 a:6.0', 'float64 None:5.0 a:6.0', 'float64 None:5.0 a:6.0', 'float64 None:5.0 a:6.0']
+== paths.times-dt
+['float64 2024-01-01 00:00:00:nan None:6.0', 'float64 2024-01-01 00:00:00:nan None:6.0', 'float64 2024-01-01 00:00:00:nan None:6.0', 'float64 2024-01-01 00:00:00:nan None:6.0']
+== equal.ints-bools
+'float64 1:5.0 0:6.0'
+== equal.bools-ints
+'float64 True:5.0 False:6.0'
+== equal.repeated
+'float64 a:5.0 a:6.0'
+== equal.none-repeated
+'float64 None:5.0 None:6.0'
+== ctor.repeated
+'float64 None:5.0 None:6.0'
+== f64.obj-nan-src
+'float64 nan:nan'
+== f64.float-index-src
+'float64 nan:nan'
+== f64.str-none-src
+'float64 nan:nan'
+== f64.mixed-src
+'float64 nan:nan'
+== f64.same-object
+'float64 nan:2.0'
+== f64.other-f64
+'float64 nan:nan'
+== f64.float-target-f64-src
+'float64 nan:nan'
+== f64.float-target-float-src
+'float64 nan:2.0'
+== review.mask-repeated-ordinary
+'float64 1.0:1.0 1.0:5.0 nan:6.0'
+== review.date-strings-loc
+'float64 2024-01-01:5.0 NaT:6.0'
+== review.date-strings-ctor
+'float64 2024-01-01:5.0 NaT:6.0'
+== review.date-strings-column
+'float64 2024-01-01:5.0 NaT:6.0'
+== review.dup-source-ctor
+!! ValueError: cannot reindex on an axis with duplicate labels
+== review.dup-source-frame
+!! ValueError: cannot reindex on an axis with duplicate labels
+== review.dup-source-column
+!! ValueError: cannot reindex on an axis with duplicate labels
+== review.repeated-target-mask
+'float64 None:5.0 None:5.0'
+== review.repeated-target-mask-two
+!! ValueError: cannot set using a list-like indexer with a different length than the value
+== review.mask-times
+'float64 2024-01-01 00:00:00:6.0 None:nan'
+== review.loc-times
+'float64 2024-01-01 00:00:00:6.0 None:5.0'
+== review.decimal-not-nat
+'float64 2024-01-01 00:00:00:5.0 NaN:nan'
+== review.float32-equal
+'float64 nan:5.0 x:6.0'
+== review.tuple-mask
+'float64 None:6.0 x:nan'
+== review.tuple-loc
+'float64 None:6.0 x:nan'
+== review.nat-none-times
+'float64 NaT:5.0 None:5.0'
+== review.float-nan-mask-nat
+'float64 nan:5.0'
+== review.nan-f64
+'float64 nan:nan y:nan'
+== review.complex-parts
+'float64 (nan+1j):nan y:nan'
+== review.none-complex
+'float64 None:nan x:6.0'
+== review.partial-mask-equal-repeated
+'float64 None:5.0 None:1.0'
+== review.bool-int-object
+'float64 1:5.0 nan:nan b:nan'
+== review.bare-date
+'float64 2024-01-01:6.0 None:5.0'
+== review.mask-unrelated-dups
+'float64 None:7.0 y:nan'
+== review.mask-ambiguous-f64
+!! ValueError: cannot set using a list-like indexer with a different length than the value
+== review.scalar-label-equal-index
+!! ValueError: setting an array element with a sequence.
+== review.many-dups
+'cannot reindex on an axis with duplicate labels'
+== kept.times.ctor.none
+"datetime64[us] ['NaT', 'NaT']"
+== kept.times.ctor.f64
+"datetime64[us] ['NaT', 'NaT']"
+== kept.times.frame.none
+"datetime64[us] ['NaT', 'NaT']"
+== kept.times.frame.f64
+"datetime64[us] ['NaT', 'NaT']"
+== kept.times.column.none
+"datetime64[us] ['NaT', 'NaT']"
+== kept.times.column.f64
+"datetime64[us] ['NaT', 'NaT']"
+== kept.str.ctor.none
+"str ['nan', 'nan']"
+== kept.str.ctor.f64
+"str ['nan', 'nan']"
+== kept.str.frame.none
+"str ['nan', 'nan']"
+== kept.str.frame.f64
+"str ['nan', 'nan']"
+== kept.str.column.none
+"str ['nan', 'nan']"
+== kept.str.column.f64
+"str ['nan', 'nan']"
+== kept.bool.ctor.none
+"object ['nan', 'nan']"
+== kept.bool.ctor.f64
+"object ['nan', 'nan']"
+== kept.bool.frame.none
+"object ['nan', 'nan']"
+== kept.bool.frame.f64
+"object ['nan', 'nan']"
+== kept.bool.column.none
+"object ['nan', 'nan']"
+== kept.bool.column.f64
+"object ['nan', 'nan']"
+== kept.int.ctor.none
+"float64 ['nan', 'nan']"
+== kept.int.ctor.f64
+"float64 ['nan', 'nan']"
+== kept.int.frame.none
+"float64 ['nan', 'nan']"
+== kept.int.frame.f64
+"float64 ['nan', 'nan']"
+== kept.int.column.none
+"float64 ['nan', 'nan']"
+== kept.int.column.f64
+"float64 ['nan', 'nan']"
+== join.unique-none-nan-apart
+'float64 None:6.0 y:nan'
+== join.unique-reordered
+'float64 None:7.0 y:nan z:5.0'
+== join.target-repeats
+'float64 z:5.0 y:1.0 z:1.0'
+== join.source-repeats-unmatched
+'float64 None:nan y:1.0 z:1.0'
+== join.source-repeats-matched
+!! ValueError: cannot set using a list-like indexer with a different length than the value
+== join.source-repeats-matched-part
+!! ValueError: cannot set using a list-like indexer with a different length than the value
+== join.int-repeats-by-position
+'float64 1:5.0 2:6.0'
+== join.nat-merged
+'float64 NaT:5.0 y:6.0'
+== join.decimal-merged
+'float64 NaN:5.0 x:6.0'
+== join.dt-target-merged
+'float64 NaT:5.0 NaT:5.0 2024-01-01 00:00:00:nan'
+== join.strings-never-times
+'float64 2024-01-01 00:00:00:nan NaT:nan'
+== join.float-nan-dt-nat-part
+!! ValueError: setting an array element with a sequence.
+== join.float-nan-dt-nat-all
+'float64 nan:5.0 nan:6.0'
+== join.complex-none-part
+!! ValueError: setting an array element with a sequence.
+== join.tuples-reordered
+"float64 ('a', 1):6.0 ('b', 2):5.0"
+== join.tuples-target
+"float64 ('a', 1):nan ('b', 2):nan"
+== join.tuples-value
+'float64 x:5.0 y:6.0'
+== join.tuples-value-repeats
+!! NotImplementedError: Index._join_level on non-unique index is not implemented
+== join.bool-int-unique
+'float64 0:6.0 1:5.0'
+== join.bool-int-merged
+!! ValueError: cannot set using a list-like indexer with a different length than the value
+== loc.bool-int-apart
+'float64 0:nan 1:nan'
+== loc.bool-object-int
+'float64 True:5.0 False:nan True:5.0'
+== loc.str-index-times
+'float64 nan:5.0 2024-01-01:nan'
+== loc.object-times-mixed
+'float64 2024-01-01:nan NaT:6.0'
+== loc.object-times-complex
+'float64 2024-01-01 00:00:00:6.0 (nan+0j):5.0'
+== join.datetime-values-mask
+['2024-01-01 00:00:00', '2020-01-02 00:00:00', '2024-01-02 00:00:00']
+== join.datetime-values-loc
+['NaT', 'NaT', '2024-01-02 00:00:00']
+== g.none-none.nan-x.loc
+'float64 None:nan None:nan'
+== g.none-none.nan-x.mask
+'float64 None:5.0 None:5.0'
+== g.none-none.nan-x.first
+'float64 None:5.0 None:1.0'
+== g.none-none.nan-x.ctor
+'float64 None:nan None:nan'
+== g.none-none.none-none.loc
+'float64 None:5.0 None:6.0'
+== g.none-none.none-none.mask
+'float64 None:5.0 None:6.0'
+== g.none-none.none-none.first
+'float64 None:5.0 None:1.0'
+== g.none-none.none-none.ctor
+'float64 None:5.0 None:6.0'
+== g.none-none.x-x-none.loc
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.none-none.x-x-none.mask
+'float64 None:7.0 None:7.0'
+== g.none-none.x-x-none.first
+'float64 None:7.0 None:1.0'
+== g.none-none.x-x-none.ctor
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.none-none.nan-none.loc
+'float64 None:5.0 None:6.0'
+== g.none-none.nan-none.mask
+'float64 None:5.0 None:6.0'
+== g.none-none.nan-none.first
+'float64 None:5.0 None:1.0'
+== g.none-none.nan-none.ctor
+'float64 None:5.0 None:6.0'
+== g.none-none.nat-x.loc
+'float64 None:nan None:nan'
+== g.none-none.nat-x.mask
+'float64 None:5.0 None:5.0'
+== g.none-none.nat-x.first
+'float64 None:5.0 None:1.0'
+== g.none-none.nat-x.ctor
+'float64 None:nan None:nan'
+== g.none-none.dt-nat.loc
+'float64 None:nan None:nan'
+== g.none-none.dt-nat.mask
+'float64 None:5.0 None:5.0'
+== g.none-none.dt-nat.first
+'float64 None:5.0 None:1.0'
+== g.none-none.dt-nat.ctor
+'float64 None:nan None:nan'
+== g.none-none.one-f64.loc
+'float64 None:nan None:nan'
+== g.none-none.one-f64.mask
+'float64 None:6.0 None:6.0'
+== g.none-none.one-f64.first
+'float64 None:6.0 None:1.0'
+== g.none-none.one-f64.ctor
+'float64 None:nan None:nan'
+== g.none-none.cplx-x.loc
+'float64 None:nan None:nan'
+== g.none-none.cplx-x.mask
+'float64 None:5.0 None:5.0'
+== g.none-none.cplx-x.first
+'float64 None:5.0 None:1.0'
+== g.none-none.cplx-x.ctor
+'float64 None:nan None:nan'
+== g.none-x.nan-x.loc
+'float64 None:5.0 x:6.0'
+== g.none-x.nan-x.mask
+'float64 None:5.0 x:6.0'
+== g.none-x.nan-x.first
+'float64 None:5.0 x:1.0'
+== g.none-x.nan-x.ctor
+'float64 None:5.0 x:6.0'
+== g.none-x.none-none.loc
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.none-x.none-none.mask
+'float64 None:5.0 x:6.0'
+== g.none-x.none-none.first
+!! ValueError: setting an array element with a sequence.
+== g.none-x.none-none.ctor
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.none-x.x-x-none.loc
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.none-x.x-x-none.mask
+!! ValueError: cannot set using a list-like indexer with a different length than the value
+== g.none-x.x-x-none.first
+!! ValueError: cannot set using a list-like indexer with a different length than the value
+== g.none-x.x-x-none.ctor
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.none-x.nan-none.loc
+'float64 None:6.0 x:nan'
+== g.none-x.nan-none.mask
+'float64 None:6.0 x:nan'
+== g.none-x.nan-none.first
+'float64 None:6.0 x:1.0'
+== g.none-x.nan-none.ctor
+'float64 None:6.0 x:nan'
+== g.none-x.nat-x.loc
+'float64 None:nan x:6.0'
+== g.none-x.nat-x.mask
+'float64 None:nan x:6.0'
+== g.none-x.nat-x.first
+'float64 None:nan x:1.0'
+== g.none-x.nat-x.ctor
+'float64 None:nan x:6.0'
+== g.none-x.dt-nat.loc
+'float64 None:nan x:nan'
+== g.none-x.dt-nat.mask
+'float64 None:nan x:nan'
+== g.none-x.dt-nat.first
+'float64 None:nan x:1.0'
+== g.none-x.dt-nat.ctor
+'float64 None:nan x:nan'
+== g.none-x.one-f64.loc
+'float64 None:nan x:nan'
+== g.none-x.one-f64.mask
+'float64 None:nan x:nan'
+== g.none-x.one-f64.first
+'float64 None:nan x:1.0'
+== g.none-x.one-f64.ctor
+'float64 None:nan x:nan'
+== g.none-x.cplx-x.loc
+'float64 None:nan x:6.0'
+== g.none-x.cplx-x.mask
+'float64 None:5.0 x:6.0'
+== g.none-x.cplx-x.first
+!! ValueError: setting an array element with a sequence.
+== g.none-x.cplx-x.ctor
+'float64 None:nan x:6.0'
+== g.nan-y.nan-x.loc
+'float64 nan:5.0 y:nan'
+== g.nan-y.nan-x.mask
+'float64 nan:5.0 y:nan'
+== g.nan-y.nan-x.first
+'float64 nan:5.0 y:1.0'
+== g.nan-y.nan-x.ctor
+'float64 nan:5.0 y:nan'
+== g.nan-y.none-none.loc
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.nan-y.none-none.mask
+'float64 nan:5.0 y:6.0'
+== g.nan-y.none-none.first
+!! ValueError: setting an array element with a sequence.
+== g.nan-y.none-none.ctor
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.nan-y.x-x-none.loc
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.nan-y.x-x-none.mask
+'float64 nan:7.0 y:nan'
+== g.nan-y.x-x-none.first
+'float64 nan:7.0 y:1.0'
+== g.nan-y.x-x-none.ctor
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.nan-y.nan-none.loc
+'float64 nan:5.0 y:nan'
+== g.nan-y.nan-none.mask
+'float64 nan:5.0 y:nan'
+== g.nan-y.nan-none.first
+'float64 nan:5.0 y:1.0'
+== g.nan-y.nan-none.ctor
+'float64 nan:5.0 y:nan'
+== g.nan-y.nat-x.loc
+'float64 nan:nan y:nan'
+== g.nan-y.nat-x.mask
+'float64 nan:nan y:nan'
+== g.nan-y.nat-x.first
+'float64 nan:nan y:1.0'
+== g.nan-y.nat-x.ctor
+'float64 nan:nan y:nan'
+== g.nan-y.dt-nat.loc
+'float64 nan:nan y:nan'
+== g.nan-y.dt-nat.mask
+'float64 nan:nan y:nan'
+== g.nan-y.dt-nat.first
+'float64 nan:nan y:1.0'
+== g.nan-y.dt-nat.ctor
+'float64 nan:nan y:nan'
+== g.nan-y.one-f64.loc
+'float64 nan:nan y:nan'
+== g.nan-y.one-f64.mask
+'float64 nan:nan y:nan'
+== g.nan-y.one-f64.first
+'float64 nan:nan y:1.0'
+== g.nan-y.one-f64.ctor
+'float64 nan:nan y:nan'
+== g.nan-y.cplx-x.loc
+'float64 nan:nan y:nan'
+== g.nan-y.cplx-x.mask
+'float64 nan:nan y:nan'
+== g.nan-y.cplx-x.first
+'float64 nan:nan y:1.0'
+== g.nan-y.cplx-x.ctor
+'float64 nan:nan y:nan'
+== g.f64-y.nan-x.loc
+'float64 nan:nan y:nan'
+== g.f64-y.nan-x.mask
+'float64 nan:nan y:nan'
+== g.f64-y.nan-x.first
+'float64 nan:nan y:1.0'
+== g.f64-y.nan-x.ctor
+'float64 nan:nan y:nan'
+== g.f64-y.none-none.loc
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.f64-y.none-none.mask
+'float64 nan:5.0 y:6.0'
+== g.f64-y.none-none.first
+!! ValueError: setting an array element with a sequence.
+== g.f64-y.none-none.ctor
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.f64-y.x-x-none.loc
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.f64-y.x-x-none.mask
+'float64 nan:7.0 y:nan'
+== g.f64-y.x-x-none.first
+'float64 nan:7.0 y:1.0'
+== g.f64-y.x-x-none.ctor
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.f64-y.nan-none.loc
+'float64 nan:nan y:nan'
+== g.f64-y.nan-none.mask
+'float64 nan:nan y:nan'
+== g.f64-y.nan-none.first
+'float64 nan:nan y:1.0'
+== g.f64-y.nan-none.ctor
+'float64 nan:nan y:nan'
+== g.f64-y.nat-x.loc
+'float64 nan:nan y:nan'
+== g.f64-y.nat-x.mask
+'float64 nan:nan y:nan'
+== g.f64-y.nat-x.first
+'float64 nan:nan y:1.0'
+== g.f64-y.nat-x.ctor
+'float64 nan:nan y:nan'
+== g.f64-y.dt-nat.loc
+'float64 nan:nan y:nan'
+== g.f64-y.dt-nat.mask
+'float64 nan:nan y:nan'
+== g.f64-y.dt-nat.first
+'float64 nan:nan y:1.0'
+== g.f64-y.dt-nat.ctor
+'float64 nan:nan y:nan'
+== g.f64-y.one-f64.loc
+'float64 nan:6.0 y:nan'
+== g.f64-y.one-f64.mask
+'float64 nan:6.0 y:nan'
+== g.f64-y.one-f64.first
+'float64 nan:6.0 y:1.0'
+== g.f64-y.one-f64.ctor
+'float64 nan:6.0 y:nan'
+== g.f64-y.cplx-x.loc
+'float64 nan:nan y:nan'
+== g.f64-y.cplx-x.mask
+'float64 nan:nan y:nan'
+== g.f64-y.cplx-x.first
+'float64 nan:nan y:1.0'
+== g.f64-y.cplx-x.ctor
+'float64 nan:nan y:nan'
+== g.nat-none.nan-x.loc
+'float64 NaT:nan None:nan'
+== g.nat-none.nan-x.mask
+'float64 NaT:nan None:nan'
+== g.nat-none.nan-x.first
+'float64 NaT:nan None:1.0'
+== g.nat-none.nan-x.ctor
+'float64 NaT:nan None:nan'
+== g.nat-none.none-none.loc
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.nat-none.none-none.mask
+'float64 NaT:5.0 None:6.0'
+== g.nat-none.none-none.first
+!! ValueError: setting an array element with a sequence.
+== g.nat-none.none-none.ctor
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.nat-none.x-x-none.loc
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.nat-none.x-x-none.mask
+'float64 NaT:7.0 None:7.0'
+== g.nat-none.x-x-none.first
+'float64 NaT:7.0 None:1.0'
+== g.nat-none.x-x-none.ctor
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.nat-none.nan-none.loc
+'float64 NaT:nan None:6.0'
+== g.nat-none.nan-none.mask
+'float64 NaT:nan None:6.0'
+== g.nat-none.nan-none.first
+'float64 NaT:nan None:1.0'
+== g.nat-none.nan-none.ctor
+'float64 NaT:nan None:6.0'
+== g.nat-none.nat-x.loc
+'float64 NaT:5.0 None:nan'
+== g.nat-none.nat-x.mask
+'float64 NaT:5.0 None:nan'
+== g.nat-none.nat-x.first
+'float64 NaT:5.0 None:1.0'
+== g.nat-none.nat-x.ctor
+'float64 NaT:5.0 None:nan'
+== g.nat-none.dt-nat.loc
+'float64 NaT:5.0 None:5.0'
+== g.nat-none.dt-nat.mask
+'float64 NaT:5.0 None:nan'
+== g.nat-none.dt-nat.first
+'float64 NaT:5.0 None:1.0'
+== g.nat-none.dt-nat.ctor
+'float64 NaT:5.0 None:5.0'
+== g.nat-none.one-f64.loc
+'float64 NaT:nan None:nan'
+== g.nat-none.one-f64.mask
+'float64 NaT:nan None:nan'
+== g.nat-none.one-f64.first
+'float64 NaT:nan None:1.0'
+== g.nat-none.one-f64.ctor
+'float64 NaT:nan None:nan'
+== g.nat-none.cplx-x.loc
+'float64 NaT:nan None:nan'
+== g.nat-none.cplx-x.mask
+'float64 NaT:nan None:nan'
+== g.nat-none.cplx-x.first
+'float64 NaT:nan None:1.0'
+== g.nat-none.cplx-x.ctor
+'float64 NaT:nan None:nan'
+== g.ts-none.nan-x.loc
+'float64 2024-01-01 00:00:00:nan None:nan'
+== g.ts-none.nan-x.mask
+'float64 2024-01-01 00:00:00:nan None:nan'
+== g.ts-none.nan-x.first
+'float64 2024-01-01 00:00:00:nan None:1.0'
+== g.ts-none.nan-x.ctor
+'float64 2024-01-01 00:00:00:nan None:nan'
+== g.ts-none.none-none.loc
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.ts-none.none-none.mask
+'float64 2024-01-01 00:00:00:5.0 None:6.0'
+== g.ts-none.none-none.first
+!! ValueError: setting an array element with a sequence.
+== g.ts-none.none-none.ctor
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.ts-none.x-x-none.loc
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.ts-none.x-x-none.mask
+'float64 2024-01-01 00:00:00:nan None:7.0'
+== g.ts-none.x-x-none.first
+'float64 2024-01-01 00:00:00:nan None:1.0'
+== g.ts-none.x-x-none.ctor
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.ts-none.nan-none.loc
+'float64 2024-01-01 00:00:00:nan None:6.0'
+== g.ts-none.nan-none.mask
+'float64 2024-01-01 00:00:00:nan None:6.0'
+== g.ts-none.nan-none.first
+'float64 2024-01-01 00:00:00:nan None:1.0'
+== g.ts-none.nan-none.ctor
+'float64 2024-01-01 00:00:00:nan None:6.0'
+== g.ts-none.nat-x.loc
+'float64 2024-01-01 00:00:00:nan None:nan'
+== g.ts-none.nat-x.mask
+'float64 2024-01-01 00:00:00:nan None:nan'
+== g.ts-none.nat-x.first
+'float64 2024-01-01 00:00:00:nan None:1.0'
+== g.ts-none.nat-x.ctor
+'float64 2024-01-01 00:00:00:nan None:nan'
+== g.ts-none.dt-nat.loc
+'float64 2024-01-01 00:00:00:6.0 None:5.0'
+== g.ts-none.dt-nat.mask
+'float64 2024-01-01 00:00:00:6.0 None:nan'
+== g.ts-none.dt-nat.first
+'float64 2024-01-01 00:00:00:6.0 None:1.0'
+== g.ts-none.dt-nat.ctor
+'float64 2024-01-01 00:00:00:6.0 None:5.0'
+== g.ts-none.one-f64.loc
+'float64 2024-01-01 00:00:00:nan None:nan'
+== g.ts-none.one-f64.mask
+'float64 2024-01-01 00:00:00:nan None:nan'
+== g.ts-none.one-f64.first
+'float64 2024-01-01 00:00:00:nan None:1.0'
+== g.ts-none.one-f64.ctor
+'float64 2024-01-01 00:00:00:nan None:nan'
+== g.ts-none.cplx-x.loc
+'float64 2024-01-01 00:00:00:nan None:nan'
+== g.ts-none.cplx-x.mask
+'float64 2024-01-01 00:00:00:nan None:nan'
+== g.ts-none.cplx-x.first
+'float64 2024-01-01 00:00:00:nan None:1.0'
+== g.ts-none.cplx-x.ctor
+'float64 2024-01-01 00:00:00:nan None:nan'
+== g.str-nat.nan-x.loc
+'float64 2024-01-01:nan NaT:nan'
+== g.str-nat.nan-x.mask
+'float64 2024-01-01:nan NaT:nan'
+== g.str-nat.nan-x.first
+'float64 2024-01-01:nan NaT:1.0'
+== g.str-nat.nan-x.ctor
+'float64 2024-01-01:nan NaT:nan'
+== g.str-nat.none-none.loc
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.str-nat.none-none.mask
+'float64 2024-01-01:nan NaT:nan'
+== g.str-nat.none-none.first
+'float64 2024-01-01:nan NaT:1.0'
+== g.str-nat.none-none.ctor
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.str-nat.x-x-none.loc
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.str-nat.x-x-none.mask
+'float64 2024-01-01:nan NaT:nan'
+== g.str-nat.x-x-none.first
+'float64 2024-01-01:nan NaT:1.0'
+== g.str-nat.x-x-none.ctor
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.str-nat.nan-none.loc
+'float64 2024-01-01:nan NaT:nan'
+== g.str-nat.nan-none.mask
+'float64 2024-01-01:nan NaT:nan'
+== g.str-nat.nan-none.first
+'float64 2024-01-01:nan NaT:1.0'
+== g.str-nat.nan-none.ctor
+'float64 2024-01-01:nan NaT:nan'
+== g.str-nat.nat-x.loc
+'float64 2024-01-01:nan NaT:nan'
+== g.str-nat.nat-x.mask
+'float64 2024-01-01:nan NaT:nan'
+== g.str-nat.nat-x.first
+'float64 2024-01-01:nan NaT:1.0'
+== g.str-nat.nat-x.ctor
+'float64 2024-01-01:nan NaT:nan'
+== g.str-nat.dt-nat.loc
+'float64 2024-01-01:6.0 NaT:5.0'
+== g.str-nat.dt-nat.mask
+'float64 2024-01-01:nan NaT:nan'
+== g.str-nat.dt-nat.first
+'float64 2024-01-01:nan NaT:1.0'
+== g.str-nat.dt-nat.ctor
+'float64 2024-01-01:6.0 NaT:5.0'
+== g.str-nat.one-f64.loc
+'float64 2024-01-01:nan NaT:nan'
+== g.str-nat.one-f64.mask
+'float64 2024-01-01:nan NaT:nan'
+== g.str-nat.one-f64.first
+'float64 2024-01-01:nan NaT:1.0'
+== g.str-nat.one-f64.ctor
+'float64 2024-01-01:nan NaT:nan'
+== g.str-nat.cplx-x.loc
+'float64 2024-01-01:nan NaT:nan'
+== g.str-nat.cplx-x.mask
+'float64 2024-01-01:nan NaT:nan'
+== g.str-nat.cplx-x.first
+'float64 2024-01-01:nan NaT:1.0'
+== g.str-nat.cplx-x.ctor
+'float64 2024-01-01:nan NaT:nan'
+== g.flt-rep.nan-x.loc
+'float64 1.0:nan 1.0:nan nan:5.0'
+== g.flt-rep.nan-x.mask
+'float64 1.0:nan 1.0:nan nan:5.0'
+== g.flt-rep.nan-x.first
+'float64 1.0:nan 1.0:1.0 nan:1.0'
+== g.flt-rep.nan-x.ctor
+'float64 1.0:nan 1.0:nan nan:5.0'
+== g.flt-rep.none-none.loc
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.flt-rep.none-none.mask
+!! ValueError: cannot set using a list-like indexer with a different length than the value
+== g.flt-rep.none-none.first
+!! ValueError: cannot set using a list-like indexer with a different length than the value
+== g.flt-rep.none-none.ctor
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.flt-rep.x-x-none.loc
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.flt-rep.x-x-none.mask
+'float64 1.0:nan 1.0:nan nan:7.0'
+== g.flt-rep.x-x-none.first
+'float64 1.0:nan 1.0:1.0 nan:1.0'
+== g.flt-rep.x-x-none.ctor
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.flt-rep.nan-none.loc
+'float64 1.0:nan 1.0:nan nan:5.0'
+== g.flt-rep.nan-none.mask
+!! ValueError: cannot set using a list-like indexer with a different length than the value
+== g.flt-rep.nan-none.first
+!! ValueError: cannot set using a list-like indexer with a different length than the value
+== g.flt-rep.nan-none.ctor
+'float64 1.0:nan 1.0:nan nan:5.0'
+== g.flt-rep.nat-x.loc
+'float64 1.0:nan 1.0:nan nan:nan'
+== g.flt-rep.nat-x.mask
+'float64 1.0:nan 1.0:nan nan:5.0'
+== g.flt-rep.nat-x.first
+'float64 1.0:nan 1.0:1.0 nan:1.0'
+== g.flt-rep.nat-x.ctor
+'float64 1.0:nan 1.0:nan nan:nan'
+== g.flt-rep.dt-nat.loc
+'float64 1.0:nan 1.0:nan nan:nan'
+== g.flt-rep.dt-nat.mask
+'float64 1.0:nan 1.0:nan nan:5.0'
+== g.flt-rep.dt-nat.first
+'float64 1.0:nan 1.0:1.0 nan:1.0'
+== g.flt-rep.dt-nat.ctor
+'float64 1.0:nan 1.0:nan nan:nan'
+== g.flt-rep.one-f64.loc
+'float64 1.0:5.0 1.0:5.0 nan:nan'
+== g.flt-rep.one-f64.mask
+'float64 1.0:5.0 1.0:5.0 nan:6.0'
+== g.flt-rep.one-f64.first
+'float64 1.0:5.0 1.0:1.0 nan:1.0'
+== g.flt-rep.one-f64.ctor
+'float64 1.0:5.0 1.0:5.0 nan:nan'
+== g.flt-rep.cplx-x.loc
+'float64 1.0:nan 1.0:nan nan:nan'
+== g.flt-rep.cplx-x.mask
+'float64 1.0:nan 1.0:nan nan:5.0'
+== g.flt-rep.cplx-x.first
+'float64 1.0:nan 1.0:1.0 nan:1.0'
+== g.flt-rep.cplx-x.ctor
+'float64 1.0:nan 1.0:nan nan:nan'
+== g.dt-nat.nan-x.loc
+'float64 NaT:nan 2024-01-01 00:00:00:nan'
+== g.dt-nat.nan-x.mask
+'float64 NaT:nan 2024-01-01 00:00:00:nan'
+== g.dt-nat.nan-x.first
+'float64 NaT:nan 2024-01-01 00:00:00:1.0'
+== g.dt-nat.nan-x.ctor
+'float64 NaT:nan 2024-01-01 00:00:00:nan'
+== g.dt-nat.none-none.loc
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.dt-nat.none-none.mask
+'float64 NaT:5.0 2024-01-01 00:00:00:6.0'
+== g.dt-nat.none-none.first
+!! ValueError: setting an array element with a sequence.
+== g.dt-nat.none-none.ctor
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.dt-nat.x-x-none.loc
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.dt-nat.x-x-none.mask
+'float64 NaT:7.0 2024-01-01 00:00:00:nan'
+== g.dt-nat.x-x-none.first
+'float64 NaT:7.0 2024-01-01 00:00:00:1.0'
+== g.dt-nat.x-x-none.ctor
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.dt-nat.nan-none.loc
+'float64 NaT:nan 2024-01-01 00:00:00:nan'
+== g.dt-nat.nan-none.mask
+'float64 NaT:nan 2024-01-01 00:00:00:nan'
+== g.dt-nat.nan-none.first
+'float64 NaT:nan 2024-01-01 00:00:00:1.0'
+== g.dt-nat.nan-none.ctor
+'float64 NaT:nan 2024-01-01 00:00:00:nan'
+== g.dt-nat.nat-x.loc
+'float64 NaT:5.0 2024-01-01 00:00:00:nan'
+== g.dt-nat.nat-x.mask
+'float64 NaT:5.0 2024-01-01 00:00:00:nan'
+== g.dt-nat.nat-x.first
+'float64 NaT:5.0 2024-01-01 00:00:00:1.0'
+== g.dt-nat.nat-x.ctor
+'float64 NaT:5.0 2024-01-01 00:00:00:nan'
+== g.dt-nat.dt-nat.loc
+'float64 NaT:5.0 2024-01-01 00:00:00:6.0'
+== g.dt-nat.dt-nat.mask
+'float64 NaT:5.0 2024-01-01 00:00:00:6.0'
+== g.dt-nat.dt-nat.first
+'float64 NaT:5.0 2024-01-01 00:00:00:1.0'
+== g.dt-nat.dt-nat.ctor
+'float64 NaT:5.0 2024-01-01 00:00:00:6.0'
+== g.dt-nat.one-f64.loc
+'float64 NaT:nan 2024-01-01 00:00:00:nan'
+== g.dt-nat.one-f64.mask
+'float64 NaT:nan 2024-01-01 00:00:00:nan'
+== g.dt-nat.one-f64.first
+'float64 NaT:nan 2024-01-01 00:00:00:1.0'
+== g.dt-nat.one-f64.ctor
+'float64 NaT:nan 2024-01-01 00:00:00:nan'
+== g.dt-nat.cplx-x.loc
+'float64 NaT:nan 2024-01-01 00:00:00:nan'
+== g.dt-nat.cplx-x.mask
+'float64 NaT:nan 2024-01-01 00:00:00:nan'
+== g.dt-nat.cplx-x.first
+'float64 NaT:nan 2024-01-01 00:00:00:1.0'
+== g.dt-nat.cplx-x.ctor
+'float64 NaT:nan 2024-01-01 00:00:00:nan'
+== g.dt-nat-rep.nan-x.loc
+'float64 NaT:nan NaT:nan 2024-01-01 00:00:00:nan'
+== g.dt-nat-rep.nan-x.mask
+'float64 NaT:5.0 NaT:5.0 2024-01-01 00:00:00:nan'
+== g.dt-nat-rep.nan-x.first
+'float64 NaT:5.0 NaT:1.0 2024-01-01 00:00:00:1.0'
+== g.dt-nat-rep.nan-x.ctor
+'float64 NaT:nan NaT:nan 2024-01-01 00:00:00:nan'
+== g.dt-nat-rep.none-none.loc
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.dt-nat-rep.none-none.mask
+!! ValueError: cannot set using a list-like indexer with a different length than the value
+== g.dt-nat-rep.none-none.first
+!! ValueError: cannot set using a list-like indexer with a different length than the value
+== g.dt-nat-rep.none-none.ctor
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.dt-nat-rep.x-x-none.loc
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.dt-nat-rep.x-x-none.mask
+'float64 NaT:7.0 NaT:7.0 2024-01-01 00:00:00:nan'
+== g.dt-nat-rep.x-x-none.first
+'float64 NaT:7.0 NaT:1.0 2024-01-01 00:00:00:1.0'
+== g.dt-nat-rep.x-x-none.ctor
+!! ValueError: cannot reindex on an axis with duplicate labels
+== g.dt-nat-rep.nan-none.loc
+'float64 NaT:nan NaT:nan 2024-01-01 00:00:00:nan'
+== g.dt-nat-rep.nan-none.mask
+!! ValueError: cannot set using a list-like indexer with a different length than the value
+== g.dt-nat-rep.nan-none.first
+!! ValueError: cannot set using a list-like indexer with a different length than the value
+== g.dt-nat-rep.nan-none.ctor
+'float64 NaT:nan NaT:nan 2024-01-01 00:00:00:nan'
+== g.dt-nat-rep.nat-x.loc
+'float64 NaT:5.0 NaT:5.0 2024-01-01 00:00:00:nan'
+== g.dt-nat-rep.nat-x.mask
+'float64 NaT:5.0 NaT:5.0 2024-01-01 00:00:00:nan'
+== g.dt-nat-rep.nat-x.first
+'float64 NaT:5.0 NaT:1.0 2024-01-01 00:00:00:1.0'
+== g.dt-nat-rep.nat-x.ctor
+'float64 NaT:5.0 NaT:5.0 2024-01-01 00:00:00:nan'
+== g.dt-nat-rep.dt-nat.loc
+'float64 NaT:5.0 NaT:5.0 2024-01-01 00:00:00:6.0'
+== g.dt-nat-rep.dt-nat.mask
+'float64 NaT:5.0 NaT:5.0 2024-01-01 00:00:00:6.0'
+== g.dt-nat-rep.dt-nat.first
+'float64 NaT:5.0 NaT:1.0 2024-01-01 00:00:00:1.0'
+== g.dt-nat-rep.dt-nat.ctor
+'float64 NaT:5.0 NaT:5.0 2024-01-01 00:00:00:6.0'
+== g.dt-nat-rep.one-f64.loc
+'float64 NaT:nan NaT:nan 2024-01-01 00:00:00:nan'
+== g.dt-nat-rep.one-f64.mask
+'float64 NaT:6.0 NaT:6.0 2024-01-01 00:00:00:nan'
+== g.dt-nat-rep.one-f64.first
+'float64 NaT:6.0 NaT:1.0 2024-01-01 00:00:00:1.0'
+== g.dt-nat-rep.one-f64.ctor
+'float64 NaT:nan NaT:nan 2024-01-01 00:00:00:nan'
+== g.dt-nat-rep.cplx-x.loc
+'float64 NaT:nan NaT:nan 2024-01-01 00:00:00:nan'
+== g.dt-nat-rep.cplx-x.mask
+'float64 NaT:5.0 NaT:5.0 2024-01-01 00:00:00:nan'
+== g.dt-nat-rep.cplx-x.first
+'float64 NaT:5.0 NaT:1.0 2024-01-01 00:00:00:1.0'
+== g.dt-nat-rep.cplx-x.ctor
+'float64 NaT:nan NaT:nan 2024-01-01 00:00:00:nan'
+== dict.review
+'float64 None:5.0 x:6.0'
+== dict.none-x.none-x.float
+'float64 None:5.0 x:6.0'
+== dict.none-x.none-x.object
+'object None:5 x:6'
+== dict.none-x.none-x.int64
+'int64 None:5 x:6'
+== dict.none-x.none-x.float32
+'float32 None:5.0 x:6.0'
+== dict.none-x.none-x.bool
+'bool None:True x:True'
+== dict.none-x.none-x.str
+'str None:5 x:6'
+== dict.none-x.none-x.category
+'category None:5 x:6'
+== dict.none-x.none-x.datetime64[us]
+'datetime64[us] None:2024-01-05 00:00:00 x:2024-01-06 00:00:00'
+== dict.none-x.nan-x.float
+'float64 nan:5.0 x:6.0'
+== dict.none-x.nan-x.object
+'object nan:5 x:6'
+== dict.none-x.nan-x.int64
+'int64 nan:5 x:6'
+== dict.none-x.nan-x.float32
+'float32 nan:5.0 x:6.0'
+== dict.none-x.nan-x.bool
+'bool nan:True x:True'
+== dict.none-x.nan-x.str
+'str nan:5 x:6'
+== dict.none-x.nan-x.category
+'category nan:5 x:6'
+== dict.none-x.nan-x.datetime64[us]
+'datetime64[us] nan:2024-01-05 00:00:00 x:2024-01-06 00:00:00'
+== dict.none-x.f64-x.float
+'float64 nan:5.0 x:6.0'
+== dict.none-x.f64-x.object
+'object nan:5 x:6'
+== dict.none-x.f64-x.int64
+'int64 nan:5 x:6'
+== dict.none-x.f64-x.float32
+'float32 nan:5.0 x:6.0'
+== dict.none-x.f64-x.bool
+'bool nan:True x:True'
+== dict.none-x.f64-x.str
+'str nan:5 x:6'
+== dict.none-x.f64-x.category
+'category nan:5 x:6'
+== dict.none-x.f64-x.datetime64[us]
+'datetime64[us] nan:2024-01-05 00:00:00 x:2024-01-06 00:00:00'
+== dict.none-x.nat-x.float
+'float64 NaT:nan x:6.0'
+== dict.none-x.nat-x.object
+'object NaT:nan x:6'
+== dict.none-x.nat-x.int64
+'float64 NaT:nan x:6.0'
+== dict.none-x.nat-x.float32
+'float32 NaT:nan x:6.0'
+== dict.none-x.nat-x.bool
+'object NaT:nan x:True'
+== dict.none-x.nat-x.str
+'str NaT:nan x:6'
+== dict.none-x.nat-x.category
+'category NaT:nan x:6'
+== dict.none-x.nat-x.datetime64[us]
+'datetime64[us] NaT:NaT x:2024-01-06 00:00:00'
+== dict.none-x.list-x-none.float
+'float64 x:6.0 nan:5.0'
+== dict.none-x.list-x-none.object
+'object x:6 nan:5'
+== dict.none-x.list-x-none.int64
+'int64 x:6 nan:5'
+== dict.none-x.list-x-none.float32
+'float32 x:6.0 nan:5.0'
+== dict.none-x.list-x-none.bool
+'bool x:True nan:True'
+== dict.none-x.list-x-none.str
+'str x:6 nan:5'
+== dict.none-x.list-x-none.category
+'category x:6 nan:5'
+== dict.none-x.list-x-none.datetime64[us]
+'datetime64[us] x:2024-01-06 00:00:00 nan:2024-01-05 00:00:00'
+== dict.none-x.none-x-y.float
+'float64 None:nan x:6.0 y:nan'
+== dict.none-x.none-x-y.object
+'object None:nan x:6 y:nan'
+== dict.none-x.none-x-y.int64
+'float64 None:nan x:6.0 y:nan'
+== dict.none-x.none-x-y.float32
+'float32 None:nan x:6.0 y:nan'
+== dict.none-x.none-x-y.bool
+'object None:nan x:True y:nan'
+== dict.none-x.none-x-y.str
+'str None:nan x:6 y:nan'
+== dict.none-x.none-x-y.category
+'category None:nan x:6 y:nan'
+== dict.none-x.none-x-y.datetime64[us]
+'datetime64[us] None:NaT x:2024-01-06 00:00:00 y:NaT'
+== dict.none-x.none.float
+'float64 None:nan'
+== dict.none-x.none.object
+'object None:nan'
+== dict.none-x.none.int64
+'float64 None:nan'
+== dict.none-x.none.float32
+'float32 None:nan'
+== dict.none-x.none.bool
+'object None:nan'
+== dict.none-x.none.str
+'str None:nan'
+== dict.none-x.none.category
+'category None:nan'
+== dict.none-x.none.datetime64[us]
+'datetime64[us] None:NaT'
+== dict.nan-x.none-x.float
+'float64 None:5.0 x:6.0'
+== dict.nan-x.none-x.object
+'object None:5 x:6'
+== dict.nan-x.none-x.int64
+'int64 None:5 x:6'
+== dict.nan-x.none-x.float32
+'float32 None:5.0 x:6.0'
+== dict.nan-x.none-x.bool
+'bool None:True x:True'
+== dict.nan-x.none-x.str
+'str None:5 x:6'
+== dict.nan-x.none-x.category
+'category None:5 x:6'
+== dict.nan-x.none-x.datetime64[us]
+'datetime64[us] None:2024-01-05 00:00:00 x:2024-01-06 00:00:00'
+== dict.nan-x.nan-x.float
+'float64 nan:5.0 x:6.0'
+== dict.nan-x.nan-x.object
+'object nan:5 x:6'
+== dict.nan-x.nan-x.int64
+'int64 nan:5 x:6'
+== dict.nan-x.nan-x.float32
+'float32 nan:5.0 x:6.0'
+== dict.nan-x.nan-x.bool
+'bool nan:True x:True'
+== dict.nan-x.nan-x.str
+'str nan:5 x:6'
+== dict.nan-x.nan-x.category
+'category nan:5 x:6'
+== dict.nan-x.nan-x.datetime64[us]
+'datetime64[us] nan:2024-01-05 00:00:00 x:2024-01-06 00:00:00'
+== dict.nan-x.f64-x.float
+'float64 nan:5.0 x:6.0'
+== dict.nan-x.f64-x.object
+'object nan:5 x:6'
+== dict.nan-x.f64-x.int64
+'int64 nan:5 x:6'
+== dict.nan-x.f64-x.float32
+'float32 nan:5.0 x:6.0'
+== dict.nan-x.f64-x.bool
+'bool nan:True x:True'
+== dict.nan-x.f64-x.str
+'str nan:5 x:6'
+== dict.nan-x.f64-x.category
+'category nan:5 x:6'
+== dict.nan-x.f64-x.datetime64[us]
+'datetime64[us] nan:2024-01-05 00:00:00 x:2024-01-06 00:00:00'
+== dict.nan-x.nat-x.float
+'float64 NaT:nan x:6.0'
+== dict.nan-x.nat-x.object
+'object NaT:nan x:6'
+== dict.nan-x.nat-x.int64
+'float64 NaT:nan x:6.0'
+== dict.nan-x.nat-x.float32
+'float32 NaT:nan x:6.0'
+== dict.nan-x.nat-x.bool
+'object NaT:nan x:True'
+== dict.nan-x.nat-x.str
+'str NaT:nan x:6'
+== dict.nan-x.nat-x.category
+'category NaT:nan x:6'
+== dict.nan-x.nat-x.datetime64[us]
+'datetime64[us] NaT:NaT x:2024-01-06 00:00:00'
+== dict.nan-x.list-x-none.float
+'float64 x:6.0 nan:5.0'
+== dict.nan-x.list-x-none.object
+'object x:6 nan:5'
+== dict.nan-x.list-x-none.int64
+'int64 x:6 nan:5'
+== dict.nan-x.list-x-none.float32
+'float32 x:6.0 nan:5.0'
+== dict.nan-x.list-x-none.bool
+'bool x:True nan:True'
+== dict.nan-x.list-x-none.str
+'str x:6 nan:5'
+== dict.nan-x.list-x-none.category
+'category x:6 nan:5'
+== dict.nan-x.list-x-none.datetime64[us]
+'datetime64[us] x:2024-01-06 00:00:00 nan:2024-01-05 00:00:00'
+== dict.nan-x.none-x-y.float
+'float64 None:nan x:6.0 y:nan'
+== dict.nan-x.none-x-y.object
+'object None:nan x:6 y:nan'
+== dict.nan-x.none-x-y.int64
+'float64 None:nan x:6.0 y:nan'
+== dict.nan-x.none-x-y.float32
+'float32 None:nan x:6.0 y:nan'
+== dict.nan-x.none-x-y.bool
+'object None:nan x:True y:nan'
+== dict.nan-x.none-x-y.str
+'str None:nan x:6 y:nan'
+== dict.nan-x.none-x-y.category
+'category None:nan x:6 y:nan'
+== dict.nan-x.none-x-y.datetime64[us]
+'datetime64[us] None:NaT x:2024-01-06 00:00:00 y:NaT'
+== dict.nan-x.none.float
+'float64 None:nan'
+== dict.nan-x.none.object
+'object None:nan'
+== dict.nan-x.none.int64
+'float64 None:nan'
+== dict.nan-x.none.float32
+'float32 None:nan'
+== dict.nan-x.none.bool
+'object None:nan'
+== dict.nan-x.none.str
+'str None:nan'
+== dict.nan-x.none.category
+'category None:nan'
+== dict.nan-x.none.datetime64[us]
+'datetime64[us] None:NaT'
+== dict.f64-x.none-x.float
+'float64 None:5.0 x:6.0'
+== dict.f64-x.none-x.object
+'object None:5 x:6'
+== dict.f64-x.none-x.int64
+'int64 None:5 x:6'
+== dict.f64-x.none-x.float32
+'float32 None:5.0 x:6.0'
+== dict.f64-x.none-x.bool
+'bool None:True x:True'
+== dict.f64-x.none-x.str
+'str None:5 x:6'
+== dict.f64-x.none-x.category
+'category None:5 x:6'
+== dict.f64-x.none-x.datetime64[us]
+'datetime64[us] None:2024-01-05 00:00:00 x:2024-01-06 00:00:00'
+== dict.f64-x.nan-x.float
+'float64 nan:5.0 x:6.0'
+== dict.f64-x.nan-x.object
+'object nan:5 x:6'
+== dict.f64-x.nan-x.int64
+'int64 nan:5 x:6'
+== dict.f64-x.nan-x.float32
+'float32 nan:5.0 x:6.0'
+== dict.f64-x.nan-x.bool
+'bool nan:True x:True'
+== dict.f64-x.nan-x.str
+'str nan:5 x:6'
+== dict.f64-x.nan-x.category
+'category nan:5 x:6'
+== dict.f64-x.nan-x.datetime64[us]
+'datetime64[us] nan:2024-01-05 00:00:00 x:2024-01-06 00:00:00'
+== dict.f64-x.f64-x.float
+'float64 nan:5.0 x:6.0'
+== dict.f64-x.f64-x.object
+'object nan:5 x:6'
+== dict.f64-x.f64-x.int64
+'int64 nan:5 x:6'
+== dict.f64-x.f64-x.float32
+'float32 nan:5.0 x:6.0'
+== dict.f64-x.f64-x.bool
+'bool nan:True x:True'
+== dict.f64-x.f64-x.str
+'str nan:5 x:6'
+== dict.f64-x.f64-x.category
+'category nan:5 x:6'
+== dict.f64-x.f64-x.datetime64[us]
+'datetime64[us] nan:2024-01-05 00:00:00 x:2024-01-06 00:00:00'
+== dict.f64-x.nat-x.float
+'float64 NaT:nan x:6.0'
+== dict.f64-x.nat-x.object
+'object NaT:nan x:6'
+== dict.f64-x.nat-x.int64
+'float64 NaT:nan x:6.0'
+== dict.f64-x.nat-x.float32
+'float32 NaT:nan x:6.0'
+== dict.f64-x.nat-x.bool
+'object NaT:nan x:True'
+== dict.f64-x.nat-x.str
+'str NaT:nan x:6'
+== dict.f64-x.nat-x.category
+'category NaT:nan x:6'
+== dict.f64-x.nat-x.datetime64[us]
+'datetime64[us] NaT:NaT x:2024-01-06 00:00:00'
+== dict.f64-x.list-x-none.float
+'float64 x:6.0 nan:5.0'
+== dict.f64-x.list-x-none.object
+'object x:6 nan:5'
+== dict.f64-x.list-x-none.int64
+'int64 x:6 nan:5'
+== dict.f64-x.list-x-none.float32
+'float32 x:6.0 nan:5.0'
+== dict.f64-x.list-x-none.bool
+'bool x:True nan:True'
+== dict.f64-x.list-x-none.str
+'str x:6 nan:5'
+== dict.f64-x.list-x-none.category
+'category x:6 nan:5'
+== dict.f64-x.list-x-none.datetime64[us]
+'datetime64[us] x:2024-01-06 00:00:00 nan:2024-01-05 00:00:00'
+== dict.f64-x.none-x-y.float
+'float64 None:nan x:6.0 y:nan'
+== dict.f64-x.none-x-y.object
+'object None:nan x:6 y:nan'
+== dict.f64-x.none-x-y.int64
+'float64 None:nan x:6.0 y:nan'
+== dict.f64-x.none-x-y.float32
+'float32 None:nan x:6.0 y:nan'
+== dict.f64-x.none-x-y.bool
+'object None:nan x:True y:nan'
+== dict.f64-x.none-x-y.str
+'str None:nan x:6 y:nan'
+== dict.f64-x.none-x-y.category
+'category None:nan x:6 y:nan'
+== dict.f64-x.none-x-y.datetime64[us]
+'datetime64[us] None:NaT x:2024-01-06 00:00:00 y:NaT'
+== dict.f64-x.none.float
+'float64 None:nan'
+== dict.f64-x.none.object
+'object None:nan'
+== dict.f64-x.none.int64
+'float64 None:nan'
+== dict.f64-x.none.float32
+'float32 None:nan'
+== dict.f64-x.none.bool
+'object None:nan'
+== dict.f64-x.none.str
+'str None:nan'
+== dict.f64-x.none.category
+'category None:nan'
+== dict.f64-x.none.datetime64[us]
+'datetime64[us] None:NaT'
+== dict.nat-x.none-x.float
+'float64 None:nan x:6.0'
+== dict.nat-x.none-x.object
+'object None:nan x:6'
+== dict.nat-x.none-x.int64
+'float64 None:nan x:6.0'
+== dict.nat-x.none-x.float32
+'float32 None:nan x:6.0'
+== dict.nat-x.none-x.bool
+'object None:nan x:True'
+== dict.nat-x.none-x.str
+'str None:nan x:6'
+== dict.nat-x.none-x.category
+'category None:nan x:6'
+== dict.nat-x.none-x.datetime64[us]
+'datetime64[us] None:NaT x:2024-01-06 00:00:00'
+== dict.nat-x.nan-x.float
+'float64 nan:nan x:6.0'
+== dict.nat-x.nan-x.object
+'object nan:nan x:6'
+== dict.nat-x.nan-x.int64
+'float64 nan:nan x:6.0'
+== dict.nat-x.nan-x.float32
+'float32 nan:nan x:6.0'
+== dict.nat-x.nan-x.bool
+'object nan:nan x:True'
+== dict.nat-x.nan-x.str
+'str nan:nan x:6'
+== dict.nat-x.nan-x.category
+'category nan:nan x:6'
+== dict.nat-x.nan-x.datetime64[us]
+'datetime64[us] nan:NaT x:2024-01-06 00:00:00'
+== dict.nat-x.f64-x.float
+'float64 nan:nan x:6.0'
+== dict.nat-x.f64-x.object
+'object nan:nan x:6'
+== dict.nat-x.f64-x.int64
+'float64 nan:nan x:6.0'
+== dict.nat-x.f64-x.float32
+'float32 nan:nan x:6.0'
+== dict.nat-x.f64-x.bool
+'object nan:nan x:True'
+== dict.nat-x.f64-x.str
+'str nan:nan x:6'
+== dict.nat-x.f64-x.category
+'category nan:nan x:6'
+== dict.nat-x.f64-x.datetime64[us]
+'datetime64[us] nan:NaT x:2024-01-06 00:00:00'
+== dict.nat-x.nat-x.float
+'float64 NaT:5.0 x:6.0'
+== dict.nat-x.nat-x.object
+'object NaT:5 x:6'
+== dict.nat-x.nat-x.int64
+'int64 NaT:5 x:6'
+== dict.nat-x.nat-x.float32
+'float32 NaT:5.0 x:6.0'
+== dict.nat-x.nat-x.bool
+'bool NaT:True x:True'
+== dict.nat-x.nat-x.str
+'str NaT:5 x:6'
+== dict.nat-x.nat-x.category
+'category NaT:5 x:6'
+== dict.nat-x.nat-x.datetime64[us]
+'datetime64[us] NaT:2024-01-05 00:00:00 x:2024-01-06 00:00:00'
+== dict.nat-x.list-x-none.float
+'float64 x:6.0 nan:nan'
+== dict.nat-x.list-x-none.object
+'object x:6 nan:nan'
+== dict.nat-x.list-x-none.int64
+'float64 x:6.0 nan:nan'
+== dict.nat-x.list-x-none.float32
+'float32 x:6.0 nan:nan'
+== dict.nat-x.list-x-none.bool
+'object x:True nan:nan'
+== dict.nat-x.list-x-none.str
+'str x:6 nan:nan'
+== dict.nat-x.list-x-none.category
+'category x:6 nan:nan'
+== dict.nat-x.list-x-none.datetime64[us]
+'datetime64[us] x:2024-01-06 00:00:00 nan:NaT'
+== dict.nat-x.none-x-y.float
+'float64 None:nan x:6.0 y:nan'
+== dict.nat-x.none-x-y.object
+'object None:nan x:6 y:nan'
+== dict.nat-x.none-x-y.int64
+'float64 None:nan x:6.0 y:nan'
+== dict.nat-x.none-x-y.float32
+'float32 None:nan x:6.0 y:nan'
+== dict.nat-x.none-x-y.bool
+'object None:nan x:True y:nan'
+== dict.nat-x.none-x-y.str
+'str None:nan x:6 y:nan'
+== dict.nat-x.none-x-y.category
+'category None:nan x:6 y:nan'
+== dict.nat-x.none-x-y.datetime64[us]
+'datetime64[us] None:NaT x:2024-01-06 00:00:00 y:NaT'
+== dict.nat-x.none.float
+'float64 None:nan'
+== dict.nat-x.none.object
+'object None:nan'
+== dict.nat-x.none.int64
+'float64 None:nan'
+== dict.nat-x.none.float32
+'float32 None:nan'
+== dict.nat-x.none.bool
+'object None:nan'
+== dict.nat-x.none.str
+'str None:nan'
+== dict.nat-x.none.category
+'category None:nan'
+== dict.nat-x.none.datetime64[us]
+'datetime64[us] None:NaT'
+== dict.none-nan.none-x.float
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.none-x.object
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.none-x.int64
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.none-x.float32
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.none-x.bool
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.none-x.str
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.none-x.category
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.none-x.datetime64[us]
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.nan-x.float
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.nan-x.object
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.nan-x.int64
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.nan-x.float32
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.nan-x.bool
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.nan-x.str
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.nan-x.category
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.nan-x.datetime64[us]
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.f64-x.float
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.f64-x.object
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.f64-x.int64
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.f64-x.float32
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.f64-x.bool
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.f64-x.str
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.f64-x.category
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.f64-x.datetime64[us]
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.nat-x.float
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.nat-x.object
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.nat-x.int64
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.nat-x.float32
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.nat-x.bool
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.nat-x.str
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.nat-x.category
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.nat-x.datetime64[us]
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.list-x-none.float
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.list-x-none.object
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.list-x-none.int64
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.list-x-none.float32
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.list-x-none.bool
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.list-x-none.str
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.list-x-none.category
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.list-x-none.datetime64[us]
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.none-x-y.float
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.none-x-y.object
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.none-x-y.int64
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.none-x-y.float32
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.none-x-y.bool
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.none-x-y.str
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.none-x-y.category
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.none-x-y.datetime64[us]
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.none.float
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.none.object
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.none.int64
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.none.float32
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.none.bool
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.none.str
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.none.category
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.none.datetime64[us]
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.x-none.none-x.float
+'float64 None:nan x:5.0'
+== dict.x-none.none-x.object
+'object None:nan x:5'
+== dict.x-none.none-x.int64
+'float64 None:nan x:5.0'
+== dict.x-none.none-x.float32
+'float32 None:nan x:5.0'
+== dict.x-none.none-x.bool
+'object None:nan x:True'
+== dict.x-none.none-x.str
+'str None:nan x:5'
+== dict.x-none.none-x.category
+'category None:nan x:5'
+== dict.x-none.none-x.datetime64[us]
+'datetime64[us] None:NaT x:2024-01-05 00:00:00'
+== dict.x-none.nan-x.float
+'float64 nan:6.0 x:5.0'
+== dict.x-none.nan-x.object
+'object nan:6 x:5'
+== dict.x-none.nan-x.int64
+'int64 nan:6 x:5'
+== dict.x-none.nan-x.float32
+'float32 nan:6.0 x:5.0'
+== dict.x-none.nan-x.bool
+'bool nan:True x:True'
+== dict.x-none.nan-x.str
+'str nan:6 x:5'
+== dict.x-none.nan-x.category
+'category nan:6 x:5'
+== dict.x-none.nan-x.datetime64[us]
+'datetime64[us] nan:2024-01-06 00:00:00 x:2024-01-05 00:00:00'
+== dict.x-none.f64-x.float
+'float64 nan:nan x:5.0'
+== dict.x-none.f64-x.object
+'object nan:nan x:5'
+== dict.x-none.f64-x.int64
+'float64 nan:nan x:5.0'
+== dict.x-none.f64-x.float32
+'float32 nan:nan x:5.0'
+== dict.x-none.f64-x.bool
+'object nan:nan x:True'
+== dict.x-none.f64-x.str
+'str nan:nan x:5'
+== dict.x-none.f64-x.category
+'category nan:nan x:5'
+== dict.x-none.f64-x.datetime64[us]
+'datetime64[us] nan:NaT x:2024-01-05 00:00:00'
+== dict.x-none.nat-x.float
+'float64 NaT:nan x:5.0'
+== dict.x-none.nat-x.object
+'object NaT:nan x:5'
+== dict.x-none.nat-x.int64
+'float64 NaT:nan x:5.0'
+== dict.x-none.nat-x.float32
+'float32 NaT:nan x:5.0'
+== dict.x-none.nat-x.bool
+'object NaT:nan x:True'
+== dict.x-none.nat-x.str
+'str NaT:nan x:5'
+== dict.x-none.nat-x.category
+'category NaT:nan x:5'
+== dict.x-none.nat-x.datetime64[us]
+'datetime64[us] NaT:NaT x:2024-01-05 00:00:00'
+== dict.x-none.list-x-none.float
+'float64 x:5.0 nan:6.0'
+== dict.x-none.list-x-none.object
+'object x:5 nan:6'
+== dict.x-none.list-x-none.int64
+'int64 x:5 nan:6'
+== dict.x-none.list-x-none.float32
+'float32 x:5.0 nan:6.0'
+== dict.x-none.list-x-none.bool
+'bool x:True nan:True'
+== dict.x-none.list-x-none.str
+'str x:5 nan:6'
+== dict.x-none.list-x-none.category
+'category x:5 nan:6'
+== dict.x-none.list-x-none.datetime64[us]
+'datetime64[us] x:2024-01-05 00:00:00 nan:2024-01-06 00:00:00'
+== dict.x-none.none-x-y.float
+'float64 None:nan x:5.0 y:nan'
+== dict.x-none.none-x-y.object
+'object None:nan x:5 y:nan'
+== dict.x-none.none-x-y.int64
+'float64 None:nan x:5.0 y:nan'
+== dict.x-none.none-x-y.float32
+'float32 None:nan x:5.0 y:nan'
+== dict.x-none.none-x-y.bool
+'object None:nan x:True y:nan'
+== dict.x-none.none-x-y.str
+'str None:nan x:5 y:nan'
+== dict.x-none.none-x-y.category
+'category None:nan x:5 y:nan'
+== dict.x-none.none-x-y.datetime64[us]
+'datetime64[us] None:NaT x:2024-01-05 00:00:00 y:NaT'
+== dict.x-none.none.float
+'float64 None:nan'
+== dict.x-none.none.object
+'object None:nan'
+== dict.x-none.none.int64
+'float64 None:nan'
+== dict.x-none.none.float32
+'float32 None:nan'
+== dict.x-none.none.bool
+'object None:nan'
+== dict.x-none.none.str
+'str None:nan'
+== dict.x-none.none.category
+'category None:nan'
+== dict.x-none.none.datetime64[us]
+'datetime64[us] None:NaT'
+== dict.review.untyped
+'float64 None:5.0 x:6.0'
+== dict.none-x.none-x.untyped
+'int64 None:5 x:6'
+== dict.none-x.nan-x.untyped
+'int64 nan:5 x:6'
+== dict.none-x.f64-x.untyped
+'int64 nan:5 x:6'
+== dict.none-x.nat-x.untyped
+'float64 NaT:nan x:6.0'
+== dict.none-x.list-x-none.untyped
+'int64 x:6 nan:5'
+== dict.none-x.none-x-y.untyped
+'float64 None:nan x:6.0 y:nan'
+== dict.none-x.none.untyped
+'float64 None:nan'
+== dict.nan-x.none-x.untyped
+'int64 None:5 x:6'
+== dict.nan-x.nan-x.untyped
+'int64 nan:5 x:6'
+== dict.nan-x.f64-x.untyped
+'int64 nan:5 x:6'
+== dict.nan-x.nat-x.untyped
+'float64 NaT:nan x:6.0'
+== dict.nan-x.list-x-none.untyped
+'int64 x:6 nan:5'
+== dict.nan-x.none-x-y.untyped
+'float64 None:nan x:6.0 y:nan'
+== dict.nan-x.none.untyped
+'float64 None:nan'
+== dict.f64-x.none-x.untyped
+'int64 None:5 x:6'
+== dict.f64-x.nan-x.untyped
+'int64 nan:5 x:6'
+== dict.f64-x.f64-x.untyped
+'int64 nan:5 x:6'
+== dict.f64-x.nat-x.untyped
+'float64 NaT:nan x:6.0'
+== dict.f64-x.list-x-none.untyped
+'int64 x:6 nan:5'
+== dict.f64-x.none-x-y.untyped
+'float64 None:nan x:6.0 y:nan'
+== dict.f64-x.none.untyped
+'float64 None:nan'
+== dict.nat-x.none-x.untyped
+'float64 None:nan x:6.0'
+== dict.nat-x.nan-x.untyped
+'float64 nan:nan x:6.0'
+== dict.nat-x.f64-x.untyped
+'float64 nan:nan x:6.0'
+== dict.nat-x.nat-x.untyped
+'int64 NaT:5 x:6'
+== dict.nat-x.list-x-none.untyped
+'float64 x:6.0 nan:nan'
+== dict.nat-x.none-x-y.untyped
+'float64 None:nan x:6.0 y:nan'
+== dict.nat-x.none.untyped
+'float64 None:nan'
+== dict.none-nan.none-x.untyped
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.nan-x.untyped
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.f64-x.untyped
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.nat-x.untyped
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.list-x-none.untyped
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.none-x-y.untyped
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.none-nan.none.untyped
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.x-none.none-x.untyped
+'float64 None:nan x:5.0'
+== dict.x-none.nan-x.untyped
+'int64 nan:6 x:5'
+== dict.x-none.f64-x.untyped
+'float64 nan:nan x:5.0'
+== dict.x-none.nat-x.untyped
+'float64 NaT:nan x:5.0'
+== dict.x-none.list-x-none.untyped
+'int64 x:5 nan:6'
+== dict.x-none.none-x-y.untyped
+'float64 None:nan x:5.0 y:nan'
+== dict.x-none.none.untyped
+'float64 None:nan'
+== dict.untyped.equal.none-nat
+'int64 NaT:10 NaT:11'
+== dict.untyped.equal.nat-nan
+'int64 NaT:10 NaT:11'
+== dict.untyped.equal.none-nan
+'int64 nan:10 nan:11'
+== dict.untyped.decimal-nan
+'float64 NaT:10.0 NaN:nan'
+== dict.untyped.complex-nan
+'float64 NaT:10.0 (nan+0j):nan'
+== dict.untyped.dated.'2024-01-01'
+'int64 2024-01-01:10 2024-01-01:10'
+== dict.untyped.dated.' '
+'float64 2024-01-01:nan  :nan'
+== dict.untyped.dated.' NaT '
+'float64 2024-01-01:nan  NaT :nan'
+== dict.untyped.dated.'NaT'
+'int64 2024-01-01:10 NaT:11'
+== dict.untyped.dated.''
+'int64 2024-01-01:10 :11'
+== dict.untyped.dated.'nan'
+'int64 2024-01-01:10 nan:11'
+== dict.untyped.dup.none-nat
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.untyped.dup.nat-nan
+!! ValueError: cannot reindex on an axis with duplicate labels
+== dict.untyped.nat-target
+('float64 NaT:nan NaT:nan', 'DatetimeIndex', False)
+== dict.untyped.identical
+('int64 None:10', np.int64(10))
+== dict.untyped.equal-float
+'int64 nan:10'
+== dict.untyped.equal-named
+('int64 nan:10 x:11', 'k')
+== dict.untyped.none.none.dt
+'int64 2024-01-01 00:00:00:11 NaT:10'
+== dict.untyped.none.none.obj
+'float64 None:nan x:nan'
+== dict.untyped.none.none.str
+'float64 x:nan NaT:nan'
+== dict.untyped.none.none.eqobj
+'float64 None:nan'
+== dict.untyped.none.none.list
+'int64 NaT:10 2024-01-01 00:00:00:11'
+== dict.untyped.none.none.single
+'int64 None:10'
+== dict.untyped.none.none.x
+'int64 nan:10 x:11'
+== dict.untyped.none.nan.dt
+'int64 2024-01-01 00:00:00:11 NaT:10'
+== dict.untyped.none.nan.obj
+'float64 nan:nan x:nan'
+== dict.untyped.none.nan.str
+'float64 x:nan NaT:nan'
+== dict.untyped.none.nan.eqobj
+'float64 nan:nan'
+== dict.untyped.none.nan.list
+'int64 NaT:10 2024-01-01 00:00:00:11'
+== dict.untyped.none.nan.single
+'int64 nan:10'
+== dict.untyped.none.nan.x
+'int64 nan:10 x:11'
+== dict.untyped.none.nat.dt
+'int64 2024-01-01 00:00:00:11 NaT:10'
+== dict.untyped.none.nat.obj
+'float64 NaT:10.0 x:nan'
+== dict.untyped.none.nat.str
+'float64 x:nan NaT:nan'
+== dict.untyped.none.nat.eqobj
+'int64 NaT:10'
+== dict.untyped.none.nat.list
+'int64 NaT:10 2024-01-01 00:00:00:11'
+== dict.untyped.none.nat.single
+'float64 NaT:nan'
+== dict.untyped.none.nat.x
+'float64 NaT:nan x:11.0'
+== dict.untyped.none.dec.dt
+'int64 2024-01-01 00:00:00:11 NaT:10'
+== dict.untyped.none.dec.obj
+'float64 NaN:nan x:nan'
+== dict.untyped.none.dec.str
+'float64 x:nan NaT:nan'
+== dict.untyped.none.dec.eqobj
+'float64 NaN:nan'
+== dict.untyped.none.dec.list
+'float64 NaN:nan 2024-01-01 00:00:00:11.0'
+== dict.untyped.none.dec.single
+'float64 NaN:nan'
+== dict.untyped.none.dec.x
+'float64 NaN:nan x:11.0'
+== dict.untyped.none.cpx.dt
+'int64 2024-01-01 00:00:00:11 NaT:10'
+== dict.untyped.none.cpx.obj
+'float64 (nan+0j):nan x:nan'
+== dict.untyped.none.cpx.str
+'float64 x:nan NaT:nan'
+== dict.untyped.none.cpx.eqobj
+'float64 (nan+0j):nan'
+== dict.untyped.nan.none.dt
+'int64 2024-01-01 00:00:00:11 NaT:10'
+== dict.untyped.nan.none.obj
+'float64 None:nan x:nan'
+== dict.untyped.nan.none.str
+'float64 x:nan NaT:nan'
+== dict.untyped.nan.none.eqobj
+'float64 None:nan'
+== dict.untyped.nan.none.list
+'int64 NaT:10 2024-01-01 00:00:00:11'
+== dict.untyped.nan.none.single
+'int64 None:10'
+== dict.untyped.nan.none.x
+'int64 nan:10 x:11'
+== dict.untyped.nan.nan.dt
+'int64 2024-01-01 00:00:00:11 NaT:10'
+== dict.untyped.nan.nan.obj
+'float64 nan:nan x:nan'
+== dict.untyped.nan.nan.str
+'float64 x:nan NaT:nan'
+== dict.untyped.nan.nan.eqobj
+'float64 nan:nan'
+== dict.untyped.nan.nan.list
+'int64 NaT:10 2024-01-01 00:00:00:11'
+== dict.untyped.nan.nan.single
+'int64 nan:10'
+== dict.untyped.nan.nan.x
+'int64 nan:10 x:11'
+== dict.untyped.nan.nat.dt
+'int64 2024-01-01 00:00:00:11 NaT:10'
+== dict.untyped.nan.nat.obj
+'float64 NaT:10.0 x:nan'
+== dict.untyped.nan.nat.str
+'float64 x:nan NaT:nan'
+== dict.untyped.nan.nat.eqobj
+'int64 NaT:10'
+== dict.untyped.nan.nat.list
+'int64 NaT:10 2024-01-01 00:00:00:11'
+== dict.untyped.nan.nat.single
+'int64 NaT:10'
+== dict.untyped.nan.nat.x
+'float64 NaT:nan x:11.0'
+== dict.untyped.nan.dec.dt
+'int64 2024-01-01 00:00:00:11 NaT:10'
+== dict.untyped.nan.dec.obj
+'float64 NaN:nan x:nan'
+== dict.untyped.nan.dec.str
+'float64 x:nan NaT:nan'
+== dict.untyped.nan.dec.eqobj
+'float64 NaN:nan'
+== dict.untyped.nan.dec.list
+'float64 NaN:nan 2024-01-01 00:00:00:11.0'
+== dict.untyped.nan.dec.single
+'float64 NaN:nan'
+== dict.untyped.nan.dec.x
+'float64 NaN:nan x:11.0'
+== dict.untyped.nan.cpx.dt
+'int64 2024-01-01 00:00:00:11 NaT:10'
+== dict.untyped.nan.cpx.obj
+'float64 (nan+0j):nan x:nan'
+== dict.untyped.nan.cpx.str
+'float64 x:nan NaT:nan'
+== dict.untyped.nan.cpx.eqobj
+'float64 (nan+0j):nan'
+== dict.untyped.nat.none.dt
+'int64 2024-01-01 00:00:00:11 NaT:10'
+== dict.untyped.nat.none.obj
+'float64 None:nan x:nan'
+== dict.untyped.nat.none.str
+'float64 x:nan NaT:nan'
+== dict.untyped.nat.none.eqobj
+'float64 None:nan'
+== dict.untyped.nat.none.list
+'int64 NaT:10 2024-01-01 00:00:00:11'
+== dict.untyped.nat.none.single
+'float64 None:nan'
+== dict.untyped.nat.none.x
+'float64 nan:nan x:11.0'
+== dict.untyped.nat.nan.dt
+'int64 2024-01-01 00:00:00:11 NaT:10'
+== dict.untyped.nat.nan.obj
+'float64 nan:nan x:nan'
+== dict.untyped.nat.nan.str
+'float64 x:nan NaT:nan'
+== dict.untyped.nat.nan.eqobj
+'float64 nan:nan'
+== dict.untyped.nat.nan.list
+'int64 NaT:10 2024-01-01 00:00:00:11'
+== dict.untyped.nat.nan.single
+'float64 nan:nan'
+== dict.untyped.nat.nan.x
+'float64 nan:nan x:11.0'
+== dict.untyped.nat.nat.dt
+'int64 2024-01-01 00:00:00:11 NaT:10'
+== dict.untyped.nat.nat.obj
+'float64 NaT:10.0 x:nan'
+== dict.untyped.nat.nat.str
+'float64 x:nan NaT:nan'
+== dict.untyped.nat.nat.eqobj
+'int64 NaT:10'
+== dict.untyped.nat.nat.list
+'int64 NaT:10 2024-01-01 00:00:00:11'
+== dict.untyped.nat.nat.single
+'int64 NaT:10'
+== dict.untyped.nat.nat.x
+'int64 NaT:10 x:11'
+== dict.untyped.nat.dec.dt
+'int64 2024-01-01 00:00:00:11 NaT:10'
+== dict.untyped.nat.dec.obj
+'float64 NaN:nan x:nan'
+== dict.untyped.nat.dec.str
+'float64 x:nan NaT:nan'
+== dict.untyped.nat.dec.eqobj
+'float64 NaN:nan'
+== dict.untyped.nat.dec.list
+'float64 NaN:nan 2024-01-01 00:00:00:11.0'
+== dict.untyped.nat.dec.single
+'float64 NaN:nan'
+== dict.untyped.nat.dec.x
+'float64 NaN:nan x:11.0'
+== dict.untyped.nat.cpx.dt
+'int64 2024-01-01 00:00:00:11 NaT:10'
+== dict.untyped.nat.cpx.obj
+'float64 (nan+0j):nan x:nan'
+== dict.untyped.nat.cpx.str
+'float64 x:nan NaT:nan'
+== dict.untyped.nat.cpx.eqobj
+'float64 (nan+0j):nan'
+== dict.untyped.dec.none.dt
+'float64 2024-01-01 00:00:00:11.0 NaT:nan'
+== dict.untyped.dec.none.obj
+'float64 None:nan x:nan'
+== dict.untyped.dec.none.str
+'float64 x:nan NaT:nan'
+== dict.untyped.dec.none.eqobj
+'float64 None:nan'
+== dict.untyped.dec.none.list
+'float64 NaT:nan 2024-01-01 00:00:00:11.0'
+== dict.untyped.dec.none.single
+'float64 None:nan'
+== dict.untyped.dec.none.x
+'float64 nan:nan x:11.0'
+== dict.untyped.dec.nan.dt
+'float64 2024-01-01 00:00:00:11.0 NaT:nan'
+== dict.untyped.dec.nan.obj
+'float64 nan:nan x:nan'
+== dict.untyped.dec.nan.str
+'float64 x:nan NaT:nan'
+== dict.untyped.dec.nan.eqobj
+'float64 nan:nan'
+== dict.untyped.dec.nan.list
+'float64 NaT:nan 2024-01-01 00:00:00:11.0'
+== dict.untyped.dec.nan.single
+'float64 nan:nan'
+== dict.untyped.dec.nan.x
+'float64 nan:nan x:11.0'
+== dict.untyped.dec.nat.dt
+'float64 2024-01-01 00:00:00:11.0 NaT:nan'
+== dict.untyped.dec.nat.obj
+'float64 NaT:nan x:nan'
+== dict.untyped.dec.nat.str
+'float64 x:nan NaT:nan'
+== dict.untyped.dec.nat.eqobj
+'float64 NaT:nan'
+== dict.untyped.dec.nat.list
+'float64 NaT:nan 2024-01-01 00:00:00:11.0'
+== dict.untyped.dec.nat.single
+'float64 NaT:nan'
+== dict.untyped.dec.nat.x
+'float64 NaT:nan x:11.0'
+== dict.untyped.dec.dec.dt
+'float64 2024-01-01 00:00:00:11.0 NaT:nan'
+== dict.untyped.dec.dec.obj
+'float64 NaN:10.0 x:nan'
+== dict.untyped.dec.dec.str
+'float64 x:nan NaT:nan'
+== dict.untyped.dec.dec.eqobj
+'int64 NaN:10'
+== dict.untyped.dec.dec.list
+'int64 NaN:10 2024-01-01 00:00:00:11'
+== dict.untyped.dec.dec.single
+'int64 NaN:10'
+== dict.untyped.dec.dec.x
+'int64 NaN:10 x:11'
+== dict.untyped.dec.cpx.dt
+'float64 2024-01-01 00:00:00:11.0 NaT:nan'
+== dict.untyped.dec.cpx.obj
+'float64 (nan+0j):nan x:nan'
+== dict.untyped.dec.cpx.str
+'float64 x:nan NaT:nan'
+== dict.untyped.dec.cpx.eqobj
+'float64 (nan+0j):nan'
+== align.dated.iso.loc
+[10.0, 20.0]
+== align.dated.iso.ctor
+[10, 20]
+== align.dated.iso.column
+[10, 20]
+== align.dated.blank.loc
+[nan, nan]
+== align.dated.blank.ctor
+[nan, nan]
+== align.dated.blank.column
+[nan, nan]
+== align.dated.month-blank.loc
+[nan, nan]
+== align.dated.month-blank.ctor
+[nan, nan]
+== align.dated.month-blank.column
+[nan, nan]
+== align.dated.nat.loc
+[10.0, nan]
+== align.dated.nat.ctor
+[10.0, nan]
+== align.dated.nat.column
+[10.0, nan]
+== align.dated.junk.loc
+[nan, nan]
+== align.dated.junk.ctor
+[nan, nan]
+== align.dated.junk.column
+[nan, nan]

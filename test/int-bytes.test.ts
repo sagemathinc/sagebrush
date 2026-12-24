@@ -32,7 +32,7 @@ test("int.from_bytes and int.to_bytes are linear", () => {
 // (padding costs nothing but the output: a negative value's padding is
 // written as 0xff, not made as a BigInt and its digits; with V8's heap
 // capped at 128 MiB, a 100 MB padded result, whose bytes live outside that
-// heap, still converts; daybreak2's limits finding on 6ce60e6b)
+// heap, still converts; the hardening review's limits finding on 6ce60e6b)
 test("int.to_bytes pads without making the padding as a number", () => {
   const src = [
     "n = 100_000_000",

@@ -15,7 +15,7 @@ the fix for redefinitions, and Resume by recompute.
 
 William's decisions are recorded under "Decisions" at the end. It follows
 William's "there's no rule that this has to be exactly a Jupyter notebook",
-and Astra's repeated review suggestion: reactive like marimo, with bounds on
+and the correctness review's repeated review suggestion: reactive like marimo, with bounds on
 recompute time.
 
 ## The goal
@@ -671,7 +671,7 @@ difference from plain Python: 15,000 notebooks from seed 1 with 6 steps
 concurrent edits (each needs its own invariant), Sage and Magma cells, and
 pyjs as the interpreter (the fuzzer runs CPython).
 
-**sagebrush-codex's and sagebrush-daybreak's review of 960105c (October 12).**
+**The Codex review's and the hardening review's review of 960105c (October 12).**
 Both reviewers focused on *when* code runs. Fixed:
 - Code that runs later than written reads the definition in force when it
   runs: function bodies, stored lambdas, generator expressions consumed
@@ -705,7 +705,7 @@ Both reviewers focused on *when* code runs. Fixed:
   read before a new definition, unconsumed walrus generators, and
   `__name__`/`__qualname__` prints.
 
-**Reviews of 3bc474f (sagebrush-codex REACT-3BC-1..8; sagebrush-daybreak
+**Reviews of 3bc474f (the Codex review REACT-3BC-1..8; the hardening review
 REACT-3BC-9..19, FUZZ-3BC-1; October 12).** Fixed:
 - *Running at once vs later.* Calls that consume what they are given
   (list, sum, sorted, ...) run it at once; other calls (map, iter) may keep
@@ -727,7 +727,7 @@ REACT-3BC-9..19, FUZZ-3BC-1; October 12).** Fixed:
 - *Hygiene.* Internal names avoid every identifier written in any cell;
   `global` names are found in any script and over continued lines.
 - *The internal names' map* is cleared when nothing needs renaming.
-- *Names (the lowering daybreak proposed).* A renamed def or class is made
+- *Names (the lowering the hardening review proposed).* A renamed def or class is made
   under its written name between `__sb_push__`/`__sb_pop__`, which keep
   and restore the previous binding and move the new one to its internal
   name. That replaces patching `__name__` afterwards. Decorators,

@@ -1,0 +1,253 @@
+sin none | ERR TypeError Symbolic function sin takes exactly 1 arguments (0 given)
+sin one more | ERR TypeError Symbolic function sin takes exactly 1 arguments (2 given)
+sin one more, numbers | ERR TypeError Symbolic function sin takes exactly 1 arguments (2 given)
+sin foo | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+sin foo, numbers | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+sin dont_call_method_on_arg | sin(x)
+sin hold | sin(x)
+cos none | ERR TypeError Symbolic function cos takes exactly 1 arguments (0 given)
+cos one more | ERR TypeError Symbolic function cos takes exactly 1 arguments (2 given)
+cos one more, numbers | ERR TypeError Symbolic function cos takes exactly 1 arguments (2 given)
+cos foo | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+cos foo, numbers | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+cos dont_call_method_on_arg | cos(x)
+cos hold | cos(x)
+tan none | ERR TypeError Symbolic function tan takes exactly 1 arguments (0 given)
+tan one more | ERR TypeError Symbolic function tan takes exactly 1 arguments (2 given)
+tan one more, numbers | ERR TypeError Symbolic function tan takes exactly 1 arguments (2 given)
+tan foo | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+tan foo, numbers | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+tan dont_call_method_on_arg | tan(x)
+tan hold | tan(x)
+cot none | ERR TypeError Symbolic function cot takes exactly 1 arguments (0 given)
+cot one more | ERR TypeError Symbolic function cot takes exactly 1 arguments (2 given)
+cot one more, numbers | ERR TypeError Symbolic function cot takes exactly 1 arguments (2 given)
+cot foo | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+cot foo, numbers | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+cot dont_call_method_on_arg | cot(x)
+cot hold | cot(x)
+sec none | ERR TypeError Symbolic function sec takes exactly 1 arguments (0 given)
+sec one more | ERR TypeError Symbolic function sec takes exactly 1 arguments (2 given)
+sec one more, numbers | ERR TypeError Symbolic function sec takes exactly 1 arguments (2 given)
+sec foo | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+sec foo, numbers | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+sec dont_call_method_on_arg | sec(x)
+sec hold | sec(x)
+csc none | ERR TypeError Symbolic function csc takes exactly 1 arguments (0 given)
+csc one more | ERR TypeError Symbolic function csc takes exactly 1 arguments (2 given)
+csc one more, numbers | ERR TypeError Symbolic function csc takes exactly 1 arguments (2 given)
+csc foo | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+csc foo, numbers | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+csc dont_call_method_on_arg | csc(x)
+csc hold | csc(x)
+arcsin none | ERR TypeError Symbolic function arcsin takes exactly 1 arguments (0 given)
+arcsin one more | ERR TypeError Symbolic function arcsin takes exactly 1 arguments (2 given)
+arcsin one more, numbers | ERR TypeError Symbolic function arcsin takes exactly 1 arguments (2 given)
+arcsin foo | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+arcsin foo, numbers | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+arcsin dont_call_method_on_arg | arcsin(x)
+arcsin hold | arcsin(x)
+asin none | ERR TypeError Symbolic function arcsin takes exactly 1 arguments (0 given)
+asin one more | ERR TypeError Symbolic function arcsin takes exactly 1 arguments (2 given)
+asin one more, numbers | ERR TypeError Symbolic function arcsin takes exactly 1 arguments (2 given)
+asin foo | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+asin foo, numbers | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+asin dont_call_method_on_arg | arcsin(x)
+asin hold | arcsin(x)
+arccos none | ERR TypeError Symbolic function arccos takes exactly 1 arguments (0 given)
+arccos one more | ERR TypeError Symbolic function arccos takes exactly 1 arguments (2 given)
+arccos one more, numbers | ERR TypeError Symbolic function arccos takes exactly 1 arguments (2 given)
+arccos foo | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+arccos foo, numbers | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+arccos dont_call_method_on_arg | arccos(x)
+arccos hold | arccos(x)
+arctan none | ERR TypeError Symbolic function arctan takes exactly 1 arguments (0 given)
+arctan one more | ERR TypeError Symbolic function arctan takes exactly 1 arguments (2 given)
+arctan one more, numbers | ERR TypeError Symbolic function arctan takes exactly 1 arguments (2 given)
+arctan foo | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+arctan foo, numbers | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+arctan dont_call_method_on_arg | arctan(x)
+arctan hold | arctan(x)
+atan none | ERR TypeError Symbolic function arctan takes exactly 1 arguments (0 given)
+atan one more | ERR TypeError Symbolic function arctan takes exactly 1 arguments (2 given)
+atan one more, numbers | ERR TypeError Symbolic function arctan takes exactly 1 arguments (2 given)
+atan foo | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+atan foo, numbers | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+atan dont_call_method_on_arg | arctan(x)
+atan hold | arctan(x)
+arccot none | ERR TypeError Symbolic function arccot takes exactly 1 arguments (0 given)
+arccot one more | ERR TypeError Symbolic function arccot takes exactly 1 arguments (2 given)
+arccot one more, numbers | ERR TypeError Symbolic function arccot takes exactly 1 arguments (2 given)
+arccot foo | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+arccot foo, numbers | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+arccot dont_call_method_on_arg | arccot(x)
+arccot hold | arccot(x)
+arcsec none | ERR TypeError Symbolic function arcsec takes exactly 1 arguments (0 given)
+arcsec one more | ERR TypeError Symbolic function arcsec takes exactly 1 arguments (2 given)
+arcsec one more, numbers | ERR TypeError Symbolic function arcsec takes exactly 1 arguments (2 given)
+arcsec foo | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+arcsec foo, numbers | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+arcsec dont_call_method_on_arg | arcsec(x)
+arcsec hold | arcsec(x)
+arccsc none | ERR TypeError Symbolic function arccsc takes exactly 1 arguments (0 given)
+arccsc one more | ERR TypeError Symbolic function arccsc takes exactly 1 arguments (2 given)
+arccsc one more, numbers | ERR TypeError Symbolic function arccsc takes exactly 1 arguments (2 given)
+arccsc foo | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+arccsc foo, numbers | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+arccsc dont_call_method_on_arg | arccsc(x)
+arccsc hold | arccsc(x)
+arctan2 none | ERR TypeError Symbolic function arctan2 takes exactly 2 arguments (0 given)
+arctan2 one more | ERR TypeError Symbolic function arctan2 takes exactly 2 arguments (3 given)
+arctan2 one more, numbers | ERR TypeError Symbolic function arctan2 takes exactly 2 arguments (3 given)
+arctan2 one less | ERR TypeError Symbolic function arctan2 takes exactly 2 arguments (1 given)
+arctan2 foo | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+arctan2 foo, numbers | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+arctan2 dont_call_method_on_arg | arctan2(x, x)
+arctan2 hold | arctan2(x, x)
+atan2 none | ERR TypeError Symbolic function arctan2 takes exactly 2 arguments (0 given)
+atan2 one more | ERR TypeError Symbolic function arctan2 takes exactly 2 arguments (3 given)
+atan2 one more, numbers | ERR TypeError Symbolic function arctan2 takes exactly 2 arguments (3 given)
+atan2 one less | ERR TypeError Symbolic function arctan2 takes exactly 2 arguments (1 given)
+atan2 foo | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+atan2 foo, numbers | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+atan2 dont_call_method_on_arg | arctan2(x, x)
+atan2 hold | arctan2(x, x)
+sinh none | ERR TypeError Symbolic function sinh takes exactly 1 arguments (0 given)
+sinh one more | ERR TypeError Symbolic function sinh takes exactly 1 arguments (2 given)
+sinh one more, numbers | ERR TypeError Symbolic function sinh takes exactly 1 arguments (2 given)
+sinh foo | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+sinh foo, numbers | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+sinh dont_call_method_on_arg | sinh(x)
+sinh hold | sinh(x)
+cosh none | ERR TypeError Symbolic function cosh takes exactly 1 arguments (0 given)
+cosh one more | ERR TypeError Symbolic function cosh takes exactly 1 arguments (2 given)
+cosh one more, numbers | ERR TypeError Symbolic function cosh takes exactly 1 arguments (2 given)
+cosh foo | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+cosh foo, numbers | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+cosh dont_call_method_on_arg | cosh(x)
+cosh hold | cosh(x)
+tanh none | ERR TypeError Symbolic function tanh takes exactly 1 arguments (0 given)
+tanh one more | ERR TypeError Symbolic function tanh takes exactly 1 arguments (2 given)
+tanh one more, numbers | ERR TypeError Symbolic function tanh takes exactly 1 arguments (2 given)
+tanh foo | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+tanh foo, numbers | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+tanh dont_call_method_on_arg | tanh(x)
+tanh hold | tanh(x)
+coth none | ERR TypeError Symbolic function coth takes exactly 1 arguments (0 given)
+coth one more | ERR TypeError Symbolic function coth takes exactly 1 arguments (2 given)
+coth one more, numbers | ERR TypeError Symbolic function coth takes exactly 1 arguments (2 given)
+coth foo | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+coth foo, numbers | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+coth dont_call_method_on_arg | coth(x)
+coth hold | coth(x)
+sech none | ERR TypeError Symbolic function sech takes exactly 1 arguments (0 given)
+sech one more | ERR TypeError Symbolic function sech takes exactly 1 arguments (2 given)
+sech one more, numbers | ERR TypeError Symbolic function sech takes exactly 1 arguments (2 given)
+sech foo | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+sech foo, numbers | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+sech dont_call_method_on_arg | sech(x)
+sech hold | sech(x)
+csch none | ERR TypeError Symbolic function csch takes exactly 1 arguments (0 given)
+csch one more | ERR TypeError Symbolic function csch takes exactly 1 arguments (2 given)
+csch one more, numbers | ERR TypeError Symbolic function csch takes exactly 1 arguments (2 given)
+csch foo | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+csch foo, numbers | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+csch dont_call_method_on_arg | csch(x)
+csch hold | csch(x)
+arcsinh none | ERR TypeError Symbolic function arcsinh takes exactly 1 arguments (0 given)
+arcsinh one more | ERR TypeError Symbolic function arcsinh takes exactly 1 arguments (2 given)
+arcsinh one more, numbers | ERR TypeError Symbolic function arcsinh takes exactly 1 arguments (2 given)
+arcsinh foo | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+arcsinh foo, numbers | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+arcsinh dont_call_method_on_arg | arcsinh(x)
+arcsinh hold | arcsinh(x)
+arccosh none | ERR TypeError Symbolic function arccosh takes exactly 1 arguments (0 given)
+arccosh one more | ERR TypeError Symbolic function arccosh takes exactly 1 arguments (2 given)
+arccosh one more, numbers | ERR TypeError Symbolic function arccosh takes exactly 1 arguments (2 given)
+arccosh foo | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+arccosh foo, numbers | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+arccosh dont_call_method_on_arg | arccosh(x)
+arccosh hold | arccosh(x)
+arctanh none | ERR TypeError Symbolic function arctanh takes exactly 1 arguments (0 given)
+arctanh one more | ERR TypeError Symbolic function arctanh takes exactly 1 arguments (2 given)
+arctanh one more, numbers | ERR TypeError Symbolic function arctanh takes exactly 1 arguments (2 given)
+arctanh foo | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+arctanh foo, numbers | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+arctanh dont_call_method_on_arg | arctanh(x)
+arctanh hold | arctanh(x)
+exp none | ERR TypeError Symbolic function exp takes exactly 1 arguments (0 given)
+exp one more | ERR TypeError Symbolic function exp takes exactly 1 arguments (2 given)
+exp one more, numbers | ERR TypeError Symbolic function exp takes exactly 1 arguments (2 given)
+exp foo | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+exp foo, numbers | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+exp dont_call_method_on_arg | e^x
+exp hold | e^x
+floor none | ERR TypeError Function_floor.__call__() missing 1 required positional argument: 'x'
+floor one more | ERR TypeError Function_floor.__call__() takes 2 positional arguments but 3 were given
+floor one more, numbers | ERR TypeError Function_floor.__call__() takes 2 positional arguments but 3 were given
+floor foo | floor(x)
+floor foo, numbers | 2
+floor dont_call_method_on_arg | floor(x)
+floor hold | floor(x)
+ceil none | ERR TypeError Function_ceil.__call__() missing 1 required positional argument: 'x'
+ceil one more | ERR TypeError Function_ceil.__call__() takes 2 positional arguments but 3 were given
+ceil one more, numbers | ERR TypeError Function_ceil.__call__() takes 2 positional arguments but 3 were given
+ceil foo | ceil(x)
+ceil foo, numbers | 2
+ceil dont_call_method_on_arg | ceil(x)
+ceil hold | ceil(x)
+sgn none | ERR TypeError Symbolic function sgn takes exactly 1 arguments (0 given)
+sgn one more | ERR TypeError Symbolic function sgn takes exactly 1 arguments (2 given)
+sgn one more, numbers | ERR TypeError Symbolic function sgn takes exactly 1 arguments (2 given)
+sgn foo | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+sgn foo, numbers | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+sgn dont_call_method_on_arg | sgn(x)
+sgn hold | sgn(x)
+sign none | ERR TypeError Symbolic function sgn takes exactly 1 arguments (0 given)
+sign one more | ERR TypeError Symbolic function sgn takes exactly 1 arguments (2 given)
+sign one more, numbers | ERR TypeError Symbolic function sgn takes exactly 1 arguments (2 given)
+sign foo | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+sign foo, numbers | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+sign dont_call_method_on_arg | sgn(x)
+sign hold | sgn(x)
+heaviside none | ERR TypeError Symbolic function heaviside takes exactly 1 arguments (0 given)
+heaviside one more | ERR TypeError Symbolic function heaviside takes exactly 1 arguments (2 given)
+heaviside one more, numbers | ERR TypeError Symbolic function heaviside takes exactly 1 arguments (2 given)
+heaviside foo | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+heaviside foo, numbers | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+heaviside dont_call_method_on_arg | heaviside(x)
+heaviside hold | heaviside(x)
+arg none | ERR TypeError Symbolic function arg takes exactly 1 arguments (0 given)
+arg one more | ERR TypeError Symbolic function arg takes exactly 1 arguments (2 given)
+arg one more, numbers | ERR TypeError Symbolic function arg takes exactly 1 arguments (2 given)
+arg foo | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+arg foo, numbers | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+arg dont_call_method_on_arg | arg(x)
+arg hold | arg(x)
+floor op foo | floor(x)
+ceil op foo | ceil(x)
+floor op two | ERR TypeError Function_floor.__call__() takes 2 positional arguments but 3 were given
+floor op none | ERR TypeError Function_floor.__call__() missing 1 required positional argument: 'x'
+floor op x=3/2 | 1
+floor op 3, x=2 | ERR TypeError Function_floor.__call__() got multiple values for argument 'x'
+floor op 1.5 | 1
+floor op 1, self=2 | ERR TypeError Function_floor.__call__() got multiple values for argument 'self'
+floor x=3/2 | 1
+ceil x=3/2 | 2
+floor 3, x=2 | ERR TypeError Function_floor.__call__() got multiple values for argument 'x'
+ceil 1, self=3 | ERR TypeError Function_ceil.__call__() got multiple values for argument 'self'
+floor self=3 | ERR TypeError Function_floor.__call__() got multiple values for argument 'self'
+floor x=1, self=2 | ERR TypeError Function_floor.__call__() got multiple values for argument 'self'
+floor 1, 2, x=3 | ERR TypeError Function_floor.__call__() got multiple values for argument 'x'
+floor x=x | floor(x)
+floor x=1, foo=2 | 1
+floor 1, 2, self=3 | ERR TypeError Function_floor.__call__() got multiple values for argument 'self'
+function exp (x, x) | exp(x, x)
+function exp nargs=2 | exp(x, x)
+function exp foo | ERR TypeError __call__() got an unexpected keyword argument 'foo'
+collect psi | psi(x)
+collect gamma | gamma(x)
+collect exp (x, x) | exp(x, x)
+collect sin | sin(x)
+sin operator == function | (True, True)
+function psi | psi(x)

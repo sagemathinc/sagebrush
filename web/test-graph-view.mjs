@@ -95,7 +95,7 @@ try {
       writeFileSync(join(process.env.GRAPH_SHOT, `graph-view-${i}.png`), Buffer.from(shot.data, "base64"));
     }
   }
-  // astra's CORR-4D6: "Lay out again" with nothing moved ends on the first
+  // the correctness review's CORR-4D6: "Lay out again" with nothing moved ends on the first
   // picture with iterations given (4) and with loops of size 2 and labels,
   // the range covering them as Python's does (5); a reciprocal pair far
   // from the origin is offset by 1.2% of its own extent (3); a picture with

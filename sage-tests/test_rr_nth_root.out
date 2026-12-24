@@ -1,0 +1,14 @@
+5/1024 5914414820595527/144115188075855872 7298788444961061/36028797018963968
+-6616031387289075/70368744177664 2885713987830335/4398046511104 7149018786131517/2251799813685248
+2.00000000000000 -2.00000000000000 2.00000000000000 2.15443469003188e-107 1.00000000000000e154
+1.07150860718627e301 -6.12360413832168e200
+0.000000000000000 -0.000000000000000 -0.000000000000000 +infinity -infinity NaN
+-0.00000000000000000 -infinity +infinity NaN
+ValueError: taking an even root of a negative number
+ValueError: taking an even root of a negative number
+ValueError: taking an even root of a negative number
+ValueError: n must be positive
+ValueError: n must be positive
+ValueError: taking an even root of a negative number
+ValueError: taking an even root of a negative number
+ValueError: n must be positive

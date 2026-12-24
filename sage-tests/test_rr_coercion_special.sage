@@ -2,7 +2,7 @@
 # rounding mode, both signs and orders (each operand rounded into the result's
 # field first), and powers between RealField(p), Python floats and RDF with
 # zero, unit, negative, NaN and infinite bases and exponents (by
-# @sagebrush-astra; RR's own powers, p = 53, are left to sage-real-special-gaps)
+# @the correctness review; RR's own powers, p = 53, are left to sage-real-special-gaps)
 def show(label, f, scale=0):
     try:
         r=f()

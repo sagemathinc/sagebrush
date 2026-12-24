@@ -1,5 +1,5 @@
 # readlines' hint by special-method lookup: the type's attribute, bound by its own
-# __get__ (astra's descriptor_hints probe, CORR-606-3)
+# __get__ (the correctness review's descriptor_hints probe, CORR-606-3)
 import io, tempfile, os
 log=[]
 class Normal:
@@ -53,7 +53,7 @@ finally:
 
 # The lookup is CPython's _PyType_Lookup: neither a metaclass's __dict__ or
 # __mro__, nor its __get__, is consulted; a descriptor's __get__ is its type's raw
-# attribute, called as __get__(a, obj, type), and one set to None fails (astra's
+# attribute, called as __get__(a, obj, type), and one set to None fails (the correctness review's
 # special_edges probe, CORR-DC0-1; StaticHint's message, which names the lambda
 # by its qualified name, is python-call-qualname's)
 import io as _io
@@ -100,7 +100,7 @@ for cls in [DictHint,MroHint,DescrHint,StaticHint,ClassHint,NoneHint]:
     print(cls.__name__,result,repr(f.read()))
 
 # Metaclass properties for __dict__ and __mro__, on the hint's type and on the
-# descriptor's, are not consulted either (astra's meta_properties probe,
+# descriptor's, are not consulted either (the correctness review's meta_properties probe,
 # CORR-5E8-1): the MRO and the class dicts are read raw.
 import io as _io2
 

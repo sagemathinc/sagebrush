@@ -2,12 +2,12 @@
 // A board's tour across its pages (mount.ts, William's B4): → and ← go
 // through every page's intro and steps, and the caption, its arrows with
 // it, is shown on every page of a board of pages, a page without an intro
-// saying its title (astra's UI-118-2, friction 9); the document's intro is
+// saying its title (the correctness review's UI-118-2, friction 9); the document's intro is
 // the first page's when it has none (friction 7); a file dropped on
 // /board/ has its own caption, not the welcome's (friction 7); and the
 // reader's moves made while a page is still being drawn are made in turn,
 // from where it lands, the caption, page, picker and address agreeing
-// (astra's UI-118-1), and none of them made, nor its page drawn, in another
+// (the correctness review's UI-118-1), and none of them made, nor its page drawn, in another
 // document loaded or dropped meanwhile.  Serve web/dist first (python3 web/serve.py 8765), then
 //   node web/board/test-tour.mjs
 import { spawn } from "node:child_process";
@@ -64,7 +64,7 @@ try {
   // a board dropped on /board/: its own caption, not the welcome's and its tour (friction 7)
   // (?workspace=0: a dropped file opens in the board shown, the in-place path whose races this
   // tests (the library's); with the workspace it is uploaded instead, test-workspace-upload.mjs)
-  await send("Page.navigate", { url: `${base}board/?runner=0&workspace=0` });
+  await send("Page.navigate", { url: `${base}board/?runner=0&gate=0&workspace=0` });
   if (!(await until(`${B}?.snapshot().items.length > 0`, 60000))) throw new Error("the board did not open");
   check((await state()).where === "11 steps", "(the welcome says its tour: 11 steps): " + (await state()).where);
   const DROP = { title: "Mine", intro: "My own intro", pages: [{ title: "First", nodes: [note("a")], steps: [step("a"), step("a", 2)] }, { title: "Second", nodes: [note("b")] }] };
@@ -169,7 +169,7 @@ try {
 
   // another document (loaded, or a file dropped) while the last one's page
   // is still drawn: that page not drawn over it, the last one's waiting
-  // move dropped, and the new one's moves not waiting for it (astra's
+  // move dropped, and the new one's moves not waiting for it (the correctness review's
   // replacement probe, on 3df6006)
   {
   const original={title:'Original',pages:[{title:'A',nodes:[note('a')],steps:[step('a')]},{title:'B',nodes:[note('b')],steps:[step('b'),step('b','2')]}]};

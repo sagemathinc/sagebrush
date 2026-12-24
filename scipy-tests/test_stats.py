@@ -118,7 +118,7 @@ out("corpus binom.stats(n, p, mvsk)", lambda: st.binom.stats(250, 0.01, moments=
 out("corpus cauchy.ppf(x, 0, 1)", lambda: st.cauchy.ppf(np.array([0.9, 0.99, 0.999]), 0, 1))
 out("corpus levy.ppf(1-x, 0, 1)", lambda: st.levy.ppf(1 - np.array([0.9, 0.99, 0.999]), 0, 1))
 
-# (daybreak3's review of #494: B2, support() broadcast and masked; B3, a parameter given twice; B4, rvs's domain and
+# (the hardening review's review of #494: B2, support() broadcast and masked; B3, a parameter given twice; B4, rvs's domain and
 # size; and the samplers SciPy's numbers come from: norm's standard_normal, levy's inversion of a uniform draw)
 out("t.support(array)", lambda: st.t.support(np.array([1.0, -1.0])))
 out("norm.support(scale=array)", lambda: st.norm.support(scale=np.array([1.0, -1.0])))
@@ -143,7 +143,7 @@ out("t.rvs(-1)", lambda: st.t.rvs(-1, size=1, random_state=0))
 out("binom.rvs(10, 1.5)", lambda: st.binom.rvs(10, 1.5, random_state=0))
 out("norm.rvs(loc=[0,1,2], size=2)", lambda: st.norm.rvs(loc=[0, 1, 2], size=2, random_state=0))
 out("levy.rvs(scale=[1, -1])", lambda: st.levy.rvs(scale=[1, -1], random_state=0))
-# (daybreak3's R1 and R2: the default random_state, NumPy's global stream as np.random.seed sets it; a size that
+# (the hardening review's R1 and R2: the default random_state, NumPy's global stream as np.random.seed sets it; a size that
 # isn't an integer)
 np.random.seed(11)
 out("norm.rvs() global", lambda: st.norm.rvs())
@@ -154,15 +154,15 @@ out("levy.rvs(size=2) global", lambda: st.levy.rvs(size=2))
 out("norm.rvs(Generator)", lambda: st.norm.rvs(size=2, random_state=np.random.default_rng(5)))
 for sz in (2.5, "3", (2, 1.5)):
     out("norm.rvs(size=%r)" % (sz,), lambda: st.norm.rvs(size=sz, random_state=0))
-# (daybreak3's second R2: an array size, a scalar bool refused, a bool inside a sequence, NumPy integers)
+# (the hardening review's second R2: an array size, a scalar bool refused, a bool inside a sequence, NumPy integers)
 for sz in (np.array([2, 3]), np.array(2), np.bool_(True), True, (2, True), np.array([1.5]), [2, np.int32(3)], np.int64(4)):
     out("norm.rvs(size=%r)" % (sz,), lambda: st.norm.rvs(size=sz, random_state=0))
-# (daybreak3's third R2: a bool array and a 2-d array are refused; an int8 array and an empty one are sizes)
+# (the hardening review's third R2: a bool array and a 2-d array are refused; an int8 array and an empty one are sizes)
 for sz in (np.array([[2, 3]]), np.array(True), np.array([True, False]), np.array([2, 3], dtype=np.int8), np.array([], dtype=int)):
     out("norm.rvs(size=%r)" % (sz,), lambda: st.norm.rvs(size=sz, random_state=0))
 
 
-# (the whole table of size inputs, @sagebrush's list: each as SciPy takes or refuses it, for norm and levy, whose
+# (the whole table of size inputs, the coordinator's list: each as SciPy takes or refuses it, for norm and levy, whose
 # samplers Sagebrush has)
 SIZES = [
     3, 0, np.int64(3), np.int32(2), True, False, np.bool_(True), 2.0, 2.5, np.float64(2.0), -1,

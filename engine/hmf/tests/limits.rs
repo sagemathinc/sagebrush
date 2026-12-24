@@ -1,5 +1,5 @@
 //! Work and allocation limits are checked before the work they bound
-//! (@sagebrush-daybreak's review of 3ae9456): each reproducer of the
+//! (the hardening review agent's review of 3ae9456): each reproducer of the
 //! report, which must now be answered or refused at once.
 
 use sagebrush_hmf::defnew::Newspaces;

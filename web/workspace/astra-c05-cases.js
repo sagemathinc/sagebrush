@@ -1,4 +1,4 @@
-// astra's browser probes on c05ffd53 (CORR-C05-1/2), from /scratch/sagebrush-reviews/evidence/durability-detect-c05-astra/browser-cases.js:
+// the correctness review's browser probes on c05ffd53 (CORR-C05-1/2), from a review evidence folder:
 // the three hook cases verbatim; the fourth inverted (see it)
 import * as W from './ws.js';import * as S from './stores.js';
 export async function run(){const out=[];const w=await W.Workspace.open({name:'astrac05',mainName:'astrac05main'}),e=await w.create('/n.ipynb'),db=await S.openHistoryDb();
@@ -10,7 +10,7 @@ export async function run(){const out=[];const w=await W.Workspace.open({name:'a
   await h.appending;const rows=(await h.loadInitial()).patches;
   out.push([took===false&&!error&&!invokes,'serialization hook refused without invoking or throwing: '+JSON.stringify({mode,measured,took,error,invokes,rows})]);
  }
- // (this one inverted, the only change: under the strict 8 MiB that @sagebrush decided for LIMIT-C05-1, a first
+ // (this one inverted, the only change: under the strict 8 MiB that the coordinator decided for LIMIT-C05-1, a first
  // entry past it is refused, its precheck and final admission one limit (CORR-C05-1); HISTORY_ENTRY_MAX is gone)
  const h=new S.IdbPatchStore(db,e.ref+'large'),d={time:'large',patch:'x'.repeat(4*2**20+100)};const len=JSON.stringify(d).length,before=S.historyBacklog(),took=h.append(d),charge=2*len+S.ENTRY_OVERHEAD;
  out.push([took===false,'empty-backlog first entry past the strict 8 MiB of charge refused: '+JSON.stringify({before,len,charge,normalCap:S.HISTORY_BACKLOG.bytes,took})]);await h.appending;w.close();db.close();return out;}

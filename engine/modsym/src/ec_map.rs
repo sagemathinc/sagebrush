@@ -249,15 +249,20 @@ fn sturm_bound(n: u64) -> Result<u64, String> {
 /// nonzero) for every given r (every good prime up to the Sturm bound, at
 /// least) therefore proves b_r = a_r: X is the eigenvector of these
 /// eigenvalues, not of another eigenform sharing the first few.
+///
+/// Because T_r X = b_r X holds exactly (above), it suffices to compare the
+/// two sides at ONE generator g0 with X(g0) != 0 mod p: (X o T_r)(g0) =
+/// b_r X(g0), so b_r = a_r mod p, hence b_r = a_r.  This costs one Hecke
+/// image per r instead of one per generator.
 fn all_eigenvalues_match(pres: &Presentation, x: &[BigInt], aps: &[(u64, i64)], p: u64, sturm: u64) -> Result<(), String> {
     let pb = BigInt::from(p);
     let psi: Vec<u64> = pres.sym_of_gen.iter().map(|&(i, neg)| {
         let v = x[i as usize].mod_floor_big(&pb).to_u64().unwrap();
         if neg { (p - v) % p } else { v }
     }).collect();
-    if psi.iter().all(|&v| v == 0) {
+    let Some(g0) = psi.iter().position(|&v| v != 0) else {
         return Err("the modular symbol map vanishes modulo the check prime".into());
-    }
+    };
     for &(q, a) in aps {
         if q > sturm.max(2) && q > 100 {
             continue;
@@ -265,12 +270,10 @@ fn all_eigenvalues_match(pres: &Presentation, x: &[BigInt], aps: &[(u64, i64)], 
         sagebrush_interrupt::check();
         let h = crate::linalg::heilbronn(q as i64);
         let am = a.rem_euclid(p as i64) as u64;
-        for g in 0..pres.m as u32 {
-            let img = Space::hecke_image(pres, &h, g);
-            let s = img.iter().fold(0i128, |acc, &(g2, c)| (acc + c as i128 * psi[g2 as usize] as i128).rem_euclid(p as i128)) as u64;
-            if s != (am as u128 * psi[g as usize] as u128 % p as u128) as u64 {
-                return Err(format!("the eigenvalue of T_{} is not the a_q given ({}): these are not the newform's of this level", q, a));
-            }
+        let img = Space::hecke_image(pres, &h, g0 as u32);
+        let s = img.iter().fold(0i128, |acc, &(g2, c)| (acc + c as i128 * psi[g2 as usize] as i128).rem_euclid(p as i128)) as u64;
+        if s != (am as u128 * psi[g0] as u128 % p as u128) as u64 {
+            return Err(format!("the eigenvalue of T_{} is not the a_q given ({}): these are not the newform's of this level", q, a));
         }
     }
     Ok(())
@@ -385,6 +388,24 @@ mod tests {
         b[0].1 += 1;
         assert!(ec_map(37, &b).is_err());
         assert!(ec_map(37, &aps([0, 0, 1, -1, 0], 37)).is_ok());
+    }
+
+    /// A wrong a_q beyond the primes that cut out the kernel is refused by
+    /// the eigenvalue check (here a_13 of 37a1, and a_97 of 389a1, both
+    /// past the q the kernel needs), so the one-generator comparison keeps
+    /// the guarantee of checking every generator.
+    #[test]
+    fn refuses_a_wrong_later_eigenvalue() {
+        for (a, n, q) in [([0, 0, 1, -1, 0], 37u64, 13u64), ([0, 1, 1, -2, 0], 389, 97)] {
+            let good = aps(a, n);
+            let m = ec_map(n, &good).unwrap();
+            assert!(!m.hecke_primes.contains(&q), "{} {}", n, q);
+            let mut bad = good.clone();
+            let e = bad.iter_mut().find(|e| e.0 == q).unwrap();
+            e.1 = if e.1 > 0 { e.1 - 1 } else { e.1 + 1 };
+            let err = ec_map(n, &bad).err().unwrap();
+            assert!(err.contains(&format!("T_{}", q)), "{}", err);
+        }
     }
 
     /// X(H_1(X_0(N), Z)) = cycles * Z: every {0, b/d} with gcd(d, N) = 1

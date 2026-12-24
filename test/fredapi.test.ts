@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 // lib/fredapi.py, lib/yfinance.py and lib/_sbdata_live.py (design-data-access
-// r3.1, step 1; grader's frozen controls C1-C12, K11, K12, K13's lib scan and
+// r3.1, step 1; the test review's frozen controls C1-C12, K11, K12, K13's lib scan and
 // the four bridge edges), in one interpreter with pandas' package set, against
 // a synthetic page: a liveData host that answers from synthetic series and a
 // synthetic catalog, as the page's admission and the relay would, holding its
@@ -217,7 +217,7 @@ test("fredapi, yfinance and the live-data bridge against a synthetic page", asyn
   }
   assert.equal(page.requests.length, 0);
 
-  // grader's r691 pins.  N3 and Y1: a Stop while live_data waits is a KeyboardInterrupt in Python, and it is that
+  // the test review's r691 pins.  N3 and Y1: a Stop while live_data waits is a KeyboardInterrupt in Python, and it is that
   // one, consumed: the next statements run, no Ctrl-C left pending
   reset();
   page.answer = () => {

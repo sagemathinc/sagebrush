@@ -1,4 +1,4 @@
-# Copied unchanged from CPython 3.14 Lib/copyreg.py (PSF License; see cdn/LICENSE-CPython.txt).
+# Adapted from CPython 3.14 Lib/copyreg.py (PSF License; see cdn/LICENSE-CPython.txt).
 """Helper to provide extensibility for pickle.
 
 This is only useful to add pickle support for extension types defined in
@@ -64,8 +64,9 @@ def _reduce_ex(self, proto):
     for base in cls.__mro__:
         if hasattr(base, '__flags__') and not base.__flags__ & _HEAPTYPE:
             break
-        # (pyjs: a built-in type has no __flags__, and its __new__ no
-        # __self__; a float subclass was pickled as a bare object)
+        # (pyjs: a built-in type has no __flags__, and one without a
+        # __new__ of its own is named by its module; a float subclass was
+        # pickled as a bare object)
         if base.__module__ == 'builtins' and base is not object:
             break
         new = base.__new__

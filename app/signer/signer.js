@@ -14,7 +14,9 @@ window.__SB_SIGNER_RAN__ = true;
   if (!probe) return;
   const status = document.getElementById("status");
   if (location.search.includes("probe=")) { status.textContent = "probe: reported"; return; }
-  const invoke = window.__TAURI__?.core?.invoke;
+  // (the app's IPC: Tauri's own __TAURI_INTERNALS__; the app's pages have no window.__TAURI__ global)
+  const i = window.__TAURI_INTERNALS__;
+  const invoke = (cmd, args) => i.invoke(cmd, args);
   (async () => {
     let timedOut = false;
     const hung = setTimeout(() => { timedOut = true; location.replace(location.pathname + "?probe=hung"); }, 8000);

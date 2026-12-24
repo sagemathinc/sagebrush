@@ -24,10 +24,10 @@
 // bound, at b4.
 //
 // Inert until bound: every route answers 404 unless REMOTE_CHAL_KEY (the challenge key, a secret) and REMOTE_ACCOUNTS
-// (who may enroll: comma-separated account ids, a secret; empty, nobody; REMOTE_TIERS adds CoCalc tiers) are set, so
-// merging this changes no deployment until the bindings are added (step b4, by @sagebrush).  Unauthenticated routes
+// (who may enroll: comma-separated account ids, a secret; empty, nobody) are set, so
+// merging this changes no deployment until the bindings are added (step b4, by the coordinator).  Unauthenticated routes
 // are rate-limited per IP (REMOTE_PREAUTH) before any D1 work, when that binding is present.
-import { sessionResult, authTier, sha256Hex, hmac, same, accountHash, type ShareEnv, type Ctx, type D1Stmt } from "../share/server.ts";
+import { sessionResult, sha256Hex, hmac, same, accountHash, type ShareEnv, type Ctx, type D1Stmt } from "../share/server.ts";
 import { capsFor, ENGINE_CAP, ENGINE_ENTRIES } from "./relay-caps.ts";
 
 export interface RemoteEnv extends ShareEnv {
@@ -36,12 +36,8 @@ export interface RemoteEnv extends ShareEnv {
   /** (b4b, DEV) instead of a secret of its own: the challenge key derived from SESSION_KEY (chalKey()), when this is
    * exactly CHAL_DERIVE; any other value, or none, derives nothing */
   REMOTE_CHAL_DERIVE?: string;
-  /** who may enroll a remote: comma-separated CoCalc account ids (a secret; unset or empty: nobody) */
+  /** who may enroll a remote: comma-separated account ids (a secret; unset or empty: nobody) */
   REMOTE_ACCOUNTS?: string;
-  /** who else may: comma-separated CoCalc membership tiers, matched exactly against the account's tier as authTier()
-   * reads it (fresh from CoCalc, or cached within LIMITS_TTL, 600 s); unset or empty: none.  So who has such a tier is
-   * decided in CoCalc, without a deploy, and a tier taken away there stops counting here within 600 s */
-  REMOTE_TIERS?: string;
   /** per IP, before authentication */
   REMOTE_PREAUTH?: { limit(o: { key: string }): Promise<{ success: boolean }> };
   /** the relay: a RemoteRelay Durable Object per remote (relay.ts), bound at b4 */
@@ -75,7 +71,7 @@ const b64url = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g,
 const unb64url = (s: string) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (s.length % 4)) % 4)), (c) => c.charCodeAt(0));
 const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
 
-/** All three bindings, or inert (astra's B106-PREAUTH-3: the per-IP limit is mandatory, never skipped). */
+/** All three bindings, or inert (the correctness review's B106-PREAUTH-3: the per-IP limit is mandatory, never skipped). */
 function enabled(env: RemoteEnv): boolean {
   return !!(env.SHARE_DB && hasChalKey(env) && env.REMOTE_ACCOUNTS !== undefined && env.REMOTE_PREAUTH);
 }
@@ -85,8 +81,8 @@ function enabled(env: RemoteEnv): boolean {
 // derived key is the challenge HMAC's only (CHAL_TAG-prefixed messages): never stored, logged or returned, and
 // SESSION_KEY's own uses (sign-in's "oauth\n" HMAC, sessions) are unchanged.  Which key is configuration only (the
 // bindings), never the request's: a configured REMOTE_CHAL_KEY is the key, always, and one configured but empty or not
-// a string is inert (404), never a fall back to the derived key; nothing ever retries with another key (astra's b4b
-// design conditions).  Deriving a key authorizes no account: allowed() (REMOTE_ACCOUNTS, REMOTE_TIERS) still gates
+// a string is inert (404), never a fall back to the derived key; nothing ever retries with another key (the correctness review's b4b
+// design conditions).  Deriving a key authorizes no account: allowed() (REMOTE_ACCOUNTS) still gates
 // approval and admission.
 // Assumed: SESSION_KEY stays a high-entropy secret; rotating it changes the derived key, so outstanding challenges
 // (30 s) fail.
@@ -106,14 +102,9 @@ async function chalKey(env: RemoteEnv): Promise<string> {
   return b64url(new Uint8Array(bits));
 }
 const listOf = (v: string | undefined) => (v ?? "").split(",").map((s) => s.trim()).filter(Boolean);
-/** Whether this signed-in account may enroll and use remotes: listed in REMOTE_ACCOUNTS, or holding a tier listed in
- * REMOTE_TIERS (authTier(): never a stale or client-given tier; no tier, or CoCalc not answering, is no) */
+/** Whether this signed-in account may enroll and use remotes: listed in REMOTE_ACCOUNTS (exactly; nothing else counts) */
 async function allowed(env: RemoteEnv, s: { id: string; session: string }): Promise<boolean> {
-  if (listOf(env.REMOTE_ACCOUNTS).includes(s.id)) return true;
-  const tiers = listOf(env.REMOTE_TIERS);
-  if (!tiers.length) return false;
-  const tier = await authTier(env, s);
-  return tier !== null && tiers.includes(tier);
+  return listOf(env.REMOTE_ACCOUNTS).includes(s.id);
 }
 async function preauth(req: Request, env: RemoteEnv): Promise<boolean> {
   if (!env.REMOTE_PREAUTH) return false;
@@ -121,7 +112,7 @@ async function preauth(req: Request, env: RemoteEnv): Promise<boolean> {
   return (await env.REMOTE_PREAUTH.limit({ key: ip })).success;
 }
 /**
- * A request body's text, at most bodyBytes, or null (astra's B106-BODY-2): a Content-Length over the cap is refused
+ * A request body's text, at most bodyBytes, or null (the correctness review's B106-BODY-2): a Content-Length over the cap is refused
  * before any of it is read; without one (or with a false one), the stream is read a chunk at a time, counted, and
  * cancelled as soon as it passes the cap, never read to its end.
  */
@@ -372,7 +363,7 @@ async function activate(req: Request, env: RemoteEnv, ctx: Ctx): Promise<Respons
 <form method="post" action="/remote/activate"><input type="hidden" name="code" value="${esc(code!)}"><button name="decision" value="approve">Approve</button><button name="decision" value="deny">Deny</button></form>`);
   }
   // (the slots: at most `registered` per account and kind, not revoked.  This read only words the answer; the cap
-  // itself is the INSERT's own guard below, in the batch's one transaction (astra's B106-SLOT-1: two approvals that
+  // itself is the INSERT's own guard below, in the batch's one transaction (the correctness review's B106-SLOT-1: two approvals that
   // both read registered - 1 here can't both insert))
   const full = () => page("Connect a computer", `<p>This account already has ${REMOTE_LIMITS.registered} ${d.kind}s: revoke one first.</p>`, 409);
   const n = await db.prepare("SELECT COUNT(*) AS n FROM remotes WHERE account = ?1 AND kind = ?2 AND revoked IS NULL").bind(s.id, d.kind).first<{ n: number }>();
@@ -403,7 +394,7 @@ async function activate(req: Request, env: RemoteEnv, ctx: Ctx): Promise<Respons
 // ---- the challenge (the relay's admission, b2: verified in the Worker before any Durable Object is touched)
 
 /**
- * An enrolled remote that may connect: not revoked, and its account neither being deleted nor deleted (astra's
+ * An enrolled remote that may connect: not revoked, and its account neither being deleted nor deleted (the correctness review's
  * B106-PURGE-4 follow-up: between a purge's start and its retried removal of the remotes, their keys must not
  * authenticate).  Null otherwise; the challenge and its verification answer alike either way.
  */
@@ -668,11 +659,11 @@ export async function handleRemote(req: Request, env: RemoteEnv, ctx: Ctx): Prom
  * An account's remotes, deleted with it (web/share's purge): remoteDeletes are the statements, [] where 0009 isn't
  * applied yet, for the purge's final batch, so they commit in the same transaction as its completion (no remote can
  * outlive it); purgeRemotes runs them on their own, when the purge starts, after it has marked the account deleting.
- * Any failure but a missing 0009 throws, and the purge stays where it was, to be retried (astra's B106-PURGE-4).  An
+ * Any failure but a missing 0009 throws, and the purge stays where it was, to be retried (the correctness review's B106-PURGE-4).  An
  * approval meanwhile inserts nothing: its INSERT refuses an account being deleted or deleted (activate).
  */
 /**
- * Revoke, in its relay, every remote of an account, before its rows go (astra's #109 purge finding): the relay's
+ * Revoke, in its relay, every remote of an account, before its rows go (the correctness review's #109 purge finding): the relay's
  * durable `revoked` write is what ends its live legs and refuses any admission already past the Worker's checks (the
  * relay rechecks it after its own awaits); deleting the D1 rows alone would leave connected legs forwarding.  Throws if
  * a relay can't be reached, so the purge stays where it is and is retried.  Nothing to do without the relay's binding.

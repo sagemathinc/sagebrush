@@ -10,7 +10,7 @@
 export const WRAPPER_VERSION = "sbtx-wrapper-2";
 export const MAX_CODE = 65536;            // bytes (UTF-8) of code per item (plan r4 section 8)
 export const MAX_RESULT = 16384;          // bytes (UTF-8) of one \sage result
-// a string's UTF-8 length, the one byte measure of every cap here and in the executor (astra C2, astra3 S1-A3-3);
+// a string's UTF-8 length, the one byte measure of every cap here and in the executor (the correctness review C2, the correctness review S1-A3-3);
 // a lone surrogate counts 3, as TextEncoder writes it (U+FFFD)
 export function utf8len(s) {
   let n = 0;
@@ -24,7 +24,7 @@ export function utf8len(s) {
 // without `deps` (an older one) is used as before. Real SageTeX doesn't track a helper either (its .sout keys on the
 // .sage code alone): this is Sagebrush's own guarantee.
 export const DEPS_MAX = 1000;
-/** All the recorded files' bytes read to check or record them, in all (astra's DEP-READ-1): past it, not checked */
+/** All the recorded files' bytes read to check or record them, in all (the correctness review's DEP-READ-1): past it, not checked */
 export const DEPS_BYTES = 64 * 2 ** 20;
 /** A recorded path: relative, its segments neither empty nor "." nor "..", no backslash or control character. */
 export function safeRel(p) {
@@ -56,7 +56,7 @@ export async function sha256hex(bytes) {
 /** The first recorded file now changed or gone (its path), "over" if the budget ran out first, or null. */
 /** A file of `size` bytes (its stat) read whole: `readAt(buf, at)` reads into `buf` from offset `at` and returns how
  * many bytes (0 at the end). Read to the end, at most one byte past `size`: a file that grew or shrank since its stat
- * (a short read, a prefix) is null, never hashed (astra's DEP-READ-1 r2). */
+ * (a short read, a prefix) is null, never hashed (the correctness review's DEP-READ-1 r2). */
 export function readComplete(readAt, size) {
   const buf = new Uint8Array(size + 1);
   let n = 0;
@@ -131,7 +131,7 @@ export function itemOf(e) {
   if (e.k === "sage") {
     const it = { mode: e.mode, opts: e.opts || [] };
     if (e.err) { it.err = e.err; if (e.name) it.name = String(e.name).slice(0, 64); } else it.code = e.code;
-    // (astra4 S1E01-A2: \sageplot's options are applied, or the item is refused before it runs, visibly)
+    // (the correctness review S1E01-A2: \sageplot's options are applied, or the item is refused before it runs, visibly)
     if (!it.err && it.mode === "plot") { const o = plotOptions(it.opts); if (o.ignored.length) { it.err = "plotopts"; it.name = o.ignored.join(", "); } }
     return it;
   }
@@ -171,13 +171,13 @@ const WHY = {
 export const whyRejected = (it) => (WHY[it.err] ? WHY[it.err](it) : "the code can't be read") + ": not run";
 
 // the state the page sent for item n, if it is for this very item (its key); otherwise "not run"
-// a math region's failed or blocked items, shown after the formula (astra4 S1E01-A1: a boxed "?" alone hides why)
+// a math region's failed or blocked items, shown after the formula (the correctness review S1E01-A1: a boxed "?" alone hides why)
 export function mathFailHtml(fails, esc) {
   return fails.map((f) => chip(f.st, esc, true, f.n)).join("");
 }
 // \sageplot's options (graphicx-style keys): width and height with a length or a fraction of \textwidth,
 // \linewidth or \columnwidth are applied, bounded; anything else is shown as ignored, never silently dropped
-// (astra4 S1E01-A2). -> { style, ignored: [text] }
+// (the correctness review S1E01-A2). -> { style, ignored: [text] }
 const UNITS = { cm: "cm", mm: "mm", in: "in", pt: "pt", bp: "pt", em: "em", ex: "ex", px: "px" };
 export function plotOptions(opts) {
   const dims = {}, ignored = [];
@@ -195,7 +195,7 @@ export function plotOptions(opts) {
     if (v !== null && dims[m[1]] === undefined) dims[m[1]] = v;
     else ignored.push(kv);   // (unsupported, malformed, or the same key twice)
   }
-  // (an explicit height is kept whatever the order; height:auto only when none is given, astra4 S1E02-A2)
+  // (an explicit height is kept whatever the order; height:auto only when none is given, the correctness review S1E02-A2)
   const css = [];
   if (dims.width !== undefined) css.push("width:" + dims.width);
   if (dims.height !== undefined) css.push("height:" + dims.height);
@@ -205,7 +205,7 @@ export function plotOptions(opts) {
 // a results file's states (`sagebrush latex run`: [{key, s, latex?, src?, msg?}]) for these items, in order, as long
 // as each is for the very item at its place (its key) and every one before it is too; only ok, error and blocked
 // states, with the fields the renderer shows (each checked again where it is shown: inlineHtml, mathPart).
-// Past that prefix (code changed since the Run), an item keeps its last value, "stale" (@sagebrush's Q3 ruling, Nov 8:
+// Past that prefix (code changed since the Run), an item keeps its last value, "stale" (the coordinator's Q3 ruling, Nov 8:
 // the last values, marked stale, never "…" while the code is stale): the saved ok result of the same code, in order
 // (an item whose code is unchanged, after an edit above it), or else the one at its place if that is of the same kind
 // and its code is in the document no more (an item edited in place). A new item, or one whose last Run failed, is
@@ -255,7 +255,7 @@ export const STALE_TITLE = "Changed since the last Run: Shift+Enter or Run updat
 export const RUN_HINT = "not run yet (press Run or Shift+Enter)";
 /** The same while presenting, where a slide has no Run button and Shift+Enter runs the code (present.ts). */
 export const PRESENT_RUN_HINT = "not run yet (press Shift+Enter)";
-/** Why an item a Run didn't reach keeps its value from an earlier one (@sagebrush's ruling and board's words, Nov 12),
+/** Why an item a Run didn't reach keeps its value from an earlier one (the coordinator's ruling and board's words, Nov 12),
  *  by the reason the Run wrote (run-core keepLast, the results file's `why`): after a failed item, the Run stopped, or
  *  the session ended. Only these are shown as such a value's title. */
 export const KEPT = {

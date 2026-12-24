@@ -1,4 +1,4 @@
-// ci: web-sync.1 order=55 runner=bun
+// ci: web-sync.1 order=55 runner=bun solo
 // web/workspace/checkpoint.ts, BH-0b-2a (BH-0 server design r9 §5.2, §6.2, §7; the implementation map r2, a5cccbe9):
 // the exact cut, the checkpoint record and its exact hash, an install's checks with the bytes they hold, the outcome of
 // a registration from the server's answer, and the split of a batch to the rooms the server names.  Through the real
@@ -44,7 +44,7 @@ const line = [batch(1, [A]), batch(2, [B]), batch(3, [C])];
 {
   const r = exactCut(codec, line, 3, C.time);
   check(r.ok && canon(r.graph.value({ time: C.time })) === canon(v3), "exactCut: a line, cut at its last batch's last envelope: ok, its value the whole history's");
-  // astra's probe: A/B/C, cut at patch1 (A), at_seq 3: refused, A isn't batch 3's last envelope
+  // the correctness review's probe: A/B/C, cut at patch1 (A), at_seq 3: refused, A isn't batch 3's last envelope
   const p = exactCut(codec, line, 3, A.time);
   check(!p.ok && p.why === "last", "exactCut: astra's A/B/C probe, cut at A with at_seq 3: refused (last): " + J(p.ok ? "ok" : p.why));
   // the last envelope of ANOTHER seq (batch 2's) named with at_seq 3
@@ -53,7 +53,7 @@ const line = [batch(1, [A]), batch(2, [B]), batch(3, [C])];
   // a missing batch of the prefix
   const m = exactCut(codec, [line[0], line[2]], 3, C.time);
   check(!m.ok && m.why === "missing", "exactCut: a batch of the prefix missing: refused (missing)");
-  // (the grader's T3) a duplicated seq where one is missing (1, 2, 2, 4 at at_seq 4): the count is right, the order isn't
+  // (the test review's T3) a duplicated seq where one is missing (1, 2, 2, 4 at at_seq 4): the count is right, the order isn't
   const D0 = mk("clientA", [C.time], v3, docOf(["x = 1", "y = 2", "z = 3", "d"]));
   const dup = exactCut(codec, [line[0], line[1], batch(2, [C]), batch(4, [D0])], 4, D0.time);
   check(!dup.ok && dup.why === "missing", "exactCut: seqs 1, 2, 2, 4 at at_seq 4: refused (missing): " + J(dup.ok ? "ok" : dup.why));
@@ -118,7 +118,7 @@ const line = [batch(1, [A]), batch(2, [B]), batch(3, [C])];
   let threw = false;
   try { await makeCheckpoint(codec, liar, C.time); } catch { threw = true; }
   check(threw, "makeCheckpoint: a record whose hash isn't its value's isn't made (checked again before it is returned)");
-  // (the grader's T2) the blob's maximum, exactly: a record of exactly CHECKPOINT_BLOB_MAX bytes is made, one byte more
+  // (the test review's T2) the blob's maximum, exactly: a record of exactly CHECKPOINT_BLOB_MAX bytes is made, one byte more
   // isn't (the record's bytes = a fixed part + the cell's input, measured here)
   const one = (n) => { const g = new PatchGraph({ codec }), tt = encodePatchId(++clock, "clientM"); g.add([{ time: tt, parents: [], patch: codec.makePatch(codec.fromString(""), codec.fromString(J({ type: "cell", id: "c0", input: "x".repeat(n) }))), userId: 0, wall: clock }]); return { g, tt }; };
   const s0 = one(10), fixed = (await makeCheckpoint(codec, s0.g, s0.tt)).bytes - 10;
@@ -171,10 +171,10 @@ const line = [batch(1, [A]), batch(2, [B]), batch(3, [C])];
   const probe = new PatchGraph({ codec });
   probe.add([ck.record, C, L]);
   check(probe.needsMoreHistory() === true, "(the late pre-cut fixture: patchflow says needsMoreHistory)");
-  // the actual combined graph (astra): the device's own rows are part of what is checked
+  // the actual combined graph (the correctness review): the device's own rows are part of what is checked
   const O = mk("clientD", [A.time], v1, docOf(["mine", "x = 1"]));
   await no(d, ck.blob, tail, "needs_more_history", "the device's own pre-cut row in the combined graph", [O]);
-  // (astra's CK-M1) the tail's bound counts PATCHES (the server's unit), not batches: 1000 patches in one batch are
+  // (the correctness review's CK-M1) the tail's bound counts PATCHES (the server's unit), not batches: 1000 patches in one batch are
   // within it, 1001 aren't (a batch may hold 2000), refused before any graph; the same split across two batches
   const chainOf = (n, from, client) => { const out = []; let prev = from; for (let i = 0; i < n; i++) { const p = { time: encodePatchId(++clock, client), parents: [prev], patch: codec.makePatch(v3, v3), userId: 0, wall: clock }; out.push(p); prev = p.time; } return out; };
   const k1000 = chainOf(1000, C.time, "clientK"), k1001 = chainOf(1001, C.time, "clientL");
@@ -186,7 +186,7 @@ const line = [batch(1, [A]), batch(2, [B]), batch(3, [C])];
   check(!two1001.ok && two1001.why === "bounds" && two1001.ledger.maxHeld === 0, "checkCheckpoint: 500 + 501 patches across two batches: refused (bounds) before any graph");
   const two1000 = await checkCheckpoint(codec, d, ck.blob, [acceptedBatch(3, [C, ...k1000.slice(1, 500)], 1), acceptedBatch(4, k1000.slice(500), 1)]);
   check(two1000.ok || two1000.why !== "bounds", "checkCheckpoint: 500 + 500 across two batches: within the bound");
-  // (astra's CK-M3; the grader's T7) a record whose causal fields aren't a list of distinct patch ids is refused as
+  // (the correctness review's CK-M3; the test review's T7) a record whose causal fields aren't a list of distinct patch ids is refused as
   // a record, never an exception, and nothing is held after; so is a tail the graph throws on
   const nine = Array.from({ length: 9 }, (_, i) => encodePatchId(clock - 100 - i, "clientN"));
   for (const [what, change] of [["parents 42", { parents: 42 }], ["parents {}", { parents: {} }], ["a non-string parent", { parents: [1] }], ["a parent that isn't a patch id", { parents: ["x"] }],
@@ -202,7 +202,7 @@ const line = [batch(1, [A]), batch(2, [B]), batch(3, [C])];
   let oddR, oddThrew = null;
   try { oddR = await checkCheckpoint(codec, d, ck.blob, [odd]); } catch (e) { oddThrew = String(e); }
   check(!oddThrew && oddR && !oddR.ok && oddR.why === "tail" && oddR.ledger.total() === 0, "checkCheckpoint: a tail patch the graph throws on: refused (tail), nothing held: " + J(oddThrew ?? { why: oddR.why, held: oddR.ledger.total() }));
-  // (astra's CK-M2; the grader's T8) the bytes held are counted as taken, the device's own rows included: B = the blob
+  // (the correctness review's CK-M2; the test review's T8) the bytes held are counted as taken, the device's own rows included: B = the blob
   // + the tail's charge + the local rows' JSON bytes; a 1 MiB local edit makes B over 1 MiB, the graph's copy is
   // exactly those bytes
   const N0 = mk("clientD", [C.time], v3, docOf(["x = 1", "y = 2", "z = 3", "n0"]));
@@ -215,7 +215,7 @@ const line = [batch(1, [A]), batch(2, [B]), batch(3, [C])];
   const wl = new Work();
   await checkCheckpoint(codec, d, ck.blob, tail, [big], wl);
   check(wl.work === held && wl.maxHeld >= 2 * held, "checkCheckpoint: …its working copy grew by every row it added, the local edit's included, to exactly B (" + held + "): " + J({ work: wl.work, maxHeld: wl.maxHeld }));
-  // (the grader's C5-C11) the decoded values are measured after EACH public call: on a decision accepted, exactly
+  // (the test review's C5-C11) the decoded values are measured after EACH public call: on a decision accepted, exactly
   // once after the record's add, once after each tail batch's and each local row's, and once after needsMoreHistory,
   // valueUnavailable, value and hashOf (1 + |tail| + |local| + 4), each add's after its working-copy charge; the
   // record counted last
@@ -226,13 +226,13 @@ const line = [batch(1, [A]), batch(2, [B]), batch(3, [C])];
   const trR = await checkCheckpoint(codec, d, ck.blob, tail2, loc2, tr);
   const want = ["incoming", "work", "values", ...[...tail2, ...loc2].flatMap(() => ["work", "values"]), "values", "values", "values", "values", "record"];
   check(trR.ok && J(tr.seq) === J(want) && tr.seq.filter((n) => n === "values").length === 1 + tail2.length + loc2.length + 4, "checkCheckpoint: the values measured after each public call, in order (" + (1 + tail2.length + loc2.length + 4) + "): " + J({ ok: trR.ok || trR.why, seq: tr.seq }));
-  // (the grader's T13) the local rows are charged in UTF-8 bytes, not UTF-16 units: a non-ASCII edit
+  // (the test review's T13) the local rows are charged in UTF-8 bytes, not UTF-16 units: a non-ASCII edit
   const wide = mk("clientD", [C.time], v3, docOf(["x = 1", "y = 2", "z = 3", "é€𝄞".repeat(50000)]));
   const wideBytes = Buffer.byteLength(J(wide));
   check(wideBytes !== J(wide).length, "(the non-ASCII fixture: its UTF-8 bytes aren't its UTF-16 length)");
   const withWide = await checkCheckpoint(codec, d, ck.blob, tail, [wide]);
   check(withWide.ok && withWide.B === ck.blob.length + tail[0].charge + wideBytes, "checkCheckpoint: a non-ASCII local edit is charged its UTF-8 bytes: " + J({ B: withWide.B, want: ck.blob.length + tail[0].charge + wideBytes }));
-  // (the grader's T10) exactly the local bounds are within them
+  // (the test review's T10) exactly the local bounds are within them
   const atRows = await checkCheckpoint(codec, d, ck.blob, tail, Array.from({ length: LOCAL_ROWS_MAX }, () => C));
   check(atRows.ok || atRows.why !== "bounds", `checkCheckpoint: exactly ${LOCAL_ROWS_MAX} local rows: within the bound: ` + J(atRows.ok ? "ok" : atRows.why));
   const padded = (pad) => ({ ...N0, pad });
@@ -243,7 +243,7 @@ const line = [batch(1, [A]), batch(2, [B]), batch(3, [C])];
   check(ab.ok || ab.why !== "bounds", "checkCheckpoint: local rows of exactly LOCAL_BYTES_MAX bytes: within the bound: " + J(ab.ok ? "ok" : ab.why));
   const ob = await checkCheckpoint(codec, d, ck.blob, tail, [padded("p".repeat(LOCAL_BYTES_MAX - base0 + 1))]);
   check(!ob.ok && ob.why === "bounds" && ob.ledger.maxHeld === 0, "checkCheckpoint: one byte more: refused (bounds) before any graph");
-  // (the grader's T12, astra's narrow item) a local row that can't be measured (a BigInt): refused (local), never a
+  // (the test review's T12, the correctness review's narrow item) a local row that can't be measured (a BigInt): refused (local), never a
   // rejection, nothing held; and a throw inside the decision (a codec whose merge3 throws): refused, nothing held
   let bigintR, bigintThrew = null;
   try { bigintR = await checkCheckpoint(codec, d, ck.blob, tail, [{ ...N0, meta: { big: 1n } }]); } catch (e) { bigintThrew = String(e); }
@@ -265,7 +265,7 @@ const line = [batch(1, [A]), batch(2, [B]), batch(3, [C])];
   check(withLocal.ok && withLocal.head === hashOf(fullValue([A, B, C, N])), "checkCheckpoint: the device's own row after the tail: usable, the combined value");
 }
 
-// ---- what a decision's graph holds between calls (map r2 G as amended for 0b-2a, astra's DESIGN OK 56082e29): measured
+// ---- what a decision's graph holds between calls (map r2 G as amended for 0b-2a, the correctness review's DESIGN OK 56082e29): measured
 // after each public call, capped at RETAINED_MAX_B x B.  Not what a call allocates while it runs (TRANSIENT-BUDGET).
 {
   const doc1 = (s) => codec.fromString(J({ type: "cell", id: "c", input: s }));
@@ -283,7 +283,7 @@ const line = [batch(1, [A]), batch(2, [B]), batch(3, [C])];
     try { r = await checkCheckpoint(codec, d, ck.blob, [acceptedBatch(2, ps, chargeOf(ps))], local, l); } catch (e) { r = { ok: false, why: "threw: " + String(e), ledger: l, B: NaN }; }
     return { r, l, ck, ps, root };
   };
-  // (astra's chain: a 100,000-character value and 50 one-character edits)
+  // (the correctness review's chain: a 100,000-character value and 50 one-character edits)
   let text = "A".repeat(100000);
   const chain = (root) => { const out = []; let parent = root.time, val = doc1(text), t2 = text; for (let i = 0; i < 50; i++) { t2 += "X"; const next = doc1(t2); const p = { time: encodePatchId(++clock, "clientZ"), parents: [parent], patch: codec.makePatch(val, next) }; out.push(p); parent = p.time; val = next; } return out; };
   const c = await install(doc1(text), chain);
@@ -292,18 +292,18 @@ const line = [batch(1, [A]), batch(2, [B]), batch(3, [C])];
   const plain = new PatchGraph({ codec });
   if (c.r.ok) { plain.add([c.r.record, ...c.ps]); plain.needsMoreHistory(); plain.valueUnavailable(); plain.value(); }
   check(c.r.ok && heldValues(codec, plain).count >= 50 && heldValues(codec, plain).bytes > RETAINED_MAX_B * c.r.B, "(with patchflow's default caches the same work holds " + heldValues(codec, plain).count + " values, past the cap: so the cap above sees checkCheckpoint's own graph)");
-  // exactCut's own graph (the grader's Z8): after its decision, one value held, not one per edit
+  // exactCut's own graph (the test review's Z8): after its decision, one value held, not one per edit
   const prefix = [acceptedBatch(1, [c.root], 1), acceptedBatch(2, c.ps, 1)];
   const ec = exactCut(codec, prefix, 2, c.ps.at(-1).time);
   check(ec.ok && heldValues(codec, ec.graph).count <= 1, "exactCut (the grader's Z8: its own graph): after its decision over the chain, values held: " + (ec.ok ? heldValues(codec, ec.graph).count : ec.why));
-  // the grader's Z6c: the valueCache is one of the stores; patchflow fills it on its apply-all path (a codec without
+  // the test review's Z6c: the valueCache is one of the stores; patchflow fills it on its apply-all path (a codec without
   // merge3: the notebook codec's own base, history.js createImmerDbCodec(SCHEMA)), one value per version; the scratch
   // graphs keep none, patchflow's defaults keep them
   const applyAll = createImmerDbCodec(SCHEMA);
   const sv = scratchGraph(applyAll), dv = new PatchGraph({ codec: applyAll });
   for (const g of [sv, dv]) { g.add([c.root, ...c.ps]); for (const p of c.ps.slice(0, 10)) g.version(p.time); g.value(); }
   check(sv.valueCache.size === 0 && dv.valueCache.size >= 10, `scratchGraph: patchflow's valueCache after 10 versions: ${sv.valueCache.size} (its defaults: ${dv.valueCache.size})`);
-  // (astra's eight concurrent heads, children of the cut: their merge holds many values between calls) refused, nothing held
+  // (the correctness review's eight concurrent heads, children of the cut: their merge holds many values between calls) refused, nothing held
   const heads = (root) => Array.from({ length: 8 }, (_, i) => ({ time: encodePatchId(++clock, "clientH" + i), parents: [root.time], patch: codec.makePatch(doc1(text), doc1(text + "h" + i)) }));
   const h8 = await install(doc1(text), heads);
   check(!h8.r.ok && h8.r.why === "bounds" && h8.r.ledger.total() === 0 && h8.l.values > RETAINED_MAX_B * h8.r.B, `checkCheckpoint: astra's eight concurrent heads (quiescent holding ${h8.l.values} B > ${RETAINED_MAX_B}B, B ${h8.r.B}): refused (bounds), nothing held`);
@@ -325,7 +325,7 @@ const line = [batch(1, [A]), batch(2, [B]), batch(3, [C])];
   const atCap = await exact(0), underCap = await exact(1);
   check(atCap && atCap.r.ok && atCap.l.values === RETAINED_MAX_B * atCap.r.B, "checkCheckpoint: values held exactly RETAINED_MAX_B x B: accepted: " + J(atCap && { ok: atCap.r.ok, values: atCap.l.values, B: atCap.r.B }));
   check(underCap && !underCap.r.ok && underCap.r.why === "bounds" && underCap.r.ledger.total() === 0, "checkCheckpoint: B one byte smaller (the same values now past the cap): refused (bounds), nothing held");
-  // the grader's Z11: the values are charged in UTF-8 bytes
+  // the test review's Z11: the values are charged in UTF-8 bytes
   const wide = cells(["é€𝄞".repeat(20000)]);
   const g = scratchGraph(codec);
   const wroot = { time: encodePatchId(++clock, "clientW"), parents: [], patch: codec.makePatch(codec.fromString(""), wide), userId: 0 };
@@ -389,7 +389,7 @@ const line = [batch(1, [A]), batch(2, [B]), batch(3, [C])];
   check(splitPrefix(rows, 0, 1 << 30, who).kind === "required" && splitPrefix(rows, 1000, prefixCharge(rows, 1, who) - 1, who).kind === "required", "splitPrefix: no patch fits a room: required");
   const huge = [{ cseq: 1, id: rows[0].id, parents: [], size: TAIL_ITEM_CAP }];
   check(splitPrefix(huge, 1000, 10, who).kind === "stop", "splitPrefix: one patch that can't fit an empty tail: stop (never retried forever)");
-  // (the grader's T1) a patch whose charge is exactly TAIL_ITEM_CAP fits an empty tail: required (a checkpoint makes
+  // (the test review's T1) a patch whose charge is exactly TAIL_ITEM_CAP fits an empty tail: required (a checkpoint makes
   // room); one byte more never fits: stop.  The patch is found exactly: its client's length moves the charge by a byte
   const exactly = (target) => {
     for (let L = 1; L <= 64; L++) {

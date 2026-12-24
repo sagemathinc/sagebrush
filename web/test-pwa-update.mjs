@@ -1,4 +1,4 @@
-// ci: web-sync.2 order=20 chrome
+// ci: web-sync.2 order=20 chrome solo
 // A deploy while a notebook is open (HARD-813-1): a page opened before it
 // keeps running its worker, whose library chunks (web/lib-chunks.mts) are
 // named by that build, and the deploy replaced lib/ and the service worker
@@ -133,7 +133,7 @@ function makeCleanup(h) {
     if (h.front) { h.front.closeAllConnections?.(); h.front.close(); }
     await h.mf?.dispose();
     await sleep(300);
-    if (h.profile) rmSync(h.profile, { recursive: true, force: true });
+    if (h.profile) rmSync(h.profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   };
 }
 /** Whether `url` answers 200 within `ms`: {ok} or {ok: false, why}, never a hang (LIMIT-PWA103-3). */
@@ -197,7 +197,7 @@ async function siteReady(url, ms = READY_MS) {
   {
     let t = 0;
     const clock = () => t, tick = async (d) => { t += d; };
-    // (astra's probe: every call takes 29 s and answers no; until(x, 90 s) with 30 s calls)
+    // (the correctness review's probe: every call takes 29 s and answers no; until(x, 90 s) with 30 s calls)
     const slow = makeUntil(async (_, deadline) => { t += Math.min(29_000, deadline); return undefined; }, tick, 30_000, clock);
     ok((await slow("x", 90_000)) === false && t <= 90_000 + 30_000, `(self-check) until with 29 s calls ends by its bound of 90 + 30 s (virtual ${t} ms)`);
     // (the last call starts 1 ms before the cutoff, and nothing answers it: it gets only the time left to the wall)
@@ -397,7 +397,7 @@ try {
   const last = "[...document.querySelectorAll('.cell')].filter(c => c.querySelector('textarea').value.trim()).at(-1)";
   const runCode = cellRunner({
     start: (code) => ev(`(() => { const cs = [...document.querySelectorAll('.cell')]; let c = cs.at(-1); if (c.querySelector('textarea').value.trim()) { document.querySelector('#add').click(); c = [...document.querySelectorAll('.cell')].at(-1); } const ta = c.querySelector('textarea'); ta.value = ${JSON.stringify(code)}; ta.dispatchEvent(new Event('input', {bubbles: true})); c.querySelector('[data-a=run]').click(); })()`),
-    finished: () => until(`(() => /\\[\\d+\\]/.test(${last}.querySelector('.n').textContent))()`, 90000),
+    finished: () => until(`(() => ${last}.querySelector('.time').textContent.endsWith(' ms'))()`, 90000),
     output: () => ev(`${last}.querySelector('.out').textContent`),
     diagnose,
     fail: (why) => ok(false, why),
@@ -431,7 +431,7 @@ try {
   out = await runCode("from sage_all import factor\nprint(factor(2**64 + 1))");
   ok(out.includes("274177 * 67280421310721") && seen.r2.some((s) => /\/lib\/sage\.src\..* 200$/.test(s)), "...and Sage's library, first used now: " + JSON.stringify(out));
   out = await runCode("import _matlab_sparse");
-  ok(/ImportError: Could not fetch the Python library's matlab modules/.test(out) && !/offline/.test(out) && !/internal error/.test(out) && seen.r2.some((s) => /\/lib\/matlab\.src\..* 404$/.test(s)), "a chunk found nowhere (not in R2 either) is an ImportError that says which part: " + JSON.stringify(out.slice(-200)));
+  ok(/ImportError: Could not fetch the Python library's matlab-sparse modules/.test(out) && !/offline/.test(out) && !/internal error/.test(out) && seen.r2.some((s) => /\/lib\/matlab-sparse\.src\..* 404$/.test(s)), "a chunk found nowhere (not in R2 either) is an ImportError that says which part: " + JSON.stringify(out.slice(-200)));
   ws.close();
 } catch (e) {
   failures++;

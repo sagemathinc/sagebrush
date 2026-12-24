@@ -1,4 +1,4 @@
-// A published document, opened read only (/?tex-doc=, boot.ts; the articles' links: William, Nov 4, and @sagebrush's
+// A published document, opened read only (/?tex-doc=, boot.ts; the articles' links: William, Nov 4, and the coordinator's
 // ruling): its preview and its source, nothing copied. "Edit a copy" makes the visitor's own copy, "/LaTeX
 // articles/<name>.tex" (or "<name> (2).tex", ...: the first name not taken), and opens that, as an example is ("make a
 // copy on first edit", as the books). Only a path of this site under /articles/ (DOC_PATH: no other origin, no "..",
@@ -69,7 +69,7 @@ export async function openDoc(kit: Kit, root: HTMLElement, path: string, ws: Wor
 }
 
 /** A response's body, at most `max` bytes: null past it. Read chunk by chunk, and cancelled at the chunk that crosses
- * `max`, so an oversized body is never kept or copied whole (astra, DOC656-FETCH-1); a Content-Length over `max` refuses
+ * `max`, so an oversized body is never kept or copied whole (the correctness review, DOC656-FETCH-1); a Content-Length over `max` refuses
  * it before any read, but is only that early hint: a body without one, or longer than its header says, is counted. */
 export async function readCapped(r: Response, max: number): Promise<Uint8Array | null> {
   if (Number(r.headers.get("content-length")) > max) { await r.body?.cancel().catch(() => {}); return null; }

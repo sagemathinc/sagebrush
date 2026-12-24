@@ -38,9 +38,13 @@ test("expat_corpus.json: recorded on CPython 3.14.10's expat 2.9.0 by the commit
   for (const g of ["well-formed", "line-ends", "malformed", "encoded", "protocol", "handlers", "namespaces", "amplification", "amplification-defaults", "long"]) assert.ok(groups.has(g), g);
 });
 
-test("CPython's own pyexpat replays the recording, every case", () => {
-  const v = py(["-c", "import sys, pyexpat; print(sys.version.split()[0], pyexpat.EXPAT_VERSION)"]).trim();
-  assert.equal(v.split(" ")[1], corpus.provenance.expat, `python3 ${v}: the oracle is CPython 3.14.10 (expat 2.9.0)`);
+// (the recording's provenance: the machine's CPython, when it is the oracle (3.14.10 with its bundled expat 2.9.0),
+// replays it. Another python3 (another version, or 3.14.10 linked against a system libexpat, 2.11.0 on some images) isn't
+// the oracle: skipped, never failed, as test/etree.test.ts does. The CLI is checked against the recording itself below)
+test("CPython's own pyexpat replays the recording, every case", (t) => {
+  const v = py(["-I", "-c", "import sys, pyexpat; print(sys.version.split()[0], pyexpat.EXPAT_VERSION)"]).trim();
+  const [ver, expat] = v.split(" ");
+  if (ver !== "3.14.10" || expat !== corpus.provenance.expat) return t.skip(`python3 is ${v}, not the recording's oracle (3.14.10, ${corpus.provenance.expat})`);
   const r = JSON.parse(py([T("expat_run.py")]));
   assert.deepEqual(r.mismatches, []);
   assert.deepEqual([r.cases, r.mismatch_count, r.tables_equal], [corpus.cases.length, 0, true]);
@@ -63,10 +67,12 @@ test("the CLI's pyexpat gives every case CPython's events, errors and positions,
   }
 });
 
+// (against the recording, test/expat_api_cases.out, what CPython 3.14.10 with expat 2.9.0 prints: never the machine's own
+// python3, whose expat may be another one (2.11.0 on the pretest image); its provenance is checked just below)
 test("expat_api_cases.py: the module, ParserCreate, the parser's attributes and methods, as CPython 3.14.10 prints them", () => {
-  const want = py([T("expat_api_cases.py")]).split("\n");
+  const want = readFileSync(T("expat_api_cases.out"), "utf8").split("\n");
   const got = cli([T("expat_api_cases.py")]).split("\n");
-  assert.ok(want.length > 50, "the cases ran under CPython");
+  assert.ok(want.length > 50, "the recording holds the cases' lines");
   for (let i = 0; i < Math.max(want.length, got.length); i++) assert.equal(got[i], want[i], `expat_api_cases.py line ${i + 1}`);
 });
 
@@ -82,7 +88,7 @@ test("expat_rules.py: the allocation tracker refuses past its limits, before the
   assert.deepEqual(r.tracker_flat_under, [null, 201, 0]);
   assert.deepEqual(r.tracker_wide_tag, [1, ["r"]]);
   assert.deepEqual(r.tracker_zero, [1, 0]);
-  // (admission, astra's X1: an expanded attribute value, an entity value, many and fallback attributes: refused at
+  // (admission, the correctness review's X1: an expanded attribute value, an entity value, many and fallback attributes: refused at
   // the charge; no start event with what it would have paid for. The declaration of an entity whose value was
   // refused is reported with the value stored so far before the error, as expat's doProlog does)
   assert.deepEqual(r.admission, {
@@ -92,7 +98,7 @@ test("expat_rules.py: the allocation tracker refuses past its limits, before the
     "many character references": [1, [], 0],
     "many attributes": [1, [], 0],
     "fallback attributes": [1, [], 0],
-    // (grader's L5: getAtts's ten span entries charged one after another, before each is added; at a threshold equal
+    // (the test review's L5: getAtts's ten span entries charged one after another, before each is added; at a threshold equal
     // to the total at the fifth: refused there, four admitted; one byte over: the fifth admitted, the sixth refused)
     "getAtts entries": [true, [1, 4], [1, 5]],
   });
@@ -123,7 +129,7 @@ test("expat_rules.py: the two ledgers: flushes leave the same state, parts are c
   // (X1: 100 one-byte parts waiting, 24 of them not yet joined: each a string and a list entry, 2 + 64 + 96)
   assert.deepEqual(l.parts, [24, [484, 4112, [24 * 162, 0, 224, 0, 0]]]);
   assert.deepEqual(l.parts_end, [[0, 0, [0, 0, 0, 0, 0]], 0, 0, 0]);
-  // (grader's B2: the buffered fragments "ab", "&", "cd", each a string and an entry, as each token is accounted;
+  // (the test review's B2: the buffered fragments "ab", "&", "cd", each a string and an entry, as each token is accounted;
   // and each token's own copies, four strings of its length: <r>, ab, &amp;, cd, </r>)
   assert.deepEqual(l.fragments, [[0, 280], [0, 272], [164, 296], [326, 272], [490, 288]]);
   // (every Parse's return, fed in pieces: the buffers ledger is exactly its slots, never more than four times what
@@ -136,7 +142,7 @@ test("expat_rules.py: the two ledgers: flushes leave the same state, parts are c
   // (an error: the objects gone, the span kept for the positions charged; an exception in a handler: all gone)
   assert.deepEqual(l.error, [7, [0, 90, [0, 0, 90, 0, 0]], [], "", [], 13]);
   assert.deepEqual(l.exception, [[0, 0, [0, 0, 0, 0, 0]], [], "", []]);
-  // (r2.1, astra's X1b and X2b: isfinal raising leaves nothing charged; an exception in the end-of-call flush stops
+  // (r2.1, the correctness review's X1b and X2b: isfinal raising leaves nothing charged; an exception in the end-of-call flush stops
   // the parser, its objects and both ledgers released)
   assert.deepEqual(l.bad_isfinal, [0, 0, [0, 0, 0, 0, 0]]);
   assert.deepEqual(l.end_flush_exception, [[0, 0, [0, 0, 0, 0, 0]], [], "", [], true]);
@@ -157,7 +163,7 @@ test("expat_rules.py: no pattern or string scan examines more than the window, a
   assert.deepEqual([same, other], [[], []]);
   assert.equal(spy.unbounded, 0);
   assert.equal(spy.max, 7);
-  // (r2.1, astra's X3b and daybreak3's E3: a str's encoding error is CPython's, built from windows, never the whole
+  // (r2.1, the correctness review's X3b and the hardening review's E3: a str's encoding error is CPython's, built from windows, never the whole
   // string encoded again; a comment's and a PI's line ends normalized a window at a time, every seam right)
   const [encSame, enc, seams, wholeEncodes, replacedWhole] = r.window_7_extras;
   assert.ok(encSame, JSON.stringify(enc));
@@ -166,7 +172,7 @@ test("expat_rules.py: no pattern or string scan examines more than the window, a
   assert.equal(replacedWhole, true, "the line ends replaced a window at a time, every call seen");
 });
 
-// (grader's span bound, P3c-1's optional note: _run_to never reads past its end, whatever the callers stop on; a run
+// (the test review's span bound, P3c-1's optional note: _run_to never reads past its end, whatever the callers stop on; a run
 // longer than end, at ends inside and on the 7-character windows' seams)
 test("pyexpat._run_to stops at its end bound, never past it, across window seams", () => {
   const src = `import re, pyexpat
@@ -261,6 +267,13 @@ for (const mode of ["parse", "expansion"]) {
     assert.deepEqual([r.events_after, r.owned, r.buffers, r.held, r.again], [0, 0, 0, [0, 0, 0, 0], 36]);
   });
 }
+
+// (the recording's provenance: the machine's CPython, when it is the oracle, prints the committed .out)
+test("expat_api_cases.out is what CPython 3.14.10 with expat 2.9.0 prints", (t) => {
+  const v = py(["-I", "-c", "import sys, pyexpat; print(sys.version.split()[0], pyexpat.EXPAT_VERSION)"]).trim();
+  if (v !== "3.14.10 expat_2.9.0") return t.skip(`python3 is ${v}, not the recording's oracle (3.14.10 expat_2.9.0)`);
+  assert.equal(py(["-I", T("expat_api_cases.py")]), readFileSync(T("expat_api_cases.out"), "utf8"));
+});
 
 test("lib/pyexpat.py imports re, types and sys (for sys.modules alone), and names nothing that reaches a file or runs code", () => {
   const census = JSON.parse(py(["-c", [

@@ -76,7 +76,7 @@ export const REGRESSIONS: [string, Case][] = [
   ["a `:=` in a default inside a function with `global x` binds the notebook's x (REACT-F22)", regression([
     "x = 1", "def g():\n    global x\n    def f(a=(x := 2)):\n        return a\n    return f()\ng()\nprint(x)", "print(x)",
   ], [{ kind: "edit", id: "c1", stmts: ["def g():\n    global x\n    def f(a=(x := 3)):\n        return a\n    return f()\ng()\nprint(x)"] }])],
-  // (sagebrush-daybreak's review of 960105c)
+  // (the hardening review's review of 960105c)
   ["a lambda written before a new x, called after it, reads the new x (REACT-F23)", regression(["x = 1", "f = lambda: x\nx = 2\nprint(f())", "assert x"])],
   ["a function written before a new x, called after it, reads the new x (REACT-F23)", regression(["x = 1", "def f():\n    return x\nx = 2\nprint(f())", "assert x"])],
   ["a lambda called before and after a new x: refused, not wrong (REACT-F23)", regression(["x = 1", "f = lambda: x\nprint(f())\nx = 2\nprint(f())", "assert x"], [{ kind: "edit", id: "c0", stmts: ["x = 5"] }])],
@@ -110,7 +110,7 @@ export const REGRESSIONS: [string, Case][] = [
   ["nested classes' and properties' qualified names (REACT-3BC-8)", regression([
     "class C:\n    pass", "class C:\n    class D:\n        def m(self):\n            pass\n    @property\n    def a(self):\n        return 1\nprint(C.D.m.__qualname__, C.D.__qualname__, C.a.fget.__qualname__)", "print(C.__name__)",
   ])],
-  // (sagebrush-daybreak's interim review of 3bc474f)
+  // (the hardening review's interim review of 3bc474f)
   ["an async setter's call does not run it: x stays", regression(["x = 1", "async def setx():\n    global x\n    x = 2\nc = setx()\nprint(x)\nc.close()", "print(x)"])],
   ["a generator function's call does not run it: x stays", regression(["x = 1", "def setx():\n    global x\n    x = 2\n    yield\nsetx()\nprint(x)", "print(x)"])],
   ["a decorated setter may not run: refused or right", regression(["x = 1", "def deco(f):\n    return lambda: None\n@deco\ndef setx():\n    global x\n    x = 2\nsetx()\nprint(x)", "print(x)"])],
@@ -121,7 +121,7 @@ export const REGRESSIONS: [string, Case][] = [
   ["an uncalled setter does not hide the cell's read of x: x edited, it reruns", regression(["x = 1", "def setx():\n    global x\n    x = 2\nprint(x)", "print(x)"], [{ kind: "edit", id: "c0", stmts: ["x = 5"] }])],
   ["two unconsumed walrus generators do not hide the read of x", regression(["x = 1", "g1 = ((x := 2) for _ in [0])\ng2 = ((x := 3) for _ in [0])\nprint(x)", "print(x)"], [{ kind: "edit", id: "c0", stmts: ["x = 5"] }])],
   ["a call in an annotation does not run", regression(["x = 1", "def setx():\n    global x\n    x = 2\ndef f(a: setx()):\n    pass\nprint(x)", "print(x)"])],
-  // (sagebrush-daybreak's supplemental review of 3bc474f)
+  // (the hardening review's supplemental review of 3bc474f)
   ["an annotation asked for before the new x: refused or right (REACT-3BC-10)", regression(["x = 1", "def f(a: x):\n    pass\nprint(f.__annotations__['a'])\nx = 2", "assert x == 2"])],
   ["a type alias asked for before the new x: refused or right (REACT-3BC-10)", regression(["x = 1", "type A = x\nprint(A.__value__)\nx = 2", "assert x == 2"])],
   ["future annotations keep their text: refused or right (REACT-3BC-10)", regression(["x = 1", "from __future__ import annotations\ndef f(a: x):\n    pass\nx = 2\nprint(f.__annotations__['a'])", "assert x == 2"])],
@@ -130,6 +130,8 @@ export const REGRESSIONS: [string, Case][] = [
   ["global of a name in another script (REACT-3BC-15)", regression(["\u03b1 = 1", "def set\u03b1():\n    global \u03b1\n    \u03b1 = 2\nset\u03b1()\nprint(\u03b1)", "assert \u03b1 == 2"])],
   ["a global statement continued over lines (REACT-3BC-15)", regression(["x = 1", "def setx():\n    global y, \\\n        x\n    x = 2\nsetx()\nprint(x)", "assert x == 2"])],
   ["f\"{x=}\" shows x as written (REACT-3BC-16)", regression(["x = 1", "x = 2", "print(f\"{x=}\", f\"{x = }\", f\"{x=:>3}\")"])],
+  ["f\"value{x=}\": a label joined to the text before it shows x as written (#5499 review)", regression(["x = 1", "x = 2", "print(f\"value{x=}\", f\"a{x = !r:>3}\")"])],
+  ["f-string text that only contains an internal name is kept (#5499 review 2)", regression(["p = 1", "p = 2", "print(f\"amp\u02b92\", f\"amp\u02b92{p=}\", p)"])],
   ["a t-string's expression shows x as written (REACT-3BC-16)", regression(["x = 1", "x = 2", "q = t\"{x}\"\nprint(q.interpolations[0].expression, q.interpolations[0].value)"])],
   ["a metaclass sees no writes from the rename (REACT-3BC-17)", regression([
     "class C:\n    pass", "events = []\nclass M(type):\n    def __setattr__(cls, name, value):\n        events.append(name)\n        super().__setattr__(name, value)\nclass C(metaclass=M):\n    pass\nprint(events, C.__name__)", "print(C.__name__)",

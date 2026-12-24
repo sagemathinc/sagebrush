@@ -130,11 +130,16 @@
   #landing .lhead { font-size: 24px; line-height: 1.3; margin: 10px 0 6px; letter-spacing: -0.01em; }
   #landing .lhead span { color: var(--accent); }
   #landing .ltag { color: var(--muted); margin: 0 0 10px; }
+  #landing .ltm { color: var(--muted); font-size: 0.75rem; }
   #landing .start { display: flex; flex-wrap: wrap; gap: 10px; margin: 20px 0 4px; }
   #landing .start button { font-size: 15px; padding: 8px 16px; }
   #landing footer { padding: 18px 0 0; }
   /* (a notebook another tab is editing: read-only here, and why: web/notebook/journal.js's writer lock) */
-  #writerbar { margin-top: 6px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; color: var(--fg); background: var(--cell); position: sticky; top: var(--bar-h, 0px); z-index: 8; }
+  #unsaved { margin-top: 6px; font-size: 13px; color: var(--err); white-space: pre-line; overflow-wrap: anywhere; }
+  #copybar { display: flex; align-items: center; gap: 10px; margin-top: 6px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; color: var(--fg); background: var(--cell); }
+  #copybar[hidden] { display: none; }
+  #copybar span { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+  #writerbar, #octave-refused { margin-top: 6px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; color: var(--fg); background: var(--cell); position: sticky; top: var(--bar-h, 0px); z-index: 8; }
   #nbname { field-sizing: content; font: 600 16px system-ui, sans-serif; color: var(--fg); background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 3px 6px; min-width: 8em; max-width: 100%; }
   #nbname:hover, #nbname:focus { border-color: var(--line); background: var(--cell); }
   /* (one line, in the room the name leaves, never wrapping: it is emptied by every keystroke and set again by every
@@ -145,6 +150,38 @@
   /* the workspace's file browser (web/workspace/browser.ts): a sidebar on the left; on a phone, a sheet over the page */
   #wssidebar { position: fixed; left: 0; top: 0; bottom: 0; width: 272px; border-right: 1px solid var(--line); z-index: 20; }
   #wssidebar[hidden] { display: none; }
+  #wssidebar { display: flex; flex-direction: column; background: var(--side, #f4f2ec); padding: 10px; gap: 8px; box-sizing: border-box; }
+  #wssidebar .side-sec { display: flex; flex-direction: column; min-height: 0; gap: 6px; }
+  #wssidebar .sec-h { all: unset; cursor: pointer; font-size: 12px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--muted, #6b6b6b); padding: 4px 6px; display: flex; align-items: center; gap: 6px; }
+  #wssidebar .sec-h::before { content: "▾"; font-size: 10px; }
+  #wssidebar .side-sec:not(.open) .sec-h::before { transform: rotate(-90deg); }
+  #wssidebar .side-sec:not(.open) .sec-b { display: none; }
+  #wssidebar .sec-b { display: flex; flex-direction: column; gap: 4px; min-height: 0; }
+  #wssidebar #side-agents.open { flex: 0 1 auto; max-height: 45%; }
+  #wssidebar #side-agents .sec-b { overflow: auto; }
+  /* Give Files the remaining height. Using its content as the basis let a toast shrink Agents and move the file rows. */
+  #wssidebar #side-files.open { flex: 1 1 0; }
+  /* In a short window let the chat list shrink first. Files is already named in the switch. Leave room for
+     search, a group and row, the toast and Trash, keeping the Agents heading and gap (32 + 8 px). */
+  @media (max-height: 640px) {
+    #wssidebar #side-files.open { flex-basis: auto; min-height: min(216px, calc(100% - 40px)); }
+    #wssidebar #side-files .sec-h { display: none; }
+  }
+  #wssidebar #ws-files-body { flex: 1; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: var(--card, #fff); }
+  #wssidebar #ws-files-body > * { flex: 1; min-height: 0; }
+  #wssidebar .ws-new { border: 1px solid var(--line); background: var(--card, #fff); border-radius: 8px; padding: 7px 10px; text-align: left; cursor: pointer; font: inherit; }
+  #wssidebar .ws-threads { display: flex; flex-direction: column; gap: 2px; }
+  #wssidebar .ws-threads .thread { all: unset; cursor: pointer; padding: 6px 10px; border-radius: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #wssidebar .ws-threads .thread:hover { background: rgba(0,0,0,.05); }
+  #wssidebar .ws-threads .tgroup { font-size: 12px; color: var(--muted, #6b6b6b); padding: 8px 10px 2px; }
+  /* (the file browser's header row, with the page's name and the Files | Agents switch, is the sidebar's top row, as the
+     Agents page's brand row is: lifted out of the Files section to the top, the sections below it) */
+  #wssidebar { padding-top: 46px; }
+  #wssidebar #side-files, #wssidebar #ws-files-body { position: static; }
+  #wssidebar #ws-files-body .fh { position: absolute; top: 0; left: 0; right: 0; }
+  #wssidebar .fagents { display: none; } /* (the Agents section above is the way to the chats) */
+  #hostfiles { position: fixed; left: 0; top: 0; bottom: 0; width: min(420px, 100vw); border-right: 1px solid var(--line); z-index: 21; background: var(--bg, #fff); overflow: auto; }
+  #hostfiles[hidden] { display: none; }
   body.wsfiles { padding-left: 272px; }
   @media (max-width: 640px) { #wssidebar { width: auto; right: 0; } body.wsfiles { padding-left: 0; } }
   #files.drop { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent2); }
@@ -165,7 +202,7 @@
   #timetravel .tthead button { padding: 2px 10px; font-size: 13px; }
   #timetravel .tthead .danger { color: var(--err); }
   #ttslider { flex: 1 1 200px; min-width: 120px; accent-color: var(--accent); }
-  #ttinfo { color: var(--muted); font-size: 13px; }
+  #ttinfo { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
   #timetravel .ttnote { color: var(--muted); font-size: 12px; margin: 6px 0 8px; }
   #timetravel .ttnote label { white-space: nowrap; color: var(--fg); }
   #ttmarks { position: relative; height: 6px; margin: 2px 0 0; }
@@ -326,6 +363,7 @@
   a { color: var(--accent); }
   footer { color: var(--muted); font-size: 13px; padding-top: 6px; padding-bottom: 40px; text-align: center; }
   footer .sbver { font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; margin-top: 4px; user-select: all; }
+  footer .sbver a { color: inherit; }
   /* (the lower-left corner: the theme and full screen, small and quiet until pointed at) */
   #sbcorner { position: fixed; left: 8px; bottom: 6px; z-index: 25; display: flex; gap: 2px; }
   #sbcorner .cbtn { position: relative; display: inline-grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
@@ -450,7 +488,7 @@
   /* (the LaTeX or code page over this one has its own toolbar: this notebook's, at the foot of a phone's screen, was
      left showing over it) */
   html.overpage .bar[aria-label="Notebook"] { display: none !important; }
-  html.phone #writerbar, html.phone #timetravel .tthead { top: 0; }
+  html.phone #writerbar, html.phone #octave-refused, html.phone #timetravel .tthead { top: 0; }
   html.phone .bar button, html.phone .bar select { padding: 8px 10px; }
   /* (over the early-alpha notice, whose z-index is 2147483000; its script's name isn't written here,
      as scripts/build-cli.mjs takes the notice out of the CLI's page by that name) */
@@ -477,7 +515,10 @@
     @page { margin: 14mm 12mm; }
     body { background: #fff; font-size: 13px; }
     * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    header, footer, .bar, #nbline, #files, .about, #console, .menu, #announce { display: none !important; }
+    header, footer, .bar, #copybar, #nbline, #unsaved, #files, .about, #console, .menu, #announce { display: none !important; }
+    /* (the workspace's file browser, the side panel and their buttons: the page, not the app around it) */
+    #wssidebar, #hostfiles, #sbside, #wsfilesbtn, #sidebtn, #sbcorner { display: none !important; }
+    body.wsfiles { padding-left: 0 !important; }
     main { max-width: none; padding: 0; }
     #printhead { display: block; margin: 0 0 10px; border-bottom: 1px solid var(--line); }
     #printhead h1 { font-size: 20px; margin: 0; }
@@ -531,7 +572,7 @@ the Agents pane's frame of the LaTeX editor, /?tex=&embed=1, which is the editor
 <section id="landing" aria-label="About Sagebrush">
   <h2 class="lhead"><span>Sagebrush</span> · Math ecosystems, rewritten to run anywhere</h2>
   <p class="ltag">A lightweight, open-source rewrite of the most-used parts of Python, LaTeX, Magma, MATLAB, R and Mathematica-style symbolic math, with research mathematics at its core. Built for AI agents and the people they work with, on Mac, Windows, Linux, in the browser and on your phone.</p>
-  <nav class="links" aria-label="Site"><a href="/blog/">Blog</a><a href="/articles/">How it is built</a><a href="/atlas/">Atlas of modular forms</a><a href="https://github.com/sagemathinc/sagebrush">Source on GitHub</a><a href="/llms.txt">llms.txt (for agents)</a></nav>
+  <nav class="links" aria-label="Site"><a href="/blog/">Blog</a><a href="/articles/">How it is built</a><a href="https://github.com/sagemathinc/sagebrush">Source on GitHub</a><a href="/llms.txt">llms.txt (for agents)</a></nav>
   <div class="start" role="group" aria-label="Start">
     <button class="primary" data-start="open">Open your notebook</button>
     <button data-start="new">New notebook</button>
@@ -546,6 +587,7 @@ the Agents pane's frame of the LaTeX editor, /?tex=&embed=1, which is the editor
         <ul>
           <li><a href="/articles/notebook/01-how-cells-run">How the notebook runs cells</a></li>
           <li><a href="/articles/groebner/">Gröbner bases and polynomials</a></li>
+          <li><a href="/articles/lll/">Lattice reduction (LLL)</a></li>
           <li><a href="/articles/number-theory/">Number theory engines</a></li>
           <li><a href="/articles/foundations/">Foundations</a></li>
         </ul>
@@ -580,11 +622,15 @@ the Agents pane's frame of the LaTeX editor, /?tex=&embed=1, which is the editor
   </div>
   <footer>
   <p>Developed on <a href="https://cocalc.ai">CoCalc.ai</a> · a project of <a href="https://sagemath.com">SageMath, Inc.</a> · <a href="https://github.com/sagemathinc/sagebrush">GitHub</a> · <a href="/blog/">Blog</a> · <a href="/articles/">Articles</a> · <a href="/llms.txt">llms.txt</a> · <a href="/THIRD-PARTY-NOTICES.txt">Licenses</a></p>
+  <p class="ltm">Sagebrush is an independent project, and its language modes are independent implementations. It is not affiliated with, sponsored by or endorsed by The MathWorks, Inc., Wolfram Research, Inc., the Python Software Foundation, the Computational Algebra Group at the University of Sydney (Magma) or the R Foundation. MATLAB is a registered trademark of The MathWorks, Inc.; Mathematica is a registered trademark of Wolfram Research, Inc.; Python is a registered trademark of the Python Software Foundation. Other product names may be trademarks of their respective owners.</p>
   <p class="sbver" id="sbversion" hidden></p>
   </footer>
 </section>
 <main>
+  <div id="unsaved" role="status" hidden></div>
   <div id="writerbar" role="status" hidden></div>
+  <div id="copybar" role="status" hidden><span></span><button type="button">OK</button></div>
+  <div id="octave-refused" role="alert" hidden></div>
   <!-- one row: what you do most on the left (one of Run all / Stop shows, by
        whether cells are running); settings and menus on the right -->
   <div class="bar" role="toolbar" aria-label="Notebook">
@@ -607,7 +653,7 @@ the Agents pane's frame of the LaTeX editor, /?tex=&embed=1, which is the editor
          hidden, that the corner toggle and ⋯ ▸ Files press) -->
     <select id="kernelpick" hidden aria-label="Where code runs" title="Where this notebook's code runs: in this browser, on your own computer (paired), or on remote compute (a preview: simulated)"><option value="local">This browser</option><option value="paired" title="Runs on your own computer, with your files">Your computer (paired)</option><option value="gpu">Remote compute (preview)</option></select>
     <button id="wsfilesbtn" aria-pressed="false" aria-controls="wssidebar" title="Your notebooks, boards and files (in this browser)" hidden>Files</button>
-    <select id="mode" aria-label="Language" title="Python mode: Python as it is, 2**3 is 8 and 2/3 is 0.666…"><option value="python">Python</option><option value="sage">Sage</option><option value="magma">Magma</option><option value="matlab">MATLAB</option></select>
+    <select id="mode" aria-label="Language" title="Python mode: Python as it is, 2**3 is 8 and 2/3 is 0.666…"><option value="python">Python</option><option value="sage">Sage</option><option value="magma">Magma</option><option value="matlab">MATLAB</option><option value="r">R</option></select>
     <!-- (named for what it does, beside the header's Agent panel button, until the panel takes the connecting over) -->
     <button id="agentbtn" hidden title="Connect an agent on this computer (Claude Code, Codex, …) to files you choose" aria-label="Connect agent"><span class="wide">Connect agent…</span><span class="narrow">Connect</span></button>
     <button id="filebtn" aria-haspopup="menu" aria-expanded="false" aria-controls="filemenu" title="New, open, examples, download, upload and share notebooks">File<span class="sb-caret" aria-hidden="true"></span></button>
@@ -689,6 +735,8 @@ the Agents pane's frame of the LaTeX editor, /?tex=&embed=1, which is the editor
 <!-- (the run target's About…: where a notebook's code can run, and what running on your own computer means) -->
 <dialog id="runsdlg" class="pick" aria-labelledby="runstitle">
   <form method="dialog" style="display:flex;justify-content:space-between;align-items:center"><b id="runstitle">Where code runs</b><button aria-label="Close">✕</button></form>
+  <p id="octave-info" hidden>GNU Octave (GPL-3.0-or-later) runs in this browser. Stop restarts it and clears its variables. <a href="__OCTAVE_BASE__LICENSES" target="_blank" rel="noopener">Licenses</a> · <a href="__OCTAVE_BASE__source/SOURCES.md" target="_blank" rel="noopener">Source downloads</a> · <a href="__OCTAVE_BASE__source/lock.json" target="_blank" rel="noopener">Build lock</a></p>
+  <p id="octave-missing" hidden>GNU Octave isn't available in this build. This notebook's cells can't run here in that language.</p>
   <p id="runsdlghere"><b>Browser</b>: this notebook's code runs in this browser tab, with your workspace's files.</p>
   <p><b>Remote: NAME</b>: this notebook's cells run in Python on that computer, through <code>sagebrush remote</code>.</p>
   <ul>
@@ -770,7 +818,7 @@ the Agents pane's frame of the LaTeX editor, /?tex=&embed=1, which is the editor
   <button class="primary" id="dldepsgo">Download .zip</button> <span id="dldepsprogress" class="note"></span>
   <p class="result" id="dldepsresult" aria-live="polite"></p>
 </dialog>
-<input id="importinput" type="file" accept=".ipynb,.py,.sage,.m,.mag,.sbreplay" hidden>
+<input id="importinput" type="file" accept=".ipynb,.py,.sage,.m,.mag,.r,.sbreplay" hidden>
 <dialog id="docdlg" aria-labelledby="doctitle">
   <div class="dhead"><h2 id="doctitle"></h2><button id="docclose">Close</button></div>
   <pre id="docbody"></pre>
@@ -794,6 +842,25 @@ the Agents pane's frame of the LaTeX editor, /?tex=&embed=1, which is the editor
 // (a ?pair= link, as an agent on this computer prints it: taken out of the address bar first, before anything reads
 // or reports the URL; the agent chunk, loaded later, is handed it)
 import { pairLink, adoptLink } from "./workspace/pair-link.ts";
+import { startCocalcEntry, finishCocalcEntry, ENTRY_WRITES } from "./cocalc/entry-boot.js";
+// (the per-project CoCalc entry only: its session starts now, its landing fragment read and removed before anything
+// below reads location.hash; null elsewhere, so sagebrush.space's own boot is unchanged: web/cocalc/entry-boot.js)
+const ENTRY = startCocalcEntry();
+// (signed out of the entry: nothing of the project starts in this page again (an interpreter, the console), whatever
+//  was still loading when it happened)
+let entryGone = false;
+// (signed out of the entry: the notebook's model emptied, detached from its store, holding the navigation lease as
+//  every detach does (web/workspace/test-workspace-browser.mjs navCensus))
+async function dropEntryNotebook() {
+  const endSwitch = await navLease();
+  try {
+    try { nb.discardUnsaved(); nb.detach(); nb.load({ mode: nb.mode, cells: [] }); } catch {}
+  } finally { endSwitch(); }
+}
+// (its trust bar, once shown: told which document the page shows, so Open in CoCalc matches it)
+let entryBar = null;
+// (the app's IPC: the desktop app has no window.__TAURI__ global, web/tauri-ipc.ts)
+import { tauri } from "./tauri-ipc.ts";
 import { takeHandoff } from "./workspace/pair-handoff.ts";
 import { backToAgentsTab } from "./workspace/mode-switch.ts";
 import { createdRunner, runInputs } from "./workspace/agent-made.ts";
@@ -803,8 +870,12 @@ if (!pairLink() && !location.search && !location.hash) { const h = takeHandoff(l
 import { listComputers, pageLegUrl } from "./workspace/remote-runners.ts";
 import { mockEnabled } from "./preview/mock.js";
 import { termKeep } from "./shell/term-keep.ts";
+import { projectFiles, attachProjectFiles, projectIdentity } from "./project/notebook-files.ts";
+import { pageDrafts, clearDrafts, downloadButton, MAX_AGE_MS } from "./project/drafts.ts";
+// (kept project writes older than MAX_AGE_MS removed at every load, whatever project the page opens: drafts.ts)
+setTimeout(() => { if (typeof indexedDB !== "undefined") void pageDrafts().expire(Date.now() - MAX_AGE_MS).catch(() => {}); }, 5000);
 import { createNotebook, esc } from "./notebook/notebook.js";
-import { anchorOf, restoreAnchor } from "./notebook/anchor.js";
+import { anchorOf, restoreAnchor, restoreFraction } from "./notebook/anchor.js";
 import { keepView, viewToRestore } from "./workspace/view-state.ts";
 import { DOC_INDEX, DOC_UPSTREAM, STATUS_WORDS, docHead, docStatus, docWords, entryExamples, findArea, prepareIndex, prepareUpstream, requestUrl, searchIndexes, searchWithUpstream } from "./docsearch.ts";
 // (first-party active-user counts, signed-out browsers: after the first idle callback, through consent.ts)
@@ -814,6 +885,10 @@ import "./active.ts";
 import { mountVersionStamp } from "./version.ts";
 (window.requestIdleCallback ?? ((f) => setTimeout(f, 1)))(() => void mountVersionStamp(document.getElementById("sbversion")));
 import { WorkerKernel } from "./notebook/worker-kernel.js";
+import { fallbackFiles } from "./notebook/fallback-files.js";
+import { FALLBACK_MODES, FALLBACK_TITLES, OCTAVE_UNAVAILABLE, fallbackMenus, isFallbackMode, routeNotebookKernel, restartFallbacks } from "./notebook/fallback-kernel.js";
+import "./notebook/octave-names.js";
+import "./notebook/kernel-live.js"; // (live data's page default: seaborn's example datasets)
 import { RunnerWorker } from "./notebook/runner-worker.js";
 import { NativeWorker } from "./notebook/native-worker.js";
 import { RUNNER_BROWSER } from "./notebook/runner-browser.js";
@@ -826,14 +901,15 @@ const runnerPill = createRunnerPill({ mount: document.getElementById("nbline") }
 // host only (tests): elsewhere a link could add it to someone else's code.
 // In every browser (notebook/runner-browser.js): Chromium and Firefox start its worker from a blob:; WebKit (Safari,
 // and iOS browsers built on it) from a data: (runner/index.html; design/runner.md, How 2)
-const RUNNER = !(new URLSearchParams(location.search).get("runner") === "0" && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) && globalThis.crossOriginIsolated === true && RUNNER_BROWSER && !window.__TAURI__;
+const RUNNER = !(new URLSearchParams(location.search).get("runner") === "0" && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) && globalThis.crossOriginIsolated === true && RUNNER_BROWSER && !tauri();
 // (set once a runner in this page gives up: the interpreters made after it don't wait for one again)
 let runnerGaveUp = false;
 import { IdbStore, IdbPatchStore, openDb, openHistoryDb, openBlobDb, openShareSentDb, idb, getBlob, putBlob, bytesHash, setSaveGate, FENCE, onHistoryRefused, LOCK_WAIT, deleteNotebookRecord } from "./notebook/stores.js";
 // (TimeTravel not keeping up while another tab holds the workspace's lock: said, notebook/stores.js HISTORY_BACKLOG)
 onHistoryRefused((m) => showBusyNotice(m));
 import { createJournal, fmtEstimate } from "./replay-page.js";
-import { toIpynb, toScript, fromFile, cellId } from "./notebook/ipynb.js";
+import { exact } from "./shell/exact.ts";
+import { toIpynb, toScript, scriptFile, fromFile, isNotebookText, pyMode, cellId, LINK_MODES, linkMode } from "./notebook/ipynb.js";
 // (the MyST reader: given to convertCopy, which the board page shares without it)
 import { fromMyst } from "./notebook/myst.js";
 import { bookAccess } from "./workspace/book-cap.ts";
@@ -846,20 +922,25 @@ import { shareStatus, signInUrl, uploadCollection, AttemptError } from "./share-
 import { createShareDialog } from "./share-client/dialog.ts";
 import { docsHref } from "./docs-link.ts";
 import { createDownloadDialog } from "./share-client/download.ts";
-import { Workspace, migrate, freePath, safeName, splitExt, nameOf, parentOf, LIMITS, askToKeep, startMigrator, showReloadNotice, showLossNotice, showBusyNotice, SyncOwner, registerJournalWriter, DocSync, readJournal, docSyncAllowed, untilAllowed, enableDocSync, docSyncChannel, DOC_SYNC_RELOAD } from "./workspace/index.ts";
+import { versionLine } from "./workspace/author.ts";
+import { uiNextOn } from "./workspace/ui-next-read.ts";
+import { installAgentHistory, takeMissed, Workspace, migrate, freePath, safeName, splitExt, nameOf, parentOf, LIMITS, askToKeep, startMigrator, showReloadNotice, showLossNotice, showBusyNotice, SyncOwner, registerJournalWriter, DocSync, pageDocKeys, readJournal, docSyncAllowed, untilAllowed, enableDocSync, docSyncChannel, DOC_SYNC_RELOAD } from "./workspace/index.ts";
 import { mountBrowser } from "./workspace/browser.ts";
 import { mountAccount } from "./workspace/account.ts";
 // (the LaTeX editor's entry; a build without it takes this line out before bundling: web/build.ts)
-import { latexBoot, latexHereFor, mountTex, texNew } from "./latex/boot.ts";
+import { latexBoot, mountTex, texNew, texSandboxFor } from "./latex/boot.ts";
 // (whether this is the desktop app: in every build, the editor's or not)
 import { desktopApp } from "./desktop-app.ts";
+import { phoneOpenFilters } from "./open-filters.ts";
 import { codeBoot, codeHooks } from "./code/boot.ts";
 import { createPermissions, hostMade, canonicalScope } from "./notebook/permissions.js";
 import { covers, stateOf, meetTrees, sameTrees, EPOCH_MAX } from "./notebook/confine.js";
 import { renderFileMenu, fileMenuKey, menuGroup } from "./workspace/filemenu.ts";
+import { readOutline } from "./notebook/gradescope/outline.ts";
 import { recordOpened, recentOpened, recentLabel, openFilesDialog } from "./workspace/fileopen.ts";
 import { openGallery } from "./examples/open.ts";
 import { uploadFiles, openableAsFile, blobHead, convertCopy, pauseBoard, carryNotice, takeNotice } from "./workspace/upload.ts";
+import { embedAttachments, imageFolder, saveImage } from "./workspace/image-store.ts";
 import { BUNDLE, readBundle, keepBundle, bundleContents } from "./notebook/bundle.js";
 import { startAll, startAllSummary, journalStartOf } from "./notebook/start-all.js";
 // (the terminal, plan-bash-shell r8c step 6: a preview, shown on preview/DEV hosts only, below; its module,
@@ -874,11 +955,11 @@ import { preloadSoon, preloadStop, preloadState, latexExtra, importTops, pkgInte
 const session = pageSession({
   get nb() { return nb; }, get kernels() { return kernels; }, get journalPage() { return journalPage; }, get journal() { return journal; },
   get ttEl() { return ttEl; }, ttRefresh: (toEnd) => ttRefresh(toEnd), get historyDbReady() { return historyDbReady; },
-  loadHistory: () => loadHistory(), IdbPatchStore, get current() { return current; }, anchorOf, restoreAnchor,
-  open: (store, id, kind) => open(store, id, kind), storeFor: (id, initial) => storeFor(id, initial), get ws() { return ws; },
-  navLease: () => navLease(), get trashTest() { return trashTest; },
+  loadHistory: () => loadHistory(), agentHistoryIdle: (id) => agentHistory?.idle(id), agentMissed: (id, key) => (key ? takeMissed(id, key) : null), IdbPatchStore, get current() { return current; }, anchorOf, restoreAnchor,
+  open: (store, id, kind, intent) => open(store, id, kind, null, intent), navIntent: (overtaken) => navIntent(overtaken), storeFor: (id, initial) => storeFor(id, initial), get ws() { return ws; },
+  navLease: () => navLease(), get opening() { return nameHold?.done; }, set journalOn(v) { journalOn = v; }, get trashTest() { return trashTest; },
   get writerBar() { return writerBar; }, writerBarHeight: () => writerBarHeight(), get statusEl() { return statusEl; },
-  get handover() { return handover; }, inputNotApplied,
+  get handover() { return handover; }, inputNotApplied, get notOpened() { return !!notOpenedBar; }, inputLost: (n) => inputLost(n),
   DOC_SYNC_RELOAD, get nbName() { return nbName; }, get modeEl() { return modeEl; }, $: (q) => $(q),
   get nbHistory() { return nbHistory; }, set nbHistory(v) { nbHistory = v; },
   get historyQueue() { return historyQueue; }, set historyQueue(v) { historyQueue = v; },
@@ -903,8 +984,48 @@ const MODE_TITLE = {
   sage: "Sage mode: 2^3 is 8, 2/3 is an exact rational, factor() and friends are built in",
   magma: "Magma mode: Magma's language, 2^3 is 8 and statements end with ;",
   matlab: "MATLAB mode: MATLAB's language, 2^3 is 8 and [1 2; 3 4] is a matrix",
+  r: "R mode: R's language, x <- c(1, 2, 3) and x * 2; a subset so far, and what isn't implemented yet says so",
+  ...FALLBACK_TITLES,
 };
-function showMode(m) { modeEl.value = m; modeEl.title = MODE_TITLE[modeEl.value] ?? ""; }
+// (the fallback runtimes, prototype (Dec 11 2026): CPython, GNU R and GNU Octave, offered in the language
+//  menu with ?fallback-runtimes, once in this browser (kept), or when a notebook already uses one. Only ever chosen
+//  explicitly, never switched to by themselves: web/notebook/fallback-kernel.js)
+const FALLBACK_ON = fallbackMenus();
+// (the Octave files are in this build, and in this copy of it: the desktop app and the CoCalc entry leave them out)
+const OCTAVE_HERE = __SB_OCTAVE__ && !ENTRY && !tauri();
+if (!OCTAVE_HERE) MODE_TITLE.octave = OCTAVE_UNAVAILABLE;
+// (a new notebook never starts in a language that can't run here)
+const newMode = (m) => m === "octave" && !OCTAVE_HERE ? FALLBACK_MODES.octave.base : m;
+// Why this page runs nothing of a notebook in `m`, or "". Said before any cell is touched (the kernel would say it only
+// in place of the cell's saved outputs), in a bar that stays in view, and to an agent as its error.
+const octaveRefusal = (m) => m === "octave" && !OCTAVE_HERE ? `${OCTAVE_UNAVAILABLE}, so nothing was run. Saved outputs are unchanged.` : "";
+// (a file that doesn't say its language is in the notebook shown's (`mode`), even one that can't run here: its cells are
+//  read by that language's markers; a .py is in Python, whatever the language shown, and in CPython only where that runs:
+//  not in the desktop app or the CoCalc entry)
+const fileMode = (name, mode = nb.mode) => /\.py$/i.test(name) ? pyMode(mode, !ENTRY && !tauri()) : mode;
+// (each interpreter's own fallback kernel, made when it first needs one: routeFallback)
+const fallbackStores = new WeakMap();
+const offerFallbacks = (selected) => {
+  for (const [m, f] of Object.entries(FALLBACK_MODES)) {
+    const option = modeEl.querySelector(`option[value="${m}"]`);
+    const missing = m === "octave" && !OCTAVE_HERE;
+    if (missing && selected !== m) option?.remove();
+    // (label: what the menu shows; the text stays the language's name, for printing)
+    else if (!option) modeEl.append(Object.assign(document.createElement("option"), { value: m, textContent: f.label, title: MODE_TITLE[m], ...(missing ? { label: "MATLAB (GNU Octave, not available)" } : {}) }));
+  }
+};
+if (FALLBACK_ON) offerFallbacks();
+// (offered while the flag is on, and in a notebook that uses one (it can be switched away from); with the flag off,
+//  gone again from any other notebook's menu)
+function showMode(m) {
+  if (!octaveRefusal(m)) $("#octave-refused").hidden = true;
+  if (isFallbackMode(m) || FALLBACK_ON) offerFallbacks(m);
+  else for (const o of [...modeEl.options]) if (isFallbackMode(o.value)) o.remove();
+  $("#octave-info").hidden = m !== "octave" || !OCTAVE_HERE;
+  $("#octave-missing").hidden = m !== "octave" || OCTAVE_HERE;
+  modeEl.value = m;
+  modeEl.title = MODE_TITLE[modeEl.value] ?? "";
+}
 const announce = (text) => ($("#announce").textContent = text);
 const newId = () => (crypto.randomUUID?.() ?? Date.now().toString(36) + Math.random().toString(36).slice(2));
 
@@ -914,8 +1035,8 @@ const newId = () => (crypto.randomUUID?.() ?? Date.now().toString(36) + Math.ran
 // that .ipynb file on disk.
 const LOCAL = window.__SAGEBRUSH_LOCAL__ || null;
 // The desktop app (app/, Tauri): this page in the system's web view, with
-// native dialogs and the computer's files (window.__TAURI__)
-const TAURI = window.__TAURI__ || null;
+// native dialogs and the computer's files (the app's IPC, web/tauri-ipc.ts)
+const TAURI = tauri();
 // during the app's self-test, the page's console goes to the app's stderr
 if (TAURI) TAURI.core.invoke("selftest_file").then((st) => {
   if (!st) return;
@@ -1120,6 +1241,17 @@ function makeKernel(owner) {
     const now = perms.writeTrees(owner), c = ceilings.get(g) ?? [];
     return stateOf(now) !== "off" && c.some((t) => coversW(t, path)) && now.some((t) => coversW(t, path));
   };
+  // (inside a cocalc.ai project: each worker's file channel onto the project's files, S10; web/project/notebook-files.ts)
+  const projectAt = new Map(); // worker -> its channel
+  const inProject = (f) => (f === "/" ? "the project" : `${f} in the project`);
+  // (each worker's writes not in the project yet: while any are, leaving the page asks first, as for a notebook's saves)
+  const pendingAt = new Map();
+  const askProject = (ev) => { ev.preventDefault(); ev.returnValue = ""; };
+  const projectPending = (w, n) => {
+    if (n > 0) pendingAt.set(w, n);
+    else pendingAt.delete(w);
+    (pendingAt.size ? addEventListener : removeEventListener)("beforeunload", askProject);
+  };
   const k = new WorkerKernel({
     createWorker: () => {
       const name = j?.workerName() ?? "";
@@ -1171,9 +1303,13 @@ function makeKernel(owner) {
       // files beside it (Nov 4 ruling); read at each start, so a rename or a move takes effect at the next one. A
       // notebook kept only in this browser, as a link (?open=) opens one, is in no folder: it starts at the top of the
       // files, where the link's files are put, as a notebook saved there does)
+      let folder = "/";
       if (!LOCAL && owner !== null) {
-        const at = ws ? await ws.pathOf("notebook", owner).catch(() => undefined) : undefined;
-        w.postMessage({ startDir: at ? at.slice(0, at.lastIndexOf("/")) || "/" : "/" });
+        // (a project's notebook opened from cocalc.ai ("cocalc:" and its project path): its folder in the project)
+        const at = typeof owner === "string" && owner.startsWith("cocalc:") ? "/" + owner.slice("cocalc:".length).replace(/^\/+/, "")
+          : ws ? await ws.pathOf("notebook", owner).catch(() => undefined) : undefined;
+        folder = at ? at.slice(0, at.lastIndexOf("/")) || "/" : "/";
+        w.postMessage({ startDir: folder });
       }
       // the notebook's optional package set, before any code (plan-modular-packages-r4 §4.4; the kernel holds
       // every run until this is done): its pin, or the latest unpinned, pinned at its first use (onMessage's
@@ -1183,6 +1319,51 @@ function makeKernel(owner) {
       if (S && replayed === undefined && owner !== null && current.id === owner && nb.meta.pkgset === undefined) unpinned.set(w, S);
       if (S) w.postMessage({ pkgset: S });
       j?.pkgsetSent(S);
+      // (inside a cocalc.ai project: the worker's files are the project's, answered live on its file channel, the
+      // notebook's folder the only one it writes in, as the person allows; none are sent.  An earlier worker's channel
+      // pushes what it has pending and closes)
+      // (only where the worker can wait on its answers: a page that is cross-origin isolated, with shared memory; elsewhere
+      // the notebook's files are its workspace's, as without a project)
+      const pf = !LOCAL && owner !== null && globalThis.crossOriginIsolated === true && typeof SharedArrayBuffer === "function" ? projectFiles() : null;
+      if (pf) {
+        for (const [ow, a] of projectAt) if (ow !== w) { projectAt.delete(ow); void a.close(); }
+        const name = (p) => p.slice(p.lastIndexOf("/") + 1);
+        projectAt.set(w, attachProjectFiles(w, {
+          files: pf, gen: gens.get(w), folder,
+          // (refused: a PermissionError, and the prompt for that path, for the document shown, as a refusal the
+          // interpreter reports (fsRefused below); only for a change a grant could let happen, the one the port names)
+          allowed: (p, what) => {
+            if (admit(w, p)) return true;
+            if (owner === current.id && w === k.worker && what !== undefined) filesPrompt(owner, gens.get(w), p, false, what, null, inProject);
+            return "this notebook isn't allowed to change this file: allow its folder in File > Permissions…, then run the cell again";
+          },
+          wrote: (p) => { if (owner === current.id) savedEl.textContent = `wrote ${name(p)} to the project`; },
+          failed: (p, why) => { if (owner === current.id) savedEl.textContent = `${name(p)} wasn't saved to the project: ${why}`; },
+          // (writes not in the project yet: the browser asks before the page is left while there are any; one the project
+          // asked to wait for past a cell's end is said, and its push goes on)
+          pending: (n) => projectPending(w, n),
+          waiting: (ps) => { if (owner === current.id) savedEl.textContent = `still saving ${ps.map(name).join(", ")} to the project: it asked to wait`; },
+          // (with the session's project and account, each write not in the project yet is kept in this browser too, and
+          // pushed again by the next page: web/project/drafts.ts; one that couldn't be kept stays pending here, and is said)
+          ...(projectIdentity() ? { drafts: { store: pageDrafts(), ...projectIdentity(), signedOutAt: (pid) => Number(globalThis.__sagebrushProject?.signedOutAt?.(pid)) || 0 } } : {}),
+          unkept: (p) => { if (owner === current.id) savedEl.textContent = `${name(p)} couldn't be kept in this browser: don't leave this page until it is saved to the project`; },
+          // (a kept write the project refused when this page pushed it again: the person's bytes offered as a download,
+          // never opened here)
+          // (offered, not downloaded: only the person's click on the button downloads it, as bytes notebook code wrote)
+          // (each offer stays beside the status line, its bytes held, until it is clicked or dismissed, or the page goes)
+          lost: (p, bytes) => {
+            let box = document.getElementById("projlost");
+            if (!box) { box = document.createElement("span"); box.id = "projlost"; savedEl.after(box); }
+            const item = document.createElement("span");
+            const dismiss = () => item.remove();
+            const x = document.createElement("button");
+            x.type = "button"; x.textContent = "×"; x.title = "dismiss"; x.addEventListener("click", dismiss);
+            item.append(document.createTextNode(` ${name(p)} wasn't saved to the project: `), downloadButton(p, bytes, document, dismiss), x);
+            box.append(item);
+          },
+        }));
+        return;
+      }
       const old = await j?.replayFiles();
       if (old) return w.postMessage({ files: old });
       if (diskFiles.length) w.postMessage({ files: diskFiles });
@@ -1190,6 +1371,12 @@ function makeKernel(owner) {
       await j?.filesSent([...diskFiles, ...(sent ?? [])]);
     },
     onMessage: (m, sender) => {
+      // (a worker's file request onto a cocalc.ai project's files: served by its channel; from a worker without one,
+      // dropped)
+      if (m.fileReq !== undefined || m.fileTaken !== undefined) {
+        projectAt.get(sender)?.take(m);
+        return true;
+      }
       // (the first use of the set this worker was given unpinned: pinned now, that same set, and durable before its
       // run ends; from another worker, or naming any other set, it pins nothing: the interpreter can only ask for
       // the set this page chose for it)
@@ -1250,7 +1437,8 @@ function makeKernel(owner) {
         const out = all.find((p) => !admit(sender, p));
         if (out) { refusedAt(out); return true; }
         const may = () => all.every((p) => admit(sender, p));
-        if (diskFile) for (const [p, d] of ch) if (d && /^\/[^/]+$/.test(p)) writeDisk(p.slice(1), d, may);
+        const at = runHome(k, owner);
+        for (const [p, d] of ch) if (d && /^\/[^/]+$/.test(p)) writeDisk(at, p.slice(1), d, may);
         fileBatch(ch, owner, may, k);
         return true;
       }
@@ -1258,15 +1446,49 @@ function makeKernel(owner) {
       if (owner !== null && !admit(sender, m.fsChanged)) { refusedAt(m.fsChanged); return true; }
       // in the app, a file Python wrote in its top folder goes to the notebook's folder
       const may = () => admit(sender, m.fsChanged);
-      if (diskFile && m.data && /^\/[^/]+$/.test(m.fsChanged)) writeDisk(m.fsChanged.slice(1), m.data, may);
+      if (m.data && /^\/[^/]+$/.test(m.fsChanged)) writeDisk(runHome(k, owner), m.fsChanged.slice(1), m.data, may);
       // (the other interpreters see it once it is kept: the queue's drain, after its final admission)
       fileChanged(m.fsChanged, m.data, owner, may, k);
       return true;
     },
   });
-  k.on("status", (text) => { if (k === kernel) statusEl.textContent = text; });
+  k.onRequest = (run) => { const h = homeNow(k, owner); if (h) homeOf.set(run, h); };
+  // Bind the folder and authority to this notebook, never to whichever document happens
+  // to be showing when a frame answers. A project session cannot fall back to local files.
+  if (owner !== null && !LOCAL && !TAURI) {
+    const project = projectFiles();
+    fallbackStores.set(k, async (running) => {
+      const w = k.worker;
+      const live = () => running() && !entryGone && w && w === k.worker && kernels.get(owner)?.kernel === k && projectFiles() === project;
+      if (String(owner).startsWith("cocalc:") && !project) throw new Error("Project files unavailable");
+      if (fileDraining) await fileDraining;
+      const workspace = await wsNow();
+      if (!live()) throw new Error("Notebook session changed");
+      if (!workspace && !String(owner).startsWith("cocalc:")) throw new Error("Workspace unavailable");
+      return fallbackFiles({
+        workspace, project, owner, live,
+        allowed(path) {
+          if (!fsCanon(path) || replaying || /^\/(tmp|\$pyjs)(\/|$)/.test(path)) return false;
+          if (admit(w, path)) return true;
+          if (owner === current.id) filesPrompt(owner, gens.get(w), path, false, "write", null, project ? inProject : whereIs);
+          return false;
+        },
+        wrote(path, bytes) {
+          if (!project) tellOthers(null, path, bytes);
+          wsBrowser?.refresh();
+        },
+      });
+    });
+    k.on("restart", () => restartFallbacks(k));
+  }
+  // (This browser's interpreter speaks on the status line only while it is where code runs: with a machine of the fleet
+  //  chosen, the machine's state is said there, and a "ready" from this interpreter would say the opposite)
+  k.on("status", (text) => { if (k === kernel && !kernelPick.value.startsWith("host:")) statusEl.textContent = text; });
   // (a Stop, by any route (WorkerKernel.interrupt): this document's open prompt closes unanswered: PROMPT934-3)
   k.on("interrupt", () => { if (owner !== null && fbReq?.doc === owner) filesBar(false); });
+  // (… and a project file request it stopped changes nothing in the project; a cell's start sees the project as it is)
+  k.on("interrupt", () => { for (const a of projectAt.values()) a.stop(); });
+  k.on("execute", () => { for (const a of projectAt.values()) a.fresh(); });
   // (a waiting change retired by the kernel (its run's Stop or end, a new interpreter): its prompt closes, unanswered)
   k.on("ask-retired", (key) => { if (fbReq?.ask?.key === key) filesBar(false); });
   // (background loading, web/preload.ts: a Run starts no further prefetch; one in flight finishes)
@@ -1284,7 +1506,7 @@ function makeKernel(owner) {
       reproducible: () => !REACTIVE && (current.id !== owner || nb.meta.reproducible !== false),
     });
   }
-  const stopRunnerInfo = LOCAL || window.__TAURI__ ? () => {} : runnerPill.watch(k, w => w instanceof RunnerWorker && !w.inner);
+  const stopRunnerInfo = LOCAL || TAURI ? () => {} : runnerPill.watch(k, w => w instanceof RunnerWorker && !w.inner);
   // (a change of the document's permissions: a narrowing reaches this interpreter at once (its epoch, stored before the
   // policy is posted; or a restart where that isn't possible: no shared memory, a change of the kind of interpreter, the
   // epoch's end); a widening waits for the person's next Run (rotateIfWidened); nothing else changes here)
@@ -1361,6 +1583,7 @@ function kernelFor(id) {
   for (const [oid, o] of byUse.slice(MAX_KERNELS)) {
     if (oid === id) continue;
     o.kernel.close();
+    restartFallbacks(o.kernel); // (its fallback runtimes' frames and workers too)
     o.stopRunnerInfo();
     kernels.delete(oid);
     perms.endSession(oid); // (its "once" grants and this session's denials end with it: SESSION934-4)
@@ -1370,7 +1593,7 @@ function kernelFor(id) {
 const liveKernels = () => [...kernels.values()].map((e) => e.kernel).concat(consoleKernel ? [consoleKernel] : []);
 let kernelsMayStart = false; // (the first starts once the page is drawn)
 function startKernel(e) {
-  if (e.started || !kernelsMayStart) return;
+  if (e.started || !kernelsMayStart || entryGone) return;
   e.started = true;
   e.kernel.start();
 }
@@ -1386,17 +1609,36 @@ function useKernel(id) {
   if (e.started && kernel.ready) statusEl.textContent = `ready (sagebrush ${kernel.version})`;
   return e;
 }
-// Writes to the computer's files, in order for each file: they are
-// asynchronous, and the empty file Python creates must not land after what
-// it then writes (it did on Windows).
+// Writes to the computer's files, in one order for each file, whoever makes them: a notebook's saves, and what Python
+// writes beside it. They are asynchronous, and the empty file Python creates must not land after what it then writes
+// (it did on Windows); nor may one of them come between a save's check of its file and its write.
 const diskWrites = new Map();
+// (which file, wherever that is asked: its turn here, and its saves' in the notebook (saveKey). Its whole path, as a disk
+// that ignores case or accents' form would take it: of two files taken for one, one only waits for the other, or a text
+// that failed is kept as a copy)
+const diskKey = (f, name = null) => { const { dir, sep } = splitPath(f.path); return (name === null ? f.path : dir + sep + name).normalize("NFC").toLowerCase().replace(/[\\/]+/g, "/"); };
+function diskTurn(key, job) {
+  // (the job is given whether another write of the file is waiting behind it by now)
+  const done = (diskWrites.get(key) ?? Promise.resolve()).then(() => job(() => diskWrites.get(key) !== next));
+  const next = done.catch(() => {}).then(() => { if (diskWrites.get(key) === next) diskWrites.delete(key); });
+  diskWrites.set(key, next);
+  return done;
+}
 // (`may`: the change's authority, asked again as the write starts: a write queued behind others isn't made once its
 // document can't change files, or its interpreter isn't the document's now)
-// (`name`: a file beside the notebook opened from the computer, in its folder, the one it was opened as when queued)
-function writeDisk(name, data, may = () => true) {
-  const io = hostFile(diskFile), key = diskFile.path + "\n" + name;
-  const next = (diskWrites.get(key) ?? Promise.resolve()).then(() => (may() ? io.write(name, data) : undefined)).catch((e) => console.warn(e));
-  diskWrites.set(key, next);
+// (`name`: a file beside the notebook the run began in (`home`, runHome), in that notebook's folder; while a Save As of
+// that notebook waits for the disk, it waits too, in order: it goes beside the new file, or, the Save As failed, stays
+// in the browser with the notebook)
+function writeDisk(home, name, data, may = () => true) {
+  if (!home || (!home.file && !home.saving)) return;
+  home.order = home.order.then(async () => {
+    while (home.saving) await home.saving.catch(() => {});
+    const f = home.file;
+    if (!f) return;
+    // (a content: address, a notebook saved from a phone's dialog, has no folder to write into)
+    if (isContent(f)) { if (may()) statusEl.textContent = `${name} isn't written beside ${f.name}: the app has no access to its folder`; return; }
+    diskTurn(diskKey(f, name), () => (may() ? hostFile(f).write(name, data) : undefined)).catch((e) => { console.warn(e); statusEl.textContent = `${name} couldn't be written beside ${f.name}: ${e?.message ?? e}`; });
+  });
 }
 // The notebook is reactive (design/reactive-notebook.md).  ?reactive=0 in
 // the address turns that off in this browser (kept in localStorage
@@ -1414,9 +1656,12 @@ const flagQuery = new URLSearchParams(location.search).has("reactive") ? "?react
 // Its analyzer (web/analyze-worker.ts): a worker of its own, started on first use.
 let analyzeWorker = null, analyzeId = 0;
 const analyzeWaiting = new Map();
+// (?rnames=0: R's names analysis off for this page, every R cell opaque (#12615's rule, the default); ?rnames=1: on, for
+// testing it before it is the default (src/dataflow.ts, R_NAMES_DEFAULT); not kept)
+const R_NAMES_FLAG = new URLSearchParams(location.search).get("rnames");
 const analyzer = {
-  analyze(code, mode) {
-    return this.ask({ code, mode });
+  analyze(code, mode, octave = false) {
+    return this.ask({ code, mode, octave, ...(R_NAMES_FLAG === "0" ? { rNames: false } : R_NAMES_FLAG === "1" ? { rNames: true } : {}) });
   },
   // the fix of a name defined by several cells (web/analyze-worker.ts): new sources, or null
   rename(request) {
@@ -1458,12 +1703,37 @@ const PAIR_PREFILL = (() => {
   history.replaceState(history.state, "", location.pathname + (q.size ? `?${q}` : "") + location.hash);
   return /^[A-Za-z2-7]{26}$/.test(code ?? "") && /^[1-9]\d{0,4}$/.test(port ?? "") && Number(port) <= 65535 ? { code: code.toUpperCase(), port: Number(port) } : null;
 })();
-const PAIRED_OFFERED = REMOTE_PREVIEW || PAIR_PREFILL !== null;
+// One of your fleet's hosts (Dec 12 GPU path): the hosts page's "Open notebook" opens this page with ?host=<host id>.
+// Only the id is read from the address (a fleet id's shape); the host's channel, its key and its way in come from the
+// fleet page's own verification (agents/fleet/host-session.ts, its own script, loaded on the choice), never from here.
+// (the id, or the fingerprint as the machine's card shows it, 5 groups of 4: the card's "Open notebook" link)
+const HOST_OPEN = (() => { const h = new URLSearchParams(location.search).get("host"); return /^[a-z2-7]{25}[aeimquy4]$/.test(h ?? "") || /^[A-Za-z0-9]{4}(?:-[A-Za-z0-9]{4}){4}$/.test(h ?? "") ? h : null; })();
+let hostName = "your machine";
+const PAIRED_OFFERED = REMOTE_PREVIEW || PAIR_PREFILL !== null || HOST_OPEN !== null;
 const kernelPick = $("#kernelpick");
 let remoteMod = null, remoteLoad = null, remoteSw = null, pairedSw = null, pairedStart = null, remoteGen = 0, pairPrefill = PAIR_PREFILL;
 // (one of your enrolled computers, through the relay: its picker values are "relay:<remote id>", one switch for them all)
 let relayedSw = null, relayedStart = null;
-const pickedKind = () => (kernelPick.value.startsWith("relay:") ? "relayed" : kernelPick.value);
+let hostSw = null, hostStart = null, hostLoad = null;
+// (a module import that failed (a 503, a dropped connection) is remembered as failed by the browser for its URL: the
+//  next try asks again under a fresh one, so Retry reaches the server instead of the same rejection (Codex #7872 r1, 1))
+const moduleTries = new Map();
+function loadModule(path) {
+  const n = moduleTries.get(path) ?? 0;
+  return import(new URL(path + (n ? `?try=${n}` : ""), location.href).href).catch((e) => {
+    moduleTries.set(path, n + 1);
+    if (path === "/agents/fleet/host.js") hostLoad = null;
+    else remoteLoad = null;
+    throw e;
+  });
+}
+// (the machine's Files pane: made on first use, hidden whenever the notebook leaves the machine)
+let hostFilesEl = null, hostBindBC = null;
+// (one files pane for each machine opened in it, by its id: {el, name, view}; only the chosen machine's is ever shown, and
+//  another's keeps what was typed in it until that machine is chosen again)
+const hostPanes = new Map();
+let hostPaneShown = null;
+const pickedKind = () => (kernelPick.value.startsWith("relay:") ? "relayed" : kernelPick.value.startsWith("host:") ? "host" : kernelPick.value);
 // The status line's actions for remote compute ([{label, run, disabled}]; [] removes them).  Real buttons, reachable by
 // keyboard; when one that has the focus goes, the focus goes to the notebook's active cell, not to the page.
 function remoteActions(list) {
@@ -1495,6 +1765,8 @@ function leaveRemote() {
   remoteSw?.leave();
   pairedSw?.leave();
   relayedSw?.leave();
+  hostSw?.leave();
+  if (hostFilesEl) hostFilesEl.hidden = true;
   kernelPick.value = "local";
   syncRunsIn();
 }
@@ -1504,6 +1776,19 @@ function leaveRemote() {
 // connected kernel replaces it, and a choice that ends in This browser puts that interpreter back (restoreLocal), with
 // the button and the status line saying so.  Never a silent fallback.
 let pendingGen = 1_000_000;
+/** A kernel for a chosen machine that isn't connected: every Run is told so and sent nowhere (never This browser). */
+function notConnectedKernel(where, why = null) {
+  const note = why ? `\nNot run: ${why}\n` : `\nNot run: ${where} isn't connected. Retry, or choose This browser.\n`;
+  return {
+    generation: ++pendingGen,
+    pending: where,
+    execute(_code, _opts, sink) { sink.skipped ? sink.skipped({ notRun: "skip", note }) : sink.stopped(note); },
+    ask: async (_msg, _mode, fallback) => fallback,
+    interrupt() {},
+    restart() {},
+    on: () => () => {},
+  };
+}
 function pendingKernel(where) {
   const note = `\nNot run: connecting to ${where}. Run it again once it's ready.\n`;
   return {
@@ -1523,15 +1808,43 @@ function restoreLocal() {
 async function useRemote() {
   // (This browser: the notebook's own interpreter; useKernel ends remote compute and any pending attempt)
   const kind = pickedKind();
-  if (kind !== "gpu" && kind !== "paired" && kind !== "relayed") return useKernel(current.id);
+  // (another machine, or none: the files of the one left are shown no more)
+  if (hostFilesEl && !(kind === "host" && hostPaneShown === kernelPick.value.slice(5))) hostFilesEl.hidden = true;
+  if (kind !== "gpu" && kind !== "paired" && kind !== "relayed" && kind !== "host") {
+    // (This browser chosen: a remote choice's actions (Retry, Allow…) leave with it (Codex #7872 r1, 4))
+    hostBindBC?.close(); hostBindBC = null;
+    remoteActions([]);
+    return useKernel(current.id);
+  }
+  // (another choice's actions (a machine's Retry, Allow… or Turn reactive on) go with it now, before anything loads:
+  //  a load that fails can't leave them acting for the choice that was left (Codex #16275 r1, 3))
+  if (kind !== "host") remoteActions([]);
   // (nothing runs in the interpreter being replaced from this moment: see pendingKernel)
   nb.setKernel(pendingKernel(kind === "relayed" ? kernelPick.selectedOptions[0]?.dataset.name ?? "your computer" : kind === "paired" ? "your computer" : "remote compute"));
   const gen = ++remoteGen, id = current.id, relayValue = kernelPick.value;
+  // (a machine of the fleet: the status says it's connecting from now on, so a "ready" this browser's interpreter said
+  //  while the notebook was shown again never stands for the machine (Codex #7872 r1, 2))
+  if (kind === "host") { remoteActions([]); statusEl.textContent = `${kernelPick.selectedOptions[0]?.dataset.name || hostName || "your machine"}: connecting…`; }
+  // (#7932: a machine of the fleet runs code only in the reactive notebook.  With it off in this browser (?reactive=0)
+  //  the machine stays the choice, never a silent switch to This browser: every Run is refused, saying why, and the
+  //  status offers turning reactive on (the same address with ?reactive=1); This browser is the person's own choice)
+  if (kind === "host" && !REACTIVE) {
+    const where = kernelPick.selectedOptions[0]?.dataset.name || hostName || "your machine";
+    const why = `${where} runs code only in the reactive notebook, which is off in this browser (?reactive=0). Turn it on, or choose This browser.`;
+    nb.setKernel(notConnectedKernel(where, why));
+    statusEl.textContent = `${where}: ${why}`;
+    // (the address names the machine again: the page took ?host out of it once it was chosen, and a reload without it
+    //  would open on This browser (Codex #16275 r1, 2))
+    const hostId = kernelPick.value.slice(5);
+    remoteActions([{ label: "Turn reactive on", run() { const u = new URL(location.href); u.searchParams.set("reactive", "1"); u.searchParams.set("host", hostId); location.replace(u.href); } }]);
+    return;
+  }
   remoteSw?.leave(); // (an attempt begun before this one ends now, even while this one loads)
   pairedSw?.leave();
   relayedSw?.leave(); // (another computer too: its attempt ends now, so a late bind can't install over this choice)
+  hostSw?.leave();
   try {
-    remoteLoad ??= import(new URL("sagebrush-remote.js", location.href).href);
+    remoteLoad ??= loadModule("sagebrush-remote.js");
     const mod = await remoteLoad;
     if (gen !== remoteGen || current.id !== id || pickedKind() !== kind) return;
     remoteMod = mod;
@@ -1552,6 +1865,61 @@ async function useRemote() {
         sheet: () => { const p = pairPrefill; pairPrefill = null; return mod.pairSheet(document, p); },
       });
       await pairedSw.connect(id);
+      return;
+    }
+    if (kind === "host") {
+      hostLoad ??= loadModule("/agents/fleet/host.js");
+      const hostMod = await hostLoad;
+      if (gen !== remoteGen || current.id !== id || pickedKind() !== kind) return;
+      // (the machine's name from its verified certificate, and whether this browser is allowed yet)
+      let info;
+      try { info = await hostMod.hostInfo(kernelPick.value.slice(5)); } catch (e) {
+        if (gen !== remoteGen) return;
+        throw new Error(e?.code === "no_host" ? "This machine isn't paired with your fleet (yet)." : e?.code === "no_fleet" ? "You have no fleet yet." : `couldn't read your fleet (${e?.code ?? e?.message ?? e})`);
+      }
+      if (gen !== remoteGen || current.id !== id || pickedKind() !== kind) return;
+      hostName = info.name || "your machine";
+      // (the machine's files pane, if open already, named for it now: its heading and its label)
+      const pane = hostPanes.get(kernelPick.value.slice(5));
+      if (pane) {
+        pane.name = hostName;
+        pane.view?.retitle?.();
+        if (hostPaneShown === kernelPick.value.slice(5)) hostFilesEl.setAttribute("aria-label", `Files on ${hostName}`);
+      }
+      const opt = kernelPick.selectedOptions[0];
+      if (opt) { opt.textContent = hostName; opt.dataset.name = hostName; }
+      syncRunsIn();
+      if (!info.allowed) {
+        // (the first time: one of the person's devices allows this browser, on the keys page; the click opens it)
+        statusEl.textContent = `${hostName}: allow this browser to open your machines.`;
+        // (the notebook page is cross-origin isolated, so it can't hold the keys page's popup: the fleet page (same
+        //  origin) does the Allow, and says so on a same-origin channel; then this re-checks the verified chain itself)
+        const again = () => { if (gen === remoteGen && pickedKind() === "host") { remoteActions([]); void useRemote(); } };
+        // (one listener at a time: a Retry or a new attempt replaces the last one)
+        try { hostBindBC?.close(); hostBindBC = new BroadcastChannel("sagebrush-site-bind"); const bc = hostBindBC; bc.onmessage = (ev) => { if (ev.data?.fleet === info.fleet) { bc.close(); if (hostBindBC === bc) hostBindBC = null; again(); } }; } catch { /* (Retry below) */ }
+        remoteActions([
+          { label: "Allow…", run() { window.open("/agents/fleet/#allow", "_blank"); statusEl.textContent = `${hostName}: allow this browser in the tab that opened, then come back here.`; } },
+          { label: "Retry", run: again },
+        ]);
+        return;
+      }
+      hostStart ??= mod.hostStarter({ openKernelSocket: (target) => hostMod.openHostKernelSocket(target.host) });
+      hostSw ??= mod.remoteSwitch({
+        currentId: () => current.id,
+        picked: pickedKind,
+        pickLocal: () => { kernelPick.value = "local"; syncRunsIn(); restoreLocal(); },
+        status: (t) => { statusEl.textContent = t; },
+        reactive: () => REACTIVE,
+        makeLocal: () => makeKernel(null).kernel,
+        setKernel: (k) => nb.setKernel(k),
+        actions: remoteActions,
+        switchLocal: () => { kernelPick.value = "local"; kernelPick.dispatchEvent(new Event("change")); },
+      }, {
+        kind: "host", label: { toString: () => hostName }, sep: " · ", noLocal: true, start: hostStart,
+        // (no sheet: the address named the host; the channel verifies everything about it)
+        sheet: async () => (kernelPick.value.startsWith("host:") ? { host: kernelPick.value.slice(5), name: hostName } : null),
+      });
+      await hostSw.connect(id);
       return;
     }
     if (kind === "relayed") {
@@ -1591,6 +1959,15 @@ async function useRemote() {
   } catch (e) {
     remoteLoad = null; // (a failed load is tried again next time)
     if (gen !== remoteGen) return;
+    if (kind === "host") {
+      // (a machine of the fleet stays the choice when it can't be reached: never a silent switch. Every Run is told it
+      //  isn't connected; Retry tries again, and This browser is the person's own choice in the menu)
+      const name = hostName;
+      nb.setKernel(notConnectedKernel(name));
+      statusEl.textContent = `${name}: not connected (${e?.message ?? e}).`;
+      remoteActions([{ label: "Retry", run() { remoteActions([]); void useRemote(); } }]);
+      return;
+    }
     kernelPick.value = "local";
     syncRunsIn();
     restoreLocal();
@@ -1601,6 +1978,11 @@ async function useRemote() {
   }
 }
 if (!REMOTE_PREVIEW) kernelPick.querySelector('option[value="gpu"]').remove();
+if (HOST_OPEN) {
+  const o = Object.assign(document.createElement("option"), { value: `host:${HOST_OPEN}`, textContent: "your machine" });
+  o.dataset.name = "your machine";
+  kernelPick.append(o);
+}
 if (PAIRED_OFFERED) {
   kernelPick.hidden = false;
   kernelPick.addEventListener("change", useRemote);
@@ -1634,10 +2016,10 @@ function syncRunsIn() {
   // (on a computer, just its name: the menu says "Remote: NAME"; a long name is cut with an ellipsis, so the toolbar
   // keeps its row, and the title says it whole)
   const name = o?.dataset.name ?? "your computer";
-  const text = v === "local" ? HERE : v.startsWith("relay:") ? name : v === "paired" ? "Paired" : "Preview";
+  const text = v === "local" ? HERE : v.startsWith("relay:") || v.startsWith("host:") ? name : v === "paired" ? "Paired" : "Preview";
   runsBtn.replaceChildren(Object.assign(document.createElement("span"), { className: "rtname", textContent: text }), caret());
   runsBtn.lastChild.setAttribute("aria-hidden", "true");
-  runsBtn.title = v.startsWith("relay:") ? `Runs on ${name}` : "Where this notebook's code runs";
+  runsBtn.title = v.startsWith("relay:") || v.startsWith("host:") ? `Runs on ${name}` : "Where this notebook's code runs";
   // (an aria-label replaces the visible text, so it names the target too, whole, for a screen reader)
   runsBtn.setAttribute("aria-label", `Where this notebook's code runs: ${text}`);
 }
@@ -1746,13 +2128,66 @@ const handover = writerHandover({
   fieldFor: (k) => [...document.querySelectorAll("#cells .cell")].find((el) => el.cell?.id === k)?.cell?.ta ?? null,
   // (the notebook's own cells: what it saves; a cell no longer among them is gone from the document)
   hasKey: (k) => nb.cells().some((c) => c.id === k),
-  notApplied: (n) => { inputNotAppliedCount += n; sayWriterBar(journalPage.pageControls(nb.store).bar); },
+  notApplied: (n) => inputLost(n),
   // (a whole write of the notebook asked of this tab while it writes it (an agent's, through any page of this browser):
   // made as a revert is, a change made here, saved and recorded)
-  shownDoc: () => (nb.store ? nb.snapshot() : null),
-  replaceDoc: (doc) => nb.replace(doc),
+  shownDoc: () => (nb.store ? nb.storeSnapshot() : null),
+  replaceDoc: (doc) => nb.replace(doc, { stored: true }),
+  takeBack: (was, wrote) => nb.takeBack(was, wrote),
 });
-const nb = createNotebook($("#cells"), { kernel: null, staleOnLoad: true, analyzer, reactive: REACTIVE, onExplicitRun: () => { if (current.id) kernels.get(current.id)?.rotateIfWidened?.(); }, remoteGate: (k, page) => remoteMod?.gateFor(k, page), mystBook: () => bookAcc.mystBook() });
+// Images in this notebook's Markdown cells (#1872): saved in the workspace under /Attachments/nb-<its ref>, by the
+// person's own exclusive create; only a workspace notebook has a place for them. Read back from the workspace to be
+// shown (the notebook re-checks the bytes). Refusals said in the status line, in the page's words.
+let imagesGate = null;
+function notebookImages() {
+  return {
+    // (the notebook shown when it is called: the notebook calls it only while the pasted-into cell is still shown, and
+    //  the folder is taken before any wait)
+    save: async (bytes) => {
+      const folder = current.kind === "browser" && current.id && ws ? imageFolder("nb", current.id) : null;
+      if (!folder) return { refused: "noPlace" };
+      return saveImage((p, b) => ws.createByPerson(p, { content: b }), folder, bytes);
+    },
+    read: async (path) => {
+      if (!ws) return null;
+      // (tests only: reads held until the test lets them go, imagesTest.holdReads)
+      if (imagesGate) await imagesGate;
+      const r = await ws.read(path).catch(() => null);
+      return r?.content instanceof Uint8Array ? r.content : null;
+    },
+    say: (text) => { statusEl.textContent = text; },
+    // (the folder of the notebook being shown, read by the notebook at each load: only its own images are followed)
+    folder: () => (current.kind === "browser" && current.id && ws ? imageFolder("nb", current.id) : null),
+  };
+}
+// The open notebook as it leaves this browser (Download, the download dialog, Share): its file images embedded as
+// Jupyter's base64 attachments, from the bytes the notebook holds (nb.imagesReady() first); any that couldn't be are
+// said, and left out.
+function notebookForExport() {
+  const r = nb.embedImages({ ...nb.snapshot(), name: docName() });
+  if (r.missing.length) statusEl.textContent = IMAGES_LEFT_OUT(r.missing.length);
+  return r.doc;
+}
+const IMAGES_LEFT_OUT = (n) => `${n} image${n === 1 ? "" : "s"} couldn't be included. ${n === 1 ? "Its file may be" : "Their files may be"} unavailable, invalid, or over the image size limit.`;
+// A workspace file's bytes, for embedding another notebook's images (a folder share)
+const readImageFile = async (path) => {
+  const r = ws ? await ws.read(path).catch(() => null) : null;
+  return r?.content instanceof Uint8Array ? r.content : null;
+};
+const nb = createNotebook($("#cells"), { kernel: null, staleOnLoad: true, analyzer, reactive: REACTIVE, cocalcBlobs: ENTRY?.hub ?? null, onExplicitRun: () => { if (current.id) kernels.get(current.id)?.rotateIfWidened?.(); }, remoteGate: (k, page) => remoteMod?.gateFor(k, page), mystBook: () => bookAcc.mystBook(), images: notebookImages(),
+  cantRun: (m) => !!octaveRefusal(m),
+  refuseRun: () => {
+    const why = octaveRefusal(nb.mode), bar = $("#octave-refused");
+    if (why && bar.textContent !== why) bar.textContent = why;
+    bar.hidden = !why;
+    return !!why;
+  } });
+// (every interpreter the page gives the notebook, routed: a fallback language's cells go to its runtime, the rest to
+//  Sagebrush, as before: fallback-kernel.js routeFallback)
+{
+  const set = nb.setKernel;
+  nb.setKernel = (k, o) => set.call(nb, routeNotebookKernel(k, kernel, fallbackStores, OCTAVE_HERE), o);
+}
 // Where this browser's reader was in each notebook (design/view-state.md):
 // the top cell and its offset resist reflow; the fraction is a fallback if
 // that cell was deleted, and the selected cell comes back when it still
@@ -1772,17 +2207,25 @@ function restoreNotebookView(view) {
   const cs = nb.cells(), selected = cs.find((c) => c.id === view.selected);
   if (selected) nb.select(selected);
   const at = cs.findIndex((c) => c.id === view.cell);
-  if (at >= 0 && Number.isFinite(view.dy)) restoreAnchor(nb, { id: cs[at].id, index: at, top: -view.dy });
-  else if (Number.isFinite(view.frac)) {
-    const max = Math.max(0, document.documentElement.scrollHeight - innerHeight);
-    scrollTo(0, Math.max(0, Math.min(1, view.frac)) * max);
-  }
+  // (left at its top: at its top again. Its first cell kept where it was would scroll the page when the toolbar takes
+  // another row as the notebook opens (Run stale shown), and Run all move from under a press)
+  if (view.frac === 0) restoreFraction(nb, 0);
+  else if (at >= 0 && Number.isFinite(view.dy)) restoreAnchor(nb, { id: cs[at].id, index: at, top: -view.dy });
+  else if (Number.isFinite(view.frac)) restoreFraction(nb, view.frac);
 }
 addEventListener("scroll", () => notebookView?.changed(), { passive: true });
 nb.on("active", () => notebookView?.changed());
 const blobDbReady = openBlobDb();
 let textHashFn = null;
 nb.on("dirty", () => (savedEl.textContent = ""));
+// (what isn't saved of the notebooks left, one line each, in a place of its own: it stands until it is saved or kept,
+// whatever the status line says of the notebook shown)
+function sayUnsaved() {
+  const el = $("#unsaved"), said = nb.unsaved.join("\n");
+  if (el.textContent !== said) el.textContent = said;
+  el.hidden = !said;
+}
+for (const ev of ["saved", "left", "attached"]) nb.on(ev, sayUnsaved);
 // Another notebook not opened while changes to ones left aren't saved or
 // kept (notebook.js mayLeave, LIMIT-900-2): said, in the status line and
 // the file browser, the one shown staying; from wherever it was asked
@@ -1792,7 +2235,9 @@ function sayNotLeft(err) {
   statusEl.textContent = m;
   wsBrowser?.say(m);
 }
-addEventListener("unhandledrejection", (ev) => { if (ev.reason?.leaving) { ev.preventDefault(); sayNotLeft(ev.reason); } });
+addEventListener("unhandledrejection", (ev) => { if (ev.reason?.leaving) { ev.preventDefault(); sayNotLeft(ev.reason); }
+  // (an opening another took the place of: what the person asked for last is shown, nothing went wrong)
+  else if (ev.reason?.navWon) ev.preventDefault(); });
 // (closing the page while notebooks left have saves still being written,
 // or not kept: the browser asks first, they are only here; the shown
 // one's own saves don't count.  The listener is there only meanwhile: a
@@ -1814,7 +2259,7 @@ nb.onDetachedConflict(async (doc, theirs, key, why) => {
   // (`why`: a save refused or failed, not a change made elsewhere: the copy's name and the line say so)
   const was = String(doc.name || "Untitled"), name = was + (why ? " (your changes, not saved there)" : " (your changes, made while it changed elsewhere)");
   const said = () => (statusEl.textContent = why
-    ? `Your changes to "${was}" weren't saved after you left it (the save ${why.refused ? "was refused" : "failed"}: ${why.message}): they are kept as "${name}"`
+    ? `Your changes to "${was}" weren't saved${why.shown ? "" : " after you left it"} (the save ${why.refused ? "was refused" : "failed"}: ${why.message}): they are kept as "${name}"`
     : `"${was}" was changed elsewhere after you left it: your changes are kept as "${name}"`);
   const copy = nbKept.get(key);
   if (copy && (await idb(db, "notebooks", "readonly", (st) => st.get(copy.id)))) {
@@ -1842,7 +2287,8 @@ nb.onDetachedConflict(async (doc, theirs, key, why) => {
 });
 // (`notLeft`: a way out that stayed because the notebook wasn't saved (toBoard), said with each refusal until one is)
 let notLeft = "";
-nb.on("saved", (text) => {
+nb.on("saved", (text, of) => {
+  if (of?.left) return;
   if (!/^not saved/.test(String(text))) notLeft = "";
   savedEl.textContent = notLeft ? text + notLeft : text;
 });
@@ -1863,7 +2309,9 @@ nb.on("saved", (text) => {
 $("#cells").addEventListener("input", () => askToKeep(), { once: true });
 // a change made in another tab: its name and language too
 nb.on("remote", (d) => {
-  if (typeof d.name === "string" && d.name !== nbName.value && document.activeElement !== nbName) showName(d.name);
+  // (as merged: a title typed here and not saved yet stays)
+  const name = nb.meta.name;
+  if (typeof d.name === "string" && name !== nbName.value && document.activeElement !== nbName) showName(name);
   showMode(nb.mode);
 });
 nb.on("mode", (m) => { showMode(m); try { localStorage.setItem("sagebrush-mode", m); } catch {} });
@@ -1892,6 +2340,14 @@ window.sagebrush = {
   get wsListTest() { return wsListTest; },
   /** Open a notebook of this browser by id (switching to its interpreter). */
   open: (id) => openId(id),
+  // (tests: images in Markdown cells, #1872: the notebook shown's ref, its .ipynb as Download writes it, and an
+  //  .ipynb brought in through Upload's own path)
+  imagesTest: {
+    ref: () => (current.kind === "browser" ? current.id : null),
+    exportIpynb: async () => { await nb.imagesReady(); return notebookFileText(notebookForExport()); },
+    holdReads: () => { let go; imagesGate = new Promise((r) => (go = r)); window.__imagesGo = () => { imagesGate = null; go(); }; return true; },
+    importIpynb: (name, text) => uploadFiles(ws, [new File([text], name)], "/", { maxBytes: LIMITS.maxFileBytes, docMaxBytes: LIMITS.maxBoardBytes, mode: "python" }),
+  },
 };
 const isSage = () => nb.mode === "sage";
 const isMagma = () => nb.mode === "magma";
@@ -1916,6 +2372,8 @@ addEventListener("afterprint", () => { if (titleBeforePrint) document.title = ti
 // patchflow, loads after the notebook has been drawn.)
 let nbHistory = null, ttView = null, historyModule = null, ttUnavailable = "";
 const loadHistory = () => (historyModule ??= import(new URL("sagebrush-history.js", location.href).href));
+// (the agents' TimeTravel hook, installed once TimeTravel's database is asked for, below)
+let agentHistory = null;
 const ttEl = $("#timetravel"), ttBtn = $("#ttbtn"), ttSlider = $("#ttslider");
 // Changes made before the history is ready (its module and database load
 // after the notebook) wait here, and are recorded in order once it is.
@@ -1924,7 +2382,7 @@ let historyQueue = [];
 function startHistory(id) { return session.startHistory(id); }
 // (a version of what was typed here, from the document it was typed on (`base`, notebook.js): never the page's document
 // over the history's head)
-nb.on("change", (doc, base) => (nb.store?.journaled ? null : !base ? console.warn("history: a change with no base, not recorded") : nbHistory ? nbHistory.record(doc, base) : historyQueue.push({ doc, base })));
+nb.on("change", (doc, base, meta) => (nb.store?.journaled || nb.store?.onHistoryCommit ? null : !base ? console.warn("history: a change with no base, not recorded") : nbHistory ? nbHistory.record(doc, base, meta) : historyQueue.push({ doc, base, meta })));
 function ttShow(open) {
   if (open === !ttEl.hidden) return;
   // the same place in the notebook, going in and coming back
@@ -1945,13 +2403,19 @@ function ttRefresh(toEnd) {
   ttShowVersion();
   ttShowMarks();
 }
+function ttMayRevert(vs = nbHistory?.versions() ?? [], v = vs[+ttSlider.value]) {
+  $("#ttrevert").disabled = !v || v.index === vs.length - 1 || !pageMay().history || nb.runOnly || nb.readOnly;
+}
 function ttShowVersion() {
   const vs = nbHistory?.versions() ?? [], v = vs[+ttSlider.value];
-  $("#ttrevert").disabled = !v || v.index === vs.length - 1 || !pageMay().history;
+  ttMayRevert(vs, v);
   $("#ttprev").disabled = !v || v.index === 0;
   $("#ttnext").disabled = !v || v.index === vs.length - 1;
   if (!v) { $("#ttinfo").textContent = ttUnavailable || (nbHistory ? "No versions yet." : "Loading the history…"); ttView?.load({ mode: nb.mode, cells: [] }); return; }
-  $("#ttinfo").textContent = `Version ${v.index + 1} of ${vs.length} · ${new Date(v.ms).toLocaleString()}`;
+  // (the next UI: a version an agent's change kept says who made it, and whether it is the state before the change or
+  // its result (S6); an author that isn't one (a synced patch's, say) shows the version without it)
+  const by = uiNextOn() && nbHistory.metaOf ? versionLine(vs.map((x) => nbHistory.metaOf(x.time)), v.index) : null;
+  $("#ttinfo").textContent = `Version ${v.index + 1} of ${vs.length} · ${new Date(v.ms).toLocaleString()}${by ? ` · ${by}` : ""}`;
   const doc = nbHistory.docAt(v.time);
   const firstView = !ttView;
   ttView ??= createNotebook($("#ttview"), { readOnly: true, mode: doc.mode });
@@ -2006,7 +2470,7 @@ async function resumeFrom(srcId, at) {
   const { id: _i, rev: _r, updated: _u, cells: _c, mode: _m, ...meta } = src;
   const name = `${src.name || "Untitled"} (at version ${v.index + 1})`;
   if (plan.session && !plan.blocking.length) kernelFor(id).journal.continueSession(plan, id);
-  await open(await storeFor(id, { ...meta, id, name, mode: doc.mode, cells: doc.cells }), id);
+  await open(await storeForNew(id, { ...meta, id, name, mode: doc.mode, cells: doc.cells }), id);
   return { plan, version: v.index + 1 };
 }
 async function replayResumed({ plan, version }) {
@@ -2032,7 +2496,7 @@ async function replayResumed({ plan, version }) {
   const t = `${(report.ms / 1000).toFixed(1)} s`;
   statusEl.textContent = report.diverged.length
     ? `Recreated version ${version}, with differences: ${report.diverged.slice(0, 3).map((d) => (d.n ? `run ${d.n}: ` : "") + d.reason).join("; ")}${report.diverged.length > 3 ? "; …" : ""}`
-    : `Recreated the session of version ${version}: ${report.runs} run${report.runs === 1 ? "" : "s"} replayed in ${t}, identical to the original`;
+    : `Recreated the session of version ${version}: ${report.runs} run${report.runs === 1 ? "" : "s"} replayed in ${t}, identical to the original${plan.warnings?.length ? `, but ${plan.warnings.join("; ")}` : ""}`;
   announce(statusEl.textContent);
   window.sagebrush.replayReport = report;
 }
@@ -2067,6 +2531,10 @@ async function recompute(plan, what) {
   if (!kernel) return null;
   const ready = new Promise((r) => { const off = kernel.on("ready", () => { off(); r(); }); });
   kernel.restart();
+  // (and the fallback runtimes of the interpreter the notebook runs on (a remote one too): a version recomputes from
+  //  nothing)
+  restartFallbacks(nb.kernel);
+  restartFallbacks(kernel);
   await ready;
   let missing = [];
   const report = await recreating(async () => {
@@ -2086,7 +2554,7 @@ async function recompute(plan, what) {
 $("#ttclear").onclick = async () => {
   if (!pageMay().history) { statusEl.textContent = "history not cleared: this notebook is open for editing in another tab of this browser"; return; }
   if (!nbHistory || !confirm(`Forget every past version of "${docName()}"? The notebook itself stays as it is.`)) return;
-  await nbHistory.clear(nb.snapshot());
+  await nbHistory.clear(nb.snapshot(), nb.store?.onHistoryCommit ? nb.store.db : null);
   journal.historyCleared(current.id);
   ttRefresh(true);
   announce("History cleared");
@@ -2138,6 +2606,7 @@ function bottomRoom() {
 }
 addEventListener("sb-term-place", bottomRoom);
 async function toggleConsole(show = consoleEl.hidden) {
+  if (entryGone) return;
   consoleEl.hidden = !show;
   if (show) panelToFront(consoleEl);
   consoleBtn.setAttribute("aria-pressed", String(show));
@@ -2146,6 +2615,8 @@ async function toggleConsole(show = consoleEl.hidden) {
   if (consoleUi) return consoleUi.focus();
   statusEl.textContent = "loading console…";
   const { openConsole } = await import(new URL("sagebrush-console.js", location.href).href); // loaded on demand, never bundled
+  // (signed out of the entry while it loaded: no console, no interpreter started)
+  if (entryGone) { consoleEl.hidden = true; bottomRoom(); return; }
   // a scratchpad: its own interpreter, apart from every notebook (and a
   // notebook component, not shown, that draws its pictures and controls)
   consoleKernel = makeKernel(null).kernel;
@@ -2284,12 +2755,14 @@ $("#restart").onclick = () => nb.restart();
 // one with code only once they confirm it: its code is written in the old
 // language and won't run in the new one until rewritten.  Nothing else
 // changes it (search, an agent): only opening or receiving a document.
-const LANG_NAME = { python: "Python", sage: "Sage", matlab: "MATLAB", magma: "Magma" };
+const LANG_NAME = { python: "Python", sage: "Sage", matlab: "MATLAB", magma: "Magma", r: "R", cpython: "Python (CPython)", gnur: "R (GNU R)", octave: "MATLAB (GNU Octave)" };
+// (the same language on another runtime: Python and Python (CPython), R and R (GNU R); its code still runs as it is)
+const baseLang = (m) => FALLBACK_MODES[m]?.base ?? m;
 const hasCode = () => cells().some((c) => c.type === "code" && c.ta.value.trim());
 modeEl.onchange = (e) => {
   const to = modeEl.value, from = nb.mode;
   if (to === from) return;
-  if (hasCode() && !confirm(`Change this notebook's language from ${LANG_NAME[from] ?? from} to ${LANG_NAME[to] ?? to}?\n\nIts code is written in ${LANG_NAME[from] ?? from}: it won't run as ${LANG_NAME[to] ?? to} until it is rewritten.`)) {
+  if (hasCode() && baseLang(to) !== baseLang(from) && !confirm(`Change this notebook's language from ${LANG_NAME[from] ?? from} to ${LANG_NAME[to] ?? to}?\n\nIts code is written in ${LANG_NAME[from] ?? from}: it won't run as ${LANG_NAME[to] ?? to} until it is rewritten.`)) {
     showMode(from);
     return;
   }
@@ -2302,10 +2775,14 @@ modeEl.onchange = (e) => {
 };
 // Run all and Stop: one shows, by whether a cell is running or waiting to
 const runallBtn = $("#runall"), stopBtn = $("#stop");
+let fitBar;
 const showBusy = () => {
   const busy = !!document.querySelector("#cells .cell.running, #cells .cell.queued");
+  const switching = runallBtn.hidden !== busy;
   runallBtn.hidden = busy;
   stopBtn.hidden = !busy;
+  // Run all is wider than Stop. Fit it before a reader can see the toolbar wrap and the cells jump.
+  if (switching) fitBar?.();
 };
 new MutationObserver(showBusy).observe($("#cells"), { subtree: true, attributes: true, attributeFilter: ["class"], childList: true });
 
@@ -2392,7 +2869,13 @@ async function localRename() {
 // that cannot be read or is not a notebook is shown as an error and never
 // saved over.
 class TextFileStore {
-  constructor(name, read, write, label) { this.name = name; this.read = read; this.write = write; this.label = label; this.last = null; this.failed = null; }
+  constructor(name, read, write, label, turn = null) { this.name = name; this.read = read; this.write = write; this.label = label; this.last = this.known = null; this.check = false; this.ours = []; this.failed = null; if (turn) this.turn = turn; }
+  // (`job` after every earlier write of the file: a slow one never lands after, and over, a later one)
+  turn(job) {
+    const p = (this.queue ?? Promise.resolve()).then(job);
+    this.queue = p.catch(() => {});
+    return p;
+  }
   async load() {
     const name = this.name.replace(/\.ipynb$/i, "");
     try {
@@ -2400,27 +2883,45 @@ class TextFileStore {
       this.failed = null;
       if (text == null) return { name, mode: "sage", cells: [{ id: cellId(), code: "" }] };
       const doc = fromFile(this.name, text, "sage");
-      this.last = text;
+      this.last = this.known = text;
       return doc;
     } catch (e) {
       this.failed = `could not read ${this.label}: ${e?.message ?? e}`;
       return { name, mode: "sage", cells: [{ id: cellId(), type: "markdown", code: `**${this.failed.replace(/[*_`\\[\]<>]/g, "\\$&")}**\n\nThe file is left as it is: nothing here is saved to it.` }] };
     }
   }
+  /** A Save As over the file, `by` another store: it holds that text now, or, the write failed, perhaps part of it. */
+  unsure(by) { this.last = null; this.check = true; this.ours.push(...(by.ours ?? [])); }
+  /** A write that fails may leave part of its text: nothing counts as saved then until one succeeds (`last`), and until
+   *  then every save checks the file first (`check`). It is refused (`replaced`) if the file holds neither what this store
+   *  last knew there (`known`) nor part of its own (`ours`): another program's text, or a cell's; or if
+   *  a cell's write of it is waiting behind this one (`behind`), which would leave this text nowhere. A file that can't be
+   *  read is a save that failed, as any: tried again by the next; one that is gone is written anew.
+   *  Checked and written in one turn, so nothing of this page's comes between; another program could, as no file API here
+   *  writes conditionally. */
   save(doc) {
-    // one write at a time, in order: a slow earlier write never lands after
-    // (and over) a later one
-    const run = async () => {
+    return this.turn(async (behind = () => false) => {
       if (this.failed) throw new Error(this.failed + " (not saved, so as not to overwrite it)");
       const text = toIpynb(doc);
+      const checked = this.check, refused = (why) => Object.assign(new Error(`${this.label} ${why}`), { replaced: true });
+      if (checked) {
+        const now = await this.read().catch((e) => { if (/os error 2\b|no such file|not found/i.test(String(e?.message ?? e))) return null; throw new Error(`${this.label} can't be read: ${e?.message ?? e}`); });
+        // (cut inside a character, it reads with U+FFFD at its end)
+        const part = now?.replace(/\uFFFD+$/, "");
+        if (now != null && now !== this.known && !this.ours.some((t) => t.startsWith(part))) throw refused("was changed by something else");
+        this.known = now;
+        if (behind()) throw refused("is being changed by something else");
+      }
       if (text === this.last) return "saved to " + this.label;
+      this.last = null;
+      this.check = true;
+      this.ours = [text];
       await this.write(text);
-      this.last = text;
+      if (checked && behind()) throw refused("is being changed by something else");
+      this.last = this.known = text;
+      this.check = false;
       return "saved to " + this.label;
-    };
-    const p = (this.queue ?? Promise.resolve()).then(run, run);
-    this.queue = p.catch(() => {});
-    return p;
+    });
   }
 }
 
@@ -2481,7 +2982,8 @@ async function fileNameWins(id, still = () => current.kind === "browser" && curr
   try {
     if (!still()) return;
     const p = ws ? await ws.pathOf("notebook", id) : null;
-    if (!p || !still() || document.activeElement === nbName) return;
+    // (nor over one typed since it opened, whose file is to be renamed (file_rename))
+    if (!p || !still() || document.activeElement === nbName || nb.meta.file_rename === docName()) return;
     const base = splitExt(nameOf(p))[0];
     const name = docName();
     // (a file named after its title with a number added (the title's name was taken) keeps its title, as made)
@@ -2490,16 +2992,43 @@ async function fileNameWins(id, still = () => current.kind === "browser" && curr
     if (pageMay().rename) nb.setMeta({ name: base, file_rename: null });
   } catch {}
 }
+// (an open holds the editor read-only from the detach until the read has attached or failed: the cells on screen are the
+//  last notebook's, detached, so nothing typed in them could be kept (#15451). Another navigation lets the hold go
+//  before its own detach, so the notebook it opens is editable at once)
+let reopenHold = null;
+// (Save As's, until the file is written and opened, or another notebook is: let go the same way; opensAsked counts the
+// openings and the Save Ases)
+let saveAsHold = null, opensAsked = 0;
+// (the title's lock while a notebook opens: the latest open's, { left, done, end, overtaken }; `left` the notebook last
+// shown; `done` once that open has ended or another has overtaken it, for the switch's reopen to wait for (session.ts
+// reopenJournaled); `overtaken` its intent's, called then)
+let nameHold = null;
+// (the journal turned on while this page is open (reopenJournaled): a store made before that saves nothing any more)
+let journalOn = false;
+// (the intent of an open nobody clicked (a takeover's, the switch's): refused once another notebook is opened, or being
+// opened, instead; `overtaken` called when one overtakes it after it left the page)
+function navIntent(overtaken) {
+  const asks = opensAsked;
+  return { attach: attachSeq, current: () => opensAsked === asks, overtaken };
+}
 async function open(store, id, kind = "browser", guard = null, intent = null) {
   const endSwitch = await navLease();
   try {
+  // (the edit hold this open made, let go in the inner finally, before the lease is given back in the
+  // outermost one (C-NAV))
+  let myHold = null;
+  // (the title, too, from leaving one notebook until the next is shown: it is still the last one's, and a change of it
+  // would rename the next (showMay))
+  let myName = null, left = null, keep = false, made = null;
+  try {
   for (const f of beforeSwitch) await f();
   await shareTest.beforeLeave?.();
-  await nb.mayLeave(); // (LIMIT-900-2)
+  if (!intent?.back) await nb.mayLeave(); // (LIMIT-900-2; the way back leaves none)
   // (its permissions' provenance, from the host's own metadata only (this page's madeAs, the workspace entry's made),
   // never the document's, a file's or a URL's: known before its interpreter starts, so one of the person's own never
   // starts as one that can't change files and is restarted (permissions.js; the app on Windows))
   const how = kind === "browser" && madeAs.has(id) ? madeAs.get(id) : await provenanceOf(id, kind);
+  if (journalOn && kind === "browser" && !store.journaled) store = made = await storeFor(id, store.initial);
   // (Move to Trash's own switch (B1): it leaves only the notebook it was asked to; another opened here meanwhile wins,
   // and this switch is dropped before it detaches anything)
   if (guard) {
@@ -2512,7 +3041,22 @@ async function open(store, id, kind = "browser", guard = null, intent = null) {
   notebookView = null;
   const viewKey = notebookViewKey(id, kind);
   const restoreView = viewKey ? viewToRestore(viewKey, document) : null;
+  if (ENTRY_WRITES && current.kind === "cocalc") nb.store?.detachHistory?.();
+  reopenHold?.();
+  saveAsHold?.();
+  opensAsked++;
+  let on = true;
+  nb.lockEdits(true);
+  myHold = reopenHold = () => { if (!on) return; on = false; nb.lockEdits(false); if (reopenHold === myHold) reopenHold = null; };
+  // (none shown, while another opens: the one shown before that)
+  const over = nameHold;
+  left = nb.store || !over ? { store: nb.store, id: current.id, kind: current.kind } : over.left;
   nb.detach();
+  myName = nameHold = { left, overtaken: intent?.overtaken };
+  myName.done = new Promise((r) => { myName.end = r; });
+  over?.overtaken?.();
+  over?.end();
+  showMay();
   docGen++;
   pageRunGone?.();
   ttShow(false);
@@ -2520,15 +3064,31 @@ async function open(store, id, kind = "browser", guard = null, intent = null) {
   // reload) keeps it)
   if (current.id !== id || current.kind !== kind) inputNotAppliedCount = 0;
   current = { id, kind };
+  unshown = store.initial && madeNow.has(store.initial) ? { id, initial: store.initial } : unshown?.id === id ? unshown : null;
   if (fbReq && fbReq.doc !== id) filesBar(false); // (another document shown: its prompt closed unanswered)
   perms.provenance(id, how);
   filesBar(false);
   filesShown();
+  // (a machine of the person's fleet chosen to run this page's notebooks stays chosen when another document is shown,
+  //  the same one reopened or synced included: where code runs changes only by the person's choice. The new notebook
+  //  connects to it at once; nothing runs in This browser meanwhile, useRemote's pending kernel holds every Run)
+  const keepHost = kernelPick.value.startsWith("host:") && kernelPick.querySelector(`option[value="${CSS.escape(kernelPick.value)}"]`) ? kernelPick.value : null;
   useKernel(id); // (before the document: the outputs its interpreter computed are not stale)
+  if (keepHost) { kernelPick.value = keepHost; syncRunsIn(); void useRemote(); }
   await shareTest.beforeAttach?.();
-  const attachP = nb.attach(store);
-  attaching = { id, done: attachP.then(() => {}, () => {}) };
+  // (another open has left the page since: its notebook is the one shown, and this one's store, never shown, is let go)
+  if (nameHold !== myName) {
+    if (store.journaled && store !== nb.store && store !== attaching?.store) void store.release().catch(() => {});
+    throw Object.assign(new Error("another notebook was opened here meanwhile"), { navWon: true });
+  }
+  // (the hold let go once it is read, right before it is shown, so it loads and is laid out as an editable one)
+  const attachP = nb.attach(store, myHold);
+  attaching = { id, store, done: attachP.then(() => {}, () => {}) };
   const doc = await attachP;
+  if (store.initial) madeNow.delete(store.initial);
+  if (unshown?.id === id) unshown = null;
+  // (the CoCalc entry's trust bar follows the document shown: a project file's link, else the project's)
+  entryBar?.setPath(kind === "cocalc" ? id.slice("cocalc:".length) : "");
   // Attach has made the cells; their rectangles below force the first
   // layout.  Selection is restored before scroll (select may reveal a cell);
   // restoreAnchor then keeps the top cell fixed while late math and pictures
@@ -2536,12 +3096,15 @@ async function open(store, id, kind = "browser", guard = null, intent = null) {
   // still finish opening promptly.
   restoreNotebookView(restoreView?.());
   notebookView = viewKey ? keepView(viewKey, readNotebookView) : null;
-  attachSeq++;
-  if (arrivalWait && arrivalWait.id !== id) {
+  // (the one before shown again after an open that failed (notOpened) is no other notebook to what was asked meanwhile)
+  if (!intent?.back) attachSeq++;
+  if (arrivalWait && arrivalWait.id !== id && !intent?.back) {
     if (statusEl.textContent === arrivalWait.said) statusEl.textContent = "";
     arrivalWait = null;
   }
   showName(doc.name);
+  nameHold = null;
+  if ($("#copybar").dataset.id !== id) $("#copybar").hidden = true; // (another notebook's: sayCopy)
   showWriter(store, id);
   showMode(nb.mode);
   $("#ttrepro").checked = nb.meta.reproducible !== false;
@@ -2562,12 +3125,66 @@ async function open(store, id, kind = "browser", guard = null, intent = null) {
     else return fileNameWins(id, still);
   }).then(wsTrackCurrent);
   if (kind === "browser") recordOpened({ kind: "notebook", ref: id });
-  startHistory(id);
+  const ready = startHistory(id);
+  if (ENTRY_WRITES && kind === "cocalc") store.attachHistory(ready.then(() => nbHistory), $("#cells"));
   presence.open(id);
   return doc;
+  } catch (e) {
+    if (made?.journaled && nb.store !== made) void made.release().catch(() => {});
+    // (no notebook attached, and no other open under way: never left editable with nowhere to save. The CoCalc entry
+    // says and does its own)
+    if (left && nameHold === myName && !nb.store && kind !== "cocalc" && left.kind !== "cocalc") keep = await notOpened(e, left, { store, id, kind });
+    throw e;
+  } finally {
+    if (myName && nameHold === myName) nameHold = null;
+    if (!keep) myHold?.();
+    showMay();
+    myName?.end();
+  }
   } finally {
     endSwitch();
   }
+}
+// (an open that failed after its detach (`e`): the notebook left (`left`: its store, id and kind) is shown again, its
+//  saves ended first, with what was typed in it, also if they failed (notebook.js loadUnsaved). If it can't be either, or there was none, or it is the one that failed, what is on screen has no
+//  store: its own is let go (its writer lock with it), the hold stays (true returned) until the next open, the title
+//  read-only too, and it is said, with what can be done: try again, or keep what is shown as a notebook of its own. A detach by something else meanwhile (`navWon`) is
+//  that one's to follow)
+async function notOpened(e, left, asked) {
+  if (e?.navWon) return true;
+  const why = e?.message ?? String(e), back = left.store && left.id !== asked.id, asks = opensAsked;
+  if (back) try {
+    await nb.storeSettled(left.store);
+    if (nb.store || opensAsked !== asks) return false; // (another asked for meanwhile)
+    // (and one asked for since that leaves this page first wins)
+    await open(left.store, left.id, left.kind, null, { back: true, attach: attachSeq, current: () => opensAsked === asks });
+    // (a takeover of it that this overtook is done: what was typed for it, kept meanwhile, typed in)
+    if (left.store.writer && left.store.ready) handover.taken(left.store);
+    wsTrackCurrent();
+    statusEl.textContent = `the notebook couldn't be opened (${why}): the one before is shown again`;
+    return false;
+  } catch (x) {
+    console.warn("notebook: the one shown before not opened again:", x);
+    if (x?.navWon || nb.store || opensAsked !== asks) return false; // (its own open said so, and holds, then)
+  }
+  nameHold = null;
+  clearTimeout(writerBarTimer);
+  const gone = left.store?.journaled ? left.store.release().catch(() => {}) : null;
+  const act = (label, f) => {
+    const b = Object.assign(document.createElement("button"), { type: "button", textContent: label });
+    b.onclick = () => { b.disabled = true; f().then(wsTrackCurrent, sayNotLeft).finally(() => { b.disabled = false; }); };
+    return b;
+  }, to = back ? left : asked, shown = cells().length > 0;
+  notOpenedBar = [shown ? `The notebook couldn't be opened (${why}). What is shown here can't be edited or saved as it is. ` : `The notebook couldn't be opened (${why}). `,
+    // (a journal's store let go since (openStore, openArrived) takes no more saves: opened by a new one, once its lock is free)
+    act("Try again", async () => (await gone, await nb.storeSettled(to.store), !to.store.released ? open(to.store, to.id, to.kind) : to.store.initial ? openStore(await storeFor(to.id, to.store.initial), to.id) : openId(to.id)))];
+  // (its cells and settings, not the share of the one it was)
+  if (shown) notOpenedBar.push(" ", act("Keep it as a new notebook", () => {
+    const { id: _i, rev: _r, updated: _u, baseRev: _b, share_id: _s, share_attempt: _a, ...doc } = nb.snapshot();
+    return openDocument({ ...doc, name: docName() });
+  }));
+  sayWriterBar(null);
+  return true;
 }
 // cells: code strings, or {md: text} for Markdown (examples, share links)
 const asCell = (c) => ({ id: cellId(), ...(typeof c === "string" ? { code: c } : c.md !== undefined ? { type: "markdown", code: c.md } : c) });
@@ -2582,7 +3199,7 @@ const madeAs = new Map();
 async function provenanceOf(id, kind) {
   // (the app: a notebook file the person opened from their own disk, by the open dialog or a file association, is
   // their own, as in Jupyter on one's own computer (as ruled, Nov 3); a remote one stays elsewhere)
-  if (kind === "file" && window.__TAURI__ && /^file:/.test(id)) return "person";
+  if (kind === "file" && TAURI && /^file:/.test(id)) return "person";
   if (kind !== "browser") return "elsewhere";
   try {
     const w = await wsNow(), p = w && (await w.pathOf("notebook", id)), e = p && (await w.stat(p));
@@ -2614,7 +3231,7 @@ filesBarEl.addEventListener("close", () => { if (!filesBarEl.open && !filesBarEl
 let wsFolder = null;
 if (desktopApp()) TAURI.core.invoke("disk_where").then((p) => { if (typeof p === "string") wsFolder = p; }, () => {});
 const whereIs = (folder) => {
-  if (!wsFolder) return folder === "/" ? "your Sagebrush workspace" : `${folder} in ${window.__TAURI__ ? "your" : "this browser's"} Sagebrush workspace`;
+  if (!wsFolder) return folder === "/" ? "your Sagebrush workspace" : `${folder} in ${TAURI ? "your" : "this browser's"} Sagebrush workspace`;
   const sep = wsFolder.includes("\\") ? "\\" : "/";
   return folder === "/" ? wsFolder : wsFolder + folder.replaceAll("/", sep);
 };
@@ -2647,7 +3264,8 @@ const FS_DOING = {
 // grant(f): f, the Allow's own grant, made without ending this request}; answered
 // once, by an Allow there (the policy widenFor gives) or no, and the change then goes ahead or is refused in that run.
 // Without it the change was refused already, and the prompt says to run the cell again)
-function filesPrompt(doc, generation, path, changed, what, ask = null) {
+// (`where`: how a folder is named, the workspace's by default (whereIs); a project notebook's files are the project's)
+function filesPrompt(doc, generation, path, changed, what, ask = null, where = whereIs) {
   const [doing, done] = Object.hasOwn(FS_DOING, what) ? FS_DOING[what] : ["change", "make the change"];
   if (doc !== current.id || fbReq?.open) { ask?.reply(null); return; } // (one at a time: further refusals only error)
   const now = perms.writeTrees(doc);
@@ -2674,10 +3292,10 @@ function filesPrompt(doc, generation, path, changed, what, ask = null) {
   if (perms.suspended()) { ask?.reply(null); fbReq = { open: false }; return say(perms.suspended(), ["fbok"]); }
   const req = { open: true, id: ++fbSeq, doc, generation, path, folder, trees: now.join("\n"), rev: revOf(doc), armedAt: performance.now() + FB_ARM, pressed: null, ask: ask ? { ...ask, claimed: false } : null };
   fbReq = req;
-  if (folder === "/") return say(`This notebook is trying to ${doing} ${shown(name)} at the top of ${whereIs("/")}. To allow that, use File > Permissions…`, ["fbperms", "fbdeny"]);
+  if (folder === "/") return say(`This notebook is trying to ${doing} ${shown(name)} at the top of ${where("/")}. To allow that, use File > Permissions…`, ["fbperms", "fbdeny"]);
   $("#fballow").textContent = `Allow in ${shown(folder)}`;
   // (waiting: an Allow lets this run go on; refused already: the cell runs again to make the change)
-  say(`This notebook is trying to ${doing} ${shown(name)} in ${shown(whereIs(folder))}.${ask ? "" : ` If you allow it, run the cell again to ${done}.`}`, ["fballow", "fbonce", "fbdeny"]);
+  say(`This notebook is trying to ${doing} ${shown(name)} in ${shown(where(folder))}.${ask ? "" : ` If you allow it, run the cell again to ${done}.`}`, ["fballow", "fbonce", "fbdeny"]);
 }
 // (an answer: only for the open request, still the current document's and interpreter's, the trees unchanged since it
 // opened, from a fresh trusted press on this same button that began after arming)
@@ -2777,7 +3395,14 @@ async function openDocument(doc, here = false, made = "elsewhere", guard = null,
   if (made === "host") { hostMade(id); perms.provenance(id, "host"); made = "elsewhere"; }
   madeAs.set(id, here ? "person" : made);
   const { here: _h, ...rest } = doc;
-  return open(await storeFor(id, { ...rest, ...(here ? { here: true } : {}), id, cells: (doc.cells ?? []).map((c) => (c.id ? c : { ...c, id: cellId() })) }), id, "browser", guard, intent);
+  return openStore(await storeForNew(id, { ...rest, ...(here ? { here: true } : {}), id, cells: (doc.cells ?? []).map((c) => (c.id ? c : { ...c, id: cellId() })) }), id, guard, intent);
+}
+// (a store just made for a notebook of this browser, opened; let go, its lock with it, if it isn't: a switch refused
+// before anything was detached (another opened meanwhile), or a read that failed, else the next try would queue
+// read-only behind it)
+async function openStore(st, id, guard = null, intent = null) {
+  try { return await open(st, id, "browser", guard, intent); }
+  catch (e) { if (st.journaled && nb.store !== st) try { await st.release(); } catch {} throw e; }
 }
 // (here: a new notebook, written in this browser; else examples and share links)
 const openNew = (name, mode, codes, here = false, guard = null, intent = null) => openDocument({ name, mode, cells: codes.map(asCell) }, here, undefined, guard, intent);
@@ -2801,10 +3426,9 @@ async function openId(id, guard = null, intent = null) {
     const doc = await idb(db, "notebooks", "readonly", (st) => st.get(id));
     // (tests: the read done, the store not made yet)
     await shareTest.afterRead?.(id);
-    if (!doc) return await openArrived(id, intent);
+    if (!doc && unshown?.id !== id) return await openArrived(id, intent);
     const st = await storeFor(id);
-    // (a switch refused before anything was detached (another opened meanwhile): its store let go, its lock with it)
-    try { await open(st, id, "browser", guard, intent); } catch (e) { if (e?.navWon && st.journaled) try { await st.release(); } catch {} throw e; }
+    await openStore(st, id, guard, intent);
     savedEl.textContent = "opened";
     return true;
   } finally {
@@ -2843,16 +3467,13 @@ async function openArrived(id, intent = null) {
   if (!st.journaled) return arriving();
   // (the store itself refuses a started notebook with no history: it answers "arriving" with nothing written (N-2C3-1),
   // so the window between the check above and the load's own read (a remove's dropped rows) is said here, never a fork)
-  const prev = current;
   try {
     await open(st, id, "browser", null, intent);
   } catch (e) {
     // (a refused load, still arriving or any other: the store never became the page's (nb.attach installs it only after
     // its load succeeds), so it is let go here, its writer lock with it; else a retry would queue read-only behind it and
-    // show an empty notebook.  And the notebook shown before is opened again,
-    // or nothing is left attached, as takeOver and reopenJournaled leave the page)
+    // show an empty notebook.  The notebook shown before is opened again by open() (notOpened))
     try { await st.release(); } catch {}
-    if (!nb.store && prev.id && prev.id !== id && prev.kind === "browser") await openId(prev.id).catch((x) => console.warn("notebook: the one shown before not reopened:", x));
     if (e?.arriving) return arriving();
     throw e;
   }
@@ -2916,7 +3537,17 @@ window.__sagebrushMystBook = () => bookAcc.mystBook();
 // The app: a notebook opened from the computer is its .ipynb file, and the
 // files in its folder are Python's files (read when it opens; what Python
 // writes goes back there)
-let diskFile = null, diskFiles = [];
+let diskFiles = [];
+// (where the files of the notebook shown go: beside `file`, or, null, only in the browser; made anew each time a
+// notebook is shown. `saving`: a Save As of it still waiting for the disk. A run keeps the one of its notebook as it was
+// asked for (homeOf), whatever is shown by the time it writes)
+const newHome = (file = null) => ({ file, saving: null, order: Promise.resolve() });
+let diskHome = newHome();
+const homeOf = new WeakMap(); // an interpreter: for its next runs; a run asked of it: its own
+nb.on("attached", (s) => { diskHome = newHome(s?.disk ?? null); if (kernel) homeOf.set(kernel, diskHome); });
+const homeNow = (k, owner) => (owner === null ? diskHome : homeOf.get(k)); // (the Console's: the notebook shown)
+// (what writes now is the run last started; none under way, a task a run left behind: as the next one)
+const runHome = (k, owner) => homeOf.get(k.runUnderWay) ?? homeNow(k, owner);
 const splitPath = (p) => { const i = Math.max(p.lastIndexOf("/"), p.lastIndexOf("\\")); return { dir: p.slice(0, i), sep: p[i] || "/", name: p.slice(i + 1) }; };
 // The computer's files, the notebook's own and the ones beside it in its folder.  The desktop app: through its own
 // commands, by a grant it made for a file the person picked in its Open or Save dialog (or the system handed it), the
@@ -2924,7 +3555,17 @@ const splitPath = (p) => { const i = Math.max(p.lastIndexOf("/"), p.lastIndexOf(
 // fs plugin, by path.
 // (a path (a phone's), a grant the app made (the desktop's), or either of these already made: never a path taken for a
 // grant, as String(undefined) is no grant but reads as one)
-const asDiskFile = (o) => (typeof o === "string" ? { path: o, ...splitPath(o) } : o.grant ? { grant: String(o.grant), path: String(o.path), name: String(o.name) } : asDiskFile(String(o.path)));
+const asDiskFile = (o) => (typeof o === "string" ? { path: o, ...splitPath(o) } : o.grant ? { grant: String(o.grant), path: String(o.path), name: String(o.name) } : { ...asDiskFile(String(o.path)), ...(o.name ? { name: String(o.name) } : {}) });
+// (Android's picker gives a content: address, whose last part need not be the file's name (…/document/42): the name is
+// asked of the app holding the file. Nothing is beside such a file: its address has no folder)
+const isContent = (f) => /^content:/i.test(f.path);
+const unnamed = (o) => { const f = asDiskFile(o); return !f.grant && isContent(f) && !o.name; };
+async function contentName(f) {
+  let name = "";
+  try { name = String((await TAURI.path.basename(f.path)) ?? ""); } catch {}
+  if (!name) try { name = decodeURIComponent(f.name); } catch { name = f.name; }
+  return name.split(/[\\/]/).pop() || f.name;
+}
 const hostFile = (f) => (f.grant ? {
   readText: () => TAURI.core.invoke("file_read_text", { grant: f.grant }),
   writeText: (text) => TAURI.core.invoke("file_write_text", { grant: f.grant, text }),
@@ -2941,26 +3582,88 @@ const hostFile = (f) => (f.grant ? {
 async function bindDiskFile(o, doc = null) {
   const end = await navLease();
   try {
-    const f = asDiskFile(o), { path, name } = f, io = hostFile(f);
-    diskFile = f;
-    const store = new TextFileStore(name, () => io.readText(), (text) => io.writeText(text), name);
-    if (doc) { for (const f of beforeSwitch) await f(); await nb.mayLeave(); nb.detach(); current = { id: "file:" + path, kind: "file" }; await store.save({ ...nb.snapshot(), name: name.replace(/\.ipynb$/i, "") }); }
-    await open(store, "file:" + path, "file");
-    try { await TAURI.window.getCurrentWindow().setTitle(name + " — Sagebrush"); } catch {}
+  let hold = null;
+  try {
+    const f = asDiskFile(o), { path } = f, io = hostFile(f);
+    // (what is written there is a notebook, whatever the file is called: read again as one)
+    const nbFile = () => (/\.ipynb$/i.test(f.name) ? f.name : f.name + ".ipynb");
+    const store = new TextFileStore(nbFile(), () => io.readText(), (text) => io.writeText(text), f.name, (job) => diskTurn(diskKey(f), job));
+    store.disk = f;
+    store.saveKey = "file:" + diskKey(f); // (a new store each time the file is opened: its saves still in one order)
+    if (doc) { for (const f of beforeSwitch) await f(); await nb.mayLeave();
+      // (nothing is shown while a notebook is being opened: what is on screen is the one left, its interpreter another's)
+      if (nameHold) throw new Error("a notebook is being opened: save it once it is shown");
+      // (the notebook shown keeps its own store until the file is written and opened: a write refused loses nothing)
+      // (what is shown now is what is written, whatever is opened while the file's earlier saves finish; and it is
+      // read-only, its title too, until the file is open or another notebook is: nothing typed meanwhile would be in it)
+      const shown = nb.snapshot();
+      saveAsHold?.(); // (an earlier Save As's, still waiting: it only writes its file; the last one asked for is opened)
+      const home = current.kind === "browser" ? diskHome : null, k = kernel, asked = ++opensAsked, was = nbName.readOnly;
+      nb.lockEdits(true);
+      nbName.readOnly = true;
+      hold = saveAsHold = () => { if (saveAsHold === hold) saveAsHold = null; if (!hold) return; hold = null; nbName.readOnly = was; nb.lockEdits(false); };
+      const save = () => { shown.name = f.name.replace(/\.ipynb$/i, ""); return store.save(shown); };
+      // (a content: address's name is asked only now, as part of the write: it may take a while to come, and what is shown
+      // then can be another notebook)
+      const named = (name) => { f.name = store.label = name; store.name = nbFile(); };
+      const written = nb.replaceStored(store, unnamed(o) ? () => contentName(f).then(named).then(save) : save);
+      // (a cell of a notebook kept in the browser, asked for before this is answered, writes beside the file from here
+      // on; one asked for later, there, in the browser)
+      if (home) {
+        const saving = home.saving = written.then(() => {
+          if (home.saving !== saving) return;
+          home.file = f;
+          if (homeOf.get(k) === home) homeOf.set(k, newHome());
+          if (diskHome === home) diskHome = newHome();
+        }).finally(() => { if (home.saving === saving) home.saving = null; });
+        saving.catch(() => {});
+      }
+      await written;
+      // (another notebook opened, or saved as another file, meanwhile stays on screen, its typing undisturbed: the file is written, and said)
+      const said = () => { statusEl.textContent = `saved as ${f.name}`; };
+      if (asked !== opensAsked) return said();
+      try { await open(store, "file:" + path, "file", null, { attach: attachSeq, current: () => asked === opensAsked }); }
+      catch (e) { if (e?.navWon) return said(); throw e; }
+    } else await open(store, "file:" + path, "file");
+    try { await TAURI.window.getCurrentWindow().setTitle(f.name + " — Sagebrush"); } catch {}
+  } finally {
+    hold?.();
+  }
   } finally {
     end();
   }
 }
+// (said in a bar that stays until it is closed or another notebook is shown: a phone's status line has room for a word or
+// two, and the interpreter's "ready" soon takes its place)
+const copyBar = $("#copybar");
+copyBar.querySelector("button").onclick = () => { copyBar.hidden = true; };
+function sayCopy(name) {
+  copyBar.querySelector("span").textContent = `This is a copy of ${name}. Changes are saved in the app, not in that file. To save to a file, use File → Save as….`;
+  copyBar.dataset.id = current.id;
+  copyBar.hidden = false;
+}
 async function openDiskFile(o) {
-  const f = asDiskFile(o), { path, name } = f, io = hostFile(f);
+  const { path } = asDiskFile(o);
   try {
+    const f = asDiskFile(o), io = hostFile(f);
+    if (unnamed(o)) f.name = await contentName(f);
+    const { name } = f;
     nb.flush();
-    if (/\.ipynb$/i.test(name)) await bindDiskFile(f);
-    else { diskFile = null; await openDocument(fromFile(name, await io.readText(), nb.mode), false, "person"); }
+    // (a picked content: address may be read, and as a rule not written (Android's ACTION_GET_CONTENT): a notebook tied
+    // to it could never be saved, so it opens as a copy kept here, as any other file does)
+    const isNb = /\.ipynb$/i.test(name), copied = isContent(f);
+    if (isNb && !copied) await bindDiskFile(f);
+    else {
+      // (saved here as that file, its last saves may be under way: read once they are done)
+      if (copied) await nb.settled("file:" + diskKey(f));
+      const text = await io.readText();
+      await openDocument(fromFile(copied && !isNb && isNotebookText(text) ? name + ".ipynb" : name, text, fileMode(name)), false, "person");
+      if (copied) sayCopy(name);
+    }
     // the folder's files (not hidden; up to 64 MB each, 256 MB in all) for Python
     diskFiles = [];
     let total = 0;
-    for (const e of await io.list()) {
+    for (const e of copied ? [] : await io.list()) {
       if (e.name.startsWith(".") || e.name === name) continue;
       const size = e.size;
       if (size > 64e6 || total + size > 256e6) continue;
@@ -2990,7 +3693,8 @@ async function pipe(u8, stream) { return new Uint8Array(await new Response(new B
 async function shareLink() {
   const json = new TextEncoder().encode(JSON.stringify(nb.snapshot().cells.map((c) => (c.type === "markdown" ? { md: c.code } : c.code))));
   const frag = typeof CompressionStream === "function" ? "z=" + enc64(await pipe(json, new CompressionStream("deflate-raw"))) : "c=" + enc64(json);
-  return location.origin + location.pathname + "#" + (isSage() ? "m=sage&" : isMagma() ? "m=magma&" : isMatlab() ? "m=matlab&" : "") + frag;
+  // (the language, unless Python: m=sage, m=magma, m=matlab, m=r; linkMode reads it back)
+  return location.origin + location.pathname + "#" + (nb.mode !== "python" && LINK_MODES.includes(nb.mode) ? `m=${nb.mode}&` : "") + frag;
 }
 async function copyShareLink() {
   const url = await shareLink();
@@ -3058,6 +3762,8 @@ async function openShare() {
   if (TAURI) return;
   // (while uploading, Share only shows the dialog again, with the upload's own state: UI-B1)
   if (shareDialog.busy) return void shareDialog.open();
+  // (the notebook's images loaded first, so what the dialog shares has them embedded)
+  await nb.imagesReady();
   const t = ++shareOpens;
   const view = { rendered: false };
   $("#sharelinkdone").textContent = "";
@@ -3330,7 +4036,7 @@ const shareSent = {
 // trashing hook at "saved" and at "switched", so production never waits on it)
 // (test seams of B1: `pause(stage)`, null unless a test sets it; `state()`, the navigation counters, read only;
 // `nav.reopen`, the journal's reopen as sync calls it)
-const trashTest = { pause: null, state: () => ({ switches, held: !!hold, releases: holdReleases }), nav: { reopen: () => reopenJournaled() } };
+const trashTest = { pause: null, state: () => ({ switches, held: !!hold, releases: holdReleases }), nav: { reopen: () => reopenJournaled(), own: () => ownNotebook(), inputLost: (n) => inputLost(n) } };
 const shareTest = {
   // (tests only: the notebook's record of its link read as none, as when its save lags the publish)
   lagPublished: false,
@@ -3388,7 +4094,8 @@ async function openFolderShare(e, talk = null) {
       if (!now || now.kind !== "notebook" || now.ref !== f.ref) throw new Error(`${f.path.replace(/^\/+/, "")} changed; share the folder again`);
       const d = await w.contents(now);
       if (!d || typeof d !== "object") throw new Error(`${f.path.replace(/^\/+/, "")} can't be read`);
-      return d;
+      // (a share is an export: its file images embedded, as Download's are; any missing are left out)
+      return (await embedAttachments(d, imageFolder("nb", now.ref), readImageFile)).doc;
     },
     notebookText: (doc) => toIpynb(doc),
     saveOpen: talk ? talk.saveOpen : async () => { saveNow(); await nb.saved(); },
@@ -3487,7 +4194,8 @@ const shareDialog = createShareDialog({
   dlg: shareDlg,
   allFiles: () => shareTest.allFiles,
   published: () => { if (shareTest.lagPublished) return null; const id = nb?.snapshot?.().share_id; return id ? new URL("/s/" + id, location.href).href : null; },
-  notebook: () => ({ path: fileBase() + ".ipynb", data: new TextEncoder().encode(toIpynb({ ...nb.snapshot(), name: docName() })) }),
+  notebook: () => ({ path: fileBase() + ".ipynb", data: new TextEncoder().encode(toIpynb(notebookForExport())) }),
+  prepareNotebook: () => nb.imagesReady(),
   // (its edit history, for "Include edit history": every version up to now, as a .sbreplay (notebook/bundle.js's
   // format) with no files of its own (the share's are its files), recorded again by one anonymous writer
   // (history.js publishedHistory); null: none here)
@@ -3495,9 +4203,9 @@ const shareDialog = createShareDialog({
     saveNow();
     if (!nbHistory) return null;
     const mod = await loadHistory();
-    const a = await mod.publishedHistory(nbHistory);
     const { cells, mode } = nb.snapshot();
-    const json = JSON.stringify({ format: BUNDLE, version: 1, notebook: { name: docName(), mode, cells }, history: a.envs, blobs: {} });
+    const a = await mod.publishedBundle(nbHistory, { name: docName(), mode, cells });
+    const json = a.json;
     const data = new Uint8Array(await new Response(new Blob([json]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer());
     return { path: fileBase() + ".sbreplay", data, versions: a.versions };
   },
@@ -3676,7 +4384,8 @@ const dlCaps = () => downloadTest.caps ?? DL_CAPS;
 const downloadDialog = createDownloadDialog({
   ...pickHost,
   dlg: $("#dldepsdlg"),
-  notebook: () => ({ path: fileBase() + ".ipynb", data: new TextEncoder().encode(notebookFileText({ ...nb.snapshot(), name: docName() })) }),
+  notebook: () => ({ path: fileBase() + ".ipynb", data: new TextEncoder().encode(notebookFileText(notebookForExport())) }),
+  prepareNotebook: () => nb.imagesReady(),
   readFile: (f) => storedFileBytes(f, "download again"),
   // (at the click: the download checks the notebook after it, so a path can't outlive a rename or a switch)
   notebookPath: async () => {
@@ -3694,8 +4403,8 @@ const downloadDialog = createDownloadDialog({
 });
 beforeSwitch.push(async () => downloadDialog.invalidate());
 
-// (a share link's language: its m=, else Python)
-const linkMode = (hash) => (/m=sage/.test(hash) ? "sage" : /m=magma/.test(hash) ? "magma" : /m=matlab/.test(hash) ? "matlab" : "python");
+// (a share link's language: its m=, a whole parameter of the fragment, else Python)
+// (LINK_MODES, linkMode: web/notebook/nbformat.js, where web/test-ipynb.mjs reads them)
 async function fromLink(hash) {
   const z = /z=([\w-]+)/.exec(hash), c = /c=([\w-]+)/.exec(hash);
   if (!z && !c) return null;
@@ -3779,10 +4488,33 @@ function menuOf(btn, menu) {
   // phone or in the narrow layout, which give the settings their own row on purpose.
   const narrow = matchMedia("(max-width: 640px)");
   const oneRow = () => { const items = [...bar.children].filter((e) => e.offsetParent && !e.classList.contains("sp")); const t = items[0]?.offsetTop; return items.every((e) => Math.abs(e.offsetTop - t) < 4); };
-  const fitBar = () => {
+  // (beside the Files button in the window's corner (web/workspace/files-toggle.ts), once the toolbar reaches the top
+  // with the files hidden, its first row starts right of the button (#6344), but only where that row has the room:
+  // nothing else in the bar moves, not a row more, not another fitBar step, the search no more than shrunk. Where the
+  // row is full, the bar stays as it is. Undone before fitBar measures, and redone after it)
+  let beside = false, shifted = null;
+  const shape = () => `${bar.offsetHeight}:` + [...bar.children].map((e) => (e.offsetParent ? e.offsetTop : -1)).join(",");
+  const room = () => {
+    if (shifted) { shifted.style.marginLeft = ""; shifted = null; }
+    const ft = document.querySelector(".sb-files-toggle");
+    if (!beside || !ft || ft.hidden || root.classList.contains("phone") || document.body.classList.contains("wsfiles")) return;
+    const first = [...bar.children].find((e) => e.offsetParent && !e.classList.contains("sp"));
+    const need = first ? Math.ceil(ft.getBoundingClientRect().right + 8 - first.getBoundingClientRect().left) : 0;
+    if (need <= 0) return;
+    const before = shape();
+    first.style.marginLeft = `${need}px`;
+    shifted = first;
+    if (shape() !== before) { first.style.marginLeft = ""; shifted = null; }
+  };
+  const fit = () => {
     bar.classList.remove("fit1", "fit2");
     if (narrow.matches || root.classList.contains("phone")) return;
     for (const step of ["fit1", "fit2"]) { if (oneRow()) return; bar.classList.remove("fit1", "fit2"); bar.classList.add(step); }
+  };
+  fitBar = () => {
+    if (shifted) { shifted.style.marginLeft = ""; shifted = null; }
+    fit();
+    room();
   };
   new ResizeObserver(fitBar).observe(bar.parentElement);
   // (the search's placeholder, as much of it as its width shows: the whole, "Search", or nothing beside the icon)
@@ -3796,9 +4528,16 @@ function menuOf(btn, menu) {
   }).observe(search);
   new MutationObserver(fitBar).observe(bar, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["hidden"] });
   fitBar();
-  const stuck = () => bar.classList.toggle("stuck", bar.getBoundingClientRect().top <= 0 && scrollY > 0);
+  const besideNow = (top) => { const ft = document.querySelector(".sb-files-toggle"); return !!ft && top < ft.getBoundingClientRect().bottom; };
+  const stuck = () => {
+    const top = bar.getBoundingClientRect().top;
+    bar.classList.toggle("stuck", top <= 0 && scrollY > 0);
+    if (besideNow(top) !== beside) { beside = !beside; room(); }
+  };
   addEventListener("scroll", stuck, { passive: true });
   stuck();
+  // (the corner button put in place, the files shown or hidden)
+  new MutationObserver(() => { beside = besideNow(bar.getBoundingClientRect().top); room(); }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
 }
 // The phone layout (html.phone, set in <head>): the search moves up beside the name, and the
 // bottom toolbar steps aside while a field that takes typing has the focus and the visible part of the page
@@ -3825,7 +4564,11 @@ const fileMenu = $("#filemenu"), fileBtn = $("#filebtn");
 // stops here (wsShowFiles), and the early script before the page draws has the same test)
 const texEmbedded = (() => { const q = new URLSearchParams(location.search); return q.has("tex") && q.get("embed") === "1" && parent !== window; })();
 // (whether this page has the LaTeX editor: New ▸ LaTeX document in the File menu and the file panel, U0)
-const latexHere = typeof __SB_LATEX__ !== "undefined" && __SB_LATEX__ && latexHereFor(location.hostname, desktopApp());
+// (the CLI's own page (sagebrush notebook, window.__SAGEBRUSH_LOCAL__): the editor and the examples where its server
+//  serves them (LOCAL.extras: its sidecar is beside the bundle, src/notebook.ts, #18145); a build without the sidecar (a
+//  single executable, a checkout's tsc) says they're coming there. Everywhere else a build with the editor has it on)
+const cliComing = !!LOCAL && !LOCAL.extras;
+const latexHere = typeof __SB_LATEX__ !== "undefined" && __SB_LATEX__ && !cliComing;
 // (the editor's Run sandbox and Share on this page, for latexBoot and the app self-test's mount alike: no Share on the
 //  CLI's page or in the app, which can't publish (the editor's Share says why); no sandbox in the app, RUNNER)
 // (the desktop app has no runner frame: its LaTeX Run's interpreter is the app's engine, as its notebooks' is (#1540),
@@ -3836,7 +4579,7 @@ class AppTexWorker {
     return new NativeWorker(TAURI.core, { name, fallback: () => new Worker("sagebrush-worker.js", { type: "module", name }) });
   }
 }
-const texSandbox = () => (RUNNER ? { WorkerKernel, RunnerWorker } : desktopApp() ? { WorkerKernel, RunnerWorker: AppTexWorker } : null);
+const texSandbox = () => texSandboxFor({ runner: !!RUNNER, desktop: desktopApp() }, { WorkerKernel, RunnerWorker, AppTexWorker });
 const texShare = LOCAL || TAURI ? null : (doc) => void openTalkShare(doc);
 // (the app has no share server at its own origin, so a share couldn't be checked or made there: File ▸ Share… is
 //  disabled, saying where to share instead, the header's Share follows it, and Share folder… and Your shares… aren't
@@ -3850,15 +4593,18 @@ function drawFileMenu() {
     // (File ▸ New window: the desktop app only, #1541)
     newWindow: TAURI && desktopApp() ? "newwindow" : undefined,
     keys: { newNotebook: "new", newBoard: "whiteboard", newLatex: "newlatex", newFolder: "newfolder", fromExample: "examples", open: "open", upload: "import", saveCopy: "duplicate", rename: "rename", print: "print", share: "share", delete: "delete" },
-    // (the examples are the gallery's, which `sagebrush notebook`'s page doesn't carry: disabled there, saying where they are)
-    disabled: { newFolder: none, fromExample: none || !!LOCAL, share: !!TAURI },
-    why: LOCAL || TAURI ? { ...(LOCAL ? { fromExample: "The examples are on sagebrush.space and in the Sagebrush app" } : {}), ...(TAURI ? { share: APP_SHARE_WHY } : {}) } : undefined,
+    // (the examples are the gallery's, which `sagebrush notebook`'s page carries only with its sidecar (cliComing): disabled
+    // without it, saying where they are)
+    disabled: { newFolder: none, fromExample: none || cliComing, share: !!TAURI },
+    // (both entries, From an example… and Examples…, show it: coming to this page, #18145)
+    why: cliComing || TAURI ? { ...(cliComing ? { fromExample: "The examples are coming to this page (#18145); meanwhile they are on sagebrush.space and in the Sagebrush app" } : {}), ...(TAURI ? { share: APP_SHARE_WHY } : {}) } : undefined,
     downloads: [
       { key: "ipynb", label: ".ipynb" },
       { key: "py", label: ".py" },
       { key: "marimo", label: "marimo (.py)", title: "A marimo notebook (one function per cell), which marimo opens" },
       { key: "withfiles", label: "with its files (.zip)", title: "The notebook and the files it uses (its helpers, its data), chosen in a list, as one .zip" },
       { key: "bundle", label: "with history (.sbreplay)", title: "The notebook with its TimeTravel history and the files its sessions read: open it in another browser and resume any version" },
+      { key: "gstemplate", label: "Gradescope template…", title: "For instructors: each exercise's pages in every student's PDF, the template PDF and the page list for Gradescope; saved in the notebook, it gives File ▸ PDF for Gradescope…" },
       { key: "allzip", label: "Everything (.zip)…", title: "All your current files, folders, notebooks and boards in one .zip", disabled: none },
     ],
     // (the desktop app's own: disk files, under Upload… and Save a copy…)
@@ -3867,6 +4613,9 @@ function drawFileMenu() {
       // (a public GitHub repository's notebook or folder, by its address: its /gh/ page, which reads GitHub itself)
       { after: "upload", key: "github", label: "Open from GitHub…", title: "A notebook or a folder of a public GitHub repository, by its address" },
       { after: "saveCopy", key: "saveas", label: "Save as…", hidden: true },
+      // (Gradescope: the student's PDF, its pages as the assignment's template has them; only on a notebook that has a
+      //  template (gradescopeShown, each time the menu opens). The instructor's template is under Download.)
+      { after: "print", key: "gradescope", label: "PDF for Gradescope…", title: "A PDF laid out for Gradescope: your name on page 1, then each exercise on its own pages, as the assignment's template has them", hidden: true },
       // (whether this notebook's code may change the person's files: no-mutation's one switch, a document's setting)
       // (the person's shares: Your shares, a dialog of its own; not where there is no share server, the CLI's page)
       { after: "share", key: "mine", label: "Your shares…", hidden: !!LOCAL || !!TAURI },
@@ -4023,6 +4772,19 @@ function openEntryHere(e, how) {
   else toBoard(url);
 }
 const toggleFileMenu = menuOf(fileBtn, fileMenu);
+// (File ▸ PDF for Gradescope…: shown only for a notebook with a Gradescope template in its metadata, as the
+// gradescope chunk reads it (readOutline: the one place that knows its key; a malformed one shows the entry too, so
+// its dialog says what's wrong), checked each time the menu opens, so a template just saved shows it at once)
+const gradescopeShown = () => {
+  const b = fileMenu.querySelector('[data-f="gradescope"]');
+  if (b) b.hidden = !nb.store || readOutline(nb.snapshot().metadata) === null;
+};
+// (Download ▸ the script: named as the file this notebook's mode downloads, .py, .sage, .m or .R (scriptFile))
+const scriptShown = () => {
+  const b = fileMenu.querySelector('[data-f="py"]');
+  if (b?.firstChild) b.firstChild.textContent = scriptFile(nb.mode).ext;
+};
+new MutationObserver(() => { if (!fileMenu.hidden) { gradescopeShown(); scriptShown(); } }).observe(fileMenu, { attributes: true, attributeFilter: ["hidden"] });
 // (Ctrl+Alt+N a new notebook, Ctrl+O Open…: the File menu's keys)
 document.addEventListener("keydown", (e) => {
   const it = fileMenuKey(e);
@@ -4052,7 +4814,7 @@ const figureItems = [
   b.dataset.figures = f;
   b.textContent = label;
   b.title = b.dataset.title = title;
-  b.onclick = () => { if (!b.disabled) { nb.setFigures(f); syncFigures(); } };
+  b.onclick = () => { if (!b.disabled && !nb.readOnly) { nb.setFigures(f); syncFigures(); } };
   return b;
 });
 figuresGroup.box.append(...figureItems);
@@ -4235,7 +4997,7 @@ $("#boardbtn").onclick = () => toBoard("/board/?recent=" + encodeURIComponent(nb
         keep = await termKeep(w);
         if (term) return term.toggle();
       } while (was !== clearing);
-      term = shellTerm = openTerminal({ ws: w, S, open: openPath, here, tab: TAB });
+      term = shellTerm = openTerminal({ ws: w, S, exact, open: openPath, here, tab: TAB });
       $("#sbpanels").append(term.root);
       keep.attach(term);
       term.onEnd = () => {
@@ -4296,7 +5058,7 @@ fileMenu.addEventListener("click", async (e) => {
       // (the gallery's panel, the only list of examples; where this page can't reach it, said)
       if (!(await openGallery(ws, (e) => openEntry(e), "notebook"))) announce(statusEl.textContent = "The examples aren't available here.");
       break;
-    case "new": saveNow(); await openNew("Untitled", nb.mode, [""], true); cells()[0].ta.focus(); break;
+    case "new": saveNow(); await openNew("Untitled", newMode(nb.mode), [""], true); cells()[0].ta.focus(); break;
     case "newlatex": if (ws) { saveNow(); await texNew(ws); } break;
     // (a new board in the notebook's language, opened in Edit; this notebook stays saved: board/page.ts ?new=)
     case "whiteboard": await toBoard("/board/?new=" + encodeURIComponent(nb.mode)); break;
@@ -4307,7 +5069,11 @@ fileMenu.addEventListener("click", async (e) => {
       saveNow();
       const name = prompt("Save a copy of this notebook as", docName() + " (copy)");
       if (!name?.trim()) break;
-      const d = nb.snapshot();
+      // (a copy is another notebook, with its own folder: its source's images go into it embedded, read from the
+      //  source's own folder, never as references to that folder, which the copy may not follow)
+      const was = current.id;
+      const d = (await embedAttachments(nb.snapshot(), current.kind === "browser" && was ? imageFolder("nb", was) : null, readImageFile)).doc;
+      if (current.id !== was) break;
       // (a copy has its source's provenance; unknown stays unknown)
       const src = ws && current.id ? await ws.pathOf("notebook", current.id).then((p) => (p ? ws.stat(p) : undefined)).catch(() => undefined) : undefined;
       await openDocument({ ...d, share_id: undefined, share_attempt: undefined, name: name.trim(), cells: d.cells.map((c) => ({ ...c, id: cellId() })) }, false, src?.made);
@@ -4315,8 +5081,22 @@ fileMenu.addEventListener("click", async (e) => {
     }
     // (the whole workspace as one .zip: the Files sidebar's export, the sidebar shown (sim run 11, X05))
     case "allzip": if (!wsBrowser) wsShowFiles(true); wsBrowser?.exportAll(); break;
-    case "ipynb": download(fileBase() + ".ipynb", notebookFileText({ ...nb.snapshot(), name: docName() })); break;
-    case "py": download(fileBase() + (isSage() ? ".sage" : isMagma() || isMatlab() ? ".m" : ".py"), toScript(nb.snapshot()), isMagma() || isMatlab() ? "text/plain" : "text/x-python"); break;
+    case "ipynb": {
+      // (the notebook as it is now, its name with it, then its images read from the workspace for exactly that
+      //  snapshot (not the page's held ones), then written; if another notebook was opened meanwhile, said, nothing written)
+      const was = current.id;
+      await nb.imagesReady();
+      if (current.id !== was) { statusEl.textContent = "Another notebook was opened before the download was ready: download again."; break; }
+      const doc = { ...nb.snapshot(), name: docName() }, name = fileBase() + ".ipynb";
+      const folder = current.kind === "browser" && was ? imageFolder("nb", was) : null;
+      void embedAttachments(doc, folder, readImageFile).then((r) => {
+        if (current.id !== was) { statusEl.textContent = "Another notebook was opened before the download was ready: download again."; return; }
+        if (r.missing.length) statusEl.textContent = IMAGES_LEFT_OUT(r.missing.length);
+        download(name, notebookFileText(r.doc));
+      });
+      break;
+    }
+    case "py": { const f = scriptFile(nb.mode); download(fileBase() + f.ext, toScript(nb.snapshot()), f.type); break; }
     case "marimo": {
       // (each cell's arguments and return values: the names it reads and defines)
       // (of the code as written: page-order scoping's renames are not in the file)
@@ -4327,25 +5107,25 @@ fileMenu.addEventListener("click", async (e) => {
     }
     case "withfiles": {
       saveNow();
+      await nb.imagesReady();
       await downloadDialog.open();
       break;
     }
     case "bundle": saveNow(); download(fileBase() + ".sbreplay", await makeBundle(), "application/gzip"); break;
-    case "import": { const inp = $("#importinput"); inp.multiple = !!ws; inp.accept = ws ? "" : ".ipynb,.py,.sage,.m,.mag,.sbreplay"; inp.click(); break; }
+    case "import": { const inp = $("#importinput"); inp.multiple = !!ws; inp.accept = ws ? "" : ".ipynb,.py,.sage,.m,.mag,.r,.sbreplay"; inp.click(); break; }
     case "openfile": {
       // (the desktop app: its own dialog, which grants the file picked; a phone: the dialog plugin's path)
-      const p = desktopApp() ? await TAURI.core.invoke("file_open_dialog") : await TAURI.dialog.open({ multiple: false, filters: [{ name: "Notebooks", extensions: ["ipynb", "sage", "py", "m"] }] });
+      const p = desktopApp() ? await TAURI.core.invoke("file_open_dialog") : await TAURI.dialog.open({ multiple: false, filters: phoneOpenFilters() });
       if (p) await openDiskFile(p);
       break;
     }
     case "saveas": {
       const p = desktopApp() ? await TAURI.core.invoke("file_save_dialog", { name: fileBase() + ".ipynb" }).catch((e) => { statusEl.textContent = `not saved: ${e?.message ?? e}`; return null; }) : await TAURI.dialog.save({ defaultPath: fileBase() + ".ipynb", filters: [{ name: "Jupyter notebook", extensions: ["ipynb"] }] });
-      if (p) await bindDiskFile(p, true);
+      if (p) try { await bindDiskFile(p, true); } catch (e) { if (e?.leaving || e?.navWon) throw e; statusEl.textContent = `not saved: ${e?.message ?? e}`; }
       break;
     }
-    case "print": window.print(); break;
-    // (Gradescope's dialogs, their measuring and the print view: web/notebook/gradescope, a chunk of its own, fetched when
-    // chosen; not in the File menu, a feature for paying accounts later: these keys open them then)
+    case "print": await nb.imagesReady(); window.print(); break;
+    // (the dialogs, their measuring and the print view: web/notebook/gradescope, a chunk of its own, fetched when chosen)
     case "gradescope": {
       let mod;
       try { mod = await import(new URL("sagebrush-gradescope.js", location.href).href); } catch (e) { savedEl.textContent = "PDF for Gradescope didn't load: " + (e?.message ?? e); break; }
@@ -4385,7 +5165,7 @@ fileMenu.addEventListener("click", async (e) => {
         try { await nb.mayLeave(); } catch (err) { statusEl.textContent = `not moved to Trash: ${err?.message ?? err}`; break; }
         // (another notebook opened in its place, and checked to be open: else this one stays)
         const others = (await recentOpened(ws, { kind: "notebook", ref: id })).filter((x) => x.kind === "notebook" && x.ref !== id);
-        try { if (others.length) await openId(others[0].ref); else await openNew("Untitled", nb.mode, [""], true); }
+        try { if (others.length) await openId(others[0].ref); else await openNew("Untitled", newMode(nb.mode), [""], true); }
         catch (err) { statusEl.textContent = `not moved to Trash: ${err?.message ?? err}`; break; }
         if (current.kind === "browser" && current.id === id) { statusEl.textContent = "not moved to Trash: it is still open"; break; }
         try {
@@ -4406,7 +5186,7 @@ fileMenu.addEventListener("click", async (e) => {
       const hdb = await historyDbReady;
       if (hdb) await new IdbPatchStore(hdb, current.id).drop();
       const rest = ((await idb(db, "notebooks", "readonly", (st) => st.getAll())) ?? []).filter((d) => d.id !== FENCE).sort((a, b) => b.updated - a.updated);
-      if (rest.length) await openId(rest[0].id); else await openNew("Untitled", nb.mode, [""], true);
+      if (rest.length) await openId(rest[0].id); else await openNew("Untitled", newMode(nb.mode), [""], true);
       announce("Notebook deleted");
       break;
     }
@@ -4425,7 +5205,7 @@ $("#importinput").onchange = async (e) => {
       statusEl.textContent = `opened ${f.name} with its history: TimeTravel can resume its versions`;
       return;
     }
-    const doc = fromFile(f.name, await f.text(), nb.mode);
+    const doc = fromFile(f.name, await f.text(), fileMode(f.name));
     saveNow();
     await openDocument(doc);
     statusEl.textContent = `opened ${f.name}`;
@@ -4455,7 +5235,7 @@ async function openBundle(bytes) {
   const b = await readBundle(bytes);
   const id = newId();
   await keepBundle(b, id, { hdb: await historyDbReady, bdb: await blobDbReady });
-  await open(await storeFor(id, { ...b.notebook, id }), id);
+  await open(await storeForNew(id, { ...b.notebook, id }), id);
   return id;
 }
 window.sagebrush.bundle = makeBundle;
@@ -4741,7 +5521,7 @@ async function openAs(e, as) {
   if (as === "board") return toBoard("/board/?openas=" + encodeURIComponent(e.path) + "&fid=" + encodeURIComponent(e.fid));
   try {
     let said = "";
-    const made = await convertCopy(ws, e, "notebook", { maxBytes: LIMITS.maxBoardBytes, mode: nb.mode, myst: fromMyst, said: (m) => { said = m; } });
+    const made = await convertCopy(ws, e, "notebook", { maxBytes: LIMITS.maxBoardBytes, mode: fileMode(e.path), myst: fromMyst, said: (m) => { said = m; } });
     wsBrowser?.refresh();
     // (what was said, after the notebook opened: its own status lines come first)
     if (!said) return openEntry(made);
@@ -4922,7 +5702,7 @@ $("#docinsert").onclick = () => {
   // (each with the imports it needs, its setup: it runs in a fresh notebook, CORR-012-1)
   const code = docOpen ? entryExamples(docOpen) : "";
   docDlg.close();
-  if (!code || docOpen.lang !== nb.mode) return;
+  if (!code || docOpen.lang !== nb.mode || nb.runOnly) return;
   const cell = nb.addCell(code, null, true);
   cell.el.scrollIntoView({ block: "center" });
   announce(`Inserted the examples of ${docOpen.name} into a new cell`);
@@ -4930,7 +5710,13 @@ $("#docinsert").onclick = () => {
 
 // ------------------------------------------------------------ WebMCP
 // Tools for AI agents in the browser (https://developer.chrome.com/docs/ai/webmcp).
+// (a tool's run in a language this page doesn't run: an error naming it)
+const refusedRun = (done = "") => ({ isError: true, content: [{ type: "text", text: done + octaveRefusal(nb.mode) }] });
 const result = async (box) => ({ content: [{ type: "text", text: nb.outputText(box) || "(no output)" }, ...(await nb.pictures(box))] });
+// Run reports refer to cells by stable id. Supply their current prompt numbers alongside those ids.
+function promptNumbers() {
+  return nb.reactiveOn ? { cell_numbers: Object.fromEntries(cells().filter(c => c.type === "code").map(c => [c.id, c.position])) } : {};
+}
 const tools = [
   {
     name: "search_docs",
@@ -4978,9 +5764,10 @@ const tools = [
           note = `"${was}" is ${from} and has code, so its language isn't changed: this ran in a new ${to} notebook, "${docName()}", open now ("${was}" is saved as it was).`;
         } else setMode(want);
       }
+      if (octaveRefusal(nb.mode)) return refusedRun();
       const last = cells().at(-1);
       const cell = last && last.type === "code" && last.ta.value.trim() === "" ? last : nb.addCell("");
-      nb.setInput(cell, code);
+      nb.setInput(cell, code, ENTRY_WRITES && "WebMCP");
       await nb.run(cell);
       const r = await result(cell.out);
       if (note) r.content.unshift({ type: "text", text: note });
@@ -4989,10 +5776,10 @@ const tools = [
   },
   {
     name: "read_notebook",
-    description: "Return the notebook's cells as JSON: code cells with their id and output, and Markdown (text) cells.",
+    description: "Return the notebook's cells as JSON: code cells with id, output, reactive prompt number (n) and, for one that can't run, its error (its output may then be from before), and Markdown or raw text cells.",
     inputSchema: { type: "object", properties: {} },
     async execute() {
-      return { content: [{ type: "text", text: JSON.stringify({ mode: nb.mode, cells: cells().map((c) => (c.type === "markdown" ? { id: c.id, type: "markdown", text: c.ta.value } : { id: c.id, code: c.ta.value, output: nb.outputText(c.out) })) }) }] };
+      return { content: [{ type: "text", text: JSON.stringify({ mode: nb.mode, cells: cells().map((c) => (c.type !== "code" ? { id: c.id, type: c.type, text: c.ta.value } : { id: c.id, ...(nb.reactiveOn ? { n: c.position } : {}), code: c.ta.value, output: nb.outputText(c.out), ...(nb.problemOf(c) ? { error: nb.problemOf(c) } : {}) })) }) }] };
     },
   },
   {
@@ -5003,7 +5790,7 @@ const tools = [
       const last = cells().at(-1);
       const cell = last && last.ta.value.trim() === "" ? last : nb.addCell("");
       nb.setType(cell, "markdown");
-      nb.setInput(cell, text);
+      nb.setInput(cell, text, ENTRY_WRITES && "WebMCP");
       await nb.renderMd(cell);
       return { content: [{ type: "text", text: cell.md.textContent.slice(0, 2000) }] };
     },
@@ -5021,13 +5808,15 @@ const tools = [
       },
     },
     async execute({ set, insert, remove, budget_ms }) {
-      const r = await nb.applyEdits({ set, insert, remove }, budget_ms !== undefined ? { budget: budget_ms } : {});
-      return { content: [{ type: "text", text: JSON.stringify(r) }] };
+      const no = octaveRefusal(nb.mode);
+      const r = await nb.applyEdits({ set, insert, remove }, { run: !no, register: !!no, budget: budget_ms, agent: ENTRY_WRITES && "WebMCP" });
+      if (no) return refusedRun(`The edits were made (new cells: ${r.ids.join(", ") || "none"}). `);
+      return { content: [{ type: "text", text: JSON.stringify({ ...r, ...promptNumbers() }) }] };
     },
   },
   {
     name: "notebook_graph",
-    description: "The notebook's dependency graph: for each code cell its id, position, state (ok, stale, error, cancelled, not run, running), whether its code was edited since it ran, the names it defines and reads, the cells it depends on (parents) and that depend on it (children), errors, and its last run time.",
+    description: "The notebook's dependency graph: for each code cell its id, document index (zero-based), reactive prompt number (n), state (ok, stale, error, cancelled, not run, running), whether its code was edited since it ran, the names it defines and reads, the cells it depends on (parents) and that depend on it (children), errors, and its last run time.",
     inputSchema: { type: "object", properties: {} },
     async execute() {
       return { content: [{ type: "text", text: JSON.stringify(nb.graph()) }] };
@@ -5038,8 +5827,9 @@ const tools = [
     description: "Recompute the whole notebook from scratch in a fresh interpreter and report the cells whose output differs from what was shown before. Use it before telling a person the notebook is done: a difference means an output depended on hidden state (a mutation from another cell, the order things were run in, unseeded randomness, the clock).",
     inputSchema: { type: "object", properties: {} },
     async execute() {
+      if (octaveRefusal(nb.mode)) return refusedRun();
       const r = await nb.verify();
-      return { content: [{ type: "text", text: JSON.stringify({ same: r.same.length, changed: r.changed, report: r.report }) }] };
+      return { content: [{ type: "text", text: JSON.stringify({ same: r.same.length, changed: r.changed, report: r.report, ...promptNumbers() }) }] };
     },
   },
   {
@@ -5106,7 +5896,7 @@ async function selftest(path) {
     }
     // (the desktop app grants the self-test's notebook as it would a picked one; a phone opens it by path)
     await openDiskFile(desktopApp() ? await TAURI.core.invoke("selftest_open") : path);
-    check("opened the notebook from disk", !!diskFile && current.id === "file:" + diskFile.path && cells().length > 0, statusEl.textContent);
+    check("opened the notebook from disk", !!diskHome.file && current.id === "file:" + diskHome.file.path && cells().length > 0, statusEl.textContent);
     // (no run gate: the notebook runs before it may change files (every notebook starts with file changes off,
     // confinement 1b), in the app's engine, and only its write is refused, and asked about at the write)
     if (desktopApp()) {
@@ -5131,22 +5921,25 @@ async function selftest(path) {
     await until(() => kernel.ready, 60000);
     // (which interpreter ran it, in the app's log, not the report: the engine subprocess's, or this page's own worker)
     console.log("interpreter: " + (kernel.worker instanceof NativeWorker && kernel.worker.native ? "the engine subprocess's" : "the page's own worker"));
+    // (and the engine it loaded, in the app's log: native when the app ships a native engine, else wasm; run.mjs judges it)
+    if (kernel.worker instanceof NativeWorker && kernel.worker.native)
+      console.log("engine backend: " + (await new Promise((resolve) => { let t = ""; kernel.execute("import sagebrush\nprint(sagebrush.engine_info()['backend'])", { mode: nb.mode }, { start() {}, out(x) { t += x; }, display() {}, interact() {}, clear() {}, done() { resolve(t.trim()); }, stopped(m) { resolve("(stopped) " + (t + (m || "")).trim()); }, skipped() { resolve("(not run)"); } }); })));
     await nb.runAll();
-    await until(() => !cells().some((c) => /\*/.test(c.n.textContent)), 120000);
+    await until(() => !cells().some((c) => c.el.matches(".queued, .running")), 120000);
     const out = cells().map((c) => c.out.textContent).join("\n");
     check("ran it: Sage and the engines", out.includes("274177 * 67280421310721"), JSON.stringify(out.slice(0, 300)));
     check("Python read a file in the notebook's folder", out.includes("from-disk 5,6"));
     check("3D graphics", !!document.querySelector("figure.plot3d"));
     // (written back asynchronously: slower machines take more than a second)
     let written = null;
-    await until(async () => (written = await hostFile(diskFile).read("written-by-python.txt").then((b) => new TextDecoder().decode(b)).catch(() => null)) === "hello from Python", 20000);
+    await until(async () => (written = await hostFile(diskHome.file).read("written-by-python.txt").then((b) => new TextDecoder().decode(b)).catch(() => null)) === "hello from Python", 20000);
     check("what Python wrote is in the notebook's folder", written === "hello from Python", JSON.stringify(written));
     // (the desktop app: the person's files only by the grants it made; never one it didn't, nor a name outside the folder)
     if (desktopApp()) {
       const no = (cmd, args) => TAURI.core.invoke(cmd, args).then(() => false, () => true);
       check("a grant the app didn't make reaches nothing", await no("folder_list", { grant: "0123456789abcdef0123456789abcdef" }) && await no("file_read_text", { grant: "nope" }));
-      const put = (name) => TAURI.core.invoke("folder_write", new TextEncoder().encode("x"), { headers: { "Sagebrush-Grant": diskFile.grant, "Sagebrush-Name": encodeURIComponent(name) } }).then(() => false, () => true);
-      check("a name outside the notebook's folder is refused", await no("folder_read", { grant: diskFile.grant, name: "../" + diskFile.name }) && await put("sub/x") && await put("../x") && await put(".bashrc") && await no("folder_read", { grant: diskFile.grant, name: ".bashrc" }));
+      const put = (name) => TAURI.core.invoke("folder_write", new TextEncoder().encode("x"), { headers: { "Sagebrush-Grant": diskHome.file.grant, "Sagebrush-Name": encodeURIComponent(name) } }).then(() => false, () => true);
+      check("a name outside the notebook's folder is refused", await no("folder_read", { grant: diskHome.file.grant, name: "../" + diskHome.file.name }) && await put("sub/x") && await put("../x") && await put(".bashrc") && await no("folder_read", { grant: diskHome.file.grant, name: ".bashrc" }));
       // (neither the plugin's API on the page nor its commands: each found on its own, never one cut short by the other,
       // and both said. Only the ACL's refusal passes, the command never run: "Command plugin:fs|… not allowed by ACL" in a
       // release build, "fs.… not allowed. Plugin not found" (or another of its reasons) in a debug one; a reached plugin's
@@ -5155,6 +5948,26 @@ async function selftest(path) {
       const native = await Promise.all([["plugin:fs|exists", { path: "/" }], ["plugin:fs|read_dir", { path: "/" }]].map(([c, a]) => TAURI.core.invoke(c, a).then(() => `${c} REACHED`, (e) => `${c} refused: ${String(e?.message ?? e).slice(0, 120)}`)));
       const aclRefused = (r) => / refused: (Command plugin:fs\|\w+ not allowed by ACL|fs\.\w+ not allowed\. (Plugin not found|Command not found|Permissions associated)|fs\.\w+ not allowed on origin)/.test(r);
       check("the page has no fs plugin", facade === "undefined" && native.every(aclRefused), JSON.stringify({ facade, native }));
+      // (the page's policy, app/page-csp.ts as lib.rs sends it: markup a sanitizer let slip in runs no script, neither
+      // an inline <script> nor an event handler, and each is refused by script-src, as a violation says)
+      const blocked = [];
+      const onViolation = (e) => { if (/^script-src/.test(e.effectiveDirective)) blocked.push(e.sample || e.effectiveDirective); };
+      addEventListener("securitypolicyviolation", onViolation);
+      const slip = document.createElement("img");
+      slip.hidden = true;
+      for (const on of ["onload", "onerror"]) slip.setAttribute(on, "window.__sbSlipRan = (window.__sbSlipRan || 0) + 1");
+      slip.src = "data:,";
+      document.body.append(slip);
+      const s = document.createElement("script");
+      s.textContent = "window.__sbSlipRan = (window.__sbSlipRan || 0) + 1";
+      document.head.append(s);
+      await until(() => blocked.length >= 2, 3000);
+      removeEventListener("securitypolicyviolation", onViolation);
+      slip.remove(); s.remove();
+      check("the page's policy keeps a slipped-in script from running", window.__sbSlipRan === undefined && blocked.length >= 2, JSON.stringify({ ran: window.__sbSlipRan ?? 0, violations: blocked.length }));
+      // (no window.__TAURI__ for the page's script: tauri.conf.json withGlobalTauri; this page reaches the app by
+      // web/tauri-ipc.ts. Tauri's own __TAURI_INTERNALS__ is there whatever the setting: no boundary, said so there)
+      check("the page has no window.__TAURI__", typeof window.__TAURI__ === "undefined" && !("__TAURI__" in window), typeof window.__TAURI__);
       // (Share isn't the app's, APP_SHARE_WHY: File ▸ Share… disabled saying so, the header's Share hidden, Your shares…
       //  hidden, and the dialog not opened even when asked for, as ?share would)
       const sm = $("#sharemenu"), mine = fileMenu.querySelector('[data-f="mine"]');
@@ -5178,7 +5991,7 @@ async function selftest(path) {
     for (const [n, o, d] of st ? await st.terminalChecks((c, a) => TAURI.core.invoke(c, a)) : [["the Terminal's checks", false, "no self-test module"]]) check(n, o, d);
     nb.flush();
     await new Promise((r) => setTimeout(r, 500));
-    const saved = JSON.parse(await hostFile(diskFile).readText());
+    const saved = JSON.parse(await hostFile(diskHome.file).readText());
     check("saved the notebook with its outputs", saved.cells.some((c) => (c.outputs ?? []).some((o) => JSON.stringify(o).includes("274177"))));
     // (the board page, and the app's 404 for a page or module it doesn't have, in the desktop app only:
     //  web/notebook/selftest-board.js)
@@ -5283,6 +6096,9 @@ const wsReady = (async () => {
       window.__sbGrantsFlush = () => grantsKept.flush();
     } catch (e) { console.warn("grants.json:", e); }
     ws = w;
+    // DEV cloud drive wiring, to be replaced by the Files panel's Cloud location (C1).
+    if (new URLSearchParams(location.search).has("cloud")) import(new URL("sagebrush-cloud.js", location.href).href)
+      .then((m) => m.bootCloud(ws, { search: location.search })).catch((e) => console.warn("cloud:", e));
     window.sagebrush.workspace = w.forAgent("agent:page");
     // (tests: the workspace itself, its verbs with a check of the test's own (admit): loopback pages only)
     if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__sbTestWs = w;
@@ -5342,8 +6158,10 @@ const docSyncReady = (async () => {
   if (!(await allowed(20_000))) await untilAllowed({ onChange: (f) => owner.onChange(f), running: () => owner.clientRunning(0), allowed: () => allowed(0) });
   return (await enableDocSync({
     loadHistory,
-    // (a document's changes stored from another device: its Files entry's last-modified time, here too)
-    makeDocs: () => new DocSync({ onPage: (p) => void ws?.touch(p.doc, p.at).catch(() => {}) }),
+    // (a document's changes stored from another device: its Files entry's last-modified time, here too; and the
+    // account's end-to-end keys, read now, from the client the owner started (web/workspace/doc-keys.ts): every patch
+    // then sealed on the wire)
+    makeDocs: () => new DocSync({ onPage: (p) => void ws?.touch(p.doc, p.at).catch(() => {}), keys: pageDocKeys(owner) }),
     makeChannel: () => (typeof BroadcastChannel === "function" ? new BroadcastChannel(docSyncChannel(w.ws.name)) : null),
     register: registerJournalWriter,
     setReadOnly: (ro) => nb.setReadOnly(ro),
@@ -5432,12 +6250,18 @@ docSyncReady.then(async (on) => {
 // over, reloaded as the writer, when that tab lets go)
 const writerBar = $("#writerbar");
 let writerBarTimer = null;
+// (what notOpened says, with its buttons: in the bar until a notebook is shown)
+let notOpenedBar = null;
+const inputLost = (n) => { inputNotAppliedCount += n; sayWriterBar(journalPage.pageControls(nb.store).bar); };
 // (input made in a tab taking over that couldn't be applied: counted, said in the bar until another notebook is opened;
 // never dropped without a word (web/page/handover.ts))
 let inputNotAppliedCount = 0;
 function sayWriterBar(bar) {
-  writerBar.hidden = !bar && !inputNotAppliedCount;
+  // (the switch's reload: nothing else helps, whatever is opened)
+  if (docSyncNeedsReload) { bar = DOC_SYNC_RELOAD; notOpenedBar = null; }
+  writerBar.hidden = !bar && !inputNotAppliedCount && !notOpenedBar;
   writerBar.textContent = [bar, inputNotAppliedCount ? inputNotApplied(inputNotAppliedCount) : ""].filter(Boolean).join(" ");
+  if (notOpenedBar) writerBar.prepend(...notOpenedBar, " ");
   writerBarHeight();
 }
 // (the bar's height, for the page's scroll padding while it shows: it sticks under the toolbar)
@@ -5452,18 +6276,33 @@ function showWriter(store, id) {
   inputNotAppliedCount += handover.bind(store?.journaled ? store : null);
   const c = journalPage.pageControls(store);
   clearTimeout(writerBarTimer);
+  notOpenedBar = null;
   sayWriterBar(c.bar);
   writerBarHeight();
-  // (TimeTravel's own changes too: Revert and Clear history)
-  $("#ttclear").disabled = !c.history;
-  if (!c.history) $("#ttrevert").disabled = true;
-  nb.setReadOnly(c.readOnly || !!ws?.quarantined || docSyncNeedsReload);
-  // (the page's own controls too: the name (and with it the workspace file's), the language, reproducibility)
-  nbName.readOnly = !c.name;
-  modeEl.disabled = !c.mode;
-  $("#ttrepro").disabled = !c.repro;
+  // (and while the switch holds the notebook (ownNotebook): it sets this back when it is done)
+  nb.setReadOnly(c.readOnly || !!ws?.quarantined || docSyncNeedsReload || !!docSwitch);
+  // (a store that can't write here, the CoCalc entry's in M1 (its runOnly): its edits locked, the page's ones below
+  //  too, its cells still running as ever (Run, input(), the prompts), so nothing is offered and then refused, #6276)
+  const runOnly = !!store?.runOnly;
+  nb.setRunOnly(runOnly);
+  for (const b of [$("#add"), $("#addmd")]) b.disabled = runOnly;
+  showMay();
   if (c.readOnly && store.onTakeover) store.onTakeover(() => takeOver(store, id));
 }
+// (the page's own controls of the notebook: the name (and with it the workspace file's), the language, its settings, and
+// TimeTravel's changes (Revert and Clear history): as its store allows, and none while anything holds the notebook
+// read-only or another is opening)
+function showMay() {
+  const c = pageMay(), runOnly = !!nb.store?.runOnly, held = nb.readOnly || !!nameHold;
+  nbName.readOnly = held || !c.name || runOnly;
+  modeEl.disabled = held || !c.mode || runOnly;
+  $("#ttrepro").disabled = held || !c.repro;
+  autorunEl.disabled = held;
+  $("#ttclear").disabled = held || !c.history;
+  if (held || !c.history || runOnly) $("#ttrevert").disabled = true;
+  else if (!ttEl.hidden) ttMayRevert();
+}
+nb.on("readonly", showMay);
 // (a read-only tab's takeover as the writer, and DEV's switch: web/page/session.ts)
 function takeOver(store, id) { return session.takeOver(store, id); }
 function reopenJournaled() { return session.reopenJournaled(); }
@@ -5472,7 +6311,13 @@ function recreating(run) { return session.recreating(run); }
 function ownNotebook() { return session.ownNotebook(); }
 function docSyncReload() { return session.docSyncReload(); }
 let journalKit = null;
-async function storeFor(id, initial) {
+// (the notebook made here that this page is on (`current`) and has not shown yet, its open under way or failed: its id
+//  and text, as it may have no record. Asked for by its id alone (sync's reopen, "Try again"), it would else be made
+//  empty. One at most: none once it is shown, or the page goes to another. `madeNow`: the texts of those never shown)
+let unshown = null;
+const madeNow = new WeakSet();
+const storeForNew = (id, doc) => { madeNow.add(doc); return storeFor(id, doc); };
+async function storeFor(id, initial = unshown?.id === id ? unshown.initial : undefined) {
   const fence = db ? await idb(db, "notebooks", "readonly", (st) => st.get(FENCE)).catch(() => undefined) : undefined;
   if (fence?.phase !== "journal") return new IdbStore(db, id, initial);
   const [hdb, mod] = await Promise.all([historyDbReady, loadHistory()]);
@@ -5513,13 +6358,23 @@ function wsRenameCancel() { clearTimeout(wsRenameTimer); wsRenameGen++; }
 function wsRenameSoon(delay = 800, target = null) {
   wsRenameCancel();
   const id = target?.id ?? current.id, name = target?.name ?? docName(), openGen = target?.openGen ?? docGen, gen = wsRenameGen;
-  const still = () => gen === wsRenameGen && docGen === openGen && current.kind === "browser" && current.id === id;
+  // (and while its title is still this one: another tab's, or a newer save of this one's, may have come since)
+  const still = () => gen === wsRenameGen && docGen === openGen && current.kind === "browser" && current.id === id && (nb.meta.name || "Untitled") === name;
   if (!still() || !id) return;
   // (not from a tab that isn't the notebook's writer: its file is the writer's to rename)
   if (!pageMay().rename) return;
   wsRenameTimer = setTimeout(async () => {
     const w = await wsNow();
     if (!w) return;
+    // (as the notebook opened (`target`): a newer title of its last visit may have been stored just after it was read
+    // here, and be told to this page in a moment. The file is renamed once the stored title is this one; else by the
+    // next opening, as the mark stays)
+    for (let i = 0; target && still(); i++) {
+      const rec = await nb.store?.loadRecord?.().catch(() => null);
+      if (!rec || rec.name === name) break;
+      if (i === 50) return;
+      await new Promise((r) => setTimeout(r, 100));
+    }
     // (moved elsewhere meanwhile, by another tab: from where it is then)
     for (let i = 0; i < 3 && still(); i++) {
       try {
@@ -5587,7 +6442,43 @@ async function wsFile(path, data, opts = {}) {
 // there is more than one document.
 const wsSidebar = $("#wssidebar"), wsFilesBtn = $("#wsfilesbtn");
 // (Files: in the window's top-left corner, always there once the workspace is open: workspace/files-toggle.ts)
-filesToggle(wsFilesBtn, () => wsShowFiles(wsSidebar.hidden), () => !wsSidebar.hidden);
+// (while this notebook runs on one of your machines (?host=), Files shows that machine's files instead: the host files
+//  pane (agents/fleet/host-files.ts, in host.js), on a channel verified as the kernel's is. Back on This browser, Files is
+//  the browser's own again)
+const onHost = () => pickedKind() === "host" && kernelPick.value.startsWith("host:");
+async function toggleHostFiles() {
+  if (hostFilesEl && !hostFilesEl.hidden) { hostFilesEl.hidden = true; return; }
+  if (!hostFilesEl) {
+    hostFilesEl = Object.assign(document.createElement("aside"), { id: "hostfiles" });
+    document.body.append(hostFilesEl);
+    // (leaving with unsaved edits in a machine's files pane: the page asks, as for its own files. Added only once a pane
+    //  exists: a page with no beforeunload listener reloads and leaves as before)
+    addEventListener("beforeunload", (e) => { if ([...hostPanes.values()].some((p) => p.view?.dirty())) { e.preventDefault(); e.returnValue = ""; } });
+  }
+  const ref = kernelPick.value.slice(5);
+  let pane = hostPanes.get(ref);
+  if (!pane) {
+    // (its name as the picker has it until its certificate is read: hostName may still be the last machine's)
+    hostPanes.set(ref, pane = { el: document.createElement("div"), name: kernelPick.selectedOptions[0]?.dataset.name || "your machine", view: null });
+    hostFilesEl.append(pane.el);
+  }
+  hostPaneShown = ref;
+  for (const [id, p] of hostPanes) p.el.hidden = id !== ref;
+  hostFilesEl.setAttribute("aria-label", `Files on ${pane.name}`);
+  hostFilesEl.hidden = false;
+  if (!pane.view) {
+    hostLoad ??= loadModule("/agents/fleet/host.js");
+    const hostMod = await hostLoad;
+    pane.view ??= hostMod.mountFilesFor(pane.el, ref, () => pane.name);
+  }
+}
+// (one toggle for the button and its shortcut: the machine's files while the notebook runs on it, else the browser's;
+//  only one pane is ever shown)
+const toggleFiles = () => {
+  if (onHost()) { if (!wsSidebar.hidden) wsShowFiles(false); void toggleHostFiles(); }
+  else { if (hostFilesEl) hostFilesEl.hidden = true; wsShowFiles(wsSidebar.hidden); }
+};
+filesToggle(wsFilesBtn, toggleFiles, () => (onHost() ? !!hostFilesEl && !hostFilesEl.hidden : !wsSidebar.hidden));
 // (their width: the edge at their right, remembered on this device: workspace/resize.ts)
 filesResize(wsSidebar);
 // (the LaTeX editor's split between its source and preview, for the editor this page hosts (latex/page.ts): from here,
@@ -5671,6 +6562,8 @@ function agentPageRun(ref, path, gone) {
       if (r?.entry?.kind === "notebook" && r.entry.ref === ref && runInputs(r.content) !== runInputs(nb.snapshot())) { nb.applyRemote({ ...r.content, rev: r.rev }); await new Promise((go) => setTimeout(go, 0)); }
       if (!here()) return null;
       const s = nb.snapshot();
+      // (a language this page doesn't run: "fallback", whose run refuses it as the agent's error, no cell touched)
+      if (octaveRefusal(s.mode)) return "fallback";
       return { mode: typeof s.mode === "string" ? s.mode : "python", cells: s.cells.map((c) => ({ id: String(c.id), type: c.type ?? "code", code: String(c.code ?? "") })) };
     },
     current: here,
@@ -5707,7 +6600,7 @@ function agentPageRun(ref, path, gone) {
       const w = here() ? await wsNow() : null;
       const r = w ? await w.read(path).catch(() => null) : null;
       const outs = (d) => JSON.stringify((d?.cells ?? []).filter((c) => (c.type ?? "code") === "code").map((c) => [c.id, String(c.code ?? ""), c.outputs ?? []]));
-      return here() && r?.entry?.kind === "notebook" && r.entry.ref === ref && outs(r.content) === outs(nb.snapshot());
+      return here() && r?.entry?.kind === "notebook" && r.entry.ref === ref && outs(r.content) === outs(nb.storeSnapshot());
     },
     // (the cell running, in the notebook shown, or in its own interpreter if another is shown now)
     stop: () => { if (here()) nb.interrupt(); else kernels.get(ref)?.kernel?.interrupt?.(); },
@@ -5718,7 +6611,7 @@ function agentPageRun(ref, path, gone) {
 if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__agentRunsFor = () => wsReady.then((w) => w && import(new URL("sagebrush-agent.js", location.href).href).then((m) => ({ ...agentRuns(m, w), perms })));
 const agentFailed = () => { statusEl.textContent = "Couldn't load the agent connection. Try Agent or ⋯ ▸ Connect an agent… again, or reload the page."; };
 // (where Agent is offered: not in the desktop app or the CLI's page, pages on this computer the agent's program doesn't accept)
-const agentHere = !LOCAL && !window.__TAURI__;
+const agentHere = !LOCAL && !TAURI;
 // (a ?pair= link, an agent this tab had before its reload (its reload record, agent-pair.ts's RELOAD_KEY), or an agent this
 // browser remembers: the chunk mounted now, to connect or reconnect)
 // (another page's record (the Agents page's, kept while the person is on Files or here): left alone, unread past its
@@ -5751,6 +6644,42 @@ function wsTrackCurrent() { wsBrowser?.refresh(); }
 // the account, right of Share: Sign in, or your initial and its menu, whose Sync and storage opens the files' Storage
 // panel (web/workspace/account.ts); hidden for any other answer
 mountAccount($("#acctslot"), { status: shareFirst, storage: () => { if (!ws) return; wsShowFiles(true); wsBrowser?.storage(); } });
+// (the sidebar's two sections, as the Agents page has them: Agents (its chats, from this browser's chat store; a chat
+//  opens on the Agents page) and Files (the file browser), each folding to its heading, kept in this browser alike)
+function wsSections() {
+  const have = wsSidebar.querySelector("#ws-files-body");
+  if (have) return have;
+  const el = (t, props = {}, ...kids) => { const e = Object.assign(document.createElement(t), props); e.append(...kids); return e; };
+  const section = (id, title) => {
+    const h = el("button", { className: "sec-h", type: "button", textContent: title }), body = el("div", { className: "sec-b" });
+    const sec = el("section", { className: "side-sec open", id }, h, body);
+    const key = `sb-side-${id}`;
+    const set = (open) => { sec.classList.toggle("open", open); h.setAttribute("aria-expanded", String(open)); try { localStorage.setItem(key, open ? "1" : "0"); } catch {} };
+    // (on the Files page its own Files section is always open: it holds the file browser and the Files/Agents switch)
+    if (id === "side-files") { sec.classList.add("open"); h.setAttribute("aria-expanded", "true"); h.disabled = true; return [sec, body]; }
+    try { set(localStorage.getItem(key) !== "0"); } catch { set(true); }
+    h.onclick = () => set(!sec.classList.contains("open"));
+    return [sec, body];
+  };
+  const [agents, ab] = section("side-agents", "Agents"), [files, fb] = section("side-files", "Files");
+  fb.id = "ws-files-body";
+  // (the apps (desktop, phone) have no Agents page: their sidebar is the Files section alone, as before)
+  if (TAURI) { wsSidebar.append(files); return fb; }
+  const go = (q) => { saveNow(); void toBoard(`/agents/${q}`, "the agents page"); };
+  ab.append(el("button", { className: "ws-new", type: "button", textContent: "＋ New chat", onclick: () => go("?new") }));
+  let threads = [];
+  try { threads = JSON.parse(localStorage.getItem("sagebrush-agents-preview-v1") ?? "{}").threads ?? []; } catch {}
+  const list = el("div", { className: "ws-threads" });
+  // (Pinned, then Recent, as the Agents page lists them)
+  const ok = threads.filter((t) => t && typeof t.id === "string").reverse(), pins = ok.filter((t) => t.pinned === true), rest = ok.filter((t) => t.pinned !== true);
+  const rowOf = (t) => el("button", { className: "thread", type: "button", textContent: String(t.title ?? "Chat").slice(0, 80), onclick: () => go(`?chat=${encodeURIComponent(t.id)}`) });
+  if (pins.length) { list.append(el("div", { className: "tgroup", textContent: "Pinned" }), ...pins.map(rowOf), el("div", { className: "tgroup", textContent: "Recent" })); }
+  list.append(...rest.slice(0, 40).map(rowOf));
+  ab.append(list);
+  // (appended: the sidebar keeps what it has (its resize grip))
+  wsSidebar.append(agents, files);
+  return fb;
+}
 function wsShowFiles(on) {
   if (on && texEmbedded) return;
   wsSidebar.hidden = !on;
@@ -5774,7 +6703,7 @@ function wsShowFiles(on) {
       // (by this page's way out: the LaTeX editor's edit written first, if its page is up; the disk in the app)
       else { saveNow(); void leaveTo(url); }
     };
-    wsBrowser = mountBrowser(wsSidebar, {
+    wsBrowser = mountBrowser(wsSections(), {
       ws,
       windows: !!(TAURI && desktopApp()),
       // (Agents…: the agents page once this notebook is saved, as the board is opened; not saved, it stays, saying why.
@@ -5792,11 +6721,13 @@ function wsShowFiles(on) {
       openAs: (e, as) => openAs(e, as),
       // (New ▸ LaTeX document and From an example…, as the File menu has them: filemenu.ts NEW_ITEMS, U0)
       ...(latexHere ? { newLatex: (folder) => { saveNow(); void texNew(ws, folder); } } : {}),
-      // (the CLI's page has no gallery: no From an example there, rather than a button that does nothing)
-      fromExample: LOCAL ? undefined : () => fileMenu.querySelector('[data-f="examples"]:not([disabled])')?.click(),
+      // (the CLI's page without its sidecar has no gallery: no From an example there, rather than a button that does nothing)
+      fromExample: cliComing ? undefined : () => fileMenu.querySelector('[data-f="examples"]:not([disabled])')?.click(),
       close: () => wsShowFiles(false),
       // (the Storage panel's export: its lazy chunk beside this page; the open notebook saved first)
       exportUrl: (f) => new URL(f, location.href).href,
+      // (a file's preview: the PDF preview's lazy chunk, beside this page as the export's is)
+      assetUrl: (f) => new URL(f, location.href).href,
       // (Share folder…: not under `sagebrush notebook`, which has no sharing)
       shareFolder: LOCAL || TAURI ? undefined : (e) => void openFolderShare(e),
       saveOpen: async () => { saveNow(); await nb.saved(); },
@@ -5845,7 +6776,7 @@ function wsShowFiles(on) {
             if (edits === seen) break;
             if (round >= 3) return "it kept changing while it was being saved (is a cell running?), so nothing was moved.";
           }
-          try { if (others.length) await openId(others[0].ref, { expect: id }); else await openNew("Untitled", nb.mode, [""], true, { expect: id }); }
+          try { if (others.length) await openId(others[0].ref, { expect: id }); else await openNew("Untitled", newMode(nb.mode), [""], true, { expect: id }); }
           catch (err) { return err?.navWon ? "another notebook was opened here meanwhile, so nothing was moved." : `another notebook couldn't be opened in its place (${err?.message ?? err}).`; }
           wsTrackCurrent();
           if (trashTest.pause) await trashTest.pause("switched");
@@ -5879,7 +6810,7 @@ function wsShowFiles(on) {
         } finally {
           for (const off of offs) off();
           // (as showWriter leaves it; another notebook opened meanwhile has had its own set by open())
-          if (same()) nb.setReadOnly(!!pageMay().readOnly || !!ws?.quarantined || docSyncNeedsReload);
+          if (same()) nb.setReadOnly(!nb.store || !!pageMay().readOnly || !!ws?.quarantined || docSyncNeedsReload || !!docSwitch);
         }
       },
       // (and saved by the notebook, after what it has yet to save: CORR-0B0-2)
@@ -5896,7 +6827,7 @@ function wsShowFiles(on) {
     });
   }
 }
-wsFilesBtn.onclick = () => wsShowFiles(wsSidebar.hidden);
+wsFilesBtn.onclick = toggleFiles;
 // (the File menu drawn once the workspace is open, or isn't: what needs it, enabled or not)
 drawFileMenu();
 wsReady.then(() => drawFileMenu());
@@ -5920,7 +6851,17 @@ const dbReady = openDb("sagebrush", { onVersionChange: () => { db = null; update
 // which saves its edits first and asks before dropping any it couldn't save)
 let codePageUp = false;
 const leaveCodePage = (url) => (globalThis.__sbCodeLeave ? void globalThis.__sbCodeLeave(url) : location.assign(url));
-const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close(); nbHistory = null; updated(); } });
+const historyDbReady = openHistoryDb({ onVersionChange: () => {
+  // (the CoCalc entry: another tab's sign-out; what this tab has unsaved is kept and saved first, #22277)
+  const held = entryBar?.holdHistory();
+  nbHistory?.close(); nbHistory = null;
+  if (!held) updated();
+  return held;
+} });
+// (an agent's write of a notebook keeps the version before it and its result in the notebook's TimeTravel, with who
+// made it (S6, web/workspace/agent-history.ts): this page's own history when it shows that notebook the classic way,
+// else one opened for the write)
+agentHistory = installAgentHistory({ load: () => loadHistory(), db: () => historyDbReady.catch(() => null), IdbPatchStore, IdbStore, shown: (ref) => (current?.id === ref && nbHistory && !nbHistory.store?.journal && typeof nbHistory.keep === "function" ? nbHistory : null) });
 (async () => {
   db = await dbReady;
   // (the workspace opened first, at most a few seconds: its fence in the notebooks' store is there before any
@@ -5946,7 +6887,13 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close
   // (the code page's hooks for the file panel and the preview first: on the LaTeX editor's page too, a code file opens
   //  on its own page (/?code=) as from a notebook, by this page's way out, which has the editor write its edit first)
   codeHooks((url, fromCodePage) => leaveTo(url, !fromCodePage));
-  if (typeof __SB_LATEX__ !== "undefined" && __SB_LATEX__ && (await latexBoot(ws, texSandbox(), { share: texShare }))) return void dispatchEvent(new Event("sb-term-place"));
+  if (latexHere && (await latexBoot(ws, texSandbox(), { share: texShare, agent: agentHere }))) return void dispatchEvent(new Event("sb-term-place"));
+  // (a .tex on the CLI's page: one line, until its server serves the editor's files (#18145))
+  if (cliComing && editorQ.has("tex")) {
+    const d = document.createElement("p"), a = Object.assign(document.createElement("a"), { href: "https://github.com/sagemathinc/sagebrush/pull/18145", target: "_blank", rel: "noopener noreferrer", textContent: "#18145" });
+    d.append("The LaTeX editor is coming to this page (", a, ").");
+    document.body.prepend(d);
+  }
   // (a code or text file's own page, /?code=<fid> (1a): web/code/boot.ts; its hooks for the file browser and the preview either way)
   if (await codeBoot(ws, (e, how) => openEntry(e, how), agentHere && ws ? codeAgent(ws) : null, (url, fromCodePage) => leaveTo(url, !fromCodePage))) {
     codePageUp = true;
@@ -5983,14 +6930,14 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close
   const qs = new URLSearchParams(location.search), remote = qs.get("open");
   let opened = false, resumed = null;
   // ?resume=notebook&at=version: TimeTravel's Resume from here
-  if (qs.has("resume")) {
+  if (!ENTRY && qs.has("resume")) {
     try {
       resumed = await resumeFrom(qs.get("resume"), qs.get("at"));
       opened = true;
     } catch (err) { statusEl.textContent = `could not resume: ${err.message ?? err}`; }
     history.replaceState(null, "", location.pathname + flagQuery);
   }
-  if (remote && !opened) {
+  if (!ENTRY && remote && !opened) {
     try {
       // (the bytes of a URL, the status line counting them)
       const fetchBytes = async (url, label) => {
@@ -6037,11 +6984,72 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close
       statusEl.textContent = `fetching ${name}…`;
       const r = await fetch(remote);
       if (!r.ok) throw new Error(`${name}: ${r.status}`);
-      await openDocument(fromFile(name, await r.text(), mode));
+      await openDocument(fromFile(name, await r.text(), fileMode(name, mode)));
       opened = true;
     } catch (err) { statusEl.textContent = `could not open ${remote}: ${err.message ?? err}`; }
   }
-  if (LOCAL) {
+  if (ENTRY) {
+    // (the CoCalc entry: the session's file, opened from the project through its store, and the trust bar above the
+    //  page; never the browser's workspace notebooks: web/cocalc/entry-boot.js)
+    const barRoot = document.createElement("div");
+    document.body.prepend(barRoot);
+    // (signed out: the project's notebook goes from this tab at once, its store closed and its view removed, whether or
+    //  not the reload that follows is let go on (a leave prompt cancelled keeps this page); the page loaded again has
+    //  no session, opens nothing and says so)
+    let e = null;
+    // (the entry's file still the document shown: a reconnect reads it again only then, never over a notebook opened
+    //  meanwhile, File → New's included, #6278, nor flushes or speaks for one, #6279)
+    const entryShown = (path) => current.kind === "cocalc" && current.id === "cocalc:" + path;
+    const signedOut = () => {
+      entryGone = true;
+      // (the account's project writes kept in this browser, of every project, removed: web/project/drafts.ts)
+      const who = projectIdentity();
+      const draftsGone = who ? clearDrafts(null, who.accountId).catch(() => {}) : Promise.resolve();
+      // (the project's notebook gone from this page for good, the reload let go on or not: its store closed (the trust
+      //  bar closed it too, a read still out discarded), its unsaved edits (chosen to be discarded, or none) forgotten,
+      //  the model emptied, its history closed, then its view)
+      try { (e?.store ?? nb.store)?.close?.(); } catch {}
+      // (every other view of it too: TimeTravel's (closed, its view destroyed and emptied), the interpreters that ran
+      //  it, and the console (its session and what it shows))
+      try { ttShow(false); ttView?.destroy(); } catch {}
+      ttView = null;
+      $("#ttview").replaceChildren(); $("#ttinfo").textContent = "";
+      for (const [oid, o] of [...kernels]) { try { o.kernel.close(); restartFallbacks(o.kernel); o.stopRunnerInfo(); } catch {} kernels.delete(oid); }
+      try { consoleKernel?.close?.(); } catch {}
+      consoleKernel = null;
+      $("#console").hidden = true; $("#term").replaceChildren(); $("#cplot").replaceChildren();
+      try { nbHistory?.close?.(); } catch {}
+      nbHistory = null;
+      try { nb.discardUnsaved(); } catch {}
+      for (const el of document.querySelectorAll("main, #nbname, #saved")) el.style.display = "none";
+      $("#cells").replaceChildren();
+      // (and any offer of a refused draft's bytes: nothing of the account's is left on a signed-out page)
+      document.getElementById("projlost")?.remove();
+      // (the model emptied holding the navigation lease (a read still attaching finishes first, discarded), then reload)
+      // (the reload waits for that, 5 s at most: a lease holder that never settles never keeps the page from reloading)
+      void Promise.race([Promise.all([dropEntryNotebook(), draftsGone]), new Promise((r) => setTimeout(r, 5000))]).finally(() => { historyQueue = []; location.reload(); });
+    };
+    e = await finishCocalcEntry(ENTRY, { open: (store, path, how) => open(store, "cocalc:" + path, "cocalc", null, how?.reopen ? { attach: attachSeq, current: () => entryShown(path) } : null),
+      shown: (path) => entryShown(path),
+      // (with none open yet, what was typed or run on the empty page counts as one)
+      other: (path) => (current.id !== null ? !entryShown(path) : nb.snapshot().cells.some((c) => c.code?.trim() || c.outputs?.length)),
+      root: barRoot, status: (t) => { statusEl.textContent = t; }, onSignedOut: signedOut,
+      // (with ENTRY_WRITES on: the notebook whose edits and runs reach the store; the dialog and offers go by the bar)
+      notebook: nb, historyAfter: ttBtn,
+      // (before sign-out decides: the editor's edits flushed (an autosave still to run, run now) and waited for; a
+      //  rejection is something not saved, and sign-out offers Download and discard)
+      flushEdits: () => nb.saved(),
+      // (the editor locked while sign-out runs; refused, it is as it was)
+      lockEdits: (on) => { if (on) nb.lockEdits(true); else if (!entryGone) nb.lockEdits(false); },
+      // (the trust bar's Download: the notebook as shown, edits not saved to CoCalc included, as an .ipynb file)
+      onDownload: () => { void nb.imagesReady().then(() => download(fileBase() + ".ipynb", notebookFileText(notebookForExport()))); } });
+    if (e.handedOff) window.close();
+    entryBar = e.bar ?? null;
+  }
+  // (the CLI's page: its file; or one of this browser's notebooks asked for by ?nb= (a copy from the gallery, opened
+  //  from the LaTeX editor, which leaves for this page's own path, web/latex/boot.ts pageAt), if it is here)
+  else if (LOCAL && nbParam && /^[\w-]{1,64}$/.test(nbParam) && (await openId(nbParam))) {}
+  else if (LOCAL) {
     // (the file's path follows a rename, localRenameSoon: every read and write after it goes to the new name)
     const url = () => `api/file?path=${encodeURIComponent(LOCAL.path)}`;
     const store = new TextFileStore(LOCAL.name,
@@ -6057,7 +7065,7 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close
   else if (shared) await openNew("Shared notebook", linkMode(location.hash), shared);
   else if (!(last && (await openId(last)))) {
     // (the first visit's Welcome: Sagebrush's own, which may change files: permissions.js)
-    await openHostMade(mode === "sage" ? "Sage" : "Welcome", mode, mode === "sage" ? WELCOME.Sage : WELCOME.Welcome);
+    await openHostMade(mode === "sage" ? "Sage" : "Welcome", newMode(mode), mode === "sage" ? WELCOME.Sage : WELCOME.Welcome);
   }
   booted();
   // a share link opened in this tab while the page is already open (pasted into the address bar, or a link followed
@@ -6071,7 +7079,7 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close
   // checked by open() under the navigation lease, just before anything is detached: a File > Open meanwhile wins, and a
   // later fragment while it waits for the lease or its store drops it)
   let linkSeq = 0;
-  if (!LOCAL) addEventListener("hashchange", async () => {
+  if (!LOCAL && !ENTRY) addEventListener("hashchange", async () => {
     const hash = location.hash, seq = ++linkSeq, intent = { attach: attachSeq, current: () => seq === linkSeq };
     let codes = null;
     try { await shareTest.beforeLinkDecode?.(hash); codes = await fromLink(hash); }
@@ -6101,7 +7109,7 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close
       try {
         const f = await h.getFile();
         saveNow();
-        await openDocument(fromFile(f.name, await f.text(), nb.mode));
+        await openDocument(fromFile(f.name, await f.text(), fileMode(f.name)));
       } catch (e) { statusEl.textContent = "could not open the file: " + (e?.message ?? e); }
     }
   });
@@ -6117,6 +7125,12 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close
     kernelPick.value = "paired";
     kernelPick.dispatchEvent(new Event("change"));
   }
+  // (opened from a machine card's "Open notebook" (?host=): that click was the choice, so the notebook runs on that
+  //  machine; its channel is verified before anything connects, and the first time asks to Allow this browser)
+  else if (HOST_OPEN && current.id && kernelPick.value === "local") {
+    kernelPick.value = `host:${HOST_OPEN}`;
+    kernelPick.dispatchEvent(new Event("change"));
+  }
   // background loading (web/preload.ts): at the next idle moment, the library files the open notebook's first Run
   // will fetch (its mode's groups, the groups its import lines name), and the LaTeX editor's two files where the
   // workspace has a .tex; bytes only, nothing run, and skipped on Save-Data, a slow connection or little storage
@@ -6128,7 +7142,7 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close
     doc: () => { if (!current.id) return null; const s = nb.snapshot(); return { mode: s.mode ?? nb.mode, codes: s.cells.filter((c) => !c.type).map((c) => c.code ?? "") }; },
     // the LaTeX editor's two files, where the editor is on here and the workspace has a .tex (latexExtra)
     extra: () => latexExtra({
-      latex: typeof __SB_LATEX__ !== "undefined" && !!__SB_LATEX__ && !!ws, hosts: typeof __SB_LATEX_HOSTS__ === "undefined" ? [] : __SB_LATEX_HOSTS__, host: location.hostname,
+      latex: typeof __SB_LATEX__ !== "undefined" && !!__SB_LATEX__ && !!ws,
       hasTex: async () => (await ws.list("/", { recursive: true })).some((e) => /\.tex$/i.test(e.path)), base: location.href,
     }),
     // the notebook's optional package set (pandas, plan-modular-packages-r4), after the library's files: the one its

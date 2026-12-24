@@ -1,0 +1,209 @@
+[
+  {
+    "suite": "node",
+    "name": "tsc 7 agrees with every kind on this tree, except the reviewed sites it can't finish",
+    "file": "dist/test/arraybuffer-sites-parity.test.js",
+    "issue": 14393,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      49087091738,
+      48261164741,
+      47780471422,
+      47627540628,
+      47498741452,
+      47297205831,
+      47067497924,
+      46842158148,
+      46607866904,
+      46381857324
+    ]
+  },
+  {
+    "suite": "node",
+    "name": "sys.stdout.write's count keeps no payload alive: two large astral writes run in a 64 MiB heap",
+    "file": "dist/test/stdlib-logging.test.js",
+    "issue": 12203,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      48805982918
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/agents/test-agents-artifacts.mjs",
+    "issue": 14394,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      49087091738,
+      48261164741,
+      47780471422,
+      47627540628,
+      47498741452,
+      47297205831,
+      47067497924,
+      46842158148,
+      46850367067,
+      46607866904
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/notebook/test-graph-states.mjs",
+    "issue": 17140,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      49035009481,
+      48991334261
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/notebook/test-html-output-save.mjs",
+    "issue": 17140,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      48084482585,
+      47435867701,
+      47335956330
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/notebook/test-keep-on-reload.mjs",
+    "issue": 17140,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      46243997922
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/test-graph-view.mjs",
+    "issue": 17140,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      48894568180
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/test-interrupt-matrix.mjs",
+    "issue": 17140,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      49085283040
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/test-pandas-on-demand.mjs",
+    "issue": 17140,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      47391822239
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/test-pkgset-page.mjs",
+    "issue": 17140,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      47220024426
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/test-plotly-board.mjs",
+    "issue": 16800,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      49105504140
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/workspace/test-notebook-write-journal.mjs",
+    "issue": 14392,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      48928747313,
+      48866904905,
+      48706975442,
+      48177274176,
+      48181374190,
+      48101035223
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/workspace/test-sync-client-ref.mjs",
+    "issue": 14392,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      49088329459,
+      48920580646,
+      48152044357,
+      48074283325,
+      47426960082,
+      47269645723
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/workspace/test-sync-reduce.mjs",
+    "issue": 14392,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      48493355399,
+      48467745641,
+      48258263323,
+      48254180116,
+      48007033374
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/workspace/test-workspace-sync-d11.mjs",
+    "issue": 14392,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      48423610380
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/workspace/test-workspace-sync-pins.mjs",
+    "issue": 14392,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      47961056903
+    ]
+  },
+  {
+    "suite": "web",
+    "name": "web/workspace/test-workspace.mjs",
+    "issue": 14392,
+    "since": "2026-12-21",
+    "expires": "2026-12-28",
+    "evidence": [
+      49107468217
+    ]
+  }
+]

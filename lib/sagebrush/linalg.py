@@ -41,21 +41,52 @@ def _dec(s):
     return [list(map(int, r.split(","))) if r else [] for r in s.split(";")] if s else []
 
 
+# how _num_den reads each entry type, decided once per type: Fraction's
+# metaclass is ABCMeta, so isinstance against it on a subclass (Sage mode's
+# Rational) takes the slow abstract-class path for every entry
+_KIND = {}
+
+
+def _kind(t):
+    k = _KIND.get(t)
+    if k is None:
+        k = _KIND[t] = 0 if issubclass(t, int) else 1 if issubclass(t, _F) else 2
+    return k
+
+
+def _num_den(x):
+    """(numerator, denominator) of an int, a Fraction (or a subclass such as
+    Sage mode's Rational: its slots, without the properties' overhead), or
+    anything else with numerator and denominator, else of Fraction(x)."""
+    k = _KIND.get(type(x))
+    if k is None:
+        k = _kind(type(x))
+    if k == 1:
+        return x._numerator, x._denominator
+    if k == 0:
+        return int(x), 1
+    if hasattr(x, "denominator"):
+        return int(x.numerator), int(x.denominator)
+    f = _F(x)
+    return f._numerator, f._denominator
+
+
 def _scaled_rows(m):
     """(integer rows "a,b;c,d", row multipliers): row i of m times d[i] is
-    integral."""
+    integral.  Rows with fractions are cleared one row at a time: one lcm
+    per row, and the wire text built in the same pass."""
     if all(isinstance(x, int) for r in m for x in r):
         return _enc(m), [1] * len(m)
-    rows, ds = [], []
+    out, ds = [], []
     for r in m:
-        r = [x if isinstance(x, int) or hasattr(x, "denominator") else _F(x) for x in r]
-        d = 1
-        for x in r:
-            if not isinstance(x, int):
-                d = _lcm(d, int(x.denominator))
-        rows.append([x * d if isinstance(x, int) else int(x.numerator) * (d // int(x.denominator)) for x in r])
+        nd = [_num_den(x) for x in r]
+        d = _lcm(*[q for _, q in nd]) if nd else 1
+        if d == 1:
+            out.append(",".join([str(p) for p, _ in nd]))
+        else:
+            out.append(",".join([str(p * (d // q)) for p, q in nd]))
         ds.append(d)
-    return _enc(rows), ds
+    return ";".join(out), ds
 
 
 def _check(m):
@@ -167,7 +198,59 @@ def kernel(m):
     return _dec(call("mat_kernel", m=_scaled_rows(m)[0], wire="csv"))
 
 
+def _smith_form(m):
+    """(D, U, V, route): integer rows with U m V = D, the Smith form with
+    its transforms, by the engine (route: "cyclic", "trailing" or
+    "hermite", singular or rectangular input); m has at least one row and
+    one column."""
+    r = call("mat_smith_form", m=_enc(m), wire="csv")
+    return _dec(r["d"]), _dec(r["u"]), _dec(r["v"]), r["route"]
+
+
 def matmul(a, b):
     """The product of integer matrices."""
     a, b = _check(a), _check(b)
     return _dec(call("mat_mul", a=_enc(a), b=_enc(b), wire="csv"))
+
+
+def matmul_qq(a, b, limit=None):
+    """The product of rational matrices (rows of ints and Fractions), by the
+    engine's integer product: row i of a times d[i] and column j of b times
+    e[j] are integral, so entry (i, j) is the integer product's over
+    d[i] e[j].  With `limit`, None where the product's text would need more
+    than `limit` bytes (the caller then multiplies as before).
+
+    EXAMPLES::
+
+        sage: from sagebrush.linalg import matmul_qq  # sagebrush only
+        sage: matrix(QQ, matmul_qq([[QQ(1)/2, 1], [0, QQ(2)/3]], [[2, QQ(1)/3], [3, 0]]))
+        [  4 1/6]
+        [  2   0]
+    """
+    a, b = _check(a), _check(b)
+    n, m = len(a), len(b[0]) if b else 0
+    if not n or not m or not b:
+        return [[0] * m for _ in range(n)]
+    ta, ds = _scaled_rows(a)
+    tb, es = _scaled_rows([list(c) for c in zip(*b)])
+    if limit is not None:
+        # (entry (i, j) of the integer product has at most as many digits as
+        # the longest entry of a's scaled row i plus the longest of b's scaled
+        # column j, plus k's: summed over the entries, its text, the parsed
+        # integers and the quotients, three times over)
+        ra = [max(map(len, r.split(","))) for r in ta.split(";")]
+        cb = [max(map(len, r.split(","))) for r in tb.split(";")]
+        if 3 * (m * sum(ra) + n * sum(cb) + n * m * (len(str(len(b))) + 2)) > limit:
+            return None
+    cols = [list(map(int, r.split(","))) for r in tb.split(";")]
+    tb = ";".join(",".join(str(c[k]) for c in cols) for k in range(len(b)))
+    c = _dec(call("mat_mul", a=ta, b=tb, wire="csv"))
+    out = []
+    for i, r in enumerate(c):
+        d = ds[i]
+        row = []
+        for j, x in enumerate(r):
+            q = d * es[j]
+            row.append(x if q == 1 else x // q if x % q == 0 else _F(x, q))
+        out.append(row)
+    return out

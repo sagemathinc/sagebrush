@@ -9,19 +9,17 @@
 //   SAGEBRUSH_LATEX_PREVIEW=test bun web/build.ts && node web/share/test-share-talk-real.mjs
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { devtoolsPort } from "../test-port.mjs";
+import { devtoolsPort, launchChrome } from "../test-port.mjs";
 
 const web = join(dirname(fileURLToPath(import.meta.url)), "..");
 const server = spawn("python3", [join(web, "serve.py"), "0"], { stdio: ["ignore", "pipe", "ignore"] });
 const port = await new Promise((r) => server.stdout.once("data", (d) => r(Number(String(d).match(/\d+/)[0]))));
 const site = `http://127.0.0.1:${port}`;
-const profile = mkdtempSync(join(tmpdir(), "sb-talk-"));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore" });
+const { profile, close } = launchChrome("sb-talk-", ["--headless", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", "about:blank"]);
 const cdpPort = await devtoolsPort(profile);
 let targets;
 for (let i = 0; i < 300; i++) { try { targets = await (await fetch(`http://127.0.0.1:${cdpPort}/json`)).json(); break; } catch { await sleep(100); } }
@@ -159,9 +157,7 @@ try {
 } catch (e) {
   ok(false, "the probe failed: " + (e?.stack ?? e));
 } finally {
-  const exited = new Promise((r) => (chrome.exitCode !== null ? r() : chrome.once("exit", r)));
-  chrome.kill(); server.kill(); await exited;
-  rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  server.kill(); await close();
 }
 console.log(failures ? `${failures} FAILED` : "all ok");
 process.exit(failures ? 1 : 0);

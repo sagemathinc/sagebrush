@@ -1,0 +1,6 @@
+{
+ "lib/ssl.py :: SSLContext.load_cert_chain :: raise NotImplementedError(\"ssl: certificate files are not used by Sagebrush's replay-only network client\") #0": {
+  "class": "coverage",
+  "owner": "python"
+ }
+}

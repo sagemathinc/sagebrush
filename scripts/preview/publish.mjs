@@ -1,7 +1,6 @@
 #!/usr/bin/env node
-import { constants, openSync, closeSync, fstatSync, readFileSync, rmSync, mkdirSync } from 'node:fs';
+import { readFileSync, rmSync, mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { NAME } from '../../web/preview/worker.mjs';
@@ -9,24 +8,11 @@ import { MOCKS } from '../../web/preview/names.mjs';
 import { prepare } from './prepare.mjs';
 import { R2 } from './r2.mjs';
 import { upload } from './upload.mjs';
+import { agentsReleases } from './releases.mjs';
+import { readCredentials } from './credentials.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const git = (...args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-function credentials() {
-  const path = join(homedir(), '.local/share/sagebrush/preview-secrets.json');
-  const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-  try {
-    const stat = fstatSync(fd);
-    if (!stat.isFile() || (stat.mode & 0o777) !== 0o600 || stat.uid !== process.getuid() || stat.size > 16384) {
-      throw new Error('Preview secrets must be an owned regular file, mode 600, at most 16 KiB');
-    }
-    const value = JSON.parse(readFileSync(fd, 'utf8'));
-    if (!value || Object.keys(value).sort().join(',') !== 'accessKeyId,accountId,secretAccessKey' ||
-        !/^[a-f0-9]{32}$/.test(value.accountId) || !/^[a-fA-F0-9]{32}$/.test(value.accessKeyId) ||
-        !/^[a-fA-F0-9]{64}$/.test(value.secretAccessKey)) throw new Error('Invalid preview R2 credential file schema');
-    return value;
-  } finally { closeSync(fd); }
-}
 function productionEnvironment() {
   for (const [key, value] of Object.entries(process.env)) {
     if (/(^|_)(PROD|PRODUCTION)(_|$)/i.test(key) ||
@@ -62,9 +48,6 @@ async function main() {
       /cloud-private|sagebrush-private/i.test(root + '\n' + common)) throw new Error('Only the public sagemathinc/sagebrush repository may be previewed');
   const host = `${name}.sagebrush.cloud`;
   const source = { branch: git('branch', '--show-current') || '(detached)', commit: git('rev-parse', 'HEAD'), dirty: !!git('status', '--porcelain') };
-  if (options.SAGEBRUSH_LATEX_PREVIEW && !readFileSync(join(root, 'web/build.ts'), 'utf8').includes('SAGEBRUSH_PREVIEW_HOST')) {
-    throw new Error('This branch lacks the LaTeX lane hosted-preview host gate; obtain its reviewed change first');
-  }
   // Keep build children away from inherited CoCalc, AWS, Cloudflare and production tokens.
   // Credentials are read only AFTER every build process has exited.
   const env = Object.fromEntries(['PATH', 'HOME', 'LANG', 'LC_ALL', 'TERM', 'TMPDIR'].filter(k => process.env[k] !== undefined).map(k => [k, process.env[k]]));
@@ -86,11 +69,13 @@ async function main() {
       // (the examples gallery, which production's site has: built into web/dist with its page policy)
       step('bun', ['scripts/preview/examples.ts']);
       const output = prepare(join(root, 'web/dist'), host, mocks, source, { noStore });
+      // (the agents host serves the sagebrush-agent releases: every reviewed one stays there, scripts/preview/releases.mjs)
+      const releases = name === 'agents' ? agentsReleases(join(root, 'web/agents/release-sha256.json')) : undefined;
       // A single remote deadline covers listing, every PUT/DELETE, and body consumption.
       const remoteSignal = AbortSignal.timeout(20 * 60 * 1000);
       try {
-        const client = new R2(credentials(), name, remoteSignal);
-        const { uploaded, skipped } = await upload(client, name, output, remoteSignal);
+        const client = new R2(readCredentials(), name, remoteSignal, undefined, { keepsReleases: releases !== undefined });
+        const { uploaded, skipped } = await upload(client, name, output, remoteSignal, releases);
         remoteSignal.throwIfAborted();
         console.log(`Preview objects: ${uploaded} uploaded, ${skipped} unchanged`);
       } catch (error) {
@@ -105,7 +90,7 @@ main().catch(error => {
   // Child stderr is build output only; S3 response bodies, fetch errors and JSON
   // parse failures may contain credentials and must never reach the terminal.
   const message = error instanceof Error && /^(Usage:|Refusing |Unknown |Only |Hosted |This branch |Preview |Invalid preview |R2 )/.test(error.message)
-    ? error.message : 'Preview publish failed; inspect build output or the local preview credential file (credentials are never printed)';
+    ? error.message : 'Preview publish failed; inspect build output or the sagebrush-preview project secret (credentials are never printed)';
   console.error(message);
   process.exitCode = 1;
 });

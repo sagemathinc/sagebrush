@@ -118,7 +118,7 @@ const base = inventory(BASE), prod = inventory(PROD), dev = inventory(DEV);
 const names = [...new Set([...base.keys(), ...prod.keys()])].sort();
 const differing = names.filter((n) => !base.has(n) || !prod.has(n) || sha(readFileSync(base.get(n))) !== sha(readFileSync(prod.get(n))));
 // (reviewed differences, each undone exactly before the files are compared byte for byte; anything else fails:
-//  - the page policy's loopback WebSockets, for the paired agent (@sagebrush's ruling, 2026-10-29: loopback only, the
+//  - the page policy's loopback WebSockets, for the paired agent (the coordinator's ruling, 2026-10-29: loopback only, the
 //    page policy and the preview, the frame and runner policies unchanged): in _headers only in the page paths' rules,
 //    in sw.js only in its one copy of the shell's headers, and sw.js's VERSION (a hash of the shell's files, each of
 //    them compared here itself) and its SHA-256 of docs-index-python.json (that file's own, on each side);

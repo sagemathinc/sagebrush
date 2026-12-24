@@ -1,10 +1,10 @@
 # Native engines in the desktop app
 
-*Status: plan r20: r11 (the architecture revision, its tests and the page items) with William's answers to every §9 question recorded (Nov 7, about 2:26–2:31 PM PST), and (r14–r17) the licence invariant, the support-window clock and the PDF milestone N6 with its tests (T6) and measurements (§7.1), and (r18) William's revised PDF decision (installed TeX only) and his test-key choice, and (r19) the signing policy (§1 item 13, §6): the environment settings that keep the keys away from pull requests, where each key lives, and that a signed build kept as an Actions artifact is public, and (r20) those settings as audited in force on Nov 21, 2026; docs only, nothing is built. It replaces r12 (merged at 2999416e) with William's architecture decision of
+*Status: plan r20: r11 (the architecture revision, its tests and the page items) with William's answers to every §9 question recorded (Nov 7, about 2:26–2:31 PM PST), and (r14–r17) the licence invariant, the support-window clock and the PDF milestone N6 with its tests (T6) and measurements (§7.1), and (r18) William's revised PDF decision (installed TeX only) and his test-key choice, and (r19) the signing policy (§1 item 13, §6): the environment settings that keep the keys away from pull requests, where each key lives, and that a signed build kept as an Actions artifact is public, and (r20) those settings as audited in force on Nov 21, 2026; docs only, nothing is built. The PDF work (§1 items 10–11, §4.1's PDFs, §7.1, N6 and T6) is **superseded, Dec 4, 2026** ([SCOPE.md](../SCOPE.md): "**Out:** compiling LaTeX to PDF"). It replaces r12 (merged at 2999416e) with William's architecture decision of
 Nov 7, 2026, about 12:15–12:30 PM PST.
 
-Owner and sole author: @sagebrush-remote-compute. Reviewers: astra (SEC), daybreak3 (ENGINE), daybreak4 (PERF),
-daybreak2 (SIZE), grader (TESTS), board (COPY), agents-ui (app).
+Owner and sole author: the remote compute agent. Reviewers: the correctness review (SEC), the hardening review (ENGINE), the hardening review (PERF),
+The hardening review (SIZE), the test review, board (COPY), agents-ui (app).
 
 The r1–r12 history and its evidence are kept in §3 and the appendix. William asked for this as "r10"; the earlier r10, which
 recorded the §7 answers, is part of r12.*
@@ -50,7 +50,7 @@ recorded the §7 answers, is part of r12.*
 8. **The protocol support window** (about 2:29 PM PST): "12 months but this support should ONLY start once we make a 1.0 release. Before a 1.0 release, there's no compatibility guarantees at all." (§2.1).
 9. **The name** (about 2:29 PM PST): "Use sagebrush-engine", for both the command and the package.
 10. **LaTeX to PDF** (about 2:31 PM PST): "Both: user's TeX if present, else offer the Tectonic download" (§4.1). Its Tectonic half is **superseded** by item 11.
-11. **LaTeX to PDF, revised** (about 2:57 PM PST): "To keep scope focused, it sounds like we should just suggest to users "install latex" and leave it to them. We will use installed latex, but otherwise it is their responsibility." (§4.1).
+11. **LaTeX to PDF, revised** (about 2:57 PM PST): "To keep scope focused, it sounds like we should just suggest to users "install latex" and leave it to them. We will use installed latex, but otherwise it is their responsibility." (§4.1). Items 10 and 11 are **superseded, Dec 4, 2026** ([SCOPE.md](../SCOPE.md): "**Out:** compiling LaTeX to PDF"): "I don't think we need to do latex-to-pdf at all. It feels out of scope to me."
 12. **Test keys** (about 2:49 PM PST): "(b) Tests may generate a throwaway in-memory keypair each run (never saved, never trusted by any shipped engine)" (§4.4).
 13. **Signing only in CI** (Nov 13, 2026): "We could do the apple keys in probably minutes. I setup exactly this for sagejs on github". Apple signing and notarization happen only in CI jobs, with the keys kept as secrets of a GitHub environment, as William set up for sagejs. It is his standing rule, and §6 applies it to every key.
 
@@ -143,7 +143,7 @@ The protocol is the message set the page's worker kernel already uses (`src/note
 ## 3. Evidence carried over from r8–r12
 
 The same-commit packet is unchanged:
-- **Evidence:** `/scratch/sagebrush-reviews/remote-compute/native-bench-r8-dbdf5984/`, frozen with SHA256SUMS, together with daybreak4's packets `pr825-r8-aplist-decomposition/` and `pr825-r8-jsengines/`. All PERF CLEAR.
+- **Evidence:** a review evidence folder, frozen with SHA256SUMS, together with the hardening review's packets `pr825-r8-aplist-decomposition/` and `pr825-r8-jsengines/`. All PERF CLEAR.
 - **What was measured:** every engine is the v0.6.0 tag `dbdf5984`.
   - **W:** the npm CLI, pyjs plus wasm.
   - **A:** the same CLI with its engine calls on a native N-API add-on in the same process. A is the shape of an engine subprocess.
@@ -159,7 +159,7 @@ These are medians of 5 per-process medians, with their range, on a loaded machin
 - `aplist`'s gap is the data format and the wrapper;
 - `aplist`'s gain needs threads.
 
-**Big integers depend on the JavaScript engine** (daybreak4's packet, identical pyjs on both): JSC is 7.3× slower than V8 on `factorial(60000)`, 13.4× on a big multiply and 9.8× on division, but 11.2× faster on a 92,000-bit `gcd`. So if the engine runs on Bun (JSC), big integers need per-operation Rust dispatch, measured in N1 (§7).
+**Big integers depend on the JavaScript engine** (the hardening review's packet, identical pyjs on both): JSC is 7.3× slower than V8 on `factorial(60000)`, 13.4× on a big multiply and 9.8× on division, but 11.2× faster on a 92,000-bit `gcd`. So if the engine runs on Bun (JSC), big integers need per-operation Rust dispatch, measured in N1 (§7).
 
 r4's A-vs-B timings stay withdrawn: the PyPI wheel came from a different commit.
 
@@ -171,10 +171,11 @@ r4's A-vs-B timings stay withdrawn: the PyPI wheel came from a different commit.
 - **The browser app is cut out.** Today's single-file CLI embeds the web page for `sagebrush notebook` (`scripts/build-cli.mjs`). The engine build leaves it out. The page lives in the app and on the website.
 - **LaTeX:** the engine includes today's LaTeX tools (`src/latex-cli.ts`: the expander, the HTML preview, SageTeX).
   - **Today Sagebrush doesn't make PDFs:** the preview is not TeX (`articles/latex/01-how-it-works.md`).
-  - **PDFs** (William, §1 item 11): the engine compiles to PDF with **the person's installed TeX** only.
+  - **PDFs** (William, §1 item 11): **superseded, Dec 4, 2026** ([SCOPE.md](../SCOPE.md): "**Out:** compiling LaTeX to PDF"). The engine compiles no LaTeX to PDF, with or without an installed TeX; the plan below is kept as a record and is not built. Print-to-PDF of a notebook is a separate thing and stays in scope.
+  - *Superseded plan:* the engine compiles to PDF with **the person's installed TeX** only.
     - **Detection runs again on every compile**: first `PATH`, then each OS's standard install locations (macOS `/Library/TeX/texbin`; the MiKTeX and TeX Live directories on Windows; the Linux distributions' paths). So a TeX installed while the app runs is found by the next compile, without a restart: a running app keeps the `PATH` it started with.
     - **With no TeX found,** the engine shows plain guidance instead: board's text, with per-OS pointers, saying that Sagebrush doesn't download or install LaTeX, and a "Compile again" action. There is no consent dialog, because nothing is offered. Agents get the same guidance from the command line.
-    - **Sagebrush downloads and manages no TeX.** The Tectonic offer, its download verification, its bundle policy and its licence and source-offer text (r13–r17) are **superseded, Nov 7** (William, §1 item 11; Tectonic's own package downloads aren't verified, which @sagebrush and astra confirmed in its source).
+    - **Sagebrush downloads and manages no TeX.** The Tectonic offer, its download verification, its bundle policy and its licence and source-offer text (r13–r17) are **superseded, Nov 7** (William, §1 item 11; Tectonic's own package downloads aren't verified, which the coordinator and the correctness review confirmed in its source).
 - **The runtime is a packaging choice:** Bun (`bun build --compile`), Deno (`deno compile`) or a Node single executable. `scripts/build-cli.mjs` already builds all three (`--bun`, `--deno`, `--sea`).
   - The native Rust engine is loaded into that runtime, through N-API or the runtime's own FFI.
   - A Rust module without a native build stays wasm inside the engine.
@@ -191,7 +192,7 @@ r4's A-vs-B timings stay withdrawn: the PyPI wheel came from a different commit.
   - The check allows LGPL only in the Bun runtime's own inventory entries.
   - Node and Deno ship V8 (BSD-3-Clause) and their own permissively licensed parts. Their full inventories are N1 work (§7).
 - **The check (proposed, not yet running):** a script (`scripts/license-check.mjs`) inventories everything that goes into each engine build: the Rust crates, the npm packages bundled, the runtime binary's own parts, and the data. It fails on anything outside the allow-list.
-  - It runs in the existing CI `checks` job. Wiring it into a workflow file is done by William or @sagebrush, because agents don't push workflow files.
+  - It runs in the existing CI `checks` job. Wiring it into a workflow file is done by William or the coordinator, because agents don't push workflow files.
   - `THIRD-PARTY-NOTICES.txt` is generated from the same inventory.
 
 ### 4.3 One engine for local, remote, CI and agents
@@ -338,6 +339,8 @@ r4 goes back to PERF. Counted runs still need PERF's final harness and packet re
 
 ### 7.1 Outside N1: PDFs with the installed TeX
 
+**Superseded, Dec 4, 2026** ([SCOPE.md](../SCOPE.md): "**Out:** compiling LaTeX to PDF"): no PDF measurements are planned. The rest of this section is kept as a record.
+
 Sagebrush downloads and manages no TeX (§4.1), so the Tectonic measurements of r13–r17 are gone.
 - **SIZE invariant:** the person's installed TeX contributes **0 bytes** of Sagebrush-managed archive, cache, install or update data, and is outside the app's and the engine's footprint. No size pre-registration is needed.
 - **PERF, one optional descriptive row:** end-to-end compile latency with the person's installed TeX, on a frozen document and fixture, recording the TeX executable's identity and version and the machine. It is never ranked across machines or TeX distributions, and has no SESOI or winner: most of its time belongs to the external TeX.
@@ -353,7 +356,7 @@ Sagebrush downloads and manages no TeX (§4.1), so the Tectonic measurements of 
 | **N3** | Windows parity | all lanes; the same T1 suite passes on the Windows subprocess |
 | **N4** | The engine as the desktop default; "Your computer" offers the engine alongside the CPython runner (§4.3) | William |
 | **N5** | Later, planned separately: CPython and C extensions, terminals over the protocol, Android native, warm engines | — |
-| **N6** | PDFs (§4.1): detecting the person's installed TeX on every compile (standard locations included), running it, and the guidance message when none is found. Deferred until after N4; its own PR series | all lanes, with T6 passing and §7.1's gate met |
+| **N6** | **superseded, Dec 4, 2026** ([SCOPE.md](../SCOPE.md): "**Out:** compiling LaTeX to PDF"); not scheduled. Was: PDFs (§4.1): detecting the person's installed TeX on every compile (standard locations included), running it, and the guidance message when none is found. Deferred until after N4; its own PR series | — (superseded with N6; was: all lanes, with T6 passing and §7.1's gate met) |
 
 ### 8.1 Tests
 
@@ -398,7 +401,7 @@ The hard-restart deadline uses a fake clock or an injected deadline, never wall 
 - an MIT fixture passes;
 - `THIRD-PARTY-NOTICES.txt` must regenerate byte-identical from the inventory, so a stale notices file fails.
 
-Wiring it into a workflow file stays William's or @sagebrush's.
+Wiring it into a workflow file stays William's or the coordinator's.
 
 **T5. Where they run.** PR CI stays within 10 minutes.
 
@@ -408,10 +411,10 @@ Wiring it into a workflow file stays William's or @sagebrush's.
 | T2 | all cases, against fixture engines | — |
 | T3 | Linux subprocess; wasm worker | macOS and Windows subprocess; relay |
 | T4 | all controls | — |
-| T6 | all cases, against fixtures | — |
+| T6 | superseded with N6; not run | — |
 | T7 | all cases, with an ephemeral test key | — |
 
-**T6. PDFs with the installed TeX** (N6), against fixture TeX installations:
+**T6. PDFs with the installed TeX** (N6): **superseded, Dec 4, 2026** ([SCOPE.md](../SCOPE.md): "**Out:** compiling LaTeX to PDF"); not run. Was, against fixture TeX installations:
 - precedence: with two distinct fixture TeX installations, one on `PATH` and one in a standard location, the one on `PATH` is used;
 - detection beyond `PATH`: a fixture TeX only in an OS's standard location is found;
 - **found without a restart:** a fixture TeX installed after the engine started is found by the next compile;

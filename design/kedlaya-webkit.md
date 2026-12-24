@@ -1,6 +1,6 @@
 # Kedlaya's Frobenius matrix in WebKit: what CI checks, and what it doesn't
 
-Plan: plan-kedlaya-webkit-ci r4, cleared by astra2 and daybreak2 on Oct 25. Job: `webkit` in .github/workflows/ci.yml. Test: web/test-kedlaya-worker.mjs with `BROWSER=webkit`.
+Plan: plan-kedlaya-webkit-ci r4, cleared by the correctness review and the hardening review on Oct 25. Job: `webkit` in .github/workflows/ci.yml. Test: web/test-kedlaya-worker.mjs with `BROWSER=webkit`.
 
 ## What the job checks
 
@@ -16,7 +16,7 @@ It runs on pull requests that touch its inputs (scripts/ci-paths.mjs `webkitPath
 
 ## What it does not check
 
-**It certifies nothing about memory.** Certification of the JSC object table on WebKit is **unavailable** (plan r4, section 0), measured in prototype 2 (/scratch/sagebrush-reviews/webkit-prototype2/, frozen):
+**It certifies nothing about memory.** Certification of the JSC object table on WebKit is **unavailable** (plan r4, section 0), measured in prototype 2 (a review evidence folder frozen):
 - WebKit's heap snapshot has no element storage: a JSArray node is 16 bytes at any length;
 - so the information-content floors fail, and the list mutants go uncaught;
 - a growing surviving list keeps its 16-byte cell;

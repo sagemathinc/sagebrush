@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 
 // Wrong answers and a leak that the external coverage corpora found
-// (/scratch/coverage/python: The Python Tutorial, Rosetta Code), each
+// (a review evidence folder: The Python Tutorial, Rosetta Code), each
 // compared with what CPython 3.14 prints for the same program.
 const TEST = __dirname + "/../../test/";
 const cases = (name: string) => {
@@ -31,6 +31,10 @@ test("int's real and numerator of a big int are the int itself, not an internal 
 
 test("vars(), dir(), globals() and locals() inside exec() and eval() see their namespaces (no internal error)", () => {
   cases("exec_namespace_cases.py");
+});
+
+test("locals() in a function with closures lists its names in CPython's order: parameters, locals, cells, then free variables, each sorted, those passed through too (#6222)", () => {
+  cases("closure_locals_cases.py");
 });
 
 test("a SyntaxError's attributes, args and str() are CPython's; compile(..., 'single') takes one statement", () => {

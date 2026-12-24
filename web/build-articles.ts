@@ -8,6 +8,7 @@
 // web/build-articles.ts`); writes into web/site/public.
 import { Marked, type Tokens } from "marked";
 import { mathExtensions } from "./markdown-math";
+import { textRenderer } from "./markdown-text";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync, rmSync, existsSync, copyFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { execFileSync } from "node:child_process";
@@ -26,6 +27,8 @@ const out = join(siteDir, "public");
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 export function renderer(): Marked {
+  // (raw HTML stays as written: this build reads only articles/, files reviewed in this repository, never a person's or
+  //  imported text)
   const m = new Marked({ gfm: true });
   m.use({
     extensions: [
@@ -51,6 +54,7 @@ export function renderer(): Marked {
       ...mathExtensions,
     ],
     renderer: {
+      ...textRenderer,
       // links between articles: name.md -> name, README.md -> the series
       link({ href, title, tokens }: Tokens.Link) {
         let h = href;
@@ -189,12 +193,12 @@ ${nav}
 /** The articles' pages, written into the site; their URLs (for the sitemap). */
 export function buildArticles(): { url: string; date: string }[] {
 const md = renderer();
-const urls: { url: string; date: string }[] = [{ url: "/", date: new Date().toISOString().slice(0, 10) }, { url: "/atlas/", date: new Date().toISOString().slice(0, 10) }, { url: "/demo/jfm/", date: new Date().toISOString().slice(0, 10) }, { url: "/board/", date: new Date().toISOString().slice(0, 10) }];
+const urls: { url: string; date: string }[] = [{ url: "/", date: new Date().toISOString().slice(0, 10) }, { url: "/board/", date: new Date().toISOString().slice(0, 10) }];
 const seriesList: { slug: string; title: string; description: string; count: number }[] = [];
 rmSync(join(out, "articles"), { recursive: true, force: true });
 const adir = join(root, "articles");
 // the series in this order, then any others alphabetically
-const ORDER = ["architecture", "notebook", "sage", "matlab", "groebner", "number-theory", "foundations"];
+const ORDER = ["architecture", "notebook", "sage", "matlab", "groebner", "lll", "number-theory", "foundations"];
 const rank = (s: string) => (ORDER.indexOf(s) < 0 ? ORDER.length : ORDER.indexOf(s));
 for (const series of existsSync(adir) ? readdirSync(adir).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b)) : []) {
   const sdir = join(adir, series);

@@ -42,7 +42,7 @@ ws.onmessage = (ev) => {
   if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails?.exception?.description ?? JSON.stringify(m.params.exceptionDetails));
   // (the site's /version.json is optional: a build without it is a 404 the
   // board answers with its own engine (page.ts); that 404 only, nothing else
-  // about it, astra's TEST-4D0-1); so is the site's account (/api/share/me): a
+  // about it, the correctness review's TEST-4D0-1); so is the site's account (/api/share/me): a
   // server without accounts answers 404 and the top bar shows no account
   const optional = (e) => /status of 404\b/.test(e.text) && (() => { try { return new URL(e.url).pathname === "/version.json"; } catch { return false; } })();
   if (m.method === "Log.entryAdded" && m.params.entry.level === "error" && !/favicon/.test(m.params.entry.url ?? "") && !optional(m.params.entry) && !expectedLoadError(m.params.entry)) errors.push(m.params.entry.text + " " + (m.params.entry.url ?? ""));
@@ -315,7 +315,7 @@ try {
     }
     // (print's sheets are drawn in the board's colors, light whatever the
     // screen shows: each of board.css's color properties is defined there, at
-    // its light value, astra's CORR-203-1)
+    // its light value, the correctness review's CORR-203-1)
     if (!(await ev(`!!document.getElementById("board-print")`))) await ev(`window.sagebrush.board.print({ mode: "pages", dialog: false })`);
     const defs = Object.fromEntries([.../:where\(\.sbb, \.sbb-layer, #board-print\) \{([^{}]*)\}/.exec(readFileSync(new URL("board/board.css", import.meta.url), "utf8"))[1].replace(/\/\*.*?\*\//gs, "").matchAll(/(--board-[a-z0-9-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
     const inPrint = await ev(`(() => { const r = document.querySelector("#board-print .board-item") ?? document.getElementById("board-print"), s = getComputedStyle(r); return Object.fromEntries(${JSON.stringify(Object.keys(defs))}.map((v) => [v, s.getPropertyValue(v).trim()])); })()`);
@@ -558,7 +558,7 @@ try {
       await ev("document.querySelector('[data-sbb=help]').click(), 1");
       check(await helpOpen(), "B5: Help opens its dialog");
       check(await ev("(() => { const d = document.querySelector('[data-sbb=helpdlg]'), t = d.textContent; return /Shift-drag from one note to another/.test(t) && /Double-click an item to write in it/.test(t) && [...d.querySelectorAll('a')].map((a) => a.href).join() === 'https://sagebrush.space/board-format.md,https://sagebrush.space/articles/notebook/01-how-cells-run,https://sagebrush.space/articles/' && [...d.querySelectorAll('a')].every((a) => a.target === '_blank' && /noopener/.test(a.rel)); })()"), "B5: ...what the hint said, more, and links to read more (in a new tab)");
-      // (real keys, astra's UI-D74-1: while Help is open the board's
+      // (real keys, the correctness review's UI-D74-1: while Help is open the board's
       // shortcuts wait, its tour, Delete, undo and redo, and the arrows that
       // move a selection; Esc closes it, as the browser closes a dialog)
       {
@@ -632,7 +632,7 @@ try {
         await mouse("mouseMoved", 5, 400);
         await sleep(100);
         check(await ev("document.querySelector('.sbb .board-tip').hidden"), "...and goes when the pointer leaves");
-        // (on a narrow screen the first and last buttons' tips stay within the board, astra's UI-158-1)
+        // (on a narrow screen the first and last buttons' tips stay within the board, the correctness review's UI-158-1)
         for (const width of [390, 320]) {
           await send("Emulation.setDeviceMetricsOverride", { width, height: 700, deviceScaleFactor: 1, mobile: false });
           await sleep(300);
@@ -872,7 +872,7 @@ try {
     check(counts.one === 0 && counts.many >= 1 && counts.many <= 3, "a board's notes are measured together, not one layout each: " + JSON.stringify(counts));
     const mismatched = await ev(`(() => { const d = window.sagebrush.board.snapshot().doc, bad = []; for (const n of d.nodes) { if (n.kind === "group") continue; const it = window.board.item(n.id); const h = Math.max(60, Math.ceil(window.board.measure({ kind: "note", title: n.title, text: n.text, detail: n.detail, ref: n.ref }, it.w)) + 2); if (h !== it.h) bad.push([n.id, it.w, it.h, h]); } return bad; })()`);
     check(mismatched.length === 0, "notes measured all at once have the sizes measuring each alone gives: " + JSON.stringify(mismatched.slice(0, 5)));
-    // (and its template's code items: PERF-F2A-1, daybreak)
+    // (and its template's code items: PERF-F2A-1, the hardening review)
     const templated = { title: "Templated", pages: [{ id: "t", template: true, nodes: Array.from({ length: 40 }, (_, i) => ({ id: "c" + i, title: "Code " + i, code: "x" + i + " = " + i, x: (i % 8) * 400, y: Math.floor(i / 8) * 260 })) }, { uses: "t", nodes: [{ id: "o", title: "Own", x: 0, y: 1600 }] }] };
     await ev("(() => { const b = window.board; window.__counts = { one: 0, many: 0 }; for (const k of ['measure', 'measureWidth']) { const f = b[k].bind(b); b[k] = (...a) => (window.__counts.one++, f(...a)); } if (b.measureMany) { const g = b.measureMany.bind(b); b.measureMany = (l) => (window.__counts.many++, g(l)); } return 1; })()");
     await ev(`window.sagebrush.board.load(${JSON.stringify(templated)}).then(() => window.sagebrush.board.page(1)).then(() => 1)`);

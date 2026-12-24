@@ -1,0 +1,46 @@
+4 4 4 4 0 10000000000000
+Abelian Group isomorphic to Z/2 + Z/2
+Defined on 2 generators
+Relations:
+    2*A.1 = 0
+    2*A.2 = 0
+Abelian Group isomorphic to Z/2
+Defined on 1 generator
+Relations:
+    2*U.1 = 0
+2 2 2 2 1 18184464592321
+Abelian Group isomorphic to Z/2
+Defined on 1 generator
+Relations:
+    2*A.1 = 0
+Abelian Group isomorphic to Z/2 + Z
+Defined on 2 generators
+Relations:
+    2*U.1 = 0
+2 2 2 2 1 55872066260609
+Abelian Group isomorphic to Z/2
+Defined on 1 generator
+Relations:
+    2*A.1 = 0
+Abelian Group isomorphic to Z/2 + Z
+Defined on 2 generators
+Relations:
+    2*U.1 = 0
+4 4 4 4 2 439858005946710
+Abelian Group isomorphic to Z/4
+Defined on 1 generator
+Relations:
+    4*A.1 = 0
+Abelian Group isomorphic to Z/2 + Z + Z
+Defined on 3 generators
+Relations:
+    2*U.1 = 0
+1 1 1 1 1 9624236501192
+Abelian Group of order 1
+Abelian Group isomorphic to Z/10 + Z
+Defined on 2 generators
+Relations:
+    10*U.1 = 0
+8813735870195
+true
+2

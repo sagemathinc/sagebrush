@@ -1,6 +1,6 @@
 # A Python object into int64 and uint64 converts through exactly the
 # protocol NumPy calls, once, in array creation, the scalar constructors,
-# full and assignment (stateful and call-counting objects: astra's
+# full and assignment (stateful and call-counting objects: the correctness review's
 # CORR-76A-1); float64 products keep NumPy's order (CORR-76A-2); compared
 # with NumPy by test/numpy-int64.test.ts
 import numpy as np

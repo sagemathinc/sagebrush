@@ -1,0 +1,8 @@
+{
+  "v": 1,
+  "reason": "Weight-two Farey presentations, coordinates and exact Hecke matrices. The engine grows from 9269041 pinned bytes to 9306063, including 9230 bytes already present in a fresh base build. With the Python wrappers the CLI grows from 27763988 to 27813598 bytes. Both entries include 64 bytes of slack.",
+  "bytes": {
+    "engine/sagebrush-engine.wasm": 37086,
+    "cli/pyjs.cjs": 49674
+  }
+}

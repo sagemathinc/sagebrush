@@ -5,7 +5,7 @@
 //   - the notebook it replaced is kept (still in this browser, its cells as they were), and Run all runs the shared
 //     notebook's cells, not the old one's;
 //   - a fragment that is no share link (#notes) changes nothing; a damaged one (#z= whose bytes don't inflate) says so and changes nothing;
-//   - only the latest fragment counts (astra's SHARE-HASH-STALE-1): A held, then B, B wins; a held link dropped by a
+//   - only the latest fragment counts (the correctness review's SHARE-HASH-STALE-1): A held, then B, B wins; a held link dropped by a
 //     later non-link fragment; an explicit open meanwhile wins; a held damaged link's error isn't said after a newer one;
 //   - a control: the same link opened in a fresh load opens too;
 //   - under `sagebrush notebook`'s one local file, a share link pasted in opens nothing (as at load).
@@ -99,7 +99,7 @@ try {
   check(await until("/could not open the share link/.test(document.querySelector('#status').textContent)", 10000), `a damaged share link says so (${await ev("document.querySelector('#status').textContent")})`);
   check(await current() === before && (await codes()).includes("OLD-CELL"), "…and changes nothing");
 
-  // ---- only the latest fragment counts (astra's SHARE-HASH-STALE-1): A's decode held (the page's shareTest seam), then
+  // ---- only the latest fragment counts (the correctness review's SHARE-HASH-STALE-1): A's decode held (the page's shareTest seam), then
   // B: B opens; A, released, opens nothing and says nothing
   const A = await linkOf(["print('LINK-A')"], "m=sage&"), B = await linkOf(["print('LINK-B')"], "m=magma&");
   const hold = (h) => ev(`(() => { const t = sagebrush.shareTest; t.beforeLinkDecode = (h) => h === ${JSON.stringify(h)} ? new Promise((r) => (window.__release = r)) : null; return 1; })()`);
@@ -125,7 +125,7 @@ try {
   await sleep(2500);
   check((await current()) === oldId && (await hasCell("OLD-CELL")) && !(await hasCell("LINK-A")), "a held link, then a fragment that is no share link: the held one is dropped");
   // (a link decoded and its open queued, held at the switch under the navigation lease (the page's
-  // shareTest.beforeLeave), then a fragment that is no share link: released, it attaches nothing; astra's second window)
+  // shareTest.beforeLeave), then a fragment that is no share link: released, it attaches nothing; the correctness review's second window)
   await go(base + "?nb=" + encodeURIComponent(oldId));
   await ev(`(() => { const t = sagebrush.shareTest; t.beforeLeave = () => { t.beforeLeave = null; window.__reached = true; return new Promise((r) => (window.__releaseOpen = r)); }; window.__reached = false; return 1; })()`);
   await setHash(A);
@@ -165,7 +165,7 @@ try {
   check(await until("document.querySelector('#nbname').value === 'Shared notebook'", 30000) && (await codes()).includes("SHARED-CELL"), "(control: the same link in a fresh load opens it)");
 
   // ---- under `sagebrush notebook`'s one local file (window.__SAGEBRUSH_LOCAL__, as src/notebook.ts serves it; its
-  // api/file served here), a share link pasted in opens nothing, as at load (grader's H13)
+  // api/file served here), a share link pasted in opens nothing, as at load (the test review's H13)
   const LOCALNB = JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells: [{ cell_type: "code", source: "print('LOCAL-CELL')", metadata: {}, outputs: [], execution_count: null }] });
   onPaused = (p) => {
     if (/\/api\/file\?/.test(p.request.url)) send("Fetch.fulfillRequest", { requestId: p.requestId, responseCode: 200, responseHeaders: [{ name: "content-type", value: "text/plain" }], body: Buffer.from(p.request.method === "GET" ? LOCALNB : "").toString("base64") });

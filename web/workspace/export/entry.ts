@@ -5,7 +5,7 @@
 //   Export again.  Save… is its own click: the browser's save picker needs one.
 import type { Workspace } from "../api";
 import { ExportStopped, LOCK_PREFIX, localDate, NOTE_NAME, preflight, setKit, Spool, startWorker, unavailableWhyText, whyWords, write, type Kit, type Plan, type Progress, type Result, type Unavailable } from "./run";
-// (the caps in effect: the test page checks a page without its hooks has the real ones, grader's N-3)
+// (the caps in effect: the test page checks a page without its hooks has the real ones, the test review's N-3)
 export { capsInEffect } from "./run";
 // (tests only: the direct writer against JSON.stringify, in the page, E1 r2c)
 export { writerCheck } from "./run";
@@ -29,7 +29,7 @@ export type ExportHost = {
   closed?: AbortSignal;
 };
 
-// (astra's E1 code R1: one export at a time in this page.  Its decoder's row (rows.ts R), the slice counts and the
+// (the correctness review's E1 code R1: one export at a time in this page.  Its decoder's row (rows.ts R), the slice counts and the
 // kit are this module's, one per page; an export owns them from its first step until its archive is handed over or
 // it has stopped, and another Export meanwhile (the Storage panel closed and opened again, or Export again beside the
 // panel's own button) is refused in words, never run beside it)
@@ -91,7 +91,7 @@ async function flow(w: Workspace, host: ExportHost, box: HTMLElement, free: () =
     const why = e instanceof ExportStopped ? (e.why === "cancelled" ? "The export was cancelled. Nothing was saved." : e.plain ? `${e.why} Nothing was saved.` : `The export stopped: ${e.why}. Nothing was saved.`) : `The export stopped: ${String((e as Error)?.message ?? e)}. Nothing was saved.`;
     return new Promise<void>((done) => { host.closed?.addEventListener("abort", () => done(), { once: true }); show(el("p", { className: "warn", textContent: why }), ...again(done)); });
   };
-  // (the entries' records (E1 r2a heap plan r2c §1; astra's obligations): owned from here, before their file is opened
+  // (the entries' records (E1 r2a heap plan r2c §1; the correctness review's obligations): owned from here, before their file is opened
   // and before preflight's first record, under this export's lock; removed on every exit before any panel is shown
   // (the refusal, a stop, a Cancel), or by writing's own cleanup once it has them; Cancel at ready shows no panel, and
   // lets the page go first (below); Ready and a closed picker keep them, for the Save… that follows)
@@ -141,7 +141,7 @@ async function flow(w: Workspace, host: ExportHost, box: HTMLElement, free: () =
     end = () => stopped(e);
   } finally {
     unlisten();
-    // (astra's E1 code R2: the delayed removal's own failure is this lifetime's end too, never an unhandled rejection)
+    // (the correctness review's E1 code R2: the delayed removal's own failure is this lifetime's end too, never an unhandled rejection)
     const settle = () => { worker.terminate(); release(); };
     void after.then(settle, settle);
     free();
@@ -164,7 +164,7 @@ async function flow(w: Workspace, host: ExportHost, box: HTMLElement, free: () =
       ...leftOut(r.omitted),
       ...(r.omitted.length ? [el("p", { className: "note", textContent: `The archive's ${NOTE_NAME} lists them too.` })] : []),
       el("p", { className: "note", textContent: "Each file is in the export as it was saved when it was read. Anything saved after that isn't included." }),
-      // (the archive is saved; only the "Last export prepared" line couldn't be updated: said as it is (astra's E1-A6))
+      // (the archive is saved; only the "Last export prepared" line couldn't be updated: said as it is (the correctness review's E1-A6))
       ...(r.stampFailed ? [el("p", { className: "warn", textContent: `The archive was saved, but this device couldn't record when (${r.stampFailed}), so "Last export prepared" wasn't updated.` })] : []),
       btn("Close", () => box.replaceChildren()),
     );
@@ -173,7 +173,7 @@ async function flow(w: Workspace, host: ExportHost, box: HTMLElement, free: () =
   function ready(plan: Plan): Promise<"save" | "cancel"> {
     return new Promise((done) => {
       // (the panel closed while it waits: as Cancel; closed before it was shown (while the save picker was open, say):
-      // Cancel at once, the abort having fired already (astra3's E1 code R1a))
+      // Cancel at once, the abort having fired already (the correctness review's E1 code R1a))
       if (ac.signal.aborted) { done("cancel"); return; }
       ac.signal.addEventListener("abort", () => done("cancel"), { once: true });
       show(

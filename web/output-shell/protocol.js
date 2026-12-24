@@ -1,7 +1,7 @@
 // The isolated output renderer's channel (OUT-ISO plan r3, phase 1): one closed,
 // versioned schema shared by the host (web/notebook/output-frames.js) and the
 // renderer shell (web/output-shell/shell.js).  Every message is a JSON string on a
-// MessagePort, and its length is checked BEFORE it is parsed (daybreak3's ruling:
+// MessagePort, and its length is checked BEFORE it is parsed (the hardening review's ruling:
 // the message cap is on serialized size, before allocation or parse).  Unknown
 // types and fields, wrong types, oversized values and non-finite numbers are
 // refused: decode returns null, and the receiver ignores the message.
@@ -10,15 +10,17 @@
 // frame -> host:  ready {}, committed {generation, area, ids, height}, height {generation, height}, error {generation, reason}
 //
 // The limits below (in the limits census, test/limit-sites.json) are phase-1
-// measurement candidates, not approved defaults (astra, Nov 7): they are frozen,
+// measurement candidates, not approved defaults (the correctness review, Nov 7): they are frozen,
 // with their provenance, from the 50/200-area measurements before rich rendering
 // is enabled.  messageChars: one message, serialized (its UTF-16 length, checked
 // before JSON.parse); outputsPerRender: the outputs of one cell area; heightPx: a
 // reported height (larger is refused).
 export const VERSION = 1;
-export const LIMITS = Object.freeze({ messageChars: 4 * 1024 * 1024, outputsPerRender: 64, idChars: 64, heightPx: 32768, reasonChars: 200 });
-// (a render's output kinds: what the shell knows how to draw; phase 1 migrates no MIME)
-export const KINDS = Object.freeze(["html", "svg", "text"]);
+// mathChars: a "math" output's TeX, in UTF-16 code units, as every length here (issue #3601; auth's cap): longer is
+// never sent as math, the host shows its text form.
+export const LIMITS = Object.freeze({ messageChars: 4 * 1024 * 1024, outputsPerRender: 64, idChars: 64, heightPx: 32768, reasonChars: 200, mathChars: 64 * 1024 });
+// (a render's output kinds: what the shell knows how to draw; "math" is TeX, typeset by KaTeX in a math frame only)
+export const KINDS = Object.freeze(["html", "svg", "text", "math"]);
 export const THEMES = Object.freeze(["light", "dark", "contrast"]);
 
 const SHAPES = {
@@ -44,7 +46,7 @@ const CHECK = {
   reason: (v) => typeof v === "string" && v.length <= LIMITS.reasonChars,
   theme: (v) => THEMES.includes(v),
   outputs: (v) => Array.isArray(v) && v.length <= LIMITS.outputsPerRender && new Set(v.map((o) => o?.id)).size === v.length &&
-    v.every((o) => o && typeof o === "object" && !Array.isArray(o) && Object.keys(o).length === 3 && isId(o.id) && KINDS.includes(o.kind) && typeof o.body === "string"),
+    v.every((o) => o && typeof o === "object" && !Array.isArray(o) && Object.keys(o).length === 3 && isId(o.id) && KINDS.includes(o.kind) && typeof o.body === "string" && (o.kind !== "math" || o.body.length <= LIMITS.mathChars)),
 };
 
 /** A message for `dir` ("to-frame" | "to-host"), as the string to post; throws if the schema doesn't allow it. */

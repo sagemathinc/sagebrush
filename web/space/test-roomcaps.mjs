@@ -8,6 +8,7 @@
 import { pythonRoom, ELLIPSIS_BUDGET } from "./src/pyroom.ts";
 import { jsRoom } from "./src/jsroom.ts";
 import { laid } from "./src/roomlayout.ts";
+import { run } from "./src/run.ts";
 import { notebookRoom, parsed } from "./src/nbroom.ts";
 import { LIMITS, ROOM_TEXT, utf8Bytes } from "./src/read.ts";
 import { preparse } from "../../src/sagepre.ts";
@@ -15,6 +16,17 @@ import { preparse } from "../../src/sagepre.ts";
 let failures = 0;
 const ok = (c, what, detail) => { console.log((c ? "ok   " : "FAIL ") + what + (c || detail === undefined ? "" : `: ${JSON.stringify(detail)}`)); if (!c) failures++; };
 const refused = (f, re) => { try { f(); return null; } catch (e) { return re.test(String(e?.message)) ? true : String(e?.message); } };
+
+// IPython 9.19.1 (#2818): a notebook cell run again in its room keeps the displayed text in place.
+{
+  const code = "print('left', end='')\ndisplay(3)\nprint('right')";
+  const kernel = { execute(src, opts, sink) {
+    if (src === code) { sink.out("left"); sink.display({ "text/plain": "3" }); sink.out("right\n"); }
+    sink.done(0);
+  } };
+  const r = await run(code, "python", { kernel });
+  ok(r.out === "left3\nright\n", "text display between writes in a room", r.out);
+}
 
 // ---- Sage's preparser lengthens a file: what is parsed is held to ROOM_TEXT bytes (UTF-8) after it, exactly
 {

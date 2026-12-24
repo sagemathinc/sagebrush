@@ -156,7 +156,7 @@ Untrusted content reaches the page in these ways:
 - **Remote images in code output** were a way for code to send data away.
   Fixed by rule 3.
 
-sagebrush-daybreak's review of 983418b found six more, all fixed:
+The hardening review's review of 983418b found six more, all fixed:
 - **SEC-983-1, critical: Python reached JavaScript's `Function`.** An
   attribute read site, primed by an instance's own attribute, answered the
   next instance of a list subclass with an inherited JavaScript property
@@ -314,7 +314,7 @@ browser (sagebrush-precompiled.json) could be poisoned, fixed with two lows:
   worker kept the precompiled library cache-first in CacheStorage, which any
   script of the origin can write, and its address named the build, not the
   bytes. So a transient escape into the worker could rewrite it and run again
-  after a clean reload (daybreak showed it). The same held for the engine
+  after a clean reload (the hardening review showed it). The same held for the engine
   (cache-first) and, offline, for the page and the worker. Fixed twice over:
   - the service worker carries the SHA-256 of every file it keeps (web/build.ts
     writes them into sw.js, which no page script can change) and serves a kept

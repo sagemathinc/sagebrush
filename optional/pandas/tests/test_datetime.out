@@ -179,6 +179,25 @@ DatetimeIndex(['2020-01-01', '2020-01-02', '2020-01-03', '2020-01-04',
                '2020-04-25', '2020-04-26', '2020-04-27', '2020-04-28',
                '2020-04-29', '2020-04-30'],
               dtype='datetime64[us]', length=118, freq=None)
+== index.repr-fraction
+DatetimeIndex(['2020-01-01 01:02:03', '2020-01-01 01:02:03.000001', 'NaT'],
+              dtype='datetime64[us]', freq=None)
+== index.repr-midnight-nat
+DatetimeIndex(['2020-01-01', 'NaT', '2020-01-02'], dtype='datetime64[us]',
+              freq=None)
+== index.repr-truncated
+DatetimeIndex(['1970-01-01 00:00:00', '1970-01-01 00:00:01',
+               '1970-01-01 00:00:02', '1970-01-01 00:00:03',
+               '1970-01-01 00:00:04', '1970-01-01 00:00:05',
+               '1970-01-01 00:00:06', '1970-01-01 00:00:07',
+               '1970-01-01 00:00:08', '1970-01-01 00:00:09',
+               ...
+               '1970-01-01 00:33:10', '1970-01-01 00:33:11',
+               '1970-01-01 00:33:12', '1970-01-01 00:33:13',
+               '1970-01-01 00:33:14', '1970-01-01 00:33:15',
+               '1970-01-01 00:33:16', '1970-01-01 00:33:17',
+               '1970-01-01 00:33:18', '1970-01-01 00:33:19'],
+              dtype='datetime64[us]', length=2000, freq=None)
 == lookup.iloc
 np.float64(1.0)
 == lookup.loc-str
@@ -410,3 +429,27 @@ DatetimeIndex(['2068-01-01', '1969-01-01'], dtype='datetime64[us]', freq=None)
 [Timestamp('1970-01-01 00:00:00.000002'), Timestamp('1970-01-01 00:00:00.001500')]
 == fmt.fields
 ['ValueError: time data "2020-000" doesn\'t match format "%Y-%j"', 'ValueError: unconverted data remains when parsing with format "%Y-%j": "7"', 'ValueError: unconverted data remains when parsing with format "%Y-%j": "9"', 'ValueError: unconverted data remains when parsing with format "%Y-%j": "6"', 'ValueError: time data "2020-13-01" doesn\'t match format "%Y-%m-%d"', 'ValueError: day 30 must be in range 1..29 for month 2 in year 2020', Timestamp('2020-01-05 00:00:00'), 'ValueError: time data "2020-01-01 24:00" doesn\'t match format "%Y-%m-%d %H:%M"', Timestamp('2020-01-01 07:05:09'), Timestamp('2020-01-02 00:00:00'), Timestamp('2020-01-02 00:00:01'), 'ValueError: unconverted data remains when parsing with format "%Y-%m-%d %H:%M:%S": "2"', Timestamp('2020-01-01 00:00:00.500000'), Timestamp('2020-01-01 00:00:00'), Timestamp('2020-01-02 00:00:00'), Timestamp('2020-01-02 00:00:01'), 'ValueError: unconverted data remains when parsing with format "%Y-%j %H:%M:%S": "2"', Timestamp('2021-01-01 00:00:00')]
+== nat-loc.two
+[1, 2]
+== nat-loc.mixed
+[1, 3]
+== nat-loc.one
+1
+== nat-getitem.one
+1
+== nat-loc.none-label
+1
+== nat-loc.nan-label
+1
+== nat-loc.list
+[1, 3]
+== nat-in
+(True, True, False)
+== nat-loc.absent
+'KeyError'
+== nat-loc.frame
+[1, 2]
+== nat-drop.none-subset
+'KeyError'
+== nat-melt.none
+'KeyError'

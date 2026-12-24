@@ -1,7 +1,7 @@
 # Principal ideals of Zmod(n)[t], n composite, compared as ideals and with
 # an element, both orders, checked against Sage: Zmod(n)'s polynomials have
 # more units than its constants (1 + 2t over Zmod(4)) and zero divisors (2t
-# over Zmod(4)).  astra's vectors (CORR-SAGE102-1) are the first three.
+# over Zmod(4)).  the correctness review's vectors (CORR-SAGE102-1) are the first three.
 # (t) against (t + 2t^2) is left out: Sage says False there, although
 # t + 2t^2 = t (1 + 2t) with 1 + 2t a unit; sagebrush answers True
 # (DOCTESTS.md, test/ideal-element-eq.test.ts).

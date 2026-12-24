@@ -1,0 +1,10 @@
+3 1
+ValueError: Invalid property specified for object of type plotly.graph_objs.layout.scene.Camera: 'bad'
+ValueError: Invalid property specified for object of type plotly.graph_objs.layout.scene.camera.Eye: 'bad'
+ValueError: Invalid value of type 'builtins.str' received for the 'type' property of layout.scene.camera.projection
+ValueError: Invalid property specified for object of type plotly.graph_objs.layout.scene.camera.Projection: 'bad'
+ValueError: Invalid value of type 'builtins.int' received for the 'projection' property of layout.scene.camera
+orthographic {'projection': {'type': 'orthographic'}}
+perspective
+{"legend": {"tracegroupgap": 0}, "margin": {"t": 60}, "scene": {"domain": {"x": [0.0, 1.0], "y": [0.0, 1.0]}, "xaxis": {"title": {"text": "x"}}, "yaxis": {"title": {"text": "y"}}, "zaxis": {"title": {"text": "z"}}}}
+{"legend": {"tracegroupgap": 0}, "scene": {"domain": {"x": [0.0, 1.0], "y": [0.0, 1.0]}, "xaxis": {"title": {"text": "x"}}, "yaxis": {"title": {"text": "y"}}, "zaxis": {"title": {"text": "z"}}}, "title": {"text": "T"}}

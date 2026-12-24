@@ -1,0 +1,85 @@
+{
+ "cases": [
+  {
+   "id": "str-atomic",
+   "status": 0,
+   "stderr": "",
+   "stdout": " int [1:5] 1 2 3 4 5\n num [1:3] 1.5 2 3\n chr \"a\"\n logi [1:2] TRUE NA\n NULL\n"
+  },
+  {
+   "id": "str-long",
+   "status": 0,
+   "stderr": "",
+   "stdout": " chr [1:26] \"a\" \"b\" \"c\" \"d\" \"e\" \"f\" \"g\" \"h\" \"i\" \"j\" \"k\" \"l\" \"m\" \"n\" \"o\" \"p\" ...\n int [1:100] 1 2 3 4 5 6 7 8 9 10 ...\n logi [1:40] FALSE FALSE FALSE FALSE FALSE FALSE ...\n"
+  },
+  {
+   "id": "str-numbers",
+   "status": 0,
+   "stderr": "",
+   "stdout": " num 3.14\n num [1:2] 1e+10 1e+00\n num [1:2] 123457 1\n num [1:4] 1.5 2.25 3.12 4.06\n num [1:2] 10.5 100.2\n num [1:3] 1 NA 3\n"
+  },
+  {
+   "id": "str-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": " num(0) \n chr(0) \n logi NA\n num -1.5\n num 1e-20\n"
+  },
+  {
+   "id": "str-strings-budget",
+   "status": 0,
+   "stderr": "",
+   "stdout": " chr [1:24] \"\" \"\" \"\" \"\" \"\" \"\" \"\" \"\" \"\" \"\" \"\" \"\" \"\" \"\" \"\" \"\" \"\" \"\" \"\" \"\" \"\" ...\n chr [1:3] \"abc\" ...\n"
+  },
+  {
+   "id": "str-named",
+   "status": 0,
+   "stderr": "",
+   "stdout": " Named num [1:2] 1 2\n - attr(*, \"names\")= chr [1:2] \"a\" \"b\"\n"
+  },
+  {
+   "id": "str-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": " Factor w/ 2 levels \"a\",\"b\": 1 2 1\n Factor w/ 26 levels \"a\",\"b\",\"c\",\"d\",..: 1 2 3 4 5 6 7 8 9 10 ...\n Factor w/ 1 level \"a\": 1 NA\n Factor w/ 0 levels: \n Ord.factor w/ 2 levels \"hi\"<\"lo\": 2 1\n"
+  },
+  {
+   "id": "str-factor-levels-budget",
+   "status": 0,
+   "stderr": "",
+   "stdout": " Factor w/ 3 levels \"aaaaaaaaaa\",\"bbbbbbbbbb\",..: 1 2 3\n Factor w/ 5 levels \"a\",\"b\",\"c\",\"d\",..: 1 2 3 4 5\n Factor w/ 4 levels \"1\",\"10\",\"11\",..: 1 2 3 4\n"
+  },
+  {
+   "id": "str-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 2\n $ a: num 1\n $ b: chr \"x\"\nList of 2\n $ : num 1\n $ :List of 2\n  ..$ : num 2\n  ..$ : chr \"z\"\n list()\n"
+  },
+  {
+   "id": "str-list-padded",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 3\n $ alpha: int [1:3] 1 2 3\n $ b    : chr [1:2] \"u\" \"v\"\n $ cc   :List of 1\n  ..$ d: logi TRUE\nList of 1\n $ a: NULL\n"
+  },
+  {
+   "id": "str-df",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ a: int  1 2\n $ b: int  3 4\n'data.frame':\t2 obs. of  3 variables:\n $ x: num  1.5 2\n $ s: chr  \"p\" \"q\"\n $ f: Factor w/ 2 levels \"u\",\"v\": 1 2\n"
+  },
+  {
+   "id": "str-df-edge",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t0 obs. of  0 variables\n'data.frame':\t0 obs. of  1 variable:\n $ x: int \n'data.frame':\t1 obs. of  2 variables:\n $ longname: num 1\n $ b       : chr \"x\"\n"
+  },
+  {
+   "id": "str-df-in-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 1\n $ df:'data.frame':\t1 obs. of  1 variable:\n  ..$ x: num 1\n"
+  }
+ ],
+ "file": "rill-tests/inspect/test_1.R",
+ "format": "rill-out",
+ "v": 1
+}

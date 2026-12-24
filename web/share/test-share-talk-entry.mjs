@@ -5,23 +5,22 @@
 //   - File ▸ Share… is enabled, and opens Share folder for the talk's folder, which, with no share server here, says
 //     sharing isn't available on this site;
 //   - an edit the editor can't save (signed in, as the test makes it): Share… stops at the save, nothing listed;
-//   - under LOCAL (the CLI's page, which a build turns the editor on for only in a test build): disabled, saying why.
+//   - under LOCAL (the CLI's page, whose server doesn't serve the editor yet, #18145): no editor and no Share; ?tex= says so.
 //   SAGEBRUSH_LATEX_PREVIEW=test bun web/build.ts && node web/share/test-share-talk-entry.mjs
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { devtoolsPort } from "../test-port.mjs";
+import { devtoolsPort, launchChrome } from "../test-port.mjs";
 
 const WHY = "Sharing isn't available here: upload this file, and the files it uses, to sagebrush.space and share it there";
 const web = join(dirname(fileURLToPath(import.meta.url)), "..");
 const server = spawn("python3", [join(web, "serve.py"), "0"], { stdio: ["ignore", "pipe", "ignore"] });
 const port = await new Promise((r) => server.stdout.once("data", (d) => r(Number(String(d).match(/\d+/)[0]))));
 const site = `http://127.0.0.1:${port}/`;
-const profile = mkdtempSync(join(tmpdir(), "sb-talk-entry-"));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", "--window-size=1200,800", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore" });
+const { profile, close } = launchChrome("sb-talk-entry-", ["--headless", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", "--window-size=1200,800", "about:blank"]);
 let failures = 0;
 const ok = (c, msg) => { console.log((c ? "ok   " : "FAIL ") + msg); if (!c) failures++; };
 const J = JSON.stringify;
@@ -101,28 +100,32 @@ try {
   await ev(`(() => { globalThis.__sbTexSaveWrite = async () => { throw new Error("the test's failed write"); }; const t = document.querySelector(".tex-src"); t.value = t.value.replace("Hello", "Hello, unsaved"); t.dispatchEvent(new Event("input")); return true; })()`);
   await ev(`(document.querySelector('.tex-filemenu [data-item="share"]').click(), true)`);
   await until("document.querySelector('#sbfolderdlg')?.open", 20000);
-  await until("!/^Checking|^Listing/.test(document.querySelector('#sbfolderdlg [role=status]').textContent)", 20000);
+  await until("!/^(Checking|Listing|Finding)/.test(document.querySelector('#sbfolderdlg [role=status]').textContent)", 20000);
   const sf = await ev("({ status: document.querySelector('#sbfolderdlg [role=status]').textContent, rows: document.querySelectorAll('#sbfolderdlg .row').length })");
   ok(sf.status === "Couldn't save the document, so nothing was shared. Try again in a moment." && sf.rows === 0, "an edit the editor can't save: Share… stops at the save, board's line, nothing listed (" + J(sf) + ")");
   await ev("(delete globalThis.__sbTexSaveWrite, document.querySelector('#sbfolderdlg').close(), true)");
   await send("Fetch.disable");
   route = null;
 
-  // ---- LOCAL: no Share
+  // ---- LOCAL (the CLI's page): its server doesn't serve the editor yet (coming, #18145), so no editor and no Share:
+  //      a .tex's ?tex= says so, linking the PR
   const s = (await send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__SAGEBRUSH_LOCAL__ = { path: "/tmp/sb-talk-entry.ipynb", name: "sb-talk-entry.ipynb" };` })).identifier;
+  await send("Page.navigate", { url: site + "?tex=" + encodeURIComponent(fid) });
+  const coming = await until(`/LaTeX editor is coming to this page/.test(document.body.innerText) && !!document.querySelector('a[href$="/pull/18145"]')`, 30000).then(() => true, () => false);
+  ok(coming && !(await ev(`!!document.querySelector(".tex-page")`)) && !(await ev(`!!document.querySelector('.tex-head .tex-sharebtn')`)), "under LOCAL (the CLI's page): no editor and no Share; its ?tex= says the editor is coming (#18145, linked)");
+  await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: s });
+  // ---- LOCAL with its sidecar (extras: the CLI serves the editor, #18145): the editor, and no Share
+  const s2 = (await send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__SAGEBRUSH_LOCAL__ = { path: "/tmp/sb-talk-entry.ipynb", name: "sb-talk-entry.ipynb", extras: true };` })).identifier;
   await openEditor(fid);
   const b = await item();
-  ok(b && b.disabled === true && b.title === WHY, "under LOCAL (the CLI's page): File ▸ Share… is disabled, saying why (" + J(b) + ")");
+  ok(b && b.disabled === true && b.title === WHY, "under LOCAL with its sidecar (the CLI's page, editor on): File ▸ Share… is disabled, saying why (" + J(b) + ")");
   ok(await ev("document.querySelector('.tex-head .tex-sharebtn').hidden"), "…and the top bar's Share isn't shown");
-  await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: s });
+  await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: s2 });
 } catch (e) {
   ok(false, "the test failed: " + (e?.stack ?? e));
 } finally {
-  const exited = new Promise((r) => (chrome.exitCode !== null ? r() : chrome.once("exit", r)));
-  chrome.kill();
   server.kill();
-  await exited;
-  rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  await close();
 }
 console.log(failures ? `${failures} FAILED` : "all ok");
 process.exit(failures ? 1 : 0);

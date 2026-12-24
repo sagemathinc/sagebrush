@@ -1,0 +1,25 @@
+(t + t^2).reverse() at 100, coefficients 90-99 [-254224158304000796523953440778841647086547372026600, 1000134600800354781929399250536541864362461089950800, -3935312233584004685417853572763349509774031680023800, 15487357822491889407128326963778343232013931127835600, -60960876535340415751462563580829648891969728907438000, 239993345518077005168915776623476723006280827488229600, -944973797977428207852605870454939596837230758234904050, 3721443204405954385563870541379246659709506697378694300, -14657929356129575437016877846657032761712954950899755100, 57743358069601357782187700608042856334020731624756611000]
+its precision, and g(t + t^2) == t (100, True)
+(t - t^3 + O(t^6)).reverse() t + t^3 + 3*t^5 + O(t^6)
+(2*t + t^2 + O(t^8)).reverse() 1/2*t - 1/8*t^2 + 1/16*t^3 - 5/128*t^4 + 7/256*t^5 - 21/1024*t^6 + 33/2048*t^7 + O(t^8)
+(t + t^2).reverse(precision=5) t - t^2 + 2*t^3 - 5*t^4 + O(t^5)
+arcsin-like: (sin truncated).reverse() coefficients 25-29 [59546714203847/9217732608000000, 0, 644318525911273/111995451187200000, 0, 27002511544724719/5226454388736000000]
+(t^2 + t^3).reverse() !ValueError
+GF(7): (u + u^3 + 2*u^4).reverse(), coefficients 40-49 [0, 0, 0, 0, 0, 0, 0, 0, 0, 4]
+GF(7): composition is u True
+e^w - 1 reversed is log(1 + w): coefficients 25-29 [1/25, -1/26, 1/27, -1/28, 1/29]
+QQ[a]: (a*x + x^2).reverse(precision=4) 1/a*x - 1/a^3*x^2 + 2/a^5*x^3 + O(x^4)
+GF(5)[b]: (b*x + x^2).reverse(precision=4) 1/b*x + 4/b^3*x^2 + 2/b^5*x^3 + O(x^4)
+RDF: (49*x + 2^1023*x^2).reverse(precision=3)[2] -7.640069762013768e+302
+Qp(2,6): (y + y^2).reverse(precision=6)[5] and its absolute precision (2 + 2^2 + 2^3 + O(2^6), 6)
+Qp(2,6): (y + y^2).reverse(precision=8)[7] and its absolute precision (2^2 + O(2^6), 6)
+Zp(2,6): (z + z^2).reverse(precision=6)[5] and its absolute precision (2 + 2^2 + 2^3 + O(2^6), 6)
+(t + O(t^1)).reverse(precision=-1) !ValueError
+t.reverse(precision=-1) !ValueError
+(t + O(t^2)).reverse(precision=1) O(t^1)
+(t + O(t^1)).reverse(precision=0) O(t^1)
+(t + O(t^4)).reverse(precision=0) t + O(t^4)
+t.reverse(precision=0) !TypeError
+(t + O(t^1)).reverse() O(t^1)
+ZZ: (-s + s^3).reverse(precision=10) -s - s^3 - 3*s^5 - 12*s^7 - 55*s^9 + O(s^10)
+ZZ: (s + s^2).reverse(precision=10) s - s^2 + 2*s^3 - 5*s^4 + 14*s^5 - 42*s^6 + 132*s^7 - 429*s^8 + 1430*s^9 + O(s^10)

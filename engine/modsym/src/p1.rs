@@ -1,6 +1,6 @@
 //! P^1(Z/NZ) with Sage's normalization (sage/modular/modsym/p1list.pyx).
 //! Normalized representatives are (0:1) and (g:v) with g a proper divisor
-//! of N, so lookups use one table of length N per divisor.
+//! of N, so lookups use one table of length N/g per divisor.
 
 pub fn gcd(mut a: u64, mut b: u64) -> u64 {
     while b != 0 {
@@ -117,15 +117,26 @@ impl P1List {
         let mut div_pos = vec![u32::MAX; n as usize + 1];
         let mut tables = vec![];
         for g in 1..n {
+            if g & 4095 == 0 { sagebrush_interrupt::check(); }
             if n % g != 0 {
                 continue;
             }
             div_pos[g as usize] = tables.len() as u32;
-            let mut table = vec![u32::MAX; n as usize];
+            // Units fixing g are 1 mod h = N/g. By CRT, two primitive
+            // (g:v) are equivalent iff their v agree mod h. Take the
+            // first primitive lift, in the same order as normalize.
+            let h = n / g;
+            let common = gcd(g, h);
+            let mut left = crate::exact::factor(common).iter().fold(h, |a, &(p, _)| a / p * (p - 1));
+            let mut table = vec![u32::MAX; h as usize];
             for v in 0..n {
-                if gcd(g, v) == 1 && normalize(n, g, v) == Some((g, v)) {
-                    table[v as usize] = list.len() as u32;
+                if v & 4095 == 0 { sagebrush_interrupt::check(); }
+                let slot = &mut table[(v % h) as usize];
+                if *slot == u32::MAX && gcd(g, v) == 1 {
+                    *slot = list.len() as u32;
                     list.push((g as u32, v as u32));
+                    left -= 1;
+                    if left == 0 { break; }
                 }
             }
             tables.push(table);
@@ -145,11 +156,16 @@ impl P1List {
     /// Index of (c:d) for any integers with gcd(c, d, N) == 1.
     pub fn index(&self, c: i64, d: i64) -> usize {
         let n = self.n as i64;
-        let (u, v) = normalize(self.n, c.rem_euclid(n) as u64, d.rem_euclid(n) as u64).expect("not in P^1(Z/NZ)");
-        if u == 0 {
+        let (g, s) = xgcd(c.rem_euclid(n), n);
+        assert_eq!(gcd(d.unsigned_abs(), g as u64), 1, "not in P^1(Z/NZ)");
+        if g == n {
             return self.zero_index as usize;
         }
-        self.tables[self.div_pos[u as usize] as usize][v as usize] as usize
+        let h = (n / g) as u64;
+        let v = s.rem_euclid(h as i64) as u64 * d.rem_euclid(h as i64) as u64 % h;
+        let i = self.tables[self.div_pos[g as usize] as usize][v as usize];
+        assert_ne!(i, u32::MAX, "not in P^1(Z/NZ)");
+        i as usize
     }
 
     /// Index of (c:d) and the unit lambda with (u', v') = lambda (c, d).
@@ -159,7 +175,8 @@ impl P1List {
         if u == 0 {
             return (self.zero_index as usize, lambda);
         }
-        (self.tables[self.div_pos[u as usize] as usize][v as usize] as usize, lambda)
+        let table = &self.tables[self.div_pos[u as usize] as usize];
+        (table[v as usize % table.len()] as usize, lambda)
     }
 
     pub fn level(&self) -> u64 {

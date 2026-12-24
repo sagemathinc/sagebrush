@@ -7,7 +7,7 @@
 //   - or when a fail-safe fires: no message for silenceMs (a pathological
 //     single parse), or more than sourceBytes of source fed.  A fail-safe
 //     stops the analysis only: nothing is refused, every box still works.
-// No fixed caps otherwise (@sagebrush's decision on python's flag).
+// No fixed caps otherwise (the coordinator's decision on python's flag).
 // A .py file goes to the worker as bytes, transferred, never cloned: the page
 // reads it, copies it into a buffer of its own (the workspace's may be cached),
 // and moves that buffer; sourceBytes counts those bytes (#172 r2's review,

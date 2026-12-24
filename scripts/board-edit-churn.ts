@@ -7,7 +7,7 @@
 //     [--tabs 256] [--rounds 40] [--board-mib 8] [--memory-mib 1024]
 //
 // The margin (MARGIN_MIB below) is the implementation's own: the runtime, the test's own boards and the
-// patchflow module.  It runs at the default MERGE_WORK and MERGE_MS (daybreak3, Oct 24: the quiet-slot run is at those).
+// patchflow module.  It runs at the default MERGE_WORK and MERGE_MS (the hardening review, Oct 24: the quiet-slot run is at those).
 // Measured once with --no-hub (the same boards and snapshots made and hashed, nothing
 // submitted; the hub holding only P₀): VM2, node 26, Oct 24 2026, 256 tabs, 2 rounds: peak heap 200 MiB
 // at --board-mib 4 and 537 MiB at --board-mib 15.  MARGIN_MIB is 640, the larger with 1.2x headroom.  Not in the default suite (minutes, and

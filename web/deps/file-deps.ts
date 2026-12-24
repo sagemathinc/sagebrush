@@ -22,14 +22,14 @@
 //   - `!`/%%bash words naming an existing file, %run (followed as a module),
 //     %load; Markdown links and images.
 //
-// Names (#170 review, CORR-170-ASTRA-2/3): each of Python's scopes (a module,
+// Names (#170 review, CORR-170, item 2/3): each of Python's scopes (a module,
 // which for a notebook is its cells together; each function, lambda, class
 // body and comprehension) has its own bindings, found wherever the scope binds
 // the name (an assignment, import, def, parameter, for/with/except target...),
 // in any order.  A name stands for a constant, or for an import, only when
 // every one of its bindings agrees; otherwise what it names is only known
 // when the code runs, and a file it might name is reported, not pre-checked.
-// As in Python (#170 r2's review, CORR-170-R2-ASTRA-1..3): a nonlocal write binds in the nearest
+// As in Python (#170 r2's review, CORR-170-R2, item 1..3): a nonlocal write binds in the nearest
 // enclosing function that binds the name itself; a class body runs in order, so a use there sees the
 // class's own bindings made before it, else the outer name (and both, where one is conditional).
 // Containers (#170 r4's review): a name stands for a container's constants only if the value is immutable
@@ -118,7 +118,7 @@ const isPathMethod = (q: string | null) => pathMethod(q, PATH_METHODS);
 const isOpener = (q: string | null) => !!q && (OPENERS.has(q) || q.startsWith("pandas.read_") || isPathMethod(q));
 // (an opener's file: its first argument, or one of these keywords; a Path method's is its receiver)
 const FILE_KEYWORDS = new Set(["file", "filename", "fname", "filepath", "filepath_or_buffer", "path", "path_or_buf", "io"]);
-// Path builders: their arguments are a path's parts, never files of their own (CORR-170-ASTRA-1).
+// Path builders: their arguments are a path's parts, never files of their own (CORR-170, item 1).
 const isPathBuilder = (q: string | null) => q !== null && (PATH_TYPES.has(q) || q === "os.path.join" || q === "posixpath.join");
 // Calls that list files: what they find is only known when the code runs.
 const LISTINGS = new Set(["glob.glob", "glob.iglob", "os.listdir", "os.scandir", "os.walk"]);
@@ -167,7 +167,7 @@ class Scope {
     if (this.kind === "class") return own ? [...own, ...(this.outer(name) ?? [OTHER])] : this.outer(name);
     return own ?? this.outer(name);
   }
-  /** A use of `name` in the class body's statement i (CORR-170-R2-ASTRA-2). */
+  /** A use of `name` in the class body's statement i (CORR-170-R2, item 2). */
   lookupAt(name: string, i: number): Binding[] | null {
     if (this.globals.has(name) || this.nonlocals.has(name)) return this.lookup(name);
     const own = this.names.get(name);
@@ -232,7 +232,7 @@ const newPending = (): Pending => ({ nonlocal: [] });
 
 function finishScopes(p: Pending): void {
   // a nonlocal write binds the name where Python puts it: the nearest enclosing function that binds it itself
-  // (CORR-170-R2-ASTRA-1); resolved now, when every binding of the unit is known
+  // (CORR-170-R2, item 1); resolved now, when every binding of the unit is known
   for (const { s, name, b } of p.nonlocal) {
     const owner = s.nonlocalOwner(name);
     if (owner) owner.names.get(name)!.push(b);
@@ -428,7 +428,7 @@ function constValues(e: Node, s: Scope, seen = new Set<Node>()): Val {
       const vs = bs.map((b) => (b.kind === "value" ? constValues(b.e, b.s, seen) : null));
       seen.delete(e);
       const candidates = () => [...new Set(vs.flatMap((v) => (v === null ? [] : "values" in v ? v.values : v.candidates)))];
-      // a name stands for a container's constants only if it is immutable all the way down (CORR-170-R4-ASTRA-1)
+      // a name stands for a container's constants only if it is immutable all the way down (CORR-170-R4, item 1)
       if (bs.some((b) => b.kind === "value" && holdsMutable(b.e, b.s))) {
         const c = candidates();
         return c.length ? { candidates: c, why: "holds a list, dict or set, whose contents may change before it is used" } : null;
@@ -763,7 +763,7 @@ export async function fileDeps(input: FileDepsInput): Promise<{ complete: boolea
         unfollowed(w, line, `${e._type === "Name" ? e.id : "a name"} ${v.why} (${v.candidates.map((p) => JSON.stringify(p)).join(", ")}): which file it names is only known when the code runs`);
       } else if (file) unfollowed(w, line, "a file name computed when the code runs");
     };
-    // visit an argument for the calls inside it, but never a recognized path's own parts (CORR-170-ASTRA-1)
+    // visit an argument for the calls inside it, but never a recognized path's own parts (CORR-170, item 1)
     const visitArg = (e: Node, c: Ctx) => {
       const v = constValues(e, c.s);
       if (!(v && "values" in v)) visit(e, c);
@@ -949,7 +949,7 @@ export async function fileDeps(input: FileDepsInput): Promise<{ complete: boolea
       let src = c.source.replaceAll(" ", " ");
       const ipython = c.kind === "python" || c.kind === "sage";
       try {
-        if (ipython) src = ipythonSyntax(src);
+        if (ipython) src = ipythonSyntax(src, c.kind === "sage");
         if (c.kind === "sage") src = preparse(src);
         else if (c.kind === "magma") src = magmaToPython(src, "<cell>");
         else if (c.kind === "matlab") src = matlabToPython(src, "<cell>", { cell: true });

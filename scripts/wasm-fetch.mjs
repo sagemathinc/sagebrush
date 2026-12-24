@@ -1,4 +1,4 @@
-// Get the five WebAssembly modules that wasm/pins.json names (design/wasm-artifacts.md, section 6).
+// Get the six WebAssembly modules that wasm/pins.json names (design/wasm-artifacts.md, section 6).
 // For each module: keep wasm/<module> if it already matches its pin; otherwise copy it from the
 // user cache, or download it from https://get.sagebrush.space/wasm/sha256/<sha256>.wasm.  Every
 // byte is checked (exact length, then sha256) before anything else sees it.
@@ -22,7 +22,7 @@ import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { MODULES, ROOT, loadPins, matches, moduleState, modulePath, pinsState, recordInstalled } from "./wasm-modules.mjs";
+import { MODULES, ROOT, matches, moduleState, modulePath, pinsState, recordInstalled, readPins } from "./wasm-modules.mjs";
 
 export const DEFAULT_BASE = "https://get.sagebrush.space/wasm/sha256/";
 export const LIMITS = { headersMs: 10_000, downloadMs: 60_000, attempts: 3, backoffMs: [1_000, 4_000], deadlineMs: 240_000, parallel: 2, staleMs: 3_600_000 };
@@ -153,7 +153,13 @@ async function pool(items, n, fn) {
 // (after every module has been tried) naming each failure.
 // (`modules`: the set to fetch, by default this checkout's; size-base passes the base checkout's, baseModules)
 export async function fetchModules({ root = ROOT, base = process.env.SAGEBRUSH_WASM_BASE || DEFAULT_BASE, cacheDir = defaultCacheDir(), offline = false, force = false, limits = LIMITS, log = (s) => console.log(s), modules = MODULES } = {}) {
-  const pins = loadPins(root, modules);
+  // (pending pins may omit a module new in MODULES, readPins: nothing is published for it, so fetching refuses, naming
+  // it; this commit's modules are built instead, as for any pending pin: .github/actions/wasm-modules)
+  // (the pins are read against every module, MODULES; `modules` is only the subset to fetch, each of which must have
+  // a pin: a restore of the engine alone, ci-local's fetch_pinned, names one module of the pins' six, #16214)
+  const { pins } = readPins(root, { source: null, modules: MODULES });
+  const unpinned = modules.filter((n) => !(n in pins));
+  if (unpinned.length) throw new Error(`wasm-fetch: ${unpinned.join(", ")} has no pin yet (a module new in MODULES, pinned by master's pin commit after the merge): build this commit's modules instead (node scripts/build-engine.mjs)`);
   const baseUrl = /^[a-z]+:/.test(base) ? (base.endsWith("/") ? base : base + "/") : pathToFileURL(base).href + "/";
   mkdirSync(cacheDir, { recursive: true });
   removeStaleParts(cacheDir, Date.now(), limits.staleMs);
@@ -224,15 +230,23 @@ export function requireCurrent({ root = ROOT, state = pinsState(root) } = {}) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
-  const unknown = args.filter((a) => !["--offline", "--force", "--release"].includes(a));
+  const unknown = args.filter((a) => !["--offline", "--force", "--release", "--available"].includes(a));
   if (unknown.length) {
-    console.error(`wasm-fetch: unknown argument ${unknown[0]} (usage: node scripts/wasm-fetch.mjs [--offline] [--force] [--release])`);
+    console.error(`wasm-fetch: unknown argument ${unknown[0]} (usage: node scripts/wasm-fetch.mjs [--offline] [--force] [--release] [--available])`);
     process.exit(2);
   }
   try {
     const state = pinsState();
     if (args.includes("--release")) requireCurrent({ state });
-    await fetchModules({ offline: args.includes("--offline"), force: args.includes("--force") });
+    // (--available: fetch every module that has a pin, and name each one pending pins omit, which the caller builds:
+    //  make test's lanes, whose own build of the tree replaces them all.  A release never: it needs every pin)
+    let modules = MODULES;
+    if (args.includes("--available") && !args.includes("--release")) {
+      const { unpinned } = readPins(ROOT, { modules: MODULES });
+      modules = MODULES.filter((n) => !unpinned.includes(n));
+      for (const n of unpinned) console.log(`::warning::wasm/${n} has no pin yet (a module new in MODULES; pending pins omit it): not fetched, build it (node scripts/build-engine.mjs)`);
+    }
+    await fetchModules({ offline: args.includes("--offline"), force: args.includes("--force"), modules });
     if (state !== "current") console.log("::warning::wasm/pins.json records another source's build (this source's pin is pending: master's CI commits it after the merge): these modules are not this tree's engine. Build it for this source with node scripts/build-engine.mjs (or node scripts/engine-cache.mjs).");
   } catch (e) {
     console.error(e.message);

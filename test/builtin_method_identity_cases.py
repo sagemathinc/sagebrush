@@ -168,3 +168,24 @@ for label, f in [
         print(label, repr(f()))
     except Exception as e:
         print(label, "ERR", type(e).__name__, e)
+
+# types.MethodType binds any callable, not only a function: called with the object first, keywords passed on; a
+# non-callable is refused (CPython's)
+import types
+
+
+class Callable:
+    def __call__(self, *a, **k):
+        return a, sorted(k.items())
+
+
+for label, f in [
+    ("MethodType callable", lambda: types.MethodType(Callable(), 1)(2)),
+    ("MethodType callable kw", lambda: types.MethodType(Callable(), 1)(2, x=3)),
+    ("MethodType callable self", lambda: (types.MethodType(Callable(), 1).__self__, type(types.MethodType(Callable(), 1).__func__).__name__)),
+    ("MethodType not callable", lambda: types.MethodType(5, 1)),
+]:
+    try:
+        print(label, repr(f()))
+    except Exception as e:
+        print(label, "ERR", type(e).__name__, e)

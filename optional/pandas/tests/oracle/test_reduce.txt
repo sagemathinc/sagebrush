@@ -270,3 +270,614 @@ dtype: float64
 
 a    0.0
 dtype: float64
+== rows.float-sum
+
+0     3.0
+1     7.0
+2    11.0
+dtype: float64
+== rows.sum
+
+x    3.5
+y    2.0
+dtype: float64
+== rows.sum-columns
+
+x    2.5
+y    2.0
+dtype: float64
+== rows.sum-int
+
+x    1
+y    2
+dtype: int64
+== rows.sum-bool
+
+x    1
+y    0
+dtype: int64
+== rows.sum-int-bool
+
+x    2
+y    2
+dtype: int64
+== rows.sum-no-columns
+
+0    0.0
+1    0.0
+dtype: float64
+== rows.mean
+
+x    1.166667
+y    1.000000
+dtype: float64
+== rows.mean-columns
+
+x    1.25
+y    2.00
+dtype: float64
+== rows.mean-int
+
+x    1.0
+y    2.0
+dtype: float64
+== rows.mean-bool
+
+x    1.0
+y    0.0
+dtype: float64
+== rows.mean-int-bool
+
+x    1.0
+y    1.0
+dtype: float64
+== rows.mean-no-columns
+
+0   NaN
+1   NaN
+dtype: float64
+== rows.min
+
+x    1.0
+y    0.0
+dtype: float64
+== rows.min-columns
+
+x    1.0
+y    2.0
+dtype: float64
+== rows.min-int
+
+x    1
+y    2
+dtype: int64
+== rows.min-bool
+
+x     True
+y    False
+dtype: bool
+== rows.min-int-bool
+
+x    1
+y    0
+dtype: int64
+== rows.min-no-columns
+
+0   NaN
+1   NaN
+dtype: float64
+== rows.max
+
+x    1.5
+y    2.0
+dtype: float64
+== rows.max-columns
+
+x    1.5
+y    2.0
+dtype: float64
+== rows.max-int
+
+x    1
+y    2
+dtype: int64
+== rows.max-bool
+
+x     True
+y    False
+dtype: bool
+== rows.max-int-bool
+
+x    1
+y    2
+dtype: int64
+== rows.max-no-columns
+
+0   NaN
+1   NaN
+dtype: float64
+== rows.count
+
+x    3
+y    2
+dtype: int64
+== rows.count-columns
+
+x    2
+y    1
+dtype: int64
+== rows.count-int
+
+x    1
+y    1
+dtype: int64
+== rows.count-bool
+
+x    1
+y    1
+dtype: int64
+== rows.count-int-bool
+
+x    2
+y    2
+dtype: int64
+== rows.count-no-columns
+
+0    0
+1    0
+dtype: int64
+== rows.sum-numeric
+
+0    3.5
+1    2.0
+dtype: float64
+== rows.count-str
+
+0    4
+1    3
+dtype: int64
+== rows.sum-noskip
+
+x    3.5
+y    NaN
+dtype: float64
+== rows.mean-noskip
+
+x    1.25
+y     NaN
+dtype: float64
+== rows.all-nan
+(0    0.0
+dtype: float64, 0   NaN
+dtype: float64)
+== rows.empty
+(Series([], dtype: float64), Series([], dtype: int64))
+== rows.float32
+
+0    2.0
+1    3.0
+dtype: float32
+== rows.sum-int16-uint16-float32
+
+0    1235.0
+dtype: float32
+== rows.sum-float32-int16-uint16
+
+0    1235.0
+dtype: float32
+== rows.sum-no-rows-int64
+
+Series([], dtype: int64)
+== rows.sum-no-rows-float32
+
+Series([], dtype: float32)
+== rows.sum-no-rows-int8
+
+Series([], dtype: int64)
+== rows.sum-no-rows-bool
+
+Series([], dtype: int64)
+== rows.sum-no-rows-int8-uint8
+
+Series([], dtype: float64)
+== rows.sum-no-rows-float32-int8
+
+Series([], dtype: float64)
+== rows.sum-no-rows-int64-float64
+
+Series([], dtype: float64)
+== rows.sum-no-rows-float64-float32
+
+Series([], dtype: float64)
+== rows.mean-int16-uint16-float32
+
+0    411.666656
+dtype: float32
+== rows.mean-float32-int16-uint16
+
+0    411.666656
+dtype: float32
+== rows.mean-no-rows-int64
+
+Series([], dtype: float64)
+== rows.mean-no-rows-float32
+
+Series([], dtype: float64)
+== rows.mean-no-rows-int8
+
+Series([], dtype: float64)
+== rows.mean-no-rows-bool
+
+Series([], dtype: float64)
+== rows.mean-no-rows-int8-uint8
+
+Series([], dtype: float64)
+== rows.mean-no-rows-float32-int8
+
+Series([], dtype: float64)
+== rows.mean-no-rows-int64-float64
+
+Series([], dtype: float64)
+== rows.mean-no-rows-float64-float32
+
+Series([], dtype: float64)
+== rows.min-int16-uint16-float32
+
+0    0.0
+dtype: float64
+== rows.min-float32-int16-uint16
+
+0    0.0
+dtype: float32
+== rows.min-no-rows-int64
+
+Series([], dtype: float64)
+== rows.min-no-rows-float32
+
+Series([], dtype: float64)
+== rows.min-no-rows-int8
+
+Series([], dtype: float64)
+== rows.min-no-rows-bool
+
+Series([], dtype: float64)
+== rows.min-no-rows-int8-uint8
+
+Series([], dtype: float64)
+== rows.min-no-rows-float32-int8
+
+Series([], dtype: float64)
+== rows.min-no-rows-int64-float64
+
+Series([], dtype: float64)
+== rows.min-no-rows-float64-float32
+
+Series([], dtype: float64)
+== rows.max-int16-uint16-float32
+
+0    1234.0
+dtype: float64
+== rows.max-float32-int16-uint16
+
+0    1234.0
+dtype: float32
+== rows.max-no-rows-int64
+
+Series([], dtype: float64)
+== rows.max-no-rows-float32
+
+Series([], dtype: float64)
+== rows.max-no-rows-int8
+
+Series([], dtype: float64)
+== rows.max-no-rows-bool
+
+Series([], dtype: float64)
+== rows.max-no-rows-int8-uint8
+
+Series([], dtype: float64)
+== rows.max-no-rows-float32-int8
+
+Series([], dtype: float64)
+== rows.max-no-rows-int64-float64
+
+Series([], dtype: float64)
+== rows.max-no-rows-float64-float32
+
+Series([], dtype: float64)
+== rows.cancel-nan
+(0    2.0
+dtype: float64, 0    0.25
+dtype: float64)
+== cancel-nan.sum-mean
+(('float64', 'np.float64(2.0)'), ('float64', 'np.float64(0.25)'))
+== rows.int-past-2-53
+
+0    1
+dtype: int64
+== past-2-53.sum
+('int64', 'np.int64(1)')
+== rows.count-object-nan
+(0    0
+1    2
+dtype: int64, x    1
+y    1
+dtype: int64, 0     True
+1    False
+Name: y, dtype: bool)
+== object.sum-noskip-complex-nan
+('complex', '(nan+2j)')
+== object.sum-noskip-decimal-nan
+('Decimal', "Decimal('NaN')")
+== object.sum-snan
+!! InvalidOperation: [<class 'decimal.InvalidOperation'>]
+== rows.count-snan
+!! InvalidOperation: [<class 'decimal.InvalidOperation'>]
+== df.mean-axis1
+
+0    3.0
+1    6.0
+dtype: float64
+== df.mean-axis1-noskip
+
+0    3.0
+1    NaN
+dtype: float64
+== df.mean-columns-int
+
+x    1.5
+y    3.5
+dtype: float64
+== df.mean-axis1-int-float
+
+0    1.25
+1    2.00
+dtype: float64
+== df.mean-axis1-bool
+
+0    1.166667
+1    1.000000
+dtype: float64
+== df.mean-axis1-numeric
+
+0    1.166667
+1    1.000000
+dtype: float64
+== df.mean-axis1-float32
+
+0    1.5
+1    3.0
+dtype: float32
+== df.mean-axis1-all-nan
+
+0    NaN
+1    1.5
+dtype: float64
+== df.mean-axis1-no-columns
+
+0   NaN
+1   NaN
+dtype: float64
+== df.mean-axis1-no-rows
+
+Series([], dtype: float64)
+== df.mean-axis1-pairwise
+
+0    0.666667
+dtype: float64
+== df.mean-axis1-named-index
+
+k
+5    1.0
+6    3.0
+dtype: float64
+== df.mean-axis1-cancel-2rows
+
+0    0.0
+1    0.0
+dtype: float64
+== df.mean-axis1-float32-bool
+
+0    inf
+dtype: float32
+== df.mean-axis1-int-bool
+
+0    0.333333
+dtype: float64
+== df.mean-axis1-float-int-float
+
+0    0.333333
+1    0.333333
+dtype: float64
+== df.mean-axis1-no-rows-float32
+
+Series([], dtype: float64)
+== df.mean-axis1-skipna-None
+!! ValueError: For argument "skipna" expected type bool, received type NoneType.
+== df.mean-axis-ndarray
+!! TypeError: cannot use 'numpy.ndarray' as a dict key (unhashable type: 'numpy.ndarray')
+== df.mean-axis1-transposed
+
+0    0.666667
+1    0.666667
+dtype: float64
+== df.mean-axis1-transposed-copy
+
+0    0.666667
+1    0.666667
+dtype: float64
+== df.mean-axis1-set-columns
+
+0    0.0
+1    0.0
+dtype: float64
+== df.mean-axis1-set-columns-select
+
+0    0.333333
+1    0.333333
+dtype: float64
+== df.mean-axis1-set-columns-copy
+
+0    0.333333
+1    0.333333
+dtype: float64
+== df.mean-axis1-negative-zero
+[False, False]
+== df.mean-axis1-negative-zero-noskip
+[False]
+== df.mean-axis1-replaced-transposed-copy
+([80.0, 85.0], [True, True])
+== df.mean-axis1-replaced-transposed-head
+[80.0, 85.0]
+== df.mean-axis1-replaced-transposed-tail
+[80.0, 85.0]
+== df.mean-axis1-replaced-transposed-columns
+[80.0, 85.0]
+== df.mean-axis1-replaced-transposed-columns-reversed
+[79.99999999999999, 85.0]
+== df.mean-axis1-replaced-transposed-iloc-columns
+[80.0, 85.0]
+== df.mean-axis1-inserted-transposed
+[59.99999999999999, 63.75]
+== df.mean-axis1-inserted-transposed-copy
+[59.99999999999999, 63.75]
+== df.mean-axis1-inserted-transposed-head
+[59.99999999999999, 63.75]
+== df.mean-axis1-inserted-transposed-columns
+[59.99999999999999, 63.75]
+== df.mean-axis1-transposed-drop
+[80.0, 85.0]
+== df.mean-axis1-transposed-twice
+[79.99999999999999, 85.0]
+== df.mean-axis1-replaced-middle-of-block
+[0.3333333333333333, 0.3333333333333333]
+== df.mean-axis1-consolidated-copy-order
+[3002399751580330.5, 3002399751580330.5]
+== df.mean-axis1-nan-few-rows
+[0.6666666666666666, 0.6666666666666666]
+== df.mean-axis1-nan-transposed
+[0.6666666666666666, 0.6666666666666666]
+== df.mean-axis1-nan-transposed-noskip
+[nan, nan]
+== df.mean-axis1-transposed-cell-written
+[0.6666666666666666, 0.6666666666666666]
+== df.mean-axis1-transposed-view-cell-written
+[0.6666666666666666, 0.6666666666666666]
+== df.mean-axis1-nan-transposed-added-copy
+([0.8, 0.8], [True, True])
+== df.mean-axis1-nan-transposed-added-head
+[0.8, 0.8]
+== df.mean-axis1-nan-transposed-added-tail
+[0.8, 0.8]
+== df.mean-axis1-nan-wide-added-copy
+([80.1, 80.1], [True, True])
+== df.mean-axis1-nan-wide-added-head
+([80.1, 80.1], [True, True])
+== df.mean-axis1-nan-wide-added-tail
+([80.1, 80.1], [True, True])
+== df.mean-axis1-nan-wide-added
+([80.1, 80.1], [True, True])
+== df.mean-axis1-nan-mixed-added-copy
+([0.9, 0.9], [True, True])
+== df.mean-axis1-nan-mixed-added-head
+([0.9, 0.9], [True, True])
+== df.mean-axis1-nan-mixed-added-tail
+([0.9, 0.9], [True, True])
+== df.mean-axis1-nan-mixed-added
+([0.9, 0.9], [True, True])
+== df.mean-axis1-nan-transposed-added
+[0.7999999999999999, 0.7999999999999999]
+== df.mean-axis1-nan-transposed-two-added-copy
+[0.8000000000000002, 0.8]
+== df.mean-axis1-nan-wide-added-int-copy
+[80.09411764705882, 80.09375]
+== df.mean-axis1-nan-wide-replaced-copy
+[80.1, 80.1]
+== df.mean-axis1-wide-added-copy
+([50.099999999999994, 50.099999999999994], [50.10000000000001, 50.10000000000001])
+== df.mean-axis1-transposed-iloc-rows-slice
+([0.8, 0.8], [True, True])
+== df.mean-axis1-transposed-iloc-rows-from
+[0.6666666666666666, 0.6666666666666666]
+== df.mean-axis1-transposed-iloc-rows-list
+[0.6666666666666666, 0.6666666666666666]
+== df.mean-axis1-transposed-loc-rows-slice
+[0.6666666666666666, 0.6666666666666666]
+== df.mean-axis1-transposed-iloc-columns-slice
+[0.6666666666666666, 0.6666666666666666, 0.6666666666666666]
+== df.mean-axis1-transposed-iloc-both-slices
+[0.6666666666666666, 0.6666666666666666]
+== df.mean-axis1-transposed-loc-columns
+[0.6666666666666666, 0.6666666666666666, 0.6666666666666666]
+== df.mean-axis1-transposed-loc-both
+[0.6666666666666666, 0.6666666666666666]
+== df.mean-axis1-iloc-rows-list-columns-slice
+([80.1, 80.1], [True, True])
+== df.mean-axis1-loc-rows-list-columns-slice
+([80.1, 80.1], [True, True])
+== df.mean-axis1-iloc-rows-mask-columns-slice
+([80.1, 80.1], [True, True])
+== df.mean-axis1-loc-rows-mask-columns-slice
+([80.1, 80.1], [True, True])
+== df.mean-axis1-iloc-rows-slice-columns-slice
+[80.09999999999998, 80.09999999999998]
+== df.mean-axis1-loc-rows-slice-columns-slice
+[80.09999999999998, 80.09999999999998]
+== df.mean-axis1-iloc-rows-list-columns-list
+[80.1, 80.1]
+== df.mean-axis1-iloc-rows-list-columns-mask
+[80.09999999999998, 80.09999999999998]
+== df.mean-axis1-iloc-rows-mask-columns-mask
+[80.09999999999998, 80.09999999999998]
+== df.mean-axis1-iloc-rows-slice-columns-mask
+[80.09999999999998, 80.09999999999998]
+== df.mean-axis1-iloc-rows-list-columns-all
+[80.1, 80.1]
+== df.mean-axis1-iloc-rows-list-columns-slice-no-added
+[80.1, 80.1]
+== df.mean-axis1-loc-rows-list-columns-list
+[80.1, 80.1]
+== df.mean-axis1-iloc-rows-list-columns-slice-mixed
+([0.9, 0.9], [True, True])
+== df.mean-axis1-iloc-rows-list-columns-slice-assigned
+([79.99999999999999, 79.99999999999999], [False, False])
+== df.mean-axis1-loc-rows-list-columns-slice-assigned
+([79.99999999999999, 79.99999999999999], [False, False])
+== df.mean-axis1-iloc-rows-mask-columns-slice-assigned
+([79.99999999999999, 79.99999999999999], [False, False])
+== df.mean-axis1-iloc-rows-list-columns-slice-nan
+([0.7999999999999999, 0.7999999999999999], [False, False])
+== df.mean-axis1-loc-rows-mask-columns-slice-nan
+([0.7999999999999999, 0.7999999999999999], [False, False])
+== df.mean-axis1-iloc-rows-list-columns-slice-assigned-wide
+[80.02499999999999, 80.02499999999999]
+== df.mean-axis1-selected-filtered
+([79.99999999999999, 79.99999999999999], [False, False])
+== df.mean-axis1-selected-iloc-rows
+([79.99999999999999, 79.99999999999999], [False, False])
+== df.mean-axis1-selected-loc-rows
+([79.99999999999999, 79.99999999999999], [False, False])
+== df.mean-axis1-selected-iloc-list
+([79.99999999999999, 79.99999999999999], [False, False])
+== df.mean-axis1-selected-columns
+([79.99999999999999, 79.99999999999999, 77.99999999999999], [False, False, False])
+== df.mean-axis1-selected-copy
+([80.0, 80.0, 78.0], [True, True, False])
+== df.mean-axis1-selected-head
+([80.0, 80.0], [True, True])
+== df.mean-axis1-selected-tail
+([80.0, 78.0], [True, False])
+== df.mean-axis1-selected-nan-iloc-rows
+([0.7999999999999999, 0.7999999999999999], [False, False])
+== df.mean-axis1-selected-nan-filtered
+([0.7999999999999999, 0.7999999999999999], [False, False])
+== df.mean-axis1-selected-nan-head
+([0.8, 0.8], [True, True])
+== df.mean-axis1-replaced-take
+([80.0, 80.0], [True, True])
+== df.mean-axis1-replaced-iloc-rows
+([80.0, 80.0], [True, True])
+== df.mean-axis1-replaced-loc-rows
+([80.0, 80.0], [True, True])
+== df.mean-axis1-selected-assigned-then-filtered
+([79.99999999999999, 79.99999999999999], [False, False])

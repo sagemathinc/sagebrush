@@ -347,7 +347,7 @@ try {
   check(await until(`${W}.history("/demo.py").then((h) => h.length > ${versions0})`, 10000), "…and the bytes it replaced kept as a version");
   check(await until(`/Saved/.test(document.querySelector(".code-page .code-status").textContent)`), "…said: Saved");
   // (an edit made while a save is being written: the first write held 1.2 s, the second edit's 600 ms timer firing into
-  //  it; the second edit must be written too, after it, and Saved said only then: daybreak3 on #773)
+  //  it; the second edit must be written too, after it, and Saved said only then: the hardening review on #773)
   const TA = `document.querySelector(".code-page .code-edit textarea")`, STATUS = `document.querySelector(".code-page .code-status").textContent`;
   // (every status said, in order, recorded as it is set: "Saved" may be said only after the last write)
   await ev(`(() => { const s = document.querySelector(".code-page .code-status"); window.__said = []; window.__saidObs?.disconnect(); window.__saidObs = new MutationObserver((rs) => { for (const r of rs) for (const n of r.addedNodes) window.__said.push(n.textContent); }); window.__saidObs.observe(s, { childList: true }); return 1; })()`);
@@ -515,7 +515,7 @@ try {
   check(slowSawOpening && slowNoteGone, "…saying \"Opening your files…\" while it waits, gone once it's open: " + JSON.stringify({ slowSawOpening, slowNoteGone }));
 
   // following a change made elsewhere, in Edit with nothing unsaved: followed (the control), and an edit typed while
-  // that change is read keeps the draft and stops following (astra on #773: the read's bytes were installed over it)
+  // that change is read keeps the draft and stops following (the correctness review on #773: the read's bytes were installed over it)
   check(await openCode("/demo.py"), "(the page again)");
   await ev(`${C}.setMode("edit").then(() => 1)`);
   await until(`!!document.querySelector(".code-page .code-edit textarea") && !${C}.stopped()`);
@@ -617,7 +617,7 @@ try {
   check(await until(`/isn't here any more/.test(document.querySelector(".code-page .code-note")?.textContent ?? "")`, 30000), "an id no file has: said");
 
   // (a change made elsewhere that leaves the file unable to be written back exactly: the page follows it, read-only,
-  // saying why: this file's why, not the one it opened with; grader's P2)
+  // saying why: this file's why, not the one it opened with; the test review's P2)
   await ev(`${W}.create("/p2.py", { content: "v1\\n" }).then(() => 1)`);
   check(await openCode("/p2.py"), "(a file to follow into read-only)");
   await ev(`${C}.setMode("edit").then(() => 1)`);
@@ -625,7 +625,7 @@ try {
   await ev(`${W}.write("/p2.py", "a\\r\\nb\\n").then(() => 1)`);
   check(await until(`${C}.mode() === "view" && !${C}.editable() && document.querySelector(".code-page .code-toggle").disabled && /mixes line endings/.test(document.querySelector(".code-page .code-toggle").title)`, 10000), "a change elsewhere it can't write back exactly: followed, read-only, saying why: " + JSON.stringify(await ev(`document.querySelector(".code-page .code-toggle")?.title`)));
   // (a page mounted over another: the other's is disposed, its watcher gone: a rename of its file elsewhere names
-  // nothing, a change to it reads nothing; grader's C18. The page module itself, over an in-memory workspace of two
+  // nothing, a change to it reads nothing; the test review's C18. The page module itself, over an in-memory workspace of two
   // files, as boot.ts mounts it)
   await go(base);
   await until(`!!${W}`, 60000);
@@ -657,7 +657,7 @@ try {
     return out;
   })()`);
   check(c18.subs === 1 && c18.readsA === 0 && c18.title.startsWith("c18b.py") && c18.shown === "/c18b.py", "a page mounted over another: the other's watcher is gone; its file renamed and changed elsewhere, the title stays the shown one's and nothing of it is read: " + JSON.stringify(c18));
-  // (a middle-click on a code file in Trash opens nothing, as a click there; grader's B5c)
+  // (a middle-click on a code file in Trash opens nothing, as a click there; the test review's B5c)
   await ev(`(async () => { const w = ${W}; await w.create("/trashed.py", { content: "x\\n" }); await w.remove("/trashed.py"); return 1; })()`);
   await go(base);
   await until(`!!${W} && typeof window.__sbCode === "function"`, 60000);

@@ -10,7 +10,7 @@
 // recordings, SAGEBRUSH_PRECOMPILE_OUT): a file goes to the first of
 //   core    what plain Python imports first, and what Sage and the
 //           scientific modules share
-//   sci     numpy, matplotlib, k3d, ipywidgets (MATLAB's start too; scipy.io
+//   sci     numpy, matplotlib, k3d (MATLAB's start too; scipy.io
 //           is a package's, @sagebrush/scipy-io)
 //   sage    Sage mode's start (Magma's too)
 //   matlab  MATLAB mode's start
@@ -20,10 +20,11 @@
 //   sprig   Sprig's start, checked last (design/sprig-mvp.md §6.1)
 // that it is in; files no start uses are grouped by family (sage-more,
 // matlab-more, magma-more; MATLAB's sparse LU, _matlab_lu and _matlab_colamd,
-// is matlab-lu) or are a group of their own (mod-<name>: a
+// is matlab-lu, and its matrix functions, _matlab_matfun, matlab-matfun) or are a group of their own (mod-<name>: a
 // top-level module or package, its name in lowercase letters, digits and
-// "-"; scipy.special, scipy.stats and scipy.optimize are mod-scipy-special,
-// mod-scipy-stats and mod-scipy-optimize, apart from scipy's other submodules;
+// "-"; scipy.special, scipy.stats, scipy.optimize, scipy.linalg, scipy.ndimage, scipy.spatial, scipy.signal and scipy.sparse are mod-scipy-special,
+// mod-scipy-stats, mod-scipy-optimize, mod-scipy-linalg, mod-scipy-ndimage, mod-scipy-spatial, mod-scipy-signal and mod-scipy-sparse, apart from scipy's other submodules (scipy.interpolate with
+// _bsplines and _fitpack is mod-scipy-interpolate, scipy._minpack and _lsq mod-scipy-minpack, and scipy.sparse.csgraph is mod-scipy-csgraph); numpy._ufunc_loops is mod-numpy-ufunc-loops;
 // fredapi, yfinance and _sbdata_live together are mod-live-data).  Each package (packages/<name>/, scripts/packages.mjs) is a group too,
 // pkg-<name>, its files by "<name>/<path>", with its compiled code too if a
 // mode's start imports it (recorded as "pkg:<name>/<path>"), and in that
@@ -44,14 +45,19 @@ export type LibManifest = {
   chunks: Record<string, { src: ChunkRef; pre?: ChunkRef }>;
   /** mode -> the groups its start needs, fetched when the mode starts */
   modes: Record<string, string[]>;
-  /** the packages' registry, and each package file ("<dir>/<path>") -> its group */
-  packages: { registry: unknown; files: Record<string, string> };
+  /** the packages' registry without each package's per-file pins (`files`), and each package's directory -> its
+   * group: a package file "<dir>/<path>" is in its directory's group. The pins are in the package's own src chunk
+   * (`pins`), which the manifest pins by its SHA-256, so they are checked when the package is first used; the
+   * startup worker carries neither (#6906's size ruling) */
+  packages: { registry: unknown; dirs: Record<string, string> };
   /** group -> its offline item (web/offline-inventory.mts), set by web/build.ts */
   items?: Record<string, string>;
+  /** compiler code, only on a decorated call */
+  jit?: ChunkRef;
   /** the pinned zone data's index (web/tzdata-chunks.mts), for a browser's time */
   tzdata?: ChunkRef & { version: string };
 };
-export type Packages = { registry: { packages: Record<string, { dir: string }> }; files: Record<string, string> };
+export type Packages = { registry: { packages: Record<string, { dir: string; files?: Record<string, string> }> }; files: Record<string, string> };
 
 export const START_ORDER = ["core", "sci", "sage", "matlab", "magma", "rill", "sprig"] as const;
 
@@ -62,7 +68,7 @@ const SHARED_MOD_GROUPS = new Set(["mod-live-data", "mod-pathlib", "mod-xml", "m
 // start: `import time` fetched MATLAB's, weakref Magma's and os.path the scientific group (and Rill's
 // `import operator` before them).  libChunks refuses a build where a mode's group holds anything else.)
 export const MODE_FAMILIES: Record<string, (top: string) => boolean> = {
-  sci: (t) => ["numpy", "matplotlib", "k3d", "ipywidgets", "scipy", "IPython", "mpl_toolkits", "pylab"].includes(t),
+  sci: (t) => ["numpy", "matplotlib", "k3d", "scipy", "IPython", "mpl_toolkits", "pylab"].includes(t),
   sage: (t) => /^_?sage/.test(t),
   matlab: (t) => /^_matlab/.test(t),
   magma: (t) => /^_magma/.test(t),
@@ -80,7 +86,7 @@ export function familyViolation(path: string, group: string): string | null {
 // the service worker and the manifest name one group, not eight; the CLI embeds the same files lazily,
 // scripts/lazy-lib.mjs. None may be in a mode's start: libChunks refuses the build if one is.)
 const PATHLIB_FAMILY = new Set(["pathlib", "glob", "fnmatch", "stat", "ntpath", "genericpath", "errno", "_os_lazy"]);
-// (the xml package and the parser under it, pyexpat (P3c): one group, mod-xml, as daybreak2's SIZE design clear has
+// (the xml package and the parser under it, pyexpat (P3c): one group, mod-xml, as the hardening review's SIZE design clear has
 // it; xml.etree needs the parser always, so two groups would only add a fetch. Lazily embedded in the CLI too)
 const XML_FAMILY = new Set(["xml", "pyexpat"]);
 
@@ -103,6 +109,8 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   if (top === "_sprig") return path === "_sprig/plot.py" ? "sprig-plot" : "sprig-more";
   if (PATHLIB_FAMILY.has(top)) return "mod-pathlib";
   if (XML_FAMILY.has(top)) return "mod-xml";
+  // The shim's module path data shares the lazy Sage extras chunk.
+  if (top === "_sage_module_paths") return "sage-more";
   // (a Sage-layer module no start uses, a domain's: a group of its own, mod-sage-<domain>, fetched the first time one
   // of its names is used (Sage mode's session loads a domain then: lib/_sage_lazy.py, lib/_sage_names.py); a module
   // another imports at module level (the index's DEPS) is in that one's group, so the two come in one fetch)
@@ -114,20 +122,52 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   // (MATLAB mode's sparse LU, imported only by a measured sparse solve: its
   // own group, so the other MATLAB extras' users don't fetch it)
   if (/^_matlab_(lu|colamd)$/.test(top)) return "matlab-lu";
+  // (MATLAB's data analysis and signal functions, imported only by those built-ins' first call: their own group;
+  // one lazy group per MATLAB family, design/matlab.md)
+  if (top === "_matlab_data") return "matlab-data";
+  // (MATLAB's function functions, optimization and quadrature, the same way: matlab-funfun)
+  if (top === "_matlab_funfun") return "matlab-funfun";
+  // (and the text functions with the number and index conversions, the same way, and _matlab_text, which imports them)
+  if (/^_matlab_(more|text|str2num)$/.test(top)) return "matlab-text";
+  // (and the sparse matrices, the same way: matlab-sparse)
+  if (top === "_matlab_sparse") return "matlab-sparse";
+  // (and the matrix factorizations with the polynomial, interpolation and counting functions: matlab-numeric)
+  if (/^_matlab_(linalg|poly)$/.test(top)) return "matlab-numeric";
+  // (and eigs, the same way: matlab-eigs)
+  if (top === "_matlab_eigs") return "matlab-eigs";
+  // (and the nonstiff ODE solvers, the same way: matlab-ode)
+  if (top === "_matlab_ode") return "matlab-ode";
+  // (MATLAB's matrix functions, sqrtm, logm, funm and expm's triangular case, imported only by those built-ins:
+  // their own group, so that matlab-more's other users don't fetch them; one lazy group per MATLAB family,
+  // design/matlab.md)
+  if (top === "_matlab_matfun") return "matlab-matfun";
+  // (the set functions, with the array functions: setxor is one of these; and the random numbers)
+  if (/^_matlab_(sets|random)$/.test(top)) return "matlab-arrays";
+  if (/^_matlab_(arguments|arrays|text|fileio)$/.test(top)) return "matlab-" + top.slice("_matlab_".length);
   if (/^_matlab/.test(top)) return "matlab-more";
   if (/^_magma/.test(top)) return "magma-more";
-  // (scipy.special, scipy.stats and scipy.optimize: each a group of its own,
-  // mod-scipy-special, mod-scipy-stats and mod-scipy-optimize, so that
+  // (scipy.special, scipy.stats, scipy.optimize, scipy.linalg, scipy.ndimage, scipy.spatial, scipy.signal and scipy.sparse (with sparse.linalg): each a group of its own,
+  // mod-scipy-special, mod-scipy-stats, mod-scipy-optimize, mod-scipy-linalg, mod-scipy-ndimage, mod-scipy-spatial, mod-scipy-signal and mod-scipy-sparse, so that
   // importing scipy's other submodules (mod-scipy) doesn't fetch them, nor they
   // those)
-  const sub = /^scipy\/(special|stats|optimize)(?:\.py$|\/)/.exec(path);
+  // (scipy.sparse.csgraph, the graph algorithms, imported at their first use: a group of its own, mod-scipy-csgraph)
+  if (path === "scipy/sparse/csgraph.py") return "mod-scipy-csgraph";
+  const sub = /^scipy\/(special|stats|optimize|linalg|ndimage|spatial|signal|sparse)(?:\.py$|\/)/.exec(path);
   if (sub) return "mod-scipy-" + sub[1];
+  // (scipy.interpolate with its splines, and the solvers behind scipy.optimize's root and least_squares, imported by
+  // those calls only: a group each, so that neither mod-scipy's nor mod-scipy-optimize's other users fetch them)
+  if (/^scipy\/(interpolate|_bsplines|_fitpack)\.py$/.test(path)) return "mod-scipy-interpolate";
+  if (/^scipy\/(_minpack|_lsq)\.py$/.test(path)) return "mod-scipy-minpack";
+  // (numpy._ufunc_loops, the ufunc loop selection, imported by a ufunc call's first dtype=, signature= or casting='no'
+  // or 'equiv': a group of its own, mod-numpy-ufunc-loops, apart from numpy's other lazy files (mod-numpy), so that
+  // neither's users fetch the other)
+  if (path === "numpy/_ufunc_loops.py") return "mod-numpy-ufunc-loops";
   return modGroup(top);
 }
 // Sage-layer modules whose group is their own though they import another at module level: Graph imports sage_plot,
 // and in its group plot()'s users, more than Graph's, would fetch Graph's 66 kB too (16 kB compressed), to save
-// Graph's users one fetch
-const SAGE_OWN_GROUP = new Set(["_sage_graph"]);
+// Graph's users one fetch; _sage_nf imports its ideals inside functions, so a number field alone doesn't fetch them
+const SAGE_OWN_GROUP = new Set(["_sage_graph", "_sage_nf_ideal"]);
 // The group of Sage-layer module `top` no start uses: its DEPS parent's, while that isn't a start's, else its own
 function sageDomainGroup(top: string, sets: Record<string, Set<string>>): string {
   return "mod-sage-" + sageDomainRoot(top, sets).replace(/^_?sage_/, "").replace(/_/g, "-");
@@ -159,7 +199,8 @@ export function sageDeps(): Record<string, string[]> {
 const modGroup = (top: string) => "mod-" + top.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 
 /** The chunks (name -> bytes) and the manifest, for `lib` (path -> source)
- * and each mode's recording (py, sci, sage, matlab, magma). */
+ * and each recording: the modes' starts, and modules kept compiled ahead though no mode's start imports them
+ * (web/build.ts STARTS). */
 export function libChunks(lib: Record<string, string>, recordings: Record<string, Recording>, build: string, packages: Packages = { registry: { packages: {} }, files: {} }): { manifest: LibManifest; chunks: Map<string, Buffer> } {
   for (const [m, r] of Object.entries(recordings)) if (r.build !== build) throw new Error(`the ${m} recording is not this build's`);
   const sets = Object.fromEntries(Object.entries(recordings).map(([m, r]) => [m, new Set(Object.values(r.modules).map((x) => x.path))]));
@@ -184,15 +225,26 @@ export function libChunks(lib: Record<string, string>, recordings: Record<string
     files[path] = g;
     (src.get(g) ?? src.set(g, {}).get(g)!)[path] = lib[path];
   }
-  // (a package's files: one group, its file by "<dir>/<path>")
+  // (a package's files: one group, its file by "<dir>/<path>"; its registry entry's pins go into that group's chunk)
   const pkgFiles: Record<string, string> = {};
   const pkgGroups = new Map<string, Record<string, string>>();
+  const dirs: Record<string, string> = {};
   for (const key of Object.keys(packages.files).sort()) {
-    const g = "pkg-" + key.split("/")[0];
+    const dir = key.split("/")[0], g = "pkg-" + dir;
     if (src.has(g)) throw new Error(`library chunks: ${g} is a library group's name too`);
     pkgFiles[key] = g;
+    dirs[dir] = g;
     (pkgGroups.get(g) ?? pkgGroups.set(g, {}).get(g)!)[key] = packages.files[key];
   }
+  const entries = packages.registry.packages;
+  const pinsOf = new Map<string, { id: string; files: Record<string, string> }>();
+  const slim: Record<string, unknown> = {};
+  for (const id of Object.keys(entries).sort()) {
+    const { files: pins, ...rest } = entries[id];
+    slim[id] = rest;
+    if (Object.hasOwn(dirs, rest.dir)) pinsOf.set(dirs[rest.dir], { id, files: pins ?? {} });
+  }
+  for (const g of pkgGroups.keys()) if (!pinsOf.has(g)) throw new Error(`library chunks: ${g} has files but no registry entry`);
   // (a recorded module's group: a library file's, or a package file's,
   // "pkg:<dir>/<path>" in the recording, src/compile.ts precompiledPath)
   const groupOfPath = (p: string): string | undefined => (p.startsWith("pkg:") ? (Object.hasOwn(pkgFiles, p.slice(4)) ? pkgFiles[p.slice(4)] : undefined) : Object.hasOwn(files, p) ? files[p] : undefined);
@@ -218,7 +270,7 @@ export function libChunks(lib: Record<string, string>, recordings: Record<string
   }
   for (const [g, f] of [...pkgGroups].sort((a, b) => a[0].localeCompare(b[0]))) {
     const modules = pre.get(g);
-    refs[g] = { src: put(g, "src", { files: f }), ...(modules ? { pre: put(g, "pre", { modules: Object.fromEntries(Object.entries(modules).sort((a, b) => a[0].localeCompare(b[0]))) }) } : {}) };
+    refs[g] = { src: put(g, "src", { files: f, pins: pinsOf.get(g) }), ...(modules ? { pre: put(g, "pre", { modules: Object.fromEntries(Object.entries(modules).sort((a, b) => a[0].localeCompare(b[0]))) }) } : {}) };
   }
   // (a mode's start: the library's groups in START_ORDER, then its files' own groups, then the packages' it imported)
   const rank = (g: string) => {
@@ -231,5 +283,5 @@ export function libChunks(lib: Record<string, string>, recordings: Record<string
     const gs = new Set([...sets[m]].map(groupOfPath).filter((g): g is string => g !== undefined));
     modes[m] = [...gs].sort((a, b) => rank(a) - rank(b));
   }
-  return { manifest: { build, files, chunks: refs, modes, packages: { registry: packages.registry, files: pkgFiles } }, chunks };
+  return { manifest: { build, files, chunks: refs, modes, packages: { registry: { ...packages.registry, packages: slim }, dirs } }, chunks };
 }

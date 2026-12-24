@@ -7,7 +7,7 @@ S06 8
 S07 Integer Ring
 S08 8
 S09 1/4
-S10 2
+S10 ERR TypeError: exponent in Integers(5) is not a well-defined integer; use an integer exponent, e.g. a^ZZ(e) or a^e.lift()
 S11 8.00000000000000
 S13 (1, 0, 1)
 S14 Ambient free module of rank 2 over the principal ideal domain Integer Ring

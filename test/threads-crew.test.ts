@@ -76,7 +76,7 @@ test("teardown is best-effort and once: a terminate that throws does not spare t
   const fails: string[] = [];
   const crew = new Crew<Fake>(() => { const w = new Fake({ terminateThrows: made.length === 0 }); made.push(w); return w; }, (why) => fails.push(why));
   start(crew, 2);
-  // (grader T4: a live helper's reported error reaches the pool)
+  // (the test review T4: a live helper's reported error reaches the pool)
   made[0].onmessage!({ data: { helperError: "x" } });
   assert.deepEqual(fails, ["x"]);
   made[1].onerror!({ message: "boom" });

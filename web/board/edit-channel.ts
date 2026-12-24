@@ -6,7 +6,7 @@
 // The frame keeps two things: the host's state at the latest revision it
 // received, and its own transactions not yet saved (the edit in flight, then
 // those made since).  It shows the host's state with its own changes over it.
-// What it holds unsaved is bounded in total (Bounds, daybreak2's
+// What it holds unsaved is bounded in total (Bounds, the hardening review's
 // LIMIT-9B5-1): counted as it changes, editing paused before the bound, and
 // nothing dropped that the user made; what can't be saved is kept for the user
 // to download until they discard it.
@@ -33,7 +33,7 @@ export const EDIT_BOUNDS = {
   ids: 100,
 };
 /** The UTF-8 bytes of an edit message apart from its changes, exactly: `{"sagebrush":"edit","version":1,"id":"<a UUID>",
- * "base":<the revision>,"changes":}` (daybreak2's LIMIT-BFE-1: exact, not an allowance; revisions are at most 200
+ * "base":<the revision>,"changes":}` (the hardening review's LIMIT-BFE-1: exact, not an allowance; revisions are at most 200
  * characters, else refused) */
 const envelopeBytes = (revision: string) => utf8Length(`{"sagebrush":"edit","version":1,"id":"","base":,"changes":}`) + 36 + jsonBytes(revision, Infinity);
 /** A revision as the protocol bounds it. */
@@ -45,7 +45,7 @@ export type Change =
   | { op: "set"; key: Key; fields: Record<string, unknown>; was: Record<string, unknown>; create?: true; record?: Record<string, unknown> }
   | { op: "delete"; key: Key; was: Record<string, unknown> };
 /** One editor action, with every record it touched; `bytes`: its UTF-8 JSON as an array, plus one for the
- * separator a download puts after it (daybreak2's check 2: the framing counted, not allowed for). */
+ * separator a download puts after it (the hardening review's check 2: the framing counted, not allowed for). */
 interface Tx { changes: Change[]; bytes: number; ready: boolean }
 /** What the frame keeps for the user to download: a refused edit's changes, or everything unsaved when editing
  * ended with keepUnsaved (then with the view as the user saw it). */
@@ -95,7 +95,7 @@ type Frame = { a: unknown[]; i: number; d: number } | { o: Record<string, unknow
  * The UTF-8 bytes of `x` as JSON.stringify writes it (strings escaped as it escapes them, `undefined` and functions
  * left out of objects and written null in arrays), without writing it.  -1 once past `cap` bytes, `depth` levels,
  * or `budget` steps (each key and array entry visited, those left out too: default, `cap`): stopped there, the rest
- * never walked (daybreak2's LIMIT-BFE-1 and 1b).  Containers are walked a key or an entry at a time, so what it
+ * never walked (the hardening review's LIMIT-BFE-1 and 1b).  Containers are walked a key or an entry at a time, so what it
  * holds besides `x` is one frame a level, never one a sibling; keys are never all listed at once, and a key or a
  * string longer than what is left is refused unread.
  */
@@ -158,7 +158,7 @@ function stringBytes(s: string): number {
 /**
  * Whether two JSON values are the same, whatever the order of their objects' keys.  Its contract is JSON values
  * (as records are, made by a JSON round trip: toRecords): it doesn't take NaN for null, nor undefined for null or
- * absent in an array (astra's note on fcb3842d).  Bounded as jsonBytes is: a frame a level, keys one at a time,
+ * absent in an array (the correctness review's note on fcb3842d).  Bounded as jsonBytes is: a frame a level, keys one at a time,
  * `depth` levels and `budget` steps; past either, not the same (fails closed: such a change is then counted, and
  * refused, by diffWithin's bound).
  */
@@ -204,7 +204,7 @@ export function sameJson(a: unknown, b: unknown, depth = 64, budget = 1 << 24, s
   return true;
 }
 
-/** What a transaction's pictures need before it can be sent (astra's CORR-FRAMEEDIT-1: the transaction is taken
+/** What a transaction's pictures need before it can be sent (the correctness review's CORR-FRAMEEDIT-1: the transaction is taken
  * at the editor's action, its `was` from the view then; this only prepares it): to a host that keeps them inline,
  * their bytes in it; by reference, their bytes put to the host first. */
 export interface PicturePrep {
@@ -262,7 +262,7 @@ export function diff(from: Map<string, Rec>, to: Map<string, Rec>): Change[] {
   return diffWithin(from, to, Infinity, Infinity)!.changes;
 }
 /** The same, counted as it is made: null as soon as it passes `maxBytes` (its JSON as an array, exactly) or
- * `maxChanges`, the rest never compared or counted (daybreak2's LIMIT-BFE-1). */
+ * `maxChanges`, the rest never compared or counted (the hardening review's LIMIT-BFE-1). */
 export function diffWithin(from: Map<string, Rec>, to: Map<string, Rec>, maxBytes: number, maxChanges: number): { changes: Change[]; bytes: number } | null {
   const out: Change[] = [];
   let bytes = 2;
@@ -344,7 +344,7 @@ export class EditChannel {
   private keptCopies: Kept[] = [];
   private nextKept = 1;
   /** everything held: unsaved and kept (LIMIT-9B5-1).  Changed only where state is made or released, never
-   * when it moves from unsaved to kept (daybreak2's check 1, astra's clarification) */
+   * when it moves from unsaved to kept (the hardening review's check 1, the correctness review's clarification) */
   private held = { bytes: 0, changes: 0 };
   private paused = false;
   private ended = false;
@@ -353,7 +353,7 @@ export class EditChannel {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private retryAt = 0;
   // (refreshes shown, and actions taken: an action taken while a refresh is still being shown was made on the board
-  // shown before it: astra's CORR-PICREF-2)
+  // shown before it: the correctness review's CORR-PICREF-2)
   private showGen = 0;
   private shownGen = 0;
   private saves = 0;
@@ -402,7 +402,7 @@ export class EditChannel {
     if (names.length) { tx.bytes += this.pictures!.extraBytes(names); tx.ready = false; }
     // (with its pictures' bytes, still within one edit: else never sent; undone at once, said)
     if (tx.bytes - 1 > EDIT_BOUNDS.messageBytes - envelopeBytes(this.revision)) return undo("**That change is too large to save here**, so it was undone.", changes.length);
-    // (both margins, before it is taken: daybreak2's check 4; paused, nothing new is taken, and what is held fits)
+    // (both margins, before it is taken: the hardening review's check 4; paused, nothing new is taken, and what is held fits)
     if (this.paused || this.held.bytes + tx.bytes > EDIT_BOUNDS.heldBytes || this.held.changes + changes.length > EDIT_BOUNDS.heldChanges) return undo("**Not saved:** waiting for the host to save your earlier changes.");
     this.unsaved.push(tx);
     this.saves++;
@@ -548,13 +548,13 @@ export class EditChannel {
     if (same && !note) return;
     // (the view, what the user's actions are taken against, becomes this board only once the editor shows it: an
     // action meanwhile was made on the board shown before, and is taken against that; this board is then shown
-    // again, with it: astra's CORR-PICREF-2)
+    // again, with it: the correctness review's CORR-PICREF-2)
     const g = ++this.showGen, savesAt = this.saves;
     const r = this.ui.show(d, note);
     if (!r || typeof (r as Promise<unknown>).then !== "function") { this.view = shown; return; }
     void (r as Promise<unknown>).then(() => {
       // (every board the editor shows becomes the view, the queued ones on the way too, never one older than a board
-      // shown already: astra's CORR-PICREF-2, two queued shows)
+      // shown already: the correctness review's CORR-PICREF-2, two queued shows)
       if (g < this.shownGen) return;
       this.shownGen = g;
       this.view = shown;
@@ -563,7 +563,7 @@ export class EditChannel {
     }, () => {});
   }
   /** The pictures the host's board names (its own state, never the frame's unsaved changes over it): those the host
-   * has (astra's CORR-PICREF-1). */
+   * has (the correctness review's CORR-PICREF-1). */
   hostPictures(): string[] {
     const im = this.host.get(keyOf({ type: "doc", page: "", id: "" }))?.images;
     return im && typeof im === "object" && !Array.isArray(im) ? Object.keys(im) : [];
@@ -616,7 +616,7 @@ export class EditChannel {
       return;
     }
     // (failed a check: those changes and the ones made on top of them, kept for download, moved there whole:
-    // the totals don't change, as nothing is released, astra's clarification)
+    // the totals don't change, as nothing is released, the correctness review's clarification)
     this.keep(message, this.unsaved.splice(0, this.unsaved.length));
     this.note("refused", { id, n });
     this.refresh(`**Your last changes couldn't be saved:** ${message}. They're kept for you to download.`);

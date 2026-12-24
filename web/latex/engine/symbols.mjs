@@ -1,7 +1,11 @@
 // Text-mode symbols (LaTeX kernel, textcomp, textgreek, gensymb, amssymb text forms) -> Unicode.
+// (the astronomy classes' journal abbreviations, \apj and the rest, by name: their text is the lazy journals chunk's,
+//  engine/journals.mjs, fetched when a document uses one)
+export const JOURNAL_NAMES = new Set("aj actaa araa apj apjl apjs ao apss aap aapr aaps azh baas caa jrasc memras mnras na pra prb prc prd pre prl pasa pasp pasj qjras skytel solphys sovast ssr zap nat iaucirc aplett bain fcp gca grl jcp jgr jqsrt memsai nphysa physrep physscr planss procspie jcap nar icarus rmxaa cjaa".split(" "));
 export const TEXT_SYMBOLS = {
-  // kernel
-  "&": "&", "%": "%", "$": "$", "#": "#", "_": "_", "{": "{", "}": "}", " ": " ", "@": "", "/": "", "-": "­",
+  // kernel (\<return> and \<tab>, a backslash ending a line or before a tab, are control spaces, as plain TeX and LaTeX define
+  //  \^^M and \^^I)
+  "&": "&", "%": "%", "$": "$", "#": "#", "_": "_", "{": "{", "}": "}", " ": " ", "\r": " ", "\t": " ", "@": "", "/": "", "-": "­",
   textbackslash: "\\", textasciitilde: "~", textasciicircum: "^", textunderscore: "_", textbar: "|", textless: "<", textgreater: ">",
   textbraceleft: "{", textbraceright: "}", textdollar: "$", textquotedbl: "\"", textquotesingle: "'", textasciigrave: "`",
   textquoteleft: "‘", textquoteright: "’", textquotedblleft: "“", textquotedblright: "”", quotedblbase: "„", quotesinglbase: "‚",
@@ -54,6 +58,6 @@ export const SIZES = { tiny: "sz-tiny", scriptsize: "sz-script", footnotesize: "
   Large: "sz-Large", LARGE: "sz-LARGE", huge: "sz-huge", Huge: "sz-Huge" };
 
 // colors: a fixed allowlist of names (xcolor base) -> CSS; \definecolor values are validated numbers
-export const COLORS = { black: "#000", white: "#fff", red: "#d00", green: "#080", blue: "#00c", cyan: "#0aa", magenta: "#c0c", yellow: "#cc0",
-  gray: "#808080", grey: "#808080", darkgray: "#404040", lightgray: "#bfbfbf", brown: "#963", lime: "#bf0", olive: "#880", orange: "#f80",
-  pink: "#fbb", purple: "#a0a", teal: "#088", violet: "#808" };
+export const COLORS = { black: "#000", white: "#fff", red: "#f00", green: "#0f0", blue: "#00f", cyan: "#0ff", magenta: "#f0f", yellow: "#ff0",
+  gray: "#808080", grey: "#808080", darkgray: "#404040", lightgray: "#bfbfbf", brown: "#bf8040", lime: "#bfff00", olive: "#808000", orange: "#ff8000",
+  pink: "#ffbfbf", purple: "#bf0040", teal: "#008080", violet: "#800080" };

@@ -1,0 +1,22 @@
+QQ^3 basis -> [ / (1, 0, 0), / (0, 1, 0), / (0, 0, 1) / ]
+kernel basis GF(2) -> [ / (1, 1, 1) / ]
+kernel basis GF(7) -> [ / (1, 0, 2), / (0, 1, 4) / ]
+basis in a tuple -> ([ / (1, 0), / (0, 1) / ], 5)
+basis element -> (0, 1)
+basis len -> 2
+basis list() -> [(1, 0), (0, 1)]
+eigenvectors_right QQ -> [(5, [ / (1, 1) / ], 1), (2, [ / (1, -2) / ], 1)]
+eigenvectors_left QQ -> [(5, [ / (1, 1/2) / ], 1), (2, [ / (1, -1) / ], 1)]
+eigenvectors_right repeated -> [(1, [ / (0, 0, 1) / ], 1), (2, [ / (1, 0, 0), / (0, 1, 0) / ], 2)]
+eigenvectors_right GF(5) -> [(3, [ / (1, 1) / ], 1), (1, [ / (1, 0) / ], 1)]
+eigenspaces_right QQ -> [ / (1, Vector space of degree 2 and dimension 2 over Rational Field / User basis matrix: / [1 0] / [0 1]) / ]
+eigenspaces_right two -> [ / (3, Vector space of degree 2 and dimension 1 over Rational Field / User basis matrix: / [1 1]), / (2, Vector space of degree 2 and dimension 1 over Rational Field / User basis matrix: / [1 0]) / ]
+eigenspaces_left QQ -> [ / (3, Vector space of degree 2 and dimension 1 over Rational Field / User basis matrix: / [0 1]), / (2, Vector space of degree 2 and dimension 1 over Rational Field / User basis matrix: / [ 1 -1]) / ]
+print basis -> '[\n(1, 0),\n(0, 1)\n]'
+copy of a GF basis -> (2, 2, True, True)
+copy of a QQ^2 basis -> (2, 2, True)
+repr of a copied basis -> [ / (1, 0), / (0, 1) / ]
+QQ kernel basis mutation -> 0
+QQ kernel gens extend -> 2
+deepcopy keeps the extension field -> (0, 0, True, 0, True)
+GF(4)^2 basis deepcopy -> True

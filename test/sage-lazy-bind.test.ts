@@ -1,5 +1,5 @@
 // The lazy-import shim's session binding (lib/_sage_lazy.py; plan-sage-lazy-chunks
-// r2 section 3, astra3's regression for ruling (A)): two Sage-enabled executions
+// r2 section 3, the correctness review's regression for ruling (A)): two Sage-enabled executions
 // as __main__ through compile.ts's execModule leave two live namespaces (the
 // first run's functions keep their own globals; sys.modules["__main__"] is the
 // second's).  Each init string binds its namespace, so a stub resolved from the

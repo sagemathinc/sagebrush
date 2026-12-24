@@ -1,0 +1,431 @@
+Real Double Field (2, 2) [(0.0, 1.0), (1.0, 0.0)] [['1', '0'], ['1e-20', '1']] [['1', '1'], ['0', '1']] True True True True Full MatrixSpace of 2 by 2 dense matrices over Real Double Field
+Real Double Field (3, 3) [(0.0, 0.0, 1.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)] [['1', '0', '0'], ['-1', '1', '0'], ['-3.333333333e-21', '0.1666666667', '1']] [['-3', '1', '1'], ['0', '6', '8'], ['0', '0', '0.6666666667']] True True True True Full MatrixSpace of 3 by 3 dense matrices over Real Double Field
+Real Double Field (2, 2) [(0.0, 1.0), (1.0, 0.0)] [['1', '0'], ['0', '1']] [['2', '3'], ['0', '1']] True True True True Full MatrixSpace of 2 by 2 dense matrices over Real Double Field
+Real Double Field (2, 3) [(0.0, 1.0), (1.0, 0.0)] [['1', '0'], ['0.25', '1']] [['4', '5', '6'], ['0', '0.75', '1.5']] True True True True Full MatrixSpace of 2 by 3 dense matrices over Real Double Field
+Real Double Field (2, 2) [(1.0, 0.0), (0.0, 1.0)] [['1', '0'], ['0', '1']] [['0', '0'], ['0', '0']] True True True True Full MatrixSpace of 2 by 2 dense matrices over Real Double Field
+Real Double Field (4, 4) [(0.0, 1.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0), (1.0, 0.0, 0.0, 0.0), (0.0, 0.0, 1.0, 0.0)] [['1', '0', '0', '0'], ['-0.25', '1', '0', '0'], ['-0.5', '-0.88', '1', '0'], ['-0.125', '-0.22', '-0.1502463054', '1']] [['-8', '3', '0', '2'], ['0', '-6.25', '1', '0.5'], ['0', '0', '-8.12', '2.44'], ['0', '0', '0', '1.726600985']] True True True True Full MatrixSpace of 4 by 4 dense matrices over Real Double Field
+Complex Double Field (2, 2) [(0.0, 1.0), (1.0, 0.0)] [['1', '0'], ['1e-20', '1']] [['1', '1'], ['0', '1']] True True True True Full MatrixSpace of 2 by 2 dense matrices over Complex Double Field
+Complex Double Field (3, 3) [(0.0, 0.0, 1.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)] [['1', '0', '0'], ['-1', '1', '0'], ['-3.333333333e-21', '0.1666666667', '1']] [['-3', '1', '1'], ['0', '6', '8'], ['0', '0', '0.6666666667']] True True True True Full MatrixSpace of 3 by 3 dense matrices over Complex Double Field
+Complex Double Field (2, 2) [(0.0, 1.0), (1.0, 0.0)] [['1', '0'], ['0', '1']] [['2', '3'], ['0', '1']] True True True True Full MatrixSpace of 2 by 2 dense matrices over Complex Double Field
+Complex Double Field (2, 3) [(0.0, 1.0), (1.0, 0.0)] [['1', '0'], ['0.25', '1']] [['4', '5', '6'], ['0', '0.75', '1.5']] True True True True Full MatrixSpace of 2 by 3 dense matrices over Complex Double Field
+Complex Double Field (2, 2) [(1.0, 0.0), (0.0, 1.0)] [['1', '0'], ['0', '1']] [['0', '0'], ['0', '0']] True True True True Full MatrixSpace of 2 by 2 dense matrices over Complex Double Field
+Complex Double Field (4, 4) [(0.0, 1.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0), (1.0, 0.0, 0.0, 0.0), (0.0, 0.0, 1.0, 0.0)] [['1', '0', '0', '0'], ['-0.25', '1', '0', '0'], ['-0.5', '-0.88', '1', '0'], ['-0.125', '-0.22', '-0.1502463054', '1']] [['-8', '3', '0', '2'], ['0', '-6.25', '1', '0.5'], ['0', '0', '-8.12', '2.44'], ['0', '0', '0', '1.726600985']] True True True True Full MatrixSpace of 4 by 4 dense matrices over Complex Double Field
+(1.0, 1.0, 1.0)
+[(0.0, 1.0), (1.0, 0.0)] [['1', '0'], ['0.8571428571-0.8571428571j', '1']] [['0.7+0.7j', '3'], ['0', '-0.5714285714+2.571428571j']]
+[(1.0, 0.0), (0.0, 1.0)] [['1', '0'], ['0+1j', '1']] [['1', '2'], ['0', '3-2j']]
+RDF LU pivot | ERR TypeError LU() got an unexpected keyword argument 'pivot'
+RDF LU format | ERR TypeError LU() got an unexpected keyword argument 'format'
+LU over Real Field with 53 bits of precision | ERR TypeError base ring of the matrix must be exact, not Real Field with 53 bits of precision
+LU over Real Field with 64 bits of precision | ERR TypeError base ring of the matrix must be exact, not Real Field with 64 bits of precision
+LU over Complex Field with 53 bits of precision | ERR TypeError base ring of the matrix must be exact, not Complex Field with 53 bits of precision
+LU over Complex Field with 80 bits of precision | ERR TypeError base ring of the matrix must be exact, not Complex Field with 80 bits of precision
+64 (-1.00000000000000000, 1.00000000000000000) 0.000000000000000000 1.00000000000000000
+64 [8.27180612553027675e-25, -7.70371977754894341e-34] 0.000000000000000000
+64 [0.000000000000000000, 0.000000000000000000, 0.000000000000000000, 0.000000000000000000] Full MatrixSpace of 2 by 2 dense matrices over Real Field with 64 bits of precision
+64 True [-1/1208925819614629174706176, 1208925819614629174706176, 1/1208925819614629174706176, -1/1073741824]
+64 [(1.00000000000000000, 0.000000000000000000, 1.00000000000000000), (0.000000000000000000, 1.00000000000000000, 1.00000000000000000)]
+100 (-1.0000000000000000000000000000, 1.0000000000000000000000000000) 0.00000000000000000000000000000 1.0000000000000000000000000000
+100 [1.2037062152420224081599862141e-35, -1.1210387714598536567389836666e-44] 0.00000000000000000000000000000
+100 [0.00000000000000000000000000000, 0.00000000000000000000000000000, 0.00000000000000000000000000000, 0.00000000000000000000000000000] Full MatrixSpace of 2 by 2 dense matrices over Real Field with 100 bits of precision
+100 True [-1/83076749736557242056487941267521536, 83076749736557242056487941267521536, 1/83076749736557242056487941267521536, -1/1073741824]
+100 [(1.0000000000000000000000000000, 0.00000000000000000000000000000, 1.0000000000000000000000000000), (0.00000000000000000000000000000, 1.0000000000000000000000000000, 1.0000000000000000000000000000)]
+200 (-1.0000000000000000000000000000000000000000000000000000000000, 1.0000000000000000000000000000000000000000000000000000000000) 0.00000000000000000000000000000000000000000000000000000000000 1.0000000000000000000000000000000000000000000000000000000000
+200 [9.4955677457597987474732422695619571542209658336199449662798e-66, -8.8434366004167112963956243075076091608227843731827521382643e-75] 0.00000000000000000000000000000000000000000000000000000000000
+200 [0.00000000000000000000000000000000000000000000000000000000000, 0.00000000000000000000000000000000000000000000000000000000000, 0.00000000000000000000000000000000000000000000000000000000000, 0.00000000000000000000000000000000000000000000000000000000000] Full MatrixSpace of 2 by 2 dense matrices over Real Field with 200 bits of precision
+200 True [-1/105312291668557186697918027683670432318895095400549111254310977536, 105312291668557186697918027683670432318895095400549111254310977536, 1/105312291668557186697918027683670432318895095400549111254310977536, -1/1073741824]
+200 [(1.0000000000000000000000000000000000000000000000000000000000, 0.00000000000000000000000000000000000000000000000000000000000, 1.0000000000000000000000000000000000000000000000000000000000), (0.00000000000000000000000000000000000000000000000000000000000, 1.0000000000000000000000000000000000000000000000000000000000, 1.0000000000000000000000000000000000000000000000000000000000)]
+singular solve | (1.00000000000000000, 0.000000000000000000)
+singular inverse | ERR ZeroDivisionError input matrix must be nonsingular
+singular det | 0.000000000000000000
+[(1.00000000000000, 0.000000000000000, 1.00000000000000), (0.000000000000000, 1.00000000000000, 1.00000000000000)]
+53 RNDU [1, 1, 1, 1, 1, 1] Vector space of dimension 1 over Real Field with 53 bits of precision and rounding RNDU
+53 RNDD [-1, -1, -1, -1, -1, -1] Vector space of dimension 1 over Real Field with 53 bits of precision and rounding RNDD
+53 RNDZ [-1, -1, -1, -1, -1, -1] Vector space of dimension 1 over Real Field with 53 bits of precision and rounding RNDZ
+53 RNDN [-1, -1, -1, -1, -1, -1] Vector space of dimension 1 over Real Field with 53 bits of precision
+40 RNDU [1, 1, 1, 1, 1, 1] Vector space of dimension 1 over Real Field with 40 bits of precision and rounding RNDU
+40 RNDD [-1, -1, -1, -1, -1, -1] Vector space of dimension 1 over Real Field with 40 bits of precision and rounding RNDD
+40 RNDZ [-1, -1, -1, -1, -1, -1] Vector space of dimension 1 over Real Field with 40 bits of precision and rounding RNDZ
+40 RNDN [1, 1, 1, 1, 1, -1] Vector space of dimension 1 over Real Field with 40 bits of precision
+24 RNDU [1, 1, 1, 1, 1, 1] Vector space of dimension 1 over Real Field with 24 bits of precision and rounding RNDU
+24 RNDD [-1, -1, -1, -1, -1, -1] Vector space of dimension 1 over Real Field with 24 bits of precision and rounding RNDD
+24 RNDZ [-1, -1, -1, -1, -1, -1] Vector space of dimension 1 over Real Field with 24 bits of precision and rounding RNDZ
+24 RNDN [1, 1, 1, 1, 1, 1] Vector space of dimension 1 over Real Field with 24 bits of precision
+R100 R20 Real Field with 20 bits of precision Real Field with 20 bits of precision Real Field with 20 bits of precision ['0.2000000477', '0.4000000954'] ['0.2000000477', '0.4000000954']
+R100 RR Real Field with 53 bits of precision Real Field with 53 bits of precision Real Field with 53 bits of precision ['0.2', '0.4'] ['0.2', '0.4']
+R100 RDF Real Double Field Real Double Field Real Double Field ['0.2', '0.4'] ['0.2', '0.4']
+R100 R40 Real Field with 40 bits of precision Real Field with 40 bits of precision Real Field with 40 bits of precision ['0.2', '0.4'] ['0.2', '0.4']
+R20 R100 Real Field with 20 bits of precision Real Field with 20 bits of precision Real Field with 20 bits of precision ['0.2000000477', '0.4000000954'] ['0.2000000477', '0.4000000954']
+R20 RR Real Field with 20 bits of precision Real Field with 20 bits of precision Real Field with 20 bits of precision ['0.2000000477', '0.4000000954'] ['0.2000000477', '0.4000000954']
+R20 RDF Real Field with 20 bits of precision Real Field with 20 bits of precision Real Field with 20 bits of precision ['0.2000000477', '0.4000000954'] ['0.2000000477', '0.4000000954']
+R20 R40 Real Field with 20 bits of precision Real Field with 20 bits of precision Real Field with 20 bits of precision ['0.2000000477', '0.4000000954'] ['0.2000000477', '0.4000000954']
+RR R100 Real Field with 53 bits of precision Real Field with 53 bits of precision Real Field with 53 bits of precision ['0.2', '0.4'] ['0.2', '0.4']
+RR R20 Real Field with 20 bits of precision Real Field with 20 bits of precision Real Field with 20 bits of precision ['0.2000000477', '0.4000000954'] ['0.2000000477', '0.4000000954']
+RR RDF Real Field with 53 bits of precision Real Field with 53 bits of precision Real Field with 53 bits of precision ['0.2', '0.4'] ['0.2', '0.4']
+RR R40 Real Field with 40 bits of precision Real Field with 40 bits of precision Real Field with 40 bits of precision ['0.2', '0.4'] ['0.2', '0.4']
+RDF R100 Real Double Field Real Double Field Real Double Field ['0.2', '0.4'] ['0.2', '0.4']
+RDF R20 Real Field with 20 bits of precision Real Field with 20 bits of precision Real Field with 20 bits of precision ['0.2000000477', '0.4000000954'] ['0.2000000477', '0.4000000954']
+RDF RR Real Double Field Real Double Field Real Double Field ['0.2', '0.4'] ['0.2', '0.4']
+RDF R40 Real Field with 40 bits of precision Real Field with 40 bits of precision Real Field with 40 bits of precision ['0.2', '0.4'] ['0.2', '0.4']
+R40 R100 Real Field with 40 bits of precision Real Field with 40 bits of precision Real Field with 40 bits of precision ['0.2', '0.4'] ['0.2', '0.4']
+R40 R20 Real Field with 20 bits of precision Real Field with 20 bits of precision Real Field with 20 bits of precision ['0.2000000477', '0.4000000954'] ['0.2000000477', '0.4000000954']
+R40 RR Real Field with 40 bits of precision Real Field with 40 bits of precision Real Field with 40 bits of precision ['0.2', '0.4'] ['0.2', '0.4']
+R40 RDF Real Field with 40 bits of precision Real Field with 40 bits of precision Real Field with 40 bits of precision ['0.2', '0.4'] ['0.2', '0.4']
+Full MatrixSpace of 1 by 1 dense matrices over Real Field with 20 bits of precision 699051/2097152
+Full MatrixSpace of 1 by 1 dense matrices over Real Field with 100 bits of precision
+Real Double Field 1 (1, 0) (0, 1) (1, 0)
+Real Double Field 2 (2, 0) (0, 2) (2, 0)
+Real Double Field 3 (3, 0) (0, 3) (3, 0)
+Complex Double Field 1 (1, 0) (0, 1) (1, 0)
+Complex Double Field 2 (2, 0) (0, 2) (2, 0)
+Complex Double Field 3 (3, 0) (0, 3) (3, 0)
+Real Field with 53 bits of precision 1 (1, 0) (0, 1) (1, 0)
+Real Field with 53 bits of precision 2 (2, 0) (0, 2) (2, 0)
+Real Field with 53 bits of precision 3 (3, 0) (0, 3) (3, 0)
+Real Field with 100 bits of precision 1 (1, 0) (0, 1) (1, 0)
+Real Field with 100 bits of precision 2 (2, 0) (0, 2) (2, 0)
+Real Field with 100 bits of precision 3 (3, 0) (0, 3) (3, 0)
+Full MatrixSpace of 1 by 1 dense matrices over Real Double Field ['1'] [['1']] True True
+Full MatrixSpace of 2 by 2 dense matrices over Real Double Field ['-0.3722813233', '5.372281323'] [['-0.9093767091', '0.4159735579'], ['-0.565767465', '-0.8245648401']] True True
+Full MatrixSpace of 2 by 2 dense matrices over Complex Double Field ['0+1j', '0-1j'] [['0.7071067812', '0-0.7071067812j'], ['0.7071067812', '0+0.7071067812j']] True True
+Full MatrixSpace of 2 by 2 dense matrices over Real Double Field ['5', '2'] [['0.894427191', '0.4472135955'], ['-0.7071067812', '0.7071067812']] True True
+det RU 0 | 0.000000000000000
+rank RU 0 | 2
+inverse RU 0 | [-1.12589990684262e15, 1.12589990684263e15, 1.12589990684263e15, -1.12589990684262e15]
+echelon RU 0 | [1.00000000000001, 0.000000000000000, -8.88178419700125e-16, 1.00000000000000]
+det RU 1 | 0.000000000000000
+rank RU 1 | 2
+inverse RU 1 | [-1.40737488355328e14, 1.40737488355329e14, 1.40737488355328e14, -1.40737488355328e14]
+echelon RU 1 | [1.00000000000001, 0.000000000000000, -7.10542735760100e-15, 1.00000000000000]
+det RU 2 | 0.000000000000000
+rank RU 2 | 3
+inverse RU 2 | [4.50359962737050e15, -9.00719925474099e15, 4.50359962737051e15, -9.00719925474097e15, 1.80143985094820e16, -9.00719925474099e15, 4.50359962737049e15, -9.00719925474099e15, 4.50359962737050e15]
+echelon RU 2 | [1.00000000000001, -2.22044604925031e-16, 0.000000000000000, -2.22044604925031e-16, 1.00000000000001, 0.000000000000000, -8.88178419700125e-16, -5.55111512312578e-17, 1.00000000000000]
+det RU 3 | 0.000000000000000
+rank RU 3 | 2
+det RU 4 | 0.000000000000000
+rank RU 4 | 2
+det RU 5 | -0.000000000000000
+rank RU 5 | 2
+det RU 6 | -3.63797880709171e-12
+rank RU 6 | 4
+det RU 7 | -0.09523809524
+rank RU 7 | 4
+det RU 8 | -0.0280952381
+rank RU 8 | 3
+inverse RU 8 | ['-0.5084745763', '-0.05084745763', '3.559322034', '-73.05084746', '2.694915254', '21.3559322', '52.20338983', '-1.779661017', '-15.42372881']
+echelon RU 8 | [1.00000000000001, -5.55111512312578e-17, -1.73472347597680e-18, -5.55111512312578e-17, 1.00000000000001, -2.22044604925031e-16, -1.38777878078144e-17, -2.77555756156289e-17, 1.00000000000001]
+det RD 0 | -0.000000000000000
+rank RD 0 | 1
+inverse RD 0 | ERR ZeroDivisionError input matrix must be nonsingular
+echelon RD 0 | [0.999999999999999, 0.999999999999999, -0.000000000000000, -0.000000000000000]
+det RD 1 | -0.000000000000000
+rank RD 1 | 1
+inverse RD 1 | ERR ZeroDivisionError input matrix must be nonsingular
+echelon RD 1 | [0.999999999999999, 0.999999999999999, -0.000000000000000, -0.000000000000000]
+det RD 2 | -0.000000000000000
+rank RD 2 | 2
+inverse RD 2 | ERR ZeroDivisionError input matrix must be nonsingular
+echelon RD 2 | [0.999999999999999, -0.000000000000000, -1.00000000000000, 1.11022302462515e-16, 0.999999999999999, 1.99999999999999, 4.44089209850062e-16, -0.000000000000000, -0.000000000000000]
+det RD 3 | -0.000000000000000
+rank RD 3 | 1
+det RD 4 | -0.000000000000000
+rank RD 4 | 1
+det RD 5 | 0.000000000000000
+rank RD 5 | 1
+det RD 6 | -0.000000000000000
+rank RD 6 | 4
+det RD 7 | -0.09523809524
+rank RD 7 | 4
+det RD 8 | -0.0280952381
+rank RD 8 | 3
+inverse RD 8 | ['-0.5084745763', '-0.05084745763', '3.559322034', '-73.05084746', '2.694915254', '21.3559322', '52.20338983', '-1.779661017', '-15.42372881']
+echelon RD 8 | [0.999999999999999, -0.000000000000000, -0.000000000000000, 5.55111512312578e-17, 0.999999999999999, -0.000000000000000, 1.38777878078144e-17, -0.000000000000000, 0.999999999999999]
+det R64 0 | 0.000000000000000000
+rank R64 0 | 1
+inverse R64 0 | ERR ZeroDivisionError input matrix must be nonsingular
+echelon R64 0 | [1.00000000000000000, 1.00000000000000000, 0.000000000000000000, 0.000000000000000000]
+det R64 1 | 0.000000000000000000
+rank R64 1 | 2
+inverse R64 1 | [2.88230376151711744e17, -2.88230376151711744e17, -2.88230376151711744e17, 2.88230376151711744e17]
+echelon R64 1 | [1.00000000000000000, 0.000000000000000000, 3.46944695195361419e-18, 1.00000000000000000]
+det R64 2 | 0.000000000000000000
+rank R64 2 | 2
+inverse R64 2 | ERR ZeroDivisionError input matrix must be nonsingular
+echelon R64 2 | [1.00000000000000000, 0.000000000000000000, -1.00000000000000000, 0.000000000000000000, 1.00000000000000000, 2.00000000000000000, 0.000000000000000000, 0.000000000000000000, 0.000000000000000000]
+det R64 3 | 0.000000000000000000
+rank R64 3 | 1
+det R64 4 | 0.000000000000000000
+rank R64 4 | 2
+det R64 5 | -0.000000000000000000
+rank R64 5 | 1
+det R64 6 | 1.77635683940025046e-15
+rank R64 6 | 3
+det R64 7 | -0.09523809524
+rank R64 7 | 4
+det R64 8 | -0.0280952381
+rank R64 8 | 3
+inverse R64 8 | ['-0.5084745763', '-0.05084745763', '3.559322034', '-73.05084746', '2.694915254', '21.3559322', '52.20338983', '-1.779661017', '-15.42372881']
+echelon R64 8 | [1.00000000000000000, 0.000000000000000000, 0.000000000000000000, 0.000000000000000000, 1.00000000000000000, 0.000000000000000000, 0.000000000000000000, 0.000000000000000000, 1.00000000000000000]
+det R100 0 | 0.00000000000000000000000000000
+rank R100 0 | 1
+inverse R100 0 | ERR ZeroDivisionError input matrix must be nonsingular
+echelon R100 0 | [1.0000000000000000000000000000, 1.0000000000000000000000000000, 0.00000000000000000000000000000, 0.00000000000000000000000000000]
+det R100 1 | 0.00000000000000000000000000000
+rank R100 1 | 1
+inverse R100 1 | ERR ZeroDivisionError input matrix must be nonsingular
+echelon R100 1 | [1.0000000000000000000000000000, 1.0000000000000000000000000000, 0.00000000000000000000000000000, 0.00000000000000000000000000000]
+det R100 2 | 0.00000000000000000000000000000
+rank R100 2 | 2
+inverse R100 2 | ERR ZeroDivisionError input matrix must be nonsingular
+echelon R100 2 | [1.0000000000000000000000000000, 0.00000000000000000000000000000, -1.0000000000000000000000000000, 0.00000000000000000000000000000, 1.0000000000000000000000000000, 2.0000000000000000000000000000, 0.00000000000000000000000000000, 0.00000000000000000000000000000, 0.00000000000000000000000000000]
+det R100 3 | 0.00000000000000000000000000000
+rank R100 3 | 1
+det R100 4 | 0.00000000000000000000000000000
+rank R100 4 | 1
+det R100 5 | -0.00000000000000000000000000000
+rank R100 5 | 1
+det R100 6 | 0.00000000000000000000000000000
+rank R100 6 | 3
+det R100 7 | -0.09523809524
+rank R100 7 | 4
+det R100 8 | -0.0280952381
+rank R100 8 | 3
+inverse R100 8 | ['-0.5084745763', '-0.05084745763', '3.559322034', '-73.05084746', '2.694915254', '21.3559322', '52.20338983', '-1.779661017', '-15.42372881']
+echelon R100 8 | [1.0000000000000000000000000000, 0.00000000000000000000000000000, 0.00000000000000000000000000000, 0.00000000000000000000000000000, 1.0000000000000000000000000000, 0.00000000000000000000000000000, 0.00000000000000000000000000000, 0.00000000000000000000000000000, 1.0000000000000000000000000000]
+det RZ64 0 | 0.000000000000000000
+rank RZ64 0 | 2
+inverse RZ64 0 | [2.30584300921369395e18, -2.30584300921369395e18, -2.30584300921369395e18, 2.30584300921369395e18]
+echelon RZ64 0 | [0.999999999999999999, 0.000000000000000000, 4.33680868994201773e-19, 1.00000000000000000]
+det RZ64 1 | 0.000000000000000000
+rank RZ64 1 | 2
+inverse RZ64 1 | [2.88230376151711743e17, -2.88230376151711743e17, -2.88230376151711743e17, 2.88230376151711744e17]
+echelon RZ64 1 | [0.999999999999999999, 0.000000000000000000, 3.46944695195361418e-18, 1.00000000000000000]
+det RZ64 2 | 0.000000000000000000
+rank RZ64 2 | 3
+inverse RZ64 2 | [-9.22337203685477580e18, 1.84467440737095516e19, -9.22337203685477580e18, 1.84467440737095516e19, -3.68934881474191032e19, 1.84467440737095516e19, -9.22337203685477580e18, 1.84467440737095516e19, -9.22337203685477580e18]
+echelon RZ64 2 | [0.999999999999999999, 1.08420217248550443e-19, 0.000000000000000000, 5.42101086242752217e-20, 0.999999999999999999, 0.000000000000000000, 2.16840434497100886e-19, 2.71050543121376108e-20, 1.00000000000000000]
+det RZ64 3 | 0.000000000000000000
+rank RZ64 3 | 2
+det RZ64 4 | 0.000000000000000000
+rank RZ64 4 | 2
+det RZ64 5 | -0.000000000000000000
+rank RZ64 5 | 2
+det RZ64 6 | 1.77635683940025046e-15
+rank RZ64 6 | 4
+det RZ64 7 | -0.09523809524
+rank RZ64 7 | 4
+det RZ64 8 | -0.0280952381
+rank RZ64 8 | 3
+inverse RZ64 8 | ['-0.5084745763', '-0.05084745763', '3.559322034', '-73.05084746', '2.694915254', '21.3559322', '52.20338983', '-1.779661017', '-15.42372881']
+echelon RZ64 8 | [0.999999999999999999, 2.71050543121376108e-20, 8.47032947254300339e-22, 2.71050543121376108e-20, 0.999999999999999999, 1.08420217248550443e-19, 6.77626357803440271e-21, 1.35525271560688054e-20, 0.999999999999999999]
+det 5x5 | -0.000000000000000000
+det 13x13 | True
+det 4x4 | 0.000000000000000000
+det 2^-110 | -8.27180612553027675e-25
+inverse 2^-110 | [-1.00000000000000000, 1.20892581961462917e24, 1.00000000000000000, -9.31322574615478516e-10]
+echelon R64 0 1 [1.00000000000000000, 1.00000000000000000, 0.000000000000000000, 0.000000000000000000] 1
+echelon RU 0 1 [1.00000000000000, 1.00000000000000, 0.000000000000000, 0.000000000000000] 1
+echelon RR 0 1 [1.00000000000000, 1.00000000000000, 0.000000000000000, 0.000000000000000] 1
+echelon R64 1 2 [1.00000000000000000, 0.000000000000000000, 5.42101086242752217e-20, 1.00000000000000000] 0
+echelon RU 1 2 [1.00000000000001, 0.000000000000000, -2.22044604925031e-16, 1.00000000000000] 0
+echelon RR 1 1 [1.00000000000000, 1.00000000000000, 0.000000000000000, 0.000000000000000] 1
+echelon R64 2 1 [1.00000000000000000, 3.00000000000000000, 0.000000000000000000, 0.000000000000000000] 1
+echelon RU 2 1 [1.00000000000000, 3.00000000000000, 0.000000000000000, 0.000000000000000] 1
+echelon RR 2 1 [1.00000000000000, 3.00000000000000, 0.000000000000000, 0.000000000000000] 1
+echelon R64 3 2 [1.00000000000000000, 0.000000000000000000, -99.0000000000000000, 0.000000000000000000, 1.00000000000000000, 199.000000000000000] 1
+echelon RU 3 2 [1.00000000000000, 0.000000000000000, -99.0000000000000, 0.000000000000000, 1.00000000000000, 199.000000000000] 1
+echelon RR 3 2 [1.00000000000000, 0.000000000000000, -99.0000000000000, 0.000000000000000, 1.00000000000000, 199.000000000000] 1
+echelon R64 4 2 [1.00000000000000000, 0.000000000000000000, 0.000000000000000000, 1.00000000000000000] 0
+echelon RU 4 2 [1.00000000000000, -1.11022302462515e-16, 0.000000000000000, 1.00000000000001] 0
+echelon RR 4 2 [1.00000000000000, 0.000000000000000, 0.000000000000000, 1.00000000000000] 0
+echelon R64 5 3 [1.00000000000000000, 0.000000000000000000, 0.000000000000000000, -2.00000000000000000, 1.08420217248550443e-19, 0.000000000000000000, 1.00000000000000000, 0.000000000000000000, -2.00000000000000000, -2.00000000000000000, 0.000000000000000000, 0.000000000000000000, 1.00000000000000000, -1.00000000000000000, -2.00000000000000000, 0.000000000000000000, 0.000000000000000000, 0.000000000000000000, 0.000000000000000000, 0.000000000000000000] 2
+echelon RU 5 4 [1.00000000000001, 2.22044604925032e-16, 0.000000000000000, 0.000000000000000, 2.50000000000001, 2.77555756156290e-17, 1.00000000000001, 0.000000000000000, 0.000000000000000, 0.500000000000001, -4.44089209850062e-16, -2.22044604925031e-16, 1.00000000000000, 0.000000000000000, -0.749999999999999, 2.22044604925032e-16, -2.22044604925031e-16, 0.000000000000000, 1.00000000000000, 1.25000000000000] 1
+echelon RR 5 4 [1.00000000000000, 0.000000000000000, 0.000000000000000, 0.000000000000000, -2.22044604925031e-16, 0.000000000000000, 1.00000000000000, 0.000000000000000, 0.000000000000000, -2.00000000000000, 0.000000000000000, 0.000000000000000, 1.00000000000000, 0.000000000000000, -2.00000000000000, 0.000000000000000, 0.000000000000000, 0.000000000000000, 1.00000000000000, -0.000000000000000] 1
+echelon R64 6 2 [1.00000000000000000, 0.000000000000000000, 0.000000000000000000, 0.000000000000000000, 1.00000000000000000, 1.00000000000000000, 0.000000000000000000, 0.000000000000000000, 0.000000000000000000] 1
+echelon RU 6 2 [1.00000000000000, 0.000000000000000, 0.000000000000000, 0.000000000000000, 1.00000000000000, 1.00000000000000, 0.000000000000000, 0.000000000000000, 0.000000000000000] 1
+echelon RR 6 2 [1.00000000000000, 0.000000000000000, 0.000000000000000, 0.000000000000000, 1.00000000000000, 1.00000000000000, 0.000000000000000, 0.000000000000000, 0.000000000000000] 1
+RDF echelon [(1.0, 1.0), (0.0, 0.0)] [(1.0, 1.0), (0.0, 0.0)]
+tall RU64 | (1.00000000000000000)
+tall2 RU64 | (1.00000000000000001)
+wide RU64 | (1.00000000000000000, 0.000000000000000000)
+square RU64 | (0.500000000000000000, 0.000000000000000000)
+tall left RU64 | (1.00000000000000000)
+tall RU | (1.00000000000000)
+tall2 RU | (1.00000000000001)
+wide RU | (1.00000000000000, 0.000000000000000)
+square RU | (0.500000000000000, 0.000000000000000)
+tall left RU | (1.00000000000000)
+tall R64 | (1.00000000000000000)
+tall2 R64 | (1.00000000000000000)
+wide R64 | (1.00000000000000000, 0.000000000000000000)
+square R64 | (0.500000000000000000, 0.000000000000000000)
+tall left R64 | (1.00000000000000000)
+tall RD80 | (1.0000000000000000000000)
+tall2 RD80 | (0.99999999999999999999999)
+wide RD80 | (1.0000000000000000000000, 0.00000000000000000000000)
+square RD80 | (0.50000000000000000000000, 0.00000000000000000000000)
+tall left RD80 | (1.0000000000000000000000)
+graded solve | (-1.00000000000000000, 1.00000000000000000)
+3x3 solve | ['10.06779661', '-3.593220339', '2.372881356']
+RDF CDF right | Vector space of dimension 1 over Complex Double Field
+RDF CDF left | Vector space of dimension 1 over Complex Double Field
+Real Double Field Complex Double Field Complex Double Field Complex Double Field Complex Double Field Complex Double Field
+['0.2+0.6j', '0.6-0.2j'] ['0.2+0.6j', '0.6-0.2j'] ['0.2+0.6j', '0-0.2j', '0.6-0.2j', '0+0.4j'] ['0.6+0.6j', '-0.2-0.2j', '1.2-0.2j', '-0.4+0.4j']
+Real Field with 53 bits of precision Complex Double Field Complex Double Field Complex Double Field Complex Double Field Complex Double Field
+['0.2+0.6j', '0.6-0.2j'] ['0.2+0.6j', '0.6-0.2j'] ['0.2+0.6j', '0-0.2j', '0.6-0.2j', '0+0.4j'] ['0.6+0.6j', '-0.2-0.2j', '1.2-0.2j', '-0.4+0.4j']
+Real Double Field Complex Field with 53 bits of precision Complex Field with 53 bits of precision Complex Field with 53 bits of precision Complex Field with 53 bits of precision Complex Field with 53 bits of precision
+['0.2+0.6j', '0.6-0.2j'] ['0.2+0.6j', '0.6-0.2j'] ['0.2+0.6j', '0-0.2j', '0.6-0.2j', '0+0.4j'] ['0.6+0.6j', '-0.2-0.2j', '1.2-0.2j', '-0.4+0.4j']
+Real Field with 100 bits of precision Complex Double Field Complex Double Field Complex Double Field Complex Double Field Complex Double Field
+['0.2+0.6j', '0.6-0.2j'] ['0.2+0.6j', '0.6-0.2j'] ['0.2+0.6j', '0-0.2j', '0.6-0.2j', '0+0.4j'] ['0.6+0.6j', '-0.2-0.2j', '1.2-0.2j', '-0.4+0.4j']
+RU53 RU24 Real Field with 24 bits of precision and rounding RNDU True 0.3333333433
+RU53 R24 Real Field with 24 bits of precision True 0.3333333433
+RU53 RD53 Real Field with 53 bits of precision and rounding RNDU True 0.3333333333
+RU53 RR Real Field with 53 bits of precision and rounding RNDU True 0.3333333333
+RU53 RDF Real Field with 53 bits of precision and rounding RNDU True 0.3333333333
+RU53 RD100 Real Field with 53 bits of precision and rounding RNDU True 0.3333333333
+RU53 RZ64 Real Field with 53 bits of precision and rounding RNDU True 0.3333333333
+RU24 RU53 Real Field with 24 bits of precision and rounding RNDU True 0.3333333433
+RU24 R24 Real Field with 24 bits of precision and rounding RNDU True 0.3333333433
+RU24 RD53 Real Field with 24 bits of precision and rounding RNDU True 0.3333333433
+RU24 RR Real Field with 24 bits of precision and rounding RNDU True 0.3333333433
+RU24 RDF Real Field with 24 bits of precision and rounding RNDU True 0.3333333433
+RU24 RD100 Real Field with 24 bits of precision and rounding RNDU True 0.3333333433
+RU24 RZ64 Real Field with 24 bits of precision and rounding RNDU True 0.3333333433
+R24 RU53 Real Field with 24 bits of precision True 0.3333333433
+R24 RU24 Real Field with 24 bits of precision True 0.3333333433
+R24 RD53 Real Field with 24 bits of precision True 0.3333333433
+R24 RD100 Real Field with 24 bits of precision True 0.3333333433
+R24 RZ64 Real Field with 24 bits of precision True 0.3333333433
+RD53 RU53 Real Field with 53 bits of precision and rounding RNDD True 0.3333333333
+RD53 RU24 Real Field with 24 bits of precision and rounding RNDU True 0.3333333433
+RD53 R24 Real Field with 24 bits of precision True 0.3333333433
+RD53 RR Real Field with 53 bits of precision and rounding RNDD True 0.3333333333
+RD53 RDF Real Field with 53 bits of precision and rounding RNDD True 0.3333333333
+RD53 RD100 Real Field with 53 bits of precision and rounding RNDD True 0.3333333333
+RD53 RZ64 Real Field with 53 bits of precision and rounding RNDD True 0.3333333333
+RR RU53 Real Field with 53 bits of precision True 0.3333333333
+RR RU24 Real Field with 24 bits of precision and rounding RNDU True 0.3333333433
+RR RD53 Real Field with 53 bits of precision True 0.3333333333
+RR RD100 Real Field with 53 bits of precision True 0.3333333333
+RR RZ64 Real Field with 53 bits of precision True 0.3333333333
+RDF RU53 Real Double Field True 0.3333333333
+RDF RU24 Real Field with 24 bits of precision and rounding RNDU True 0.3333333433
+RDF RD53 Real Double Field True 0.3333333333
+RDF RD100 Real Double Field True 0.3333333333
+RDF RZ64 Real Double Field True 0.3333333333
+RD100 RU53 Real Field with 53 bits of precision and rounding RNDU True 0.3333333333
+RD100 RU24 Real Field with 24 bits of precision and rounding RNDU True 0.3333333433
+RD100 R24 Real Field with 24 bits of precision True 0.3333333433
+RD100 RD53 Real Field with 53 bits of precision and rounding RNDD True 0.3333333333
+RD100 RR Real Field with 53 bits of precision True 0.3333333333
+RD100 RDF Real Double Field True 0.3333333333
+RD100 RZ64 Real Field with 64 bits of precision and rounding RNDZ True 0.3333333333
+RZ64 RU53 Real Field with 53 bits of precision and rounding RNDU True 0.3333333333
+RZ64 RU24 Real Field with 24 bits of precision and rounding RNDU True 0.3333333433
+RZ64 R24 Real Field with 24 bits of precision True 0.3333333433
+RZ64 RD53 Real Field with 53 bits of precision and rounding RNDD True 0.3333333333
+RZ64 RR Real Field with 53 bits of precision True 0.3333333333
+RZ64 RDF Real Double Field True 0.3333333333
+RZ64 RD100 Real Field with 64 bits of precision and rounding RNDZ True 0.3333333333
+(0.333334)
+solve_left 0 x 1 RDF | (0, 1)
+solve_right 1 x 0 RDF | (1, 0)
+solve_left 0 x 2 RDF | (0, 2)
+solve_left bad RDF | ERR ValueError number of columns of self must equal number of columns of right-hand side
+solve_left 0 x 1 RR | (0, 1)
+solve_right 1 x 0 RR | (1, 0)
+solve_left 0 x 2 RR | (0, 2)
+solve_left bad RR | ERR ValueError number of columns of self must equal number of columns of right-hand side
+solve_left 0 x 1 R64 | (0, 1)
+solve_right 1 x 0 R64 | (1, 0)
+solve_left 0 x 2 R64 | (0, 2)
+solve_left bad R64 | ERR ValueError number of columns of self must equal number of columns of right-hand side
+LU pivot=None Real Double Field | ERR TypeError LU() got an unexpected keyword argument 'pivot'
+LU format=plu Real Double Field | ERR TypeError LU() got an unexpected keyword argument 'format'
+LU positional Real Double Field | ERR TypeError LU() takes exactly 0 positional arguments (1 given)
+LU pivot=None Complex Double Field | ERR TypeError LU() got an unexpected keyword argument 'pivot'
+LU format=plu Complex Double Field | ERR TypeError LU() got an unexpected keyword argument 'format'
+LU positional Complex Double Field | ERR TypeError LU() takes exactly 0 positional arguments (1 given)
+LU exact pivot=None | [(1, 2), (0, 5)]
+LU exact positional | [(1, 2), (0, 5)]
+LU RR | ERR TypeError base ring of the matrix must be exact, not Real Field with 53 bits of precision
+[(1.0, 0.0), (0.0, 1.0)] True 1
+[(1.0, 0.0), (0.0, 1.0)] True 1
+[(1.0, 0.0), (0.0, 1.0)] True 1
+eigenmatrix_left Real Double Field (1, 2) | ERR ArithmeticError self must be a square matrix
+eigenmatrix_right Real Double Field (1, 2) | ERR ArithmeticError self must be a square matrix
+eigenmatrix_left Real Double Field (1, 1) | ERR ValueError array must not contain infs or NaNs
+eigenmatrix_right Real Double Field (1, 1) | ERR ValueError array must not contain infs or NaNs
+eigenmatrix_left Real Double Field (1, 1) | ERR ValueError array must not contain infs or NaNs
+eigenmatrix_right Real Double Field (1, 1) | ERR ValueError array must not contain infs or NaNs
+eigenmatrix_left Real Double Field (0, 0) | ERR IndexError list index out of range
+eigenmatrix_right Real Double Field (0, 0) | ERR IndexError list index out of range
+eigenmatrix_left Complex Double Field (1, 2) | ERR ArithmeticError self must be a square matrix
+eigenmatrix_right Complex Double Field (1, 2) | ERR ArithmeticError self must be a square matrix
+eigenmatrix_left Complex Double Field (1, 1) | ERR ValueError array must not contain infs or NaNs
+eigenmatrix_right Complex Double Field (1, 1) | ERR ValueError array must not contain infs or NaNs
+eigenmatrix_left Complex Double Field (1, 1) | ERR ValueError array must not contain infs or NaNs
+eigenmatrix_right Complex Double Field (1, 1) | ERR ValueError array must not contain infs or NaNs
+eigenmatrix_left Complex Double Field (0, 0) | ERR IndexError list index out of range
+eigenmatrix_right Complex Double Field (0, 0) | ERR IndexError list index out of range
+cycle det R64 4 1/1267650600228229401496703205376 | (-1/1267650600228229401496703205376, True)
+cycle det R64 4 -3/1237940039285380274899124224 | (3/1237940039285380274899124224, True)
+cycle det R64 12 1/1267650600228229401496703205376 | (-1/1267650600228229401496703205376, True)
+cycle det R64 12 -3/1237940039285380274899124224 | (3/1237940039285380274899124224, True)
+cycle det R64 13 1/1267650600228229401496703205376 | (1/1267650600228229401496703205376, True)
+cycle det R64 13 -3/1237940039285380274899124224 | (-3/1237940039285380274899124224, True)
+cycle det R64 14 1/1267650600228229401496703205376 | (-1/1267650600228229401496703205376, True)
+cycle det R64 14 -3/1237940039285380274899124224 | (3/1237940039285380274899124224, True)
+cycle det R64 24 1/1267650600228229401496703205376 | (-1/1267650600228229401496703205376, True)
+cycle det R64 24 -3/1237940039285380274899124224 | (3/1237940039285380274899124224, True)
+cycle det R64 25 1/1267650600228229401496703205376 | (1/1267650600228229401496703205376, True)
+cycle det R64 25 -3/1237940039285380274899124224 | (-3/1237940039285380274899124224, True)
+cycle det R64 30 1/1267650600228229401496703205376 | (-1/1267650600228229401496703205376, True)
+cycle det R64 30 -3/1237940039285380274899124224 | (3/1237940039285380274899124224, True)
+cycle det RU 4 1/1267650600228229401496703205376 | (-1/1267650600228229401496703205376, True)
+cycle det RU 4 -3/1237940039285380274899124224 | (3/1237940039285380274899124224, True)
+cycle det RU 12 1/1267650600228229401496703205376 | (-1/1267650600228229401496703205376, True)
+cycle det RU 12 -3/1237940039285380274899124224 | (3/1237940039285380274899124224, True)
+cycle det RU 13 1/1267650600228229401496703205376 | (1/1267650600228229401496703205376, True)
+cycle det RU 13 -3/1237940039285380274899124224 | (-3/1237940039285380274899124224, True)
+cycle det RU 14 1/1267650600228229401496703205376 | (-1/1267650600228229401496703205376, True)
+cycle det RU 14 -3/1237940039285380274899124224 | (3/1237940039285380274899124224, True)
+cycle det RU 24 1/1267650600228229401496703205376 | (-1/1267650600228229401496703205376, True)
+cycle det RU 24 -3/1237940039285380274899124224 | (3/1237940039285380274899124224, True)
+cycle det RU 25 1/1267650600228229401496703205376 | (1/1267650600228229401496703205376, True)
+cycle det RU 25 -3/1237940039285380274899124224 | (-3/1237940039285380274899124224, True)
+cycle det RU 30 1/1267650600228229401496703205376 | (-1/1267650600228229401496703205376, True)
+cycle det RU 30 -3/1237940039285380274899124224 | (3/1237940039285380274899124224, True)
+cycle det RD 4 1/1267650600228229401496703205376 | (-1/1267650600228229401496703205376, True)
+cycle det RD 4 -3/1237940039285380274899124224 | (3/1237940039285380274899124224, True)
+cycle det RD 12 1/1267650600228229401496703205376 | (-1/1267650600228229401496703205376, True)
+cycle det RD 12 -3/1237940039285380274899124224 | (3/1237940039285380274899124224, True)
+cycle det RD 13 1/1267650600228229401496703205376 | (1/1267650600228229401496703205376, True)
+cycle det RD 13 -3/1237940039285380274899124224 | (-3/1237940039285380274899124224, True)
+cycle det RD 14 1/1267650600228229401496703205376 | (-1/1267650600228229401496703205376, True)
+cycle det RD 14 -3/1237940039285380274899124224 | (3/1237940039285380274899124224, True)
+cycle det RD 24 1/1267650600228229401496703205376 | (-1/1267650600228229401496703205376, True)
+cycle det RD 24 -3/1237940039285380274899124224 | (3/1237940039285380274899124224, True)
+cycle det RD 25 1/1267650600228229401496703205376 | (1/1267650600228229401496703205376, True)
+cycle det RD 25 -3/1237940039285380274899124224 | (-3/1237940039285380274899124224, True)
+cycle det RD 30 1/1267650600228229401496703205376 | (-1/1267650600228229401496703205376, True)
+cycle det RD 30 -3/1237940039285380274899124224 | (3/1237940039285380274899124224, True)
+cycle det R100 4 1/1267650600228229401496703205376 | (-1/1267650600228229401496703205376, True)
+cycle det R100 4 -3/1237940039285380274899124224 | (3/1237940039285380274899124224, True)
+cycle det R100 12 1/1267650600228229401496703205376 | (-1/1267650600228229401496703205376, True)
+cycle det R100 12 -3/1237940039285380274899124224 | (3/1237940039285380274899124224, True)
+cycle det R100 13 1/1267650600228229401496703205376 | (1/1267650600228229401496703205376, True)
+cycle det R100 13 -3/1237940039285380274899124224 | (-3/1237940039285380274899124224, True)
+cycle det R100 14 1/1267650600228229401496703205376 | (-1/1267650600228229401496703205376, True)
+cycle det R100 14 -3/1237940039285380274899124224 | (3/1237940039285380274899124224, True)
+cycle det R100 24 1/1267650600228229401496703205376 | (-1/1267650600228229401496703205376, True)
+cycle det R100 24 -3/1237940039285380274899124224 | (3/1237940039285380274899124224, True)
+cycle det R100 25 1/1267650600228229401496703205376 | (1/1267650600228229401496703205376, True)
+cycle det R100 25 -3/1237940039285380274899124224 | (-3/1237940039285380274899124224, True)
+cycle det R100 30 1/1267650600228229401496703205376 | (-1/1267650600228229401496703205376, True)
+cycle det R100 30 -3/1237940039285380274899124224 | (3/1237940039285380274899124224, True)
+range det 13 | -0.000000000000000000
+range det 16 | -1.29807421463370691e33
+range det 24 | -1.76684706477838433e72
+all-41 RU 7 | (8.00000000000000, True)
+range det 25 | True

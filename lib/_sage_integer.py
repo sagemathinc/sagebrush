@@ -70,7 +70,7 @@ def is_irreducible(n):
     return _sa().is_prime(_b.abs(n))
 
 
-def is_prime_power(n):
+def is_prime_power(n, get_data=False):
     """Whether n is p^k for a prime p and some k >= 1.
 
     EXAMPLES::
@@ -78,7 +78,130 @@ def is_prime_power(n):
         sage: ZZ(81).is_prime_power(), ZZ(7).is_prime_power(), ZZ(12).is_prime_power(), ZZ(1).is_prime_power()
         (True, True, False, False)
     """
-    return _sa().is_prime_power(n)
+    return _sa().is_prime_power(n, get_data=get_data)
+
+
+def perfect_power(n):
+    """A pair (b, e) with n = b^e and e maximal, taking e = 1 for 0 and units.
+
+    EXAMPLES::
+
+        sage: ZZ(-729).perfect_power(), ZZ(4096).perfect_power()
+        ((-9, 3), (2, 12))
+    """
+    # Extract prime exponents successively, without factoring n. Negative
+    # bases admit only odd exponents. A base of magnitude >= 2 bounds e.
+    sa = _sa()
+    b, e = _b.abs(int(n)), 1
+    if b > 1:
+        for p in sa.prime_range(3 if n < 0 else 2, b.bit_length()):
+            if p >= b.bit_length():
+                break
+            while p < b.bit_length():
+                root, exact = nth_root(b, p, truncate_mode=True)
+                if not exact:
+                    break
+                b, e = root, e * p
+    return sa.Integer(-b if n < 0 else b), sa.Integer(e)
+
+
+def is_perfect_power(n):
+    """Whether n is an integer power of exponent at least two.
+
+    EXAMPLES::
+
+        sage: ZZ(-8).is_perfect_power(), ZZ(-4).is_perfect_power()
+        (True, False)
+    """
+    return -1 <= n <= 1 or perfect_power(n)[1] > 1
+
+
+def is_power_of(self, n):
+    """Whether self is n^b for an integer b >= 0 (so 1 is a power of every
+    n, 0^0 = 1); n is converted to an integer first.
+
+    EXAMPLES::
+
+        sage: ZZ(64).is_power_of(4), ZZ(64).is_power_of(16)
+        (True, False)
+        sage: ZZ(-8).is_power_of(-2), ZZ(-8).is_power_of(2), ZZ(1).is_power_of(0)
+        (True, False, True)
+    """
+    a, n = int(self), int(_sa().ZZ(n))
+    if a == 1:
+        return True
+    if n in (0, 1, -1):
+        # (0^1 = 0; 1 has no other powers; -1 has -1 besides 1)
+        return a == n and n != 1
+    s, m = _b.abs(a), _b.abs(n)
+    if s < m:
+        return False
+    # the exponent is log(s)/log(m) up to rounding; check its neighbours exactly
+    e = int(_b.round((s.bit_length() - 1) / _m.log2(m)))
+    return any(n ** k == a for k in range(_b.max(1, e - 2), e + 3))
+
+
+def divides(self, n):
+    """Whether n is a multiple of self in ZZ.
+
+    EXAMPLES::
+
+        sage: ZZ(0).divides(0), ZZ(-5).divides(13)
+        (True, False)
+    """
+    n = _sa().ZZ(n)
+    return n == 0 if not self else n % self == 0
+
+
+def radical(n, *args, **kwds):
+    """Product of the distinct prime divisors, or zero for zero.
+
+    EXAMPLES::
+
+        sage: ZZ(-200).radical()
+        10
+    """
+    return _sa().radical(n, *args, **kwds)
+
+
+def rational_reconstruction(n, m):
+    """A small rational congruent to n modulo m.
+
+    EXAMPLES::
+
+        sage: ZZ(6).rational_reconstruction(11)
+        1/2
+    """
+    return _sa().rational_reconstruction(n, m)
+
+
+def trial_division(n, bound=2**63-1, start=2):
+    """First trial divisor in the trial range, or the absolute value of n.
+
+    EXAMPLES::
+
+        sage: ZZ(-143).trial_division(10), ZZ(-143).trial_division(11)
+        (143, 11)
+    """
+    sa = _sa()
+    n, bound, start = _b.abs(n), sa._c_long(bound), sa._c_long(start)
+    if not n:
+        raise ValueError("self must be nonzero")
+    if bound < 1:
+        raise ValueError("bound must be positive")
+    end = min(bound, _m.isqrt(n))
+    # The initial divisibility checks precede application of the bound.
+    for p in (2, 3, 5):
+        if start <= p and n % p == 0:
+            return sa.Integer(p)
+    if end > 10000 and sa.is_prime(n):
+        return sa.Integer(n)
+    for d in range(max(7, start | 1), end + 1, 2):
+        # The wheel skips multiples of 2, 3 and 5, but includes composite
+        # candidates such as 49 when the start skipped their factors.
+        if d % 3 and d % 5 and n % d == 0:
+            return sa.Integer(d)
+    return sa.Integer(n)
 
 
 def is_square(n):
@@ -111,7 +234,7 @@ def prime_divisors(n):
         sage: ZZ(360).prime_divisors(), ZZ(-12).prime_divisors()
         ([2, 3, 5], [2, 3])
     """
-    return [p for p, _ in _sa().factor(_b.abs(n))]
+    return _sa().prime_divisors(n)
 
 
 prime_factors = prime_divisors
@@ -178,7 +301,7 @@ def number_of_divisors(n):
     return _sa().number_of_divisors(n)
 
 
-def squarefree_part(n):
+def squarefree_part(n, bound=-1):
     """The squarefree part of n: n divided by its largest square factor, with n's sign.
 
     EXAMPLES::
@@ -187,7 +310,20 @@ def squarefree_part(n):
         (3, -2, 7)
     """
     sa = _sa()
-    return sa.prod([p for p, e in sa.factor(_b.abs(n)) if e % 2]) * (1 if n > 0 else -1)
+    if not n:
+        return sa.Integer(0)
+    bound = sa._c_long(bound)
+    if bound < -1:
+        raise ValueError("bound must be positive")
+    if bound >= 0:
+        for p in sa.primes(min(bound, _m.isqrt(_b.abs(n))) + 1):
+            if p*p > _b.abs(n):
+                break
+            while n % (p*p) == 0:
+                n //= p*p
+        return sa.Integer(n)
+    part = _m.prod(p for p, e in sa.factor(_b.abs(n)) if e % 2)
+    return sa.Integer(part if n > 0 else -part)
 
 
 def valuation(n, p):
@@ -434,15 +570,22 @@ def nth_root(n, k, truncate_mode=False):
 
 # ------------------------------------------------------------------ digits and bits
 
-def digits(n, base=10, digits=None):
-    """The digits of n in the given base, least significant first; digits=: the symbols for 0, 1, ...
+def odd_part(n):
+    """Remove all factors of two, preserving the sign and zero."""
+    n = int(n)
+    return _sa().Integer(n // (n & -n) if n else 0)
+
+
+def digits(n, base=10, digits=None, padto=0):
+    """Signed digits of n, least significant first, padded to at least padto
+    places. With digits=, use the given symbols for 0, 1, ...
 
     EXAMPLES::
 
         sage: ZZ(1234).digits(), ZZ(10).digits(2), ZZ(41943).digits(base=16, digits="0123456789ABCDEF")
         ([4, 3, 2, 1], [0, 1, 0, 1], ['7', 'D', '3', 'A'])
     """
-    return _sa().digits(n, base, digits)
+    return _sa().digits(n, base, digits, padto)
 
 
 def bits(n):
@@ -675,7 +818,8 @@ METHODS = {name: globals()[name] for name in (
     "is_even", "is_odd", "is_one", "is_zero", "is_unit", "is_integral",
     "sqrt", "isqrt", "nth_root", "digits", "ndigits", "divisors", "number_of_divisors",
     "prime_divisors", "prime_factors", "next_prime", "previous_prime", "next_probable_prime",
-    "binomial", "factorial", "binary", "str", "nbits", "bits", "popcount", "abs",
+    "binomial", "factorial", "binary", "str", "nbits", "bits", "odd_part", "popcount", "abs",
     "inverse_mod", "powermod", "gcd", "lcm", "xgcd", "mod", "quo_rem", "valuation",
     "euler_phi", "sigma", "moebius", "n", "N", "numerical_approx", "parent",
+    "perfect_power", "is_perfect_power", "is_power_of", "divides", "radical", "trial_division", "rational_reconstruction",
     "floor", "ceil", "round", "squarefree_part", "kronecker")}

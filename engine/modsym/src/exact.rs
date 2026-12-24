@@ -55,17 +55,27 @@ fn kronecker_minus(d: i64, p: u64) -> i64 {
     }
 }
 
+pub(crate) fn elliptic(n: u64, f: &[(u64, u32)]) -> (i64, i64) {
+    let nu2: i64 = if n % 4 == 0 { 0 } else { f.iter().map(|&(p, _)| 1 + kronecker_minus(-1, p)).product() };
+    let nu3: i64 = if n % 9 == 0 { 0 } else { f.iter().map(|&(p, _)| 1 + kronecker_minus(-3, p)).product() };
+    (nu2, nu3)
+}
+
 /// Level data for X0(N): (psi(N), genus, cusps, Eisenstein dimension of the
-/// sign +1 space, dimension of the sign +1 space).
+/// sign +1 space, dimension of the sign +1 space).  N >= 1: at N = 0 the
+/// cusp count is 0 and `orbits - 1` wraps, so callers taking N from a user
+/// use [`level_data_checked`].
 pub fn level_data(n: u64) -> (u64, u64, u64, u64, u64) {
     let f = factor(n);
     let psi = f.iter().fold(n, |acc, &(p, _)| acc / p * (p + 1));
-    let nu2: i64 = if n % 4 == 0 { 0 } else { f.iter().map(|&(p, _)| 1 + kronecker_minus(-1, p)).product() };
-    let nu3: i64 = if n % 9 == 0 { 0 } else { f.iter().map(|&(p, _)| 1 + kronecker_minus(-3, p)).product() };
+    let (nu2, nu3) = elliptic(n, &f);
     // Cusps over d | N: phi(gcd(d, N/d)) of them, paired by x -> -x when
     // gcd(d, N/d) > 2.
     let (mut cusps, mut orbits) = (0u64, 0u64);
     for d in 1..=n {
+        if d & 0xfff == 0 {
+            sagebrush_interrupt::check();
+        }
         if n % d == 0 {
             let g = crate::p1::gcd(d, n / d);
             let phi = factor(g).iter().fold(g, |acc, &(p, _)| acc / p * (p - 1));
@@ -77,6 +87,13 @@ pub fn level_data(n: u64) -> (u64, u64, u64, u64, u64) {
     let g12 = 12 + psi as i64 - 3 * nu2 - 4 * nu3 - 6 * cusps as i64;
     let genus = (g12 / 12) as u64;
     (psi, genus, cusps, orbits - 1, genus + orbits - 1)
+}
+
+/// [`level_data`] for a level from a caller: N = 0 is refused (as
+/// check_level refuses it everywhere else), never returned as data.
+pub fn level_data_checked(n: u64) -> Result<(u64, u64, u64, u64, u64), String> {
+    crate::check_level(n)?;
+    Ok(level_data(n))
 }
 
 pub fn is_prime(n: u64) -> bool {
@@ -289,6 +306,18 @@ pub fn batch_exact(levels: &[u64], q: u64) -> Vec<Result<Exact, String>> {
 
 #[cfg(test)]
 mod tests {
+
+    // EN13-F2: level 0 is refused, never returned as data (orbits - 1
+    // wrapped to 2^64 - 1 Eisenstein series); positive levels are unchanged
+    #[test]
+    fn level_zero_refused() {
+        assert_eq!(level_data_checked(0), Err("the level must be a positive integer".to_string()));
+        // X0(11): psi 12, genus 1, 2 cusps, 1 Eisenstein series, dim 2
+        assert_eq!(level_data_checked(11), Ok((12, 1, 2, 1, 2)));
+        for n in 1..200 {
+            assert_eq!(level_data_checked(n), Ok(level_data(n)), "N = {}", n);
+        }
+    }
     use super::*;
 
     #[test]

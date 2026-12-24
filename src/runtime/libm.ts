@@ -98,6 +98,33 @@ function bitsToDouble(hi: number, lo: number): number {
   eu[0] = lo;
   return ef[0];
 }
+
+// The glibc 2.39 hypot used by CPython's complex power. It uses Borges's
+// differential correction (arXiv:1904.09481), which can round differently
+// from the correctly rounded norm used by Python's math.hypot.
+export function glibcHypot(x: number, y: number): number {
+  const hi = Math.max(Math.abs(x), Math.abs(y));
+  const lo = Math.min(Math.abs(x), Math.abs(y));
+  if (!Number.isFinite(hi)) return Math.abs(x) === Infinity || Math.abs(y) === Infinity ? Infinity : NaN;
+  const small = lo < 2 ** -459;
+  if (small ? hi >= lo * 2 ** 54 : lo <= hi * 2 ** -54) return hi + lo;
+
+  // Scale before squaring and before forming the correction, including at
+  // the subnormal boundary. The final rescaling rounds as in libm.
+  const scale = hi > 2 ** 511 ? 2 ** -600 : small ? 2 ** 600 : 1;
+  const a = hi * scale, b = lo * scale;
+  const h = Math.sqrt(a * a + b * b);
+  const twiceB = 2 * b;
+  let residual: number;
+  if (h <= twiceB) {
+    const d = h - b;
+    residual = a * (2 * d - a) + (d - 2 * (a - b)) * d;
+  } else {
+    const d = h - a;
+    residual = 2 * d * (a - twiceB) + ((4 * d - b) * b + d * d);
+  }
+  return (h - residual / (2 * h)) / scale;
+}
 // The tables as doubles: tail[i], and base[i] = 2^(i/128), so that glibc's
 // scale = asdouble(T[2i+1] + (k << 45)) is base[i] * 2^((k - i) / 128),
 // an exact product while in the normal range (no bit manipulation needed).
@@ -389,8 +416,52 @@ function checkint(y: number): number {
   if (Math.abs(y) >= 9007199254740992) return 2;
   return y % 2 !== 0 ? 1 : 2;
 }
+// x ** n for n = 2, 3, ..., 16, or 0 where glibc's own steps have to answer. The power is found to about twice the digits
+// of a float (each product with its error, split by hand), so the distance e of the nearest float r from the exact value
+// is known. glibc's result is off by at most 0.54 units in the last place (its source gives this bound; ours has the same
+// bits), and every float but r by at least one unit less e. So where e is at most 0.45 of a unit, r is glibc's result too.
+function wholePow(x: number, n: number): number {
+  const size = Math.abs(x);
+  if (!(size > 1e-135 && size < 1e135)) return 0;
+  if (n === 2) {
+    const p = x * x, c = 134217729 * x, a = c - (c - x), b = x - a, err = b * b - (p - a * a - 2 * a * b);
+    return Math.abs(err) <= 0.45 * (p + p * 1.1102230246251568e-16 - p) ? p : 0;
+  }
+  let h = 1, l = 0, bh = x, bl = 0;
+  for (;;) {
+    if (n & 1) {
+      if (h === 1 && l === 0) { h = bh; l = bl; } else {
+        const p = h * bh, c = 134217729 * h, a = c - (c - h), b = h - a, d = 134217729 * bh, e = d - (d - bh), f = bh - e;
+        const err = b * f - (p - a * e - b * e - a * f) + (h * bl + l * bh);
+        h = p + err;
+        l = err - (h - p);
+      }
+    }
+    n >>= 1;
+    if (n === 0) break;
+    const p = bh * bh, c = 134217729 * bh, a = c - (c - bh), b = bh - a;
+    // (past this range a product's error is not a float)
+    if (!(p > 1e-140 && p < 1e140)) return 0;
+    const err = b * b - (p - a * a - 2 * a * b) + 2 * bh * bl;
+    bh = p + err;
+    bl = err - (bh - p);
+  }
+  const r = Math.abs(h);
+  if (!(r > 1e-270 && r < 1e270)) return 0;
+  const unit = r + r * 1.1102230246251568e-16 - r;
+  return Math.abs(l) <= 0.45 * unit ? h : 0;
+}
+
 /** x^y as glibc's pow (C semantics: pow(0, -1) = inf, pow(-8, 1/3) = NaN) */
 export function glibcPow(x: number, y: number): number {
+  if (y >= 2 && y <= 16 && y === Math.floor(y)) {
+    const r = wholePow(x, y);
+    if (r !== 0) return r;
+  }
+  return longPow(x, y);
+}
+/** By glibc's own steps, for every x and y. */
+export function longPow(x: number, y: number): number {
   let neg = false;
   const topx = phi(x) >>> 20, topy = phi(y) >>> 20;
   if (((topx - 0x001) >>> 0) >= 0x7ff - 0x001 || (((topy & 0x7ff) - 0x3be) >>> 0) >= 0x43e - 0x3be) {
@@ -430,6 +501,77 @@ export function glibcPow(x: number, y: number): number {
   const ehi = y * hi;
   const elo = y * lo + fma(y, hi, -ehi);
   return powExp(ehi, elo, neg);
+}
+
+// For the zeta sums (zeta.ts): v^y to about 0.02 ulp as the returned
+// double plus zetaLow[0], v > 0. pow's extended logarithm and exp's table
+// and polynomial, with products split by hand where glibcPow emulates an
+// fma. yh is y's high part (Veltkamp), found once per sum. Both results
+// are scaled by 2^up, which keeps a sum of tiny terms clear of the
+// subnormals.
+export const zetaLow = new Float64Array(1);
+const logLow = new Float64Array(1);
+function zetaLog(v: number): number {
+  ef[0] = v;
+  const tmp = (eu[1] - 0x3fe69555) | 0;
+  const i = (tmp >>> 13) & 127, kd = tmp >> 20;
+  const z = v * POW2[1100 - kd];
+  // POW_INVC has 9 bits, so both products and r are exact.
+  const zh = z + 1572864 - 1572864, invc = POW_INVC[i];
+  const r = zh * invc - 1 + (z - zh) * invc;
+  const a = kd * POW_LN2HI + POW_LOGC[i]; // exact
+  const hi = a + r, r2 = r * r;
+  logLow[0] = a - hi + r + (kd * POW_LN2LO + POW_LOGCTAIL[i] + r2 * (-0.5 + r * (LA1 + r * LA2 + r2 * (LA3 + r * LA4 + r2 * (LA5 + r * LA6)))));
+  return hi;
+}
+// (powLog's polynomial, there in powers of r and ar = -r/2, in powers of r)
+const LA1 = POW_A[1] * -0.5, LA2 = POW_A[2] * -0.5, LA3 = POW_A[3] * 0.25, LA4 = POW_A[4] * 0.25, LA5 = POW_A[5] * -0.125, LA6 = POW_A[6] * -0.125;
+
+export function zetaPow(v: number, y: number, yh: number, up: number): number {
+  const h = zetaLog(v), e = y * h;
+  // (a subnormal v, or a result near the ends of the range)
+  if (!(e < 700 && e > -700 - up) || v < 1e-300) {
+    zetaLow[0] = 0;
+    return glibcPow(v, y);
+  }
+  const c = 134217729 * h, hh = c - (c - h), hl = h - hh, yl = y - yh;
+  const low = yh * hh - e + yh * hl + yl * hh + yl * hl + y * logLow[0];
+  const k = INVLN2N * (e + low) + SHIFT - SHIFT, j = k | 0, i = j & 127;
+  const r = e + k * NEGLN2HIN + (k * NEGLN2LON + low), r2 = r * r;
+  const scale = BASE[i] * POW2[(j >> 7) + 1100 + up];
+  zetaLow[0] = scale * (TAIL[i] + r + r2 * (C2 + r * C3 + r2 * (C4 + r * C5)));
+  return scale;
+}
+
+// v^-m (1/m + 1/(2v) + t) likewise, for v >= 1, m > 0 and 0 <= t: the
+// tail of the sum, with im = 1/m and iv = 1/v. Both quotients keep their
+// residuals.
+export function zetaTail(v: number, m: number, im: number, iv: number, t: number, up: number): number {
+  const h = zetaLog(v), e = -m * h;
+  zetaLow[0] = 0;
+  if (e < -750) return 0;
+  let c = 134217729 * h;
+  const hh = c - (c - h), hl = h - hh;
+  c = 134217729 * m;
+  const mh = c - (c - m), ml = m - mh;
+  if (v > 1e300) v = 1e300, iv = 1e-300; // 1/(2v) is as negligible, and the split finite
+  c = 134217729 * v;
+  const vh = c - (c - v), vl = v - vh;
+  const low = -(mh * hh + e + mh * hl + ml * hh + ml * hl + m * logLow[0]);
+  const k = INVLN2N * (e + low) + SHIFT - SHIFT, j = k | 0, i = j & 127;
+  const r = e + k * NEGLN2HIN + (k * NEGLN2LON + low), r2 = r * r;
+  const p = TAIL[i] + r + r2 * (C2 + r * C3 + r2 * (C4 + r * C5));
+  const base = BASE[i], a = base * im, b = 0.5 * base * iv;
+  c = 134217729 * a;
+  const ah = c - (c - a), al = a - ah;
+  c = 134217729 * b;
+  const bh = c - (c - b), bl = b - bh;
+  const errors = (base - ah * mh - ah * ml - al * mh - al * ml) * im + (0.5 * base - bh * vh - bh * vl - bl * vh - bl * vl) * iv;
+  const s = a + b, d = s - a, f = base * t;
+  const w = a - (s - d) + (b - d) + (errors + f + (s + f) * p);
+  const sum = s + w, power = POW2[(j >> 7) + 1100 + up];
+  zetaLow[0] = (s - sum + w) * power;
+  return sum * power;
 }
 
 // glibc's powf (ARM optimized-routines math/powf.c, MIT OR Apache-2.0 WITH
@@ -561,4 +703,60 @@ export function glibcPowf(x: number, y: number): number {
     }
   }
   return powfExp2(ylogx, signBias);
+}
+
+// NumPy's float32 log (simd_log_FLOAT in numpy/_core/src/umath/loops_exponent_log.dispatch.c.src, its AVX2/FMA3
+// lanes, the loop NumPy runs for every float32 log on x86-64 with AVX2; Copyright (c) 2005-2025, NumPy Developers,
+// BSD-3-Clause, see NOTICE.md), step for step: not correctly rounded (log(2.3333366f) is 0.8472992f, not 0.8472993f),
+// and a Bartlett statistic of nearly equal float32 samples cancels to 0 or a tiny negative as NumPy's log rounds.
+const F32_FMA = new Float64Array(1), F32_FMA_W = new Uint32Array(F32_FMA.buffer);
+/** a*b + c rounded once to float32 (a, b, c float32 values): a*b is exact in a double; the double sum is rounded to
+ * odd (moved one ulp toward the exact sum when inexact and even), which fround then rounds as a single rounding */
+function fmaf(a: number, b: number, c: number): number {
+  const p = a * b, s = p + c;
+  const bb = s - p, e = p - (s - bb) + (c - bb);
+  if (e === 0 || !Number.isFinite(s)) return fround(s);
+  F32_FMA[0] = s;
+  if ((F32_FMA_W[0] & 1) !== 0) return fround(s);
+  // (an even low word is at most 2^32 - 2: one up carries nothing; one down from 0 borrows from the high word)
+  if (e > 0 === s > 0) F32_FMA_W[0]++;
+  else if (F32_FMA_W[0]-- === 0) F32_FMA_W[1]--;
+  return fround(F32_FMA[0]);
+}
+const LOGF_P = [9.999999999999998702752e-01, 2.112677543073053063722e+00, 1.480000633576506585156e+00,
+  3.808837741388407920751e-01, 2.589979117907922693523e-02].map(fround);
+const LOGF_Q = [1, 2.612677543073109236779e+00, 2.453006071784736363091e+00, 9.864942958519418960339e-01,
+  1.546476374983906719538e-01, 5.875095403124574342950e-03].map(fround);
+const LOGF_LN2 = fround(0.693147180559945309417232121458176568), LOGF_SQRT1_2 = fround(0.707106781186547524400844362104849039);
+const LOGF_F = new Float32Array(1), LOGF_W = new Uint32Array(LOGF_F.buffer);
+const NEG_NAN = (() => {
+  const f = new Float64Array(1), w = new Uint32Array(f.buffer);
+  w[1] = 0xfff80000;
+  return f[0];
+})();
+/** NumPy's float32 log of a float32 value x (NaN: NaN; x < 0: -NaN; 0: -inf) */
+export function numpyLogf(x: number): number {
+  if (x !== x) return NaN;
+  if (x < 0) return NEG_NAN;
+  if (x === 0) return -Infinity;
+  if (x === Infinity) return Infinity;
+  // (the exponent and mantissa in [0.5, 1); a subnormal scaled by 2^100 first)
+  let ex = 0;
+  if (x < 1.1754943508222875e-38) {
+    x *= 2 ** 100;
+    ex = -100;
+  }
+  LOGF_F[0] = x;
+  ex += (LOGF_W[0] >>> 23) - 126;
+  LOGF_W[0] = (LOGF_W[0] & 0x7fffff) | (126 << 23);
+  x = LOGF_F[0];
+  if (x <= LOGF_SQRT1_2) {
+    x = x + x;
+    ex -= 1;
+  }
+  x = fround(x - 1);
+  const P = LOGF_P, Q = LOGF_Q;
+  const num = fmaf(fmaf(fmaf(fmaf(fmaf(P[4], x, P[3]), x, P[2]), x, P[1]), x, P[0]), x, 0);
+  const den = fmaf(fmaf(fmaf(fmaf(fmaf(Q[5], x, Q[4]), x, Q[3]), x, Q[2]), x, Q[1]), x, Q[0]);
+  return fmaf(ex, LOGF_LN2, fround(num / den));
 }

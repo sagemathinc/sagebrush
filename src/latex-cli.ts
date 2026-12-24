@@ -16,30 +16,90 @@ import { spawn, type ChildProcess } from "child_process";
 import { pathToFileURL } from "url";
 import katex from "katex";
 import { Engine, installPythontex } from "../web/latex/engine/pipeline.mjs";
-import { setKatex, installBeamer } from "../web/latex/engine/render.mjs";
+import {
+  setKatex,
+  installBeamer,
+  installExam,
+  installFigures,
+  installTables,
+  installLengths,
+  installFrontmatter,
+  installGeometry,
+  installJournals,
+  installDocNames,
+  installMathfix,
+  installNatbib,
+  installRefNames,
+  installSageShow,
+  installAlgorithms,
+} from "../web/latex/engine/render.mjs";
+import * as mathfixCode from "../web/latex/engine/mathfix.mjs";
 import * as beamerCode from "../web/latex/engine/beamer.mjs";
+import * as examCode from "../web/latex/engine/exam.mjs";
+import * as figuresCode from "../web/latex/engine/figures.mjs";
+import * as tablesCode from "../web/latex/engine/tables.mjs";
+import * as lengthsCode from "../web/latex/engine/lengths.mjs";
+import * as frontmatterCode from "../web/latex/engine/frontmatter.mjs";
+import * as geometryCode from "../web/latex/engine/geometry.mjs";
+import * as journalsCode from "../web/latex/engine/journals.mjs";
+import * as docNamesCode from "../web/latex/engine/docnames.mjs";
+import * as natbibCode from "../web/latex/engine/natbib.mjs";
+import * as refNamesCode from "../web/latex/engine/refnames.mjs";
+import * as sageShowCode from "../web/latex/engine/sageshow.mjs";
+import * as algorithmCode from "../web/latex/engine/algorithms.mjs";
 import * as pythontexCode from "../web/latex/engine/pythontex.mjs";
 import { itemKey, MAX_RESULT, WRAPPER_VERSION, depsOf, safeRel, DEPS_MAX, DEPS_BYTES, staleOfSync, readComplete, BLOCKED } from "../web/latex/engine/sagetex.mjs";
 import { PAGE_CSS } from "../web/latex/style";
 import { imageCandidates, graphicsPathOf, notFoundWhy, sniffImage, admitImageBytes, IMAGE_EXTS } from "../web/latex/images";
-import { engineInputs, admitInput, INPUT_BOUNDS, type Known } from "../web/latex/inputs";
+import { engineInputs, admitInput, includedCount, citesDiffer, citesWanted, INPUT_BOUNDS, type Known } from "../web/latex/inputs";
+import { bblFor } from "../web/latex/bib";
 import { checkResult, checkText, lineOf, type CheckResult, type ImageReport } from "../web/latex/check";
+import { classify } from "../web/latex/engine/classify.mjs";
+import * as TEX_NAMES from "../web/latex/tex-names";
 import { applyStep } from "../web/latex/overlay";
+import { pageSlices, measurePage } from "../web/latex/pages";
 import { splitChunk, tooLargeProblem } from "../web/latex/split";
 
 setKatex(katex.renderToString, (katex as any).__renderToHTMLTree);
 // (beamer's code: in the browser a chunk the worker fetches when a document needs it; here, always)
+// (and TikZ's drawing, engine/figures.mjs, and journal classes' front matter, engine/frontmatter.mjs: the same, chunks
+//  in the browser, here always)
 installBeamer(beamerCode);
+installExam(examCode);
+installFigures(figuresCode);
+installTables(tablesCode);
+installLengths(lengthsCode);
+installFrontmatter(frontmatterCode);
+installGeometry(geometryCode);
+installJournals(journalsCode);
+installDocNames(docNamesCode);
+installNatbib(natbibCode);
+installRefNames(refNamesCode);
+installSageShow(sageShowCode);
+installAlgorithms(algorithmCode);
 installPythontex(pythontexCode);
+// (and the math fix-ups, engine/mathfix.mjs: the same, a chunk in the browser, here always)
+installMathfix(mathfixCode);
 
 /** The largest .tex read (the editor's own bound on a document is far below it). */
 const TEX_MAX = 4 * 2 ** 20;
+// (self-contained HTML counts every image occurrence, including repeats; admitted files have their own bounds)
+const EMBEDDED_IMAGE_MAX = 64 * 2 ** 20;
 /** The most PNG pages written for a document that isn't beamer's. */
 const PAGES_MAX = 60;
 /** The most PNGs one render writes (--steps: every step of every frame). */
 const SHOTS_MOST = 400;
-/** The PDF's paper for a document that isn't beamer's: Letter, its width and margins in inches. */
-const LETTER_W = 8.5, LETTER_MARGIN = 0.4;
+/** The PDF's margin for a document that isn't beamer's, in inches (less on paper under 4 inches). */
+const PDF_MARGIN = 0.4;
+/** The PDF's paper for one, in inches: the document's own (a4paper, landscape, geometry's), or Letter where it has none
+ * the browser can print on (1 to 100 inches a side). */
+export function pdfPaper(paper: unknown): { w: number; h: number; margin: number; pad: number } {
+  const p = Array.isArray(paper) ? paper.map((x) => Number(x) / 25.4) : [];
+  const [w, h] = p.length === 2 && p.every((x) => x >= 1 && x <= 100) ? p : [8.5, 11];
+  // (pad: how much of the preview's own padding round the text is kept: none on paper under 3 inches, where it would
+  //  leave the text no room, all of it from 5)
+  return { w, h, margin: Math.min(PDF_MARGIN, w / 10, h / 10), pad: Math.max(0, Math.min(1, (Math.min(w, h) - 3) / 2)) };
+}
 /** The most displays wider than the text that one render reports. */
 const OVERFULL_MOST = 50;
 /** A beamer slide's width in the HTML and the PNGs, in CSS pixels (its height follows the aspect ratio). */
@@ -107,7 +167,7 @@ export async function latexCommand(argv: string[], opts: { cli?: string } = {}):
     text = readFileSync(file, "utf8");
   } catch (e: any) { return fail(`${file}: ${e?.code === "ENOENT" ? "no such file" : e?.message ?? e}`); }
   if (cmd === "run") return runCommand(file, text, timeout, json, opts.cli);
-  const { result, html } = renderTex(file, text);
+  const { result, html, paper } = renderTex(file, text);
   if (cmd === "check") {
     if (json) process.stdout.write(JSON.stringify(result, null, 2) + "\n");
     else process.stdout.write(checkText(result));
@@ -119,7 +179,7 @@ export async function latexCommand(argv: string[], opts: { cli?: string } = {}):
   let code = 0;
   if (png !== null || pdf !== null) {
     try {
-      const { overfull, ...b } = await screenshots(htmlPath, png, result, steps, pdf, loadTimeout ?? loadWait(Buffer.byteLength(html)));
+      const { overfull, ...b } = await screenshots(htmlPath, png, result, steps, pdf, loadTimeout ?? loadWait(Buffer.byteLength(html)), paper);
       if (png !== null) report.png = b;
       if (pdf !== null) report.pdf = b.pdf;
       // (a display wider than the text, as TeX's "Overfull \hbox" warns of it: a warning in the check's problems, its
@@ -162,13 +222,17 @@ function usage(why: string): number { process.stderr.write(`sagebrush latex: ${w
 function fail(why: string): number { process.stderr.write(`sagebrush latex: ${why}\n`); return 2; }
 
 /** The preview of a .tex file: what check reports, and the self-contained HTML page. */
-export function renderTex(file: string, text: string): { result: CheckResult; html: string } {
+export function renderTex(file: string, text: string): { result: CheckResult; html: string; paper: unknown } {
   // (a first pass finds the images the document names; the second has them, read as the editor reads them from the
   //  workspace and as TeX would: the file's folder, then \graphicspath's, imageCandidates. The workspace is the folder
   //  the command runs in (its real path): its top is "/", so no name, relative, \graphicspath's or with a leading "/",
   //  reaches outside it, and a file that is a link (or in a linked folder) is read only if its real path is inside
-  //  too (astra L2-BOUND-1, -2); a .tex outside that folder has no images)
+  //  too (the correctness review L2-BOUND-1, -2); a .tex outside that folder has no images)
   const images: Record<string, string | { why: string }> = {};
+  // (admitted images stay out of the splitter, as with the editor's blob URLs; the export embeds them after
+  //  splitting, so an image's data isn't treated as markup against the block limit)
+  const imageAssets = new Map<string, { data: string; name: string }>();
+  const imageUses = new Map<string, { url: string; where: { at: number; file?: string; fline?: number } }>();
   const imgReport: ImageReport[] = [];
   const root = realpathSync(process.cwd());
   const inRoot = (p: string) => p === root || p.startsWith(root.endsWith(sep) ? root : root + sep);
@@ -180,7 +244,10 @@ export function renderTex(file: string, text: string): { result: CheckResult; ht
   //  it by their real paths), until it asks for no new one; a .tex outside the folder reads none)
   const known = new Map<string, Known>();
   let inputBytes = 0;
-  const inputsNow = () => { const ei = engineInputs(doc ?? "/", known, true); return { ei, opt: { files: ei.files, resolve: doc ? ei.resolve : () => ({ why: "the .tex is outside the folder the command runs in" }), jobname: ei.jobname, version: known.size } }; };
+  // (cited: the keys a render cited, when they differ from those the .bbl was first made for (a \cite inside a macro): the
+  //  .bbl made again for them, as LaTeX's second run, citesDiffer)
+  let cited: { all: boolean; keys: string[] } | undefined;
+  const inputsNow = () => { const ei = engineInputs(doc ?? "/", known, true, text, bblFor, cited); return { ei, opt: { files: ei.files, resolve: doc ? ei.resolve : () => ({ why: "the .tex is outside the folder the command runs in" }), jobname: ei.jobname, version: known.size } }; };
   let first: any;
   for (let round = 0; ; round++) {
     const { ei, opt } = inputsNow();
@@ -196,10 +263,11 @@ export function renderTex(file: string, text: string): { result: CheckResult; ht
       else if (!inRoot(real)) k = { why: "a link to outside the folder the command runs in" };
       else if (!statSync(real).isFile()) k = { absent: true };
       else if (statSync(real).size > INPUT_BOUNDS.perFile) k = { why: "too large" };
-      else { const b = readFileSync(real); k = admitInput(new Uint8Array(b.buffer, b.byteOffset, b.byteLength), inputBytes, [...known.values()].filter((x) => "text" in x).length); if ("text" in k) inputBytes += b.length; }
+      else { const b = readFileSync(real); k = admitInput(new Uint8Array(b.buffer, b.byteOffset, b.byteLength), inputBytes, includedCount(known), undefined, w); if ("text" in k) inputBytes += b.length; }
       known.set(w, k);
     }
   }
+  { const { ei } = inputsNow(), want = citesWanted(first.cites); if (citesDiffer(ei.cited, want)) cited = want; }
   let kept = 0;
   for (const name of first.imageRefs as string[]) {
     const c = doc ? imageCandidates(name, doc, dirs) : { ok: false as const, why: "the .tex is outside the folder the command runs in: run it from a folder that holds it" };
@@ -236,22 +304,49 @@ export function renderTex(file: string, text: string): { result: CheckResult; ht
       }
       got = { why: notFoundWhy(doc!, c.searched, up, true, name) };
     }
-    if ("url" in got) { images[name] = got.url; imgReport.push({ name, found: true, path: got.path }); }
+    if ("url" in got) {
+      const url = "data:application/x-sb-latex-cli-asset," + imageAssets.size;
+      imageAssets.set(url, { data: got.url, name });
+      images[name] = url;
+      imgReport.push({ name, found: true, path: got.path });
+    }
     else { images[name] = got; imgReport.push({ name, found: false, why: got.why }); }
   }
   // (the code items' results, from `sagebrush latex run`'s file beside it, for the items still as they were run)
   const saved = readResults(file);
-  const r = new Engine({ images, sage: { saved: saved.states } }).update(text, { cold: true, inputs: inputsNow().opt });
+  const r = new Engine({ images, imageUrl: (url: string, where: { at: number; file?: string; fline?: number }) => {
+    if (!imageAssets.has(url)) return url;
+    // (one token per placement preserves its exact source position, even when a paragraph repeats one image)
+    const token = url + "/" + imageUses.size;
+    imageUses.set(token, { url, where });
+    return token;
+  }, sage: { saved: saved.states } }).update(text, { cold: true, inputs: inputsNow().opt });
   const states = r.sageStates as State[];
   // (the page as the editor's preview shows it, split once as its worker splits it, web/latex/split.ts: a placeholder
   //  where the preview has one, and check's warning for it)
   const tooLarge: { kind: string; name: string; at: number }[] = [];
-  const pieces = (r.chunks as string[]).map((c, g) => splitChunk(c, (why, size) => tooLarge.push(tooLargeProblem(why, size, r.chunkPos?.[g]))).join(""));
+  const imageLimits: { kind: string; name: string; at: number; file?: string; fline?: number }[] = [];
+  let embeddedImageBytes = 0;
+  const pieces = (r.chunks as string[]).map((c, g) => splitChunk(c, (why, size) => tooLarge.push(tooLargeProblem(why, size, r.chunkPos?.[g]))).join("")
+    .replace(/<img class="graphic" src="(data:application\/x-sb-latex-cli-asset,\d+\/\d+)"[^>]*>/g, (tag, url) => {
+      const use = imageUses.get(url), asset = use && imageAssets.get(use.url);
+      if (!asset) return tag;
+      if (asset.data.length > EMBEDDED_IMAGE_MAX - embeddedImageBytes) {
+        const why = "past the self-contained HTML's 64 MiB of embedded images (including repeats)";
+        imageLimits.push({ kind: "image-embed", name: asset.name + ": " + why, ...use!.where });
+        const alt = /\salt="([^"]*)"/.exec(tag)?.[1] ?? "";
+        return '<span class="imgph">[image: ' + alt + ": " + why + "]</span>";
+      }
+      embeddedImageBytes += asset.data.length;
+      return tag.replace('src="' + url + '"', 'src="' + asset.data + '"');
+    }));
   // (results not used, a helper they imported having changed since: said, the items shown as not run)
   const stale = saved.stale === null ? [] : [{ kind: "stale", name: saved.stale, at: -1 }];
-  const result = checkResult(file, text, { outcome: String(r.stats.outcome), beamer: !!r.beamer, problems: r.problems.concat(tooLarge, stale), frames: r.frames,
+  // (packages and commands made exact with TeX Live's and LaTeX's names, as the editor's worker does: classify.mjs)
+  const problems = classify(r.problems, TEX_NAMES);
+  const result = checkResult(file, text, { outcome: String(r.stats.outcome), beamer: !!r.beamer, problems: problems.concat(tooLarge, imageLimits, stale), frames: r.frames,
     sage: (r.sageItems as any[]).map((it, k) => ({ mode: String(it.mode), err: it.err ?? null, at: typeof it.at === "number" ? it.at : -1, ...(states[k] ? { s: states[k].s, msg: states[k].msg } : {}) })) }, imgReport, doc ?? undefined);
-  return { result, html: pageHtml(basename(file), pieces.join("\n"), !!r.beamer) };
+  return { result, html: pageHtml(basename(file), pieces.join("\n"), !!r.beamer), paper: r.page?.unread ? null : r.page?.paper };
 }
 
 // ---- running the code: `sagebrush latex run`
@@ -263,7 +358,7 @@ const RESULTS_MAX = 32 * 2 ** 20, SVG_MAX = 2 * 2 ** 20, MSG_MAX = 4000;
 type State = { key: string; s: "ok" | "error" | "blocked"; latex?: string; src?: string; msg?: string };
 
 const sha256 = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
-/** The .tex's folder's reader of recorded files (astra's DEP-READ-1, the editor's rule too: sagetex.mjs staleOf):
+/** The .tex's folder's reader of recorded files (the correctness review's DEP-READ-1, the editor's rule too: sagetex.mjs staleOf):
  * `rel` resolved, links followed, to a regular file inside the folder's own real path, read at most `left` bytes:
  * its bytes; null if it isn't one (gone, a directory, a link out of the folder); "over" if larger than `left`. */
 function folderReader(dir: string): (rel: string, left: number) => Uint8Array | null | "over" {
@@ -278,7 +373,7 @@ function folderReader(dir: string): (rel: string, left: number) => Uint8Array | 
       if (!st.isFile()) return null;
       if (st.size > left) return "over";
       // (read to the end, at most one byte past its size: a file that grew or shrank since its stat (a short read, a
-      //  prefix) is not read as it is, so not used (astra's DEP-READ-1 r2))
+      //  prefix) is not read as it is, so not used (the correctness review's DEP-READ-1 r2))
       fd = openSync(real, "r");
       return readComplete((buf, at) => readSync(fd, buf, 0, buf.length, at), st.size);
     } catch { return null; } finally { if (fd >= 0) try { closeSync(fd); } catch {} }
@@ -328,7 +423,7 @@ function readResults(file: string): { states: State[]; stale: string | null } {
 // latex(); \sageplot: its SVG), in one namespace, in order, until one fails; each result written at once, so a
 // session stopped by the timeout keeps what ran before it. The items' own printing is kept apart from the results.
 // (in DRIVER: a result over its cap, or a plot that isn't an SVG, fails in the script, before the next item runs, as the
-//  editor's does (daybreak3's STOP-RESULT-1 on #985))
+//  editor's does (the hardening review's STOP-RESULT-1 on #985))
 const DRIVER = `import json, io, os, sys, traceback, re, builtins
 from sagebrush.preparse import preparse as _sbtx_pp
 # (each item compiled as Sage source by the runtime itself, so its code object keeps Sage's semantics when it
@@ -456,7 +551,10 @@ async function runCommand(file: string, text: string, timeout: number, json: boo
   const before = preHashes(dirname(resolve(file)));
   const t0 = Date.now();
   const done = await new Promise<{ code: number | null; timedOut: boolean; err: string }>((res) => {
-    const p = spawn(cmd[0], [...cmd.slice(1), join(tmp, "driver.sage"), join(tmp, "items.json"), outp, depp], { cwd: dirname(resolve(file)), stdio: ["ignore", "ignore", "pipe"] });
+    const p = spawn(cmd[0], [...cmd.slice(1), join(tmp, "driver.sage"), join(tmp, "items.json"), outp, depp], {
+      cwd: dirname(resolve(file)), stdio: ["ignore", "ignore", "pipe"],
+      env: { ...process.env, PYTHONIOENCODING: undefined }, // (its messages are read here as UTF-8)
+    });
     let err = "", timedOut = false;
     p.stderr!.on("data", (d) => { if (err.length < 16384) err += d; });
     const t = setTimeout(() => { timedOut = true; p.kill("SIGKILL"); }, timeout * 1000);
@@ -641,7 +739,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export const LOAD_WAIT_MIN = 30, LOAD_WAIT_PER_MIB = 10, LOAD_WAIT_MAX = 600;
 export const loadWait = (bytes: number): number => Math.min(LOAD_WAIT_MAX, LOAD_WAIT_MIN + Math.ceil(bytes / 2 ** 20) * LOAD_WAIT_PER_MIB);
 
-async function screenshots(htmlPath: string, dir: string | null, check: CheckResult, steps = false, pdf: string | null = null, wait = LOAD_WAIT_MIN) {
+async function screenshots(htmlPath: string, dir: string | null, check: CheckResult, steps = false, pdf: string | null = null, wait = LOAD_WAIT_MIN, paper: unknown = null) {
+  const pp = pdfPaper(paper);
   const browser = findBrowser();
   if (!browser) throw new Error("no Chrome, Chromium, Edge or Brave found (set CHROME=/path/to/it); the HTML is written: open it in a browser");
   if (typeof (globalThis as any).WebSocket !== "function") throw new Error(`this JavaScript runtime has no WebSocket (Node 22 or newer has it)`);
@@ -686,13 +785,18 @@ async function screenshots(htmlPath: string, dir: string | null, check: CheckRes
     //  printed, at the PDF's text width, when there is a PDF, else as the PNGs show it. A beamer frame's own overflow is
     //  its PNG's overflow_px)
     let overfull: { px: number; tex: string }[] = [];
+    // (small paper: the text's page with less padding, as high as its text, a word wider than it shown and not cut; off:
+    //  its own style again, so the PNGs are the same with a PDF as without)
+    const small = (on: boolean) => pp.pad < 1 ? cdp.eval(`{ const p = document.querySelector(".page"), t = document.querySelector(".tex-page"), was = globalThis.sbWas ??= [p.style.cssText, t.style.minHeight]; p.style.cssText = was[0] + ${on ? JSON.stringify(";padding:" + [48, 64, 72, 64].map((x) => (x * pp.pad).toFixed(1) + "px").join(" ") + ";overflow:visible;contain:none") : '""'}; t.style.minHeight = ${on ? '"0"' : "was[1]"}; }`) : null;
     if (!beamer) {
       if (pdf !== null) {
         await cdp.send("Emulation.setEmulatedMedia", { media: "print" });
-        await cdp.send("Emulation.setDeviceMetricsOverride", { width: Math.round((LETTER_W - 2 * LETTER_MARGIN) * 96), height: 800, deviceScaleFactor: 1, mobile: false });
+        await cdp.send("Emulation.setDeviceMetricsOverride", { width: Math.round((pp.w - 2 * pp.margin) * 96), height: 800, deviceScaleFactor: 1, mobile: false });
+        await small(true);
       }
       overfull = await cdp.eval(`[...document.querySelectorAll(".dmath")].map((d) => ({ px: Math.ceil(d.scrollWidth - d.clientWidth), tex: (d.querySelector("annotation")?.textContent ?? d.textContent ?? "").trim().replace(/\\s+/g, " ") })).filter((x) => x.px > 1).slice(0, ${OVERFULL_MOST})`);
       if (pdf !== null) {
+        await small(false);
         await cdp.send("Emulation.setEmulatedMedia", { media: "" });
         await cdp.send("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: false });
       }
@@ -701,15 +805,19 @@ async function screenshots(htmlPath: string, dir: string | null, check: CheckRes
       ? `[...document.querySelectorAll("section.slide")].map((s) => { const r = s.getBoundingClientRect(), b = s.querySelector(".slide-body");
           const over = b ? Math.max(0, Math.ceil(b.scrollHeight - b.clientHeight), Math.ceil(b.scrollWidth - b.clientWidth)) : 0;
           return { x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height, over }; })`
-      : `(() => { const r = document.querySelector(".page").getBoundingClientRect(), H = Math.round(r.width * 1.294), out = [];
-          for (let y = 0; y < r.height && out.length < ${PAGES_MAX}; y += H) out.push({ x: r.left + scrollX, y: r.top + scrollY + y, w: r.width, h: Math.min(H, r.height - y), over: 0 });
-          return out; })()`);
+      // (a document's pages: cut at each page break in its flow, then by the page height, and nothing drawn no page, as
+      //  latex_build counts them, web/latex/pages.ts, its source sent to the page)
+      : `(() => { const pg = document.querySelector(".page"), r = pg.getBoundingClientRect(), H = Math.round(r.width * 1.294);
+          const m = (${measurePage.toString()})(pg);
+          return (${pageSlices.toString()})(m.h, m.cuts, H, ${PAGES_MAX}, m.ink, m.lines).map((p) => ({ x: r.left + scrollX, y: r.top + scrollY + p.y, w: r.width, h: p.h, over: 0 })); })()`);
     // (--pdf: the page printed by the browser, a beamer document one page per frame of the slide's size, others on
-    //  Letter paper; the print rules are STANDALONE_CSS's)
+    //  the document's own paper; the print rules are STANDALONE_CSS's)
     let pdfOut: { file: string; pages: number } | undefined;
     if (pdf !== null) {
-      const sz = beamer && boxes.length ? { paperWidth: boxes[0].w / 96, paperHeight: boxes[0].h / 96, marginTop: 0, marginBottom: 0, marginLeft: 0, marginRight: 0 } : { paperWidth: LETTER_W, paperHeight: 11, marginTop: LETTER_MARGIN, marginBottom: LETTER_MARGIN, marginLeft: LETTER_MARGIN, marginRight: LETTER_MARGIN };
+      const sz = beamer && boxes.length ? { paperWidth: boxes[0].w / 96, paperHeight: boxes[0].h / 96, marginTop: 0, marginBottom: 0, marginLeft: 0, marginRight: 0 } : { paperWidth: pp.w, paperHeight: pp.h, marginTop: pp.margin, marginBottom: pp.margin, marginLeft: pp.margin, marginRight: pp.margin };
+      if (!beamer) await small(true);
       const r = await cdp.send("Page.printToPDF", { printBackground: true, ...sz });
+      if (!beamer) await small(false);
       const bytes = Buffer.from(r.data, "base64");
       writeFileSync(pdf, bytes);
       pdfOut = { file: pdf, pages: (bytes.toString("latin1").match(/\/Type\s*\/Page[^s]/g) || []).length };

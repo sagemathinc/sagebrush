@@ -1,0 +1,47 @@
+{
+ "lib/ast.py :: __getattr__ :: raise NotImplementedError(f\"ast.{name} is not supported yet\") #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "compile()'s PyCF_* flags other than PyCF_ONLY_AST (and ast.main, whose default asks for type comments) are not here yet: an unsupported feature, refused with NotImplementedError naming it"
+ },
+ "lib/ast.py :: _c_int :: raise OverflowError(\"Python int too large to convert to C int\") #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython's own argument contract, not a Sagebrush cap: a position, level, optimize or feature_version outside a C int is this same OverflowError in CPython 3.14.10's compile (PyLong_AsInt)"
+ },
+ "lib/ast.py :: _splitlines_no_ff :: def _splitlines_no_ff(source, maxlines=None): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10's Lib/ast.py, copied unchanged: maxlines is how many of the source's lines get_source_segment reads, not a Sagebrush limit"
+ },
+ "lib/ast.py :: _splitlines_no_ff :: if maxlines is not None and lineno > maxlines: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10's Lib/ast.py, copied unchanged: maxlines is how many of the source's lines get_source_segment reads, not a Sagebrush limit"
+ },
+ "lib/ast.py :: get_source_segment :: lines = _splitlines_no_ff(source, maxlines=end_lineno+1) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10's Lib/ast.py, copied unchanged: maxlines is how many of the source's lines get_source_segment reads, not a Sagebrush limit"
+ },
+ "lib/ast.py :: parse :: raise NotImplementedError(\"ast.parse's optimize > 0 (PyCF_OPTIMIZED_AST) is not supported yet\") #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "the optimized AST (constant folding) is not here yet: an unsupported feature, refused with NotImplementedError naming it"
+ },
+ "lib/ast.py :: parse :: raise NotImplementedError(\"ast.parse's type_comments=True is not supported yet\") #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "type comments are not here yet: an unsupported feature, refused with NotImplementedError naming it"
+ },
+ "lib/ast.py :: parse :: raise OverflowError(\"Python int too large to convert to C int\") #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "matched text that refuses nothing: an argument handed on, or zlib's own block size"
+ },
+ "lib/ast.py :: parse :: raise ValueError(f\"Unsupported major version: {major}\") #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10's ast.parse's own refusal of a feature_version whose major version is not 3, not a Sagebrush limit"
+ }
+}

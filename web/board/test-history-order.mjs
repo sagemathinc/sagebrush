@@ -1,6 +1,6 @@
 // ci: web-browser/board-c order=100
 // TimeTravel's versions, recorded once an edit is drawn (mount.ts), with a
-// fake history whose opening can be held (daybreak's repros of ca3bf8d):
+// fake history whose opening can be held (the hardening review's repros of ca3bf8d):
 // another document shown while the first's history opens: each document's
 // versions in its own history, in order (CORR-CA3-1); TimeTravel's bar
 // asked for meanwhile: not opened over the other document, nor anything of
@@ -72,7 +72,7 @@ const recorded = (name) => H(`H.hist[${JSON.stringify(name)}] ? { docs: H.hist[$
 
 try {
   for (const m of ["Page.enable", "Runtime.enable"]) await send(m);
-  await send("Page.navigate", { url: `${base}board/?runner=0` });
+  await send("Page.navigate", { url: `${base}board/?runner=0&gate=0` });
   if (!(await until("window.sagebrush?.board?.snapshot().items.length > 0", 60000))) throw new Error("the page's board was not shown");
 
   // the page's own board and history: versions waiting (frames held) when the

@@ -88,7 +88,7 @@ test("namespace packages as CPython's: __file__ None, an absolute __path__ of ev
   }
 });
 
-// (daybreak3's NAMESPACE-DYNAMIC-1: a namespace package's __path__ follows its parent's path, sys.path at the top, as
+// (the hardening review's NAMESPACE-DYNAMIC-1: a namespace package's __path__ follows its parent's path, sys.path at the top, as
 // CPython's _NamespacePath: portions added after the import are found, in the path's order, nested too; a regular
 // package of the name appearing later doesn't take it over. CPython 3.14's output for the same program)
 test("a namespace package's __path__ follows sys.path and its parent's __path__ after it is imported, as CPython's", () => {
@@ -114,7 +114,7 @@ test("a namespace package's __path__ follows sys.path and its parent's __path__ 
   }
 });
 
-// (daybreak3's follow-up: as _NamespacePath, the portions are recomputed only when the parent's path has changed, so
+// (the hardening review's follow-up: as _NamespacePath, the portions are recomputed only when the parent's path has changed, so
 // one the program appended stays until then; and a __path__ the program replaced is left as it is, and used.
 // CPython 3.14's output for the same program)
 test("a namespace package keeps an appended portion until its parent's path changes, and a replaced __path__, as CPython's", () => {
@@ -139,7 +139,7 @@ test("a namespace package keeps an appended portion until its parent's path chan
   }
 });
 
-// (daybreak3's NAMESPACE-EPOCH-2: as _NamespacePath's _epoch, importlib.invalidate_caches() makes a namespace package
+// (the hardening review's NAMESPACE-EPOCH-2: as _NamespacePath's _epoch, importlib.invalidate_caches() makes a namespace package
 // recompute its portions though its parent's path is unchanged: a portion made in a directory already on the path is
 // found after it, not before; nested too. CPython 3.14's output for the same program)
 test("importlib.invalidate_caches() makes a namespace package find a portion made since, its parent's path unchanged, as CPython's", () => {
@@ -165,7 +165,7 @@ test("importlib.invalidate_caches() makes a namespace package find a portion mad
   }
 });
 
-// (grader's r790 survivors: R7 the refresh fills the same list; R4 a portion appended by hand after a refresh stays;
+// (the test review's r790 survivors: R7 the refresh fills the same list; R4 a portion appended by hand after a refresh stays;
 // R8 a nested package's refresh refreshes its parent first; R5 no portion left keeps the old ones; Q3 a plain file
 // named like the package is no portion. CPython 3.14's output for the same program)
 test("a namespace package's refresh: the same list, a hand-appended portion kept, the parent refreshed first, none left keeps the old; a file is no portion, as CPython's", () => {
@@ -193,9 +193,9 @@ test("a namespace package's refresh: the same list, a hand-appended portion kept
   }
 });
 
-// (grader's Q5 and Q1: a registry package wins over a directory of its name without __init__.py, as a regular package
+// (the test review's Q5 and Q1: a registry package wins over a directory of its name without __init__.py, as a regular package
 // anywhere on the path does in CPython; and a mounted package's own directories are never portions, the exclusion
-// astra's SEC review relies on: here packages/pypi-tabulate/py, a real directory without __init__.py, once tabulate is
+// the correctness review's SEC review relies on: here packages/pypi-tabulate/py, a real directory without __init__.py, once tabulate is
 // mounted. In the bundled CLI the packages and the library are virtual paths, which no directory listing reaches)
 test("a registry package wins over a bare directory of its name, and a mounted package's directories are no portions", () => {
   const d = tree({ "tabulate/.keep": "", "t.py": "import os, sys\nimport tabulate\nprint(\"Q5\", tabulate.__name__, callable(tabulate.tabulate), os.path.basename(tabulate.__file__))\nbase = os.path.dirname(os.path.dirname(tabulate.__file__))\nsys.path.insert(0, base)\nprint(\"Q1 base has py/ without __init__.py\", os.path.isdir(os.path.join(base, \"py\")), os.path.exists(os.path.join(base, \"py\", \"__init__.py\")))\ntry:\n    import py\n    print(\"Q1 imported\", py.__path__)\nexcept ModuleNotFoundError as e:\n    print(\"Q1\", type(e).__name__, e)\n" });

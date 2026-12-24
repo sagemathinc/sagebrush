@@ -33,6 +33,8 @@
 //  8e'''''. the lock granted to a tab whose passOn fails: it takes the lock, never left read-only for good;
 //  9. a reload: no "another tab" text at any moment, and the reloaded page writes;
 //  9b. the tab in use while the other is reloading: it writes, its keys kept;
+//  9b2. a tab used while it is granted the lock and still taking over (its recovery held): its keys kept, not lost to
+//      the read-only cell;
 //  9c. a writer held in its first load (the lock free when it opened), a tab opened and used meanwhile: its want is
 //      answered once that load is done (or asked again), its keys kept;
 // 10. a phone: the toolbar stays while a read-only cell, or a field the page focused itself, has the focus; it steps
@@ -87,7 +89,7 @@ async function tab(url) {
   const key = async (k) => {
     const text = k.length === 1 ? k : k === "Enter" ? "\r" : undefined;
     const code = k.length === 1 ? (/[a-z]/i.test(k) ? "Key" + k.toUpperCase() : /\d/.test(k) ? "Digit" + k : "") : k;
-    const vk = k.length === 1 ? k.toUpperCase().charCodeAt(0) : { Enter: 13, Backspace: 8, ArrowLeft: 37, ArrowRight: 39 }[k] ?? 0;
+    const vk = k.length === 1 ? k.toUpperCase().charCodeAt(0) : { Enter: 13, Backspace: 8, ArrowLeft: 37, ArrowRight: 39, Tab: 9, Escape: 27 }[k] ?? 0;
     await send("Input.dispatchKeyEvent", { type: text ? "keyDown" : "rawKeyDown", key: k, code, text, windowsVirtualKeyCode: vk });
     await send("Input.dispatchKeyEvent", { type: "keyUp", key: k, code, windowsVirtualKeyCode: vk });
   };
@@ -651,18 +653,19 @@ try {
     check(took && deleted && got.length === 1 && keptAll(got[0], c1, "r") && after === before + 1, "8g. the cell a key was kept for deleted before it could be typed in: that key counted and said; a key typed next in another cell typed in at once", { took, deleted, cells: got.length, len: got[0]?.length, want: c1.length + 1, before, after });
   }
 
-  // ---- 8i. a takeover that fails (its reload refused, injected): said; with nothing kept, no input counted (the
+  // ---- 8i. a takeover that fails (its reload refused, injected): said, with what can be done; with nothing kept, no input counted (the
   // control); with two keys kept, the bar counts them too. The follower reloaded after each
   {
     const failOnce = `(() => { const n = ${N}; const real = n.attach; n.attach = () => { n.attach = real; return Promise.reject(new Error("injected: the takeover's reload refused")); }; return 1; })()`;
-    const failedBar = `(() => { const b = document.querySelector("#writerbar"); return b && !b.hidden && /couldn't be opened for editing here/.test(b.textContent) ? b.textContent : null; })()`;
+    const failedBar = `(() => { const b = document.querySelector("#writerbar"); return b && !b.hidden && /couldn't be opened \\(injected: /.test(b.textContent) && [...b.querySelectorAll("button")].map((x) => x.textContent).join() === "Try again,Keep it as a new notebook" ? b.textContent : null; })()`;
     const reloadF = async (F) => { await F.send("Page.reload", {}); await sleep(300); await F.until(`${follows} || ${writes(F)}`, 30000); };
     let [W, F] = await wf();
     await settle(W, F);
+    const n0 = await notApplied(F); // (what the checks above left counted: said on)
     await F.ev(failOnce);
     await F.clickCell();
     const failed0 = await F.until(`!!${failedBar}`, 10000);
-    const bar0 = await F.ev(failedBar);
+    const bar0 = await F.ev(failedBar), same0 = (await notApplied(F)) === n0;
     await reloadF(F);
     [W, F] = await wf();
     await settle(W, F);
@@ -675,7 +678,7 @@ try {
     const failed2 = await F.until(`!!${failedBar}`, 10000);
     const bar2 = await F.ev(failedBar);
     await reloadF(F);
-    check(failed0 && !/input action/.test(bar0 ?? "") && failed2 && /2 input actions made here while this tab was taking over weren't applied: enter that input again\./.test(bar2 ?? ""), "8i. a takeover that fails: said; with nothing kept, no input counted; with two keys kept, the bar counts them", { failed0, bar0, failed2, bar2 });
+    check(failed0 && same0 && failed2 && /2 input actions made here while this tab was taking over weren't applied: enter that input again\./.test(bar2 ?? ""), "8i. a takeover that fails: said; with nothing kept, no input counted; with two keys kept, the bar counts them", { failed0, n0, bar0, failed2, bar2 });
   }
 
   // ---- 9. a reload: nothing said at any moment; the reloaded page writes
@@ -702,8 +705,54 @@ try {
   await A.type("w9");
   const t9 = Date.now(), took9 = await A.until(writes(A), 5000), ms9 = Date.now() - t9;
   await sleep(300);
-  check(took9 && ms9 < 3000 && keptAll(await code(A), doc, "w9"), `9b. B reloading (still loading: ${loadingB}), A used: A writes (in ${ms9} ms), its keys kept`, { b: await st(B).catch(() => null), a: await code(A) });
+  // (on a failure, the characters A has more (+) or fewer (-) than B's saved text and "w9": the codes themselves are
+  //  thousands of characters, cut short in the output, so this says which race it was: A's keys lost, or A writing
+  //  before B's last saved edits reached it (#13505))
+  const a9 = await code(A), kept9 = keptAll(a9, doc, "w9");
+  const count9 = (s) => { const m = {}; for (const c of String(s ?? "")) m[c] = (m[c] ?? 0) + 1; return m; };
+  const diff9 = {};
+  if (!kept9) { const ca = count9(a9), cw = count9(doc + "w9"); for (const k of new Set([...Object.keys(ca), ...Object.keys(cw)])) if ((ca[k] ?? 0) !== (cw[k] ?? 0)) diff9[k] = (ca[k] ?? 0) - (cw[k] ?? 0); }
+  check(took9 && ms9 < 3000 && kept9, `9b. B reloading (still loading: ${loadingB}), A used: A writes (in ${ms9} ms), its keys kept`, { diff: diff9, aLen: String(a9 ?? "").length, docLen: doc.length, aTail: String(a9 ?? "").slice(-16), docTail: doc.slice(-16), b: await st(B).catch(() => null) });
   await B.until(follows, 15000);
+
+  // ---- 9b2. A granted the lock while B reloads and still taking over (its recovery held here, so the window stays open
+  // as long as the test needs: following no more, not writing yet, its cell read-only) when it is used: the keys typed
+  // then are kept and typed in once it writes, never typed into the read-only cell and lost
+  {
+    await A.ev(`${N}.saved().then(() => 1)`);
+    await A.send("Emulation.setFocusEmulationEnabled", { enabled: false });
+    await B.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+    await B.clickCell();
+    await B.type("v");
+    await B.until(writes(B), 15000);
+    await B.ev(`${N}.saved().then(() => 1)`);
+    await A.until(follows, 15000);
+    const was = await code(B);
+    // (A's takeover held at its recovery until the test lets it go: the journal store's own recover() made to wait first,
+    // on its prototype, which the store taking over uses)
+    const hooked = await A.ev(`(() => { const proto = Object.getPrototypeOf(${S}?.store ?? {}); if (typeof proto?.recover !== "function") return false; const orig = proto.recover; let go; const held = new Promise((r) => { go = r; }); window.__holdRecovery = { release: () => { proto.recover = orig; go(); } }; proto.recover = async function (...a) { await held; return orig.apply(this, a); }; return true; })()`);
+    await A.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+    await B.send("Page.reload", {});
+    // (the window: A follows no more (granted), doesn't write yet (its recovery held), and its cell is still read-only)
+    const inWindow = hooked && (await A.until(`!!(${S}?.store?.readOnly !== "other" && !(${S}?.store?.writer && ${S}.store.ready) && document.querySelector("#cells .cell textarea")?.readOnly)`, 15000));
+    await sleep(300);
+    const stillIn = await A.ev(`!!(!(${S}?.store?.writer && ${S}?.store?.ready) && document.querySelector("#cells .cell textarea")?.readOnly)`);
+    await A.clickCell();
+    await A.type("s9");
+    // (then keys that aren't typing, left to the page as before, never kept and typed in later: Escape (the cell's
+    // command mode), there "c" (copy the cell), and a Tab)
+    await A.key("Escape");
+    await A.key("c");
+    await A.key("Tab");
+    await sleep(300);
+    await A.ev(`(window.__holdRecovery?.release(), true)`);
+    const took = await A.until(writes(A), 15000);
+    await sleep(600);
+    const now = await code(A);
+    check(inWindow && stillIn, "9b2. A held granted the lock and still taking over (not writing yet, its cell read-only) when it is used", { hooked, inWindow, stillIn });
+    check(inWindow && stillIn && took && typeof now === "string" && now.length === was.length + 2 && now.includes("s9") && now.replace("s9", "") === was, "9b2. …A, used then, writes once let go: its keys kept, in the order typed, where typed (not lost to the read-only cell); Escape, a command-mode c and a Tab not typed in", { took, lenNow: now?.length, lenWas: was?.length, at: now?.indexOf("s9"), tail: now?.slice(-8), spaces: (now?.match(/ {4}/g) ?? []).length - (was?.match(/ {4}/g) ?? []).length });
+    await B.until(follows, 15000);
+  }
 
   // ---- 9c. a writer on its FIRST load (the lock was free when it opened), held there; a tab opened meanwhile, and used:
   // its want, heard while that load ran, is answered once it is done (or asked again)

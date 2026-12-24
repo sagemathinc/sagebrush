@@ -1,4 +1,4 @@
-# astra's match-statement review probe (snapshot_probe.py, 35611c48), compared with CPython 3.14 by test/match.test.ts
+# the correctness review's match-statement review probe (snapshot_probe.py, 35611c48), compared with CPython 3.14 by test/match.test.ts
 # A sequence's unpacked values must survive a subpattern mutating the subject.
 class Equal:
     def __eq__(self, other):

@@ -1,8 +1,10 @@
 // The account, at the top right of the notebook and board pages' bars, beside Share: the one place it is. Signed out,
 // "Sign in", to the site's sign-in and back to this page; signed in, the account's initial, with a menu (who is signed
-// in, sync and storage where the page has them, Sign out); for any other answer (another status, a parse or network
+// in, Account… (the account's own settings: its email and Sagebrush account id), sync and storage where the page has
+// them, Sign out); for any other answer (another status, a parse or network
 // error, or the 10 s timeout), nothing. Read once as the page loads: a sign-in or a sign-out reloads the page.
 import { signInUrl, type ShareStatus } from "../share-client/upload";
+import { askOwner, deleteDb, forgetHosts, ownerAsked, ownerKnown, type Whose } from "./hostlink/sign-out";
 
 /** The account's endpoint: a 2xx with JSON means signed in, 401 signed out; anything else (another status, a parse or
  * network error, or the 10 s timeout) hides the control. */
@@ -10,24 +12,34 @@ export const ACCOUNT_URL = "/api/share/me";
 /** Sign out asks the server to sign out (a POST here), then reloads the page, whether or not that request succeeded. */
 export const SIGN_OUT_URL = "/auth/logout";
 
-export type AccountState = { state: "none" } | { state: "out" } | { state: "in"; name: string; email: string };
+export type AccountState = { state: "none" } | { state: "out" } | { state: "in"; name: string; email: string; id: string };
 
 /** The account, as the endpoint answers it within 10 s; anything but a 2xx with JSON or a 401 is "none" (hidden). */
 export async function readAccount(signal?: AbortSignal): Promise<AccountState> {
   try {
-    const r = await fetch(ACCOUNT_URL, { credentials: "same-origin", signal });
+    // (never from a cache, nor waiting for another tab's same question, which may have been asked for somebody else)
+    const r = await fetch(ACCOUNT_URL, { credentials: "same-origin", cache: "no-store", signal });
     if (r.status === 401) return { state: "out" };
     if (!r.ok) return { state: "none" };
-    return signedIn((await r.json()) as { name?: unknown; email?: unknown } | null);
+    return signedIn((await r.json()) as { name?: unknown; email?: unknown; account_id?: unknown } | null);
   } catch {
     return { state: "none" };
   }
 }
 
-const signedIn = (a: { name?: unknown; email?: unknown } | null): AccountState => {
+/** Whose this browser's paired hosts are: the last signed-in account's; another one's are forgotten (hostlink/sign-out.ts).
+ *  Signed out, or no answer: they stay, for the same person usually comes back. The account control has asked where the
+ *  page has one; where it doesn't (the Agents page's classic UI), the site is asked here, the first time; `anew`,
+ *  every time (a sign-in can end, and another begin, while a page stays open). */
+export const knowOwner = (anew = false): Promise<Whose> => (!anew || ownerAsked() ? ownerKnown() : undefined) ?? askOwner(askSite);
+const askSite = () => readAccount(AbortSignal.timeout(10_000));
+
+const signedIn = (a: { name?: unknown; email?: unknown; account_id?: unknown } | null): AccountState => {
   const email = typeof a?.email === "string" ? a.email : "";
   const name = typeof a?.name === "string" && a.name.trim() ? a.name.trim() : email || "Your account";
-  return { state: "in", name, email };
+  // (the server's own id for the signed-in account, shown only to that account, in Account…)
+  const id = typeof a?.account_id === "string" ? a.account_id : "";
+  return { state: "in", name, email, id };
 };
 
 /** The account, from the page's own sharing check of the same endpoint (bounded by shareStatus's own timeout): an
@@ -37,12 +49,17 @@ const signedIn = (a: { name?: unknown; email?: unknown } | null): AccountState =
 export const accountFrom = (s: ShareStatus): AccountState => (!s.enabled ? { state: "none" } : s.me ? signedIn(s.me) : { state: "out" });
 
 export interface AccountHost {
+  /** Finish pending edits before leaving this page for sign-in or starting sign-out. False cancels both. */
+  beforeNavigate?: () => Promise<boolean>;
   /** Sync and storage: the page's Storage panel (its sync section first), where the page has one */
   storage?: () => void;
   /** The page's own first check of the endpoint, where it makes one (the notebook page's sharing): its answer is the
    * account's too, so the endpoint is asked once as the page loads, not twice.  This control's own 10 s abort doesn't
    * cancel it: that check's own timeout bounds it */
   status?: Promise<ShareStatus>;
+  /** At the foot of a side panel (the Agents page's): Sign in across the panel; signed in, the initial and the name,
+   *  across the panel, its menu opening up */
+  side?: boolean;
 }
 
 const CSS = `
@@ -63,7 +80,104 @@ const CSS = `
 .sbacct-who span { display: block; font-size: 12.5px; opacity: .75; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sbacct-menu button { display: block; width: 100%; text-align: left; padding: 7px 10px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; cursor: pointer; }
 .sbacct-menu button:hover, .sbacct-menu button:focus-visible { background: var(--code, var(--board-hover, #f3f2ec)); outline: none; }
+.sbacct-dlg { box-sizing: border-box; width: min(500px, calc(100vw - 24px)); max-width: calc(100vw - 24px); padding: 18px 20px 16px; border-radius: 12px; border: 1px solid var(--line, var(--board-border, #d4d4cb));
+  background: var(--cell, var(--board-surface, #fff)); color: var(--fg, inherit); box-shadow: 0 12px 40px rgba(0, 0, 0, .22); font: 14px/1.45 system-ui, sans-serif; }
+.sbacct-dlg::backdrop { background: rgba(0, 0, 0, .28); }
+.sbacct-dlg h2 { margin: 0 0 14px; font-size: 17px; }
+.sbacct-dlg .sbacct-sec { padding: 0 0 10px; }
+.sbacct-row { display: grid; grid-template-columns: 6.5em 1fr auto; gap: 4px 10px; align-items: center; margin: 0; padding: 6px 0; }
+.sbacct-row dt { opacity: .75; }
+.sbacct-row dd { margin: 0; overflow-wrap: anywhere; }
+.sbacct-row code { font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; user-select: all; white-space: nowrap; }
+.sbacct-dlg button { font: inherit; font-size: 13px; padding: 4px 11px; border-radius: 7px; cursor: pointer;
+  border: 1px solid var(--line, var(--board-border, #d4d4cb)); background: var(--code, var(--board-hover, #f3f2ec)); color: inherit; }
+@media (max-width: 520px) { .sbacct-row code { white-space: normal; word-break: break-all; } }
+.sbacct-dlg .sbacct-foot { display: flex; justify-content: flex-end; padding-top: 6px; }
+.sbacct-dlg .sbacct-foot button { border-color: var(--accent, var(--board-accent, #4a6b49)); background: var(--accent, var(--board-accent, #4a6b49)); color: var(--on-accent, var(--board-on-accent, #fff)); }
+.sbacct.sbacct-side:not([hidden]) { display: flex; width: 100%; }
+.sbacct-side .sbacct-in { flex: 1; justify-content: center; padding: 7px 11px; }
+.sbacct-side .sbacct-btn { width: 100%; height: auto; border-radius: 9px; padding: 6px 8px; display: flex; align-items: center; gap: 9px; justify-content: flex-start;
+  background: none; color: var(--ink, var(--fg, inherit)); font: 500 13.5px/1.25 system-ui, sans-serif; text-align: left; }
+.sbacct-side .sbacct-btn:hover, .sbacct-side .sbacct-btn[aria-expanded="true"] { background: rgba(0, 0, 0, .06); }
+.sbacct-side .sbacct-av { flex: none; width: 28px; height: 28px; border-radius: 50%; display: inline-grid; place-items: center; font: 600 13.5px/1 system-ui, sans-serif;
+  background: var(--accent2, var(--accent, #4a6b49)); color: var(--on-accent, #fff); }
+.sbacct-side .sbacct-nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sbacct-side .sbacct-menu { right: auto; left: 0; top: auto; bottom: calc(100% + 6px); width: 100%; box-sizing: border-box; }
 `;
+
+/** One row of the Account dialog: a label, its value, and an optional copy button for the value. */
+type Row = { label: string; value: string; mono?: boolean; copy?: boolean };
+/** The Account dialog's sections, in order: the place to add later settings.  Only the signed-in account's own data. */
+const accountSections = (a: { email: string; id: string }): Row[][] => [
+  [{ label: "Email", value: a.email || "None on file" }, { label: "Account id", value: a.id || "Unknown", mono: true, copy: !!a.id }],
+];
+
+/** Account…: a modal dialog with the signed-in account's own settings (its email and Sagebrush account id, with a copy
+ * button); Escape, Done or the backdrop closes it, and it is removed when closed, focus back on `returnFocus`.  It is
+ * placed in `parent` (the account control itself, inside the page's own root), so a page that holds its keys and
+ * clipboard while one of its dialogs is open (the board: dialog[open] in its root) holds them for this one too.
+ * (Plain divs, never footer or section: a page's own rules for those, the notebook's while it loads, don't reach it.) */
+export function openAccountDialog(a: { email: string; id: string }, opts: { parent?: HTMLElement; returnFocus?: HTMLElement | null } = {}): HTMLDialogElement {
+  const dlg = document.createElement("dialog");
+  dlg.className = "sbacct-dlg";
+  dlg.setAttribute("aria-labelledby", "sbacct-dlg-title");
+  const h = document.createElement("h2");
+  h.id = "sbacct-dlg-title";
+  h.textContent = "Account";
+  dlg.append(h);
+  for (const rows of accountSections(a)) {
+    const sec = document.createElement("div");
+    sec.className = "sbacct-sec";
+    for (const r of rows) {
+      const dl = document.createElement("dl");
+      dl.className = "sbacct-row";
+      const dt = document.createElement("dt");
+      dt.textContent = r.label;
+      const dd = document.createElement("dd");
+      const v = document.createElement(r.mono ? "code" : "span");
+      v.textContent = r.value;
+      dd.append(v);
+      dl.append(dt, dd);
+      if (r.copy) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = "Copy";
+        b.setAttribute("aria-label", `Copy ${r.label.toLowerCase()}`);
+        b.onclick = async () => {
+          try { await navigator.clipboard.writeText(r.value); b.textContent = "Copied"; }
+          catch { getSelection()?.selectAllChildren(v); b.textContent = "Selected"; }
+          setTimeout(() => (b.textContent = "Copy"), 1500);
+        };
+        dl.append(b);
+      }
+      sec.append(dl);
+    }
+    dlg.append(sec);
+  }
+  const foot = document.createElement("div");
+  foot.className = "sbacct-foot";
+  const done = document.createElement("button");
+  done.type = "button";
+  done.textContent = "Done";
+  done.onclick = () => dlg.close();
+  foot.append(done);
+  dlg.append(foot);
+  // (a click on the backdrop, outside the dialog's box, closes it; one inside its padding doesn't)
+  dlg.addEventListener("click", (e) => {
+    const r = dlg.getBoundingClientRect();
+    if (e.target === dlg && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) dlg.close();
+  });
+  // (the dialog's keys are its own: Escape closes it (the browser's cancel too), and none reaches the page behind it)
+  dlg.addEventListener("keydown", (e) => {
+    e.stopPropagation();
+    if (e.key === "Escape") { e.preventDefault(); dlg.close(); }
+  });
+  dlg.addEventListener("close", () => { dlg.remove(); opts.returnFocus?.focus(); });
+  (opts.parent ?? document.body).append(dlg);
+  dlg.showModal();
+  done.focus();
+  return dlg;
+}
 
 /** The account in `slot` (an element in the page's bar, right of Share); `destroy()` stops a pending read. */
 export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready: Promise<AccountState>; destroy(): void } {
@@ -74,9 +188,21 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
     document.head.append(st);
   }
   slot.classList.add("sbacct");
+  if (host.side) slot.classList.add("sbacct-side");
   slot.hidden = true;
   const abort = new AbortController(), timer = setTimeout(() => abort.abort(), 10_000);
   let gone = false, offDoc: (() => void) | null = null;
+  let leaving = false;
+  const navigate = async (go: () => void | Promise<void>) => {
+    if (leaving || gone) return;
+    leaving = true;
+    try {
+      if (host.beforeNavigate && !(await host.beforeNavigate())) return;
+      if (!gone) await go();
+    } finally {
+      leaving = false;
+    }
+  };
   const draw = (a: AccountState) => {
     slot.replaceChildren();
     slot.hidden = a.state === "none";
@@ -85,13 +211,24 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
       link.className = "sbacct-in";
       link.href = signInUrl(location.pathname + location.search + location.hash);
       link.textContent = "Sign in";
+      if (host.beforeNavigate) link.onclick = (event) => {
+        if (event.defaultPrevented || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        void navigate(() => location.assign(link.href));
+      };
       slot.append(link);
     }
     if (a.state !== "in") return;
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "sbacct-btn";
-    btn.textContent = a.name.charAt(0).toUpperCase() || "?";
+    if (host.side) {
+      // (the initial in its circle, then the name, as ChatGPT, Claude and CoCalc show it at the foot of theirs)
+      const av = document.createElement("span"), nm = document.createElement("span");
+      av.className = "sbacct-av"; av.textContent = a.name.charAt(0).toUpperCase() || "?"; av.setAttribute("aria-hidden", "true");
+      nm.className = "sbacct-nm"; nm.textContent = a.name;
+      btn.append(av, nm);
+    } else btn.textContent = a.name.charAt(0).toUpperCase() || "?";
     btn.title = a.email ? `${a.name} (${a.email})` : a.name;
     btn.setAttribute("aria-label", `Account: ${btn.title}`);
     btn.setAttribute("aria-haspopup", "menu");
@@ -116,18 +253,36 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
       b.onclick = () => { close(); run(); };
       menu.append(b);
     };
+    item("Account…", () => void openAccountDialog(a, { parent: slot, returnFocus: btn }));
     if (host.storage) item("Sync and storage…", host.storage);
-    item("Sign out", () => void signOut());
+    item("Sign out", () => void navigate(signOut));
     btn.onclick = () => {
       if (!menu.hidden) return close();
       menu.hidden = false;
       btn.setAttribute("aria-expanded", "true");
       (menu.querySelector("button") as HTMLButtonElement | null)?.focus();
       const down = (e: PointerEvent) => { if (!slot.contains(e.target as Node)) close(); };
-      const key = (e: KeyboardEvent) => { if (e.key === "Escape") { close(); btn.focus(); } };
+      // (its keys, with the focus in it or on its button: Escape closes it, the focus back on the button, and goes no
+      //  further (a board's selection stays); the arrows, Home and End move among its items)
+      const key = (e: KeyboardEvent) => {
+        const here = slot.contains(document.activeElement);
+        // (with the focus elsewhere, in Find say, Escape closes the menu and goes on to whatever has the focus)
+        if (e.key === "Escape") { close(); if (here) { btn.focus(); e.preventDefault(); e.stopPropagation(); } return; }
+        const items = [...menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')], at = items.indexOf(document.activeElement as HTMLButtonElement);
+        const to = e.key === "ArrowDown" ? (at + 1) % items.length : e.key === "ArrowUp" ? (at <= 0 ? items.length - 1 : at - 1) : e.key === "Home" ? 0 : e.key === "End" ? items.length - 1 : -1;
+        if (to < 0 || !items.length || !here || e.altKey || e.ctrlKey || e.metaKey) return;
+        e.preventDefault();
+        e.stopPropagation();
+        items[to].focus();
+      };
+      // (the focus leaving it for anything outside its slot, Shift+Tab back to a board's File say, closes it, as a click
+      //  there does (#6462); a focus going nowhere (the window left, or a browser that doesn't focus a clicked button)
+      //  leaves it open)
+      const leave = (e: FocusEvent) => { const to = e.relatedTarget as Node | null; if (to && !slot.contains(to)) close(); };
       document.addEventListener("pointerdown", down, true);
       document.addEventListener("keydown", key, true);
-      offDoc = () => { document.removeEventListener("pointerdown", down, true); document.removeEventListener("keydown", key, true); };
+      slot.addEventListener("focusout", leave);
+      offDoc = () => { document.removeEventListener("pointerdown", down, true); document.removeEventListener("keydown", key, true); slot.removeEventListener("focusout", leave); };
     };
     slot.append(btn, menu);
   };
@@ -138,13 +293,24 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
     if (!gone) draw(a);
     return a;
   });
+  void askOwner(askSite, ready);
   return {
     ready,
     destroy() { gone = true; abort.abort(); clearTimeout(timer); offDoc?.(); slot.replaceChildren(); slot.hidden = true; },
   };
 }
 
+/** This browser's site keys (fleet-site-key.ts's database): deleted at sign-out, so a binding made for them can sign
+ *  nothing more from this browser (it lapses at its own end, at most 7 days). By name, so no fleet code loads here. */
+const SITE_KEY_DB = "sagebrush-site-key-v1";
+/** Sign out: this browser's paired hosts forgotten first (hostlink/sign-out.ts: their records, the device key, every
+ *  open host connection in every tab of this site), so the next person to sign in here can't reach them; then the
+ *  server's sign-out, the site keys, and the reload. The records and connections are gone as forgetHosts returns; the
+ *  server is asked at once, not after the key's deletion, which a browser's storage can leave unanswered. */
 async function signOut(): Promise<void> {
+  const forgotten = forgetHosts();
   try { await fetch(SIGN_OUT_URL, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: "{}" }); } catch {}
+  await forgotten;
+  await deleteDb(SITE_KEY_DB);
   location.reload();
 }

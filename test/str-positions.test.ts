@@ -52,6 +52,15 @@ test("a string of millions of astral characters is indexed in a 96 MiB heap (HAR
   assert.equal(out, "10000000 True True -1 10\n4194304 True 262143 3932160\n");
 });
 
+// cpCount (a stream write's count, not cached) is cpLen: pairs, lone surrogates at either end, a pair across
+// a block boundary, and strings shorter and longer than the cache's threshold.
+test("cpCount, uncached, counts code points as cpLen", () => {
+  const sp = require(__dirname + "/../src/runtime/strpos.js");
+  const E = "\u{1F600}";
+  const cases = ["", "abc", E, "a" + E + "b\n", "\ud83d", "\ude00", "x\ude00" + E + "\ud83d", "a".repeat(31) + E, E.repeat(300), "z".repeat(500) + E + "\ud800"];
+  for (const s of cases) assert.equal(sp.cpCount(s), sp.cpLen(s), JSON.stringify(s));
+});
+
 // A JS string cannot keep '\ud83d' + '\ude00' as the two code points CPython
 // keeps: they would read as U+1F600 (CORR-C4D-1).  Every operation that would
 // put a lone high surrogate right before a lone low one refuses
@@ -106,7 +115,7 @@ test("joining a lone high surrogate to a lone low one is refused, not read as on
 // An equal string that is another object (each json.dumps result) costs one
 // full comparison with the string last indexed, not one per position:
 // json.loads of a new dumps was 25 times slower from its second call on
-// (sage2's report, perf-json-loads-slowdown)
+// (the engine review's report, perf-json-loads-slowdown)
 test("indexing a new string equal to the last one indexed is not slower: json.loads of each new json.dumps", () => {
   const code = [
     "import json, time",

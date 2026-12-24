@@ -300,7 +300,7 @@ export function packRows(free: { boxes: number; bb: BoxBounds }[], gap: number):
   const order = free.map((f, i) => i).sort((a, b) => free[b].boxes - free[a].boxes || a - b);
   // (the area summed in the packing's order, as finish() always summed it:
   // floating addition isn't associative, and the width decides the rows;
-  // astra2's review)
+  // the correctness review's review)
   let total = 0;
   for (const i of order) total += (free[i].bb.x1 - free[i].bb.x0 + gap) * (free[i].bb.y1 - free[i].bb.y0 + gap);
   const width = Math.max(Math.sqrt(total) * 1.2, ...free.map((f) => f.bb.x1 - f.bb.x0), 0);
@@ -375,7 +375,7 @@ function finish(p: Plan): void {
  * connected parts are side by side, never drawn over each other (William's
  * X3: a graph of two parts looked like one drawn twice until the last
  * frame).  The rows are the first frame's, kept for the whole animation:
- * a part only slides as boxes grow, never jumps to another row (astra2's
+ * a part only slides as boxes grow, never jumps to another row (the correctness review's
  * review); the last frame is finish()'s layout. */
 function frame(p: Plan, rows: number[][]): Positions {
   const out = snapshot(p.all);

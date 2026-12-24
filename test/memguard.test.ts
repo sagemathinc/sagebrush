@@ -1,8 +1,7 @@
 // The memory guards' one message and error type (item D, D1; plan
 // plan-d-memory-message r3): lib's _memguard.memory_guard, its TypeScript
 // twin, the D1 sites (dense finite-field matrices, general matrices, dense
-// polynomial conversion, Magma's collection bound) at their unchanged
-// predicates, and the reports of Magma and MATLAB.
+// polynomial conversion, Magma's collection bound) at their limits, and the reports of Magma and MATLAB.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -64,7 +63,7 @@ test("the TypeScript twin raises lib's class with lib's text and exact sizes, a 
   assert.match(R.str(fixed), /^This computation is larger than Sagebrush allows\.\n/);
 });
 
-test("each D1 site raises SagebrushMemoryError past its unchanged predicate, before anything is built (limit - 1, limit, limit + 1)", () => {
+test("each D1 site raises SagebrushMemoryError past its allowance, before anything is built (limit - 1, limit, limit + 1)", () => {
   const r = run("--sage", [
     "import _memguard, _sage_matrix as SM, _sage_ffmat as FM",
     "E = _memguard.SagebrushMemoryError",
@@ -76,9 +75,11 @@ test("each D1 site raises SagebrushMemoryError past its unchanged predicate, bef
     "        assert type(e) is E and type(e).__bases__ == (MemoryError,)",
     "        assert (e.record, e.partial, e.checkpoint) == (None, None, None)",
     "        return '%s | %d %d %s %s' % (str(e).splitlines()[1], e.need_bytes, e.limit_bytes, e.allowance_for, e.fixed)",
-    // general matrices: the count predicate, at a limit of 100 slots
-    "for m, n in [(9, 11), (10, 10), (10, 11), (101, 0)]:",
-    "    print(guard(lambda: SM._shape(m, n, 100)))",
+    // General matrices charge row lists and entries. A zero-row matrix has
+    // no lists to allocate, even when the column count is very large.
+    "FM._heap_limit = lambda: 4 * 3840",
+    "for m, n in [(10, 9), (10, 10), (10, 11), (61, 0), (0, 4194305)]:",
+    "    print(guard(lambda: SM._shape(m, n)))",
     // finite-field matrices: the heap share, with a spy on the constructor
     "made = []",
     "init = FM.FFMatrix.__init__",
@@ -100,16 +101,16 @@ test("each D1 site raises SagebrushMemoryError past its unchanged predicate, bef
   ].join("\n") + "\n", ".sage");
   assert.equal(r.stderr, "");
   const lines = r.stdout.split("\n");
-  assert.deepEqual(lines.slice(0, 6), [
+  assert.deepEqual(lines.slice(0, 7).map(line => line.split(" | ").at(-1)), [
     "admitted",
     "admitted",
-    // (a fixed limit: _shape's slots, the same whatever memory there is)
-    "A 10 x 11 matrix needs about 880 bytes, but Sagebrush has a fixed limit of about 800 bytes for one matrix. | 880 800 one matrix True",
-    "A 101 x 0 matrix needs about 808 bytes, but Sagebrush has a fixed limit of about 800 bytes for one matrix. | 808 800 one matrix True",
+    "4160 3840 one matrix False",
+    "3904 3840 one matrix False",
+    "admitted",
     "admitted 1",
     "admitted 1",
   ], r.stdout);
-  const rest = r.stdout.split("\n").slice(6);
+  const rest = lines.slice(7);
   // (the heap share: an allowance that grows with memory)
   assert.match(rest[0], /^A 10 x 101 matrix over Finite Field of size 7 needs about .*, but Sagebrush allows about .* for one matrix here\. \| \d+ \d+ one matrix False 0$/);
   const [need, limit] = rest[0].split(" | ")[1].split(" ").map(Number);
@@ -119,32 +120,47 @@ test("each D1 site raises SagebrushMemoryError past its unchanged predicate, bef
   assert.equal(rest[3], "Converting this polynomial of degree 1048576 to a dense one needs about 8.4 MB, but Sagebrush has a fixed limit of about 8.3 MB for this conversion. | 8388616 8388608 this conversion True");
 });
 
-test("a fixed limit names no route to more memory; an allowance that grows with memory names the routes of where Sagebrush runs: the command line here (astra's PR114-SEM-1)", () => {
+test("matrix allowances name the routes for getting more memory on the command line", () => {
   const r = run("--sage", [
     "import _memguard, _sage_ffmat as FM",
     "print(_memguard.where())",
-    "try:\n    matrix(QQ, 10^5, 10^5)\nexcept MemoryError as e:\n    print(e)",
-    // (the heap share, made small: a refusal more memory would admit)
-    "FM._heap_limit = lambda: FM._HEAP_SHARE * FM._entry_cost(GF(7)) * 1000",
-    "try:\n    matrix(GF(7), 10, 101)\nexcept MemoryError as e:\n    print(e.fixed)\n    print('\\n'.join(str(e).splitlines()[:1] + str(e).splitlines()[2:]))",
+    "FM._heap_limit = lambda: 4 * 151000",
+    "for base, m, n in [(QQ, 10^5, 10^5), (GF(7), 10, 101)]:",
+    "    try:",
+    "        matrix(base, m, n)",
+    "    except _memguard.SagebrushMemoryError as e:",
+    "        print(e.fixed, e.need_bytes, e.limit_bytes)",
+    "        print(str(e).splitlines()[0])",
+    "        print(any('NODE_OPTIONS' in line for line in str(e).splitlines()))",
   ].join("\n") + "\n", ".sage");
   assert.equal(r.stderr, "");
   assert.equal(r.stdout, [
     "cli",
-    "This computation is larger than Sagebrush allows.",
-    "A 100000 x 100000 matrix needs about 80 GB, but Sagebrush has a fixed limit of about 33 MB for one matrix.",
-    "This limit is the same whatever memory there is: more memory or a larger",
-    "machine won't help.",
-    "False",
+    "False 320006400000 151000",
     "Not enough memory for this computation.",
-    "To run it with more memory:",
-    "- give this Sagebrush more memory with NODE_OPTIONS=--max-old-space-size=<MiB>",
-    "  (the engines keep their 4 GB);",
-    "- or use the Python package (pip install sagebrush): on your own computer, in",
-    "  a cocalc.ai project, or on a dedicated machine with as much memory as it",
-    "  needs, rented through cocalc.ai.",
+    "True",
+    "False 152510 151000",
+    "Not enough memory for this computation.",
+    "True",
     "",
   ].join("\n"));
+});
+
+test("field vector allocation refuses one byte below its allowance", () => {
+  const r = run("--sage", [
+    "import _sage_ffmat as FM",
+    "from _memguard import SagebrushMemoryError",
+    "for make, need in [(lambda: [0, 1], 302), (lambda: iter([0, 1]), 604)]:",
+    "    for cap in (151, need - 1, need):",
+    "        FM._heap_limit = lambda: 4 * cap",
+    "        try:",
+    "            print(vector(GF(7), make()), cap)",
+    "        except SagebrushMemoryError as e:",
+    "            print(type(e).__name__, e.need_bytes, e.limit_bytes, e.fixed)",
+  ].join("\n") + "\n", ".sage");
+  assert.equal(r.stderr, "");
+  assert.equal(r.stdout, "SagebrushMemoryError 302 151 False\nSagebrushMemoryError 302 301 False\n(0, 1) 302\n" +
+    "SagebrushMemoryError 302 151 False\nSagebrushMemoryError 604 603 False\n(0, 1) 604\n");
 });
 
 test("Magma reports a memory guard's refusal as a runtime error in the guard's words, never as 'not supported yet', and its error keeps the six fields", () => {
@@ -187,4 +203,59 @@ test("MATLAB's error report keeps a memory guard's words; other MemoryErrors sta
   ].join("\n") + "\n", ".sage");
   assert.equal(r.stderr, "");
   assert.equal(r.stdout, "['Not enough memory for this computation.', 'A 10 x 11 matrix needs about 880 bytes, but Sagebrush allows about 800 bytes for one matrix here.']\nOut of memory.\n");
+});
+
+// The tall integer Hermite transformation (hermite_form(transformation=True), _hnf_pairs): Sage's pairwise steps
+// grow the pivot row and the row it meets at every step while a column's gcd shrinks slowly, as in a column of
+// P / p_i (P the product of 16 primes of 64 bits), whose entries grow about 15-fold within the column.  The guard
+// keeps a running total and refuses at the step that passes the allowance: its need just past the limit, not
+// the column's end.
+test("the tall integer Hermite transformation is admitted at every pairwise step, not once a column", () => {
+  const r = run("--sage", [
+    "import _capacity",
+    "ps = [next_prime(2^63 + 1000*i) for i in range(16)]",
+    "P = prod(ps)",
+    "A = matrix(ZZ, [[P // p, i] for i, p in enumerate(ps)])",
+    "start = sum(2 * (x.bit_length() // 8) + 32 for row in A.augment(identity_matrix(ZZ, 16)).rows() for x in row)",
+    "_capacity.heap_figure = lambda: 4 * 3 * start",
+    "try:",
+    "    A.hermite_form(transformation=True)",
+    "    print('admitted')",
+    "except MemoryError as e:",
+    "    print(type(e).__name__, e.allowance_for, e.need_bytes <= 2 * e.limit_bytes, e.limit_bytes == 3 * start)",
+  ].join("\n") + "\n", ".sage");
+  assert.equal(r.stderr, "");
+  assert.equal(r.stdout, "SagebrushMemoryError one matrix True True\n");
+});
+
+// ...and the back-substitution after the loop, which reduces the rows above each pivot into [0, pivot): their U
+// part grows with every pivot, so with many columns (8 x 5, columns of P / p_i over 16-bit primes) it passes the
+// running total the loop reached.  A first run records both phases' peaks (the loop's steps touch two rows, the
+// back-substitution's one); with the heap figure just above the loop's peak, the second is refused there.
+test("the tall integer Hermite transformation's back-substitution is admitted too", () => {
+  const r = run("--sage", [
+    "import _capacity, sys",
+    "rows = 8; cols = 5",
+    "ps = [[next_prime(2^15 + 97*(j*rows + i)) for i in range(rows)] for j in range(cols)]",
+    "A = matrix(ZZ, [[prod(ps[j]) // ps[j][i] for j in range(cols)] for i in range(rows)])",
+    "Adm = sys.modules['_sage_matrix']._HnfPairsAdmit",
+    "peaks = {1: 0, 2: 0}",
+    "_step = Adm.step",
+    "def step(self, old, new):",
+    "    _step(self, old, new)",
+    "    peaks[len(old)] = max(peaks[len(old)], self.need)",
+    "Adm.step = step",
+    "H, U = A.hermite_form(transformation=True)",
+    "Adm.step = _step",
+    "print(U*A == H, peaks[1] > peaks[2] * 11 // 10)",
+    "limit = peaks[2] * 21 // 20",
+    "_capacity.heap_figure = lambda: 4 * limit",
+    "try:",
+    "    A.hermite_form(transformation=True)",
+    "    print('admitted')",
+    "except MemoryError as e:",
+    "    print(type(e).__name__, e.allowance_for)",
+  ].join("\n") + "\n", ".sage");
+  assert.equal(r.stderr, "");
+  assert.equal(r.stdout, "True True\nSagebrushMemoryError one matrix\n");
 });

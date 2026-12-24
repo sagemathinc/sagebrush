@@ -77,7 +77,7 @@ def runner_version():
 
 
 _NEED = re.compile(r"\d{1,6}(\.\d{1,6}){0,3}")  # (a minimum: a release's numbers, nothing else)
-# (a runner's version: this subset of PEP 440's canonical form, whole, or "dev" (astra's VERSION-2): numbers, then
+# (a runner's version: this subset of PEP 440's canonical form, whole, or "dev" (the correctness review's VERSION-2): numbers, then
 # optionally a pre-release (aN, bN, rcN), a post-release (.postN), a dev release (.devN) and a local part (+x.y))
 _VERSION = re.compile(r"(\d{1,6}(?:\.\d{1,6}){0,3})((?:a|b|rc)\d{1,6})?(\.post\d{1,6})?(\.dev\d{1,6})?(\+[A-Za-z0-9]{1,16}(?:\.[A-Za-z0-9]{1,16}){0,3})?")
 
@@ -87,7 +87,7 @@ def version_at_least(v, need):
     checkout) always is; a pre-release (0.9.0rc1, 0.9.0a2, 0.9.0.dev3) is below its release; a post-release or a local
     version (0.9.0.post1, 0.9.0+x) is not."""
     if not isinstance(need, str) or not _NEED.fullmatch(need):
-        return False  # (a malformed minimum never passes, not even for "dev" (daybreak3's VERSION-3))
+        return False  # (a malformed minimum never passes, not even for "dev" (the hardening review's VERSION-3))
     if v == "dev":
         return True
     m = _VERSION.fullmatch(v) if isinstance(v, str) else None
@@ -426,7 +426,7 @@ class _Protocol(asyncio.Protocol):
             return  # (refused already)
         self.head += data
         end = self.head.find(b"\r\n\r\n")
-        # (the head's own length bounds it, wherever its end falls in what arrived (astra's R763-HEAD-2): at most
+        # (the head's own length bounds it, wherever its end falls in what arrived (the correctness review's R763-HEAD-2): at most
         # httpHead bytes before the blank line, and no more than httpHead + 3 retained while looking for it)
         if (end < 0 and len(self.head) > PAIR_LIMITS["httpHead"] + 3) or end > PAIR_LIMITS["httpHead"]:
             self.head = bytearray()
@@ -560,7 +560,7 @@ class PairServer:
         attached without one (tests), it takes its own."""
         c = Conn(transport, self)
         self.conns.add(c)
-        # (the hello's deadline is the connection's, from its TCP admission (astra's #763 r2 note): an upgrade passes
+        # (the hello's deadline is the connection's, from its TCP admission (the correctness review's #763 r2 note): an upgrade passes
         # on what is left of it, never a fresh helloMs)
         left = PAIR_LIMITS["helloMs"]
         if proto is not None and proto.reserved:
@@ -686,7 +686,7 @@ class PairServer:
 
     def _paired(self, c, rid, jkt, session, needs=None):
         self.timers.clear_timeout(c.hello_timer)
-        # (astra's NEEDS-1: only an authenticated hello's minimum is said, and only one of a release's numbers, so no
+        # (the correctness review's NEEDS-1: only an authenticated hello's minimum is said, and only one of a release's numbers, so no
         # page text reaches this terminal; the page will refuse this runner, and the person is looking here too)
         if isinstance(needs, str) and _NEED.fullmatch(needs) and not version_at_least(VERSION, needs):
             self.err("This page needs sagebrush %s or newer; this is %s. %s\n" % (needs, VERSION, UPGRADE))
@@ -739,17 +739,48 @@ async def run_loopback(port=0, dev_origin=None, out=None, err=None, cwd=None):
     return 0
 
 
-USAGE = ("usage: sagebrush remote [--serve-agents --agent-cmd COMMAND]\n"
+USAGE = ("usage: sagebrush remote [--jupyter [KERNEL]] [--serve-agents --agent-cmd COMMAND] [--allow-agent-endpoint]\n"
          "       sagebrush remote login [--origin URL] [--name NAME] [--force]\n"
          "       sagebrush remote --loopback [--port N]\n"
+         "       sagebrush remote --relay-fd N\n"
          "  (this computer as a runner for your sagebrush.space notebooks, in this Python: through the\n"
          "   cloud relay, enrolling it first if needed; login: enroll it again; --loopback: a paired\n"
          "   page's runner, over 127.0.0.1; --serve-agents: pages can also chat with your own agent, which\n"
-         "   --agent-cmd starts: its command, split like a shell's words, never run through a shell)\n")
+         "   --agent-cmd starts: its command, split like a shell's words, never run through a shell;\n"
+         "   --allow-agent-endpoint: with --serve-agents, let the agent use a provider endpoint set in this\n"
+         "   terminal (ANTHROPIC_BASE_URL, OPENAI_BASE_URL and the like); without it, a runner serving agents\n"
+         "   won't start with one set;\n"
+         "   --relay-fd: the host daemon's runner, over the connected Unix socket it passed down as fd N,\n"
+         "   with no other option; --jupyter: notebooks run on this computer's Jupyter kernel KERNEL,\n"
+         "   python3 when not given, with its packages and magics)\n")
+
+
+def _relay_fd_option(argv):
+    """Whether argv holds --relay-fd as an option: anywhere outside login; in login's arguments, only where login would
+    read an option, never as the value of its --origin or --name (scanned as enroll.main scans them)."""
+    def is_it(a):
+        return a == "--relay-fd" or a.startswith("--relay-fd=")
+    if argv[:1] != ["login"]:
+        return any(is_it(a) for a in argv)
+    i = 1
+    while i < len(argv):
+        if argv[i] in ("--origin", "--name") and i + 1 < len(argv):
+            i += 2
+            continue
+        if is_it(argv[i]):
+            return True
+        i += 1
+    return False
 
 
 def main(argv):
     """`sagebrush remote` (the relay), `sagebrush remote login ...`, or `sagebrush remote --loopback [--port N]`."""
+    if _relay_fd_option(argv):
+        # (the host channel's runner, before --help, so that no order of options can start or skip it: relay.py
+        # refuses it with any other option, --help, login and --loopback included.  A name that looks like the
+        # option, as the value of login's --origin or --name, is login's own and never read for it)
+        from sagebrush.remote.relay import main_fd
+        return main_fd(argv)
     if argv[:1] in (["-h"], ["--help"]):
         # (the usage, on stdout, and nothing started: no relay, no port, no enrollment)
         sys.stdout.write(USAGE)
@@ -782,7 +813,7 @@ def main(argv):
         sys.stderr.write("sagebrush remote: not on Windows yet; run it in WSL (Windows Subsystem for Linux), where it works as "
                          "on Linux, and pair this browser with it as usual\n")
         return 2
-    # (an ordinary check, never assert: python -O removes asserts (daybreak3's R763-CLI-1))
+    # (an ordinary check, never assert: python -O removes asserts (the hardening review's R763-CLI-1))
     try:
         port = int(port)
     except ValueError:

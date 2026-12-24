@@ -1,0 +1,1651 @@
+[
+  {
+    "name": "sklearn.get_config",
+    "kind": "function",
+    "signature": "()",
+    "summary": "The current global configuration of sklearn, as a dict of its options.",
+    "examples": [
+      {
+        "code": "import sklearn\nsklearn.get_config()['assume_finite']",
+        "expected": "False\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "full",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.set_config",
+    "kind": "function",
+    "signature": "(assume_finite=None, working_memory=None, print_changed_only=None, display=None, pairwise_dist_chunk_size=None, enable_cython_pairwise_dist=None, array_api_dispatch=None, transform_output=None, enable_metadata_routing=None, skip_parameter_validation=None)",
+    "summary": "Sets global sklearn options, such as skipping parameter validation; options left as None keep their value.",
+    "examples": [
+      {
+        "code": "import sklearn\nsklearn.set_config(assume_finite=True)\nv = sklearn.get_config()['assume_finite']\nsklearn.set_config(assume_finite=False)\nv",
+        "expected": "True\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "transform_output='pandas' and 'polars' and array_api_dispatch=True are accepted as settings, but no estimator here produces DataFrames or dispatches to other array libraries yet.",
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.config_context",
+    "kind": "function",
+    "signature": "(*, assume_finite=None, working_memory=None, print_changed_only=None, display=None, pairwise_dist_chunk_size=None, enable_cython_pairwise_dist=None, array_api_dispatch=None, transform_output=None, enable_metadata_routing=None, skip_parameter_validation=None)",
+    "summary": "A with-block in which some sklearn options have other values; they are restored on leaving it.",
+    "examples": [
+      {
+        "code": "import sklearn\nwith sklearn.config_context(assume_finite=True):\n    inside = sklearn.get_config()['assume_finite']\n(inside, sklearn.get_config()['assume_finite'])",
+        "expected": "(True, False)\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "full",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.base.clone",
+    "aliases": [
+      "sklearn.clone"
+    ],
+    "kind": "function",
+    "signature": "(estimator, *, safe=True)",
+    "summary": "A new, unfitted estimator with the same parameters (copied deeply), from an estimator or a list of them.",
+    "examples": [
+      {
+        "code": "from sklearn.base import clone\nfrom sklearn.preprocessing import StandardScaler\nclone(StandardScaler(with_mean=False))",
+        "expected": "StandardScaler(with_mean=False)\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "full",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.base.BaseEstimator",
+    "kind": "class",
+    "signature": "()",
+    "summary": "The base class of estimators: parameters from __init__, get_params, set_params and the estimator repr.",
+    "examples": [
+      {
+        "code": "from sklearn.base import BaseEstimator\nclass Model(BaseEstimator):\n    def __init__(self, alpha=1.0):\n        self.alpha = alpha\nModel(alpha=2.0).get_params()",
+        "expected": "{'alpha': 2.0}\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Metadata routing (set_fit_request and the other request methods) and the HTML repr are not in Sagebrush's sklearn 0.x subset.",
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.base.ClassifierMixin",
+    "kind": "class",
+    "signature": "()",
+    "summary": "Mixin for classifiers: a score method (mean accuracy) and the classifier tags.",
+    "examples": [
+      {
+        "code": "from sklearn.base import ClassifierMixin, is_classifier\nfrom sklearn.dummy import DummyClassifier\nis_classifier(DummyClassifier()), issubclass(DummyClassifier, ClassifierMixin)",
+        "expected": "(True, True)\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "full",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.base.RegressorMixin",
+    "kind": "class",
+    "signature": "()",
+    "summary": "Mixin for regressors: a score method (the coefficient of determination R^2) and the regressor tags.",
+    "examples": [
+      {
+        "code": "from sklearn.dummy import DummyRegressor\nDummyRegressor().fit([[0], [1]], [1.0, 3.0]).score([[0], [1]], [1.0, 3.0])",
+        "expected": "0.0\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "full",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.base.TransformerMixin",
+    "kind": "class",
+    "signature": "()",
+    "summary": "Mixin for transformers: fit_transform from fit and transform, and set_output.",
+    "examples": [
+      {
+        "code": "from sklearn.preprocessing import StandardScaler\nStandardScaler().fit_transform([[1.0], [3.0]])",
+        "expected": "array([[-1.],\n       [ 1.]])\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "set_output(transform='pandas') is not in Sagebrush's sklearn 0.x subset: it raises NotImplementedError.",
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.base.MetaEstimatorMixin",
+    "kind": "class",
+    "signature": "()",
+    "summary": "Mixin for meta-estimators, estimators whose parameters include other estimators.",
+    "examples": [
+      {
+        "code": "from sklearn.base import BaseEstimator, MetaEstimatorMixin\nclass Wrapper(MetaEstimatorMixin, BaseEstimator):\n    def __init__(self, estimator=None):\n        self.estimator = estimator\nWrapper().get_params()",
+        "expected": "{'estimator': None}\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "full",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.base.is_classifier",
+    "kind": "function",
+    "signature": "(estimator)",
+    "summary": "True if the estimator is a classifier, by its tags.",
+    "examples": [
+      {
+        "code": "from sklearn.base import is_classifier\nfrom sklearn.dummy import DummyClassifier, DummyRegressor\nis_classifier(DummyClassifier()), is_classifier(DummyRegressor())",
+        "expected": "(True, False)\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "full",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.base.is_regressor",
+    "kind": "function",
+    "signature": "(estimator)",
+    "summary": "True if the estimator is a regressor, by its tags.",
+    "examples": [
+      {
+        "code": "from sklearn.base import is_regressor\nfrom sklearn.dummy import DummyRegressor\nis_regressor(DummyRegressor())",
+        "expected": "True\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "full",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.exceptions.NotFittedError",
+    "aliases": [
+      "sklearn.utils.validation.NotFittedError"
+    ],
+    "kind": "class",
+    "signature": "(*args)",
+    "summary": "Raised when an estimator is used before it has been fitted.",
+    "examples": [
+      {
+        "code": "from sklearn.exceptions import NotFittedError\nfrom sklearn.preprocessing import StandardScaler\ntry:\n    StandardScaler().transform([[1.0]])\nexcept NotFittedError as e:\n    print(type(e).__name__)",
+        "expected": "NotFittedError\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "full",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.exceptions.UndefinedMetricWarning",
+    "kind": "class",
+    "signature": "(*args)",
+    "summary": "Warned when a metric is undefined for the given labels, such as precision with no predicted positives.",
+    "examples": [
+      {
+        "code": "import warnings\nfrom sklearn.exceptions import UndefinedMetricWarning\nfrom sklearn.metrics import precision_score\nwith warnings.catch_warnings(record=True) as w:\n    warnings.simplefilter('always')\n    p = precision_score([0, 1], [0, 0])\n(p, w[0].category is UndefinedMetricWarning)",
+        "expected": "(0.0, True)\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "full",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.exceptions.DataConversionWarning",
+    "aliases": [
+      "sklearn.utils.DataConversionWarning"
+    ],
+    "kind": "class",
+    "signature": "(*args)",
+    "summary": "Warned when input data is converted implicitly, such as a column vector given as y.",
+    "examples": [
+      {
+        "code": "from sklearn.exceptions import DataConversionWarning\nissubclass(DataConversionWarning, UserWarning)",
+        "expected": "True\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "full",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.utils.Bunch",
+    "kind": "class",
+    "signature": "(**kwargs)",
+    "summary": "A dict whose keys are also attributes, as the dataset loaders return.",
+    "examples": [
+      {
+        "code": "from sklearn.utils import Bunch\nb = Bunch(a=1, b=2)\nb.a + b['b']",
+        "expected": "3\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "full",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.utils.resample",
+    "kind": "function",
+    "signature": "(*arrays, replace=True, n_samples=None, random_state=None, stratify=None, sample_weight=None)",
+    "summary": "Resamples arrays consistently: with replacement (a bootstrap sample) by default, optionally stratified or weighted.",
+    "examples": [
+      {
+        "code": "from sklearn.utils import resample\nresample([1, 2, 3, 4], random_state=0)",
+        "expected": "[1, 4, 2, 1]\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Sparse matrices are not in Sagebrush's sklearn 0.x subset.",
+      "With a finite sagebrush.limit('sklearn.resample_samples'), drawing more samples than that past the input's own is refused with MemoryError.",
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.utils.shuffle",
+    "kind": "function",
+    "signature": "(*arrays, random_state=None, n_samples=None)",
+    "summary": "Shuffles arrays consistently, as a permutation of their rows.",
+    "examples": [
+      {
+        "code": "from sklearn.utils import shuffle\nshuffle([1, 2, 3, 4], ['a', 'b', 'c', 'd'], random_state=0)",
+        "expected": "[[3, 4, 2, 1], ['c', 'd', 'b', 'a']]\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Sparse matrices are not in Sagebrush's sklearn 0.x subset.",
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.utils.gen_batches",
+    "kind": "function",
+    "signature": "(n, batch_size, *, min_batch_size=0)",
+    "summary": "Slices of at most batch_size elements that cover range(n), in order.",
+    "examples": [
+      {
+        "code": "from sklearn.utils import gen_batches\nlist(gen_batches(7, 3))",
+        "expected": "[slice(0, 3, None), slice(3, 6, None), slice(6, 7, None)]\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "full",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.utils.gen_even_slices",
+    "kind": "function",
+    "signature": "(n, n_packs, *, n_samples=None)",
+    "summary": "n_packs slices of nearly equal sizes that cover range(n), in order.",
+    "examples": [
+      {
+        "code": "from sklearn.utils import gen_even_slices\nlist(gen_even_slices(10, 3))",
+        "expected": "[slice(0, 4, None), slice(4, 7, None), slice(7, 10, None)]\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "full",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.utils.check_array",
+    "aliases": [
+      "sklearn.utils.validation.check_array"
+    ],
+    "kind": "function",
+    "signature": "(array, accept_sparse=False, *, accept_large_sparse=True, dtype='numeric', order=None, copy=False, force_writeable=False, ensure_all_finite=True, ensure_non_negative=False, ensure_2d=True, allow_nd=False, ensure_min_samples=1, ensure_min_features=1, estimator=None, input_name='')",
+    "summary": "Validates an array, list or DataFrame as estimator input: converted, checked for its shape, dtype and finite values.",
+    "examples": [
+      {
+        "code": "from sklearn.utils import check_array\ncheck_array([[1, 2], [3, 4]], dtype=np.float64)",
+        "expected": "array([[1., 2.],\n       [3., 4.]])\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Sparse matrices are not in Sagebrush's sklearn 0.x subset.",
+      "A pandas DataFrame or Series of text (which scikit-learn makes an object array of) raises NotImplementedError.",
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.utils.check_X_y",
+    "aliases": [
+      "sklearn.utils.validation.check_X_y"
+    ],
+    "kind": "function",
+    "signature": "(X, y, accept_sparse=False, *, accept_large_sparse=True, dtype='numeric', order=None, copy=False, force_writeable=False, ensure_all_finite=True, ensure_2d=True, allow_nd=False, multi_output=False, ensure_min_samples=1, ensure_min_features=1, y_numeric=False, estimator=None)",
+    "summary": "Validates X and y together as estimator input: each checked, with the same number of samples.",
+    "examples": [
+      {
+        "code": "from sklearn.utils import check_X_y\ncheck_X_y([[1], [2]], [0, 1])",
+        "expected": "(array([[1],\n       [2]]), array([0, 1]))\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Sparse matrices are not in Sagebrush's sklearn 0.x subset.",
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.utils.as_float_array",
+    "aliases": [
+      "sklearn.utils.validation.as_float_array"
+    ],
+    "kind": "function",
+    "signature": "(X, *, copy=True, ensure_all_finite=True)",
+    "summary": "X as an array of floats: float32 for small integer types, float64 otherwise.",
+    "examples": [
+      {
+        "code": "from sklearn.utils import as_float_array\nas_float_array(np.array([1, 2], dtype=np.int32))",
+        "expected": "array([1., 2.], dtype=float32)\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "An empty array, or a complex one, is refused with ValueError, where scikit-learn converts it.",
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.utils.assert_all_finite",
+    "aliases": [
+      "sklearn.utils.validation.assert_all_finite"
+    ],
+    "kind": "function",
+    "signature": "(X, *, allow_nan=False, estimator_name=None, input_name='')",
+    "summary": "Raises ValueError if X has infinite values, or NaN unless allow_nan.",
+    "examples": [
+      {
+        "code": "from sklearn.utils import assert_all_finite\ntry:\n    assert_all_finite(np.array([1.0, np.inf]))\nexcept ValueError as e:\n    print(e)",
+        "expected": "Input contains infinity or a value too large for dtype('float64').\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "full",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.utils.check_consistent_length",
+    "aliases": [
+      "sklearn.utils.validation.check_consistent_length"
+    ],
+    "kind": "function",
+    "signature": "(*arrays)",
+    "summary": "Raises ValueError unless every array given (None aside) has the same number of samples.",
+    "examples": [
+      {
+        "code": "from sklearn.utils import check_consistent_length\ntry:\n    check_consistent_length([1, 2], [1, 2, 3])\nexcept ValueError as e:\n    print(e)",
+        "expected": "Found input variables with inconsistent numbers of samples: [2, 3]\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "full",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.utils.check_random_state",
+    "aliases": [
+      "sklearn.utils.validation.check_random_state"
+    ],
+    "kind": "function",
+    "signature": "(seed)",
+    "summary": "A numpy RandomState from None, an int seed, or an existing RandomState.",
+    "examples": [
+      {
+        "code": "from sklearn.utils import check_random_state\ncheck_random_state(0).randint(10, size=3)",
+        "expected": "array([5, 0, 3])\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "full",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.utils.check_scalar",
+    "aliases": [
+      "sklearn.utils.validation.check_scalar"
+    ],
+    "kind": "function",
+    "signature": "(x, name, target_type, *, min_val=None, max_val=None, include_boundaries='both')",
+    "summary": "Checks a scalar parameter's type and range, raising TypeError or ValueError with its name.",
+    "examples": [
+      {
+        "code": "from sklearn.utils import check_scalar\ntry:\n    check_scalar(0, 'n_splits', int, min_val=2)\nexcept ValueError as e:\n    print(e)",
+        "expected": "n_splits == 0, must be >= 2.\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "full",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.utils.column_or_1d",
+    "aliases": [
+      "sklearn.utils.validation.column_or_1d"
+    ],
+    "kind": "function",
+    "signature": "(y, *, dtype=None, input_name='y', warn=False, device=None)",
+    "summary": "y as a 1-d array, from a 1-d array or a single column.",
+    "examples": [
+      {
+        "code": "from sklearn.utils import column_or_1d\ncolumn_or_1d([[1], [2], [3]])",
+        "expected": "array([1, 2, 3])\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "full",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.utils.indexable",
+    "aliases": [
+      "sklearn.utils.validation.indexable"
+    ],
+    "kind": "function",
+    "signature": "(*iterables)",
+    "summary": "The arrays made indexable (lists and arrays as they are), after checking they have the same length.",
+    "examples": [
+      {
+        "code": "from sklearn.utils import indexable\nindexable([1, 2], np.array([3, 4]))",
+        "expected": "[[1, 2], array([3, 4])]\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "full",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.utils.validation.check_is_fitted",
+    "kind": "function",
+    "signature": "(estimator, attributes=None, *, msg=None, all_or_any=all)",
+    "summary": "Raises NotFittedError unless the estimator has been fitted (it has attributes ending in an underscore).",
+    "examples": [
+      {
+        "code": "from sklearn.utils.validation import check_is_fitted\nfrom sklearn.preprocessing import StandardScaler\ncheck_is_fitted(StandardScaler().fit([[1.0], [2.0]])) is None",
+        "expected": "True\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "full",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.utils.validation.has_fit_parameter",
+    "kind": "function",
+    "signature": "(estimator, parameter)",
+    "summary": "True if the estimator's fit method takes the named parameter.",
+    "examples": [
+      {
+        "code": "from sklearn.utils.validation import has_fit_parameter\nfrom sklearn.preprocessing import StandardScaler\nhas_fit_parameter(StandardScaler(), 'sample_weight')",
+        "expected": "True\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "full",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.utils.validation.validate_data",
+    "kind": "function",
+    "signature": "(_estimator, /, X='no_validation', y='no_validation', reset=True, validate_separately=False, skip_check_array=False, **check_params)",
+    "summary": "Validates an estimator's input and records or checks n_features_in_ and feature_names_in_.",
+    "examples": [
+      {
+        "code": "from sklearn.base import BaseEstimator\nfrom sklearn.utils.validation import validate_data\nest = BaseEstimator()\nX = validate_data(est, [[1, 2], [3, 4]])\nest.n_features_in_",
+        "expected": "2\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Sparse matrices are not in Sagebrush's sklearn 0.x subset.",
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.utils.validation.check_non_negative",
+    "kind": "function",
+    "signature": "(X, whom)",
+    "summary": "Raises ValueError if X has a negative value; whom names the caller in the message.",
+    "examples": [
+      {
+        "code": "from sklearn.utils.validation import check_non_negative\ntry:\n    check_non_negative(np.array([1, -1]), 'my_estimator')\nexcept ValueError as e:\n    print(e)",
+        "expected": "Negative values in data passed to my_estimator.\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "full",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.utils.multiclass.type_of_target",
+    "kind": "function",
+    "signature": "(y, input_name='', raise_unknown=False)",
+    "summary": "The kind of target y is: 'binary', 'multiclass', 'continuous', 'multilabel-indicator' and so on.",
+    "examples": [
+      {
+        "code": "from sklearn.utils.multiclass import type_of_target\n[type_of_target(y) for y in ([0, 1], [1, 2, 3], [0.5, 1.5], [[0, 1], [1, 1]])]",
+        "expected": "['binary', 'multiclass', 'continuous', 'multilabel-indicator']\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Sparse targets are not in Sagebrush's sklearn 0.x subset.",
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.utils.multiclass.unique_labels",
+    "kind": "function",
+    "signature": "(*ys, ys_types=None)",
+    "summary": "The sorted labels found in the targets given, which must be of one kind.",
+    "examples": [
+      {
+        "code": "from sklearn.utils.multiclass import unique_labels\nunique_labels([3, 1], [2, 1])",
+        "expected": "array([1, 2, 3])\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Sparse targets are not in Sagebrush's sklearn 0.x subset.",
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.utils.multiclass.is_multilabel",
+    "kind": "function",
+    "signature": "(y)",
+    "summary": "True if y is a multilabel indicator matrix (2-d, of 0 and 1, more than one column).",
+    "examples": [
+      {
+        "code": "from sklearn.utils.multiclass import is_multilabel\nis_multilabel([[1, 0], [0, 1]]), is_multilabel([0, 1])",
+        "expected": "(True, False)\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Sparse targets are not in Sagebrush's sklearn 0.x subset.",
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.utils.multiclass.check_classification_targets",
+    "kind": "function",
+    "signature": "(y)",
+    "summary": "Raises ValueError unless y is a classification target (not continuous values).",
+    "examples": [
+      {
+        "code": "from sklearn.utils.multiclass import check_classification_targets\ntry:\n    check_classification_targets([0.5, 1.5])\nexcept ValueError as e:\n    print(e)",
+        "expected": "Unknown label type: continuous. Maybe you are trying to fit a classifier, which expects discrete classes on a regression target with continuous values.\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "full",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.metrics.accuracy_score",
+    "kind": "function",
+    "signature": "(y_true, y_pred, *, normalize=True, sample_weight=None)",
+    "summary": "The fraction (or, with normalize=False, the number) of samples predicted correctly.",
+    "examples": [
+      {
+        "code": "from sklearn.metrics import accuracy_score\naccuracy_score([0, 1, 1, 0], [0, 1, 0, 0])",
+        "expected": "0.75\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Multilabel indicator targets are not supported yet.",
+      "Weighted, unnormalized counts go through np.dot, whose summation order isn't OpenBLAS's: they may differ from scikit-learn's by a few ulps.",
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.metrics.confusion_matrix",
+    "kind": "function",
+    "signature": "(y_true, y_pred, *, labels=None, sample_weight=None, normalize=None)",
+    "summary": "The matrix whose entry (i, j) counts the samples of true class i predicted as class j.",
+    "examples": [
+      {
+        "code": "from sklearn.metrics import confusion_matrix\nconfusion_matrix([0, 1, 1, 2], [0, 1, 2, 2])",
+        "expected": "array([[1, 0, 0],\n       [0, 1, 1],\n       [0, 0, 1]])\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "String labels with numeric targets (or numeric labels with string targets) are refused, where scikit-learn compares them.",
+      "With a finite sagebrush.limit('sklearn.matrix_cells'), a matrix of more cells than that is refused with MemoryError.",
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.metrics.multilabel_confusion_matrix",
+    "kind": "function",
+    "signature": "(y_true, y_pred, *, sample_weight=None, labels=None, samplewise=False)",
+    "summary": "A 2 x 2 confusion matrix per class (one class against the rest): tn, fp, fn, tp.",
+    "examples": [
+      {
+        "code": "from sklearn.metrics import multilabel_confusion_matrix\nmultilabel_confusion_matrix([0, 1, 1], [0, 1, 0])",
+        "expected": "array([[[1, 1],\n        [0, 1]],\n\n       [[1, 0],\n        [1, 1]]])\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Multilabel indicator targets are not supported yet.",
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.metrics.precision_recall_fscore_support",
+    "kind": "function",
+    "signature": "(y_true, y_pred, *, beta=1.0, labels=None, pos_label=1, average=None, warn_for=('precision', 'recall', 'f-score'), sample_weight=None, zero_division='warn')",
+    "summary": "Precision, recall, F-beta score and support, per class or averaged.",
+    "examples": [
+      {
+        "code": "from sklearn.metrics import precision_recall_fscore_support\nprecision_recall_fscore_support([0, 1, 1, 0], [0, 1, 0, 0], average='binary')",
+        "expected": "(1.0, 0.5, 0.6666666666666666, None)\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Multilabel indicator targets are not supported yet.",
+      "A NumPy scalar zero_division (np.float32(1)) is taken as its value, where scikit-learn gives NaN.",
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.metrics.precision_score",
+    "kind": "function",
+    "signature": "(y_true, y_pred, *, labels=None, pos_label=1, average='binary', sample_weight=None, zero_division='warn')",
+    "summary": "The fraction of samples predicted positive that are positive (per class, or averaged).",
+    "examples": [
+      {
+        "code": "from sklearn.metrics import precision_score\nprecision_score([0, 1, 1, 0], [0, 1, 1, 1])",
+        "expected": "0.6666666666666666\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Multilabel indicator targets are not supported yet.",
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.metrics.recall_score",
+    "kind": "function",
+    "signature": "(y_true, y_pred, *, labels=None, pos_label=1, average='binary', sample_weight=None, zero_division='warn')",
+    "summary": "The fraction of positive samples predicted positive (per class, or averaged).",
+    "examples": [
+      {
+        "code": "from sklearn.metrics import recall_score\nrecall_score([0, 1, 1, 0], [0, 1, 0, 0])",
+        "expected": "0.5\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Multilabel indicator targets are not supported yet.",
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.metrics.f1_score",
+    "kind": "function",
+    "signature": "(y_true, y_pred, *, labels=None, pos_label=1, average='binary', sample_weight=None, zero_division='warn')",
+    "summary": "The harmonic mean of precision and recall (per class, or averaged).",
+    "examples": [
+      {
+        "code": "from sklearn.metrics import f1_score\nf1_score([0, 1, 2, 2], [0, 1, 1, 2], average='macro')",
+        "expected": "0.7777777777777777\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Multilabel indicator targets are not supported yet.",
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.metrics.fbeta_score",
+    "kind": "function",
+    "signature": "(y_true, y_pred, *, beta, labels=None, pos_label=1, average='binary', sample_weight=None, zero_division='warn')",
+    "summary": "The weighted harmonic mean of precision and recall, recall counting beta times as much.",
+    "examples": [
+      {
+        "code": "from sklearn.metrics import fbeta_score\nfbeta_score([0, 1, 1, 0], [0, 1, 0, 0], beta=2.0)",
+        "expected": "0.5555555555555556\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Multilabel indicator targets are not supported yet.",
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.metrics.classification_report",
+    "kind": "function",
+    "signature": "(y_true, y_pred, *, labels=None, target_names=None, sample_weight=None, digits=2, output_dict=False, zero_division='warn')",
+    "summary": "A text (or dict) report of precision, recall, F1 score and support per class, with their averages.",
+    "examples": [
+      {
+        "code": "from sklearn.metrics import classification_report\nprint(classification_report([0, 1, 1, 0], [0, 1, 0, 0]))",
+        "expected": "              precision    recall  f1-score   support\n\n           0       0.67      1.00      0.80         2\n           1       1.00      0.50      0.67         2\n\n    accuracy                           0.75         4\n   macro avg       0.83      0.75      0.73         4\nweighted avg       0.83      0.75      0.73         4\n\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Multilabel indicator targets are not supported yet.",
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.metrics.r2_score",
+    "kind": "function",
+    "signature": "(y_true, y_pred, *, sample_weight=None, multioutput='uniform_average', force_finite=True)",
+    "summary": "The coefficient of determination R^2 of a regression: 1 is a perfect fit.",
+    "examples": [
+      {
+        "code": "from sklearn.metrics import r2_score\nr2_score([3.0, -0.5, 2.0, 7.0], [2.5, 0.0, 2.0, 8.0])",
+        "expected": "0.9486081370449679\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Of NumPy's floating-point warnings, which Sagebrush's numpy doesn't give yet, only those of the final division are given (divide by zero, overflow, invalid value, under np.errstate): an overflow in the squared residuals is silent.",
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.metrics.mean_squared_error",
+    "kind": "function",
+    "signature": "(y_true, y_pred, *, sample_weight=None, multioutput='uniform_average')",
+    "summary": "The mean of the squared errors of a regression.",
+    "examples": [
+      {
+        "code": "from sklearn.metrics import mean_squared_error\nmean_squared_error([3.0, -0.5, 2.0, 7.0], [2.5, 0.0, 2.0, 8.0])",
+        "expected": "0.375\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Multioutput results may differ from scikit-learn's by a few ulps, and more with weights that cancel.",
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.metrics.root_mean_squared_error",
+    "kind": "function",
+    "signature": "(y_true, y_pred, *, sample_weight=None, multioutput='uniform_average')",
+    "summary": "The square root of the mean squared error of a regression.",
+    "examples": [
+      {
+        "code": "from sklearn.metrics import root_mean_squared_error\nroot_mean_squared_error([3.0, -0.5, 2.0, 7.0], [2.5, 0.0, 2.0, 8.0])",
+        "expected": "0.6123724356957945\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Multioutput results may differ from scikit-learn's by a few ulps, and more with weights that cancel.",
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.metrics.mean_absolute_error",
+    "kind": "function",
+    "signature": "(y_true, y_pred, *, sample_weight=None, multioutput='uniform_average')",
+    "summary": "The mean of the absolute errors of a regression.",
+    "examples": [
+      {
+        "code": "from sklearn.metrics import mean_absolute_error\nmean_absolute_error([3.0, -0.5, 2.0, 7.0], [2.5, 0.0, 2.0, 8.0])",
+        "expected": "0.5\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Multioutput results may differ from scikit-learn's by a few ulps, and more with weights that cancel.",
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.model_selection.train_test_split",
+    "kind": "function",
+    "signature": "(*arrays, test_size=None, train_size=None, random_state=None, shuffle=True, stratify=None)",
+    "summary": "Splits arrays into random train and test subsets (by default a quarter for testing), optionally stratified.",
+    "examples": [
+      {
+        "code": "from sklearn.model_selection import train_test_split\ntrain_test_split([1, 2, 3, 4, 5, 6, 7, 8], test_size=0.25, random_state=0)",
+        "expected": "[[2, 8, 4, 1, 6, 5], [7, 3]]\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Sparse matrices are not in Sagebrush's sklearn 0.x subset.",
+      "A np.float32 test_size or train_size is accepted, where scikit-learn refuses it.",
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.model_selection.KFold",
+    "kind": "class",
+    "signature": "(n_splits=5, *, shuffle=False, random_state=None)",
+    "summary": "K-fold cross-validation: k consecutive (or shuffled) folds, each the test set once.",
+    "examples": [
+      {
+        "code": "from sklearn.model_selection import KFold\n[test.tolist() for _, test in KFold(n_splits=3).split(np.zeros((6, 1)))]",
+        "expected": "[[0, 1], [2, 3], [4, 5]]\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "full",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.model_selection.StratifiedKFold",
+    "kind": "class",
+    "signature": "(n_splits=5, *, shuffle=False, random_state=None)",
+    "summary": "K-fold cross-validation whose folds keep each class's share of the samples.",
+    "examples": [
+      {
+        "code": "from sklearn.model_selection import StratifiedKFold\ny = [0, 0, 0, 1, 1, 1]\n[test.tolist() for _, test in StratifiedKFold(n_splits=3).split(np.zeros((6, 1)), y)]",
+        "expected": "[[0, 3], [1, 4], [2, 5]]\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "With a finite sagebrush.limit('sklearn.matrix_cells'), more n_splits x n_classes cells than that are refused with MemoryError.",
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.model_selection.ShuffleSplit",
+    "kind": "class",
+    "signature": "(n_splits=10, *, test_size=None, train_size=None, random_state=None)",
+    "summary": "Random permutation cross-validation: n_splits independent random train/test splits.",
+    "examples": [
+      {
+        "code": "from sklearn.model_selection import ShuffleSplit\n[test.tolist() for _, test in ShuffleSplit(n_splits=2, test_size=2, random_state=0).split(np.zeros((6, 1)))]",
+        "expected": "[[5, 2], [1, 3]]\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its repr shows a RandomState random_state as numpy's object repr, where scikit-learn prints RandomState(MT19937).",
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.model_selection.StratifiedShuffleSplit",
+    "kind": "class",
+    "signature": "(n_splits=10, *, test_size=None, train_size=None, random_state=None)",
+    "summary": "Random train/test splits that keep each class's share of the samples.",
+    "examples": [
+      {
+        "code": "from sklearn.model_selection import StratifiedShuffleSplit\ny = [0, 0, 0, 1, 1, 1]\n[test.tolist() for _, test in StratifiedShuffleSplit(n_splits=2, test_size=2, random_state=0).split(np.zeros((6, 1)), y)]",
+        "expected": "[[0, 4], [2, 5]]\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "full",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.model_selection.LeaveOneOut",
+    "kind": "class",
+    "signature": "()",
+    "summary": "Leave-one-out cross-validation: each sample is the test set once.",
+    "examples": [
+      {
+        "code": "from sklearn.model_selection import LeaveOneOut\n[test.tolist() for _, test in LeaveOneOut().split(np.zeros((3, 1)))]",
+        "expected": "[[0], [1], [2]]\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "full",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.model_selection.check_cv",
+    "kind": "function",
+    "signature": "(cv=5, y=None, *, classifier=False, shuffle=False, random_state=None)",
+    "summary": "A cross-validator from cv: an int becomes KFold, or StratifiedKFold for a classifier's class target.",
+    "examples": [
+      {
+        "code": "from sklearn.model_selection import check_cv\ncheck_cv(3, [0, 1, 0, 1, 0, 1], classifier=True)",
+        "expected": "StratifiedKFold(n_splits=3, random_state=None, shuffle=False)\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "full",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.pipeline.Pipeline",
+    "kind": "class",
+    "signature": "(steps, *, transform_input=None, memory=None, verbose=False)",
+    "summary": "A sequence of transformers ending in an estimator, fitted and used as one estimator.",
+    "examples": [
+      {
+        "code": "from sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.dummy import DummyClassifier\np = Pipeline([('scale', StandardScaler()), ('clf', DummyClassifier())]).fit([[0.0], [1.0], [2.0]], [0, 1, 1])\np.predict([[5.0]])",
+        "expected": "array([1])\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "memory (caching) and metadata routing (transform_input) are not in Sagebrush's sklearn 0.x subset.",
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.pipeline.make_pipeline",
+    "kind": "function",
+    "signature": "(*steps, memory=None, transform_input=None, verbose=False)",
+    "summary": "A Pipeline of the given estimators, each named after its class in lowercase.",
+    "examples": [
+      {
+        "code": "from sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.dummy import DummyRegressor\nmake_pipeline(StandardScaler(), DummyRegressor()).steps[0][0]",
+        "expected": "'standardscaler'\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "memory (caching) and metadata routing (transform_input) are not in Sagebrush's sklearn 0.x subset.",
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.preprocessing.StandardScaler",
+    "kind": "class",
+    "signature": "(*, copy=True, with_mean=True, with_std=True)",
+    "summary": "Standardizes features: removes each column's mean and scales it to unit variance.",
+    "examples": [
+      {
+        "code": "from sklearn.preprocessing import StandardScaler\nStandardScaler().fit_transform([[0.0, 1.0], [2.0, 3.0]])",
+        "expected": "array([[-1., -1.],\n       [ 1.,  1.]])\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Sparse matrices are not in Sagebrush's sklearn 0.x subset.",
+      "Weighted fits go through np.matmul, whose summation order isn't OpenBLAS's: mean_ and var_ may differ from scikit-learn's by a few ulps, and more with values of both signs that cancel.",
+      "set_output(transform='pandas') raises NotImplementedError.",
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.preprocessing.MinMaxScaler",
+    "kind": "class",
+    "signature": "(feature_range=(0, 1), *, copy=True, clip=False)",
+    "summary": "Scales each feature to a given range using its training minimum and maximum.",
+    "examples": [
+      {
+        "code": "from sklearn.preprocessing import MinMaxScaler\nMinMaxScaler().fit_transform([[1.0, -1.0], [3.0, 1.0], [2.0, 0.0]])",
+        "expected": "array([[0. , 0. ],\n       [1. , 1. ],\n       [0.5, 0.5]])\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Sparse matrices are not in Sagebrush's sklearn 0.x subset.",
+      "set_output(transform='pandas') raises NotImplementedError.",
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.preprocessing.OneHotEncoder",
+    "kind": "class",
+    "signature": "(*, categories='auto', drop=None, sparse_output=True, dtype=<class 'numpy.float64'>, handle_unknown='error', min_frequency=None, max_categories=None, feature_name_combiner='concat')",
+    "summary": "Encodes categorical features as one indicator column per category.",
+    "examples": [
+      {
+        "code": "from sklearn.preprocessing import OneHotEncoder\nOneHotEncoder(sparse_output=False).fit_transform([['a'], ['b'], ['a']])",
+        "expected": "array([[1., 0.],\n       [0., 1.],\n       [1., 0.]])\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Only dense output: transform with sparse_output=True (the default) raises NotImplementedError; pass sparse_output=False.",
+      "Infrequent categories (min_frequency, max_categories) and inverse_transform raise NotImplementedError.",
+      "With a finite sagebrush.limit('sklearn.matrix_cells'), more n_samples x output columns than that are refused with MemoryError.",
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.preprocessing.PolynomialFeatures",
+    "kind": "class",
+    "signature": "(degree=2, *, interaction_only=False, include_bias=True, order='C')",
+    "summary": "Generates polynomial and interaction features up to a degree (or within a degree range).",
+    "examples": [
+      {
+        "code": "from sklearn.preprocessing import PolynomialFeatures\nPolynomialFeatures(2).fit_transform([[2.0, 3.0]])",
+        "expected": "array([[1., 2., 3., 4., 6., 9.]])\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Sparse matrices are not in Sagebrush's sklearn 0.x subset.",
+      "With a finite sagebrush.limit('sklearn.matrix_cells'), more n_samples x output columns (the full expansion, before a degree range drops low degrees), or more powers_ cells, than that are refused with MemoryError.",
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.dummy.DummyClassifier",
+    "kind": "class",
+    "signature": "(*, strategy='prior', random_state=None, constant=None)",
+    "summary": "A baseline classifier that ignores the features: the most frequent class, the prior, uniform guesses or a constant.",
+    "examples": [
+      {
+        "code": "from sklearn.dummy import DummyClassifier\nDummyClassifier(strategy='most_frequent').fit([[0], [0], [0]], [1, 0, 1]).predict([[5], [6]])",
+        "expected": "array([1, 1])\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "strategy='stratified' is not in Sagebrush's sklearn 0.x subset: it raises NotImplementedError.",
+      "With a finite sagebrush.limit('sklearn.matrix_cells'), more n_samples x n_classes predictions (n_samples x the constant's size for strategy='constant') than that are refused with MemoryError.",
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.dummy.DummyRegressor",
+    "kind": "class",
+    "signature": "(*, strategy='mean', constant=None, quantile=None)",
+    "summary": "A baseline regressor that ignores the features: the mean, the median, a quantile or a constant.",
+    "examples": [
+      {
+        "code": "from sklearn.dummy import DummyRegressor\nDummyRegressor(strategy='median').fit([[0], [0], [0]], [1.0, 2.0, 10.0]).predict([[5]])",
+        "expected": "array([2.])\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "With a finite sagebrush.limit('sklearn.matrix_cells'), more n_samples x n_outputs predictions than that are refused with MemoryError.",
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.datasets.load_iris",
+    "kind": "function",
+    "signature": "(*, return_X_y=False, as_frame=False)",
+    "summary": "The iris dataset (150 flowers, 4 measurements, 3 species), bundled: a Bunch, or (X, y).",
+    "examples": [
+      {
+        "code": "from sklearn.datasets import load_iris\nX, y = load_iris(return_X_y=True)\nX.shape, y[:5]",
+        "expected": "((150, 4), array([0, 0, 0, 0, 0]))\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "full",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.datasets.load_wine",
+    "kind": "function",
+    "signature": "(*, return_X_y=False, as_frame=False)",
+    "summary": "The wine dataset (178 wines, 13 chemical measurements, 3 cultivars), bundled: a Bunch, or (X, y).",
+    "examples": [
+      {
+        "code": "from sklearn.datasets import load_wine\nload_wine().data.shape",
+        "expected": "(178, 13)\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "full",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.datasets.load_breast_cancer",
+    "kind": "function",
+    "signature": "(*, return_X_y=False, as_frame=False)",
+    "summary": "The breast cancer Wisconsin dataset (569 samples, 30 features, 2 classes), bundled: a Bunch, or (X, y).",
+    "examples": [
+      {
+        "code": "from sklearn.datasets import load_breast_cancer\nb = load_breast_cancer()\nb.data.shape, list(b.target_names)",
+        "expected": "((569, 30), [np.str_('malignant'), np.str_('benign')])\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "full",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
+    "name": "sklearn.datasets.load_digits",
+    "kind": "function",
+    "signature": "(*, n_class=10, return_X_y=False, as_frame=False)",
+    "summary": "The handwritten digits dataset (1797 8 x 8 images, 10 classes), bundled: a Bunch, or (X, y).",
+    "examples": [
+      {
+        "code": "from sklearn.datasets import load_digits\nd = load_digits(n_class=3)\nd.images.shape",
+        "expected": "(537, 8, 8)\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "full",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  }
+]

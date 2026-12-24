@@ -207,7 +207,7 @@ print(t(lambda: eval("type(locals()).__name__", {}, {})))
 
 # the clause's name is cleared after the exception stops being the one
 # handled when the clause ends or jumps out, before when it raises
-# (CORR-142-1, after astra's cleanup-state probe)
+# (CORR-142-1, after the correctness review's cleanup-state probe)
 import json
 class CM:
     def __init__(self, mode): self.d = {}; self.log = []; self.mode = mode

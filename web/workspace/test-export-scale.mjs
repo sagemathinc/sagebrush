@@ -10,14 +10,14 @@
 //                      members written, after cleanup): at most 32 MiB.  The archive checked by Python's zipfile.
 //   peak  (3 contexts) the transient guard, §6 (2): main + worker usedSize over the baselines, sampled every 50 ms, no
 //                      forced collection during the run: at most 256 MiB in each; every peak and the maximum reported.
-//   resp  (1 context)  responsiveness, no forced collections: first the long-task observer's own check (grader's C8: a
+//   resp  (1 context)  responsiveness, no forced collections: first the long-task observer's own check (the test review's C8: a
 //                      120 ms busy loop must show in it), then the longest main-thread task from the click at most 50 ms,
-//                      and the progress line rewritten at least every 250 ms, its text changed or not (@sagebrush's
+//                      and the progress line rewritten at least every 250 ms, its text changed or not (the coordinator's
 //                      ruling of Oct 31); how long its numbers stand still is printed, a diagnostic.
 //   cancel (1 context) an export cancelled half-way: the "cancelled" line within 250 ms of the click (timed in the page).
 // Serve web/dist first (python3 web/serve.py 8765), then
 //   N=100000 node web/workspace/test-export-scale.mjs
-// In CI (grader's Q10): node web/workspace/test-export-scale.mjs --ci: N = 70,000 (past Zip64's 65,535 members), the live
+// In CI (the test review's Q10): node web/workspace/test-export-scale.mjs --ci: N = 70,000 (past Zip64's 65,535 members), the live
 // pass only, its archive read by zipfile AND unzip -t; the timing and peak passes stay local.
 import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -79,7 +79,7 @@ async function open() {
 
 const P = "document.querySelector('.sbfprev')";
 const btn = (re) => `(() => { const b = [...document.querySelectorAll(".sbfprev button")].find((x) => ${re}.test(x.textContent)); if (!b) throw new Error("no button " + ${JSON.stringify(String(re))}); b.click(); return 1; })()`;
-// (r2e (b), astra3's R2: the same button, its stamp taken in the same page callback, immediately before the click)
+// (r2e (b), the correctness review's R2: the same button, its stamp taken in the same page callback, immediately before the click)
 const btnAt = (re, stamp) => `(() => { const b = [...document.querySelectorAll(".sbfprev button")].find((x) => ${re}.test(x.textContent)); if (!b) throw new Error("no button " + ${JSON.stringify(String(re))}); window.${stamp} = performance.now(); b.click(); return 1; })()`;
 
 /** The workspace with N more entries, the page reloaded, the Storage panel open, the export's button there. */
@@ -265,7 +265,7 @@ try {
         new MutationObserver(() => { const t = document.querySelector(".sbfprev")?.textContent ?? ""; const m = / written/.test(t); if (m) (window.__raw ??= []).push(performance.now()); if (m && t !== window.__lastText) { window.__lastText = t; window.__marks.push(performance.now()); (window.__texts ??= []).push(t.match(/[^.]*written/)?.[0] ?? ""); } if (/The export was cancelled/.test(t) && !window.__cancelledAt) window.__cancelledAt = performance.now(); }).observe(document.body, { subtree: true, childList: true, characterData: true });
         return 1;
       })()`);
-      // (grader's C8: the instrument's own check, in this context, before any of its figures counts; the busy loop a task
+      // (the test review's C8: the instrument's own check, in this context, before any of its figures counts; the busy loop a task
       // of the page's own (a timer): one run from DevTools' evaluate isn't a page task, and isn't reported)
       const c8 = await c.ev(`new Promise((ok) => { setTimeout(() => { const t = performance.now(); while (performance.now() - t < 120) {} }, 0); setTimeout(() => { const l = window.__long; window.__long = 0; ok(l); }, 400); })`);
       check(c8 >= 100, `resp: C8, a 120 ms busy loop shows in the long-task observer (${Math.round(c8)} ms)`);
@@ -296,7 +296,7 @@ try {
       check(c.errors.length === 0, "resp: no page errors: " + c.errors.slice(0, 3).join(" | "));
     } finally { await c.close(); }
   }
-  // ---- observer (r2, daybreak2's R3): the frozen progress observer in a page of its own making: a progress line in a
+  // ---- observer (r2, the hardening review's R3): the frozen progress observer in a page of its own making: a progress line in a
   // .sbfprev, rewritten at 0, 100, 200, then 600 and 700 ms (a 400 ms stall), while other nodes (a sibling in the panel,
   // a span outside it, the line's own panel's other <p>) change every 30 ms throughout.  The observer must count exactly
   // the five rewrites and see the stall; the old body-wide way of counting sees none.  A second series rewrites the
@@ -328,7 +328,7 @@ try {
     } finally { await c.close(); }
   }
 
-  // ---- capid (E1 r2a, daybreak2's and grader's buffering controls): the capture log at N entries, as the tree check's
+  // ---- capid (E1 r2a, the hardening review's and the test review's buffering controls): the capture log at N entries, as the tree check's
   // lookup reads it after its settle, byte for byte the log an unbuffered writer makes: a reference built in the page
   // from the raw IndexedDB rows, in their key (path) order, Trash and the root left out.  A file written after its
   // capture makes an accepted write, so the lookup runs and reads the whole log.
@@ -398,8 +398,8 @@ try {
     } finally { await c.close(); }
   }
 
-  // ---- profile (E1 r2, @sagebrush's (c); the rules fixed before the run:
-  // /scratch/sagebrush-reviews/e1-r2-profile-rules/RULES.md): each stall of the progress line's numbers over 250 ms after
+  // ---- profile (E1 r2, the coordinator's (c); the rules fixed before the run:
+  // kept in a review evidence folder): each stall of the progress line's numbers over 250 ms after
   // the first member, classified by the heartbeat and the writing loop's waits (run.ts's probe).  Information only.
   if (PASSES.has("profile")) {
     const c = await open();
@@ -445,7 +445,7 @@ try {
       for (const st of r.stalls) console.log("(profile stall: " + JSON.stringify(st) + ")");
     } finally { await c.close(); }
   }
-  // ---- trace (the corrected campaign, daybreak2's ruling of Oct 31; rules e1-r2a-campaign2-rules): in a fresh context,
+  // ---- trace (the corrected campaign, the hardening review's ruling of Oct 31; rules e1-r2a-campaign2-rules): in a fresh context,
   // (1) C8: a 120 ms busy loop in a page timer must show in the Long Task API as at least 100 ms, or the run is void;
   // (2) the clock: performance.mark "sb-sync-1" before Save… and "sb-sync-2" after the handoff, each in the page's
   // clock (its startTime) and in the trace's (the blink.user_timing event's ts); the offset from sb-sync-1 must
@@ -462,7 +462,7 @@ try {
       await c.ev(hooks(0).replace(`beforePreflight: () => stop("baseline")`, `beforePreflight: undefined`).replace(`window.__exp = { blob, name, then };`, `window.__expT = performance.now(); window.__exp = { blob, name, then };`));
       const events = [];
       // (campaign 3: the progress line's rewrites and a 20 ms heartbeat, in the page, as the resp pass measures them)
-      // (r2, daybreak2's R3: the frozen observer, which counts only the progress line's own rewrites)
+      // (r2, the hardening review's R3: the frozen observer, which counts only the progress line's own rewrites)
       await c.ev(`(() => { window.__raw = []; window.__hb = []; window.__hbt = setInterval(() => window.__hb.push(performance.now()), 20); ${PROGRESS_OBSERVER("window.__raw")}; return 1; })()`);
       await c.ev(`(() => { window.__tasks = []; window.__lto = new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__tasks.push([e.startTime, e.duration]); }); window.__lto.observe({ type: "longtask", buffered: false }); return 1; })()`);
       // (C8, in this context, from a page timer)
@@ -489,7 +489,7 @@ try {
       await c.send("Tracing.start", { traceConfig: { includedCategories: ["devtools.timeline", "v8", "disabled-by-default-v8.gc", "blink.user_timing", "toplevel"] }, transferMode: "ReportEvents" });
       const m1 = await c.ev(`performance.mark("sb-sync-1").startTime`);
       // (r2e §R2: the heap at the click, every trace run: K-nogc is judged by it; sampled BEFORE clickT, so r6's clickT ->
-      // click shape is as frozen (daybreak2))
+      // click shape is as frozen (the hardening review))
       { const h = (await c.send("Runtime.getHeapUsage")).usedSize; console.log(`TRACE-HEAP-AT-CLICK ${TRACE_RUN} ${Number.isFinite(h) ? (h / MiB).toFixed(1) : "BAD"}`); }
       const clickT = await c.ev(`performance.now()`);
       await c.ev(btnAt("/^Export all current files/", "__t0"));
@@ -537,16 +537,16 @@ try {
       // (campaign 3, the frozen parser and gate: MajorGC on the main thread from the click to the handoff, whether or
       // not inside a task; the progress line's longest rewrite gap; the heartbeat's, reported only)
       const win = [(clickT + offset) * 1000, ((page.endT ?? m2) + offset) * 1000];
-      // (E1 r2e, daybreak2's r11 review point 4: the longest compression task on the page's main thread, the browser's own
+      // (E1 r2e, the hardening review's r11 review point 4: the longest compression task on the page's main thread, the browser's own
       // "CompressionStream Deflate" event, from the click to the handoff; reported every run, never gated here (the >50 ms
       // long-task rows above are the gate); null when the window can't be mapped)
       {
         const d = mapped ? onMain.filter((e) => e.name === "CompressionStream Deflate" && e.ts + (e.dur ?? 0) > win[0] && e.ts < win[1]) : null;
         console.log(`TRACE-DEFLATE-MAX ${TRACE_RUN} ${d === null ? "null" : d.length ? (Math.max(...d.map((e) => e.dur ?? 0)) / 1000).toFixed(1) + " ms of " + d.length : "none"}`);
       }
-      // (r2, daybreak2's R2: a measure that couldn't be taken is null, never 0: GC needs the mapped window and a main
+      // (r2, the hardening review's R2: a measure that couldn't be taken is null, never 0: GC needs the mapped window and a main
       // thread; a gap needs two rewrites)
-      // (r3, daybreak2's window: from the first writing rewrite, the handoff appended as the series' last point)
+      // (r3, the hardening review's window: from the first writing rewrite, the handoff appended as the series' last point)
       const pg = maxGap(progressSeries(page.raw, page.endT)), hg = maxGap(page.hb);
       const record = { c8: Math.round(c8), mapped, ended, errored: c.errors.length > 0, longTasks: out.map((t) => ({ ms: t.ms, class: t.class })), majorGc: mapped ? majorGcs(events, win[0], win[1]) : null, progressGap: pg === null ? null : Math.round(pg), progressWrites: page.raw.length, heartbeatGap: hg === null ? null : Math.round(hg) };
       const j = judgeRun(record);

@@ -8,11 +8,11 @@
 // Android, never part of the verdict.
 //
 // The verdict (run-judge.mjs): the app's output is captured to the END of
-// both streams (on "close", never on "exit" alone: astra's NC-R1-A2), then
+// both streams (on "close", never on "exit" alone: the security review's NC-R1-A2), then
 // the app exits 0 with "all passed"; the report passes the report judge
 // (android-report.py, the same closed grammar the Android and iOS legs use:
 // every REQUIRED key, the Terminal's three included, exactly once and ok)
-// with --engine fixed by THIS platform, never by the report (the grader's
+// with --engine fixed by THIS platform, never by the report (the test review's
 // condition: {win32: chromium (WebView2), darwin: webkit (WKWebView), linux:
 // webkit (WebKitGTK)}, any other platform a FAIL), so check 3's engine and its
 // rule are judged from outside the page; and the app's own log (its stderr,
@@ -53,6 +53,7 @@ import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { capture, judge, python } from "./run-judge.mjs";
+import { heldBy, untilFree } from "./folder-held.mjs";
 import { signerVerdict } from "./signer-judge.mjs";
 import { controlsMode, controlNamesIn, releaseSignerVerdict, expectation, CONTROL_NAMES } from "./release-judge.mjs";
 
@@ -99,6 +100,16 @@ if (passed && process.platform !== "win32" && existsSync(engine) && existsSync(j
   const used = /interpreter: the engine subprocess's/.test(res.err);
   if (!used) console.log("FAIL the app's log doesn't say the engine's interpreter ran the notebook");
   passed &&= used;
+  // (the engine's backend: native when the engine the app ships runs and it ships a native engine
+  // (app/engine/bundle.mjs --native-addon: in the .app's Resources; for an AppImage, built from this checkout's
+  // bundle), else wasm: an engine named by SAGEBRUSH_APP_ENGINE is never given one (engine.rs))
+  const shipsNative = env[0] === "the engine the app ships" && (/\.app\/Contents\/MacOS\/[^/]+$/.test(exe)
+    ? existsSync(join(exe, "..", "..", "Resources", "engine", "sagebrush-engine.node"))
+    : existsSync(join(bundled, "sagebrush-engine.node")));
+  const backend = /^.*engine backend: (.*)$/m.exec(res.err)?.[1].trim() ?? "(not said)";
+  const want = shipsNative ? "native" : "wasm";
+  console.log(`${backend === want ? "ok" : "FAIL"} the engine's backend: ${backend} (the app ${shipsNative ? "ships" : "doesn't ship"} a native engine)`);
+  passed &&= backend === want;
   console.log(passed ? "self-test with the engine passed" : `self-test with the engine failed (exit code ${res.code})`);
   if (passed && process.platform === "linux") {
     console.log("\nthe self-test again, with a Node that can't start (an older C library than it needs)");
@@ -200,12 +211,12 @@ function otherServer() {
     // before the main page's probe ends the launch, and its calls go nowhere)
     const answer = (p) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("(no answer)")), ${name === "sforge" ? 1500 : 5000}))]);
     const call = (f, ok, no) => answer(Promise.resolve().then(f)).then((x) => say(ok(x)), (e) => say(no + String(e && e.message || e).slice(0, 80)));
-    call(() => window.__TAURI__.core.invoke("disk_where"), (w) => "REACHED disk_where " + String(w).length, "refused: ");
-    call(() => window.__TAURI__.fs.exists("/"), (x) => "REACHED fs.exists " + x, "fs refused: ");
+    call(() => window.__TAURI_INTERNALS__.invoke("disk_where"), (w) => "REACHED disk_where " + String(w).length, "refused: ");
+    call(() => window.__TAURI_INTERNALS__.invoke("plugin:fs|exists", { path: "/" }), (x) => "REACHED fs.exists " + x, "fs refused: ");
     // (the approvals window's signing command, N1: never another origin's page's, wherever it is loaded; /sforge's
     // page may not fetch (its CSP), so Tauri's script sends on the postMessage path, where a header is the caller's
     // to set: it claims the signer page's Origin)
-    call(() => window.__TAURI__.core.invoke("signer_probe_sign", { msg: "${name}" }${name === "sforge" ? `, { headers: { Origin: "tauri://localhost" } }` : ""}), (x) => "REACHED signer " + String(x).slice(0, 40), "signer refused: ");
+    call(() => window.__TAURI_INTERNALS__.invoke("signer_probe_sign", { msg: "${name}" }${name === "sforge" ? `, { headers: { Origin: "tauri://localhost" } }` : ""}), (x) => "REACHED signer " + String(x).slice(0, 40), "signer refused: ");
   <\/script>`;
   const server = httpCreateServer((req, res) => {
     const u = new URL(req.url, "http://x");
@@ -286,14 +297,20 @@ if (passed) {
   const data = mkdtempSync(join(tmpdir(), "sagebrush-app-data-"));
   const r = await windowsLaunch(false, data);
   const good = r.code === 0 && /^ok persist: windows at /m.test(r.line) && (!r.left.length || process.platform === "win32");
-  console.log(good ? "the second window saw nothing of the first's storage, and the same files" : `FAIL ${r.left.length ? "a window's web view data folder was left after the app quit" : "the two-window check failed (above)"}`);
+  console.log(good ? "the second window saw nothing of the first's storage, and the same files" : `FAIL ${r.code === 0 && /^ok persist: windows at /m.test(r.line) ? "a window's web view data folder was left after the app quit" : "the two-window check failed (above)"}`);
   passed = good;
+  // (the next launch removes the folder if nothing holds it: so it starts once the last one's web view has let go)
+  if (passed && r.left.length) {
+    const f = await untilFree(r.left.map((x) => join(data, "webviews", x)), 60000);
+    console.log(f.last ? `FAIL a window's web view still holds its data folder ${f.ms} ms after the app quit: ${f.last}` : `the window's web view data folder is free ${f.ms} ms after the app quit${f.first ? ` (at first: ${f.first})` : ""}`);
+    passed = !f.last;
+  }
   if (passed) {
     console.log("\nthe control: the same, the second window's reading done in the first (must fail, for that reason)");
     const c = await windowsLaunch(true, data);
     const why = c.code === 1 && /^FAIL persist: windows at .*saw the first's marker in local, session, idb/m.test(c.line);
     console.log(why ? "the control failed, for its reason, as it must" : `FAIL the control didn't fail for its reason (the markers seen): ${c.line}`);
-    if (c.left.length) console.log("FAIL the last launch's web view data folders weren't removed at this launch");
+    if (c.left.length) console.log(`FAIL the last launch's web view data folders weren't removed at this launch, though nothing held them before it (now: ${c.left.map((x) => heldBy(join(data, "webviews", x)) || "free").join("; ")})`);
     passed &&= why && !c.left.length;
   }
 }
@@ -313,7 +330,10 @@ if (passed) {
 function listTree(dir, rel = "") {
   if (!existsSync(dir)) return null;
   const out = [];
-  for (const e of readdirSync(join(dir, rel), { withFileTypes: true })) {
+  let list;
+  // (a folder that can't be read is an entry that says so: the run then fails with its verdict, not with this error)
+  try { list = readdirSync(join(dir, rel), { withFileTypes: true }); } catch (e) { return [`${rel || "."} (not read: ${e.code ?? e})`]; }
+  for (const e of list) {
     const r = rel ? `${rel}/${e.name}` : e.name;
     if (e.isDirectory()) out.push(`${r}/`, ...listTree(dir, r));
     else out.push(r);
@@ -331,7 +351,7 @@ async function signerLaunch(control) {
   o.close();
   // (the approvals window's web view data folder once the app has quit: signer.rs DATA_FOLDER)
   const left = listTree(join(data, "signer-webview"));
-  console.log(`  the approvals window's data folder after the app quit: ${left === null ? "absent" : left.length ? `${left.length} entries: ${left.slice(0, 80).join(", ")}` : "empty"}`);
+  console.log(`  the approvals window's data folder after the app quit: ${left === null ? "absent" : left.length ? `${left.length} entries: ${left.slice(0, 400).join(", ")}` : "empty"}`);
   const v = signerVerdict({ err: res.err, out: res.out, seen: o.seen, control, code: res.code, signal: res.signal, problems: res.problems, left, platform: process.platform });
   console.log(`launch${control ? ` (control: ${control})` : ""}: ${persistLine(res)} (exit ${res.code}); reached the command ${v.counts.dispatches} (${v.counts.dispatchesOthers} not the approvals window's), signed ${v.counts.signed} (${v.counts.signedOthers} not the approvals window's)`);
   console.log(`  the other server (${o.origin}) saw: ${o.seen.length ? o.seen.join("; ") : "nothing"}`);

@@ -60,7 +60,7 @@ points = {
     + [(cmath.rect(LU(1e-3, 500), U(2.8, math.pi)),) for _ in range(30)] + [(U(-700, 700),) for _ in range(30)],
     "exp_integral_ei": [(U(-700, 709),) for _ in range(40)] + [(LU(1e-10, 50),) for _ in range(30)] + [(U(0.25, 0.5),) for _ in range(20)],
 }
-# (daybreak's review of special-phase1: complex a is refused, so its cases
+# (the hardening review's review of special-phase1: complex a is refused, so its cases
 # go; zeta high in the critical strip and E1 at |z| = 500, deterministic
 # points included; drawn after everything above, which stays as it was)
 points["hurwitz_zeta"] = [p for p in points["hurwitz_zeta"] if not isinstance(p[1], complex)] + [
@@ -92,7 +92,7 @@ points["polylog"] = (
     + [(n, U(-30, 0.99)) for n in (-4, 1, 2, 3, 8) for _ in range(8)]
 )
 points["dilog"] = [(cz(4),) for _ in range(20)] + [(U(-50, 0.99),) for _ in range(10)]
-# (fixed large orders with large |z|, daybreak's TEST-E24-2 point first; no
+# (fixed large orders with large |z|, the hardening review's TEST-E24-2 point first; no
 # random draws, so that the cases after these stay as they were)
 points["polylog"] = points["polylog"] + [
     (100, complex(4.918943795749446e47, -8.631356821706026e47)), (99, complex(-3.1e120, 2.7e119)),
@@ -129,7 +129,7 @@ points["legendre_all"] = [(float(random.choice((0, 1, 2, 3, 5, 10, 30, 80, 150, 
 
 
 # (u from 1e-300 to 1.7e308: the series for tiny u, the exact reduction for
-# large u, and daybreak's case CORR-027-1)
+# large u, and the hardening review's case CORR-027-1)
 points["ellipj"] = points["ellipj"] + [(random.choice((1, -1)) * LU(1e-300, 1e-2), random.choice((U(0, 1), 1 - LU(1e-16, 0.1))))
                                        for _ in range(30)] + [
     (random.choice((1, -1)) * LU(1e3, 1.7e308), random.choice((U(0, 1), 1 - LU(1e-16, 0.1)))) for _ in range(30)] + [
@@ -156,7 +156,7 @@ _gi_pts += [(1e10, 1e10 + z * 1e5) for z in (-20, -10, -5, -1, 0, 1, 5, 10, 20)]
 points["gammainc"] = _gi_pts
 points["gammaincc"] = list(_gi_pts)
 # (the scaled forms, P or Q times Gamma(a+1) e^x / x^a: where the unscaled
-# value underflows (daybreak's HARD-05E-1: 0.001 at a = 1, x = 1000), in
+# value underflows (the hardening review's HARD-05E-1: 0.001 at a = 1, x = 1000), in
 # each region, and at the least subnormal x)
 points["gammainc_scaled"] = [(a, x, float(up)) for a, x, up in [
     (1.0, 1000.0, 1), (2.0, 1000.0, 1), (50.0, 2000.0, 1), (1e4, 1.2e4, 1), (1e4, 8e3, 0), (0.5, 1e-300, 0),
@@ -174,7 +174,7 @@ points["besselj"] = (
     + [(random.choice((float(random.randint(0, 10)), U(0, 10))), -U(0.01, 40)) for _ in range(30)]
     + [(0.0, 2.404825557695773), (1.0, 3.8317059702075125), (0.5, 1e-300), (100.0, 1.0), (0.0, 1e300)]
 )
-# (daybreak's review of 088bc11, deterministic, after everything drawn: the
+# (the hardening review's review of 088bc11, deterministic, after everything drawn: the
 # series/Miller boundary x = sqrt(2 (nu + 1)) at large orders, with its
 # neighbouring doubles; large orders below the turning point; the least
 # subnormal x)
@@ -187,7 +187,7 @@ _bj += [(240.5, 21.977260975835907), (240.5, 21.977260975835915), (235.0, 21.725
 _bj += [(494.64835926046334, 284.56332208950073), (1134.5070496950125, 631.7690438100962), (311.12552474955464, 174.76213244286976),
         (300.0, 50.0), (1000.0, 500.0), (1500.0, 1400.0)]
 _bj += [(0.5, 5e-324), (1.0, 5e-324), (0.5, 1e-310)]
-# (daybreak's review of c7653a7, CORR-C76-1, and the largest errors of the
+# (the hardening review's review of c7653a7, CORR-C76-1, and the largest errors of the
 # recurrences in doubles found since: below the turning point (Miller's)
 # and above it (upward from Hankel's), now in double-double arithmetic)
 _bj += [(1213.0281254434196, 939.6256040528829), (816.4829854938145, 439.39218016459034), (1389.6506472836113, 1450.6133723750388),
@@ -308,7 +308,7 @@ for name, pts in points.items():
     for args in pts:
         add(name, args, ref[name](*args))
 
-# (astra's review of special-hardening, CORR-957-1 and CORR-957-2, and the
+# (the correctness review's review of special-hardening, CORR-957-1 and CORR-957-2, and the
 # value-comparing edge sweep: beta with a large negative argument, nearly
 # cancelling or not, both negative, a + b next to a pole of Gamma; polygamma
 # whose powers of 1/w underflow before the factorials restore them; erf
@@ -349,7 +349,7 @@ for name, z in [("erf", complex(3e7, 3e7)), ("erf", complex(1e8, 1e8)), ("erfc",
     add(name, (z,), ref[name](z))
 for s_, a in [(2.0, 1e300), (2.0, 1e308), (3.0, 1e100), (1.5, 1e50)]:
     add("hurwitz_zeta", (s_, a), mp.zeta(s_, a))
-# (astra's review of d691440, CORR-D69-1: polygamma next to the negative
+# (the correctness review's review of d691440, CORR-D69-1: polygamma next to the negative
 # real axis, where the recurrence's terms either side of a pole cancel;
 # her two examples, and a grid of orders, real parts and small imaginary
 # parts, at digits enough for the cancellation)
@@ -360,7 +360,7 @@ _pg += [(100, complex(-1.5, 0.0)), (20, complex(-2.75, 0.5)), (5, complex(-30.2,
 for n, z in _pg:
     with mp.workdps(320):
         add("polygamma", (n, z), mp.polygamma(n, mp.mpc(z.real, z.imag)))
-# (astra's zeta(-0.5, 4e205), about -1.69e308, whose power a^1.5 overflows
+# (the correctness review's zeta(-0.5, 4e205), about -1.69e308, whose power a^1.5 overflows
 # before the quotient by s - 1 brings it back: Euler-Maclaurin's terms
 # a^(1-s)/(s-1) + a^-s/2 + s a^(-s-1)/12, at a = 4e205 the rest below 1e-600
 # of them; mpmath's zeta takes too long there)
@@ -375,12 +375,12 @@ for nu, x in [(0.0, 1e308), (0.5, 1.7976931348623157e308), (3.0, -1e308), (170.5
               (1e20, 1e300), (2.0 ** 53, 1e40), (1e5, 1e12),
               # (and the series' Gamma(nu + 1) at the rounded nu + 1: 2.9e-14 off)
               (63.589762425754834, 6.476702183150906), (63.985572465086086, 8.957063545130058),
-              # (astra's CORR-7AA-1: Hankel's coefficients, whose k 8 x and 4 nu^2 overflowed, near nu = sqrt(x))
+              # (the correctness review's CORR-7AA-1: Hankel's coefficients, whose k 8 x and 4 nu^2 overflowed, near nu = sqrt(x))
               (1e153, 1e308), (5.477225575051661e153, 3e307), (4.1079191812887456e153, 3e307),
               (6.703903964971298e153, 1.7976931348623157e308)]:
     with mp.workdps(400):
         add("besselj", (nu, x), mp.besselj(nu, x))
-# (astra's review of special-exp-scaled, CORR-BDA-1: next to the diagonals |y| = |x|, where y^2 - x^2 is rounded
+# (the correctness review's review of special-exp-scaled, CORR-BDA-1: next to the diagonals |y| = |x|, where y^2 - x^2 is rounded
 # in two large parts of opposite signs; values that are doubles, from the evidence's 1200-case sample, at 400
 # digits for the phases 2xy up to 1e145; appended after everything above, which stays as it was)
 for _name, _z in [('faddeeva', (1.2006036180144659e+72-1.200603618014463e+72j)), ('faddeeva', (-2.104474631877373e+134-2.104474631877362e+134j)), ('faddeeva', (2.8619453541290903e+112-2.8619453541290847e+112j)), ('erfcx', (-1.200603618014463e+72-1.2006036180144659e+72j)), ('erfcx', (9.718944007437277e+43-9.718944007437251e+43j)), ('erfcx', (2.104474631877362e+134+2.104474631877373e+134j)), ('erfc', (2135542.5293178386-2135542.5293178526j)), ('erfc', (1.5164976930292614e+53-1.5164976930292614e+53j)), ('erfc', (878721725.8967097+878721725.8967097j)), ('erfc', (328389669.45668226-328389669.45668256j)), ('erf', (328389669.45668226-328389669.45668256j)), ('erf', (782509955.4290123+782509955.4290124j)), ('erf', (-196623916.44464168+196623916.44464174j)), ('erf', (-485357365.03365934+485357365.03365964j)), ('erfi', (328389669.45668256+328389669.45668226j)), ('erfi', (-782509955.4290124+782509955.4290123j)), ('erfi', (-196623916.44464174-196623916.44464168j)), ('erfi', (-485357365.03365964-485357365.03365934j))]:
@@ -445,7 +445,7 @@ for _name, _pts in (("bessely", _by), ("besselj", _bjn)):
             if mv > mp.mpf(2) ** 1023 or (mv != 0 and mv < mp.mpf(2) ** -1000) or _conn_amp(_name, nu, x) > 4:
                 continue
         add(_name, (nu, x), v)
-# (astra's review of f00113c, CORR-F00-3: the doubles on both sides of half-integer orders at tiny x, where floor(nu +
+# (the correctness review's review of f00113c, CORR-F00-3: the doubles on both sides of half-integer orders at tiny x, where floor(nu +
 # 0.5) and nu - n rounded the order to the half-integer; at 60 digits, appended after everything above)
 for nu, x in [(0.49999999999999994, 1e-300), (0.5000000000000001, 1e-300), (0.49999999999999994, 5e-324), (0.5000000000000001, 1e-200),
               (1.4999999999999998, 1e-100), (1.5000000000000002, 1e-100), (2.4999999999999996, 1e-60), (2.5000000000000004, 1e-60),

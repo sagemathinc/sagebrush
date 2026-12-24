@@ -291,7 +291,7 @@ test("errors that leaked from the implementation: the documented forms, or MATLA
     "0",
     "regexp: the option 'bogus' is not supported in Sagebrush.",
     "intmax: specify the name of an integer class, or \"like\", p.",
-    "sortrows with 4 inputs is not supported in Sagebrush (it takes at most 2 here).",
+    "sortrows with 4 inputs is not supported in Sagebrush (it takes at most 3 here).",
     "Not enough input arguments.",
     // (bar's page: x = [1 2 3] with a 2-by-3 vals is two series of three bars)
     "2 3",
@@ -398,7 +398,7 @@ test("svd, pinv and rank of an empty matrix: MATLAB's shapes, not an internal er
 
 test("NaN and Inf as real MATLAB treats them: svd and pinv give NaN, rank, null and orth refuse (astra3 batch 1: MCF-01; William's MATLAB session, Nov 4)", () => {
   // (before: pinv(NaN) and rank(NaN) were 0, null(NaN) was 1, orth(NaN) empty; svd of a 2x2 with a NaN failed to
-  // converge. Real MATLAB, /scratch/matlab-speed/matlab-nan-oracle: svd's values and U, S, V are NaN, S's
+  // converge. Real MATLAB, a review evidence folder: svd's values and U, S, V are NaN, S's
   // off-diagonal 0; pinv is NaN of the transposed shape; rank, null and orth refuse with their own identifiers; a
   // NaN or Inf imaginary part counts too)
   const out = lines(run([
@@ -414,7 +414,7 @@ test("NaN and Inf as real MATLAB treats them: svd and pinv give NaN, rank, null 
     "A = complex([1 NaN; 2 3], [4 5; 6 7]); [U, S, V] = svd(A); P = pinv(A); Q = pinv(single(A));",
     "fprintf('%d %d %d %d %d %d %s %d %s\\n', isreal(U), isreal(S), isreal(V), isreal(P), all(isnan(real(P(:)))), all(imag(P(:)) == 0), class(P), isreal(Q), class(Q));",
     "[U1, S1, V1] = svd(single(A)); fprintf('%d %d %d %s %s %s\\n', isreal(U1), isreal(S1), isreal(V1), class(U1), class(S1), class(V1));",
-    // (a non-square complex one: the transposed shape, as for real input; grader C5)
+    // (a non-square complex one: the transposed shape, as for real input; the test review C5)
     "P1 = pinv(complex([NaN 1 2], [0 1 0])); P2 = pinv(single(complex([NaN; 1], [0; 1]))); fprintf('%s %d %s %d %s\\n', mat2str(size(P1)), isreal(P1), mat2str(size(P2)), isreal(P2), class(P2));",
     "fprintf('%g %g %g %g\\n', rank(magic(4)), svd([3 0; 0 4]), pinv(2));",
   ].join("\n")));
@@ -697,4 +697,250 @@ test("null and orth use input precision and spacing in rank tolerance", () => {
     "single", "[2 2]", "single", "[2 0]",
     "single", "[2 2]", "single", "[2 0]",
   ]);
+});
+
+test("sortrows: NaN rows as sort places NaN, complex columns, descending ties, through stable passes (engine-bypass audit, Dec 8)", () => {
+  // (NaN after every number, first when descending, NaNs equal so the next column decides; it ordered NaN rows
+  // wrongly, and refused complex: "ufunc 'less' not supported for complex input")
+  const out = lines(run([
+    "[B, i] = sortrows([NaN 1; 2 1; NaN 0; 1 5; 2 0]); disp(B), disp(i')",
+    "[B, i] = sortrows([NaN 1; 2 1; NaN 0; 1 5; 2 0], -1); disp(i')",
+    "[B, i] = sortrows([1 2; -0 1; 0 0; 1 1], [1 -2]); disp(i')",
+    "[B, i] = sortrows([1+1i 2; -1 1; 1i 3]); disp(i')",
+    // (complex NaNs are equal too: the next column decides (Codex round 1 on #6671))
+    "[~, i] = sortrows([complex(Inf, NaN) 2; complex(NaN, 0) 1]); disp(i')",
+    "[B, i] = sortrows(int8([-128 1; 127 2; -128 0]), -1); disp(i')",
+    // (and at 1,500 rows, the order of a stable sort of one combined key)
+    "M = mod((1:1500)' * [7 13 29], [11 5 17]); [~, i] = sortrows(M, [1 -2 3]); [~, j] = sort(M(:,1)*1e6 + (99 - M(:,2))*1e3 + M(:,3)); disp(isequal(i, j))",
+    // (complex median: magnitude, then phase angle: 1i, -1, 1+1i, 2i, 3)
+    "disp(median([1+1i, -1, 1i, 3, 2i]))",
+  ].join("\n"))).map((l) => l.trim());
+  assert.deepEqual(out, [
+    "1     5", "2     0", "2     1", "NaN     0", "NaN     1", "4     5     2     3     1",
+    "1     3     2     5     4",
+    "2     3     1     4",
+    "3     2     1",
+    "2     1",
+    "2     1     3",
+    "1",
+    "1.0000 + 1.0000i",
+  ], out.join("\n"));
+});
+
+test("complex median's sort passes are one-dimensional (argsort's radix path), at 128 values (Codex round 2 on #6671)", () => {
+  // (np.argsort recorded: every pass over a 1-D key, none over the 2-D slices; the median as documented)
+  const d = mkdtempSync(join(tmpdir(), "sb-csort-"));
+  try {
+    const py = join(d, "csort.py");
+    require("node:fs").writeFileSync(py, [
+      "import numpy as np, _matlab",
+      "dims = []",
+      "orig = np.argsort",
+      "def rec(a, *args, **kw):",
+      "    dims.append(np.asarray(a).ndim)",
+      "    return orig(a, *args, **kw)",
+      "np.argsort = rec",
+      "try:",
+      "    m = _matlab.median_(np.ascontiguousarray((np.arange(1.0, 129.0) + 1j * np.arange(128.0, 0.0, -1.0)).reshape(1, -1)))",
+      "finally:",
+      "    np.argsort = orig",
+      "print(complex(np.asarray(m).ravel()[0]), len(dims) >= 4, set(dims))",
+    ].join("\n"));
+    const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", py], { cwd: d, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    assert.equal(out.trim(), "(65+64j) True {1}");
+  } finally {
+    rmSync(d, { recursive: true, force: true });
+  }
+});
+
+test("rng's settings: State is the generator's state, a 625-by-1 uint32 column that restores it; isosurface's struct lists vertices first (plans80 T1 #12)", () => {
+  // (rng's page shows "State: [625×1 uint32]"; a copy of that struct, State changed by nothing but copying, restores
+  // the stream; a State of another size is refused)
+  const out = lines(run([
+    "rng('default'); s = rng; disp(s)",
+    "rng(2); s = rng; a = rand(1, 3); t = struct('Type', s.Type, 'Seed', s.Seed, 'State', s.State); rng(1); rng(t); b = rand(1, 3); disp(isequal(a, b))",
+    "try, rng(struct('Type', 'twister', 'Seed', 0, 'State', 99)), catch, disp('refused'), end",
+    // (the review's rows: the degenerate all-zero state, a complex State and another generator's settings are refused)
+    "s = rng; s.State = zeros(625, 1, 'uint32'); try, rng(s), catch e, disp(e.message), end",
+    "s = rng; s.State = complex(double(s.State)); try, rng(s), catch, disp('refused'), end",
+    "s = rng; s.Type = 'philox'; try, rng(s), catch, disp('refused'), end",
+    "[x, y, z] = meshgrid(-2:2); v = x.^2 + y.^2 + z.^2; s = isosurface(x, y, z, v, 2); disp(strjoin(fieldnames(s)', ' '))",
+  ].join("\n"))).map((l) => l.trim());
+  assert.deepEqual(out, ["Type: 'twister'", "Seed: 0", "State: [625×1 uint32]", "1", "refused", "rng: the settings' State is the degenerate all-zero state, which no generator can be in.", "refused", "refused", "vertices faces"], out.join("\n"));
+});
+
+test("who and whos -file list a MAT-file's variables, not the workspace's; properties of an MException lists its five (plans80 T1 #7)", () => {
+  // (-file was dropped and the file name taken for a variable pattern, so nothing printed)
+  const out = lines(run([
+    "a = 1; b = [1 2 3]; save('t.mat', 'a', 'b'); clear a b; z = 5;",
+    "who('-file', 't.mat')",
+    "whos('-file', 't.mat', 'b')",
+    "v = who('-file', 't.mat'); disp(v')",
+    "s = whos('-file', 't.mat'); disp({s.name})",
+    "p = properties(MException('Msg:ID', 'MsgText')); disp(p')",
+    // (the Codex review's rows: -regexp filters, in the workspace and a file; whos's nine fields; a stored complex
+    // value with a zero imaginary part stays complex, 16 bytes)
+    "alpha = 1; beta = 2; save('r.mat', 'alpha', 'beta'); disp(who('-file', 'r.mat', '-regexp', '^a')'), disp(who('-regexp', '^be')')",
+    "f = fopen('r.mat'); b = fread(f, Inf, '*uint8'); fclose(f); g = fopen('-prefix.mat', 'w'); fwrite(g, b, 'uint8'); fclose(g); gamma = 3; save('matlab.mat', 'gamma'); disp(who('-file', '-prefix.mat')')",
+    "sp = sparse([1 0; 0 2]); z = complex(1, 0); save('u.mat', 'sp', 'z'); S = whos('-file', 'u.mat'); disp(strjoin(fieldnames(S)', ' ')), disp([S.sparse S.complex S.bytes])",
+    // (Codex round 2: a loaded complex(1,1) still works in det and inv; a stored complex single stays complex, 8 bytes;
+    // MATLAB's word anchors in -regexp; a function's local that only shares a global's name is not global, and its
+    // persistent is persistent)
+    "w = complex(1, 1); save('c.mat', 'w'); L = load('c.mat'); disp([det(L.w) inv(L.w)])",
+    "zs = complex(single(1), single(0)); save('s.mat', 'zs'); W = whos('-file', 's.mat'); disp(W.class), disp([W.bytes W.complex])",
+    "disp(who('-file', 'r.mat', '-regexp', '\\<alpha\\>')')",
+    // (and in the base workspace, a global declared elsewhere (another script run here, an earlier cell) stays global)
+    "f = fopen('declg.m', 'w'); fprintf(f, 'global hh\\nhh = 2;\\n'); fclose(f); run('declg.m'); H = whos('hh'); disp(H.('global'))",
+    "global gg", "gg = 3;", "disp(probe())",
+    "function r = probe()", "  gg = 7;", "  persistent pp", "  pp = 1;", "  S = whos('gg'); T = whos('pp');", "  r = [S.('global') T.('persistent')];", "end",
+  ].join("\n"))).map((l) => l.trim());
+  assert.deepEqual(out, [
+    "Your variables are:", "a  b",
+    "Name      Size            Bytes  Class     Attributes", "b         1x3                24  double",
+    "{'a'}    {'b'}", "{'a'}    {'b'}",
+    "{'identifier'}    {'message'}    {'cause'}    {'stack'}    {'Correction'}",
+    "{'alpha'}", "{'beta'}", "{'alpha'}    {'beta'}",
+    "name size bytes class global sparse complex nesting persistent", "1     0     0     1    56    16",
+    "1.0000 + 1.0000i   0.5000 - 0.5000i", "single", "8     1", "{'alpha'}", "1", "0   1",
+  ], out.join("\n"));
+});
+
+test("sprintf: the + flag signs NaN; identifiers with numbered widths and precisions, mixed identifiers stop the output, an array argument gives nothing (audit B1836)", () => {
+  const out = lines(run([
+    "disp(['[' sprintf('%+g',NaN) '][' sprintf('%+e',NaN) '][' sprintf('%+g',single(NaN)) '][' sprintf('%+g',Inf) '][' sprintf('%+g',-Inf) '][' sprintf('%g',NaN) '][' sprintf('%+8g|',NaN) ']'])",
+    "disp(['[' sprintf('%1$*2$g',1,5) '][' sprintf('%1$.*2$e',1,2) '][' sprintf('%d %3$d %d %d',1,2,3,4) ']'])",
+    "x = sprintf('%3$.4f %1$.4f %2$.4f',[1.4 2.7 3.1]); disp(size(x))",
+    "disp(sprintf('%3$s %2$s %1$s %2$s','A','B','C'))",
+  ].join("\n"))).map((l) => l.trim());
+  assert.deepEqual(out, [
+    "[+NaN][+NaN][+NaN][+Inf][-Inf][NaN][    +NaN|]",
+    "[    1][1.00e+00][1 ]",
+    "1     0",
+    "C B A B",
+  ], out.join("\n"));
+});
+
+test("num2hex and format hex keep a NaN's payload bits, as read from a file; the NaN constant's forms unchanged (audit B1326)", () => {
+  const d = mkdtempSync(join(tmpdir(), "sb-nanp-"));
+  try {
+    const f = join(d, "nanp.bin");
+    const b = Buffer.alloc(16);
+    b.writeBigUInt64LE(0xfff8000000001234n, 0);
+    b.writeBigUInt64LE(0x3ff0000000000000n, 8);
+    require("node:fs").writeFileSync(f, b);
+    const out = lines(run([
+      `fid = fopen('${f}','r'); v = fread(fid, [2 1], 'double')'; fclose(fid);`,
+      "disp(num2hex(v)); disp(num2hex([NaN; -NaN]))",
+      "format hex; disp(v); disp([NaN 1])",
+    ].join("\n"))).map((l) => l.trim());
+    assert.deepEqual(out, [
+      "fff8000000001234", "3ff0000000000000", "fff8000000000000", "7ff8000000000000",
+      "fff8000000001234   3ff0000000000000", "fff8000000000000   3ff0000000000000",
+    ], out.join("\n"));
+  } finally {
+    rmSync(d, { recursive: true, force: true });
+  }
+});
+
+test("regexprep: (?< inside a character class is three characters; an escaped character in the replacement is itself; a * width or precision must be an integer (audit B1852)", () => {
+  const out = lines(run([
+    "disp(['[' regexprep('P','[(?<]','x') '][' regexprep('ab<','[(?<]','x') '][' regexprep('a','a','\\.') ']'])",
+    "disp(regexprep('2024-01-05', '(?<y>\\d+)-(?<m>\\d+)-(?<d>\\d+)', '$3/$2/$1'))",
+    "disp(double(regexprep('a','a','\\\\')))",
+    "try, sprintf('%*d',2.5,7), catch e, disp(e.message), end",
+    "try, sprintf('%.*f',1.5,1.25), catch e, disp(e.message), end",
+    "disp(['[' sprintf('%*d',3,7) '][' sprintf('%.*f',2,1.25) ']'])",
+  ].join("\n"))).map((l) => l.trim());
+  assert.deepEqual(out, [
+    "[P][abx][.]", "05/01/2024", "92",
+    "Invalid format: a * width must be an integer.", "Invalid format: a * precision must be an integer.",
+    "[  7][1.25]",
+  ], out.join("\n"));
+});
+
+test("rot90 rotates each page of an N-D array (numeric, char, cell); flip keeps a sparse matrix sparse (audit B1363)", () => {
+  const out = lines(run([
+    "disp([size(rot90(reshape('ab',[1 1 2]))) size(rot90(reshape(1:2,[1 1 2])))])",
+    "A = reshape(1:12,[2 3 2]); B = rot90(A); C = rot90(A,3); disp([size(B) isequal(B(:,:,2), rot90(A(:,:,2))) isequal(C(:,:,1), rot90(A(:,:,1),3))])",
+    "c = rot90(reshape({1,2,3,4},[1 2 2])); disp([size(c) c{2,1,2}])",
+    "S = sparse([1 2;0 0]); disp([issparse(flip(S,3)) issparse(flip(S)) issparse(flip(S,2)) issparse(fliplr(S))]); disp(full(flip(S,2)))",
+    "disp(flip([1 2 3]))",
+  ].join("\n"))).map((l) => l.trim());
+  assert.deepEqual(out, [
+    "1     1     2     1     1     2",
+    "3     2     2     1     1",
+    "2     1     2     3",
+    "1   1   1   1", "2     1", "0     0",
+    "3     2     1",
+  ], out.join("\n"));
+});
+
+test("rcond of a single matrix is single (audit B1861)", () => {
+  const out = lines(run([
+    "disp({class(rcond(single(eye(2)))), class(rcond(single([]))), class(rcond(single([1 NaN;0 1]))), class(rcond(single(complex(eye(2))))), class(rcond(eye(2)))})",
+    "disp(rcond(single([2 0;0 1])))",
+  ].join("\n"))).map((l) => l.trim());
+  assert.deepEqual(out, ["{'single'}    {'single'}    {'single'}    {'single'}    {'double'}", "0.5000"], out.join("\n"));
+});
+
+test("an MException's Correction, which properties lists, reads as empty (audit B1890 #11)", () => {
+  const out = lines(run([
+    "e = MException('A:b','m'); disp([isempty(e.Correction) size(e.Correction)])",
+    "try, error('X:y','z'), catch err, disp(isempty(err.Correction)), end",
+  ].join("\n"))).map((l) => l.trim());
+  assert.deepEqual(out, ["1     0     0", "1"], out.join("\n"));
+});
+
+test("regex: a comment or a class holding [ before a named group; escaped $ and lone \\x, \\o in a replacement; num2hex keeps a signaling NaN's bits (Codex round 1 on #9253)", () => {
+  const d = mkdtempSync(join(tmpdir(), "sb-snan-"));
+  try {
+    const f = join(d, "snan.bin");
+    const b = Buffer.alloc(16);
+    b.writeBigUInt64LE(0x7ff0000000001234n, 0);
+    b.writeBigUInt64LE(0x3ff0000000000000n, 8);
+    require("node:fs").writeFileSync(f, b);
+    const out = lines(run([
+      "disp(regexprep('a','(?# [)(?<key>a)','$1!')); disp(regexp('aZ','[a[](?<key>Z)','once'))",
+      "disp([regexprep('a','a','\\${}') '|' regexprep('a','a','\\x') '|' regexprep('a','a','\\o') '|' regexprep('a','a','\\x41')])",
+      `fid = fopen('${f}','r'); v = fread(fid, Inf, '*double'); fclose(fid); disp(num2hex(v))`,
+    ].join("\n"))).map((l) => l.trim());
+    assert.deepEqual(out, ["a!", "1", "${}|x|o|A", "7ff0000000001234", "3ff0000000000000"], out.join("\n"));
+  } finally {
+    rmSync(d, { recursive: true, force: true });
+  }
+});
+
+test("regex: a free-spacing (?x) comment before a named group (Codex final round on #9253)", () => {
+  const out = lines(run([
+    "p = sprintf('(?x)# (?# ignored\\n(?<key>a)'); disp(regexp('a',p,'once')); disp(regexprep('a',p,'$1!'))",
+  ].join("\n"))).map((l) => l.trim());
+  assert.deepEqual(out, ["1", "a!"], out.join("\n"));
+});
+
+test("regex: (?x inside a character class is not the free-spacing flag (TESTS on #9253)", () => {
+  const out = lines(run([
+    "disp(regexp('(#a','[(?x]#(?<key>a)','once'))",
+    "p = sprintf('(?x)# (?# ignored\\n(?<key>a)'); disp(regexprep('a',p,'$1!'))",
+  ].join("\n"))).map((l) => l.trim());
+  assert.deepEqual(out, ["1", "a!"], out.join("\n"));
+});
+
+test("regex: the 'freespacing' option's # comment holding [ before a named group; a single's signaling NaN bits kept by fread, num2hex and format hex (Codex train review on #12160)", () => {
+  const d = mkdtempSync(join(tmpdir(), "sb-snan32-"));
+  try {
+    const f = join(d, "snan32.bin");
+    require("node:fs").writeFileSync(f, Buffer.from([0x34, 0x12, 0x80, 0x7f, 0x00, 0x00, 0x80, 0x3f]));
+    const out = lines(run([
+      "disp(regexp('a',sprintf('# [ inside a comment\\n(?<key>a)'),'freespacing','once'))",
+      "t = regexp('a',sprintf('# [ x\\n(?<key>a)'),'names','freespacing'); disp(t.key)",
+      `fid = fopen('${f}','r'); v = fread(fid, [2 1], '*single'); fclose(fid); disp(class(v)); disp(num2hex(v))`,
+      // (repeated calls keep the payload: the decision is read from the stored word, TESTS on #9253)
+      "for k = 1:8, h = num2hex(v); fprintf('%s ', h(1,:)); end; fprintf('\\n')",
+      "disp(num2hex(single(NaN))); disp(num2hex(NaN))",
+      "format hex; disp(v)",
+    ].join("\n"))).map((l) => l.trim());
+    assert.deepEqual(out, ["1", "a", "single", "7f801234", "3f800000", Array(8).fill("7f801234").join(" "), "ffc00000", "fff8000000000000", "7f801234", "3f800000"], out.join("\n"));
+  } finally {
+    rmSync(d, { recursive: true, force: true });
+  }
 });

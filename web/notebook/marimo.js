@@ -18,7 +18,7 @@
 // return values being the names it reads and defines (as marimo writes them).
 
 /** Whether a .py file's text is a marimo notebook. */
-export const isMarimo = (text) => /^\s*app\s*=\s*marimo\.App\(/m.test(text) && /^@app\.(cell|function|class_definition)\b|^with app\.setup\b/m.test(text);
+export const isMarimo = (text) => /^[ \t]*app\s*=\s*marimo\.App\(/m.test(text) && /^@app\.(cell|function|class_definition)\b|^with app\.setup\b/m.test(text);
 
 const indentOf = (l) => /^[ \t]*/.exec(l)[0].length;
 function dedent(lines) {
@@ -108,6 +108,7 @@ export function fromMarimo(name, text, newId, { keepMo = false } = {}) {
  * A marimo notebook's text from a document.  `analysis(code)`: {defs, refs}
  * (Sets) of a code cell, for its arguments and return values; Markdown cells
  * become mo.md(...), with an `import marimo as mo` cell if none defines mo.
+ * @param {(code: string) => ({ defs: Set<string>, refs: Set<string> } | null | undefined)} [analysis]
  */
 export function toMarimo(doc, analysis = () => null) {
   const code = doc.cells.filter((c) => c.type !== "raw");

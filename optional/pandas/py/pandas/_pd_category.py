@@ -47,15 +47,17 @@ class CategoricalDtype(object):
 
     name = "category"
     kind = "O"
+    str = "|O08"
 
     def __init__(self, categories=None, ordered=False):
         from ._pd_index import Index
         if categories is not None:
             categories = categories if isinstance(categories, Index) else Index(list(categories))
-            if not categories.is_unique:
-                raise ValueError("Categorical categories must be unique")
+            # (null before unique, as pandas checks them)
             if any(is_missing(v) for v in categories.tolist()):
                 raise ValueError("Categorical categories cannot be null")
+            if not categories.is_unique:
+                raise ValueError("Categorical categories must be unique")
         self._pd_categories = categories
         self._pd_ordered = bool(ordered) if ordered is not None else False
 
@@ -73,9 +75,18 @@ class CategoricalDtype(object):
     def __repr__(self):
         if self._pd_categories is None:
             return "CategoricalDtype(categories=None, ordered=%s, categories_dtype=None)" % self._pd_ordered
-        cats = self._pd_categories.tolist()
-        return "CategoricalDtype(categories=%r, ordered=%s, categories_dtype=%s)" % (
-            cats, self._pd_ordered, self._pd_categories.dtype)
+        from ._pd_index import RangeIndex
+        from ._pd_repr import index_format_data
+        # (the categories as their Index repr shows them, wrapped under 'CategoricalDtype', with the trailing ', '
+        # taken off: a wrapped list keeps the newline after its ',', so ', ordered=' starts a line, as in pandas;
+        # a RangeIndex as its range)
+        cats = self._pd_categories
+        if isinstance(cats, RangeIndex):
+            text = str(range(cats.start, cats.stop, cats.step))
+        else:
+            text = index_format_data(cats, name=type(self).__name__).rstrip(", ")
+        return "CategoricalDtype(categories=%s, ordered=%s, categories_dtype=%s)" % (
+            text, self._pd_ordered, self._pd_categories.dtype)
 
     def __eq__(self, other):
         if isinstance(other, str):
@@ -113,6 +124,7 @@ class CatColumn(Column):
     def __init__(self, dtype, codes):
         self._pd_dtype = dtype
         self._pd_codes = codes
+        self._pd_writes = 0
 
     @property
     def _pd_values(self):
@@ -215,22 +227,28 @@ def column_to_category(col, dtype=None):
 # --- printing --------------------------------------------------------------------
 
 
-def _quoted_strings(values, dtype):
-    """format_array with QUOTE_NONNUMERIC, stripped: str values quoted,
-    numbers as pandas prints them, missing values NaN."""
-    from ._pd_repr import _float_strings, _opt, _ESCAPES, pprint_thing
+def _quoted_strings(values, dtype, legend=False):
+    """format_array with QUOTE_NONNUMERIC, stripped: values of the categories'
+    dtype as pandas formats them (floats in that dtype; str values quoted;
+    the rest, and int values with a missing one, as objects), each cut to
+    display.max_colwidth by _make_fixed_width before the strip.  legend: the
+    categories, whose str formatter adds no leading space."""
+    from ._pd_repr import _float_strings, _generic_strings, _make_fixed_width, _opt, _ESCAPES, pprint_thing
+    from ._pd_datetime import DT, fmt_times
     if dtype in FLOATS:
-        return [x.strip() for x in _float_strings([float("nan") if is_missing(v) else v for v in values], "NaN", True,
-                                                  "right", _opt("precision"))]
-    out = []
-    for v in values:
-        if is_missing(v):
-            out.append("NaN")
-        elif isinstance(v, str):
-            out.append(str(pprint_thing(v, escape_chars=_ESCAPES, quote_strings=True)))
-        else:
-            out.append(str(pprint_thing(v)))
-    return out
+        arr = np.array([float("nan") if is_missing(v) else v for v in values], dtype=str(dtype))
+        strs = _float_strings(arr, "NaN", True, "right", _opt("precision"))
+    elif dtype in INTS and not any(is_missing(v) for v in values):
+        strs = [format(v, " d") for v in values]
+    elif dtype is DT:
+        # (Datetime64Formatter: no leading space, NaT, the dates alone when every time is midnight)
+        strs = fmt_times(column_from(values, DT)._pd_values.tolist())
+    elif legend and dtype == STR:
+        strs = ["NaN" if is_missing(v) else str(pprint_thing(v, escape_chars=_ESCAPES, quote_strings=True))
+                for v in values]
+    else:
+        strs = _generic_strings(values, "NaN", True, quote=True)
+    return [x.strip() for x in _make_fixed_width(strs, "right")[0]]
 
 
 def _max_width():
@@ -250,9 +268,9 @@ def categories_line(dtype):
     vals = cats.tolist()
     if len(vals) > max_categories:
         num = max_categories // 2
-        strs = _quoted_strings(vals[:num], cats.dtype) + ["..."] + _quoted_strings(vals[-num:], cats.dtype)
+        strs = _quoted_strings(vals[:num], cats.dtype, True) + ["..."] + _quoted_strings(vals[-num:], cats.dtype, True)
     else:
-        strs = _quoted_strings(vals, cats.dtype)
+        strs = _quoted_strings(vals, cats.dtype, True)
     levheader = "Categories (%d, %s): " % (len(vals), cats.dtype)
     max_width = _max_width()
     parts = []
@@ -365,8 +383,30 @@ class Categorical(object):
     def dtype(self):
         return self._pd_col.dtype
 
+    @property
+    def shape(self):
+        return (len(self._pd_col),)
+
+    @property
+    def ndim(self):
+        return 1
+
     def __len__(self):
         return len(self._pd_col)
+
+    def __getitem__(self, i):
+        """A position's category (NaN where missing), or a Categorical of a
+        slice's."""
+        col = self._pd_col
+        if isinstance(i, slice):
+            return Categorical._pd_from_column(col.take(list(range(*i.indices(len(col))))))
+        if isinstance(i, (int, np.integer)) and not isinstance(i, (bool, np.bool_)):
+            n = len(col)
+            k = int(i)
+            if k < -n or k >= n:
+                raise IndexError("index %d is out of bounds for axis 0 with size %d" % (k, n))
+            return col.value(k + n if k < 0 else k)
+        raise refuse("Categorical[%s]" % type(i).__name__)
 
     def __iter__(self):
         return iter(self._pd_col.tolist())
@@ -403,7 +443,8 @@ class CategoricalAccessor(object):
     def codes(self):
         from ._pd_series import Series
         c = self._pd_s._pd_col._pd_codes
-        return Series._pd_new(Column(str(c.dtype), c.copy()), self._pd_s._pd_index.copy(), self._pd_s._pd_name)
+        # (unnamed, as pandas gives them)
+        return Series._pd_new(Column(str(c.dtype), c.copy()), self._pd_s._pd_index.copy())
 
     @property
     def ordered(self):

@@ -6,9 +6,11 @@ lane's fake backend. The initial hosted target is `https://latex.sagebrush.cloud
 
 ## First preview and review gates
 
-The manager deploys `web/preview/cloudflare.config.ts` only after security review by astra3
-and astra5 and limits review by daybreak2. It has one native bucket binding,
-`PREVIEWS` -> `sagebrush-preview`, no secret bindings, and no origin server. Its
+The manager deploys `web/preview/cloudflare.config.ts` only after security review by the
+two security reviewers and a limits review. It has two native bucket bindings, each
+with the platform's full read and write capability: `PREVIEWS` -> `sagebrush-preview`,
+and `RELEASES` -> `sagebrush-releases`, which the code only reads, on the agents host's
+release paths (below). It has no secret bindings and no origin server. Its
 route is `*.sagebrush.cloud/*`; the apex is not an app. The previously configured
 14-day R2 object lifecycle also expires policy sidecars.
 
@@ -47,7 +49,7 @@ proof, and push authorization remain prerequisites for the first batch-2 preview
 
 Use this project with Node 22+, Bun, installed repository
 packages and the normal pinned wasm inputs. Each of the four build subprocesses runs through the approved
-`/home/user/sagebrush-coord/bin/ptest -m 30 --` wrapper. Preparation, credential
+resource-limited `ptest -m 30 --` wrapper (a local process wrapper). Preparation, credential
 loading and R2 requests stay in the publisher parent, outside that wrapper. This script deliberately
 runs no tests, package install, Rust build or deployment tool. It invokes:
 
@@ -80,14 +82,18 @@ requires an explicit allowlist change here. The script sets
 `SAGEBRUSH_PREVIEW_HOST=<name>.sagebrush.cloud` itself. Names match
 `^[a-z0-9][a-z0-9-]{0,40}$`.
 
-The manager creates `~/.local/share/sagebrush/preview-secrets.json` later with mode
-600, owned by the user, containing exactly these JSON field names:
-`accountId`, `accessKeyId`, `secretAccessKey`. Values are the Cloudflare account's
-32-hex ID and an R2 S3 API key pair (32-hex access ID, 64-hex secret). Grant this key
-object read/write access to **only** `sagebrush-preview`; do not use an account API
-or production storage key. It is intentionally absent from the repo and packet.
-The publisher opens only that credential path, refuses symlinks/special files,
-checks ownership and permissions, and reads it only after the build has finished.
+The credential is a CoCalc project secret named `sagebrush-preview`, which CoCalc
+mounts at `/var/run/secrets/cocalc/sagebrush-preview` (owned by the user, mode
+400). Its value is `KEY=value` lines; the publisher reads exactly three:
+`access_key_id` (32 hex), `secret_access_key` (64 hex) and `s3_endpoint`
+(`https://<32-hex account id>.r2.cloudflarestorage.com`, which gives the account id).
+Any other line (a Cloudflare API token, say) is skipped and its value never kept; it
+isn't needed here, so it's best left out of the secret. A key given twice is refused.
+Grant this key object read/write access to **only** `sagebrush-preview`; do not use an
+account API or production storage key. It is intentionally absent from the repo and packet.
+The publisher (`scripts/preview/credentials.mjs`) opens only that path, refuses
+symlinks/special files, checks ownership and permissions (400 or 600, nobody else),
+and reads it only after the build has finished.
 No AWS/Cloudflare CLI profiles, broader account login or environment credential
 fallback is used. It never logs the file, request authorization, S3 response
 bodies or raw fetch/JSON errors.
@@ -104,12 +110,28 @@ preview's static files.
 
 The only remote API is R2's S3 endpoint, constructed from the account ID. Requests
 are SigV4 signed for region `auto`, bucket `sagebrush-preview`, never redirected,
-and never automatically retried. The full previous prefix listing (at most 6,000 objects) is validated
+and never automatically retried. The full previous prefix listing (at most 6,000 objects, plus, on the `agents` preview only, kept release tarballs) is validated
 before writes. All PUT/DELETE keys are revalidated under `<name>/`, including keys
 returned by R2: dot segments, backslashes and control characters cannot normalize
 an operation into another preview. Assets and CSP sidecars upload before HTML;
 stale objects are deleted only after every PUT succeeds. Nothing outside the
 exact name plus slash prefix is listed for deletion. The final line is the URL.
+
+On the `agents` preview only, a sagebrush-agent release tarball
+(`agents/sagebrush-agent-X.Y.Z.tgz`) is never in the stale deletion: once on that
+host it stays, so a release something pins (the desktop app's) can't vanish
+because a later publish's tree lacked it. On any other preview such a tarball is
+an ordinary object: it counts toward the 6,000-object listing limit and is
+deleted as stale when a later publish's tree lacks it. Publishing
+`agents` also checks, after the build and before any write, that every reviewed
+release (`web/agents/release-sha256.json`) is either in the build
+with its reviewed SHA-256 or already on the host with it (its signed
+`preview-sha256`), and that every tarball in the build is a reviewed release with
+its reviewed bytes; otherwise it names them all and writes nothing. On the `agents`
+preview, kept release tarballs count apart from the 6,000-object listing limit (at most 1,000 of them),
+so they never take the room an interrupted publish's leftovers need. Releases that
+can't be published again are listed, with a reason, in
+`scripts/preview/releases.mjs` RETIRED_RELEASES.
 
 Remote work uses one pool of at most eight requests in flight. Assets and policies
 finish before HTML starts; every upload/skip finishes before stale deletion.
@@ -156,7 +178,11 @@ live lock. A normal completion or thrown failure removes the locks it acquired.
 
 ## Runtime behavior
 
-The Worker validates the hostname and each path component before R2 access. It
+The Worker validates the hostname and each path component before R2 access. On the agents host only, a
+sagebrush-agent release tarball (`/agents/sagebrush-agent-X.Y.Z.tgz`) is read first from
+the `RELEASES` binding (`sagebrush-releases`, key `agent/sagebrush-agent-X.Y.Z.tgz`, kept
+with no expiry by `scripts/agent-releases.mjs`), and from the preview bucket only when the
+release isn't there; no other host or path reads `RELEASES`. It
 serves exact files and directory `index.html` files; missing APIs do not become an
 SPA fallback. Only GET and HEAD are admitted. Dotfiles, `.preview` policy sidecars,
 `_headers` and `_redirects` are not public routes. There is no authentication; every
@@ -252,7 +278,7 @@ the lane's existing interface; the shared switch does not invent a new protocol.
 | Source read/tree | One no-follow bounded read per source, at most 16 MiB (HTML 8 MiB), depth 32; concurrent growth refused |
 | Build headers | Regular file, 64 KiB, 200 rules including non-CSP slash records; exactly one CSP match per HTML/shell bootstrap; at most 600,000 rule visits |
 | Credential file | Owned regular mode-600 file, 16 KiB; fixed schema |
-| Previous listing | At most 6,000 objects / 6 pages of 1,000 keys, 8 MiB/page; all keys checked before uploads |
+| Previous listing | At most 6,000 objects (the `agents` preview: plus 1,000 kept release tarballs) / 7 pages of 1,000 keys, 8 MiB/page; all keys checked before uploads |
 | Remote phase and requests | 20 minutes overall; each S3 request also 30 seconds including body consumption; no retries |
 | Upload/deletion | At most 8 requests in flight; at most 3,000 HEADs + 3,000 PUTs + 6,000 DELETEs, plus at most 6 listing GETs; exact frozen manifest buffers, no source rereads or multipart uploads |
 | Publisher memory planning envelope | 1 GiB/process: 200 MiB manifest + 128 MiB active transport input (8 x 16 MiB) + 256 MiB allowance for transport copies/buffers + 128 MiB listing/decoded-key transients + 312 MiB Node/TLS/preparation overhead. HTML transport input is at most 64 MiB. This is a conservative operational budget, not an enforced RSS limit or a claim about fetch's implementation; platform/runtime overhead is not proved by a mocked test. |
@@ -264,14 +290,14 @@ wall-clock completion promise is made for a stalled build or filesystem.
 
 The present `test/limit_sites.py` census covers lib, engine, src and two named web
 files; it does not scan these scripts/web files. No baseline or registry entry was
-changed. The explicit bounds above are in the review scope for daybreak2.
+changed. The explicit bounds above are in the review scope for the hardening review.
 
 Static checks performed: `node --check` on every JS/MJS file,
 `bash -n scripts/preview.sh`, and `git diff --check`. Under Ruling 6, the local
 runtime suite was also run through the project wrapper:
 
 ```sh
-/home/user/sagebrush-coord/bin/ptest -m 3 -- node --test web/preview/test-preview.mjs
+ptest -m 3 -- node --test web/preview/test-preview.mjs
 ```
 
 The latest pre-freeze run passed all 23 tests with 0 failures, including the upload pool, hash skipping, a peer failing while another request is in HEAD, the 8 x 16 MiB active-input control, deployment-entry export shape and separate HTML/non-HTML byte boundaries. Exact output is included in the review packet.

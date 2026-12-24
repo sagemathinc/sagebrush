@@ -1,5 +1,5 @@
-// astra's cases on 529dc616 (CORR-529-1), verbatim from
-// /scratch/sagebrush-reviews/evidence/durability-detect-529-astra/astra-529-cases.js
+// the correctness review's cases on 529dc616 (CORR-529-1), verbatim from
+// a review evidence folder
 import {H,BoardHistory} from './hist.js';import * as W from './ws.js';import * as S from './stores.js';
 const defer=()=>{let resolve;const promise=new Promise(r=>resolve=r);return{promise,resolve}};
 const tick=()=>new Promise(r=>setTimeout(r,0));

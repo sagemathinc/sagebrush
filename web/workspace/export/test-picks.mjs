@@ -1,5 +1,5 @@
 // ci: checks.3 order=132 runner=bun
-// Download "with its files (.zip)"'s names (selected.ts, astra's DEP2B-ZIPNAME-1): every name is checked before any
+// Download "with its files (.zip)"'s names (selected.ts, the correctness review's DEP2B-ZIPNAME-1): every name is checked before any
 // file is read; an unsafe name or a repeated one refuses the download, never renamed; a nested helper's name is fine.
 //   bun web/workspace/export/test-picks.mjs
 import { picksWhy, zipPicks } from "./selected.ts";

@@ -42,10 +42,22 @@
 //   else at the grace, the start abandoned and its worker ended when it comes.
 import { Workspace, WorkspaceError, OutOfScope, identOf, type AdmitCheck, type Entry, type RenameExpect } from "../workspace/api";
 import { normPath, parentOf, nameOf, within, kindOf, TRASH, PathError } from "../workspace/paths";
+import { filePictureNames, pictureFilesOf, type PictureFile } from "../workspace/board-pictures";
 import { ShellUnavailableError, TERMINAL_COMMANDS, type Shell, type ShellOutcome, type FsRequest, type FsAnswer, type CmdRequest, type CmdAnswer } from "./loader";
 export { BashConfigError, BASH_RANGES, OUTPUT_BACKSTOP } from "./limits";
 import { boundedJson, boundedJsonSize, TooLarge } from "./bounded-json";
 import { validateBash, executionLimitsOf, limitWords, wrap, LIMIT_EXIT, OUTPUT_BACKSTOP, type BashLimits, type LimitKey } from "./limits";
+
+/** src/exact-json.ts, as the page has it: a notebook's numbers that JSON doesn't keep (NaN, an integer past 2^53), read
+ * and written as they are.  Given by the page, so that the Terminal's own chunk doesn't carry a second copy. */
+export interface ExactNumbers {
+  /** parseNotebook */
+  parse(text: string): any;
+  /** exactNotebook */
+  mark(doc: any): any;
+  /** numberText */
+  text(s: string): string | undefined;
+}
 
 /** Who a run belongs to (r3 §2.1).  A grant names its actor, always: "person" (a document of the person's,
  * under its interpreter's grants) or "agent:<name>" (a paired agent); anything else is refused before work. */
@@ -130,8 +142,27 @@ function refusalOf(err: unknown, p: string): Refusal | null {
 }
 const refuse = (code: string, p: string, why = REASON[code]) => new Refusal(code, `${p}: ${why}`);
 const CHANGED = "changed during the copy (it is no longer what was measured)";
+const DOC = "a notebook or board: edit it in its editor";
+// (bytes creating a notebook or board under its name (absent before): none, an empty one (a notebook's kernel chosen
+// when it opens); else the document they are as JSON (a notebook's with its cells), the workspace checking a board's;
+// anything else refused, never an empty document made in its place)
+function docOf(p: string, b: Uint8Array, parse: (t: string) => any = JSON.parse): unknown {
+  if (!b.length) return undefined;
+  const notebook = kindOf(p) === "notebook";
+  let v: any, cells: any;
+  try {
+    v = (notebook ? parse : JSON.parse)(new TextDecoder("utf-8", { fatal: true }).decode(b));
+    // (a notebook as the regular .ipynb import takes it: nbformat 4's cells, or 3's in its worksheets, which the workspace
+    // converts; every cell an object, or the editor can't load it)
+    cells = [v.cells, v.worksheets?.flatMap?.((w: any) => w?.cells ?? [null])].find(Array.isArray);
+  } catch {}
+  const object = (c: unknown) => c && typeof c === "object" && !Array.isArray(c);
+  if (!object(v) || (notebook && !cells?.every(object))) throw refuse("EINVAL", p, "not a notebook's or board's JSON");
+  return v;
+}
 // (what cp keeps of a document it measured: the identity and record revision its duplicate must still find, and its size)
-type Snapshot = RenameExpect & { rev: number; size: number };
+// (a measured document; a board's, with its picture files a copy copies, each with its size)
+type Snapshot = RenameExpect & { rev: number; size: number; pictures?: PictureFile[] };
 // (the verbs that change something, and so need write: a duplicate's destination, not its source)
 const MUTATES = (c: AdmitCheck) => c.op === "create" || c.op === "write" || c.op === "mkdir" || c.op === "rename" || c.op === "remove" || (c.op === "duplicate" && c.role === "destination");
 
@@ -258,7 +289,7 @@ export class ShellRun {
     const ctl = (this.stopping = new AbortController());
     const grace = new Promise<null>((res) => (this.onGrace = () => res(null)));
     let o: ShellOutcome | null = null;
-    // (script_ms, r2 (astra2 R2): ONE debit, from dispatch through finalization (the queue's last answer and the
+    // (script_ms, r2 (the correctness review R2): ONE debit, from dispatch through finalization (the queue's last answer and the
     // pending commits of ordinary()), and the watchdog armed for all of it; debited once, on every path)
     let watchdog: ReturnType<typeof setTimeout> | null = null, t0: number | null = null;
     const debit = () => {
@@ -361,7 +392,7 @@ export class ShellRun {
     }
     const c = o.output;
     // (the length bound only: a UTF-16 unit is 1 to 3 UTF-8 bytes; the exact count is the module's, in the worker.
-    // The cap is the allowance and the fixed backstop both (r2, astra5 B3-A5-2), and the two flags must agree with it)
+    // The cap is the allowance and the fixed backstop both (r2, the correctness review B3-A5-2), and the two flags must agree with it)
     const units = "exit" in o ? o.exit.stdout.length + o.exit.stderr.length : o.rejected.message.length;
     const cap = Math.min(allowance, OUTPUT_BACKSTOP);
     if (!c || c.deliveredBytes > cap || c.deliveredBytes < units || c.deliveredBytes > 3 * units || c.exceeded !== c.producedBytes > allowance || c.truncated !== (!c.exceeded && c.producedBytes > cap)) {
@@ -374,7 +405,7 @@ export class ShellRun {
   }
   // (the last result was an ordinary one cut at the backstop: its outcome says so, never typed)
   private cut = false;
-  // (r3, astra2: the run's time observed apart from its one debit: true once dispatch-to-now reaches the remaining
+  // (r3, the correctness review: the run's time observed apart from its one debit: true once dispatch-to-now reaches the remaining
   // script_ms; checked when the shell's result comes, after the queue's last answer, and before each pending commit,
   // so a run out of time commits nothing more.  A verb already admitted finishes, D8's one allowance)
   private overTime: () => boolean = () => false;
@@ -495,7 +526,7 @@ export class ShellRun {
       if (!covered) throw new ScopeRefusal(`${c.path}: Permission denied (outside this shell's access)`);
       if (MUTATES(c) && !pr.write) throw refuse("EROFS", c.path, "Read-only file system (this shell may only read)");
     }
-    if (c.op === "write" && c.entry && c.entry.kind !== "file") throw refuse("EACCES", c.path, "a notebook or board: edit it in its editor");
+    if (c.op === "write" && c.entry && c.entry.kind !== "file") throw refuse("EACCES", c.path, DOC);
     if (c.op === "duplicate" && c.role === "source" && c.entry && c.entry.kind === "folder") throw refuse("EISDIR", c.path);
   };
   /**
@@ -503,7 +534,7 @@ export class ShellRun {
    * bytes, at the transaction's own admit (a target's, or a rename's or duplicate's destination), inside the verb's
    * locked section, before anything changes, once; refused (LimitHit) past either key.  A duplicate's bytes are its
    * source's size, from the source's admit.  Never refunded, whatever the verb does after.  `snapshot` (cp -r's walk,
-   * r2, daybreak3 BASH3-D3-1): the source must still be the entry the preflight measured, by identity and rev, at its
+   * r2, the hardening review BASH3-D3-1): the source must still be the entry the preflight measured, by identity and rev, at its
    * own admit under the lock; one changed since (grown, replaced) is refused, so no byte beyond the reservation is
    * copied.
    */
@@ -590,7 +621,9 @@ export class ShellRun {
     if (r.entry.kind === "folder") throw refuse("EISDIR", p);
     if (r.entry.kind === "file") return (await this.readCapped(p)).content;
     try {
-      return boundedJson(r.content, this.host.readBytes);
+      // (a notebook's numbers as its file has them, so a copy made here (`cat a.ipynb > b.ipynb`) has them)
+      const exact = r.entry.kind === "notebook" ? this.host.exact : undefined;
+      return boundedJson(exact?.mark(r.content) ?? r.content, this.host.readBytes, undefined, exact?.text);
     } catch (err) {
       if (err instanceof TooLarge) throw new LimitHit("read_bytes");
       throw err;
@@ -649,7 +682,7 @@ export class ShellRun {
     if (p === "/") throw refuse("EISDIR", p);
     const e = await this.ws.stat(p, { admit: this.check });
     if (e && e.kind === "folder") throw refuse("EISDIR", p);
-    if (e && e.kind !== "file") throw refuse("EACCES", p, "a notebook or board: edit it in its editor");
+    if (e && e.kind !== "file") throw refuse("EACCES", p, DOC);
     if (!e) {
       const up = parentOf(p), f = up === "/" ? null : await this.ws.stat(up, { admit: this.check });
       if (up !== "/" && !f) throw refuse("ENOENT", p);
@@ -696,7 +729,7 @@ export class ShellRun {
     if (b.length > this.limits.write_bytes!) throw new LimitHit("write_bytes");
     try {
       if (!o) {
-        const e = await this.ws.create(p, { content: b, admit: this.charging(b.length) });
+        const e = await this.ws.create(p, { content: kindOf(p) === "file" ? b : docOf(p, b, this.host.exact?.parse), admit: this.charging(b.length) });
         this.record({ verb: "create", path: p, rev: e.rev ?? 0, committed: "local" });
         return { fid: e.fid!, rev: e.rev ?? 0 };
       }
@@ -748,12 +781,12 @@ export class ShellRun {
       turn: <T,>(p: string, fn: () => Promise<T>) => this.turn(n, p, fn),
       canon: (p: unknown) => this.canon(p),
       check: this.check,
-      mutating: (p: string) => this.mutating(p),
+      mutating: (p: string, _what?: string) => this.mutating(p),
       ws: () => this.ws,
       readCapped: (p: string) => this.readCapped(p),
       commit: (p: string, b: Uint8Array, o: { fid: string; rev: number } | null) => this.commitAt(p, b, o),
       mkdir: (p: string, recursive: boolean) => this.mkdir(p, recursive),
-      rm: (p: string, recursive: boolean) => this.rm(p, recursive, false),
+      rm: (p: string, recursive: boolean, empty = false) => this.rm(p, recursive, false, empty),
       mv: (a: string, b: string) => this.mv(a, b),
       flush: (p: string) => this.flush(p),
       list: (p: string) => this.list(p),
@@ -835,13 +868,15 @@ export class ShellRun {
   private async createEmpty(p: string) {
     this.mutating(p);
     if (this.pending.has(p)) throw refuse("EEXIST", p);
-    await this.ws.create(p, { content: EMPTY, admit: this.charging(0) });
+    await this.ws.create(p, { content: kindOf(p) === "file" ? EMPTY : undefined, admit: this.charging(0) });
     this.record({ verb: "create", path: p, rev: 0, committed: "local" });
   }
   private forget(p: string) {
     for (const q of [...this.obs.keys()]) if (within(q, p)) this.obs.delete(q);
   }
-  private async rm(p: string, recursive: boolean, force: boolean) {
+  // (`empty`, rmdir's: only an empty folder, checked holding the workspace's lock right before the move, so a child
+  // added after the caller looked refuses it, ENOTEMPTY, nothing moved)
+  private async rm(p: string, recursive: boolean, force: boolean, empty = false) {
     this.mutating(p);
     if (p === "/") throw refuse("EACCES", p, "the top folder can't be removed");
     await this.flush(p);
@@ -851,8 +886,15 @@ export class ShellRun {
       throw refuse("ENOENT", p);
     }
     if (e.kind === "folder" && !recursive) throw refuse("EISDIR", p);
+    // (rmdir: a folder, as the caller found it; something else put there since is refused, never moved to Trash)
+    if (empty && e.kind !== "folder") throw refuse("ENOTDIR", p);
     // (always to Trash, everything in it, as one op; a large folder's rewrite settled before the next request: §3.4)
-    await this.ws.remove(p, expectOf(e), undefined, { admit: this.charging(0) });
+    let full = false;
+    try {
+      await this.ws.remove(p, expectOf(e), undefined, { admit: this.charging(0), still: async () => !(full = empty && (await this.ws.list(p)).length > 0) });
+    } catch (err) {
+      throw full ? refuse("ENOTEMPTY", p, "Directory not empty") : err;
+    }
     await this.ws.rewriteSettled();
     this.forget(p);
     this.record({ verb: "remove", path: p, committed: "local" });
@@ -891,7 +933,15 @@ export class ShellRun {
       }
       const L = this.limits;
       const s = await this.measure(e, [["read_bytes", this.host.readBytes], ["written_bytes", L.written_bytes! - this.used.written_bytes]]);
-      await this.copyDoc(a, b, s);
+      // (a board's pictures, before anything is copied: one op and their bytes each, and the workspace's room for them
+      // and their folder)
+      const P = s.pictures?.length ?? 0, PB = pictureBytes(s);
+      if (this.used.ops + 1 + P > L.ops!) throw new LimitHit("ops");
+      if (this.used.written_bytes + s.size + PB > L.written_bytes!) throw new LimitHit("written_bytes");
+      if (P) await this.room(b, 1 + P + 2);
+      const left: Left = [];
+      await this.copyDoc(a, b, s, left);
+      saidLeft(b, left);
       return;
     }
     if (!recursive) throw refuse("EISDIR", a);
@@ -916,6 +966,9 @@ export class ShellRun {
     // refuses the copy with no later read.  cp_entries and cp_bytes are then reserved, never given back; each mkdir and
     // duplicate also charges ops and written_bytes at its admit)
     const F = all.filter((x) => x.kind !== "folder").length, D = all.length - F + 1;
+    // (each board's pictures, counted as each board is measured below: P picture files, one op each; PF their
+    // folders, entries but no op of their own (made with the first picture); their bytes in `bytes`)
+    let P = 0, PF = 0;
     let bytes = all.reduce((t, x) => t + (x.kind === "file" ? (x.size ?? 0) : 0), 0);
     const L = this.limits;
     if (this.used.cp_entries + F + D > L.cp_entries!) throw new LimitHit("cp_entries");
@@ -932,9 +985,18 @@ export class ShellRun {
         ["written_bytes", L.written_bytes! - this.used.written_bytes - bytes],
       ]);
       docs.set(x.path, s);
-      bytes += s.size;
+      bytes += s.size + pictureBytes(s);
+      if (s.pictures?.length) { P += s.pictures.length; PF++; }
+      if (this.used.cp_bytes + bytes > L.cp_bytes!) throw new LimitHit("cp_bytes");
+      if (this.used.written_bytes + bytes > L.written_bytes!) throw new LimitHit("written_bytes");
     }
-    this.used.cp_entries += F + D;
+    if (P) {
+      if (this.used.cp_entries + F + D + P + PF > L.cp_entries!) throw new LimitHit("cp_entries");
+      if (this.used.ops + F + D + P > L.ops!) throw new LimitHit("ops");
+      await this.room(b, F + D + P + PF + 1);
+    }
+    this.used.cp_entries += F + D + P + PF;
+    const left: Left = [];
     this.used.cp_bytes += bytes;
     const to = (q: string) => b + q.slice(a.length);
     await this.ws.mkdir(b, { admit: this.charging(0) });
@@ -945,12 +1007,13 @@ export class ShellRun {
         await this.ws.mkdir(to(x.path), { admit: this.charging(0) });
         this.record({ verb: "mkdir", path: to(x.path), committed: "local" });
       } else if (s) {
-        await this.copyDoc(x.path, to(x.path), s);
+        await this.copyDoc(x.path, to(x.path), s, left);
       } else {
         await this.measured(x.path, () => this.ws.duplicate(x.path, to(x.path), { admit: this.charging("source", x), expect: { kind: x.kind, ref: x.ref, fid: x.fid, created: x.created, rev: x.rev ?? 0 } }));
         this.record({ verb: "duplicate", path: x.path, to: to(x.path), committed: "local" });
       }
     }
+    saidLeft(b, left);
   }
   // (a document measured for a copy: one locked read, bound to the entry walked (kind, ref, created), its JSON's bytes
   // counted up to the smallest room in `caps` and refused with that room's key past it; only a compact snapshot is
@@ -958,10 +1021,14 @@ export class ShellRun {
   private async measure(x: Entry, caps: [LimitKey, number][]): Promise<Snapshot> {
     const r = await this.ws.read(x.path, { admit: this.check });
     if (r.entry.kind !== x.kind || r.entry.ref !== x.ref || r.entry.created !== x.created) throw refuse("ECONFLICT", x.path, CHANGED);
+    // (a board's picture files, by the names its document gives them: what its copy copies)
+    const imgs = r.entry.kind === "board" ? (r.content as { images?: unknown } | null)?.images : undefined;
+    const names = filePictureNames(imgs);
+    const pictures = names.length && r.entry.ref ? await pictureFilesOf(this.ws, r.entry.ref, names) : undefined;
     let [key, cap] = caps[0];
     for (const [k, n] of caps) if (n < cap) [key, cap] = [k, n];
     try {
-      return { kind: r.entry.kind, ref: r.entry.ref, fid: r.entry.fid, created: r.entry.created, rev: r.rev, size: boundedJsonSize(r.content, Math.max(0, cap)) };
+      return { kind: r.entry.kind, ref: r.entry.ref, fid: r.entry.fid, created: r.entry.created, rev: r.rev, size: boundedJsonSize(r.content, Math.max(0, cap)), ...(pictures?.length ? { pictures } : {}) };
     } catch (err) {
       if (err instanceof TooLarge) throw new LimitHit(key);
       throw err;
@@ -969,10 +1036,14 @@ export class ShellRun {
   }
   // (a measured document's copy: written_bytes charged with its measured size at the destination's admit, once; the
   // record cloned must be the one measured)
-  private async copyDoc(p: string, to: string, s: Snapshot) {
-    const { size, ...expect } = s;
-    await this.measured(p, () => this.ws.duplicate(p, to, { admit: this.charging(size), expect }));
+  // (a board's pictures: each its own charge, one op and its bytes, at its own admit; one not copied, counted in
+  // `left`, which cp says once it has copied everything else; those copied are those measured, each only as it
+  // was: one changed since, ECONFLICT)
+  private async copyDoc(p: string, to: string, s: Snapshot, left: Left) {
+    const { size, pictures, ...expect } = s;
+    const e = await this.measured(p, () => this.ws.duplicate(p, to, { admit: this.charging(size), expect, pictures: { admit: (n) => this.charging(n), expect: pictures ?? [] } }));
     this.record({ verb: "duplicate", path: p, to, committed: "local" });
+    if (e.picturesLeft) left.push([to, e.picturesLeft]);
   }
   private async measured<T>(p: string, fn: () => Promise<T>): Promise<T> {
     try {
@@ -982,6 +1053,16 @@ export class ShellRun {
       throw err;
     }
   }
+}
+
+const pictureBytes = (s: Snapshot) => (s.pictures ?? []).reduce((t, f) => t + f.size, 0);
+// (one cp's copies made without some of their pictures: said as cp's error once it has copied the rest, the copies
+// kept; each cp's own, so an earlier one's never reaches a later cp)
+type Left = [string, number][];
+function saidLeft(b: string, left: Left) {
+  if (!left.length) return;
+  const n = left.reduce((t, [, k]) => t + k, 0);
+  throw new Refusal("EIO", `${b}: copied, but without ${n} of its pictures (${left.map(([q, k]) => `${q}: ${k}`).join(", ")}): they couldn't be copied, so the copy shows them as missing`);
 }
 
 function bytes(x: unknown): Uint8Array {
@@ -1017,12 +1098,15 @@ export class ShellHost {
    * (deployment config, a course policy record, a grading or shared-compute host; never a document, URL or user
    * code), validated here, before any worker starts: a BashConfigError names its key.
    */
-  constructor(private ws: Workspace, private start: (signal: AbortSignal) => Promise<Shell>, opts: { readBytes?: number; bash?: unknown; commands?: () => Promise<{ bridge: () => Bridge }>; size?: () => { cols: number; rows: number } | null } = {}) {
+  constructor(private ws: Workspace, private start: (signal: AbortSignal) => Promise<Shell>, opts: { readBytes?: number; bash?: unknown; commands?: () => Promise<{ bridge: () => Bridge }>; size?: () => { cols: number; rows: number } | null; exact?: ExactNumbers } = {}) {
     this.limits = validateBash(opts.bash);
     this.readBytes = opts.readBytes ?? this.limits.read_bytes!;
     this.commands = opts.commands ?? null;
+    this.exact = opts.exact;
     this.size = opts.size ?? (() => null);
   }
+  /** A notebook's numbers, read and written exactly; without it, as JSON has them. */
+  declare readonly exact?: ExactNumbers;
   /** the Terminal's size now, for a command's COLUMNS and LINES (plan r1.7 §1a T5) */
   readonly size: () => { cols: number; rows: number } | null;
   /** `opts.commands`: the Terminal commands' bridge (web/shell/term-bridge.ts), loaded on the first command; without

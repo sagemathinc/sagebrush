@@ -192,7 +192,7 @@ async def test_ack_cheats_close_the_page():
                 await asyncio.sleep(0.1)
                 p.send({"t": "ack", "upto": sent - 1})  # (going back)
             elif bad == "extra":
-                p.send({"t": "ack", "upto": sent, "x": 1})  # (an ack with another key: grader's T3)
+                p.send({"t": "ack", "upto": sent, "x": 1})  # (an ack with another key: the test review's T3)
             else:
                 p.send({"t": "ack", "upto": bad(sent)})
             assert await until(lambda: {"relay": "close", "gen": gen} in leg.controls, 5), gen

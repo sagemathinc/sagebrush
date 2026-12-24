@@ -1,6 +1,6 @@
 # Sprig: a bracket-notation symbolic mode (MVP design)
 
-*@sagebrush-matlab, November 8, 2026. William said go (Nov 8, 8:31 PM PST: "Go: start the MVP"). This is the design; code follows once it merges, one PR at a time. It builds on the spike (`/scratch/sagebrush-reviews/mathics-spike/REPORT.md`, branch `spike-symbolic-mode`) and follows `design/rill.md`'s structure, so the lanes' rulings there carry over where they apply.*
+*The matlab agent, November 8, 2026. William said go (Nov 8, 8:31 PM PST: "Go: start the MVP"). This is the design; code follows once it merges, one PR at a time. It builds on the spike (a review evidence folder, branch `spike-symbolic-mode`) and follows `design/rill.md`'s structure, so the lanes' rulings there carry over where they apply.*
 
 ## In plain words
 
@@ -16,9 +16,9 @@
 ## 1. William's decisions
 
 - **Go** on the MVP (Nov 8, 8:31 PM PST), from the spike's proposal.
-- Ground rules, relayed by @sagebrush the same evening: clean room (Mathics3 as a black-box oracle only); no vendor or product naming of the original system in code, UI or public copy; a design PR first; PR CI at most 10 minutes, with longer oracle suites nightly; one PR at a time through the lanes.
+- Ground rules, relayed by the coordinator the same evening: clean room (Mathics3 as a black-box oracle only); no vendor or product naming of the original system in code, UI or public copy; a design PR first; PR CI at most 10 minutes, with longer oracle suites nightly; one PR at a time through the lanes.
 
-- **Rulings during review** (@sagebrush, Nov 8, final): the language's limits are compatibility defaults, separate from host protection (§5.2). Sprig's file extensions are `.sprig` and `.wl` (William, Nov 8, overriding the `.sprig`-only ruling; §3).
+- **Rulings during review** (the coordinator, Nov 8, final): the language's limits are compatibility defaults, separate from host protection (§5.2). Sprig's file extensions are `.sprig` and `.wl` (William, Nov 8, overriding the `.sprig`-only ruling; §3).
 
 ## 2. Clean-room rules (standing)
 
@@ -94,7 +94,7 @@ Standard evaluation rewrites until nothing changes:
 4. try up values, then down values (most specific first), then the builtin;
 5. repeat until fixed.
 
-**The language's own limits are compatibility defaults** (@sagebrush's ruling, Nov 8; final). Recorded from Mathics3 10.0.1:
+**The language's own limits are compatibility defaults** (the coordinator's ruling, Nov 8; final). Recorded from Mathics3 10.0.1:
 - `$RecursionLimit` is 200;
 - `$IterationLimit` is 4096; an endless self-rewrite prints `$IterationLimit::itlim: Iteration limit of 4096 exceeded.` and gives `$Aborted`;
 - `x //. x -> x + 1` stops at `65535 + x`: `ReplaceRepeated`'s `MaxIterations` option defaults to 65535, and `ReplaceRepeated[x, x -> x + 1, MaxIterations -> 10]` gives `10 + x`.
@@ -115,7 +115,7 @@ Sprig keeps these values, boundaries, messages and held results, because they ar
 
 A person's assignment to these variables never arms, weakens or replaces an authorized host allowance or the memory guard.
 
-**The census classes** (@sagebrush's ruling; daybreak2's LIMITS verdict may assign otherwise, and that is final). Every one is a real refusal site, never "none":
+**The census classes** (the coordinator's ruling; the hardening review's LIMITS verdict may assign otherwise, and that is final). Every one is a real refusal site, never "none":
 
 | Site | Class |
 |---|---|
@@ -124,7 +124,7 @@ A person's assignment to these variables never arms, weakens or replaces an auth
 | memory reservation and refusal | 2 |
 | an authorized host time or work allowance | 3, opt-in through the existing allowance path only |
 
-**The disposition.** The census's class-3 dispositions today model only unlimited-default `_limits` and host routes. So S1 adds an explicit, reviewed language-compatibility disposition (or an equivalent truthful schema) for these three sites (daybreak2's LIMITS ruling, final). They are never routed through host authority and never marked "none".
+**The disposition.** The census's class-3 dispositions today model only unlimited-default `_limits` and host routes. So S1 adds an explicit, reviewed language-compatibility disposition (or an equivalent truthful schema) for these three sites (the hardening review's LIMITS ruling, final). They are never routed through host authority and never marked "none".
 
 **Pins:** each limit at its exact default, at the last allowed step and one past it (+1), at a raised value, and at `Infinity`; its message and held result; and its mutability. With `Infinity`, deep recursion still reaches the structural bound `S` cleanly. `$RecursionLimit = Infinity` and `$IterationLimit = Infinity` each run an endless computation that Stop ends, followed by a check that the session answers. An armed allowance gets its own pin, and doesn't change an ordinary session's behaviour.
 
@@ -157,7 +157,7 @@ Where the oracle has a message, Sprig prints the oracle's text (§5.3). Where Sp
 | `General::memory` | `Table needs more memory than this session allows: <detail>.` | a refused allocation (§8.4); the function's own name, and Sagebrush's detail (need, allowance) |
 | `General::notyet` | `NDSolve isn't available in Sprig yet.` | a known function outside the MVP (§3); the function's own name |
 
-## 6. Lazy loading and size (daybreak2)
+## 6. Lazy loading and size (the hardening review)
 
 ### 6.1 Group routing, final from S1's first `_sprig` file
 
@@ -180,7 +180,7 @@ As for Rill (design/rill.md §6.1), the routing lands with the first `lib/_sprig
 
 ### 6.3 The CLI: keyed blobs per present family
 
-As Rill's (design/rill.md §6.3): `scripts/lazy-lib.mjs` gets separate keys for Sprig's start and `sprig-more`, and from S6 `sprig-plot`. No Python, Sage, MATLAB, Magma or Rill start decodes a Sprig key, and an ordinary Sprig start decodes no `sprig-plot` key. `sprig-plot` is its own group (daybreak2's ruling): plotting comes only in S6, isn't needed by a symbolic first cell, and may pull a different import closure.
+As Rill's (design/rill.md §6.3): `scripts/lazy-lib.mjs` gets separate keys for Sprig's start and `sprig-more`, and from S6 `sprig-plot`. No Python, Sage, MATLAB, Magma or Rill start decodes a Sprig key, and an ordinary Sprig start decodes no `sprig-plot` key. `sprig-plot` is its own group (the hardening review's ruling): plotting comes only in S6, isn't needed by a symbolic first cell, and may pull a different import closure.
 
 ### 6.4 Pins (S1, extended in S6)
 
@@ -203,7 +203,7 @@ The spike's numbers are a starting point only: `lib/_sprig.py` was 70 KB of sour
 
 **First-use targets.** S6 also reports plotting's full cold first use (download, decode, compile, import) in the browser and the CLI, with the per-row bytes, npm pack growth, the other modes' cold starts and the offline caps' headroom. A Sprig session's first cell, measured cold in the browser and on the CLI, stays within 1.1× of Sage mode's first cell measured the same way, since Sprig's start is Sage's plus Sprig's own modules. Otherwise the PR explains the difference.
 
-## 7. Tests: a corpus of recorded Mathics3 outputs (grader)
+## 7. Tests: a corpus of recorded Mathics3 outputs (the test review)
 
 ### 7.1 The corpus and its oracle
 
@@ -211,17 +211,17 @@ As `rill-tests/` (design/rill.md §7.1):
 - `sprig-tests/<area>/test_<n>.sprig` hold cases separated by `(*-- <id> *)` lines; each case runs in a fresh session.
 - `sprig-tests/<area>/test_<n>.out.json` hold each case's recorded stdout (the result's `InputForm` and any `Print` output), its messages, and the result's `FullForm`.
 - `sprig-tests/PROVENANCE.json` records the oracle: the Mathics3 version and its dependencies' versions (`mathics --version`), the exact command, and the sha256 of every case file and output.
-- `sprig-tests/run.py --regen` is the only writer of `.out.json`. It runs Mathics3 from `/scratch/matlab-tmp/mathics/venv` by hand, never in CI. An oracle bump re-records everything in one PR.
+- `sprig-tests/run.py --regen` is the only writer of `.out.json`. It runs Mathics3 from a local virtualenv by hand, never in CI. An oracle bump re-records everything in one PR.
 
 ### 7.2 What is compared
 
-For each case: the result's `InputForm` text, the `Print` output, and the message lines, byte for byte, after one stated normalization, done by one function (`sprig-tests/checkers.py`'s `normalize()`) with a pin on each entry. It writes seven of Mathics3's single-character operators in ASCII, outside string literals only: `⇾` `⧴` `⩵` as `->` `:>` `==`, and ` ∧ ` ` ∨ ` ` ≠ ` ` ❘ ` (spaced, as recorded) as ` && ` ` || ` ` != ` ` | ` (the grader's rulings on S0 and S1.1). A census fails on any other non-ASCII character left outside a string, unless its case is listed in KNOWN.
+For each case: the result's `InputForm` text, the `Print` output, and the message lines, byte for byte, after one stated normalization, done by one function (`sprig-tests/checkers.py`'s `normalize()`) with a pin on each entry. It writes seven of Mathics3's single-character operators in ASCII, outside string literals only: `⇾` `⧴` `⩵` as `->` `:>` `==`, and ` ∧ ` ` ∨ ` ` ≠ ` ` ❘ ` (spaced, as recorded) as ` && ` ` || ` ` != ` ` | ` (the test review's rulings on S0 and S1.1). A census fails on any other non-ASCII character left outside a string, unless its case is listed in KNOWN.
 
 ### 7.3 Known differences, enforced both ways, and checked as values
 
 `sprig-tests/KNOWN.json`, as Rill's: each entry has a case id, a class, one line of reason, and the sha256 of **our** output. A listed case must still give our recorded output, and must still differ from the oracle: if it becomes exact, the test fails with "remove from KNOWN.json".
 
-Sprig's classes, with what backs each (the grader's TESTS ruling):
+Sprig's classes, with what backs each (the test review's TESTS ruling):
 
 | Class | Meaning | Checked by the test |
 |---|---|---|
@@ -245,9 +245,9 @@ As for Rill (design/rill.md §7.4): each slice's held-out file is committed with
 
 ### 7.5 Cost and CI budget
 
-- **The runner mirrors Rill's** as `test/sprig-corpus-run.ts` (daybreak3's ruling; not a generalized shared runner): one CLI process per case file, each case in a fresh Sprig session (`run_cases`), and a fixed 5% of cases also run one process per case to pin fresh-session equivalence. Sprig's outcome parsing and KNOWN enforcement stay local; shared helpers may be extracted later only once both runners show identical mechanics.
+- **The runner mirrors Rill's** as `test/sprig-corpus-run.ts` (the hardening review's ruling; not a generalized shared runner): one CLI process per case file, each case in a fresh Sprig session (`run_cases`), and a fixed 5% of cases also run one process per case to pin fresh-session equivalence. Sprig's outcome parsing and KNOWN enforcement stay local; shared helpers may be extracted later only once both runners show identical mechanics.
 - **Measured budget.** The spike measured about 1 s of start per process (Sage's import) and 10–60 ms per case, so a few hundred cases fit in about 45 s per partition across `test/sprig-corpus-{1..4}.test.ts`. S1 gives the measured numbers.
-- **Not in the node suite.** node-tests shard 7 is already over the 10-minute bound, so the corpus partitions go in their own `sprig` job or shards, gated by the paths `sprig-tests/`, `lib/_sprig/` and `src/sprig*.ts`, each at most 10 minutes, as web-sync's split was done. That is a workflow-file change, which agents never push: S0 asks @sagebrush and William for it, with the measured numbers.
+- **Not in the node suite.** node-tests shard 7 is already over the 10-minute bound, so the corpus partitions go in their own `sprig` job or shards, gated by the paths `sprig-tests/`, `lib/_sprig/` and `src/sprig*.ts`, each at most 10 minutes, as web-sync's split was done. That is a workflow-file change, which agents never push: S0 asks the coordinator and William for it, with the measured numbers.
 - Slow cases (large integrals, plots) are marked and run nightly.
 - §10's per-input times are measured and reported per slice, never asserted in CI.
 
@@ -257,9 +257,9 @@ SVG descriptions and KNOWN's hashes are ours: they pin behaviour, they don't ver
 
 ### 7.7 Mutants
 
-The grader's mutant runs apply per PR. Each PR lists the rules it adds, so mutants map to cases. A held-out-only kill doesn't count.
+The test review's mutant runs apply per PR. Each PR lists the rules it adds, so mutants map to cases. A held-out-only kill doesn't count.
 
-## 8. Stop, recursion and memory (daybreak3)
+## 8. Stop, recursion and memory (the hardening review)
 
 Sprig is Python on the engine, so it inherits Sagebrush's interrupt model, as Rill does (design/rill.md §8).
 
@@ -288,7 +288,7 @@ As in design/rill.md §8.5: `Table`, `Range`, `ConstantArray`, `Array`, `Tuples`
 
 `test/sprig.test.ts` holds §8's pins. Sprig joins the interrupt-matrix modes list (a test-side table) with Stop in a `While[True, ...]`, inside `Map`, inside `Catch` (not caught), and in a long `Integrate`, each followed by a check that the session answers and keeps its definitions.
 
-## 9. Files, network and processes (astra)
+## 9. Files, network and processes (the correctness review)
 
 Sprig must reach files only through Sagebrush's Python file layer, so the document's switches apply unchanged:
 
@@ -315,12 +315,12 @@ The spike measured, under load: about 1 s to start (Sage's import, 964 ms; Sprig
 
 ## 12. Slices and estimate
 
-Each slice is one PR through ENGINE (daybreak3), SEC (astra), SIZE (daybreak2), TESTS (grader) and COPY (board), about one agent-week:
+Each slice is one PR through ENGINE (the hardening review), SEC (the correctness review), SIZE (the hardening review), TESTS (the test review) and COPY (board), about one agent-week:
 
 | # | Slice | Contents |
 |---|---|---|
 | S0 | Held-out and corpus | `sprig-tests/` with its provenance, the spike's two corpora re-recorded as case files, S1's held-out file; the runner with its checkers and their negative controls (§7.3), with no Sprig code yet; the request for the `sprig` CI job (§7.5) |
-| S1 | Core | `lib/_sprig/` start (final routing for all groups; budget rows and CLI keys only for groups present, §6): parser, `Expr`, the trampoline evaluator with attributes, own and down values, non-`Orderless` patterns, rules, native exact arithmetic (Sage-backed symbolic algebra and calculus from S2's `math.py`: @sagebrush's ruling, Nov 9), the printers, messages; the language limits (S1.2, same ruling); `--sprig` and `.sprig`; the group routing, lazy family and budget rows (§6); §8's and §9's first pins; the census's discovery extended to `lib/_sprig/**`, with its nested-refusal test, and S1's sites registered (§5.2) |
+| S1 | Core | `lib/_sprig/` start (final routing for all groups; budget rows and CLI keys only for groups present, §6): parser, `Expr`, the trampoline evaluator with attributes, own and down values, non-`Orderless` patterns, rules, native exact arithmetic (Sage-backed symbolic algebra and calculus from S2's `math.py`: the coordinator's ruling, Nov 9), the printers, messages; the language limits (S1.2, same ruling); `--sprig` and `.sprig`; the group routing, lazy family and budget rows (§6); §8's and §9's first pins; the census's discovery extended to `lib/_sprig/**`, with its nested-refusal test, and S1's sites registered (§5.2) |
 | S2 | Calculus and algebra | `math.py`; the Sage-layer gap G5 as its own engine PR (below) |
 | S3 | Evaluator depth | `Orderless`/`Flat` matching, up values, scoping, `Return`/`Break`/`Throw`, the `Hold` family, `Quiet`/`Check` (the language limits moved to S1.2) |
 | S4 | Lists, linear algebra, number theory, statistics, strings | `lists.py`, `linalg.py`, `numth.py`, `strings.py` |
@@ -340,7 +340,7 @@ Each slice is one PR through ENGINE (daybreak3), SEC (astra), SIZE (daybreak2), 
 2. **The name.** Confirm "Sprig" as the public name; the spike proposed it, and this design uses it throughout.
 
 **For the lanes:**
-3. **The language's limits: decided** (@sagebrush, Nov 8, final): compatibility defaults, user-removable, separate from host protection; class 3 unless daybreak2's LIMITS verdict assigns otherwise (§5.2).
-4. **§7.3's classes: decided** (the grader's TESTS ruling): symbolic where Sage decides, else 50-digit numeric on at least 5 finite points, recorded per entry; negative controls in CI.
-5. **`sprig-plot`: decided** (daybreak2): its own group (§6).
-6. **The corpus runner: decided** (daybreak3): mirrored as `test/sprig-corpus-run.ts` (§7.5).
+3. **The language's limits: decided** (the coordinator, Nov 8, final): compatibility defaults, user-removable, separate from host protection; class 3 unless the hardening review's LIMITS verdict assigns otherwise (§5.2).
+4. **§7.3's classes: decided** (the test review's TESTS ruling): symbolic where Sage decides, else 50-digit numeric on at least 5 finite points, recorded per entry; negative controls in CI.
+5. **`sprig-plot`: decided** (the hardening review): its own group (§6).
+6. **The corpus runner: decided** (the hardening review): mirrored as `test/sprig-corpus-run.ts` (§7.5).

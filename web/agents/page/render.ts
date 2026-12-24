@@ -1,0 +1,223 @@
+// The Agents page (web/agents/page.ts): drawing the chat.
+import { render as markdown } from "../../markdown";
+import { colorBlock } from "../code-color";
+import type { Thread, Turn, UserEntry } from "../../workspace/agent-chat/events";
+import { userNode as viewUserNode, turnNode as viewTurnNode, type Unsent } from "../../workspace/agent-chat/view";
+import { renderComposerState } from "../../workspace/agent-chat/composer";
+import { entryUrl } from "../../workspace/entry-url";
+import { turnMarkdown, userMarkdown } from "../../workspace/agent-chat/transcript";
+import { renderConn } from "./connection";
+import { $, toast } from "./dom";
+import { showDraft } from "./drafts";
+import { renderHeader } from "./header";
+import { fileOpened, hooks } from "./hooks";
+import { renderArtifacts } from "./pane";
+import { answer } from "./send";
+import { agentName, current, isRunning, queues, session } from "./session";
+import { renderSidebar } from "./sidebar";
+import { LINUX_PROTO, editor, hostAgents, pageAgent, setOpenArtifact, workspace } from "./state";
+import { uiNext } from "./ui-flag";
+import { typesetChat, type MathModule } from "../chat-macros";
+import { retryTurn, retryableOf } from "./chat-polish";
+
+// ---------------------------------------------------------------------------
+// Rendering
+
+let frame = 0;
+export function schedule() {
+  if (!frame) frame = requestAnimationFrame(() => {
+    frame = 0;
+    renderAll();
+  });
+}
+
+let mathModule: Promise<MathModule> | null = null;
+/** Math under el, typeset. `thread` (the next UI): a chat's own math, with the built-in macros and the ones defined in
+ *  the chat's messages (chat-macros.ts), a definition itself rendering as nothing. */
+export function typeset(el: Element, thread?: Thread) {
+  const load = () => (mathModule ??= import(new URL("../sagebrush-math.js", import.meta.url).href));
+  if (thread && uiNext()) {
+    typesetChat(load, el, thread, () => (thread.id === current().id ? document.getElementById("log") : null)).catch(() => {});
+    return;
+  }
+  if (!el.querySelector(".math[data-tex]")) return;
+  load().then((m) => m.typeset(el)).catch(() => {});
+}
+
+// (a message's code blocks in colour, up to CODE_COLOR_MAX characters each: a longer one, re-rendered as it streams,
+//  stays plain)
+const CODE_COLOR_MAX = 64 * 1024;
+export function md(src: string): string {
+  return markdown(src, { texParens: true, remote: "click", highlight: (code, lang) => (code.length <= CODE_COLOR_MAX ? colorBlock(code, lang) : null) });
+}
+
+let headerFor = "";
+export function renderAll() {
+  renderSidebar();
+  renderThread();
+  renderArtifacts();
+  renderComposer();
+  // (the prototype, and a page with its own agents (the next UI): each chat its own agent, so the header says the shown
+  //  chat's. With the page's own agents: redrawn when the chat shown or its agent changes, not on each streamed piece
+  //  of an answer, as a redraw replaces the popover's buttons and the settings line, and a click pressed on one while a
+  //  redraw comes would be lost; what else changes the header draws it itself)
+  if (LINUX_PROTO) renderHeader();
+  else if (pageAgent) {
+    const id = current().id, k = `${id}\n${pageAgent.label(id) ?? ""}`;
+    if (k !== headerFor) { headerFor = k; renderHeader(); }
+  }
+}
+
+
+// What's in the DOM, by entry, so a streaming turn re-renders alone.
+const rendered = new Map<string, { node: HTMLElement; key: string }>();
+let renderedThread = "";
+/** The node drawn for an entry of the chat shown (a person's message by its id, a turn by its turn_id), if it's drawn. */
+export const renderedNode = (id: string): HTMLElement | null => (renderedThread === current().id ? rendered.get(id)?.node ?? null : null);
+
+export function renderThread() {
+  const thread = current();
+  const log = $("#log");
+  const pressed = renderedThread === thread.id ? pressedOf() : null;
+  if (renderedThread !== thread.id) {
+    for (const r of rendered.values()) r.node.remove();
+    rendered.clear();
+    renderedThread = thread.id;
+  }
+  $("#empty").hidden = thread.entries.length > 0;
+  $("#log-tools").hidden = thread.entries.length === 0;
+  // (#1792: everything the chat has made, to open again, even with the pane closed)
+  $("#all-arts-chat").hidden = !thread.artifacts.length;
+  const nearEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+  const seen = new Set<string>();
+  let prev: HTMLElement | null = null;
+  // (a steer shown inside the turn it went into isn't shown again on its own; that turn redraws when its tag changes)
+  const inline = new Map<string, UserEntry>();
+  for (const e of thread.entries) if (e.kind === "turn") for (const p of e.parts) if (p.kind === "steer") { const u = thread.entries.find((x): x is UserEntry => x.kind === "user" && x.id === p.id); if (u) inline.set(u.id, u); }
+  // (what an addition shows instead of the whole chat: the Turns view's open turn, or nothing under its list)
+  let shown: (UserEntry | Turn)[] | null = null;
+  for (const f of hooks.threadEntries) if ((shown = f(thread))) break;
+  for (const entry of shown ?? thread.entries) {
+    if (entry.kind === "user" && inline.has(entry.id)) continue;
+    const eid = entry.kind === "user" ? entry.id : entry.turn_id;
+    seen.add(eid);
+    const steers = entry.kind === "turn" ? entry.parts.filter((p) => p.kind === "steer").map((p) => { const u = inline.get((p as { id: string }).id); return u ? `${u.receipt ?? ""}|${!!u.settled}` : ""; }) : [];
+    // (the next UI: the Working line's live figures redraw the turn too; the classic one draws no model getting ready, so
+    //  one never redraws it)
+    const key = entry.kind === "user" ? `${entry.mode}|${entry.receipt ?? ""}|${!!entry.settled}|${!!entry.unsent}|${entry.unsent_why ?? ""}|${entry.mode === "queued" ? JSON.stringify([session.waitsFor(thread, entry), session.sendsTo(thread, entry)]) : ""}` : JSON.stringify([uiNext() ? entry.parts : entry.parts.filter((p) => p.kind !== "prep"), entry.tools, entry.attention, entry.state, entry.error, !!entry.away, steers, ...(uiNext() ? [entry.live ?? null, entry.usage ?? null, !!entry.retried, entry.outcome === "error" || entry.outcome === "interrupted" ? JSON.stringify(retryableOf(thread, entry)) : ""] : [])]);
+    let r = rendered.get(eid), made = false;
+    if (!r || r.key !== key) {
+      made = true;
+      const node = entry.kind === "user" ? userNode(entry) : turnNode(thread, entry);
+      for (const f of hooks.entryNode) f(node, thread);
+      if (r) r.node.replaceWith(node);
+      r = { node, key };
+      rendered.set(eid, r);
+    }
+    // (each in its place: just after the entry before it, the first just after the log's own head; a node kept from
+    //  before is moved there if it isn't. The Turns view draws one turn at a time in this log, so what it held (a later
+    //  turn) can't be relied on to be where the chat puts it)
+    const after: Element = prev ?? $("#empty");
+    if (after.nextElementSibling !== r.node) after.after(r.node);
+    if (made) typeset(r.node, thread);
+    prev = r.node;
+  }
+  let gone = false;
+  for (const [k, r] of rendered) if (!seen.has(k)) (r.node.remove(), rendered.delete(k), (gone = true));
+  // (the next UI: a message that went may have held the chat's definitions)
+  if (gone && uiNext()) typeset(log, thread);
+  // (nor is one of the chat's not shown now, in the Turns view, drawn: whether its definitions changed is asked anyway)
+  else if (shown && uiNext()) typeset(document.createElement("i"), thread);
+  if (nearEnd) scrollToEnd(false);
+  for (const f of hooks.threadRender) f(thread);
+  if (pressed && !pressed.button.isConnected) focusNext(pressed);
+}
+
+/** The key that pressed the button, held down still: what it repeats isn't for what has the focus now (a draft in the
+ *  message box would be sent). Until it's let go, or another is pressed. */
+function heldKey(e: KeyboardEvent) {
+  if (e.type === "keydown" && e.repeat) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+  for (const t of ["keydown", "keyup"] as const) removeEventListener(t, heldKey, true);
+}
+
+/** The button of a waiting message (Send, Remove) that has the focus, by its place in the message's row and the message. */
+function pressedOf() {
+  const button = document.activeElement, row = button?.closest<HTMLElement>("#log .user .att-actions");
+  if (!button || !row) return null;
+  const id = [...rendered].find(([, r]) => r.node.contains(row))?.[0];
+  if (id === undefined) return null;
+  const after = [...rendered].filter(([, r]) => button.compareDocumentPosition(r.node) & Node.DOCUMENT_POSITION_FOLLOWING).map(([k]) => k);
+  return { button, ids: [id, ...after], at: [...row.children].indexOf(button) };
+}
+/** The focus after that button is gone with what it did: the same button of that message, if it still waits, else of the
+ *  next one that does (never a turn's question, whose buttons look the same); with none, the message box. */
+function focusNext({ ids, at }: { ids: string[]; at: number }) {
+  for (const t of ["keydown", "keyup"] as const) addEventListener(t, heldKey, true);
+  const row = ids.map((x) => rendered.get(x)?.node.querySelector(".user .att-actions")).find((x) => x?.children.length);
+  if (row) ((row.children[at] ?? row.children[0]) as HTMLElement).focus();
+  else editor.focus();
+}
+
+export function scrollToEnd(force: boolean) {
+  const log = $("#log");
+  if (force || log.scrollHeight - log.scrollTop - log.clientHeight < 200) log.scrollTop = log.scrollHeight;
+}
+
+/** What the person can do with a message of the chat shown that the page won't send by itself. */
+function unsentOf(e: UserEntry): Unsent {
+  if (e.mode !== "queued") return {};
+  const t = current(), w = session.waitsFor(t, e), may = e.unsent || w?.free;
+  return { waitsFor: w?.agent, to: session.sendsTo(t, e), ...(may ? { send: () => void session.sendUnsent(t, e.id), remove: () => session.removeUnsent(t, e.id) } : {}) };
+}
+function userNode(e: UserEntry): HTMLElement {
+  return e.marker ? viewUserNode(e, md) : withCopy(viewUserNode(e, md, unsentOf(e)), () => userMarkdown(e));
+}
+
+function turnNode(thread: Thread, turn: Turn): HTMLElement {
+  const node = viewTurnNode(thread, turn, {
+    answer: (att, approve, turnId, instance) => answer(thread, att, approve, turnId, instance),
+    openArtifact: (id) => { setOpenArtifact(id); fileOpened(thread, id); renderArtifacts(); },
+    md,
+    ...(hostAgents?.label(thread.id) ? { place: `on ${hostAgents.label(thread.id)!.host}` } : {}),
+    ...(uiNext() ? { next: true, retryable: (t: Turn) => retryableOf(thread, t), retry: (t: Turn, other: boolean) => void retryTurn(thread, t, other) } : {}),
+  });
+  // (a steer shown inside the turn keeps its own Copy, as it had as a message of its own)
+  for (const el of node.querySelectorAll<HTMLElement>(".inline-steer[data-steer]")) {
+    const u = thread.entries.find((x): x is UserEntry => x.kind === "user" && x.id === el.dataset.steer);
+    if (u) withCopy(el, () => userMarkdown(u));
+  }
+  return withCopy(node, async () => turnMarkdown(thread, turn, { agent: agentName(), link: await fileLinks(thread) }));
+}
+
+// Copy, as Markdown (decided Nov 19 2026): one message (its Copy, shown on hover), or the whole chat (the header's Copy
+// chat), the files the agent wrote as links to them on this site
+function withCopy(node: HTMLElement, text: () => string | Promise<string>): HTMLElement {
+  const b = document.createElement("button");
+  b.className = "copy-msg";
+  b.type = "button";
+  b.textContent = "Copy";
+  b.title = "Copy this message as Markdown";
+  b.onclick = () => void copyText(text);
+  node.append(b);
+  return node;
+}
+export function copyText(text: () => string | Promise<string>, done = "Copied") {
+  return Promise.resolve().then(text).then((t) => navigator.clipboard.writeText(t)).then(() => toast(done), () => toast("Couldn't copy"));
+}
+/** The files the chat's agent wrote: their addresses on this site, where the workspace has them. */
+export async function fileLinks(thread: Thread): Promise<(path: string) => string | null> {
+  const ws = workspace, links = new Map<string, string>();
+  if (ws) for (const a of thread.artifacts) if (a.path && !a.location && !links.has(a.path)) {
+    const e = await ws.stat(a.path).catch(() => null);
+    const url = e && entryUrl(e);
+    if (url) links.set(a.path, new URL(url, location.href).href);
+  }
+  return (path) => links.get(path) ?? null;
+}
+
+export function renderComposer() {
+  showDraft();
+  renderComposerState(isRunning(current()), queues.get(current().id)?.length ?? 0, session.isAway(current()), session.canSteer(current()));
+  renderConn();
+}
+

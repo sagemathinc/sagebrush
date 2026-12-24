@@ -252,7 +252,7 @@
     "kind": "function",
     "signature": "X = zeros(n)\nX = zeros(sz1, ..., szN)\nX = zeros(sz)\nX = zeros(___, typename)\nX = zeros(___, 'like', p)",
     "summary": "An array of zeros of a given size, double by default, or of a named class or the class, complexity and sparsity of a prototype.",
-    "doc": "`zeros(n)` is n-by-n; `zeros(m, n, ...)` and `zeros([m n ...])` give each dimension. A size of 0 or less gives an empty dimension; a size that isn't an integer is an error. `typename` is a numeric class name or `'logical'`; `'like', p` takes p's class, complexity and sparsity.",
+    "doc": "`zeros(n)` is n-by-n; `zeros(m, n, ...)` and `zeros([m n ...])` give each dimension. A size of 0 or less gives an empty dimension; a size that isn't an integer is an error. `typename` is a numeric class name or `'logical'`; `'like', p` takes p's class, complexity and sparsity. At 2^48 bytes or more the request is refused with MATLAB:pmaxsize, as in MATLAB. Below that an array is made if the host's memory allows it; when one of 5 GB or more doesn't fit, the error is MATLAB's for its array-size preference, MATLAB:array:SizeLimitExceeded (smaller ones: MATLAB:nomem). The same holds for ones, cell, rand, eye and the other constructors, and for growing a numeric, char or logical array by assignment.",
     "examples": [
       {
         "code": "zeros(2, 3)",
@@ -271,6 +271,159 @@
       "ones",
       "eye",
       "cell"
+    ],
+    "tags": [
+      "arrays"
+    ]
+  },
+  {
+    "name": "bsxfun",
+    "kind": "function",
+    "signature": "C = bsxfun(fun, A, B)",
+    "summary": "Applies an element-wise function to two arrays expanded along their singleton dimensions to a common size.",
+    "doc": "`A` and `B` must agree in every dimension where neither has size 1. They are expanded with repmat, then `fun(A, B)` is called once; `fun` must work element by element, as MATLAB's page asks. Implicit expansion (`A - B`) does the same for the operators.",
+    "examples": [
+      {
+        "code": "bsxfun(@minus, [1 2 3], [1; 2])",
+        "expected": "\nans =\n\n     0     1     2\n    -1     0     1\n\n"
+      },
+      {
+        "code": "bsxfun(@(a, b) a .* b, [1 2], [3; 4])",
+        "expected": "\nans =\n\n     3     6\n     4     8\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "repmat",
+      "arrayfun"
+    ],
+    "tags": [
+      "arrays"
+    ]
+  },
+  {
+    "name": "paddata",
+    "kind": "function",
+    "signature": "B = paddata(A, m)\nB = paddata(A, m, 'Dimension', dim, 'FillValue', v, 'Pattern', pattern, 'Side', side)",
+    "summary": "An array padded to a given length.",
+    "doc": "A vector m gives the lengths of the first dimensions. Pattern is 'constant', 'edge', 'circular', 'flip' or 'reflect'; Side is 'trailing', 'leading' or 'both'.",
+    "examples": [
+      {
+        "code": "paddata([1 2 3], 6)",
+        "expected": "\nans =\n\n     1     2     3     0     0     0\n\n"
+      },
+      {
+        "code": "paddata([1 2 3], 7, 'Pattern', 'reflect', 'Side', 'both')",
+        "expected": "\nans =\n\n     3     2     1     2     3     2     1\n\n"
+      }
+    ],
+    "differs": [
+      "Tables, sparse matrices, and datetime, duration and object arrays are not supported."
+    ],
+    "status": "partial",
+    "see_also": [
+      "trimdata",
+      "resize",
+      "cat"
+    ],
+    "tags": [
+      "arrays"
+    ]
+  },
+  {
+    "name": "trimdata",
+    "kind": "function",
+    "signature": "B = trimdata(A, m)\nB = trimdata(A, m, 'Dimension', dim, 'Side', side)",
+    "summary": "An array cut to a given length.",
+    "doc": "A vector m gives the lengths of the first dimensions. Side is 'trailing', 'leading' or 'both'.",
+    "examples": [
+      {
+        "code": "trimdata([0.1 1 2 3 3 2 1 0], 4, 'Side', 'both')",
+        "expected": "\nans =\n\n     2     3     3     2\n\n"
+      }
+    ],
+    "differs": [
+      "Tables, sparse matrices, and datetime, duration and object arrays are not supported."
+    ],
+    "status": "partial",
+    "see_also": [
+      "paddata",
+      "resize"
+    ],
+    "tags": [
+      "arrays"
+    ]
+  },
+  {
+    "name": "resize",
+    "kind": "function",
+    "signature": "B = resize(A, m)\nB = resize(A, m, 'Dimension', dim, 'FillValue', v, 'Pattern', pattern, 'Side', side)",
+    "summary": "An array padded or cut to a given length.",
+    "doc": "The options are those of paddata.",
+    "examples": [
+      {
+        "code": "resize([1 3 5; 2 4 6; 7 8 10], [2 5], 'Pattern', 'reflect')",
+        "expected": "\nans =\n\n     1     3     5     3     1\n     2     4     6     4     2\n\n"
+      }
+    ],
+    "differs": [
+      "Tables, sparse matrices, and datetime, duration and object arrays are not supported."
+    ],
+    "status": "partial",
+    "see_also": [
+      "paddata",
+      "trimdata",
+      "reshape"
+    ],
+    "tags": [
+      "arrays"
+    ]
+  },
+  {
+    "name": "ipermute",
+    "kind": "function",
+    "signature": "A = ipermute(B, dimorder)",
+    "summary": "The inverse of permute: ipermute(permute(A, p), p) is A.",
+    "doc": "",
+    "examples": [
+      {
+        "code": "size(ipermute(ones(4, 2, 3), [3 1 2]))",
+        "expected": "\nans =\n\n     2     3     4\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "permute",
+      "shiftdim"
+    ],
+    "tags": [
+      "arrays"
+    ]
+  },
+  {
+    "name": "shiftdim",
+    "kind": "function",
+    "signature": "B = shiftdim(A, n)\n[B, m] = shiftdim(A)",
+    "summary": "The dimensions of an array, shifted.",
+    "doc": "A positive n moves the first n dimensions to the end, a negative one adds dimensions of length 1 in front; without n, leading dimensions of length 1 are removed and m is their number.",
+    "examples": [
+      {
+        "code": "size(shiftdim(ones(4, 2, 3, 5), 2))",
+        "expected": "\nans =\n\n     3     5     4     2\n\n"
+      },
+      {
+        "code": "[B, m] = shiftdim(ones(1, 1, 3)); size(B), m",
+        "expected": "\nans =\n\n     3     1\n\n\nm =\n\n     2\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "permute",
+      "squeeze",
+      "circshift"
     ],
     "tags": [
       "arrays"

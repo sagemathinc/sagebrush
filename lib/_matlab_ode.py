@@ -20,7 +20,7 @@ Wanner, "Solving Ordinary Differential Equations I", section II.4: the
 starting step from the derivative's size and a trial Euler step, and a new
 step 0.9 err^(-1/(q+1)) times the last, between 0.2 and 10 times it (no
 growth after a rejection).  The error test is the one the odeset page
-documents.  These choices are Sagebrush's, so its steps and statistics
+documents.  ode23's first step is also checked by _decay_error.  These choices are Sagebrush's, so its steps and statistics
 differ from MATLAB's published ones while its solutions agree to the
 tolerances.
 """
@@ -183,6 +183,10 @@ _QUARTIC = np.linalg.inv(np.array([[1.0, 1.0, 1.0], [2.0, 3.0, 4.0], [0.25, 0.12
 def _interp(solver, step, s):
     """the solution and its derivative at the fractions s of a step (an
     array), from the step's data (t0, h, y0, y1, k: the stages' slopes)"""
+    if solver in ("ode15s", "ode23s"):
+        # (the stiff solvers' interpolants, lib/_matlab_ode_stiff.py)
+        import _matlab_ode_stiff
+        return _matlab_ode_stiff.interp(solver, step, s)
     t0, h, y0, y1, k = step
     f0, f1 = k[:, 0], k[:, -1]
     s = np.asarray(s, dtype=float)
@@ -213,8 +217,52 @@ def _opt(opts, name):
     return None if v is None or _is_empty(v) else v
 
 
+def _norm(x):
+    """the 2-norm, whose squares neither overflow nor underflow"""
+    m = float(np.max(np.abs(x))) if x.size else 0.0
+    if m == 0 or not _math.isfinite(m) or 1e-140 < m < 1e140:
+        return float(np.linalg.norm(x))
+    s = _math.ldexp(1.0, _math.frexp(m)[1] - 1)
+    return s * float(np.linalg.norm(x / s))
+
+
+def _decay_error(K, hs, w, size):
+    """the error of an ode23 step on the decay that its slopes show, as size gives it in tolerances (w: the weights);
+    0 if they show none.  scipy.integrate's _decay_error has the derivation: on y' = L (y - c), z = h L, the slopes'
+    differences from the first are d, (3/2 + 3z/4) d and (2 + z + z^2/3) d, and y - c is 2 h d / z^2"""
+    d, e, g = (hs * (K[:, i] - K[:, 0]) for i in (1, 2, 3))
+    u = d / w
+    dd = float(np.vdot(u, u).real)
+    if not 0 < dd < _math.inf:
+        return 0.0
+    q = float(np.vdot(u, e / w).real) / dd
+    z = 4 * q / 3 - 2
+    if not -2 < z < 0:
+        return 0.0
+    if not (size(e - q * d, w) < 1 and size(g - (2 + z + z * z / 3) * d, w) < 1):
+        return 0.0
+    return 2 / (z * z) * abs(_math.exp(z) - (1 + z * (1 + z * (1 / 2 + z / 6)))) * size(d, w)
+
+
 def _rms(x):
-    return float(np.linalg.norm(x)) / _math.sqrt(x.size) if x.size else 0.0
+    return _norm(x) / _math.sqrt(x.size) if x.size else 0.0
+
+
+def _checked_options(solver, opts):
+    """an options structure as the solver reads it: a field assigned after odeset made it is checked as odeset checks
+    it, and MinStep is not above MaxStep"""
+    if opts is None:
+        return
+    for k, v in opts.a[0].items():
+        _check(_field(_m.Char(k)), v)
+    lo, hi = _opt(opts, "MinStep"), _opt(opts, "MaxStep")
+    if lo is not None and hi is not None and float(_m._scalar(lo)) > float(_m._scalar(hi)):
+        raise _err("%s: MinStep must not be greater than MaxStep." % solver)
+
+
+def _finite_start(solver, y0):
+    if not np.all(np.isfinite(y0)):
+        raise _err("%s: the initial conditions must be finite." % solver)
 
 
 def _solve(solver, nargout, args):
@@ -242,9 +290,8 @@ def _solve(solver, nargout, args):
     opts = args[3] if len(args) == 4 and not _is_empty(args[3]) else None
     if opts is not None and (type(opts) is not _m.Struct or _m._numel(opts) != 1):
         raise _err("%s: options must be a structure made by odeset." % solver)
-    if opts is not None:
-        for k in opts.a[0]:
-            _field(_m.Char(k))
+    _checked_options(solver, opts)
+    _finite_start(solver, y0)
     for name in ("Mass", "NonNegative", "MvPattern", "InitialSlope"):
         if _opt(opts, name) is not None:
             raise _err("%s: the %s option is not supported in Sagebrush." % (solver, name))
@@ -278,6 +325,8 @@ def _solve(solver, nargout, args):
         nfev[0] += 1
         if not _m._isnumlike(r) or type(r) is _m.Char or _m._numel(r) != n:
             raise _err("%s: the ODE function must return a vector of length %d (as y0)." % (solver, n), "MATLAB:odearguments:SizeIC")
+        if _m._dims(r) != (n, 1):
+            raise _err("%s: the ODE function must return a column vector." % solver, "MATLAB:odearguments:FoNotColumnVector")
         v = np.array(_m._arr(r)).reshape(-1)
         if np.iscomplexobj(v):
             if np.any(v.imag != 0):
@@ -293,6 +342,10 @@ def _solve(solver, nargout, args):
         if not (val.size == term.size == dirn.size):
             raise _err("%s: the event function's value, isterminal and direction must have the same length." % solver)
         return val, term, dirn
+
+    def errnorm(errv, w):
+        """the size of an error estimate in tolerances (err <= 1 is accepted); w: the weights"""
+        return _norm(errv) / w if normc else float(np.max(np.abs(errv) / w))
 
     sol_struct = nargout == 1
     y = y0.copy()
@@ -313,6 +366,9 @@ def _solve(solver, nargout, args):
     if _opt(opts, "InitialStep") is not None:
         h = min(h, float(_m._scalar(_opt(opts, "InitialStep"))))
     h = max(h, minstep)
+    if not h > 0:
+        # (a slope that is NaN or Inf at the start: the steps shrink from here to the smallest, and the warning says so)
+        h = min(0.01 * span, maxstep)
     # (outputs)
     tout, yout = [t0], [y0.copy()]
     steps_x, steps_y, steps_data = [t0], [y0.copy()], []
@@ -326,15 +382,20 @@ def _solve(solver, nargout, args):
     if events is not None:
         ev_prev, _, _ = evfun(t, y)
     failed_msg = None
+    # (ode23's first step is checked by _decay_error too, unless InitialStep limits it)
+    start_check = solver == "ode23" and _opt(opts, "InitialStep") is None
     while direction * (tf - t) > 0 and not halt:
         # (the smallest step: 100 spacings of the floating-point numbers at
         # t, Sagebrush's choice, or MinStep; a step that must be smaller ends
         # the integration with a warning.  SciPy's 10 spacings let a step
         # straddle a pole symmetrically, where the error estimates of the two
-        # sides cancel)
-        min_step = max(100 * abs(_math.nextafter(t, direction * _math.inf) - t), minstep)
+        # sides cancel.  Down to 16 spacings where MaxStep asks for steps of less than 400)
+        ulp = abs(_math.nextafter(t, direction * _math.inf) - t)
+        min_step = max(min(100 * ulp, max(16 * ulp, maxstep / 4)), minstep)
         h = min(max(h, min_step), maxstep)
         rejected = False
+        # (_decay_error's refusal: the step to come back to, and whether the smallest step has been tried)
+        refused, smallest = None, False
         while True:
             if h < min_step * (1 - 1e-12):
                 failed_msg = ("%s: at t = %g the step size fell below its minimum (%g), so the tolerances cannot be "
@@ -351,15 +412,21 @@ def _solve(solver, nargout, args):
             for i in range(1, s_count):
                 K[:, i] = fun(t + c[i] * hs, y + hs * (K[:, :i] @ np.array(A[i])))
             ynew = y + hs * (K @ np.array(b))
-            errv = hs * (K @ E)
             if normc:
-                err = float(np.linalg.norm(errv)) / max(rtol * max(float(np.linalg.norm(y)), float(np.linalg.norm(ynew))),
-                                                         float(np.max(atol)))
+                w = max(rtol * max(_norm(y), _norm(ynew)), float(np.max(atol)))
             else:
-                err = float(np.max(np.abs(errv) / np.maximum(rtol * np.maximum(np.abs(y), np.abs(ynew)), atol)))
+                w = np.maximum(rtol * np.maximum(np.abs(y), np.abs(ynew)), atol)
+            err = errnorm(hs * (K @ E), w)
+            expo = -1.0 / (meth["q"] + 1)
+            if start_check and err <= 1:
+                # (it only refuses, and only where a smaller step is allowed)
+                other = _decay_error(K, hs, w, errnorm) if h > min_step and not smallest else 0.0
+                if other > 1:
+                    err = other
+                    if refused is None:
+                        refused = h, rejected
             if not _math.isfinite(err):
                 err = _math.inf
-            expo = -1.0 / (meth["q"] + 1)
             if err <= 1:
                 factor = 10.0 if err == 0 else min(10.0, 0.9 * err ** expo)
                 if rejected:
@@ -368,11 +435,19 @@ def _solve(solver, nargout, args):
                 break
             nfailed += 1
             rejected = True
+            larger = h > min_step
             h = abs(hs) * max(0.2, 0.9 * err ** expo)
+            if refused is not None and h < min_step:
+                # (this check must not end the run: the smallest step is tried, and then the pair's own is taken)
+                if larger and not smallest:
+                    h, smallest = min_step, True
+                else:
+                    (h, rejected), refused, start_check = refused, None, False
         if failed_msg:
             _m.warning_(failed_msg)
             break
         nsteps += 1
+        start_check = False
         step = (t, hs, y.copy(), ynew.copy(), K.copy())
         steps_data.append(step)
         # (events: sign changes between the ends of the step, located on the
@@ -390,13 +465,14 @@ def _solve(solver, nargout, args):
                     found.append((ts, j))
             found.sort()
             for ts, j in found:
+                if stop_at is not None and ts > stop_at[0] + 8 * _EPS:
+                    break  # (events at the time of the terminal one are reported with it)
                 yv = _interp(solver, step, [ts])[0][:, 0]
                 te.append(t + ts * hs)
                 ye.append(yv)
                 ie.append(j + 1)
-                if term[j] and nsteps > 1:
+                if term[j] and nsteps > 1 and stop_at is None:
                     stop_at = (ts, yv)
-                    break
             ev_prev = ev_new
         # (the output of this step)
         if stop_at is not None:
@@ -452,17 +528,23 @@ def _solve(solver, nargout, args):
              "extdata": _m._struct1({"odefun": f, "options": opts if opts is not None else _empty(),
                                      "varargin": _m.Cell([], (1, 0))}),
              "x": num(np.array(steps_x).reshape((1, -1))),
-             "y": num(np.array(steps_y).T if steps_y else np.zeros((n, 0))),
-             "stats": _m._struct1({"nsteps": float(nsteps), "nfailed": float(nfailed), "nfevals": float(nfev[0])}),
-             "idata": _m._struct1({"_steps": _StepData(solver, steps_data, steps_x[-1])})}
+             "y": num(np.array(steps_y).T if steps_y else np.zeros((n, 0)))}
         if events is not None:
+            # (in MATLAB's order: xe, ye and ie after y, before stats and idata, as observed in MATLAB R2026b)
             d["xe"] = num(np.array(te).reshape((1, -1)))
             d["ye"] = num(np.array(ye).T if ye else np.zeros((n, 0)))
             d["ie"] = num(np.array(ie, dtype=float).reshape((1, -1)))
+        # (tfinal: where the solution ends, as MATLAB's stats give it)
+        d["stats"] = _m._struct1({"nsteps": float(nsteps), "nfailed": float(nfailed), "nfevals": float(nfev[0]),
+                                  "tfinal": float(steps_x[-1])})
+        d["idata"] = _m._struct1({"_steps": _StepData(solver, steps_data, steps_x[-1])})
         return _m._struct1(d)
     T = np.array(tout).reshape((-1, 1))
     Y = np.array(yout)
     if nargout == 0:
+        if outfn is not None:
+            # (an OutputFcn takes the place of the plot)
+            return _m.NOVAL
         _m._B["plot"].f(0, _m._unmat(T), _m._unmat(Y))
         return _m.NOVAL
     out = [num(T), num(Y)]
@@ -550,7 +632,7 @@ def deval_(nargout, *args):
     data = dd.get("idata")
     sd = data.a[0].get("_steps") if type(data) is _m.Struct else None
     if not isinstance(sd, _StepData):
-        raise _err("deval: the solution structure must come from ode45 or ode23 in Sagebrush.")
+        raise _err("deval: the solution structure must come from ode45, ode23, ode15s or ode23s in Sagebrush.")
     xs = np.array(_m._arr(x), dtype=float).reshape(-1)
     steps = sd.steps
     if not steps:
@@ -565,7 +647,9 @@ def deval_(nargout, *args):
     ends = np.array([st[0] + st[1] for st in steps])
     forward = steps[0][1] > 0
     for j, xv in enumerate(xs):
-        if not (lo - 1e-12 * max(1.0, abs(lo)) <= xv <= hi + 1e-12 * max(1.0, abs(hi))):
+        # (a few spacings of the numbers there beyond an end are the end, rounded)
+        slack = min(1e-12 * max(1.0, abs(lo), abs(hi)), max(1e-12 * (hi - lo), 4 * np.spacing(max(abs(lo), abs(hi)))))
+        if not (lo - slack <= xv <= hi + slack):
             raise _err("deval: the points must lie in the interval of integration, [sol.x(1) sol.x(end)].")
         i = int(np.searchsorted(ends, xv)) if forward else int(np.searchsorted(-ends, -xv))
         i = min(i, len(steps) - 1)
@@ -574,9 +658,14 @@ def deval_(nargout, *args):
         yv, ypv = _interp(sd.solver, st, [s])
         Y[:, j], YP[:, j] = yv[:, 0], ypv[:, 0]
     if idx is not None:
-        ii = np.array(_m._arr(idx), dtype=int).reshape(-1) - 1
+        fi = np.array(_m._arr(idx), dtype=float).reshape(-1) if _real_vector(idx) else np.array([0.5])
+        ii = np.where(fi == np.floor(fi), fi, 0).astype(int) - 1
         if np.any(ii < 0) or np.any(ii >= n):
             raise _err("deval: idx must index the solution's components.")
         Y, YP = Y[ii, :], YP[ii, :]
     out = [_m._unmat(Y), _m._unmat(YP)]
     return out[0] if nargout <= 1 else out[:nargout]
+
+
+# (loaded lazily: wrapped for sparse arguments as the start's built-ins are, if sparse matrices are already active)
+_m._lazy_loaded(__name__)

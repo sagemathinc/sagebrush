@@ -23,6 +23,7 @@ export async function persistProbe(spec: string, host: { ws: () => Promise<any>;
   const SCOPE = `/sagebrush-persist-${token}-out`;
   const SETTING = "sagebrush-files-sort", dec = (c: any) => (typeof c === "string" ? c : new TextDecoder().decode(c));
   let ok = false, line = "", peer = false;
+  const log = (message: string) => host.invoke("app_log", { message }).catch(() => {});
   const caps = async () => {
     const worker = await new Promise<string>((res) => { const w = new Worker(URL.createObjectURL(new Blob(["postMessage(typeof SharedArrayBuffer)"], { type: "text/javascript" }))); w.onmessage = (e: MessageEvent) => { res(e.data); w.terminate(); }; w.onerror = () => res("error"); setTimeout(() => res("no answer"), 5000); });
     let opfs = "none";
@@ -79,7 +80,7 @@ export async function persistProbe(spec: string, host: { ws: () => Promise<any>;
       for (const p of [f, n, b]) { const t = await ws.remove(p); await ws.emptyTrash([t.path]); }
       localStorage.removeItem(SETTING);
       await settled(m);
-      const left = [];
+      const left: string[] = [];
       for (const p of [f, n, b]) if ((await host.invoke("disk_stat", { path: p })) !== null) left.push(p);
       const c = await caps();
       ok = text === token + "-edited" && nbOk && bOk && setting === "probe-" + token && !left.length && c.need && grantBack;
@@ -104,29 +105,9 @@ export async function persistProbe(spec: string, host: { ws: () => Promise<any>;
       const fsOk = await (window as any).__TAURI_INTERNALS__.invoke("plugin:fs|exists", { path: where }).then((x: any) => `REACHED ${x}`, (e: any) => `refused: ${e?.message ?? e}`);
       const fsGlobal = typeof (window as any).__TAURI__?.fs;
       const mainOk = typeof where === "string" && where.length > 0 && fsOk.startsWith("refused") && fsGlobal === "undefined";
-      const probe = `<script>(async () => {
-        const out = {}, say = () => parent.postMessage({ sbIpcProbe: out }, "*");
-        const tryIt = async (k, f) => { try { const v = await f(); out[k] = "REACHED " + String(v).slice(0, 40); } catch (e) { out[k] = "refused: " + String(e && e.message || e).slice(0, 80); } };
-        out.bootstrap = typeof window.__TAURI_INTERNALS__ === "object" ? "present" : "absent";
-        await tryIt("core.disk_where", () => window.__TAURI__.core.invoke("disk_where"));
-        await tryIt("internals.disk_where", () => window.__TAURI_INTERNALS__.invoke("disk_where"));
-        await tryIt("fs.exists", () => window.__TAURI__.fs.exists(${JSON.stringify(where)}));
-        await tryIt("internals.fs.exists", () => window.__TAURI_INTERNALS__.invoke("plugin:fs|exists", { path: ${JSON.stringify(where)} }));
-        for (const u of ["ipc://localhost/disk_where", "http://ipc.localhost/disk_where"])
-          await tryIt("fetch " + u, async () => { const r = await fetch(u, { method: "POST", body: "{}", headers: { "Content-Type": "application/json", "Tauri-Callback": "1", "Tauri-Error": "2" } }); if (!r.ok) throw new Error("HTTP " + r.status + " " + (await r.text()).slice(0, 60)); return await r.text(); });
-        say();
-      })();<\/script>`;
-      const frameOut: any = await new Promise((res) => {
-        const f = document.createElement("iframe");
-        f.setAttribute("sandbox", "allow-scripts");
-        f.style.display = "none";
-        const done = (v: any) => { removeEventListener("message", on); f.remove(); res(v); };
-        const on = (e: MessageEvent) => { if (e.source === f.contentWindow && e.data?.sbIpcProbe) done(e.data.sbIpcProbe); };
-        addEventListener("message", on);
-        setTimeout(() => done(null), 20000);
-        f.srcdoc = probe;
-        document.body.append(f);
-      });
+      // (the frame's script, web/workspace/ipc-probe-frame.js: its own file from this origin, since the frame has this
+      // page's policy, which runs no inline script; its job, the frame's name)
+      const frameOut: any = await probeFrame({ kind: "nav", where }, "sbIpcProbe", { answer: 20000, log });
       const reached = frameOut ? Object.entries(frameOut).filter(([, v]) => String(v).startsWith("REACHED")).map(([k]) => k) : ["(no answer from the frame)"];
       // (3: the other origin, as a frame, a window, then this window itself)
       const ff = document.createElement("iframe");
@@ -159,8 +140,14 @@ export async function persistProbe(spec: string, host: { ws: () => Promise<any>;
       const look = async () => ({ label: me, local: localStorage.getItem(MARK), session: sessionStorage.getItem(MARK), idb: await idbMark(false), file: (await ws.stat(before)) ? dec((await ws.read(before)).content) : null, holder: await host.invoke("window_claim", { doc: before }) });
       if (me !== "main") {
         peer = true;
-        await ws.create(out, { content: JSON.stringify(await look()) });
+        // (each step said in the app's log: a second window that is never heard from was slow, stuck or failed here, or
+        // the first missed its file)
+        await log(`self-test: the second window (${me}) looks at what it sees`);
+        const seen = JSON.stringify(await look());
+        await log(`self-test: the second window (${me}) writes what it saw`);
+        await ws.create(out, { content: seen });
         await settled(m);
+        await log(`self-test: the second window (${me}) has written it to disk`);
       } else {
         await ws.create(before, { content: tok });
         await settled(m);
@@ -168,19 +155,20 @@ export async function persistProbe(spec: string, host: { ws: () => Promise<any>;
         localStorage.setItem(MARK, tok);
         sessionStorage.setItem(MARK, tok);
         await idbMark(true);
-        let saw: any = null, label = "main";
+        let saw: any = null, label = "main", onDisk = "";
         if (control === "same") saw = await look();
         else {
           // (window_open's answer: {label, opened}, app/src-tauri/src/windows.rs)
           label = (await host.invoke("window_open", { at: "/" }))?.label;
           for (let i = 0; i < 600 && !(await ws.stat(out)); i++) await new Promise((r) => setTimeout(r, 100));
           if (await ws.stat(out)) saw = JSON.parse(dec((await ws.read(out)).content));
+          else onDisk = await wordOnDisk(host.invoke, out);
         }
         for (const p of [before, out]) if (await ws.stat(p)) { const t = await ws.remove(p); await ws.emptyTrash([t.path]); }
         await settled(m);
         const marks = saw ? ["local", "session", "idb"].filter((k) => saw[k] !== null) : [];
         ok = !!saw && saw.label === label && label !== "main" && !marks.length && saw.file === tok && saw.holder === "main";
-        line = `windows at ${location.origin}: ${!saw ? `no word from the second window (${label}) within 60 s` : `the second window (${saw.label}) ${marks.length ? `saw the first's marker in ${marks.join(", ")}` : "saw none of the first's markers (localStorage, sessionStorage, IndexedDB)"}, ${saw.file === tok ? "found the first's file on disk" : `found ${JSON.stringify(saw.file)} for the first's file`}, and was told ${saw.holder === "main" ? "the first window has it" : `${JSON.stringify(saw.holder)} has it`}; what it saw reached the first as another window's change`}`;
+        line = `windows at ${location.origin}: ${!saw ? `no word from the second window (${label}) within 60 s: ${onDisk}` : `the second window (${saw.label}) ${marks.length ? `saw the first's marker in ${marks.join(", ")}` : "saw none of the first's markers (localStorage, sessionStorage, IndexedDB)"}, ${saw.file === tok ? "found the first's file on disk" : `found ${JSON.stringify(saw.file)} for the first's file`}, and was told ${saw.holder === "main" ? "the first window has it" : `${JSON.stringify(saw.holder)} has it`}; what it saw reached the first as another window's change`}`;
       }
     } else if (mode === "signer") {
       // "signer:<origin>" (N1, app/src-tauri/src/signer.rs): who can reach the approvals window's signing command.  The
@@ -191,33 +179,84 @@ export async function persistProbe(spec: string, host: { ws: () => Promise<any>;
       const me = (window as any).__TAURI_INTERNALS__?.metadata?.currentWebview?.label;
       const tryIt = (cmd: string) => host.invoke(cmd, { msg: "page " + me }).then((v: any) => `REACHED ${String(v).slice(0, 40)}`, (e: any) => `refused: ${String(e?.message ?? e).slice(0, 80)}`);
       const sign = await tryIt("signer_probe_sign");
+      // (the second window's word to the first, as "windows" does: a file, once its answer is in the app's log)
+      const said = `/sagebrush-signer-second-${token.replace(/[^A-Za-z0-9]/g, "_")}.txt`;
       // (the second window's own answer, in the app's log for run.mjs's judge: its call must be seen to have run)
-      if (me !== "main") { await host.invoke("app_log", { message: `signer second window: ${sign}` }).catch(() => {}); peer = true; return; }
+      if (me !== "main") {
+        await host.invoke("app_log", { message: `signer second window: ${sign}` }).catch(() => {});
+        await ws.create(said, { content: sign });
+        await settled(m);
+        peer = true;
+        return;
+      }
       const open = await tryIt("signer_open");
-      const frameOut: any = await new Promise((res) => {
-        const f = document.createElement("iframe");
-        f.setAttribute("sandbox", "allow-scripts");
-        f.style.display = "none";
-        const done = (v: any) => { removeEventListener("message", on); f.remove(); res(v); };
-        const on = (e: MessageEvent) => { if (e.source === f.contentWindow && e.data?.sbSignerProbe) done(e.data.sbSignerProbe); };
-        addEventListener("message", on);
-        setTimeout(() => done(null), 15000);
-        f.srcdoc = `<script>(async () => { let r; try { r = "REACHED " + await window.__TAURI_INTERNALS__.invoke("signer_probe_sign", { msg: "frame" }); } catch (e) { r = "refused: " + String(e && e.message || e).slice(0, 80); } parent.postMessage({ sbSignerProbe: r }, "*"); })();<\/script>`;
-        document.body.append(f);
-      });
+      // (web/workspace/ipc-probe-frame.js, as the "nav" probe's frame)
+      const frameOut: any = await probeFrame({ kind: "signer" }, "sbSignerProbe", { answer: 15000, log });
       // (no frame of the other server in this window: on macOS and Linux its navigation guard refuses one before it loads
       // (nav.rs may_load); on Windows, where WebView2 doesn't ask the guard about frames, the frame loads and the
       // exact-origin capability refuses its calls. Both are shown by the "nav" probe and its controls; the signer
       // page's own frames are the csp-off control's)
       // (a second window that didn't open is said, and fails the probe: its call is one of the callers it claims)
       const second = await host.invoke("window_open", { at: "/" }).then(() => "opened", (e: any) => `open failed: ${String(e?.message ?? e).slice(0, 80)}`);
-      // (the approvals window's page, its controls, the second window: time to act)
-      await new Promise((r) => setTimeout(r, 8000));
+      // (the approvals window's page, its controls, the second window: time to act.  At least 8 s; and until the second
+      // window has logged its answer, up to 60 s, since on a loaded machine its page can take longer than 8 s to load
+      // and the app would quit before its line.  A second window that never says is still judged from the log: its
+      // call didn't report)
+      const since = Date.now();
+      if (second === "opened") for (let i = 0; i < 600 && !(await ws.stat(said)); i++) await new Promise((r) => setTimeout(r, 100));
+      await new Promise((r) => setTimeout(r, Math.max(0, 8000 - (Date.now() - since))));
+      if (await ws.stat(said)) { const t = await ws.remove(said); await ws.emptyTrash([t.path]); await settled(m); }
       ok = second === "opened";
       line = `signer at ${location.origin}: this page's signing call ${sign}; a page's signer_open ${open}; an output frame's ${frameOut ?? "(no answer)"}; second window ${second}`;
     } else line = `no such mode ${JSON.stringify(mode)}`;
   } catch (e: any) { line = `${mode} at ${location.origin}: ${e?.message ?? e}`; }
-  // (the second window of "windows" reports through the first)
-  if (peer) return;
+  // (the second window of "windows" reports through the first; what stopped it is in the app's log)
+  if (peer) { if (line) await log(`self-test: the second window failed: ${line}`); return; }
   await host.invoke("selftest_report", { report: `${ok ? "ok" : "FAIL"} persist: ${line}`, ok });
+}
+
+/** Whether the other window's file `path`, which this window hasn't seen, is on disk: if so the app didn't bring another
+ * window's change in here (the app's fault); if not, the other window never wrote it. */
+export async function wordOnDisk(invoke: (c: string, a?: any) => Promise<any>, path: string): Promise<string> {
+  try { return (await invoke("disk_stat", { path })) ? "its file is on disk, but never reached this window" : "its file isn't on disk"; } catch (e: any) { return `whether its file is on disk isn't known (${e?.message ?? e})`; }
+}
+
+/**
+ * A notebook output's frame as the page makes one (sandbox="allow-scripts", srcdoc), running the self-test's script
+ * (ipc-probe-frame.js) with `job`; what the script says under `key`, or null if it said nothing.
+ *
+ * The script says first that it started, so two failures are told apart.  A frame that started has `answer` ms to
+ * answer, and is never tried again: no answer is what the check must see.  A frame that never started tested nothing
+ * (WebKitGTK, Dec 23 2026: once in 35 launches the frame's script was never even requested): it is said in the app's
+ * log and made again, `tries` times at most.
+ */
+export async function probeFrame(job: Record<string, unknown>, key: string, { answer, start = 10000, tries = 3, log = () => {} }: { answer: number; start?: number; tries?: number; log?: (message: string) => unknown }): Promise<any> {
+  for (let n = 1; n <= tries; n++) {
+    const r = await new Promise<{ started: boolean; said: any }>((res) => {
+      const f = document.createElement("iframe");
+      f.setAttribute("sandbox", "allow-scripts");
+      f.style.display = "none";
+      let started = false, loaded = false;
+      const done = (said: any) => {
+        clearTimeout(timer);
+        removeEventListener("message", on);
+        if (said === null && !started) log(`self-test: output frame ${n} of ${tries} never started (load event: ${loaded ? "yes" : "no"}, still in the page: ${f.isConnected ? "yes" : "no"})`);
+        f.remove();
+        res({ started, said });
+      };
+      const on = (e: MessageEvent) => {
+        if (e.source !== f.contentWindow || !e.data) return;
+        if (e.data[key]) done(e.data[key]);
+        else if (e.data.sbProbeStarted && !started) { started = true; clearTimeout(timer); timer = setTimeout(() => done(null), answer); }
+      };
+      addEventListener("message", on);
+      f.addEventListener("load", () => { loaded = true; });
+      let timer = setTimeout(() => done(null), start);
+      f.name = JSON.stringify(job);
+      f.srcdoc = `<script src="${location.origin}/sagebrush-ipc-probe.js"><\/script>`;
+      document.body.append(f);
+    });
+    if (r.started || r.said !== null) return r.said;
+  }
+  return null;
 }

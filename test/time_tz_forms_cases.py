@@ -1,4 +1,4 @@
-# time and datetime under a TZ given in some form (astra's CORR-DCB-1): run
+# time and datetime under a TZ given in some form (the correctness review's CORR-DCB-1): run
 # under each form; where glibc and JavaScript's Date read it alike, as
 # CPython; otherwise every local time refuses, naming TZ, and the rest works.
 import time, datetime as D

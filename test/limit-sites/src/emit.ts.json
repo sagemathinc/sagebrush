@@ -1,0 +1,7 @@
+{
+ "src/emit.ts :: namesStack :: const EAGER_NAMES = new Set([\"tuple\", \"list\", \"set\", \"frozenset\", \"sum\", \"any\", \"all\", \"sorted\", \"min\", \"max\"]); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "the names of the builtins consumingCall runs eagerly (max is the builtin's name, not a cap)"
+ }
+}

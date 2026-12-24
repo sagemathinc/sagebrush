@@ -3,11 +3,12 @@
 // dispatch(), which reads the answer's body at once (master 576f0bf6's S4d: undici's
 // FinalizationRegistry cancels a body stream Miniflare shares, once the Response it dropped is
 // collected).  The name anywhere else in the repository's tracked code fails here, named.  And
-// dispatch() itself, on a fake Miniflare.
+// dispatch() itself, on a fake Miniflare, and the helper's cleanup of Miniflare's folder.
 //
 //   node scripts/test-dispatch-census.mjs
-import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setFlagsFromString } from "node:v8";
@@ -65,6 +66,69 @@ const found = calls(texts);
 ok(found.length === 0, `dispatchFetch is named only in ${HELPER} (${tracked.length} files): ` + (found.join(", ") || "none other"));
 ok(/\.dispatchFetch\(/.test(texts.get(HELPER) ?? ""), `${HELPER} itself calls dispatchFetch`);
 
+// ---- the folder a Miniflare leaves: its deletion, started but not waited for (as dispose() does), is finished when the
+// process ends, by process.exit() at once; nothing else is deleted
+{
+  const NAME32 = "miniflare-" + "a".repeat(32);
+  const fill = (d) => {
+    mkdirSync(join(d, "r2", "blobs"), { recursive: true });
+    for (let i = 0; i < 300; i++) writeFileSync(join(d, "r2", "blobs", String(i)), "x");
+  };
+  /** `body`, run in a folder of its own with TMPDIR `at` there and `dir`, a Miniflare's folder in it, filled; then what
+   * is left of each of `paths`: its files. (`remove(options)` deletes `dir` as Miniflare does, through fs.promises.) */
+  const after = (at, body, paths) => {
+    const cwd = mkdtempSync(join(tmpdir(), "sb-dispatch-"));
+    try {
+      for (const d of [NAME32, "miniflare-" + "b".repeat(32), "miniflare-notes", "else"]) fill(join(cwd, "tmp", d));
+      mkdirSync(join(cwd, "other"));
+      const run = `process.env.TMPDIR = ${JSON.stringify(at(cwd))};
+        await import(${JSON.stringify(new URL("../" + HELPER, import.meta.url).href)});
+        const require = (await import("node:module")).createRequire(import.meta.url), fs = require("fs"), path = require("path");
+        const dir = path.join(require("os").tmpdir(), "${NAME32}");
+        const remove = (options = { recursive: true, force: true }) => fs.promises.rm(dir, options);
+        const mark = (d) => (fs.mkdirSync(path.join(d, "r2", "blobs"), { recursive: true }), fs.writeFileSync(path.join(d, "r2", "blobs", "marker"), "x"));
+        ${body}`;
+      const r = spawnSync(process.execPath, ["--input-type=module", "-e", run], { encoding: "utf8", cwd });
+      const files = (d) => (existsSync(join(cwd, d)) ? readdirSync(join(cwd, d, "r2", "blobs")).length : 0);
+      return { status: r.status, stderr: r.stderr, left: paths.map(files).join() };
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  };
+  const MINE = "tmp/" + NAME32, NOW = "void remove().catch(() => {}); process.exit(3);";
+  const said = (r) => ` (exit ${r.status}, left ${r.left}) ${r.stderr}`;
+  for (const [what, at] of [["absolute", (d) => join(d, "tmp")], ["relative", () => "tmp"], ["relative, from ./", () => "./tmp"], ["with a . inside", (d) => d + "/./tmp"], ["ending in /", (d) => d + "/tmp/"]]) {
+    const r = after(at, NOW, [MINE, "tmp/miniflare-" + "b".repeat(32), "tmp/miniflare-notes", "tmp/else"]);
+    ok(r.status === 3 && r.left === "0,300,300,300", `TMPDIR ${what}: a Miniflare's folder is gone though the process ended at once with its own exit code, and no other folder is touched` + said(r));
+  }
+  let r = after((d) => join(d, "tmp"), `const e = await remove({}).then(() => null, (e) => e); process.exit(e?.code === "ERR_FS_EISDIR" ? 7 : 1);`, [MINE]);
+  ok(r.status === 7 && r.left === "300", "a deletion that isn't recursive is refused, and not made at the end either" + said(r));
+  r = after((d) => join(d, "tmp"), "void remove({}).catch(() => {}); process.exit(3);", [MINE]);
+  ok(r.status === 3 && r.left === "300", "...nor when the process ends before the refusal" + said(r));
+  r = after((d) => join(d, "tmp"), "await remove(); mark(dir); process.exit(0);", [MINE]);
+  ok(r.status === 0 && r.left === "1", "a folder made anew after its deletion stays" + said(r));
+  r = after(() => "tmp", `void remove().catch(() => {}); process.chdir("other"); mark(dir); process.exit(0);`, [MINE, "other/" + MINE]);
+  ok(r.status === 0 && r.left === "0,1", "after a change of the working directory, the folder whose deletion ran is finished, not the one of the same relative name" + said(r));
+  // (a path the file system looks up otherwise than resolve() writes it: refused there, or nothing is at it)
+  for (const [what, path] of [["through a folder that isn't there", '"/missing/../"'], ["through a file", '"/file/../"'], ["through a link to elsewhere", '"/link/../"']]) {
+    r = after((d) => join(d, "tmp"), `const t = require("os").tmpdir(); fs.writeFileSync(t + "/file", "x"); fs.mkdirSync("other/in"); fs.symlinkSync(path.resolve("other/in"), t + "/link");
+      void fs.promises.rm(t + ${path} + "${NAME32}", { recursive: true, force: true }).catch(() => {}); process.exit(3);`, [MINE]);
+    ok(r.status === 3 && r.left === "300", `a path ${what} doesn't have the folder of its tidied name deleted` + said(r));
+  }
+  r = after((d) => join(d, "tmp"), `fs.rmSync(dir, { recursive: true }); fs.writeFileSync(dir, "x"); process.on("exit", () => process.exitCode = fs.existsSync(dir) ? 3 : 4);
+    void fs.promises.rm(dir + "/", { recursive: true, force: true }).catch(() => {}); process.exit();`, []);
+  ok(r.status === 3, "a file isn't deleted for a path ending in /" + said(r));
+  r = after((d) => join(d, "tmp"), "void remove({ recursive: true, maxRetries: -1 }).catch(() => {}); process.exit(7);", [MINE]);
+  ok(r.status === 7 && r.left === "300", "a deletion with an option Node refuses isn't made at the end either" + said(r));
+  r = after((d) => join(d, "tmp"), "fs.rmSync(dir, { recursive: true }); void remove({ recursive: true });", [MINE]);
+  ok(r.status === 1 && /ENOENT/.test(r.stderr), "a failure nobody handles still ends the process with an error" + (r.status === 1 ? "" : said(r)));
+  // (root may delete in any folder, so there the failure can't be made this way)
+  if (process.getuid?.() !== 0) {
+    r = after((d) => join(d, "tmp"), `fs.chmodSync(path.join(dir, "r2"), 0); const e = await remove().then(() => null, (e) => e); fs.chmodSync(path.join(dir, "r2"), 0o700); process.exitCode = e ? 5 : 1;`, [MINE]);
+    ok(r.status === 5 && r.left === "300" && r.stderr.includes(`${NAME32} is left behind: `), "a deletion that failed says which folder it left" + said(r));
+  }
+}
+
 // ---- dispatch() on a fake Miniflare (`m.dispatchFetch` answering what it is given)
 setFlagsFromString("--expose-gc");
 const gc = runInNewContext("gc");
@@ -87,6 +151,31 @@ for (const status of [204, 205, 304]) {
   ok((await r.text()) === "the body", "a body is readable after a forced gc and a task boundary");
   ok(r.status === 201 && r.statusText === "Made" && r.headers.get("content-type") === "text/plain", "status, statusText and headers are kept");
   ok(JSON.stringify(r.headers.getSetCookie()) === JSON.stringify(["a=1; Path=/", "b=2; Path=/"]), "each set-cookie is kept, separately");
+}
+// ---- no cookie from a user-content host (the security review U1, C3): with redirects not followed, it throws; the app may set one
+{
+  const cookie = (status = 200) => new Response(status === 204 || status === 304 ? null : "x", { status, headers: { "set-cookie": "s=1; Path=/" } });
+  const K = "abcdefghijklmnopqrstuvwxyz".slice(0, 20) + "234567";
+  for (const url of ["https://files.test/c/x", "https://FILES.sagebrushusercontent.com/c/x", "https://run.sagebrushusercontent.dev/", "https://render.x.test/", `https://p-${K}.sagebrushusercontent.com/`, "https://tightfiles.test/p/x/t", new URL("https://files.test/u")]) {
+    const got = await dispatch(fake(cookie()), url, { redirect: "manual" }).catch((e) => e);
+    ok(got instanceof Error && /user-content host set a cookie/.test(got.message), `redirect manual: a Set-Cookie from ${String(url)} throws`);
+  }
+  ok((await dispatch(fake(cookie()), "https://files.test/e", { redirect: "error" }).catch((e) => e)) instanceof Error, "…redirect error too");
+  ok((await dispatch(fake(cookie()), new Request("https://files.test/r", { redirect: "manual" })).catch((e) => e)) instanceof Error, "…a Request that asks manual too");
+  ok((await dispatch(fake(cookie(302)), "https://files.test/a", { redirect: "manual" }).catch((e) => e)) instanceof Error, "…a files redirect that sets one");
+  for (const status of [204, 304]) ok((await dispatch(fake(cookie(status)), "https://files.test/", { redirect: "manual" }).catch((e) => e)) instanceof Error, `…a bodiless ${status}`);
+  ok((await dispatch(fake(new Response("x")), "https://files.test/", { redirect: "manual" })).status === 200, "a files answer without one passes");
+  for (const url of ["https://sagebrush.test/auth/x", "https://dev.sagebrush.space/", "https://p-short.sagebrushusercontent.com/", "https://myfiles.test/"]) {
+    const r = await dispatch(fake(cookie()), url, { redirect: "manual" }).catch((e) => e);
+    ok(r instanceof Response && r.headers.get("set-cookie") === "s=1; Path=/", `${url}: not a user-content host; its cookie is kept`);
+  }
+  // (followed: Miniflare's answer may be another host's, so it isn't checked; one call, init as given)
+  const calls = [];
+  const m = { dispatchFetch: async (u, i) => (calls.push(i), cookie()) };
+  const init = { method: "POST", body: "b" };
+  const got = await dispatch(m, "https://files.test/a", init);
+  ok(got.headers.get("set-cookie") === "s=1; Path=/" && calls.length === 1 && calls[0] === init, "redirects followed (the default): not checked, one call, its init as given");
+  ok((await dispatch(m, "https://files.test/a", { redirect: "follow" })).status === 200 && calls.length === 2, "…redirect follow said outright: the same");
 }
 
 console.log(`${count - failures}/${count} passed`);

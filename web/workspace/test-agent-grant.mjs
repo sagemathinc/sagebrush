@@ -201,7 +201,7 @@ ok(refused(await az("workspace.git_branch", { name: "fix" }, G(["/"]))), "agent-
   for (const [c, owner, want, what] of rows) { const got = branchRefusal(c, owner); ok(got === want, `branches: ${what} (${got})`); }
 }
 
-// ---- the base hashes' pages (daybreak2's ruling on Option A, astra's DATA amendment): exact JSON bytes
+// ---- the base hashes' pages (the hardening review's ruling on Option A, the correctness review's DATA amendment): exact JSON bytes
 {
   const h = "f".repeat(64), L = BRANCH_LIMITS;
   const pageOk = (pages) => pages.every((p) => jsonBytes(p) <= L.pageBytes);

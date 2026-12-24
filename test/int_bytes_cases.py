@@ -73,7 +73,7 @@ print(int.from_bytes(bytearray(b'\x00\x01') * 3000) % 99991, int.from_bytes([255
 
 
 # __bytes__ found and bound as a special method, a metaclass's for a class
-# (astra's CORR-E6D-1)
+# (the correctness review's CORR-E6D-1)
 class StaticBytes:
     @staticmethod
     def __bytes__():
@@ -129,7 +129,7 @@ for label, f in [('static', lambda: int.from_bytes(StaticBytes())), ('classmetho
 
 
 # signed's truth taken once, after byteorder's type and before its value
-# and before anything is read (astra's CORR-E6D-2)
+# and before anything is read (the correctness review's CORR-E6D-2)
 class BadBool:
     def __bool__(self):
         raise RuntimeError('bool')

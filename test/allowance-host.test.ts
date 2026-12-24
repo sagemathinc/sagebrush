@@ -444,7 +444,7 @@ test("scope bookkeeping is checked", () => {
   assert.throws(() => r.host.record("nb"), /no open scope/);
 });
 
-// CORR-PR118-1 (astra2): an earlier wall expiry, due but not yet seen (its callback delayed),
+// CORR-PR118-1 (the correctness review): an earlier wall expiry, due but not yet seen (its callback delayed),
 // is reconciled before a later steps or work event can latch a scope or fix the grace origin.
 test("CORR-PR118-1: a later steps event never hides an earlier wall expiry (same scope)", () => {
   const r = rig();

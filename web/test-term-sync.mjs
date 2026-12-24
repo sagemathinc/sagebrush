@@ -384,7 +384,7 @@ for (const at of ["cas:5->0", "cas:0->1", "cas:2->3"]) {
   ok(commits === 1 && err instanceof S.ProtocolError, `a zero-length write: committed exactly once; a duplicate continuation while it commits is refused (${commits} commits, ${err?.message})`);
 }
 {
-  // (S8, grader's #976 survivor: the page's own CAS checks the latch. CLOSED stored just before the check, its CANCELLED
+  // (S8, the test review's #976 survivor: the page's own CAS checks the latch. CLOSED stored just before the check, its CANCELLED
   // not yet (a page-side split): the answer is never published, STATE stays where it was)
   let page;
   page = new S.PageChannel(4, async () => ({ json: { ok: 1 } }), (pt) => {

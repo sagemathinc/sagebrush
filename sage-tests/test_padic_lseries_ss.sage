@@ -1,7 +1,7 @@
 # p-adic L-series at supersingular primes in Sage mode
 # (lib/_sage_padic_lseries.py): L_alpha(E, T) with coefficients in
 # Qp(alpha), alpha^2 - a_p alpha + p = 0, against a real Sage
-# (/scratch/sage-oracle/sage/sage).  Exceptions print their type.
+# (the local Sage oracle).  Exceptions print their type.
 def t(label, f):
     try:
         print(label, '->', f())

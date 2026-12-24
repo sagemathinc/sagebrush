@@ -1,9 +1,11 @@
 import test from "node:test";
+import { displayOrder, displayReport } from "./display-order";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { collect, ITEM_OUTPUT_MAX } from "../src/board-run";
 import { readNotebook } from "../src/notebook-run";
 import { hostOpenFlags } from "../src/runtime/modules";
 
@@ -21,6 +23,18 @@ const folder = () => realpathSync(mkdtempSync(join(tmpdir(), "sb-nbrun-")));
 const run = (dir: string, args: string[]) => spawnSync(process.execPath, [CLI, "notebook", "run", ...args], { cwd: dir, encoding: "utf8", timeout: 180_000 });
 const json = (r: { stdout: string }) => JSON.parse(r.stdout);
 const cell = (rep: any, id: string) => rep.cells.find((c: any) => c.id === id);
+
+for (const language of ["python", "sage"]) {
+  test(`notebook run: ${language} terminal report keeps print and display in order (#2818)`, () => {
+    const d = folder();
+    try {
+      writeFileSync(join(d, "display.ipynb"), nb(displayOrder.map(({ id, code }) => ({ id, src: code })), { metadata: { kernelspec: { name: language, language } } }));
+      const r = run(d, ["display.ipynb"]);
+      assert.equal(r.status, 0, r.stderr);
+      assert.equal(r.stdout.replace(/  \d+ ms\n/g, "\n"), displayReport + `display.ipynb: 3 ok (of 3 code cells, ${language})\n`);
+    } finally { rmSync(d, { recursive: true, force: true }); }
+  });
+}
 
 test("cells run in the order of what they read, a file beside the notebook imports, and the exit says all ok", () => {
   const d = folder();
@@ -65,20 +79,108 @@ test("the seed: a notebook without one gets one, --write keeps it, and the same 
   rmSync(d, { recursive: true, force: true });
 });
 
-test("--write: each cell's outputs, run time and the order cells finished in; a cell not run keeps nothing; the rest as read", () => {
+test("--write: each cell's outputs, run time and code position even for a cell not run; the rest as read", () => {
   const d = folder();
   const file = join(d, "w.ipynb");
-  writeFileSync(file, nb([{ id: "p", src: "print(y)" }, { id: "q", src: "y = 5" }, { id: "bad", src: "w = 1/0" }, { id: "after", src: "print(w)" }], { metadata: { custom: { keep: 1 } } }));
-  run(d, ["w.ipynb", "--write"]);
+  writeFileSync(file, nb([{ id: "p", src: "print(y)" }, { type: "markdown", src: "# test" }, { id: "q", src: "y = 5" }, { type: "raw", src: "raw" }, { id: "blank", src: "" }, { id: "bad", src: "w = 1/0" }, { id: "after", src: "print(w)" }], { metadata: { custom: { keep: 1 } } }));
+  const report = json(run(d, ["w.ipynb", "--write", "--json"]));
+  assert.deepEqual(report.cells.map((c: any) => [c.id, c.n]), [["p", 1], ["q", 2], ["blank", 3], ["bad", 4], ["after", 5]]);
   const saved = JSON.parse(readFileSync(file, "utf8"));
   const by = (id: string) => saved.cells.find((c: any) => c.id === id);
   assert.deepEqual(by("p").outputs, [{ output_type: "stream", name: "stdout", text: "5\n" }]);
-  assert.ok(by("q").execution_count < by("p").execution_count, "q finished before p, which reads it");
+  assert.deepEqual(saved.cells.map((c: any) => c.execution_count), [1, undefined, 2, undefined, 3, 4, 5]);
   assert.equal(typeof by("p").metadata.sagebrush.ms, "number");
-  assert.equal(by("bad").outputs[0].name, "stderr");
+  assert.equal(by("bad").outputs[0].output_type, "error");
+  assert.equal(by("bad").outputs[0].ename, "ZeroDivisionError");
   assert.deepEqual(by("after").outputs, []);
-  assert.equal(by("after").execution_count, null);
   assert.deepEqual(saved.metadata.custom, { keep: 1 });
+  rmSync(d, { recursive: true, force: true });
+});
+
+test("--write: NaN and Infinity in the file, as Python's json writes them, kept (#2891)", () => {
+  const d = folder();
+  const file = join(d, "n.ipynb");
+  writeFileSync(file, nb([{ id: "p", src: "print(5)" }]).replace('"metadata":{}', '"metadata":{"k":[NaN,-Infinity,"NaN",12345678901234567891,1e400],"sagebrush":{"numbers":{"x":"y"}}}'));
+  const r = run(d, ["n.ipynb", "--write"]);
+  assert.equal(r.status, 0, r.stderr);
+  const saved = readFileSync(file, "utf8");
+  assert.match(saved, /"k": \[\s*NaN,\s*-Infinity,\s*"NaN",\s*12345678901234567891,\s*1e400\s*\]/);
+  assert.doesNotMatch(saved, /"numbers"/); // (the page's own notes, never in a file: one that came with it is dropped)
+  assert.match(saved, /"5\\n"/);
+  rmSync(d, { recursive: true, force: true });
+});
+
+for (const mode of ["python", "sage"]) test(`--write: ${mode} SystemExit errors survive a second save, stderr still reported`, () => {
+  const exits = require("../../test/notebook-exits.cjs");
+  const d = folder(), file = join(d, "x.ipynb");
+  try {
+    const cells = [{ src: "import sys" }, ...exits.map(({ code }) => ({ src: code })), { src: "print('before', file=sys.stderr); sys.exit(1)" }];
+    writeFileSync(file, nb(cells, { metadata: { kernelspec: { name: mode, language: mode, display_name: mode } } }));
+    for (let pass = 0; pass < 2; pass++) {
+      const r = run(d, ["x.ipynb", "--write", "--json"]);
+      assert.equal(r.status, 1, r.stderr);
+      const saved = JSON.parse(readFileSync(file, "utf8")), report = json(r);
+      for (const [i, { code, error }] of exits.entries()) {
+        assert.deepEqual(saved.cells[i + 1].outputs, [error], code);
+        assert.equal(report.cells[i + 1].stderr, error.traceback.join("\n") + "\n", code);
+      }
+      assert.deepEqual(saved.cells.at(-1).outputs, [
+        { output_type: "stream", name: "stderr", text: "before\n" },
+        { output_type: "error", ename: "SystemExit", evalue: "1", traceback: ["SystemExit: 1"] },
+      ]);
+    }
+  } finally {
+    rmSync(d, { recursive: true, force: true });
+  }
+});
+
+test("the error label does not move the terminal cut or keep an oversized value", () => {
+  const text = "SystemExit: 1\n", exception = { ename: "SystemExit", evalue: "1" };
+  const kept = { run: 0, errors: true }, out: any[] = [];
+  collect(out, { stream: "stdout", text: "x".repeat(ITEM_OUTPUT_MAX - text.length) }, kept);
+  collect(out, { stream: "stderr", text, exception, mark: 1 }, kept);
+  assert.equal(kept.run, ITEM_OUTPUT_MAX);
+  assert.equal(out[1].text, text);
+  assert.deepEqual(out[1].exception, exception);
+  const cut: any[] = [];
+  collect(cut, { stream: "stderr", text: "S", exception, mark: 2 }, kept);
+  assert.equal(cut[0].text, "S");
+  assert.equal(cut[0].exception, undefined);
+});
+
+test("--write: a cell skipped after an error loses its old result and keeps its code position", () => {
+  const d = folder();
+  const file = join(d, "old.ipynb");
+  const doc = JSON.parse(nb([{ id: "bad", src: "w = 1/0" }, { id: "after", src: "w" }]));
+  doc.cells[1].execution_count = 7;
+  doc.cells[1].outputs = [{ output_type: "execute_result", execution_count: 7, data: { "text/plain": "42" }, metadata: {} }];
+  writeFileSync(file, JSON.stringify(doc));
+  const r = run(d, ["old.ipynb", "--write", "--json"]);
+  assert.equal(r.status, 1, r.stderr);
+  const after = cell(json(r), "after");
+  assert.equal(after.status, "not run");
+  assert.match(after.error, /cell 1, which it depends on, raised an error/);
+  assert.equal(after.n, 2);
+  assert.deepEqual(after.outputs, []);
+  const saved = JSON.parse(readFileSync(file, "utf8")).cells[1];
+  assert.equal(saved.execution_count, 2);
+  assert.deepEqual(saved.outputs, []);
+  rmSync(d, { recursive: true, force: true });
+});
+
+test("--write: display() keeps text/plain between stdout streams in Python and Sage (#2818)", () => {
+  const d = folder();
+  const file = join(d, "display.ipynb");
+  for (const language of ["python", "sage"]) {
+    writeFileSync(file, nb([{ id: "d", src: "print('left', end='')\ndisplay(3)\nprint('right')" }], { metadata: { kernelspec: { name: language, language } } }));
+    const r = run(d, ["display.ipynb", "--write"]);
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(JSON.parse(readFileSync(file, "utf8")).cells[0].outputs, [
+      { output_type: "stream", name: "stdout", text: "left" },
+      { output_type: "display_data", data: { "text/plain": "3" }, metadata: {} },
+      { output_type: "stream", name: "stdout", text: "right\n" },
+    ], language);
+  }
   rmSync(d, { recursive: true, force: true });
 });
 
@@ -381,7 +483,14 @@ test("os.open's flags (Linux's numbers, as the os module names them) reach the h
   const host = require("node:fs").constants;
   // (on every platform, each named flag reaches this host as its own constant)
   for (const [bit, name] of [[64, "O_CREAT"], [512, "O_TRUNC"], [1024, "O_APPEND"], [128, "O_EXCL"], [1, "O_WRONLY"], [2, "O_RDWR"]] as [number, string][]) assert.equal(hostOpenFlags(bit, host), host[name], name);
-  if (process.platform === "linux") for (const f of [0, 1, 2, 65, 193, 577, 1089, 2048, 65536, 131072]) assert.equal(hostOpenFlags(f, host), f, String(f));
+  // (on Linux each bit is this host's own constant: x86-64's numbers are the os module's, so they pass as they are;
+  // aarch64's O_DIRECTORY and O_NOFOLLOW differ, 0x4000 and 0x8000)
+  const named: [number, string][] = [[1, "O_WRONLY"], [2, "O_RDWR"], [64, "O_CREAT"], [128, "O_EXCL"], [512, "O_TRUNC"], [1024, "O_APPEND"], [2048, "O_NONBLOCK"], [65536, "O_DIRECTORY"], [131072, "O_NOFOLLOW"]];
+  const own = (f: number) => named.reduce((acc, [bit, name]) => (f & bit ? acc | host[name] : acc), 0);
+  if (process.platform === "linux") for (const f of [0, 1, 2, 65, 193, 577, 1089, 2048, 65536, 131072]) {
+    assert.equal(hostOpenFlags(f, host), own(f), String(f));
+    if (process.arch === "x64") assert.equal(hostOpenFlags(f, host), f, `${f} as it is`);
+  }
   for (const bad of [4, 8, 0x40000000]) assert.throws(() => hostOpenFlags(bad, mac), (e: any) => e.code === "EINVAL", String(bad));
 });
 

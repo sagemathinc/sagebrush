@@ -1,7 +1,7 @@
 // Line 3 of the site asset budget (scripts/site-asset-budget.mjs): the DEV bootstrap's own bytes, measured on an
 // identifier-stable measuring variant of the page (not shipped), and cross-checked against the shipped DEV-minus-PROD
-// delta. The frozen case document is line-3 case r4 (sha256 2f4170f1…e422), jointly frozen by the grader and
-// daybreak2; its section numbers are cited below.
+// delta. The frozen case document is line-3 case r4 (sha256 2f4170f1…e422), jointly frozen by the test review and
+// the hardening review; its section numbers are cited below.
 //
 // The measuring variant is web/build.ts with SAGEBRUSH_MEASURE_IDS=keep: the app bundle minified for whitespace and
 // syntax but NOT identifiers, so the DEV page's script is the PROD page's script with the DEV-only code inserted
@@ -33,8 +33,10 @@ import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
-export const PINS = { bun: "1.4.4", typescript: "5.9.3", node: "v24.21.0", zlib: "1.3.2.1-motley-8002e91" };
-// (§2: computed by tolerances-r2.py from the 26-commit Node 24.21.0 calibration, line3-calib-n24, kind base)
+export const PINS = { bun: "1.4.4", typescript: "5.9.3", node: "v24.22.3", zlib: "1.3.2.1-motley-285e94b" };
+// (§2: computed by tolerances-r2.py from the 26-commit Node 24.21.0 calibration, line3-calib-n24, kind base. Node
+//  24.22.3, the security bump of issue 13223, moved zlib from 1.3.2.1-motley-8002e91 to 1.3.2.1-motley-285e94b; its
+//  gzip-9 output was byte-identical to 24.21.0's on all 3082 files of one full build, so the block stands)
 export const BASE_BLOCK = Object.freeze({
   fragment: { raw: 2589, gzip: 1331 },
   gapRaw: 219,

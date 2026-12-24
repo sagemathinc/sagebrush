@@ -1,0 +1,66 @@
+1 (x+I/10)^2 CC [(-0.100000000949766*I, 1), (-0.0999999990502336*I, 1)]
+1 x^6(x+I/10)^2 CC [(0.000000000000000, 6), (-0.100000000949766*I, 1), (-0.0999999990502336*I, 1)]
+1 (x+I)^2 CC [(-1.00000000000000*I, 2)]
+1 (x-I)*(x+I) CC [(-1.00000000000000*I, 1), (1.00000000000000*I, 1)]
+3 s^2-RR(0.5) RR [(-0.707106781186548, 1), (0.707106781186548, 1)]
+3 s-sqrt(2) RR [(1.41421356237310, 1)]
+3 s-pi RR [(3.14159265358979, 1)]
+3 s^2-2 RR [(-1.41421356237310, 1), (1.41421356237310, 1)]
+3 s^2-sqrt(3) CC [(-1.31607401295249, 1), (1.31607401295249, 1)]
+4 x+2^1100*I CC [(-1.35829852904939e331*I, 1)]
+4 2^300*x+I CC [(-4.90909346529773e-91*I, 1)]
+5 x^8(x+I/2^196) QQbar [(True, False, 8), (False, True, 1)]
+5 x^8(x+I/2^197) QQbar [(True, False, 8), (False, True, 1)]
+5 x+I CC [(-1.00000000000000*I, 1)]
+5 x+I RR TypeError
+r2 (s-sqrt(3))^2 RR [(1.73205079774728, 1), (1.73205081739047, 1)]
+r2 (s-sqrt(3))^2 RR no mult [1.73205079774728, 1.73205081739047]
+r2 (s-sqrt(3))*(s-sqrt(3)) RR [(1.73205079774728, 1), (1.73205081739047, 1)]
+r2 s^2-2*sqrt(3)*s+3 RR []
+r2 (s-sqrt(2))^2 RR []
+r2 s^2-2*sqrt(2)*s+2 RR [(1.41421354583731, 1), (1.41421357890888, 1)]
+r2 (s-sqrt(2)*sqrt(3))^2 RR [(2.44948972778302, 1), (2.44948975778334, 1)]
+r2 (2*s-sqrt(3))^2 RR [(0.866025398873642, 1), (0.866025408695235, 1)]
+r2 (sqrt(3)*s-1)^2 RR [(0.577350265915761, 1), (0.577350272463490, 1)]
+r2 s*(s-sqrt(3))^2 RR [(0.000000000000000, 1), (1.73205079774728, 1), (1.73205081739047, 1)]
+r2 (s-sqrt(3))^3 RR [(1.73206483598138, 1)]
+r2 (s-sqrt(3))^4 RR [(1.73178247011722, 1), (1.73231918469083, 1)]
+r2 (s-pi)^2 RR []
+r2 (s-sqrt(5))^2 RR []
+r2 (s-1/10)^2 RR [(0.0999999990502336, 1), (0.100000000949766, 1)]
+r2 s-pi QQbar TypeError
+r2 s^2-pi QQbar TypeError
+r2 s-RR(0.5) QQbar TypeError
+r2 s-sqrt(2) QQbar [(1.414213562373095?, 1)]
+r2 s-sqrt(2) QQbar parent [Algebraic Field]
+r2 (s-sqrt(2))^2 QQbar [(1.414213562373095?, 2)]
+r2 s-sqrt(2)*sqrt(3) QQbar [(2.449489742783178?, 1)]
+r2 s^2-sqrt(2) QQbar [(-1.189207115002722?, 1), (1.189207115002722?, 1)]
+r3 str RR [(1.73205080756888, 1)]
+r3 str CC [(1.73205080756888, 1)]
+r3 str QQbar [(1.414213562373095?, 1)]
+r3 str RR mult False [-1.41421356237310, 1.41421356237310]
+r3 sqrt2 s^3 QQbar [(0, 3)]
+r3 sqrt2 s^3 QQbar nomult [0]
+r3 s^3-sqrt2 QQbar count 3
+r3 s^3-sqrt2 QQbar values [(-0.56123102, -0.97208065, 1), (-0.56123102, 0.97208065, 1), (1.1224620, 0.00000000, 1)]
+r3 cos(pi/7)*s QQbar [(0, 1)]
+r3 s-cos(pi/7) QQbar value [(0.900968867902419, 1)]
+r3 s-pi QQbar TypeError
+r3 s-pi-sqrt2 QQbar TypeError
+r3 s-0.5 QQbar TypeError
+r3 pi*s^3 QQbar TypeError
+r4 s-log(2) QQbar TypeError
+r4 s-sin(1) QQbar TypeError
+r4 s-cos(1) QQbar TypeError
+r4 s-exp(1) QQbar refused
+r4 log(2)*s QQbar TypeError
+r4 s^3-log(2) QQbar TypeError
+r4 s^2-sin(1) QQbar TypeError
+r4 s-sin(sqrt2*pi) QQbar TypeError
+r4 s-sqrt2^pi QQbar TypeError
+r4 s-log(2)+sqrt2 QQbar TypeError
+r4 s-tan(pi/5) QQbar value [(0.726542528005361, 1)]
+r4 s-2^(1/3)-cos(pi/7) QQbar value [(2.16088991779729, 1)]
+r4 sqrt2 s^3 QQbar [(0, 3)]
+r4 cos(pi/7)*s QQbar [(0, 1)]

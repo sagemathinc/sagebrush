@@ -61,7 +61,7 @@ const shareFolder = async (path) => {
   await until("document.querySelector('#sbfolderdlg')?.open");
   return items;
 };
-const ready = () => until("(() => { const d = document.querySelector('#sbfolderdlg'); return !!d && !/^Checking|^Listing/.test(d.querySelector('[role=status]').textContent); })()", 60000);
+const ready = () => until("(() => { const d = document.querySelector('#sbfolderdlg'); return !!d && !/^(Checking|Listing|Finding)/.test(d.querySelector('[role=status]').textContent); })()", 60000);
 const rows = () => ev("[...document.querySelectorAll('#sbfolderdlg .row input')].map((i) => [i.dataset.rel, i.checked])");
 const upload = async () => {
   await ev("(() => { document.querySelector('#sbfolderdlg .links').textContent = ''; [...document.querySelectorAll('#sbfolderdlg button')].find((b) => b.textContent === 'Upload').click(); return 1; })()");
@@ -85,7 +85,7 @@ try {
   await make("/Book/helper.py", bytes("X = 1\n"));
   await make("/Book/.env", bytes("FRED_API_KEY=see-your-account\n"));
   await make("/Book/qrpm_funcs.py", bytes(`import os\n\napi_key = '${HEX32}'\n`));
-  await make("/Book/keys.ipynb", `{ name: "keys", mode: "python", cells: [{ id: "c1", type: "code", code: "print(1)" }, { id: "c2", type: "code", code: ${J("import os\ntoken = 'Zm9vYmFyQmF6UXV4MTIzNDU2Nzg5MGFi'")} }] }`);
+  await make("/Book/keys.ipynb", `{ name: "keys", mode: "python", cells: [{ id: "m", type: "markdown", code: "# Notes" }, { id: "c1", type: "code", code: "print(1)" }, { id: "c2", type: "code", code: ${J("import os\ntoken = 'Zm9vYmFyQmF6UXV4MTIzNDU2Nzg5MGFi'")} }] }`);
   await make("/Solo/only.ipynb", nb("only", "print(1)"));
   await make("/notes.txt", bytes("a note\n"));
   const fid = await ev(`${W}.stat("/Book").then((e) => e.fid)`);
@@ -177,7 +177,7 @@ try {
   chrome.kill();
   await dev.close();
   await sleep(300);
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 console.log(failures ? `${failures} failed` : "all passed");
 process.exit(failures ? 1 : 0);

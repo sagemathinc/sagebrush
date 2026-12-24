@@ -1,0 +1,76 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{Math 214: Real Analysis}
+\chead{Homework 4}
+\rhead{Due Friday}
+\cfoot{\thepage}
+
+\theoremstyle{definition}
+\newtheorem{problem}{Problem}
+\newtheorem*{hint}{Hint}
+\theoremstyle{remark}
+\newtheorem*{remark}{Remark}
+
+\newenvironment{solution}{\begin{proof}[Solution]}{\end{proof}}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\abs}[1]{\left\lvert #1 \right\rvert}
+
+\begin{document}
+
+\noindent\textbf{Name:} \underline{\hspace{2.5in}} \hfill \textbf{Collaborators:} \underline{\hspace{2in}}
+
+\section*{Instructions}
+Write complete proofs. You may cite theorems from lecture by name.
+
+\begin{problem}\label{prob:seq}
+Let $(a_n)_{n\in\N}$ be a sequence of real numbers.
+\begin{enumerate}[label=(\alph*)]
+  \item Prove that if $a_n \to L$, then $\abs{a_n} \to \abs{L}$.
+  \item Is the converse true? Give a proof or a counterexample.
+  \item Suppose $a_n \ge 0$ for all $n$ and $a_n \to L$. Show that $L \ge 0$.
+\end{enumerate}
+\end{problem}
+
+\begin{solution}
+\begin{enumerate}[label=(\alph*)]
+  \item By the reverse triangle inequality, $\bigl\lvert \abs{a_n} - \abs{L} \bigr\rvert \le \abs{a_n - L}$.
+  \item No: $a_n = (-1)^n$ has $\abs{a_n} \to 1$ but does not converge.
+  \item If $L<0$, take $\varepsilon = -L/2$; then $a_n < L/2 < 0$ for large $n$, a contradiction.
+\end{enumerate}
+\end{solution}
+
+\begin{problem}
+Prove that $\sqrt{2}$ is irrational.
+\end{problem}
+
+\begin{hint}
+Suppose $\sqrt 2 = p/q$ in lowest terms and look at the parity of $p$.
+\end{hint}
+
+\begin{problem}
+For each series, decide whether it converges. Justify your answers.
+\begin{enumerate}[label=\roman*., leftmargin=*, itemsep=0.5em]
+  \item $\displaystyle\sum_{n=1}^\infty \frac{1}{n^2}$
+  \item $\displaystyle\sum_{n=1}^\infty \frac{(-1)^n}{n}$
+  \item $\displaystyle\sum_{n=1}^\infty \frac{n!}{n^n}$
+\end{enumerate}
+\end{problem}
+
+\begin{remark}
+Problem~\ref{prob:seq}(b) shows that absolute values lose information about convergence.
+\end{remark}
+
+\begin{problem}[Bonus]
+Let $f\colon \R\to\R$ satisfy $f(x+y) = f(x) + f(y)$ for all $x,y$, and suppose $f$ is continuous.
+Show that $f(x) = cx$ for some constant $c$.
+\end{problem}
+
+\end{document}

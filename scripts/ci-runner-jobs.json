@@ -4,8 +4,10 @@
   "workflow": ".github/workflows/ci.yml",
   "events": [
     "merge_group",
-    "push refs/heads/master"
+    "push refs/heads/master",
+    "pull_request"
   ],
+  "_pull_request": "pull_request: this repository's own pull requests only (head and base repository this one, head not a fork; the hook checks the payload), under SB_CI_RUNNER_PR, a second label with its own pool and budget; a fork's or a deleted fork's stays on GitHub's runners. William, Dec 1 2026; the coordinator's approval, Dec 3 2026.",
   "jobs": [
     "census",
     "changes",
@@ -13,19 +15,14 @@
     "ci",
     "conformance",
     "engine-clippy",
-    "engine-cpython",
-    "engine-language",
     "engine-modes",
-    "engine-node",
     "engine-rust",
     "engine-unsafe-sweep",
     "engine-wasm",
     "examples",
     "examples-census",
-    "export-controls",
     "interrupt-matrix",
     "language-node",
-    "lookalike-controls",
     "modes",
     "mpmath-suite",
     "node-tests",
@@ -42,9 +39,31 @@
     "web-sync",
     "web-sync-ops"
   ],
+  "_pr_head_prefix": "pr_head_prefix: a job listed here runs on the pool for pull_request only when the pull request's head branch starts with one of its prefixes (the hook reads pull_request.head.ref from the payload). Empty since the Q7-PR draft (Dec 15 2026, pending SEC and William): checks and web-browser take the PR pool for a train's batch/* pull request under SB_CI_Q7_SPOT == 'on', and for this repository's own ordinary pull requests under SB_CI_Q7_PR_SPOT == 'on' with SB_CI_RUNNER_PR = sagebrush-spot-pr; fork pull requests stay on GitHub's runners (the fork clause, and the hook's own-repository check).",
+  "pr_head_prefix": {},
   "not_for": {
     "wasm-modules": [
       "push refs/heads/master"
     ]
+  },
+  "_github_shards": "github_shards: a listed job's matrix shards that always run on GitHub's ubuntu-24.04, for every event and whatever the variables say; ci.yml's runs-on decides it, the hook doesn't read it. web-sync's hosted-portable: the self-hosting suite's disk tests need an ext4 with a journal, and our machines' job disk has none.",
+  "github_shards": {
+    "web-sync": [
+      "hosted-portable"
+    ]
+  },
+  "workflows": {
+    ".github/workflows/app.yml": {
+      "jobs": [
+        "app-ci",
+        "page",
+        "wasm-changes",
+        "wasm-modules"
+      ],
+      "events": [
+        "merge_group",
+        "pull_request"
+      ]
+    }
   }
 }

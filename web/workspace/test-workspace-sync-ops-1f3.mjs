@@ -1,5 +1,5 @@
 // ci: web-sync-ops order=130 runner=bun chrome
-// astra's probes on sync-ops 1f30ccaa (CORR-1F3-1: ownership checked before any re-adoption, so a replay after an
+// the correctness review's probes on sync-ops 1f30ccaa (CORR-1F3-1: ownership checked before any re-adoption, so a replay after an
 // unmoved adoption committed makes no second entry; the cursor across a close and reopen), with their cases in
 // astra-1f3-cases.js:
 //   CHROME=google-chrome bun web/workspace/test-workspace-sync-ops-1f3.mjs
@@ -61,7 +61,7 @@ try {
   chrome.kill();
   server.stop(true);
   await sleep(200);
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   rmSync(site, { recursive: true, force: true });
 }
 process.exit(code);

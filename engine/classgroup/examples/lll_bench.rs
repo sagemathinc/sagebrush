@@ -16,6 +16,10 @@ fn main() {
         .filter(|l| !l.trim().is_empty())
         .map(|l| l.split_whitespace().map(|x| x.parse::<BigInt>().unwrap()).collect())
         .collect();
+    // FEED: the feeding step in bits (tuning; unset: the default rule)
+    if let Ok(v) = std::env::var("FEED") {
+        sagebrush_poly::l2::FEED_STEP_TUNE.store(v.parse().unwrap(), std::sync::atomic::Ordering::Relaxed);
+    }
     let t = Instant::now();
     let out: Vec<Vec<BigInt>> = match mode.as_str() {
         "poly" => {
@@ -29,7 +33,11 @@ fn main() {
         "l2" | "l2proof" => {
             let (r, rep) = sagebrush_poly::l2::l2_report(rows, mode == "l2proof");
             let rungs: Vec<String> = rep.rungs.iter().map(|(k, s)| format!("{k}:{s:.4}")).collect();
-            eprintln!("REPORT rungs {} check {} check_secs {:.4}", rungs.join(","), rep.check, rep.check_secs);
+            let mut h = [0usize; 10];
+            for &f in &rep.feed {
+                h[f as usize] += 1;
+            }
+            eprintln!("REPORT rungs {} check {} check_secs {:.4} feed {:?}", rungs.join(","), rep.check, rep.check_secs, h);
             r.map_err(|e| format!("{:?}", e.0)).unwrap()
         }
         // the fast rung alone (no escalation), then which check proves it (proved_by's whole chain)

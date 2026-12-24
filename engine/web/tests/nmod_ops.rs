@@ -233,6 +233,25 @@ fn preq(f: &str, a: &[u64], b: &[u64], p: u64) -> String {
 }
 
 #[test]
+fn classical_division_near_two_to_the_32() {
+    // the classical rows' Barrett path (moduli below 2^32) at its top, and
+    // the Shoup path just above it: divisors or quotients shorter than
+    // the Newton cutoff (60), gcds of at most 1000 coefficients (Euclid)
+    let mut s = 3232u64;
+    for p in [4294967291u64, 4294967279, 2147483647, 4294967311] {
+        for (la, lb) in [(2, 2), (9, 3), (59, 59), (120, 59), (59, 30), (300, 7), (61, 2), (1000, 999)] {
+            let (a, b) = (poly(&mut s, la, p), poly(&mut s, lb, p));
+            let (q, r) = naive_divrem(&a, &b, p);
+            let got = ok(&preq("nmod_poly_divrem", &a, &b, p));
+            assert_eq!((uncsv(got["q"].as_str().unwrap()), uncsv(got["r"].as_str().unwrap())), (q, r), "p={p} {la} {lb}");
+            let g = poly(&mut s, 1 + la.min(lb) / 2, p);
+            let (ga, gb) = (naive_mul(&a, &g, p), naive_mul(&b, &g, p));
+            assert_eq!(uncsv(ok(&preq("nmod_poly_gcd", &ga, &gb, p)).as_str().unwrap()), naive_gcd(&ga, &gb, p), "p={p} {la} {lb}");
+        }
+    }
+}
+
+#[test]
 fn polys_match_schoolbook() {
     let before = stats();
     let mut s = 4242u64;
@@ -247,6 +266,12 @@ fn polys_match_schoolbook() {
             let g = poly(&mut s, 1 + la / 3, p);
             let (ga, gb) = (naive_mul(&a, &g, p), naive_mul(&b, &g, p));
             assert_eq!(uncsv(ok(&preq("nmod_poly_gcd", &ga, &gb, p)).as_str().unwrap()), naive_gcd(&ga, &gb, p), "p={p} {la} {lb}");
+        }
+        // the half-gcd (both inputs longer than 1000), with a common factor
+        for (la, lb, lc) in [(1001, 1001, 1), (1500, 1200, 400), (2500, 1001, 900)] {
+            let g = poly(&mut s, lc, p);
+            let (ga, gb) = (naive_mul(&poly(&mut s, la - lc + 1, p), &g, p), naive_mul(&poly(&mut s, lb - lc + 1, p), &g, p));
+            assert_eq!(uncsv(ok(&preq("nmod_poly_gcd", &ga, &gb, p)).as_str().unwrap()), naive_gcd(&ga, &gb, p), "p={p} {la} {lb} {lc}");
         }
         // equal operands, constants, an exact quotient
         let a = poly(&mut s, 100, p);
@@ -309,7 +334,7 @@ fn caps_and_refusals() {
     // coefficient counts: cap and cap + 1; a zero polynomial is the caller's
     let ones = |n: usize| vec!["1"; n].join(",");
     let req = |f: &str, la: usize, lb: usize| format!(r#"{{"fn":"{}","p":"7","a":"{}","b":"{}"}}"#, f, ones(la), ones(lb));
-    for (f, cap) in [("nmod_poly_mul", MUL_MAX_LEN), ("nmod_poly_divrem", DIV_MAX_LEN), ("nmod_poly_gcd", GCD_MAX_LEN)] {
+    for (f, cap) in [("nmod_poly_mul", MUL_MAX_LEN), ("nmod_poly_divrem", DIV_MAX_LEN), ("nmod_poly_gcd", GCD_MAX_LEN), ("nmod_poly_resultant", GCD_MAX_LEN)] {
         assert!(err(&req(f, cap + 1, 1)).contains("coefficients, more than"), "{f}");
         assert!(err(&req(f, 1, cap + 1)).contains("coefficients, more than"), "{f}");
         assert!(err(&format!(r#"{{"fn":"{}","p":"7","a":"","b":"1"}}"#, f)).contains("zero polynomial"), "{f}");
@@ -348,4 +373,16 @@ fn last_fn_decides() {
     // malformed: serde's error
     let e = err(&format!(r#"{{"fn":"nmod_echelon","x":"{}""#, "0".repeat(ECH_MAX_REQUEST)));
     assert!(!e.contains("the request has"), "{}", e);
+}
+
+#[test]
+fn resultant() {
+    let op = "nmod_poly_resultant";
+    let (a, b) = (&[1, 3, 0, 0, 0, 2], &[96, 0, 0, 3]);
+    assert_eq!(ok(&preq(op, a, b, 101)), "10");
+    assert_eq!(ok(&preq(op, b, a, 101)), "91");
+    for p in [100, 9223372036854775837] {
+        let _ = err(&preq(op, a, b, p));
+    }
+    let _ = err(&preq(op, &[101], b, 101));
 }

@@ -1,6 +1,6 @@
 // Type-level pins of web/workspace/checkpoint.ts (tsconfig.web.json checks this file; nothing imports it): an accepted
 // batch is made only by acceptedBatch, so a local or unsent row, or a plain object shaped like a batch, can't be passed
-// where the exact cut, an install or the coverage rule want accepted history (BH-0b-2 map r2, the grader's pin).
+// where the exact cut, an install or the coverage rule want accepted history (BH-0b-2 map r2, the test review's pin).
 import type { Patch } from "patchflow";
 import { acceptedBatch, exactCut, checkCheckpoint, type AcceptedBatch, type Descriptor } from "./checkpoint.ts";
 import type { DocCodec } from "patchflow";

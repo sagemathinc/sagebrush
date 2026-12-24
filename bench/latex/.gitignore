@@ -3,3 +3,4 @@ results/*/*.pdf
 results/*/*.html
 results/*/*.preview.txt
 results/*/*.check.json
+corpus-large.licenses.md

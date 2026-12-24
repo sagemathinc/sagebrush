@@ -1,4 +1,4 @@
-# Copied unchanged from CPython 3.14 Lib/copy.py (PSF License; see cdn/LICENSE-CPython.txt).
+# Adapted from CPython 3.14 Lib/copy.py (PSF License; see cdn/LICENSE-CPython.txt).
 """Generic (shallow and deep) copying operations.
 
 Interface summary:
@@ -70,6 +70,8 @@ def copy(x):
 
     if cls in _copy_atomic_types:
         return x
+    if cls is bytearray:
+        return bytearray(x)
     if cls in _copy_builtin_containers:
         return cls.copy(x)
 
@@ -106,7 +108,7 @@ _copy_atomic_types = {types.NoneType, int, float, bool, complex, str, tuple,
           types.BuiltinFunctionType, types.EllipsisType,
           types.NotImplementedType, types.FunctionType, types.CodeType,
           weakref.ref, super}
-_copy_builtin_containers = {list, dict, set, bytearray}
+_copy_builtin_containers = {list, dict, set}
 
 def deepcopy(x, memo=None, _nil=[]):
     """Deep copy operation on arbitrary Python objects.
@@ -204,7 +206,11 @@ def _deepcopy_dict(x, memo, deepcopy=deepcopy):
     return y
 d[dict] = _deepcopy_dict
 
-def _deepcopy_method(x, memo): # Copy instance methods
+def _deepcopy_method(x, memo, _builtin=types.MethodDescriptorType): # Copy instance methods
+    # (Sagebrush: a built-in type's method, r.random say, is a "method" here
+    # too; CPython's is a builtin_function_or_method, its own copy)
+    if type(x.__func__) is _builtin:
+        return x
     return type(x)(x.__func__, deepcopy(x.__self__, memo))
 d[types.MethodType] = _deepcopy_method
 

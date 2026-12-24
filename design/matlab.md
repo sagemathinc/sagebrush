@@ -23,7 +23,12 @@ and runs on a runtime library with MATLAB's semantics:
   - **lib/_matlab_numeric_more.py**: rref, nextpow2, cumtrapz, unwrap, deg2rad,
     rad2deg, cart2pol and pol2cart, loaded lazily (stubs in lib/_matlab.py import it
     on the first call, so it is in the matlab-more chunk, not MATLAB mode's start);
-  - **lib/_matlab_data.py**: data analysis and signals (filter, conv2,
+  - **lib/_matlab_matfun.py**: sqrtm, logm and funm's work and expm's triangular
+    case (the complex Schur form, the Bjorck-Hammarling square root, inverse scaling
+    and squaring, Schur-Parlett), imported inside those built-ins' bodies on the first
+    call, so it is in its own lazy chunk, matlab-matfun, not MATLAB mode's start;
+  - **lib/_matlab_data.py** (lazy, its own chunk matlab-data: stubs in lib/_matlab.py
+    import it on the first call): data analysis and signals (filter, conv2,
     gradient, del2, detrend, cov, corrcoef, prctile, quantile and the
     moving statistics). The moving statistics' `'Endpoints'` value or
     `'fill'` supplies the nonexisting elements, which take part in each
@@ -31,21 +36,28 @@ and runs on a runtime library with MATLAB's semantics:
     `'omitnan'`, filled NaNs are left out). For a vector and no `dim`,
     quantile and prctile return `p`'s orientation ("the same length as
     p"; only generated code follows the data's);
-  - **lib/_matlab_ode.py**: odeset, odeget, ode45, ode23 and deval:
+  - **lib/_matlab_ode.py** (lazy, its own chunk matlab-ode: stubs in lib/_matlab.py
+    import it on the first call): odeset, odeget, ode45, ode23 and deval:
     the Dormand-Prince (1980) and Bogacki-Shampine (1989) pairs, with
     Shampine's (1986) interpolant for ode45 and cubic Hermite
     interpolation for ode23; the step size control is SciPy's (BSD, from
     Hairer, Norsett and Wanner II.4; see NOTICE.md), Sagebrush's choice,
     so steps and Stats counts differ from MATLAB's published ones while
     solutions agree to the tolerances; the error test is odeset's
-    documented one. Also Sagebrush's own: RelTol raised to 100*eps,
+    documented one. ode23's first step is refused where
+    its slopes are those of a decay y' = L (y - c) and its error on
+    that decay is above the tolerance, unless InitialStep is given: the
+    pair's own estimate is 0 at h = 1/L, where the rule for the
+    starting step lands on a fast decay (design/scipy-deviations.md has
+    the proof). Also Sagebrush's own: RelTol raised to 100*eps,
     events located by regula falsi on the interpolant, the smallest step
     (100 spacings of the floating-point numbers at t, so that a step
     cannot straddle a pole where the error estimates of its two sides
     cancel) and the warning when a step must be smaller, a plot after (not during) the
     integration when there is no output, and sol.idata's contents. Mass,
     NonNegative and the DAE options are refused;
-  - **lib/_matlab_funfun.py**: function functions: the optimization options
+  - **lib/_matlab_funfun.py** (lazy, its own chunk matlab-funfun: stubs in lib/_matlab.py
+    import it on the first call): function functions: the optimization options
     (optimset, optimget, from their documentation pages: the eight
     documented options, each solver's documented defaults, a default that
     depends on the problem left empty for the solver to apply) and the
@@ -63,7 +75,11 @@ and runs on a runtime library with MATLAB's semantics:
     vectorized adaptive Gauss-Kronrod quadrature (2008), with the (7, 15)
     pair computed for Sagebrush from its definition; integral2 and
     integral3 iterate it;
-  - **lib/_matlab_eigs.py**: eigs, a direct (thick) Ritz-vector
+  - **lib/_matlab_linalg.py** and **lib/_matlab_poly.py** (lazy, in the chunk
+    matlab-numeric): the matrix factorizations, and the polynomial, interpolation
+    and counting functions
+  - **lib/_matlab_eigs.py** (lazy, its own chunk matlab-eigs: a stub in lib/_matlab.py
+    imports it on the first call): eigs, a direct (thick) Ritz-vector
     restarted Arnoldi method, the Lanczos form for a Hermitian operator,
     with the interface of its documentation page. The Arnoldi extension and
     the Ritz estimate follow Lehoucq and Sorensen (Rice CAAM TR94-13,
@@ -78,7 +94,9 @@ and runs on a runtime library with MATLAB's semantics:
     double, the order for a numeric sigma (nearest first), which the page
     leaves open, IsSymmetricDefinite required for a sparse B of more than
     2000 rows, and the messages;
-  - **lib/_matlab_more.py**: split, join and replace, dec2bin, dec2hex, bin2dec
+  - **lib/_matlab_sets.py**, **lib/_matlab_random.py** (lazy, in the chunk matlab-arrays) and **lib/_matlab_str2num.py**
+    (lazy, in matlab-text): the set functions, the random numbers and str2num
+  - **lib/_matlab_more.py** (lazy, in the chunk matlab-text): split, join and replace, dec2bin, dec2hex, bin2dec
     and hex2dec, sub2ind and ind2sub, and mat2cell, from their
     documentation pages. Negative numbers in dec2bin and dec2hex are two's
     complement in the narrowest of 8, 16, 32 and 64 bits holding every
@@ -86,6 +104,19 @@ and runs on a runtime library with MATLAB's semantics:
     the pages leave open is refused (Not yet);
   - lib/_matlab_sparse.py, lib/_matlab_mat.py and lib/_matlab_plot.py
     (below).
+
+**Where new built-ins go (ruling, December 15, 2026).** MATLAB mode's start
+(the matlab chunk, `engine/lib/matlab.pre`) holds only what starting needs.
+A new family of MATLAB functions goes in its own lib module, which no start
+module imports at module level: its built-ins import it on the first call.
+The module gets its own lazy group in web/lib-chunks.mts (`matlab-<family>`,
+as matlab-lu and matlab-matfun are), with rows in web/test-lib-chunks.mjs
+(its files and only they, sources only, fetched by no start) and a test that
+its built-ins import it on first use (as test/matlab-matfun-lazy.test.ts
+does). Then using one family doesn't fetch the others, and growing one
+doesn't spend matlab-more's or the start's size budget. Nothing new goes in
+the start set, `_matlab.py` or matlab-more's existing modules unless starting
+needs it.
 
 ## The translator
 
@@ -164,7 +195,18 @@ built so far.
 - `varargin` and `varargout` are cells, and `nargin` and `nargout` are
   numbers;
 - local functions anywhere in the file are defined before the script's
-  statements run.
+  statements run;
+- **nested functions** (in a file whose functions end with `end`) are Python
+  closures, defined first in their parent's body. A variable a nested
+  function uses is shared, as a `nonlocal`, when a function it is nested in
+  has it: as an argument or output, by assigning it, or by reading a name a
+  nested function assigns. Otherwise, as are its own arguments and outputs,
+  it is the nested function's own, and so is `ans` (a parent's `ans` is
+  unchanged by its nested functions' expression statements, and a nested
+  function can't read its parent's, as MATLAB R2026b's rows show). Handles
+  to nested functions keep the variables of the call that made them. A file
+  is read with nesting first; if that fails, as a file whose functions don't
+  end with `end`, where each `function` begins the next one.
 
 **Anonymous functions** capture copies of the variables they use when they
 are made (`@(x) x + a`), as MATLAB does. They print as MATLAB writes them
@@ -213,7 +255,8 @@ ones, but not `KeyboardInterrupt` (Ctrl-C) or `SystemExit`.
   - **linear algebra** (`_mat`/`_unmat`): `\`, `/`, `inv`, `eig`, `lu`,
     `qr` and `chol` on non-symmetric input, in test_linalg;
   - **later** `.mat` files and plotting, which are not done yet.
-- **Sparse matrices** (lib/_matlab_sparse.py) are stored as MATLAB stores
+- **Sparse matrices** (lib/_matlab_sparse.py, lazy, its own chunk matlab-sparse: the first call that needs it
+  imports it, and it then registers its built-ins over the start's) are stored as MATLAB stores
   them, in compressed sparse column form: m-by-n, column starts, row indices
   and the nonzeros (double, single or logical, real or complex). They are
   immutable, so never copied.
@@ -328,6 +371,61 @@ ones, but not `KeyboardInterrupt` (Ctrl-C) or `SystemExit`.
   - the warnings are the same whether A, b or both are complex.
   - `inv` of a singular matrix is Inf throughout, with the warning.
 
+## Classes (classdef)
+
+Value classes are supported; the rest of MATLAB's classes come in stages,
+one PR each (value classes, object arrays, operator overloading, handle
+classes, inheritance, indexing overloads, property methods and validation,
+then enumerations, events and dynamic properties).
+
+- **Files:** a class is a classdef file found as a function is: `Name.m` in
+  the current folder or on the path, `@Name/Name.m` (whose other files are
+  its methods), or `+pkg/Name.m` and `+pkg/@Name/Name.m` (`pkg.Name`, or
+  through `import`). The translator (src/matlab.ts) turns the file into
+  Python after a first line `#class`: its methods under their own names
+  (never the file's local functions, so a method named like a built-in
+  doesn't take its calls), and its properties' defaults as functions;
+  lib/_matlab_classdef.py, loaded with the first class, defines the class.
+- **Objects:** an object is `_m.Obj`, its class and its properties' values;
+  an assignment copies it, as a struct is copied. Defaults are evaluated
+  once per class, when it is first used; a property without one is `[]`.
+- **Construction:** `Name(args)` makes an object with the defaults, then
+  runs the constructor with its output already that object. Without a
+  constructor, `Name()` gives the defaults and `Name(x)` is
+  `MATLAB:TooManyInputs`.
+- **Methods:** `obj.m(args)`, `m(obj, args)`, and `obj.m` (called with no
+  arguments) all call a method; static methods are `Name.m(args)` or
+  `obj.m(args)`, and `Constant` properties `Name.p`. A name that a loaded
+  class defines as a method resolves (in `fn`) to a dispatcher: the method
+  of the leftmost object among the arguments, the arguments in their order,
+  or else what the name is otherwise. A generation number, raised as each
+  class loads, makes function handles resolved before then resolve again.
+- **Access:** `Access`, `GetAccess` and `SetAccess` are checked: the class's
+  own methods are compiled with their class, and code elsewhere reading or
+  setting a property it may not gets `MATLAB:class:GetProhibited` or
+  `SetProhibited`.
+- **Display, and the built-ins on objects** (`class`, `isa`, `isobject`,
+  `isprop`, `properties`, `methods`, `fieldnames`, `struct`, `isequal`):
+  as MATLAB R2026b's rows show them (test/matlab-classdef.test.ts).
+- **A property and a method of one name:** the class file declaring both
+  is MATLAB's `MATLAB:class:PropertyInUse`, when the class is first used; a
+  method file of the @-folder may share the name (`obj.p` reads the
+  property, `p(obj)` calls the file).
+- **Refused when the class loads, with a clear error:** superclasses
+  (handle classes and inheritance), events, enumerations, property
+  validation, `Dependent` and `Abstract` members, property get and set
+  methods, and the class attributes `InferiorClasses` and
+  `AllowedSubclasses`.
+- **Arrays of objects** (`_m.ObjArr`, of one class; 1-by-1 is the object
+  itself): made by concatenation, `repmat`, `repelem`, `reshape` and
+  `Name.empty`, indexed, assigned and deleted as struct arrays are, and
+  grown as MATLAB grows them, the gap filled with copies of one object the
+  constructor makes with no arguments. `arr.p` is a comma-separated list,
+  and a method called with an array gets the array. Concatenating an object
+  with values of another class converts them with the leftmost object's
+  class's constructor, and is refused (`MATLAB:UnableToConvert`) only when
+  that constructor fails.
+
 ## Display
 
 The Command Window's format short with loose spacing, which is MATLAB's
@@ -379,7 +477,12 @@ Format":
 - compressed (`-v7`, the default) or not (`-v6`);
 - `S = load(f)`, `load(f, 'x', 'y')`, `save(f, 'x', '-append')` and
   `save(f, '-struct', 's')`;
-- `-ascii` files both ways.
+- `load` and `save` with `-regexp`, `save -fromstruct`, `-nocompression`;
+- `-append` keeps the other variables' bytes as they are, so what Sagebrush
+  does not hold (an object, say) survives, and so do global flags;
+- Level 4 files (`-v4`), read in both byte orders;
+- `-ascii` files both ways, in the columns `save`'s page shows (8 digits, or
+  17 with `-double`).
 
 MAT-files store arrays column-major, which is the C order of Sagebrush's
 reversed-axes arrays, so this boundary needs no transpose. Tests pin it in
@@ -897,7 +1000,7 @@ The rest:
 - polar axes, lighting and apps (see Graphics);
 - MATLAB in the notebook's and the board's language menus (the session and the Jupyter kernel run it);
 - `eval`;
-- `classdef` and nested functions;
+- nested functions in `classdef` methods, and `classdef` beyond value classes (see Classes);
 - string arrays beyond the basics;
 - `containers.Map`, file I/O beyond `fprintf`, `input`;
 - `randperm(n, k)` with k < n giving MATLAB's numbers (`randperm(n)`

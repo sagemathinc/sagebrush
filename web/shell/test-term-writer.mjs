@@ -288,7 +288,7 @@ function rig(budget = BUDGET, { auto = true } = {}) {
   ok(r.writes.length === 1, "nothing is written after dispose");
 }
 
-// ---- r4 invariant pins (the 13-line contract, ENGINE/PERF/SEC; daybreak3's and astra's r3 probes)
+// ---- r4 invariant pins (the 13-line contract, ENGINE/PERF/SEC; the hardening review's and the correctness review's r3 probes)
 const turn = () => new Promise((s) => setTimeout(s, 0));
 const flush = async (r) => { while (r.pending.length) { r.pending.shift()(); await turn(); } };
 const u8 = (s) => new TextEncoder().encode(s).length;
@@ -467,7 +467,7 @@ function putRig(budget = BUDGET, opts) {
   ok(w2.endOutput(id) instanceof Promise && w2.ledger.items <= MAX_ITEMS, "a full ledger still has its end");
 }
 
-// grader's r3 survivors (#854 TESTS interim): each pinned against its mutant
+// the test review's r3 survivors (#854 TESTS interim): each pinned against its mutant
 {
   // W25: no mark passes directly after an escape sequence (no BS before it)
   const { w, r } = rig();
@@ -626,7 +626,7 @@ function putRig(budget = BUDGET, opts) {
   ok(r.text() === "heldbeforeafter", `both drawn, in order: ${JSON.stringify(r.text())}`);
 }
 
-// grader's TESTS pins on ba2182e1 (blocking items 5-8, 10-12, 15; items 3-4 are the drift fixes above)
+// the test review's TESTS pins on ba2182e1 (blocking items 5-8, 10-12, 15; items 3-4 are the drift fixes above)
 {
   // 5 (W28b): a merge never takes the ledger past MAX_QUEUED
   const { w, r } = rig(BUDGET, { auto: false });
@@ -743,7 +743,7 @@ function putRig(budget = BUDGET, opts) {
   ok(w.ledger.items === 0 && w.ledger.bytes === HEADROOM && w.tryStartCommand() !== null, "and every reservation is released");
 }
 
-// r8 (grader R8d): r8's own race window: command 1's end drawn while command 2 runs, its end not yet asked for.
+// r8 (the test review R8d): r8's own race window: command 1's end drawn while command 2 runs, its end not yet asked for.
 // Command 2 stays the active one: no third command starts, and its own end still writes its marker
 {
   const { w, r } = rig(BUDGET, { auto: false });
@@ -763,7 +763,7 @@ function putRig(budget = BUDGET, opts) {
   ok(st === "resolved" && r.text().includes("[\u2026 9 more bytes not shown]"), `and command 2's end still resolves with its own marker (${st})`);
 }
 
-// #854 follow-up (grader's deferred items N2, N26, R6, N7)
+// #854 follow-up (the test review's deferred items N2, N26, R6, N7)
 {
   // N2: a lazy item's SLICE reservation is refunded once it is made: while it is in flight, it holds its text's bytes only
   const { w, r } = rig(BUDGET, { auto: false });

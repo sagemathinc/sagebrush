@@ -10,7 +10,7 @@
 //   (kept for download, with what came after it);
 // - editing ended: without keepUnsaved, dropped; with it, frozen, and the download parses back;
 // - the bound on what is held (LIMIT-9B5-1): counted exactly, Edit paused before it with nothing lost,
-//   resumed below half; a refusal's copy moves without the totals changing (daybreak2's check 1); copies count
+//   resumed below half; a refusal's copy moves without the totals changing (the hardening review's check 1); copies count
 //   until discarded.
 import { EditChannel, EDIT_BOUNDS, diff, diffWithin, utf8Length, inlinePictures, jsonBytes, sameJson } from "./edit-channel.ts";
 import { editState } from "./edit-state.ts";
@@ -325,7 +325,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 const B0 = { nodes: [{ id: "a", text: "a0" }, { id: "b", text: "b0" }] };
 const actOn = (v, text = "user edit") => { const d = JSON.parse(J(v)); d.images = { ...(d.images ?? {}), inew: { w: 1, h: 1 } }; d.nodes[0].text = text; d.nodes[0].image = "inew"; return d; };
 
-// 15. astra's CORR-FRAMEEDIT-1 (1): keepUnsaved while the action's picture is being read: the action kept
+// 15. the correctness review's CORR-FRAMEEDIT-1 (1): keepUnsaved while the action's picture is being read: the action kept
 {
   const p = heldPictures();
   const h = harness(B0, { manual: true, pictures: p.prep });
@@ -342,7 +342,7 @@ const actOn = (v, text = "user edit") => { const d = JSON.parse(J(v)); d.images 
   check(docc?.fields.images?.inew?.src === PNG2, "...its picture's bytes filled in once read: " + J(docc?.fields.images?.inew?.src?.slice(0, 30)));
 }
 
-// 16. astra's CORR-FRAMEEDIT-1 (2): a remote change to b while a's picture is read: only the user's changes sent,
+// 16. the correctness review's CORR-FRAMEEDIT-1 (2): a remote change to b while a's picture is read: only the user's changes sent,
 // and the host keeps both
 {
   const p = heldPictures();
@@ -412,7 +412,8 @@ const actOn = (v, text = "user edit") => { const d = JSON.parse(J(v)); d.images 
 // 20. jsonBytes: JSON.stringify's UTF-8 bytes exactly, without writing them; stopped at its cap and its depth.  sameJson.
 {
   let seed = 7;
-  const rnd = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
+  // (mulberry32: the low bits of a linear congruential generator repeat after a few draws)
+  const rnd = (n) => { let t = (seed = (seed + 0x6d2b79f5) | 0); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) % n; };
   const chars = ["a", "\"", "\\", "\n", "\t", "\u0001", "\u001f", "é", "€", "😀", "\ud800", "\udc00", "\u2028", " "];
   const val = (d) => {
     const k = rnd(d > 3 ? 4 : 8);

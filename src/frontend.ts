@@ -4,7 +4,7 @@
 
 import { preparse } from "./sagepre";
 import * as A from "./ast";
-import { parse as pyparse, PegenError } from "../pyparse/src/index";
+import { parse as pyparse, PegenError, type ParseWarning } from "../pyparse/src/index";
 import { PySingleton } from "../pyparse/src/helpers";
 import { PyComplex } from "../pyparse/src/pegen";
 import { unparse, UnparseUnsupported } from "./unparse";
@@ -33,15 +33,39 @@ const CMP: Record<string, string> = {
   Eq: "==", NotEq: "!=", Lt: "<", LtE: "<=", Gt: ">", GtE: ">=", Is: "is", IsNot: "is not", In: "in", NotIn: "not in",
 };
 
-/** Parse `source` (mode "exec" or "eval") into the compiler's Module. */
+/** CPython's own AST of `source` (pyparse's tree, as ast.parse gives it, no Sage syntax), or its PySyntaxError.
+ *  `warn` is told the parser's SyntaxWarnings; intMaxStrDigits: sys.get_int_max_str_digits(), the limit on a
+ *  decimal int literal's digits; featureVersion: ast.parse's feature_version, the 3.x whose newer syntax is refused. */
+export function rawTree(source: string, filename: string, mode: "exec" | "eval" | "single" | "func_type", warn?: (w: ParseWarning) => void,
+                        intMaxStrDigits = 0, featureVersion?: number): any {
+  try {
+    return pyparse(source, mode, { warn, intMaxStrDigits, featureVersion });
+  } catch (e) {
+    if (e instanceof PegenError) {
+      const i = e.info;
+      // (the line's text with its newline only if the source has one after it, as CPython's for a str source; the
+      // lines end where the tokenizer's do, at \r\n, \n or a lone \r)
+      const lines = source.split(/\r\n?|\n/);
+      let text: string = i.text ?? lines[i.lineno - 1] ?? "";
+      if (i.lineno === lines.length && text === lines[i.lineno - 1] + "\n") text = lines[i.lineno - 1];
+      throw new PySyntaxError(i.msg, filename, i.lineno, text, i.offset, i.end_lineno, i.end_offset, i.type);
+    }
+    throw e;
+  }
+}
+
+/** Parse `source` (mode "exec" or "eval"; "single": its first statement only) into the compiler's Module. */
 /** opts.sage: Sage syntax (`^` is `**`, `^^` is xor, int/int is a Rational). */
 /** opts.transform: changes pyparse's tree (CPython's AST) before it is lowered (the reactive notebook's renaming of a cell's `_` names). */
-export function parse(source: string, filename: string, mode: "exec" | "eval" = "exec", opts: { sage?: boolean; transform?: (tree: any) => void } = {}): A.Module {
+/** opts.warn: told the parser's SyntaxWarnings (an invalid escape sequence in a literal), as they are found. */
+/** opts.future: `from __future__ import annotations` holds from the start (compile()'s flag, or its caller's code). */
+/** opts.optimize: compile()'s: at 1 an assert statement never runs and __debug__ is False, at 2 the docstrings go too. */
+export function parse(source: string, filename: string, mode: "exec" | "eval" | "single" = "exec", opts: { sage?: boolean; transform?: (tree: any) => void; warn?: (w: ParseWarning) => void; interactive?: boolean; future?: boolean; optimize?: number } = {}): A.Module {
   if (opts.sage) source = preparse(source);
   const lines = source.split("\n");
   let tree: any;
   try {
-    tree = pyparse(source, mode, { sage: opts.sage });
+    tree = pyparse(source, mode, { sage: opts.sage, warn: opts.warn, interactive: opts.interactive });
   } catch (e) {
     if (e instanceof PegenError) {
       const i = e.info;
@@ -50,7 +74,8 @@ export function parse(source: string, filename: string, mode: "exec" | "eval" = 
     throw e;
   }
   opts.transform?.(tree);
-  const c = new Convert(filename, lines, !!opts.sage);
+  const c = new Convert(filename, lines, !!opts.sage, opts.optimize);
+  c.futureAnnotations = !!opts.future;
   if (mode === "eval") return { body: [{ k: "Expr", line: tree.body.lineno, value: c.expr(tree.body) }], lines };
   return { body: c.stmts(tree.body), lines };
 }
@@ -181,7 +206,7 @@ function literalRepr(v: Exclude<Lit, { t: "overflow" }>): string {
 }
 
 class Convert {
-  constructor(private filename: string, private lines: string[], private sage = false) {}
+  constructor(private filename: string, private lines: string[], private sage = false, private optimize = -1) {}
 
   binop(t: string): string {
     if (this.sage && t === "Div") return "sage/";
@@ -406,6 +431,17 @@ class Convert {
     return out;
   }
 
+  // (a function's or class's statements: at optimize 2 the docstring is a pass, so that no later string literal
+  // becomes it, as CPython's ast_preprocess.c has it)
+  body(s: any): A.Stmt[] {
+    if (this.optimize < 2 || !this.docstring(s)) return this.stmts(s.body);
+    return [{ k: "Pass", line: s.body[0].lineno }, ...this.stmts(s.body.slice(1))];
+  }
+  docstring(s: any): boolean {
+    const first = s.body[0];
+    return first._type === "Expr" && first.value._type === "Constant" && typeof first.value.value === "string";
+  }
+
   stmt(s: any): A.Stmt | null {
     const line = s.lineno;
     switch (s._type) {
@@ -433,12 +469,12 @@ class Convert {
         return { k: "Pass", line };
       case "FunctionDef":
         if (s.type_params.length) this.unsupported(s, "type parameters");
-        return { k: "FunctionDef", line, name: this.m(s.name), args: this.params(s.args), body: this.asyncFn(false, () => this.stmts(s.body)), decorators: s.decorator_list.map((d: any) => this.expr(d)), annotations: this.annotations(s) };
+        return { k: "FunctionDef", line, name: this.m(s.name), args: this.params(s.args), body: this.asyncFn(false, () => this.body(s)), decorators: s.decorator_list.map((d: any) => this.expr(d)), annotations: this.annotations(s) };
       case "ClassDef": {
         if (s.type_params.length) this.unsupported(s, "type parameters");
         return {
           k: "ClassDef", line, name: this.m(s.name), bases: s.bases.map((b: any) => this.expr(b)), keywords: s.keywords.map((k: any) => this.keyword(k)),
-          body: this.withClass(s.name, () => this.stmts(s.body)), decorators: s.decorator_list.map((d: any) => this.expr(d)),
+          body: this.withClass(s.name, () => this.body(s)), nodoc: this.optimize >= 2 && this.docstring(s), decorators: s.decorator_list.map((d: any) => this.expr(d)),
         };
       }
       case "Import":
@@ -466,12 +502,12 @@ class Convert {
       case "With":
         return { k: "With", line, items: s.items.map((i: any) => ({ context: this.expr(i.context_expr), target: i.optional_vars ? this.expr(i.optional_vars) : null })), body: this.stmts(s.body) };
       case "Assert":
-        return { k: "Assert", line, test: this.expr(s.test), msg: s.msg ? this.expr(s.msg) : null };
+        return { k: "Assert", line, test: this.expr(s.test), msg: s.msg ? this.expr(s.msg) : null, dropped: this.optimize > 0 };
       case "Delete":
         return { k: "Delete", line, targets: s.targets.map((t: any) => this.expr(t)) };
       case "AsyncFunctionDef":
         if (s.type_params.length) this.unsupported(s, "type parameters");
-        return { k: "FunctionDef", line, name: this.m(s.name), args: this.params(s.args), body: this.asyncFn(true, () => this.stmts(s.body)), decorators: s.decorator_list.map((d: any) => this.expr(d)), isAsync: true, annotations: this.annotations(s) };
+        return { k: "FunctionDef", line, name: this.m(s.name), args: this.params(s.args), body: this.asyncFn(true, () => this.body(s)), decorators: s.decorator_list.map((d: any) => this.expr(d)), isAsync: true, annotations: this.annotations(s) };
       case "AsyncFor":
         return this.asyncFor(s);
       case "AsyncWith":
@@ -746,6 +782,30 @@ class Convert {
     return parts;
   }
 
+  // A t-string: string.templatelib.Template's strings and, between them,
+  // each interpolation's value, expression text, conversion and format spec
+  // (evaluated, as an f-string's), all in source order (R.$i.tstring,
+  // runtime/templatelib.ts)
+  tstring(e: any): A.Expr {
+    const line = e.lineno;
+    const str = (v: string): A.Expr => ({ k: "Const", line, value: { t: "str", v } });
+    const args: A.Expr[] = [];
+    let text = "";
+    // (its values are the parser's Constants and Interpolations)
+    for (const v of e.values) {
+      if (v._type === "Constant") text += v.value;
+      else {
+        args.push(str(text), this.expr(v.value), str(v.str),
+          v.conversion >= 0 ? str(String.fromCharCode(v.conversion)) : { k: "Const", line, value: { t: "None" } },
+          v.format_spec ? { k: "FString", line, parts: this.fparts(v.format_spec.values) } : str(""));
+        text = "";
+      }
+    }
+    args.push(str(text));
+    // (one array, not one argument each: a literal may have more fields than a call takes arguments)
+    return this.intrinsic("tstring", [{ k: "List", line, elts: args }], line);
+  }
+
   comp(e: any, kind: "list" | "set" | "gen" | "dict"): A.Expr {
     const generators = e.generators.map((g: any) => {
       if (g.is_async) this.unsupported(e, "async comprehensions");
@@ -755,11 +815,23 @@ class Convert {
     return { k: "Comp", line: e.lineno, kind, elt: this.expr(e.elt), value: null, generators };
   }
 
+  // (code compiled by a call of compile, exec or eval inherits its caller's `from __future__ import annotations`, as
+  // CPython's PyEval_MergeCompilerFlags: only the compiler knows which code calls)
+  inheriting(c: Extract<A.Expr, { k: "Call" }>): A.Expr {
+    if (!this.futureAnnotations) return c;
+    // (builtins.compile and the like: the builtins found by an attribute's name, any other function left as it is)
+    if (c.func.k === "Attribute" && ["compile", "exec", "eval"].includes(c.func.attr)) return { ...c, func: this.intrinsic("future_compile", [c.func], c.line) };
+    if (c.func.k !== "Name") return c;
+    if (c.func.id === "compile") return { ...c, func: this.intrinsic("future_compile", [c.func], c.line) };
+    return c.func.id === "exec" || c.func.id === "eval" ? { ...c, future: true } : c;
+  }
+
   expr(e: any): A.Expr {
     const line = e.lineno;
     switch (e._type) {
       case "Name":
-        return { k: "Name", line, id: this.m(e.id) };
+        if (this.optimize > 0 && e.id === "__debug__" && e.ctx._type === "Load") return { k: "Const", line, value: { t: "bool", v: false } };
+        return { k: "Name", line, id: this.m(e.id), ...(e.alt === undefined ? {} : { alt: e.alt }) };
       case "Constant":
         return { k: "Const", line, value: this.constant(e.value) };
       case "JoinedStr":
@@ -783,7 +855,7 @@ class Convert {
       case "IfExp":
         return { k: "IfExp", line, test: this.expr(e.test), body: this.expr(e.body), orelse: this.expr(e.orelse) };
       case "Call":
-        return { k: "Call", line, func: this.expr(e.func), args: e.args.map((a: any) => this.expr(a)), keywords: e.keywords.map((k: any) => this.keyword(k)) };
+        return this.inheriting({ k: "Call", line, func: this.expr(e.func), args: e.args.map((a: any) => this.expr(a)), keywords: e.keywords.map((k: any) => this.keyword(k)) });
       case "Attribute":
         return { k: "Attribute", line, value: this.expr(e.value), attr: this.m(e.attr) };
       case "Subscript":
@@ -822,7 +894,7 @@ class Convert {
       case "Await":
         this.unsupported(e, "await");
       case "TemplateStr":
-        this.unsupported(e, "t-strings");
+        return this.tstring(e);
       default:
         this.unsupported(e, e._type);
     }

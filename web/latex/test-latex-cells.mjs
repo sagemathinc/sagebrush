@@ -110,7 +110,7 @@ function refRule(oldCells, oldItems, newCells, newItems) {
   check("reopen-unique-moved-keeps", JSON.stringify(re("\\sage{b} \\sage{b} \\sage{a}")) === JSON.stringify(["i2", "i3", "i1"]), re("\\sage{b} \\sage{b} \\sage{a}"));
   check("reopen-group-size-changed-fresh", JSON.stringify(re("\\sage{a} \\sage{b} \\sage{b} \\sage{b}")) === JSON.stringify(["i1", "i4", "i5", "i6"]), re("\\sage{a} \\sage{b} \\sage{b} \\sage{b}"));
   check("reopen-unmatched-fresh", JSON.stringify(re("\\sage{c} \\sage{a}")) === JSON.stringify(["i4", "i1"]), re("\\sage{c} \\sage{a}"));
-  // (grader's T555-DUP-ID: a saved file giving one id to two items, each matched: the first keeps it, the second is
+  // (the test review's T555-DUP-ID: a saved file giving one id to two items, each matched: the first keeps it, the second is
   //  given a fresh one; one id never names two items)
   const td = "\\sage{a} \\sage{b}", sd = signatures(scanItems(td), H).map((s) => ({ id: "i1", ...s }));
   const dup = reopenIds(scanItems(td), sd, H, idSource(sd.map((s) => s.id)));
@@ -124,7 +124,7 @@ function refRule(oldCells, oldItems, newCells, newItems) {
   check("saved-malformed-file", savedIdentities({ format: "sagebrush-latex-results", version: 1, items: [good] }).length === 0 && savedIdentities(null).length === 0 && savedIdentities({ format: "sagebrush-latex-results", version: 2, items: Array(1001).fill(good) }).length === 0, null);
 }
 
-// ---- 6. fresh ids at the schema's edge (daybreak3's #555 HOLD): with i999999 used, the next ids are distinct, unused,
+// ---- 6. fresh ids at the schema's edge (the hardening review's #555 HOLD): with i999999 used, the next ids are distinct, unused,
 // valid in the results file, and read back from it
 {
   const next = idSource(["i999999", "i1", "i2"]);

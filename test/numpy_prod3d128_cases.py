@@ -1,4 +1,4 @@
-# astra's numpy-int64-exact 3d508e74 evidence (CORR-3D5-1), compared with
+# the correctness review's numpy-int64-exact 3d508e74 evidence (CORR-3D5-1), compared with
 # NumPy by test/numpy-int64.test.ts
 import numpy as np
 import warnings

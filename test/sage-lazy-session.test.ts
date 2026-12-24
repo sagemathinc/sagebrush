@@ -154,8 +154,8 @@ ${out(`[a, b, c, d, "Sandpile" in dir(), "Graph" in dir()]`)}`);
 });
 
 test("the library's copies of the session are sessions: an interact input box's and a board check's text use a name not loaded yet", () => {
-  // (lib/_interact.py input_box.convert and lib/_sb_check.py prepare copy __main__'s names: _sage_lazy.session_copy)
-  const r = sage(`from _interact import input_box
+  // (lib/_sage_interact.py input_box.convert and lib/_sb_check.py prepare copy __main__'s names: _sage_lazy.session_copy)
+  const r = sage(`from _sage_interact import input_box
 import _sb_check
 a = int(input_box(3).convert("SymmetricGroup(3).order()"))
 _sb_check.prepare("null")
@@ -273,4 +273,70 @@ ${out("sorted(mods)")}`);
   const missing = (r as string[]).filter((m) => !existsSync(path.join(LIB, m + ".py")) && !existsSync(path.join(LIB, m, "__init__.py")));
   assert.deepEqual(missing, []);
   assert.ok(readFileSync(path.join(LIB, "_sage_names.py"), "utf8").includes("DEPS = {"));
+});
+
+test("reset and restore called through a library work on the session, not on the library's globals (Sage 10.10, in its shell)", () => {
+  const r = sage(`import functools as _ft
+seen = {}
+i = 7
+_ft.partial(restore, 'i')()
+seen["restored"] = [str(i), hasattr(_ft, 'i')]
+i = 7
+_ft.partial(reset, 'i')()
+seen["reset"] = [str(i), hasattr(_ft, 'partial')]
+def f():
+    return _ft.partial(restore, 'ZZ')()
+ZZ = 3
+f()
+seen["inside a function"] = str(ZZ)
+_seen = seen
+j = 5
+_ft.partial(reset)()
+_seen["everything"] = ['j' in globals(), 'seen' in globals(), str(i), hasattr(_ft, 'partial')]
+${out(`_seen`)}`);
+  assert.deepEqual(r, {
+    restored: ["I", false],
+    reset: ["I", true],
+    "inside a function": "Integer Ring",
+    everything: [false, false, "I", true],
+  });
+});
+
+test("reset and restore called by a helper or an exec work on that caller's namespace, not on the session's (Sage 10.10, in its shell)", () => {
+  const r = sage(`import functools as _ft, operator as _op, types as _ty
+_seen = {}
+a = 42
+_ns = dict(reset=reset, a=17)
+exec('reset()', _ns)
+_seen["exec reset"] = [int(globals().get('a')), _ns.get('a')]
+i = 7
+_ns = dict(restore=restore, i=8)
+exec("restore('i')", _ns)
+_seen["exec restore"] = [int(i), str(_ns['i'])]
+_H = _ty.ModuleType("helper")
+exec("def f(g, *a): return g(*a)", _H.__dict__)
+_H.i = 8
+_H.f(restore, 'i')
+_seen["helper"] = [int(i), str(_H.i)]
+_H.i = 8
+_H.f(_ft.partial(restore, 'i'))
+_seen["partial in a helper"] = [int(i), str(_H.i)]
+for _k, _f in [("map", lambda: list(map(restore, ['i']))), ("lru_cache", lambda: _ft.lru_cache(maxsize=int(5))(restore)('i')),
+               ("reduce", lambda: _ft.reduce(lambda s, n: restore(n), ['i'], 0)),
+               ("methodcaller", lambda: _op.methodcaller('__call__', 'i')(restore)), ("sorted", lambda: sorted(['i'], key=restore))]:
+    i = 7
+    _f()
+    _seen[_k] = str(i)
+${out(`_seen`)}`);
+  assert.deepEqual(r, {
+    "exec reset": [42, null],
+    "exec restore": [7, "I"],
+    helper: [7, "I"],
+    "partial in a helper": [7, "I"],
+    map: "I",
+    lru_cache: "I",
+    reduce: "I",
+    methodcaller: "I",
+    sorted: "I",
+  });
 });

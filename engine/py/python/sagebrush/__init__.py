@@ -91,7 +91,7 @@ def set_limits(limits):
     keys and the ranges of finite values: _limits.TABLE (plan-ff-limits r3,
     plan-c0 r2).  Memory guards always apply."""
     L = _limits_module()
-    # (once locked, that is the answer, whatever the argument: astra)
+    # (once locked, that is the answer, whatever the argument: the correctness review)
     if L.finalized():
         raise RuntimeError(L.LOCKED)
     L.propose(L.validate(limits))
@@ -127,6 +127,15 @@ def _capacity_module():
             del _sys.modules["_capacity"]
             raise
     return m
+
+
+def _memguard_module():
+    """_sagelib/_memguard.py as the top-level module _memguard, the name the
+    Sage layer's guards import it by: _engine._memguard_module, the one
+    loader (through the import system, so concurrent callers share one
+    module)."""
+    from ._engine import _memguard_module
+    return _memguard_module()
 
 
 def _capacity_share():

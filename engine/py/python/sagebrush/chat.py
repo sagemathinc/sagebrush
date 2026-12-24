@@ -40,7 +40,7 @@ from sagebrush.workspace_tools import NotConnected, path_error
 QUEUE_PER_CONVERSATION = 100
 QUEUE_BYTES = 2**20
 #: one message's text, and a reply's, at most this many bytes of UTF-8 (so
-#: that any valid message fits the queue: daybreak2 on b011ccd4)
+#: that any valid message fits the queue: the hardening review on b011ccd4)
 MAX_TEXT = 256 * 1024
 MAX_WAIT = 60.0
 #: Claude Code's permission request ids: five letters a-z without l

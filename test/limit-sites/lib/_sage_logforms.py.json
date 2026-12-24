@@ -1,0 +1,138 @@
+{
+ "lib/_sage_logforms.py :: _Field.read :: _power_budget(r, q.numerator) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage symbolic ring",
+  "reason": "The memory guard charges number field matrices, powers and root enclosures against a quarter of the heap."
+ },
+ "lib/_sage_logforms.py :: _budget :: def _budget(need): #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage symbolic ring",
+  "reason": "The memory guard charges number field matrices, powers and root enclosures against a quarter of the heap."
+ },
+ "lib/_sage_logforms.py :: _complex_value :: _budget(4 * bits) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage symbolic ring",
+  "reason": "The memory guard charges both expanded binary components and conversion temporaries against a quarter of the heap."
+ },
+ "lib/_sage_logforms.py :: _decide :: _budget(d*d * (8192 + 32*d*d)) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage symbolic ring",
+  "reason": "The memory guard charges number field matrices, powers and root enclosures against a quarter of the heap."
+ },
+ "lib/_sage_logforms.py :: _embedding.ball :: _budget(64 * digits * len(f) ** 2) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage symbolic ring",
+  "reason": "The memory guard charges number field matrices, powers and root enclosures against a quarter of the heap."
+ },
+ "lib/_sage_logforms.py :: _extend :: _budget(m*m * (8192 + 32*m*m*(_height(a) + _height(theta)))) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage symbolic ring",
+  "reason": "The memory guard charges number field matrices, powers and root enclosures against a quarter of the heap."
+ },
+ "lib/_sage_logforms.py :: _power :: _power_budget(a, n) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage symbolic ring",
+  "reason": "The memory guard charges number field matrices, powers and root enclosures against a quarter of the heap."
+ },
+ "lib/_sage_logforms.py :: _power_budget :: _budget(32 * _degree(a) ** 2 * (1 + abs(n) * _height(a))) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage symbolic ring",
+  "reason": "The memory guard charges number field matrices, powers and root enclosures against a quarter of the heap."
+ },
+ "lib/_sage_logforms.py :: _power_budget :: def _power_budget(a, n): #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage symbolic ring",
+  "reason": "The memory guard charges number field matrices, powers and root enclosures against a quarter of the heap."
+ },
+ "lib/_sage_logforms.py :: _reduce :: _budget(32 * max(_degree(a) for a, _ in powers)**2 * sum(abs(n)*_height(a) for a, n in powers)) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage symbolic ring",
+  "reason": "The memory guard charges number field matrices, powers and root enclosures against a quarter of the heap."
+ },
+ "lib/_sage_logforms.py :: _value_hash :: _budget(64 * bits * weight) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage symbolic ring",
+  "reason": "The memory guard charges hash refinement for coefficient sizes, root disks and temporaries against a quarter of the heap."
+ },
+ "lib/_sage_logforms.py :: _value_hash :: except (MemoryError, NotImplementedError, ValueError): #0": {
+  "class": "none",
+  "owner": "Sage symbolic ring",
+  "reason": "Use the shared hash when refinement cannot certify a cell."
+ },
+ "lib/_sage_logforms.py :: decide :: \"\"\"None delegates unsupported syntax or resource refusals to SR.\"\"\" #0": {
+  "class": "none",
+  "owner": "Sage symbolic ring",
+  "reason": "Delegates an unsupported form or a refused proof to the existing symbolic path."
+ },
+ "lib/_sage_logforms.py :: decide :: except (ValueError, TypeError, ArithmeticError, NotImplementedError, MemoryError, RecursionError): #0": {
+  "class": "none",
+  "owner": "Sage symbolic ring",
+  "reason": "Delegates an unsupported form or a refused proof to the existing symbolic path."
+ }
+}

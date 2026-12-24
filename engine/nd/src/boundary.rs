@@ -170,7 +170,7 @@ pub fn check_part(desc: u64, d: &[u32; DESC_WORDS], pool: Option<&Pool>, id: u64
 /// The solve descriptor (`nd_solve`), u32s at `desc` (4-aligned):
 /// [a, b, ipiv, work, report, n, nrhs, lda, ldb, work_len, arena_lo, arena_hi, mode] (byte addresses; A n x n
 /// with leading dimension lda and B n x nrhs with ldb, f64; ipiv n usizes; work work_len f64s; report
-/// [`REPORT_WORDS`] u32s; mode 1 gesv, 2 MATLAB ([`crate::solve::Mode`]), any other value refused).
+/// [`REPORT_WORDS`] u32s; mode 1 gesv, 2 MATLAB, 3 upper inverse ([`crate::solve::Mode`]), any other value refused).
 pub const SOLVE_DESC_WORDS: usize = 13;
 /// The solve's report: [status, first zero diagonal or pivot column, kernel name address, kernel name length,
 /// structure, rcond's f64 bits low word, high word].
@@ -194,7 +194,7 @@ pub struct SolveJob {
 /// Every boundary rule for a solve, from the descriptor's address and words. All five regions are written, so
 /// each lies in the arena, aligned to its element, above the floor, within memory and at most `max_len` bytes,
 /// and they are pairwise disjoint; the descriptor lies outside the arena and the caller's frame below it; the
-/// layouts are consistent (lda, ldb >= max(n, 1)), the mode is 1 or 2, the work is at least the mode's
+/// layouts are consistent (lda, ldb >= max(n, 1)), the mode is 1, 2 or 3, the work is at least the mode's
 /// `solve_work_len(mode, n, nrhs)`, and every size is computed without overflow.
 pub fn check_solve(desc: u64, d: &[u32; SOLVE_DESC_WORDS], l: &Facts) -> Option<SolveJob> {
     let rd = desc_region_of(desc, SOLVE_DESC_WORDS, l)?;
@@ -202,6 +202,7 @@ pub fn check_solve(desc: u64, d: &[u32; SOLVE_DESC_WORDS], l: &Facts) -> Option<
     let mode = match mode {
         1 => crate::solve::Mode::Gesv,
         2 => crate::solve::Mode::Matlab,
+        3 => crate::solve::Mode::UpperInverse,
         _ => return None,
     };
     let us = core::mem::size_of::<usize>() as u64;
@@ -281,6 +282,69 @@ pub fn check_potrf(desc: u64, d: &[u32; POTRF_DESC_WORDS], l: &Facts) -> Option<
     Some(PotrfJob { a: u(a)?, work: u(work)?, report: u(report)?, n: nu, lda: ldau, work_len: wu })
 }
 
+/// The QR descriptor (`nd_qr`), u32s at `desc` (4-aligned): [a, tau, c, work, report, m, n, nc, lda, ldc, work_len,
+/// arena_lo, arena_hi, op] (byte addresses; A m x n, tau min(m, n), C m x nc, f64; report [`QR_REPORT_WORDS`]
+/// u32s). `op`: 1 factors A; 3 also forms Q's first nc columns in C (min(m, n) <= nc <= m); 5 also overwrites C by
+/// Q'C; 8 overwrites C by Q C from an A and tau already factored. Without a C (op 1) nc is 0.
+pub const QR_DESC_WORDS: usize = 14;
+/// The QR report: [status, kernel name address, kernel name length].
+pub const QR_REPORT_WORDS: usize = 3;
+
+/// A QR job that passed [`check_qr`]: byte addresses and sizes.
+pub struct QrJob {
+    pub a: usize,
+    pub tau: usize,
+    pub c: usize,
+    pub work: usize,
+    pub report: usize,
+    pub m: usize,
+    pub n: usize,
+    pub nc: usize,
+    pub lda: usize,
+    pub ldc: usize,
+    pub work_len: usize,
+    pub op: u32,
+}
+
+/// Every boundary rule for a QR job, as [`check_solve`]'s for its five regions (A, tau, C, work, report); lda, ldc
+/// >= max(m, 1); work at least `qr_work_len(m, max(n, nc))`; an op and its nc as [`QR_DESC_WORDS`] states them.
+pub fn check_qr(desc: u64, d: &[u32; QR_DESC_WORDS], l: &Facts) -> Option<QrJob> {
+    let rd = desc_region_of(desc, QR_DESC_WORDS, l)?;
+    let [a, tau, c, work, report, m, n, nc, lda, ldc, work_len, lo, hi, op] = d.map(u64::from);
+    let u = |x: u64| usize::try_from(x).ok();
+    let (mu, nu, ncu, ldau, ldcu, wu) = (u(m)?, u(n)?, u(nc)?, u(lda)?, u(ldc)?, u(work_len)?);
+    if [a, tau, c, work].iter().any(|x| x % 8 != 0) || report % 4 != 0 {
+        return None;
+    }
+    let shape = match op {
+        1 => nc == 0,
+        3 => m.min(n) <= nc && nc <= m,
+        5 | 8 => true,
+        _ => false,
+    };
+    if !shape || wu < crate::qr::qr_work_len(mu, nu.max(ncu))? {
+        return None;
+    }
+    let arena = span(lo, hi.checked_sub(lo).filter(|&len| len > 0)?, l, l.mem)?;
+    let bytes = |cols: usize, ld: usize| crate::gemm::span(mu, cols, ld).and_then(|e| (e as u64).checked_mul(8));
+    let regions = [
+        region(a, bytes(nu, ldau)?, l)?,
+        region(tau, m.min(n).checked_mul(8)?, l)?,
+        region(c, bytes(ncu, ldcu)?, l)?,
+        region(work, work_len.checked_mul(8)?, l)?,
+        region(report, (QR_REPORT_WORDS * 4) as u64, l)?,
+    ];
+    if overlap(rd, arena) || l.frame >= arena.0 {
+        return None;
+    }
+    for (i, r) in regions.iter().enumerate() {
+        if !within(*r, arena) || regions[i + 1..].iter().any(|q| overlap(*r, *q)) {
+            return None;
+        }
+    }
+    Some(QrJob { a: u(a)?, tau: u(tau)?, c: u(c)?, work: u(work)?, report: u(report)?, m: mu, n: nu, nc: ncu, lda: ldau, ldc: ldcu, work_len: wu, op: op as u32 })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -332,9 +396,9 @@ mod tests {
         refused("ldb < n", 8, 9);
         refused("work one short", 9, g[9] - 1);
         refused("n overflowing", 5, u32::MAX);
-        // (the mode: only 1 (gesv) and 2 (MATLAB); gesv's smaller work is enough for gesv only)
+        // (the mode: only 1 (gesv), 2 (MATLAB) and 3 (upper inverse); gesv's smaller work is enough for gesv only)
         refused("mode 0", 12, 0);
-        refused("mode 3", 12, 3);
+        refused("mode 4", 12, 4);
         refused("mode u32::MAX", 12, u32::MAX);
         let gl = crate::solve::solve_work_len(crate::solve::Mode::Gesv, 10, 2).unwrap() as u32;
         let mut gm = g;
@@ -346,7 +410,7 @@ mod tests {
         refused("MATLAB mode with gesv's work", 9, gl);
         // (the arena, the descriptor, the frame)
         refused("report past the arena", 11, g[11] - 8);
-        // (grader T3: each region alone just outside the arena, past its end, everything else as good; the place
+        // (the test review T3: each region alone just outside the arena, past its end, everything else as good; the place
         // 8-aligned so that only the arena refuses it (#621 G-T3), and the control: the same place with the arena
         // extended over it is accepted)
         for (i, what) in [(1usize, "B"), (2, "ipiv"), (3, "work")] {
@@ -442,6 +506,74 @@ mod tests {
         assert!(check_potrf(DESC, &e, &L).is_some());
     }
 
+    /// A good QR layout: 10 x 6 with lda 12 and Q's 8 columns formed with ldc 11, all in the arena from LO.
+    fn good_qr() -> [u32; QR_DESC_WORDS] {
+        let (m, n, nc, lda, ldc) = (10u64, 6u64, 8u64, 12u64, 11u64);
+        let wl = crate::qr::qr_work_len(m as usize, nc as usize).unwrap() as u64;
+        let a = LO;
+        let tau = a + 8 * (lda * (n - 1) + m);
+        let c = tau + 8 * n;
+        let work = c + 8 * (ldc * (nc - 1) + m);
+        let report = work + 8 * wl;
+        let hi = report + 4 * QR_REPORT_WORDS as u64;
+        [a, tau, c, work, report, m, n, nc, lda, ldc, wl, LO, hi, 3].map(|x| x as u32)
+    }
+
+    #[test]
+    fn qr_layouts() {
+        let g = good_qr();
+        assert!(check_qr(DESC, &g, &L).is_some());
+        let with = |edits: &[(usize, u32)]| {
+            let mut d = g;
+            edits.iter().for_each(|&(i, v)| d[i] = v);
+            check_qr(DESC, &d, &L).is_some()
+        };
+        for (what, i, v) in [
+            ("A misaligned", 0, g[0] + 4),
+            ("tau misaligned", 1, g[1] + 4),
+            ("C misaligned", 2, g[2] + 4),
+            ("work misaligned", 3, g[3] + 4),
+            ("report misaligned", 4, g[4] + 2),
+            ("A at 0", 0, 0),
+            ("tau at 0", 1, 0),
+            ("report below the floor", 4, 64),
+            ("lda < m", 8, 9),
+            ("ldc < m", 9, 9),
+            ("work one short", 10, g[10] - 1),
+            ("m overflowing", 5, u32::MAX),
+            ("n overflowing", 6, u32::MAX),
+            ("fewer columns of Q than reflectors", 7, 5),
+            ("more columns of Q than rows", 7, 11),
+            ("op 0", 13, 0),
+            ("op 2", 13, 2),
+            ("op 9", 13, 9),
+            ("a C with op 1", 13, 1),
+            ("report past the arena", 12, g[12] - 4),
+            ("A before the arena", 11, g[0] + 8),
+            ("an empty arena", 12, g[11]),
+        ] {
+            assert!(!with(&[(i, v)]), "{what}");
+        }
+        // (each pair of the five regions, overlapping by placing one on the other)
+        for i in 0..5 {
+            for j in 0..5 {
+                assert!(i == j || !with(&[(i, g[j])]), "region {i} placed on region {j}");
+            }
+        }
+        // (Q of 11 columns with room for them: refused for its width alone, as Q'C with 11 columns shows)
+        let grow = 3 * 8 * g[9];
+        let wide = [(3, g[3] + grow), (4, g[4] + grow + 24), (12, g[12] + grow + 24), (10, g[10] + 3), (7, 11)];
+        assert!(!with(&wide), "more columns of Q than rows, with room");
+        assert!(with(&[&wide[..], &[(13, 5)]].concat()), "11 columns multiplied");
+        // (the controls: every op, Q'C and Q C with any number of columns, no C at all, an empty matrix)
+        assert!(with(&[(13, 5)]) && with(&[(13, 8)]) && with(&[(13, 5), (7, 1)]) && with(&[(13, 1), (7, 0)]));
+        assert!(with(&[(5, 0), (6, 0), (7, 0)]));
+        assert!(check_qr(g[0] as u64 + 8, &g, &L).is_none(), "the descriptor on A");
+        assert!(check_qr(0, &g, &L).is_none(), "the descriptor at 0");
+        assert!(check_qr(DESC + 2, &g, &L).is_none(), "the descriptor misaligned");
+        assert!(check_qr(DESC, &g, &Facts { frame: LO + 64, ..L }).is_none(), "the frame in the arena");
+    }
+
     // a pool below the descriptor: the control words at 2 MiB, four 256 KiB stacks from 3 MiB
     const SLOT: u64 = 256 << 10;
     const POOL: Pool = Pool { ctl: 2 << 20, stacks: 3 << 20, slot: SLOT, participants: 4 };
@@ -478,7 +610,7 @@ mod tests {
         accepted("control words just after the stacks", Pool { ctl: POOL.stacks + 4 * SLOT, ..POOL });
         // (overflow: slot * participants past u64; the largest stacks ending exactly at the memory's end, and 16 bytes more)
         refused("slot * participants overflowing", Pool { slot: (u64::MAX / 2) & !15, ..POOL });
-        // (grader B7: 2^62 x 4 is 2^64, which a wrapping product would make 0, an empty and so acceptable region)
+        // (the test review B7: 2^62 x 4 is 2^64, which a wrapping product would make 0, an empty and so acceptable region)
         refused("slot * participants wrapping to 0", Pool { slot: 1 << 62, ..POOL });
         let last = (L.mem - POOL.stacks) / 4 / 16 * 16;
         let top = Pool { stacks: L.mem - 4 * last, slot: last, ..POOL };
@@ -545,7 +677,7 @@ mod tests {
 
     #[test]
     fn slices_longer_than_isize_are_refused() {
-        // (astra's probe: an A of exactly 2^31 bytes, m = 1, k = 2^28, n = 0, inside a 4 GiB memory)
+        // (the correctness review's probe: an A of exactly 2^31 bytes, m = 1, k = 2^28, n = 0, inside a 4 GiB memory)
         let mut d = good();
         d[0] = 1 << 31;
         d[3] = 1;
@@ -595,7 +727,7 @@ mod tests {
         let small = Facts { mem: LO + (4 << 20), ..L };
         assert!(check(DESC, &good(), &small).is_some());
         assert!(check(DESC, &{ let mut d = good(); d[10] = (small.mem + 8) as u32; d }, &small).is_none(), "an arena past memory");
-        // (grader T3: C, then the scratch, starting just below the arena, where the stacks are)
+        // (the test review T3: C, then the scratch, starting just below the arena, where the stacks are)
         refused("C starting just below the arena", 9, (LO + 256 + 8) as u32);
         let s = scratch_len() as u32 * 8;
         let lo = LO as u32;

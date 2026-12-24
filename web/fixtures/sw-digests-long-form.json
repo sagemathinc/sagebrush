@@ -1,0 +1,94 @@
+{
+ "./": {
+  "sha256": "b622d422241bcb099f7d8053c3e032e369b635e5d5009f148fb13f9e2dfb346d",
+  "size": 77561,
+  "headers": {
+   "Content-Type": "text/html; charset=utf-8",
+   "Cross-Origin-Opener-Policy": "same-origin",
+   "Cross-Origin-Embedder-Policy": "require-corp",
+   "Content-Security-Policy": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-nqY/XzL8gwKx7EhbUYbva20RsMlnYnMFuvIPOVz3co8=' 'sha256-SaY5QKNEyKIACEB0/ARYLVIfMWhV87Pwgx7PUgEZV9M=' 'sha256-qe64WOqzLJ5sS0ubhwzoyBreB0QTJSdz0BSqK93lD6c=' 'sha256-NVvAO3z42j0hQpOqPCFiYRA3yLudwKPHXx9zCuD0xlY=' 'sha256-IIHyvGlPGr1ENTJa7H43Tn+enj7iheq/WSB4yjFuJJk=' 'sha256-V8bIATrdJ9S70bKYOiaW8BK1j65UO9HffnNaPqbc+yw=' 'sha256-EDpTdjzAM7uo0XW/Pwull8NQXJtnR90/LHvCpr/Miuc='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' data: blob: https: http: ws://127.0.0.1:* ws://localhost:* wss://*.proxy.runpod.net wss://*.trycloudflare.com; worker-src 'self' blob:; media-src 'self' data: blob:; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; manifest-src 'self'; frame-ancestors 'self'",
+   "X-Frame-Options": "SAMEORIGIN"
+  }
+ },
+ "sagebrush-app.js": {
+  "sha256": "4d65f31e558e70a4fbb40fb715791f34c559ea7c928dcd65946acfedbee774d4",
+  "size": 1538424,
+  "headers": {
+   "Content-Type": "text/javascript",
+   "Cross-Origin-Opener-Policy": "same-origin",
+   "Cross-Origin-Embedder-Policy": "require-corp"
+  }
+ },
+ "manifest.webmanifest": {
+  "sha256": "18cf2d292290c270be3d859983be6fe79791ec8946841f5418af05613e3fe48a",
+  "size": 928,
+  "headers": {
+   "Content-Type": "application/manifest+json",
+   "Cross-Origin-Opener-Policy": "same-origin",
+   "Cross-Origin-Embedder-Policy": "require-corp"
+  }
+ },
+ "offline-inventory.json": {
+  "sha256": "84ec18ea3d236b2e61afc221b8e8d85f020b3915dd77e344a2350047155bd51e",
+  "size": 5138,
+  "headers": {
+   "Content-Type": "application/json",
+   "Cross-Origin-Opener-Policy": "same-origin",
+   "Cross-Origin-Embedder-Policy": "require-corp"
+  }
+ },
+ "icons/apple-touch-icon.png": {
+  "sha256": "80b7c5d3f31e97f4d3bd0530b8cb83e3e02ec0c04880ac3c9b8015fa47924993",
+  "size": 4149,
+  "headers": {
+   "Content-Type": "image/png",
+   "Cross-Origin-Opener-Policy": "same-origin",
+   "Cross-Origin-Embedder-Policy": "require-corp"
+  }
+ },
+ "katex/katex.min.css": {
+  "sha256": "d4ab5b8ee16989b070cdb0ea24bd6ad48fc8df1b787f280f29d3ae4f959f2c00",
+  "size": 24793,
+  "headers": {
+   "Content-Type": "text/css",
+   "Cross-Origin-Opener-Policy": "same-origin",
+   "Cross-Origin-Embedder-Policy": "require-corp"
+  }
+ },
+ "katex/fonts/KaTeX_AMS-Regular.woff2": {
+  "sha256": "0cdd387c9590a1a9f9794560022dbb59654a7d86f187aa0c81495ad42d3a7308",
+  "size": 28076,
+  "headers": {
+   "Content-Type": "font/woff2",
+   "Cross-Origin-Opener-Policy": "same-origin",
+   "Cross-Origin-Embedder-Policy": "require-corp"
+  }
+ },
+ "sagebrush-pdf-cmaps.bin": {
+  "sha256": "380e2d81f056300d325cf839bcda8f17de47a05783ed4a03bb82795f7c765fe7",
+  "size": 1171252,
+  "headers": {
+   "Content-Type": "application/octet-stream",
+   "Cross-Origin-Opener-Policy": "same-origin",
+   "Cross-Origin-Embedder-Policy": "require-corp"
+  }
+ },
+ "sagebrush-pdf-openjpeg.wasm": {
+  "sha256": "7ea4b2b04613370ad4e9c1162da750cc88b4b176eac0d0c164b3caff23fc0a46",
+  "size": 220817,
+  "headers": {
+   "Content-Type": "application/wasm",
+   "Cross-Origin-Opener-Policy": "same-origin",
+   "Cross-Origin-Embedder-Policy": "require-corp"
+  }
+ },
+ "lib/tzdata/f3e7fcaa0e9840ff4169d3567d8fb5926644848f4963d7acf92320843c5d486e.tzif": {
+  "sha256": "f3e7fcaa0e9840ff4169d3567d8fb5926644848f4963d7acf92320843c5d486e",
+  "size": 130,
+  "headers": {
+   "Content-Type": "application/octet-stream",
+   "Cross-Origin-Opener-Policy": "same-origin",
+   "Cross-Origin-Embedder-Policy": "require-corp"
+  }
+ }
+}

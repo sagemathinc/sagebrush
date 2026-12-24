@@ -550,7 +550,7 @@ export async function run({ fresh, ok, js, cji, hx, env: g1env }) {
   // ---------------------------------------------------------------------------
   // review fixes on b10ef3ed
   {
-    // CORR-CLOUD14-1 (astra2): a terminal invalid_spec survives late failures from older hydrations
+    // CORR-CLOUD14-1 (the correctness review): a terminal invalid_spec survives late failures from older hydrations
     const g = fresh();
     await g.__clock(1_000_000);
     await g.collectionSealed(g1env(), { ...cji({ cid: "c0", member: "m1" }), binding: { aid: "aid-1", assignment_rev: 1, bundle_sha: hx("0") } });
@@ -572,7 +572,7 @@ export async function run({ fresh, ok, js, cji, hx, env: g1env }) {
     await invariant(g, "CORR-CLOUD14-1");
   }
   {
-    // CORR-CLOUD14-2 (astra2): an explicit null in a rubric edit is refused, and changes nothing
+    // CORR-CLOUD14-2 (the correctness review): an explicit null in a rubric edit is refused, and changes nothing
     const g = await setup();
     const r1 = okRev(await g.rubricWrite(E(), { question: "q1", base_rev: 0, op: { add: { label: "original", description: "d", points_c: 123 } } }));
     const before = js(await g.rubric(E(), "q1"));
@@ -590,13 +590,13 @@ export async function run({ fresh, ok, js, cji, hx, env: g1env }) {
     ok(it.label === "renamed" && it.description === "d" && it.points_c === 123, "edit: absent fields are preserved", js(it));
   }
   {
-    // LIMIT-CLOUD14-1 (daybreak3): the prerequisite lookup is an index seek
+    // LIMIT-CLOUD14-1 (the hardening review): the prerequisite lookup is an index seek
     const g = await setup();
     const plan = (await g.__plan("SELECT 1 FROM collections WHERE bundle_sha = x'00' LIMIT 1")).join(" | ");
     ok(/USING (COVERING )?INDEX collections_bundle/.test(plan), "LIMIT-CLOUD14-1: collections_bundle serves the lookup", plan);
   }
   {
-    // LIMIT-CLOUD14-2 (daybreak3): full{grades_bytes} not due at exactly 7,935 B of room, due at
+    // LIMIT-CLOUD14-2 (the hardening review): full{grades_bytes} not due at exactly 7,935 B of room, due at
     // 7,936 B, and the put then lands exactly at grades_bytes. An odd grades_bytes makes the odd room.
     const g = fresh();
     for (let i = 0; i < 2; i++) await g.collectionSealed(g1env(), { ...cji({ cid: `c${i}`, member: "m1", n: i + 1 }), binding: { aid: "aid-1", assignment_rev: i + 1, bundle_sha: hx(String(i)) } });

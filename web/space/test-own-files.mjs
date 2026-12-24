@@ -5,13 +5,15 @@
 // as a room (its files, the subfolder, the import as an arrow); a Python file is entered (its text read from the
 // workspace through the page), a JavaScript file and its import, and the notebook (its cells, linked by the names that
 // flow between them, with their outputs). What the page reads for the view: only the folder's files, by their paths
-// exactly as listed, and within an opening's totals (files and bytes). Close. Then where it is offered: exactly the
-// listed hosts (dev.sagebrush.space and sagebrush.space; not loopback, nor a name that merely ends or begins like one).
+// exactly as listed, and within an opening's totals (files and bytes). Close. A notebook's own ⋯ Open in 3D: its room
+// entered at once, Back out to its folder. Then where it is offered: every host of the site (web/build.ts SPACE_HOSTS
+// is "*"), and never in the desktop app or the CLI's notebook page.
 //   (after a site build: bun web/build.ts)   node web/space/test-own-files.mjs
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { startChrome } from "../test-port.mjs";
 
 const here = new URL(".", import.meta.url).pathname;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -22,12 +24,12 @@ const server = spawn("python3", [join(here, "..", "serve.py"), String(port)], { 
 // (the hosts the gate is tried on, all this server: DEV's, PROD's, and two names that only look like DEV's)
 const HOSTS = ["dev.sagebrush.space", "sagebrush.space", "xdev.sagebrush.space", "dev.sagebrush.space.example.test", "xsagebrush.space", "sagebrush.space.example.test", "www.sagebrush.space"];
 const profile = mkdtempSync(join(tmpdir(), "space-own-"));
-const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist",
+let chrome;
+process.on("exit", () => { chrome?.kill("SIGKILL"); server.kill("SIGKILL"); });
+// (Chrome's start, shared: up to 60 s for its DevTools port, one retry, and a failure that says why: web/test-port.mjs)
+const { port: cdpPort } = await startChrome(profile, () => (chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist",
   `--host-resolver-rules=${HOSTS.map((h) => `MAP ${h} 127.0.0.1`).join(", ")}`, `--unsafely-treat-insecure-origin-as-secure=${HOSTS.map((h) => `http://${h}:${port}`).join(",")}`,
-  "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--window-size=1400,900", "about:blank"], { stdio: "ignore" });
-process.on("exit", () => { chrome.kill("SIGKILL"); server.kill("SIGKILL"); });
-let cdpPort;
-for (let i = 0; i < 200 && !cdpPort; i++) { try { cdpPort = Number(readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n")[0]); } catch {} await sleep(100); }
+  "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--window-size=1400,900", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] })));
 const targets = await (await fetch(`http://127.0.0.1:${cdpPort}/json`)).json();
 const ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
 await new Promise((r) => ws.addEventListener("open", r, { once: true }));
@@ -73,6 +75,7 @@ const JSC = "import { helper } from \"./d.js\";\n\nexport function main() {\n  r
 const seeded = await ev(`(async () => {
   const w = window.sagebrush.workspace;
   await w.mkdir("/proj/sub");
+  await w.create("/My sketch.space.json", { content: JSON.stringify({ format: "sagebrush-space", version: 1, nodes: [] }) });
   await w.create("/proj/b.py", { content: "def f(x):\\n    \\"\\"\\"One more than x.\\"\\"\\"\\n    return x + 1\\n" });
   await w.create("/proj/a.py", { content: "from b import f\\n\\n\\ndef g():\\n    return f(2)\\n\\n\\nprint(g())\\n" });
   await w.create("/proj/sub/c.sage", { content: "R.<t> = QQ[]\\nprint(t^2 + 1)\\n" });
@@ -103,6 +106,8 @@ const showFiles = async () => {
 await showFiles();
 await until(`!!document.querySelector('#wssidebar .frow[data-path="/proj"]')`, 10000);
 const FOLDER_MORE = `[...(document.querySelector('#wssidebar .frow[data-path="/proj"]')?.querySelectorAll("button") ?? [])].find((b) => b.textContent.trim() === "⋯")`;
+const SPACE_MORE = FOLDER_MORE.replace("/proj", "/My sketch.space.json");
+ok((await menuOf(SPACE_MORE))?.includes("Open in 3D"), "a space file can be opened in 3D from its menu");
 const ALL_MORE = `[...document.querySelectorAll('#wssidebar button')].find((b) => b.textContent.trim() === "⋯" && b.title.startsWith("Trash"))`;
 ok((await menuOf(FOLDER_MORE))?.includes("Open in 3D"), "on DEV, a folder's ⋯ has Open in 3D");
 ok((await menuOf(ALL_MORE))?.includes("Open all files in 3D"), "and the files' ⋯ has Open all files in 3D");
@@ -303,8 +308,333 @@ await ev(`[...document.querySelectorAll("button")].find((b) => b.textContent.inc
 ok(await until(`!document.querySelector('iframe[src*="/space/"]')`, 3000), "Close takes the 3D view away");
 ok(errors.length === 0, "no page errors", errors.slice(0, 3));
 
-// ---- where it is offered: the listed hosts, matched exactly
-for (const [host, want] of [["dev.sagebrush.space", true], ["127.0.0.1", false], ["localhost", false], ["sagebrush.space", true], ["xdev.sagebrush.space", false], ["dev.sagebrush.space.example.test", false], ["xsagebrush.space", false], ["sagebrush.space.example.test", false], ["www.sagebrush.space", false], ["SageBrush.Space", true]]) {
+// ---- a notebook's own ⋯: Open in 3D enters its room at once, and Back leads out to its folder
+await ev(`(() => { const r = document.querySelector('#wssidebar .frow[data-path="/proj/demo.ipynb"]'); if (!r) document.querySelector('#wssidebar .frow[data-path="/proj"] .chev')?.click(); return true; })()`);
+ok(await until(`!!document.querySelector('#wssidebar .frow[data-path="/proj/demo.ipynb"]')`, 10000), "the notebook's row is shown");
+const notebookMore = (folder) => `[...(document.querySelector('#wssidebar .frow[data-path="/${folder}/demo.ipynb"]')?.querySelectorAll("button") ?? [])].find((b) => b.textContent.trim() === "⋯")`;
+const NB_MORE = notebookMore("proj");
+ok((await menuOf(NB_MORE))?.includes("Open in 3D"), "a notebook's ⋯ has Open in 3D");
+const openNotebook = (button) => ev(`(async () => {
+  ${button}.click();
+  await new Promise((r) => setTimeout(r, 300));
+  const item = [...document.querySelectorAll(".sbfmenu button")].find((b) => b.textContent.trim() === "Open in 3D");
+  if (!item) return "no item";
+  item.click();
+  return "clicked";
+})()`);
+const nbOpened = await openNotebook(NB_MORE);
+ok(nbOpened === "clicked", "it is chosen", nbOpened);
+ok(await until(`(${F})?.space3d?.room === "proj › demo.ipynb"`, 30000), "the notebook's room is entered at once", await ev(`[${F}?.space3d?.room, ${F}?.document.querySelector('[data-c="status"]')?.textContent]`));
+const nb2 = await ev(`(() => { const W = ${F}.space3d; return { nodes: W.space.nodes.map((n) => [n.id, n.output ?? null]), edges: W.space.edges.map((e) => e.from + ">" + e.to + ":" + (e.vars ?? [e.kind]).join(",")) }; })()`);
+ok(nb2.nodes.some(([i, o]) => i === "cell:c2" && o === "6") && nb2.edges.includes("cell:c1>cell:c2:x,y"), "its cells, laid out by what flows between them", nb2);
+ok(await ev(`(document.querySelector("[role=dialog]")?.getAttribute("aria-label") ?? "").startsWith("demo.ipynb")`), "the overlay is named for the notebook");
+ok(await leaveAll() && (await ev(`${F}.space3d.space.nodes.some((n) => n.id === "p:demo.ipynb") && ${F}.space3d.space.nodes.some((n) => n.id === "p:a.py")`)), "Back leads out to its folder");
+await ev(`[...document.querySelectorAll("button")].find((b) => b.textContent.includes("Close") && b.closest("[role=dialog]"))?.click(), true`);
+ok(await until(`!document.querySelector('iframe[src*="/space/"]')`, 3000), "and Close takes it away");
+ok(errors.length === 0, "no page errors", errors.slice(0, 3));
+
+// ---- open, close, reopen before the first frame. Back should show both objects even when the notebook read
+//      finishes before the renderer has taken the camera to the folder's home view.
+await ev(`(async () => {
+  const w = window.sagebrush.workspace;
+  await w.mkdir("/pair");
+  await w.create("/pair/a.txt", { content: "a" });
+  await w.create("/pair/demo.ipynb", { content: ${JSON.stringify(NB)}, mode: "python" });
+})()`);
+await until(`!!document.querySelector('#wssidebar .frow[data-path="/pair"]')`);
+await ev(`document.querySelector('#wssidebar .frow[data-path="/pair"] .chev').click()`);
+const PAIR_MORE = notebookMore("pair");
+await until(`!!(${PAIR_MORE})`);
+const openPair = () => openNotebook(PAIR_MORE);
+const inPair = `(${F})?.space3d?.room === "pair › demo.ipynb"`;
+const closePair = async () => {
+  await ev(`[...document.querySelectorAll("[role=dialog] button")].find((b) => b.textContent.includes("Close")).click()`);
+  return until(`!(${F})`, 3000);
+};
+await openPair();
+ok(await until(inPair), "open the notebook");
+ok(await closePair(), "close the notebook");
+const { result: { identifier: hold } } = await send("Page.addScriptToEvaluateOnNewDocument", { source: `
+  if (window !== top) {
+    const raf = window.requestAnimationFrame, waiting = [];
+    window.requestAnimationFrame = (f) => waiting.push(f);
+    window.resumeFrames = () => { window.requestAnimationFrame = raf; for (const f of waiting) raf(f); };
+  }` });
+await openPair();
+ok(await until(inPair) && await ev(`${F}.space3d.frames === 0`), "reopened before the first frame");
+await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: hold });
+await ev(`${F}.resumeFrames()`);
+const clickBack = () => ev(`${F}.document.querySelector('[data-c="back"]').click()`);
+await clickBack();
+// (wait for a frame past the 900 ms flight)
+await ev(`new Promise((r) => setTimeout(() => ${F}.requestAnimationFrame(() => r(true)), 1000))`);
+const projected = await ev(`(() => {
+  const w = ${F}.space3d;
+  return w.objects.map((o) => o.position.clone().project(w.camera).toArray());
+})()`);
+ok(await ev(`${F}.space3d.room === null`) && projected.length === 2 && projected.every((p) => p.every((x) => Number.isFinite(x) && Math.abs(x) <= 1)), "Back puts both folder objects in the camera frustum", projected);
+await closePair();
+
+// ---- hold one text read until the notebook is requested, then hold the notebook until the lengths pass arrives.
+await ev(`(async () => {
+  const w = window.sagebrush.workspace;
+  await w.mkdir("/pair/sub");
+  for (let i = 0; i < 101; i++) await w.create("/pair/sub/" + i + ".txt", { content: "a\\nb" });
+  const scan = new Promise((r) => window.__finishScan = r);
+  window.__starts = 0;
+  const { SPACE3D_TESTING } = await import("/sagebrush-space3d.js");
+  SPACE3D_TESTING.reading = async (p, d) => {
+    if (d < 0) return;
+    if (p === "/pair/a.txt") await scan;
+    if (p === "/pair/demo.ipynb") {
+      if (++window.__starts > 1) return;
+      await new Promise((resolve) => {
+        ${F}.addEventListener("message", (e) => {
+          if (e.data?.sagebrush === "space-load") { window.__refresh = e.data; resolve(); }
+        });
+        window.__finishScan();
+      });
+    }
+  };
+})()`, 60000);
+await openPair();
+ok(await until(`!!window.__refresh`) && await until(inPair, 5000), "the lengths pass during entry still opens the notebook");
+// (another send once inside must leave the very same room in place)
+ok(await ev(`new Promise((r) => {
+  const f = ${F}, room = f.space3d.space;
+  f.addEventListener("message", () => r(f.space3d.space === room && window.__starts === 1), { once: true });
+  f.postMessage(window.__refresh, location.origin);
+})`), "a further refresh keeps the notebook entered exactly once");
+await clickBack();
+ok(await until(`${F}.space3d.room === null && ${F}.space3d.space.nodes.some(n => n.id === "d:sub" && n.lines === 202)`, 3000), "one Back returns to the refreshed folder");
+await ev(`${F}.postMessage(window.__refresh, location.origin)`);
+await sleep(400);
+ok(await ev(`${F}.space3d.room === null && window.__starts === 1`), "a later refresh does not enter the notebook again");
+await closePair();
+
+// ---- the folder's refresh arriving just after Back: the camera still gets to the view of everything
+await openPair();
+ok(await until(inPair), "the notebook opened again");
+const seen = `(() => { const c = ${F}.space3d.camera.position; return [c.x, c.y, c.z]; })()`;
+// (the camera's flight, 0.9 s, is over once it stands still from frame to frame: on a slow machine a frame can take
+//  longer than any wait set beforehand)
+const landed = () => ev(`new Promise((r) => {
+  const f = ${F}, t = f.performance.now();
+  let last = "", still = 0;
+  const step = () => {
+    const at = f.space3d.camera.position.toArray().join();
+    // (from 1.2 s on: a blink's first half stands still as well)
+    still = at === last && f.performance.now() - t > 1200 ? still + 1 : 0;
+    last = at;
+    if (still >= 5) r(true); else f.requestAnimationFrame(step);
+  };
+  step();
+})`, 60000);
+await landed();
+const inside = await ev(seen);
+await ev(`(${F}.document.querySelector('[data-c="back"]').click(), new Promise((r) => setTimeout(() => { ${F}.postMessage(window.__refresh, location.origin); r(1); }, 60)))`);
+await landed();
+const arrived = await ev(seen);
+await ev(`${F}.document.querySelector('[data-c="home"]').click()`);
+await landed();
+const all = await ev(seen);
+ok(await ev(`${F}.space3d.room === null`) && arrived.every((x, k) => Math.abs(x - all[k]) < 0.01) && all.some((x, k) => Math.abs(x - inside[k]) > 0.5),
+  "Back, then the folder written again on the way: it ends at the view of everything", { inside, arrived, all });
+await closePair();
+// (walking, Back is a blink that is there from its middle on: a refresh with 40 more in the folder, in the blink's
+//  second half and once it is over. The frames go by a clock of the test's own, 50 ms each, and stand still until the
+//  refresh, sent once, is there: a slow machine can take longer than the blink. The page's own refresh of the folder,
+//  which comes once its 101 small files are read and would take the 40 away again, waits for one of them until Close)
+await ev(`localStorage.setItem("space3d:move", "walk")`);
+const backAndMore = async (over) => {
+  await ev(`(async () => {
+    const { SPACE3D_TESTING } = await import("/sagebrush-space3d.js"), was = SPACE3D_TESTING.reading;
+    const closed = new Promise((r) => window.__closed = () => { SPACE3D_TESTING.reading = was; r(); });
+    SPACE3D_TESTING.reading = async (p, d) => { if (d >= 0 && p === "/pair/a.txt") await closed; };
+  })()`);
+  await openPair();
+  ok(await until(inPair), "the notebook opened once more");
+  await landed();
+  const sent = await ev(`new Promise((r) => {
+    const f = ${F}, raf = f.requestAnimationFrame, held = [];
+    const m = structuredClone(window.__refresh), one = m.space.nodes[0];
+    m.space.nodes.push(...Array.from({ length: 40 }, (_, k) => ({ ...one, id: "more" + k, title: "more" + k })));
+    const fade = f.document.querySelector('[data-c="fade"]');
+    let clock = f.performance.now(), frame = 0, hold = false, done = false, dark = 0, last = 0;
+    f.performance.now = () => clock;
+    const applied = () => {
+      if (!f.space3d.space.nodes.some((n) => n.id === "more0")) return setTimeout(applied, 20);
+      hold = false;
+      done = true;
+      f.requestAnimationFrame = raf;
+      delete f.performance.now;
+      for (const g of held) f.requestAnimationFrame(g);
+      r(true);
+    };
+    f.requestAnimationFrame = (g) => raf.call(f, (t) => {
+      if (done) return g(t);
+      if (hold) return void held.push(g);
+      // (one step for all that is asked for in one frame)
+      if (t !== frame) { frame = t; clock += 50; }
+      g(clock);
+      if (hold) return;
+      // (the fade tells how far the blink is: darkest at its middle, gone at its end)
+      const now = +fade.style.opacity;
+      dark = Math.max(dark, now);
+      const there = dark > 0.85 && (${over} ? now === 0 : now < last);
+      last = now;
+      if (!there) return;
+      hold = true;
+      f.postMessage(m, location.origin);
+      applied();
+    });
+    // (two frames on: one asked for before still goes by the page's clock, and could be past the whole blink)
+    raf.call(f, () => raf.call(f, () => f.document.querySelector('[data-c="back"]').click()));
+    setTimeout(() => r(false), 50000);
+  })`, 60000);
+  await landed();
+  const late = await ev(seen);
+  await ev(`${F}.document.querySelector('[data-c="home"]').click()`);
+  await landed();
+  const more = await ev(seen), nodes = await ev(`${F}.space3d.space.nodes.length`);
+  await closePair();
+  await ev(`window.__closed()`);
+  return { sent, late, more, all, nodes };
+};
+const same = (a, b) => a.every((x, k) => Math.abs(x - b[k]) < 0.01);
+const during = await backAndMore(false);
+ok(during.sent && during.nodes === 43 && same(during.late, during.more) && !same(during.more, all), "...also when it comes in the second half of the way", during);
+// (someone who has arrived is standing there: the folder written again leaves them where they are, and Home goes to all)
+const after = await backAndMore(true);
+ok(after.sent && after.nodes === 43 && same(after.late, all) && same(after.more, during.more), "...and once arrived, a refresh leaves you where you stand", after);
+
+// ---- a notebook with more output than a text of a space may have: Back leads out all the same; one too long to enter
+//      says so, also when the folder's refresh comes while it is read
+await ev(`(async () => {
+  const w = window.sagebrush.workspace, big = (id) => ({ id, code: "1", outputs: [{ output_type: "stream", name: "stdout", text: "x".repeat(1100000) }] });
+  await w.remove("/pair/demo.ipynb");
+  await w.create("/pair/demo.ipynb", { content: { mode: "python", cells: [big("a"), big("b")] }, mode: "python" });
+})()`, 60000);
+await until(`!!(${PAIR_MORE})`);
+await openPair();
+ok(await until(inPair, 10000), "a notebook with 2.2 MB of output opened");
+await clickBack();
+ok(await until(`${F}.space3d.room === null`, 3000), "...and Back leads out", await ev(`${F}.document.querySelector('[data-c="status"]').textContent`));
+ok(await ev(`!${F}.space3d.space.nodes.some((n) => (n.text ?? "").length > 1000000)`), "...the folder's objects have their short texts again");
+await closePair();
+await ev(`(async () => {
+  const w = window.sagebrush.workspace;
+  await w.remove("/pair/demo.ipynb");
+  await w.create("/pair/demo.ipynb", { content: { mode: "python", cells: [{ id: "a", code: "#".repeat(1048577) }] }, mode: "python" });
+  const { SPACE3D_TESTING } = await import("/sagebrush-space3d.js");
+  window.__refresh = null; window.__starts = 0;
+  const scan = new Promise((r) => window.__finishScan = r);
+  SPACE3D_TESTING.reading = async (p, d) => {
+    if (d < 0) return;
+    if (p === "/pair/a.txt") await scan;
+    if (p === "/pair/demo.ipynb" && ++window.__starts === 1) await new Promise((resolve) => {
+      ${F}.addEventListener("message", (e) => { if (e.data?.sagebrush === "space-load") { window.__refresh = e.data; resolve(); } });
+      window.__finishScan();
+    });
+  };
+})()`, 60000);
+await until(`!!(${PAIR_MORE})`);
+await openPair();
+const said = `${F}.document.querySelector('[data-c="status"]').textContent`;
+ok(await until(`!!window.__refresh && /too long to enter/.test(${said})`, 10000), "a notebook too long to enter says so", await ev(said));
+await sleep(1000);
+ok(await ev(`/too long to enter/.test(${said}) && ${F}.space3d.space.nodes.some(n => n.id === "d:sub" && n.lines === 202)`), "...and still does once the folder's refresh is shown", await ev(said));
+await ev(`${F}.postMessage(window.__refresh, location.origin)`);
+await sleep(500);
+ok(await ev(`/too long to enter/.test(${said})`), "...and after another refresh, later", await ev(said));
+// (the same entered from the folder by hand; and a file's whole text, read to enter it, is searched after Back)
+await ev(`window.sagebrush.workspace.create("/pair/other.ipynb", { content: { mode: "python", cells: [{ id: "a", code: "#".repeat(1048577) }] }, mode: "python" })`, 60000);
+await ev(`window.sagebrush.workspace.create("/pair/flower.js", { content: "// example\\n".repeat(9000) + "function bloomflower() { return 42; }\\n" })`);
+// (files read for the first time below, while the folder is written again)
+for (const p of ["held.js", "held2.js"]) await ev(`window.sagebrush.workspace.create("/pair/${p}", { content: "function held() { return 1; }\\n" })`);
+await ev(`window.sagebrush.workspace.create("/pair/deep/long.ipynb", { content: { mode: "python", cells: [{ id: "a", code: "#".repeat(1048577) }] }, mode: "python" })`, 60000);
+await closePair();
+await openPair();
+ok(await until(`/too long to enter/.test(${said}) && ${F}.space3d.space.nodes.some((n) => n.path === "flower.js")`, 10000), "the folder with a script", await ev(said));
+const idOf = (path) => `${F}.space3d.space.nodes.find((n) => n.path === "${path}").id`;
+await ev(`(${F}.document.querySelector('[data-c="status"]').replaceChildren(), ${F}.space3d.enter(${idOf("other.ipynb")}).then(() => 1))`);
+ok(await ev(`/other.*too long to enter/.test(${said})`), "a notebook too long, entered by hand, says so", await ev(said));
+await ev(`${F}.postMessage(window.__refresh, location.origin)`);
+await sleep(500);
+ok(await ev(`/other.*too long to enter/.test(${said})`), "...and still does after a refresh", await ev(said));
+await closePair();
+await openPair();
+await until(`/too long to enter/.test(${said})`, 10000);
+ok(await ev(`!${F}.space3d.space.nodes.find((n) => n.path === "flower.js").text?.includes("bloomflower")`), "the folder has only the start of a long script");
+ok(await ev(`${F}.space3d.enter(${idOf("flower.js")})`), "the script entered", await ev(said));
+await clickBack();
+await until(`${F}.space3d.room === null`, 3000);
+const results = `${F}.document.querySelector('[data-c="results"]').textContent`;
+await ev(`(() => { const q = ${F}.document.querySelector('[data-c="q"]'); q.value = "bloomflower"; q.dispatchEvent(new (${F}.Event)("input", { bubbles: true })); })()`);
+ok(await ev(`/flower\\.js/.test(${results}) && /function bloomflower/.test(${results})`), "after Back, search finds a word far into it", await ev(results));
+// (the folder written again in the middle of an entry, with one more file: the entry goes on, and the folder is there after
+//  it. The file's reading is held until the refresh has reached the page)
+ok(await until(`${F}.space3d.room === null && ${F}.space3d.space.nodes.some((n) => n.id === "d:sub" && n.lines === 202)`), "the folder, its files read");
+await ev(`(async () => {
+  const { SPACE3D_TESTING } = await import("/sagebrush-space3d.js");
+  SPACE3D_TESTING.reading = async (p, d) => { if (d > 0 && p === window.__hold?.path) { window.__hold.reached(); await window.__hold.over; } };
+  window.__holding = (path) => {
+    const h = window.__hold = { path };
+    h.read = new Promise((r) => h.reached = r);
+    h.over = new Promise((r) => h.release = r);
+    return h;
+  };
+  // (what the view does with a message is over when this resolves)
+  window.__tell = (m) => new Promise((r) => {
+    ${F}.addEventListener("message", () => setTimeout(r), { once: true });
+    ${F}.postMessage(m, location.origin);
+  });
+})()`);
+const enterMeanwhile = (path, more) => ev(`(async () => {
+  const f = ${F}, before = f.space3d.space, m = structuredClone(window.__refresh), hold = window.__holding("/pair/${path}");
+  for (const p of ["flower.js", "other.ipynb", "held.js", "held2.js", "deep/long.ipynb", "${more}"]) m.space.tree.files.push([p, 3, p.endsWith(".ipynb") ? "notebook" : "file"]);
+  const entry = f.space3d.enter(${idOf(path)});
+  await hold.read;
+  await window.__tell(m);
+  const waits = f.space3d.space === before;
+  hold.release();
+  return { waits, entered: await entry, room: f.space3d.room, more: f.space3d.space.nodes.some((n) => n.path === "${more}"), said: ${said} };
+})()`);
+const mid = await enterMeanwhile("held.js", "new1.js");
+ok(mid.waits && mid.entered && /held\.js$/.test(mid.room ?? "") && !mid.more, "a folder written again while a script is entered: the script is entered all the same", mid);
+await clickBack();
+ok(await until(`${F}.space3d.room === null && ${F}.space3d.space.nodes.some((n) => n.path === "new1.js")`, 5000), "...and Back leads out to the folder as written again");
+const refusedMid = await enterMeanwhile("other.ipynb", "new2.js");
+ok(refusedMid.waits && !refusedMid.entered && refusedMid.room === null && refusedMid.more && /other.*too long to enter/.test(refusedMid.said), "...and one refused says why, with the folder as written again shown", refusedMid);
+ok(await ev(`${F}.space3d.enter("d:deep")`), "a subfolder entered", await ev(said));
+const refusedDeep = await enterMeanwhile("deep/long.ipynb", "new3.js");
+ok(refusedDeep.waits && !refusedDeep.entered && /deep\/$/.test(refusedDeep.room ?? "") && /long.*too long to enter/.test(refusedDeep.said), "...and one refused in a subfolder says why as well", refusedDeep);
+await clickBack();
+ok(await until(`${F}.space3d.room === null && ${F}.space3d.space.nodes.some((n) => n.path === "new3.js")`, 5000), "...with Back to the folder as written again");
+// (another space, shown and written again while the first one's file is still read, then edited: its refresh waits for
+//  nothing of the first, and the edit is still there once that file is read)
+const edited = await ev(`(async () => {
+  const f = ${F}, W = f.space3d, part = (n) => f.document.querySelector('[data-c="' + n + '"]'), hold = window.__holding("/pair/held2.js");
+  const other = (title) => ({ sagebrush: "space-load", version: 1, name: "another space", space: { format: "sagebrush-space", version: 1, title, nodes: [{ id: "a", title: "One", kind: "note", text: "Initial", position2d: [0, 0] }], edges: [] } });
+  const entry = W.enter(${idOf("held2.js")});
+  await hold.read;
+  await window.__tell(other("Before"));
+  await window.__tell(other("After"));
+  const title = W.space.title;
+  for (const n of ["edit", "add", "note"]) part(n).click();
+  const made = W.unsaved && W.space.nodes.length === 2;
+  hold.release();
+  const entered = await entry;
+  await new Promise((r) => setTimeout(r, 300));
+  return { made, entered, unsaved: W.unsaved, nodes: W.space.nodes.length, title, room: W.room };
+})()`);
+ok(edited.made && !edited.entered && edited.unsaved && edited.nodes === 2 && edited.title === "After" && edited.room === null,
+  "another space, written again and edited while a file of the first is read, keeps the edit", edited);
+await closePair();
+ok(errors.length === 0, "no page errors", errors.slice(0, 3));
+
+// ---- where it is offered: every host of the site (SPACE_HOSTS "*")
+for (const [host, want] of [["dev.sagebrush.space", true], ["127.0.0.1", true], ["localhost", true], ["sagebrush.space", true], ["xdev.sagebrush.space", true], ["www.sagebrush.space", true]]) {
   // (a URL in mixed case reaches the page as its lowercase hostname, which is what is compared)
   await send("Page.navigate", { url: `http://${host}:${port}/` });
   await sleep(500);
@@ -327,5 +657,26 @@ for (const [host, want] of [["dev.sagebrush.space", true], ["127.0.0.1", false],
     ok(JSON.stringify(args) === JSON.stringify([["/space/", "_blank", "noopener"]]), `on ${host}: 3D view examples opens /space/ in a new tab, no opener`, args);
   }
 }
+// ---- never in the desktop app (it ships no /space/): the page told it is the app, before its scripts run
+const { result: { identifier: appScript } } = await send("Page.addScriptToEvaluateOnNewDocument", { source: "window.__SB_DESKTOP_APP__ = true;" });
+await send("Page.navigate", { url: `http://dev.sagebrush.space:${port}/` });
+await sleep(500);
+if (await until(`location.hostname === "dev.sagebrush.space" && !!window.sagebrush?.workspace`, 30000)) {
+  await showFiles();
+  const items = await menuOf(ALL_MORE);
+  ok(Array.isArray(items) && !items.includes("Open all files in 3D") && !items.includes("3D view examples"), "in the desktop app: not offered", items);
+} else ok(false, "in the desktop app: the page loads");
+await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: appScript });
+// ---- the CLI's notebook page (the marker set by the notebook server), with the same workspace
+const { result: { identifier: localScript } } = await send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__SAGEBRUSH_LOCAL__ = { path: "local.ipynb", name: "local.ipynb", dir: "" };` });
+await send("Page.navigate", { url: `http://${HOSTS[0]}:${port}/` });
+if (await until(`!!window.__SAGEBRUSH_LOCAL__ && !window.__SB_DESKTOP_APP__ && !!window.sagebrush?.workspace`, 30000)) {
+  await showFiles();
+  await until(`!!document.querySelector('#wssidebar .frow[data-path="/proj"]')`, 10000);
+  const items = await menuOf(ALL_MORE), folder = await menuOf(FOLDER_MORE);
+  ok(items?.includes("Storage…") && !items.includes("Open all files in 3D") && !items.includes("3D view examples"), "CLI Files menu has no 3D commands", items);
+  ok(folder?.includes("Copy path name") && !folder.includes("Open in 3D"), "CLI folder menu has no Open in 3D", folder);
+} else ok(false, "the CLI page loads");
+await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: localScript });
 console.log(failures ? `${failures} FAILED` : "all passed");
 process.exit(failures ? 1 : 0);

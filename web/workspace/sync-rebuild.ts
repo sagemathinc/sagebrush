@@ -10,7 +10,7 @@
 //            cursor; this device's echoes matched (by the client) and staged in the pass's journal, never applied;
 //   capture  the replaced records' identities (and their folders), and earlier journals' undrained records, written
 //            to the pass's journal from their present local state; closed at W1, then (scanned, W1] replayed (own
-//            intents only, wireOf's rule);
+//            intents only, wireOf's rule); a notebook kept off sync (sync-kept.ts) is left out of both;
 //   done     ONE transaction, a compare-and-swap on the obligation: n still n0, else the pass is discarded (its
 //            generations to the cleanup list: pure deletion) and another begins;
 //   view     the union of the active index's identities and the entries', in key order, 100 a transaction, the view
@@ -28,10 +28,11 @@ import { entriesOf, D11, RW, MAPS, queueKey, FENCE_READ, type EntriesView, type 
 import { markerKey, type Marker } from "./sync-replay";
 import { TRASH, nameOf, parentOf } from "./paths";
 import { genKey, genPrefix, cursorKey, idbStore, crecordKey, ledgerNs, againNs } from "./sync-confirmed";
-import { VIEW_STORES, applyView, type JournalRecord, type ListedWhy } from "./sync-view";
+import { VIEW_STORES, applyView, withBase, type JournalRecord, type ListedWhy } from "./sync-view";
 import { rebuildKey, wireOf, recordBytes, chargeOf, ownedSeq, type Obligation, type OutboxRecord } from "./sync-outbox";
-import { RELEASE_STORES, release, pendingOf, stateOf, putPending, capNow, afterReleases, type Pin } from "./sync-pins";
+import { RELEASE_STORES, release, pendingOf, stateOf, putPending, sameAgain, capNow, afterReleases, type NsState, type Pin } from "./sync-pins";
 import { LedgerTx, noteSkip } from "./sync-ledger";
+import { keptOut } from "./sync-kept";
 
 /** A rebuild page's transaction: each writes its own position with its effect, so a page an OS crash loses (relaxed
  * durability: committed to the browser, not yet flushed) is simply done again; a tab's crash loses nothing committed. */
@@ -88,6 +89,8 @@ export const floorKey = (ns: string) => `sync:${ns}:floor`;
 export const journalPrefix = (ns: string, gen: number) => `${ns}#reissue#${gen}`;
 const echoId = (dseq: number) => "e:" + String(dseq).padStart(16, "0");
 const isEcho = (id: string) => id.startsWith("e:");
+/** A record of the drain's own, of a place (sync-outbox.ts JPlace): not of an entry. */
+const isPlace = (id: string) => id.startsWith("t:");
 const META = "meta";
 const cut = (at: string) => REBUILD.cut?.(at);
 const bump = (p: Pass, k: keyof NonNullable<Pass["pages"]>) => {
@@ -200,9 +203,43 @@ async function stateRecord(ev: EntriesView, jp: string, e: Entry, n: { requests:
   return { ns: jp, id: e.ident!, parent, name: nameOf(e.path), kind: e.kind, ...(e.kind === "file" ? { sha256: e.sha256, size: e.size } : {}), trashed: !!e.trashed, ...(e.trashed ? { from: e.trashed.from } : {}) };
 }
 
+/** Whether op `o` gave its data file new bytes. */
+const editsBytes = (o: { op: string; kind: string; sha256?: string; base?: string }) => o.kind === "file" && !!o.sha256 && (o.op === "create" || o.op === "write" || o.op === "adopt") && !sameAgain(o);
+/** Whether data file `id`'s bytes here are a version the server had: the confirmed index's own (never this pass's), or
+ * this device's last write, confirmed (its record is gone before the page with it is applied). */
+async function serversOwn(tx: IDBTransaction, ns: string, id: string, st: NsState, n: { requests: number }): Promise<boolean> {
+  n.requests += 3;
+  const sha = (await (await entriesOf(tx)).byIdent(id))?.sha256;
+  if (!sha) return false;
+  if (st.allocated?.state === "confirmed" && st.allocated.sha256 === sha) return true;
+  const gen = ((await req(tx.objectStore(META).get(genKey(ns)))) as number | undefined) ?? 0;
+  return (await idbStore(tx, genPrefix(ns, gen)).byId(id))?.sha256 === sha;
+}
+
+/** The versions data file `id`'s bytes here were made from (#22836, JournalRecord.bases), from its records not yet
+ * confirmed, what of it never went up, and the earlier journal's (`old`) record of it, not yet drained.  Empty ("not
+ * edited here": this device's bytes are given up without a word) only when nothing says they were edited AND they are a
+ * version the server had (serversOwn); in any doubt undefined, which keeps both. */
+async function basesOf(tx: IDBTransaction, ns: string, old: string | undefined, id: string, n: { requests: number }): Promise<string[] | undefined> {
+  n.requests += old ? 3 : 2;
+  const was = old ? ((await req(tx.objectStore("adoptJournal").get([old, id]))) as JournalRecord | undefined) : undefined;
+  // (the earlier journal's, `[]` too: shown then to be the server's, and an edit since has a record or an op of its own)
+  const kept = was && !was.sent && !was.gone ? was : undefined;
+  let bases = kept?.bases;
+  const recs = (await req(tx.objectStore("outbox").index("byIdent").getAll([ns, id]))) as OutboxRecord[];
+  for (const r of recs.sort((a, b) => a.dseq - b.dseq)) if (editsBytes(r.op)) bases = withBase(withBase(bases, r.op.base), r.op.sha256);
+  const st = stateOf(await pendingOf(tx, id), ns), { unsent, held, successor } = st;
+  if (unsent) return withBase(bases, unsent.base);
+  // (a write an earlier build held: it has no `unsent`, and its records may be gone; made on its successor's base)
+  if (held || successor) return withBase(bases, successor?.base);
+  if (kept || bases) return bases;
+  // (`[]`: no record, nothing unsent or held, and the bytes are the server's own)
+  return (await serversOwn(tx, ns, id, st, n)) ? [] : undefined;
+}
+
 /** `id`'s present state, and its folders', into journal `jp` (an identity already there is left: the walk's record
  * stands until the replay assigns it). */
-async function captureId(tx: IDBTransaction, jp: string, id: string, kind: Entry["kind"], n: { requests: number }) {
+async function captureId(tx: IDBTransaction, ns: string, old: string | undefined, jp: string, id: string, kind: Entry["kind"], n: { requests: number }) {
   const ev = await entriesOf(tx), j = tx.objectStore("adoptJournal");
   n.requests += 2;
   if ((await req(j.getKey([jp, id]))) !== undefined) return;
@@ -213,7 +250,8 @@ async function captureId(tx: IDBTransaction, jp: string, id: string, kind: Entry
     return;
   }
   n.requests++;
-  j.put(await stateRecord(ev, jp, e, n));
+  const rec = await stateRecord(ev, jp, e, n), bases = e.kind === "file" ? await basesOf(tx, ns, old, id, n) : undefined;
+  j.put({ ...rec, ...(bases ? { bases } : {}) } satisfies JournalRecord);
   // (its folders, to the root: a folder made or moved here and not yet confirmed is where its entries go)
   if (e.trashed) return;
   for (let p = parentOf(e.path); p !== "/" && p !== TRASH; p = parentOf(p)) {
@@ -248,11 +286,16 @@ export async function captureStep(w: Workspace, ns: string): Promise<boolean> {
     }));
     return false;
   }
-  return inTx(w.ws, [META, "outbox", "entries", "adoptJournal", "ops"], "readwrite", async (tx) => {
+  return inTx(w.ws, [META, "outbox", "entries", "adoptJournal", "ops", "pending", "syncIndex"], "readwrite", async (tx) => {
     const meta = tx.objectStore(META);
     const p = (await req(meta.get(passKey(ns)))) as Pass;
-    const jp = journalPrefix(ns, p.gen), n = { requests: 2 };
+    const jp = journalPrefix(ns, p.gen), n = { requests: 3 };
+    // (the journal still draining, if any: an earlier pass's reissue journal, or the first sync's adoption journal)
+    const active = (await req(meta.get(journalKey(ns)))) as string | undefined;
     const at = { ...(p.at ?? { step: "records", dseq: 0 }) };
+    // (a notebook kept off sync, which only a tab of an older build's ops name: left out)
+    const kept = await keptOut(tx, ns);
+    n.requests += 1 + (kept.size && 2 + 3 * kept.size);
     bump(p, "capture");
     if (at.step === "records") {
       const lo = (at.dseq ?? 0) + 1;
@@ -260,14 +303,12 @@ export async function captureStep(w: Workspace, ns: string): Promise<boolean> {
       n.requests++;
       for (const r of recs) {
         if (n.requests > REBUILD.requests - 40) break;
-        await captureId(tx, jp, r.id, r.op.kind, n);
+        if (!kept.has(r.id)) await captureId(tx, ns, active, jp, r.id, r.op.kind, n);
         at.dseq = r.dseq;
         p.captured = true;
       }
       if (recs.length === 0 || (recs.length < REBUILD.page && at.dseq === recs[recs.length - 1].dseq)) Object.assign(at, { step: "journals", key: "", dseq: undefined });
     } else if (at.step === "journals") {
-      // (the journal still draining, if any: an earlier pass's reissue journal, or the first sync's adoption journal)
-      const active = (await req(meta.get(journalKey(ns)))) as string | undefined;
       const prefixes = active ? [active] : [];
       if (!prefixes.length) {
         Object.assign(at, { step: p.captured ? "close" : "skip", key: undefined });
@@ -288,8 +329,8 @@ export async function captureStep(w: Workspace, ns: string): Promise<boolean> {
       for (const r of recs) {
         if (n.requests > REBUILD.requests - 40) break;
         last = r.id;
-        if (isEcho(r.id) || r.sent) continue;
-        await captureId(tx, jp, r.id, r.kind, n);
+        if (isEcho(r.id) || isPlace(r.id) || r.sent) continue;
+        await captureId(tx, ns, active, jp, r.id, r.kind, n);
         p.captured = true;
       }
       if (recs.length < REBUILD.page && (recs.length === 0 || last === recs[recs.length - 1].id)) {
@@ -307,21 +348,37 @@ export async function captureStep(w: Workspace, ns: string): Promise<boolean> {
       // (an empty (W0, W1]: nothing logged since the watermark)
       const ops = (at.seq ?? 0) < p.W1! ? ((await req(tx.objectStore("ops").getAll(IDBKeyRange.bound(at.seq ?? 0, p.W1!, true, false), REBUILD.replayPage))) as Op[]) : [];
       const j = tx.objectStore("adoptJournal");
+      // (a file's bases, read once a page, then each op's own added: #22836)
+      const known = new Map<string, string[] | undefined>();
+      let stopped = false;
       for (const o of ops) {
+        if ((stopped = n.requests > REBUILD.requests - 40)) break;
         at.seq = o.seq;
         // (own intents only: what the server applied, dropVersions, and ops without an identity yet pass (D6 r4))
         if (wireOf(o, 0) === null) continue;
         const id = (o.after?.id ?? o.fid ?? o.ref)!;
+        if (kept.has(id)) continue;
+        n.requests++;
         if (o.after === null) {
+          known.set(id, undefined);
           j.put({ ns: jp, id, parent: "~gone", name: "", kind: o.kind, trashed: false, gone: true } satisfies JournalRecord);
           continue;
         }
         const a = o.after!;
         let from: string | undefined;
-        if (a.trashed) from = (await (await entriesOf(tx)).byIdent(id))?.trashed?.from;
-        j.put({ ns: jp, id, parent: a.parent ?? "", name: a.name, kind: a.kind, ...(a.kind === "file" ? { sha256: a.sha256, size: a.size } : {}), trashed: a.trashed, ...(from ? { from } : {}) } satisfies JournalRecord);
+        if (a.trashed) { n.requests++; from = (await (await entriesOf(tx)).byIdent(id))?.trashed?.from; }
+        if (a.kind === "file") {
+          if (!known.has(id)) {
+            n.requests++;
+            const had = (await req(j.get([jp, id]))) as JournalRecord | undefined;
+            known.set(id, had && !had.gone ? had.bases : await basesOf(tx, ns, active, id, n));
+          }
+          if (editsBytes(o)) known.set(id, withBase(known.get(id), o.base));
+        }
+        const bases = known.get(id);
+        j.put({ ns: jp, id, parent: a.parent ?? "", name: a.name, kind: a.kind, ...(a.kind === "file" ? { sha256: a.sha256, size: a.size } : {}), trashed: a.trashed, ...(bases ? { bases } : {}), ...(from ? { from } : {}) } satisfies JournalRecord);
       }
-      if (ops.length < REBUILD.replayPage || at.seq === p.W1) {
+      if ((ops.length < REBUILD.replayPage && !stopped) || at.seq === p.W1) {
         meta.put({ ...p, phase: "done", at: undefined }, passKey(ns));
         cut("capture");
         return true;
@@ -500,6 +557,10 @@ export async function retireStep(w: Workspace, ns: string): Promise<boolean> {
       if (st.acceptedTip?.dseq === rec.dseq) delete st.acceptedTip;
       delete st.held;
       delete st.successor;
+      delete st.fromTrash;
+      delete st.again;
+      delete st.goes;
+      delete st.unsent;
       if (p.W1 !== undefined) st.cutoff = Math.max(st.cutoff ?? 0, p.W1);
       putPending(tx, pd, ns, st, scanned);
     };

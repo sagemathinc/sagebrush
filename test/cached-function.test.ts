@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 
-// cached_method keeps a method's results in the instance's own __dict__ (lib/_sage_cached.py, astra's C1 on
+// cached_method keeps a method's results in the instance's own __dict__ (lib/_sage_cached.py, the correctness review's C1 on
 // #912): no table outside the instance, so a dropped instance drops its cache; one with no __dict__ keeps nothing.
 const TEST = __dirname + "/../../test/";
 test("cached_method stores per instance and nowhere else; an instance with no __dict__ keeps nothing", () => {

@@ -4,8 +4,8 @@
 #
 # Why: the webkit job restores WebKit's apt .debs from the Actions cache into the directory apt uses
 # as its archive cache, and apt takes an archive already there on its SIZE alone (pkgAcqArchive, apt
-# 2.7.14: an existing file of the expected size is marked complete without a hash; astra, #191 r1).
-# apt finds that archive by its FILENAME, so the content and the name are both bound here (astra, r2):
+# 2.7.14: an existing file of the expected size is marked complete without a hash; the correctness review, #191 r1).
+# apt finds that archive by its FILENAME, so the content and the name are both bound here (the correctness review, r2):
 # a file is kept only if it is a regular file (not a symlink), its control fields Package, Version and
 # Architecture give an SHA256 in the signed Packages index (apt-cache show, after apt-get update,
 # selected by Architecture) equal to the file's own, and its name is apt's canonical archive name for

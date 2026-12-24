@@ -5,10 +5,10 @@
 //!
 //! The boundary is checked before any pointer is read or slice made ([`crate::boundary`], safe code: the
 //! memory model, what is enforced and what the host must guarantee). A job that fails a check returns 0
-//! having written nothing. `nd_gemm_part`, `nd_solve` (single-threaded, numerics-core P2b-1) and `nd_potrf`
-//! (single-threaded, CHOL-1) are the only exports that write memory.
+//! having written nothing. `nd_gemm_part`, `nd_solve` (single-threaded, numerics-core P2b-1), `nd_potrf`
+//! (single-threaded, CHOL-1) and `nd_qr` (single-threaded) are the only exports that write memory.
 
-use crate::boundary::{check_part, check_potrf, check_solve, desc_region, desc_region_of, pool_regions, Facts, Pool, DESC_WORDS, POTRF_DESC_WORDS, POTRF_REPORT_WORDS, REPORT_WORDS, SOLVE_DESC_WORDS};
+use crate::boundary::{check_part, check_potrf, check_qr, check_solve, desc_region, desc_region_of, pool_regions, Facts, Pool, DESC_WORDS, POTRF_DESC_WORDS, POTRF_REPORT_WORDS, QR_DESC_WORDS, QR_REPORT_WORDS, REPORT_WORDS, SOLVE_DESC_WORDS};
 use crate::gemm::{gemm_cols, partition, scratch_len, Kernel, Mat};
 use core::arch::wasm32::memory_size;
 use core::ptr::{addr_of, with_exposed_provenance, with_exposed_provenance_mut};
@@ -27,7 +27,8 @@ fn memory_bytes() -> u64 {
 /// Facts for the host's layout (read only; `no_mangle` is the only unsafe part: an exported symbol name,
 /// unique in this module, and reading the linker symbol's address, never its contents): 0, the f64 count of one
 /// thread's scratch; 1, the floor of the host's part of memory; 2 and 3, the address and length of the
-/// selected microkernel's static name (UTF-8); anything else, 0.
+/// selected microkernel's static name (UTF-8); 4, the optional `nd_solve` modes this module has, a bit each: 1 the
+/// upper inverse (mode 3; a module without it, built before it, answers 0, as for any unknown fact); anything else, 0.
 #[no_mangle]
 #[allow(unsafe_code)]
 pub extern "C" fn nd_info(what: u32) -> u32 {
@@ -36,6 +37,7 @@ pub extern "C" fn nd_info(what: u32) -> u32 {
         1 => addr_of!(__heap_base) as usize as u32, // (its address only: safe)
         2 => Kernel::selected().name().as_ptr() as usize as u32,
         3 => Kernel::selected().name().len() as u32,
+        4 => 1,
         _ => 0,
     }
 }
@@ -141,8 +143,9 @@ pub unsafe extern "C" fn nd_gemm_part(desc: u32, id: u32) -> u32 {
 /// element or pivot's column, kernel name address, kernel name length, structure, rcond's f64 bits (low word,
 /// high word)]: status 1 solved, 2 solved with an exactly zero diagonal element or pivot (Inf/NaN in X; rcond
 /// 0), 3 not computed (A or B has an Inf or NaN; rcond NaN), 4 solved but nearly singular (0 < rcond < eps);
-/// structure 0 general (LU), 1 diagonal, 2 upper triangular, 3 lower triangular, 4 symmetric positive definite
-/// (Cholesky), 5 symmetric with a positive diagonal but not positive definite (Cholesky failed, then LU).
+/// structure 0 general (LU; also a symmetric A with a positive diagonal below n = 17, as MATLAB solves it), 1
+/// diagonal, 2 upper triangular, 3 lower triangular, 4 symmetric positive definite (Cholesky, n >= 17), 5
+/// symmetric with a positive diagonal but not positive definite (Cholesky failed, then LU).
 /// Returns 1, or 0 if the job was refused, having written nothing.
 ///
 /// Checked here, before any pointer is read or slice made ([`check_solve`]): the descriptor is 4-aligned and
@@ -243,6 +246,47 @@ pub unsafe extern "C" fn nd_potrf(desc: u32) -> u32 {
         Some(k) => (2, k as u32 + 1),
     };
     report.copy_from_slice(&[code, col, kern.name().as_ptr() as usize as u32, kern.name().len() as u32]);
+    1
+}
+
+/// Householder QR on one thread ([`crate::qr`]): the descriptor's op factors A (R on and above the diagonal, the
+/// reflectors below it, tau; LAPACK's dgeqrf), and forms Q's first columns in C (dorgqr) or overwrites C by Q'C, or
+/// overwrites C by Q C from factors already there (dormqr). The report: [status, kernel name address, kernel name
+/// length], status 1 done, 3 not computed (the A to factor has an Inf or NaN, or a column of A or C can't be scaled
+/// exactly, [`crate::qr`]; nothing else written). The factors an op 8 is given aren't checked: a NaN in them reaches C, with status 1.
+/// Returns 1, or 0 if the job was refused, having written nothing.
+///
+/// Checked here, before any pointer is read or slice made ([`check_qr`]): as [`nd_solve`]'s rules, for the five
+/// regions A, tau, C, work and report; lda, ldc >= max(m, 1); work holds `qr_work_len(m, max(n, nc))`.
+///
+/// # Safety
+/// [`nd_solve`]'s host preconditions, for this call's A, tau, C, work and report.
+#[no_mangle]
+#[allow(unsafe_code)]
+pub unsafe extern "C" fn nd_qr(desc: u32) -> u32 {
+    let probe = 0u8;
+    let facts = Facts {
+        mem: memory_bytes(),
+        floor: addr_of!(__heap_base) as usize as u64,
+        max_len: isize::MAX as u64,
+        frame: core::hint::black_box(addr_of!(probe)) as usize as u64,
+    };
+    if desc_region_of(u64::from(desc), QR_DESC_WORDS, &facts).is_none() {
+        return 0;
+    }
+    // SAFETY: the descriptor's words lie in the host's part of memory, 4-aligned (checked above)
+    let d = with_exposed_provenance::<[u32; QR_DESC_WORDS]>(desc as usize).read();
+    let Some(j) = check_qr(u64::from(desc), &d, &facts) else { return 0 };
+    let kern = Kernel::selected();
+    let k = j.m.min(j.n);
+    // SAFETY: as nd_solve's, for A, tau, C, work and the report; an empty region is the empty slice
+    let floats = |at: usize, len: usize| -> &mut [f64] { if len == 0 { &mut [] } else { core::slice::from_raw_parts_mut(with_exposed_provenance_mut(at), len) } };
+    let a = floats(j.a, crate::gemm::span(j.m, j.n, j.lda).unwrap_or(0));
+    let c = floats(j.c, crate::gemm::span(j.m, j.nc, j.ldc).unwrap_or(0));
+    let (tau, work) = (floats(j.tau, k), floats(j.work, j.work_len));
+    let report: &mut [u32] = core::slice::from_raw_parts_mut(with_exposed_provenance_mut(j.report), QR_REPORT_WORDS);
+    let Ok(done) = crate::qr::run(kern, j.op, a, j.m, j.n, j.lda, tau, c, j.nc, j.ldc, work) else { return 0 };
+    report.copy_from_slice(&[if done { 1 } else { 3 }, kern.name().as_ptr() as usize as u32, kern.name().len() as u32]);
     1
 }
 

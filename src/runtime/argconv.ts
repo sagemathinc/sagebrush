@@ -1,7 +1,7 @@
 // Builtins' argument conversions, as CPython's Argument Clinic converters
 // (Python/getargs.c and the clinic-generated parsers): one place for each
 // check and its message, so a builtin cannot take an argument CPython
-// refuses and give a plausible answer (@sagebrush-astra3's sweep, A08-A12).
+// refuses and give a plausible answer (the correctness review's sweep, A08-A12).
 
 import { T, raise, typeName, unbox, PyBytes } from "./object";
 import * as O from "./ops";
@@ -61,6 +61,7 @@ export function bufferArg(x: any): Uint8Array {
 // A fill byte (the `char` converter): a bytes or bytearray of length 1
 export function byteCharArg(fname: string, arg: string, x: any): number {
   if (x instanceof PyBytes && x.n === 1) return x.a[0];
+  if (x instanceof PyBytes) raise(T.TypeError, `${fname}(): ${arg} must be a byte string of length 1, not a ${typeName(x)} object of length ${x.n}`);
   return badArgument(fname, arg, "a byte string of length 1", x);
 }
 

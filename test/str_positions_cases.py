@@ -1,6 +1,6 @@
 # str positions count code points, as CPython's (PY-E4A-9): len, indexing,
 # slicing, find/index/count, zfill and re's spans on strings with characters
-# beyond U+FFFF (astra's 24 cases first), long ones too (past the scan
+# beyond U+FFFF (the correctness review's 24 cases first), long ones too (past the scan
 # cache's threshold), and strings without them, which keep the plain path.
 import re
 s = 'a\U0001F600b'

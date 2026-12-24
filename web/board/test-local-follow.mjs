@@ -3,7 +3,7 @@
 //   bun web/board/test-local-follow.mjs
 // A fake server's events and reads, and fake timers: each revision read once and shown, the latest winning; a
 // failed read tried again after a delay that doubles up to RETRY_MAX_MS, never at once and never in a loop,
-// and recovered without another revision; at once when the events reconnect; nothing after stop (astra's
+// and recovered without another revision; at once when the events reconnect; nothing after stop (the correctness review's
 // CORR-BOARDOPEN-1).
 import { localFollow, RETRY_FIRST_MS, RETRY_MAX_MS } from "./local-follow.ts";
 

@@ -228,7 +228,7 @@ for label, data, target, words in [
         report(False, label, "was read")
     except _sbx.SbxError as err:
         report(words in str(err), label, "refused:", err)
-# ---- Magma's sequences: one universe, exact coercions, or refused as Magma refuses (astra's CORR-695-3)
+# ---- Magma's sequences: one universe, exact coercions, or refused as Magma refuses (the correctness review's CORR-695-3)
 def seq(items):
     return _sbx.decode(_sbx.encode(items), "magma")
 for label, items in [("an integer and a string", [1, "a"]), ("a bool and an integer", [True, 1]), ("an integer and a double", [1, 2.5]), ("a rational and a double", [Fraction(1, 2), 0.5]), ("sequences of an integer and of a string", [[1], ["a"]])]:
@@ -244,7 +244,7 @@ report([str(M.Type(z)) for z in a[0]] == ["FldRatElt", "FldRatElt"] and len(a[2]
 a = seq([2.5, 0.125])
 report(all(isinstance(z, M.MReal) for z in a), "a sequence of doubles in Magma: reals")
 
-# ---- each sequence keeps its universe, an empty one's too, as Magma does (astra's CORR-695-3 at 9b49a99f)
+# ---- each sequence keeps its universe, an empty one's too, as Magma does (the correctness review's CORR-695-3 at 9b49a99f)
 U = lambda q: str(M.Universe(q))
 a = seq([[1, 2], [Fraction(1, 3)], []])
 report([U(z) for z in a] == ["Rational Field"] * 3, "[[1, 2], [1/3], []]: each inner sequence's universe the Rational Field, the empty one's too:", [U(z) for z in a])
@@ -274,7 +274,7 @@ except _sbx.SbxError as err:
     report("can't keep that universe" in str(err), "an empty float64 array into Magma: refused:", err)
 
 # ---- linear in the checked data: universes found once, bottom-up, each
-# node built once (daybreak2's HARD-9B4-1).  A depth-32 nest: at its bottom
+# node built once (the hardening review's HARD-9B4-1).  A depth-32 nest: at its bottom
 # 10^5 integers (32 lists deep, the most _check admits), beside another of one rational, so that every
 # level unifies Z with Q and the integers are coerced into Q, once each.
 import time
@@ -307,7 +307,7 @@ windows = []
 
 # (each window encloses its bounded interval, sampled before it starts and
 # after it ends: the bound's took and base are timed as before these
-# diagnostics, daybreak2's MEAS-PR151-1; test/sbx.test.ts pins it)
+# diagnostics, the hardening review's MEAS-PR151-1; test/sbx.test.ts pins it)
 def mark():
     return time.perf_counter(), _fs.cpu_times()
 
@@ -342,15 +342,51 @@ report(work <= 2 * nodes + 64, "its work linear: %d node visits for %d nodes (at
 # any machine (on the test VMs the ratio is 10 to 11, and 10 to 12 with 4 or
 # 8 copies sharing 2 CPUs, whose CPU times stay 5 to 6 s; the coercion into Q
 # made 3 times as costly gives 29, 10 times 92).
-# Absolute: a ceiling for a hang, 60 s scaled by SAGEBRUSH_TIME_SCALE as the
+# The bound stays 25 everywhere, never scaled (a scaled bound let a nearly 2x
+# slower coercion pass at SAGEBRUSH_TIME_SCALE=2: Codex on #3762).  A shared CI
+# runner's noise is met by measuring again instead: GitHub's runners measured
+# 20.0 passing and 25.7 failing (merge group 47319457709), where the ratio's two
+# decodes share the CPUs with the other shards' tests; so a ratio above the bound
+# is measured twice more, flat decodes around the nested one each time, and the
+# lowest ratio is the one bounded.  A slower step is slower every time; noise
+# isn't.
+# Absolute: a ceiling for a hang (the first decode's), 60 s scaled by SAGEBRUSH_TIME_SCALE as the
 # other limits are.  (It was 60 s of wall-clock time: on GitHub's 4-CPU
 # runners, where the test runner runs this beside catalog gate 3 and other
 # tests, the decode took up to 62.6 s of wall-clock time, against 3.8 s on
 # the test VMs.)
 import os
-limit = 60 * (float(os.environ.get("SAGEBRUSH_TIME_SCALE") or 1))
-report(took <= 25 * base, "and at most 25 times the CPU time of the flat decode of its integers (here %.1f s, %.1f times %.2f s)" % (took, took / base, base))
-report(took < limit, "and within %d s of CPU time (here %.1f s)" % (limit, took))
+scale = float(os.environ.get("SAGEBRUSH_TIME_SCALE") or 1)
+limit = 60 * scale
+ratio_bound = 25
+# (the hang ceiling is the first decode's own time, never a later one's; each
+# measurement again decodes integers it hasn't seen, N * again onward, so that
+# nothing the first decode left behind, a cache of conversions say, makes a
+# later one fast: Codex on #3762)
+first = took
+
+
+def flat_time(xs):
+    t = time.process_time()
+    _sbx.decode(xs, "magma")
+    return time.process_time() - t
+
+
+for again in (1, 2):
+    if took <= ratio_bound * base:
+        break
+    ints_k = {"t": "list", "v": [{"t": "int", "v": str(N * again + k)} for k in range(N)]}
+    data_k = {"t": "list", "v": [nest(30, ints_k), nest(30, {"t": "list", "v": [{"t": "rat", "v": "1/3"}]})]}
+    b1 = flat_time(ints_k)
+    t0 = time.process_time()
+    _sbx.decode(data_k, "magma")
+    t = time.process_time() - t0
+    b = (b1 + flat_time(ints_k)) / 2
+    print("SBXAGAIN " + json.dumps({"again": again, "took_s": t, "base_s": b, "ratio": t / b}))
+    if t / b < took / base:
+        took, base = t, b
+report(took <= ratio_bound * base, "and at most %g times the CPU time of the flat decode of its integers (here %.1f s, %.1f times %.2f s)" % (ratio_bound, took, took / base, base))
+report(first < limit, "and within %d s of CPU time (here %.1f s)" % (limit, first))
 # (a list refused early: its first two elements already have no universe, the rest never visited)
 bad = {"t": "list", "v": [{"t": "int", "v": "1"}, {"t": "str", "v": "a"}, ints]}
 try:
@@ -359,7 +395,7 @@ try:
 except _sbx.SbxError as err:
     report("valid universe" in str(err) and _sbx._magma_work <= 4, "[1, \"a\", 10^5 integers] refused after %d node visits:" % _sbx._magma_work, err)
 
-# ---- empty matrices: their shape and parent kept, or refused (astra's CORR-695-2)
+# ---- empty matrices: their shape and parent kept, or refused (the correctness review's CORR-695-2)
 for data in [{"t": "matrix", "ring": "QQ", "shape": [0, 3], "v": []}, {"t": "matrix", "ring": "ZZ", "shape": [3, 0], "v": []}, {"t": "array", "dtype": "int64", "shape": [0, 3], "v": []}, {"t": "array", "dtype": "float64", "shape": [0, 0], "v": []}, {"t": "array", "dtype": "float64", "shape": [2, 0], "v": []}]:
     try:
         _sbx.decode(data, "magma")

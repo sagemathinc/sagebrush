@@ -14,7 +14,7 @@
 //!   through one explicit isomorphism of the fields they generate
 //!   (weight_joint/mod.rs).
 //!
-//! * the 42 spaces where Magma raised an error (daybreak TEST-DDD-3):
+//! * the 42 spaces where Magma raised an error (the hardening review TEST-DDD-3):
 //!   Sagebrush's newspace, orbits and exact eigenvalues there, checked
 //!   against Magma's full-space characteristic polynomials (H lines) by
 //!   the product of the new and old parts, and internally.

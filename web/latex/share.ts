@@ -2,7 +2,7 @@
 // the author's results, and its code run on the visitor's click, in the runner (the opaque-origin sandbox, no storage,
 // no network, never a fallback), with the share's files of the .tex's folder mounted read only. The results stay in this
 // page: nothing is written or published, and a reload shows the author's again. The agreed shape:
-// /scratch/sagebrush-plans/specs/S2-runner.md (astra's SEC design, Nov 12).
+// the S2 runner spec (the correctness review's SEC design, Nov 12).
 // A chunk of its own, /sagebrush-latex-share.js: the editor's parts are loaded by URL (the files the editor caches),
 // never bundled here: the page module's mountEditor (the read-only preview), Run's (run-core), the presenter's and the
 // interacts'.
@@ -50,7 +50,7 @@ const NO_SANDBOX = "Run needs the sandbox Sagebrush runs code in, which this bro
 const RESULTS_MAX = 8 * 2 ** 20;
 
 /** The folder of a manifest path ("" for the share's top), or null for one that isn't a plain relative path: no leading
- *  "/", no "\\", no empty, "." or ".." part (astra: the folder boundary normalized, never trusted). */
+ *  "/", no "\\", no empty, "." or ".." part (the correctness review: the folder boundary normalized, never trusted). */
 export function folderOf(path: string): string | null {
   if (typeof path !== "string" || !path || path.startsWith("/") || path.includes("\\")) return null;
   const parts = path.split("/");
@@ -84,7 +84,7 @@ export function savedOf(j: any): { wrapper: string | null; saved: unknown[] } {
 export async function openShared(root: HTMLElement, o: SharedOpts): Promise<Shared> {
   const dir = folderOf(o.path);
   if (dir === null) throw new Error("the talk's path isn't one this page opens");
-  // (astra: dispose wins over a start or a Run still under way: each checks `gone` after its waits; an open still
+  // (the correctness review: dispose wins over a start or a Run still under way: each checks `gone` after its waits; an open still
   //  loading is the share page's to drop, as it holds no handle to it yet)
   let gone = false;
   const page = (await import(at("sagebrush-latex.js"))) as { mountEditor: typeof MountEditor };

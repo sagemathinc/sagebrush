@@ -1,0 +1,331 @@
+TypeError: unsupported operand parent(s) for +: 'Univariate Polynomial Ring in x over Finite Field of size 5' and 'Rational Field'
+x + 3
+(False, False, False)
+TypeError: unsupported operand parent(s) for -: 'Rational Field' and 'Univariate Polynomial Ring in x over Finite Field of size 5'
+TypeError: unsupported operand parent(s) for *: 'Univariate Polynomial Ring in x over Finite Field of size 5' and 'Rational Field'
+TypeError: unsupported operand parent(s) for *: 'Rational Field' and 'Univariate Polynomial Ring in x over Finite Field of size 5'
+False
+TypeError: unsupported operand parent(s) for +: 'Univariate Polynomial Ring in x over Finite Field of size 5' and 'Rational Field'
+TypeError: unsupported operand parent(s) for -: 'Univariate Polynomial Ring in x over Finite Field of size 5' and 'Rational Field'
+TypeError: unsupported operand parent(s) for *: 'Univariate Polynomial Ring in x over Finite Field of size 5' and 'Rational Field'
+TypeError: unsupported operand parent(s) for -: 'Real Field with 53 bits of precision' and 'Univariate Polynomial Ring in x over Finite Field of size 5'
+TypeError: unsupported operand parent(s) for *: 'Univariate Polynomial Ring in x over Finite Field of size 5' and 'Real Field with 53 bits of precision'
+TypeError: unsupported operand parent(s) for *: 'Real Field with 53 bits of precision' and 'Univariate Polynomial Ring in x over Finite Field of size 5'
+False
+TypeError: unsupported operand parent(s) for +: 'Univariate Polynomial Ring in x over Finite Field of size 5' and 'Real Field with 53 bits of precision'
+TypeError: unsupported operand parent(s) for -: 'Univariate Polynomial Ring in x over Finite Field of size 5' and 'Real Field with 53 bits of precision'
+TypeError: unsupported operand parent(s) for *: 'Univariate Polynomial Ring in x over Finite Field of size 5' and 'Real Field with 53 bits of precision'
+TypeError: unsupported operand parent(s) for -: 'Finite Field of size 7' and 'Univariate Polynomial Ring in x over Finite Field of size 5'
+TypeError: unsupported operand parent(s) for *: 'Univariate Polynomial Ring in x over Finite Field of size 5' and 'Finite Field of size 7'
+TypeError: unsupported operand parent(s) for *: 'Finite Field of size 7' and 'Univariate Polynomial Ring in x over Finite Field of size 5'
+False
+TypeError: unsupported operand parent(s) for +: 'Univariate Polynomial Ring in x over Finite Field of size 5' and 'Finite Field of size 7'
+TypeError: unsupported operand parent(s) for -: 'Univariate Polynomial Ring in x over Finite Field of size 5' and 'Finite Field of size 7'
+TypeError: unsupported operand parent(s) for *: 'Univariate Polynomial Ring in x over Finite Field of size 5' and 'Finite Field of size 7'
+4*x + b
+b*x
+b*x
+False
+x + b
+x + 4*b
+b*x
+Univariate Polynomial Ring in x over Finite Field in b of size 5^2
+Univariate Polynomial Ring in x over Ring of integers modulo 2 (using GF2X)
+Univariate Polynomial Ring in x over Finite Field in z6 of size 2^6
+TypeError: unsupported operand parent(s) for /: 'Rational Field' and 'Univariate Polynomial Ring in x over Finite Field of size 5'
+TypeError: unsupported operand parent(s) for /: 'Univariate Polynomial Ring in x over Finite Field of size 5' and 'Rational Field'
+TypeError: unsupported operand parent(s) for +: 'Univariate Polynomial Ring in x over Finite Field of size 5' and 'Rational Field'
+TypeError: no conversion of this rational to integer
+(x, x^3, 1)
+TypeError: no conversion of this rational to integer
+1/x
+TypeError: no conversion of this rational to integer
+TypeError: unsupported operand parent(s) for +: 'Univariate Polynomial Ring in x over Finite Field in a of size 3^2' and 'Rational Field'
+TypeError: no conversion of this rational to integer
+(x, x^3, 1)
+TypeError: no conversion of this rational to integer
+1/x
+TypeError: no conversion of this rational to integer
+TypeError: unsupported operand parent(s) for +: 'Univariate Polynomial Ring in x over Ring of integers modulo 8' and 'Rational Field'
+TypeError: no conversion of this rational to integer
+(x, x^3, 1)
+TypeError: no conversion of this rational to integer
+TypeError: self must be an integral domain
+TypeError: no conversion of this rational to integer
+TypeError: unsupported operand parent(s) for +: 'Univariate Polynomial Ring in x over Finite Field of size 2 (using GF2X)' and 'Rational Field'
+TypeError: Only integral powers defined.
+(x, x^3, 1)
+TypeError: Only integral powers defined.
+1/x
+TypeError: Only integral powers defined.
+(x, (x,))
+IndexError: generator n not defined
+IndexError: generator n not defined
+x
+(2*x + 1, 0, True, True)
+IndexError: polynomial slicing with a start is not defined
+IndexError: polynomial slicing with a step is not defined
+(x, (x,))
+IndexError: generator n not defined
+IndexError: generator n not defined
+x
+(2*x + 1, 0, True, True)
+IndexError: polynomial slicing with a start is not defined
+IndexError: polynomial slicing with a step is not defined
+(x, (x,))
+IndexError: generator n not defined
+IndexError: generator n not defined
+x
+(2*x + 1, 0, True, True)
+IndexError: polynomial slicing with a start is not defined
+IndexError: polynomial slicing with a step is not defined
+(x, (x,))
+IndexError: generator n not defined
+IndexError: generator n not defined
+x
+(2*x + 1, 0, True, True)
+IndexError: polynomial slicing with a start is not defined
+IndexError: polynomial slicing with a step is not defined
+(x, (x,))
+IndexError: generator n not defined
+IndexError: generator n not defined
+x
+(2*x + 1, 0, True, True)
+IndexError: polynomial slicing with a start is not defined
+IndexError: polynomial slicing with a step is not defined
+(x, (x,))
+IndexError: generator n not defined
+IndexError: generator n not defined
+x
+(2*x + 1, 0, True, True)
+IndexError: polynomial slicing with a start is not defined
+IndexError: polynomial slicing with a step is not defined
+(x, (x,))
+IndexError: generator n not defined
+IndexError: generator n not defined
+x
+(2.00000000000000*x + 1.00000000000000, 0, True, True)
+IndexError: polynomial slicing with a start is not defined
+IndexError: polynomial slicing with a step is not defined
+(x, (x,))
+IndexError: generator n not defined
+IndexError: generator n not defined
+x
+(2.00000000000000*x + 1.00000000000000, 0, True, True)
+IndexError: polynomial slicing with a start is not defined
+IndexError: polynomial slicing with a step is not defined
+(x, (x,))
+IndexError: generator n not defined
+IndexError: generator n not defined
+x
+(2.0*x + 1.0, 0, True, True)
+IndexError: polynomial slicing with a start is not defined
+IndexError: polynomial slicing with a step is not defined
+(x, (x,))
+IndexError: generator n not defined
+IndexError: generator n not defined
+x
+(2.0*x + 1.0, 0, True, True)
+IndexError: polynomial slicing with a start is not defined
+IndexError: polynomial slicing with a step is not defined
+((1 + O(5^5))*x, ((1 + O(5^5))*x,))
+IndexError: generator n not defined
+IndexError: generator n not defined
+(1 + O(5^5))*x
+((2 + O(5^5))*x + 1 + O(5^5), 0, True, True)
+IndexError: polynomial slicing with a start is not defined
+IndexError: polynomial slicing with a step is not defined
+((1 + O(5^5))*x, ((1 + O(5^5))*x,))
+IndexError: generator n not defined
+IndexError: generator n not defined
+(1 + O(5^5))*x
+((2 + O(5^5))*x + 1 + O(5^5), 0, True, True)
+IndexError: polynomial slicing with a start is not defined
+IndexError: polynomial slicing with a step is not defined
+TypeError: unable to convert rational 1/2 to an integer
+(1 + O(5^5))*x
+TypeError: 'sage.rings.real_mpfr.RealLiteral' object cannot be interpreted as an integer
+Univariate Quotient Polynomial Ring in a over Rational Field with modulus x + 1/2
+x + 1/2
+x - 1
+Univariate Polynomial Ring in x over Rational Field
+True
+x + 3
+x + 4
+Univariate Polynomial Ring in x over Finite Field of size 5
+True
+x + 2
+x + 2
+Univariate Polynomial Ring in x over Finite Field in a of size 3^2
+True
+x + 3
+x + 4
+Univariate Polynomial Ring in x over Ring of integers modulo 5
+True
+TypeError: polynomial must have unit leading coefficient
+-x + 1
+Univariate Polynomial Ring in x over Integer Ring
+True
+TypeError: polynomial must have unit leading coefficient
+7*x + 1
+Univariate Polynomial Ring in x over Ring of integers modulo 8
+True
+TypeError: polynomial must have unit leading coefficient
+TypeError: polynomial must have unit leading coefficient
+True
+ValueError: variable name 'x' appears more than once
+ValueError: variable name 'x' appears more than once
+ValueError: variable name 'u' appears more than once
+ValueError: variable name 'x' appears more than once
+ValueError: variable name 'u,u' is not alphanumeric
+Univariate Polynomial Ring in u over Rational Field
+Multivariate Polynomial Ring in xx0, xx1 over Rational Field
+Multivariate Polynomial Ring in x, y over Rational Field
+IndexError: the number of names must equal the number of generators
+ValueError: variable name 'u' appears more than once
+(False, False, False)
+TypeError: unsupported operand parent(s) for +: 'Univariate Polynomial Ring in t over Ring of integers modulo 8' and 'Ring of integers modulo 1'
+TypeError: self must be an integral domain
+TypeError: self must be an integral domain
+Fraction Field of Univariate Polynomial Ring in t over Ring of integers modulo 2 (using GF2X)
+TypeError: self must be an integral domain
+(2*t, True)
+(0, True, True)
+Univariate Polynomial Ring in t over Ring of integers modulo 1
+(t, True, t, t, 0, 0)
+Fraction Field of Univariate Polynomial Ring in t over Finite Field in z2 of size 3^2
+Univariate Polynomial Ring in t over Finite Field in a of size 3^2
+t + 1
+0
+ZeroDivisionError: fraction has denominator 0
+TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in t over Finite Field of size 3' and 'Rational Field'
+2
+Fraction Field of Univariate Polynomial Ring in t over Finite Field in z2 of size 3^2
+ZeroDivisionError:
+ZeroDivisionError: fraction field element division by zero
+(0, 1)
+TypeError: no canonical coercion from Finite Field in z2 of size 2^2 to Univariate Polynomial Ring in t over Finite Field of size 2 (using GF2X)
+0
+ValueError: Leading coefficient of a must be invertible.
+True
+True
+True
+True
+True
+True
+True
+True
+True
+True
+ValueError: variable name '1' does not start with a letter
+TypeError: number of variables specified twice: 2 and '1'
+Multivariate Polynomial Ring in no variables over Rational Field
+TypeError: power series rings must have at least one variable
+(1, 2)
+TypeError: unable to convert z2 to a rational
+ZeroDivisionError: modulus must be nonzero
+Multivariate Polynomial Ring in v0, v1 over Rational Field
+TypeError: you must specify the names of the variables
+ValueError: number of variables must be nonnegative
+TypeError: variable names specified twice: 'u' and 'v'
+TypeError: variable names specified twice inconsistently: ('u',) and 'v'
+Univariate Polynomial Ring in u over Rational Field
+TypeError: unsupported operand type(s) for /: 'sage.rings.polynomial.polynomial_zz_pex.Polynomial_ZZ_pEX' and 'sage.rings.polynomial.polynomial_zz_pex.Polynomial_ZZ_pEX'
+TypeError: unsupported operand type(s) for /: 'sage.rings.polynomial.polynomial_zz_pex.Polynomial_ZZ_pEX' and 'sage.rings.polynomial.polynomial_zz_pex.Polynomial_ZZ_pEX'
+Fraction Field of Univariate Polynomial Ring in x over Finite Field in z4 of size 2^4
+Univariate Polynomial Ring in x over Finite Field in z6 of size 2^6
+Univariate Polynomial Ring in x over Finite Field in z6 of size 2^6
+ZeroDivisionError: modulus must be nonzero
+ZeroDivisionError: modulus must be nonzero
+ZeroDivisionError: modulus must be nonzero
+ZeroDivisionError: modulus must be nonzero
+0
+ZeroDivisionError: fraction field element division by zero
+0
+1
+0
+ZeroDivisionError: fraction field element division by zero
+0
+1
+0
+ZeroDivisionError: fraction field element division by zero
+0
+1
+(0, Univariate Polynomial Ring in x over Ring of integers modulo 1)
+ValueError: variable name '_x' does not start with a letter
+IndexError: the number of names must equal the number of generators
+IndexError: the number of names must equal the number of generators
+True
+x
+ValueError: variable name '_x' does not start with a letter
+IndexError: the number of names must equal the number of generators
+IndexError: the number of names must equal the number of generators
+True
+x
+ValueError: variable name '_x' does not start with a letter
+IndexError: the number of names must equal the number of generators
+IndexError: the number of names must equal the number of generators
+True
+x
+ValueError: variable name '_x' does not start with a letter
+IndexError: the number of names must equal the number of generators
+IndexError: the number of names must equal the number of generators
+True
+x
+ValueError: variable name '_x' does not start with a letter
+IndexError: the number of names must equal the number of generators
+IndexError: the number of names must equal the number of generators
+True
+x
+1
+x
+x + 1
+x + 5
+([0, 0], 0*x, -1, False, [0])
+(0*x^2 + 1 + O(5^5), [1 + O(5^5), 0, 0])
+([0, 0], 0*x, -1, False, [0])
+(0*x^2 + 1 + O(5^5), [1 + O(5^5), 0, 0])
+TypeError: you must specify the names of the variables
+Multivariate Polynomial Ring in t0, t1 over Rational Field
+Multivariate Polynomial Ring in t0, t1 over Rational Field
+Multivariate Polynomial Ring in t0, t1 over Rational Field
+Multivariate Polynomial Ring in t over Rational Field
+Multivariate Polynomial Ring in no variables over Integer Ring
+Multivariate Polynomial Ring in u0, u1 over Finite Field of size 5
+TypeError: variable names specified twice: 't' and 2.50000000000000
+TypeError: keyword argument 'name' cannot be combined with 'names'
+TypeError: keyword argument 'name' cannot be combined with 'names'
+TypeError: _single_variate() got an unexpected keyword argument 'n'
+TypeError: _multi_variate() got an unexpected keyword argument 'n'
+(False, False, False)
+TypeError: unsupported operand type(s) for +: 'sage.rings.polynomial.polynomial_zmod_flint.Polynomial_zmod_flint' and 'str'
+TypeError: can't multiply sequence by non-int of type 'sage.rings.polynomial.polynomial_zmod_flint.Polynomial_zmod_flint'
+x + 1
+(False, False, False)
+TypeError: unsupported operand type(s) for +: 'sage.rings.polynomial.polynomial_zz_pex.Polynomial_ZZ_pEX' and 'str'
+TypeError: can't multiply sequence by non-int of type 'sage.rings.polynomial.polynomial_zz_pex.Polynomial_ZZ_pEX'
+x + 1
+(False, False, False)
+TypeError: unsupported operand type(s) for +: 'sage.rings.polynomial.polynomial_zmod_flint.Polynomial_zmod_flint' and 'str'
+TypeError: can't multiply sequence by non-int of type 'sage.rings.polynomial.polynomial_zmod_flint.Polynomial_zmod_flint'
+x + 1
+(0, 0, Univariate Quotient Polynomial Ring in a over Finite Field of size 5 with modulus x^2 + 1)
+(0, 0, Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5)
+(0, 0, 4, 4, 1, 1)
+(x, 4*x, 1/x^2, x^2)
+(True, True, True, True)
+ZeroDivisionError:
+ArithmeticError: element is non-invertible
+(z2, z2, x^2 + z2*x, (x + z2)/x)
+(0, 3*a + 7, Univariate Quotient Polynomial Ring in a over Ring of integers modulo 8 with modulus x^2 + 1)
+TypeError: self must be an integral domain
+TypeError: unsupported operand parent(s) for +: 'Fraction Field of Univariate Polynomial Ring in x over Integer Ring' and 'Univariate Polynomial Ring in x over Ring of integers modulo 8'
+(x, False, False, True, True)
+(False, False, True, True)
+(False, False, True, True)
+(False, False, False, False)
+TypeError: unsupported operand parent(s) for +: 'Fraction Field of Univariate Polynomial Ring in x over Rational Field' and 'Univariate Polynomial Ring in x over Finite Field of size 5'
+TypeError: unsupported operand parent(s) for -: 'Univariate Polynomial Ring in x over Finite Field of size 5' and 'Univariate Quotient Polynomial Ring in b over Rational Field with modulus x^2 + 1'
+(False, False, False, False, False)
+TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Rational Field' and 'Univariate Polynomial Ring in x over Finite Field of size 5'
+(True, True, False)

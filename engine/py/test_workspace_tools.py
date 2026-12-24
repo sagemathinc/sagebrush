@@ -295,6 +295,11 @@ def test_cas_and_contents():
     ok(page, "workspace_create", {"path": "/Algebra/G.board.json", "content": {"json": board}})
     r = ok(page, "workspace_read", {"path": "/Algebra/G.board.json"})
     assert r["content"]["encoding"] == "json" and r["content"]["json"] == board
+    doc = {"cells": [{"code": "3", "n": 9}, {"type": "markdown"}, {"code": ""}, {"type": "raw"}, {"code": "1"}]}
+    ok(page, "workspace_create", {"path": "/Algebra/N.ipynb", "content": {"json": doc}})
+    text, result, error = WS.call(page, "workspace_read", {"path": "/Algebra/N.ipynb"})
+    assert not error and result["result"]["content"]["json"] == doc
+    assert result["result"]["cell_numbers"] == json.loads(text[0]["text"])["cell_numbers"] == [1, None, 2, None, 3]
     raw = bytes(range(256))
     ok(page, "workspace_create", {"path": "/data.bin", "content": {"base64": base64.b64encode(raw).decode()}})
     r = ok(page, "workspace_read", {"path": "/data.bin"})
@@ -700,9 +705,11 @@ def test_run_verbs():
             return self.result
 
     # a run's result, rebuilt from its checked keys: what the page adds beyond them doesn't reach the agent
-    page = Runs(dict(RESULT_SAMPLES["run_notebook"], extra="not ours", cells=[dict(RESULT_SAMPLES["run_notebook"]["cells"][0], code="x"), RESULT_SAMPLES["run_notebook"]["cells"][1]]))
+    page = Runs(dict(RESULT_SAMPLES["run_notebook"], extra="not ours", cells=[dict(RESULT_SAMPLES["run_notebook"]["cells"][0], code="x", index=1), dict(RESULT_SAMPLES["run_notebook"]["cells"][1], index=3)]))
     got = ok(page, "workspace_run_notebook", {"path": "/n.ipynb"})
-    assert "extra" not in got and got["cells"][0] == {"index": 0, "status": "ok", "out": "", "images": {"count": 1, "bytes": 2048}}, got
+    # Markdown before each code cell shifts the document index only.
+    assert [(c["index"], c["n"]) for c in got["cells"]] == [(1, 1), (3, 2)], got
+    assert "extra" not in got and got["cells"][0] == {"index": 1, "n": 1, "status": "ok", "out": "", "images": {"count": 1, "bytes": 2048}}, got
     assert page.requests[-1] == ("workspace.run_notebook", {"path": "/n.ipynb"})
     # the wait for its answer: its own deadline (120 s when not given) and a margin, never the 60 s of the other verbs
     assert page.waits[-1] == WS.RUN_DEFAULT_S + WS.RUN_WAIT_MARGIN_S

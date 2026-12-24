@@ -6,8 +6,8 @@
 // Names in the .zip: the notebook's folder is the .zip's root when every checked file is inside it (a helper imported
 // as _code/helpers.py lands there, and the notebook runs where it is unpacked); else every file has its workspace path.
 // The selection, the notebook's bytes and its path are taken at the click, the path looked up then and the notebook
-// checked after it (a rename or a switch before the click can't leave a stale path: astra's DEP2B-OPEN-ID-1,
-// daybreak3's A->B->A); the notebook is checked again before every read, and each file's read refuses one that is no
+// checked after it (a rename or a switch before the click can't leave a stale path: the correctness review's DEP2B-OPEN-ID-1,
+// the hardening review's A->B->A); the notebook is checked again before every read, and each file's read refuses one that is no
 // longer the file listed (its fid).  Closing the dialog, or a switch of notebooks, stops the download.
 import { createPicker, type PickerHost } from "./picker";
 
@@ -15,6 +15,8 @@ export interface DownloadDialogHost extends Omit<PickerHost, "notebook"> {
   dlg: HTMLDialogElement;
   /** the notebook: its file name, and its Download bytes */
   notebook: () => { path: string; data: Uint8Array };
+  /** made ready just before the notebook is taken: its images read again (#1872); none: nothing to do */
+  prepareNotebook?: () => Promise<void>;
   /** its workspace path now, without the leading /, or null (not in the workspace): looked up at the click */
   notebookPath: () => Promise<string | null>;
   /** one file's bytes; throws if it is no longer the file listed (fid) */
@@ -48,10 +50,23 @@ export function createDownloadDialog(h: DownloadDialogHost) {
       out.textContent = "The notebook changed since this was opened: open it again.";
       return;
     }
-    const nb = h.notebook(), nbId = picker.notebook;
-    const { snap } = picker.take();
+    // (the download is reserved before the images are read, so a second click while they are read does nothing; every
+    //  way out before it starts lets it go, and closing meanwhile stops it)
     const ac = new AbortController();
     setBusy(ac);
+    // (a read that fails lets the reservation go, as every other way out before the start does)
+    try { await h.prepareNotebook?.(); } catch (e: any) {
+      setBusy(null);
+      out.textContent = `Couldn't read the notebook's images: ${e?.message ?? e}. Nothing was downloaded.`;
+      return;
+    }
+    if (ac.signal.aborted || !picker.mine()) {
+      if (!ac.signal.aborted) out.textContent = "The notebook changed since this was opened: open it again.";
+      setBusy(null);
+      return;
+    }
+    const nb = h.notebook(), nbId = picker.notebook;
+    const { snap } = picker.take();
     out.textContent = "";
     try {
       const where = await h.notebookPath();
@@ -62,7 +77,7 @@ export function createDownloadDialog(h: DownloadDialogHost) {
       const nameOf = (p: string) => p.slice(inside ? folder.length : 1);
       // (before and after every read: the notebook it was opened for, still, never another's files with this one's; and
       // the dialog still open.  close() clears `open` at once but only queues its "close" event, so a read that ends
-      // between the two stops the download itself: nothing is handed over once the dialog is closed (grader, web-export))
+      // between the two stops the download itself: nothing is handed over once the dialog is closed (the test review, web-export))
       const still = () => {
         if (h.notebookId() !== nbId) throw new Error("the notebook changed");
         if (!d.open) {

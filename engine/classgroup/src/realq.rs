@@ -156,7 +156,8 @@ pub fn class_group_real(d: &BigInt) -> Result<(RealQuadratic, Timing), String> {
 }
 
 /// class_group_real, with the analytic certificate only if `certify`.
-/// Without it the result is conditional on GRH and on the stopping rule's
+/// See lib/_erh.py for the GRH policy.
+/// Without it the result can still depend on the stopping rule's
 /// estimate (like PARI's quadclassunit), `certified` is false and the
 /// regulator's digits are not proven.
 pub fn class_group_real_with(d: &BigInt, certify: bool) -> Result<(RealQuadratic, Timing), String> {

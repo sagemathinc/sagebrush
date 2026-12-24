@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 
-// sage2's core-semantics findings, compared with CPython 3.14: a str
+// the engine review's core-semantics findings, compared with CPython 3.14: a str
 // subclass through str's own methods and as a dict key, __slots__ without
 // a __dict__, pickles of methods, builtins, method descriptors and
 // datetime's types byte for byte, the 3.14 messages, OSError's subclass

@@ -109,7 +109,7 @@ try {
   await go("?doc=examples/sagebrush.board.json");
   ok(!(await editing()), "…and an example's mode isn't kept (only this browser's own boards are)");
 
-  // ---- View writes nothing (@sagebrush's ruling on #658): undo and redo, a menu's edit, slow code's previews
+  // ---- View writes nothing (the coordinator's ruling on #658): undo and redo, a menu's edit, slow code's previews
   await go("?new=python");
   await until("document.querySelector('[data-sbb=edit]').getAttribute('aria-pressed') === 'true'", 10000);
   const nodes = () => ev("JSON.stringify((window.sagebrush.board.snapshot().doc.nodes ?? []).map((n) => n.id))");
@@ -155,7 +155,7 @@ try {
   const keptKeys = await ev("Object.keys(JSON.parse(localStorage.getItem('sagebrush-doc-modes') ?? '{}'))");
   ok(!keptKeys.includes("board:" + made.slice(11)) && keptKeys.every((k) => /^(board|notebook):[\w-]+$/.test(k)), `what is kept: boards left in Edit, by id (${JSON.stringify(keptKeys).slice(0, 200)})`);
 
-  // ---- undo started in Edit while a note is being written, the board left for View as it waits (astra's
+  // ---- undo started in Edit while a note is being written, the board left for View as it waits (the correctness review's
   // MODE658-UNDO-1): the note's words are kept (typed in Edit), and nothing is undone
   await go("?new=python");
   await until("document.querySelector('[data-sbb=edit]').getAttribute('aria-pressed') === 'true'", 10000);
@@ -190,7 +190,7 @@ try {
   const after2 = await ev("JSON.stringify(window.sagebrush.board.snapshot().doc.nodes.map((n) => [n.id, n.title ?? '']))");
   ok(!(await editing()) && !/typed/.test(after2), `Ctrl+Shift+Z, then View while the note was being closed: nothing redone (${after2})`);
 
-  // ---- a host that doesn't let edit (grader's B3, B5): a remembered Edit, E, the control and the page's API all
+  // ---- a host that doesn't let edit (the test review's B3, B5): a remembered Edit, E, the control and the page's API all
   // leave it in View, and nothing is kept
   await go("?doc=examples/sagebrush.board.json");
   await ev("import('/board/board.js').then((m) => m.mounted.destroy()).then(() => 1)");
@@ -207,7 +207,7 @@ try {
   ok(!(await editing()), "…the page's API asking for Edit: still View (the host's say)");
   ok((await ev("JSON.stringify(window.__kept)")) === "[]", `…and nothing kept (${await ev("JSON.stringify(window.__kept)")})`);
 
-  // (a host that offers no Edit at all, `hidden` (grader's A2), though it says allowed: the same, every way)
+  // (a host that offers no Edit at all, `hidden` (the test review's A2), though it says allowed: the same, every way)
   const remount = async (state) => {
     await go("?doc=examples/sagebrush.board.json");
     await ev("import('/board/board.js').then((m) => m.mounted.destroy()).then(() => 1)");
@@ -224,8 +224,8 @@ try {
   ok(!(await editing()), "…the page's API asking for Edit: still View");
   ok((await ev("JSON.stringify(window.__kept)")) === "[]", `…and nothing kept (${await ev("JSON.stringify(window.__kept)")})`);
 
-  // (a host that takes Edit away while the board is in Edit (grader's A4): View, Edit disabled; then a menu's edit
-  // (grader's I2) changes nothing, and doesn't move the board to another page)
+  // (a host that takes Edit away while the board is in Edit (the test review's A4): View, Edit disabled; then a menu's edit
+  // (the test review's I2) changes nothing, and doesn't move the board to another page)
   await remount({ allowed: true });
   ok(await until("document.querySelector('[data-sbb=edit]').getAttribute('aria-pressed') === 'true'", 5000), "(Edit allowed, a remembered Edit: in Edit)");
   await ev("window.__b.agent.edit((d) => { if (!d.pages) { const { nodes, edges } = d; delete d.nodes; delete d.edges; d.pages = [{ title: 'One', nodes: nodes ?? [], edges: edges ?? [] }]; } d.pages.push({ title: 'Two', nodes: [{ id: 'p2n', title: 'on page two' }] }); }).then(() => 1)");
@@ -241,7 +241,7 @@ try {
   await sleep(600);
   ok((await ev("JSON.stringify(window.__b.agent.snapshot().doc)")) === docBefore && (await ev("window.__b.agent.snapshot().page")) === 1 && !(await editing()), `…Add page and Tidy chosen then: the board unchanged, still on its page, in View (page ${await ev("window.__b.agent.snapshot().page")})`);
 
-  // (an HTML download in View with another engine (grader's G1): the download uses it, the board is left as it is)
+  // (an HTML download in View with another engine (the test review's G1): the download uses it, the board is left as it is)
   await remount({ allowed: true });
   await ev("document.activeElement?.blur?.(), 1");
   await press("Escape");

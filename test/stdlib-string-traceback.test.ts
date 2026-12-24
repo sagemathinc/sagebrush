@@ -9,7 +9,7 @@ import { join } from "node:path";
 // lib/_string.py, its C parsers ported) and traceback's keyword arguments
 // (limit=, file=, chain=; print_exc, print_exception, format_exception),
 // and re's scoped ASCII flag (?a:...) that string.Template needs, compared
-// with CPython 3.14: sortedcontainers' blockers 3 and 4 (sage2's
+// with CPython 3.14: sortedcontainers' blockers 3 and 4 (the engine review's
 // report). CPython's caret lines under a traceback's source line (^^^ and
 // ~~~) are not printed here, so they are left out of the comparison.
 const TEST = __dirname + "/../../test/";
@@ -24,7 +24,7 @@ for (const name of ["string_module_cases.py", "_string_cases.py", "traceback_kwa
 // What this runtime cannot do faithfully is refused, not guessed: it has no
 // traceback objects (sys.exc_info()[2] and __traceback__ are None), so a tb
 // other than None cannot be honored; nor colorize=True. tb=None is taken as
-// the exception's own traceback (@sagebrush's ruling A, narrowing astra's
+// the exception's own traceback (the coordinator's ruling A, narrowing the correctness review's
 // CORR-484-2): format_exception(*sys.exc_info()) and
 // format_exception(type(e), e, e.__traceback__) are CPython's
 // (traceback_tb_none_cases.py, above).

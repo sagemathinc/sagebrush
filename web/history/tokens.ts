@@ -1,5 +1,5 @@
 // Change tokens (Stage A layer 1; plan-collab-stage-a r6.4 §2.2, the SOURCE side only; design stage-a-l1 r2.2,
-// /scratch/sagebrush-reviews/stage-a-l1-design-r2.2): every save that changes a source (the workspace's entries,
+// a review evidence folder): every save that changes a source (the workspace's entries,
 // data files' bytes, boards; the notebooks) writes, IN ITS OWN TRANSACTION, one token naming the identity it changed,
 // so that a later layer's router learns of every change without scanning.  INERT in this layer: nothing sets
 // `hactive`, so noteToken returns at its first read and no token is ever written; layer 2 adds the reader.
@@ -17,7 +17,7 @@ import { req } from "../workspace/db";
 
 export const HIST_STORES = ["htokens", "hmeta"] as const;
 /** The bounds, per source (plan §2.2, §8: 50,000 rows / 16 MiB, half of the namespace's 100,000 / 32 MiB each); a
- * token's own size bound; and the last seq ever used (exhaustion, @sagebrush's final ruling: never a wrap, a reuse or
+ * token's own size bound; and the last seq ever used (exhaustion, the coordinator's final ruling: never a wrap, a reuse or
  * a repeat). */
 export const TOKEN_LIMITS = Object.freeze({ rows: 50_000, bytes: 16 * 2 ** 20, rowBytes: 4096, maxSeq: 2 ** 53 - 1 });
 /** A chain's most ancestors: web/workspace/paths.ts MAX_DEPTH (32 names) less the identity's own (tree-asserted equal:
@@ -66,7 +66,7 @@ export async function indexGeneration(tx: IDBTransaction): Promise<number> {
 /** Record one changed identity, in the save's own transaction (`tx`, readwrite, with HIST_STORES in its scope when
  * the database has them).  Returns at once, after one read, unless history is active, before any ancestry walk.
  * Nothing here is caught: a failed request aborts the whole transaction, so the save fails visibly through its
- * existing path, never committing a change no token or witness records (@sagebrush's ruling, design r2.2 §2). */
+ * existing path, never committing a change no token or witness records (the coordinator's ruling, design r2.2 §2). */
 export async function noteToken(tx: IDBTransaction, t: TokenInput): Promise<void> {
   if (!hasHistoryStores(tx)) return;
   const meta = tx.objectStore("hmeta");

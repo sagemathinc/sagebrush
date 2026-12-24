@@ -1,4 +1,4 @@
-// The CLI's embedded Python library, compressed (plan: /scratch/sagebrush-reviews/remote-compute/cli-lib-gzip-plan-r1).
+// The CLI's embedded Python library, compressed (plan: a review evidence folder).
 // scripts/build-cli.mjs embeds the library (relative path -> source, the JSON of scripts/build-id.mjs libFiles) as one
 // base64 string of its gzip, and build/cli/lib.gen.js calls installEmbeddedLib with it.  globalThis.__PYJS_LIB__ is
 // then a getter: the first read (src/compile.ts's, at startup) decodes the whole library once, synchronously, and

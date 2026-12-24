@@ -1,0 +1,101 @@
+[] [] []
+[2, 3, 5, 7] [2, 3, 5, 7] [2, 3, 5, 7]
+[2, 3, 5, 7] [2, 3]
+[2, 3, 5, 7] [2, 3] [2, 3, 5, 7]
+[5, 7, 11, 13, 17, 19, 23] [5, 11, 17, 23] [17, 11, 5]
+!TypeError
+!TypeError
+!TypeError
+!ValueError
+True True True (True, 1.41421356237310)
+(False, None) (True, 0.000000000000000)
+!ValueError
+!ValueError
+!ValueError
+!ValueError
+[]
+49 49
+49 49
+909 7
+!OverflowError
+!OverflowError
+9 11 t^2
+!TypeError
+Finite Field of size 5 Finite Field of size 3
+7 17
+-t + 1
+8 18
+21 14
+5/4 -9/8 3/8
+0 0 0
+!ValueError
+!ValueError
+0.666666666666667 0.0540540540540540
+!TypeError
+!TypeError
+!TypeError
+!NotImplementedError
+!NotImplementedError
+!TypeError
+!TypeError
+[ 68  96]
+[ 96 136]
+True True False 2
+['Quadratic form in 1 variables over Integer Ring with coefficients: ', '[ 1 ]']
+5 4 False
+!TypeError
+!TypeError
+False
+!ValueError
+Principal ideal (3) of Integer Ring
+60 60 1
+1 1
+-1 -1
+2 4/9 1/27
+1 Finite Field in a of size 3^2 8.00000000000000
+!TypeError
+!ValueError
+1 50
+(3, 4) (2, 40)
+[0, 1] (1, 2) 0
+(True, t) t + 1
+(True, 2*t + 2) (False, None)
+(12, 0) (3, 4)
+[2, 5] [2]
+t^2 + 1 1
+-1 -1
+!ValueError
+[29, 31, 37, 41, 43]
+618970019642690137449562111
+[618970019642690137449562111]
+170141183460469231731687303715884105727
+618970019642690137449562111
+TypeError exponent in GF(3) is not a well-defined integer; use an integer exponent, e.g. a^ZZ(e) or a^e.lift()
+Quadratic form in 2 variables over Integer Ring with coefficients: 
+[ 1 1 ]
+[ * 1 ]
+3
+7
+!TypeError
+!TypeError
+Quadratic form in 2 variables over Rational Field with coefficients: 
+[ 1/2 1 ]
+[ * 1 ]
+Quadratic form in 2 variables over Finite Field of size 5 with coefficients: 
+[ 1 1 ]
+[ * 1 ]
+True
+True
+[1 1]
+[1 3]
+!TypeError
+[5, 11, 17, 23]
+[17, 11, 5]
+[29, 23, 19, 17, 13, 11, 7, 5, 3]
+[2, 3, 5, 7]
+[2, 3, 5, 7]
+[2]
+[5, 11, 17, 23]
+!ValueError
+!TypeError
+[5, 11, 17, 23]

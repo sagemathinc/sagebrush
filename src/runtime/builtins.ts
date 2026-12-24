@@ -3,13 +3,17 @@
 import { writeSync, readSync } from "fs";
 import {
   T, PyType, FloatBox, PyDict, DONE, NotImplemented, Ellipsis, typeOf, typeName, lookupType, isType, raise, builtin, sig, tuple, hooks,
-  isinstance, getattr, setattr, delattr, callObj, callKw, bindArgs, dunderOf, dictSet, dictGet, hasInstanceDict, PyBytes, builtinType, checkArity, unbox,
+  isinstance, getattr, getattrOpt, NO_ATTR, setattr, delattr, callObj, callKw, bindArgs, dunderOf, dictSet, dictGet, hasInstanceDict, PyBytes, builtinType, checkArity, unbox,
+  raiseNameError, unexpectedKeyword,
 } from "./object";
 import * as O from "./ops";
-import { consumeCtrlC } from "./interrupt";
-import { repr, str, format, formatFixed } from "./format";
+import { takeCtrlC } from "./interrupt";
+import { repr, reprValue, asciiValue, str, format, formatFixed, roundToDecimalMultiple } from "./format";
 import * as Ty from "./types";
-import { glibcPow } from "./libm";
+import { documentBuiltin } from "./builtin-docs";
+import { cpCount, refuseMerge } from "./strpos";
+import { ssizeArg } from "./argconv";
+import { decodeBytes, encodeStr, joinBytes } from "./unicodecs";
 
 const isInt = Number.isInteger;
 
@@ -22,23 +26,45 @@ export function setStreamClock(now: () => number): void {
   streamNow = now;
 }
 
+// A stream's own encoding, when PYTHONIOENCODING gives it one (src/runtime/stdio-encoding.ts)
+export interface StreamCodec {
+  encoding: string;
+  errors: string;
+  encode(s: string): Uint8Array;
+  decode(b: Uint8Array, final: boolean): string;
+}
+
 export class StdStream {
-  buf: string[] = [];
+  // (null: UTF-8, as every host's streams are)
+  codec: StreamCodec | null = null;
+  buf: (string | Uint8Array)[] = [];
   size = 0;
   // (when it was last flushed: a write more than 100 ms later goes out at once, as the Jupyter kernel's output does,
   // so a long run shows what it prints as it goes)
   last = 0;
   constructor(public fd: number, public name: string) {}
   write(s: string) {
-    this.buf.push(s);
-    this.size += s.length;
+    const data = this.codec === null ? s : this.codec.encode(s);
+    this.buf.push(data);
+    this.size += data.length;
     if (this.size > 1 << 16 || this.fd === 2 || streamNow() - this.last > 100) this.flush();
+  }
+  // A value shown at the prompt: what the stream's encoding doesn't have is escaped, as CPython's sys.displayhook does
+  // (print() raises)
+  show(s: string) {
+    try {
+      this.write(s);
+    } catch (e) {
+      if (this.codec === null || !isinstance(e, T.UnicodeEncodeError)) throw e;
+      const b = encodeStr(s, this.codec.encoding, "backslashreplace");
+      this.write(decodeBytes(b.a.subarray(0, b.n), this.codec.encoding));
+    }
   }
   flush() {
     this.last = streamNow();
     if (this.fd === 2) stdout.flush();
     if (this.buf.length) {
-      const data = this.buf.join("");
+      const data = this.codec === null ? this.buf.join("") : joinBytes(this.buf as Uint8Array[]);
       this.buf = [];
       this.size = 0;
       writeAll(this.fd, data);
@@ -52,17 +78,22 @@ export const sysRef: { m: any } = { m: null };
 export const stderr = new StdStream(2, "<stderr>");
 const streamType = builtinType("TextIOWrapper", [T.object], () => raise(T.TypeError, "cannot create 'TextIOWrapper' instances"), "_io");
 Ty.bindClass(StdStream, streamType);
+// (a str subclass's value, as CPython's TextIOWrapper.write takes any str: none of its own methods called)
 Ty.method(streamType, "write", (s: StdStream, x: any) => {
-  if (typeof x !== "string") raise(T.TypeError, `write() argument must be str, not ${typeName(x)}`);
-  s.write(x);
-  return x.length;
+  if (typeof x !== "string" && !isinstance(x, T.str)) raise(T.TypeError, `write() argument must be str, not ${typeName(x)}`);
+  const t: string = typeof x === "string" ? x : unbox(x);
+  s.write(t);
+  // (the count of code points written, as len(): an astral character is one, not its two UTF-16 units;
+  // cpCount, not cpLen, whose cache would keep a large payload alive after it is flushed)
+  return cpCount(t);
 });
 Ty.method(streamType, "flush", (s: StdStream) => (s.flush(), null));
 Ty.getset(streamType, "name", (s) => s.name);
 Ty.method(streamType, "isatty", () => false);
-Ty.method(streamType, "__repr__", (s: StdStream) => `<_io.TextIOWrapper name='${s.name}' mode='${s.fd === 0 ? "r" : "w"}' encoding='utf-8'>`);
+Ty.method(streamType, "__repr__", (s: StdStream) => `<_io.TextIOWrapper name='${s.name}' mode='${s.fd === 0 ? "r" : "w"}' encoding='${s.codec?.encoding ?? "utf-8"}'>`);
 Ty.method(streamType, "fileno", (s: StdStream) => s.fd);
-Ty.getset(streamType, "encoding", () => "utf-8");
+Ty.getset(streamType, "encoding", (s: StdStream) => s.codec?.encoding ?? "utf-8");
+Ty.getset(streamType, "errors", (s: StdStream) => s.codec?.errors ?? (s.fd === 2 ? "backslashreplace" : "strict"));
 Ty.getset(streamType, "closed", () => false);
 // All of data to fd, however much each write takes: a descriptor may be a
 // non-blocking pipe (a parent's, or Node's own), whose write takes only what
@@ -74,14 +105,14 @@ Ty.getset(streamType, "closed", () => false);
 // write of the string, as before.  A writeSync that returns no count, such as
 // that shim in a page that has Node's process (an embedding), wrote it all.
 let writePause: Int32Array | undefined;
-export function writeAll(fd: number, s: string): void {
+export function writeAll(fd: number, s: string | Uint8Array): void {
   const g = globalThis as any;
   if (!(typeof g.process === "object" && g.process.versions?.node) || typeof SharedArrayBuffer !== "function" || (writeSync as any).webShim) {
-    writeSync(fd, s);
+    writeSync(fd, s as any);
     return;
   }
   const pause = (writePause ??= new Int32Array(new SharedArrayBuffer(4)));
-  const data = Buffer.from(s, "utf8");
+  const data = typeof s === "string" ? Buffer.from(s, "utf8") : s;
   for (let off = 0, wait = 1; off < data.length; ) {
     let n: unknown = 0;
     try {
@@ -101,12 +132,37 @@ export function writeAll(fd: number, s: string): void {
 }
 // stdin: read synchronously from fd 0.
 let stdinBuf = "", stdinEof = false;
+// (with an encoding of its own: bytes per character of the last chunk decoded, as CPython's TextIOWrapper keeps to
+// size the next chunk of a sized read, its b2cratio)
+let stdinRatio = 0;
+// (decoded text after what is buffered: a lone high surrogate then a lone low one would be one character, refused as
+// within one read)
+function stdinAppend(t: string): void {
+  const last = stdinBuf.length ? stdinBuf.charCodeAt(stdinBuf.length - 1) : 0, first = t.length ? t.charCodeAt(0) : 0;
+  if (last >= 0xd800 && last < 0xdc00 && first >= 0xdc00 && first < 0xe000) refuseMerge();
+  stdinBuf += t;
+}
 // (UTF-8 decoded as a stream: a character whose bytes two reads split is one character, not two U+FFFD; a leading
 // byte order mark kept, U+FEFF, as CPython's stdin keeps it)
 const stdinDecoder = new TextDecoder("utf-8", { ignoreBOM: true });
-function stdinFill(): boolean {
-  if (stdinEof) return false;
-  const b = Buffer.alloc(65536);
+// (bytes that can't be decoded take the unfinished line before them too, as CPython's)
+function stdinDecode(codec: StreamCodec, b: Uint8Array, final: boolean): string {
+  try {
+    return codec.decode(b, final);
+  } catch (e) {
+    stdinBuf = "";
+    throw e;
+  }
+}
+function stdinFill(chunk = 8192): boolean {
+  if (stdinEof) {
+    // (bytes that end mid-character raise again at each read, as CPython's)
+    if (stdin.codec !== null) stdinAppend(stdinDecode(stdin.codec, new Uint8Array(0), true));
+    return false;
+  }
+  // (with an encoding of its own, a chunk at a time, 8192 bytes or what a sized read asks, as CPython's TextIOWrapper
+  // decodes them: an error's position is in the bytes decoded with it, and what a read returned before it stays)
+  const b = Buffer.alloc(stdin.codec === null ? 65536 : chunk);
   let n = 0;
   try {
     n = readSync(0, b, 0, b.length, null);
@@ -114,26 +170,99 @@ function stdinFill(): boolean {
     if (e.code === "EAGAIN") return true;
     n = 0;
   }
-  if (n === 0) {
-    stdinEof = true;
+  if (n === 0) stdinEof = true;
+  if (stdin.codec !== null) {
+    const t = stdinDecode(stdin.codec, new Uint8Array(b.buffer, b.byteOffset, n), n === 0), chars = cpCount(t);
+    stdinRatio = chars > 0 ? n / chars : 0;
+    stdinAppend(t);
+  } else if (n === 0) {
     stdinBuf += stdinDecoder.decode();
   } else stdinBuf += stdinDecoder.decode(new Uint8Array(b.buffer, b.byteOffset, n), { stream: true });
   return n > 0;
 }
+// (read() of a stdin with an encoding of its own: all that is left decoded at once, as CPython's read(); with a size,
+// a chunk at a time until there is that much, each chunk 8192 bytes or the bytes the characters still wanted take at
+// the last chunk's ratio, whichever is more, as CPython's)
+function stdinTake(codec: StreamCodec, size: number): string {
+  if (size >= 0) {
+    // (size counts characters: an astral one is two of the string's units; each chunk's counted once)
+    let have = cpCount(stdinBuf);
+    while (have < size) {
+      const before = stdinBuf.length;
+      const more = stdinFill(Math.max(8192, Math.floor(Math.max(stdinRatio, 1) * (size - have))));
+      have += cpCount(stdinBuf.slice(before));
+      if (!more) break;
+    }
+    let k = 0;
+    for (let i = 0; i < size && k < stdinBuf.length; i++) k += stdinBuf.codePointAt(k)! > 0xffff ? 2 : 1;
+    const r = stdinBuf.slice(0, k);
+    stdinBuf = stdinBuf.slice(k);
+    return r;
+  }
+  const all: Uint8Array[] = [], b = new Uint8Array(65536);
+  for (;;) {
+    let n = 0;
+    try {
+      n = readSync(0, b, 0, b.length, null);
+    } catch (e: any) {
+      if (e.code === "EAGAIN") continue;
+    }
+    if (n === 0) break;
+    all.push(b.slice(0, n));
+  }
+  stdinEof = true;
+  stdinAppend(codec.decode(joinBytes(all), true));
+  const r = stdinBuf;
+  stdinBuf = "";
+  return r;
+}
 export function stdinReadline(): string {
-  let i;
-  while ((i = stdinBuf.indexOf("\n")) < 0 && stdinFill());
-  i = stdinBuf.indexOf("\n");
+  // (each chunk searched once)
+  let i, from = 0;
+  while ((i = stdinBuf.indexOf("\n", from)) < 0) {
+    from = stdinBuf.length;
+    if (!stdinFill()) break;
+  }
+  i = stdinBuf.indexOf("\n", from);
   const line = i < 0 ? stdinBuf : stdinBuf.slice(0, i + 1);
   stdinBuf = stdinBuf.slice(line.length);
   return line;
 }
 export const stdin = new StdStream(0, "<stdin>");
 Ty.method(streamType, "readline", (s: StdStream, _n: any = -1) => (s.fd === 0 ? stdinReadline() : raise(T.OSError, "not readable")));
+// (the size as CPython's _Py_convert_optional_to_ssize_t takes it: None, or an int by __index__; else a TypeError, before
+// anything is read)
+function readSize(n: any): number {
+  if (n === null) return -1;
+  const int = typeof n === "number" ? isInt(n) : typeof n === "bigint" || typeof n === "boolean" || O.lookupSpecial(n, "__index__") !== undefined;
+  if (!int) {
+    raise(T.TypeError, `argument should be integer or None, not '${typeName(n)}'`);
+  }
+  return Number(ssizeArg(n));
+}
+// (its lines, one by one: `for line in sys.stdin`; what the last one leaves is still to be read)
+Ty.method(streamType, "__iter__", (s: StdStream) => s);
+Ty.method(streamType, "__next__", (s: StdStream) => {
+  if (s.fd !== 0) raise(T.OSError, "not readable");
+  return stdinReadline() || raise(T.StopIteration);
+});
+Ty.method(streamType, "readlines", (s: StdStream, hint: any = -1) => {
+  if (s.fd !== 0) raise(T.OSError, "not readable");
+  if (hint !== null && lookupType(typeOf(hint), "__index__") === undefined) raise(T.TypeError, `argument should be integer or None, not '${typeName(hint)}'`);
+  const h = hint === null ? 0 : O.index(hint);
+  if (BigInt.asIntN(64, BigInt(h)) !== BigInt(h)) raise(T.OverflowError, "cannot fit 'int' into an index-sized integer");
+  // (the lines whose characters together first pass the hint, not merely reach it)
+  const most = h <= 0 ? Infinity : Number(h);
+  const lines: string[] = [];
+  for (let line, n = 0; n <= most && (line = stdinReadline()) !== ""; n += cpCount(line)) lines.push(line);
+  return lines;
+});
 Ty.method(streamType, "read", (s: StdStream, n: any = -1) => {
   if (s.fd !== 0) raise(T.OSError, "not readable");
+  const size = readSize(n);
+  if (stdin.codec !== null) return stdinTake(stdin.codec, size);
   while (stdinFill());
-  const k = n === null || Number(n) < 0 ? stdinBuf.length : Number(n);
+  const k = size < 0 ? stdinBuf.length : size;
   const r = stdinBuf.slice(0, k);
   stdinBuf = stdinBuf.slice(k);
   return r;
@@ -149,6 +278,20 @@ function printImpl(args: any[], sep: any, end: any, file: any, flush: any) {
   if (end === null) end = "\n";
   if (typeof sep !== "string") raise(T.TypeError, `sep must be None or a string, not ${typeName(sep)}`);
   if (typeof end !== "string") raise(T.TypeError, `end must be None or a string, not ${typeName(end)}`);
+  if (stdout.codec !== null) {
+    // (streams with an encoding of their own: each piece written separately, as CPython does, so what comes before a
+    // character the encoding doesn't have is written)
+    const to = file ?? (sysRef.m === null ? stdout : sysRef.m.stdout);
+    if (to instanceof StdStream) {
+      args.forEach((a, i) => {
+        if (i) to.write(sep);
+        to.write(typeof a === "string" ? a : str(a));
+      });
+      to.write(end);
+      if (O.truth(flush)) to.flush();
+      return null;
+    }
+  }
   let s = "";
   for (let i = 0; i < args.length; i++) {
     if (i) s += sep;
@@ -183,7 +326,7 @@ function printImpl(args: any[], sep: any, end: any, file: any, flush: any) {
 (print as any).$kw = (pos: any[], names: string[], values: any[]) => {
   const kw: any = { sep: " ", end: "\n", file: null, flush: false };
   names.forEach((n, i) => {
-    if (!Object.hasOwn(kw, n)) raise(T.TypeError, `print() got an unexpected keyword argument '${n}'`);
+    if (!Object.hasOwn(kw, n)) unexpectedKeyword("print", n, Object.keys(kw));
     kw[n] = values[i];
   });
   return printImpl(pos, kw.sep, kw.end, kw.file, kw.flush);
@@ -191,10 +334,10 @@ function printImpl(args: any[], sep: any, end: any, file: any, flush: any) {
 
 function minmax(name: string, args: any[], key: any, dflt: any, wantMax: boolean): any {
   if (args.length === 0) raise(T.TypeError, `${name} expected at least 1 argument, got 0`);
-  // (a default only with one iterable, as CPython's min_max: astra3 A10)
+  // (a default only with one iterable, as CPython's min_max: the correctness review A10)
   if (args.length > 1 && dflt !== undefined) raise(T.TypeError, `Cannot specify a default for ${name}() with multiple positional arguments`);
   // (one item at a time, its key made and compared before the next is
-  // taken, as CPython's min_max: astra3 A32)
+  // taken, as CPython's min_max: the correctness review A32)
   const NONE = {};
   let best: any = NONE, bestKey: any;
   O.forEach(args.length === 1 ? args[0] : args, (v) => {
@@ -215,7 +358,7 @@ const minmaxKw = (name: string, wantMax: boolean) => (pos: any[], names: string[
   names.forEach((n, i) => {
     if (n === "key") key = values[i];
     else if (n === "default") dflt = values[i];
-    else raise(T.TypeError, `${name}() got an unexpected keyword argument '${n}'`);
+    else unexpectedKeyword(name, n, ["key", "default"]);
   });
   return minmax(name, pos, key, dflt, wantMax);
 };
@@ -248,7 +391,7 @@ function sum(it: any, start: any = 0): any {
       else for (let j = 0; j < c; j++, x += step) acc += BigInt(x);
       acc += BigInt(small);
       k -= c;
-      if (consumeCtrlC()) raise(T.KeyboardInterrupt);
+      if (takeCtrlC()) raise(T.KeyboardInterrupt);
     }
     return O.normBig(acc);
   }
@@ -264,7 +407,7 @@ function sum(it: any, start: any = 0): any {
 }
 // sum()'s total, item by item, as CPython's builtin_sum_impl keeps it: Python
 // ints first, then while the total is an exact float (or complex) and the
-// items are exact floats (or complex), or ints a C long holds, Neumaier's
+// items are exact floats (or complex), or ints, Neumaier's
 // compensated sum (3.12, 3.14), so sum([0.1] * 10) is 1.0; anything else is
 // added as it is.  An item is added when it comes, so a generator's items and
 // their __add__/__radd__ calls interleave as in CPython.  (The compiler's
@@ -278,13 +421,32 @@ export class SumAcc {
   s: any;
   small = 0;
   big = 0n;
+  // (CPython adds ints in a C long. Once an item or the total was past it, the items after are added as they are,
+  // with no compensation; near: the total can leave a long at the next item)
+  past = false;
+  near = false;
   f: CompSum | null = null;
   im: CompSum | null = null;
   constructor(start: any) {
     if (typeof start === "number" && isInt(start) && Math.abs(start) <= HALF_SAFE) {
       this.mode = 0;
       this.small = start;
+    } else if (typeof start === "bigint" || (typeof start === "number" && isInt(start))) {
+      this.mode = 0;
+      this.wide(BigInt(start));
     } else this.enter(start, 1);
+  }
+  // (an int past 2^52, or a small total grown past it, moves to big)
+  wide(v: bigint) {
+    this.big += v;
+    if (this.past) return;
+    if (v >= LONG || v < -LONG) this.past = true;
+    this.near = !this.past && (this.big > LONG_NEAR || this.big < -LONG_NEAR);
+  }
+  flush() {
+    const v = BigInt(this.small);
+    this.small = 0;
+    this.wide(v);
   }
   // the total is now s: the float, complex or general path, whichever is
   // the first of them from `from` on that applies
@@ -305,16 +467,23 @@ export class SumAcc {
     switch (this.mode) {
       case 0:
         if (typeof v === "number" && isInt(v)) {
-          if (v > HALF_SAFE || v < -HALF_SAFE) this.big += BigInt(v);
+          if (v > HALF_SAFE || v < -HALF_SAFE) this.wide(BigInt(v));
           else {
             this.small += v;
-            if (this.small > HALF_SAFE || this.small < -HALF_SAFE) {
-              this.big += BigInt(this.small);
-              this.small = 0;
-            }
+            if (this.small > HALF_SAFE || this.small < -HALF_SAFE) this.flush();
           }
-        } else if (typeof v === "bigint") this.big += v;
-        else this.enter(O.add(this.total(), v), 1);
+        } else if (typeof v === "bigint") this.wide(v);
+        else if (v === true) {
+          if (++this.small > HALF_SAFE) this.flush();
+        } else if (v === false) return;
+        else {
+          this.enter(O.add(this.total(), v), this.past ? 3 : 1);
+          return;
+        }
+        if (this.near) {
+          const t = this.big + BigInt(this.small);
+          if (t >= LONG || t < -LONG) this.near = !(this.past = true);
+        }
         return;
       case 1: {
         const x = exactFloat(v) ? O.fv(v)! : longValue(v);
@@ -352,13 +521,13 @@ export class SumAcc {
 }
 // an exact float (a JS number that is not an integer, or a boxed integral one)
 const exactFloat = (x: any) => (typeof x === "number" && !isInt(x)) || x instanceof FloatBox;
-// an int (or bool, or int subclass) as a double, if a C long holds it
+// an int (or bool, or int subclass) as a double, unless past the largest (CPython 3.14; 3.12 took only a C long's)
 function longValue(x: any): number | undefined {
   if (typeof x === "boolean") return +x;
   if (typeof x === "number") return isInt(x) ? x : undefined;
   const u = unbox(x);
   if (typeof u === "number" && isInt(u) && u !== x) return u;
-  if (typeof u === "bigint" && u >= -(2n ** 63n) && u < 2n ** 63n) return Number(u);
+  if (typeof u === "bigint" && Number.isFinite(Number(u))) return Number(u);
   return undefined;
 }
 // Neumaier's compensated sum, as CPython's sum keeps it
@@ -377,16 +546,18 @@ class CompSum {
   }
 }
 const HALF_SAFE = 2 ** 52;
+const LONG = 2n ** 63n, LONG_NEAR = LONG - 2n ** 53n;
 
+// (the list made as list(it) makes it, its length hint asked: CPython's PySequence_List)
 function sorted(it: any, key: any = null, reverse: any = false) {
-  const a = O.toArray(it);
+  const a = Ty.listOf(it);
   Ty.sortList(a, key, reverse);
   return a;
 }
 (sorted as any).$sig = sig(["iterable"], { posonly: 1, kwonly: ["key", "reverse"] });
 
 // (int's and float's __round__: ndigits None, or an integer through
-// __index__, never a float: astra3 A03)
+// __index__, never a float: the correctness review A03)
 function roundImpl(x: any, nd: any = null): any {
   if (O.isPyInt(x)) {
     if (nd === null) return typeof x === "boolean" ? +x : x;
@@ -413,91 +584,127 @@ function roundImpl(x: any, nd: any = null): any {
     const n = Number(O.index(nd));
     if (!Number.isFinite(v) || v === 0) return x;
     if (n >= 0) return O.mkfloat(n > 330 ? v : parseFloat(formatFixed(v, n)));
-    if (n < -330) return O.mkfloat(0 * v);
-    const p = glibcPow(10, -n);
-    const q = v / p;
-    let r = Math.round(q);
-    if (Math.abs(q - Math.trunc(q)) === 0.5) r = 2 * Math.round(q / 2);
-    return O.mkfloat(r * p);
+    // Half of 10**309 exceeds the largest finite double.
+    if (n < -308) return O.mkfloat(0 * v);
+    const r = roundToDecimalMultiple(v, -n);
+    if (!Number.isFinite(r)) raise(T.OverflowError, "rounded value too large to represent");
+    return O.mkfloat(r);
   }
   if (lookupType(typeOf(x), "__round__") === undefined) raise(T.TypeError, `type ${typeName(x)} doesn't define __round__ method`);
   const f = O.lookupSpecial(x, "__round__");
   return nd === null ? f(x) : f(x, nd);
 }
 
-// A metaclass's own __instancecheck__ / __subclasscheck__, if any.
-function metaCheck(spec: any, name: string): any {
-  const m = spec.$meta;
-  if (m === undefined) return undefined;
-  const f = lookupType(m, name);
-  return f === T.type.$dict.get(name) ? undefined : dunderOf(f);
+// isinstance() and issubclass() as CPython's PyObject_IsInstance and PyObject_IsSubclass: an exact match first; a
+// class whose type is exactly `type` by its real MRO (no __instancecheck__ asked); a union by its members; a tuple
+// (only a tuple) item by item; else the classinfo's own __instancecheck__ / __subclasscheck__, looked up and bound
+// as a special method (a staticmethod's too), its result's truth; without one, the real MRO, or for a class-like
+// object its __bases__ (abstract_issubclass). __subclasshook__ is ABCMeta's business, never asked here.
+const isTuple = (x: any) => Array.isArray(x) && (x as any).$t === true;
+const absent = (f: () => any): any => {
+  try {
+    return f();
+  } catch (e: any) {
+    if (e?.$cls !== undefined && isinstance(e, T.AttributeError)) return undefined;
+    throw e;
+  }
+};
+// (a class-like object's __bases__, if a tuple: CPython's abstract_get_bases)
+const basesOf = (c: any): any[] | undefined => {
+  const b = absent(() => getattr(c, "__bases__"));
+  return isTuple(b) ? b : undefined;
+};
+function abstractIssubclass(derived: any, cls: any): boolean {
+  for (;;) {
+    if (derived === cls) return true;
+    const bases = basesOf(derived);
+    if (bases === undefined || bases.length === 0) return false;
+    if (bases.length === 1) {
+      derived = bases[0];
+      continue;
+    }
+    return bases.some((b) => abstractIssubclass(b, cls));
+  }
+}
+const checkClass = (c: any, msg: string) => {
+  if (basesOf(c) === undefined) raise(T.TypeError, msg);
+};
+// Whether x.__class__, for x of type t, can differ from t: some class of t's
+// MRO other than object defines __class__ (a property, as mocks do), or
+// overrides attribute lookup (__getattribute__; for a class, a metaclass's
+// own).  An instance's dict never matters: object.__class__ is a data
+// descriptor.  Kept per type version, as subclassHook's.
+let classLookups = 0;
+/** isinstance's x.__class__ lookups so far (the slow path's count: test/isinstance-fast.test.ts) */
+export const isinstanceClassLookups = (): number => classLookups;
+function advertisesClass(t: any): boolean {
+  if (t.$advVer !== t.$ver) {
+    t.$advVer = t.$ver;
+    const own = lookupType(t, "__class__") !== T.object.$dict.get("__class__");
+    if (t.$mro.includes(T.type)) {
+      // (a class: getattr's type branch, a metaclass's own __getattribute__ before type's lookup)
+      const ga = lookupType(t, "__getattribute__");
+      t.$adv = own || (ga !== undefined && ga !== T.object.$dict.get("__getattribute__") && ga !== T.type.$dict.get("__getattribute__"));
+    } else t.$adv = own || t.$customGet === true;
+  }
+  return t.$adv;
+}
+function objectIsinstance(x: any, spec: any): boolean {
+  if (isType(spec)) {
+    const t = typeOf(x);
+    if (t === spec || t.$mro.includes(spec)) return true;
+    // (x.__class__ only looked up when it can differ from type(x))
+    if (!advertisesClass(t)) return false;
+    classLookups++;
+    const icls = absent(() => getattr(x, "__class__"));
+    return icls !== undefined && icls !== t && isType(icls) && icls.$mro.includes(spec);
+  }
+  checkClass(spec, "isinstance() arg 2 must be a type, a tuple of types, or a union");
+  const icls = absent(() => getattr(x, "__class__"));
+  return icls !== undefined && abstractIssubclass(icls, spec);
+}
+function recursiveIssubclass(c: any, spec: any): boolean {
+  if (isType(spec) && isType(c)) return c === spec || c.$mro.includes(spec);
+  checkClass(c, "issubclass() arg 1 must be a class");
+  if (!(spec instanceof Ty.PyUnion)) checkClass(spec, "issubclass() arg 2 must be a class, a tuple of classes, or a union");
+  return abstractIssubclass(c, spec);
 }
 function isinstanceImpl(x: any, spec: any): boolean {
-  if (Array.isArray(spec)) return spec.some((s) => isinstanceImpl(x, s));
-  if (!isType(spec)) {
-    const ic = dunderOf(lookupType(typeOf(spec), "__instancecheck__"));
-    if (ic !== undefined) return O.truth(ic(spec, x));
-    raise(T.TypeError, "isinstance() arg 2 must be a type, a tuple of types, or a union");
-  }
   const t = typeOf(x);
   if (t === spec) return true;
-  const mc = metaCheck(spec, "__instancecheck__");
-  if (mc !== undefined) return O.truth(mc(spec, x));
-  if (t.$mro.includes(spec) || spec === T.object) return true;
-  if (subclassHook(spec, t)) return true;
-  const advertised = getattr(x, "__class__", null);
-  if (!isType(advertised)) return false;
-  return advertised === spec || advertised.$mro.includes(spec);
-}
-// ABC-style structural checks: a class's __subclasshook__ classmethod,
-// looked up once per class version.
-function subclassHook(spec: any, c: PyType): boolean {
-  if (spec.$hookVer !== spec.$ver) {
-    spec.$hookVer = spec.$ver;
-    const h = spec.$ctor === null ? undefined : lookupType(spec, "__subclasshook__");
-    spec.$hook = h instanceof Ty.PyClassMethod && h.f.$default !== true ? h : null;
-  }
-  return spec.$hook !== null && spec.$hook.f(spec, c) === true;
+  if (isType(spec) && typeOf(spec) === T.type) return objectIsinstance(x, spec);
+  if (spec instanceof Ty.PyUnion) spec = tuple(spec.args);
+  if (isTuple(spec)) return spec.some((s: any) => isinstanceImpl(x, s));
+  const checker = O.lookupSpecial(spec, "__instancecheck__");
+  if (checker !== undefined) return O.truth(checker(spec, x));
+  return objectIsinstance(x, spec);
 }
 function issubclassImpl(c: any, spec: any): boolean {
-  if (Array.isArray(spec)) return spec.some((s) => issubclassImpl(c, s));
-  if (!isType(c) && (isType(spec) || lookupType(typeOf(spec), "__subclasscheck__") === undefined)) raise(T.TypeError, "issubclass() arg 1 must be a class");
-  if (!isType(spec)) {
-    const sc = dunderOf(lookupType(typeOf(spec), "__subclasscheck__"));
-    if (sc !== undefined) return O.truth(sc(spec, c));
-    raise(T.TypeError, "issubclass() arg 2 must be a class, a tuple of classes, or a union");
-  }
-  const mc = metaCheck(spec, "__subclasscheck__");
-  if (mc !== undefined) return O.truth(mc(spec, c));
-  return c.$mro.includes(spec) || subclassHook(spec, c);
+  if (isType(spec) && typeOf(spec) === T.type) return c === spec || recursiveIssubclass(c, spec);
+  if (spec instanceof Ty.PyUnion) spec = tuple(spec.args);
+  if (isTuple(spec)) return spec.some((s: any) => issubclassImpl(c, s));
+  const checker = O.lookupSpecial(spec, "__subclasscheck__");
+  if (checker !== undefined) return O.truth(checker(spec, c));
+  return recursiveIssubclass(c, spec);
 }
 
 hooks.isinstance = isinstanceImpl;
+hooks.realIsinstance = objectIsinstance;
+hooks.realIssubclass = recursiveIssubclass;
 hooks.issubclass = issubclassImpl;
 
-function hasattrImpl(o: any, name: string): boolean {
-  if (typeof name !== "string") raise(T.TypeError, `attribute name must be string, not '${typeName(name)}'`);
-  try {
-    getattr(o, name);
-    return true;
-  } catch (e: any) {
-    if (e?.$cls !== undefined && isinstance(e, T.AttributeError)) return false;
-    throw e;
-  }
+function hasattrImpl(o: any, name: any): boolean {
+  return getattrOpt(o, name) !== NO_ATTR;
 }
 function getattrImpl(o: any, name: any, dflt: any = undefined): any {
-  if (typeof name !== "string") raise(T.TypeError, `attribute name must be string, not '${typeName(name)}'`);
   if (dflt === undefined) return getattr(o, name);
-  try {
-    return getattr(o, name);
-  } catch (e: any) {
-    if (e?.$cls !== undefined && isinstance(e, T.AttributeError)) return dflt;
-    throw e;
-  }
+  const v = getattrOpt(o, name);
+  return v === NO_ATTR ? dflt : v;
 }
 
 function iterImpl(x: any, sentinel: any = undefined): any {
   if (sentinel !== undefined) {
+    if (!callable(x)) raise(T.TypeError, "iter(v, w): v must be callable");
     return new CallableIter(x, sentinel);
   }
   if (x !== null && typeof x === "object" && x[Symbol.toStringTag] === "Generator") return x;
@@ -505,7 +712,8 @@ function iterImpl(x: any, sentinel: any = undefined): any {
   // CPython's: iter(it) is it, type(iter(d)) its type, not a wrapper)
   const it = O.iter(x);
   if (it instanceof O.GenIter && it !== x) return it.g; // (a generator __iter__ returned)
-  return it instanceof O.ProtoIter ? it.o : it;
+  // (a builtin iterator's subclass instance itself, not the SlotIter that steps it: iter(z) is z)
+  return it instanceof O.ProtoIter ? it.o : it instanceof O.SlotIter ? it.it : it;
 }
 
 class CallableIter {
@@ -535,13 +743,26 @@ const chr = (i: any) => {
   return String.fromCodePoint(n);
 };
 const ord = (c: any) => {
-  if (typeof c === "string") {
-    const cs = [...c];
+  const s = unbox(c);
+  if (typeof s === "string") {
+    const cs = [...s];
     if (cs.length !== 1) raise(T.TypeError, `ord() expected a character, but string of length ${cs.length} found`);
     return cs[0].codePointAt(0);
   }
-  if (c instanceof PyBytes && c.n === 1) return c.a[0];
-  raise(T.TypeError, `ord() expected string of length 1, but ${typeName(c)} found`);
+  if (c instanceof PyBytes) {
+    if (c.n === 1) return c.a[0];
+    raise(T.TypeError, `ord() expected a character, but string of length ${c.n} found`);
+  }
+  // CPython's diagnostic keeps at most 200 UTF-8 bytes of the type name,
+  // dropping a code point that would cross that boundary.
+  let name = "", bytes = 0;
+  for (const ch of typeName(c)) {
+    const cp = ch.codePointAt(0)!;
+    bytes += cp <= 0x7f ? 1 : cp <= 0x7ff ? 2 : cp <= 0xffff ? 3 : 4;
+    if (bytes > 200) break;
+    name += ch;
+  }
+  raise(T.TypeError, `ord() expected string of length 1, but ${name} found`);
 };
 const radix = (prefix: string, base: number) => (x: any) => {
   const v = BigInt(O.index(x));
@@ -586,14 +807,8 @@ function nextImpl(it: any, dflt: any = undefined): any {
 function powImpl(a: any, b: any, m: any = null): any {
   return O.pow(a, b, m);
 }
-function formatImpl(v: any, spec: any = ""): string {
+function formatImpl(v: any, spec: any = "") {
   return format(v, spec);
-}
-function asciiImpl(x: any): string {
-  return repr(x).replace(/[^\x00-\x7f]/gu, (c) => {
-    const n = c.codePointAt(0)!;
-    return n <= 0xff ? "\\x" + n.toString(16).padStart(2, "0") : n <= 0xffff ? "\\u" + n.toString(16).padStart(4, "0") : "\\U" + n.toString(16).padStart(8, "0");
-  });
 }
 
 // ------------------------------------------------------------------ the builtins module
@@ -605,6 +820,7 @@ const define = (name: string, v: any, range?: [number, number]) => {
     v = checkArity(v, name, false, range);
     builtin(v, name);
     v.__module__ = "builtins";
+    documentBuiltin(v, "builtins", name);
     if (kw !== undefined) v.$kw = kw;
     if (sg !== undefined) v.$sig = sg;
   }
@@ -620,15 +836,31 @@ define("Ellipsis", Ellipsis);
 define("__debug__", true);
 define("print", print);
 define("len", O.len, [1, 1]);
-define("repr", repr, [1, 1]);
-define("ascii", asciiImpl);
+define("repr", reprValue, [1, 1]);
+define("ascii", asciiValue);
 define("abs", absImpl);
 define("sum", sum, [1, 2]);
+const sumSig = sig(["iterable", "start"], { posonly: 1 });
+builtins.sum.$kw = (pos: any[], names: string[], values: any[]) => {
+  if (pos.length === 0) raise(T.TypeError, "sum() takes at least 1 positional argument (0 given)");
+  const total = pos.length + names.length;
+  if (total > 2) raise(T.TypeError, `sum() takes at most 2 arguments (${total} given)`);
+  const [it, start] = bindArgs("sum", sumSig, pos, names, values);
+  return sum(it, start);
+};
 define("min", (...a: any[]) => minmax("min", a, null, undefined, false));
 builtins.min.$kw = minmaxKw("min", false);
 define("max", (...a: any[]) => minmax("max", a, null, undefined, true));
 builtins.max.$kw = minmaxKw("max", true);
 define("sorted", sorted, [1, 1]);
+builtins.sorted.$kw = (pos: any[], names: string[], values: any[]) => {
+  if (pos.length !== 1) raise(T.TypeError, `sorted expected 1 argument, got ${pos.length}`);
+  // The iterable is consumed before list.sort binds its keyword arguments.
+  const a = Ty.listOf(pos[0]);
+  const [key, reverse] = bindArgs("sort", sig([], { kwonly: ["key", "reverse"] }), [], names, values);
+  Ty.sortList(a, key === undefined ? null : key, reverse === undefined ? false : reverse);
+  return a;
+};
 define("round", roundImpl, [1, 2]);
 builtins.round.$kw = (pos: any[], names: string[], values: any[]) => roundImpl(...(bindArgs("round", sig(["number", "ndigits"]), pos, names, values) as [any, any]));
 // int.__round__ and float.__round__: how a subclass of int or float (numpy's
@@ -649,12 +881,8 @@ define("isinstance", isinstanceImpl);
 define("issubclass", issubclassImpl);
 define("hasattr", hasattrImpl);
 define("getattr", getattrImpl, [2, 3]);
-const attrName = (n: any) => {
-  if (typeof n !== "string") raise(T.TypeError, `attribute name must be string, not '${typeName(n)}'`);
-  return n;
-};
-define("setattr", (o: any, n: string, v: any) => (setattr(o, attrName(n), v), null));
-define("delattr", (o: any, n: string) => (delattr(o, attrName(n)), null));
+define("setattr", (o: any, n: any, v: any) => (setattr(o, n, v), null));
+define("delattr", (o: any, n: any) => (delattr(o, n), null));
 define("iter", iterImpl, [1, 2]);
 // async for / async with (see frontend.ts), and the aiter/anext builtins.
 const aiterImpl = (x: any) => {
@@ -675,39 +903,13 @@ define("anext", anextImpl, [1, 2]);
 // extracting what a pattern's subpatterns need, as CPython's compiler
 // stages them. Intrinsics (R.$i): no Python name reaches them.
 // A subject is a sequence or a mapping by its real type (not __class__),
-// as CPython's Py_TPFLAGS_SEQUENCE/MAPPING: the builtins that have the flag
-// and their subclasses, and what collections.abc's Sequence and Mapping
-// count by inheritance or register(); str, bytes and bytearray never.
-let abcs: { Sequence: any; Mapping: any } | null = null;
-const abcOf = () => {
-  if (abcs === null) {
-    const m = hooks.importModule("collections.abc");
-    abcs = { Sequence: getattr(m, "Sequence"), Mapping: getattr(m, "Mapping") };
-  }
-  return abcs;
-};
-// (the runtime's own isinstance and issubclass, which no rebinding of the
-// builtins reaches; the types by identity, which no class's name or module
-// imitates)
-let seqTypes: Set<any> | null = null, notSeqTypes: Set<any> | null = null, mapTypes: Set<any> | null = null;
-const isSequence = (s: any): boolean => {
-  seqTypes ??= new Set([T.list, T.tuple, T.range, T.memoryview]);
-  // (array.array, once its module has made it: array.ts)
-  if ((T as any).$arrayType !== undefined) seqTypes.add((T as any).$arrayType);
-  notSeqTypes ??= new Set([T.str, T.bytes, T.bytearray]);
-  const t = typeOf(s);
-  for (const c of t.$mro) {
-    if (seqTypes.has(c)) return true;
-    if (notSeqTypes.has(c)) return false;
-  }
-  return issubclassImpl(t, abcOf().Sequence);
-};
-const isMapping = (s: any): boolean => {
-  mapTypes ??= new Set([T.dict, Ty.mappingproxy]);
-  const t = typeOf(s);
-  for (const c of t.$mro) if (mapTypes.has(c)) return true;
-  return issubclassImpl(t, abcOf().Mapping);
-};
+// as CPython's Py_TPFLAGS_SEQUENCE/MAPPING: the mark the subject's real type
+// has, the builtins' own, taken at a class's making from its MRO, or given
+// by ABCMeta (object.ts's finishType), kept however the registry is cleared
+// later; str, bytes and bytearray never. Nothing is imported, as CPython's
+// MATCH_SEQUENCE and MATCH_MAPPING read only tp_flags.
+const isSequence = (s: any): boolean => (typeOf(s) as any).$collFlag === "seq";
+const isMapping = (s: any): boolean => (typeOf(s) as any).$collFlag === "map";
 // the values a fixed-length or starred sequence pattern takes, by iterating
 // the subject (CPython's UNPACK_SEQUENCE and UNPACK_EX; an exact list or
 // tuple by its items, copied): at most `limit` items, one more than a fixed
@@ -794,20 +996,13 @@ export const intrinsics: any = {
     const attr = (a: string): void => {
       if (seen.has(a)) raise(T.TypeError, `${name}() got multiple sub-patterns for attribute ${repr(a)}`);
       seen.add(a);
-      try {
-        out.push(getattr(s, a));
-      } catch (e: any) {
-        if (!isinstance(e, T.AttributeError)) throw e;
-        missing = true;
-      }
+      const v = getattrOpt(s, a);
+      if (v === NO_ATTR) missing = true;
+      else out.push(v);
     };
     if (npos > 0) {
-      let ma: any = undefined;
-      try {
-        ma = getattr(cls, "__match_args__");
-      } catch (e: any) {
-        if (!isinstance(e, T.AttributeError)) throw e;
-      }
+      let ma: any = getattrOpt(cls, "__match_args__");
+      if (ma === NO_ATTR) ma = undefined;
       if (ma === undefined) {
         const self = (cls as any).$mro.some((c: any) => MATCH_SELF.includes(c.$name) && c === (T as any)[c.$name]);
         const allowed = self ? 1 : 0;
@@ -872,11 +1067,11 @@ define("input", () => raise(T.EOFError, "EOF when reading a line"));
 export function gname(name: string): any {
   const v = builtins[name];
   if (v !== undefined && Object.prototype.hasOwnProperty.call(builtins, name)) return v;
-  raise(T.NameError, `name '${name}' is not defined`);
+  raiseNameError(name, `name '${name}' is not defined`);
 }
 export function unboundLocal(name: string): never {
   raise(T.UnboundLocalError, `cannot access local variable '${name}' where it is not associated with a value`);
 }
 export function unboundFree(name: string): never {
-  raise(T.NameError, `cannot access free variable '${name}' where it is not associated with a value in enclosing scope`);
+  raiseNameError(name, `cannot access free variable '${name}' where it is not associated with a value in enclosing scope`);
 }

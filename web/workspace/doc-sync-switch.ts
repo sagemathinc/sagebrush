@@ -155,6 +155,24 @@ export async function syncConfirmDocs(origin: string, fetchFn: typeof fetch, all
   } finally { clearTimeout(timer); }
 }
 
+/** Whether notebooks' contents stay on the device that made them, on this origin: true only where its own server says so
+ * (selfHostedAnswer's "no"); DEV's and PROD's, no, with nothing asked.  Asked once a page; while it can't be told, that is
+ * false, and asked again at most every STAY_GAP_MS. */
+export const STAY_GAP_MS = 60_000;
+export function stayAsker(origin: string, fetchFn: typeof fetch, allowed: readonly string[] = DOC_SYNC_ORIGINS, now: () => number = Date.now): () => Promise<boolean> {
+  let last: Promise<string> | null = null, at = 0, unknown = false;
+  return async () => {
+    if (docSyncOrigin(origin, allowed)) return false;
+    // (decided with nothing awaited, so however many ask at once share one request)
+    if (!last || (unknown && now() - at >= STAY_GAP_MS)) {
+      at = now();
+      unknown = false;
+      last = selfHostedAnswer(origin, fetchFn).then((a) => (unknown = a === "unknown", a));
+    }
+    return (await last) === "no";
+  };
+}
+
 /** Said on the notebook page when the journal's activation began (it can't go back) but this page couldn't go on with
  * it: the notebook stays read-only here until a reload, which opens it through the journal. */
 export const DOC_SYNC_RELOAD = "Notebook sync was turned on for this browser, but this page couldn't switch to it: reload this page to edit the notebook.";
@@ -205,9 +223,9 @@ export interface EnableDeps {
 export type Enabled = "on" | "off" | "reload";
 
 /**
- * The switch turned on in the notebook page, once the gate allowed (astra's DEVSW-2, daybreak3's review of #266):
+ * The switch turned on in the notebook page, once the gate allowed (the correctness review's DEVSW-2, the hardening review's review of #266):
  *   1. what can fail and changes nothing (the history bundle, the DocSync, the channel): a failure, `off`;
- *   2. the notebook owned (after a session's recreation, astra's DEVSW-2-R2), read-only, its saves written (a failure,
+ *   2. the notebook owned (after a session's recreation, the correctness review's DEVSW-2-R2), read-only, its saves written (a failure,
  *      `off`); then the journal's activation, the one lasting step:
  *      refused or failed, `off` if it never began, else `reload`;
  *   3. DOC_SYNC on (the reopened notebook's load starts its synced history from it), the notebook reopened through the
@@ -283,7 +301,7 @@ export async function enableDocSync(d: EnableDeps): Promise<Enabled> {
 }
 
 /** What a page that isn't the notebook page (a board) needs to carry notebooks' contents while it holds the
- * account connection (astra's DEVSW-1). */
+ * account connection (the correctness review's DEVSW-1). */
 export interface FollowDeps<D extends Docs = Docs> {
   makeDocs(): D;
   makeChannel(): Channel | null;
@@ -294,7 +312,7 @@ export interface FollowDeps<D extends Docs = Docs> {
   warn(...a: unknown[]): void;
 }
 /**
- * Notebooks' contents on another page's connection, once the gate allowed there (astra's DEVSW-1): the namespace's
+ * Notebooks' contents on another page's connection, once the gate allowed there (the correctness review's DEVSW-1): the namespace's
  * one connection is whichever tab holds its lock, a board's too, and a notebook page waiting for it would otherwise
  * never send or receive.  The board's owner gets a DocSync once this device's journal is active (now, or when a
  * notebook page says it turned the switch on); notebook saves told on the channel kick it, and a notebook page's `on`

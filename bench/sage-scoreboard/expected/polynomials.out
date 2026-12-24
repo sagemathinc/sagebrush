@@ -1,0 +1,134 @@
+poly-ring-zz	Univariate Polynomial Ring in x over Integer Ring
+poly-ring-qq-name	Univariate Polynomial Ring in t over Rational Field
+poly-ring-gf7	Univariate Polynomial Ring in y over Finite Field of size 7
+poly-ring-multivariate	Multivariate Polynomial Ring in a, b, c over Rational Field
+poly-from-list	5*x^3 - 2*x^2 + 3
+poly-from-list-trailing-zeros	2*x + 1
+poly-zero	0
+poly-gen-power	x^7
+poly-coefficients	[7, -1, 4]
+poly-list	[7, 0, -1, 0, 0, 4]
+poly-dict-sparse	{0: -1, 4: 3, 9: 1}
+poly-degree	6
+poly-degree-zero-poly	-1
+poly-leading-coefficient	-6
+poly-parent-of-sum	Univariate Polynomial Ring in x over Rational Field
+poly-add	x^3 - x + 5
+poly-mul	x^4 + x^2 + 1
+poly-pow	x^6 - 12*x^5 + 60*x^4 - 160*x^3 + 240*x^2 - 192*x + 64
+poly-floordiv-mod	(x^3 - x, 2*x + 9)
+poly-quo-rem	(1/2*x^3 + 1/4*x^2 + 1/8*x - 55/16, -39/16)
+poly-div-to-fraction-field	(x - 1, Fraction Field of Univariate Polynomial Ring in x over Integer Ring)
+poly-exact-division-zz	x^2 + 2*x + 4
+poly-call-number	143/24
+poly-call-poly	x^6 - 2*x^4 + x^2 + 1
+poly-compose-gf	x^9 + 4*x^6 + 9*x^3 + 9
+poly-derivative	x^4 - 6*x + 1
+poly-integral	2*x^3 - 2*x^2 + x
+poly-neg-scalar	-3*x^2 + 3*x - 12
+poly-scalar-rational-into-zz	Univariate Polynomial Ring in x over Rational Field
+poly-gf-mul-wraps	x^2 + 2*x + 2
+poly-gf-frobenius-pow	x^9 + 1
+poly-equality-across-rings	True
+poly-factor-zz-simple	(x - 1) * (x + 1) * (x^2 + 1)
+poly-factor-zz-content	2 * 3 * (x - 1) * x * (x + 1)
+poly-factor-qq-unit	(2) * (x - 1/2) * (x + 1/2)
+poly-factor-cyclotomic	(x - 1) * (x + 1) * (x^2 - x + 1) * (x^2 + 1) * (x^2 + x + 1) * (x^4 - x^2 + 1)
+poly-factor-irreducible	x^4 + x + 1
+poly-factor-repeated	(x + 2)^2 * (x - 1)^3
+poly-factor-gf	x * (x + 1) * (x^3 + x + 1) * (x^3 + x^2 + 1)
+poly-factor-gf-large-p	x^4 + 3
+poly-factor-list	[(x + 1, 1), (x - 1, 2)]
+poly-is-irreducible	(True, False)
+poly-is-irreducible-gf	True
+poly-squarefree-decomposition	x * (x + 1)^2 * (x - 3)^3
+poly-factor-multivariate	(a - b) * (a + b)
+poly-factor-multivariate-zz	b * a * (a + b)^2
+poly-gcd-qq	x^2 - 1
+poly-gcd-zz-content	2*x + 2
+poly-gcd-coprime	1
+poly-lcm-zz	x^3 + x^2 - x - 1
+poly-xgcd	(1, -x^2 + 1, x)
+poly-gcd-gf	x + 1
+poly-gcd-multivariate	a^2 - a*b
+poly-resultant	9
+poly-discriminant	81
+poly-roots-qq	[(3, 1), (2, 1), (1, 1)]
+poly-roots-qq-multiplicity	[(-4, 1), (1/3, 2)]
+poly-roots-no-mult	[3, 2]
+poly-roots-none-rational	[]
+poly-roots-ring-rr	[(-1.41421356237310, 1), (1.41421356237310, 1)]
+poly-roots-ring-qqbar	[(-0.50000000000000000? - 0.866025403784439?*I, 1), (-0.50000000000000000? + 0.866025403784439?*I, 1)]
+poly-roots-ring-aa	[(1.259921049894873?, 1)]
+poly-roots-gf	[(9, 1), (4, 1)]
+poly-roots-cc	[(-2.00000000000000*I, 1), (2.00000000000000*I, 1)]
+poly-roots-rdf	[(1.0, 1), (2.0, 1)]
+poly-change-ring-gf	x^3 + 1
+poly-change-ring-qq	Univariate Polynomial Ring in x over Rational Field
+poly-change-ring-zz-fails	!TypeError
+poly-base-ring	Finite Field of size 17
+poly-coerce-zz-into-qq	Univariate Polynomial Ring in x over Rational Field
+poly-variable-name-change	z^2 + 1
+poly-monic	x^2 - 2*x + 1/3
+poly-content-zz	6
+poly-reverse	5*x^3 + 2*x^2 + 1
+poly-truncate	-x^2 + 9
+poly-shift	x^5 + x^3
+poly-is-monic	(True, False)
+poly-is-constant	(True, False)
+poly-newton-raphson-free-eval-list	[0, 0, 2, 6, 12]
+poly-str	'-x^3 + 1/2*x - 1'
+poly-latex	x^{2} - 3x + 1
+poly-sage-input-repr-gf	x^5 + x^2 + 1
+mpoly-arith	a^2 + 2*a*b + b^2 - 2*a*c - 2*b*c + c^2
+mpoly-degree	(5, 3, 4)
+mpoly-monomials	[a^2*b, b^3, a*b]
+mpoly-subs	3
+mpoly-partial-subs	a^3 + a + 1
+mpoly-derivative	3*a^2*b^2 - b
+mpoly-term-order	a^2*b + a*c^3 + b^2
+mpoly-lt-default-order	a*c^3
+mpoly-gf	a^3 + b^3
+mpoly-ideal-groebner	[b^2 - 1/2, a - b]
+mpoly-ideal-membership	True
+mpoly-reduce	a*b + b
+poly-gf-gcd-lcm	(x + 4, x^2 + 4)
+poly-gf-quo-rem	(x^3 + 6*x, 4*x + 2)
+poly-gf-irreducible-count	3
+poly-gf-roots-multiplicity	[(2, 1), (1, 3)]
+poly-gf-derivative-char-p	0
+poly-gf-monic-inverse	x^2 + 9
+poly-nf-roots	[(a, 1), (-a, 1)]
+poly-nf-factor	(t - a) * (t + a)
+poly-nf-gcd	t - a
+poly-from-roots	x^3 - 6*x^2 + 11*x - 6
+poly-cyclotomic	x^4 - x^2 + 1
+poly-random-free-lagrange	x^2 + 1
+poly-power-mod	-1
+poly-mod-ideal	-1
+poly-compose-variable	x^2 + 3*x + 2
+poly-evaluate-list	[3, 0, 3]
+poly-mul-mixed-rings	1/2*x + 1/2
+poly-factor-content-negative	(-1) * 2 * (x - 1) * (x + 1)
+poly-factor-degree-2-gf	(x + 5) * (x + 8)
+poly-factor-large-integer-coeffs	(x - 1000000) * (x - 1)
+poly-factor-unit	5
+poly-roots-cubic-qqbar	[(1.259921049894873?, 1), (-0.6299605249474365? - 1.091123635971722?*I, 1), (-0.6299605249474365? + 1.091123635971722?*I, 1)]
+poly-roots-multiple-rr	[(-1.41421356237310, 1), (1.00000000000000, 2), (1.41421356237310, 1)]
+poly-roots-zz-ring	[(1, 1)]
+poly-real-roots	[-1.00000000000000, 0.000000000000000, 1.00000000000000]
+poly-complex-roots	[-1.00000000000000*I, 1.00000000000000*I]
+poly-valuation	3
+poly-padded-list	[1, 0, 1, 0, 0]
+poly-constant-coefficient	7
+poly-number-of-terms	3
+poly-is-square	(True, False)
+poly-sqrt	x + 1
+poly-nth-root	x - 1
+poly-hash-dict-key	'a'
+poly-sorting	[3, x, x^2, x^3 - 1]
+mpoly-lex-groebner-elimination	[a - 1/3, b - 1/3, c - 1/3]
+mpoly-variety	[{b: -1, a: -1}, {b: 1, a: 1}]
+mpoly-resultant	2*b^2 - 1
+mpoly-total-degree	4
+mpoly-coefficient	5*b

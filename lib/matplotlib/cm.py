@@ -1,6 +1,11 @@
 """matplotlib.cm: ScalarMappable (what a colorbar shows: a colormap and the values
 it spans), the colormaps by name (cm.viridis) and their registry
 (matplotlib.colormaps), with matplotlib 3.11.1's names and errors."""
+try:
+    from _not_yet import missing as _missing
+except ImportError:  # (this file under CPython, loaded by path: the plain AttributeError)
+    def _missing(msg, name, mod):
+        return AttributeError(msg)
 from collections.abc import Mapping as _Mapping
 from _cmap_data import NAMES_ALL as _NAMES_ALL, KNOWN as _KNOWN
 from matplotlib.colors import Colormap, Normalize
@@ -51,7 +56,9 @@ class ColormapRegistry(_Mapping):
 
     def get_cmap(self, cmap):
         if cmap is None:
-            return self["viridis"]
+            # (rcParams['image.cmap'], as matplotlib's)
+            from matplotlib import rcParams
+            return self[rcParams["image.cmap"]]
         if isinstance(cmap, Colormap):
             return cmap
         if isinstance(cmap, str):
@@ -75,15 +82,23 @@ class ScalarMappable:
 
     def set_array(self, A):
         import numpy as np
-        self._A = A
+        # (a copy, as matplotlib's: an array changed later leaves the one set)
+        self._A = A if A is None else np.array(A)
         if A is not None and (self.norm.vmin is None or self.norm.vmax is None):
-            a = np.asarray(A, dtype=float)
-            a = a[np.isfinite(a)]
-            if a.size:
-                if self.norm.vmin is None:
-                    self.norm.vmin = float(a.min())
-                if self.norm.vmax is None:
-                    self.norm.vmax = float(a.max())
+            # (the norm's own autoscaling, from the finite values: a LogNorm's from the positive ones)
+            full = np.asarray(A)
+            fin = np.isfinite(full) if full.dtype.kind == "f" else None
+            if fin is None or fin.all():
+                # (every value finite, or none at all: the array as it is, its shape kept for a custom norm)
+                self.norm.autoscale_None(full)
+            elif fin.any():
+                # (the finite values; sagebrush has no masked arrays, so they come flattened)
+                self.norm.autoscale_None(full[fin])
+            else:
+                # (values, none finite: matplotlib's wholly masked array, whose bounds are 0, as zeros in its shape
+                # and dtype (float32 kept), through the norm's own autoscale_None (TwoSlopeNorm's adjustments, a
+                # subclass's own))
+                self.norm.autoscale_None(np.zeros(full.shape, dtype=full.dtype))
 
     def get_array(self):
         return self._A
@@ -104,13 +119,45 @@ class ScalarMappable:
 
     def set_cmap(self, cmap):
         cmap = _cmap(cmap)
-        self.cmap = cmap if isinstance(cmap, Colormap) else Colormap(cmap or "viridis")
+        if cmap is None:
+            from matplotlib import rcParams
+            cmap = rcParams["image.cmap"]
+        self.cmap = cmap if isinstance(cmap, Colormap) else Colormap(cmap)
 
-    def to_rgba(self, x, alpha=None):
+    def to_rgba(self, x, alpha=None, bytes=False, norm=True):
+        # (through the norm, which autoscales from x where its bounds are missing, as matplotlib's: a LogNorm's
+        # map, a BoundaryNorm's indices)
         import numpy as np
-        lo, hi = self.get_clim()
-        t = (np.asarray(x, dtype=float) - lo) / (hi - lo) if hi != lo else np.asarray(x, dtype=float) * 0
-        return self.cmap(t, alpha=alpha)
+        # (x as an array, as matplotlib's ma.asarray: a custom norm is given an array, not a list)
+        if isinstance(x, np.ndarray) and x.ndim == 3:
+            return self._image_rgba(x, alpha, bytes, norm)
+        x = np.asarray(x)
+        return self.cmap(self.norm(x) if norm else x, alpha=alpha, bytes=bytes)
+
+    @staticmethod
+    def _image_rgba(x, alpha, bytes, norm):
+        # (an (M, N, 3) or (M, N, 4) array is colors already: matplotlib's Colorizer._pass_image_data)
+        import numpy as np
+        if x.shape[2] not in (3, 4):
+            raise ValueError("Third dimension must be 3 or 4")
+        if x.shape[2] == 3:
+            alpha = 1 if alpha is None else alpha
+            rgba = np.empty(x.shape[:2] + (4,), dtype=x.dtype)
+            rgba[:, :, :3] = x
+            rgba[:, :, 3] = np.uint8(alpha * 255) if x.dtype == np.uint8 else alpha
+        else:
+            rgba = x
+        if rgba.dtype.kind == "f":
+            bad = np.isnan(x).any(axis=2)
+            if bad.any():
+                rgba = rgba.copy()
+                rgba[bad, :] = 0
+            if norm and (rgba.max() > 1 or rgba.min() < 0):
+                raise ValueError("Floating point image RGB values must be in the [0,1] range")
+            return (rgba * 255).astype(np.uint8) if bytes else rgba
+        if rgba.dtype != np.uint8:
+            raise ValueError("Image RGB array must be uint8 or floating point; found %s" % rgba.dtype)
+        return rgba if bytes else rgba.astype(np.float32) / 255
 
 
 def get_cmap(name=None, lut=None):
@@ -118,7 +165,8 @@ def get_cmap(name=None, lut=None):
     matplotlib.colormaps.get_cmap.  (matplotlib 3.11.1 has no cm.get_cmap:
     it stays, as Sagebrush's Core API has it.)"""
     if lut is not None:
-        raise NotImplementedError("get_cmap(name, lut): a colormap resampled to lut colors is not in Sagebrush yet")
+        # (matplotlib's: the colormap resampled to lut colors)
+        return _colormaps.get_cmap(name).resampled(lut)
     return _colormaps.get_cmap(name)
 
 
@@ -128,4 +176,11 @@ for _n in _NAMES_ALL:
 
 
 def __getattr__(name):
-    raise AttributeError("module 'matplotlib.cm' has no attribute %r" % name)
+    msg = "module 'matplotlib.cm' has no attribute %r" % name
+    raise _missing(msg, name, __name__)
+
+
+try:
+    __import__("_not_yet").install(__name__)
+except ImportError:  # (this file under CPython, loaded by path: no hook to install)
+    pass

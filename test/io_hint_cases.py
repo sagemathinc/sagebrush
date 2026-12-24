@@ -1,4 +1,4 @@
-# readlines' hints and the bytes a write takes, against CPython: astra's probes for
+# readlines' hints and the bytes a write takes, against CPython: the correctness review's probes for
 # CORR-606-3 and CORR-50F-1 (test/coverage-fixes.test.ts).
 import io,os,tempfile
 

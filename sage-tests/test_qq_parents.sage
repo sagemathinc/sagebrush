@@ -117,7 +117,7 @@ show("sum(VectorSpace(QQ,3).zero())", lambda: sum(V.zero()))
 show("vector([1/2,2])[1]", lambda: vector([1/2, 2])[1])
 show("sum(vector([1/2,3/2]))", lambda: sum(vector([1/2, 3/2])))
 # entries assigned into a QQ vector, vector-matrix products in every ring
-# orientation and quotients, with integral results (astra's CORR-DE2-1/2)
+# orientation and quotients, with integral results (the correctness review's CORR-DE2-1/2)
 w = vector(QQ, [1, 2]); w[0] = 3; w[1] = 4
 show("assigned QQ vector", lambda: w)
 show("sum(assigned QQ vector)", lambda: sum(w))

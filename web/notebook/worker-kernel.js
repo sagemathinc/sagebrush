@@ -12,10 +12,32 @@
 const STOPPED = "\nStopped: it did not stop when interrupted, so the interpreter was restarted; variables are gone.\n";
 // the flush request's bit in the interrupt word (src/runtime/interrupt.ts INTR_FLUSH), and how often it is set
 const INTR_FLUSH = 16, FLUSH_MS = 200;
+// (the longest a hold keeps this worker's messages back: a hold waits for a save, and a save that never settles must not
+// keep a run's done, and every message after it, from arriving: a cell that never finished, #4894)
+const HOLD_MS = 10000;
+
+// Reading ahead (readAhead): how long nothing must have been asked before the first step after a run, and before each
+// later one (a test may set less: globalThis.__sbAheadMs)
+const AHEAD_MS = 2000, AHEAD_STEP_MS = 250;
+/** Whether this device and page may read ahead: 4 GB of memory or more, where the browser says how much there is;
+ * elsewhere (Safari, Firefox) not on a phone or tablet. Not in a hidden tab, offline, on a slow connection or with
+ * Save-Data on. */
+function aheadFits() {
+  const nav = globalThis.navigator, c = nav?.connection;
+  if (!nav || globalThis.document?.visibilityState === "hidden" || nav.onLine === false || c?.saveData || /^(slow-2g|2g|3g)$/.test(c?.effectiveType ?? "")) return false;
+  return typeof nav.deviceMemory === "number" ? nav.deviceMemory >= 4 : !(nav.maxTouchPoints > 0);
+}
 
 // A fast 53-bit hash of a run's output messages (cyrb53, fed incrementally),
 // for TimeTravel replay to check that a replayed run printed the same.
 function hashInit() { return [0xdeadbeef, 0x41c6ce57]; }
+// (the legacy hash (outOld) is over the session's messages as they were cut before a run's value and error were said
+// apart (src/notebook-session.ts tagged): a message that `joins` was cut from the one before only by that, so here
+// it goes on in the hash, without its own head; every other cut, the run's own (a flush, a display), stays)
+function oldStream(r, key, text, joins) {
+  hashAdd(r.hOld, joins && r.oldLast === key ? text : `${key}:${text}`);
+  r.oldLast = key;
+}
 function hashAdd(h, s) {
   let [h1, h2] = h;
   for (let i = 0; i < s.length; i++) {
@@ -31,8 +53,49 @@ function hashEnd(h) {
   h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
 }
-// (a display bundle with its keys in order)
-const canon = (o) => JSON.stringify(o, Object.keys(o ?? {}).sort());
+// (a display or interact bundle's canonical text: keys sorted at every depth, arrays in order, so every value in it counts.
+//  The output hash had passed the top-level keys to JSON.stringify as a replacer list, which applies at every depth: it
+//  dropped every nested key, so {"application/json": {"answer": 1}} and {..."answer": 2} hashed alike and a replay that
+//  printed something else wasn't seen to diverge)
+const sortedDeep = (v) => {
+  if (v && typeof v.toJSON === "function") v = v.toJSON();
+  return Array.isArray(v) ? v.map(sortedDeep)
+    : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortedDeep(v[k])])) : v;
+};
+const canon = (o) => JSON.stringify(sortedDeep(o));
+// (the run's output as a sequence of events, each written unambiguously: a stream's text as one event however the
+//  kernel's flushes cut it (consecutive messages of one stream and target are one run of text), a display with its
+//  metadata (a picture's size is shown); each event's header between \u0001 and \u0002, its text with \\ and \0 escaped,
+//  ended by \0, so no two different sequences make the same text. hashStream/hashClose: a stream's run of text)
+const hashEsc = (t) => t.replace(/[\\\0]/g, (c) => (c === "\\" ? "\\\\" : "\\0"));
+function hashClose(r) {
+  if (r.hOpen !== null) { hashAdd(r.h, "\0"); r.hOpen = null; }
+}
+function hashEvent(r, key, text = null) {
+  hashClose(r);
+  if (text === null) hashAdd(r.h, "\u0001" + key + "\u0002\0");
+  else hashAdd(r.h, "\u0001" + key + "\u0002" + hashEsc(text) + "\0");
+}
+// (an empty chunk is nothing written: whether a flush sends one is timing, not output)
+function hashStream(r, key, text) {
+  if (text === "") return;
+  if (r.hOpen !== key) { hashClose(r); hashAdd(r.h, "\u0001" + key + "\u0002"); r.hOpen = key; }
+  hashAdd(r.h, hashEsc(text));
+}
+/** The output hash's format: runs recorded with it say so (outv), so a replay knows which hash to compare. */
+export const OUT_HASH_VERSION = 2;
+// TODO(2026-11-29, one release): drop canonOld and outOld. They carry the old format's hash beside the new one, so the
+// runs journals recorded before OUT_HASH_VERSION 2 (no outv) still replay as they did.
+const canonOld = (o) => JSON.stringify(o, Object.keys(o ?? {}).sort());
+// (a control as its output hash has it: a Password's value as "", an upload's files without their bytes: the hash is
+// kept in the journal, and a hash of a known description with a password in it can be tested against a dictionary)
+const unkeptControl = (c) => {
+  if (!c || typeof c !== "object") return c;
+  if (c.password) return { ...c, value: "" };
+  if (c.kind === "upload" && Array.isArray(c.value)) return { ...c, value: c.value.map((f) => (f && typeof f === "object" ? { ...f, content: "" } : f)) };
+  return c;
+};
+const unkeptSpec = (s) => (s && typeof s === "object" && Array.isArray(s.controls) ? { ...s, controls: s.controls.map(unkeptControl) } : s);
 
 // input(): the answer to a worker's {input, buffer} (web/worker.ts's stdin),
 // given at most once: reply(text) writes the line, reply(null) end of input.
@@ -124,7 +187,7 @@ function pinPackages() {
 // Int32 [0] the state, [1] the length, then UTF-8 JSON), once, in a buffer of
 // exactly the size the worker makes; the answers come checked
 // (web/notebook/live-data.js), and the worker checks them again.
-const LIVE_BUFFER = 8 + (8 << 20);
+const LIVE_BUFFER = 8 + 2 * (4 << 20) + 64; // src/live-data.ts's 8 + LIVE_MAX_BYTES
 function writeLive(buffer, a) {
   if (!(typeof SharedArrayBuffer === "function" && buffer instanceof SharedArrayBuffer) || buffer.byteLength !== LIVE_BUFFER) return;
   const ctl = new Int32Array(buffer, 0, 2);
@@ -136,11 +199,21 @@ function writeLive(buffer, a) {
   Atomics.store(ctl, 0, 1);
   Atomics.notify(ctl, 0);
 }
-// (no admission given, as until the key broker exists: every request is unavailable, nothing fetched)
+// (no admission given, and no page default (WorkerKernel.defaultLive): every request is unavailable, nothing fetched)
 const NO_LIVE_DATA = { admit: (m, w, gen, active, send) => active() && send({ error: "unavailable" }), abort() {} };
 
 export class WorkerKernel {
   static count = 0;
+  // (live data's admission for a kernel given none: set by web/notebook/kernel-live.js, which the pages import)
+  static defaultLive = null;
+  /** Why this interpreter doesn't run a mode (a fallback runtime's, nbformat.js FALLBACK_BASE, whose code it would take
+   * for Python), or null for every mode it runs: its languages, none, or a name it doesn't know, which is Python as ever.
+   * (Here, not in a module of its own: this file is also loaded alone, from its text. The runs' chunk has it by its
+   * host's class, web/workspace/run-verbs.ts.) */
+  static cantRun(mode) {
+    const name = mode === "octave" ? "MATLAB (GNU Octave)" : mode === "gnur" ? "R (GNU R)" : mode === "cpython" ? "Python (CPython)" : null;
+    return name && `${name} can't run here, so nothing was run. Open the notebook in its own page and run it in a cell.`;
+  }
   /**
    * @param {object} o
    * @param {() => Worker} o.createWorker a new worker (or anything with postMessage/onmessage/terminate)
@@ -151,9 +224,10 @@ export class WorkerKernel {
    *   or the course's, never a document's; omitted or null for the defaults.  Every worker this kernel
    *   starts, restarts too, is given the same value first ({init}), and runs nothing before it is valid;
    *   anything else supplied (an object, a number...) is passed on as it is, for the worker to refuse:
-   *   settings given wrongly are never the defaults (astra CORR-FF93-1)
+   *   settings given wrongly are never the defaults (the correctness review CORR-FF93-1)
    * @param {{admit: Function, abort: Function}} [o.live] live data's admission (web/notebook/live-data.js's
-   *   LiveCalls, with the adapter that holds the reader's key); none: every live-data request is unavailable
+   *   LiveCalls, with the adapter that holds the reader's key); none: WorkerKernel.defaultLive's, if the page set one
+   *   (web/notebook/kernel-live.js), else every live-data request is unavailable
    */
   constructor({ createWorker, onStart, onMessage, limits = null, live = null }) {
     this.uid = ++WorkerKernel.count; // (one of several: a page may run one per notebook)
@@ -186,6 +260,10 @@ export class WorkerKernel {
     this.modeState = new Map();
     this.modeClaims = new Map();
     this.modeToken = 0;
+    this.aheadTimer = null;
+    this.aheadOn = false; // reading ahead goes on: whatever ends starts its wait again
+    this.aheadGot = false; // the page has the files the next step needs (the runner's: need, got, web/worker.ts)
+    this.aheadOver = null; // the last interpreter that has nothing left to read ahead (its generation)
     this.readyInfo = null; // the worker's ready message (seeded, startup clock)
     // input() questions shown and not yet answered: reply -> its run's id
     this.inputs = new Map();
@@ -196,14 +274,27 @@ export class WorkerKernel {
     this.askKeys = new Set();
     this.stoppedThrough = 0;
     // live data's admission (web/notebook/live-data.js): one for every worker this kernel starts
-    this.live = live ?? NO_LIVE_DATA;
+    // (none given, as until the key broker exists: the page's default, web/notebook/kernel-live.js's LiveCalls
+    // with no adapter: FRED unavailable, seaborn's example datasets fetched by the page)
+    this.live = live ?? WorkerKernel.defaultLive?.() ?? NO_LIVE_DATA;
     // where output addressed to an @interact goes (set by the notebook)
     this.targetSink = () => null;
   }
 
-  /** Hold the current worker's later messages until `p` settles (whatever it settles to), then deliver them in order. */
+  /** Hold the current worker's later messages until `p` settles (whatever it settles to), or HOLD_MS passes, then deliver
+   * them in order; a hold given up at its bound is said (the console, and a "holdStalled" event), never waited on further. */
   holdMessages(p) {
-    const h = (this.held = (this.held ?? Promise.resolve()).then(() => p).then(() => {}, () => {}));
+    const ms = globalThis.__sbHoldMs ?? HOLD_MS;
+    let timer;
+    const bounded = new Promise((settle) => {
+      timer = setTimeout(() => {
+        console.warn(`sagebrush: the interpreter's messages were held ${ms / 1000} s for a save that hasn't finished; delivering them now`);
+        this.emit("holdStalled", ms);
+        settle();
+      }, ms);
+      Promise.resolve(p).then(settle, settle);
+    }).finally(() => clearTimeout(timer));
+    const h = (this.held = (this.held ?? Promise.resolve()).then(() => bounded).then(() => {}, () => {}));
     h.then(() => { if (this.held === h) this.held = null; });
   }
 
@@ -217,6 +308,7 @@ export class WorkerKernel {
     this.libShown = false;
     this.emit("status", "loading…");
     this.generation++;
+    this.aheadOn = this.aheadGot = false;
     this.modeState.clear();
     this.modeClaims.clear();
     const t0 = performance.now();
@@ -231,7 +323,7 @@ export class WorkerKernel {
     // (a barrier: every run, interact, question and check waits for onStart,
     // e.g. the notebook's package set resolved, and durable if pinned (index.html);
     // if it fails, what waits is stopped, and the next one starts a new
-    // worker: nothing ever runs in one whose start failed, astra's CORR-PR68-3)
+    // worker: nothing ever runs in one whose start failed, the correctness review's CORR-PR68-3)
     this.startError = null;
     // (with nothing to wait for, what is asked goes to the worker at once, as
     // before; else it is queued until the start is done)
@@ -256,7 +348,7 @@ export class WorkerKernel {
       this.interrupted.clear();
       // (X1: the languages' entries of an interpreter that never started are
       // gone, so the next user action asks again; nothing asks by itself,
-      // astra2's X1-CODE-START)
+      // the correctness review's X1-CODE-START)
       this.modeState.clear();
       this.modeClaims.clear();
       for (const p of pending) p.stopped(message);
@@ -335,18 +427,24 @@ export class WorkerKernel {
       }
       // (a request's one terminal message settles the language entry it was sent with)
       if (p.reply || m.skipped || m.done) this.settleMode(m.id, m.modeReady === true);
-      if (p.reply) { this.pending.delete(m.id); return p.reply(m); }
-      if (m.skipped) { this.pending.delete(m.id); this.runs.delete(m.id); return p.skipped ? p.skipped() : p.stopped(""); }
+      if (p.reply) { this.pending.delete(m.id); if (this.aheadOn && !p.ahead) this.readAhead(); return p.reply(m); }
+      if (m.skipped) { this.pending.delete(m.id); this.runs.delete(m.id); if (this.aheadOn) this.readAhead(); return p.skipped ? p.skipped() : p.stopped(""); }
       const r = this.runs.get(m.id);
       if (r) {
         if (m.start) r.t = Date.now(), r.t0 = performance.now();
         const at = m.target != null ? "@" + m.target : "";
-        if (m.stream) hashAdd(r.h, `${at}${m.stream}:${m.text}`);
-        if (m.display) hashAdd(r.h, `${at}display:${canon(m.display)}`);
-        if (m.interact) hashAdd(r.h, `${at}interact:${canon(m.interact)}`);
-        if (m.clear) hashAdd(r.h, `${at}clear`);
+        if (m.stream) { hashStream(r, `${at}stream:${m.stream}`, String(m.text ?? "")); oldStream(r, `${at}${m.stream}`, String(m.text ?? ""), !!m.joins); }
+        else if (m.display || m.interact || m.clear) r.oldLast = null;
+        if (m.display) { hashEvent(r, `${at}display`, canon({ data: m.display, metadata: m.metadata && Object.keys(m.metadata).length ? m.metadata : null })); hashAdd(r.hOld, `${at}display:${canonOld(m.display)}`); }
+        if (m.interact) { const s = unkeptSpec(m.interact); hashEvent(r, `${at}interact`, canon(s)); hashAdd(r.hOld, `${at}interact:${canonOld(s)}`); }
+        if (m.clear) { hashEvent(r, `${at}clear`); hashAdd(r.hOld, `${at}clear`); }
+        // (a widget's redraws: the last of each control in the run is part of what it shows, hashed at its end, in
+        //  order of their keys (their timing, which coalescing changes, is not))
+        if (m.update?.controls && typeof m.update.controls === "object") for (const [name, c] of Object.entries(m.update.controls)) (r.updates ??= new Map()).set(`${m.update.id}\u0000${name}`, canon(unkeptControl(c)));
       }
-      if (m.start) p.start?.();
+      if (m.start) { this.startedId = m.id; p.start?.(); }
+      // (a widget changed from Python: its drawn controls redrawn, wherever they are: the page's interactUpdate)
+      if (m.update) this.interactUpdate?.(m.update);
       // output of an @interact's function goes to that interact's area
       const dest = m.target != null ? this.targetSink(m.target) : p;
       // input(): the worker waits on m.buffer for a line (web/worker.ts's stdin);
@@ -361,8 +459,11 @@ export class WorkerKernel {
         else reply(null);
       }
       if (dest) {
-        if (m.stream) dest.out(m.text, m.stream === "stderr");
-        if (m.display) dest.display(m.display, m.metadata);
+        // (an empty chunk is nothing written, as the output hash takes it: not drawn, an empty <pre> being visible;
+        //  and what it is, when it is the run's error or value (src/notebook-session.ts): a sink that keeps outputs
+        //  keeps it as Jupyter's error or execute_result; the output hash above is the same either way)
+        if (m.stream && m.text !== "") dest.out(m.text, m.stream === "stderr", m.exception ? { exception: m.exception, mark: m.mark } : m.result ? { result: true, mark: m.mark } : undefined);
+        if (m.display) dest.display(m.display, m.metadata, !!m.result);
         if (m.interact) dest.interact(m.interact);
         if (m.clear) dest.clear();
       }
@@ -375,6 +476,8 @@ export class WorkerKernel {
         const interrupted = this.interrupted.has(m.id) && !!m.error;
         if (r) this.finishRun(m, r);
         else this.interrupted.delete(m.id);
+        // (a run that a Stop reached doesn't begin it again)
+        if (this.aheadOn || (r?.mode === "magma" && m.modeReady === true && m.id > this.stoppedThrough)) this.readAhead();
         p.done(m.ms, { error: !!m.error, ...(interrupted ? { interrupted: true } : {}), ...(m.exited === true ? { exited: true } : {}), ...(m.files ? { files: m.files } : {}), ...(m.names ? { names: m.names } : {}), ...(typeof m.evaluated === "string" ? { evaluated: m.evaluated } : {}), ...(typeof m.shown === "boolean" ? { shown: m.shown } : {}) });
       }
     };
@@ -396,33 +499,46 @@ export class WorkerKernel {
 
   /**
    * Run code; `sink` receives what happens to it.
-   * opts: {mode: "python"|"sage"|"magma"|"matlab", repl, cell (the notebook cell's id,
+   * opts: {mode: "python"|"sage"|"magma"|"matlab"|"r", repl, cell (the notebook cell's id,
    * for the journal), clock (TimeTravel replay: the clock values to replay),
    * forget (global names to delete first: the reactive notebook), mangle
    * (the cell's `_` names are its own: the reactive notebook), seed (64 hex
-   * digits: the run's entropy, the reactive notebook's per-cell seeds)}
+   * digits: the run's entropy, the reactive notebook's per-cell seeds), count (the
+   * number the cell's run will show, In[N], said by a syntax error of the cell), stopGroup
+   * (the Run all it is part of: the interpreter skips the group's runs after one of them
+   * fails, src/notebook-session.ts)}
    * The sink's done(ms, {error, interrupted, exited, files}) says whether the code
    * raised (interrupted: KeyboardInterrupt from interrupt()), whether a repl
    * run left its prompt (exited: exit() or quit(), the Console's), and
    * which files it read and wrote ({reads, writes}: paths).
+   * A fallback runtime's mode (cantRun) is refused: an error, nothing sent and nothing journaled.
    */
   execute(code, opts, sink) {
+    const no = WorkerKernel.cantRun(opts.mode);
+    if (no) {
+      sink.start?.();
+      sink.out?.(no + "\n", true);
+      return sink.done?.(0, { error: true });
+    }
     if (!this.worker) return sink.stopped?.("\nThe interpreter was stopped.\n");
     this.retryStart();
     const id = this.nextId++;
     this.pending.set(id, sink);
-    const forget = { ...(opts.forget?.length ? { forget: [...opts.forget] } : {}), ...(opts.mangle && opts.cell ? { mangle: String(opts.cell).replace(/[^A-Za-z0-9]/g, "") } : {}), ...(opts.seed ? { seed: opts.seed } : {}), ...(opts.scoped && Object.keys(opts.scoped).length ? { scoped: { ...opts.scoped } } : {}), ...(Array.isArray(opts.above) ? { above: [...opts.above] } : {}) };
+    const forget = { ...(opts.forget?.length ? { forget: [...opts.forget] } : {}), ...(opts.mangle && opts.cell ? { mangle: String(opts.cell).replace(/[^A-Za-z0-9]/g, "") } : {}), ...(opts.seed ? { seed: opts.seed } : {}), ...(opts.scoped && Object.keys(opts.scoped).length ? { scoped: { ...opts.scoped } } : {}), ...(Array.isArray(opts.above) ? { above: [...opts.above] } : {}), ...(typeof opts.stopGroup === "string" ? { stopGroup: opts.stopGroup } : {}) };
     const run = { kind: "code", code, mode: opts.mode, ...(opts.repl ? { repl: true } : {}), ...(opts.cell ? { cell: opts.cell } : {}), ...(opts.figures ? { figures: opts.figures } : {}), ...forget };
     // (what the run is, and the document version its code is from, are taken
     // now ("execute"); it goes to the worker once the start is done, and into
     // the journal when it is done ("run"))
     this.track(id, run);
     this.claim(id, opts.mode);
-    this.whenStarted(id, sink, () => this.worker.postMessage({ id, code, sage: opts.mode === "sage", magma: opts.mode === "magma", matlab: opts.mode === "matlab", ...(opts.repl ? { repl: true } : {}), ...(opts.clock ? { clock: opts.clock } : {}), ...(opts.figures ? { figures: opts.figures } : {}), ...forget }));
+    this.whenStarted(id, sink, () => this.worker.postMessage({ id, code, sage: opts.mode === "sage", magma: opts.mode === "magma", matlab: opts.mode === "matlab", r: opts.mode === "r", ...(opts.repl ? { repl: true } : {}), ...(opts.clock ? { clock: opts.clock } : {}), ...(opts.figures ? { figures: opts.figures } : {}), ...(Number.isSafeInteger(opts.count) ? { count: opts.count } : {}), ...forget }));
   }
 
+  /** The sink of the run last started, while it is under way (not one still queued, nor a question). */
+  get runUnderWay() { return this.pending.get(this.startedId); }
   // after the start, in the order asked, if this is still pending in the same worker
   whenStarted(id, entry, f) {
+    this.onRequest?.(entry); // (what the page binds to it as it is asked: the folder its files go to)
     const w = this.worker;
     if (this.startDone && !this.startError && this.queued === 0) return f();
     this.queued++;
@@ -443,14 +559,16 @@ export class WorkerKernel {
   // The journal (TimeTravel): "execute" as a run is asked for (the page
   // saves the document's version then), "run" when it is done.
   track(id, run) {
-    const r = { ...run, gen: this.generation, h: hashInit(), t: 0, t0: 0 };
+    const r = { ...run, gen: this.generation, h: hashInit(), hOpen: null, hOld: hashInit(), t: 0, t0: 0 };
     this.runs.set(id, r);
     this.emit("execute", r);
   }
   finishRun(m, r) {
     this.runs.delete(m.id);
-    const rec = { ...r, ms: r.t0 ? performance.now() - r.t0 : m.ms, out: hashEnd(r.h) };
-    delete rec.h; delete rec.t0;
+    if (r.updates) for (const k of [...r.updates.keys()].sort()) hashEvent(r, "update:" + k, r.updates.get(k));
+    hashClose(r);
+    const rec = { ...r, ms: r.t0 ? performance.now() - r.t0 : m.ms, out: hashEnd(r.h), outv: OUT_HASH_VERSION, outOld: hashEnd(r.hOld) };
+    delete rec.h; delete rec.hOld; delete rec.oldLast; delete rec.hOpen; delete rec.t0; delete rec.updates;
     if (m.clock?.length) rec.clock = m.clock;
     if (m.overflow) rec.overflow = true;
     if (m.extra) rec.extra = m.extra;
@@ -465,7 +583,7 @@ export class WorkerKernel {
    * is none (synchronously: a storm of triggers finds it); null for Python,
    * which loads nothing.  `fresh`: whether it was just made. */
   modeEntry(mode) {
-    if (mode !== "sage" && mode !== "magma" && mode !== "matlab") return null;
+    if (mode !== "sage" && mode !== "magma" && mode !== "matlab" && mode !== "r") return null;
     let e = this.modeState.get(mode);
     const fresh = !e || e.gen !== this.generation;
     if (fresh) this.modeState.set(mode, (e = { gen: this.generation, token: ++this.modeToken, state: "pending" }));
@@ -491,36 +609,79 @@ export class WorkerKernel {
   warm(mode) {
     if (!this.worker) return Promise.resolve(null);
     // (a worker whose start failed is replaced first, so the entry is the new
-    // interpreter's, astra2's X1-CODE-START)
+    // interpreter's, the correctness review's X1-CODE-START)
     this.retryStart();
     const r = this.modeEntry(mode);
     if (!r || !r.fresh) return Promise.resolve(null);
     return this.ask({ warm: true }, mode, { warmed: null, restarted: true }, r.e);
   }
 
+  /** After a Magma run: import what its first elliptic curve or number field would wait for (src/notebook-session.ts
+   * READ_AHEAD), a step a request, each only when nothing is in flight and nothing has ended for `ms`. Never before the
+   * first run, whose wait it would add to; a Stop ends it until the next Magma run. */
+  readAhead(ms = Number(globalThis.__sbAheadMs) || AHEAD_MS) {
+    this.stopAhead();
+    const gen = this.generation;
+    if (this.aheadOver === gen) return;
+    this.aheadOn = true;
+    const timer = this.aheadTimer = setTimeout(async () => {
+      if (gen !== this.generation) return;
+      if (!this.worker || !aheadFits()) return this.stopAhead();
+      if (this.pending.size) return this.readAhead();
+      const got = this.aheadGot;
+      this.aheadGot = false;
+      const r = await this.ask({ warm: true, ahead: true, ...(got ? { got } : {}) }, "magma", {});
+      if (gen !== this.generation || r.interrupted || !this.aheadOn) return;
+      this.aheadGot = !!r.need;
+      if (!(r.ahead > 0)) {
+        this.stopAhead();
+        this.aheadOver = gen;
+      } else if (timer === this.aheadTimer) this.readAhead(this.pending.size ? undefined : Math.min(ms, AHEAD_STEP_MS));
+      // (else something ended meanwhile, and its wait holds)
+    }, ms);
+  }
+  stopAhead() {
+    clearTimeout(this.aheadTimer);
+    this.aheadOn = false;
+  }
+
   /** Ask the interpreter a question ({complete: text}, {check: source} or {warm: true}); resolves to its reply, or `fallback` if it restarts. */
   ask(msg, mode, fallback, entry0 = null) {
     return new Promise((resolve) => {
-      if (!this.worker) return resolve(fallback);
+      // (a question about code in a language this interpreter doesn't run has no answer here)
+      if (!this.worker || ((msg.complete !== undefined || msg.check !== undefined) && WorkerKernel.cantRun(mode))) return resolve(fallback);
       this.retryStart();
       const id = this.nextId++;
-      const entry = { reply: resolve, stopped: () => resolve(fallback) };
+      const entry = { reply: resolve, stopped: () => resolve(fallback), ahead: !!msg.ahead };
       this.pending.set(id, entry);
       if (entry0) this.modeClaims.set(id, { mode, e: entry0 });
       else if (msg.complete !== undefined || msg.check !== undefined) this.claim(id, mode);
-      this.whenStarted(id, entry, () => this.worker.postMessage({ id, sage: mode === "sage", magma: mode === "magma", matlab: mode === "matlab", ...msg }));
+      this.whenStarted(id, entry, () => this.worker.postMessage({ id, sage: mode === "sage", magma: mode === "magma", matlab: mode === "matlab", r: mode === "r", ...msg }));
     });
   }
 
-  /** Rerun an @interact's function with new values (opts.clock: TimeTravel replay). */
+  /** Rerun an @interact's function with new values (opts.clock: TimeTravel replay; opts.unkept: its controls whose
+   *  values the journal never keeps in full, {name: "password" | "upload"}). */
   interact(iid, values, sink, opts = {}) {
     if (!this.worker) return sink.stopped?.("\nThe interpreter was stopped.\n");
     this.retryStart();
     const id = this.nextId++;
     this.pending.set(id, sink);
-    // (a copy: the journal's document freezes what it is given, and the
-    // notebook keeps changing its own values object)
-    this.track(id, { kind: "interact", iid, values: JSON.parse(JSON.stringify(values)), ...(opts.figures ? { figures: opts.figures } : {}) });
+    // (a copy: the journal's document freezes what it is given, and the notebook keeps changing its own values
+    // object.  A password is journaled as "" (William, Dec 12 2026: "we definitely should not save passwords in the
+    // history"), an uploaded file without its bytes (up to 10 MB, again with each run of its group): named in
+    // `unkept`, so a replay says it can differ)
+    const kept = JSON.parse(JSON.stringify(values ?? {}));
+    const unkept = Object.create(null); // (a control may be named __proto__)
+    for (const [n, kind] of Object.entries(opts.unkept && typeof opts.unkept === "object" ? opts.unkept : {})) {
+      if (!(n in kept)) continue;
+      if (kind === "password" && kept[n] !== "") { kept[n] = ""; unkept[n] = kind; }
+      else if (kind === "upload" && Array.isArray(kept[n]) && kept[n].some((f) => f?.content)) {
+        kept[n] = kept[n].map((f) => (f && typeof f === "object" ? { ...f, content: "" } : f));
+        unkept[n] = kind;
+      }
+    }
+    this.track(id, { kind: "interact", iid, values: kept, ...(Object.keys(unkept).length ? { unkept } : {}), ...(opts.figures ? { figures: opts.figures } : {}) });
     this.whenStarted(id, sink, () => this.worker.postMessage({ id, interact: iid, values, ...(opts.clock ? { clock: opts.clock } : {}), ...(opts.figures ? { figures: opts.figures } : {}) }));
   }
 
@@ -556,7 +717,7 @@ export class WorkerKernel {
         stopped: () => finish(over ? { ok: false, error: `it ran out of time (${ms} ms)`, timedOut: true } : { ok: false, error: "the interpreter stopped" }),
       };
       this.pending.set(id, entry);
-      this.whenStarted(id, entry, () => this.worker.postMessage({ id, code: "", evaluate: { code, answer }, sage: mode === "sage", magma: mode === "magma", matlab: mode === "matlab" }));
+      this.whenStarted(id, entry, () => this.worker.postMessage({ id, code: "", evaluate: { code, answer }, sage: mode === "sage", magma: mode === "magma", matlab: mode === "matlab", r: mode === "r" }));
       // (an interpreter that never takes it up: given up after evaluateStartMs,
       // or at `by`, an absolute deadline (Date.now) for the whole of it, the
       // caller's remaining allowance, HARD-729-1)
@@ -648,6 +809,9 @@ export class WorkerKernel {
     this.stoppedThrough = Math.max(this.stoppedThrough, this.nextId - 1);
     this.retireAsks();
     if ((!this.interruptFlag && !this.worker.interrupt) || this.pending.size === 0) return this.restart(message);
+    // (a step read ahead is over for the page now: its download may outlast the 2 s below, and nobody waits for it)
+    this.stopAhead();
+    for (const [id, p] of this.pending) if (p.ahead) { this.pending.delete(id); p.reply({ interrupted: true }); }
     const waiting = [...this.pending.keys()];
     for (const id of waiting) if (this.runs.has(id)) this.interrupted.add(id); // (the journal: not exactly replayable)
     if (this.interruptFlag) {

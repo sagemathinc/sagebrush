@@ -1,8 +1,8 @@
 """Totally ramified quadratic extensions of Qp and Zp (Eisenstein
 extensions), as Sage's K.extension(x^2 + c1*x + c0, names='alpha') with p
 dividing c1 and p exactly dividing c0, and univariate polynomial rings over
-Qp and Zp (K[] and PolynomialRing(K, 'x')), as far as defining such an
-extension needs: arithmetic, printing, evaluation, coefficients.
+Qp and Zp (K[] and PolynomialRing(K, 'x')), including Newton polygons and
+Hensel lifting of coprime factors.
 
 An element of L = Qp(alpha), alpha^2 + c1 alpha + c0 = 0, is alpha^v u +
 O(alpha^(v + r)) with u = a + b alpha a unit (p not dividing a), known
@@ -17,7 +17,9 @@ a black-box oracle.
 
 from fractions import Fraction as _F
 
-from _sage_padic import _prec_arg, _int_exponent, _exact_number
+from _padic import Padic as _Padic, _vp as _integer_val_unit
+from _sage_padic import (PrecisionError, _prec_arg, _int_exponent, _exact_number,
+                         _prime_power_exponent, _check_padic_memory, pAdicCappedRelativeElement)
 
 
 def _sa():
@@ -221,6 +223,9 @@ class EisensteinExtensionGeneric:
     def _latex_(self):
         from _sage_poly import _latex_variable_name
         return "%s[%s]" % (self._base._latex_(), _latex_variable_name(self._name))
+
+    def __reduce__(self):
+        return _extension, (self._base, self._c1, self._c0, self._name, self._varname, self._k)
 
     def __hash__(self):
         return hash((self._p, self._c1, self._c0, self._name, self._field, self._prec, self._k))
@@ -474,17 +479,46 @@ class EisensteinExtensionGeneric:
         if isinstance(x, EisensteinExtensionElement):
             if (x._parent._p, x._parent._c1, x._parent._c0) != (self._p, self._c1, self._c0):
                 raise TypeError("no conversion between %r and %r" % (x._parent, self))
+            if x._parent._varname != self._varname:
+                raise NotImplementedError("extension conversion with different polynomial variables")
             y = x._x
             if not self._field and not y.is_zero() and y.v < 0:
                 raise ValueError("element has negative valuation")
+            if self is not x._parent and self is not x._parent.fraction_field() and not y.is_zero():
+                # The constant coefficient sets the absolute precision after
+                # conversion through a different ground ring.
+                y = _convert_extension(self, x._parent, y)
             y = _recap(E, y, cap)
         elif type(x).__name__ == "pAdicCappedRelativeElement":
             if x.parent().prime() != self._p:
                 raise TypeError("no conversion between %r and %r" % (x.parent(), self))
             y = _from_base(E, x, cap)
-            if not self._field and not y.is_zero() and y.v < 0:
+            if not self._field and y.v is not None and y.v < 0:
                 raise ValueError("element has negative valuation")
+        elif isinstance(x, (list, tuple, Polynomial_padic)) or type(x).__name__ == "Polynomial":
+            coeffs = x if isinstance(x, (list, tuple)) else x.list()
+            if len(coeffs) > 2:
+                raise NotImplementedError("extension conversion requires at most two coefficients")
+            y = _Val(None, 0, 0, None)
+            for i, coefficient in enumerate(coeffs):
+                c = _from_base(E, self._base(coefficient), cap)
+                if not c.is_exact_zero():
+                    c = _Val(c.v + i, c.a, c.b, c.r)
+                    # An inexact power-basis coefficient bounds the whole
+                    # element at its original absolute precision in base units.
+                    if isinstance(coefficient, pAdicCappedRelativeElement):
+                        n = coefficient._x.absprec()
+                        c = _add_bigoh(c, 2 * n)
+                    elif type(coefficient).__name__.startswith("IntegerMod"):
+                        n = _prime_power_exponent(coefficient.modulus(), self._p)
+                        c = _add_bigoh(c, 2 * n)
+                y = _add(E, y, c, cap)
+        elif type(x).__name__.startswith("IntegerMod"):
+            n = _prime_power_exponent(x.modulus(), self._p)
+            y = _make(E, _F(int(x.lift())), 0, n, cap)
         else:
+            if _sa()._real_kind(x) is not None:
+                raise TypeError("cannot convert a real to a p-adic extension element")
             if isinstance(x, str):
                 x = _F(x)
             if hasattr(x, "_rational_") and not isinstance(x, (int, _F)):
@@ -572,7 +606,6 @@ def extension(base, modulus, names=None, prec=None, print_mode=None, implementat
         raise NotImplementedError("p-adic extensions by %s are not available in sagebrush yet (monic Eisenstein polynomials of degree 2 only)" % (modulus,))
     if k is not None:
         # (p | c1 and p || c0 must be determined: c0 known modulo p^2)
-        from _padic import PrecisionError
         if k < 1 or modulus._c[0] is None or modulus._c[0].precision_absolute() < 2:
             raise PrecisionError("not enough precision on the coefficients of %s to define an Eisenstein extension" % (modulus,))
     if not _eisenstein(coeffs, p):
@@ -632,6 +665,57 @@ def _from_base(E, x, cap):
         return _Val(2 * y.v, 0, 0, 0)
     q = _F(y.u) * _F(E.p) ** y.v
     return _make(E, q, 0, 2 * (y.v + y.r), min(cap, 2 * y.r))
+
+
+def _convert_extension(P, Q, y):
+    """Convert through the source's finite-precision power basis."""
+    E, p = P._E, P._p
+    j, odd = divmod(y.v, 2)
+    r = min(y.r, P._prec - odd)
+    if r <= 0:
+        return _Val(y.v + r, 0, 0, 0)
+    a, b = y.a, y.b
+    k = Q._prec // 2
+    if r + 2 > 2 * k and (j or odd):
+        # The source's defining coefficients in this conversion are
+        # their representatives modulo the ground ring's cap.
+        c0 = _mod(Q._c0, p, k)
+        if j < 0 and not c0:
+            if not odd:
+                # For an even negative valuation, the power-basis scale is
+                # a power of p. Both parents use the same unit alpha^2 / p,
+                # so the source and destination factors cancel.
+                return _recap(E, y, r)
+            # The constant coefficient has valuation one. Retain its first
+            # nonzero digit so that alpha^2 / p is invertible.
+            c0 = p * _mod(_F(Q._c0, p), p, 1)
+        S = _Ext(p, _mod(Q._c1, p, k), c0)
+        work = r + odd
+        a, b = S.mul(a, b, *_uniformizer_unit_power(S, j, work))
+        if odd:
+            a, b = S.mul_alpha(a, b)
+        a, b = E.mul(a, b, *_uniformizer_unit_power(E, -j, work))
+        if odd:
+            a, b = E.div_alpha(a, b)
+    a, b = E.reduce(a, b, r)
+    return _Val(y.v, a, b, r) if a or b else _Val(y.v + r, 0, 0, 0)
+
+
+def _uniformizer_unit_power(E, n, r):
+    """(alpha^2 / p)^n as a unit pair modulo alpha^r."""
+    a, b = -_F(E.c0, E.p), -_F(E.c1, E.p)
+    if n < 0:
+        a, b = E.inverse(a, b)
+    a, b = E.reduce(a, b, r)
+    x, y = 1, 0
+    n = abs(n)
+    while n:
+        if n & 1:
+            x, y = E.reduce(*E.mul(x, y, a, b), r)
+        n >>= 1
+        if n:
+            a, b = E.reduce(*E.mul(a, b, a, b), r)
+    return x, y
 
 
 def _recap(E, y, cap):
@@ -757,9 +841,7 @@ class EisensteinExtensionElement:
             sage: L(19).precision_relative()
             10
         """
-        if self._x.is_exact_zero():
-            return _sa().infinity
-        return _sa().Integer(self._x.r)
+        return _sa().Integer(self._x.r or 0)
 
     def unit_part(self):
         """alpha^-v times this element.
@@ -771,8 +853,6 @@ class EisensteinExtensionElement:
             1 + O(alpha^10)
         """
         x = self._x
-        if x.is_exact_zero():
-            raise ValueError("unit part of 0 not defined")
         if x.is_zero():
             return self._parent._element(_Val(0, 0, 0, 0))
         return self._parent._element(_Val(0, x.a, x.b, x.r))
@@ -786,17 +866,104 @@ class EisensteinExtensionElement:
             sage: L(19).is_zero(), L(19).is_zero(2), (alpha - alpha).is_zero()
             (False, True, True)
         """
+        x = self._x
         if absprec is None:
-            return self._x.is_zero()
-        return self._x.is_exact_zero() or self._x.v >= absprec
+            return x.is_zero()
+        if x.is_exact_zero():
+            return True
+        n = _prec_arg(absprec)
+        if n is None:
+            raise TypeError("precision must be an integer")
+        if x.is_zero() and n > x.v:
+            raise PrecisionError("not enough precision to determine if element is zero")
+        return x.v >= n
 
     def __bool__(self):
         return not self._x.is_zero()
 
-    def _unsupported(self, *a, **k):
-        raise NotImplementedError("this operation on elements of p-adic extensions is not available in sagebrush yet")
+    def expansion(self, n=None, lift_mode="simple"):
+        """The digits in the uniformizer, with trailing zeros omitted."""
+        P, x = self._parent, self._x
+        p = P._p
+        if lift_mode not in ("simple", "smallest", "teichmuller"):
+            raise ValueError("unknown lift mode")
+        if n is not None:
+            n = _prec_arg(n)
+            if n is None:
+                raise TypeError("digit index must be an integer")
+            if not x.is_exact_zero() and n >= x.absprec():
+                raise PrecisionError("the element is not known to that precision")
+            if x.is_zero() or n < x.v:
+                return _sa().Integer(0)
+        elif x.is_zero():
+            return []
+        padding = 0 if P._field else max(0, x.v)
+        bits = p.bit_length() * (x.r if lift_mode == "teichmuller" else 1)
+        count = x.r if n is None else n - x.v + 1
+        need = (padding * 8 if n is None else 0) + count * (128 + (bits + 7) // 8)
+        _check_padic_memory("A p-adic extension digit expansion", need)
+        a, b = P._E.reduce(x.a, x.b, x.r)
+        out, last = [], 0
+        for i in range(count):
+            r = x.r - i
+            d = a % p
+            if lift_mode == "teichmuller":
+                w = _Padic.teichmuller(p, d, (r + 1) // 2)
+                digit = P(w, r)
+            else:
+                w = d - p if lift_mode == "smallest" and d > p // 2 else d
+                digit = _sa().Integer(w)
+            if n is None:
+                out.append(digit)
+                if w:
+                    last = i + 1
+            a, b = P._E.reduce(*P._E.div_alpha(a - w, b), r - 1)
+        if n is not None:
+            return digit
+        return [_sa().Integer(0)] * padding + out[:last]
 
-    expansion = log = exp = _unsupported
+    def log(self, p_branch=None, pi_branch=None, aprec=None, change_frac=False, algorithm=None):
+        """The p-adic logarithm in this quadratic Eisenstein extension."""
+        P, x = self._parent, self._x
+        if algorithm not in (None, "generic", "binary_splitting"):
+            raise ValueError("unknown logarithm algorithm")
+        if p_branch is not None and pi_branch is not None:
+            raise ValueError("specify only one logarithm branch")
+        if x.is_zero():
+            raise ValueError("logarithm is not defined at zero")
+        if x.v != 0 and p_branch is None and pi_branch is None:
+            raise ValueError("you must specify a branch of the logarithm for non-units")
+        n = _prec_arg(aprec)
+        y = P._element(_log_unit(P, x.a, x.b, x.r))
+        if x.v != 0:
+            F = P.fraction_field()
+            if p_branch is None:
+                branch = F(pi_branch)
+            else:
+                eta = F([-_F(P._c0, P._p), -_F(P._c1, P._p)])
+                branch = (F(p_branch) + eta.log()) / 2
+            y = y + branch * x.v
+            if not P._field and y.valuation() < 0 and not change_frac:
+                raise ValueError("logarithm is not integral")
+        if change_frac:
+            P = P.fraction_field()
+        return P._element(y._x if n is None else _add_bigoh(y._x, n))
+
+    def exp(self, aprec=None, algorithm=None):
+        """The p-adic exponential where v_alpha(x) > 2/(p - 1)."""
+        P, x = self._parent, self._x
+        if algorithm not in (None, "generic", "binary_splitting", "newton"):
+            raise ValueError("unknown exponential algorithm")
+        n = _prec_arg(aprec)
+        A = P._prec if n is None else min(n, P._prec)
+        if not x.is_exact_zero():
+            if x.v * (P._p - 1) <= 2:
+                raise ValueError("Exponential does not converge for that input.")
+            A = min(A, x.absprec())
+            if x.v < A:
+                y = _extension_series(P, x.a, x.b, A, x.v, logarithm=False)
+                return P._element(y)
+        return P(1, A)
 
     def sqrt(self, *a, **k):
         raise NotImplementedError("extending using the sqrt function not yet implemented")
@@ -894,21 +1061,26 @@ class EisensteinExtensionElement:
         P = self._parent
         if isinstance(o, EisensteinExtensionElement):
             Q = o._parent
-            if (Q._p, Q._c1, Q._c0, Q._name) != (P._p, P._c1, P._c0, P._name):
-                raise TypeError("unsupported operand parent(s): '%r' and '%r'" % (P, Q))
-            R = _ext_pushout(P, Q)
-            return R, self._x, o._x
+            if P is Q or P is Q.fraction_field():
+                return P, self._x, o._x
+            if Q is P.fraction_field():
+                return Q, self._x, o._x
+            raise TypeError("unsupported operand parent(s): '%r' and '%r'" % (P, Q))
         if type(o).__name__ == "pAdicCappedRelativeElement" and o.parent().prime() == P._p:
             B = o.parent()
             R = P
             if B.is_field() and not P._field:
                 R = P.fraction_field()
-            if B.precision_cap() * 2 > R._prec:
+            if B.precision_cap() * 2 > R._prec and not (P._field and not B._field):
+                if P._k is None:
+                    raise TypeError("unsupported operand parent(s): '%r' and '%r'" % (P, B))
+                # A defining polynomial with finite precision still fixes
+                # the extension's cap over a more precise ground ring.
                 R = _extension(_pushout_base(R._base, B), P._c1, P._c0, P._name, P._varname, P._k)
             return R, self._x, _from_base(R._E, o, R._prec)
         if isinstance(o, (int, _F)):
             q = _F(o)
-            R = P if (P._field or q.denominator % P._p != 0) else P.fraction_field()
+            R = P.fraction_field() if isinstance(o, _F) else P
             return R, self._x, _make(R._E, q, 0, None, R._prec)
         return None
 
@@ -1016,15 +1188,15 @@ class EisensteinExtensionElement:
         if type(n).__name__ == "pAdicCappedRelativeElement":
             raise NotImplementedError("p-adic exponents are not available in sagebrush yet")
         n = _int_exponent(n)
-        if n < 0:
-            return self._inverse() ** (-n)
         P, x = self._parent, self._x
+        if x.is_zero() and not x.is_exact_zero():
+            return P._element(_Val(n * x.v, 0, 0, 0))
         if n == 0:
             return P.one()
+        if n < 0:
+            return P._element((self._inverse() ** (-n))._x)
         if x.is_exact_zero():
             return self
-        if x.is_zero():
-            return P._element(_Val(n * x.v, 0, 0, 0))
         r = None
         for k in range(1, n + 1):
             if r is not None and k * x.r >= r:
@@ -1059,6 +1231,56 @@ class EisensteinExtensionElement:
     # (unhashable, as in Sage: equality up to precision is not transitive,
     # so no hash agrees with it and with the hash of the integers)
     __hash__ = None
+
+
+def _log_unit(P, a, b, A):
+    p = P._p
+    m = p ** ((A + 1) // 2)
+    w = _Padic.teichmuller(p, a, (A + 1) // 2)
+    wi = pow(w, -1, m)
+    a, b = P._E.reduce(a * wi - 1, b * wi, A)
+    if a == b == 0:
+        return _Val(A, 0, 0, 0)
+    return _extension_series(P, a, b, A, P._E.val(a, b), logarithm=True)
+
+
+def _extension_series(P, a, b, A, s, logarithm):
+    """Sum log(1+z) or exp(z) modulo alpha^A by keeping enough extra
+    digits in each power of z to divide its denominator. For exp the input
+    pair represents the unit of z, and for log it represents z itself."""
+    E, p = P._E, P._p
+    if logarithm:
+        # For k >= 1, 2 floor(log_2 k) <= k/2 + 2. Thus
+        # k*s - 2*v_p(k) >= k*(s - 1/2) - 2.
+        end = -(-2 * (A + 2) // (2 * s - 1))
+        extra = 2 * max(0, end.bit_length() - 1)
+    else:
+        # v_p(k!) <= k/(p - 1).
+        end = -(-A * (p - 1) // (s * (p - 1) - 2))
+        extra = 2 * (end // (p - 1))
+    work = A + extra
+    bits = work * p.bit_length()
+    coeff_bits = max(abs(c.numerator).bit_length() + c.denominator.bit_length()
+                     for c in (E.c0, E.c1))
+    _check_padic_memory("A p-adic extension series", 64 * ((bits + coeff_bits + 7) // 8))
+    if not logarithm:
+        for _ in range(s):
+            a, b = E.reduce(*E.mul_alpha(a, b), work)
+    m = p ** ((A + 1) // 2)
+    za, zb, ta, tb = 1, 0, int(not logarithm), 0
+    fv, fu = 0, 1
+    for k in range(1, end):
+        za, zb = E.reduce(*E.mul(za, zb, a, b), work)
+        kv, ku = _integer_val_unit(k, p)
+        if logarithm:
+            dv, du = kv, -ku if k % 2 == 0 else ku
+        else:
+            fv, fu = fv + kv, fu * ku % m
+            dv, du = fv, fu
+        if k * s - 2 * dv < A:
+            d, inverse = p ** dv, pow(du, -1, m)
+            ta, tb = E.reduce(ta + za // d * inverse, tb + zb // d * inverse, A)
+    return _make(E, ta, tb, A, P._prec)
 
 
 def _is_plus_infinity(n):
@@ -1150,27 +1372,65 @@ def _pushout_base(A, B):
     return _pushout(A, B)
 
 
-def _ext_pushout(P, Q):
-    if P is Q:
-        return P
-    B = _pushout_base(P._base, Q._base)
-    ks = [k for k in (P._k, Q._k) if k is not None]
-    return _extension(B, P._c1, P._c0, P._name, P._varname, min(ks) if ks else None)
-
-
 # ------------------------------------------------------------------ polynomials over Qp and Zp
 
 def _scalar_base(B, o):
     """The base of a polynomial over B combined with the scalar o: the
-    pushout with o's p-adic parent, the fraction field for a rational that
-    is not an integer (as Sage, even for 1/2 over Zp(3)), else B."""
+    pushout with o's p-adic parent, the fraction field for a rational,
+    and B for an integer."""
     if type(o).__name__ == "pAdicCappedRelativeElement":
         if o.parent().prime() != B.prime():
             raise TypeError("no common parent for %r and %r" % (B, o.parent()))
         return _pushout_base(B, o.parent())
-    if not B.is_field() and isinstance(o, (int, _F)) and _F(o).denominator != 1:
+    if not B.is_field() and (isinstance(o, _F) or _over_QQ(o)):
         return B.fraction_field()
     return B
+
+
+def _refuse_foreign_series(f, o):
+    """A TypeError for a series o over numbers in another variable than f's."""
+    from _sage_ff import _foreign_series
+    if _foreign_series(o, f._R._name):
+        raise TypeError("unsupported operand parent(s): '%r' and '%r'" % (f._R, o.parent()))
+
+
+def _over_QQ(o):
+    """Whether o is a polynomial with coefficients in QQ."""
+    P = o.parent() if callable(getattr(o, "parent", None)) else None
+    return type(P).__name__ == "PolynomialRing_" and P.base_ring() is _sa().QQ
+
+
+def _coerces_to_padic(o, name):
+    """Whether o meets a p-adic polynomial in the variable name: a p-adic
+    number, an integer, a rational number, a polynomial over ZZ or QQ in that
+    variable or a series in it.  The ring's conversion takes much more: a residue lifted, a
+    rational algebraic number, a decimal, a list, a string, or a polynomial in
+    another variable.
+
+    EXAMPLES::
+
+        sage: y = Qp(5, 4)['y'].gen()
+        sage: for c in (GF(5)(2), AA(2), 1.5, '2', QQ['t'].gen(), GF(5)['y'].gen()):
+        ....:     try: print(y + c)
+        ....:     except TypeError: print('TypeError')
+        TypeError
+        TypeError
+        TypeError
+        TypeError
+        TypeError
+        TypeError
+        sage: y + QQ['y'].gen()/2, y == GF(5)['y'].gen()
+        ((4 + 2*5 + 2*5^2 + 2*5^3 + O(5^4))*y, False)
+    """
+    if type(o).__name__ in ("pAdicCappedRelativeElement", "EisensteinExtensionElement"):
+        return True
+    if not callable(getattr(o, "parent", None)):
+        return hasattr(type(o), "__index__")
+    P = o.parent()
+    if type(P).__name__ == "PolynomialRing_" or type(o).__name__ == "Series":
+        return P.variable_name() == name
+    sa = _sa()
+    return P is sa.ZZ or P is sa.QQ
 
 
 _PRINGS = {}
@@ -1179,8 +1439,7 @@ _PRINGS = {}
 def PolynomialRing_padic(base, name="x"):
     """The univariate polynomial ring over Qp or Zp (K[] and
     PolynomialRing(K, 'x')): arithmetic, printing, evaluation and
-    coefficients, enough to define extensions; factoring, roots and gcds
-    raise NotImplementedError.
+    coefficients, Newton polygons and Hensel lifting.
 
     EXAMPLES::
 
@@ -1233,7 +1492,7 @@ class PolynomialRing_padic_:
             (1 + O(19^5))*x
         """
         if n != 0:
-            raise IndexError("only one generator")
+            raise IndexError("generator n not defined")
         return Polynomial_padic(self, [None, self._base(1)])
 
     def gens(self):
@@ -1252,6 +1511,9 @@ class PolynomialRing_padic_:
         return self(1)
 
     def __call__(self, x=0):
+        if isinstance(x, dict):
+            from _sage_poly import _dict_coeffs
+            return Polynomial_padic(self, _dict_coeffs(self._base, x, indexed=True, padic=True))
         if isinstance(x, Polynomial_padic):
             if x._R is self:
                 return x
@@ -1265,6 +1527,70 @@ class PolynomialRing_padic_:
         return Polynomial_padic(self, [self._base(x)])
 
 
+def _lower_hull(points):
+    """Lower hull of points in increasing abscissa, omitting collinear points."""
+    hull = []
+    for i, y in points:
+        while len(hull) >= 2:
+            a, u = hull[-2]
+            b, v = hull[-1]
+            if (v - u) * (i - b) < (y - v) * (b - a):
+                break
+            hull.pop()
+        hull.append((i, y))
+    return hull
+
+
+class _NewtonPolygon:
+    """Lower convex hull of the valuations of a p-adic polynomial."""
+
+    def __init__(self, f):
+        # Include lower bounds for unknown coefficients. If one is a
+        # vertex, its actual height (possibly infinity) matters.
+        hull = _lower_hull((_sa().Integer(i), c.valuation()) for i, c in enumerate(f._c)
+                           if c is not None and not c._x.is_exact_zero())
+        if not hull:
+            raise IndexError("no finite vertex")
+        if any(f._c[i].is_zero() for i, _ in hull):
+            raise PrecisionError("the precision does not determine the lower hull")
+        self._vertices = hull
+
+    def __repr__(self):
+        n = len(self._vertices)
+        return "Finite Newton polygon with %d %s: %s" % (
+            n, "vertex" if n == 1 else "vertices", ", ".join(map(str, self._vertices)))
+
+    def __eq__(self, other):
+        return isinstance(other, _NewtonPolygon) and self._vertices == other._vertices
+
+    def vertices(self, copy=True):
+        """Vertices from left to right."""
+        return list(self._vertices)
+
+    def last_slope(self):
+        """The final ray of a finite polygon is vertical."""
+        return _sa().infinity
+
+    def slopes(self, repetition=True):
+        """Edge slopes, repeated according to their horizontal lengths."""
+        out = []
+        for (a, u), (b, v) in zip(self._vertices, self._vertices[1:]):
+            out.extend([_sa().QQ(v - u) / (b - a)] * (b - a if repetition else 1))
+        return out
+
+    def __call__(self, x):
+        """Height at a rational abscissa, infinity outside the polygon."""
+        x = _sa().QQ(x)
+        a, u = self._vertices[0]
+        if x == a:
+            return _sa().QQ(u)
+        for b, v in self._vertices[1:]:
+            if a < x <= b:
+                return u + (x - a) * (v - u) / (b - a)
+            a, u = b, v
+        return _sa().infinity
+
+
 class Polynomial_padic:
     """A polynomial over Qp or Zp: coefficients p-adic numbers, or None for
     an exact zero (a coefficient no operation produced, as Sage omits it).
@@ -1275,6 +1601,9 @@ class Polynomial_padic:
         sage: f.list(), f.degree(), f(2), f.is_eisenstein()
         ([19 + O(19^6), 0, 1 + O(19^5)], 2, 4 + 19 + O(19^5), True)
     """
+
+    # (an element of a ring: iterable, as Sage's, but an entry, never a matrix or vector row)
+    _sb_ring_element = True
 
     def __init__(self, R, c):
         c = list(c)
@@ -1321,6 +1650,8 @@ class Polynomial_padic:
         EXAMPLES::
 
             sage: R.<x> = Qp(3, 6)[]
+            sage: (x^3)[:2].list()
+            [0, 0]
             sage: (x^2 + 3).list(), (x - x).list(), R(0).list()
             ([3 + O(3^7), 0, 1 + O(3^6)], [0, O(3^6)], [0])
         """
@@ -1342,8 +1673,36 @@ class Polynomial_padic:
         return [c for c in self._c if c is not None and not c.is_zero()]
 
     def __getitem__(self, i):
+        if isinstance(i, slice):
+            from _sage_poly import _polynomial_slice_stop
+            stop = _polynomial_slice_stop(self, i)
+            # A prefix retains its last exact zero (including in the
+            # printed polynomial). Slicing an exact zero itself gives [0].
+            if not stop or self._is_exact_zero():
+                return self._R.zero()
+            c = self._c[:stop]
+            if c[-1] is None:
+                c[-1] = self._R._base(0)
+            return Polynomial_padic(self._R, c)
         c = self._coeff(int(i))
         return self._R._base(0) if c is None else c
+
+    def __iter__(self):
+        """The coefficients, as list() (iteration by index alone would never
+        end: a coefficient past the degree is 0).
+
+        EXAMPLES::
+
+            sage: list(Qp(3, 6)['x'].gen())
+            [0, 1 + O(3^6)]
+        """
+        return iter(self.list())
+
+    def _is_exact_zero(self):
+        return all(c is None or c._x.is_exact_zero() for c in self._c)
+
+    def __bool__(self):
+        return self._top() >= 0
 
     def _top(self):
         """The largest i with a coefficient not zero to its precision (-1)."""
@@ -1364,7 +1723,7 @@ class Polynomial_padic:
             (-1, 0, -1)
         """
         d = self._top()
-        if secure and d < len(self._c) - 1:
+        if secure and d < len(self._c) - 1 and not self._is_exact_zero():
             from _padic import PrecisionError
             raise PrecisionError("the leading coefficient is indistinguishable from 0")
         return _sa().Integer(d)
@@ -1372,6 +1731,14 @@ class Polynomial_padic:
     def leading_coefficient(self):
         """The coefficient of x^degree() (0 for degree -1)."""
         return self[self._top()] if self._top() >= 0 else self._R._base(0)
+
+    def newton_polygon(self):
+        """The lower convex hull of the coefficient valuations."""
+        return _NewtonPolygon(self)
+
+    def newton_slopes(self, repetition=True):
+        """Root valuations, the negatives of the Newton polygon slopes."""
+        return [-s for s in self.newton_polygon().slopes(repetition)]
 
     def is_eisenstein(self, secure=False):
         """Whether the polynomial is Eisenstein: the leading coefficient
@@ -1437,6 +1804,9 @@ class Polynomial_padic:
                 raise TypeError("unsupported operand parent(s): '%r' and '%r'" % (R, S))
             T = PolynomialRing_padic(_pushout_base(R._base, S._base), R._name)
             return T(self), T(o)
+        _refuse_foreign_series(self, o)
+        if not _coerces_to_padic(o, R._name):
+            return None
         try:
             T = PolynomialRing_padic(_scalar_base(R._base, o), R._name)
             return T(self), T(o)
@@ -1504,6 +1874,11 @@ class Polynomial_padic:
         """
         if isinstance(o, Polynomial_padic):
             raise NotImplementedError("division of polynomials over p-adic rings is not available in sagebrush yet")
+        if not _coerces_to_padic(o, self._R._name):
+            if type(o).__name__ in ("Series", "_TowerPolynomial"):
+                # (their reflected division would read self in their own ring)
+                raise TypeError("unsupported operand parent(s) for /: '%r' and '%r'" % (self._R, o.parent()))
+            return NotImplemented
         B = _scalar_base(self._R._base, o).fraction_field()
         c = B(o)
         T = PolynomialRing_padic(B, self._R._name)
@@ -1557,7 +1932,405 @@ class Polynomial_padic:
             return hash(self[0])
         return hash(tuple(hash(self[i]) for i in range(d + 1)))
 
+    def _lift_factors(self, roots_only):
+        if self.degree(secure=True) < 0:
+            raise ArithmeticError("zero polynomial")
+        K = self._R._base
+        digits = [c._x for c in self._c if c is not None and not c._x.is_exact_zero()]
+        v = min(z.v for z in digits if z.u)
+        n = min(z.absprec() for z in digits) - v
+        if n <= 0:
+            raise PrecisionError("no common precision for lifting")
+        _admit_lift(K._p, n, len(self._c), max(abs(z.v) for z in digits))
+        c = [z._x.lift() if z is not None else 0 for z in self._c]
+        return _local_factors(c, K._p, n, roots_only=roots_only), n
+
+    def _unresolved_roots(self, K):
+        """When factors cannot be separated, recognize an exact power
+        of x times a single cluster (x-r)^d at the given precision."""
+        p = K._p
+        i = next(j for j, z in enumerate(self._c) if z is not None and not z._x.is_exact_zero())
+        out = [(K.zero(), i)] if i else []
+        g = Polynomial_padic(self._R, self._c[i:])
+        d = g.degree(secure=True)
+        if d == 0:
+            return out
+        if i and d == 1:
+            # After removing an exact power of x, division in the
+            # original parent retains the relative digits of both
+            # coefficients. A common absolute cutoff can erase this root.
+            r = -g[0] / g[1]
+            if r.is_zero():
+                # (an uncertain zero can't be told from the exact ones)
+                return [(K(r), i + 1)]
+            return out if not K._field and r.valuation() < 0 else out + [(K(r), 1)]
+        if g[0].is_zero() or d < 2:
+            raise PrecisionError("undetermined constant term")
+        # A single nonintegral slope excludes all base-field roots.
+        slopes = g.newton_slopes(False)
+        if all(_F(s).denominator != 1 for s in slopes):
+            return out
+        if len(slopes) != 1 or slopes[0] < 0:
+            raise PrecisionError("cannot separate root clusters")
+        v = int(slopes[0])
+        # A single positive valuation can hide distinct unit roots
+        # when the discriminant is zero at the common precision.
+        if v > 0:
+            scale = p**v
+            shifted = [c._x.lift() * _F(scale)**(j-d) for j, c in enumerate(g.list())]
+            prec = min(c.precision_absolute() + (j-d)*v for j, c in enumerate(g.list())
+                       if not c._x.is_exact_zero()) - g[d].valuation()
+            if prec > 0:
+                residues = [_mod(_F(z) / shifted[-1], p, prec) for z in shifted]
+                roots = _sa().GF(p)["x"]([z % p for z in residues]).roots()
+                if all(e == 1 for _, e in roots):
+                    lifts = [_hensel_root(residues, r, p, prec) for r in sorted(int(z) for z, _ in roots)]
+                    return out + [(K(r * scale, prec + v), 1) for r in lifts]
+        # The next-to-leading coefficient determines the centre. Verify
+        # the entire power against the input, including coefficient errors.
+        centre = -g[d-1] / (d * g[d])
+        if not centre or centre.valuation() != v:
+            raise PrecisionError("cannot determine the centre of a multiple root")
+        n = min(c.precision_absolute() + j*v for j, c in enumerate(g.list())
+                if not c._x.is_exact_zero()) - g[d].valuation() - d*v
+        k = v + (n + d - 1) // d
+        if n <= 0 or centre.precision_absolute() < k or centre.lift() >= p**k:
+            raise PrecisionError("insufficient precision on a multiple root")
+        if g[d] * (g._R.gen() - g._R._base(centre.lift()))**d != g:
+            raise PrecisionError("the coefficients do not determine a repeated linear factor")
+        return out + [(K(centre, k), d)]
+
+    def roots(self, ring=None, multiplicities=True, secure=False):
+        """Roots in Qp or Zp by lifting the linear residue factors.
+
+        With secure=False an unresolved pure power can give a multiple
+        root at reduced precision. Factorization still requires separation.
+        """
+        K = self._R._base if ring is None else ring
+        from _sage_padic import _is_padic_ring
+        if not _is_padic_ring(K) or K.prime() != self._R._base.prime():
+            raise TypeError("roots require the same residue characteristic")
+        if not K._field and any(c is not None and c.valuation() < 0 for c in self._c):
+            raise ValueError("nonintegral coefficient in a p-adic integer polynomial")
+        try:
+            factors, n = self._lift_factors(True)
+        except PrecisionError:
+            if secure or self.degree(secure=True) < 1:
+                raise
+            out = self._unresolved_roots(K)
+            return out if multiplicities else [r for r, e in out]
+        return _padic_roots([(g, 1, n) for g in factors], K, multiplicities)
+
+    def factor(self):
+        """Factor into monic polynomials over the p-adic field."""
+        from _sage_poly import PolyFactorization
+        K = self._R._base
+        unit = self.leading_coefficient()
+        factors, n = self._lift_factors(False)
+        if not K._field and unit.valuation() != 0:
+            raise NotImplementedError("nonunit leading coefficient over Zp")
+        items = []
+        for g in factors:
+            prec = n + min(_vp(a, K._p) for a in g if a)
+            if prec <= 0:
+                raise PrecisionError("normalizing would erase the leading coefficient")
+            h = self._R([K(a, prec) for a in g])
+            items.append((h, 1))
+        def order(pair):
+            g = pair[0]
+            return (g.degree(), g.leading_coefficient().precision_absolute(),
+                    [a._x.cmp_key() for a in reversed(g.list())])
+        items.sort(key=order)
+        return PolyFactorization(items, unit, field=True, by_exponent=True)
+
     def _unsupported(self, *a, **k):
         raise NotImplementedError("this operation on polynomials over p-adic rings is not available in sagebrush yet")
 
-    factor = roots = gcd = quo_rem = derivative = _unsupported
+    gcd = quo_rem = derivative = _unsupported
+
+
+# -------------------------------------------------------- local factorization
+
+def _hensel_root(c, r, p, n):
+    """Lift a simple root modulo p of an integral polynomial."""
+    k = 1
+    while k < n:
+        k = min(n, 2 * k)
+        m = p ** k
+        y = dy = 0
+        for a in reversed(c):
+            dy = (dy * r + y) % m
+            y = (y * r + a) % m
+        r = (r - y * pow(dy, -1, m)) % m
+    return r
+
+
+def _hensel_factors(c, f, factors, p, n):
+    """Simultaneous monic Hensel lift of pairwise coprime factors of f
+    modulo p. The degree bound makes the CRT corrections unique."""
+    if not factors:
+        return []
+    if len(factors) == 1:
+        return [c]
+    R = f.parent()
+    inverses = [(f // g).inverse_mod(g) for g in factors]
+    out = [[int(a) for a in g.list()] for g in factors]
+    q = p
+    for _ in range(1, n):
+        prod = [1]
+        for h in out:
+            t = [0] * (len(prod) + len(h) - 1)
+            for i, a in enumerate(prod):
+                for j, b in enumerate(h):
+                    t[i + j] += a * b
+            prod = [a % (q * p) for a in t]
+        error = R([((a - b) // q) % p for a, b in zip(c, prod)])
+        for h, g, inv in zip(out, factors, inverses):
+            for i, a in enumerate(((error * inv) % g).list()):
+                h[i] += q * int(a)
+        q *= p
+    return out
+
+
+def _quadratic(c, p, n, exact):
+    """Monic factors via the discriminant. Keep guard digits through
+    division by 2 and through a possible negative root valuation."""
+    from _sage_ff import _sqrt_mod_prime
+    a, b, _ = c
+    D = b*b - 4*a
+    if not D:
+        raise PrecisionError("a multiple root cannot be separated")
+    v = _vp(D, p)
+    # D is monic. The discriminant of the primitive input also
+    # contains the square of its leading coefficient.
+    t = -min(_vp(x, p) for x in c if x)
+    if not exact and v + 2*t >= n:
+        raise PrecisionError("insufficient precision on the discriminant")
+    if v % 2:
+        return [c]
+    # Compute a square root of the unit part without searching F_p.
+    t = v // 2
+    k = max(n - t + 2, 4)
+    u = _mod(D / _F(p)**v, p, k)
+    if p == 2:
+        if u % 8 != 1:
+            return [c]
+        s = _Padic(2, 0, u, k).sqrt(k).u
+    else:
+        roots = _sqrt_mod_prime(u, p)
+        if not roots:
+            return [c]
+        s = _hensel_root([-u, 0, 1], roots[0], p, k)
+    d = s * _F(p)**t
+    return [[(b - d) / 2, 1], [(b + d) / 2, 1]]
+
+
+def _slope_factors(c, p, n, exact, roots_only):
+    """Separate simple integral slopes. A side with coprime rise and
+    run accounts for a single irreducible factor: every root on it has
+    degree divisible by the denominator of its valuation."""
+    from math import gcd
+    vertices = _lower_hull((i, _vp(x, p)) for i, x in enumerate(c) if x)
+    if len(vertices) == 2 and vertices[0][0] == 0:
+        d, h = len(c) - 1, vertices[0][1]
+        if h % d == 0:
+            # All roots have the same integral valuation. Scale them
+            # to units, so ordinary simple-root lifting applies again.
+            scale = p ** (h // d)
+            scaled = [x / scale**(d-i) for i, x in enumerate(c)]
+            fs = _local_factors(scaled, p, n, exact, roots_only)
+            return [[a * scale**(len(g)-1-j) for j, a in enumerate(g)] for g in fs]
+    if not exact and (vertices[0][0] or vertices[0][1] >= n):
+        raise PrecisionError("insufficient precision to separate roots")
+    parts = [[0, 1]] * vertices[0][0]
+    cofactor = c[vertices[0][0]:]
+    nonlinear = 0
+    for (a, u), (b, v) in zip(vertices, vertices[1:]):
+        if b - a > 1:
+            if gcd(u - v, b - a) != 1:
+                if roots_only and (u - v) % (b - a):
+                    continue
+                raise NotImplementedError("cannot separate this repeated residual factor")
+            nonlinear += 1
+            continue
+        # Substitute x=p^w*y and remove the content. The reduction has
+        # exactly two terms of lowest valuation at consecutive indices.
+        w = u - v
+        h = u + w*a
+        if not exact and h >= n:
+            raise PrecisionError("insufficient precision on a Newton polygon side")
+        m = max(1, n - w)
+        g = [_mod(z * _F(p)**(i*w-h), p, m) for i, z in enumerate(c)]
+        r = _hensel_root(g, -g[a] * pow(g[b], -1, p) % p, p, m) * p**w
+        parts.append([-r, 1])
+        if not roots_only:
+            q = [cofactor[-1]]
+            for z in reversed(cofactor[1:-1]):
+                q.append(z + r*q[-1])
+            cofactor = q[::-1]
+    if not roots_only:
+        if nonlinear > 1:
+            raise NotImplementedError("multiple nonlinear Newton polygon sides")
+        if nonlinear:
+            parts.append(cofactor)
+    return parts
+
+
+def _residual_blocks(c, fs, p, n, roots_only):
+    """Group powers of the same residual factor only when irreducible.
+
+    If a block reducing to g^e split further, each piece would be a
+    multiple of g modulo p. Reduction of their product modulo a monic
+    lift of g would then vanish modulo p^2. A nonzero remainder proves
+    irreducibility (the Eisenstein criterion when g = x).
+    """
+    blocks = []
+    for g, e in fs:
+        if roots_only and g.degree() > 1:
+            continue
+        if e == 1:
+            blocks.append(g)
+            continue
+        if n < 2:
+            raise PrecisionError("need a second digit to separate residue factors")
+        lift = [int(z) for z in g.list()]
+        r = list(c)
+        for i in range(len(r) - len(lift), -1, -1):
+            a = r.pop()
+            for j, x in enumerate(lift[:-1]):
+                r[i+j] = (r[i+j] - a*x) % (p*p)
+        if not any(x % (p*p) for x in r):
+            raise NotImplementedError("cannot separate this repeated residue factor")
+        if not roots_only:
+            blocks.append(g**e)
+    return blocks
+
+
+def _nonintegral_factors(c, p, n, exact, roots_only):
+    """Split off the roots of negative valuation. After removing
+    content the leading coefficient vanishes mod p. Write F = U*V with
+    U(0) = 1, U = 1 mod p and deg V = deg(F mod p). Then U reversed
+    is monic. We handle a linear or Eisenstein reversed polynomial."""
+    d = len(c) - 1
+    t = -min(_vp(x, p) for x in c if x)
+    if n <= t:
+        raise PrecisionError("leading coefficient lost at common precision")
+    m = p**n
+    a = [_mod(x * p**t, p, n) for x in c]
+    r = max(i for i, x in enumerate(a) if x % p)
+    if d - r > 1 and t > 1:
+        raise NotImplementedError("unresolved factors of negative root valuation")
+    R = _sa().GF(p)["x"]
+    f = R([x % p for x in a])
+    fs = list(f.factor())
+    if not exact and (d-r > 1 or any(e > 1 for _, e in fs)):
+        _check_discriminant(a, p, n)
+    blocks = _residual_blocks(a, fs, p, n, roots_only)
+    if roots_only:
+        parts = [[-_hensel_root(a, int(-g[0]), p, n), 1] for g in blocks]
+        if d - r == 1:
+            s = _hensel_root(a[::-1], 0, p, n)
+            parts.append([_F(-1, s), 1])
+        return parts
+    u, v = [1] + [0]*(d-r), [x % p for x in a[:r+1]]
+    q = p
+    for _ in range(1, n):
+        error = list(a)
+        for i, x in enumerate(u):
+            for j, y in enumerate(v):
+                error[i+j] -= x*y
+        # E = du*f + dv, with du(0)=0 and deg(dv) <= r. Divide
+        # (E-E(0))/x by f to get du/x and (dv-dv(0))/x.
+        rest = R([(x // q) % p for x in error[1:]])
+        du, dv = rest.quo_rem(f)
+        for i, x in enumerate(du.list()):
+            u[i+1] += q*int(x)
+        for i, x in enumerate(dv.list()):
+            v[i+1] += q*int(x)
+        v[0] += q*((error[0] // q) % p)
+        q *= p
+    # The true leading coefficient of U is p^t / V[r]. Use that
+    # identity before normalizing to retain all n digits of its unit.
+    h = [_F(x*v[r], p**t) for x in u[:-1]] + [1]
+    monic = [x * pow(v[r], -1, m) % m for x in v]
+    return [h] + _hensel_factors(monic, f.monic(), blocks, p, n)
+
+
+def _check_discriminant(c, p, n):
+    """The available precision must distinguish the discriminant from zero."""
+    disc = _sa().ZZ["x"](c).discriminant()
+    if not disc or _vp(disc, p) >= n:
+        raise PrecisionError("cannot separate repeated residue factors")
+
+
+def _local_factors(c, p, n, exact=False, roots_only=False):
+    """Monic factors of a polynomial given by rational representatives,
+    up to absolute precision n after removing its content."""
+    if n <= 0:
+        raise PrecisionError("no significant digits for factorization")
+    d = len(c) - 1
+    if not d:
+        return []
+    c = [_F(x) / c[-1] for x in c]
+    if d == 1:
+        return [c]
+    if d == 2:
+        return _quadratic(c, p, n, exact)
+    if any(x.denominator % p == 0 for x in c):
+        return _nonintegral_factors(c, p, n, exact, roots_only)
+    R = _sa().GF(p)["x"]
+    residues = [_mod(x, p, n) for x in c]
+    f = R([x % p for x in residues])
+    fs = list(f.factor())
+    if any(e > 1 and (not roots_only or g.degree() == 1) for g, e in fs):
+        if not exact:
+            _check_discriminant(residues, p, n)
+        if len(fs) == 1 and fs[0][0] == R.gen():
+            return _slope_factors(c, p, n, exact, roots_only)
+    blocks = _residual_blocks(residues, fs, p, n, roots_only)
+    if roots_only:
+        return [[-_hensel_root(residues, int(-g[0]), p, n), 1] for g in blocks]
+    return _hensel_factors(residues, f, blocks, p, n)
+
+
+def _admit_lift(p, n, d, height):
+    # Dense products, CRT corrections and scaled Newton polynomials.
+    width = (n + height + 1) * p.bit_length()
+    _check_padic_memory("p-adic polynomial lifting", (d + 1)**2 * (128 + width))
+
+
+def _padic_roots(parts, K, multiplicities):
+    """Sage lists the roots in order of their linear factors x + a."""
+    roots = {}
+    for g, e, n in parts:
+        if len(g) != 2:
+            continue
+        a = g[0]
+        v = _vp(a, K._p) if a else 0
+        if v < 0 and (not K._field or n + v <= 0):
+            continue
+        # Dividing the constant by the leading coefficient of the
+        # normalized linear factor loses another -v places when v<0.
+        r = K(-a, n + 2 * min(0, v))
+        # Group by the linear factor before the precision loss in
+        # division. Distinct factors can print as identical roots.
+        key = (K(-a, n + v) if v < 0 else r)._x.cmp_key()
+        roots[key] = (r, roots[key][1] + e if key in roots else e)
+    out = sorted(roots.values(), key=lambda pair: (pair[1], (-pair[0])._x.cmp_key()))
+    return out if multiplicities else [r for r, e in out]
+
+
+def exact_padic_roots(f, K, multiplicities):
+    """Roots of a ZZ or QQ polynomial. Separate exact multiplicities
+    before reducing modulo p and retain exact coefficients for lifting."""
+    if f.degree() < 0:
+        raise ZeroDivisionError("zero polynomial")
+    p, n = K._p, K._prec
+    if not K._field and any(_F(a).denominator % p == 0 for a in f.list()):
+        raise ValueError("nonintegral coefficient in a p-adic integer polynomial")
+    _admit_lift(p, n, f.degree(), max(abs(_vp(a, p)) for a in f.list() if a))
+    parts = []
+    for h, e in f.squarefree_decomposition():
+        factors = _local_factors(h.list(), p, n, exact=True, roots_only=True)
+        parts.extend((g, e, n) for g in factors)
+    return _padic_roots(parts, K, multiplicities)

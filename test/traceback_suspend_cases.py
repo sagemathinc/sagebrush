@@ -1,6 +1,6 @@
 # Exceptions carried across a generator's suspension (a finally or except that
 # yields), a with statement's __exit__, and two functions of one name:
-# compared with CPython 3.14 by test/sortedcontainers-blockers.test.ts (astra's
+# compared with CPython 3.14 by test/sortedcontainers-blockers.test.ts (the correctness review's
 # propagation and finally-resume probes, CORR-6AF-2)
 import traceback
 

@@ -1,0 +1,478 @@
+# Python deviations
+
+The places where Sagebrush's Python knowingly differs from CPython (the reference is the newest 3.14 patch release
+CI pins), each by a ruling, with the reason and the test that pins Sagebrush's behaviour.  Anything else that
+differs from CPython is a bug.
+
+## Every NaN is one object
+
+A float is a JavaScript number, which has no identity of its own, so `x is y` is true for any two NaNs, and the
+containers' identity shortcut (CPython's `PyObject_RichCompareBool`) follows `is`.  The common cases share one NaN
+object in CPython too (`math.nan`, `np.nan`, a NaN stored in a variable), and they match: `[x] == [x]`,
+`math.nan in [math.nan]`, `x in {x}`, a shared NaN in tuple ordering.  The cases that differ are NaNs computed apart:
+
+| Input | CPython | Sagebrush |
+|---|---|---|
+| `x, y = float("nan"), float("nan"); x is y` | `False` | `True` |
+| `[float("nan")] == [float("nan")]` | `False` | `True` |
+| `len({float("nan"), float("nan")})` | `2` | `1` |
+| `hash(float("nan"))` | the object's identity hash | `0` |
+| `d = {float("nan"): 1, float("nan"): 2}; len(d), d.get(float("nan"))` | `2`, `None` | `1`, `2` |
+
+Ruling: November 29, 2026 (boxing NaNs, so that each has its own identity, stays a possible later project if a real
+workload needs it); the dict-key row added December 10, 2026 (audit B1430), with a backlog item for the runtime
+value model.  Pinned by `test/python-deviations.test.ts`.
+
+## A lone surrogate is never joined into a pair
+
+A str is a JavaScript string, UTF-16 code units, so a high surrogate followed by a low one is the code point they
+encode.  Joining two strs that would make such a pair out of lone surrogates (by `+`, `join`, a format string, an
+f-string) is refused with `NotImplementedError`, rather than making a str that would read as one code point where
+CPython's has two.  Lone surrogates on their own (`chr(0xd800)`, `len`, `repr`, joined with anything but the
+other half) are CPython's.
+
+| Input | CPython | Sagebrush |
+|---|---|---|
+| `chr(0xd800) + chr(0xdc00)` | a str of two code points | `NotImplementedError` |
+| `(chr(0xd800) + chr(0xdc00)) == chr(0x10000)` | `False` | `NotImplementedError` (from the `+`) |
+| `len(chr(0xd800))`, `repr(chr(0xdc00))` | `1`, `'\udc00'` | the same |
+| `re.sub('.', '\\g<0>\udc00', '\ud800')` (a group and a literal in one replacement) | a str of two code points | `NotImplementedError` |
+
+Ruling: November 29, 2026.  Pinned by `test/python-deviations.test.ts`.
+
+## A list changed and changed back while it sorts
+
+While `list.sort` runs, the list is empty, and a key function or comparison that adds to it gets CPython's
+`ValueError("list modified during sort")` at the end, the sorted items restored.  CPython notices any change by the
+list's allocation, so one that adds an item and removes it again is that ValueError too; Sagebrush notices the items
+left in the list at the end, so that one sorts without the error.
+
+| Input | CPython | Sagebrush |
+|---|---|---|
+| a key that does `a.append(0)` | `ValueError`, `a` the sorted items | the same |
+| a key that does `a.append(0); a.pop()` | `ValueError`, `a` the sorted items | no error, `a` the sorted items |
+
+Ruling: November 29, 2026.  Pinned by `test/python-deviations.test.ts`.
+
+## A class lives as long as its bases
+
+Each base holds its subclasses strongly (the list behind `type.__subclasses__()`), so a class is never collected
+while its bases live, even after the last other reference goes: `weakref.ref(cls)()` stays the class after
+`gc.collect()`, and the class stays in its bases' `__subclasses__()`.  CPython keeps that list weakly.  ABC
+registries hold their classes weakly, as CPython's, but this list keeps the class anyway.  In practice, code that
+makes many classes in a loop (`type()`, `namedtuple`, dataclass factories) keeps them all alive, so memory grows
+for the session.
+
+| Input | CPython | Sagebrush |
+|---|---|---|
+| `class T: pass`, then `class S(T): pass`, `del S`, `gc.collect()`, `len(T.__subclasses__())` | `0` | `1` |
+| `abc` registration of a temporary class, then `del`, `gc.collect()`, `ref() is None` | `True` | `False` |
+
+Ruling: November 29, 2026 (a weak subclass list is on the runtime backlog, to be built if a real workload or a
+memory guard report shows the growth matters).  Pinned by `test/python-deviations.test.ts`.
+
+## No default limit on int and str conversions
+
+`sys.get_int_max_str_digits()` is 0, no limit, where CPython's default is 4300: Sagebrush has no fixed caps on a
+user's computation (README.md), and converts a big int to or from decimal text in time that grows gently with its
+size, Stop interrupting it.  A limit set with `sys.set_int_max_str_digits(n)` is CPython's.
+
+| Input | CPython | Sagebrush |
+|---|---|---|
+| `sys.get_int_max_str_digits()`, `sys.flags.int_max_str_digits`, `sys.int_info.default_max_str_digits` | `4300` | `0` |
+| `len(str(10**4300))` | `ValueError` | `4301` |
+| `int('1' * 4301)` | `ValueError` | the int |
+
+Pinned by `test/python-deviations.test.ts`.
+
+## A dict changed in place while it is iterated
+
+Changing a dict while iterating over it, without changing its size (one key deleted and another added), is
+implementation-defined: the language reference says it "may raise RuntimeError or fail to iterate over all entries".
+CPython's result follows its index table (a compaction can skip a key); Sagebrush's follows insertion order and may
+raise `RuntimeError("dictionary keys changed during iteration")` instead.  Either way the iteration ends, never
+yields a key twice and raises nothing but `RuntimeError`; a change of size raises CPython's `RuntimeError`.
+
+| Input | CPython | Sagebrush |
+|---|---|---|
+| `d = dict.fromkeys(range(5)); it = iter(d); next(it); del d[0]; d[5] = 0; list(it)` | `[2, 3, 4, 5]` | `RuntimeError` |
+| `d = {0: 0}; i = reversed(d.items()); d.popitem(); d[1] = 1; list(i)` | `[(1, 1)]` | `[]` |
+
+Ruling: December 10, 2026 (audit B1430).  Pinned by `test/python-deviations.test.ts` and
+`test/dict_audit_cases.py`.
+
+## Attribute names that look like integers come first in an instance dict
+
+An instance's attributes are a JavaScript object's properties, and JavaScript lists integer-like property names
+(`'0'`, `'2'`) first, in ascending order, before the others in insertion order.  Such names can only be made through
+`vars()`, `setattr()` or `__dict__`, and only their order differs; an order record would cost every attribute
+store.
+
+| Input | CPython | Sagebrush |
+|---|---|---|
+| `v = vars(c); v['2'] = 2; v['1'] = 1; v['b'] = 3; list(v)` | `['2', '1', 'b']` | `['1', '2', 'b']` |
+
+Ruling: December 10, 2026 (audit B1430).  Pinned by `test/python-deviations.test.ts`.
+
+## Assigning `__dict__` shares the dict or refuses
+
+`o.__dict__ = d` makes `d` the instance's attribute dict, as CPython's: afterwards `o.__dict__ is d`, and a change on
+either side shows on the other.  An instance's attributes are a JavaScript object's properties, though, which take str
+keys only and belong to one object.  So a `d` that cannot be shared that way is refused with `NotImplementedError`,
+saying why, and the instance is left as it was: a dict subclass, a dict with a key that is not a plain str, another object's attribute dict, or a dict that has been iterated (an iterator
+over it would not follow the attributes).  A key naming the runtime's own field of the instance's layout (as `'n'`
+on a `bytes` subclass) is refused with setattr's `AttributeError`.  After sharing, storing a non-str key into `d` is a `TypeError`.  A copy is
+never made silently.
+
+| Input | CPython | Sagebrush |
+|---|---|---|
+| `class D(dict): pass; o.__dict__ = D(x=1)` | accepted | `NotImplementedError` (a dict subclass) |
+| `o.__dict__ = {1: 2}` | accepted | `NotImplementedError` (a key that is not a str) |
+| `d = {}; o.__dict__ = d; d[1] = 'one'` | accepted | `TypeError` |
+
+Ruling: December 11, 2026 (audit B1430 P1 #6: "follow CPython ... if the runtime really can't alias, refuse with a
+clear error and a documented difference; a silent copy is the one thing that's not OK").  Pinned by
+`test/python-deviations.test.ts` and `test/dict_audit_cases.py`.
+
+## A variable named `__classdict__` inside an inlined comprehension
+
+`__classdict__` is the name of a class body's implicit class-dictionary cell, and Sagebrush's compiler uses the same
+spelling, so a user variable of that name read from inside an inlined (list, set or dict) comprehension in a class
+body resolves to the user's binding.  Fixing it needs a compiler-level rename; user code essentially never names the
+variable.
+
+| Input | CPython | Sagebrush |
+|---|---|---|
+| `__classdict__ = {'x': 2}` then `class C:` with `x = 1` and `print([(lambda: __classdict__['x'])() for i in (0,)])` | `[1]` | `[2]` |
+| `__classdict__ = 1`, then in `f()`: `__classdict__ = 2` and `class C:` with `print([__classdict__ for i in (0,)])` | `[1]` | `[2]` |
+
+Ruling: December 10, 2026 (audit B1396 P1 #4 and #5; backlog issue #10760).  Pinned by `test/python-deviations.test.ts`.
+
+## Time is POSIX time, also under a leap-second zone
+
+`time` and `datetime` count POSIX seconds, which have no leap seconds, as the Python documentation assumes.  When a
+process starts with `TZ` naming a leap-second-aware zone (a `right/` zone, such as `TZ=right/UTC`), glibc's
+`gmtime` and `localtime` count the leap seconds in that zone's data, so CPython's own conversions there are shifted by
+the leap seconds since 1972 (27 by 2024).  Sagebrush's stay POSIX.
+
+| Input, with `TZ=right/UTC` | CPython | Sagebrush |
+|---|---|---|
+| `datetime.fromtimestamp(1730615400.25, timezone.utc)` | `2024-11-03 06:29:33.250000+00:00` | `2024-11-03 06:30:00.250000+00:00` |
+| `datetime.fromtimestamp(1730613600, ZoneInfo('America/New_York'))` | `01:59:33-04:00`, fold 0 | `01:00:00-05:00`, fold 1 |
+
+Ruling: December 10, 2026 (a property of the host's libc set-up, not of datetime's semantics).  Pinned by
+`test/python-deviations.test.ts`.
+
+## A str subclass's `re` template with its own `__getitem__` is refused
+
+CPython's template parser reads a replacement template with a backslash by indexing it, one item at a time and lazily,
+so a str subclass's own `__getitem__` decides what the template says; and it caches compiled templates by equality, so
+an equal plain str compiled first decides it instead.  Sagebrush doesn't emulate either: such a template is refused
+with `NotImplementedError` rather than read from its str value, which would be a silently different result; one
+whose `__getitem__` merely forwards to `str.__getitem__` is refused too, as Sagebrush can't tell the two apart.  The
+class's own `__getitem__` is found along its MRO, as type lookup finds it (a metaclass's attribute access and a
+descriptor's `__get__` unused).  A template without a backslash is a literal, as in CPython, and `str(template)` reads
+the value.
+
+| Input, with `class T(str): def __getitem__(self, i): ...` | CPython | Sagebrush |
+|---|---|---|
+| `re.sub('a', T(r'\g<0>'), 'a')` | what `T.__getitem__` returns, item by item (or a cached template's result) | `NotImplementedError` |
+| `re.sub('a', T('lit'), 'a')` | `'lit'` | the same |
+
+Ruling: December 11, 2026 (refuse with a clear error and a documented difference, never a silent one; audit B2037).
+Pinned by `test/python-deviations.test.ts`.
+
+## A memoryview never pins a bytearray's size
+
+CPython counts each memoryview of a bytearray (or array) as an export of its buffer until the view is released or
+freed, and refuses to re-size the buffer meanwhile (`BufferError`).  Sagebrush has no reference counting, so a view
+that is merely dropped is never freed; counting it would lock the bytearray for good after a temporary
+`bytes(memoryview(b)[...])`.  Not even a `with memoryview(b) as m:` block counts: a generator suspended inside one and
+then dropped is closed by CPython's reference counting, which Sagebrush can't do deterministically, so its block would
+never end.  A re-size while a view exists is accepted.  The view then reads the bytearray's current contents
+while all of its items still lie in it; once the bytearray has shrunk below the view's last item, every use of the
+view (its length, an item, a slice, an assignment, `tobytes()`) raises `BufferError`, so nothing past the end is read
+or written.
+
+| Input | CPython | Sagebrush |
+|---|---|---|
+| `b = bytearray(b'ab'); v = memoryview(b); del b[::2]` | `BufferError` | accepted (`b == b'b'`) |
+| `b = bytearray(b'ab')`, then inside `with memoryview(b):`, `del b[::2]` | `BufferError` | accepted (`b == b'b'`) |
+| `b = bytearray(b'abcdef'); m = memoryview(b); del b[2:]; m[5]` | `BufferError` at the `del` | `BufferError` at `m[5]` (and at `len(m)`, `m[3] = 65`) |
+| `b = bytearray(b'ab'); m = memoryview(b); b[0] = 120; m[0]` | `BufferError` at a re-size only; here `120` | `120` |
+
+Ruling: December 11, 2026 (audit B1532 P1 #6).  Pinned by `test/python-deviations.test.ts`.
+
+## A NumPy array never pins its buffer's size
+
+NumPy's arrays over a bytearray or an `array.array` (`np.frombuffer(b)`, `np.asarray(b)`) hold a memoryview of it, so
+CPython refuses to re-size the buffer until the last of them is freed.  Counting them here would lock the buffer after
+`np.frombuffer(b, 'u1').sum()` until JavaScript happened to collect the temporary array, if ever, so a program that
+appends to its buffer between two such calls would fail.  They follow the memoryview rule above instead: a re-size is
+accepted, the array then reads and writes the buffer's current contents, and once the buffer is too short for the
+array, every use of its data raises `BufferError`, so nothing past the end is read or written.  (An array NumPy makes
+with `np.ndarray(shape, dtype, b)` pins nothing in NumPy either.)  The difference shows only in a program that re-sizes
+a buffer while an array of it is still in use: NumPy stops it at the re-size, Sagebrush at the array's next use, or, if
+the array still fits, not at all.
+
+| Input | NumPy | Sagebrush |
+|---|---|---|
+| `b = bytearray(2); np.frombuffer(b, 'u1').sum(); b.append(1)` | accepted | accepted |
+| `b = bytearray(2); a = np.frombuffer(b, 'u1'); b.append(1)` | `BufferError` | accepted, `a` still the first two bytes |
+| `b = bytearray(2); a = np.frombuffer(b, 'u1'); del b[1:]; a.sum()` | `BufferError` at the `del` | `BufferError` at `a.sum()` |
+| `c = array.array('i', [1, 2]); a = np.asarray(c); c.pop(0); a[0]` | `BufferError` at the `pop` | `BufferError` at `a[0]` |
+
+This applies the memoryview ruling above to arrays.  Pinned by `test/python-deviations.test.ts`.
+
+## NumPy: an assignment between overlapping arrays reads its source first
+
+`a[...] = b` where `a` and `b` share memory gives what it would give if they did not.  NumPy 2.5.1 copies an overlapping
+source too, except for two 1-D arrays whose strides have the same sign: there it assigns in place, in one direction,
+which is right only for equal item sizes and strides.  For others it reads bytes it has already overwritten.
+
+| Input | NumPy 2.5.1 | Sagebrush |
+|---|---|---|
+| `b = bytearray([5, 6, 7, 8] + [0] * 12); np.ndarray(4, '<i4', b)[:] = np.ndarray(4, 'u1', b); b.hex()` | `05000000000000000000000000000000` | `05000000060000000700000008000000` |
+| the same with the source copied first | `05000000060000000700000008000000` | `05000000060000000700000008000000` |
+
+Pinned by `test/python-deviations.test.ts`.
+
+## NumPy: a sort by swapped parts, and a write outside an empty array
+
+`np.lexsort` of byte-swapped complex keys (`>c8`, `>c16`) swaps each number's bytes as one unit in NumPy 2.5.1, which
+also exchanges its real and imaginary parts, so the keys are ordered by their imaginary parts first.  NumPy's own
+`argsort` of the same array, and its `lexsort` of the same numbers in native order, order them by the real parts first.
+Sagebrush gives that order for both.
+
+`a.flat[True] = x` stores at the iterator's cursor.  For an array with no elements NumPy stores anyway, outside the
+array.  Sagebrush converts `x` first, with NumPy's error if it cannot be converted, then raises `IndexError`.
+
+| Input | NumPy 2.5.1 | Sagebrush |
+|---|---|---|
+| `np.lexsort((np.array([0, 2j, 2, 1+1j], '>c8'),))` | `[0, 2, 3, 1]` | `[0, 1, 3, 2]` |
+| `np.lexsort((np.array([0, 2j, 2, 1+1j], '<c8'),))` | `[0, 1, 3, 2]` | `[0, 1, 3, 2]` |
+| `np.argsort(np.array([0, 2j, 2, 1+1j], '>c8'))` | `[0, 1, 3, 2]` | `[0, 1, 3, 2]` |
+| `a = np.zeros(0); a.flat[True] = 1` | accepted | `IndexError` |
+
+Pinned by `test/python-deviations.test.ts`.
+
+## A file not yet closed shows what it holds before its file is opened for reading
+
+CPython's reference counting closes a file object as soon as its last reference goes, so
+`json.dump(x, open(p, "w"))` followed by `json.load(open(p))` reads back what was written. Sagebrush has no reference
+counts, so it cannot tell a dropped file from one still held.
+
+Before a file is opened for reading (`"r"` or `"rb"`, without `+`), each unclosed writer that would write it (not an
+appender) writes what it holds there, as its `flush()` would, and stays unwritten. Its own `flush()` or `close()`, or
+the end of the cell or program, writes it again as before, so the files a program leaves are master's. Only what a read
+sees changes. Only a writer of the very file being opened shows, the file it opened (by device and inode), so a
+file removed, renamed or replaced since then is not written by a read, nor is another file now at the writer's name;
+only if the file has not been opened for writing (`"w"`, by `open()` or an `open(F, "w").write(S)` statement) since,
+which CPython's dropped writer would have been written before and truncated by; and only while the file holds what that
+writer last left there, so a file another writer or statement has written since keeps that newer data for the read.
+
+For a dropped file this is CPython's result. A file still held shows too, where CPython's buffer would hold a small
+write back:
+
+| Input | CPython | Sagebrush |
+|---|---|---|
+| `json.dump({"a": 1}, open(p, "w")); json.load(open(p))` | `{'a': 1}` | the same |
+| `f = open(p, "w"); f.write("x"); del f; open(p).read()` | `'x'` | the same |
+| `h = open(p, "w"); h.write("x"); open(p).read()` (h still held) | `''` | `'x'` |
+
+Ruling: December 12, 2026 (#13676, accepted: CPython's result for a held writer depends on its buffer size, and
+showing the written bytes cannot lose data). On December 13, after review rounds on #13680, the change was narrowed to
+this. A model of a writer's lifetime (writing early before a write, following renames, CPython's buffer timeline) kept
+producing data loss without a refcount-timed close; that is the lifetime design, #14002, with #14006 and #13865. A
+differential fuzzer over CPython, this change and master (test/file-fuzz.test.ts) pins that the files a program leaves
+are master's. Pinned by `test/file-dropped.test.ts` and the divergence test in `test/file-once.test.ts` (row 8).
+
+## Text-file positions are characters
+
+CPython's text files give `tell()` an opaque cookie, which is the byte offset for a stateless encoding. Sagebrush's
+`tell()`, `seek()` and `truncate(size)` count positions in the text's characters, after newline translation.
+
+These are the same for ASCII text without `"\r\n"`. In other text they differ: `'café'` is at 4 here and at 5 in
+CPython, and a `"\r\n"` read as `"\n"` is one position here and two in CPython. A position `tell()` gave is still the
+same place when it is passed back to `seek()` or `truncate()`, so saving a position and returning to it cuts nothing
+written before it.
+
+`truncate(size)` with a size counted in bytes cuts at that many characters instead. So rolling an append back to
+`os.path.getsize` keeps the size's count of characters: after `'café\n'`, `truncate(6)` keeps `'café\ne'` here, where
+CPython keeps `'café\n'`. A size from `tell()` or `seek()` is in the same units, before or after a reopen. A size past the text's end is the file's length in bytes, as CPython's, with zero bytes only past the file's bytes, so `truncate(len(s.encode()))` after a rewrite of `s` adds nothing.
+
+This was so on master already. `test/file_dropped_cases.py` pins the round trip in four encodings, and a position from
+`seek(0, 2)` or one saved before a reopen; `test/file-dropped.test.ts` pins the byte-counted results above. Making
+positions CPython's byte cookies, `tell()`, `seek()` and `truncate()` together, is its own change (#15565).
+
+## Drawing an infinite hist bar adds no "invalid value encountered in dot" warning
+
+When `plt.hist(..., density=True)` makes an infinite density (an `overflow` or `divide by zero` in NumPy's
+`count / width / total`) and draws it as bars (the default `histtype='bar'`), Matplotlib 3.11.1 transforms the bar's
+infinite extent with `np.dot` (its `transforms.py`, line 2496), and NumPy adds its own `RuntimeWarning: invalid value
+encountered in dot` after np.histogram's warnings.  Sagebrush's drawing doesn't go through NumPy, so it gives only
+np.histogram's warnings.  Drawn as steps (`histtype='step'`), Matplotlib gives no such warning, and Sagebrush's warnings
+are Matplotlib's exactly.
+
+| Input | Matplotlib 3.11.1 (NumPy 2.5.1) | Sagebrush |
+|---|---|---|
+| `plt.hist([0., 1.], bins=[0, 4e-309, 1], density=True)` | `overflow encountered in divide`, then `invalid value encountered in dot` | `overflow encountered in divide` |
+| `plt.hist([0., 1.], bins=[0, 4e-309, 1], density=True, cumulative=True)` | `overflow encountered in divide`, then `invalid value encountered in dot` twice | `overflow encountered in divide` |
+| `plt.hist([0., 1.], bins=[0, 4e-309, 1], density=True, histtype='step')` | `overflow encountered in divide` | `overflow encountered in divide` |
+
+Ruling: December 14, 2026 (review of #7017, issue #4025): the bar rows stay bars and pin Sagebrush's output, with
+Matplotlib's quoted beside them, rather than being redrawn as steps.  Pinned by `test/python-deviations.test.ts`, and
+row by row in `test/pyplot-hist-numpy-rules.test.ts` (listed in `test/pyplot-hist-numpy-rules.deviations.md`).
+
+## scipy.spatial.distance: integer vectors do not wrap around
+
+SciPy's scalar metrics subtract and multiply integer vectors in the vectors' own type, so `uint8`, `int8` and the
+other narrow or unsigned types wrap around, and the products of boolean vectors are booleans.  Its `pdist` and
+`cdist` convert the same rows to `float64` first and give the right distance.  Sagebrush's scalar metrics subtract as
+`int64` (`cityblock`, `chebyshev`, `euclidean`, `minkowski`, `seuclidean`, `mahalanobis`) or convert to `float64`
+(`cosine`, `canberra`), so they agree with `cdist`.  Two `uint64` vectors subtract the smaller entry from the larger.
+`int64` differences of 2**63 and above still wrap around, as SciPy's do, and so do `cityblock` sums past 64 bits and the
+products in `russellrao` and `sokalsneath`.  Where nothing wraps, values and dtypes are SciPy's;
+`chebyshev` returns `np.int64` when the largest difference doesn't fit the vectors' type.
+
+With `u, v = np.array([[10, 250], [20, 240]], np.uint8)`, `p, q = np.array([[100, -100], [-100, 100]], np.int8)` and
+`x, y = np.array([[1, 1, 0, 0], [1, 0, 1, 1]], bool)`:
+
+| Input | SciPy 1.18.1 | SciPy's `cdist` | Sagebrush |
+|---|---|---|---|
+| `cityblock(u, v)` | `np.uint64(256)` | `20.0` | `np.uint64(20)` |
+| `chebyshev(u, v)` | `np.uint8(246)` | `10.0` | `np.uint8(10)` |
+| `euclidean(u, v)` | `246.20316813558676` | `14.142135623730951` | `14.142135623730951` |
+| `cosine(u, v)` | `0.0` | `0.0009313580280889688` | `0.0009313580280889688` |
+| `chebyshev(p, q)` | `np.int8(56)` | `200.0` | `np.int64(200)` |
+| `cosine(x, y)` | `0.0` | `0.5917517095361371` | `0.5917517095361369` |
+| `canberra(np.int8([-128, 5]), [1, 2])` | `-0.5871766029246344` | `1.4285714285714286` | `1.4285714285714286` |
+
+Checked against exact integer arithmetic by `test/scipy-deviations.test.ts`.
+
+## Undefined scipy statistics and distances are NaN, not 0
+
+In two places SciPy returns 0 for a value that has no definition, and its own neighbouring path returns NaN for the
+same data.  Sagebrush returns NaN in both.
+
+- `pdist` and `cdist` with `'jensenshannon'`, for two rows that each hold a NaN: SciPy's kernel skips every term that
+  isn't positive, all of them once both sums are NaN, and an empty sum is distance 0, that of identical rows.  SciPy's
+  `jensenshannon(u, v)` returns NaN.
+- `stats.spearmanr(..., nan_policy='omit')` where one sample is constant once the NaNs are dropped: the ranks have
+  zero variance, so the coefficient is 0/0.  SciPy's masked path reads the data under the mask, 0.0, and tests it as a
+  correlation of 0.  The same samples without the NaN give NaN and a `ConstantInputWarning`.
+
+| Input | SciPy 1.18.1 | Sagebrush |
+|---|---|---|
+| `pdist([[nan, 1, 2], [5, nan, 0]], 'jensenshannon')` | `[0.0]` | `[nan]` |
+| `jensenshannon([nan, 1, 2], [5, nan, 0])` | `nan` | the same |
+| `spearmanr([1, nan, 3, 4, 6], [2, 5, 2, 2, 2], nan_policy='omit')` | statistic `0.0`, p-value `1.0` | `nan`, `nan` |
+| `spearmanr([1, 3, 4, 6], [2, 2, 2, 2])` | `nan`, `nan` | the same |
+
+Pinned by `test/scipy-deviations.test.ts`.
+
+## ode's dop853 calls f once per stage
+
+SciPy 1.18.1's `dop853` calls `f` again at the start of a step when its flag `irtrn` is at least 2. That flag is the
+return value of a `solout` callback, and without one the code never sets it (`scipy/integrate/src/dop.c`: `dopri5` has
+the missing `else { irtrn = 0; }`), so SciPy reads an uninitialised variable. In one process the first run makes 25
+calls and every later run of the same problem makes 27. Sagebrush never makes the extra call.
+
+It shows only when `f` counts its calls or changes the state in place:
+
+| Input | SciPy 1.18.1 | Sagebrush |
+|---|---|---|
+| calls of `f` for `ode(f).set_integrator('dop853', first_step=.25, max_step=.25)`, `y' = 0` from 0 to 0.5 | 25 in a new process, then 27 | 25 |
+| the same with `if t == .5: y[0] += 1` in `f`: `integrate(.5)`, then `integrate(1.)` | `[2.]`, `[4.]` | `[2.]`, `[3.]` |
+
+**Proof.** The two integrations evaluate `f` at the state for t = 0.5 twice: at the end of the first and at the start of
+the second. Each adds 1, so 1 becomes 3. SciPy's own `dopri5`, which sets the flag, gives `[2.]`, `[3.]`. Pinned by
+`test/python-deviations.test.ts`.
+
+## SciPy: the more accurate value, and input it refuses
+
+In these cases SciPy 1.18.1 is less accurate, or refuses input that has only one sensible meaning.  The exact values
+come from rational or high-precision arithmetic.
+
+| Input (`d` is `scipy.spatial.distance`, `s` is `scipy.special`) | SciPy 1.18.1 | Sagebrush | Why ours is right |
+|---|---|---|---|
+| `s.jv(.5, 22.)` | `-0.0015056923282148668` | `-0.0015056923282148616` | The true value is `-0.00150569232821486151...` |
+| `s.jv(80.5, 0.01)` | `0.0` | `9.094633182301687e-306` | The true value is `9.09463318230167...e-306`, a normal double |
+| `s.roots_gegenbauer(3, 175)[1][0]` | `0.022441663715148524` | `0.022441663715153954` | Relative error 9e-16 against 2.4e-13 |
+| `d.pdist([[0]*6, [1]*6], d.hamming)` | `[0.9999999999999999]` | `[1.0]` | All 6 entries differ; SciPy's own `'hamming'` gives `[1.0]` |
+| `d.cdist([[0, 1]], [[1, 1]], d.hamming, w=[1, 1])` | `AttributeError` | `[[0.5]]` | SciPy's value for `w=np.array([1, 1])` |
+| `KDTree([[0], [1]]).query_ball_point([[0], [1]], [[0, 1]])` | `ValueError` | `[[0], [0, 1]]` | SciPy's value for the radii as an array |
+
+Ruling: December 22, 2026 (where the reference is provably wrong or less accurate, Sagebrush keeps the right answer).
+Pinned by `test/python-deviations.test.ts`.
+
+## `ast.unparse` of a long expression
+
+`len(ast.unparse(ast.parse('+'.join(['a']*500))))` is `1997` here: 500 names and 499 separators of three characters.
+CPython 3.14 raises `RecursionError` at its default recursion limit, and also gives 1997 once the limit is raised.
+
+Ruling: December 22, 2026 (an answer that is right where the reference only runs out of stack is kept).  Pinned by
+`test/python-deviations.test.ts`.
+
+## NumPy: the nearer complex product and power
+
+In these two cases NumPy 2.5.1's result is not the nearest one, and Sagebrush's is.
+
+| Input | NumPy 2.5.1 | Sagebrush | Exact value |
+|---|---|---|---|
+| `np.complex64(2)**np.complex64(3+4j)`, imaginary part | `2.8854926` | `2.8854928` | `2.88549272551...`, and ours is the nearest float32 |
+| `(a*a)[0].real` with `a = np.array([0.1+0.1j])` | `-8.326672684688674e-19` | `0.0` | 0, as the two parts are equal |
+| `(b*b.conj())[0].imag` with `b = np.array([0.1+0.3j])` | `-1.6653345369377347e-18` | `0.0` | 0, as the two products cancel |
+
+Ruling: December 22, 2026 (where the reference is less accurate, Sagebrush keeps the right answer).  Pinned by
+`test/python-deviations.test.ts`.
+
+## NumPy and pandas: more values nearer to the exact one
+
+| Input | Reference | Sagebrush | Exact value |
+|---|---|---|---|
+| `np.complex64(3+4j)**1.5` | `2.0000005+11.000001j` | `2+11j` | $(2 + i)^3 = 2 + 11i$ |
+| `np.complex64(1j)**100` | `1+2.9406276e-06j` | `1-6.1232338e-15j` | $i^{100} = 1$ |
+| `np.prod(a).real` with `a = np.array([[1.2+1.5j, 1+0.8j], [1, 1]], np.complex64).T` | `0.0` | `2.9802322387695312e-08` | `2.9802322387695312e-08` for the float32 entries |
+| `d.sum(axis=None)`, `d.mean(axis=None)` with `d = pd.DataFrame(np.array([[.25, 1.3, .1], [.4, .5, .6], [.7, .8, 1.1]]).T, dtype='float32')` | `5.7499995`, `0.63888884` | `5.75`, `0.6388889` | `5.75000000745...`, `0.63888888971...` |
+| `pd.DataFrame([r, r]).sum(axis=1)` with `r = [1e16, 1., 1e16, 0., 1., 1., -1., -1e16, -1e16]` | `0.0`, `0.0` | `2.0`, `2.0` | 2 |
+
+The references are NumPy 2.5.1 and pandas 3.1.0. In the two pandas sums only the order of the additions differs:
+Sagebrush's sum is the nearer one for these inputs, and pandas' is for some others.
+
+Ruling: December 22, 2026 (where the reference is less accurate, Sagebrush keeps the right answer).  Pinned by
+`test/python-deviations.test.ts`.
+
+## NumPy, pandas and Matplotlib: answers the definition decides, or that depend on the CPU
+
+| Input | Reference | Sagebrush | Why |
+|---|---|---|---|
+| `np.fft.irfft(np.array([7+0j])[:0], n=4)` | four times `1.75`, but four times `2.25` with 9 in place of 7 | four zeros | The input is empty in both cases; padded with zeros, as documented, its transform is zero |
+| `np.power(-0.0, 0.5)` | `-0.0` | `0.0` | IEEE 754's `pow(-0, y)` is `+0` for $y > 0$ that isn't an odd integer. (`np.power([-0., -0.], 0.5)` is `-0.0` in both, which that rule makes wrong in both.) |
+| `s = pd.Series([1, 2]); g = s.groupby([0, 1]); s.loc[2] = 3; g.sum()` | `1, 5` | `1, 2` | The new row has no key; pandas' own `g.size()` and the groups themselves leave it out |
+| `pd.DataFrame({'a': [3.5]}).astype('float32').pow(np.array(-2, dtype='int8'))` | `0.08163265883922577`, or `0.08163265138864517` with the AVX-512 code turned off | `0.08163265138864517` | $4/49 = 0.081632653061\ldots$, and ours is the nearest float32 |
+| `get_facecolor()` of a flat 3 by 3 `plot_surface` with a different face color for each face, `shade=False` and `view_init(0, 90)` | faces 0, 1, 3, 4, or 1, 0, 4, 3 with that code turned off | 1, 0, 4, 3 | The depths are equal, so the sort decides their order |
+| `np.unique([1., 1., 0., -0.])[0]`, and so `np.intersect1d([1., 1., 0., -0.], ['-0.0'])` | `-0.0` and `['-0.0']`, or `0.0` and `[]` with the AVX2 code turned off | `0.0` and `[]` | $0.0$ and $-0.0$ are equal, and NumPy doesn't fix which of them `np.unique` keeps: its sort decides |
+
+The references are NumPy 2.5.1, pandas 3.1.0 and Matplotlib 3.11.1. In the last two rows neither answer is more right
+than the other; Sagebrush's doesn't depend on the CPU.
+
+Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
+`test/python-deviations.test.ts`.
+
+## scipy.sparse: the dense answer where SciPy loses it
+
+With `s = scipy.sparse`, `R = s.csr_array` and `D = s.dok_array`. Ours is what NumPy gives for the same dense arrays.
+
+| Input | SciPy 1.18.1 | Sagebrush | Why ours is right |
+|---|---|---|---|
+| `R(np.full((1, 49), 7)).mean()`, and with `dtype="int64"` | `6.999999999999999`, `6` | `7.0`, `7` | SciPy scales each entry by 1/49 and adds the rounded terms; the mean of equal numbers is that number |
+| `(D([[1, 2], [0, 3]])/2).toarray()`, also `lil_array` and the matrix classes, for integers and booleans | `[[0, 1], [0, 1]]` | `[[0.5, 1.0], [0.0, 1.5]]` | SciPy keeps the integer dtype; its CSR, CSC and COO arrays give our answer |
+| `R([[3., 4.]])/R([[1+1j, 2j]])` | `[[1.5, 0.0]]` | `[[1.5-1.5j, -2j]]` | SciPy drops the imaginary parts, with a warning |
+| `(D([1, 0, 2]) + 1).toarray()` | `[1, 1, 1]` | `[2, 1, 3]` | SciPy forgets the entries of a vector |
+| `R([[np.nan, 1]]) >= R([[1., 1]])`, and `<=` | `[[True, True]]` | `[[False, True]]` | A NaN compares false |
+| the sum of an int8 and a float64 `dia_array` | `UFuncTypeError` | the sum | SciPy adds its other formats |
+| the product of an empty `dia_array` and another | `RuntimeError` | zeros | SciPy multiplies its other formats |
+
+Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
+`test/python-deviations.test.ts` and `test/scipy_sparse_right.py`.

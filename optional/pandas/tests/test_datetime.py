@@ -74,6 +74,11 @@ case("index.month-day", lambda: [pd.to_datetime(["2020-01-01", "2021-12-31"]).mo
 case("index.strftime", lambda: pd.to_datetime(["2020-01-01", "2021-12-31"]).strftime("%b %Y"))
 case("index.contains", lambda: ["2020-02-01" in pd.to_datetime(["2020-01-01", "2020-02-01"]), pd.Timestamp("2020-01-01") in pd.to_datetime(["2020-01-01"]), dt.datetime(2020, 1, 1) in pd.to_datetime(["2020-01-01"])])
 case("index.long", lambda: pd.to_datetime(["2020-01-%02d" % d for d in range(1, 31)] + ["2020-02-%02d" % d for d in range(1, 29)] + ["2020-03-%02d" % d for d in range(1, 31)] + ["2020-04-%02d" % d for d in range(1, 31)]))
+# (an index's repr formats each time by itself, a column's all alike: microseconds only where a time has them; dates
+# alone only when every time is midnight, NaT aside)
+case("index.repr-fraction", lambda: pd.to_datetime(["2020-01-01T01:02:03.000000", "2020-01-01T01:02:03.000001", None]))
+case("index.repr-midnight-nat", lambda: pd.to_datetime(["2020-01-01", None, "2020-01-02"]))
+case("index.repr-truncated", lambda: pd.to_datetime(list(range(2000)), unit="s"))
 s = pd.Series([1.0, 2.0, 4.0], index=pd.to_datetime(["2020-01-01", "2020-02-01", "2020-03-01"]))
 case("lookup.iloc", lambda: s.iloc[0])
 case("lookup.loc-str", lambda: s.loc["2020-02-01"])
@@ -161,7 +166,7 @@ def set_index_inplace():
     return [r, h]
 case("frame.set_index-inplace", set_index_inplace)
 
-# int32 fields in reductions (daybreak3's DT680-ENGINE-1) and exact (DT680-ENGINE-2)
+# int32 fields in reductions (the hardening review's DT680-ENGINE-1) and exact (DT680-ENGINE-2)
 y = pd.to_datetime(pd.Series(["2020-01-01", "2021-01-01"])).dt.year
 case("int32.reduce", lambda: [y.sum(), y.mean(), y.min(), y.max(), y.count()])
 # (past int32's range: three of 2**31 - 1 sum to 6442450941, in int64)
@@ -169,7 +174,7 @@ big = pd.Series(np.full(3, 2 ** 31 - 1, dtype=np.int32))
 case("int32.big-sum", lambda: [big.dtype, big.sum(), big.mean(), big.max()])
 case("to.exact-false-no-format", lambda: pd.to_datetime(["2020-01-01"], exact=False))
 
-# grader's pins on #680 r3 (T1-T26): each a behaviour with its oracle answer
+# the test review's pins on #680 r3 (T1-T26): each a behaviour with its oracle answer
 from datetime import datetime as _dt, timezone as _tz
 case("pin.T5-nat-text", lambda: pd.to_datetime(["2020-01-01", "nat", "NAT"]))
 case("pin.T11-hour-24", lambda: pd.to_datetime("2020-01-01 24:00"))
@@ -190,3 +195,32 @@ def fmt(a, f):
     except Exception as e:
         return "%s: %s" % (type(e).__name__, str(e).split(". You")[0])
 case("fmt.fields", lambda: [fmt(a, f) for a, f in [("2020-000", "%Y-%j"), ("2020-367", "%Y-%j"), ("2020-999", "%Y-%j"), ("2020-0366", "%Y-%j"), ("2020-13-01", "%Y-%m-%d"), ("2020-02-30", "%Y-%m-%d"), ("2020-1-5", "%Y-%m-%d"), ("2020-01-01 24:00", "%Y-%m-%d %H:%M"), ("2020-01-01 7:5:9", "%Y-%m-%d %H:%M:%S"), ("2020-01-01 23:59:60", "%Y-%m-%d %H:%M:%S"), ("2020-01-01 23:59:61", "%Y-%m-%d %H:%M:%S"), ("2020-01-01 23:59:62", "%Y-%m-%d %H:%M:%S"), ("2020-01-01.5", "%Y-%m-%d.%f"), ("20-01-01", "%y-%m-%d"), ("2020-001 23:59:60", "%Y-%j %H:%M:%S"), ("2020-001 23:59:61", "%Y-%j %H:%M:%S"), ("2020-001 23:59:62", "%Y-%j %H:%M:%S"), ("2020-366 23:59:60", "%Y-%j %H:%M:%S")]])
+
+
+# (issue #18509: one label looked up alone (.loc[x], s[x], x in index) finds a DatetimeIndex's NaTs for a NaT, None or
+# NaN, as pandas' get_loc reads them as NaT: one NaT its row, several their rows; an index without NaT still misses.
+# Lists of labels and the other label checks (dropna's subset, melt) keep their miss of a None, as pandas)
+def nat_lookup(f):
+    try:
+        r = f()
+        return r.tolist() if hasattr(r, "tolist") else r
+    except KeyError as e:
+        return "KeyError"
+
+
+nat_two = pd.Series([1, 2], index=pd.DatetimeIndex([None, None]))
+nat_mixed = pd.Series([1, 2, 3], index=pd.DatetimeIndex([pd.NaT, "2024-01-01", pd.NaT]))
+nat_one = pd.Series([1, 2], index=pd.DatetimeIndex([pd.NaT, "2024-01-01"]))
+nat_none = pd.Series([1, 2], index=pd.DatetimeIndex(["2024-01-01", "2024-01-02"]))
+case("nat-loc.two", lambda: nat_lookup(lambda: nat_two.loc[pd.NaT]))
+case("nat-loc.mixed", lambda: nat_lookup(lambda: nat_mixed.loc[pd.NaT]))
+case("nat-loc.one", lambda: nat_lookup(lambda: nat_one.loc[pd.NaT]))
+case("nat-getitem.one", lambda: nat_lookup(lambda: nat_one[pd.NaT]))
+case("nat-loc.none-label", lambda: nat_lookup(lambda: nat_one.loc[None]))
+case("nat-loc.nan-label", lambda: nat_lookup(lambda: nat_one.loc[np.nan]))
+case("nat-loc.list", lambda: nat_lookup(lambda: nat_mixed.loc[[pd.NaT]]))
+case("nat-in", lambda: (pd.NaT in nat_one.index, None in nat_one.index, pd.NaT in nat_none.index))
+case("nat-loc.absent", lambda: nat_lookup(lambda: nat_none.loc[pd.NaT]))
+case("nat-loc.frame", lambda: nat_lookup(lambda: pd.DataFrame({"a": [1, 2]}, index=pd.DatetimeIndex([pd.NaT, pd.NaT])).loc[pd.NaT]["a"]))
+case("nat-drop.none-subset", lambda: nat_lookup(lambda: pd.DataFrame([[np.nan, 2], [3, 4]], columns=pd.DatetimeIndex([pd.NaT, "2024-01-01"])).dropna(subset=[None]).index))
+case("nat-melt.none", lambda: nat_lookup(lambda: pd.DataFrame([[1, 2], [3, 4]], columns=pd.DatetimeIndex([pd.NaT, "2024-01-01"])).melt(value_vars=[None])["value"]))

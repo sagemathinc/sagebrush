@@ -6,8 +6,7 @@
 // notebook does (the reactive scheduler, page-order scoping, the budget,
 // stale marks, per-cell seeds, interacts, widgets, plots, math, 3D).  Each
 // cell's output element is shown inside its code item on the board.  The
-// board's language (BoardDoc.mode: Python, Sage, Magma or MATLAB) is the
-// notebook's.
+// language of those items (their own or BoardDoc.mode) is the notebook's.
 
 import type { BoardMode } from "./doc";
 
@@ -27,7 +26,11 @@ export interface EngineParts {
   module(): Promise<any>;
   worker(mod: any): any;
   analyzer(): Worker;
-  assets(): { assetBase?: string; assetUrl?: (name: string) => string | undefined };
+  /** Only the site supplies the notebook's fallback runtimes. */
+  makeFallback?: () => any;
+  assets(): { assetBase?: string; assetUrl?: (name: string) => string | undefined; loadAsset?: (name: string) => Promise<string> };
+  /** whether its worker is meant to be the runner (before one is made: capability.ts's gate reads it then) */
+  confined?: boolean;
 }
 
 /** The engine whose files are at `base` (sagebrush-notebook.js, the worker,
@@ -40,12 +43,15 @@ export function siteEngine(base: URL, runner = true): EngineParts {
     worker: (mod) => (runner ? new mod.RunnerWorker(new URL("runner/", base).href, { fallback: plain }) : plain()),
     analyzer: () => new Worker(new URL("sagebrush-analyze.js", base)),
     assets: () => ({ assetBase: new URL(".", base).href }),
+    confined: runner,
   };
 }
 
 import { PREVIEW_MS, makePreview, previewLabel, type Preview } from "./preview";
 import { CACHE_MS, DOC_CAP, ENTRY_MAX, cachedLabel, sizeOf, type CachedOutputs, type OutputCache } from "./outcache";
 import { within } from "./idb-open";
+import { isFallbackMode, routeFallback, restartFallbacks } from "../notebook/fallback-kernel.js";
+import { gateWorker, NOT_APPROVED } from "./capability";
 
 /** The seed of a board without one of its own (BoardDoc.seed). */
 export const BOARD_SEED = "0".repeat(64);
@@ -68,7 +74,7 @@ function started(kernel: any, ms: number, waits: Set<() => void>): Promise<boole
   });
 }
 
-/** What an interpreter's completions may hold: no more names, nor longer, nor more text in all (daybreak2's HARD-CH-1). */
+/** What an interpreter's completions may hold: no more names, nor longer, nor more text in all (the hardening review's HARD-CH-1). */
 export const COMPLETION_LIMITS = { matches: 5_000, name: 256, total: 200_000 } as const; // (numpy's and Sage's names fit: dir(numpy) has some 600)
 /** An interpreter's answer to { complete: before }, taken only within
  * COMPLETION_LIMITS and as the contract says: a prefix that ends `before`,
@@ -104,7 +110,27 @@ export class BoardCode {
   private parts: EngineParts;
 
   /** @param engine the engine's parts, or where its files are (siteEngine(base, opts.runner)) */
-  constructor(engine: URL | EngineParts, private opts: { runner?: boolean; observeRunner?: (kernel: any, mod: any) => () => void } = { runner: true }) {
+  /** (capability.ts) the code given last, by its digest: what an unconfined worker may run only while it is approved */
+  private token: string | null = null;
+  /** The board shown at dispatch, after any pending approval decision. */
+  fallbackDigest?: () => Promise<string | null>;
+  private worker: any = null;
+  private mod: any = null;
+  /** The board's code, by its digest, as decided before any item of this language is given (BoardCodes: a Check's own
+   * interpreter, made after the board was approved, has it from the start). */
+  allow(digest: string | null) { if (this.token === null) this.token = digest; }
+  /** told when a sync was held at the gate: the worker turned out unconfined and the code isn't approved */
+  onHeld?: () => void;
+  /** Whether its worker is the runner's sandboxed frame (and not its fallback, nor a plain worker): before it is made,
+   * whether it is meant to be. */
+  confined(): boolean {
+    const w = this.worker;
+    if (!w) return this.parts.confined ?? false;
+    return !!this.mod?.RunnerWorker && w instanceof this.mod.RunnerWorker && !w.inner;
+  }
+  /** @param engine the engine's parts, or where its files are (siteEngine(base, opts.runner)); `gate` (the board
+   * page's, capability.ts): an unconfined worker given code only while its digest may run */
+  constructor(engine: URL | EngineParts, private opts: { runner?: boolean; observeRunner?: (kernel: any, mod: any) => () => void; gate?: { mayRun(digest: string | null): boolean } } = { runner: true }) {
     this.parts = engine instanceof URL ? siteEngine(engine, opts.runner ?? true) : engine;
     this.ready = this.start().then(() => true, (e) => {
       console.warn("board: code items cannot run here:", e);
@@ -116,7 +142,29 @@ export class BoardCode {
   private async start() {
     const mod = await this.parts.module();
     if (this.closed) throw new Error("closed");
-    const kernel = (this.kernel = new mod.WorkerKernel({ createWorker: () => this.parts.worker(mod) }));
+    this.mod = mod;
+    const gate = this.opts.gate;
+    const kernel = new mod.WorkerKernel({ createWorker: () => {
+      const w = (this.worker = this.parts.worker(mod));
+      return gate ? gateWorker(w, () => this.confined(), () => gate.mayRun(this.token)) : w;
+    } });
+    this.kernel = kernel;
+    // The router bypasses gateWorker. Check the digest again on every dispatch, including
+    // reactive runs and Run after approval was forgotten, even with a confined inner worker.
+    const make = this.parts.makeFallback;
+    if (make) this.kernel = routeFallback(kernel, () => {
+      const fb = make(), execute = fb.execute.bind(fb);
+      fb.execute = async (code: string, opts: any, sink: any) => {
+        const current = this.fallbackDigest ? await this.fallbackDigest().catch(() => null) : this.token;
+        if (this.closed || current !== this.token || (gate && !gate.mayRun(this.token))) {
+          sink.out(NOT_APPROVED, true);
+          sink.done(0, { error: true });
+          return;
+        }
+        execute(code, opts, sink);
+      };
+      return fb;
+    });
     this.stopRunnerInfo = this.opts.observeRunner?.(kernel, mod);
     kernel.start();
     // (the analyzer of the reactive notebook: a worker of its own, as on the notebook page)
@@ -160,10 +208,10 @@ export class BoardCode {
     root.setAttribute("aria-hidden", "true");
     root.style.cssText = "position:absolute;left:-100000px;top:0;width:640px;";
     document.body.append(root);
-    this.nb = mod.createNotebook(root, { kernel, reactive: true, analyzer, ...this.parts.assets() });
+    this.nb = mod.createNotebook(root, { kernel: this.kernel, reactive: true, keepFallbackOutput: true, errorInOutput: true, analyzer, ...this.parts.assets() });
     this.nb.load({ mode: "python", cells: [], autorun: "always" });
     if (this.pictures) this.nb.usePictures?.(this.pictures);
-    this.highlight = (src) => (this.mode === "matlab" ? mod.highlightMatlab(src) : this.mode === "magma" ? mod.highlightMagma(src) : mod.highlight(src, this.mode === "sage"));
+    this.highlight = (src) => (this.mode === "gnur" ? mod.highlightR(src) : this.mode === "matlab" ? mod.highlightMatlab(src) : this.mode === "magma" ? mod.highlightMagma(src) : mod.highlight(src, this.mode === "sage"));
     // (a cell's state is its element's class: queued, running, stale, error, cancelled)
     this.observer = new MutationObserver(() => this.changed());
     this.observer.observe(root, { attributes: true, attributeFilter: ["class"], subtree: true });
@@ -175,7 +223,7 @@ export class BoardCode {
     const ok = await started(kernel, startMs(), this.waits);
     if (this.closed) throw new Error("closed");
     if (!ok) {
-      kernel.restart("\nThe interpreter did not start, and was started again.\n");
+      this.kernel.restart("\nThe interpreter did not start, and was started again.\n");
       const again = await started(kernel, startMs(), this.waits);
       if (this.closed) throw new Error("closed");
       if (!again) throw new Error(`the interpreter did not start in ${(2 * startMs()) / 1000} s`);
@@ -217,6 +265,49 @@ export class BoardCode {
     return copy ? (c.out.cloneNode(true) as HTMLElement) : c.out;
   }
 
+  /** The items whose output isn't what `items` would give, their code not given to this engine yet: those with other
+   * code, those that would read another item's name than they did (one edited, new, gone or moved defines it), and what
+   * reads them.  (The analyzer's answers are awaited by onChange: asked again then, there may be more.) */
+  outdated(items: { id: string; code: string }[], seed: string): Iterable<string> {
+    if (!this.nb) return [];
+    const cells: any[] = this.nb.cells().filter((c: any) => c.type === "code");
+    // (another seed: all run again)
+    if (seed !== this.seed) return cells.map((c) => c.id);
+    const now = cells.map((c) => ({ id: c.id as string, code: c.ta.value as string }));
+    // (as the notebook has them: its lines end in \n)
+    const then = items.map((it) => ({ id: it.id, code: it.code.replace(/\r\n?/g, "\n") }));
+    const has = new Set(now.map((it) => it.id)), next = new Map(then.map((it) => [it.id, it.code]));
+    // (a fallback runtime's items can read names no one sees: all from the first difference on; one gone marks no other)
+    if (isFallbackMode(this.mode)) {
+      const left = now.filter((it) => next.has(it.id)), k = then.findIndex((it, i) => left[i]?.id !== it.id || left[i].code !== it.code);
+      return k < 0 ? [] : then.slice(k).map((it) => it.id).filter((id) => has.has(id));
+    }
+    const changed = now.filter((it) => next.get(it.id) !== it.code).map((it) => it.id);
+    if (!changed.length && now.length === then.length && now.every((it, i) => it.id === then[i].id)) return [];
+    const more = this.compared(now, then);
+    return new Set<string>([...changed, ...(this.nb.reactive?.graph.closure(changed) ?? []), ...more]);
+  }
+  // (what the notebook's scheduler says of the two (its otherwise()): asked once for each two, and for how the items
+  // last ran; what it said before until it has answered, and onChange says when it has)
+  private comparison: { key: string; ids: Iterable<string> } | null = null;
+  private compared(now: { id: string; code: string }[], then: { id: string; code: string }[]): Iterable<string> {
+    const r = this.nb.reactive;
+    if (!r?.otherwise) return [];
+    const key = JSON.stringify([this.mode, now, then, [...r.shown], [...r.outcome.keys()], [...r.files]]);
+    if (this.comparison?.key !== key) {
+      const mine: { key: string; ids: Iterable<string> } = (this.comparison = { key, ids: this.comparison?.ids ?? [] });
+      // (it fails only as the analyzer does: asked again the next time)
+      r.otherwise(now, then).then((ids: Set<string>) => { mine.ids = ids; if (this.comparison === mine) this.changed(); }, () => { mine.key = ""; });
+    }
+    return this.comparison!.ids;
+  }
+  /** Say which outputs are of other code than the board shows (one from the cache isn't shown as current then). */
+  markOutdated(ids: ReadonlySet<string>) {
+    for (const c of this.nb?.cells() ?? []) if (ids.has(c.id) !== ("outdated" in c.out.dataset)) {
+      if (ids.has(c.id)) c.out.dataset.outdated = "1"; else delete c.out.dataset.outdated;
+    }
+  }
+
   /** As the notebook tells agents (its graph()): running, waiting, or how its last run ended. */
   state(id: string): CodeState {
     const c = this.cell(id);
@@ -233,9 +324,15 @@ export class BoardCode {
    * changes what others read: those rerun), and the new ones and those whose
    * code changed run, then what depends on them.  Resolves to the ids run.
    */
-  sync(items: { id: string; code: string; preview?: Preview }[], mode: BoardMode = "python", seed?: string): Promise<string[]> {
+  sync(items: { id: string; code: string; preview?: Preview }[], mode: BoardMode = "python", seed?: string, digest: string | null = null): Promise<string[]> {
     // (one after another: a sync sees what the one before it did)
-    return this.queued(() => this.syncNow(items, mode, seed ?? BOARD_SEED));
+    return this.queued(() => this.syncNow(items, mode, seed ?? BOARD_SEED, digest));
+  }
+  // (capability.ts, D1: decided where the code is given, on the same items: unconfined and not approved, nothing given)
+  private gated(digest: string | null, mode: BoardMode): boolean {
+    if (!this.opts.gate || (!isFallbackMode(mode) && this.confined()) || this.opts.gate.mayRun(digest)) return false;
+    this.onHeld?.();
+    return true;
   }
   // (syncs and runs one after another: a sync, its language's interpreter
   // among what it changes, never during a run, CORR-79B-2)
@@ -251,8 +348,10 @@ export class BoardCode {
   mode: BoardMode = "python";
   /** the board's seed (BoardDoc.seed) */
   seed = BOARD_SEED;
-  private async syncNow(items: { id: string; code: string; preview?: Preview }[], mode: BoardMode, seed: string): Promise<string[]> {
-    if (!(await this.ready)) return [];
+  private async syncNow(items: { id: string; code: string; preview?: Preview }[], mode: BoardMode, seed: string, digest: string | null): Promise<string[]> {
+    if (!(await this.ready) || this.closed) return [];
+    if (isFallbackMode(mode) && !this.parts.makeFallback) throw new Error("This language can't run here.");
+    if (this.gated(digest, mode)) return [];
     const nb = this.nb;
     const now = nb.cells().filter((c: any) => c.type === "code");
     const before = new Map<string, string>(now.map((c: any) => [c.id, c.ta.value]));
@@ -268,9 +367,12 @@ export class BoardCode {
       this.started = false;
       if (this.closed) return [];
     }
+    // (again after that wait: nothing is awaited from here to where the code is given)
+    if (this.gated(digest, mode)) return [];
+    this.token = digest;
     this.mode = mode;
     this.seed = seed;
-    const changed = items.filter((it) => relang || before.get(it.id) !== it.code).map((it) => it.id);
+    let changed = items.filter((it) => relang || before.get(it.id) !== it.code).map((it) => it.id);
     const same = now.length === items.length && items.every((it, i) => now[i].id === it.id);
     // items new here with a preview (a slow item's output, kept in the file:
     // preview.ts): shown, as stale, and not run, nor what reads them, until
@@ -281,6 +383,18 @@ export class BoardCode {
     for (const it of held) this.held.add(it.id);
     // (an item held whose code changed: run, as any edit, and what it holds with it)
     this.release(changed.filter((id) => before.has(id) && this.held.has(id)));
+    // A fallback item can define names indirectly (assign, globals, ...).
+    // Only an unchanged prefix is safe to keep. A deletion, language move,
+    // edit or reorder needs a fresh runtime and one replay in board order.
+    const replay = isFallbackMode(mode) && this.started && (relang ||
+      now.some((c: any, i: number) => items[i]?.id !== c.id || items[i].code !== c.ta.value));
+    if (replay) {
+      restartFallbacks(this.kernel);
+      // Let applyRemote load a new graph, not schedule the old graph's
+      // deletion effects in the empty runtime ahead of the replay.
+      this.kernel.reactive = null;
+      changed = items.map((it) => it.id);
+    }
     // (another document: its outputs drawn in its pictures' pixels, not the last one's, CORR-A48-2)
     if (this.recount && this.pictures) nb.usePictures?.(this.pictures);
     if (changed.length || !same) {
@@ -309,7 +423,9 @@ export class BoardCode {
     if (!changed.length) return changed;
     let report: any;
     const fresh = items.filter((it) => !before.has(it.id)), ns = this.cacheDoc();
-    if (nb.reactive && (held.length || (this.cache && ns && fresh.length))) {
+    // On replay, previously held previews and cache hits are still manual.
+    const waiting = replay ? items.filter((it) => this.held.has(it.id)) : held;
+    if (nb.reactive && (waiting.length || (this.cache && ns && fresh.length))) {
       // (every item registered, those not changed kept as they are)
       await nb.reactive.load({ stale: true, fresh: new Set(items.filter((it) => !changed.includes(it.id)).map((it) => it.id)) });
       // items new here whose outputs the board's cache has, under their keys
@@ -345,7 +461,7 @@ export class BoardCode {
         }
       }
       // (then the others run, but not what reads a held one, which would run it)
-      const blocked: Set<string> = nb.reactive.graph.closure([...held.map((it) => it.id), ...hits.keys()]);
+      const blocked: Set<string> = nb.reactive.graph.closure([...waiting.map((it) => it.id), ...hits.keys()]);
       this.started = true;
       report = await nb.runCells(changed.filter((id) => !blocked.has(id))).finally(() => this.changed());
     } else {
@@ -541,7 +657,7 @@ export class BoardCode {
   /** Run these code items, then what depends on them (resolves to the reactive notebook's report). */
   run(ids: string[]): Promise<any> {
     return this.queued(async () => {
-      if (!(await this.ready)) return null;
+      if (!(await this.ready) || this.closed) return null;
       this.release(ids);
       this.started = true;
       const report = await this.nb.runCells(ids).finally(() => this.changed());
@@ -551,7 +667,7 @@ export class BoardCode {
   }
   runAll(): Promise<any> {
     return this.queued(async () => {
-      if (!(await this.ready)) return null;
+      if (!(await this.ready) || this.closed) return null;
       this.release(null);
       this.started = true;
       const report = await this.nb.runAll().finally(() => this.changed());
@@ -573,6 +689,7 @@ export class BoardCode {
   }
   private async evaluateNow(code: string, answer: unknown, ms: number, by?: number): Promise<Evaluated> {
     if (!(await this.ready) || !this.kernel) return { ok: false, error: "the interpreter is not running" };
+    if (isFallbackMode(this.mode)) return { ok: false, error: "Checks need a Python or Sage board." };
     return this.kernel.evaluate(code, answer, this.mode, ms, by);
   }
   private async refreshNow(ms: number): Promise<boolean> {
@@ -608,7 +725,7 @@ export class BoardCode {
   /** Resolves when what was asked for has run (syncs, and what they started). */
   async idle(): Promise<void> {
     await this.last;
-    if (await this.ready) await this.nb.runCells([]);
+    if (await this.ready && !this.closed) await this.nb.runCells([]);
   }
   interrupt() {
     this.nb?.interrupt();
@@ -629,6 +746,7 @@ export class BoardCode {
     for (const o of this.outputs.splice(0)) o.disconnect();
     this.nb?.destroy();
     this.nb = null;
+    restartFallbacks(this.kernel);
     this.kernel?.close();
     this.stopRunnerInfo?.();
     this.stopRunnerInfo = undefined;

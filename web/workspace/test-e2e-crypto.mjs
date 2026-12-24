@@ -51,8 +51,8 @@ const big = Buffer.from(Array.from({ length: BIG }, (_, i) => (i * 7 + (i >> 9))
   const prefixed = all.flatMap((a) => all.filter((b) => a !== b && b.startsWith(a)).map((b) => `${a} < ${b}`));
   ok(prefixed.length === 0, "L-1: no label is a prefix of another (each is followed by its inputs)", prefixed);
   ok(all.every((l) => /^sagebrush\.[a-z0-9.-]+\.v1$/.test(l)), "L-1: every label is sagebrush.<purpose>.v1", all);
-  const chain = ["sagebrush.keyring.v1", "sagebrush.kem-pop.v1", "sagebrush.e2e.recovery.sign.v1", "sagebrush.e2e.recovery.kem.v1", "sagebrush.e2e.epoch-commit.v1"];
-  ok(chain.every((l) => all.includes(l)), "L-1: the key chain's five labels are in the same table");
+  const chain = ["sagebrush.keyring.v1", "sagebrush.kem-pop.v1", "sagebrush.e2e.epoch-commit.v1"];
+  ok(chain.every((l) => all.includes(l)), "L-1: the key chain's three labels are in the same table (its recovery keys' come from site-recovery.mjs)");
   // (the design's own spellings, where it gives them)
   ok(LABELS.blobAddress === "sagebrush.blob.v1" && LABELS.blobFile === "sagebrush.blob.file.v1" && LABELS.blobChunk === "sagebrush.blob.chunk.v1", "L-1: the blob labels are §3.3's");
   // (no label outside the table: every "sagebrush.<purpose>.v1" any module of e2e/ spells, a following "\n" separator
@@ -61,6 +61,40 @@ const big = Buffer.from(Array.from({ length: BIG }, (_, i) => (i * 7 + (i >> 9))
   const spelled = files.flatMap((f) => [...readFileSync(join(e2eDir, f), "utf8").matchAll(/["'`](sagebrush\.[a-z0-9.-]+\.v1)(?:\\n)?["'`]/g)].map((m) => [f, m[1]]));
   const stray = spelled.filter(([, l]) => !all.includes(l)).map(([f, l]) => `${f}: ${l}`);
   ok(files.length >= 5 && stray.length === 0, `L-2: every label a module of e2e/ spells (${files.length} files, subdirectories too; ${spelled.length} spelled) is one of LABELS`, stray);
+}
+
+// ---- N: in Node, where bytes are mostly Buffers. A Buffer is a Uint8Array whose slice() shares its memory, so a copy made
+// with it is none: what a call clears when it is done would be the caller's own bytes
+{
+  const hx = (b) => Buffer.from(b).toString("hex"), J = JSON.stringify;
+  const e2e = await import(join(e2eDir, "index.ts")), { sealFile, openFile } = await import(join(e2eDir, "blob-wire.ts"));
+  const want = Buffer.from("the bytes a caller read from a file, and still needs"), sum = createHash("sha256").update(want).digest();
+  // (a Buffer of its own, and one that is part of a larger one, as small reads are)
+  const own = (b) => Buffer.from(Uint8Array.from(b).buffer), part = (b) => { const all = Buffer.alloc(b.length + 16, 0xee); all.set(b, 8); return all.subarray(8, 8 + b.length); };
+  const k = await e2e.deriveEpochKeys(Uint8Array.from(S), "acct-1", 7), cek = await e2e.importCek(Uint8Array.from(CEK));
+  const L = { maxPlaintext: MiB, maxCompressed: MiB, maxRatio: 10 }, h = { ...IDX_H, plaintextLength: want.length, compressedLength: want.length };
+  const store = e2e.pinnedCodec("store.1"), opens = async (f) => { try { return want.equals(await f()); } catch (e) { return String(e?.code ?? e); } };
+  const plainBlob = await e2e.sealBlob(k, Uint8Array.from(sum), Uint8Array.from(want), "store.1"), kf = await e2e.fileKey(k.blobKey, Uint8Array.from(sum), "store.1");
+  for (const [what, of] of [["a Buffer", own], ["part of a larger Buffer", part]]) {
+    // (each with bytes of its own: whether they are left as they were, and what the sealed thing opens to)
+    const left = {}, opened = {};
+    const one = async (n, seal, open) => { const b = of(want), d = of(sum), r = await seal(b, d); left[n] = b.equals(want) && d.equals(sum); opened[n] = await opens(() => open(r)); return r; };
+    await one("object", (b) => e2e.sealObject(cek, h, b), (o) => e2e.openObject(cek, h, o, store.inflate, L));
+    const r = await one("blob", (b, d) => e2e.sealBlob(k, d, b, "store.1"), (x) => e2e.openBlob(kf, x.header, x.chunks, store.inflate, L));
+    await one("file", (b, d) => sealFile(k, d, b), (f) => openFile(k, Uint8Array.from(sum), f.address, f.body, L));
+    ok(J(left) === J({ object: true, blob: true, file: true }), `N-1: ${what} sealed (an object, a blob, a file): the caller's bytes and digest are left as they were`, left);
+    ok(J(opened) === J({ object: true, blob: true, file: true }) && J(r.chunks.map(hx)) === J(plainBlob.chunks.map(hx)), "N-1: and what is sealed opens, a blob's chunks the same as a Uint8Array's", opened);
+    // (cleared by the caller as soon as the call is made)
+    const early = async (seal) => { const x = of(want), y = of(sum), doing = seal(x, y); x.fill(0); y.fill(0); return doing; };
+    const got = [await opens(async () => e2e.openObject(cek, h, await early((x) => e2e.sealObject(cek, h, x)), store.inflate, L)), await opens(async () => { const e = await early((x, y) => e2e.sealBlob(k, y, x, "store.1")); return e2e.openBlob(kf, e.header, e.chunks, store.inflate, L); })];
+    ok(J(got) === J([true, true]), `N-2: ${what} cleared by its caller while it is sealed: the bytes as given are sealed`, got);
+    // (what a codec hands back is a buffer of its own)
+    const x = of(want), out = [store.deflate(x), store.inflate(x, MiB)]; x.fill(0);
+    ok(out.every((y) => want.equals(y)), `N-3: store.1, given ${what}, gives a new buffer both ways`);
+  }
+  // (an inflate that hands back a view of the buffer it was given, as a Buffer: copied before that buffer is cleared)
+  const view = (c) => Buffer.from(c.buffer, c.byteOffset, c.byteLength);
+  ok((await opens(async () => e2e.openObject(cek, h, await e2e.sealObject(cek, h, Uint8Array.from(want)), view, L))) === true && (await opens(() => e2e.openBlob(kf, plainBlob.header, plainBlob.chunks, view, L))) === true, "N-4: an inflate that gives back a Buffer over its input: the opened bytes aren't cleared with it");
 }
 
 // ---- the page: e2e/ and @hpke/core, bundled for Chromium
@@ -683,6 +717,22 @@ try {
       return out;
     })()`);
     ok(J(io) === J([[0, true, true, true, true], [32, true, true, true, true], [1000, true, true, true, true]]), "I-1: @hpke/core (tests only) and our HPKE agree both ways: theirs seals and ours opens, ours seals and theirs opens, for 0, 32 and 1000 bytes; each side's exported secret (32, 64 and 48 bytes) is the other's; theirs refuses ours under another info", io);
+  }
+
+  // ---- DP-1: the document payloads in the browser (their bytes are checked under bun, test-e2e-doc-payload.mjs;
+  //      this is the browser smoke: a patch and a presence message seal and open in the page, so a Node-only
+  //      dependency in either path, a Buffer say, fails here)
+  {
+    const r = await P.ev(`(async () => {
+      const k = await e2e.importCek(new Uint8Array(32).fill(0x5a)), pay = big(300);
+      const place = { account: "acct-1", document: "6f1c2a9e-0d3b-4c1e-9a7f-2b8d4e6f0a11", documentEpoch: 2, cekId: "k-3", keyEpoch: 5, client: "c7xq", cseq: 41, patchId: "0000001732466400000_c7xq", parents: [] };
+      const pres = { account: "acct-1", document: place.document, cekId: "k-3", keyEpoch: 5, device: "d-laptop" };
+      const out = {};
+      out.patch = await msg(async () => { if (hx(await e2e.openPatch(k, place, await e2e.sealPatch(k, place, pay))) !== hx(pay)) throw new Error("patch round trip differs"); });
+      out.presence = await msg(async () => { if (hx(await e2e.openPresence(k, pres, await e2e.sealPresence(k, pres, pay))) !== hx(pay)) throw new Error("presence round trip differs"); });
+      return out;
+    })()`);
+    ok(r.patch === "ok" && r.presence === "ok", "DP-1: in the browser, a document patch and a presence message each seal and open back to their bytes", r);
   }
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e));

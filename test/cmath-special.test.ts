@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 // cmath as CPython's Modules/cmathmodule.c: the special-value tables for
 // infinite and NaN parts, the large-argument formulas (atan(1e308) is pi/2,
 // tan(1000j) is 1j), the signed zeros of tan and tanh, and errno raised as
-// ValueError or OverflowError (sagebrush-astra's CORR-ABC-3, -4, -5).
+// ValueError or OverflowError (the correctness review's CORR-ABC-3, -4, -5).
 // test/cmath_special_cases.py; its expected output, .out, is CPython 3.14's.
 const TEST = __dirname + "/../../test/";
 const CLI = __dirname + "/../src/cli.js";

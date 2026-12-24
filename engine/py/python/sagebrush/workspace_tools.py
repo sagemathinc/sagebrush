@@ -51,12 +51,12 @@ NOT_GRANTED_TEXT = ("The person's Sagebrush page is connected but hasn't allowed
 
 
 _SCHEMA_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "workspace_schema.json")
-#: the verbs, their parameters and the protocol's limits: board's
+#: the verbs, their parameters and the protocol's limits, from
 #: web/workspace/schema.json (written by web/workspace/verbs.ts), copied here
 #: by scripts/sync-python-package.sh, whose --check fails when they differ
 #: the JSON Schema keywords _check enforces, and those that only describe;
 #: a schema with any other keyword is refused when it is loaded, so that an
-#: assertion this server doesn't know is never silently skipped (daybreak2)
+#: assertion this server doesn't know is never silently skipped (the hardening review)
 ASSERTIONS = {"type", "properties", "required", "additionalProperties", "minLength", "maxLength", "pattern", "minimum", "oneOf", "enum", "items", "minItems", "maxItems"}
 METADATA = {"description", "title", "$comment", "$schema", "default", "examples"}
 TYPES = {"object", "string", "integer", "boolean", "array"}
@@ -459,6 +459,16 @@ def validate_result(verb, result):
     if verb == "read":
         out["rev"] = _rev(result.get("rev"), "a rev")
         out["content"] = _content_in(result.get("content"))
+        # Keep the document intact for a write back, including any imported Jupyter counts.
+        doc = out["content"].get("json")
+        if out["entry"]["kind"] == "notebook" and isinstance(doc, dict) and isinstance(doc.get("cells"), list):
+            out["cell_numbers"] = []
+            n = 0
+            for cell in doc["cells"]:
+                code = isinstance(cell, dict) and cell.get("type", cell.get("cell_type", "code")) == "code"
+                if code:
+                    n += 1
+                out["cell_numbers"].append(n if code else None)
     elif verb == "write":
         out["rev"] = _rev(result.get("rev"), "a rev")
     return out
@@ -539,7 +549,7 @@ def _run_parts(verb, out):
         for c in out["cells"]:
             if not (isinstance(c, dict) and isinstance(c.get("index"), int) and not isinstance(c.get("index"), bool) and isinstance(c.get("status"), str)):
                 raise PageError("protocol", "the page's run_notebook result has a cell that is not {index, status, out?, images?}")
-            cell = {"index": c["index"], "status": c["status"]}
+            cell = {"index": c["index"], "n": len(cells) + 1, "status": c["status"]}
             if isinstance(c.get("out"), str):
                 cell["out"] = c["out"]
             im = c.get("images")
@@ -628,6 +638,8 @@ def _summary(verb, args, result):
         if c.get("encoding") == "utf-8":
             return c["text"]
         if c.get("encoding") == "json":
+            if "cell_numbers" in result:
+                return json.dumps({**c["json"], "cell_numbers": result["cell_numbers"]}, ensure_ascii=False)
             return json.dumps(c["json"], ensure_ascii=False)
         return "(%d bytes of binary data, base64 in structuredContent)" % c.get("size", 0)
     if verb == "history":
@@ -643,7 +655,7 @@ def _summary(verb, args, result):
 OUTPUT_SCHEMA = {
     "type": "object",
     "properties": {
-        "result": {"description": "the verb's result: {entries, more?, cursor?} for list; {entry} for stat and the changes; {entry, rev, content} for read; {versions, more?, cursor?} for history; {content} for version; for the runs {ok, ended, ms?, inputHash?, reason?, refused?, truncated?} and, for run_notebook, {saved?, cells?: [{index, status, out?, images?: {count, bytes}}]}, for run_file {exit?, stdout?, stderr?}, for latex_build {report?, sagetex?, overflow?, pages?: [{n, w, h, png}]}; {stopped} for run_stop"},
+        "result": {"description": "the verb's result: {entries, more?, cursor?} for list; {entry} for stat and the changes; {entry, rev, content, cell_numbers?} for read (one number per notebook cell, null for text cells); {versions, more?, cursor?} for history; {content} for version; for the runs {ok, ended, ms?, inputHash?, reason?, refused?, truncated?} and, for run_notebook, {saved?, cells?: [{index, n (one-based code cell number), status, out?, images?: {count, bytes}}]}, for run_file {exit?, stdout?, stderr?}, for latex_build {report?, sagetex?, overflow?, pages?: [{n, w, h, png}]}; {stopped} for run_stop"},
         "error": {
             "description": "null, or {code, message, current?, retryAfterMs?}: code is invalid, exists, missing, conflict (current: the version now there), limit, storage, not_connected or protocol",
         },

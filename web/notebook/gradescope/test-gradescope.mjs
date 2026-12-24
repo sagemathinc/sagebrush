@@ -35,11 +35,14 @@ ok(J(s.sections.map((x) => x.cells.map((c) => c.id))) === J([["c", "d", "e"], ["
 const s2 = sections(nb, [{ id: "q2", title: "Q2", cell: "f", pages: 1 }, { id: "q1", title: "Q1", cell: "c", pages: 1 }, { id: "q9", title: "Q9", cell: "gone", pages: 1 }]);
 ok(J(s2.sections.map((x) => [x.exercise.id, x.cells.map((c) => c.id)])) === J([["q2", ["f", "g", "h"]], ["q1", ["c", "d", "e"]]]) && J(s2.missing.map((e) => e.id)) === J(["q9"]), "ranges follow the notebook's order; the outline's order is kept; a missing first cell is reported, not dropped");
 
-// ---- the outline in the metadata: strict
+// ---- the outline in the metadata (metadata.gradescope; Sagebrush's earlier metadata.sagebrush.gradescope still read)
 const good = { v: 1, paper: "letter", exercises: [{ id: "exercise-1", title: "Exercise 1", cell: "c", pages: 2 }, { id: "exercise-2", title: "Exercise 2", cell: "f", pages: 1 }] };
-ok(J(readOutline({ sagebrush: { gradescope: good } })) === J(good) && readOutline({}) === null && readOutline(undefined) === null, "a good outline is read; none is null");
+const other = { ...good, paper: "a4" };
+ok(J(readOutline({ gradescope: good })) === J(good) && readOutline({}) === null && readOutline(undefined) === null, "a good outline is read; none is null");
+ok(J(readOutline({ sagebrush: { gradescope: good } })) === J(good), "the earlier key alone is read");
+ok(J(readOutline({ gradescope: other, sagebrush: { gradescope: good } })) === J(other), "both keys: the neutral one wins");
+ok(J(readOutline({ gradescope: { ...good, later: 1, exercises: [{ ...good.exercises[0], points: 5 }, good.exercises[1]] } })) === J(good), "unknown fields are ignored on reading, not refused");
 const badOnes = [
-  [{ ...good, extra: 1 }, "an unknown field"],
   [{ ...good, v: 2 }, "an unknown version"],
   [{ ...good, paper: "legal" }, "an unknown paper"],
   [{ ...good, exercises: [] }, "no exercises"],
@@ -48,16 +51,32 @@ const badOnes = [
   [{ ...good, exercises: [{ ...good.exercises[0], pages: 1.5 }] }, "a fractional budget"],
   [{ ...good, exercises: [good.exercises[0], { ...good.exercises[1], id: "exercise-1" }] }, "a repeated id"],
   [{ ...good, exercises: [good.exercises[0], { ...good.exercises[1], cell: "c" }] }, "a repeated first cell"],
-  [{ ...good, exercises: [{ ...good.exercises[0], note: "x" }] }, "an unknown exercise field"],
   [{ ...good, exercises: [{ ...good.exercises[0], id: "Ex 1" }] }, "an id that isn't lower-case letters, digits and dashes"],
 ];
-for (const [o, why] of badOnes) ok("error" in (readOutline({ sagebrush: { gradescope: o } }) ?? {}), `refused: ${why}`);
+for (const [o, why] of badOnes) ok("error" in (readOutline({ gradescope: o }) ?? {}), `refused: ${why}`);
+ok(/unknown version/.test(readOutline({ gradescope: { ...good, v: 2 } }).error), "an unknown version says so");
 const meta = { kernelspec: { name: "python3" }, sagebrush: { reproducible: true } };
 const stored = withOutline(meta, good);
-ok(J(stored.kernelspec) === J(meta.kernelspec) && stored.sagebrush.reproducible === true && J(stored.sagebrush.gradescope) === J(good) && meta.sagebrush.gradescope === undefined, "storing keeps the rest of the metadata and doesn't change the original");
-ok(withOutline(stored, null).sagebrush.gradescope === undefined && withOutline(stored, null).sagebrush.reproducible === true, "removing it leaves the rest");
-ok(outlineFor({ cells: nb, metadata: { sagebrush: { gradescope: good } } }).source === "saved", "a saved outline is used");
-const det = outlineFor({ cells: nb, metadata: { sagebrush: { gradescope: { v: 9 } } } });
+ok(J(stored.kernelspec) === J(meta.kernelspec) && stored.sagebrush.reproducible === true && J(stored.gradescope) === J(good) && meta.gradescope === undefined, "storing writes metadata.gradescope, keeps the rest and doesn't change the original");
+ok(withOutline(stored, null).gradescope === undefined && withOutline(stored, null).sagebrush.reproducible === true, "removing it leaves the rest");
+const earlier = { sagebrush: { gradescope: good, reproducible: true } };
+const moved = withOutline(earlier, other);
+ok(J(moved.gradescope) === J(other) && moved.sagebrush.gradescope === undefined && moved.sagebrush.reproducible === true, "rewriting moves it from the earlier key, which is removed");
+ok(!("sagebrush" in withOutline({ sagebrush: { gradescope: good } }, other)), "...and sagebrush with it when nothing else was in it");
+ok(!("sagebrush" in withOutline({ sagebrush: { gradescope: good } }, null)), "removing an outline removes the earlier key too");
+ok(J(withOutline({ sagebrush: {} }, good).sagebrush) === "{}", "an unrelated empty sagebrush is left alone");
+const kept = withOutline({ gradescope: { ...good, later: 1, exercises: [{ ...good.exercises[0], points: 5 }, good.exercises[1]] } }, { ...good, paper: "a4" });
+ok(kept.gradescope.later === 1 && kept.gradescope.exercises[0].points === 5 && kept.gradescope.paper === "a4" && kept.gradescope.exercises[1].points === undefined, "rewriting keeps unknown fields: the outline's, and each exercise's");
+// (headings renumbered and the outline found again: the ids follow the headings, the extra fields follow the first cells)
+const two = { v: 1, paper: "letter", exercises: [{ id: "exercise-1", title: "Add", cell: "a", pages: 1, points: 10 }, { id: "exercise-2", title: "Subtract", cell: "s", pages: 1, points: 20 }] };
+const renumbered = withOutline({ gradescope: two }, { v: 1, paper: "letter", exercises: [{ id: "exercise-1", title: "Subtract", cell: "s", pages: 1 }, { id: "exercise-2", title: "Add", cell: "a", pages: 1 }] });
+ok(J(renumbered.gradescope.exercises.map((e) => [e.title, e.cell, e.points])) === J([["Subtract", "s", 20], ["Add", "a", 10]]), "an exercise's extra fields follow its first cell, not its id or its place: " + J(renumbered.gradescope.exercises));
+const moved2 = withOutline({ gradescope: two }, { v: 1, paper: "letter", exercises: [{ id: "exercise-2", title: "Subtract", cell: "s2", pages: 1 }] });
+ok(moved2.gradescope.exercises[0].points === 20, "...and its id when its first cell changed");
+const inserted = withOutline({ gradescope: { ...two, exercises: [two.exercises[0]] } }, { v: 1, paper: "letter", exercises: [{ id: "exercise-1", title: "Warm up", cell: "w", pages: 1 }, { id: "exercise-2", title: "Add", cell: "a", pages: 1 }] });
+ok(J(inserted.gradescope.exercises.map((e) => [e.title, e.points])) === J([["Warm up", undefined], ["Add", 10]]), "...but not the id of an exercise still there: one inserted above doesn't take the next one's fields: " + J(inserted.gradescope.exercises));
+ok(outlineFor({ cells: nb, metadata: { gradescope: good } }).source === "saved" && outlineFor({ cells: nb, metadata: { sagebrush: { gradescope: good } } }).source === "saved", "a saved outline is used, under either key");
+const det = outlineFor({ cells: nb, metadata: { gradescope: { v: 9 } } });
 ok(det.source === "detected" && det.outline.paper === "letter" && det.outline.exercises.length === 3 && /unknown version/.test(det.error), "a broken saved outline: detected instead, and the reason kept to show");
 ok(outlineFor({ cells: [md("a", "Intro"), code("b")] }).source === "none", "no exercises anywhere: none");
 

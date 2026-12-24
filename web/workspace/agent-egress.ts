@@ -75,7 +75,7 @@ export function turnInputOf(eg: Egress, a: unknown): { origin: string } | { prov
 export function visible(s: string): string {
   return s.replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, (c) => `\\u{${c.charCodeAt(0).toString(16).padStart(4, "0")}}`);
 }
-/** A web card's words and buttons, from its checked request (astra's copy): `turn`, whether the "for this turn"
+/** A web card's words and buttons, from its checked request (the correctness review's copy): `turn`, whether the "for this turn"
  *  button is offered. */
 export function egressText(eg: Egress | "bad", turn: boolean): { title: string; body: string; summary: string; reason?: string; buttons: "deny" | "two" | "three"; allow: string; turnLabel?: string } {
   if (eg === "bad") return { title: "The agent asked to use the web, in a form this page can't show", body: "Only Deny is offered.", summary: "", buttons: "deny", allow: "" };
@@ -186,10 +186,15 @@ export function hostOk(host: string): boolean {
   try { return new URL("https://" + uni.join(".") + "/").hostname === host; } catch { return false; }
 }
 
+/** Whether a row's tool is one of the web tools, whose words are withheld (webSummary). */
+export const isWebTool = (name: unknown): boolean => name === WEB_FETCH || name === "web_fetch" || name === WEB_SEARCH;
+
 /** A web tool's row summary as the page keeps it: the fetch's origin and path, the search's provider, each only in
  *  the form the agent sends; anything else is replaced by a fixed label, and nothing of it is kept. Other tools' rows
  *  are kept as they are. */
-export function webSummary(name: unknown, summary: unknown): string | undefined {
+export function webSummary(name: unknown, summary: unknown, tool?: unknown): string | undefined {
+  // (an event may name only the tool)
+  if (!isWebTool(name) && isWebTool(tool)) name = tool;
   const s = typeof summary === "string" ? summary : undefined;
   if (name === WEB_FETCH || name === "web_fetch") {
     const m = s === undefined ? null : /^(https:\/\/[^/]*)(\/.*)$/s.exec(s);

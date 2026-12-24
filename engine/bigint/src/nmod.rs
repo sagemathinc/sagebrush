@@ -134,18 +134,26 @@ impl Modulus {
 
     /// The inverse of a mod n, if gcd(a, n) = 1.
     pub fn inv(&self, a: u64) -> Option<u64> {
+        self.inv_steps(a).0
+    }
+
+    /// [`Modulus::inv`] and the number of its Euclid quotient steps (for
+    /// metered callers to charge).
+    pub fn inv_steps(&self, a: u64) -> (Option<u64>, u64) {
         // remainders as u64 (64-bit division), cofactors as i128
         let (mut r0, mut r1) = (self.n, self.reduce(a));
         let (mut s0, mut s1) = (0i128, 1i128);
+        let mut steps = 0;
         while r1 != 0 {
             let q = r0 / r1;
             (r0, r1) = (r1, r0 - q * r1);
             (s0, s1) = (s1, s0 - q as i128 * s1);
+            steps += 1;
         }
         if r0 != 1 {
-            return None;
+            return (None, steps);
         }
-        Some(s0.rem_euclid(self.n as i128) as u64)
+        (Some(s0.rem_euclid(self.n as i128) as u64), steps)
     }
 
     /// A signed integer mod n.
@@ -179,6 +187,17 @@ pub fn shoup(w: u64, n: u64) -> u64 {
 /// [0, 2n) (n < 2^63).
 #[inline(always)]
 pub fn mul_shoup_lazy(a: u64, w: u64, wp: u64, n: u64) -> u64 {
+    // On wasm the u128 product calls a software multiplier. Sum
+    // the four half-word products directly, carrying after each
+    // cross term (each sum is at most (2^32-1)^2 + 2^32-1).
+    #[cfg(target_arch = "wasm32")]
+    let q = {
+        let (al, ah) = (a as u32 as u64, a >> 32);
+        let (bl, bh) = (wp as u32 as u64, wp >> 32);
+        let c = ah * bl + ((al * bl) >> 32);
+        ah * bh + (c >> 32) + ((al * bh + c as u32 as u64) >> 32)
+    };
+    #[cfg(not(target_arch = "wasm32"))]
     let q = ((a as u128 * wp as u128) >> 64) as u64;
     a.wrapping_mul(w).wrapping_sub(q.wrapping_mul(n))
 }

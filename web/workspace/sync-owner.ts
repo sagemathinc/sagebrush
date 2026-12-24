@@ -30,9 +30,14 @@ import type { Workspace } from "./api";
 import { req } from "./db";
 import { SyncClient, realClock, type ClientOptions, type SyncStatus } from "./sync-client";
 import { confirmedIndex } from "./sync-confirmed";
+import { keptNow, watchKept } from "./sync-kept";
 import { accountHash } from "../sync-protocol/protocol";
 import { detectOldSync, OLD_SYNC_REASON, UNREADABLE_REASON, type OldSync } from "./sync-old";
 import { BLOCKED_LINE, resetSyncHere, type SyncBlocked } from "./sync-reset";
+import { e2eStart, CONTENT_SEALED, UNREADABLE as E2E_UNREADABLE, type E2EStart } from "./sync-e2e";
+
+/** The owner's options: the client's, and how it decides whether sync runs end to end (sync-e2e.ts; tests give theirs). */
+export type OwnerOptions = ClientOptions & { e2eStart?: () => Promise<E2EStart> };
 
 export const STATUS_PUB = {
   /** status messages at most this often (one slot) */
@@ -56,6 +61,8 @@ export const OWNER = {
 /** The production client: always with the confirmed index (step 4's onIndex), so a namespace's first sync adopts
  * the local tree and other devices' changes are applied (CORR-STEP5-4). */
 export function startSync(w: Workspace, opts: ClientOptions = {}): SyncClient {
+  // (never an end-to-end client while it would send file contents and notebooks' patches as they are: sync-e2e.ts)
+  if (opts.e2e && !CONTENT_SEALED) throw new Error("sync: end-to-end sync of file contents isn't built yet");
   return new SyncClient(w, { onIndex: confirmedIndex(w), ...opts });
 }
 
@@ -72,7 +79,7 @@ type Life = { ns: string; epoch: number };
 
 export class SyncOwner {
   /** The owner of `w` (one per Workspace). */
-  static of(w: Workspace, opts: ClientOptions = {}): SyncOwner {
+  static of(w: Workspace, opts: OwnerOptions = {}): SyncOwner {
     let o = owners.get(w);
     if (!o) owners.set(w, (o = new SyncOwner(w, opts)));
     return o;
@@ -100,6 +107,9 @@ export class SyncOwner {
   private unsent = 0;
   private unsentMore = false;
   private unwatch: (() => void) | null = null;
+  // (a first visit's notebooks kept off sync, watched in every tab; how many should sync and couldn't be let yet)
+  private unkept: (() => void) | null = null;
+  private stuck = 0;
   private counting: Promise<void> | null = null;
   private countAgain = false;
   // (the next read, scheduled after one that stopped at UNSENT.visit)
@@ -126,7 +136,7 @@ export class SyncOwner {
   /** (tests) what the holder side did */
   readonly stats = { published: 0, asks: 0, suppressed: 0, reconciles: 0, retries: 0, unsentReads: 0, unsentVisited: 0, unsentMostRead: 0 };
 
-  private constructor(readonly w: Workspace, private opts: ClientOptions) {}
+  private constructor(readonly w: Workspace, private opts: OwnerOptions) {}
 
   /** `f()` whenever what the foot shows may have changed; returns how to stop. */
   onChange(f: () => void): () => void {
@@ -142,7 +152,8 @@ export class SyncOwner {
     const h = this.holder;
     const v: { from: "holder" | "own"; s: Snapshot } = this.life && h?.snapshot && this.lockHeld && !this.isHolder() ? { from: "holder", s: h.snapshot } : { from: "own", s: this.own };
     // (this browser's changes not sent, whoever's snapshot is shown: the database is the same)
-    if (this.unsent > 0 || this.unsentMore) v.s = { ...v.s, unsent: this.unsent, ...(this.unsentMore ? { unsentMore: true } : {}) };
+    const unsent = this.unsent + (this.leaseNs ? this.stuck : 0);
+    if (unsent > 0 || this.unsentMore) v.s = { ...v.s, unsent, ...(this.unsentMore ? { unsentMore: true } : {}) };
     return v;
   }
   /** Counts this browser's changes not sent (the outbox's records and the ops past the scan watermark), and says so
@@ -211,6 +222,7 @@ export class SyncOwner {
   start(): this {
     this.suspended = false;
     this.openLife();
+    this.watchFirst();
     if (!this.unwatch) this.unwatch = this.w.watch(() => void this.recount());
     if (!this.unhook && typeof addEventListener === "function") {
       const hide = () => this.suspend();
@@ -243,6 +255,8 @@ export class SyncOwner {
     if (this.countOn) clearTimeout(this.countOn);
     this.countOn = null;
     void this.stopClient();
+    this.unkept?.();
+    this.unkept = null;
     this.closeStatus();
     try { this.lifeCh?.close(); } catch {}
     this.lifeCh = null;
@@ -251,6 +265,7 @@ export class SyncOwner {
   resume() {
     this.suspended = false;
     this.openLife();
+    this.watchFirst();
     void this.reconcile();
   }
   /** Ends it (tests, the page closing the workspace): suspended and unhooked. */
@@ -270,6 +285,14 @@ export class SyncOwner {
     void this.reconcile();
   }
 
+  /** The account's keys when its sync is end to end: the key provider of the client this owner started sealed (its
+   * start decided by sync-e2e.ts), or the one it was given (tests); else null. Read when a page makes its DocSync
+   * (doc-keys.ts pageDocKeys), after the owner's client runs, never at page load. */
+  e2eKeys(): NonNullable<ClientOptions["e2e"]>["keys"] | null {
+    return this.started?.keys ?? this.opts.e2e?.keys ?? null;
+  }
+  // (the sealing module and key provider of the client started sealed, kept from its start; null for a plain one)
+  private started: NonNullable<ClientOptions["e2e"]> | null = null;
   /** (sync 2c-3, DEV's switch: web/workspace/doc-sync-switch.ts) notebooks' contents on this page's connection:
    * every client made from now on carries `docs`, and one running now is made again with it (its new connection's
    * welcome then connects it). */
@@ -283,6 +306,8 @@ export class SyncOwner {
     const s = (this.opts.docs as { stopped?: ReadonlyMap<string, unknown> } | undefined)?.stopped;
     return s instanceof Map ? [...s.keys()] : [];
   }
+  /** The notebooks kept off sync here (sync-kept.ts): nothing of theirs waits to be sent. */
+  keptDocs(): Promise<string[]> { return keptNow(this.w); }
   /** Whether this page's sync client runs, waiting up to `ms` for one to start (the switch's third condition). */
   clientRunning(ms = 20_000): Promise<boolean> {
     if (this.client) return Promise.resolve(true);
@@ -297,6 +322,14 @@ export class SyncOwner {
     });
   }
 
+  /** (sync-kept.ts) Watches the notebooks kept off sync; one let go has its contents sent, if this tab connects. */
+  private watchFirst() {
+    this.unkept ??= watchKept(this.w, (ref) => this.opts.docs?.kick(ref), (n) => {
+      if (n === this.stuck) return;
+      this.stuck = n;
+      this.changed();
+    });
+  }
   private openLife() {
     if (this.lifeCh || typeof BroadcastChannel !== "function") return;
     this.lifeCh = new BroadcastChannel("sagebrush-sync-life:" + this.w.ws.name);
@@ -429,8 +462,22 @@ export class SyncOwner {
       return;
     }
     const l = d;
+    // (end to end or not, decided before the client starts: an account whose index is sealed never gets a plain client,
+    // and one this browser can't sync (no device here, a refused chain, the keys unreadable) shows why, with no client)
+    const { e2eStart: decide, ...clientOpts } = this.opts;
+    const start = await this.decideStart(l, decide);
+    if (this.suspended || this.life !== l) return;
+    if (start.kind === "blocked") {
+      this.started = null;
+      this.own = { ...(await this.offView()), reason: start.reason };
+      this.changed();
+      if (start.retry) this.later();
+      return;
+    }
+    this.started = start.kind === "sealed" ? start.e2e : null;
     const c = startSync(this.w, {
-      ...this.opts,
+      ...clientOpts,
+      ...(start.kind === "sealed" ? { e2e: start.e2e } : {}),
       lifecycle: { ns: l.ns, epoch: l.epoch, fence: () => this.holds(l) },
       onLease: (lease) => this.becameHolder(l, lease.gen),
       onRelease: () => this.demote(),
@@ -457,6 +504,19 @@ export class SyncOwner {
       }
     });
     this.ask();
+  }
+  /** How the client starts for `l` (sync-e2e.ts; its account's hash keys this browser's mark), through the owner's
+   * fetch and origin; a decision that hangs (the mark's read, the chain's, the chunk's, the device's load) is given up
+   * after OWNER.askMs as unreadable, so tried again later. */
+  private async decideStart(l: Life, decide?: () => Promise<E2EStart>): Promise<E2EStart> {
+    const f = this.opts.fetch ?? globalThis.fetch.bind(globalThis), origin = this.opts.origin ?? location.origin;
+    let cancel = () => {};
+    const late = new Promise<E2EStart>((res) => { cancel = (this.opts.clock ?? realClock).after(OWNER.askMs, () => res({ kind: "blocked", reason: E2E_UNREADABLE, retry: true })); });
+    try {
+      return await Promise.race([(decide ?? (() => e2eStart({ hash: l.ns.split(":")[0], get: (p) => f(origin + p, { credentials: "same-origin" }) })))(), late]);
+    } finally {
+      cancel();
+    }
   }
   /** Whether the session's account is the namespace's (its hash, the namespace's first part): "unknown" when it
    * couldn't be asked (the fetch threw, a 5xx, a 429); a 401, a 403 or another account is a final "no". */
@@ -579,7 +639,7 @@ export class SyncOwner {
     }
   }
   /** No longer the holder (the lock let go, or a newer holder announced): its token and pending publication dropped, so
-   * nothing more is published under it, and the foot follows the current holder (astra3's CORR-PR130-2).  The client
+   * nothing more is published under it, and the foot follows the current holder (the correctness review's CORR-PR130-2).  The client
    * stays: it may take the lock again, through its lifecycle fence. */
   private demote() {
     if (!this.gen) return;
@@ -641,7 +701,7 @@ export class SyncOwner {
 const snap = (s: SyncStatus, limit: SyncOwner["limit"]): Snapshot => ({ state: s.state, ...(s.waiting !== undefined ? { waiting: s.waiting } : {}), ...(s.reason ? { reason: s.reason } : {}), ...(s.message ? { message: s.message } : {}), ...(s.lastSynced ? { lastSynced: s.lastSynced } : {}), ...(s.resumesAt ? { resumesAt: s.resumesAt } : {}), ...(s.full ? { full: true } : {}), ...(limit ? { limit } : {}), ...(s.ready?.length ? { ready: s.ready } : {}), ...(s.stuck ? { stuck: true } : {}) });
 const utf8 = (m: unknown) => new TextEncoder().encode(JSON.stringify(m)).length;
 /** The status message as published: within STATUS_PUB.maxBytes serialized, UTF-8, the whole message measured, its
- * envelope included (daybreak3's TEST-PR130-2-R2).  The snapshot's reason is shortened by code points (never a half
+ * envelope included (the hardening review's TEST-PR130-2-R2).  The snapshot's reason is shortened by code points (never a half
  * surrogate pair) to the longest that fits; then, if it must, syncReady's answers are dropped oldest first (READY.tokens
  * of them, each 12 characters); without those two every field is bounded, and the message fits. */
 export function statusMessage(ns: string, epoch: number, gen: number, rev: number, s: Snapshot): StatusMsg {

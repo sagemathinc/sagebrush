@@ -31,7 +31,7 @@ export type ShellOutcome =
   | { rejected: { message: string; refusal: string | null }; output?: OutputCount }
   | { limit: { key: ModuleLimitKey; value: number } };
 /**
- * Step 3 (host level 3): the module's own count of a result (r8c E2, @sagebrush's output_bytes ruling C with astra5's
+ * Step 3 (host level 3): the module's own count of a result (r8c E2, the coordinator's output_bytes ruling C with the correctness review's
  * conditions): `producedBytes`, the whole result's UTF-8 size (stdout then stderr); `deliveredBytes`, the size of the
  * prefix it sent, within the invocation's allowance and the fixed backstop; `exceeded`, its flag that the result
  * passed the allowance; `truncated`, that it passed only the backstop (an ordinary result's prefix, never typed).
@@ -307,7 +307,7 @@ export async function startShell(S: string, at: string | URL = "./", { signal }:
     else if (name === "shell.configured" && !startup && configuring) {
       const c = configuring;
       const lim = payload?.limits;
-      // (r2, astra5 B3-A5-1: the waiter is settled on every path; a malformed answer closes the shell, and close()
+      // (r2, the correctness review B3-A5-1: the waiter is settled on every path; a malformed answer closes the shell, and close()
       // rejects the waiter, which is still set then, so neither configure() nor the host's start is left waiting)
       if (typeof payload?.error === "string") {
         configuring = null;

@@ -57,9 +57,9 @@ for tag, f in [("-1", lambda: np.tile(a, -1)), ("(2, -1)", lambda: np.tile(m, (2
                ("np.array([2, 2])", lambda: np.tile(a, np.array([2, 2])))]:
     show("tile " + tag, f)
 # (an empty input with a negative count: NumPy only reshapes, a negative length being its one unknown dimension;
-# grader's A8 cases first)
+# the test review's A8 cases first)
 for s, r in [((0, 3), (1, -1)), ((3, 0), (-2, 1)), ((0, 3), (-1, 1)), ((0, 3), (1, -2)), ((0, 2, 3), (1, 1, -1)),
              ((0, 2, 3), (1, -1, 1)), ((0, 2, 3), (1, -1, -1)), ((2, 0), (-1, -1)), ((2, 0, 3), (-1, 1, 1)),
              ((0, 3), (2, -1)), ((0,), (-1,)), ((0, 5), (-1, -1)), ((4, 0), (1, -3)), ((0, 3), (-1,)), ((0, 3), (3, 1, -1)),
-             ((0, 3), (-1, 2)), ((2, 0), (3, -1)), ((0,), (2, -1))]:  # (other counts not 1: grader A13)
+             ((0, 3), (-1, 2)), ((2, 0), (3, -1)), ((0,), (2, -1))]:  # (other counts not 1: the test review A13)
     show("tile zeros%r x %r" % (s, r), lambda: np.tile(np.zeros(s), r))

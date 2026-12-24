@@ -103,7 +103,7 @@ def main():
     poly = lambda R, cs: recorded(m._MFFPoly(R, R.P(cs)))
 
     # Magma: descent from GF(2^20) to GF(4): two scans of every coefficient,
-    # the count's and the move's (both charged before either: daybreak2
+    # the count's and the move's (both charged before either: the hardening review
     # LIMIT-F3-1, LIMIT-F4PLAN-2), then a discrete log for each one outside
     # the prime field
     f = poly(RK, [K(1), g, K(1)])
@@ -124,7 +124,7 @@ def main():
     f = poly(RF, [F(1), a, F(1)])
     cost, _ = S.change_cost(F, G, 3, ValueError)
     at(cost, "Magma embedding GF(4) -> GF(16)", lambda: m.ChangeRing(f, M16))
-    # into the same field: a copy, a word each (daybreak2 LIMIT-F3-2)
+    # into the same field: a copy, a word each (the hardening review LIMIT-F3-2)
     at(3, "Magma GF(4) -> GF(4)", lambda: m.ChangeRing(f, MF))
     # to the rationals: a word each, the test for nonzero; then Magma's error
     at(3, "Magma GF(4) -> Q", lambda: m.ChangeRing(f, m._QQ))

@@ -24,24 +24,27 @@
 //
 // There is no verb that empties Trash or removes contents for good: only a
 // person does that, from the file browser (§2.4, §8.2).
-import { docValue } from "./notebook-form";
+import { docValue, hasRawAttachments } from "./notebook-form";
 import { BRANCHES, BRANCH_KEY, BRANCH_HASH_KEY, BRANCH_LIMITS, BRANCH_NAME, branchCopy, branchRefusal, BranchStop, BRANCH_REVIEW_KEY, BRANCH_RUNS_KEY, mergeRun, type BranchAt, type BranchCanon, type BranchRecord, type BranchReview, type BranchRun, type BranchRuns, type BranchSource } from "./branch-rules";
 import { TERM_KEPT_KEY, keepable, termKeptOf, type TermKept } from "./term-kept";
 import { inTx, req, hex, openWorkspaceDb, WS_DB, type JournalState, type OpenInfo } from "./db";
 import { best, decide, newer, placeOf, readLocal, readOpfs, resolveReset, writeLocal, writeOpfs, type Held, type Place, type ResetKind, type State, type Witness } from "./witness";
 import { TRASH, PathError, freePath, join, kindOf, nameOf, normPath, parentOf, splitExt, within, type Kind } from "./paths";
-import { IdbStore, bytesHash, openDb as openMainDb, openHistoryDb, openBoardHistoryDb, FENCE, deleteNotebookRecord } from "../notebook/stores.js";
+import { IdbStore, heldFor, bytesHash, openDb as openMainDb, openHistoryDb, openBoardHistoryDb, FENCE, deleteNotebookRecord, tellAcked } from "../notebook/stores.js";
 import { dropRows } from "../notebook/journal-rows.js";
 import { SYNC_NB } from "../notebook/sync-rows.js";
 import { isBoard } from "../board/doc";
-import { fromNbformat, kernelMode, withCellIds } from "../notebook/nbformat.js";
+import { copyBoardPictures, filePictureNames, type PictureFile, type PictureKeep } from "./board-pictures";
+import { fitCells, fromNbformat, kernelMode, withCellIds } from "../notebook/nbformat.js";
 import { reserve, tryReserve, type Release } from "./reserve";
-import { lowestWatermark } from "./sync-outbox";
-import { syncState as ledgerState, waitSync as ledgerWait, type SyncAnswer, type SyncLevel, type WaitResult } from "./sync-ledger";
+import { keptIn, putKept } from "./sync-kept-list";
+import { lowestWatermark, syncState as ledgerState, waitSync as ledgerWait, type SyncAnswer, type SyncLevel, type WaitResult } from "./sync-ledger";
 import { entriesOf, fenceCheck, physicalOf, busyError, dropView, rewriting, under, D11, RW, FENCE_READ, STAGE, type ERecord } from "./sync-rewrite";
 import { noteToken, chainOf, HIST_STORES, type Chain } from "../history/tokens";
+import { authorOf, type Author, type Step } from "./author";
 import { BLOB_STORES, BlobError, blobPresent, inBlobReset, readBlob } from "./blobs";
-import { VDUE, VOVER, PINS, SYNC_STORES, RELEASE_STORES, noteChange, pinOfCurrent, charge, release, collapse, scheduleClean, capNow, liveLease, pinTotal, epochOf, finishBackfillFor, afterReleases, GONE, filePage, type Pin } from "./sync-pins";
+import type { NoRooms } from "./sync-fetch";
+import { VDUE, VOVER, PINS, SYNC_STORES, RELEASE_STORES, noteChange, unsentOf, pinOfCurrent, charge, release, collapse, scheduleClean, capNow, liveLease, pinTotal, epochOf, finishBackfillFor, afterReleases, GONE, filePage, type Pin } from "./sync-pins";
 
 export type Entry = {
   path: string;
@@ -101,9 +104,11 @@ export type Entry = {
   /** a data file listed from the server: the SHA-256 whose bytes are to be fetched (the fetch queue, index byFetch:
    * design/sync-client.md L1); gone once they are installed, or once the file is written here */
   fetch?: string;
+  /** …the size of the bytes it still has here, which the download replaces (#23025); none here, not there */
+  had?: number;
   /** a data file whose bytes couldn't be downloaded yet (B5): why, and when; `final` when it is set apart for good
    * (sync-fetch.ts finalize), else it is tried again; gone once they are installed or the server lists new bytes */
-  fetchFailed?: { why: string; at: number; final?: boolean };
+  fetchFailed?: { why: string; at: number; final?: boolean; /** (#23025) it waits for room to keep what this device has too: how often there was none, and when it is asked for next */ room?: { n: number; next: number } };
 };
 /** An op's identity as the op left it (design/sync-client.md §3): its identity, the folder it is in (that
  * folder's fid; null for the root, or for something put in Trash itself), its name, its kind, a data file's
@@ -141,7 +146,9 @@ export type OldBytes = { kind: "free" | "older" | "trash"; key: string; folder: 
 /** An earlier version of a data file (§2.5): its bytes are in versionBytes under `id`. */
 /** `pinned`: kept for sync, its bytes committed here and not yet decided (design/sync-client.md C2): exempt from
  * pruning, dropVersions and emptying Trash until its pin is released. */
-export type Version = { id?: number; fid: string; t: number; size: number; sha256: string; by: string; device: string; pinned?: boolean };
+/** `author`, `step` (S6): kept around an agent's write, the state just before it ("before") and its result ("after"),
+ * with who made it (author.ts); absent on every other version, and on every one kept before them. */
+export type Version = { id?: number; fid: string; t: number; size: number; sha256: string; by: string; device: string; pinned?: boolean; author?: Author; step?: Step };
 /** A version not kept for sync, in the store `prunable` (db.ts, version 5). */
 type Prunable = { fid: string; id: number; t: number; size: number };
 /** A board's row as any write but the journal's makes it: no journal envelope (its absence explicit; every raw write
@@ -237,7 +244,7 @@ export const BOARD_KEYS = {
 };
 // (dropVersions: files' versions dropped per transaction, and records per transaction when all go)
 /** dropVersions and emptyTrash's versions: at most DROP_PAGE records read a request, and DROP_REQUESTS requests a
- * transaction, each going on from the last id it looked at (a key range), never over a page again (astra's
+ * transaction, each going on from the last id it looked at (a key range), never over a page again (the correctness review's
  * CORR-E5C-3) */
 export const DROP_PAGE = 130, DROP_REQUESTS = 400;
 /** a save's own drops past the bytes (the rest by the cleanup) */
@@ -263,6 +270,8 @@ const CHANNEL = "sagebrush-workspace";
 const LOOKALIKE_GROUPS = 100, LOOKALIKE_MEMBERS = 10;
 /** The lookalike report's page of index rows (plan L2b). */
 const LOOKALIKE_PAGE = 500;
+/** (a test build only: web/build.ts SAGEBRUSH_TEST_HOOKS) whether the browser tests' seams are built in. */
+declare const __SB_TEST_HOOKS__: boolean | undefined;
 /** (tests only) the lookalike report's hook (window.__SB_LOOKALIKE_TEST__), inert unless a test page sets it. */
 type LookalikeTest = { deliver?(path: string): void; request?(kind: "getAll" | "count" | "cursor"): void; mark?(kind: "page" | "count" | "resume" | "value"): void; result?(r: unknown): void; afterCount?(k: string): void; countFor?(k: string, n: number): number };
 // (the stores a version is kept in, with the change that keeps it)
@@ -307,7 +316,7 @@ export type StaleStuck = { count: number; paths: { path: string; why: StaleWhy; 
 const STUCK_KEY = "staleStuck";
 /** A folder's share (Share folder, book links B2): the collection it was shared as, or a first upload's attempt
  * whose share isn't known yet (one of the two, never both), in meta by the folder's fid, which a rename keeps.  Per
- * browser: not exported or synced; a reset forgets it with the folder (@sagebrush's ruling on B2 design r1, Q1). */
+ * browser: not exported or synced; a reset forgets it with the folder (the coordinator's ruling on B2 design r1, Q1). */
 export type FolderShare = { share_id: string; share_attempt: null } | { share_id: null; share_attempt: string };
 const FOLDER_SHARE = "folder-share:";
 const isFolderShare = (x: any): x is FolderShare => !!x && typeof x === "object" && Object.keys(x).length === 2
@@ -380,7 +389,7 @@ function sinkOf(c: unknown): number[] | undefined {
  * transaction (branch-rules.ts: its root folder and that folder's record), for the agent's ownership check. */
 export type AdmitCheck = { op: AdmitOp; role: "target" | "source" | "destination" | "child"; path: string; entry: Entry | undefined; chain: Entry[]; branch?: BranchAt };
 export type AdmitOp = "stat" | "read" | "list" | "create" | "write" | "mkdir" | "rename" | "duplicate" | "remove" | "restore";
-/** A save's condition on another data file (chat plan PR 4b, N4: astra's and daybreak3's rulings): the file at `path`
+/** A save's condition on another data file (chat plan PR 4b, N4: the correctness review's and the hardening review's rulings): the file at `path`
  * still the one a run's snapshot read, its id, revision and bytes' SHA-256, checked in the save's own transaction with
  * both paths fenced. Only the run host passes one (runHost's putFile): no verb or option of the facade carries it. */
 export type SaveGuard = { path: string; fid: string; rev: number; sha256: string };
@@ -393,9 +402,11 @@ async function guardIn(tx: IDBTransaction, g: SaveGuard): Promise<void> {
   if (!cur || cur.kind !== "file" || cur.path !== q || cur.trashed || within(q, TRASH) || cur.missing || cur.fid !== g.fid || (cur.rev ?? 0) !== g.rev || typeof cur.sha256 !== "string" || cur.sha256 !== g.sha256) throw new WorkspaceError("conflict", `${q} changed`);
 }
 type Admitted = { admit?: (c: AdmitCheck) => void };
+/** `author` (S6): who an agent's write is by, given by its host (forAgent's `author`), never by the agent. */
+type Authored = { author?: Author };
 /** A page's own condition on remove() (B1, #447): `still`, asked holding the lock before anything moves (false, and
  * nothing is moved); `recheck`, asked again right before the move publishes (its commit, or a large move's
- * publication), after every other wait (false, and nothing is published, astra3's B1-R4-CODE-1); `pause`, a test seam
+ * publication), after every other wait (false, and nothing is published, the correctness review's B1-R4-CODE-1); `pause`, a test seam
  * at those two points (unset in production: the page passes it only when its test seam is armed). */
 export type TrashGate = { still?: () => boolean | Promise<boolean>; recheck?: () => boolean; pause?: (stage: "publishing:small" | "publishing:large") => Promise<void> };
 const pageMoved = () => new WorkspaceError("conflict", "the page changed meanwhile (a document in it was opened), so it wasn't moved to Trash");
@@ -456,15 +467,33 @@ export const FENCE_COUNTERS = ["unjournaledBytes", "unjournaledCount"] as const;
  * it throws, as a tab closed at that point would; `unopened` takes a store's database as one that couldn't be
  * opened. */
 export const JOURNAL_HOOK: { afterFence?: (db: string) => void; unopened?: (db: string) => boolean } = {};
-/** Records deleted per transaction by a reset's cleanup (daybreak2's L2 on 2a4e53a8: never one transaction
+/** A notebook's TimeTravel as an agent's write keeps versions in it (S6): `keep(doc, meta)` keeps `doc` as a version
+ * with `meta` (its author and step), resolving once it is stored, rejecting (with why) if it isn't (paused, refused,
+ * too large); `close()` once done. */
+export type AuthoredHistory = { keep(doc: unknown, meta: { author: Author; step: Step }): Promise<unknown>; fits?(from: unknown, doc: unknown, meta: { author: Author; step: Step }): boolean; missed?(doc: unknown, author: Author): void; close(): void };
+/** The page's (the history's classes are in its own bundle): the notebook `ref`'s TimeTravel, the page's own when it
+ * shows that notebook; null where there is none (no storage for it).  Unset: an agent's write of a notebook kept by
+ * this browser is refused, nothing written. */
+export const NB_HISTORY_HOOK: { open?: (ref: string, main: IDBDatabase) => Promise<AuthoredHistory | null> } = {};
+/** A notebook's journal store as an agent's write with no tab holding the notebook makes it (S6c): the page's (its
+ * classes are in its history bundle), a fresh one for each write, over the workspace's notebooks database `main` (the
+ * journal's JournalStore: acquire, load, loadRecord, recordingHolds, authorNext, save, release, history, patches).
+ * Unset: such a write is refused, nothing written. */
+export const NB_JOURNAL_HOOK: { store?: (main: IDBDatabase, ref: string) => Promise<any> } = {};
+// (agents' writes of one notebook kept by TimeTravel, one at a time in this tab: each one's before, write and after
+// together, so a second one's "before" is the first one's result, never a head read in between)
+const nbAuthoring = new Map<string, Promise<unknown>>();
+/** The operations read back for who last wrote a file (S6: the state before an agent's change, credited to them). */
+const LAST_WRITER_SCAN = 2000;
+/** Records deleted per transaction by a reset's cleanup (the hardening review's L2 on 2a4e53a8: never one transaction
  * over the whole workspace). */
 export const RESET_PAGE = 500;
 /** Records per transaction where values are files' bytes (up to 200 MB each): deleting them costs about the same
  * whatever their size (measured on Chrome 155: 50 records of 8 MiB in 14 ms, 500 of 64 B in 7 ms; the bytes'
- * own files are removed after), so a count bounds the page, kept smaller here (daybreak2's LIMIT-99B-1). */
+ * own files are removed after), so a count bounds the page, kept smaller here (the hardening review's LIMIT-99B-1). */
 export const RESET_BYTES_PAGE = 32;
 /** Bytes per page of files' bytes whose sizes are known (the index's, the versions'): with RESET_PAGE records at
- * most, so many small versions take few pages (daybreak2's LIMIT-0EE-2); those of unknown size, RESET_BYTES_PAGE. */
+ * most, so many small versions take few pages (the hardening review's LIMIT-0EE-2); those of unknown size, RESET_BYTES_PAGE. */
 export const RESET_PAGE_BYTES = 32 * 2 ** 20;
 /** localStorage keys removed per step of the old store's purge. */
 export const LOCAL_PAGE = 200;
@@ -498,7 +527,7 @@ const sameTrashed = (e: Entry, x: Entry) =>
   e.kind === x.kind && e.created === x.created && e.fid === x.fid && (e.kind === "file" || e.ref === x.ref) && e.trashed.from === x.trashed?.from;
 /** The bytes of a data file's contents as given (bytes, a buffer, or text). */
 // (bytes the caller gave, copied once, at the call, before anything is awaited: what is hashed is what is kept,
-// whatever the caller does with its buffer meanwhile (astra's CORR-9C2-1).  The copy is the engine's own: the
+// whatever the caller does with its buffer meanwhile (the correctness review's CORR-9C2-1).  The copy is the engine's own: the
 // view's buffer, offset and length read through %TypedArray%.prototype's getters, never the instance's, and
 // copied with %TypedArray%.prototype.set into a new Uint8Array, so no method or getter of the caller's (a
 // subclass's slice, set, subarray or buffer, a species) runs.  One copy, at most `max` bytes: larger is refused
@@ -556,7 +585,10 @@ class ToJournal { constructor(readonly ref: string) {} }
 /** The whole writes of notebooks a page may have under way at once (each holds its document until it ends). */
 export const NB_WRITES_MAX = 64;
 function nbDoc(content: unknown): unknown {
-  try { return fromNbformat(content); } catch (err) { throw new WorkspaceError("invalid", (err as Error)?.message ?? String(err)); }
+  try {
+    const doc = fromNbformat(content) as any, cells = fitCells(doc?.cells);
+    return cells === doc?.cells ? doc : { ...doc, cells };
+  } catch (err) { throw new WorkspaceError("invalid", (err as Error)?.message ?? String(err)); }
 }
 
 export class Workspace {
@@ -694,7 +726,7 @@ export class Workspace {
     // (called holding the lock, which orders writes within a generation; a fence is never replaced by an earlier
     // generation's, compared in the same transaction, so a stale tab can't put an older one back; one that can't
     // be written is never deleted (its absence would read as a database the workspace never had): its database is
-    // marked blocked instead, every write to it refused: astra's CORR-2A4-2 on 28f6511b.  The step, counted
+    // marked blocked instead, every write to it refused: the correctness review's CORR-2A4-2 on 28f6511b.  The step, counted
     // in meta, says which write it was)
     const s = this.durability.state;
     const phase = s === "confirmed" || s === "suspected" ? "quarantined" : s === "resetting" ? "resetting" : s === "purging" ? "purging" : "ok";
@@ -724,7 +756,7 @@ export class Workspace {
       // (never replaced by an earlier generation's: a tab left over from before a reset can't put its fence back;
       // within a generation every write holds the workspace's lock, which orders them.  One of a later generation
       // left there (the workspace's own database rolled back behind it) is not this fence written: the database
-      // is blocked, as if the write had failed: astra's CORR-56C-1)
+      // is blocked, as if the write had failed: the correctness review's CORR-56C-1)
       let skipped: unknown = null;
       g.onsuccess = () => {
         const c = cur(g.result);
@@ -885,7 +917,7 @@ export class Workspace {
    * brought up to it. */
   private async arrive(info: OpenInfo) {
     // (decided and installed holding the lock: two tabs opening at once find one identity, the second reading
-    // what the first installed; astra's probe on 2a4e53a8.  Without Web Locks, as before them: unlocked)
+    // what the first installed; the correctness review's probe on 2a4e53a8.  Without Web Locks, as before them: unlocked)
     const locks = (globalThis.navigator as any)?.locks;
     // (the fence brought to what meta says in the same hold, at every open)
     const decided = async () => {
@@ -907,7 +939,7 @@ export class Workspace {
     const { identity, kept, purge, purgeLocal, resetting } = await this.metaState();
     this.localPending = purgeLocal;
     // (a database is new only if, read now under the lock, nobody has made it a workspace yet: another tab's
-    // first open may have, since this one's indexedDB.open made it: astra's CORR-2A4-1; Chrome's dataLoss stands)
+    // first open may have, since this one's indexedDB.open made it: the correctness review's CORR-2A4-1; Chrome's dataLoss stands)
     if (info.fresh && (identity || (await this.generation()) > 0)) info = { ...info, fresh: false };
     // (a reset to a new workspace stopped part way through its cleanup: resumed in the background, a page per
     // hold of the lock, the open returning at once with every writer refused meanwhile: LIMIT-99B-3)
@@ -922,7 +954,7 @@ export class Workspace {
       return;
     }
     // (an old store's purge not finished: finished after the open, a page at a time; every writer refused until
-    // then, so nothing new is made that it would delete: astra's CORR-2A4-3 on 0eefec71)
+    // then, so nothing new is made that it would delete: the correctness review's CORR-2A4-3 on 0eefec71)
     if (purge) this.purgePending = true;
     const reads = [readLocal(this.place), await readOpfs(this.place)];
     const held: Held = { fresh: info.fresh, dataLoss: info.dataLoss, dataLossMessage: info.dataLossMessage, workspace: identity?.workspace, generation: identity?.generation, seq: await this.generation() };
@@ -1044,8 +1076,8 @@ export class Workspace {
    * A witness write that fails while preparing refuses the reset, nothing changed. */
   async reset(kind: ResetKind): Promise<Identity> {
     return this.locked(async () => {
-      // (a tab whose workspace was reset elsewhere resets nothing: astra's probe on 2a4e53a8; nor while a reset or
-      // its purge is under way, from here or another tab: one reset at a time, astra's CORR-28F-1)
+      // (a tab whose workspace was reset elsewhere resets nothing: the correctness review's probe on 2a4e53a8; nor while a reset or
+      // its purge is under way, from here or another tab: one reset at a time, the correctness review's CORR-28F-1)
       await this.sameIdentity();
       // (a reset to a new workspace already admitted, here or in another tab, is joined: carried on to the target
       // it chose, never another; anything else meanwhile is refused as busy)
@@ -1102,7 +1134,7 @@ export class Workspace {
       this.durability = this.purgePending ? { state: "purging" } : { state: "ok" };
       await RESET_HOOK.afterIdb?.();
       return this.locked(async () => {
-      // (published only if the workspace is still the one this reset made: astra's CORR-28F-1)
+      // (published only if the workspace is still the one this reset made: the correctness review's CORR-28F-1)
       const { identity: now1 } = await this.metaState();
       if (!now1 || now1.workspace !== id.workspace || now1.generation !== id.generation) throw new WorkspaceError("storage", "the workspace was reset again meanwhile, in another tab: reload this page");
       await this.writeFence();
@@ -1187,7 +1219,7 @@ export class Workspace {
         meta.delete("quarantine");
         meta.delete("resetting");
         // (what the old store and localStorage keep is purged next, so nothing brings it back in; a stop
-        // before that finishes is finished by the next open or migrate: astra's CORR-2A4-3)
+        // before that finishes is finished by the next open or migrate: the correctness review's CORR-2A4-3)
         meta.put(true, "purgeMain");
       });
       this.identity = resetting.to;
@@ -1196,7 +1228,7 @@ export class Workspace {
     }
     if (purge) {
       // (history's stores too where this database has them (web/history/tokens.ts): the next workspace's lineage starts empty)
-      if (this.main) for (const st of ["files", "notebooks", ...(HIST_STORES.every((h) => this.main!.objectStoreNames.contains(h)) ? HIST_STORES : [])]) if (await this.deletePage(this.main, st)) return "purge";
+      if (this.main) for (const st of ["files", "notebooks", ...(this.main.objectStoreNames.contains("pendingHistory") ? ["pendingHistory"] : []), ...(HIST_STORES.every((h) => this.main!.objectStoreNames.contains(h)) ? HIST_STORES : [])]) if (await this.deletePage(this.main, st)) return "purge";
       // (then the notebooks' history database, every row but its fence (2c-1d-iii §6): unknown while it can't be had,
       // so the marker stays, writers stay refused, and the next open tries again)
       const h = await this.purgeHistoryPage();
@@ -1217,10 +1249,10 @@ export class Workspace {
     if (purgeLocal) {
       // (localStorage's boards and pending copies: LOCAL_PAGE a step from one list (LIMIT-28F-1); its marker
       // dropped only once a full listing finds none left.  Storage that can't be had, listed or emptied now is
-      // unknown, never empty (astra's CORR-2A4-3 on 28f6511b): the marker kept, every migrate refused meanwhile,
+      // unknown, never empty (the correctness review's CORR-2A4-3 on 28f6511b): the marker kept, every migrate refused meanwhile,
       // tried again at the next open.  Writers aren't held up by it: the board page's pending copies and a board's
       // marks of the new workspace are under the same prefixes, and each key is removed only if the board it names
-      // isn't the workspace's now (astra's CORR-2A4-3 on 56c60932))
+      // isn't the workspace's now (the correctness review's CORR-2A4-3 on 56c60932))
       let n: number | "unknown";
       try { n = await this.purgeLocal(); } catch (e) { n = "unknown"; console.warn("workspace: localStorage's old boards couldn't be removed yet; tried again at the next open:", e); }
       if (n === "unknown") { this.localUnknown = true; return "done"; }
@@ -1269,7 +1301,7 @@ export class Workspace {
     }
     return n;
   }
-  /** One page of the notebooks' history database's purge (2c-1d-iii §6, daybreak3's D3): at most RESET_PAGE keys,
+  /** One page of the notebooks' history database's purge (2c-1d-iii §6, the hardening review's D3): at most RESET_PAGE keys,
    * from a bounded getAllKeys page, each deleted by its key in the page's own transaction (never a range: the fence's
    * key, the composite [FENCE, ""], sorts among the notebooks' and is never deleted); the journal's counters (its
    * handles' and its budgets') only once nothing else is left.  How many, or "unknown" if the database can't be had. */
@@ -1322,7 +1354,7 @@ export class Workspace {
   /** localStorage's boards kept before the workspace, and their pending copies, deleted (after a reset to a new
    * workspace: nothing to bring back in); a key of a board the workspace has now (its pending copy, its marks) kept. */
   // (the keys to purge, listed by one pass over localStorage per cleanup run, then removed LOCAL_PAGE a step from
-  // the list: never a scan per step, nor key(i) indexes trusted across removals: daybreak2's LIMIT-28F-1)
+  // the list: never a scan per step, nor key(i) indexes trusted across removals: the hardening review's LIMIT-28F-1)
   private localDoomed: string[] | null = null;
   private localChecked = false;
   /** Whether localStorage's part of the old store's purge couldn't be done at the latest try (it is tried
@@ -1426,7 +1458,7 @@ export class Workspace {
       }
       return opts.recursive ? ev.subtree(f) : ev.list(f);
     });
-    const shown = all.filter((e) => (opts.recursive || parentOf(e.path) === f) && (within(f, TRASH) || !within(e.path, TRASH)));
+    const shown = all.filter((e) => (opts.recursive || parentOf(e.path) === f) && (within(f, TRASH) || !within(e.path, TRASH))).map((e) => this.withNote(e));
     if (!admit) return shown;
     const folders = new Map(shown.filter((e) => e.kind === "folder").map((e) => [e.path, e]));
     return shown.filter((e) => {
@@ -1464,11 +1496,12 @@ export class Workspace {
   /** An entry and its contents read together, holding the workspace's lock (exclusive across tabs): what is returned
    * is one state of that entry (the export's capture). */
   async readLocked(p: string, signal?: AbortSignal): Promise<{ entry: Entry; content: any; rev: number; tag?: string }> {
-    // (`signal`: the wait for the lock ends at a Cancel (the export's, astra's E1-A4); a read already under way is short)
+    // (`signal`: the wait for the lock ends at a Cancel (the export's, the correctness review's E1-A4); a read already under way runs to
+    // its end, and the export's capture stops without waiting for it: run.ts stoppable)
     return this.locked(() => this.readNow(p), signal);
   }
   /** Whether an entry's contents are in this browser, checked by key without reading them (the export's preflight:
-   * an unflagged data file without its bytes is refused before anything is written, astra's E1-A2). */
+   * an unflagged data file without its bytes is refused before anything is written, the correctness review's E1-A2). */
   async present(p: string): Promise<boolean> {
     const e = await this.stat(p);
     if (!e || e.remote || e.missing) return false;
@@ -1500,7 +1533,16 @@ export class Workspace {
   async stat(p: string, opts: Admitted = {}): Promise<Entry | undefined> {
     const q = path(p), admit = admitOf(opts.admit);
     this.open();
-    return inTx(this.ws, "entries", "readonly", async (tx) => (admit ? this.admitIn(tx, admit, "stat", "target", q) : (await entriesOf(tx)).get(q)));
+    const e = await inTx(this.ws, "entries", "readonly", async (tx) => (admit ? this.admitIn(tx, admit, "stat", "target", q) : (await entriesOf(tx)).get(q)));
+    return e && this.withNote(e);
+  }
+  /** (#23025) The files whose download waits for room in this browser (sync-fetch.ts): kept here, so for as long as the
+   * page is open, whatever becomes of the connection. */
+  readonly noRooms: NoRooms = new Map();
+  /** `e` with the note that it waits for room, also where there was none even to write that note on it. */
+  private withNote(e: Entry): Entry {
+    const x = e.fetch && e.fid ? this.noRooms.get(e.fid) : undefined;
+    return x?.note && x.sha256 === e.fetch && x.rev === (e.rev ?? 0) && !(e.fetchFailed && e.fetchFailed.at >= x.note.at) ? { ...e, fetchFailed: x.note } : e;
   }
 
   /** An entry and its contents: a notebook's document, a board's document,
@@ -1605,20 +1647,30 @@ export class Workspace {
    * revision read() gave), only if nothing else wrote it since: otherwise a
    * WorkspaceError("conflict") with the current contents, nothing written. */
   /** `tag` (a board): who wrote it, kept on the record (a page's session, so that page can tell its own writes from others'). `keepEmpty: false` (a data file): no version of empty bytes (Python's open("w") empties a file before writing it); a version of an empty file is kept otherwise. */
-  /** `fid` (a data file): only if the file at `p` is still that one, its own id, not another put at its path since (a WorkspaceError("conflict")).  Checked holding the lock, before anything else is done: another file at `p`, not yet moved beside the index, isn't moved first (astra3 R6-A3-1). */
+  /** `fid` (a data file): only if the file at `p` is still that one, its own id, not another put at its path since (a WorkspaceError("conflict")).  Checked holding the lock, before anything else is done: another file at `p`, not yet moved beside the index, isn't moved first (the correctness review R6-A3-1). */
   /** `opts.admit` (the host's, AdmitCheck): asked holding the lock, before anything is read or changed. */
   /** `opts.expect`: only that entry (its kind, fid, creation and, a document's, ref, as remove's), checked holding the
    * lock: another there now, a WorkspaceError("conflict"), nothing written. */
-  async write(p: string, content: unknown, opts: { base?: number; tag?: string; keepEmpty?: boolean; fid?: string; expect?: Pick<Entry, "kind" | "fid" | "created" | "ref"> } & Collect & Admitted = {}): Promise<{ entry: Entry; rev: number }> {
+  async write(p: string, content: unknown, opts: { base?: number; tag?: string; keepEmpty?: boolean; fid?: string; over?: boolean; expect?: Pick<Entry, "kind" | "fid" | "created" | "ref"> } & Collect & Admitted & Authored = {}): Promise<{ entry: Entry; rev: number; late?: string }> {
+    // (an agent's write with its author (S6): only from an agent's view (forAgent, whose host gives it), the author's
+    // actor that view's; anything else refused before anything is read or written)
+    if (opts.author !== undefined) {
+      const a = authorOf(opts.author);
+      if (!a || a.actor !== this.actor) throw new WorkspaceError("invalid", "an author is given by the agent's host, for that agent's own writes");
+      opts = { ...opts, author: a };
+    }
     // (the bytes as given at the call, copied before any wait: a caller's change to them afterwards is never written)
     const c = owned(content, this.limits.maxFileBytes);
     // (every write takes its turn for the workspace's lock at the call, as before; one that finds a notebook under
     // sync's journal there is written through the journal instead (writeJournaled), which checks the path again under
     // the lock before anything is written.  Refused, when NB_WRITES_MAX are already under way, before it is read as a
     // notebook or anything is made or sent for it (its copy above, taken at the call, is let go with it))
-    let out: { entry: Entry; rev: number };
+    let out: { entry: Entry; rev: number; late?: string };
     try {
-      out = await this.writeLocked(p, c, opts);
+      // (an agent's write of a notebook kept by this browser's TimeTravel: the version before it and its result, each
+      // with its author, around the write (authoredNotebook); a data file's are kept in the write's own transaction)
+      const nb = opts.author ? await this.authoredNotebook(p, opts.author, opts.base, admitOf(opts.admit)) : null;
+      out = nb ? await nb.around(() => this.writeLocked(p, c, opts)) : await this.writeLocked(p, c, opts);
     } catch (e) {
       if (!(e instanceof ToJournal)) throw e;
       this.nbWriteRoom();
@@ -1635,7 +1687,7 @@ export class Workspace {
    * only after the path and the grant are checked again.  The workspace's lock is held only around bounded steps,
    * never across another tab's answer or save; every ok comes from reading the record again (this ref, a revision
    * past the base, this whole document), never from an answer alone. */
-  private async writeJournaled(p: string, content: unknown, opts: { base?: number; tag?: string; expect?: Pick<Entry, "kind" | "fid" | "created" | "ref"> } & Collect & Admitted, ref: string): Promise<{ entry: Entry; rev: number }> {
+  private async writeJournaled(p: string, content: unknown, opts: { base?: number; tag?: string; expect?: Pick<Entry, "kind" | "fid" | "created" | "ref"> } & Collect & Admitted & Authored, ref: string): Promise<{ entry: Entry; rev: number; late?: string }> {
     const base = opts.base;
     const doc = nbDoc(content) as any;
     if (!doc || typeof doc !== "object" || !Array.isArray(doc.cells)) throw new WorkspaceError("invalid", "a notebook is {cells: [...]}");
@@ -1643,13 +1695,16 @@ export class Workspace {
     // (each cell with its id: one it was given, or the one the page gives it on every device and load (nbformat.js
     //  cellIdFor), so the notebook stored is the one shown: an agent's notebook that runs by itself is compared by its
     //  cells' ids)
-    const want = { ...rest, cells: withCellIds(ref, rest.cells) };
+    // (and in the form a tab that shows it keeps it, or its record is another document than this one (#15454): an empty
+    //  notebook has one empty cell, and a line of code or Markdown ends in LF alone; a raw cell's text is kept as it is)
+    const given = rest.cells.length ? rest.cells.map((c: any) => (c?.type !== "raw" && typeof c?.code === "string" && c.code.includes("\r") ? { ...c, code: c.code.replace(/\r\n?/g, "\n") } : c)) : [{ code: "" }];
+    const want = { ...rest, cells: withCellIds(ref, given) };
     // (an ok: the record holds this whole document (notebook-form docValue: every field but the store's envelope, each
     // cell whole), its language too if it names one)
     const withMode = want.mode !== undefined, key = docValue(want, withMode);
     // (one request per document asked for at once: the same write asked again while it is under way is that one; at
     // most NB_WRITES_MAX under way, each holding its document; one that ended is forgotten at once, its document with it)
-    const one = `${ref}\n${base ?? ""}\n${key}`, running = this.nbWrites.get(one);
+    const one = `${ref}\n${base ?? ""}\n${opts.author ? JSON.stringify(opts.author) : ""}\n${key}`, running = this.nbWrites.get(one);
     if (running) return running.run;
     this.nbWriteRoom();
     const entry = { run: null as unknown as Promise<{ entry: Entry; rev: number }> };
@@ -1657,11 +1712,64 @@ export class Workspace {
     entry.run = this.writeJournaledOnce(p, want, key, withMode, opts, ref).finally(() => { if (this.nbWrites.get(one) === entry) this.nbWrites.delete(one); });
     return entry.run;
   }
+  /** An agent's write of the notebook at `p` (S6), when this browser's TimeTravel keeps it (not under sync's journal,
+   * whose saves keep its versions: writeJournaled): `around(write)` keeps the notebook as it is now as a version (the
+   * state before the change, unless TimeTravel's latest version already holds it), makes the write, then keeps what it
+   * wrote (its result), each with the author.  Refused before anything is written when TimeTravel can't keep the first
+   * (unavailable, paused, the store refusing) or the write would be refused anyway (a base that isn't the record's).
+   * The result kept after the write: two databases, so not one transaction with it; if it isn't kept, the write
+   * stands and `late` says so (the notebook's next open records it, as its catch-up does, without the author).  Null
+   * for anything else (a data file: writeFile keeps its versions in the write's own transaction). */
+  private async authoredNotebook(p: string, author: Author, base: number | undefined, admit: ((c: AdmitCheck) => void) | undefined): Promise<{ around(write: () => Promise<{ entry: Entry; rev: number }>): Promise<{ entry: Entry; rev: number; late?: string }> } | null> {
+    // (the host's admission first, as the write's own: a write it refuses keeps nothing, and says nothing of the path)
+    const e = await this.lockedFor(p, async () => { await this.admitAt(admit, "write", "target", path(p)); return this.stat(p); });
+    if (!e || e.kind !== "notebook" || !e.ref || !this.main || e.remote || e.trashed) return null;
+    if ((await this.mainTx("notebooks", "readonly", (st) => st.get(FENCE)))?.phase === "journal") return null;
+    // (the record as the page shows it: each cell with its id (one stored without, as a notebook from before cell ids
+    // is, given the one the page gives it on every load: nbformat.js cellIdFor), so TimeTravel keeps every cell)
+    const ref = e.ref, record = async () => { const r = (await this.mainTx("notebooks", "readonly", (st) => st.get(ref))) as any; return r && Array.isArray(r.cells) ? { ...r, cells: withCellIds(ref, r.cells) } : r; };
+    const why = (x: unknown) => String((x as Error)?.message ?? x).slice(0, 300);
+    const once = async (write: () => Promise<{ entry: Entry; rev: number }>): Promise<{ entry: Entry; rev: number; late?: string }> => {
+        const h = NB_HISTORY_HOOK.open ? await NB_HISTORY_HOOK.open(ref, this.main!).catch(() => null) : null;
+        if (!h) throw new WorkspaceError("storage", `${e.path}: TimeTravel isn't available in this page, so an agent's change to it can't be kept in its history: nothing was written`);
+        try {
+          // (the state before: refused here, nothing written, if it can't be kept, or if the write would be refused
+          // anyway (its base not the record's revision now): so a refused write keeps nothing)
+          const before = await record();
+          if (base !== undefined && (before?.rev ?? 0) !== base) throw new WorkspaceError("conflict", `${e.path} was changed elsewhere`, before ?? null);
+          if (before) {
+            try { await h.keep(before, { author, step: "before" }); } catch (x) { throw new WorkspaceError("storage", `${e.path}: TimeTravel couldn't keep the notebook as it is before this change (${why(x)}): nothing was written`); }
+          }
+          const out = await write();
+          // (its result: the record as this write left it (the same notebook, at this write's revision))
+          const after = await record();
+          if (!after || after.rev !== out.rev || out.entry.ref !== ref) return { ...out, late: "TimeTravel didn't keep this change as its own version: the notebook changed again at once" };
+          try { await h.keep(after, { author, step: "after" }); } catch (x) {
+            // (noted, so the notebook's next open, recording it, says whose change it was: agent-history.ts)
+            try { h.missed?.(after, author); } catch {}
+            return { ...out, late: `TimeTravel didn't keep this change as its own version (${why(x)}); it is kept with the notebook's next version` };
+          }
+          return out;
+        } finally { h.close(); }
+    };
+    return {
+      around(write) {
+        const prev = nbAuthoring.get(ref) ?? Promise.resolve();
+        const run = prev.catch(() => {}).then(() => once(write));
+        const tail = run.catch(() => {});
+        nbAuthoring.set(ref, tail);
+        void tail.then(() => { if (nbAuthoring.get(ref) === tail) nbAuthoring.delete(ref); });
+        return run;
+      },
+    };
+  }
   /** Refuses a whole write of a notebook when NB_WRITES_MAX are under way in this page (each holds its document). */
   private nbWriteRoom() {
     if (this.nbWrites.size >= NB_WRITES_MAX) throw new WorkspaceError("busy", `too many notebook writes are under way in this page (${NB_WRITES_MAX}): nothing changed (try again shortly)`);
   }
-  private async writeJournaledOnce(p: string, want: any, key: string, withMode: boolean, opts: { base?: number; tag?: string; expect?: Pick<Entry, "kind" | "fid" | "created" | "ref"> } & Collect & Admitted, ref: string): Promise<{ entry: Entry; rev: number }> {
+  /** An authored write uses the editor that holds the notebook, or a private
+   * journal writer when no editor has it open. Both require a recorded base. */
+  private async writeJournaledOnce(p: string, want: any, key: string, withMode: boolean, opts: { base?: number; tag?: string; expect?: Pick<Entry, "kind" | "fid" | "created" | "ref"> } & Collect & Admitted & Authored, ref: string): Promise<{ entry: Entry; rev: number; late?: string }> {
     const collect = sinkOf(opts.collect), admit = admitOf(opts.admit), base = opts.base;
     const lock = NB_WRITER_LOCK + ref, locks = (globalThis as any).navigator?.locks;
     if (!locks?.request) throw new WorkspaceError("storage", "this browser can't take a notebook's writer lock, which sync's journal needs");
@@ -1718,7 +1826,7 @@ export class Workspace {
           ch.onmessage = (ev) => { const m = ev.data; if (m && typeof m === "object" && m.req === id && ts.includes(m.t)) { clearTimeout(timer); done(m); } };
         });
         let a = answer(["ready", "wrote", "conflict", "lost", "failed"]);
-        ch.postMessage({ t: "write", req: id, ref, doc: want, base: base ?? null });
+        ch.postMessage({ t: "write", req: id, ref, doc: want, base: base ?? null, ...(opts.author ? { author: opts.author } : {}) });
         const m = await a;
         if (m.t !== "ready") return m;
         a = answer(["wrote", "conflict", "lost", "failed"]);
@@ -1729,25 +1837,94 @@ export class Workspace {
         ch.close();
       }
     };
+    // (an agent's write with no tab holding the notebook: made by this tab as its writer, headless (a fresh journal
+    // store of its own, never one the page shows): the writer's lock taken only if free (else a holder has it: null,
+    // and the holder is asked); its load (recovery: the notebook as it is kept as a version first, as any writer's
+    // load keeps it); the base checked against the record it loaded; then, holding the workspace's lock, the path and
+    // the grant checked again and the save made, its version marked with the author; the store let go whatever
+    // happens; and the ok from the record, as every write's.  Refused, nothing written, where it can't be made)
+    // (a test build's seam, SAGEBRUSH_TEST_HOOKS=1 (web/build.ts): the journal write test's step into it (W13b-c); any
+    //  other build defines __SB_TEST_HOOKS__ false, and this is a no-op with no hook in the bundle)
+    const testStage = typeof __SB_TEST_HOOKS__ !== "undefined" && __SB_TEST_HOOKS__ ? async (stage: string) => { const f = (globalThis as any).__sbTestHeadless; if (typeof f === "function") await f(stage, ref); } : async (_stage: string) => {};
+    const headless = async (): Promise<{ entry: Entry; rev: number; late?: string } | null> => {
+      const author = opts.author!, meta = { author, step: "after" as const };
+      // Check both documents. Even a replacement that omits the attachment
+      // would let recovery strip it from the original before reporting conflict.
+      const refuseRaw = () => new WorkspaceError("busy", `${path(p)}: the notebook journal cannot preserve raw cell attachments. Nothing was written.`);
+      if (hasRawAttachments(want)) throw refuseRaw();
+      const make = NB_JOURNAL_HOOK.store;
+      if (!make || !this.main) throw new WorkspaceError("busy", `${path(p)}: no tab of this browser has it open, and this page can't write it itself: open it, then ask again. Nothing was written`);
+      await testStage("acquire");
+      const store = await make(this.main, ref);
+      let late: string | undefined;
+      try {
+        if (!(await store.acquire())) return null;
+        // (the base checked against the record as the agent read it, before the load: the load's own writes (a record
+        // from before cell ids normalized, recovery's stamp) keep its value, and are any writer's, not a change)
+        const before = await this.mainTx("notebooks", "readonly", (st) => st.get(ref));
+        if (!before) throw new WorkspaceError("missing", `${path(p)} isn't there`);
+        if (base !== undefined && before.rev !== base) throw new WorkspaceError("conflict", `${path(p)} was changed elsewhere`, before);
+        // Recovery may create a record if none exists. Revalidate ownership and keep
+        // Empty Trash out until all recovery writes finish, including history writes.
+        try {
+          await testStage("load");
+          await this.lockedFor(p, async () => {
+            await target();
+            const current = await store.loadRecord();
+            if (!current) throw new WorkspaceError("missing", `${path(p)} isn't there`);
+            if (hasRawAttachments(current)) throw refuseRaw();
+            await heldFor([store, store.patches], () => store.load());
+          }, undefined, collect);
+        } catch (x) {
+          if (x instanceof WorkspaceError) throw x;
+          throw new WorkspaceError("busy", `${path(p)}: couldn't open the notebook to write it (${String((x as Error)?.message ?? x).slice(0, 200)}). Nothing was written`);
+        }
+        const rec = await store.loadRecord();
+        if (!rec) throw new WorkspaceError("missing", `${path(p)} isn't there`);
+        const valueOf = (r: any) => docValue({ ...r, cells: withCellIds(ref, Array.isArray(r.cells) ? r.cells : []) }, true);
+        if (rec.rev !== before.rev && valueOf(rec) !== valueOf(before)) throw new WorkspaceError("conflict", `${path(p)} was changed elsewhere`, rec);
+        if (!(await store.recordingHolds(rec))) throw new WorkspaceError("storage", `${path(p)}: TimeTravel isn't recording this notebook now (paused, or still catching up), so an agent's change to it couldn't be kept in its history. Nothing was written`);
+        const out = await this.lockedFor(p, async () => {
+          const e = await target();
+          const mode = want.mode ?? rec.mode ?? e.mode;
+          const doc = { ...want, ...(mode !== undefined ? { mode } : {}), name: splitExt(nameOf(e.path))[0], baseRev: rec.rev };
+          if (store.history?.fitsCommit && !store.history.fitsCommit(doc, rec, meta)) throw new WorkspaceError("limit", `${path(p)}: this change with its author is too large for TimeTravel to keep and sync as one version. Nothing was written`);
+          return heldFor([store, store.patches], () => store.saveHeadless(doc, rec, meta));
+        }, undefined, collect);
+        if (typeof out === "string") throw new WorkspaceError("storage", `not saved: ${out.slice(0, 300)}`);
+        if (out?.conflict) throw new WorkspaceError("conflict", `${path(p)} was changed elsewhere`, out.conflict);
+        if (!out.time) late = "TimeTravel didn't keep this change as a version of its own: it is kept with the notebook's next version";
+      } finally {
+        await store.release();
+      }
+      const ok = await verified();
+      if (!ok) throw new WorkspaceError("busy", `couldn't confirm the write of ${path(p)}: its record no longer matches it (read it again)`);
+      return late ? { ...ok, late } : ok;
+    };
     for (let i = 0; i < 3; i++) {
-      const rev = await direct();
+      // (an agent's write: made here if no tab holds the notebook; else the holder is asked, as any write's)
+      if (opts.author) { const done = await headless(); if (done) return done; }
+      const rev = opts.author ? null : await direct();
       if (rev !== null) {
         const ok = await verified();
         if (ok) return ok;
         throw new WorkspaceError("busy", `couldn't confirm the write of ${path(p)}: its record no longer matches it (read it again)`);
       }
+      // Only the direct store can keep these bytes. Decide under the actual writer
+      // protocol, before even offering the document to the editor holding the lock.
+      if (hasRawAttachments(want)) throw new WorkspaceError("busy", `${path(p)}: the open editor's journal cannot preserve raw cell attachments. Close the notebook and retry. Nothing was written.`);
       const m = await ask();
       if (m.t === "conflict") throw new WorkspaceError("conflict", `${path(p)} was changed elsewhere`, m.current ?? null);
       if (m.t === "failed") throw new WorkspaceError("storage", `not saved: ${typeof m.why === "string" ? m.why.slice(0, 300) : "the tab that has it open couldn't save it"}`);
       // (written, or not answered, or the holder let go first: what the record holds decides; a write already made (an
-      // answer that came late, or none) is answered ok, once)
+      // answer that came late, or none) is answered ok, once; with what the holder said its TimeTravel missed)
       const ok = await verified();
-      if (ok) return ok;
+      if (ok) return opts.author && m.t === "wrote" && typeof m.late === "string" ? { ...ok, late: m.late.slice(0, 300) } : ok;
     }
     // (not confirmed: a commit already sent may still be made, so what happened isn't said, only what to do)
     throw new WorkspaceError("busy", `couldn't confirm the write of ${path(p)}: a tab of this browser has it open and didn't confirm it (read it again before trying again)`);
   }
-  private async writeLocked(p: string, content: unknown, opts: { base?: number; tag?: string; keepEmpty?: boolean; fid?: string; expect?: Pick<Entry, "kind" | "fid" | "created" | "ref"> } & Collect & Admitted, guard?: SaveGuard): Promise<{ entry: Entry; rev: number }> {
+  private async writeLocked(p: string, content: unknown, opts: { base?: number; tag?: string; keepEmpty?: boolean; fid?: string; over?: boolean; expect?: Pick<Entry, "kind" | "fid" | "created" | "ref"> } & Collect & Admitted & Authored, guard?: SaveGuard): Promise<{ entry: Entry; rev: number }> {
     const collect = sinkOf(opts.collect), admit = admitOf(opts.admit);
     return this.lockedFor(p, async () => {
       await this.admitAt(admit, "write", "target", path(p));
@@ -1755,6 +1932,9 @@ export class Workspace {
       if (e.trashed || within(e.path, TRASH)) throw new WorkspaceError("invalid", "restore it from Trash first");
       if (opts.fid !== undefined && (e.kind !== "file" || e.fid !== opts.fid)) throw new WorkspaceError("conflict", `${e.path} is another file now`);
       if (opts.expect && (e.kind !== opts.expect.kind || e.fid !== opts.expect.fid || e.created !== opts.expect.created || (e.kind !== "file" && (e.ref ?? null) !== (opts.expect.ref ?? null)))) throw new WorkspaceError("conflict", `${e.path} is another file now`);
+      // (an agent's write with its author: only where its versions are kept, a data file's (writeFile) or a notebook's
+      // (TimeTravel: authoredNotebook, writeJournaled); any other kind (a board) refused, nothing written)
+      if (opts.author && e.kind !== "file" && e.kind !== "notebook") throw new WorkspaceError("invalid", `${e.path}: a ${e.kind} doesn't keep an agent's versions yet, so agents don't change it: nothing was written`);
       if (e.kind === "file") return this.writeFile(await this.migrateOne(e), content, opts, guard);
       if (guard) throw new WorkspaceError("invalid", "a guarded save is of a data file");
       // (a document listed from the server: its content comes in slice 2, read-only until then)
@@ -1772,7 +1952,7 @@ export class Workspace {
         // (a cell without an id given one, the same on every device (nbformat.js cellIdFor): never stored without)
         rest.cells = withCellIds(e.ref!, rest.cells);
         // (one that names no mode, as nbformat's doesn't, keeps the notebook's: the save replaces the whole record
-        // (daybreak3, #928))
+        // (the hardening review, #928))
         const mode = rest.mode ?? (await this.mainTx("notebooks", "readonly", (st) => st.get(e.ref!)))?.mode ?? e.mode;
         const out = await new IdbStore(this.main, e.ref!).save({ ...rest, ...(mode !== undefined ? { mode } : {}), name: splitExt(nameOf(e.path))[0], ...(opts.base !== undefined ? { baseRev: opts.base } : {}) }, { lockHeld: true });
         if (typeof out === "string") throw new WorkspaceError("storage", out);
@@ -1895,14 +2075,23 @@ export class Workspace {
    * in one transaction of the workspace's database, the bytes it had kept as
    * a version, the new bytes, its entry and the operation: all of it, or
    * none (design/capabilities.md §2a). */
-  private async writeFile(e: Entry, content: unknown, opts: { base?: number; keepEmpty?: boolean; fid?: string }, guard?: SaveGuard): Promise<{ entry: Entry; rev: number }> {
+  /** `opts.author` (an agent's write, S6): the bytes it replaces kept as the version before it, unless the file's
+   * latest version is already those bytes, and its new bytes kept as a version too (its result), both with the
+   * author, in the same transaction: kept with the write, or nothing is (a write whose versions can't be kept doesn't
+   * happen). */
+  private async writeFile(e: Entry, content: unknown, opts: { base?: number; keepEmpty?: boolean; fid?: string; over?: boolean } & Authored, guard?: SaveGuard): Promise<{ entry: Entry; rev: number }> {
     const b = bytesOf(content);
     if (b.length > this.limits.maxFileBytes) throw new WorkspaceError("limit", `a file is at most ${this.limits.maxFileBytes} bytes`);
     if (opts.fid !== undefined && e.fid !== opts.fid) throw new WorkspaceError("conflict", `${e.path} is another file now`);
-    // (one too large to move beside the index: not written, and its old bytes not read to be kept (astra))
+    // (one too large to move beside the index: not written, and its old bytes not read to be kept (the correctness review))
     if (e.unmoved) throw new WorkspaceError("limit", tooLarge(e));
     let old = await this.contents(e);
     if (opts.base !== undefined && (e.rev ?? 0) !== opts.base) throw new WorkspaceError("conflict", `${e.path} was changed elsewhere`, old);
+    // (sync, #22836: another device's version listed here, its bytes not down yet: this write is made from the bytes still
+    // here, not from that version.  The same bytes again are no edit, so that version still comes, unless they never
+    // went up (refused): then this save sends them.  `over`: a version restored over the listed one, made from that)
+    if (e.remote && e.migrated && e.fid) old = await inTx(this.ws, "fileBytes", "readonly", (tx) => req(tx.objectStore("fileBytes").get(e.fid!)));
+    if (e.remote && !opts.over && old !== undefined && sameBytes(old, b) && (await unsentOf(this.ws, e.fid!)) !== (await bytesHash(b))) return { entry: e, rev: e.rev ?? 0 };
     // (the bytes it had, kept as a version: a write that can't keep them doesn't happen)
     // (nothing to lose, nothing kept: the same bytes again, or, asked for (Python's writes: open("w") empties a file first), empty bytes; CORR-12C-4)
     const fid = e.fid ?? hex(8);
@@ -1915,18 +2104,27 @@ export class Workspace {
     // as kept, else as just computed for its version or its old copy's mark; the bytes hashed only when no
     // hash of them is at hand: design/sync-client.md §3)
     const sha256 = await bytesHash(b);
-    const base = e.sha256 ?? version?.sha256 ?? oldMark?.sha256 ?? (old === undefined ? undefined : sameBytes(old, b) ? sha256 : await bytesHash(old));
+    // (listed but not here: the bytes still here; none ever here, or that very version written: the listed one)
+    const base = e.remote && !opts.over && old !== undefined && sha256 !== e.sha256 ? (version?.sha256 ?? (await bytesHash(old))) : e.sha256 ?? version?.sha256 ?? oldMark?.sha256 ?? (old === undefined ? undefined : sameBytes(old, b) ? sha256 : await bytesHash(old));
     // (sync on: bytes it replaces that are pinned (committed here, not yet decided) are kept as a version even where
     // they otherwise wouldn't be (empty, keepEmpty false), within the cap (read now: it can't be awaited in the
     // transaction); new bytes are pinned, the same bytes again not (one pin per storage): design/sync-client.md C2)
-    const same = old !== undefined && sameBytes(old, b);
+    const same = old !== undefined && sameBytes(old, b) && sha256 === (e.sha256 ?? sha256);
     // (whether sync is on is read in the transaction itself, its stores always taken; the cap, the browser's
     // estimate, asked at most every 2 s; the version only bytes that aren't kept would need is of empty bytes)
     const cap = await capNow();
     const pinnedVersion = old !== undefined && !same && !version ? await this.versionOf({ ...e, fid }, old) : null;
+    // (an agent's write: what it replaces marked as the state before it, and its result kept as a version of its own;
+    // the same bytes again change nothing, so nothing is kept for them)
+    const author = opts.author ?? null;
+    for (const v of [version, pinnedVersion]) if (v && author) Object.assign(v, { author, step: "before" as const });
+    // (the state before an agent's change is credited, as its bytes, to whoever wrote them: set in the transaction)
+    const byOld = async (tx: IDBTransaction, v: Version) => { if (author) v.by = await this.lastWriter(tx, e, v.sha256); return v; };
+    const result = author && !same ? await this.versionOf({ ...e, fid }, b, sha256) : null;
+    if (result) Object.assign(result, { author, step: "after" as const });
     let entry: Entry, collapsed: { ns: string; epoch: number } | null = null;
     try {
-      entry = await inTx(this.ws, withSync("entries", "ops", "fileBytes", ...(version || oldMark || pinnedVersion ? VERSION_STORES : []), ...RELEASE_STORES), "readwrite", async (tx) => {
+      entry = await inTx(this.ws, withSync("entries", "ops", "fileBytes", ...(version || oldMark || pinnedVersion || result ? VERSION_STORES : []), ...RELEASE_STORES), "readwrite", async (tx) => {
         await fenceCheck(tx, [e.path]);
         // (a guard (the run host's): the other file checked here, in the transaction that keeps the bytes)
         if (guard) await guardIn(tx, guard);
@@ -1945,11 +2143,18 @@ export class Workspace {
           const still = collapsed ? ((await req(tx.objectStore("pins").get([pin.id, pin.seq]))) as Pin | undefined) : pin;
           const v = version ?? pinnedVersion;
           if (still && v && (await room())) {
-            const vid = await this.putVersion(tx, { ...v, pinned: true }, old!);
+            const vid = await this.putVersion(tx, await byOld(tx, { ...v, pinned: true }), old!);
             kept = await charge(tx, still, { version: vid }, cap, true);
           } else if (still) await release(tx, still, true, true);
         }
-        if (version && !kept) await this.putVersion(tx, version, old!);
+        // (an agent's write: the state before it not kept again when the file's latest version already holds it)
+        // (any write: bytes already the latest version when it is an agent's change's result (its "after"), not kept again)
+        const latest = version && !kept ? await this.latestVersion(tx, fid) : null;
+        // (…unless that version is past the age the pruning below drops: the bytes it holds kept again, so the state
+        // before this write isn't lost with it)
+        const young = !!latest && latest.t > t - this.limits.maxVersionAgeMs;
+        if (version && !kept && !(latest?.sha256 === version.sha256 && young && (author || latest.step === "after"))) await this.putVersion(tx, await byOld(tx, version), old!);
+        if (result) await this.putVersion(tx, result, b);
         tx.objectStore("fileBytes").put(b, fid);
         if (oldMark) tx.objectStore("meta").put(oldMark, staleKey(where, e.ref!));
         const next: Entry = { ...cur, fid, ident: fid, migrated: true, rev, size: b.length, sha256, updated: t };
@@ -1958,6 +2163,7 @@ export class Workspace {
         // (its own bytes now: a fetch of the server's (C5) finds another revision and is discarded)
         delete next.remote;
         delete next.fetch;
+        delete next.had;
         st.put(next);
         await this.log(tx, ops, { op: "write", path: e.path, kind: "file" }, next, undefined, base, !same);
         return next;
@@ -1992,7 +2198,7 @@ export class Workspace {
    * holding the lock, a WorkspaceError("conflict") if what is at `from` now
    * is another (moved away meanwhile, something else put there: CORR-4B2-1).  `expect.rev`: also the revision read
    * (read's `rev`), checked holding the lock: written since, a WorkspaceError("conflict"), nothing moved (a rename
-   * decided on what was read, never applied to what another wrote after: astra's BOARD-RENAME-1 on #531). */
+   * decided on what was read, never applied to what another wrote after: the correctness review's BOARD-RENAME-1 on #531). */
   /** `opts.admit` (the host's, AdmitCheck): asked holding the lock, after `expect` and before anything moves, about
    * both ends: `from` (role "source") and `to` (role "destination"). */
   async rename(from: string, to: string, opts?: { retitle?: boolean; expect?: RenameExpect } & Collect & Admitted): Promise<Entry>;
@@ -2024,9 +2230,23 @@ export class Workspace {
   /** `opts.expect`: the source as the caller measured it, by its identity and revision (rename's `expect`): checked
    * holding the lock, on the very record being copied, before the destination is admitted or anything is made; another
    * entry there, or another revision of it, a WorkspaceError("conflict") and nothing copied. */
-  async duplicate(p: string, to?: string, opts: Collect & Admitted & { expect?: RenameExpect } = {}): Promise<Entry> {
+  /** A board's copy also gets copies of its picture files, in its own folder (board-pictures.ts), made as the copy
+   * was, each admitted on its own: by `pictures.admit(bytes)` (a fresh check for that picture and its size: the
+   * shell's charge), else by `admit` (a check that keeps no state). A picture not copied is offered to
+   * `pictures.keep`; `picturesLeft`, how many were neither copied nor kept (the copy shows those as missing). */
+  /** `pictures.expect` (the shell's: the picture files as it measured them): only those copied, each only as it was
+   * then, else a WorkspaceError("conflict"). An admit's refusal of a picture (a limit, a revoked grant) is thrown as
+   * it is, after the board's copy is made: never counted as a picture that couldn't be copied. */
+  async duplicate(p: string, to?: string, opts: Collect & Admitted & { expect?: RenameExpect; pictures?: { admit?: (bytes: number) => (c: AdmitCheck) => void; keep?: PictureKeep; expect?: PictureFile[] } } = {}): Promise<Entry & { picturesLeft?: number }> {
     const collect = sinkOf(opts?.collect), admit = admitOf(opts?.admit);
-    return this.locked(async () => {
+    let pictures: { from: Entry; names: string[] } | undefined;
+    // (the picture files as measured: each still that file at that size, before anything is made; changed since, a
+    // conflict and nothing copied (each is held to it again as it is copied))
+    for (const f of opts.pictures?.expect ?? []) {
+      const st = await this.stat(f.path);
+      if (!st || st.kind !== "file" || (st.size ?? 0) !== f.size || (f.fid !== undefined && st.fid !== f.fid) || (f.rev !== undefined && st.rev !== f.rev)) throw new WorkspaceError("conflict", `${f.path} was changed since it was measured`);
+    }
+    const made = await this.locked(async () => {
       await this.admitAt(admit, "duplicate", "source", path(p));
       const e = await this.mustStat(p);
       if (e.kind === "folder") throw new WorkspaceError("invalid", "a folder can't be duplicated yet");
@@ -2051,13 +2271,36 @@ export class Workspace {
       await this.admitAt(admit, "duplicate", "destination", dest);
       if (e.kind === "notebook") {
         const { id: _i, rev: _r, updated: _u, ...doc } = c;
+        // (a copy is another notebook, with its own folder: its source's images go into it embedded, read from the
+        //  source's own folder only, never as references to that folder, which the copy doesn't follow; as Save a copy.
+        //  Loaded here, not imported: the image store stays out of every bundle that holds the workspace (the terminal's))
+        const { embedAttachments, imageFolder } = await import("./image-store.ts");
+        const { doc: copy } = await embedAttachments(doc, e.ref ? imageFolder("nb", e.ref) : null, async (q) => {
+          const f = await this.stat(q);
+          const b = f?.kind === "file" ? await this.contents(f) : undefined;
+          return b instanceof Uint8Array ? b : null;
+        });
         // (the notebook's own mode, as it is now; the entry's is the one it was made with)
-        return this.make(dest, "notebook", doc, (doc as { mode?: string }).mode ?? e.mode, undefined, e.made);
+        return this.make(dest, "notebook", copy, (copy as { mode?: string }).mode ?? e.mode, undefined, e.made);
       }
       // (a copy has its source's provenance: a copy of something from elsewhere is still from elsewhere)
-      if (e.kind === "board") return this.make(dest, "board", structuredClone((c as BoardRecord).doc), e.mode, (c as BoardRecord).origin, e.made);
+      if (e.kind === "board") {
+        const doc = (c as BoardRecord).doc as { images?: Record<string, unknown> };
+        if (doc?.images && typeof doc.images === "object") pictures = { from: e, names: filePictureNames(doc.images) };
+        return this.make(dest, "board", structuredClone((c as BoardRecord).doc), e.mode, (c as BoardRecord).origin, e.made);
+      }
       return this.make(dest, "file", c);
     }, undefined, { collect });
+    if (!pictures || !pictures.names.length || !pictures.from.ref || !made.ref) return made;
+    const src = pictures.from;
+    const pa = opts.pictures?.admit;
+    // (an admit's own refusal, kept to be thrown as it is: saveImage takes any failed create as a picture not saved)
+    let refused: unknown;
+    const held = (a?: (c: AdmitCheck) => void) => a && ((c: AdmitCheck) => { try { a(c); } catch (err) { refused ??= err; throw err; } });
+    const left = await copyBoardPictures(this, src.ref!, made.ref, pictures.names,
+      (q, content) => this.createAs(q, { content, collect: opts.collect, admit: held(pa ? pa(content.length) : opts.admit) }, src.made), opts.pictures?.keep,
+      { expect: opts.pictures?.expect, stale: (q) => new WorkspaceError("conflict", `${q} was changed since it was measured`), stopped: () => refused });
+    return left.length ? { ...made, picturesLeft: left.length } : made;
   }
 
   /** `p` (and what's in it) put in Trash, as `/Trash/<its name>` (or the
@@ -2074,13 +2317,14 @@ export class Workspace {
       const cur = await this.mustStat(q);
       if (expect && (cur.kind !== expect.kind || cur.created !== expect.created || cur.fid !== expect.fid || (cur.kind !== "file" && cur.ref !== expect.ref))) throw new WorkspaceError("conflict", `${q} was moved or replaced meanwhile`);
       if (expect?.rev !== undefined && (cur.kind === "folder" || (await this.revNow(cur)) !== expect.rev)) throw new WorkspaceError("conflict", `${q} was changed meanwhile`);
-      const taken = new Set((await this.list(TRASH)).map((x) => x.path));
+      // (a name that only looks the same is taken too: the move would refuse it)
+      const taken = new Set((await this.list(TRASH)).map((x) => x.path.normalize("NFC")));
       const [base, ext] = splitExt(nameOf(q));
-      const dest = freePath(TRASH, base, ext, (x) => taken.has(x));
+      const dest = freePath(TRASH, base, ext, (x) => taken.has(x.normalize("NFC")));
       if (!dest) throw new WorkspaceError("limit", "Trash is full: empty it first");
       // (the caller's own condition, checked holding the lock, right before the move: a page that switched meanwhile
-      // to a document inside what goes refuses here, B1's astra R2 on #447; admitted, the page holds its navigation
-      // until this settles, and the move asks `recheck` again right before it publishes, astra3's B1-R4-CODE-1)
+      // to a document inside what goes refuses here, B1's the correctness review R2 on #447; admitted, the page holds its navigation
+      // until this settles, and the move asks `recheck` again right before it publishes, the correctness review's B1-R4-CODE-1)
       if (opts.still && !(await opts.still())) throw pageMoved();
       return (await this.move(q, dest, "remove", { from: q, at: this.now(), id: hex(8) }, opts))[0];
     }, signal, collect);
@@ -2100,9 +2344,9 @@ export class Workspace {
       if (expect && !sameTrashed(e, expect)) throw new WorkspaceError("missing", `${nameOf(expect.trashed?.from ?? expect.path)} was already restored or deleted`);
       if (!e.trashed) throw new WorkspaceError("invalid", within(e.path, TRASH) ? "restore the folder it is in" : `${e.path} isn't in Trash`);
       const from = e.trashed.from, folder = parentOf(from);
-      const taken = new Set((await this.list(folder).catch(() => [] as Entry[])).map((x) => x.path));
+      const taken = new Set((await this.list(folder).catch(() => [] as Entry[])).map((x) => x.path.normalize("NFC"))); // (as in remove)
       const [base, ext] = splitExt(nameOf(from));
-      const dest = taken.has(from) ? freePath(folder, base, ext, (x) => taken.has(x)) : from;
+      const dest = taken.has(from.normalize("NFC")) ? freePath(folder, base, ext, (x) => taken.has(x.normalize("NFC"))) : from;
       if (!dest) throw new WorkspaceError("limit", `no free name in ${folder}`);
       await this.admitAt(admit, "restore", "destination", dest);
       return (await this.move(e.path, dest, "restore", null))[0];
@@ -2208,7 +2452,7 @@ export class Workspace {
    * What it had is kept as a version, as for any write. */
   async restoreVersion(p: string, id: number, expect: { fid: string; rev: number }): Promise<Entry> {
     const bytes = await this.versionById(p, id);
-    return (await this.write(p, bytes, { base: expect.rev, fid: expect.fid })).entry;
+    return (await this.write(p, bytes, { base: expect.rev, fid: expect.fid, over: true })).entry;
   }
 
   /** `expect` (what the person confirmed, CORR-F85-1): for a data file,
@@ -2274,7 +2518,7 @@ export class Workspace {
       if (fids) {
         // (a file's newest `keep`, and the fence, are by the order its versions were kept, which the prunable store
         // has: its versions kept before database v5 put there first, that file's alone, a bounded page at a time,
-        // so the drop covers them all however far the backfill had got (astra's CORR-FB0-1; @sagebrush's (b)))
+        // so the drop covers them all however far the backfill had got (the correctness review's CORR-FB0-1; the coordinator's (b)))
         for (let k = 0; k < fids.length; k++) {
           await finishBackfillFor(this, fids[k]);
           if (fids.length > 1) this.noteDeleting((k + 1) / (2 * fids.length));
@@ -2291,7 +2535,7 @@ export class Workspace {
               const fid = fids![i];
               if (upper === null) { upper = Math.min(keep > 0 ? await newestPast(pr, fid, keep) : Infinity, upTo); left -= 2; }
               const want = Math.min(DROP_PAGE, Math.floor((left - 1) / 3));
-              // (at the upper bound already: nothing past it, and no range to make from it (astra's round 2))
+              // (at the upper bound already: nothing past it, and no range to make from it (the correctness review's round 2))
               const list = after >= upper ? [] : ((await req(pr.getAll(IDBKeyRange.bound([fid, after], [fid, upper], true, false), want))) as Prunable[]);
               left -= 1;
               for (const v of list) {
@@ -2311,13 +2555,13 @@ export class Workspace {
         // (everyone's not kept for sync, up to the fence: from the versions store itself, by id, a page a
         // transaction, each going on from the last id, those kept for sync passed over; each with its prunable
         // record, if it has one.  Never waiting for the backfill: a version it hasn't reached goes all the same
-        // (@sagebrush's (b)))
+        // (the coordinator's (b)))
         const all = (await inTx(this.ws, "versions", "readonly", (tx) => req(tx.objectStore("versions").count(upTo === Infinity ? undefined : IDBKeyRange.upperBound(upTo))))) as number;
         let after = -Infinity, done = false, seen = 0;
         while (!done) {
           freed += await inTx(this.ws, stores, "readwrite", async (tx) => {
             const vs = tx.objectStore("versions"), vb = tx.objectStore("versionBytes"), pr = tx.objectStore("prunable");
-            // (at the fence already: nothing past it, and no range to make from it (astra's round 2))
+            // (at the fence already: nothing past it, and no range to make from it (the correctness review's round 2))
             const list = after >= upTo ? [] : ((await req(vs.getAll(IDBKeyRange.bound(after, upTo, true, false), DROP_PAGE))) as Version[]);
             let f = 0;
             for (const v of list) {
@@ -2415,7 +2659,7 @@ export class Workspace {
 
   /** Names that look the same in one folder: at most `groups` groups of at most `members` paths each, and
    * how many beyond those weren't listed: `groups`, the groups left out; `members`, every path not listed,
-   * whether its group was listed or left out (daybreak2).
+   * whether its group was listed or left out (the hardening review).
    * (Plan L2b: the entries' byNfc index read by VALUES in fixed pages, each row's own nkey and path, never a key
    * getter: an index key or primary key is a string the browser makes for each row (about 200,000 at 100,000
    * entries), an external string with a weak handle that the page's next full collection paid for, about 100 ms,
@@ -2551,7 +2795,7 @@ export class Workspace {
           // (one op for each identity removed whole: the entry asked for, or, Trash emptied, each thing in
           // it; what was in a folder removed goes with it, as sync's forget has it: design/sync-client.md §3.
           // So at most maxFolderEntries (10,000) ops, Trash's own entries, whatever is in them: a burst of
-          // records and of watchers' notices bounded at about a kilobyte each, low tens of MiB (daybreak2))
+          // records and of watchers' notices bounded at about a kilobyte each, low tens of MiB (the hardening review))
           for (const e of top ? [top] : under.filter((x) => parentOf(x.path) === TRASH)) await this.log(tx, ops, { op: "emptyTrash", path: e.path, kind: e.kind }, null, e);
         }
         return out;
@@ -2567,6 +2811,9 @@ export class Workspace {
   /** The contents and histories of entries removed for good (emptying Trash; a forget from the server, C3), after
    * their entries' transaction: a failure part way leaves contents without entries, never the reverse. */
   async dropContents(gone: Entry[]) {
+    // (debt a removal frees is told to the writers waiting on it, not awaited: the caller may hold the workspace lock
+    // that a resuming writer's queued ack needs, and waiting here would close that circle)
+    const released = (db: IDBDatabase, freed: boolean) => { if (freed) void tellAcked(null, db.name).catch((e) => console.warn("history:", e)); };
     const hdb = gone.some((e) => e.kind === "notebook") ? await openHistoryDb() : null;
     const bdb = gone.some((e) => e.kind === "board") ? await openBoardHistoryDb() : null;
     const fids = new Set(gone.filter((e) => e.kind === "file" && e.fid).map((e) => e.fid!));
@@ -2579,13 +2826,13 @@ export class Workspace {
           // Its versions' keys are [id, patch id], a string: [id, -Infinity] up to [id, []] takes every key of its whose
           // second part is a number, a date, a string or binary (they sort in that order, below every array); no
           // array is ever written there)
-          if (hdb) await inTx(hdb, "history", "readwrite", async (tx) => { const st = tx.objectStore("history"); st.delete(IDBKeyRange.bound([e.ref, -Infinity], [e.ref, []])); await dropRows(st, e.ref!); });
+          if (hdb) released(hdb, await inTx(hdb, "history", "readwrite", async (tx) => { const st = tx.objectStore("history"); st.delete(IDBKeyRange.bound([e.ref, -Infinity], [e.ref, []])); return await dropRows(st, e.ref!); }));
         } else if (e.kind === "board") {
           await inTx(this.ws, withBoard(), "readwrite", async (tx) => { await boardRowWrite(tx, e.ref!, null, 0); });
           // (its TimeTravel: by the board's source, "board:local:<id>", with its name in this browser after it)
           const pre = "board:local:" + e.ref;
           // (and its journal's rows, keyed by the same name, the board journal's store's id)
-          if (bdb) await inTx(bdb, "history", "readwrite", async (tx) => { const st = tx.objectStore("history"); st.delete(IDBKeyRange.bound([pre, -Infinity], [pre + ":\uffff", Infinity])); await dropRows(st, pre); });
+          if (bdb) released(bdb, await inTx(bdb, "history", "readwrite", async (tx) => { const st = tx.objectStore("history"); st.delete(IDBKeyRange.bound([pre, -Infinity], [pre + ":\uffff", Infinity])); return await dropRows(st, pre); }));
           // (and what the board page keeps of it in localStorage: the copy
           // from before the workspace, its mark as written here, a closed
           // page's changes; none of them bring it back, or vouch for a
@@ -2602,7 +2849,7 @@ export class Workspace {
       // most DROP_REQUESTS requests, each going on from the last one looked at (a key cursor); those kept for sync
       // stay until their pins go (design/sync-client.md C2).  Never waiting for the backfill: a version it hasn't
       // reached goes all the same.  A file's last page also deletes its whole prunable range, one request, and its
-      // gone mark: done only when every one of its versions not kept for sync is gone (@sagebrush's (b) and (c))
+      // gone mark: done only when every one of its versions not kept for sync is gone (the coordinator's (b) and (c))
       const list = [...fids];
       const all = (await inTx(this.ws, "versions", "readonly", async (tx) => {
         let n = 0;
@@ -2723,7 +2970,7 @@ export class Workspace {
   }
 
   /** A data file too large to move beside the index (`unmoved`), deleted for good WITHOUT reading it:
-   * Trash can't take it (putting it there would read it, daybreak2).  Only a person may, after confirming
+   * Trash can't take it (putting it there would read it, the hardening review).  Only a person may, after confirming
    * (the file browser's Delete), and not an agent.  `expect`: the entry confirmed, by its identity.  Its
    * old copy goes first, then its entry (a failure between leaves an entry naming nothing, which reconcile
    * marks missing; never bytes no entry names).  Logged. */
@@ -2794,7 +3041,21 @@ export class Workspace {
    * credited to `actor` ("agent:<name>"), and none of what only a person
    * does (dropVersions, forget).  Every change passes the branches' ownership rule (branch-rules.ts), asked by the
    * workspace holding its lock: `owner`, the host's, gives the agent's grant's id (none: no branch is its own). */
-  forAgent(actor: string, host: { owner?: () => string | null } = {}) {
+  /** The workspace as the page's own code makes an agent's changes with it (S6: the Files locations' writes for the
+   * agents' file tools): every verb, its changes credited to `author`'s actor, and each write keeping the version
+   * before it and its result with `author`.  The page's, never given to an agent (an agent's is forAgent's). */
+  asAgent(author: Author): Workspace {
+    const a = authorOf(author);
+    if (!a) throw new WorkspaceError("invalid", "not an author");
+    const as: Workspace = Object.create(this);
+    as.actor = a.actor;
+    const write = as.write;
+    as.write = (p, content, opts = {}) => write.call(as, p, content, { ...opts, author: a });
+    return as;
+  }
+  /** `author` (S6), the host's: who this agent is, as history shows it (author.ts), its actor `actor`: every write of
+   * this view then keeps the version before it and its result, with it.  Never the agent's to give. */
+  forAgent(actor: string, host: { owner?: () => string | null; author?: () => Author | null } = {}) {
     if (!/^agent:[\w.-]{1,64}$/.test(actor)) throw new WorkspaceError("invalid", "an agent is agent:<name>");
     const as: Workspace = Object.create(this);
     as.actor = actor;
@@ -2803,7 +3064,8 @@ export class Workspace {
     const verbs = ["list", "stat", "read", "write", "create", "mkdir", "rename", "duplicate", "remove", "restore", "history", "version", "watch", "ops"] as const;
     const bound: Record<string, unknown> = Object.fromEntries(verbs.map((v) => [v, (as as any)[v].bind(as)]));
     // (an agent writes with base only: a board's tag says which page session wrote it, and isn't an agent's to claim)
-    bound.write = (p: string, content: unknown, opts: { base?: number } = {}) => as.write(p, content, opts?.base !== undefined ? { base: opts.base, admit } : { admit });
+    const authored = () => { const a = host.author?.() ?? null; return a ? { author: a } : {}; };
+    bound.write = (p: string, content: unknown, opts: { base?: number } = {}) => as.write(p, content, { ...(opts?.base !== undefined ? { base: opts.base } : {}), admit, ...authored() });
     // (a call's collector is the host's (task #14): never an agent's)
     // (nor its admit, the host's check at use: plan-bash-shell r3 §2.3)
     const bare = <O,>(o: O): O => { if (o && typeof o === "object" && ("collect" in o || "admit" in o)) { const { collect: _c, admit: _a, ...rest } = o as Record<string, unknown>; return rest as O; } return o; };
@@ -2868,7 +3130,7 @@ export class Workspace {
       list: (folder: string) => as.list(folder, { recursive: true }),
       stat: (p: string) => as.stat(p),
       read: (p: string, admit: (c: AdmitCheck) => void) => as.read(p, { admit }),
-      /** A data file's bytes, at most `max`, checked holding the lock with the run's own read admission (astra's
+      /** A data file's bytes, at most `max`, checked holding the lock with the run's own read admission (the correctness review's
        * RUN-READ-BOUND-4): the entry returned is the one read */
       readUpTo: (p: string, max: number, admit: (c: AdmitCheck) => void) => as.readUpTo(p, max, { admit }),
       /** The branches' rule for a change at `p` (as a write there is asked), and the branch's root: asked at a run's
@@ -3147,12 +3409,56 @@ export class Workspace {
       throw new WorkspaceError("storage", `${e.path}'s present bytes couldn't be kept as a version (${(err as Error)?.name ?? err}), so it isn't written over`);
     }
   }
+  /** (sync, #22836) The bytes data file `fid` had here, which a download is about to replace, as a version to keep: null
+   * for none, empty ones, or ones too large to keep (the download still goes on: the server's version is shown).  Read
+   * only while the file still waits for the bytes `sha256`: they are then as large as its `had`, which is reserved. */
+  async replacedVersion(fid: string, sha256: string): Promise<{ v: Version; bytes: Uint8Array } | null> {
+    const bytes = await inTx(this.ws, ["entries", "fileBytes"], "readonly", async (tx) => {
+      const e = (await req(tx.objectStore("entries").index("byIdent").get(fid))) as Entry | undefined;
+      return e?.fetch === sha256 ? ((await req(tx.objectStore("fileBytes").get(fid))) as Uint8Array | undefined) : undefined;
+    });
+    if (!bytes?.length || bytes.length > this.limits.maxVersionBytes) return null;
+    const v = await this.versionOf({ fid } as Entry, bytes);
+    return v && { v, bytes };
+  }
+  /** …kept, in the download's transaction (with VERSION_STORES), unless the file's latest version is those bytes (and
+   * will be for a while yet). */
+  async keepReplaced(tx: IDBTransaction, { v, bytes }: { v: Version; bytes: Uint8Array }) {
+    const latest = await this.latestVersion(tx, v.fid);
+    if (latest?.sha256 !== v.sha256 || latest.t <= v.t - this.limits.maxVersionAgeMs / 2) await this.putVersion(tx, v, bytes);
+  }
   /** The record of `bytes` kept as `e`'s version (hashed here, before any transaction), or null for a file with no id. */
-  private async versionOf(e: Entry, bytes: Uint8Array): Promise<Version | null> {
+  private async versionOf(e: Entry, bytes: Uint8Array, sha256?: string): Promise<Version | null> {
     const fid = e.fid;
     if (!fid) return null;
     if (bytes.length > this.limits.maxVersionBytes) throw new WorkspaceError("limit", `${e.path}'s present bytes are too large to keep as a version, so it isn't written over`);
-    return { fid, t: this.now(), size: bytes.length, sha256: await bytesHash(bytes), by: this.actor, device: this.device };
+    return { fid, t: this.now(), size: bytes.length, sha256: sha256 ?? (await bytesHash(bytes)), by: this.actor, device: this.device };
+  }
+  /** The file `fid`'s latest kept version, in `tx` (with "versions"), or null if it has none. */
+  private async latestVersion(tx: IDBTransaction, fid: string): Promise<Version | null> {
+    const c = (await req(tx.objectStore("versions").index("byFile").openCursor(IDBKeyRange.bound([fid, -Infinity], [fid, Infinity]), "prev"))) as IDBCursorWithValue | null;
+    return (c?.value as Version | undefined) ?? null;
+  }
+  /** Who wrote the bytes `sha256` of the file `e` (by its identity, wherever it was then: a file renamed into this
+   * name keeps its own writers), from the operation log in `tx` (with "ops"), its latest LAST_WRITER_SCAN operations
+   * read newest first: the write or creation that left those bytes, else that file's latest; "unknown" when none. */
+  private async lastWriter(tx: IDBTransaction, e: Entry, sha256: string): Promise<string> {
+    return new Promise((ok) => {
+      let n = 0, latest: string | undefined;
+      const r = tx.objectStore("ops").openCursor(null, "prev");
+      r.onsuccess = () => {
+        const c = r.result;
+        if (!c || ++n > LAST_WRITER_SCAN) return ok(latest ?? "unknown");
+        const o = c.value as Op & { by?: string; fid?: string; ref?: string; sha256?: string };
+        const mine = e.fid ? o.fid === e.fid : e.ref ? o.ref === e.ref : false;
+        if (mine && (o.op === "write" || o.op === "create") && typeof o.by === "string") {
+          if (o.sha256 === sha256) return ok(o.by);
+          latest ??= o.by;
+        }
+        c.continue();
+      };
+      r.onerror = () => ok("unknown");
+    });
   }
   /** The version `v` (its `bytes`) kept in `tx` (with VERSION_STORES), and the oldest dropped past the bounds:
    * a bounded few, the rest left to the cleanup (versionsSlice). */
@@ -3170,7 +3476,7 @@ export class Workspace {
     // most PRUNE_STEP dropped a save.  One is kept a save, so without sync at most one is due past the count;
     // versions released by sync together fall due together, as ones past the age do, and the cleanup drops the
     // rest (the file marked due).  At most room + PRUNE_STEP + 1 read, never the file's whole list: as many as
-    // that and more are past the count (daybreak2's LIMIT-E5C-2).  A file left alone keeps what it has until
+    // that and more are past the count (the hardening review's LIMIT-E5C-2).  A file left alone keeps what it has until
     // its next save or the next cleanup that has it due)
     const room = Math.max(0, this.limits.maxVersions - 1), oldest = t - this.limits.maxVersionAgeMs, look = room + PRUNE_STEP + 1;
     const others = (await req(pr.getAll(IDBKeyRange.bound([fid, -Infinity], [fid, id], false, true), look))) as Prunable[];
@@ -3201,7 +3507,7 @@ export class Workspace {
     return id;
   }
   /** (after a change that kept a version: the cleanup begun if it left versions due) */
-  private versionsLeft() {
+  versionsLeft() {
     // (a pin released in the change: its version prunable again, its file due: the cleanup begun)
     afterReleases(this);
     if (!this.versionsDue) return;
@@ -3232,7 +3538,7 @@ export class Workspace {
       const fid = due.slice(VDUE.length);
       const oldest = this.now() - this.limits.maxVersionAgeMs;
       // (the newest maxVersions stay: the id just past them found by a key cursor from the newest, advanced over
-      // them, maxVersions keys at most; never a count of the file's whole list (daybreak2's LIMIT-563-1))
+      // them, maxVersions keys at most; never a count of the file's whole list (the hardening review's LIMIT-563-1))
       const past = await newestPast(pr, fid, this.limits.maxVersions);
       const want = Math.min(PINS.slice.examine, Math.floor(left / 3));
       const list = (await req(pr.getAll(IDBKeyRange.bound([fid, after], [fid, Infinity], true, false), want))) as Prunable[];
@@ -3288,7 +3594,7 @@ export class Workspace {
   /** the collector of the call holding the lock, if it asked for one (task #14) */
   private sink: number[] | null = null;
   /** The reservation to read bytes whole in (LEGACY_MAX × COPIES): `t`, the caller's (else the lock holder's),
-   * which must be live and that large, or an Error, loudly (daybreak2: whose reservation it is, not the page's
+   * which must be live and that large, or an Error, loudly (the hardening review: whose reservation it is, not the page's
    * total); with none, one of its own taken now without waiting (the lock's holder never waits for one,
    * LIMIT-CAP1A-1), or a WorkspaceError("storage") if it can't be had: try again.  `mine`: released by the
    * caller, in a finally. */
@@ -3330,7 +3636,7 @@ export class Workspace {
   }
   /** What a change to `p` may read whole, to reserve before the lock: a data file's bytes still kept the old
    * way at or under it (moved first: LEGACY_MAX × COPIES), else `p` itself a data file whose SHA-256 isn't
-   * kept yet (hashed first, so that its op carries it: its size × COPIES, astra's CORR-9C2-2); else 0. */
+   * kept yet (hashed first, so that its op carries it: its size × COPIES, the correctness review's CORR-9C2-2); else 0. */
   private async readsUnder(p: string): Promise<number> {
     if (await this.oldWayUnder(p)) return LEGACY_MAX * COPIES;
     let q: string;
@@ -3362,7 +3668,7 @@ export class Workspace {
    * bytes, so none are made (CORR-4A0-5): a WorkspaceError("storage").
    * With `signal`: aborted before the lock is held, `f` never runs, now or
    * later, and this rejects (an AbortError); once held, it runs to its end
-   * (daybreak2's LIMIT-59D-1). */
+   * (the hardening review's LIMIT-59D-1). */
   async locked<T>(f: () => Promise<T>, signal?: AbortSignal, how: { internal?: boolean; publish?: boolean; ifAvailable?: boolean; quiet?: boolean; collect?: number[] } = {}): Promise<T> {
     const locks = (globalThis.navigator as any)?.locks;
     if (!locks || typeof locks.request !== "function") throw new WorkspaceError("storage", "this browser has no Web Locks, which changes to the workspace need: nothing was changed");
@@ -3407,7 +3713,7 @@ export class Workspace {
     }
     // (a reset under way in another tab, stopped part way: nothing written until an open finishes it)
     if (quarantineToo && resetting) throw new WorkspaceError("quarantined", "this workspace is being reset: reload this page");
-    // (quarantined by another tab since this one opened: refused from now on, astra's probe on 2a4e53a8)
+    // (quarantined by another tab since this one opened: refused from now on, the correctness review's probe on 2a4e53a8)
     if (quarantineToo && kept) {
       this.adoptQuarantine(kept);
       this.unquarantined();
@@ -3515,7 +3821,7 @@ export class Workspace {
    * entry only if it is still the file read (path, fid, revision) with no hash yet, its size set from the
    * bytes.  The reservation trusts the entry's size: this API writes the true one with the bytes, in the same
    * transaction; a record changed by other means is outside that (its bytes are read and hashed all the
-   * same, past the reservation, once, and its size corrected; daybreak2).  Returns whether it was. */
+   * same, past the reservation, once, and its size corrected; the hardening review).  Returns whether it was. */
   async fillHash(e: Entry): Promise<boolean> {
     if (!needsHash(e)) return false;
     const bytes: Uint8Array | undefined = await inTx(this.ws, "fileBytes", "readonly", (tx) => req(tx.objectStore("fileBytes").get(e.fid!)));
@@ -3563,7 +3869,7 @@ export class Workspace {
       st.put(n);
       return n;
     })) ?? e;
-    // (its index already says it is larger than the bound: marked without reading it (daybreak2). Only an
+    // (its index already says it is larger than the bound: marked without reading it (the hardening review). Only an
     // index that says less than the bytes are costs a read past the reservation, once: IndexedDB gives no
     // value's length without materializing it, so that case can't be found any earlier)
     if (typeof e.size === "number" && Number.isFinite(e.size) && e.size > max) return mark(e.size);
@@ -3611,7 +3917,7 @@ export class Workspace {
   private async dropStaleIn(where: "files" | "trash", key: string, moved: { bytes?: Uint8Array } | undefined, token: Release) {
     const mk = staleKey(where, key);
     const forget = () => inTx(this.ws, "meta", "readwrite", async (tx) => { tx.objectStore("meta").delete(mk); });
-    // (one pair of copies at a time (astra): the bytes this round compares, and those read when they differ;
+    // (one pair of copies at a time (the correctness review): the bytes this round compares, and those read when they differ;
     // each round's are let go before the next, and an older tab's bytes kept as a file of their own (keepOld)
     // don't recurse here; past STALE_ROUNDS the mark stays for the next cleanup pass)
     // (the bytes moved, taken out of the caller's box: the caller keeps no other reference to them)
@@ -3620,7 +3926,7 @@ export class Workspace {
     for (let round = 0; round < STALE_ROUNDS; round++) {
       const mark = (await inTx(this.ws, "meta", "readonly", (tx) => req(tx.objectStore("meta").get(mk)))) as StaleMark | undefined;
       if (mark === undefined) return;
-      // (ownership first (astra's CORR-1F3-1): a key an entry already names as its bytes, not moved (an adoption
+      // (ownership first (the correctness review's CORR-1F3-1): a key an entry already names as its bytes, not moved (an adoption
       // that committed unmoved before its mark could be dropped, say), is that file's: the mark dropped, nothing
       // read, adopted or deleted.  The entry and the mark are in different databases, so this order, under the
       // lock, is what makes a replay do nothing twice)
@@ -3638,7 +3944,7 @@ export class Workspace {
       await this.beforeStaleDelete?.();
       // (never the storage of a file: a key an entry still names as its bytes, not moved (one adopted unmoved,
       // or not yet moved), is never deleted, its mark dropped; we hold the lock, so no entry changes meanwhile
-      // (astra's CORR-AC1-2))
+      // (the correctness review's CORR-AC1-2))
       if (await this.storageOf(key)) return forget();
       const still = seen;
       const gone = await this.oldTx(where, "readwrite", async (st) => {
@@ -3666,7 +3972,7 @@ export class Workspace {
   // trash (where no page writes) the mark alone goes, and reconcile recovers them to /Recovered)
   /** Bytes kept the old way ("sagebrush"/files, under `key`) that no entry names, adopted as a data file of
    * their own (reconcile's, through migrate: OldBytes), with their SHA-256, so that the adopt's op carries it
-   * (never a data file's op without its hash: astra's CORR-9C2-2).  Their size isn't known until they are
+   * (never a data file's op without its hash: the correctness review's CORR-9C2-2).  Their size isn't known until they are
    * read, so first LEGACY_MAX × COPIES is reserved, before the lock (LIMIT-CAP1A-1, as the migrator does);
    * then, holding it: still there, still nobody's (`a.kind` "free": no entry names the key; "older": a moved
    * file's key, written since by an older tab, and no entry of its own yet), not a moved file's marked old copy:
@@ -3691,7 +3997,7 @@ export class Workspace {
       release();
     }
   }
-  /** Returns what happened (astra's CORR-AC1-2): "moved", adopted and moved beside the index, its own mark
+  /** Returns what happened (the correctness review's CORR-AC1-2): "moved", adopted and moved beside the index, its own mark
    * replacing this one (dropStale's next round compares and deletes the old copy); "unmoved", adopted but too
    * large to move, so the old key is that file's storage now, never to be deleted (the mark dropped); "dropped",
    * the mark dropped, nothing kept (Trash's, recovered by reconcile; or a key that isn't a path). */
@@ -3870,8 +4176,8 @@ export class Workspace {
    * at `base + ext` in `folder`, or the first free `base (2) + ext`, …
    * Hold the lock (locked()) around it. */
   /** `also.bytes`: a data file's bytes as the caller read them (its reservation held), else read here
-   * (readToken).  A data file adopted from bytes kept the old way is moved as it is adopted (astra's
-   * CORR-12E-1; @sagebrush's decision): the bytes read (a snapshot: what IndexedDB gave), hashed, put in
+   * (readToken).  A data file adopted from bytes kept the old way is moved as it is adopted (the correctness review's
+   * CORR-12E-1; the coordinator's decision): the bytes read (a snapshot: what IndexedDB gave), hashed, put in
    * fileBytes under its fid in the same transaction as its entry, marked migrated, and its op, with the old
    * copy marked stale (its size and hash) there too, as migrateOne does.  So the entry, its bytes and its op's
    * hash and `after` all name the same bytes, whatever an older tab writes at the old key meanwhile.  Then the
@@ -3888,10 +4194,10 @@ export class Workspace {
       if (fields.kind === "file" && fields.ref !== null && !fields.migrated) {
         // (bytes given, in the caller's box (taken out of it: the caller keeps no reference), were read under the
         // caller's reservation, held until it is done with them and with the old copy: said loudly if not, so no
-        // future caller reads bytes whole outside one (daybreak2's LIMIT-6B7-1))
+        // future caller reads bytes whole outside one (the hardening review's LIMIT-6B7-1))
         let bytes = also.bytes?.bytes;
         if (also.bytes) also.bytes.bytes = undefined;
-        // (bytes given: read in the caller's reservation, which it names (its token: daybreak2), not merely one
+        // (bytes given: read in the caller's reservation, which it names (its token: the hardening review), not merely one
         // the page holds; else read here, in the caller's or one of this adopt's own (readToken))
         if (bytes && !(also.token?.live() && also.token.n >= LEGACY_MAX * COPIES)) throw new Error("workspace: adopt given bytes without the live reservation of LEGACY_MAX × COPIES they were read in");
         const got = this.readToken(also.token);
@@ -4017,6 +4323,8 @@ export class Workspace {
   private async log(tx: IDBTransaction, ops: Op[], op: Omit<Op, "t" | "device" | "by">, now?: Entry | null, gone?: Entry, base?: string, pin = false, parentHint?: string | null) {
     // (Trash's own folder is the workspace's, not something synced: no identity, as the root has none)
     const e = (now ?? gone)?.path === TRASH ? undefined : now ?? gone, id: Partial<Op> = {};
+    // (a first visit's notebook kept off sync, and now something is done to it: from here it syncs, its create first)
+    if (e?.kind === "notebook" && (op as Op).origin !== "server") await this.unkeep(tx, ops, { ...e, path: op.path });
     if (e) {
       if (e.kind === "file" || e.kind === "folder") { if (e.fid) id.fid = e.fid; }
       else if (e.ref !== null) id.ref = e.ref;
@@ -4052,6 +4360,31 @@ export class Workspace {
     await noteChange(tx, rec, pin);
   }
 
+  /** A notebook kept off sync (sync-kept.ts) taken off that list, its `create` logged as it is at `e`: the scan then
+   * sends it as it does any new notebook.  Nothing if it isn't on it.
+   * One in Trash stays on it, whatever is done to it there: only a tab of an older build, which knows no such list, puts
+   * one there with no `create`, so the account has nothing of it to follow. */
+  private async unkeep(tx: IDBTransaction, ops: Op[], e: Entry) {
+    const meta = tx.objectStore("meta"), kept = await keptIn(meta);
+    if (!e.ref || !kept.includes(e.ref) || within(e.path, TRASH)) return;
+    putKept(meta, kept.filter((r) => r !== e.ref));
+    const { trashed: _t, ...was } = e;
+    await this.log(tx, ops, { op: "create", path: e.path, kind: e.kind }, was);
+  }
+  /** (sync-kept.ts) The same, for one whose contents changed. */
+  async releaseKept(ref: string): Promise<void> {
+    await this.locked(async () => {
+      const ops: Op[] = [];
+      await inTx(this.ws, withSync("entries", "ops"), "readwrite", async (tx) => {
+        const e = await (await entriesOf(tx)).byIdent(ref);
+        if (e) return this.unkeep(tx, ops, e);
+        const meta = tx.objectStore("meta");
+        putKept(meta, (await keptIn(meta)).filter((r) => r !== ref));
+      });
+      this.tell({ ops });
+    });
+  }
+
   /** For sync's view (sync-view.ts, design/sync-client.md C3), in the caller's transaction (its stores include
    * entries, ops and SYNC_STORES), holding the lock: a change applied from the server, logged as `origin: "server"`,
    * so it is never sent back and notes no local intent. */
@@ -4064,7 +4397,7 @@ export class Workspace {
   private async afterOf(st: IDBObjectStore, e: Entry, parentHint?: string | null): Promise<OpAfter | undefined> {
     const id = identOf(e);
     if (!id) return undefined;
-    // (never a data file's op without its hash (astra's CORR-9C2-2): every path to one has it first: create and
+    // (never a data file's op without its hash (the correctness review's CORR-9C2-2): every path to one has it first: create and
     // write compute it, adopt is given it, a move migrates the file or hashes it first.  Should one not, the
     // change is refused whole (its transaction aborted) rather than an op left incomplete for ever)
     if (e.kind === "file" && !e.sha256) throw new WorkspaceError("invalid", `${e.path}: a data file's op without its SHA-256 (design/sync-client.md §3)`);
@@ -4115,7 +4448,7 @@ export class Workspace {
     // (its data files' bytes in fileBytes first, one at a time, holding the lock as the caller does)
     for (const e of await read()) if (e.kind === "file" && !e.migrated) await this.migrateOne(e);
     // (a data file moved whose SHA-256 isn't kept yet, written before it was: hashed first, holding the lock
-    // (reserved by lockedFor), so that the move's op carries it; ops can't be mended later (astra's
+    // (reserved by lockedFor), so that the move's op carries it; ops can't be mended later (the correctness review's
     // CORR-9C2-2).  Only the moved entry's: what is in a moved folder has no op of its own)
     const [top] = await read();
     if (top && needsHash(top)) await this.fillHash(top);

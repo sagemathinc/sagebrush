@@ -119,7 +119,7 @@ async function fetchBounded(url: string, max: number, o: { fetch: typeof fetch; 
 }
 
 /** What the decompressor gave for the last member inflated: bytes read from it, before the read stopped (the tests'
- * check that a member claiming a small size is never inflated past it: astra's A1-ZIP-1). */
+ * check that a member claiming a small size is never inflated past it: the correctness review's A1-ZIP-1). */
 export const inflated = { bytes: 0 };
 
 /** A deflated member, inflated a chunk at a time: the reading stops, and the decompressor is cancelled, as soon as it

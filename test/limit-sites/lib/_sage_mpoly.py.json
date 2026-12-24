@@ -1,0 +1,369 @@
+{
+ "lib/_sage_mpoly.py ::  :: _MAX_CONVERT_ENTRIES = 1 << 20 #0": {
+  "class": "2",
+  "owner": "multivariate polynomials",
+  "row": "inv-11"
+ },
+ "lib/_sage_mpoly.py ::  :: _VARIETY_MAX_ELIMINANT = 4096 #0": {
+  "class": "2+3",
+  "owner": "ideals/varieties",
+  "row": "inv-12"
+ },
+ "lib/_sage_mpoly.py ::  :: _VARIETY_MAX_POINTS = 100 #0": {
+  "class": "2+3",
+  "owner": "ideals/varieties",
+  "row": "inv-12"
+ },
+ "lib/_sage_mpoly.py ::  :: _VARIETY_MAX_TRIES = 32 #0": {
+  "class": "2+3",
+  "owner": "ideals/varieties",
+  "row": "inv-12"
+ },
+ "lib/_sage_mpoly.py :: AffineSpace :: raise NotImplementedError(\"AffineSpace is available only for the affine plane over QQ\") #0": {
+  "class": "coverage",
+  "owner": "affine plane curves"
+ },
+ "lib/_sage_mpoly.py :: Curve :: raise NotImplementedError(\"Curve is available only for affine plane curves over QQ\") #0": {
+  "class": "coverage",
+  "owner": "affine plane curves"
+ },
+ "lib/_sage_mpoly.py :: Curve :: raise NotImplementedError(\"curves require a global term order\") #0": {
+  "class": "coverage",
+  "owner": "affine plane curves"
+ },
+ "lib/_sage_mpoly.py :: MFraction._pair :: TypeError: unsupported operand parent(s) for +: 'Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field' and 'Multivariate Polynomial Ring in x, y over Finite Field of size 7' #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "a doctest's expected output: Sage's own TypeError"
+ },
+ "lib/_sage_mpoly.py :: MFraction._pair :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (op, P, Q)) #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "Sage's own TypeError where two parents have no common one; refuses nothing for size"
+ },
+ "lib/_sage_mpoly.py :: MPolynomial._generic_content :: raise NotImplementedError(\"the content over %s is not available in sagebrush yet\" % (B,)) #0": {
+  "class": "coverage",
+  "owner": "multivariate polynomials"
+ },
+ "lib/_sage_mpoly.py :: MPolynomial._pair :: TypeError: unsupported operand parent(s) for *: 'Ring of integers modulo 6' and 'Multivariate Polynomial Ring in x, y over Finite Field of size 7' #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "a doctest's expected output: Sage's own TypeError"
+ },
+ "lib/_sage_mpoly.py :: MPolynomial._pair :: TypeError: unsupported operand parent(s) for +: 'Multivariate Polynomial Ring in x, y over Finite Field of size 7' and 'Rational Field' #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "a doctest's expected output: Sage's own TypeError"
+ },
+ "lib/_sage_mpoly.py :: MPolynomial._pair :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (op, P, Q)) #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "Sage's own TypeError where two parents have no common one; refuses nothing for size"
+ },
+ "lib/_sage_mpoly.py :: MPolynomial.quo_rem :: raise NotImplementedError(\"Division of multivariate polynomials over non fields by non-monomials not implemented.\") #0": {
+  "class": "coverage",
+  "owner": "multivariate polynomials"
+ },
+ "lib/_sage_mpoly.py :: MPolynomial.resultant :: raise NotImplementedError(\"Resultants require base fields or integer base ring.\") #0": {
+  "class": "coverage",
+  "owner": "multivariate polynomials"
+ },
+ "lib/_sage_mpoly.py :: MPolynomial.squarefree_decomposition :: raise NotImplementedError(\"squarefree decomposition requires ZZ, QQ or GF(p)\") #0": {
+  "class": "coverage",
+  "owner": "multivariate polynomials"
+ },
+ "lib/_sage_mpoly.py :: MPolynomial.subs :: TypeError: unsupported operand parent(s) for *: 'Rational Field' and 'Finite Field of size 7' #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "a doctest's expected output: Sage's own TypeError"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal.__mul__ :: TypeError: unsupported operand parent(s) for *: 'Multivariate Polynomial Ring in x, y over Rational Field' and 'Multivariate Polynomial Ring in x, y over Finite Field of size 7' #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "a doctest's expected output: Sage's own TypeError"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal.__mul__ :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "the question where two rings meet is answered 'unknown' and the caller goes on; refuses nothing"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal.__mul__ :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (R, o._ring)) from None #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "Sage's own TypeError where two parents have no common one; refuses nothing for size"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal._lift_points :: raise NotImplementedError(\"variety over %r of this ideal (its points could not be compared) is not available in sagebrush yet\" % (ring,)) from None #0": {
+  "class": "coverage",
+  "owner": "ideals/varieties"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal._lift_points :: raise NotImplementedError(\"variety over %r of this ideal (the generators of its points could not be isolated) is not available in sagebrush yet\" % (ring,)) from None #0": {
+  "class": "coverage",
+  "owner": "ideals/varieties"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal._over_field :: raise NotImplementedError(\"%s for an ideal over ZZ (change_ring(QQ) gives the ideal over QQ)\" % what) #0": {
+  "class": "coverage",
+  "owner": "ideals/varieties",
+  "reason": "dimension, elimination, radical and the like of an ideal over ZZ (an unsupported feature, not a cap)"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal._variety_algebraic :: B = I.normal_basis(_limit=_VARIETY_MAX_POINTS) #0": {
+  "class": "2+3",
+  "owner": "ideals/varieties",
+  "row": "inv-12"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal._variety_algebraic :: except NotImplementedError: #0": {
+  "class": "2+3",
+  "owner": "ideals/varieties",
+  "row": "inv-12"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal._variety_algebraic :: for c in range(1, min((n - 1) * D * (D - 1) // 2 + 2, _VARIETY_MAX_TRIES + 1)): #0": {
+  "class": "2+3",
+  "owner": "ideals/varieties",
+  "row": "inv-12"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal._variety_algebraic :: if (n - 1) * D * (D - 1) // 2 + 1 > _VARIETY_MAX_TRIES: #0": {
+  "class": "2+3",
+  "owner": "ideals/varieties",
+  "row": "inv-12"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal._variety_algebraic :: if g.degree(R2.gen(i)) > _VARIETY_MAX_ELIMINANT: #0": {
+  "class": "2+3",
+  "owner": "ideals/varieties",
+  "row": "inv-12"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal._variety_algebraic :: if h.degree(R2.gen(i)) > _VARIETY_MAX_POINTS: #0": {
+  "class": "2+3",
+  "owner": "ideals/varieties",
+  "row": "inv-12"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal._variety_algebraic :: raise NotImplementedError(\"variety over %r: no separating linear form among the first %d tried\" % (ring, _VARIETY_MAX_TRIES)) #0": {
+  "class": "2+3",
+  "owner": "ideals/varieties",
+  "row": "inv-12"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal._variety_algebraic :: raise NotImplementedError(refuse) #0": {
+  "class": "2+3",
+  "owner": "ideals/varieties",
+  "row": "inv-12"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal._variety_algebraic :: raise NotImplementedError(refuse) #1": {
+  "class": "2+3",
+  "owner": "ideals/varieties",
+  "row": "inv-12"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal._variety_algebraic :: raise NotImplementedError(refuse) from None #0": {
+  "class": "2+3",
+  "owner": "ideals/varieties",
+  "row": "inv-12"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal._variety_algebraic :: refuse = \"variety over %r of an ideal with more than %d points is not available in sagebrush yet\" % (ring, _VARIETY_MAX_POINTS) #0": {
+  "class": "2+3",
+  "owner": "ideals/varieties",
+  "row": "inv-12"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal.groebner_basis :: raise NotImplementedError(\"groebner_basis with deg_bound or mult_bound (a truncated basis) is not available in sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "python"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal.groebner_fan :: NotImplementedError: groebner_fan is not implemented in sagebrush #0": {
+  "class": "none",
+  "owner": "ideals/varieties"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal.groebner_fan :: raise NotImplementedError(\"groebner_fan is not implemented in sagebrush\") #0": {
+  "class": "coverage",
+  "owner": "ideals/varieties"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal.normal_basis :: def normal_basis(self, _limit=None): #0": {
+  "class": "2+3",
+  "owner": "ideals/varieties",
+  "row": "inv-12"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal.normal_basis.rec :: if _limit is not None and len(out) > _limit: #0": {
+  "class": "2+3",
+  "owner": "ideals/varieties",
+  "row": "inv-12"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal.normal_basis.rec :: raise NotImplementedError(\"more than %d standard monomials\" % _limit) #0": {
+  "class": "2+3",
+  "owner": "ideals/varieties",
+  "row": "inv-12"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal.variety :: NotImplementedError: variety order for tied number field factors is not implemented #0": {
+  "class": "none",
+  "owner": "ideals/varieties",
+  "reason": "Expected output of the tied factor example."
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal.variety :: NotImplementedError: variety with nonrational algebraic coefficients is not implemented #0": {
+  "class": "none",
+  "owner": "ideals/varieties",
+  "reason": "Expected output of the example for nonrational coefficients."
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal.variety :: raise NotImplementedError(\"variety over %s from %s is not available\" % (target, L._base)) #0": {
+  "class": "coverage",
+  "owner": "ideals/varieties"
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal.variety :: raise NotImplementedError(\"variety with nonrational algebraic coefficients is not implemented\") #0": {
+  "class": "coverage",
+  "owner": "ideals/varieties",
+  "reason": "The exact algebraic point solver requires rational coefficients."
+ },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal.variety :: raise NotImplementedError(\"variety with nonreal CDF coefficients is not implemented\") #0": {
+  "class": "coverage",
+  "owner": "ideals/varieties",
+  "reason": "The exact point solver requires rational input. Nonreal complex doubles cannot descend to QQ."
+ },
+ "lib/_sage_mpoly.py :: MPolynomialRing_.coerce :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "the question where two rings meet is answered 'unknown' and the caller goes on; refuses nothing"
+ },
+ "lib/_sage_mpoly.py :: QuotientRingElement._pair :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (op, P, Q)) #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "Sage's own TypeError where two parents have no common one; refuses nothing for size"
+ },
+ "lib/_sage_mpoly.py :: QuotientRing_._cover_compatible :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "the question where two rings meet is answered 'unknown' and the caller goes on; refuses nothing"
+ },
+ "lib/_sage_mpoly.py :: _PlaneCurve._check_plane :: raise NotImplementedError(\"curve operations require the same affine plane over QQ\") #0": {
+  "class": "coverage",
+  "owner": "affine plane curves"
+ },
+ "lib/_sage_mpoly.py :: _admit_conversion :: _MAX_CONVERT_ENTRIES exponent entries (into as many generators or fewer #0": {
+  "class": "2",
+  "owner": "multivariate polynomials",
+  "row": "inv-11"
+ },
+ "lib/_sage_mpoly.py :: _admit_conversion :: if R._n > n0 and nterms * R._n > _MAX_CONVERT_ENTRIES: #0": {
+  "class": "2",
+  "owner": "multivariate polynomials",
+  "row": "inv-11"
+ },
+ "lib/_sage_mpoly.py :: _admit_conversion :: raise NotImplementedError(\"converting %d terms into a ring of %d generators exceeds sagebrush's limit of %d exponent entries\" % (nterms, R._n, _MAX_CONVERT_ENTRIES)) #0": {
+  "class": "2",
+  "owner": "multivariate polynomials",
+  "row": "inv-11"
+ },
+ "lib/_sage_mpoly.py :: _closed_points :: \"\"\"Maximal ideals of a finite plane scheme over QQ, by the shape lemma.\"\"\" #0": {
+  "class": "none",
+  "owner": "affine plane curves"
+ },
+ "lib/_sage_mpoly.py :: _coerced :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "the question where two rings meet is answered 'unknown' and the caller goes on; refuses nothing"
+ },
+ "lib/_sage_mpoly.py :: _coerced :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "the question where two rings meet is answered 'unknown' and the caller goes on; refuses nothing"
+ },
+ "lib/_sage_mpoly.py :: _common_base :: (QQ and GF(7), GF(5) and GF(7)); NotImplementedError where that is not #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "a docstring's words about the refusal below it"
+ },
+ "lib/_sage_mpoly.py :: _common_base :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "the question where two rings meet is answered 'unknown' and the caller goes on; refuses nothing"
+ },
+ "lib/_sage_mpoly.py :: _common_base :: raise NotImplementedError(\"where %s and %s meet is not known in sagebrush yet\" % (B, P)) #0": {
+  "class": "coverage",
+  "owner": "multivariate polynomials",
+  "reason": "where two rings meet (or whether an inexact ring's fractions do) is not known here; coverage, not a cap"
+ },
+ "lib/_sage_mpoly.py :: _common_base :: raise NotImplementedError(\"where %s and %s meet is not known in sagebrush yet\" % (B, P)) #1": {
+  "class": "coverage",
+  "owner": "multivariate polynomials",
+  "reason": "where two rings meet (or whether an inexact ring's fractions do) is not known here; coverage, not a cap"
+ },
+ "lib/_sage_mpoly.py :: _common_parent :: except (NotImplementedError, AttributeError, TypeError): #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "the question where two rings meet is answered 'unknown' and the caller goes on; refuses nothing"
+ },
+ "lib/_sage_mpoly.py :: _evaluate_at :: except (TypeError, ValueError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "the question where two rings meet is answered 'unknown' and the caller goes on; refuses nothing"
+ },
+ "lib/_sage_mpoly.py :: _factor :: raise NotImplementedError(\"factorization over %r in several variables is not implemented\" % (R._base,)) #0": {
+  "class": "coverage",
+  "owner": "multivariate polynomials"
+ },
+ "lib/_sage_mpoly.py :: _factor :: raise NotImplementedError(\"the factorization of %s over %r is not available in sagebrush yet\" % (f, R._base)) #0": {
+  "class": "coverage",
+  "owner": "multivariate polynomials"
+ },
+ "lib/_sage_mpoly.py :: _foreign :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "the question where two rings meet is answered 'unknown' and the caller goes on; refuses nothing"
+ },
+ "lib/_sage_mpoly.py :: _fraction_operands :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "the question where two rings meet is answered 'unknown' and the caller goes on; refuses nothing"
+ },
+ "lib/_sage_mpoly.py :: _fraction_operands :: except NotImplementedError: #1": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "the question where two rings meet is answered 'unknown' and the caller goes on; refuses nothing"
+ },
+ "lib/_sage_mpoly.py :: _lex_shape :: if not d or d > _VARIETY_MAX_POINTS: #0": {
+  "class": "none",
+  "owner": "ideals/varieties",
+  "reason": "Selects the general representation when the lex shortcut cannot bound the point count."
+ },
+ "lib/_sage_mpoly.py :: _maps_into :: except (NotImplementedError, TypeError, AttributeError): #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "the question where two rings meet is answered 'unknown' and the caller goes on; refuses nothing"
+ },
+ "lib/_sage_mpoly.py :: _operands :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "the question where two rings meet is answered 'unknown' and the caller goes on; refuses nothing"
+ },
+ "lib/_sage_mpoly.py :: _prime_gcd_lcm :: if \"too large to pack\" not in str(e): #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "Selects another engine route after a packing refusal."
+ },
+ "lib/_sage_mpoly.py :: _prime_gcd_lcm_compact :: combine = max if op == \"lcmp\" else min #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "Degree, word width or term-order calculation. It does not impose a resource limit."
+ },
+ "lib/_sage_mpoly.py :: _remainder :: raise TypeError(\"unsupported operand parent(s) for %%: '%s' and '%s'\" % (P, P)) #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "Sage's own TypeError where two parents have no common one; refuses nothing for size"
+ },
+ "lib/_sage_mpoly.py :: _roots_in :: raise NotImplementedError(\"variety order for tied number field factors is not implemented\") #0": {
+  "class": "coverage",
+  "owner": "ideals/varieties",
+  "reason": "Tied number field factors require a factorization order the solver cannot reproduce."
+ },
+ "lib/_sage_mpoly.py :: _squarefree_engine :: if m != \"bad exponent\" and \"unknown polynomial operation\" not in m and \"too large to pack\" not in m and \"no lucky\" not in m: #0": {
+  "class": "none",
+  "owner": "multivariate polynomials"
+ },
+ "lib/_sage_mpoly.py :: _symbolic :: except (TypeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "the question where two rings meet is answered 'unknown' and the caller goes on; refuses nothing"
+ },
+ "lib/_sage_mpoly.py :: _value_over :: except (TypeError, ValueError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "the question where two rings meet is answered 'unknown' and the caller goes on; refuses nothing"
+ },
+ "lib/_sage_mpoly.py :: ideal :: except (TypeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "the question where two rings meet is answered 'unknown' and the caller goes on; refuses nothing"
+ }
+}

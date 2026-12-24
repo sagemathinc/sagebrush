@@ -36,7 +36,7 @@ thread_local! {
 fn field(v: &Value) -> Result<QuadField, String> {
     let d = v.get("d").and_then(Value::as_i64).ok_or("missing integer argument 'd': F = Q(sqrt d), d > 1 squarefree")?;
     // the discriminant is d or 4 d >= d: refuse before any arithmetic on d
-    // (daybreak HARD-3AE-1)
+    // (the hardening review HARD-3AE-1)
     if d > MAX_DISC {
         return Err(format!("d = {} gives a discriminant above 2^20 (unsupported)", d));
     }
@@ -116,7 +116,7 @@ fn newspaces(f: &QuadField, n: &QIdeal) -> Result<Rc<Newspaces>, String> {
 fn weight(v: &Value) -> Result<Weight, String> {
     let k = v.get("weight").and_then(Value::as_array).ok_or("missing argument 'weight': [k1, k2]")?;
     // the shape first: an array of any other length is refused without
-    // looking at its entries (daybreak HARD-A95-2)
+    // looking at its entries (the hardening review HARD-A95-2)
     if k.len() != 2 {
         return Err("a weight is [k1, k2]".into());
     }
@@ -162,7 +162,7 @@ fn bound(v: &Value, max: u64) -> Result<i64, String> {
 const MAX_SQUAREFREE: u64 = 1 << 62;
 
 /// An index argument (an orbit number), as a usize without truncation on
-/// 32-bit targets (daybreak API-3AE-5).
+/// 32-bit targets (the hardening review API-3AE-5).
 fn index(v: &Value, k: &str) -> Result<usize, String> {
     let x = v.get(k).and_then(Value::as_u64).ok_or_else(|| format!("missing integer argument '{}'", k))?;
     usize::try_from(x).map_err(|_| format!("{} {} out of range", k, x))
@@ -205,7 +205,7 @@ pub fn dispatch(name: &str, v: &Value) -> Result<Value, String> {
         // T_P (U_P if P divides the level) on M_2^B(N), rows sparse
         "hmfq_hecke_matrix" => {
             // every argument is parsed before a space is built or cached
-            // (daybreak HARD-A95-3)
+            // (the hardening review HARD-A95-3)
             let (n, p) = (ideal(&f, v, "level")?, prime(&f, v, "p")?);
             let ns = newspaces(&f, &n)?;
             let t = ns.hecke(&ns.level, &p)?;

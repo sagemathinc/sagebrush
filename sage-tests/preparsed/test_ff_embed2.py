@@ -1,9 +1,9 @@
 # Generated from ../test_ff_embed2.sage by Sage's preparser (run_cpython.py --regen).
 _sage_const_4 = Integer(4); _sage_const_16 = Integer(16); _sage_const_9 = Integer(9); _sage_const_8 = Integer(8); _sage_const_2 = Integer(2); _sage_const_6 = Integer(6); _sage_const_1 = Integer(1); _sage_const_5 = Integer(5); _sage_const_3 = Integer(3); _sage_const_0 = Integer(0); _sage_const_7 = Integer(7); _sage_const_11 = Integer(11); _sage_const_81 = Integer(81); _sage_const_25 = Integer(25); _sage_const_625 = Integer(625); _sage_const_27 = Integer(27); _sage_const_729 = Integer(729); _sage_const_1099511627791 = Integer(1099511627791)# Finite-field maps, second part (PR #53 review): hom needs a subfield of
-# its degree in the target, check or not (astra CORR-PR53-1); subfields
+# its degree in the target, check or not (the correctness review CORR-PR53-1); subfields
 # names its fields as Sage does (CORR-PR53-2); Hom lists the embeddings in
 # Sage's order (CORR-PR53-3); prime fields' hom and subfields. Expected
-# output from Sage 10.9 (astra's adversarial and more probes, and ours).
+# output from Sage 10.9 (the correctness review's adversarial and more probes, and ours).
 def t(label, f):
     try:
         print(label, f())

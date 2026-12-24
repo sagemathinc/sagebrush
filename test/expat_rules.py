@@ -263,7 +263,7 @@ out["window_7"] = [r["cases"], r["mismatch_count"], r["mismatches"][:2], r["stat
                    probe.numbers()]
 
 
-# ---- the ledgers (section 4.3; astra's X1 and X2): owned (expat's tracked memory) and buffers, by slot
+# ---- the ledgers (section 4.3; the correctness review's X1 and X2): owned (expat's tracked memory) and buffers, by slot
 def ledger(p):
     w = p._work_counts()
     return [w["owned"], w["buffers"], w["slots"]]
@@ -402,7 +402,7 @@ adm["many pieces"] = admitted(b"<!DOCTYPE r [<!ENTITY e 'a'>]><r a='" + b"&e;" *
 adm["many character references"] = admitted(b"<r a='" + b"&#97;" * 200 + b"'/>", 8000, 1.0)
 adm["many attributes"] = admitted(b"<r " + b" ".join(b"a%d='1'" % i for i in range(200)) + b"/>", 8192, 1.0)
 adm["fallback attributes"] = admitted(b"<r " + b" ".join(b"a%d='&amp;'" % i for i in range(200)) + b"/>", 8192, 1.0)
-# (grader's L5: getAtts's span entries, each charged before it is added. The charges recorded with no limit; then the
+# (the test review's L5: getAtts's span entries, each charged before it is added. The charges recorded with no limit; then the
 # activation threshold set to the total at the fifth entry's charge: refused at exactly that entry (four admitted),
 # and one byte over it: the fifth admitted)
 fdoc = b"<r " + b" ".join(b"a%d='&amp;'" % i for i in range(10)) + b"/>"
@@ -451,7 +451,7 @@ adm["getAtts entries"] = [entries[:10] == list(range(entries[0], entries[0] + 10
 out["admission"] = adm
 
 
-# ---- the boundaries (grader's A4, A5, A6, and the amplification check's own): each at, just under and just over
+# ---- the boundaries (the test review's A4, A5, A6, and the amplification check's own): each at, just under and just over
 def first_charge(doc):
     seen = []
     charge = pyexpat.XMLParserType._charge

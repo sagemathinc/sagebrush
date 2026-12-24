@@ -99,7 +99,7 @@ fn psage_aplists() {
     }
 }
 
-/// daybreak CORR-C4F-1: Hecke operators with huge coefficients are an Err,
+/// the hardening review CORR-C4F-1: Hecke operators with huge coefficients are an Err,
 /// never an overflow (which would panic, or wrap and void the CRT bound).
 #[test]
 fn huge_hecke_operator_coefficients_are_errors() {

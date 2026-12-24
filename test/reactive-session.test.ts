@@ -5,8 +5,8 @@ import { startInterpreter, runCells, type Interpreter, type Sent } from "../src/
 
 // src/reactive-session.ts (plan L1b r4b, step 2a): a document's code run as the reactive notebook runs it, in one
 // interpreter. Until `sagebrush board run` adopts it (step 2c), the shared semantics fixtures run through BOTH hosts,
-// this one and board run's, and must give the same output in every cell (@sagebrush's condition): redefinition in
-// page order, the frozen constructs (daybreak3's #3 case, decorators, defaults, class bodies, comprehensions, a stored
+// this one and board run's, and must give the same output in every cell (the coordinator's condition): redefinition in
+// page order, the frozen constructs (the hardening review's #3 case, decorators, defaults, class bodies, comprehensions, a stored
 // nested function, an immediately called lambda), and a failure cancelling only what reads it.
 const CLI = __dirname + "/../src/cli.js";
 // (the interpreter's worker runs the CLI's own entry, require.main's file: here that is this test file, so it is
@@ -164,7 +164,7 @@ test("reactive-session: a cycle is the notebook's error, in the document's word 
   } finally { await interp.close(); }
 });
 
-// ---- the editor's Run against a reference model (@sagebrush, after daybreak3's DB3-RS-3): a plain loop over a scripted
+// ---- the editor's Run against a reference model (the coordinator, after the hardening review's DB3-RS-3): a plain loop over a scripted
 // outcome for each cell (ok, fail, timeout). A budget of 0: nothing after the root. Else remaining = budget - the
 // predicted times of the cells sent (a cell never timed predicts 0); in page order
 // (here the graph's order: every edge goes from an earlier cell to a later one), a descendant of the root is sent iff
@@ -227,7 +227,7 @@ test("reactive-session: the editor's Run matches the reference model on 1000 ran
 });
 
 // The output names in a reactive notebook: _, __ and ___ are the values shown by the 1st, 2nd and 3rd nearest cells
-// above that showed one, in page order, whatever ran in between (@sagebrush's ruling B).
+// above that showed one, in page order, whatever ran in between (the coordinator's ruling B).
 test("output names: _, __, ___ follow the cells above, not the run order", async () => {
   const interp = await startInterpreter({ mode: "python" });
   try {
@@ -250,3 +250,76 @@ test("output names: _, __, ___ follow the cells above, not the run order", async
   }
 });
 
+
+test("a forgotten MATLAB variable named like a Python keyword is deleted as its translation spells it (Codex on #5367)", async () => {
+  const interp = await startInterpreter({ mode: "matlab" });
+  try {
+    let out = "";
+    const on = (m: any) => { if (m.stream === "stdout" && typeof m.text === "string") out += m.text; };
+    await interp.send({ cell: "a", code: "lambda = 7; globals = 8;" }, on);
+    await interp.send({ cell: "forget", code: "", opts: { forget: ["lambda", "globals"] } }, on);
+    await interp.send({ cell: "b", code: "disp([exist('lambda', 'var'), exist('globals', 'var')])" }, on);
+    assert.equal(out, "     0     0\n");
+  } finally { await interp.close(); }
+});
+
+test("a Python cell's forgotten name is not a MATLAB variable's _k_ spelling in a shared session (Codex round 2 on #5367)", async () => {
+  const interp = await startInterpreter({ mode: "python" });
+  try {
+    let out = "";
+    const on = (m: any) => { if (m.stream === "stdout" && typeof m.text === "string") out += m.text; };
+    await interp.send({ cell: "p", code: "type = 7" }, on);
+    await interp.send({ cell: "m", code: "type = 42;", opts: { matlab: true } }, on);
+    await interp.send({ cell: "forget", code: "", opts: { forget: ["type"] } }, on);
+    await interp.send({ cell: "m2", code: "disp([exist('type', 'var'), type])", opts: { matlab: true } }, on);
+    assert.equal(out, "     1    42\n");
+  } finally { await interp.close(); }
+});
+
+test("Sage cells' private names from var() and function(): the cell's own, bound as Sage binds them (#5576, #5577, #7616)", async () => {
+  const cases: [string, string][] = [
+    ["a = var(['_u', '_v']); print(_u, _v)", "_u _v\n"],
+    ["a = function('_foo'); print(a(2), _foo(2))", "_foo(2) _foo(2)\n"],
+    ["var('_x')", "_x\n"], ["var(['_p', 'q'])", "(_p, q)\n"], ["print(q)", "q\n"],
+    ["function('_f _g'); print(_f(1) + _g(2))", "_f(1) + _g(2)\n"],
+    ["print('_u' in globals(), '_foo' in globals())", "False False\n"],
+    // the user's targets win over the names bound
+    ["_u = var(['_u','_v']); print(_u)", "(_u, _v)\n"],
+    ["_j, _i = var(['_i','_j']); print(_i, _j)", "_j _i\n"],
+    ["_f = function('_f _g'); print(isinstance(_f, tuple))", "True\n"],
+    // and are evaluated after them
+    ["d = {}; d[_u] = var(['_u','_v']); print(d)", "{_u: (_u, _v)}\n"],
+    ["e1 = {}; e1[_f(1)] = function('_f'); print(len(e1))", "1\n"],
+    // a list of one name gives a tuple
+    ["a1 = var(['_u']); print(a1, _u)", "(_u,) _u\n"], ["b1, = var(['_w']); print(b1, _w)", "_w _w\n"],
+    ["c1: tuple = var(('_u',)); print(c1, _u)", "(_u,) _u\n"], ["print(var('_u,'), _u)", "(_u,) _u\n"],
+    // names known only as it runs, in blocks and in functions
+    ["if True:\n    var(['_u', '_v'])\n    print(_u, _v)", "_u _v\n"],
+    ["s1 = '_u'; a2 = var([s1, '_v']); print(_u, _v)", "_u _v\n"],
+    ["var('_t', n=2); print(_t0, _t1)", "_t0 _t1\n"],
+    ["def g1():\n    var('_z')\n    return _z\nprint(g1())", "_z\n"],
+    ["var('_'); print(_)", "_\n"],
+    ["for w in [['_a _b'], []]:\n    try: var(w)\n    except ValueError as err: print(err)", 'The name "_a _b" is not a valid Python identifier.\nYou need to specify the name of the new variable.\n'],
+    ["for kw in [dict(n=2), dict(latex_name='L')]:\n    try: var(['_u'], **kw)\n    except ValueError as err: print(err)", "cannot specify n for multiple symbol names\ncannot specify latex_name for multiple symbol names\n"],
+  ];
+  const run = async (codes: string[]) => {
+    const interp = await startInterpreter({ mode: "sage" });
+    try {
+      const out = new Map<string, string>();
+      await runCells(interp, codes.map((c, i) => ({ key: "c" + i, code: c })), { mode: "sage", seedOf: () => "0".repeat(64), timeoutMs: 20_000, onMessage: (k, m) => {
+        if (m.stream) out.set(k, (out.get(k) ?? "") + m.text);
+      } });
+      return codes.map((_, i) => out.get("c" + i) ?? "");
+    } finally { await interp.close(); }
+  };
+  const got = await run(cases.map(([code]) => code));
+  for (const [i, [code, text]] of cases.entries()) assert.equal(got[i], text, code);
+  // the user's own var, function or SR, in an earlier cell or in the same one
+  assert.deepEqual(await run(["SR = 3", "a = var(['_u','_v']); print(a, SR)"]), ["", "(_u, _v) 3\n"]);
+  assert.deepEqual(await run(["var = lambda names: 42", "function = lambda name: 43", "a = var(['_b','_c']); print(a)", "_a = 17; b = function('_a'); print(b, _a)"]), ["", "", "42\n", "43 17\n"]);
+  assert.deepEqual(await run(["(var := lambda names: 42)\na = var(['_x','_y']); print(a)"]), ["42\n"]);
+  // (called as it is: no frame of ours between)
+  assert.deepEqual(await run(["import sys\ndef function(n): return sys._getframe(1).f_code.co_name if n == 0 else function(n - 1)", "print(function(3), function(0))"]), ["", "function <module>\n"]);
+  // an output name is the cell's only after a call that surely ran
+  assert.deepEqual(await run(["5", "if False: var('_')\nprint(_)"]), ["5\n", "5\n"]);
+});

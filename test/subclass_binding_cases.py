@@ -1,4 +1,4 @@
-# The hooks bound as special methods (astra's sage-sr-hunt1 review): a
+# The hooks bound as special methods (the correctness review's sage-sr-hunt1 review): a
 # staticmethod, classmethod, property or custom descriptor, the instance
 # binding where class and instance access differ; a subclass result becomes
 # an exact float, int or complex, with the DeprecationWarning
