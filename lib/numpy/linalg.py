@@ -364,7 +364,7 @@ def eigvals(a):
         from numpy._linalg_complex import ceigvals
         return ceigvals(a)
     # (complex64 for float32, as NumPy's)
-    t = _np.complex64 if a.dtype == _np.float32 else _np.complex128
+    t = _np.complex64 if _single(a) else _np.complex128
     return _np.asarray(_eigvals(a)).astype(t)
 
 
