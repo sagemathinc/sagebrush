@@ -146,7 +146,7 @@ export function startHost(o: HostOptions) {
   };
   const dirs = (k: AgentKind) => () => programs.find(k)?.pathDirs ?? [];
   const accounts = accountChoice(o.dir, log, {
-    programs, running: (chat) => !!chats?.isRunning(chat), drop: (agent, id) => chats?.[agent].dropAccount(id),
+    programs, work: o.work, running: (chat) => !!chats?.isRunning(chat), drop: (agent, id) => chats?.[agent].dropAccount(id),
     changed: () => transport?.notify("accounts.changed", {}),
   });
   const models = new ModelStore(o.dir, { openRouterBase: o.openModels?.openRouterBase });

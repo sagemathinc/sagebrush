@@ -31,7 +31,8 @@ export const MIN_VERSION: Record<AgentKind, string> = { claude: "2.1.354", codex
 export type Pin = { version: string; platforms: Record<string, { tarball: string; integrity: string; bin: string; path?: string; size?: number; unpacked?: number }> };
 export type Pins = Record<AgentKind, Pin>;
 export type Found = { bin: string; version: string; how: "given" | "host" | "path"; /** folders its helpers are in, for its PATH */ pathDirs: string[] };
-export type SignInStatus = { signedIn: boolean; who?: string };
+/** `unknown`: the program didn't say (it failed, or took too long): neither signed in nor out. */
+export type SignInStatus = { signedIn: boolean; who?: string; unknown?: true };
 
 /** a >= b, as dotted versions (missing parts are 0) */
 export function atLeast(a: string, b: string): boolean {
@@ -100,29 +101,38 @@ export function agentPrograms(o: ProgramsOptions) {
   const root = join(o.dir, "agents");
   const found = new Map<AgentKind, Found>();
   const signedIn = new Map<string, { at: number; ok: boolean }>();
-  const installing = new Map<AgentKind, Promise<void>>();
+  const installing = new Map<AgentKind, Promise<void>>(), finding = new Map<AgentKind, Promise<Found | null>>();
   const pinFor = (k: AgentKind) => pins[k]?.platforms?.[platform];
   const hostDir = (k: AgentKind) => join(root, `${k}-${pins[k].version}`);
-  const versionOf = (bin: string) => /(\d+\.\d+\.\d+)/.exec(run([bin, "--version"], undefined, 15_000)?.out ?? "")?.[1] ?? null;
+  const versionIn = (out?: string) => /(\d+\.\d+\.\d+)/.exec(out ?? "")?.[1] ?? null;
+  const versionOf = (bin: string) => versionIn(run([bin, "--version"], undefined, 15_000)?.out);
   const cacheKey = (k: AgentKind, env: Record<string, string>) => `${k}|${JSON.stringify(env)}`;
 
-  /** The program to run for `k`, if there is one fit to use now. */
-  function find(k: AgentKind): Found | null {
+  /** What's known without running anything: the program, or one on the PATH whose version must be asked, or none. */
+  function look(k: AgentKind): { f: Found } | { onPath: string } | null {
     const have = found.get(k);
-    if (have && (have.how === "given" || existsSync(have.bin))) return have;
-    let f: Found | null = null;
+    if (have && (have.how === "given" || existsSync(have.bin))) return { f: have };
     const p = pinFor(k);
-    if (o.given?.[k]) f = { bin: o.given[k]!, version: "", how: "given", pathDirs: [] };
-    else if (p && existsSync(join(hostDir(k), p.bin))) f = { bin: join(hostDir(k), p.bin), version: pins[k].version, how: "host", pathDirs: p.path ? [join(hostDir(k), p.path)] : [] };
-    else {
-      let onPath = which(k);
-      // (on Windows, only a real program: an npm .cmd or .ps1 shim can't be started without a shell)
-      if (onPath && process.platform === "win32" && !/\.exe$/i.test(onPath)) onPath = null;
-      const v = onPath ? versionOf(onPath) : null;
-      if (onPath && v && atLeast(v, MIN_VERSION[k])) f = { bin: onPath, version: v, how: "path", pathDirs: [] };
-    }
+    if (o.given?.[k]) return { f: { bin: o.given[k]!, version: "", how: "given", pathDirs: [] } };
+    if (p && existsSync(join(hostDir(k), p.bin))) return { f: { bin: join(hostDir(k), p.bin), version: pins[k].version, how: "host", pathDirs: p.path ? [join(hostDir(k), p.path)] : [] } };
+    const onPath = which(k);
+    // (on Windows, only a real program: an npm .cmd or .ps1 shim can't be started without a shell)
+    return onPath && !(process.platform === "win32" && !/\.exe$/i.test(onPath)) ? { onPath } : null;
+  }
+  const fit = (k: AgentKind, r: ReturnType<typeof look>, v: string | null): Found | null => {
+    const f: Found | null = !r ? null : "f" in r ? r.f : v && atLeast(v, MIN_VERSION[k]) ? { bin: r.onPath, version: v, how: "path", pathDirs: [] } : null;
     if (f) found.set(k, f);
     return f;
+  };
+  /** The program to run for `k`, if there is one fit to use now. */
+  function find(k: AgentKind): Found | null { const r = look(k); return fit(k, r, r && "onPath" in r ? versionOf(r.onPath) : null); }
+  /** The same, without holding up the host while a program on the PATH says its version (asked once at a time). */
+  function findAsync(k: AgentKind): Promise<Found | null> {
+    const r = look(k);
+    if (!r || "f" in r) return Promise.resolve(fit(k, r, null));
+    const p = finding.get(k) ?? runAsync([r.onPath, "--version"], undefined, 15_000).then((x) => fit(k, look(k) ?? r, versionIn(x?.out))).finally(() => finding.delete(k));
+    finding.set(k, p);
+    return p;
   }
 
   /** Install the pinned version of `k` (one install at a time per kind); `progress` gets a line now and then. */
@@ -180,11 +190,12 @@ export function agentPrograms(o: ProgramsOptions) {
   }
   /** The same, without holding up the host while the program answers (for checks the host makes by itself). */
   async function statusAsync(k: AgentKind, env: Record<string, string> = {}): Promise<SignInStatus> {
-    const f = find(k);
-    if (!f) return { signedIn: false };
+    const f = await findAsync(k);
+    if (!f) return { signedIn: false, unknown: true };
     if (f.how === "given") return { signedIn: true };
     const r = await runAsync(statusArgv(k, f.bin), env);
-    const st = r ? readStatus(k, r.out, r.err) : { signedIn: false };
+    const st: SignInStatus = r ? readStatus(k, r.out, r.err) : { signedIn: false };
+    if (!st.signedIn && !(r && saysSignedOut(k, r))) return { signedIn: false, unknown: true };
     signedIn.set(cacheKey(k, env), { at: Date.now(), ok: st.signedIn });
     return st;
   }
@@ -207,7 +218,7 @@ export function agentPrograms(o: ProgramsOptions) {
   }
   /** The same, without holding up the host. True only when the program signed out, or says it is signed out. */
   async function signOutAsync(k: AgentKind, env: Record<string, string> = {}): Promise<boolean> {
-    const f = find(k);
+    const f = await findAsync(k);
     if (!f || f.how === "given") return false;
     const r = await runAsync(k === "claude" ? [f.bin, "auth", "logout"] : [f.bin, "logout"], env, 30_000);
     signedIn.delete(cacheKey(k, env));
@@ -222,6 +233,6 @@ export function agentPrograms(o: ProgramsOptions) {
   const hostCopy = (k: AgentKind) => { const p = pinFor(k); return p ? join(hostDir(k), p.bin) : null; };
   /** Forget what was found for `k` (it was removed, or replaced). */
   const forget = (k: AgentKind) => { found.delete(k); for (const key of [...signedIn.keys()]) if (key.startsWith(k + "|")) signedIn.delete(key); };
-  return { find, install, status, statusAsync, isSignedIn, signOut, signOutAsync, signInCommand, pinned, hostCopy, forget };
+  return { find, findAsync, install, status, statusAsync, isSignedIn, signOut, signOutAsync, signInCommand, pinned, hostCopy, forget };
 }
 export type AgentPrograms = ReturnType<typeof agentPrograms>;
