@@ -163,7 +163,7 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
   // (gen: the port the turn was sent on, numbered as ports are handed over; 0 while it waits for one. A call is answered
   //  only for a chat whose turn was sent on the port it came from)
   //  msg: the turn message itself, while it waits in `pending` for a port (taken out if the turn ends first)
-  type Running = { chat: string; agent: AgentId; emit: (d: Draft) => void; steerable: boolean; end: () => void; ac: AbortController; gen: number; msg: unknown; accepted?: () => void };
+  type Running = { chat: string; agent: AgentId; emit: (d: Draft) => void; steerable: boolean; end: () => void; ac: AbortController; gen: number; msg: unknown; accepted?: () => void; stopping?: boolean };
   let portGen = 0;
   const turns = new Map<number, Running>();
   const send = (m: unknown) => { if (port) port.postMessage(m); else pending.push(m); };
@@ -269,6 +269,7 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
           if (turns.get(id) !== me) return;
           // (Stop before the frame connected: the turn taken out of the queue and ended here, never sent)
           if (unqueue(me)) { turns.delete(id); me.ac.abort(); emit({ type: "turn_finished", outcome: "interrupted" }); end(); return; }
+          me.stopping = true;
           send({ interrupt: { turn: id } });
           // (the frame says interrupted; if it doesn't (it's gone), the turn ends here anyway)
           setTimeout(() => { if (turns.get(id) === me) { turns.delete(id); me.ac.abort(); emit({ type: "turn_finished", outcome: "interrupted" }); end(); } }, 5000);
@@ -286,7 +287,7 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
     terminal() { send({ terminal: {} }); },
     regrant() { if (port) port.postMessage({ grant: o.grant() }); },
     connected: () => !!port,
-    running: () => [...turns.values()].map((t) => t.chat),
+    running: () => [...turns.values()].filter((t) => !t.stopping).map((t) => t.chat),
     close() { o.win.removeEventListener("message", onHello); endAll("Linux in this tab was closed."); try { port?.close?.(); } catch {} port = null; },
   };
 }
