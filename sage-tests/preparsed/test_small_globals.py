@@ -1,5 +1,5 @@
 # Generated from ../test_small_globals.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_4 = Integer(4); _sage_const_5 = Integer(5); _sage_const_6 = Integer(6); _sage_const_7 = Integer(7); _sage_const_8 = Integer(8); _sage_const_1 = Integer(1); _sage_const_0 = Integer(0); _sage_const_2 = Integer(2); _sage_const_3 = Integer(3); _sage_const_10 = Integer(10); _sage_const_9 = Integer(9); _sage_const_48 = Integer(48); _sage_const_756 = Integer(756); _sage_const_120 = Integer(120); _sage_const_36 = Integer(36); _sage_const_26 = Integer(26); _sage_const_101 = Integer(101); _sage_const_13 = Integer(13); _sage_const_12 = Integer(12); _sage_const_3p5 = RealNumber('3.5')# Sage 10.10. Keep errors on their own rows so that later probes still run.
+_sage_const_4 = Integer(4); _sage_const_5 = Integer(5); _sage_const_6 = Integer(6); _sage_const_7 = Integer(7); _sage_const_8 = Integer(8); _sage_const_1 = Integer(1); _sage_const_0 = Integer(0); _sage_const_2 = Integer(2); _sage_const_3 = Integer(3); _sage_const_10 = Integer(10); _sage_const_9 = Integer(9); _sage_const_48 = Integer(48); _sage_const_756 = Integer(756); _sage_const_120 = Integer(120); _sage_const_36 = Integer(36); _sage_const_26 = Integer(26); _sage_const_101 = Integer(101); _sage_const_13 = Integer(13); _sage_const_12 = Integer(12); _sage_const_3p5 = RealNumber('3.5'); _sage_const_20 = Integer(20)# Sage 10.10. Keep errors on their own rows so that later probes still run.
 def error(f):
     try:
         print(f())
@@ -110,3 +110,8 @@ print(N(log2 - log(_sage_const_2 )), N(log(_sage_const_2 ) - log2, _sage_const_1
 # log2 is a distinct constant whose value is exactly log(2): relations prove it.
 print(bool(log2 == log(_sage_const_2 )), bool(log(_sage_const_2 ) == log2), bool(log2 != log(_sage_const_2 )), bool(log2 < log(_sage_const_3 )), bool(log2 > _sage_const_0 ))
 print(bool(_sage_const_2 *log2 == log(_sage_const_4 )), bool(log2 + x == x + log(_sage_const_2 )), bool(log2 == pi), bool(log2**_sage_const_2  == log(_sage_const_2 )**_sage_const_2 ))
+# digits: a rational as a digit or as the base, and a Sequence, which is a list
+def digits(x, b):
+    try: return ZZ(x, b)
+    except TypeError as e: return type(e).__name__
+print([digits(*v) for v in [([_sage_const_1 , _sage_const_2 ], _sage_const_20 /_sage_const_2 ), ([_sage_const_2 /_sage_const_1 , _sage_const_1 ], _sage_const_3 ), ([_sage_const_1 , _sage_const_2 ], _sage_const_5 /_sage_const_2 ), ([_sage_const_1 /_sage_const_2 ], _sage_const_3 ), (Sequence([_sage_const_1 , _sage_const_2 ]), _sage_const_3 ), (Sequence([_sage_const_2 /_sage_const_1 , _sage_const_1 ]), _sage_const_3 ), (Sequence([]), _sage_const_3 ), (vector([_sage_const_1 , _sage_const_2 ]), _sage_const_3 ), ((QQ**_sage_const_2 ).basis(), _sage_const_3 )]])

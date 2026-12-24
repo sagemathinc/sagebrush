@@ -109,3 +109,8 @@ print(N(log2 - log(2)), N(log(2) - log2, 120))
 # log2 is a distinct constant whose value is exactly log(2): relations prove it.
 print(bool(log2 == log(2)), bool(log(2) == log2), bool(log2 != log(2)), bool(log2 < log(3)), bool(log2 > 0))
 print(bool(2*log2 == log(4)), bool(log2 + x == x + log(2)), bool(log2 == pi), bool(log2^2 == log(2)^2))
+# digits: a rational as a digit or as the base, and a Sequence, which is a list
+def digits(x, b):
+    try: return ZZ(x, b)
+    except TypeError as e: return type(e).__name__
+print([digits(*v) for v in [([1, 2], 20/2), ([2/1, 1], 3), ([1, 2], 5/2), ([1/2], 3), (Sequence([1, 2]), 3), (Sequence([2/1, 1]), 3), (Sequence([]), 3), (vector([1, 2]), 3), ((QQ^2).basis(), 3)]])

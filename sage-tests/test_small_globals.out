@@ -79,3 +79,4 @@ TypeError x must be a list of the right length
 0.000000000000000 0.00000000000000000000000000000000000
 True True False True True
 True True False True
+[21, 5, 'TypeError', 'TypeError', 7, 5, 0, 'TypeError', 'TypeError']

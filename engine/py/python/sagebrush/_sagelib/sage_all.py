@@ -2424,20 +2424,22 @@ def _own_class(T):
     """Whether T is a class of this library: defined in one of its modules, not a user's
     class whose __module__ only looks like one."""
     import sys as _sys
-    m = _sys.modules.get(T.__module__) if isinstance(T.__module__, str) else None
+    # (a class with Sage's module name, as Rational, says in _defined_in where it is defined)
+    where = T.__dict__.get("_defined_in", T.__module__)
+    m = _sys.modules.get(where) if isinstance(where, str) else None
     if m is None or not hasattr(m, T.__qualname__.split(".")[0]):
         return False
     def folder(f):
         return str(f).replace("\\", "/").rpartition("/")[0]
     here = _sys.modules[_own_class.__module__]
-    return (T.__module__.rpartition(".")[2].startswith(("_sage", "sage_"))
+    return (where.rpartition(".")[2].startswith(("_sage", "sage_"))
             and folder(getattr(m, "__file__", "")) == folder(getattr(here, "__file__", "")))
 
 
 def _own_sequence(T):
     """Whether T is, or extends, one of this library's list and tuple classes that aren't lists in Sage (vectors,
     factorizations, continued fractions, ...)."""
-    return any(issubclass(C, (list, tuple)) and C.__name__ not in ("_Sequence", "_Basis") and _own_class(C)
+    return any(issubclass(C, (list, tuple)) and C.__name__ not in ("_Sequence", "Sequence_generic") and _own_class(C)
                for C in T.__mro__ if C is not list and C is not tuple)
 
 
