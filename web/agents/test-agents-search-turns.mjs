@@ -171,30 +171,58 @@ try {
     ok("ST-find-early-back", back.list && !back.turn && back.open, "…then back to the list: it stays", back);
   }
   {
-    // (…and what the person does meanwhile wins: another chat shown, or another turn opened as the list comes)
-    const act = (when, what) => `const t = setInterval(() => { if (${when}) { clearInterval(t); ${what}; window.__acted = true; } }, 1);`;
+    // (…and what the person does meanwhile wins: another chat shown, or another turn opened, as the list comes. Each act is
+    //  done in the very step that draws the list, before any timer of the page: `__acted`, what was shown right then, says
+    //  that the jump was still to come)
+    const act = (when, what) => `const mo = new MutationObserver(() => { if (${when}) { mo.disconnect(); window.__acted = { list: document.body.classList.contains('reader-list'), turn: window.__sbFind.openTurn() ?? null }; ${what}; } }); mo.observe(document, { childList: true, subtree: true, attributes: true });`;
     const rows = "document.querySelectorAll('#reader-list .rl-row').length === 3";
     const at = (id) => `document.querySelector('#reader-list .rl-row[data-id="u:${id}"]').click()`;
-    const one = await early(act(rows, at("u2")));
-    await until("window.__acted");
+    const pending = async (first) => { await until("window.__acted"); const at = await ev("window.__acted ?? null"); return !first.drawn && !!at?.list && !at.turn; };
+    const one = await early(act(rows, at("u2"))), p1 = await pending(one);
     await sleep(700);
     const other = await look();
-    ok("ST-find-early-other", !one.drawn && other.turn === "u:u2", "searched before the chat is drawn, then another turn opened: that one stays", { one, other });
+    ok("ST-find-early-other", p1 && other.turn === "u:u2", "searched before the chat is drawn, then another turn opened: that one stays", { one, p1, other });
     // (the match's own turn opened, and marked unread at once)
-    const two = await early(act(rows, `${at("u1")}; document.querySelector('#reader-bar .rb-mark').click()`));
-    await until("window.__acted");
+    const two = await early(act(rows, `${at("u1")}; document.querySelector('#reader-bar .rb-mark').click()`)), p2 = await pending(two);
     await sleep(700);
     const unread = await look();
-    ok("ST-find-early-unread", !two.drawn && unread.list && !unread.turn && unread.unread === 1, "…or the match's turn opened and marked unread: the list, that turn still unread", { two, unread });
+    ok("ST-find-early-unread", p2 && unread.list && !unread.turn && unread.unread === 1, "…or the match's turn opened and marked unread: the list, that turn still unread", { two, p2, unread });
     // (another chat of the list, its own match not read, then drawn again)
-    const three = await early(act(rows, `document.querySelector('#threads .thread[data-thread="more"]').click()`));
-    await until("window.__acted");
+    const three = await early(act(rows, `document.querySelector('#threads .thread[data-thread="more"]').click()`)), p3 = await pending(three);
     const shown = await until(`window.__sbFind.state().thread === 'more' && document.querySelectorAll('#reader-list .rl-row').length === 2`);
     await sleep(300);
     await ev(`(document.querySelector('#reader-list .rl-row[data-id="u:w2"] .rl-star').click(), true)`);
     await sleep(700);
     const more = await look();
-    ok("ST-find-early-chat", !three.drawn && shown && more.list && !more.turn && more.unread === 1, "…or another chat shown: nothing opened there, its match still unread", { three, shown, more });
+    ok("ST-find-early-chat", p3 && shown && more.list && !more.turn && more.unread === 1, "…or another chat shown: nothing opened there, its match still unread", { three, p3, shown, more });
+    // (the words changed: the match of the ones before isn't gone to, from the very moment they are)
+    const words = (w) => `{ const i = document.querySelector('${FIND}'); i.value = '${w}'; i.dispatchEvent(new Event('input')); }`;
+    const none = {};
+    for (const [w, how] of [["", "cleared"], ["goalposts", "edited"]]) {
+      const f = await early(act(rows, words(w))), p = await pending(f);
+      await sleep(700);
+      none[how] = { p, ...(await look()) };
+      const g = await early(words(w));
+      await until(rows);
+      await sleep(700);
+      none[how + " before"] = { p: !g.drawn, ...(await look()) };
+    }
+    ok("ST-find-early-words", Object.values(none).every((l) => l.p && l.list && !l.turn && !l.count), "…or the words cleared or changed, before the list comes or as it does: the list stays", none);
+    // (…nor a match that comes later for the words after them, here in a note from another tab)
+    const four = await early(`${words("newword")} document.querySelector('${FIND}').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));`);
+    await until(rows);
+    await ev(`(async () => {
+      const db = await new Promise((r, no) => { const q = indexedDB.open("sagebrush-agents-chats"); q.onsuccess = () => r(q.result); q.onerror = () => no(q.error); });
+      await new Promise((r, no) => { const tx = db.transaction("threads", "readwrite"), s = tx.objectStore("threads"), q = s.get("turns");
+        q.onsuccess = () => { const x = q.result, t = JSON.parse(x.json); t.entries.push({ kind: "user", id: "u9", text: "a newword", mode: "note", time: 9000 }); s.put({ ...x, rev: x.rev + 1, at: Date.now(), json: JSON.stringify(t) }); };
+        tx.oncomplete = r; tx.onerror = () => no(tx.error); });
+      db.close();
+      const c = new BroadcastChannel("sagebrush-agents-chats-v1"); c.postMessage({ chats: ["turns"], from: "another tab" }); c.close();
+    })()`);
+    const note = await when((l) => l.count === 1);
+    await sleep(400);
+    const noted = await look();
+    ok("ST-find-early-later", !four.drawn && note.label === "1 of 1" && noted.list && !noted.turn && noted.unread === 1, "…nor a match that comes later for the words typed instead: counted, not opened, unread", { four, note, noted });
   }
 
   // ---- the Turns button's keys: j, then o; j, then Enter
