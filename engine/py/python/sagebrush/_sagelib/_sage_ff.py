@@ -5199,8 +5199,8 @@ class Polynomial_ff:
     # ---- arithmetic
     def _coerce(self, b):
         R = self._ring
-        if _inexact_polynomial(b) or type(b).__name__ == "Expression":
-            # (the polynomial over RR, CC, ... decides, refusing the pair as Sage; so does the symbolic expression, in SR)
+        if _inexact_polynomial(b) or type(b).__name__ == "Expression" and self._over_residues():
+            # (the polynomial over RR, CC, ... decides, refusing the pair as Sage; nothing symbolic has a residue)
             return None
         if type(b).__name__ == "FFVector" or isinstance(b, list) and hasattr(b, "base_ring"):
             return None  # (a vector's entries are no coefficients: the vector decides)
@@ -5208,7 +5208,8 @@ class Polynomial_ff:
             if b._ring is R or b._ring == R:
                 return b
             raise TypeError("unsupported operand parent(s): '%r' and '%r'" % (R, b._ring))
-        if isinstance(b, (list, tuple)) or _has_coefficients(b):
+        if type(b).__name__ != "Expression" and (isinstance(b, (list, tuple)) or _has_coefficients(b)):
+            # (a symbolic constant is a coefficient, a symbol is never the variable)
             # (never R._base(b) of these: an extension field converts a list or a polynomial to one element, its value
             # at the generator, which made f % g zero; only a polynomial over ZZ in this variable has a coercion)
             if not hasattr(b, "variable_name") or b.variable_name() != R._name:
@@ -5244,7 +5245,7 @@ class Polynomial_ff:
             TypeError: no common canonical parent for objects with parents: 'Univariate Polynomial Ring in x over Finite Field of size 7' and 'Univariate Polynomial Ring in x over Rational Field'
         """
         try:
-            a, c = self._pair(b, "+")
+            a, c = (self, self._coerce(b)) if type(b).__name__ == "Expression" else self._pair(b, "+")
         except TypeError:
             c = None
         if resultant and c is not None and a._ring is not self._ring and isinstance(self._ring._base, FiniteField_ext):
@@ -5308,6 +5309,8 @@ class Polynomial_ff:
             raise TypeError("unsupported operand type(s) for %s: '%s' and '%s'" % (op, left, right))
         if op != "==":
             refuse_inexact(self, b, op, rev)
+        if type(b).__name__ == "Expression" and b._s[:1] != "z":
+            return self, None  # (in SR; I and 2*I + 1 are elements of Q(i) in Sage, and go where that field does)
         B = self._ring._base
         if not _is_ff_base(B) or isinstance(b, int):
             return self, self._coerce(b)

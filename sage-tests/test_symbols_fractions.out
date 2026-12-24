@@ -4849,3 +4849,2122 @@ r = (p == 2), a = GF(5): a == r :: False | <class 'bool'>
 r = (p == 2), a = GF(5): r == a :: False | <class 'bool'>
 r = (p == 2), a = GF(5): a != r :: True | <class 'bool'>
 r = (p == 2), a = GF(5): r != a :: True | <class 'bool'>
+QQbar a=x s=I s + a :: x + I | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x s=I a + s :: x + I | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x s=I s - a :: -x + I | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x s=I a - s :: x - I | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x s=I s*a :: I*x | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x s=I a*s :: I*x | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x s=I a/s :: -I*x | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x s=I s/a :: I/x | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x s=I a == s :: False | <class 'bool'>
+QQbar a=x s=I s == a :: False | <class 'bool'>
+QQbar a=x s=I a != s :: True | <class 'bool'>
+QQbar a=x s=I s != a :: True | <class 'bool'>
+QQbar a=x s=I a//s :: -I*x | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x s=I a%s :: 0 | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x s=I quo_rem :: (-I*x, 0) | <class 'tuple'>
+QQbar a=x s=I gcd :: 1 | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x^3 + 2*x + 1 s=I s + a :: x^3 + 2*x + I + 1 | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x^3 + 2*x + 1 s=I a + s :: x^3 + 2*x + I + 1 | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x^3 + 2*x + 1 s=I s - a :: -x^3 - 2*x + I - 1 | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x^3 + 2*x + 1 s=I a - s :: x^3 + 2*x - I + 1 | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x^3 + 2*x + 1 s=I s*a :: I*x^3 + 2*I*x + I | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x^3 + 2*x + 1 s=I a*s :: I*x^3 + 2*I*x + I | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x^3 + 2*x + 1 s=I a/s :: -I*x^3 - 2*I*x - I | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x^3 + 2*x + 1 s=I s/a :: I/(x^3 + 2*x + 1) | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x^3 + 2*x + 1 s=I a == s :: False | <class 'bool'>
+QQbar a=x^3 + 2*x + 1 s=I s == a :: False | <class 'bool'>
+QQbar a=x^3 + 2*x + 1 s=I a != s :: True | <class 'bool'>
+QQbar a=x^3 + 2*x + 1 s=I s != a :: True | <class 'bool'>
+QQbar a=x^3 + 2*x + 1 s=I a//s :: -I*x^3 - 2*I*x - I | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x^3 + 2*x + 1 s=I a%s :: 0 | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x^3 + 2*x + 1 s=I quo_rem :: (-I*x^3 - 2*I*x - I, 0) | <class 'tuple'>
+QQbar a=x^3 + 2*x + 1 s=I gcd :: 1 | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=3 s=I s + a :: I + 3 | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=3 s=I a + s :: I + 3 | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=3 s=I s - a :: I - 3 | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=3 s=I a - s :: -I + 3 | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=3 s=I s*a :: 3*I | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=3 s=I a*s :: 3*I | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=3 s=I a/s :: -3*I | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=3 s=I s/a :: 1/3*I | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=3 s=I a == s :: False | <class 'bool'>
+QQbar a=3 s=I s == a :: False | <class 'bool'>
+QQbar a=3 s=I a != s :: True | <class 'bool'>
+QQbar a=3 s=I s != a :: True | <class 'bool'>
+QQbar a=3 s=I a//s :: -3*I | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=3 s=I a%s :: 0 | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=3 s=I quo_rem :: (-3*I, 0) | <class 'tuple'>
+QQbar a=3 s=I gcd :: 1 | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x^2/(x^2 + 2) s=I s + a :: ((I + 1)*x^2 + 2*I)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x^2/(x^2 + 2) s=I a + s :: ((I + 1)*x^2 + 2*I)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x^2/(x^2 + 2) s=I s - a :: ((I - 1)*x^2 + 2*I)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x^2/(x^2 + 2) s=I a - s :: ((-I + 1)*x^2 - 2*I)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x^2/(x^2 + 2) s=I s*a :: I*x^2/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x^2/(x^2 + 2) s=I a*s :: I*x^2/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x^2/(x^2 + 2) s=I a/s :: (-I*x^2)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x^2/(x^2 + 2) s=I s/a :: (I*x^2 + 2*I)/x^2 | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x^2/(x^2 + 2) s=I a == s :: False | <class 'bool'>
+QQbar a=x^2/(x^2 + 2) s=I s == a :: False | <class 'bool'>
+QQbar a=x^2/(x^2 + 2) s=I a != s :: True | <class 'bool'>
+QQbar a=x^2/(x^2 + 2) s=I s != a :: True | <class 'bool'>
+QQbar a=t s=I s + a :: t + I | Univariate Quotient Polynomial Ring in t over Algebraic Field with modulus x^2 + 1
+QQbar a=t s=I a + s :: t + I | Univariate Quotient Polynomial Ring in t over Algebraic Field with modulus x^2 + 1
+QQbar a=t s=I s - a :: -t + I | Univariate Quotient Polynomial Ring in t over Algebraic Field with modulus x^2 + 1
+QQbar a=t s=I a - s :: t - I | Univariate Quotient Polynomial Ring in t over Algebraic Field with modulus x^2 + 1
+QQbar a=t s=I s*a :: I*t | Univariate Quotient Polynomial Ring in t over Algebraic Field with modulus x^2 + 1
+QQbar a=t s=I a*s :: I*t | Univariate Quotient Polynomial Ring in t over Algebraic Field with modulus x^2 + 1
+QQbar a=t s=I a/s :: -I*t | Univariate Quotient Polynomial Ring in t over Algebraic Field with modulus x^2 + 1
+QQbar a=t s=I s/a :: -I*t | Univariate Quotient Polynomial Ring in t over Algebraic Field with modulus x^2 + 1
+QQbar a=t s=I a == s :: False | <class 'bool'>
+QQbar a=t s=I s == a :: False | <class 'bool'>
+QQbar a=t s=I a != s :: True | <class 'bool'>
+QQbar a=t s=I s != a :: True | <class 'bool'>
+QQbar a=x s=2*I + 1 s + a :: x + 2*I + 1 | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x s=2*I + 1 a + s :: x + 2*I + 1 | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x s=2*I + 1 s - a :: -x + 2*I + 1 | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x s=2*I + 1 a - s :: x - 2*I - 1 | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x s=2*I + 1 s*a :: (2*I + 1)*x | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x s=2*I + 1 a*s :: (2*I + 1)*x | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x s=2*I + 1 a/s :: (-2/5*I + 1/5)*x | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x s=2*I + 1 s/a :: (2*I + 1)/x | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x s=2*I + 1 a == s :: False | <class 'bool'>
+QQbar a=x s=2*I + 1 s == a :: False | <class 'bool'>
+QQbar a=x s=2*I + 1 a != s :: True | <class 'bool'>
+QQbar a=x s=2*I + 1 s != a :: True | <class 'bool'>
+QQbar a=x s=2*I + 1 a//s :: (-2/5*I + 1/5)*x | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x s=2*I + 1 a%s :: 0 | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x s=2*I + 1 quo_rem :: ((-2/5*I + 1/5)*x, 0) | <class 'tuple'>
+QQbar a=x s=2*I + 1 gcd :: 1 | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x^3 + 2*x + 1 s=2*I + 1 s + a :: x^3 + 2*x + 2*I + 2 | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x^3 + 2*x + 1 s=2*I + 1 a + s :: x^3 + 2*x + 2*I + 2 | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x^3 + 2*x + 1 s=2*I + 1 s - a :: -x^3 - 2*x + 2*I | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x^3 + 2*x + 1 s=2*I + 1 a - s :: x^3 + 2*x - 2*I | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x^3 + 2*x + 1 s=2*I + 1 s*a :: (2*I + 1)*x^3 + (4*I + 2)*x + 2*I + 1 | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x^3 + 2*x + 1 s=2*I + 1 a*s :: (2*I + 1)*x^3 + (4*I + 2)*x + 2*I + 1 | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x^3 + 2*x + 1 s=2*I + 1 a/s :: (-2/5*I + 1/5)*x^3 + (-4/5*I + 2/5)*x - 2/5*I + 1/5 | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x^3 + 2*x + 1 s=2*I + 1 s/a :: (2*I + 1)/(x^3 + 2*x + 1) | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x^3 + 2*x + 1 s=2*I + 1 a == s :: False | <class 'bool'>
+QQbar a=x^3 + 2*x + 1 s=2*I + 1 s == a :: False | <class 'bool'>
+QQbar a=x^3 + 2*x + 1 s=2*I + 1 a != s :: True | <class 'bool'>
+QQbar a=x^3 + 2*x + 1 s=2*I + 1 s != a :: True | <class 'bool'>
+QQbar a=x^3 + 2*x + 1 s=2*I + 1 a//s :: (-2/5*I + 1/5)*x^3 + (-4/5*I + 2/5)*x - 2/5*I + 1/5 | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x^3 + 2*x + 1 s=2*I + 1 a%s :: 0 | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x^3 + 2*x + 1 s=2*I + 1 quo_rem :: ((-2/5*I + 1/5)*x^3 + (-4/5*I + 2/5)*x - 2/5*I + 1/5, 0) | <class 'tuple'>
+QQbar a=x^3 + 2*x + 1 s=2*I + 1 gcd :: 1 | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=3 s=2*I + 1 s + a :: 2*I + 4 | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=3 s=2*I + 1 a + s :: 2*I + 4 | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=3 s=2*I + 1 s - a :: 2*I - 2 | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=3 s=2*I + 1 a - s :: -2*I + 2 | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=3 s=2*I + 1 s*a :: 6*I + 3 | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=3 s=2*I + 1 a*s :: 6*I + 3 | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=3 s=2*I + 1 a/s :: -6/5*I + 3/5 | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=3 s=2*I + 1 s/a :: 2/3*I + 1/3 | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=3 s=2*I + 1 a == s :: False | <class 'bool'>
+QQbar a=3 s=2*I + 1 s == a :: False | <class 'bool'>
+QQbar a=3 s=2*I + 1 a != s :: True | <class 'bool'>
+QQbar a=3 s=2*I + 1 s != a :: True | <class 'bool'>
+QQbar a=3 s=2*I + 1 a//s :: -6/5*I + 3/5 | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=3 s=2*I + 1 a%s :: 0 | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=3 s=2*I + 1 quo_rem :: (-6/5*I + 3/5, 0) | <class 'tuple'>
+QQbar a=3 s=2*I + 1 gcd :: 1 | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x^2/(x^2 + 2) s=2*I + 1 s + a :: ((2*I + 2)*x^2 + 4*I + 2)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x^2/(x^2 + 2) s=2*I + 1 a + s :: ((2*I + 2)*x^2 + 4*I + 2)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x^2/(x^2 + 2) s=2*I + 1 s - a :: (2*I*x^2 + 4*I + 2)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x^2/(x^2 + 2) s=2*I + 1 a - s :: (-2*I*x^2 - 4*I - 2)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x^2/(x^2 + 2) s=2*I + 1 s*a :: ((2*I + 1)*x^2)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x^2/(x^2 + 2) s=2*I + 1 a*s :: ((2*I + 1)*x^2)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x^2/(x^2 + 2) s=2*I + 1 a/s :: ((-2/5*I + 1/5)*x^2)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x^2/(x^2 + 2) s=2*I + 1 s/a :: ((2*I + 1)*x^2 + 4*I + 2)/x^2 | Fraction Field of Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x^2/(x^2 + 2) s=2*I + 1 a == s :: False | <class 'bool'>
+QQbar a=x^2/(x^2 + 2) s=2*I + 1 s == a :: False | <class 'bool'>
+QQbar a=x^2/(x^2 + 2) s=2*I + 1 a != s :: True | <class 'bool'>
+QQbar a=x^2/(x^2 + 2) s=2*I + 1 s != a :: True | <class 'bool'>
+QQbar a=t s=2*I + 1 s + a :: t + 2*I + 1 | Univariate Quotient Polynomial Ring in t over Algebraic Field with modulus x^2 + 1
+QQbar a=t s=2*I + 1 a + s :: t + 2*I + 1 | Univariate Quotient Polynomial Ring in t over Algebraic Field with modulus x^2 + 1
+QQbar a=t s=2*I + 1 s - a :: -t + 2*I + 1 | Univariate Quotient Polynomial Ring in t over Algebraic Field with modulus x^2 + 1
+QQbar a=t s=2*I + 1 a - s :: t - 2*I - 1 | Univariate Quotient Polynomial Ring in t over Algebraic Field with modulus x^2 + 1
+QQbar a=t s=2*I + 1 s*a :: (2*I + 1)*t | Univariate Quotient Polynomial Ring in t over Algebraic Field with modulus x^2 + 1
+QQbar a=t s=2*I + 1 a*s :: (2*I + 1)*t | Univariate Quotient Polynomial Ring in t over Algebraic Field with modulus x^2 + 1
+QQbar a=t s=2*I + 1 a/s :: (-2/5*I + 1/5)*t | Univariate Quotient Polynomial Ring in t over Algebraic Field with modulus x^2 + 1
+QQbar a=t s=2*I + 1 s/a :: (-2*I - 1)*t | Univariate Quotient Polynomial Ring in t over Algebraic Field with modulus x^2 + 1
+QQbar a=t s=2*I + 1 a == s :: False | <class 'bool'>
+QQbar a=t s=2*I + 1 s == a :: False | <class 'bool'>
+QQbar a=t s=2*I + 1 a != s :: True | <class 'bool'>
+QQbar a=t s=2*I + 1 s != a :: True | <class 'bool'>
+QQbar a=x s=2 s*a :: 2*x | Symbolic Ring
+QQbar a=x s=2 a/s :: 1/2*x | Symbolic Ring
+QQbar a=x s=2 a == s :: x == 2 | Symbolic Ring
+QQbar a=x s=2 s == a :: 2 == x | Symbolic Ring
+QQbar a=x s=2 a != s :: x != 2 | Symbolic Ring
+QQbar a=x s=2 a//s :: 1/2*x | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x^3 + 2*x + 1 s=2 s*a :: 2*x^3 + 4*x + 2 | Symbolic Ring
+QQbar a=x^3 + 2*x + 1 s=2 a/s :: 1/2*x^3 + x + 1/2 | Symbolic Ring
+QQbar a=x^3 + 2*x + 1 s=2 a == s :: x^3 + 2*x + 1 == 2 | Symbolic Ring
+QQbar a=x^3 + 2*x + 1 s=2 s == a :: 2 == x^3 + 2*x + 1 | Symbolic Ring
+QQbar a=x^3 + 2*x + 1 s=2 a != s :: x^3 + 2*x + 1 != 2 | Symbolic Ring
+QQbar a=x^3 + 2*x + 1 s=2 a//s :: 1/2*x^3 + x + 1/2 | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=3 s=2 s*a :: 6 | Symbolic Ring
+QQbar a=3 s=2 a/s :: 3/2 | Symbolic Ring
+QQbar a=3 s=2 a == s :: 3 == 2 | Symbolic Ring
+QQbar a=3 s=2 s == a :: 2 == 3 | Symbolic Ring
+QQbar a=3 s=2 a != s :: 3 != 2 | Symbolic Ring
+QQbar a=3 s=2 a//s :: 3/2 | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x^2/(x^2 + 2) s=2 s*a :: 2*x^2/(x^2 + 2) | Symbolic Ring
+QQbar a=x^2/(x^2 + 2) s=2 a/s :: 1/2*x^2/(x^2 + 2) | Symbolic Ring
+QQbar a=x^2/(x^2 + 2) s=2 a == s :: x^2/(x^2 + 2) == 2 | Symbolic Ring
+QQbar a=x^2/(x^2 + 2) s=2 s == a :: 2 == x^2/(x^2 + 2) | Symbolic Ring
+QQbar a=x^2/(x^2 + 2) s=2 a != s :: x^2/(x^2 + 2) != 2 | Symbolic Ring
+QQbar a=x^2/(x^2 + 2) s=2 a//s :: TypeError
+QQbar a=t s=2 s*a :: TypeError
+QQbar a=t s=2 a/s :: TypeError
+QQbar a=t s=2 a == s :: False | <class 'bool'>
+QQbar a=t s=2 s == a :: False | <class 'bool'>
+QQbar a=t s=2 a != s :: True | <class 'bool'>
+QQbar a=t s=2 a//s :: TypeError
+QQbar a=x s=1/2 s*a :: 1/2*x | Symbolic Ring
+QQbar a=x s=1/2 a/s :: 2*x | Symbolic Ring
+QQbar a=x s=1/2 a == s :: x == (1/2) | Symbolic Ring
+QQbar a=x s=1/2 s == a :: (1/2) == x | Symbolic Ring
+QQbar a=x s=1/2 a != s :: x != (1/2) | Symbolic Ring
+QQbar a=x s=1/2 a//s :: 2*x | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x^3 + 2*x + 1 s=1/2 s*a :: 1/2*x^3 + x + 1/2 | Symbolic Ring
+QQbar a=x^3 + 2*x + 1 s=1/2 a/s :: 2*x^3 + 4*x + 2 | Symbolic Ring
+QQbar a=x^3 + 2*x + 1 s=1/2 a == s :: x^3 + 2*x + 1 == (1/2) | Symbolic Ring
+QQbar a=x^3 + 2*x + 1 s=1/2 s == a :: (1/2) == x^3 + 2*x + 1 | Symbolic Ring
+QQbar a=x^3 + 2*x + 1 s=1/2 a != s :: x^3 + 2*x + 1 != (1/2) | Symbolic Ring
+QQbar a=x^3 + 2*x + 1 s=1/2 a//s :: 2*x^3 + 4*x + 2 | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=3 s=1/2 s*a :: 3/2 | Symbolic Ring
+QQbar a=3 s=1/2 a/s :: 6 | Symbolic Ring
+QQbar a=3 s=1/2 a == s :: 3 == (1/2) | Symbolic Ring
+QQbar a=3 s=1/2 s == a :: (1/2) == 3 | Symbolic Ring
+QQbar a=3 s=1/2 a != s :: 3 != (1/2) | Symbolic Ring
+QQbar a=3 s=1/2 a//s :: 6 | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x^2/(x^2 + 2) s=1/2 s*a :: 1/2*x^2/(x^2 + 2) | Symbolic Ring
+QQbar a=x^2/(x^2 + 2) s=1/2 a/s :: 2*x^2/(x^2 + 2) | Symbolic Ring
+QQbar a=x^2/(x^2 + 2) s=1/2 a == s :: x^2/(x^2 + 2) == (1/2) | Symbolic Ring
+QQbar a=x^2/(x^2 + 2) s=1/2 s == a :: (1/2) == x^2/(x^2 + 2) | Symbolic Ring
+QQbar a=x^2/(x^2 + 2) s=1/2 a != s :: x^2/(x^2 + 2) != (1/2) | Symbolic Ring
+QQbar a=x^2/(x^2 + 2) s=1/2 a//s :: TypeError
+QQbar a=t s=1/2 s*a :: TypeError
+QQbar a=t s=1/2 a/s :: TypeError
+QQbar a=t s=1/2 a == s :: False | <class 'bool'>
+QQbar a=t s=1/2 s == a :: False | <class 'bool'>
+QQbar a=t s=1/2 a != s :: True | <class 'bool'>
+QQbar a=t s=1/2 a//s :: TypeError
+QQbar a=x s=sqrt(2) s*a :: sqrt(2)*x | Symbolic Ring
+QQbar a=x s=sqrt(2) a/s :: 1/2*sqrt(2)*x | Symbolic Ring
+QQbar a=x s=sqrt(2) a == s :: x == sqrt(2) | Symbolic Ring
+QQbar a=x s=sqrt(2) s == a :: sqrt(2) == x | Symbolic Ring
+QQbar a=x s=sqrt(2) a != s :: x != sqrt(2) | Symbolic Ring
+QQbar a=x s=sqrt(2) a//s :: 0.7071067811865475?*x | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x^3 + 2*x + 1 s=sqrt(2) s*a :: sqrt(2)*(x^3 + 2*x + 1) | Symbolic Ring
+QQbar a=x^3 + 2*x + 1 s=sqrt(2) a/s :: 1/2*sqrt(2)*(x^3 + 2*x + 1) | Symbolic Ring
+QQbar a=x^3 + 2*x + 1 s=sqrt(2) a == s :: x^3 + 2*x + 1 == sqrt(2) | Symbolic Ring
+QQbar a=x^3 + 2*x + 1 s=sqrt(2) s == a :: sqrt(2) == x^3 + 2*x + 1 | Symbolic Ring
+QQbar a=x^3 + 2*x + 1 s=sqrt(2) a != s :: x^3 + 2*x + 1 != sqrt(2) | Symbolic Ring
+QQbar a=x^3 + 2*x + 1 s=sqrt(2) a//s :: 0.7071067811865475?*x^3 + 1.414213562373095?*x + 0.7071067811865475? | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=3 s=sqrt(2) s*a :: 3*sqrt(2) | Symbolic Ring
+QQbar a=3 s=sqrt(2) a/s :: 3/2*sqrt(2) | Symbolic Ring
+QQbar a=3 s=sqrt(2) a == s :: 3 == sqrt(2) | Symbolic Ring
+QQbar a=3 s=sqrt(2) s == a :: sqrt(2) == 3 | Symbolic Ring
+QQbar a=3 s=sqrt(2) a != s :: 3 != sqrt(2) | Symbolic Ring
+QQbar a=3 s=sqrt(2) a//s :: 2.121320343559643? | Univariate Polynomial Ring in x over Algebraic Field
+QQbar a=x^2/(x^2 + 2) s=sqrt(2) s*a :: sqrt(2)*x^2/(x^2 + 2) | Symbolic Ring
+QQbar a=x^2/(x^2 + 2) s=sqrt(2) a/s :: 1/2*sqrt(2)*x^2/(x^2 + 2) | Symbolic Ring
+QQbar a=x^2/(x^2 + 2) s=sqrt(2) a == s :: x^2/(x^2 + 2) == sqrt(2) | Symbolic Ring
+QQbar a=x^2/(x^2 + 2) s=sqrt(2) s == a :: sqrt(2) == x^2/(x^2 + 2) | Symbolic Ring
+QQbar a=x^2/(x^2 + 2) s=sqrt(2) a != s :: x^2/(x^2 + 2) != sqrt(2) | Symbolic Ring
+QQbar a=x^2/(x^2 + 2) s=sqrt(2) a//s :: TypeError
+QQbar a=t s=sqrt(2) s*a :: TypeError
+QQbar a=t s=sqrt(2) a/s :: TypeError
+QQbar a=t s=sqrt(2) a == s :: False | <class 'bool'>
+QQbar a=t s=sqrt(2) s == a :: False | <class 'bool'>
+QQbar a=t s=sqrt(2) a != s :: True | <class 'bool'>
+QQbar a=t s=sqrt(2) a//s :: TypeError
+QQbar a=x s=p s*a :: p*x | Symbolic Ring
+QQbar a=x s=p a/s :: x/p | Symbolic Ring
+QQbar a=x s=p a == s :: x == p | Symbolic Ring
+QQbar a=x s=p s == a :: p == x | Symbolic Ring
+QQbar a=x s=p a != s :: x != p | Symbolic Ring
+QQbar a=x^3 + 2*x + 1 s=p s*a :: (x^3 + 2*x + 1)*p | Symbolic Ring
+QQbar a=x^3 + 2*x + 1 s=p a/s :: (x^3 + 2*x + 1)/p | Symbolic Ring
+QQbar a=x^3 + 2*x + 1 s=p a == s :: x^3 + 2*x + 1 == p | Symbolic Ring
+QQbar a=x^3 + 2*x + 1 s=p s == a :: p == x^3 + 2*x + 1 | Symbolic Ring
+QQbar a=x^3 + 2*x + 1 s=p a != s :: x^3 + 2*x + 1 != p | Symbolic Ring
+QQbar a=3 s=p s*a :: 3*p | Symbolic Ring
+QQbar a=3 s=p a/s :: 3/p | Symbolic Ring
+QQbar a=3 s=p a == s :: 3 == p | Symbolic Ring
+QQbar a=3 s=p s == a :: p == 3 | Symbolic Ring
+QQbar a=3 s=p a != s :: 3 != p | Symbolic Ring
+QQbar a=x^2/(x^2 + 2) s=p s*a :: p*x^2/(x^2 + 2) | Symbolic Ring
+QQbar a=x^2/(x^2 + 2) s=p a/s :: x^2/((x^2 + 2)*p) | Symbolic Ring
+QQbar a=x^2/(x^2 + 2) s=p a == s :: x^2/(x^2 + 2) == p | Symbolic Ring
+QQbar a=x^2/(x^2 + 2) s=p s == a :: p == x^2/(x^2 + 2) | Symbolic Ring
+QQbar a=x^2/(x^2 + 2) s=p a != s :: x^2/(x^2 + 2) != p | Symbolic Ring
+QQbar a=t s=p s*a :: TypeError
+QQbar a=t s=p a/s :: TypeError
+QQbar a=t s=p a == s :: False | <class 'bool'>
+QQbar a=t s=p s == a :: False | <class 'bool'>
+QQbar a=t s=p a != s :: True | <class 'bool'>
+Q(i) a=x s=I s + a :: x + i | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x s=I a + s :: x + i | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x s=I s - a :: -x + i | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x s=I a - s :: x - i | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x s=I s*a :: i*x | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x s=I a*s :: i*x | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x s=I a/s :: -i*x | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x s=I s/a :: i/x | Fraction Field of Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x s=I a == s :: False | <class 'bool'>
+Q(i) a=x s=I s == a :: False | <class 'bool'>
+Q(i) a=x s=I a != s :: True | <class 'bool'>
+Q(i) a=x s=I s != a :: True | <class 'bool'>
+Q(i) a=x s=I a//s :: -i*x | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x s=I a%s :: 0 | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x s=I quo_rem :: (-i*x, 0) | <class 'tuple'>
+Q(i) a=x s=I gcd :: 1 | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x^3 + 2*x + 1 s=I s + a :: x^3 + 2*x + i + 1 | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x^3 + 2*x + 1 s=I a + s :: x^3 + 2*x + i + 1 | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x^3 + 2*x + 1 s=I s - a :: -x^3 - 2*x + i - 1 | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x^3 + 2*x + 1 s=I a - s :: x^3 + 2*x - i + 1 | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x^3 + 2*x + 1 s=I s*a :: i*x^3 + 2*i*x + i | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x^3 + 2*x + 1 s=I a*s :: i*x^3 + 2*i*x + i | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x^3 + 2*x + 1 s=I a/s :: -i*x^3 - 2*i*x - i | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x^3 + 2*x + 1 s=I s/a :: i/(x^3 + 2*x + 1) | Fraction Field of Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x^3 + 2*x + 1 s=I a == s :: False | <class 'bool'>
+Q(i) a=x^3 + 2*x + 1 s=I s == a :: False | <class 'bool'>
+Q(i) a=x^3 + 2*x + 1 s=I a != s :: True | <class 'bool'>
+Q(i) a=x^3 + 2*x + 1 s=I s != a :: True | <class 'bool'>
+Q(i) a=x^3 + 2*x + 1 s=I a//s :: -i*x^3 - 2*i*x - i | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x^3 + 2*x + 1 s=I a%s :: 0 | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x^3 + 2*x + 1 s=I quo_rem :: (-i*x^3 - 2*i*x - i, 0) | <class 'tuple'>
+Q(i) a=x^3 + 2*x + 1 s=I gcd :: 1 | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=3 s=I s + a :: i + 3 | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=3 s=I a + s :: i + 3 | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=3 s=I s - a :: i - 3 | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=3 s=I a - s :: -i + 3 | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=3 s=I s*a :: 3*i | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=3 s=I a*s :: 3*i | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=3 s=I a/s :: -3*i | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=3 s=I s/a :: 1/3*i | Fraction Field of Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=3 s=I a == s :: False | <class 'bool'>
+Q(i) a=3 s=I s == a :: False | <class 'bool'>
+Q(i) a=3 s=I a != s :: True | <class 'bool'>
+Q(i) a=3 s=I s != a :: True | <class 'bool'>
+Q(i) a=3 s=I a//s :: -3*i | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=3 s=I a%s :: 0 | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=3 s=I quo_rem :: (-3*i, 0) | <class 'tuple'>
+Q(i) a=3 s=I gcd :: 1 | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x^2/(x^2 + 2) s=I s + a :: ((i + 1)*x^2 + 2*i)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x^2/(x^2 + 2) s=I a + s :: ((i + 1)*x^2 + 2*i)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x^2/(x^2 + 2) s=I s - a :: ((i - 1)*x^2 + 2*i)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x^2/(x^2 + 2) s=I a - s :: ((-i + 1)*x^2 - 2*i)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x^2/(x^2 + 2) s=I s*a :: i*x^2/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x^2/(x^2 + 2) s=I a*s :: i*x^2/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x^2/(x^2 + 2) s=I a/s :: (-i*x^2)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x^2/(x^2 + 2) s=I s/a :: (i*x^2 + 2*i)/x^2 | Fraction Field of Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x^2/(x^2 + 2) s=I a == s :: False | <class 'bool'>
+Q(i) a=x^2/(x^2 + 2) s=I s == a :: False | <class 'bool'>
+Q(i) a=x^2/(x^2 + 2) s=I a != s :: True | <class 'bool'>
+Q(i) a=x^2/(x^2 + 2) s=I s != a :: True | <class 'bool'>
+Q(i) a=x s=2*I + 1 s + a :: x + 2*i + 1 | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x s=2*I + 1 a + s :: x + 2*i + 1 | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x s=2*I + 1 s - a :: -x + 2*i + 1 | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x s=2*I + 1 a - s :: x - 2*i - 1 | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x s=2*I + 1 s*a :: (2*i + 1)*x | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x s=2*I + 1 a*s :: (2*i + 1)*x | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x s=2*I + 1 a/s :: (-2/5*i + 1/5)*x | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x s=2*I + 1 s/a :: (2*i + 1)/x | Fraction Field of Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x s=2*I + 1 a == s :: False | <class 'bool'>
+Q(i) a=x s=2*I + 1 s == a :: False | <class 'bool'>
+Q(i) a=x s=2*I + 1 a != s :: True | <class 'bool'>
+Q(i) a=x s=2*I + 1 s != a :: True | <class 'bool'>
+Q(i) a=x s=2*I + 1 a//s :: (-2/5*i + 1/5)*x | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x s=2*I + 1 a%s :: 0 | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x s=2*I + 1 quo_rem :: ((-2/5*i + 1/5)*x, 0) | <class 'tuple'>
+Q(i) a=x s=2*I + 1 gcd :: 1 | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x^3 + 2*x + 1 s=2*I + 1 s + a :: x^3 + 2*x + 2*i + 2 | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x^3 + 2*x + 1 s=2*I + 1 a + s :: x^3 + 2*x + 2*i + 2 | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x^3 + 2*x + 1 s=2*I + 1 s - a :: -x^3 - 2*x + 2*i | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x^3 + 2*x + 1 s=2*I + 1 a - s :: x^3 + 2*x - 2*i | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x^3 + 2*x + 1 s=2*I + 1 s*a :: (2*i + 1)*x^3 + (4*i + 2)*x + 2*i + 1 | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x^3 + 2*x + 1 s=2*I + 1 a*s :: (2*i + 1)*x^3 + (4*i + 2)*x + 2*i + 1 | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x^3 + 2*x + 1 s=2*I + 1 a/s :: (-2/5*i + 1/5)*x^3 + (-4/5*i + 2/5)*x - 2/5*i + 1/5 | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x^3 + 2*x + 1 s=2*I + 1 s/a :: (2*i + 1)/(x^3 + 2*x + 1) | Fraction Field of Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x^3 + 2*x + 1 s=2*I + 1 a == s :: False | <class 'bool'>
+Q(i) a=x^3 + 2*x + 1 s=2*I + 1 s == a :: False | <class 'bool'>
+Q(i) a=x^3 + 2*x + 1 s=2*I + 1 a != s :: True | <class 'bool'>
+Q(i) a=x^3 + 2*x + 1 s=2*I + 1 s != a :: True | <class 'bool'>
+Q(i) a=x^3 + 2*x + 1 s=2*I + 1 a//s :: (-2/5*i + 1/5)*x^3 + (-4/5*i + 2/5)*x - 2/5*i + 1/5 | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x^3 + 2*x + 1 s=2*I + 1 a%s :: 0 | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x^3 + 2*x + 1 s=2*I + 1 quo_rem :: ((-2/5*i + 1/5)*x^3 + (-4/5*i + 2/5)*x - 2/5*i + 1/5, 0) | <class 'tuple'>
+Q(i) a=x^3 + 2*x + 1 s=2*I + 1 gcd :: 1 | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=3 s=2*I + 1 s + a :: 2*i + 4 | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=3 s=2*I + 1 a + s :: 2*i + 4 | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=3 s=2*I + 1 s - a :: 2*i - 2 | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=3 s=2*I + 1 a - s :: -2*i + 2 | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=3 s=2*I + 1 s*a :: 6*i + 3 | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=3 s=2*I + 1 a*s :: 6*i + 3 | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=3 s=2*I + 1 a/s :: -6/5*i + 3/5 | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=3 s=2*I + 1 s/a :: 2/3*i + 1/3 | Fraction Field of Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=3 s=2*I + 1 a == s :: False | <class 'bool'>
+Q(i) a=3 s=2*I + 1 s == a :: False | <class 'bool'>
+Q(i) a=3 s=2*I + 1 a != s :: True | <class 'bool'>
+Q(i) a=3 s=2*I + 1 s != a :: True | <class 'bool'>
+Q(i) a=3 s=2*I + 1 a//s :: -6/5*i + 3/5 | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=3 s=2*I + 1 a%s :: 0 | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=3 s=2*I + 1 quo_rem :: (-6/5*i + 3/5, 0) | <class 'tuple'>
+Q(i) a=3 s=2*I + 1 gcd :: 1 | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x^2/(x^2 + 2) s=2*I + 1 s + a :: ((2*i + 2)*x^2 + 4*i + 2)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x^2/(x^2 + 2) s=2*I + 1 a + s :: ((2*i + 2)*x^2 + 4*i + 2)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x^2/(x^2 + 2) s=2*I + 1 s - a :: (2*i*x^2 + 4*i + 2)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x^2/(x^2 + 2) s=2*I + 1 a - s :: (-2*i*x^2 - 4*i - 2)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x^2/(x^2 + 2) s=2*I + 1 s*a :: ((2*i + 1)*x^2)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x^2/(x^2 + 2) s=2*I + 1 a*s :: ((2*i + 1)*x^2)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x^2/(x^2 + 2) s=2*I + 1 a/s :: ((-2/5*i + 1/5)*x^2)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x^2/(x^2 + 2) s=2*I + 1 s/a :: ((2*i + 1)*x^2 + 4*i + 2)/x^2 | Fraction Field of Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x^2/(x^2 + 2) s=2*I + 1 a == s :: False | <class 'bool'>
+Q(i) a=x^2/(x^2 + 2) s=2*I + 1 s == a :: False | <class 'bool'>
+Q(i) a=x^2/(x^2 + 2) s=2*I + 1 a != s :: True | <class 'bool'>
+Q(i) a=x^2/(x^2 + 2) s=2*I + 1 s != a :: True | <class 'bool'>
+Q(i) a=x s=2 s*a :: 2*x | Symbolic Ring
+Q(i) a=x s=2 a/s :: 1/2*x | Symbolic Ring
+Q(i) a=x s=2 a == s :: x == 2 | Symbolic Ring
+Q(i) a=x s=2 s == a :: 2 == x | Symbolic Ring
+Q(i) a=x s=2 a != s :: x != 2 | Symbolic Ring
+Q(i) a=x s=2 a//s :: 1/2*x | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x^3 + 2*x + 1 s=2 s*a :: 2*x^3 + 4*x + 2 | Symbolic Ring
+Q(i) a=x^3 + 2*x + 1 s=2 a/s :: 1/2*x^3 + x + 1/2 | Symbolic Ring
+Q(i) a=x^3 + 2*x + 1 s=2 a == s :: x^3 + 2*x + 1 == 2 | Symbolic Ring
+Q(i) a=x^3 + 2*x + 1 s=2 s == a :: 2 == x^3 + 2*x + 1 | Symbolic Ring
+Q(i) a=x^3 + 2*x + 1 s=2 a != s :: x^3 + 2*x + 1 != 2 | Symbolic Ring
+Q(i) a=x^3 + 2*x + 1 s=2 a//s :: 1/2*x^3 + x + 1/2 | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=3 s=2 s*a :: 6 | Symbolic Ring
+Q(i) a=3 s=2 a/s :: 3/2 | Symbolic Ring
+Q(i) a=3 s=2 a == s :: 3 == 2 | Symbolic Ring
+Q(i) a=3 s=2 s == a :: 2 == 3 | Symbolic Ring
+Q(i) a=3 s=2 a != s :: 3 != 2 | Symbolic Ring
+Q(i) a=3 s=2 a//s :: 3/2 | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x^2/(x^2 + 2) s=2 s*a :: 2*x^2/(x^2 + 2) | Symbolic Ring
+Q(i) a=x^2/(x^2 + 2) s=2 a/s :: 1/2*x^2/(x^2 + 2) | Symbolic Ring
+Q(i) a=x^2/(x^2 + 2) s=2 a == s :: x^2/(x^2 + 2) == 2 | Symbolic Ring
+Q(i) a=x^2/(x^2 + 2) s=2 s == a :: 2 == x^2/(x^2 + 2) | Symbolic Ring
+Q(i) a=x^2/(x^2 + 2) s=2 a != s :: x^2/(x^2 + 2) != 2 | Symbolic Ring
+Q(i) a=x^2/(x^2 + 2) s=2 a//s :: TypeError
+Q(i) a=x s=1/2 s*a :: 1/2*x | Symbolic Ring
+Q(i) a=x s=1/2 a/s :: 2*x | Symbolic Ring
+Q(i) a=x s=1/2 a == s :: x == (1/2) | Symbolic Ring
+Q(i) a=x s=1/2 s == a :: (1/2) == x | Symbolic Ring
+Q(i) a=x s=1/2 a != s :: x != (1/2) | Symbolic Ring
+Q(i) a=x s=1/2 a//s :: 2*x | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x^3 + 2*x + 1 s=1/2 s*a :: 1/2*x^3 + x + 1/2 | Symbolic Ring
+Q(i) a=x^3 + 2*x + 1 s=1/2 a/s :: 2*x^3 + 4*x + 2 | Symbolic Ring
+Q(i) a=x^3 + 2*x + 1 s=1/2 a == s :: x^3 + 2*x + 1 == (1/2) | Symbolic Ring
+Q(i) a=x^3 + 2*x + 1 s=1/2 s == a :: (1/2) == x^3 + 2*x + 1 | Symbolic Ring
+Q(i) a=x^3 + 2*x + 1 s=1/2 a != s :: x^3 + 2*x + 1 != (1/2) | Symbolic Ring
+Q(i) a=x^3 + 2*x + 1 s=1/2 a//s :: 2*x^3 + 4*x + 2 | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=3 s=1/2 s*a :: 3/2 | Symbolic Ring
+Q(i) a=3 s=1/2 a/s :: 6 | Symbolic Ring
+Q(i) a=3 s=1/2 a == s :: 3 == (1/2) | Symbolic Ring
+Q(i) a=3 s=1/2 s == a :: (1/2) == 3 | Symbolic Ring
+Q(i) a=3 s=1/2 a != s :: 3 != (1/2) | Symbolic Ring
+Q(i) a=3 s=1/2 a//s :: 6 | Univariate Polynomial Ring in x over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Q(i) a=x^2/(x^2 + 2) s=1/2 s*a :: 1/2*x^2/(x^2 + 2) | Symbolic Ring
+Q(i) a=x^2/(x^2 + 2) s=1/2 a/s :: 2*x^2/(x^2 + 2) | Symbolic Ring
+Q(i) a=x^2/(x^2 + 2) s=1/2 a == s :: x^2/(x^2 + 2) == (1/2) | Symbolic Ring
+Q(i) a=x^2/(x^2 + 2) s=1/2 s == a :: (1/2) == x^2/(x^2 + 2) | Symbolic Ring
+Q(i) a=x^2/(x^2 + 2) s=1/2 a != s :: x^2/(x^2 + 2) != (1/2) | Symbolic Ring
+Q(i) a=x^2/(x^2 + 2) s=1/2 a//s :: TypeError
+Q(i) a=x s=sqrt(2) s*a :: sqrt(2)*x | Symbolic Ring
+Q(i) a=x s=sqrt(2) a/s :: 1/2*sqrt(2)*x | Symbolic Ring
+Q(i) a=x s=sqrt(2) a == s :: x == sqrt(2) | Symbolic Ring
+Q(i) a=x s=sqrt(2) s == a :: sqrt(2) == x | Symbolic Ring
+Q(i) a=x s=sqrt(2) a != s :: x != sqrt(2) | Symbolic Ring
+Q(i) a=x s=sqrt(2) a//s :: TypeError
+Q(i) a=x^3 + 2*x + 1 s=sqrt(2) s*a :: sqrt(2)*(x^3 + 2*x + 1) | Symbolic Ring
+Q(i) a=x^3 + 2*x + 1 s=sqrt(2) a/s :: 1/2*sqrt(2)*(x^3 + 2*x + 1) | Symbolic Ring
+Q(i) a=x^3 + 2*x + 1 s=sqrt(2) a == s :: x^3 + 2*x + 1 == sqrt(2) | Symbolic Ring
+Q(i) a=x^3 + 2*x + 1 s=sqrt(2) s == a :: sqrt(2) == x^3 + 2*x + 1 | Symbolic Ring
+Q(i) a=x^3 + 2*x + 1 s=sqrt(2) a != s :: x^3 + 2*x + 1 != sqrt(2) | Symbolic Ring
+Q(i) a=x^3 + 2*x + 1 s=sqrt(2) a//s :: TypeError
+Q(i) a=3 s=sqrt(2) s*a :: 3*sqrt(2) | Symbolic Ring
+Q(i) a=3 s=sqrt(2) a/s :: 3/2*sqrt(2) | Symbolic Ring
+Q(i) a=3 s=sqrt(2) a == s :: 3 == sqrt(2) | Symbolic Ring
+Q(i) a=3 s=sqrt(2) s == a :: sqrt(2) == 3 | Symbolic Ring
+Q(i) a=3 s=sqrt(2) a != s :: 3 != sqrt(2) | Symbolic Ring
+Q(i) a=3 s=sqrt(2) a//s :: TypeError
+Q(i) a=x^2/(x^2 + 2) s=sqrt(2) s*a :: sqrt(2)*x^2/(x^2 + 2) | Symbolic Ring
+Q(i) a=x^2/(x^2 + 2) s=sqrt(2) a/s :: 1/2*sqrt(2)*x^2/(x^2 + 2) | Symbolic Ring
+Q(i) a=x^2/(x^2 + 2) s=sqrt(2) a == s :: x^2/(x^2 + 2) == sqrt(2) | Symbolic Ring
+Q(i) a=x^2/(x^2 + 2) s=sqrt(2) s == a :: sqrt(2) == x^2/(x^2 + 2) | Symbolic Ring
+Q(i) a=x^2/(x^2 + 2) s=sqrt(2) a != s :: x^2/(x^2 + 2) != sqrt(2) | Symbolic Ring
+Q(i) a=x^2/(x^2 + 2) s=sqrt(2) a//s :: TypeError
+Q(i) a=x s=p s*a :: p*x | Symbolic Ring
+Q(i) a=x s=p a/s :: x/p | Symbolic Ring
+Q(i) a=x s=p a == s :: x == p | Symbolic Ring
+Q(i) a=x s=p s == a :: p == x | Symbolic Ring
+Q(i) a=x s=p a != s :: x != p | Symbolic Ring
+Q(i) a=x^3 + 2*x + 1 s=p s*a :: (x^3 + 2*x + 1)*p | Symbolic Ring
+Q(i) a=x^3 + 2*x + 1 s=p a/s :: (x^3 + 2*x + 1)/p | Symbolic Ring
+Q(i) a=x^3 + 2*x + 1 s=p a == s :: x^3 + 2*x + 1 == p | Symbolic Ring
+Q(i) a=x^3 + 2*x + 1 s=p s == a :: p == x^3 + 2*x + 1 | Symbolic Ring
+Q(i) a=x^3 + 2*x + 1 s=p a != s :: x^3 + 2*x + 1 != p | Symbolic Ring
+Q(i) a=3 s=p s*a :: 3*p | Symbolic Ring
+Q(i) a=3 s=p a/s :: 3/p | Symbolic Ring
+Q(i) a=3 s=p a == s :: 3 == p | Symbolic Ring
+Q(i) a=3 s=p s == a :: p == 3 | Symbolic Ring
+Q(i) a=3 s=p a != s :: 3 != p | Symbolic Ring
+Q(i) a=x^2/(x^2 + 2) s=p s*a :: p*x^2/(x^2 + 2) | Symbolic Ring
+Q(i) a=x^2/(x^2 + 2) s=p a/s :: x^2/((x^2 + 2)*p) | Symbolic Ring
+Q(i) a=x^2/(x^2 + 2) s=p a == s :: x^2/(x^2 + 2) == p | Symbolic Ring
+Q(i) a=x^2/(x^2 + 2) s=p s == a :: p == x^2/(x^2 + 2) | Symbolic Ring
+Q(i) a=x^2/(x^2 + 2) s=p a != s :: x^2/(x^2 + 2) != p | Symbolic Ring
+Q(2i) a=x s=I s + a :: x + 1/2*k | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x s=I a + s :: x + 1/2*k | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x s=I s - a :: -x + 1/2*k | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x s=I a - s :: x - 1/2*k | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x s=I s*a :: 1/2*k*x | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x s=I a*s :: 1/2*k*x | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x s=I a/s :: -1/2*k*x | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x s=I s/a :: 1/2*k/x | Fraction Field of Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x s=I a == s :: False | <class 'bool'>
+Q(2i) a=x s=I s == a :: False | <class 'bool'>
+Q(2i) a=x s=I a != s :: True | <class 'bool'>
+Q(2i) a=x s=I s != a :: True | <class 'bool'>
+Q(2i) a=x s=I a//s :: -1/2*k*x | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x s=I a%s :: 0 | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x s=I quo_rem :: (-1/2*k*x, 0) | <class 'tuple'>
+Q(2i) a=x s=I gcd :: 1 | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x^3 + 2*x + 1 s=I s + a :: x^3 + 2*x + 1/2*k + 1 | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x^3 + 2*x + 1 s=I a + s :: x^3 + 2*x + 1/2*k + 1 | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x^3 + 2*x + 1 s=I s - a :: -x^3 - 2*x + 1/2*k - 1 | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x^3 + 2*x + 1 s=I a - s :: x^3 + 2*x - 1/2*k + 1 | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x^3 + 2*x + 1 s=I s*a :: 1/2*k*x^3 + k*x + 1/2*k | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x^3 + 2*x + 1 s=I a*s :: 1/2*k*x^3 + k*x + 1/2*k | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x^3 + 2*x + 1 s=I a/s :: -1/2*k*x^3 - k*x - 1/2*k | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x^3 + 2*x + 1 s=I s/a :: 1/2*k/(x^3 + 2*x + 1) | Fraction Field of Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x^3 + 2*x + 1 s=I a == s :: False | <class 'bool'>
+Q(2i) a=x^3 + 2*x + 1 s=I s == a :: False | <class 'bool'>
+Q(2i) a=x^3 + 2*x + 1 s=I a != s :: True | <class 'bool'>
+Q(2i) a=x^3 + 2*x + 1 s=I s != a :: True | <class 'bool'>
+Q(2i) a=x^3 + 2*x + 1 s=I a//s :: -1/2*k*x^3 - k*x - 1/2*k | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x^3 + 2*x + 1 s=I a%s :: 0 | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x^3 + 2*x + 1 s=I quo_rem :: (-1/2*k*x^3 - k*x - 1/2*k, 0) | <class 'tuple'>
+Q(2i) a=x^3 + 2*x + 1 s=I gcd :: 1 | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=3 s=I s + a :: 1/2*k + 3 | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=3 s=I a + s :: 1/2*k + 3 | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=3 s=I s - a :: 1/2*k - 3 | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=3 s=I a - s :: -1/2*k + 3 | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=3 s=I s*a :: 3/2*k | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=3 s=I a*s :: 3/2*k | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=3 s=I a/s :: -3/2*k | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=3 s=I s/a :: 1/6*k | Fraction Field of Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=3 s=I a == s :: False | <class 'bool'>
+Q(2i) a=3 s=I s == a :: False | <class 'bool'>
+Q(2i) a=3 s=I a != s :: True | <class 'bool'>
+Q(2i) a=3 s=I s != a :: True | <class 'bool'>
+Q(2i) a=3 s=I a//s :: -3/2*k | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=3 s=I a%s :: 0 | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=3 s=I quo_rem :: (-3/2*k, 0) | <class 'tuple'>
+Q(2i) a=3 s=I gcd :: 1 | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x^2/(x^2 + 2) s=I s + a :: ((1/2*k + 1)*x^2 + k)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x^2/(x^2 + 2) s=I a + s :: ((1/2*k + 1)*x^2 + k)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x^2/(x^2 + 2) s=I s - a :: ((1/2*k - 1)*x^2 + k)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x^2/(x^2 + 2) s=I a - s :: ((-1/2*k + 1)*x^2 - k)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x^2/(x^2 + 2) s=I s*a :: 1/2*k*x^2/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x^2/(x^2 + 2) s=I a*s :: 1/2*k*x^2/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x^2/(x^2 + 2) s=I a/s :: (-1/2*k*x^2)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x^2/(x^2 + 2) s=I s/a :: (1/2*k*x^2 + k)/x^2 | Fraction Field of Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x^2/(x^2 + 2) s=I a == s :: False | <class 'bool'>
+Q(2i) a=x^2/(x^2 + 2) s=I s == a :: False | <class 'bool'>
+Q(2i) a=x^2/(x^2 + 2) s=I a != s :: True | <class 'bool'>
+Q(2i) a=x^2/(x^2 + 2) s=I s != a :: True | <class 'bool'>
+Q(2i) a=x s=2*I + 1 s + a :: x + k + 1 | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x s=2*I + 1 a + s :: x + k + 1 | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x s=2*I + 1 s - a :: -x + k + 1 | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x s=2*I + 1 a - s :: x - k - 1 | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x s=2*I + 1 s*a :: (k + 1)*x | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x s=2*I + 1 a*s :: (k + 1)*x | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x s=2*I + 1 a/s :: (-1/5*k + 1/5)*x | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x s=2*I + 1 s/a :: (k + 1)/x | Fraction Field of Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x s=2*I + 1 a == s :: False | <class 'bool'>
+Q(2i) a=x s=2*I + 1 s == a :: False | <class 'bool'>
+Q(2i) a=x s=2*I + 1 a != s :: True | <class 'bool'>
+Q(2i) a=x s=2*I + 1 s != a :: True | <class 'bool'>
+Q(2i) a=x s=2*I + 1 a//s :: (-1/5*k + 1/5)*x | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x s=2*I + 1 a%s :: 0 | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x s=2*I + 1 quo_rem :: ((-1/5*k + 1/5)*x, 0) | <class 'tuple'>
+Q(2i) a=x s=2*I + 1 gcd :: 1 | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x^3 + 2*x + 1 s=2*I + 1 s + a :: x^3 + 2*x + k + 2 | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x^3 + 2*x + 1 s=2*I + 1 a + s :: x^3 + 2*x + k + 2 | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x^3 + 2*x + 1 s=2*I + 1 s - a :: -x^3 - 2*x + k | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x^3 + 2*x + 1 s=2*I + 1 a - s :: x^3 + 2*x - k | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x^3 + 2*x + 1 s=2*I + 1 s*a :: (k + 1)*x^3 + (2*k + 2)*x + k + 1 | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x^3 + 2*x + 1 s=2*I + 1 a*s :: (k + 1)*x^3 + (2*k + 2)*x + k + 1 | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x^3 + 2*x + 1 s=2*I + 1 a/s :: (-1/5*k + 1/5)*x^3 + (-2/5*k + 2/5)*x - 1/5*k + 1/5 | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x^3 + 2*x + 1 s=2*I + 1 s/a :: (k + 1)/(x^3 + 2*x + 1) | Fraction Field of Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x^3 + 2*x + 1 s=2*I + 1 a == s :: False | <class 'bool'>
+Q(2i) a=x^3 + 2*x + 1 s=2*I + 1 s == a :: False | <class 'bool'>
+Q(2i) a=x^3 + 2*x + 1 s=2*I + 1 a != s :: True | <class 'bool'>
+Q(2i) a=x^3 + 2*x + 1 s=2*I + 1 s != a :: True | <class 'bool'>
+Q(2i) a=x^3 + 2*x + 1 s=2*I + 1 a//s :: (-1/5*k + 1/5)*x^3 + (-2/5*k + 2/5)*x - 1/5*k + 1/5 | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x^3 + 2*x + 1 s=2*I + 1 a%s :: 0 | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x^3 + 2*x + 1 s=2*I + 1 quo_rem :: ((-1/5*k + 1/5)*x^3 + (-2/5*k + 2/5)*x - 1/5*k + 1/5, 0) | <class 'tuple'>
+Q(2i) a=x^3 + 2*x + 1 s=2*I + 1 gcd :: 1 | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=3 s=2*I + 1 s + a :: k + 4 | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=3 s=2*I + 1 a + s :: k + 4 | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=3 s=2*I + 1 s - a :: k - 2 | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=3 s=2*I + 1 a - s :: -k + 2 | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=3 s=2*I + 1 s*a :: 3*k + 3 | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=3 s=2*I + 1 a*s :: 3*k + 3 | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=3 s=2*I + 1 a/s :: -3/5*k + 3/5 | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=3 s=2*I + 1 s/a :: 1/3*k + 1/3 | Fraction Field of Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=3 s=2*I + 1 a == s :: False | <class 'bool'>
+Q(2i) a=3 s=2*I + 1 s == a :: False | <class 'bool'>
+Q(2i) a=3 s=2*I + 1 a != s :: True | <class 'bool'>
+Q(2i) a=3 s=2*I + 1 s != a :: True | <class 'bool'>
+Q(2i) a=3 s=2*I + 1 a//s :: -3/5*k + 3/5 | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=3 s=2*I + 1 a%s :: 0 | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=3 s=2*I + 1 quo_rem :: (-3/5*k + 3/5, 0) | <class 'tuple'>
+Q(2i) a=3 s=2*I + 1 gcd :: 1 | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x^2/(x^2 + 2) s=2*I + 1 s + a :: ((k + 2)*x^2 + 2*k + 2)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x^2/(x^2 + 2) s=2*I + 1 a + s :: ((k + 2)*x^2 + 2*k + 2)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x^2/(x^2 + 2) s=2*I + 1 s - a :: (k*x^2 + 2*k + 2)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x^2/(x^2 + 2) s=2*I + 1 a - s :: (-k*x^2 - 2*k - 2)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x^2/(x^2 + 2) s=2*I + 1 s*a :: ((k + 1)*x^2)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x^2/(x^2 + 2) s=2*I + 1 a*s :: ((k + 1)*x^2)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x^2/(x^2 + 2) s=2*I + 1 a/s :: ((-1/5*k + 1/5)*x^2)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x^2/(x^2 + 2) s=2*I + 1 s/a :: ((k + 1)*x^2 + 2*k + 2)/x^2 | Fraction Field of Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x^2/(x^2 + 2) s=2*I + 1 a == s :: False | <class 'bool'>
+Q(2i) a=x^2/(x^2 + 2) s=2*I + 1 s == a :: False | <class 'bool'>
+Q(2i) a=x^2/(x^2 + 2) s=2*I + 1 a != s :: True | <class 'bool'>
+Q(2i) a=x^2/(x^2 + 2) s=2*I + 1 s != a :: True | <class 'bool'>
+Q(2i) a=x s=2 s*a :: 2*x | Symbolic Ring
+Q(2i) a=x s=2 a/s :: 1/2*x | Symbolic Ring
+Q(2i) a=x s=2 a == s :: x == 2 | Symbolic Ring
+Q(2i) a=x s=2 s == a :: 2 == x | Symbolic Ring
+Q(2i) a=x s=2 a != s :: x != 2 | Symbolic Ring
+Q(2i) a=x s=2 a//s :: 1/2*x | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x^3 + 2*x + 1 s=2 s*a :: 2*x^3 + 4*x + 2 | Symbolic Ring
+Q(2i) a=x^3 + 2*x + 1 s=2 a/s :: 1/2*x^3 + x + 1/2 | Symbolic Ring
+Q(2i) a=x^3 + 2*x + 1 s=2 a == s :: x^3 + 2*x + 1 == 2 | Symbolic Ring
+Q(2i) a=x^3 + 2*x + 1 s=2 s == a :: 2 == x^3 + 2*x + 1 | Symbolic Ring
+Q(2i) a=x^3 + 2*x + 1 s=2 a != s :: x^3 + 2*x + 1 != 2 | Symbolic Ring
+Q(2i) a=x^3 + 2*x + 1 s=2 a//s :: 1/2*x^3 + x + 1/2 | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=3 s=2 s*a :: 6 | Symbolic Ring
+Q(2i) a=3 s=2 a/s :: 3/2 | Symbolic Ring
+Q(2i) a=3 s=2 a == s :: 3 == 2 | Symbolic Ring
+Q(2i) a=3 s=2 s == a :: 2 == 3 | Symbolic Ring
+Q(2i) a=3 s=2 a != s :: 3 != 2 | Symbolic Ring
+Q(2i) a=3 s=2 a//s :: 3/2 | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x^2/(x^2 + 2) s=2 s*a :: 2*x^2/(x^2 + 2) | Symbolic Ring
+Q(2i) a=x^2/(x^2 + 2) s=2 a/s :: 1/2*x^2/(x^2 + 2) | Symbolic Ring
+Q(2i) a=x^2/(x^2 + 2) s=2 a == s :: x^2/(x^2 + 2) == 2 | Symbolic Ring
+Q(2i) a=x^2/(x^2 + 2) s=2 s == a :: 2 == x^2/(x^2 + 2) | Symbolic Ring
+Q(2i) a=x^2/(x^2 + 2) s=2 a != s :: x^2/(x^2 + 2) != 2 | Symbolic Ring
+Q(2i) a=x^2/(x^2 + 2) s=2 a//s :: TypeError
+Q(2i) a=x s=1/2 s*a :: 1/2*x | Symbolic Ring
+Q(2i) a=x s=1/2 a/s :: 2*x | Symbolic Ring
+Q(2i) a=x s=1/2 a == s :: x == (1/2) | Symbolic Ring
+Q(2i) a=x s=1/2 s == a :: (1/2) == x | Symbolic Ring
+Q(2i) a=x s=1/2 a != s :: x != (1/2) | Symbolic Ring
+Q(2i) a=x s=1/2 a//s :: 2*x | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x^3 + 2*x + 1 s=1/2 s*a :: 1/2*x^3 + x + 1/2 | Symbolic Ring
+Q(2i) a=x^3 + 2*x + 1 s=1/2 a/s :: 2*x^3 + 4*x + 2 | Symbolic Ring
+Q(2i) a=x^3 + 2*x + 1 s=1/2 a == s :: x^3 + 2*x + 1 == (1/2) | Symbolic Ring
+Q(2i) a=x^3 + 2*x + 1 s=1/2 s == a :: (1/2) == x^3 + 2*x + 1 | Symbolic Ring
+Q(2i) a=x^3 + 2*x + 1 s=1/2 a != s :: x^3 + 2*x + 1 != (1/2) | Symbolic Ring
+Q(2i) a=x^3 + 2*x + 1 s=1/2 a//s :: 2*x^3 + 4*x + 2 | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=3 s=1/2 s*a :: 3/2 | Symbolic Ring
+Q(2i) a=3 s=1/2 a/s :: 6 | Symbolic Ring
+Q(2i) a=3 s=1/2 a == s :: 3 == (1/2) | Symbolic Ring
+Q(2i) a=3 s=1/2 s == a :: (1/2) == 3 | Symbolic Ring
+Q(2i) a=3 s=1/2 a != s :: 3 != (1/2) | Symbolic Ring
+Q(2i) a=3 s=1/2 a//s :: 6 | Univariate Polynomial Ring in x over Number Field in k with defining polynomial x^2 + 4 with k = 2*I
+Q(2i) a=x^2/(x^2 + 2) s=1/2 s*a :: 1/2*x^2/(x^2 + 2) | Symbolic Ring
+Q(2i) a=x^2/(x^2 + 2) s=1/2 a/s :: 2*x^2/(x^2 + 2) | Symbolic Ring
+Q(2i) a=x^2/(x^2 + 2) s=1/2 a == s :: x^2/(x^2 + 2) == (1/2) | Symbolic Ring
+Q(2i) a=x^2/(x^2 + 2) s=1/2 s == a :: (1/2) == x^2/(x^2 + 2) | Symbolic Ring
+Q(2i) a=x^2/(x^2 + 2) s=1/2 a != s :: x^2/(x^2 + 2) != (1/2) | Symbolic Ring
+Q(2i) a=x^2/(x^2 + 2) s=1/2 a//s :: TypeError
+Q(2i) a=x s=sqrt(2) s*a :: sqrt(2)*x | Symbolic Ring
+Q(2i) a=x s=sqrt(2) a/s :: 1/2*sqrt(2)*x | Symbolic Ring
+Q(2i) a=x s=sqrt(2) a == s :: x == sqrt(2) | Symbolic Ring
+Q(2i) a=x s=sqrt(2) s == a :: sqrt(2) == x | Symbolic Ring
+Q(2i) a=x s=sqrt(2) a != s :: x != sqrt(2) | Symbolic Ring
+Q(2i) a=x s=sqrt(2) a//s :: TypeError
+Q(2i) a=x^3 + 2*x + 1 s=sqrt(2) s*a :: sqrt(2)*(x^3 + 2*x + 1) | Symbolic Ring
+Q(2i) a=x^3 + 2*x + 1 s=sqrt(2) a/s :: 1/2*sqrt(2)*(x^3 + 2*x + 1) | Symbolic Ring
+Q(2i) a=x^3 + 2*x + 1 s=sqrt(2) a == s :: x^3 + 2*x + 1 == sqrt(2) | Symbolic Ring
+Q(2i) a=x^3 + 2*x + 1 s=sqrt(2) s == a :: sqrt(2) == x^3 + 2*x + 1 | Symbolic Ring
+Q(2i) a=x^3 + 2*x + 1 s=sqrt(2) a != s :: x^3 + 2*x + 1 != sqrt(2) | Symbolic Ring
+Q(2i) a=x^3 + 2*x + 1 s=sqrt(2) a//s :: TypeError
+Q(2i) a=3 s=sqrt(2) s*a :: 3*sqrt(2) | Symbolic Ring
+Q(2i) a=3 s=sqrt(2) a/s :: 3/2*sqrt(2) | Symbolic Ring
+Q(2i) a=3 s=sqrt(2) a == s :: 3 == sqrt(2) | Symbolic Ring
+Q(2i) a=3 s=sqrt(2) s == a :: sqrt(2) == 3 | Symbolic Ring
+Q(2i) a=3 s=sqrt(2) a != s :: 3 != sqrt(2) | Symbolic Ring
+Q(2i) a=3 s=sqrt(2) a//s :: TypeError
+Q(2i) a=x^2/(x^2 + 2) s=sqrt(2) s*a :: sqrt(2)*x^2/(x^2 + 2) | Symbolic Ring
+Q(2i) a=x^2/(x^2 + 2) s=sqrt(2) a/s :: 1/2*sqrt(2)*x^2/(x^2 + 2) | Symbolic Ring
+Q(2i) a=x^2/(x^2 + 2) s=sqrt(2) a == s :: x^2/(x^2 + 2) == sqrt(2) | Symbolic Ring
+Q(2i) a=x^2/(x^2 + 2) s=sqrt(2) s == a :: sqrt(2) == x^2/(x^2 + 2) | Symbolic Ring
+Q(2i) a=x^2/(x^2 + 2) s=sqrt(2) a != s :: x^2/(x^2 + 2) != sqrt(2) | Symbolic Ring
+Q(2i) a=x^2/(x^2 + 2) s=sqrt(2) a//s :: TypeError
+Q(2i) a=x s=p s*a :: p*x | Symbolic Ring
+Q(2i) a=x s=p a/s :: x/p | Symbolic Ring
+Q(2i) a=x s=p a == s :: x == p | Symbolic Ring
+Q(2i) a=x s=p s == a :: p == x | Symbolic Ring
+Q(2i) a=x s=p a != s :: x != p | Symbolic Ring
+Q(2i) a=x^3 + 2*x + 1 s=p s*a :: (x^3 + 2*x + 1)*p | Symbolic Ring
+Q(2i) a=x^3 + 2*x + 1 s=p a/s :: (x^3 + 2*x + 1)/p | Symbolic Ring
+Q(2i) a=x^3 + 2*x + 1 s=p a == s :: x^3 + 2*x + 1 == p | Symbolic Ring
+Q(2i) a=x^3 + 2*x + 1 s=p s == a :: p == x^3 + 2*x + 1 | Symbolic Ring
+Q(2i) a=x^3 + 2*x + 1 s=p a != s :: x^3 + 2*x + 1 != p | Symbolic Ring
+Q(2i) a=3 s=p s*a :: 3*p | Symbolic Ring
+Q(2i) a=3 s=p a/s :: 3/p | Symbolic Ring
+Q(2i) a=3 s=p a == s :: 3 == p | Symbolic Ring
+Q(2i) a=3 s=p s == a :: p == 3 | Symbolic Ring
+Q(2i) a=3 s=p a != s :: 3 != p | Symbolic Ring
+Q(2i) a=x^2/(x^2 + 2) s=p s*a :: p*x^2/(x^2 + 2) | Symbolic Ring
+Q(2i) a=x^2/(x^2 + 2) s=p a/s :: x^2/((x^2 + 2)*p) | Symbolic Ring
+Q(2i) a=x^2/(x^2 + 2) s=p a == s :: x^2/(x^2 + 2) == p | Symbolic Ring
+Q(2i) a=x^2/(x^2 + 2) s=p s == a :: p == x^2/(x^2 + 2) | Symbolic Ring
+Q(2i) a=x^2/(x^2 + 2) s=p a != s :: x^2/(x^2 + 2) != p | Symbolic Ring
+Q(z4) a=x s=I s + a :: x + zeta4 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x s=I a + s :: x + zeta4 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x s=I s - a :: -x + zeta4 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x s=I a - s :: x - zeta4 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x s=I s*a :: zeta4*x | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x s=I a*s :: zeta4*x | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x s=I a/s :: -zeta4*x | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x s=I s/a :: zeta4/x | Fraction Field of Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x s=I a == s :: False | <class 'bool'>
+Q(z4) a=x s=I s == a :: False | <class 'bool'>
+Q(z4) a=x s=I a != s :: True | <class 'bool'>
+Q(z4) a=x s=I s != a :: True | <class 'bool'>
+Q(z4) a=x s=I a//s :: -zeta4*x | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x s=I a%s :: 0 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x s=I quo_rem :: (-zeta4*x, 0) | <class 'tuple'>
+Q(z4) a=x s=I gcd :: 1 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x^3 + 2*x + 1 s=I s + a :: x^3 + 2*x + zeta4 + 1 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x^3 + 2*x + 1 s=I a + s :: x^3 + 2*x + zeta4 + 1 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x^3 + 2*x + 1 s=I s - a :: -x^3 - 2*x + zeta4 - 1 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x^3 + 2*x + 1 s=I a - s :: x^3 + 2*x - zeta4 + 1 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x^3 + 2*x + 1 s=I s*a :: zeta4*x^3 + 2*zeta4*x + zeta4 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x^3 + 2*x + 1 s=I a*s :: zeta4*x^3 + 2*zeta4*x + zeta4 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x^3 + 2*x + 1 s=I a/s :: -zeta4*x^3 - 2*zeta4*x - zeta4 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x^3 + 2*x + 1 s=I s/a :: zeta4/(x^3 + 2*x + 1) | Fraction Field of Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x^3 + 2*x + 1 s=I a == s :: False | <class 'bool'>
+Q(z4) a=x^3 + 2*x + 1 s=I s == a :: False | <class 'bool'>
+Q(z4) a=x^3 + 2*x + 1 s=I a != s :: True | <class 'bool'>
+Q(z4) a=x^3 + 2*x + 1 s=I s != a :: True | <class 'bool'>
+Q(z4) a=x^3 + 2*x + 1 s=I a//s :: -zeta4*x^3 - 2*zeta4*x - zeta4 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x^3 + 2*x + 1 s=I a%s :: 0 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x^3 + 2*x + 1 s=I quo_rem :: (-zeta4*x^3 - 2*zeta4*x - zeta4, 0) | <class 'tuple'>
+Q(z4) a=x^3 + 2*x + 1 s=I gcd :: 1 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=3 s=I s + a :: zeta4 + 3 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=3 s=I a + s :: zeta4 + 3 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=3 s=I s - a :: zeta4 - 3 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=3 s=I a - s :: -zeta4 + 3 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=3 s=I s*a :: 3*zeta4 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=3 s=I a*s :: 3*zeta4 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=3 s=I a/s :: -3*zeta4 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=3 s=I s/a :: 1/3*zeta4 | Fraction Field of Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=3 s=I a == s :: False | <class 'bool'>
+Q(z4) a=3 s=I s == a :: False | <class 'bool'>
+Q(z4) a=3 s=I a != s :: True | <class 'bool'>
+Q(z4) a=3 s=I s != a :: True | <class 'bool'>
+Q(z4) a=3 s=I a//s :: -3*zeta4 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=3 s=I a%s :: 0 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=3 s=I quo_rem :: (-3*zeta4, 0) | <class 'tuple'>
+Q(z4) a=3 s=I gcd :: 1 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x^2/(x^2 + 2) s=I s + a :: ((zeta4 + 1)*x^2 + 2*zeta4)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x^2/(x^2 + 2) s=I a + s :: ((zeta4 + 1)*x^2 + 2*zeta4)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x^2/(x^2 + 2) s=I s - a :: ((zeta4 - 1)*x^2 + 2*zeta4)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x^2/(x^2 + 2) s=I a - s :: ((-zeta4 + 1)*x^2 - 2*zeta4)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x^2/(x^2 + 2) s=I s*a :: zeta4*x^2/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x^2/(x^2 + 2) s=I a*s :: zeta4*x^2/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x^2/(x^2 + 2) s=I a/s :: (-zeta4*x^2)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x^2/(x^2 + 2) s=I s/a :: (zeta4*x^2 + 2*zeta4)/x^2 | Fraction Field of Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x^2/(x^2 + 2) s=I a == s :: False | <class 'bool'>
+Q(z4) a=x^2/(x^2 + 2) s=I s == a :: False | <class 'bool'>
+Q(z4) a=x^2/(x^2 + 2) s=I a != s :: True | <class 'bool'>
+Q(z4) a=x^2/(x^2 + 2) s=I s != a :: True | <class 'bool'>
+Q(z4) a=x s=2*I + 1 s + a :: x + 2*zeta4 + 1 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x s=2*I + 1 a + s :: x + 2*zeta4 + 1 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x s=2*I + 1 s - a :: -x + 2*zeta4 + 1 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x s=2*I + 1 a - s :: x - 2*zeta4 - 1 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x s=2*I + 1 s*a :: (2*zeta4 + 1)*x | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x s=2*I + 1 a*s :: (2*zeta4 + 1)*x | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x s=2*I + 1 a/s :: (-2/5*zeta4 + 1/5)*x | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x s=2*I + 1 s/a :: (2*zeta4 + 1)/x | Fraction Field of Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x s=2*I + 1 a == s :: False | <class 'bool'>
+Q(z4) a=x s=2*I + 1 s == a :: False | <class 'bool'>
+Q(z4) a=x s=2*I + 1 a != s :: True | <class 'bool'>
+Q(z4) a=x s=2*I + 1 s != a :: True | <class 'bool'>
+Q(z4) a=x s=2*I + 1 a//s :: (-2/5*zeta4 + 1/5)*x | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x s=2*I + 1 a%s :: 0 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x s=2*I + 1 quo_rem :: ((-2/5*zeta4 + 1/5)*x, 0) | <class 'tuple'>
+Q(z4) a=x s=2*I + 1 gcd :: 1 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x^3 + 2*x + 1 s=2*I + 1 s + a :: x^3 + 2*x + 2*zeta4 + 2 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x^3 + 2*x + 1 s=2*I + 1 a + s :: x^3 + 2*x + 2*zeta4 + 2 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x^3 + 2*x + 1 s=2*I + 1 s - a :: -x^3 - 2*x + 2*zeta4 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x^3 + 2*x + 1 s=2*I + 1 a - s :: x^3 + 2*x - 2*zeta4 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x^3 + 2*x + 1 s=2*I + 1 s*a :: (2*zeta4 + 1)*x^3 + (4*zeta4 + 2)*x + 2*zeta4 + 1 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x^3 + 2*x + 1 s=2*I + 1 a*s :: (2*zeta4 + 1)*x^3 + (4*zeta4 + 2)*x + 2*zeta4 + 1 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x^3 + 2*x + 1 s=2*I + 1 a/s :: (-2/5*zeta4 + 1/5)*x^3 + (-4/5*zeta4 + 2/5)*x - 2/5*zeta4 + 1/5 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x^3 + 2*x + 1 s=2*I + 1 s/a :: (2*zeta4 + 1)/(x^3 + 2*x + 1) | Fraction Field of Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x^3 + 2*x + 1 s=2*I + 1 a == s :: False | <class 'bool'>
+Q(z4) a=x^3 + 2*x + 1 s=2*I + 1 s == a :: False | <class 'bool'>
+Q(z4) a=x^3 + 2*x + 1 s=2*I + 1 a != s :: True | <class 'bool'>
+Q(z4) a=x^3 + 2*x + 1 s=2*I + 1 s != a :: True | <class 'bool'>
+Q(z4) a=x^3 + 2*x + 1 s=2*I + 1 a//s :: (-2/5*zeta4 + 1/5)*x^3 + (-4/5*zeta4 + 2/5)*x - 2/5*zeta4 + 1/5 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x^3 + 2*x + 1 s=2*I + 1 a%s :: 0 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x^3 + 2*x + 1 s=2*I + 1 quo_rem :: ((-2/5*zeta4 + 1/5)*x^3 + (-4/5*zeta4 + 2/5)*x - 2/5*zeta4 + 1/5, 0) | <class 'tuple'>
+Q(z4) a=x^3 + 2*x + 1 s=2*I + 1 gcd :: 1 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=3 s=2*I + 1 s + a :: 2*zeta4 + 4 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=3 s=2*I + 1 a + s :: 2*zeta4 + 4 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=3 s=2*I + 1 s - a :: 2*zeta4 - 2 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=3 s=2*I + 1 a - s :: -2*zeta4 + 2 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=3 s=2*I + 1 s*a :: 6*zeta4 + 3 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=3 s=2*I + 1 a*s :: 6*zeta4 + 3 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=3 s=2*I + 1 a/s :: -6/5*zeta4 + 3/5 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=3 s=2*I + 1 s/a :: 2/3*zeta4 + 1/3 | Fraction Field of Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=3 s=2*I + 1 a == s :: False | <class 'bool'>
+Q(z4) a=3 s=2*I + 1 s == a :: False | <class 'bool'>
+Q(z4) a=3 s=2*I + 1 a != s :: True | <class 'bool'>
+Q(z4) a=3 s=2*I + 1 s != a :: True | <class 'bool'>
+Q(z4) a=3 s=2*I + 1 a//s :: -6/5*zeta4 + 3/5 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=3 s=2*I + 1 a%s :: 0 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=3 s=2*I + 1 quo_rem :: (-6/5*zeta4 + 3/5, 0) | <class 'tuple'>
+Q(z4) a=3 s=2*I + 1 gcd :: 1 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x^2/(x^2 + 2) s=2*I + 1 s + a :: ((2*zeta4 + 2)*x^2 + 4*zeta4 + 2)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x^2/(x^2 + 2) s=2*I + 1 a + s :: ((2*zeta4 + 2)*x^2 + 4*zeta4 + 2)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x^2/(x^2 + 2) s=2*I + 1 s - a :: (2*zeta4*x^2 + 4*zeta4 + 2)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x^2/(x^2 + 2) s=2*I + 1 a - s :: (-2*zeta4*x^2 - 4*zeta4 - 2)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x^2/(x^2 + 2) s=2*I + 1 s*a :: ((2*zeta4 + 1)*x^2)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x^2/(x^2 + 2) s=2*I + 1 a*s :: ((2*zeta4 + 1)*x^2)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x^2/(x^2 + 2) s=2*I + 1 a/s :: ((-2/5*zeta4 + 1/5)*x^2)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x^2/(x^2 + 2) s=2*I + 1 s/a :: ((2*zeta4 + 1)*x^2 + 4*zeta4 + 2)/x^2 | Fraction Field of Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x^2/(x^2 + 2) s=2*I + 1 a == s :: False | <class 'bool'>
+Q(z4) a=x^2/(x^2 + 2) s=2*I + 1 s == a :: False | <class 'bool'>
+Q(z4) a=x^2/(x^2 + 2) s=2*I + 1 a != s :: True | <class 'bool'>
+Q(z4) a=x^2/(x^2 + 2) s=2*I + 1 s != a :: True | <class 'bool'>
+Q(z4) a=x s=2 s*a :: 2*x | Symbolic Ring
+Q(z4) a=x s=2 a/s :: 1/2*x | Symbolic Ring
+Q(z4) a=x s=2 a == s :: x == 2 | Symbolic Ring
+Q(z4) a=x s=2 s == a :: 2 == x | Symbolic Ring
+Q(z4) a=x s=2 a != s :: x != 2 | Symbolic Ring
+Q(z4) a=x s=2 a//s :: 1/2*x | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x^3 + 2*x + 1 s=2 s*a :: 2*x^3 + 4*x + 2 | Symbolic Ring
+Q(z4) a=x^3 + 2*x + 1 s=2 a/s :: 1/2*x^3 + x + 1/2 | Symbolic Ring
+Q(z4) a=x^3 + 2*x + 1 s=2 a == s :: x^3 + 2*x + 1 == 2 | Symbolic Ring
+Q(z4) a=x^3 + 2*x + 1 s=2 s == a :: 2 == x^3 + 2*x + 1 | Symbolic Ring
+Q(z4) a=x^3 + 2*x + 1 s=2 a != s :: x^3 + 2*x + 1 != 2 | Symbolic Ring
+Q(z4) a=x^3 + 2*x + 1 s=2 a//s :: 1/2*x^3 + x + 1/2 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=3 s=2 s*a :: 6 | Symbolic Ring
+Q(z4) a=3 s=2 a/s :: 3/2 | Symbolic Ring
+Q(z4) a=3 s=2 a == s :: 3 == 2 | Symbolic Ring
+Q(z4) a=3 s=2 s == a :: 2 == 3 | Symbolic Ring
+Q(z4) a=3 s=2 a != s :: 3 != 2 | Symbolic Ring
+Q(z4) a=3 s=2 a//s :: 3/2 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x^2/(x^2 + 2) s=2 s*a :: 2*x^2/(x^2 + 2) | Symbolic Ring
+Q(z4) a=x^2/(x^2 + 2) s=2 a/s :: 1/2*x^2/(x^2 + 2) | Symbolic Ring
+Q(z4) a=x^2/(x^2 + 2) s=2 a == s :: x^2/(x^2 + 2) == 2 | Symbolic Ring
+Q(z4) a=x^2/(x^2 + 2) s=2 s == a :: 2 == x^2/(x^2 + 2) | Symbolic Ring
+Q(z4) a=x^2/(x^2 + 2) s=2 a != s :: x^2/(x^2 + 2) != 2 | Symbolic Ring
+Q(z4) a=x^2/(x^2 + 2) s=2 a//s :: TypeError
+Q(z4) a=x s=1/2 s*a :: 1/2*x | Symbolic Ring
+Q(z4) a=x s=1/2 a/s :: 2*x | Symbolic Ring
+Q(z4) a=x s=1/2 a == s :: x == (1/2) | Symbolic Ring
+Q(z4) a=x s=1/2 s == a :: (1/2) == x | Symbolic Ring
+Q(z4) a=x s=1/2 a != s :: x != (1/2) | Symbolic Ring
+Q(z4) a=x s=1/2 a//s :: 2*x | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x^3 + 2*x + 1 s=1/2 s*a :: 1/2*x^3 + x + 1/2 | Symbolic Ring
+Q(z4) a=x^3 + 2*x + 1 s=1/2 a/s :: 2*x^3 + 4*x + 2 | Symbolic Ring
+Q(z4) a=x^3 + 2*x + 1 s=1/2 a == s :: x^3 + 2*x + 1 == (1/2) | Symbolic Ring
+Q(z4) a=x^3 + 2*x + 1 s=1/2 s == a :: (1/2) == x^3 + 2*x + 1 | Symbolic Ring
+Q(z4) a=x^3 + 2*x + 1 s=1/2 a != s :: x^3 + 2*x + 1 != (1/2) | Symbolic Ring
+Q(z4) a=x^3 + 2*x + 1 s=1/2 a//s :: 2*x^3 + 4*x + 2 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=3 s=1/2 s*a :: 3/2 | Symbolic Ring
+Q(z4) a=3 s=1/2 a/s :: 6 | Symbolic Ring
+Q(z4) a=3 s=1/2 a == s :: 3 == (1/2) | Symbolic Ring
+Q(z4) a=3 s=1/2 s == a :: (1/2) == 3 | Symbolic Ring
+Q(z4) a=3 s=1/2 a != s :: 3 != (1/2) | Symbolic Ring
+Q(z4) a=3 s=1/2 a//s :: 6 | Univariate Polynomial Ring in x over Cyclotomic Field of order 4 and degree 2
+Q(z4) a=x^2/(x^2 + 2) s=1/2 s*a :: 1/2*x^2/(x^2 + 2) | Symbolic Ring
+Q(z4) a=x^2/(x^2 + 2) s=1/2 a/s :: 2*x^2/(x^2 + 2) | Symbolic Ring
+Q(z4) a=x^2/(x^2 + 2) s=1/2 a == s :: x^2/(x^2 + 2) == (1/2) | Symbolic Ring
+Q(z4) a=x^2/(x^2 + 2) s=1/2 s == a :: (1/2) == x^2/(x^2 + 2) | Symbolic Ring
+Q(z4) a=x^2/(x^2 + 2) s=1/2 a != s :: x^2/(x^2 + 2) != (1/2) | Symbolic Ring
+Q(z4) a=x^2/(x^2 + 2) s=1/2 a//s :: TypeError
+Q(z4) a=x s=sqrt(2) s*a :: sqrt(2)*x | Symbolic Ring
+Q(z4) a=x s=sqrt(2) a/s :: 1/2*sqrt(2)*x | Symbolic Ring
+Q(z4) a=x s=sqrt(2) a == s :: x == sqrt(2) | Symbolic Ring
+Q(z4) a=x s=sqrt(2) s == a :: sqrt(2) == x | Symbolic Ring
+Q(z4) a=x s=sqrt(2) a != s :: x != sqrt(2) | Symbolic Ring
+Q(z4) a=x s=sqrt(2) a//s :: TypeError
+Q(z4) a=x^3 + 2*x + 1 s=sqrt(2) s*a :: sqrt(2)*(x^3 + 2*x + 1) | Symbolic Ring
+Q(z4) a=x^3 + 2*x + 1 s=sqrt(2) a/s :: 1/2*sqrt(2)*(x^3 + 2*x + 1) | Symbolic Ring
+Q(z4) a=x^3 + 2*x + 1 s=sqrt(2) a == s :: x^3 + 2*x + 1 == sqrt(2) | Symbolic Ring
+Q(z4) a=x^3 + 2*x + 1 s=sqrt(2) s == a :: sqrt(2) == x^3 + 2*x + 1 | Symbolic Ring
+Q(z4) a=x^3 + 2*x + 1 s=sqrt(2) a != s :: x^3 + 2*x + 1 != sqrt(2) | Symbolic Ring
+Q(z4) a=x^3 + 2*x + 1 s=sqrt(2) a//s :: TypeError
+Q(z4) a=3 s=sqrt(2) s*a :: 3*sqrt(2) | Symbolic Ring
+Q(z4) a=3 s=sqrt(2) a/s :: 3/2*sqrt(2) | Symbolic Ring
+Q(z4) a=3 s=sqrt(2) a == s :: 3 == sqrt(2) | Symbolic Ring
+Q(z4) a=3 s=sqrt(2) s == a :: sqrt(2) == 3 | Symbolic Ring
+Q(z4) a=3 s=sqrt(2) a != s :: 3 != sqrt(2) | Symbolic Ring
+Q(z4) a=3 s=sqrt(2) a//s :: TypeError
+Q(z4) a=x^2/(x^2 + 2) s=sqrt(2) s*a :: sqrt(2)*x^2/(x^2 + 2) | Symbolic Ring
+Q(z4) a=x^2/(x^2 + 2) s=sqrt(2) a/s :: 1/2*sqrt(2)*x^2/(x^2 + 2) | Symbolic Ring
+Q(z4) a=x^2/(x^2 + 2) s=sqrt(2) a == s :: x^2/(x^2 + 2) == sqrt(2) | Symbolic Ring
+Q(z4) a=x^2/(x^2 + 2) s=sqrt(2) s == a :: sqrt(2) == x^2/(x^2 + 2) | Symbolic Ring
+Q(z4) a=x^2/(x^2 + 2) s=sqrt(2) a != s :: x^2/(x^2 + 2) != sqrt(2) | Symbolic Ring
+Q(z4) a=x^2/(x^2 + 2) s=sqrt(2) a//s :: TypeError
+Q(z4) a=x s=p s*a :: p*x | Symbolic Ring
+Q(z4) a=x s=p a/s :: x/p | Symbolic Ring
+Q(z4) a=x s=p a == s :: x == p | Symbolic Ring
+Q(z4) a=x s=p s == a :: p == x | Symbolic Ring
+Q(z4) a=x s=p a != s :: x != p | Symbolic Ring
+Q(z4) a=x^3 + 2*x + 1 s=p s*a :: (x^3 + 2*x + 1)*p | Symbolic Ring
+Q(z4) a=x^3 + 2*x + 1 s=p a/s :: (x^3 + 2*x + 1)/p | Symbolic Ring
+Q(z4) a=x^3 + 2*x + 1 s=p a == s :: x^3 + 2*x + 1 == p | Symbolic Ring
+Q(z4) a=x^3 + 2*x + 1 s=p s == a :: p == x^3 + 2*x + 1 | Symbolic Ring
+Q(z4) a=x^3 + 2*x + 1 s=p a != s :: x^3 + 2*x + 1 != p | Symbolic Ring
+Q(z4) a=3 s=p s*a :: 3*p | Symbolic Ring
+Q(z4) a=3 s=p a/s :: 3/p | Symbolic Ring
+Q(z4) a=3 s=p a == s :: 3 == p | Symbolic Ring
+Q(z4) a=3 s=p s == a :: p == 3 | Symbolic Ring
+Q(z4) a=3 s=p a != s :: 3 != p | Symbolic Ring
+Q(z4) a=x^2/(x^2 + 2) s=p s*a :: p*x^2/(x^2 + 2) | Symbolic Ring
+Q(z4) a=x^2/(x^2 + 2) s=p a/s :: x^2/((x^2 + 2)*p) | Symbolic Ring
+Q(z4) a=x^2/(x^2 + 2) s=p a == s :: x^2/(x^2 + 2) == p | Symbolic Ring
+Q(z4) a=x^2/(x^2 + 2) s=p s == a :: p == x^2/(x^2 + 2) | Symbolic Ring
+Q(z4) a=x^2/(x^2 + 2) s=p a != s :: x^2/(x^2 + 2) != p | Symbolic Ring
+Q(z8) a=x s=I s + a :: x + zeta8^2 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x s=I a + s :: x + zeta8^2 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x s=I s - a :: -x + zeta8^2 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x s=I a - s :: x - zeta8^2 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x s=I s*a :: zeta8^2*x | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x s=I a*s :: zeta8^2*x | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x s=I a/s :: -zeta8^2*x | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x s=I s/a :: zeta8^2/x | Fraction Field of Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x s=I a == s :: False | <class 'bool'>
+Q(z8) a=x s=I s == a :: False | <class 'bool'>
+Q(z8) a=x s=I a != s :: True | <class 'bool'>
+Q(z8) a=x s=I s != a :: True | <class 'bool'>
+Q(z8) a=x s=I a//s :: -zeta8^2*x | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x s=I a%s :: 0 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x s=I quo_rem :: (-zeta8^2*x, 0) | <class 'tuple'>
+Q(z8) a=x s=I gcd :: 1 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x^3 + 2*x + 1 s=I s + a :: x^3 + 2*x + zeta8^2 + 1 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x^3 + 2*x + 1 s=I a + s :: x^3 + 2*x + zeta8^2 + 1 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x^3 + 2*x + 1 s=I s - a :: -x^3 - 2*x + zeta8^2 - 1 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x^3 + 2*x + 1 s=I a - s :: x^3 + 2*x - zeta8^2 + 1 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x^3 + 2*x + 1 s=I s*a :: zeta8^2*x^3 + 2*zeta8^2*x + zeta8^2 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x^3 + 2*x + 1 s=I a*s :: zeta8^2*x^3 + 2*zeta8^2*x + zeta8^2 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x^3 + 2*x + 1 s=I a/s :: -zeta8^2*x^3 - 2*zeta8^2*x - zeta8^2 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x^3 + 2*x + 1 s=I s/a :: zeta8^2/(x^3 + 2*x + 1) | Fraction Field of Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x^3 + 2*x + 1 s=I a == s :: False | <class 'bool'>
+Q(z8) a=x^3 + 2*x + 1 s=I s == a :: False | <class 'bool'>
+Q(z8) a=x^3 + 2*x + 1 s=I a != s :: True | <class 'bool'>
+Q(z8) a=x^3 + 2*x + 1 s=I s != a :: True | <class 'bool'>
+Q(z8) a=x^3 + 2*x + 1 s=I a//s :: -zeta8^2*x^3 - 2*zeta8^2*x - zeta8^2 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x^3 + 2*x + 1 s=I a%s :: 0 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x^3 + 2*x + 1 s=I quo_rem :: (-zeta8^2*x^3 - 2*zeta8^2*x - zeta8^2, 0) | <class 'tuple'>
+Q(z8) a=x^3 + 2*x + 1 s=I gcd :: 1 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=3 s=I s + a :: zeta8^2 + 3 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=3 s=I a + s :: zeta8^2 + 3 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=3 s=I s - a :: zeta8^2 - 3 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=3 s=I a - s :: -zeta8^2 + 3 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=3 s=I s*a :: 3*zeta8^2 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=3 s=I a*s :: 3*zeta8^2 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=3 s=I a/s :: -3*zeta8^2 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=3 s=I s/a :: 1/3*zeta8^2 | Fraction Field of Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=3 s=I a == s :: False | <class 'bool'>
+Q(z8) a=3 s=I s == a :: False | <class 'bool'>
+Q(z8) a=3 s=I a != s :: True | <class 'bool'>
+Q(z8) a=3 s=I s != a :: True | <class 'bool'>
+Q(z8) a=3 s=I a//s :: -3*zeta8^2 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=3 s=I a%s :: 0 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=3 s=I quo_rem :: (-3*zeta8^2, 0) | <class 'tuple'>
+Q(z8) a=3 s=I gcd :: 1 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x^2/(x^2 + 2) s=I s + a :: ((zeta8^2 + 1)*x^2 + 2*zeta8^2)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x^2/(x^2 + 2) s=I a + s :: ((zeta8^2 + 1)*x^2 + 2*zeta8^2)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x^2/(x^2 + 2) s=I s - a :: ((zeta8^2 - 1)*x^2 + 2*zeta8^2)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x^2/(x^2 + 2) s=I a - s :: ((-zeta8^2 + 1)*x^2 - 2*zeta8^2)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x^2/(x^2 + 2) s=I s*a :: zeta8^2*x^2/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x^2/(x^2 + 2) s=I a*s :: zeta8^2*x^2/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x^2/(x^2 + 2) s=I a/s :: (-zeta8^2*x^2)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x^2/(x^2 + 2) s=I s/a :: (zeta8^2*x^2 + 2*zeta8^2)/x^2 | Fraction Field of Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x^2/(x^2 + 2) s=I a == s :: False | <class 'bool'>
+Q(z8) a=x^2/(x^2 + 2) s=I s == a :: False | <class 'bool'>
+Q(z8) a=x^2/(x^2 + 2) s=I a != s :: True | <class 'bool'>
+Q(z8) a=x^2/(x^2 + 2) s=I s != a :: True | <class 'bool'>
+Q(z8) a=x s=2*I + 1 s + a :: x + 2*zeta8^2 + 1 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x s=2*I + 1 a + s :: x + 2*zeta8^2 + 1 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x s=2*I + 1 s - a :: -x + 2*zeta8^2 + 1 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x s=2*I + 1 a - s :: x - 2*zeta8^2 - 1 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x s=2*I + 1 s*a :: (2*zeta8^2 + 1)*x | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x s=2*I + 1 a*s :: (2*zeta8^2 + 1)*x | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x s=2*I + 1 a/s :: (-2/5*zeta8^2 + 1/5)*x | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x s=2*I + 1 s/a :: (2*zeta8^2 + 1)/x | Fraction Field of Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x s=2*I + 1 a == s :: False | <class 'bool'>
+Q(z8) a=x s=2*I + 1 s == a :: False | <class 'bool'>
+Q(z8) a=x s=2*I + 1 a != s :: True | <class 'bool'>
+Q(z8) a=x s=2*I + 1 s != a :: True | <class 'bool'>
+Q(z8) a=x s=2*I + 1 a//s :: (-2/5*zeta8^2 + 1/5)*x | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x s=2*I + 1 a%s :: 0 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x s=2*I + 1 quo_rem :: ((-2/5*zeta8^2 + 1/5)*x, 0) | <class 'tuple'>
+Q(z8) a=x s=2*I + 1 gcd :: 1 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x^3 + 2*x + 1 s=2*I + 1 s + a :: x^3 + 2*x + 2*zeta8^2 + 2 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x^3 + 2*x + 1 s=2*I + 1 a + s :: x^3 + 2*x + 2*zeta8^2 + 2 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x^3 + 2*x + 1 s=2*I + 1 s - a :: -x^3 - 2*x + 2*zeta8^2 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x^3 + 2*x + 1 s=2*I + 1 a - s :: x^3 + 2*x - 2*zeta8^2 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x^3 + 2*x + 1 s=2*I + 1 s*a :: (2*zeta8^2 + 1)*x^3 + (4*zeta8^2 + 2)*x + 2*zeta8^2 + 1 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x^3 + 2*x + 1 s=2*I + 1 a*s :: (2*zeta8^2 + 1)*x^3 + (4*zeta8^2 + 2)*x + 2*zeta8^2 + 1 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x^3 + 2*x + 1 s=2*I + 1 a/s :: (-2/5*zeta8^2 + 1/5)*x^3 + (-4/5*zeta8^2 + 2/5)*x - 2/5*zeta8^2 + 1/5 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x^3 + 2*x + 1 s=2*I + 1 s/a :: (2*zeta8^2 + 1)/(x^3 + 2*x + 1) | Fraction Field of Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x^3 + 2*x + 1 s=2*I + 1 a == s :: False | <class 'bool'>
+Q(z8) a=x^3 + 2*x + 1 s=2*I + 1 s == a :: False | <class 'bool'>
+Q(z8) a=x^3 + 2*x + 1 s=2*I + 1 a != s :: True | <class 'bool'>
+Q(z8) a=x^3 + 2*x + 1 s=2*I + 1 s != a :: True | <class 'bool'>
+Q(z8) a=x^3 + 2*x + 1 s=2*I + 1 a//s :: (-2/5*zeta8^2 + 1/5)*x^3 + (-4/5*zeta8^2 + 2/5)*x - 2/5*zeta8^2 + 1/5 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x^3 + 2*x + 1 s=2*I + 1 a%s :: 0 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x^3 + 2*x + 1 s=2*I + 1 quo_rem :: ((-2/5*zeta8^2 + 1/5)*x^3 + (-4/5*zeta8^2 + 2/5)*x - 2/5*zeta8^2 + 1/5, 0) | <class 'tuple'>
+Q(z8) a=x^3 + 2*x + 1 s=2*I + 1 gcd :: 1 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=3 s=2*I + 1 s + a :: 2*zeta8^2 + 4 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=3 s=2*I + 1 a + s :: 2*zeta8^2 + 4 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=3 s=2*I + 1 s - a :: 2*zeta8^2 - 2 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=3 s=2*I + 1 a - s :: -2*zeta8^2 + 2 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=3 s=2*I + 1 s*a :: 6*zeta8^2 + 3 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=3 s=2*I + 1 a*s :: 6*zeta8^2 + 3 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=3 s=2*I + 1 a/s :: -6/5*zeta8^2 + 3/5 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=3 s=2*I + 1 s/a :: 2/3*zeta8^2 + 1/3 | Fraction Field of Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=3 s=2*I + 1 a == s :: False | <class 'bool'>
+Q(z8) a=3 s=2*I + 1 s == a :: False | <class 'bool'>
+Q(z8) a=3 s=2*I + 1 a != s :: True | <class 'bool'>
+Q(z8) a=3 s=2*I + 1 s != a :: True | <class 'bool'>
+Q(z8) a=3 s=2*I + 1 a//s :: -6/5*zeta8^2 + 3/5 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=3 s=2*I + 1 a%s :: 0 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=3 s=2*I + 1 quo_rem :: (-6/5*zeta8^2 + 3/5, 0) | <class 'tuple'>
+Q(z8) a=3 s=2*I + 1 gcd :: 1 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x^2/(x^2 + 2) s=2*I + 1 s + a :: ((2*zeta8^2 + 2)*x^2 + 4*zeta8^2 + 2)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x^2/(x^2 + 2) s=2*I + 1 a + s :: ((2*zeta8^2 + 2)*x^2 + 4*zeta8^2 + 2)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x^2/(x^2 + 2) s=2*I + 1 s - a :: (2*zeta8^2*x^2 + 4*zeta8^2 + 2)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x^2/(x^2 + 2) s=2*I + 1 a - s :: (-2*zeta8^2*x^2 - 4*zeta8^2 - 2)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x^2/(x^2 + 2) s=2*I + 1 s*a :: ((2*zeta8^2 + 1)*x^2)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x^2/(x^2 + 2) s=2*I + 1 a*s :: ((2*zeta8^2 + 1)*x^2)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x^2/(x^2 + 2) s=2*I + 1 a/s :: ((-2/5*zeta8^2 + 1/5)*x^2)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x^2/(x^2 + 2) s=2*I + 1 s/a :: ((2*zeta8^2 + 1)*x^2 + 4*zeta8^2 + 2)/x^2 | Fraction Field of Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x^2/(x^2 + 2) s=2*I + 1 a == s :: False | <class 'bool'>
+Q(z8) a=x^2/(x^2 + 2) s=2*I + 1 s == a :: False | <class 'bool'>
+Q(z8) a=x^2/(x^2 + 2) s=2*I + 1 a != s :: True | <class 'bool'>
+Q(z8) a=x^2/(x^2 + 2) s=2*I + 1 s != a :: True | <class 'bool'>
+Q(z8) a=x s=2 s*a :: 2*x | Symbolic Ring
+Q(z8) a=x s=2 a/s :: 1/2*x | Symbolic Ring
+Q(z8) a=x s=2 a == s :: x == 2 | Symbolic Ring
+Q(z8) a=x s=2 s == a :: 2 == x | Symbolic Ring
+Q(z8) a=x s=2 a != s :: x != 2 | Symbolic Ring
+Q(z8) a=x s=2 a//s :: 1/2*x | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x^3 + 2*x + 1 s=2 s*a :: 2*x^3 + 4*x + 2 | Symbolic Ring
+Q(z8) a=x^3 + 2*x + 1 s=2 a/s :: 1/2*x^3 + x + 1/2 | Symbolic Ring
+Q(z8) a=x^3 + 2*x + 1 s=2 a == s :: x^3 + 2*x + 1 == 2 | Symbolic Ring
+Q(z8) a=x^3 + 2*x + 1 s=2 s == a :: 2 == x^3 + 2*x + 1 | Symbolic Ring
+Q(z8) a=x^3 + 2*x + 1 s=2 a != s :: x^3 + 2*x + 1 != 2 | Symbolic Ring
+Q(z8) a=x^3 + 2*x + 1 s=2 a//s :: 1/2*x^3 + x + 1/2 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=3 s=2 s*a :: 6 | Symbolic Ring
+Q(z8) a=3 s=2 a/s :: 3/2 | Symbolic Ring
+Q(z8) a=3 s=2 a == s :: 3 == 2 | Symbolic Ring
+Q(z8) a=3 s=2 s == a :: 2 == 3 | Symbolic Ring
+Q(z8) a=3 s=2 a != s :: 3 != 2 | Symbolic Ring
+Q(z8) a=3 s=2 a//s :: 3/2 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x^2/(x^2 + 2) s=2 s*a :: 2*x^2/(x^2 + 2) | Symbolic Ring
+Q(z8) a=x^2/(x^2 + 2) s=2 a/s :: 1/2*x^2/(x^2 + 2) | Symbolic Ring
+Q(z8) a=x^2/(x^2 + 2) s=2 a == s :: x^2/(x^2 + 2) == 2 | Symbolic Ring
+Q(z8) a=x^2/(x^2 + 2) s=2 s == a :: 2 == x^2/(x^2 + 2) | Symbolic Ring
+Q(z8) a=x^2/(x^2 + 2) s=2 a != s :: x^2/(x^2 + 2) != 2 | Symbolic Ring
+Q(z8) a=x^2/(x^2 + 2) s=2 a//s :: TypeError
+Q(z8) a=x s=1/2 s*a :: 1/2*x | Symbolic Ring
+Q(z8) a=x s=1/2 a/s :: 2*x | Symbolic Ring
+Q(z8) a=x s=1/2 a == s :: x == (1/2) | Symbolic Ring
+Q(z8) a=x s=1/2 s == a :: (1/2) == x | Symbolic Ring
+Q(z8) a=x s=1/2 a != s :: x != (1/2) | Symbolic Ring
+Q(z8) a=x s=1/2 a//s :: 2*x | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x^3 + 2*x + 1 s=1/2 s*a :: 1/2*x^3 + x + 1/2 | Symbolic Ring
+Q(z8) a=x^3 + 2*x + 1 s=1/2 a/s :: 2*x^3 + 4*x + 2 | Symbolic Ring
+Q(z8) a=x^3 + 2*x + 1 s=1/2 a == s :: x^3 + 2*x + 1 == (1/2) | Symbolic Ring
+Q(z8) a=x^3 + 2*x + 1 s=1/2 s == a :: (1/2) == x^3 + 2*x + 1 | Symbolic Ring
+Q(z8) a=x^3 + 2*x + 1 s=1/2 a != s :: x^3 + 2*x + 1 != (1/2) | Symbolic Ring
+Q(z8) a=x^3 + 2*x + 1 s=1/2 a//s :: 2*x^3 + 4*x + 2 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=3 s=1/2 s*a :: 3/2 | Symbolic Ring
+Q(z8) a=3 s=1/2 a/s :: 6 | Symbolic Ring
+Q(z8) a=3 s=1/2 a == s :: 3 == (1/2) | Symbolic Ring
+Q(z8) a=3 s=1/2 s == a :: (1/2) == 3 | Symbolic Ring
+Q(z8) a=3 s=1/2 a != s :: 3 != (1/2) | Symbolic Ring
+Q(z8) a=3 s=1/2 a//s :: 6 | Univariate Polynomial Ring in x over Cyclotomic Field of order 8 and degree 4
+Q(z8) a=x^2/(x^2 + 2) s=1/2 s*a :: 1/2*x^2/(x^2 + 2) | Symbolic Ring
+Q(z8) a=x^2/(x^2 + 2) s=1/2 a/s :: 2*x^2/(x^2 + 2) | Symbolic Ring
+Q(z8) a=x^2/(x^2 + 2) s=1/2 a == s :: x^2/(x^2 + 2) == (1/2) | Symbolic Ring
+Q(z8) a=x^2/(x^2 + 2) s=1/2 s == a :: (1/2) == x^2/(x^2 + 2) | Symbolic Ring
+Q(z8) a=x^2/(x^2 + 2) s=1/2 a != s :: x^2/(x^2 + 2) != (1/2) | Symbolic Ring
+Q(z8) a=x^2/(x^2 + 2) s=1/2 a//s :: TypeError
+Q(z8) a=x s=sqrt(2) s*a :: sqrt(2)*x | Symbolic Ring
+Q(z8) a=x s=sqrt(2) a/s :: 1/2*sqrt(2)*x | Symbolic Ring
+Q(z8) a=x s=sqrt(2) a == s :: x == sqrt(2) | Symbolic Ring
+Q(z8) a=x s=sqrt(2) s == a :: sqrt(2) == x | Symbolic Ring
+Q(z8) a=x s=sqrt(2) a != s :: x != sqrt(2) | Symbolic Ring
+Q(z8) a=x^3 + 2*x + 1 s=sqrt(2) s*a :: sqrt(2)*(x^3 + 2*x + 1) | Symbolic Ring
+Q(z8) a=x^3 + 2*x + 1 s=sqrt(2) a/s :: 1/2*sqrt(2)*(x^3 + 2*x + 1) | Symbolic Ring
+Q(z8) a=x^3 + 2*x + 1 s=sqrt(2) a == s :: x^3 + 2*x + 1 == sqrt(2) | Symbolic Ring
+Q(z8) a=x^3 + 2*x + 1 s=sqrt(2) s == a :: sqrt(2) == x^3 + 2*x + 1 | Symbolic Ring
+Q(z8) a=x^3 + 2*x + 1 s=sqrt(2) a != s :: x^3 + 2*x + 1 != sqrt(2) | Symbolic Ring
+Q(z8) a=3 s=sqrt(2) s*a :: 3*sqrt(2) | Symbolic Ring
+Q(z8) a=3 s=sqrt(2) a/s :: 3/2*sqrt(2) | Symbolic Ring
+Q(z8) a=3 s=sqrt(2) a == s :: 3 == sqrt(2) | Symbolic Ring
+Q(z8) a=3 s=sqrt(2) s == a :: sqrt(2) == 3 | Symbolic Ring
+Q(z8) a=3 s=sqrt(2) a != s :: 3 != sqrt(2) | Symbolic Ring
+Q(z8) a=x^2/(x^2 + 2) s=sqrt(2) s*a :: sqrt(2)*x^2/(x^2 + 2) | Symbolic Ring
+Q(z8) a=x^2/(x^2 + 2) s=sqrt(2) a/s :: 1/2*sqrt(2)*x^2/(x^2 + 2) | Symbolic Ring
+Q(z8) a=x^2/(x^2 + 2) s=sqrt(2) a == s :: x^2/(x^2 + 2) == sqrt(2) | Symbolic Ring
+Q(z8) a=x^2/(x^2 + 2) s=sqrt(2) s == a :: sqrt(2) == x^2/(x^2 + 2) | Symbolic Ring
+Q(z8) a=x^2/(x^2 + 2) s=sqrt(2) a != s :: x^2/(x^2 + 2) != sqrt(2) | Symbolic Ring
+Q(z8) a=x s=p s*a :: p*x | Symbolic Ring
+Q(z8) a=x s=p a/s :: x/p | Symbolic Ring
+Q(z8) a=x s=p a == s :: x == p | Symbolic Ring
+Q(z8) a=x s=p s == a :: p == x | Symbolic Ring
+Q(z8) a=x s=p a != s :: x != p | Symbolic Ring
+Q(z8) a=x^3 + 2*x + 1 s=p s*a :: (x^3 + 2*x + 1)*p | Symbolic Ring
+Q(z8) a=x^3 + 2*x + 1 s=p a/s :: (x^3 + 2*x + 1)/p | Symbolic Ring
+Q(z8) a=x^3 + 2*x + 1 s=p a == s :: x^3 + 2*x + 1 == p | Symbolic Ring
+Q(z8) a=x^3 + 2*x + 1 s=p s == a :: p == x^3 + 2*x + 1 | Symbolic Ring
+Q(z8) a=x^3 + 2*x + 1 s=p a != s :: x^3 + 2*x + 1 != p | Symbolic Ring
+Q(z8) a=3 s=p s*a :: 3*p | Symbolic Ring
+Q(z8) a=3 s=p a/s :: 3/p | Symbolic Ring
+Q(z8) a=3 s=p a == s :: 3 == p | Symbolic Ring
+Q(z8) a=3 s=p s == a :: p == 3 | Symbolic Ring
+Q(z8) a=3 s=p a != s :: 3 != p | Symbolic Ring
+Q(z8) a=x^2/(x^2 + 2) s=p s*a :: p*x^2/(x^2 + 2) | Symbolic Ring
+Q(z8) a=x^2/(x^2 + 2) s=p a/s :: x^2/((x^2 + 2)*p) | Symbolic Ring
+Q(z8) a=x^2/(x^2 + 2) s=p a == s :: x^2/(x^2 + 2) == p | Symbolic Ring
+Q(z8) a=x^2/(x^2 + 2) s=p s == a :: p == x^2/(x^2 + 2) | Symbolic Ring
+Q(z8) a=x^2/(x^2 + 2) s=p a != s :: x^2/(x^2 + 2) != p | Symbolic Ring
+Q(j), j = -I a=x s=I s + a :: x - j | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x s=I a + s :: x - j | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x s=I s - a :: -x - j | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x s=I a - s :: x + j | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x s=I s*a :: -j*x | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x s=I a*s :: -j*x | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x s=I a/s :: j*x | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x s=I s/a :: (-j)/x | Fraction Field of Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x s=I a == s :: False | <class 'bool'>
+Q(j), j = -I a=x s=I s == a :: False | <class 'bool'>
+Q(j), j = -I a=x s=I a != s :: True | <class 'bool'>
+Q(j), j = -I a=x s=I s != a :: True | <class 'bool'>
+Q(j), j = -I a=x s=I a//s :: j*x | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x s=I a%s :: 0 | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x s=I quo_rem :: (j*x, 0) | <class 'tuple'>
+Q(j), j = -I a=x s=I gcd :: 1 | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x^3 + 2*x + 1 s=I s + a :: x^3 + 2*x - j + 1 | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x^3 + 2*x + 1 s=I a + s :: x^3 + 2*x - j + 1 | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x^3 + 2*x + 1 s=I s - a :: -x^3 - 2*x - j - 1 | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x^3 + 2*x + 1 s=I a - s :: x^3 + 2*x + j + 1 | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x^3 + 2*x + 1 s=I s*a :: -j*x^3 - 2*j*x - j | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x^3 + 2*x + 1 s=I a*s :: -j*x^3 - 2*j*x - j | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x^3 + 2*x + 1 s=I a/s :: j*x^3 + 2*j*x + j | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x^3 + 2*x + 1 s=I s/a :: (-j)/(x^3 + 2*x + 1) | Fraction Field of Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x^3 + 2*x + 1 s=I a == s :: False | <class 'bool'>
+Q(j), j = -I a=x^3 + 2*x + 1 s=I s == a :: False | <class 'bool'>
+Q(j), j = -I a=x^3 + 2*x + 1 s=I a != s :: True | <class 'bool'>
+Q(j), j = -I a=x^3 + 2*x + 1 s=I s != a :: True | <class 'bool'>
+Q(j), j = -I a=x^3 + 2*x + 1 s=I a//s :: j*x^3 + 2*j*x + j | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x^3 + 2*x + 1 s=I a%s :: 0 | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x^3 + 2*x + 1 s=I quo_rem :: (j*x^3 + 2*j*x + j, 0) | <class 'tuple'>
+Q(j), j = -I a=x^3 + 2*x + 1 s=I gcd :: 1 | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=3 s=I s + a :: -j + 3 | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=3 s=I a + s :: -j + 3 | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=3 s=I s - a :: -j - 3 | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=3 s=I a - s :: j + 3 | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=3 s=I s*a :: -3*j | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=3 s=I a*s :: -3*j | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=3 s=I a/s :: 3*j | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=3 s=I s/a :: -1/3*j | Fraction Field of Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=3 s=I a == s :: False | <class 'bool'>
+Q(j), j = -I a=3 s=I s == a :: False | <class 'bool'>
+Q(j), j = -I a=3 s=I a != s :: True | <class 'bool'>
+Q(j), j = -I a=3 s=I s != a :: True | <class 'bool'>
+Q(j), j = -I a=3 s=I a//s :: 3*j | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=3 s=I a%s :: 0 | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=3 s=I quo_rem :: (3*j, 0) | <class 'tuple'>
+Q(j), j = -I a=3 s=I gcd :: 1 | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x^2/(x^2 + 2) s=I s + a :: ((-j + 1)*x^2 - 2*j)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x^2/(x^2 + 2) s=I a + s :: ((-j + 1)*x^2 - 2*j)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x^2/(x^2 + 2) s=I s - a :: ((-j - 1)*x^2 - 2*j)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x^2/(x^2 + 2) s=I a - s :: ((j + 1)*x^2 + 2*j)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x^2/(x^2 + 2) s=I s*a :: (-j*x^2)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x^2/(x^2 + 2) s=I a*s :: (-j*x^2)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x^2/(x^2 + 2) s=I a/s :: j*x^2/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x^2/(x^2 + 2) s=I s/a :: (-j*x^2 - 2*j)/x^2 | Fraction Field of Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x^2/(x^2 + 2) s=I a == s :: False | <class 'bool'>
+Q(j), j = -I a=x^2/(x^2 + 2) s=I s == a :: False | <class 'bool'>
+Q(j), j = -I a=x^2/(x^2 + 2) s=I a != s :: True | <class 'bool'>
+Q(j), j = -I a=x^2/(x^2 + 2) s=I s != a :: True | <class 'bool'>
+Q(j), j = -I a=x s=2*I + 1 s + a :: x - 2*j + 1 | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x s=2*I + 1 a + s :: x - 2*j + 1 | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x s=2*I + 1 s - a :: -x - 2*j + 1 | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x s=2*I + 1 a - s :: x + 2*j - 1 | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x s=2*I + 1 s*a :: (-2*j + 1)*x | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x s=2*I + 1 a*s :: (-2*j + 1)*x | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x s=2*I + 1 a/s :: (2/5*j + 1/5)*x | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x s=2*I + 1 s/a :: (-2*j + 1)/x | Fraction Field of Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x s=2*I + 1 a == s :: False | <class 'bool'>
+Q(j), j = -I a=x s=2*I + 1 s == a :: False | <class 'bool'>
+Q(j), j = -I a=x s=2*I + 1 a != s :: True | <class 'bool'>
+Q(j), j = -I a=x s=2*I + 1 s != a :: True | <class 'bool'>
+Q(j), j = -I a=x s=2*I + 1 a//s :: (2/5*j + 1/5)*x | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x s=2*I + 1 a%s :: 0 | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x s=2*I + 1 quo_rem :: ((2/5*j + 1/5)*x, 0) | <class 'tuple'>
+Q(j), j = -I a=x s=2*I + 1 gcd :: 1 | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x^3 + 2*x + 1 s=2*I + 1 s + a :: x^3 + 2*x - 2*j + 2 | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x^3 + 2*x + 1 s=2*I + 1 a + s :: x^3 + 2*x - 2*j + 2 | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x^3 + 2*x + 1 s=2*I + 1 s - a :: -x^3 - 2*x - 2*j | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x^3 + 2*x + 1 s=2*I + 1 a - s :: x^3 + 2*x + 2*j | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x^3 + 2*x + 1 s=2*I + 1 s*a :: (-2*j + 1)*x^3 + (-4*j + 2)*x - 2*j + 1 | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x^3 + 2*x + 1 s=2*I + 1 a*s :: (-2*j + 1)*x^3 + (-4*j + 2)*x - 2*j + 1 | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x^3 + 2*x + 1 s=2*I + 1 a/s :: (2/5*j + 1/5)*x^3 + (4/5*j + 2/5)*x + 2/5*j + 1/5 | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x^3 + 2*x + 1 s=2*I + 1 s/a :: (-2*j + 1)/(x^3 + 2*x + 1) | Fraction Field of Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x^3 + 2*x + 1 s=2*I + 1 a == s :: False | <class 'bool'>
+Q(j), j = -I a=x^3 + 2*x + 1 s=2*I + 1 s == a :: False | <class 'bool'>
+Q(j), j = -I a=x^3 + 2*x + 1 s=2*I + 1 a != s :: True | <class 'bool'>
+Q(j), j = -I a=x^3 + 2*x + 1 s=2*I + 1 s != a :: True | <class 'bool'>
+Q(j), j = -I a=x^3 + 2*x + 1 s=2*I + 1 a//s :: (2/5*j + 1/5)*x^3 + (4/5*j + 2/5)*x + 2/5*j + 1/5 | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x^3 + 2*x + 1 s=2*I + 1 a%s :: 0 | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x^3 + 2*x + 1 s=2*I + 1 quo_rem :: ((2/5*j + 1/5)*x^3 + (4/5*j + 2/5)*x + 2/5*j + 1/5, 0) | <class 'tuple'>
+Q(j), j = -I a=x^3 + 2*x + 1 s=2*I + 1 gcd :: 1 | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=3 s=2*I + 1 s + a :: -2*j + 4 | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=3 s=2*I + 1 a + s :: -2*j + 4 | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=3 s=2*I + 1 s - a :: -2*j - 2 | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=3 s=2*I + 1 a - s :: 2*j + 2 | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=3 s=2*I + 1 s*a :: -6*j + 3 | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=3 s=2*I + 1 a*s :: -6*j + 3 | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=3 s=2*I + 1 a/s :: 6/5*j + 3/5 | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=3 s=2*I + 1 s/a :: -2/3*j + 1/3 | Fraction Field of Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=3 s=2*I + 1 a == s :: False | <class 'bool'>
+Q(j), j = -I a=3 s=2*I + 1 s == a :: False | <class 'bool'>
+Q(j), j = -I a=3 s=2*I + 1 a != s :: True | <class 'bool'>
+Q(j), j = -I a=3 s=2*I + 1 s != a :: True | <class 'bool'>
+Q(j), j = -I a=3 s=2*I + 1 a//s :: 6/5*j + 3/5 | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=3 s=2*I + 1 a%s :: 0 | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=3 s=2*I + 1 quo_rem :: (6/5*j + 3/5, 0) | <class 'tuple'>
+Q(j), j = -I a=3 s=2*I + 1 gcd :: 1 | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x^2/(x^2 + 2) s=2*I + 1 s + a :: ((-2*j + 2)*x^2 - 4*j + 2)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x^2/(x^2 + 2) s=2*I + 1 a + s :: ((-2*j + 2)*x^2 - 4*j + 2)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x^2/(x^2 + 2) s=2*I + 1 s - a :: (-2*j*x^2 - 4*j + 2)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x^2/(x^2 + 2) s=2*I + 1 a - s :: (2*j*x^2 + 4*j - 2)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x^2/(x^2 + 2) s=2*I + 1 s*a :: ((-2*j + 1)*x^2)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x^2/(x^2 + 2) s=2*I + 1 a*s :: ((-2*j + 1)*x^2)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x^2/(x^2 + 2) s=2*I + 1 a/s :: ((2/5*j + 1/5)*x^2)/(x^2 + 2) | Fraction Field of Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x^2/(x^2 + 2) s=2*I + 1 s/a :: ((-2*j + 1)*x^2 - 4*j + 2)/x^2 | Fraction Field of Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x^2/(x^2 + 2) s=2*I + 1 a == s :: False | <class 'bool'>
+Q(j), j = -I a=x^2/(x^2 + 2) s=2*I + 1 s == a :: False | <class 'bool'>
+Q(j), j = -I a=x^2/(x^2 + 2) s=2*I + 1 a != s :: True | <class 'bool'>
+Q(j), j = -I a=x^2/(x^2 + 2) s=2*I + 1 s != a :: True | <class 'bool'>
+Q(j), j = -I a=x s=2 s*a :: 2*x | Symbolic Ring
+Q(j), j = -I a=x s=2 a/s :: 1/2*x | Symbolic Ring
+Q(j), j = -I a=x s=2 a == s :: x == 2 | Symbolic Ring
+Q(j), j = -I a=x s=2 s == a :: 2 == x | Symbolic Ring
+Q(j), j = -I a=x s=2 a != s :: x != 2 | Symbolic Ring
+Q(j), j = -I a=x s=2 a//s :: 1/2*x | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x^3 + 2*x + 1 s=2 s*a :: 2*x^3 + 4*x + 2 | Symbolic Ring
+Q(j), j = -I a=x^3 + 2*x + 1 s=2 a/s :: 1/2*x^3 + x + 1/2 | Symbolic Ring
+Q(j), j = -I a=x^3 + 2*x + 1 s=2 a == s :: x^3 + 2*x + 1 == 2 | Symbolic Ring
+Q(j), j = -I a=x^3 + 2*x + 1 s=2 s == a :: 2 == x^3 + 2*x + 1 | Symbolic Ring
+Q(j), j = -I a=x^3 + 2*x + 1 s=2 a != s :: x^3 + 2*x + 1 != 2 | Symbolic Ring
+Q(j), j = -I a=x^3 + 2*x + 1 s=2 a//s :: 1/2*x^3 + x + 1/2 | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=3 s=2 s*a :: 6 | Symbolic Ring
+Q(j), j = -I a=3 s=2 a/s :: 3/2 | Symbolic Ring
+Q(j), j = -I a=3 s=2 a == s :: 3 == 2 | Symbolic Ring
+Q(j), j = -I a=3 s=2 s == a :: 2 == 3 | Symbolic Ring
+Q(j), j = -I a=3 s=2 a != s :: 3 != 2 | Symbolic Ring
+Q(j), j = -I a=3 s=2 a//s :: 3/2 | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x^2/(x^2 + 2) s=2 s*a :: 2*x^2/(x^2 + 2) | Symbolic Ring
+Q(j), j = -I a=x^2/(x^2 + 2) s=2 a/s :: 1/2*x^2/(x^2 + 2) | Symbolic Ring
+Q(j), j = -I a=x^2/(x^2 + 2) s=2 a == s :: x^2/(x^2 + 2) == 2 | Symbolic Ring
+Q(j), j = -I a=x^2/(x^2 + 2) s=2 s == a :: 2 == x^2/(x^2 + 2) | Symbolic Ring
+Q(j), j = -I a=x^2/(x^2 + 2) s=2 a != s :: x^2/(x^2 + 2) != 2 | Symbolic Ring
+Q(j), j = -I a=x^2/(x^2 + 2) s=2 a//s :: TypeError
+Q(j), j = -I a=x s=1/2 s*a :: 1/2*x | Symbolic Ring
+Q(j), j = -I a=x s=1/2 a/s :: 2*x | Symbolic Ring
+Q(j), j = -I a=x s=1/2 a == s :: x == (1/2) | Symbolic Ring
+Q(j), j = -I a=x s=1/2 s == a :: (1/2) == x | Symbolic Ring
+Q(j), j = -I a=x s=1/2 a != s :: x != (1/2) | Symbolic Ring
+Q(j), j = -I a=x s=1/2 a//s :: 2*x | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x^3 + 2*x + 1 s=1/2 s*a :: 1/2*x^3 + x + 1/2 | Symbolic Ring
+Q(j), j = -I a=x^3 + 2*x + 1 s=1/2 a/s :: 2*x^3 + 4*x + 2 | Symbolic Ring
+Q(j), j = -I a=x^3 + 2*x + 1 s=1/2 a == s :: x^3 + 2*x + 1 == (1/2) | Symbolic Ring
+Q(j), j = -I a=x^3 + 2*x + 1 s=1/2 s == a :: (1/2) == x^3 + 2*x + 1 | Symbolic Ring
+Q(j), j = -I a=x^3 + 2*x + 1 s=1/2 a != s :: x^3 + 2*x + 1 != (1/2) | Symbolic Ring
+Q(j), j = -I a=x^3 + 2*x + 1 s=1/2 a//s :: 2*x^3 + 4*x + 2 | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=3 s=1/2 s*a :: 3/2 | Symbolic Ring
+Q(j), j = -I a=3 s=1/2 a/s :: 6 | Symbolic Ring
+Q(j), j = -I a=3 s=1/2 a == s :: 3 == (1/2) | Symbolic Ring
+Q(j), j = -I a=3 s=1/2 s == a :: (1/2) == 3 | Symbolic Ring
+Q(j), j = -I a=3 s=1/2 a != s :: 3 != (1/2) | Symbolic Ring
+Q(j), j = -I a=3 s=1/2 a//s :: 6 | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1 with j = -1*I
+Q(j), j = -I a=x^2/(x^2 + 2) s=1/2 s*a :: 1/2*x^2/(x^2 + 2) | Symbolic Ring
+Q(j), j = -I a=x^2/(x^2 + 2) s=1/2 a/s :: 2*x^2/(x^2 + 2) | Symbolic Ring
+Q(j), j = -I a=x^2/(x^2 + 2) s=1/2 a == s :: x^2/(x^2 + 2) == (1/2) | Symbolic Ring
+Q(j), j = -I a=x^2/(x^2 + 2) s=1/2 s == a :: (1/2) == x^2/(x^2 + 2) | Symbolic Ring
+Q(j), j = -I a=x^2/(x^2 + 2) s=1/2 a != s :: x^2/(x^2 + 2) != (1/2) | Symbolic Ring
+Q(j), j = -I a=x^2/(x^2 + 2) s=1/2 a//s :: TypeError
+Q(j), j = -I a=x s=sqrt(2) s*a :: sqrt(2)*x | Symbolic Ring
+Q(j), j = -I a=x s=sqrt(2) a/s :: 1/2*sqrt(2)*x | Symbolic Ring
+Q(j), j = -I a=x s=sqrt(2) a == s :: x == sqrt(2) | Symbolic Ring
+Q(j), j = -I a=x s=sqrt(2) s == a :: sqrt(2) == x | Symbolic Ring
+Q(j), j = -I a=x s=sqrt(2) a != s :: x != sqrt(2) | Symbolic Ring
+Q(j), j = -I a=x s=sqrt(2) a//s :: TypeError
+Q(j), j = -I a=x^3 + 2*x + 1 s=sqrt(2) s*a :: sqrt(2)*(x^3 + 2*x + 1) | Symbolic Ring
+Q(j), j = -I a=x^3 + 2*x + 1 s=sqrt(2) a/s :: 1/2*sqrt(2)*(x^3 + 2*x + 1) | Symbolic Ring
+Q(j), j = -I a=x^3 + 2*x + 1 s=sqrt(2) a == s :: x^3 + 2*x + 1 == sqrt(2) | Symbolic Ring
+Q(j), j = -I a=x^3 + 2*x + 1 s=sqrt(2) s == a :: sqrt(2) == x^3 + 2*x + 1 | Symbolic Ring
+Q(j), j = -I a=x^3 + 2*x + 1 s=sqrt(2) a != s :: x^3 + 2*x + 1 != sqrt(2) | Symbolic Ring
+Q(j), j = -I a=x^3 + 2*x + 1 s=sqrt(2) a//s :: TypeError
+Q(j), j = -I a=3 s=sqrt(2) s*a :: 3*sqrt(2) | Symbolic Ring
+Q(j), j = -I a=3 s=sqrt(2) a/s :: 3/2*sqrt(2) | Symbolic Ring
+Q(j), j = -I a=3 s=sqrt(2) a == s :: 3 == sqrt(2) | Symbolic Ring
+Q(j), j = -I a=3 s=sqrt(2) s == a :: sqrt(2) == 3 | Symbolic Ring
+Q(j), j = -I a=3 s=sqrt(2) a != s :: 3 != sqrt(2) | Symbolic Ring
+Q(j), j = -I a=3 s=sqrt(2) a//s :: TypeError
+Q(j), j = -I a=x^2/(x^2 + 2) s=sqrt(2) s*a :: sqrt(2)*x^2/(x^2 + 2) | Symbolic Ring
+Q(j), j = -I a=x^2/(x^2 + 2) s=sqrt(2) a/s :: 1/2*sqrt(2)*x^2/(x^2 + 2) | Symbolic Ring
+Q(j), j = -I a=x^2/(x^2 + 2) s=sqrt(2) a == s :: x^2/(x^2 + 2) == sqrt(2) | Symbolic Ring
+Q(j), j = -I a=x^2/(x^2 + 2) s=sqrt(2) s == a :: sqrt(2) == x^2/(x^2 + 2) | Symbolic Ring
+Q(j), j = -I a=x^2/(x^2 + 2) s=sqrt(2) a != s :: x^2/(x^2 + 2) != sqrt(2) | Symbolic Ring
+Q(j), j = -I a=x^2/(x^2 + 2) s=sqrt(2) a//s :: TypeError
+Q(j), j = -I a=x s=p s*a :: p*x | Symbolic Ring
+Q(j), j = -I a=x s=p a/s :: x/p | Symbolic Ring
+Q(j), j = -I a=x s=p a == s :: x == p | Symbolic Ring
+Q(j), j = -I a=x s=p s == a :: p == x | Symbolic Ring
+Q(j), j = -I a=x s=p a != s :: x != p | Symbolic Ring
+Q(j), j = -I a=x^3 + 2*x + 1 s=p s*a :: (x^3 + 2*x + 1)*p | Symbolic Ring
+Q(j), j = -I a=x^3 + 2*x + 1 s=p a/s :: (x^3 + 2*x + 1)/p | Symbolic Ring
+Q(j), j = -I a=x^3 + 2*x + 1 s=p a == s :: x^3 + 2*x + 1 == p | Symbolic Ring
+Q(j), j = -I a=x^3 + 2*x + 1 s=p s == a :: p == x^3 + 2*x + 1 | Symbolic Ring
+Q(j), j = -I a=x^3 + 2*x + 1 s=p a != s :: x^3 + 2*x + 1 != p | Symbolic Ring
+Q(j), j = -I a=3 s=p s*a :: 3*p | Symbolic Ring
+Q(j), j = -I a=3 s=p a/s :: 3/p | Symbolic Ring
+Q(j), j = -I a=3 s=p a == s :: 3 == p | Symbolic Ring
+Q(j), j = -I a=3 s=p s == a :: p == 3 | Symbolic Ring
+Q(j), j = -I a=3 s=p a != s :: 3 != p | Symbolic Ring
+Q(j), j = -I a=x^2/(x^2 + 2) s=p s*a :: p*x^2/(x^2 + 2) | Symbolic Ring
+Q(j), j = -I a=x^2/(x^2 + 2) s=p a/s :: x^2/((x^2 + 2)*p) | Symbolic Ring
+Q(j), j = -I a=x^2/(x^2 + 2) s=p a == s :: x^2/(x^2 + 2) == p | Symbolic Ring
+Q(j), j = -I a=x^2/(x^2 + 2) s=p s == a :: p == x^2/(x^2 + 2) | Symbolic Ring
+Q(j), j = -I a=x^2/(x^2 + 2) s=p a != s :: x^2/(x^2 + 2) != p | Symbolic Ring
+Q(j) a=x s=I s + a :: TypeError
+Q(j) a=x s=I a + s :: TypeError
+Q(j) a=x s=I s - a :: TypeError
+Q(j) a=x s=I a - s :: TypeError
+Q(j) a=x s=I s*a :: TypeError
+Q(j) a=x s=I a*s :: TypeError
+Q(j) a=x s=I a/s :: TypeError
+Q(j) a=x s=I s/a :: TypeError
+Q(j) a=x s=I a == s :: False | <class 'bool'>
+Q(j) a=x s=I s == a :: False | <class 'bool'>
+Q(j) a=x s=I a != s :: True | <class 'bool'>
+Q(j) a=x s=I s != a :: True | <class 'bool'>
+Q(j) a=x s=I a//s :: TypeError
+Q(j) a=x s=I a%s :: TypeError
+Q(j) a=x s=I quo_rem :: TypeError
+Q(j) a=x s=I gcd :: TypeError
+Q(j) a=x^3 + 2*x + 1 s=I s + a :: TypeError
+Q(j) a=x^3 + 2*x + 1 s=I a + s :: TypeError
+Q(j) a=x^3 + 2*x + 1 s=I s - a :: TypeError
+Q(j) a=x^3 + 2*x + 1 s=I a - s :: TypeError
+Q(j) a=x^3 + 2*x + 1 s=I s*a :: TypeError
+Q(j) a=x^3 + 2*x + 1 s=I a*s :: TypeError
+Q(j) a=x^3 + 2*x + 1 s=I a/s :: TypeError
+Q(j) a=x^3 + 2*x + 1 s=I s/a :: TypeError
+Q(j) a=x^3 + 2*x + 1 s=I a == s :: False | <class 'bool'>
+Q(j) a=x^3 + 2*x + 1 s=I s == a :: False | <class 'bool'>
+Q(j) a=x^3 + 2*x + 1 s=I a != s :: True | <class 'bool'>
+Q(j) a=x^3 + 2*x + 1 s=I s != a :: True | <class 'bool'>
+Q(j) a=x^3 + 2*x + 1 s=I a//s :: TypeError
+Q(j) a=x^3 + 2*x + 1 s=I a%s :: TypeError
+Q(j) a=x^3 + 2*x + 1 s=I quo_rem :: TypeError
+Q(j) a=x^3 + 2*x + 1 s=I gcd :: TypeError
+Q(j) a=3 s=I s + a :: TypeError
+Q(j) a=3 s=I a + s :: TypeError
+Q(j) a=3 s=I s - a :: TypeError
+Q(j) a=3 s=I a - s :: TypeError
+Q(j) a=3 s=I s*a :: TypeError
+Q(j) a=3 s=I a*s :: TypeError
+Q(j) a=3 s=I a/s :: TypeError
+Q(j) a=3 s=I s/a :: TypeError
+Q(j) a=3 s=I a == s :: False | <class 'bool'>
+Q(j) a=3 s=I s == a :: False | <class 'bool'>
+Q(j) a=3 s=I a != s :: True | <class 'bool'>
+Q(j) a=3 s=I s != a :: True | <class 'bool'>
+Q(j) a=3 s=I a//s :: TypeError
+Q(j) a=3 s=I a%s :: TypeError
+Q(j) a=3 s=I quo_rem :: TypeError
+Q(j) a=3 s=I gcd :: TypeError
+Q(j) a=x^2/(x^2 + 2) s=I s + a :: TypeError
+Q(j) a=x^2/(x^2 + 2) s=I a + s :: TypeError
+Q(j) a=x^2/(x^2 + 2) s=I s - a :: TypeError
+Q(j) a=x^2/(x^2 + 2) s=I a - s :: TypeError
+Q(j) a=x^2/(x^2 + 2) s=I s*a :: TypeError
+Q(j) a=x^2/(x^2 + 2) s=I a*s :: TypeError
+Q(j) a=x^2/(x^2 + 2) s=I a/s :: TypeError
+Q(j) a=x^2/(x^2 + 2) s=I s/a :: TypeError
+Q(j) a=x^2/(x^2 + 2) s=I a == s :: False | <class 'bool'>
+Q(j) a=x^2/(x^2 + 2) s=I s == a :: False | <class 'bool'>
+Q(j) a=x^2/(x^2 + 2) s=I a != s :: True | <class 'bool'>
+Q(j) a=x^2/(x^2 + 2) s=I s != a :: True | <class 'bool'>
+Q(j) a=x s=2*I + 1 s + a :: TypeError
+Q(j) a=x s=2*I + 1 a + s :: TypeError
+Q(j) a=x s=2*I + 1 s - a :: TypeError
+Q(j) a=x s=2*I + 1 a - s :: TypeError
+Q(j) a=x s=2*I + 1 s*a :: TypeError
+Q(j) a=x s=2*I + 1 a*s :: TypeError
+Q(j) a=x s=2*I + 1 a/s :: TypeError
+Q(j) a=x s=2*I + 1 s/a :: TypeError
+Q(j) a=x s=2*I + 1 a == s :: False | <class 'bool'>
+Q(j) a=x s=2*I + 1 s == a :: False | <class 'bool'>
+Q(j) a=x s=2*I + 1 a != s :: True | <class 'bool'>
+Q(j) a=x s=2*I + 1 s != a :: True | <class 'bool'>
+Q(j) a=x s=2*I + 1 a//s :: TypeError
+Q(j) a=x s=2*I + 1 a%s :: TypeError
+Q(j) a=x s=2*I + 1 quo_rem :: TypeError
+Q(j) a=x s=2*I + 1 gcd :: TypeError
+Q(j) a=x^3 + 2*x + 1 s=2*I + 1 s + a :: TypeError
+Q(j) a=x^3 + 2*x + 1 s=2*I + 1 a + s :: TypeError
+Q(j) a=x^3 + 2*x + 1 s=2*I + 1 s - a :: TypeError
+Q(j) a=x^3 + 2*x + 1 s=2*I + 1 a - s :: TypeError
+Q(j) a=x^3 + 2*x + 1 s=2*I + 1 s*a :: TypeError
+Q(j) a=x^3 + 2*x + 1 s=2*I + 1 a*s :: TypeError
+Q(j) a=x^3 + 2*x + 1 s=2*I + 1 a/s :: TypeError
+Q(j) a=x^3 + 2*x + 1 s=2*I + 1 s/a :: TypeError
+Q(j) a=x^3 + 2*x + 1 s=2*I + 1 a == s :: False | <class 'bool'>
+Q(j) a=x^3 + 2*x + 1 s=2*I + 1 s == a :: False | <class 'bool'>
+Q(j) a=x^3 + 2*x + 1 s=2*I + 1 a != s :: True | <class 'bool'>
+Q(j) a=x^3 + 2*x + 1 s=2*I + 1 s != a :: True | <class 'bool'>
+Q(j) a=x^3 + 2*x + 1 s=2*I + 1 a//s :: TypeError
+Q(j) a=x^3 + 2*x + 1 s=2*I + 1 a%s :: TypeError
+Q(j) a=x^3 + 2*x + 1 s=2*I + 1 quo_rem :: TypeError
+Q(j) a=x^3 + 2*x + 1 s=2*I + 1 gcd :: TypeError
+Q(j) a=3 s=2*I + 1 s + a :: TypeError
+Q(j) a=3 s=2*I + 1 a + s :: TypeError
+Q(j) a=3 s=2*I + 1 s - a :: TypeError
+Q(j) a=3 s=2*I + 1 a - s :: TypeError
+Q(j) a=3 s=2*I + 1 s*a :: TypeError
+Q(j) a=3 s=2*I + 1 a*s :: TypeError
+Q(j) a=3 s=2*I + 1 a/s :: TypeError
+Q(j) a=3 s=2*I + 1 s/a :: TypeError
+Q(j) a=3 s=2*I + 1 a == s :: False | <class 'bool'>
+Q(j) a=3 s=2*I + 1 s == a :: False | <class 'bool'>
+Q(j) a=3 s=2*I + 1 a != s :: True | <class 'bool'>
+Q(j) a=3 s=2*I + 1 s != a :: True | <class 'bool'>
+Q(j) a=3 s=2*I + 1 a//s :: TypeError
+Q(j) a=3 s=2*I + 1 a%s :: TypeError
+Q(j) a=3 s=2*I + 1 quo_rem :: TypeError
+Q(j) a=3 s=2*I + 1 gcd :: TypeError
+Q(j) a=x^2/(x^2 + 2) s=2*I + 1 s + a :: TypeError
+Q(j) a=x^2/(x^2 + 2) s=2*I + 1 a + s :: TypeError
+Q(j) a=x^2/(x^2 + 2) s=2*I + 1 s - a :: TypeError
+Q(j) a=x^2/(x^2 + 2) s=2*I + 1 a - s :: TypeError
+Q(j) a=x^2/(x^2 + 2) s=2*I + 1 s*a :: TypeError
+Q(j) a=x^2/(x^2 + 2) s=2*I + 1 a*s :: TypeError
+Q(j) a=x^2/(x^2 + 2) s=2*I + 1 a/s :: TypeError
+Q(j) a=x^2/(x^2 + 2) s=2*I + 1 s/a :: TypeError
+Q(j) a=x^2/(x^2 + 2) s=2*I + 1 a == s :: False | <class 'bool'>
+Q(j) a=x^2/(x^2 + 2) s=2*I + 1 s == a :: False | <class 'bool'>
+Q(j) a=x^2/(x^2 + 2) s=2*I + 1 a != s :: True | <class 'bool'>
+Q(j) a=x^2/(x^2 + 2) s=2*I + 1 s != a :: True | <class 'bool'>
+Q(j) a=x s=2 s*a :: TypeError
+Q(j) a=x s=2 a/s :: TypeError
+Q(j) a=x s=2 a == s :: False | <class 'bool'>
+Q(j) a=x s=2 s == a :: False | <class 'bool'>
+Q(j) a=x s=2 a != s :: True | <class 'bool'>
+Q(j) a=x s=2 a//s :: 1/2*x | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1
+Q(j) a=x^3 + 2*x + 1 s=2 s*a :: TypeError
+Q(j) a=x^3 + 2*x + 1 s=2 a/s :: TypeError
+Q(j) a=x^3 + 2*x + 1 s=2 a == s :: False | <class 'bool'>
+Q(j) a=x^3 + 2*x + 1 s=2 s == a :: False | <class 'bool'>
+Q(j) a=x^3 + 2*x + 1 s=2 a != s :: True | <class 'bool'>
+Q(j) a=x^3 + 2*x + 1 s=2 a//s :: 1/2*x^3 + x + 1/2 | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1
+Q(j) a=3 s=2 s*a :: TypeError
+Q(j) a=3 s=2 a/s :: TypeError
+Q(j) a=3 s=2 a == s :: False | <class 'bool'>
+Q(j) a=3 s=2 s == a :: False | <class 'bool'>
+Q(j) a=3 s=2 a != s :: True | <class 'bool'>
+Q(j) a=3 s=2 a//s :: 3/2 | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1
+Q(j) a=x^2/(x^2 + 2) s=2 s*a :: TypeError
+Q(j) a=x^2/(x^2 + 2) s=2 a/s :: TypeError
+Q(j) a=x^2/(x^2 + 2) s=2 a == s :: False | <class 'bool'>
+Q(j) a=x^2/(x^2 + 2) s=2 s == a :: False | <class 'bool'>
+Q(j) a=x^2/(x^2 + 2) s=2 a != s :: True | <class 'bool'>
+Q(j) a=x^2/(x^2 + 2) s=2 a//s :: TypeError
+Q(j) a=x s=1/2 s*a :: TypeError
+Q(j) a=x s=1/2 a/s :: TypeError
+Q(j) a=x s=1/2 a == s :: False | <class 'bool'>
+Q(j) a=x s=1/2 s == a :: False | <class 'bool'>
+Q(j) a=x s=1/2 a != s :: True | <class 'bool'>
+Q(j) a=x s=1/2 a//s :: 2*x | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1
+Q(j) a=x^3 + 2*x + 1 s=1/2 s*a :: TypeError
+Q(j) a=x^3 + 2*x + 1 s=1/2 a/s :: TypeError
+Q(j) a=x^3 + 2*x + 1 s=1/2 a == s :: False | <class 'bool'>
+Q(j) a=x^3 + 2*x + 1 s=1/2 s == a :: False | <class 'bool'>
+Q(j) a=x^3 + 2*x + 1 s=1/2 a != s :: True | <class 'bool'>
+Q(j) a=x^3 + 2*x + 1 s=1/2 a//s :: 2*x^3 + 4*x + 2 | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1
+Q(j) a=3 s=1/2 s*a :: TypeError
+Q(j) a=3 s=1/2 a/s :: TypeError
+Q(j) a=3 s=1/2 a == s :: False | <class 'bool'>
+Q(j) a=3 s=1/2 s == a :: False | <class 'bool'>
+Q(j) a=3 s=1/2 a != s :: True | <class 'bool'>
+Q(j) a=3 s=1/2 a//s :: 6 | Univariate Polynomial Ring in x over Number Field in j with defining polynomial z^2 + 1
+Q(j) a=x^2/(x^2 + 2) s=1/2 s*a :: TypeError
+Q(j) a=x^2/(x^2 + 2) s=1/2 a/s :: TypeError
+Q(j) a=x^2/(x^2 + 2) s=1/2 a == s :: False | <class 'bool'>
+Q(j) a=x^2/(x^2 + 2) s=1/2 s == a :: False | <class 'bool'>
+Q(j) a=x^2/(x^2 + 2) s=1/2 a != s :: True | <class 'bool'>
+Q(j) a=x^2/(x^2 + 2) s=1/2 a//s :: TypeError
+Q(j) a=x s=sqrt(2) s*a :: TypeError
+Q(j) a=x s=sqrt(2) a/s :: TypeError
+Q(j) a=x s=sqrt(2) a == s :: False | <class 'bool'>
+Q(j) a=x s=sqrt(2) s == a :: False | <class 'bool'>
+Q(j) a=x s=sqrt(2) a != s :: True | <class 'bool'>
+Q(j) a=x s=sqrt(2) a//s :: TypeError
+Q(j) a=x^3 + 2*x + 1 s=sqrt(2) s*a :: TypeError
+Q(j) a=x^3 + 2*x + 1 s=sqrt(2) a/s :: TypeError
+Q(j) a=x^3 + 2*x + 1 s=sqrt(2) a == s :: False | <class 'bool'>
+Q(j) a=x^3 + 2*x + 1 s=sqrt(2) s == a :: False | <class 'bool'>
+Q(j) a=x^3 + 2*x + 1 s=sqrt(2) a != s :: True | <class 'bool'>
+Q(j) a=x^3 + 2*x + 1 s=sqrt(2) a//s :: TypeError
+Q(j) a=3 s=sqrt(2) s*a :: TypeError
+Q(j) a=3 s=sqrt(2) a/s :: TypeError
+Q(j) a=3 s=sqrt(2) a == s :: False | <class 'bool'>
+Q(j) a=3 s=sqrt(2) s == a :: False | <class 'bool'>
+Q(j) a=3 s=sqrt(2) a != s :: True | <class 'bool'>
+Q(j) a=3 s=sqrt(2) a//s :: TypeError
+Q(j) a=x^2/(x^2 + 2) s=sqrt(2) s*a :: TypeError
+Q(j) a=x^2/(x^2 + 2) s=sqrt(2) a/s :: TypeError
+Q(j) a=x^2/(x^2 + 2) s=sqrt(2) a == s :: False | <class 'bool'>
+Q(j) a=x^2/(x^2 + 2) s=sqrt(2) s == a :: False | <class 'bool'>
+Q(j) a=x^2/(x^2 + 2) s=sqrt(2) a != s :: True | <class 'bool'>
+Q(j) a=x^2/(x^2 + 2) s=sqrt(2) a//s :: TypeError
+Q(j) a=x s=p s*a :: TypeError
+Q(j) a=x s=p a/s :: TypeError
+Q(j) a=x s=p a == s :: False | <class 'bool'>
+Q(j) a=x s=p s == a :: False | <class 'bool'>
+Q(j) a=x s=p a != s :: True | <class 'bool'>
+Q(j) a=x^3 + 2*x + 1 s=p s*a :: TypeError
+Q(j) a=x^3 + 2*x + 1 s=p a/s :: TypeError
+Q(j) a=x^3 + 2*x + 1 s=p a == s :: False | <class 'bool'>
+Q(j) a=x^3 + 2*x + 1 s=p s == a :: False | <class 'bool'>
+Q(j) a=x^3 + 2*x + 1 s=p a != s :: True | <class 'bool'>
+Q(j) a=3 s=p s*a :: TypeError
+Q(j) a=3 s=p a/s :: TypeError
+Q(j) a=3 s=p a == s :: False | <class 'bool'>
+Q(j) a=3 s=p s == a :: False | <class 'bool'>
+Q(j) a=3 s=p a != s :: True | <class 'bool'>
+Q(j) a=x^2/(x^2 + 2) s=p s*a :: TypeError
+Q(j) a=x^2/(x^2 + 2) s=p a/s :: TypeError
+Q(j) a=x^2/(x^2 + 2) s=p a == s :: False | <class 'bool'>
+Q(j) a=x^2/(x^2 + 2) s=p s == a :: False | <class 'bool'>
+Q(j) a=x^2/(x^2 + 2) s=p a != s :: True | <class 'bool'>
+Q(cbrt 2) a=x s=I s + a :: TypeError
+Q(cbrt 2) a=x s=I a + s :: TypeError
+Q(cbrt 2) a=x s=I s - a :: TypeError
+Q(cbrt 2) a=x s=I a - s :: TypeError
+Q(cbrt 2) a=x s=I s*a :: TypeError
+Q(cbrt 2) a=x s=I a*s :: TypeError
+Q(cbrt 2) a=x s=I a/s :: TypeError
+Q(cbrt 2) a=x s=I s/a :: TypeError
+Q(cbrt 2) a=x s=I a == s :: False | <class 'bool'>
+Q(cbrt 2) a=x s=I s == a :: False | <class 'bool'>
+Q(cbrt 2) a=x s=I a != s :: True | <class 'bool'>
+Q(cbrt 2) a=x s=I s != a :: True | <class 'bool'>
+Q(cbrt 2) a=x s=I a//s :: TypeError
+Q(cbrt 2) a=x s=I a%s :: TypeError
+Q(cbrt 2) a=x s=I quo_rem :: TypeError
+Q(cbrt 2) a=x s=I gcd :: TypeError
+Q(cbrt 2) a=x^3 + 2*x + 1 s=I s + a :: TypeError
+Q(cbrt 2) a=x^3 + 2*x + 1 s=I a + s :: TypeError
+Q(cbrt 2) a=x^3 + 2*x + 1 s=I s - a :: TypeError
+Q(cbrt 2) a=x^3 + 2*x + 1 s=I a - s :: TypeError
+Q(cbrt 2) a=x^3 + 2*x + 1 s=I s*a :: TypeError
+Q(cbrt 2) a=x^3 + 2*x + 1 s=I a*s :: TypeError
+Q(cbrt 2) a=x^3 + 2*x + 1 s=I a/s :: TypeError
+Q(cbrt 2) a=x^3 + 2*x + 1 s=I s/a :: TypeError
+Q(cbrt 2) a=x^3 + 2*x + 1 s=I a == s :: False | <class 'bool'>
+Q(cbrt 2) a=x^3 + 2*x + 1 s=I s == a :: False | <class 'bool'>
+Q(cbrt 2) a=x^3 + 2*x + 1 s=I a != s :: True | <class 'bool'>
+Q(cbrt 2) a=x^3 + 2*x + 1 s=I s != a :: True | <class 'bool'>
+Q(cbrt 2) a=x^3 + 2*x + 1 s=I a//s :: TypeError
+Q(cbrt 2) a=x^3 + 2*x + 1 s=I a%s :: TypeError
+Q(cbrt 2) a=x^3 + 2*x + 1 s=I quo_rem :: TypeError
+Q(cbrt 2) a=x^3 + 2*x + 1 s=I gcd :: TypeError
+Q(cbrt 2) a=3 s=I s + a :: TypeError
+Q(cbrt 2) a=3 s=I a + s :: TypeError
+Q(cbrt 2) a=3 s=I s - a :: TypeError
+Q(cbrt 2) a=3 s=I a - s :: TypeError
+Q(cbrt 2) a=3 s=I s*a :: TypeError
+Q(cbrt 2) a=3 s=I a*s :: TypeError
+Q(cbrt 2) a=3 s=I a/s :: TypeError
+Q(cbrt 2) a=3 s=I s/a :: TypeError
+Q(cbrt 2) a=3 s=I a == s :: False | <class 'bool'>
+Q(cbrt 2) a=3 s=I s == a :: False | <class 'bool'>
+Q(cbrt 2) a=3 s=I a != s :: True | <class 'bool'>
+Q(cbrt 2) a=3 s=I s != a :: True | <class 'bool'>
+Q(cbrt 2) a=3 s=I a//s :: TypeError
+Q(cbrt 2) a=3 s=I a%s :: TypeError
+Q(cbrt 2) a=3 s=I quo_rem :: TypeError
+Q(cbrt 2) a=3 s=I gcd :: TypeError
+Q(cbrt 2) a=x^2/(x^2 + 2) s=I s + a :: TypeError
+Q(cbrt 2) a=x^2/(x^2 + 2) s=I a + s :: TypeError
+Q(cbrt 2) a=x^2/(x^2 + 2) s=I s - a :: TypeError
+Q(cbrt 2) a=x^2/(x^2 + 2) s=I a - s :: TypeError
+Q(cbrt 2) a=x^2/(x^2 + 2) s=I s*a :: TypeError
+Q(cbrt 2) a=x^2/(x^2 + 2) s=I a*s :: TypeError
+Q(cbrt 2) a=x^2/(x^2 + 2) s=I a/s :: TypeError
+Q(cbrt 2) a=x^2/(x^2 + 2) s=I s/a :: TypeError
+Q(cbrt 2) a=x^2/(x^2 + 2) s=I a == s :: False | <class 'bool'>
+Q(cbrt 2) a=x^2/(x^2 + 2) s=I s == a :: False | <class 'bool'>
+Q(cbrt 2) a=x^2/(x^2 + 2) s=I a != s :: True | <class 'bool'>
+Q(cbrt 2) a=x^2/(x^2 + 2) s=I s != a :: True | <class 'bool'>
+Q(cbrt 2) a=x s=2*I + 1 s + a :: TypeError
+Q(cbrt 2) a=x s=2*I + 1 a + s :: TypeError
+Q(cbrt 2) a=x s=2*I + 1 s - a :: TypeError
+Q(cbrt 2) a=x s=2*I + 1 a - s :: TypeError
+Q(cbrt 2) a=x s=2*I + 1 s*a :: TypeError
+Q(cbrt 2) a=x s=2*I + 1 a*s :: TypeError
+Q(cbrt 2) a=x s=2*I + 1 a/s :: TypeError
+Q(cbrt 2) a=x s=2*I + 1 s/a :: TypeError
+Q(cbrt 2) a=x s=2*I + 1 a == s :: False | <class 'bool'>
+Q(cbrt 2) a=x s=2*I + 1 s == a :: False | <class 'bool'>
+Q(cbrt 2) a=x s=2*I + 1 a != s :: True | <class 'bool'>
+Q(cbrt 2) a=x s=2*I + 1 s != a :: True | <class 'bool'>
+Q(cbrt 2) a=x s=2*I + 1 a//s :: TypeError
+Q(cbrt 2) a=x s=2*I + 1 a%s :: TypeError
+Q(cbrt 2) a=x s=2*I + 1 quo_rem :: TypeError
+Q(cbrt 2) a=x s=2*I + 1 gcd :: TypeError
+Q(cbrt 2) a=x^3 + 2*x + 1 s=2*I + 1 s + a :: TypeError
+Q(cbrt 2) a=x^3 + 2*x + 1 s=2*I + 1 a + s :: TypeError
+Q(cbrt 2) a=x^3 + 2*x + 1 s=2*I + 1 s - a :: TypeError
+Q(cbrt 2) a=x^3 + 2*x + 1 s=2*I + 1 a - s :: TypeError
+Q(cbrt 2) a=x^3 + 2*x + 1 s=2*I + 1 s*a :: TypeError
+Q(cbrt 2) a=x^3 + 2*x + 1 s=2*I + 1 a*s :: TypeError
+Q(cbrt 2) a=x^3 + 2*x + 1 s=2*I + 1 a/s :: TypeError
+Q(cbrt 2) a=x^3 + 2*x + 1 s=2*I + 1 s/a :: TypeError
+Q(cbrt 2) a=x^3 + 2*x + 1 s=2*I + 1 a == s :: False | <class 'bool'>
+Q(cbrt 2) a=x^3 + 2*x + 1 s=2*I + 1 s == a :: False | <class 'bool'>
+Q(cbrt 2) a=x^3 + 2*x + 1 s=2*I + 1 a != s :: True | <class 'bool'>
+Q(cbrt 2) a=x^3 + 2*x + 1 s=2*I + 1 s != a :: True | <class 'bool'>
+Q(cbrt 2) a=x^3 + 2*x + 1 s=2*I + 1 a//s :: TypeError
+Q(cbrt 2) a=x^3 + 2*x + 1 s=2*I + 1 a%s :: TypeError
+Q(cbrt 2) a=x^3 + 2*x + 1 s=2*I + 1 quo_rem :: TypeError
+Q(cbrt 2) a=x^3 + 2*x + 1 s=2*I + 1 gcd :: TypeError
+Q(cbrt 2) a=3 s=2*I + 1 s + a :: TypeError
+Q(cbrt 2) a=3 s=2*I + 1 a + s :: TypeError
+Q(cbrt 2) a=3 s=2*I + 1 s - a :: TypeError
+Q(cbrt 2) a=3 s=2*I + 1 a - s :: TypeError
+Q(cbrt 2) a=3 s=2*I + 1 s*a :: TypeError
+Q(cbrt 2) a=3 s=2*I + 1 a*s :: TypeError
+Q(cbrt 2) a=3 s=2*I + 1 a/s :: TypeError
+Q(cbrt 2) a=3 s=2*I + 1 s/a :: TypeError
+Q(cbrt 2) a=3 s=2*I + 1 a == s :: False | <class 'bool'>
+Q(cbrt 2) a=3 s=2*I + 1 s == a :: False | <class 'bool'>
+Q(cbrt 2) a=3 s=2*I + 1 a != s :: True | <class 'bool'>
+Q(cbrt 2) a=3 s=2*I + 1 s != a :: True | <class 'bool'>
+Q(cbrt 2) a=3 s=2*I + 1 a//s :: TypeError
+Q(cbrt 2) a=3 s=2*I + 1 a%s :: TypeError
+Q(cbrt 2) a=3 s=2*I + 1 quo_rem :: TypeError
+Q(cbrt 2) a=3 s=2*I + 1 gcd :: TypeError
+Q(cbrt 2) a=x^2/(x^2 + 2) s=2*I + 1 s + a :: TypeError
+Q(cbrt 2) a=x^2/(x^2 + 2) s=2*I + 1 a + s :: TypeError
+Q(cbrt 2) a=x^2/(x^2 + 2) s=2*I + 1 s - a :: TypeError
+Q(cbrt 2) a=x^2/(x^2 + 2) s=2*I + 1 a - s :: TypeError
+Q(cbrt 2) a=x^2/(x^2 + 2) s=2*I + 1 s*a :: TypeError
+Q(cbrt 2) a=x^2/(x^2 + 2) s=2*I + 1 a*s :: TypeError
+Q(cbrt 2) a=x^2/(x^2 + 2) s=2*I + 1 a/s :: TypeError
+Q(cbrt 2) a=x^2/(x^2 + 2) s=2*I + 1 s/a :: TypeError
+Q(cbrt 2) a=x^2/(x^2 + 2) s=2*I + 1 a == s :: False | <class 'bool'>
+Q(cbrt 2) a=x^2/(x^2 + 2) s=2*I + 1 s == a :: False | <class 'bool'>
+Q(cbrt 2) a=x^2/(x^2 + 2) s=2*I + 1 a != s :: True | <class 'bool'>
+Q(cbrt 2) a=x^2/(x^2 + 2) s=2*I + 1 s != a :: True | <class 'bool'>
+Q(cbrt 2) a=x s=2 s*a :: TypeError
+Q(cbrt 2) a=x s=2 a/s :: TypeError
+Q(cbrt 2) a=x s=2 a == s :: False | <class 'bool'>
+Q(cbrt 2) a=x s=2 s == a :: False | <class 'bool'>
+Q(cbrt 2) a=x s=2 a != s :: True | <class 'bool'>
+Q(cbrt 2) a=x s=2 a//s :: 1/2*x | Univariate Polynomial Ring in x over Number Field in u with defining polynomial z^3 - 2
+Q(cbrt 2) a=x^3 + 2*x + 1 s=2 s*a :: TypeError
+Q(cbrt 2) a=x^3 + 2*x + 1 s=2 a/s :: TypeError
+Q(cbrt 2) a=x^3 + 2*x + 1 s=2 a == s :: False | <class 'bool'>
+Q(cbrt 2) a=x^3 + 2*x + 1 s=2 s == a :: False | <class 'bool'>
+Q(cbrt 2) a=x^3 + 2*x + 1 s=2 a != s :: True | <class 'bool'>
+Q(cbrt 2) a=x^3 + 2*x + 1 s=2 a//s :: 1/2*x^3 + x + 1/2 | Univariate Polynomial Ring in x over Number Field in u with defining polynomial z^3 - 2
+Q(cbrt 2) a=3 s=2 s*a :: TypeError
+Q(cbrt 2) a=3 s=2 a/s :: TypeError
+Q(cbrt 2) a=3 s=2 a == s :: False | <class 'bool'>
+Q(cbrt 2) a=3 s=2 s == a :: False | <class 'bool'>
+Q(cbrt 2) a=3 s=2 a != s :: True | <class 'bool'>
+Q(cbrt 2) a=3 s=2 a//s :: 3/2 | Univariate Polynomial Ring in x over Number Field in u with defining polynomial z^3 - 2
+Q(cbrt 2) a=x^2/(x^2 + 2) s=2 s*a :: TypeError
+Q(cbrt 2) a=x^2/(x^2 + 2) s=2 a/s :: TypeError
+Q(cbrt 2) a=x^2/(x^2 + 2) s=2 a == s :: False | <class 'bool'>
+Q(cbrt 2) a=x^2/(x^2 + 2) s=2 s == a :: False | <class 'bool'>
+Q(cbrt 2) a=x^2/(x^2 + 2) s=2 a != s :: True | <class 'bool'>
+Q(cbrt 2) a=x^2/(x^2 + 2) s=2 a//s :: TypeError
+Q(cbrt 2) a=x s=1/2 s*a :: TypeError
+Q(cbrt 2) a=x s=1/2 a/s :: TypeError
+Q(cbrt 2) a=x s=1/2 a == s :: False | <class 'bool'>
+Q(cbrt 2) a=x s=1/2 s == a :: False | <class 'bool'>
+Q(cbrt 2) a=x s=1/2 a != s :: True | <class 'bool'>
+Q(cbrt 2) a=x s=1/2 a//s :: 2*x | Univariate Polynomial Ring in x over Number Field in u with defining polynomial z^3 - 2
+Q(cbrt 2) a=x^3 + 2*x + 1 s=1/2 s*a :: TypeError
+Q(cbrt 2) a=x^3 + 2*x + 1 s=1/2 a/s :: TypeError
+Q(cbrt 2) a=x^3 + 2*x + 1 s=1/2 a == s :: False | <class 'bool'>
+Q(cbrt 2) a=x^3 + 2*x + 1 s=1/2 s == a :: False | <class 'bool'>
+Q(cbrt 2) a=x^3 + 2*x + 1 s=1/2 a != s :: True | <class 'bool'>
+Q(cbrt 2) a=x^3 + 2*x + 1 s=1/2 a//s :: 2*x^3 + 4*x + 2 | Univariate Polynomial Ring in x over Number Field in u with defining polynomial z^3 - 2
+Q(cbrt 2) a=3 s=1/2 s*a :: TypeError
+Q(cbrt 2) a=3 s=1/2 a/s :: TypeError
+Q(cbrt 2) a=3 s=1/2 a == s :: False | <class 'bool'>
+Q(cbrt 2) a=3 s=1/2 s == a :: False | <class 'bool'>
+Q(cbrt 2) a=3 s=1/2 a != s :: True | <class 'bool'>
+Q(cbrt 2) a=3 s=1/2 a//s :: 6 | Univariate Polynomial Ring in x over Number Field in u with defining polynomial z^3 - 2
+Q(cbrt 2) a=x^2/(x^2 + 2) s=1/2 s*a :: TypeError
+Q(cbrt 2) a=x^2/(x^2 + 2) s=1/2 a/s :: TypeError
+Q(cbrt 2) a=x^2/(x^2 + 2) s=1/2 a == s :: False | <class 'bool'>
+Q(cbrt 2) a=x^2/(x^2 + 2) s=1/2 s == a :: False | <class 'bool'>
+Q(cbrt 2) a=x^2/(x^2 + 2) s=1/2 a != s :: True | <class 'bool'>
+Q(cbrt 2) a=x^2/(x^2 + 2) s=1/2 a//s :: TypeError
+Q(cbrt 2) a=x s=sqrt(2) s*a :: TypeError
+Q(cbrt 2) a=x s=sqrt(2) a/s :: TypeError
+Q(cbrt 2) a=x s=sqrt(2) a == s :: False | <class 'bool'>
+Q(cbrt 2) a=x s=sqrt(2) s == a :: False | <class 'bool'>
+Q(cbrt 2) a=x s=sqrt(2) a != s :: True | <class 'bool'>
+Q(cbrt 2) a=x s=sqrt(2) a//s :: TypeError
+Q(cbrt 2) a=x^3 + 2*x + 1 s=sqrt(2) s*a :: TypeError
+Q(cbrt 2) a=x^3 + 2*x + 1 s=sqrt(2) a/s :: TypeError
+Q(cbrt 2) a=x^3 + 2*x + 1 s=sqrt(2) a == s :: False | <class 'bool'>
+Q(cbrt 2) a=x^3 + 2*x + 1 s=sqrt(2) s == a :: False | <class 'bool'>
+Q(cbrt 2) a=x^3 + 2*x + 1 s=sqrt(2) a != s :: True | <class 'bool'>
+Q(cbrt 2) a=x^3 + 2*x + 1 s=sqrt(2) a//s :: TypeError
+Q(cbrt 2) a=3 s=sqrt(2) s*a :: TypeError
+Q(cbrt 2) a=3 s=sqrt(2) a/s :: TypeError
+Q(cbrt 2) a=3 s=sqrt(2) a == s :: False | <class 'bool'>
+Q(cbrt 2) a=3 s=sqrt(2) s == a :: False | <class 'bool'>
+Q(cbrt 2) a=3 s=sqrt(2) a != s :: True | <class 'bool'>
+Q(cbrt 2) a=3 s=sqrt(2) a//s :: TypeError
+Q(cbrt 2) a=x^2/(x^2 + 2) s=sqrt(2) s*a :: TypeError
+Q(cbrt 2) a=x^2/(x^2 + 2) s=sqrt(2) a/s :: TypeError
+Q(cbrt 2) a=x^2/(x^2 + 2) s=sqrt(2) a == s :: False | <class 'bool'>
+Q(cbrt 2) a=x^2/(x^2 + 2) s=sqrt(2) s == a :: False | <class 'bool'>
+Q(cbrt 2) a=x^2/(x^2 + 2) s=sqrt(2) a != s :: True | <class 'bool'>
+Q(cbrt 2) a=x^2/(x^2 + 2) s=sqrt(2) a//s :: TypeError
+Q(cbrt 2) a=x s=p s*a :: TypeError
+Q(cbrt 2) a=x s=p a/s :: TypeError
+Q(cbrt 2) a=x s=p a == s :: False | <class 'bool'>
+Q(cbrt 2) a=x s=p s == a :: False | <class 'bool'>
+Q(cbrt 2) a=x s=p a != s :: True | <class 'bool'>
+Q(cbrt 2) a=x^3 + 2*x + 1 s=p s*a :: TypeError
+Q(cbrt 2) a=x^3 + 2*x + 1 s=p a/s :: TypeError
+Q(cbrt 2) a=x^3 + 2*x + 1 s=p a == s :: False | <class 'bool'>
+Q(cbrt 2) a=x^3 + 2*x + 1 s=p s == a :: False | <class 'bool'>
+Q(cbrt 2) a=x^3 + 2*x + 1 s=p a != s :: True | <class 'bool'>
+Q(cbrt 2) a=3 s=p s*a :: TypeError
+Q(cbrt 2) a=3 s=p a/s :: TypeError
+Q(cbrt 2) a=3 s=p a == s :: False | <class 'bool'>
+Q(cbrt 2) a=3 s=p s == a :: False | <class 'bool'>
+Q(cbrt 2) a=3 s=p a != s :: True | <class 'bool'>
+Q(cbrt 2) a=x^2/(x^2 + 2) s=p s*a :: TypeError
+Q(cbrt 2) a=x^2/(x^2 + 2) s=p a/s :: TypeError
+Q(cbrt 2) a=x^2/(x^2 + 2) s=p a == s :: False | <class 'bool'>
+Q(cbrt 2) a=x^2/(x^2 + 2) s=p s == a :: False | <class 'bool'>
+Q(cbrt 2) a=x^2/(x^2 + 2) s=p a != s :: True | <class 'bool'>
+GF(5) a=x s=I s + a :: TypeError
+GF(5) a=x s=I a + s :: TypeError
+GF(5) a=x s=I s - a :: TypeError
+GF(5) a=x s=I a - s :: TypeError
+GF(5) a=x s=I s*a :: TypeError
+GF(5) a=x s=I a*s :: TypeError
+GF(5) a=x s=I a/s :: TypeError
+GF(5) a=x s=I s/a :: TypeError
+GF(5) a=x s=I a == s :: False | <class 'bool'>
+GF(5) a=x s=I s == a :: False | <class 'bool'>
+GF(5) a=x s=I a != s :: True | <class 'bool'>
+GF(5) a=x s=I s != a :: True | <class 'bool'>
+GF(5) a=x s=I a//s :: TypeError
+GF(5) a=x s=I a%s :: TypeError
+GF(5) a=x s=I quo_rem :: TypeError
+GF(5) a=x s=I gcd :: TypeError
+GF(5) a=x^3 + 2*x + 1 s=I s + a :: TypeError
+GF(5) a=x^3 + 2*x + 1 s=I a + s :: TypeError
+GF(5) a=x^3 + 2*x + 1 s=I s - a :: TypeError
+GF(5) a=x^3 + 2*x + 1 s=I a - s :: TypeError
+GF(5) a=x^3 + 2*x + 1 s=I s*a :: TypeError
+GF(5) a=x^3 + 2*x + 1 s=I a*s :: TypeError
+GF(5) a=x^3 + 2*x + 1 s=I a/s :: TypeError
+GF(5) a=x^3 + 2*x + 1 s=I s/a :: TypeError
+GF(5) a=x^3 + 2*x + 1 s=I a == s :: False | <class 'bool'>
+GF(5) a=x^3 + 2*x + 1 s=I s == a :: False | <class 'bool'>
+GF(5) a=x^3 + 2*x + 1 s=I a != s :: True | <class 'bool'>
+GF(5) a=x^3 + 2*x + 1 s=I s != a :: True | <class 'bool'>
+GF(5) a=x^3 + 2*x + 1 s=I a//s :: TypeError
+GF(5) a=x^3 + 2*x + 1 s=I a%s :: TypeError
+GF(5) a=x^3 + 2*x + 1 s=I quo_rem :: TypeError
+GF(5) a=x^3 + 2*x + 1 s=I gcd :: TypeError
+GF(5) a=3 s=I s + a :: TypeError
+GF(5) a=3 s=I a + s :: TypeError
+GF(5) a=3 s=I s - a :: TypeError
+GF(5) a=3 s=I a - s :: TypeError
+GF(5) a=3 s=I s*a :: TypeError
+GF(5) a=3 s=I a*s :: TypeError
+GF(5) a=3 s=I a/s :: TypeError
+GF(5) a=3 s=I s/a :: TypeError
+GF(5) a=3 s=I a == s :: False | <class 'bool'>
+GF(5) a=3 s=I s == a :: False | <class 'bool'>
+GF(5) a=3 s=I a != s :: True | <class 'bool'>
+GF(5) a=3 s=I s != a :: True | <class 'bool'>
+GF(5) a=3 s=I a//s :: TypeError
+GF(5) a=3 s=I a%s :: TypeError
+GF(5) a=3 s=I quo_rem :: TypeError
+GF(5) a=3 s=I gcd :: TypeError
+GF(5) a=x^2/(x^2 + 2) s=I s + a :: TypeError
+GF(5) a=x^2/(x^2 + 2) s=I a + s :: TypeError
+GF(5) a=x^2/(x^2 + 2) s=I s - a :: TypeError
+GF(5) a=x^2/(x^2 + 2) s=I a - s :: TypeError
+GF(5) a=x^2/(x^2 + 2) s=I s*a :: TypeError
+GF(5) a=x^2/(x^2 + 2) s=I a*s :: TypeError
+GF(5) a=x^2/(x^2 + 2) s=I a/s :: TypeError
+GF(5) a=x^2/(x^2 + 2) s=I s/a :: TypeError
+GF(5) a=x^2/(x^2 + 2) s=I a == s :: False | <class 'bool'>
+GF(5) a=x^2/(x^2 + 2) s=I s == a :: False | <class 'bool'>
+GF(5) a=x^2/(x^2 + 2) s=I a != s :: True | <class 'bool'>
+GF(5) a=x^2/(x^2 + 2) s=I s != a :: True | <class 'bool'>
+GF(5) a=x s=2*I + 1 s + a :: TypeError
+GF(5) a=x s=2*I + 1 a + s :: TypeError
+GF(5) a=x s=2*I + 1 s - a :: TypeError
+GF(5) a=x s=2*I + 1 a - s :: TypeError
+GF(5) a=x s=2*I + 1 s*a :: TypeError
+GF(5) a=x s=2*I + 1 a*s :: TypeError
+GF(5) a=x s=2*I + 1 a/s :: TypeError
+GF(5) a=x s=2*I + 1 s/a :: TypeError
+GF(5) a=x s=2*I + 1 a == s :: False | <class 'bool'>
+GF(5) a=x s=2*I + 1 s == a :: False | <class 'bool'>
+GF(5) a=x s=2*I + 1 a != s :: True | <class 'bool'>
+GF(5) a=x s=2*I + 1 s != a :: True | <class 'bool'>
+GF(5) a=x s=2*I + 1 a//s :: TypeError
+GF(5) a=x s=2*I + 1 a%s :: TypeError
+GF(5) a=x s=2*I + 1 quo_rem :: TypeError
+GF(5) a=x s=2*I + 1 gcd :: TypeError
+GF(5) a=x^3 + 2*x + 1 s=2*I + 1 s + a :: TypeError
+GF(5) a=x^3 + 2*x + 1 s=2*I + 1 a + s :: TypeError
+GF(5) a=x^3 + 2*x + 1 s=2*I + 1 s - a :: TypeError
+GF(5) a=x^3 + 2*x + 1 s=2*I + 1 a - s :: TypeError
+GF(5) a=x^3 + 2*x + 1 s=2*I + 1 s*a :: TypeError
+GF(5) a=x^3 + 2*x + 1 s=2*I + 1 a*s :: TypeError
+GF(5) a=x^3 + 2*x + 1 s=2*I + 1 a/s :: TypeError
+GF(5) a=x^3 + 2*x + 1 s=2*I + 1 s/a :: TypeError
+GF(5) a=x^3 + 2*x + 1 s=2*I + 1 a == s :: False | <class 'bool'>
+GF(5) a=x^3 + 2*x + 1 s=2*I + 1 s == a :: False | <class 'bool'>
+GF(5) a=x^3 + 2*x + 1 s=2*I + 1 a != s :: True | <class 'bool'>
+GF(5) a=x^3 + 2*x + 1 s=2*I + 1 s != a :: True | <class 'bool'>
+GF(5) a=x^3 + 2*x + 1 s=2*I + 1 a//s :: TypeError
+GF(5) a=x^3 + 2*x + 1 s=2*I + 1 a%s :: TypeError
+GF(5) a=x^3 + 2*x + 1 s=2*I + 1 quo_rem :: TypeError
+GF(5) a=x^3 + 2*x + 1 s=2*I + 1 gcd :: TypeError
+GF(5) a=3 s=2*I + 1 s + a :: TypeError
+GF(5) a=3 s=2*I + 1 a + s :: TypeError
+GF(5) a=3 s=2*I + 1 s - a :: TypeError
+GF(5) a=3 s=2*I + 1 a - s :: TypeError
+GF(5) a=3 s=2*I + 1 s*a :: TypeError
+GF(5) a=3 s=2*I + 1 a*s :: TypeError
+GF(5) a=3 s=2*I + 1 a/s :: TypeError
+GF(5) a=3 s=2*I + 1 s/a :: TypeError
+GF(5) a=3 s=2*I + 1 a == s :: False | <class 'bool'>
+GF(5) a=3 s=2*I + 1 s == a :: False | <class 'bool'>
+GF(5) a=3 s=2*I + 1 a != s :: True | <class 'bool'>
+GF(5) a=3 s=2*I + 1 s != a :: True | <class 'bool'>
+GF(5) a=3 s=2*I + 1 a//s :: TypeError
+GF(5) a=3 s=2*I + 1 a%s :: TypeError
+GF(5) a=3 s=2*I + 1 quo_rem :: TypeError
+GF(5) a=3 s=2*I + 1 gcd :: TypeError
+GF(5) a=x^2/(x^2 + 2) s=2*I + 1 s + a :: TypeError
+GF(5) a=x^2/(x^2 + 2) s=2*I + 1 a + s :: TypeError
+GF(5) a=x^2/(x^2 + 2) s=2*I + 1 s - a :: TypeError
+GF(5) a=x^2/(x^2 + 2) s=2*I + 1 a - s :: TypeError
+GF(5) a=x^2/(x^2 + 2) s=2*I + 1 s*a :: TypeError
+GF(5) a=x^2/(x^2 + 2) s=2*I + 1 a*s :: TypeError
+GF(5) a=x^2/(x^2 + 2) s=2*I + 1 a/s :: TypeError
+GF(5) a=x^2/(x^2 + 2) s=2*I + 1 s/a :: TypeError
+GF(5) a=x^2/(x^2 + 2) s=2*I + 1 a == s :: False | <class 'bool'>
+GF(5) a=x^2/(x^2 + 2) s=2*I + 1 s == a :: False | <class 'bool'>
+GF(5) a=x^2/(x^2 + 2) s=2*I + 1 a != s :: True | <class 'bool'>
+GF(5) a=x^2/(x^2 + 2) s=2*I + 1 s != a :: True | <class 'bool'>
+GF(5) a=x s=2 s*a :: TypeError
+GF(5) a=x s=2 a/s :: TypeError
+GF(5) a=x s=2 a == s :: False | <class 'bool'>
+GF(5) a=x s=2 s == a :: False | <class 'bool'>
+GF(5) a=x s=2 a != s :: True | <class 'bool'>
+GF(5) a=x s=2 a//s :: TypeError
+GF(5) a=x^3 + 2*x + 1 s=2 s*a :: TypeError
+GF(5) a=x^3 + 2*x + 1 s=2 a/s :: TypeError
+GF(5) a=x^3 + 2*x + 1 s=2 a == s :: False | <class 'bool'>
+GF(5) a=x^3 + 2*x + 1 s=2 s == a :: False | <class 'bool'>
+GF(5) a=x^3 + 2*x + 1 s=2 a != s :: True | <class 'bool'>
+GF(5) a=x^3 + 2*x + 1 s=2 a//s :: TypeError
+GF(5) a=3 s=2 s*a :: TypeError
+GF(5) a=3 s=2 a/s :: TypeError
+GF(5) a=3 s=2 a == s :: False | <class 'bool'>
+GF(5) a=3 s=2 s == a :: False | <class 'bool'>
+GF(5) a=3 s=2 a != s :: True | <class 'bool'>
+GF(5) a=3 s=2 a//s :: TypeError
+GF(5) a=x^2/(x^2 + 2) s=2 s*a :: TypeError
+GF(5) a=x^2/(x^2 + 2) s=2 a/s :: TypeError
+GF(5) a=x^2/(x^2 + 2) s=2 a == s :: False | <class 'bool'>
+GF(5) a=x^2/(x^2 + 2) s=2 s == a :: False | <class 'bool'>
+GF(5) a=x^2/(x^2 + 2) s=2 a != s :: True | <class 'bool'>
+GF(5) a=x^2/(x^2 + 2) s=2 a//s :: TypeError
+GF(5) a=x s=1/2 s*a :: TypeError
+GF(5) a=x s=1/2 a/s :: TypeError
+GF(5) a=x s=1/2 a == s :: False | <class 'bool'>
+GF(5) a=x s=1/2 s == a :: False | <class 'bool'>
+GF(5) a=x s=1/2 a != s :: True | <class 'bool'>
+GF(5) a=x s=1/2 a//s :: TypeError
+GF(5) a=x^3 + 2*x + 1 s=1/2 s*a :: TypeError
+GF(5) a=x^3 + 2*x + 1 s=1/2 a/s :: TypeError
+GF(5) a=x^3 + 2*x + 1 s=1/2 a == s :: False | <class 'bool'>
+GF(5) a=x^3 + 2*x + 1 s=1/2 s == a :: False | <class 'bool'>
+GF(5) a=x^3 + 2*x + 1 s=1/2 a != s :: True | <class 'bool'>
+GF(5) a=x^3 + 2*x + 1 s=1/2 a//s :: TypeError
+GF(5) a=3 s=1/2 s*a :: TypeError
+GF(5) a=3 s=1/2 a/s :: TypeError
+GF(5) a=3 s=1/2 a == s :: False | <class 'bool'>
+GF(5) a=3 s=1/2 s == a :: False | <class 'bool'>
+GF(5) a=3 s=1/2 a != s :: True | <class 'bool'>
+GF(5) a=3 s=1/2 a//s :: TypeError
+GF(5) a=x^2/(x^2 + 2) s=1/2 s*a :: TypeError
+GF(5) a=x^2/(x^2 + 2) s=1/2 a/s :: TypeError
+GF(5) a=x^2/(x^2 + 2) s=1/2 a == s :: False | <class 'bool'>
+GF(5) a=x^2/(x^2 + 2) s=1/2 s == a :: False | <class 'bool'>
+GF(5) a=x^2/(x^2 + 2) s=1/2 a != s :: True | <class 'bool'>
+GF(5) a=x^2/(x^2 + 2) s=1/2 a//s :: TypeError
+GF(5) a=x s=sqrt(2) s*a :: TypeError
+GF(5) a=x s=sqrt(2) a/s :: TypeError
+GF(5) a=x s=sqrt(2) a == s :: False | <class 'bool'>
+GF(5) a=x s=sqrt(2) s == a :: False | <class 'bool'>
+GF(5) a=x s=sqrt(2) a != s :: True | <class 'bool'>
+GF(5) a=x s=sqrt(2) a//s :: TypeError
+GF(5) a=x^3 + 2*x + 1 s=sqrt(2) s*a :: TypeError
+GF(5) a=x^3 + 2*x + 1 s=sqrt(2) a/s :: TypeError
+GF(5) a=x^3 + 2*x + 1 s=sqrt(2) a == s :: False | <class 'bool'>
+GF(5) a=x^3 + 2*x + 1 s=sqrt(2) s == a :: False | <class 'bool'>
+GF(5) a=x^3 + 2*x + 1 s=sqrt(2) a != s :: True | <class 'bool'>
+GF(5) a=x^3 + 2*x + 1 s=sqrt(2) a//s :: TypeError
+GF(5) a=3 s=sqrt(2) s*a :: TypeError
+GF(5) a=3 s=sqrt(2) a/s :: TypeError
+GF(5) a=3 s=sqrt(2) a == s :: False | <class 'bool'>
+GF(5) a=3 s=sqrt(2) s == a :: False | <class 'bool'>
+GF(5) a=3 s=sqrt(2) a != s :: True | <class 'bool'>
+GF(5) a=3 s=sqrt(2) a//s :: TypeError
+GF(5) a=x^2/(x^2 + 2) s=sqrt(2) s*a :: TypeError
+GF(5) a=x^2/(x^2 + 2) s=sqrt(2) a/s :: TypeError
+GF(5) a=x^2/(x^2 + 2) s=sqrt(2) a == s :: False | <class 'bool'>
+GF(5) a=x^2/(x^2 + 2) s=sqrt(2) s == a :: False | <class 'bool'>
+GF(5) a=x^2/(x^2 + 2) s=sqrt(2) a != s :: True | <class 'bool'>
+GF(5) a=x^2/(x^2 + 2) s=sqrt(2) a//s :: TypeError
+GF(5) a=x s=p s*a :: TypeError
+GF(5) a=x s=p a/s :: TypeError
+GF(5) a=x s=p a == s :: False | <class 'bool'>
+GF(5) a=x s=p s == a :: False | <class 'bool'>
+GF(5) a=x s=p a != s :: True | <class 'bool'>
+GF(5) a=x^3 + 2*x + 1 s=p s*a :: TypeError
+GF(5) a=x^3 + 2*x + 1 s=p a/s :: TypeError
+GF(5) a=x^3 + 2*x + 1 s=p a == s :: False | <class 'bool'>
+GF(5) a=x^3 + 2*x + 1 s=p s == a :: False | <class 'bool'>
+GF(5) a=x^3 + 2*x + 1 s=p a != s :: True | <class 'bool'>
+GF(5) a=3 s=p s*a :: TypeError
+GF(5) a=3 s=p a/s :: TypeError
+GF(5) a=3 s=p a == s :: False | <class 'bool'>
+GF(5) a=3 s=p s == a :: False | <class 'bool'>
+GF(5) a=3 s=p a != s :: True | <class 'bool'>
+GF(5) a=x^2/(x^2 + 2) s=p s*a :: TypeError
+GF(5) a=x^2/(x^2 + 2) s=p a/s :: TypeError
+GF(5) a=x^2/(x^2 + 2) s=p a == s :: False | <class 'bool'>
+GF(5) a=x^2/(x^2 + 2) s=p s == a :: False | <class 'bool'>
+GF(5) a=x^2/(x^2 + 2) s=p a != s :: True | <class 'bool'>
+Zmod(6) a=x s=I s + a :: TypeError
+Zmod(6) a=x s=I a + s :: TypeError
+Zmod(6) a=x s=I s - a :: TypeError
+Zmod(6) a=x s=I a - s :: TypeError
+Zmod(6) a=x s=I s*a :: TypeError
+Zmod(6) a=x s=I a*s :: TypeError
+Zmod(6) a=x s=I a/s :: TypeError
+Zmod(6) a=x s=I s/a :: TypeError
+Zmod(6) a=x s=I a == s :: False | <class 'bool'>
+Zmod(6) a=x s=I s == a :: False | <class 'bool'>
+Zmod(6) a=x s=I a != s :: True | <class 'bool'>
+Zmod(6) a=x s=I s != a :: True | <class 'bool'>
+Zmod(6) a=x s=I a//s :: TypeError
+Zmod(6) a=x s=I a%s :: TypeError
+Zmod(6) a=x s=I quo_rem :: TypeError
+Zmod(6) a=x s=I gcd :: TypeError
+Zmod(6) a=x^3 + 2*x + 1 s=I s + a :: TypeError
+Zmod(6) a=x^3 + 2*x + 1 s=I a + s :: TypeError
+Zmod(6) a=x^3 + 2*x + 1 s=I s - a :: TypeError
+Zmod(6) a=x^3 + 2*x + 1 s=I a - s :: TypeError
+Zmod(6) a=x^3 + 2*x + 1 s=I s*a :: TypeError
+Zmod(6) a=x^3 + 2*x + 1 s=I a*s :: TypeError
+Zmod(6) a=x^3 + 2*x + 1 s=I a/s :: TypeError
+Zmod(6) a=x^3 + 2*x + 1 s=I s/a :: TypeError
+Zmod(6) a=x^3 + 2*x + 1 s=I a == s :: False | <class 'bool'>
+Zmod(6) a=x^3 + 2*x + 1 s=I s == a :: False | <class 'bool'>
+Zmod(6) a=x^3 + 2*x + 1 s=I a != s :: True | <class 'bool'>
+Zmod(6) a=x^3 + 2*x + 1 s=I s != a :: True | <class 'bool'>
+Zmod(6) a=x^3 + 2*x + 1 s=I a//s :: TypeError
+Zmod(6) a=x^3 + 2*x + 1 s=I a%s :: TypeError
+Zmod(6) a=x^3 + 2*x + 1 s=I quo_rem :: TypeError
+Zmod(6) a=x^3 + 2*x + 1 s=I gcd :: TypeError
+Zmod(6) a=3 s=I s + a :: TypeError
+Zmod(6) a=3 s=I a + s :: TypeError
+Zmod(6) a=3 s=I s - a :: TypeError
+Zmod(6) a=3 s=I a - s :: TypeError
+Zmod(6) a=3 s=I s*a :: TypeError
+Zmod(6) a=3 s=I a*s :: TypeError
+Zmod(6) a=3 s=I a/s :: TypeError
+Zmod(6) a=3 s=I s/a :: TypeError
+Zmod(6) a=3 s=I a == s :: False | <class 'bool'>
+Zmod(6) a=3 s=I s == a :: False | <class 'bool'>
+Zmod(6) a=3 s=I a != s :: True | <class 'bool'>
+Zmod(6) a=3 s=I s != a :: True | <class 'bool'>
+Zmod(6) a=3 s=I a//s :: TypeError
+Zmod(6) a=3 s=I a%s :: TypeError
+Zmod(6) a=3 s=I quo_rem :: TypeError
+Zmod(6) a=3 s=I gcd :: TypeError
+Zmod(6) a=x s=2*I + 1 s + a :: TypeError
+Zmod(6) a=x s=2*I + 1 a + s :: TypeError
+Zmod(6) a=x s=2*I + 1 s - a :: TypeError
+Zmod(6) a=x s=2*I + 1 a - s :: TypeError
+Zmod(6) a=x s=2*I + 1 s*a :: TypeError
+Zmod(6) a=x s=2*I + 1 a*s :: TypeError
+Zmod(6) a=x s=2*I + 1 a/s :: TypeError
+Zmod(6) a=x s=2*I + 1 s/a :: TypeError
+Zmod(6) a=x s=2*I + 1 a == s :: False | <class 'bool'>
+Zmod(6) a=x s=2*I + 1 s == a :: False | <class 'bool'>
+Zmod(6) a=x s=2*I + 1 a != s :: True | <class 'bool'>
+Zmod(6) a=x s=2*I + 1 s != a :: True | <class 'bool'>
+Zmod(6) a=x s=2*I + 1 a//s :: TypeError
+Zmod(6) a=x s=2*I + 1 a%s :: TypeError
+Zmod(6) a=x s=2*I + 1 quo_rem :: TypeError
+Zmod(6) a=x s=2*I + 1 gcd :: TypeError
+Zmod(6) a=x^3 + 2*x + 1 s=2*I + 1 s + a :: TypeError
+Zmod(6) a=x^3 + 2*x + 1 s=2*I + 1 a + s :: TypeError
+Zmod(6) a=x^3 + 2*x + 1 s=2*I + 1 s - a :: TypeError
+Zmod(6) a=x^3 + 2*x + 1 s=2*I + 1 a - s :: TypeError
+Zmod(6) a=x^3 + 2*x + 1 s=2*I + 1 s*a :: TypeError
+Zmod(6) a=x^3 + 2*x + 1 s=2*I + 1 a*s :: TypeError
+Zmod(6) a=x^3 + 2*x + 1 s=2*I + 1 a/s :: TypeError
+Zmod(6) a=x^3 + 2*x + 1 s=2*I + 1 s/a :: TypeError
+Zmod(6) a=x^3 + 2*x + 1 s=2*I + 1 a == s :: False | <class 'bool'>
+Zmod(6) a=x^3 + 2*x + 1 s=2*I + 1 s == a :: False | <class 'bool'>
+Zmod(6) a=x^3 + 2*x + 1 s=2*I + 1 a != s :: True | <class 'bool'>
+Zmod(6) a=x^3 + 2*x + 1 s=2*I + 1 s != a :: True | <class 'bool'>
+Zmod(6) a=x^3 + 2*x + 1 s=2*I + 1 a//s :: TypeError
+Zmod(6) a=x^3 + 2*x + 1 s=2*I + 1 a%s :: TypeError
+Zmod(6) a=x^3 + 2*x + 1 s=2*I + 1 quo_rem :: TypeError
+Zmod(6) a=x^3 + 2*x + 1 s=2*I + 1 gcd :: TypeError
+Zmod(6) a=3 s=2*I + 1 s + a :: TypeError
+Zmod(6) a=3 s=2*I + 1 a + s :: TypeError
+Zmod(6) a=3 s=2*I + 1 s - a :: TypeError
+Zmod(6) a=3 s=2*I + 1 a - s :: TypeError
+Zmod(6) a=3 s=2*I + 1 s*a :: TypeError
+Zmod(6) a=3 s=2*I + 1 a*s :: TypeError
+Zmod(6) a=3 s=2*I + 1 a/s :: TypeError
+Zmod(6) a=3 s=2*I + 1 s/a :: TypeError
+Zmod(6) a=3 s=2*I + 1 a == s :: False | <class 'bool'>
+Zmod(6) a=3 s=2*I + 1 s == a :: False | <class 'bool'>
+Zmod(6) a=3 s=2*I + 1 a != s :: True | <class 'bool'>
+Zmod(6) a=3 s=2*I + 1 s != a :: True | <class 'bool'>
+Zmod(6) a=3 s=2*I + 1 a//s :: TypeError
+Zmod(6) a=3 s=2*I + 1 a%s :: TypeError
+Zmod(6) a=3 s=2*I + 1 quo_rem :: TypeError
+Zmod(6) a=3 s=2*I + 1 gcd :: TypeError
+Zmod(6) a=x s=2 s*a :: TypeError
+Zmod(6) a=x s=2 a/s :: TypeError
+Zmod(6) a=x s=2 a == s :: False | <class 'bool'>
+Zmod(6) a=x s=2 s == a :: False | <class 'bool'>
+Zmod(6) a=x s=2 a != s :: True | <class 'bool'>
+Zmod(6) a=x s=2 a//s :: TypeError
+Zmod(6) a=x^3 + 2*x + 1 s=2 s*a :: TypeError
+Zmod(6) a=x^3 + 2*x + 1 s=2 a/s :: TypeError
+Zmod(6) a=x^3 + 2*x + 1 s=2 a == s :: False | <class 'bool'>
+Zmod(6) a=x^3 + 2*x + 1 s=2 s == a :: False | <class 'bool'>
+Zmod(6) a=x^3 + 2*x + 1 s=2 a != s :: True | <class 'bool'>
+Zmod(6) a=x^3 + 2*x + 1 s=2 a//s :: TypeError
+Zmod(6) a=3 s=2 s*a :: TypeError
+Zmod(6) a=3 s=2 a/s :: TypeError
+Zmod(6) a=3 s=2 a == s :: False | <class 'bool'>
+Zmod(6) a=3 s=2 s == a :: False | <class 'bool'>
+Zmod(6) a=3 s=2 a != s :: True | <class 'bool'>
+Zmod(6) a=3 s=2 a//s :: TypeError
+Zmod(6) a=x s=1/2 s*a :: TypeError
+Zmod(6) a=x s=1/2 a/s :: TypeError
+Zmod(6) a=x s=1/2 a == s :: False | <class 'bool'>
+Zmod(6) a=x s=1/2 s == a :: False | <class 'bool'>
+Zmod(6) a=x s=1/2 a != s :: True | <class 'bool'>
+Zmod(6) a=x s=1/2 a//s :: TypeError
+Zmod(6) a=x^3 + 2*x + 1 s=1/2 s*a :: TypeError
+Zmod(6) a=x^3 + 2*x + 1 s=1/2 a/s :: TypeError
+Zmod(6) a=x^3 + 2*x + 1 s=1/2 a == s :: False | <class 'bool'>
+Zmod(6) a=x^3 + 2*x + 1 s=1/2 s == a :: False | <class 'bool'>
+Zmod(6) a=x^3 + 2*x + 1 s=1/2 a != s :: True | <class 'bool'>
+Zmod(6) a=x^3 + 2*x + 1 s=1/2 a//s :: TypeError
+Zmod(6) a=3 s=1/2 s*a :: TypeError
+Zmod(6) a=3 s=1/2 a/s :: TypeError
+Zmod(6) a=3 s=1/2 a == s :: False | <class 'bool'>
+Zmod(6) a=3 s=1/2 s == a :: False | <class 'bool'>
+Zmod(6) a=3 s=1/2 a != s :: True | <class 'bool'>
+Zmod(6) a=3 s=1/2 a//s :: TypeError
+Zmod(6) a=x s=sqrt(2) s*a :: TypeError
+Zmod(6) a=x s=sqrt(2) a/s :: TypeError
+Zmod(6) a=x s=sqrt(2) a == s :: False | <class 'bool'>
+Zmod(6) a=x s=sqrt(2) s == a :: False | <class 'bool'>
+Zmod(6) a=x s=sqrt(2) a != s :: True | <class 'bool'>
+Zmod(6) a=x s=sqrt(2) a//s :: TypeError
+Zmod(6) a=x^3 + 2*x + 1 s=sqrt(2) s*a :: TypeError
+Zmod(6) a=x^3 + 2*x + 1 s=sqrt(2) a/s :: TypeError
+Zmod(6) a=x^3 + 2*x + 1 s=sqrt(2) a == s :: False | <class 'bool'>
+Zmod(6) a=x^3 + 2*x + 1 s=sqrt(2) s == a :: False | <class 'bool'>
+Zmod(6) a=x^3 + 2*x + 1 s=sqrt(2) a != s :: True | <class 'bool'>
+Zmod(6) a=x^3 + 2*x + 1 s=sqrt(2) a//s :: TypeError
+Zmod(6) a=3 s=sqrt(2) s*a :: TypeError
+Zmod(6) a=3 s=sqrt(2) a/s :: TypeError
+Zmod(6) a=3 s=sqrt(2) a == s :: False | <class 'bool'>
+Zmod(6) a=3 s=sqrt(2) s == a :: False | <class 'bool'>
+Zmod(6) a=3 s=sqrt(2) a != s :: True | <class 'bool'>
+Zmod(6) a=3 s=sqrt(2) a//s :: TypeError
+Zmod(6) a=x s=p s*a :: TypeError
+Zmod(6) a=x s=p a/s :: TypeError
+Zmod(6) a=x s=p a == s :: False | <class 'bool'>
+Zmod(6) a=x s=p s == a :: False | <class 'bool'>
+Zmod(6) a=x s=p a != s :: True | <class 'bool'>
+Zmod(6) a=x^3 + 2*x + 1 s=p s*a :: TypeError
+Zmod(6) a=x^3 + 2*x + 1 s=p a/s :: TypeError
+Zmod(6) a=x^3 + 2*x + 1 s=p a == s :: False | <class 'bool'>
+Zmod(6) a=x^3 + 2*x + 1 s=p s == a :: False | <class 'bool'>
+Zmod(6) a=x^3 + 2*x + 1 s=p a != s :: True | <class 'bool'>
+Zmod(6) a=3 s=p s*a :: TypeError
+Zmod(6) a=3 s=p a/s :: TypeError
+Zmod(6) a=3 s=p a == s :: False | <class 'bool'>
+Zmod(6) a=3 s=p s == a :: False | <class 'bool'>
+Zmod(6) a=3 s=p a != s :: True | <class 'bool'>
+(x - I)*(x + I) :: x^2 + 1 | Univariate Polynomial Ring in x over Algebraic Field
+I/(x + I) :: x + I | Univariate Polynomial Ring in x over Algebraic Field
+I*x^2 + (1 + I)*x - I :: I*x^2 + (I + 1)*x - I | Univariate Polynomial Ring in x over Algebraic Field

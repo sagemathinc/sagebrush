@@ -546,6 +546,8 @@ the embedding, or in a quotient ring the constant polynomial, and refuses an irr
 | `e*vector(QuadraticField(2, 'w'), [w, 1])` for `e = GF(5)['x'].quotient(x^2 + 2, 'e').gen()` | `(3, e)`, that is `w = e`, though `w^2` is 2 and `e^2` is 3 | `TypeError: unsupported operand parent(s) for *: ...`, as Sage for `e*w` |
 | `1/QQ['x'].gen() in {1/AA['x'].gen()}` | `False` | `True` |
 | `SR(I)*(2/(3*x))` for `x = AA['x'].gen()` (`SR(I)*x` and `SR(I)*(1/x)` are computed) | `TypeError: unsupported operand parent(s) for *: ...` | `2/3*I/x` |
+| `1/x + I`, `I*(1/x)` for `x = QQ['x'].gen()` (`SR(I) + 1/x` is computed) | `TypeError: unsupported operand parent(s) for +: ...` | `1/x + I`, `I/x` in the symbolic ring |
+| `(SR(I)*x).parent()` for `x = QQbar['x'].gen()`, or over a number field that contains I | Symbolic Ring | QQbar[x], the ring of `I*x`: `SR(I)` and `I` are the same object here |
 | `AA(1) + CyclotomicField(2)(1)` | `TypeError: unsupported operand parent(s) for +: ...` | `2` |
 | `GF(5)['x'].gen() * vector(QQ, [1/5, 3])` | segmentation fault | `ZeroDivisionError` |
 | `s + (s + QQ(1)/2)` for `s = ZZ['x'].quotient(x^2 + 1, 's').gen()` | `TypeError: unsupported operand parent(s) for +: ...` | `2*s + 1/2` |

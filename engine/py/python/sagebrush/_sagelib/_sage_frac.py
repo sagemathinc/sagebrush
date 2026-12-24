@@ -187,6 +187,23 @@ def _compatible(R, p):
     return _over_zz(R) and R.variable_name() == p.parent().variable_name()
 
 
+def _gaussian_constant(a, b):
+    """The constant polynomial of b, a symbolic number like I or 2*I + 1 (in Sage an element of Q(i)), for a a
+    polynomial, a fraction or a quotient ring's element whose coefficients include it, as QQbar's; else None.
+
+    EXAMPLES::
+
+        sage: x = QQbar['x'].gen(); (I*(1/x)).parent().ring() is x.parent(), (x - I)*(x + I), (x - I)//sqrt(-1)
+        (True, x^2 + 1, -I*x - 1)
+        sage: parent(I*(1/QQ['x'].gen())), parent(sqrt(2)*(1/x))
+        (Symbolic Ring, Symbolic Ring)
+    """
+    p = a._num if isinstance(a, FractionFieldElement) else a._p if isinstance(a, QuotientElement) else a
+    if b._s[:1] != "z" or type(p).__name__ not in ("Polynomial_ff", "Polynomial_nf") or p.parent().characteristic():
+        return None
+    return p._coerce(b)
+
+
 def _pair(a, b, op, reverse=False):
     """Coerce a fraction or quotient and its operand before operating."""
     fraction = isinstance(a, FractionFieldElement)
@@ -197,7 +214,10 @@ def _pair(a, b, op, reverse=False):
             return _quotient_pair(a, b, op, reverse)
     if type(b).__name__ == "Expression" and (fraction or type(a._S) is QuotientRing_):
         # (a fraction meets a symbolic expression in SR, where the expression computes; a quotient ring has no map to
-        # SR, nor SR one back: a symbol p is not the class of x)
+        # SR, nor SR one back: a symbol p is not the class of x.  I is an element of Q(i) in Sage)
+        c = _gaussian_constant(a, b)
+        if c is not None:
+            return (a, FractionFieldElement(c, a._num.parent()(1), False)) if fraction else (a, QuotientElement(a._S, c % a._S._f))
         if fraction and not a._num.parent().characteristic():
             return a, None
         return _no_common_parent(a, b, op, reverse)

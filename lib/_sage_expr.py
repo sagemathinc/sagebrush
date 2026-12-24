@@ -993,6 +993,14 @@ def _ring_roots(f, x, ring):
     return p.roots()
 
 
+def _joins(e, x):
+    """Whether e, a number like I or 2*I + 1, computes in the ring of x, a polynomial or a fraction over a field with I."""
+    if type(x).__name__ not in ("Polynomial_ff", "Polynomial_nf", "FractionFieldElement", "QuotientElement"):
+        return False
+    from _sage_frac import _gaussian_constant
+    return _gaussian_constant(x, e) is not None
+
+
 class Expression:
     """An element of Sage's symbolic ring.
 
@@ -1039,6 +1047,8 @@ class Expression:
             return NotImplemented
         if type(other).__name__ == "Polynomial_ff" and other._over_residues():
             return NotImplemented  # (0 in GF(5)[x] too)
+        if self._s[:1] == "z" and _joins(self, other):
+            return NotImplemented
         o = _to_s(other)
         if o is None:
             return NotImplemented
@@ -1108,6 +1118,8 @@ class Expression:
                 return (c == complex(other)) == (op == "==")
         if op in ("==", "!=") and type(other).__name__ == "Polynomial_ff" and other._over_residues():
             return op == "!="
+        if op in ("==", "!=") and self._s[:1] == "z" and _joins(self, other):
+            return NotImplemented
         try:
             o = _to_s(other)
         except NotImplementedError:
@@ -1118,8 +1130,8 @@ class Expression:
                     return equal == (op == "==")
             raise
         except TypeError:
-            # An element of a number field without an embedding is not in SR.
-            if op in ("==", "!=") and hasattr(other, "_K"):
+            # An element of a number field without an embedding is not in SR, nor is a polynomial over it.
+            if op in ("==", "!=") and (hasattr(other, "_K") or type(other).__name__ in ("Polynomial_nf", "FractionFieldElement")):
                 return op == "!="
             raise
         if o is None:
