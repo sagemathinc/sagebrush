@@ -1,0 +1,127 @@
+{
+ "cases": [
+  {
+   "id": "solve-singular-hilbert-number",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"solved\"\n[1] \"system is computationally singular: reciprocal condition number = 2.34967e-17\"\n[1] \"system is computationally singular: reciprocal condition number = 5.89149e-21\"\n"
+  },
+  {
+   "id": "solve-scaled-diagonal-past-64",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"solved\"\n[1] \"solved\"\n[1] \"system is computationally singular: reciprocal condition number = 2.2e-16\"\n[1] \"system is computationally singular: reciprocal condition number = 1e-17\"\n[1] \"solved\"\n[1] \"system is computationally singular: reciprocal condition number = 1e-17\"\n[1] \"solved\"\n[1] \"system is computationally singular: reciprocal condition number = 1e-17\"\n"
+  },
+  {
+   "id": "solve-diagonal-near-tol-past-64-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "solve-near-tol-past-64",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"system is computationally singular: reciprocal condition number = 2.55207e-07\"\n[1] \"system is computationally singular: reciprocal condition number = 2.55207e-07\"\n[1] \"system is computationally singular: reciprocal condition number = 2.55207e-07\"\n[1] \"system is computationally singular: reciprocal condition number = 2.55207e-07\"\n[1] \"system is computationally singular: reciprocal condition number = 2.55207e-07\"\n[1] \"system is computationally singular: reciprocal condition number = 2.55207e-07\"\n[1] \"solved\"\n[1] \"system is computationally singular: reciprocal condition number = 9.49965e-06\"\n[1] \"system is computationally singular: reciprocal condition number = 9.49965e-06\"\n[1] \"system is computationally singular: reciprocal condition number = 9.49965e-06\"\n[1] \"system is computationally singular: reciprocal condition number = 9.49965e-06\"\n[1] \"solved\"\n[1] \"solved\"\n[1] \"solved\"\n[1] \"system is computationally singular: reciprocal condition number = 8.19132e-07\"\n[1] \"system is computationally singular: reciprocal condition number = 8.19132e-07\"\n[1] \"system is computationally singular: reciprocal condition number = 8.19132e-07\"\n[1] \"system is computationally singular: reciprocal condition number = 8.19132e-07\"\n[1] \"system is computationally singular: reciprocal condition number = 8.19132e-07\"\n[1] \"system is computationally singular: reciprocal condition number = 8.19132e-07\"\n[1] \"solved\"\n"
+  },
+  {
+   "id": "solve-default-tol",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"solved\"\n[1] \"system is computationally singular: reciprocal condition number = 2.22045e-16\"\n[1] \"solved\"\n"
+  },
+  {
+   "id": "det-by-logarithm",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -2\n[1] 4\n[1] 104.99999999999997\n[1] -4.5999999999999996\n[1] 6.9999999999999991\n"
+  },
+  {
+   "id": "det-past-32",
+   "status": 0,
+   "stderr": "",
+   "stdout": "5 -2 0 \n31 -2 0 \n32 -2 0 \n33 -2 0 \n34 -2 0 \n50 -2 0 \n70 -2 0 \n32 Inf \n33 Inf \n40 Inf \n70 -Inf \n4 Inf Inf \n33 Inf -Inf \n"
+  },
+  {
+   "id": "eigen-equal-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "eigen() decomposition\n$values\n[1] 7 7\n\n$vectors\n     [,1] [,2]\n[1,]    0   -1\n[2,]    1    0\n\n     [,1] [,2]\n[1,]    0   -1\n[2,]    1    0\n"
+  },
+  {
+   "id": "eigen-largest-entry-range",
+   "status": 0,
+   "stderr": "",
+   "stdout": "eigen() decomposition\n$values\n[1] 5.4142135623730955e-120 2.5857864376269043e-120\n\n$vectors\n                     [,1]                 [,2]\n[1,] -0.92387953251128674 -0.38268343236508973\n[2,]  0.38268343236508973 -0.92387953251128674\n\neigen() decomposition\n$values\n[1] 5.4142135623730958e-61 2.5857864376269042e-61\n\n$vectors\n                     [,1]                 [,2]\n[1,] -0.92387953251128674 -0.38268343236508973\n[2,]  0.38268343236508973 -0.92387953251128674\n\neigen() decomposition\n$values\n[1] 5.4142135623730949e+59 2.5857864376269045e+59\n\n$vectors\n                     [,1]                 [,2]\n[1,] -0.92387953251128674 -0.38268343236508978\n[2,]  0.38268343236508978 -0.92387953251128674\n\neigen() decomposition\n$values\n[1] 4.8727922061357860e+74 2.3272077938642138e+74\n\n$vectors\n                     [,1]                 [,2]\n[1,] -0.92387953251128674 -0.38268343236508973\n[2,]  0.38268343236508973 -0.92387953251128674\n\n"
+  },
+  {
+   "id": "chol2inv-digits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "                     [,1]                 [,2]                 [,3]\n[1,]  0.75778774208372279 -0.20195106700297005  0.18631887143997872\n[2,] -0.20195106700297005  0.29031220331269758 -0.14829461196243204\n[3,]  0.18631887143997872 -0.14829461196243204  0.34602076124567477\n"
+  },
+  {
+   "id": "solve-large-tol-decides",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -0.3333333\n[1] 1e+300\n"
+  },
+  {
+   "id": "solve-large-singular-by-the-estimate",
+   "status": 1,
+   "stderr": "Error in solve.default(a) : \n  system is computationally singular: reciprocal condition number = 2.31296e-17\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "solve-large-tol-equal-refused",
+   "status": 1,
+   "stderr": "Error in solve.default(diag(c(3, rep(5, 64))), tol = 0.6) : \n  system is computationally singular: reciprocal condition number = 0.6\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "solve-large-near-singular-refused",
+   "status": 1,
+   "stderr": "Error in solve.default(a) : \n  system is computationally singular: reciprocal condition number = 2.07242e-16\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "solve-large-tiny-refused",
+   "status": 1,
+   "stderr": "Error in solve.default(diag(1e-307, 65)) : \n  system is computationally singular: reciprocal condition number = 0\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "solve-large-infinite-inverse",
+   "status": 1,
+   "stderr": "Error in solve.default(a) : \n  system is computationally singular: reciprocal condition number = 0\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "det-33-pivots-overflow",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -2.337001e+307\n[1] -2.337001e+307\n"
+  },
+  {
+   "id": "det-zero-or-infinite-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n"
+  },
+  {
+   "id": "det-infinite-or-zero-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n"
+  },
+  {
+   "id": "chol2inv-cancelled-entry",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 8\n"
+  }
+ ],
+ "file": "rill-tests/mat/test_12.R",
+ "format": "rill-out",
+ "v": 1
+}

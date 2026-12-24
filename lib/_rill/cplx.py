@@ -1,13 +1,12 @@
-"""Complex arithmetic (design/rill.md §4), loaded by base.arith at the first complex operand: R 4.5.3's
-multiplication, division and power, fitted black-box (rill-tests/arith/test_4.R), and Re() and Im(); and (plan80
-family 2, rill-tests/math/test_7.R) Mod, Arg and Conj, and sqrt and exp of a complex vector.
+"""Complex arithmetic (design/rill.md §4), loaded by base.arith at the first complex operand: multiplication, division
+and power, each step from the publication its comment names (rill-tests/arith/test_4.R and test_9.R), and Re() and Im();
+and (plan80 family 2, rill-tests/math/test_7.R) Mod, Arg and Conj, and sqrt and exp of a complex vector.
 
 Each operation works on the parts as doubles, a missing part (R's NA) as None.  Where a step's result is NaN or NA,
 it is the first such operand's, sign included, as R's arithmetic gives on x86-64 (_nan): that is decided here, not
 left to the runtime's floating point, whose NaN payloads aren't kept in every state.  * is C's complex
-multiplication in its Annex G form; / is Smith's method with Baudin and Smith's form where the ratio underflows,
-and Annex G's recovery of infinities; ^ is a whole power by repeated multiplication, else C's cpow, exp(w log z),
-with C's complex log and exp.
+multiplication in its Annex G form; / is Smith's method as Baudin and Smith print it, and Annex G's recovery of
+infinities; ^ is a whole power by repeated multiplication, else C's cpow, exp(w log z), with C's complex log and exp.
 """
 
 import cmath
@@ -42,9 +41,12 @@ def _q(n, m):
 
 
 def _nan(x, y, w):
-    """What a step on x and y gives where it gives NaN: of an NA (None) or NaN operand, x's, or y's first when w
-    (the operand order R's compiled step has, fitted: an x86-64 instruction keeps its first NaN operand), sign
-    included (C's copysign reads it); else a new NaN, which x86-64 makes negative."""
+    """What a step on x and y gives where it gives NaN: of an NA (None) or NaN operand, x's, or y's first when w,
+    sign included (C's copysign reads it); else a new NaN, which x86-64 makes negative.  (An x86-64 instruction
+    keeps the first of two NaN operands: Intel 64 and IA-32 Architectures Software Developer's Manual, volume 1,
+    "Rules for handling NaNs".  Which operand comes first shows in R's results: the w's are those that give the 625
+    products and 625 quotients of parts 1, NA, NaN, Inf and 0, and 96 quotients of parts far apart, of
+    rill-tests/arith/test_9.R, cx-grid-*.  Where no result there tells the two orders apart, either would do.)"""
     for v in ((y, x) if w else (x, y)):
         if v is None or v != v:
             return v
@@ -102,7 +104,7 @@ def _zero_nan(x):
 def _cmul(a, b, c, d, matrix=False):
     """(a+bi)(c+di) as C's Annex G multiplication: the plain products, then, where both parts are NaN, the infinite
     operands recovered from them (Inf * (NA+1i) is NaN+Infi)."""
-    # (the operand order of each step, fitted to R 4.5.3's NA and NaN parts; outer() differs from scalar *)
+    # (each step's operand order: _nan; outer()'s differs from scalar *'s: cx-grid-times, cx-grid-outer)
     ac, bd, ad, bc = _m(a, c, not matrix), _m(b, d, not matrix), _m(a, d, 0), _m(b, c, 1)
     x, y = _s(ac, bd), _a(ad, bc, not matrix)
     if _isnan(x) and _isnan(y):
@@ -123,14 +125,34 @@ def _cmul(a, b, c, d, matrix=False):
 
 
 def _cdiv(a, b, c, d):
-    """(a+bi)/(c+di) as R divides: Smith's method by the larger part of the divisor, with Baudin and Smith's
-    form where the ratio underflows (a subnormal or zero ratio), the divisor halved near the top of the doubles,
-    and C's Annex G recovery where both parts are NaN (1i / -0 is NaN-Infi, (2^1023+2^1023i) / itself is 1+0i)."""
-    a0, b0, c0, d0 = a, b, c, d
-    if max(abs(_v(c)), abs(_v(d))) >= _HALF_MAX:
-        a, b, c, d = _m(a, 0.5), _m(b, 0.5), _m(c, 0.5), _m(d, 0.5)
-    # (each step's operand order, the w of _nan, fitted to R 4.5.3's NA and NaN parts branch by branch; the
-    # branch by |c| < |d|, so a NaN part takes c's)
+    """(a+bi)/(c+di).  Finite parts: _divide.  With an infinite, NaN or missing part, the steps of the same method and,
+    where both parts come out NaN, C's recovery of infinities (C11, G.5.1): which NaN or infinity is left is in
+    rill-tests/arith/test_9.R, cx-grid-divide and cx-grid-divide-far-apart."""
+    if None not in (a, b, c, d) and all(map(math.isfinite, (a, b, c, d))):
+        return _divide(a, b, c, d)
+    num, den = ([abs(p) for p in z if p is not None and p != 0 and math.isfinite(p)] for z in ((a, b), (c, d)))
+    if (any(p > 2.0 ** 1000 or p < _DBL_MIN for p in num + den) or num and den and max(num) / 2.0 ** 1000 > max(den)) \
+            and not _steps_hold(a, b, c, d):
+        # (a sum or a quotient of the finite parts can leave the range of doubles)
+        raise NotSupported("complex division with a step outside the range of doubles")
+    return _steps(a, b, c, d)
+
+
+def _steps_hold(a, b, c, d):
+    """Whether R 4.5.3's quotient is _steps' even where a step leaves the range of doubles: no part missing, NaN or
+    subnormal, and a divisor whose larger part is at least 1 and whose ratio is a normal double, 0 or infinite
+    (rill-tests/arith/test_9.R, cx-divide-overflowing-steps; 1 has no meaning of its own: below it R 4.5.3 has other
+    quotients in places, which are refused)."""
+    if any(_isnan(p) or 0 < abs(p) < _DBL_MIN for p in (a, b, c, d)):
+        return False
+    small, large = sorted((abs(c), abs(d)))
+    return math.isinf(large) and math.isfinite(a) and math.isfinite(b) or \
+        1 <= large < math.inf and (small == 0 or small / large >= _DBL_MIN)
+
+
+def _steps(a, b, c, d):
+    """The steps of Smith's method (_divide) in doubles, and C's recovery of infinities."""
+    # (each step's operand order: _nan.  The branch by |c| < |d|, so a NaN part takes c's)
     if not abs(_v(c)) < abs(_v(d)):
         r = _d(d, c, 1)
         den = _a(c, _m(d, r, 1), 1)
@@ -146,7 +168,6 @@ def _cdiv(a, b, c, d):
         else:
             x, y = _d(_a(_m(c, _d(a, d, 1), 1), b, 0), den, 1), _d(_s(_m(c, _d(b, d, 1), 1), a, 0), den, 1)
     if _isnan(x) and _isnan(y):
-        a, b, c, d = a0, b0, c0, d0
         fin = lambda p: p is not None and math.isfinite(p)
         inf = lambda p: p is not None and math.isinf(p)
         if c == 0 and d == 0 and not (_isnan(a) and _isnan(b)):
@@ -156,24 +177,140 @@ def _cdiv(a, b, c, d):
             x, y = math.inf * (a * c + b * d), math.inf * (b * c - a * d)
         elif (inf(c) or inf(d)) and fin(a) and fin(b):
             c, d = _unit(c), _unit(d)
+            # (only the sums' signs count: halved, two large parts don't overflow, and the quotient is 0)
+            if max(abs(a), abs(b)) > 1:
+                a, b = a / 2, b / 2
             x, y = 0.0 * (a * c + b * d), 0.0 * (b * c - a * d)
-    sub = lambda p: p is not None and p != 0 and abs(p) < _DBL_MIN
-    if any(sub(p) for p in (a0, b0, c0, d0)) and any(_isnan(p) or abs(p) < _DBL_MIN for p in (x, y)):
-        # (a subnormal part, and a quotient part that underflows to subnormal or 0, or is NaN: R rounds these in a
-        # way the fit doesn't reach yet; its other quotients of subnormal parts agree but for the last digits)
-        raise NotSupported("complex division with a subnormal part")
     return x, y
 
 
 _DBL_MIN = 2.2250738585072014e-308
-_HALF_MAX = 8.988465674311579e+307  # (the largest double / 2)
+_HALF_MAX = 2.0 ** 1023 * (1 - 2.0 ** -53)
+
+
+def _divide(a, b, c, d):
+    """(a+bi)/(c+di) for finite parts, by Smith's method as printed in M. Baudin and R. L. Smith, "A robust complex
+    division in Scilab", arXiv:1210.4539v2, figure 3 (p. 6).  A power of two common to all four parts changes neither
+    the quotient (their section 3.5) nor a digit of any step while nothing over- or underflows, so the steps are those
+    without limits on the exponent (_unlimited).  Where a step in doubles would leave their range and it shows, R's own
+    scaling shows too, and the division is refused; so is a zero part from a subnormal one, whose sign shows it."""
+    if c == 0 and d == 0:
+        # (C11, G.5.1: (x+iy)/u is x/u + i (y/u), here with u = c: rill-tests/arith/test_4.R, cx-div-zero-sign)
+        return tuple(_nan(p, p, 0) if p == 0 else math.copysign(math.inf, p) * math.copysign(1.0, c) for p in (a, b))
+    plain = _smith(a, b, c, d)
+    if all(p == 0 or _LOW < abs(p) < _HIGH for p in (a, b, c, d)):
+        return plain
+    x, y, lost, exact = _unlimited(a, b, c, d)
+    out = [x, y]
+    if (not all(map(math.isfinite, plain)) or max(abs(c), abs(d)) >= _HALF_MAX) and _steps_hold(a, b, c, d):
+        # (a divisor with a part of half the largest double or more: the steps on all four parts halved.  The double
+        # just below takes them as they are, and overflows: rill-tests/arith/test_9.R, cx-divide-overflowing-steps)
+        return _steps(*(p / 2 for p in (a, b, c, d))) if max(abs(c), abs(d)) >= _HALF_MAX else _steps(a, b, c, d)
+    if (a, b) == (1, 0) and all(map(math.isinf, out)) and min(abs(c), abs(d)) / max(abs(c), abs(d)) >= _DBL_MIN:
+        # (1 / z, a negative power's last step, past the doubles in both parts: cx-negative-power-overflows)
+        return tuple(out)
+    near = lambda v, w: abs(w - v) <= abs(w) * 2.0 ** -51
+    small, large = min(abs(c), abs(d)), max(abs(c), abs(d))
+    if any(math.isinf(w) for w in out) and large < 1 or \
+            not all(map(math.isfinite, plain)) and list(plain) != out or \
+            any(l and not near(p, w) for l, p, w in zip(lost, plain, out)) or \
+            any(w == 0 for w in out) and any(p != 0 and abs(p) < _DBL_MIN for p in (a, b, c, d)) or \
+            any(w == 0 == p and not z and math.copysign(1, w) != math.copysign(1, p)
+                for w, p, z in zip(out, plain, exact)):
+        raise NotSupported("complex division with a step outside the range of doubles")
+    if 0 < small and small / large < _DBL_MIN:
+        # (figure 5's form is for a ratio of 0; a subnormal ratio has lost digits too: only where both agree, and for a
+        # ratio of 0 other is the same)
+        other = _unlimited(a, b, c, d, True)[:2]
+        if any(w != o and not near(o, w) or w == 0 == o and math.copysign(1, w) != math.copysign(1, o)
+               for w, o in zip(out, other)):
+            raise NotSupported("complex division with a step outside the range of doubles")
+    return tuple(out)
+
+
+# (parts between these: a product of three of them, or a ratio times one, is far inside the range of doubles)
+_LOW, _HIGH = 2.0 ** -300, 2.0 ** 300
+
+
+def _smith(a, b, c, d):
+    if abs(d) <= abs(c):
+        r = d / c
+        den = c + d * r
+        return _q(a + b * r, den), _q(b - a * r, den)
+    r = c / d
+    den = c * r + d
+    return _q(a * r + b, den), _q(b * r - a, den)
+
+
+def _round53(q):
+    """A fraction rounded to 53 bits, half to even, with no limit on the exponent."""
+    if q == 0:
+        return q
+    import fractions
+    n, d = abs(q.numerator), q.denominator
+    e = n.bit_length() - d.bit_length() - 53
+    while True:
+        num, den = (n, d << e) if e >= 0 else (n << -e, d)
+        k, rem = divmod(num, den)
+        bits = k.bit_length()
+        if bits == 53:
+            break
+        e += 1 if bits > 53 else -1
+    if 2 * rem > den or 2 * rem == den and k & 1:
+        k += 1
+    v = fractions.Fraction(k << e) if e >= 0 else fractions.Fraction(k, 1 << -e)
+    return v if q > 0 else -v
+
+
+def _unlimited(a, b, c, d, regroup=None):
+    """_smith's operations in the same order, each rounded to 53 bits without limits on the exponent, then the two
+    divisions rounded to doubles; for each part whether its product was below every double, and whether it is exactly
+    0.  The sum of two numbers that cancel is +0, that of two zeros -0 only when both are, as doubles add."""
+    import fractions
+
+    neg = lambda v: math.copysign(1.0, v) < 0
+
+    def double(q, both):
+        if q == 0:
+            return -0.0 if both != neg(large) else 0.0
+        try:
+            return float(q)
+        except OverflowError:
+            return math.inf if q > 0 else -math.inf
+
+    swap = abs(d) > abs(c)
+    small, large = (c, d) if swap else (d, c)
+    if regroup is None:
+        # (figure 5, p. 11: where the ratio is 0 in doubles, small * (b / large) for b * (small / large))
+        regroup = small != 0 and small / large == 0
+    ratio, a0, b0 = neg(small) != neg(large), a, b
+    a, b, s, l = map(fractions.Fraction, (a, b, small, large))
+    r = _round53(s / l)
+    den = _round53(l + _round53(s * r))
+    if regroup:
+        ar, br = _round53(s * _round53(a / l)), _round53(s * _round53(b / l))
+    else:
+        ar, br = _round53(a * r), _round53(b * r)
+    # (both: whether both numbers of a sum are -0)
+    if swap:
+        x, y, u, v = _round53(ar + b), _round53(br - a), ar, br
+        both = (neg(a0) != ratio and neg(b0), neg(b0) != ratio and not neg(a0))
+    else:
+        x, y, u, v = _round53(a + br), _round53(b - ar), br, ar
+        both = (neg(a0) and neg(b0) != ratio, neg(b0) and neg(a0) == ratio)
+    both = (x == 0 and u == 0 and both[0], y == 0 and v == 0 and both[1])
+    lost = [0 < abs(t) < fractions.Fraction(1, 1 << 1074) for t in (u, v)]
+    return double(x / den, both[0]), double(y / den, both[1]), lost, (x == 0, y == 0)
 
 
 def _cpow(a, b, c, d):
-    """(a+bi)^(c+di) as R raises it: to the power 0, 1 even for NA; 0 to a power with an imaginary part NaN+NaNi,
-    to an NA or NaN power that part and 0, else 0 or Inf+0i; a whole real power up to 65536 by repeated
-    multiplication (a negative one its reciprocal); otherwise C's cpow, exp((c+di) log(a+bi)) with C's complex log
-    and exp, an NA part read as NaN (Inf^1i is NaN+NaNi)."""
+    """(a+bi)^(c+di).  To the power 0, 1 (?Arithmetic: y^0 is 1), even for NA; 0 to a power with an imaginary part
+    NaN+NaNi (?complex: 0^1i is a complex NaN), to an NA or NaN power that part and 0, else 0 or Inf+0i.  "z^n for
+    integer n and complex z is more accurate now if |n| <= 65536" (R's NEWS, 2.10.0): there by multiplication, right to left
+    (Menezes, van Oorschot and Vanstone, Handbook of Applied Cryptography, 1996, algorithm 14.76), a negative power
+    1 / z^|n|, which is what it means (rill-tests/arith/test_9.R, cx-whole-power-digits; past it other digits:
+    cx-whole-power-past-65536).  Otherwise cexp((c+di) clog(a+bi)) (C11, G.6.4.1), an NA part read as NaN (Inf^1i is
+    NaN+NaNi)."""
     if c == 0 and d == 0:
         return 1.0, 0.0
     if a == 0 and b == 0:
@@ -200,36 +337,52 @@ def _cpow(a, b, c, d):
     # (C's cpow on a part that is NA reads it as NaN: (NA+Infi)^(1+NaNi) is Inf+NaNi)
     a, b, c, d = _v(a), _v(b), _v(c), _v(d)
     lx, ly = _clog(a, b)
+    if not ((a == 0 or b == 0) and not 0.5 <= abs(a + b) < 2) and all(map(math.isfinite, (c, d, lx, ly))):
+        # (the power is e^x (cos y + i sin y), x = c lx - d ly, y = c ly + d lx.  A product's relative error is that of its
+        # logarithm or angle, up to 2 * 2^-52, and R's last digits differ there: from a product of 2^25 on they show in
+        # the first seven digits, 2^25 * 2 * 2^-52 being 1.5e-8, also where the two products of x nearly cancel.  But e^x
+        # is 0 below -745.2 and infinite above 709.8 whatever they are.  Of a number with one part 0 the logarithm is a
+        # real number's and the angle a multiple of pi/2, the same digits as R's (68,000 numbers below 1/2 or from 2 on, beside R 4.5.3):
+        # rill-tests/arith/test_9.R, cx-power-*)
+        size, x = max(abs(c * lx), abs(d * ly)), c * lx - d * ly
+        sure = 750 + size * 2.0 ** -50
+        if not x < -sure and (max(abs(c * ly), abs(d * lx)) > 2.0 ** 25 or size > 2.0 ** 25 and not x > sure):
+            raise NotSupported("a complex power with parts this large")
     return _cexp(*_cmul(c, d, lx, ly))
 
 
 def _clog(x, y):
-    """C's complex log: log|z| taken apart where |z| would leave the doubles or near 1 (log1p), and C's values at
-    the infinities and NaNs."""
+    """C's complex log, log|z| + i arg(z), with C's values at the infinities and NaNs (C11, G.6 and G.6.3.2).  log|z|
+    is log(hypot(x, y)), but
+    - from a larger part of 2^1023 on hypot could overflow: log|z/2| + log 2;
+    - with a larger part below 2^-1022, |z| would be subnormal, with fewer digits: log|2^52 z| - 52 log 2, 2^52 being
+      the least factor that makes 2^-1074 normal;
+    - for |z|^2 between 1/2 and 4, log1p(|z|^2 - 1) / 2, its argument exact and then rounded once.  A relative error u
+      in |z| becomes u / |log|z|| in the logarithm, without bound towards 1; log1p(t) multiplies its argument's by
+      t / ((1 + t) log(1 + t)), at most 1 / log 2 for t > -1/2, which log(hypot) reaches from |z| = 2 on.
+    The last digit differs from R's in places (design/rill.md)."""
     if math.isinf(x) or math.isinf(y):
         return math.inf, (math.nan if x != x or y != y else math.atan2(y, x))
     if x != x or y != y:
         return math.nan, math.nan
-    ax, ay = abs(x), abs(y)
-    if ax > _HALF_MAX / 2 or ay > _HALF_MAX / 2:
-        re = math.log(math.hypot(ax / 2, ay / 2)) + _LN2
-    elif ax < _DBL_MIN and ay < _DBL_MIN:
-        re = math.log(math.hypot(math.ldexp(ax, 53), math.ldexp(ay, 53))) - 53 * _LN2 if ax or ay else -math.inf
-    else:
-        h = math.hypot(ax, ay)
-        if 0.71 <= h <= 1.73:
-            am, an = max(ax, ay), min(ax, ay)
-            re = math.log1p((am - 1) * (am + 1) + an * an) / 2
-        else:
-            re = math.log(h)
-    return re, math.atan2(y, x)
-
-
-_LN2 = 0.6931471805599453
+    big, im = max(abs(x), abs(y)), math.atan2(y, x)
+    if big == 0:
+        return -math.inf, im
+    if big >= 2.0 ** 1023:
+        return math.log(math.hypot(x / 2, y / 2)) + math.log(2), im
+    if big < 2.0 ** -1022:
+        return math.log(math.hypot(x * 2.0 ** 52, y * 2.0 ** 52)) - 52 * math.log(2), im
+    if 0.5 < big < 2:
+        (p, q), (r, s) = x.as_integer_ratio(), y.as_integer_ratio()
+        num, one = (p * s) ** 2 + (r * q) ** 2, (q * s) ** 2
+        if one < 2 * num < 8 * one:
+            return 0.5 * math.log1p((num - one) / one), im
+    return math.log(math.hypot(x, y)), im
 
 
 def _cexp(x, y):
-    """C's complex exp, with its values at the infinities and NaNs."""
+    """C's complex exp: e^x cos y + i e^x sin y (C11, G.6), with C's values at the
+    infinities and NaNs (C11, G.6.3.1)."""
     if math.isinf(x):
         if x > 0:
             if y == 0:
@@ -252,19 +405,23 @@ def _cexp(x, y):
     try:
         m = math.exp(x)
     except OverflowError:
-        # (e^x past the doubles: each part as e^(x + log|cos y|), which can still be finite)
-        return _scaled(x, math.cos(y)), _scaled(x, math.sin(y))
+        return _past(x, math.cos(y)), _past(x, math.sin(y))
     return m * math.cos(y), m * math.sin(y)
 
 
-def _scaled(x, f):
-    """e^x f where e^x alone overflows."""
+def _past(x, f):
+    """e^x f where e^x alone overflows, a product that can still be a double: by e^(x/4), x/4 being exact, four times
+    (|f| is at least 2^-1074, or 0, so past x = 1455 the product overflows).  R 4.5.3's last digits can differ
+    (design/rill.md), and so whether a product next to the largest double overflows: refused there."""
     if f == 0:
         return f
-    try:
-        return math.copysign(math.exp(x + math.log(abs(f))), f)
-    except OverflowError:
+    if x > 1456:
         return math.copysign(math.inf, f)
+    h = math.exp(x / 4)
+    # (the size of e^x f / 2^1024, by factors that neither overflow nor lose digits)
+    if abs((abs(f) * h * h) * 2.0 ** -500 * h * h * 2.0 ** -524 - 1) < 2.0 ** -40:
+        raise NotSupported("exp() of a complex number whose value is next to the largest double")
+    return f * h * h * h * h
 
 
 def _part(imag):
@@ -340,7 +497,9 @@ def _doubles(v):
 
 def _mod_arg(name):
     """Mod() and Arg(): doubles with the argument's attributes; of a number, its absolute value, or 0 for one that
-    is >= 0 (-0 too) and pi for a negative one (R 4.5.3)."""
+    is >= 0 (-0 too) and pi for a negative one (R 4.5.3).  ?complex gives them as the modulus and the argument of the
+    number's polar form: C's hypot, which neither overflows nor loses digits as sqrt(x^2 + y^2) does, and atan2
+    (rill-tests/arith/test_9.R, cx-mod-arg-digits)."""
     def f(sess, call, args):
         v = _number(args[0][1], call, name)
         # (a number's values are first copied as doubles, _doubles: held with the result)
