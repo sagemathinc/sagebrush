@@ -280,7 +280,8 @@ class PolynomialRing_nf_:
             # (the coordinates of a constant, as Sage: they were the polynomial's coefficients)
             return Polynomial_nf(self, [self._base(x)])
         if isinstance(x, (list, tuple)):
-            return Polynomial_nf(self, list(x))
+            from _sage_poly import _numbers
+            return Polynomial_nf(self, list(_numbers(x, self._base)))
         if isinstance(x, str):
             # (integer literals are field elements, so that '1/10' is exact,
             # not a float; the ring's variable wins over the field's
@@ -288,12 +289,13 @@ class PolynomialRing_nf_:
             import _sage_ff
             K = self._base
             return self(_sage_ff._eval_str(x, self._name, self.gen(), K, {K._name: K.gen()}, decimals=True))
+        from _sage_poly import _symbolic_poly
+        p = _symbolic_poly(x, self)
+        if p is not None:
+            return p
         if type(x).__name__ == "MPolynomial":
             from _sage_poly import _dict_coeffs, _mpoly_coeffs
             return Polynomial_nf(self, _dict_coeffs(self._base, _mpoly_coeffs(x, self._name), indexed=True))
-        import _sage_ff
-        if _sage_ff._is_symbolic(x):
-            return Polynomial_nf(self, _sage_ff._symbolic_list(x, self))
         if hasattr(x, "list") and hasattr(x, "degree") and not isinstance(x, _nfe()):
             return Polynomial_nf(self, x.list())
         return Polynomial_nf(self, [x])

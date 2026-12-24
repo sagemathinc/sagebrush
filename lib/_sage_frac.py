@@ -1354,11 +1354,19 @@ def _contains(self, x):
                 return True
         except Exception:
             pass
+    symbolic = any(c.__name__ == "Expression" for c in type(x).__mro__)  # (solve's equations, a subclass, too)
     try:
         self(x)
-        return True
     except (TypeError, ValueError, ArithmeticError):
         return False
+    except NotImplementedError:
+        if not symbolic:
+            raise
+        return False  # (another variable, over a number field, AA or QQbar)
+    if symbolic and (x.is_relational() or self.characteristic()):
+        # (converted, but not equal to it: x == 1 is no polynomial, nor is x one over GF(5))
+        return False
+    return True
 
 
 def _cyclotomic_polynomial(self, n):
