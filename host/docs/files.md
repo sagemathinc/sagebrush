@@ -99,8 +99,9 @@ recursive). One OS watch serves every connection watching a folder. A connection
 at most 500. A connection's watches end when it closes; a folder that is removed ends its watch. A folder removed
 and made again, or replaced by another, is told as a change and watched on (the new folder checked as a new watch
 would be); one replaced by a file, or by a link into the host's folder, ends its watch. A folder is known by its
-device, number and birth time, so one given a removed folder's number is still another. A folder moved with its
-parent isn't told by the system: every watch is checked every 2 seconds, and when a client watches it again.
+device, number and birth time, so one given a removed folder's number is still another. One made again within a tick
+of the disk's clock can have all three, so an event about the folder itself always arms its watch again. A folder moved
+with its parent isn't told by the system: every watch is checked every 2 seconds, and when a client watches it again.
 
 ## Addresses (the agents' tools)
 
