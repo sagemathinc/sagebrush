@@ -261,9 +261,9 @@ try {
 
   // ================= signed out
   ok("G-page", exceptions.length === 0, "nothing of it threw on the page", exceptions);
-  await openMem(); await until(`/quokka/.test(document.querySelector("dialog.win .win-body").innerText)`);
+  await openMem(); await until(`/Rule 1/.test(document.querySelector("dialog.win .win-body").innerText)`);
   await ev(`(async () => { localStorage.removeItem("sb-hosts-v1"); await new Promise((r) => { const q = indexedDB.deleteDatabase("sagebrush-global-v1"); q.onsuccess = q.onerror = () => r(); }); new BroadcastChannel("sagebrush-hosts-forget").postMessage("forget 1-1"); return true; })()`);
-  ok("G-out", await seen(`!/quokka|Fridays|zebra/.test(document.querySelector("dialog.win")?.innerText ?? "")`), "signed out in another tab: nothing of it is left on the page", await text(D));
+  ok("G-out", await seen(`!/quokka|Fridays|zebra|Rule 1/.test(document.querySelector("dialog.win")?.innerText ?? "")`), "signed out in another tab: nothing of it is left on the page", await text(D));
   await sleep(2500);
   ok("G-gone", await ev(`new Promise((r) => { const q = indexedDB.open("sagebrush-global-v1"); q.onsuccess = () => { const d = q.result; if (!d.objectStoreNames.contains("records")) { d.close(); return r(0); } const c = d.transaction("records").objectStore("records").count(); c.onsuccess = () => { d.close(); r(c.result); }; }; q.onerror = () => r(-1); })`) === 0, "…nor in this browser's storage, also once it's open again");
   await ev(`(document.querySelector("dialog.win")?.close(), document.querySelector("#side-board").click(), true)`); await seen(`/Nothing on the board yet/.test(document.querySelector("#board-page").innerText)`, 5000);

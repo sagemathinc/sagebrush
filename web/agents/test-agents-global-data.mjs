@@ -5,7 +5,10 @@
 // rules for this page's agents; what a message is given; a large file uploaded, its marks held or not; the board, for the person and for them; an import; two browsers of one person's with one drive.
 //   bun web/agents/test-agents-global-data.mjs
 import { webcrypto } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { registerMemoryVerbs } from "../../host/src/verbs/memory.ts";
+import { VerbTable } from "../../host/src/verbs.ts";
 import { startHost } from "../../host/src/main.ts";
 import { textOf } from "../../host/src/global/records.ts";
 import { idOf as hostId } from "../../host/src/global/store.ts";
@@ -259,9 +262,12 @@ try {
     ok(bulk.confirmed === 419 && bulk.refused === 1 && H1.memory.get(wait[7].id).provenance === "relayed", "420 that wait, confirmed at once: all but the one that changed since it was shown", bulk);
     const g = await importAll(ask, [{ kind: "decision", scope: "global", description: "For all, from a file", confirmed: true }, { kind: "brief", name: "how-to", description: "A brief", body: "x", approved: { fingerprint: "f", at: 1 } }], { confirmed: true });
     ok(g.made === 2 && g.confirmed === 1 && H1.memory.all().find((n) => n.description === "For all, from a file").provenance === "relayed" && H1.memory.brief("how-to", new Set(["host"])).ok, "a brief the file marks: approved; one for every host is confirmed in the page alone", g);
-    const alone = (m, p) => H1.transport.verbs.dispatch(m, p, { peer: { id: "script", kind: "cli" } });
-    ok((await alone("memory.import", { notes: many("Script", 1, 1), confirmed: true })).error && (await alone("memory.confirm", { notes: wait.slice(7, 8) })).error && !here("Script").length, "asked by anything but a paired device: refused");
-    ok((await p1.client.call("memory.import", { notes: many("x", 1, 1), confirmed: "yes" })).error && (await p1.client.call("memory.confirm", { notes: Array(201).fill(wait[0]) })).error && !H1.tools?.list?.().some((x) => /import|confirm/.test(x.name)), "…and by no agent: no tool of theirs does it");
+    // (the verbs, called as the host's own code or a script would: with no paired device's channel)
+    const T = new VerbTable(); registerMemoryVerbs(T, H1.memory);
+    for (const ctx of [{ peer: { id: "x", kind: "cli" } }, { peer: { id: "x", kind: "browser" }, conn: { key: "y", paired: true } }, { peer: { id: "x", kind: "browser" }, conn: { key: "x", paired: false } }, { peer: { id: "x", kind: "host" }, conn: { key: "x", paired: true } }])
+      ok((await T.call("memory.import", { notes: many("Script", 1, 1), confirmed: true }, ctx)).error && (await T.call("memory.confirm", { notes: [{ id: wait[7].id, version: H1.memory.get(wait[7].id).version }] }, ctx)).error && !here("Script").length && H1.memory.get(wait[7].id).provenance === "relayed", `asked by anything but a paired device of the person's (${JSON.stringify(ctx)}): refused, and nothing is made`);
+    ok((await p1.client.call("memory.import", { notes: many("x", 1, 1), confirmed: "yes" })).error && (await p1.client.call("memory.confirm", { notes: Array(201).fill(wait[0]) })).error, "a choice that isn't true or false, and more than 200 at a time: refused");
+    ok(!readdirSync(new URL("../../host/src/tools", import.meta.url)).some((f) => /importNotes|memory\.(import|confirm)/.test(readFileSync(new URL(`../../host/src/tools/${f}`, import.meta.url), "utf8"))), "no tool of a host's agents uploads or confirms");
   }
   // ---- …and in the page's own, for every host
   {
