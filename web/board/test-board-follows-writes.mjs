@@ -247,6 +247,8 @@ try {
   await A.ev("window.sagebrush.board.editing(true), 1");
   await A.ev(`window.sagebrush.board.personEditForTests((d) => { d.nodes.find((n) => n.id === "more").code = "print(x + 200)"; }).then(() => 1)`);
   check(await A.until(`${outOf("more")}.then((o) => /206/.test(o))`, 60000) && await A.ev(`${runBtn}.hidden`), "the person's own edit of approved code runs at once", await A.ev(outOf("more")).catch(() => null));
+  // (saved before the write below, which goes over the version it reads: a save landing between the two refuses it)
+  check(await B.until(`${W}.read(${JSON.stringify(path)}).then((r) => r.content.nodes.some((n) => n.id === "more" && n.code === "print(x + 200)"))`, 15000), "…and is saved");
   // (Codex F1 on #2477: a write from elsewhere and then the person's edit, close together, the edit's digest finished
   // first: it carries only its exact predecessor's decision, the write's, never the approval of the board before)
   await A.ev(`(() => { const orig = crypto.subtle.digest.bind(crypto.subtle); window.__codeWaits = []; crypto.subtle.digest = async (alg, data) => { if (window.__holdCode && new TextDecoder().decode(data).startsWith('["sagebrush-board-code"')) await new Promise((r) => window.__codeWaits.push(r)); return orig(alg, data); }; window.__holdCode = true; return 1; })()`);

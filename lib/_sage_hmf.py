@@ -1401,7 +1401,7 @@ class NewformOrbit:
             from fractions import Fraction
             K = self.coefficient_field()
             d = _call("hmf_newform_eigenvalues", level=[self._level._gen], orbit=self._number, bound=B)
-            self._eigen[B] = [(SqrtFiveIdeal([P["gen"]]), K([Fraction(int(c), int(den)) for c in num]))
+            self._eigen[B] = [(SqrtFiveIdeal([P["gen"]]), K._from_model(K._from_user([Fraction(int(c), int(den)) for c in num])))
                               for P, num, den in d["aplist"]]
         return self._eigen[B]
 
@@ -1734,7 +1734,7 @@ class _QuadraticField:
             sage: Q = _QuadraticField(K)  # sagebrush only
             sage: from _sage_hmf import _call  # sagebrush only
             sage: [Q.prime(P) for P in _call("hmfq_primes", d=2, bound=7)]  # sagebrush only
-            [Fractional ideal (2, b + 1), Fractional ideal (7, b + 2), Fractional ideal (7, b + 3)]
+            [Fractional ideal (-b + 1), Fractional ideal (2*b - 3), Fractional ideal (2*b - 1)]
         """
         key = tuple(pj["hnf"])
         if key not in self._primes:
@@ -1754,7 +1754,7 @@ class _QuadraticField:
             sage: K.<b> = NumberField(x^2 - 2*x - 1)
             sage: Q = _QuadraticField(K)  # sagebrush only
             sage: Q.factorization(Q.ideal(Q.gens(14)))  # sagebrush only
-            (Fractional ideal (2, b + 1))^2 * (Fractional ideal (7, b + 2)) * (Fractional ideal (7, b + 3))
+            (Fractional ideal (-b + 1))^2 * (Fractional ideal (2*b - 3)) * (Fractional ideal (2*b - 1))
         """
         from _sage_nf import IdealFactorization
         return IdealFactorization([(self.prime(p), int(e)) for p, e in ij["factors"]])
@@ -1888,7 +1888,7 @@ class QuadraticHilbertModularForms:
             sage: x = polygen(QQ, 'x')
             sage: F = NumberField(x^2 - 3, 'a')
             sage: HilbertModularForms(F, 6).level()  # sagebrush only
-            (Fractional ideal (2, a + 1))^2 * (Fractional ideal (3, a))^2
+            (Fractional ideal (a + 1))^2 * (Fractional ideal (a))^2
             sage: HilbertModularForms(F, 1).level()  # sagebrush only
             1
         """
@@ -2082,7 +2082,7 @@ class QuadraticNewformOrbit:
             sage: x = polygen(QQ, 'x')
             sage: F = NumberField(x^2 - 3, 'a')
             sage: HilbertModularForms(F, F.primes_above(13)[0]).new_decomposition()[0].operator()  # sagebrush only
-            [(Fractional ideal (2, a + 1), 1)]
+            [(Fractional ideal (a + 1), 1)]
         """
         return list(self._op)
 
@@ -2122,7 +2122,7 @@ class QuadraticNewformOrbit:
             K = self.coefficient_field()
             S = self._space
             d = _call("hmfq_newform_eigenvalues", **S._args(orbit=self._number, bound=B))
-            self._eigen[B] = [(S._F.prime(P), K([Fraction(int(c), int(den)) for c in num])) for P, num, den in d["aplist"]]
+            self._eigen[B] = [(S._F.prime(P), K._from_model(K._from_user([Fraction(int(c), int(den)) for c in num]))) for P, num, den in d["aplist"]]
         return self._eigen[B]
 
     def hecke_eigenvalue(self, P):
@@ -2192,7 +2192,7 @@ class QuadraticHilbertCuspFormsWeight:
 
         sage: F.<a> = QuadraticField(3)
         sage: H = HilbertModularForms(F, 2, weight=3); H  # sagebrush only
-        Hilbert cusp forms of weight (3, 3) and dimension 1, level (Fractional ideal (2, a + 1))^2 of norm 4 over Number Field in a with defining polynomial x^2 - 3 with a = 1.732050807568878?
+        Hilbert cusp forms of weight (3, 3) and dimension 1, level (Fractional ideal (a + 1))^2 of norm 4 over Number Field in a with defining polynomial x^2 - 3 with a = 1.732050807568878?
         sage: H.hecke_charpoly_coefficients(F.primes_above(7)[0])  # sagebrush only
         [94, 1]
 
@@ -2268,7 +2268,7 @@ class QuadraticHilbertCuspFormsWeight:
 
             sage: F.<a> = QuadraticField(3)
             sage: HilbertModularForms(F, 6, weight=4).level()  # sagebrush only
-            (Fractional ideal (2, a + 1))^2 * (Fractional ideal (3, a))^2
+            (Fractional ideal (a + 1))^2 * (Fractional ideal (a))^2
         """
         return self._F.factorization(self._ideal)
 
@@ -2433,7 +2433,7 @@ class QuadraticNewformOrbitWeight:
 
         sage: F.<a> = QuadraticField(3)
         sage: f = HilbertModularForms(F, 2, weight=3).new_decomposition()[0]; f  # sagebrush only
-        Newform orbit of weight (3, 3) and dimension 1 at level (Fractional ideal (2, a + 1))^2 of norm 4 over Number Field in a with defining polynomial x^2 - 3 with a = 1.732050807568878?
+        Newform orbit of weight (3, 3) and dimension 1 at level (Fractional ideal (a + 1))^2 of norm 4 over Number Field in a with defining polynomial x^2 - 3 with a = 1.732050807568878?
     """
 
     def __init__(self, space, op, g, number):
@@ -2466,7 +2466,7 @@ class QuadraticNewformOrbitWeight:
 
             sage: F.<a> = QuadraticField(3)
             sage: HilbertModularForms(F, 2, weight=3).new_decomposition()[0].level()  # sagebrush only
-            (Fractional ideal (2, a + 1))^2
+            (Fractional ideal (a + 1))^2
         """
         return self._space.level()
 
@@ -2488,7 +2488,7 @@ class QuadraticNewformOrbitWeight:
 
             sage: F.<a> = QuadraticField(3)
             sage: HilbertModularForms(F, 2, weight=3).new_decomposition()[0].operator()  # sagebrush only
-            [(Fractional ideal (3, a), 1)]
+            [(Fractional ideal (a), 1)]
         """
         return list(self._op)
 
