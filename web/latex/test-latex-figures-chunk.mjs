@@ -28,7 +28,7 @@ try {
   // ---- the bundles, as web/build.ts makes them (the test build's defines)
   const define = { __SB_LATEX__: "true", __SB_LATEX_TEST__: "true", __SB_LATEX_HOSTS__: JSON.stringify(["127.0.0.1", "localhost"]) };
   const built = join(tmp, "built");
-  for (const [entry, name] of [["worker.ts", "sagebrush-latex-worker.js"], ["engine/beamer.mjs", "sagebrush-latex-beamer.js"], ["engine/pythontex.mjs", "sagebrush-latex-pythontex.js"], ["engine/exam.mjs", "sagebrush-latex-exam.js"], ["engine/refnames.mjs", "sagebrush-latex-refnames.js"], ["engine/sageshow.mjs", "sagebrush-latex-sageshow.js"], ["engine/figures.mjs", "sagebrush-latex-figures.js"], ["engine/algorithms.mjs", "sagebrush-latex-algorithms.js"], ["engine/tables.mjs", "sagebrush-latex-tables.js"], ["bib.ts", "sagebrush-latex-bib.js"]]) {
+  for (const [entry, name] of [["worker.ts", "sagebrush-latex-worker.js"], ["engine/beamer.mjs", "sagebrush-latex-beamer.js"], ["engine/pythontex.mjs", "sagebrush-latex-pythontex.js"], ["engine/exam.mjs", "sagebrush-latex-exam.js"], ["engine/refnames.mjs", "sagebrush-latex-refnames.js"], ["engine/sageshow.mjs", "sagebrush-latex-sageshow.js"], ["engine/figures.mjs", "sagebrush-latex-figures.js"], ["engine/algorithms.mjs", "sagebrush-latex-algorithms.js"], ["engine/tables.mjs", "sagebrush-latex-tables.js"], ["engine/lengths.mjs", "sagebrush-latex-lengths.js"], ["bib.ts", "sagebrush-latex-bib.js"]]) {
     const r = await Bun.build({ entrypoints: [join(here, entry)], outdir: built, naming: name, target: "browser", format: "esm", minify: true, define, plugins: algorithmPlugins(entry) });
     if (!r.success) throw new Error("bundling " + entry + ": " + r.logs.join("; "));
   }
@@ -47,7 +47,7 @@ try {
   const log = [], loads = (f) => log.filter((x) => x === f || x === "render").join(" ");
   async function ask(msg, { fail = [] } = {}) {
     const dir = join(tmp, "case" + ++n); mkdirSync(dir);
-    for (const f of ["sagebrush-latex-worker.js", "sagebrush-latex-beamer.js", "sagebrush-latex-pythontex.js", "sagebrush-latex-refnames.js", "sagebrush-latex-sageshow.js", "sagebrush-latex-figures.js", "sagebrush-latex-algorithms.js", "sagebrush-latex-exam.js", "sagebrush-latex-tables.js", "sagebrush-latex-bib.js", "sagebrush-math.js"]) {
+    for (const f of ["sagebrush-latex-worker.js", "sagebrush-latex-beamer.js", "sagebrush-latex-pythontex.js", "sagebrush-latex-refnames.js", "sagebrush-latex-sageshow.js", "sagebrush-latex-figures.js", "sagebrush-latex-algorithms.js", "sagebrush-latex-exam.js", "sagebrush-latex-tables.js", "sagebrush-latex-lengths.js", "sagebrush-latex-bib.js", "sagebrush-math.js"]) {
       if (fail.includes(f)) writeFileSync(join(dir, f), FAILS); else copyFileSync(join(built, f), join(dir, f));
       // (each import noted, a failing one's too, and below the first render: the worker reads `cold` just before it)
       writeFileSync(join(dir, f), `globalThis.sbLog.push(${JSON.stringify(f.replace(/^sagebrush-(latex-)?|\.js$/g, ""))});\n` + readFileSync(join(dir, f), "utf8"));
@@ -160,6 +160,22 @@ try {
     check("tables-pythontex-cite", pc?.ok && /See \[1\]/.test(pt) && pt.includes("Donald Knuth") && !pt.includes("Ann Other"), { problems: probs(pc), pt: pt.slice(0, 300) });
     const plain = await ask({ text: doc("plain % \\begin{tabular}{l}x\\end{tabular}\n$\\begin{array}{c}1\\end{array}$") }, { fail: [file] });
     check("tables-not-needed", plain?.ok && !probs(plain).length, probs(plain));
+  }
+
+  // ---- the lengths' chunk: a length declared in the text, and one made where the text doesn't show it, in the first
+  // response, in a table's columns too; without the chunk a notice and the rest of the document; and never fetched for
+  // LaTeX's own lengths set and plain widths
+  {
+    const file = "sagebrush-latex-lengths.js", missing = (rep) => probs(rep).filter((p) => p.kind === "lengths").length;
+    const L = (mk) => mk + "{\\tw}\\setlength{\\tw}{20pt}A\\rule{2\\tw}{1pt} B \\begin{tabular}{p{3\\tw}}x\\end{tabular}";
+    for (const [name, b, want] of [["declared", L("\\newlength"), ["40", "60"]], ["hidden", "A\\rule{2\\fboxsep}{1pt}\\begin{tabular}{p{3\\fboxsep}}x\\end{tabular}", ["6", "9"]]]) {
+      const r = await ask({ text: doc(b) });
+      check("lengths-" + name, r?.ok && !probs(r).length && want.every((w) => html(r).includes("width:" + w + ".00pt")), { problems: probs(r), h: html(r).slice(0, 500) });
+    }
+    const failed = await ask({ text: doc(L("\\newlength")) }, { fail: [file] });
+    check("lengths-failed", failed?.ok && missing(failed) === 1 && /The document's lengths could not be loaded \(HTTP 404\)/.test(html(failed)) && />x<\/td>/.test(html(failed)), { problems: probs(failed), h: html(failed).slice(0, 500) });
+    const plain = await ask({ text: doc("\\setlength{\\parindent}{0pt}\\setlength{\\tabcolsep}{4pt}\\rule{.5\\linewidth}{1pt}\\vspace{2ex}\\hspace*{1em}\\begin{minipage}{5cm}a\\end{minipage}\\begin{tabular}{p{.5\\textwidth}}b\\end{tabular}") }, { fail: [file] });
+    check("lengths-not-needed", plain?.ok && !probs(plain).length, probs(plain));
   }
 
   // ---- LaTeX's picture environment, a code item's result and \cref and \nameref: each chunk on demand, in the first
