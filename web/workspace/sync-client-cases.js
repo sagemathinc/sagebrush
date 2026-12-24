@@ -8360,6 +8360,125 @@ async function docKeyExact() {
   await stop(b2);
 }
 
+/** (#22928) "synced" is said only once the log is read up to the head the welcome named; and then it is, whatever that was */
+async function syncedWhenRead() {
+  const { a, b, ca, cb } = await twoDevices(), index = W.confirmedIndex(b);
+  let c = null, said = [];
+  const connect = (opts = {}) => {
+    said = [];
+    c = viewClient(b, opts);
+    c.onStatus((s) => said.push([s.state, c.debug().cursor]));
+    return c;
+  };
+  const synced = () => until(() => c.status.state === "synced", 10_000), headNow = async () => (await serverOps(a)).all.at(-1)?.seq ?? 0;
+  const add = async (p) => { await a.create(p, { content: p }); if (!(await until(() => settled(a, ca)))) throw new Error(`${p}: not up`); return headNow(); };
+  try {
+    await stop(cb);
+    // another device's changes to read, and the first page's keeping held up
+    let head = await add("/1.txt"), open, asked = false;
+    const gate = new Promise((ok) => { open = ok; });
+    connect({ onIndex: async (page) => { asked = true; await gate; return index(page); } });
+    check(await until(() => asked), "synced when read: (a page is here, not yet kept)");
+    c.kick();
+    await sleep(500);
+    check(c.status.state === "syncing" && !said.some(([x]) => x === "synced"), "synced when read: not synced while a page is still to be kept: " + J(said));
+    check(W.foot(c.status) === "Syncing…", "synced when read: said without a count of nothing: " + W.foot(c.status));
+    open();
+    check((await synced()) && said.filter(([x]) => x === "synced").every(([, at]) => at >= head), `synced when read: synced once it is, up to ${head}: ` + J(said));
+    // a page that can't be kept, as when the browser is full: not at any of the connections that try it
+    await stop(c);
+    head = await add("/2.txt");
+    let tries = 0;
+    connect({ onIndex: async (page) => { if (page.ops.length && ++tries <= 3) throw new DOMException("the quota (a test's)", "QuotaExceededError"); return index(page); } });
+    check((await until(() => tries > 3, 30_000)) && (await synced()) && said.filter(([x]) => x === "synced").every(([, at]) => at >= head), `synced when read: a page refused three times: not synced before it is kept, up to ${head}: ` + J([tries, said]));
+    // nothing new: at once, with nothing to pull
+    await stop(c);
+    await ctl("log", { reset: true });
+    connect();
+    check((await synced()) && !said.some(([x]) => x === "syncing"), "synced when read: nothing new, no \"syncing\" on the way: " + J(said));
+    check(!(await ctl("log")).sent.some((m) => m.t === "pull_index"), "synced when read: …and no page asked for");
+    // a server that names no head, or one past its log's end (what it counts there it doesn't send)
+    for (const [what, more] of [["no head named", null], ["a head past the log's end", 5]]) for (const fresh1 of [false, true]) {
+      await stop(c);
+      head = fresh1 ? await add(`/${more}.txt`) : await headNow();
+      await ctl("set", { set: { rewriteWelcome: { index_head: more === null ? null : head + more } } });
+      connect();
+      check(await synced(), `synced when read: ${what}, ${fresh1 ? "a change to read" : "nothing new"}: synced all the same: ` + J([said, c.debug()]));
+      check(await until(async () => (await W.cursorOf(b, nsOf(c))) >= head), `synced when read: ${what}: …and the log read`);
+    }
+  } finally {
+    await stop(ca);
+    if (c) await stop(c);
+  }
+}
+async function syncedAfterRebuild() {
+  // (a rebuild stopped once it had read the log and taken up again by another connection, which reads none of it: said
+  // "synced" when it is done, with what came meanwhile, without waiting for the idle pull)
+  for (const later of [false, true]) {
+    const tag = `synced after a rebuild taken up again${later ? ", a change since" : ""}`;
+    const { a, b, ca, cb } = await twoDevices(), before = W.REBUILD.before;
+    let c1 = null, c2 = null, at = 0, open;
+    try {
+      await stop(cb);
+      const ns = nsOf(cb);
+      // (asked for with nothing of this device's own to send, whose answer would have it read on)
+      await rawTx(b.ws, ["meta"], (tx) => { tx.objectStore("meta").put({ why: "refused", n: 1, at: Date.now() }, `sync:${ns}:rebuild`); tx.objectStore("meta").put(1, `sync:${ns}:rebuildN`); });
+      W.REBUILD.before = async (phase) => {
+        if (phase === "log" && !(await a.stat("/during"))) { await a.mkdir("/during"); await until(() => settled(a, ca)); }
+        if (phase === "capture" && !at++) void c1.stop();
+      };
+      c1 = viewClient(b);
+      check(await until(() => at > 0 && c1.status.state === "off", 20_000), `${tag}: stopped once it had read the log`);
+      await c1.run;
+      const place = (await metaGet(b.ws, `sync:${ns}:cursor`)) ?? 0, passed = await metaGet(b.ws, `sync:${ns}:pass:cursor`);
+      check(passed > place && (await metaGet(b.ws, `sync:${ns}:pass`))?.phase === "capture", `${tag}: (the rebuild has read further than this device had): ` + J([place, passed]));
+      if (later) { await a.mkdir("/since"); await until(() => settled(a, ca)); }
+      // (the first page comes while the rebuild goes on, and is left; no notice comes after it, which would have it read on)
+      const held = { on: true, queue: [] }, gate = new Promise((ok) => { open = ok; });
+      let again = false;
+      W.REBUILD.before = async (phase) => { if (phase === "capture") { again = true; await gate; } };
+      c2 = viewClient(b, { WebSocket: holdingIndexWS(held) });
+      check(await until(() => again && held.queue.length > 0), `${tag}: (taken up again, and the first page came)`);
+      held.on = false;
+      for (const f of held.queue.splice(0)) f();
+      await sleep(100);
+      check(c2.status.state !== "synced", `${tag}: not synced before it is done: ` + J(c2.status));
+      open();
+      check(await until(async () => c2.status.state === "synced" && (await settled(b, c2)), 15_000), `${tag}: synced once it is: ` + J([c2.status, c2.debug()]));
+      check(!!(await b.stat("/during")) && (!later || !!(await b.stat("/since"))), `${tag}: with what the other device made`);
+    } finally {
+      W.REBUILD.before = before;
+      open?.();
+      await stop(ca);
+      if (c1) await stop(c1);
+      if (c2) await stop(c2);
+    }
+  }
+}
+async function firstSyncHeadPast() {
+  // (a first sync with something in Trash waits until the log is read: to its end, whatever head the welcome named)
+  for (const other of [false, true]) {
+    const tag = `first sync, a head past the log's end${other ? ", a change to read" : ""}`;
+    await account();
+    const w = await fresh(), a = other ? await fresh() : null, ca = a && viewClient(a);
+    let c = null;
+    try {
+      if (a) { await a.mkdir("/theirs"); await until(() => settled(a, ca)); }
+      await w.create("/old.txt", { content: "old" });
+      await w.remove("/old.txt");
+      await w.create("/keep.txt", { content: "keep" });
+      await ctl("set", { set: { rewriteWelcome: { index_head: other ? 6 : 5 } } });
+      c = viewClient(w);
+      check(await until(() => settled(w, c), 10_000), `${tag}: synced: ` + J([c.status, c.debug()]));
+      check((await serverOps(w)).mine.some((o) => o.path === "/keep.txt"), `${tag}: this device's files up`);
+    } finally {
+      await ctl("set", { set: { rewriteWelcome: null } });
+      if (ca) await stop(ca);
+      if (c) await stop(c);
+    }
+  }
+}
+
 // (one a line: two branches that each add one merge without a conflict)
 /** (a large folder renamed twice here before the first rename's echo has come back: what is in it goes with it, and sync ends) */
 async function largeRenamedTwice() {
@@ -8449,6 +8568,9 @@ const CASES = {
   storageFull,
   tooLarge,
   reservation,
+  syncedWhenRead,
+  syncedAfterRebuild,
+  firstSyncHeadPast,
   pace,
   wakesBounded,
   byteMismatch,
