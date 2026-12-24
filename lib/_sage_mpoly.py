@@ -5836,8 +5836,13 @@ class MPolynomialIdeal:
             A, B = self._ring, o._ring
             if A._base != B._base or tuple(A._names) != tuple(B._names):
                 # (as Sage: ideals over ZZ and QQ don't compare, either way; (2*x) and (x) are equal over QQ and
-                # not over ZZ, so an answer would depend on the presentation.  The term order doesn't matter)
+                # not over ZZ, so an answer would depend on the presentation.  Global term orders among themselves
+                # don't matter)
                 raise TypeError("ideals of %r and %r are not compared by inclusion" % (A, B))
+            if A._order.is_global() != B._order.is_global():
+                # (an ideal of the polynomials and one of their localization: (x, y) is in (x + y^2, y + x^2)
+                # there and not among the polynomials, which vanish at (-1, -1) too)
+                raise TypeError("an ideal of %r and one of %r, a local term order, are not compared by inclusion" % (A, B) if B._order.is_global() is False else "an ideal of %r, a local term order, and one of %r are not compared by inclusion" % (A, B))
         return all(g in o for g in self._gens)
 
     def _here(self, J):

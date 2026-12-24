@@ -1,0 +1,75 @@
+(Integer Ring, 'neglex', 'same ring') => (True, True, True, [True, True])
+(Integer Ring, 'neglex', 'before a basis') => (True, 2, True)
+(Integer Ring, 'neglex', 'global <= local') => TypeError
+(Integer Ring, 'neglex', 'local <= global') => TypeError
+(Integer Ring, 'neglex', '==') => (False, False)
+(Integer Ring, 'neglex', '(1 + x)') => (True, True)
+(Integer Ring, 'neglex', '(1) <= (1 + x)') => TypeError
+(Integer Ring, 'negdegrevlex', 'same ring') => (True, True, True, [True, True])
+(Integer Ring, 'negdegrevlex', 'before a basis') => (True, 2, True)
+(Integer Ring, 'negdegrevlex', 'global <= local') => TypeError
+(Integer Ring, 'negdegrevlex', 'local <= global') => TypeError
+(Integer Ring, 'negdegrevlex', '==') => (False, False)
+(Integer Ring, 'negdegrevlex', '(1 + x)') => (True, True)
+(Integer Ring, 'negdegrevlex', '(1) <= (1 + x)') => TypeError
+(Integer Ring, 'negdeglex', 'same ring') => (True, True, True, [True, True])
+(Integer Ring, 'negdeglex', 'before a basis') => (True, 2, True)
+(Integer Ring, 'negdeglex', 'global <= local') => TypeError
+(Integer Ring, 'negdeglex', 'local <= global') => TypeError
+(Integer Ring, 'negdeglex', '==') => (False, False)
+(Integer Ring, 'negdeglex', '(1 + x)') => (True, True)
+(Integer Ring, 'negdeglex', '(1) <= (1 + x)') => TypeError
+(Rational Field, 'neglex', 'same ring') => (True, True, True, [True, True])
+(Rational Field, 'neglex', 'before a basis') => (True, 2, True)
+(Rational Field, 'neglex', 'global <= local') => TypeError
+(Rational Field, 'neglex', 'local <= global') => TypeError
+(Rational Field, 'neglex', '==') => (False, False)
+(Rational Field, 'neglex', '(1 + x)') => (True, True)
+(Rational Field, 'neglex', '(1) <= (1 + x)') => TypeError
+(Rational Field, 'negdegrevlex', 'same ring') => (True, True, True, [True, True])
+(Rational Field, 'negdegrevlex', 'before a basis') => (True, 2, True)
+(Rational Field, 'negdegrevlex', 'global <= local') => TypeError
+(Rational Field, 'negdegrevlex', 'local <= global') => TypeError
+(Rational Field, 'negdegrevlex', '==') => (False, False)
+(Rational Field, 'negdegrevlex', '(1 + x)') => (True, True)
+(Rational Field, 'negdegrevlex', '(1) <= (1 + x)') => TypeError
+(Rational Field, 'negdeglex', 'same ring') => (True, True, True, [True, True])
+(Rational Field, 'negdeglex', 'before a basis') => (True, 2, True)
+(Rational Field, 'negdeglex', 'global <= local') => TypeError
+(Rational Field, 'negdeglex', 'local <= global') => TypeError
+(Rational Field, 'negdeglex', '==') => (False, False)
+(Rational Field, 'negdeglex', '(1 + x)') => (True, True)
+(Rational Field, 'negdeglex', '(1) <= (1 + x)') => TypeError
+('neglex', 'quotient ==') => (True, True, True, 2*xbar^2, 2*xbar^2)
+('negdeglex', 'quotient ==') => (True, True, True, 2*xbar^2, 2*xbar^2)
+('negdegrevlex', 'quotient ==') => (True, True, True, 2*xbar^2, 2*xbar^2)
+(Integer Ring, 'neglex', 'J <= I, before a basis') => TypeError
+(Integer Ring, 'neglex', 'I <= J, before') => TypeError
+(Integer Ring, 'neglex', 'the basis') => [y, x]
+(Integer Ring, 'neglex', 'J <= I, after a basis') => TypeError
+(Integer Ring, 'neglex', 'I <= J, after') => TypeError
+(Integer Ring, 'negdegrevlex', 'J <= I, before a basis') => TypeError
+(Integer Ring, 'negdegrevlex', 'I <= J, before') => TypeError
+(Integer Ring, 'negdegrevlex', 'the basis') => [x + y^2, y + x^2]
+(Integer Ring, 'negdegrevlex', 'J <= I, after a basis') => TypeError
+(Integer Ring, 'negdegrevlex', 'I <= J, after') => TypeError
+(Integer Ring, 'negdeglex', 'J <= I, before a basis') => TypeError
+(Integer Ring, 'negdeglex', 'I <= J, before') => TypeError
+(Integer Ring, 'negdeglex', 'the basis') => [x + y^2, y + x^2]
+(Integer Ring, 'negdeglex', 'J <= I, after a basis') => TypeError
+(Integer Ring, 'negdeglex', 'I <= J, after') => TypeError
+(Rational Field, 'neglex', 'J <= I, before a basis') => TypeError
+(Rational Field, 'neglex', 'I <= J, before') => TypeError
+(Rational Field, 'neglex', 'the basis') => [y, x]
+(Rational Field, 'neglex', 'J <= I, after a basis') => TypeError
+(Rational Field, 'neglex', 'I <= J, after') => TypeError
+(Rational Field, 'negdegrevlex', 'J <= I, before a basis') => TypeError
+(Rational Field, 'negdegrevlex', 'I <= J, before') => TypeError
+(Rational Field, 'negdegrevlex', 'the basis') => [x, y]
+(Rational Field, 'negdegrevlex', 'J <= I, after a basis') => TypeError
+(Rational Field, 'negdegrevlex', 'I <= J, after') => TypeError
+(Rational Field, 'negdeglex', 'J <= I, before a basis') => TypeError
+(Rational Field, 'negdeglex', 'I <= J, before') => TypeError
+(Rational Field, 'negdeglex', 'the basis') => [x, y]
+(Rational Field, 'negdeglex', 'J <= I, after a basis') => TypeError
+(Rational Field, 'negdeglex', 'I <= J, after') => TypeError
