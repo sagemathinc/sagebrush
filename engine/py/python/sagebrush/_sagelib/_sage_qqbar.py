@@ -1424,6 +1424,25 @@ class AlgebraicNumber:
             raise TypeError("unable to convert to float: the number is not real")
         return _double(self._rounded(_double, 53)[0])
 
+    def __round__(self, n=None):
+        """round(self, n) for n digits, in RDF; an integer only for a number
+        of AA, as Sage.
+
+        EXAMPLES::
+
+            sage: round(QQbar(3).sqrt(), 2), round(AA(3).sqrt())
+            (1.73, 2)
+            sage: round(QQbar(3).sqrt())
+            Traceback (most recent call last):
+            ...
+            TypeError: type AlgebraicNumber doesn't define __round__ method
+        """
+        if n is None or n == 0:
+            raise TypeError("type AlgebraicNumber doesn't define __round__ method")
+        if not self._is_real():
+            raise ValueError("Cannot coerce algebraic number with nonzero imaginary part to algebraic real")
+        return _sa().RDF(round(float(self), n))
+
     def __complex__(self):
         return self._complex()
 

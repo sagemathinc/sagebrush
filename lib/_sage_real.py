@@ -6404,40 +6404,27 @@ class RealIntervalElement:
             sage: _capacity.heap_figure = saved_hf; _capacity.heap_figure is saved_hf  # sagebrush only
             True
         """
-        lo = self._exp_point(self._lo)._lo
-        hi = self._exp_point(self._hi)._hi
+        lo, hi = self._exp_point(self._lo, "RNDD"), self._exp_point(self._hi, "RNDU")
         return self._F_._mk(lo, hi)
 
-    def _exp_point(self, q):
-        """An enclosure of e^q for a rational q, admitted first (exp's doctest)."""
+    def _exp_point(self, q, rnd):
+        """e^q for an end q, rounded down (rnd 'RNDD') or up ('RNDU') to the
+        field's precision, admitted first (exp's doctest)."""
         from _capacity import heap_figure
         from _memguard import memory_guard
         # A rational endpoint needs a numerator or denominator of about
         # |q|/log(2) bits, plus the field precision; the squarings hold
         # several such numbers at once: measured, about 2 bytes per unit of
         # |q| (202 MB at |q| = 10^8, 1212 MB at 6*10^8), so 3 are admitted.
-        need = 3 * math.ceil(abs(q)) + self._F_._prec
+        p = self._F_._prec
+        need = 3 * math.ceil(abs(q)) + p
         limit = heap_figure() // 4
         if need > limit:
             raise memory_guard("Enclosing an exponential", need, limit, "one interval computation")
-        # Reduce |q| to at most 1/2. After the last Taylor term the
-        # remainder is at most that term (successive terms shrink by
-        # at least 1/2). Interval arithmetic rounds each operation out.
-        shifts = max(0, abs(q.numerator).bit_length() - q.denominator.bit_length() + 2) if q else 0
-        p = self._F_._prec
-        R = RealIntervalField(p + shifts + p.bit_length() + 4)
-        x = R(abs(q) / (1 << shifts))
-        s = t = R(1)
-        n = 0
-        threshold = _F(1, 1 << R._prec)
-        while t._hi > threshold:
-            n += 1
-            t = t * x / n
-            s += t
-        s = R._mk(s._lo, s._hi + t._hi)
-        for _ in range(shifts):
-            s *= s
-        return 1 / s if q < 0 else s
+        # (e^q rounded once, down for the lower end and up for the upper one, as
+        # MPFI: a sum in interval arithmetic took 5 s at 8000 bits)
+        R = RealField_(max(p, abs(q.numerator).bit_length()), rnd)
+        return R(q).exp()._q()
 
     def str(self, style=None):
         """The interval as text: style 'question' (2.?) or 'brackets'

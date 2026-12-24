@@ -80,16 +80,6 @@
   "owner": "sage",
   "reason": "The estimated working allocation is checked against a share of the available heap."
  },
- "lib/_sage_real.py :: RealIntervalElement._exp_point :: threshold = _F(1, 1 << R._prec) #0": {
-  "class": "none",
-  "owner": "sage",
-  "reason": "The Taylor series stops when its remainder is smaller than the requested precision."
- },
- "lib/_sage_real.py :: RealIntervalElement._exp_point :: while t._hi > threshold: #0": {
-  "class": "none",
-  "owner": "sage",
-  "reason": "The Taylor series stops when its remainder is smaller than the requested precision."
- },
  "lib/_sage_real.py :: RealNumberMP.__float__ :: r = float(\"inf\") if mode != \"Z\" else _sys.float_info.max #0": {
   "class": "none",
   "owner": "real/complex arithmetic",
