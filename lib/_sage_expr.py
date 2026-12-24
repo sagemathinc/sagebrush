@@ -10,6 +10,7 @@ and gives the results Sage's methods and printing.
 
 import math as _m
 import re as _re
+import types as _types
 from fractions import Fraction as _Fraction
 import sys as _sys
 import _display_budget
@@ -1504,7 +1505,7 @@ class Expression:
         if tag.startswith("rel:"):
             return {"Eq": o.eq, "Ne": o.ne, "Lt": o.lt, "Le": o.le, "Gt": o.gt, "Ge": o.ge}[tag[4:]]
         if tag.startswith("fun:"):
-            return _OPERATORS.get(tag[4:]) or _functions.get(tag[4:]) or function(tag[4:])
+            return _OPERATORS.get(tag[4:]) or _functions.get(tag[4:]) or NewSymbolicFunction(tag[4:])
         return None
 
     def operands(self):
@@ -4172,6 +4173,10 @@ def _mp_call_value(c, sr):
             # as a complex one, each part correctly rounded: log|x| + pi*I)
             x = vals[0]
             return _mpc_s(sr._clog_cr(sr.ComplexField(prec)(x)))
+        elif name in ("arctanh", "arccosh") and len(args) == 1 and vals[0]._special is None and (
+                abs(vals[0]) > 1 if name == "arctanh" else vals[0] < 1):
+            # (off the real domain: the complex field's value, as Sage)
+            return _mpc_s(_mpc_arc_hyp(name, sr.ComplexField(prec)(vals[0]), sr))
         else:
             R = sr.RealField(prec)
             v = sr._ev(c, R, prec)
@@ -4286,6 +4291,8 @@ def _mpc_call_value(op, args, tags, name, sr):
                 return "n0/1;"
             elif name in ("abs", "arg"):
                 v = getattr(z, name)()
+            elif name in ("arctanh", "arccosh"):
+                v = _mpc_arc_hyp(name, z, sr)
             elif name == "sqrt":
                 v = z ** _Fraction(1, 2)
             else:
@@ -4302,6 +4309,24 @@ def _mpc_call_value(op, args, tags, name, sr):
         raise NotImplementedError("%s of a complex number of ComplexField(%d) with an infinite or undefined value in a "
                                   "symbolic expression is not available in sagebrush yet" % (name, prec))
     return _mpc_s(v)
+
+
+def _mpc_arc_hyp(name, z, sr):
+    """arctanh or arccosh of the finite z in ComplexField(p), each part
+    correctly rounded from certified balls. On the cuts the engine's balls
+    have the branch of an exact constant's n(); Sage's fields the principal
+    logarithms' (func.rs's field_eval)."""
+    x, y = z.real(), z.imag()
+    if name == "arctanh" and y == 0 and abs(x) == 1:
+        raise ValueError("a pole")
+    # (the call as the engine reads it: an Expression would evaluate it here again)
+    call = _types.SimpleNamespace(_s="F7:%s1{%s}" % (name, _mpc_s(z)))
+    v = sr._certified_n(call, z.prec())
+    if isinstance(v, sr.RealNumberMP) or y != 0:
+        return z.parent()(v)
+    if name == "arctanh" and abs(x) > 1:
+        return z.parent()(v.real(), -v.imag())
+    return z.parent()(-v.real(), v.imag()) if name == "arccosh" and x < -1 else v
 
 
 # Sage's symbolic values of these functions at a numeric zero, even an
@@ -5568,7 +5593,7 @@ _CC_METHOD_FUNCTIONS = frozenset(("exp", "sin", "cos", "tan", "cot", "sec", "csc
                                   "sech", "csch"))
 _CC_REAL_ON_REALS = frozenset(("exp", "sin", "cos", "tan", "sinh", "cosh", "tanh", "cot", "sec", "csc", "coth",
                                "sech", "csch", "arctan", "arcsinh"))
-_CC_IMAGINARY_ON_IMAGINARIES = frozenset(("sin", "tan", "sinh", "tanh", "cot", "csc", "coth", "csch", "arcsin"))
+_CC_IMAGINARY_ON_IMAGINARIES = frozenset(("sin", "tan", "sinh", "tanh", "cot", "csc", "coth", "csch", "arcsin", "arctanh"))
 _CC_REAL_ON_IMAGINARIES = frozenset(("cos", "cosh", "sec", "sech"))
 # (and on the part of the real line where the function is real)
 _CC_REAL_ON_DOMAIN = {"arcsin": lambda x: abs(x) <= 1, "arccos": lambda x: abs(x) <= 1,
@@ -5576,8 +5601,7 @@ _CC_REAL_ON_DOMAIN = {"arcsin": lambda x: abs(x) <= 1, "arccos": lambda x: abs(x
                       "sqrt": lambda x: x >= 0}
 # (an exact 0 real part on a stretch of an axis: on the imaginary axis,
 # lambda y; on the real line, lambda x)
-_CC_IMAGINARY_ON_AXIS = {"arctan": lambda y: abs(y) < 1, "arcsinh": lambda y: abs(y) <= 1,
-                         "arctanh": lambda y: abs(y) <= 1}
+_CC_IMAGINARY_ON_AXIS = {"arctan": lambda y: abs(y) < 1, "arcsinh": lambda y: abs(y) <= 1}
 _CC_IMAGINARY_ON_LINE = {"arccos": lambda x: x >= 1, "arccosh": lambda x: abs(x) <= 1}
 
 
@@ -5708,6 +5732,11 @@ def _function(name, numeric=None, cnumeric=None):
                 # element of CC however real its value)
                 return getattr(args[0], name)()
             cc = any(type(a).__name__ == "ComplexNumber" for a in args)
+            if name == "arctanh" and not isinstance(args[0], complex) and 1 < abs(args[0]) < _INF:
+                # (a real number off [-1, 1], where Sage's real fields give
+                # NaN: the value of arctanh(2).n(), design/sage-deviations.md;
+                # an element of CC or SR has the field's, its conjugate)
+                return _one("fun", name, _rat_s(*float(args[0]).as_integer_ratio())).n()
             try:
                 r = _one("fun", name, *[_to_s(a) for a in args]).n()
             except NotImplementedError:
@@ -5744,8 +5773,6 @@ def _function(name, numeric=None, cnumeric=None):
                 return v
         return r
     f.__name__ = name
-    # (floor and ceil bind as Function_floor: function('floor') is the registered one)
-    f._sage_nargs = None if name in ("floor", "ceil") else _nargs(name)
     return f
 
 
@@ -6027,7 +6054,13 @@ _FUNCTION_DOCS = {
         sage: arccosh(-2).n(100), arccosh(1/2).n()
         (-1.3169578969248167086250463473 + 3.1415926535897932384626433833*I, 1.04719755119660*I)
         sage: arccosh(1 + 2^-53).n()
-        1.49011611938477e-8""",
+        1.49011611938477e-8
+
+    A number of a complex field, or a float in a symbolic expression, has the
+    principal value there, log(x + sqrt(x + 1)*sqrt(x - 1)), as in Sage::
+
+        sage: arccosh(CC(-2)), arccosh(-oo)
+        (1.31695789692482 + 3.14159265358979*I, +Infinity)""",
     'arctanh': """The inverse hyperbolic tangent (also atanh).
 
     EXAMPLES::
@@ -6046,7 +6079,14 @@ _FUNCTION_DOCS = {
         sage: arctanh(2).n(100), arctanh(1 + 2^-53).n()
         (0.54930614433405484569762261846 + 1.5707963267948966192313216916*I, 18.7149738751185 + 1.57079632679490*I)
         sage: arctanh(2^1024).n()
-        5.56268464626800e-309 + 1.57079632679490*I""",
+        5.56268464626800e-309 + 1.57079632679490*I
+
+    A number of a complex field, or a float in a symbolic expression, has the
+    value of (log(1 + x) - log(1 - x))/2, the conjugate of that one, as in
+    Sage, and so have the infinities::
+
+        sage: arctanh(CC(2)), arctanh(oo), arctanh(1), arctanh(-1)
+        (0.549306144334055 - 1.57079632679490*I, -1/2*I*pi, +Infinity, -Infinity)""",
     'exp': """The exponential function.
 
     EXAMPLES::
@@ -6844,34 +6884,71 @@ def _zero_base(b):
 ln = log
 
 
-class _NamedFunction:
-    """function('exp') for a registered name: the registered function, but a new
-    function of that name for another count of arguments, as Sage's
-    function('exp')(x, x) is exp(x, x). Equal to the registered function, so
-    an expression's operator() compares equal to it (collecting the terms of
-    psi = function('psi'), Codex on #18806)."""
-    def __init__(self, name, b):
-        self._name, self._b, self.__doc__, self.__name__ = name, b, b.__doc__, b.__name__
+_LATEX_MARK = "\x1d"   # (engine/sym's LATEX_MARK)
+
+
+class NewSymbolicFunction:
+    """The undefined function function(name) makes, called on its arguments.
+
+    It is a function of its own even when its name is a built-in's, as in
+    Sage, and so is one with another latex_name::
+
+        sage: f = function('sin'); f(0), sin(f(0)), f == function('sin')
+        (sin(0), sin(sin(0)), True)
+    """
+
+    def __init__(self, key, nargs=0):
+        # (key: the name the engine carries, "f", "@sin", "f<mark>F"; no
+        # __name__, as in Sage: code here takes one for a built-in's)
+        self._key, self._nargs = key, nargs
+        name, _, self._latex_name = key.partition(_LATEX_MARK)
+        self._name = name[1:] if name.startswith("@") else name
 
     def __call__(self, *args, **kw):
-        if len(args) != self._b._sage_nargs:
-            _check_keywords(kw)
-            return _one("fun", self._name, *[_expr(a)._s for a in args])
-        return self._b(*args, **kw)
+        _check_keywords(kw)
+        if self._nargs and len(args) != self._nargs:
+            raise TypeError("Symbolic function %s takes exactly %d arguments (%d given)" % (self, self._nargs, len(args)))
+        return _one("fun", self._key, *[_expr(a)._s for a in args])
 
-    def __eq__(self, other):
-        if isinstance(other, _NamedFunction):
-            other = other._b
-        return other is self._b
+    def name(self):
+        """The name.
 
-    def __ne__(self, other):
-        return not self == other
+        EXAMPLES::
 
-    def __hash__(self):
-        return hash(self._b)
+            sage: function('foo').name()
+            'foo'
+        """
+        return self._name
+
+    def number_of_arguments(self):
+        """The number of arguments function() was given as nargs, 0 for any.
+
+        EXAMPLES::
+
+            sage: function('foo', nargs=2).number_of_arguments()
+            2
+        """
+        return self._nargs
+
+    def _latex_(self):
+        return self._latex_name or self._name
 
     def __repr__(self):
-        return repr(self._b)
+        return self._name
+
+    def __eq__(self, other):
+        # (not by nargs: f(x).operator() is f, and an expression doesn't keep it)
+        return isinstance(other, NewSymbolicFunction) and other._key == self._key
+
+    def __hash__(self):
+        return hash(self._key)
+
+
+def _formal_key(name):
+    """The name the engine carries for function(name): marked where the plain
+    name would be a built-in's (there or in this module)."""
+    key = _call("formal_name", name)[0]
+    return "@" + key if key == name and (name in _functions or name in _OPERATORS) else key
 
 
 def function(name, *, nargs=None, latex_name=None, **kwds):
@@ -6887,6 +6964,14 @@ def function(name, *, nargs=None, latex_name=None, **kwds):
         sage: a, b = function('foo bar'); foo(2), bar(1)
         (foo(2), bar(1))
 
+    It is never evaluated, whatever its name, and latex_name is how LaTeX
+    writes it::
+
+        sage: sin(0), function('sin')(0)
+        (0, sin(0))
+        sage: P = function('P', latex_name=r'\\Phi'); latex(P(x) + P(x).diff(x))
+        \\Phi\\left(x\\right) + \\frac{\\partial}{\\partial x}\\Phi\\left(x\\right)
+
     Its options (nargs, latex_name, ...) are keywords only, as in Sage::
 
         sage: function('foo', 1, 'bar')
@@ -6894,17 +6979,15 @@ def function(name, *, nargs=None, latex_name=None, **kwds):
         ...
         TypeError: ...
     """
-    names = name.replace(",", " ").split() if isinstance(name, str) else [name]
-    out = []
-    for n in names:
-        if n in _functions:
-            b = _functions[n]
-            f = _NamedFunction(n, b) if getattr(b, "_sage_nargs", None) else b
-        else:
-            def f(*args, _n=n):
-                return _one("fun", _n, *[_expr(a)._s for a in args])
-            f.__name__ = n
-        out.append(f)
+    if not isinstance(name, str):
+        raise TypeError("expect string as first argument")
+    if latex_name is not None and not isinstance(latex_name, str):
+        raise TypeError("Expected str, got %s" % type(latex_name).__name__)
+    if latex_name and any(c in latex_name for c in "\x1d\x1e\x1f"):
+        raise ValueError("latex_name contains a control character")
+    names = name.replace(",", " ").split()
+    mark = _LATEX_MARK + latex_name if latex_name else ""
+    out = [NewSymbolicFunction(_formal_key(n) + mark, 0 if nargs is None else int(nargs)) for n in names]
     # (bound in __main__ only when the notebook's own code calls it, as Sage's interactive function() does: the
     # library's own calls (an unevaluated laplace(), an operator()) bind nothing there)
     import sys

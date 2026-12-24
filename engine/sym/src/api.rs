@@ -434,6 +434,8 @@ fn dispatch(op: &str, a: &[&str]) -> Vec<String> {
         "pow" => one_(pow(&d(arg(0)), &d(arg(1)))),
         "neg" => one_(neg(&d(arg(0)))),
         "fun" => one_(crate::parse::call(arg(0), a[1..].iter().map(|s| d(s)).collect())),
+        // the name function(name) gives its calls: never a built-in's
+        "formal_name" => vec![crate::func::formal_name(arg(0))],
         "rel" => {
             let r = match arg(0) {
                 "==" => Rel::Eq,
@@ -461,6 +463,9 @@ fn dispatch(op: &str, a: &[&str]) -> Vec<String> {
                 Kind::Add(v) => ("add".into(), v.clone()),
                 Kind::Mul(v) => ("mul".into(), v.clone()),
                 Kind::Pow(b, x) => ("pow".into(), vec![b.clone(), x.clone()]),
+                // (a formal function by the name it carries, fun:@sin for
+                // function('sin'): never taken for the built-in)
+                Kind::Fun(Fun::User(n) | Fun::Deriv(n, _), v) => (format!("fun:{}", n), v.clone()),
                 Kind::Fun(f, v) => (format!("fun:{}", f.name()), v.clone()),
                 Kind::Rel(r, x, y) => (format!("rel:{:?}", r), vec![x.clone(), y.clone()]),
             };

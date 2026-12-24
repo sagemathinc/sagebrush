@@ -147,6 +147,36 @@ original double evaluation. The same rule applies to zeta, Ei, Lambert W,
 complex gamma and complex arcsine. The [special function tests](../sage-tests/test_special.sage)
 exercise the original symbolic calls.
 
+### arctanh and arccosh off the real domain
+
+Sage has two branches of arctanh on its cuts, and so does Sagebrush. The `n()` of an exact constant, `arctanh(2).n()`,
+has imaginary part sign(x)π/2, and `arccosh(-2).n()` is −arccosh(2) + iπ. An element of a complex field, a float in a
+symbolic expression and the infinities have the principal logarithms' values: (log(1 + x) − log(1 − x))/2, of imaginary
+part −sign(x)π/2, and arccosh(−x) + iπ. The differences below are where Sage gives NaN or drops a component.
+
+| Input | Sage 10.10 | Sagebrush | Why |
+| --- | --- | --- | --- |
+| `arctanh(pi).n()` | `NaN` | `0.329765314956699 + 1.57079632679490*I` | Its tanh is π, and it is the branch of Sage's own `arctanh(3).n()` |
+| `arccosh(-pi).n()` | `NaN` | `-1.81152627246085 + 3.14159265358979*I` | Its cosh is −π, and it is the branch of Sage's own `arccosh(-3).n()` |
+| `arccosh(sqrt(2)/2).n()` | `NaN` | `0.785398163397448*I` | cosh(iπ/4) = cos(π/4) = √2/2 |
+| `arccosh(RR(-2))` | `NaN` | `1.31695789692482 + 3.14159265358979*I` | Sage's own `arccosh(CC(-2))` and `arccosh(RDF(-2))` |
+| `arctanh(SR(1e200))` | `-1.57079632679490*I` | `1.00000000000000e-200 - 1.57079632679490*I` | The real part is atanh(1/x), about 1/x; Sage's own `arctanh(CC(1e200))` has it |
+| `arctanh(ComplexField(100)(2^-300, 3)).real()` | `1.4693679385278593849609206715e-39` | `4.9090934652977265530957719550e-92` | For small x the real part is x/(1 + y²) = 2^-300/10 |
+
+## `function('sin')` is not sin
+
+`function(name)` makes a function of its own whatever the name, and Sage prints `function('sin')(0)` as `sin(0)`,
+unevaluated. But Sage hands comparisons, `integrate` and `simplify` to Maxima by name, where it is the sine again.
+In Sagebrush it stays undefined there too.
+
+| Input | Sage 10.10 | Sagebrush |
+| --- | --- | --- |
+| `bool(function('sin')(x) == sin(x))` | `True` | `False` |
+| `integrate(function('sin')(x), x)` | `-cos(x)` | `integrate(sin(x), x)` |
+| `function('sin')(pi/2).simplify_full()` | `1` | `sin(1/2*pi)` |
+
+Pinned by `test/sage-deviations.test.ts`.
+
 ## `solver='GLPK'` never overspends a budget
 
 GLPK accepts an integer variable that is within `10^-5` of an integer in its relaxation, and doesn't check the

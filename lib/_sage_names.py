@@ -924,6 +924,7 @@ SHIM_NAMES = {
     'ModularFormElement': '_sage_modular',
     'NUMERIC': '_sage_rdf',
     'NakajimaMonomials': '_sage_crystals',
+    'NewSymbolicFunction': '_sage_expr',
     'Newform': '_sage_modular',
     'NewformOrbit': '_sage_modular',
     'NumberFieldElement': '_sage_nf',
