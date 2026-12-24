@@ -215,34 +215,131 @@ pub fn opened_this_session() -> bool {
     OPENED.load(Ordering::SeqCst)
 }
 
-/// One checked attempt at removing the signer window's data folder: Some(true) if it's gone (or wasn't there),
-/// Some(false) if it's still there after a remove that failed (a file held open), None if it may not be removed: the
-/// fixed child of `data` must be a real folder (no symlink) no one else may write, with the same owner as `data`,
-/// itself a real folder no one else may write.  Anything else is left alone.
-fn remove_once(data: &std::path::Path) -> Option<bool> {
+/// One checked attempt at removing the signer window's data folder.
+#[derive(Debug)]
+enum Try {
+    /// It's gone (or wasn't there).
+    Gone,
+    /// It's still there after a remove that failed (a file held open): the remove's error.
+    Held(std::io::Error),
+    /// It may not be removed: the fixed child of `data` must be a real folder (no symlink) no one else may write, with
+    /// the same owner as `data`, itself a real folder no one else may write.  Anything else is left alone.
+    Refused,
+}
+fn remove_once(data: &std::path::Path) -> Try {
     let f = data_folder(data);
-    let d = std::fs::symlink_metadata(data).ok()?;
-    if !private_folder(&d) {
-        return None;
-    }
+    let d = match std::fs::symlink_metadata(data) {
+        Ok(d) if private_folder(&d) => d,
+        _ => return Try::Refused,
+    };
     match std::fs::symlink_metadata(&f) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(true),
-        Ok(m) if private_folder(&m) && owner(&m) == owner(&d) => Some(std::fs::remove_dir_all(&f).is_ok() || matches!(std::fs::symlink_metadata(&f), Err(e) if e.kind() == std::io::ErrorKind::NotFound)),
-        _ => None,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Try::Gone,
+        Ok(m) if private_folder(&m) && owner(&m) == owner(&d) => match std::fs::remove_dir_all(&f) {
+            Ok(()) => Try::Gone,
+            Err(_) if matches!(std::fs::symlink_metadata(&f), Err(e) if e.kind() == std::io::ErrorKind::NotFound) => Try::Gone,
+            Err(e) => Try::Held(e),
+        },
+        _ => Try::Refused,
     }
+}
+
+/// Why a file can't be opened for this program alone, as Windows' error code: 32 (sharing violation) is something
+/// holding it open, 5 (access denied) a file already deleted but still held, or one this user may not open.  None if
+/// it can be.  Elsewhere an open file doesn't stop a remove: always None.
+#[cfg(windows)]
+fn not_alone(p: &std::path::Path) -> Option<i32> {
+    use std::os::windows::fs::OpenOptionsExt;
+    std::fs::OpenOptions::new().read(true).share_mode(0).open(p).err().map(|e| e.raw_os_error().unwrap_or(-1))
+}
+#[cfg(not(windows))]
+fn not_alone(_: &std::path::Path) -> Option<i32> {
+    None
+}
+/// What the folder still holds, for the log only (nothing is decided by it): the remove's error and, on Windows, what
+/// is held in it (what_is_held; at most 5000 entries looked at).
+fn why_left(data: &std::path::Path, e: &std::io::Error) -> String {
+    let code = e.raw_os_error().map_or_else(|| format!("error {:?}", e.kind()), |c| format!("error {c}"));
+    if cfg!(windows) {
+        format!("{code}; {}", what_is_held(&data_folder(data), 5000, not_alone))
+    } else {
+        code
+    }
+}
+/// The web view's own lock file (Chromium's browser process is known to hold `lockfile` in its folder while it runs: a
+/// held one points at the approvals window's own process) and the files under `root` that can't be opened alone (how
+/// many, the first three by name), by `not_alone`.  At most `most` entries looked at, no link followed.  A lock file
+/// not met is "not there" only if every folder was read to its end; else "not known", and the line says what wasn't read.
+fn what_is_held(root: &std::path::Path, most: usize, not_alone: impl Fn(&std::path::Path) -> Option<i32>) -> String {
+    let lock = root.join("EBWebView").join("lockfile");
+    let mut lock_is = None;
+    let (mut dirs, mut names, mut count, mut seen, mut unread, mut more) = (vec![root.to_path_buf()], Vec::new(), 0usize, 0usize, 0usize, false);
+    'look: while let Some(d) = dirs.pop() {
+        let Ok(list) = std::fs::read_dir(&d) else {
+            unread += 1;
+            continue;
+        };
+        for x in list {
+            if seen == most {
+                more = true;
+                break 'look;
+            }
+            seen += 1;
+            let Ok((p, t)) = x.and_then(|x| Ok((x.path(), x.file_type()?))) else {
+                unread += 1;
+                continue;
+            };
+            if p == lock && !t.is_file() {
+                lock_is = Some("not a file".to_string());
+            }
+            if t.is_dir() {
+                dirs.push(p);
+            } else if !t.is_file() {
+                // (a link, never followed: what it leads to isn't looked at)
+                unread += 1;
+            } else {
+                let c = not_alone(&p);
+                if p == lock {
+                    lock_is = Some(match c {
+                        None => "there, not held".to_string(),
+                        Some(32) => "held".into(),
+                        Some(c) => format!("error {c}"),
+                    });
+                }
+                if let Some(c) = c {
+                    count += 1;
+                    if names.len() < 3 {
+                        names.push(format!("{} ({c})", p.strip_prefix(root).unwrap_or(&p).display()));
+                    }
+                }
+            }
+        }
+    }
+    let lock_is = lock_is.unwrap_or_else(|| if more || unread > 0 { "not known" } else { "not there" }.into());
+    let first = if more { "the first " } else { "" };
+    let mut s = format!("the web view's lock file: {lock_is}; files not free: {count} of {first}{seen} entries");
+    if unread > 0 {
+        s += &format!(" ({unread} not read)");
+    }
+    if !names.is_empty() {
+        s += &format!(": {}", names.join(", "));
+    }
+    s
 }
 
 /// The signer window's data folder removed: true if it's gone.  Tried once, then, until the monotonic deadline `within`
 /// (if any), again every 100 ms, each try re-checking everything remove_once checks (a check that fails ends it: a
-/// failed remove never loosens a check).
+/// failed remove never loosens a check).  Still there at the deadline: why, in the log (why_left).
 pub fn remove_data_folder_within(data: &std::path::Path, within: std::time::Duration) -> bool {
     let deadline = std::time::Instant::now() + within;
     loop {
         match remove_once(data) {
-            Some(true) => return true,
-            None => return false,
-            Some(false) if std::time::Instant::now() >= deadline => return false,
-            Some(false) => std::thread::sleep(std::time::Duration::from_millis(100)),
+            Try::Gone => return true,
+            Try::Refused => return false,
+            Try::Held(e) if std::time::Instant::now() >= deadline => {
+                eprintln!("[signer] data folder left: {}", why_left(data, &e));
+                return false;
+            }
+            Try::Held(_) => std::thread::sleep(std::time::Duration::from_millis(100)),
         }
     }
 }
@@ -380,11 +477,11 @@ impl Startup {
 pub fn startup_cleanup(data: &std::path::Path) -> Startup {
     let there = std::fs::symlink_metadata(data_folder(data)).is_ok();
     match remove_once(data) {
-        Some(true) if there => Startup::Removed,
-        Some(true) => Startup::Absent,
-        Some(false) => Startup::Kept,
-        None if !there => Startup::Absent,
-        None => Startup::Refused,
+        Try::Gone if there => Startup::Removed,
+        Try::Gone => Startup::Absent,
+        Try::Held(_) => Startup::Kept,
+        Try::Refused if !there => Startup::Absent,
+        Try::Refused => Startup::Refused,
     }
 }
 
@@ -950,6 +1047,74 @@ mod tests {
         assert_eq!(startup_cleanup(&data), Startup::Removed);
         assert!(!data.join("signer-webview").exists());
         assert_eq!(Startup::Removed.code(), "removed");
+        std::fs::remove_dir_all(&data).unwrap();
+    }
+
+    // (a look that didn't reach everything never says the lock file isn't there)
+    #[test]
+    fn a_lock_file_not_met_is_not_there_only_if_everything_was_read() {
+        let root = temp();
+        let web = root.join("EBWebView");
+        std::fs::create_dir(&web).unwrap();
+        std::fs::write(root.join("a"), b"x").unwrap();
+        let held = |p: &std::path::Path| p.ends_with("lockfile").then_some(32);
+        assert_eq!(what_is_held(&root, 5000, held), "the web view's lock file: not there; files not free: 0 of 2 entries");
+        std::fs::write(web.join("lockfile"), b"x").unwrap();
+        let name = std::path::Path::new("EBWebView").join("lockfile");
+        assert_eq!(what_is_held(&root, 5000, held), format!("the web view's lock file: held; files not free: 1 of 3 entries: {} (32)", name.display()));
+        assert_eq!(what_is_held(&root, 3, held), what_is_held(&root, 5000, held), "exactly as many as it may look at");
+        assert_eq!(what_is_held(&root, 5000, |_| None), "the web view's lock file: there, not held; files not free: 0 of 3 entries");
+        assert_eq!(what_is_held(&root, 2, held), "the web view's lock file: not known; files not free: 0 of the first 2 entries");
+        assert_eq!(what_is_held(&root.join("gone"), 5000, held), "the web view's lock file: not known; files not free: 0 of 0 entries (1 not read)");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&web, std::fs::Permissions::from_mode(0o000)).unwrap();
+            // (root reads any folder)
+            if std::fs::read_dir(&web).is_err() {
+                assert_eq!(what_is_held(&root, 5000, held), "the web view's lock file: not known; files not free: 0 of 2 entries (1 not read)");
+            }
+            std::fs::set_permissions(&web, std::fs::Permissions::from_mode(0o700)).unwrap();
+            let elsewhere = temp();
+            std::fs::remove_dir_all(&web).unwrap();
+            std::os::unix::fs::symlink(&elsewhere, &web).unwrap();
+            assert_eq!(what_is_held(&root, 5000, held), "the web view's lock file: not known; files not free: 0 of 2 entries (1 not read)", "a link isn't followed");
+            std::fs::remove_file(&web).unwrap();
+            std::fs::create_dir_all(web.join("lockfile")).unwrap();
+            assert_eq!(what_is_held(&root, 5000, held), "the web view's lock file: not a file; files not free: 0 of 3 entries");
+            std::fs::remove_dir_all(&elsewhere).unwrap();
+        }
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    // (Windows: a file held open keeps the folder, and the log line says which and why; let go, the next launch's
+    // cleanup removes it.  Elsewhere an open file doesn't stop a remove.)
+    #[test]
+    fn a_folder_that_is_left_says_why_and_the_next_launch_removes_it() {
+        let data = temp();
+        let web = data.join("signer-webview/EBWebView");
+        std::fs::create_dir_all(web.join("Default")).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(data.join("signer-webview"), std::fs::Permissions::from_mode(0o700)).unwrap();
+        }
+        std::fs::write(web.join("Default/free"), b"x").unwrap();
+        let e = std::io::Error::from_raw_os_error(32);
+        #[cfg(not(windows))]
+        assert_eq!(why_left(&data, &e), "error 32");
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            assert_eq!(why_left(&data, &e), "error 32; the web view's lock file: not there; files not free: 0 of 3 entries");
+            let held = std::fs::OpenOptions::new().write(true).create(true).truncate(true).share_mode(0).open(web.join("lockfile")).unwrap();
+            assert!(!remove_data_folder(&data), "held: kept");
+            assert_eq!(startup_cleanup(&data), Startup::Kept);
+            let why = why_left(&data, &e);
+            assert!(why.contains("lock file: held; files not free: 1 of ") && why.ends_with("lockfile (32)"), "{why}");
+            drop(held);
+        }
+        assert_eq!(startup_cleanup(&data), Startup::Removed);
         std::fs::remove_dir_all(&data).unwrap();
     }
 

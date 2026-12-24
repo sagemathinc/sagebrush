@@ -1,0 +1,2095 @@
+-- two series
+ZZ, QQ :: (([3, 4], Power Series Ring in x over Rational Field), [-1, 2], ([2, 7, 3], Power Series Ring in x over Rational Field))
+  / :: ([1, 2, -2], Power Series Ring in x over Rational Field)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1, 3, 3], Power Series Ring in z over Rational Field)
+  compose O :: ([1, 3, 3], Power Series Ring in z over Rational Field)
+  Laurent :: ([1, 0, 1], Laurent Series Ring in x over Rational Field)
+ZZ, GF7 :: (([3, 4], Power Series Ring in x over Finite Field of size 7), [6, 2], ([2, 0, 3], Power Series Ring in x over Finite Field of size 7))
+  / :: ([1, 2, 5], Power Series Ring in x over Finite Field of size 7)
+  == :: (True, False, False, True, False, True)
+  compose :: ([1, 3, 3], Power Series Ring in z over Finite Field of size 7)
+  compose O :: ([1, 3, 3], Power Series Ring in z over Finite Field of size 7)
+  Laurent :: ([1, 0, 1], Laurent Series Ring in x over Finite Field of size 7)
+ZZ, F49 :: (([3, 4], Power Series Ring in x over Finite Field in b of size 7^2), [6, 2], ([2, 0, 3], Power Series Ring in x over Finite Field in b of size 7^2))
+  / :: ([1, 2, 5], Power Series Ring in x over Finite Field in b of size 7^2)
+  == :: (True, False, False, True, False, True)
+  compose :: ([1, 3, 3], Power Series Ring in z over Finite Field in b of size 7^2)
+  compose O :: ([1, 3, 3], Power Series Ring in z over Finite Field in b of size 7^2)
+  Laurent :: ([1, 0, 1], Laurent Series Ring in x over Finite Field in b of size 7^2)
+ZZ, GF5 :: (([3, 4], Power Series Ring in x over Finite Field of size 5), [4, 2], ([2, 2, 3], Power Series Ring in x over Finite Field of size 5))
+  / :: ([1, 2, 3], Power Series Ring in x over Finite Field of size 5)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1, 3, 3], Power Series Ring in z over Finite Field of size 5)
+  compose O :: ([1, 3, 3], Power Series Ring in z over Finite Field of size 5)
+  Laurent :: ([1, 0, 1], Laurent Series Ring in x over Finite Field of size 5)
+ZZ, Z6 :: (([3, 4], Power Series Ring in x over Ring of integers modulo 6), [5, 2], ([2, 1, 3], Power Series Ring in x over Ring of integers modulo 6))
+  / :: ([1, 2, 4], Power Series Ring in x over Ring of integers modulo 6)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1, 3, 3], Power Series Ring in z over Ring of integers modulo 6)
+  compose O :: ([1, 3, 3], Power Series Ring in z over Ring of integers modulo 6)
+  Laurent :: ([1, 0, 1], Laurent Series Ring in x over Ring of integers modulo 6)
+ZZ, Z4 :: (([3], Power Series Ring in x over Ring of integers modulo 4), [3, 2], ([2, 3, 3], Power Series Ring in x over Ring of integers modulo 4))
+  / :: ([1, 2, 2], Power Series Ring in x over Ring of integers modulo 4)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1, 3, 3], Power Series Ring in z over Ring of integers modulo 4)
+  compose O :: ([1, 3, 3], Power Series Ring in z over Ring of integers modulo 4)
+  Laurent :: ([1, 0, 1], Laurent Series Ring in x over Ring of integers modulo 4)
+ZZ, RR :: (([3.00000000000000, 4.00000000000000], Power Series Ring in x over Real Field with 53 bits of precision), [-1.00000000000000, 2.00000000000000], ([2.00000000000000, 7.00000000000000, 3.00000000000000], Power Series Ring in x over Real Field with 53 bits of precision))
+  / :: ([1.00000000000000, 2.00000000000000, -2.00000000000000], Power Series Ring in x over Real Field with 53 bits of precision)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1.00000000000000, 3.00000000000000, 3.00000000000000], Power Series Ring in z over Real Field with 53 bits of precision)
+  compose O :: ([1.00000000000000, 3.00000000000000, 3.00000000000000], Power Series Ring in z over Real Field with 53 bits of precision)
+  Laurent :: ([1.00000000000000, 0.000000000000000, 1.00000000000000], Laurent Series Ring in x over Real Field with 53 bits of precision)
+ZZ, R100 :: (([3.0000000000000000000000000000, 4.0000000000000000000000000000], Power Series Ring in x over Real Field with 100 bits of precision), [-1.0000000000000000000000000000, 2.0000000000000000000000000000], ([2.0000000000000000000000000000, 7.0000000000000000000000000000, 3.0000000000000000000000000000], Power Series Ring in x over Real Field with 100 bits of precision))
+  / :: ([1.0000000000000000000000000000, 2.0000000000000000000000000000, -2.0000000000000000000000000000], Power Series Ring in x over Real Field with 100 bits of precision)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1.0000000000000000000000000000, 3.0000000000000000000000000000, 3.0000000000000000000000000000], Power Series Ring in z over Real Field with 100 bits of precision)
+  compose O :: ([1.0000000000000000000000000000, 3.0000000000000000000000000000, 3.0000000000000000000000000000], Power Series Ring in z over Real Field with 100 bits of precision)
+  Laurent :: ([1.0000000000000000000000000000, 0.00000000000000000000000000000, 1.0000000000000000000000000000], Laurent Series Ring in x over Real Field with 100 bits of precision)
+ZZ, CC :: (([3.00000000000000, 4.00000000000000], Power Series Ring in x over Complex Field with 53 bits of precision), [-1.00000000000000, 2.00000000000000], ([2.00000000000000, 7.00000000000000, 3.00000000000000], Power Series Ring in x over Complex Field with 53 bits of precision))
+  / :: ([1.00000000000000, 2.00000000000000, -2.00000000000000], Power Series Ring in x over Complex Field with 53 bits of precision)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1.00000000000000, 3.00000000000000, 3.00000000000000], Power Series Ring in z over Complex Field with 53 bits of precision)
+  compose O :: ([1.00000000000000, 3.00000000000000, 3.00000000000000], Power Series Ring in z over Complex Field with 53 bits of precision)
+  Laurent :: ([1.00000000000000, 0.000000000000000, 1.00000000000000], Laurent Series Ring in x over Complex Field with 53 bits of precision)
+ZZ, RDF :: (([3.0, 4.0], Power Series Ring in x over Real Double Field), [-1.0, 2.0], ([2.0, 7.0, 3.0], Power Series Ring in x over Real Double Field))
+  / :: ([1.0, 2.0, -2.0], Power Series Ring in x over Real Double Field)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1.0, 3.0, 3.0], Power Series Ring in z over Real Double Field)
+  compose O :: ([1.0, 3.0, 3.0], Power Series Ring in z over Real Double Field)
+  Laurent :: ([1.0, 0.0, 1.0], Laurent Series Ring in x over Real Double Field)
+ZZ, CDF :: (([3.0, 4.0], Power Series Ring in x over Complex Double Field), [-1.0, 2.0], ([2.0, 7.0, 3.0], Power Series Ring in x over Complex Double Field))
+  / :: ([1.0, 2.0, -2.0], Power Series Ring in x over Complex Double Field)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1.0, 3.0, 3.0], Power Series Ring in z over Complex Double Field)
+  compose O :: ([1.0, 3.0, 3.0], Power Series Ring in z over Complex Double Field)
+  Laurent :: ([1.0, 0.0, 1.0], Laurent Series Ring in x over Complex Double Field)
+ZZ, AA :: (([3, 4], Power Series Ring in x over Algebraic Real Field), [-1, 2], ([2, 7, 3], Power Series Ring in x over Algebraic Real Field))
+  / :: ([1, 2, -2], Power Series Ring in x over Algebraic Real Field)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1, 3, 3], Power Series Ring in z over Algebraic Real Field)
+  compose O :: ([1, 3, 3], Power Series Ring in z over Algebraic Real Field)
+  Laurent :: ([1, 0, 1], Laurent Series Ring in x over Algebraic Real Field)
+ZZ, QQbar :: (([3, 4], Power Series Ring in x over Algebraic Field), [-1, 2], ([2, 7, 3], Power Series Ring in x over Algebraic Field))
+  / :: ([1, 2, -2], Power Series Ring in x over Algebraic Field)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1, 3, 3], Power Series Ring in z over Algebraic Field)
+  compose O :: ([1, 3, 3], Power Series Ring in z over Algebraic Field)
+  Laurent :: ([1, 0, 1], Laurent Series Ring in x over Algebraic Field)
+ZZ, NF :: (([3, 4], Power Series Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?), [-1, 2], ([2, 7, 3], Power Series Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?))
+  / :: ([1, 2, -2], Power Series Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1, 3, 3], Power Series Ring in z over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?)
+  compose O :: ([1, 3, 3], Power Series Ring in z over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?)
+  Laurent :: ([1, 0, 1], Laurent Series Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?)
+ZZ, Q5 :: (([3 + O(5^4), 4 + O(5^4)], Power Series Ring in x over 5-adic Field with capped relative precision 4), [4 + 4*5 + 4*5^2 + 4*5^3 + O(5^4), 2 + O(5^4)], ([2 + O(5^4), 2 + 5 + O(5^4), 3 + O(5^4)], Power Series Ring in x over 5-adic Field with capped relative precision 4))
+  / :: ([1 + O(5^4), 2 + O(5^4), 3 + 4*5 + 4*5^2 + 4*5^3 + O(5^4)], Power Series Ring in x over 5-adic Field with capped relative precision 4)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1 + O(5^4), 3 + O(5^4), 3 + O(5^4)], Power Series Ring in z over 5-adic Field with capped relative precision 4)
+  compose O :: ([1 + O(5^4), 3 + O(5^4), 3 + O(5^4)], Power Series Ring in z over 5-adic Field with capped relative precision 4)
+  Laurent :: ([1 + O(5^4), 0, 1 + O(5^4)], Laurent Series Ring in x over 5-adic Field with capped relative precision 4)
+ZZ, Z5 :: (([3 + O(5^4), 4 + O(5^4)], Power Series Ring in x over 5-adic Ring with capped relative precision 4), [4 + 4*5 + 4*5^2 + 4*5^3 + O(5^4), 2 + O(5^4)], ([2 + O(5^4), 2 + 5 + O(5^4), 3 + O(5^4)], Power Series Ring in x over 5-adic Ring with capped relative precision 4))
+  / :: ([1 + O(5^4), 2 + O(5^4), 3 + 4*5 + 4*5^2 + 4*5^3 + O(5^4)], Power Series Ring in x over 5-adic Ring with capped relative precision 4)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1 + O(5^4), 3 + O(5^4), 3 + O(5^4)], Power Series Ring in z over 5-adic Ring with capped relative precision 4)
+  compose O :: ([1 + O(5^4), 3 + O(5^4), 3 + O(5^4)], Power Series Ring in z over 5-adic Ring with capped relative precision 4)
+  Laurent :: ([1 + O(5^4), 0, 1 + O(5^4)], Laurent Series Ring in x over 5-adic Ring with capped relative precision 4)
+ZZ, ZZ[a] :: (([3, 4], Power Series Ring in x over Univariate Polynomial Ring in a over Integer Ring), [-1, 2], ([2, 7, 3], Power Series Ring in x over Univariate Polynomial Ring in a over Integer Ring))
+  / :: ([1, 2, -2], Power Series Ring in x over Univariate Polynomial Ring in a over Integer Ring)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1, 3, 3], Power Series Ring in z over Univariate Polynomial Ring in a over Integer Ring)
+  compose O :: ([1, 3, 3], Power Series Ring in z over Univariate Polynomial Ring in a over Integer Ring)
+  Laurent :: ([1, 0, 1], Laurent Series Ring in x over Univariate Polynomial Ring in a over Integer Ring)
+ZZ, QQ[a] :: (([3, 4], Power Series Ring in x over Univariate Polynomial Ring in a over Rational Field), [-1, 2], ([2, 7, 3], Power Series Ring in x over Univariate Polynomial Ring in a over Rational Field))
+  / :: ([1, 2, -2], Power Series Ring in x over Univariate Polynomial Ring in a over Rational Field)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1, 3, 3], Power Series Ring in z over Univariate Polynomial Ring in a over Rational Field)
+  compose O :: ([1, 3, 3], Power Series Ring in z over Univariate Polynomial Ring in a over Rational Field)
+  Laurent :: ([1, 0, 1], Laurent Series Ring in x over Univariate Polynomial Ring in a over Rational Field)
+ZZ, QQ[c] :: (([3, 4], Power Series Ring in x over Univariate Polynomial Ring in c over Rational Field), [-1, 2], ([2, 7, 3], Power Series Ring in x over Univariate Polynomial Ring in c over Rational Field))
+  / :: ([1, 2, -2], Power Series Ring in x over Univariate Polynomial Ring in c over Rational Field)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1, 3, 3], Power Series Ring in z over Univariate Polynomial Ring in c over Rational Field)
+  compose O :: ([1, 3, 3], Power Series Ring in z over Univariate Polynomial Ring in c over Rational Field)
+  Laurent :: ([1, 0, 1], Laurent Series Ring in x over Univariate Polynomial Ring in c over Rational Field)
+ZZ, GF7[a] :: (([3, 4], Power Series Ring in x over Univariate Polynomial Ring in a over Finite Field of size 7), [6, 2], ([2, 0, 3], Power Series Ring in x over Univariate Polynomial Ring in a over Finite Field of size 7))
+  / :: ([1, 2, 5], Power Series Ring in x over Univariate Polynomial Ring in a over Finite Field of size 7)
+  == :: (True, False, False, True, False, True)
+  compose :: ([1, 3, 3], Power Series Ring in z over Univariate Polynomial Ring in a over Finite Field of size 7)
+  compose O :: ([1, 3, 3], Power Series Ring in z over Univariate Polynomial Ring in a over Finite Field of size 7)
+  Laurent :: ([1, 0, 1], Laurent Series Ring in x over Univariate Polynomial Ring in a over Finite Field of size 7)
+ZZ, Qa :: (([3, 4], Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in a over Rational Field), [-1, 2], ([2, 7, 3], Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in a over Rational Field))
+  / :: ([1, 2, -2], Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in a over Rational Field)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1, 3, 3], Power Series Ring in z over Fraction Field of Univariate Polynomial Ring in a over Rational Field)
+  compose O :: ([1, 3, 3], Power Series Ring in z over Fraction Field of Univariate Polynomial Ring in a over Rational Field)
+  Laurent :: ([1, 0, 1], Laurent Series Ring in x over Fraction Field of Univariate Polynomial Ring in a over Rational Field)
+QQ, ZZ :: (([3, 4], Power Series Ring in x over Rational Field), [-1, 2], ([2, 7, 3], Power Series Ring in x over Rational Field))
+  / :: ([1, 2, -2], Power Series Ring in x over Rational Field)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1, 3, 3], Power Series Ring in z over Rational Field)
+  compose O :: ([1, 3, 3], Power Series Ring in z over Rational Field)
+QQ, GF7 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+QQ, F49 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+QQ, GF5 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+QQ, Z6 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+QQ, Z4 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+QQ, RR :: (([3.00000000000000, 4.00000000000000], Power Series Ring in x over Real Field with 53 bits of precision), [-1.00000000000000, 2.00000000000000], ([2.00000000000000, 7.00000000000000, 3.00000000000000], Power Series Ring in x over Real Field with 53 bits of precision))
+  / :: ([1.00000000000000, 2.00000000000000, -2.00000000000000], Power Series Ring in x over Real Field with 53 bits of precision)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1.00000000000000, 3.00000000000000, 3.00000000000000], Power Series Ring in z over Real Field with 53 bits of precision)
+  compose O :: ([1.00000000000000, 3.00000000000000, 3.00000000000000], Power Series Ring in z over Real Field with 53 bits of precision)
+QQ, R100 :: (([3.0000000000000000000000000000, 4.0000000000000000000000000000], Power Series Ring in x over Real Field with 100 bits of precision), [-1.0000000000000000000000000000, 2.0000000000000000000000000000], ([2.0000000000000000000000000000, 7.0000000000000000000000000000, 3.0000000000000000000000000000], Power Series Ring in x over Real Field with 100 bits of precision))
+  / :: ([1.0000000000000000000000000000, 2.0000000000000000000000000000, -2.0000000000000000000000000000], Power Series Ring in x over Real Field with 100 bits of precision)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1.0000000000000000000000000000, 3.0000000000000000000000000000, 3.0000000000000000000000000000], Power Series Ring in z over Real Field with 100 bits of precision)
+  compose O :: ([1.0000000000000000000000000000, 3.0000000000000000000000000000, 3.0000000000000000000000000000], Power Series Ring in z over Real Field with 100 bits of precision)
+QQ, CC :: (([3.00000000000000, 4.00000000000000], Power Series Ring in x over Complex Field with 53 bits of precision), [-1.00000000000000, 2.00000000000000], ([2.00000000000000, 7.00000000000000, 3.00000000000000], Power Series Ring in x over Complex Field with 53 bits of precision))
+  / :: ([1.00000000000000, 2.00000000000000, -2.00000000000000], Power Series Ring in x over Complex Field with 53 bits of precision)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1.00000000000000, 3.00000000000000, 3.00000000000000], Power Series Ring in z over Complex Field with 53 bits of precision)
+  compose O :: ([1.00000000000000, 3.00000000000000, 3.00000000000000], Power Series Ring in z over Complex Field with 53 bits of precision)
+QQ, RDF :: (([3.0, 4.0], Power Series Ring in x over Real Double Field), [-1.0, 2.0], ([2.0, 7.0, 3.0], Power Series Ring in x over Real Double Field))
+  / :: ([1.0, 2.0, -2.0], Power Series Ring in x over Real Double Field)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1.0, 3.0, 3.0], Power Series Ring in z over Real Double Field)
+  compose O :: ([1.0, 3.0, 3.0], Power Series Ring in z over Real Double Field)
+QQ, CDF :: (([3.0, 4.0], Power Series Ring in x over Complex Double Field), [-1.0, 2.0], ([2.0, 7.0, 3.0], Power Series Ring in x over Complex Double Field))
+  / :: ([1.0, 2.0, -2.0], Power Series Ring in x over Complex Double Field)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1.0, 3.0, 3.0], Power Series Ring in z over Complex Double Field)
+  compose O :: ([1.0, 3.0, 3.0], Power Series Ring in z over Complex Double Field)
+QQ, AA :: (([3, 4], Power Series Ring in x over Algebraic Real Field), [-1, 2], ([2, 7, 3], Power Series Ring in x over Algebraic Real Field))
+  / :: ([1, 2, -2], Power Series Ring in x over Algebraic Real Field)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1, 3, 3], Power Series Ring in z over Algebraic Real Field)
+  compose O :: ([1, 3, 3], Power Series Ring in z over Algebraic Real Field)
+QQ, QQbar :: (([3, 4], Power Series Ring in x over Algebraic Field), [-1, 2], ([2, 7, 3], Power Series Ring in x over Algebraic Field))
+  / :: ([1, 2, -2], Power Series Ring in x over Algebraic Field)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1, 3, 3], Power Series Ring in z over Algebraic Field)
+  compose O :: ([1, 3, 3], Power Series Ring in z over Algebraic Field)
+QQ, NF :: (([3, 4], Power Series Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?), [-1, 2], ([2, 7, 3], Power Series Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?))
+  / :: ([1, 2, -2], Power Series Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1, 3, 3], Power Series Ring in z over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?)
+  compose O :: ([1, 3, 3], Power Series Ring in z over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?)
+QQ, Q5 :: (([3 + O(5^4), 4 + O(5^4)], Power Series Ring in x over 5-adic Field with capped relative precision 4), [4 + 4*5 + 4*5^2 + 4*5^3 + O(5^4), 2 + O(5^4)], ([2 + O(5^4), 2 + 5 + O(5^4), 3 + O(5^4)], Power Series Ring in x over 5-adic Field with capped relative precision 4))
+  / :: ([1 + O(5^4), 2 + O(5^4), 3 + 4*5 + 4*5^2 + 4*5^3 + O(5^4)], Power Series Ring in x over 5-adic Field with capped relative precision 4)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1 + O(5^4), 3 + O(5^4), 3 + O(5^4)], Power Series Ring in z over 5-adic Field with capped relative precision 4)
+  compose O :: ([1 + O(5^4), 3 + O(5^4), 3 + O(5^4)], Power Series Ring in z over 5-adic Field with capped relative precision 4)
+QQ, Z5 :: (([3 + O(5^4), 4 + O(5^4)], Power Series Ring in x over 5-adic Field with capped relative precision 4), [4 + 4*5 + 4*5^2 + 4*5^3 + O(5^4), 2 + O(5^4)], ([2 + O(5^4), 2 + 5 + O(5^4), 3 + O(5^4)], Power Series Ring in x over 5-adic Field with capped relative precision 4))
+  / :: ([1 + O(5^4), 2 + O(5^4), 3 + 4*5 + 4*5^2 + 4*5^3 + O(5^4)], Power Series Ring in x over 5-adic Field with capped relative precision 4)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1 + O(5^4), 3 + O(5^4), 3 + O(5^4)], Power Series Ring in z over 5-adic Field with capped relative precision 4)
+  compose O :: ([1 + O(5^4), 3 + O(5^4), 3 + O(5^4)], Power Series Ring in z over 5-adic Field with capped relative precision 4)
+QQ, ZZ[a] :: (([3, 4], Power Series Ring in x over Univariate Polynomial Ring in a over Rational Field), [-1, 2], ([2, 7, 3], Power Series Ring in x over Univariate Polynomial Ring in a over Rational Field))
+  / :: ([1, 2, -2], Power Series Ring in x over Univariate Polynomial Ring in a over Rational Field)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1, 3, 3], Power Series Ring in z over Univariate Polynomial Ring in a over Rational Field)
+  compose O :: ([1, 3, 3], Power Series Ring in z over Univariate Polynomial Ring in a over Rational Field)
+QQ, QQ[a] :: (([3, 4], Power Series Ring in x over Univariate Polynomial Ring in a over Rational Field), [-1, 2], ([2, 7, 3], Power Series Ring in x over Univariate Polynomial Ring in a over Rational Field))
+  / :: ([1, 2, -2], Power Series Ring in x over Univariate Polynomial Ring in a over Rational Field)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1, 3, 3], Power Series Ring in z over Univariate Polynomial Ring in a over Rational Field)
+  compose O :: ([1, 3, 3], Power Series Ring in z over Univariate Polynomial Ring in a over Rational Field)
+QQ, QQ[c] :: (([3, 4], Power Series Ring in x over Univariate Polynomial Ring in c over Rational Field), [-1, 2], ([2, 7, 3], Power Series Ring in x over Univariate Polynomial Ring in c over Rational Field))
+  / :: ([1, 2, -2], Power Series Ring in x over Univariate Polynomial Ring in c over Rational Field)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1, 3, 3], Power Series Ring in z over Univariate Polynomial Ring in c over Rational Field)
+  compose O :: ([1, 3, 3], Power Series Ring in z over Univariate Polynomial Ring in c over Rational Field)
+QQ, GF7[a] :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+QQ, Qa :: (([3, 4], Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in a over Rational Field), [-1, 2], ([2, 7, 3], Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in a over Rational Field))
+  / :: ([1, 2, -2], Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in a over Rational Field)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1, 3, 3], Power Series Ring in z over Fraction Field of Univariate Polynomial Ring in a over Rational Field)
+  compose O :: ([1, 3, 3], Power Series Ring in z over Fraction Field of Univariate Polynomial Ring in a over Rational Field)
+GF7, ZZ :: (([3, 4], Power Series Ring in x over Finite Field of size 7), [6, 2], ([2, 0, 3], Power Series Ring in x over Finite Field of size 7))
+  / :: ([1, 2, 5], Power Series Ring in x over Finite Field of size 7)
+  == :: (True, False, False, True, False, True)
+  compose :: ([1, 3, 3], Power Series Ring in z over Finite Field of size 7)
+  compose O :: ([1, 3, 3], Power Series Ring in z over Finite Field of size 7)
+  Laurent :: ([1, 0, 1], Laurent Series Ring in x over Finite Field of size 7)
+GF7, QQ :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+  Laurent :: TypeError
+GF7, F49 :: (([3, 4], Power Series Ring in x over Finite Field in b of size 7^2), [6, 2], ([2, 0, 3], Power Series Ring in x over Finite Field in b of size 7^2))
+  / :: ([1, 2, 5], Power Series Ring in x over Finite Field in b of size 7^2)
+  == :: (True, False, False, True, False, True)
+  compose :: ([1, 3, 3], Power Series Ring in z over Finite Field in b of size 7^2)
+  compose O :: ([1, 3, 3], Power Series Ring in z over Finite Field in b of size 7^2)
+  Laurent :: ([1, 0, 1], Laurent Series Ring in x over Finite Field in b of size 7^2)
+GF7, GF5 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+  Laurent :: TypeError
+GF7, Z6 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+  Laurent :: TypeError
+GF7, Z4 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+  Laurent :: TypeError
+GF7, RR :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+  Laurent :: TypeError
+GF7, R100 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+  Laurent :: TypeError
+GF7, CC :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+  Laurent :: TypeError
+GF7, RDF :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+  Laurent :: TypeError
+GF7, CDF :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+  Laurent :: TypeError
+GF7, AA :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+  Laurent :: TypeError
+GF7, QQbar :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+  Laurent :: TypeError
+GF7, NF :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+  Laurent :: TypeError
+GF7, Q5 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+  Laurent :: TypeError
+GF7, Z5 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+  Laurent :: TypeError
+GF7, ZZ[a] :: (([3, 4], Power Series Ring in x over Univariate Polynomial Ring in a over Finite Field of size 7), [6, 2], ([2, 0, 3], Power Series Ring in x over Univariate Polynomial Ring in a over Finite Field of size 7))
+  / :: ([1, 2, 5], Power Series Ring in x over Univariate Polynomial Ring in a over Finite Field of size 7)
+  == :: (True, False, False, True, False, True)
+  compose :: ([1, 3, 3], Power Series Ring in z over Univariate Polynomial Ring in a over Finite Field of size 7)
+  compose O :: ([1, 3, 3], Power Series Ring in z over Univariate Polynomial Ring in a over Finite Field of size 7)
+  Laurent :: TypeError
+GF7, QQ[a] :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+  Laurent :: TypeError
+GF7, QQ[c] :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+  Laurent :: TypeError
+GF7, GF7[a] :: (([3, 4], Power Series Ring in x over Univariate Polynomial Ring in a over Finite Field of size 7), [6, 2], ([2, 0, 3], Power Series Ring in x over Univariate Polynomial Ring in a over Finite Field of size 7))
+  / :: ([1, 2, 5], Power Series Ring in x over Univariate Polynomial Ring in a over Finite Field of size 7)
+  == :: (True, False, False, True, False, True)
+  compose :: ([1, 3, 3], Power Series Ring in z over Univariate Polynomial Ring in a over Finite Field of size 7)
+  compose O :: ([1, 3, 3], Power Series Ring in z over Univariate Polynomial Ring in a over Finite Field of size 7)
+  Laurent :: ([1, 0, 1], Laurent Series Ring in x over Univariate Polynomial Ring in a over Finite Field of size 7)
+GF7, Qa :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+  Laurent :: TypeError
+F49, ZZ :: (([3, 4], Power Series Ring in x over Finite Field in b of size 7^2), [6, 2], ([2, 0, 3], Power Series Ring in x over Finite Field in b of size 7^2))
+  / :: ([1, 2, 5], Power Series Ring in x over Finite Field in b of size 7^2)
+  == :: (True, False, False, True, False, True)
+  compose :: ([1, 3, 3], Power Series Ring in z over Finite Field in b of size 7^2)
+  compose O :: ([1, 3, 3], Power Series Ring in z over Finite Field in b of size 7^2)
+F49, QQ :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+F49, GF7 :: (([3, 4], Power Series Ring in x over Finite Field in b of size 7^2), [6, 2], ([2, 0, 3], Power Series Ring in x over Finite Field in b of size 7^2))
+  / :: ([1, 2, 5], Power Series Ring in x over Finite Field in b of size 7^2)
+  == :: (True, False, False, True, False, True)
+  compose :: ([1, 3, 3], Power Series Ring in z over Finite Field in b of size 7^2)
+  compose O :: ([1, 3, 3], Power Series Ring in z over Finite Field in b of size 7^2)
+F49, GF5 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+F49, Z6 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+F49, Z4 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+F49, RR :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+F49, R100 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+F49, CC :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+F49, RDF :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+F49, CDF :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+F49, AA :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+F49, QQbar :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+F49, NF :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+F49, Q5 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+F49, Z5 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+F49, ZZ[a] :: (([3, 4], Power Series Ring in x over Univariate Polynomial Ring in a over Finite Field in b of size 7^2), [6, 2], ([2, 0, 3], Power Series Ring in x over Univariate Polynomial Ring in a over Finite Field in b of size 7^2))
+  / :: ([1, 2, 5], Power Series Ring in x over Univariate Polynomial Ring in a over Finite Field in b of size 7^2)
+  == :: (True, False, False, True, False, True)
+  compose :: ([1, 3, 3], Power Series Ring in z over Univariate Polynomial Ring in a over Finite Field in b of size 7^2)
+  compose O :: ([1, 3, 3], Power Series Ring in z over Univariate Polynomial Ring in a over Finite Field in b of size 7^2)
+F49, QQ[a] :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+F49, QQ[c] :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+F49, GF7[a] :: (([3, 4], Power Series Ring in x over Univariate Polynomial Ring in a over Finite Field in b of size 7^2), [6, 2], ([2, 0, 3], Power Series Ring in x over Univariate Polynomial Ring in a over Finite Field in b of size 7^2))
+  / :: ([1, 2, 5], Power Series Ring in x over Univariate Polynomial Ring in a over Finite Field in b of size 7^2)
+  == :: (True, False, False, True, False, True)
+  compose :: ([1, 3, 3], Power Series Ring in z over Univariate Polynomial Ring in a over Finite Field in b of size 7^2)
+  compose O :: ([1, 3, 3], Power Series Ring in z over Univariate Polynomial Ring in a over Finite Field in b of size 7^2)
+F49, Qa :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+GF5, ZZ :: (([3, 4], Power Series Ring in x over Finite Field of size 5), [4, 2], ([2, 2, 3], Power Series Ring in x over Finite Field of size 5))
+  / :: ([1, 2, 3], Power Series Ring in x over Finite Field of size 5)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1, 3, 3], Power Series Ring in z over Finite Field of size 5)
+  compose O :: ([1, 3, 3], Power Series Ring in z over Finite Field of size 5)
+GF5, QQ :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+GF5, GF7 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+GF5, F49 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+GF5, Z6 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+GF5, Z4 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+GF5, RR :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+GF5, R100 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+GF5, CC :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+GF5, RDF :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+GF5, CDF :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+GF5, AA :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+GF5, QQbar :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+GF5, NF :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+GF5, Q5 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+GF5, Z5 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+GF5, ZZ[a] :: (([3, 4], Power Series Ring in x over Univariate Polynomial Ring in a over Finite Field of size 5), [4, 2], ([2, 2, 3], Power Series Ring in x over Univariate Polynomial Ring in a over Finite Field of size 5))
+  / :: ([1, 2, 3], Power Series Ring in x over Univariate Polynomial Ring in a over Finite Field of size 5)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1, 3, 3], Power Series Ring in z over Univariate Polynomial Ring in a over Finite Field of size 5)
+  compose O :: ([1, 3, 3], Power Series Ring in z over Univariate Polynomial Ring in a over Finite Field of size 5)
+GF5, QQ[a] :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+GF5, QQ[c] :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+GF5, GF7[a] :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+GF5, Qa :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Z6, ZZ :: (([3, 4], Power Series Ring in x over Ring of integers modulo 6), [5, 2], ([2, 1, 3], Power Series Ring in x over Ring of integers modulo 6))
+  / :: ([1, 2, 4], Power Series Ring in x over Ring of integers modulo 6)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1, 3, 3], Power Series Ring in z over Ring of integers modulo 6)
+  compose O :: ([1, 3, 3], Power Series Ring in z over Ring of integers modulo 6)
+Z6, QQ :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Z6, GF7 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Z6, F49 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Z6, GF5 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Z6, Z4 :: (([1], Power Series Ring in x over Ring of integers modulo 2), [1], ([0, 1, 1], Power Series Ring in x over Ring of integers modulo 2))
+  / :: ([1], Power Series Ring in x over Ring of integers modulo 2)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1, 1, 1], Power Series Ring in z over Ring of integers modulo 2)
+  compose O :: ([1, 1, 1], Power Series Ring in z over Ring of integers modulo 2)
+Z6, RR :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Z6, R100 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Z6, CC :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Z6, RDF :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Z6, CDF :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Z6, AA :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Z6, QQbar :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Z6, NF :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Z6, Q5 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Z6, Z5 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Z4, ZZ :: (([3], Power Series Ring in x over Ring of integers modulo 4), [3, 2], ([2, 3, 3], Power Series Ring in x over Ring of integers modulo 4))
+  / :: ([1, 2, 2], Power Series Ring in x over Ring of integers modulo 4)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1, 3, 3], Power Series Ring in z over Ring of integers modulo 4)
+  compose O :: ([1, 3, 3], Power Series Ring in z over Ring of integers modulo 4)
+Z4, QQ :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Z4, GF7 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Z4, F49 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Z4, GF5 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Z4, Z6 :: (([1], Power Series Ring in x over Ring of integers modulo 2), [1], ([0, 1, 1], Power Series Ring in x over Ring of integers modulo 2))
+  / :: ([1], Power Series Ring in x over Ring of integers modulo 2)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1, 1, 1], Power Series Ring in z over Ring of integers modulo 2)
+  compose O :: ([1, 1, 1], Power Series Ring in z over Ring of integers modulo 2)
+Z4, RR :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Z4, R100 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Z4, CC :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Z4, RDF :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Z4, CDF :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Z4, AA :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Z4, QQbar :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Z4, NF :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Z4, Q5 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Z4, Z5 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+RR, ZZ :: (([3.00000000000000, 4.00000000000000], Power Series Ring in x over Real Field with 53 bits of precision), [-1.00000000000000, 2.00000000000000], ([2.00000000000000, 7.00000000000000, 3.00000000000000], Power Series Ring in x over Real Field with 53 bits of precision))
+  / :: ([1.00000000000000, 2.00000000000000, -2.00000000000000], Power Series Ring in x over Real Field with 53 bits of precision)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1.00000000000000, 3.00000000000000, 3.00000000000000], Power Series Ring in z over Real Field with 53 bits of precision)
+  compose O :: ([1.00000000000000, 3.00000000000000, 3.00000000000000], Power Series Ring in z over Real Field with 53 bits of precision)
+RR, QQ :: (([3.00000000000000, 4.00000000000000], Power Series Ring in x over Real Field with 53 bits of precision), [-1.00000000000000, 2.00000000000000], ([2.00000000000000, 7.00000000000000, 3.00000000000000], Power Series Ring in x over Real Field with 53 bits of precision))
+  / :: ([1.00000000000000, 2.00000000000000, -2.00000000000000], Power Series Ring in x over Real Field with 53 bits of precision)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1.00000000000000, 3.00000000000000, 3.00000000000000], Power Series Ring in z over Real Field with 53 bits of precision)
+  compose O :: ([1.00000000000000, 3.00000000000000, 3.00000000000000], Power Series Ring in z over Real Field with 53 bits of precision)
+RR, GF7 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+RR, F49 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+RR, GF5 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+RR, Z6 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+RR, Z4 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+RR, R100 :: (([3.00000000000000, 4.00000000000000], Power Series Ring in x over Real Field with 53 bits of precision), [-1.00000000000000, 2.00000000000000], ([2.00000000000000, 7.00000000000000, 3.00000000000000], Power Series Ring in x over Real Field with 53 bits of precision))
+  / :: ([1.00000000000000, 2.00000000000000, -2.00000000000000], Power Series Ring in x over Real Field with 53 bits of precision)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1.00000000000000, 3.00000000000000, 3.00000000000000], Power Series Ring in z over Real Field with 53 bits of precision)
+  compose O :: ([1.00000000000000, 3.00000000000000, 3.00000000000000], Power Series Ring in z over Real Field with 53 bits of precision)
+RR, CC :: (([3.00000000000000, 4.00000000000000], Power Series Ring in x over Complex Field with 53 bits of precision), [-1.00000000000000, 2.00000000000000], ([2.00000000000000, 7.00000000000000, 3.00000000000000], Power Series Ring in x over Complex Field with 53 bits of precision))
+  / :: ([1.00000000000000, 2.00000000000000, -2.00000000000000], Power Series Ring in x over Complex Field with 53 bits of precision)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1.00000000000000, 3.00000000000000, 3.00000000000000], Power Series Ring in z over Complex Field with 53 bits of precision)
+  compose O :: ([1.00000000000000, 3.00000000000000, 3.00000000000000], Power Series Ring in z over Complex Field with 53 bits of precision)
+RR, RDF :: (([3.00000000000000, 4.00000000000000], Power Series Ring in x over Real Field with 53 bits of precision), [-1.00000000000000, 2.00000000000000], ([2.00000000000000, 7.00000000000000, 3.00000000000000], Power Series Ring in x over Real Field with 53 bits of precision))
+  / :: ([1.00000000000000, 2.00000000000000, -2.00000000000000], Power Series Ring in x over Real Field with 53 bits of precision)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1.0, 3.0, 3.0], Power Series Ring in z over Real Double Field)
+  compose O :: ([1.0, 3.0, 3.0], Power Series Ring in z over Real Double Field)
+RR, CDF :: (([3.0, 4.0], Power Series Ring in x over Complex Double Field), [-1.0, 2.0], ([2.0, 7.0, 3.0], Power Series Ring in x over Complex Double Field))
+  / :: ([1.0, 2.0, -2.0], Power Series Ring in x over Complex Double Field)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1.0, 3.0, 3.0], Power Series Ring in z over Complex Double Field)
+  compose O :: ([1.0, 3.0, 3.0], Power Series Ring in z over Complex Double Field)
+RR, Q5 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+RR, Z5 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+RR, ZZ[a] :: (([3.00000000000000, 4.00000000000000], Power Series Ring in x over Univariate Polynomial Ring in a over Real Field with 53 bits of precision), [-1.00000000000000, 2.00000000000000], ([2.00000000000000, 7.00000000000000, 3.00000000000000], Power Series Ring in x over Univariate Polynomial Ring in a over Real Field with 53 bits of precision))
+  / :: ([1.00000000000000, 2.00000000000000, -2.00000000000000], Power Series Ring in x over Univariate Polynomial Ring in a over Real Field with 53 bits of precision)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1.00000000000000, 3.00000000000000, 3.00000000000000], Power Series Ring in z over Univariate Polynomial Ring in a over Real Field with 53 bits of precision)
+  compose O :: ([1.00000000000000, 3.00000000000000, 3.00000000000000], Power Series Ring in z over Univariate Polynomial Ring in a over Real Field with 53 bits of precision)
+RR, QQ[a] :: (([3.00000000000000, 4.00000000000000], Power Series Ring in x over Univariate Polynomial Ring in a over Real Field with 53 bits of precision), [-1.00000000000000, 2.00000000000000], ([2.00000000000000, 7.00000000000000, 3.00000000000000], Power Series Ring in x over Univariate Polynomial Ring in a over Real Field with 53 bits of precision))
+  / :: ([1.00000000000000, 2.00000000000000, -2.00000000000000], Power Series Ring in x over Univariate Polynomial Ring in a over Real Field with 53 bits of precision)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1.00000000000000, 3.00000000000000, 3.00000000000000], Power Series Ring in z over Univariate Polynomial Ring in a over Real Field with 53 bits of precision)
+  compose O :: ([1.00000000000000, 3.00000000000000, 3.00000000000000], Power Series Ring in z over Univariate Polynomial Ring in a over Real Field with 53 bits of precision)
+RR, QQ[c] :: (([3.00000000000000, 4.00000000000000], Power Series Ring in x over Univariate Polynomial Ring in c over Real Field with 53 bits of precision), [-1.00000000000000, 2.00000000000000], ([2.00000000000000, 7.00000000000000, 3.00000000000000], Power Series Ring in x over Univariate Polynomial Ring in c over Real Field with 53 bits of precision))
+  / :: ([1.00000000000000, 2.00000000000000, -2.00000000000000], Power Series Ring in x over Univariate Polynomial Ring in c over Real Field with 53 bits of precision)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1.00000000000000, 3.00000000000000, 3.00000000000000], Power Series Ring in z over Univariate Polynomial Ring in c over Real Field with 53 bits of precision)
+  compose O :: ([1.00000000000000, 3.00000000000000, 3.00000000000000], Power Series Ring in z over Univariate Polynomial Ring in c over Real Field with 53 bits of precision)
+RR, GF7[a] :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+R100, ZZ :: (([3.0000000000000000000000000000, 4.0000000000000000000000000000], Power Series Ring in x over Real Field with 100 bits of precision), [-1.0000000000000000000000000000, 2.0000000000000000000000000000], ([2.0000000000000000000000000000, 7.0000000000000000000000000000, 3.0000000000000000000000000000], Power Series Ring in x over Real Field with 100 bits of precision))
+  / :: ([1.0000000000000000000000000000, 2.0000000000000000000000000000, -2.0000000000000000000000000000], Power Series Ring in x over Real Field with 100 bits of precision)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1.0000000000000000000000000000, 3.0000000000000000000000000000, 3.0000000000000000000000000000], Power Series Ring in z over Real Field with 100 bits of precision)
+  compose O :: ([1.0000000000000000000000000000, 3.0000000000000000000000000000, 3.0000000000000000000000000000], Power Series Ring in z over Real Field with 100 bits of precision)
+R100, QQ :: (([3.0000000000000000000000000000, 4.0000000000000000000000000000], Power Series Ring in x over Real Field with 100 bits of precision), [-1.0000000000000000000000000000, 2.0000000000000000000000000000], ([2.0000000000000000000000000000, 7.0000000000000000000000000000, 3.0000000000000000000000000000], Power Series Ring in x over Real Field with 100 bits of precision))
+  / :: ([1.0000000000000000000000000000, 2.0000000000000000000000000000, -2.0000000000000000000000000000], Power Series Ring in x over Real Field with 100 bits of precision)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1.0000000000000000000000000000, 3.0000000000000000000000000000, 3.0000000000000000000000000000], Power Series Ring in z over Real Field with 100 bits of precision)
+  compose O :: ([1.0000000000000000000000000000, 3.0000000000000000000000000000, 3.0000000000000000000000000000], Power Series Ring in z over Real Field with 100 bits of precision)
+R100, GF7 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+R100, F49 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+R100, GF5 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+R100, Z6 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+R100, Z4 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+R100, RR :: (([3.00000000000000, 4.00000000000000], Power Series Ring in x over Real Field with 53 bits of precision), [-1.00000000000000, 2.00000000000000], ([2.00000000000000, 7.00000000000000, 3.00000000000000], Power Series Ring in x over Real Field with 53 bits of precision))
+  / :: ([1.00000000000000, 2.00000000000000, -2.00000000000000], Power Series Ring in x over Real Field with 53 bits of precision)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1.00000000000000, 3.00000000000000, 3.00000000000000], Power Series Ring in z over Real Field with 53 bits of precision)
+  compose O :: ([1.00000000000000, 3.00000000000000, 3.00000000000000], Power Series Ring in z over Real Field with 53 bits of precision)
+R100, CC :: (([3.00000000000000, 4.00000000000000], Power Series Ring in x over Complex Field with 53 bits of precision), [-1.00000000000000, 2.00000000000000], ([2.00000000000000, 7.00000000000000, 3.00000000000000], Power Series Ring in x over Complex Field with 53 bits of precision))
+  / :: ([1.00000000000000, 2.00000000000000, -2.00000000000000], Power Series Ring in x over Complex Field with 53 bits of precision)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1.00000000000000, 3.00000000000000, 3.00000000000000], Power Series Ring in z over Complex Field with 53 bits of precision)
+  compose O :: ([1.00000000000000, 3.00000000000000, 3.00000000000000], Power Series Ring in z over Complex Field with 53 bits of precision)
+R100, RDF :: (([3.0, 4.0], Power Series Ring in x over Real Double Field), [-1.0, 2.0], ([2.0, 7.0, 3.0], Power Series Ring in x over Real Double Field))
+  / :: ([1.0, 2.0, -2.0], Power Series Ring in x over Real Double Field)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1.0, 3.0, 3.0], Power Series Ring in z over Real Double Field)
+  compose O :: ([1.0, 3.0, 3.0], Power Series Ring in z over Real Double Field)
+R100, CDF :: (([3.0, 4.0], Power Series Ring in x over Complex Double Field), [-1.0, 2.0], ([2.0, 7.0, 3.0], Power Series Ring in x over Complex Double Field))
+  / :: ([1.0, 2.0, -2.0], Power Series Ring in x over Complex Double Field)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1.0, 3.0, 3.0], Power Series Ring in z over Complex Double Field)
+  compose O :: ([1.0, 3.0, 3.0], Power Series Ring in z over Complex Double Field)
+R100, Q5 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+R100, Z5 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+R100, ZZ[a] :: (([3.0000000000000000000000000000, 4.0000000000000000000000000000], Power Series Ring in x over Univariate Polynomial Ring in a over Real Field with 100 bits of precision), [-1.0000000000000000000000000000, 2.0000000000000000000000000000], ([2.0000000000000000000000000000, 7.0000000000000000000000000000, 3.0000000000000000000000000000], Power Series Ring in x over Univariate Polynomial Ring in a over Real Field with 100 bits of precision))
+  / :: ([1.0000000000000000000000000000, 2.0000000000000000000000000000, -2.0000000000000000000000000000], Power Series Ring in x over Univariate Polynomial Ring in a over Real Field with 100 bits of precision)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1.0000000000000000000000000000, 3.0000000000000000000000000000, 3.0000000000000000000000000000], Power Series Ring in z over Univariate Polynomial Ring in a over Real Field with 100 bits of precision)
+  compose O :: ([1.0000000000000000000000000000, 3.0000000000000000000000000000, 3.0000000000000000000000000000], Power Series Ring in z over Univariate Polynomial Ring in a over Real Field with 100 bits of precision)
+R100, QQ[a] :: (([3.0000000000000000000000000000, 4.0000000000000000000000000000], Power Series Ring in x over Univariate Polynomial Ring in a over Real Field with 100 bits of precision), [-1.0000000000000000000000000000, 2.0000000000000000000000000000], ([2.0000000000000000000000000000, 7.0000000000000000000000000000, 3.0000000000000000000000000000], Power Series Ring in x over Univariate Polynomial Ring in a over Real Field with 100 bits of precision))
+  / :: ([1.0000000000000000000000000000, 2.0000000000000000000000000000, -2.0000000000000000000000000000], Power Series Ring in x over Univariate Polynomial Ring in a over Real Field with 100 bits of precision)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1.0000000000000000000000000000, 3.0000000000000000000000000000, 3.0000000000000000000000000000], Power Series Ring in z over Univariate Polynomial Ring in a over Real Field with 100 bits of precision)
+  compose O :: ([1.0000000000000000000000000000, 3.0000000000000000000000000000, 3.0000000000000000000000000000], Power Series Ring in z over Univariate Polynomial Ring in a over Real Field with 100 bits of precision)
+R100, QQ[c] :: (([3.0000000000000000000000000000, 4.0000000000000000000000000000], Power Series Ring in x over Univariate Polynomial Ring in c over Real Field with 100 bits of precision), [-1.0000000000000000000000000000, 2.0000000000000000000000000000], ([2.0000000000000000000000000000, 7.0000000000000000000000000000, 3.0000000000000000000000000000], Power Series Ring in x over Univariate Polynomial Ring in c over Real Field with 100 bits of precision))
+  / :: ([1.0000000000000000000000000000, 2.0000000000000000000000000000, -2.0000000000000000000000000000], Power Series Ring in x over Univariate Polynomial Ring in c over Real Field with 100 bits of precision)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1.0000000000000000000000000000, 3.0000000000000000000000000000, 3.0000000000000000000000000000], Power Series Ring in z over Univariate Polynomial Ring in c over Real Field with 100 bits of precision)
+  compose O :: ([1.0000000000000000000000000000, 3.0000000000000000000000000000, 3.0000000000000000000000000000], Power Series Ring in z over Univariate Polynomial Ring in c over Real Field with 100 bits of precision)
+R100, GF7[a] :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+CC, ZZ :: (([3.00000000000000, 4.00000000000000], Power Series Ring in x over Complex Field with 53 bits of precision), [-1.00000000000000, 2.00000000000000], ([2.00000000000000, 7.00000000000000, 3.00000000000000], Power Series Ring in x over Complex Field with 53 bits of precision))
+  / :: ([1.00000000000000, 2.00000000000000, -2.00000000000000], Power Series Ring in x over Complex Field with 53 bits of precision)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1.00000000000000, 3.00000000000000, 3.00000000000000], Power Series Ring in z over Complex Field with 53 bits of precision)
+  compose O :: ([1.00000000000000, 3.00000000000000, 3.00000000000000], Power Series Ring in z over Complex Field with 53 bits of precision)
+CC, QQ :: (([3.00000000000000, 4.00000000000000], Power Series Ring in x over Complex Field with 53 bits of precision), [-1.00000000000000, 2.00000000000000], ([2.00000000000000, 7.00000000000000, 3.00000000000000], Power Series Ring in x over Complex Field with 53 bits of precision))
+  / :: ([1.00000000000000, 2.00000000000000, -2.00000000000000], Power Series Ring in x over Complex Field with 53 bits of precision)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1.00000000000000, 3.00000000000000, 3.00000000000000], Power Series Ring in z over Complex Field with 53 bits of precision)
+  compose O :: ([1.00000000000000, 3.00000000000000, 3.00000000000000], Power Series Ring in z over Complex Field with 53 bits of precision)
+CC, GF7 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+CC, F49 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+CC, GF5 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+CC, Z6 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+CC, Z4 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+CC, RR :: (([3.00000000000000, 4.00000000000000], Power Series Ring in x over Complex Field with 53 bits of precision), [-1.00000000000000, 2.00000000000000], ([2.00000000000000, 7.00000000000000, 3.00000000000000], Power Series Ring in x over Complex Field with 53 bits of precision))
+  / :: ([1.00000000000000, 2.00000000000000, -2.00000000000000], Power Series Ring in x over Complex Field with 53 bits of precision)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1.00000000000000, 3.00000000000000, 3.00000000000000], Power Series Ring in z over Complex Field with 53 bits of precision)
+  compose O :: ([1.00000000000000, 3.00000000000000, 3.00000000000000], Power Series Ring in z over Complex Field with 53 bits of precision)
+CC, R100 :: (([3.00000000000000, 4.00000000000000], Power Series Ring in x over Complex Field with 53 bits of precision), [-1.00000000000000, 2.00000000000000], ([2.00000000000000, 7.00000000000000, 3.00000000000000], Power Series Ring in x over Complex Field with 53 bits of precision))
+  / :: ([1.00000000000000, 2.00000000000000, -2.00000000000000], Power Series Ring in x over Complex Field with 53 bits of precision)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1.00000000000000, 3.00000000000000, 3.00000000000000], Power Series Ring in z over Complex Field with 53 bits of precision)
+  compose O :: ([1.00000000000000, 3.00000000000000, 3.00000000000000], Power Series Ring in z over Complex Field with 53 bits of precision)
+CC, RDF :: (([3.00000000000000, 4.00000000000000], Power Series Ring in x over Complex Field with 53 bits of precision), [-1.00000000000000, 2.00000000000000], ([2.00000000000000, 7.00000000000000, 3.00000000000000], Power Series Ring in x over Complex Field with 53 bits of precision))
+  / :: ([1.00000000000000, 2.00000000000000, -2.00000000000000], Power Series Ring in x over Complex Field with 53 bits of precision)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1.00000000000000, 3.00000000000000, 3.00000000000000], Power Series Ring in z over Complex Field with 53 bits of precision)
+  compose O :: ([1.00000000000000, 3.00000000000000, 3.00000000000000], Power Series Ring in z over Complex Field with 53 bits of precision)
+CC, CDF :: (([3.00000000000000, 4.00000000000000], Power Series Ring in x over Complex Field with 53 bits of precision), [-1.00000000000000, 2.00000000000000], ([2.00000000000000, 7.00000000000000, 3.00000000000000], Power Series Ring in x over Complex Field with 53 bits of precision))
+  / :: ([1.00000000000000, 2.00000000000000, -2.00000000000000], Power Series Ring in x over Complex Field with 53 bits of precision)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1.0, 3.0, 3.0], Power Series Ring in z over Complex Double Field)
+  compose O :: ([1.0, 3.0, 3.0], Power Series Ring in z over Complex Double Field)
+CC, Q5 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+CC, Z5 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+CC, ZZ[a] :: (([3.00000000000000, 4.00000000000000], Power Series Ring in x over Univariate Polynomial Ring in a over Complex Field with 53 bits of precision), [-1.00000000000000, 2.00000000000000], ([2.00000000000000, 7.00000000000000, 3.00000000000000], Power Series Ring in x over Univariate Polynomial Ring in a over Complex Field with 53 bits of precision))
+  / :: ([1.00000000000000, 2.00000000000000, -2.00000000000000], Power Series Ring in x over Univariate Polynomial Ring in a over Complex Field with 53 bits of precision)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1.00000000000000, 3.00000000000000, 3.00000000000000], Power Series Ring in z over Univariate Polynomial Ring in a over Complex Field with 53 bits of precision)
+  compose O :: ([1.00000000000000, 3.00000000000000, 3.00000000000000], Power Series Ring in z over Univariate Polynomial Ring in a over Complex Field with 53 bits of precision)
+CC, QQ[a] :: (([3.00000000000000, 4.00000000000000], Power Series Ring in x over Univariate Polynomial Ring in a over Complex Field with 53 bits of precision), [-1.00000000000000, 2.00000000000000], ([2.00000000000000, 7.00000000000000, 3.00000000000000], Power Series Ring in x over Univariate Polynomial Ring in a over Complex Field with 53 bits of precision))
+  / :: ([1.00000000000000, 2.00000000000000, -2.00000000000000], Power Series Ring in x over Univariate Polynomial Ring in a over Complex Field with 53 bits of precision)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1.00000000000000, 3.00000000000000, 3.00000000000000], Power Series Ring in z over Univariate Polynomial Ring in a over Complex Field with 53 bits of precision)
+  compose O :: ([1.00000000000000, 3.00000000000000, 3.00000000000000], Power Series Ring in z over Univariate Polynomial Ring in a over Complex Field with 53 bits of precision)
+CC, QQ[c] :: (([3.00000000000000, 4.00000000000000], Power Series Ring in x over Univariate Polynomial Ring in c over Complex Field with 53 bits of precision), [-1.00000000000000, 2.00000000000000], ([2.00000000000000, 7.00000000000000, 3.00000000000000], Power Series Ring in x over Univariate Polynomial Ring in c over Complex Field with 53 bits of precision))
+  / :: ([1.00000000000000, 2.00000000000000, -2.00000000000000], Power Series Ring in x over Univariate Polynomial Ring in c over Complex Field with 53 bits of precision)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1.00000000000000, 3.00000000000000, 3.00000000000000], Power Series Ring in z over Univariate Polynomial Ring in c over Complex Field with 53 bits of precision)
+  compose O :: ([1.00000000000000, 3.00000000000000, 3.00000000000000], Power Series Ring in z over Univariate Polynomial Ring in c over Complex Field with 53 bits of precision)
+CC, GF7[a] :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+RDF, ZZ :: (([3.0, 4.0], Power Series Ring in x over Real Double Field), [-1.0, 2.0], ([2.0, 7.0, 3.0], Power Series Ring in x over Real Double Field))
+  / :: ([1.0, 2.0, -2.0], Power Series Ring in x over Real Double Field)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1.0, 3.0, 3.0], Power Series Ring in z over Real Double Field)
+  compose O :: ([1.0, 3.0, 3.0], Power Series Ring in z over Real Double Field)
+RDF, QQ :: (([3.0, 4.0], Power Series Ring in x over Real Double Field), [-1.0, 2.0], ([2.0, 7.0, 3.0], Power Series Ring in x over Real Double Field))
+  / :: ([1.0, 2.0, -2.0], Power Series Ring in x over Real Double Field)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1.0, 3.0, 3.0], Power Series Ring in z over Real Double Field)
+  compose O :: ([1.0, 3.0, 3.0], Power Series Ring in z over Real Double Field)
+RDF, GF7 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+RDF, F49 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+RDF, GF5 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+RDF, Z6 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+RDF, Z4 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+RDF, RR :: (([3.0, 4.0], Power Series Ring in x over Real Double Field), [-1.0, 2.0], ([2.0, 7.0, 3.0], Power Series Ring in x over Real Double Field))
+  / :: ([1.0, 2.0, -2.0], Power Series Ring in x over Real Double Field)
+  == :: (True, False, False, False, False, True)
+RDF, R100 :: (([3.0, 4.0], Power Series Ring in x over Real Double Field), [-1.0, 2.0], ([2.0, 7.0, 3.0], Power Series Ring in x over Real Double Field))
+  / :: ([1.0, 2.0, -2.0], Power Series Ring in x over Real Double Field)
+  == :: (True, False, False, False, False, True)
+RDF, CC :: (([3.00000000000000, 4.00000000000000], Power Series Ring in x over Complex Field with 53 bits of precision), [-1.00000000000000, 2.00000000000000], ([2.00000000000000, 7.00000000000000, 3.00000000000000], Power Series Ring in x over Complex Field with 53 bits of precision))
+  / :: ([1.00000000000000, 2.00000000000000, -2.00000000000000], Power Series Ring in x over Complex Field with 53 bits of precision)
+  == :: (True, False, False, False, False, True)
+RDF, CDF :: (([3.0, 4.0], Power Series Ring in x over Complex Double Field), [-1.0, 2.0], ([2.0, 7.0, 3.0], Power Series Ring in x over Complex Double Field))
+  / :: ([1.0, 2.0, -2.0], Power Series Ring in x over Complex Double Field)
+  == :: (True, False, False, False, False, True)
+RDF, Q5 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+RDF, Z5 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+RDF, ZZ[a] :: (([3.0, 4.0], Power Series Ring in x over Univariate Polynomial Ring in a over Real Double Field), [-1.0, 2.0], ([2.0, 7.0, 3.0], Power Series Ring in x over Univariate Polynomial Ring in a over Real Double Field))
+  / :: ([1.0, 2.0, -2.0], Power Series Ring in x over Univariate Polynomial Ring in a over Real Double Field)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1.0, 3.0, 3.0], Power Series Ring in z over Univariate Polynomial Ring in a over Real Double Field)
+  compose O :: ([1.0, 3.0, 3.0], Power Series Ring in z over Univariate Polynomial Ring in a over Real Double Field)
+RDF, QQ[a] :: (([3.0, 4.0], Power Series Ring in x over Univariate Polynomial Ring in a over Real Double Field), [-1.0, 2.0], ([2.0, 7.0, 3.0], Power Series Ring in x over Univariate Polynomial Ring in a over Real Double Field))
+  / :: ([1.0, 2.0, -2.0], Power Series Ring in x over Univariate Polynomial Ring in a over Real Double Field)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1.0, 3.0, 3.0], Power Series Ring in z over Univariate Polynomial Ring in a over Real Double Field)
+  compose O :: ([1.0, 3.0, 3.0], Power Series Ring in z over Univariate Polynomial Ring in a over Real Double Field)
+RDF, QQ[c] :: (([3.0, 4.0], Power Series Ring in x over Univariate Polynomial Ring in c over Real Double Field), [-1.0, 2.0], ([2.0, 7.0, 3.0], Power Series Ring in x over Univariate Polynomial Ring in c over Real Double Field))
+  / :: ([1.0, 2.0, -2.0], Power Series Ring in x over Univariate Polynomial Ring in c over Real Double Field)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1.0, 3.0, 3.0], Power Series Ring in z over Univariate Polynomial Ring in c over Real Double Field)
+  compose O :: ([1.0, 3.0, 3.0], Power Series Ring in z over Univariate Polynomial Ring in c over Real Double Field)
+RDF, GF7[a] :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+CDF, ZZ :: (([3.0, 4.0], Power Series Ring in x over Complex Double Field), [-1.0, 2.0], ([2.0, 7.0, 3.0], Power Series Ring in x over Complex Double Field))
+  / :: ([1.0, 2.0, -2.0], Power Series Ring in x over Complex Double Field)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1.0, 3.0, 3.0], Power Series Ring in z over Complex Double Field)
+  compose O :: ([1.0, 3.0, 3.0], Power Series Ring in z over Complex Double Field)
+CDF, QQ :: (([3.0, 4.0], Power Series Ring in x over Complex Double Field), [-1.0, 2.0], ([2.0, 7.0, 3.0], Power Series Ring in x over Complex Double Field))
+  / :: ([1.0, 2.0, -2.0], Power Series Ring in x over Complex Double Field)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1.0, 3.0, 3.0], Power Series Ring in z over Complex Double Field)
+  compose O :: ([1.0, 3.0, 3.0], Power Series Ring in z over Complex Double Field)
+CDF, GF7 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+CDF, F49 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+CDF, GF5 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+CDF, Z6 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+CDF, Z4 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+CDF, RR :: (([3.0, 4.0], Power Series Ring in x over Complex Double Field), [-1.0, 2.0], ([2.0, 7.0, 3.0], Power Series Ring in x over Complex Double Field))
+  / :: ([1.0, 2.0, -2.0], Power Series Ring in x over Complex Double Field)
+  == :: (True, False, False, False, False, True)
+CDF, R100 :: (([3.0, 4.0], Power Series Ring in x over Complex Double Field), [-1.0, 2.0], ([2.0, 7.0, 3.0], Power Series Ring in x over Complex Double Field))
+  / :: ([1.0, 2.0, -2.0], Power Series Ring in x over Complex Double Field)
+  == :: (True, False, False, False, False, True)
+CDF, CC :: (([3.0, 4.0], Power Series Ring in x over Complex Double Field), [-1.0, 2.0], ([2.0, 7.0, 3.0], Power Series Ring in x over Complex Double Field))
+  / :: ([1.0, 2.0, -2.0], Power Series Ring in x over Complex Double Field)
+  == :: (True, False, False, False, False, True)
+CDF, RDF :: (([3.0, 4.0], Power Series Ring in x over Complex Double Field), [-1.0, 2.0], ([2.0, 7.0, 3.0], Power Series Ring in x over Complex Double Field))
+  / :: ([1.0, 2.0, -2.0], Power Series Ring in x over Complex Double Field)
+  == :: (True, False, False, False, False, True)
+CDF, Q5 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+CDF, Z5 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+CDF, ZZ[a] :: (([3.0, 4.0], Power Series Ring in x over Univariate Polynomial Ring in a over Complex Double Field), [-1.0, 2.0], ([2.0, 7.0, 3.0], Power Series Ring in x over Univariate Polynomial Ring in a over Complex Double Field))
+  / :: ([1.0, 2.0, -2.0], Power Series Ring in x over Univariate Polynomial Ring in a over Complex Double Field)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1.0, 3.0, 3.0], Power Series Ring in z over Univariate Polynomial Ring in a over Complex Double Field)
+  compose O :: ([1.0, 3.0, 3.0], Power Series Ring in z over Univariate Polynomial Ring in a over Complex Double Field)
+CDF, QQ[a] :: (([3.0, 4.0], Power Series Ring in x over Univariate Polynomial Ring in a over Complex Double Field), [-1.0, 2.0], ([2.0, 7.0, 3.0], Power Series Ring in x over Univariate Polynomial Ring in a over Complex Double Field))
+  / :: ([1.0, 2.0, -2.0], Power Series Ring in x over Univariate Polynomial Ring in a over Complex Double Field)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1.0, 3.0, 3.0], Power Series Ring in z over Univariate Polynomial Ring in a over Complex Double Field)
+  compose O :: ([1.0, 3.0, 3.0], Power Series Ring in z over Univariate Polynomial Ring in a over Complex Double Field)
+CDF, QQ[c] :: (([3.0, 4.0], Power Series Ring in x over Univariate Polynomial Ring in c over Complex Double Field), [-1.0, 2.0], ([2.0, 7.0, 3.0], Power Series Ring in x over Univariate Polynomial Ring in c over Complex Double Field))
+  / :: ([1.0, 2.0, -2.0], Power Series Ring in x over Univariate Polynomial Ring in c over Complex Double Field)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1.0, 3.0, 3.0], Power Series Ring in z over Univariate Polynomial Ring in c over Complex Double Field)
+  compose O :: ([1.0, 3.0, 3.0], Power Series Ring in z over Univariate Polynomial Ring in c over Complex Double Field)
+CDF, GF7[a] :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+AA, ZZ :: (([3, 4], Power Series Ring in x over Algebraic Real Field), [-1, 2], ([2, 7, 3], Power Series Ring in x over Algebraic Real Field))
+  / :: ([1, 2, -2], Power Series Ring in x over Algebraic Real Field)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1, 3, 3], Power Series Ring in z over Algebraic Real Field)
+  compose O :: ([1, 3, 3], Power Series Ring in z over Algebraic Real Field)
+AA, QQ :: (([3, 4], Power Series Ring in x over Algebraic Real Field), [-1, 2], ([2, 7, 3], Power Series Ring in x over Algebraic Real Field))
+  / :: ([1, 2, -2], Power Series Ring in x over Algebraic Real Field)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1, 3, 3], Power Series Ring in z over Algebraic Real Field)
+  compose O :: ([1, 3, 3], Power Series Ring in z over Algebraic Real Field)
+AA, GF7 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+AA, F49 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+AA, GF5 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+AA, Z6 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+AA, Z4 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+AA, QQbar :: (([3, 4], Power Series Ring in x over Algebraic Field), [-1, 2], ([2, 7, 3], Power Series Ring in x over Algebraic Field))
+  / :: ([1, 2, -2], Power Series Ring in x over Algebraic Field)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1, 3, 3], Power Series Ring in z over Algebraic Field)
+  compose O :: ([1, 3, 3], Power Series Ring in z over Algebraic Field)
+AA, Q5 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+AA, Z5 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+AA, ZZ[a] :: (([3, 4], Power Series Ring in x over Univariate Polynomial Ring in a over Algebraic Real Field), [-1, 2], ([2, 7, 3], Power Series Ring in x over Univariate Polynomial Ring in a over Algebraic Real Field))
+  / :: ([1, 2, -2], Power Series Ring in x over Univariate Polynomial Ring in a over Algebraic Real Field)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1, 3, 3], Power Series Ring in z over Univariate Polynomial Ring in a over Algebraic Real Field)
+  compose O :: ([1, 3, 3], Power Series Ring in z over Univariate Polynomial Ring in a over Algebraic Real Field)
+AA, QQ[a] :: (([3, 4], Power Series Ring in x over Univariate Polynomial Ring in a over Algebraic Real Field), [-1, 2], ([2, 7, 3], Power Series Ring in x over Univariate Polynomial Ring in a over Algebraic Real Field))
+  / :: ([1, 2, -2], Power Series Ring in x over Univariate Polynomial Ring in a over Algebraic Real Field)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1, 3, 3], Power Series Ring in z over Univariate Polynomial Ring in a over Algebraic Real Field)
+  compose O :: ([1, 3, 3], Power Series Ring in z over Univariate Polynomial Ring in a over Algebraic Real Field)
+AA, QQ[c] :: (([3, 4], Power Series Ring in x over Univariate Polynomial Ring in c over Algebraic Real Field), [-1, 2], ([2, 7, 3], Power Series Ring in x over Univariate Polynomial Ring in c over Algebraic Real Field))
+  / :: ([1, 2, -2], Power Series Ring in x over Univariate Polynomial Ring in c over Algebraic Real Field)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1, 3, 3], Power Series Ring in z over Univariate Polynomial Ring in c over Algebraic Real Field)
+  compose O :: ([1, 3, 3], Power Series Ring in z over Univariate Polynomial Ring in c over Algebraic Real Field)
+AA, GF7[a] :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+QQbar, ZZ :: (([3, 4], Power Series Ring in x over Algebraic Field), [-1, 2], ([2, 7, 3], Power Series Ring in x over Algebraic Field))
+  / :: ([1, 2, -2], Power Series Ring in x over Algebraic Field)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1, 3, 3], Power Series Ring in z over Algebraic Field)
+  compose O :: ([1, 3, 3], Power Series Ring in z over Algebraic Field)
+QQbar, QQ :: (([3, 4], Power Series Ring in x over Algebraic Field), [-1, 2], ([2, 7, 3], Power Series Ring in x over Algebraic Field))
+  / :: ([1, 2, -2], Power Series Ring in x over Algebraic Field)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1, 3, 3], Power Series Ring in z over Algebraic Field)
+  compose O :: ([1, 3, 3], Power Series Ring in z over Algebraic Field)
+QQbar, GF7 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+QQbar, F49 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+QQbar, GF5 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+QQbar, Z6 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+QQbar, Z4 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+QQbar, AA :: (([3, 4], Power Series Ring in x over Algebraic Field), [-1, 2], ([2, 7, 3], Power Series Ring in x over Algebraic Field))
+  / :: ([1, 2, -2], Power Series Ring in x over Algebraic Field)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1, 3, 3], Power Series Ring in z over Algebraic Field)
+  compose O :: ([1, 3, 3], Power Series Ring in z over Algebraic Field)
+QQbar, Q5 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+QQbar, Z5 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+QQbar, ZZ[a] :: (([3, 4], Power Series Ring in x over Univariate Polynomial Ring in a over Algebraic Field), [-1, 2], ([2, 7, 3], Power Series Ring in x over Univariate Polynomial Ring in a over Algebraic Field))
+  / :: ([1, 2, -2], Power Series Ring in x over Univariate Polynomial Ring in a over Algebraic Field)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1, 3, 3], Power Series Ring in z over Univariate Polynomial Ring in a over Algebraic Field)
+  compose O :: ([1, 3, 3], Power Series Ring in z over Univariate Polynomial Ring in a over Algebraic Field)
+QQbar, QQ[a] :: (([3, 4], Power Series Ring in x over Univariate Polynomial Ring in a over Algebraic Field), [-1, 2], ([2, 7, 3], Power Series Ring in x over Univariate Polynomial Ring in a over Algebraic Field))
+  / :: ([1, 2, -2], Power Series Ring in x over Univariate Polynomial Ring in a over Algebraic Field)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1, 3, 3], Power Series Ring in z over Univariate Polynomial Ring in a over Algebraic Field)
+  compose O :: ([1, 3, 3], Power Series Ring in z over Univariate Polynomial Ring in a over Algebraic Field)
+QQbar, QQ[c] :: (([3, 4], Power Series Ring in x over Univariate Polynomial Ring in c over Algebraic Field), [-1, 2], ([2, 7, 3], Power Series Ring in x over Univariate Polynomial Ring in c over Algebraic Field))
+  / :: ([1, 2, -2], Power Series Ring in x over Univariate Polynomial Ring in c over Algebraic Field)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1, 3, 3], Power Series Ring in z over Univariate Polynomial Ring in c over Algebraic Field)
+  compose O :: ([1, 3, 3], Power Series Ring in z over Univariate Polynomial Ring in c over Algebraic Field)
+QQbar, GF7[a] :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+NF, ZZ :: (([3, 4], Power Series Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?), [-1, 2], ([2, 7, 3], Power Series Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?))
+  / :: ([1, 2, -2], Power Series Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1, 3, 3], Power Series Ring in z over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?)
+  compose O :: ([1, 3, 3], Power Series Ring in z over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?)
+NF, QQ :: (([3, 4], Power Series Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?), [-1, 2], ([2, 7, 3], Power Series Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?))
+  / :: ([1, 2, -2], Power Series Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1, 3, 3], Power Series Ring in z over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?)
+  compose O :: ([1, 3, 3], Power Series Ring in z over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?)
+NF, GF7 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+NF, F49 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+NF, GF5 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+NF, Z6 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+NF, Z4 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+NF, Q5 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+NF, Z5 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+NF, ZZ[a] :: (([3, 4], Power Series Ring in x over Univariate Polynomial Ring in a over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?), [-1, 2], ([2, 7, 3], Power Series Ring in x over Univariate Polynomial Ring in a over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?))
+  / :: ([1, 2, -2], Power Series Ring in x over Univariate Polynomial Ring in a over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1, 3, 3], Power Series Ring in z over Univariate Polynomial Ring in a over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?)
+  compose O :: ([1, 3, 3], Power Series Ring in z over Univariate Polynomial Ring in a over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?)
+NF, QQ[a] :: (([3, 4], Power Series Ring in x over Univariate Polynomial Ring in a over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?), [-1, 2], ([2, 7, 3], Power Series Ring in x over Univariate Polynomial Ring in a over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?))
+  / :: ([1, 2, -2], Power Series Ring in x over Univariate Polynomial Ring in a over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1, 3, 3], Power Series Ring in z over Univariate Polynomial Ring in a over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?)
+  compose O :: ([1, 3, 3], Power Series Ring in z over Univariate Polynomial Ring in a over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?)
+NF, QQ[c] :: (([3, 4], Power Series Ring in x over Univariate Polynomial Ring in c over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?), [-1, 2], ([2, 7, 3], Power Series Ring in x over Univariate Polynomial Ring in c over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?))
+  / :: ([1, 2, -2], Power Series Ring in x over Univariate Polynomial Ring in c over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1, 3, 3], Power Series Ring in z over Univariate Polynomial Ring in c over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?)
+  compose O :: ([1, 3, 3], Power Series Ring in z over Univariate Polynomial Ring in c over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?)
+NF, GF7[a] :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Q5, ZZ :: (([3 + O(5^4), 4 + O(5^4)], Power Series Ring in x over 5-adic Field with capped relative precision 4), [4 + 4*5 + 4*5^2 + 4*5^3 + O(5^4), 2 + O(5^4)], ([2 + O(5^4), 2 + 5 + O(5^4), 3 + O(5^4)], Power Series Ring in x over 5-adic Field with capped relative precision 4))
+  / :: ([1 + O(5^4), 2 + O(5^4), 3 + 4*5 + 4*5^2 + 4*5^3 + O(5^4)], Power Series Ring in x over 5-adic Field with capped relative precision 4)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1 + O(5^4), 3 + O(5^4), 3 + O(5^4)], Power Series Ring in z over 5-adic Field with capped relative precision 4)
+  compose O :: ([1 + O(5^4), 3 + O(5^4), 3 + O(5^4)], Power Series Ring in z over 5-adic Field with capped relative precision 4)
+Q5, QQ :: (([3 + O(5^4), 4 + O(5^4)], Power Series Ring in x over 5-adic Field with capped relative precision 4), [4 + 4*5 + 4*5^2 + 4*5^3 + O(5^4), 2 + O(5^4)], ([2 + O(5^4), 2 + 5 + O(5^4), 3 + O(5^4)], Power Series Ring in x over 5-adic Field with capped relative precision 4))
+  / :: ([1 + O(5^4), 2 + O(5^4), 3 + 4*5 + 4*5^2 + 4*5^3 + O(5^4)], Power Series Ring in x over 5-adic Field with capped relative precision 4)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1 + O(5^4), 3 + O(5^4), 3 + O(5^4)], Power Series Ring in z over 5-adic Field with capped relative precision 4)
+  compose O :: ([1 + O(5^4), 3 + O(5^4), 3 + O(5^4)], Power Series Ring in z over 5-adic Field with capped relative precision 4)
+Q5, GF7 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Q5, F49 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Q5, GF5 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Q5, Z6 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Q5, Z4 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Q5, RR :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Q5, R100 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Q5, CC :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Q5, RDF :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Q5, CDF :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Q5, AA :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Q5, QQbar :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Q5, NF :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Q5, Z5 :: (([3 + O(5^4), 4 + O(5^4)], Power Series Ring in x over 5-adic Field with capped relative precision 4), [4 + 4*5 + 4*5^2 + 4*5^3 + O(5^4), 2 + O(5^4)], ([2 + O(5^4), 2 + 5 + O(5^4), 3 + O(5^4)], Power Series Ring in x over 5-adic Field with capped relative precision 4))
+  / :: ([1 + O(5^4), 2 + O(5^4), 3 + 4*5 + 4*5^2 + 4*5^3 + O(5^4)], Power Series Ring in x over 5-adic Field with capped relative precision 4)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1 + O(5^4), 3 + O(5^4), 3 + O(5^4)], Power Series Ring in z over 5-adic Field with capped relative precision 4)
+  compose O :: ([1 + O(5^4), 3 + O(5^4), 3 + O(5^4)], Power Series Ring in z over 5-adic Field with capped relative precision 4)
+Z5, ZZ :: (([3 + O(5^4), 4 + O(5^4)], Power Series Ring in x over 5-adic Ring with capped relative precision 4), [4 + 4*5 + 4*5^2 + 4*5^3 + O(5^4), 2 + O(5^4)], ([2 + O(5^4), 2 + 5 + O(5^4), 3 + O(5^4)], Power Series Ring in x over 5-adic Ring with capped relative precision 4))
+  / :: ([1 + O(5^4), 2 + O(5^4), 3 + 4*5 + 4*5^2 + 4*5^3 + O(5^4)], Power Series Ring in x over 5-adic Ring with capped relative precision 4)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1 + O(5^4), 3 + O(5^4), 3 + O(5^4)], Power Series Ring in z over 5-adic Ring with capped relative precision 4)
+  compose O :: ([1 + O(5^4), 3 + O(5^4), 3 + O(5^4)], Power Series Ring in z over 5-adic Ring with capped relative precision 4)
+Z5, QQ :: (([3 + O(5^4), 4 + O(5^4)], Power Series Ring in x over 5-adic Field with capped relative precision 4), [4 + 4*5 + 4*5^2 + 4*5^3 + O(5^4), 2 + O(5^4)], ([2 + O(5^4), 2 + 5 + O(5^4), 3 + O(5^4)], Power Series Ring in x over 5-adic Field with capped relative precision 4))
+  / :: ([1 + O(5^4), 2 + O(5^4), 3 + 4*5 + 4*5^2 + 4*5^3 + O(5^4)], Power Series Ring in x over 5-adic Field with capped relative precision 4)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1 + O(5^4), 3 + O(5^4), 3 + O(5^4)], Power Series Ring in z over 5-adic Field with capped relative precision 4)
+  compose O :: ([1 + O(5^4), 3 + O(5^4), 3 + O(5^4)], Power Series Ring in z over 5-adic Field with capped relative precision 4)
+Z5, GF7 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Z5, F49 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Z5, GF5 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Z5, Z6 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Z5, Z4 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Z5, RR :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Z5, R100 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Z5, CC :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Z5, RDF :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Z5, CDF :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Z5, AA :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Z5, QQbar :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Z5, NF :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+  compose :: TypeError
+  compose O :: ValueError
+Z5, Q5 :: (([3 + O(5^4), 4 + O(5^4)], Power Series Ring in x over 5-adic Field with capped relative precision 4), [4 + 4*5 + 4*5^2 + 4*5^3 + O(5^4), 2 + O(5^4)], ([2 + O(5^4), 2 + 5 + O(5^4), 3 + O(5^4)], Power Series Ring in x over 5-adic Field with capped relative precision 4))
+  / :: ([1 + O(5^4), 2 + O(5^4), 3 + 4*5 + 4*5^2 + 4*5^3 + O(5^4)], Power Series Ring in x over 5-adic Field with capped relative precision 4)
+  == :: (True, False, False, False, False, True)
+  compose :: ([1 + O(5^4), 3 + O(5^4), 3 + O(5^4)], Power Series Ring in z over 5-adic Field with capped relative precision 4)
+  compose O :: ([1 + O(5^4), 3 + O(5^4), 3 + O(5^4)], Power Series Ring in z over 5-adic Field with capped relative precision 4)
+ZZ[a], ZZ :: (([3, 4], Power Series Ring in x over Univariate Polynomial Ring in a over Integer Ring), [-1, 2], ([2, 7, 3], Power Series Ring in x over Univariate Polynomial Ring in a over Integer Ring))
+  / :: ([1, 2, -2], Power Series Ring in x over Univariate Polynomial Ring in a over Integer Ring)
+  == :: (True, False, False, False, False, True)
+ZZ[a], QQ :: (([3, 4], Power Series Ring in x over Univariate Polynomial Ring in a over Rational Field), [-1, 2], ([2, 7, 3], Power Series Ring in x over Univariate Polynomial Ring in a over Rational Field))
+  / :: ([1, 2, -2], Power Series Ring in x over Univariate Polynomial Ring in a over Rational Field)
+  == :: (True, False, False, False, False, True)
+ZZ[a], GF7 :: (([3, 4], Power Series Ring in x over Univariate Polynomial Ring in a over Finite Field of size 7), [6, 2], ([2, 0, 3], Power Series Ring in x over Univariate Polynomial Ring in a over Finite Field of size 7))
+  / :: ([1, 2, 5], Power Series Ring in x over Univariate Polynomial Ring in a over Finite Field of size 7)
+  == :: (True, False, False, True, False, True)
+ZZ[a], F49 :: (([3, 4], Power Series Ring in x over Univariate Polynomial Ring in a over Finite Field in b of size 7^2), [6, 2], ([2, 0, 3], Power Series Ring in x over Univariate Polynomial Ring in a over Finite Field in b of size 7^2))
+  / :: ([1, 2, 5], Power Series Ring in x over Univariate Polynomial Ring in a over Finite Field in b of size 7^2)
+  == :: (True, False, False, True, False, True)
+ZZ[a], GF5 :: (([3, 4], Power Series Ring in x over Univariate Polynomial Ring in a over Finite Field of size 5), [4, 2], ([2, 2, 3], Power Series Ring in x over Univariate Polynomial Ring in a over Finite Field of size 5))
+  / :: ([1, 2, 3], Power Series Ring in x over Univariate Polynomial Ring in a over Finite Field of size 5)
+  == :: (True, False, False, False, False, True)
+ZZ[a], RR :: (([3.00000000000000, 4.00000000000000], Power Series Ring in x over Univariate Polynomial Ring in a over Real Field with 53 bits of precision), [-1.00000000000000, 2.00000000000000], ([2.00000000000000, 7.00000000000000, 3.00000000000000], Power Series Ring in x over Univariate Polynomial Ring in a over Real Field with 53 bits of precision))
+  / :: ([1.00000000000000, 2.00000000000000, -2.00000000000000], Power Series Ring in x over Univariate Polynomial Ring in a over Real Field with 53 bits of precision)
+  == :: (True, False, False, False, False, True)
+ZZ[a], R100 :: (([3.0000000000000000000000000000, 4.0000000000000000000000000000], Power Series Ring in x over Univariate Polynomial Ring in a over Real Field with 100 bits of precision), [-1.0000000000000000000000000000, 2.0000000000000000000000000000], ([2.0000000000000000000000000000, 7.0000000000000000000000000000, 3.0000000000000000000000000000], Power Series Ring in x over Univariate Polynomial Ring in a over Real Field with 100 bits of precision))
+  / :: ([1.0000000000000000000000000000, 2.0000000000000000000000000000, -2.0000000000000000000000000000], Power Series Ring in x over Univariate Polynomial Ring in a over Real Field with 100 bits of precision)
+  == :: (True, False, False, False, False, True)
+ZZ[a], CC :: (([3.00000000000000, 4.00000000000000], Power Series Ring in x over Univariate Polynomial Ring in a over Complex Field with 53 bits of precision), [-1.00000000000000, 2.00000000000000], ([2.00000000000000, 7.00000000000000, 3.00000000000000], Power Series Ring in x over Univariate Polynomial Ring in a over Complex Field with 53 bits of precision))
+  / :: ([1.00000000000000, 2.00000000000000, -2.00000000000000], Power Series Ring in x over Univariate Polynomial Ring in a over Complex Field with 53 bits of precision)
+  == :: (True, False, False, False, False, True)
+ZZ[a], RDF :: (([3.0, 4.0], Power Series Ring in x over Univariate Polynomial Ring in a over Real Double Field), [-1.0, 2.0], ([2.0, 7.0, 3.0], Power Series Ring in x over Univariate Polynomial Ring in a over Real Double Field))
+  / :: ([1.0, 2.0, -2.0], Power Series Ring in x over Univariate Polynomial Ring in a over Real Double Field)
+  == :: (True, False, False, False, False, True)
+ZZ[a], CDF :: (([3.0, 4.0], Power Series Ring in x over Univariate Polynomial Ring in a over Complex Double Field), [-1.0, 2.0], ([2.0, 7.0, 3.0], Power Series Ring in x over Univariate Polynomial Ring in a over Complex Double Field))
+  / :: ([1.0, 2.0, -2.0], Power Series Ring in x over Univariate Polynomial Ring in a over Complex Double Field)
+  == :: (True, False, False, False, False, True)
+ZZ[a], AA :: (([3, 4], Power Series Ring in x over Univariate Polynomial Ring in a over Algebraic Real Field), [-1, 2], ([2, 7, 3], Power Series Ring in x over Univariate Polynomial Ring in a over Algebraic Real Field))
+  / :: ([1, 2, -2], Power Series Ring in x over Univariate Polynomial Ring in a over Algebraic Real Field)
+  == :: (True, False, False, False, False, True)
+ZZ[a], QQbar :: (([3, 4], Power Series Ring in x over Univariate Polynomial Ring in a over Algebraic Field), [-1, 2], ([2, 7, 3], Power Series Ring in x over Univariate Polynomial Ring in a over Algebraic Field))
+  / :: ([1, 2, -2], Power Series Ring in x over Univariate Polynomial Ring in a over Algebraic Field)
+  == :: (True, False, False, False, False, True)
+ZZ[a], NF :: (([3, 4], Power Series Ring in x over Univariate Polynomial Ring in a over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?), [-1, 2], ([2, 7, 3], Power Series Ring in x over Univariate Polynomial Ring in a over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?))
+  / :: ([1, 2, -2], Power Series Ring in x over Univariate Polynomial Ring in a over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?)
+  == :: (True, False, False, False, False, True)
+ZZ[a], QQ[a] :: (([3, 4], Power Series Ring in x over Univariate Polynomial Ring in a over Rational Field), [-1, 2], ([2, 7, 3], Power Series Ring in x over Univariate Polynomial Ring in a over Rational Field))
+  / :: ([1, 2, -2], Power Series Ring in x over Univariate Polynomial Ring in a over Rational Field)
+  == :: (True, False, False, False, False, True)
+ZZ[a], QQ[c] :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+ZZ[a], GF7[a] :: (([3, 4], Power Series Ring in x over Univariate Polynomial Ring in a over Finite Field of size 7), [6, 2], ([2, 0, 3], Power Series Ring in x over Univariate Polynomial Ring in a over Finite Field of size 7))
+  / :: ([1, 2, 5], Power Series Ring in x over Univariate Polynomial Ring in a over Finite Field of size 7)
+  == :: (True, False, False, True, False, True)
+ZZ[a], Qa :: (([3, 4], Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in a over Rational Field), [-1, 2], ([2, 7, 3], Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in a over Rational Field))
+  / :: ([1, 2, -2], Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in a over Rational Field)
+  == :: (True, False, False, False, False, True)
+QQ[a], ZZ :: (([3, 4], Power Series Ring in x over Univariate Polynomial Ring in a over Rational Field), [-1, 2], ([2, 7, 3], Power Series Ring in x over Univariate Polynomial Ring in a over Rational Field))
+  / :: ([1, 2, -2], Power Series Ring in x over Univariate Polynomial Ring in a over Rational Field)
+  == :: (True, False, False, False, False, True)
+QQ[a], QQ :: (([3, 4], Power Series Ring in x over Univariate Polynomial Ring in a over Rational Field), [-1, 2], ([2, 7, 3], Power Series Ring in x over Univariate Polynomial Ring in a over Rational Field))
+  / :: ([1, 2, -2], Power Series Ring in x over Univariate Polynomial Ring in a over Rational Field)
+  == :: (True, False, False, False, False, True)
+QQ[a], GF7 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+QQ[a], F49 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+QQ[a], GF5 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+QQ[a], RR :: (([3.00000000000000, 4.00000000000000], Power Series Ring in x over Univariate Polynomial Ring in a over Real Field with 53 bits of precision), [-1.00000000000000, 2.00000000000000], ([2.00000000000000, 7.00000000000000, 3.00000000000000], Power Series Ring in x over Univariate Polynomial Ring in a over Real Field with 53 bits of precision))
+  / :: ([1.00000000000000, 2.00000000000000, -2.00000000000000], Power Series Ring in x over Univariate Polynomial Ring in a over Real Field with 53 bits of precision)
+  == :: (True, False, False, False, False, True)
+QQ[a], R100 :: (([3.0000000000000000000000000000, 4.0000000000000000000000000000], Power Series Ring in x over Univariate Polynomial Ring in a over Real Field with 100 bits of precision), [-1.0000000000000000000000000000, 2.0000000000000000000000000000], ([2.0000000000000000000000000000, 7.0000000000000000000000000000, 3.0000000000000000000000000000], Power Series Ring in x over Univariate Polynomial Ring in a over Real Field with 100 bits of precision))
+  / :: ([1.0000000000000000000000000000, 2.0000000000000000000000000000, -2.0000000000000000000000000000], Power Series Ring in x over Univariate Polynomial Ring in a over Real Field with 100 bits of precision)
+  == :: (True, False, False, False, False, True)
+QQ[a], CC :: (([3.00000000000000, 4.00000000000000], Power Series Ring in x over Univariate Polynomial Ring in a over Complex Field with 53 bits of precision), [-1.00000000000000, 2.00000000000000], ([2.00000000000000, 7.00000000000000, 3.00000000000000], Power Series Ring in x over Univariate Polynomial Ring in a over Complex Field with 53 bits of precision))
+  / :: ([1.00000000000000, 2.00000000000000, -2.00000000000000], Power Series Ring in x over Univariate Polynomial Ring in a over Complex Field with 53 bits of precision)
+  == :: (True, False, False, False, False, True)
+QQ[a], RDF :: (([3.0, 4.0], Power Series Ring in x over Univariate Polynomial Ring in a over Real Double Field), [-1.0, 2.0], ([2.0, 7.0, 3.0], Power Series Ring in x over Univariate Polynomial Ring in a over Real Double Field))
+  / :: ([1.0, 2.0, -2.0], Power Series Ring in x over Univariate Polynomial Ring in a over Real Double Field)
+  == :: (True, False, False, False, False, True)
+QQ[a], CDF :: (([3.0, 4.0], Power Series Ring in x over Univariate Polynomial Ring in a over Complex Double Field), [-1.0, 2.0], ([2.0, 7.0, 3.0], Power Series Ring in x over Univariate Polynomial Ring in a over Complex Double Field))
+  / :: ([1.0, 2.0, -2.0], Power Series Ring in x over Univariate Polynomial Ring in a over Complex Double Field)
+  == :: (True, False, False, False, False, True)
+QQ[a], AA :: (([3, 4], Power Series Ring in x over Univariate Polynomial Ring in a over Algebraic Real Field), [-1, 2], ([2, 7, 3], Power Series Ring in x over Univariate Polynomial Ring in a over Algebraic Real Field))
+  / :: ([1, 2, -2], Power Series Ring in x over Univariate Polynomial Ring in a over Algebraic Real Field)
+  == :: (True, False, False, False, False, True)
+QQ[a], QQbar :: (([3, 4], Power Series Ring in x over Univariate Polynomial Ring in a over Algebraic Field), [-1, 2], ([2, 7, 3], Power Series Ring in x over Univariate Polynomial Ring in a over Algebraic Field))
+  / :: ([1, 2, -2], Power Series Ring in x over Univariate Polynomial Ring in a over Algebraic Field)
+  == :: (True, False, False, False, False, True)
+QQ[a], NF :: (([3, 4], Power Series Ring in x over Univariate Polynomial Ring in a over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?), [-1, 2], ([2, 7, 3], Power Series Ring in x over Univariate Polynomial Ring in a over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?))
+  / :: ([1, 2, -2], Power Series Ring in x over Univariate Polynomial Ring in a over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?)
+  == :: (True, False, False, False, False, True)
+QQ[a], ZZ[a] :: (([3, 4], Power Series Ring in x over Univariate Polynomial Ring in a over Rational Field), [-1, 2], ([2, 7, 3], Power Series Ring in x over Univariate Polynomial Ring in a over Rational Field))
+  / :: ([1, 2, -2], Power Series Ring in x over Univariate Polynomial Ring in a over Rational Field)
+  == :: (True, False, False, False, False, True)
+QQ[a], QQ[c] :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+QQ[a], GF7[a] :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+QQ[a], Qa :: (([3, 4], Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in a over Rational Field), [-1, 2], ([2, 7, 3], Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in a over Rational Field))
+  / :: ([1, 2, -2], Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in a over Rational Field)
+  == :: (True, False, False, False, False, True)
+QQ[c], ZZ :: (([3, 4], Power Series Ring in x over Univariate Polynomial Ring in c over Rational Field), [-1, 2], ([2, 7, 3], Power Series Ring in x over Univariate Polynomial Ring in c over Rational Field))
+  / :: ([1, 2, -2], Power Series Ring in x over Univariate Polynomial Ring in c over Rational Field)
+  == :: (True, False, False, False, False, True)
+QQ[c], QQ :: (([3, 4], Power Series Ring in x over Univariate Polynomial Ring in c over Rational Field), [-1, 2], ([2, 7, 3], Power Series Ring in x over Univariate Polynomial Ring in c over Rational Field))
+  / :: ([1, 2, -2], Power Series Ring in x over Univariate Polynomial Ring in c over Rational Field)
+  == :: (True, False, False, False, False, True)
+QQ[c], GF7 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+QQ[c], F49 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+QQ[c], GF5 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+QQ[c], RR :: (([3.00000000000000, 4.00000000000000], Power Series Ring in x over Univariate Polynomial Ring in c over Real Field with 53 bits of precision), [-1.00000000000000, 2.00000000000000], ([2.00000000000000, 7.00000000000000, 3.00000000000000], Power Series Ring in x over Univariate Polynomial Ring in c over Real Field with 53 bits of precision))
+  / :: ([1.00000000000000, 2.00000000000000, -2.00000000000000], Power Series Ring in x over Univariate Polynomial Ring in c over Real Field with 53 bits of precision)
+  == :: (True, False, False, False, False, True)
+QQ[c], R100 :: (([3.0000000000000000000000000000, 4.0000000000000000000000000000], Power Series Ring in x over Univariate Polynomial Ring in c over Real Field with 100 bits of precision), [-1.0000000000000000000000000000, 2.0000000000000000000000000000], ([2.0000000000000000000000000000, 7.0000000000000000000000000000, 3.0000000000000000000000000000], Power Series Ring in x over Univariate Polynomial Ring in c over Real Field with 100 bits of precision))
+  / :: ([1.0000000000000000000000000000, 2.0000000000000000000000000000, -2.0000000000000000000000000000], Power Series Ring in x over Univariate Polynomial Ring in c over Real Field with 100 bits of precision)
+  == :: (True, False, False, False, False, True)
+QQ[c], CC :: (([3.00000000000000, 4.00000000000000], Power Series Ring in x over Univariate Polynomial Ring in c over Complex Field with 53 bits of precision), [-1.00000000000000, 2.00000000000000], ([2.00000000000000, 7.00000000000000, 3.00000000000000], Power Series Ring in x over Univariate Polynomial Ring in c over Complex Field with 53 bits of precision))
+  / :: ([1.00000000000000, 2.00000000000000, -2.00000000000000], Power Series Ring in x over Univariate Polynomial Ring in c over Complex Field with 53 bits of precision)
+  == :: (True, False, False, False, False, True)
+QQ[c], RDF :: (([3.0, 4.0], Power Series Ring in x over Univariate Polynomial Ring in c over Real Double Field), [-1.0, 2.0], ([2.0, 7.0, 3.0], Power Series Ring in x over Univariate Polynomial Ring in c over Real Double Field))
+  / :: ([1.0, 2.0, -2.0], Power Series Ring in x over Univariate Polynomial Ring in c over Real Double Field)
+  == :: (True, False, False, False, False, True)
+QQ[c], CDF :: (([3.0, 4.0], Power Series Ring in x over Univariate Polynomial Ring in c over Complex Double Field), [-1.0, 2.0], ([2.0, 7.0, 3.0], Power Series Ring in x over Univariate Polynomial Ring in c over Complex Double Field))
+  / :: ([1.0, 2.0, -2.0], Power Series Ring in x over Univariate Polynomial Ring in c over Complex Double Field)
+  == :: (True, False, False, False, False, True)
+QQ[c], AA :: (([3, 4], Power Series Ring in x over Univariate Polynomial Ring in c over Algebraic Real Field), [-1, 2], ([2, 7, 3], Power Series Ring in x over Univariate Polynomial Ring in c over Algebraic Real Field))
+  / :: ([1, 2, -2], Power Series Ring in x over Univariate Polynomial Ring in c over Algebraic Real Field)
+  == :: (True, False, False, False, False, True)
+QQ[c], QQbar :: (([3, 4], Power Series Ring in x over Univariate Polynomial Ring in c over Algebraic Field), [-1, 2], ([2, 7, 3], Power Series Ring in x over Univariate Polynomial Ring in c over Algebraic Field))
+  / :: ([1, 2, -2], Power Series Ring in x over Univariate Polynomial Ring in c over Algebraic Field)
+  == :: (True, False, False, False, False, True)
+QQ[c], NF :: (([3, 4], Power Series Ring in x over Univariate Polynomial Ring in c over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?), [-1, 2], ([2, 7, 3], Power Series Ring in x over Univariate Polynomial Ring in c over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?))
+  / :: ([1, 2, -2], Power Series Ring in x over Univariate Polynomial Ring in c over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?)
+  == :: (True, False, False, False, False, True)
+QQ[c], ZZ[a] :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+QQ[c], QQ[a] :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+QQ[c], GF7[a] :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+QQ[c], Qa :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+GF7[a], ZZ :: (([3, 4], Power Series Ring in x over Univariate Polynomial Ring in a over Finite Field of size 7), [6, 2], ([2, 0, 3], Power Series Ring in x over Univariate Polynomial Ring in a over Finite Field of size 7))
+  / :: ([1, 2, 5], Power Series Ring in x over Univariate Polynomial Ring in a over Finite Field of size 7)
+  == :: (True, False, False, True, False, True)
+GF7[a], QQ :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+GF7[a], GF7 :: (([3, 4], Power Series Ring in x over Univariate Polynomial Ring in a over Finite Field of size 7), [6, 2], ([2, 0, 3], Power Series Ring in x over Univariate Polynomial Ring in a over Finite Field of size 7))
+  / :: ([1, 2, 5], Power Series Ring in x over Univariate Polynomial Ring in a over Finite Field of size 7)
+  == :: (True, False, False, True, False, True)
+GF7[a], F49 :: (([3, 4], Power Series Ring in x over Univariate Polynomial Ring in a over Finite Field in b of size 7^2), [6, 2], ([2, 0, 3], Power Series Ring in x over Univariate Polynomial Ring in a over Finite Field in b of size 7^2))
+  / :: ([1, 2, 5], Power Series Ring in x over Univariate Polynomial Ring in a over Finite Field in b of size 7^2)
+  == :: (True, False, False, True, False, True)
+GF7[a], GF5 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+GF7[a], RR :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+GF7[a], R100 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+GF7[a], CC :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+GF7[a], RDF :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+GF7[a], CDF :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+GF7[a], AA :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+GF7[a], QQbar :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+GF7[a], NF :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+GF7[a], ZZ[a] :: (([3, 4], Power Series Ring in x over Univariate Polynomial Ring in a over Finite Field of size 7), [6, 2], ([2, 0, 3], Power Series Ring in x over Univariate Polynomial Ring in a over Finite Field of size 7))
+  / :: ([1, 2, 5], Power Series Ring in x over Univariate Polynomial Ring in a over Finite Field of size 7)
+  == :: (True, False, False, True, False, True)
+GF7[a], QQ[a] :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+GF7[a], QQ[c] :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+GF7[a], Qa :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+Qa, ZZ :: (([3, 4], Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in a over Rational Field), [-1, 2], ([2, 7, 3], Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in a over Rational Field))
+  / :: ([1, 2, -2], Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in a over Rational Field)
+  == :: (True, False, False, False, False, True)
+Qa, QQ :: (([3, 4], Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in a over Rational Field), [-1, 2], ([2, 7, 3], Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in a over Rational Field))
+  / :: ([1, 2, -2], Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in a over Rational Field)
+  == :: (True, False, False, False, False, True)
+Qa, GF7 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+Qa, F49 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+Qa, GF5 :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+Qa, ZZ[a] :: (([3, 4], Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in a over Rational Field), [-1, 2], ([2, 7, 3], Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in a over Rational Field))
+  / :: ([1, 2, -2], Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in a over Rational Field)
+  == :: (True, False, False, False, False, True)
+Qa, QQ[a] :: (([3, 4], Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in a over Rational Field), [-1, 2], ([2, 7, 3], Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in a over Rational Field))
+  / :: ([1, 2, -2], Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in a over Rational Field)
+  == :: (True, False, False, False, False, True)
+Qa, QQ[c] :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+Qa, GF7[a] :: TypeError
+  / :: TypeError
+  == :: (False, True, False, False, False, False)
+-- a series and a number or a polynomial
+ZZ P, 1/2 :: (([1/2, 3/2], Power Series Ring in x over Rational Field), [1/2, 3/2])
+  + :: (([3/2, 3], Power Series Ring in x over Rational Field), [-1/2, -3])
+  == :: (False, False, True)
+ZZ P, RR :: (([3.00000000000000, 9.00000000000000], Power Series Ring in x over Real Field with 53 bits of precision), [3.00000000000000, 9.00000000000000])
+  + :: (([4.00000000000000, 3.00000000000000], Power Series Ring in x over Real Field with 53 bits of precision), [2.00000000000000, -3.00000000000000])
+  == :: (False, False, True)
+ZZ P, CC :: (([1.00000000000000 + 2.00000000000000*I, 3.00000000000000 + 6.00000000000000*I], Power Series Ring in x over Complex Field with 53 bits of precision), [1.00000000000000 + 2.00000000000000*I, 3.00000000000000 + 6.00000000000000*I])
+  + :: (([2.00000000000000 + 2.00000000000000*I, 3.00000000000000], Power Series Ring in x over Complex Field with 53 bits of precision), [2.00000000000000*I, -3.00000000000000])
+  == :: (False, False, True)
+ZZ P, RDF :: (([3.0, 9.0], Power Series Ring in x over Real Double Field), [3.0, 9.0])
+  + :: (([4.0, 3.0], Power Series Ring in x over Real Double Field), [2.0, -3.0])
+  == :: (False, False, True)
+ZZ P, s :: (([s, 3*s], Power Series Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?), [s, 3*s])
+  + :: (([s + 1, 3], Power Series Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?), [s - 1, -3])
+  == :: (False, False, True)
+ZZ P, AA :: (([1.414213562373095?, 4.242640687119285?], Power Series Ring in x over Algebraic Real Field), [1.414213562373095?, 4.242640687119285?])
+  + :: (([2.414213562373095?, 3], Power Series Ring in x over Algebraic Real Field), [0.4142135623730951?, -3])
+  == :: (False, False, True)
+ZZ P, QQbar :: (([I, 3*I], Power Series Ring in x over Algebraic Field), [I, 3*I])
+  + :: (([I + 1, 3], Power Series Ring in x over Algebraic Field), [I - 1, -3])
+  == :: (False, False, True)
+ZZ P, Q5 :: (([3 + O(5^4), 4 + 5 + O(5^4)], Power Series Ring in x over 5-adic Field with capped relative precision 4), [3 + O(5^4), 4 + 5 + O(5^4)])
+  + :: (([4 + O(5^4), 3 + O(5^4)], Power Series Ring in x over 5-adic Field with capped relative precision 4), [2 + O(5^4), 2 + 4*5 + 4*5^2 + 4*5^3 + O(5^4)])
+  == :: (False, False, True)
+ZZ P, a :: TypeError
+  + :: TypeError
+  == :: (False, False, True)
+ZZ P, a in ZZ[a] :: TypeError
+  + :: TypeError
+  == :: (False, False, True)
+ZZ P, 1/a :: TypeError
+  + :: TypeError
+  == :: (False, False, True)
+ZZ P, x in QQ[x] :: (([0, 1, 3], Power Series Ring in x over Rational Field), [0, 1, 3])
+  + :: (([1, 4], Power Series Ring in x over Rational Field), [-1, -2])
+  == :: (True, True, False)
+ZZ P, x in ZZ[x] :: (([0, 1, 3], Power Series Ring in x over Integer Ring), [0, 1, 3])
+  + :: (([1, 4], Power Series Ring in x over Integer Ring), [-1, -2])
+  == :: (True, True, False)
+ZZ P, x in GF7[x] :: (([0, 1, 3], Power Series Ring in x over Finite Field of size 7), [0, 1, 3])
+  + :: (([1, 4], Power Series Ring in x over Finite Field of size 7), [6, 5])
+  == :: (True, True, False)
+ZZ P, x in RR[x] :: (([0.000000000000000, 1.00000000000000, 3.00000000000000], Power Series Ring in x over Real Field with 53 bits of precision), [0.000000000000000, 1.00000000000000, 3.00000000000000])
+  + :: (([1.00000000000000, 4.00000000000000], Power Series Ring in x over Real Field with 53 bits of precision), [-1.00000000000000, -2.00000000000000])
+  == :: (True, True, False)
+ZZ P, 1/x :: (([1, 3], Laurent Series Ring in x over Rational Field), [1, 3])
+  + :: (([1, 1, 3], Laurent Series Ring in x over Rational Field), [1, -1, -3])
+  == :: (False, False, True)
+ZZ L, 1/2 :: (([1/2, 3/2], Laurent Series Ring in x over Rational Field), [1/2, 3/2])
+  + :: (([3/2, 3], Laurent Series Ring in x over Rational Field), [-1/2, -3])
+  == :: (False, False, True)
+ZZ L, RR :: (([3.00000000000000, 9.00000000000000], Laurent Series Ring in x over Real Field with 53 bits of precision), [3.00000000000000, 9.00000000000000])
+  + :: (([4.00000000000000, 3.00000000000000], Laurent Series Ring in x over Real Field with 53 bits of precision), [2.00000000000000, -3.00000000000000])
+  == :: (False, False, True)
+ZZ L, CC :: (([1.00000000000000 + 2.00000000000000*I, 3.00000000000000 + 6.00000000000000*I], Laurent Series Ring in x over Complex Field with 53 bits of precision), [1.00000000000000 + 2.00000000000000*I, 3.00000000000000 + 6.00000000000000*I])
+  + :: (([2.00000000000000 + 2.00000000000000*I, 3.00000000000000], Laurent Series Ring in x over Complex Field with 53 bits of precision), [2.00000000000000*I, -3.00000000000000])
+  == :: (False, False, True)
+ZZ L, RDF :: (([3.0, 9.0], Laurent Series Ring in x over Real Double Field), [3.0, 9.0])
+  + :: (([4.0, 3.0], Laurent Series Ring in x over Real Double Field), [2.0, -3.0])
+  == :: (False, False, True)
+ZZ L, s :: (([s, 3*s], Laurent Series Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?), [s, 3*s])
+  + :: (([s + 1, 3], Laurent Series Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?), [s - 1, -3])
+  == :: (False, False, True)
+ZZ L, AA :: (([1.414213562373095?, 4.242640687119285?], Laurent Series Ring in x over Algebraic Real Field), [1.414213562373095?, 4.242640687119285?])
+  + :: (([2.414213562373095?, 3], Laurent Series Ring in x over Algebraic Real Field), [0.4142135623730951?, -3])
+  == :: (False, False, True)
+ZZ L, QQbar :: (([I, 3*I], Laurent Series Ring in x over Algebraic Field), [I, 3*I])
+  + :: (([I + 1, 3], Laurent Series Ring in x over Algebraic Field), [I - 1, -3])
+  == :: (False, False, True)
+ZZ L, Q5 :: (([3 + O(5^4), 4 + 5 + O(5^4)], Laurent Series Ring in x over 5-adic Field with capped relative precision 4), [3 + O(5^4), 4 + 5 + O(5^4)])
+  + :: (([4 + O(5^4), 3 + O(5^4)], Laurent Series Ring in x over 5-adic Field with capped relative precision 4), [2 + O(5^4), 2 + 4*5 + 4*5^2 + 4*5^3 + O(5^4)])
+  == :: (False, False, True)
+ZZ L, a :: TypeError
+  + :: TypeError
+  == :: (False, False, True)
+ZZ L, a in ZZ[a] :: TypeError
+  + :: TypeError
+  == :: (False, False, True)
+ZZ L, 1/a :: TypeError
+  + :: TypeError
+  == :: (False, False, True)
+ZZ L, x in QQ[x] :: (([1, 3], Laurent Series Ring in x over Rational Field), [1, 3])
+  + :: (([1, 4], Laurent Series Ring in x over Rational Field), [-1, -2])
+  == :: (True, True, False)
+ZZ L, x in ZZ[x] :: (([1, 3], Laurent Series Ring in x over Integer Ring), [1, 3])
+  + :: (([1, 4], Laurent Series Ring in x over Integer Ring), [-1, -2])
+  == :: (True, True, False)
+ZZ L, x in GF7[x] :: (([1, 3], Laurent Series Ring in x over Finite Field of size 7), [1, 3])
+  + :: (([1, 4], Laurent Series Ring in x over Finite Field of size 7), [6, 5])
+  == :: (True, True, False)
+ZZ L, x in RR[x] :: (([1.00000000000000, 3.00000000000000], Laurent Series Ring in x over Real Field with 53 bits of precision), [1.00000000000000, 3.00000000000000])
+  + :: (([1.00000000000000, 4.00000000000000], Laurent Series Ring in x over Real Field with 53 bits of precision), [-1.00000000000000, -2.00000000000000])
+  == :: (True, True, False)
+ZZ L, 1/x :: (([1, 3], Laurent Series Ring in x over Rational Field), [1, 3])
+  + :: (([1, 1, 3], Laurent Series Ring in x over Rational Field), [1, -1, -3])
+  == :: (False, False, True)
+QQ P, 1/2 :: (([1/2, 3/2], Power Series Ring in x over Rational Field), [1/2, 3/2])
+  + :: (([3/2, 3], Power Series Ring in x over Rational Field), [-1/2, -3])
+  == :: (False, False, True)
+QQ P, RR :: (([3.00000000000000, 9.00000000000000], Power Series Ring in x over Real Field with 53 bits of precision), [3.00000000000000, 9.00000000000000])
+  + :: (([4.00000000000000, 3.00000000000000], Power Series Ring in x over Real Field with 53 bits of precision), [2.00000000000000, -3.00000000000000])
+  == :: (False, False, True)
+QQ P, CC :: (([1.00000000000000 + 2.00000000000000*I, 3.00000000000000 + 6.00000000000000*I], Power Series Ring in x over Complex Field with 53 bits of precision), [1.00000000000000 + 2.00000000000000*I, 3.00000000000000 + 6.00000000000000*I])
+  + :: (([2.00000000000000 + 2.00000000000000*I, 3.00000000000000], Power Series Ring in x over Complex Field with 53 bits of precision), [2.00000000000000*I, -3.00000000000000])
+  == :: (False, False, True)
+QQ P, RDF :: (([3.0, 9.0], Power Series Ring in x over Real Double Field), [3.0, 9.0])
+  + :: (([4.0, 3.0], Power Series Ring in x over Real Double Field), [2.0, -3.0])
+  == :: (False, False, True)
+QQ P, s :: (([s, 3*s], Power Series Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?), [s, 3*s])
+  + :: (([s + 1, 3], Power Series Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?), [s - 1, -3])
+  == :: (False, False, True)
+QQ P, AA :: (([1.414213562373095?, 4.242640687119285?], Power Series Ring in x over Algebraic Real Field), [1.414213562373095?, 4.242640687119285?])
+  + :: (([2.414213562373095?, 3], Power Series Ring in x over Algebraic Real Field), [0.4142135623730951?, -3])
+  == :: (False, False, True)
+QQ P, QQbar :: (([I, 3*I], Power Series Ring in x over Algebraic Field), [I, 3*I])
+  + :: (([I + 1, 3], Power Series Ring in x over Algebraic Field), [I - 1, -3])
+  == :: (False, False, True)
+QQ P, Q5 :: (([3 + O(5^4), 4 + 5 + O(5^4)], Power Series Ring in x over 5-adic Field with capped relative precision 4), [3 + O(5^4), 4 + 5 + O(5^4)])
+  + :: (([4 + O(5^4), 3 + O(5^4)], Power Series Ring in x over 5-adic Field with capped relative precision 4), [2 + O(5^4), 2 + 4*5 + 4*5^2 + 4*5^3 + O(5^4)])
+  == :: (False, False, True)
+QQ P, a :: TypeError
+  + :: TypeError
+  == :: (False, False, True)
+QQ P, a in ZZ[a] :: TypeError
+  + :: TypeError
+  == :: (False, False, True)
+QQ P, 1/a :: TypeError
+  + :: TypeError
+  == :: (False, False, True)
+QQ P, x in QQ[x] :: (([0, 1, 3], Power Series Ring in x over Rational Field), [0, 1, 3])
+  + :: (([1, 4], Power Series Ring in x over Rational Field), [-1, -2])
+  == :: (True, True, False)
+QQ P, x in ZZ[x] :: (([0, 1, 3], Power Series Ring in x over Rational Field), [0, 1, 3])
+  + :: (([1, 4], Power Series Ring in x over Rational Field), [-1, -2])
+  == :: (True, True, False)
+QQ P, x in GF7[x] :: TypeError
+  + :: TypeError
+  == :: (False, False, True)
+QQ P, x in RR[x] :: (([0.000000000000000, 1.00000000000000, 3.00000000000000], Power Series Ring in x over Real Field with 53 bits of precision), [0.000000000000000, 1.00000000000000, 3.00000000000000])
+  + :: (([1.00000000000000, 4.00000000000000], Power Series Ring in x over Real Field with 53 bits of precision), [-1.00000000000000, -2.00000000000000])
+  == :: (True, True, False)
+QQ P, 1/x :: (([1, 3], Laurent Series Ring in x over Rational Field), [1, 3])
+  + :: (([1, 1, 3], Laurent Series Ring in x over Rational Field), [1, -1, -3])
+  == :: (False, False, True)
+QQ L, 1/2 :: (([1/2, 3/2], Laurent Series Ring in x over Rational Field), [1/2, 3/2])
+  + :: (([3/2, 3], Laurent Series Ring in x over Rational Field), [-1/2, -3])
+  == :: (False, False, True)
+QQ L, RR :: (([3.00000000000000, 9.00000000000000], Laurent Series Ring in x over Real Field with 53 bits of precision), [3.00000000000000, 9.00000000000000])
+  + :: (([4.00000000000000, 3.00000000000000], Laurent Series Ring in x over Real Field with 53 bits of precision), [2.00000000000000, -3.00000000000000])
+  == :: (False, False, True)
+QQ L, CC :: (([1.00000000000000 + 2.00000000000000*I, 3.00000000000000 + 6.00000000000000*I], Laurent Series Ring in x over Complex Field with 53 bits of precision), [1.00000000000000 + 2.00000000000000*I, 3.00000000000000 + 6.00000000000000*I])
+  + :: (([2.00000000000000 + 2.00000000000000*I, 3.00000000000000], Laurent Series Ring in x over Complex Field with 53 bits of precision), [2.00000000000000*I, -3.00000000000000])
+  == :: (False, False, True)
+QQ L, RDF :: (([3.0, 9.0], Laurent Series Ring in x over Real Double Field), [3.0, 9.0])
+  + :: (([4.0, 3.0], Laurent Series Ring in x over Real Double Field), [2.0, -3.0])
+  == :: (False, False, True)
+QQ L, s :: (([s, 3*s], Laurent Series Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?), [s, 3*s])
+  + :: (([s + 1, 3], Laurent Series Ring in x over Number Field in s with defining polynomial x^2 - 2 with s = 1.414213562373095?), [s - 1, -3])
+  == :: (False, False, True)
+QQ L, AA :: (([1.414213562373095?, 4.242640687119285?], Laurent Series Ring in x over Algebraic Real Field), [1.414213562373095?, 4.242640687119285?])
+  + :: (([2.414213562373095?, 3], Laurent Series Ring in x over Algebraic Real Field), [0.4142135623730951?, -3])
+  == :: (False, False, True)
+QQ L, QQbar :: (([I, 3*I], Laurent Series Ring in x over Algebraic Field), [I, 3*I])
+  + :: (([I + 1, 3], Laurent Series Ring in x over Algebraic Field), [I - 1, -3])
+  == :: (False, False, True)
+QQ L, Q5 :: (([3 + O(5^4), 4 + 5 + O(5^4)], Laurent Series Ring in x over 5-adic Field with capped relative precision 4), [3 + O(5^4), 4 + 5 + O(5^4)])
+  + :: (([4 + O(5^4), 3 + O(5^4)], Laurent Series Ring in x over 5-adic Field with capped relative precision 4), [2 + O(5^4), 2 + 4*5 + 4*5^2 + 4*5^3 + O(5^4)])
+  == :: (False, False, True)
+QQ L, a :: TypeError
+  + :: TypeError
+  == :: (False, False, True)
+QQ L, a in ZZ[a] :: TypeError
+  + :: TypeError
+  == :: (False, False, True)
+QQ L, 1/a :: TypeError
+  + :: TypeError
+  == :: (False, False, True)
+QQ L, x in QQ[x] :: (([1, 3], Laurent Series Ring in x over Rational Field), [1, 3])
+  + :: (([1, 4], Laurent Series Ring in x over Rational Field), [-1, -2])
+  == :: (True, True, False)
+QQ L, x in ZZ[x] :: (([1, 3], Laurent Series Ring in x over Rational Field), [1, 3])
+  + :: (([1, 4], Laurent Series Ring in x over Rational Field), [-1, -2])
+  == :: (True, True, False)
+QQ L, x in GF7[x] :: TypeError
+  + :: TypeError
+  == :: (False, False, True)
+QQ L, x in RR[x] :: (([1.00000000000000, 3.00000000000000], Laurent Series Ring in x over Real Field with 53 bits of precision), [1.00000000000000, 3.00000000000000])
+  + :: (([1.00000000000000, 4.00000000000000], Laurent Series Ring in x over Real Field with 53 bits of precision), [-1.00000000000000, -2.00000000000000])
+  == :: (True, True, False)
+QQ L, 1/x :: (([1, 3], Laurent Series Ring in x over Rational Field), [1, 3])
+  + :: (([1, 1, 3], Laurent Series Ring in x over Rational Field), [1, -1, -3])
+  == :: (False, False, True)
+GF7 P, 1/2 :: TypeError
+  + :: TypeError
+  == :: (False, False, True)
+GF7 P, RR :: TypeError
+  + :: TypeError
+  == :: (False, False, True)
+GF7 P, CC :: TypeError
+  + :: TypeError
+  == :: (False, False, True)
+GF7 P, RDF :: TypeError
+  + :: TypeError
+  == :: (False, False, True)
+GF7 P, s :: TypeError
+  + :: TypeError
+  == :: (False, False, True)
+GF7 P, AA :: TypeError
+  + :: TypeError
+  == :: (False, False, True)
+GF7 P, QQbar :: TypeError
+  + :: TypeError
+  == :: (False, False, True)
+GF7 P, Q5 :: TypeError
+  + :: TypeError
+  == :: (False, False, True)
+GF7 P, a :: TypeError
+  + :: TypeError
+  == :: (False, False, True)
+GF7 P, a in ZZ[a] :: TypeError
+  + :: TypeError
+  == :: (False, False, True)
+GF7 P, 1/a :: TypeError
+  + :: TypeError
+  == :: (False, False, True)
+GF7 P, x in QQ[x] :: TypeError
+  + :: TypeError
+  == :: (False, False, True)
+GF7 P, x in ZZ[x] :: (([0, 1, 3], Power Series Ring in x over Finite Field of size 7), [0, 1, 3])
+  + :: (([1, 4], Power Series Ring in x over Finite Field of size 7), [6, 5])
+  == :: (True, True, False)
+GF7 P, x in GF7[x] :: (([0, 1, 3], Power Series Ring in x over Finite Field of size 7), [0, 1, 3])
+  + :: (([1, 4], Power Series Ring in x over Finite Field of size 7), [6, 5])
+  == :: (True, True, False)
+GF7 P, x in RR[x] :: TypeError
+  + :: TypeError
+  == :: (False, False, True)
+GF7 P, 1/x :: TypeError
+  + :: TypeError
+  == :: (False, False, True)
+GF7 L, 1/2 :: TypeError
+  + :: TypeError
+  == :: (False, False, True)
+GF7 L, RR :: TypeError
+  + :: TypeError
+  == :: (False, False, True)
+GF7 L, CC :: TypeError
+  + :: TypeError
+  == :: (False, False, True)
+GF7 L, RDF :: TypeError
+  + :: TypeError
+  == :: (False, False, True)
+GF7 L, s :: TypeError
+  + :: TypeError
+  == :: (False, False, True)
+GF7 L, AA :: TypeError
+  + :: TypeError
+  == :: (False, False, True)
+GF7 L, QQbar :: TypeError
+  + :: TypeError
+  == :: (False, False, True)
+GF7 L, Q5 :: TypeError
+  + :: TypeError
+  == :: (False, False, True)
+GF7 L, a :: TypeError
+  + :: TypeError
+  == :: (False, False, True)
+GF7 L, a in ZZ[a] :: TypeError
+  + :: TypeError
+  == :: (False, False, True)
+GF7 L, 1/a :: TypeError
+  + :: TypeError
+  == :: (False, False, True)
+GF7 L, x in QQ[x] :: TypeError
+  + :: TypeError
+  == :: (False, False, True)
+GF7 L, x in ZZ[x] :: (([1, 3], Laurent Series Ring in x over Finite Field of size 7), [1, 3])
+  + :: (([1, 4], Laurent Series Ring in x over Finite Field of size 7), [6, 5])
+  == :: (True, True, False)
+GF7 L, x in GF7[x] :: (([1, 3], Laurent Series Ring in x over Finite Field of size 7), [1, 3])
+  + :: (([1, 4], Laurent Series Ring in x over Finite Field of size 7), [6, 5])
+  == :: (True, True, False)
+GF7 L, x in RR[x] :: TypeError
+  + :: TypeError
+  == :: (False, False, True)
+GF7 L, 1/x :: TypeError
+  + :: TypeError
+  == :: (False, False, True)
+QQ[a] P, 1/2 :: (([1/2, 3/2], Power Series Ring in x over Univariate Polynomial Ring in a over Rational Field), [1/2, 3/2])
+  + :: (([3/2, 3], Power Series Ring in x over Univariate Polynomial Ring in a over Rational Field), [-1/2, -3])
+  == :: (False, False, True)
+QQ[a] P, RR :: (([3.00000000000000, 9.00000000000000], Power Series Ring in x over Univariate Polynomial Ring in a over Real Field with 53 bits of precision), [3.00000000000000, 9.00000000000000])
+  + :: (([4.00000000000000, 3.00000000000000], Power Series Ring in x over Univariate Polynomial Ring in a over Real Field with 53 bits of precision), [2.00000000000000, -3.00000000000000])
+  == :: (False, False, True)
+QQ[a] P, CC :: (([1.00000000000000 + 2.00000000000000*I, 3.00000000000000 + 6.00000000000000*I], Power Series Ring in x over Univariate Polynomial Ring in a over Complex Field with 53 bits of precision), [1.00000000000000 + 2.00000000000000*I, 3.00000000000000 + 6.00000000000000*I])
+  + :: (([2.00000000000000 + 2.00000000000000*I, 3.00000000000000], Power Series Ring in x over Univariate Polynomial Ring in a over Complex Field with 53 bits of precision), [2.00000000000000*I, -3.00000000000000])
+  == :: (False, False, True)
+QQ[a] P, a :: (([a, 3*a], Power Series Ring in x over Univariate Polynomial Ring in a over Rational Field), [a, 3*a])
+  + :: (([a + 1, 3], Power Series Ring in x over Univariate Polynomial Ring in a over Rational Field), [a - 1, -3])
+  == :: (False, False, True)
+QQ[a] P, a in ZZ[a] :: (([a, 3*a], Power Series Ring in x over Univariate Polynomial Ring in a over Rational Field), [a, 3*a])
+  + :: (([a + 1, 3], Power Series Ring in x over Univariate Polynomial Ring in a over Rational Field), [a - 1, -3])
+  == :: (False, False, True)
+QQ[a] P, 1/a :: (([1/a, 3/a], Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in a over Rational Field), [1/a, 3/a])
+  + :: (([(a + 1)/a, 3], Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in a over Rational Field), [(-a + 1)/a, -3])
+  == :: (False, False, True)
+QQ[a] L, 1/2 :: (([1/2, 3/2], Laurent Series Ring in x over Univariate Polynomial Ring in a over Rational Field), [1/2, 3/2])
+  + :: (([3/2, 3], Laurent Series Ring in x over Univariate Polynomial Ring in a over Rational Field), [-1/2, -3])
+  == :: (False, False, True)
+QQ[a] L, RR :: (([3.00000000000000, 9.00000000000000], Laurent Series Ring in x over Univariate Polynomial Ring in a over Real Field with 53 bits of precision), [3.00000000000000, 9.00000000000000])
+  + :: (([4.00000000000000, 3.00000000000000], Laurent Series Ring in x over Univariate Polynomial Ring in a over Real Field with 53 bits of precision), [2.00000000000000, -3.00000000000000])
+  == :: (False, False, True)
+QQ[a] L, CC :: (([1.00000000000000 + 2.00000000000000*I, 3.00000000000000 + 6.00000000000000*I], Laurent Series Ring in x over Univariate Polynomial Ring in a over Complex Field with 53 bits of precision), [1.00000000000000 + 2.00000000000000*I, 3.00000000000000 + 6.00000000000000*I])
+  + :: (([2.00000000000000 + 2.00000000000000*I, 3.00000000000000], Laurent Series Ring in x over Univariate Polynomial Ring in a over Complex Field with 53 bits of precision), [2.00000000000000*I, -3.00000000000000])
+  == :: (False, False, True)
+QQ[a] L, a :: (([a, 3*a], Laurent Series Ring in x over Univariate Polynomial Ring in a over Rational Field), [a, 3*a])
+  + :: (([a + 1, 3], Laurent Series Ring in x over Univariate Polynomial Ring in a over Rational Field), [a - 1, -3])
+  == :: (False, False, True)
+QQ[a] L, a in ZZ[a] :: (([a, 3*a], Laurent Series Ring in x over Univariate Polynomial Ring in a over Rational Field), [a, 3*a])
+  + :: (([a + 1, 3], Laurent Series Ring in x over Univariate Polynomial Ring in a over Rational Field), [a - 1, -3])
+  == :: (False, False, True)
+QQ[a] L, 1/a :: (([1/a, 3/a], Laurent Series Ring in x over Fraction Field of Univariate Polynomial Ring in a over Rational Field), [1/a, 3/a])
+  + :: (([(a + 1)/a, 3], Laurent Series Ring in x over Fraction Field of Univariate Polynomial Ring in a over Rational Field), [(-a + 1)/a, -3])
+  == :: (False, False, True)
+-- variables
+x*y :: TypeError
+x==y :: (False, True, False)
+x*u :: TypeError
+u*x :: TypeError
+x+u :: TypeError
+u-x :: TypeError
+x/u :: TypeError
+x==u :: (False, False, False)
+x*w :: TypeError
+x*(1/u) :: TypeError
+P(u) :: x
+-- square roots over a ring that is not a field
+1 + 2*x + x^2 :: ([1, 1], Power Series Ring in x over Rational Field)
+1 + x + O(x^4) :: ([1, 1/2, -1/8, 1/16], Power Series Ring in x over Rational Field)
+1 - 3*x + O(x^2) :: ([1, -3/2], Power Series Ring in x over Rational Field)
+1 + 4*x + O(x^4) :: ([1, 2, -2, 4], Power Series Ring in x over Rational Field)
+4 :: ([2], Power Series Ring in x over Integer Ring)
+4 + O(x^3) :: ([2], Power Series Ring in x over Integer Ring)
+0 :: ([], Power Series Ring in x over Integer Ring)
+x^2 :: ([0, 1], Power Series Ring in x over Rational Field)
+O(x^4) :: ([], Power Series Ring in x over Integer Ring)
+x^2 + x^3 + O(x^5) :: ([0, 1, 1/2, -1/8], Power Series Ring in x over Rational Field)
+1 + 2*x + x^2 + O(x^90) :: ([1, 1], Power Series Ring in x over Rational Field)
+prec :: ([1, 1/2, -1/8], Power Series Ring in x over Rational Field)
+sqrt :: ([1, -2, -2, -4, -10, -28], Power Series Ring in x over Rational Field)
+ZZ[a] :: (1 + x + O(x^4), Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in a over Integer Ring, Power Series Ring in x over Univariate Polynomial Ring in a over Integer Ring)
+QQ[a] :: (1 + 1/2*a*x - 1/8*a^2*x^2 + 1/16*a^3*x^3 + O(x^4), Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in a over Rational Field)
+Zp :: ([1 + O(5^4), 3 + 2*5 + 2*5^2 + 2*5^3 + O(5^4), 3 + 3*5^2 + O(5^4)], Power Series Ring in x over 5-adic Field with capped relative precision 4)
+-- long inverses
+1 100000 100000
+True Power Series Ring in x over Rational Field
+100 0 -3722209727481704820906943974363787656668581797352370378808208369428337243292237509442089995367638927308920907255891344435576310195628549009003333307305213810935414594418197913551137116738329907906536781566644593816957253373/1644462498865222290284630075005166970716637041547103091929305679579088253319699302071129910941424793541925752840140858297601796841430528191675666839139019264570868030196766863509554906652404895744000000000000000000000000000000000 True Power Series Ring in x over Rational Field
+300 0 -1857451278382057157773125098654065915750411764753424151019491584328568833440237385027071223722043275127681572097066545039312763737211998369318167984729597721963098721720717163605634790861654596420637301167157511969070305973185209180767514042842324127398792234517673596953626200/18739277038847939886754019920358123424308469030992781557966909983211910963157763678726120154469030856807730587971859910379069087693119051085139566217370635083384943613868029545256897117998608156843699465093293765833141309526696357142600866935689483770877815014461194837692223879905132001 True Power Series Ring in x over Rational Field
+200 0 -1/3943289336823952517761816069660925311475679888435866316473712666221797249817016714601521420059923119520886060694598194151288213951213185525309633124764149655567314286353816586186984944719612228107258321201270166459320656137141474266387621212037869516201606287027897843301130159520851620311758504293980894611113948118519486873600000000000000000000000000000000000000000000000 True Power Series Ring in x over Rational Field
+197 -3 -801221607407312206772654351528 True Laurent Series Ring in x over Rational Field
+-594515713771831118680360402946067257184448081694223490374045944167746655396611352681931675340405745983630513102959281343528 True Power Series Ring in x over Integer Ring

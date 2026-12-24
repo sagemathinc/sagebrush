@@ -271,31 +271,6 @@ Ruling: December 14, 2026 (review of #7017, issue #4025): the bar rows stay bars
 Matplotlib's quoted beside them, rather than being redrawn as steps.  Pinned by `test/python-deviations.test.ts`, and
 row by row in `test/pyplot-hist-numpy-rules.test.ts` (listed in `test/pyplot-hist-numpy-rules.deviations.md`).
 
-## autoscale(False) keeps the view the data give, not the view last resolved
-
-Matplotlib computes an autoscaled view lazily: adding data only marks the view stale, and the view is resolved when
-something reads it (`get_xlim()`, a draw, `axis()`).  `autoscale(False)` then freezes
-the view as it was last resolved, so data added since the last read is not in it, and an Axes nothing has read keeps
-the initial 0 to 1.  Sagebrush freezes the view the axis's data give at the moment of the call.  The common pattern,
-plot, read the limits, `autoscale(False)`, add more data, is Matplotlib's (`test/mpl-autoscale-off.test.ts`: both
-axes, x, y; read by `get_xlim`, `get_ylim` or `axis()`).  These differ:
-
-| Input (`a = plt.subplots()[1]`, unless shared) | Matplotlib 3.11.1 | Sagebrush |
-|---|---|---|
-| `_, (a, b) = plt.subplots(2, sharex=True); b.plot([0, 5], [0, 5]); b.get_xlim(); a.set_xlim(1, 2, emit=False); b.plot([1, 10], [1, 5]); b.autoscale(False, axis='x'); b.get_xlim()` | `(-0.25, 5.25)` | `(-0.5, 10.5)` |
-| `a.plot([0, 5], [0, 5]); a.autoscale(False); a.plot([1, 10], [1, 20]); a.get_xlim(), a.get_ylim()` (no read before) | `(0, 1), (0, 1)` | `(-0.25, 5.25), (-0.25, 5.25)` |
-| the same with `a.autoscale(False, axis='x')` | `(0, 1), (-1, 21)` | `(-0.25, 5.25), (-1, 21)` |
-| `a.set_xlim(2, 4, auto=True); a.get_xlim(); a.plot([1, 10], [1, 10]); a.autoscale(False); a.get_xlim()` | `(2, 4)` | `(0.55, 10.45)` |
-| the same with `a.set_xticks([-2, 2])` first | `(-2, 2)` | `(0.55, 10.45)` |
-| `a.plot([0, 5], [0, 5]); a.get_xlim(); a.autoscale(tight=True); a.plot([1, 10], [1, 10]); a.autoscale(False); a.get_xlim()` | `(-0.25, 5.25)` | `(0, 10)` |
-| `a.plot([0, 5], [0, 5]); a.imshow([[1, 2], [3, 4]]); a.get_xlim(); a.plot([1, 10], [1, 10]); a.autoscale(False); a.get_xlim()` | `(-0.5, 1.5)` | `(-0.5, 10.525)` |
-| `_, (a, b) = plt.subplots(2, sharex=True); a.plot([0, 5], [0, 5]); a.get_xlim(); b.plot([1, 10], [1, 10]); a.autoscale(False, 'x'); b.autoscale(False, 'x')`: both x limits | `(-0.25, 5.25)` | `(-0.5, 10.5)` |
-| `a.invert_xaxis(); a.set_xscale('log'); a.get_xlim(); a.plot([1, 10], [1, 10]); a.autoscale(False); a.get_xlim()` | `(1, 0)` | `(11.220185, 0.891251)` |
-
-Ruling: December 19, 2026 (issue #7354): no change to the limits model before launch, as keeping Matplotlib's last
-resolved view means tracking every call that resolves it (the attempt in #19326 was held).  Pinned by
-`test/python-deviations.test.ts`.
-
 ## scipy.spatial.distance: integer vectors do not wrap around
 
 SciPy's scalar metrics subtract and multiply integer vectors in the vectors' own type, so `uint8`, `int8` and the
@@ -423,9 +398,10 @@ Ruling: December 22, 2026 (where the reference is less accurate, Sagebrush keeps
 | `s = pd.Series([1, 2]); g = s.groupby([0, 1]); s.loc[2] = 3; g.sum()` | `1, 5` | `1, 2` | The new row has no key; pandas' own `g.size()` and the groups themselves leave it out |
 | `pd.DataFrame({'a': [3.5]}).astype('float32').pow(np.array(-2, dtype='int8'))` | `0.08163265883922577`, or `0.08163265138864517` with the AVX-512 code turned off | `0.08163265138864517` | $4/49 = 0.081632653061\ldots$, and ours is the nearest float32 |
 | `get_facecolor()` of a flat 3 by 3 `plot_surface` with a different face color for each face, `shade=False` and `view_init(0, 90)` | faces 0, 1, 3, 4, or 1, 0, 4, 3 with that code turned off | 1, 0, 4, 3 | The depths are equal, so the sort decides their order |
+| `np.unique([1., 1., 0., -0.])[0]`, and so `np.intersect1d([1., 1., 0., -0.], ['-0.0'])` | `-0.0` and `['-0.0']`, or `0.0` and `[]` with the AVX2 code turned off | `0.0` and `[]` | $0.0$ and $-0.0$ are equal, and NumPy doesn't fix which of them `np.unique` keeps: its sort decides |
 
-The references are NumPy 2.5.1, pandas 3.1.0 and Matplotlib 3.11.1. In the last row neither order is more right than
-the other; Sagebrush's doesn't depend on the CPU.
+The references are NumPy 2.5.1, pandas 3.1.0 and Matplotlib 3.11.1. In the last two rows neither answer is more right
+than the other; Sagebrush's doesn't depend on the CPU.
 
 Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
 `test/python-deviations.test.ts`.

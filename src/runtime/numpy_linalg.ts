@@ -8,14 +8,15 @@
 
 import * as Obj from "./object";
 import { newBuiltinModule } from "./modules";
-import { NDArray, empty, toDtype, ascontig, copy as npcopy, admitWork } from "./numpy";
+import { NDArray, empty, toDtype, ascontig, fma64, gemvT, gemvN, copy as npcopy, admitWork } from "./numpy";
 import { glibcLog, glibcExp } from "./libm";
-import { gemmBuffers, wasmFusedFMA, wasmKernels, wasmLU, wasmLuSolve, wasmQR, wasmQRQtb, wasmSymEig, wasmGenEig, wasmSVD } from "./kernels";
+import { gemmBuffers, wasmFusedFMA, wasmKernels, wasmLU, wasmLuSolve, wasmQr, wasmQrUnits, wasmSymEig, wasmGenEig, wasmSVD } from "./kernels";
 import * as FD from "./fdlibm";
 import { useNd, ndCholesky, ndLu, ndMatlabSolve, ndUpperInverse, ndMemoryMax, ndPath, ndProducts, ndRequestWarm, ndScratch, ndThreads, ndWarmState } from "./nd";
 import { ndHasUpperInverse, ndUpperInverseCalls } from "./nd";
 import { pollInterrupt } from "./ops";
 import { ndLuFactors } from "./nd";
+import { ndHasQr, ndQr, ndQrUnits, ndTranspose } from "./nd";
 
 const { T, raise, tuple } = Obj;
 const F64 = () => toDtype("float64");
@@ -29,11 +30,12 @@ function work(units: number, what: string): void {
 }
 const dims = (a: NDArray): [number, number] => (a.ndim === 2 ? [a.shape[0], a.shape[1]] : [0, 0]);
 
-// A float64 copy of a 2-D matrix: [data, rows, cols]
+// A float64 copy of a 2-D matrix: [data, rows, cols] (one copy, a view's contiguous one included)
 function mat(a: NDArray): [Float64Array, number, number] {
   if (a.ndim !== 2) raise(T.ValueError ?? T.TypeError, `${a.ndim}-dimensional array given. Array must be two-dimensional`);
   const c = ascontig(a.dt.name === "float64" ? a : npcopy(a, F64()));
-  return [Float64Array.from(c.data.subarray(0, a.shape[0] * a.shape[1])), a.shape[0], a.shape[1]];
+  const x = c.data.subarray(0, a.shape[0] * a.shape[1]) as Float64Array;
+  return [c === a ? Float64Array.from(x) : x, a.shape[0], a.shape[1]];
 }
 function out(data: Float64Array | number[], shape: number[]): NDArray {
   const r = empty(shape, F64());
@@ -145,23 +147,6 @@ function hypot(a: number, b: number): number {
   if (max === 0) return 0;
   const x = a / max, y = b / max;
   return Math.sqrt(x * x + y * y) * max;
-}
-
-// The dot product of x[xo..xo+n] and y[yo..yo+n] with four partial sums
-// (of the terms i = 0, 1, 2, 3 mod 4), combined as (s0 + s2) + (s1 + s3),
-// then the last n mod 4 terms in order; as dot4 in kernels/src/lib.rs.
-// Four independent sums run about four times faster than one.
-function dot4(x: Float64Array, xo: number, y: Float64Array, yo: number, n: number): number {
-  let s0 = 0, s1 = 0, s2 = 0, s3 = 0, i = 0;
-  for (; i + 4 <= n; i += 4) {
-    s0 += x[xo + i] * y[yo + i];
-    s1 += x[xo + i + 1] * y[yo + i + 1];
-    s2 += x[xo + i + 2] * y[yo + i + 2];
-    s3 += x[xo + i + 3] * y[yo + i + 3];
-  }
-  let r = s0 + s2 + (s1 + s3);
-  for (; i < n; i++) r += x[xo + i] * y[yo + i];
-  return r;
 }
 
 // floor(log2 x) for finite x > 0, subnormals included, from the bits.
@@ -404,117 +389,171 @@ function cholSolve1(R: Float64Array, n: number, x: Float64Array): void {
 
 // ------------------------------------------------------------------ QR (Householder)
 
-function qr(A: Float64Array, m: number, n: number, complete: boolean): [Float64Array, Float64Array, number] {
-  const w = wasmQR(A, m, n, complete);
-  if (w) return w;
-  const { cols, vs, betas, k } = qrFactor(A, m, n);
-  const qc = complete ? m : k;
-  const Qcols: Float64Array[] = [];
-  for (let c = 0; c < qc; c++) {
-    const q = new Float64Array(m);
-    if (c < m) q[c] = 1;
-    Qcols.push(q);
-  }
-  for (let j = k - 1; j >= 0; j--) {
-    const v = vs[j], beta = betas[j];
-    if (beta === 0) continue;
-    for (let c = 0; c < qc; c++) {
-      const q = Qcols[c];
-      let sum = dot4(v, j, q, j, m - j);
-      if (sum === 0) continue;
-      sum *= beta;
-      for (let i = j; i < m; i++) q[i] -= sum * v[i];
-    }
-  }
-  const Q = new Float64Array(m * qc);
-  for (let c = 0; c < qc; c++) {
-    const q = Qcols[c];
-    for (let i = 0; i < m; i++) Q[i * qc + c] = q[i];
-  }
-  return [Q, qrR(cols, m, n, complete ? m : k), qc];
+// The least m n min(m, n) from which a QR runs on engine/nd (src/runtime/nd.ts ndQr), where that runs: below it the
+// unblocked code runs (qrJob). Per input, so a given matrix always takes the same path.
+// For Q and R from 160 x 160 on: the unblocked kernel is as fast up to about 96 x 96, and until 150 a session's first
+// call would be slower by the module's loading (as LU_ND_MIN's rule). For the factors alone (modes "r" and "raw") and
+// lstsq, whose unblocked code is slower, from 96 x 96 on.
+const QR_ND_MIN = 160 ** 3, QR_RAW_ND_MIN = 96 ** 3;
+const qrNd = (m: number, n: number, min = QR_RAW_ND_MIN) => m * n * Math.min(m, n) >= min && useNd() && ndHasQr();
+
+// ndQr between two polls: the module can't be interrupted while it runs,
+// so a Ctrl-C pressed before it costs nothing and one pressed during it is taken at its end.
+function qrRun(...job: Parameters<typeof ndQr>): ReturnType<typeof ndQr> {
+  pollInterrupt();
+  const N = ndQr(...job);
+  pollInterrupt();
+  return N;
 }
 
-// Q^T B for the m x n matrix A and the m x nb matrix B (both row-major), without forming Q: the
-// factorization of qr(), then its reflectors applied to B's columns in increasing order, so
-// H_{k-1} ... H_0 B. [C (rr x nb), R (rr x n)], rr = m when complete, else min(m, n): C is Q^T B
-// (complete) or its first min(m, n) rows (reduced), as Q^T B with qr()'s Q. The same operations in
-// the same order as the WebAssembly kernel (dqtb).
-function qrQtb(A: Float64Array, m: number, n: number, B: Float64Array, nb: number, complete: boolean): [Float64Array, Float64Array] {
-  const w = wasmQRQtb(A, m, n, B, nb, complete);
-  if (w) return w;
-  const { cols, vs, betas, k } = qrFactor(A, m, n);
-  const rr = complete ? m : k;
-  const bcols: Float64Array[] = [];
-  for (let c = 0; c < nb; c++) {
-    const b = new Float64Array(m);
-    for (let i = 0; i < m; i++) b[i] = B[i * nb + c];
-    bcols.push(b);
+// x[p], x[p + st], ... (len elements) times 2^e, in two steps (each factor a normal power of two)
+function scalePow2(x: Float64Array, p: number, len: number, st: number, e: number): void {
+  const e1 = Math.trunc(e / 2), s1 = 2 ** e1, s2 = 2 ** (e - e1);
+  for (let i = 0; i < len; i++, p += st) x[p] = x[p] * s1 * s2;
+}
+
+// The exponent e of the 2^-e at which a QR computes each column of the row-major m x n X (engine/nd's column_scales,
+// the same rule): 0 where its largest entry is in [2^-400, 2^1001), and for a column with an Inf or NaN (not `finite`).
+// A reflector doesn't change with its column's scale, so the other columns don't either. X is scaled in place, except a
+// column that this would change (scaled down, digits near the bottom of the range would be lost): `lossy`, and left
+// as it is unless `force`.
+function qrScale(X: Float64Array, m: number, n: number, force = false): { e: Float64Array; finite: boolean; lossy: boolean } {
+  const e = new Float64Array(n);
+  let finite = true, lossy = false;
+  for (let i = 0, p = 0; i < m; i++) for (let j = 0; j < n; j++, p++) {
+    const v = Math.abs(X[p]);
+    if (v > e[j]) e[j] = v;
+    else if (v !== v) e[j] = NaN;
   }
+  for (let j = 0; j < n; j++) {
+    const big = e[j];
+    e[j] = 0;
+    if (!(big < Infinity)) {
+      finite = false;
+      continue;
+    }
+    const b = big > 0 ? ilogb(big) : 0, by = b > 1000 ? b - 1000 : b < -400 ? b : 0;
+    if (!by) continue;
+    if (by > 0 && !force) {
+      const down = 2 ** -by, up = 2 ** by;
+      let same = true;
+      for (let i = 0, p = j; same && i < m; i++, p += n) same = X[p] * down * up === X[p];
+      if (!same) {
+        lossy = true;
+        continue;
+      }
+    }
+    e[j] = by;
+    scalePow2(X, j, m, n, -by);
+  }
+  return { e, finite, lossy };
+}
+
+// A QR job's result: column-major matrices without padding in f64, at the places a (the m x n factored A: R on and
+// above the diagonal, the reflectors' vectors below it), tau and c (Q, or Q^T B)
+type Factors = { f64: Float64Array; a: number; tau: number; c: number };
+
+const finiteAt = (x: Float64Array, p: number, len: number): boolean => {
+  for (const end = p + len; p < end; p++) if (!Number.isFinite(x[p])) return false;
+  return true;
+};
+
+// The Householder QR of the row-major m x n A (overwritten), LAPACK's storage and signs: "r" factors it (dgeqrf), "q"
+// also forms Q's first nc columns (dorgqr), "qtc" also Q^T B of the m x nc B (overwritten; dormqr). On engine/nd from
+// `min` on (qrNd); else, and for an A with an Inf or NaN, unblocked, by the WebAssembly kernel or the loops, the same
+// bits: an Inf or NaN then spreads as in dgeqr2 and dorg2r (NumPy's LAPACK is blocked for large matrices, and a blocked
+// update spreads them further). What is in B changes neither the path nor the factors.
+function qrJob(op: "r" | "q" | "qtc", A: Float64Array, m: number, n: number, nc: number, min: number, B: Float64Array | null = null): Factors {
+  const small = m * n * Math.min(m, n) < QR_ND_MIN;
+  const load = (f: Float64Array, a: number, _t: number, c: number) => {
+    ndTranspose(A, 0, m, n, f, a);
+    if (B) ndTranspose(B, 0, m, nc, f, c);
+  };
+  // (a large job that is not for engine/nd, by the loops, which poll for a Ctrl-C: the kernel can't be interrupted)
+  const run = (nd: boolean, last?: Factors): Factors =>
+    (nd && qrNd(m, n, min) ? qrRun(op, m, n, nc, load) : null) ?? (small || nd ? wasmQr(op, m, n, nc, load) : null) ?? qrLoops(op, m, n, nc, load, last);
+  const { e, finite, lossy } = qrScale(A, m, n), t = B && qrScale(B, m, nc);
+  let F = run(finite && !lossy && !t?.lossy);
+  if ((lossy && finite) || t?.lossy) {
+    // (a column left at its own scale overflowed on the way: scaled after all)
+    let over = lossy && finite && !finiteAt(F.f64, F.a, m * n);
+    const f = B && t?.lossy ? qrScale(B, m, nc, true).e : null;
+    if (f) for (let j = 0; j < nc; j++) over ||= f[j] !== 0 && !finiteAt(F.f64, F.c + j * m, m);
+    if (over) {
+      const g = lossy ? qrScale(A, m, n, true).e : null;
+      if (g) for (let j = 0; j < n; j++) e[j] += g[j];
+      if (f && t) for (let j = 0; j < nc; j++) t.e[j] += f[j];
+      F = run(false, F);
+    }
+  }
+  for (let j = 0; j < n; j++) if (e[j]) scalePow2(F.f64, F.a + j * m, Math.min(m, j + 1), 1, e[j]);
+  if (t) for (let j = 0; j < nc; j++) if (t.e[j]) scalePow2(F.f64, F.c + j * m, m, 1, t.e[j]);
+  return F;
+}
+
+// qrJob's loops, the operations and bits of the kernel's dgeqr and dqtb: LAPACK's dgeqr2, dorg2r and dorm2r. `last`: the
+// result of an earlier run of the same job, whose arrays are used again.
+function qrLoops(op: "r" | "q" | "qtc", m: number, n: number, nc: number, load: Parameters<typeof wasmQr>[4], last?: Factors): Factors {
+  const k = Math.min(m, n), F = last ?? { f64: new Float64Array(m * n + k + m * nc), a: 0, tau: m * n, c: m * n + k };
+  const { f64: a, tau, c } = F;
+  load(a, 0, tau, c);
   for (let j = 0; j < k; j++) {
-    const v = vs[j], beta = betas[j];
-    if (beta === 0) continue;
-    for (let c = 0; c < nb; c++) {
-      const b = bcols[c];
-      let sum = dot4(v, j, b, j, m - j);
-      if (sum === 0) continue;
-      sum *= beta;
-      for (let i = j; i < m; i++) b[i] -= sum * v[i];
+    if ((j & 15) === 15) pollInterrupt();
+    const d = j * m + j, t = (a[tau + j] = larfg(a, d, d + 1, m - j - 1, 1));
+    if (j < n - 1) larfLeft(a, d, 1, m - j, t, a, m, j, j + 1, n);
+    if (op === "qtc") larfLeft(a, d, 1, m - j, t, a, m, j, 0, nc, c);
+  }
+  if (op === "q") {
+    a.fill(0, c, c + m * nc);
+    for (let j = 0; j < nc; j++) a[c + j * m + j] = 1;
+    // (dorg2r: each reflector on the columns right of its own, then its own column, e_j - tau v)
+    for (let j = k - 1; j >= 0; j--) {
+      if ((j & 15) === 15) pollInterrupt();
+      const d = j * m + j, t = a[tau + j];
+      larfLeft(a, d, 1, m - j, t, a, m, j, j + 1, nc, c);
+      a[c + d] = 1 - t;
+      for (let i = 1; i < m - j; i++) a[c + d + i] = -t * a[d + i];
     }
   }
-  const C = new Float64Array(rr * nb);
-  for (let i = 0; i < rr; i++) for (let c = 0; c < nb; c++) C[i * nb + c] = bcols[c][i];
-  return [C, qrR(cols, m, n, rr)];
+  return F;
 }
 
-// R (rr x n, row-major) from qrFactor()'s columns
-function qrR(cols: Float64Array[], m: number, n: number, rr: number): Float64Array {
+/** What a qrJob allocates, in float64s: the module's or the kernel's workspace, or the loops' arrays (fewer); and the
+ *  columns' scales. */
+const qrUnits = (m: number, n: number, nc: number, min: number, nb = 0): number =>
+  (qrNd(m, n, min) ? ndQrUnits(m, n, nc) : wasmQrUnits(m, n, nc)) + 2 * (n + nb);
+
+// Q R of the m x n A (row-major; overwritten), Q m x qc (qc = m when complete, else min(m, n)), in LAPACK's signs: a
+// diagonal element of R is minus the sign of the column's own there times its norm, and a column already zero below the
+// diagonal is left as it is (dlarfg's tau = 0). A pivot that is rounding error (a column dependent on those before it)
+// has that error's sign: the one the reference order of operations gives, which NumPy's own builds share only on
+// some processors.
+function qr(A: Float64Array, m: number, n: number, complete: boolean): [Float64Array, Float64Array, number] {
+  const qc = complete ? m : Math.min(m, n), F = qrJob("q", A, m, n, qc, QR_ND_MIN);
+  const Q = new Float64Array(m * qc);
+  ndTranspose(F.f64, F.c, qc, m, Q, 0);
+  return [Q, upperOf(F.f64, F.a, m, n, qc), qc];
+}
+
+// Q^T B for the m x n matrix A and the m x nb matrix B (both row-major, overwritten), without forming Q: [C (rr x nb),
+// R (rr x n)], rr = m when complete, else min(m, n): C is Q^T B (complete) or its first min(m, n) rows (reduced).
+function qrQtb(A: Float64Array, m: number, n: number, B: Float64Array, nb: number, complete: boolean): [Float64Array, Float64Array] {
+  const rr = complete ? m : Math.min(m, n), F = qrJob("qtc", A, m, n, nb, QR_ND_MIN, B);
+  return [rowsOf(F.f64, F.c, m, nb, rr), upperOf(F.f64, F.a, m, n, rr)];
+}
+
+// R (rr x n, row-major) of the factored column-major m x n matrix at f[a]
+function upperOf(f: Float64Array, a: number, m: number, n: number, rr: number): Float64Array {
   const R = new Float64Array(rr * n);
-  for (let i = 0; i < Math.min(rr, m); i++) for (let c = i; c < n; c++) R[i * n + c] = cols[c][i];
+  for (let j = 0; j < n; j++) for (let i = 0, t = Math.min(rr, j + 1); i < t; i++) R[i * n + j] = f[a + j * m + i];
   return R;
 }
 
-// qr()'s Householder factorization of the m x n matrix A (row-major): cols, A by columns with R on and above the
-// diagonal; vs and betas, the k = min(m, n) reflectors I - beta v v^T
-function qrFactor(A: Float64Array, m: number, n: number): { cols: Float64Array[]; vs: Float64Array[]; betas: number[]; k: number } {
-  // columns stored contiguously: every Householder step works down columns
-  const cols: Float64Array[] = [];
-  for (let j = 0; j < n; j++) {
-    const c = new Float64Array(m);
-    for (let i = 0; i < m; i++) c[i] = A[i * n + j];
-    cols.push(c);
-  }
-  const k = Math.min(m, n);
-  const vs: Float64Array[] = [];
-  const betas: number[] = [];
-  for (let j = 0; j < k; j++) {
-    const cj = cols[j];
-    const norm = nrm2(cj, j, m - j, 1);
-    const v = new Float64Array(m);
-    if (norm === 0) {
-      vs.push(v);
-      betas.push(0);
-      continue;
-    }
-    const alpha = cj[j] > 0 ? -norm : norm;
-    // v = (x - alpha e_j) / (x_j - alpha): entries at most 1 in size, so
-    // v.v neither underflows (x ~ 1e-200) nor overflows (x ~ 1e200); the
-    // reflection I - beta v v^T is unchanged by the scaling
-    // (from x / |x|: x_j - alpha itself overflows near 1e308)
-    const d = cj[j] / norm - alpha / norm;
-    for (let i = j; i < m; i++) v[i] = cj[i] / norm / d;
-    v[j] = 1;
-    const vv = dot4(v, j, v, j, m - j);
-    const beta = vv === 0 ? 0 : 2 / vv;
-    for (let c = j; c < n; c++) {
-      const cc = cols[c];
-      let sum = dot4(v, j, cc, j, m - j);
-      sum *= beta;
-      for (let i = j; i < m; i++) cc[i] -= sum * v[i];
-    }
-    vs.push(v);
-    betas.push(beta);
-  }
-  return { cols, vs, betas, k };
+// The first rr rows, row-major, of the column-major m x nb matrix at f[c]
+function rowsOf(f: Float64Array, c: number, m: number, nb: number, rr: number): Float64Array {
+  const C = new Float64Array(rr * nb);
+  for (let j = 0; j < nb; j++) for (let i = 0; i < rr; i++) C[i * nb + j] = f[c + j * m + i];
+  return C;
 }
 
 // LAPACK's dlapy2: sqrt(x^2 + y^2) without overflow, a NaN argument returned
@@ -582,9 +621,14 @@ function larfg(a: Float64Array, ia: number, ix: number, len: number, st: number)
     xnorm = norm();
     beta = -sgn(lapy2(alpha, xnorm), alpha);
   }
-  const t = (beta - alpha) / beta;
-  const sc = 1 / (alpha - beta);
-  for (let i = 0, p = ix; i < len; i++, p += st) a[p] *= sc;
+  let t = (beta - alpha) / beta, sc = 1 / (alpha - beta), down = 1;
+  // (near the top of the range alpha - beta overflows, or its reciprocal is subnormal: from both times 2^-60)
+  if (Math.abs(alpha - beta) > 2 ** 1000) {
+    down = 2 ** -60;
+    t = (beta * down - alpha * down) / (beta * down);
+    sc = 1 / (alpha * down - beta * down);
+  }
+  for (let i = 0, p = ix; i < len; i++, p += st) a[p] = a[p] * down * sc;
   for (let i = 0; i < knt; i++) beta *= LARFG_SAFMIN;
   a[ia] = beta;
   return t;
@@ -598,13 +642,18 @@ function lvec(a: Float64Array, iv: number, st: number, lv: number): Float64Array
   return v;
 }
 
-// LAPACK's dlarf from the left: C = (I - tau v v^T) C, C the rows r0..r0+lv-1 and columns c0..c1-1 of the
-// column-major c (ld rows), v = [1, a[iv + st], a[iv + 2 st], ...] (lv elements); its last nonzero row of v and last
-// nonzero column of C first (which matter only for an Inf or NaN)
-function larfLeft(a: Float64Array, iv: number, st: number, lv: number, tau: number, c: Float64Array, ld: number, r0: number, c0: number, c1: number): void {
-  if (tau === 0) return;
-  const v = lvec(a, iv, st, lv);
-  while (lv > 0 && v[lv - 1] === 0) lv--;
+// LAPACK's dlarf1f from the left: C = (I - tau v v^T) C, C the rows r0..r0+lv-1 and columns c0..c1-1 of the
+// column-major matrix at c[co] (ld rows), v = [1, a[iv + st], a[iv + 2 st], ...] (lv elements); its last nonzero row of v
+// and last nonzero column of C first (which matter only for an Inf or NaN). A column's w = v^T c is summed as there, by
+// dgemv and then daxpy: the rows below the first in four partial sums, the last (lv - 1) mod 4 of them their own sum, and
+// the first row's element (v's 1) last. Where a column depends on earlier ones what is left of it is this sum's rounding,
+// its sign with it.
+function larfLeft(a: Float64Array, iv: number, st: number, lv: number, tau: number, c: Float64Array, ld: number, r0: number, c0: number, c1: number, co = 0): void {
+  if (tau === 0 || lv <= 0) return;
+  // (a column's vector is read where it lies)
+  const v = st === 1 ? a : lvec(a, iv, st, lv), v0 = st === 1 ? iv : 0;
+  while (lv > 1 && v[v0 + lv - 1] === 0) lv--;
+  r0 += co;
   let lc = c1;
   for (; lc > c0; lc--) {
     const off = (lc - 1) * ld + r0;
@@ -612,37 +661,47 @@ function larfLeft(a: Float64Array, iv: number, st: number, lv: number, tau: numb
     for (let i = 0; i < lv; i++) if (c[off + i] !== 0) { nz = true; break; }
     if (nz) break;
   }
-  for (let col = c0; col < lc; col++) {
-    const off = col * ld + r0;
-    let w = 0;
-    for (let i = 0; i < lv; i++) w += c[off + i] * v[i];
-    const tw = -tau * w;
-    for (let i = 0; i < lv; i++) c[off + i] += v[i] * tw;
+  let col = c0;
+  // (tau NaN: every element becomes NaN, whatever v and c hold)
+  if (tau !== tau) for (; col < lc; col++) c.fill(NaN, col * ld + r0, col * ld + r0 + lv);
+  const l4 = 1 + ((lv - 1) & ~3);
+  // (two columns at once, each with the operations it has alone: the sums' latencies overlap)
+  for (; col < lc; col += 2) {
+    const p = col * ld + r0, two = col + 1 < lc, q = two ? p + ld : p;
+    let s0 = 0, s1 = 0, s2 = 0, s3 = 0, t0 = 0, t1 = 0, t2 = 0, t3 = 0;
+    for (let i = 1; i < l4; i += 4) {
+      const x0 = v[v0 + i], x1 = v[v0 + i + 1], x2 = v[v0 + i + 2], x3 = v[v0 + i + 3];
+      s0 += c[p + i] * x0;
+      s1 += c[p + i + 1] * x1;
+      s2 += c[p + i + 2] * x2;
+      s3 += c[p + i + 3] * x3;
+      t0 += c[q + i] * x0;
+      t1 += c[q + i + 1] * x1;
+      t2 += c[q + i + 2] * x2;
+      t3 += c[q + i + 3] * x3;
+    }
+    let w = s0 + s2 + (s1 + s3), z = t0 + t2 + (t1 + t3);
+    if (l4 < lv) {
+      let s = c[p + l4] * v[v0 + l4], t = c[q + l4] * v[v0 + l4];
+      for (let i = l4 + 1; i < lv; i++) {
+        s += c[p + i] * v[v0 + i];
+        t += c[q + i] * v[v0 + i];
+      }
+      w += s;
+      z += t;
+    }
+    w = -tau * (w + c[p]);
+    z = -tau * (z + c[q]);
+    c[p] += w;
+    if (two) {
+      c[q] += z;
+      for (let i = 1; i < lv; i++) {
+        const x = v[v0 + i];
+        c[p + i] += x * w;
+        c[q + i] += x * z;
+      }
+    } else for (let i = 1; i < lv; i++) c[p + i] += v[v0 + i] * w;
   }
-}
-
-// numpy.linalg.qr(a, mode="raw")'s factorization: LAPACK's dgeqrf (unblocked, as dgeqr2), on the m x n A (row-major):
-// each column's reflector from larfg (tau = 0 when the part below the diagonal is 0), applied to the trailing columns
-// as dlarf, and to the m x nb B (row-major) when given, as dormqr's Q^T B. [the factored A, row-major (R on and above
-// the diagonal, the reflectors' vectors below it), tau (min(m, n)), Q^T B (row-major)]
-function qrRaw(A: Float64Array, m: number, n: number, B: Float64Array | null = null, nb = 0): [Float64Array, Float64Array, Float64Array] {
-  const a = new Float64Array(m * n);
-  for (let i = 0; i < m; i++) for (let j = 0; j < n; j++) a[j * m + i] = A[i * n + j];
-  const b = new Float64Array(m * nb);
-  if (B) for (let i = 0; i < m; i++) for (let j = 0; j < nb; j++) b[j * m + i] = B[i * nb + j];
-  const k = Math.min(m, n);
-  const tau = new Float64Array(k);
-  for (let j = 0; j < k; j++) {
-    const d = j * m + j;
-    const t = (tau[j] = larfg(a, d, d + 1, m - j - 1, 1));
-    if (j < n - 1) larfLeft(a, d, 1, m - j, t, a, m, j, j + 1, n);
-    if (nb) larfLeft(a, d, 1, m - j, t, b, m, j, 0, nb);
-  }
-  const R = new Float64Array(m * n);
-  for (let i = 0; i < m; i++) for (let j = 0; j < n; j++) R[i * n + j] = a[j * m + i];
-  const C = new Float64Array(m * nb);
-  for (let i = 0; i < m; i++) for (let j = 0; j < nb; j++) C[i * nb + j] = b[j * m + i];
-  return [R, tau, C];
 }
 
 // ------------------------------------------------------------------ least squares (LAPACK dgelsd)
@@ -779,11 +838,11 @@ function lasv2(f: number, g: number, h: number): number[] {
 }
 
 // drot on rows r1 and r2 of the row-major A (nc columns)
-function rotRows(A: Float64Array, nc: number, r1: number, r2: number, c: number, s: number): void {
+function rotRows(A: Float64Array, nc: number, r1: number, r2: number, c: number, s: number, fused = false): void {
   for (let j = 0, p = r1 * nc, q = r2 * nc; j < nc; j++, p++, q++) {
     const x = A[p], y = A[q];
-    A[p] = c * x + s * y;
-    A[q] = c * y - s * x;
+    A[p] = fused ? fma64(c, x, s * y) : c * x + s * y;
+    A[q] = fused ? fma64(c, y, -s * x) : c * y - s * x;
   }
 }
 
@@ -803,7 +862,7 @@ function lasrRows(back: boolean, A: Float64Array, nc: number, r0: number, mm: nu
 // LAPACK's dbdsqr (relative accuracy, tol > 0) on the upper bidiagonal d (n), e (n - 1), rotating the rows of the
 // row-major vt (n x nvt) and c (n x nc) as its right and left transformations; then dlasdq's order, ascending. false
 // when it doesn't converge
-function bdsqr(n: number, d: Float64Array, e: Float64Array, vt: Float64Array, nvt: number, c: Float64Array, nc: number): boolean {
+function bdsqr(n: number, d: Float64Array, e: Float64Array, vt: Float64Array, nvt: number, c: Float64Array, nc: number, fused = false): boolean {
   // (1-based, as the reference: D[i] = d[i - 1], E[i] = e[i - 1], row i of vt and c is i - 1)
   const D = (i: number) => d[i - 1], E = (i: number) => e[i - 1];
   const maxitr = 6, tol = Math.max(10, Math.min(100, LS_EPS ** -0.125)) * LS_EPS;
@@ -853,8 +912,8 @@ function bdsqr(n: number, d: Float64Array, e: Float64Array, vt: Float64Array, nv
         d[m - 2] = sigmx;
         e[m - 2] = 0;
         d[m - 1] = sigmn;
-        rotRows(vt, nvt, m - 2, m - 1, cosr, sinr);
-        rotRows(c, nc, m - 2, m - 1, cosl, sinl);
+        rotRows(vt, nvt, m - 2, m - 1, cosr, sinr, fused);
+        rotRows(c, nc, m - 2, m - 1, cosl, sinl, fused);
         m -= 2;
         continue;
       }
@@ -1133,9 +1192,32 @@ function larfRight(a: Float64Array, iv: number, st: number, lv: number, tau: num
   }
 }
 
+// dlarf1f as used by dgesdd. The unit term of the reflector is added
+// after the gemv. Apply from the left for U, from the right for V^T.
+// The BLAS updates fuse complete 16-row groups, leaving a scalar tail.
+function mvnReflect(a: Float64Array, iv: number, st: number, len: number, tau: number,
+                    c: Float64Array, n: number, start: number, first: number, right: boolean): void {
+  if (!tau) return;
+  const count = n - first, w = new Float64Array(count);
+  const row = right && c === a ? n : 1, col = right && c === a ? 1 : n;
+  const off = start * row + first * col;
+  if (right) gemvN(false, count, len - 1, c, off + row, col, row, n, a, iv + st, st, false, w);
+  else gemvT(false, count, len - 1, c, off + row, col, row, a, iv + st, st, w);
+  for (let j = 0; j < count; j++) {
+    const p = off + j * col, z = w[j] + c[p], tw = -tau * z;
+    c[p] = right && j < count - count % 16 ? fma64(-tau, z, c[p]) : c[p] + tw;
+    for (let i = 1; i < len; i++) {
+      const v = a[iv + i * st], t = p + i * row;
+      const x = right ? -tau * v : tw, y = right ? z : v;
+      const fused = right ? j < count - count % 16 : i <= len - 1 - (len - 1) % 16;
+      c[t] = fused ? fma64(x, y, c[t]) : c[t] + x * y;
+    }
+  }
+}
+
 // dgebd2's upper bidiagonalization of the column-major M x N a (M >= N), in place: d (N), e (N - 1); H(i) = I -
 // tq[i] v v^T with v = [1, a[i+1.., i]] (rows i..), G(i) = I - tp[i] v v^T with v = [1, a[i, i+2..]] (rows i+1..)
-function gebd2(a: Float64Array, M: number, N: number) {
+function gebd2(a: Float64Array, M: number, N: number, mvn = false) {
   const d = new Float64Array(N), e = new Float64Array(Math.max(0, N - 1));
   const tq = new Float64Array(N), tp = new Float64Array(Math.max(0, N - 1));
   for (let i = 0; i < N; i++) {
@@ -1144,11 +1226,13 @@ function gebd2(a: Float64Array, M: number, N: number) {
     tq[i] = larfg(a, ii, ii + 1, M - i - 1, 1);
     d[i] = a[ii];
     if (i < N - 1) {
-      larfLeft(a, ii, 1, M - i, tq[i], a, M, i, i + 1, N);
+      if (mvn) mvnReflect(a, ii, 1, M - i, tq[i], a, M, i, i + 1, false);
+      else larfLeft(a, ii, 1, M - i, tq[i], a, M, i, i + 1, N);
       const ij = (i + 1) * M + i;
       tp[i] = larfg(a, ij, ij + M, N - i - 2, M);
       e[i] = a[ij];
-      larfRight(a, ij, M, N - i - 1, tp[i], a, M, i + 1, M, i + 1);
+      if (mvn) mvnReflect(a, ij, M, N - i - 1, tp[i], a, M, i + 1, i + 1, true);
+      else larfRight(a, ij, M, N - i - 1, tp[i], a, M, i + 1, M, i + 1);
     }
   }
   return { d, e, tq, tp };
@@ -1205,8 +1289,12 @@ function gelsd(A: Float64Array, m: number, n: number, B0: Float64Array, k: numbe
   let W: Float64Array, M: number, N: number, lower = false, lq: Float64Array | null = null, lqTau: Float64Array | null = null;
   const mnthr = Math.floor(mn * 1.6);
   if (m >= n && m >= mnthr) {
-    // (dgeqrf, dormqr: R's upper triangle, n x n)
-    for (let j = 0; j < n; j++) {
+    // (dgeqrf, dormqr: R's upper triangle, n x n; on engine/nd where it is large enough, else unblocked)
+    const F = qrNd(m, n) ? qrRun("qtc", m, n, k, (f, pa, _t, pc) => (f.set(a, pa), f.set(b, pc))) : null;
+    if (F) {
+      a.set(F.f64.subarray(F.a, F.a + m * n));
+      b.set(F.f64.subarray(F.c, F.c + m * k));
+    } else for (let j = 0; j < n; j++) {
       pollInterrupt();
       const dj = j * m + j, t = larfg(a, dj, dj + 1, m - j - 1, 1);
       if (j < n - 1) larfLeft(a, dj, 1, m - j, t, a, m, j, j + 1, n);
@@ -1222,12 +1310,16 @@ function gelsd(A: Float64Array, m: number, n: number, B0: Float64Array, k: numbe
     // with the same arithmetic)
     const at = a;
     if (n >= mnthr) {
-      lqTau = new Float64Array(m);
-      for (let j = 0; j < m; j++) {
+      const tau = (lqTau = new Float64Array(m));
+      const F = qrNd(n, m) ? qrRun("r", n, m, 0, (f, pa) => f.set(at, pa)) : null;
+      if (F) {
+        at.set(F.f64.subarray(F.a, F.a + n * m));
+        tau.set(F.f64.subarray(F.tau, F.tau + m));
+      } else for (let j = 0; j < m; j++) {
         pollInterrupt();
         const dj = j * n + j;
-        lqTau[j] = larfg(at, dj, dj + 1, n - j - 1, 1);
-        if (j < m - 1) larfLeft(at, dj, 1, n - j, lqTau[j], at, n, j, j + 1, m);
+        tau[j] = larfg(at, dj, dj + 1, n - j - 1, 1);
+        if (j < m - 1) larfLeft(at, dj, 1, n - j, tau[j], at, n, j, j + 1, m);
       }
       lq = at;
       // (L = R^T, m x m, upper bidiagonalized)
@@ -1255,7 +1347,12 @@ function gelsd(A: Float64Array, m: number, n: number, B0: Float64Array, k: numbe
   // lower one; then the LQ's Q^T: its H(m-1), ..., H(0) (rows j..)
   if (!lower) for (let i = N - 2; i >= 0; i--) larfLeft(W, (i + 1) * M + i, M, N - i - 1, tp[i], z, n, i + 1, 0, k);
   else for (let i = N - 1; i >= 0; i--) larfLeft(W, i * M + i, 1, M - i, tq[i], z, n, i, 0, k);
-  if (lq && lqTau) for (let j = m - 1; j >= 0; j--) larfLeft(lq, j * n + j, 1, n - j, lqTau[j], z, n, j, 0, k);
+  if (lq && lqTau) {
+    const at = lq, tau = lqTau;
+    const F = qrNd(n, m) ? qrRun("qc", n, m, k, (f, pa, pt, pc) => (f.set(at, pa), f.set(tau, pt), f.set(z, pc))) : null;
+    if (F) z.set(F.f64.subarray(F.c, F.c + n * k));
+    else for (let j = m - 1; j >= 0; j--) larfLeft(at, j * n + j, 1, n - j, tau[j], z, n, j, 0, k);
+  }
   if (iascl && iascl === ibscl) lascl(z, anrm, bnrm);
   else {
     if (iascl) lascl(z, anrm, iascl === 1 ? SMLNUM : BIGNUM);
@@ -1270,7 +1367,281 @@ function gelsd(A: Float64Array, m: number, n: number, B0: Float64Array, k: numbe
 
 // ------------------------------------------------------------------ symmetric eigenproblem (tred2 + tql2)
 
+// The eigenvalues (ascending) and eigenvectors (columns) of the symmetric matrix A.  The reduction and the QL iteration
+// (qlSymEig) take what is small beside the largest entry so far for 0, so eigh([[1e20, 0, 0], [0, 2, 1], [0, 1, 3]])
+// had 2 and 3, not 1.38 and 3.62.  So a matrix with rows of very different sizes, by UNEVEN or more, is taken apart: the
+// parts that no nonzero entry connects are solved each by itself.
+const UNEVEN = 2 ** 20;
 function symEig(A: Float64Array, n: number): [Float64Array, Float64Array] {
+  const size = rowSizes(A, n), [least, most] = range(size);
+  if (!(most >= UNEVEN * least && most < Infinity)) return evenSymEig(A, n, most);
+  const values = new Float64Array(n), rows: Float64Array[] = [];
+  const met = new Uint8Array(n);
+  let done = 0;
+  for (let first = 0; first < n; first++) {
+    if (met[first]) continue;
+    const part = [first];
+    met[first] = 1;
+    for (let q = 0; q < part.length; q++) {
+      const row = part[q] * n;
+      for (let j = 0; j < n; j++) if (!met[j] && A[row + j] !== 0) met[j] = part.push(j) && 1;
+    }
+    const m = part.length, [low, high] = range(Float64Array.from(part, (i) => size[i])), uneven = high >= UNEVEN * low;
+    const entries = (rows: number[]) => {
+      const B = new Float64Array(m * m);
+      for (let i = 0; i < m; i++) for (let j = 0; j < m; j++) B[i * m + j] = A[rows[i] * n + rows[j]];
+      return B;
+    };
+    let found: [Float64Array, Float64Array] | null = null;
+    if (uneven && m <= JACOBI_ROWS) {
+      part.sort((i, j) => size[i] - size[j] || i - j);
+      found = jacobiEig(entries(part), m, high);
+    }
+    if (!found) {
+      part.sort((i, j) => i - j);
+      const B = entries(part);
+      found = uneven ? qlSymEig(B, m) : evenSymEig(B, m, high);
+    }
+    const [w, V] = found;
+    for (let c = 0; c < m; c++) {
+      const v = new Float64Array(n);
+      for (let i = 0; i < m; i++) v[part[i]] = V[i * m + c];
+      values[done++] = w[c];
+      rows.push(v);
+    }
+  }
+  const order = Array.from(values.keys()).sort((x, y) => values[x] - values[y]);
+  const vec = new Float64Array(n * n);
+  order.forEach((src, dst) => {
+    for (let i = 0; i < n; i++) vec[i * n + dst] = rows[src][i];
+  });
+  return [Float64Array.from(order, (i) => values[i]), vec];
+}
+
+// the largest size of an entry in each row
+function rowSizes(A: Float64Array, n: number): Float64Array {
+  const size = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    let t = 0;
+    for (let j = 0; j < n; j++) t = Math.max(t, Math.abs(A[i * n + j])); // (NaN stays NaN)
+    size[i] = t;
+  }
+  return size;
+}
+
+// the smallest one that isn't 0 (Infinity: none) and the largest one of size
+function range(size: Float64Array): [number, number] {
+  let least = Infinity, most = 0;
+  for (const t of size) {
+    if (t > 0) least = Math.min(least, t);
+    most = Math.max(most, t);
+  }
+  return [least, most];
+}
+
+// x 2^k, 2^k in two factors, each in range
+function timesPower2(x: Float64Array, k: number): Float64Array {
+  const a = 2 ** (k >> 1), b = 2 ** (k - (k >> 1));
+  const y = new Float64Array(x.length);
+  for (let i = 0; i < x.length; i++) y[i] = x[i] * a * b;
+  return y;
+}
+
+// qlSymEig, the largest entry, of size most, brought to about 1 where its square may be out of range
+function evenSymEig(A: Float64Array, n: number, most: number): [Float64Array, Float64Array] {
+  if (!(most > 2 ** 400 || most < 2 ** -400) || most === 0 || most === Infinity) return qlSymEig(A, n);
+  const k = ilogb(most), [w, V] = qlSymEig(timesPower2(A, -k), n);
+  return [timesPower2(w, k), V];
+}
+
+// Jacobi's eigenvalue iteration on the symmetric matrix A, its rows in ascending order of size: the eigenvalues, in no
+// order, and the eigenvectors as columns; null for one to leave to QL.  Each entry is brought below a rounding error of its own row's and column's
+// diagonal ones, not of the largest one, which keeps the digits of small eigenvalues (Demmel and Veselic, SIAM J. Matrix
+// Anal. Appl. 13, 1992).  The rows of large entries first: a rotation of two small rows before the large ones that both
+// connect to are out of the way would mix them for good.  Of JACOBI_ROWS rows at most, as each sweep takes n^3 steps.
+const JACOBI_ROWS = 200;
+function jacobiEig(A0: Float64Array, n: number, most: number): [Float64Array, Float64Array] | null {
+  // (no entry is squared.  Small matrices are scaled up, away from the subnormal numbers; large ones down only if the
+  // eigenvalues' sums overflow)
+  let k = Math.max(Math.min(ilogb(most) - 1000, 0), -2000);
+  // (a matrix that isn't positive definite, which the rotations soon show, has no such guarantee: in twice the
+  // precision if its numbers have the range, or, where that is too slow, by QL)
+  let least = 2000;
+  for (const x of A0) if (x !== 0) least = Math.min(least, ilogb(x));
+  const wide = ilogb(most) - least >= 1700;
+  for (;;) {
+    const A = timesPower2(A0, -k), V = new Float64Array(n * n); // (V: the eigenvectors as rows)
+    for (let i = 0; i < n; i++) V[i * n + i] = 1;
+    let left = true;
+    for (let sweep = 0; left; sweep++) {
+      if (sweep > 100) linalgError("Eigenvalues did not converge");
+      left = false;
+      for (let j = n - 1; j > 0; j--) {
+        pollInterrupt();
+        for (let i = j - 1; i >= 0; i--) {
+          const x = A[i * n + j], p = A[i * n + i], q = A[j * n + j];
+          if (Math.abs(x) <= 2 ** -53 * Math.sqrt(Math.abs(p)) * Math.sqrt(Math.abs(q))) continue;
+          left = true;
+          if (!(p > 0 && q > 0 && Math.abs(x) < Math.sqrt(p) * Math.sqrt(q))) {
+            if (n > JACOBI2_ROWS) return null;
+            if (!wide) return jacobiEig2(A0, n, most);
+          }
+          const half = q / 2 - p / 2;
+          const t = half === 0 ? 1 : (half > 0 ? x : -x) / (Math.abs(half) + hypot(half, x));
+          const c = 1 / Math.sqrt(1 + t * t), s = t * c;
+          rotate(A, i * n, j * n, n, c, s);
+          rotate(V, i * n, j * n, n, c, s);
+          for (let k = 0; k < n; k++) {
+            A[k * n + i] = A[i * n + k];
+            A[k * n + j] = A[j * n + k];
+          }
+          A[i * n + i] = p - t * x;
+          A[j * n + j] = q + t * x;
+          A[i * n + j] = A[j * n + i] = 0;
+        }
+      }
+    }
+    const w = new Float64Array(n), U = new Float64Array(n * n);
+    for (let i = 0; i < n; i++) {
+      w[i] = A[i * n + i];
+      for (let j = 0; j < n; j++) U[j * n + i] = V[i * n + j];
+    }
+    let finite = true;
+    for (const x of w) finite &&= Number.isFinite(x);
+    if (k > 0 || finite) return [timesPower2(w, k), U];
+    k = Math.max(ilogb(most) - 1000, 1);
+  }
+}
+
+// jacobiEig in double-double arithmetic: each number the sum of two float64s, h + l, l at most a rounding error of h
+// (Dekker, Numer. Math. 18, 1971).  The functions leave their result in H and L.
+const JACOBI2_ROWS = 40;
+let H = 0, L = 0;
+function mul2(ah: number, al: number, bh: number, bl: number): void {
+  const p = ah * bh, u = 134217729 * ah, v = 134217729 * bh;
+  const a1 = u - (u - ah), a2 = ah - a1, b1 = v - (v - bh), b2 = bh - b1;
+  const e = a1 * b1 - p + a1 * b2 + a2 * b1 + a2 * b2 + (ah * bl + al * bh);
+  H = p + e;
+  L = e - (H - p);
+}
+function add2(ah: number, al: number, bh: number, bl: number): void {
+  let h = ah + bh;
+  const t = h - ah;
+  let e = ah - (h - t) + (bh - t);
+  const g = al + bl, u = g - al, f = al - (g - u) + (bl - u);
+  e += g;
+  const w = h + e;
+  e = e - (w - h) + f;
+  h = w + e;
+  L = e - (h - w);
+  H = h;
+}
+function div2(ah: number, al: number, bh: number, bl: number): void {
+  const q = ah / bh;
+  mul2(q, 0, bh, bl);
+  add2(ah, al, -H, -L);
+  const r = H / bh;
+  mul2(r, 0, bh, bl);
+  // (a - q b - r b, over b)
+  const rh = H, rl = L;
+  mul2(q, 0, bh, bl);
+  add2(ah, al, -H, -L);
+  add2(H, L, -rh, -rl);
+  const z = H / bh;
+  add2(q, 0, r, 0);
+  add2(H, L, z, 0);
+}
+function sqrt2(ah: number, al: number): void {
+  const r = Math.sqrt(ah);
+  mul2(r, 0, r, 0);
+  add2(ah, al, -H, -L);
+  add2(r, 0, H / (2 * r), 0);
+}
+
+function jacobiEig2(A0: Float64Array, n: number, most: number): [Float64Array, Float64Array] {
+  // (the largest entry about 2^850, so that no product with one near 1 overflows, nor its error underflows)
+  const k = ilogb(most) - 850;
+  const A = timesPower2(A0, -k), E = new Float64Array(n * n), V = new Float64Array(n * n);
+  for (let i = 0; i < n; i++) V[i * n + i] = 1;
+  let left = true;
+  for (let sweep = 0; left; sweep++) {
+    if (sweep > 100) linalgError("Eigenvalues did not converge");
+    left = false;
+    for (let j = n - 1; j > 0; j--) {
+      pollInterrupt();
+      for (let i = j - 1; i >= 0; i--) {
+        const ij = i * n + j, ii = i * n + i, jj = j * n + j;
+        const x = A[ij], xl = E[ij], p = A[ii], pl = E[ii], q = A[jj], ql = E[jj];
+        if (Math.abs(x) <= 2 ** -80 * Math.sqrt(Math.abs(p)) * Math.sqrt(Math.abs(q)) || Math.abs(x) < 2 ** -1000) continue;
+        left = true;
+        // (t, the smaller root of t^2 + 2 z t = 1, z = (q - p) / (2 x))
+        add2(q, ql, -p, -pl);
+        const d = H, dl = L;
+        let t: number, tl: number;
+        if (Math.abs(d) > 2 ** 110 * Math.abs(x)) div2(x, xl, d, dl);
+        else {
+          div2(d / 2, dl / 2, x, xl);
+          const neg = H < 0, z = neg ? -H : H, zl = neg ? -L : L;
+          mul2(z, zl, z, zl);
+          add2(H, L, 1, 0);
+          sqrt2(H, L);
+          add2(H, L, z, zl);
+          div2(neg ? -1 : 1, 0, H, L);
+        }
+        t = H, tl = L;
+        mul2(t, tl, t, tl);
+        add2(H, L, 1, 0);
+        sqrt2(H, L);
+        div2(1, 0, H, L);
+        const c = H, cl = L;
+        mul2(t, tl, c, cl);
+        const s = H, sl = L;
+        for (let m = 0; m < n; m++) {
+          if (m === i || m === j) continue;
+          const im = i * n + m, jm = j * n + m, y = A[im], yl = E[im], z = A[jm], zl = E[jm];
+          if (y === 0 && z === 0) continue;
+          mul2(c, cl, y, yl);
+          let h = H, l = L;
+          mul2(s, sl, z, zl);
+          add2(h, l, -H, -L);
+          A[im] = A[m * n + i] = H;
+          E[im] = E[m * n + i] = L;
+          mul2(s, sl, y, yl);
+          h = H, l = L;
+          mul2(c, cl, z, zl);
+          add2(h, l, H, L);
+          A[jm] = A[m * n + j] = H;
+          E[jm] = E[m * n + j] = L;
+        }
+        rotate(V, i * n, j * n, n, c, s);
+        mul2(t, tl, x, xl);
+        const g = H, gl = L;
+        add2(p, pl, -g, -gl);
+        A[ii] = H, E[ii] = L;
+        add2(q, ql, g, gl);
+        A[jj] = H, E[jj] = L;
+        A[ij] = A[j * n + i] = E[ij] = E[j * n + i] = 0;
+      }
+    }
+  }
+  const w = new Float64Array(n), U = new Float64Array(n * n);
+  for (let i = 0; i < n; i++) {
+    w[i] = A[i * n + i];
+    for (let j = 0; j < n; j++) U[j * n + i] = V[i * n + j];
+  }
+  return [timesPower2(w, k), U];
+}
+
+// the rows of A at o and p, n long, turned by the angle of cosine c and sine s
+function rotate(A: Float64Array, o: number, p: number, n: number, c: number, s: number): void {
+  for (let k = 0; k < n; k++) {
+    const y = A[o + k], z = A[p + k];
+    A[o + k] = c * y - s * z;
+    A[p + k] = s * y + c * z;
+  }
+}
+
+function qlSymEig(A: Float64Array, n: number): [Float64Array, Float64Array] {
   const ws = wasmSymEig(A, n);
   if (ws === "noconv") linalgError("Eigenvalues did not converge");
   if (ws) {
@@ -2230,6 +2601,23 @@ function svd(A: Float64Array, m: number, n: number): [Float64Array, Float64Array
   return trans ? [Vo, So, Uo] : [Uo, So, Vo];
 }
 
+// Products used in Gaussian KDE covariance and resampling. NumPy's
+// Haswell BLAS uses a fused sum for each matrix entry, or a 16-lane
+// dot product for a pair of vectors. Even a rounded zero in the
+// covariance can change a singular vector's sign and hence the draws.
+function mvnDot(x: Float64Array, y: Float64Array, n: number) {
+  const w = new Float64Array(16);
+  let i = 0;
+  for (; i < n - n % 16; i++) w[i % 16] = fma64(x[i], y[i], w[i % 16]);
+  for (let d = 2; d <= 8; d *= 2) for (let j = 0; j < 16; j += 2 * d) {
+    w[j] += w[j + d];
+    w[j + 1] += w[j + 1 + d];
+  }
+  let s = w[0] + w[1];
+  for (; i < n; i++) s += x[i] * y[i];
+  return s;
+}
+
 // ------------------------------------------------------------------ the module
 
 newBuiltinModule("_nplinalg", (m) => {
@@ -2562,11 +2950,10 @@ newBuiltinModule("_nplinalg", (m) => {
     return out(luSolve(L, n, I, n), [n, n]);
   });
   fn("qr", (a: NDArray, complete: any) => {
-    // (mat's copies, Q (r x r when complete), R, WebAssembly's buffers and
-    // copies of both, and the outputs)
+    // (mat's copy, the job, and Q (r x r when complete) and R, each with its output)
     const [r0, c0] = dims(a);
     const q0 = complete ? r0 : Math.min(r0, c0);
-    work(3 * r0 * c0 + 3 * r0 * q0 + 3 * q0 * c0, "qr");
+    work(r0 * c0 + qrUnits(r0, c0, q0, QR_ND_MIN) + 2 * r0 * q0 + 2 * q0 * c0, "qr");
     const [A, r, c] = mat(a);
     const [Q, R, qc] = qr(A, r, c, !!complete);
     return tuple([out(Q, [r, qc]), out(R, [complete ? r : Math.min(r, c), c])]);
@@ -2576,21 +2963,26 @@ newBuiltinModule("_nplinalg", (m) => {
     const [r0, c0] = dims(sa), [br, bc] = dims(sb);
     if (br !== r0) raise(T.ValueError, "qr_qtb: A and B must have the same number of rows");
     const rr = complete ? r0 : Math.min(r0, c0);
-    // (mat's copies of A and B, R and C, WebAssembly's buffers and copies of both, and the outputs)
-    work(4 * r0 * c0 + 4 * r0 * bc + 3 * rr * (c0 + bc), "qr");
+    // (mat's copies of A and B, the job, and C and R, each with its output)
+    work(r0 * (c0 + bc) + qrUnits(r0, c0, bc, QR_ND_MIN, bc) + 2 * rr * (c0 + bc), "qr");
     const [A, r, c] = mat(sa);
     const [B, , nb] = mat(sb);
     const [C, R] = qrQtb(A, r, c, B, nb, !!complete);
     return tuple([out(C, [rr, nb]), out(R, [rr, c])]);
   });
-  // LAPACK dgeqrf's output (numpy.linalg.qr's modes "raw", "r" and "economic"): (the factored A, m x n, tau)
-  fn("qr_raw", (a: NDArray) => {
+  // LAPACK dgeqrf's output (numpy.linalg.qr's modes "raw" and "economic"): (the factored A, m x n, tau); with
+  // `upper` (mode "r") R alone, min(m, n) x n, zero below the diagonal
+  fn("qr_raw", (a: NDArray, upper = false) => {
     const [r0, c0] = dims(a);
-    // (mat's copies, the column-major work, the result and the outputs)
-    work(5 * r0 * c0 + 2 * Math.min(r0, c0), "qr");
+    const k = Math.min(r0, c0);
+    // (mat's copy, the job, and the results, each with its output)
+    work(r0 * c0 + qrUnits(r0, c0, 0, QR_RAW_ND_MIN) + 2 * (upper ? k * c0 : r0 * c0 + k), "qr");
     const [A, r, c] = mat(a);
-    const [R, tau] = qrRaw(A, r, c);
-    return tuple([out(R, [r, c]), out(tau, [Math.min(r, c)])]);
+    const F = qrJob("r", A, r, c, 0, QR_RAW_ND_MIN);
+    if (upper) return out(upperOf(F.f64, F.a, r, c, k), [k, c]);
+    const H = new Float64Array(r * c);
+    ndTranspose(F.f64, F.a, c, r, H, 0);
+    return tuple([out(H, [r, c]), out(F.f64.slice(F.tau, F.tau + k), [k])]);
   });
   // numpy.linalg.lstsq (LAPACK dgelsd) of the m x n A and the m x k B: (x, the residual sums of squares, rank, s)
   fn("gelsd", (sa: NDArray, sb: NDArray, rcond: any) => {
@@ -2599,7 +2991,9 @@ newBuiltinModule("_nplinalg", (m) => {
     // (mat's copies, A's column-major copy and the bidiagonalized one, B's (max(m, n) rows), the bidiagonal's
     // right vectors, the solution's copies and the outputs)
     const mn = Math.min(m, n), mx = Math.max(m, n);
-    work(5 * m * n + 3 * mn * mn + 3 * m * k + 4 * mx * k + 8 * (m + n) + k, "lstsq");
+    // (and, where a QR first runs on engine/nd, its job in the module's memory)
+    const nd = mx >= Math.floor(mn * 1.6) && qrNd(mx, mn) ? ndQrUnits(mx, mn, k) : 0;
+    work(5 * m * n + 3 * mn * mn + 3 * m * k + 4 * mx * k + 8 * (m + n) + k + nd, "lstsq");
     const [A] = mat(sa), [B] = mat(sb);
     const [x, resid, rank, s] = gelsd(A, m, n, B, k, rcond instanceof Obj.FloatBox ? rcond.v : Number(rcond));
     return tuple([out(x, [n, k]), out(resid, [k]), rank, out(s, [mn])]);
@@ -2709,12 +3103,138 @@ newBuiltinModule("_nplinalg", (m) => {
     v.data.set(vecs);
     return tuple([w, v]);
   });
+  // KDE uses the lower triangle. POTRF subtracts a dot at the pivot,
+  // but updates the rest of the column with GEMV. In particular, its
+  // one-term tail fuses the product with the existing covariance entry.
+  fn("mvn_cholesky", (a: NDArray) => {
+    const [n, m] = dims(a);
+    if (n !== m || !n) raise(T.ValueError, "expected a square covariance matrix");
+    work(3 * n * n + n + 28, "cholesky");
+    const [x] = mat(a), result = empty([n, n], F64()), l = result.data;
+    const col = new Float64Array(n);
+    for (let j = 0; j < n; j++) {
+      pollInterrupt();
+      const row = l.subarray(j * n, j * n + j);
+      const pivot = x[j * n + j] - mvnDot(row, row, j);
+      if (pivot <= 0) linalgError("Matrix is not positive definite");
+      const diag = Math.sqrt(pivot), inv = 1 / diag;
+      l[j * n + j] = diag;
+      const count = n - j - 1;
+      // Accumulate into the negated column so the final FMA includes it.
+      for (let i = 0; i < count; i++) col[i] = -x[(j + 1 + i) * n + j];
+      gemvT(false, count, j, l, (j + 1) * n, n, 1, row, 0, 1, col, true);
+      for (let i = 0; i < count; i++) l[(j + 1 + i) * n + j] = -col[i] * inv;
+    }
+    return result;
+  });
+  fn("mvn_dot", (a: NDArray, b: NDArray) => {
+    const [m, n] = dims(a), [p, k] = dims(b);
+    if (n !== k) raise(T.ValueError, "incompatible row lengths");
+    work(3 * (m + p) * n + 2 * m * p + 16, "multivariate_normal");
+    const [x] = mat(a), [y] = mat(b);
+    const z = new Float64Array(m * p);
+    if (m === 1 && p === 1) {
+      z[0] = mvnDot(x, y, n);
+    } else {
+      for (let i = 0; i < m; i++) {
+        pollInterrupt();
+        for (let j = 0; j < p; j++) {
+          let s = 0;
+          // Haswell dgemm packs K in panels of 256, splitting the
+          // last pair evenly with the first rounded up to four.
+          for (let l = 0; l < n;) {
+            const r = n - l, end = l + (r >= 512 ? 256 : r > 256 ? Math.ceil(Math.floor(r / 2) / 4) * 4 : r);
+            let part = 0, b = 0, c = 0, d = 0;
+            // Its 1 x 4 tail kernel interleaves four accumulators for
+            // each complete group of eight products in the last row.
+            if (m % 2 && i === m - 1 && j < p - p % 4) {
+              const stop = end - (end - l) % 8;
+              for (; l < stop; l += 4) {
+                const u = i * n + l, v = j * n + l;
+                part = fma64(x[u], y[v], part);
+                b = fma64(x[u + 1], y[v + 1], b);
+                c = fma64(x[u + 2], y[v + 2], c);
+                d = fma64(x[u + 3], y[v + 3], d);
+              }
+            }
+            for (; l < end; l++) part = fma64(x[i * n + l], y[j * n + l], part);
+            s += part + b + (c + d);
+          }
+          z[i * p + j] = s;
+        }
+      }
+    }
+    return out(z, [m, p]);
+  });
+  // Sampling with NumPy's multivariate_normal depends on the signs of
+  // LAPACK's singular vectors. Use the same bidiagonal reduction as gelsd,
+  // accumulating both rotations on identities (dbdsdc's QR path).
+  fn("mvn_svd", (a: NDArray) => {
+    const [n, m] = dims(a);
+    if (n !== m || !n) raise(T.ValueError, "expected a square covariance matrix");
+    work(10 * n * n + 16 * n, "multivariate_normal");
+    const [A] = mat(a);
+    let norm = 0;
+    for (let i = 0; i < n; i++) for (let j = 0; j <= i; j++) {
+      norm = Math.max(norm, Math.abs(A[i * n + j]), Math.abs(A[j * n + i]));
+      [A[i * n + j], A[j * n + i]] = [A[j * n + i], A[i * n + j]];
+    }
+    if (!Number.isFinite(norm)) linalgError("SVD did not converge");
+    const small = Math.sqrt(LS_SAFMIN) / (2 * LS_EPS);
+    const scale = Math.min(Math.max(norm, small), 1 / small);
+    if (norm && norm !== scale) lascl(A, norm, scale);
+    const { d, e, tq, tp } = gebd2(A, n, n, true);
+    // Column-major U and V are row-major U^T and V^T for bdsqr.
+    const u = new Float64Array(n * n), v = new Float64Array(n * n);
+    for (let i = 0; i < n; i++) u[i * n + i] = v[i * n + i] = 1;
+    // LAPACK's SMLSIZ chooses QR directly or a scaled problem split
+    // into independent blocks. Do not substitute a different set of
+    // singular vectors when a block requires the secular equation merge.
+    const smlsiz = 25, eps = 0.9 * LS_EPS;
+    let top = 0;
+    if (n > smlsiz) {
+      for (const x of [d, e]) for (const f of x) top = Math.max(top, Math.abs(f));
+      if (top) {
+        lascl(d, top, 1);
+        lascl(e, top, 1);
+        for (let i = 0; i < n; i++) if (Math.abs(d[i]) < eps) d[i] = fsign(eps, d[i]);
+      }
+    }
+    let start = 0;
+    for (let i = 0; i < n; i++) {
+      if (i < n - 1 && (n <= smlsiz || Math.abs(e[i]) >= eps)) continue;
+      const size = i + 1 - start;
+      if (size > smlsiz) raise(T.NotImplementedError, "gaussian_kde.resample: divide-and-conquer SVD merge required");
+      if (!bdsqr(size, d.subarray(start, i + 1), e.subarray(start, i),
+                 v.subarray(start * n), n, u.subarray(start * n), n, true)) linalgError("SVD did not converge");
+      start = i + 1;
+    }
+    if (top) lascl(d, 1, top);
+    // dbdsdc's descending selection sort (including the tie order).
+    for (let i = 0; i < n - 1; i++) {
+      let k = i;
+      for (let j = i + 1; j < n; j++) if (d[j] > d[k]) k = j;
+      if (i === k) continue;
+      [d[i], d[k]] = [d[k], d[i]];
+      for (const x of [u, v]) for (let j = 0; j < n; j++) {
+        const p = i * n + j, q = k * n + j;
+        [x[p], x[q]] = [x[q], x[p]];
+      }
+    }
+    for (let i = n - 1; i >= 0; i--) {
+      pollInterrupt();
+      mvnReflect(A, i * n + i, 1, n - i, tq[i], u, n, i, 0, false);
+      if (i < n - 1) mvnReflect(A, (i + 1) * n + i, n, n - i - 1, tp[i], v, n, i + 1, 0, true);
+    }
+    if (norm && norm !== scale) lascl(d, scale, norm);
+    return tuple([out(u, [n, n]), out(d, [n]), out(v, [n, n])]);
+  });
   fn("svd", (a: NDArray, fullMatrices: any, computeUV: any) => {
     // (mat's copies, U and V as rows and as columns, the transpose work,
-    // WebAssembly's buffers, the completed bases and the outputs)
+    // WebAssembly's buffers, the completed bases and the outputs; and a tall matrix's QR)
     const [r0, c0] = dims(a);
     const k0 = Math.min(r0, c0), K0 = Math.max(r0, c0);
-    work(10 * r0 * c0 + 10 * k0 * k0 + (fullMatrices && computeUV ? 6 * K0 * K0 : 0) + 4 * (r0 + c0), "svd");
+    work(10 * r0 * c0 + 10 * k0 * k0 + (fullMatrices && computeUV ? 6 * K0 * K0 : 0) + 4 * (r0 + c0) + (K0 > k0 + k0 / 2 ? qrUnits(K0, k0, k0, QR_ND_MIN) : 0), "svd");
     const [A, r, c] = mat(a);
     if (r === 0 || c === 0) {
       // (an empty matrix has no singular values: S is empty; U and V^T are the identity of their full sizes, or

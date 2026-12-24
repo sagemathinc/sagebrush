@@ -1,0 +1,8 @@
+{
+  "v": 1,
+  "reason": "Matrix products over Z/n for n past 2^63 (GF(p) for wide p) run in the engine: a multimodular product with its own binary op. Builds with the pinned toolchain: the engine grows from 9378540 to 9397917 bytes, and with the Python side of the route the CLI from 29831705 to 29860958. Each entry includes 64 bytes of slack.",
+  "bytes": {
+    "engine/sagebrush-engine.wasm": 19441,
+    "cli/pyjs.cjs": 29317
+  }
+}
