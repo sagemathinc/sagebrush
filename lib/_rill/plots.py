@@ -416,10 +416,9 @@ def _legend_keys(sess, call, page, args, x, y, words, base):
             raise NotSupported("legend(bty =) other than o or n")
         if title:
             col = _series_colour(_arg(args, "title.col", _arg(args, "text.col")), 0, "legend", ink=True)
-            _add(sess, page, ("text", [(left + w / 2, top - (dy + step) / 2, title)], 0.5, scale, col))
+            _add(sess, page, ("text", [(left + w / 2, top - (dy + step) / 2, title)], 0.5, cex, col))
         for i, (tx, ty, word) in enumerate(zip(xs, ys, words)):
             style = _series_style(args, i, "legend", cex)
-            style["cex"] *= base
             end = tx - gap * dx
             if filled:
                 start = tx - sum(keys) - gap * dx
@@ -435,7 +434,7 @@ def _legend_keys(sess, call, page, args, x, y, words, base):
                 _add(sess, page, ("xy", [(px, ty)], "p", style))
             col = _series_colour(_arg(args, "text.col"), i, "legend", ink=True)
             if word is not None:
-                _add(sess, page, ("text", [(tx, ty, word)], 0, scale, col))
+                _add(sess, page, ("text", [(tx, ty, word)], 0, cex, col))
     rect = _named_list([("w", _dv(w)), ("h", _dv(h)), ("left", _dv(left)), ("top", _dv(top))])
     text = _named_list([("x", _dbl(xs)), ("y", _dbl(ys))])
     sess.visible = False
@@ -611,9 +610,11 @@ def _plot_table(sess, call, args):
 # ---------------------------------------------------------------- quantile plots
 
 def _ppoints(n, a):
-    """Plotting positions for n order statistics, including the small-sample correction through n = 10."""
+    """Plotting positions for n order statistics, ?ppoints' (1:m - a)/(m + (1-a)-a). The page also says they are symmetric
+    about 1/2: with the denominator taken as n + 1 - 2a, twice the middle numerator, rounding keeps the middle one
+    exactly 1/2, as R 4.5.3's is (graphics/test_9 ppoints-middle)."""
     if a is None:
-        # (?ppoints: a = 3/8 for n <= 10, 1/2 above)
+        # (?ppoints, Usage: a is 3/8 for n <= 10, else 1/2)
         a = 0.375 if n <= 10 else 0.5
     return (_ratio(i - a, n + 1 - 2 * a) for i in range(1, n + 1))
 
@@ -748,18 +749,18 @@ def qqline(sess, call, args):
 
 
 def _interpolate(v, n):
-    """Sample the longer sorted vector at n equally spaced positions including both ends (approx)."""
+    """The longer sorted vector read at n equally spaced places, the first and the last value included: on the
+    straight line between the two neighbours of each place, whose distance from the lower one is a whole number of
+    (n - 1)ths. The last bits can differ from R's (design/rill.md, "Drawn positions")."""
     if not n:
         raise _error("'approx' requires n >= 1")
     if n == 1:
         return _dv(v.data[0])
-    step = (len(v.data) - 1) / (n - 1)
     out = [float(v.data[0])]
     for i in range(1, n - 1):
-        at = 1 + i * step
-        j = math.floor(at)
-        lo, hi = v.data[j - 1], v.data[j]
-        out.append(float(lo) if at == j else lo + (hi - lo) * (at - j))
+        j, part = divmod(i * (len(v.data) - 1), n - 1)
+        lo, hi = v.data[j], v.data[j + 1]
+        out.append(float(lo) if not part else lo + (hi - lo) * (part / (n - 1)))
     out.append(float(v.data[-1]))
     return RVector("double", out)
 

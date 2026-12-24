@@ -254,6 +254,78 @@ print(json.dumps([[i[1] for i in at if i[0] == "rect"], segs(at)[:5], poly(one),
   ]);
 });
 
+test("R graphics: titles sit where R's do, and matplot() draws its columns in order, each line before its symbols", () => {
+  const got = run(SHOW + `
+from _rill import graphics
+pages, new_page = [], graphics._new_page
+graphics._new_page = lambda sess, page: (pages.append(page), new_page(sess, page))[1]
+def items(src, kind):
+    figures(src)
+    return [i for i in pages[-1].items if i[0] == kind]
+def out(i):
+    # (points from the plot region to the baseline; a main title's place is found when it is drawn)
+    page = pages[-1]
+    return page.line_in * 72 * (graphics._main_line(page, i[1][0], page.cex * i[6]) if i[3] is None else i[3])
+titles = lambda size: [[i[1][0], i[2], round(out(i), 1), i[6], i[7]] for i in items(
+    'plot(1:3); title(main = "M", sub = "S", xlab = "X", ylab = "Y", cex.main = %s)' % size, "mtext")]
+columns = items('matplot(cbind(1:2, 2:1, 2:3), type = "o", col = c("red", "blue", "green"), lty = 1, pch = 0)', "xy")
+block = [out(items('plot(1:3); title(main = "%s")' % t, "mtext")[0]) for t in ("A", r"A\\nB", r"A\\nB\\nC")]
+wide = [graphics._drawn_ticks(*(items("plot(c(%s))" % w, "xy") and pages[-1].usr[2:])) for w in ("0, 1.2e308", "0, 3e307", "-4e307, 9e307")]
+def above(before, size):
+    # (the same, read from the page: from the frame's upper side to the text)
+    svg = figures("%s; plot(1:3, main = 'UNIQ', cex.main = %s)" % (before, size))[-1][0]
+    frame = re.search(r'<rect x="[^"]*" y="([^"]*)"[^>]*fill="none"', svg)
+    return float(frame[1]) - float(re.search(r'<text[^>]* y="([^"]*)"[^>]*>UNIQ<', svg)[1])
+import re
+margins = [[round(above(b, k), 1) for k in (1, 2)] for b in (
+    "par(mar = c(5, 4, 1, 2))", "par(mar = c(5, 4, 2, 2))", "par(mar = c(5, 4, 8, 2))", "par(mex = 2)", "par(mfrow = c(2, 2))")]
+print(json.dumps([titles(0.5), titles(2)[0], [i[3]["col"] for i in columns], [round(b) for b in block], wide, margins]))
+`);
+  // (a main title above the plot region with margins of 1, 2 and 8 lines, mex = 2 and four plots on a page, at sizes 1 and 2,
+  // in points of R 4.5.3's pdf(). In a layout R rounds the text to 10 and 20 points; Rill draws 9.96 and 19.92)
+  const above = [[2.89, -1.42], [10.09, 5.78], [53.29, 48.98], [54.73, 50.42], [20.91, 17.32]];
+  above.forEach((row, k) => row.forEach((want, i) => assert.ok(Math.abs(got[5][k][i] - want) <= 0.1, `${got[5][k]} for ${row}`)));
+  got.pop();
+  // (side, points from the plot to the baseline, size and font, in R 4.5.3's pdf(): a main title of 6 points is 27.4 out
+  // and one of 24 points 20.9; sub, xlab and ylab are on mtext()'s lines 4, 3 and 3)
+  assert.deepEqual(got, [
+    [["M", 3, 27.4, 0.5, 2], ["S", 1, 57.6, 1, 1], ["X", 1, 43.2, 1, 1], ["Y", 2, 43.2, 1, 1]],
+    ["M", 3, 20.9, 2, 2],
+    ["#FF0000", "#0000FF", "#00FF00"],
+    [24, 16, 7],  // (the last line of a title of one, two and three lines: 24.5, 15.9 and 7.2 in R)
+    // (R 4.5.3's axTicks(2) for windows near the largest double)
+    [[0, 2e307, 4e307, 6e307, 8e307, 1e308, 1.2e308], [0, 5e306, 1e307, 1.5e307, 2e307, 2.5e307, 3e307],
+      [-4e307, -2e307, 0, 2e307, 4e307, 6e307, 8e307]],
+  ]);
+});
+
+test("R graphics: legend()'s boxes, lines and symbols are drawn at R's places and sizes", () => {
+  const got = run(SHOW + `
+from _rill import graphics
+pages, new_page = [], graphics._new_page
+graphics._new_page = lambda sess, page: (pages.append(page), new_page(sess, page))[1]
+def keys(args):
+    figures('par(mar = c(0, 0, 0, 0)); plot(1:10, type = "n"); legend("topleft", %s)' % args)
+    page = pages[-1]
+    x0, x1, y0, y1 = page.usr
+    points = lambda x, y: [round((x - x0) / (x1 - x0) * 504, 2), round((y - y0) / (y1 - y0) * 504, 2)]
+    return [[c for q in (zip(i[1][0][::2], i[1][0][1::2]) if i[0] == "rect" else i[1]) for c in points(*q[:2])]
+            for i in page.items if i[0] in ("rect", "xy", "text")]
+print(json.dumps([keys(a) for a in ('c("a", "b"), fill = 2:3', '"a", lty = 1, pch = 0, seg.len = 4',
+                                    '"a", lty = 1, pch = 0, seg.len = 4, merge = FALSE')]
+                 + [(figures('plot(table(c(1, 2, 2)))'), [i[4] for i in pages[-1].items if i[0] == "segments"])[1]]))
+`);
+  // (in points, from the coordinates in R 4.5.3's pdf(compress = FALSE), text by its left edge and middle: a character
+  // is 10.8 wide and 14.4 high; the box of a fill 8.64 by 7.2; a merged line starts 0.7 characters further left, its
+  // symbol in the middle, else at its right end)
+  assert.deepEqual(got, [
+    [[0, 460.8, 42.31, 504], [10.8, 486, 19.44, 493.2], [30.24, 489.6], [10.8, 471.6, 19.44, 478.8], [30.24, 475.2]],
+    [[0, 475.2, 69.31, 504], [3.24, 489.6, 46.44, 489.6], [24.84, 489.6], [57.24, 489.6]],
+    [[0, 475.2, 76.87, 504], [10.8, 489.6, 54, 489.6], [54, 489.6], [64.8, 489.6]],
+    [2],  // (plot(table()) draws its spikes 1.50 wide, where a line of width 1 is 0.75)
+  ]);
+});
+
 test("R graphics: empty groups, a lone box, borders, symbol outlines and legend keys are drawn as R draws them", () => {
   const got = run(SHOW + `
 svg = lambda src: figures(src)[-1][0]
@@ -283,6 +355,57 @@ print(json.dumps(out))
   assert.deepEqual(got.legend, [2, 3, 1], "lwd on symbols; the title in text.col; no box for an NA fill");
   assert.equal(got.na, false, "an NA label isn't drawn");
   assert.deepEqual(got.table, [1, 2], "names that aren't numbers: no box around the plot");
+});
+
+test("R graphics: symbols have R's shapes and sizes, and a line of width 0 is as thin as R's svg() draws it", () => {
+  const got = run(SHOW + `
+import re
+from _rill import graphics as g
+class P:
+    map = staticmethod(lambda x, y: (0.0, 0.0))
+def drawn(pch, cex, lwd=1, bg="#0000FF"):
+    s = _graphics.Points([0], [0], **g._symbol(pch, cex, lwd, "#FF0000", bg)).svg(P)
+    n = {k: float(v) for k, v in re.findall(r' (r|x|width)="([-0-9.]+)"', s)}
+    d = re.search(r' d="([^"]*)"', s)
+    # (how far it reaches to the right, up and down, y down)
+    if d:
+        xy = [[float(v) for v in q.split()] for q in re.findall(r"[ML](-?[0-9.]+ -?[0-9.]+)", d.group(1))]
+        box = [max(x for x, _ in xy), -min(y for _, y in xy), max(y for _, y in xy)] if pch != 3 else [
+            float(re.search(r"H([0-9.]+)", d.group(1)).group(1)), -xy[1][1], float(re.search(r"V([0-9.]+)", d.group(1)).group(1))]
+    else:
+        box = [n["r"]] * 3 if "r" in n else [n["x"] + n["width"], -n["x"], n["x"] + n["width"]]
+    fill, line = re.search(r' fill="([^"]*)"', s).group(1), re.search(r' stroke="([^"]*)" stroke-width="([^"]*)"', s)
+    return [box, fill, list(line.groups()) if line else None]
+PCH = [0, 1, 2, 3, 4, 5, 6, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25]
+svg = lambda src: figures(src)[-1][0]
+thin = [svg('plot(1:3, type = "n"); %s' % s).count('stroke-width="0.01"') for s in (
+    "lines(1:3, lwd = 0)", "abline(h = 2, lwd = 0)", "abline(0, 1, lwd = 0)", "segments(1, 1, 2, 2, lwd = 0)", "points(1:3, lwd = 0)",
+    "points(1:3, pch = 16, lwd = 0)", "lines(1:3)")]
+key = [svg('plot(1:3, type = "n"); legend("top", "a", pch = 22%s)' % a).count('fill="#0000FF" stroke="') for a in (', pt.bg = "blue"', "")]
+print(json.dumps({"ten": {p: drawn(p, 10) for p in PCH}, "small": [drawn(p, 0.5)[0][0] for p in (1, 20)],
+                  "wide": [drawn(p, 1, 7)[2] for p in PCH], "nobg": [drawn(21, 1, bg=b)[1] for b in (None, g._BACKGROUND)],
+                  "stroke": [g._stroke(w) for w in (0, 0.005, 0.0099, 0.01, 0.0101, 0.02, 1, 7)], "thin": thin, "key": key}))
+`);
+  // (R 4.5.3's pdf(), 12-point text, cex = 10: how far each symbol reaches right, up and down from its point, in points)
+  const [square, circle, up, down] = [[27, 27, 27], [27, 27, 27], [36.36, 41.99, 20.99], [36.36, 20.99, 41.99]];
+  const same = (v: number) => [v, v, v];
+  const reach: Record<string, number[]> = {
+    0: square, 1: circle, 2: up, 3: same(38.18), 4: same(27), 5: same(38.18), 6: down, 15: square, 16: circle, 17: up, 18: same(27),
+    19: circle, 20: same(18), 21: circle, 22: same(23.93), 23: same(33.84), 24: up, 25: down,
+  };
+  for (const [pch, want] of Object.entries(reach)) {
+    const [box, fill, line] = got.ten[pch], k = Number(pch);
+    // (a triangle is 1% wider than R's: the renderer's own shape)
+    want.forEach((w, i) => assert.ok(Math.abs(box[i] - w) <= (w === 36.36 ? 0.4 : 0.02), `pch ${pch}: ${box} for ${want}`));
+    assert.equal(fill, k <= 6 ? "none" : k <= 20 ? "#FF0000" : "#0000FF", `pch ${pch}'s fill`);
+    assert.deepEqual(line, k >= 15 && k <= 18 ? null : ["#FF0000", "1"], `pch ${pch}'s border`);
+  }
+  assert.deepEqual(got.small, [1.35, 0.9], "a symbol's size goes with cex");
+  assert.deepEqual(got.wide, Object.keys(reach).map((k) => (+k >= 15 && +k <= 18 ? null : ["#FF0000", "7"])));
+  assert.deepEqual(got.nobg, ["none", "transparent"], "no bg, no fill");
+  assert.deepEqual(got.stroke, [0.01, 0.01, 0.01, 0.01, 0.0101, 0.02, 1, 7], "R's svg() draws no line thinner than lwd = 0.01's");
+  assert.deepEqual(got.thin, [1, 1, 1, 1, 3, 0, 0]);
+  assert.deepEqual(got.key, [1, 0], "legend(pt.bg =) fills the key's symbol");
 });
 
 test("R graphics: labels of passed-on arguments and values, and arguments that only show in the drawing, as in R", () => {
@@ -411,4 +534,193 @@ for src in ('par(mar = c(40, 1, 1, 1)); plot(1:3)', 'plot(1:3); points(1:3)', 'l
 print(json.dumps(out))
 `);
   assert.deepEqual(got, [["figure margins too large", 0], ["", 1], ["plot.new has not been called yet", 0], ["figure margins too large", 0], ["", 1], ["", 1]]);
+});
+
+test("R graphics: ticks, greys and wide windows at the limits of what R draws", () => {
+  // (each number a little inside and outside, read from R 4.5.3: axis()'s ticks from
+  // pdf(compress = FALSE), the greys from gray.colors(n), the wide window's ticks from axTicks(2))
+  const got = run(SHOW + `
+from _rill import graphics as g
+ticks = []
+for w in ("0, 10", "-5, 1", "100, 110"):
+    lo, hi = (float(v) for v in w.split(","))
+    row = []
+    for k in ("1.192e-7", "1.193e-7"):
+        for at in ("%r - %s * %r" % (lo, k, hi - lo), "%r + %s * %r" % (hi, k, hi - lo)):
+            seen = []
+            add = g._add
+            g._add = lambda sess, page, item: (seen.append(item), add(sess, page, item))
+            figures("plot(1:2); par(usr = c(%s, 0, 1)); axis(1, at = c(%r, %s))" % (w, lo + (hi - lo) / 2, at))
+            g._add = add
+            row.append(len([i for i in seen if i[0] == "axis"][-1][2]))
+    ticks.append(row)
+wide = figures("plot(c(0, 1.6e308, 8e307))")[0][0]
+import re
+# (a given tick outside by exactly 2^-23 of the width: R's PDF output has the tick and no label; at 1.19e-7 it has both)
+edge = [re.findall(">(LO|MID|HI)<", figures(
+    'plot(1:2); par(usr = c(0, 1, 0, 1)); axis(3, at = c(-%s, 0.5, 1 + %s), labels = c("LO", "MID", "HI"))' % (d, d))[0][0])
+    for d in ("2^-23", "1.19e-7")]
+print(json.dumps([ticks, [g._greys(n) for n in (1, 3, 24)], re.findall(r">([0-9.]+e[+]307|[0-9.]+e[+]308|0[.]0e[+]00)<", wide), "nan" in wide or "inf" in wide, edge]))
+`);
+  assert.deepEqual(got[4], [["MID"], ["LO", "MID", "HI"]]);
+  assert.deepEqual(got[0], [[2, 2, 1, 1], [2, 2, 1, 1], [2, 2, 1, 1]], "a given tick is drawn up to 2^-23 of the window outside it");
+  assert.deepEqual(got[1], [["#4d4d4d"], ["#4d4d4d", "#aeaeae", "#e6e6e6"],
+    ["#4d4d4d", "#5a5a5a", "#666666", "#707070", "#7a7a7a", "#828282", "#8a8a8a", "#919191", "#989898", "#9f9f9f", "#a5a5a5", "#ababab",
+      "#b1b1b1", "#b6b6b6", "#bcbcbc", "#c1c1c1", "#c6c6c6", "#cbcbcb", "#d0d0d0", "#d4d4d4", "#d9d9d9", "#dddddd", "#e1e1e1", "#e6e6e6"]]);
+  assert.deepEqual(got[2], ["0.0e+00", "5.0e+307", "1.0e+308", "1.5e+308"]);
+  assert.equal(got[3], false);
+});
+
+const LINES = SHOW + `
+from _rill import graphics as g
+def segments(src):
+    """The lines drawn on the last plot of src, each end as fractions of the plot region, and the last page."""
+    pages, new_page = [], g._new_page
+    g._new_page = lambda sess, page: (pages.append(page), new_page(sess, page))[1]
+    try:
+        figures("graphics.off()")
+        figures(src)
+    finally:
+        g._new_page = new_page
+    x0, x1, y0, y1 = pages[-1].usr0
+    return [[f for x, y in zip(p.xs, p.ys) for f in ((x - x0) / (x1 - x0), (y - y0) / (y1 - y0))]
+            for p in g._panel(pages[-1]).primitives if type(p).__name__ == "Line"], pages[-1]
+`;
+
+test("R graphics: type b's segments end where R's do, whatever the layout and the margins", () => {
+  // (the first segment's ends in R 4.5.3's svg(), as fractions of the plot region)
+  const R: Record<string, number[]> = {
+    "1": [0.0455, 0.28544, 0.26006, 0.71456], "par(mfrow = c(2, 2))": [0.05488, 0.30417, 0.2507, 0.69584],
+    "par(mfrow = c(3, 3))": [0.06148, 0.31737, 0.24408, 0.68262], "par(mfrow = c(1, 2))": [0.04649, 0.28745, 0.25904, 0.71255],
+    "par(mar = c(12, 12, 4, 4))": [0.0488, 0.29206, 0.25675, 0.70794], "par(mar = c(1, 1, 1, 1))": [0.04381, 0.28207, 0.26175, 0.71793],
+    'par(pty = "s")': [0.04571, 0.28585, 0.25985, 0.71415], "layout(matrix(1:4, 2))": [0.05488, 0.30417, 0.2507, 0.69584],
+    "par(oma = c(3, 3, 3, 3))": [0.04798, 0.29041, 0.25758, 0.7096],
+  };
+  const got = run(LINES + `
+print(json.dumps([segments(s + '; plot(1:5, c(2, 4, 3, 5, 1), type = "b")')[0][0] for s in json.loads(r"""${JSON.stringify(Object.keys(R))}""")]))
+`);
+  Object.entries(R).forEach(([src, want], k) => want.forEach((w, i) =>
+    assert.ok(Math.abs(got[k][i] - w) < 5e-5, `${src}: ${got[k]} for ${want}`)));
+});
+
+test("R graphics: type b leaves out what is shorter than two gaps, and draws equal distances alike", () => {
+  const got = run(LINES + `
+limits = []
+for before, cex in (("1", 1), ("par(mfrow = c(2, 2))", 0.83), ("par(mfrow = c(3, 3))", 0.66), ("par(mar = c(12, 12, 4, 4))", 1)):
+    for dx, dy in ((1, 0), (0, 1), (0.6, 0.8)):
+        row = []
+        for k in (1 - 1e-6, 1 - 1e-9, 1 + 1e-9, 1 + 1e-6):
+            plot = '%s; plot(1:2, type = "n"); par(usr = c(0, 1, 0, 1)); ' % before
+            w, h = segments(plot)[1].pin
+            n = 0.2 * cex * k
+            row.append(len(segments(plot + 'lines(c(0.3, %r), c(0.3, %r), type = "b")' % (0.3 + dx * n / w, 0.3 + dy * n / h))[0]))
+        limits.append(row)
+even = [len(segments('plot(seq(0, %s, by = %s), rep(1, 27), type = "b", xlim = c(0, %s))' % (80 * s, 3 * s, 80 * s))[0]) for s in (0.1, 1, 10)]
+# (points exactly two gaps apart in each region: the window is the region in inches)
+exact = []
+for before, cex in (("1", 1), ("par(mfrow = c(2, 2))", 0.83), ("par(mfrow = c(3, 3))", 0.66), ("par(mar = c(12, 12, 4, 4))", 1)):
+    plot = '%s; plot(1:2, type = "n"); ' % before
+    w, h = segments(plot)[1].pin
+    at = ", ".join(repr(0.2 * cex * i) for i in range(6))
+    exact.append([len(segments(plot + 'par(usr = c(0, %r, 0, %r)); lines(%s, type = "b")' % (w, h, xy))[0])
+                  for xy in ("c(%s), rep(0.5, 6)" % at, "rep(0.5, 6), c(%s)" % at)])
+# (a repeated point, and short segments where the numbers are large: the first and the last have no segment)
+large = [len(segments(src)[0]) for src in (
+    'plot(1:2, type = "n"); lines(c(1e16, 1e16), c(1, 1), type = "b")',
+    'plot(c(0, 0.0374, 1), c(1e12, 1e12, 1e12 + 3), type = "b")', 'plot(c(0, 1e308, 1.01e308), c(1, 2, 2), type = "b")')]
+print(json.dumps([limits, even, exact, large]))
+`);
+  assert.deepEqual(got[3], [0, 1, 1]);
+  // (R 4.5.3's pdf(): none at 1 - 1e-6 and 1 - 1e-9 times two gaps, one at 1 + 1e-9 and 1 + 1e-6)
+  assert.deepEqual(got[0], Array(12).fill([0, 0, 1, 1]));
+  // (exactly two gaps apart: R draws 16, 13 and 16 of these 26, by its rounding; design/rill.md, section 14)
+  assert.deepEqual(got[1], [26, 26, 26]);
+  assert.deepEqual(got[2], Array(4).fill([5, 5]));
+});
+
+test("R graphics: symbols and text shrink with par(mfrow), par(mfcol) and layout() as R's do, mtext() doesn't", () => {
+  const got = run(SHOW + `
+import re
+def sizes(before):
+    svg = figures(before + """; plot(c(1, 2, 3), c(1, 2, 3), main = "MAIN", xlab = "XLAB", ylab = "YLAB", sub = "SUB")
+points(2, 1.5, cex = 2); matpoints(2, 1.2, pch = "Q"); text(2, 2.5, "TEXT"); text(1.5, 2.5, "BIG", cex = 2); mtext("MTEXT")
+axis(4, at = 2, labels = "AXIS"); legend("topleft", "KEY", pch = 1); title(main = "OWN", cex.main = 2)""")[-1][0]
+    size = {w: float(s) for s, w in re.findall(r'<text [^>]*font-size="([0-9.]+)"[^>]*>([^<]*)<', svg)}
+    return [sorted(set(float(r) for r in re.findall(r'<circle [^>]*r="([0-9.]+)"', svg))),
+            [size.get(w) for w in ("XLAB", "YLAB", "SUB", "Q", "TEXT", "AXIS", "KEY", "BIG", "MTEXT", "MAIN", "OWN")]
+            + [float(s) for s in re.findall(r'<g font-size="([0-9.]+)"><text [^>]*>1.0<', svg)]]
+print(json.dumps([sizes(s) for s in ("1", "par(mfrow = c(1, 2))", "par(mfrow = c(2, 2), mar = c(4, 4, 2, 1))",
+    "par(mfcol = c(2, 2), mar = c(4, 4, 2, 1))", "layout(matrix(1:4, 2))", "par(mfrow = c(3, 3), mar = c(4, 4, 2, 1))", "par(mfcol = c(3, 1))")]))
+`);
+  // (R 4.5.3's pdf(): radii 2.70, 2.24 and 1.78, twice that at cex = 2; text of 12, 10 and 8 points, whole points
+  // there; mtext() 12 in each)
+  const factors = [1, 1, 0.83, 0.83, 0.83, 0.66, 0.66], radius: Record<string, number> = { 1: 2.7, 0.83: 2.24, 0.66: 1.78 };
+  factors.forEach((f, k) => {
+    const [radii, text] = got[k];
+    assert.equal(radii.length, 2, `${k}: ${radii}`);
+    [radius[f], 2 * radius[f]].forEach((r, i) => assert.ok(Math.abs(radii[i] - r) <= 0.011, `${k}: ${radii}`));
+    const want = [...Array(7).fill(12 * f), 24 * f, 12, 14 * f, 24 * f, 10.5 * f];
+    want.forEach((w, i) => assert.ok(Math.abs(text[i] - w) < 0.011, `${k}: ${text} for ${want}`));
+  });
+});
+
+test("R graphics: an arrow shorter than 1/1000 inch keeps its shaft and has no head, whatever the layout and the margins", () => {
+  const got = run(SHOW + `
+import re
+from _rill import graphics as g
+pages, new_page = [], g._new_page
+g._new_page = lambda sess, page: (pages.append(page), new_page(sess, page))[1]
+seen, warn = [], s.warn
+s.warn = lambda m, *a: seen.append(m)
+def drawn(before, dx, dy, code=2):
+    plot = before + '; plot(1:2, type = "n"); par(usr = c(0, 1, 0, 1)); '
+    figures("graphics.off()"); figures(plot)
+    w, h = pages[-1].pin
+    seen.clear()
+    svg = figures(plot + 'arrows(0.3, 0.3, %r, %r, code = %d, col = "red", lwd = 2)' % (0.3 + dx / w, 0.3 + dy / h, code))[-1][0]
+    paths = re.findall(r'<path d="([^"]*)" stroke="#FF0000" stroke-width="2" stroke-linecap="round"', svg)
+    # (the strokes: a shaft, and two for a head)
+    return [sum(d.count("M") for d in paths), len(seen)]
+R = ("1", "par(mfrow = c(2, 2))", "par(mfrow = c(3, 3), mar = c(4, 4, 2, 1))", "par(mar = c(12, 12, 4, 4))")
+print(json.dumps([[[drawn(b, *d) for d in ((n, 0), (0, n))] for n in (0.000999, 0.001001)] for b in R]
+                 + [[drawn("1", n, 0, code) for code in (0, 1, 2, 3)] for n in (0, 1e-9, 0.0005)]))
+`);
+  // (strokes and warnings, as in R 4.5.3's pdf())
+  for (const k of [0, 1, 2, 3]) assert.deepEqual(got[k], [[[1, 1], [1, 1]], [[3, 0], [3, 0]]], `region ${k}`);
+  for (const k of [4, 5, 6]) assert.deepEqual(got[k], [[1, 0], [1, 1], [1, 1], [1, 1]], `length ${k}`);
+});
+
+test("R graphics: each arrow shorter than 1/1000 inch gives a warning, and length = 0 gives neither warning nor head", () => {
+  const got = run(SHOW + `
+import re
+W = "  zero-length arrow is of indeterminate angle and so skipped\\n"
+def warned(src):
+    return _rill.run_cases([["x", "plot(1:2); " + src]])[0]["stderr"].count(W)
+def strokes(src):
+    svg = figures('plot(1:2, type = "n"); ' + src)[-1][0]
+    return sum(d.count("M") for d in re.findall(r'<path d="([^"]*)" stroke="#FF0000"', svg))
+A = ["arrows(c(1, 1.5), 1, c(1, 1.5), 1%s)", "arrows(c(1, 1.2, 1.5), 1, c(1, 1.4, 1.5), 1%s)", "arrows(1, 1, 1, 1%s)", "arrows(1, 1, 2, 2%s)"]
+heads = ["", ", length = 1e-300"] + [", length = 0, code = %d" % k for k in (1, 2, 3)]
+print(json.dumps([[[warned(a % h), strokes(a % (h + ', col = "red"'))] for a in A] for h in heads]))
+`);
+  // (warnings and strokes in R 4.5.3's pdf(): two short arrows; a long one between two short; one short; one long)
+  const some = [[2, 2], [2, 5], [1, 1], [0, 3]], none = [[0, 2], [0, 3], [0, 1], [0, 1]];
+  assert.deepEqual(got, [some, some, none, none, none]);
+});
+
+test("R graphics: lines without col are drawn in the page's ink, as points are", () => {
+  // (R 4.5.3 draws them black, par("col"); the page's ink is black on a light page and light on a dark one)
+  const got = run(SHOW + `
+import re
+plain = ["plot(1:3, type = 'l')", "plot(1:3, type = 'b')", "plot(1:3, type = 'o')", "plot(1:3, type = 'n'); lines(3:1)", "curve(sin, 0, 1)", "plot(sin, 0, 1)",
+         "plot(1:3, type = 'n'); abline(0, 1)", "plot(1:3, type = 'n'); abline(h = 2, v = 2)", "qqnorm(1:5); qqline(1:5)",
+         "plot(1:3, type = 'n'); legend('top', 'a', lty = 1)", "boxplot(1:9)"]
+def strokes(src):
+    return sorted(set(re.findall(r'stroke="([^"]*)"', "".join(map(str, figures(src))))))
+print(json.dumps([[strokes(s) for s in plain], strokes("plot(1:3, type = 'l', col = 'red')"), strokes("plot(1:3, type = 'l', col = 'black')"),
+                  strokes("matplot(cbind(1:3, 3:1), type = 'l')")]))
+`);
+  for (const strokes of got[0]) assert.deepEqual(strokes, ["currentColor"]);
+  assert.deepEqual(got.slice(1), [["#FF0000", "currentColor"], ["#000000", "currentColor"], ["#000000", "#DF536B", "currentColor"]],
+    "a colour that is given stays (the frame has the page's ink), and matplot() starts with black and red");
 });
