@@ -211,6 +211,23 @@ try {
   await paste(P, { text: " two", files: 0 }); await paste(P, { text: " three", files: 0 });
   await press("z"); const twice = [await box15()]; await press("z"); twice.push(await box15());
   ok(twice.join() === "oneABC two,oneABC", "T15: two pastes are two steps", twice);
+  // (typed and pasted in turn: all of it back, to the start and to the end, also after the box was left)
+  await fresh(P);
+  await P.ev(`document.querySelector('#editor textarea').focus()`);
+  await P.send("Input.insertText", { text: "one" });
+  await paste(P, { text: "ABC", files: 0 }); await P.send("Input.insertText", { text: "x" }); await paste(P, { text: "DEF", files: 0 });
+  const all15 = [], run15 = async (k, n) => { for (let i = 0; i < n; i++) { await press(k.toLowerCase(), k === "Z"); all15.push(await box15()); } };
+  await run15("z", 4); await run15("Z", 5);
+  ok(all15.join() === "oneABCx,oneABC,one,,one,oneABC,oneABCx,oneABCxDEF,oneABCxDEF", "T15: typed and pasted in turn: Undo goes back through all of it, and Redo to its end", all15);
+  await run15("z", 2); await P.ev(`document.activeElement.blur()`); await sleep(100); await P.ev(`document.querySelector('#editor .mb-block').click()`);
+  all15.length = 0; await run15("z", 1); await run15("Z", 3);
+  ok(all15.join() === "one,oneABC,oneABCx,oneABCxDEF", "T15: …also after the box was left and come back to", all15);
+  // (typed over a selection, then more: one step, its selection back; Backspace takes its own)
+  await P.ev(`(() => { const t = document.querySelector('#editor textarea'); t.setSelectionRange(3, 6); return true; })()`);
+  await P.send("Input.insertText", { text: "n" }); await P.send("Input.insertText", { text: "ew" });
+  const over15 = [await box15()]; await press("z"); over15.push(await box15(), await P.ev(`(() => { const t = document.querySelector('#editor textarea'); return [t.selectionStart, t.selectionEnd].join("-"); })()`));
+  await press("z", true); await P.key("Backspace", { windowsVirtualKeyCode: 8 }); over15.push(await box15()); await press("z"); over15.push(await box15());
+  ok(over15.join() === "onenewxDEF,oneABCxDEF,3-6,onenexDEF,onenewxDEF", "T15: words typed over others are one step, and Undo selects those again", over15);
   await fresh(P);
   const lines15 = Array.from({ length: 3000 }, (_, i) => `line ${i} of a log someone pastes here`).join("\n"), t0 = Date.now();
   await P.ev(`document.querySelector('#editor textarea').focus()`);
