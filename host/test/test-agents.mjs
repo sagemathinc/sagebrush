@@ -129,6 +129,9 @@ ok(atLeast("2.1.300", "2.1.300") && atLeast("2.2.0", "2.1.999") && !atLeast("2.1
   ok(JSON.stringify(readStatus("claude", '{"loggedIn":true,"email":"a@b.c","subscriptionType":"pro"}', "")) === '{"signedIn":true,"who":"a@b.c, pro"}', "Claude: signed in, with its email and plan");
   ok(readStatus("claude", '{"loggedIn":false}', "").signedIn === false && readStatus("claude", "not json", "").signedIn === false, "Claude: signed out, or words it can't read: not signed in");
   ok(readStatus("codex", "", "Logged in using an API key").signedIn && readStatus("codex", "", "Logged in using an API key").who === "an API key", "Codex: signed in, and how");
+  ok(JSON.stringify(readStatus("codex", "API key configured - sk-proj-***p1234\nAuthentication is checked when you send a request.", "")) === '{"signedIn":true,"who":"an API key"}', "Codex with an API key (0.177's words): signed in, and never the key's end");
+  ok(JSON.stringify(readStatus("codex", "", "Logged in using something new sk-proj-***p1234")) === '{"signedIn":true}', "…a way it doesn't know: signed in, its line not passed on");
+  ok(JSON.stringify(readStatus("claude", JSON.stringify({ loggedIn: true, email: "sk-ant-oat01-secret", subscriptionType: "x\ny" }), "")) === '{"signedIn":true}', "Claude: only what looks like an address or a plan is passed on");
   ok(!readStatus("codex", "Not logged in", "").signedIn, "Codex: 'Not logged in' is not signed in");
   const dir = join(home, "h7");
   const bin = join(home, "toggle-claude");
