@@ -34,7 +34,7 @@ Each generated case checks both the result and the expected execution path.
 
 ## What compiles
 
-`node dist/src/cli.js bench/njit/coverage.py` runs 58 ordinary functions unmarked and marked and prints
+`node dist/src/cli.js bench/njit/coverage.py` runs 61 ordinary functions unmarked and marked and prints
 [coverage.md](coverage.md): compiled or refused, the reason, and the two times. Update the table with every change to
 what compiles. `test/njit-coverage.test.ts` runs the same functions and fails if a result differs, if one that
 compiled no longer does, or if a marked function is slower than the unmarked one beyond the noise.
@@ -58,6 +58,8 @@ array itself.
 
 Rules that keep marking free of cost:
 
+- Integers past $2^{53}$ are as fast in the interpreter as in compiled code. When most of a call's time goes to them, the
+  next calls with these argument types run as ordinary Python, and compiled code is tried again now and then.
 - `math` and scalar NumPy functions call the runtime's own kernels on plain numbers. If the result is not finite (for
   NumPy also zero or subnormal), the ordinary function is called instead, which raises or warns.
 - A refusal is kept per signature, and found again without making the argument types when all are Python scalars.

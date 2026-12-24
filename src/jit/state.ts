@@ -12,6 +12,9 @@ export interface Spec {
   again?: number;
   undone?: number;
   rest?: number;
+  /** It has met integers past 2**53 (its calls are timed then), and how often in a row they took most of a call. */
+  wide?: boolean;
+  slow?: number;
   /** Calls left to the interpreter before the names it was refused with are looked at again. */
   idle?: number;
   calls?: number;

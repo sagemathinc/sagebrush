@@ -22,7 +22,7 @@ function measured(program: string[], slow: (out: string) => string[]): string {
 test("marking a function never makes it slower, and its result is the same", () => {
   const out = measured(["bench/njit/coverage.py", "--check"], out => out.trim().split("\n").map(l => l.split(" ")).filter(r => r[3] !== "fine").map(r => r[0]));
   const rows = out.trim().split("\n").map(line => line.split(" "));
-  assert.equal(rows.length, 58, out);
+  assert.equal(rows.length, 61, out);
   assert.deepEqual(rows.filter(r => r[2] !== "same").map(r => r[0]), []);
   assert.deepEqual(rows.filter(r => r[1] !== "compiled").map(r => r[0]), NOT_YET);
 });

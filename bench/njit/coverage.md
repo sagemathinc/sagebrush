@@ -62,5 +62,8 @@ Made by `node dist/src/cli.js bench/njit/coverage.py` on Linux, 16 vCPUs, Intel(
 | calls | `total_f32` | refused | a is a 1-D array of float32, which is not supported | 35.4 | 35.4 | 1.0 |
 | calls | `total_i32` | refused | a is a 1-D array of int32, which is not supported | 81 | 81.1 | 1.0 |
 | calls | `checked` | compiled |  | 0.443 | 0.0252 | 17.6 |
+| wide ints | `fnv` | compiled |  | 0.276 | 0.278 | 1.0 |
+| wide ints | `lcg64` | compiled |  | 0.221 | 0.224 | 1.0 |
+| wide ints | `fibonacci` | compiled |  | 0.0149 | 0.0152 | 1.0 |
 
-58 functions: 46 compiled, 0 rolled back, 12 refused. 0 different results.
+61 functions: 49 compiled, 0 rolled back, 12 refused. 0 different results.

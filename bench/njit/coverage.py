@@ -1,4 +1,4 @@
-# What does @njit compile? 58 ordinary functions in the style people write for numba, each run unmarked and marked.
+# What does @njit compile? 61 ordinary functions in the style people write for numba, each run unmarked and marked.
 # For each: whether the result is the same (value and type), compiled or refused with the reason, and the time of a call.
 # node dist/src/cli.js bench/njit/coverage.py [--check] [name ...]
 # The table is coverage.md. With --check: short timings, one plain line each (test/njit-coverage.test.ts).
@@ -612,6 +612,33 @@ def checked(a):
     for x in a:
         s += x
     return s
+
+
+# ---- integers past 2**53: compiled code is no faster there, and must not be slower
+
+@case("wide ints", lambda: (2000,))
+def fnv(n):
+    h = 14695981039346656037
+    for i in range(n):
+        h = h ^ (i & 255)
+        h = (h * 1099511628211) & 0xffffffffffffffff
+    return h
+
+
+@case("wide ints", lambda: (2000,))
+def lcg64(n):
+    s = 1
+    for i in range(n):
+        s = (s * 6364136223846793005 + 1442695040888963407) & 0xffffffffffffffff
+    return s
+
+
+@case("wide ints", lambda: (400,))
+def fibonacci(n):
+    a, b = 0, 1
+    for i in range(n):
+        a, b = b, a + b
+    return a
 
 
 def same(x, y):
