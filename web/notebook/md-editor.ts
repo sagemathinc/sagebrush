@@ -11,7 +11,6 @@ const CELL_CSS = `
 .sbnb .cell .me { padding: 2px 10px; overflow: visible; --dim: var(--muted); --dim2: var(--muted); --line2: var(--line); }
 .sbnb .cell .me-c :is(h1, h2, h3, h4, h5, h6) { margin: .6em 0 .3em; line-height: 1.25; } .sbnb .cell .me-c h1 { font-size: 1.7em; } .sbnb .cell .me-c h2 { font-size: 1.4em; } .sbnb .cell .me-c h3 { font-size: 1.2em; }
 .sbnb .cell .me-c > :is(p, ul, ol, blockquote, .me-tb, .me-cb, .me-raw), .sbnb .cell .me-c blockquote > :not(:last-child) { margin: .5em 0; } .sbnb .cell .me-c > :first-child { margin-top: .2em; } .sbnb .cell .me-c .me-mb { margin: 1.3em 0; } .sbnb .cell .me-mb:not(.me-on) { line-height: 0; } .sbnb .cell .me-mb .me-atom { line-height: 1.5; } .sbnb .cell .me-c :is(.math.display, .katex-display) { margin: 0; }
-.me-menu button > kbd { border: 0; background: none; box-shadow: none; padding: 0; min-width: 0; }
 .sbnb .cell .me > .me-more { position: absolute; bottom: 2px; right: 4px; z-index: 1; border: 1px solid var(--line); border-radius: 5px; background: var(--cell); color: var(--muted); font: 12px/1.4 system-ui, sans-serif; padding: 0 6px; cursor: pointer; opacity: 0; } .sbnb .cell .me:is(:hover, :focus-within) > .me-more, .sbnb .cell .me > .me-more[aria-expanded=true] { opacity: 1; }
 `;
 export type Typed = { e: Event | null; type: string; chars: number };
