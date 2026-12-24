@@ -49,3 +49,31 @@ test("a matrix is in a sequence over another field when its entries go into that
     ["B := Matrix(2, 3, [GF(5)|1, 2, 3, 4, 5, 6]); B*Transpose(B); #{Matrix(1, 1, [GF(9)|1])};", "[4 2]\n[2 2]\n1"],
   ]);
 });
+
+test("a matrix over another ring is in a collection by the values of its entries (Magma 2.18)", () => {
+  const no = (op = "in") => `Runtime error in '${op}': No valid universe containing all elements`;
+  const M = (F: string, m: number, n: number, a: string) => `Matrix(${F}, ${m}, ${n}, [${a}])`;
+  const Z = "Integers()", Q = "Rationals()";
+  same([
+    // not square: what doesn't go over is an error
+    [`${M(Z, 1, 2, "7, -1")} in [${M("GF(9)", 1, 2, "1, 2")}]; ${M(Z, 1, 2, "2, 0")} in [${M("GF(3)", 1, 2, "1, 0")}, ${M("GF(3)", 1, 2, "2, 0")}];`, "true\ntrue"],
+    [`${M(Q, 1, 2, "1/2, 0")} in [${M("GF(9)", 1, 2, "2, 0")}]; ${M(Q, 1, 2, "1/2, 0")} in [${M("GF(9)", 1, 2, "GF(9).1, 0")}];`, "true\nfalse"],
+    [`${M(Q, 1, 2, "1/3, 0")} notin [${M("GF(3)", 1, 2, "1, 0")}];`, no("notin")],
+    [`${M(Z, 2, 1, "7, -1")} in [${M("GF(9)", 1, 2, "1, 2")}];`, no()],
+    [`${M("GF(3)", 1, 2, "2, 0")} in [${M(Z, 1, 2, "2, 0")}]; ${M("GF(3)", 1, 2, "2, 0")} in [${M(Z, 1, 2, "-1, 0")}]; ${M("GF(9)", 1, 2, "2, 0")} in [${M(Z, 1, 2, "2, 0")}];`, "true\nfalse\ntrue"],
+    [`${M("GF(9)", 1, 2, "GF(9).1, 0")} in [${M(Z, 1, 2, "1, 0")}];`, no()],
+    [`${M("GF(9)", 1, 2, "2, 0")} in [${M(Q, 1, 2, "2, 0")}];`, no()],
+    [`${M(Q, 2, 3, "1/2, 0, 0, 0, 0, 0")} in {${M(Z, 2, 3, "2, 0, 0, 0, 0, 0")}};`, no()],
+    [`${M(Q, 2, 3, "4/2, 0, 0, 0, 0, 0")} in {${M(Z, 2, 3, "2, 0, 0, 0, 0, 0")}};`, "true"],
+    [`${M("GF(3)", 2, 3, "1, 0, 0, 1, 1, 1")} in [${M("GF(5)", 2, 3, "1, 0, 0, 1, 1, 1")}];`, no()],
+    [`${M("GF(3)", 2, 3, "1, 0, 0, 1, 1, 1")} in [${M("GF(9)", 2, 3, "1, 0, 0, 1, 1, 1")}]; ${M("GF(27)", 1, 2, "1, 2")} in [${M("GF(9)", 1, 2, "1, 2")}];`, "true\nfalse"],
+    // square: false, but for a denominator that p divides
+    [`${M("GF(9)", 2, 2, "GF(9).1, 0, 0, 0")} in [${M(Z, 2, 2, "1, 0, 0, 1")}]; ${M("GF(9)", 2, 2, "2, 0, 0, 0")} in {${M(Z, 2, 2, "2, 0, 0, 0")}};`, "false\ntrue"],
+    [`${M(Q, 2, 2, "1/2, 0, 0, 0")} in {${M("GF(3)", 2, 2, "2, 0, 0, 0")}}; ${M(Q, 2, 2, "1/2, 0, 0, 0")} in {${M(Z, 2, 2, "2, 0, 0, 0")}};`, "true\nfalse"],
+    [`${M(Q, 2, 2, "1/3, 0, 0, 0")} in {${M("GF(3)", 2, 2, "2, 0, 0, 0")}};`, no()],
+    // 0 is the zero matrix of any shape, another number is in no collection of matrices that aren't square
+    [`0 in [${M("GF(3)", 1, 2, "0, 0")}]; 0 in {${M(Z, 1, 2, "0, 1")}}; 0 notin [${M(Q, 1, 2, "0, 1")}, ${M(Q, 1, 2, "0, 0")}];`, "true\nfalse\nfalse"],
+    [`1 in [${M(Z, 1, 2, "0, 0")}];`, no()],
+    [`Rationals()!0 in [${M(Z, 1, 2, "0, 0")}];`, no()],
+  ]);
+});
