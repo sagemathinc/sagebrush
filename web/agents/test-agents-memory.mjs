@@ -311,6 +311,42 @@ try {
     for (const x of H.memory.all().filter((x) => /^Filler /.test(x.description))) H.memory.change(x.id, { archived: true }, { by: "person" });
     await press("drop new");
   }
+  // ---- words not saved: said on the note's line, and there after the page is loaded again
+  {
+    const kept = () => ev(`sessionStorage.getItem("sb-host-note-drafts-v1") ?? ""`), line = (id) => text(D + `[data-key="note ${ID}/${id}"]`), asks = () => ev(`(() => { const e = new Event("beforeunload", { cancelable: true }); dispatchEvent(e); return e.defaultPrevented; })()`);
+    const n = (await verb(c1, "memory.write", { kind: "fact", description: "Where the logs are", body: "On the big disk." })).note.id;
+    await openMem(); await show(n); await press(`edit ${ID}/${n}`); await shut(); await openMem();
+    ok("M-wait-none", !/isn't saved/.test(await body()) && !(await kept()).includes(n), "opened to edit with nothing typed: nothing waits", await body());
+    await show(n); await press(`edit ${ID}/${n}`); await type("line ", "Where all the logs are"); await shut();
+    await openMem();
+    ok("M-wait", await seen(`/your change isn't saved/.test(document.querySelector(${JSON.stringify(key(`note ${ID}/${n}`))})?.innerText)`) && await text(key(`edit ${ID}/${n}`)) === "Go on with your change", "the window opened again: the note's line and its button say that a change waits", await line(n));
+    const has1 = await kept();
+    ok("M-wait-own", /Where all the logs are/.test(has1) && !/big disk|Where the logs/.test(has1), "only what was typed is kept in the browser, none of the note's own words", has1);
+    await shot("memory-waits"); await wide();
+    await press("new"); await type("line new", "Ask before deleting"); await choose("kind new", "profile");
+    await go2("typed"); await openMem();
+    ok("M-reload", await seen(`/your change isn't saved/.test(document.querySelector(${JSON.stringify(key(`note ${ID}/${n}`))})?.innerText)`), "the page loaded again: its line still says so", await line(n));
+    await show(n); await press(`edit ${ID}/${n}`);
+    ok("M-reload-words", await value("line ") === "Where all the logs are" && await value("text ") === "On the big disk." && !(await ev(`!!document.querySelector("dialog.win .mem-theirs")`)), "…and the words are there, beside the rest of the note", await body());
+    // (the note changed elsewhere before the page is back)
+    edit(n, { description: "Where the old logs are" });
+    await go2("both"); await openMem(); await show(n); await press(`edit ${ID}/${n}`);
+    ok("M-reload-both", await has(D + ".mem-theirs", /Where the old logs are/) && await value("line ") === "Where all the logs are", "changed elsewhere before the page is back: both are shown", await body());
+    H.memory.change(n, { archived: true }, { by: "person" });
+    await shut(); await openMem();
+    ok("M-wait-away", /your change isn't saved · put away/.test(await line(n)), "its note put away: still in the list, as words of the person's wait there", await body());
+    H.memory.change(n, { archived: false }, { by: "person" });
+    await show(n); await press(`edit ${ID}/${n}`); await press("save"); await said(/^Saved/);
+    ok("M-wait-saved", (await note(n)).description === "Where all the logs are" && (await note(n)).body === "On the big disk." && !(await kept()).includes(n) && !/isn't saved/.test(await body()), "saved: nothing waits any more, or is kept", await kept());
+    await press("go");
+    ok("M-reload-new", await value("line new") === "Ask before deleting" && await value("kind new") === "profile", "a new one begun before is there too, with what was chosen", await body());
+    // (more than is kept)
+    const free = !(await asks());
+    await ev(`(() => { const e = document.querySelector(${JSON.stringify(key("text new"))}); e.value = "x".repeat(70000); e.oninput(); })()`);
+    ok("M-too-long", free && await asks() && (await kept()).length < 1000, "words longer than are kept: leaving the page asks first", (await kept()).length);
+    await press("drop new");
+    ok("M-dropped", !(await asks()) && !(await kept()).includes(`new ${ID}"`), "thrown away: nothing is kept, and leaving asks nothing", await kept());
+  }
   // ---- more of a message
   {
     const line = `${"a".repeat(159)} never on weekends`;
@@ -352,7 +388,7 @@ try {
     // (a computer whose program has no memory)
     const far2 = H2.memory.all().length;
     before["memory.list"] = (raw, verbs) => (verbs === table2 ? { error: { code: -32601, message: "no method" } } : undefined);
-    await go2("old"); await openMem("workshop"); await has(D + ".win-body", /older host program/); await press("new");
+    await go2("old"); await openMem("workshop"); await has(D + ".win-body", /older host program/); await press(`go ${ID2}`);
     ok("M-old-host", await has(D + ".win-body", /workshop runs an older host program/) && await value("host new") === ID2 && await ev(`document.querySelector(${JSON.stringify(key("keep new"))}).disabled`), "words for a computer that can't keep them: it says so, and sends them nowhere else", await body());
     await type("line new", "For the workshop"); await choose("host new", ID); await press("keep new");
     ok("M-old-moved", await said(/^Kept on lab box/) && (await notes()).some((x) => x.description === "For the workshop") && H2.memory.all().length === far2, "another chosen by the person keeps them");
