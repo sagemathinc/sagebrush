@@ -278,9 +278,10 @@ function installIeee(proto, CMDS) {
   own("IEEEauthorrefmark", function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i), n = opt(this, "transmag") ? NaN : parseInt(this.str(a), 10); if (!(n <= 0)) flow.html("<sup>" + (n > 0 ? FNSYM[n - 1] ?? roman(n) : this.inline(a, this.innerCtx(ctx))) + "</sup>", ctx.st); return j; });
   // (in a conference's author field marked, and taken out where the title block is made: the override may still come)
   own("IEEEmembership", function (nodes, i, ctx, flow) {
-    const [a, j] = this.arg(nodes, i), mark = this.inTF && conf(this), st = Object.assign({}, ctx.st, { i: true });
+    const [a, j] = this.arg(nodes, i), mark = this.inTF && conf(this) && !this.ieeeMem, st = Object.assign({}, ctx.st, { i: true });
     if (!mark && locked(this)) return j;
-    if (mark) flow.html("\u0001MB", ctx.st); this.walk(a, Object.assign({}, ctx, { st }), flow); if (mark) flow.html("\u0001ME", ctx.st); return j;
+    const c = Object.assign({}, ctx, { st }); if (!mark) { this.walk(a, c, flow); return j; }
+    flow.html("\u0001MB", ctx.st); this.ieeeMem = true; try { this.walk(a, c, flow); } finally { this.ieeeMem = false; } flow.html("\u0001ME", ctx.st); return j;
   });
   own("IEEEoverridecommandlockouts", function (nodes, i) { if (!this.titleSeen) this.ieeeOpen = true; return i; });
   const author = CMDS.author;
@@ -321,17 +322,36 @@ function installIeee(proto, CMDS) {
     });
     this.meta.authN = 1; return j;
   };
-  const { sec, titleHtml, titleNotes } = proto;
+  const { sec, titleHtml, titleNotes, titleMark, hasTitle, innerCtx } = proto;
+  // (the columns at the title: \onecolumn's or \twocolumn's, given before it, else the class's; a link's text is in the
+  //  title's line, a box's isn't)
+  for (const [k, nm] of [[1, "onecolumn"], [2, "twocolumn"]]) { const f = CMDS[nm]; CMDS[nm] = function (...a) { this.ieeeCols = k; return f.apply(this, a); }; }
+  for (const nm of ["href", "hyperref", "hyperlink", "hypertarget"]) { const f = CMDS[nm]; CMDS[nm] = function (...a) { const was = this.ieeeLink; this.ieeeLink = true; try { return f.apply(this, a); } finally { this.ieeeLink = was; } }; }
+  // (an \IEEEmembership in a conference's title, author or note: its text, or nothing where the class leaves it out)
+  const member = (R, s) => (s ? s.replace(/\u0001MB([^]*?)\u0001ME/g, locked(R) ? "" : "$1") : s);
   Object.assign(proto, {
-    // (in a title's field a \thanks has no mark, and a \footnote isn't printed)
+    // (in a title's field neither a \thanks nor a \footnote has a mark; a \footnote's text is kept behind \u0001F, for titleNotes; one inside
+    //  another note or a box (\mbox, a tabular, \textsuperscript) is lost; \u0001G before either's: one of a conference's membership)
     sec(n, ctx, flow) {
       if (!this.ieee || !this.inTF || (n.cmd !== "thanks" && n.cmd !== "footnote")) return sec.call(this, n, ctx, flow);
-      const [h, ks] = this.captured(() => this.inline(n.kids, ctx)), k = this.meta.thanks.push(n.cmd === "thanks" ? h : "") - 1; this.metaSage.thanks[k] = ks;
+      const within = this.ieeeNote; this.ieeeNote = true; let r; try { r = this.captured(() => this.inline(n.kids, ctx)); } finally { this.ieeeNote = within; }
+      const h = n.cmd === "thanks" ? r[0] : within || (ctx.ieeeBox && !this.ieeeLink) ? "" : "\u0001F" + r[0], k = this.meta.thanks.push((h && this.ieeeMem ? "\u0001G" : "") + h) - 1; this.metaSage.thanks[k] = r[1];
     },
-    titleHtml(m) { return titleHtml.call(this, this.ieee && m.author ? { ...m, author: m.author.replace(/\u0001MB([^]*?)\u0001ME/g, locked(this) ? "" : "$1") } : m); },
+    innerCtx(ctx, clear) { const c = innerCtx.call(this, ctx, clear); if (this.ieee) c.ieeeBox = true; return c; },
+    titleMark(...a) { titleMark.apply(this, a); this.titles[this.titles.length - 1].cols = this.ieeeCols; },
+    // (a title that is only a note is one)
+    hasTitle(m) { return hasTitle.call(this, m) || (this.ieee && m.title != null); },
+    titleHtml(m) { return titleHtml.call(this, this.ieee ? { ...m, title: member(this, m.title), author: member(this, m.author) } : m); },
     titleNotes(m) {
       if (!this.ieee) return titleNotes.call(this, m);
-      const hs = locked(this) ? [] : this.thanksOrder(m).map(([k]) => m.thanks[k]).filter(Boolean);
+      // (a \footnote is lost in a two-column title's box, and in the table some modes set the authors in; else its text comes
+      //  before the \thanks', with the class's commands locked too; the date and its notes aren't printed)
+      const one = ["technote", "peerreview", "peerreviewca"].some((o) => opt(this, o)) || (m.cols ? m.cols === 1 : opt(this, "onecolumn") && !opt(this, "twocolumn")), au = new Set(m.tf.author);
+      const table = conf(this) || opt(this, "peerreviewca") || (opt(this, "transmag") && !opt(this, "technote"));
+      const fs = [], ts = []; for (const [k] of this.thanksOrder(m)) {
+        let h = member(this, m.thanks[k]); if (m.tf.date?.includes(k)) continue; if (h.startsWith("\u0001G")) { if (locked(this)) continue; h = h.slice(2); } if (h.startsWith("\u0001F")) { if (one && !(table && au.has(k))) fs.push(h.slice(2)); } else if (h && !locked(this)) ts.push(h);
+      }
+      const hs = [...fs, ...ts];
       return hs.length ? '<div class="thanks"><div>' + hs.join("</div><div>") + "</div></div>" : "";
     },
   });

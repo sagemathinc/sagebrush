@@ -1,7 +1,6 @@
 # scipy.optimize's bracketing root finders (brentq, brenth, bisect, ridder, RootResults) and scipy.linalg (#4155).
-# The root finders are Brent's, Ridders' and bisection from the literature, not SciPy's code: iteration and call
-# counts, flags and messages are printed exactly; a root is exact where Sagebrush's arithmetic gives SciPy's bits
-# (bisect always), else a check() line within the solver's own tolerance.  scipy.linalg is numpy.linalg with
+# The root finders' iteration and call counts, flags and messages are printed exactly, most roots checked within the
+# solver's own tolerance (test_roots_edges.py prints every iterate exactly).  scipy.linalg is numpy.linalg with
 # SciPy's conventions: small matrices to the last bit, larger ones within a tolerance (SciPy calls LAPACK itself).
 # Each row prints its result or its error, so that every row is compared, and fails where a name is missing.
 import math
@@ -163,14 +162,8 @@ for meth in ("brentq", "brenth", "bisect", "ridder"):
     for name, f in SIGN_CASES:
         def sc(meth=meth, name=name, f=f):
             x, r = globals()[meth](f, 0, 1, full_output=True)
-            if meth in ("bisect", "ridder"):
-                print(meth, name, r.iterations, r.function_calls, r.converged, r.flag)
-            else:
-                # (Brent's steps are its own arithmetic, not SciPy's: the counts can differ; on the flat triple
-                # root any point where f underflows to 0 is a root)
-                print(meth, name, r.converged, r.flag, f(x) == 0 if name == "sub-cubic" else "")
-            if not (name == "sub-cubic" and meth in ("brentq", "brenth")):
-                check("%s-%s" % (meth, name), [x], 2 * EPS4, 4e-12)
+            print(meth, name, r.iterations, r.function_calls, r.converged, r.flag)
+            check("%s-%s" % (meth, name), [x], 2 * EPS4, 4e-12)
         row("%s-%s" % (meth, name), sc)
     F = globals().get(meth)
     for xt, mi in [(1, 1), (1, 0), (1, 2), (0.5, 1), (2, 1), (0.1, 2)]:

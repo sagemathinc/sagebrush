@@ -409,10 +409,23 @@ chats.paused = null;
   let ad = startAdmin({ dir: H, version: "0.1.1", chats: ch, updater: u2, service: true, exit: (c) => ex.push(c) });
   let res = ad.upgrade({ when: "idle" });
   publishV("0.1.3"); await u2.check();
+  let not = ad.upgrade({ when: "now", expect: "0.1.3" });
+  ok(!not.ok && /0\.1\.2 is under way/.test(not.error) && ch.n === 1 && ad.upgrading?.when === "idle", "one under way, and another version meant: refused, no turn stopped", not);
   ok(res.ok && res.to === "0.1.2" && u2.ready === "0.1.3" && existsSync(exeOf(H, "0.1.2")), "an upgrade waiting for a turn: a newer download meanwhile doesn't prune its target", { res, ready: u2.ready });
   ch.n = 0;
   await until(() => ex.length > 0, 5000);
   ok(ex[0] === RESTART_CODE && linkVersion(layout(H).current) === "0.1.2", "…and once the turn ends, the host restarts into the version it accepted", ex);
+  ad.stop();
+
+  // (the version the person was shown isn't the one ready any more: refused; the one that is, taken)
+  H = host("meant"); u2 = upd(H); publishV("0.1.2"); await u2.check(); publishV("0.1.3"); await u2.check();
+  ch = busyChats();
+  ad = startAdmin({ dir: H, version: "0.1.1", chats: ch, updater: u2, service: true, exit: () => {} });
+  res = ad.upgrade({ when: "now", expect: "0.1.2" });
+  ok(!res.ok && /0\.1\.3 is the version ready there now, not 0\.1\.2/.test(res.error) && ad.upgrading === null && ch.n === 1 && ch.paused === null, "another version than the one meant is ready: refused, nothing stopped", res);
+  res = ad.upgrade({ when: "idle", expect: "0.1.3" });
+  ok(res.ok && res.to === "0.1.3", "…and the one meant is installed", res);
+  ad.upgrade({ cancel: true });
   ad.stop();
 
   // (10) a rollback asked for while an upgrade drains (or the other way round): refused, never turned into the other
