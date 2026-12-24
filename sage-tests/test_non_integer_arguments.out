@@ -1,0 +1,106 @@
+('valuation', 2.50000000000000) | TypeError Attempt to coerce non-integral RealNumber to Integer
+('valuation', 2.5) | TypeError cannot convert non-integral float to integer
+('valuation', 2.5) | TypeError cannot convert non-integral float to integer
+('valuation', -2.50000000000000) | TypeError Attempt to coerce non-integral RealNumber to Integer
+('valuation', 2.5000000000000000000000000000) | TypeError Attempt to coerce non-integral RealNumber to Integer
+('valuation', sqrt(10)) | TypeError unable to convert sqrt(10) to an integer
+('valuation', 12.0000000000000) | (2, 1, 1)
+('valuation', 12.0) | (2, 1, 1)
+('valuation', 12.0) | (2, 1, 1)
+('valuation', -12.0000000000000) | (2, 1, 1)
+('valuation', 12) | (2, 1, 1)
+('valuation', 12) | (2, 1, 1)
+('valuation', 12/5) | (2, 1, 1)
+('valuation', 12) | (2, 1, 1)
+('valuation', 1.18059162071741e21) | (70, 0, 0)
+('valuation', '12') | (2, 1, 1)
+valuation by 2.5 | TypeError Attempt to coerce non-integral RealNumber to Integer
+('is_squarefree', 30) | True
+('is_squarefree', 12) | False
+('is_squarefree', -30) | True
+('is_squarefree', 1) | True
+('is_squarefree', 0) | False
+('is_squarefree', 5/2) | False
+('is_squarefree', 7/3) | False
+('is_squarefree', -3/2) | False
+('is_squarefree', 9/2) | False
+('is_squarefree', 6) | True
+('is_squarefree', 12) | False
+('is_squarefree', 0) | False
+('is_squarefree', 2.50000000000000) | True
+('is_squarefree', 12.0000000000000) | True
+is_squarefree(5/2) is that of its factorization | [(2, -1), (5, 1)]
+('binomial', sqrt(10)) | (binomial(5, sqrt(10)), binomial(5/2, sqrt(10)), binomial(5.00000000000000, sqrt(10)))
+('binomial', pi) | (binomial(5, pi), binomial(5/2, pi), binomial(5.00000000000000, pi))
+('binomial', v) | (binomial(5, v), binomial(5/2, v), binomial(5.00000000000000, v))
+('binomial', 2) | (10, 15/8, 10.0000000000000)
+('binomial', -1) | (0, 0, 0.000000000000000)
+('binomial', 7) | (0, 5/2048, 0.000000000000000)
+('binomial', I) | TypeError either m or x-m must be an integer
+('factorial', 2.50000000000000) | 3.323350970447842
+('factorial', 0) | 1.0
+('factorial', 4) | 24.0
+('factorial', 30) | 2.6525285981219107e+32
+('factorial', 0.500000000000000) | 0.886226925452758
+('factorial', -0.500000000000000) | 1.7724538509055159
+('factorial', -1.50000000000000) | -3.544907701811032
+('factorial', -1) | NaN
+('factorial', -2) | NaN
+('factorial', 171) | OverflowError math range error
+('factorial', 'inf') | inf
+type | <class 'float'>
+('rising_', 1.00000000000000, -1) | +infinity
+('rising_', 1.00000000000000, -1.00000000000000) | +infinity
+('rising_', 2.00000000000000, -3) | NaN
+('rising_', 0.000000000000000, 2.50000000000000) | 0.000000000000000
+('rising_', 0.000000000000000, 5.00000000000000) | 0.000000000000000
+('rising_', 0.000000000000000, -1) | NaN
+('rising_', 0, 2.50000000000000) | 0.000000000000000
+('rising_', -2, 2.50000000000000) | 0.000000000000000
+('rising_', 5.00000000000000, 2.50000000000000) | 77.9689294082412
+('rising_', 5, -1.00000000000000) | 0.250000000000000
+('rising_', 2.50000000000000, -2) | 1.33333333333333
+('rising_', 3, 1/2) | 15/16*sqrt(pi)
+('rising_', -1, 3) | 0
+('rising_', -2, 5) | 0
+('rising_', 5, 3) | 210
+('rising_', 5, 12) | 871782912000
+('rising_', 3, -2) | 1/2
+('rising_', 1.00000000000000, v) | 1.00000000000000*gamma(v + 1.00000000000000)
+('rising_', 2.50000000000000, v) | 0.752252778063675*gamma(v + 2.50000000000000)
+('rising_', v, 2.50000000000000) | gamma(v + 2.50000000000000)/gamma(v)
+('rising_', v, 2) | (v + 1)*v
+('rising_', 5, 2) | 30
+('rising_', 1.00000000000000, sqrt(10)*v) | 1.00000000000000*gamma(sqrt(10)*v + 1.00000000000000)
+('rising_', 5.0, 5/2) | (Real Double Field, True)
+('rising_', 5, -2.0) | (Real Double Field, True)
+('rising_', 2.5000000000000000000000000000, 5/2) | (Real Field with 100 bits of precision, True)
+('rising_', 2.5000000000000000000000000000, -2) | (Real Field with 100 bits of precision, True)
+('falling', 1.00000000000000, -1) | 0.500000000000000
+('falling', 1.00000000000000, -1.00000000000000) | 0.500000000000000
+('falling', 2.00000000000000, -3) | 0.0166666666666667
+('falling', 0.000000000000000, 2.50000000000000) | 0.423142187660817
+('falling', 0.000000000000000, 5.00000000000000) | NaN
+('falling', 0.000000000000000, -1) | 1.00000000000000
+('falling', 0, 2.50000000000000) | 0.423142187660817
+('falling', -2, 2.50000000000000) | NaN
+('falling', 5.00000000000000, 2.50000000000000) | 36.1081333470564
+('falling', 5, -1.00000000000000) | 0.166666666666667
+('falling', 2.50000000000000, -2) | 0.0634920634920635
+('falling', 3, 1/2) | 16/5/sqrt(pi)
+('falling', -1, 3) | -6
+('falling', -2, 5) | -720
+('falling', 5, 3) | 60
+('falling', 5, 12) | 0
+('falling', 3, -2) | 1/20
+('falling', 1.00000000000000, v) | 1.00000000000000/gamma(-v + 2.00000000000000)
+('falling', 2.50000000000000, v) | 3.32335097044784/gamma(-v + 3.50000000000000)
+('falling', v, 2.50000000000000) | gamma(v + 1)/gamma(v - 1.50000000000000)
+('falling', v, 2) | (v - 1)*v
+('falling', 5, 2) | 20
+('falling', 1.00000000000000, sqrt(10)*v) | 1.00000000000000/gamma(-sqrt(10)*v + 2.00000000000000)
+('falling', 5.0, 5/2) | (Real Double Field, True)
+('falling', 5, -2.0) | (Real Double Field, True)
+('falling', 2.5000000000000000000000000000, 5/2) | (Real Field with 100 bits of precision, True)
+('falling', 2.5000000000000000000000000000, -2) | (Real Field with 100 bits of precision, True)
+limit | [True, True, True]

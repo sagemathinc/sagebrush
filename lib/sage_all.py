@@ -3895,6 +3895,12 @@ def is_squarefree(n):
 
         sage: is_squarefree(30), is_squarefree(12)
         (True, False)
+
+    A fraction in lowest terms is not squarefree, as in Sage: a prime of its
+    denominator has a negative exponent::
+
+        sage: is_squarefree(5/2), is_squarefree(-6/1)
+        (False, True)
     """
     if _inexact_number(n):
         # (a unit of its field is squarefree, 12.0 too; 0, NaN and the infinities aren't units)
@@ -3902,7 +3908,10 @@ def is_squarefree(n):
             return not factor(n)
         except ArithmeticError:
             return False
-    n = abs(int(n))
+    if isinstance(n, _Fraction) and n.denominator != 1:
+        return False
+    m = int(n)
+    n = abs(m if isinstance(n, int) else int(ZZ(n)))  # (int() alone truncated sqrt(10))
     if n == 0:
         return False
     return all(e == 1 for _, e in factor(n))
@@ -3977,13 +3986,20 @@ def valuation(n, p):
 
     EXAMPLES::
 
-        sage: valuation(48, 2), valuation(3/8, 2), valuation(50, 5)
-        (4, -3, 2)
+        sage: valuation(48, 2), valuation(3/8, 2), valuation(50, 5), valuation(12.0, 2)
+        (4, -3, 2, 2)
+        sage: valuation(2.5, 2)
+        Traceback (most recent call last):
+        ...
+        TypeError: Attempt to coerce non-integral RealNumber to Integer
     """
     p = _valuation_base(p)
     if isinstance(n, _Fraction) and n.denominator != 1:
         return valuation(n.numerator, p) - valuation(n.denominator, p)
-    n, v = int(n), 0
+    # (an integer or a TypeError, as Sage: int() truncated 2.5 and sqrt(10), so valuation(2.5, 2) was 1)
+    # (int() first: it refuses what is no number's value, a 5-adic number)
+    m, v = int(n), 0
+    n = m if isinstance(n, int) else int(ZZ(n))
     if n == 0:
         raise ValueError("valuation of 0 is infinite")
     while n % p == 0:
@@ -5010,6 +5026,8 @@ def binomial(n, k):
 
         sage: binomial(10, 3), binomial(-3, 2), binomial(1/2, 2)
         (120, 6, -1/8)
+        sage: binomial(5, pi), binomial(5, SR(2))
+        (binomial(5, pi), 10)
     """
     from _sage_ff import IntegerMod, FiniteFieldElement
     if isinstance(n, (IntegerMod, FiniteFieldElement)):
@@ -5018,6 +5036,16 @@ def binomial(n, k):
         n = _q(n._rational_())
     if _symbolic(n) or _symbolic(k):
         return _symbolic_fun("binomial", n, k)
+    from _sage_expr import Expression
+    if isinstance(k, Expression):
+        # (a number by its value, SR(2) as 2; another constant stays symbolic: int() truncated it, so
+        # binomial(5, pi) was 10)
+        try:
+            k = k.pyobject()
+        except TypeError:
+            if CC(k).imag() != 0:
+                raise TypeError("either m or x-m must be an integer") from None
+            return _symbolic_fun("binomial", n, k)
     if isinstance(n, int) and type(n) not in (int, _Integer):
         # (a Python int subclass, bool: an int with a Python k, an int, float
         # or text, else an Integer, as Sage's binomial(True, -1),
@@ -5421,7 +5449,17 @@ def factorial(n):
         factorial(n)
         sage: factorial(SR(20)), factorial(SR(100)) / factorial(SR(98))
         (2432902008176640000, 9900)
+
+    A Python float gives a float, the value of gamma(n + 1)::
+
+        sage: factorial(float(2.5)), factorial(float(4))
+        (3.323350970447842, 24.0)
     """
+    if type(n) is float:
+        if n != n or n < 0 and n.is_integer():
+            return SR(float("nan"))
+        # (from the exact integer where there is one; past the doubles an OverflowError, as Sage)
+        return float(_math.factorial(int(n))) if 0 <= n <= 170 and n.is_integer() else _math.gamma(n + 1)
     from _sage_expr import Expression, gamma
     if type(n).__name__ == "NumberFieldElement" and n._is_rational():
         n = _q(n._rational_())
