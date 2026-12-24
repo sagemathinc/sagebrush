@@ -6351,8 +6351,12 @@ def _tree_q(x):
 
 
 def _own_value(x):
-    """The value of the float x as a fraction, not its literal's decimal: RR's for a literal outside a double's
+    """The value of the number x as a fraction, not its literal's decimal: RR's for a literal outside a double's
     range, as 1e400 is."""
+    if isinstance(x, RealNumberMP):
+        return x._q()
+    if not isinstance(x, float):
+        return _F(x)
     f = float(x)
     if (abs(f) == math.inf or abs(f) < 2.0 ** -1022) and _lit_of(x):
         x = _parse(RealField_(53, "RNDN"), _lit_of(x))
@@ -6363,11 +6367,11 @@ def _own_value(x):
 
 
 def _exact_lo(x, prec):
-    return x._lo if isinstance(x, RealIntervalElement) else _own_value(x) if isinstance(x, float) else _F(x)
+    return x._lo if isinstance(x, RealIntervalElement) else _own_value(x)
 
 
 def _exact_hi(x, prec):
-    return x._hi if isinstance(x, RealIntervalElement) else _own_value(x) if isinstance(x, float) else _F(x)
+    return x._hi if isinstance(x, RealIntervalElement) else _own_value(x)
 
 
 RIF = RealIntervalField(53)
@@ -6571,7 +6575,7 @@ class RealIntervalElement:
             # (an interval is in another when it is enclosed by it)
             return self._lo <= x._lo and x._hi <= self._hi
         try:
-            q = x._q() if isinstance(x, RealNumberMP) else _own_value(x) if isinstance(x, float) else _F(x)
+            q = _own_value(x)
         except (TypeError, ValueError):
             return False
         return self._lo <= q <= self._hi

@@ -28,3 +28,40 @@ Real Interval Field with 53 bits of precision | Rational Field ['TTFF', 'FFTT', 
 Real Interval Field with 53 bits of precision | Integer Ring ['TTFF', 'FFTT', 'FFTT', 'TTFF', 'FFTT', 'FFTT']
 Real Interval Field with 53 bits of precision | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? ['TTFF', 'FFTT', 'FFTT', 'TTFF', 'FFTT', 'FFTT']
 ['FFTT', 'FFTT', 'FFTT']
+ZZ TTTTTTTTTTT TTTTTTFFTT
+QQ TTTTTTTTTFT TTTTTTFFFT
+RR TTTTTTTFTFT TTTTTTTFFT
+R100 TTTTTTTFTFT TTTTTTTFFT
+CC TTTTTTTFTFT TTTTTTTFFT
+QQbar TTTTTTTTTFT TTTTTTTFFT
+AA TTTTTTTTTFT TTFFFFTFFT
+RIF TTFFFTTTTFT TTFFFTTFFT
+SR TTTTTTTTTFT TTTTTTTTFT
+G5 TFFFFFFFFTF TFFFFFFFTF
+K TTTTTTTTTFT TTTTTTFFFT
+[True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True] [(0.3333333333333334?, 1), (0.3333333333333334?, 1)]
+t,u QQ ['TTFF', 'TTFF', 'FFTT', 'TTFF', 'FFTT']
+t,u RIF ['TTFF', 'TTFF', 'FFTT', 'TTFF', 'FFTT']
+t,u SR ['FFTT', 'FFTT', 'FFTT', 'TTFF', 'FFTT']
+t,u QQ ['TTFF', 'TTFF', 'FFTT', 'TTFF', 'FFTT']
+t,u RIF ['TTFF', 'TTFF', 'FFTT', 'TTFF', 'FFTT']
+t,u SR ['FFTT', 'FFTT', 'FFTT', 'TTFF', 'FFTT']
+t,u QQ ['FFTT', 'FFTT', 'FFTT', 'FFTT', 'FFTT']
+t,u RIF ['FFTT', 'FFTT', 'FFTT', 'FFTT', 'FFTT']
+t,u SR ['TTFF', 'TTFF', 'FFTT', 'TTFF', 'FFTT']
+u,t QQ ['FFTT', 'FFTT', 'FFTT', 'FFTT', 'FFTT']
+u,t RIF ['FFTT', 'FFTT', 'FFTT', 'FFTT', 'FFTT']
+u,t SR ['FFTT', 'FFTT', 'FFTT', 'TTFF', 'FFTT']
+u,t QQ ['FFTT', 'FFTT', 'FFTT', 'FFTT', 'FFTT']
+u,t RIF ['FFTT', 'FFTT', 'FFTT', 'FFTT', 'FFTT']
+u,t SR ['FFTT', 'FFTT', 'FFTT', 'TTFF', 'FFTT']
+u,t QQ ['FFTT', 'FFTT', 'FFTT', 'FFTT', 'FFTT']
+u,t RIF ['FFTT', 'FFTT', 'FFTT', 'FFTT', 'FFTT']
+u,t SR ['FFTT', 'FFTT', 'FFTT', 'FFTT', 'FFTT']
+TTFF TTFF
+['TTFF', 'FFTT']
+(3.14159265358979, 3.15000000000000) False True
+(3.00000000000000, 3.14159265358980) True True
+(0.333333333333333, 0.500000000000000) False True
+(0.333333333333333, 1.00000000000000) False True
+(0.100000000000000, 0.199999999953434) True True

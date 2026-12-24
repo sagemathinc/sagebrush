@@ -706,10 +706,12 @@ class Vector(_FixedLength):
         if r is NotImplemented:
             # (a vector _coerced_eq leaves alone, a SeriesVector: entry by
             # entry, as before; a list or tuple that is no vector: unequal)
-            if (isinstance(o, Vector) or _is_ffvector(o)) and _sage_ffmat._terms_decide(self.base_ring(), o.base_ring()):
+            if (isinstance(o, Vector) or _is_ffvector(o)) and not (isinstance(o, SeriesVector) and self._ring == o._ring):
                 # (a vector of power series and one over another ring)
-                return len(self) == len(o) and all(map(_sage_ffmat._same_terms, list.__iter__(self),
-                                                       list.__iter__(o) if isinstance(o, Vector) else o._e))
+                w = list(list.__iter__(o)) if isinstance(o, Vector) else o._e
+                r = len(self) == len(w) and _sage_ffmat._series_equal(self.base_ring(), o.base_ring(), list(list.__iter__(self)), w)
+                if r is not None:
+                    return r
             if isinstance(o, Vector):
                 return list.__eq__(self, o)
             return False if isinstance(o, (list, tuple)) else NotImplemented
@@ -5592,9 +5594,9 @@ def _series_entry(R, x, convert=False):
         y = R(x)
     except (TypeError, ValueError, ArithmeticError):
         raise TypeError("unable to convert %s to an element of %r" % (x, R))
-    # (R's conversion must not have changed the value: 1/2 is not in ZZ[[s]])
+    # (R's conversion must not have changed the value: 1/2 is not in ZZ[[s]]; an interval around it isn't == it)
     import _sage_series
-    if not (y == x if not isinstance(x, (list, tuple)) and not (convert and _sage_series._is_symbolic(x)) else True):
+    if type(R._base).__name__ != "RealIntervalField_" and not (y == x if not isinstance(x, (list, tuple)) and not (convert and _sage_series._is_symbolic(x)) else True):
         raise TypeError("unable to convert %s to an element of %r" % (x, R))
     return y
 

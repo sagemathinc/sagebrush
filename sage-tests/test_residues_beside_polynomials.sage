@@ -34,3 +34,10 @@ print(RR['x, y']('1_0.5*x + 1e1_0'))
 A, B, C = GF(5, modulus='conway'), GF(5, modulus='first_lexicographic'), GF(5)
 print([X == Y for X in (A, B, C) for Y in (A, B, C, GF(5, modulus='conway'))], hash(A) == hash(GF(5, modulus='conway')))
 print([(X(2) + Y(1)).parent() is X for X in (A, B, C) for Y in (A, B, C, Zmod(5))], (Zmod(5)(2) + A(1)).parent() is A)
+
+# (beside numbers)
+P.<x> = QQ[]
+for Q in (P.quotient(x^2 + 1), P.quotient(x^3 - 2, 'c')):
+    print([''.join(str(b)[0] for b in (vector(Q, [1, 2]) == vector(F, e), vector(F, e) == vector(Q, [1, 2]))) for F in (QQ, RR, RDF, CC, CDF, QQbar, AA, QuadraticField(2, 'a')) for e in ([1, 2], [1, 3])])
+c = P.quotient(x^3 - 2, 'c').gen()
+print(vector([c, 1]) == vector(c.parent(), [c, 1]), vector([c, 1/2]) != vector(c.parent(), [c, 1]))

@@ -1718,12 +1718,12 @@ def _beside_other(C, X):
 
 
 def _apart(X, Y):
-    """Whether X is a ring of residues of polynomials in x and Y one of polynomials without x, or X one of intervals
-    and Y one of series over RR, RDF, CC or CDF: no ring takes both."""
-    if type(X).__name__ == "RealIntervalField_" and type(Y).__name__ == "SeriesRing_":
-        return _num_kind(Y._base) is not None
+    """Whether X is a ring of residues of polynomials in x and Y one of polynomials without x,
+    AA, RR or RealField(p): no ring takes both."""
     if type(X).__name__ != "QuotientRing_" or not hasattr(X.cover_ring(), "variable_name"):
         return False
+    if _ring_class(Y) == "AA" or _num_kind(Y) and not _num_kind(Y)[0] and Y is not _sa().RDF:
+        return True
     names, N = [], _numerators(Y)
     while type(N).__name__ in _POLYNOMIAL_RINGS or type(N).__name__ == "PolynomialRing_padic_":
         names += N._names if type(N).__name__ == "MPolynomialRing_" else [N.variable_name()]
@@ -1778,32 +1778,149 @@ def _same_residue(q, t):
     return all(bool(u == v) for u, v in zip(c + [0] * (n - len(c)), r + [0] * (n - len(r))))
 
 
+def _coefficient_class(B):
+    """_ring_class(B), "RIF" for a field of intervals, "Zp" for p-adic numbers, None for any other ring."""
+    return "RIF" if type(B).__name__ == "RealIntervalField_" else "Zp" if type(B).__name__.startswith("pAdic") else _ring_class(B)
+
+
+def _coefficients_beside(A, B, either):
+    """Whether A[[t]] takes elements of B or of B[t], as in Sage: B is coerced into A, or both have a common
+    extension that Sage constructs (AA and SR have none); with either, A into B will do too. None where sagebrush
+    can't tell."""
+    a, b = _coefficient_class(A), _coefficient_class(B)
+    if A is B or A == B:
+        return True
+    if a is None or b is None:
+        return None
+    if "mod" in (a, b) or "Zp" in (a, b):
+        return None if a == b else "ZZ" in (a, b) or "Zp" in (a, b) and "QQ" in (a, b)
+    import _sage_nf
+
+    def coerced(C, c, D, d):
+        if c in ("ZZ", "QQ") or c == d == "RIF" or c == d == "num":
+            return True
+        if c in ("nf", "rel"):
+            if d == "RIF":
+                return True
+            if c == "rel" or not _sage_nf._nf_embedded(C):
+                return False
+            return d in ("QQbar", "SR") or d in ("AA", "num") and (d == "num" and _num_kind(D)[0] or _sage_nf._more()._nf_real(C))
+        return d in {"AA": ("QQbar", "RIF", "num", "SR"), "QQbar": ("SR",), "RIF": ("SR",), "num": ("SR",)}.get(c, ())
+
+    if a == b and a in ("nf", "rel"):
+        return None
+    if coerced(B, b, A, a) or either and coerced(A, a, B, b):
+        return True
+    if "AA" in (a, b) or "SR" in (a, b) or {a, b} == {"RIF", "num"}:
+        return False
+    return all(c not in ("nf", "rel") or c == "nf" and _sage_nf._nf_embedded(C) for C, c in ((A, a), (B, b))) or bool({a, b} & {"ZZ", "QQ"})
+
+
+def _series_beside(X, Y):
+    """Whether vectors over X, a ring of series or of intervals, and over Y meet, as in Sage: True, False, "symbols"
+    where Y's variables are symbols of SR, equal to constant series only, "zeros" where only zeros are, None where sagebrush can't tell."""
+    kind, other, N = type(X).__name__, type(Y).__name__, _numerators(Y)
+    several, poly = type(N).__name__ == "MPolynomialRing_", other in _POLYNOMIAL_RINGS or other == "PolynomialRing_padic_"
+    B = Y._base if other == "SeriesRing_" else N.base_ring() if poly else Y
+    if kind == "RealIntervalField_":
+        return _coefficients_beside(B, X, B is Y)
+    A, x = X._base, str(X.variable_name())
+    if other == "SeriesRing_":
+        if str(Y.variable_name()) != x:
+            return False if None not in (_coefficient_class(A), _coefficient_class(B)) else None
+        if X._laurent != Y._laurent and Y._laurent:
+            A, B = B, A
+        return _coefficients_beside(A, B, X._laurent == Y._laurent)
+    if A is _sa().SR and _coefficient_class(B) == "mod":
+        return "zeros" if not X._laurent or poly and x in map(str, N._names if several else (N.variable_name(),)) else False
+    if poly and A is _sa().SR and (several or str(N.variable_name()) != x):
+        if B is A:
+            return several and not X._laurent and str(N._names[0]) == x
+        r = _coefficients_beside(A, B, False)
+        return "symbols" if r else r
+    if poly and (several and (X._laurent or str(N._names[0]) != x) or not several and str(N.variable_name()) != x):
+        return False if None not in (_coefficient_class(A), _coefficient_class(B)) else None
+    if several and "AA" in (_coefficient_class(A), _coefficient_class(B)) and A is not B:
+        return False
+    return _coefficients_beside(A, B, False)
+
+
+def _series_equal(R, S, us, vs):
+    """Whether the vectors us over R and vs over S are equal, where R or S is a ring of series or of intervals and
+    the other one another ring; None for other rings.
+
+    EXAMPLES::
+
+        sage: v = vector(PowerSeriesRing(RIF, 't'), [1, 2]); v == vector(QQ['t, u'], [1, 2]), vector(QQbar, [1, 2]) == v
+        (True, True)
+        sage: L = LaurentSeriesRing(QQ, 't'); vector(L, [1, 2]) == vector(AA, [1, 2])
+        False
+    """
+    if any(type(e).__name__ == "Series" for Y, w in ((R, us), (S, vs)) if Y is _sa().SR for e in w):
+        # (vector([t, 1]) for a series t: its ring is t's, which sagebrush doesn't name)
+        return all(bool(u == v) for u, v in zip(us, vs))
+    kinds = [type(Y).__name__ for Y in (R, S)]
+    if "SeriesRing_" in kinds:
+        X, Y = (R, S) if kinds[0] == "SeriesRing_" else (S, R)
+    elif "RealIntervalField_" in kinds:
+        X, Y = (R, S) if kinds[0] == "RealIntervalField_" else (S, R)
+    else:
+        return None
+    if type(_numerators(Y)).__name__ in ("_TowerRing", "QuotientRing_") and not _symbolic_several(Y):
+        return None
+    meet = _series_beside(X, Y)
+    if not meet:
+        return meet
+    bases = [Z if _coefficient_class(Z) else _numerators(Z).base_ring() for Z in (R, S)]
+    # (over a finite or numerical field the coefficients are compared there, those of two numerical ones in the
+    # field of lower precision: 1/3 is its rounded value)
+    over, *more = [B for B in bases if _ring_class(B) == "mod" or _num_kind(B)] or [None]
+    if more and over is not more[0] and _num_kind(over) and _num_kind(more[0]):
+        over = _num_pushout(over, more[0])
+    if _num_kind(over) and not {_coefficient_class(B) for B in bases} <= {"ZZ", "QQ", "num"}:
+        over = None if any(B is _sa().SR for B in bases) else _complexified(over)
+    for u, v in zip(us, vs):
+        if meet == "symbols":
+            t, w = (_terms(u), v) if X is R else (_terms(v), u)
+            n = w if _numerators(w.parent()) is w.parent() else w.numerator()
+            if any(t) or not bool(_sa().SR(n) == t.get((), 0) * (1 if n is w else _sa().SR(w.denominator()))):
+                return False
+            continue
+        a, b = _terms(u), _terms(v)
+        if a is None or b is None:
+            # (a fraction that is no polynomial)
+            if not bool(u == v):
+                return False
+            continue
+        if meet == "zeros" and (a or b):
+            return False
+        prec = [e._prec for e in (u, v) if type(e).__name__ == "Series" and e._prec is not None]
+        for k in a.keys() | b.keys():
+            if prec and sum(i for _, i in k) >= min(prec):
+                continue
+            c, d = (next(iter(_terms(e[k]).values()), 0) if k in e and _nf_ring(B) else e.get(k, 0) for e, B in zip((a, b), bases))
+            if over is not None:
+                c, d = over(c), over(d)
+            if not bool(d == c if type(d).__name__ == "RealIntervalElement" else c == d):
+                return False
+    return True
+
+
 def _terms_decide(R, S):
     """Whether two vectors over R and S compare by the terms of their entries (_same_terms): R or S is a ring of
-    intervals, of series or of residues of polynomials in one variable, and sagebrush has no ring where the two
-    meet, as Sage has (polynomials over the intervals, Laurent series over CDF)."""
-    poly = lambda Y: type(Y).__name__ in _POLYNOMIAL_RINGS and type(Y).__name__ != "_TowerRing"
+    residues of polynomials in one variable, beside numbers or polynomials over larger coefficients."""
     for X, Y in ((R, S), (S, R)):
-        kind = type(X).__name__
-        residues = kind == "QuotientRing_" and hasattr(X.cover_ring(), "variable_name")
-        if residues and (type(Y).__name__ in _POLYNOMIAL_RINGS or type(Y).__name__ == "PolynomialRing_padic_"):
-            return _residues_beside(X, Y)
-        if residues or kind in ("SeriesRing_", "RealIntervalField_"):
-            B = _numerators(Y).base_ring() if poly(Y) else getattr(Y, "_base", None) if type(Y).__name__ == "SeriesRing_" else Y
-            if kind != "RealIntervalField_" and _characteristic(X.base_ring()) or B is None or _characteristic(B):
-                continue
-            y = _ring_class(B)
-            several = poly(Y) and type(_numerators(Y)).__name__ == "MPolynomialRing_"
-            if kind == "RealIntervalField_":
-                if y in ("ZZ", "QQ", "nf", "rel") if B is not Y else y in ("nf", "rel"):
-                    return True
-            elif B is Y:
-                if y in ("num", "nf", "rel", "QQbar"):
-                    return True
-            elif poly(Y) and str(X.variable_name()) in (_numerators(Y)._names if several else (str(_numerators(Y).variable_name()),)):
-                if y == "num" and Y is _numerators(Y) and not several or several and not X._laurent and Y is not _numerators(Y):
-                    return True
+        if type(X).__name__ == "QuotientRing_" and hasattr(X.cover_ring(), "variable_name"):
+            if type(Y).__name__ in _POLYNOMIAL_RINGS or type(Y).__name__ == "PolynomialRing_padic_":
+                return _residues_beside(X, Y)
+            if not _characteristic(X.base_ring()) and _ring_class(Y) in ("num", "nf", "rel", "QQbar"):
+                return True
     return False
+
+
+def _no_zero(c):
+    """Whether the coefficient c is a term's; an interval around 0 is not 0."""
+    return not c._lo == c._hi == 0 if type(c).__name__ == "RealIntervalElement" else c != 0
 
 
 def _inner_terms(t):
@@ -1833,14 +1950,14 @@ def _terms(e):
         names = e._ring._names
         return _inner_terms((tuple((n, int(i)) for n, i in zip(names, k) if i), c) for k, c in e.dict().items())
     if t == "Polynomial_padic":
-        return {((str(e.parent().variable_name()), i),) if i else (): c for i, c in enumerate(e.list()) if c != 0}
+        return {((str(e.parent().variable_name()), i),) if i else (): c for i, c in enumerate(e.list()) if _no_zero(c)}
     if t == "Series":
         x = str(e._R.variable_name())
         return {((x, i),) if i else (): _terms(c)[()] if type(c).__name__ in ("NumberFieldElement", "_RelativeElement") else c
-                for i, c in enumerate(e._c, e._v) if c != 0}
+                for i, c in enumerate(e._c, e._v) if _no_zero(c)}
     if callable(getattr(e, "variable_name", None)) and callable(getattr(e, "list", None)):
         x = str(e.variable_name())
-        return _inner_terms((((x, i),) if i else (), c) for i, c in enumerate(e.list()) if c != 0)
+        return _inner_terms((((x, i),) if i else (), c) for i, c in enumerate(e.list()) if _no_zero(c))
     return {} if (e._lo == e._hi == 0 if t == "RealIntervalElement" else e == 0) else {(): e}
 
 
@@ -1962,9 +2079,10 @@ def _coerced_eq(x, y):
         return all(_symbolic_equal(u, v) if q is not None and isinstance(u, q.AlgebraicNumber) != isinstance(v, q.AlgebraicNumber)
                    and "Expression" in (type(u).__name__, type(v).__name__) else bool(u == v)
                    for u, v in zip(_entries(rows), _entries(b[2])))
-    if any(S is _sa().SR and any(type(e).__name__ == "Series" for e in _entries(m)) for S, m in ((R, rows), (b[1], b[2]))):
-        # (vector([t, 1]) for a series t: its ring is t's, which sagebrush doesn't name)
-        return all(bool(u == v) for u, v in zip(_entries(rows), _entries(b[2])))
+    if {type(R).__name__, type(b[1]).__name__} & {"SeriesRing_", "RealIntervalField_"}:
+        r = _series_equal(R, b[1], list(_entries(rows)), list(_entries(b[2])))
+        if r is not None:
+            return r
     if _apart(R, b[1]) or _apart(b[1], R):
         return False
     if _terms_decide(R, b[1]):
@@ -1972,8 +2090,6 @@ def _coerced_eq(x, y):
     if type(R).__name__ == "QuotientRing_" and _num_kind(getattr(_numerators(b[1]), "_base", None)) or (
             type(b[1]).__name__ == "QuotientRing_" and _num_kind(getattr(_numerators(R), "_base", None))):
         return False  # (residues of polynomials and polynomials over RR, RDF, CC or CDF don't meet)
-    if type(R).__name__ == "RealIntervalField_" and _num_kind(b[1]) or type(b[1]).__name__ == "RealIntervalField_" and _num_kind(R):
-        return False  # (nor do intervals and RR, RDF, CC or CDF)
     if _nf_ring(R) or _nf_ring(b[1]):
         r = _nf()._nf_eq(x, y, R, b[1], rows, b[2])
         if r is not None:

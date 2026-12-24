@@ -36,3 +36,6 @@ True True False
 10.5000000000000*x + 1.00000000000000e10
 [True, False, False, True, False, True, False, False, False, False, True, False] True
 [True, True, True, True, True, True, True, True, True, True, True, True] True
+['TT', 'FF', 'FF', 'FF', 'TT', 'FF', 'TT', 'FF', 'TT', 'FF', 'TT', 'FF', 'FF', 'FF', 'TT', 'FF']
+['TT', 'FF', 'FF', 'FF', 'TT', 'FF', 'TT', 'FF', 'TT', 'FF', 'TT', 'FF', 'FF', 'FF', 'TT', 'FF']
+True True

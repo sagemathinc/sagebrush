@@ -35,3 +35,10 @@ print(RR['x, y']('1_0.5*x + 1e1_0'))
 A, B, C = GF(_sage_const_5 , modulus='conway'), GF(_sage_const_5 , modulus='first_lexicographic'), GF(_sage_const_5 )
 print([X == Y for X in (A, B, C) for Y in (A, B, C, GF(_sage_const_5 , modulus='conway'))], hash(A) == hash(GF(_sage_const_5 , modulus='conway')))
 print([(X(_sage_const_2 ) + Y(_sage_const_1 )).parent() is X for X in (A, B, C) for Y in (A, B, C, Zmod(_sage_const_5 ))], (Zmod(_sage_const_5 )(_sage_const_2 ) + A(_sage_const_1 )).parent() is A)
+
+# (beside numbers)
+P = QQ['x']; (x,) = P._first_ngens(1)
+for Q in (P.quotient(x**_sage_const_2  + _sage_const_1 ), P.quotient(x**_sage_const_3  - _sage_const_2 , 'c')):
+    print([''.join(str(b)[_sage_const_0 ] for b in (vector(Q, [_sage_const_1 , _sage_const_2 ]) == vector(F, e), vector(F, e) == vector(Q, [_sage_const_1 , _sage_const_2 ]))) for F in (QQ, RR, RDF, CC, CDF, QQbar, AA, QuadraticField(_sage_const_2 , 'a')) for e in ([_sage_const_1 , _sage_const_2 ], [_sage_const_1 , _sage_const_3 ])])
+c = P.quotient(x**_sage_const_3  - _sage_const_2 , 'c').gen()
+print(vector([c, _sage_const_1 ]) == vector(c.parent(), [c, _sage_const_1 ]), vector([c, _sage_const_1 /_sage_const_2 ]) != vector(c.parent(), [c, _sage_const_1 ]))
