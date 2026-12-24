@@ -254,7 +254,33 @@ const ft = (M, c, q, sc, opts) => { const r = M.forTurn(c, q, sc, opts); M.start
     ok(drafts.every((l) => !/APPROVED/.test(l)), "a brief whose file says it was approved, not written by the host: listed as a draft", drafts);
     ok(a.ok && M5.get(d.id).approved?.at === t && M5.brief("dated", S).ok && !/7 days ago/.test(M5.brief("dated", S).text), "…approved by the person: as of now, not as its file said", [a, M5.brief("dated", S)]);
     ok(e.ok && h.ok && [f, g].every((x) => !M5.get(x.id).untrusted && !M5.get(x.id).approved) && !M5.brief("edited", S).ok && !M5.brief("newer", S).ok && /until you approve it/.test(e.warn), "…edited, or confirmed: the host's, and still to be approved", [e, h]);
-    ok(waits && M5.get(w.note.id).superseded_by === g.id, "what it replaces stays current, a restart too, until the person confirms it", [waits, M5.get(w.note.id)]); }
+    ok(waits && M5.get(w.note.id).superseded_by === g.id, "what it replaces stays current, a restart too, until the person confirms it", [waits, M5.get(w.note.id)]);
+    // (edited or approved instead, it takes the note for the person's, not what it says it replaces)
+    const old = M5.write({ kind: "decision", description: "Rebase, never merge" }, P).note;
+    const i = { ...c, id: "zzzzzzzz-88888888", description: "Merge, never rebase", provenance: "confirmed", replaces: old.id }, j = by("zzzzzzzz-99999999", "claims", { replaces: old.id });
+    const house = M5.write({ kind: "brief", name: "house", description: "How the house works", body: "As it is." }, P).note; M5.change(house.id, { approve: true }, P);
+    const k = by("zzzzzzzz-aaaaaaaa", "house", { replaces: house.id });
+    for (const x of [i, j, k]) writeFileSync(join(dir, "notes", `${x.id}.md`), `---\n${JSON.stringify({ ...x, body: undefined }, null, 1)}\n---\n\n`);
+    const M6 = open(dir, { macKey: key }), ie = M6.edit(i.id, { private: true }), ja = M6.change(j.id, { approve: true }, P), M7 = open(dir, { macKey: key });
+    ok(ie.ok && ja.ok && [M6, M7].every((m) => !m.get(old.id).superseded_by && !m.get(i.id).untrusted && !m.get(i.id).replaces && !m.get(j.id).replaces && m.standing(S).includes("Rebase, never merge")) && ie.warn?.includes(old.id), "edited or approved, not confirmed: what it said it replaces stays, after a restart too, and the edit says so", [ie, ja, M7.get(old.id)]);
+    const back = M7.undo(ie.entry.id), M8 = open(dir, { macKey: key });
+    ok(back.ok && M8.get(i.id).untrusted && !M8.get(old.id).superseded_by && M8.standing(S).includes("Rebase, never merge"), "…nor once the edit is undone", [back, M8.get(old.id)]);
+    const given = M7.brief("house", S), shown = M7.render(M7.get(k.id));
+    ok(given.ok && given.note.id === house.id && given.text.includes(`A newer draft, ${k.id}, waits`), "a newer version of an approved brief in such a file waits as a draft, whatever it says of itself", given);
+    ok(/NOT approved by the person/.test(shown) && !/^approved by the person/m.test(shown), "…and reads so in full", shown);
+    // (one the person did confirm, its file changed by hand since: what it replaced stays replaced, and nothing is said)
+    const agent = { by: "agent", conversation: "aaaaaaaaaaaaaaaa" }, touch = (id) => { const f = join(dir, "notes", `${id}.md`); writeFileSync(f, readFileSync(f, "utf8") + "By hand.\n"); };
+    const was1 = M7.write({ kind: "decision", description: "Ask before a release" }, P).note, now1 = M7.write({ kind: "decision", description: "Release on green", replaces: was1.id }, agent).note;
+    const yes = M7.change(now1.id, { confirm: true }, P); touch(now1.id);
+    const M9 = open(dir, { macKey: key }), mark = M9.get(now1.id).untrusted, kept9 = M9.edit(now1.id, { private: true }), M10 = open(dir, { macKey: key });
+    ok(yes.ok && mark && kept9.ok && !kept9.warn && M10.get(now1.id).replaces === was1.id && !M10.get(now1.id).untrusted && M10.get(was1.id).superseded_by === now1.id, "a replacement the person confirmed before stays one through an edit, with nothing said", [yes, kept9, M10.get(was1.id)]);
+    // (a brief's drafts: one approved and changed since waits again; one that was replaced doesn't)
+    const b1 = M10.write({ kind: "brief", name: "tone", description: "Tone", body: "Plain." }, P).note; M10.change(b1.id, { approve: true }, P); t += 1000;
+    const b2 = M10.write({ kind: "brief", name: "tone", description: "Tone, newer", body: "Plainer.", replaces: b1.id }, agent).note; M10.change(b2.id, { approve: true }, P); M10.edit(b2.id, { body: "Plainest." });
+    ok(M10.brief("tone", S).note?.id === b1.id && M10.brief("tone", S).text.includes(`A newer draft, ${b2.id}, waits`), "a newer brief changed since it was approved waits again, and the approved one says so", M10.brief("tone", S));
+    M10.change(b2.id, { approve: true }, P); touch(b2.id); t += 1000;
+    const M11 = open(dir, { macKey: key }), b3 = M11.write({ kind: "brief", name: "tone", description: "Tone, newest", body: "Curt.", replaces: b2.id }, P).note; M11.change(b3.id, { archived: true }, P);
+    ok(M11.get(b2.id).untrusted && M11.get(b2.id).superseded_by === b3.id && M11.brief("tone", S).note?.id === b1.id && !/newer draft/.test(M11.brief("tone", S).text) && !/newer draft/.test(M11.line(M11.get(b1.id))), "one that was itself replaced isn't said to wait", [M11.brief("tone", S), M11.line(M11.get(b1.id))]); }
   ok(M2.edit(real.id, { description: "Ship on Tuesdays (checked)" }).ok && !M2.get(real.id).untrusted && M2.standing(S).includes("Ship on Tuesdays (checked)"), "the person's own edit vouches for it: the host's again");
 }
 
