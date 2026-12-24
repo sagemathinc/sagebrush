@@ -136,6 +136,34 @@ try {
   await click("#toast .toast-act");
   ok("HM-too-long-file", await seen(`/^File: [^\\n]*message\\.md$/.test(${inBox}.trim())`, 10000) && readFileSync(join(home, "Attachments", "message.md"), "utf8") === long, "…and attached as a file by one press, its line in the box instead", (await ev(inBox)).slice(0, 200));
   await empty();
+  // (blanks at its end: the same)
+  const blanks = "word ".repeat(12_801), fileLine = /^File: [^\n]*message[^\n]*\.md$/;
+  await say(blanks); await seen(`/64,004 characters/.test(${toastSays})`, 5000); await click("#toast .toast-act");
+  ok("HM-too-long-blanks", await seen(`${fileLine}.test(${inBox}.trim())`, 10000) && readFileSync(join(home, "Attachments", "message (2).md"), "utf8") === blanks, "…also one that ends in blanks, all of it", (await ev(inBox)).slice(0, 200));
+  await empty();
+  // (its chat still being made as it's said, and made by the press)
+  {
+    await newThere();
+    let made1 = () => {}; const held = new Promise((r) => { made1 = r; });
+    at["chat.create"] = async () => { await held; };
+    await say("a short first one"); await sleep(200);
+    await say("word ".repeat(12_800) + "x"); await seen(`/64,001 characters/.test(${toastSays})`, 5000);
+    made1(); delete at["chat.create"];
+    await until(`/^[a-z2-7]{16}$/.test(document.querySelector("#threads .thread.on")?.dataset.thread ?? "")`, 15000);
+    await click("#toast .toast-act");
+    ok("HM-too-long-made", await seen(`${fileLine}.test(${inBox}.trim())`, 10000), "a new chat made on its host before the press: the file is attached to it", { box: (await ev(inBox)).slice(0, 200), toast: await ev(toastSays) });
+    await empty();
+  }
+  // (a new chat with nothing else in it, left while the file is written: it stays, with the file's line)
+  {
+    await newThere();
+    const L = await shownId();
+    await say("word ".repeat(12_800) + "y"); await seen(`/64,001 characters/.test(${toastSays})`, 5000);
+    await slow(1500); await click("#toast .toast-act"); await sleep(100); await empty(); await pick(A); await slow(0);
+    ok("HM-too-long-left", await seen(`/message/.test(JSON.parse(localStorage.getItem("sagebrush-agents-drafts-v1") ?? "{}")[${JSON.stringify(L)}] ?? "")`, 12000) && (await ev(onPage)).includes(L), "a new chat left while its message becomes a file: it's still in the list, the file's line in its box", { on: await ev(onPage), d: (await drafts())[L] });
+    if ((await ev(onPage)).includes(L)) { await pick(L); await empty(); }
+    await pick(A);
+  }
 
   // ---- a model the host refuses: the message never runs with another
   await newThere();
@@ -145,11 +173,11 @@ try {
   const model = await ev(`(() => { const s = ${select("Model")}; s.value = s.options[1].value; s.dispatchEvent(new Event("change")); return s.value; })()`);
   await done();
   at["chat.set"] = () => ({ error: { code: -32000, message: "not that model now" } });
-  const n0 = H.chats.list().length;
+  const n0 = H.chats.list().length, had0 = new Set(H.chats.list().map((c) => c.id));
   await say("only with that model");
   ok("HM-refused-back", await seen(`/only with that model/.test(${inBox}) && !/only with that model/.test(${log})`, 8000), "a model the host refuses for a new chat: the message is back in its box", { box: await ev(inBox), log: await ev(log) });
   await sleep(300);
-  const madeThere = H.chats.list().filter((c) => c.id !== A).map((c) => c.id);
+  const madeThere = H.chats.list().filter((c) => !had0.has(c.id)).map((c) => c.id);
   ok("HM-refused-not-run", madeThere.every((c) => !said(c).length) && (await shownId()) === N && !(await ev(onPage)).some((c) => madeThere.includes(c)), "…it didn't run, and the chat is still the one new chat in the list", { said: madeThere.map(said), list: await ev(onPage) });
   delete at["chat.set"];
   await box(); await enter();

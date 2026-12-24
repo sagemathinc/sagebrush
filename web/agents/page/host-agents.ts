@@ -387,11 +387,19 @@ async function create(host: string) {
 const MESSAGE_MAX = 64_000;
 /** A message longer than that: a file of it, and its line in the box in its place. */
 async function asFile(id: string, text: string) {
+  // (sent, it had no blanks at its ends: the file has it as it was typed)
+  const now = unsentIn(nowId(id)), whole = now.trim() === text.trim() ? now : text;
+  // (the chat stays in the list till the file's line is in its box, though nothing else is)
+  hostAgents.attaching(id, true);
   try {
-    const path = await attachTo(id)!("message.md", new TextEncoder().encode(text)), at = nowId(id), have = unsentIn(at);
+    // (a new chat may have been made on its host since)
+    const put = attachTo(nowId(id));
+    if (!put) throw new Error("its host isn't in this browser any more.");
+    const path = await put("message.md", new TextEncoder().encode(whole)), at = nowId(id), have = unsentIn(at);
     // (written on meanwhile: that stays, the line after it)
-    setUnsent(at, have === text || !have.trim() ? `File: \`${path}\`` : `${have}\n\nFile: \`${path}\``);
+    setUnsent(at, have === whole || !have.trim() ? `File: \`${path}\`` : `${have}\n\nFile: \`${path}\``);
   } catch (e) { toast(`Not attached: ${String((e as Error)?.message ?? e).slice(0, 200)}`, 6000); }
+  finally { hostAgents.attaching(id, false); }
 }
 /** The person's message in a chat on a host. */
 function submit(id: string, text: string, mode: UserEntry["mode"]): boolean {
