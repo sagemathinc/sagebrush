@@ -169,6 +169,21 @@ test("sys.exit(3) in a .sage file exits with status 3 (Sage 10.10 prints 3 and e
   }
 });
 
+test("strings are read as Python reads them: t-strings, a word that ends in f, a field two format specs deep, a carriage return", () => {
+  // [source, Sage 10.10's preparse(source), Sagebrush's] (Sage's integers are left to the runtime here)
+  for (const [src, sage, sagebrush] of [
+    [`t"{d["1.5"]}"`, `t"{d["1.gen(5)"]}"`, `t"{d["1.5"]}"`],
+    [`t"{1.5r} 2.5"`, `t"{1.5r} 2.5"`, `t"{1.5} 2.5"`],
+    [`0r if"{1.5}"else 1r`, `0 if"{RealNumber('1.5')}"else 1`, `0 if"{1.5}"else 1`],
+    [`f"{x:{x:{1.5r}}}"`, `f"{x:{x:{1.5r}}}"`, `f"{x:{x:{1.5}}}"`],
+    [`f"{x:{1.5}{{1.5}}}"`, `f"{x:{RealNumber('1.5')}{{RealNumber('1.5')}}}"`, `f"{x:{RealNumber('1.5')}{{1.5}}}"`],
+    ["f(t)=t\rprint(f(2))", `__tmp__=var("t"); f = symbolic_expression(t\rprint(f(Integer(2)))).function(t)`, `__tmp__=var("t"); f = symbolic_expression(t).function(t)\rprint(f(2))`],
+  ]) {
+    assert.equal(preparse(src), sagebrush);
+    assert.notEqual(preparse(src), sage);
+  }
+});
+
 test("comments and named escapes inside f-string fields (Sage 10.10: SyntaxError)", () => {
   const src = ["print(f'''{1 # := comment\n + 2r}''')", "print(f'{f\"\\N{CJK UNIFIED IDEOGRAPH-4E00}\"}')", 'print(f"""{1r # don\'t } ! : {\r} {2r} {3r}""")'].join("\n");
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
