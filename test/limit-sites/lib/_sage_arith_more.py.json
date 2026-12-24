@@ -1,0 +1,102 @@
+{
+ "lib/_sage_arith_more.py :: _factor_limited :: \"\"\"factor(n, limit=limit): trial division by the primes <= limit, and #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "factor's limit= argument, the function max, a docstring's words, or an except clause that passes to another reading: refuses nothing"
+ },
+ "lib/_sage_arith_more.py :: _factor_limited :: def _factor_limited(n, limit): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "factor's limit= argument, the function max, a docstring's words, or an except clause that passes to another reading: refuses nothing"
+ },
+ "lib/_sage_arith_more.py :: _factor_limited :: if isinstance(limit, str): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "factor(n, limit=) refuses a string, as Sage does (TypeError); the limit is the caller's bound on the trial primes, not a cap"
+ },
+ "lib/_sage_arith_more.py :: _factor_limited :: if limit <= 0: #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "factor's limit= argument, the function max, a docstring's words, or an except clause that passes to another reading: refuses nothing"
+ },
+ "lib/_sage_arith_more.py :: _factor_limited :: limit = int(limit) #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "factor's limit= argument, the function max, a docstring's words, or an except clause that passes to another reading: refuses nothing"
+ },
+ "lib/_sage_arith_more.py :: _factor_limited :: while d <= limit and d * d <= m and not prime: #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "factor's limit= argument, the function max, a docstring's words, or an except clause that passes to another reading: refuses nothing"
+ },
+ "lib/_sage_arith_more.py :: _merged :: except (TypeError, ValueError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "factor's limit= argument, the function max, a docstring's words, or an except clause that passes to another reading: refuses nothing"
+ },
+ "lib/_sage_arith_more.py :: _no_remainder :: return TypeError(\"unsupported operand parent(s) for %%: '%s' and '%s'\" % (name(a), name(m))) #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "the TypeError for a real field that has no remainder, as Sage; no size limit"
+ },
+ "lib/_sage_arith_more.py :: common :: raise NotImplementedError(\"can't take gcd of factorization and non-factorization\") #0": {
+  "class": "none",
+  "owner": "integer factorization",
+  "reason": "the error Sage gives for an argument that is not a factorization; no size limit"
+ },
+ "lib/_sage_arith_more.py :: factor_options :: _int_arg(kwds[\"limit\"]) #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "factor's limit= argument, the function max, a docstring's words, or an except clause that passes to another reading: refuses nothing"
+ },
+ "lib/_sage_arith_more.py :: factor_options :: if \"limit\" in kwds: #0": {
+  "class": "none",
+  "owner": "integer factorization",
+  "reason": "the keyword limit of factor(), the bound on the trial division that the caller asks for, and its checks; no size limit"
+ },
+ "lib/_sage_arith_more.py :: factor_options :: if k not in (\"limit\", \"algorithm\", \"int_\", \"verbose\"): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "factor's limit= argument, the function max, a docstring's words, or an except clause that passes to another reading: refuses nothing"
+ },
+ "lib/_sage_arith_more.py :: factor_options :: if kwds.get(\"limit\") is not None and kwds.get(\"algorithm\") is not None: #0": {
+  "class": "none",
+  "owner": "integer factorization",
+  "reason": "the keyword limit of factor(), the bound on the trial division that the caller asks for, and its checks; no size limit"
+ },
+ "lib/_sage_arith_more.py :: factor_options :: if kwds.get(\"limit\") is not None: #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "factor's limit= argument, the function max, a docstring's words, or an except clause that passes to another reading: refuses nothing"
+ },
+ "lib/_sage_arith_more.py :: factor_options :: raise TypeError(\"factor() got an unexpected keyword argument 'limit'\") #0": {
+  "class": "none",
+  "owner": "integer factorization",
+  "reason": "the keyword limit of factor(), the bound on the trial division that the caller asks for, and its checks; no size limit"
+ },
+ "lib/_sage_arith_more.py :: factor_options :: raise ValueError(\"trial division will always be used when limit is provided\") #0": {
+  "class": "none",
+  "owner": "integer factorization",
+  "reason": "the keyword limit of factor(), the bound on the trial division that the caller asks for, and its checks; no size limit"
+ },
+ "lib/_sage_arith_more.py :: factor_options :: return _factor_limited(int(n), kwds[\"limit\"]) #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "factor's limit= argument, the function max, a docstring's words, or an except clause that passes to another reading: refuses nothing"
+ },
+ "lib/_sage_arith_more.py :: multiple :: raise NotImplementedError(\"can't take lcm of factorization and non-factorization\") #0": {
+  "class": "none",
+  "owner": "integer factorization",
+  "reason": "the error Sage gives for an argument that is not a factorization; no size limit"
+ },
+ "lib/_sage_arith_more.py :: multiple :: return Factorization(_merged(self, other, max)) #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "factor's limit= argument, the function max, a docstring's words, or an except clause that passes to another reading: refuses nothing"
+ },
+ "lib/_sage_arith_more.py :: readings_agree :: except (TypeError, ValueError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "factor's limit= argument, the function max, a docstring's words, or an except clause that passes to another reading: refuses nothing"
+ }
+}
