@@ -181,6 +181,12 @@ def _parent_repr(x, foreign):
     return r
 
 
+def _algebraic_poly(x):
+    """Whether x is a polynomial over AA or QQbar."""
+    qb = _sys.modules.get("_sage_qqbar")
+    return qb is not None and type(x).__name__ == "Polynomial_ff" and x.base_ring() in (qb.AA, qb.QQbar)
+
+
 def _refuse_mixed(a, b):
     raise NotImplementedError("arithmetic with %s and %s together is not available in sagebrush yet" % (a, b))
 
@@ -803,13 +809,12 @@ class PolynomialInexact:
                 self._refuse_parents(other, rev, sym)
             o = R(other)
             return (o, self) if rev else (self, o)
-        qb = _sys.modules.get("_sage_qqbar")
-        if qb is not None and type(other).__name__ == "Polynomial_ff" and other.base_ring() in (qb.AA, qb.QQbar):
+        if _algebraic_poly(other):
             # (over the real or complex field, as Sage: AA[x] beside RR[x] in RR[x], QQbar[x] in CC[x])
             if other.variable_name() != R._name:
                 self._refuse_parents(other, rev, sym)
             from _sage_ffmat import _complexified
-            S = self._ring_over(_complexified(R._base) if other.base_ring() is qb.QQbar else R._base)
+            S = self._ring_over(_complexified(R._base) if other.base_ring() is _sys.modules["_sage_qqbar"].QQbar else R._base)
             o, a = PolynomialInexact(S, [S._base(c) for c in other.list()]), self._in(S)
             return (o, a) if rev else (a, o)
         _refuse_foreign(self, other, rev, sym)
@@ -876,7 +881,7 @@ class PolynomialInexact:
         r = self._symbolic(other, lambda a, b: a / b, False)
         if r is not None and r is not NotImplemented:
             return r
-        if isinstance(other, PolynomialInexact) or type(other).__name__ == "Polynomial":
+        if isinstance(other, PolynomialInexact) or type(other).__name__ == "Polynomial" or _algebraic_poly(other):
             if other.variable_name() != self._ring._name:
                 _refuse_types(self, other)
             a, b = self._operands(other, False, "/")
@@ -899,9 +904,11 @@ class PolynomialInexact:
     def __rtruediv__(self, other):
         if type(other) is complex and not self._complex_divides():
             _refuse_types(other, self)
-        if type(other).__name__ == "Polynomial" and other.variable_name() != self._ring._name:
+        algebraic = _algebraic_poly(other)
+        if (algebraic or type(other).__name__ == "Polynomial") and other.variable_name() != self._ring._name:
             _refuse_types(other, self)
-        _refuse_foreign(self, other, True, "/")
+        if not algebraic:
+            _refuse_foreign(self, other, True, "/")
         p = self._operands(other, True, "/")
         if p is None:
             return NotImplemented

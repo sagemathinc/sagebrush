@@ -461,3 +461,15 @@ QQbar (r + 1)/(r^2 + 3) / (x + 1.0000000000000000000000000000)/(x^3 + 1.41421356
 QQbar (r + 1)/(r^2 + 3) == False
 QQbar (r + 1)/(r^2 + 3) == False
 False True False True x^2 + x -1.0 Univariate Polynomial Ring in x over Complex Field with 53 bits of precision Univariate Polynomial Ring in x over Complex Double Field
+Real Field with 53 bits of precision AA (x + 1.00000000000000)/(x + 2.00000000000000)
+Real Field with 53 bits of precision AA (x + 2.00000000000000)/(x + 1.00000000000000)
+Real Field with 53 bits of precision AA constant 2.00000000000000/(x + 2.00000000000000)
+Real Field with 53 bits of precision AA constant (x + 2.00000000000000)/2.00000000000000
+Real Field with 53 bits of precision another variable TypeError
+Real Field with 53 bits of precision another variable TypeError
+Real Field with 100 bits of precision AA (x + 1.0000000000000000000000000000)/(x + 2.0000000000000000000000000000)
+Real Field with 100 bits of precision AA (x + 2.0000000000000000000000000000)/(x + 1.0000000000000000000000000000)
+Real Field with 100 bits of precision AA constant 2.0000000000000000000000000000/(x + 2.0000000000000000000000000000)
+Real Field with 100 bits of precision AA constant (x + 2.0000000000000000000000000000)/2.0000000000000000000000000000
+Real Field with 100 bits of precision another variable TypeError
+Real Field with 100 bits of precision another variable TypeError

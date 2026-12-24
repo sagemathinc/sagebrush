@@ -24,3 +24,10 @@ for F in (RR, RealField(100)):
                     try: print(n, m, k, o(u, v))
                     except TypeError: print(n, m, k, "TypeError")
 print(p == RR['x'].gen(), RR['x'].gen() + 1 == p, p == CC['x'].gen(), CC['x'].gen() + 1 == p, p*RR['x'].gen(), RDF['x'].gen() - p, parent(q + RR['x'].gen()), parent(RDF['x'].gen()*q))
+# (a quotient of the polynomials themselves)
+for F in (RR, RealField(100)):
+    r = F['x'].gen()
+    for n, a in (("AA", p), ("AA constant", AA['x'](2)), ("another variable", y)):
+        for u, v in ((a, r + 2), (r + 2, a)):
+            try: print(F, n, u/v)
+            except TypeError: print(F, n, "TypeError")
