@@ -154,8 +154,9 @@ try {
     const devices = () => L.sessions.list().devices.length;
     const n0 = devices();
     const busy = async (how) => { hold = how; asked = 0; const T = await open(gated());
-      // (a browser new to the host: its own key, so a pairing would show there)
-      await T.ev(`new Promise((r, no) => { localStorage.clear(); const d = indexedDB.deleteDatabase("sagebrush-host-device-v1"); d.onsuccess = r; d.onerror = d.onblocked = no; }).then(() => { ${DLG}.querySelector(".sb-yes").click(); })`);
+      // (a browser new to the host: its own key, so a pairing would show there. The tab before may have the old one's
+      //  database open for a moment more: the deletion waits for that)
+      await T.ev(`new Promise((r, no) => { localStorage.clear(); const d = indexedDB.deleteDatabase("sagebrush-host-device-v1"); d.onsuccess = r; d.onerror = no; }).then(() => { ${DLG}.querySelector(".sb-yes").click(); })`);
       await until(() => asked > 0, 5000); return T; };
     for (const [n, how, stop] of [["N-11", "Cancel", (T) => T.ev(`${DLG}.querySelector(".sb-no").click()`)], ["N-12", "Escape", (T) => T.key("Escape")]]) {
       const T = await busy("all");
@@ -324,7 +325,14 @@ try {
     // (each answer says who was signed in as it was asked for; the first `n` of them held back until let go)
     const holds = (n) => { const free = []; meAnswer = async () => { const id = acct, inn = signedIn; if (free.length < n) await new Promise((r) => { free.push(r); }); return inn ? Response.json({ account_id: id, name: id, email: "", usage: 0, limits: null }) : new Response("{}", { status: 401 }); }; return free; };
     const pairIn = async (P) => { await P.ev(`location.hash = ${JSON.stringify(H.pairing().query)}`); await seen(P, `!!${YES}`, 5000); await P.ev(`${YES}.click()`); return seen(P, `h.records().length === 1`, 10_000); };
-    const fresh = async (own) => { meAnswer = null; const P = await B.tab(); await go(P, site + "/agents/"); await P.ev(`h.forget()`); await P.ev(`h.resetKey()`); if (own) await P.ev(`localStorage.setItem("sb-hosts-owner", "${own}")`); return P; };
+    // (the tabs of the parts before go first: one with its hosts shown asks the site again at a sign-out, and on a slow
+    //  machine its answer would come after `own` is set here, and make the hosts the signed-in person's)
+    const alone = async (P) => {
+      const others = async () => (await B.send("Target.getTargets")).targetInfos.filter((t) => t.type === "page" && t.targetId !== P.targetId);
+      for (const t of await others()) await B.send("Target.closeTarget", { targetId: t.targetId });
+      if (!(await until(async () => (await others()).length === 0, 10_000))) throw new Error("the tabs of the parts before don't close");
+    };
+    const fresh = async (own) => { meAnswer = null; const P = await B.tab(); await alone(P); await go(P, site + "/agents/"); await P.ev(`h.forget()`); await P.ev(`h.resetKey()`); if (own) await P.ev(`localStorage.setItem("sb-hosts-owner", "${own}")`); return P; };
     // (a late answer, after somebody else signed in and paired in another tab; and after a sign-out)
     {
       const C = await fresh("acct-1");
@@ -395,8 +403,10 @@ try {
       for (const [n, word, what] of [[2, "other 2-0.2 acct-3", "somebody else is signed in now"], [3, "forget 3-0.3", "a sign-out"]]) {
         await K.ev(`h.hold()`); const T = await B.tab(); await go(T, pairingUrl(site, H.pairing().query)); await seen(T, `!!${YES}`, 5000); await T.ev(`${YES}.click()`);
         const had = await seen(T, `/couldn't make sure whose/.test(document.querySelector("dialog.sb-hosts-dlg[open] .sb-hosts-msg")?.textContent ?? "")`, 20_000);
-        await tells(word);
-        ok(had && await seen(T, `!document.querySelector("dialog.sb-hosts-dlg")`, 3000), `E-10: …told there ${n === 2 ? "that " : "was "}${what}: the link goes`);
+        const state = () => T.ev(`({ message: document.querySelector("dialog.sb-hosts-dlg .sb-hosts-msg")?.textContent ?? null, toast: document.getElementById("toast").textContent, owner: localStorage.getItem("sb-hosts-owner"), hosts: h.records().length })`);
+        const before = await state(); await tells(word);
+        const gone = await seen(T, `!document.querySelector("dialog.sb-hosts-dlg")`, 10_000);
+        ok(had && gone, `E-10: …told there ${n === 2 ? "that " : "was "}${what}: the link goes`, { had, before, gone, after: await state() });
         await K.ev(`h.release()`);
       }
     }
