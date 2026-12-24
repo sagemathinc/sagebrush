@@ -536,6 +536,8 @@ Sagebrush gives the answer that can be proved, and Sage 10.10 gives an error, an
 |---|---|---|---|
 | `f = AA['t'].gen()^2 - 2; g = f.change_ring(QQbar); f == g, g in {f}, len({f, g})` | `(True, False, 2)` | `(True, True, 1)` | Equal objects must have equal hashes, so a set holds one of them |
 | `t = AA['t'].gen(); pow(t, -2, t^2 + 1)` | `1/t^2` | `-1` | $t^2 \equiv -1$ modulo $t^2+1$, so $t^{-2} \equiv -1$; Sage's value isn't reduced |
+| `AA(1/10) < 0.1, AA(1/10) == 0.1` | `(False, True)` | `(True, False)` | The double 0.1 is a little more than 1/10. Sage rounds 1/10 first; here order, `==` and `hash` all use the exact values, so sorting is consistent |
+| `AA(2) < oo, AA(2).sqrt() < pi` | `(True, 1.414213562373095? < pi)` | `(True, True)` | An irrational algebraic number isn't written in SR here, so the comparison is decided at once; `AA(2) < pi` stays the relation `2 < pi` |
 | `QQbar(0)^RR(1.5)` | `NaN + NaN*I` | `0.000000000000000` | $0^{3/2} = 0$; Sage gives 0 too for `AA(0)^RR(1.5)` |
 | `(SR(1+I) + QQbar(3)).parent()` | `Symbolic Ring` | `Algebraic Field` | The same number, 4 + I, exact; `I` is in the Symbolic Ring here, and `I + QQbar(3)` is in the Algebraic Field in both |
 | `EllipticCurve('960d1').rank_bounds()` | `(0, 2)` | `(0, 0)` | The rank is 0 in both; ours is the tighter true bound |
