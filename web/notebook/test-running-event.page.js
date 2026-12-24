@@ -522,7 +522,7 @@ async function leftDuringRunAll(w, make, action, missedTag = false) {
     out.superseded = (await pending) === true;
     out.writer = again.writer;
     if (retryAfterOpen) {
-      // Let autosave commit the reopened notebook without retrying the old edit via saved().
+      // Let autosave commit the reopened notebook, the failed edit with it, without a retry via saved().
       nb.setInput(nb.cells()[1], "46");
       await new Promise((resolve) => {
         const done = nb.on("saved", () => { done(); resolve(); });
