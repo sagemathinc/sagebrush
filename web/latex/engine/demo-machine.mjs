@@ -200,6 +200,7 @@ const commaParts = (l) => {
   return items;
 };
 const RENDER_OWNED = new Set([...SECTIONS, "equation", "figure", "table", "footnote", "mpfootnote", "enumi", "enumii", "enumiii", "enumiv", "page"]);
+const NOT_YET = new Set(["relax", "protect"]);   // (what may stand between \global and its assignment)
 // (the names a document prints, redefined or in another language: docnames.mjs's half of it, installed by the host
 //  through render.mjs installDocNames; null until a document needs it)
 let DOC_NAMES = null;
@@ -343,6 +344,8 @@ export class Machine extends CoreMachine {
   }
   // (a token of the text: it ends or begins a formula, a cell)
   put(t) {
+    // (\global before a length's assignment, the renderer's to do: said to it, and used up)
+    if (this.prefix & 1 && isCs(t) && !NOT_YET.has(this.intern.name(t))) { this.mark({ k: "glob" }); this.prefix = 0; }
     if (DOC_NAMES && t < 0 && DOC_NAMES.token(this, t)) return;
     const g = isCs(t) || t === AT_TOK || catOf(t) === CAT.ALIGN ? this.cellOf(t) : null;
     if (g) {
@@ -1039,6 +1042,12 @@ export class Machine extends CoreMachine {
     // "\parskip=2pt\relax plus 1pt" keeps "plus 1pt" as text, which TeX prints
     // (as \relax itself, whatever name it was reached by: \let\nothing\relax is \relax, not an unknown \nothing)
     P.prim("relax", function () { this.emit(this.csTok("relax")); });
+    // (\advance, \multiply and \divide of anything but a counter, a length: the renderer's, which keeps the lengths)
+    for (const nm of ["advance", "multiply", "divide"]) { const f = core(nm); P.prim(nm, function (t) { const u = this.skipSpacesX(); if (u === null) return; const m = isCs(u) ? this.mean(u) : { type: "count" }; if (m?.type !== "count" && !(m?.type === "prim" && m.name === "count")) {
+      // (\multiply's and \divide's number, read here to its end, a macro's or a counter's too, and passed on in digits)
+      const n = nm !== "advance" && isCs(u) && !/^(?:dimen|skip|muskip)$/.test(this.intern.name(u)) ? (this.scanKeyword("by"), this.scanInt()) : null;
+      this.emit(t); this.emit(u); if (n !== null) this.pushList(this.str2toks(String(n)).concat([this.csTok("relax")]));
+    } else { this.back(u); f.call(this, t); } }); }
     // beamer's short form \column (beamer's class only: defined at \documentclass{beamer}) in a columns environment: each
     // column a group of its own, as the column environment is (a \renewcommand in one not the next one's), to the next
     // \column or \end{columns}; the command goes on to the renderer. (\begin{column} runs it too, as LaTeX runs an
