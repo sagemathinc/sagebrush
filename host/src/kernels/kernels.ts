@@ -53,7 +53,12 @@ const isMark = (m: unknown) => { const x = m as Record<string, unknown> | null; 
 type Kernel = {
   id: string; path: string; device: string; pages: Map<string, Page>;
   proc: ChildProcess | null; port: number; token: string; session: string;
-  ready: Promise<void>; queue: Promise<void>; queued: number; stream: http.ClientRequest | null;
+  ready: Promise<void>; queue: Promise<void>;
+  /** its interpreter runs (it said `ready`), and can be interrupted; or it ended */
+  up: Promise<void>; isUp: () => void;
+  /** a message didn't reach the interpreter: none after it is sent, and it ends */
+  broken?: boolean;
+  queued: number; stream: http.ClientRequest | null;
   kept: Kept[]; keptBytes: number; n: number;
   /** the last message that's no longer kept (0: none) */
   lostTo: number;
@@ -83,12 +88,13 @@ export function sagebrushCommand(dir: string, env: Record<string, string | undef
 
 // ---- the servers running, on disk, for the next start of a host that was killed
 
-type Server = { pid: number; started: string };
+/** `by`: the host process it belongs to. */
+type Server = { pid: number; started: string; by?: { pid: number; started: string } };
 const SERVERS: StateFormat<{ servers: Server[] }> = {
   name: "kernels", version: 1, initial: () => ({ servers: [] }),
   check(d) {
     const f = d as { servers: Server[] };
-    if (!Array.isArray(f?.servers) || !f.servers.every((s) => Number.isSafeInteger(s?.pid) && s.pid > 1 && typeof s.started === "string" && s.started)) throw new Error("servers: a list of processes");
+    if (!Array.isArray(f?.servers) || !f.servers.every((s) => Number.isSafeInteger(s?.pid) && s.pid > 1 && typeof s.started === "string" && s.started && (s.by === undefined || (Number.isSafeInteger(s.by?.pid) && typeof s.by.started === "string")))) throw new Error("servers: a list of processes");
     return f;
   },
 };
@@ -106,6 +112,8 @@ export function startedAt(pid: number): string | null {
     return r.status === 0 ? r.stdout.trim() || null : null;
   } catch { return null; }
 }
+/** Is the host `by` still running? (`started`: when its process did, and a word of its own, so two in one process differ) */
+const isRunning = (by: { pid: number; started: string }) => { const at = startedAt(by.pid); return at !== null && by.started.startsWith(`${at} `); };
 /** The server and what it started (it leads a process group of its own). */
 const killGroup = (pid: number) => { try { process.kill(-pid, "SIGKILL"); } catch {} };
 
@@ -138,9 +146,12 @@ export function openKernels(o: KernelsOptions) {
   const over = new Map<string, { device: string; why: string }>();
   // (a list this host can't read, a newer host's say, is left as it is, and nothing is ended by it)
   let keeps = true;
-  const save = () => { if (keeps) try { writeState(file, SERVERS, { servers: [...servers].map(([pid, started]) => ({ pid, started })) }); } catch (e) { o.log(`[notebooks] the list of running kernels wasn't written: ${(e as Error).message}`); } };
+  // (another host can be running on this folder: its servers are its own, and stay in the list)
+  const me = { pid: process.pid, started: `${startedAt(process.pid) ?? ""} ${randomBytes(6).toString("hex")}` };
+  const theirs = () => readState(file, SERVERS).servers.filter((s) => s.by && s.by.started !== me.started && isRunning(s.by));
+  const save = () => { if (keeps) try { writeState(file, SERVERS, { servers: [...theirs(), ...[...servers].map(([pid, started]) => ({ pid, started, by: me }))] }); } catch (e) { o.log(`[notebooks] the list of running kernels wasn't written: ${(e as Error).message}`); } };
   try {
-    const left = readState(file, SERVERS).servers;
+    const left = readState(file, SERVERS).servers.filter((s) => !(s.by && isRunning(s.by)));
     for (const s of left) if (startedAt(s.pid) === s.started) { killGroup(s.pid); o.log(`[notebooks] ended a kernel left from before (process ${s.pid})`); }
     if (left.length) save();
   } catch (e) { keeps = false; o.log(`[notebooks] ${(e as Error).message}`); }
@@ -153,6 +164,7 @@ export function openKernels(o: KernelsOptions) {
     k.ended = true;
     kernels.delete(k.id);
     clearTimeout(k.timer);
+    k.isUp();
     k.stream?.destroy();
     const pid = k.proc?.pid;
     if (pid) { killGroup(pid); servers.delete(pid); save(); }
@@ -167,11 +179,13 @@ export function openKernels(o: KernelsOptions) {
   function deliver(k: Kernel, x: { m: unknown; bytes: number } | { dropped: number }) {
     const kept: Kept = "dropped" in x ? { n: ++k.n, bytes: 0, dropped: x.dropped } : { n: ++k.n, bytes: x.bytes, m: x.m, mark: isMark(x.m) };
     k.kept.push(kept); k.keptBytes += kept.bytes;
-    // (the oldest output goes first: a run's end is kept, or the page would wait for it for ever)
-    while (k.kept.length > 1 && k.keptBytes > L.keepBytes) {
-      const i = k.kept.findIndex((y) => !y.mark), [old] = k.kept.splice(i < 0 || i === k.kept.length - 1 ? 0 : i, 1);
+    // (output goes first, the oldest before the newest, which alone may be more than what's kept; where runs began and
+    //  ended goes last, or the page would wait for a run's end for ever)
+    while (k.keptBytes > L.keepBytes) {
+      const i = k.kept.findIndex((y) => !y.mark && y.bytes), [old] = k.kept.splice(Math.max(i, 0), 1);
       k.keptBytes -= old.bytes; k.lostTo = Math.max(k.lostTo, old.n);
     }
+    if ((kept.m as { ready?: unknown } | undefined)?.ready === true) k.isUp();
     tell(k, "kernel.msg", said(k, kept));
   }
 
@@ -244,17 +258,20 @@ export function openKernels(o: KernelsOptions) {
     });
   }
 
-  /** One request after the ones before it (a run's message, then its interrupt: in that order). */
+  /** One request after the ones before it (a run's message, then its interrupt: in that order). One the server doesn't
+   *  take ends the kernel, and the page is told: its run would never end, and the ones after it would run without it. */
   function post(k: Kernel, what: "send" | "interrupt", body: string) {
     const bytes = Buffer.byteLength(body);
     if (k.queued + bytes > L.queueBytes) throw new KernelError("too much is waiting for this kernel: wait for it to catch up", "limit");
     k.queued += bytes;
-    k.queue = k.queue.then(() => k.ready).then(() => new Promise<void>((resolve) => {
-      if (k.ended) return resolve();
+    // (the server drops an interrupt that comes before its interpreter runs)
+    k.queue = k.queue.then(() => k.ready).then(() => (what === "interrupt" ? k.up : undefined)).then(() => new Promise<void>((resolve) => {
+      if (k.ended || k.broken) return resolve();
       const r = request(k, "POST", what);
-      r.on("error", () => resolve());
+      // (a moment first: when the server itself ended, that says why)
+      r.on("error", () => { k.broken = true; setTimeout(() => end(k, "a message couldn't be given to its server"), 1000); resolve(); });
       r.on("response", (res) => {
-        if (res.statusCode !== 200) o.log(`[notebooks] ${k.path}: kernel ${k.id} refused a message (${res.statusCode})`);
+        if (res.statusCode !== 200) { k.broken = true; end(k, `its server refused a message (${res.statusCode})`); }
         res.resume(); res.on("close", resolve);
       });
       r.end(body);
@@ -288,7 +305,9 @@ export function openKernels(o: KernelsOptions) {
       // (at the host's limit: the oldest that no page is with makes room)
       if (kernels.size >= L.perHost) { const old = [...kernels.values()].find((k) => !k.pages.size); if (old) end(old, "no page was open on it, and it made room for another notebook"); }
       if (kernels.size >= L.perHost) throw new KernelError(`this host runs at most ${L.perHost} notebooks at once: close one first`, "limit");
-      const k: Kernel = { id, path: abs, device: page.device, pages: new Map([[page.id, page]]), proc: null, port: 0, token: "", session: randomBytes(12).toString("hex"), ready: Promise.resolve(), queue: Promise.resolve(), queued: 0, stream: null, kept: [], keptBytes: 0, n: 0, lostTo: 0, used: false, seq: 0, ended: false };
+      let isUp = () => {};
+      const up = new Promise<void>((r) => { isUp = r; });
+      const k: Kernel = { id, path: abs, device: page.device, pages: new Map([[page.id, page]]), proc: null, port: 0, token: "", session: randomBytes(12).toString("hex"), ready: Promise.resolve(), up, isUp, queue: Promise.resolve(), queued: 0, stream: null, kept: [], keptBytes: 0, n: 0, lostTo: 0, used: false, seq: 0, ended: false };
       kernels.set(id, k);
       o.log(`[notebooks] ${abs}: kernel ${id} starting`);
       k.ready = (async () => { await serve(k, cmd, folder); if (!k.ended) await listen(k); })();
