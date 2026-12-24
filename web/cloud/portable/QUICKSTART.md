@@ -37,6 +37,12 @@ docker run -d --name sagebrush --restart unless-stopped \
 The first start sets up a new site in the volume `sagebrush`, with one admin account, `admin@example.com`. Everything
 the site stores is in that volume.
 
+Keep the `-v` line, or put a folder of the computer in its place (`-v /srv/sagebrush:/var/lib/sagebrush`; its owner must
+be user 10001). Without it Docker makes a new unnamed volume for each `docker run`, and the next container sets up
+a new, empty site. Never keep the data in the container's own layer: it goes when the container is removed. On images
+with the disk-state record (n34 doesn't have it; see "Stop, start, logs"), there is a second reason: a server killed
+outright while its record is armed can't check that layer against the disk, and starts again only after a reboot.
+
 ## 2. Sign in
 
 1. Get the admin's one-time password:
@@ -113,6 +119,56 @@ $S reset someone@example.org           # a new one-time password
 
 RUNBOOK.md, section 8, lists the rest.
 
+## Agent hosts, through the site's own relay
+
+An agent host (`sagebrush-host`) is a program on a computer of yours that the site's Agents page works with. The page
+and the host meet at a **relay**. The site can be that relay itself. This is off unless you turn it on, and **n34
+doesn't include it**: it needs a newer image.
+
+1. Turn it on. For a new site, add `-e SB_RELAY=1` to step 1's command. **That lets every account on the site use the
+   relay.** To allow only some, leave it out and use the command below with `--accounts you@example.com` after `on`. For
+   a site you already have:
+
+   ```sh
+   docker exec sagebrush /opt/sagebrush/current/bin/sagebrush-server relay --data /var/lib/sagebrush/site on
+   docker stop sagebrush && docker start sagebrush
+   ```
+
+2. Make a relay token for your account. It is shown once, and lets a host register as yours:
+
+   ```sh
+   docker exec sagebrush /opt/sagebrush/current/bin/sagebrush-server admin --data /var/lib/sagebrush/site \
+     relay-token admin@example.com --label "my computer"
+   ```
+
+3. Start the host **on this same computer**, outside Docker. The leading `read` keeps the token out of your shell's
+   history: paste it and press Enter.
+
+   ```sh
+   read -rs SB_RELAY_TOKEN && export SB_RELAY_TOKEN
+   sagebrush-host --relay ws://site.localhost:8787/relay --site http://site.localhost:8787
+   ```
+
+4. Sign in to the site in your browser **first**. Then open the pairing link the host printed, in that browser, and
+   press **Pair**. The link works once, for 5 minutes. Only use one from your own host's terminal.
+
+What works over plain HTTP, and what doesn't:
+- **Only this computer.** The page uses the site's relay over HTTP only at `site.localhost`, `localhost`, `127.0.0.1` or
+  `[::1]`. The host sends its token over HTTP only to its own computer.
+- **A host on another computer, or in a container, needs the site on HTTPS.** Inside a container, `site.localhost` is
+  that container.
+- **Safari itself isn't tested.** The page's security policy allows this connection as `'self'`, which not every browser
+  has always applied to `ws:`. A current WebKit, Safari's engine, allowed it on Linux. If pairing fails in Safari, use
+  Chrome, Edge or Firefox, or put the site on HTTPS.
+
+**Behind a proxy, everyone may count as one address.** The relay lets one address open 120 connections a minute. This
+image doesn't name a proxy it trusts (`trusted_proxy` in `config.json`), so with a proxy in front of it all your visitors
+share that one limit, and one busy person can keep the others out for a minute. RUNBOOK.md, section 14, "Behind a proxy",
+says how to set it.
+
+Turn it off with `relay --data /var/lib/sagebrush/site off`: that takes effect at once and ends every open connection.
+RUNBOOK.md, section 14, has the rest: who may use the relay, what it can see, and HTTPS.
+
 ## Stop, start, logs
 
 ```sh
@@ -127,10 +183,10 @@ Images that include the server's disk-state record add one more rule. **n34 does
 doesn't apply. To check an image, run `docker exec sagebrush ls /var/lib/sagebrush/site/state/disk-state.json`: the file
 is there only on images that have the record.
 
-On those images, a server killed outright while its disk-state record is armed won't start again until the machine
-restarts: what reached the disk can't be known before then. The record is armed during a database transaction, and until
-roughly 2 seconds of database inactivity after any statement (reads too) or bucket write. That covers `docker rm -f`,
-`docker kill`, running out of memory, and a crash.
+On those images, a server killed outright (`docker rm -f`, `docker kill`, running out of memory, a crash) checks its data
+when it next starts, and then serves. It first compares its files with the disk itself. Older images, and data on a file
+system where that can't be done, need the machine restarted instead, if the record was armed: during a database
+transaction, and until roughly 2 seconds after any statement (reads too) or bucket write. The server says so in its log.
 - **Docker Desktop:** restarting Docker Desktop counts as a restart.
 - **Linux:** the host has to reboot.
 

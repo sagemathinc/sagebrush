@@ -77,6 +77,12 @@
    "status": 1,
    "stderr": "Error in rev(stop(\"a\")) : a\nCalls: with -> with.default -> eval -> eval -> rev -> rev\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "drop-tibble",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"formal argument \\\"drop\\\" matched by multiple actual arguments\"\n[1] \"formal argument \\\"drop\\\" matched by multiple actual arguments\"\n[1] \"formal argument \\\"drop\\\" matched by multiple actual arguments\"\n[1] \"formal argument \\\"drop\\\" matched by multiple actual arguments\"\n[1] \"formal argument \\\"drop\\\" matched by multiple actual arguments\"\n[1] \"formal argument \\\"drop\\\" matched by multiple actual arguments\"\n[1] 1 2 3\n# A tibble: 3 × 1\n      x\n  <int>\n1     1\n2     2\n3     3\n"
   }
  ],
  "file": "rill-tests/dplyr/test_7.R",

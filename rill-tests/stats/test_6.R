@@ -131,3 +131,127 @@ print(summary(as.Date("2001-01-01")))
 #-- stats-sum-own-date-format-refused
 format.summaryDefault <- function(x, ...) "mine"
 format(summary(as.Date("2001-01-01")))
+#-- stats-sum-digits-named
+precision <- c(price = 3, weight = 2.4)
+s <- summary(c(1.23456, NA, 700))
+format(s, digits = precision["price"])
+format(s, digits = precision["weight"])
+format(s, precision["price"])
+format(s, digits = matrix(3))
+d <- data.frame(price = c(1.234, 5.678), weight = c(10.12345, 20.5))
+sapply(names(d), function(n) format(summary(d[[n]]), digits = precision[n]))
+#-- stats-sum-digits-several
+s <- summary(c(1.23456, 2, 700))
+format(s, digits = c(2, 4))
+format(s, digits = c(4, 2))
+format(s, digits = c(4, 0))
+format(s, digits = c(3, NA))
+format(s, digits = c(3, NaN))
+format(summary(c(1.5, NA, 700)), digits = c(3, NA))
+format(summary(c(1e-7, 1)), digits = c(2, 4))
+format(summary(c(1e-7, 2, 700)), digits = c(2, 9))
+format(summary(c(1e-7, 2, 700)), digits = c(9, 2))
+format(summary(c(1e-7, 1.5, 700)), digits = c(2.6, 5.5))
+tryCatch(format(s, digits = c(0, 4)), error = function(e) conditionMessage(e))
+#-- stats-sum-own-table-factor
+format.table <- function(x, ...) { cat("called\n"); rep("mine", length(x)) }
+summary(data.frame(g = factor(c("u", "v", "u"))))
+summary(data.frame(g = factor(c("u", NA)), d = as.Date(c("2024-01-01", "2024-01-03"))))
+#-- stats-format-nsmall-none
+format(c(Inf, Inf), nsmall = 3); format(c(Inf, NA), nsmall = 3); format(c(NA_real_, NaN), nsmall = 3)
+format(c(NA, NA_real_), nsmall = 3); format(c(-Inf, 1), nsmall = 3)
+format(summary(c(Inf, NA)), nsmall = 3)
+#-- stats-sum-digits-missing-refused
+format(summary(c(1.5, Inf)), digits = c(3, NA))
+#-- stats-sum-digits-missing-zeros
+format(summary(c(0, 0)), digits = c(3, NA))
+#-- stats-sum-own-table-digits
+format.table <- function(x, ...) "mine"
+summary(data.frame(g = factor("u")), digits = 3)
+#-- stats-sum-print-digits-one
+s <- summary(c(1.23456, 2, 700))
+print(s, digits = 3)
+print(s, digits = c(a = 2))
+print(s, digits = c(4, 3))
+r <- tryCatch(print(s, digits = NULL), error = function(e) conditionMessage(e)); r
+#-- stats-sum-print-digits-several
+print(summary(c(1e-7, 1)), digits = c(2, 4))
+#-- stats-sum-print-digits-zero
+s <- summary(c(1.5, 2))
+r <- tryCatch(print(s, digits = 0), error = function(e) conditionMessage(e)); r
+#-- stats-sum-frame-digits-zero
+d <- data.frame(x = c(1.23456, 700))
+r <- tryCatch(summary(d, digits = 0), error = function(e) conditionMessage(e)); r
+#-- stats-sum-digits-tiny
+print(summary(1e-305), digits = 2)
+print(summary(1e-305), digits = c(2, 2))
+format(summary(1e-305), digits = 2)
+format(summary(1e-305), digits = c(p = 2))
+format(summary(c(3e-306, 1e-305)), digits = c(4, 2))
+#-- stats-sum-print-digits-large
+print(summary(1:3), digits = c(2, Inf))
+print(summary(1:3), digits = c(2, 1e10))
+print(summary(1:3), digits = c(2L, 2147483644L))
+print(summary(Inf), digits = c(2, NA))
+print(summary(c(123456.789, NA, 2)), digits = c(3, 1e10))
+#-- stats-sum-print-digits-unread
+print(summary(as.difftime(1:3, units = "days")), digits = NULL)
+print(summary("a"), digits = c("2", "3"))
+print(summary(c(TRUE, NA)), digits = c("2", "3"))
+summary(data.frame(d = as.Date("2021-01-01")), digits = 0)
+summary(data.frame(d = as.Date("2021-01-01")), digits = 23)
+summary(data.frame(), digits = 0)
+#-- stats-sum-print-digits-own-format
+format.table <- function(x, ...) "mine"
+format.summaryDefault <- function(x, ...) "mine"
+print(summary(1:3), digits = c(2, 3))
+#-- stats-sum-print-digits-fraction
+print(summary(1:3), digits = 2.5)
+print(summary(c(1e-7, 1)), digits = c(2, 2))
+print(summary(c(0.123456, 1)), digits = c(3.7, 4))
+summary(data.frame(x = c(0.123456, 1)), digits = 3.7)
+#-- stats-sum-print-digits-fraction-refused
+print(summary(c(1e-7, 1)), digits = c(2.5, 4))
+#-- stats-sum-print-digits-fraction-one
+print(summary(c(1e-7, 1)), digits = 2.5)
+#-- stats-sum-frame-digits-fraction
+summary(data.frame(x = c(1e-7, 1)), digits = 2.5)
+#-- stats-sum-print-digits-own-print
+print.summaryDefault <- function(x, ...) cat("mine\n")
+tryCatch(print(summary(1:3), digits = NULL), error = function(e) conditionMessage(e))
+#-- stats-sum-print-digits-factor
+suppressWarnings(print(summary(1:3), digits = factor(3)))
+#-- stats-sum-frame-digits-factor
+suppressWarnings(summary(data.frame(x = 1:3), digits = factor(2)))
+#-- stats-sum-digits-integer-limit
+suppressWarnings(format(summary(1:3), digits = c(2L, 2147483644L)))
+#-- stats-sum-digits-integer-below-limit
+format(summary(1:3), digits = c(2L, 2147483643L))
+#-- stats-sum-digits-zeros-several
+suppressWarnings(format(summary(c(0, Inf)), digits = c(2, 4)))
+#-- stats-sum-digits-named-huge
+tryCatch(suppressWarnings(format(summary(1:3), digits = c(a = 1e10))), error = function(e) conditionMessage(e))
+#-- stats-sum-digits-large-and-small
+s <- summary(c(1e300, 1e-200))
+format(s, digits = c(3, 400))
+print(s, digits = c(3, 400))
+#-- stats-sum-digits-large-and-small-kept
+print(summary(c(1e200, 1e-250)), digits = c(3, 1e7))
+#-- stats-sum-print-digits-missing
+print(summary(c(1, 2)), digits = c(3, NA))
+#-- stats-sum-print-digits-missing-zeros
+print(summary(c(0, 0)), digits = c(3, NA))
+#-- stats-sum-print-digits-missing-inf
+print(summary(c(-Inf, Inf)), digits = c(3, NA))
+print(summary(Inf), digits = 3+0i)
+#-- stats-sum-print-digits-count
+s <- summary(c(1, NA, 2))
+print(s, digits = c(2, 8))
+s["NA's"] <- 0.123456789
+print(s, digits = 3)
+#-- stats-sum-print-digits-count-changed
+s <- summary(c(1, NA, 2))
+s["NA's"] <- 0.123456789
+print(s, digits = c(2, 8))
+#-- stats-sum-frame-digits-count
+summary(data.frame(x = c(0.001234, NA, 2)), digits = 2.5)

@@ -5,7 +5,7 @@ from . import mem
 from .args import Closure, Primitive, match
 from .eval import (EMPTY_DOT, MATCH_EMPTY, PRIMITIVES_WITH_CLOSURE_MATCHING, SUBSCRIPTS, _T_F_DISTRIBUTIONS,
                    Callback, EnvFrame, NotSupported, RError, ValuesCall, _AliasCall, _condition, _dot_index, _Exits,
-                   _Literal, _Promise)
+                   _Literal, _Promise, MaskScope)
 from .values import MISSING, NULL, HiddenCall, Lang, RClosure, RList, RVector, ShownCall, Sym, lgl, sym
 
 # (the builtins a named empty first argument may be replaced in, setNames(object = , 1:2, "a"): none dispatches on it or
@@ -451,6 +451,9 @@ def closure_special(sess, name, call, konts):
         if isinstance(sess.frame, EnvFrame) and not sess._in_eval():
             # (R runs it when local()'s eval() ends; Rill keeps exit expressions for functions only)
             raise NotSupported("on.exit() in local()")
+        if sess.scopes:
+            # (it runs when with()'s eval() ends, or a dplyr verb's)
+            raise NotSupported("on.exit() inside with()'s data")
         return sess._resume(Callback(on_exit(sess, call), preserve_visibility=True), None, konts)
     args = call.args
     if len(args) != 1:
@@ -460,6 +463,19 @@ def closure_special(sess, name, call, konts):
         arg = sym(arg.data[0])
     if not isinstance(arg, Sym):
         raise RError("invalid use of 'missing'", call)
+    # (the name as it is: missing("a b") and missing(`a b`) too, R 4.5.3)
+    unfound = "'missing(%s)' did not find an argument" % arg.name
+    own = sess._own_scopes()
+    if own or sess.data_columns is not None:
+        # (among data the environment is the data's, whose variables aren't missing, R 4.5.3: with(list(y = 1),
+        # missing(y)) is FALSE; it is a dplyr verb's own, above its columns, dplyr 1.2.1: eval.MaskScope)
+        here = own[-1] if own else sess.data_columns
+        if arg.name in here and (type(here) is not MaskScope or arg.name in here.made):
+            sess.depth -= 1
+            sess.visible = True
+            return "return", None, lgl([False])
+        from .errors import context_call
+        raise RError(unfound, context_call(sess))
     frame = sess.frame
     if frame is None and arg.name in sess.globals:
         # (R 4.5.3: x <- 1; missing(x) is FALSE, and TRUE where x is the empty symbol)
@@ -469,11 +485,9 @@ def closure_special(sess, name, call, konts):
         sess.visible = True
         return "return", None, lgl([sess.globals[arg.name] is MISSING])
     if frame is None:
-        from .deparse import deparse_call_line
-        raise RError("'%s' did not find an argument" % deparse_call_line(call))
-    if isinstance(frame, EnvFrame) and arg.name not in frame.bindings and sess._in_eval():
-        from .deparse import deparse_call_line
-        raise RError("'%s' did not find an argument" % deparse_call_line(call))
+        raise RError(unfound)
+    if isinstance(frame, EnvFrame) and arg.name not in frame.bindings and (frame.masked or sess._in_eval()):
+        raise RError(unfound)
     if arg.name not in frame.bindings and not (frame.dots is not None and
                                               (arg.name == "..." or _dot_index(arg.name) is not None)):
         raise RError("'missing' can only be used for arguments", call)

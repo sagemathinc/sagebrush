@@ -291,7 +291,7 @@ def _eval_parent(sess, callback, call, args):
         raise NotSupported("eval.parent() called by a builtin or other than by its name")
     if _from_lapply(call):
         raise NotSupported("sapply(, eval.parent)")
-    here = _current(sess, "eval.parent()")
+    here = _current(sess, "eval.parent()", True)
     if n is not None:
         n = yield n.expr
         if not (isinstance(n, RVector) and n.type in ("integer", "double") and len(n.data) == 1 and not n.attrs

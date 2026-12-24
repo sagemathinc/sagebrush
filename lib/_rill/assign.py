@@ -226,6 +226,9 @@ def subassign(sess, call, args, double=False):
     # (x[] <- v: no subscript, all of x)
     i = args[1][1] if len(args) == 3 else MISSING
     raw = args[-1][1]
+    if not double and any(name == "drop" for name, _ in args[1:-1]) and has_class(x, "difftime"):
+        # (its method has no drop =, unlike the other classes': t[drop = 1] <- 9 is R's error)
+        raise NotSupported("[<- of a difftime with drop =")
     by_name = isinstance(call, Lang) and isinstance(call.fn, Sym) and call.fn.name in ("[<-", "[[<-")
     if not double and has_class(args[0][1], "Date") and \
             (raw is NULL or (isinstance(raw, (RVector, RList)) and not raw.data)):

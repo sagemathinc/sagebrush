@@ -262,6 +262,8 @@ sort and argsort of object arrays, `objQuick` and `objHeap`, from `npy_quicksort
 comparison of `OBJECT_compare` in `numpy/_core/src/multiarray/arraytypes.c.src`;
 `searchsorted`'s search, `searchF64` there and `_search_numeric` in `lib/numpy/__init__.py`, from
 `numpy/_core/src/npysort/binsearch.cpp`;
+`gradient`, `cov` and `corrcoef` in `lib/numpy/__init__.py`, from `numpy/lib/_function_base_impl.py`, and `ediff1d`,
+from `numpy/lib/_arraysetops_impl.py`;
 and the
 size in an array's MemoryError, from `_ArrayMemoryError._size_to_string` in
 `numpy/_core/_exceptions.py`), `src/runtime/numpy_fft.ts` (whether `out=` shares the input's memory,
@@ -1660,7 +1662,8 @@ gives permission. Nothing else in PSAGE is covered.
 ### LAPACK 3.12.0 (modified BSD)
 
 `lib/_rill/mat.py` ports LAPACK's DGECON, DLACN2, DLATRS and DRSCL (the 1-norm condition estimate that
-R's `solve()` reports) and DGETRF2 (the recursive LU that `det()` and the estimate use) from the reference
+R's `solve()` reports), DGETRF2 (the recursive LU that the estimate uses), DTRTI2 and DLAUU2 with the BLAS loops
+DTRMV and DGEMV (`chol2inv()`) and DLAEV2 (`eigen()` of a 2 x 2 matrix) from the reference
 LAPACK 3.12.0 Fortran sources (github.com/Reference-LAPACK/lapack, tag v3.12.0) to Python. Its license:
 
     Copyright (c) 1992-2023 The University of Tennessee and The University

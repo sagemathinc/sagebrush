@@ -1,0 +1,217 @@
+{
+ "cases": [
+  {
+   "id": "sample-size-text-near-a-whole-number",
+   "status": 0,
+   "stderr": "",
+   "stdout": "4.99999999999999 : 1 4 3 5 | b a c d | 2 2 3 3 \n2.99999999999999000001 : 1 4 | a b | 1 1 1 2 \n3.14159265358979323846 : 1 4 3 | a b e | 3 3 2 2 \n3.00000000000000000000 : 1 4 3 | a b e | 3 3 2 2 \n300000000000000000000e-20 : 1 4 3 | a b e | 3 3 2 2 \n0.00000000000000000000002e23 : 1 4 | a b | 1 1 1 2 \n0.49999999999999999999 :  |  | 1 1 1 1 \n1.0000000000000100001 : 1 | d | 1 1 1 1 \n"
+  },
+  {
+   "id": "sample-size-text-near-a-whole-number-large",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 10938497 17633234\n[1] 12201267\n[1] 18120554\n"
+  },
+  {
+   "id": "sample-method-not-reached",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 4\n[1] 10938497 17633234\n[1] 3 5\n[1] 18120554 13901861\n"
+  },
+  {
+   "id": "sample-one-dimensional-array",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\ndim 3 names integer 3 \ninteger(0)\ndim names integer 624 \n[1] 1\ndim names integer 1 \n[1] 1 2\ndim 2 names integer 2 \n[1] 1 3 1 2 1 3 3\ndim 7 names integer 8 \n[1] \"a\" \"b\"\ndim 2 names character 2 \n[1] 1.5  NA 3.0\ndim 3 names double 3 \n[1] \"a\"\ndim names character 1 \n[1] \"a\" \"a\" \"a\"\ndim 3 names character 3 \ninteger(0)\ndim names integer 624 \n[1] 1 2 3\ndim names integer 3 \n[1] 0.5\ndim names double 1 \n[1] 1 2\ndim 2 names integer 2 \na \n1 \ndim names a integer 1 \n"
+  },
+  {
+   "id": "sample-as-is",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\ndim names class AsIs integer 3 \ninteger(0)\ndim names class AsIs integer 624 \n[1] 1\ndim names class AsIs integer 1 \n[1] 1 2\ndim names class AsIs integer 2 \n[1] \"a\" \"b\"\ndim names class AsIs character 2 \n[1] 1 2 3\ndim names class integer integer 3 \n[1] 0.5\ndim names class AsIs double 1 \na b \n1 2 \ndim names a b class AsIs double 2 \n[1] 1 3 4\ndim names class AsIs integer 4 \n"
+  },
+  {
+   "id": "sample-replace-no-vector",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid argument type | invalid argument type | invalid 'replace' argument \ninvalid argument type | invalid argument type | invalid 'replace' argument \ninvalid argument type | invalid argument type | invalid 'replace' argument \ninvalid argument type | invalid argument type | invalid 'replace' argument \ninvalid argument type | invalid argument type | invalid 'replace' argument \n[1] \"invalid argument type\"\n[1] \"invalid argument type\"\n[1] \"invalid 'replace' argument\"\n"
+  },
+  {
+   "id": "sample-size-no-vector-large",
+   "status": 0,
+   "stderr": "",
+   "stdout": "comparison (<=) is possible only for atomic and list types | comparison (<=) is possible only for atomic and list types | invalid 'size' argument \ncomparison (<=) is not possible for language types | comparison (<=) is not possible for language types | invalid 'size' argument \ncomparison (<=) is not possible for language types | comparison (<=) is not possible for language types | invalid 'size' argument \ncomparison (<=) is not possible for language types | comparison (<=) is not possible for language types | invalid 'size' argument \ncomparison (<=) is possible only for atomic and list types | comparison (<=) is possible only for atomic and list types | invalid 'size' argument \n[1] \"comparison (<=) is possible only for atomic and list types\"\n"
+  },
+  {
+   "id": "sample-missing-size-decided-before-replace",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid 'replace' argument\"\n[1] \"missing value where TRUE/FALSE needed\"\n[1] \"invalid argument type\"\n[1] 1 4 3 5 2\n[1] 1 4 3\n[1] \"a\" \"b\" \"c\"\n[1] 1 4\n[1] 10938497 17633234\n[1] \"y\" \"d\"\n[1] 1 4 3 5 2\n[1] 10938497 17633234\n"
+  },
+  {
+   "id": "sample-size-list-calls",
+   "status": 1,
+   "stderr": "Error in sample.int(20000000L, list(NULL)) : \n  'list' object cannot be coerced to type 'double'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sample-size-list-calls-2",
+   "status": 1,
+   "stderr": "Error in sample.int(20000000L, list(1:2, \"a\")) : \n  'list' object cannot be coerced to type 'double'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sample-size-list-calls-3",
+   "status": 1,
+   "stderr": "Error in sample.int(n, s) : \n  'list' object cannot be coerced to type 'double'\nCalls: f -> sample.int\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sample-size-list-calls-4",
+   "status": 1,
+   "stderr": "Error in sample.int(list(NULL), 2) : \n  'list' object cannot be coerced to type 'double'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sample-size-list-calls-warning",
+   "status": 0,
+   "stderr": "Warning message:\nIn sample.int(20000000L, list(\"a\")) : NAs introduced by coercion\n",
+   "stdout": "[1] \"missing value where TRUE/FALSE needed\"\n"
+  },
+  {
+   "id": "sample-size-list-calls-warning-2",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In sample.int(20000000L, list(\"a\", 3, \"b\")) :\n  NAs introduced by coercion\n2: In sample.int(20000000L, list(\"a\", 3, \"b\")) :\n  NAs introduced by coercion\n",
+   "stdout": "[1] \"'length = 3' in coercion to 'logical(1)'\"\n"
+  },
+  {
+   "id": "sample-size-list-calls-warning-3",
+   "status": 1,
+   "stderr": "Error in sample.int(list(\"a\"), 1, TRUE) : invalid first argument\nIn addition: Warning message:\nIn sample.int(list(\"a\"), 1, TRUE) : NAs introduced by coercion\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sample-size-list-calls-warning-4",
+   "status": 0,
+   "stderr": "Warning message:\nIn sample.int(...) : NAs introduced by coercion\n",
+   "stdout": "[1] \"missing value where TRUE/FALSE needed\"\n"
+  },
+  {
+   "id": "sample-empty-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 4 1 2 5\n[1] 1 4 1 2 5\n[1] 1 4\n[1] 1 4 3 5 2\n[1] 1 4 1 2 5\n[1] \"a\" \"b\"\n[1] \"argument \\\"r\\\" is missing, with no default\"\n[1] 1 4\n"
+  },
+  {
+   "id": "sample-text-just-above",
+   "status": 0,
+   "stderr": "",
+   "stdout": "3.0000000000000004 : 2 3 1 | b k o | 2 3 1 \n3.0000000000000001 : 2 3 1 | b k o | 2 3 1 \n3.00000000000000000000000001 : 2 3 1 | b k o | 2 3 1 \n3.0000000000000004 : 2 3 1 | b k o | 2 3 1 \n2.5000000000000000001 : 2 3 | b k | 2 1 1 \n4.9999999999999982 : 2 3 1 4 | b k o y | 2 3 1 \n[1] 12077263 13284217 19451605\n[1] 12077263 13284217\n[1] 2 3 1\n[1] 2 3 1\n"
+  },
+  {
+   "id": "sample-text-just-below-with-one-outcome",
+   "status": 0,
+   "stderr": "Warning message:\nIn sample.int(\"4.9999999999999999999\", \"x\", TRUE) :\n  NAs introduced by coercion\n",
+   "stdout": "[1] \"cannot take a sample larger than the population when 'replace = FALSE'\"\n[1] \"invalid 'size' argument\"\n[1] \"invalid first argument\"\n[1] \"non-numeric argument to binary operator\"\n[1] \"invalid 'replace' argument\"\n[1] \"vector size cannot be NA/NaN\"\n"
+  },
+  {
+   "id": "sample-text-just-below",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 3 1 4\n"
+  },
+  {
+   "id": "sample-text-just-below-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 3 1 3 1\n"
+  },
+  {
+   "id": "sample-text-just-below-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 12077263 13284217 19451605 14490695\n"
+  },
+  {
+   "id": "sample-text-long",
+   "status": 1,
+   "stderr": "Error in sample.int(5, paste0(\"3.\", strrep(\"0\", 5000))) : \n  vector size cannot be NA/NaN\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sample-text-long-2",
+   "status": 1,
+   "stderr": "Error in sample.int(paste0(\"5.\", strrep(\"0\", 5000)), 2, TRUE) : \n  invalid first argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sample-text-long-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 3 1\n"
+  },
+  {
+   "id": "sample-method-names-of-a-data-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"names\"\n"
+  },
+  {
+   "id": "sample-method-names-of-a-data-frame-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"length(n) == 1L is not TRUE\"\n"
+  },
+  {
+   "id": "sample-methods-on-operators",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"division\"\n"
+  },
+  {
+   "id": "sample-size-no-vector-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"non-numeric argument to binary operator\"\n[1] \"non-numeric argument to binary operator\"\n[1] \"non-numeric argument to binary operator\"\n[1] \"comparison (<=) is not possible for language types\"\n"
+  },
+  {
+   "id": "sample-data-frame-and-a-call",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"could not find function \\\"f\\\"\"\n"
+  },
+  {
+   "id": "sample-size-list-calls-warning-5",
+   "status": 0,
+   "stderr": "Warning message:\nIn sample.int(20000000L, list(complex(real = 2, imaginary = 1))) :\n  imaginary parts discarded in coercion\n",
+   "stdout": "[1] \"invalid 'size' argument\"\n"
+  },
+  {
+   "id": "sample-size-list-calls-warning-6",
+   "status": 1,
+   "stderr": "Error in sample.int(list(complex(real = 2, imaginary = 1)), 1, TRUE) : \n  invalid first argument\nIn addition: Warning message:\nIn sample.int(list(complex(real = 2, imaginary = 1)), 1, TRUE) :\n  imaginary parts discarded in coercion\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "sample-text-next-to-a-whole-number-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 4 1 2 5\n"
+  },
+  {
+   "id": "sample-size-text-next-to-a-whole-number-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 4 3 5 2\n"
+  },
+  {
+   "id": "sample-own-comparison-method-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "comparison \n"
+  }
+ ],
+ "file": "rill-tests/rng/test_7.R",
+ "format": "rill-out",
+ "v": 1
+}

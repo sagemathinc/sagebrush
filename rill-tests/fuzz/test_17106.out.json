@@ -1,0 +1,19 @@
+{
+ "cases": [
+  {
+   "id": "fuzz-17106-literal-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NaN\n[1] NA\n[1] TRUE\n"
+  },
+  {
+   "id": "fuzz-17106-computed-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n[1] NA\n[1] NA\n"
+  }
+ ],
+ "file": "rill-tests/fuzz/test_17106.R",
+ "format": "rill-out",
+ "v": 1
+}
