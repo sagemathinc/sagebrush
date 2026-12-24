@@ -98,13 +98,27 @@ fn shift(f: &[BigInt], c: &BigInt) -> Vec<BigInt> {
 
 /// Starting values: Aberth in f64 on f translated to the centroid of its
 /// roots (an integer c), then back; a circle around c if f64 fails.
+/// Coefficients past the doubles are scaled first: with x = c + 2^k y the
+/// roots y are at most about 2 in size.  (A unit circle for roots near
+/// 2^1024 cost Aberth a step for every bit, so its budget ran out and the
+/// precision doubled: half a minute for x^3 - 2^3073.)  Only starting
+/// values: certify proves the roots, wherever the iteration began.
 fn seeds(f: &[BigInt], p: usize) -> Vec<Cx> {
     let n = f.len() - 1;
     let lc = &f[n];
     let c = (-&f[n - 1]) / (lc * BigInt::from(n as u64)); // (rounded toward 0: any integer will do)
     let g = shift(f, &c);
     let gl = g[n].to_f64().unwrap_or(1.0);
-    let fc: Vec<f64> = g.iter().map(|x| x.to_f64().unwrap_or(f64::NAN) / gl).collect();
+    let mut fc: Vec<f64> = g.iter().map(|x| x.to_f64().unwrap_or(f64::NAN) / gl).collect();
+    let mut k2 = 0usize;
+    if fc.iter().any(|x| !x.is_finite()) {
+        // |g_i / g_n| < 2^(bits(g_i) - bits(g_n) + 1) <= 2^(k (n - i))
+        let ln = g[n].bits();
+        k2 = (0..n).map(|i| (g[i].bits() + 1).saturating_sub(ln).div_ceil((n - i) as u64)).max().unwrap_or(0) as usize;
+        let scaled = |i: usize| (k2 as u64).checked_mul((n - i) as u64).and_then(|e| e.checked_add(ln)).and_then(|e| u32::try_from(e).ok());
+        let lead = crate::real::to_f64(&g[n], ln as u32);
+        fc = (0..=n).map(|i| scaled(i).map_or(f64::NAN, |e| crate::real::to_f64(&g[i], e) / lead)).collect();
+    }
     let cf = c.clone() << p;
     let z = if fc.iter().all(|x| x.is_finite()) { super::embed::aberth(&fc) } else { vec![] };
     if z.len() == n && z.iter().all(|r| r.0.is_finite() && r.1.is_finite()) {
@@ -113,12 +127,12 @@ fn seeds(f: &[BigInt], p: usize) -> Vec<Cx> {
         // seeded on the axis would never leave it)
         return z.iter().enumerate().map(|(k, &(re, im))| {
             let kick = 1e-7 * (1.0 + re.abs() + im.abs()) * (k as f64 + 1.0);
-            (fixed(re, p) + &cf, fixed(im + kick, p))
+            ((fixed(re, p) << k2) + &cf, fixed(im + kick, p) << k2)
         }).collect();
     }
     (0..n).map(|k| {
         let t = 2.0 * std::f64::consts::PI * (k as f64 + 0.25) / n as f64;
-        (fixed(t.cos(), p) + &cf, fixed(t.sin(), p))
+        ((fixed(t.cos(), p) << k2) + &cf, fixed(t.sin(), p) << k2)
     }).collect()
 }
 
@@ -338,6 +352,23 @@ mod tests {
         }
         let f = vec![num_traits::pow(BigInt::from(10), 20) + 1u32, BigInt::from(-2 * 10i64.pow(10)), BigInt::from(1)];
         assert_eq!(isolate(&f, 64).unwrap().roots.iter().filter(|r| r.real).count(), 0);
+    }
+
+    /// Roots past the doubles certify at the first precision tried: the
+    /// starting values are scaled to the size of the roots, so the iteration
+    /// needn't grow to it from the unit circle and double its precision.
+    #[test]
+    fn roots_past_the_doubles_start_at_their_size() {
+        for (f, real) in [(&[-5i64, 0, 1][..], 2), (&[3, 0, 1][..], 0), (&[-2, 0, 0, 1][..], 1), (&[1, 0, 0, 0, 1][..], 0), (&[-7, 3, 0, 2][..], 1)] {
+            let n = f.len() - 1;
+            for s in [1024usize, 3000] {
+                let g: Vec<BigInt> = f.iter().enumerate().map(|(i, &c)| BigInt::from(c) << (s * (n - i))).collect();
+                let cbits = g.iter().map(|c| c.bits()).max().unwrap() as u32;
+                let iso = isolate(&g, 64).unwrap();
+                assert_eq!(iso.roots.iter().filter(|r| r.real).count(), real, "{:?} scaled by 2^{}", f, s);
+                assert_eq!(iso.prec, 96 + cbits, "{:?} scaled by 2^{}: the precision was raised", f, s);
+            }
+        }
     }
 
     #[test]

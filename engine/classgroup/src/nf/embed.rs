@@ -170,12 +170,17 @@ impl Embeddings {
         // alone gave a singular T2 form for x^3 - 1386489987 x - ...)
         let mut emb = Embeddings { r1, r2, roots, conj: vec![], iso, order };
         let cbits = o.basis.iter().flatten().map(|c| c.bits()).max().unwrap_or(1) as u32;
-        let rbits = emb.roots.iter().map(|r| r.0.abs().max(r.1.abs()).max(1.0).log2().ceil() as u32).max().unwrap_or(1);
-        let prec = 96 + cbits + (o.n as u32) * rbits;
+        let rbits = emb.root_bits();
+        // (checked: a precision past u32 is no embedding we can compute)
+        let prec = (o.n as u32).checked_mul(rbits).and_then(|x| x.checked_add(cbits)).and_then(|x| x.checked_add(96))
+            .ok_or_else(|| "the embeddings' precision is past 2^32 bits".to_string())?;
         let hp = emb.roots_hp(&o.f, prec)?;
         let p = prec as usize;
-        let to_f = |x: &BigInt| -> f64 { crate::real::to_f64(x, prec) };
-        let den = o.den.to_f64().unwrap();
+        // (divided by den before the conversion, keeping den's bits: as
+        // doubles both can be infinite, and the quotient was NaN)
+        let dbits = o.den.bits() as usize;
+        let qprec = prec.checked_add(dbits as u32).ok_or_else(|| "the embeddings' precision is past 2^32 bits".to_string())?;
+        let quo = |x: &BigInt| -> f64 { crate::real::to_f64(&((x << dbits) / &o.den), qprec) };
         emb.conj = (0..o.n).map(|i| {
             hp.iter().map(|(zr, zi)| {
                 let (mut vr, mut vi) = (BigInt::zero(), BigInt::zero());
@@ -184,10 +189,26 @@ impl Embeddings {
                     vr = nr;
                     vi = ni;
                 }
-                (to_f(&vr) / den, to_f(&vi) / den)
+                (quo(&vr), quo(&vi))
             }).collect()
         }).collect();
         Ok(emb)
+    }
+
+    /// The bits of the largest root, at least 1: |root| < 2^root_bits, from
+    /// the certified enclosures.  Proof: a root z lies within rad of its
+    /// center c, all in units of 2^-iso.prec, and |c| < isqrt(|c|^2) + 1,
+    /// so |z| < m = isqrt(re^2 + im^2) + 1 + rad < 2^bits(m).  (The larger
+    /// of |re| and |im| alone is no bound: |7 + 7i| > 8.)  (From the
+    /// roots as doubles, a root past them, as for (x + 2^1024 + 3)^2 - 2,
+    /// was infinite and its bits u32::MAX: the precision overflowed, and the
+    /// roots of unity came out as 0.)
+    pub fn root_bits(&self) -> u32 {
+        let prec = self.iso.prec as u64;
+        self.iso.roots.iter().map(|r| {
+            let m = (&r.re * &r.re + &r.im * &r.im).sqrt() + BigInt::one() + &r.rad;
+            m.bits().saturating_sub(prec).max(1) as u32
+        }).max().unwrap_or(1)
     }
 
     /// sigma_j(x) for x in order coordinates (f64).
@@ -327,14 +348,16 @@ pub fn reduce_order(o: &Order) -> Result<Order, super::factor::FactorError> {
     }
     let emb = Embeddings::new(o)?;
     let cbits = o.basis.iter().flatten().map(|c| c.bits()).max().unwrap_or(1) as u32;
-    let rbits = emb.roots.iter().map(|r| r.0.abs().max(r.1.abs()).max(1.0).log2().ceil() as u32).max().unwrap_or(1);
+    let rbits = emb.root_bits();
     // The embeddings of the basis are up to about 2^(cbits + n rbits); the
     // short vectors are combinations cancelling all but O(1) of that, so
     // the lattice keeps 80 bits below 1 beyond that size (with 80 bits only,
     // a power basis of a generator near 5 10^7 needed two passes, and the
     // roots of unity were then counted in a badly scaled basis).
-    let size = cbits + (n as u32) * rbits;
-    let prec = 160 + 2 * size;
+    let size = (n as u32).checked_mul(rbits).and_then(|x| x.checked_add(cbits))
+        .ok_or_else(|| "the reduction's precision is past 2^32 bits".to_string())?;
+    let prec = size.checked_mul(2).and_then(|x| x.checked_add(160))
+        .ok_or_else(|| "the reduction's precision is past 2^32 bits".to_string())?;
     let p = prec as usize;
     let hp = emb.roots_hp(&o.f, prec)?;
     // sigma_j(w_i) den 2^p; complex embeddings as sqrt(2) (re, im)
@@ -483,6 +506,27 @@ mod tests {
             let one = o.from_power(&[1i64, 0, 0].map(|c| sagebrush_bigint::BigRational::from_integer(c.into()))).into_iter().map(|c| c.to_integer()).collect::<Vec<_>>();
             let g = e.t2_gram(&[one.clone()]);
             assert!((g[0][0] - 3.0).abs() < 1e-9, "{:?}: T2(1) = {}", f, g[0][0]);
+        }
+    }
+
+    /// The roots of x^2 - 2 a x + c with a^2 < c are a complex pair with
+    /// |root|^2 = c exactly, so root_bits() = b must have c < 4^b, and
+    /// 4^(b - 1) <= c unless b = 1: the smallest bound that is a power of 2.
+    #[test]
+    fn root_bits_bounds_the_modulus() {
+        // the case found in review: 7 +- 7i, |root|^2 = 98, so 2^4, not 2^3
+        let mut cases = vec![(7i64, 98i64), (0, 1), (0, 16), (3, 16), (1000, 1000001), (724, 1048575), (724, 1048576), (724, 1048577)];
+        for a in -12..=12i64 {
+            for d in [1, 2, 3, 7, 40, a * a + 1, 3 * a * a + 1] {
+                cases.push((a, a * a + d));
+            }
+        }
+        for (a, c) in cases {
+            let f: Vec<BigInt> = [c, -2 * a, 1].iter().map(|&x| BigInt::from(x)).collect();
+            let (o, _) = maximal_order(&f).unwrap();
+            let b = Embeddings::new(&o).unwrap().root_bits();
+            assert!(b >= 1 && c < 1i64 << (2 * b), "x^2 - 2*{}*x + {}: |root|^2 = {} is not below 4^{}", a, c, c, b);
+            assert!(b == 1 || 1i64 << (2 * (b - 1)) <= c, "x^2 - 2*{}*x + {}: 2^{} is not the smallest bound", a, c, b);
         }
     }
 

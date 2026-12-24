@@ -1,0 +1,7 @@
+{
+ "engine/classgroup/src/nf/embed.rs :: root_bits_bounds_the_modulus :: let (o, _) = maximal_order(&f).unwrap(); #0": {
+  "class": "none",
+  "owner": "class groups",
+  "reason": "a test: unwrap on fixed quadratic fields, refuses nothing"
+ }
+}
