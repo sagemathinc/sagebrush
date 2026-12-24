@@ -596,7 +596,9 @@ try {
     await key("Tab", 0, "Tab", 9);
     const on = `document.activeElement?.parentElement?.dataset?.k`, k0 = await ev(on);
     await sleep(200);
-    await key("Enter", 0, "Enter", 13);
+    // (with its character, as a real one has: what opens a line)
+    await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
+    await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
     await sleep(200);
     const rowOpen = await ev(`({ k: ${on}, open: ${S}.querySelector('details.tool').open, pre: ${S}.querySelector('details.tool pre.out')?.getClientRects().length })`);
     ok("TS-keys", /^tool:/.test(k0) && rowOpen.k === k0 && rowOpen.open && rowOpen.pre === 1, "Tab goes to its first row, Enter opens it; the focus stays there while the answer streams", { k0, rowOpen });
@@ -659,6 +661,6 @@ try {
   stub.closeAllConnections?.(); stub.close();
   server?.kill("SIGKILL");
   await sleep(200);
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 process.exit(code);

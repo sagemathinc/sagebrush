@@ -412,7 +412,9 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   globalThis.requestAnimationFrame = (f) => frames.push(f);
   const draw = () => {
     const on = {}, pre = { scrollTop: 0, isConnected: true, addEventListener: (n, f) => (on[n] = f) };
-    keepDetails({ querySelectorAll: () => [{ dataset: { k: "tool:c" }, open: true, addEventListener() {}, querySelectorAll: () => [pre] }] }, "scroll|u");
+    const det = { dataset: { k: "tool:c" }, className: "tool", children: [], open: true, addEventListener() {}, querySelectorAll: () => [pre] };
+    pre.closest = () => det;
+    keepDetails({ querySelectorAll: () => [det] }, "scroll|u");
     return { pre, scroll: (y) => { pre.scrollTop = y; on.scroll(); } };
   };
   draw().scroll(120);

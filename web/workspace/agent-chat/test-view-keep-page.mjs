@@ -164,6 +164,47 @@ try {
   await E("a", "u1", { type: "turn_state", state: "done again" });
   await settle();
   check((await open("c1")) && !(await open("c2")), "a row the person closes stays closed as the turn is drawn again");
+  // (drawn again at once after the press, before the browser says it's open)
+  await ev(`(t.row("c2").querySelector("summary").click(), t.ev("a", "u1", { type: "turn_state", state: "done once more" }), true)`);
+  await settle();
+  check(await open("c2"), "a row pressed just before its turn is drawn again opens");
+  await click("c2");
+
+  // ---- scrolled into an output while Thinking streams: its place holds at every frame (a review, Dec 22)
+  await click("c1");
+  await click("c1");
+  await ev(`(async () => { t.row("c1").querySelector("pre.out").scrollTop = 120; await new Promise((r) => setTimeout(r, 50)); })()`);
+  await E("a", "u3", { type: "turn_started" });
+  const tops = await ev(`(async () => { const tops = []; for (let i = 0; i < 10; i++) await new Promise((r) => requestAnimationFrame(() => { t.ev("a", "u3", { type: "thinking_delta", text: "more " }); queueMicrotask(() => { tops.push(t.row("c1").querySelector("pre.out").scrollTop); r(); }); })); return tops; })()`);
+  check(tops.length === 10 && tops.every((y) => y === 120), "Thinking streams at every frame: the opened output keeps its scroll in each", tops);
+
+  // ---- the footer's speeds in a 320 px chat, with the page's own styles: whole, wrapped, not cut off (a review, Dec 22)
+  await E("a", "u3", { type: "turn_usage", usage: { input_tokens: 128481, output_tokens: 11988, prefill_tps: 1210, decode_tps: 91.1 } });
+  await E("a", "u3", { type: "turn_finished", outcome: "completed" });
+  const foot = await ev(`(() => { const st = document.createElement("style"); st.textContent = ${JSON.stringify(css)}; document.head.append(st); const f = [...document.querySelectorAll(".status.done")].at(-1).cloneNode(true); const box = document.createElement("div"); box.style.cssText = "position:absolute;left:0;top:0;width:320px"; box.append(f); document.body.append(box); const r = { width: f.scrollWidth, speeds: [...f.querySelectorAll(".speed")].map((x) => x.getBoundingClientRect().right) }; box.remove(); st.remove(); return r; })()`);
+  check(foot.speeds.length === 2 && foot.width <= 320 && foot.speeds.every((x) => x <= 320), "the footer's speeds fit a 320 px chat", foot);
+
+  // ---- finished calls one after the other: one line of steps (its state kept as they are)
+  const steps = () => ev(`[...document.querySelectorAll('[data-turn="s1"] > details')].map((d) => (d.className === "steps" ? d.firstElementChild.textContent + (d.open ? " open" : "") : d.dataset.k))`);
+  const call = async (id, status, over = {}) => { await E("a", "s1", { type: "tool_call_started", call: id, tool: "Ran command", name: "Ran command", summary: id }); if (status) await E("a", "s1", { type: "tool_call_finished", call: id, status, duration_ms: 400, body: "out of " + id, ...over }); await settle(); };
+  await E("a", "s1", { type: "turn_started" });
+  await call("s1", "ok");
+  await click("s1");
+  check((await steps()).join() === "tool:s1" && (await open("s1")), "one finished call: its own row, which the person opens", await steps());
+  await call("s2");
+  check((await steps()).join() === "tool:s1,tool:s2" && (await open("s2")), "one that runs: a row of its own, open", await steps());
+  await E("a", "s1", { type: "tool_call_finished", call: "s2", status: "error", duration_ms: 500, body: "no" });
+  await settle();
+  check((await steps()).join() === "2 steps, 1 failed · 0.9 s open" && (await open("s1")) && !(await open("s2")), "it's over: both in one line, open as a row the person had opened is in it", await steps());
+  await ev(`document.querySelector('[data-turn="s1"] > details.steps > summary').click(), true`);
+  await settle();
+  await E("a", "s1", { type: "thinking_delta", text: "hm" });
+  await call("s3", "ok", { duration_ms: 65_000 });
+  check((await steps()).join() === "3 steps, 1 failed · 1 min 6 s" && (await ev(`!!document.querySelector('[data-turn="s1"] > details.steps details.thinking')`)), "the person closes the line: closed as it grows, the thinking between two calls in it", await steps());
+  await call("s4", "ok", { diff: { path: "a.py", before: "a", after: "b" } });
+  await call("s5", "ok");
+  await call("s6", "unknown");
+  check((await steps()).join("|") === "3 steps, 1 failed · 1 min 6 s|tool:s4|2 steps, 1 unknown · 0.8 s", "a file changed keeps its row, and the calls after it their own line", await steps());
 
   // ---- scrolled into an output while Thinking streams: its place holds at every frame (a review, Dec 22)
   await click("c1");
@@ -221,7 +262,7 @@ try {
   chrome.kill();
   server.stop(true);
   await sleep(200);
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   rmSync(site, { recursive: true, force: true });
 }
 process.exit(code);

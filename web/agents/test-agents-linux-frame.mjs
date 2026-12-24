@@ -388,6 +388,6 @@ try {
   chrome.kill("SIGKILL");
   server?.kill("SIGKILL");
   linux.stop(true);
-  try { rmSync(profile, { recursive: true, force: true }); } catch {}
+  try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch {}
 }
 process.exit(code);

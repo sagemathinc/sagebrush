@@ -242,6 +242,9 @@ export function keepDetails(root: HTMLElement, scope: string): void {
     if (was !== undefined && was !== det.open) det.open = was;
     // (only the person's toggles count: one from drawing it with its default isn't a choice)
     det.addEventListener("toggle", () => { if (det.open !== def || openChoice.has(key)) remember(openChoice, key, det.open); });
+    // (known at the press itself, too: "toggle" comes a moment later, and a turn drawn again in between, as an answer
+    //  streams, would draw it as it was)
+    [...det.children].find((c) => c.tagName === "SUMMARY")?.addEventListener("click", (e) => { if (!e.defaultPrevented) remember(openChoice, key, !det.open); });
     // (its own, not those of the rows in a line of steps)
     [...det.querySelectorAll<HTMLElement>("pre")].filter((pre) => pre.closest("details") === det).forEach((pre, i) => {
       const sk = `${key}|${i}`;

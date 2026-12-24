@@ -85,11 +85,12 @@ try {
   let dials = 0;
   const host = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => { dials++; return new Response("", { status: 404 }); } });
   const H = { ...HOST, port: host.port }, CHAT = "abcdefghijklmnop", NEW = `host-${Date.now().toString(36)}-abcdefgh`;
+  // (up once a chat is listed; opened at a host's chat with the answer on its way, none is: an empty chat isn't)
   const go = async (q = "") => {
     const n = P.loads;
     await P.send("Page.navigate", { url: `${origin}/agents/?ui=next&n=${Math.random()}${q}` });
     for (const t = Date.now(); P.loads === n && Date.now() - t < 20_000; ) await new Promise((r) => setTimeout(r, 50));
-    await P.until(`document.readyState === "complete" && !!document.querySelector("#editor .mb") && document.querySelector("#side-agents .thread")`, 20_000).catch(() => {});
+    await P.until(`document.readyState === "complete" && !!document.querySelector("#editor .mb") && (document.querySelector("#side-agents .thread") || document.body.classList.contains("host-opening"))`, 20_000).catch(() => {});
   };
   // (its chat list, pin, draft, a copy of the chat, a tab of one of its files in Home, a new chat not made there yet)
   // (from an address of this site with no page: the Agents page left behind would write its own as it goes)
