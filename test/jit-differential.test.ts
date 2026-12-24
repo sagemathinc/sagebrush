@@ -3542,10 +3542,24 @@ function hostile(n: number, seed: number): Row[] {
   });
 }
 const COPIES = /^(v = a\.copy\(\)|v = np\.copy|v = np\.where|v = a\[|b\[[^\]]*\] = (a|b|x|v|i|2)|for |v = x|x = v|v = \(x)/;
+/** What reviewers found: each once wrong in compiled code. */
+const FOUND: Row[] = [
+  ["for i in range(1): v = math.gcd(a[i], 5)\nreturn v", "np.ones(1001, dtype=bool), 0, 0", "any"],
+  ...["a.sum()", "a.mean()", "np.sum(a)"].map((e): Row => [`for i in range(1): v = ${e}\nreturn v`, "moved([2.**54] + [0.]*4095 + [-2.**54] + [0.]*4095 + [1.], 1), 0, 0", "any"]),
+  ...["enumerate(range(0, 1, 9007199254740993))", "zip(range(5, -1, -9007199254740993), a)", "enumerate(reversed(range(0, 2**60, 9007199254740993)))"].map((e): Row =>
+    [`n = 0\nfor i, v in ${e}: n += 1\nreturn n`, "np.zeros(1001), 0, 0", "any"]),
+  ["for i in range(1): x[i] = a[i]\nreturn x", "bits(1001, [0x7f800001], 'f4'), np.zeros(1, dtype=np.float32), 0", "bits"],
+  ["for i in range(1): x[::2] = 1.0\nreturn a[len(a)]", "np.zeros(1), bits(8192, [0x7f800001, 0xffc00042], 'f4'), 0", "bits"],
+  ["for i in range(1): x[i] = 1.0\nreturn a[len(a)]", "np.zeros(1), bits(8192, [0x7f800001], 'f4'), 0", "bits"],
+  ...["np.var(a)", "a.std()", "a.prod()"].map((e): Row => [`for i in range(1): v = ${e}\nreturn a[len(a)]`, "np.full(1002, 1e308), 0, 0", "any", "over='print'"]),
+  ["for i in range(1): v = np.median(a)\nreturn v", "np.full(1002, 1e308), 0, 0", "any"],
+  ["for i in range(1): v = np.median(a)\nreturn v", "np.array([-np.inf, np.inf]), 0, 0", "any"],
+];
 async function hostileTest() {
   await C.initParser();
   C.R.importModule("sys").path.push(C.libDir());
   const total = +(process.env.JIT_HOSTILE ?? 0) || (process.env.JIT_LONG ? 12000 : 600), was = [compiled, deopts, refused];
+  batch(FOUND);
   const rows = hostile(total, +(process.env.JIT_SEED ?? 0x5eed));
   for (let i = 0; i < total; i += 100) batch(rows.slice(i, i + 100));
   if (process.env.JIT_WHY) for (const [why, n] of [...refusals].sort((a, b) => b[1] - a[1]).slice(0, 25)) console.log(n, why);
