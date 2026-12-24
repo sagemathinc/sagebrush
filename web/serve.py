@@ -132,6 +132,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         # (a public GitHub repository's notebook or folder, /gh/...: the /s/ page, as the site's Worker serves it)
         if urllib.parse.urlsplit(path).path.startswith("/gh/"):
             path = "/s/index.html"
+        # (the LaTeX editor's own page, in the Agents page's pane: a page without its .html, as the site's Worker serves it)
+        if urllib.parse.urlsplit(path).path == "/tex-frame":
+            path = "/tex-frame.html"
         return super().translate_path(path)
 
     def do_GET(self):
