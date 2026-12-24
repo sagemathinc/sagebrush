@@ -297,11 +297,17 @@ def refresh_imports():
                 path = os.path.join(folder, leaf)
                 with open(path, "rb") as f:
                     sources[path] = source_hash(f.read())
+    changed = set()
     for name, module in list(sys.modules.items()):
         loader = getattr(module, "__loader__", None)
-        if not isinstance(loader, ProjectLoader):
-            continue
-        if loader.path in sources and sources[loader.path] == getattr(loader, "source_hash", None):
+        if isinstance(loader, ProjectLoader) and (loader.path not in sources
+                or sources[loader.path] != getattr(loader, "source_hash", None)):
+            changed.add(name)
+    for name, module in list(sys.modules.items()):
+        # (a changed package's modules too: they are attributes of the package object that goes,
+        # and one left loaded would not become an attribute of the new one)
+        parts = name.split(".")
+        if not any(".".join(parts[:i]) in changed for i in range(1, len(parts) + 1)):
             continue
         sys.modules.pop(name, None)
         # "from pkg import child" looks on pkg first, even when pkg is

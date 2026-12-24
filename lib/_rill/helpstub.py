@@ -8,7 +8,7 @@ from .values import NULL
 
 
 def _soft(sess, call, args):
-    from .fmt import deparse_call_line
+    from .deparse import deparse_call_line
     # (one line, always: a newline or carriage return in the call's text, help(`mean\nsecond`), is written escaped)
     text = deparse_call_line(call).replace("\r", "\\r").replace("\n", "\\n")
     sess.write_err("Note: %s: R's help pages, examples and demos are not implemented in Sagebrush; the session "
