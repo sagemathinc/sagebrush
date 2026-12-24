@@ -385,6 +385,8 @@ class _RingVector(Vector):
     def change_ring(self, R):
         if type(R).__name__ in ("SeriesRing_", "_FractionField"):
             return ring_vector(self, R)
+        if R is _sa().SR and isinstance(self, FractionVector) and (v := self._over_sr()) is not None:
+            return v
         # (each entry through R's conversion: 1/t is not in QQ, a constant fraction is)
         return _sa().vector(R, [R(a.numerator()[0] if type(a).__name__ == "FractionFieldElement"
                                   and a.denominator() == 1 and a.numerator().degree() <= 0 else a) for a in self])
