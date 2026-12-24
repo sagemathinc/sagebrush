@@ -406,7 +406,7 @@ def prop_table(sess, call, args):
         out = sess.builtins["/"](sess, plain_call("/"), [(None, RVector(b.type, b.data)), (None, sums)])
     attrs = dict(b.attrs or {})
     if is_table(x) and not n:
-        # (without cells the class goes: math/test_32 prop-table-without-cells)
+        # (without cells the class goes: math/test_33 prop-table-without-cells)
         if "call" in x.attrs:
             raise NotSupported("prop.table() of xtabs() without cells")
     elif is_table(x):

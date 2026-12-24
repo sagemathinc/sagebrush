@@ -160,8 +160,11 @@ def _unit_fraction(terms):
     """1/(1 + d1/(1 + d2/(1 + ...))) for the pairs of _beta_terms or _gamma_terms.
 
     Method: the recurrence of numerators and denominators, DLMF 1.12.5-1.12.6, in integers with
-    rescaling. Read for it: DLMF 1.12, 3.10, 8.9, 8.17(v). The bounds below are derived here; the
-    paper of Thompson and Barnett (1986) was not read or used.
+    rescaling. The rescaling is that of DLMF 3.10(iii), "Forward Recurrence Algorithm": overflow and
+    underflow may occur when evaluating A_n and B_n, "making it necessary to re-scale from time to
+    time"; a common factor of A_n and B_n cancels in C_n = A_n/B_n (1.12.4). Read for the method:
+    DLMF 1.12, 3.10, 8.9, 8.17(v). The bounds below are derived here; the paper of Thompson and
+    Barnett (1986) was not read or used.
 
     Tails. Let t_m = 1 + d_(2m+1)/s_m and s_m = 1 + d_(2m+2)/t_(m+1), so the result is 1/t_0.
     - Beta (8.17.22): with A = a+b+m, B = m, C = a+2m and F = 2F1(.;x), Gauss's continued

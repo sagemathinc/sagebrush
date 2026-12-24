@@ -268,7 +268,7 @@ def zapsmall(sess, call, args):
     if mx is None:
         return x
     if math.isinf(mx):
-        # (rill-tests/math/test_32.R)
+        # (rill-tests/math/test_33.R)
         d = 0.0
     elif mx > 0:
         # (no ceiling: R 4.5.3's zapsmall(c(2, 1e-7)) keeps 1e-07, digits 7 - log10(2) rounding to 7)

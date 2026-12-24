@@ -192,7 +192,7 @@ const rl = libChunks({ "core.py": "", "shared.py": "", "sage_all.py": "", "_sage
   "_rill/stats/lm.py": "", "_rill/base/strings.py": "", "_rill/ggplot2/geom.py": "", "_rill/dplyr/verbs.py": "", "_rill/tibble.py": "",
   "_rill/data/mtcars.py": "", "_rill/graphics.py": "", "_rill/plots.py": "", "_rill/gl.py": "", "_rill/vecops.py": "",
   "_rill/rare.py": "", "_rill/listops.py": "", "_rill/framecol.py": "", "_rill/listassign.py": "", "_rill/callfns.py": "", "_rill/sysframes.py": "", "_rill/language.py": "", "_rill/evalenv.py": "", "_rill/conditions.py": "", "_rill/deparse.py": "", "_rill/errors.py": "", "_rill/jumps.py": "", "_rill/messages.py": "", "_rill/tries.py": "", "_rill/warnings.py": "", "_rill/seqs.py": "", "_rill/group.py": "",
-  "_rill/combn.py": "", "_rill/everyday.py": "", "_rill/noquote.py": "", "_rill/onneed.py": "", "_rill/runs.py": "", "_rill/setops.py": "", "_rill/tri.py": "",
+  "_rill/combn.py": "", "_rill/everyday.py": "", "_rill/noquote.py": "", "_rill/onneed.py": "", "_rill/runs.py": "", "_rill/setops.py": "", "_rill/tri.py": "", "_rill/writetab.py": "",
   "_rill/alleq.py": "", "_rill/dfassign.py": "", "_rill/dfbind.py": "", "_rill/dfops.py": "", "_rill/merge.py": "",
   "_rill/ftables.py": "", "_rill/margins.py": "", "_rill/tablefns.py": "",
   "_rill/attrs.py": "", "_rill/marks.py": "", "_rill/methcall.py": "", "_rill/printing.py": "", "_rill/replace.py": "", "_rill/s3.py": "",
@@ -217,7 +217,7 @@ ok(["alleq", "dfassign", "dfbind", "dfops", "merge"].every((m) => fr[`_rill/${m}
 ok(["ftables", "margins", "tablefns"].every((m) => fr[`_rill/${m}.py`] === "rill-tables"), "tables and margins: rill-tables");
 ok(["attrs", "marks", "methcall", "printing", "replace", "s3"].every((m) => fr[`_rill/${m}.py`] === "rill-s3"), "attributes and S3 classes: rill-s3");
 ok(["listops", "framecol", "listassign"].every((f) => fr[`_rill/${f}.py`] === "rill-lists"), "_rill/listops.py, _rill/framecol.py and _rill/listassign.py: rill-lists");
-ok(["combn", "everyday", "noquote", "onneed", "runs", "setops", "tri"].every((f) => fr[`_rill/${f}.py`] === "rill-everyday"), "union, noquote and the other everyday functions: rill-everyday");
+ok(["combn", "everyday", "noquote", "onneed", "runs", "setops", "tri", "writetab"].every((f) => fr[`_rill/${f}.py`] === "rill-everyday"), "union, noquote and the other everyday functions: rill-everyday");
 ok(fr["_rill/callfns.py"] === "rill-calls" && fr["_rill/sysframes.py"] === "rill-calls", "_rill/callfns.py and _rill/sysframes.py: rill-calls");
 ok(["conditions", "deparse", "errors", "evalenv", "jumps", "language", "messages", "tries", "warnings"].every((m) => fr[`_rill/${m}.py`] === "rill-language"), "_rill's code as values, its errors, warnings and their handlers: rill-language");
 ok(["_rill/stats/lm.py", "_rill/base/strings.py"].every((f) => fr[f] === "rill-more"), "any other _rill/** file: rill-more");

@@ -859,6 +859,8 @@ def _print_by(sess, v, digits):
     titles = names_of(dn).data if names_of(dn) is not None else [""] * len(extents)
     if any(t is None for t in titles):
         raise NotSupported("printing by()'s value with an NA name")
+    # (three quarters of the width, rounded down, and a space: R 4.5.3, rill-tests/group/test_3.R#by-rule-width, where
+    # widths 77 and 82 give 57 and 61)
     rule = "-" * int(0.75 * sess.options["width"]) + " \n"
     write, held = sess.write_out, []
     # (every group's text is held until the last is made: a refusal prints nothing)

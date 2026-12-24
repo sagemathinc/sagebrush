@@ -28,5 +28,10 @@
   "class": "none",
   "owner": "univariate polynomials (engine)",
   "reason": "Coefficient bit lengths for digit powers or an independent CRT test bound. No refusal."
+ },
+ "engine/arith/src/zpoly.rs :: subresultants_impl :: let bits = max_bits(&g).max(max_bits(&r)); #0": {
+  "class": "none",
+  "owner": "univariate polynomials (engine)",
+  "reason": "Operand bit lengths determine the precision and select between two exact row algorithms. No refusal."
  }
 }
