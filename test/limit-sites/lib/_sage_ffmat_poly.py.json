@@ -9,6 +9,10 @@
   "owner": "Sage compatibility",
   "reason": "a ring that can't say whether a value is in it: the values' own ring is taken"
  },
+ "lib/_sage_ffmat_poly.py :: _constant_solve :: raise NotImplementedError(\"solve_right(check=False) of a system over %r without a solution is not available in sagebrush yet\" % (K,)) #0": {
+  "class": "coverage",
+  "owner": "matrices over polynomial rings"
+ },
  "lib/_sage_ffmat_poly.py :: _entries_charpoly :: except (TypeError, NotImplementedError): #0": {
   "class": "none",
   "owner": "Sage compatibility",

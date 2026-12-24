@@ -1,0 +1,447 @@
+ech t [         1          0 -t^2 - 2*t]
+[         0          1      t + 1]
+ech z [  1 2*z]
+blocks t t [6*t, 6*t]
+diagonal t t [t, 0, 0, t]
+scalars t t [t, t, 1, t]
+blocks t s TypeError
+diagonal t s TypeError
+scalars t s TypeError
+blocks t w TypeError
+diagonal t w TypeError
+scalars t w TypeError
+blocks t U TypeError
+diagonal t U TypeError
+scalars t U TypeError
+blocks t X TypeError
+diagonal t X TypeError
+scalars t X TypeError
+blocks t zx TypeError
+diagonal t zx TypeError
+scalars t zx TypeError
+blocks t z TypeError
+diagonal t z TypeError
+scalars t z TypeError
+blocks t g TypeError
+diagonal t g TypeError
+scalars t g TypeError
+blocks t 1/2 [6*t, 3]
+diagonal t 1/2 [t, 0, 0, 1/2]
+scalars t 1/2 [t, 1/2, 1, 1/2]
+blocks t m TypeError
+diagonal t m TypeError
+scalars t m TypeError
+blocks t p [6*t, 6*p]
+diagonal t p [t, 0, 0, p]
+scalars t p [t, p, 1, p]
+blocks s t TypeError
+diagonal s t TypeError
+scalars s t TypeError
+blocks s s [0, 0]
+diagonal s s [s, 0, 0, s]
+scalars s s [s, s, 1, s]
+blocks s w TypeError
+diagonal s w TypeError
+scalars s w TypeError
+blocks s U TypeError
+diagonal s U TypeError
+scalars s U TypeError
+blocks s X TypeError
+diagonal s X TypeError
+scalars s X TypeError
+blocks s zx TypeError
+diagonal s zx TypeError
+scalars s zx TypeError
+blocks s z TypeError
+diagonal s z TypeError
+scalars s z TypeError
+blocks s g TypeError
+diagonal s g TypeError
+scalars s g TypeError
+blocks s 1/2 TypeError
+diagonal s 1/2 TypeError
+scalars s 1/2 TypeError
+blocks s m TypeError
+diagonal s m TypeError
+scalars s m TypeError
+blocks s p TypeError
+diagonal s p TypeError
+scalars s p TypeError
+blocks w t TypeError
+diagonal w t TypeError
+scalars w t TypeError
+blocks w s TypeError
+diagonal w s TypeError
+scalars w s TypeError
+blocks w w [2*w, 2*w]
+diagonal w w [w, 0, 0, w]
+scalars w w [w, w, 1, w]
+blocks w U TypeError
+diagonal w U TypeError
+scalars w U TypeError
+blocks w X TypeError
+diagonal w X TypeError
+scalars w X TypeError
+blocks w zx TypeError
+diagonal w zx TypeError
+scalars w zx TypeError
+blocks w z TypeError
+diagonal w z TypeError
+scalars w z TypeError
+blocks w g TypeError
+diagonal w g TypeError
+scalars w g TypeError
+blocks w 1/2 TypeError
+diagonal w 1/2 TypeError
+scalars w 1/2 TypeError
+blocks w m TypeError
+diagonal w m TypeError
+scalars w m TypeError
+blocks w p TypeError
+diagonal w p TypeError
+scalars w p TypeError
+blocks U t TypeError
+diagonal U t TypeError
+scalars U t TypeError
+blocks U s TypeError
+diagonal U s TypeError
+scalars U s TypeError
+blocks U w TypeError
+diagonal U w TypeError
+scalars U w TypeError
+blocks U U [U, U]
+diagonal U U [U, 0, 0, U]
+scalars U U [U, U, 1, U]
+blocks U X TypeError
+diagonal U X TypeError
+scalars U X TypeError
+blocks U zx TypeError
+diagonal U zx TypeError
+scalars U zx TypeError
+blocks U z TypeError
+diagonal U z TypeError
+scalars U z TypeError
+blocks U g TypeError
+diagonal U g TypeError
+scalars U g TypeError
+blocks U 1/2 TypeError
+diagonal U 1/2 TypeError
+scalars U 1/2 TypeError
+blocks U m [U, 1]
+diagonal U m [U, 0, 0, 1]
+scalars U m [U, 1, 1, 1]
+blocks U p TypeError
+diagonal U p TypeError
+scalars U p TypeError
+blocks X t TypeError
+diagonal X t TypeError
+scalars X t TypeError
+blocks X s TypeError
+diagonal X s TypeError
+scalars X s TypeError
+blocks X w TypeError
+diagonal X w TypeError
+scalars X w TypeError
+blocks X U TypeError
+diagonal X U TypeError
+scalars X U TypeError
+blocks X X [6*X, 6*X]
+diagonal X X [X, 0, 0, X]
+scalars X X [X, X, 1, X]
+blocks X zx [6*X, 6*X]
+diagonal X zx [X, 0, 0, X]
+scalars X zx [X, X, 1, X]
+blocks X z TypeError
+diagonal X z TypeError
+scalars X z TypeError
+blocks X g TypeError
+diagonal X g TypeError
+scalars X g TypeError
+blocks X 1/2 [6*X, 3]
+diagonal X 1/2 [X, 0, 0, 1/2]
+scalars X 1/2 [X, 1/2, 1, 1/2]
+blocks X m TypeError
+diagonal X m TypeError
+scalars X m TypeError
+blocks X p [6*X, 6*p]
+diagonal X p [X, 0, 0, p]
+scalars X p [X, p, 1, p]
+blocks zx t TypeError
+diagonal zx t TypeError
+scalars zx t TypeError
+blocks zx s TypeError
+diagonal zx s TypeError
+scalars zx s TypeError
+blocks zx w TypeError
+diagonal zx w TypeError
+scalars zx w TypeError
+blocks zx U TypeError
+diagonal zx U TypeError
+scalars zx U TypeError
+blocks zx X [6*X, 6*X]
+diagonal zx X [X, 0, 0, X]
+scalars zx X [X, X, 1, X]
+blocks zx zx [6*X, 6*X]
+diagonal zx zx [X, 0, 0, X]
+scalars zx zx [X, X, 1, X]
+blocks zx z TypeError
+diagonal zx z TypeError
+scalars zx z TypeError
+blocks zx g TypeError
+diagonal zx g TypeError
+scalars zx g TypeError
+blocks zx 1/2 [6*X, 3]
+diagonal zx 1/2 [X, 0, 0, 1/2]
+scalars zx 1/2 [X, 1/2, 1, 1/2]
+blocks zx m [X, 1]
+diagonal zx m [X, 0, 0, 1]
+scalars zx m [X, 1, 1, 1]
+blocks zx p [6*X, 6*p]
+diagonal zx p [X, 0, 0, p]
+scalars zx p [X, p, 1, p]
+blocks z t TypeError
+diagonal z t TypeError
+scalars z t TypeError
+blocks z s TypeError
+diagonal z s TypeError
+scalars z s TypeError
+blocks z w TypeError
+diagonal z w TypeError
+scalars z w TypeError
+blocks z U TypeError
+diagonal z U TypeError
+scalars z U TypeError
+blocks z X TypeError
+diagonal z X TypeError
+scalars z X TypeError
+blocks z zx TypeError
+diagonal z zx TypeError
+scalars z zx TypeError
+blocks z z [6*z, 6*z]
+diagonal z z [z, 0, 0, z]
+scalars z z [z, z, 1, z]
+blocks z g TypeError
+diagonal z g TypeError
+scalars z g TypeError
+blocks z 1/2 [6*z, 3]
+diagonal z 1/2 [z, 0, 0, 1/2]
+scalars z 1/2 [z, 1/2, 1, 1/2]
+blocks z m [z, 1]
+diagonal z m [z, 0, 0, 1]
+scalars z m [z, 1, 1, 1]
+blocks z p [6*z, 6*p]
+diagonal z p [z, 0, 0, p]
+scalars z p [z, p, 1, p]
+blocks g t TypeError
+diagonal g t TypeError
+scalars g t TypeError
+blocks g s TypeError
+diagonal g s TypeError
+scalars g s TypeError
+blocks g w TypeError
+diagonal g w TypeError
+scalars g w TypeError
+blocks g U TypeError
+diagonal g U TypeError
+scalars g U TypeError
+blocks g X TypeError
+diagonal g X TypeError
+scalars g X TypeError
+blocks g zx TypeError
+diagonal g zx TypeError
+scalars g zx TypeError
+blocks g z TypeError
+diagonal g z TypeError
+scalars g z TypeError
+blocks g g [t, t]
+diagonal g g [t, 0, 0, t]
+scalars g g [t, t, 1, t]
+blocks g 1/2 TypeError
+diagonal g 1/2 TypeError
+scalars g 1/2 TypeError
+blocks g m [t, 1]
+diagonal g m [t, 0, 0, 1]
+scalars g m [t, 1, 1, 1]
+blocks g p TypeError
+diagonal g p TypeError
+scalars g p TypeError
+blocks 1/2 t [3, 6*t]
+diagonal 1/2 t [1/2, 0, 0, t]
+scalars 1/2 t [1/2, t, 1, t]
+blocks 1/2 s TypeError
+diagonal 1/2 s TypeError
+scalars 1/2 s TypeError
+blocks 1/2 w TypeError
+diagonal 1/2 w TypeError
+scalars 1/2 w TypeError
+blocks 1/2 U TypeError
+diagonal 1/2 U TypeError
+scalars 1/2 U TypeError
+blocks 1/2 X [3, 6*X]
+diagonal 1/2 X [1/2, 0, 0, X]
+scalars 1/2 X [1/2, X, 1, X]
+blocks 1/2 zx [3, 6*X]
+diagonal 1/2 zx [1/2, 0, 0, X]
+scalars 1/2 zx [1/2, X, 1, X]
+blocks 1/2 z [3, 6*z]
+diagonal 1/2 z [1/2, 0, 0, z]
+scalars 1/2 z [1/2, z, 1, z]
+blocks 1/2 g TypeError
+diagonal 1/2 g TypeError
+scalars 1/2 g TypeError
+blocks 1/2 1/2 [3, 3]
+diagonal 1/2 1/2 [1/2, 0, 0, 1/2]
+scalars 1/2 1/2 [1/2, 1/2, 1, 1/2]
+blocks 1/2 m TypeError
+diagonal 1/2 m TypeError
+scalars 1/2 m TypeError
+blocks 1/2 p [3, 6*p]
+diagonal 1/2 p [1/2, 0, 0, p]
+scalars 1/2 p [1/2, p, 1, p]
+blocks m t TypeError
+diagonal m t TypeError
+scalars m t TypeError
+blocks m s TypeError
+diagonal m s TypeError
+scalars m s TypeError
+blocks m w TypeError
+diagonal m w TypeError
+scalars m w TypeError
+blocks m U [1, U]
+diagonal m U [1, 0, 0, U]
+scalars m U [1, U, 1, U]
+blocks m X TypeError
+diagonal m X TypeError
+scalars m X TypeError
+blocks m zx [1, X]
+diagonal m zx [1, 0, 0, X]
+scalars m zx [1, X, 1, X]
+blocks m z [1, z]
+diagonal m z [1, 0, 0, z]
+scalars m z [1, z, 1, z]
+blocks m g [1, t]
+diagonal m g [1, 0, 0, t]
+scalars m g [1, t, 1, t]
+blocks m 1/2 TypeError
+diagonal m 1/2 TypeError
+scalars m 1/2 TypeError
+blocks m m [1, 1]
+diagonal m m [1, 0, 0, 1]
+scalars m m [1, 1, 1, 1]
+blocks m p TypeError
+diagonal m p TypeError
+scalars m p TypeError
+blocks p t [6*p, 6*t]
+diagonal p t [p, 0, 0, t]
+scalars p t [p, t, 1, t]
+blocks p s TypeError
+diagonal p s TypeError
+scalars p s TypeError
+blocks p w TypeError
+diagonal p w TypeError
+scalars p w TypeError
+blocks p U TypeError
+diagonal p U TypeError
+scalars p U TypeError
+blocks p X [6*p, 6*X]
+diagonal p X [p, 0, 0, X]
+scalars p X [p, X, 1, X]
+blocks p zx [6*p, 6*X]
+diagonal p zx [p, 0, 0, X]
+scalars p zx [p, X, 1, X]
+blocks p z [6*p, 6*z]
+diagonal p z [p, 0, 0, z]
+scalars p z [p, z, 1, z]
+blocks p g TypeError
+diagonal p g TypeError
+scalars p g TypeError
+blocks p 1/2 [6*p, 3]
+diagonal p 1/2 [p, 0, 0, 1/2]
+scalars p 1/2 [p, 1/2, 1, 1/2]
+blocks p m TypeError
+diagonal p m TypeError
+scalars p m TypeError
+blocks p p [6*p, 6*p]
+diagonal p p [p, 0, 0, p]
+scalars p p [p, p, 1, p]
+[  t   1|  2   0]
+[  0   t|  0   2]
+[-------+-------]
+[  0   0|1/2   0]
+[  0   0|  3 t^2]
+[X Y|0]
+[---+-]
+[0 0|X]
+[0 0|Y]
+solve XY zy (Y, 0)
+solve XY X (X, 0)
+solve XY t TypeError
+solve XY g TypeError
+solve sq zy ((Y^2 - 1)/(X*Y - 1), (X - Y)/(X*Y - 1))
+solve sq X ((X*Y - Y)/(X*Y - 1), (X*Y - X)/(X*Y - 1))
+solve sq t TypeError
+solve sq g TypeError
+solve i zy ((-i)*Y)
+solve i X ((-i)*X)
+solve i iX (X)
+solve i t (-i*t)
+solve i g TypeError
+solve i2 zy ((-4/5*i - 2/5)*Y + (2/5*i + 1/5), (2/5*i + 1/5)*Y + (-1/5*i + 2/5))
+solve i2 X ((-4/5*i - 2/5)*X + (2/5*i + 1/5)*Y, (2/5*i + 1/5)*X + (-1/5*i + 2/5)*Y)
+solve i2 iX ((-4/5*i + 3/5)*X, (2/5*i - 4/5)*X)
+solve i2 t ((-4/5*i - 2/5)*t + 4/5*i + 2/5, (2/5*i + 1/5)*t - 2/5*i + 4/5)
+solve i2 g TypeError
+solve i3 zy ((-i)*Y + i, 1, 0)
+solve i3 X ((-i)*X + i*Y, Y, 0)
+solve i3 iX ((-i + 1)*X, -X, 0)
+solve i3 t (-i*t + 2*i, 2, 0)
+solve i3 g TypeError
+solve t zy TypeError
+solve t X TypeError
+solve t t ((t^2 - 2)/(t^2 - 1), t/(t^2 - 1))
+solve t g TypeError
+solve z zy TypeError
+solve z X TypeError
+solve z t TypeError
+solve z g TypeError
+several right sides [Y X]
+[0 0]
+number field, several [(-4/5*i - 2/5)*X + (2/5*i + 1/5)*Y   (2/5*i + 1/5)*X + (-4/5*i - 2/5)]
+[(2/5*i + 1/5)*X + (-1/5*i + 2/5)*Y   (-1/5*i + 2/5)*X + (2/5*i + 1/5)]
+no solution ValueError
+in the ring [-4*X + 2*Y          2]
+[   3*X - Y         -1]
+change t Univariate Polynomial Ring in t over Rational Field: ([True, True, True, True, True, True], [t, 1, 2, t], q^2 - 2*t*q + t^2 - 2)
+change t Univariate Polynomial Ring in z over Integer Ring: ([True, True, True, True, True, True], [z, 1, 2, z], q^2 - 2*z*q + z^2 - 2)
+change t Fraction Field of Univariate Polynomial Ring in t over Rational Field: ([True, True, True, True, True, True], [t, 1, 2, t], q^2 - 2*t*q + t^2 - 2)
+change t Fraction Field of Univariate Polynomial Ring in z over Integer Ring: ([True, True, True, True, True, True], [z, 1, 2, z], q^2 - 2*z*q + z^2 - 2)
+change t Multivariate Polynomial Ring in u, v over Finite Field of size 5: TypeError
+change t Fraction Field of Multivariate Polynomial Ring in u, v over Finite Field of size 5: TypeError
+change t Multivariate Polynomial Ring in X, Y over Rational Field: TypeError
+change t Multivariate Polynomial Ring in X, Y over Integer Ring: TypeError
+change t Univariate Polynomial Ring in t over Ring of integers modulo 6: ([True, True, True, True, True, True], [t, 1, 2, t], None)
+change t Univariate Polynomial Ring in t over Number Field in i with defining polynomial x^2 + 1 with i = 1*I: ([True, True, True, True, True, True], [t, 1, 2, t], None)
+change t Univariate Polynomial Ring in t over Real Field with 53 bits of precision: ([True, True, True, True, True, True], [t, 1.00000000000000, 2.00000000000000, t], None)
+change n Univariate Polynomial Ring in t over Rational Field: ([True, True, True, True, True, True], [1, 2, 3, 4], q^2 - 5*q - 2)
+change n Univariate Polynomial Ring in z over Integer Ring: ([True, True, True, True, True, True], [1, 2, 3, 4], q^2 - 5*q - 2)
+change n Fraction Field of Univariate Polynomial Ring in t over Rational Field: ([True, True, True, True, True, True], [1, 2, 3, 4], q^2 - 5*q - 2)
+change n Fraction Field of Univariate Polynomial Ring in z over Integer Ring: ([True, True, True, True, True, True], [1, 2, 3, 4], q^2 - 5*q - 2)
+change n Multivariate Polynomial Ring in u, v over Finite Field of size 5: ([True, True, True, True, True, True], [1, 2, -2, -1], q^2 - 2)
+change n Fraction Field of Multivariate Polynomial Ring in u, v over Finite Field of size 5: ([True, True, True, True, True, True], [1, 2, -2, -1], q^2 - 2)
+change n Multivariate Polynomial Ring in X, Y over Rational Field: ([True, True, True, True, True, True], [1, 2, 3, 4], q^2 - 5*q - 2)
+change n Multivariate Polynomial Ring in X, Y over Integer Ring: ([True, True, True, True, True, True], [1, 2, 3, 4], q^2 - 5*q - 2)
+change n Univariate Polynomial Ring in t over Ring of integers modulo 6: ([True, True, True, True, True, True], [1, 2, 3, 4], None)
+change n Univariate Polynomial Ring in t over Number Field in i with defining polynomial x^2 + 1 with i = 1*I: ([True, True, True, True, True, True], [1, 2, 3, 4], q^2 - 5*q - 2)
+change n Univariate Polynomial Ring in t over Real Field with 53 bits of precision: ([True, True, True, True, True, True], [1.00000000000000, 2.00000000000000, 3.00000000000000, 4.00000000000000], q^2 - 5.00000000000000*q - 2.00000000000000)
+change zero Univariate Polynomial Ring in t over Rational Field: ([True, True, True, True, True, True], [0, 0, 0, 0], q^2)
+change zero Univariate Polynomial Ring in z over Integer Ring: ([True, True, True, True, True, True], [0, 0, 0, 0], q^2)
+change zero Fraction Field of Univariate Polynomial Ring in t over Rational Field: ([True, True, True, True, True, True], [0, 0, 0, 0], q^2)
+change zero Fraction Field of Univariate Polynomial Ring in z over Integer Ring: ([True, True, True, True, True, True], [0, 0, 0, 0], q^2)
+change zero Multivariate Polynomial Ring in u, v over Finite Field of size 5: ([True, True, True, True, True, True], [0, 0, 0, 0], q^2)
+change zero Fraction Field of Multivariate Polynomial Ring in u, v over Finite Field of size 5: ([True, True, True, True, True, True], [0, 0, 0, 0], q^2)
+change zero Multivariate Polynomial Ring in X, Y over Rational Field: ([True, True, True, True, True, True], [0, 0, 0, 0], q^2)
+change zero Multivariate Polynomial Ring in X, Y over Integer Ring: ([True, True, True, True, True, True], [0, 0, 0, 0], q^2)
+change zero Univariate Polynomial Ring in t over Ring of integers modulo 6: ([True, True, True, True, True, True], [0, 0, 0, 0], None)
+change zero Univariate Polynomial Ring in t over Number Field in i with defining polynomial x^2 + 1 with i = 1*I: ([True, True, True, True, True, True], [0, 0, 0, 0], None)
+change zero Univariate Polynomial Ring in t over Real Field with 53 bits of precision: ([True, True, True, True, True, True], [0, 0, 0, 0], None)
+Univariate Polynomial Ring in t over Rational Field | Fraction Field of Univariate Polynomial Ring in t over Rational Field | Multivariate Polynomial Ring in X, Y over Integer Ring

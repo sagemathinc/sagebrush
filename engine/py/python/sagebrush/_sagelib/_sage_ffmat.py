@@ -3852,6 +3852,12 @@ class FFMatrix:
             F = self._base.fraction_field()
             return FFMatrix(F, [[F(x) for x in r] for r in self._rows], self._ncols).solve_right(b, check)
         if _nf_ring(self._base):
+            if isinstance(b, (FFMatrix, Matrix)) or _vec_base(b) is not None or type(b).__name__ == "Vector":
+                if any(_has_variables(getattr(x, "parent", int)()) for x in itertools.chain(*(b._rows if hasattr(b, "_rows") else [b]))):
+                    from _sage_ffmat_poly import _constant_solve
+                    X = _constant_solve(self, b, check)
+                    if X is not None:
+                        return X
             r = _nf()._solve_operands(self, b)
             if r is not None and isinstance(r[0], str):
                 return r[1]

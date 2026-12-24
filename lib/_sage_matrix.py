@@ -7,6 +7,7 @@ Dense; entries are Python ints or Sage Rationals."""
 
 import cmath as _cmath
 import functools as _ft
+import itertools
 import math as _math
 import operator as _operator
 import sys as _sys
@@ -1556,7 +1557,7 @@ class Matrix:
         ...
         TypeError: no common canonical parent for objects with parents: 'Integer Ring' and '<class 'str'>'
     """
-    __slots__ = ("_base", "_rows", "_subdiv", "_nc", "_immutable")
+    __slots__ = ("_base", "_rows", "_subdiv", "_nc", "_immutable", "_over")
 
     def __init__(self, base, rows, ncols=None):
         # read boundedly and check the shape before converting anything
@@ -1631,7 +1632,12 @@ class Matrix:
 
             sage: matrix(ZZ, [[1, 2], [3, 4]]).base_ring()
             Integer Ring
+            sage: matrix([[QQ['t'].gen(), 1]]).base_ring()
+            Univariate Polynomial Ring in t over Rational Field
         """
+        if self._base is _sa().SR:
+            # (polynomials: over the ring they are of, where that is one ring)
+            return _ring_of_entries(self, True) or (not self._rows or not self._nc) and getattr(self, "_over", None) or self._base
         return self._base
 
     def parent(self):
@@ -1642,7 +1648,9 @@ class Matrix:
             sage: matrix(ZZ, [[1, 2], [3, 4]]).parent()
             Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
         """
-        return MatrixSpace(self._base, self.nrows(), self.ncols())
+        # (_over: the ring of polynomials that change_ring was given)
+        R = getattr(self, "_over", None)
+        return MatrixSpace(R if R is not None and self.base_ring() == R else self._base, self.nrows(), self.ncols())
 
     def nrows(self):
         """The number of rows.
@@ -2077,7 +2085,7 @@ class Matrix:
             raise TypeError("number of rows must be the same, %d != %d" % (self.nrows(), right.nrows()))
         base = self._entry_base(right)
         _shape(self.nrows(), self.ncols() + right.ncols())
-        m = Matrix(base, _in_one_ring([list(r) + list(t) for r, t in zip(self._rows, right._rows)]), self.ncols() + right.ncols())
+        m = Matrix(base, _in_one_ring([list(r) + list(t) for r, t in zip(self._rows, right._rows)], base), self.ncols() + right.ncols())
         if subdivide:
             m._subdiv = ([], [self.ncols()])
         return m
@@ -2110,7 +2118,7 @@ class Matrix:
             raise TypeError("number of columns must be the same, %d != %d" % (self.ncols(), bottom.ncols()))
         base = self._entry_base(bottom)
         _shape(self.nrows() + bottom.nrows(), self.ncols())
-        m = Matrix(base, _in_one_ring([list(r) for r in self._rows] + [list(r) for r in bottom._rows]), self.ncols())
+        m = Matrix(base, _in_one_ring([list(r) for r in self._rows] + [list(r) for r in bottom._rows], base), self.ncols())
         if subdivide:
             m._subdiv = ([self.nrows()], [])
         return m
@@ -2194,7 +2202,8 @@ class Matrix:
             [0.3333333333333333               0.25]
         """
         if getattr(R, "_is_generic_field", False) or _sa_ff_base(R):
-            return matrix(R, self.nrows(), self._nc, [x for r in self._rows for x in r])
+            # (a zero of any ring goes into R: 0/t into QQ[x, y])
+            return matrix(R, self.nrows(), self._nc, [0 if _is_polynomial(x) and not x else x for r in self._rows for x in r])
         if R is _sa().SR:
             return Matrix(R, _inferred_rows(R, self._rows), self._nc)
         if _ffmat()._has_variables(R):
@@ -2763,7 +2772,7 @@ class Matrix:
             raise ValueError("no algorithm '%s'" % (algorithm,))
         if not self.is_square():
             raise ValueError("matrix must be square")
-        P = _ring_of_entries(self) if self._base is _sa().SR else None
+        P = _ring_of_entries(self, True) if self._base is _sa().SR else None
         if P is not None:
             from _sage_ffmat_poly import _entries_charpoly
             return _entries_charpoly(P, self._rows, var)
@@ -3019,7 +3028,7 @@ class Matrix:
         """
         if not extend and isinstance(B, (Matrix, Vector)) or not extend and (_is_ffvector(B) or getattr(B, "_is_ffmatrix", False)):
             P = _ring_of_entries(self)
-            if P is not None:
+            if P is not None or self._base is not _sa().SR and (_of_polynomials(B) or _ffmat()._has_variables(B.base_ring())):
                 from _sage_ffmat_poly import _solve_in_ring
                 return _solve_in_ring(self, B, check, P)
         if self._base is _sa().SR and (isinstance(B, Vector) or _is_ffvector(B) or hasattr(B, "_rows")) and self._mpolys() is not None:
@@ -3031,6 +3040,9 @@ class Matrix:
             X = self._univariate("solve_right", B, check)
             if X is not None:
                 return X
+            if isinstance(B, Vector) or _is_ffvector(B) or hasattr(B, "_rows"):
+                from _sage_ffmat_poly import _refuse_unrelated
+                _refuse_unrelated(self, B)
         if _is_ffvector(B) and _ffmat()._nf_ring(B.base_ring()):
             return _ffmat()._nf()._solve_right(self, B, check)
         if _is_ffvector(B) or getattr(B, "_is_ffmatrix", False):
@@ -5999,18 +6011,26 @@ def _met_entries(rows):
     return [_reduced_numbers(P, r) for r in rows]
 
 
-def _ring_of_entries(M):
-    """The ring of polynomials that has the matrix M's entries, one of them no number, or None."""
-    P = None
+def _ring_of_entries(M, fractions=False):
+    """The ring of polynomials (or of fractions, if these are asked for too) that has the matrix M's entries,
+    one of them no number, or None."""
+    P, rational = None, False
     for r in M._rows:
         for x in r:
-            if _is_polynomial(x):
+            if _is_polynomial(x) or fractions and _ffmat()._has_variables(getattr(x, "parent", int)()):
                 Q = x.parent()
-                if type(Q).__name__ == "_FractionField" or P is not None and Q is not P and Q != P:
+                if type(Q).__name__ == "_FractionField" and not fractions or P is not None and Q is not P and Q != P:
                     return None
                 P = Q
-            elif not isinstance(x, (int, _F)):
+            elif isinstance(x, _F):
+                rational = rational or x.denominator != 1
+            elif not isinstance(x, int):
                 return None
+    if fractions and rational and P is not None:
+        try:
+            P(_F(1, 2))
+        except (TypeError, ValueError, ArithmeticError):
+            return None
     return P
 
 
@@ -6053,9 +6073,11 @@ def _is_reduced(rows):
     return all(rows[k][p] == 0 for i, p in pivots for k in range(i))
 
 
-def _in_one_ring(rows):
+def _in_one_ring(rows, base):
     """rows with their integers and rationals in the ring of their polynomial
     entries, when those are of one ring (3 is -2 beside GF(5)[x, y])."""
+    if base is not _sa().SR:
+        return rows  # (numbers)
     R = None
     for r in rows:
         for x in r:
@@ -6072,6 +6094,42 @@ def _in_one_ring(rows):
         return [[x if _is_polynomial(x) else R(x) for x in r] for r in rows]
     except (TypeError, ValueError, ZeroDivisionError):
         return rows
+
+
+def _polynomials_meet(grid):
+    """Whether among the blocks are polynomials or fractions, or symbolic entries beside a number field."""
+    f = _ffmat()
+    symbolic = field = False
+    for b in itertools.chain(*grid):
+        P = _entry_parent(b)
+        if isinstance(b, Matrix) and P is _sa().SR:
+            if any(_is_polynomial(x) or f._has_variables(getattr(x, "parent", int)()) for x in itertools.chain(*b._rows)):
+                return True
+            symbolic = True
+        elif P is not None and f._has_variables(P):
+            return True
+        symbolic, field = symbolic or P is _sa().SR, field or P is not None and f._nf_ring(P)
+    return bool(symbolic and field)
+
+
+def _joined_blocks(grid, heights, widths):
+    """The blocks joined as augment and stack join two matrices, over the ring where all of them meet (Sage's
+    TypeError where they don't): blocks over QQ[t] and Zmod(6)[s] stood side by side."""
+    def block(b, m, n):
+        if isinstance(b, Matrix) or type(b).__name__ == "FFMatrix":
+            return b
+        if isinstance(b, (int, _F)):
+            return Matrix(_sa().ZZ if _F(b).denominator == 1 else _sa().QQ, [[b if i == j else 0 for j in range(n)] for i in range(m)], n)
+        if _is_polynomial(b) or _ffmat()._has_variables(b.parent()):
+            return Matrix(_sa().SR, [[b if i == j else b.parent()(0) for j in range(n)] for i in range(m)], n)
+        return matrix(b.parent(), m, n, [b if i == j else 0 for i in range(m) for j in range(n)])
+
+    def join(blocks, how):
+        # (in pairs, so that k blocks are not copied k times)
+        while len(blocks) > 1:
+            blocks = [_ffmat()._joined(*blocks[i:i + 2], how) if i + 1 < len(blocks) else blocks[i] for i in range(0, len(blocks), 2)]
+        return blocks[0]
+    return join([join([block(b, m, n) for b, n in zip(r, w)], "augment") for r, m, w in zip(grid, heights, widths)], "stack")
 
 
 def _block(b, nrows, ncols, base):
@@ -6447,6 +6505,11 @@ def block_matrix(*args, **kwds):
         if subdivide:
             total = sum(widths)
     _shape(sum(heights), total)
+    if _polynomials_meet(grid):
+        m = _joined_blocks(grid, heights, row_widths or [widths] * len(grid))
+        if subdivide:
+            m._subdiv = tuple([sum(s[:i]) for i in range(1, len(s))] for s in (heights, widths))
+        return m
     parents = [P for P in (_entry_parent(b) for r in grid for b in r) if P is not None]
     fields = [P for P in parents if _field_base(P)]
     # (a Python float or complex beside blocks or scalars over one floating-point field P (RR, RDF,
@@ -6488,7 +6551,7 @@ def block_matrix(*args, **kwds):
             bs = [_block(b, heights[i], (row_widths[i] if row_widths else widths)[j], base) for j, b in enumerate(r)]
             for t in range(heights[i]):
                 rows.append([x for b in bs for x in b._rows[t]])
-        m = Matrix(base, _in_one_ring(rows), total)
+        m = Matrix(base, _in_one_ring(rows, base), total)
     if subdivide:
         rc, cc, acc = [], [], 0
         for h in heights[:-1]:
@@ -6527,7 +6590,8 @@ def block_diagonal_matrix(*blocks, **kwds):
     if any(map(ff, blocks)):
         # (over a finite or number field: the zero blocks are taken into the blocks' common ring)
         return block_matrix([[b if i == j else 0 for j in range(k)] for i, b in enumerate(blocks)], subdivide=kwds.get("subdivide", True))
-    grid = [[blocks[i] if i == j else Matrix(blocks[i]._base, [[0] * blocks[j].ncols() for _ in range(blocks[i].nrows())], blocks[j].ncols()) for j in range(k)] for i in range(k)]
+    zeros = [_sa().ZZ if b._base is _sa().SR else b._base for b in blocks]
+    grid = [[blocks[i] if i == j else Matrix(zeros[i], [[0] * blocks[j].ncols() for _ in range(blocks[i].nrows())], blocks[j].ncols()) for j in range(k)] for i in range(k)]
     return block_matrix(grid, subdivide=kwds.get("subdivide", True))
 
 
