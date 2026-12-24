@@ -36,8 +36,10 @@ export class Asks {
   cancel(id: string) { const x = this.open.get(id); if (x) { this.open.delete(id); this.over = Date.now(); x.c.abort(); } }
   /** The program is gone: nothing is answered. */
   end() { for (const id of [...this.open.keys()]) this.cancel(id); }
+  /** What it asked for isn't what it would do any more: refused, and it can ask again. */
+  stale(id: string) { const x = this.open.get(id); if (x) { this.cancel(id); x.answer("no", UNASKED.none); } }
   /** The turn is over and its program stays: each is refused, so nothing in it goes on waiting. */
-  refuse() { for (const [id, x] of [...this.open]) { this.cancel(id); x.answer("no", UNASKED.none); } }
+  refuse() { for (const id of [...this.open.keys()]) this.stale(id); }
 }
 
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v : undefined);

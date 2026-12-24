@@ -64,6 +64,10 @@ dialog.use-dlg::backdrop { background: rgba(20,20,15,.3); }
 .use-dlg .use-pick label { display: flex; gap: 10px; align-items: baseline; padding: 6px 0; cursor: pointer; }
 .use-dlg .use-pick input { width: 16px; height: 16px; margin: 0; flex: none; position: relative; top: 2px; accent-color: var(--accent2); }
 .use-dlg .use-pick small { display: block; color: var(--muted); font-size: 13px; }
+.use-dlg .use-row { clear: both; display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+.use-dlg .use-row > .use-at, .use-dlg .use-row > input { flex: 1; min-width: 0; overflow-wrap: anywhere; font: inherit; width: auto; height: auto; top: 0; }
+.use-dlg .use-row > input { padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; }
+dialog.use-dlg [hidden] { display: none !important; }
 .use-dlg .use-note { margin: 0; padding: 8px 0; color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); }
 .use-dlg .use-foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 18px 14px; border-top: 1px solid var(--line); min-height: 34px; }
 .use-dlg .use-new { font: inherit; font-size: 13.5px; padding: 5px 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; cursor: pointer; flex: none; }

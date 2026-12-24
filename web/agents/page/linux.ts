@@ -14,7 +14,7 @@ import { modelPicture } from "../../workspace/model-picture";
 import { fileTools, FILE_TOOLS, type FileToolsDeps } from "../om/file-tools";
 import { PAGE_READ_MAX } from "../om/read-format";
 import { frameRunSide, linuxGrant, RUN_NAMES, runArgs } from "./linux-grant";
-import { ASK, mayUse, MINE, mountsOpen, onMayUse, placesFor } from "./may-use";
+import { ask, mayUse, MINE, mountOf, onMayUse, openMounts, placesFor } from "./may-use";
 import { locations } from "../../workspace/locations";
 import { agentRuns } from "./agent-pane";
 import { personName } from "./account";
@@ -122,8 +122,11 @@ export async function offerLinuxClaude(): Promise<void> {
 }
 
 const HERE = { id: MINE, kind: "browser", caps: { history: true } } as const;
-/** The Cloud volumes mounted in this browser's files, by their folders' names. */
-const mounted = (ws: Pick<Workspace, "list">) => ws.list("/Cloud").then((es) => es.map((e) => e.path.split("/").pop()!), () => [] as string[]);
+/** The Cloud volumes mounted in this browser's files, by their folders' names (throws when that can't be read: not
+ *  knowing which there are isn't having none). */
+const mounted = (ws: Pick<Workspace, "list">) => ws.list("/Cloud").then((es) => es.map((e) => e.path.split("/").pop()!), (e) => { if ((e as { code?: unknown } | null)?.code === "missing") return [] as string[]; throw e; });
+/** What a run's file is in, when that's off for the chat. */
+const placeOf = (chat: string, path: string) => { const vid = mayUse(chat, HERE) === "off" ? null : mountOf(path); return vid ? locations().find((l) => l.id === `cloud:${vid}`)?.label ?? `/Cloud/${vid}` : "My files"; };
 // (the run verbs for the workspace they were made for: made again when the page's workspace is another)
 let linuxRunVerbs: { ws: Workspace; verbs: ReturnType<typeof runVerbsFor> } | null = null;
 /** The run verbs the in-browser agent's tools offer, and no others. */
@@ -132,16 +135,19 @@ const LINUX_RUN_VERBS = new Set(["workspace.run_notebook", "workspace.run_file",
  *  run.context binds it): its result, or { error: { code, message } }. The grant is this browser's files as the person
  *  has them for the chat (may-use.ts), with "May run code", for this page only, and only while that turn runs: `signal`,
  *  aborted when it ends, ends the run at its next step (linux-grant.ts frameRunSide). Files only read, or a mounted
- *  Cloud volume that's off: run on a copy, without what's off, never in the person's own notebook (whose code can read
+ *  Cloud volume that's off: run on a copy, without that volume, never in the person's own notebook (whose code can read
  *  and change them all). */
 async function linuxRun(actor: string, method: string, params: unknown, chat: string, signal: AbortSignal): Promise<unknown> {
   const path = (params as { path?: unknown } | null)?.path;
   const may = () => (typeof path === "string" ? mayUse(chat, HERE, path) : "off");
-  if (may() === "off") return { error: { code: "invalid", message: `My files is off for this chat. ${ASK}` } };
-  const ws = workspace, volumes = ws ? await mounted(ws) : [];
-  const all = mountsOpen(chat, volumes), whole = all && may() === "write";
-  const folders = all || !ws ? ["/"] : (await ws.list("/").catch(() => [])).map((e) => e.path).filter((p) => p !== "/Cloud" && p !== "/Trash");
-  const shutLater = () => (all ? !mountsOpen(chat, volumes) : false);
+  if (may() === "off") return { error: { code: "invalid", message: `${typeof path === "string" ? placeOf(chat, path) : "My files"} is off for this chat. ${ask()}` } };
+  const ws = workspace;
+  let volumes: string[] = [], top: string[] = [];
+  try { if (ws) { volumes = await mounted(ws); top = (await ws.list("/")).map((e) => e.path); } } catch (e) { return { error: { code: "internal", message: `This browser's files couldn't be read, so nothing was run: ${String((e as Error)?.message ?? e)}` } }; }
+  const open = openMounts(chat, volumes), all = open.length === volumes.length, whole = all && may() === "write";
+  const folders = all ? ["/"] : [...top.filter((p) => p !== "/Cloud" && p !== "/Trash"), ...open.map((v) => `/Cloud/${v}`)];
+  // (one it was given that's off since: the run ends)
+  const shutLater = () => openMounts(chat, open).length < open.length;
   return new Promise((resolve) => {
     if (!workspace || !/^agent:(claude|codex)-in-browser$/.test(actor)) return resolve({ error: { code: "missing", message: "The Sagebrush workspace isn't open on the page." } });
     if (!LINUX_RUN_VERBS.has(method) || !(RUN_VERBS as readonly string[]).includes(method)) return resolve({ error: { code: "invalid", message: `no run verb ${method}` } });

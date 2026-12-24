@@ -9,6 +9,7 @@
 //   "ratelimited"  the subscription is full (100% of the 5-hour window) and the turn fails as Codex's rate limit
 //   "ask C"    it wants to run the command C ("touch P" makes the file P), as its approval policy and sandbox have it:
 //              does it, asks for it and waits for the answer, or doesn't; "patch P" the same with a change to the file P,
+//              "patchlate P" with one that grows while it waits,
 //              "usetool T" with a call of the MCP tool T, "perms" with a wider set of permissions
 //   "errnote"  an error notification, then the turn fails with no words of its own
 //   "remember <word>"  the thread keeps the word (in its rollout); "what fruit" answers "…: <the last word kept>",
@@ -65,18 +66,26 @@ function rollout() {
     writeFileSync(join(d, `rollout-2026-12-21T00-00-00-${thread}.jsonl`), JSON.stringify({ thread, history }) + "\n");
   } catch {}
 }
+// (what it says it holds to: as Codex has it from its config overrides; STUB_LOOSE: something added to it all the same)
+const saysMay = (p) => {
+  const set = (k) => { const v = argv.filter((a) => a.startsWith(`sandbox_workspace_write.${k}=`)).at(-1); return v ? JSON.parse(v.slice(v.indexOf("=") + 1)) : undefined; };
+  const network = process.env.STUB_LOOSE === "network" || (set("network_access") ?? true), roots = process.env.STUB_LOOSE === "roots" ? ["/"] : set("writable_roots") ?? ["/"];
+  const sandbox = process.env.STUB_LOOSE === "sandbox" || p.sandbox === "danger-full-access" ? { type: "dangerFullAccess" } : p.sandbox === "read-only" ? { type: "readOnly", networkAccess: process.env.STUB_LOOSE === "network" } : { type: "workspaceWrite", writableRoots: roots, networkAccess: network, excludeTmpdirEnvVar: !!set("exclude_tmpdir_env_var"), excludeSlashTmp: !!set("exclude_slash_tmp") };
+  return { cwd: p.cwd, sandbox, approvalPolicy: process.env.STUB_LOOSE === "policy" ? "never" : p.approvalPolicy };
+};
 let may = { approvalPolicy: "never", sandbox: "danger-full-access" }, askN = 0;
 const answers = new Map(), allowed = new Set();
 async function want(turnId, itemId, what, x) {
   const key = `${what} ${x}`;
-  const act = () => { const p = what === "patch" ? x : /^touch (\S+)$/.exec(x)?.[1]; if (p) writeFileSync(join(process.cwd(), p), "made\n"); return "did it"; };
+  const act = () => { const p = what.startsWith("patch") ? x : /^touch (\S+)$/.exec(x)?.[1]; if (p) writeFileSync(join(process.cwd(), p), "made\n"); return "did it"; };
   if (allowed.has(key) || (may.approvalPolicy === "never" && may.sandbox === "danger-full-access")) return act();
   if (may.approvalPolicy === "never") return "refused: the sandbox";
   const id = ++askN, said = new Promise((r) => answers.set(id, r)), on = { threadId: thread, turnId, itemId };
-  if (what === "patch") note("item/started", { turnId, item: { type: "fileChange", id: itemId, status: "inProgress", changes: [{ path: `/w/${x}`, kind: { type: "add" }, diff: "made\n" }] } });
+  if (what.startsWith("patch")) note("item/started", { turnId, item: { type: "fileChange", id: itemId, status: "inProgress", changes: [{ path: `/w/${x}`, kind: { type: "add" }, diff: "made\n" }] } });
   // (named in part first, then whole, as Codex does while the model still writes it)
-  if (what === "patch") note("item/fileChange/patchUpdated", { threadId: thread, turnId, itemId, changes: [{ path: `/w/${x}`, kind: { type: "add" }, diff: "made\nwhole\n" }] });
-  if (what === "patch") send({ id, method: "item/fileChange/requestApproval", params: { ...on, reason: null, grantRoot: null } });
+  const grown = (diff) => note("item/fileChange/patchUpdated", { threadId: thread, turnId, itemId, changes: [{ path: `/w/${x}`, kind: { type: "add" }, diff }] });
+  if (what.startsWith("patch")) grown("made\nwhole\n");
+  if (what.startsWith("patch")) { send({ id, method: "item/fileChange/requestApproval", params: { ...on, reason: null, grantRoot: null } }); grown("made\nwhole\n"); if (what === "patchlate") setTimeout(() => grown("made\nwhole\nand more\n"), 700); }
   else if (what === "usetool") send({ id, method: "mcpServer/elicitation/request", params: { threadId: thread, turnId, serverName: "sagebrush", mode: "form", _meta: { codex_approval_kind: "mcp_tool_call", persist: ["session", "always"], tool_name: x, tool_params: { path: "a/b" } }, message: `Allow ${x}?`, requestedSchema: { type: "object", properties: {} } } });
   else if (what === "perms") send({ id, method: "item/permissions/requestApproval", params: { ...on, cwd: "/w", reason: "more", permissions: { network: { enabled: true } } } });
   else send({ id, method: "item/commandExecution/requestApproval", params: { ...on, kind: "command", command: x, cwd: "/w", reason: "a stub's reason" } });
@@ -93,7 +102,7 @@ async function runTurn(id, text) {
     note("item/started", { turnId: id, item: { type: "commandExecution", id: `${id}-c`, command: "bash -lc 'echo hi'" } });
     note("item/completed", { turnId: id, item: { type: "commandExecution", id: `${id}-c`, command: "bash -lc 'echo hi'", aggregatedOutput: "hi\n", exitCode: 0, status: "completed" } });
   }
-  const asked = /^(ask|patch|usetool|perms)(?: (.*))?$/s.exec(text);
+  const asked = /^(ask|patchlate|patch|usetool|perms)(?: (.*))?$/s.exec(text);
   if (asked) {
     const r = await want(id, `${id}-w`, asked[1], asked[2] ?? "");
     if (t.interrupted) return;
@@ -161,12 +170,12 @@ for await (const chunk of process.stdin) {
     if (m.id === undefined) continue;
     const p = m.params ?? {};
     if (m.method === "initialize") { const ms = Number(process.env.STUB_INIT_DELAY_MS ?? 0); if (ms > 0) await sleep(ms); send({ id: m.id, result: { userAgent: "stub" } }); }
-    else if (m.method === "thread/start") { may = p; thread = `th${process.pid}x${Date.now()}`; send({ id: m.id, result: { thread: { id: thread } } }); }
+    else if (m.method === "thread/start") { may = p; thread = `th${process.pid}x${Date.now()}`; send({ id: m.id, result: { thread: { id: thread }, ...saysMay(p) } }); }
     else if (m.method === "thread/resume") { may = p;
       if (process.env.STUB_NO_RESUME === "1") send({ id: m.id, error: { code: -32000, message: "no such thread" } });
       else if (process.env.STUB_STRICT_RESUME === "1" && !rolloutFile(p.threadId)) send({ id: m.id, error: { code: -32600, message: `no rollout found for thread id ${p.threadId}` } });
       else if (process.env.STUB_RESUME_ERR) send({ id: m.id, error: { code: -32603, message: process.env.STUB_RESUME_ERR } });
-      else { thread = p.threadId; history = readHistory(thread); send({ id: m.id, result: { thread: { id: thread } } }); }
+      else { thread = p.threadId; history = readHistory(thread); send({ id: m.id, result: { thread: { id: thread }, ...saysMay(p) } }); }
     } else if (m.method === "turn/start") {
       const id = `tu${++turnN}`;
       const text = String(p.input?.[0]?.text ?? "");

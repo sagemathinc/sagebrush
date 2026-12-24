@@ -5,18 +5,31 @@
 //     whole, till the person answers. Everything on a card but its buttons is the agent's or its program's words: text,
 //     never markup, and characters that can't be seen, or turn text around, are shown by their code.
 import { type Approval, type HostChats, type Modes, type ShortApproval } from "../../workspace/hostlink/host-chats";
+import { HIDDEN } from "../../workspace/hostlink/hidden";
 import { choiceList, type HostUse } from "./plus-menu";
 import { state } from "./session";
 import { editor } from "./state";
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
-/** An agent's words with nothing hidden in them. */
-export const bare = (s: string) => s.replace(/[^\P{C}\n\t]|[\u2028\u2029\u115f\u1160\u3164\uffa0]/gu, (c) => `⟨U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}⟩`);
+/** An agent's words with nothing hidden in them: every character that doesn't show, in any script or emoji too (a
+ *  question, hostlink/hidden.ts, leaves those that belong there; here they may be run). */
+const UNSEEN = new RegExp(`${HIDDEN}|\\p{Default_Ignorable_Code_Point}|[^\\P{C}\\n\\t]`, "gu");
+export const bare = (s: string) => s.replace(UNSEEN, (c) => `⟨U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}⟩`);
 
 /** The choices of each part of a mode ("workspace-write/on-request"), the default where nothing is chosen. */
 const partsOf = (m: Modes, mode: string | undefined) => { const ids = mode?.split("/"); return m.parts.map((p, i) => (ids ? p.choices.find((c) => c.id === ids[i]) ?? null : p.choices[0])); };
-/** What the + menu and its sheet need of a chat on a host. `set`: null once it's kept, else why it isn't. */
-export function useOf(o: { modes: Modes; agent: string; mode(): string | undefined; set(mode: string): Promise<string | null> }): HostUse {
+/** The folder an agent on another mode than the default works in: the one chosen for the chat, else the host's (null:
+ *  none there will do). `set`: null once it's kept ("": the host's again), else why it isn't. */
+export type FolderUse = { now(): string | undefined; usual(): string | null; home: string; set(folder: string): Promise<string | null>; list(): Promise<string[]> };
+type Kept = { no: string | null; said: boolean };
+/** the sheet shown: drawn again when what it shows was changed elsewhere */
+let again: (() => void) | null = null;
+export function syncUse() { again?.(); }
+
+/** What the + menu and its sheet need of a chat on a host. `set`: null once it's kept, else why it isn't; `from`: what the
+ *  person was shown as they chose. `saving` is told of each change on its way (a message waits for it), and `before` is
+ *  the one still on its way as the sheet opens. */
+export function useOf(o: { modes: Modes; agent: string; mode(): string | undefined; set(mode: string, from: string): Promise<string | null>; saving(p: Promise<Kept>): void; before(): Promise<unknown> | undefined; folder?: FolderUse }): HostUse {
   const none = o.modes.parts.map((p) => p.choices[0].id).join("/");
   return {
     words: partsOf(o.modes, o.mode()).map((c, i) => (c ? (i ? `${o.modes.parts[i].label.toLowerCase()} ${c.label.toLowerCase()}` : c.label) : "?")).join(", "),
@@ -24,30 +37,79 @@ export function useOf(o: { modes: Modes; agent: string; mode(): string | undefin
       const said = el("p", { className: "use-note" });
       said.setAttribute("role", "status");
       const words = `From its next turn. ${o.agent} keeps to this itself: the host doesn't check it. A command you allow can do anything you can on that host, and use the host's own tools.`;
-      let now = partsOf(o.modes, o.mode()).map((c) => c?.id), busy = false, wants: string | null = null;
+      // (`kept`: what the person sees as the chat's; `now`: with what they choose)
+      let kept = o.mode() ?? "", now: (string | undefined)[] = [], busy = false, wants: string | null = null;
       const lists = o.modes.parts.map((p, i) => choiceList({ name: `mode-${i}`, label: p.label, choices: p.choices.map((c) => ({ value: c.id, label: c.label, about: c.about })), set: (v) => { now[i] = v; void go(); } }));
-      const show = () => lists.forEach((l, i) => l.show(now[i] ?? null));
-      // (one at a time, the last one chosen last; one the host didn't take is shown as it still is)
+      const place = o.folder ? folderRow(o.folder, (f) => keep(() => o.folder!.set(f))) : null;
+      const show = () => { kept = o.mode() ?? ""; now = partsOf(o.modes, o.mode()).map((c) => c?.id); lists.forEach((l, i) => l.show(now[i] ?? null)); place?.show(!!kept); };
+      const free = (on: boolean) => { for (const l of lists) l.el.disabled = !on; };
+      // (one at a time, in the order chosen; what the host doesn't take is shown as it still is)
+      const jobs: (() => Promise<string | null>)[] = [];
+      const drain = async () => {
+        busy = true;
+        said.textContent = "Saving…";
+        const p = (async () => {
+          let no: string | null = null;
+          for (let j; (j = jobs.shift()); ) no = (await j().catch((e) => String(e?.message ?? e))) ?? no;
+          return { no, said: said.isConnected };
+        })();
+        o.saving(p);
+        const { no } = await p;
+        busy = false;
+        show();
+        said.textContent = no === null ? words : `Not changed: ${no}. This is how it is now.`;
+      };
+      const keep = (change: () => Promise<string | null>) => new Promise<string | null>((done) => {
+        jobs.push(async () => { let no: string | null = null; try { no = await change(); } catch (e) { no = String((e as Error)?.message ?? e); } done(no); return no; });
+        if (!busy) void drain();
+      });
       const go = async () => {
         // (a part whose choice this page doesn't know: the other part alone can't be kept)
         if (now.some((x) => x === undefined)) return;
         const m = now.join("/");
         wants = m === none ? "" : m;
-        if (busy) return;
-        busy = true;
-        said.textContent = "Saving…";
-        let no: string | null = null;
-        while (wants !== null) { const w: string = wants; wants = null; no = await o.set(w).catch((e) => String(e?.message ?? e)); }
-        busy = false;
-        said.textContent = no === null ? words : `Not changed: ${no}`;
-        if (no !== null) { now = partsOf(o.modes, o.mode()).map((c) => c?.id); show(); }
+        // (only the last of several is asked for, and none after one the host didn't take)
+        await keep(async () => {
+          if (wants === null) return null;
+          const w = wants, no = (wants = null, await o.set(w, kept));
+          if (no === null) kept = w; else wants = null;
+          return no;
+        });
       };
       said.textContent = words;
       show();
-      into.append(...lists.map((l) => l.el), said);
-      return () => {};
+      into.append(...lists.map((l) => l.el), ...(place ? [place.el] : []), said);
+      const mine = () => { if (!busy && (o.mode() ?? "") !== kept) { show(); said.textContent = "It was changed in another browser. This is how it is now."; } else if (!busy) place?.show(!!kept); };
+      // (one from this sheet as it was open before: shown once it's done)
+      const was = o.before();
+      if (was) { busy = true; free(false); said.textContent = "Saving…"; const on = () => { busy = false; free(true); show(); said.textContent = words; }; void was.then(on, on); }
+      again = mine;
+      return () => { if (again === mine) again = null; };
     },
   };
+}
+
+/** The sheet's folder: said, and another typed or picked from the home folder's. */
+function folderRow(f: FolderUse, set: (folder: string) => Promise<string | null>) {
+  const short = (p: string) => (f.home && p.startsWith(`${f.home}/`) ? `~${p.slice(f.home.length)}` : p);
+  const at = el("span", { className: "use-at" }), change = el("button", { type: "button", className: "use-new", textContent: "Change…" });
+  const input = el("input", { type: "text", spellcheck: false, autocapitalize: "off", autocomplete: "off", placeholder: "~/project" }), names = el("datalist", { id: "use-folders" });
+  input.setAttribute("aria-label", "Its folder");
+  input.setAttribute("list", names.id);
+  const ok = el("button", { type: "submit", className: "use-new", textContent: "Set" }), no = el("button", { type: "button", className: "use-new", textContent: "Cancel" });
+  const shown = el("div", { className: "use-row" }, at, change), form = el("form", { className: "use-row", hidden: true }, input, names, ok, no);
+  const box = el("fieldset", { className: "use-pick use-folder", hidden: true }, el("legend", { textContent: "Its folder" }), shown, form, el("small", { textContent: "It starts there. Not the home folder itself, nor a hidden one." }));
+  const edit = (on: boolean) => { shown.hidden = on; form.hidden = !on; (on ? input : change).focus(); };
+  change.onclick = () => {
+    input.value = short(f.now() ?? f.usual() ?? "");
+    edit(true); input.select();
+    void f.list().then((l) => names.replaceChildren(...l.map((x) => el("option", { value: `~/${x}` }))), () => {});
+  };
+  no.onclick = () => edit(false);
+  // (Escape leaves the box, not the sheet)
+  form.onkeydown = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); edit(false); } };
+  form.onsubmit = async (e) => { e.preventDefault(); if (ok.disabled) return; ok.disabled = true; const why = await set(input.value.trim()); ok.disabled = false; if (why === null) edit(false); else input.focus(); };
+  return { el: box, show(on: boolean) { box.hidden = !on; const p = f.now() ?? f.usual(); at.textContent = p === null ? "None there will do: choose one" : bare(short(p)); } };
 }
 
 /** What the cards need of the page's hosts (host-agents.ts). */

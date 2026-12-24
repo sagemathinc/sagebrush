@@ -12,8 +12,9 @@ import { locations } from "../../workspace/locations";
 
 export type Level = "off" | "read" | "write";
 export const LEVELS: readonly Level[] = ["off", "read", "write"];
-/** `all`: every place, new ones too; else each by its location's id, one not named as `NOT_NAMED` has it. */
-export type Places = { all: Level } | { at: Record<string, Level> };
+/** `all`: every place, new ones too; else each by its location's id; one not named: this browser's files read and
+ *  written, any other read if `others` says so (the classic page's checkbox), else off. */
+export type Places = { all: Level } | { at: Record<string, Level>; others?: "read" };
 /** This browser's files: their location's id. */
 export const MINE = "browser";
 const notNamed = (id: string): Level => (id === MINE ? "write" : "off");
@@ -32,12 +33,12 @@ export function parsePlaces(text: string | null): Places | null {
     if (v?.at && typeof v.at === "object" && !Array.isArray(v.at)) {
       const at: Record<string, Level> = Object.create(null);
       for (const [id, l] of Object.entries(v.at)) at[id] = isLevel(l) ? l : "off";
-      return { at };
+      return { at, ...(v.others === "read" ? { others: "read" as const } : {}) };
     }
   } catch {}
   return { all: "off" };
 }
-export const chosen = (p: Places | null, id: string): Level => (!p ? notNamed(id) : "all" in p ? p.all : p.at[id] ?? notNamed(id));
+export const chosen = (p: Places | null, id: string): Level => (!p ? notNamed(id) : "all" in p ? p.all : p.at[id] ?? (id !== MINE && p.others ? p.others : notNamed(id)));
 
 // (where storage takes nothing, this page's own copy: the choice holds here until the page goes)
 const here = new Map<string, string>(), watchers = new Set<() => void>();
@@ -84,7 +85,7 @@ export function useForNew(chat: string, others: readonly string[]): boolean {
 /** Whether new chats start with what this chat has, for the places there are. */
 export function isForNew(chat: string, known: readonly string[]): boolean {
   const a = placesOf(chat), b = forNew();
-  return (!!a && "all" in a) === (!!b && "all" in b) && [MINE, ...known].every((k) => chosen(a, k) === chosen(b, k));
+  return (!!a && "all" in a) === (!!b && "all" in b) && (!!a && "others" in a) === (!!b && "others" in b) && [MINE, ...known].every((k) => chosen(a, k) === chosen(b, k));
 }
 /** A clone has what its chat has. */
 export function copyPlaces(from: string, to: string) { put(KEY + to, placesOf(from) ?? { at: { [MINE]: notNamed(MINE) } }); }
@@ -100,22 +101,36 @@ const MOUNTS = "/Cloud";
 /** What `chat`'s agents may do with `path` of a place, now. */
 export function mayUse(chat: string, loc: Pick<FileLocation, "id" | "kind" | "caps">, path = "/"): Level {
   const p = placesOf(chat), l = least(canChange(loc) ? "write" : "read", chosen(p, loc.id));
-  const vid = loc.kind === "browser" && path.startsWith(`${MOUNTS}/`) ? path.slice(MOUNTS.length + 1).split("/")[0] : "";
+  const vid = loc.kind === "browser" ? mountOf(path) : null;
   return vid ? least(l, chosen(p, `cloud:${vid}`)) : l;
 }
-/** Whether every Cloud volume mounted in this browser's files may be read (a run of code is given them all, or none). */
-export function mountsOpen(chat: string, volumes: readonly string[]): boolean {
+/** Those of the Cloud volumes mounted in this browser's files that may be read: a run of code is given no other. */
+export function openMounts(chat: string, volumes: readonly string[]): string[] {
   const p = placesOf(chat);
-  return volumes.every((v) => chosen(p, `cloud:${v}`) !== "off");
+  return volumes.filter((v) => chosen(p, `cloud:${v}`) !== "off");
+}
+/** The Cloud volume a path of this browser's files is in, or null. */
+export const mountOf = (path: string): string | null => (path.startsWith(`${MOUNTS}/`) ? path.slice(MOUNTS.length + 1).split("/")[0] || null : null);
+
+/** The classic page's one choice, a checkbox by the message box: the person's hosts and Cloud read too, whichever there
+ *  are and will be, or this browser's files alone (which stay as they are). */
+export function readsOthers(chat: string, known: readonly string[]): boolean {
+  const p = placesOf(chat);
+  return !!p && (("all" in p ? p.all : p.others ?? "off") !== "off" || known.some((k) => k !== MINE && chosen(p, k) !== "off"));
+}
+export function setOthers(chat: string, on: boolean): boolean {
+  const ok = put(KEY + chat, { at: { [MINE]: chosen(placesOf(chat), MINE) }, ...(on ? { others: "read" as const } : {}) });
+  tell();
+  return ok;
 }
 
 /** What an agent is told of a place that isn't open to its chat, or is only read. */
-export const ASK = "Ask the person to allow it: the + under the message box, then \"What it may use\".";
+export const ask = () => (typeof document !== "undefined" && document.body?.classList?.contains("ui-classic") ? "Ask the person to allow it: \"Also read my computers and Cloud\" under the message box." : "Ask the person to allow it: the + under the message box, then \"What it may use\".");
 /** The file tools' side of it, for a chat (om/file-tools.ts FileToolsDeps). */
 export function placesFor(chat: string, all: () => FileLocation[] = locations) {
   return {
     locations: () => all().filter((l) => mayUse(chat, l) !== "off"),
-    closed: () => ({ labels: all().filter((l) => mayUse(chat, l) === "off").map((l) => l.label), how: ASK }),
+    closed: () => ({ labels: all().filter((l) => mayUse(chat, l) === "off").map((l) => l.label), how: ask() }),
     may: (l: FileLocation, path: string) => mayUse(chat, l, path),
   };
 }

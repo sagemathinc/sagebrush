@@ -15,6 +15,7 @@ import { homedir } from "node:os";
 import { basename, delimiter, join, relative, resolve, sep } from "node:path";
 import { Asks, claudeApproval, claudeRules, type Approve } from "./approvals.ts";
 import { claudeModel } from "./claude-models.ts";
+import { heldFolder } from "./folder.ts";
 import { claudeModeArgs } from "./modes.ts";
 import { agentEnv, steerReads, tailOf, toolBody, type Account, type Emit, type Turn } from "./turn.ts";
 import { HIDDEN_TOOLS, toolOutcome, toolWords } from "./tools.ts";
@@ -61,15 +62,15 @@ export function findTranscript(session: string, configDir?: string): string | nu
  *  find any other way. */
 export const projectNote = (kept: string) => `${kept}.project`;
 const PROJECT_RE = /^[A-Za-z0-9-]{1,255}$/;
-/** The host's copy of a transcript, put back where Claude Code looks for it, when it's newer than what's there (a new
- *  account, or a new host restoring the conversation). False when there's nowhere it can go (never a throw). */
-export function placeTranscript(from: string, cwd: string, session: string, configDir?: string): boolean {
+/** A transcript (the host's copy, or Claude Code's from another folder), put where Claude Code looks for it, when it's
+ *  newer than what's there (a new account, another working folder, or a new host restoring the conversation). False when there's nowhere it can go (never a throw). */
+export function placeTranscript(from: string, cwd: string, session: string, configDir?: string, note = projectNote(from)): boolean {
   try {
     let to = transcriptPath(cwd, session, configDir);
     // (a long folder new to this account: the project folder named as where the transcript came from, if that's this
     //  folder's cut name and a hash)
-    if (!to && existsSync(projectNote(from))) {
-      const name = readFileSync(projectNote(from), "utf8").trim(), cut = projectName(cwd).slice(0, PROJECT_NAME_MAX);
+    if (!to && existsSync(note)) {
+      const name = readFileSync(note, "utf8").trim(), cut = projectName(cwd).slice(0, PROJECT_NAME_MAX);
       if (PROJECT_RE.test(name) && name.startsWith(cut + "-")) to = join(configBase(configDir), "projects", name, `${session}.jsonl`);
     }
     if (!to || !existsSync(from)) return false;
@@ -101,8 +102,10 @@ type Proc = {
 };
 
 export type ClaudeOptions = {
-  /** the working folder its conversations run in */
+  /** the working folder its conversations run in; and the one of a conversation on any mode but the default (folder.ts:
+   *  without this, one starts nothing) */
   cwd: string;
+  heldIn?: (chat: string) => string;
   /** the program (programs.ts find()), and folders for its PATH */
   bin: () => string;
   pathDirs?: () => string[];
@@ -202,13 +205,19 @@ export class ClaudeDriver {
     const system = typeof this.o.system === "function" ? this.o.system(chat) : this.o.system;
     // (always an exact model ID: the saved one's line's current model, or the default (claude-models.ts), never an alias
     //  Claude Code resolves on its own, so the model the person sees is the one that runs)
-    const o = this.o.opts?.(chat) ?? {}, model = claudeModel(o.model), opts = `${model}/${o.effort ?? ""}/${o.mode ?? ""}/${system.length}:${Bun.hash(system)}`;
+    const o = this.o.opts?.(chat) ?? {}, cwd = o.mode === undefined ? this.o.cwd : heldFolder(this.o.heldIn, chat);
+    const model = claudeModel(o.model), opts = `${model}/${o.effort ?? ""}/${o.mode ?? ""}/${cwd}/${system.length}:${Bun.hash(system)}`;
     if (have && have.account.id === account.id && have.opts === opts) return have;
     if (have) this.drop(chat);
     // (one this host doesn't know throws: nothing starts)
     const mode = claudeModeArgs(o.mode, this.o.quiet ?? []);
-    const s = this.o.session(chat), cwd = this.o.cwd;
-    if (s.started && this.o.kept) placeTranscript(this.o.kept(chat), cwd, s.id, account.configDir);
+    const s = this.o.session(chat);
+    // (the newest there is: the host's copy, or Claude Code's own, which is in another place when it last ran in another
+    //  folder, and has more than the copy after a turn that was cut short)
+    if (s.started && this.o.kept) {
+      const kept = this.o.kept(chat), at = findTranscript(s.id, account.configDir), age = (f: string) => { try { return statSync(f).mtimeMs; } catch { return -1; } };
+      placeTranscript(at && age(at) > age(kept) ? at : kept, cwd, s.id, account.configDir, projectNote(kept));
+    }
     const args = [
       "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", ...mode,
       "--mcp-config", this.privateFile(chat, "mcp.json", this.o.mcp(chat)),

@@ -571,6 +571,18 @@ ok(cleanResult({ content: [] }).content[0].text === "no answer" && cleanResult({
   for (const bad of ["{", "null", "[]", '{"all":"everything"}', '{"at":[]}', '{"at":{"browser":"admin"}}']) { store.set("sb-may-use:x", bad); ok(M.mayUse("x", mine) === "off" && M.mayUse("x", moon) === "off", `kept as ${bad}: nothing is open`); }
   store.set("sb-may-use:x", '{"at":{"machine:m1":"read"}}');
   ok(of("x") === "write,off,read,off", "a place not named: as if not chosen", of("x"));
+  // (the classic page's checkbox: the others read too, whichever come; and how it stands)
+  const later = { ...moon, id: "machine:new" };
+  store.set("sb-may-use:k", '{"at":{}}');
+  ok(!M.readsOthers("k", ids) && M.setOthers("k", true) && M.readsOthers("k", ids) && of("k") === "write,read,read,read" && M.mayUse("k", later) === "read" && M.mayUse("k", mine, "/Cloud/v9/x") === "read", "the others read: every one, a later one too, none changed", of("k"));
+  M.setPlace("k", "machine:m1", "off", ids);
+  ok(of("k") === "write,read,off,read" && M.mayUse("k", later) === "off", "…one place off after that: a later one is off", of("k"));
+  M.setPlace("k", "browser", "read", ids); M.setOthers("k", false);
+  ok(!M.readsOthers("k", ids) && of("k") === "read,off,off,off", "…unticked: this browser's files alone, as they were", of("k"));
+  store.set("sb-may-use:x", '{"at":{"browser":"write"},"others":"write"}');
+  ok(of("x") === "write,off,off,off", "…and no more than read is ever taken from it", of("x"));
+  M.setPlace("m", "cloud:v1", "read", ids);
+  ok(M.openMounts("m", ["v1", "v2"]).join() === "v1" && M.openMounts("m", []).length === 0, "of the volumes mounted here, those that are open");
   full = true;
   ok(M.setPlace("a", null, "off", ids) === false && of("a") === "off,off,off,off", "storage full: said, and it holds in this page");
 }

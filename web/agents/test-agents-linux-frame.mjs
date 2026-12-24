@@ -193,6 +193,17 @@ try {
   ok("LF-use-volume", r.isError && ASKS.test(r.content[0].text) && !/secret/.test(r.content[0].text), "a Cloud volume in this browser's files, not opened to the chat: refused", r);
   r = await mine("run_file", { path: "/look.py" }, 90000);
   ok("LF-use-run-without", !r.isError && /ran False True/.test(r.content[0].text), "  ...and a run of code isn't given it, though it has the rest", r);
+  await ev(`${REG}.create("/Cloud/v2/look.py", new TextEncoder().encode("import os\\nprint('ran', os.path.exists('/Cloud/v1/s.txt'), os.path.exists('/Cloud/v2/look.py'), os.path.exists('/notes.md'))\\n")).then(() => true)`);
+  await use({ at: { browser: "write", "cloud:v2": "read" } });
+  r = await mine("run_file", { path: "/Cloud/v2/look.py" }, 90000);
+  ok("LF-use-run-volume", !r.isError && /ran False True True/.test(r.content[0].text), "  ...a script in a volume that's open runs, without the one that isn't", r);
+  r = await mine("run_file", { path: "/Cloud/v1/look.py" });
+  ok("LF-use-volume-named", r.isError && /\/Cloud\/v1 is off for this chat/.test(r.content[0].text) && !/My files is off/.test(r.content[0].text) && ASKS.test(r.content[0].text), "  ...one in the other is refused by that volume's name", r);
+  // (which volumes there are can't be read: that isn't having none)
+  await ev(`(window.__ga = IDBObjectStore.prototype.getAll, IDBObjectStore.prototype.getAll = function (q, ...a) { if (typeof q?.lower === "string" && q.lower.startsWith("/Cloud")) throw new DOMException("no storage", "UnknownError"); return window.__ga.call(this, q, ...a); }, true)`);
+  r = await mine("run_file", { path: "/look.py" }, 90000);
+  ok("LF-use-run-unknown", r.isError && /couldn't be read, so nothing was run/.test(r.content[0].text), "the volumes can't be listed: nothing runs, rather than with them all", r);
+  await ev(`(IDBObjectStore.prototype.getAll = window.__ga, true)`);
   await use({ at: { browser: "read" } });
   r = await mine("write", { path: "browser:/no.md", content: "x" });
   ok("LF-use-read", r.isError && /not change them/.test(r.content[0].text) && ASKS.test(r.content[0].text) && (await there("/no.md")) === null, "My files only read, from the next call on: a write refused", r);
@@ -414,6 +425,26 @@ try {
   let again = false;
   for (let i = 0; i < 40 && !again; i++) { await sleep(100); again = await ev(`!window.__same`).catch(() => false); }
   ok("LF-back-unasked", again && dialogs === 0, "left with an agent at work, then Back: loaded afresh, unasked", { again, dialogs });
+  // ---- the classic page: no + menu there, so what else the chat may read is a checkbox by its menus
+  ok("LF-next-no-box", await ev(`!document.querySelector('.lp-wide')`), "the next UI has the + for it, no checkbox");
+  await send("Page.navigate", { url: `${APP}/agents/?speed=20&ui=classic&chat=${chatB}` });
+  await sleep(500); await until(`document.readyState === 'complete' && document.body.classList.contains('ui-classic') && !!document.querySelector('#agent-opts .lp-wide input')`, 30000);
+  ok("LF-classic-box", await ev(`document.querySelector('.lp-wide').innerText.trim() === "Also read my computers and Cloud" && !document.querySelector('.lp-wide input').checked && !!document.querySelector('.lp-wide').getClientRects().length`), "the classic page: the checkbox, off");
+  await until(`!!${REG}`, 20000);
+  await say("classic");
+  await until(`!!document.querySelector('.lp-panel iframe')`); F = await frameSession(); await fUntil(`__f.seen.some((m) => m.turn)`);
+  const tc = JSON.parse(await fe(`JSON.stringify(__f.seen)`)).find((m) => m.turn).turn, vol = () => call({ chat: tc.chat, actor: `agent:${tc.agent}-in-browser`, name: "read", args: { path: "browser:/Cloud/v1/s.txt" } });
+  r = await vol();
+  ok("LF-classic-off", r.isError && /"Also read my computers and Cloud" under the message box/.test(r.content[0].text) && !/secret/.test(r.content[0].text), "  ...a volume refused, the checkbox named", r);
+  await press(".lp-wide input");
+  r = await vol();
+  ok("LF-classic-on", !r.isError && /volume secret/.test(r.content[0].text) && await ev(`document.querySelector('.lp-wide input').checked`), "  ...ticked: read, from the next call on", r);
+  r = await call({ chat: tc.chat, actor: `agent:${tc.agent}-in-browser`, name: "write", args: { path: "browser:/Cloud/v1/n.txt", content: "x" } });
+  ok("LF-classic-read-only", r.isError, "  ...never changed", r);
+  await press(".lp-wide input");
+  r = await vol();
+  ok("LF-classic-off-again", r.isError && !/secret/.test(r.content[0].text), "  ...unticked: refused again", r);
+  await fe(`(__f.send({ event: { turn: ${tc.id}, draft: { type: "turn_finished", outcome: "completed" } } }), true)`);
   ok("LF-no-exceptions", exceptions.length === 0, "no page exceptions", exceptions);
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
   code = fails ? 1 : 0;

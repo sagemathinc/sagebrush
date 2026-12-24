@@ -1,7 +1,7 @@
 // A conversation's event log. The host is its only writer, and numbers every event (seq, from 1, never reused); a
 // client keeps its own copy and asks for "everything after N", and nothing is ever edited in place, so catching up
 // costs only what's new. On disk, per conversation (a folder named by its id):
-//   meta.json             what the conversation is: a versioned state file (state-file.ts, CHAT_META)
+//   meta.json             what the conversation is: a versioned state file (state-file.ts, CHAT_META, CHAT_META_HELD)
 //   live.jsonl            the events since the last closed chunk, one JSON object per line, appended
 //   chunks/<a>-<b>.jsonl  closed chunks of events a..b, never changed again (Cloud keeps them as they close)
 // An event is {seq, t, method, params}: "chat.message" (a message, the person's or an agent's; one that starts a turn of
@@ -26,6 +26,10 @@ export type ChatMeta = {
   model?: string; effort?: string;
   /** what its agent may do without asking (agents/modes.ts); none: everything, as its program's default here */
   mode?: string;
+  /** the folder the person chose for it to work in while it's on such a mode (agents/folder.ts); none: the host's */
+  folder?: string;
+  /** it's held back, on an agent that has no modes: the next agent that has them gets one that asks */
+  held?: true;
   /** the same choices as they were for the agents it isn't on now: back on one, they're its own again */
   others?: Partial<Record<ChatAgent, { model?: string; effort?: string; mode?: string }>>;
   /** what its agent last asked the person, as a host before questions had ids kept it (questions.ts works them out from
@@ -55,6 +59,8 @@ const isMeta = (m: any): m is ChatMeta => !!m && typeof m === "object"
   && (m.mode === undefined || (typeof m.mode === "string" && OPT_RE.test(m.mode)))
   && (m.others === undefined || (typeof m.others === "object" && m.others !== null && Object.entries(m.others).every(([a, c]: [string, any]) => (CHAT_AGENTS as readonly string[]).includes(a) && !!c && typeof c === "object"
     && [c.model, c.effort, c.mode].every((v) => v === undefined || (typeof v === "string" && OPT_RE.test(v))))))
+  && (m.folder === undefined || (typeof m.folder === "string" && m.folder.length > 0 && m.folder.length <= 1024))
+  && (m.held === undefined || m.held === true)
   && (m.asking === undefined || (typeof m.asking === "string" && m.asking.length <= 4000));
 
 export const CHAT_META: StateFormat<ChatMeta | null> = {
@@ -63,6 +69,16 @@ export const CHAT_META: StateFormat<ChatMeta | null> = {
   initial: () => null,
   check(d) { if (!isMeta(d)) throw new Error("a conversation's meta"); return d; },
 };
+/** The same, of a conversation whose agent may not do everything (or one of its agents mayn't): a later version, so a
+ *  host put back to one from before modes leaves it closed (it says to upgrade), rather than run it without its limits.
+ *  One no longer held back is written as version 1 again. */
+const CHAT_META_HELD: StateFormat<ChatMeta | null> = { ...CHAT_META, version: 2 };
+const isHeld = (m: ChatMeta) => m.mode !== undefined || m.held === true || Object.values(m.others ?? {}).some((c) => c?.mode !== undefined);
+export function readMeta(path: string): ChatMeta | null {
+  let v: unknown;
+  try { v = JSON.parse(readFileSync(path, "utf8"))?.v; } catch {}
+  return readState(path, v === 2 ? CHAT_META_HELD : CHAT_META);
+}
 export const validOption = (s: string) => OPT_RE.test(s);
 
 const chunkName = /^(\d{12})-(\d{12})\.jsonl$/;
@@ -87,7 +103,7 @@ export class ConversationLog {
     mkdirSync(join(dir, "chunks"), { recursive: true, mode: 0o700 });
     if (meta) { this.meta = meta; this.saveMeta(); }
     else {
-      const m = readState(join(dir, "meta.json"), CHAT_META);
+      const m = readMeta(join(dir, "meta.json"));
       if (!m) throw new Error(`${dir}: no conversation here`);
       if (m.log > LOG_FORMAT) throw new Error(`${dir}: its log was written by a newer host (format ${m.log}; this host reads up to ${LOG_FORMAT}): upgrade this host`);
       this.meta = m;
@@ -134,7 +150,7 @@ export class ConversationLog {
   }
 
   /** Write the meta (or `next`, which becomes the meta only once it's on disk). */
-  saveMeta(next: ChatMeta = this.meta) { writeState(join(this.dir, "meta.json"), CHAT_META, next); this.meta = next; }
+  saveMeta(next: ChatMeta = this.meta) { writeState(join(this.dir, "meta.json"), isHeld(next) ? CHAT_META_HELD : CHAT_META, next); this.meta = next; }
 
   /** A new event: numbered, and on disk before anyone hears of it; with `sync` (messages and receipts, what a restart
    *  recovers from), synced to the disk too before this returns. */

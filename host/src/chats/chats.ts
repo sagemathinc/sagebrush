@@ -27,7 +27,8 @@ import { join } from "node:path";
 import { ClaudeDriver, type ClaudeOptions } from "../agents/claude.ts";
 import { CLAUDE_MODELS, claudeLine, claudeModel } from "../agents/claude-models.ts";
 import type { Allowed, Approval } from "../agents/approvals.ts";
-import { carried, modeOf } from "../agents/modes.ts";
+import type { Folders } from "../agents/folder.ts";
+import { carried, knowsMode, modeOf } from "../agents/modes.ts";
 import { CodexDriver, type CodexOptions } from "../agents/codex.ts";
 import { OPEN_MODEL_ID_RE } from "../agents/openmodel/models.ts";
 import type { ChatAgent } from "../agents/programs.ts";
@@ -47,8 +48,10 @@ export type ChatsOptions = {
   /** the host's chats folder */
   dir: string;
   /** the drivers' options, but for what each conversation gives (its session, its thread, its choices) */
-  claude: Omit<ClaudeOptions, "session" | "started" | "opts" | "approve">;
-  codex: Omit<CodexOptions, "thread" | "setThread" | "opts" | "approve">;
+  claude: Omit<ClaudeOptions, "session" | "started" | "opts" | "approve" | "heldIn">;
+  codex: Omit<CodexOptions, "thread" | "setThread" | "opts" | "approve" | "heldIn" | "temps">;
+  /** where an agent on any mode but its default works (agents/folder.ts); none: no such mode can be used here */
+  folders?: Folders;
   /** the open models' driver's options (openmodel/driver.ts), but for each conversation's folder and choices; none:
    *  this host has no open models (a conversation on "open" says so) */
   open?: Omit<OpenModelOptions, "dir" | "opts">;
@@ -111,7 +114,7 @@ export class Chats {
   /** the event being written is a receipt whose questions were seen to when it was owed */
   private applied = false;
   /** the choices a running turn started with (a change applies from the next turn, never to one under way) */
-  private turnOpts = new Map<string, { model?: string; effort?: string; mode?: string }>();
+  private turnOpts = new Map<string, { model?: string; effort?: string; mode?: string; folder?: string }>();
   /** what each conversation's agent waits for the person to allow, in the order asked: only here, never on disk (its
    *  program waits; one that stops, with the host or without, asks again if it still wants it) */
   private approvals = new Map<string, Map<string, Approval & { at: number; answer(r: Allowed): void }>>();
@@ -128,6 +131,7 @@ export class Chats {
       started: (chat) => { const l = this.logs.get(chat); if (l && !l.meta.started) { l.meta.started = true; l.saveMeta(); } },
       opts: (chat) => this.optsOf(chat),
       approve: (chat, a, gone) => this.wantsApproval(chat, a, gone),
+      heldIn: (chat) => this.heldIn(chat)!,
     });
     this.codex = new CodexDriver({
       ...o.codex,
@@ -135,6 +139,8 @@ export class Chats {
       setThread: (chat, thread) => { const l = this.logs.get(chat); if (l && l.meta.thread !== thread) { l.meta.thread = thread; l.saveMeta(); } },
       opts: (chat) => this.optsOf(chat),
       approve: (chat, a, gone) => this.wantsApproval(chat, a, gone),
+      heldIn: (chat) => this.heldIn(chat)!,
+      temps: () => o.folders?.temps() ?? { slashTmp: false, tmpdir: false },
     });
     this.openModels = o.open ? new OpenModelDriver({ ...o.open, dir: (chat) => join(o.dir, chat), opts: (chat) => this.optsOf(chat) }) : null;
     for (const name of readdirSync(o.dir)) {
@@ -266,7 +272,16 @@ export class Chats {
     const o = this.turnOpts.get(chat);
     if (o) return { ...o };
     const m = this.logs.get(chat)?.meta;
-    return { model: m ? modelOf(m) : undefined, effort: m?.effort, mode: m?.mode };
+    return { model: m ? modelOf(m) : undefined, effort: m?.effort, mode: m?.mode, folder: m?.folder };
+  }
+  get folders(): Folders | null { return this.o.folders ?? null; }
+  /** The folder a conversation's agent works in while it's on a mode that isn't the default, looked at now (throws if none
+   *  will do); null on the default: the host's working folder. */
+  heldIn(chat: string): string | null {
+    const o = this.optsOf(chat);
+    if (o.mode === undefined) return null;
+    if (!this.o.folders) throw new Error("this host has no folder for a conversation that may not do everything");
+    return this.o.folders.at(o.folder);
   }
 
   /** Its agent waits for the person to allow something: until they answer, or it no longer waits. */
@@ -335,8 +350,9 @@ export class Chats {
   /** The person's choices for a conversation: a title, a model, a thinking level, what its agent may do ("" clears one). Takes effect at the
    *  next turn (the agent's process restarts on the same session for a new model). A Claude conversation's model is
    *  kept as its exact ID: its line's current one (an alias or an older ID chosen counts as its line's); one naming no
-   *  Claude line is refused. */
-  set(id: string, c: { title?: string; model?: string; effort?: string; mode?: string; agent?: ChatAgent }) {
+   *  Claude line is refused. `from`: the mode the person was shown as they chose another: if it's no longer that one
+   *  (changed in another browser), nothing is changed. `folder`: where it works on such a mode, checked now and at each start. */
+  set(id: string, c: { title?: string; model?: string; effort?: string; mode?: string; from?: string; folder?: string; agent?: ChatAgent }) {
     if (c.agent === "open" && !this.openModels) throw new Error("this host has no open models");
     const l = this.logs.get(id);
     if (!l) return false;
@@ -352,23 +368,32 @@ export class Chats {
     }
     if (claude && c.model && !claudeName) throw new Error(`model: one of ${CLAUDE_MODELS.map((m) => m.id).join(", ")}`);
     const mode = c.mode === undefined ? undefined : modeOf(c.agent ?? was, c.mode);
+    if (c.mode !== undefined && c.from !== undefined && ![c.from, mode ?? ""].includes(l.meta.mode ?? "")) throw new Error("it was changed in another browser meanwhile");
+    if (c.folder && !this.o.folders) throw new Error("folder: this host has none to choose");
+    const folder = c.folder ? this.o.folders!.check(c.folder) : undefined;
+    // (there must be a folder to keep it to)
+    if (mode) { if (!this.o.folders) throw new Error("mode: this host has no folder to keep an agent to"); this.o.folders.at(folder ?? (c.folder === "" ? undefined : l.meta.folder)); }
     if (swap && this.running.has(id)) throw new Error("a turn is running: interrupt it, or wait, before changing the agent");
     const next: ChatMeta = { ...l.meta };
     // (a model or a thinking level is one agent's: it stays with that agent, and the new one has its own as it was last
     //  on it, or none, its default)
     if (swap) {
-      const mine = { ...(next.model ? { model: next.model } : {}), ...(next.effort ? { effort: next.effort } : {}), ...(next.mode ? { mode: next.mode } : {}) };
+      const mine = { ...(next.model ? { model: next.model } : {}), ...(next.effort ? { effort: next.effort } : {}) };
       // (an older host kept one model for whichever agent: a model that names another agent's is that one's, unless it has
       //  its own)
       const of = next.model ? agentOf(next.model) : was, all = { ...next.others };
       if (of === was) delete all[was];
       if (Object.keys(mine).length && !all[of]) all[of] = mine;
-      const { [c.agent!]: theirs, ...others } = all;
-      const had = next.mode;
-      delete next.model; delete next.effort; delete next.mode;
+      // (a mode is the agent's it was chosen for, whatever its model is called)
+      const { mode: _, ...rest } = all[was] ?? {}, own = { ...rest, ...(next.mode ? { mode: next.mode } : {}) };
+      if (Object.keys(own).length) all[was] = own; else delete all[was];
+      const { [c.agent!]: theirs, ...others } = all, had = next.mode !== undefined || next.held === true;
+      delete next.model; delete next.effort; delete next.mode; delete next.held;
       Object.assign(next, theirs);
-      // (a conversation held back stays so: with no mode of its own there, the new agent gets one that asks)
-      if (!next.mode) { const m = carried(c.agent!, had); if (m) next.mode = m; }
+      if (next.mode && !knowsMode(c.agent!, next.mode)) delete next.mode;
+      // (a conversation held back stays so till the person chooses: with no mode of its own there, the new agent gets one
+      //  that asks; and one that has no modes notes it, for the agent after it)
+      if (!next.mode && (had || theirs?.mode)) { const m = carried(c.agent!); if (m) next.mode = m; else next.held = true; }
       if (Object.keys(others).length) next.others = others; else delete next.others;
     }
     for (const k of ["model", "effort"] as const) {
@@ -377,6 +402,7 @@ export class Chats {
       else next[k] = k === "model" && claude ? claudeModel(c[k]) : c[k];
     }
     if (c.mode !== undefined) { if (mode) next.mode = mode; else delete next.mode; }
+    if (c.folder !== undefined) { if (folder) next.folder = folder; else delete next.folder; }
     if (c.title !== undefined) next.title = c.title.slice(0, 200);
     if (swap) next.agent = c.agent!;
     l.saveMeta(next);
@@ -606,7 +632,7 @@ export class Chats {
       catch (e) { notGiven(); throw e; }
     };
     const account = this.o.account?.(l.meta) ?? { id: "default" };
-    this.turnOpts.set(chat, { model: modelOf(l.meta), effort: l.meta.effort, mode: l.meta.mode });
+    this.turnOpts.set(chat, { model: modelOf(l.meta), effort: l.meta.effort, mode: l.meta.mode, folder: l.meta.folder });
     // (each message with what was open beside the chat when it was sent: its own note after it; memory; and the
     //  questions closed without an answer. Made again if the agent turns out to have lost its conversation)
     const qs = this.questions.get(chat)!, tell = dismissedNote(qs.toTell(msgs.map((x) => x.id)));

@@ -5,13 +5,15 @@
 // the person's own press; a new chat's choice made before its first message runs; a host from before modes.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-may.mjs
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 import { startHost } from "../../host/src/main.ts";
 import { VerbTable } from "../../host/src/verbs.ts";
+import { HIDDEN } from "../workspace/hostlink/hidden.ts";
+import { HIDDEN_SRC } from "./window/window.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -108,6 +110,17 @@ try {
   const card = (n = 1) => `#host-approvals .apq:nth-child(${n})`, button = (label, n = 1) => ev(`([...document.querySelectorAll('${card(n)} button')].forEach((b) => b.classList.toggle("t-it", b.textContent === ${JSON.stringify(label)})), true)`).then(() => `${card(n)} .t-it`);
   const answer = async (label, n = 1, clicks = 1) => press(await button(label, n), clicks);
 
+  /** The person types a message and sends it. */
+  const type = async (t) => {
+    const at0 = await post("#editor .mb"); for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, ...at0, button: "left", clickCount: 1 });
+    await send("Input.insertText", { text: t }); await sleep(60);
+  };
+  const enter = async () => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 8 }); };
+  const box = () => ev(`(document.querySelector("#editor .mb")?.innerText ?? "").trim()`);
+  /** One of the host's calls held till let go. */
+  const hold = (name, then) => { let free; const p = new Promise((r) => (free = r)); at[name] = async (...a) => { await p; return then?.(...a); }; return () => { free(); }; };
+  const sentTo = (id) => H.chats.get(id).after(0, 100000, 1 << 30).filter((e) => e.method === "chat.message").length;
+
   await go(`${origin}/agents/?speed=20#${H.transport.pairing().query}`);
   await pairUp();
   await until(`!!document.querySelector('#threads .thread[data-thread="${A}"]')`, 10000);
@@ -125,6 +138,21 @@ try {
   await press(`dialog.use-dlg input[value="plan"]`);
   ok("HM-refused", await seen(`/Not changed: the disk is full/.test(${text("dialog.use-dlg")})`) && (await chosen()) === "default" && modeOf(A) === "default", "not taken by the host: said, and shown as it still is", await ev(text("dialog.use-dlg")));
   delete at["chat.set"];
+  ok("HM-folder", /Its folder\s+~\/work\s+Change…/.test(await ev(text("dialog.use-dlg"))), "in such a mode it works in a folder, said", await ev(text("dialog.use-dlg .use-folder")));
+  mkdirSync(join(home, "proj"));
+  const folder = async (v) => { if (await ev(`document.querySelector(".use-folder form").hidden`)) await press(".use-folder .use-row button"); await ev(`(document.querySelector(".use-folder input").select(), true)`); await send("Input.insertText", { text: v }); await press(".use-folder button[type=submit]"); await until(`!/Saving/.test(${text("dialog.use-dlg")})`, 8000); };
+  await folder("~");
+  ok("HM-folder-home", /Not changed: folder: not ~: it is the home folder/.test(await ev(text("dialog.use-dlg"))) && H.chats.get(A).meta.folder === undefined, "the home folder won't do: said why", await ev(text("dialog.use-dlg")));
+  ok("HM-folder-names", await seen(`[...document.querySelectorAll("#use-folders option")].some((o) => o.value === "~/proj") && ![...document.querySelectorAll("#use-folders option")].some((o) => /~\\/\\./.test(o.value))`), "the home folder's folders are offered, no hidden one", await ev(`document.querySelector("#use-folders").innerHTML`));
+  await folder("~/proj");
+  ok("HM-folder-set", H.chats.get(A).meta.folder === realpathSync(join(home, "proj")) && /Its folder\s+~\/proj\s+Change…/.test(await ev(text("dialog.use-dlg"))) && modeOf(A) === "default", "another chosen: kept, and shown", [H.chats.get(A).meta, await ev(text("dialog.use-dlg .use-folder"))]);
+  await press(".use-folder .use-row button"); for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  ok("HM-folder-esc", await ev(`!!document.querySelector("dialog.use-dlg[open]") && document.querySelector(".use-folder form").hidden`), "Escape leaves the box, not the sheet");
+  H.chats.set(A, { folder: "" });
+  ok("HM-folder-elsewhere", await seen(`/~\\/work/.test(${text(".use-folder")})`, 4000), "changed in another browser: the open sheet follows", await ev(text(".use-folder")));
+  await pick("bypassPermissions");
+  ok("HM-folder-none", modeOf(A) === undefined && await ev(`document.querySelector(".use-folder").getClientRects().length === 0`), "with everything allowed there's no such folder to say");
+  await pick("default");
   await shut();
   ok("HM-words", (await menu())?.[1] === "What it may do… | Manual", "the menu says it");
   await press("#attach-add");
@@ -151,6 +179,37 @@ try {
   say(A, "ask touch three"); await until(`!!document.querySelector("#host-approvals .apq")`); await answer("Allow for this chat"); await idle(A);
   say(A, "ask touch three"); ok("HM-chat", await idle(A) && made("three") && await ev(`!document.querySelector("#host-approvals")`), "allowed for this chat: not asked again");
 
+  // ---- a message never goes before the choice it was sent after
+  await idle(A); await sheet();
+  let free = hold("chat.list");
+  await press(`dialog.use-dlg input[value="acceptEdits"]`); for (let i = 0; i < 100 && modeOf(A) !== "acceptEdits"; i++) await sleep(25);
+  await press(`dialog.use-dlg input[value="plan"]`); await press(`dialog.use-dlg input[value="default"]`); await click("dialog.use-dlg .use-x");
+  let n0 = sentTo(A);
+  await type("ask touch order"); await enter(); await sleep(700);
+  ok("HM-order-waits", modeOf(A) === "acceptEdits" && sentTo(A) === n0 && !H.chats.isRunning(A), "chosen twice, the first still on its way: the message waits", [modeOf(A), sentTo(A), n0]);
+  free(); delete at["chat.list"]; await waits(A);
+  ok("HM-order", modeOf(A) === "default" && sentTo(A) === n0 + 1 && !made("order") && H.chats.openApprovals(A).length === 1, "…and runs in what was chosen last: it asks", [modeOf(A), sentTo(A), n0]);
+  H.chats.interrupt(A); await idle(A);
+  // (one that isn't kept: the message comes back, and nothing ran)
+  H.chats.set(A, { mode: "" }); await sleep(300); await sheet();
+  free = hold("chat.set", () => ({ error: { code: -32000, message: "the disk is full" } }));
+  await press(`dialog.use-dlg input[value="default"]`); await click("dialog.use-dlg .use-x");
+  n0 = sentTo(A); await type("ask touch lost"); await enter(); await sleep(500);
+  ok("HM-unkept-waits", sentTo(A) === n0 && !made("lost"), "the choice not kept yet: the message waits");
+  free();
+  ok("HM-unkept", await seen(`/Not sent: what its agent may do couldn't be changed \\(the disk is full\\)/.test(document.body.innerText)`, 5000) && await seen(`/ask touch lost/.test(document.querySelector("#editor").innerText)`, 3000) && sentTo(A) === n0 && !made("lost") && modeOf(A) === undefined, "…the host didn't take it: said, the message back in its box, nothing run", [await box(), sentTo(A), n0]);
+  // (nor one said, and only later sent for: the sheet was closed before the answer)
+  free = hold("chat.set", () => ({ error: { code: -32000, message: "the disk is full" } }));
+  await sheet(); await press(`dialog.use-dlg input[value="default"]`); await click("dialog.use-dlg .use-x"); await sleep(100);
+  await sheet(); ok("HM-reopened", await ev(`/Saving/.test(${text("dialog.use-dlg")}) && [...document.querySelectorAll("dialog.use-dlg .use-pick:not(.use-folder)")].every((f) => f.disabled)`), "the sheet opened again meanwhile: it waits too");
+  free(); await until(`!document.querySelector("dialog.use-dlg .use-pick").disabled`, 5000);
+  ok("HM-reopened-shows", (await chosen()) === "bypassPermissions", "…then shows what the chat has"); await shut();
+  await ev(`(document.querySelectorAll(".toast, #toast").forEach((t) => (t.textContent = "")), true)`); await press("#editor .mb"); await enter();
+  ok("HM-unkept-later", await seen(`/Not sent: what its agent may do/.test(document.body.innerText)`, 5000) && sentTo(A) === n0 && !made("lost"), "sent after a choice that wasn't kept: held once");
+  delete at["chat.set"]; await until(`/ask touch lost/.test(document.querySelector("#editor").innerText)`, 5000); await press("#editor .mb"); await enter();
+  ok("HM-unkept-again", await (async () => { for (let i = 0; i < 200 && !made("lost"); i++) await sleep(25); return made("lost"); })() && sentTo(A) === n0 + 1, "sent again, knowing: it goes"); await idle(A);
+  await sheet(); await pick("default"); await shut();
+
   // (several, and a double press: the second of it is on the next card)
   say(A, "askhold touch h"); await waits(A, 3); await until(`document.querySelectorAll("#host-approvals .apq").length === 3`);
   let spot = await (async () => { const q = await button("Allow once"); await ev(`(document.querySelector('${q}').scrollIntoView({ block: "nearest" }), true)`); await sleep(500); return post(q); })();
@@ -172,10 +231,11 @@ try {
   ok("HM-stop", await seen(`!document.querySelector("#host-approvals")`) && !made("h3"), "stopped: withdrawn");
 
   // (the agent's words are text, and hide nothing)
-  const nasty = `echo <img src=x onerror="window.pwned=1">\u202e hidden\u200b\n${"\n".repeat(30)}rm -rf important`;
+  ok("HM-hidden-list", HIDDEN.toLowerCase() === `[${HIDDEN_SRC}\\u2028\\u2029]`.toLowerCase(), "what doesn't show is the one list the page's windows have", [HIDDEN, HIDDEN_SRC]);
+  const nasty = `echo <img src=x onerror="window.pwned=1">\u202e hidden\u200b\u034f\ufe0f\u180b\u2800\u{e0100}\u17b4\n${"\n".repeat(30)}rm -rf important`;
   say(A, `ask ${nasty}`); await until(`!!document.querySelector("#host-approvals .apq")`);
   const t = await ev(`document.querySelector("#host-approvals pre").textContent`), sc = await ev(`(() => { const p = document.querySelector("#host-approvals pre"); return p.scrollHeight > p.clientHeight; })()`);
-  ok("HM-text", t.includes("<img src=x") && t.includes("⟨U+202E⟩ hidden⟨U+200B⟩") && t.endsWith("rm -rf important") && !(await ev(`!!window.pwned || !!document.querySelector("#host-approvals img")`)), "text, never markup; what can't be seen is shown; nothing cut", t);
+  ok("HM-text", t.includes("<img src=x") && t.includes("⟨U+202E⟩ hidden⟨U+200B⟩⟨U+034F⟩⟨U+FE0F⟩⟨U+180B⟩⟨U+2800⟩⟨U+E0100⟩⟨U+17B4⟩") && t.endsWith("rm -rf important") && !(await ev(`!!window.pwned || !!document.querySelector("#host-approvals img")`)), "text, never markup; what can't be seen is shown; nothing cut", t);
   ok("HM-long", sc && /32 lines, \d+ characters: scroll to read it all/.test((await cards())[0]), "one with more below says so", await cards());
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 780, deviceScaleFactor: 2, mobile: true }); await sleep(400);
   const fit = await ev(`(() => { const r = document.querySelector("#host-approvals").getBoundingClientRect(), e = document.querySelector("#editor").getBoundingClientRect(); return { allow: document.querySelector("#host-approvals .primary").getBoundingClientRect().bottom, bottom: r.bottom, left: r.left, right: r.right, top: r.top, editor: e.bottom, wide: document.documentElement.scrollWidth }; })()`);
@@ -199,6 +259,20 @@ try {
   say(B, "ask touch q"); await until(`!!document.querySelector("#host-approvals .apq")`);
   ok("HM-codex-where", /touch q\s+in \/w\s/.test((await cards())[0]), "a command whose request says its folder: shown", await cards());
   await answer("Deny"); await idle(B);
+  say(B, "usetool we\u034fird\ufe0f"); await until(`!!document.querySelector("#host-approvals .apq")`);
+  ok("HM-hidden-names", /asks to use we⟨U\+034F⟩ird⟨U\+FE0F⟩ \(sagebrush\)/.test((await cards())[0]) && /covers: we⟨U\+034F⟩ird⟨U\+FE0F⟩, whatever/.test((await cards())[0]), "a tool's name with what can't be seen in it: written out, in what it asks and in what allowing it covers", await cards());
+  await answer("Deny"); await idle(B);
+  say(B, "patchlate late"); await until(`!!document.querySelector("#host-approvals .apq")`);
+  ok("HM-late-changes", await seen(`!document.querySelector("#host-approvals")`, 5000) && await idle(B) && !made("late"), "its changes grew while the card was shown: the card goes, nothing done");
+  // (changed elsewhere, as the person chooses from what they were shown: not mixed with it)
+  await sheet();
+  H.chats.set(B, { mode: "workspace-write/untrusted" });
+  ok("HM-follows", await seen(`[...document.querySelectorAll("dialog.use-dlg input[type=radio]:checked")].map((i) => i.value).join("/") === "workspace-write/untrusted"`, 4000) && /It was changed in another browser/.test(await ev(text("dialog.use-dlg"))), "changed in another browser: the open sheet shows it", await chosen());
+  H.chats.set(B, { mode: "" }); await seen(`document.querySelector('dialog.use-dlg input[value="danger-full-access"]').checked`, 4000);
+  at["chat.set"] = () => { delete at["chat.set"]; H.chats.set(B, { mode: "read-only/on-request" }); };
+  await press(`dialog.use-dlg input[value="untrusted"]`);
+  ok("HM-stale", await seen(`/Not changed: it was changed in another browser meanwhile\\. This is how it is now\\./.test(${text("dialog.use-dlg")})`, 8000) && modeOf(B) === "read-only/on-request" && (await chosen()) === "read-only/on-request", "…just before the choice came: not overwritten, and shown as it is", [modeOf(B), await chosen(), await ev(text("dialog.use-dlg"))]);
+  await shut();
   await showChat(O); await ev(`(HTMLInputElement.prototype.click = function () { window.picked = (window.picked ?? 0) + 1; }, true)`);
   ok("HM-open", (await menu()) === null && (await ev(`window.picked`)) === 1, "an open model's chat has none here: + attaches at once");
 
@@ -213,13 +287,16 @@ try {
   await agent("codex"); const lx = await menu(); await press("#attach-add");
   ok("HM-new-agent", lx?.[1] === "What it may do… | Workspace write, approvals on request", "its agent changed: one of the new agent's that asks, never everything", lx);
   await agent("claude"); await sheet(); await pick("default"); await shut();
-  const at0 = await post("#editor .mb"); for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, ...at0, button: "left", clickCount: 1 });
-  await send("Input.insertText", { text: "ask touch fresh" }); await sleep(60);
-  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 8 });
+  await sheet(); await folder("~/proj"); await shut();
+  await type("ask touch fresh"); await enter();
   ok("HM-new-asks", await seen(`!!document.querySelector("#host-approvals .apq")`, 15000) && !made("fresh"), "its first message already runs in it: it asks", H.chats.list().map((c) => [c.title, c.mode]));
   const N = H.chats.list().find((c) => c.running)?.id;
   ok("HM-new-kept", N && modeOf(N) === "default", "…kept by the host");
+  ok("HM-new-folder", N && H.chats.get(N).meta.folder === realpathSync(join(home, "proj")), "…with its folder", N && H.chats.get(N).meta);
   if (N) { H.chats.interrupt(N); await idle(N); }
+  await click("#new"); await until(`!!document.querySelector(".new-menu")`); await ev(`([...document.querySelectorAll(".new-menu button")].find((b) => /On lab box/.test(b.textContent)).click(), true)`); await until(`document.querySelector("#threads .thread.on")?.textContent.includes("New chat")`);
+  const next = await menu(); await press("#attach-add");
+  ok("HM-new-own", next?.[1] === "What it may do… | Bypass permissions" && await ev(`!/"(mode|folder)"/.test(localStorage.getItem("sb-host-chat-choice-v1") ?? "")`), "the choice was that chat's: the next new one has its agent's default", next);
 
   // ---- a host from before modes: nothing is offered; and one that takes no notice of the choice isn't believed
   at["chat.set"] = (p, table) => { const { mode: _, ...rest } = p; return call0.call(table, "chat.set", rest, { peer: { kind: "browser", id: "x" }, protocol: 1, signal: new AbortController().signal }); };

@@ -5,10 +5,13 @@
 // on. With the stand-in programs, which do what they're allowed to: a file is made, or isn't.
 //   bun host/test/test-modes.mjs
 // ci: checks.1 order=66 runner=bun
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { claudeApproval, claudeRules, codexApproval } from "../src/agents/approvals.ts";
-import { carried, modeOf, MODES } from "../src/agents/modes.ts";
+import { agentFolders } from "../src/agents/folder.ts";
+import { carried, codexModeArgs, modeOf, MODES } from "../src/agents/modes.ts";
+import { CHAT_META } from "../src/chats/log.ts";
+import { readState } from "../src/state-file.ts";
 import { Chats } from "../src/chats/chats.ts";
 import { registerChatVerbs } from "../src/verbs/chat.ts";
 import { VerbTable } from "../src/verbs.ts";
@@ -20,13 +23,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (f, ms = 15_000) => { const end = Date.now() + ms; while (Date.now() < end) { if (f()) return true; await sleep(25); } return !!f(); };
 const log = () => (existsSync(LOG) ? readFileSync(LOG, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
 let lists = 0, C, verbs;
-const wire = (more = {}) => {
+const wire = (more = {}, o = {}) => {
   C = new Chats({
-    dir: join(home, "chats"),
+    dir: join(home, "chats"), folders: agentFolders({ work, home, hidden: () => [join(home, "chats")] }), open: { models: { get: () => undefined, list: () => [] } },
     claude: { cwd: work, bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "x", quiet: ["mcp__sagebrush__ask_person", "mcp__sagebrush__watches"], ...more },
     codex: { cwd: work, bin: () => join(STUBS, "codex"), overrides: [], quiet: ["-c", "quiet=1"] },
     account: () => ({ id: "default", configDir: join(home, "agent-home") }),
-    onList: () => { lists++; },
+    onList: () => { lists++; }, ...o,
   });
   verbs = new VerbTable(); registerChatVerbs(verbs, C);
 };
@@ -52,7 +55,7 @@ const threads = () => log().filter((l) => /^thread\/(start|resume)$/.test(l.meth
   ok(l.modes.claude.parts.length === 1 && l.modes.codex.parts.map((p) => p.label).join() === "Sandbox,Approvals" && l.modes.open === undefined && JSON.stringify(l.modes) === JSON.stringify(MODES), "chat.list says what may be chosen for each agent");
   ok(modeOf("claude", "bypassPermissions") === undefined && modeOf("codex", "danger-full-access/never") === undefined && modeOf("claude", "") === undefined && modeOf("claude", "plan") === "plan", "the default is kept as none");
   for (const [a, m] of [["claude", "yolo"], ["claude", "plan/never"], ["codex", "read-only"], ["codex", "read-only/on-failure"], ["codex", "plan"], ["open", "plan"], ["claude", "constructor"]]) { let e = ""; try { modeOf(a, m); } catch (x) { e = x.message; } ok(/^mode: /.test(e), `${a} has no mode ${m}: refused`, e); }
-  for (const a of ["claude", "codex"]) ok(modeOf(a, MODES[a].careful) === MODES[a].careful && carried(a, undefined) === undefined, `${a}: what a held back conversation gets is a mode it has, and not the default`);
+  for (const a of ["claude", "codex"]) ok(modeOf(a, MODES[a].careful) === MODES[a].careful && carried(a) === MODES[a].careful, `${a}: what a held back conversation gets is a mode it has, and not the default`);
 }
 
 // ================= Claude Code
@@ -144,6 +147,23 @@ const c = C.create("claude", "a").id;
   ok((await verb("chat.set", { conversation: d, agent: "codex" })).conversation.mode === "workspace-write/on-request", "another agent for a conversation held back: one that asks, never everything");
   const e = C.create("claude", "e").id;
   ok(!(await verb("chat.set", { conversation: e, agent: "codex" })).conversation.mode, "…and for one that wasn't: the default, as ever");
+  // (a mode is its program's, whatever its model is called)
+  const g0 = C.create("codex", "g0").id; { const l = C.get(g0); l.saveMeta({ ...l.meta, model: "opus", mode: "read-only/never" }); }
+  const s1 = (await verb("chat.set", { conversation: g0, agent: "claude", model: "", effort: "" })).conversation.mode, s2 = (await verb("chat.set", { conversation: g0, agent: "codex", model: "", effort: "" })).conversation.mode;
+  ok(s1 === "default" && s2 === "read-only/never", "a mode stays with the program it was chosen for, also when the chat's model has another's name", [s1, s2]);
+  { const l = C.get(g0); l.saveMeta({ ...l.meta, others: { claude: { mode: "read-only/never" } } }); }
+  ok((await verb("chat.set", { conversation: g0, agent: "claude" })).conversation.mode === "default", "…and one kept there that isn't that program's: one that asks instead");
+  // (through an agent that has none)
+  const v = C.create("claude", "v").id; await mode(v, "plan"); const on = async (agent) => (await verb("chat.set", { conversation: v, agent })).conversation.mode;
+  ok((await on("open")) === undefined && (await on("codex")) === "workspace-write/on-request" && (await on("open")) === undefined && (await on("claude")) === "plan", "held back, an open model in between: still held back on the agent after it");
+  await mode(v, ""); await on("open");
+  const v2 = C.create("claude", "v2").id; await verb("chat.set", { conversation: v2, agent: "open" });
+  ok(!(await verb("chat.set", { conversation: v2, agent: "codex" })).conversation.mode, "…and one that never was isn't");
+  // (two browsers)
+  const w = C.create("codex", "w").id; await mode(w, "read-only/on-request");
+  const no = await mode(w, "danger-full-access/untrusted", { from: "" });
+  ok(/changed in another browser/.test(no.refused) && C.get(w).meta.mode === "read-only/on-request", "a choice made from what's no longer so: refused, and nothing changed", no);
+  ok((await mode(w, "read-only/untrusted", { from: "read-only/on-request" })).conversation.mode === "read-only/untrusted" && (await mode(w, "read-only/untrusted", { from: "" })).conversation?.mode === "read-only/untrusted", "…from what is so: taken; and what it is already is no conflict");
   // (a mode a newer host kept)
   const f = C.create("claude", "f").id, g = C.create("codex", "g").id; for (const x of [f, g]) { C.get(x).meta.mode = "newer"; await send(x, "ask touch f1"); await idle(x); }
   ok(!made("f1") && outcomes(f) === "error" && outcomes(g) === "error", "a mode this host doesn't know: nothing starts, never the default", [outcomes(f), outcomes(g)]);
@@ -156,7 +176,7 @@ const c = C.create("claude", "a").id;
   ok(made("x0") && JSON.stringify(threads().at(-1)) === '{"how":"start","sandbox":"danger-full-access","policy":"never"}' && !argv("codex").includes("quiet=1"), "Codex, nothing chosen: full access, never asking, as ever", threads().at(-1));
   await mode(x, "workspace-write/on-request");
   await send(x, "ask touch x1"); const [q] = await asked(x);
-  ok(JSON.stringify(threads().at(-1)) === '{"how":"resume","sandbox":"workspace-write","policy":"on-request","by":"user"}' && argv("codex").includes("quiet=1") && flag(argv("codex").filter((x) => x !== "quiet=1"), "-c") === "features.exec_permission_approvals=false", "a mode chosen: its thread resumed in a new process with that sandbox and policy, asking the person, and no command may ask for more with it", threads().at(-1));
+  ok(JSON.stringify(threads().at(-1)) === '{"how":"resume","sandbox":"workspace-write","policy":"on-request","by":"user"}' && argv("codex").includes("quiet=1") && ["features.exec_permission_approvals=false", "sandbox_workspace_write.network_access=false", "sandbox_workspace_write.writable_roots=[]"].every((x) => argv("codex").includes(x)), "a mode chosen: its thread resumed in a new process with that sandbox and policy, asking the person; no command may ask for more with it, and the person's own Codex settings add no network and no folder", threads().at(-1));
   ok(q.what === "run a command" && q.text === "touch x1" && q.cwd === "/w" && q.why === "a stub's reason", "it asks", q);
   await sleep(300); ok(!made("x1") && C.isRunning(x), "…and waits");
   await answer(x, q, "once"); await idle(x); ok(made("x1") && log().filter((l) => l.answered).at(-1).answered.result.decision === "accept", "allowed once");
@@ -166,6 +186,9 @@ const c = C.create("claude", "a").id;
   ok(p.what === "change files" && p.text === "add /w/p1\nmade\nwhole\n", "a change of files: every file and its change, as last said", p);
   await answer(x, p, "chat"); await idle(x); await send(x, "patch p1"); await idle(x);
   ok(made("p1") && !(await waits(x)).length, "…allowed for this chat: not asked again");
+  await send(x, "patchlate p2"); const [late] = await asked(x); await idle(x);
+  ok(late.text === "add /w/p2\nmade\nwhole\n" && !made("p2") && log().filter((l) => l.answered).at(-1).answered.result.decision === "decline" && !(await waits(x)).length, "its changes grew while it waited: refused, for the person was shown others");
+  await answer(x, late, "once"); await sleep(100); ok(!made("p2"), "…and a yes to those counts for nothing");
   await send(x, "usetool write"); const [t] = await asked(x);
   ok(t.what === "use write (sagebrush)" && t.text === "path: a/b" && t.chat === "write, whatever it's given", "a tool, with what it's given", t);
   await answer(x, t, "no"); await idle(x); ok(log().filter((l) => l.answered).at(-1).answered.result.action === "decline", "…denied");
@@ -179,6 +202,77 @@ const c = C.create("claude", "a").id;
   ok(threads().length === n, "the same mode: the same process");
   await mode(x, "read-only/on-request"); await send(x, "ask touch x6"); await asked(x);
   ok((await verb("chat.remove", { conversation: x })).removed && !made("x6"), "a conversation removed as it waits: nothing is done");
+}
+
+// ================= the folder an agent that may not do everything works in
+{
+  C.stopAll();
+  const chats = join(home, "chats"), kept = join(home, "kept.jsonl"), own = join(realpathSync(home), "sagebrush-agents"), at = (program) => log().filter((l) => l.argv && (l.argv.at(-1) === "app-server") === (program === "codex")).at(-1).cwd;
+  // (the working folder: the home folder, which holds the host's; the programs' sessions kept as the host keeps them)
+  wire({ cwd: home, kept: () => kept, onTranscript: (_, f) => writeFileSync(kept, readFileSync(f)) }, { folders: agentFolders({ work: home, home, hidden: () => [chats] }), codex: { cwd: home, bin: () => join(STUBS, "codex"), overrides: [] } });
+  const c = C.create("claude", "home").id;
+  const said1 = async (t) => { const n = said(c).length; await send(c, t); await idle(c); return said(c).slice(n); };
+  await said1("remember pear");
+  ok(at("claude") === realpathSync(home) && !existsSync(own), "the default: the host's working folder, as ever, and no other is made");
+  ok((await verb("chat.list", {})).folder === own && !existsSync(own), "chat.list says where another mode works");
+  await mode(c, "acceptEdits");
+  ok(/what fruit: pear/.test(await said1("what fruit")) && at("claude") === own, "a mode chosen, the working folder the home folder: a folder of its own in it, and the conversation goes on there", [at("claude"), said(c)]);
+  await said1("remember fig"); await mode(c, "");
+  ok(/what fruit: fig/.test(await said1("what fruit")) && at("claude") === realpathSync(home), "…back on the default: in the working folder again, with all that was said meanwhile", said(c));
+  // (a turn cut short: Claude Code's own record has more than the host's copy)
+  const t = join(home, "agent-home", "projects", realpathSync(home).replace(/[^A-Za-z0-9]/g, "-"), `${C.get(c).meta.session}.jsonl`);
+  writeFileSync(t, readFileSync(t, "utf8") + JSON.stringify({ remember: "plum" }) + "\n"); utimesSync(kept, new Date(Date.now() - 60_000), new Date(Date.now() - 60_000));
+  await mode(c, "plan");
+  ok(/what fruit: plum/.test(await said1("what fruit")), "…and what the host's copy hasn't, of a turn cut short", said(c));
+
+  // ---- one the person chooses
+  mkdirSync(join(home, "proj")); mkdirSync(join(home, ".cfg", "x"), { recursive: true }); mkdirSync(join(home, "agents-files")); symlinkSync(home, join(home, "loop")); writeFileSync(join(home, "file"), "");
+  const folder = (f) => verb("chat.set", { conversation: c, folder: f }), proj = join(realpathSync(home), "proj");
+  ok((await folder("~/proj")).conversation.folder === proj && (await verb("chat.folder", { folder: "~/proj" })).folder === proj, "a folder chosen: kept, by its whole path");
+  ok(/what fruit: plum/.test(await said1("what fruit")) && at("claude") === proj, "…from the next message, in the same conversation", at("claude"));
+  const bad = {}; for (const f of ["~", home, "/", "~/loop", "~/loop/loop", chats, join(chats, c), "~/.cfg", "~/.cfg/x", "~/nowhere", "~/file", "proj"]) bad[f] = [(await folder(f)).refused, (await verb("chat.folder", { folder: f })).refused];
+  ok(Object.values(bad).every((l) => l.every((x) => /^folder: /.test(x))) && C.get(c).meta.folder === proj, "not the home folder or one that holds it, by a link either; nor where the host keeps its files, a hidden folder, a file, or none", bad);
+  // (looked at anew at each start)
+  renameSync(join(home, "proj"), join(home, "moved")); symlinkSync(home, join(home, "proj")); C.claude.drop(c);
+  const n = log().length; await said1("hello");
+  ok(log().length === n && outcomes(c).endsWith("error"), "a folder that has become a way to the home folder: nothing starts", outcomes(c));
+  rmSync(join(home, "proj")); await said1("hello"); ok(log().length === n && !existsSync(join(home, "proj")), "…nor one that's gone: never made, never another in its place");
+  ok((await folder("")).conversation.folder === undefined && /stub reply/.test(await said1("hello")) && at("claude") === own, "the host's own again");
+
+  // ---- Codex: the same, and its sandbox checked
+  const x = C.create("codex", "xh").id; await send(x, "remember lime"); await idle(x);
+  ok(at("codex") === realpathSync(home) && !argv("codex").some((a) => /sandbox_workspace_write/.test(a)), "Codex on its default: the working folder, its settings as they are");
+  await mode(x, "workspace-write/never"); await send(x, "what fruit"); await idle(x);
+  const start = () => log().filter((l) => /^thread\/(start|resume)$/.test(l.method)).at(-1).params;
+  ok(/what fruit: lime/.test(said(x)) && at("codex") === own && start().cwd === own && start().sandbox === "workspace-write", "…held back: the same thread, in the folder of its own", start());
+  for (const [how, words] of [["network", /have the network/], ["roots", /other folders/], ["sandbox", /sandbox is dangerFullAccess/], ["policy", null]]) {
+    await mode(x, "workspace-write/on-request"); process.env.STUB_LOOSE = how; C.codex.drop(x);
+    const before = said(x); await send(x, "ask touch loose"); await idle(x); delete process.env.STUB_LOOSE;
+    const err = C.get(x).after(0, 1e9).filter((e) => e.params.event?.type === "turn_error").at(-1)?.params.event.message ?? "";
+    ok(outcomes(x).endsWith("error") && said(x) === before && /doesn't keep to/.test(err) && (!words || words.test(err)), `Codex says it runs with another ${how}: the turn stops, and nothing was run`, err);
+  }
+  // (temporary folders that hold the home folder: not open by themselves)
+  const f1 = agentFolders({ work: home, home, hidden: () => [] }), was = process.env.TMPDIR;
+  process.env.TMPDIR = home; const open = f1.temps(); process.env.TMPDIR = join(home, "moved"); const shut = f1.temps(); if (was === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = was;
+  ok(open.tmpdir && !shut.tmpdir && codexModeArgs("read-only/never", { slashTmp: true, tmpdir: true }).filter((a) => /exclude_(slash_tmp|tmpdir_env_var)=true/.test(a)).length === 2 && !codexModeArgs("read-only/never", { slashTmp: false, tmpdir: false }).some((a) => /exclude/.test(a)) && !codexModeArgs(undefined).length, "a temporary folder that holds the home folder isn't left open to the sandbox", [open, shut]);
+
+  // ---- a working folder that will do is used; one that holds the host's isn't; nowhere at all: refused, plainly
+  const F = (o) => agentFolders({ home, hidden: () => [chats], ...o });
+  { const f = agentFolders({ work: home, home, hidden: () => [] }), no = (p) => { try { return f.check(p); } catch (e) { return e.message; } };
+    ok(f.none() !== realpathSync(home) && f.at() === realpathSync(join(home, "sagebrush-agents")) && ["~", home, join(home, "..")].every((p) => /it is the home folder, or holds it/.test(no(p))), "the home folder itself won't do, wherever the host keeps its files", [f.none(), no("~")]); }
+  mkdirSync(join(home, "data", "host"), { recursive: true });
+  ok(F({ work: join(home, "moved") }).at() === join(realpathSync(home), "moved") && F({ work: join(home, "data"), hidden: () => [join(home, "data", "host")] }).at() === own, "a working folder of its own is used as it is, one that holds the host's folder isn't");
+  C.stopAll(); wire({ cwd: home }, { folders: agentFolders({ work: home, home, hidden: () => [join(own, "host")] }) });
+  const r = await mode(c, "default");
+  ok(/^folder: not .*keeps its own files there/.test(r.refused) && (await verb("chat.list", {})).folder === null, "no folder will do: said as it's chosen", r);
+  await send(c, "hello"); await idle(c); ok(outcomes(c).endsWith("error"), "…and a conversation already held back starts nothing");
+  C.stopAll(); wire();
+
+  // ---- an older host doesn't run it without its limits
+  const file = join(chats, c, "meta.json"); let e = ""; try { readState(file, CHAT_META); } catch (y) { e = y.message; }
+  ok(/newer host/.test(e) && JSON.parse(readFileSync(file, "utf8")).v === 2 && C.get(c)?.meta.mode === "plan", "a conversation held back: a host from before modes leaves it closed, this one reads it", e);
+  await mode(c, "");
+  ok(JSON.parse(readFileSync(file, "utf8")).v === 1 && readState(file, CHAT_META)?.id === c, "…no longer held back: any host opens it again");
 }
 
 // ================= what's asked, in the programs' own shapes

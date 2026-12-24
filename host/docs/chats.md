@@ -88,7 +88,8 @@ chat.questions {conversation}                               -> {questions}   (it
 chat.answer {conversation, question, id, text}              -> {state: as chat.send, or closed}
 chat.dismiss {conversation, question}                       -> {dismissed}
 chat.interrupt {conversation}                               -> {interrupted}
-chat.set {conversation, title?, model?, effort?, agent?}    -> {conversation}
+chat.folder {folder}                                         -> {folder}
+chat.set {conversation, title?, model?, effort?, mode?, from?, folder?, agent?} -> {conversation}
 chat.remove {conversation}                                  -> {removed}
 ```
 

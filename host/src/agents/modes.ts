@@ -5,6 +5,7 @@
 //   - A mode is its parts' ids joined by "/" ("plan"; "workspace-write/on-request"). The first of each part is the
 //     default, and a mode of defaults only is kept as none.
 //   - One this host doesn't know (a newer host kept it) starts nothing: never taken for the default.
+//   - An agent on any mode but the default works in a folder that isn't the home folder (folder.ts).
 import type { ChatAgent } from "./programs.ts";
 
 export type ModeChoice = { id: string; label: string; about: string };
@@ -50,8 +51,10 @@ export function modeOf(agent: ChatAgent, mode: string): string | undefined {
   if (ids.length !== m.parts.length || !m.parts.every((p, i) => p.choices.some((c) => c.id === ids[i]))) throw new Error(`mode: ${m.parts.map((p) => `one of ${p.choices.map((c) => c.id).join(", ")}`).join(", then / and ")}`);
   return mode === defaultOf(m) ? undefined : mode;
 }
-/** The mode a conversation has after changing agent, when it was on `mode`: never the default if it wasn't on it. */
-export const carried = (to: ChatAgent, mode: string | undefined) => (mode === undefined ? undefined : MODES[to]?.careful);
+/** Is it a mode of this agent's? */
+export const knowsMode = (agent: ChatAgent, mode: string) => { try { modeOf(agent, mode); return true; } catch { return false; } };
+/** The mode a conversation held back gets on another agent: one that asks (none: that agent has no modes). */
+export const carried = (to: ChatAgent) => MODES[to]?.careful;
 
 /** Claude Code's flags for a mode. `quiet`: the host's own tools that are never asked about. Its own question tool goes
  *  (the host's ask_person is there for that): no one could answer it. */
@@ -60,9 +63,27 @@ export function claudeModeArgs(mode: string | undefined, quiet: readonly string[
   if (m === undefined) return ["--dangerously-skip-permissions"];
   return ["--permission-mode", m, "--permission-prompt-tool", "stdio", "--disallowedTools", "AskUserQuestion", ...(quiet.length ? ["--allowedTools", quiet.join(",")] : [])];
 }
-/** Codex's own flags for a mode: a command never asks for a wider reach with it. Codex tells a client like this one only of
- *  the command then, so the person would allow what they weren't shown. */
-export const codexModeArgs = (mode: string | undefined): string[] => (mode === undefined ? [] : ["-c", "features.exec_permission_approvals=false"]);
+/** Codex's own flags for a mode: a command never asks for a wider reach with it (Codex tells a client like this one only
+ *  of the command then, so the person would allow what they weren't shown); and its sandbox is what the mode's words say,
+ *  whatever the person's own Codex settings add to it: no network, no other folder, and none of the temporary folders that
+ *  hold the home folder or the host's own (`temps`). */
+export const codexModeArgs = (mode: string | undefined, temps: { slashTmp: boolean; tmpdir: boolean } = { slashTmp: false, tmpdir: false }): string[] => (mode === undefined ? [] : [
+  "features.exec_permission_approvals=false", "sandbox_workspace_write.network_access=false", "sandbox_workspace_write.writable_roots=[]",
+  ...(temps.slashTmp ? ["sandbox_workspace_write.exclude_slash_tmp=true"] : []), ...(temps.tmpdir ? ["sandbox_workspace_write.exclude_tmpdir_env_var=true"] : []),
+].flatMap((x) => ["-c", x]));
+const SANDBOX_TYPES: Record<string, string> = { "danger-full-access": "dangerFullAccess", "workspace-write": "workspaceWrite", "read-only": "readOnly" };
+/** Does Codex say it runs a thread as the mode has it (its answer to thread/start or thread/resume)? What it says
+ *  otherwise, or null. */
+export function codexDiffers(mode: string | undefined, r: any): string | null {
+  const m = mode === undefined ? undefined : modeOf("codex", mode);
+  if (m === undefined) return null;
+  const [sandbox, policy] = m.split("/"), s = r?.sandbox;
+  if (s?.type !== SANDBOX_TYPES[sandbox]) return `its sandbox is ${typeof s?.type === "string" ? s.type : "not known"}`;
+  if (r.approvalPolicy !== policy) return `its approvals are ${JSON.stringify(r.approvalPolicy ?? null).slice(0, 80)}`;
+  if (sandbox !== "danger-full-access" && s.networkAccess !== false) return "its commands have the network";
+  if (sandbox === "workspace-write" && !(Array.isArray(s.writableRoots) && s.writableRoots.length === 0)) return "its commands can change files in other folders too";
+  return null;
+}
 /** Codex's thread options for a mode. (What it asks goes to the person, whoever its own settings name.) */
 export function codexModeOpts(mode: string | undefined): { approvalPolicy: string; sandbox: string; approvalsReviewer?: string } {
   const m = mode === undefined ? undefined : modeOf("codex", mode);

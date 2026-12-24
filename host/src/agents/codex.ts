@@ -12,7 +12,8 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync } from "node
 import { homedir } from "node:os";
 import { delimiter, dirname, join, relative } from "node:path";
 import { Asks, codexApproval, codexChanges, type Approve } from "./approvals.ts";
-import { codexModeArgs, codexModeOpts } from "./modes.ts";
+import { heldFolder } from "./folder.ts";
+import { codexDiffers, codexModeArgs, codexModeOpts } from "./modes.ts";
 import { agentEnv, steerReads, tailOf, toolBody, type Account, type Emit, type Turn } from "./turn.ts";
 import { toolOutcome, toolWords } from "./tools.ts";
 
@@ -46,7 +47,9 @@ type Proc = {
   lives: (() => boolean)[];
   /** its mode (another one: another process, the same thread), what it asked the person and waits for, and the changes
    *  of files it said it would make, by item: what an approval of them is for */
-  mode: string; asks: Asks; changes: Map<string, string>;
+  mode: string; cwd: string; asks: Asks; changes: Map<string, string>;
+  /** the request that waits for each such item, with the changes the person is shown */
+  shown: Map<string, { ask: string; changes: string }>;
   req(method: string, params: unknown): Promise<Msg>; note(method: string, params?: unknown): void;
 };
 
@@ -69,7 +72,11 @@ export function findRollout(home: string, thread: string): string | null {
 }
 
 export type CodexOptions = {
+  /** the working folder its conversations run in; and the one of a conversation on any mode but the default (folder.ts:
+   *  without this, one starts nothing), with the temporary folders its sandbox must leave out */
   cwd: string;
+  heldIn?: (chat: string) => string;
+  temps?: () => { slashTmp: boolean; tmpdir: boolean };
   /** the program (programs.ts find()), and folders for its PATH (its helpers, rg among them) */
   bin: () => string;
   pathDirs?: () => string[];
@@ -136,8 +143,8 @@ export class CodexDriver {
   private async ensure(chat: string, account: Account, live: () => boolean = () => true): Promise<Proc> {
     const have = this.procs.get(chat), mode = this.o.opts?.(chat).mode;
     // (one this host doesn't know throws: nothing starts)
-    const may: ModeOpts = codexModeOpts(mode);
-    if (have && !have.dead && have.account.id === account.id && have.mode === (mode ?? "")) {
+    const may: ModeOpts = codexModeOpts(mode), cwd = mode === undefined ? this.o.cwd : heldFolder(this.o.heldIn, chat);
+    if (have && !have.dead && have.account.id === account.id && have.mode === (mode ?? "") && have.cwd === cwd) {
       have.claims++;
       // (a turn joining a process that's still starting wants it too: its thread is recorded even if the process is
       //  dropped meanwhile, as long as some turn that asked for it still runs)
@@ -146,7 +153,7 @@ export class CodexDriver {
       return have;
     }
     if (have) this.drop(chat);
-    const home = codexHome(account), cwd = this.o.cwd;
+    const home = codexHome(account);
     // (the conversation's thread when this process started: if another process records one meanwhile, this one is
     //  stale and never records over it)
     const atSpawn = this.o.thread(chat);
@@ -164,12 +171,12 @@ export class CodexDriver {
       ...(dirs.length ? { PATH: [...dirs, process.env.PATH ?? ""].join(delimiter) } : {}),
     };
     const overrides = typeof this.o.overrides === "function" ? this.o.overrides(chat) : this.o.overrides;
-    const p = spawn([this.o.bin(), ...overrides, ...codexModeArgs(mode), ...(mode === undefined ? [] : this.o.quiet ?? []), "app-server"], { cwd, stdin: "pipe", stdout: "pipe", stderr: "pipe", env });
+    const p = spawn([this.o.bin(), ...overrides, ...codexModeArgs(mode, this.o.temps?.()), ...(mode === undefined ? [] : this.o.quiet ?? []), "app-server"], { cwd, stdin: "pipe", stdout: "pipe", stderr: "pipe", env });
     let n = 0;
     const send = (m: unknown) => { p.stdin.write(JSON.stringify(m) + "\n"); p.stdin.flush(); };
     const me: Proc = {
       p, account, dead: false, stale: false, wait: new Map(), turn: null, thread: null, errTail: "", claims: 1, lives: [live],
-      mode: mode ?? "", asks: new Asks(this.o.approve, chat), changes: new Map(),
+      mode: mode ?? "", cwd, asks: new Asks(this.o.approve, chat), changes: new Map(), shown: new Map(),
       req: (method, params) => new Promise((resolve) => {
         if (me.dead) return resolve({ error: { message: "Codex stopped." } });
         const rid = ++n;
@@ -196,8 +203,8 @@ export class CodexDriver {
           if (m.method === "serverRequest/resolved") { me.asks.cancel(String(m.params?.requestId)); continue; }
           // (as it last said them: they can still grow after it named them first)
           const it = m.method === "item/started" && m.params?.item?.type === "fileChange" ? m.params.item : m.method === "item/fileChange/patchUpdated" ? { id: m.params?.itemId, changes: m.params?.changes } : null;
-          if (it) { const c = codexChanges(it.changes); if (c) me.changes.set(String(it.id), c); else me.changes.delete(String(it.id)); }
-          else if (m.method === "item/completed") me.changes.delete(String(m.params?.item?.id));
+          if (it) { const c = codexChanges(it.changes); if (c) me.changes.set(String(it.id), c); else me.changes.delete(String(it.id)); this.changed(me, String(it.id)); }
+          else if (m.method === "item/completed") { me.changes.delete(String(m.params?.item?.id)); me.shown.delete(String(m.params?.item?.id)); }
           if (m.method === "account/rateLimits/updated") safely(() => this.rateLimits(account.id, m.params?.rateLimits ?? m.params));
           try { me.turn?.onNote(m); } catch {}
         }
@@ -226,6 +233,9 @@ export class CodexDriver {
       if (r?.error) { me.anew = true; try { this.o.onCompact?.(chat); } catch {} }
       if (!r || r.error) r = await me.req("thread/start", opts);
       if (r.error) throw new Error(String(r.error.message));
+      // (as this computer's Codex settings, or its administrator's, have it: never run with more than was chosen)
+      const no = codexDiffers(mode, r.result);
+      if (no) throw new Error(`Codex doesn't keep to what this conversation may do: ${no}. Nothing was run`);
       const thread = r.result?.thread?.id;
       if (typeof thread !== "string" || !THREAD_RE.test(thread)) throw new Error("Codex didn't start a thread");
       me.thread = thread;
@@ -245,9 +255,16 @@ export class CodexDriver {
   /** Codex asks before it does something (a mode that asks): the person decides, and it waits. Anything else it asks, or
    *  with no turn running, is answered no, so nothing waits. */
   private asked(me: Proc, m: Msg, send: (x: { result: unknown } | { error: unknown }) => void) {
-    const q = codexApproval(m.method!, m.params, me.changes.get(String(m.params?.itemId)) ?? null);
+    const item = String(m.params?.itemId), changes = me.changes.get(item) ?? null, q = codexApproval(m.method!, m.params, changes);
     if (!q) return send({ error: { code: -32601, message: "not supported here" } });
+    if (changes !== null && m.method === "item/fileChange/requestApproval") me.shown.set(item, { ask: String(m.id), changes });
     me.asks.ask(String(m.id), me.turn ? q.a : null, (r) => send({ result: q.reply(r) }));
+  }
+
+  /** An item's changes were said again: the person was shown others, so their yes wouldn't be to these. */
+  private changed(me: Proc, item: string) {
+    const s = me.shown.get(item);
+    if (s && s.changes !== me.changes.get(item)) { me.shown.delete(item); me.asks.stale(s.ask); }
   }
 
   /** Codex's rate limits (primary: the 5-hour window, secondary: the week), in the shape the pool reads Claude's in. */

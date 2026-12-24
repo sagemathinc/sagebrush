@@ -35,8 +35,8 @@ export type Modes = { parts: { label: string; choices: { id: string; label: stri
 export type ChatSummary = {
   id: string; title: string; agent: AgentKind; created: number; updated: number;
   model?: string; effort?: string; asking?: string; questions?: ShortQuestion[];
-  /** its mode, if not its agent's default; what its agent waits to be allowed */
-  mode?: string; approvals?: ShortApproval[];
+  /** its mode, if not its agent's default, and the folder the person chose for it; what its agent waits to be allowed */
+  mode?: string; folder?: string; approvals?: ShortApproval[];
   running?: boolean; queued?: number; last?: number;
 };
 export type ModelChoice = { slug: string; name: string; efforts?: string[]; isDefault?: boolean };
@@ -86,6 +86,9 @@ export class HostChats {
   claudeModels: ClaudeModel[] = [];
   /** what may be chosen for each agent there (none from a host that has no modes, or for an agent without) */
   modes: Partial<Record<AgentKind, Modes>> = {};
+  /** where a chat on another mode than the default works, unless its own folder says (null: nowhere there will do;
+   *  undefined: a host that doesn't say) */
+  folder: string | null | undefined = undefined;
   /** the host's home folder's path, and the folder its agents work in as a path of the host's files ("/": the home
    *  folder; null: outside it); undefined until the host has said */
   home = "";
@@ -118,7 +121,8 @@ export class HostChats {
     if (Array.isArray(cm)) this.claudeModels = cm.filter((x): x is ClaudeModel => !!x && typeof x.id === "string" && typeof x.label === "string");
     const ms = (r.result as { modes?: Record<string, unknown> }).modes;
     this.modes = ms && typeof ms === "object" ? Object.fromEntries(Object.entries(ms).filter(([a, m]) => Object.hasOwn(AGENT_NAMES, a) && isModes(m))) : {};
-    const at = r.result as { home?: unknown; work?: unknown };
+    const at = r.result as { home?: unknown; work?: unknown; folder?: unknown };
+    this.folder = typeof at.folder === "string" || at.folder === null ? at.folder : undefined;
     this.home = typeof at.home === "string" ? at.home : "";
     this.work = typeof at.work === "string" ? at.work : at.work === null ? null : "/";
     this.on.list?.();
@@ -174,6 +178,8 @@ export class HostChats {
   /** The person's answer to one question; `id`: the answer's own, the same again to send it again harmlessly. "closed":
    *  it was answered or dismissed meanwhile (elsewhere, or the agent took it back), and nothing was sent. */
   async answer(conversation: string, question: string, text: string, id: string): Promise<{ state: string } | { failed: string }> {
+    const no = await this.unsettled(conversation);
+    if (no !== null) return { failed: no };
     const r = await this.client.call("chat.answer", { conversation, question, id, text }), state = (r.result as { state?: string } | undefined)?.state;
     return state ? { state } : { failed: why(r) };
   }
@@ -256,7 +262,8 @@ export class HostChats {
   /** Send the person's message: it starts a turn, is steered into the running one (steer, when the agent takes it),
    *  or waits for the next. `id`: the message's own id, to send the same message again harmlessly. */
   async send(conversation: string, text: string, o: { steer?: boolean; id?: string } = {}): Promise<{ state: string; id: string } | { failed: string; id: string }> {
-    const id = o.id ?? this.idFor(conversation, text);
+    const id = o.id ?? this.idFor(conversation, text), no = await this.unsettled(conversation);
+    if (no !== null) return { failed: no, id };
     // (shown at once; its own event from the host then says where it goes)
     const c = this.convs.get(conversation), known = c?.thread.entries.some((x) => x.kind === "user" && x.id === id);
     if (c && !known) {
@@ -297,9 +304,39 @@ export class HostChats {
 
   async interrupt(conversation: string): Promise<string | null> { const r = await this.client.call("chat.interrupt", { conversation }); return r.result ? null : why(r); }
 
-  async set(conversation: string, change: { title?: string; model?: string; effort?: string; mode?: string; agent?: AgentKind }): Promise<string | null> {
+  /** What a conversation's agent may do is being changed: nothing is sent there till `kept` says it is (null), and one
+   *  message is given back when it isn't, `said` or not: it would run under what the person had just changed. */
+  changing(conversation: string, kept: Promise<{ no: string | null; said: boolean }>) {
+    this.choosing.set(conversation, kept);
+    const over = () => { if (this.choosing.get(conversation) === kept) this.choosing.delete(conversation); };
+    void kept.then((r) => { over(); if (r.no === null || r.said) this.unkept.delete(conversation); else this.unkept.set(conversation, r.no); }, over);
+  }
+  /** Is such a change on its way? (its end) */
+  changes(conversation: string): Promise<unknown> | undefined { return this.choosing.get(conversation); }
+  /** null once nothing is: else why a message isn't to go now, said once. */
+  async unsettled(conversation: string): Promise<string | null> {
+    let no: string | null = null;
+    for (let p; (p = this.choosing.get(conversation)); ) no = await p.then((r) => r.no, (e) => String(e?.message ?? e));
+    no ??= this.unkept.get(conversation) ?? null;
+    this.unkept.delete(conversation);
+    return no === null ? null : `what its agent may do couldn't be changed (${no}). See what it is now under +, then send it again`;
+  }
+  private choosing = new Map<string, Promise<{ no: string | null; said: boolean }>>();
+  private unkept = new Map<string, string>();
+
+  /** A folder of the host, "~/proj": its whole path, if an agent on another mode than the default can work there. */
+  async checkFolder(folder: string): Promise<{ folder: string } | { failed: string }> {
+    const r = await this.client.call("chat.folder", { folder }), f = (r.result as { folder?: unknown } | undefined)?.folder;
+    return typeof f === "string" ? { folder: f } : { failed: why(r) };
+  }
+
+  /** `from`: the mode the person changed it from: not changed if it's another by now. `folder`: "" the usual one. */
+  async set(conversation: string, change: { title?: string; model?: string; effort?: string; mode?: string; from?: string; folder?: string; agent?: AgentKind }): Promise<string | null> {
     const r = await this.client.call("chat.set", { conversation, ...change });
-    if (!r.result) return why(r);
+    if (!r.result) { if (change.from !== undefined) await this.refresh(); return why(r); }
+    // (as the host has it now, though the list doesn't come)
+    const now = (r.result as { conversation?: ChatSummary }).conversation;
+    if (now) this.chats = this.chats.map((c) => (c.id === conversation ? { ...c, agent: now.agent ?? c.agent, model: now.model, effort: now.effort, mode: now.mode, folder: now.folder } : c));
     await this.refresh();
     // (a host from before modes takes no notice of one: never taken for done)
     if (change.mode !== undefined && ((r.result as { conversation?: { mode?: unknown } }).conversation?.mode ?? "") !== change.mode) return "this host is too old for that: update it first";

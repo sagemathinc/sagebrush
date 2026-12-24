@@ -174,7 +174,8 @@ old command can't see the new host come up, so it's run with `--no-wait`.)
 - `~/.sagebrush-host`: conversations, messages between agents, memory, paired devices, the host's keys, its relay token, the installed versions,
   and its copies of Claude Code and Codex;
 - `~/.sagebrush-host-private`: each conversation's private settings, for every host of yours on this computer;
-- `~/sagebrush-open-models`: the files open models worked on (look through it first).
+- `~/sagebrush-open-models`: the files open models worked on (look through it first);
+- `~/sagebrush-agents`: the files agents made in chats where you limited what they may do (look through it first).
 
 It prints the command that deletes the first two for good. Only the host's own entries are in it: if the host's folder
 holds anything else, they're named one by one, and the private folder is left out while another host of yours is

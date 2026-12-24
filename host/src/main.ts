@@ -23,6 +23,7 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathS
 import { homedir, hostname } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { accountChoice } from "./agents/accounts.ts";
+import { agentFolders } from "./agents/folder.ts";
 import { modelChoices } from "./agents/models.ts";
 import { agentEnv } from "./agents/turn.ts";
 import { agentName, agentPrograms, MIN_VERSION, type AgentKind, type ProgramsOptions, type ChatAgent } from "./agents/programs.ts";
@@ -190,7 +191,10 @@ export function startHost(o: HostOptions) {
   //  file's path only under the agents' working folder, its real path too (a link out of it isn't followed))
   const work = realpathSync(o.work), hostDir = realpathSync(o.dir);
   const home = o.home ?? homedir(), paths = agentPaths({ work: o.work, home, place: () => placeOf(o.name), reach: (p) => underWork(work, p, [hostDir]) !== null });
-  const standingText = systemText({ place: placeOf(o.name), home, work, found: PROGRAMS.filter((n) => !!Bun.which(n)) });
+  const found = PROGRAMS.filter((n) => !!Bun.which(n)), standingText = systemText({ place: placeOf(o.name), home, work, found });
+  // (an agent the person holds back works in a folder that isn't the home folder, nor holds the host's own files)
+  const folders = agentFolders({ work: o.work, home, hidden: () => [hostDir, join(homedir(), ".sagebrush-host-private"), ...accounts.accounts().map((a) => a.configDir), process.env.CLAUDE_CONFIG_DIR, process.env.CODEX_HOME].filter((x): x is string => !!x) });
+  const standingFor = (chat: string) => { const held = chats!.heldIn(chat); return held === null ? standingText : systemText({ place: placeOf(o.name), home, work: held, found, held: true }); };
   // (an open model has file tools of its own, which take plain paths, and its provider needn't hear what's on this computer)
   const openText = (tools: ReadonlySet<string>) => systemText(null, (t) => tools.has(t));
   const hidden = [hostDir];
@@ -245,9 +249,9 @@ export function startHost(o: HostOptions) {
   try {
     const verbs = new VerbTable(log);
     chats = new Chats({
-      dir: chatsDir,
+      dir: chatsDir, folders,
       claude: {
-        cwd: o.work, bin: bin("claude"), pathDirs: dirs("claude"), quiet: claudeQuiet, mcp: (chat) => claudeMcpConfig(server, endpoint.url, endpoint.tokenFor(chat)), system: (chat) => standingText + memory.standing(scopesOf(chat)),
+        cwd: o.work, bin: bin("claude"), pathDirs: dirs("claude"), quiet: claudeQuiet, mcp: (chat) => claudeMcpConfig(server, endpoint.url, endpoint.tokenFor(chat)), system: (chat) => standingFor(chat) + memory.standing(scopesOf(chat)),
         onTranscript: (chat, f) => keep(chat, f, "claude-transcript.jsonl"),
         kept: (chat) => join(keptDir(chat), "claude-transcript.jsonl"),
         onRateLimit: (account, info) => accounts.report("claude", account, info),
@@ -255,7 +259,7 @@ export function startHost(o: HostOptions) {
       },
       codex: {
         cwd: o.work, bin: bin("codex"), pathDirs: dirs("codex"), quiet: codexQuiet,
-        overrides: [...["check_for_update_on_startup=false", `developer_instructions=${JSON.stringify(standingText)}`, "analytics.enabled=false", "feedback.enabled=false"].flatMap((kv) => ["-c", kv]), ...codexMcpOverrides(server)],
+        overrides: (chat) => [...["check_for_update_on_startup=false", `developer_instructions=${JSON.stringify(standingFor(chat))}`, "analytics.enabled=false", "feedback.enabled=false"].flatMap((kv) => ["-c", kv]), ...codexMcpOverrides(server)],
         env: (chat) => codexMcpEnv(endpoint.url, endpoint.tokenFor(chat)),
         onRollout: (chat, f, rel) => { keep(chat, f, "codex-rollout.jsonl"); writeFileSync(join(keptDir(chat), "codex-rollout.rel"), rel, { mode: 0o600 }); },
         kept: (chat) => {
