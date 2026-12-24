@@ -1503,7 +1503,14 @@ def full(shape, fill_value, dtype=None, order="C", *, device=None, like=None):
                     # (a pandas column or table whose array Sagebrush's pandas refuses: from its values where that array
                     # is certain; else into a number or a bool as the runtime reads it, and refused into others)
                     from numpy._creation import pandas_values
-                    v = pandas_values(fill_value, 0 in dims)
+                    v = None
+                    if dtype.kind == "O" and not hasattr(fill_value, "__array__"):
+                        # (integers past 2**53, such as a range's: an object array's are Python's)
+                        v = asarray(fill_value, dtype=object)
+                        if not _builtins.all([type(x) is int for x in v.ravel().tolist()]):
+                            v = None
+                    if v is None:
+                        v = pandas_values(fill_value, 0 in dims)
                     if v is None:
                         if dtype.kind not in "biufc":
                             raise
@@ -7388,7 +7395,10 @@ def _pad_constants(values, ndim, dt):
         elif kind is not None and kind.kind in "iu" and dt in (float32, complex64):
             pair = [_to_24_bits(v) for v in pair]
         return [pair] * ndim
-    return broadcast_to(x, (ndim, 2)).tolist()
+    pairs = broadcast_to(x, (ndim, 2)).tolist()
+    if kind is not None and dt.kind == "b":
+        pairs = [[v if isinstance(v, (list, tuple, ndarray)) else _builtins.bool(v) for v in pair] for pair in pairs]
+    return pairs
 
 
 def _pad_fill(shape, value, dt):

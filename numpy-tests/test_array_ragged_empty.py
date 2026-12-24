@@ -110,3 +110,82 @@ for name, d in part.items():
                 a[...] = d()
                 return a
             run("%s into %s %s" % (name, shape, dt), write)
+
+# np.pad's constants for every axis into bool; integers past 2**53 into an object array
+wide = np.uint64(2**64 - 1)
+for c in (((wide,) * 2,) * 2, ((wide, 0), (0.5, 2**70)), ((0,), (wide,))):
+    run("pad bool, two axes %r" % (c,), lambda: np.pad(np.zeros((2, 1), bool), 1, constant_values=c))
+for v in (range(2**53, 2**53 + 2), Seq(2**60 + 1, 3), range(2)):
+    run("full of wide integers", lambda: np.full((1, 2), v, dtype=object))
+    run("full_like of wide integers", lambda: np.full_like(np.zeros((1, 2)), v, dtype=object))
+
+
+# An exception of the data's own code comes out where NumPy's walk for the shape meets it, else the shape's error does
+class Bad:
+    def __init__(self, error):
+        self.error = error
+
+    def __array__(self, dtype=None, copy=None):
+        raise self.error("mine")
+
+
+class BadItems:
+    def __init__(self, error):
+        self.error = error
+
+    def __len__(self):
+        return 2
+
+    def __getitem__(self, i):
+        raise self.error("item")
+
+
+class BadNumber:
+    def __float__(self):
+        raise ValueError("float")
+
+    __int__ = __float__
+
+
+places = {"after a deeper list": lambda b: [[1, 2], b], "before": lambda b: [b, [1, 2]], "inside, after": lambda b: [[1, 2], [b]],
+          "inside, first": lambda b: [[b, 1], [1, 2]], "below": lambda b: [[[b]], 1], "after ragged": lambda b: [[1, 2], [1], b],
+          "in a longer list": lambda b: [[1, 2], [b, 1, 1]], "after an array": lambda b: [np.zeros((2, 2)), b],
+          "after an empty list": lambda b: [[], b], "alone": lambda b: b}
+for name, d in places.items():
+    for b in (Bad(TypeError), Bad(ValueError), Bad(KeyError), Bad(NotImplementedError), BadItems(TypeError), BadNumber()):
+        for dt in (float, np.int8, "U3"):
+            if dt == "U3" and isinstance(b, BadNumber):
+                continue
+            def row():
+                a = np.zeros((2, 2), dt)
+                a[0] = d(b)
+                return a
+            def whole():
+                a = np.zeros((1, 2, 2), dt)
+                a[...] = d(b)
+                return a
+            what = "%s %s %s" % (type(b).__name__, name, dt)
+            run("row " + what, row)
+            run("whole " + what, whole)
+            run("array " + what, lambda: np.array(d(b), dtype=dt))
+            run("no copy " + what, lambda: np.asarray(d(b), dtype=dt, copy=False))
+
+
+# Lists shared many times over: refused at once for a part of few dimensions
+for end in ([1, [2]], ["a", ["b"]], [1, 2]):
+    y = end
+    for _ in range(30):
+        y = [y, y]
+    for dt in (float, np.int64, np.int8, "U3"):
+        def shared():
+            a = np.zeros((2, 2), dt)
+            a[...] = y
+            return a
+        run("shared lists %s" % dt, shared)
+for v in ([[1, 2]], [[[1, 2]]], [[]], ([1], [2])):
+    for dt in (float, np.int64, bool, "U3"):
+        def nested():
+            a = np.zeros((2, 2), dt)
+            a[0] = v
+            return a
+        run("one level too many %r %s" % (v, dt), nested)

@@ -1432,12 +1432,17 @@ function inhomogeneous(d: number, shape: number[]): never {
 // NumPy's PyArray_DiscoverDTypeAndShape_Recursive and update_shape (numpy/_core/src/multiarray/array_coercion.c), the
 // shape alone: a scalar or an array ends the dimensions where it lies, a sequence of another length the ones before it.
 // An empty sequence only ends them, so data can keep one shape with an array that doesn't fit it: NumPy's assignment
-// then refuses the array, by broadcasting. Raises either error; returns where the data has neither, or where only an
-// object's own array, not asked for again, could tell. limit: the dimensions of the part of an array assigned to.
-function checkRagged(x: any, limit = MAX_DIMS): void {
+// then refuses the array, by broadcasting. Raises either error, or what an object's own __array__ or items raise where
+// the walk meets them; returns where the data has a shape. limit: the dimensions of the part of an array assigned to;
+// dt: the dtype given, which an __array__ is asked for.
+function checkRagged(x: any, limit = MAX_DIMS, dt: DType | StrDType | ObjDType | null = null): void {
   const shape: number[] = [];
   let rank = limit, ended = false, ragged = false;
+  // (state: how often the walk learned something. A list met again at the same depth, having taught nothing since,
+  // teaches nothing now: so lists shared many times over, exponentially many paths, are walked once for each step)
+  let state = 0;
   const update = (at: number, dims: number[], seq: boolean): boolean => {
+    const rank0 = rank, ended0 = ended, ragged0 = ragged;
     let ok = true, n = dims.length;
     if (at + n > rank) {
       ok = false;
@@ -1447,8 +1452,10 @@ function checkRagged(x: any, limit = MAX_DIMS): void {
       if (ended) ok = false;
     }
     for (let i = 0; i < n; i++) {
-      if (!ended) shape[at + i] = dims[i];
-      else if (shape[at + i] !== dims[i]) {
+      if (!ended) {
+        if (shape[at + i] !== dims[i]) state++;
+        shape[at + i] = dims[i];
+      } else if (shape[at + i] !== dims[i]) {
         rank = at + i;
         ok = false;
         break;
@@ -1456,17 +1463,12 @@ function checkRagged(x: any, limit = MAX_DIMS): void {
     }
     if (!seq) ended = true;
     if (!ok) ragged = true;
+    if (rank !== rank0 || ended !== ended0 || ragged !== ragged0) state++;
     return ok;
   };
   const arrays: [number, number[]][] = [];
+  const known = new Map<any, number[]>();
   let polled = 0;
-  // (own: the least depth of an object's own array. One below the dimensions left changes nothing; another ends the
-  // shape where it lies or deeper, so only a misfit above it is certain)
-  let own = Infinity;
-  const unread = (at: number) => {
-    if (!(ragged && at >= rank)) own = Math.min(own, at);
-    ended = true;
-  };
   const walk = (v: any, at: number): void => {
     if ((++polled & 4095) === 0) O.pollInterrupt();
     const b = v instanceof FlatIter ? { n: flatArray(v).size } : anyArray(v) ? null : bufferItems(v);
@@ -1475,45 +1477,105 @@ function checkRagged(x: any, limit = MAX_DIMS): void {
       arrays.push([at, dims]);
       return void update(at, dims, false);
     }
-    const read = isSeq(v) || strLike(v) || v === null || typeof v !== "object" ? null : userSeq(v);
-    if (read === null && (!isSeq(v) || strLike(v))) {
-      // (an object's own array, not asked for again; a NumPy integer no double holds is a scalar here)
-      let asks = false;
-      try {
-        asks = typeof v === "object" && hasArrayProtocol(v);
-      } catch (e2) {
-        if (!Obj.isinstance(e2, T.NotImplementedError)) throw e2;
+    const list = isSeq(v) && !strLike(v);
+    if (v !== null && typeof v === "object" && (list ? Obj.typeOf(v) !== T.list && Obj.typeOf(v) !== T.tuple : !strLike(v))) {
+      const own = askedArray(v, dt);
+      if (own !== null) {
+        // (the value's own array is broadcast as any array given)
+        if (at === 0) return void (rank = own.length);
+        arrays.push([at, own]);
+        return void update(at, own, false);
       }
-      return asks ? unread(at) : void update(at, [], false);
     }
-    if (read === null && protocolSeq(v)) return unread(at);
-    const items = read ?? seqItems(v);
-    if (at === rank) {
-      // (no dimension left: the sequence ends the shape here, as a scalar would)
-      update(at, [], false);
-      ragged = true;
-      return;
+    if (list || (v !== null && typeof v === "object" && seqLike(v))) {
+      if (at === rank) {
+        // (no dimension left: the sequence, its items not read, ends the shape here, as a scalar would; one without a
+        // length is a scalar)
+        if (list || hasLen(v)) {
+          if (!ragged) state++;
+          ragged = true;
+        }
+        return void update(at, [], false);
+      }
+      const seen = known.get(v);
+      if (seen !== undefined && seen[at] === state) return;
+      const items = list ? seqItems(v) : userSeq(v);
+      if (items !== null) {
+        const before = state;
+        if (update(at, [items.length], true)) {
+          if (items.length === 0 && (!ended || rank !== at + 1)) {
+            ended = true;
+            rank = at + 1;
+            state++;
+          }
+          for (const it of items) walk(it, at + 1);
+        }
+        if (state === before) {
+          if (seen !== undefined) seen[at] = state;
+          else {
+            const depths: number[] = [];
+            depths[at] = state;
+            known.set(v, depths);
+          }
+        }
+        return;
+      }
     }
-    if (!update(at, [items.length], true)) return;
-    if (items.length === 0) {
-      ended = true;
-      rank = at + 1;
-    }
-    for (const it of items) walk(it, at + 1);
+    update(at, [], false);
   };
   walk(x, 0);
-  if (own < Infinity && !(ragged && rank < own)) return;
-  if (ragged && rank === limit && limit < MAX_DIMS) tooDeep(limit);
+  if (ragged && rank === limit) tooDeep(limit);
   if (ragged) raggedError(rank, shape);
   for (const [at, dims] of arrays) if (at + dims.length > rank) objectBroadcast(dims, shape.slice(at, rank));
 }
+function hasLen(v: any): boolean {
+  try {
+    O.len(v);
+    return true;
+  } catch (e) {
+    if (!Obj.isinstance(e, T.Exception)) throw e;
+    return false;
+  }
+}
+// (the shape of what each object's __array__ gave, null for no array, or what it raised, and in which conversion: the
+// walk for the shape asks none again. The array itself isn't kept)
+const ASKED = new WeakMap<object, { op: number; shape?: number[] | null; e?: unknown }>();
+let conversions = 0, conversion = 0;
+function askedArray(v: any, dt: DType | StrDType | ObjDType | null): number[] | null {
+  const had = ASKED.get(v);
+  if (had !== undefined && had.op === conversion) {
+    if (had.shape === undefined) throw had.e;
+    return had.shape ?? raise(T.ValueError, "object __array__ method not producing an array");
+  }
+  let m: any;
+  try {
+    m = arrayMethod(v);
+  } catch (e) {
+    // (a NumPy integer no double holds is a scalar here; an __array__ raising AttributeError is none, as NumPy's)
+    if (!Obj.isinstance(e, T.NotImplementedError) && !Obj.isinstance(e, T.AttributeError)) throw e;
+    return null;
+  }
+  return m === undefined ? null : viaArrayProtocol(v, dt, undefined, true, m, true, [], true).shape;
+}
+// (whether NumPy, which finds the shape before it converts a value, may refuse the shape where e was raised here)
+const shapeFirst = (e: unknown): boolean =>
+  RAGGED.has(e as object) || (Obj.isinstance(e, T.Exception) && !Obj.isinstance(e, T.MemoryError) && !Obj.isinstance(e, T.RecursionError));
+function deeper(v: any, n: number, last: boolean): boolean {
+  for (; n > 0; n--) {
+    if (!Array.isArray(v) || v.length === 0) return false;
+    v = v[last ? v.length - 1 : 0];
+  }
+  return Array.isArray(v);
+}
 // (a value read into a part of an array: where it can't be, or doesn't fit, NumPy has looked at its shape first, for no
-// more dimensions than the part has)
-function intoPart<A>(part: number[], value: any, make: () => A): A {
+// more dimensions than the part has. An exception of the data's own code comes out where that walk meets it)
+function intoPart<A>(part: number[], value: any, dt: DType | StrDType, make: () => A): A {
+  // (lists nested deeper than the part, by the first and the last items: refused before any is converted)
+  if (part.length > 0 && Array.isArray(value) && (deeper(value, part.length, false) || deeper(value, part.length, true))) checkRagged(value, part.length, dt);
   try {
     return make();
   } catch (e) {
-    if (part.length > 0 && !anyArray(value) && [T.ValueError, T.TypeError, T.NotImplementedError].some((t) => Obj.isinstance(e, t))) checkRagged(value, part.length);
+    if (part.length > 0 && !anyArray(value) && shapeFirst(e)) checkRagged(value, part.length, dt);
     throw e;
   }
 }
@@ -1525,16 +1587,24 @@ function dtypeFor(x: any, dtype: any): void {
     raggedAgain(x, e);
   }
 }
-// (what a walk raised at the first misfit, or for a value that isn't supported here: NumPy looks at the shape first)
-function raggedAgain(x: any, e: any): never {
-  if (RAGGED.has(e as object) || Obj.isinstance(e, T.NotImplementedError)) checkRagged(x);
+// (what a walk raised at the first misfit, or for a value that can't be converted: NumPy looks at the shape first)
+function raggedAgain(x: any, e: any, dtype: any = null): never {
+  if (shapeFirst(e)) {
+    let dt: any = null;
+    try {
+      dt = dtype === null || dtype === undefined ? null : anySpec(dtype);
+    } catch {
+      // (refused above)
+    }
+    checkRagged(x, MAX_DIMS, dt);
+  }
   throw e;
 }
-function wholeShape<A>(x: any, make: () => A): A {
+function wholeShape<A>(x: any, make: () => A, dtype: any = null): A {
   try {
     return make();
   } catch (e) {
-    return raggedAgain(x, e);
+    return raggedAgain(x, e, dtype);
   }
 }
 function raggedError(d: number, shape: number[]): never {
@@ -2003,18 +2073,23 @@ function userSeq(x: any): any[] | null {
   return r;
 }
 // (x with each such sequence in it as the list of its items)
-function readSeqs(x: any, depth = 0): any {
+function readSeqs(x: any, depth = 0, done = new Map<any, any>()): any {
+  const had = done.get(x);
+  if (had !== undefined) return had;
   const own = isSeq(x) && !protocolSeq(x);
   const items = own ? (Array.isArray(x) ? x : null) : userSeq(x);
   if (items === null) return x;
   if (depth >= MAX_DIMS) nestedTooDeep();
   let changed = !own;
   const out = items.map((it) => {
-    const v = readSeqs(it, depth + 1);
+    const v = readSeqs(it, depth + 1, done);
     if (v !== it) changed = true;
     return v;
   });
-  return changed ? out : x;
+  const r = changed ? out : x;
+  // (a list shared in the data is gone through once)
+  if (own) done.set(x, r);
+  return r;
 }
 const NO_ATTR = { mark: "no __array__" };
 function arrayMethod(x: any): any {
@@ -2042,6 +2117,29 @@ function holdsObjArray(x: any, path: any[] = []): boolean {
   const found = seqItems(x).some((v) => v instanceof ObjArray || holdsObjArray(v, path));
   path.pop();
   return found;
+}
+// (an __array__ called with copy= where given, and whether it is one that doesn't take it)
+function askArray(m: any, pos: any[], copyKw: any): [any, boolean] {
+  let r: any;
+  let legacy = false;
+  if (copyKw === undefined) r = Obj.callObj(m, pos);
+  else {
+    try {
+      r = Obj.callKw(m, pos, ["copy"], [copyKw]);
+    } catch (e) {
+      // (NumPy 2's fallback for a method without copy=: only on the
+      // TypeError naming that keyword, with its DeprecationWarning; any
+      // other error, the method's own, propagates)
+      if (!Obj.isinstance(e, T.TypeError) || !String(Obj.callObj(T.str, [e])).includes(COPY_KW_ERROR)) throw e;
+      Obj.callObj(Obj.getattr(Obj.hooks.importModule("warnings"), "warn"), [LEGACY_COPY_WARNING, T.DeprecationWarning, 1]);
+      // (a method that can't promise no copy: copy=False is refused before
+      // the method runs again, as NumPy's)
+      if (copyKw === false) raise(T.ValueError, NO_COPY_ERROR);
+      r = Obj.callObj(m, pos);
+      legacy = true;
+    }
+  }
+  return [r, legacy];
 }
 // (objOK: the caller takes an object array the method returns, at the top only; elsewhere it is refused)
 // (method: __array__ already looked up by the caller, so it is looked up once, as NumPy's)
@@ -2072,23 +2170,17 @@ function viaArrayProtocol(x: any, dt: DType | StrDType | ObjDType | null, copyKw
   const pos = dt === null ? [] : [dt];
   let r: any;
   let legacy = false;
-  if (copyKw === undefined) r = Obj.callObj(m, pos);
-  else {
-    try {
-      r = Obj.callKw(m, pos, ["copy"], [copyKw]);
-    } catch (e) {
-      // (NumPy 2's fallback for a method without copy=: only on the
-      // TypeError naming that keyword, with its DeprecationWarning; any
-      // other error, the method's own, propagates)
-      if (!Obj.isinstance(e, T.TypeError) || !String(Obj.callObj(T.str, [e])).includes(COPY_KW_ERROR)) throw e;
-      Obj.callObj(Obj.getattr(Obj.hooks.importModule("warnings"), "warn"), [LEGACY_COPY_WARNING, T.DeprecationWarning, 1]);
-      // (a method that can't promise no copy: copy=False is refused before
-      // the method runs again, as NumPy's)
-      if (copyKw === false) raise(T.ValueError, NO_COPY_ERROR);
-      r = Obj.callObj(m, pos);
-      legacy = true;
-    }
+  // (the method may make arrays of its own: conversions of their own)
+  const op = conversion;
+  try {
+    [r, legacy] = askArray(m, pos, copyKw);
+  } catch (e) {
+    ASKED.set(x, { op, e });
+    throw e;
+  } finally {
+    conversion = op;
   }
+  ASKED.set(x, { op, shape: anyArray(r) ? r.shape : null });
   if (r instanceof StrArray && (any || copyKw === false)) return legacy && O.truth(copyKw) ? strCopy(r) : r;
   if (r instanceof StrArray) throw STRS;
   if ((objOK || any) && r instanceof ObjArray) return legacy && O.truth(copyKw) ? objCopy(r) : r;
@@ -2395,7 +2487,7 @@ export function fromPy(x: any, dtype: any = null, copyKw: any = undefined, strOK
   }
   if (strOK && given && strSpec(dtype) !== null) {
     const data = x instanceof PyArray && x.tc === "u" ? O.toArray(x) : x;
-    return wholeShape(data, () => strFromPy(data, dtype)) as any;
+    return wholeShape(data, () => strFromPy(data, dtype), dtype) as any;
   }
   // (a bytearray or memoryview: its buffer's items, as NumPy's buffer protocol reads them: a bytearray's as uint8, a
   // memoryview's as its format's dtype; then cast to a given dtype. A copy, where NumPy's shares the memory)
@@ -2437,12 +2529,12 @@ export function fromPy(x: any, dtype: any = null, copyKw: any = undefined, strOK
       try {
         return fromPy(readSeqs(x), dtype, copyKw, strOK);
       } catch (e2) {
-        raggedAgain(x, e2);
+        raggedAgain(x, e2, dtype);
       } finally {
         seqsRead = read;
       }
     }
-    if (e !== PROTOCOL) raggedAgain(x, e);
+    if (e !== PROTOCOL) raggedAgain(x, e, dtype);
     let y: any;
     try {
       // (an object array from the method is taken only without a dtype: with one, it is refused as before)
@@ -3441,6 +3533,7 @@ function admitSmallScalar(dt: DType, x: any, floats: boolean, npScalars: boolean
 }
 
 function setitem(a: NDArray, key: any, value: any) {
+  conversion = ++conversions;
   writable(a);
   // (a[i] = x on a 1-D float64 array, x a Python or NumPy float or a small Python int: one store, as the general
   // path's cast gives it)
@@ -3500,7 +3593,7 @@ function setitem(a: NDArray, key: any, value: any) {
   }
   if ("view" in r) {
     const part = r.view, given = value;
-    return intoPart(part.shape, given, () => assign(part, viewValueCheck(part.shape, conv(true))));
+    return intoPart(part.shape, given, a.dt, () => assign(part, viewValueCheck(part.shape, conv(true))));
   }
   const tmp = empty(r.shape, a.dt);
   assign(tmp, conv(false));
@@ -9133,6 +9226,7 @@ function strGetitem(a: StrArray, key: any): any {
   return out.ndim === 0 && !hasEllipsis(key) ? strScalarOf(out.data[0]) : out;
 }
 function strSetitem(a: StrArray, key: any, value: any) {
+  conversion = ++conversions;
   writable(N(a));
   // (the value read after the index, before an advanced index's arrays are bounded, as setitem's)
   let src: StrArray | null = null, skip = false;
@@ -9140,7 +9234,7 @@ function strSetitem(a: StrArray, key: any, value: any) {
   const r = resolveIndex(N(a), key, (shape, single) => (skip = fancyValueCheck(a.shape, single, shape, valueShape(value, conv))));
   if (skip) return;
   const part = "view" in r ? r.view.shape : null;
-  src = part !== null ? intoPart(part, value, () => viewValueCheck(part, conv())) : conv();
+  src = part !== null ? intoPart(part, value, a.dt, () => viewValueCheck(part, src ?? (part.length > 0 && !(value instanceof StrArray) ? (strFromPy(value, strDtype(0)) as StrArray) : conv()))) : conv();
   // (overlapping: read from a copy)
   if (src.data === a.data) src = strCopy(src);
   const n = a.dt.n, d = a.data, sd = src.data;
@@ -9394,7 +9488,7 @@ const rs = (a: any, shape: number[]): any => (isS(a) ? strReshape(a, shape) : is
 const printed = (a: any): NDArray => (a instanceof StrArray ? N(a) : a instanceof ObjArray ? NO(a) : asarray(a));
 // a string array of a shape, every element v (as str gives it, cut to sd's length)
 function strFull(shape: number[], v: any, sd: StrDType | null): StrArray {
-  const src = sd !== null ? (wholeShape(v, () => strFromPy(v, sd)) as StrArray) : strOperand(v);
+  const src = sd !== null ? (wholeShape(v, () => strFromPy(v, sd), sd) as StrArray) : strOperand(v);
   const a = strEmpty(shape, sd !== null && sd.n ? sd : src.dt);
   strSetitem(a, Obj.Ellipsis, src);
   return a;
@@ -11526,6 +11620,7 @@ newBuiltinModule("_numpy", (m) => {
   // array and asarray share the copy rules. A dtype conversion requires
   // storage, while a matching input can be reused when copy is None or False.
   function construct(obj: any, dtype: any, copyKw: any, order: string) {
+    conversion = ++conversions;
     // (a list or tuple of numbers into a numeric dtype, the common small call: nothing below applies to it)
     if (dtype instanceof DType && (copyKw === null || copyKw === true) && (Obj.typeOf(obj) === T.list || Obj.typeOf(obj) === T.tuple)) {
       const flat = flatFromPy(obj, dtype);
@@ -11544,11 +11639,8 @@ newBuiltinModule("_numpy", (m) => {
         // Python data is always copied. Its own errors (a dtype not understood, a ragged list) come first.
         if (dtype === null || !objSpec(dtype)) {
           if (dtype !== null) dtypeFor(obj, dtype);
-          try {
-            fromPy(obj, null, undefined, true);
-          } catch (e) {
-            if (!Obj.isinstance(e, T.NotImplementedError)) throw e;
-          }
+          const dt = dtype === null ? null : anySpec(dtype);
+          checkRagged(obj, MAX_DIMS, dt instanceof StrDType && !dt.n ? null : dt);
         }
         raise(T.ValueError, NO_COPY_ERROR);
       }
@@ -11630,6 +11722,7 @@ newBuiltinModule("_numpy", (m) => {
     return a;
   }));
   fn("full", (shape: any, value: any, dtype: any = null, like?: NDArray, order?: string) => dtypeScope(() => {
+    conversion = ++conversions;
     // (an object dtype, or a value no number or string is, such as None: every element that value)
     // (or a Python int past both int64 and uint64, an object array's, as NumPy discovers it)
     if (objSpec(dtype) || (dtype === null && !anyArray(value) && !isSeq(value) && (pyScalar(value) === null || pyIntPastWide(pyScalar(value))) && !strLike(value))) return objFull(shapeOf(shape, OBJ_DT.itemsize), value);
@@ -11652,7 +11745,7 @@ newBuiltinModule("_numpy", (m) => {
     if (strArg(value)) {
       // (strings into a numeric dtype: parsed, as NumPy's np.full(2, '5', dtype=int))
       const a = emptyOf(shapeBig(shape), toDtype(dtype), like, order);
-      assign(a, wholeShape(value, () => strFromPy(value, dtype)) as NDArray);
+      assign(a, wholeShape(value, () => strFromPy(value, dtype), dtype) as NDArray);
       return a;
     }
     if (dtype !== null && toDtype(dtype).isInt) {
@@ -12420,9 +12513,9 @@ newBuiltinModule("_numpy", (m) => {
   });
   // (lib/numpy's full: whether a list fill holds an item NumPy discovers as an object, and that list as the object
   // array NumPy's discovery makes of it, ragged data refused)
-  fn("holds_object_item", (x: any) => holdsObjectItem(x, 0));
+  fn("holds_object_item", (x: any) => ((conversion = ++conversions), wholeShape(x, () => holdsObjectItem(x, 0))));
   fn("check_ragged", (x: any) => (checkRagged(x), null));
-  fn("objects_discovered", (x: any) => wholeShape(x, () => objFromPy(x, true)));
+  fn("objects_discovered", (x: any) => ((conversion = ++conversions), wholeShape(x, () => objFromPy(x, true))));
   fn("broadcast_shapes", (...shapes: any[]) => tuple(broadcastShapes(...shapes.map(shapeArg))));
   // (lib/numpy's: a view over a copy no one else holds, made the owner of
   // that copy's data, as NumPy's asfortranarray result is)
