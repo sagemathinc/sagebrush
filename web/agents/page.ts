@@ -73,6 +73,7 @@ import { mountWhoPopover, renderHeader } from "./page/header";
 import { hooks } from "./page/hooks";
 import { offerLinuxClaude } from "./page/linux";
 import { type Host, artifactBrowser, lastOpen, mayLeaveThread, renderArtifacts } from "./page/pane";
+import { drawnAt, firstDone, firstDraw } from "./page/first-paint";
 import { copyText, fileLinks, md, renderAll, renderComposer, scrollToEnd, typeset } from "./page/render";
 import { submit } from "./page/send";
 import { agentName, chatStore, current, interrupt, isRunning, live, save, session, state, stopSession, storeFailed, storeWaiting } from "./page/session";
@@ -410,6 +411,9 @@ try {
   // (no sessionStorage: no record)
 }
 renderHeader();
+// (the chat list and the chat, drawn before anything below that waits, over what first-paint.js drew: page/first-paint.ts)
+let offered: Promise<unknown> | null = null; // (the in-browser agents, asked for)
+firstDraw();
 // The workspace, and the pairing with an agent on this computer (a ?pair=CODE&port=N link opens it at once).
 // (a workspace that can't be opened is said, in words, with its error and a [Retry]: never a silent demo, which hid
 // exactly this; the chats here still work as a preview)
@@ -434,7 +438,7 @@ async function openWorkspace(again = false): Promise<boolean> {
     //  Files locations), so the Files tree beside the chat shows them)
     if (uiNext() && workspace) bootCloudFromAddress(workspace);
     // (the in-browser agents: ready at once, nothing started until a chat's turn needs its agent (B2))
-    if (LINUX_PROTO) void offerLinuxClaude().then(() => { renderComposer(); renderHeader(); });
+    if (LINUX_PROTO) offered = offerLinuxClaude().then(() => { renderComposer(); renderHeader(); });
   } catch (e) {
     setWorkspace(null);
     why = String((e as Error)?.message ?? e).slice(0, 300);
@@ -547,6 +551,11 @@ setOpenArtifact(lastOpen(current()));
 // (the next UI: Home where the address opens on it, and the address following the place from here on)
 startPlace();
 mountLayout();
-renderAll();
-scrollToEnd(true);
-editor.focus();
+{
+  // (drawn already, and read since: left where it is)
+  const at = drawnAt();
+  renderAll();
+  if (at !== "kept") scrollToEnd(true);
+}
+if (!editor.field || document.activeElement !== editor.field) editor.focus();
+void firstDone(offered, () => { renderHeader(); renderComposer(); });

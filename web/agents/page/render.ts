@@ -9,6 +9,7 @@ import { turnMarkdown, userMarkdown } from "../../workspace/agent-chat/transcrip
 import { renderConn } from "./connection";
 import { $, toast } from "./dom";
 import { showDraft } from "./drafts";
+import { chatHeld } from "./first-paint";
 import { renderHeader } from "./header";
 import { fileOpened, hooks } from "./hooks";
 import { renderArtifacts } from "./pane";
@@ -32,16 +33,17 @@ export function schedule() {
 }
 
 let mathModule: Promise<MathModule> | null = null;
+/** The formulas' script: once it's there, what's drawn is typeset before the next frame. */
+export const loadMath = () => (mathModule ??= import(new URL("../sagebrush-math.js", import.meta.url).href));
 /** Math under el, typeset. `thread` (the next UI): a chat's own math, with the built-in macros and the ones defined in
  *  the chat's messages (chat-macros.ts), a definition itself rendering as nothing. */
 export function typeset(el: Element, thread?: Thread) {
-  const load = () => (mathModule ??= import(new URL("../sagebrush-math.js", import.meta.url).href));
   if (thread && uiNext()) {
-    typesetChat(load, el, thread, () => (thread.id === current().id ? document.getElementById("log") : null)).catch(() => {});
+    typesetChat(loadMath, el, thread, () => (thread.id === current().id ? document.getElementById("log") : null)).catch(() => {});
     return;
   }
   if (!el.querySelector(".math[data-tex]")) return;
-  load().then((m) => m.typeset(el)).catch(() => {});
+  loadMath().then((m) => m.typeset(el)).catch(() => {});
 }
 
 // (a message's code blocks in colour, up to CODE_COLOR_MAX characters each: a longer one, re-rendered as it streams,
@@ -76,6 +78,8 @@ let renderedThread = "";
 export const renderedNode = (id: string): HTMLElement | null => (renderedThread === current().id ? rendered.get(id)?.node ?? null : null);
 
 export function renderThread() {
+  // (as the page starts: the first paint's stays until the chat can be drawn in one go)
+  if (chatHeld()) return;
   const thread = current();
   const log = $("#log");
   const pressed = renderedThread === thread.id ? pressedOf() : null;
