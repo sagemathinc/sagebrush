@@ -963,7 +963,9 @@ def _cor_method(v):
         return "pearson"
     if not isinstance(v, RVector) or v.type != "character" or _is_factor(v):
         raise plain_error("'arg' must be NULL or a character vector")
-    if tuple(v.data) == COR_METHODS:
+    # (the three in this order and without any attribute, as the default is; with names or a dim, or in another order,
+    # they are several strings: R 4.5.3, stats/test_27.R, method-as-the-default and method-several)
+    if tuple(v.data) == COR_METHODS and not v.attrs:
         return "pearson"
     if len(v.data) != 1:
         raise plain_error("'arg' must be of length 1")

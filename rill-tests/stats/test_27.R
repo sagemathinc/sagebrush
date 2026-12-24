@@ -20,3 +20,18 @@ f <- function(use) var(x, na.rm = stop("rm"), use = (use)); R(f()); f <- functio
 f <- function(use) var(A("x", 1:3), A("y", 3:1), A("na.rm", TRUE), use); R(f("e"))
 f <- function(use) cor(1:3, 3:1, use = use); R(f()); f <- function(use) cov(1:3, 3:1, use = use); R(f())
 f <- function(na.rm) sd(stop("x"), na.rm = na.rm); R(f()); f <- function(method) cor(stop("x"), 1:3, method = method); R(f())
+#-- method-as-the-default
+x <- c(1, 2, 3, 5); y <- c(2, 1, 4, 3); m <- c("pearson", "kendall", "spearman"); n <- c(a = "pearson", b = "kendall", c = "spearman")
+u <- n; names(u) <- NULL
+for (v in list(m, NULL, u, unname(n), paste0(c("pear", "ken", "spear"), c("son", "dall", "man")), as.vector(matrix(m, 1))))
+  cat(cor(x, y, method = v), cov(x, y, method = v), "\n")
+for (v in list(c(a = "kendall"), matrix("kendall", 1))) cat(cor(x, y, method = v), cov(x, y, method = v), "\n")
+#-- method-several
+R <- function(e) cat(tryCatch(format(e, digits = 4), error = function(e) conditionMessage(e)), "\n")
+x <- c(1, 2, 3, 5); y <- c(2, 1, 4, 3); m <- c("pearson", "kendall", "spearman")
+for (v in list(c(a = "pearson", b = "kendall", c = "spearman"), c(a = "pearson", "kendall", "spearman"), matrix(m, 1), matrix(m, 3),
+               m[c(2, 1, 3)], rev(m), m[1:2], c(m, "x"), c(m, m), rep("pearson", 3), c("p", "k", "s"), character(0))) {
+  R(cor(x, y, method = v)); R(cov(x, y, method = v)); R(cor(stop("x"), y, method = v)); R(cov(x, stop("y"), method = v))
+}
+R(cor(cars, method = matrix(m, 1))); R(cov(cars, method = c(a = "pearson", b = "kendall", c = "spearman")))
+R(cor(x, y, use = "foo", method = matrix(m, 1))); R(cor(stop("x"), y, method = m)); R(var(x, y, method = m))
