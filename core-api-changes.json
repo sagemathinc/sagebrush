@@ -830,6 +830,20 @@
    "new": "(self, by_weight=, weight_function=, check_weight=, solver=, verbose=, use_edge_labels=, **kwds=)",
    "reason": "Sage 10.10's order of arguments, probed: minimum_outdegree_orientation(True, lambda e: 1) takes the function as the weight function, which was silently read as the solver. use_edge_labels stays as a keyword.",
    "pr": 22914
+  },
+  {
+   "name": "sage_all.srange",
+   "old": "(start, stop=, step=)",
+   "new": "(start, end=, step=, universe=, include_endpoint=, endpoint_tolerance=)",
+   "reason": "Sage 10.10's own signature, probed: srange(1, end=4) is 1, 2, 3 and srange(1, stop=4) is a TypeError there, so a call by keyword stop= was never Sage code. By position nothing changes.",
+   "pr": 0
+  },
+  {
+   "name": "sage_all.xsrange",
+   "old": "(start, stop=, step=)",
+   "new": "(start, end=, step=, universe=, include_endpoint=, endpoint_tolerance=)",
+   "reason": "Sage 10.10's own signature, probed: xsrange(1, end=4) is 1, 2, 3 and xsrange(1, stop=4) is a TypeError there, so a call by keyword stop= was never Sage code. By position nothing changes.",
+   "pr": 0
   }
  ]
 }

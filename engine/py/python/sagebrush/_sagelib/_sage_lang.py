@@ -12,19 +12,50 @@ from fractions import Fraction as _Fraction
 
 # ------------------------------------------------------------------ ellipsis
 
-def _is_real(v):
-    return isinstance(v, float)
+def _common(vals):
+    """vals in the type Sage's coercion gives them all: an int beside a Rational is one, beside a real number real."""
+    if all(type(v) is int for v in vals):
+        return vals
+    zero = 0
+    for v in vals:
+        try:
+            z = v - v
+            if z == z:  # (not of an infinite float)
+                zero = zero + z
+        except (TypeError, ValueError, ArithmeticError):
+            pass  # (no number, or infinite: the count refuses it)
+    return [v if isinstance(v, str) else v + zero for v in vals]
 
 
-def _segment(start, end, step):
-    # start, start + step, ... up to end, inclusive when it is hit
-    if step == 0:
-        raise ValueError("step must not be zero")
-    out, x = [], start
-    while (x <= end) if step > 0 else (x >= end):
-        out.append(x)
+def progression(start, end, step, endpoint, listed, tolerance=1e-5):
+    """start, start + step, ... before end, to iterate over; with endpoint, end too if it is hit.  listed: the caller
+    makes a list of it, so more elements than a list can have are refused now.  The steps are counted
+    first, (end - start)/step of them, so the sum always ends: a sum of real numbers may pass or never reach end.  A
+    count of real numbers within tolerance of an integer is that integer."""
+    if not step:
+        raise ValueError("step argument must not be zero")
+    if type(start) is type(end) is type(step) is int:
+        return range(start, end + (1 if step > 0 else -1) if endpoint else end, step)
+    q = (end - start) / step
+    if isinstance(q, _Fraction):
+        n = _m.ceil(q)
+        hit = n == q
+    else:
+        q = float(q)
+        n = _m.ceil(q)
+        hit = abs(q - round(q)) <= tolerance
+        if hit:
+            n = round(q)
+    if listed and n > 2**27:
+        list(range(n))  # (the MemoryError of a list of integers as long)
+    return _sums(start, step, n, [end] if endpoint and hit and n >= 0 else [])
+
+
+def _sums(x, step, n, last):
+    for _ in range(n):
+        yield x
         x = x + step
-    return out
+    yield from last
 
 
 def _ellipsis(args, step, infinite):
@@ -35,63 +66,67 @@ def _ellipsis(args, step, infinite):
     an explicit step, b in `a, b, ..`, which sets the step to b - a, or (3)
     a lone start; later segments inherit the step (so [1..3, 7, 10..13]
     continues by 1 after 10, not by 10 - 7); an empty segment contributes
-    nothing.
-    Returns (values, (start, step) of an infinite tail, or None)."""
-    args = list(args)
-    vals = [a for a in args if a is not Ellipsis]
-    if any(_is_real(a) for a in vals) or _is_real(step):
-        args = [a if a is Ellipsis else RealNumber(a) for a in args]
-        if step is not None:
-            step = RealNumber(step)
-    n = len(args)
-    out = []
+    nothing.  The values, one at a time."""
     cur = 1 if step is None else step
+    vals = iter(_common([a for a in args if a is not Ellipsis] + [cur]))
+    args = [a if a is Ellipsis else next(vals) for a in args]
+    cur = next(vals)
+    n = len(args)
     hit = False
-    first = True  # no Ellipsis processed yet (constant state: no rescan of the prefix)
+    first = True  # no Ellipsis processed yet
     i = 0
     while i < n:
         if args[i] is not Ellipsis:
-            out.append(args[i])
+            # (a value before an Ellipsis starts its segment; the one before that may set the step)
+            if i + 1 >= n or args[i + 1] is not Ellipsis:
+                if not (first and step is None and i + 2 < n and args[i + 2] is Ellipsis):
+                    yield args[i]
             i += 1
             continue
         if i == 0:
             raise SyntaxError("an ellipsis range needs a start")
         start = args[i - 1]
-        if i >= 2 and args[i - 2] is Ellipsis:
-            shared = True
-        else:
-            shared = False
-            out.pop()  # start was appended as a plain value
-            if step is None and i >= 2 and first:
-                a = out.pop()
-                cur = start - a
-                start = a
+        shared = i >= 2 and args[i - 2] is Ellipsis
+        if first and step is None and i >= 2:
+            cur = start - args[i - 2]
+            start = args[i - 2]
         first = False
         if i + 1 >= n:
             if not infinite:
                 raise IndexError("Ellipsis range must have an endpoint, use (n..) for infinite sequence.")
             if shared and hit:
                 start = start + cur
-            return out, (start, cur)
+            while True:
+                yield start
+                start = start + cur
         end = args[i + 1]
-        seg = _segment(start, end, cur)
-        if shared and hit and seg:
-            seg = seg[1:]
-        out.extend(seg)
-        hit = bool(seg) and seg[-1] == end or (shared and hit and not seg and start == end)
+        last = start if shared and hit else None
+        skip = last is not None
+        for last in progression(start, end, cur, True, not infinite):
+            if not skip:
+                yield last
+            skip = False
+        hit = last is not None and last == end
         i += 2
-    return out, None
 
 
 def ellipsis_range(*args, step=None):
-    """[a..b], [a,b..c], [a..b, step=s] as Sage computes them.
+    """[a..b], [a,b..c], [a..b, step=s] as Sage computes them.  All the
+    values have one type, as in Sage: a Rational among them makes them all
+    Rationals, a real number real.
 
     EXAMPLES::
 
         sage: [1..5], [1, 3..11], [10, 8..0]
         ([1, 2, 3, 4, 5], [1, 3, 5, 7, 9, 11], [10, 8, 6, 4, 2, 0])
+        sage: [k/2 for k in [1..6/2]], [0, 0.3..0.9]
+        ([1/2, 1, 3/2], [0.000000000000000, 0.300000000000000, 0.600000000000000, 0.900000000000000])
+        sage: [1, 1..3]
+        Traceback (most recent call last):
+        ...
+        ValueError: step argument must not be zero
     """
-    return _ellipsis(args, step, False)[0]
+    return list(_ellipsis(args, step, False))
 
 
 def ellipsis_iter(*args, step=None):
@@ -101,17 +136,10 @@ def ellipsis_iter(*args, step=None):
 
         sage: list((1..4))
         [1, 2, 3, 4]
+        sage: next(k for k in (1..10^12) if k^2 > 50)
+        8
     """
-    out, tail = _ellipsis(args, step, True)
-
-    def gen():
-        yield from out
-        if tail is not None:
-            x, st = tail
-            while True:
-                yield x
-                x = x + st
-    return gen()
+    return _ellipsis(args, step, True)
 
 
 # ------------------------------------------------------------------ RealNumber
