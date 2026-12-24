@@ -2424,6 +2424,31 @@
    "class": "not-implemented",
    "reason": "an argument .x of group_walk() (B)",
    "sha256": "1e14ed0d484c23494d2fac49d25d26efb9e1b36aa8630b6b8b10be4779677d7f"
+  },
+  "rill-tests/files/test_7.R#scan-changed-before-carriage-return-ends": {
+   "class": "not-implemented",
+   "reason": "scan() refuses to read on in a file with a carriage return that was changed while it was read (A3: files)",
+   "sha256": "fac36737c1983d9f1470e833d030ff19d9c6b4147ebdccf2c1dc33491f75d0c0"
+  },
+  "rill-tests/files/test_7.R#scan-long-error-not-ascii": {
+   "class": "not-implemented",
+   "reason": "scan()'s error for a field over 999 bytes is refused for characters that aren't ASCII: where R cuts them isn't measured (A3: files)",
+   "sha256": "fa28bf93f8bcf0c49ffcee0b202739fea9c3b26018962e77fa0c67644de0ac4e"
+  },
+  "rill-tests/files/test_7.R#scan-newline-sep-attribute": {
+   "class": "not-implemented",
+   "reason": "scan(sep =) takes a newline only as exactly \"\\n\"; another value that begins with one is refused (A3: files)",
+   "sha256": "a89aae00f833f4120ce51c3d58e78ec9937bca960a524550b59f420fe0a0b593"
+  },
+  "rill-tests/files/test_7.R#scan-newline-sep-second-element": {
+   "class": "not-implemented",
+   "reason": "scan(sep =) takes a newline only as exactly \"\\n\"; another value that begins with one is refused (A3: files)",
+   "sha256": "a89aae00f833f4120ce51c3d58e78ec9937bca960a524550b59f420fe0a0b593"
+  },
+  "rill-tests/files/test_7.R#scan-error-before-non-ascii": {
+   "class": "not-implemented",
+   "reason": "scan()'s error before a non-ASCII character of a connection is refused: R leaves part of that character (A3: files)",
+   "sha256": "26d0a17937e5a1222d7a72028ce3cdf1ea6d987133a4b0437b88ef6b0a4b77b6"
   }
  },
  "format": 1
