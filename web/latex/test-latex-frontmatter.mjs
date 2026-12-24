@@ -235,6 +235,36 @@ check("the preload ignores a commented-out \\documentclass", !declaresFrontmatte
   check("installed: an article after a revtex document in the same engine renders as without the chunk", after === artBefore && fresh === artBefore, { after: after.slice(0, 300), before: artBefore.slice(0, 300) });
 }
 
+// ---- the list of a .bib without a .bbl, in the order cited: each field's citations where the class prints them, an
+// abstract's where it is read; what isn't printed (REVTeX's \keywords, a conference's \thanks), not cited. Each list as
+// pdflatex and bibtex, run until nothing changed, make it; and every citation in the title block numbered
+{
+  const B = await import("./bib.ts"), { engineInputs, renderInputs, inputsVersion } = await import("./inputs.ts");
+  const BIB = "@misc{a, author={Ann Abel}, title={First}, year=2001}\n@misc{b, author={Bo Berg}, title={Second}, year=2002}\n@misc{c, author={Cy Cole}, title={Third}, year=2003}\n@misc{d, author={Di Dorn}, title={Fourth}, year=2004}\n";
+  const known = new Map([["/ex/paper.bbl", { absent: true }], ["/ex/refs.bib", { text: BIB }]]);
+  for (const [n, cls, pre, body, want] of [
+      ["elsarticle", "elsarticle", "", "\\begin{frontmatter}\\title{Response to \\cite{a}}\\author{Author}\\end{frontmatter} B \\cite{b}.\n\\bibliographystyle{elsarticle-num}", "a,b"],
+      ["elsarticle-only", "elsarticle", "", "\\begin{frontmatter}\\title{Response to \\cite{a}}\\author{Author}\\end{frontmatter}\n\\bibliographystyle{elsarticle-num}", "a"],
+      ["elsarticle-fields", "elsarticle", "", "\\begin{frontmatter}\\author{Au \\cite{c}\\corref{r}}\\cortext[r]{R \\cite{a}}\\title{T \\cite{d}}\\end{frontmatter} B \\cite{b}.\n\\bibliographystyle{elsarticle-num}", "a,d,c,b"],
+      ["elsarticle-abstract", "elsarticle", "", "\\begin{frontmatter}\\title{T \\cite{d}}\\author{Au}\\begin{abstract}\\cite{a}\\end{abstract}\\end{frontmatter} B \\cite{b}.\n\\bibliographystyle{unsrt}", "a,d,b"],
+      ["revtex", "revtex4-2", "", "\\title{Response to \\cite{a}}\\author{Author}\\maketitle B \\cite{b}.\n\\bibliographystyle{apsrev4-2}", "a,b"],
+      ["revtex-fields", "revtex4-2", "", "\\date{D \\cite{a}}\\author{Au}\\thanks{N \\cite{c}}\\title{T \\cite{d}}\\maketitle B \\cite{b}.\n\\bibliographystyle{unsrt}", "d,c,a,b"],
+      ["revtex-prl", "[prl]{revtex4-2", "", "\\title{T \\cite{d}}\\author{Au}\\thanks{N \\cite{a}}\\maketitle B \\cite{b}.\n\\bibliographystyle{unsrt}", "d,b,a"],
+      ["revtex-prb-4-1", "[prb]{revtex4-1", "", "\\title{T \\cite{d}}\\author{Au}\\thanks{N \\cite{a}}\\maketitle B \\cite{b}.\n\\bibliographystyle{unsrt}", "d,b,a"],
+      ["revtex-prb-4-2", "[prb]{revtex4-2", "", "\\title{T \\cite{d}}\\author{Au}\\thanks{N \\cite{a}}\\maketitle B \\cite{b}.\n\\bibliographystyle{unsrt}", "d,a,b"],
+      ["revtex-abstract", "revtex4-2", "", "\\title{T \\cite{d}}\\author{Au}\\begin{abstract}\\cite{a}\\end{abstract}\\maketitle B \\cite{b}.\n\\bibliographystyle{unsrt}", "a,d,b"],
+      ["revtex-keywords", "[showkeys]{revtex4-2", "", "\\title{T \\cite{d}}\\author{Au}\\keywords{K \\cite{c}}\\maketitle B \\cite{b}.\n\\bibliographystyle{unsrt}", "d,c,b"],
+      ["revtex-keywords-not-shown", "revtex4-2", "", "\\title{T \\cite{d}}\\author{Au}\\keywords{K \\cite{c}}\\maketitle B \\cite{b}.\n\\bibliographystyle{unsrt}", "d,b"],
+      ["aastex", "aastex701", "", "\\title{T \\cite{d}}\\author{Au \\cite{a}}\\email{x}\\affiliation{F \\cite{c}}\\section{S} B \\cite{b}.\n\\bibliographystyle{unsrt}", "d,a,c,b"],
+      ["ieeetran", "IEEEtran", "", "\\title{T \\cite{d}\\thanks{N \\cite{a}}}\\author{Au \\cite{c}}\\maketitle B \\cite{b}.\n\\bibliographystyle{IEEEtran}", "d,c,a,b"],
+      ["ieeetran-conference", "[conference]{IEEEtran", "", "\\title{T \\cite{d}\\thanks{N \\cite{a}}}\\author{Au \\cite{c}}\\maketitle B \\cite{b}.\n\\bibliographystyle{IEEEtran}", "d,c,b"]]) {
+    let made; const main = "\\documentclass" + (cls[0] === "[" ? "" : "{") + cls + "}\n" + pre + "\n\\begin{document}\n" + body + "\n\\bibliography{refs}\n\\end{document}\n";
+    const { r } = renderInputs((cited) => engineInputs("/ex/paper.tex", known, false, main, (...x) => (made = B.bblFor(...x)), cited), (ei) => new Engine().update(main, { cold: true, inputs: { files: ei.files, resolve: ei.resolve, jobname: ei.jobname, version: inputsVersion(ei, 1) } }));
+    const got = [...made.bbl.matchAll(/\\bibitem(?:\[[^\n]*\])?\{(\w)\}/g)].map((m) => m[1]).join();
+    check("cited-order-" + n, got === want && (n === "ieeetran-conference" || !r.chunks.join("").includes('class="missing"')), got);
+  }
+}
+
 const failed = results.filter(([, ok]) => !ok);
 console.log(failed.length ? `FAIL: ${failed.length} of ${results.length}` : `ok: journal classes' front matter, ${results.length} checks`);
 if (failed.length) process.exit(1);

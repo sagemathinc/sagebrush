@@ -2789,6 +2789,8 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   const ks = (n, from = 1) => Array.from({ length: n }, (_, k) => "k" + (k + from)).join(",");
   const atCap = new Engine().update(doc("\\nocite{" + ks(CITE_KEYS) + "}\\cite{K1,k1,k" + CITE_KEYS + "}"), { cold: true });
   const past = new Engine().update(doc("\\nocite{" + ks(CITE_KEYS + 2) + "}"), { cold: true });
+  const all = new Engine().update(doc("\\nocite{*}\\nocite{" + ks(CITE_KEYS) + "}"), { cold: true }).cites;
+  check("bib-nocite-all-takes-no-place", all.all && all.allAt === 0 && !all.over && all.keys.length === CITE_KEYS, [all.allAt, all.over, all.keys.length]);
   const star = new Engine().update(doc("\\nocite{" + ks(CITE_KEYS) + "}\\nocite{*}"), { cold: true }).cites;
   check("bib-nocite-all-past-the-bound", star.all && star.allAt === CITE_KEYS && !star.over, [star.all, star.allAt, star.over]);
   const pastP = past.problems.filter((p) => p.kind === "cites");
@@ -2851,6 +2853,16 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
       ["style-in-title", "article", "\\title{T\\bibliographystyle{plain}}", "\\cite{c,a,b}\n\\bibliographystyle{unsrt}", "c,a,b"],
       ["title-ams-authors", "amsart", "\\title{T}\\author{B \\cite{b}}\\author{A \\cite{a}}", "\\maketitle C \\cite{c}\n\\bibliographystyle{unsrt}", "b,a,c"],
       ["title-authors-replaced", "article", "\\title{T}\\author{B \\cite{b}}\\author{A \\cite{a}}", "\\maketitle C \\cite{c}\n\\bibliographystyle{unsrt}", "a,c"],
+      ["figures-empty-short", "article", "", "\\listoffigures B \\cite{b}. \\begin{figure}F\\caption[]{C \\cite{c}}\\end{figure}\n\\bibliographystyle{unsrt}", "b,c"],
+      ["tables-empty-short", "article", "", "\\listoftables B \\cite{b}. \\begin{table}F\\caption[]{C \\cite{c}}\\end{table}\n\\bibliographystyle{unsrt}", "b,c"],
+      ["contents-empty-short", "article", "", "\\tableofcontents B \\cite{b}. \\section[]{C \\cite{c}}\n\\bibliographystyle{unsrt}", "b,c"],
+      ["figures-starred", "article", "\\usepackage{caption}", "\\listoffigures B \\cite{b}. \\begin{figure}F\\caption{T}\\caption*{C \\cite{c}}\\end{figure}\n\\bibliographystyle{unsrt}", "b,c"],
+      ["contents-own-line", "article", "", "\\tableofcontents B \\cite{b}. \\section*{C \\cite{c}}\\addcontentsline{toc}{section}{C \\cite{c}}\n\\bibliographystyle{unsrt}", "c,b"],
+      ["contents-own-line-deep", "article", "", "\\tableofcontents\\listoffigures B \\cite{b}. \\addcontentsline{toc}{paragraph}{C \\cite{c}}\\addcontentsline{lof}{figure}{A \\cite{a}}\n\\bibliographystyle{unsrt}", "a,b"],
+      ["no-contents-own-line", "article", "", "B \\cite{b}. \\addcontentsline{toc}{section}{C \\cite{c}}\n\\bibliographystyle{unsrt}", "b"],
+      ["title-ams-notes", "amsart", "\\title{T}\\author{A \\cite{a}}\\date{B \\cite{b}}\\keywords{D \\cite{d}}\\thanks{C \\cite{c}}", "\\maketitle\n\\bibliographystyle{unsrt}", "b,d,c,a"],
+      ["title-ams-address", "amsart", "\\title{T}\\author{A}\\address{C \\cite{c}}", "\\maketitle B \\cite{b}\n\\bibliographystyle{unsrt}", "b,c"],
+      ["title-thanks-after-author", "article", "\\title{T}\\author{A \\cite{a}}", "\\thanks{B \\cite{b}}\\maketitle\n\\bibliographystyle{unsrt}", "a,b"],
       ["style-macro-late", "article", "\\newcommand{\\sty}{unsrt}\\bibliographystyle{\\sty}\\renewcommand{\\sty}{plain}", "\\cite{c,a,b}", "a,b,c"],
       ["style-macro-later", "article", "\\def\\sty{plain}\\bibliographystyle{\\sty}\\def\\sty{unsrt}", "\\cite{c,a,b}", "c,a,b"],
       ["style-unbraced", "article", "\\def\\sty{unsrt}", "B \\cite{b}. A \\cite{a}. \\bibliographystyle\\sty", "b,a"],
