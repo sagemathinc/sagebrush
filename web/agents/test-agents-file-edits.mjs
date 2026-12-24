@@ -65,10 +65,17 @@ try {
   const fresh = async (width, query = "") => {
     await size(width);
     const url = `${origin}/agents/?speed=20&chat${query}`;
-    // (nothing of the case before: cleared with no page of this site open)
-    await send("Page.navigate", { url: "about:blank" });
-    await until(`location.href === "about:blank"`);
-    await send("Storage.clearDataForOrigin", { origin, storageTypes: "all" });
+    // (nothing of the case before: cleared with only a file of this site open, and till it stays so: what that case's
+    // page wrote as it closed, its chats and their tabs, can come after the first clearing)
+    const plain = `${origin}/agents/manifest.none`, empty = `(async () => !localStorage.length && !(await indexedDB.databases()).length)()`;
+    await send("Page.navigate", { url: plain });
+    await until(`location.href === ${JSON.stringify(plain)} && document.readyState === "complete"`);
+    for (let kept = 0, n = 0; kept < 3; n++) {
+      if (n > 100) throw new Error("the case before's storage can't be cleared");
+      if (n && (await ev(empty))) kept++;
+      else { kept = 0; await send("Storage.clearDataForOrigin", { origin, storageTypes: "all" }); }
+      await sleep(50);
+    }
     exceptions = [];
     await send("Page.navigate", { url });
     await sleep(300);
@@ -429,12 +436,12 @@ await until(`!!${shown}?.querySelector('.mb .mb-block')`, 5000); await ev(`(${sh
       ok("FE-nb-language", /python/i.test(a) && /sage/i.test(b), "its file changed to a Sage notebook: the language shown follows", { a, b });
     },
     async pinTex() {
-      await latex(); const a = await tabs(); await type(texSrc, "% mine\n"); await sleep(200); const b = await tabs(); await press("code.py"); await until(`!!${shown}?.querySelector('.code-view')`, 15000); const c = await tabs();
-      ok("FE-tex-pin", a[0].preview && !b[0].preview && c.length === 2, "a LaTeX document edited in its frame: its preview tab is kept", { a, b, c });
+      const tab = (all) => all.find((x) => x.title === "paper.tex"); await latex(); const a = await tabs(); await type(texSrc, "% mine\n"); await sleep(200); const b = await tabs(); await press("code.py"); await until(`!!${shown}?.querySelector('.code-view')`, 15000); const c = await tabs();
+      ok("FE-tex-pin", tab(a)?.preview && tab(b) && !tab(b).preview && c.length === 2, "a LaTeX document edited in its frame: its preview tab is kept", { a, b, c });
     },
     async pinNotebook() {
-      await notebook(); const a = await tabs(); await addText(); await sleep(400); const b = await tabs();
-      ok("FE-nb-pin", a[0].preview && !b[0].preview, "a text cell added from the notebook's menu: its preview tab is kept", { a, b });
+      const tab = (all) => all.find((x) => x.title === "notes.ipynb"); await notebook(); const a = await tabs(); await addText(); await sleep(400); const b = await tabs();
+      ok("FE-nb-pin", a.length === 1 && tab(a)?.preview && tab(b) && !tab(b).preview, "a text cell added from the notebook's menu: its preview tab is kept", { a, b });
     },
     async twoClicks() {
       await latex();
