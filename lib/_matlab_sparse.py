@@ -880,8 +880,9 @@ def _matrix_op(name, a, b, cls, keep):
             raise _err("Matrix dimensions must agree.", "MATLAB:dimagree")
         return _finish(_m.transpose(mldivide(_m.transpose(b), _m.transpose(a))), cls)
     if name == "mpower" and _is_scalar(b) and not _is_scalar(a):
-        p = _m._scalar(b)
-        if p == _math.floor(p) and p >= 0:
+        p = _m._farr(b).reshape(-1)[0]
+        if p.imag == 0 and np.isfinite(p) and p.real == _math.floor(p.real) and p.real >= 0:
+            p = p.real
             if a.m != a.n:
                 raise _err("Incorrect dimensions for raising a matrix to a power. Check that the matrix is square and the power is a scalar. To operate on each element of the matrix individually, use POWER (.^) for elementwise power.")
             # (by squaring from A itself, so that A^1 is A; each product is refused for Inf or

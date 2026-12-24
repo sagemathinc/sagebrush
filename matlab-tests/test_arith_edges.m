@@ -54,6 +54,12 @@ try
 catch
   fprintf('refused\n');
 end
+% badly scaled but independent eigenvectors; a defective matrix; a sparse matrix; single ranges near their end
+show(round([1 1e8; 0 2]^0.5)); show(round([1 1e4; 0 1.001]^0.5)); show(round(2^[1 1e8; 0 2]));
+refused(@() [1 1; 0 1]^0.3);
+show(r(full(sparse([4 0; 0 9])^(1i))));
+show([numel(single(1e6):single(0.3):single(1000002)) numel(single(5000):single(0.001):single(5000.0349)) numel(single(100.1):single(0.1):single(101))]);
+y = logspace(0, single(pi), 3); show(y(3) == single(pi));
 function refused(f)
   try
     f(); fprintf('answered\n');

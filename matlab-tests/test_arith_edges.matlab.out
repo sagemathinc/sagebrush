@@ -45,3 +45,10 @@ refused
 double 1x4 [-Inf Inf Inf Inf]
 refused
 refused
+double 2x2 [1 41421356;0 1]
+double 2x2 [1 4999;0 1]
+double 2x2 [2 200000000;0 4]
+refused
+double 2x2 [0.1834569747+0.98302774039999996i 0+0i;0+0i -0.58625493429999997+0.81012662719999995i]
+double 1x3 [7 35 10]
+logical 1x1 true

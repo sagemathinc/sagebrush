@@ -1654,7 +1654,7 @@ def mpower(a, b):
     return _finish(_farr(_unmat(_eig_function(A, lambda w: w.astype(np.complex128) ** p))), cls)
 
 
-def _eig_inverse(V):
+def _eig_inverse(w, V):
     """the inverse of a matrix of eigenvectors, or None when they are not independent (but for rounding: a matrix with
     too few eigenvectors gives nearly parallel ones, 1e-8 apart for a double eigenvalue; equal eigenvalues with
     independent eigenvectors, as eye(2)'s, are well apart)"""
@@ -1662,11 +1662,17 @@ def _eig_inverse(V):
         return None
     # (numpy.linalg.inv is for real matrices here; a complex V's inverse is a solve)
     W = np.linalg.inv(V) if V.dtype.kind != "c" else _solve(V, np.eye(V.shape[0]))
-    return W if np.max(np.abs(V)) * np.max(np.abs(W)) < 1e7 else None
+    if np.max(np.abs(V)) * np.max(np.abs(W)) < 1e7:
+        return W
+    # (nearly parallel eigenvectors of well separated eigenvalues are only badly scaled: [1 1e8;0 2]. Rounding splits
+    # an eigenvalue of multiplicity m by about eps^(1/m))
+    n = len(w)
+    gap = np.abs(w.reshape((-1, 1)) - w.reshape((1, -1))) + np.diag(np.full(n, _math.inf))
+    return W if np.all(np.isfinite(W)) and np.min(gap) > 4 * (n * 2.220446049250313e-16) ** (1.0 / n) * np.max(np.abs(w)) else None
 
 
 def _eig_ok(A):
-    return _eig_inverse(np.linalg._eig(A)[1]) is not None
+    return _eig_inverse(*np.linalg._eig(A)) is not None
 
 
 def _eig_function(A, f):
@@ -1679,7 +1685,7 @@ def _eig_function(A, f):
         return V
     if not np.all(np.isfinite(d)):
         raise _err("This matrix power is not finite at one of the matrix's eigenvalues: not supported in Sagebrush.")
-    W = _eig_inverse(V)
+    W = _eig_inverse(w, V)
     if W is None:
         raise _err("This power of a matrix without a full set of independent eigenvectors is not supported in Sagebrush.")
     return V @ np.diag(d) @ W
@@ -2019,6 +2025,9 @@ def _colon_plan(a, d, b, eps=2.220446049250313e-16):
     if a == b:
         return ("list", [a])  # (and no a + b below, which may overflow)
     tol = 2.0 * eps * max(abs(a), abs(b))
+    if eps > 1e-10:
+        # (single: a tenth of the step at most, so that no element is well past b)
+        tol = min(tol, max(abs(d) / 10, 2.0 * 2.220446049250313e-16 * max(abs(a), abs(b))))
     n = int(round((b - a) / d))
     sig = 1.0 if d > 0 else -1.0
     if sig * (a + n * d - b) > tol:
@@ -6174,9 +6183,9 @@ def linspace_(a, b, n=100.0):
 
 @_bs("logspace")
 def logspace_(a, b, n=50.0):
-    if _isnumlike(b) and _numel(b) == 1 and _farr(b).reshape(-1)[0] == _math.pi:
+    if _isnumlike(b) and _numel(b) == 1 and _farr(b).reshape(-1)[0] in (_math.pi, 3.1415927410125732 if class_(b) == "single" else _math.pi):
         # (logspace's page: with b = pi the points run from 10^a to pi)
-        r = _elementwise(10.0, linspace_(a, _math.log10(_math.pi), n), _pow, "logspace")
+        r = _elementwise(10.0, linspace_(a, _convert(_math.log10(_math.pi), class_(b)), n), _pow, "logspace")
         if _numel(r) == 1:
             return b
         r.reshape(-1)[-1:] = _math.pi
