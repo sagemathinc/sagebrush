@@ -291,6 +291,8 @@ type Conn = {
   discover?: boolean;
   /** the server's newest seq, as its welcome had it */
   head?: number;
+  /** the same, until the log is read to its end on this connection: short of it, never "synced" */
+  unread?: number;
   /** welcome's next_dseq: the server's decided prefix (D6's server_next) */
   serverNext?: number;
   /** a rebuild is under way (D6): sending halted, pages read only for it */
@@ -909,7 +911,7 @@ export class SyncClient {
     c.serverNext = m.next_dseq;
     // (step 4's confirmed index reads the whole log as it stood: up to the head welcome gives, no further)
     if (this.opts.onIndex && isNat(m.index_head)) c.target = Math.max(c.target, m.index_head);
-    if (isNat(m.index_head)) c.head = m.index_head;
+    if (isNat(m.index_head)) c.head = c.unread = m.index_head;
     // (a refresh asked for before this connection: read to the log's end on it)
     if (this.barriers.size) c.discover = true;
     // (declares made while there was no connection: their records made now)
@@ -1225,6 +1227,8 @@ export class SyncClient {
     }
     // (no further than the target: past it, pages are another time's, LIMIT-PR58-3)
     if (!m.more && c.target > last) c.target = last;
+    // (nor is there more to wait for, whatever head the welcome named)
+    if (!m.more) c.unread = undefined;
     // (the log read to its end: a release refusal checked against it, or a sweep of the adds due; e2e PR 5d)
     if (!m.more && this.opts.e2e && this.opts.onIndex) {
       await this.releases(c);
@@ -1607,7 +1611,7 @@ export class SyncClient {
         const st = await c.ob.status();
         // (synced only once every op logged here is scanned: one logged since this run's scan is the next run's)
         const caughtUp = (st.scanned ?? 0) >= (await this.w.lastSeq());
-        if (opsInFlight === 0 && st.count === 0 && caughtUp && !c.draining) this.say({ state: "synced", ns: c.ns, waiting: 0, lastSynced: this.clock.now() });
+        if (opsInFlight === 0 && st.count === 0 && caughtUp && !c.draining && !this.unread(c)) this.say({ state: "synced", ns: c.ns, waiting: 0, lastSynced: this.clock.now() });
         else this.showWaiting(c, st.count);
         return;
       }
@@ -1671,6 +1675,12 @@ export class SyncClient {
     this.showWaiting(c, (await c.ob.status()).count);
   }
 
+  /** Whether the log is still to be read up to the head the welcome named: what other devices did isn't all here, and a
+   * page may not fit (#22928). */
+  private unread(c: Conn) {
+    return !!this.opts.onIndex && this.cursor < (c.unread ?? 0);
+  }
+
   private showWaiting(c: Conn, count: number, resumesAt?: number) {
     // (a halt: the key declarations' waits rejected, never left waiting on a client that has stopped)
     if (c.halted) this.dkFail((ns) => ns === c.ns, "halted", `sync stopped here (${c.halted})`);
@@ -1688,7 +1698,7 @@ export class SyncClient {
     if (c.largeHalt) return this.say({ state: "paused", ns: c.ns, waiting: count, reason: c.largeHalt, stuck: true });
     if (c.halted) return this.say({ state: "paused", ns: c.ns, waiting: count, reason: c.halted === "diverged" ? "this device's changes need a rebuild" : "the server asks for a rebuild" });
     if (this.paused) return this.say({ state: "paused", ns: c.ns, waiting: count, reason: "storage full", ...(this.paused.until ? { resumesAt: this.paused.until } : {}) });
-    const busy = count > 0 || c.draining;
+    const busy = count > 0 || c.draining || this.unread(c);
     this.say({ state: busy ? "syncing" : "synced", ns: c.ns, waiting: count, ...(resumesAt ? { resumesAt } : {}), ...(busy ? {} : { lastSynced: this.clock.now() }), ...(c.full ? { full: true } : {}) });
   }
 
@@ -2364,6 +2374,7 @@ export class SyncClient {
     if (!more) {
       c.logMode = false;
       c.discover = false;
+      c.unread = undefined;
       await logDone(this.w, c.ns);
       this.rebuildRun(c);
       return;
