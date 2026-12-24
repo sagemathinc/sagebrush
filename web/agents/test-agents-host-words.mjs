@@ -1,0 +1,99 @@
+// ci: web-runner-sync.1 order=58 runner=bun chrome
+// What the page says about hosts, in the real page in headless Chromium against the assembled host with stand-ins for its
+// agents: one name for them, the way from the scripted demo to one, a host's pairing link pasted where an agent's goes, how
+// a second browser gets a link, and why a host isn't connected in words.
+//   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-words.mjs
+import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { check } from "../../host/test/kit.mjs";
+import { startHost } from "../../host/src/main.ts";
+import { startServe } from "../test-port.mjs";
+import { browser } from "./a14-cases.mjs";
+
+const { ok, done } = check("agents-host-words");
+let dist;
+const port = await startServe(() => (dist = spawn("python3", [join(import.meta.dirname, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
+const origin = `http://127.0.0.1:${port}`;
+const home = mkdtempSync(join(tmpdir(), "sb-agents-hwords-"));
+const STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
+process.env.STUB_LOG = join(home, "stub.log");
+const H = startHost({ dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(home, "work"), origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {}, port: 0 });
+const B = await browser();
+try {
+  const P = await B.tab();
+  const seen = async (expr, ms = 10_000) => { try { await P.until(expr, ms); return true; } catch { return false; } };
+  const DLG = `document.querySelector("dialog.sb-hosts-dlg[open]")`, text = (q) => `(${q}?.innerText ?? "")`;
+  const link = () => `${origin}/agents/#${H.transport.pairing().query}`;
+  await P.navigate(`${origin}/agents/`);
+  await P.ev(`(localStorage.clear(), localStorage.setItem("sb-ui", "next"), true)`);
+  await P.navigate(`${origin}/agents/`);
+
+  // ---- no way to a host is offered (the preview switch is off): none is promised
+  await P.until(`!!document.querySelector("#editor .mb")`);
+  await P.ev(`(document.getElementById("who").click(), true)`);
+  const none = await P.ev(`document.getElementById("who-info").innerText`);
+  ok(/scripted/.test(none) && !/\bhost\b/i.test(none) && !(await P.ev(`!!document.getElementById("sb-hosts-btn")`)), "where the page offers no hosts, its demo promises none", none);
+  await P.ev(`(localStorage.setItem("sb-hosts-preview", "1"), true)`);
+  await P.navigate(`${origin}/agents/`);
+
+  // ---- a new person: from the demo to a host
+  await P.until(`!!document.getElementById("sb-hosts-btn")`);
+  await P.ev(`(document.getElementById("who").click(), true)`);
+  const pop = await P.ev(`document.getElementById("who-info").innerText`);
+  ok(/Add a host to use your own Claude Code or Codex/.test(pop) && !/Use your own Claude/.test(pop), "the demo's popover says how to use an agent of one's own", pop);
+  await P.ev(`(document.querySelector("#who-info .who-host")?.click(), true)`);
+  ok(await seen(`/Add a host/.test(${DLG}?.querySelector("h3")?.textContent ?? "")`, 3000), "…and its button opens Add a host");
+  const how = await P.ev(text(DLG));
+  ok(/Each browser is paired by itself/.test(how) && /current pair/.test(how), "a second browser: it says how to get a link from a host there is", how);
+  const names = await P.ev(`[...document.querySelectorAll("#sb-hosts-btn, #sb-hosts-home")].map((b) => b.textContent + " " + b.title).join(" ")`);
+  ok(!/computer/i.test(how + names) && /\+ Host/.test(names), "a host is called a host, everywhere", { how, names });
+  await P.ev(`(${DLG}?.querySelector(".sb-close").click(), true)`);
+
+  // ---- its pairing link in the box for an agent's
+  // (offered once the workspace is open)
+  const CONNECT = `[...document.querySelectorAll("#who-info .who-connect button")].find((b) => /^Connect sagebrush-agent/.test(b.textContent))`;
+  await P.until(`!!${CONNECT}`);
+  await P.ev(`(${CONNECT}.click(), true)`);
+  await P.until(`!!document.querySelector(".sbag-dlg input[type=text]")`);
+  await P.ev(`(() => { const d = document.querySelector(".sbag-dlg"); d.querySelector("input[type=text]").value = ${JSON.stringify(link())}; [...d.querySelectorAll("button")].find((b) => b.textContent === "Connect").click(); return true; })()`);
+  ok(await seen(`/^Pair this browser with a host\\?/.test(${text(DLG)}) && !document.querySelector(".sbag-dlg")`, 3000), "a host's link pasted in Connect: asked about as if it had been opened", await P.ev(`${text(DLG)} + (document.querySelector(".sbag-dlg .err")?.textContent ?? "")`));
+  const ask = await P.ev(text(DLG));
+  ok(/never use one that someone sent you/i.test(ask) && H.transport.sessions.list().devices.length === 0, "…with the same warning, and nothing paired until Pair is pressed", ask);
+  ok(!/\brelay\b|wss?:/.test(ask) && /on this device, port \d+/.test(ask), "…and says where it is without a relay's address", ask);
+  if (!(await P.ev(`!!${DLG}?.querySelector(".sb-yes")`))) await P.navigate(link());
+  await P.until(`!!${DLG}?.querySelector(".sb-yes")`);
+  await P.ev(`(window.__said = [], new MutationObserver(() => __said.push(document.getElementById("toast").textContent)).observe(document.getElementById("toast"), { childList: true, characterData: true, subtree: true }), ${DLG}.querySelector(".sb-yes").click(), true)`);
+  await P.until(`!!document.querySelector("#threads .thost .conn.on")`, 15_000);
+  const said = await P.ev(`__said.find((t) => /^Paired/.test(t))`);
+  ok(said === "Paired with lab box.", "paired: said in as many words, without the browser's fingerprint", said);
+
+  // ---- the menus, and a link of a host this browser knows
+  await P.ev(`(document.getElementById("new").click(), true)`);
+  ok(await seen(`/Add a host…/.test(${text(`document.querySelector(".new-menu")`)}) && !/computer/i.test(${text(`document.querySelector(".new-menu")`)})`, 5000), "+ New chat: Add a host, too", await P.ev(text(`document.querySelector(".new-menu")`)));
+  await P.key("Escape");
+  await P.ev(`(location.hash = ${JSON.stringify(H.transport.pairing().query)}, true)`);
+  ok(await seen(`/^Pair this browser with lab box\\?/.test(${text(DLG)})`, 5000), "a link of a host this browser knows: asked about by its name", await P.ev(text(DLG)));
+  await P.ev(`(${DLG}?.querySelector(".sb-no").click(), true)`);
+
+  // ---- it's stopped: why, in words
+  H.stop();
+  await P.until(`!document.querySelector("#threads .thost .conn.on")`, 15_000);
+  await P.ev(`(document.getElementById("sb-hosts-btn").click(), true)`);
+  await P.until(`!!${DLG}?.querySelector(".sb-chats")`);
+  await P.ev(`(${DLG}.querySelector(".sb-chats").click(), true)`);
+  await P.until(`!!document.querySelector("dialog.host-page-dlg[open] dl")`);
+  const STATE = `document.querySelector("dialog.host-page-dlg[open] dl dd")?.textContent ?? ""`;
+  ok(await seen(`/^not connected: lab box may be off, or its host program not running$/.test(${STATE})`, 15_000), "a host that isn't there: said so, without a code", await P.ev(STATE));
+  ok(!/computer/i.test(await P.ev(text(`document.querySelector("dialog.host-page-dlg[open]")`))), "…and its page calls it a host");
+  ok(P.errors.length === 0, "no exceptions on the page", P.errors);
+} catch (e) {
+  ok(false, "stopped", String(e?.stack ?? e).slice(0, 500));
+} finally {
+  try { H.stop(); } catch {}
+  await B.close();
+  dist?.kill("SIGKILL");
+  rmSync(home, { recursive: true, force: true });
+}
+done();

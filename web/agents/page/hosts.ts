@@ -49,6 +49,13 @@ if (typeof location !== "undefined" && !("none" in found)) {
   try { history.replaceState(history.state, "", scrubbed(location.href)); } catch { /* (the code is single use and short-lived either way) */ }
 }
 
+/** How a host is reached, in the person's words. */
+export function reachedBy(h: { relay?: string; port?: number }): string {
+  if (!h.relay) return `on this device, port ${h.port}`;
+  const at = new URL(h.relay).host;
+  return `through ${at === location.host ? "this site" : at}, encrypted end to end`;
+}
+
 const UNSURE = "This browser couldn't make sure whose hosts these are. Close this site's other tabs, then try again.";
 
 function dialog(): HTMLDialogElement {
@@ -85,7 +92,7 @@ function hostsList(d: HTMLDialogElement) {
     }
   }
   box.innerHTML = list.length
-    ? list.map((h) => `<div class="arts-item" data-id="${esc(h.id)}"><span>🖥</span><span><b>${esc(h.name)}</b><br><small class="muted">${esc(h.relay ? `through ${h.relay}` : `on this computer, port ${h.port}`)}</small></span><span class="sb-host-acts"><button type="button" class="sb-chats">${hostAgents ? "Open" : "Chats"}</button> <button type="button" class="sb-forget">Forget</button></span></div>`).join("")
+    ? list.map((h) => `<div class="arts-item" data-id="${esc(h.id)}"><span>🖥</span><span><b>${esc(h.name)}</b><br><small class="muted">${esc(reachedBy(h))}</small></span><span class="sb-host-acts"><button type="button" class="sb-chats">${hostAgents ? "Open" : "Chats"}</button> <button type="button" class="sb-forget">Forget</button></span></div>`).join("")
     : `<p class="muted">This browser isn't paired with any host yet.</p>`;
   // (each one's version, once it has said it: a host that isn't connected isn't dialed for that)
   for (const h of list) box.querySelector(`[data-id="${CSS.escape(h.id)}"] small`)?.after(versionLine(linkOf(h), d));
@@ -118,22 +125,23 @@ async function relayHere(): Promise<string | undefined> {
 async function howToAdd(box: HTMLElement, none: boolean) {
   const p = (cls: string, ...kids: (Node | string)[]) => { const e = document.createElement("p"); e.className = cls; e.append(...kids); return e; };
   const tag = (name: string, text: string) => Object.assign(document.createElement(name), { textContent: text });
+  // (hosts are paired browser by browser: in another one of the person's, nothing has to be installed again)
+  const already = p("sb-hosts-already", tag("b", "Is it a host already?"), " Each browser is paired by itself. Run ", tag("code", "~/.sagebrush-host/bin/current pair"), " on the host, and open the link it shows in this browser.");
   if (!RELEASE) {
-    box.replaceChildren(p("", "Hosts can't be added from this site yet: it doesn't offer their installer."),
-      p("muted small", "A computer that has one already can be paired: ", tag("code", "~/.sagebrush-host/bin/current pair"), " there shows a pairing link to open in this browser."));
+    box.replaceChildren(p("", "Hosts can't be added from this site yet: it doesn't offer their installer."), already);
     return;
   }
   const relay = await relayHere();
-  box.replaceChildren(p("", tag("b", none ? "On that computer" : "To add another, on that computer"), ", run this in a terminal:"), commandLine(installLine(RELEASE, { site: location.origin, relay })),
+  box.replaceChildren(p("", tag("b", none ? "On that machine" : "To add another, on that machine"), ", run this in a terminal:"), commandLine(installLine(RELEASE, { site: location.origin, relay })),
     p("muted small", relay
       ? "It installs the Sagebrush agent host there (Linux or a Mac) and shows a pairing link: open that link in this browser. The relay between them asks for a relay token of yours: put it in SB_RELAY_TOKEN in that terminal first."
-      : "It installs the Sagebrush agent host there (Linux or a Mac) and shows a pairing link: open that link in a browser on that same computer."));
+      : "It installs the Sagebrush agent host there (Linux or a Mac) and shows a pairing link: open that link in a browser on that same machine."), already);
 }
 
 /** How to add a host, and the hosts this browser is paired with, each with Chats and Forget. */
 export function openHostsDialog() {
   const d = dialog(), none = !hostRecords().length;
-  d.innerHTML = `<h3>${none ? "Add a host" : "Your hosts"}</h3><p class="sb-hosts-what">A host is a computer of yours where Claude Code or Codex works for you. You talk to it from here.</p><div class="arts-list sb-hosts-list"></div><div class="sb-hosts-add"></div><div class="row"><button type="button" class="sb-close">Close</button></div>`;
+  d.innerHTML = `<h3>${none ? "Add a host" : "Your hosts"}</h3><p class="sb-hosts-what">A host runs Claude Code or Codex for you, on a Linux machine or a Mac of yours. You talk to it from here.</p><div class="arts-list sb-hosts-list"></div><div class="sb-hosts-add"></div><div class="row"><button type="button" class="sb-close">Close</button></div>`;
   (d.querySelector(".sb-close") as HTMLButtonElement).onclick = () => d.close();
   void howToAdd(d.querySelector(".sb-hosts-add") as HTMLElement, none);
   hostsList(d);
@@ -150,9 +158,11 @@ function askToPair(link: Pairing) {
   d.addEventListener("cancel", (e) => { if (sent) e.preventDefault(); else stop.abort(); });
   d.addEventListener("close", () => { if (sent) { document.body.append(d); d.showModal(); } else stop.abort(); });
   const note = askNote(link);
-  const via = link.relay ? `through the relay ${link.relay}` : `on this computer (port ${link.port})`;
-  d.innerHTML = `<h3>Pair this browser with a host?</h3>
-    <p>The link names a host reached ${esc(via)}.</p>
+  // (its name is the host's to say, once paired; a host this browser knows has said it. Not while it's being asked whose
+  //  the hosts here are)
+  const known = ownerAsked() ? undefined : hostRecords().find((x) => x.id === link.host && x.key === link.key)?.name;
+  d.innerHTML = `<h3>Pair this browser with ${known ? esc(known) : "a host"}?</h3>
+    <p>${known ? "This browser is paired with it already: pair again if it can't connect." : `The host is reached ${esc(reachedBy(link))}. You'll see its name once you're paired.`}</p>
     <p class="sb-hosts-warn"><b>${esc(WARNING)}</b></p>${note && `
     <p class="sb-hosts-ask">${esc(note)}</p>`}
     <p class="muted small">Once paired, the host knows this browser by a key that stays in this browser and can't be copied out of it.</p>
@@ -196,11 +206,22 @@ function askToPair(link: Pairing) {
     if (dropped || stop.signal.aborted) return;
     if (r.ok === false) { msg.textContent = r.message; yes.disabled = false; yes.textContent = "Try again"; return; }
     d.close();
-    toast(`Paired with ${r.record.name}. The host's log shows this browser as ${r.fingerprint}.`, 5000);
+    toast(`Paired with ${r.record.name}.`, 2500);
     // (the next UI: on to a new chat there, under the host's own heading)
     hostAgents?.create(r.record.id);
   };
   d.showModal();
+}
+
+/** A host's pairing link the person pasted somewhere else: asked about as if it had been opened, `first` done before.
+ *  False when it isn't one. */
+export function pairPasted(text: string, first: () => void): boolean {
+  const f = readPairing(text.trim());
+  // (a ?pair= link without a host in it is an agent's own)
+  if ("none" in f || !/[?#&]host=/.test(text)) return false;
+  first();
+  show(f);
+  return true;
 }
 
 function refused(message: string) {
@@ -218,6 +239,8 @@ function browserName(): string {
   return os ? `${b} on ${os}` : b;
 }
 
+/** Whether this page offers a way to its hosts, and to add one (below). */
+export const hostsOffered = () => preview() || (uiNext() && !!hostRecords().length);
 const preview = () => { try { return localStorage.getItem("sb-hosts-preview") === "1"; } catch { return false; } };
 
 // (the way in, behind the preview switch, each once. The next UI: "+ Host" beside the Files heading, where a host's files
@@ -230,11 +253,18 @@ function entry(id: string, at: Element | null, text: string, title: string, cls 
   at.append(b);
 }
 hooks.headerRender.push(() => {
+  // (a chat with no agent of the person's: the way to one, in the header's popover)
+  const row = document.querySelector("#who-info .who-connect");
+  if (row && hostsOffered() && !row.querySelector(".who-host")) {
+    const b = Object.assign(document.createElement("button"), { type: "button", className: "who-host", textContent: "Add a host…" });
+    b.onclick = () => { (document.getElementById("who-info") as HTMLElement).hidden = true; document.getElementById("who")?.setAttribute("aria-expanded", "false"); openHostsDialog(); };
+    row.prepend(b, " ");
+  }
   // (in the next UI, also once a host is paired (its link works without the switch): it's shown, so it can be managed)
-  if (!preview() && !(uiNext() && hostRecords().length)) return;
+  if (!hostsOffered()) return;
   if (!uiNext()) return entry("sb-hosts-btn", document.querySelector(".top .top-actions"), "Hosts", "The hosts this browser is paired with", "ghost");
-  entry("sb-hosts-btn", document.querySelector("#side-files .sec-hrow"), "+ Host", "Add a computer of yours, and the ones you have", "sb-hosts-plus");
-  entry("sb-hosts-home", document.querySelector("#home .start"), "Add a host", "Use Claude Code or Codex on a computer of yours from here");
+  entry("sb-hosts-btn", document.querySelector("#side-files .sec-hrow"), "+ Host", "Add a host, and the ones you have", "sb-hosts-plus");
+  entry("sb-hosts-home", document.querySelector("#home .start"), "Add a host", "Use Claude Code or Codex on a machine of yours from here");
 });
 
 // (the link this page was opened with, once the page is up)

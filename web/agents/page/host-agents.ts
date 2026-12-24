@@ -20,9 +20,9 @@ import { esc, toast } from "./dom";
 import { locations } from "../../workspace/locations";
 import { hooks } from "./hooks";
 import { fileMode, leaveFiles, toHomeUnsaved } from "./home";
-import { linkOf, onOurs, openLink, ourHosts, type HostLink } from "./host-live";
+import { linkOf, onOurs, openLink, ourHosts, type HostLink, whyAway } from "./host-live";
 import { updatesOf, versionLine } from "./host-update";
-import { forget as forgetIt, openHostsDialog } from "./hosts";
+import { forget as forgetIt, openHostsDialog, reachedBy } from "./hosts";
 import { RELEASE } from "./host-install";
 import { lastOpen, mayLeaveThread } from "./pane";
 import { submit as sendNow } from "./send";
@@ -184,7 +184,7 @@ function unsentWords(text: string) {
   const box = el("textarea", { readOnly: true, value: text, rows: 8 });
   box.setAttribute("aria-label", "Your unsent message");
   box.style.cssText = "width:100%;box-sizing:border-box;font:inherit;resize:vertical";
-  d.append(el("p", { className: "muted", textContent: "It was removed, or its computer was forgotten here. What you wrote may not have been sent:" }), box,
+  d.append(el("p", { className: "muted", textContent: "It was removed, or its host was forgotten here. What you wrote may not have been sent:" }), box,
     el("div", { className: "row" }, el("button", { type: "button", className: "primary", textContent: "Copy", onclick: () => void copyText(() => box.value, "Copied your message") }), el("button", { type: "button", textContent: "Close", onclick: () => d.close() })));
   d.showModal();
   // (in the words, not on a button: a person still typing closes nothing)
@@ -206,7 +206,7 @@ async function ensure(l: Live): Promise<boolean> {
   // (it restarts to update: no error, and it's back by itself)
   if (!l.link.client) await updatesOf(l.link).over();
   if (!l.link.client) await openLink(l.record, l.link);
-  if (!l.link.client) { toast(`Can't reach ${l.record.name}: ${l.link.down ?? "not connected"}`, 5000); redraw(); return false; }
+  if (!l.link.client) { toast(`Not connected: ${whyAway(l.record.name, l.link.down)}`, 5000); redraw(); return false; }
   await catchUp(l);
   return true;
 }
@@ -674,9 +674,9 @@ function panel(id: string) {
     if (!d.isConnected) return;
     const n = l.chats.chats.length, working = l.link.client ? l.chats.chats.filter((c) => c.running).length : 0;
     const rows: [string, string][] = [
-      ["State", `${words(l)}${stateOf(l) === "off" && l.link.down ? `: ${l.link.down}` : ""}`],
+      ["State", `${words(l)}${stateOf(l) === "off" && l.link.down ? `: ${whyAway(r.name, l.link.down)}` : ""}`],
       ["Chats", `${n}${working ? ` (${working} working now)` : ""}`],
-      ["Reached", r.relay ? `through the relay ${r.relay.replace(/^wss?:\/\//, "")}, encrypted end to end` : `on this computer, port ${r.port}`],
+      ["Reached", reachedBy(r)],
       ...(devices !== null ? [["Paired with", devices.join("\n")] as [string, string]] : []),
       ["Host id", r.id],
     ];
@@ -708,7 +708,7 @@ function panel(id: string) {
   // (and its chats as they start, end, come and go)
   panels.add(draw);
   d.addEventListener("close", () => { l.link.state.delete(onState); l.link.tried.delete(onState); panels.delete(draw); });
-  d.append(el("p", { className: "muted", textContent: "A computer of yours where Claude Code or Codex works for you, with or without this page open." }), dl, version, acts);
+  d.append(el("p", { className: "muted", textContent: "Claude Code or Codex works for you on this host, with or without this page open." }), dl, version, acts);
   draw();
   d.showModal();
   if (l.link.client) void ask(); else { void openLink(r, l.link).then(ask); draw(); }
@@ -871,7 +871,7 @@ export function newChatMenu(anchor: HTMLElement, here: () => void): boolean {
   const item = (label: string, sub: string, f: () => void) => { const b = el("button", { type: "button", onclick: () => { menu.remove(); d?.close(); f(); } }, el("b", { textContent: label }), el("span", { textContent: sub })); b.setAttribute("role", "menuitem"); menu.append(b); };
   for (const l of [...live.values()].sort((a, b) => a.record.name.localeCompare(b.record.name))) item(`On ${l.record.name}`, `Claude Code or Codex there, with or without this page (${words(l)})`, () => void create(l.record.id));
   item("In this browser", "Claude, Codex or an open model in this tab, while it's open", here);
-  item("Add a computer…", RELEASE ? "One line to run on it" : "How to pair one", openHostsDialog);
+  item("Add a host…", RELEASE ? "One line to run on it" : "How to pair one", openHostsDialog);
   if (d) { d.append(menu, el("div", { className: "row" }, el("button", { type: "button", textContent: "Cancel", onclick: () => d.close() }))); d.showModal(); }
   else anchor.after(menu);
   menu.querySelector("button")?.focus();

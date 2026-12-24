@@ -23,7 +23,7 @@ export type Entry = { name: string; kind: "file" | "dir" | "link"; size: number;
 export type Expected = { id?: string; sha256?: string };
 /** A place the tree shows (one per registered location): its key (`place`, the location's id), its heading, its files,
  *  how it is (`state`, and its line's words), its icon, and whether the person can change files there. */
-export type TreePlace = { place: string; label: string; io: PlaceIO; state: HostState; line: string; icon?: string; writable: boolean; kind?: string };
+export type TreePlace = { place: string; label: string; io: PlaceIO; state: HostState; line: string; icon?: string; writable: boolean; kind?: string; /** false: a whiteboard there is only looked at */ draws?: boolean };
 /** A file or folder of a place, as the tree names it: its place's key and its path there. */
 export type TreeAddr = { place: string; path: string };
 /** What the tree's Trash shows of a place's Trash: each entry's name, where it is in the Trash, the folder it was in
@@ -921,7 +921,7 @@ export function createFiles(hooks: TreeHooks) {
       d.append(el("span", "ft-root", ""));
       const acts = el("span", "ft-acts");
       const act = (t: string, title: string, f: () => void) => { const b = el("button", "ft-act", t); b.type = "button"; b.title = title; b.setAttribute("aria-label", title); b.tabIndex = -1; b.onclick = (e) => { e.stopPropagation(); f(); }; return b; };
-      const plus = act("＋", `New notebook, Markdown file, LaTeX document, whiteboard${hooks.view3d ? ", whitespace" : ""}, file or folder (in the folder selected here)`, () => newMenu(plusTarget(r), plus));
+      const plus = act("＋", `${newWords(r.place)} (in the folder selected here)`, () => newMenu(plusTarget(r), plus));
       plus.setAttribute("aria-haspopup", "menu"); plus.classList.add("ft-plus");
       // (a place the person can't change files in (Cloud, for now): no "+", no upload)
       if (placeOf(r.place)?.pl.writable !== false) acts.append(plus, act("🗀", "New folder", () => startNew(plusTarget(r), "folder")), act("⇪", "Upload", () => pickUpload(plusTarget(r))));
@@ -935,7 +935,7 @@ export function createFiles(hooks: TreeHooks) {
     if (r.kind === "dir" && !r.off && !r.pending && placeOf(r.place)?.pl.writable !== false) {
       const acts = el("span", "ft-acts ft-dir-acts");
       const plus = el("button", "ft-act ft-plus", "＋"); plus.type = "button"; plus.tabIndex = -1;
-      plus.title = `New notebook, Markdown file, LaTeX document, whiteboard${hooks.view3d ? ", whitespace" : ""}, file or folder in ${r.name}`; plus.setAttribute("aria-label", plus.title); plus.setAttribute("aria-haspopup", "menu");
+      plus.title = `${newWords(r.place)} in ${r.name}`; plus.setAttribute("aria-label", plus.title); plus.setAttribute("aria-haspopup", "menu");
       plus.onclick = (e) => { e.stopPropagation(); focusRow(r.key); newMenu(r, plus); };
       acts.append(plus);
       name.after(acts);
@@ -1061,8 +1061,13 @@ export function createFiles(hooks: TreeHooks) {
       upload: () => pickUpload(r), examples: hooks.examples ? () => hooks.examples!() : null,
     };
     const ro = placeOf(r.place)?.pl.writable === false;
+    // (no whiteboard where it couldn't be drawn on)
+    if (!drawsIn(r.place)) run.whiteboard = null;
     return NEW_SECTION.flatMap((x): Item[] => (!x ? [null] : run[x.key] ? [[x.label, run[x.key]!, "", ro && x.key !== "examples", x.ext ?? "", x.title]] : []));
   };
+  const drawsIn = (place: string) => placeOf(place)?.pl.draws !== false;
+  /** What a "+" makes, for its title. */
+  const newWords = (place: string) => `New notebook, Markdown file, LaTeX document${drawsIn(place) ? ", whiteboard" : ""}${hooks.view3d ? ", whitespace" : ""}, file or folder`;
   /** A place's own "+" (its row's, at the top): into the folder selected in that place, if one is (a file: its folder),
    *  else the place's top. */
   const plusTarget = (r: Row): Row => {
@@ -1212,7 +1217,7 @@ export function createFiles(hooks: TreeHooks) {
     if (cut && items.some((it) => !writable(it.place))) return;
     // (every place it comes from there now, before anything is shown on its way)
     if (items.some((it) => !live(it.place))) return;
-    let files = 0, folders = 0, bytes = 0, missing = 0, left = "";
+    let files = 0, folders = 0, bytes = 0, missing = 0, left = "", boards = 0;
     /** the folder being copied now: a copy that stops leaves what it made of it */
     let making: Clip["items"][number] | null = null;
     const from = new Set<string>();
@@ -1289,6 +1294,7 @@ export function createFiles(hooks: TreeHooks) {
               try { await src.trash(it.path, { ...expecting(it.id), ...(made ? {} : { sha256: read!.get(it.path) }) }); }
               catch (e) { throw new Error(`${errText(e)}. ${baseOf(it.path)} is still in ${labelOf(it.place)}, as it is now; ${where} has the copy made before`); }
             }); else n = await across();
+            if (drawsIn(it.place) && !drawsIn(target.place)) boards += [to, ...(made?.keys() ?? [])].filter((x) => /\.board\.json$/i.test(x)).length;
             files += n.files; bytes += n.bytes; missing += n.missing ?? 0; if (it.kind === "dir") folders++;
           }
         });
@@ -1296,7 +1302,7 @@ export function createFiles(hooks: TreeHooks) {
         void load(it.place, parentOf(it.path));
       }
       const what = [files && `${files.toLocaleString("en")} file${files === 1 ? "" : "s"}`, folders && !files && `${folders} folder${folders === 1 ? "" : "s"}`].filter(Boolean).join(", ") || "nothing";
-      hooks.toast(`${cut ? "Moved" : "Copied"} ${what}${bytes ? `, ${sizeText(bytes)}` : ""}, ${[...from].map(labelOf).join(", ")} → ${labelOf(target.place)}${missing ? `; without ${missing === 1 ? "a picture" : `${missing} pictures`} that can't be read here` : ""}`, { ms: missing ? 8000 : 4000, near: true });
+      hooks.toast(`${cut ? "Moved" : "Copied"} ${what}${bytes ? `, ${sizeText(bytes)}` : ""}, ${[...from].map(labelOf).join(", ")} → ${labelOf(target.place)}${missing ? `; without ${missing === 1 ? "a picture" : `${missing} pictures`} that can't be read here` : ""}${boards ? `. ${boards === 1 ? "The whiteboard" : "Whiteboards"} can only be looked at there, not drawn on` : ""}`, { ms: missing || boards ? 8000 : 4000, near: true });
       unshow(false);
     } catch (e) {
       unshow(true);

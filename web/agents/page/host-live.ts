@@ -84,7 +84,7 @@ export async function openLink(record: HostRecord, link?: HostLink): Promise<boo
         each(L.state);
       },
     });
-    if ("failed" in h) { L.down = L.away ?? h.failed; return; }
+    if ("failed" in h) { L.down = L.away ?? (h.blocked ? "your browser doesn't let this site reach apps on this device" : h.failed); return; }
     // (forgotten while it was opening: the new connection closed at once, never kept)
     if (L.dropped) { try { h.client.close(1000, "forgotten"); } catch {} return; }
     c2 = h.client;
@@ -94,6 +94,17 @@ export async function openLink(record: HostRecord, link?: HostLink): Promise<boo
   if (first) each(L.tried);
   await L.opening;
   return !!L.client;
+}
+
+/** Why the host "name" isn't connected, in words for the person: `down` is what the connection ended with, which may be a
+ *  code or a relay's own words. What only says that nobody answered is said as what may be the cause. */
+export function whyAway(name: string, down = ""): string {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return "this device is offline";
+  if (/this device was removed|isn't paired|not paired/.test(down)) return `${name} doesn't accept this browser any more: pair it again`;
+  if (/not admitted: not your host/.test(down)) return `${name} belongs to another account`;
+  if (/not admitted|relay's sign-in failed/.test(down)) return `sign in to reach ${name}`;
+  if (!down || /^closed \(\d+\)$|^(host )?not connected$|^the host (couldn't be reached|didn't answer|is stopping)|^it stopped answering$|^idle$/.test(down)) return `${name} may be off, or its host program not running`;
+  return down;
 }
 
 /** Forget a host's link (its record was forgotten): closed, and its users dropped. */
