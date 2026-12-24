@@ -5230,9 +5230,9 @@ class ComplexNumberMP:
         if type(o).__name__ == "ComplexDoubleElement":
             return self == o._z
         if isinstance(o, RealNumberMP) and o._R._rnd != "RNDN":
-            # (as a complex number, rounded to nearest, of o's precision)
-            a, b = self._pair(o)
-            return a._re == b._re and a._im == b._im
+            # (as a complex number of its precision, which rounds to nearest)
+            R = RealField_(min(self._C._prec, o._R._prec), "RNDN")
+            return self._im.is_zero() and RealNumberMP._cmpq(_to_real(R, self._re), _to_real(R, o)) == 0
         if isinstance(o, (RealNumberMP, float, int, _F)):
             return self._im.is_zero() and self._re == o
         o = self._c(o)
