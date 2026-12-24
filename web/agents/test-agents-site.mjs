@@ -28,6 +28,8 @@ ok(/<script[^>]+src="\/agents\/fleet\/fleet\.js"/.test(fleetHtml) && !/agents\.j
 ok(/<a href="\/agents\/connect\/">/.test(html), "its help box links to \"How to connect your agent\", /agents/connect/ (a directory's index: served without .html on every host)");
 // (the help box and the connect page name one sagebrush-agent release, the same one, with the same sha256: a new
 // release changes the URL, the sha and every "sagebrush-agent X.Y.Z" mention together, in both pages)
+const reference = readFileSync(join(dist, "connect.md"), "utf8");
+ok(reference.includes("**Tasks (optional):** with **Tasks** on") && !/\bDelegate\b/.test(reference), "the connection reference names the Tasks switch");
 const conn0 = existsSync(join(dist, "connect", "index.html")) ? readFileSync(join(dist, "connect", "index.html"), "utf8") : "";
 const release = (t) => ({ v: [...new Set([...t.matchAll(/sagebrush-agent(?:-|(?:<\/code>)?\s+)(\d+\.\d+\.\d+)/g)].map((m) => m[1]))], sha: [...new Set([...t.matchAll(/\b[0-9a-f]{64}\b/g)].map((m) => m[0]))] });
 const rh = release(html), rc = release(conn0);

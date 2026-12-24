@@ -323,6 +323,11 @@ def _algebraic(v):
     return m is not None and isinstance(v, m.AlgebraicNumber)
 
 
+def _sum_with_i(e):
+    """Whether the expression e is a sum of constants with a term a + b*I (sqrt(2) + I, pi + I)."""
+    return e._s[:1] == "A" and not e.variables() and any(t._s[:1] == "z" for t in e.operands())
+
+
 def _nonreal_algebraic(e):
     """Whether the expression e is a constant algebraic number that is not
     real (I, 3 + I/2), as QQbar reads it."""
@@ -1138,6 +1143,9 @@ class Expression:
             # (I with a polynomial over an inexact field is over its complex field:
             # I*t in RR[t] is in CC[t], as Sage)
             return NotImplemented
+        if self._s[:1] == "z" and op != "pow" and _algebraic(other):
+            # (I + QQbar(3) is in QQbar, as QQbar(3) + I)
+            return NotImplemented
         o = _to_s(other)
         if o is None:
             return NotImplemented
@@ -1194,7 +1202,8 @@ class Expression:
     # --- relations: x == 2 is an equation; bool() decides it
     def _rel(self, op, other, left=False):
         """The relation self op other (other op self if left)."""
-        if op not in ("==", "!=") and _algebraic(other) and (not other._is_real() or _nonreal_algebraic(self)):
+        if op not in ("==", "!=") and _algebraic(other) and (
+                not other._is_real() or _nonreal_algebraic(self) and not (_sum_with_i(self) and other._is_rational())):
             # (an order with a non-real element of QQbar, on either side, is
             # QQbar's own, as before it converted: SR(2) > QQbar(I) and
             # SR(I) < QQbar(2) are True, as in Sage)
