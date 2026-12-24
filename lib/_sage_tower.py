@@ -161,6 +161,12 @@ class _TowerRing(_poly.PolynomialRing_):
         return f
 
 
+def _no_number(x):
+    """Whether x is a list, vector or matrix: the ring reads one as coefficients, which arithmetic mustn't (t + vector([t, 1])
+    was 2*t + t over SR)."""
+    return isinstance(x, (list, tuple)) or type(x).__name__ in ("Matrix", "FFMatrix", "FFVector")
+
+
 class _TowerPolynomial:
     """Coefficients in ascending degree, with no trailing zeros."""
     __slots__ = ("_ring", "_c")
@@ -339,6 +345,8 @@ class _TowerPolynomial:
         return self
 
     def __add__(self, other):
+        if _no_number(other):
+            return NotImplemented
         a, b = self._pair(other)
         if not isinstance(a, _TowerPolynomial):
             return a + b
@@ -347,12 +355,18 @@ class _TowerPolynomial:
     __radd__ = __add__
 
     def __sub__(self, other):
-        return self + (-other)
+        return NotImplemented if _no_number(other) else self + (-other)
 
     def __rsub__(self, other):
-        return (-self) + other
+        return NotImplemented if _no_number(other) else (-self) + other
 
     def __mul__(self, other):
+        if _no_number(other):
+            # (each entry times self; SR['t'] and SR['x,y'] have no common ring)
+            rows = getattr(other, "_rows", None) or [other]
+            if self._ring._symbolic and any(isinstance(x, (_multi.MPolynomial, _multi.MFraction)) for r in rows for x in r):
+                raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (self._ring, _poly._sa().parent(other)))
+            return NotImplemented
         a, b = self._pair(other)
         if not isinstance(a, _TowerPolynomial):
             return a * b

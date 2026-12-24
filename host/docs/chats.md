@@ -71,7 +71,8 @@ so is a logged message that was never accepted (no receipt, or its own turn logg
 
 **The person's choices** (a model, a thinking level, the agent itself) take effect at the next turn, never in a turn
 already under way. A change is all or nothing: one bad choice refuses the whole change. The agent's process restarts
-on the same session or thread. Another agent can't be chosen while a turn runs.
+on the same session or thread. Another agent can't be chosen while a turn runs. A model and a thinking level belong to
+one agent: a conversation switched to another has that one's own as they were last there, or its defaults.
 
 **Removing** a conversation moves its folder into `.removed/` first, then stops its agent. It is never deleted
 outright. If the move fails, the conversation stays as it was and removing can be tried again.

@@ -1314,7 +1314,7 @@ def _coerced_eq(x, y):
             # (no coercion of a scalar into a free module or a non-square
             # matrix space; an integral zero converts to its zero)
             return _integral_zero(y) and not any(_entries(rows))
-        if R is _sa().SR and type(b[1]).__name__.startswith("NumberField"):
+        if R is _sa().SR and type(b[1]).__name__.startswith("NumberField") and not _loose(x):
             return _symbolic_scalar(rows, y)
         P = _vector_pushout(R, b[1])
         if P is None:
