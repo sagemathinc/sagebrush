@@ -664,6 +664,10 @@ def _const_sign(e):
                 re, im = _ball_signs(e, bits)
                 if im == 0 and re is not None:
                     return re
+        if sg is None and not e.variables() and _ball(e, 128) == "base":
+            # (a function with no enclosure: zeta(3) > 1)
+            import _sage_expr_const
+            return _sage_expr_const.order_sign(e)
         if sg is None or sg == "c":
             return None
     return int(sg)
@@ -1741,21 +1745,27 @@ class Expression:
 
             sage: SR(3).is_integer(), (x + 1).is_integer()
             (True, False)
-            sage: SR.var('w', domain='integer').is_integer()
-            True
+            sage: w = SR.var('w', domain='integer'); w.is_integer(), (w^2 + 1).is_integer(), (w/2).is_integer()
+            (True, True, False)
         """
         v = _py_number(self._s)
         if isinstance(v, int) and not isinstance(v, float):
             return True
+        # a symbol declared or assumed integer or even (not 'odd', as Sage), a solution family's integer
+        # variable z<k>, or sums, products, natural powers, abs and factorial of such ((w + 1).is_integer()
+        # was False)
         if self._s[:1] == "s":
-            # a symbol declared or assumed integer, as Sage (not 'odd' or 'even')
-            # (SR.var('w', domain='integer').is_integer() was False), or a
-            # solution family's integer variable z<k>
             n = str(self)
             if n in _FAMILY_INTEGERS:
                 return True
-            return any(isinstance(r, _Feature) and str(r._v) == n and r._kind == "integer" for r in _ASSUMPTIONS)
-        return False
+            return any(isinstance(r, _Feature) and str(r._v) == n and r._kind in ("integer", "even") for r in _ASSUMPTIONS)
+        if self.is_numeric() or self.is_relational():
+            return False
+        op = self._op()
+        if op[0] == "pow":
+            k = _py_number(op[2])
+            return isinstance(k, int) and k >= 0 and Expression(op[1]).is_integer()
+        return op[0] in ("add", "mul", "fun:abs", "fun:factorial") and all(Expression(t).is_integer() for t in op[1:])
 
     def is_real(self):
         """Whether the expression is known to be real: real constants,
@@ -1777,18 +1787,29 @@ class Expression:
 
     def is_rational_expression(self):
         """Whether the expression is a rational function: a quotient of
-        polynomials in its variables.
+        polynomials in its variables, with any constants.
 
         EXAMPLES::
 
             sage: (1/(x + 1)).is_rational_expression(), sin(x).is_rational_expression()
             (True, False)
+            sage: (x^2 + 1/x).is_rational_expression(), SR(pi).is_rational_expression()
+            (True, True)
+            sage: (1/(1 + sqrt(x)) + 1/(1 - sqrt(x))).is_rational_expression()
+            False
         """
-        n, d = self.numerator_denominator()
-        vs = self.variables()
-        if not vs:
-            return self.is_numeric()
-        return all(n.is_polynomial(v) and d.is_polynomial(v) for v in vs)
+        # (by its form: sums, products and integer powers of variables and constants)
+        if self.is_relational():
+            return False
+        if not self.variables():
+            return True
+        op = self._op()
+        if op[0] == "pow":
+            n = _py_number(op[2])
+            return isinstance(n, int) and Expression(op[1]).is_rational_expression()
+        if op[0] in ("add", "mul"):
+            return all(Expression(t).is_rational_expression() for t in op[1:])
+        return self._s[:1] == "s"
 
     def is_polynomial(self, var):
         """Whether the expression is a polynomial in x.
@@ -2023,8 +2044,10 @@ class Expression:
             return self
         op = self._op()
         if op[0] == "fun:conjugate":
+            # (the two parts as doubles: only where 53 bits are asked for)
             x = Expression(op[1])._base_conjugates()
-            return x.real() - Expression(_call("const", "I")[0]) * x.imag()
+            c = complex(x)
+            return _expr(c.real) - Expression(_call("const", "I")[0]) * _expr(c.imag)
         rules = []
         for s in op[1:]:
             if "F9:conjugate1{" in s:
@@ -2724,8 +2747,9 @@ class Expression:
     log_simplify = simplify_log
 
     def canonicalize_radical(self):
-        """Radicals and logs in one canonical form, choosing branches as
-        Sage does (sqrt(x^2) is x: not right for every x).
+        """Radicals and logs in one canonical form.  The branch is the principal one where the signs of constants and
+        of assume() settle every step; anywhere else the answer is as without assumptions, where what nothing is known
+        of counts as positive, as in Sage (sqrt(x^2) is x: not right for every x).
 
         EXAMPLES::
 
@@ -2735,8 +2759,26 @@ class Expression:
             (x*y, 2*sqrt(2)*x^(3/2))
             sage: sqrt(x^2 + 2*x + 1).canonicalize_radical(), log(x*y).canonicalize_radical()
             (x + 1, log(x) + log(y))
+            sage: sqrt((1 - sqrt(2))^2).canonicalize_radical(), sqrt(-4*x).canonicalize_radical()
+            (sqrt(2) - 1, 2*sqrt(-x))
+            sage: assume(x < 0); sqrt(x^2*y).canonicalize_radical(); forget()
+            -x*sqrt(y)
+            sage: assume(x, 'real'); sqrt(x^2).canonicalize_radical(); forget()
+            abs(x)
+
+        Sage ignores the assumptions in the last two, whose values it takes for x > 0::
+
+            sage: assume(x < 0); log(x^2).canonicalize_radical(), (x^3)^(1/2) - sqrt(x^3).canonicalize_radical(); forget()  # sagebrush only
+            (2*log(-x), -I*(-x)^(3/2) + sqrt(x^3))
         """
-        return _one("canonicalize_radical", _release(self)._s)
+        s, told = _release(self)._s, []
+        while True:
+            r = _call("canonicalize_radical", s, *told)
+            if len(r) == 1 or not _ASSUMPTIONS:
+                return Expression(r[0])
+            # (the bases it met without a sign: what the assumptions give of them)
+            for b in r[1:]:
+                told += [b, _known_sign(Expression(b))]
 
     def simplify_factorial(self):
         """Factorials and gammas whose arguments differ by integers combined
@@ -3004,7 +3046,8 @@ class Expression:
         if not self.is_numeric() and self.is_constant():
             # Keep the operation symbolic even when the first rectangle
             # straddles a cut. Conjugate the result of each refinement.
-            return _one("fun", "conjugate", self._s)
+            # (a constant that is real by its form is its own)
+            return self if _is_real(self) else _one("fun", "conjugate", self._s)
         return self.real() - Expression(_call("const", "I")[0]) * self.imag()
 
     def abs(self):
@@ -3065,6 +3108,15 @@ class Expression:
 
 Expression.__module__ = "sage.symbolic.expression"
 Expression._defined_in = "_sage_expr"
+
+def _known_sign(b):
+    """What the assumptions give of the base b of a power: "+", "-", "*" (real) or "?"."""
+    if _is_nonneg(b) or bool(b >= 0):
+        return "+"
+    if _is_nonneg(-b) or bool(b <= 0):
+        return "-"
+    return "*" if _is_real(b) else "?"
+
 
 def _real_imag(e, k):
     """The real part (k = 0) or the imaginary part (k = 1) of the constant e: in closed form where that serves as well
