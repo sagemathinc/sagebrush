@@ -428,5 +428,53 @@
     "tags": [
       "arrays"
     ]
+  },
+  {
+    "name": "height",
+    "kind": "function",
+    "signature": "H = height(A)",
+    "summary": "The number of rows of an array.",
+    "doc": "The same as `size(A, 1)`.",
+    "examples": [
+      {
+        "code": "height(ones(2, 5))",
+        "expected": "\nans =\n\n     2\n\n"
+      }
+    ],
+    "differs": [
+      "Tables are not supported."
+    ],
+    "status": "full",
+    "see_also": [
+      "width",
+      "size"
+    ],
+    "tags": [
+      "arrays"
+    ]
+  },
+  {
+    "name": "width",
+    "kind": "function",
+    "signature": "W = width(A)",
+    "summary": "The number of columns of an array.",
+    "doc": "The same as `size(A, 2)`.",
+    "examples": [
+      {
+        "code": "width(ones(2, 5))",
+        "expected": "\nans =\n\n     5\n\n"
+      }
+    ],
+    "differs": [
+      "Tables are not supported."
+    ],
+    "status": "full",
+    "see_also": [
+      "height",
+      "size"
+    ],
+    "tags": [
+      "arrays"
+    ]
   }
 ]

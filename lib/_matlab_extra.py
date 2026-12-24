@@ -617,6 +617,9 @@ def bsxfun_(nargout, f, A, B):
             raise _err("Non-singleton dimensions of the two input arrays must match each other.", "MATLAB:bsxfun:arrayDimensionsMustMatch")
     ra = [q if p == 1 else 1 for p, q in zip(da, db)]
     rb = [p if q == 1 else 1 for p, q in zip(da, db)]
+    if type(fh) in (_m.Builtin, _m.Handle) and fh.name in _m._B and (_m._numel(A) == 1 or _m._numel(B) == 1):
+        # (a scalar stays one: int8([10 20]) with 3)
+        return _m._call(fh, [A, B], max(nargout, 1))
     rep = _m._B["repmat"].f
     A2 = rep(1, A, _m._box(np.array([[float(v)] for v in ra]))) if any(v != 1 for v in ra) else A
     B2 = rep(1, B, _m._box(np.array([[float(v)] for v in rb]))) if any(v != 1 for v in rb) else B
