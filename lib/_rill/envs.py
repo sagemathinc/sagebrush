@@ -1231,30 +1231,56 @@ def _values(sess, frame, every, what):
         # (R forces promises in the order of its listing, which is arbitrary: Rill's own order would show)
         waiting = [v for v in map(bindings.get, names) if isinstance(v, _Promise) and v.value is UNFORCED and
                    isinstance(v.expr, (Lang, Sym))]
+        # (a name an attached list repeats is there for each)
+        waiting = list({id(v): v for v in waiting}.values())
         if len(waiting) > 1:
             _force_quiet(sess, waiting, what)
         elif waiting:
-            return names, bindings, _Unchanged(bindings, every, waiting[0], what)
+            return names, bindings, _Lone(frame, bindings, every, waiting[0], what)
     return names, bindings, None
 
 
-class _Unchanged:
-    """The bindings a listing takes, before its one promise is forced; check() after it refuses where the promise bound,
-    made or removed another of them: R takes each value in the order of its listing, so whether it takes the one from
-    before or from after is as arbitrary as that order."""
-    __slots__ = "bindings", "every", "before", "what"
+class _Lone:
+    """The one waiting promise, name, of a listing.  It is forced before any other value is taken, and check() then
+    refuses where it bound, made or removed another of the names: R takes each value in the order of its listing, so
+    whether it takes the one from before or from after is as arbitrary as that order."""
+    __slots__ = "frame", "bindings", "every", "name", "before", "what"
 
-    def __init__(self, bindings, every, promise, what):
-        self.bindings, self.every, self.what = bindings, every, what
-        self.before = [(n, v) for n, v in self._seen() if v is not promise]
+    def __init__(self, frame, bindings, every, promise, what):
+        self.frame, self.bindings, self.every, self.what = frame, bindings, every, what
+        self.name = next(n for n, v in bindings.items() if v is promise)
+        self.before = self._others()
 
-    def _seen(self):
-        return [(n, v) for n, v in self.bindings.items() if self.every or not n.startswith(".")]
+    def _others(self):
+        """What the listing takes but for the promise: each name and value in order, one an attached list repeats with
+        its older values."""
+        older = getattr(self.frame, "older", None) or {}
+        return [(n, None if n == self.name else v, list(older.get(n, ()))) for n, v in self.bindings.items()
+                if self.every or not n.startswith(".")]
 
     def check(self):
-        now = dict(self._seen())
-        if len(now) != len(self.before) + 1 or any(now.get(n) is not v for n, v in self.before):
+        now, before = self._others(), self.before
+        if not now and len(before) == 1:
+            # (it removed itself, the only one: _names)
+            return
+        if len(now) != len(before) or any(
+                a[0] != b[0] or a[1] is not b[1] or len(a[2]) != len(b[2]) or any(u is not v for u, v in zip(a[2], b[2]))
+                for a, b in zip(now, before)):
             raise NotSupported("%s of an environment with a promise that changes its bindings" % self.what)
+
+
+def _names(frame, names, bindings, every, what):
+    """Whether a listing has its names once its promises are forced: R takes them after the values (4.5.3:
+    delayedAssign("a", {rm("a", envir = e); 1}, assign.env = e) alone in e gives as.list(e) without names, and
+    eapply(e, identity) with an empty one).  Refused: one removed beside others; and one made, where R's own code
+    raises an error."""
+    if sum(1 for n in names_of(frame, bindings) if every or not n.startswith(".")) > len(names):
+        raise NotSupported("%s of an environment whose promises make bindings" % what)
+    if all(n in bindings for n in names):
+        return True
+    if len(names) > 1:
+        raise NotSupported("%s of an environment whose promises remove its bindings" % what)
+    return False
 
 
 # (functions whose calls change nothing and write nothing)
@@ -1265,16 +1291,48 @@ _QUIET = frozenset((
     "names", "nchar", "toupper", "tolower", "rev", "sort", "unique", "paste", "paste0", "numeric", "character",
     "logical", "integer", "vector", "matrix", "data.frame", "quote", "is.na", "any", "all", "as.character",
     "as.numeric", "as.integer", "as.logical", "as.list", "nrow", "ncol", "dim", "t"))
+# (and the generics whose methods those may call in R)
+_GENERICS = _QUIET | {"Ops", "Math", "Summary", "as.vector", "as.double", "as.data.frame", "format", "levels", "order",
+                      "rank", "unlist", "anyNA", "anyDuplicated", "duplicated", "quantile", "seq.int", "sort.int", "xtfrm",
+                      "row.names", "dimnames", "is.numeric", "lengths", "nlevels", "cbind", "rbind", "print"}
+# (the classes a value has without being given one, and those the quiet functions give)
+_IMPLICIT = frozenset(("default", "numeric", "double", "integer", "logical", "character", "complex", "raw", "list", "NULL",
+                       "function", "name", "call", "environment", "matrix", "array", "data.frame"))
+
+
+def _method_for(sess, frames, classes):
+    """Whether the program has bound a method of one of _GENERICS for one of classes, or a promise that may be one,
+    where a call in one of frames finds it (R doesn't look among the attached): whether R calls it, and when, is what
+    the order would show.  (Rill doesn't call every method R does: length.data.frame().)"""
+    maps, seen = [sess.globals], set()
+    for frame in frames:
+        while frame is not None and id(frame) not in seen:
+            seen.add(id(frame))
+            if not isinstance(frame, SpecialFrame):
+                maps.append(frame.bindings)
+            frame = frame.parent
+    for bindings in maps:
+        for name, v in bindings.items():
+            at = name.find(".")
+            while at > 0:
+                if name[:at] in _GENERICS and name[at + 1:] in classes:
+                    if isinstance(v, _Promise):
+                        v = v if v.value is UNFORCED else v.value
+                    if isinstance(v, (_Promise, RClosure, RBuiltin)):
+                        return True
+                at = name.find(".", at + 1)
+    return False
 
 
 def _force_quiet(sess, waiting, what):
     """Force several promises of an environment whose order R's listing makes, when no order of them can show: each is
     made of _QUIET functions and constants, of names bound to values, and of other such promises, those of an
-    environment it can reach through a value among them.  Refused where one may do more, calls a function of the
+    environment it can reach through a value among them.  Refused where one may do more, may call a function of the
     program's (a method of length() for a value's class), or raises an error or a warning: the first would be seen."""
     def refuse(*_, **__):
         raise NotSupported("%s of an environment with several promises whose order could show" % what)
     todo, seen, values = [(v.expr, v.env) for v in waiting], set(), []
+    frames, classes = [], set(_IMPLICIT)
     while todo or values:
         if values:
             v = values.pop()
@@ -1285,6 +1343,8 @@ def _force_quiet(sess, waiting, what):
                         todo.append((v.expr, v.env))
                     continue
                 v = v.value
+            if isinstance(v, (RVector, RList)) and v.attrs and "class" in v.attrs:
+                classes.update(v.attrs["class"].data)
             if isinstance(v, (RList, REnv)) and id(getattr(v, "frame", v)) not in seen:
                 seen.add(id(getattr(v, "frame", v)))
                 if isinstance(v, RList):
@@ -1293,6 +1353,7 @@ def _force_quiet(sess, waiting, what):
                     values += _bindings(sess, v.frame, what).values()
             continue
         e, env = todo.pop()
+        frames.append(env)
         if isinstance(e, Lang):
             f = e.fn.name if isinstance(e.fn, Sym) else None
             if f not in _QUIET or sess._binding(f, env)[0] is not None:
@@ -1306,6 +1367,8 @@ def _force_quiet(sess, waiting, what):
             if v is MISSING or user_marked(v):
                 refuse()
             values.append(v)
+    if _method_for(sess, frames, classes):
+        refuse()
     outer = sess.on_warning, sess.on_program  # (a listing inside a promise has the outer one's)
     try:
         sess.on_warning = sess.on_program = refuse
@@ -1333,13 +1396,20 @@ def as_list(sess, call, args):
     total, n = _count(sess, frame, every, "as.list()")
     # (the result, its names, order()'s list of every binding, and the sort keys)
     with mem.reserve(n, "list", (n, "character"), *order_temps(total), (n, "character")):
-        names, bindings, unchanged = _values(sess, frame, every, "as.list()")
+        names, bindings, lone = _values(sess, frame, every, "as.list()")
         # (promises forced in order()'s order, then sorted: R 4.5.3)
         method = Lang(sym("as.list.environment"), list(call.args)) if call is not None and call.args else None
-        values = [_forced_member(sess, bindings, k, method, ["as.list", "as.list.environment"], "as.list()")
-                  for k in names]
-        if unchanged is not None:
-            unchanged.check()
+
+        def taken(k):
+            return _forced_member(sess, bindings, k, method, ["as.list", "as.list.environment"], "as.list()")
+        first = {}
+        if lone is not None:
+            first[lone.name] = taken(lone.name)
+            lone.check()
+        values = [first[k] if k in first else taken(k) for k in names]
+        if not _names(frame, names, bindings, every, "as.list()"):
+            sess.visible = True
+            return RList(values)
         if getattr(frame, "older", None):
             values = frame.values_of(names, values)
         pairs = sorted(zip(names, values), key=lambda p: key(p[0])) if srt else list(zip(names, values))
@@ -1406,25 +1476,30 @@ def _eapply(sess, call, args, _args, _first_true, _force, _invoke, _target):
     total, count = _count(sess, frame, every, "eapply()")
     # (the result, its names, the values taken first, and order()'s list of every binding)
     with mem.reserve(count, "list", (count, "character"), (count, "list"), *order_temps(total)):
-        names, bindings, unchanged = _values(sess, frame, every, "eapply()")
+        names, bindings, lone = _values(sess, frame, every, "eapply()")
         # (R takes every value, forcing promises, before the first call: a FUN that changes the environment
         # doesn't change what the later calls get)
-        values = []
+        values, first = [], {}
+        if lone is not None:
+            first[lone.name] = yield bindings[lone.name]
+            lone.check()
         for n in names:
+            if n in first:
+                values.append(first[n])
+                continue
             if n not in bindings:
                 raise NotSupported("eapply() of an environment whose promises remove its bindings")
             v = bindings[n]
             if isinstance(v, _Promise):
                 v = yield v
             values.append(v)
-        if unchanged is not None:
-            unchanged.check()
+        listed = names if _names(frame, names, bindings, every, "eapply()") else [""]
         if getattr(frame, "older", None):
             values = frame.values_of(names, values)
         out = []
         for v in values:
             out.append((yield _invoke(target, [(None, v)], extra, written=FUN_ARGS)))
-        return RList(out, {"names": RVector("character", names)} if use else None)
+        return RList(out, {"names": RVector("character", listed)} if use else None)
 
 
 # ---------------------------------------------------------------- $, [[, names and length

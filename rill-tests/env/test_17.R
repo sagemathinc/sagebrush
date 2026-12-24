@@ -89,3 +89,123 @@ e <- new.env(); e$b <- 1; delayedAssign("a", {e$b <- 2; stop("no")}, assign.env=
 attach(list(b=1), name="u"); p <- as.environment("u"); delayedAssign("a", {assign("b", 2, pos="u"); 0}, assign.env=p); as.list(p, sorted=TRUE)$b
 #-- rev-method
 e <- new.env(); i <- 0; rev.foo <- function(x){i <<- i+1; i}; z <- list(structure(1, class="foo")); delayedAssign("b", rev(z[[1]]), assign.env=e); delayedAssign("a", i, assign.env=e); as.list(e, sorted=TRUE)$a
+#-- again-n1-l
+attach(list(b=NULL,b=NULL),name="u"); e <- as.environment("u"); delayedAssign("a",{rm("b",envir=e); 0},assign.env=e); length(as.list(e, sorted = TRUE))
+#-- again-n1-e
+attach(list(b=NULL,b=NULL),name="u"); e <- as.environment("u"); delayedAssign("a",{rm("b",envir=e); 0},assign.env=e); length(eapply(e, identity))
+#-- again-n2-l
+e <- new.env(); delayedAssign("a",{rm("a",envir=e); e$B <- 9; 0},assign.env=e); as.list(e, sorted = TRUE)$a
+#-- again-n2-e
+e <- new.env(); delayedAssign("a",{rm("a",envir=e); e$B <- 9; 0},assign.env=e); eapply(e, identity)$a
+#-- again-n3-l
+e <- new.env(); delayedAssign("b",{delayedAssign("a",{e$a <- NULL; 2},assign.env=e); 0},assign.env=e); e$a <- NULL; as.list(e, sorted = TRUE)$a
+#-- again-n3-e
+e <- new.env(); delayedAssign("b",{delayedAssign("a",{e$a <- NULL; 2},assign.env=e); 0},assign.env=e); e$a <- NULL; eapply(e, identity)$a
+#-- again-n3b-l
+e <- new.env(); delayedAssign("b",{delayedAssign("a",stop("late"),assign.env=e); 0},assign.env=e); e$a <- 1; tryCatch(as.list(e, sorted = TRUE)$a,error=function(c) conditionMessage(c))
+#-- again-n3b-e
+e <- new.env(); delayedAssign("b",{delayedAssign("a",stop("late"),assign.env=e); 0},assign.env=e); e$a <- 1; tryCatch(eapply(e, identity)$a,error=function(c) conditionMessage(c))
+#-- again-n4-l
+e <- new.env(); delayedAssign("a",{rm("a",envir=e); 1},assign.env=e); as.list(e, sorted = TRUE)[[1]]; ls(e)
+#-- again-n4-e
+e <- new.env(); delayedAssign("a",{rm("a",envir=e); 1},assign.env=e); eapply(e, identity)[[1]]; ls(e)
+#-- again-n4b-l
+e <- new.env(); e$b <- 5; e$c <- 6; delayedAssign("a",{rm("a",envir=e); 1},assign.env=e); r <- as.list(e, sorted = TRUE); str(r[order(names(r))]); ls(e)
+#-- again-n4b-e
+e <- new.env(); e$b <- 5; e$c <- 6; delayedAssign("a",{rm("a",envir=e); 1},assign.env=e); r <- eapply(e, identity); str(r[order(names(r))]); ls(e)
+#-- again-n4c-l
+e <- new.env(); delayedAssign("a",{rm("a",envir=e); e$a <- 7; 1},assign.env=e); as.list(e, sorted = TRUE); e$a
+#-- again-n4c-e
+e <- new.env(); delayedAssign("a",{rm("a",envir=e); e$a <- 7; 1},assign.env=e); eapply(e, identity); e$a
+#-- again-n4d-l
+e <- new.env(); e$b <- 5; delayedAssign("a",{rm("a",envir=e); e$a <- 7; 1},assign.env=e); r <- as.list(e, sorted = TRUE); str(r[order(names(r))])
+#-- again-n4d-e
+e <- new.env(); e$b <- 5; delayedAssign("a",{rm("a",envir=e); e$a <- 7; 1},assign.env=e); r <- eapply(e, identity); str(r[order(names(r))])
+#-- again-n4e-l
+delayedAssign("a",{rm("a",envir=.GlobalEnv); 1}); e <- .GlobalEnv; as.list(e, sorted = TRUE)$a
+#-- again-n4e-e
+delayedAssign("a",{rm("a",envir=.GlobalEnv); 1}); e <- .GlobalEnv; eapply(e, identity)$a
+#-- again-n5-l
+e <- new.env(); i <- 0; z <- list(factor("x")); length.factor <- function(x){i <<- 1; 1L}; delayedAssign("a",length(z[[1]]),assign.env=e); delayedAssign("b",i,assign.env=e); as.list(e, sorted = TRUE)$b; i
+#-- again-n5-e
+e <- new.env(); i <- 0; z <- list(factor("x")); length.factor <- function(x){i <<- 1; 1L}; delayedAssign("a",length(z[[1]]),assign.env=e); delayedAssign("b",i,assign.env=e); eapply(e, identity)$b; i
+#-- again-n5b-l
+e <- new.env(); i <- 0; mean.numeric <- function(x){i <<- 1; 1L}; delayedAssign("a",mean(1),assign.env=e); delayedAssign("b",i,assign.env=e); as.list(e, sorted = TRUE)$b; i
+#-- again-n5b-e
+e <- new.env(); i <- 0; mean.numeric <- function(x){i <<- 1; 1L}; delayedAssign("a",mean(1),assign.env=e); delayedAssign("b",i,assign.env=e); eapply(e, identity)$b; i
+#-- again-n5c-l
+e <- new.env(); i <- 0; length.data.frame <- function(x){i <<- 1; 1L}; delayedAssign("a",length(data.frame(q=1)),assign.env=e); delayedAssign("b",i,assign.env=e); as.list(e, sorted = TRUE)$b
+#-- again-n5c-e
+e <- new.env(); i <- 0; length.data.frame <- function(x){i <<- 1; 1L}; delayedAssign("a",length(data.frame(q=1)),assign.env=e); delayedAssign("b",i,assign.env=e); eapply(e, identity)$b
+#-- again-n5d-l
+e <- new.env(); i <- 0; f <- function() { mean.numeric <- function(x){i <<- 1; 1L}; delayedAssign("a",mean(1),assign.env=e) }; f(); delayedAssign("b",i,assign.env=e); as.list(e, sorted = TRUE)$b; i
+#-- again-n5d-e
+e <- new.env(); i <- 0; f <- function() { mean.numeric <- function(x){i <<- 1; 1L}; delayedAssign("a",mean(1),assign.env=e) }; f(); delayedAssign("b",i,assign.env=e); eapply(e, identity)$b; i
+#-- again-n5e-l
+e <- new.env(); i <- 0; attach(list(mean.numeric = function(x){i <<- 1; 1L})); delayedAssign("a",mean(1),assign.env=e); delayedAssign("b",i,assign.env=e); as.list(e, sorted = TRUE)$b; i
+#-- again-n5e-e
+e <- new.env(); i <- 0; attach(list(mean.numeric = function(x){i <<- 1; 1L})); delayedAssign("a",mean(1),assign.env=e); delayedAssign("b",i,assign.env=e); eapply(e, identity)$b; i
+#-- again-n6-l
+e <- new.env(); length.foo <- length; z <- list(structure(1,class="foo")); delayedAssign("b",length(z[[1]]),assign.env=e); delayedAssign("a",1+1,assign.env=e); tryCatch(as.list(e, sorted = TRUE)$b,error=function(c) "error")
+#-- again-n6-e
+e <- new.env(); length.foo <- length; z <- list(structure(1,class="foo")); delayedAssign("b",length(z[[1]]),assign.env=e); delayedAssign("a",1+1,assign.env=e); tryCatch(eapply(e, identity)$b,error=function(c) "error")
+#-- again-n7-l
+e <- new.env(); i <- 0; delayedAssign("length.foo",{i <- 1; NULL}); z <- list(structure(1,class="foo")); delayedAssign("b",length(z[[1]]),assign.env=e); delayedAssign("a",i,assign.env=e); as.list(e, sorted = TRUE)$a
+#-- again-n7-e
+e <- new.env(); i <- 0; delayedAssign("length.foo",{i <- 1; NULL}); z <- list(structure(1,class="foo")); delayedAssign("b",length(z[[1]]),assign.env=e); delayedAssign("a",i,assign.env=e); eapply(e, identity)$a
+#-- again-n8-l
+e <- new.env(); my.list <- function(x) x; print.foo <- function(x) 1; max.n <- 3; delayedAssign("b",max.n + 1,assign.env=e); delayedAssign("a",list(1),assign.env=e); as.list(e, sorted = TRUE)$b
+#-- again-n8-e
+e <- new.env(); my.list <- function(x) x; print.foo <- function(x) 1; max.n <- 3; delayedAssign("b",max.n + 1,assign.env=e); delayedAssign("a",list(1),assign.env=e); eapply(e, identity)$b
+#-- again-n9-l
+e <- new.env(); mean.foo <- function(x, ...) 1; delayedAssign("b",mean(c(1,3)),assign.env=e); delayedAssign("a",sum(1:3),assign.env=e); as.list(e, sorted = TRUE)$b
+#-- again-n9-e
+e <- new.env(); mean.foo <- function(x, ...) 1; delayedAssign("b",mean(c(1,3)),assign.env=e); delayedAssign("a",sum(1:3),assign.env=e); eapply(e, identity)$b
+#-- again-n10-l
+attach(list(b=1,b=2,c=3),name="u"); e <- as.environment("u"); delayedAssign("a",{4},assign.env=e); r <- as.list(e, sorted = TRUE); r$b; r$a; length(r)
+#-- again-n10-e
+attach(list(b=1,b=2,c=3),name="u"); e <- as.environment("u"); delayedAssign("a",{4},assign.env=e); r <- eapply(e, identity); r$b; r$a; length(r)
+#-- again-n11-l
+attach(list(b=1,b=2,c=3),name="u"); e <- as.environment("u"); delayedAssign("b",{4},assign.env=e); r <- as.list(e, sorted = TRUE); r$b; length(r)
+#-- again-n11-e
+attach(list(b=1,b=2,c=3),name="u"); e <- as.environment("u"); delayedAssign("b",{4},assign.env=e); r <- eapply(e, identity); r$b; length(r)
+#-- again-n12-l
+attach(list(b=1,b=2,c=3),name="u"); e <- as.environment("u"); delayedAssign("b",{rm("b", envir = e); 4},assign.env=e); r <- as.list(e, sorted = TRUE); r$b; length(r)
+#-- again-n12-e
+attach(list(b=1,b=2,c=3),name="u"); e <- as.environment("u"); delayedAssign("b",{rm("b", envir = e); 4},assign.env=e); r <- eapply(e, identity); r$b; length(r)
+#-- again-n13-l
+e <- new.env(); e$.h <- 1; delayedAssign("a",{rm(".h",envir=e); 0},assign.env=e); e$c <- 2; r <- as.list(e, sorted = TRUE); str(r[order(names(r))])
+#-- again-n13-e
+e <- new.env(); e$.h <- 1; delayedAssign("a",{rm(".h",envir=e); 0},assign.env=e); e$c <- 2; r <- eapply(e, identity); str(r[order(names(r))])
+#-- again-n14-l
+e <- new.env(); e$c <- 2; delayedAssign("a",{e$a; 0},assign.env=e); tryCatch(as.list(e, sorted = TRUE)$a, error = function(c) "recursive")
+#-- again-n14-e
+e <- new.env(); e$c <- 2; delayedAssign("a",{e$a; 0},assign.env=e); tryCatch(eapply(e, identity)$a, error = function(c) "recursive")
+#-- itself-a
+e <- new.env(); delayedAssign("a",{rm("a",envir=e); 1},assign.env=e); r <- as.list(e, sorted = TRUE); str(r); names(r); length(r); is.null(names(r))
+#-- itself-b
+e <- new.env(); delayedAssign("a",{rm("a",envir=e); 1},assign.env=e); r <- eapply(e, identity); str(r); names(r); length(r)
+#-- itself-c
+e <- new.env(); delayedAssign("a",{rm("a",envir=e); 1},assign.env=e); r <- as.list(e); str(r); names(r); length(r)
+#-- itself-d
+e <- new.env(); e$.h <- 3; delayedAssign("a",{rm("a",envir=e); 1},assign.env=e); r <- as.list(e); str(r); names(r)
+#-- itself-e
+e <- new.env(); delayedAssign(".a",{rm(".a",envir=e); 1},assign.env=e); r <- as.list(e, all.names = TRUE, sorted = TRUE); str(r); names(r)
+#-- itself-f
+e <- new.env(); delayedAssign("a",{rm("a",envir=e); 1},assign.env=e); r <- eapply(e, identity, USE.NAMES = FALSE); str(r); names(r)
+#-- itself-g
+e <- new.env(); e$b <- 2; delayedAssign("a",{rm("a",envir=e); 1},assign.env=e); r <- eapply(e, identity, USE.NAMES = FALSE); sum(unlist(r)); length(r)
+#-- itself-h
+attach(list(z = 1), name = "u"); e <- as.environment("u"); rm("z", envir = e); delayedAssign("a",{rm("a",envir=e); 1},assign.env=e); r <- as.list(e); str(r); names(r)
+#-- itself-i
+e <- new.env(hash = FALSE); delayedAssign("a",{rm("a",envir=e); 1},assign.env=e); r <- as.list(e); str(r); names(r)
+#-- itself-j
+e <- new.env(hash = FALSE); e$b <- 2; delayedAssign("a",{rm("a",envir=e); 1},assign.env=e); r <- as.list(e); str(r); names(r)
+#-- itself-k
+e <- new.env(); delayedAssign("a",{rm("a",envir=e); 1},assign.env=e); r <- eapply(e, identity); identical(names(r), ""); is.na(names(r))
+#-- makes-another-no-hash
+e <- new.env(hash = FALSE); e$b <- 1; delayedAssign("a", {e$c <- 2; 0}, assign.env = e); r <- as.list(e, sorted = TRUE)
+#-- makes-hidden-no-hash
+e <- new.env(hash = FALSE); e$b <- 1; delayedAssign("a", {e$.c <- 2; 0}, assign.env = e); str(as.list(e, sorted = TRUE))
+#-- makes-local
+f <- function(x, y) {r <- as.list(environment(), sorted = TRUE); str(r)}; f({z <- 1; z}, 2)

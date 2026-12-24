@@ -269,6 +269,366 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 0\n"
+  },
+  {
+   "id": "again-n1-l",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "again-n1-e",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "again-n2-l",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "again-n2-e",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "again-n3-l",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "again-n3-e",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "again-n3b-l",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "again-n3b-e",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "again-n4-l",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\ncharacter(0)\n"
+  },
+  {
+   "id": "again-n4-e",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\ncharacter(0)\n"
+  },
+  {
+   "id": "again-n4b-l",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 2\n $ b: num 1\n $ c: num 5\n[1] \"b\" \"c\"\n"
+  },
+  {
+   "id": "again-n4b-e",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 3\n $  : num 6\n $ b: num 1\n $ c: num 5\n[1] \"b\" \"c\"\n"
+  },
+  {
+   "id": "again-n4c-l",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$a\n[1] 1\n\n[1] 7\n"
+  },
+  {
+   "id": "again-n4c-e",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$a\n[1] 1\n\n[1] 7\n"
+  },
+  {
+   "id": "again-n4d-l",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 2\n $ a: num 1\n $ b: num 5\n"
+  },
+  {
+   "id": "again-n4d-e",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 2\n $ a: num 1\n $ b: num 5\n"
+  },
+  {
+   "id": "again-n4e-l",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "again-n4e-e",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "again-n5-l",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 1\n"
+  },
+  {
+   "id": "again-n5-e",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 1\n"
+  },
+  {
+   "id": "again-n5b-l",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 1\n"
+  },
+  {
+   "id": "again-n5b-e",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 1\n"
+  },
+  {
+   "id": "again-n5c-l",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "again-n5c-e",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "again-n5d-l",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 1\n"
+  },
+  {
+   "id": "again-n5d-e",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 1\n"
+  },
+  {
+   "id": "again-n5e-l",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n[1] 0\n"
+  },
+  {
+   "id": "again-n5e-e",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n[1] 0\n"
+  },
+  {
+   "id": "again-n6-l",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"error\"\n"
+  },
+  {
+   "id": "again-n6-e",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"error\"\n"
+  },
+  {
+   "id": "again-n7-l",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n"
+  },
+  {
+   "id": "again-n7-e",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n"
+  },
+  {
+   "id": "again-n8-l",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n"
+  },
+  {
+   "id": "again-n8-e",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n"
+  },
+  {
+   "id": "again-n9-l",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "again-n9-e",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "again-n10-l",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 4\n[1] 4\n"
+  },
+  {
+   "id": "again-n10-e",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 4\n[1] 4\n"
+  },
+  {
+   "id": "again-n11-l",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n[1] 3\n"
+  },
+  {
+   "id": "again-n11-e",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n[1] 3\n"
+  },
+  {
+   "id": "again-n12-l",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n[1] 2\n"
+  },
+  {
+   "id": "again-n12-e",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n[1] 3\n"
+  },
+  {
+   "id": "again-n13-l",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 2\n $ a: num 0\n $ c: num 2\n"
+  },
+  {
+   "id": "again-n13-e",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 2\n $ a: num 0\n $ c: num 2\n"
+  },
+  {
+   "id": "again-n14-l",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"recursive\"\n"
+  },
+  {
+   "id": "again-n14-e",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"recursive\"\n"
+  },
+  {
+   "id": "itself-a",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 1\n $ : num 1\nNULL\n[1] 1\n[1] TRUE\n"
+  },
+  {
+   "id": "itself-b",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 1\n $ : num 1\n[1] \"\"\n[1] 1\n"
+  },
+  {
+   "id": "itself-c",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 1\n $ : num 1\nNULL\n[1] 1\n"
+  },
+  {
+   "id": "itself-d",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 1\n $ : num 1\nNULL\n"
+  },
+  {
+   "id": "itself-e",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 1\n $ : num 1\nNULL\n"
+  },
+  {
+   "id": "itself-f",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 1\n $ : num 1\nNULL\n"
+  },
+  {
+   "id": "itself-g",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 2\n"
+  },
+  {
+   "id": "itself-h",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 1\n $ : num 1\nNULL\n"
+  },
+  {
+   "id": "itself-i",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 1\n $ : num 1\nNULL\n"
+  },
+  {
+   "id": "itself-j",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 2\n $ b: num 1\n $  : NULL\n[1] \"b\" \"\" \n"
+  },
+  {
+   "id": "itself-k",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] FALSE\n"
+  },
+  {
+   "id": "makes-another-no-hash",
+   "status": 1,
+   "stderr": "Error in as.list.environment(e, sorted = TRUE) : \n  attempt to set index 2/2 in SET_STRING_ELT\nCalls: as.list -> as.list.environment\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "makes-hidden-no-hash",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 2\n $ a: num 0\n $ b: num 1\n"
+  },
+  {
+   "id": "makes-local",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 2\n $ x: num 1\n $ y: num 2\n"
   }
  ],
  "file": "rill-tests/env/test_17.R",
