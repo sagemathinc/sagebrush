@@ -70,6 +70,7 @@ async function connect(record: HostRecord, redraw: () => void): Promise<Live> {
     link.notify.add((method, params) => L.chats.notify(method, params));
     // (opened or closed, by these chats or by anything else using the link: drawn, and caught up if it opened)
     link.state.add(() => { if (link.dropped) { forgotten(record.id); return; } L.redraw(); void catchUp(L, link); });
+    link.busy ??= () => L.chats.chats.filter((c) => c.running).length;
     live.set(record.id, L);
     l = L;
   }

@@ -161,7 +161,7 @@ try {
   await P.ev(`(document.querySelector("#threads .thost-upd").click(), true)`);
   await P.until(`!!document.querySelector("dialog.host-page-dlg[open]")`);
   await press("Update");
-  r = await says(/^1 running turn there /);
+  r = await says(/^Update to 0\.1\.4: 1 running turn there /);
   ok(r.ok && (await buttons()).join("|") === "When idle|Now (stops 1 running turn)|Not now" && H.admin.upgrading === null, "HU-choice: with a turn running: asked when idle or now, how many it stops, and nothing begun", { line: r.line, b: await buttons() });
   await shot("choice");
   broken.set("0.1.4", "the disk is <b>full</b>");
@@ -202,30 +202,40 @@ try {
   ok(await seen(`!!document.querySelector("#threads .thost .conn.on")`) && (await P.ev(sign)) === null, "HU-updated-sign: connected again by itself, the word on its heading gone");
   await shot("updated");
 
+  // ---- one that was good when it was downloaded and isn't any more: no longer offered
+  release("0.1.6", { until: Date.now() + 4000 });
+  await press("Check now"); await says(/0\.1\.6 is ready/);
+  await sleep(4200);
+  await press("Update");
+  r = await says(/no longer the version ready there/);
+  ok(r.ok && !/is ready/.test(r.line) && (await P.ev(sign)) === null && linkVersion(layout(dir).current) === "0.1.5", "HU-withdrawn: a download past its date by now: not installed, said, and not offered any more", { line: r.line, sign: await P.ev(sign) });
+
   // ---- cancelled: messages are taken again
   await close();
   release("0.1.6");
   hold();
   await newThere(); await say("hold on, second"); await running(1);
   await page(); await press("Check now"); await says(/0\.1\.6 is ready/);
-  await press("Update"); await says(/^1 running turn there/); await press("When idle"); await says(/^Updating to 0\.1\.6 once/);
+  await press("Update"); await says(/^Update to 0\.1\.6: 1 running turn there/); await press("When idle"); await says(/^Updating to 0\.1\.6 once/);
   await press("Cancel");
   r = await says(/^0\.1\.5 · 0\.1\.6 is ready Update$/);
   ok(r.ok && H.admin.upgrading === null && H.chats.paused === null, "HU-cancel: cancelled: still 0.1.5, 0.1.6 still ready", r.line);
 
   // ---- now: the turn is stopped; a message sent while the host is away goes after, also from another chat
-  await press("Update"); await says(/^1 running turn there/); await forget();
+  await press("Update"); await says(/^Update to 0\.1\.6: 1 running turn there/); await forget();
   down = 4000;
   await press("Now");
   r = await says(/^Restarting… /, 15_000);
   await close();
+  await newThere(); await say("one, in another chat");
   await newThere(); await say("sent while it's away");
   await sleep(700);
   ok(r.ok && (await P.ev(box)) === "sent while it's away" && /updating/.test(await P.ev(toastNow)), "HU-away: now: the turn is stopped, the host restarts, and a message meanwhile is in its box", { line: r.line, box: await P.ev(box) });
   ok(await until(() => said("sent while it's away") === 1, 20_000) && linkVersion(layout(dir).current) === "0.1.6", "HU-away-goes: …and goes once it's back, on the new version", { n: said("sent while it's away"), v: linkVersion(layout(dir).current) });
+  ok(await until(() => said("one, in another chat") === 1, 10_000), "HU-two-chats: …and so does one sent in a chat that isn't shown any more", said("one, in another chat"));
   await sleep(500);
   h = await heard();
-  ok(said("sent while it's away") === 1 && !h.some((x) => WRONG.test(x)), "HU-away-quiet: …once, with nothing called an error", { n: said("sent while it's away"), wrong: h.filter((x) => WRONG.test(x)) });
+  ok(said("one, in another chat") === 1 && said("sent while it's away") === 1 && !h.some((x) => WRONG.test(x)), "HU-away-quiet: …once, with nothing called an error", { n: said("sent while it's away"), wrong: h.filter((x) => WRONG.test(x)) });
   letGo();
 
   // ---- begun elsewhere (that computer's command line): shown the same
@@ -253,7 +263,7 @@ try {
   };
   tellPage(has);
   await says(/0\.1\.8 is ready/); await press("Update");
-  r = await says(/^2 notebooks with variables and 1 open terminal there /);
+  r = await says(/^Update to 0\.1\.8: 2 notebooks with variables and 1 open terminal there /);
   ok(r.ok && (await buttons()).join("|") === "When idle|Now (loses 2 notebooks' variables and ends 1 terminal)|Not now" && /once the notebooks are closed \(a day at most\)\. Restarting ends the terminal either way/.test(r.line) && !asked.length, "HU-loses: notebooks and terminals there: said first, with what becomes of them, and nothing begun", { line: r.line, b: await buttons(), asked });
   await shot("notebooks-choice");
   await press("When idle");
@@ -270,21 +280,74 @@ try {
   has = { ...has, notebooks: 0 };
   tellPage(has);
   await press("Update");
-  r = await says(/^1 open terminal there /);
+  r = await says(/^Update to 0\.1\.8: 1 open terminal there /);
   ok(r.ok && (await buttons()).join("|") === "Now (ends 1 terminal)|Not now", "HU-terminals: only terminals, which nothing waits for: now, or not now", { line: r.line, b: await buttons() });
   await press("Not now");
   delete at["host.status"]; delete at["host.upgrade"];
 
+  // ---- what's there may have changed since the words beside a button: it's asked again before anything is begun, and what
+  //      was read then is never taken for a yes to more, or to another version (planted here)
+  const begun = [];
+  let now = { ready: "0.1.8", status: "ready 0.1.8", turns: 1 }, mute = false;
+  at["host.status"] = () => (mute ? { error: { code: -32603, message: "planted" } } : { result: { ...H.admin.status(), note: undefined, ...now } });
+  at["host.upgrade"] = (raw) => { begun.push(raw); return { result: { ok: false, error: "planted: nothing here updates" } }; };
+  const asks = async (n) => { tellPage(now); await says(/0\.1\.8 is ready/); await press("Update"); return says(new RegExp(`^Update to 0\\.1\\.8: ${n} running turns? there `)); };
+  await asks(1);
+  now = { ...now, turns: 2 };
+  await press("Now (stops 1");
+  r = await says(/^Update to 0\.1\.8: 2 running turns there .*It has changed there just now/);
+  ok(r.ok && !begun.length && (await buttons()).join("|") === "When idle|Now (stops 2 running turns)|Not now", "HU-more-turns: another turn started since: nothing begun, the choice says two", { line: r.line, b: await buttons(), begun });
+  await shot("changed");
+  now = { ...now, turns: 3 };
+  r = await says(/^Update to 0\.1\.8: 3 running turns there /, 9000);
+  ok(r.ok, "HU-choice-current: …and while it's open it follows what runs there by itself", r.line);
+  now = { ready: "0.1.9", status: "ready 0.1.9", turns: 3 };
+  await press("When idle");
+  r = await says(/0\.1\.9/);
+  ok(r.ok && /It has changed there just now/.test(r.line) && !begun.length, "HU-other-version: another version is ready by now: nothing begun, that one is shown", { line: r.line, begun });
+  await press("Not now"); await press("Update"); await says(/^Update to 0\.1\.9: 3/); await press("When idle");
+  await until(() => begun.length > 0, 5000);
+  ok(begun.length === 1 && begun[0].version === "0.1.9" && begun[0].when === "idle", "HU-names-version: …and the host is told which version the person was shown", begun);
+  begun.length = 0;
+  now = { ready: "0.1.8", status: "ready 0.1.8", turns: 0 };
+  tellPage(now); await says(/^0\.1\.7 · 0\.1\.8 is ready/);
+  mute = true;
+  await press("Update");
+  r = await says(/didn't answer just now, so nothing was started/);
+  ok(r.ok && !begun.length && /0\.1\.8 is ready/.test(r.line), "HU-no-word: the host doesn't say how it is: nothing begun on what it said before", { line: r.line, begun });
+  mute = false;
+
+  // (a host that doesn't say how many turns run there: what this page knows of its chats counts, in "Your hosts" too)
+  hold();
+  await close(); await newThere(); await say("hold on, third"); await running(1);
+  now = { ready: "0.1.8", status: "ready 0.1.8", turns: undefined };
+  tellPage(now);
+  await P.ev(`(document.getElementById("sb-hosts-btn").click(), true)`);
+  await says(/0\.1\.8 is ready/); await press("Update");
+  r = await says(/^Update to 0\.1\.8: 1 running turn there /);
+  ok(r.ok && !begun.length && (await buttons()).join("|") === "When idle|Now (stops 1 running turn)|Not now", "HU-older-host: one that doesn't say how many turns run: the choice all the same", { line: r.line, b: await buttons(), begun });
+  await close();
+  letGo(); await running(0);
+  delete at["host.status"]; delete at["host.upgrade"];
+  await page();
+
   // ---- what a host may say of itself
   tellPage({ status: "no update URL", url: false });
-  r = await says(/^0\.1\.7, doesn't update itself /);
+  r = await says(/^0\.1\.7, doesn't update itself /, 5000);
   ok(r.ok && /wasn't told where its updates come from/.test(r.line) && /How to update it/.test(r.line) && !(await buttons()).length, "HU-no-url: a host with no update URL: it doesn't update itself, and how to", r.line);
   await P.ev(`(document.querySelector("dialog[open] .host-ver details").open = true)`);
-  ok(/installer \(install\.sh\) again on that computer/.test(await P.ev(line)), "HU-by-hand: …by its installer, run again there", await P.ev(line));
+  ok((await P.ev(line)).includes(`Run the host's installer (install.sh) again on that computer, from where you got it, with --dir ${dir}.`), "HU-by-hand: …by its installer, run again there, on the folder it's in", await P.ev(line));
   await shot("by-hand");
   tellPage({ service: false, ready: "0.1.8", status: "ready 0.1.8" });
   r = await says(/started by hand/);
   ok(r.ok && !(await buttons()).length && (await P.ev(sign)) === null, "HU-no-service: one started by hand: no Update that it would refuse", { line: r.line, b: await buttons() });
+  ok(/Stop it where it runs, then run the host's installer/.test(r.line), "HU-no-service-stop: …and it's stopped first: its installer goes over none that runs by hand", r.line);
+  tellPage({ service: false, dir: "/srv/a b/it's\nhere" });
+  r = await says(/from where you got it\. It keeps/);
+  ok(r.ok, "HU-odd-folder: a folder's name that can't stand in a line to run is left out", r.line);
+  tellPage({ ready: "0.1.9", status: "ready 0.1.9", note: { kind: "rolled-back", from: "0.1.7", to: "0.1.8", at: 1, text: "the upgrade to 0.1.8 failed: not enough memory; rolled back to 0.1.7." } });
+  r = await says(/0\.1\.9 is ready/);
+  ok(/0\.1\.8 didn't start there \(not enough memory\), so the host went back to 0\.1\.7\./.test(r.line), "HU-back-and-newer: a newer one ready doesn't hide that the last one failed, nor why", r.line);
   const nasty = `<img src=x onerror="window.__got=1">`, long = `${nasty}\u202e${"very long ".repeat(9000)}`;
   tellPage({ status: `error ${long}` });
   r = await says(/last look for a new version failed/);
@@ -313,6 +376,16 @@ try {
   r = await says(/^Too old to be updated from here How to update it/);
   ok(r.ok && !(await buttons()).length, "HU-old: a host from before it could say its version: how to update it there", r.line);
   await shot("too-old");
+  // ---- a host's page closed: nothing of it is kept (each one's line follows the host while it's open)
+  delete at["host.status"]; delete at["host.check"];
+  await P.navigate(`${site}/agents/?speed=20&again=3`);
+  await P.until(`!!document.querySelector("#threads .thost .conn.on")`, 15_000);
+  await P.ev(`(window.__was = [], true)`);
+  for (let i = 0; i < 8; i++) { await page(); await says(/Check now/); await P.ev(`(window.__was.push(new WeakRef(document.querySelector("dialog.host-page-dlg"))), true)`); await close(); await sleep(60); }
+  await P.ev(`(document.getElementById("sb-hosts-btn").click(), true)`); await says(/Check now/); await close(); await sleep(100);
+  for (let i = 0; i < 3; i++) { await P.send("HeapProfiler.collectGarbage"); await sleep(150); }
+  const left = await P.ev(`window.__was.filter((w) => w.deref()).length`);
+  ok(left <= 1, "HU-let-go: eight of a host's pages opened and closed: let go of", left);
   ok(P.errors.length === 0, "HU-errors: no page exceptions", P.errors);
 } catch (e) {
   ok(false, `stopped: ${String(e?.stack ?? e).slice(0, 700)}`);

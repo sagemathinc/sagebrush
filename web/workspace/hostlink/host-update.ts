@@ -34,6 +34,8 @@ export type HostStatus = {
   /** a newer version, downloaded and checked there */
   ready?: string;
   service: boolean; installed: boolean;
+  /** the folder it's in there */
+  dir?: string;
   /** the turns running there now (a host from before it said so: none) */
   turns?: number;
   /** notebooks there that hold variables, and terminals open there: a restart loses the ones and ends the others */
@@ -65,6 +67,7 @@ export function readStatus(x: unknown): HostStatus | null {
   return {
     version, updater: updaterOf(x.status, x.url === true), service: x.service === true, installed: x.installed === true,
     ...(ready && compare(ready, version) > 0 ? { ready } : {}),
+    ...(folderOf(x.dir) ? { dir: folderOf(x.dir) } : {}),
     ...(turns === undefined ? {} : { turns }),
     ...(notebooks ? { notebooks } : {}),
     ...(terminals ? { terminals } : {}),
@@ -72,6 +75,8 @@ export function readStatus(x: unknown): HostStatus | null {
     ...(n && noteTo && (n.kind === "rolled-back" || n.kind === "failed") ? { note: { back: n.kind === "rolled-back", ...(from ? { from } : {}), to: noteTo, why: whyOf(n.text) } } : {}),
   };
 }
+/** A folder's whole path, as it is or not at all: it goes in a line the person runs. */
+const folderOf = (x: unknown): string | undefined => (typeof x === "string" && x.length < 400 && /^\/[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}]*$/u.test(x) ? x : undefined);
 const some = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
 export const turnsWords = (n: number) => some(n, "running turn");
 const list = (l: string[]) => (l.length > 1 ? `${l.slice(0, -1).join(", ")} and ${l.at(-1)}` : l[0] ?? "");
@@ -108,16 +113,17 @@ export function versionWords(s: HostStatus): VersionWords {
   const v = s.version, u = s.updater;
   if (!s.service) return { text: `${v}, doesn't update itself`, detail: "It was started by hand, so nothing would start it again after an update.", hand: true };
   if (!s.installed) return { text: `${v}, doesn't update itself`, detail: "Its program isn't where its installer puts it, so it can't replace it.", hand: true };
-  // (one that's ready is there to install, whatever became of the look for another since)
-  if (s.ready) return { text: `${v} · ${s.ready} is ready`, ready: s.ready, check: false };
-  if (u.is === "none") return { text: `${v}, doesn't update itself`, detail: "It wasn't told where its updates come from.", hand: true };
+  if (u.is === "none" && !s.ready) return { text: `${v}, doesn't update itself`, detail: "It wasn't told where its updates come from.", hand: true };
+  // (what became of the last one is said whatever has come since)
   const back = s.note ? wentBack(s.note) : u.is === "skipped" ? `${u.version} didn't start there, so it isn't installed. The one after it will be offered.` : undefined;
   const said = back ? { detail: back } : {};
+  // (one that's ready is there to install, whatever became of the look for another since)
+  if (s.ready) return { text: `${v} · ${s.ready} is ready`, ready: s.ready, check: false, ...said };
   switch (u.is) {
     case "idle": return { text: `${v}, hasn't looked for updates yet`, check: true, ...said };
     case "checking": return { text: `${v}, looking for updates…`, ...said };
     case "downloading": return { text: `${v}, downloading ${u.version}…`, ...said };
-    case "trouble": return { text: `${v}, couldn't get updates`, detail: `${troubleWords(u.words)} It keeps running ${v}, and looks again every hour.`, words: u.words, check: true };
+    case "trouble": return { text: `${v}, couldn't get updates`, detail: [`${troubleWords(u.words)} It keeps running ${v}, and looks again every hour.`, back].filter(Boolean).join(" "), words: u.words, check: true };
     case "other": return { text: v, ...(u.words ? { words: u.words } : {}), check: true, ...said };
     default: return { text: `${v}, up to date`, check: true, ...said };
   }

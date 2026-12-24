@@ -39,8 +39,9 @@ export function maySite(origin: string): boolean {
   try { const u = new URL(origin); return u.protocol === "https:" || (u.protocol === "http:" && (/^(127\.0\.0\.1|\[::1\]|localhost)$/.test(u.hostname) || u.hostname.endsWith(".localhost"))); } catch { return false; }
 }
 /** The line; with `site` (this page's origin), the options that make the host one of this page's: the site its pairing
- *  link opens, the origin it lets in over loopback, and the relay both reach. Without: as a host there has them already. */
-export function installLine(folder: string, o: { site?: string; relay?: string } = {}): string {
-  const opts = o.site ? [...(o.relay ? ["--relay", o.relay] : []), "--site", o.site, "--origin", o.site] : [];
+ *  link opens, the origin it lets in over loopback, and the relay both reach. Without: as a host there has them already. `dir`: the folder of the
+ *  one meant, on a computer that may have several. */
+export function installLine(folder: string, o: { site?: string; relay?: string; dir?: string } = {}): string {
+  const opts = [...(o.dir ? ["--dir", o.dir] : []), ...(o.site ? [...(o.relay ? ["--relay", o.relay] : []), "--site", o.site, "--origin", o.site] : [])];
   return `curl -fsSL ${shellWord(`${folder}/install.sh`)} | sh -s ${[folder, ...opts].map(shellWord).join(" ")}`;
 }

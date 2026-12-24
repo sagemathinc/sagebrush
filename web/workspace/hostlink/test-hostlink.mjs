@@ -59,6 +59,7 @@ const rejects = async (p) => { try { await p; return false; } catch { return tru
   const o = runOptions(r.args.slice(1));
   ok(r.curl === "-fsSL https://get.example/host/dev/install.sh" && r.args[0] === "https://get.example/host/dev" && o.relay === "wss://sage.example/relay" && o.site === "https://sage.example" && o.origins.join() === "https://sage.example", "the install line: the release folder, and the relay, site and origin as the host's options take them", { line, r, o });
   ok(sh(installLine("https://get.example/host/dev")).args.length === 1, "…over a host that's there: no options, so it keeps its own");
+  { const own = sh(installLine("https://get.example/host/dev", { dir: "/srv/a b/it's $(x)" })).args; ok(own.length === 3 && own[1] === "--dir" && own[2] === "/srv/a b/it's $(x)", "…or, on a computer that may have several, the one in this folder", own); }
   const evil = "wss://x/'; touch pwned; '$(touch pwned)`touch pwned`&& [a]*\nz", e = sh(installLine("https://get.example/a", { site: "http://[::1]:80", relay: evil }));
   ok(e.args.join("\n") === ["https://get.example/a", "--relay", evil, "--site", "http://[::1]:80", "--origin", "http://[::1]:80"].join("\n") && !existsSync(join(bin, "pwned")), "…every word quoted: a shell runs nothing of it", e);
   const list = hostReleasesFrom("dev.example=https://get.example/host/dev/, https://get.example/host/stable");

@@ -16,6 +16,8 @@ export type HostLink = {
   down?: string;
   /** what to say instead, while an update restarts it (page/host-update.ts) */
   away?: string;
+  /** how many turns run there, as far as this page knows: for a host that doesn't say (page/host-update.ts) */
+  busy?: () => number;
   /** the openings so far */
   gen: number;
   readonly notify: Set<(method: string, params: unknown) => void>;
