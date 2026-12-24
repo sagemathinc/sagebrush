@@ -21,8 +21,8 @@ sample() and sample.int() up to the draw (rill-tests/rng/test_6.R and test_7.R; 
 - .Random.seed is written for a sample of 0 elements, and not when an error comes.
 
 Refused: prob =, useHash =, values with a length(), [, is.numeric() or operator method of the user's own, a population
-with a fraction where the draw needs it, a number in a string within 2^-50 of a whole number (_check_text); the other
-kinds (RNGkind, set.seed(kind =) and a .Random.seed of another kind's code), and a position that is negative, NA or 625.
+with a fraction where the draw needs it, a number in a string whose last digit's rounding decides (_readings); the
+other kinds (RNGkind, set.seed(kind =) and a .Random.seed of another kind's code), and a position that is negative, NA or 625.
 """
 
 import math
@@ -630,6 +630,8 @@ def _hashed_form(run, n):
     _no_methods(sess, name, n, ("/", "<="))
     if "factor" in _class_of(size) or isinstance(size, RList) and is_df(size):
         raise NotSupported("%s() of this kind of size" % name)
+    if isinstance(size, Lang) and is_df(n):
+        raise NotSupported("%s() of a data frame as n with a call as size" % name)
     k = _number(size)
     if k is None or number is None:
         half = yield from _operator(run, "/", n, dbl([2.0]))
@@ -646,70 +648,88 @@ def _hashed_form(run, n):
     return True
 
 
-def _check_text(run, text):
-    """Refuses a decimal so near a whole number that its last digit's rounding decides which side it is read on: R's
-    double can be one unit off the nearest (120,000 texts beside R 4.5.3's as.numeric(): at most 2^-53 of the value), so
-    anything within 2^-50 of one, unless it is that number.  15 significant digits or fewer never come so near."""
-    from .access import _DECIMAL, _LEAD_SPACE, _TRAIL_SPACE
+_TEXT_MAX = 400
+
+
+def _readings(run, text):
+    """The doubles a string may be read as: one, or for a decimal that isn't a double itself the two on either side of
+    it.  R's is one of those two, not always the nearest (120,000 strings up to 400 characters beside R 4.5.3's
+    as.numeric()).  A longer number is refused: 400 is a limit of Rill's own, where that measurement ends.  None for NA,
+    False for no number."""
+    from .access import _DECIMAL, _HEX, _LEAD_SPACE, _TRAIL_SPACE, _parse_number
     body = text.lstrip(_LEAD_SPACE).rstrip(_TRAIL_SPACE)
-    body = body[1:] if body[:1] in ("+", "-") else body
-    if not _DECIMAL.match(body) or not 0.5 <= float(body) < 9007199254740992.0:
-        return
+    negative, body = body[:1] == "-", body[1:] if body[:1] in ("+", "-") else body
+    decimal = _DECIMAL.match(body)
+    if len(body) > _TEXT_MAX and (decimal or _HEX.match(body)):
+        raise NotSupported("%s() of a number in a string of more than %d characters" % (run.name, _TEXT_MAX))
+    x = _parse_number(text)
+    if not decimal or not 0.5 <= abs(x) < 9007199254740992.0:
+        # (below 0.5 the whole part is 0, from 2^53 on everything is too large)
+        return [x]
     mantissa, _, exponent = body.lower().partition("e")
     whole, _, fraction = mantissa.partition(".")
-    digits = (whole + fraction).strip("0")
-    if len(digits) <= 15:
-        return
-    if len(whole + fraction) <= 400:
-        value, places = int(whole + fraction), len(fraction) - int(exponent or 0)
-        if places <= 0:
-            return
-        unit = 10 ** places
-        off = min(value % unit, -value % unit)
-        if off == 0 or off << 50 > value:
-            return
-    raise NotSupported("%s() of a number in a string this close to a whole number, or this long" % run.name)
+    value, places = int(whole + fraction), len(fraction) - int(exponent or 0)
+    if places <= 0:
+        return [x]
+    # (at most some 400 places, as the value is 0.5 or more)
+    y = abs(x)
+    top, bottom = y.as_integer_ratio()
+    off = top * 10 ** places - value * bottom
+    if off == 0:
+        return [x]
+    pair = [y, math.nextafter(y, math.inf if off < 0 else 0.0)]
+    return [-e for e in pair] if negative else pair
 
 
-def _as_double(run, v):
-    """The one element of a number, a logical or a text as a float, NaN where it is none (a text that isn't a number
-    with R's warning, NA_character_ and "" without)."""
+def _doubles(run, v):
+    """The one element of a number, a logical or a text as the floats it may be (_readings), NaN where it is none (a text
+    that isn't a number with R's warning, NA_character_ and "" without)."""
     e = v.data[0]
+    values = [e]
     if v.type == "character" and e is not None:
-        from .access import _parse_number
-        _check_text(run, e)
-        text = e.strip(" \t\n\r\v\f")
-        e = False if text == "NA" else _parse_number(e)
-        if e is False:
+        values = [False] if e.strip(" \t\n\r\v\f") == "NA" else _readings(run, e)
+        if values[0] is False:
             run.warn("NAs introduced by coercion")
-            e = None
-    return math.nan if e is None else float(e)
+            values = [None]
+    return [math.nan if e is None else float(e) for e in values]
 
 
 def _population(run, n):
-    """n as a float, NaN where it isn't a number (an invalid first argument)."""
+    """n as the floats it may be, NaN where it isn't a number (an invalid first argument)."""
     if isinstance(n, RVector) and n.type in ("logical", "integer", "double", "character"):
-        return _as_double(run, n)
-    return math.nan
+        return _doubles(run, n)
+    return [math.nan]
 
 
-def _plain_size(run, size):
-    """size as an int where it is an integer, a double or a text, with R's errors for those; None for another kind,
-    whose error comes after n's (p17)."""
+def _plain_sizes(run, size):
+    """size as the floats it may be where it is an integer, a double or a text; None for another kind, whose error comes
+    after n's (p17)."""
     if not isinstance(size, RVector) or size.type not in ("integer", "double", "character"):
-        return None
-    if size.type == "integer":
-        if size.data[0] is None:
-            raise run.error("vector size cannot be NA")
-        return size.data[0]
-    k = _as_double(run, size)
-    if k != k:
-        raise run.error("vector size cannot be NA/NaN")
-    if math.isinf(k):
-        raise run.error("vector size cannot be infinite")
-    if k > XLEN_MAX:
-        raise run.error("vector size specified is too large")
-    return int(k)
+        return [None]
+    if size.type == "integer" and size.data[0] is None:
+        raise run.error("vector size cannot be NA")
+    return _doubles(run, size)
+
+
+def _hashed_sizes(run, size):
+    """size as the integers it may be on the useHash way, None for NA, with as.integer()'s warnings."""
+    from .base import _integer_scalar
+    values = [size]
+    if isinstance(size, RVector) and size.type == "character" and size.data[0] is not None:
+        readings = _readings(run, size.data[0])
+        if len(readings) > 1:
+            values = [dbl([e]) for e in readings]
+    read = {_integer_scalar(v) for v in values}
+    if len(read) > 1:
+        raise _undecided(run)
+    (k, warning), = read
+    if warning:
+        run.warn(warning)
+    return [k]
+
+
+def _undecided(run):
+    return NotSupported("%s() of a number in a string this close to a whole number" % run.name)
 
 
 def _one(v):
@@ -722,35 +742,51 @@ def _single(v):
     return isinstance(v, (RClosure, RBuiltin, Sym, REnv)) or isinstance(v, Lang) and not v.args
 
 
+def _outcome(n, k, replace, hashed):
+    """What n (a float) and size (a float or an int, None for another kind) lead to, checked in R's order: a message, or n
+    as an int, whether it is above 2^31 - 1, whether it has a fraction that matters, and size as an int."""
+    if k is not None and not hashed:
+        if k != k:
+            return "vector size cannot be NA/NaN"
+        if math.isinf(k):
+            return "vector size cannot be infinite"
+        if k > XLEN_MAX:
+            return "vector size specified is too large"
+        k = int(k)
+    if n != n or n < 0 or n > _POPULATION_MAX or n == 0 and k is not None and k > 0:
+        return "invalid first argument"
+    if k is None or k < 0:
+        return "invalid 'size' argument"
+    if hashed and k > n / 2:
+        # (only a text gets here: "15000000" sorts before "1e+07")
+        return "This algorithm is for size <= n/2"
+    if not replace and k > int(n):
+        return "cannot take a sample larger than the population when 'replace = FALSE'"
+    return int(n), n > _INT_MAX, k > 0 and n != int(n) and (n > _INT_MAX or hashed), k
+
+
 def _arguments(run, n, hashed):
-    """n as a float, size as an int and replace, checked in R's order."""
+    """_outcome's n, its two marks and size, and replace, checked in R's order."""
     size, replace = run.values["size"], run.values["replace"]
     if hashed:
-        from .base import _integer_scalar
-        if isinstance(size, RVector) and size.type == "character" and size.data[0] is not None:
-            _check_text(run, size.data[0])
-        k, warning = _integer_scalar(size)
-        if warning:
-            run.warn(warning)
-        n, replace = _population(run, n), False
+        sizes = _hashed_sizes(run, size)
+        ns, replace = _population(run, n), False
     else:
         if not _one(size) and not _single(size):
             raise run.error("invalid 'size' argument")
         replace = truth(replace) if _one(replace) else None
         if replace is None:
             raise run.error("invalid 'replace' argument")
-        n = _population(run, n)
-        k = _plain_size(run, size)
-    if n != n or n < 0 or n > _POPULATION_MAX or n == 0 and k is not None and k > 0:
-        raise run.error("invalid first argument")
-    if k is None or k < 0:
-        raise run.error("invalid 'size' argument")
-    if hashed and k > n / 2:
-        # (only a text gets here: "15000000" sorts before "1e+07")
-        raise run.error("This algorithm is for size <= n/2")
-    if not replace and k > int(n):
-        raise run.error("cannot take a sample larger than the population when 'replace = FALSE'")
-    return n, k, replace
+        ns = _population(run, n)
+        sizes = _plain_sizes(run, size)
+    outcomes = {_outcome(a, k, replace, hashed) for a in ns for k in sizes}
+    if len(outcomes) > 1:
+        # (just below a whole number the two readings part, just above it they don't: sample-text-just-above and -below)
+        raise _undecided(run)
+    outcome, = outcomes
+    if isinstance(outcome, str):
+        raise run.error(outcome)
+    return outcome + (replace,)
 
 
 def _drawn(run, n):
@@ -769,13 +805,13 @@ def _drawn(run, n):
         count = yield Callback.call(RBuiltin("length"), [(None, size)])
         if count.data != [1]:
             size = run.values["size"] = NULL
-    n, size, replace = _arguments(run, n, hashed)
-    if size and n != int(n) and (n > _INT_MAX or hashed):
+    n, large, fraction, size, replace = _arguments(run, n, hashed)
+    if fraction:
         raise NotSupported("%s() of a population with a fraction above 2^31 - 1 or with useHash" % run.name)
     # (a sample of more than 2^31 - 1 elements is double too: the size R's allocation error names)
-    kind = "double" if n > _INT_MAX or size > _INT_MAX else "integer"
+    kind = "double" if large or size > _INT_MAX else "integer"
     with mem.reserve(size, kind):
-        idx = draw(run.sess, PLAIN if run.inner else run.call, int(n), size, replace, hashed)
+        idx = draw(run.sess, PLAIN if run.inner else run.call, n, size, replace, hashed)
         return RVector(kind, idx if kind == "integer" else [float(i) for i in idx])
 
 
