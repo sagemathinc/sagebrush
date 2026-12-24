@@ -18,12 +18,14 @@ _OPS = {"=": (10, "right"), "<-": (20, "right"), "<<-": (20, "right"), "~": (30,
         "@": (140, "left"), "::": (150, "left"), ":::": (150, "left")}
 _UNARY = {"~": 30, "!": 60, "-": 120, "+": 120}
 # (operators written before a lone operand though R has no such unary: quote(`<`(a)) is <a, R 4.5.3)
-_PREFIXED = {"*", "<", ">", "<=", ">=", "==", "!=", "&", "|", "&&", "||"}
+_PREFIXED = {"*", "%*%", "<", ">", "<=", ">=", "==", "!=", "&", "|", "&&", "||"}
 # (syntax whose missing parts deparse as NULL, extra ones left out: quote(`if`()) is if (NULL) NULL, R 4.5.3)
 _PARTS = {"<-": 2, "<<-": 2, "=": 2, "!": 1, "(": 1, "if": 2, "for": 3, "while": 2, "repeat": 1}
 _ADD, _EXTRACT = _OPS["+"], _OPS["$"]
 _UNBROKEN = {"=", "<-", "<<-"}
 _TIGHT = {"/", "%%", "%/%", "^", ":", "::", ":::"}
+# (R's own operators between percent signs; any other, %in% and %o% too, is written as a user's is)
+_OWN_PERCENT = ("%%", "%/%", "%*%")
 _OPEN_ENDED = {"if", "for", "while", "repeat"}
 
 
@@ -31,10 +33,11 @@ def _operator(e):
     """How tightly a two-operand call binds, or None for anything else (a complex constant as the sum it reads as)."""
     if isinstance(e, Lang) and isinstance(e.fn, Sym) and (len(e.args) == 2 or e.fn.name in _UNBROKEN):
         f = e.fn.name
-        if len(f) > 1 and f[0] == f[-1] == "%" and f not in _TIGHT:
+        if len(f) > 1 and f[0] == f[-1] == "%" and f not in _OWN_PERCENT:
             # (`%o%`(1, y = 2) keeps its names, as a call, and `+`(1, y = 2) is 1 + 2, R 4.5.3)
             return _OPS["%"] if e.args[0][0] is e.args[1][0] is None else None
-        return _OPS["%"] if f in ("%%", "%/%") else _OPS.get(f)
+        # (`%` alone is a name like another: `%`(1, 2), R 4.5.3)
+        return _OPS["%"] if f in _OWN_PERCENT else _OPS.get(f) if f != "%" else None
     if isinstance(e, RVector) and e.type == "complex" and len(e.data) == 1 and not e.attrs:
         return _ADD
     return None
@@ -70,6 +73,17 @@ class _Within:
 _OUT = _Within(None)
 
 
+class _Bare:
+    """What follows is inside an expression vector (by = 1) or past its end (-1)."""
+    __slots__ = ("by",)
+
+    def __init__(self, by):
+        self.by = by
+
+
+_BARE, _BARE_END = _Bare(1), _Bare(-1)
+
+
 def _one_line(names):
     """Whether an if inside calls of these functions, written as calls, stays on its line in a brace block: list(if (a) b
     else c) and `%o%`(if (a) b else c), but not g(if (a) b else c) (R 4.5.3)."""
@@ -78,10 +92,14 @@ def _one_line(names):
 
 
 def _lone(e):
-    """How tightly an operator with one operand that R has no unary of binds: call("*", b)."""
-    if isinstance(e, Lang) and isinstance(e.fn, Sym) and len(e.args) == 1 and e.fn.name not in _UNARY:
+    """How tightly an operator with one operand that R has no unary of binds: call("*", b).  `%o%` and the like do so
+    with any operands they are written before: `%o%`() and `%o%`(1, y = 2) (R 4.5.3: 2^(`%o%`(1, y = 2)))."""
+    if isinstance(e, Lang) and isinstance(e.fn, Sym) and e.fn.name not in _UNARY:
         f = e.fn.name
-        return _OPS["%"] if len(f) > 1 and f[0] == f[-1] == "%" else _OPS.get(f)
+        if f[:1] == "%":
+            return _OPS["%"] if len(f) > 1 and f[-1] == "%" and (
+                len(e.args) == 1 or f not in _OWN_PERCENT and _operator(e) is None) else None
+        return _OPS.get(f) if len(e.args) == 1 else None
     return None
 
 
@@ -106,7 +124,7 @@ def _right(e, op, follow):
         return ["(", e, ")"]
     lone = _lone(e)
     if lone is not None and (follow is not None and lone[0] < follow or
-                             op[0] >= lone[0] == _OPS["%"][0] and e.fn.name not in _TIGHT):
+                             op[0] >= lone[0] == _OPS["%"][0] and e.fn.name not in _OWN_PERCENT):
         # (R 4.5.3: 1 * (<b) + 2, -(*b)%%2; 2^(`%o%`(b)) and -(`%o%`(b)), but 2^`%%`(b))
         return ["(", e, ")"]
     if follow is None:
@@ -189,14 +207,19 @@ def _pieces(e, style):
     """e's deparse as text pieces and marks, one by one, from an explicit stack (a call's tree can be thousands
     deep, and a small one that shares its parts can deparse to more than any memory holds)."""
     stack = [e]
-    level = 0
+    level = bare = 0
     within = []
+    whole = style
     while stack:
         x = stack.pop()
         if isinstance(x, str) or any(x is m for m in _MARKS):
             yield x
             if x is INDENT or x is DEDENT:
                 level += 1 if x is INDENT else -1
+            continue
+        if type(x) is _Bare:
+            bare += x.by
+            style = _Style(whole.scipen, whole.backtick, False, whole.limit, whole.text) if bare else whole
             continue
         follow = None
         if isinstance(x, _Within):
@@ -276,6 +299,9 @@ def _expand(e, style, braces=False, follow=None):
                 name = _extracted(b, style)
                 if name is not None:
                     return _left(a, op) + [f, name]
+                if _strings(b):
+                    # (R 4.5.3, dollar-of-strings: y$c("a b", "c"))
+                    return _left(a, op) + [f, b]
             elif f == ":" and isinstance(a, RunEnd) and isinstance(b, RunEnd):
                 # (a vector's integer run as dput writes it in an error's call, its ends without L: R 4.5.3,
                 # 100000:100001. Only RunEnd, which the parser never makes: 1L:3L written by a user keeps its L,
@@ -290,7 +316,7 @@ def _expand(e, style, braces=False, follow=None):
         if n == 1 and f in _UNARY:
             return [f] + _right(args[0][1], (_UNARY[f], None), follow)
         if n == 1 and f in _PREFIXED:
-            return [f] + _right(args[0][1], (_OPS[f][0], None), follow)
+            return [f] + _right(args[0][1], (_OPS["%" if f == "%*%" else f][0], None), follow)
         if f == "(":
             return ["(", args[0][1], ")"]
         if f in ("[", "[["):
@@ -328,7 +354,10 @@ def _expand(e, style, braces=False, follow=None):
         if f == "function":
             # (without formals of its own R gives "badly formed function expression")
             return UNSHOWN
-        head = [deparse_symbol(f)]
+        # (an operator written as a function, `+`(1, 2, 3), is "+"(1, 2, 3) in deparse() of a list; other names keep their
+        # backticks: R 4.5.3, rill-tests/lang/test_22.R operators-in-lists)
+        head = [deparse_symbol(f) if style.backtick or f not in _OPS and not f[:1] == f[-1:] == "%" or f == "%"
+                else '"' + escape_string(f) + '"']
     elif isinstance(fn, RClosure) or isinstance(fn, Lang) and (
             not isinstance(fn.fn, Sym) or fn.fn.name in ("function", "break", "next")):
         # (a function value called, R 4.5.3: do.call(function() stop("x"), list()) is "Error in (function () "; quote(f(x)(y)(z)) is (f(x)(y))(z))
@@ -356,15 +385,21 @@ def _pairlist_parts(items, style):
 
 
 def _extracted(b, style):
-    """The name after $ or @: a symbol, or a string, bare when it is a name (R 4.5.3: x$"ab" is x$ab, x$"a b" keeps
-    its quotes); None for anything else, which R writes as a call of `$`."""
+    """The name after $ or @: a symbol, or the first of strings, bare when it is a name (R 4.5.3: x$"ab" is x$ab, x$"a b"
+    keeps its quotes); None for anything else."""
     if b is MISSING:
         return ""
     if isinstance(b, Sym):
         return style.symbol(b.name)
-    if isinstance(b, RVector) and b.type == "character" and len(b.data) == 1 and b.data[0] is not None and not b.attrs:
-        return b.data[0] if syntactic(b.data[0]) else '"' + escape_string(b.data[0]) + '"'
+    if _strings(b) and syntactic(b.data[0]):
+        return b.data[0]
     return None
+
+
+def _strings(b):
+    """Whether b is strings with one that isn't NA first, which R writes after $ or @: the first alone where it is a
+    name (y$a for c("a", "b"), whatever its attributes), else all of them (R 4.5.3, rill-tests/lang/test_21.R)."""
+    return isinstance(b, RVector) and b.type == "character" and len(b.data) > 0 and b.data[0] is not None
 
 
 def _formal_parts(items, style):
@@ -379,8 +414,9 @@ def _formal_parts(items, style):
 
 
 def _argument(v):
-    """An argument's value: an assignment by `=` in parentheses, as a name would otherwise read."""
-    if isinstance(v, Lang) and isinstance(v.fn, Sym) and v.fn.name == "=" and len(v.args) == 2:
+    """An argument's value: an assignment by `=` in parentheses, as a name would otherwise read, one of fewer or more
+    than two parts too (R 4.5.3: f((NULL = NULL)))."""
+    if isinstance(v, Lang) and isinstance(v.fn, Sym) and v.fn.name == "=":
         return ["(", v, ")"]
     return [v]
 
@@ -417,8 +453,12 @@ def _data_parts(v, data, attrs, names, style):
         parts = ["%d:%d" % (data[0], data[-1])]
         tags = None
     else:
-        # (names that are all empty, or with an NA, or of a run of integers, aren't written as tags)
-        tags = names.data if names is not None and data and not span and None not in names.data and any(names.data) else None
+        # (names that are all empty, or of a run of integers, aren't written as tags; one that is NA is `NA` where a call
+        # or an expression is shown, and deparse() has structure() for it: R 4.5.3, rill-tests/lang/test_21.R na-names-*)
+        tags = names.data if names is not None and data and not span and (
+            any(names.data) if None not in names.data else not style.attributes) else None
+        if tags is not None and None in tags:
+            tags = ["NA" if n is None else n for n in tags]
         shown = data if style.limit is None else data[:style.limit]
         if span:
             parts = ["%d:%d" % (data[0], data[-1])]
@@ -452,6 +492,10 @@ def _data_parts(v, data, attrs, names, style):
                     parts += [style.tag(tags[i]), " = "]
                 parts.append(x)
             parts += [END, ")"]
+    if isinstance(v, RExpr) and style.attributes:
+        # (its elements lose their attributes, at any depth: expression(a, 1L) with a factor there, R 4.5.3,
+        # rill-tests/lang/test_22.R expression-elements-deparsed)
+        parts = [_BARE] + parts + [_BARE_END]
     if names is not None and tags is None:
         attrs = {"names": names, **attrs}
     if not style.attributes or not attrs:

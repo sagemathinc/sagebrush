@@ -663,8 +663,10 @@ def join(args):
         elif not (v is NULL or isinstance(v, (Lang, Sym, RClosure, RBuiltin)) or isinstance(v, RList) and _plain(v)):
             raise _Keep
         total += len(v.data) if isinstance(v, (RVector, RList)) else v is not NULL
-    named = any(v is not NULL and (k is not None or isinstance(v, (RVector, RList)) and _names(v) is not None)
-                and (not isinstance(v, (RVector, RList)) or v.data) for k, v in args)
+    # (a tag or names count though there is no element under them: names(c(list(a = 1)[-1], 1)) is "", R 4.5.3,
+    # rill-tests/list/test_22790.R c-empty-named)
+    named = total > 0 and any(k is not None if v is NULL and at == 0 else v is not NULL and (
+        k is not None or isinstance(v, (RVector, RList)) and _names(v) is not None) for at, (k, v) in enumerate(args))
     with mem.reserve(total, "list", *([(total, "character")] if named else []), extra_bytes=256 * boxes):
         data, names = [], []
         for k, v in args:

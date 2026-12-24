@@ -1,0 +1,49 @@
+{
+ "cases": [
+  {
+   "id": "operators-in-lists",
+   "status": 0,
+   "stderr": "",
+   "stdout": "`+`(x1, 2, 3)\nlist(\"+\"(x1, 2, 3))\nlist(list(\"+\"(x1, 2, 3)), a = g(\"-\"(x1, 2, 3)))\nlist(\"~\"(), \"%o%\"(x1), `a b`(x1), `?`(x1, 2, 3), \"+\"(x1, 2, 3)$k, \n    -\"*\"(x1, 2, 3))\n[1] \"list(\\\"%%\\\"\"\n[1] \"list(\\\"%a \"\n[1] \"list(\\\"::\\\"\"\n[1] \"list(\\\"<\\\"(\"\n[1] \"list(\\\"@\\\"(\"\n[1] \"list(`%`(\"\n[1] \"list(`**`\"\n[1] \"list(`:=`\"\n[1] \"list(`->`\"\n[1] \"list(`in`\"\nexpression(`+`(x1, 2, 3))\n[[1]]\n`+`(x1, 2, 3)\n\n[1] \"`+`(x1, 2, 3)\"\n[1] \"`+`(x1, 2, 3)\"\nList of 1\n $ : language `+`(x1, 2, 3)\n"
+  },
+  {
+   "id": "percent-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "`%`(1, 2)\n`%`(k = 1, 2)\n-`%`(1, 2)\n1%%2\n`%`(1, 2) %o% 3\n[1] \"`%`(1.5, \\\"s\\\")\"\n language `%`(1, 2)\n`%`(a, b)\n"
+  },
+  {
+   "id": "assignment-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "f((NULL = NULL))\nf((1 = NULL))\nf(k = (1 = 2))\nf((a = 2))\n1 = 2\nlist(1 = 2)\n`%in%`((NULL = NULL), k = 1)\n(NULL = NULL)\n"
+  },
+  {
+   "id": "percent-operand",
+   "status": 0,
+   "stderr": "",
+   "stdout": "2L^(`%in%`(k = 2L, a))\n-(`%in%`(k = 2L, a))\n`%in%`(k = 2L, a) - 1\n1 + `%in%`(k = 2L, a)\n1%/%(`%o%`())\n(`%o%`())^2\n1 %o% (`%in%`(k = 2L, a))\n1 + `%o%`(1, 2, 3)\n1^`%%`(1, 2, 3)\n(`%in%`(k = 2L, a))[1]\nf(`%in%`(k = 2L, a))\n1 * 1 %in% 2\n"
+  },
+  {
+   "id": "expression-elements-deparsed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "expression(a, 1)\nlist(expression(a, 1), structure(1, k = 2))\nexpression(a, 1)\nexpression(k = 1, 1L, 18262)\nexpression(1, list(1, k = 1))\nexpression(1, 1:2)\nexpression(1, 1:2)\nlist(1, structure(1:2, names = c(NA, \"b\")))\nexpression(1, 1:2, c(a = 1, b = 2))\nstructure(expression(a, 1), names = c(NA, \"b\"))\n[1] TRUE\n"
+  },
+  {
+   "id": "expression-names-kept",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"\"\nNULL\n[1] \"\"  \"a\"\n"
+  },
+  {
+   "id": "reduce-from-empty-symbol",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"argument \\\"init\\\" is missing, with no default\"\n[1] \"argument \\\"init\\\" is missing, with no default\"\n[1] \"argument \\\"init\\\" is missing, with no default\"\n[1] 3\n[1] 3\n"
+  }
+ ],
+ "file": "rill-tests/lang/test_22.R",
+ "format": "rill-out",
+ "v": 1
+}
