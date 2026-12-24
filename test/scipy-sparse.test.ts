@@ -94,6 +94,18 @@ test("sparse updates and scalar arithmetic match SciPy 1.18.1 (seed 20748)", () 
   expected.forEach((line, i) => assert.equal(got[i], line));
 });
 
+test("integer LIL and DOK quotients are true quotients, where SciPy 1.18.1 truncates them", () => {
+  // SciPy's own lines, for each row that differs from it on purpose.
+  const scipy = readFileSync(updates + ".scipy.out", "utf8").trimEnd().split("\n");
+  assert.equal(scipy.length, 17);
+  const key = (line: string) => line.match(/^(division|\S+ \S+ \/=?) /)?.[1];
+  for (const line of scipy) {
+    const ours = expected.filter(other => key(other) === key(line));
+    assert.equal(ours.length, 1, line);
+    assert.notEqual(ours[0], line);
+  }
+});
+
 test("the six sparse update regressions each catch their own mutant", () => {
   const fixture = readFileSync(updates + ".py", "utf8").split('row("norm-dok"')[0];
   const mutants = `
@@ -101,7 +113,7 @@ from scipy.sparse._arrays import _Sparse
 put = _Sparse.__setitem__
 mutations = {
     "edges": (_Sparse, "__setitem__", lambda a, k, v: put(a, k, v.toarray())),
-    "division": (_Sparse, "__truediv__", lambda a, n: a._scale(1. / n)),
+    "division": (_Sparse, "__truediv__", lambda a, n: a._scale(1. / n).astype(a.dtype)),
     "power": (_Sparse, "__pow__", lambda a, n: a.copy()),
     "broadcast": (_Sparse, "_multiply_dense", lambda a, b: a._scale(b.item())),
     "column": (_Sparse, "__setitem__", lambda a, k, v: put(a, k, v.toarray().reshape(-1, 1))),
@@ -126,4 +138,19 @@ def row(name, run, *args):
     assert.equal(line.split(" ")[0], name);
     assert.notEqual(line, expected[i], "survived " + name);
   });
+});
+
+test("scipy.sparse.csgraph loads at its first use: by attribute, import and star import, and dir() lists it", () => {
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", [
+    "import sys, scipy.sparse as s",
+    "name = 'scipy.sparse.csgraph'",
+    "a = s.csr_array([[0, 1], [0, 0]]); a @ a",
+    "print(name in sys.modules, 'csgraph' in dir(s), 'csgraph' in s.__all__, 'linalg' in s.__all__)",
+    "print(s.csgraph.connected_components(a)[0], name in sys.modules, s.csgraph is sys.modules[name])",
+    "from scipy.sparse import *",
+    "print(csgraph is s.csgraph, csr_array is s.csr_array)",
+    "try: s.nothing",
+    "except AttributeError as e: print(str(e)[:48])",
+  ].join("\n")], { encoding: "utf8" });
+  assert.deepEqual(out.trim().split("\n"), ["False True True True", "1 True True", "True True", "module 'scipy.sparse' has no attribute 'nothing'"]);
 });

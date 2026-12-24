@@ -10,6 +10,10 @@ const TEST = join(__dirname, "..", "..", "test");
 const CLI = join(__dirname, "..", "src", "cli.js");
 const sage = (file: string) => execFileSync(process.execPath, [CLI, "--sage", file], { encoding: "utf8", timeout: 240000 }).trimEnd().split("\n");
 
+// A number of a field embedded in the complex numbers equals the same number in AA, also where the field isn't real and
+// Sage 10.10, which has no common parent for them, says False (design/sage-deviations.md).
+const byValue = (row: string) => (/^AA\((Km|K3|Z5) \S+\) ==: \(False, False, True, False, False\)$/.test(row) ? row.replace(/\(False.*$/, "(True, True, False, False, True)") : row);
+
 for (const [what, name] of [
   ["residues, polynomials and fractions of polynomials", "mixed_parent_cases"],
   ["polynomials over ZZ and QQ with residues, vectors, quotient rings and inexact numbers", "mixed_parent_more"],
@@ -17,7 +21,7 @@ for (const [what, name] of [
 ])
   test(`${what} meet, or refuse each other, as in Sage 10.10`, () => {
     const got = sage(join(TEST, `${name}.sage`));
-    const want = readFileSync(join(TEST, `${name}.out`), "utf8").trimEnd().split("\n");
+    const want = readFileSync(join(TEST, `${name}.out`), "utf8").trimEnd().split("\n").map(byValue);
     const wrong = want.flatMap((w, i) => (w === got[i] ? [] : [`Sage:       ${w}\nSagebrush:  ${got[i]}`]));
     assert.equal(wrong.length, 0, `${wrong.length} of ${want.length} rows differ:\n${wrong.slice(0, 20).join("\n")}`);
     assert.equal(got.length, want.length);
