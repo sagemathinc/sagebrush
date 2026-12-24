@@ -251,3 +251,12 @@ str(suppressWarnings(merge(D(k = 1L, v = 5L, v = 2.5), D(k = 1:2), by = "k", all
 str(suppressWarnings(merge(D(k = 1L, v = 5L, v = 6L), D(k = 2L), by = "k", all.y = TRUE)))
 #-- incomparables-true-row-of-y-without-a-match
 merge(data.frame(k = 1:2), data.frame(k = "1"), incomparables = TRUE, all.y = TRUE)
+#-- empty-name-told-apart
+x <- data.frame(k = 1:2, v = 3:4); names(x)[2] <- ""; z <- data.frame(k = 1, v = 2, u = 3); names(z)[2:3] <- ""; a <- data.frame(k = 1, v = 2, .x = 5); names(a)[2] <- ""
+merge(x, x, by = "k"); names(suppressWarnings(merge(z, x, by = "k"))); names(suppressWarnings(merge(x, a, by = "k"))); names(merge(x, x, by = NULL)); names(merge(x, x, by = 1, all = TRUE)); names(merge(x, x, by = c(TRUE, FALSE), suffixes = c("a", "b")))
+#-- empty-name-left
+x <- data.frame(k = 1, v = 2); names(x)[2] <- ""; names(merge(x, data.frame(k = 1, w = 3), by = "k"))
+#-- empty-name-and-row-names
+x <- data.frame(k = 1, v = 2); names(x)[2] <- ""; names(merge(x, x, by = 0))
+#-- arguments-that-do-not-count
+x <- data.frame(k = 1); n <- 0; z <- merge(x, x, by = NULL, incomparables = {n <- 1; NA}); z <- merge(x, x, unused = {n <- n + 2; TRUE}); n
