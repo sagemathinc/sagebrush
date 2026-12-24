@@ -12,7 +12,7 @@ import { Lexer } from "marked";
 import { newLexer } from "./markdown-lexer";
 import { render } from "./markdown";
 
-const LINES = 10000, LIMIT = 10000; // (1.6 s at most where this was written)
+const LINES = 10000, LIMIT = 10000, DEEPEST = 8000; // (1.6 s at most where this was written)
 // (the first of the text's lines, and the others: math opened at each line, or once and never closed)
 const line = {
   words: ["aa"], dollars: ["$$a"], dollar: ["$a"], bracket: ["\\[a"], paren: ["\\(a"], equation: ["\\begin{equation}a"],
@@ -40,7 +40,7 @@ if (process.argv[2] === "deep") {
   const lex = process.argv[4] === "marked" ? (s) => new Lexer({ gfm: true }).lex(s) : (s) => newLexer({ gfm: true }).lex(s);
   const fits = (n) => { for (let k = 0; k < 3; k++) try { lex(process.argv[3].repeat(n) + "a"); return true; } catch (e) { if (!(e instanceof RangeError)) throw e; } return false; };
   for (let k = 0; k < 30; k++) fits(300);
-  let lo = 1, hi = 8000;
+  let lo = 1, hi = DEEPEST;
   while (hi - lo > 1) { const m = (lo + hi) >> 1; if (fits(m)) lo = m; else hi = m; }
   console.log(lo);
   process.exit(0);
@@ -99,14 +99,15 @@ try {
       if (r.code !== 0) bad.push(`${j[0]}, ${j[2]}, ${j[3]}: ${r.signal ? `not done in ${LIMIT / 1000} s` : `exit ${r.code}`}`);
     }
   }));
-  // (text nested deep: as deep as with Marked's lexer. Where the stack ends differs from process to process in Bun, on
-  //  either side: the most of three processes each)
-  const deep = (engine, nest, which) => new Promise((done) => execFile(engine, [join(dir, "long.mjs"), "deep", nest, which], { encoding: "utf8" }, (e, out) => done(e ? 0 : Number(out))));
+  // (text nested deep: as deep as with Marked's lexer. Without the engines' optimizing compilers: a function takes less of
+  //  the stack once it's compiled, which happens at another moment in each run, so the depth differed by a tenth from run
+  //  to run, on either side. Without them it's the same number each time. Bun's stack made smaller, so that it ends)
+  const plain = { Bun: [[], { BUN_JSC_useDFGJIT: "0", BUN_JSC_maxPerThreadStackUsage: "1000000" }], Node: [["--no-opt", "--no-maglev", "--no-sparkplug"], {}] };
+  const deep = (name, engine, nest, which) => new Promise((done) => execFile(engine, [...plain[name][0], join(dir, "long.mjs"), "deep", nest, which], { encoding: "utf8", env: { ...process.env, ...plain[name][1] } }, (e, out) => done(e ? 0 : Number(out))));
   for (const [name, engine] of [["Bun", process.execPath], ["Node", "node"]]) await Promise.all(["> ", "- ", "> - "].map(async (nest) => {
-    // (one of the three that doesn't end by itself, or says no depth, is a failure, never one of three to pick from)
-    const most = async (which) => { const all = await Promise.all([1, 2, 3].map(() => deep(engine, nest, which))); return all.every((d) => d > 0) ? Math.max(...all) : 0; };
-    const [theirs, ours] = await Promise.all([most("marked"), most("ours")]);
-    ok(theirs > 300 && ours >= theirs * 0.92, `${name}: ${JSON.stringify(nest)} nested ${ours || "?"} deep, ${theirs || "?"} with Marked's lexer${ours && theirs ? "" : " (?: one of three processes failed)"}`);
+    const [theirs, ours] = await Promise.all([deep(name, engine, nest, "marked"), deep(name, engine, nest, "ours")]);
+    // (DEEPEST: the search's own end, not the stack's)
+    ok(theirs > 300 && theirs < DEEPEST - 1 && ours >= theirs * 0.92, `${name}: ${JSON.stringify(nest)} nested ${ours} deep, ${theirs} with Marked's lexer`);
   }));
   ok(!bad.length, `${LINES} lines (100000 in short runs) of each kind, in Bun and in Node: each within ${LIMIT / 1000} s (the slowest ${slowest} ms)${bad.length ? "\n  " + bad.join("\n  ") : ""}`);
 } finally {
