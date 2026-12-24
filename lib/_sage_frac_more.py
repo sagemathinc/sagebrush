@@ -639,13 +639,15 @@ def _into_symbol_fractions(F, x):
 
 def _beside_symbols(K, b):
     """b, a polynomial or a fraction in several variables, in K, Frac(SR[x])[y] or its field, if its ring maps there: every
-    ring that maps to SR, and those over SR in x and y only; else None.
+    ring that maps to SR, and those over SR in x and y only; of SR[z, x], the elements without z; else None.
 
     EXAMPLES::
 
         sage: X = SR['x'].gen(); Y = X.parent().fraction_field()['y'].gen(); u, v = QQ['x,y'].gens(); s, t = SR['y,x'].gens()
         sage: u/Y, s/Y == 1, t*Y == X*Y
         (x/y, True, True)
+        sage: SR['z,x'].gen(1) + 1/Y
+        (x*y + 1)/y
         sage: SR['z,w'].gen(0) + 1/Y
         Traceback (most recent call last):
         ...
@@ -654,7 +656,14 @@ def _beside_symbols(K, b):
     import _sage_mpoly as M
     P, T = b.parent(), K.ring() if hasattr(K, "ring") else K
     P = P.ring() if hasattr(P, "ring") else P
-    names = {str(T.variable_name()), str(T._inner.variable_name())}
+    x = str(T._inner.variable_name())
+    names = {str(T.variable_name()), x}
+    if _over_sr(P) and P.base_ring() is M._sa().SR and str(P.variable_names()[-1]) == x:
+        # (SR[y, x] beside Frac(SR[x])[w]: Sage has both over Frac(SR[y, x]); here only what is in K meets it)
+        try:
+            return K(b)
+        except TypeError:
+            return None
     if (P.base_ring() is not M._sa().SR or not names.issuperset(map(str, P.variable_names()))) if _over_sr(P) else P.characteristic():
         return None
     return K(b)

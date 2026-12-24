@@ -253,7 +253,8 @@ def _pair(a, b, op, reverse=False):
         if type(a._num).__name__ == "_TowerPolynomial" and P._field and P._inner.base_ring() is _sa().SR:
             from _sage_frac_more import _beside_symbols
             return a, _beside_symbols(a.parent(), b)  # (y of SR[x, y] beside a fraction of Frac(SR[x])[y])
-        return a, None  # (its own arithmetic)
+        # (x of QQ[x, y] beside a fraction of QQ[x][y] is one of its polynomials; else its own arithmetic)
+        return a, a._coerce(b) if _tower(a) and not _sys.modules["_sage_mpoly"]._over_symbols(b) else None
     if not fraction and type(b).__name__ in ("MPolynomial", "MFraction", "QuotientRingElement"):
         # (a polynomial in the quotient's variable alone meets it over their common base ring)
         try:
