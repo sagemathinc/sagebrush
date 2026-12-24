@@ -88,7 +88,8 @@ def index_list(x, i, call):
     n = len(x.data)
     names = names_of(x)
     bound = max(n, len(i.data)) if isinstance(i, RVector) else 0
-    with mem.reserve(bound, "list", (bound, "integer"), *([(bound, "character")] if names is not None else [])):
+    # (the elements, and the positions with their list; a list that grows takes up to an eighth more)
+    with mem.reserve(bound, "list", (bound, "integer"), (bound, "list"), (bound // 4, "list"), *([(bound, "character")] if names is not None else [])):
         picks = _positions(i, x, call)
         data = [x.data[p] if p is not None and p < n else NULL for p in picks]
         if names is None:

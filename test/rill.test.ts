@@ -1508,6 +1508,56 @@ print(json.dumps(out))
   }
 });
 
+// callbacks' one-value results in sapply() and Filter(), a long list's x[-1], and identical() of long calls, which
+// makes nothing as long as they are (on the host's CPython, whose tracemalloc counts every allocation)
+test("§8.5: sapply(), Filter(), x[-1] and identical() of calls stay within their reservations (measured)", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+def run(code):
+    for e in parse(code):
+        s.evaluate(e)
+reserved = [0]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    r = real_enter(self)
+    reserved[0] = max(reserved[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+out = {}
+run("s <- rep(list(quote(a)), 20000); q <- as.call(s); r <- as.call(s); e <- as.expression(s); u <- as.expression(s)")
+for code in ["x <- sapply(s, is.name)", "x <- sapply(q, is.name)", "x <- lapply(e, is.name)", "x <- Filter(is.name, s)",
+             "x <- Filter(is.name, q)", "x <- Filter(is.name, e)", "x <- s[-1]", "x <- q[-1]", "x <- identical(q, r)",
+             "x <- identical(e, u)"]:
+    # (run once unmeasured: a module's first use is no part of it)
+    run(code)
+    run("x <- NULL")
+    reserved[0] = 0
+    tracemalloc.start()
+    run(code)
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    out[code] = [peak, reserved[0], mem.open_bytes()]
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = Object.entries<any>(JSON.parse(r.stdout.trim().split("\n").pop()!));
+  assert.equal(got.length, 10);
+  for (const [code, [peak, reserved, open]] of got) {
+    if (code.includes("identical")) assert.ok(peak < 50000, `${code}: ${peak} bytes for 20,000 parts`);
+    else {
+      assert.ok(peak > 400000, `${code}: the measure saw the result (${peak})`);
+      assert.ok(peak <= reserved, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
+    }
+    assert.equal(open, 0, code);
+  }
+});
+
 // lengths(): R dispatches lengths() on x's class and length() on each element's; Rill's length() doesn't, so a
 // class with its own method is refused rather than answered without it
 test("lengths() refuses a class with its own lengths() or length() method", () => {

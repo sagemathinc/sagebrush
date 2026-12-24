@@ -78,6 +78,23 @@ def _element_at(x, i):
     return _Literal(e) if e is MISSING else e
 
 
+# a callback's one value, held as a result: its RVector and its list (mem.PART_BYTES without the pair)
+_RESULT_BYTES = mem.PART_BYTES - mem.PAIR_BYTES
+# (they are counted from here on, each time there are twice as many)
+_COUNTED = 1024
+
+
+def _count_results(results, n):
+    """Admit what callback results of one value take, each made by its own call, of the n to come: when there are 1024,
+    2048, 4096 ... of them, for twice as many.  (Admitted, not held while the callbacks run, which would have every
+    operation of theirs read the host's memory.  Longer ones can be one vector returned each time.)"""
+    k = len(results)
+    if k >= _COUNTED and not k & (k - 1):
+        ones = sum(1 for v in results if isinstance(v, RVector) and len(v.data) == 1)
+        with mem.reserve(0, "list", extra_bytes=ones * min(n, 2 * k) // k * _RESULT_BYTES):
+            pass
+
+
 def _names(names):
     return {"names": names} if names is not None else None
 
@@ -409,6 +426,7 @@ def _iterate(sess, call, args, name, callback=None):
             callback.frame_call = PLAIN
         for i in range(n):
             data.append((yield _invoke(target, [(None, _element_at(x, i))], extra, FUN_CALL, FUN_ARGS)))
+            _count_results(data, n)
         if name == "sapply":
             # (lapply has returned: what sapply forces now is under its own frame alone, R 4.5.3: sapply(1, function(i)
             # i, USE.NAMES = stop("x")) has no "Calls:" line)
@@ -881,6 +899,7 @@ def _filter(sess, call, vals, callback):
         results = []
         for i in range(len(values)):
             results.append((yield _invoke(target, [(None, _element_at(values, i))], written=FUN_ARGS)))
+            _count_results(results, len(values))
         flags = _flags(sess, results, call)
         # (the results as one logical vector, whose TRUEs are positions: one of two values shifts those after it, and
         # one past the end is NULL or NA, R 4.5.3)
@@ -903,8 +922,9 @@ def _filter(sess, call, vals, callback):
                 # (x[these], an expression or a call, and NULL for no part of a call, R 4.5.3: rill-tests/lang/ filter-*)
                 if at and at[-1] >= n and names is not None or isinstance(x, Lang) and x.attrs:
                     raise NotSupported("Filter() with this function and this call or expression")
-                from .language import like
-                return like(x, RList(selected, attrs))
+                from .language import _pairs, like
+                with _pairs(len(at), 8) if isinstance(x, Lang) else mem.NOTHING:
+                    return like(x, RList(selected, attrs))
             return RList(selected, attrs) if isinstance(values, RList) else RVector(kind, selected, attrs)
 
 
