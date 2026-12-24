@@ -390,6 +390,7 @@
   #send[aria-disabled="true"] { opacity: .45; cursor: default; }
   .ws-error { background: #fdecea; border-bottom: 1px solid #f0b7ae; font-size: 13px; padding: 6px 14px; color: #7a2418; flex: none; }
   .ws-error[hidden] { display: none; }
+  .ws-error.wait { background: #eef2f7; border-bottom-color: #cfd8e3; color: #33475b; }
   .ws-error button { font-size: 12px; margin-left: 6px; }
   .ws-error .ws-why { color: #9a5146; }
   /* (the hint, when shown, on its own line under the row, by Send: neutral, not an error; board's N-a) */
@@ -653,6 +654,7 @@
   .model-prep .prep-line small { color: var(--muted); }
   .model-prep progress { display: block; width: 100%; height: 6px; margin-top: 7px; accent-color: var(--accent2); }
   .model-prep.ready { padding: 0; border: 0; background: none; color: var(--muted); font-size: 13px; }
+  .model-prep.stopped { color: var(--muted); }
   .model-prep.failed { color: var(--bad); border-color: var(--bad); }
   .status .speed, .status .cost { white-space: nowrap; }
   /* ==== end of the next UI's chat view ==== */
@@ -881,6 +883,7 @@
 </style>
 </head>
 <body class="agents-host">
+<div class="ws-error" id="older-copy" role="alert" hidden></div>
 <!-- (the next UI's Home layout before anything draws, where the address will open on Home (page/home.ts startHome, by
      page/ui-flag.ts's choice): no flash of the chat first) -->
 <script>try { const q = new URLSearchParams(location.search), u = q.get("ui"); let next = u === "next"; if (u !== "classic" && !next) { try { next = localStorage.getItem("sb-ui") === "next"; } catch {} } if (next) { document.body.classList.add("ui-next"); if (q.has("home") || !(q.has("chat") || q.has("new") || q.has("pair"))) document.body.classList.add("file-main", "home-empty"); } } catch {}</script>

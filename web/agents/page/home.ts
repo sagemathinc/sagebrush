@@ -18,6 +18,7 @@ import { open3d, space3dHere } from "./files";
 import { openFromSide, refreshSideFiles } from "./side";
 import { delegateUi, hosts, openArtifact, setFullscreen, setOpenArtifact, workspace } from "./state";
 import { uiNext } from "./ui-flag";
+import { over } from "./left";
 import { hasUnsaved, locationArtifactId } from "./location-file";
 
 // (B0: Home is where the app opens: a chat only when the address names one (?chat, the current one if empty), asks for
@@ -43,6 +44,7 @@ const tabOf = ({ id, kind, title, path, lang, location, preview }: HomeTab): Hom
 let homeWas: HomeTab[] = []; // (Home's tabs as this page last read or wrote them)
 
 export function saveHome() {
+  if (over) return; // (a later page's tabs are the newer ones)
   const open = fileMode && FILES.artifacts.some((a) => a.id === openArtifact) ? openArtifact : homeOpen;
   // (what this tab of the browser opened or closed since it last read or wrote them, on what another wrote meanwhile)
   const mine = FILES.artifacts.map(tabOf);
@@ -170,7 +172,8 @@ export async function openInHome(a: Artifact) {
 export const boardPlace: { on: boolean; pop: (q: URLSearchParams) => boolean; moved: () => void } = { on: startQ.has("board") && uiNext(), pop: () => false, moved: () => {} };
 const placeKey = () => (fileMode ? "home" : `chat:${state.current}`);
 export function syncPlaceUrl() {
-  if (!placeReady) return;
+  // (a document that is over loads afresh where the address says: it no longer moves it)
+  if (!placeReady || over) return;
   if (boardPlace.on) boardPlace.moved();
   // (the address is the board's while it's shown; what comes after it is a new entry)
   if (boardPlace.on) { placePushed = "board"; return; }
@@ -186,6 +189,7 @@ export function syncPlaceUrl() {
   placePushed = key;
 }
 function onPopState() {
+  if (over) return;
   const q = new URLSearchParams(location.search);
   if (boardPlace.pop(q)) return;
   if (q.has("home")) {

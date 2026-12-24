@@ -1,5 +1,5 @@
 edges (2, [0.0, 2.0, 3.0])
-division ('lil', 'int64', 3, None, [[0, 1], [0, 1]])
+division ('lil', 'float64', 3, None, [[0.5, 1.0], [0.0, 1.5]])
 power ('csr', 'int8', 1, True, [1, 0])
 broadcast ('coo', 'int64', 2, False, [[2, 0, 4]])
 column ValueError shape mismatch in assignment
@@ -278,11 +278,11 @@ coo_array complex scalar dense ('coo', 'complex128', 4, False, [[(3+1j), (-3+0j)
 coo_array complex scalar sparse ('coo', 'complex128', 3, False, [[(3+1j), (-3+0j)], [0j, (1+0j)]])
 lil_array graph (2, [0.0, 2.0, 3.0])
 lil_array explicit ('lil', 'float64', 2, None, [[0.0, 5.0], [0.0, 0.0]])
-lil_array int / (False, ('lil', 'int64', 3, None, [[0, -1], [0, 0]]))
+lil_array int / (False, ('lil', 'float64', 3, None, [[0.5, -1.5], [0.0, 0.5]]))
 lil_array int // TypeError unsupported operand type(s) for //: 'lil_array' and 'int'
 lil_array int * (False, ('lil', 'int64', 3, None, [[2, -6], [0, 2]]))
 lil_array int ** (False, ('csr', 'int64', 3, True, [[1, 9], [0, 1]]))
-lil_array int /= (True, ('lil', 'int64', 3, None, [[0, -1], [0, 0]]))
+lil_array int /= UFuncTypeError Cannot cast ufunc 'divide' output from dtype('float64') to dtype('int64') with casting rule 'same_kind'
 lil_array int //= TypeError unsupported operand type(s) for //=: 'lil_array' and 'int'
 lil_array int *= (True, ('lil', 'int64', 3, None, [[2, -6], [0, 2]]))
 lil_array int **= (False, ('csr', 'int64', 3, True, [[1, 9], [0, 1]]))
@@ -300,11 +300,11 @@ lil_array int pairs dense ('lil', 'int64', 3, None, [[1, 1], [0, 1]])
 lil_array int pairs sparse ('lil', 'int64', 3, None, [[1, 1], [0, 1]])
 lil_array int scalar dense ('lil', 'int64', 3, None, [[1, -3], [0, 1]])
 lil_array int scalar sparse ('lil', 'int64', 3, None, [[1, -3], [0, 1]])
-lil_array bool / (False, ('lil', 'int64', 3, None, [[0, 0], [0, 0]]))
+lil_array bool / (False, ('lil', 'float64', 3, None, [[0.5, 0.5], [0.0, 0.5]]))
 lil_array bool // TypeError unsupported operand type(s) for //: 'lil_array' and 'int'
 lil_array bool * (False, ('lil', 'int64', 3, None, [[2, 2], [0, 2]]))
 lil_array bool ** (False, ('csr', 'int8', 3, True, [[1, 1], [0, 1]]))
-lil_array bool /= (True, ('lil', 'bool', 3, None, [[False, False], [False, False]]))
+lil_array bool /= UFuncTypeError Cannot cast ufunc 'divide' output from dtype('float64') to dtype('bool') with casting rule 'same_kind'
 lil_array bool //= TypeError unsupported operand type(s) for //=: 'lil_array' and 'int'
 lil_array bool *= (True, ('lil', 'bool', 3, None, [[True, True], [False, True]]))
 lil_array bool **= (False, ('csr', 'int8', 3, True, [[1, 1], [0, 1]]))
@@ -368,11 +368,11 @@ lil_array complex scalar dense ('lil', 'complex128', 3, None, [[(5+1j), (-3+0j)]
 lil_array complex scalar sparse ('lil', 'complex128', 3, None, [[(5+1j), (-3+0j)], [0j, (1+0j)]])
 dok_array graph (2, [0.0, 2.0, 3.0])
 dok_array explicit ('dok', 'float64', 1, None, [[0.0, 5.0], [0.0, 0.0]])
-dok_array int / (False, ('dok', 'int64', 3, None, [[2, -1], [0, 0]]))
+dok_array int / (False, ('dok', 'float64', 3, None, [[2.5, -1.5], [0.0, 0.5]]))
 dok_array int // TypeError unsupported operand type(s) for //: 'dok_array' and 'int'
 dok_array int * (False, ('dok', 'int64', 3, None, [[10, -6], [0, 2]]))
 dok_array int ** (False, ('csr', 'int64', 3, True, [[25, 9], [0, 1]]))
-dok_array int /= (True, ('dok', 'int64', 3, None, [[2, -1], [0, 0]]))
+dok_array int /= UFuncTypeError Cannot cast ufunc 'divide' output from dtype('float64') to dtype('int64') with casting rule 'same_kind'
 dok_array int //= TypeError unsupported operand type(s) for //=: 'dok_array' and 'int'
 dok_array int *= (True, ('dok', 'int64', 3, None, [[10, -6], [0, 2]]))
 dok_array int **= (False, ('csr', 'int64', 3, True, [[25, 9], [0, 1]]))
@@ -390,11 +390,11 @@ dok_array int pairs dense ('dok', 'int64', 3, None, [[5, 5], [0, 1]])
 dok_array int pairs sparse ('dok', 'int64', 3, None, [[5, 5], [0, 1]])
 dok_array int scalar dense ('dok', 'int64', 3, None, [[5, -3], [0, 1]])
 dok_array int scalar sparse ('dok', 'int64', 3, None, [[5, -3], [0, 1]])
-dok_array bool / (False, ('dok', 'int64', 3, None, [[0, 0], [0, 0]]))
+dok_array bool / (False, ('dok', 'float64', 3, None, [[0.5, 0.5], [0.0, 0.5]]))
 dok_array bool // TypeError unsupported operand type(s) for //: 'dok_array' and 'int'
 dok_array bool * (False, ('dok', 'int64', 3, None, [[2, 2], [0, 2]]))
 dok_array bool ** (False, ('csr', 'int8', 3, True, [[1, 1], [0, 1]]))
-dok_array bool /= (True, ('dok', 'bool', 3, None, [[True, True], [False, True]]))
+dok_array bool /= UFuncTypeError Cannot cast ufunc 'divide' output from dtype('float64') to dtype('bool') with casting rule 'same_kind'
 dok_array bool //= TypeError unsupported operand type(s) for //=: 'dok_array' and 'int'
 dok_array bool *= (True, ('dok', 'bool', 3, None, [[True, True], [False, True]]))
 dok_array bool **= (False, ('csr', 'int8', 3, True, [[1, 1], [0, 1]]))
@@ -818,11 +818,11 @@ coo_matrix complex scalar dense TypeError 'coo_matrix' object does not support i
 coo_matrix complex scalar sparse TypeError 'coo_matrix' object does not support item assignment
 lil_matrix graph (2, [0.0, 2.0, 3.0])
 lil_matrix explicit ('lil', 'float64', 2, None, [[0.0, 5.0], [0.0, 0.0]])
-lil_matrix int / (False, ('lil', 'int64', 3, None, [[1, -1], [0, 0]]))
+lil_matrix int / (False, ('lil', 'float64', 3, None, [[1.5, -1.5], [0.0, 0.5]]))
 lil_matrix int // TypeError unsupported operand type(s) for //: 'lil_matrix' and 'int'
 lil_matrix int * (False, ('lil', 'int64', 3, None, [[6, -6], [0, 2]]))
 lil_matrix int ** (False, ('csr', 'int64', 3, False, [[9, -12], [0, 1]]))
-lil_matrix int /= (True, ('lil', 'int64', 3, None, [[1, -1], [0, 0]]))
+lil_matrix int /= UFuncTypeError Cannot cast ufunc 'divide' output from dtype('float64') to dtype('int64') with casting rule 'same_kind'
 lil_matrix int //= TypeError unsupported operand type(s) for //=: 'lil_matrix' and 'int'
 lil_matrix int *= (True, ('lil', 'int64', 3, None, [[6, -6], [0, 2]]))
 lil_matrix int **= (False, ('csr', 'int64', 3, False, [[9, -12], [0, 1]]))
@@ -840,11 +840,11 @@ lil_matrix int pairs dense ('lil', 'int64', 3, None, [[3, 3], [0, 1]])
 lil_matrix int pairs sparse ('lil', 'int64', 3, None, [[3, 3], [0, 1]])
 lil_matrix int scalar dense ('lil', 'int64', 3, None, [[3, -3], [0, 1]])
 lil_matrix int scalar sparse ('lil', 'int64', 3, None, [[3, -3], [0, 1]])
-lil_matrix bool / (False, ('lil', 'int64', 3, None, [[0, 0], [0, 0]]))
+lil_matrix bool / (False, ('lil', 'float64', 3, None, [[0.5, 0.5], [0.0, 0.5]]))
 lil_matrix bool // TypeError unsupported operand type(s) for //: 'lil_matrix' and 'int'
 lil_matrix bool * (False, ('lil', 'int64', 3, None, [[2, 2], [0, 2]]))
 lil_matrix bool ** (False, ('csr', 'bool', 3, False, [[True, True], [False, True]]))
-lil_matrix bool /= (True, ('lil', 'bool', 3, None, [[False, False], [False, False]]))
+lil_matrix bool /= UFuncTypeError Cannot cast ufunc 'divide' output from dtype('float64') to dtype('bool') with casting rule 'same_kind'
 lil_matrix bool //= TypeError unsupported operand type(s) for //=: 'lil_matrix' and 'int'
 lil_matrix bool *= (True, ('lil', 'bool', 3, None, [[True, True], [False, True]]))
 lil_matrix bool **= (False, ('csr', 'bool', 3, False, [[True, True], [False, True]]))
@@ -908,11 +908,11 @@ lil_matrix complex scalar dense ('lil', 'complex128', 3, None, [[(2+1j), (-3+0j)
 lil_matrix complex scalar sparse ('lil', 'complex128', 3, None, [[(2+1j), (-3+0j)], [0j, (1+0j)]])
 dok_matrix graph (2, [0.0, 2.0, 3.0])
 dok_matrix explicit ('dok', 'float64', 1, None, [[0.0, 5.0], [0.0, 0.0]])
-dok_matrix int / (False, ('dok', 'int64', 3, None, [[0, -1], [0, 0]]))
+dok_matrix int / (False, ('dok', 'float64', 3, None, [[0.5, -1.5], [0.0, 0.5]]))
 dok_matrix int // TypeError unsupported operand type(s) for //: 'dok_matrix' and 'int'
 dok_matrix int * (False, ('dok', 'int64', 3, None, [[2, -6], [0, 2]]))
 dok_matrix int ** (False, ('csr', 'int64', 3, False, [[1, -6], [0, 1]]))
-dok_matrix int /= (True, ('dok', 'int64', 3, None, [[0, -1], [0, 0]]))
+dok_matrix int /= UFuncTypeError Cannot cast ufunc 'divide' output from dtype('float64') to dtype('int64') with casting rule 'same_kind'
 dok_matrix int //= TypeError unsupported operand type(s) for //=: 'dok_matrix' and 'int'
 dok_matrix int *= (True, ('dok', 'int64', 3, None, [[2, -6], [0, 2]]))
 dok_matrix int **= (False, ('csr', 'int64', 3, False, [[1, -6], [0, 1]]))
@@ -930,11 +930,11 @@ dok_matrix int pairs dense ('dok', 'int64', 3, None, [[1, 1], [0, 1]])
 dok_matrix int pairs sparse ('dok', 'int64', 3, None, [[1, 1], [0, 1]])
 dok_matrix int scalar dense ('dok', 'int64', 3, None, [[1, -3], [0, 1]])
 dok_matrix int scalar sparse ('dok', 'int64', 3, None, [[1, -3], [0, 1]])
-dok_matrix bool / (False, ('dok', 'int64', 3, None, [[0, 0], [0, 0]]))
+dok_matrix bool / (False, ('dok', 'float64', 3, None, [[0.5, 0.5], [0.0, 0.5]]))
 dok_matrix bool // TypeError unsupported operand type(s) for //: 'dok_matrix' and 'int'
 dok_matrix bool * (False, ('dok', 'int64', 3, None, [[2, 2], [0, 2]]))
 dok_matrix bool ** (False, ('csr', 'bool', 3, False, [[True, True], [False, True]]))
-dok_matrix bool /= (True, ('dok', 'bool', 3, None, [[True, True], [False, True]]))
+dok_matrix bool /= UFuncTypeError Cannot cast ufunc 'divide' output from dtype('float64') to dtype('bool') with casting rule 'same_kind'
 dok_matrix bool //= TypeError unsupported operand type(s) for //=: 'dok_matrix' and 'int'
 dok_matrix bool *= (True, ('dok', 'bool', 3, None, [[True, True], [False, True]]))
 dok_matrix bool **= (False, ('csr', 'bool', 3, False, [[True, True], [False, True]]))

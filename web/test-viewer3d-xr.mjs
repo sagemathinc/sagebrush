@@ -39,7 +39,7 @@ async function browser(withXR) {
   const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist",
     "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--window-size=1280,900", "about:blank"], { stdio: "ignore" });
   // (Chromium and its profile go away however this ends)
-  const close = () => { chrome.kill("SIGKILL"); rmSync(profile, { recursive: true, force: true }); };
+  const close = () => { chrome.kill("SIGKILL"); rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); };
   process.on("exit", close);
   const port = await devtoolsPort(profile, CHROME_START_MS, { child: chrome });
   const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json();

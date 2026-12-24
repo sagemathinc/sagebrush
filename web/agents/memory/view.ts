@@ -42,11 +42,9 @@ export function mountMemory(o: ViewOptions): View {
     if (busy.has(key)) return;
     busy.add(key); said = ""; draw();
     let r: Answer<T>;
-    try {
-      r = await memory.call<T>(host, method, version === undefined ? params : { ...params, version });
-      // (an older computer, which takes no version: asked without it)
-      if (version !== undefined && "no" in r && /no field version/.test(r.no)) r = await memory.call<T>(host, method, params);
-    } finally { busy.delete(key); }
+    try { r = await memory.call<T>(host, method, version === undefined ? params : { ...params, version }); } finally { busy.delete(key); }
+    // (an older computer, which can't be told what was read: nothing is changed there)
+    if ("no" in r && /no field version/.test(r.no)) r = { no: `${memory.get(host)?.name} runs an older host program, which can't change notes from here. Update it there: nothing was changed.` };
     // (what the computer changed comes by itself, memory.note; no answer: it's read again)
     // (forgotten meanwhile: nothing more of it is said)
     if (!memory.get(host)) said = ""; else if ("ok" in r) said = await done(r.ok); else { said = /changed since it was shown/.test(r.no) ? "It was changed meanwhile, so nothing was done: read it as it is now, then press again." : r.no; if (r.unsure) void memory.load(host); }
@@ -72,7 +70,8 @@ export function mountMemory(o: ViewOptions): View {
     const base = (d.base ??= { description: n.description, body: n.body });
     for (const f of FIELDS) {
       if (n[f] === base[f]) continue;
-      if (d[f] === base[f]) d[f] = n[f];
+      // (put back to the older words while a save is under way: typed, all the same)
+      if (d[f] === base[f] && (!d.sent || d.sent[f] === d[f])) d[f] = n[f];
       else if (kept(f, d[f]) === n[f]) delete d.theirs?.[f];
       else if (!d.sent || kept(f, d.sent[f]) !== n[f]) d.theirs = { ...d.theirs, [f]: n[f] };
       base[f] = n[f];
@@ -112,14 +111,7 @@ export function mountMemory(o: ViewOptions): View {
     }
     const before = n.replaces ? h.notes.get(n.replaces) : undefined, hidden = [...written(n.description), ...written(n.body), ...written((n.triggers ?? []).join(" "))].filter((x) => x.hidden).length;
     const facts = [n.kind === "brief" && n.name ? `brief “${n.name}”${approvedNow(n) ? ", approved" : n.approved ? ", changed since you approved it" : ", not approved"}` : "", `for ${n.to ? `@${n.to}` : scopeWords(h, n.scope)}`, `by ${who(n)}`, when(n.updated), n.private ? "stays on that computer" : "", n.pr ? `${n.pr.repo}#${n.pr.number}` : "", n.triggers?.length ? `shown with: ${n.triggers.join(", ")}` : ""].filter(Boolean).join(" · ");
-    // (an older computer does it to the note as it is then: other words than those read here, a brief's approval is taken
-    //  back at once)
-    const sure = async (x: Note, what: Record<string, boolean>, done: string) => {
-      if (x.description === n.description && x.body === n.body || !(what.approve || what.confirm)) return done;
-      if (what.approve) await memory.call(h.id, "memory.change", { id: n.id, approve: false });
-      return `It was changed just before${what.approve ? ", so it isn't approved" : ""}: read it as it is now.`;
-    };
-    const change = (label: string, what: Record<string, boolean>, done: string, cls = "btn", real = false) => { const k = `${Object.keys(what)[0]} ${key}`; return button(label, k, (e) => { if (!real || e.isTrusted) return ask(h.id, k, "memory.change", { id: n.id, ...what }, async (r: { note: Note }) => { await memory.took(h.id, r.note); return sure(r.note, what, done); }, n.version); }, cls, { disabled: !h.on || busy.has(k) }); };
+    const change = (label: string, what: Record<string, boolean>, done: string, cls = "btn", real = false) => { const k = `${Object.keys(what)[0]} ${key}`; return button(label, k, (e) => { if (!real || e.isTrusted) return ask(h.id, k, "memory.change", { id: n.id, ...what }, async (r: { note: Note }) => { await memory.took(h.id, r.note); return done; }, n.version); }, cls, { disabled: !h.on || busy.has(k) }); };
     const now = current(h, n);
     box.append(
       n.untrusted ? el("p", "", {}, `${h.name} didn't write this file: something else on it did. Agents don't take it as your word.`) : "",

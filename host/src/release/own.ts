@@ -90,7 +90,7 @@ function onlyUnfinished(dir: string): boolean {
     const p = join(dir, n);
     if (NOTHING.test(n)) return true;
     if (n === "versions" && isFolder(p)) return list(p).every((v) => FOLDERS.versions(v, join(p, v)));
-    if (Object.hasOwn(may, n) && isFolder(p)) return list(p).every((c) => (LOCK.test(c) ? n === "state" && lockIsOurs(join(p, c)) : (may[n].test(c) && (n === "bin" || isFile(join(p, c)))) || (placed && TMP.test(c) && isFile(join(p, c)))));
+    if (Object.hasOwn(may, n) && isFolder(p)) return list(p).every((c) => (LOCK.test(c) ? n === "state" && lockIsOurs(join(p, c)) : (may[n].test(c) && (n === "bin" ? linkVersion(join(p, c)) !== null : isFile(join(p, c)))) || (placed && TMP.test(c) && isFile(join(p, c)))));
     return placed && isFile(p) && (n === "config.json" || TMP.test(n));
   });
 }
