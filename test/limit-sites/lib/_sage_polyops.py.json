@@ -1,0 +1,57 @@
+{
+ "lib/_sage_polyops.py :: _coeffs_admit :: if need > limit: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "polynomial rings",
+  "reason": "the memory guard of a dense coefficient list, before it is made: shift, reverse, pseudo-division, interpolation, Newton slopes and the roots modulo a composite integer"
+ },
+ "lib/_sage_polyops.py :: _coeffs_admit :: limit = _capacity.heap_figure() // 4 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "polynomial rings",
+  "reason": "the memory guard of a dense coefficient list, before it is made: shift, reverse, pseudo-division, interpolation, Newton slopes and the roots modulo a composite integer"
+ },
+ "lib/_sage_polyops.py :: _coeffs_admit :: raise _memguard.memory_guard(what, need, limit, \"one polynomial\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "polynomial rings",
+  "reason": "the memory guard of a dense coefficient list, before it is made: shift, reverse, pseudo-division, interpolation, Newton slopes and the roots modulo a composite integer"
+ },
+ "lib/_sage_polyops.py :: _pair :: raise NotImplementedError(\"this operation on polynomials over %r and %s is not available in sagebrush yet\" % (B, _shown_parent(y))) #0": {
+  "class": "coverage",
+  "owner": "polynomial rings",
+  "reason": "unsupported features, not caps: exact polynomials with an inexact operand in xgcd, resultant and pseudo_quo_rem; roots of a polynomial over GF(p^k) in a ring of characteristic 0"
+ },
+ "lib/_sage_polyops.py :: _pseudo_quo_rem :: a, b = _pair(f, y, \"unsupported operand parent(s) for -: '%s' and '%s'\") #0": {
+  "class": "none",
+  "owner": "polynomial rings",
+  "reason": "refuses nothing beyond Sage: Sage's own refusals reproduced (no multiplicities modulo a composite integer, no valuation at an ideal of ZZ[x], no common parent, an unsigned long degree), and a handler that falls back to the exact reading of an inexact polynomial"
+ },
+ "lib/_sage_polyops.py :: _reverse_degree :: raise OverflowError(\"Python int too large to convert to C unsigned long\") #0": {
+  "class": "none",
+  "owner": "polynomial rings",
+  "reason": "refuses nothing beyond Sage: Sage's own refusals reproduced (no multiplicities modulo a composite integer, no valuation at an ideal of ZZ[x], no common parent, an unsigned long degree), and a handler that falls back to the exact reading of an inexact polynomial"
+ },
+ "lib/_sage_polyops.py :: _roots_zmod :: raise NotImplementedError(\"root finding with multiplicities for this polynomial not implemented (try the multiplicities=False option)\") #0": {
+  "class": "none",
+  "owner": "polynomial rings",
+  "reason": "refuses nothing beyond Sage: Sage's own refusals reproduced (no multiplicities modulo a composite integer, no valuation at an ideal of ZZ[x], no common parent, an unsigned long degree), and a handler that falls back to the exact reading of an inexact polynomial"
+ },
+ "lib/_sage_polyops.py :: _valuation_arg :: raise NotImplementedError(\"the valuation at an ideal of %r is not available (as in Sage)\" % (R,)) #0": {
+  "class": "none",
+  "owner": "polynomial rings",
+  "reason": "refuses nothing beyond Sage: Sage's own refusals reproduced (no multiplicities modulo a composite integer, no valuation at an ideal of ZZ[x], no common parent, an unsigned long degree), and a handler that falls back to the exact reading of an inexact polynomial"
+ }
+}

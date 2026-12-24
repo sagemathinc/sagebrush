@@ -1546,6 +1546,14 @@ def _lower_hull(points):
     return hull
 
 
+class _NewtonPolygonParent:
+    def __repr__(self):
+        return "Parent for Newton polygons"
+
+
+_NEWTON_PARENT = _NewtonPolygonParent()
+
+
 class _NewtonPolygon:
     """Lower convex hull of the valuations of a p-adic polynomial."""
 
@@ -1555,15 +1563,19 @@ class _NewtonPolygon:
         hull = _lower_hull((_sa().Integer(i), c.valuation()) for i, c in enumerate(f._c)
                            if c is not None and not c._x.is_exact_zero())
         if not hull:
-            raise IndexError("no finite vertex")
-        if any(f._c[i].is_zero() for i, _ in hull):
-            raise PrecisionError("the precision does not determine the lower hull")
+            raise IndexError("list index out of range")  # (Sage's, for the zero polynomial)
+        for i, _ in hull:
+            if f._c[i].is_zero():
+                raise PrecisionError("The coefficient of %s^%d has not enough precision" % (f._R._name, i))
         self._vertices = hull
 
     def __repr__(self):
         n = len(self._vertices)
         return "Finite Newton polygon with %d %s: %s" % (
             n, "vertex" if n == 1 else "vertices", ", ".join(map(str, self._vertices)))
+
+    def parent(self):
+        return _NEWTON_PARENT
 
     def __eq__(self, other):
         return isinstance(other, _NewtonPolygon) and self._vertices == other._vertices
@@ -1936,6 +1948,41 @@ class Polynomial_padic:
         if d <= 0:
             return hash(self[0])
         return hash(tuple(hash(self[i]) for i in range(d + 1)))
+
+    def valuation(self, val_of_var=None):
+        """The exponent of the lowest term not zero (+Infinity for none);
+        with val_of_var, the variable's valuation, the least of v(c_i) +
+        i val_of_var over the coefficients (an inexact zero O(p^n) counting n).
+
+        EXAMPLES::
+
+            sage: P.<y> = Qp(5)[]
+            sage: f = 25 + 5*y + y^2
+            sage: f.valuation(), f.valuation(5), f.valuation(1/2), (y^3 + 5*y).valuation(), P(0).valuation()
+            (0, 2, 1, 1, +Infinity)
+        """
+        if val_of_var is None:
+            for i, c in enumerate(self._c):
+                if c is not None and not c.is_zero():
+                    return _sa().Integer(i)
+            return _sa().infinity
+        I = _sa().Integer
+        vs = [I(c.valuation()) + I(i) * val_of_var for i, c in enumerate(self._c) if c is not None and not c._x.is_exact_zero()]
+        return min(vs) if vs else _sa().infinity
+
+    def pseudo_quo_rem(self, other):
+        """(Q, R) with d^e self = Q other + R, d the leading coefficient of
+        other and e = deg self - deg other + 1 (over the fraction field when
+        e < 0).
+
+        EXAMPLES::
+
+            sage: P.<t> = Qp(5, 3)[]
+            sage: (t + 1).pseudo_quo_rem(t + 1), t.pseudo_quo_rem(5*t^3 + 1)
+            ((1 + O(5^3), O(5^3)*t + O(5^3)), (0, (5^-1 + O(5^2))*t))
+        """
+        from _sage_polyops import _pseudo_quo_rem
+        return _pseudo_quo_rem(self, other)
 
     def _lift_factors(self, roots_only):
         if self.degree(secure=True) < 0:
