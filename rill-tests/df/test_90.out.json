@@ -1,0 +1,73 @@
+{
+ "cases": [
+  {
+   "id": "df90-var-own-format",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n"
+  },
+  {
+   "id": "df90-var-own-format-y",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     x y\n[1,] 0 2\n"
+  },
+  {
+   "id": "df90-var-own-format-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x y\nx 0 0\ny 0 4\n"
+  },
+  {
+   "id": "df90-as-matrix-own-format",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     x   y  \n[1,] \"5\" \"2\"\n[2,] \"5\" \"4\"\n[3,] \"5\" \"6\"\n"
+  },
+  {
+   "id": "df90-t-own-format",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  [,1] [,2] [,3]\nx \"5\"  \"5\"  \"5\" \ny \"2\"  \"4\"  \"6\" \n"
+  },
+  {
+   "id": "df90-apply-own-format",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"5\" \"5\" \"5\"\n"
+  },
+  {
+   "id": "df90-index-own-format",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"5\" \"4\"\n"
+  },
+  {
+   "id": "df90-own-format-other-type",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n     x   y  \n[1,] \"1\" \"2\"\n[2,] \"2\" \"4\"\n[3,] \"3\" \"6\"\n"
+  },
+  {
+   "id": "df90-own-format-local",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n  x y\nx 1 2\ny 2 4\n\n[[2]]\n     x   y  \n[1,] \"1\" \"2\"\n[2,] \"2\" \"4\"\n[3,] \"3\" \"6\"\n\n"
+  },
+  {
+   "id": "df90-own-format-numbers-only",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    x        y\nx 1.0 2.500000\ny 2.5 6.333333\n[1] 0.9933993\n[1] 6.333333\n  [,1] [,2] [,3]\nx    1    2    3\ny    2    4    7\n[1] 1\n[1] 1.527525\n"
+  },
+  {
+   "id": "df90-own-format-not",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid argument type\"\n"
+  }
+ ],
+ "file": "rill-tests/df/test_90.R",
+ "format": "rill-out",
+ "v": 1
+}
