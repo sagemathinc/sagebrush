@@ -856,10 +856,14 @@ def _meeting(R, S):
     try:
         found = _poly_images(R, S)
     except NotImplementedError:
-        return unknown
+        found = NotImplemented
     if found is None:
         return False
     if found is NotImplemented:
+        G, H = _ground(R), _ground(S)
+        p, q = (0 if T is _sa().SR else _characteristic(T) for T in (G, H))
+        if p != q and (math.gcd(p, q) < 2 or 0 in (p, q) and (G if q else H) is not _sa().ZZ):
+            return False  # (GF(5)[x] and QQ[x][y])
         return unknown
     left, right, _, ring = found
     sa = _sa()
@@ -898,6 +902,16 @@ def _meeting(R, S):
     return P, into(left), into(right)
 
 
+def _ground(R):
+    """The ring at the bottom of a tower: QQ for QQ[x][y]."""
+    while True:
+        B = getattr(R, "base_ring", None)
+        B = B() if callable(B) else None
+        if B is None or B is R or B == R:
+            return R
+        R = B
+
+
 def _reducing(R, C):
     """The map from the polynomials (or fractions) of R to those over C."""
     B, names, fraction = _ring_parts(R)
@@ -934,7 +948,7 @@ def _constants(rows, R):
     def constant(x):
         P = getattr(x, "parent", int)()
         if not _has_variables(P):
-            return x
+            return 0 if type(P).__name__ == "_TowerRing" and not x else x
         if type(P).__name__ == "_FractionField":
             if x.denominator() != 1:
                 return x
@@ -943,11 +957,85 @@ def _constants(rows, R):
             return x
         c = x.constant_coefficient() if x else x.parent().base_ring()(0)
         if _characteristic(P):
-            return c.lift() if lifts and hasattr(c, "lift") else c
+            # (a constant over GF(p^k) has no representative: the polynomial as it is)
+            return c.lift() if lifts and hasattr(c, "lift") else x if lifts else c
         if R in (_sa().ZZ, _sa().QQ) and type(c).__name__ == "NumberFieldElement" and c._is_rational():
             c = c._rational_()
         return int(c) if isinstance(c, _F) and c.denominator == 1 else c
     return [[constant(x) for x in r] for r in rows]
+
+
+def _polynomial_matrix(R, args):
+    """matrix(R, ...) for a ring R of polynomials or fractions that isn't a base of FFMatrix: the arguments after R
+    as matrix takes them, their entries converted into R.
+
+    EXAMPLES::
+
+        sage: R.<x> = QQ[]; matrix(R, 2, 2, [1, 2, 3, x]), matrix(R, 2, 1), x*identity_matrix(R, 2)
+        (
+        [1 2]  [0]  [x 0]
+        [3 x], [0], [0 x]
+        )
+        sage: matrix(R, 2, lambda i, j: x^i + j).det(), matrix(R, [[1/2, x]]).parent().base_ring()
+        (-x + 1, Univariate Polynomial Ring in x over Rational Field)
+        sage: matrix(ZZ['x'], [[1/2]])
+        Traceback (most recent call last):
+        ...
+        TypeError: no conversion of this rational to integer
+    """
+    from _sage_matrix import _bounded_list, _is_matrix_row
+
+    def scalar(x):
+        # (polynomials are iterable and can be called)
+        return getattr(x, "_sb_ring_element", False) or _has_variables(getattr(x, "parent", int)())
+    if len(args) == 1 and hasattr(args[0], "change_ring") and hasattr(args[0], "nrows"):
+        return args[0].change_ring(R)
+    dims, data = args, 0
+    if args and not (isinstance(args[-1], int) and len(args) < 3):
+        dims, data = args[:-1], args[-1]
+    if hasattr(data, "rows") or _vec_base(data) is not None or type(data).__name__ == "Vector":
+        data = [list(r) for r in data.rows()] if hasattr(data, "rows") else [list(data)] if not dims else list(data)
+    if len(dims) == 1 and (scalar(data) or callable(data) or not hasattr(data, "__iter__")):
+        dims = dims * 2
+    if scalar(data) or not callable(data) and not hasattr(data, "__iter__"):
+        if len(dims) != 2:
+            raise TypeError("the dimensions of the matrix must be specified")
+        data = R(data)
+        entry = lambda i, j: data if i == j else R(0)
+        if data and dims[0] != dims[-1]:
+            raise TypeError("nonzero scalar matrix must be square")
+    elif isinstance(data, dict):
+        dims = dims or (1 + max((int(i) for i, j in data), default=-1), 1 + max((int(j) for i, j in data), default=-1))
+        values = {(int(i), int(j)): R(x) for (i, j), x in data.items()}
+        entry = lambda i, j: values.get((i, j), R(0))
+    elif callable(data):
+        entry = lambda i, j: R(data(i, j))
+    else:
+        entry = None
+    if entry is not None:
+        m, n = _checked_shape(R, *dims)
+        return _over_polynomials(R, [[entry(i, j) for j in range(n)] for i in range(m)], n)
+    rows = _bounded_list(data, what="rows")
+    if any(_is_matrix_row(r) and not scalar(r) for r in rows):
+        rows = [_bounded_list(r) for r in rows]
+        n = int(dims[1]) if len(dims) > 1 else len(rows[0])
+        if any(len(r) != n for r in rows) or dims and int(dims[0]) != len(rows):
+            raise ValueError("number of rows and columns doesn't match the entries")
+    else:
+        m = int(dims[0]) if dims else 1 if rows else 0
+        n = int(dims[1]) if len(dims) > 1 else len(rows) // m if m else 0
+        _checked_shape(R, m, n)
+        if m * n != len(rows):
+            raise ValueError("entries do not fill a %d x %d matrix" % (m, n))
+        rows = [rows[i * n:(i + 1) * n] for i in range(m)]
+    return _over_polynomials(R, rows, n)
+
+
+def _checked_shape(R, m, n):
+    from _sage_matrix import _dimensions
+    m, n = _dimensions(m, n)
+    _admit_size(R, m, n)
+    return m, n
 
 
 def _over_polynomials(R, rows, n):
@@ -955,10 +1043,21 @@ def _over_polynomials(R, rows, n):
     polynomial over GF(p) by the representatives in [0, p) of its coefficients, as Sage."""
     from _sage_ffmat import _prime_poly
     Q = R.ring() if type(R).__name__ == "_FractionField" else R
+    B, QQ = Q.base_ring(), _sa().QQ
+    rational, p = B is _sa().ZZ or B is QQ, _characteristic(B)
 
     def into(x):
         if _prime_poly(getattr(x, "_ring", None)):
             x = Q([c.lift() for c in x.list()])
+        elif not isinstance(x, (int, _F)) and hasattr(x, "parent") and not (
+                x.parent() is _sa().SR or _has_variables(x.parent()) or type(x.parent()).__name__ in ("_TowerRing", "SeriesRing_")):
+            if type(x).__name__ == "NumberFieldElement" and x._is_rational():
+                x = x._rational_()
+            if rational or p:
+                # (a number by the coefficients: the ring took 0.5 for 0 in GF(5)[x, y], and for 1/2 in ZZ[x])
+                x = x.lift() if rational and hasattr(x, "lift") and _characteristic(x.parent()) else QQ(x) if rational else B(x)
+        if B is _sa().ZZ and Q is R and isinstance(x, _F):
+            x = B(x)
         return R(x)
     _admit_size(R, len(rows), n)
     M = _held(R, [[into(x) for x in r] for r in rows], n)

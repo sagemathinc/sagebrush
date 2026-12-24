@@ -1636,8 +1636,12 @@ class Matrix:
             Univariate Polynomial Ring in t over Rational Field
         """
         if self._base is _sa().SR:
-            # (polynomials: over the ring they are of, where that is one ring)
-            return _ring_of_entries(self, True) or (not self._rows or not self._nc) and getattr(self, "_over", None) or self._base
+            # (polynomials: over the ring they are of, where that is one ring; _over: the ring given to matrix or
+            # change_ring, for no entries, or fractions that are all polynomials)
+            R, S = _ring_of_entries(self, True), getattr(self, "_over", None)
+            if S is not None and (not self._rows or not self._nc or R is not None and type(S).__name__ == "_FractionField" and S.ring() == R):
+                return S
+            return R or self._base
         return self._base
 
     def parent(self):
@@ -1648,9 +1652,7 @@ class Matrix:
             sage: matrix(ZZ, [[1, 2], [3, 4]]).parent()
             Full MatrixSpace of 2 by 2 dense matrices over Integer Ring
         """
-        # (_over: the ring of polynomials that change_ring was given)
-        R = getattr(self, "_over", None)
-        return MatrixSpace(R if R is not None and self.base_ring() == R else self._base, self.nrows(), self.ncols())
+        return MatrixSpace(self.base_ring(), self.nrows(), self.ncols())
 
     def nrows(self):
         """The number of rows.
@@ -2208,7 +2210,12 @@ class Matrix:
         if _ffmat()._has_variables(R):
             from _sage_ffmat_poly import _over_polynomials
             return _over_polynomials(R, self._constants(R), self._nc)
-        return Matrix(R, self._constants(R), self._nc)
+        m = Matrix(R, self._constants(R), self._nc)
+        if self._base is _sa().SR and R in (_sa().ZZ, _sa().QQ):
+            x = next((x for r in m._rows for x in r if not isinstance(x, (int, _F))), None)
+            if x is not None:
+                raise TypeError("unable to convert %s to an element of %s" % (x, R))
+        return m
 
     def _constants(self, R):
         """The rows for a conversion into R, constant polynomials and fractions as numbers."""
@@ -3141,10 +3148,10 @@ class Matrix:
                 return _mpoly_echelons(self, R, "echelon_form")
             X = None if transformation else self._univariate("echelon_form")
             if X is not None:
-                return X
+                return self._over_fractions(X, False)
             if any(_is_polynomial(x) for r in self._rows for x in r):
                 # (over ZZ[x] x is no unit: [[x]] is its own form, where SR's is [[1]])
-                if type(_ring_of_entries(self, True)).__name__ == "_FractionField":
+                if type(self.base_ring()).__name__ == "_FractionField":
                     return self.rref()  # (over a field)
                 if _is_reduced(self._rows):
                     return self.__copy__()
@@ -3176,11 +3183,21 @@ class Matrix:
                 from _sage_ffmat_poly import _mpoly_echelons
                 return _mpoly_echelons(self, R, "rref")
             X = self._univariate("rref")
-            if X is not None:
-                return X
-            import _sage_matrix_sr
-            return _sage_matrix_sr.echelon_form(self)
+            if X is None:
+                import _sage_matrix_sr
+                X = _sage_matrix_sr.echelon_form(self)
+            return self._over_fractions(X)
         return self.echelon_form()
+
+    def _over_fractions(self, X, polynomials=True):
+        """The echelon form X, recorded as over the field of fractions of self's ring of polynomials."""
+        R = self.base_ring()
+        if isinstance(X, Matrix) and X._base is _sa().SR and _ffmat()._has_variables(R) and (polynomials or type(R).__name__ == "_FractionField"):
+            try:
+                X._over = R if type(R).__name__ == "_FractionField" else R.fraction_field()
+            except (NotImplementedError, TypeError):
+                pass  # (Zmod(6)[t] has none)
+        return X
 
     # ---- symbolic matrices (over SR: _sage_matrix_sr)
     def _symbolic(self, name):
@@ -5837,6 +5854,9 @@ def matrix(*args, **kwds):
     if base is None and args and not isinstance(args[0], (list, tuple, range)) and _is_parent(args[0]):
         # a ring this function does not know: never iterated (Zp's K[0],
         # K[1], ... would build polynomial rings forever)
+        if _sage_ffmat._has_variables(args[0]):
+            from _sage_ffmat_poly import _polynomial_matrix
+            return _polynomial_matrix(args[0], args[1:])
         raise NotImplementedError("matrices over %r are not available in sagebrush yet" % (args[0],))
     if len(args) >= 2 and isinstance(args[0], int) and isinstance(args[1], int):
         r, c = _dimensions(args[0], args[1])
@@ -6138,14 +6158,29 @@ def _joined_blocks(grid, heights, widths):
             raise TypeError("no common canonical parent for a Python float and polynomials")
         if _is_polynomial(b) or _ffmat()._has_variables(b.parent()):
             return Matrix(_sa().SR, [[b if i == j else b.parent()(0) for j in range(n)] for i in range(m)], n)
-        return matrix(b.parent(), m, n, [b if i == j else 0 for i in range(m) for j in range(n)])
+        try:
+            return matrix(b.parent(), m, n, [b if i == j else 0 for i in range(m) for j in range(n)])
+        except NotImplementedError:
+            return Matrix(_sa().SR, [[b if i == j else b.parent()(0) for j in range(n)] for i in range(m)], n)
+
+    if any(type(getattr(x, "parent", int)()).__name__ in ("_TowerRing", "SeriesRing_")
+           for b in itertools.chain(*grid) for x in (itertools.chain(*b._rows) if hasattr(b, "_rows") else [b])):
+        return None  # (QQ[x][y] and series aren't recorded as rings of matrices)
+    grid = [[block(b, m, n) for b, n in zip(r, w)] for r, m, w in zip(grid, heights, widths)]
+    rings = [b.base_ring() for b in itertools.chain(*grid)]
+    P = next((R for R in rings if _ffmat()._has_variables(R)), None)
+    if P is not None and all(R is P or R is _sa().ZZ or R == P for R in rings):
+        # (one ring and integers: put side by side at once)
+        from _sage_ffmat_poly import _held
+        rows = [[P(x) if type(x) is int else x for b in r for x in b._rows[i]] for r, m in zip(grid, heights) for i in range(m)]
+        return _held(P, rows, sum(widths[0]))
 
     def join(blocks, how):
         # (in pairs, so that k blocks are not copied k times)
         while len(blocks) > 1:
             blocks = [_ffmat()._joined(*blocks[i:i + 2], how) if i + 1 < len(blocks) else blocks[i] for i in range(0, len(blocks), 2)]
         return blocks[0]
-    return join([join([block(b, m, n) for b, n in zip(r, w)], "augment") for r, m, w in zip(grid, heights, widths)], "stack")
+    return join([join(r, "augment") for r in grid], "stack")
 
 
 def _block(b, nrows, ncols, base):
@@ -6523,9 +6558,10 @@ def block_matrix(*args, **kwds):
     _shape(sum(heights), total)
     if _polynomials_meet(grid):
         m = _joined_blocks(grid, heights, row_widths or [widths] * len(grid))
-        if subdivide:
-            m._subdiv = tuple([sum(s[:i]) for i in range(1, len(s))] for s in (heights, widths))
-        return m
+        if m is not None:
+            if subdivide:
+                m._subdiv = tuple([sum(s[:i]) for i in range(1, len(s))] for s in (heights, widths))
+            return m
     parents = [P for P in (_entry_parent(b) for r in grid for b in r) if P is not None]
     fields = [P for P in parents if _field_base(P)]
     # (a Python float or complex beside blocks or scalars over one floating-point field P (RR, RDF,
@@ -6719,7 +6755,7 @@ def identity_matrix(base, n=None):
         import _sage_padic
         return _sage_padic.padic_matrix(base, n, n, 1)
     if not _plain_base(base):
-        raise NotImplementedError("matrices over %r are not available in sagebrush yet" % (base,))
+        return matrix(base, n, n, 1)
     n, _ = _shape(n, n)
     return Matrix(base, [[int(i == j) for j in range(n)] for i in range(n)])
 
@@ -6742,6 +6778,8 @@ def zero_matrix(base, nrows=None, ncols=None):
     if _is_padic(base):
         import _sage_padic
         return _sage_padic.padic_matrix(base, nrows, nrows if ncols is None else ncols, 0)
+    if _sage_ffmat._has_variables(base):
+        return matrix(base, nrows, nrows if ncols is None else ncols, 0)
     if base not in (sa.ZZ, sa.QQ):
         # zero_matrix(n) or zero_matrix(m, n)
         base, nrows, ncols = sa.ZZ, base, nrows

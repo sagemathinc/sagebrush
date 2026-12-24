@@ -183,6 +183,11 @@
   "owner": "Sage-mode matrices (shape and exponent checks)",
   "reason": "Sage's NotImplementedError for a matrix power with a non-integral exponent (the same message); it was truncated to an integer, a wrong answer; refuses nothing Sage computes"
  },
+ "lib/_sage_matrix.py :: Matrix._over_fractions :: except (NotImplementedError, TypeError): #0": {
+  "class": "none",
+  "owner": "Sage compatibility",
+  "reason": "tries the ring; where it isn't available, the entries are kept as they are"
+ },
  "lib/_sage_matrix.py :: Matrix._same_shape :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (op, self.parent(), other.parent())) #0": {
   "class": "none",
   "owner": "Sage-mode matrices (shape and exponent checks)",
@@ -423,6 +428,11 @@
   "class": "none",
   "owner": "Sage compatibility",
   "reason": "translates or falls back: the call is answered or refused by name right after"
+ },
+ "lib/_sage_matrix.py :: _joined_blocks.block :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage compatibility",
+  "reason": "tries the ring; where it isn't available, the entries are kept as they are"
  },
  "lib/_sage_matrix.py :: _matrix_data :: entries = _bounded_list(chain((first,), items), limit) #0": {
   "class": "none",

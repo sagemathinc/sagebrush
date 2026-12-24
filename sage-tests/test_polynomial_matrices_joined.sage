@@ -49,3 +49,29 @@ q = GF(2)['x'].gen()
 show('constants', lambda: [matrix([[X - X, X - X + 2]]).change_ring(QQ), matrix([[q/q, (q + 1)/(q + 1)]]).change_ring(QQ), matrix([[X/X, 6*X/X]]).change_ring(ZZ), matrix([[z/z]]).change_ring(QQ['X,Y'])])
 show('spaces', lambda: [matrix([[1, 2], [3, 4]]).change_ring(R).parent() == MatrixSpace(R, 2, 2) for R in (QQ['t'], ZZ['z'], Frac(QQ['t']), K['t'], RR['t'])])
 print(matrix([[t, 1]]).base_ring(), '|', matrix([[1/t, 1/2]]).base_ring(), '|', matrix([[zx, 3]]).base_ring())
+# matrix(R, ...), MatrixSpace(R, ...) and base_ring() for a ring R of polynomials or fractions
+def shown(f):
+    try:
+        v = f()
+        return '%s | %s | %s' % (str(v).replace('\n', '/'), v.base_ring(), v.parent().base_ring() is v.base_ring() or v.parent().base_ring() == v.base_ring())
+    except Exception as e:
+        return type(e).__name__
+K.<a> = QuadraticField(2); A = matrix([[1, 2], [3, 4]])
+for R in (QQ['x'], ZZ['x'], GF(4, 'c')['x'], Zmod(6)['x'], K['x'], AA['x'], QQ['x,y'], ZZ['x,y'], GF(5)['x,y'], Frac(QQ['x']), Frac(ZZ['x'])):
+    g = R.gen()
+    for f in (lambda: matrix(R, [[1, 2], [3, g]]), lambda: matrix(R, 2, 2, [1, 2, 3, g]), lambda: matrix(R, 2, [1, 2, 3, g]), lambda: matrix(R, 2, g), lambda: matrix(R, 2, 3), lambda: matrix(R, 2, 2, lambda i, j: i + j*g),
+              lambda: matrix(R, {(0, 1): g, (2, 0): 1}), lambda: matrix(R, 2, 3, g), lambda: matrix(R, 0, 3, []), lambda: matrix(R, [1, g]), lambda: matrix(R, A), lambda: matrix(R, [vector([g, 1]), vector([1, 2])]), lambda: matrix(R, 2, 2, [1, 2, 3]),
+              lambda: identity_matrix(R, 2)*g, lambda: zero_matrix(R, 1, 2), lambda: diagonal_matrix(R, [g, 1]), lambda: column_matrix(R, [[1, g]]), lambda: MatrixSpace(R, 2)(g), lambda: MatrixSpace(R, 2).one() + matrix([[g, 1], [1, g]]),
+              lambda: g*identity_matrix(matrix([[g, 1], [1, g]]).base_ring(), 2) - A, lambda: block_diagonal_matrix(matrix([[g]]), identity_matrix(R, 1)), lambda: A.change_ring(R).transpose()*A):
+        print(shown(f))
+x = QQ['x'].gen(); z = ZZ['x'].gen(); u = GF(25, 'c')['x'].gen(); c = GF(25, 'c').gen(); kx = K['x'].gen(); h = Frac(ZZ['x'])(1)/2; W = QQ['x']['y'].gen()
+for M, R in ((matrix([[a*kx/kx]]), QQ), (matrix([[kx - kx + a]]), QQ), (matrix([[u - u + c]]), QQ), (matrix([[x - x + 1/2]]), ZZ), (matrix([[kx - kx + 3]]), ZZ), (matrix([[h, 1]]), QQ), (matrix([[W - W, 1]]), QQ),
+             (matrix([[u, 1]]), ZZ['x']), (matrix([[GF(4, 'c')['x'].gen(), 1]]), QQ['x,y']), (matrix([[u, 1]]), Frac(ZZ['x'])), (matrix([[u, 1]]), ZZ['t']), (matrix([[RR(1/2), 1]]), ZZ['x']), (matrix([[RR(2), 1]]), ZZ['x']),
+             (matrix([[K(1/2), 1]]), ZZ['x']), (matrix([[K(1/2), 1]]), GF(5)['x,y']), (matrix([[RR(1/2), 1]]), GF(5)['x,y']), (matrix([[1/2, 1]]), GF(5)['x,y']), (matrix([[1/2, 1]]), Frac(ZZ['x'])), (matrix(GF(5), [[2, 1]]), QQ['x']),
+             (matrix(GF(3), [[2, 1]]), Zmod(6)['x']), (matrix([[AA(1/2), 1]]), QQ['x']), (matrix([[SR(2), 1]]), ZZ['x']), (matrix([[SR.var('x'), 1]]), QQ['x']), (matrix([[SR.var('x') + 1/2, 1]]), QQ['x'])):
+    print(shown(lambda: M.change_ring(R)))
+G = GF(5)['x'].gen()
+for f in (lambda: matrix([[1/z, 1], [1, z]]).echelon_form(), lambda: matrix([[z, 1], [1, z]]).rref(), lambda: matrix([[x, 1], [2, x]]).rref(), lambda: matrix([[1/G, 1], [1, G]]).rref(), lambda: block_diagonal_matrix(matrix([[G]]), matrix([[W]])),
+          lambda: block_matrix([[matrix([[G]]), matrix([[PowerSeriesRing(QQ, 't').gen()]])]]), lambda: matrix([[G]]).stack(matrix([[W]])), lambda: block_matrix([[matrix([[x]]), Frac(QQ['x'])(1/x)]]), lambda: block_diagonal_matrix(*[matrix([[z]])]*4)):
+    print(shown(f))
+print(block_matrix([[matrix([[x]]), W]]), block_diagonal_matrix(matrix([[W]]), matrix([[x]])).list())

@@ -450,3 +450,279 @@ change zero Univariate Polynomial Ring in t over Real Field with 53 bits of prec
 constants [[0 2], [1 1], [1 6], [1]]
 spaces [True, True, True, True, True]
 Univariate Polynomial Ring in t over Rational Field | Fraction Field of Univariate Polynomial Ring in t over Rational Field | Multivariate Polynomial Ring in X, Y over Integer Ring
+[1 2]/[3 x] | Univariate Polynomial Ring in x over Rational Field | True
+[1 2]/[3 x] | Univariate Polynomial Ring in x over Rational Field | True
+[1 2]/[3 x] | Univariate Polynomial Ring in x over Rational Field | True
+[x 0]/[0 x] | Univariate Polynomial Ring in x over Rational Field | True
+[0 0 0]/[0 0 0] | Univariate Polynomial Ring in x over Rational Field | True
+[    0     x]/[    1 x + 1] | Univariate Polynomial Ring in x over Rational Field | True
+[0 x]/[0 0]/[1 0] | Univariate Polynomial Ring in x over Rational Field | True
+TypeError
+[] | Univariate Polynomial Ring in x over Rational Field | True
+[1 x] | Univariate Polynomial Ring in x over Rational Field | True
+[1 2]/[3 4] | Univariate Polynomial Ring in x over Rational Field | True
+[x 1]/[1 2] | Univariate Polynomial Ring in x over Rational Field | True
+ValueError
+[x 0]/[0 x] | Univariate Polynomial Ring in x over Rational Field | True
+[0 0] | Univariate Polynomial Ring in x over Rational Field | True
+[x 0]/[0 1] | Univariate Polynomial Ring in x over Rational Field | True
+[1]/[x] | Univariate Polynomial Ring in x over Rational Field | True
+[x 0]/[0 x] | Univariate Polynomial Ring in x over Rational Field | True
+[x + 1     1]/[    1 x + 1] | Univariate Polynomial Ring in x over Rational Field | True
+[x - 1    -2]/[   -3 x - 4] | Univariate Polynomial Ring in x over Rational Field | True
+[x|0]/[-+-]/[0|1] | Univariate Polynomial Ring in x over Rational Field | True
+[10 14]/[14 20] | Univariate Polynomial Ring in x over Rational Field | True
+[1 2]/[3 x] | Univariate Polynomial Ring in x over Integer Ring | True
+[1 2]/[3 x] | Univariate Polynomial Ring in x over Integer Ring | True
+[1 2]/[3 x] | Univariate Polynomial Ring in x over Integer Ring | True
+[x 0]/[0 x] | Univariate Polynomial Ring in x over Integer Ring | True
+[0 0 0]/[0 0 0] | Univariate Polynomial Ring in x over Integer Ring | True
+[    0     x]/[    1 x + 1] | Univariate Polynomial Ring in x over Integer Ring | True
+[0 x]/[0 0]/[1 0] | Univariate Polynomial Ring in x over Integer Ring | True
+TypeError
+[] | Univariate Polynomial Ring in x over Integer Ring | True
+[1 x] | Univariate Polynomial Ring in x over Integer Ring | True
+[1 2]/[3 4] | Univariate Polynomial Ring in x over Integer Ring | True
+[x 1]/[1 2] | Univariate Polynomial Ring in x over Integer Ring | True
+ValueError
+[x 0]/[0 x] | Univariate Polynomial Ring in x over Integer Ring | True
+[0 0] | Univariate Polynomial Ring in x over Integer Ring | True
+[x 0]/[0 1] | Univariate Polynomial Ring in x over Integer Ring | True
+[1]/[x] | Univariate Polynomial Ring in x over Integer Ring | True
+[x 0]/[0 x] | Univariate Polynomial Ring in x over Integer Ring | True
+[x + 1     1]/[    1 x + 1] | Univariate Polynomial Ring in x over Integer Ring | True
+[x - 1    -2]/[   -3 x - 4] | Univariate Polynomial Ring in x over Integer Ring | True
+[x|0]/[-+-]/[0|1] | Univariate Polynomial Ring in x over Integer Ring | True
+[10 14]/[14 20] | Univariate Polynomial Ring in x over Integer Ring | True
+[1 0]/[1 x] | Univariate Polynomial Ring in x over Finite Field in c of size 2^2 | True
+[1 0]/[1 x] | Univariate Polynomial Ring in x over Finite Field in c of size 2^2 | True
+[1 0]/[1 x] | Univariate Polynomial Ring in x over Finite Field in c of size 2^2 | True
+[x 0]/[0 x] | Univariate Polynomial Ring in x over Finite Field in c of size 2^2 | True
+[0 0 0]/[0 0 0] | Univariate Polynomial Ring in x over Finite Field in c of size 2^2 | True
+[    0     x]/[    1 x + 1] | Univariate Polynomial Ring in x over Finite Field in c of size 2^2 | True
+[0 x]/[0 0]/[1 0] | Univariate Polynomial Ring in x over Finite Field in c of size 2^2 | True
+TypeError
+[] | Univariate Polynomial Ring in x over Finite Field in c of size 2^2 | True
+[1 x] | Univariate Polynomial Ring in x over Finite Field in c of size 2^2 | True
+[1 0]/[1 0] | Univariate Polynomial Ring in x over Finite Field in c of size 2^2 | True
+[x 1]/[1 0] | Univariate Polynomial Ring in x over Finite Field in c of size 2^2 | True
+ValueError
+[x 0]/[0 x] | Univariate Polynomial Ring in x over Finite Field in c of size 2^2 | True
+[0 0] | Univariate Polynomial Ring in x over Finite Field in c of size 2^2 | True
+[x 0]/[0 1] | Univariate Polynomial Ring in x over Finite Field in c of size 2^2 | True
+[1]/[x] | Univariate Polynomial Ring in x over Finite Field in c of size 2^2 | True
+[x 0]/[0 x] | Univariate Polynomial Ring in x over Finite Field in c of size 2^2 | True
+[x + 1     1]/[    1 x + 1] | Univariate Polynomial Ring in x over Finite Field in c of size 2^2 | True
+[x + 1     0]/[    1     x] | Univariate Polynomial Ring in x over Finite Field in c of size 2^2 | True
+[x|0]/[-+-]/[0|1] | Univariate Polynomial Ring in x over Finite Field in c of size 2^2 | True
+[0 0]/[0 0] | Univariate Polynomial Ring in x over Finite Field in c of size 2^2 | True
+[1 2]/[3 x] | Univariate Polynomial Ring in x over Ring of integers modulo 6 | True
+[1 2]/[3 x] | Univariate Polynomial Ring in x over Ring of integers modulo 6 | True
+[1 2]/[3 x] | Univariate Polynomial Ring in x over Ring of integers modulo 6 | True
+[x 0]/[0 x] | Univariate Polynomial Ring in x over Ring of integers modulo 6 | True
+[0 0 0]/[0 0 0] | Univariate Polynomial Ring in x over Ring of integers modulo 6 | True
+[    0     x]/[    1 x + 1] | Univariate Polynomial Ring in x over Ring of integers modulo 6 | True
+[0 x]/[0 0]/[1 0] | Univariate Polynomial Ring in x over Ring of integers modulo 6 | True
+TypeError
+[] | Univariate Polynomial Ring in x over Ring of integers modulo 6 | True
+[1 x] | Univariate Polynomial Ring in x over Ring of integers modulo 6 | True
+[1 2]/[3 4] | Univariate Polynomial Ring in x over Ring of integers modulo 6 | True
+[x 1]/[1 2] | Univariate Polynomial Ring in x over Ring of integers modulo 6 | True
+ValueError
+[x 0]/[0 x] | Univariate Polynomial Ring in x over Ring of integers modulo 6 | True
+[0 0] | Univariate Polynomial Ring in x over Ring of integers modulo 6 | True
+[x 0]/[0 1] | Univariate Polynomial Ring in x over Ring of integers modulo 6 | True
+[1]/[x] | Univariate Polynomial Ring in x over Ring of integers modulo 6 | True
+[x 0]/[0 x] | Univariate Polynomial Ring in x over Ring of integers modulo 6 | True
+[x + 1     1]/[    1 x + 1] | Univariate Polynomial Ring in x over Ring of integers modulo 6 | True
+[x + 5     4]/[    3 x + 2] | Univariate Polynomial Ring in x over Ring of integers modulo 6 | True
+[x|0]/[-+-]/[0|1] | Univariate Polynomial Ring in x over Ring of integers modulo 6 | True
+[4 2]/[2 2] | Univariate Polynomial Ring in x over Ring of integers modulo 6 | True
+[1 2]/[3 x] | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | True
+[1 2]/[3 x] | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | True
+[1 2]/[3 x] | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | True
+[x 0]/[0 x] | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | True
+[0 0 0]/[0 0 0] | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | True
+[    0     x]/[    1 x + 1] | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | True
+[0 x]/[0 0]/[1 0] | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | True
+TypeError
+[] | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | True
+[1 x] | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | True
+[1 2]/[3 4] | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | True
+[x 1]/[1 2] | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | True
+ValueError
+[x 0]/[0 x] | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | True
+[0 0] | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | True
+[x 0]/[0 1] | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | True
+[1]/[x] | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | True
+[x 0]/[0 x] | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | True
+[x + 1     1]/[    1 x + 1] | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | True
+[x - 1    -2]/[   -3 x - 4] | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | True
+[x|0]/[-+-]/[0|1] | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | True
+[10 14]/[14 20] | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | True
+[1 2]/[3 x] | Univariate Polynomial Ring in x over Algebraic Real Field | True
+[1 2]/[3 x] | Univariate Polynomial Ring in x over Algebraic Real Field | True
+[1 2]/[3 x] | Univariate Polynomial Ring in x over Algebraic Real Field | True
+[x 0]/[0 x] | Univariate Polynomial Ring in x over Algebraic Real Field | True
+[0 0 0]/[0 0 0] | Univariate Polynomial Ring in x over Algebraic Real Field | True
+[    0     x]/[    1 x + 1] | Univariate Polynomial Ring in x over Algebraic Real Field | True
+[0 x]/[0 0]/[1 0] | Univariate Polynomial Ring in x over Algebraic Real Field | True
+TypeError
+[] | Univariate Polynomial Ring in x over Algebraic Real Field | True
+[1 x] | Univariate Polynomial Ring in x over Algebraic Real Field | True
+[1 2]/[3 4] | Univariate Polynomial Ring in x over Algebraic Real Field | True
+[x 1]/[1 2] | Univariate Polynomial Ring in x over Algebraic Real Field | True
+ValueError
+[x 0]/[0 x] | Univariate Polynomial Ring in x over Algebraic Real Field | True
+[0 0] | Univariate Polynomial Ring in x over Algebraic Real Field | True
+[x 0]/[0 1] | Univariate Polynomial Ring in x over Algebraic Real Field | True
+[1]/[x] | Univariate Polynomial Ring in x over Algebraic Real Field | True
+[x 0]/[0 x] | Univariate Polynomial Ring in x over Algebraic Real Field | True
+[x + 1     1]/[    1 x + 1] | Univariate Polynomial Ring in x over Algebraic Real Field | True
+[x - 1    -2]/[   -3 x - 4] | Univariate Polynomial Ring in x over Algebraic Real Field | True
+[x|0]/[-+-]/[0|1] | Univariate Polynomial Ring in x over Algebraic Real Field | True
+[10 14]/[14 20] | Univariate Polynomial Ring in x over Algebraic Real Field | True
+[1 2]/[3 x] | Multivariate Polynomial Ring in x, y over Rational Field | True
+[1 2]/[3 x] | Multivariate Polynomial Ring in x, y over Rational Field | True
+[1 2]/[3 x] | Multivariate Polynomial Ring in x, y over Rational Field | True
+[x 0]/[0 x] | Multivariate Polynomial Ring in x, y over Rational Field | True
+[0 0 0]/[0 0 0] | Multivariate Polynomial Ring in x, y over Rational Field | True
+[    0     x]/[    1 x + 1] | Multivariate Polynomial Ring in x, y over Rational Field | True
+[0 x]/[0 0]/[1 0] | Multivariate Polynomial Ring in x, y over Rational Field | True
+TypeError
+[] | Multivariate Polynomial Ring in x, y over Rational Field | True
+[1 x] | Multivariate Polynomial Ring in x, y over Rational Field | True
+[1 2]/[3 4] | Multivariate Polynomial Ring in x, y over Rational Field | True
+[x 1]/[1 2] | Multivariate Polynomial Ring in x, y over Rational Field | True
+ValueError
+[x 0]/[0 x] | Multivariate Polynomial Ring in x, y over Rational Field | True
+[0 0] | Multivariate Polynomial Ring in x, y over Rational Field | True
+[x 0]/[0 1] | Multivariate Polynomial Ring in x, y over Rational Field | True
+[1]/[x] | Multivariate Polynomial Ring in x, y over Rational Field | True
+[x 0]/[0 x] | Multivariate Polynomial Ring in x, y over Rational Field | True
+[x + 1     1]/[    1 x + 1] | Multivariate Polynomial Ring in x, y over Rational Field | True
+[x - 1    -2]/[   -3 x - 4] | Multivariate Polynomial Ring in x, y over Rational Field | True
+[x|0]/[-+-]/[0|1] | Multivariate Polynomial Ring in x, y over Rational Field | True
+[10 14]/[14 20] | Multivariate Polynomial Ring in x, y over Rational Field | True
+[1 2]/[3 x] | Multivariate Polynomial Ring in x, y over Integer Ring | True
+[1 2]/[3 x] | Multivariate Polynomial Ring in x, y over Integer Ring | True
+[1 2]/[3 x] | Multivariate Polynomial Ring in x, y over Integer Ring | True
+[x 0]/[0 x] | Multivariate Polynomial Ring in x, y over Integer Ring | True
+[0 0 0]/[0 0 0] | Multivariate Polynomial Ring in x, y over Integer Ring | True
+[    0     x]/[    1 x + 1] | Multivariate Polynomial Ring in x, y over Integer Ring | True
+[0 x]/[0 0]/[1 0] | Multivariate Polynomial Ring in x, y over Integer Ring | True
+TypeError
+[] | Multivariate Polynomial Ring in x, y over Integer Ring | True
+[1 x] | Multivariate Polynomial Ring in x, y over Integer Ring | True
+[1 2]/[3 4] | Multivariate Polynomial Ring in x, y over Integer Ring | True
+[x 1]/[1 2] | Multivariate Polynomial Ring in x, y over Integer Ring | True
+ValueError
+[x 0]/[0 x] | Multivariate Polynomial Ring in x, y over Integer Ring | True
+[0 0] | Multivariate Polynomial Ring in x, y over Integer Ring | True
+[x 0]/[0 1] | Multivariate Polynomial Ring in x, y over Integer Ring | True
+[1]/[x] | Multivariate Polynomial Ring in x, y over Integer Ring | True
+[x 0]/[0 x] | Multivariate Polynomial Ring in x, y over Integer Ring | True
+[x + 1     1]/[    1 x + 1] | Multivariate Polynomial Ring in x, y over Integer Ring | True
+[x - 1    -2]/[   -3 x - 4] | Multivariate Polynomial Ring in x, y over Integer Ring | True
+[x|0]/[-+-]/[0|1] | Multivariate Polynomial Ring in x, y over Integer Ring | True
+[10 14]/[14 20] | Multivariate Polynomial Ring in x, y over Integer Ring | True
+[ 1  2]/[-2  x] | Multivariate Polynomial Ring in x, y over Finite Field of size 5 | True
+[ 1  2]/[-2  x] | Multivariate Polynomial Ring in x, y over Finite Field of size 5 | True
+[ 1  2]/[-2  x] | Multivariate Polynomial Ring in x, y over Finite Field of size 5 | True
+[x 0]/[0 x] | Multivariate Polynomial Ring in x, y over Finite Field of size 5 | True
+[0 0 0]/[0 0 0] | Multivariate Polynomial Ring in x, y over Finite Field of size 5 | True
+[    0     x]/[    1 x + 1] | Multivariate Polynomial Ring in x, y over Finite Field of size 5 | True
+[0 x]/[0 0]/[1 0] | Multivariate Polynomial Ring in x, y over Finite Field of size 5 | True
+TypeError
+[] | Multivariate Polynomial Ring in x, y over Finite Field of size 5 | True
+[1 x] | Multivariate Polynomial Ring in x, y over Finite Field of size 5 | True
+[ 1  2]/[-2 -1] | Multivariate Polynomial Ring in x, y over Finite Field of size 5 | True
+[x 1]/[1 2] | Multivariate Polynomial Ring in x, y over Finite Field of size 5 | True
+ValueError
+[x 0]/[0 x] | Multivariate Polynomial Ring in x, y over Finite Field of size 5 | True
+[0 0] | Multivariate Polynomial Ring in x, y over Finite Field of size 5 | True
+[x 0]/[0 1] | Multivariate Polynomial Ring in x, y over Finite Field of size 5 | True
+[1]/[x] | Multivariate Polynomial Ring in x, y over Finite Field of size 5 | True
+[x 0]/[0 x] | Multivariate Polynomial Ring in x, y over Finite Field of size 5 | True
+[x + 1     1]/[    1 x + 1] | Multivariate Polynomial Ring in x, y over Finite Field of size 5 | True
+[x - 1    -2]/[    2 x + 1] | Multivariate Polynomial Ring in x, y over Finite Field of size 5 | True
+[x|0]/[-+-]/[0|1] | Multivariate Polynomial Ring in x, y over Finite Field of size 5 | True
+[ 0 -1]/[-1  0] | Multivariate Polynomial Ring in x, y over Finite Field of size 5 | True
+[1 2]/[3 x] | Fraction Field of Univariate Polynomial Ring in x over Rational Field | True
+[1 2]/[3 x] | Fraction Field of Univariate Polynomial Ring in x over Rational Field | True
+[1 2]/[3 x] | Fraction Field of Univariate Polynomial Ring in x over Rational Field | True
+[x 0]/[0 x] | Fraction Field of Univariate Polynomial Ring in x over Rational Field | True
+[0 0 0]/[0 0 0] | Fraction Field of Univariate Polynomial Ring in x over Rational Field | True
+[    0     x]/[    1 x + 1] | Fraction Field of Univariate Polynomial Ring in x over Rational Field | True
+[0 x]/[0 0]/[1 0] | Fraction Field of Univariate Polynomial Ring in x over Rational Field | True
+TypeError
+[] | Fraction Field of Univariate Polynomial Ring in x over Rational Field | True
+[1 x] | Fraction Field of Univariate Polynomial Ring in x over Rational Field | True
+[1 2]/[3 4] | Fraction Field of Univariate Polynomial Ring in x over Rational Field | True
+[x 1]/[1 2] | Fraction Field of Univariate Polynomial Ring in x over Rational Field | True
+ValueError
+[x 0]/[0 x] | Fraction Field of Univariate Polynomial Ring in x over Rational Field | True
+[0 0] | Fraction Field of Univariate Polynomial Ring in x over Rational Field | True
+[x 0]/[0 1] | Fraction Field of Univariate Polynomial Ring in x over Rational Field | True
+[1]/[x] | Fraction Field of Univariate Polynomial Ring in x over Rational Field | True
+[x 0]/[0 x] | Fraction Field of Univariate Polynomial Ring in x over Rational Field | True
+[x + 1     1]/[    1 x + 1] | Fraction Field of Univariate Polynomial Ring in x over Rational Field | True
+[x - 1    -2]/[   -3 x - 4] | Fraction Field of Univariate Polynomial Ring in x over Rational Field | True
+[x|0]/[-+-]/[0|1] | Fraction Field of Univariate Polynomial Ring in x over Rational Field | True
+[10 14]/[14 20] | Fraction Field of Univariate Polynomial Ring in x over Rational Field | True
+[1 2]/[3 x] | Fraction Field of Univariate Polynomial Ring in x over Integer Ring | True
+[1 2]/[3 x] | Fraction Field of Univariate Polynomial Ring in x over Integer Ring | True
+[1 2]/[3 x] | Fraction Field of Univariate Polynomial Ring in x over Integer Ring | True
+[x 0]/[0 x] | Fraction Field of Univariate Polynomial Ring in x over Integer Ring | True
+[0 0 0]/[0 0 0] | Fraction Field of Univariate Polynomial Ring in x over Integer Ring | True
+[    0     x]/[    1 x + 1] | Fraction Field of Univariate Polynomial Ring in x over Integer Ring | True
+[0 x]/[0 0]/[1 0] | Fraction Field of Univariate Polynomial Ring in x over Integer Ring | True
+TypeError
+[] | Fraction Field of Univariate Polynomial Ring in x over Integer Ring | True
+[1 x] | Fraction Field of Univariate Polynomial Ring in x over Integer Ring | True
+[1 2]/[3 4] | Fraction Field of Univariate Polynomial Ring in x over Integer Ring | True
+[x 1]/[1 2] | Fraction Field of Univariate Polynomial Ring in x over Integer Ring | True
+ValueError
+[x 0]/[0 x] | Fraction Field of Univariate Polynomial Ring in x over Integer Ring | True
+[0 0] | Fraction Field of Univariate Polynomial Ring in x over Integer Ring | True
+[x 0]/[0 1] | Fraction Field of Univariate Polynomial Ring in x over Integer Ring | True
+[1]/[x] | Fraction Field of Univariate Polynomial Ring in x over Integer Ring | True
+[x 0]/[0 x] | Fraction Field of Univariate Polynomial Ring in x over Integer Ring | True
+[x + 1     1]/[    1 x + 1] | Fraction Field of Univariate Polynomial Ring in x over Integer Ring | True
+[x - 1    -2]/[   -3 x - 4] | Fraction Field of Univariate Polynomial Ring in x over Integer Ring | True
+[x|0]/[-+-]/[0|1] | Fraction Field of Univariate Polynomial Ring in x over Integer Ring | True
+[10 14]/[14 20] | Fraction Field of Univariate Polynomial Ring in x over Integer Ring | True
+TypeError
+TypeError
+TypeError
+TypeError
+[3] | Integer Ring | True
+[1/2   1] | Rational Field | True
+[0 1] | Rational Field | True
+[x 1] | Univariate Polynomial Ring in x over Integer Ring | True
+[x 1] | Multivariate Polynomial Ring in x, y over Rational Field | True
+[x 1] | Fraction Field of Univariate Polynomial Ring in x over Integer Ring | True
+[t 1] | Univariate Polynomial Ring in t over Integer Ring | True
+TypeError
+[2 1] | Univariate Polynomial Ring in x over Integer Ring | True
+TypeError
+[-2  1] | Multivariate Polynomial Ring in x, y over Finite Field of size 5 | True
+TypeError
+[-2  1] | Multivariate Polynomial Ring in x, y over Finite Field of size 5 | True
+[1/2   1] | Fraction Field of Univariate Polynomial Ring in x over Integer Ring | True
+[2 1] | Univariate Polynomial Ring in x over Rational Field | True
+[2 1] | Univariate Polynomial Ring in x over Ring of integers modulo 6 | True
+[1/2   1] | Univariate Polynomial Ring in x over Rational Field | True
+[2 1] | Univariate Polynomial Ring in x over Integer Ring | True
+[x 1] | Univariate Polynomial Ring in x over Rational Field | True
+[x + 1/2       1] | Univariate Polynomial Ring in x over Rational Field | True
+[1 x]/[0 0] | Fraction Field of Univariate Polynomial Ring in x over Integer Ring | True
+[1 0]/[0 1] | Fraction Field of Univariate Polynomial Ring in x over Integer Ring | True
+[1 0]/[0 1] | Fraction Field of Univariate Polynomial Ring in x over Rational Field | True
+[1 x]/[0 0] | Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5 | True
+TypeError
+TypeError
+TypeError
+[  x|1/x] | Fraction Field of Univariate Polynomial Ring in x over Rational Field | True
+[x|0|0|0]/[-+-+-+-]/[0|x|0|0]/[-+-+-+-]/[0|0|x|0]/[-+-+-+-]/[0|0|0|x] | Univariate Polynomial Ring in x over Integer Ring | True
+[x|y] [y, 0, 0, x]
