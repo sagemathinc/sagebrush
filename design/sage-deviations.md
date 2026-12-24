@@ -524,6 +524,15 @@ Proofs:
 Basis: the project's rule to keep an answer that is proved right where Sage's is wrong.  Pinned by
 `test/sage-polynomial-deviations.test.ts`.
 
+## The default Cayley graph of a subgroup
+
+For `T = SymmetricGroup(4)` and `H = T.subgroup([T((3,4)), T((1,2))])`, Sage 10.10's `H.cayley_graph()` stops with an
+internal `AttributeError` (no attribute `cartan_type`), although `PermutationGroup([(3,4),(1,2)]).cayley_graph()`
+works. Sagebrush gives the graph on the subgroup's own generators, the same graph as for that group. With
+`generators=` both give the same answer.
+
+Ruling: December 22, 2026 (an accidental internal error is not a convention). Pinned by `test/group-algebra.test.ts`.
+
 ## `factor` of NaN and of an infinity
 
 A nonzero element of a field has no prime factors: its factorization is itself, as the unit. Sage 10.10 answers so for
