@@ -21,11 +21,12 @@ const { port: cdpPort } = await startChrome(profile, () => (chrome = spawn(proce
 const targets = await (await fetch(`http://127.0.0.1:${cdpPort}/json`)).json();
 const ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
 await new Promise((r) => ws.addEventListener("open", r, { once: true }));
-let id = 0;
+let id = 0, held = false;
 const pending = new Map(), errors = [];
 ws.addEventListener("message", (e) => {
   const m = JSON.parse(e.data);
   if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
+  if (m.method === "Fetch.requestPaused") held = true;
   if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails.exception?.description?.slice(0, 300) ?? m.params.exceptionDetails.text);
 });
 const send = (method, params = {}, ms = 30000) => Promise.race([new Promise((r) => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); }), sleep(ms).then(() => ({ timeout: method }))]);
@@ -245,7 +246,7 @@ const reset = await saved() && await ev('readFile("Reset")');
 ok(reset && !reset.nodes.some(n => n.id === "code1") && !Object.keys(reset.textures).length && !await layers(),
   "Reset layers cannot save a deleted source", reset.textures);
 
-// A busy program must neither hold the UI nor keep its worker after the deadline.
+// A busy program must neither hold the UI nor outlive Stop.
 // Watch the real kernel and worker, including the interrupt on leaving the space.
 await ev(`(async () => {
   const { WorkerKernel } = await import("/sagebrush-notebook.js");
@@ -266,16 +267,82 @@ await ev("loop()");
 ok(await until('document.querySelector(".runstate").textContent.includes("running")'), "loop starts");
 await loadLoop();
 ok(await ev("stops > 0"), "leaving interrupts the running kernel");
-await ev("window.was = ended; window.frame = space3d.frames; loop()");
-const timed = await until('document.querySelector(".output").textContent.includes("Time limit (30 s)") && !document.querySelector(".run").disabled', 40000);
-const elapsed = await ev("Math.round(performance.now() - began)");
-ok(timed && elapsed >= 29900 && elapsed < 35000 && await ev("ended > was && space3d.frames > frame + 1"),
-  "30 s wall limit terminates the worker and the view keeps drawing", elapsed);
-await ev(`const editor = document.querySelector(".code-edit textarea");
-  editor.value = "print(42)";
-  editor.dispatchEvent(new Event("input"));
+// A person's own run has no wall clock. Count the 30 s timers the page arms, and make any fire after 1 s,
+// so a run that still had the limit would end here. test-agent.mjs times the real limit, on an agent's run.
+await ev(`const set = window.setTimeout;
+  window.limits = 0;
+  window.setTimeout = (f, ms, ...rest) => ms === 30000 ? (limits++, set(f, 1000, ...rest)) : set(f, ms, ...rest);
+  window.typed = text => {
+    const editor = document.querySelector(".code-edit textarea");
+    editor.value = text;
+    editor.dispatchEvent(new Event("input"));
+  };
+  window.state = () => document.querySelector(".runstate").textContent;
+  window.shown = () => document.querySelector(".output").textContent.trim();
+  window.idle = () => !document.querySelector(".run").disabled`);
+const running = () => until('state().includes("running")', 30000);
+ok(await ev('space3d.select("busy") && !!document.querySelector(".code-edit textarea")'), "the loop's editor opens");
+// (the kernel gives a loop it interrupts 2 s, then restarts: let that pass, or it could end this run too)
+await sleep(2500);
+await ev("typed('kept = 41')");
+await ev('document.querySelector(".run").click()');
+ok(await until('idle() && state().startsWith("done")', 30000), "a first run defines a name");
+await ev("typed('while True:\\n    pass'); limits = 0; window.frame = space3d.frames; loop()");
+ok(await running(), "an endless run starts");
+await sleep(4000);
+ok(await ev('limits === 0 && !idle() && state().includes("running") && space3d.frames > frame + 1'),
+  "a person's own run has no time limit, and the view keeps drawing", await ev("({limits, state: state()})"));
+await ev('window.was = ended; document.querySelector(".stop").click()');
+ok(await until("idle()", 20000), "Stop ends it", await ev("shown()"));
+// (on a machine too loaded to answer the interrupt within 2 s the kernel restarts, and the names go with it)
+const restarted = await ev("ended > was");
+await ev("typed('print(kept + 1)'); document.querySelector('.run').click()");
+// (ended, not only printed: the next row edits the code, and an edit during a run stops it)
+ok(await until(`idle() && (shown() === "42" || (${restarted} && shown().includes("NameError")))`, 30000), "the names defined before are still there, unless Stop had to restart", { restarted });
+// One that catches the interrupt: Stop ends it by replacing its worker. Its print shows it is inside the try,
+// where an interrupt is caught.
+await ev("typed('while True:\\n    try:\\n        print(1)\\n        while True:\\n            pass\\n    except KeyboardInterrupt:\\n        pass'); window.was = ended; loop()");
+ok(await until('shown() === "1"', 30000), "a run that ignores interrupts starts");
+await ev('document.querySelector(".stop").click()');
+ok(await until("idle() && ended > was", 20000), "Stop ends a run that ignores interrupts", await ev("[ended - was, state(), shown().slice(-80)]"));
+await ev("typed('print(42)'); document.querySelector('.run').click()");
+ok(await until('shown() === "42"', 30000), "a fresh run works after it");
+
+// Stop while the engine is still loading: hold its module back, so no kernel exists yet.
+await send("Network.enable");
+await send("Network.setCacheDisabled", { cacheDisabled: true });
+await send("Fetch.enable", { patterns: [{ urlPattern: "*/sagebrush-notebook.js*" }] });
+await ev("window.before = true");
+await send("Page.reload");
+ok(await until("!window.before && window.space3d?.space && space3d.frames > 5", 30000), "reloaded with the engine held back");
+await loadLoop();
+await ev(`space3d.select("busy"); document.querySelector(".run").click()`);
+for (let i = 0; !held && i < 100; i++) await sleep(100);
+// (a drawer drawn again during a run says "running…" even now, so look at its buttons, not at its words)
+ok(held && await ev('document.querySelector(".run").disabled && !document.querySelector(".stop").hidden'), "the run waits for the engine");
+await ev('document.querySelector(".stop").click()');
+ok(await until('!document.querySelector(".run").disabled', 10000), "Stop works before the engine has loaded");
+// Run all takes over the object that is starting: the run it replaced must not touch the drawer, whose Stop ends this one.
+await ev(`space3d.load(${JSON.stringify({ format: "sagebrush-space", textures: {}, nodes: [["one", "print(42)"], ["two", "print(43)"]].map(([id, text]) => ({ id, kind: "code", title: id, text })) })}, "Pair")`);
+await ev(`window.all = document.querySelector('[data-c="runall"]');
+  window.bar = () => [document.querySelector(".runstate").textContent, document.querySelector(".run").disabled, document.querySelector(".stop").hidden, all.textContent];
+  space3d.select("one"); document.querySelector(".run").click()`);
+ok(await until('bar()[1] && !bar()[2]'), "the first of two objects waits for the engine");
+await ev("all.click()");
+await sleep(500);
+const taken = await ev("bar()");
+ok(taken[1] && !taken[2] && taken[3] === "Stop (1 of 2)", "Run all takes over: the drawer still offers Stop", taken);
+await ev('document.querySelector(".stop").click()');
+ok(await until('all.textContent === "Stop (2 of 2)"', 10000), "that Stop ends the first object only", await ev("bar()"));
+await send("Fetch.disable");
+ok(await until('all.textContent === "Run all"', 30000), "Run all ends once the engine has loaded");
+const outputs = await ev('space3d.space.nodes.map((n) => n.output)');
+ok(JSON.stringify(outputs) === '["stopped","43"]', "the first was stopped and the second ran", outputs);
+await ev(`const again = document.querySelector(".code-edit textarea");
+  again.value = "print(42)";
+  again.dispatchEvent(new Event("input"));
   document.querySelector(".run").click()`);
-ok(await until('document.querySelector(".output").textContent.trim() === "42"'), "a fresh run works after timeout");
+ok(await until('document.querySelector(".output").textContent.trim() === "42"', 30000), "and the next run works");
 ok(!errors.length, "no page errors", errors);
 console.log(failures ? `${failures} FAILED` : "all passed");
 process.exit(failures ? 1 : 0);

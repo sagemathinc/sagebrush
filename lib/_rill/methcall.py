@@ -1,8 +1,8 @@
 """The calls of the user's own methods (s3.py) and replacement functions (replace.py) as the evaluator enters them,
 loaded at the first one, or at the first builtin call whose arguments could be a method's."""
 
-from .eval import PLAIN, UNFORCED, NotSupported, ValuesCall, _DefaultCall, _Entry, _Literal
-from .values import MISSING, NULL, Lang, RClosure, RList, RVector, ShownCall, SpecialFrame, sym, written_args
+from .eval import PLAIN, UNFORCED, NotSupported, ValuesCall, _DefaultCall, _Entry, _Literal, _Promise
+from .values import MISSING, NULL, Lang, RClosure, RList, RVector, ShownCall, SpecialFrame, Sym, sym, written_args
 
 
 class _Method(_Entry):
@@ -16,6 +16,15 @@ class _Method(_Entry):
     def __init__(self, target, call, actuals, generic, classes, frame, via=(), visible=False):
         self.target, self.call, self.actuals, self.generic = target, call, actuals, generic
         self.classes, self.frame, self.via, self.visible = classes, frame, via, visible
+
+    def written(self, actuals):
+        """actuals, those the generic wasn't given through `...` as their expressions, as an "unused argument" error
+        shows them (R 4.5.3: g(x, sqrt(4)) is "unused argument (sqrt(4))", and "(2)" through `...`)."""
+        args = self.call.args
+        dots = [i for i, (_, a) in enumerate(args) if isinstance(a, Sym) and a.name == "..."]
+        first, last = (dots[0], len(actuals) - len(args) + 1 + dots[-1]) if dots else (len(actuals), 0)
+        return [(t, a.expr if isinstance(a, _Promise) and (i < first or i >= last) else a)
+                for i, (t, a) in enumerate(actuals)]
 
     def enter(self, sess, konts):
         """(mode, expr, val) for the evaluator's loop."""

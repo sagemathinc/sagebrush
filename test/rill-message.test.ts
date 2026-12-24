@@ -21,7 +21,7 @@ const PROGRAM = "message(\"hello\")\nmessage(\"a\", 1:3, \"b\")\nmessage(c(\"x\"
 const R_OUTPUT = "[1] 42\nNULL\nout\n";
 const R_ERRORS = "hello\na123b\nxyNATRUE\n0.333333333333333 1e+06 123456789012 1e-20\nno newline then\n\n\nuv\nn is 21\nvalue\nerr\nmulti\nline\n3.14\n1\n1e+06\n12\n21\nn = 3\n";
 const REFUSED: [string, string][] = [
- ["message(list(1, 2))\n", "message() of this kind of value"],
+ ["message(list(1:2, 2))\n", "message() of this list"],
  ["message(\"x\", appendLF = NA)\n", "message(appendLF =) other than TRUE or FALSE"],
  ["message(\"x\", domain = NA)\n", "message(domain =)"]
 ];
@@ -58,6 +58,9 @@ const PLAIN: [string, string, string, number][] = [
   ["apply(matrix(1:4, 2), 1, diff, lag = 0)\n", "", "Error: 'lag' and 'differences' must be integers >= 1\n", 1],
   ['try(stop("x", call. = FALSE)); try(setNames(1:2, 1:3))\n', "",
    "Error : x\nError : 'names' attribute [3] must be the same length as the vector [2]\n", 0],
+  // (nor a "Calls:" line that would list the frames of message()'s or local()'s own code)
+  ['k <- function(x) stop("b"); message("a", k(1))\n', "", "Error in k(1) : b\n", 1],
+  ['k <- function(x) stop("b"); local(k(1))\n', "", "Error in k(1) : b\n", 1],
   ['lapply(list("a"), mean)\n', "[[1]]\n[1] NA\n\n",
    "Warning message:\nIn mean.default(X[[i]], ...) :\n  argument is not numeric or logical: returning NA\n", 0],
 ];

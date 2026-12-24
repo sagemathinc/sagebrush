@@ -30,6 +30,26 @@ def iterate():
     return first, list(it), list(it)
 
 
+def flat_overlap(attribute):
+    data = np.arange(5)
+    it = data.flat
+    next(it)
+    if attribute:
+        data.flat = data[::-1]
+    else:
+        it[:] = data[::-1]
+    return data, it.index, int(next(it))
+
+
+def flat_error(key):
+    it = b.T.flat
+    next(it)
+    try:
+        it[key] = 7
+    except IndexError as e:
+        return str(e), it.index
+
+
 def copy_block():
     data = b.copy()
     result = np.block(data)
@@ -41,6 +61,18 @@ def mixed_block(n):
     def x(dt):
         return np.ones(n, dt)
     return np.block([[x(np.uint16), x(np.int16)], [x(np.float32), x(np.float32)]]).dtype.name
+
+
+class Dims(int):
+    def __getitem__(self, i):
+        return (2, 3)[i]
+
+
+class LateFailure(int):
+    def __getitem__(self, i):
+        if i == 65:
+            raise ValueError("no more")
+        return 1
 
 
 cases = [
@@ -122,6 +154,9 @@ cases = [
     "np.unravel_index([22, 41, 37], (7,6))",
     "np.unravel_index([31, 41, 13], (7,6), order='F')",
     "np.unravel_index(1621, (6,7,8,9))",
+    "np.unravel_index(np.array(5), (2,3), order='F')",
+    "np.unravel_index(np.array([5]), (2,3), order='F')",
+    "np.array([5])[..., 0]",
     "np.unravel_index(np.argmax(b), b.shape)",
     "np.unravel_index(b[:, ::-1], (3,2), order='f')",
     "np.unravel_index(np.array([], dtype=int), (0,2))",
@@ -242,12 +277,23 @@ cases = [
     "np.ravel_multi_index(([[]],0),(2,3))",
     "np.zeros(range(2,4))",
     "np.unravel_index(0,range(65))",
+    "np.empty(range(0,65*2**64,2**64)).shape",
+    "np.empty(Dims(4)).shape",
+    "np.unravel_index(3,Dims(4),order='F')",
+    "np.ravel_multi_index((1,1),Dims(4))",
+    "np.empty(LateFailure(4)).shape",
     "np.ix_(memoryview(b'1234').cast('H'))",
     "np.ix_(memoryview(b'123')[::-1])[0].strides",
     "np.r_[0:np.complex64(2j)]",
     "np.r_[0:1:np.array([])]",
     "np.c_[b.T,np.ones((3,2),order='F')].strides",
     "np.block([[b.T],[b.T[:,:1]]])",
+    "np.array(b.T, dtype=np.dtypes.Int32DType, ndmin=4).strides",
+    "(b.T > np.array([0, 1]).flat).strides",
+    "flat_overlap(True)",
+    "flat_overlap(False)",
+    "flat_error((0, ...))",
+    "flat_error((None, 0))",
 ]
 
 for expr in cases:

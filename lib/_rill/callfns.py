@@ -1,10 +1,11 @@
-"""What calls rarely need, loaded at the first use: match.arg(), match.call() and on.exit() (Session._closure_special),
-named empty arguments (args.py), and the text of an "unused argument" error."""
+"""What calls rarely need, loaded at the first use: the calls the evaluator runs itself (closure_special), named
+empty arguments (args.py), and the text of an "unused argument" error."""
 
+from . import mem
 from .args import Closure, match
-from .eval import (EMPTY_DOT, PRIMITIVES_WITH_CLOSURE_MATCHING, _T_F_DISTRIBUTIONS, EnvFrame, NotSupported, RError,
-                   ValuesCall, _AliasCall, _condition, _Literal, _Promise)
-from .values import MISSING, NULL, Lang, RVector, ShownCall, Sym, sym
+from .eval import (EMPTY_DOT, PRIMITIVES_WITH_CLOSURE_MATCHING, _T_F_DISTRIBUTIONS, Callback, EnvFrame, NotSupported,
+                   RError, ValuesCall, _AliasCall, _condition, _dot_index, _Exits, _Literal, _Promise)
+from .values import MISSING, NULL, HiddenCall, Lang, RClosure, RList, RVector, ShownCall, Sym, lgl, sym
 
 # (the builtins a named empty first argument may be replaced in, setNames(object = , 1:2, "a"): none dispatches on it or
 # counts its arguments, R 4.5.3: rill-tests/closures/test_6.R)
@@ -18,15 +19,84 @@ MATCH_EMPTY = {"log", "rep", "round", "signif"}
 # ---------------------------------------------------------------- arguments
 
 def deparse_args(call, idx, multiline):
-    """R's "(foo = 1, 5)": the actual arguments at idx, as the call wrote them."""
-    from .fmt import deparse, deparse_call_line
-    render = deparse if multiline else deparse_call_line
+    """R's "(foo = 1, 5)": the actual arguments at idx, as the call wrote them, but 2L as 2 (R 4.5.3)."""
+    from .deparse import deparse_lines
+    render = lambda e: "\n".join(deparse_lines(e, first_only=not multiline, text="call"))
     args = [(tag, MISSING if v is EMPTY_DOT else v) for tag, v in (call.args[i] for i in idx)]
     # (with an empty one among them, R 4.5.3 shows them as alist()'s: f <- function() 1; f(x = ) is
     # "unused argument (alist(x = ))")
     if any(v is MISSING for _, v in args):
         return "(" + render(Lang(sym("alist"), args)) + ")"
     return render(Lang(sym("f"), args))[1:]
+
+
+class Unused(RError):
+    """R's "unused argument" error: the actual arguments at unused, whose text show_unused() makes again with the
+    values of those that came through `...`."""
+
+    def __init__(self, call, unused, multiline):
+        RError.__init__(self, None, call)
+        self.unused = unused
+        self.show(deparse_args(call, unused, multiline))
+
+    def show(self, text):
+        self.message = "unused %s %s" % ("argument" if len(self.unused) == 1 else "arguments", text)
+        self.args = (self.message,)
+
+
+def show_unused(sess, err, args):
+    """An "unused argument" error (Unused) with the arguments that came through `...` forced, in order, and
+    shown by value (R 4.5.3: f <- function(...) toupper(...); f("a", sqrt(4)) is "unused argument (2)", and with
+    an unknown variable that one's error)."""
+    if any(isinstance(args[i][1], _Promise) for i in err.unused):
+        from .fmt import deparse_symbol
+        shown, alist = [], False
+        for tag, a in (args[i] for i in err.unused):
+            empty = a is MISSING or a is EMPTY_DOT
+            alist = alist or empty
+            text = "" if empty else _deparse_plain(sess.evaluate(a)) if isinstance(a, _Promise) else _deparse_one_line(a)
+            shown.append(text if tag is None else "%s = %s" % (deparse_symbol(tag), text))
+        err.show(("(alist(%s))" if alist else "(%s)") % ", ".join(shown))
+
+
+def _deparse_plain(v):
+    """A value as R's "unused argument" error shows one it has forced: its elements alone, on one line, with no
+    attributes, no L and a plain NA (R 4.5.3: 2L is 2, c(a = 1) is 1, a matrix 1:4)."""
+    from .fmt import deparse_constant, deparse_symbol
+    if v is NULL:
+        return "NULL"
+    if isinstance(v, RList):
+        return "list(" + ", ".join(_deparse_plain(e) for e in v.data) + ")"
+    if isinstance(v, RVector):
+        data = list(v.data)
+        n = len(data)
+        if not n:
+            return ("numeric" if v.type == "double" else v.type) + "(0)"
+        if v.type == "integer" and n > 1 and None not in data and data[1] - data[0] in (1, -1) and \
+                all(b - a == data[1] - data[0] for a, b in zip(data, data[1:])):
+            return "%d:%d" % (data[0], data[-1])
+        if v.type in ("logical", "integer", "double", "character") or v.type == "complex" and all(
+                e is not None and e == e for e in data):
+            parts = ["NA" if e is None else "%d" % e if v.type == "integer" else deparse_constant(RVector(v.type, [e]))
+                     for e in data]
+            return parts[0] if n == 1 else "c(" + ", ".join(parts) + ")"
+    if isinstance(v, Sym):
+        return deparse_symbol(v.name)
+    if isinstance(v, Lang):
+        def plain(e):
+            if isinstance(e, Lang):
+                return Lang(plain(e.fn), [(tag, plain(a)) for tag, a in e.args])
+            return "%d" % e.data[0] if isinstance(e, RVector) and e.type == "integer" and e.data[0] is not None else e
+        return _deparse_one_line(plain(v))
+    raise NotSupported("the error for an unused argument of this kind of value")
+
+
+def _deparse_one_line(e):
+    from .deparse import deparse_lines
+    lines = deparse_lines(e, cutoff=float("inf"))
+    if len(lines) != 1:
+        raise NotSupported("the error for an unused argument of several lines")
+    return lines[0]
 
 
 def _is_empty(v):
@@ -77,16 +147,28 @@ def named_empty(name, e, sig, args, plan):
 def on_exit(sess, call):
     given, plan = supplied(call.args, match(call, Closure("expr", "add", "after"), "on.exit"))
     args = {name: value for (_, value), name in zip(given, plan) if value is not MISSING}
-    if sess.frame is None:
+    # (the eval() running there, else the function: R 4.5.3, f <- function() { eval(quote(on.exit(cat("a")))); cat("b") }
+    # writes ab)
+    owner = sess.frame
+    if sess._in_eval():
+        from .evalenv import own_context
+        owner = own_context(sess)
+    if owner is None:
         sess.visible = False
         return NULL
     expr = args.get("expr", MISSING)
     add = _on_exit_flag((yield args["add"]), "add", call) if "add" in args else False
     after = _on_exit_flag((yield args["after"]), "lifo", call) if "after" in args else True
-    exits = sess.frame.exits
+    exits = owner.exits
+    if type(exits) is _Exits:
+        exits = owner.exits = list(exits)
     if not add:
         exits.clear()
-    if expr is not MISSING and expr is not NULL:
+    if expr is MISSING:
+        expr = NULL
+    # (on.exit(NULL) registers nothing; with add = TRUE a NULL is registered like any expression, alone too, as
+    # sys.on.exit() shows once there are others: { NULL; cat("a\n") }, R 4.5.3)
+    if expr is not NULL or add:
         exits.insert(len(exits) if after else 0, expr)
     sess.visible = False
     return NULL
@@ -123,7 +205,8 @@ def match_arg(sess, call):
     else:
         frame = sess.frame
         formal = args["arg"]
-        if frame is None or isinstance(frame, EnvFrame) or not isinstance(formal, Sym) or frame.left:
+        if frame is None or isinstance(frame, EnvFrame) or not isinstance(formal, Sym) or frame.left or \
+                sess._in_eval():
             raise NotSupported("match.arg() without choices outside a function's own formal")
         defaults = dict(frame.closure.definition.args[0][1].items)
         default = defaults.get(formal.name, MISSING)
@@ -183,18 +266,24 @@ def match_call(sess, call):
     if frame is None or isinstance(frame, EnvFrame):
         raise NotSupported("match.call() outside a function")
     written = frame.call
+    if isinstance(written, ShownCall) and isinstance(written.shown, HiddenCall):
+        raise NotSupported("match.call() of a call a builtin made")
     if not isinstance(written, ValuesCall) and any(isinstance(a, _Literal) for _, a in written.args):
         # (a builtin's call of the function: R shows its own code's expressions, lapply's FUN(x = X[[i]]),
-        # Map's dots[[1L]][[1L]], and do.call(quote = TRUE)'s base::quote(1), R 4.5.3; Rill makes no such call)
+        # Map's dots[[1L]][[1L]], R 4.5.3; Rill makes no such call)
         raise NotSupported("match.call() of a call a builtin made")
+    n = len(written.args)
+    # (the arguments' pairs as written, as expressions and in the formals' order, and the formal of each)
+    with mem.hold((3 * mem.PAIR_BYTES + 5 * mem.ELEMENT_BYTES["list"]) * n, n):
+        return _matched(frame, written)
+    yield
+
+
+def _matched(frame, written):
     if isinstance(written, ValuesCall):
         # (do.call()'s values are the call's own arguments, R 4.5.3: is.numeric(do.call("f", list(1))[[2]]) is
-        # TRUE; Rill shows a single plain value as R does, not yet a vector, a list or an attributed value)
-        for _, a in written.args:
-            if isinstance(a, _Literal) and not (isinstance(a.value, RVector) and len(a.value) == 1
-                                                and not a.value.attrs):
-                raise NotSupported("match.call() of do.call() with an argument other than a single plain value")
-        written = Lang(written.fn, [(tag, a.value if isinstance(a, _Literal) else a) for tag, a in written.args])
+        # TRUE)
+        written = Lang(written.fn, [(tag, a.written if isinstance(a, _Literal) else a) for tag, a in written.args])
     actuals = [(tag, a.expr if isinstance(a, _Promise) else a) for tag, a in written.args]
     if any(isinstance(a, Sym) and a.name == "..." for _, a in actuals) or frame.via_recall:
         raise NotSupported("match.call() of a call forwarding ...")
@@ -210,7 +299,6 @@ def match_call(sess, call):
             # f(x = 1, , 3))
             out.extend((f, a) for (_, a), p in zip(actuals, plan) if p == f and a is not MISSING)
     return Lang(written.fn, out)
-    yield
 
 
 def unbound(sess, var):
@@ -222,13 +310,15 @@ def unbound(sess, var):
     if isinstance(outer, EnvFrame) or outer is not None and any(
             k[0] == "closure" and k[1] is outer for konts2 in sess.stacks for k in konts2):
         err.call = outer.call
-    err.contextualized = err.call is None
+    err.callless = err.call is None
     return err
 
 
-# (typeof(), R 4.5.3, of the builtins that aren't what Session._r_closure() says)
-_TYPES = dict.fromkeys("log rep round signif Exec Tailcall quote".split(), "special") | {"interactive": "builtin"} | \
-    dict.fromkeys("bzfile fifo gzcon gzfile pipe stop unz url xzfile zstdfile".split(), "closure")
+# (typeof(), R 4.5.3, of the builtins that aren't what Session._r_closure() says: all 488 compared)
+_TYPES = dict.fromkeys("log rep round signif Exec Tailcall quote substitute expression call [ [[ $ [<- [[<- $<-".split(), "special") | \
+    {"interactive": "builtin"} | dict.fromkeys(
+        "bzfile fifo gzcon gzfile pipe stop unz url xzfile zstdfile alist colnames<- rownames<- row.names<- sink setwd dir.create "
+        "file.rename help ? example demo help.start help.search".split(), "closure")
 
 
 def locked(sess, err, call, var, getter):
@@ -240,5 +330,83 @@ def locked(sess, err, call, var, getter):
         return RError("names() applied to a non-vector", call)
     if getter not in ("[", "[[", "$") or not (var[0].isalpha() or var[0] == "."):
         return NotSupported("%s<- of a function" % getter)
-    kind = _TYPES.get(var) or ("closure" if sess._r_closure(var) else "builtin")
-    return RError("object of type '%s' is not subsettable" % kind, call)
+    return RError("object of type '%s' is not subsettable" % _type(sess, var), call)
+
+
+def _type(sess, name):
+    return _TYPES.get(name) or ("closure" if sess._r_closure(name) else "builtin")
+
+
+def not_subsettable(sess, f, call):
+    """The error of f[i], f[[i]] or f$a for a function f (R 4.5.3, rill-tests/lang/test_8.R)."""
+    return RError("object of type '%s' is not subsettable" % (f.type if isinstance(f, RClosure) else _type(sess, f.name)), call)
+
+
+def closure_special(sess, name, call, konts):
+    """The next step of a call the evaluator runs itself: ifelse(), Recall(), match.arg(), match.call(), on.exit(),
+    missing()."""
+    if name == "ifelse":
+        from .apply import ifelse
+        # (a closure in R: its arguments' errors and call-less warnings are under its call, R 4.5.3)
+        return sess._resume(Callback(ifelse(sess, call), frame_call=getattr(call, "written", call),
+                                     frame_names=("ifelse",)), None, konts)
+    if name == "Recall":
+        if sess._in_eval():
+            err = RError("'Recall' called from outside a closure", call)
+            err.frames = ["Recall"]
+            raise err
+        if isinstance(sess.frame, EnvFrame):
+            # (local()'s environment: R's error at top level, R 4.5.3, under Recall on the "Calls:" line; inside
+            # a function, R's Recall finds that function, which Rill doesn't)
+            if any(k[0] in ("closure", "closure_exit") for konts_ in sess.stacks for k in konts_):
+                raise NotSupported("Recall() in local() inside a function")
+            err = RError("'Recall' called from outside a closure", call)
+            err.frames = ["Recall"]
+            raise err
+        if sess.frame is None:
+            raise RError("'Recall' called from outside a closure", call)
+        frame = sess.frame
+        if frame.left:
+            raise NotSupported("Recall() in an argument of Tailcall() or Exec()")
+        return sess._enter_closure(frame.closure, frame.call, konts, recall=call)
+    if name == "match.arg":
+        # (a closure in R: an error or call-less warning while its arguments are forced names its call)
+        return sess._resume(Callback(match_arg(sess, call), frame_call=call, frame_names=("match.arg",)), None,
+                            konts)
+    if name == "match.call":
+        if sess.frame is not None and sess.frame.left:
+            raise NotSupported("match.call() in an argument of Tailcall() or Exec()")
+        return sess._resume(Callback(match_call(sess, call)), None, konts)
+    if name == "on.exit":
+        if isinstance(sess.frame, EnvFrame) and not sess._in_eval():
+            # (R runs it when local()'s eval() ends; Rill keeps exit expressions for functions only)
+            raise NotSupported("on.exit() in local()")
+        return sess._resume(Callback(on_exit(sess, call), preserve_visibility=True), None, konts)
+    args = call.args
+    if len(args) != 1:
+        raise RError("%d arguments passed to 'missing' which requires 1" % len(args), call)
+    arg = args[0][1]
+    if isinstance(arg, RVector) and arg.type == "character" and len(arg) == 1 and arg.data[0] is not None:
+        arg = sym(arg.data[0])
+    if not isinstance(arg, Sym):
+        raise RError("invalid use of 'missing'", call)
+    frame = sess.frame
+    if frame is None and arg.name in sess.globals:
+        # (R 4.5.3: x <- 1; missing(x) is FALSE, and TRUE where x is the empty symbol)
+        if isinstance(sess.globals[arg.name], _Promise):
+            raise NotSupported("missing() of a delayed assignment")
+        sess.depth -= 1
+        sess.visible = True
+        return "return", None, lgl([sess.globals[arg.name] is MISSING])
+    if frame is None:
+        from .deparse import deparse_call_line
+        raise RError("'%s' did not find an argument" % deparse_call_line(call))
+    if isinstance(frame, EnvFrame) and arg.name not in frame.bindings and sess._in_eval():
+        from .deparse import deparse_call_line
+        raise RError("'%s' did not find an argument" % deparse_call_line(call))
+    if arg.name not in frame.bindings and not (frame.dots is not None and
+                                              (arg.name == "..." or _dot_index(arg.name) is not None)):
+        raise RError("'missing' can only be used for arguments", call)
+    sess.depth -= 1
+    sess.visible = True
+    return "return", None, lgl([sess._is_missing(arg.name, frame)])
