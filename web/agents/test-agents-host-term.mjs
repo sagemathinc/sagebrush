@@ -256,16 +256,31 @@ try {
   await line("echo st=$KEPT.");
   ok("HT-back-same", await has(/^st=present\./m), "…the same one", await ev(text));
   await reload();
-  // (offered once the host is connected again)
-  for (let i = 0; i < 30 && !(await ev(`!!${here1}`)); i++) {
-    await ev(`(${row}?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 100, clientY: 300 })), true)`);
-    await sleep(400);
-  }
-  await press(`(${here1}.closest('button') ?? ${here1})`);
+  const terminalHere = async () => {
+    // (offered once the host is connected again)
+    for (let i = 0; i < 30 && !(await ev(`!!${here1}`)); i++) {
+      await ev(`(${row}?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 100, clientY: 300 })), true)`);
+      await sleep(400);
+    }
+    await press(`(${here1}.closest('button') ?? ${here1})`);
+  };
+  await terminalHere();
   await until(`!!${D}?.querySelector('.ht-body')`, 15000);
   await has(/^st=present\./m);
   await line("echo again=$KEPT.");
   ok("HT-back-menu", await has(/^again=present\./m) && H.terms.list({ key: "" }).filter((t) => t.kind === "folder").length === 1, "…and Terminal here on that folder finds it, starting no other", await ev(text));
+  await press(`document.querySelector('.ht-open')`);
+  await until(`${D}.querySelectorAll('.ht-tab').length === 2`);
+  await press(`[...${D}.querySelectorAll('.ht-tab')].find((x) => x.textContent === "proj")`);
+  // (one that ended while the page was being loaded again: its last output and its end, not another in its place)
+  await line("exec sh -c 'sleep 1.5; echo final=$((6*7)); exit 7'");
+  await sleep(300);
+  await reload();
+  for (let i = 0; i < 100 && H.terms.list({ key: "" }).some((t) => t.kind === "folder"); i++) await sleep(50);
+  await terminalHere();
+  ok("HT-back-ended", await has(/^final=42/m, 15000) && await seen(`/The shell ended \\(7\\)/.test(${said})`), "a folder's shell that ended during a reload: Terminal here shows the last of its output, and how it ended", [await ev(text), await ev(said)]);
+  await press(btn("New shell", D));
+  ok("HT-back-new", await has(/^\$/m) && !/final/.test(await ev(text)) && (await ev(said)) === "", "…and New shell starts one there", await ev(text));
   await press(`document.querySelector('.ht-open')`);
   await until(`${D}.querySelectorAll('.ht-tab').length === 2`);
   await press(`[...${D}.querySelectorAll('.ht-tab')].find((x) => x.textContent === "proj")`);
@@ -323,6 +338,14 @@ try {
   await has(/^\$/m, 10000);
   await sleep(500);
   ok("HT-not-typed", !/important/.test(await ev(text)), "what was typed for it isn't typed into the new one", await ev(text));
+
+  // ---- it ended while hidden: one press shows a new one
+  await line("sleep 0.4; exit");
+  await press(`${D}.querySelector('.ht-hide')`);
+  for (let i = 0; i < 100 && H.terms.list({ key: "" }).length; i++) await sleep(50);
+  await sleep(300);
+  await press(`document.querySelector('.ht-open')`);
+  ok("HT-hidden-end", await seen(`!${D}.hidden && ${D}.querySelectorAll('.ht-tab').length === 1`, 5000) && await has(/^\$/m) && await ev(`document.activeElement === ${D}.querySelector('.ht-body:not([hidden]) textarea')`), "the shell ended while hidden: one press shows a new one, with the keyboard", await ev(`${D}.innerText`));
 
   // ---- a host without a terminal
   ok("HT-old-paired", await pairWith(OLD), "a second host is paired: an older one");

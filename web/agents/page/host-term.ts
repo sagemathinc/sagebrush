@@ -93,8 +93,9 @@ class Session {
   private sentOpen = false;
   private unsure = false;
   private off: () => void;
-  /** `back`: one of this tab's own from before a reload: joined if it still runs; `quiet`: and else just gone. */
-  constructor(readonly record: HostRecord, private link: HostLink, readonly what: What, readonly name: string, private changed: () => void, private done?: () => void, back?: string, private quiet?: () => void) {
+  /** `back`: one of this tab's own from before a reload: joined while the host has it, also ended, for the last of its
+   *  output; else opened anew, or, with `quiet`, just gone. */
+  constructor(readonly record: HostRecord, private link: HostLink, readonly what: What, readonly name: string, private changed: () => void, private done?: () => void, private back?: string, private quiet?: () => void) {
     this.id = what.folder !== undefined || what.signIn ? back ?? `t${rid()}` : "main";
     if (!this.shell) keep((l) => [...l.filter((x) => x.id !== this.id), { host: record.id, id: this.id, name, what }]);
     const note = (m: string, p: unknown) => this.told(m, p as Record<string, unknown>), state = () => this.linkChanged();
@@ -151,8 +152,9 @@ class Session {
   private async join(c: HostClient) {
     if (this.opening) return;
     this.opening = true;
-    const r = this.run ? await c.call("term.attach", { id: this.id, have: this.have, run: this.run }, ANSWER_MS)
-      : this.quiet ? await c.call("term.attach", { id: this.id, have: 0 }, ANSWER_MS) : await this.start(c, this.size());
+    let r = this.run ? await c.call("term.attach", { id: this.id, have: this.have, run: this.run }, ANSWER_MS)
+      : this.back ? await c.call("term.attach", { id: this.id, have: 0 }, ANSWER_MS) : await this.start(c, this.size());
+    if (!this.run && this.back && !this.quiet && !this.over && reasonOf(r) === "gone") { this.back = undefined; r = await this.start(c, this.size()); }
     this.opening = false;
     if (this.over) return;
     if (this.client !== c) { if (this.link.client) { this.client = null; this.linkChanged(); } return; }
@@ -396,7 +398,7 @@ function makeDock() {
       // (opened twice while it loaded)
       const now = main ? sessions.find((s) => s.shell && s.record.id === record.id) : undefined;
       if (now && !now.over) { show(now); return; }
-      if (now) remove(now);
+      if (now) { remove(now); root.hidden = false; }
       const two = (ourHosts()?.length ?? 1) > 1;
       // (from before a reload: this same one, and the others of this tab's on that host beside it)
       const mine = kept().filter((x) => x.host === record.id && !sessions.some((s) => s.key === x.id)), back = main ? undefined : mine.find((x) => same(x.what, what));
@@ -420,7 +422,11 @@ export function openShellIn(place: string, path: string) {
 }
 
 if (typeof window !== "undefined" && uiNext()) {
-  hooks.hostSignIn = (host, which, done) => void theDock().open(host, { signIn: which }, `Sign in: ${which.id}`, done);
+  hooks.hostSignIn = (host, which, done) => {
+    // (pressed in the host's page, a dialog in front of all else: the terminal would open behind it)
+    for (const d of document.querySelectorAll<HTMLDialogElement>("dialog.host-page-dlg[open]")) d.close();
+    void theDock().open(host, { signIn: which }, `Sign in: ${which.id}`, done);
+  };
   // (in a host chat's header: its host's shell, shown or hidden)
   hooks.start.push(({ headerTools }) => {
     const b = el("button", { type: "button", className: "ghost ht-open", hidden: true }, icon());
