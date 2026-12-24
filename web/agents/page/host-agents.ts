@@ -697,15 +697,18 @@ function settings(chat: string, begun?: Choice, no = "", may: May = {}) {
     // (what its model may do, first: refused, nothing at all is changed)
     if (c.agent === "open" && Object.keys(may).length) {
       ok.disabled = true;
+      // (as it was at Save: nothing in it is another choice until the answer is there)
+      body.inert = true;
       const r = await saveMay({ call: l.call, host: l.record.name, open: l.open, id: c.model!, may });
-      ok.disabled = false;
+      ok.disabled = body.inert = false;
       if (!r.no) may = {};
       if (r.model || r.no) done(r);
+      if (!d.isConnected && r.model) toast(`${l.record.name} had saved what ${r.model.name} may do before you closed this.`, 5000);
       if (r.no || !d.isConnected) return;
     }
     if (dr && drafts.has(id)) { dr.choice = c; keepDrafts(); const all = readJson<Record<string, Choice>>(LAST, {}); all[dr.host] = c; writeJson(LAST, all); d.close(); redraw(); return; }
     const change = { ...(c.agent !== now.agent ? { agent: c.agent } : {}), ...(c.agent !== now.agent || (c.model ?? "") !== (now.model ?? "") ? { model: c.model ?? "" } : {}), ...(c.agent !== now.agent || (c.effort ?? "") !== (now.effort ?? "") ? { effort: c.effort ?? "" } : {}) };
-    if (Object.keys(change).length) { ok.disabled = true; const e = (await ensure(l)) ? await l.chats.set(nowId(id), change) : ""; if (e !== null) { ok.disabled = false; if (e) say(e); return; } }
+    if (Object.keys(change).length) { ok.disabled = body.inert = true; const e = (await ensure(l)) ? await l.chats.set(nowId(id), change) : ""; if (e !== null) { ok.disabled = body.inert = false; if (e) say(e); return; } }
     d.close(); redraw();
   };
   d.append(body, el("div", { className: "row" }, el("button", { type: "button", textContent: `About ${l.record.name}`, onclick: () => { d.close(); panel(l.record.id); } }), el("button", { type: "button", textContent: "Cancel", onclick: () => d.close() }), ok));

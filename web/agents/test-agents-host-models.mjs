@@ -270,6 +270,13 @@ try {
   await button("Save");
   const inView = `(() => { const e = document.querySelector("dialog.host-chat-dlg .hcs-no"); if (!e) return false; const r = e.getBoundingClientRect(), x = document.elementFromPoint(r.x + 20, r.y + r.height / 2); return e.contains(x) && /the disk is full/.test(e.innerText); })()`;
   ok("O-refused", await seen(`${inView} && document.querySelector(${JSON.stringify(box("ghReads"))})?.checked && !!document.querySelector("dialog.host-chat-dlg .hcs-new")`) && models().find((m) => m.id === om).ghReads === false, "a change it refuses: said where it can be read, on a phone too, and the tick stays, not saved", await text(S)); await shot("models-refused", 390, 780, true); await wide(); delete before["models.set"];
+  // (Save waits for its answer: nothing here is another choice meanwhile. None comes: not said to be not saved)
+  let answer; before["models.set"] = () => new Promise((r) => (answer = r));
+  await button("Save"); await seen(`!!document.querySelector("dialog.host-chat-dlg .hcs")?.inert`, 3000);
+  const was = await checked("run"); await mouse(box("run")); await sleep(200);
+  ok("O-save-waits", !!answer && await ev(`!!document.querySelector("dialog.host-chat-dlg .hcs")?.inert`) && await checked("run") === was, "while Save waits, its switches and lists do nothing", [was, await checked("run")]);
+  answer?.({}); delete before["models.set"];
+  ok("O-no-answer", await has(S + ".hcs-no", /^No answer from lab box: it may have done it, or not\.$/) && await ev(`!document.querySelector("dialog.host-chat-dlg .hcs").inert`), "no answer: said as that, and they work again", await text(S));
   await button("Cancel");
 
   // (the chat's own model removed elsewhere: Save changes nothing, and another is never put in its place)

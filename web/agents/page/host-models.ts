@@ -31,7 +31,7 @@ export async function addModel(call: Call, host: string, gone: AbortSignal): Pro
   if (!m || gone.aborted) return null;
   const r = await call("models.add", { provider: m.provider, model: m.model, name: m.name, ...(m.base ? { base: m.base } : {}), ...(m._key ? { key: m._key } : {}), ...(m.allowCollection ? { allowCollection: true } : {}) });
   const id = (r.result as { model?: { id?: string } } | undefined)?.model?.id;
-  return id ? { id } : { no: `Not added: ${why(r, host)}` };
+  return id ? { id } : { no: r.error ? `Not added: ${why(r, host)}` : why(r, host) };
 }
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -57,7 +57,8 @@ export async function saveMay(o: { call: Call; host: string; open: OpenModels | 
   const m = o.open?.models.find((x) => x.id === o.id), set = m ? changed(m, o.may) : o.may;
   if (!Object.keys(set).length) return {};
   const r = await o.call("models.set", { id: o.id, ...set }), model = (r.result as { model?: HostModel } | undefined)?.model;
-  return model ? { model } : { no: `Not saved: ${why(r, o.host)}` };
+  // (no answer: nobody here knows, so it isn't said to be not saved)
+  return model ? { model } : { no: r.error ? `Not saved: ${why(r, o.host)}` : why(r, o.host) };
 }
 /** What came of something changed there: the model as the computer says it is now, one gone, or why not. */
 export type Done = { at?: string; model?: HostModel; gone?: string; no?: string };
