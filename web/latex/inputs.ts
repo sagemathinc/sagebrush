@@ -114,7 +114,7 @@ export function renderInputs<R extends { cites?: Cited }>(make: (cited?: Cited) 
 /** The keys a .bbl is made for from a render's: its own, or, when it cited more different keys than the render records
  * (render.mjs CITE_KEYS, a problem said), every entry, as \nocite{*}: none cited is left out. */
 export function citesWanted(c: Cited | undefined): Cited | undefined {
-  return c?.over ? { all: true, keys: c.keys, bst: c.bst } : c;
+  return c?.over ? { all: true, keys: c.keys, bst: c.bst, ...(c.all ? { allAt: c.allAt } : {}) } : c;
 }
 
 // (a .sty beside the .tex is read as any included file, within the byte bounds, but outside the count of included files:

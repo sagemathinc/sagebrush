@@ -995,17 +995,30 @@ export class Machine extends CoreMachine {
     // in the document, read at once. The hook is one token list: bounded as one (limits.tokenList), its copy charged and
     // reserved before it replaces the one before, which a refusal leaves as it was (the correctness review, #631 LATEX631-HOOK-1): so its
     // memory is checked first, setS's own 64 bytes included
-    P.prim("AtBeginDocument", function () {
+    const hook = (cs) => function () {
       const a = this.readArgRaw();
-      if (this.getS("sb:indoc")) { this.pushList(a); return; }
-      const h = this.getS("m:sb@bdhook"), old = h ? h.body : [], n = old.length + a.length;
+      if (cs === "sb@bdhook" && this.getS("sb:indoc")) { this.pushList(a); return; }
+      const h = this.getS("m:" + cs), old = h ? h.body : [], n = old.length + a.length;
       if (n > this.limits.tokenList) throw new BoundError("E-BOUND-TOKENS");
       if (this.memBytes + n * 4 + 128 > this.limits.memBytes) throw new BoundError("E-BOUND-MEMORY");
       this.charge(n); this.reserve(n * 4 + 64);
-      this.defineMacro("sb@bdhook", meaning("macro", { pre: [], delims: [], body: old.concat(a), long: true, prot: false }), true);
+      this.defineMacro(cs, meaning("macro", { pre: [], delims: [], body: old.concat(a), long: true, prot: false }), true);
+    }, atBegin = hook("sb@bdhook");
+    P.prim("AtBeginDocument", atBegin);
+    // (\AtEndDocument: the same, read at \end{document})
+    P.prim("AtEndDocument", hook("sb@edhook"));
+    // (\bibliographystyle in the preamble runs at \begin{document}, as LaTeX's does: its macros as they are then; not in a
+    //  group there, a \title's or a hook's argument, which only runs if that is printed. Its argument in braces, whatever
+    //  it was: \bibliographystyle\sty)
+    P.prim("sb@bst", function () { const a = this.readArgRaw(); this.emit(this.csTok("bibliographystyle")); this.pushList([mkChar(CAT.BGROUP, 123), ...a, mkChar(CAT.EGROUP, 125)]); });
+    P.prim("bibliographystyle", function () {
+      const o = mkChar(CAT.BGROUP, 123), c = mkChar(CAT.EGROUP, 125), l = [this.csTok("sb@bst"), o, ...this.readArgRaw(), c];
+      if (this.getS("sb:indoc") || this.groups.length) { this.pushList(l); return; }
+      this.pushList([o, ...l, c]); atBegin.call(this);
     });
     P.prim("end", function (t) {
-      const raw = this.toks2str(this.readArgShortRaw()), env = raw.trim();
+      const raw = this.toks2str(this.readArgShortRaw()), env = raw.trim(), late = env === "document" && this.getS("m:sb@edhook")?.body;
+      if (late?.length) { this.defineMacro("sb@edhook", meaning("macro", { pre: [], delims: [], body: [], long: true, prot: false }), true); this.pushArg(raw); this.back(t); this.pushList(late); return; }
       if (env === "columns" && this.groups[this.groups.length - 1]?.kind === "sbcol") this.endGroup("sbcol");
       // (the last cell; closed by another environment's name too, a mistake the text goes on after, but not by a user's
       //  environment, whose end code closes the table itself)
