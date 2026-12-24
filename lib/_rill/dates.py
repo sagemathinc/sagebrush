@@ -61,6 +61,13 @@ def cells(col, opts):
 
 def print_args(call, args):
     """print()'s arguments for a Date (print.Date): digits, max, and a TRUE or FALSE quote; nothing else yet."""
+    if has_class(args[0][1], "summaryDefault"):
+        # (its second formal is digits; it prints quoted and takes no quote =: "cx1-date-print-arguments")
+        if any(name == "quote" for name, _ in args):
+            raise RError('formal argument "quote" matched by multiple actual arguments', PLAIN)
+        if any(name not in ("x", "digits", "max", "width") for name, _ in args):
+            raise NotSupported("print() of a Date's summary with additional arguments")
+        return args
     if len(args) == len(call.args):
         # (print.Date's second formal is max: print(d, 2) shows two dates, R 4.5.3)
         if sum(tag is None for tag, _ in call.args) > 2:
@@ -79,21 +86,25 @@ def print_args(call, args):
 def print_time(sess, v, opts, limit, digits, quote):
     """Print Dates, time differences or Julian days.  R 4.5.3 prints the first max.print and a line counting the rest:
     Dates and matrices beyond max.print, a vector of differences or Julian days beyond one more, as numbers are."""
-    if len(v.data) > limit + (0 if has_class(v, "Date") or "dim" in v.attrs else 1):
-        if has_class(v, "summaryDefault") or not has_class(v, "Date") and ("dim" in v.attrs or not has_class(v, "difftime")):
+    if has_class(v, "summaryDefault"):
+        if has_class(v, "Date"):
+            from .stats import print_date_summary
+            print_date_summary(sess, v, opts, limit)
+        else:
+            print_summary(sess, v, digits, limit, opts.width)
+    elif len(v.data) > limit + (0 if has_class(v, "Date") or "dim" in v.attrs else 1):
+        if not has_class(v, "Date") and ("dim" in v.attrs or not has_class(v, "difftime")):
             raise NotSupported("printing time differences longer than max.print")
         print_prefix(sess, v, opts, limit, quote)
-    elif has_class(v, "summaryDefault") and "units" in v.attrs:
-        print_summary(sess, v, digits)
     else:
         print_value(v, sess.write_out, opts, quote)
 
 
-def print_summary(sess, x, digits):
+def print_summary(sess, x, digits, limit=None, width=None):
     """summary() of a time difference: its unit, then the numbers as a numeric summary's (R 4.5.3)."""
     from .stats import print_summary_default
     sess.write_out("Time differences in %s\n" % x.attrs["units"].data[0])
-    print_summary_default(sess, _unclassed(x), digits)
+    print_summary_default(sess, _unclassed(x), digits, limit, width)
 
 
 def numbers(x):
@@ -583,6 +594,11 @@ def calendar_name(sess, call, args):
     x = _arg(args, "x")
     if not _is_date(x):
         raise NotSupported(call.fn.name + "() of a non-Date value")
+    if has_class(x, "summaryDefault"):
+        # (the days themselves, the name's pattern read as digits: "cx1-date-format")
+        sess.warn("NAs introduced by coercion", PLAIN)
+        from .stats import date_strings
+        return date_strings(sess, x)
     short = vecops._flag(_arg(args, "abbreviate"), "abbreviate", call)
     code = ("%b" if short else "%B") if call.fn.name == "months" else ("%a" if short else "%A")
     return _formatted(x, (code,))

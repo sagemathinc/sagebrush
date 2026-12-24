@@ -1,0 +1,67 @@
+{
+ "cases": [
+  {
+   "id": "sum-factor-maxsum-default-edge",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 100\n[1] 100\n[1] \"99\"      \"(Other)\"\n[1] 100\n[1] 100\n"
+  },
+  {
+   "id": "sum-frame-maxsum-default-edge",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7 1\n[1] 7 1\n       f    \n 1      :1  \n 2      :1  \n 3      :1  \n 4      :1  \n 5      :1  \n 6      :1  \n (Other):2  \n"
+  },
+  {
+   "id": "sum-default-digits-last-bits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  59095623.409999996  61763917.632500000  96369649.540000021\n[4] 262092217.022499979 296697948.930000007 796533945.600000024\n[1]  59095623.409999996  61763917.632500000  96369649.540000007\n[4] 262092217.022500008 296697948.930000007 796533945.600000024\n"
+  },
+  {
+   "id": "sum-factor-codes-one-and-a-half",
+   "status": 0,
+   "stderr": "Warning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"/\" \n",
+   "stdout": "a b c \n3 0 0 \n"
+  },
+  {
+   "id": "sum-digits-floor-three",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   1.23   20.37   39.51   39.51   58.65   77.79 \n       x        \n Min.   : 1.23  \n 1st Qu.:20.37  \n Median :39.51  \n Mean   :39.51  \n 3rd Qu.:58.65  \n Max.   :77.79  \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   1.23   20.37   39.51   39.51   58.65   77.79 \n       x        \n Min.   : 1.23  \n 1st Qu.:20.37  \n Median :39.51  \n Mean   :39.51  \n 3rd Qu.:58.65  \n Max.   :77.79  \n"
+  },
+  {
+   "id": "sum-frame-date-digits-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       d             \n Min.   :2024-01-01  \n 1st Qu.:2024-01-01  \n Median :2024-01-02  \n Mean   :2024-01-02  \n 3rd Qu.:2024-01-02  \n Max.   :2024-01-03  \n"
+  },
+  {
+   "id": "sum-frame-print-max-widths",
+   "status": 0,
+   "stderr": "",
+   "stdout": "            a           b       \n u           :1   Min.   :1.00  \n [ reached 'max' / getOption(\"max.print\") -- omitted 5 rows ]\n"
+  },
+  {
+   "id": "sum-frame-na-level",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  f    \n a :2  \n NA:1  \n   a <NA> \n   2    1 \n"
+  },
+  {
+   "id": "sum-frame-negative-maxsum",
+   "status": 0,
+   "stderr": "",
+   "stdout": "only 0's may be mixed with negative subscripts \n      c (Other) \n      1       2 \n"
+  },
+  {
+   "id": "sum-frame-print-max-widths-changed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       a              b       \n Min.   :1.00   Min.   :1.00  \n [ reached 'max' / getOption(\"max.print\") -- omitted 5 rows ]\n"
+  }
+ ],
+ "file": "rill-tests/stats/test_906.R",
+ "format": "rill-out",
+ "v": 1
+}

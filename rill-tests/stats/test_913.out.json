@@ -1,0 +1,199 @@
+{
+ "cases": [
+  {
+   "id": "cx1-date-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "        Min.      1st Qu.       Median         Mean      3rd Qu.         Max. \n\"2024-01-01\" \"2024-01-08\" \"2024-01-16\" \"2024-01-16\" \"2024-01-24\" \"2024-02-01\" \n        NA's \n         \"1\" \n[1] 1\n[1] 6\n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.    NA's \n     NA      NA      NA   \"NaN\"      NA      NA     \"2\" \n"
+  },
+  {
+   "id": "cx1-date-complex",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] \"Length\" \"Class\"  \"Mode\"  \n[1] \"character\"\n      Length        Class         Mode \n\"1970-01-02\"           NA           NA \n      Length        Class         Mode \n\"1970-01-03\"           NA           NA \n"
+  },
+  {
+   "id": "cx1-date-format",
+   "status": 0,
+   "stderr": "",
+   "stdout": "        Min.      1st Qu.       Median         Mean      3rd Qu.         Max. \n\"1970-01-01\" \"1970-01-02\" \"1970-01-03\" \"1970-01-03\" \"1970-01-04\" \"1970-01-06\" \n        NA's \n         \"1\" \n        Min.      1st Qu.       Median         Mean      3rd Qu.         Max. \n\"1970-01-01\" \"1970-01-02\" \"1970-01-03\" \"1970-01-03\" \"1970-01-04\" \"1970-01-06\" \n        NA's \n         \"1\" \n        Min.      1st Qu.       Median         Mean      3rd Qu.         Max. \n\"1970-01-01\" \"1970-01-02\" \"1970-01-03\" \"1970-01-03\" \"1970-01-04\" \"1970-01-06\" \n        NA's \n         \"1\" \n"
+  },
+  {
+   "id": "cx1-date-print-max",
+   "status": 0,
+   "stderr": "",
+   "stdout": "        Min.      1st Qu.       Median         Mean      3rd Qu. \n\"1970-01-02\" \"1970-01-04\" \"1970-01-06\" \"1970-01-06\" \"1970-01-08\" \n [ reached 'max' / getOption(\"max.print\") -- omitted 2 entries ]\n        Min.      1st Qu.       Median         Mean      3rd Qu.         Max. \n\"1970-01-02\" \"1970-01-04\" \"1970-01-06\" \"1970-01-06\" \"1970-01-08\" \"1970-01-10\" \n        NA's \n         \"1\" \n        Min.      1st Qu.       Median         Mean \n\"1970-01-02\" \"1970-01-04\" \"1970-01-06\" \"1970-01-06\" \n [ reached 'max' / getOption(\"max.print\") -- omitted 2 entries ]\n"
+  },
+  {
+   "id": "cx1-date-print-arguments",
+   "status": 0,
+   "stderr": "",
+   "stdout": "        Min.      1st Qu.       Median         Mean      3rd Qu.         Max. \n\"1970-01-02\" \"1970-01-04\" \"1970-01-06\" \"1970-01-06\" \"1970-01-08\" \"1970-01-10\" \n        Min.      1st Qu. \n\"1970-01-02\" \"1970-01-04\" \n      Median         Mean \n\"1970-01-06\" \"1970-01-06\" \n     3rd Qu.         Max. \n\"1970-01-08\" \"1970-01-10\" \n        Min.      1st Qu.       Median         Mean      3rd Qu.         Max. \n\"1970-01-02\" \"1970-01-04\" \"1970-01-06\" \"1970-01-06\" \"1970-01-08\" \"1970-01-10\" \nformal argument \"quote\" matched by multiple actual arguments \n"
+  },
+  {
+   "id": "cx1-digits-nan",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.    NA's \n    NaN     NaN     NaN     NaN     NaN     NaN       1 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.    NA's \n   TRUE    TRUE    TRUE    TRUE    TRUE    TRUE   FALSE \n[1] FALSE  TRUE FALSE FALSE  TRUE FALSE\n"
+  },
+  {
+   "id": "cx1-digits-sixteen",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.3333333\n     Min.   1st Qu.    Median      Mean   3rd Qu.      Max. \n0.000e+00 0.000e+00 0.000e+00 1.111e+09 1.667e+09 3.333e+09 \n[1]     1.70  3087.65  6173.60  6173.60  9259.55 12345.50\n"
+  },
+  {
+   "id": "cx1-digits-largest",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  1.000000e+00 4.494233e+307 8.988466e+307 8.988466e+307 1.348270e+308\n[6] 1.797693e+308\n"
+  },
+  {
+   "id": "cx1-digits-many",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7\n[1] \"Min.\"    \"1st Qu.\" \"Median\"  \"Mean\"    \"3rd Qu.\" \"Max.\"    NA       \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.    <NA> \n    1.0     1.5     2.0     2.0     2.5     3.0     1.0 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.    <NA>    <NA>    NA's \n  1.000   1.500   1.790   1.790   2.068   2.346   1.234   1.512       1 \n"
+  },
+  {
+   "id": "cx1-digits-kinds",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    1.2     2.3     3.5     3.5     4.6     5.7 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    1.2     2.3     3.5     3.5     4.6     5.7 \nnon-numeric argument to mathematical function \nnon-numeric argument to mathematical function \nnon-numeric argument to mathematical function \nnon-numeric argument to mathematical function \ninvalid second argument of length 0 \ninvalid second argument of length 0 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n  \"1.2\"   \"2.3\"   \"3.5\"   \"3.5\"   \"4.6\"   \"5.7\" \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n \"1.23\"  \"2.35\"  \"3.46\"  \"3.46\"  \"4.57\"  \"5.68\" \n"
+  },
+  {
+   "id": "cx1-print-digits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "invalid 'digits' \ninvalid value 0 for 'digits' argument \ninvalid value -2147483648 for 'digits' argument \ninvalid value 23 for 'digits' argument \ninvalid value -2147483648 for 'digits' argument \nnon-numeric argument to binary operator \ninvalid 'type' (complex) of argument \nnon-numeric argument to binary operator \ninvalid 'digits' \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    1.0     3.2     5.5     5.5     7.8    10.0 \n"
+  },
+  {
+   "id": "cx1-print-digits-text",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Length     Class      Mode \n        1 character character \ninvalid value 0 for 'digits' argument \n   Length     Class      Mode \n        1 character character \nTime differences in mins\ninvalid value 23 for 'digits' argument \ninvalid value 0 for 'digits' argument \n"
+  },
+  {
+   "id": "cx1-print-width",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median \n   1.00    3.25    5.50 \n   Mean 3rd Qu.    Max. \n   5.50    7.75   10.00 \n   Length     Class \n        1 character \n     Mode \ncharacter \nTime differences in mins\n   Min. 1st Qu.  Median \n   1.00    1.25    1.50 \n   Mean 3rd Qu.    Max. \n   1.50    1.75    2.00 \n"
+  },
+  {
+   "id": "cx1-print-max-text",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Length \n     2 \n [ reached 'max' / getOption(\"max.print\") -- omitted 2 entries ]\nTime differences in mins\n   Min. 1st Qu.  Median    Mean 3rd Qu. \n   1.00    1.25    1.50    1.50    1.75 \n [ reached 'max' / getOption(\"max.print\") -- omitted 2 entries ]\n"
+  },
+  {
+   "id": "cx1-factor-name-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  TRUE FALSE FALSE\n   <NA>       a (Other) \n     NA       1       0 \n       v     \n NA     :NA  \n a      : 1  \n (Other): 0  \n[1] FALSE FALSE FALSE\n"
+  },
+  {
+   "id": "cx1-maxsum-text",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      1       2 (Other) \n      1       1      NA \n      1 (Other) \n      1       2 \n [1] \"1\"       \"2\"       \"3\"       \"4\"       \"5\"       \"6\"       \"7\"      \n [8] \"8\"       \"9\"       \"10\"      \"11\"      \"(Other)\"\n"
+  },
+  {
+   "id": "cx1-maxsum-kinds",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b c \n1 1 1 \nNA/NaN argument \nmissing value where TRUE/FALSE needed \nargument is of length zero \nthe condition has length > 1 \nmissing value where TRUE/FALSE needed \nnon-numeric argument to binary operator \nnon-numeric argument to binary operator \nnon-numeric argument to binary operator \nmissing value where TRUE/FALSE needed \n"
+  },
+  {
+   "id": "cx1-frame-date-digits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       d             \n Min.   :1970-01-01  \n 1st Qu.:1970-01-01  \n Median :1970-01-01  \n Mean   :1970-01-01  \n 3rd Qu.:1970-01-01  \n Max.   :1970-01-02  \n       d             \n Min.   :1970-01-01  \n 1st Qu.:1970-01-01  \n Median :1970-01-01  \n Mean   :1970-01-01  \n 3rd Qu.:1970-01-01  \n Max.   :1970-01-02  \n'length = 2' in coercion to 'logical(1)' \ninvalid value -2147483648 for 'digits' argument \ninvalid value -2147483648 for 'digits' argument \n"
+  },
+  {
+   "id": "cx1-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6 2\n       V1            V2     \n Min.   :1.0   Min.   :4.0  \n 1st Qu.:1.5   1st Qu.:4.5  \n Median :2.0   Median :5.0  \n Mean   :2.0   Mean   :5.0  \n 3rd Qu.:2.5   3rd Qu.:5.5  \n Max.   :3.0   Max.   :6.0  \n       u             V2     \n Min.   :1.5   Min.   :3.0  \n 1st Qu.:1.5   1st Qu.:3.2  \n Median :1.5   Median :3.5  \n Mean   :1.5   Mean   :3.5  \n 3rd Qu.:1.5   3rd Qu.:3.8  \n Max.   :1.5   Max.   :4.0  \n NA's   :1                  \n      V1                 V2           \n Length:1           Length:1          \n Class :character   Class :character  \n Mode  :character   Mode  :character  \n    V1             V2         \n Mode:logical   Mode:logical  \n TRUE:1         NA's:1        \n< table of extent 0 x 0 >\n"
+  },
+  {
+   "id": "cx1-array",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   1.00    1.75    2.50    2.50    3.25    4.00 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max.    NA's \n    1.5     1.5     1.5     1.5     1.5     1.5       1 \n   Length     Class      Mode \n        1     array character \n"
+  },
+  {
+   "id": "cx1-rev-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     Mode     Class    Length \ncharacter character         1 \n"
+  },
+  {
+   "id": "cx1-lm-arguments",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 3 1\n[1] 1 3 1\n[1] 1 3 1\nargument is of length zero \nmissing value where TRUE/FALSE needed \nargument is not interpretable as logical \nthe condition has length > 1 \n"
+  },
+  {
+   "id": "cx1-lm-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1] \"call\"          \"terms\"         \"residuals\"     \"coefficients\" \n [5] \"aliased\"       \"sigma\"         \"df\"            \"adj.r.squared\"\n [9] \"r.squared\"     \"cov.unscaled\" \n [1] \"call\"          \"terms\"         \"residuals\"     \"coefficients\" \n [5] \"aliased\"       \"sigma\"         \"df\"            \"r.squared\"    \n [9] \"adj.r.squared\" \"fstatistic\"    \"cov.unscaled\"  \"correlation\"  \n[13] \"symbolic.cor\" \n"
+  },
+  {
+   "id": "cx1-lm-correlation",
+   "status": 0,
+   "stderr": "",
+   "stdout": "            (Intercept)         wt         hp       qsec\n(Intercept)   1.0000000  0.4248091 -0.7851173 -0.9820276\nwt            0.4248091  1.0000000 -0.7696551 -0.5494102\nhp           -0.7851173 -0.7696551  1.0000000  0.8006701\nqsec         -0.9820276 -0.5494102  0.8006701  1.0000000\n[1] FALSE\n\nCall:\nlm(formula = mpg ~ wt + hp + qsec, data = mtcars)\n\nResiduals:\n    Min      1Q  Median      3Q     Max \n-3.8591 -1.6418 -0.4636  1.1940  5.6092 \n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)    \n(Intercept) 27.61053    8.41993   3.279  0.00278 ** \nwt          -4.35880    0.75270  -5.791 3.22e-06 ***\nhp          -0.01782    0.01498  -1.190  0.24418    \nqsec         0.51083    0.43922   1.163  0.25463    \n---\nSignif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1\n\nResidual standard error: 2.578 on 28 degrees of freedom\nMultiple R-squared:  0.8348,\tAdjusted R-squared:  0.8171 \nF-statistic: 47.15 on 3 and 28 DF,  p-value: 4.506e-11\n\nCorrelation of Coefficients:\n     (Intercept) wt    hp   \nwt    0.42                  \nhp   -0.79       -0.77      \nqsec -0.98       -0.55  0.80\n\n\nCall:\nlm(formula = mpg ~ wt + hp + qsec, data = mtcars)\n\nResiduals:\n       Min         1Q     Median         3Q        Max \n-3.8591136 -1.6417506 -0.4635614  1.1940030  5.6091649 \n\nCoefficients:\n               Estimate  Std. Error  t value   Pr(>|t|)    \n(Intercept) 27.61052686  8.41992848  3.27919  0.0027846 ** \nwt          -4.35879720  0.75270039 -5.79088 3.2172e-06 ***\nhp          -0.01782227  0.01498117 -1.18964  0.2441762    \nqsec         0.51083369  0.43922153  1.16304  0.2546284    \n---\nSignif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1\n\nResidual standard error: 2.577785 on 28 degrees of freedom\nMultiple R-squared:  0.8347678,\tAdjusted R-squared:  0.8170643 \nF-statistic: 47.15282 on 3 and 28 DF,  p-value: 4.506411e-11\n\nCorrelation of Coefficients:\n     (Intercept) wt    hp   \nwt    0.42                  \nhp   -0.79       -0.77      \nqsec -0.98       -0.55  0.80\n\n\nCall:\nlm(formula = mpg ~ 1, data = mtcars)\n\nResiduals:\n    Min      1Q  Median      3Q     Max \n-9.6906 -4.6656 -0.8906  2.7094 13.8094 \n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)    \n(Intercept)   20.091      1.065   18.86   <2e-16 ***\n---\nSignif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1\n\nResidual standard error: 6.027 on 31 degrees of freedom\n\n"
+  },
+  {
+   "id": "cx1-lm-correlation-zero",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = y ~ x + z, data = d)\n\nResiduals:\n      1       2       3       4 \n 0.2487 -0.2475 -0.2487  0.2475 \n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)  \n(Intercept)   2.7481     0.2481  11.075   0.0573 .\nx             1.2481     0.2481   5.030   0.1249  \nz             0.7487     0.2475   3.025   0.2032  \n---\nSignif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1\n\nResidual standard error: 0.4963 on 1 degrees of freedom\nMultiple R-squared:  0.9719,\tAdjusted R-squared:  0.9156 \nF-statistic: 17.26 on 2 and 1 DF,  p-value: 0.1678\n\nCorrelation of Coefficients:\n  (Intercept) x   \nx 0.00            \nz 0.00        0.00\n\n"
+  },
+  {
+   "id": "cx1-lm-correlation-none",
+   "status": 0,
+   "stderr": "",
+   "stdout": "            (Intercept)   x\n(Intercept)         NaN NaN\nx                   NaN NaN\n            (Intercept)   x\n(Intercept)         NaN NaN\nx                   NaN NaN\n"
+  },
+  {
+   "id": "cx1-lm-correlation-last-bits",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1] \"0.99999999999999978\"  \"0.42480910898904567\"  \"-0.78511729825892718\"\n [4] \"-0.98202762848817804\" \"0.42480910898904567\"  \"1\"                   \n [7] \"-0.76965514733890972\" \"-0.54941022134293427\" \"-0.78511729825892718\"\n[10] \"-0.76965514733890972\" \"1\"                    \"0.80067011977231295\" \n[13] \"-0.98202762848817804\" \"-0.54941022134293427\" \"0.80067011977231295\" \n[16] \"1\"                   \n"
+  },
+  {
+   "id": "cx1-lm-symbolic-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = mpg ~ wt, data = mtcars)\n\nResiduals:\n    Min      1Q  Median      3Q     Max \n-4.5432 -2.3647 -0.1252  1.4096  6.8727 \n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)    \n(Intercept)  37.2851     1.8776  19.858  < 2e-16 ***\nwt           -5.3445     0.5591  -9.559 1.29e-10 ***\n---\nSignif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1\n\nResidual standard error: 3.046 on 30 degrees of freedom\nMultiple R-squared:  0.7528,\tAdjusted R-squared:  0.7446 \nF-statistic: 91.38 on 1 and 30 DF,  p-value: 1.294e-10\n\nCorrelation of Coefficients:\n               \n(Intercept) 1  \nwt          B 1\nattr(,\"legend\")\n[1] 0 ‘ ’ 0.3 ‘.’ 0.6 ‘,’ 0.8 ‘+’ 0.9 ‘*’ 0.95 ‘B’ 1\n\n"
+  },
+  {
+   "id": "cx1-warnings",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NAs introduced by coercion \nNAs introduced by coercion to integer range \nNAs introduced by coercion to integer range \n‘>’ not meaningful for factors \n‘-’ not meaningful for factors \nNAs introduced by coercion \n"
+  },
+  {
+   "id": "cx1-print-named-digits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    1.2     1.4     1.6     1.6     1.8     2.0 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n      1       1       2       2       2       2 \n"
+  },
+  {
+   "id": "sum4-digits-fifteen",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"8.8160091207858997\" \"8.8160091207858606\"\n[1] \"0.0088516698889312007\" \"0.0088516698889312198\"\n[1] \"8366.6626718236002\" \"8366.6626718236403\"\n[1] \"6.7952471412718003\" \"6.7952471412718403\"\n"
+  },
+  {
+   "id": "sum4-digits-fifteen-last-bit",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"9.9736173726845103e-09\"\n"
+  }
+ ],
+ "file": "rill-tests/stats/test_913.R",
+ "format": "rill-out",
+ "v": 1
+}

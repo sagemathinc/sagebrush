@@ -3977,8 +3977,9 @@ cases = {
   "IQR(z)": 64 + 50 * 64,
   "mad(z)": 64 + 50 * 64,
   "summary(z)": 7 * 64 + 50 * 64 + 7 * 136,
-  # (summary of a data frame: one column's copy as floats at a time, and nine cell strings a column)
-  "summary(dz)": 50 * 64 + 9 * 136,
+  # (summary of a data frame: one column's copy as floats at a time, nine cells a column as text and with
+  # their labels, its seven numbers, and room for 24 characters a cell, the longest twice)
+  "summary(dz)": 50 * 64 + 2 * 9 * 136 + 7 * 64 + 24 * 4 * 10,
   # (cor and cov: the result, and both vectors' copies as floats and exact integers)
   "cor(x, z)": 64 + 100 * 88,
   "cov(x, z)": 64 + 100 * 88,

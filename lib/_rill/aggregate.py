@@ -31,7 +31,7 @@ grouping variables (the `~ 1` form) or without response columns.
 """
 
 from . import mem
-from .eval import PLAIN, LazyArg, NotSupported, RError, Shortened, force_arg
+from .eval import PLAIN, X_I, LazyArg, NotSupported, RError, Shortened, force_arg
 from .values import MISSING, NULL, Lang, MadeCall, RList, RVector, Sym, sym
 
 # unlist()'s order of types: a column's results take the highest
@@ -476,14 +476,13 @@ def _apply_fun(sess, path, name, xcols, rows, starts, extra):
     from .args import match
     f = sess.function(name, None)
     sig = sess.formals.get(name)
-    xi = Lang(sym("[["), [(None, sym("X")), (None, sym("i"))])
-    fun_call = Lang(sym("FUN"), [(None, xi), (None, sym("..."))])
+    fun_call = Lang(sym("FUN"), [(None, X_I), (None, sym("..."))])
     as_call = MadeCall(sym(name), fun_call.args)
     if name != "warning":
         extra = [(n, force_arg(sess, v)) for n, v in extra]
     plan = None
     if sig is not None:
-        probe = Lang(sym(name), [(None, xi)] + [(n, v) for n, v in extra])
+        probe = Lang(sym(name), [(None, X_I)] + [(n, v) for n, v in extra])
         try:
             plan = match(probe, sig, name)
         except RError as err:

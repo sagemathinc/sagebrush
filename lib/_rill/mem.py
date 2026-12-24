@@ -204,6 +204,22 @@ def reserve(n, type, *temporaries, extra_bytes=0):
                        "A vector of %d %s" % (n, NOUNS[type]) if n else "Formatting %d bytes of output" % nbytes)
 
 
+class covered:
+    """`with covered(nbytes):` inside an open reservation: nbytes of it are for what the block makes, so that the
+    block's own reservations count only for what they need beyond that (never twice for the same storage)."""
+
+    def __init__(self, nbytes):
+        self.nbytes = nbytes
+
+    def __enter__(self):
+        self.nbytes = min(self.nbytes, _open[0])
+        _open[0] -= self.nbytes
+
+    def __exit__(self, *exc):
+        _open[0] += self.nbytes
+        return False
+
+
 class _Nothing:
     """A reservation too small to count."""
     __slots__ = ()

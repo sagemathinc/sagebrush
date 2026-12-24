@@ -1,0 +1,19 @@
+{
+ "cases": [
+  {
+   "id": "sum-factor-maxsum-string-compare",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      a       b (Other) \n      3       2      NA \n      a       b       c       d       e       f (Other) \n      7       6       5       4       3       2      NA \n      a       b (Other) \n      3       2       1 \n      a       b (Other) \n      3       2      NA \n      a       b (Other) \n      3       2      NA \n a  b  c  d  e  f  g  h  i  j  k  l \n12 11 10  9  8  7  6  5  4  3  2  1 \n      a       b       c       d       e       f       g       h       i (Other) \n     12      11      10       9       8       7       6       5       4       6 \n      a       b (Other) \n      7       6      15 \n"
+  },
+  {
+   "id": "sum-default-digits-16",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -2.858824e-15  1.915135e-15 -3.330669e-15 -9.436896e-16  0.000000e+00\n[6]  3.330669e-15\n[1]  1.387779e-16 -8.326673e-17 -3.330669e-16  5.551115e-17  0.000000e+00\n[6]  3.330669e-16\n[1] -5.551115e-17  2.775558e-17  0.000000e+00  5.551115e-17  0.000000e+00\n[6]  0.000000e+00\n[1] 0 0 0 0 0 0\n"
+  }
+ ],
+ "file": "rill-tests/stats/test_907.R",
+ "format": "rill-out",
+ "v": 1
+}

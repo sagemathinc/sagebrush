@@ -926,19 +926,28 @@ def print_(sess, call, args):
     if len(args) > 1 and any(name == "x" and has_class(a, "noquote") for name, a in args):
         from .noquote import print_args
         args = print_args(call, args)
-    if len(args) > 1 and any(name == "x" and has_class(a, "summaryDefault") for name, a in args):
-        given = dict(args)
-        if "digits" in given and isinstance(given["x"], RVector):
-            from .stats import print_digits
-            print_digits(sess, given["x"], given["digits"])
     date = any(name == "x" and has_class(a, "Date") for name, a in args)
     if date:
         from .dates import print_args
         args = print_args(call, args)
     factor = any(name == "x" and factors.is_factor(a) for name, a in args)
+    if len(args) > 1 and any(name == "x" and _is_listed(a, "summary.table") for name, a in args):
+        # (R prints it whatever these are; printing it is refused below)
+        args = [(name, a) for name, a in args if name not in ("quote", "right", "max", "width")]
+    timed = len(args) > 1 and any(name == "x" and has_class(a, "summaryDefault") and has_class(a, "difftime")
+                                  for name, a in args)
+    if timed:
+        from .stats import print_time_controls
+        print_time_controls(sess, args)
     for name, a in _print_control_order(args):
         if name == "x":
             v = a
+        elif name == "digits" and _is_listed(v, "summary.lm"):
+            digits = a  # (lm.py reads it where the numbers are)
+        elif name == "digits" and (has_class(v, "summaryDefault") or isinstance(v, RVector) and v.type == "character"
+                                   and _is_table_class(v)):
+            from .stats import print_digits
+            digits = print_digits(sess, v, a)
         elif name == "digits" and a is not NULL:
             # (print(digits = NULL) is the default; other values are read as.integer reads their first element,
             # under print.default, which R's print dispatches to: "invalid printing digits 0", R 4.5.3)
@@ -957,13 +966,13 @@ def print_(sess, call, args):
             if warning:
                 sess.warn(warning, method)
             if width is None or not 10 <= width <= 10000:
-                raise _print_error("invalid printing width", method)
+                raise _print_error("invalid printing width", method, timed and (sess, v))
         elif name == "max" and a is not NULL:
             max_print, warning = _digits_integer(a)
             if warning:
                 sess.warn(warning, method)
             if max_print is None or max_print < 0:
-                raise _print_error("invalid 'max' argument", method)
+                raise _print_error("invalid 'max' argument", method, timed and (sess, v))
         elif name == "quote":
             from .strings import _trim_value
             quote = _trim_value(a)
@@ -973,7 +982,7 @@ def print_(sess, call, args):
             from .strings import _trim_value
             right = _trim_value(a)
             if right is None:
-                raise _print_error("invalid 'right' argument", method)
+                raise _print_error("invalid 'right' argument", method, timed and (sess, v))
         elif name == "na.print":
             na = a
         elif name == "print.gap" and a is not NULL and not (_is_table_class(v) and not v.data):
@@ -981,7 +990,7 @@ def print_(sess, call, args):
             if warning:
                 sess.warn(warning, method)
             if gap is None or gap < 0:
-                raise _print_error("'gap' must be non-negative integer", method)
+                raise _print_error("'gap' must be non-negative integer", method, timed and (sess, v))
     table = _is_table_class(v)
     zeros = [a for name, a in args if name == "zero.print"]
     if zeros:
@@ -1006,7 +1015,15 @@ def print_(sess, call, args):
     return v
 
 
-def _print_error(message, method):
+def _is_listed(v, name):
+    """Whether v is a list of the class name."""
+    return isinstance(v, RList) and bool(v.attrs) and "class" in v.attrs and name in v.attrs["class"].data
+
+
+def _print_error(message, method, timed=None):
+    if timed:
+        # (the summary of a time difference has written its unit by then: "s5-difftime-controls")
+        timed[0].write_out("Time differences in %s\n" % timed[1].attrs["units"].data[0])
     error = RError(message, method)
     error.frames = ("print", "print.default")
     return error
@@ -1154,7 +1171,7 @@ def _print(sess, v, digits=None, width=None, max_print=None, gap=1, quote=None, 
         return
     if isinstance(v, RVector) and v.attrs and "class" in v.attrs and "summaryDefault" in v.attrs["class"].data:
         from .stats import print_summary_default
-        print_summary_default(sess, v, digits, limit)
+        print_summary_default(sess, v, digits, limit, width)
         return
     if _is_table_class(v):
         from .dispatch import refuse_own_method
@@ -3669,7 +3686,8 @@ TABLE_BUILTINS = frozenset((
 ARRAY_BUILTINS = frozenset((
     "as.table", "is.table", "dimnames<-", "dimnames",
     "+", "-", "*", "/", "^", "dim", "dim<-", "is.array", "length", "typeof", "class", "print", "sum", "prod",
-    "min", "max", "mean", "is.numeric", "is.integer", "is.double", "is.character", "is.logical", "array", "names",
+    "min", "max", "mean", "summary",
+    "is.numeric", "is.integer", "is.double", "is.character", "is.logical", "array", "names",
     "==", "!=", "<", ">", "<=", ">=", "!", "nrow", "ncol", "any", "all", "as.numeric", "as.double", "as.integer",
     "as.logical", "as.character", "which.max", "which.min", "seq_along", "isTRUE", "isFALSE", "paste", "invisible",
     "barplot", "toupper", "order", "median", "names<-", "rev", "as.vector", "union", "setdiff",

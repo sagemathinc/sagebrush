@@ -194,6 +194,11 @@ def rev(sess, call, args):
         # (an empty x is returned as it is, its attributes kept: rev(matrix(logical(0), 0, 1)) is a 0 x 1 matrix,
         # R 4.5.3)
         return x
+    if has_class(x, "summaryDefault") and "table" in x.attrs["class"].data and (
+            x.type == "character" or any(e is None or e != e for e in x.data)):
+        # (what is left is a table without a dim, which prints text without quotes and an NA as a blank:
+        # "cx1-rev-refused")
+        raise NotSupported("rev() of this summary")
     nm = _names(x)
     extra = ([(len(x.data), "character")] if nm is not None else []) + _factor_extra(x)
     with mem.reserve(len(x.data), x.type, *extra):

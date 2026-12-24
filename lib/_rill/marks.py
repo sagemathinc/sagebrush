@@ -16,7 +16,9 @@ INTERNAL_ATTRS = frozenset((
     # (regexpr()'s and gregexpr()'s, values.MATCH_ATTRS; textfns.py)
     "match.length", "index.type", "useBytes", "capture.start", "capture.length", "capture.names",
     # (try()'s value's condition, tries.py; warnings()'s dots, warnings.py)
-    "condition", "dots"))
+    "condition", "dots",
+    # (a time difference's summary, its count of NAs; stats.py)
+    "NAs"))
 # the classes Rill's own code makes or treats as its own, and the implicit ones
 INTERNAL_CLASSES = frozenset((
     "Date", "POSIXct", "POSIXlt", "POSIXt", "data.frame", "exclude", "omit", "fail", "factor", "ordered", "formula",

@@ -1,0 +1,43 @@
+{
+ "cases": [
+  {
+   "id": "s2-lm-correlation-zero-response",
+   "status": 0,
+   "stderr": "",
+   "stdout": "            (Intercept)   x\n(Intercept)         NaN NaN\nx                   NaN NaN\n            (Intercept)   x   z\n(Intercept)         NaN NaN NaN\nx                   NaN NaN NaN\nz                   NaN NaN NaN\n    x\nx NaN\n            (Intercept)\n(Intercept)         NaN\n"
+  },
+  {
+   "id": "s2-lm-correlation-no-df",
+   "status": 0,
+   "stderr": "",
+   "stdout": "            (Intercept)   x\n(Intercept)         NaN NaN\nx                   NaN NaN\n"
+  },
+  {
+   "id": "s2-lm-correlation-constant-response",
+   "status": 0,
+   "stderr": "",
+   "stdout": "            (Intercept)   x\n(Intercept)         NaN NaN\nx                   NaN NaN\n"
+  },
+  {
+   "id": "s2-lm-digits-df-6-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = mpg ~ wt, data = mtcars[1:n, ])\n\nResiduals:\nE: non-numeric argument to binary operator \n\nCall:\nlm(formula = mpg ~ wt, data = mtcars[1:n, ])\n\nResiduals:\nE: invalid 'digits' \n\nCall:\nlm(formula = mpg ~ wt, data = mtcars[1:n, ])\n\nResiduals:\n        Mazda RX4     Mazda RX4 Wag        Datsun 710    Hornet 4 Drive \n           -0.804             0.433            -0.458             2.482 \nHornet Sportabout           Valiant        Duster 360 \n            0.873             0.370            -2.896 \n\nCoefficients:\nE: non-numeric argument to binary operator \n\nCall:\nlm(formula = mpg ~ wt, data = mtcars[1:n, ])\n\nResiduals:\nE: invalid printing digits -2147483648 \n\nCall:\nlm(formula = mpg ~ wt, data = mtcars[1:n, ])\n\nResiduals:\n    Mazda RX4 Mazda RX4 Wag    Datsun 710 \n       -0.550         0.297         0.253 \n\nCoefficients:\nE: non-numeric argument to binary operator \n\nCall:\nlm(formula = mpg ~ wt, data = mtcars[1:n, ])\n\nResiduals:\nE: invalid printing digits -2147483648 \n"
+  },
+  {
+   "id": "s6-lm-correlation-underflow",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n            (Intercept)   x\n(Intercept)         NaN NaN\nx                   NaN NaN\n            (Intercept)          x\n(Intercept)   1.0000000 -0.8807048\nx            -0.8807048  1.0000000\n"
+  },
+  {
+   "id": "s6-maxsum-factor-several",
+   "status": 0,
+   "stderr": "",
+   "stdout": "W: ‘>’ not meaningful for factors \n[1] \"the condition has length > 1\"\nW: ‘>’ not meaningful for factors \n[1] \"missing value where TRUE/FALSE needed\"\nW: '-' is not meaningful for ordered factors \n[1] \"the condition has length > 1\"\nW: '-' is not meaningful for ordered factors \n[1] \"missing value where TRUE/FALSE needed\"\nW: ‘-’ not meaningful for factors \n[1] \"the condition has length > 1\"\n"
+  }
+ ],
+ "file": "rill-tests/stats/test_916.R",
+ "format": "rill-out",
+ "v": 1
+}

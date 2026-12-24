@@ -5,13 +5,14 @@ import math
 
 from . import fmt, mem
 from .args import Closure, match
-from .eval import EMPTY_DOT, PLAIN, Callback, NotSupported, QuotedCode, RError, _Frame, _Literal, _Promise, _aliased, _condition, plain_call
+from .eval import (EMPTY_DOT, PLAIN, X_I, Callback, NotSupported, QuotedCode, RError, _Frame, _Literal, _Promise, _aliased,
+                   _condition, plain_call)
 from .lists import RANK, _element, names_of, plain
 from .values import GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RExpr, RList, RPairlist, RVector, ShownCall, Sym, chr_, has_class, lgl, sym, unmatched
 
 # (how an error of the function given to lapply, sapply and vapply is headed; ?lapply: calls "are always of the form
 # FUN(X[[i]], ...)")
-FUN_CALL = Lang(sym("FUN"), [(None, Lang(sym("[["), [(None, sym("X")), (None, sym("i"))])), (None, sym("..."))])
+FUN_CALL = Lang(sym("FUN"), [(None, X_I), (None, sym("..."))])
 # (the labels cbind(), rbind() and data.frame() make of the values Reduce() passes them, by its `right`: apply/test_2.R
 # reduce-bind-labels, reduce-bind-labels-right-init)
 REDUCE_ARGS = {right: Lang(sym("f"), [(None, sym("init")), (None, Lang(sym("[["), [(None, sym("x")), (None, sym("i"))]))]
@@ -44,6 +45,12 @@ def _data(value, caller):
     if value is NULL:
         return RList([])
     value = _untabled(value)
+    if isinstance(value, RVector) and value.type == "character" and has_class(value, "Date"):
+        # (a Date's summary made of text: each element has its class, "s5-date-text-elements")
+        if caller == "Filter":
+            raise NotSupported("%s on this summary of a Date" % caller)
+        from .dates import elements
+        return elements(value)
     if caller in ("lapply", "sapply", "vapply") and isinstance(value, RVector) and value.attrs and "class" in value.attrs:
         from .dates import elements, is_time
         if is_time(value):

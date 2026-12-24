@@ -1,0 +1,85 @@
+{
+ "cases": [
+  {
+   "id": "t-summary-matrix-positions",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       V1       \n Min.   : 0.12  \n 1st Qu.: 1.79  \n Median : 3.46  \n Mean   : 4.52  \n 3rd Qu.: 6.72  \n Max.   : 9.99  \n       V1           \n Min.   :0.1234568  \n 1st Qu.:1.7901229  \n Median :3.4567890  \n Mean   :4.5234153  \n 3rd Qu.:6.7233945  \n Max.   :9.9900000  \n"
+  },
+  {
+   "id": "t-summary-lm-positions",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n[1] TRUE\n[1] FALSE\n"
+  },
+  {
+   "id": "t-summary-twelve-digits-ties",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       x                \n Min.   :7676.08290336  \n 1st Qu.:7676.08290336  \n Median :7676.08290336  \n Mean   :7676.08290336  \n 3rd Qu.:7676.08290336  \n Max.   :7676.08290336  \n       x                \n Min.   :20.1885368188  \n 1st Qu.:20.1885368188  \n Median :20.1885368188  \n Mean   :20.1885368188  \n 3rd Qu.:20.1885368188  \n Max.   :20.1885368188  \n       x               \n Min.   :111.80277063  \n 1st Qu.:111.80277063  \n Median :111.80277063  \n Mean   :111.80277063  \n 3rd Qu.:111.80277063  \n Max.   :111.80277063  \n       x                \n Min.   :467.335949478  \n 1st Qu.:467.335949478  \n Median :467.335949478  \n Mean   :467.335949478  \n 3rd Qu.:467.335949478  \n Max.   :467.335949478  \n       x                \n Min.   :92.4710834628  \n 1st Qu.:92.4710834628  \n Median :92.4710834628  \n Mean   :92.4710834628  \n 3rd Qu.:92.4710834628  \n Max.   :92.4710834628  \n       x                   \n Min.   :0.00243643791122  \n 1st Qu.:0.00243643791122  \n Median :0.00243643791122  \n Mean   :0.00243643791122  \n 3rd Qu.:0.00243643791122  \n Max.   :0.00243643791122  \n"
+  },
+  {
+   "id": "t-summary-twice",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: formal argument \"maxsum\" matched by multiple actual arguments\nerror: formal argument \"maxsum\" matched by multiple actual arguments\nerror: formal argument \"digits\" matched by multiple actual arguments\n"
+  },
+  {
+   "id": "t-summary-twelve-digits-default",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       x                  \n Min.   :  20.1885368188  \n 1st Qu.:  65.9956537247  \n Median : 111.8027706300  \n Mean   :2602.6914036000  \n 3rd Qu.:3893.9428369900  \n Max.   :7676.0829033600  \n"
+  },
+  {
+   "id": "t2-summary-length-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Length     Class      Mode \n        3 character character \n Length   Class    Mode \n      2 complex complex \n"
+  },
+  {
+   "id": "t2-summary-digits-low",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n      1      10      20      20      30      40 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n      1      10      20      20      30      40 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n      1      10      20      20      30      40 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n      1      10      20      20      30      40 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    1.3    10.0    20.0    20.0    29.0    38.0 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   1.27   10.40   19.50   19.50   28.60   37.80 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n  1.265  10.390  19.520  19.520  28.640  37.770 \n"
+  },
+  {
+   "id": "t2-summary-digits-ties",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    0.4     0.4     0.4     0.4     0.4     0.4 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   0.45    0.45    0.45    0.45    0.45    0.45 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   0.45    0.45    0.45    0.45    0.45    0.45 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    0.4     0.4     0.4     0.4     0.4     0.4 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   0.35    0.35    0.35    0.35    0.35    0.35 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   0.35    0.35    0.35    0.35    0.35    0.35 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    0.3     0.3     0.3     0.3     0.3     0.3 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   0.28    0.28    0.28    0.28    0.28    0.28 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n  0.285   0.285   0.285   0.285   0.285   0.285 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n      3       3       3       3       3       3 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    2.7     2.7     2.7     2.7     2.7     2.7 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   2.68    2.68    2.68    2.68    2.68    2.68 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n      1       1       1       1       1       1 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n      1       1       1       1       1       1 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n      1       1       1       1       1       1 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n      8       8       8       8       8       8 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n    8.3     8.3     8.3     8.3     8.3     8.3 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   8.35    8.35    8.35    8.35    8.35    8.35 \n         Min.       1st Qu.        Median          Mean       3rd Qu. \n7676.08290336 7676.08290336 7676.08290336 7676.08290336 7676.08290336 \n         Max. \n7676.08290336 \n         Min.       1st Qu.        Median          Mean       3rd Qu. \n20.1885368188 20.1885368188 20.1885368188 20.1885368188 20.1885368188 \n         Max. \n20.1885368188 \n"
+  },
+  {
+   "id": "t2-summary-digits-ties-time",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time differences in mins\n         Min.       1st Qu.        Median          Mean       3rd Qu. \n7676.08290336 7676.08290336 7676.08290336 7676.08290336 7676.08290336 \n         Max. \n7676.08290336 \nTime differences in mins\n         Min.       1st Qu.        Median          Mean       3rd Qu. \n20.1885368188 20.1885368188 20.1885368188 20.1885368188 20.1885368188 \n         Max. \n20.1885368188 \nTime differences in mins\n         Min.       1st Qu.        Median          Mean       3rd Qu. \n467.335949478 467.335949478 467.335949478 467.335949478 467.335949478 \n         Max. \n467.335949478 \n"
+  },
+  {
+   "id": "t2-summary-frame-time-ties",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       t                     \n Min.   :7676.08290336 mins  \n 1st Qu.:7676.08290336 mins  \n Median :7676.08290336 mins  \n Mean   :7676.08290336 mins  \n 3rd Qu.:7676.08290336 mins  \n Max.   :7676.08290336 mins  \n       t                     \n Min.   :20.1885368188 mins  \n 1st Qu.:20.1885368188 mins  \n Median :20.1885368188 mins  \n Mean   :20.1885368188 mins  \n 3rd Qu.:20.1885368188 mins  \n Max.   :20.1885368188 mins  \n       t                     \n Min.   :467.335949478 mins  \n 1st Qu.:467.335949478 mins  \n Median :467.335949478 mins  \n Mean   :467.335949478 mins  \n 3rd Qu.:467.335949478 mins  \n Max.   :467.335949478 mins  \n"
+  },
+  {
+   "id": "t2-summary-head-width",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     日本語          é            日本    \n Min.   :1.0   Min.   :4.0   Min.   :7.0  \n 1st Qu.:1.5   1st Qu.:4.5   1st Qu.:7.5  \n Median :2.0   Median :5.0   Median :8.0  \n Mean   :2.0   Mean   :5.0   Mean   :8.0  \n 3rd Qu.:2.5   3rd Qu.:5.5   3rd Qu.:8.5  \n Max.   :3.0   Max.   :6.0   Max.   :9.0  \n"
+  },
+  {
+   "id": "t2-summary-zap-ties",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     Min.   1st Qu.    Median      Mean   3rd Qu.      Max. \n0.0000605 0.0000642 0.9750328 2.0500315 3.0250000 6.2500000 \n     Min.   1st Qu.    Median      Mean   3rd Qu.      Max. \n    0.226     0.352     0.478 27683.568 41525.239 83050.000 \n       x            \n Min.   :    0.226  \n 1st Qu.:    0.352  \n Median :    0.478  \n Mean   :27683.568  \n 3rd Qu.:41525.239  \n Max.   :83050.000  \n"
+  },
+  {
+   "id": "t2-summary-signif-outside",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n  2e+21   2e+21   2e+21   2e+21   2e+21   2e+21 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n  8e+21   8e+21   8e+21   8e+21   8e+21   8e+21 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n  6e-40   6e-40   6e-40   6e-40   6e-40   6e-40 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n  4e-12   4e-12   4e-12   4e-12   4e-12   4e-12 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n  2e+20   2e+20   2e+20   2e+20   2e+20   2e+20 \n     Min.   1st Qu.    Median      Mean   3rd Qu.      Max. \n1.234e+25 1.234e+25 1.234e+25 1.234e+25 1.234e+25 1.234e+25 \n"
+  }
+ ],
+ "file": "rill-tests/stats/test_917.R",
+ "format": "rill-out",
+ "v": 1
+}
