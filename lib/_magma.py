@@ -3359,11 +3359,11 @@ def _matrix_assign(M, path, val, pos):
             raise MagmaError("Bad matrix %s index type" % what, ":=", False, pos)
         if not 1 <= v <= n:
             raise MagmaError("Matrix %s index is not in the range [1 .. %d]" % (what, n), ":=", False, pos)
-    if isinstance(val, bool) or not isinstance(val, (int, _Fraction)) or \
-            (M._base is _sa.ZZ and _Fraction(val).denominator != 1):
+    val = _into_zq(M._base, val)
+    if val is None:
         raise MagmaError("RHS cannot be coerced into the coefficient ring", ":=", False, pos)
     rows = [list(r) for r in M._rows]
-    rows[idx[0] - 1][idx[1] - 1] = M._base(val)
+    rows[idx[0] - 1][idx[1] - 1] = val
     return _MMatrix(M._base, rows)
 
 
@@ -4481,7 +4481,7 @@ def _ak(x):
     if isinstance(x, _NFElt):
         return ("F", id(x.parent()))
     if isinstance(x, _smat.Matrix):
-        return ("M", x.nrows(), x.ncols(), _base(x.base_ring()))
+        return ("M", x.nrows(), x.ncols(), _entry_base(x.base_ring()))
     if _is_struct(x):
         return ("S", x)
     if isinstance(x, MMap):
@@ -4884,6 +4884,7 @@ def _add(a, b, pos=None, op="+"):
     if isinstance(a, _FFLIN) or isinstance(b, _FFLIN):
         return _ffmat_op("+", a, b, pos)
     a, b = _zq_pair(a, b)
+    a, b = _matrix_pair(a, b, op, pos)
     a, b = _ff_operands(a, b, "+", pos)
     try:
         return _mod_result(a + b, "+", a, b)
@@ -4904,6 +4905,7 @@ def _sub(a, b, pos=None, op="-"):
     if isinstance(a, _FFLIN) or isinstance(b, _FFLIN):
         return _ffmat_op("-", a, b, pos)
     a, b = _zq_pair(a, b)
+    a, b = _matrix_pair(a, b, op, pos)
     a, b = _ff_operands(a, b, "-", pos)
     try:
         return _mod_result(a - b, "-", a, b)
@@ -4923,12 +4925,17 @@ def _mul(a, b, pos=None, op="*"):
         return _fun_binary("*", a, b, pos)
     if isinstance(a, _MMPoly) or isinstance(b, _MMPoly):
         return _MMPoly.binary("*", a, b, pos)
+    if isinstance(a, _MATRIX_VALUES) != isinstance(b, _MATRIX_VALUES):
+        r = _scaled(a, b, pos, op)
+        if r is not None:
+            return r
     _arith(op, (a, b), pos)
     if isinstance(a, _MFFPoly) or isinstance(b, _MFFPoly):
         return _ffpoly_op("*", a, b, pos)
     if isinstance(a, _FFLIN) or isinstance(b, _FFLIN):
         return _ffmat_op("*", a, b, pos)
     a, b = _zq_pair(a, b)
+    a, b = _matrix_pair(a, b, op, pos)
     a, b = _ff_operands(a, b, "*", pos)
     try:
         return _mod_result(a * b, "*", a, b)
@@ -5138,6 +5145,8 @@ def _pow(a, b, pos=None, op="^"):
         if a._base is _sa.ZZ:
             r = _MMatrix(_sa.ZZ, [[int(x) for x in row] for row in r._rows], r.ncols())
         return _mod_result(r, "^", a, b)
+    if isinstance(a, _smat.Matrix) and isinstance(a._base, _MPolyRingZQ):
+        return _poly_matrix_power(a, b, op, pos)
     if _zq_poly(a) and _int(b) and b >= 2:
         return _zq_power(a, b, op, pos)
     if _zq_poly(a) and _int(b) and b == 1:
@@ -5282,6 +5291,13 @@ def _base(b):
     return "Z" if b == _sp.ZZ else "Q" if b == _sp.QQ else None
 
 
+def _entry_base(R):
+    """The base of a matrix's descriptor: Z, Q, ZX or QX, or None."""
+    if isinstance(R, _MPolyRingZQ):
+        return "ZX" if R._base is _sp.ZZ else "QX"
+    return _base(R)
+
+
 def _desc(x):
     """The parent of an element, as the coercion rules see it: ("Z",),
     ("Q",), ("R",), ("ZX",)/("QX",) (polynomials over Z or Q), ("NF", id)
@@ -5305,7 +5321,7 @@ def _desc(x):
     if isinstance(x, _NFElt):
         return ("NF", id(x.parent()))
     if isinstance(x, _smat.Matrix):
-        return ("Mat", x.nrows(), x.ncols(), _base(x.base_ring()))
+        return ("Mat", x.nrows(), x.ncols(), _entry_base(x.base_ring()))
     if _eq_kind(x) == "elt":
         return ("elt", type(x).__name__)
     return None
@@ -5326,7 +5342,7 @@ def _udesc(u):
     if isinstance(u, _NFField):
         return ("NF", id(u))
     if isinstance(u, _smat.MatrixSpace_):
-        return ("Mat", u.nrows(), u.ncols(), _base(u.base_ring()))
+        return ("Mat", u.nrows(), u.ncols(), _entry_base(u.base_ring()))
     return None
 
 
@@ -5361,14 +5377,14 @@ def _common(d, e):
             n, m = q[1], q[2]
             if a == "Mat":
                 if (p[1], p[2]) == (n, m):
-                    return None
+                    return "C" if {p[3], q[3]} == {"Q", "ZX"} else None
                 return "C" if p[1] == p[2] and n == m else "G"
             if n != m:
                 return "B"
             if a in _BASES or a in ("QX", "NF"):
                 return None
             if a == "ZX":
-                return None if q[3] == "Z" else "B"
+                return "B" if q[3] == "Q" else None
     return "B"
 
 
@@ -5412,7 +5428,13 @@ def _elt_eq(a, b):
     if m is not None:
         o = b if m is a else a
         if isinstance(o, _smat.Matrix):
+            m, o = _matrix_pair(m, o, "eq", None)
+            if isinstance(m._base, _MPolyRingZQ):
+                return m._rows == o._rows
             return m == o
+        if isinstance(m._base, _MPolyRingZQ):
+            s = _into_zq(m._base, o)
+            return s is not None and all(x == (s if i == j else 0) for i, r in enumerate(m._rows) for j, x in enumerate(r))
         # a scalar matrix equals its scalar
         s = _scalar(o)
         if s is None:
@@ -7002,6 +7024,13 @@ def _coerce(R, x, pos=None):
             return _matrix_coerce(R, x)
         if isinstance(R, _MATRIX_SPACES) and isinstance(x, (_smat.Matrix, _MFFMat)):
             return _matrix_coerce(R, x)
+        if isinstance(R, _smat.MatrixSpace_) and isinstance(R.base_ring(), _MPolyRingZQ):
+            if isinstance(x, (MSeq, MRange)):
+                if len(x) != R.nrows() * R.ncols():
+                    raise MagmaError("Illegal coercion", "'!'", True, pos)
+                x, n = list(x), R.ncols()
+                x = _MMatrix(R.base_ring(), [[_coerce(R.base_ring(), c, pos) for c in x[i * n:i * n + n]] for i in range(R.nrows())], n)
+            return _matrix_coerce(R, x)
         if hasattr(R, "_magma_coerce"):
             return R._magma_coerce(x)
         if isinstance(R, _sp.PolynomialRing_) and isinstance(x, (MSeq, MRange)):
@@ -7576,12 +7605,14 @@ def _str1(v, indent, col, tail):
         # (a matrix's parent: Magma's matrix algebra or R/KMatrixSpace, not
         # Sage's "Full MatrixSpace of ... dense matrices")
         R = v.base_ring()
-        name = "Integer Ring" if R == _sp.ZZ else "Rational Field" if R == _sp.QQ else None
+        name = "Integer Ring" if R == _sp.ZZ else "Rational Field" if R == _sp.QQ else repr(R) if isinstance(R, _MPolyRingZQ) else None
         if name is None:
             raise MagmaError("printing this matrix space is not supported yet")
         if v.nrows() == v.ncols():
-            return "Full Matrix Algebra of degree %d over %s" % (v.nrows(), name), False
-        return "Full %sMatrixSpace of %d by %d matrices over %s" % ("R" if R == _sp.ZZ else "K", v.nrows(), v.ncols(), name), False
+            text = "Full Matrix Algebra of degree %d over %s" % (v.nrows(), name)
+        else:
+            text = "Full %sMatrixSpace of %d by %d matrices over %s" % ("K" if R == _sp.QQ else "R", v.nrows(), v.ncols(), name)
+        return (text if _making_string() else _wrap(text, indent, indent)), False
     if type(v).__name__ == "MList":
         if not v:
             return "[* *]", False
@@ -8545,7 +8576,7 @@ def _type_name(x):
         return "ModMatFldElt" if x._base is _sa.QQ else "ModMatRngElt"
     if isinstance(x, _MModSpace):
         return "ModMatFld" if x.base is _sa.QQ else "ModMatRng"
-    if isinstance(x, _smat.Matrix) and (x._base is _sa.ZZ or x._base is _sa.QQ):
+    if isinstance(x, _smat.Matrix) and (x._base is _sa.ZZ or x._base is _sa.QQ or isinstance(x._base, _MPolyRingZQ)):
         # (a matrix Magma mode made, or one its arithmetic returned: A + A
         # is the underlying matrix class, CORR-803-1)
         # (Magma's: a square matrix is an element of a matrix algebra,
@@ -8723,6 +8754,8 @@ def _program_type(x):
 
 
 def _ring_cat(b):
+    if isinstance(b, _MPolyRingZQ):
+        return "RngUPol[%s]" % _ring_cat(b._base)
     return "RngInt" if b == _sp.ZZ else "FldRat" if b == _sp.QQ else "Any"
 
 
@@ -13300,6 +13333,10 @@ def _into(x, d, ring):
         if dx[0] == "Mat":
             if (dx[1], dx[2]) != (n, m):
                 return _NOCOERCE
+            if "X" in (base or "") + (dx[3] or ""):
+                S = _zq_ring(_sp.ZZ if base == "ZX" else _sp.QQ) if base in ("ZX", "QX") else _sp.ZZ if base == "Z" else _sp.QQ
+                rows = [[_into_zq(S, v) for v in r] for r in x._rows]
+                return _NOCOERCE if any(v is None for r in rows for v in r) else x if x._base is S else _MMatrix(S, rows, m)
             if dx[3] == base or dx[3] == "Z":
                 return x
             # rational entries go into the integers when they are integers
@@ -13307,6 +13344,10 @@ def _into(x, d, ring):
             if all(_Fraction(v).denominator == 1 for r in rows for v in r):
                 return x.change_ring(_sp.ZZ)
             return _NOCOERCE
+        if base in ("ZX", "QX"):
+            S = _zq_ring(_sp.ZZ if base == "ZX" else _sp.QQ)
+            y = _into_zq(S, x) if n == m else None
+            return _NOCOERCE if y is None else _MMatrix(S, [[y if i == j else 0 for j in range(n)] for i in range(n)], n)
         if num and n == m and (base == "Q" or _Fraction(x).denominator == 1):
             return _smat.identity_matrix(_sp.QQ if base == "Q" else _sp.ZZ, n) * x
         return _NOCOERCE
@@ -14566,7 +14607,7 @@ def _base_ring(name, x):
     the rationals and of a number field; the integers of its maximal order
     (BaseRing).  Magma's Bad argument types for what it has none of, as
     seen; refused for anything else.  Checked against Magma 2.18."""
-    zq = lambda R: _ZZ if R == _sp.ZZ else _QQ if R == _sp.QQ else None
+    zq = lambda R: _ZZ if R == _sp.ZZ else _QQ if R == _sp.QQ else R if isinstance(R, _MPolyRingZQ) else None
     r = None
     if isinstance(x, _MFunRat):
         r = x._ground
@@ -14857,6 +14898,12 @@ class _MMatrix(_smat.Matrix):
     __slots__ = ()
     _magma_block = True
 
+    def __init__(self, base, rows, ncols=None):
+        _smat.Matrix.__init__(self, base, rows, ncols)
+        if isinstance(base, _MPolyRingZQ):
+            # (every entry an element of the ring, a 0 or 1 filled in too)
+            self._rows = [[x if isinstance(x, _sp.Polynomial) else base(x) for x in r] for r in self._rows]
+
     def _magma_index(self, i):
         _check_index(self.nrows(), i)
         return _MVector(self._rows[i - 1], self._base)
@@ -14882,7 +14929,102 @@ class _MModSpace:
     def __repr__(self):
         if self.base is _sa.QQ:
             return "Full KMatrixSpace of %d by %d matrices over Rational Field" % (self.n, self.n)
-        return "Full RMatrixSpace of %d by %d matrices over Integer Ring" % (self.n, self.n)
+        return "Full RMatrixSpace of %d by %d matrices over %r" % (self.n, self.n, self.base)
+
+
+def _into_zq(R, x):
+    """The scalar x as an element of R, the integers, the rationals or the
+    session's polynomials over one of them, or None: by value, as Magma's
+    coercion (4/2 and the polynomial 3 are integers, a residue or a prime
+    field's element the integer it lifts to, 2*y in Q[y] is in Z[x])."""
+    poly = isinstance(R, _MPolyRingZQ)
+    base = R._base if poly else R
+    if isinstance(x, _MResElt) or _is_ff(x):
+        if base is not _sa.ZZ:
+            return None
+        try:
+            x = _ZZ(x)
+        except MagmaError:
+            return None
+    if isinstance(x, _sp.Polynomial):
+        if not _zq_poly(x) or x.degree() > 0 and not poly:
+            return None
+        c = list(x.list())
+    elif _num(x) and not isinstance(x, bool):
+        c = [x]
+    else:
+        return None
+    if base is _sa.ZZ:
+        c = [_Fraction(v) for v in c]
+        if any(v.denominator != 1 for v in c):
+            return None
+        c = [int(v) for v in c]
+    return R(c) if poly else base(c[0]) if c else base(0)
+
+
+def _scaled(a, b, pos, op="*"):
+    """The matrix or vector among a and b, over the integers, the rationals
+    or polynomials over them, times the other, a scalar, as Magma 2.18-5:
+    over its own ring when the scalar goes into it by value, else, square,
+    over the scalar's ring when its own goes into that; Magma's error if
+    neither. A square matrix's *:= goes by the scalar's ring alone (A *:= 4/2
+    is over the rationals). None for what the shared product or other rules do."""
+    left = isinstance(b, _MATRIX_VALUES)
+    M, c = (b, a) if left else (a, b)
+    R, vector = M._base, isinstance(M, _MVector)
+    poly = isinstance(R, _MPolyRingZQ)
+    if not poly and R is not _sa.ZZ and R is not _sa.QQ or not poly and type(c) is int:
+        return None
+    ff = isinstance(c, _MResElt) or _is_ff(c)
+    if not (ff or _zq_poly(c) or _num(c) and not isinstance(c, bool)):
+        return None
+    S = None if ff else _sa.ZZ if isinstance(c, int) else c.parent() if isinstance(c, _sp.Polynomial) else _sa.QQ
+    k = _into_zq(R, c)
+    if op == "*:=" and not vector and M.is_square() and (ff or not _zq_embeds(S, R)):
+        if ff and R is _sa.ZZ:
+            raise MagmaError("*:= of an integer matrix by a residue (a matrix over its ring) is not supported yet", "'*:='", True, pos)
+        if ff or not _zq_embeds(R, S):
+            raise _bad_types(op, (a, b), pos)
+        k = None
+    if k is None:
+        if ff and _is_ff(c) and R is _sa.QQ and not vector and M.is_square():
+            return None  # (over the finite field, in Magma: refused below)
+        if vector or not M.is_square() or S is None or not _zq_embeds(R, S):
+            raise _incompatible("C", op, a, b, pos)
+        k, M = _into_zq(S, c), _matrix_over(M, S)
+    if vector:
+        return M._in_space(_MVector((k * x for x in M), R))
+    return type(M)(M._base, [[k * x for x in row] for row in M._rows], M.ncols()) if isinstance(M, _MMatrix) else \
+        _MMatrix(M._base, [[k * x for x in row] for row in M._rows], M.ncols())
+
+
+def _zq_embeds(R, S):
+    """Whether R goes into S, both among Z, Q, Z[x] and Q[x]."""
+    part = lambda K: (isinstance(K, _MPolyRingZQ), (K._base if isinstance(K, _MPolyRingZQ) else K) is _sa.QQ)
+    return all(u <= v for u, v in zip(part(R), part(S)))
+
+
+def _matrix_over(M, S):
+    """The matrix M over S, a ring its own goes into."""
+    if M._base is S:
+        return M
+    return (_MModMat if isinstance(M, _MModMat) else _MMatrix)(S, [[_into_zq(S, x) for x in row] for row in M._rows], M.ncols())
+
+
+def _matrix_pair(a, b, op, pos):
+    """Two matrices, one over polynomials, taken to the ring where theirs
+    meet (Z[x] and Q[y] in Q[y], generator to generator); Magma's error
+    where neither goes into the other (Z[x] and Q).  Others as they are."""
+    if not (isinstance(a, _smat.Matrix) and isinstance(b, _smat.Matrix)):
+        return a, b
+    R, S = a._base, b._base
+    if R is S or not (isinstance(R, _MPolyRingZQ) or isinstance(S, _MPolyRingZQ)):
+        return a, b
+    if _zq_embeds(R, S):
+        return _matrix_over(a, S), b
+    if _zq_embeds(S, R):
+        return a, _matrix_over(b, R)
+    raise _incompatible("C", op, a, b, pos)
 
 
 def _mod_like(M, r):
@@ -14926,7 +15068,7 @@ class _MVectorSpace:
     def __repr__(self):
         if self.base is _sa.QQ:
             return "Full Vector space of degree %d over Rational Field" % self.n
-        return "Full RSpace of degree %d over Integer Ring" % self.n
+        return "Full RSpace of degree %d over %r" % (self.n, self.base)
 
     def __eq__(self, other):
         return isinstance(other, _MVectorSpace) and (other.base, other.n) == (self.base, self.n)
@@ -15247,6 +15389,7 @@ _SOLVE_WORK = 2 * 10 ** 5
 def _solution(A, w):
     """The vector v with v * A = w: the unique solution, over A's ring."""
     m, n = A.nrows(), A.ncols()
+    _no_poly_matrix("Solution", A)
     if A._base is not w._base:
         raise MagmaError("Arguments have incompatible coefficient rings", "'Solution'", True)
     if len(w) != n:
@@ -15511,6 +15654,7 @@ class _MFFMatSpace:
         raise MagmaError("comparison of a matrix space over a finite field with this is not supported yet", "'%s'" % op, True)
 
 
+_MATRIX_VALUES = (_smat.Matrix, _MVector)
 _MATRIX_SPACES = (_smat.MatrixSpace_, _MModSpace, _MFFMatSpace)
 
 
@@ -15528,6 +15672,8 @@ def _matrix_scalar(base, m, n, x, paid=None, where="'!'"):
         return None
     if isinstance(base, _MFinField):
         return _ff_into(base, x, paid, where) if _ff_scalar(x) else None
+    if isinstance(base, _MPolyRingZQ):
+        return _into_zq(base, x)
     return x if _matrix_fits(_QQ if base is _sa.QQ else _ZZ, x) else None
 
 
@@ -15541,6 +15687,8 @@ def _matrix_contains(x, s, pos):
     if not isinstance(x, (_smat.Matrix, _MFFMat)) or (m != n and x.is_square() and not isinstance(x, _MModMat)):
         raise MagmaError("Bad argument types", "'in'", True, pos)
     ring = x.F if isinstance(x, _MFFMat) else x.base_ring()
+    if isinstance(base, _MPolyRingZQ) and not isinstance(x, _MFFMat) and _zq_embeds(ring, base):
+        ring = base
     if ring is not base or (x.nrows(), x.ncols()) != (m, n):
         raise MagmaError("Arguments are not compatible", "'in'", True, pos)
     return True
@@ -15570,6 +15718,11 @@ def _matrix_coerce(s, x):
         raise MagmaError("Illegal coercion", "'!'")
     if x.base_ring() is base and isinstance(x, _MModMat) == isinstance(s, _MModSpace):
         return x
+    if isinstance(base, _MPolyRingZQ) or isinstance(x.base_ring(), _MPolyRingZQ):
+        rows = [[_into_zq(base, c) for c in row] for row in x._rows]
+        if any(c is None for row in rows for c in row):
+            raise MagmaError("Illegal coercion", "'!'")
+        return (_MModMat if isinstance(s, _MModSpace) else _MMatrix)(base, rows, n)
     if base is _sa.ZZ and not all(_matrix_fits(_ZZ, c) for row in x._rows for c in row):
         raise MagmaError("Illegal coercion", "'!'")
     cls = _MModMat if isinstance(s, _MModSpace) else _MMatrix
@@ -16594,6 +16747,7 @@ def _ff_admit_args(name, args, kw):
 
 
 def HermiteForm(M):
+    _no_poly_matrix("HermiteForm", M)
     return _multi([_mod_like(M, _mmat(M.hermite_form()))], show=1)
 
 
@@ -16603,6 +16757,7 @@ def EchelonForm(M):
     (checked against Magma 2.18).  T is unique when M's rows are
     independent; else (which of them Magma's elimination gives is not
     pinned) assigning it is refused in words."""
+    _no_poly_matrix("EchelonForm", M)
     if isinstance(M, _MFFMat):
         _ffm_elim(M, "EchelonForm")
         E = M.M.echelon_form()
@@ -16684,11 +16839,17 @@ def _no_module(M, name):
 
 def SmithForm(M):
     _no_module(M, "SmithForm")
+    _no_poly_matrix("SmithForm", M)
     D, U, V = M.smith_form()
     return _multi([_mmat(D), _mmat(U), _mmat(V)])
 
 
 def ElementaryDivisors(M):
+    if isinstance(M, _smat.Matrix) and isinstance(M._base, _MPolyRingZQ):
+        if M._base._base is _sp.ZZ:
+            raise MagmaError("Argument 1 has no Smith algorithm", "'ElementaryDivisors'", True)
+        # (each monic, as Magma's)
+        return MSeq(d / d.leading_coefficient() for d in _smat.Matrix(_sa.QQ, M._rows, M.ncols()).elementary_divisors() if d)
     return MSeq(d for d in M.elementary_divisors() if d)
 
 
@@ -16697,6 +16858,7 @@ def LLL(M, *, Delta=None):
         # the reduced basis depends on Delta, which isn't passed on
         raise MagmaError("LLL with the parameter Delta is not supported yet")
     _no_module(M, "LLL")
+    _no_poly_matrix("LLL", M)
     return _multi([_mmat(M.LLL())], show=1)
 
 
@@ -16716,7 +16878,56 @@ def Determinant(M, *, Divisor=None, Proof=None):
     if isinstance(M, _MFFMat):
         _ffm_elim(M, "Determinant")
         return M.M.det()
+    if isinstance(M._base, _MPolyRingZQ):
+        return _poly_eliminate(M)[1]
     return M.det()
+
+
+def _no_poly_matrix(name, M):
+    if isinstance(M, _smat.Matrix) and isinstance(M._base, _MPolyRingZQ):
+        raise MagmaError("%s of a matrix over a polynomial ring is not supported yet" % name, "'%s'" % name)
+
+
+def _poly_matrix_power(M, e, op, pos):
+    """M^e over Z[x] or Q[x], by squaring; e < 0 for a unit determinant."""
+    n = M.nrows()
+    if e < 0:
+        d = Determinant(M)
+        if not IsUnit(d):
+            raise MagmaError("Argument 1 is not invertible", "'%s'" % op, True, pos)
+        M, e = _scaled(Adjoint(M), _div(1, d.list()[0]), pos), -e
+    r = None
+    while e:
+        if e & 1:
+            r = M if r is None else r * M
+        e >>= 1
+        if e:
+            M = M * M
+    if r is None:
+        r = _smat.Matrix(M._base, [[M._base(int(i == j)) for j in range(n)] for i in range(n)], n)
+    return _mod_result(_mmat(r), "^", M)
+
+
+def _poly_eliminate(M):
+    """The rank of a matrix over Z[x] or Q[x], and its determinant when it is
+    square, by Bareiss's elimination: every division is exact, and the
+    entries met are minors of M."""
+    rows, m, n = [list(r) for r in M._rows], M.nrows(), M.ncols()
+    prev, sign, k = M._base(1), 1, 0
+    for j in range(n):
+        p = min((i for i in range(k, m) if rows[i][j]), key=lambda i: rows[i][j].degree(), default=None)
+        if p is None:
+            continue
+        if p != k:
+            rows[k], rows[p], sign = rows[p], rows[k], -sign
+        top = rows[k]
+        for i in range(k + 1, m):
+            row, c = rows[i], rows[i][j]
+            rows[i] = [prev * 0] * (j + 1) + [(top[j] * row[t] - c * top[t]).quo_rem(prev)[0] for t in range(j + 1, n)]
+        prev, k = top[j], k + 1
+        if k == m:
+            break
+    return k, None if m != n else M._base(0) if k < n else prev * sign
 
 
 def Transpose(M):
@@ -16743,7 +16954,7 @@ def Rank(x, *, Proof=None):
         _ffm_elim(x, "Rank")
         return x.M.rank()
     if isinstance(x, _smat.Matrix):
-        return x.rank()
+        return _poly_eliminate(x)[0] if isinstance(x._base, _MPolyRingZQ) else x.rank()
     if not hasattr(x, "rank"):
         raise _bad_types("Rank", (x,))  # (Rank(1): Magma's, never a Python error)
     return x.rank()

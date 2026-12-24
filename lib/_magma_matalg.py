@@ -8,7 +8,12 @@ from _magma import (MRange, MSeq, MSet, MagmaError, Parent, _Fraction, _MFFMat, 
                     _as_inferred, _cmpeq, _collection_universe, _common_algebra, _ffm_like, _ffm_scalar,
                     _ffwrap, _first_defined, _fixed_universe, _int, _is_ff, _is_matrix_algebra, _key, _m_num,
                     _matrix_algebra, _matrix_coerce, _matrix_space_data, _members, _provenance, _sa,
-                    _set_kind, _smat)
+                    _set_kind, _smat, _MPolyRingZQ, _zq_embeds)
+
+
+def _over(R, n):
+    """The n by n matrices over R: Z, Q or polynomials over one of them."""
+    return _smat.MatrixSpace_(R, n, n) if isinstance(R, _MPolyRingZQ) else _smat.MatrixSpace(R, n, n)
 
 
 def literal_parent(items, kind, pos):
@@ -41,12 +46,15 @@ def literal_parent(items, kind, pos):
             if x is _UNDEF or _int(x):
                 continue
             if isinstance(x, _smat.Matrix) and x.is_square() and x.nrows() == c.nrows() and not isinstance(x, _MModMat):
-                if x.base_ring() is _sa.QQ:
-                    U = Parent(x)
+                R = x.base_ring()
             elif isinstance(x, _Fraction):
-                U = _smat.MatrixSpace(_sa.QQ, c.nrows(), c.ncols())
+                R = _sa.QQ
             else:
                 break
+            if _zq_embeds(U.base_ring(), R):
+                U = _over(R, c.nrows())
+            elif not _zq_embeds(R, U.base_ring()):
+                raise MagmaError("No valid universe containing all elements", where, True, pos)
         else:
             return U
     if any(_int(x) for x in items):
@@ -86,6 +94,10 @@ def common_algebra(a, b, u, v):
             return None
     if k is None:
         return None
+    if isinstance(j, _MPolyRingZQ) or isinstance(k, _MPolyRingZQ):
+        if isinstance(j, _MFinField) or isinstance(k, _MFinField):
+            return None
+        return u if _zq_embeds(k, j) else _over(k, n) if _zq_embeds(j, k) else None
     if k is j or isinstance(k, _MFinField) and isinstance(j, _MFinField) and k.K is j.K or k is _sa.ZZ and (j is _sa.QQ or isinstance(j, _MFinField)):
         return u
     if j is _sa.ZZ and k is _sa.QQ:

@@ -1,7 +1,7 @@
 """Magma matrix constructors, block operations and linear algebra, loaded on first use."""
 
 from _magma import (Determinant, MRange, MSeq, MagmaError, _COLLECT_MAX, _FF_POWERS_MAX, _Fraction, _MFFMat,
-                    _MFFMatSpace, _MFFVecSpace, _MFinField, _MMatrix, _MSubspace, _MVectorSpace, _NOVAL, _QQ,
+                    _MFFMatSpace, _MFFVecSpace, _MFinField, _MMatrix, _MPolyRingZQ, _MSubspace, _MVectorSpace, _NOVAL, _QQ,
                     _ZZ, _arg_error, _base_ring, _coefficient_ring, _collect_refusal, _coords_denominator,
                     _ffm_elim, _ffsub, _ffwrap, _infer_from, _int, _is_ff, _itertools, _math, _matrix_admit,
                     _matrix_coerce, _matrix_scalar, _matrix_space_data, _multi, _qelt, _sa, _sffmat, _smat,
@@ -10,7 +10,7 @@ from _magma import (Determinant, MRange, MSeq, MagmaError, _COLLECT_MAX, _FF_POW
 
 def _submatrix(A, i, j, p, q):
     """The p by q submatrix of A whose top left entry is A[i][j]."""
-    base, M = _matrix_data("Submatrix", A)
+    base, M = _matrix_data("Submatrix", A, True)
     m, n = A.nrows(), A.ncols()
     for k, (v, lo, hi) in enumerate([(i, 1, m + 1), (j, 1, n + 1)], 2):
         if not lo <= v <= hi:
@@ -101,16 +101,16 @@ def DiagonalMatrix(R, Q=None):
     return _matrix_rows(base, rows, n)
 
 
-def _matrix_data(name, A):
+def _matrix_data(name, A, polynomials=False):
     if isinstance(A, _MFFMat):
         return A.F, A.M
-    if isinstance(A, _smat.Matrix) and A._base in (_sa.ZZ, _sa.QQ):
+    if isinstance(A, _smat.Matrix) and (A._base in (_sa.ZZ, _sa.QQ) or polynomials and isinstance(A._base, _MPolyRingZQ)):
         return A._base, A
     raise MagmaError("%s with this argument is not supported yet" % name, "'%s'" % name)
 
 
 def _same_base(name, base, A):
-    ring, M = _matrix_data(name, A)
+    ring, M = _matrix_data(name, A, True)
     if ring is not base:
         raise MagmaError("%s over different rings is not supported yet" % name, "'%s'" % name)
     return M
@@ -119,7 +119,7 @@ def _same_base(name, base, A):
 def _blocks(name, m, n, blocks):
     if not (_int(m) and _int(n) and m > 0 and n > 0 and isinstance(blocks, list) and len(blocks) == m * n):
         raise MagmaError("%s with these blocks is not supported yet" % name, "'%s'" % name)
-    base, _ = _matrix_data(name, blocks[0])
+    base, _ = _matrix_data(name, blocks[0], True)
     mats = [_same_base(name, base, A) for A in blocks]
     heights = [A.nrows() for A in mats[::n]]
     widths = [A.ncols() for A in mats[:n]]
@@ -149,7 +149,7 @@ def VerticalJoin(A, B):
 
 
 def DirectSum(A, B):
-    base, M = _matrix_data("DirectSum", A)
+    base, M = _matrix_data("DirectSum", A, True)
     N = _same_base("DirectSum", base, B)
     n, q = M.ncols(), N.ncols()
     _matrix_shape("DirectSum", M.nrows() + N.nrows(), n + q)
@@ -158,7 +158,7 @@ def DirectSum(A, B):
 
 
 def InsertBlock(A, B, i, j):
-    base, M = _matrix_data("InsertBlock", A)
+    base, M = _matrix_data("InsertBlock", A, True)
     N = _same_base("InsertBlock", base, B)
     if not (_int(i) and _int(j) and 1 <= i <= M.nrows() - N.nrows() + 1 and 1 <= j <= M.ncols() - N.ncols() + 1):
         raise MagmaError("InsertBlock outside the matrix is not supported yet", "'InsertBlock'")
@@ -169,7 +169,7 @@ def InsertBlock(A, B, i, j):
 
 
 def IsSymmetric(A):
-    _, M = _matrix_data("IsSymmetric", A)
+    _, M = _matrix_data("IsSymmetric", A, True)
     return M.is_symmetric()
 
 
@@ -182,7 +182,9 @@ def _minor(base, M, rows, cols):
 
 
 def Minors(A, k):
-    base, M = _matrix_data("Minors", A)
+    """The k by k minors in Magma 2.18-5's order: the last columns first, and
+    for each choice of columns the last rows first."""
+    base, M = _matrix_data("Minors", A, True)
     m, n = M.nrows(), M.ncols()
     if not _int(k) or not 1 <= k <= min(m, n):
         raise MagmaError("Minors of this size is not supported yet", "'Minors'")
@@ -190,13 +192,12 @@ def Minors(A, k):
     if count > _COLLECT_MAX:
         raise _collect_refusal()
     _matrix_admit(count * k ** 3, base, "Minors", "'Minors'")
-    return MSeq((_minor(base, M, rows, cols)
-                 for rows in _itertools.combinations(range(m), k)
-                 for cols in _itertools.combinations(range(n), k)), _base_ring("BaseRing", A))
+    choices = [list(_itertools.combinations(range(d), k))[::-1] for d in (m, n)]
+    return MSeq((_minor(base, M, rows, cols) for cols in choices[1] for rows in choices[0]), _base_ring("BaseRing", A))
 
 
 def Adjoint(A):
-    base, M = _matrix_data("Adjoint", A)
+    base, M = _matrix_data("Adjoint", A, True)
     n = M.nrows()
     if not n or n != M.ncols():
         raise MagmaError("Adjoint of an empty or nonsquare matrix is not supported yet", "'Adjoint'")
@@ -206,6 +207,9 @@ def Adjoint(A):
         return _MFFMat(base, M.adjugate())
     if n == 1:
         return _matrix_rows(base, [[1]], 1)
+    if isinstance(base, _MPolyRingZQ):
+        rest = [[i for i in range(n) if i != k] for k in range(n)]
+        return _matrix_rows(base, [[(-1) ** (i + j) * _minor(base, M, rest[j], rest[i]) for j in range(n)] for i in range(n)], n)
     d = M.det()
     if d:
         return _matrix_rows(base, [[d * x for x in row] for row in M.inverse()._rows], n)

@@ -606,7 +606,7 @@
     "name": "Minors",
     "kind": "function",
     "signature": "(<Mtrx> A, <RngIntElt> k) -> SeqEnum",
-    "summary": "The determinants of square submatrices of order k, choosing rows then columns.",
+    "summary": "The determinants of square submatrices of order k, the last columns first, and for the same columns the last rows first.",
     "examples": [
       {
         "code": "Minors(Matrix(Integers(),2,3,[1,2,3,4,5,6]), 2);",
