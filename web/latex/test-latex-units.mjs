@@ -2868,9 +2868,31 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     const KO = "@misc{keyone, key={KEYX}, title={B}, year=2020}\n@manual{keyorg, key={KMAN}, organization={Orgman}, title={C}, year=2001}\n@misc{orgmisc, organization={W3C}, title={E}, year=2003}\n@article{three, author={Al Baker and Bo Dunn and Cy Fox}, title={G}, journal={J}, year=2005}\n";
     const ko = (st) => labels(B.bibToBbl([KO], { all: true, keys: [] }, labelStyle(st))).map((x) => x.slice(x.indexOf(" ") + 1)).sort().join(" | "), L3 = "Baker et al.(2005)", LONG = "Baker, Dunn, and Fox";
     const kos = Object.fromEntries(["plainnat", "IEEEtranN", "elsarticle-harv", "apalike", "authordate1", "chicago", "mnras", "aasjournal"].map((st) => [st, ko(st).replace(/~/g, " ")]));
-    const koWant = { plainnat: `${L3}${LONG} | KEYX() | KMAN() | org(2003)`, IEEEtranN: `${L3}${LONG} | KEYX() | KMAN() | W3C(2003)`, "elsarticle-harv": `${L3}${LONG} | KEYX() | KMAN() | org(2003)`, apalike: `${L3} | KEYX(2020) | KMAN(2001) | org(2003)`, authordate1: `${L3} | KEYX(2020) | KMAN(2001) | org(2003)`,
-      chicago: `${L3}${LONG} | KEYX(2020) | Orgman(2001) | org(2003)`, mnras: `${L3}Baker, Dunn, \\& Fox | KEYX(2020) | KMAN(2001) | org(2003)`, aasjournal: `${L3}Baker, Dunn, \\& Fox | KEYX(2020) | KMAN(2001) | org(2003)` };
+    const koWant = { plainnat: `${L3}${LONG} | KEYX() | KMAN() | org(2003)`, IEEEtranN: `${L3}${LONG} | KEYX() | KMAN() | W3C(2003)`, "elsarticle-harv": `${L3}Baker, Dunn and Fox | KEYX() | KMAN() | org(2003)`, apalike: `${L3} | KEYX(2020) | KMAN(2001) | org(2003)`, authordate1: `${L3} | KEYX(2020) | KMAN(2001) | org(2003)`,
+      chicago: `${L3}${LONG} | KEYX(2020) | Orgman(2001) | org(2003)`, mnras: `${L3}Baker, Dunn \\& Fox | KEYX(2020) | KMAN(2001) | org(2003)`, aasjournal: `${L3}Baker, Dunn, \\& Fox | KEYX(2020) | KMAN(2001) | org(2003)` };
     check("bib-author-year-keys-and-organizations", JSON.stringify(kos) === JSON.stringify(koWant), kos);
+    // (the long form as bibtex writes it, style by style: whether a comma stands before "and" and before "et al.", and what
+    //  is left of more names than the style takes; aasjournalv7's without its initials)
+    const LF = (st, author) => labels(B.bibToBbl(["@misc{k, title={A}, author={" + author + "}, year=2020}"], { all: true, keys: [] }, labelStyle(st)))[0].slice(2).replace(/~/g, " ").replace(/^.*?\(2020\)/, "");
+    const N3 = "A One and B Two and C Six", many = (n) => [..."abcdefghijkl"].slice(0, n).map((c) => "X M" + c).join(" and "), M = (n) => [..."abcdefghijkl"].slice(0, n).map((c) => "M" + c).join(", ");
+    const lfs = Object.fromEntries(["plainnat", "chicago", "aasjournal", "agu", "agufull", "agecon", "cjs-rcs-en", "itaxpf", "jss2", "tandfx", "perception", "worlddev", "oega", "ier", "jae", "apecon", "ecca", "regstud", "erae", "newcastle", "cas-model2-names", "elsarticle-harv", "mnras"].map((st) => [st, LF(st, N3) + " | " + LF(st, "A One and B Two and others")]));
+    const lfWant = {}; for (const [sts, w] of [["plainnat chicago", "One, Two, and Six | One, Two, et al."], ["aasjournal", "One, Two, \\& Six | One, Two, et al."], ["agu agufull agecon cjs-rcs-en itaxpf jss2 tandfx", "One, Two, and Six | One, Two et al."], ["perception worlddev", "One, Two, \\& Six | One, Two et al."],
+      ["oega ier jae apecon ecca regstud erae newcastle cas-model2-names elsarticle-harv", "One, Two and Six | One, Two et al."], ["mnras", "One, Two \\& Six | One, Two et al."]]) for (const st of sts.split(" ")) lfWant[st] = w;
+    check("bib-label-long-form-commas", Object.keys(lfWant).length === 23 && Object.keys(lfWant).every((k) => lfs[k] === lfWant[k]), lfs);
+    const mst = [["apsrev", 10], ["apsrev", 11], ["agu", 9], ["agu", 10], ["agufull", 12], ["mnras", 8], ["mnras", 9]].map(([st, n]) => LF(st, many(n)));
+    check("bib-label-long-form-many-names", JSON.stringify(mst) === JSON.stringify([M(9) + ", and Mj", M(10) + " et al.", M(8) + ", and Mi", "", M(11) + ", and Ml", M(7) + " \\& Mh", "Ma et al.,"]), mst);
+    const v7 = ["A One", "A One and B Two", "A One and others", N3].map((a) => LF("aasjournalv7", a));
+    check("bib-label-long-form-without-initials", JSON.stringify(v7) === JSON.stringify(["One", "One \\& Two", "One et al.", "One, Two, \\& Six"]), v7);
+    // (apalike's, chicago's and mnras's years by their last four letters and digits; the years of no year)
+    const YL = (st, year) => labels(B.bibToBbl(["@misc{k, title={A}, author={A Fox}, year={" + year + "}}"], { all: true, keys: [] }, labelStyle(st)))[0].slice(2);
+    const yl = ["apalike", "apalike2", "chicago", "mnras", "elsarticle-harv"].map((st) => ["in press", "1999--2000", "c. 1990?", "{2001a}", "99"].map((y) => YL(st, y).replace(/^Fox\(|\)$/g, "")).join(" | "));
+    check("bib-label-year-cut", yl.slice(0, 4).every((x) => x === "ress | 2000 | 1990 | 001a | 99") && yl[4] === "in press | 1999--2000 | c. 1990? | {2001a} | 99", yl);
+    const yn = ["authordate1", "perception", "aasjournalv7", "elsarticle-harv"].map((st) => YL(st, ""));
+    // (mnras's letters run as cited, though its list is by title; only for years written alike)
+    const ML = (years, order) => { const b = years.map((y, i) => `@misc{k${i}, author={${["Zed", "Bob", "Ann"][i]} Cc}, title={${"cba"[i]} t}, year={${y}}}`).join("\n"); return [...B.bibToBbl([b], { all: false, keys: order }, labelStyle("mnras")).matchAll(/bibitem\[Cc\((\d*)(?:\{\\natexlab\{(\w)\}\})?.*?\]\{(\w+)\}/g)].map((m) => m[3] + (m[2] ?? "-")).join(" "); };
+    const ml = [ML([2002, 2002, 2002], ["k0", "k1", "k2"]), ML([2002, 2002, 2002], ["k1", "k2", "k0"]), ML([2002, "c. 2002", 2002], ["k0", "k1", "k2"])];
+    check("bib-label-letters-as-cited", JSON.stringify(ml) === JSON.stringify(["k2c k1b k0a", "k2b k1a k0c", "k2b k0a k1-"]), ml);
+    check("bib-label-no-year", JSON.stringify(yn) === JSON.stringify(["Fox(n.d.)", "Fox(????)", "A.~Fox(????)Fox", "Fox()"]), yn);
     // (elsarticle-harv and its kind sort by the surname without its "van", then the first name, year and title: bibtex's order)
     const VAN = ["Hal Dam", "Hal van Dam", "Zed Dam", "Zed van Dam", "Hal von Dam", "Hal Dama", "Hal A. Dam", "Hal van der Dam"].flatMap((n, i) => [2004, 2005].flatMap((y, j) => ["B", "A"].map((t, k) => `@article{k${String(4 * i + 2 * j + k + 1).padStart(2, "0")}, author={${n}}, title={${t} t}, journal={J}, year=${y}}\n`))).join("");
     const van = ["elsarticle-harv", "newcastle", "erae", "cas-model2-names", "apsrmp"].map((st) => labels(B.bibToBbl([VAN], { all: true, keys: [] }, labelStyle(st))).map((x) => x.slice(1, 3)).join(" "));
