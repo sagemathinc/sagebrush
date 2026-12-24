@@ -269,6 +269,8 @@
   .user { display: flex; flex-direction: column; align-items: flex-end; margin-bottom: 18px; }
   .turn .inline-steer { margin: 12px 0; }
   .user .bubble { background: #ece9e0; border-radius: 14px; padding: 8px 14px; max-width: 85%; }
+  .user .bubble img[src^="blob:"] { max-width: 100%; height: auto; border-radius: 6px; vertical-align: bottom; }
+  .user .bubble img[src^="blob:"]:not([width]) { max-height: 15em; }
   .user.note .bubble { background: transparent; border: 1px dashed #c9c5b8; }
   .user.queued .bubble { opacity: .75; }
   .user .bubble > :first-child, .msg > :first-child { margin-top: 0; }
@@ -354,6 +356,13 @@
   .composer:focus-within { border-color: #b5b0a0; }
   #editor { max-height: 40vh; overflow-y: auto; min-height: 28px; }
   .composer { position: relative; }
+  /* (the grip on its top edge: page/composer-size.ts) */
+  #composer-grip { position: absolute; left: 50%; top: -6px; width: 96px; margin-left: -48px; height: 13px; cursor: row-resize; touch-action: none; z-index: 2; }
+  #composer-grip::after { content: ""; position: absolute; left: 30px; right: 30px; top: 7px; height: 4px; border-radius: 2px; background: #cfcabb; }
+  #composer-grip:hover::after, #composer-grip.on::after, #composer-grip:focus-visible::after { background: #8d887a; }
+  #composer-grip:focus-visible { outline: none; }
+  .composer .row #md-format { font-weight: 700; padding-bottom: 8px; }
+  .composer .row #md-format[aria-expanded="true"] { background: var(--side); color: var(--ink); }
   .composer .row { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
   .composer .row .grow { flex: 1; }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

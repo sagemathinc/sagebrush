@@ -41,6 +41,8 @@ const eq = (name, got, want) => { if (got === want) ok++; else { bad++; console.
 const keys = async (...ks) => { for (const k of ks) if (k.startsWith("~")) await pg.keyboard.type(k.slice(1)); else await pg.keyboard.press(k); };
 const t = async (name, from, ks, want) => { try { await load(from); await keys(...ks); eq(name, await val(), want); const s = await sane(); if (s) { bad++; console.log(`FAIL ${name}: ${s}`); } } catch (e) { bad++; console.log(`FAIL ${name}: ${e.message.slice(0, 300)}`); } };
 
+const item = async (k) => { await pg.click("#more"); await pg.click(`.me-menu [data-k=${k}]`); };
+
 if (!part || part === "keys") {
 await t("type", "¦", ["~Hello **bold** and `code` and $x^2$ ok"], "Hello **bold** and `code` and $x^2$ ok¦");
 await t("list", "¦", ["~- one", "Enter", "~two", "Enter", "Tab", "~sub", "Enter", "Enter", "~three", "Enter", "Enter", "~after"], "- one\n- two\n  - sub\n- three\n\nafter¦");
@@ -168,9 +170,9 @@ if (!part || part === "will") {
   await t("loose", "- a¦\n- b\n  - c\n- d", ["Control+Shift+l"], "- a¦\n\n- b\n  - c\n\n- d");
   await t("tight", "x\n\n1. a\n\n2. b¦\n\n3. c", ["Control+Shift+l"], "x\n\n1. a\n2. b¦\n3. c");
   await t("loose in a quote", "> - a¦\n> - b", ["Control+Shift+l", "Enter", "~n"], "> - a\n>\n> - n¦\n>\n> - b");
-  await load("- a\n- b¦"); await pg.click("#in [data-k=space]"); eq("space button", await val(), "- a\n\n- b¦"); eq("shown on", await pg.evaluate(() => document.querySelector("#in [data-k=space]").className), "me-on");
+  await load("- a\n- b¦"); await item("space"); eq("space, from the menu", await val(), "- a\n\n- b¦"); await pg.click("#more"); eq("shown on", await pg.evaluate(() => document.querySelector(".me-menu [data-k=space]").getAttribute("aria-checked")), "true"); await pg.click("#more");
   // A8
-  const pick = async (n) => { await pg.click("#in [data-k=color]"); await pg.click(`.me-colors ${n}`); };
+  const pick = async (n) => { await item("color"); await pg.click(`.me-colors ${n}`); };
   await load("a ‹word› b"); await pick("[title=darkred]"); eq("color", await val(), 'a <span style="color: darkred">‹word›</span> b');
   eq("is dark red", await pg.evaluate(() => getComputedStyle(document.querySelector(".me-clr")).color.match(/[\d.]+/g).length >= 3 && document.querySelector(".me-clr").innerText), "word");
   await pick("[title=blue]"); eq("other color", await val(), 'a <span style="color: blue">‹word›</span> b'); eq("color sane", await sane(), "");
@@ -185,6 +187,47 @@ if (!part || part === "will") {
   eq("its preview is seen", await pg.evaluate(() => { const p = document.querySelector(".me-pva > .me-pv").getBoundingClientRect(), s = document.querySelector("#in .me-src").getBoundingClientRect(); return p.width > 20 && p.bottom <= s.top && p.top > 0; }), true);
 
   await load("a\n\n$$\nx^2¦\n$$\n\nb"); await pg.click(".me-mb .me-pv .katex"); await keys("~+1"); eq("a click on the preview", await val(), "a\n\n$$\nx^2+1¦\n$$\n\nb"); eq("preview sane", await sane(), "");
+}
+if (!part || part === "source") {
+  // the menu and the keys in the source view: the text, and where the caret or the selection is in the field itself
+  const src = async (name, from, act, want) => {
+    const changes = await pg.evaluate((s) => { const e = __me.editor, i = s.search(/[¦‹]/); s = s.replace(/[¦‹]/, ""); let j = s.indexOf("›"); if (j >= 0) s = s.replace("›", ""); else j = i; e.setRaw(false); e.load(s); e.setRaw(true); e.ta.focus(); e.ta.setSelectionRange(i, j); window.__n = 0; e.o.onChange = () => window.__n++; }, from);
+    await act();
+    const got = await pg.evaluate(() => { const t = __me.editor.ta, a = t.selectionStart, b = t.selectionEnd, v = t.value; return (v === __me.editor.m.T ? "" : "NOT THE TEXT ") + (document.activeElement === t ? "" : "NO FOCUS ") + (a === b ? v.slice(0, a) + "¦" + v.slice(a) : v.slice(0, a) + "‹" + v.slice(a, b) + "›" + v.slice(b)); });
+    eq("source: " + name, got, want);
+    if (want.replace(/[¦‹›]/g, "") !== from.replace(/[¦‹›]/g, "")) eq(`source: ${name}: one change`, await pg.evaluate(() => window.__n), 1);
+    await keys("Control+z"); eq(`source: ${name}: undone at once`, await pg.evaluate(() => __me.editor.ta.value), from.replace(/[¦‹›]/g, ""));
+  };
+  const S = (k) => () => item(k), K = (k) => () => keys(k), C = (c) => async () => { await item("color"); await pg.click(`.me-colors ${c}`); };
+  await src("bold", "a ‹word› b", S("strong"), "a **‹word›** b"); await src("bold, its key", "a ‹word› b", K("Control+b"), "a **‹word›** b");
+  await src("not bold", "a **‹word›** b", S("strong"), "a ‹word› b"); await src("not bold, the marks selected too", "a ‹**word**› b", S("strong"), "a ‹word› b");
+  await src("a space selected with it", "a ‹word ›b", S("em"), "a *‹word›* b");
+  await src("nothing selected", "a ¦", S("strong"), "a **¦**"); await src("...and again", "a **¦**", S("strong"), "a ¦"); await src("bold and italic", "a **¦** b", S("em"), "a ***¦*** b"); await src("...on a line of its own", "**¦**", S("em"), "***¦***"); await src("struck out, on its own", "¦", S("del"), "~~¦~~"); await src("...not italic", "a ***¦*** b", S("em"), "a **¦** b");
+  await src("the end of bold", "a **b¦**", S("strong"), "a **b**¦");
+  await src("in a bold word", "a **wo¦rd** b", S("strong"), "a wo¦rd b"); await src("underline", "x ‹y›", K("Control+u"), "x <u>‹y›</u>"); await src("code", "x ‹y›", S("code"), "x `‹y›`");
+  await src("color", "a ‹word› b", C("[title=darkred]"), 'a <span style="color: darkred">‹word›</span> b'); await src("another", 'a <span style="color: darkred">‹word›</span> b', C("[title=blue]"), 'a <span style="color: blue">‹word›</span> b');
+  await src("no color", 'a <span style="color: blue">‹word›</span> b', C("[title='No color']"), "a ‹word› b"); await src("a color to type in", "a ¦", C("[title=green]"), 'a <span style="color: green">¦</span>');
+  await src("heading", "a\n\nb¦c\nd", S("h2"), "a\n\n## b¦c d"); await src("no heading", "## h¦i\n\n- foo", S("h2"), "h¦i\n\n- foo"); await src("heading, its key", "hi¦", K("Control+Alt+3"), "### hi¦");
+  await src("list", "‹a\n\nb›\n\nc", S("bullet"), "- ‹a\n- b›\n\nc"); await src("list on an empty line", "a\n\n¦\n\nb", S("bullet"), "a\n\n- ¦\n\nb"); await src("numbers", "- a\n- b¦", S("number"), "1. a\n2. b¦"); await src("tasks", "¦", S("task"), "- [ ] ¦");
+  await src("quote", "a¦", S("quote"), "> a¦"); await src("code block", "¦", S("block"), "```\n¦\n```"); await src("space", "- a\n- b¦", K("Control+Shift+l"), "- a\n\n- b¦");
+  await src("formula", "a ‹x+1› b", S("math"), "a $‹x+1›$ b"); await src("formula, nothing selected", "a ¦", S("math"), "a $‹x›$");
+  await src("in code nothing is bold", "```\nx ‹y› z\n```", S("strong"), "```\nx ‹y› z\n```");
+  await pg.evaluate(() => { __me.editor.o.ask = async () => "https://a.b/c"; });
+  await src("link", "a ‹word› b", S("link"), "a [word](https://a.b/c)¦ b"); await src("link, nothing selected", "a ¦", K("Control+k"), "a [https://a.b/c](https://a.b/c)¦");
+  // the menu itself
+  const n = () => pg.evaluate(() => document.querySelectorAll(".me-menu, .me-colors").length), on = () => pg.evaluate(() => document.activeElement?.dataset?.k ?? (document.activeElement === (__me.editor.ta ?? __me.editor.c) ? "text" : "other"));
+  await pg.evaluate(() => { window.__keys = []; addEventListener("keydown", (e) => window.__keys.push(e.key)); });
+  for (const raw of [false, true]) {
+  await pg.evaluate((raw) => { window.__keys = []; __me.editor.setRaw(raw); }, raw); await load("a ‹word› b"); await pg.click("#more");
+  eq("open, the caret still in the text", `${await n()} ${await on()}`, "1 text");
+  await keys("ArrowDown", "ArrowDown"); eq("the arrows go through it", await on(), "em"); await keys("Enter"); eq("Enter does it, the selection kept", `${await val()} ${await n()} ${await on()}`, "a *‹word›* b 0 text");
+  await pg.click("#more"); await keys("Escape"); eq("Escape closes it, the text as it was", `${await val()} ${await n()} ${await on()}`, "a *‹word›* b 0 text");
+  eq("...and the page hears none of these keys", await pg.evaluate(() => window.__keys.join()), "");
+  await pg.click("#more"); await keys("~X"); eq("typing goes on", `${await val()} ${await n()}`, "a *X¦* b 0");
+  await pg.click("#more"); await pg.mouse.click(5, 5); eq("a press elsewhere closes it", await n(), 0);
+  }
+  eq("an editor that goes takes its menu along", await pg.evaluate(() => { const d = document.createElement("div"), b = document.createElement("button"); document.body.append(d, b); const e = new __me.editor.constructor(d, { value: "x" }); __me.menu(e, b); const o = [document.querySelectorAll(".me-menu").length, !!document.querySelector(".me-menu [data-k=file]")]; e.destroy(); o.push(document.querySelectorAll(".me-menu").length); d.remove(); b.remove(); return o.join(); }), "1,false,0");
+  await pg.evaluate(() => { __me.editor.setRaw(false); __me.editor.o.onChange = null; __me.editor.o.ask = undefined; });
 }
 if (!part || part === "api") {
   const ev = (f, a) => pg.evaluate(f, a);
@@ -205,8 +248,8 @@ if (!part || part === "api") {
   // files: slow, where they were put, though one types on; failing; sent meanwhile; pasted text never lost
   await ev(() => { globalThis.__go = []; __e2.o.addFile = (b, a) => new Promise((ok, no) => __go.push({ ok, no, b, a })); globalThis.__put = (n, t = "", type = "text/plain") => __e2.pasted({ files: Array.from({ length: n }, (_, i) => new File(["x"], `f${i}.txt`, { type })), getData: () => t }); });
   const at = (s) => ev((s) => { const i = s.indexOf("¦"); __e2.load(s.replace("¦", "")); __e2.m.a = __e2.m.f = i; __e2.m.norm(); __e2.focus(); }, s), v2 = () => ev(() => { const m = __e2.m; return m.T.slice(0, m.lo) + "¦" + m.T.slice(m.hi); }), tick = () => pg.waitForTimeout(30);
-  await at("see ¦ end"); await ev(() => void __put(2)); await tick(); await keys("End", "~!"); eq("not in the text", (await v2()) + (await ev(() => __e2.adding)), "see  end!¦1"); await pg.waitForTimeout(250); eq("said", await ev(() => __e2.row?.textContent), "Adding f0.txt…");
-  await ev(() => __go.shift().ok("`a:/f0` ")); await tick(); eq("first file", await v2(), "see `a:/f0`  end!¦"); await ev(() => __go.shift().ok("`a:/f1`")); await tick(); eq("second file, after it", await v2(), "see `a:/f0` `a:/f1` end!¦"); eq("row gone", await ev(() => [__e2.row, __e2.adding, __e2.spots.size].join()), ",0,0");
+  await at("see ¦ end"); await ev(() => void __put(2)); await tick(); await keys("End", "~!"); eq("not in the text", (await v2()) + (await ev(() => __e2.adding)), "see  end!¦2"); await pg.waitForTimeout(250); eq("said", await ev(() => __e2.row?.textContent), "Adding 2 files…");
+  await ev(() => __go.shift().ok("`a:/f0` ")); await tick(); eq("first file", await v2(), "see `a:/f0`  end!¦"); await pg.waitForTimeout(250); eq("one left, by its name", (await ev(() => __e2.row?.textContent)) + (await ev(() => __e2.adding)), "Adding f1.txt…1"); await ev(() => __go.shift().ok("`a:/f1`")); await tick(); eq("second file, after it", await v2(), "see `a:/f0` `a:/f1` end!¦"); eq("row gone", await ev(() => [__e2.row, __e2.adding, __e2.spots.size].join()), ",0,0");
   await keys("Control+z"); eq("undo a file", await v2(), "see `a:/f0`  end!¦");
   await at("a¦"); await ev(() => void __put(1)); await tick(); await ev(() => __go.shift().ok("F")); await tick(); await keys("~z"); eq("caret after it", await v2(), "aFz¦");
   await at("a¦"); await ev(() => void __put(2)); await tick(); await ev(() => __go.shift().no(new Error("full"))); await tick(); await ev(() => __go.shift().ok(null)); await tick(); eq("refused", (await v2()) + (await ev(() => __e2.adding)), "a¦0");
@@ -255,6 +298,12 @@ if (!part || part === "api") {
   eq("late, moved", await late("see [x](attachment:x)", 'e.edit("fix", (m) => { m.set(0); m.insert("Today "); })'), "Today see\n\n```\nok\n```\n\n");
   eq("late, changed", await late("[x](attachment:x) y", 'e.edit("fix", (m) => { m.T = m.T.replace("[x]", "[z]"); })'), "[z](attachment:x) y");
   eq("late, right before it", (await late("[x](attachment:x)", 'e.edit("fix", (m) => { m.T = "Today " + m.T; })')).includes("Today"), true);
+  // ("Make it a file", and another text in the editor by the time the file is there: that one stays, though it reads the same)
+  eq("made a file, another text here by then", await ev(async () => {
+    const v = "```\nx\n```", out = [];
+    for (const again of [false, true]) { __e2.load(v); const p = __e2.toFile(__e2.m.leaves[0], "x\n"); await new Promise((r) => setTimeout(r)); if (again) __e2.load(v); __go.shift().ok("[x](/x)"); await p; out.push(__e2.value); }
+    return out.join("|");
+  }), "[x](/x)|```\nx\n```");
   await over("‹keep› this"); eq("a file nobody takes", await ev(async () => { const was = __e2.o.addFile; __e2.o.addFile = undefined; await __e2.pasted({ files: [new File(["x"], "f")], getData: () => "" }); __e2.o.addFile = was; return __e2.value; }), "keep this");
   eq("alignment changed elsewhere", await ev(() => { __e2.load("| a | b |\n|:---|---|\n| c | d |"); __e2.setFromOutside("| a | b |\n|---:|---|\n| c | d |"); return [...__e2.c.querySelectorAll("th, td")].map((x) => x.style.textAlign || "-").join(); }), "right,-,right,-");
   await at("a¦ \u05d0\u05d1\u05d2"); const went = []; for (let i = 0; i < 5; i++) { await keys("ArrowRight"); went.push(await ev(() => __e2.m.f)); } eq("right, into Hebrew", went.join(), "2,3,4,5,5");

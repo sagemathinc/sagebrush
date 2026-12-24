@@ -8,7 +8,7 @@
 // (.ipynb) or board (.board.json) is a document in this browser's workspace, as the Files section's upload makes it: read
 // as one first (one that isn't is refused, never saved as something else); a .sbreplay isn't attached (upload it in
 // Files).
-import { IMAGE_BYTES_MAX, isRaster } from "../workspace/image-store";
+import { IMAGE_BYTES_MAX, IMAGE_NAME, isRaster } from "../workspace/image-store";
 import { uploadAs } from "../workspace/paths";
 import { boardJson } from "../workspace/upload";
 import { fromFile } from "../notebook/ipynb.js";
@@ -34,6 +34,11 @@ export const ATTACH_COPY = {
   docTooBig: (name: string, n: number) => `${name} wasn't attached: kept in this browser it would be ${(n / 1e6).toFixed(1)} MB, and files can be at most ${FILE_BYTES_MAX / 1e6} MB.`,
   notDoc: (name: string, what: string) => `${name} wasn't attached: it isn't a ${what} this page can read.`,
   replay: (name: string) => `${name} wasn't attached: a notebook with its history is opened from Files (Upload), not attached.`,
+  /** the same as a picture in the text, for a box that shows it: `width` in the page's pixels, if one is known */
+  picture: (name: string, path: string, width?: number) => {
+    const alt = name.replace(/[\[\]\\<>&"`$*_|~]/g, " ").replace(/\s+/g, " ").trim() || "image", q = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+    return width ? `<img src="${q(path)}" alt="${alt}" width="${width}">` : `![${alt}](${/[\s()<>\\&]/.test(path) ? `<${path.replace(/[<>\\&]/g, "\\$&")}>` : path})`;
+  },
   /** an attached file's line: its address, which the agent's file tools read */
   fileLine: (path: string) => `File: \`browser:${path}\``,
 } as const;
@@ -55,12 +60,22 @@ export interface AttachHost {
   /** the paired agent's name, and whether it reads a path (its grant's folders), if one is granted */
   agent(): { name: string; reads: (path: string) => boolean } | null;
   toast(text: string): void;
+  /** Whether the box shows a picture in its text (the new Markdown editor): then an image's line is ATTACH_COPY.picture's. */
+  pictures?(): boolean;
+  /** An image saved for that chat, its line's path, and its bytes: at hand to be shown. */
+  saved?(conversation: string, path: string, bytes: Uint8Array): void;
+  /** what takes files itself, where they are put in its text (a selector): fileLine, for each */
+  inText?: string;
   /** Whether any file (not only an image) may be attached to this chat: an open model's chat in the next UI, whose
    *  file tools read it by its address. Such a file keeps its own name, in the chat's folder. */
   anyFile?(conversation: string): boolean;
   /** A chat whose agent is on one of the person's hosts: any file, saved there, under its own name; resolves to its
    *  path as that agent reads it. Null for this browser's own chats. */
   elsewhere?(conversation: string): ((name: string, bytes: Uint8Array) => Promise<string>) | null;
+  /** the box that shows pictures, if it's to be this one, is there: waited for before a file's line is written */
+  ready?(): Promise<void>;
+  /** files are on their way into that chat's text, or have come: a message there waits for them */
+  onWay?(conversation: string, on: boolean): void;
   /** Files are being attached to that chat, from now until this is called with false. */
   attaching?(conversation: string, on: boolean): void;
 }
@@ -76,14 +91,29 @@ function filesOf(dt: DataTransfer | null): File[] {
 }
 
 /** Save `files` for `conversation`, in order; each saved image's line added to its draft. */
-export async function attach(h: AttachHost, conversation: string, files: File[]) {
+export async function attach(h: AttachHost, conversation: string, files: File[], width?: number) {
+  // (an image's line, as the box takes it; `plain`: the line for a box that shows none)
+  const named = (f: File, u: Uint8Array) => {
+    if (!h.pictures?.() || !isRaster(u)) return safeName(f.name);
+    // (a picture's path is read from its Markdown: nothing in it to escape, and an ending that says what it is)
+    const n = safeName(f.name).replace(/[&<>"\\]/g, "_");
+    return IMAGE_NAME.test(n) ? n : `${n.slice(0, 115)}.${EXT(u)}`;
+  };
+  const line = (f: File, path: string, u: Uint8Array, plain: string) => {
+    if (!isRaster(u)) return plain;
+    h.saved?.(conversation, path, u);
+    return h.pictures?.() ? ATTACH_COPY.picture(f.name, path, width) : plain;
+  };
   if (files.length > ATTACH_MAX) return h.toast(ATTACH_COPY.tooMany);
   const there = h.elsewhere?.(conversation);
   if (there) {
     h.attaching?.(conversation, true);
     for (const f of files) {
       if (f.size > FILE_BYTES_MAX) { h.toast(ATTACH_COPY.fileTooBig(f.size)); continue; }
-      try { h.append(conversation, `File: \`${await there(safeName(f.name), new Uint8Array(await f.arrayBuffer()))}\``); }
+      try {
+        const u = new Uint8Array(await f.arrayBuffer()), path = await there(named(f, u), u);
+        h.append(conversation, line(f, path, u, `File: \`${path}\``));
+      }
       catch (e) { h.toast(ATTACH_COPY.fileFailed(String((e as Error)?.message ?? e).slice(0, 200))); }
     }
     h.attaching?.(conversation, false);
@@ -102,14 +132,14 @@ export async function attach(h: AttachHost, conversation: string, files: File[])
     //  file tools read it by that), up to FILE_BYTES_MAX)
     if (!isRaster(u) || any) {
       if (!any) { h.toast(ATTACH_COPY.notImage); continue; }
-      await attachFile(h, conversation, folder, f, u);
+      await attachFile(h, conversation, folder, f, u, named(f, u), line);
       continue;
     }
     const path = `${folder}/${randomName()}.${EXT(u)}`;
     try { await h.create(path, u); }
     // (said by its code only: an error's own text could carry anything)
     catch (e: any) { const c = typeof e?.code === "string" && e.code !== "read" && e.code !== "other" && Object.hasOwn(ATTACH_COPY.why, e.code) ? e.code : "other"; h.toast(ATTACH_COPY.failed(ATTACH_COPY.why[c])); continue; }
-    h.append(conversation, ATTACH_COPY.line(path));
+    h.append(conversation, line(f, path, u, ATTACH_COPY.line(path)));
     const a = h.agent();
     if (a && !a.reads(path)) h.toast(ATTACH_COPY.outside(a.name));
   }
@@ -129,9 +159,8 @@ export function safeName(name: string): string {
 }
 /** A non-image file in the chat's folder, under its own name: "name (2).ext" when the name is taken (create refuses a
  *  taken path, so nothing is ever written over); its address added to the draft. */
-async function attachFile(h: AttachHost, conversation: string, folder: string, f: File, u: Uint8Array) {
+async function attachFile(h: AttachHost, conversation: string, folder: string, f: File, u: Uint8Array, name: string, line: (f: File, path: string, u: Uint8Array, plain: string) => string) {
   if (u.length > FILE_BYTES_MAX) return h.toast(ATTACH_COPY.fileTooBig(u.length));
-  const name = safeName(f.name);
   // (a notebook or board: its document, read as the Files section's upload reads one; never its bytes as a document)
   const as = uploadAs(name);
   if (as === "replay") return h.toast(ATTACH_COPY.replay(name));
@@ -157,7 +186,7 @@ async function attachFile(h: AttachHost, conversation: string, folder: string, f
       const c = typeof e?.code === "string" && e.code !== "read" && e.code !== "other" && Object.hasOwn(ATTACH_COPY.why, e.code) ? e.code : "other";
       return h.toast(ATTACH_COPY.fileFailed(ATTACH_COPY.why[c]));
     }
-    return h.append(conversation, ATTACH_COPY.fileLine(path));
+    return h.append(conversation, line(f, `browser:${path}`, u, ATTACH_COPY.fileLine(path)));
   }
   h.toast(ATTACH_COPY.fileFailed(ATTACH_COPY.why.exists));
 }
@@ -165,15 +194,35 @@ async function attachFile(h: AttachHost, conversation: string, folder: string, f
 /** Take the composer's pastes and drops of files: before the editor's own paste (text only), in the capture phase. A
  * paste that also has text (a document's selection) keeps its text: the editor pastes it, as before. */
 export function mountAttach(h: AttachHost) {
+  const put = async (files: File[]) => {
+    const chat = h.conversation();
+    h.onWay?.(chat, true);
+    try { await h.ready?.(); await attach(h, chat, files); } finally { h.onWay?.(chat, false); }
+  };
   const take = (e: Event, dt: DataTransfer | null) => {
-    const files = filesOf(dt);
-    if (!files.length) return;
-    if (!(e.type === "paste" && dt!.getData("text/plain"))) { e.preventDefault(); e.stopPropagation(); }
-    void attach(h, h.conversation(), files);
+    const files = filesOf(dt), text = !!dt?.getData("text/plain");
+    if (!files.length || (!text && h.inText && (e.target as Element | null)?.closest?.(h.inText))) return;
+    if (!(e.type === "paste" && text)) { e.preventDefault(); e.stopPropagation(); }
+    void put(files);
   };
   h.composer.addEventListener("paste", (e) => take(e, (e as ClipboardEvent).clipboardData), true);
   h.composer.addEventListener("dragover", (e) => { if ((e as DragEvent).dataTransfer?.types.includes("Files")) e.preventDefault(); }, true);
   h.composer.addEventListener("drop", (e) => take(e, (e as DragEvent).dataTransfer), true);
+  // (dropped on a part of the editor that takes none: it goes with the message, and never opens in the page's place)
+  h.composer.addEventListener("drop", (e) => {
+    const files = filesOf((e as DragEvent).dataTransfer);
+    if (e.defaultPrevented || !files.length) return;
+    e.preventDefault();
+    void put(files);
+  });
   // (the composer's + button: the same as a drop of the files picked)
-  return { add: (files: File[]) => attach(h, h.conversation(), files) };
+  return {
+    add: put,
+    /** Save one for that chat: its line for the text, or null (why was said). */
+    async line(chat: string, f: File, width?: number): Promise<string | null> {
+      let line: string | null = null;
+      await attach({ ...h, append: (_, l) => { line = l; } }, chat, [f], width);
+      return line;
+    },
+  };
 }

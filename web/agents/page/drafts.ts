@@ -2,6 +2,7 @@
 import type { Thread } from "../../workspace/agent-chat/events";
 import { chatStore, current, state } from "./session";
 import { STORE, dictation, draftOf, editor, hostAgents, setDraftOf } from "./state";
+import { fitComposer } from "./composer-size";
 import { INDEX_KEY } from "../../workspace/agent-chat/thread-store";
 import { DRAFTS_KEY, HOST_CHAT_LISTS, HOST_EARLY, isNewHostChat, ownerNow } from "../../workspace/hostlink/sign-out";
 
@@ -196,4 +197,5 @@ export function showDraft() {
   dictation.finish(); // (dictating belongs to the chat it started in: it stops, its words in that chat's draft)
   setDraftOf(id);
   editor.value = waits(id) ? early : draftsPending.get(id) ?? readDrafts()[id] ?? "";
+  fitComposer();
 }

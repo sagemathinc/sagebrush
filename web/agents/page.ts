@@ -62,11 +62,14 @@ import { ownClaudeCommand } from "./own-claude";
 import { workspaceIO } from "./delegate-merge";
 import { toIpynb } from "../notebook/ipynb.js";
 import { mountVersionStamp } from "../version";
-import { mountAttach } from "./attach";
+import { ATTACH_COPY, ATTACH_MAX, mountAttach } from "./attach";
 import { inGrant } from "../workspace/agent-grant";
 import "../tauri-ipc";
 import { agentUi, checkOtherTab, mountPairing, runnerBar, setConn, wireConnBar } from "./page/connection";
 import { $, setText, toast } from "./page/dom";
+import { fileOnWay, mdWanted, mountMd } from "./page/md-composer";
+import { mountComposerSize } from "./page/composer-size";
+import * as pictures from "./page/pictures";
 import { draftsPending, flushDrafts, putDraft, readDrafts, showDraft } from "./page/drafts";
 import { LATEX_URL } from "./page/files";
 import { mountWhoPopover, renderHeader } from "./page/header";
@@ -142,7 +145,7 @@ const dictation = mountDictation({
     const conv = hostAgents?.nowId(chat) ?? chat; // (a new chat for a host, made there meanwhile)
     const join = (a: string) => (!a ? text : /\s$/.test(a) ? a + text : a + " " + text);
     if ((draftOf || current().id) === conv) {
-      editor.value = join(editor.value);
+      editor.add(join(editor.value));
       putDraft(conv, editor.value);
     } else putDraft(conv, join(draftsPending.get(conv) ?? readDrafts()[conv] ?? ""), true);
   },
@@ -154,28 +157,52 @@ setDictation(dictation);
 setDraftOf("");
 showDraft();
 // (an image pasted or dropped into the composer: saved in its chat's folder, its path added to that chat's draft)
+const addLine = (chat: string, line: string) => {
+  const conv = hostAgents?.nowId(chat) ?? chat;
+  // (what is there kept as it is, every space of it; the line after a blank line)
+  const join = (v: string) => (v ? v + (v.endsWith("\n\n") ? "" : v.endsWith("\n") ? "\n" : "\n\n") : "") + line;
+  if (draftOf === conv) { editor.add(join(editor.value)); putDraft(conv, editor.value, true); }
+  else putDraft(conv, join(draftsPending.get(conv) ?? readDrafts()[conv] ?? ""), true);
+};
+let mdBox: ReturnType<typeof mountMd> | null = null;
 const attachments = mountAttach({
   composer: $(".composer"),
   conversation: () => draftOf || current().id,
   create: (path, bytes) => (workspace ? workspace.createByPerson(path, { content: bytes }) : Promise.reject(new Error("this browser's workspace isn't open"))),
-  append(chat, line) {
-    const conv = hostAgents?.nowId(chat) ?? chat;
-    // (what is there kept as it is, every space of it; the line after a blank line)
-    const join = (v: string) => (v ? v + (v.endsWith("\n\n") ? "" : v.endsWith("\n") ? "\n" : "\n\n") : "") + line;
-    if (draftOf === conv) { editor.value = join(editor.value); putDraft(conv, editor.value, true); }
-    else putDraft(conv, join(draftsPending.get(conv) ?? readDrafts()[conv] ?? ""), true);
-  },
+  append: addLine,
   agent: () => (live() && pairing?.grant ? { name: agentName(), reads: (p) => inGrant(p, pairing!.grant!.folders) } : null),
   toast: (t) => toast(t, 6000),
+  inText: "#editor .me",
+  pictures: () => !!editor.addFiles,
+  ...(mdWanted() ? { saved: pictures.put, onWay: fileOnWay, ready: () => mdBox?.open() ?? Promise.resolve() } : {}),
   anyFile: (conv) => hasOpenModel(conv),
   elsewhere: (conv) => hostAgents?.attach(conv) ?? null,
   attaching: (conv, on) => hostAgents?.attaching(conv, on),
+});
+// (the new Markdown editor in the box, once the person starts to write: page/md-composer.ts; and the grip that sizes it)
+if (mdWanted()) mountComposerSize($(".composer"), $("#editor"));
+if (mdWanted()) mdBox = mountMd(editor, $("#editor"), {
+  chat: () => draftOf || current().id,
+  nowId: (chat) => hostAgents?.nowId(chat) ?? chat,
+  line: attachments.line,
+  append: addLine,
+  few(n) { if (n > ATTACH_MAX) toast(ATTACH_COPY.tooMany, 6000); return n <= ATTACH_MAX; },
+  asFile: () => { const c = draftOf || current().id; return hasOpenModel(c) || !!hostAgents?.attach(c); },
+  attaching: (chat, on) => hostAgents?.attaching(chat, on),
+  picture(src, ready) {
+    const chat = draftOf || current().id, it = pictures.get(chat, src);
+    if (!it && !pictures.full()) void pictures.load(chat, src).then((ok) => { if (ok) ready(); });
+    return it?.url ?? null;
+  },
+  // (with the macros the chat's own messages have)
+  typeset: (el) => typeset(el, current()),
+  address: (code) => composerHighlight(`\`${code}\``).includes("addr-hl"),
 });
 // (the composer's +: pick images, attached as a paste or drop would; any file for an open model's chat)
 {
   const pick = Object.assign(document.createElement("input"), { type: "file", accept: "image/*", multiple: true, hidden: true });
   document.body.append(pick);
-  pick.onchange = () => { const fs = [...(pick.files ?? [])]; pick.value = ""; if (fs.length) void attachments.add(fs); };
+  pick.onchange = () => { const fs = [...(pick.files ?? [])]; pick.value = ""; if (!fs.length) return; if (editor.addFiles) editor.addFiles(fs); else void attachments.add(fs); };
   $("#attach-add").onclick = () => { pick.accept = hasOpenModel(draftOf || current().id) || hostAgents?.remote(current()) ? "" : "image/*"; pick.click(); };
 }
 for (const f of hooks.composerExtras) f($(".composer"));
