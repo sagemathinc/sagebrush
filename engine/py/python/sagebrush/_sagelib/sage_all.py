@@ -2453,20 +2453,6 @@ def _int_value(x=0, base=0):
         if x.denominator != 1:
             raise TypeError("no conversion of this rational to integer")
         return int(x.numerator)
-    if hasattr(x, "_integer_"):
-        n = x._integer_(ZZ)
-        if not isinstance(n, int):
-            raise TypeError("Cannot convert %s to sage.rings.integer.Integer" % type(n).__name__)
-        return n
-    if __import__("_sage_real")._is_algebraic(x):
-        # (an algebraic integer that is rational, or Sage's ValueError: int() truncated AA(3/2) to 1, audit B1876)
-        if x._is_rational() and x._q().denominator == 1:
-            return int(x._q().numerator)
-        raise ValueError("Cannot coerce algebraic number with non-zero fractional part to Integer")
-    if isinstance(x, complex):
-        # (Sage's own names for the classes it refuses)
-        cls = "<class 'complex'>" if type(x) is complex else "<class 'sage.rings.complex_mpfr.ComplexNumber'>"
-        raise TypeError("unable to coerce %s to an integer" % cls)
     if isinstance(x, _Expr):
         # (the number the expression is, converted by its own rule: int()
         # truncates its float, so Integer(pi) was 3)
@@ -2481,6 +2467,20 @@ def _int_value(x=0, base=0):
         if v is None or isinstance(v, complex):
             raise TypeError("unable to convert %s to an integer" % x)
         return _int_value(v)
+    if hasattr(x, "_integer_"):
+        n = x._integer_(ZZ)
+        if not isinstance(n, int):
+            raise TypeError("Cannot convert %s to sage.rings.integer.Integer" % type(n).__name__)
+        return n
+    if __import__("_sage_real")._is_algebraic(x):
+        # (an algebraic integer that is rational, or Sage's ValueError: int() truncated AA(3/2) to 1, audit B1876)
+        if x._is_rational() and x._q().denominator == 1:
+            return int(x._q().numerator)
+        raise ValueError("Cannot coerce algebraic number with non-zero fractional part to Integer")
+    if isinstance(x, complex):
+        # (Sage's own names for the classes it refuses)
+        cls = "<class 'complex'>" if type(x) is complex else "<class 'sage.rings.complex_mpfr.ComplexNumber'>"
+        raise TypeError("unable to coerce %s to an integer" % cls)
     if hasattr(x, "_is_rational"):
         # (an element of a number field: K(1/2) is refused, where int() truncates it)
         return int(x._integer_())
