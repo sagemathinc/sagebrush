@@ -1113,9 +1113,13 @@ def _target(p, lower, log_p, binom):
     limit is (n, d, counts): with P the tail p is given for, or its log when log_p, R's double for P is p or more, after the
     allowance, when P > n / d, and at n / d itself when counts.  _reached compares with it.  binom: for qbinom, not qpois."""
     from ._distmath import _div, _exp, _log_complement, _log_ratio
+    scale = 1
     if log_p:
-        # (one step short of the largest double: the next line needs its neighbour)
-        p = max(p * (1 + Q_FUZZ_LOG if lower else 1 - Q_FUZZ_LOG), -1.7976931348623155e308)
+        if p < -(2.0 ** 1000):
+            # (the allowance and the neighbour can pass the largest double: 2^-64 p has the same last places, and the limit below is
+            # an integer ratio: quant/test_3.R, quant-21 and quant-22)
+            p, scale = p * 2.0 ** -64, 1 << 64
+        p *= 1 + Q_FUZZ_LOG if lower else 1 - Q_FUZZ_LOG
     elif lower:
         p *= 1 - Q_FUZZ
     elif 1 - p > Q_FUZZ_TOP:
@@ -1132,7 +1136,7 @@ def _target(p, lower, log_p, binom):
     # up, 25 and 43 down.  So no one rule gives them all, and the exact tail rounded once stands: d13-subnormal-*.
     n, d = p.as_integer_ratio()
     n1, d1 = math.nextafter(p, -INF).as_integer_ratio()
-    n, d = n * d1 + n1 * d, 2 * d * d1
+    n, d = (n * d1 + n1 * d) * scale, 2 * d * d1
     counts = even = p / math.ulp(p) % 2 == 0
     if binom and not log_p and p > 0.75:
         # For qbinom the value is 1 - T, T the other tail, and R 4.5.3's decisions are those of a 1 - T rounded twice, as
@@ -1168,19 +1172,25 @@ def _target(p, lower, log_p, binom):
 
 
 # A tail's log is compared with the limit's as it is, unless the two are closer than _CLOSE (2^-60; the tails' logs were within
-# 2^-70 of longer sums at 5,000 random points, standard deviations to 4e4).  Then the tail is summed again with more bits, so a
-# tail beside a limit is told from one that is exactly on it:
+# 2^-70 of longer sums at 5,000 random points, standard deviations to 4e4).  Then both are computed again with more bits, until they
+# differ by more than 2^16 times their error.  How many that takes:
 # - A binomial tail is a multiple of 2^-(n e), p = a / 2^e, and a limit one of 2^-1075 or of a larger power of 2.  So two that
 #   differ do so by 2^-max(n e, 1075) at least, and their logs too: with a few bits more than that, "too close" is a tie.
 # - No other pair is ever equal (Lindemann and Weierstrass: exp of a rational number but 0 is no rational number, nor are two such
-#   dependent): a Poisson tail isn't rational, and the log of a tail is rational only for P(X = 0) = exp(-lam), where it is a
-#   double and no limit is one.  A Poisson tail lam^k / k! (1 - ...) can come within about lam of a limit, with lam down to 2^-538
-#   (k = 2, a tail of 2^-1075): 1,100 bits leave plenty.
+#   dependent): a Poisson tail isn't rational, the log of a tail is rational only for P(X = 0) = exp(-lam), where it is a
+#   double and no limit is one, and a limit given as a log t is exp(t).  So more bits always tell them apart.
+# - They can be close because the leading term of a tail equals the limit: P(X > 0) = 3 p - 3 p^2 + p^3 for three trials, t = -3 p.  Then
+#   the next term decides, which is smaller by a factor of the size of p, n p or lam.  Where P(X <= 0) = (1 - p)^n and n p >= 1,
+#   its log n p + n p^2 / 2 + ... differs from n p by p / 2 or more.  p and lam are 2^-1074 or more, and so is n p: 1,144 bits
+#   leave 37 beyond the margin of 2^32 below (quant/test_3.R, quant-18 to quant-20).
 _CLOSE = 1 << (_FP - 60)
 _MORE_BITS = 256
+_LEADING_BITS = 1144
 _MOST_BITS = 1 << 14
 # (n! is taken as it is up to here, and by Stirling's series beyond, to 2^-_MORE_BITS)
 _FACTORIAL_MOST = 4096
+# (a binomial coefficient is taken as it is up to about this many bits: any with n <= 4096, and few successes or failures of any n)
+_COEFFICIENT_BITS = 1 << 15
 # (measured at 256 bits: enough for standard deviations to about 5,000, and at most 0.7 s for a sum given up here, at sizes and means
 # up to 1.7e308; a longer sum isn't done, and the first comparison stands)
 _MORE_TERMS = 1 << 17
@@ -1212,7 +1222,7 @@ def _more_exact(k, params, upper, bits):
         if not upper:
             k, a, b = n - k - 1, b, a
         x = k + 1
-        if n <= _FACTORIAL_MOST:
+        if min(x, n - x) * n.bit_length() <= _COEFFICIENT_BITS:
             mass = _ln_ratio(math.comb(n, x), 1, work)
         else:
             mass = _ln_factorial(n, work) - _ln_factorial(x, work) - _ln_factorial(n - x, work)
@@ -1235,7 +1245,8 @@ def _more_exact(k, params, upper, bits):
 
 def _more_complement(n, d, bits):
     """log(1 - exp(n / d)), n / d < 0, with this many fraction bits."""
-    work = bits + 64
+    # (1 - exp(-t) is about t for a small t, so an error in it counts 1 / t times: as many bits more: quant/test_3.R, quant-18)
+    work = bits + 64 + max(d.bit_length() - (-n).bit_length(), 0)
     k, r = divmod((n << work) // d, _ln2(work))
     term = total = 1 << work
     j = 1
@@ -1252,12 +1263,20 @@ def _reached(k, value, upper, target, params, lower, log_p):
     goal, goal_upper, rest, (n, d, counts) = target
     gap = value - (goal if upper == goal_upper else rest)
     if abs(gap) < _CLOSE:
-        need = 1080 if len(params) == 2 else max(1080, params[0] * (params[1] + params[2]).bit_length())
-        for bits in (_MORE_BITS, min(need + 64, _MOST_BITS)):
-            if bits > _MORE_BITS and max(k, params[0] if len(params) == 3 else 0) > _FACTORIAL_MOST:
+        if len(params) == 3:
+            size, a, b = params
+            past = (k + 1) * (a + b) > size * a
+            x = k + 1 if past else k
+            exact = min(x, size - x) * size.bit_length() <= _COEFFICIENT_BITS
+            need = max(1080, size * (a + b).bit_length()) + 64
+        else:
+            past = (k + 1) * params[1] > params[0]
+            exact = k < _FACTORIAL_MOST
+            need = _LEADING_BITS
+        # (a log is never a tie, so for one the last step is only there in case)
+        for bits in sorted({_MORE_BITS, _LEADING_BITS, _MOST_BITS if log_p else min(need, _MOST_BITS)}):
+            if bits > _MORE_BITS and not exact:
                 break
-            past = (len(params) == 3 and (k + 1) * (params[1] + params[2]) > params[0] * params[1]
-                    or len(params) == 2 and (k + 1) * params[1] > params[0])
             fine = _more_exact(k, params, past, bits)
             if fine is None:
                 return gap < 0 if upper else gap > 0

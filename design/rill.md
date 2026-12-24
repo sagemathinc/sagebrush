@@ -621,6 +621,8 @@ R 4.5.3 in the corpus oracle (C.UTF-8, glibc 2.43, ICU 78.3) is the single sourc
 | Binomial and Poisson tails at a quantile's jump (with the binom and pois functions, #2630) | `qbinom(2e-15, 2, 1e-15, lower.tail = FALSE)` | `1` | `0` |
 | `qbinom` where a tail is exactly halfway between two doubles | `qbinom(0.641, 1, 0.35900000000000115)` | `1` | `0` |
 | `qbinom` and `qpois` for `p` near $2^{-1074}$ | `qbinom(2^-1074, 215, 2^-5, lower.tail = FALSE)` | `215` | `214` |
+| `qbinom` and `qpois` of a log probability whose limit is the leading term of a tail (`quant/test_3.R`: `quant-18` to `quant-20`) | `qbinom(-0x1.7fffffffffffep-199, 3, 0x1.0000000000001p-200, log.p = TRUE)` | `0` | `1` (exact, after the allowance) |
+| `qbinom` and `qpois` of a log probability near the largest double (`quant-21`, `quant-22`) | `x <- 1.7976931348623157e308; qpois(-x, x, log.p = TRUE)`; `qbinom(-x, x, 0.5, log.p = TRUE)` | `Inf`; `NaN` | `0`; `0` |
 | The sign of a zero quantile of `qbinom` and `qpois` | `1 / qbinom(0.5, 1, 0.125)` | `-Inf` (`-0` for some probabilities) | `Inf` (`+0`) |
 | `median` of an even count, `mad` and `mean(trim = 0.5)`: the mean of the two middle values | `sprintf("%.17g", median(c(1.0713672570735397e-14, 0.753907684333335)))` | `"0.37695384216667283"` (about 1 random pair in 10,000 is off in the last place) | `"0.37695384216667288"` (the nearest double) |
 | The same mean of two negative zeros | `1 / median(c(-0, -0))` | `Inf` (`+0`) | `-Inf` (`-0`, the IEEE sum) |

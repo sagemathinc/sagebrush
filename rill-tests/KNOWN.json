@@ -1924,6 +1924,31 @@
    "class": "r-inexact",
    "reason": "exactly -2.7838631627671694, -1.7688027676180845, -1.3911828143255685, -1.4969317203738320: Rill is within 1 unit in the last place, R up to 4 off (design/rill.md section 14)",
    "sha256": "408298f1487ac2a4265636bdbef7d6effd71b6e42ff1ee89bfeda8083ac37d18"
+  },
+  "rill-tests/quant/test_3.R#quant-18": {
+   "class": "r-inexact",
+   "reason": "the log of P(X <= 1) against p, less the allowance, by 4,500-bit sums: 2, 1, 2; R's quantile is a step up for the second (design/rill.md section 14)",
+   "sha256": "b7dccc5094f2d3bfc40c4f066ccbfff141108f36402be7f639619edc208f0679"
+  },
+  "rill-tests/quant/test_3.R#quant-19": {
+   "class": "r-inexact",
+   "reason": "the log of P(X = 0) against p, less the allowance, by 4,500-bit sums: 1, 0, 1 for both; R's quantile is a step down for the first and third (design/rill.md section 14)",
+   "sha256": "6c54e87ea949b0447d48cd52e002bb1b3f3f7fb7a00cf3020c1886f8aa32c0cb"
+  },
+  "rill-tests/quant/test_3.R#quant-20": {
+   "class": "r-inexact",
+   "reason": "the log of P(X = 0) against p, less the allowance, by 4,500-bit sums: 1, 0, 1; R's quantile is a step up for the second (design/rill.md section 14)",
+   "sha256": "f9d73f4e9135d23689b80b427bd82079f9abe4b94c41cd67a49c13be31dd0cd2"
+  },
+  "rill-tests/quant/test_3.R#quant-21": {
+   "class": "r-inexact",
+   "reason": "log P(X = 0) = -lambda exactly, so 0 passes for the first four; for the last the exact quantile rounds to 1.7386519238265402e291 (3,400 bits); R gives Inf (design/rill.md section 14)",
+   "sha256": "c43dc12685dc9c6a4855aa3ea77064910cdb18701180e29da59cfb102c3fb434"
+  },
+  "rill-tests/quant/test_3.R#quant-22": {
+   "class": "r-inexact",
+   "reason": "log P(X = 0) = size * log(1/2) = -1.2461e308 is above p, so the quantile is 0; R gives NaN (design/rill.md section 14)",
+   "sha256": "cd1e08737d8c2b02ecdbb5546c96352f721d5d8e2372c85d24bd92c106209173"
   }
  },
  "format": 1

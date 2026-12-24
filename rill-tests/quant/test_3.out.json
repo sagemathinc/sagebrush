@@ -29,6 +29,42 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] \"-2.7838631627671675\" \"-1.7688027676180837\" \"-1.3911828143255687\"\n[4] \"-1.4969317203738319\"\n"
+  },
+  {
+   "id": "quant-18",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 2 2\n"
+  },
+  {
+   "id": "quant-19",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 0 0\n[1] 0 0 0\n"
+  },
+  {
+   "id": "quant-20",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1 1\n"
+  },
+  {
+   "id": "quant-21",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] \"Inf\" \"Inf\" \"Inf\" \"Inf\" \"Inf\"\n"
+  },
+  {
+   "id": "quant-22",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NaN\n[1] TRUE\n"
+  },
+  {
+   "id": "quant-23",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n[1] \"1.23243151542e+308\"\n"
   }
  ],
  "file": "rill-tests/quant/test_3.R",
