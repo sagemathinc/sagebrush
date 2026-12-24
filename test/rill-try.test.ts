@@ -25,7 +25,7 @@ const R_ERRORS = "Error in try(stop(\"boom\")) : boom\nError in f(-1) : negative
 const REFUSED: [string, string][] = [
  ["try(stop(\"x\"), outFile = stdout())\n", "try(outFile =)"],
  ["try(stop(\"x\"), silent = NA)\n", "try(silent =) other than TRUE or FALSE"],
- ["print(try(stop(\"x\"), silent = TRUE))\n", "printing this value"]
+ ["print(try(stop(\"x\"), silent = TRUE))\n", "an error or a warning that R reports under a call of its own code"]
 ];
 
 test("try, as R", { timeout: 300000 }, () => {

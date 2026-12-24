@@ -1,0 +1,73 @@
+{
+ "cases": [
+  {
+   "id": "packages",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"package:base\"\n[1] \"package:stats\"\n[1] \"package:utils\"\n[1] \"package:grDevices\"\n[1] \"package:methods\"\n[1] \"package:graphics\"\n[1] \"package:datasets\"\n[1] \"package:base\"\n[1] \"package:base\"\n[1] \"package:base\"\n[1] \"package:base\"\n[1] \"package:base\"\n[1] \"package:base\"\n[1] \"package:base\"\n[1] \"package:base\"\n[1] \"package:base\"\n[1] \"package:base\"\n"
+  },
+  {
+   "id": "several-packages",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"package:graphics\" \"package:base\"    \n[1] \"package:methods\" \"package:base\"   \n[1] \"package:methods\" \"package:base\"   \n[1] \"package:base\"\n[1] \"package:methods\"\n"
+  },
+  {
+   "id": "not-implemented-in-rill",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"package:graphics\"\n[1] \"package:stats\"\n[1] \"package:methods\"\n[1] \"package:utils\"\n[1] \"package:base\"\ncharacter(0)\n"
+  },
+  {
+   "id": "none",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\ncharacter(0)\ncharacter(0)\ncharacter(0)\ncharacter(0)\n[1] 0\n"
+  },
+  {
+   "id": "global",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \".GlobalEnv\"\n[1] \".GlobalEnv\"   \"package:base\"\n[1] \".GlobalEnv\"\n[1] \".GlobalEnv\"\ncharacter(0)\ncharacter(0)\n[1] \".GlobalEnv\"\ncharacter(0)\n[1] \".GlobalEnv\"\n"
+  },
+  {
+   "id": "mode",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"package:base\"\n[1] \".GlobalEnv\"\n[1] \".GlobalEnv\"   \"package:base\"\ncharacter(0)\n[1] \"package:datasets\"\ncharacter(0)\n[1] \"package:datasets\"\n[1] \"package:base\"\n[1] \"package:base\"\ncharacter(0)\n[1] \"package:stats\"\n[1] \".GlobalEnv\"\n[1] \".GlobalEnv\"\n[1] \".GlobalEnv\"\n[1] \".GlobalEnv\"\nforced\n[1] \".GlobalEnv\"\n"
+  },
+  {
+   "id": "attached",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"dd\"\n[1] \".GlobalEnv\" \"dd\"        \n[1] \".GlobalEnv\"     \"list(mean = 5)\" \"package:base\"  \n[1] \".GlobalEnv\"     \"list(mean = 5)\"\n[1] \"package:base\"\n[1] \"one\" \"one\"\ncharacter(0)\n"
+  },
+  {
+   "id": "numeric",
+   "status": 0,
+   "stderr": "",
+   "stdout": "package:stats \n            2 \n  .GlobalEnv package:base \n           1            9 \npackage:graphics     package:base \n               3                9 \nnamed integer(0)\n[1] \"integer\"\n[1] \"package:stats\"\n.GlobalEnv        one \n         1          2 \n"
+  },
+  {
+   "id": "as-a-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "              mean                 sd               iris \n    \"package:base\"    \"package:stats\" \"package:datasets\" \n$mean\n[1] \"package:base\"\n\n$nosuch\ncharacter(0)\n\n[1] \"package:stats\"\n[1] \"package:stats\"\n[1] TRUE\n"
+  },
+  {
+   "id": "several-names",
+   "status": 0,
+   "stderr": "Warning message:\nIn find(c(\"mean\", \"median\")) :\n  elements of 'what' after the first will be ignored\nWarning message:\nIn find(c(\"sd\", \"mean\")) :\n  elements of 'what' after the first will be ignored\n",
+   "stdout": "[1] \"package:base\"\n[1] \"package:stats\"\n"
+  },
+  {
+   "id": "mode-of-hidden-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n[1] \"package:methods\"\n[1] \"package:methods\"\n"
+  }
+ ],
+ "file": "rill-tests/env/test_8.R",
+ "format": "rill-out",
+ "v": 1
+}

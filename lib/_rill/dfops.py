@@ -451,7 +451,9 @@ def _factor_compared(sess, name, a, b, n):
 
 
 def _operator(sess, name, f, e, args):
-    first = next(v for _, v in args if _frame(v))
+    first = next((v for _, v in args if _frame(v)), None)
+    if first is None:
+        raise NotSupported("an operator on this kind of list")
     nr, nc = nrow_of(first), len(first.data)
     if len(first.attrs["class"].data) != 1 and _own_rows(first):
         raise NotSupported("an operator on this kind of data frame")
