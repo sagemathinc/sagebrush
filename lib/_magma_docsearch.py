@@ -37,7 +37,7 @@ TABLE = {
     "MatrixRing": (["matrices"], "The full algebra of n by n matrices over R. Coercing a scalar gives a scalar matrix."),
     "MatrixAlgebra": (["matrices"], "The full algebra of n by n matrices over R, also called MatrixRing."),
     "IsSymmetric": (["matrices"], "Whether A equals its transpose."),
-    "Minors": (["matrices"], "The determinants of square submatrices of order k, choosing rows then columns."),
+    "Minors": (["matrices"], "The determinants of square submatrices of order k, the last columns first, and for the same columns the last rows first."),
     "NullspaceMatrix": (["matrices"], "A matrix whose rows form a basis of the solutions of v * A = 0."),
     "Adjoint": (["matrices"], "The transpose of the cofactor matrix of a square matrix A."),
     "IsConsistent": (["matrices"], "Whether X * A = B has a solution. A unique solution and the left kernel of A are also returned."),
