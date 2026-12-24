@@ -4698,7 +4698,7 @@ def power_mod(a, k, m):
 
         sage: x = polygen(QQ); power_mod(3, -1, x^2), power_mod(x, QQ(-1), 2*x + 1)
         (1/3, -2)
-        sage: power_mod(x, 1/2, R(1)*0)
+        sage: power_mod(x, 1/2, 0*x)
         Traceback (most recent call last):
         ...
         ZeroDivisionError: modulus must be nonzero
