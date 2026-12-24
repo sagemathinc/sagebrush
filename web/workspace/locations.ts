@@ -37,8 +37,10 @@ export type WriteResult = { ok: true; version: string; sha256: string; late?: st
  *  the versions it keeps around the change say so. */
 export type ChangeBy = { author: Author };
 
-/** A folder's files and folders (each before what's in it); `left`: what was left out (links, folders that can't be read). */
-export type FolderWalk = { files: { path: string; size: number; mtime_ms: number }[]; folders: string[]; bytes: number; left: number };
+/** What isn't in a download of a folder: how many links, how many others, and the first of those others, each with why. */
+export type LeftOut = { links: number; others: number; first: { path: string; why: string }[] };
+/** A folder's files and folders (each before what's in it), and what was left out. */
+export type FolderWalk = { files: { path: string; size: number; mtime_ms: number }[]; folders: string[]; bytes: number; left: LeftOut };
 
 export type LocationStatus = "online" | "offline" | "locked";
 
@@ -82,7 +84,7 @@ export interface FileLocation {
    *  changed meanwhile */
   readInParts?(path: string, part: (bytes: Uint8Array, size: number) => void, o?: { signal?: AbortSignal }): Promise<void>;
   /** what's in a folder, all the way down, for a download (hidden files too, links not); rejects past `max` */
-  walk?(dir: string, max: { files: number; bytes: number }, o?: { signal?: AbortSignal; found?: (files: number) => void }): Promise<FolderWalk>;
+  walk?(dir: string, max: { files: number; folders: number; bytes: number }, o?: { signal?: AbortSignal; found?: (files: number) => void }): Promise<FolderWalk>;
   /** each path's version now, or missing */
   versions(paths: string[]): Promise<({ path: string; version: string } | { path: string; missing: true })[]>;
   writeIfUnchanged(path: string, bytes: Uint8Array, baseSha: string, by?: ChangeBy): Promise<WriteResult>;

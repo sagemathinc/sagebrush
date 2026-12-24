@@ -9,7 +9,7 @@
 // A place that's offline is greyed, with what was last seen of it (kept small, in this browser).
 // Ported from the Agents prototype's files-tree.ts (its hosts' fs.* verbs and Cloud's store are the locations' verbs
 // here; its Cloud History, host terminals and "Move to Cloud" parts are left for their own slices).
-import { type Download, type Moved, saveBlob } from "./place-download";
+import { type Download, leftWords, type Moved, saveBlob } from "./place-download";
 import { byTree, sortTree } from "./name-order";
 import { copyPath, extAt } from "./copy-name";
 import { FILES_BIG_KEY as BIGS, FILES_KEEP_KEY as KEEP, FILES_OPEN_KEY as OPEN, FILES_RECENT_KEY as RECENT, FILES_SEEN_KEY as SEEN } from "./hostlink/sign-out";
@@ -1517,8 +1517,11 @@ export function createFiles(hooks: TreeHooks) {
     downloading.add(key);
     try {
       const d = await io.download(a.path, folder, { signal: stop.signal, moved: (m) => { Object.assign(tr, m); transferMoved(); moved?.(m.size ? Math.min(1, m.bytes / m.size) : 0); } });
+      if (tr.cancelled) return false;
       saveBlob(d);
-      if (d.left) hooks.toast(`${d.name}: ${d.left.toLocaleString("en")} ${d.left === 1 ? "item" : "items"} left out (links, or what can't be read)`, { ms: 6000, near: true });
+      // (what isn't in it, by name: longer to read where it's more than links)
+      const without = leftWords(d.left);
+      if (without) hooks.toast(`${d.name} was saved without ${without}`, { ms: d.left.others ? 20_000 : 6000, near: true });
     } catch (e) {
       if (!tr.cancelled) hooks.toast(`${name} wasn't downloaded: ${errText(e)}`, { ms: 8000 });
     } finally { downloading.delete(key); endTransfer(tr); }

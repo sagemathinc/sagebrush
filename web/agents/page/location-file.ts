@@ -30,7 +30,8 @@ import { hosts, setHeadKey, workspace } from "./state";
 import { addTab, type OpenInto, placeFor, type TabHow, pinTab, threadOfKey } from "./tabs";
 import { uiNext } from "./ui-flag";
 import { over } from "./left";
-import { drawTooLarge, mountPlaceBoard, mountPlaceTexFrame, mountShownFile, placeAddress, placeDownload, placeHead } from "./place-views";
+import { drawTooLarge, mountPlaceBoard, mountPlaceTexFrame, mountShownFile, placeAddress, placeHead, tooLargeOver } from "./place-views";
+import { saveBlob } from "../../workspace/place-download";
 import { UNSAVED_PREFIX } from "../../workspace/hostlink/sign-out";
 // (?cloud=: the word as data (the license fence, scripts/check-no-server-imports.mjs))
 import { CLOUD_KIND } from "../../cloud-volume/location";
@@ -348,7 +349,7 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
     const nbNow = (): Kept | null => (nb.unsaved() ? { text: nb.text(), base: nb.baseSha(), sent: nb.doc.unanswered() } : null);
     const nb = mountPlaceNotebook({
       box, loc, path, address: placeAddress(loc, path), toast, workspace: async () => workspace, kept: before,
-      state: () => { if (letGo) return; docBar(nb.doc, name, setBar, g, { keepMine: () => nb.keepMine(), reloadTheirs: () => nb.reloadTheirs() }); guardLeave(); },
+      state: () => { if (letGo) return; const st = nb.doc.state(); tooLargeOver(box, following(loc), path, st.kind === "gone" && st.large ? st.why : null); docBar(nb.doc, name, setBar, g, { keepMine: () => nb.keepMine(), reloadTheirs: () => nb.reloadTheirs() }); guardLeave(); },
       edited: (changed) => { if (letGo) return; guardLeave(); if (changed) { const t = threadOfKey(h.key); if (t) pinTab(t, a.id); } },
       running: (on) => { h.running = on; setHeadKey(""); if (paneOf().id === threadId) renderArtifacts(); },
     });
@@ -497,9 +498,9 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
   // (Reload: read again from where it is; the person's unsaved text dropped only if they say so)
   head.reloadB.hidden = false;
   head.reloadB.onclick = () => { if (closing || shownAsIs) return; if (doc.unsaved() && !confirm("Drop your edits here and read the file again?")) return; void doc.reload().then(() => { if (mode === "edit") show(); }); };
-  // (what was typed goes with it)
-  const dl = placeDownload(following(loc), path, () => doc.save());
-  if (dl) head.head.append(" ", dl);
+  // (Download: the text as it's shown here, what was typed with it, saved there or not)
+  const dl = loc.readInParts ? Object.assign(document.createElement("button"), { type: "button", className: "host-dl", textContent: "Download", hidden: true }) : null;
+  if (dl) { dl.onclick = () => saveBlob({ name, blob: new Blob([doc.fileText()], { type: "application/octet-stream" }) }); head.head.append(" ", dl); }
   ta.oninput = () => { paint(hl, ta.value + "\n"); fit(); edited(ta.value); };
   function paintState() {
     const st = doc.state();
@@ -512,9 +513,10 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
       return;
     }
     if (shownAsIs) return;
+    if (dl) dl.hidden = !doc.holds();
     // (too large to be shown, now and at every try: said, with Download)
-    if (st.kind === "gone" && st.large) { large = toggle.hidden = true; saved.textContent = ""; if (dl) dl.hidden = true; drawTooLarge(box, following(loc), path, st.why); setBar(null); return; }
-    if (large && st.kind !== "loading") { large = false; if (dl) dl.hidden = false; show(false); }
+    if (st.kind === "gone" && st.large) { large = toggle.hidden = true; saved.textContent = ""; drawTooLarge(box, following(loc), path, st.why); setBar(null); return; }
+    if (large && st.kind !== "loading") { large = false; show(false); }
     // (a place that's away for now takes nobody out of what they're writing)
     const writing = mode === "edit" && doc.waits();
     toggle.hidden = (!doc.writable() && !writing) || st.kind === "loading";

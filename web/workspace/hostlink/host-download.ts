@@ -3,6 +3,7 @@
 // long behind them; all of one version of the file, going on where it was after a dropped connection. The folder as the
 // list of what's in it, links left out (one may lead anywhere, or round in a circle).
 import type { FolderWalk } from "../locations";
+import { leaveOut, nothingLeft, whyLeft } from "../place-download";
 
 export const PART = 128 << 10;
 /** at most this many parts asked for at once */
@@ -11,7 +12,10 @@ const WINDOW_MAX = 8;
 const QUICK_MS = 400, SLOW_MS = 1500;
 /** how long one part may take, and how long a host may be away meanwhile */
 const PART_MS = 60_000, AWAY_MS = 120_000;
-const LIST_PAGE = 2000;
+/** a folder's entries asked for at once: at first; and once it has changed between two such pages (all a host gives) */
+const LIST_PAGE = 2000, LIST_PAGE_MAX = 5000;
+/** how often a folder that keeps changing is listed again, a little later each time */
+const LIST_TRIES = 5, LIST_WAIT_MS = 250;
 
 type Call = <T>(method: string, params: unknown, ms?: number) => Promise<T>;
 type Slice = { data: string; size: number; etag: string };
@@ -42,6 +46,8 @@ export async function readInParts(call: Call, path: string, part: (bytes: Uint8A
   // (what was asked for and isn't wanted now: its answers go unread)
   const from = (offset: number) => { asked = []; next = offset; };
   for (;;) {
+    // (stopped as a part was given: nothing more is asked for)
+    if (o.signal?.aborted) throw refusal("stopped", "stopped");
     while (asked.length < room && (size < 0 ? !asked.length : next < size)) ask();
     const first = asked.shift();
     if (!first) return;
@@ -70,40 +76,62 @@ export async function readInParts(call: Call, path: string, part: (bytes: Uint8A
   }
 }
 
-type Listed = { entries?: { name?: unknown; kind?: string; size?: number; mtime?: number }[]; total?: number; version?: string; truncated?: boolean };
+type Entry = { name?: unknown; kind?: string; size?: number; mtime?: number };
+type Listed = { entries?: Entry[]; total?: number; version?: string; truncated?: boolean };
+type WalkOptions = { signal?: AbortSignal; found?: (files: number) => void; wait?: (ms: number) => Promise<void> };
+/** All that's in one folder (the host's path), as it was at one moment: its pages are all of one version of it, or it's
+ *  listed again from its start; one that never holds still is refused, never given in part. `page` may refuse more. */
+async function listing(call: Call, path: string, page: (all: Entry[]) => void, o: WalkOptions): Promise<Entry[]> {
+  const wait = o.wait ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  for (let again = 0; again <= LIST_TRIES; again++) {
+    if (again) await unlessStopped(wait(LIST_WAIT_MS * 2 ** (again - 1)), o.signal);
+    const all: Entry[] = [];
+    for (let version: string | undefined; ; ) {
+      const r = await unlessStopped(call<Listed>("fs.list", { path, offset: all.length, limit: again ? LIST_PAGE_MAX : LIST_PAGE, hidden: true }), o.signal);
+      if (r?.truncated) throw refusal("a folder in it holds more than the host lists", "too_large");
+      if (!Array.isArray(r?.entries)) throw refusal("the host's answer isn't a folder's listing", "refused");
+      if (version !== undefined && r.version !== version) break;
+      version = r.version;
+      for (const e of r.entries) all.push(e);
+      page(all);
+      // (an older host lists it whole, without a total)
+      if (typeof r.total !== "number" || all.length >= r.total) return all;
+      if (!r.entries.length) break;
+    }
+  }
+  throw refusal("it kept changing while it was listed: try again", "conflict");
+}
 /** What's in the folder `dir` (a path of the location; `abs` gives the host's), folders first, at most `max.files` files
- *  of `max.bytes` in all. */
-export async function walk(call: Call, abs: (p: string) => Promise<string>, dir: string, max: { files: number; bytes: number }, o: { signal?: AbortSignal; found?: (files: number) => void } = {}): Promise<FolderWalk> {
-  const out: FolderWalk = { files: [], folders: [], bytes: 0, left: 0 };
+ *  and `max.folders` folders of `max.bytes` in all, wherever they are; links, and what can't be had, left out and
+ *  counted. */
+export async function walk(call: Call, abs: (p: string) => Promise<string>, dir: string, max: { files: number; folders: number; bytes: number }, o: WalkOptions = {}): Promise<FolderWalk> {
+  const out: FolderWalk = { files: [], folders: [], bytes: 0, left: nothingLeft() };
+  const many = (n: number, most: number, what: string) => { if (n > most) throw refusal(`more than ${most.toLocaleString("en")} ${what}, too many to download at once`, "too_large"); };
+  const within = (all: Entry[]) => {
+    let files = out.files.length, folders = out.folders.length;
+    for (const e of all) if (e?.kind === "file") files++; else if (e?.kind === "dir") folders++;
+    many(files, max.files, "files"); many(folders, max.folders, "folders");
+  };
   const queue = [dir];
   for (let d; (d = queue.shift()) !== undefined; ) {
-    let entries: NonNullable<Listed["entries"]> = [];
     const path = await unlessStopped(abs(d), o.signal);
-    try {
-      for (let version: string | undefined, again = 0; ; ) {
-        const r = await unlessStopped(call<Listed>("fs.list", { path, offset: entries.length, limit: LIST_PAGE, hidden: true }), o.signal);
-        const page = Array.isArray(r?.entries) ? r.entries : [];
-        // (changed between its pages: from its start)
-        if (version !== undefined && r.version !== version && again++ < 3) { version = undefined; entries = []; continue; }
-        version = r.version;
-        entries.push(...page);
-        if (r.truncated || entries.length + out.files.length + out.folders.length > max.files) throw refusal(`more than ${max.files.toLocaleString("en")} files, too many to download at once`, "too_large");
-        // (an older host lists it whole, without a total)
-        if (typeof r.total !== "number" || !page.length || entries.length >= r.total) break;
-      }
-    } catch (e) {
-      // (one it may not read, or gone meanwhile: left out, said. The folder asked for itself: an error)
-      if (d === dir || !["denied", "refused", "not_found", "not_a_folder"].includes(reasonOf(e) ?? "")) throw e;
-      out.left++;
+    let entries: Entry[];
+    try { entries = await listing(call, path, within, o); }
+    catch (e) {
+      // (the folder asked for itself: an error)
+      const why = d === dir ? null : whyLeft(e);
+      if (why === null) throw e;
+      out.folders.splice(out.folders.lastIndexOf(d), 1);
+      leaveOut(out.left, `${d}/`, why);
       continue;
     }
     for (const e of entries) {
-      const n = e?.name;
-      if (typeof n !== "string" || !n || n === "." || n === ".." || n.includes("/")) continue;
-      const p = d === "/" ? `/${n}` : `${d}/${n}`;
-      if (e.kind === "dir") { out.folders.push(p); queue.push(p); }
+      const n = e?.name, name = typeof n === "string" ? n : "", p = d === "/" ? `/${name}` : `${d}/${name}`;
+      if (e?.kind === "link") out.left.links++;
+      else if (!name || name === "." || name === ".." || name.includes("/")) leaveOut(out.left, p, "can't be read");
+      else if (e.kind === "dir") { out.folders.push(p); queue.push(p); }
       else if (e.kind === "file") { out.files.push({ path: p, size: Number(e.size) || 0, mtime_ms: Number(e.mtime) || 0 }); out.bytes += Number(e.size) || 0; }
-      else out.left++;
+      else leaveOut(out.left, p, "not a file");
     }
     if (out.bytes > max.bytes) throw refusal(`more than ${Math.round(max.bytes / 2 ** 30)} GB, too large to download at once`, "too_large");
     o.found?.(out.files.length);

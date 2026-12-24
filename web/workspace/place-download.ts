@@ -1,20 +1,41 @@
 // A file of a place saved to this device, or a folder of it as a .zip (Files' Download): read in parts and kept as Blobs,
 // so a large one isn't in this page's memory whole, within bounds. The .zip is made here, its files as they are (STOREd:
 // quick, and most large files don't shrink).
-import type { FileLocation } from "./locations";
+import type { FileLocation, LeftOut } from "./locations";
 import { crc32Final, crc32Init, crc32Update } from "./export/crc32";
 import { unsafeMember } from "./export/names";
 
-/** what one download may be: a .zip without the 64-bit records holds 4 GB and 65,535 entries */
-export const DOWNLOAD_MAX = { files: 20_000, bytes: 2 * 2 ** 30 };
+/** what one download may be, however its folders are: a .zip without the 64-bit records holds 4 GB and 65,535 entries */
+export const DOWNLOAD_MAX = { files: 20_000, folders: 20_000, bytes: 2 * 2 ** 30 };
 /** parts are held until there's this much, then given to a Blob, which the browser keeps where it likes */
 const HOLD = 4 << 20;
 
 export type Moved = { done: number; total: number; bytes: number; size: number };
-export type Download = { name: string; blob: Blob; /** what couldn't be read, or is a link */ left: number };
+export type Download = { name: string; blob: Blob; left: LeftOut };
 type Options = { signal?: AbortSignal; moved?: (m: Moved) => void };
 const nameOf = (p: string) => p.slice(p.lastIndexOf("/") + 1);
 const codeOf = (e: unknown) => (e as { code?: string } | null)?.code;
+
+// ---- what a folder's .zip is without: one entry that can't be had never ends the others, and is always said
+const FIRST = 3;
+export const nothingLeft = (): LeftOut => ({ links: 0, others: 0, first: [] });
+export function leaveOut(l: LeftOut, path: string, why: string) { l.others++; if (l.first.length < FIRST) l.first.push({ path, why }); }
+/** Why one file or folder of many is left out for `e`; null: that's no fault of this one (stopped, the host away, too
+ *  much in all), and ends the download. */
+export function whyLeft(e: unknown): string | null {
+  switch (codeOf(e)) {
+    case undefined: case "stopped": case "offline": case "too_large": return null;
+    case "not_found": return "gone meanwhile";
+    case "conflict": case "is_a_folder": case "not_a_folder": return "changed meanwhile";
+    default: return "can't be read";
+  }
+}
+/** "a/no.txt (can't be read), 4 more and 2 links"; "" when nothing was left out. */
+export function leftWords(l: LeftOut): string {
+  const more = l.others - l.first.length;
+  const all = [...l.first.map((x) => `${x.path} (${x.why})`), ...(more ? [`${more.toLocaleString("en")} more`] : []), ...(l.links ? [`${l.links.toLocaleString("en")} ${l.links === 1 ? "link" : "links"}`] : [])];
+  return all.length < 2 ? all.join("") : `${all.slice(0, -1).join(", ")} and ${all.at(-1)}`;
+}
 
 class Kept {
   readonly blobs: Blob[] = [];
@@ -38,11 +59,13 @@ export async function download(loc: FileLocation, path: string, folder: boolean,
   if (!folder) {
     let bytes = 0;
     const k = await file(loc, path, { signal: o.signal, part: (n, size) => o.moved?.({ done: 0, total: 1, bytes: (bytes += n), size }) });
-    return { name: nameOf(path), blob: new Blob(k.blobs, { type: "application/octet-stream" }), left: 0 };
+    return { name: nameOf(path), blob: new Blob(k.blobs, { type: "application/octet-stream" }), left: nothingLeft() };
   }
   const w = await loc.walk!(path, DOWNLOAD_MAX, { signal: o.signal, found: (n) => o.moved?.({ done: 0, total: n, bytes: 0, size: 0 }) });
-  const top = nameOf(path) || loc.label, zip = new Zip(), base = path === "/" ? 0 : path.length;
-  let left = w.left, bytes = 0, done = 0;
+  const top = nameOf(path) || loc.label.replace(/\//g, "_"), zip = new Zip(), base = path === "/" ? 0 : path.length;
+  const left = w.left, inside = (p: string) => p.slice(base + 1);
+  for (const x of left.first) x.path = inside(x.path);
+  let bytes = 0, done = 0, failed: unknown;
   const said = () => o.moved?.({ done, total: w.files.length, bytes, size: Math.max(w.bytes, bytes) });
   zip.add(`${top}/`, 0, null);
   for (const d of w.folders) zip.add(`${top}${d.slice(base)}/`, 0, null);
@@ -53,13 +76,16 @@ export async function download(loc: FileLocation, path: string, folder: boolean,
       zip.add(`${top}${f.path.slice(base)}`, f.mtime_ms, k);
       done++;
     } catch (e) {
-      // (one that can't be read, or is gone since, or is written to all the time: the rest without it)
-      if (!["denied", "refused", "not_found", "conflict"].includes(codeOf(e) ?? "")) throw e;
+      const why = whyLeft(e);
+      if (why === null) throw e;
+      failed = e;
       bytes = had;
-      left++;
+      leaveOut(left, inside(f.path), why);
     }
     said();
   }
+  // (none of them could be read: no .zip of nothing)
+  if (w.files.length && !done) throw failed;
   return { name: `${top}.zip`, blob: zip.end(), left };
 }
 
@@ -69,15 +95,18 @@ class Zip {
   private central: Uint8Array[] = [];
   private at = 0;
   private names = new Set<string>();
-  /** (a name this device could take for something else (a \\ in it, a device's) is changed, each still its own) */
+  /** each folder's name here, by its own: what's in it goes there, whatever that had to be changed to */
+  private folders = new Map<string, string>();
+  /** (a name this device could take for something else (a \\ in it, a device's) is changed, each still its own; a folder
+   *  is added before what's in it) */
   private name(n: string): string {
-    const folder = n.endsWith("/");
-    let s = n.replace(/\/$/, "").split("/").map((x) => {
-      const y = x.replace(/[\\:<>"|?*\x00-\x1f\x7f]/g, "_").replace(/[. ]$/, "_");
-      return unsafeMember(y, false) ? `_${y}` : y;
-    }).join("/");
-    for (let i = 2, b = s; this.names.has(s); i++) s = `${b} (${i})`;
+    const folder = n.endsWith("/"), p = folder ? n.slice(0, -1) : n, at = p.lastIndexOf("/");
+    const y = p.slice(at + 1).replace(/[\\:<>"|?*\x00-\x1f\x7f]/g, "_").replace(/[. ]$/, "_");
+    const b = (at < 0 ? "" : `${this.folders.get(p.slice(0, at))!}/`) + (unsafeMember(y, false) ? `_${y}` : y);
+    let s = b;
+    for (let i = 2; this.names.has(s); i++) s = `${b} (${i})`;
     this.names.add(s);
+    if (folder) this.folders.set(p, s);
     return folder ? `${s}/` : s;
   }
   add(path: string, mtime: number, k: Kept | null) {

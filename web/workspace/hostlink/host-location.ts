@@ -15,7 +15,7 @@
 //   item at trash:/<id>/<where it was>, so two items from one path never collide; restore takes that path.
 import type { FileLocation, LocationEntry, LocationStatus, WriteResult } from "../locations";
 import type { Reply } from "./host-client";
-import { readInParts, walk } from "./host-download";
+import { readInParts, unlessStopped, walk } from "./host-download";
 
 /** The host's connection, as this location needs it (the page shares one per host with its chats). */
 export type HostConn = {
@@ -90,9 +90,11 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
     }, backoff);
   };
 
-  async function call<T>(method: string, params: unknown, ms?: number): Promise<T> {
+  async function call<T>(method: string, params: unknown, ms?: number, signal?: AbortSignal): Promise<T> {
     if (closed) throw new HostFileError(`${o.label} isn't paired with this browser now`, "refused");
     if (!conn.online() && !(await conn.ensure())) { tryAgain(); throw new HostFileError(`${o.label} isn't connected`, "offline"); }
+    // (stopped while it waited to be connected: not asked at all)
+    if (signal?.aborted) throw new HostFileError("stopped", "stopped");
     const r = await conn.call(method, params, ms);
     if (r.result === undefined) throw failure(r);
     return r.result as T;
@@ -234,8 +236,9 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
       throw new HostFileError(`${p} kept changing while it was read`, "conflict");
     },
 
-    async readInParts(p, part, x) { await readInParts(call, await abs(p), part, x); },
-    async walk(dir, max, x) { return walk(call, abs, pathOf(dir) ?? dir, max, x); },
+    // (where it is on the host asked for with each part: the host may be away before the first one, too)
+    async readInParts(p, part, x) { await readInParts(async (m, q, ms) => call(m, { ...(q as object), path: await unlessStopped(abs(p), x?.signal) }, ms, x?.signal), p, part, x); },
+    async walk(dir, max, x) { return walk((m, q, ms) => call(m, q, ms, x?.signal), abs, pathOf(dir) ?? dir, max, x); },
 
     async versions(paths) {
       const out: ({ path: string; version: string } | { path: string; missing: true })[] = [];
