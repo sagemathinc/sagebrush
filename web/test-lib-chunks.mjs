@@ -275,5 +275,7 @@ ok(groupOf("numpy/_ufunc_loops.py", { py: new Set(["core.py"]), sci: new Set(["n
 // (matplotlib._colorbar, which a figure's first colorbar imports: apart from matplotlib's other lazy files)
 ok(groupOf("matplotlib/_colorbar.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py"]) }) === "mod-matplotlib-colorbar" && groupOf("matplotlib/_live.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py"]) }) === "mod-matplotlib",
   "matplotlib._colorbar is mod-matplotlib-colorbar, matplotlib's other lazy files mod-matplotlib");
+// (numpy._geev_wasm, the compiled kernel of numpy.linalg.eig, imported by its first call: its own group too)
+ok(groupOf("numpy/_geev_wasm.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py"]) }) === "mod-numpy-geev-wasm", "numpy._geev_wasm is mod-numpy-geev-wasm");
 console.log(`${checks - fails}/${checks} checks passed`);
 process.exit(fails ? 1 : 0);

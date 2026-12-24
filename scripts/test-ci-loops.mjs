@@ -1,6 +1,6 @@
 // ci: checks.3 order=98
 // The merged CI jobs' loops (the CI capacity ruling, Nov 22 2026: web-browser's groups, conformance's runtimes,
-// modes' groups, each in one step): their exact run blocks from ci.yml, under the shells Actions uses, with node,
+// modes' groups but sage, each in one step; and modes' Sage step, one command): their exact run blocks from ci.yml, under the shells Actions uses, with node,
 // bun and python3 replaced by stubs that log each command and fail the one named.  With nothing failing every
 // group runs every command and the step passes; with any one command failing the step fails, names its group
 // (and only it), and every other group still runs all of its commands.  Two known-bad loops are controls: a
@@ -27,6 +27,8 @@ function runBlock(name, from = "") {
   if (at < 0) throw new Error(`no step named ${name}`);
   let i = at + 1;
   while (lines[i] !== "        run: |") {
+    const one = /^ {8}run: ([^|>\s].*)$/.exec(lines[i]);
+    if (one && !from && !one[1].includes("${{")) return one[1] + "\n"; // (a block of one line)
     if (!/^ {8}\S/.test(lines[i]) && !/^ {10}/.test(lines[i])) throw new Error(`${name}: no run block`);
     i++;
   }
@@ -100,7 +102,8 @@ function check(label, script, { env = {}, stopsAtFailure, expectGroups }) {
 const allWeb = WEB_BUCKETS.flatMap(([, groups]) => groups);
 const browser = runBlock("browser groups ${{ matrix.groups }}", 'failed=""');
 const conformance = runBlock("conformance, then the catalog examples and coverage, on node, deno and bun");
-const modes = runBlock("mode groups sage, magma-matlab, numeric and aux");
+const modes = runBlock("mode groups magma-matlab, numeric and aux");
+const modeSage = runBlock("mode group sage");
 
 const report = (findings) => findings.forEach(fail);
 report(check("web-browser", browser, { env: { WEB_GROUPS: allWeb.join(" ") }, stopsAtFailure: true, expectGroups: allWeb }));
@@ -116,11 +119,27 @@ for (const [label, env] of [["an unknown group", { WEB_GROUPS: "notebook no-such
   if (run(browser, { env }).status === 0) fail(`web-browser with ${label}: the step passed`);
 }
 report(check("conformance", conformance, { stopsAtFailure: false, expectGroups: ["node", "deno", "bun"] }));
-report(check("modes", modes, { stopsAtFailure: false, expectGroups: ["sage", "magma-matlab", "numeric", "aux"] }));
+report(check("modes", modes, { stopsAtFailure: false, expectGroups: ["magma-matlab", "numeric", "aux"] }));
+// modes' Sage part is one command: the step runs it and nothing else, and fails with it under both shells
+function checkOne(label, script, cmd) {
+  const findings = [];
+  for (const shell of shells) {
+    checks++;
+    const pass = run(script, { shell });
+    if (pass.status !== 0 || JSON.stringify(pass.ran.map(([, c]) => c)) !== JSON.stringify([cmd])) findings.push(`${label} [bash ${shell.join(" ")}]: ran ${pass.ran.map(([, c]) => c).join("; ") || "nothing"} (exit ${pass.status}), not ${cmd}`);
+    if (run(script, { failing: cmd, shell }).status === 0) findings.push(`${label} [bash ${shell.join(" ")}] with "${cmd}" failing: the step passed`);
+  }
+  return findings;
+}
+report(checkOne("modes, sage", modeSage, "python3 sage-tests/run.py -v"));
+for (const [what, bad] of [["its status lost in a pipe", " | tee sage.log"], ["its status dropped", " || true"], ["a filter of the files", " modsym"]]) {
+  checks++;
+  if (checkOne("control", modeSage.trimEnd() + bad + "\n", "python3 sage-tests/run.py -v").length === 0) fail(`control modes, sage, ${what}: not caught`);
+}
 
 // the controls: each bad loop must be caught
 const controls = [
-  ["modes, the helper resetting the caller's rc (#1641 H1)", modes, 'group() { local status=0; echo "::group::$1"; shift; "$@" || status=$?; echo "::endgroup::"; return $status; }', 'group() { echo "::group::$1"; rc=0; shift; "$@" || rc=$?; echo "::endgroup::"; return $rc; }', {}, false, ["sage", "magma-matlab", "numeric", "aux"]],
+  ["modes, the helper resetting the caller's rc (#1641 H1)", modes, 'group() { local status=0; echo "::group::$1"; shift; "$@" || status=$?; echo "::endgroup::"; return $status; }', 'group() { echo "::group::$1"; rc=0; shift; "$@" || rc=$?; echo "::endgroup::"; return $rc; }', {}, false, ["magma-matlab", "numeric", "aux"]],
   ["web-browser, a tested subshell", browser, "set +e\n(\nset -e\n", "rc=0\n(\nset -e\n", { WEB_GROUPS: allWeb.join(" ") }, true, allWeb],
 ];
 for (const [label, script, good, bad, env, stopsAtFailure, expectGroups] of controls) {

@@ -23,8 +23,9 @@ _SINGLE_STEPS_WORK = 20_000_000
 def nchoosek_(n, k):
     kcls = class_(k)
     k = _m._int_arg(k)
-    if _numel(n) == 1:
-        ncls = class_(n)
+    ncls = class_(n)
+    # (one char, logical or complex value is a set of one choice: a count is a real number)
+    if _numel(n) == 1 and ncls not in ("char", "logical") and not np.any(np.imag(_m._arr(n))):
         # (the classes first: an error that depends on them only comes before any work)
         if ncls != kcls and "double" not in (ncls, kcls):
             raise _err("nchoosek: N and K must be the same class, or one of them double.")
@@ -54,13 +55,15 @@ def nchoosek_(n, k):
         except OverflowError:
             raise _err("nchoosek: the result, about 2^%d, is outside %s's range: not supported in Sagebrush." % (c.bit_length() - 1, cls))
         return _finish(np.array([[f]]), "single") if cls == "single" else f
-    v = list(_m._arr(n).reshape(-1))
     import itertools
-    combos = list(itertools.combinations(range(len(v)), k))
-    out = np.array([[float(v[i]) for i in c] for c in combos], dtype=np.float64).reshape((len(combos), k))
-    # (the combinations of v's elements keep v's class: nchoosek(uint16([10 20 30]), 2) is uint16)
-    cls = class_(n)
-    return _m._convert(_unmat(out), cls) if cls in _m._INTS or cls == "single" else _unmat(out)
+    if k < 0:
+        raise _err("nchoosek: K must be a nonnegative integer.")
+    if len(_dims(n)) > 2 or min(_dims(n)) > 1:
+        raise _err("nchoosek: the choices must be a vector.")
+    v = _m._arr(n).reshape(-1)
+    # (row by row the combinations of v's elements, of v's class: nchoosek('abc', 2) is char, complex values stay so)
+    at = np.array(list(itertools.combinations(range(v.size), k)), dtype=np.int64).reshape((-1, k) if k else (1, 0))
+    return _m._unmat_like(v[at], n)
 
 
 @_bi("rat")
