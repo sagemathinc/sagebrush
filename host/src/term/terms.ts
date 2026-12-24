@@ -97,7 +97,7 @@ export class Terms {
 
   async open(v: Viewer, id: string, size: Size, from: { cwd?: string; signIn?: SignIn } = {}): Promise<Joined> {
     if (process.platform === "win32") throw new TermError("this host has no terminal on Windows yet", "unsupported");
-    const had = this.running(v, id);
+    const had = this.live(v, id);
     if (had) return this.join(v, had, null);
     if (id === MAIN && (from.cwd !== undefined || from.signIn)) throw new TermError(`"${MAIN}" is the shell in the home folder`, "refused");
     const kind: Kind = from.signIn ? "sign-in" : id === MAIN ? "shell" : "folder";
@@ -115,7 +115,7 @@ export class Terms {
       if (me.stopped) throw new TermError("closed before it started", "gone");
       if (!run?.argv.length) throw new TermError("that sign-in can't be started here", "refused");
       argv = run.argv; extra = run.env ?? {};
-      const there = this.running(v, id);
+      const there = this.live(v, id);
       if (there) return this.join(v, there, null);
     } else if (from.cwd !== undefined) {
       const why = this.o.place.whyNot(from.cwd);
@@ -225,6 +225,8 @@ export class Terms {
   list(v: Pick<Viewer, "key">) {
     return [...this.terms.values()].filter((t) => !t.over).map((t) => ({ id: t.id, kind: t.kind, since: t.since, attached: t.subs.size, mine: t.dev === v.key, device: fingerprint(t.dev) }));
   }
+  /** How many run now, everybody's. */
+  running() { return [...this.terms.values()].filter((t) => !t.over).length; }
   /** A device was removed from this host: its own terminals end now, and none of its calls under way opens one. */
   deviceRemoved(key: string) {
     this.removed.add(key);
@@ -258,7 +260,7 @@ export class Terms {
 
   // ----
 
-  private running(v: Viewer, id: string) { const t = this.terms.get(this.at(v.key, id)); return t && !t.over ? t : null; }
+  private live(v: Viewer, id: string) { const t = this.terms.get(this.at(v.key, id)); return t && !t.over ? t : null; }
   /** Is there room for one more of `key`'s, at `place` (one that's over there already is replaced, and isn't counted)?
    *  One that's over counts: it has output its page hasn't had yet, which isn't thrown away for a new one. */
   private room(key: string, place: string) {
