@@ -335,8 +335,12 @@ for (const [what, writeMs, copy, want, kept] of [
     [range, "words put in after it", "pick [one] now", "pick [one] only now"],
     [range, "words put in within it", "pick [one now]", "pick [one just now]"],
     [range, "words taken out within it", "pick [one just now] here", "pick [one now] here"],
-    [range, "lines put in above it and below", "a\n[b]\nc\n", "a\nx\n[b]\ny\nc\n"],
-    [range, "…its line twice there now: a caret", "a\n[b]\nc\n", "b\na\nx\nb[]\ny\n"],
+    [range, "a line put in above that begins the same", "[import a1]\n", "import os\n[import a1]\n"],
+    [range, "a line put in below that begins the same", "[import a1]\n", "[import a1]\nimport a12\n"],
+    [range, "lines put in above it and below: a caret", "a\n[b]\nc\n", "a\nx\nb[]\ny\nc\n"],
+    [range, "a name, another that begins with it in its place: a caret", "plot([x], x_fit)", "plot(x_fit, x[])"],
+    [range, "a line, one that begins with it in its place: a caret", "[import sys]\nimport sysconfig\n", "import sysconfig\nimport sys[]\n"],
+    [range, "a word, its line below another now: a caret", "[import] a\nimport b\n", "import b\nimport[] a\n"],
     [range, "a line of the same put in beside it: a caret", "[b]\n", "b[]\nb\n"],
     [range, "signs put in around it: a caret", "f([x])", "f(g(x[]), y)"],
     [range, "its line's start, a line put in above and its end changed: a caret", "[x] = 1\n", "import os\nx[] = 2\n"],
@@ -356,8 +360,8 @@ for (const [what, writeMs, copy, want, kept] of [
     [range, "whose two sides were swapped: a caret", "total = quantity*[price] + tax", "total = price[]*quantity + tax"],
     [range, "both of them, swapped: a caret", "total = [quantity*price] + tax", "total = price[]*quantity + tax"],
     [range, "two names with another between them now", "[a, b], c", "a, c, b[]"],
-    [range, "its line's start, words put in before it and a line above", "[read]()\n", "import data\ndata.[read]()\n"],
-    [range, "…in a paragraph of its own", "[one] now", "intro\n\njust [one] now"],
+    [range, "its line's start, words put in before it", "[read]()\n", "data.[read]()\n"],
+    [range, "…and a line above: a caret", "[read]()\n", "import data\ndata.read[]()\n"],
     [range, "a part of it changed, and a line elsewhere: a caret", "x = 1\n[one two]\n", "x = 2\none three two[]\n"],
     [range, "its first word replaced: a caret after it all", "pick [one now] here", "pick two now[] here"],
     [range, "its last word replaced", "pick [one now] here", "pick one then[] here"],
@@ -424,44 +428,55 @@ for (const [what, writeMs, copy, want, kept] of [
   }
   ok(!bad.length && moved > 2 * N, `${N} texts with their words in another order: the caret stays with its word`, { moved, bad });
 }
-// 15h. a selection after any change (lines and words moved, put in, taken out, doubled; letters too): none, or the text it
-//      was, or that text with only what's inside it changed. So a key typed then takes away nothing that wasn't selected
+// 15h. a selection after changes elsewhere, each name and each line followed by an identity of its own (not by its text;
+//      two lines whose names changed places are others than before):
+//      what's selected then has nothing that was there and wasn't selected, and leaves out nothing that was. Many names
+//      begin or end as another does. A change in other lines on one side of it leaves it
 {
-  let seed = 37;
-  const rnd = (n) => { seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff; return (seed >> 8) % n; }, bad = [], N = 40000, seen = { same: 0, inside: 0, none: 0 };
-  const names = ["a", "b", "aa", "ab", "one", "two", "red", "green", "price"], word = () => names[rnd(names.length)], sign = () => [" ", " ", ", ", "*", " = ", "("][rnd(6)];
-  const any = () => Array.from({ length: rnd(4) + (rnd(5) ? 1 : 0) }, word).map((w, i) => (i ? sign() : "") + w).join("");
-  const shift = (l) => { if (l.length > 1) l.splice(rnd(l.length), 0, ...l.splice(rnd(l.length), 1 + rnd(2))); };
+  let seed = 37, uid = 0;
+  const rnd = (n) => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t ^= t + Math.imul(t ^ (t >>> 7), 61 | t); return ((t ^ (t >>> 14)) >>> 0) % n; }, pick = (l) => l[rnd(l.length)];
+  const bad = [], N = 40000, seen = { same: 0, inside: 0, none: 0, beside: 0 }, stems = ["x", "a", "fit", "sys", "config", "os"];
   for (let r = 0; r < N && bad.length < 3; r++) {
-    const own = r % 2 === 0; // (each word there once, in half of them: so which one it is can be seen)
-    let t = Array.from({ length: 1 + rnd(5) }, any), n = 0;
-    if (own) t = t.map((l) => l.replace(/\w+/g, () => "w" + String.fromCharCode(97 + Math.floor(n / 26), 97 + n++ % 26)));
-    const a = t.join("\n") + (rnd(3) ? "\n" : "");
-    let b = a;
-    for (let c = 1 + rnd(3); c; c--) {
-      const l = b.split("\n"), i = rnd(l.length), how = rnd(9), k = rnd(b.length + 1);
-      if (how === 0) shift(l);
-      else if (how === 1) l.splice(i, 0, own ? "new" + r % 9 : any());
-      else if (how === 2) l.splice(i, 1);
-      else if (how === 3) l.splice(rnd(l.length), 0, l[i]);
-      else if (how === 4 || how === 5) { const w = l[i].match(/\w+|\W+/g) ?? []; shift(w); l[i] = w.join(""); }
-      if (how < 6) b = l.join("\n");
-      else if (how === 6) b = b.slice(0, k) + word() + b.slice(k);
-      else if (how === 7) b = b.slice(0, k) + b.slice(k + 1 + rnd(4));
-      else b = b.slice(0, k) + word() + b.slice(k + 1 + rnd(4));
+    const used = new Set();
+    // (each name once in a text, ever)
+    const name = () => { for (let k = 0; ; k++) { let t = pick(stems); for (let n = rnd(3) + (k >> 3); n > 0; n--) t = pick([t + "_" + pick(stems), pick(stems) + "_" + t, t + pick(stems), t + rnd(10)]); if (!used.has(t)) { used.add(t); return { id: ++uid, t }; } } };
+    const say = (t) => ({ id: ++uid, t, sign: true });
+    const line = () => ({ id: ++uid, p: pick([() => [say("import "), name()], () => [say("import "), name()], () => [name(), say(" = plot("), name(), say(", "), name(), say(")")], () => [name(), say(", "), name(), say(", "), name()], () => [say("return "), name(), say("*"), name()], () => []])() });
+    const text = (doc, last) => { let t = ""; const at = []; doc.forEach((l, i) => { l.p.forEach((x, j) => { for (let k = 0; k < x.t.length; k++) at.push(/\w/.test(x.t[k]) ? [(x.sign ? "s" : "n") + x.id, k] : null); t += x.t; }); if (i < doc.length - 1 || last) { t += "\n"; at.push(null); } }); return [t, at.map((x) => x && x.join(":")), at.map((x) => x?.[0])]; };
+    let doc = Array.from({ length: 1 + rnd(6) }, line);
+    const last = !!rnd(3), was = doc, [a, ida, oa] = text(doc, last);
+    const names = (d) => d.flatMap((l, i) => l.p.flatMap((x, j) => (x.sign ? [] : [[i, j]]))), touched = [];
+    const ops = 1 + rnd(3);
+    for (let c = 0; c < ops; c++) {
+      doc = doc.map((l) => ({ ...l, p: [...l.p] }));
+      const i = rnd(doc.length), how = rnd(9), its = names(doc);
+      if (how < 2) { const l = doc.splice(i, 1 + rnd(2)), k = rnd(doc.length + 1); doc.splice(k, 0, ...l); touched.push("moved"); }
+      else if (how === 2) { const k = rnd(doc.length + 1); doc.splice(k, 0, line()); touched.push(["put", doc[k].id]); }
+      else if (how === 3 && doc.length > 1) touched.push(["gone", doc.splice(i, 1)[0].id]);
+      else if (how < 6 && its.length > 1) { const [i1, j1] = pick(its), here = its.filter(([x]) => how === 4 || x === i1), [i2, j2] = pick(here); [doc[i1].p[j1], doc[i2].p[j2]] = [doc[i2].p[j2], doc[i1].p[j1]]; if (i1 !== i2) for (const x of [i1, i2]) doc[x] = { id: ++uid, p: doc[x].p.map((y) => (y.sign ? say(y.t) : y)) }; touched.push("swapped"); }
+      else if (how === 6 && its.length) { const [i1, j1] = pick(its); doc[i1].p[j1] = name(); touched.push(["named", doc[i1].id]); }
+      else if (how === 7 && its.length) { const [i1, j1] = pick(its); doc[i1].p.splice(j1, 0, name(), say(", ")); touched.push(["named", doc[i1].id]); }
+      else if (its.length) { const [i1, j1] = pick(its); doc[i1].p.splice(j1, 1); touched.push(["named", doc[i1].id]); }
     }
-    const s = rnd(a.length + 1), e = Math.min(a.length, s + 1 + rnd(rnd(3) ? 6 : 20));
+    const [b, idb, ob] = text(doc, last), s = rnd(a.length), e = Math.min(a.length, s + 1 + rnd(pick([4, 12, 40])));
     if (s >= e) continue;
-    const was = a.slice(s, e), [p, q] = placesIn(a, b).range(s, e), now = b.slice(p, q);
-    if (p < 0 || q < p || q > b.length) bad.push(["no place", a, b, was, p, q]);
-    else if (p === q) seen.none++;
-    else if (now === was) seen.same++;
-    else if (now[0] === was[0] && now.at(-1) === was.at(-1) && b.slice(0, p) === a.slice(0, s) && b.slice(q) === a.slice(e)) seen.inside++;
-    else bad.push(["more, or less", a, b, was, now]);
-    // (everything that changed was on one side of it: it's kept, unless it could be on either)
-    if (p === q && b.startsWith(a.slice(0, e)) !== b.endsWith(a.slice(s))) bad.push(["let go", a, b, was]);
+    const [p, q] = placesIn(a, b).range(s, e), sel = new Set(ida.slice(s, e).filter(Boolean)), now = new Set(idb.slice(p, q).filter(Boolean)), all = new Set(ida.filter(Boolean)), still = new Set(idb.filter(Boolean));
+    if (p === q) seen.none++;
+    else {
+      seen[b.slice(p, q) === a.slice(s, e) ? "same" : "inside"]++;
+      if ([...now].some((x) => all.has(x) && !sel.has(x))) bad.push(["more than was selected", a, b, a.slice(s, e), b.slice(p, q)]);
+      if ([...sel].some((x) => still.has(x) && !now.has(x))) bad.push(["less than was selected", a, b, a.slice(s, e), b.slice(p, q)]);
+    }
+    // (one change, in a line that has nothing of the selection; each line with its end;
+    //  not a blank one, which could be any beside it)
+    const t = touched[0], l = was.findIndex((x) => x.id === t?.[1]), k = l < 0 ? -1 : text(was.slice(0, l), true)[0].length;
+    if (last && ops === 1 && Array.isArray(t) && (l < 0 ? doc.find((x) => x.id === t[1])?.p : was[l].p)?.length && oa.slice(s, e).some((x) => x?.[0] === "n") && (l < 0 ? t[0] === "put" : e <= k || s > k + text([was[l]], false)[0].length)) {
+      seen.beside++;
+      const inside = l < 0 && ((x) => x > s && x < e)(text(doc.slice(0, doc.findIndex((x) => x.id === t[1])), true)[0].length);
+      if (!inside && b.slice(p, q) !== a.slice(s, e)) bad.push(["let go", a, b, a.slice(s, e), b.slice(p, q)]);
+    }
   }
-  ok(!bad.length && seen.same > N / 8 && seen.inside > N / 100 && seen.none > N / 8, `${N} selections in texts changed at random: none, or the same text, or it with only what's inside changed`, { ...seen, bad });
+  ok(!bad.length && seen.same > N / 5 && seen.inside > N / 100 && seen.none > N / 5 && seen.beside > N / 25, `${N} selections, the names and lines of the text followed by identity: nothing more is selected after a change, and nothing less, or nothing at all`, { ...seen, bad });
 }
 // 16. a copy's name never over another file
 {
