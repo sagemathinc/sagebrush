@@ -95,7 +95,7 @@ SPREAD_ORDER = {"cor": ("use", "method", "y", "x"), "cov": ("use", "method", "y"
                 "sd": ("na.rm", "x")}
 # (the summaries' orders, R 4.5.3; what falls to their `...` is never read: df/test_92 the-order-of-*)
 READ_ORDER = {"mean": ("x", "na.rm", "trim"), "median": ("x", "na.rm"),
-              "quantile": ("x", "type", "na.rm", "probs", "names", "digits", "fuzz")}
+              "quantile": ("x", "type", "na.rm", "probs", "fuzz", "names", "digits")}
 LAZY_DOTS = {"outer", "rm", "stack", "with", "within", "transform", "subset", "det", "as.table", "aggregate", "plot", "boxplot",
              "seq", "merge", "weighted.mean"} | CALLBACK_DOTS
 # builtins (closures in R) with formals R forces only where the body reads them, or never: those reach the builtin
