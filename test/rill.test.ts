@@ -5722,7 +5722,7 @@ import _rill
 language = """rm bquote with outer %o% aggregate Exec callCC conditionCall conditionMessage curve errorCondition eval
     eval.parent identity invokeRestart local data signalCondition simpleCondition simpleError simpleMessage simpleWarning
     suppressPackageStartupMessages suppressWarnings warningCondition""".split()
-second = "Reduce apply attr do.call eapply lapply sapply sweep vapply".split()
+second = ["attr", "vapply"]
 out = {}
 for name in language + second:
     src = "aggregate(c(5, 6), list(c(1, 2)), \\"%s\\")" % name

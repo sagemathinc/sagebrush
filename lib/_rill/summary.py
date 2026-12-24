@@ -644,14 +644,13 @@ def options_changed(sess):
                             name not in _HOLDS_LISTS and any(isinstance(v, RList) for _, v in args)):
             counts()
             return apply(sess, f, e, args)
-        before = len(sess.warnings)
+        before, quiet = len(sess.warnings), False
         try:
             v = apply(sess, f, e, args)
-        except BaseException:
-            counts()
-            raise
-        if extreme and _mixed(args) or len(sess.warnings) != before:
-            counts()
+            quiet = not (extreme and _mixed(args)) and len(sess.warnings) == before
+        finally:
+            if not quiet:
+                counts()
         return v
     sess._apply = watched
 
