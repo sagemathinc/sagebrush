@@ -667,23 +667,55 @@ def _evaluated_several(P, N, xs, args, kw):
         values = dict(zip(names, args))
     pairs = [(x._num, x._den) if hasattr(x, "_den") else (x, None) for x in xs]
     occurs = {n for i, n in enumerate(names) if any(k[i] for q in pairs for p in q if p is not None for k in p.dict())}
-    # (the value of a variable that doesn't occur counts for an entry 0)
-    ring = [v for n, v in values.items() if not named or n in occurs or not all(xs)]
-    if named and any(xs) and B is not sa.SR and f._ring_class(B) != "num" and _inside(N, values.values()):
+    at = lambda p: _value(p, (), values) if named else _value(p, args)
+    new = [(at(a), None if b is None else at(b)) for a, b in pairs]
+    # (0 is of the ring of all values, for an entry too that vanishes before the last variable has its value: X - 2 at X=2, Y=3, not Y - 3)
+    early = named and set(names) <= set(values)
+    zero = [not a or early and not v and _vanishes_early(a, [values[n] for n in names]) for (a, _), (v, _) in zip(pairs, new)]
+    trivial = [b is None or b == 1 for _, b in pairs]
+    ring = [v for n, v in values.items() if not named or n in occurs or any(zero)]
+    if named and not all(z and t for z, t in zip(zero, trivial)) and B is not sa.SR and f._ring_class(B) != "num" and _inside(N, values.values()):
         Q = N
     else:
         Q = _meet_values(B, ring)
         if occurs - set(values):
             Q = _meet_values(N, ring)
-    at = lambda p: _value(p, (), values) if named else _value(p, args)
-    new = [(at(a), None if b is None else at(b)) for a, b in pairs]
     if P is not N:
-        if Q is sa.ZZ or type(Q).__name__ == "MPolynomialRing_" and Q.base_ring() is sa.ZZ:
-            Q = sa.QQ if Q is sa.ZZ else Q.change_ring(sa.QQ)
-        one = type(Q).__name__ in f._POLYNOMIAL_RINGS - {"MPolynomialRing_", "_FractionField"}
-        if any(type(b).__name__ in _POLYNOMIALS and _coefficient(b) is None for a, b in new) or one and (not named or Q.base_ring() is sa.SR):
+        kind = type(Q).__name__
+        one = kind in f._POLYNOMIAL_RINGS - {"MPolynomialRing_", "_FractionField"}
+        constant = lambda b: type(b).__name__ not in _POLYNOMIALS or _coefficient(b) is not None
+        # (by name, what was put into a denominator counts, also where it cancels: X - Y at X=x, Y=x + 1)
+        under = [[values[n] for i, n in enumerate(names) if n in values and any(k[i] for k in b.dict())] for _, b in pairs if b is not None] if one and named else []
+        field = not all(b is None or constant(b) for _, b in new) or one and (
+            not named or Q.base_ring() is sa.SR or any(vs and type(_meet_values(B, vs)).__name__ in f._POLYNOMIAL_RINGS for vs in under))
+        if Q is sa.ZZ:
+            Q = sa.QQ
+        elif (kind == "MPolynomialRing_" or one and named) and Q.base_ring() is sa.ZZ:
+            # (fractions of ZZ[x] beside anything else of it are over QQ, as Sage)
+            whole = not named or Q is N
+            used = lambda a: any(any(k[i] for k in a.dict()) and type(_parent_of(values[n])).__name__ in f._POLYNOMIAL_RINGS for i, n in enumerate(names) if n in values)
+            if not field or any((whole or z or used(a)) if t else not one and constant(b) and (whole or type(b).__name__ in _POLYNOMIALS) for (a, _), (_, b), t, z in zip(pairs, new, trivial, zero)):
+                Q = Q.change_ring(sa.QQ)
+        if field:
             Q = _fractions_of(Q)
     return Q, [_to(Q, a) if b is None else _quotient(Q, a, b) for a, b in new]
+
+
+def _vanishes_early(p, values):
+    """Whether the polynomial p in several variables is 0 before the last of
+    them has its value.
+
+    EXAMPLES::
+
+        sage: X, Y = QQ['X, Y'].gens(); [matrix([[p]])(X=2, Y=3).base_ring() is QQ for p in (X - 2, X*Y - 2*Y, Y - 3, X*Y - 6)]
+        [True, True, False, False]
+    """
+    parts = {}
+    for k, c in p.dict().items():
+        for v, e in zip(values, k[:-1]):
+            c = c * v**e
+        parts[k[-1]] = parts.get(k[-1], 0) + c
+    return not any(bool(c) for c in parts.values())
 
 
 def _inside(N, values):

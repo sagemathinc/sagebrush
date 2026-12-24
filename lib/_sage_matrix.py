@@ -558,6 +558,12 @@ class Vector(list):
         if self.base_ring() not in (_sa().ZZ, _sa().QQ):
             return None
         F = _scalar_field(other)
+        if F is None and op != "+" and self.base_ring() is _sa().QQ:
+            # (Sage reduces a vector over QQ times a polynomial over GF(p),
+            # and only that: 1/2 times one is a TypeError)
+            P = other._ring if type(other).__name__ == "MPolynomial" else other.parent() if type(other).__name__ == "QuotientElement" else None
+            if P is not None and _sa().is_prime(P.characteristic()):
+                return Vector(map(P, list.__iter__(self)))
         if F is None:
             return _over_residues(self, other, op)
         return _sa().vector(F, self)
