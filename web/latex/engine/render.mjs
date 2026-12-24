@@ -1105,7 +1105,7 @@ class Renderer {
     // (outside the title's fields its mark is the next footnote's number, its note's the symbol of that number)
     if (n.cmd === "thanks" || n.cmd === "footnote") {
       const T = this.meta.thanks, k = T.push("") - 1, was = this.target; this.setTarget("\ufdd0" + k + "\ufdd0", "", "footnote");
-      const [h, ks] = this.captured(() => this.citing(this.inTF ? [this.inTF[1]] : this.titleSeen || /^scr/.test(this.cls) ? this.citeTo : this.titleCites("thanks", 1), () => this.inline(n.kids, ctx))), own = !/^(ams|acmart)/.test(this.cls);
+      const [h, ks] = this.captured(() => this.citing(this.inTF ? (n.cmd === "footnote" && this.inTF.f === "dedicatory" ? this.citeTo : [this.inTF[1]]) : this.titleSeen || /^scr/.test(this.cls) ? this.citeTo : this.titleCites("thanks", 1), () => this.inline(n.kids, ctx))), own = !/^(ams|acmart)/.test(this.cls);
       T[k] = h; this.metaSage.thanks[k] = ks; this.target = was;
       // (before the title in the preamble, or with KOMA's or authblk's fields, it is one of a field not read here)
       const other = own && !this.inTF && !this.titleSeen && (this.inPreamble || /^scr/.test(this.cls) || this.loaded("pkg", "authblk"));
@@ -1188,7 +1188,7 @@ class Renderer {
   // (a title field's \thanks: the field's own notes, replaced when the field is (an article's second \author), added to
   //  when it adds (amsart's))
   fieldThanks(field, fn, add = false) {
-    const k0 = this.meta.thanks.length, T = this.cites.tf, c = [new Map(), new Map()]; this.inTF = c; this.citing([this.fmSink ?? c[0]], fn); this.inTF = null;
+    const k0 = this.meta.thanks.length, T = this.cites.tf, c = [new Map(), new Map()]; this.inTF = Object.assign(c, { f: field }); this.citing([this.fmSink ?? c[0]], fn); this.inTF = null;
     T[field] = add ? (T[field] ?? []).concat([c]) : [c];
     const ks = [...this.meta.thanks.keys()].slice(k0), tf = this.meta.tf;
     tf[field] = add ? (tf[field] ?? []).concat(ks) : ks;
@@ -2024,7 +2024,7 @@ const CMDS = {
     this.meta.authN = (this.ams() ? this.meta.authN ?? 0 : 0) + 1;
     return j;
   },
-  // (the AMS classes' own: a line under the authors, its \thanks printed by amsbook only, and the translators (amsbook's with the title's notes, else at the end))
+  // (the AMS classes' own: a line under the authors, its notes printed by amsbook only (in the others a \footnote cites where it stands, a \thanks doesn't), and the translators (amsbook's with the title's notes, else at the end))
   dedicatory: function (nodes, i, ctx, flow) { if (!this.ams()) { this.unk("dedicatory", flow, ctx.st); return i; } if (this.titleOff()) return i; const [a, j] = this.arg(nodes, i); this.inKw = true; this.field("dedicatory", a, ctx); this.inKw = false; if (this.cls !== "amsbook") delete this.meta.tf.dedicatory; return j; },
   translator: function (nodes, i, ctx, flow) {
     if (!this.ams()) { this.unk("translator", flow, ctx.st); return i; }
