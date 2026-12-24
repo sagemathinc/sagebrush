@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=10 runner=bun chrome
+// ci: web-browser/remote-preview order=40 runner=bun chrome
 // ci: web-artifacts.2 order=10 runner=bun chrome env=AGENTS_LATEX=1
 // ci: web-artifacts.3 order=10 runner=bun chrome env=AGENTS_LATEX=0
 // Notebook and LaTeX artifacts in the agents chat (web/agents; the artifacts plan r2 + r2.1), end to end in headless
@@ -347,6 +347,7 @@ async function readableKept(sel) {
 async function downloadCopy() {
   await ev(`(() => { window.__dl = null; const click = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { if (this.download) { window.__dl = { name: this.download, href: this.href }; return; } return click.call(this); }; return true; })()`);
   await ev(`[...document.querySelectorAll('#artifacts .pane-bar button')].find((b) => b.textContent === 'Download a copy')?.click()`);
+  await until(`!!window.__dl`, 5000).catch(() => {}); // (a notebook's is made whole first)
   return ev(`(async () => window.__dl ? { name: window.__dl.name, text: await (await fetch(window.__dl.href)).text() } : null)()`);
 }
 /** Try to change and run a frozen notebook's first cell, as a person would: typing, its Run button, Shift+Enter. */

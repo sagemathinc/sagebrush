@@ -67,7 +67,7 @@ import { inGrant } from "../workspace/agent-grant";
 import "../tauri-ipc";
 import { agentUi, checkOtherTab, mountPairing, runnerBar, setConn, wireConnBar } from "./page/connection";
 import { $, setText, toast } from "./page/dom";
-import { draftsPending, draftsUnkept, flushDrafts, putDraft, readDrafts, showDraft } from "./page/drafts";
+import { draftChanged, draftsPending, draftsUnkept, flushDrafts, putDraft, readDrafts, showDraft } from "./page/drafts";
 import { LATEX_URL } from "./page/files";
 import { mountWhoPopover, renderHeader } from "./page/header";
 import { hooks } from "./page/hooks";
@@ -83,6 +83,8 @@ import { over, setOver, started } from "./page/left";
 import { fileMode, leaveFiles, mountHome, startPlace } from "./page/home";
 import { mountSideAccount } from "./page/account";
 import { mountBoardPlace } from "./page/board";
+import "./page/activity";
+import "./page/memory";
 import { watchPageBuild } from "./page/page-version";
 // (the next UI's open models as a chat's agent in this browser: registers itself, under ?ui=next only)
 import { hasOpenModel } from "./page/open-models";
@@ -222,7 +224,7 @@ const editor: ReturnType<typeof mountComposer> = mountComposer({
   render: uiNext() ? composerRender : md,
   ...(uiNext() ? { highlight: composerHighlight } : {}),
   typeset: (el) => typeset(el),
-  changed: (v) => { if (draftOf) putDraft(draftOf, v); },
+  changed: draftChanged,
   smartPaste: uiNext(),
 });
 setEditor(editor);
@@ -232,9 +234,11 @@ const dictation = mountDictation({
   before: $("#row-gap"),
   conversation: () => draftOf || current().id,
   // (the words heard, at the end of the draft of the chat they were spoken for: the composer's if it is shown)
+  draft: (chat) => { const conv = hostAgents?.nowId(chat) ?? chat; return (draftOf || current().id) === conv ? editor.value : draftsPending.get(conv) ?? readDrafts()[conv] ?? ""; },
   append: (chat, text) => {
     const conv = hostAgents?.nowId(chat) ?? chat; // (a new chat for a host, made there meanwhile)
-    const join = (a: string) => (!a ? text : /\s$/.test(a) ? a + text : a + " " + text);
+    // (a mark that was said first goes on the word it's put after)
+    const join = (a: string) => (/^[.,?!:;)”…\n]/.test(text) ? a.replace(/[ \t]+$/, "") + text : !a || /[\s(“]$/.test(a) ? a + text : a + " " + text);
     if ((draftOf || current().id) === conv) {
       editor.value = join(editor.value);
       putDraft(conv, editor.value);
@@ -301,8 +305,7 @@ const delegateUi = mountDelegate({
   // (a workspace file only: a file of another place (a.location) isn't this browser's workspace's to hand over)
   openPath: () => { const a = current().artifacts.find((x) => x.id === openArtifact); return a && !a.location ? (a.path ?? null) : null; },
   draft: () => editor.value,
-  // (the Pair chat shown, once something has been said in it: a brief is drafted from it, the agent saying if it can't)
-  conversation: () => { const t = current(); return t.entries.some((e) => e.kind === "turn" || e.kind === "user") ? t.id : null; },
+  onDraft: (f) => { hooks.draftChange.push(f); },
   clearDraft: () => { editor.value = ""; putDraft(draftOf || current().id, "", true); },
   // (a workspace document as the task's copy starts from it: a notebook's .ipynb text, a text file's text; its path as
   //  the protocol has it, relative)

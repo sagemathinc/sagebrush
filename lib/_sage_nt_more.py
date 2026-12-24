@@ -117,7 +117,9 @@ def quadratic_residues(n):
         sage: quadratic_residues(-12)
         [0, 1, 4, 9]
     """
+    from _sage_ff import _check_residue_list
     n = abs(int(n))
+    _check_residue_list(n, n//2 + 1, "The list of quadratic residues")
     return sorted({Integer(a*a % n) for a in range(n//2 + 1)})
 
 def _mod_polynomial(f, variables, modulus):
@@ -491,6 +493,14 @@ def lucas_number2(n, P, Q):
     """
     return _lucas(n, P, Q, True)
 
+def _rational_part(v):
+    """A rational element of a number field as a rational number (an integer where it is one), anything
+    else as given."""
+    if type(v).__name__ == "NumberFieldElement" and v._is_rational():
+        q = v._rational_()
+        return Integer(q.numerator) if q.denominator == 1 else _QQ(q)
+    return v
+
 def _step_factorial(x, a, step):
     if isinstance(a, int) and a >= 0:
         if a == 0:
@@ -519,6 +529,10 @@ def _step_factorial(x, a, step):
         if a >= 0:
             return _QQ(prod(x + step*i for i in range(a)))
         return _QQ(1) / prod(x - step*i for i in range(1, 1-a))
+    # (with a rational element of a number field the quotient was a float, falling_factorial(2, K(-1)) 0.333)
+    num, den = _rational_part(num), _rational_part(den)
+    if isinstance(num, int) and isinstance(den, int) and num > 0:
+        return _QQ(gamma(num)) / _QQ(gamma(den)) if den > 0 else _QQ(0)
     return gamma(num) / gamma(den)
 
 def falling_factorial(x, a):

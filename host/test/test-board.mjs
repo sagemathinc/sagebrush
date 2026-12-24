@@ -415,6 +415,10 @@ try {
   ok(await until(() => /From the person, on the message board[^]*  > Run the quokka suite first\./.test(got()), 15_000), "an agent's next turn has it", got().slice(0, 600));
   ok((await tool(b, "board_read", { thread: post.result.thread.id })).text.includes("FROM THE PERSON (an instruction for every agent on this computer)"), "…and board_read marks it");
   ok((await client.call("board.edit", { post: pid, until: Date.now() + 60_000 })).result?.post.version === 2 && (await client.call("board.edit", { post: pid, until: null })).result?.post.until === undefined, "board.edit: an end date, and none");
+  { const edit = (what) => client.call("board.edit", { post: pid, ...what }), now = async () => (await client.call("board.mine", {})).result.posts.find((x) => x.id === pid);
+    const first = await edit({ text: "Run the quokka suite twice.", seen: "Run the quokka suite first." }), second = await edit({ text: "Run it never.", seen: "Run the quokka suite first." });
+    ok(first.result?.post.version === 4 && second.error?.code === -32602 && /reads differently now/.test(second.error.message) && (await now()).text === "Run the quokka suite twice." && (await now()).version === 4, "board.edit, begun from a text it no longer has: refused, and the first change stands", [first, second]);
+    ok((await edit({ text: "Run the quokka suite first.", seen: "Run the quokka suite twice." })).result?.post.version === 5 && (await edit({ seen: 1 })).error?.code === -32602, "...from the text it has: changed; with no seen, as before"); }
   const m1 = (await client.call("board.mine", {})).result;
   ok(m1.posts.length === 1 && m1.more === false && (await client.call("board.mine", { after: m1.posts[0].id })).result.posts.length === 0 && (await client.call("board.mine", { after: "p0000000000" })).error?.code === -32602 && m1.trouble === null && !m1.posts[0].unpaired, "board.mine", m1);
   const other2 = await pairedClient({ ...at, device: newDevice() }, { kind: "browser", code: H.pairingLink().code });
