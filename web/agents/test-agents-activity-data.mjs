@@ -3,8 +3,10 @@
 // for as one connects and once for several changes; a change that comes while they're asked for; an answer that didn't come,
 // asked for again by itself with what was known kept; an older host; one forgotten. And what a proposal's text is shown as:
 // what doesn't show written out, counted as the host counts it.
+// And what a new version changes, line by line.
 //   bun web/agents/test-agents-activity-data.mjs
 import { ended, inChat, openActivity } from "./activity/data.ts";
+import { folded, lineDiff } from "./activity/diff.ts";
 import { HIDDEN_SRC, written } from "./window/window.ts";
 import { INVISIBLE_SRC } from "../../host/src/checks/checks.ts";
 import { invisibleIn } from "../../host/src/sensors/sensors.ts";
@@ -65,5 +67,23 @@ ok(HIDDEN_SRC === INVISIBLE_SRC, "what doesn't show is what the host says doesn'
 const T = "a\u202eb\r\nc\rd\u200b\ufeff\u{E0101}\t e\u0000";
 ok(written(T).map((x) => x.text).join("") === "aU+202Eb\r\ncU+000DdU+200BU+FEFFU+E0101\t eU+0000" && written(T).filter((x) => x.hidden).length === invisibleIn(T).n, "each is written out by its name, as many as the host counts; a Windows line's end and a tab are left", written(T));
 ok(written("// a\u2028b\u2029").filter((x) => x.hidden).length === 2 && written("").length === 0 && written("plain").length === 1, "the line separators, which end a comment in JavaScript, too");
+// ---- what a new version changes
+{
+  let seed = 7;
+  const rnd = (n) => (seed = (seed * 48271) % 2147483647) % n, few = (n) => Array.from({ length: rnd(n) }, () => "abc"[rnd(3)]).join("\n");
+  const side = (d, op) => d.filter((x) => x.op === " " || x.op === op).map((x) => x.line).join("\n");
+  // (the most lines two texts have in common, counted another way)
+  const most = (a, b) => { const memo = new Map(), go = (i, j) => { if (i === a.length || j === b.length) return 0; const k = i * 99 + j; if (!memo.has(k)) memo.set(k, a[i] === b[j] ? 1 + go(i + 1, j + 1) : Math.max(go(i + 1, j), go(i, j + 1))); return memo.get(k); }; return go(0, 0); };
+  let wrong = null;
+  for (let i = 0; i < 3000 && !wrong; i++) {
+    const a = few(9), b = few(9), d = lineDiff(a, b), big = lineDiff(a, b, 0);
+    if (side(d, "-") !== a || side(d, "+") !== b || side(big, "-") !== a || side(big, "+") !== b || d.filter((x) => x.op === " ").length !== most(a.split("\n"), b.split("\n"))) wrong = [a, b, d];
+    if (folded(d).reduce((n, x) => n + ("same" in x ? x.same : 1), 0) !== d.length) wrong = [a, b, folded(d)];
+  }
+  ok(!wrong, "both texts can be read out of what changes, with the fewest lines changed", wrong);
+  const long = Array.from({ length: 40 }, (_, i) => `l${i}`), f = folded(lineDiff(long.join("\n"), long.with(20, "new").join("\n")));
+  ok(JSON.stringify(f.map((x) => x.same ?? x.op)) === JSON.stringify([17, " ", " ", " ", "-", "+", " ", " ", " ", 16]), "the lines that stay are counted, but for three around a change", f);
+}
+
 console.log(fails ? `${fails} of ${checks} FAILED` : `all ${checks} pass`);
 process.exit(fails ? 1 : 0);

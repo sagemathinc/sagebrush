@@ -34,7 +34,19 @@
 .win .act-menu [role="menu"] { position: absolute; right: 0; top: 100%; z-index: 2; min-width: 230px; padding: 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); box-shadow: 0 8px 24px #0002; }
 .win .act-menu [role="menuitem"] { display: block; width: 100%; border: 0; background: none; text-align: left; padding: 7px 10px; border-radius: 7px; }
 .win .act-menu [role="menuitem"]:hover { background: var(--side); }
+.win .act-looks { display: flex; gap: 16px; margin-top: 8px; }
+.win .act-more-of { border: 0; background: none; padding: 2px 0; font-size: 13px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+.win .act-more-of:hover:not(:disabled), .win .act-more-of[aria-expanded="true"] { color: var(--ink); }
+.win .act-runs { list-style: none; margin: 8px 0 0; padding: 0; max-height: 260px; overflow-y: auto; font-size: 13px; }
+.win .act-runs li { display: grid; grid-template-columns: 9.5em minmax(0, 1fr); gap: 10px; padding: 3px 0; }
+.win .act-runs .act-when { max-width: none; white-space: normal; }
+.win .act-diff ins, .win .act-diff del { text-decoration: none; display: block; }
+.win .act-diff ins { background: color-mix(in srgb, #2a8a4a 14%, transparent); }
+.win .act-diff del { background: color-mix(in srgb, var(--bad) 12%, transparent); }
+.win .act-diff span { display: inline; }
+.win .act-same { color: var(--muted); }
 @media (max-width: 600px) {
+  .win .act-more-of { min-height: 40px; } .win .act-runs li { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .win .act-row, .win .act-menu [role="menuitem"] { min-height: 40px; }
   .win .act-row { flex-wrap: wrap; } .win .act-when { max-width: 100%; } .win .act-more { padding-left: 0; }
   .win .act-line { flex-wrap: wrap; }
