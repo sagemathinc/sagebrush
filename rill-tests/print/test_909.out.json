@@ -1,0 +1,25 @@
+{
+ "cases": [
+  {
+   "id": "g6-mode-frame-two",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: missing value where TRUE/FALSE needed\nerror: missing value where TRUE/FALSE needed\nerror: missing value where TRUE/FALSE needed\nerror: the condition has length > 1\nerror: the condition has length > 1\nerror: missing value where TRUE/FALSE needed\n"
+  },
+  {
+   "id": "g6-frame-ordered-beside",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: the condition has length > 1\nerror: the condition has length > 1\nwarning: ‘<’ not meaningful for factors\nerror: the condition has length > 1\n"
+  },
+  {
+   "id": "g6-digits-list-width-zero-plain",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: non-numeric argument to binary operator\nerror: non-numeric argument to binary operator\nwarning: imaginary parts discarded in coercion\nwarning: imaginary parts discarded in coercion\nwarning: 'digits' reduced to 50\n[1] \"                                              1.25\"\n"
+  }
+ ],
+ "file": "rill-tests/print/test_909.R",
+ "format": "rill-out",
+ "v": 1
+}

@@ -14,7 +14,7 @@ import bisect
 import math
 
 from . import collate, mem
-from .eval import PLAIN, NotSupported, RError
+from .eval import PLAIN, NotSupported, RError, plain_error
 from .values import MISSING, NULL, RVector, has_class, int_, unmatched
 
 
@@ -34,11 +34,17 @@ def levels_of(f):
     return f.attrs["levels"].data
 
 
+def _malformed(f):
+    """Whether a code of f isn't an integer within its levels."""
+    k = len(levels_of(f))
+    return f.type != "integer" or any(c is not None and not 1 <= c <= k for c in f.data)
+
+
 def labels_of(f):
     """A factor's values as strings (None where NA): each code's level.  Codes that aren't integers within the
     levels (arithmetic on a factor and an ordered one makes them) are R's "malformed factor"."""
     lev = levels_of(f)
-    if f.type != "integer" or any(c is not None and not 1 <= c <= len(lev) for c in f.data):
+    if _malformed(f):
         err = RError("malformed factor", PLAIN)
         err.frames = ["as.character", "as.character.factor"]
         raise err
@@ -52,6 +58,30 @@ def make(codes, levels, ordered=False, names=None):
     attrs["levels"] = RVector("character", levels)
     attrs["class"] = RVector("character", ["ordered", "factor"] if ordered else ["factor"])
     return RVector("integer", codes, attrs)
+
+
+def one_element(sess, f, i, call, exact):
+    """f[[i]]: the code of that one element, as `[[` takes it from the integer vector the codes are, as a factor of all
+    the levels, ordered as f is, without its name (af-element, af-element-errors).  An error is shown without a call,
+    being of the method's (design/rill.md)."""
+    from .lengths import _method
+    from .lists import double_bracket
+    if _method(sess, "[[", f):
+        raise NotSupported("[[ of a factor with a method of the program's own for it")
+    if f.type != "integer" or not set(f.attrs) <= {"names", "levels", "class"} or list(_class(f)) not in (
+            ["factor"], ["ordered", "factor"]):
+        raise NotSupported("[[ of a factor with other attributes, or whose codes aren't integers")
+    names = f.attrs.get("names")
+    try:
+        if i is MISSING:
+            raise RError("missing subscript", call)
+        out = double_bracket(sess, call, [(None, RVector(f.type, f.data, None if names is None else {"names": names})),
+                                          (None, i), ("exact", RVector("logical", [exact]))])
+    except RError as err:
+        raise plain_error(err.message)
+    if out.data[0] is not None and not 1 <= out.data[0] <= len(levels_of(f)):
+        raise NotSupported("[[ of a factor with a code outside its levels")
+    return RVector("integer", out.data, {"levels": f.attrs["levels"], "class": f.attrs["class"]})
 
 
 def _arg(args, formal, default=MISSING):
@@ -150,6 +180,8 @@ def droplevels(sess, call, args):
             isinstance(exclude, RVector) and exclude.type == "character" and not exclude.attrs and None not in exclude.data):
         raise NotSupported("droplevels() with these arguments")
     n = len(x.data)
+    if _malformed(x):
+        raise plain_error("malformed factor")   # (fr2-codes-without-level)
     with mem.reserve(n, "integer", (len(levels_of(x)), "character")):
         lev = levels_of(x)
         used, na = used_levels(x.data, lev)
@@ -212,6 +244,16 @@ def as_vector(sess, call, args):
     n = len(x.data)
     if is_factor(x) and to in ("any", "character"):
         with mem.reserve(n, "character"):
+            if x.type != "integer":
+                # (a factor divided by an ordered one: as.vector() is "a" where as.character() is an error)
+                raise NotSupported("as.vector() of a factor whose codes aren't integers")
+            if _malformed(x):
+                # (a code above the levels is NA, 0 is left out: fr2-codes-without-level; the codes 0 -1 -2 of a b c give "c")
+                lev = levels_of(x)
+                if any(c is not None and c < 0 for c in x.data):
+                    raise NotSupported("as.vector() of a factor with a negative code")
+                return RVector("character", [None if c is None or c > len(lev) else lev[c - 1]
+                                             for c in x.data if c != 0])
             return RVector("character", labels_of(x))
     # (as.vector is a closure: a coercion's warning names its call, inside with() too, R 4.5.3's
     # "In as.vector(c("1", "x"), "numeric") : NAs introduced by coercion")

@@ -9,6 +9,7 @@ lists, matrices and the rest.
 """
 
 import math
+import re
 
 from . import mem
 from .values import MATCH_ATTRS, MISSING, NULL, Lang, RClosure, RExpr, Sym, RVector, cplx_na, cplx_parts
@@ -235,6 +236,17 @@ def escape_string(s, quote='"'):
     return "".join(out)
 
 
+# (the characters escape_string() puts down as they are or as a constant)
+_SHARED = re.compile("[ !#-_a-~\n\t\r]+")
+
+
+def escape_bytes(s):
+    """The most escape_string(s) takes while it works: a slot for each character, an eighth more as they grow, its
+    text of up to four bytes, that in quotes, and for each other character a string of its own (58 bytes for \", 76
+    for a wide one on CPython 3.14, rounded up)."""
+    return 17 * len(s) + 80 * len(_SHARED.sub("", s))
+
+
 def escaped_length(s, quote='"'):
     """len(escape_string(s, quote)), counted without building it (sizing walks run before their reservation is
     admitted, design/rill.md §8.5)."""
@@ -445,6 +457,12 @@ def deparse_symbol(name):
     return name if syntactic(name) else "`" + escape_string(name, "`") + "`"
 
 
+def raw_name(name, quote="`"):
+    """A name in the text of a vector or a list: as it is when syntactic, else in quote with nothing escaped, a tab and
+    a backslash too, unlike a call's tags (r4-raw-names-in-text, r4-raw-names-deparse)."""
+    return name if syntactic(name) else quote + name + quote
+
+
 # (the options of the session running now, which _rill._run sets and restores: scipen reaches every number turned into
 # text, as.character, paste, deparse, names and factor levels alike, R 4.5.3; outside a run it is 0)
 SESSION_OPTIONS = [None]
@@ -494,16 +512,16 @@ def _element(v, x, scipen=None):
             return "NA_character_"
         if plain_text(x):
             return '"%s"' % x
-        # (a slot for each character as it is escaped, an eighth more as they grow, its text of up to four bytes, and
-        # that in quotes)
-        with mem.hold(17 * len(x)):
+        with mem.hold(escape_bytes(x)):
             return '"%s"' % escape_string(x)
     if v.type == "complex":
         # (each part at 15 digits, R 4.5.3: 0+2i; parenthesized as an operator's operand, _operand)
         if x is None:
             return "NA_complex_"
-        if x.real != x.real or x.imag != x.imag:
-            # (a part NA or NaN: R 4.5.3 writes complex(real=NA, imaginary=1), complex(real=1, imaginary=NaN))
+        if x.real != x.real or x.imag != x.imag or x.imag in (math.inf, -math.inf):
+            # (a part NA or NaN, or an infinite imaginary one: R 4.5.3 writes complex(real=NA, imaginary=1),
+            # complex(real=1, imaginary=NaN), complex(real=1, imaginary=Inf), but Inf+1i: fr3-complex-odd-parts,
+            # fr3-complex-infinite-real)
             parts = cplx_parts(x)
             if None in parts:
                 # (beside an NA part R 4.5.3 writes the other rounded to a whole number, in fixed notation whatever

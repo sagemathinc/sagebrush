@@ -260,10 +260,525 @@
    "reason": "R's Calls: line also lists the closure-in-R builtin a forwarded ... reaches (f -> mean); Rill omits that frame; the header matches R (A1.3: S3 dispatch frames)",
    "sha256": "59d55029411a04bd38110f37977d700cf802cbf49b8e2ea7108de47ff1016275"
   },
+  "rill-tests/fac/test_901.R#labels-attributes-too-few": {
+   "class": "not-implemented",
+   "reason": "gl() with fewer labels than the levels its elements have, a factor whose codes have no label: refused (A3)",
+   "sha256": "4bde91a32d326ffffddc3bc92ca5702e1d14703703c6e1ac59999a283ea7e9f8"
+  },
+  "rill-tests/fac/test_901.R#labels-count-too-few": {
+   "class": "not-implemented",
+   "reason": "gl() with fewer labels than the levels its elements have, a factor whose codes have no label: refused (A3)",
+   "sha256": "4bde91a32d326ffffddc3bc92ca5702e1d14703703c6e1ac59999a283ea7e9f8"
+  },
+  "rill-tests/fac/test_901.R#labels-list-as-levels-too-few": {
+   "class": "not-implemented",
+   "reason": "gl() with fewer labels than the levels its elements have, a factor whose codes have no label: refused (A3)",
+   "sha256": "4bde91a32d326ffffddc3bc92ca5702e1d14703703c6e1ac59999a283ea7e9f8"
+  },
+  "rill-tests/fac/test_901.R#labels-na-too-few": {
+   "class": "not-implemented",
+   "reason": "gl() with fewer labels than the levels its elements have, a factor whose codes have no label: refused (A3)",
+   "sha256": "4bde91a32d326ffffddc3bc92ca5702e1d14703703c6e1ac59999a283ea7e9f8"
+  },
+  "rill-tests/fac/test_901.R#labels-own-class": {
+   "class": "not-implemented",
+   "reason": "a value with a class and methods of the user's own is refused (A3)",
+   "sha256": "0d988b783a3deb4818c64c682b27a19a33b5af873ad72ae61503b2bbb9936d89"
+  },
+  "rill-tests/fac/test_901.R#labels-structure-too-few": {
+   "class": "not-implemented",
+   "reason": "gl() with fewer labels than the levels its elements have, a factor whose codes have no label: refused (A3)",
+   "sha256": "4bde91a32d326ffffddc3bc92ca5702e1d14703703c6e1ac59999a283ea7e9f8"
+  },
+  "rill-tests/fac/test_901.R#labels-types-too-few": {
+   "class": "not-implemented",
+   "reason": "gl() with fewer labels than the levels its elements have, a factor whose codes have no label: refused (A3)",
+   "sha256": "4bde91a32d326ffffddc3bc92ca5702e1d14703703c6e1ac59999a283ea7e9f8"
+  },
+  "rill-tests/fac/test_901.R#ordered-odd-labels-too-few": {
+   "class": "not-implemented",
+   "reason": "gl() with fewer labels than the levels its elements have, a factor whose codes have no label: refused (A3)",
+   "sha256": "4bde91a32d326ffffddc3bc92ca5702e1d14703703c6e1ac59999a283ea7e9f8"
+  },
+  "rill-tests/fac/test_901.R#print-code-without-level": {
+   "class": "not-implemented",
+   "reason": "gl() with fewer labels than the levels its elements have, a factor whose codes have no label: refused (A3)",
+   "sha256": "4bde91a32d326ffffddc3bc92ca5702e1d14703703c6e1ac59999a283ea7e9f8"
+  },
+  "rill-tests/fac/test_902.R#A6-codes-outside": {
+   "class": "not-implemented",
+   "reason": "Rill refuses structure() of a malformed or odd factor, so the case stops where its data is made (A3)",
+   "sha256": "61a16844d6dbcb720df812ea9ae0e48f56d9c05fbe81f16ad93a940173a874d8"
+  },
+  "rill-tests/fac/test_902.R#A6-codes-outside-more": {
+   "class": "not-implemented",
+   "reason": "Rill refuses structure() of a malformed or odd factor, so the case stops where its data is made (A3)",
+   "sha256": "61a16844d6dbcb720df812ea9ae0e48f56d9c05fbe81f16ad93a940173a874d8"
+  },
+  "rill-tests/fac/test_902.R#A6-dup-levels": {
+   "class": "not-implemented",
+   "reason": "Rill refuses structure() of a malformed or odd factor, so the case stops where its data is made (A3)",
+   "sha256": "61a16844d6dbcb720df812ea9ae0e48f56d9c05fbe81f16ad93a940173a874d8"
+  },
+  "rill-tests/fac/test_902.R#A6-levels-kinds": {
+   "class": "not-implemented",
+   "reason": "Rill refuses structure() of a malformed or odd factor, so the case stops where its data is made (A3)",
+   "sha256": "61a16844d6dbcb720df812ea9ae0e48f56d9c05fbe81f16ad93a940173a874d8"
+  },
+  "rill-tests/fac/test_902.R#A6-own-class": {
+   "class": "not-implemented",
+   "reason": "Rill refuses these levels on a value of a user's class, so the case stops where its data is made (A3)",
+   "sha256": "33a51acec863d11afcd418f0ce66f493c2bc8a26e252e3a5f63d2e0005aaacb4"
+  },
+  "rill-tests/fac/test_902.R#A8-factor-attributes-own": {
+   "class": "not-implemented",
+   "reason": "Rill refuses these levels on a value of a user's class, so the case stops where its data is made (A3)",
+   "sha256": "33a51acec863d11afcd418f0ce66f493c2bc8a26e252e3a5f63d2e0005aaacb4"
+  },
+  "rill-tests/fac/test_902.R#A9-as-character": {
+   "class": "not-implemented",
+   "reason": "a value with a class and methods of the user's own is refused (A3)",
+   "sha256": "c853f696836c3707e29209975649bbfa83bbbbb54144a55a769867daef7a25ef"
+  },
+  "rill-tests/fac/test_902.R#A9-levels-method": {
+   "class": "not-implemented",
+   "reason": "a value with a class and methods of the user's own is refused (A3)",
+   "sha256": "c853f696836c3707e29209975649bbfa83bbbbb54144a55a769867daef7a25ef"
+  },
+  "rill-tests/fac/test_902.R#A9-methods": {
+   "class": "not-implemented",
+   "reason": "a value with a class and methods of the user's own is refused (A3)",
+   "sha256": "c853f696836c3707e29209975649bbfa83bbbbb54144a55a769867daef7a25ef"
+  },
+  "rill-tests/fac/test_902.R#B-match-date-time": {
+   "class": "not-implemented",
+   "reason": "date-times are not in Rill yet, so the case stops where its data is made (A3)",
+   "sha256": "4438bcff279d86e9c509680028a40d424cb47c4dfefcdaca7c8107c14b46d497"
+  },
+  "rill-tests/fac/test_902.R#B-posixct": {
+   "class": "not-implemented",
+   "reason": "date-times are not in Rill yet, so the case stops where its data is made (A3)",
+   "sha256": "4438bcff279d86e9c509680028a40d424cb47c4dfefcdaca7c8107c14b46d497"
+  },
+  "rill-tests/fac/test_902.R#B-posixct-number": {
+   "class": "not-implemented",
+   "reason": "date-times are not in Rill yet, so the case stops where its data is made (A3)",
+   "sha256": "4438bcff279d86e9c509680028a40d424cb47c4dfefcdaca7c8107c14b46d497"
+  },
+  "rill-tests/fac/test_902.R#C-class-method": {
+   "class": "not-implemented",
+   "reason": "a value with a class and methods of the user's own is refused (A3)",
+   "sha256": "c853f696836c3707e29209975649bbfa83bbbbb54144a55a769867daef7a25ef"
+  },
+  "rill-tests/fac/test_902.R#D-posixct": {
+   "class": "not-implemented",
+   "reason": "date-times are not in Rill yet, so the case stops where its data is made (A3)",
+   "sha256": "4438bcff279d86e9c509680028a40d424cb47c4dfefcdaca7c8107c14b46d497"
+  },
+  "rill-tests/fac/test_902.R#D-posixct-text": {
+   "class": "not-implemented",
+   "reason": "date-times are not in Rill yet, so the case stops where its data is made (A3)",
+   "sha256": "4438bcff279d86e9c509680028a40d424cb47c4dfefcdaca7c8107c14b46d497"
+  },
+  "rill-tests/fac/test_902.R#E-ordered-fun": {
+   "class": "not-implemented",
+   "reason": "ordered(x, ordered = TRUE): the same error with another text (A3)",
+   "sha256": "97084a2c0023149e67f20a8b05c204b445265ca1de19571ad9c7f982d854f400"
+  },
+  "rill-tests/fac/test_902.R#G-conversion-of-x": {
+   "class": "not-implemented",
+   "reason": "factor()'s arguments are evaluated in the order written, R's when each is first used (A3: lazy arguments)",
+   "sha256": "5980fcc71d811fb2c83219afaaa3b02f8e9fabf79dcb0032ae3ce3f5ed782c24"
+  },
+  "rill-tests/fac/test_902.R#G-evaluation": {
+   "class": "not-implemented",
+   "reason": "factor()'s arguments are evaluated in the order written, R's when each is first used (A3: lazy arguments)",
+   "sha256": "a89b0b303a92517453c2eb0d56bde676660ffcea2742a2f52827a7073b02a0d5"
+  },
+  "rill-tests/fac/test_902.R#G-stop-each": {
+   "class": "not-implemented",
+   "reason": "factor()'s arguments are evaluated in the order written, R's when each is first used (A3: lazy arguments)",
+   "sha256": "0d9ff0d66bb93c6c89bd6fce919ca796bfa7d30ad865d18f27e74c99b6c9ccae"
+  },
+  "rill-tests/fac/test_903.R#S3-attribute-order-more": {
+   "class": "not-implemented",
+   "reason": "Rill refuses a factor with attributes of its own, so the case stops where its data is made (A3)",
+   "sha256": "2e4f6329079b6d46d473480889b5ef4bdaee497fc92e1e01e466a5067d6e90ce"
+  },
+  "rill-tests/fac/test_903.R#S3-dim": {
+   "class": "not-implemented",
+   "reason": "Rill has no dim on a factor yet, so the case stops where its data is made (A3)",
+   "sha256": "dab77aed0c444f9900056adbdddbc3fe8a2effe0f9bc99525623704226f39d76"
+  },
+  "rill-tests/fac/test_903.R#S3-dim-drop": {
+   "class": "not-implemented",
+   "reason": "Rill has no dim on a factor yet, so the case stops where its data is made (A3)",
+   "sha256": "dab77aed0c444f9900056adbdddbc3fe8a2effe0f9bc99525623704226f39d76"
+  },
+  "rill-tests/fac/test_903.R#S3-dim-one": {
+   "class": "not-implemented",
+   "reason": "Rill has no dim on a factor yet, so the case stops where its data is made (A3)",
+   "sha256": "dab77aed0c444f9900056adbdddbc3fe8a2effe0f9bc99525623704226f39d76"
+  },
+  "rill-tests/fac/test_903.R#S3-dim-one-more": {
+   "class": "not-implemented",
+   "reason": "Rill has no dim on a factor yet, so the case stops where its data is made (A3)",
+   "sha256": "dab77aed0c444f9900056adbdddbc3fe8a2effe0f9bc99525623704226f39d76"
+  },
+  "rill-tests/fac/test_903.R#S3-dimnames": {
+   "class": "not-implemented",
+   "reason": "Rill has no dim on a factor yet, so the case stops where its data is made (A3)",
+   "sha256": "dab77aed0c444f9900056adbdddbc3fe8a2effe0f9bc99525623704226f39d76"
+  },
+  "rill-tests/fac/test_903.R#S3-own-class": {
+   "class": "not-implemented",
+   "reason": "Rill refuses a factor with a class of the user's own (A3)",
+   "sha256": "f6364d53276e45f6c3c514696376b653cea4d0cac9016dbb1ddf7954b6be509f"
+  },
+  "rill-tests/fac/test_903.R#S4-duplicated-levels": {
+   "class": "not-implemented",
+   "reason": "Rill refuses structure() of a malformed or odd factor, so the case stops where its data is made (A3)",
+   "sha256": "61a16844d6dbcb720df812ea9ae0e48f56d9c05fbe81f16ad93a940173a874d8"
+  },
+  "rill-tests/fac/test_903.R#S4-levels-kinds": {
+   "class": "not-implemented",
+   "reason": "Rill refuses structure() of a malformed or odd factor, so the case stops where its data is made (A3)",
+   "sha256": "61a16844d6dbcb720df812ea9ae0e48f56d9c05fbe81f16ad93a940173a874d8"
+  },
+  "rill-tests/fac/test_903.R#S5-outside": {
+   "class": "not-implemented",
+   "reason": "Rill refuses structure() of a malformed or odd factor, so the case stops where its data is made (A3)",
+   "sha256": "61a16844d6dbcb720df812ea9ae0e48f56d9c05fbe81f16ad93a940173a874d8"
+  },
+  "rill-tests/fac/test_903.R#S8-user-methods": {
+   "class": "not-implemented",
+   "reason": "Rill refuses these levels on a value of a user's class, so the case stops where its data is made (A3)",
+   "sha256": "33a51acec863d11afcd418f0ce66f493c2bc8a26e252e3a5f63d2e0005aaacb4"
+  },
+  "rill-tests/fac/test_905.R#gl-ordered-factor-times": {
+   "class": "not-implemented",
+   "reason": "gl() of two factors without length: refused (A3)",
+   "sha256": "0036fdd9285812f5a34571ca3d4cf41d4c98bc057a0e48d899a4f087ad85709b"
+  },
+  "rill-tests/fac/test_906.R#F-argument-names": {
+   "class": "not-implemented",
+   "reason": "factor(): two abbreviations of one argument, or an argument given twice, get another message than R's (design/rill.md; C)",
+   "sha256": "257e7be429a82a5f5f7383623e3b7ab697942159fcee011ca6d26f6a3f3d2ab3"
+  },
+  "rill-tests/fac/test_906.R#F-nmax-not-read": {
+   "class": "loop-order",
+   "reason": "factor() evaluates its arguments first: nmax = is read although levels = is given (R doesn't read it there; design/rill.md)",
+   "sha256": "03b04be224683a112c3534b84c064d601d1cbf70be62cd1985bfda67ce4b20ea"
+  },
+  "rill-tests/fac/test_908.R#fr2-gl-too-few-labels": {
+   "class": "not-implemented",
+   "reason": "gl() with fewer labels than the levels its elements have, a factor whose codes have no label: refused (A3)",
+   "sha256": "4bde91a32d326ffffddc3bc92ca5702e1d14703703c6e1ac59999a283ea7e9f8"
+  },
+  "rill-tests/fac/test_908.R#fr2-nmax-complex-na": {
+   "class": "not-implemented",
+   "reason": "factor(nmax =) of complex numbers with NA or NaN, where it matters how they are counted: refused (A3)",
+   "sha256": "ad0f07a56ed2c0f776aaeb07f0914fdc228259372f07f4a5bd0ea291a64389c7"
+  },
+  "rill-tests/fac/test_908.R#fr2-nmax-complex-nan": {
+   "class": "not-implemented",
+   "reason": "factor(nmax =) of complex numbers with NA or NaN, where it matters how they are counted: refused (A3)",
+   "sha256": "ad0f07a56ed2c0f776aaeb07f0914fdc228259372f07f4a5bd0ea291a64389c7"
+  },
+  "rill-tests/fac/test_912.R#t-factor-attributes": {
+   "class": "not-implemented",
+   "reason": "factor() of a value with attributes other than names is refused (A3)",
+   "sha256": "c853f696836c3707e29209975649bbfa83bbbbb54144a55a769867daef7a25ef"
+  },
+  "rill-tests/fac/test_912.R#t-factor-drop-attributes": {
+   "class": "not-implemented",
+   "reason": "setting the attribute \"contrasts\" of a factor is refused (A3)",
+   "sha256": "41369eb56121b3a7dfb4df3bcd1367b8dca7cb8386ae2539e929329aa2947e6c"
+  },
+  "rill-tests/fac/test_912.R#t-factor-index-attributes": {
+   "class": "not-implemented",
+   "reason": "setting the attribute \"contrasts\" of a factor is refused (A3)",
+   "sha256": "41369eb56121b3a7dfb4df3bcd1367b8dca7cb8386ae2539e929329aa2947e6c"
+  },
+  "rill-tests/fac/test_912.R#t2-factor-empty-subscript": {
+   "class": "not-implemented",
+   "reason": "structure() of codes with the class \"factor\" given before the levels is refused (A3)",
+   "sha256": "2e4f6329079b6d46d473480889b5ef4bdaee497fc92e1e01e466a5067d6e90ce"
+  },
+  "rill-tests/fac/test_912.R#t2-factor-empty-subscript-more": {
+   "class": "not-implemented",
+   "reason": "structure() of codes with the class \"factor\" given before the levels is refused (A3)",
+   "sha256": "2e4f6329079b6d46d473480889b5ef4bdaee497fc92e1e01e466a5067d6e90ce"
+  },
+  "rill-tests/fac/test_913.R#r4-gl-several-answered": {
+   "class": "not-implemented",
+   "reason": "gl() with several values of n that repeat k to as many as the levels: R answers, by a rule no help page gives (A3)",
+   "sha256": "521be79a7ac607aa7c830380294d1595ac338ab0b136a442cee78bbb953e9a3a"
+  },
+  "rill-tests/fac/test_913.R#t4-gl-several-empty-factor": {
+   "class": "not-implemented",
+   "reason": "gl() with several values of n and an empty factor, Date or difftime as k: refused (A3)",
+   "sha256": "130bd0f4b49fc118fbdadb3a070c0d00b78943f84ebe695e6ba6936d35e45266"
+  },
+  "rill-tests/fac/test_914.R#af-as-factor-own-class": {
+   "class": "not-implemented",
+   "reason": "as.factor() of a value of a class of the program's own: refused; R calls no method as.factor.<class> or factor.<class> (A3)",
+   "sha256": "ea354fb4721f4c032a7c072f44ceabbbbbd300136bf783f246f5b1961739289e"
+  },
+  "rill-tests/fac/test_914.R#af-vapply-factor-value": {
+   "class": "not-implemented",
+   "reason": "vapply() with a factor as FUN.VALUE: refused, as any FUN.VALUE with a class is (A3)",
+   "sha256": "e64ef6c83a9a97bbf855732e282557b3eb1f0340bc753521073ebdd3e2467aef"
+  },
+  "rill-tests/fac/test_914.R#af-own-methods": {
+   "class": "not-implemented",
+   "reason": "lapply(), mapply() and [[ of a factor where the program has a length(), names() or [[ method for it, which R calls: refused (A3)",
+   "sha256": "265aa2bdd79f0e9bd69fb911d0919c02a0ce38070190b2282991cf75a6bdd76a"
+  },
+  "rill-tests/fac/test_914.R#af-own-as-list": {
+   "class": "not-implemented",
+   "reason": "lapply() over an ordered factor where the program has as.list.ordered(), which R calls: refused (A3)",
+   "sha256": "265aa2bdd79f0e9bd69fb911d0919c02a0ce38070190b2282991cf75a6bdd76a"
+  },
+  "rill-tests/fac/test_914.R#af-element-other-arguments": {
+   "class": "not-implemented",
+   "reason": "[[ of a factor with a named argument other than exact, two subscripts or a function as subscript: refused (A3)",
+   "sha256": "b39215be273bcd4cfb8b3ddd9fc0bce73cdd5d7f93e02fb7e9c519292b40df9f"
+  },
+  "rill-tests/fac/test_914.R#af-simplify-levels-refused": {
+   "class": "not-implemented",
+   "reason": "sapply() over a factor with a levels method of the program's own: refused (A3)",
+   "sha256": "6e5c0fed452c090b9fc2e8d2b5c303b7e6f02f04e8266e4099451ed5fb16c727"
+  },
   "rill-tests/fuzz/test_2.R#fuzz-14678-match-complex-na-one-incomparable": {
    "class": "r-inexact",
    "reason": "R's match() of a value among two or more incomparables depends on their order and the hash table: Rill refuses there (#16130)",
    "sha256": "354002fee075484bc8874189647a89061a87a81430ecf5fc48d0ef916814674e"
+  },
+  "rill-tests/print/test_18312.R#fmtc-18312-controls": {
+   "class": "r-inexact",
+   "reason": "formatC(digits = 0) of an integer longer than 10 characters: R 4.5.3 cuts it short, Rill refuses it",
+   "sha256": "ec0fd53c0e0538aece73649f6625b81e2a7e74f2a0508b2eaa39ebd790f02fe6"
+  },
+  "rill-tests/print/test_901.R#fmt-x-raw": {
+   "class": "not-implemented",
+   "reason": "raw vectors: refused (A3)",
+   "sha256": "b8379960d0c5edf057ff9128fc00ef2d906363154f85b7e4cdf81d15752407bf"
+  },
+  "rill-tests/print/test_901.R#fmt-x-posixct": {
+   "class": "not-implemented",
+   "reason": "as.POSIXct(): refused (A3)",
+   "sha256": "cdc6e36799239b32aafb9414d917093d9280accfa6489f29b716659e5085426a"
+  },
+  "rill-tests/print/test_901.R#fmt-x-ts": {
+   "class": "not-implemented",
+   "reason": "ts(): refused (A3)",
+   "sha256": "df22cc921724734a08330e6b79c0810b023a20c6417724ecfc7499f89943eca8"
+  },
+  "rill-tests/print/test_901.R#c-bytes": {
+   "class": "not-implemented",
+   "reason": "nchar(type =): refused (A3)",
+   "sha256": "79433321fe73dc49afa9b45eb64b1e019274b287fb0f97e9a17e569c26895159"
+  },
+  "rill-tests/print/test_903.R#b-mark-group": {
+   "class": "not-implemented",
+   "reason": "formatC() with a backslash and a digit in a mark, where R writes digits twice: refused (A3)",
+   "sha256": "1cc718489d912c85ec73dc006c8c732272ca54946fdc5b2d07c5112b4a77423f"
+  },
+  "rill-tests/print/test_903.R#fg-digits-0": {
+   "class": "not-implemented",
+   "reason": "formatC(format = \"fg\", digits = 0): no rule for its places is known that covers the recorded numbers, refused (A3)",
+   "sha256": "2b60e3fd159fd7159ebb897b170d5d4f7c3a5ebb46b61a69895734a1e5f85807"
+  },
+  "rill-tests/print/test_904.R#e-fg-1e24": {
+   "class": "r-inexact",
+   "reason": "formatC(format = fg): a number that rounds up to a power of ten from 1e23 on: R shows a double beside the nearest one for some (design/rill.md)",
+   "sha256": "5cfff4021faf57ecebffba64f1f6d05cbdb43940f2a7cba0587499747b81346d"
+  },
+  "rill-tests/print/test_904.R#e-random-29": {
+   "class": "r-inexact",
+   "reason": "formatC(): a negative width with the flag 0: R writes zeros after the exponent or a number without a point; Rill fills with spaces (design/rill.md)",
+   "sha256": "85837c0a87dcb0a771a9cd33669ccaf0b7bf4805587ad5cf6a82bb1b40084cdb"
+  },
+  "rill-tests/print/test_904.R#e-random-3": {
+   "class": "r-inexact",
+   "reason": "formatC(): a negative width with the flag 0: R writes zeros after the exponent or a number without a point; Rill fills with spaces (design/rill.md)",
+   "sha256": "01851eb269433b13844cec4c83578dd3f1f9272a8e1a551ff81c862a9c55ee06"
+  },
+  "rill-tests/print/test_904.R#e-random-31": {
+   "class": "r-inexact",
+   "reason": "formatC(): a negative width with the flag 0: R writes zeros after the exponent or a number without a point; Rill fills with spaces (design/rill.md)",
+   "sha256": "0d4a10bbe23c3967507f5cd0487e37b3619536b2eca509248551dbea66e2e3b0"
+  },
+  "rill-tests/print/test_904.R#e-random-34": {
+   "class": "r-inexact",
+   "reason": "formatC(): a negative width with the flag 0: R writes zeros after the exponent or a number without a point; Rill fills with spaces (design/rill.md)",
+   "sha256": "653faab8c865c60e1516d848ff6b814c70f6e355de165b8f2b491a9e9c105174"
+  },
+  "rill-tests/print/test_904.R#e-random-40": {
+   "class": "r-inexact",
+   "reason": "formatC(): a negative width with the flag 0: R writes zeros after the exponent or a number without a point; Rill fills with spaces (design/rill.md)",
+   "sha256": "b381f498b7177474cc465bdd86592acbd4ba41bc3facc383d10ce02f92d23453"
+  },
+  "rill-tests/print/test_904.R#e-random-5": {
+   "class": "r-inexact",
+   "reason": "formatC(): a negative width with the flag 0: R writes zeros after the exponent or a number without a point; Rill fills with spaces (design/rill.md)",
+   "sha256": "0c0a799eba303b58fe819cf0b36853f43a6df958ddf11900f22d196730de1ce0"
+  },
+  "rill-tests/print/test_905.R#e2-left-zero": {
+   "class": "r-inexact",
+   "reason": "formatC(): a negative width with the flag 0: R writes zeros after the exponent or a number without a point; Rill fills with spaces (design/rill.md)",
+   "sha256": "29f714e590c57d4b7db32ced701b488d192194e0eafa18d216be558de54930ce"
+  },
+  "rill-tests/print/test_905.R#fc-fg-powers": {
+   "class": "r-inexact",
+   "reason": "formatC(format = fg): a number that rounds up to a power of ten from 1e23 on: R shows a double beside the nearest one for some (design/rill.md)",
+   "sha256": "5ffcc78d8437f91596c3fbab609dcada475bb4e4481383cfd59cb1ee1476441e"
+  },
+  "rill-tests/print/test_906.R#dec-character-complex-wide-refused": {
+   "class": "not-implemented",
+   "reason": "formatC(mode = \"character\") of complex numbers with a width over 498, where R 4.5.3 stops widening: refused (A3)",
+   "sha256": "f3a9605b2cef16f111bda42cae5eee1d04c85aa12a179d3f113dc14629f8f4b1"
+  },
+  "rill-tests/print/test_906.R#dec-fg-almost-refused-1": {
+   "class": "not-implemented",
+   "reason": "formatC(format = \"fg\") of a number within some 1e-12 of where R 4.5.3 starts to round it up: refused (A3, design/rill.md)",
+   "sha256": "f14b515666be8a01dcf637dd936abfe12b506657a5abfa0562ce4517d6ef1f05"
+  },
+  "rill-tests/print/test_906.R#dec-fg-almost-refused-2": {
+   "class": "not-implemented",
+   "reason": "formatC(format = \"fg\") of a number within some 1e-12 of where R 4.5.3 starts to round it up: refused (A3, design/rill.md)",
+   "sha256": "f14b515666be8a01dcf637dd936abfe12b506657a5abfa0562ce4517d6ef1f05"
+  },
+  "rill-tests/print/test_906.R#dec-fg-zero-cut-refused-1": {
+   "class": "not-implemented",
+   "reason": "formatC(format = \"fg\", digits = 0) of a number whose digits R 4.5.3 cuts short: refused (A3, design/rill.md)",
+   "sha256": "2b60e3fd159fd7159ebb897b170d5d4f7c3a5ebb46b61a69895734a1e5f85807"
+  },
+  "rill-tests/print/test_906.R#dec-fg-zero-cut-refused-2": {
+   "class": "not-implemented",
+   "reason": "formatC(format = \"fg\", digits = 0) of a number whose digits R 4.5.3 cuts short: refused (A3, design/rill.md)",
+   "sha256": "2b60e3fd159fd7159ebb897b170d5d4f7c3a5ebb46b61a69895734a1e5f85807"
+  },
+  "rill-tests/print/test_906.R#dec-fg-zero-cut-refused-3": {
+   "class": "not-implemented",
+   "reason": "formatC(format = \"fg\", digits = 0) of a number whose digits R 4.5.3 cuts short: refused (A3, design/rill.md)",
+   "sha256": "2b60e3fd159fd7159ebb897b170d5d4f7c3a5ebb46b61a69895734a1e5f85807"
+  },
+  "rill-tests/print/test_906.R#dec-fg-zero-cut-refused-4": {
+   "class": "not-implemented",
+   "reason": "formatC(format = \"fg\", digits = 0) of a number whose digits R 4.5.3 cuts short: refused (A3, design/rill.md)",
+   "sha256": "2b60e3fd159fd7159ebb897b170d5d4f7c3a5ebb46b61a69895734a1e5f85807"
+  },
+  "rill-tests/print/test_906.R#dec-fg-zero-cut-refused-5": {
+   "class": "not-implemented",
+   "reason": "formatC(format = \"fg\", digits = 0) of a number whose digits R 4.5.3 cuts short: refused (A3, design/rill.md)",
+   "sha256": "2b60e3fd159fd7159ebb897b170d5d4f7c3a5ebb46b61a69895734a1e5f85807"
+  },
+  "rill-tests/print/test_906.R#dec-list-mode-refused-1": {
+   "class": "not-implemented",
+   "reason": "formatC() of a list or a language object with a mode or a number format: refused (A3)",
+   "sha256": "dc7c7380dfcaa4b5cf157413bf5ce6f2e79267bfb7e23912d78873eefe7a7bba"
+  },
+  "rill-tests/print/test_906.R#dec-list-mode-refused-2": {
+   "class": "not-implemented",
+   "reason": "formatC() of a list or a language object with a mode or a number format: refused (A3)",
+   "sha256": "dc7c7380dfcaa4b5cf157413bf5ce6f2e79267bfb7e23912d78873eefe7a7bba"
+  },
+  "rill-tests/print/test_906.R#fc-digits-0-lead-no-1": {
+   "class": "not-implemented",
+   "reason": "formatC(format = \"fg\", digits = 0) of a number that R 4.5.3 shows with wrong digits: refused (A3, design/rill.md)",
+   "sha256": "2b60e3fd159fd7159ebb897b170d5d4f7c3a5ebb46b61a69895734a1e5f85807"
+  },
+  "rill-tests/print/test_906.R#fc-digits-0-small-no-1": {
+   "class": "not-implemented",
+   "reason": "formatC(format = \"fg\", digits = 0) of a number that R 4.5.3 shows with wrong digits: refused (A3, design/rill.md)",
+   "sha256": "2b60e3fd159fd7159ebb897b170d5d4f7c3a5ebb46b61a69895734a1e5f85807"
+  },
+  "rill-tests/print/test_906.R#fc-digits-0-small-no-2": {
+   "class": "not-implemented",
+   "reason": "formatC(format = \"fg\", digits = 0) of a number that R 4.5.3 shows with wrong digits: refused (A3, design/rill.md)",
+   "sha256": "2b60e3fd159fd7159ebb897b170d5d4f7c3a5ebb46b61a69895734a1e5f85807"
+  },
+  "rill-tests/print/test_906.R#fc-digits-0-small-no-3": {
+   "class": "not-implemented",
+   "reason": "formatC(format = \"fg\", digits = 0) of a number that R 4.5.3 shows with wrong digits: refused (A3, design/rill.md)",
+   "sha256": "2b60e3fd159fd7159ebb897b170d5d4f7c3a5ebb46b61a69895734a1e5f85807"
+  },
+  "rill-tests/print/test_906.R#fc-digits-0-width-no-1": {
+   "class": "r-inexact",
+   "reason": "formatC(digits = 0) of an integer longer than 10 characters: R 4.5.3 cuts it short, Rill refuses it",
+   "sha256": "ec0fd53c0e0538aece73649f6625b81e2a7e74f2a0508b2eaa39ebd790f02fe6"
+  },
+  "rill-tests/print/test_906.R#fc-digits-0-width-no-2": {
+   "class": "r-inexact",
+   "reason": "formatC(digits = 0) of an integer longer than 10 characters: R 4.5.3 cuts it short, Rill refuses it",
+   "sha256": "ec0fd53c0e0538aece73649f6625b81e2a7e74f2a0508b2eaa39ebd790f02fe6"
+  },
+  "rill-tests/print/test_906.R#fc-tie-refused-no-1": {
+   "class": "not-implemented",
+   "reason": "formatC(format = \"fg\") of a number within some 1e-12 of where R 4.5.3 starts to round it up: refused (A3, design/rill.md)",
+   "sha256": "f14b515666be8a01dcf637dd936abfe12b506657a5abfa0562ce4517d6ef1f05"
+  },
+  "rill-tests/print/test_906.R#fc-tie-strip": {
+   "class": "r-inexact",
+   "reason": "formatC(format = fg): a number that rounds up to a power of ten from 1e23 on: R shows a double beside the nearest one for some (design/rill.md)",
+   "sha256": "fab80f117bf748b146564a34fb6a471e1652248065218df7c3666b22ee1b1a70"
+  },
+  "rill-tests/print/test_906.R#fc-tie-strip-no-1": {
+   "class": "not-implemented",
+   "reason": "formatC(format = \"fg\") of a number within some 1e-12 of where R 4.5.3 starts to round it up: refused (A3, design/rill.md)",
+   "sha256": "f14b515666be8a01dcf637dd936abfe12b506657a5abfa0562ce4517d6ef1f05"
+  },
+  "rill-tests/print/test_906.R#fc-tie-strip-no-2": {
+   "class": "not-implemented",
+   "reason": "formatC(format = \"fg\") of a number within some 1e-12 of where R 4.5.3 starts to round it up: refused (A3, design/rill.md)",
+   "sha256": "f14b515666be8a01dcf637dd936abfe12b506657a5abfa0562ce4517d6ef1f05"
+  },
+  "rill-tests/print/test_906.R#fc-tie-strip-no-3": {
+   "class": "not-implemented",
+   "reason": "formatC(format = \"fg\") of a number within some 1e-12 of where R 4.5.3 starts to round it up: refused (A3, design/rill.md)",
+   "sha256": "f14b515666be8a01dcf637dd936abfe12b506657a5abfa0562ce4517d6ef1f05"
+  },
+  "rill-tests/print/test_907.R#f4-refused-own-class": {
+   "class": "not-implemented",
+   "reason": "formatC() of a value with a class of its own: refused (A3)",
+   "sha256": "f28343f72a8d0dc52c0eb735255747b41fecfd1fd06a0a1cd11b522ee1d5dca4"
+  },
+  "rill-tests/print/test_907.R#f4-refused-width-list": {
+   "class": "not-implemented",
+   "reason": "formatC(width = ) as a list: refused (A3)",
+   "sha256": "d3d81985f000784b388c9ccf8e5564284ee3aae3365de422bcc62524cc8e9fd4"
+  },
+  "rill-tests/print/test_908.R#f5-refused-frames": {
+   "class": "not-implemented",
+   "reason": "formatC(digits = ) and format = as data frames: refused (A3)",
+   "sha256": "9eb2e60c2f27fb984c79f9ccadd5b94dbc84c94fe96aa78da349a7dcd6de6b37"
+  },
+  "rill-tests/print/test_908.R#g5-digits-data-frame-five": {
+   "class": "not-implemented",
+   "reason": "formatC(digits = ) as a data frame: refused (A3)",
+   "sha256": "9eb2e60c2f27fb984c79f9ccadd5b94dbc84c94fe96aa78da349a7dcd6de6b37"
+  },
+  "rill-tests/print/test_908.R#g5-digits-data-frame-zero": {
+   "class": "not-implemented",
+   "reason": "formatC(digits = ) as a data frame: refused (A3)",
+   "sha256": "9eb2e60c2f27fb984c79f9ccadd5b94dbc84c94fe96aa78da349a7dcd6de6b37"
+  },
+  "rill-tests/print/test_910.R#t-fg-strip-ends": {
+   "class": "not-implemented",
+   "reason": "formatC(format = \"fg\") of a number inside the strips where R changes sides without a plain bound is refused (A3)",
+   "sha256": "f14b515666be8a01dcf637dd936abfe12b506657a5abfa0562ce4517d6ef1f05"
+  },
+  "rill-tests/print/test_912.R#f6-interval-scipen-error": {
+   "class": "not-implemented",
+   "reason": "formatC(big.interval =) as a double under a low scipen, an error in R: refused in words (A3)",
+   "sha256": "a6f48eb13fe042c990847cb98e1fe0056a425d4db6b18e94242da3dd8e7be181"
+  },
+  "rill-tests/print/test_912.R#f6-added-error": {
+   "class": "not-implemented",
+   "reason": "formatC() with more than 255 characters added to one number, an error in R: refused in words (A3)",
+   "sha256": "db3f999aba6ddb2d5f9c89868c4772c87ac0b9be5ca67d626b98b7f48a9328e5"
   },
   "rill-tests/vec/test_4.R#match-incomparables": {
    "class": "r-inexact",
@@ -477,53 +992,28 @@
   },
   "rill-tests/print/test_10.R#fg-zero-negative-scientific-carry": {
    "class": "not-implemented",
-   "reason": "A1.6: fg with digits = 0 is refused for a number other than 0; the oracle's output depends on the context, Audit #3376",
-   "sha256": "73fad2dbbe130f36eb2b5810f476c5fe1a7f7a709624fcd631bf08342b934dc9"
+   "reason": "A1.6: zero-digit fg scientific carries explicitly refused; context-dependent oracle output, Audit #3376",
+   "sha256": "2b60e3fd159fd7159ebb897b170d5d4f7c3a5ebb46b61a69895734a1e5f85807"
   },
   "rill-tests/print/test_10.R#fg-zero-positive-scientific-carry": {
    "class": "not-implemented",
-   "reason": "A1.6: fg with digits = 0 is refused for a number other than 0; the oracle's output depends on the context, Audit #3376",
-   "sha256": "73fad2dbbe130f36eb2b5810f476c5fe1a7f7a709624fcd631bf08342b934dc9"
-  },
-  "rill-tests/print/test_10.R#fg-zero-scalar-context": {
-   "class": "not-implemented",
-   "reason": "A1.6: fg with digits = 0 is refused for a number other than 0; the oracle's output depends on the context, Audit #3376",
-   "sha256": "73fad2dbbe130f36eb2b5810f476c5fe1a7f7a709624fcd631bf08342b934dc9"
-  },
-  "rill-tests/print/test_10.R#fg-zero-vector-context": {
-   "class": "not-implemented",
-   "reason": "A1.6: fg with digits = 0 is refused for a number other than 0; the oracle's output depends on the context, Audit #3376",
-   "sha256": "73fad2dbbe130f36eb2b5810f476c5fe1a7f7a709624fcd631bf08342b934dc9"
-  },
-  "rill-tests/print/test_17230.R#fmtc-17230-d-of-nonfinite": {
-   "class": "internal-call",
-   "reason": "R's header shows an expression of formatC()'s own code; Rill names the user's call (clean room), the message the same",
-   "sha256": "7199f31f98926041210bd49edf9d25433a81079154e4971f8151e279bf0962ae"
+   "reason": "A1.6: zero-digit fg scientific carries explicitly refused; context-dependent oracle output, Audit #3376",
+   "sha256": "2b60e3fd159fd7159ebb897b170d5d4f7c3a5ebb46b61a69895734a1e5f85807"
   },
   "rill-tests/print/test_17230.R#fmtc-17230-negative-width-zero": {
    "class": "r-inexact",
    "reason": "a deliberate deviation: R pads a left-justified number with zeros on the right, which changes its value; C's printf says \"-\" overrides \"0\", so Rill pads with spaces (design/rill.md §14)",
-   "sha256": "702d150281ff58c8c2e15b01a841676370401b6234e906abc46e1f3ba43f6a14"
+   "sha256": "a495b10a261f191a0db75d3576fefaf6f447c872fa3e664c8c981e9e8bd2eea8"
   },
-  "rill-tests/print/test_18312.R#negative-text-width-infinite": {
-   "class": "internal-call",
-   "reason": "R's header shows an expression of formatC()'s own code; Rill names the user's call (clean room), the message the same",
-   "sha256": "3e7b2201d6be574d69401ad05bba287acff3fcddb3e4c23ff8eddc7ad1cfa03f"
-  },
-  "rill-tests/print/test_18312.R#negative-text-width-missing": {
-   "class": "internal-call",
-   "reason": "R's header shows an expression of formatC()'s own code; Rill names the user's call (clean room), the message the same",
-   "sha256": "1a136326fd4a57890af66e48cdf87241938c368d2f1ad7becb97d05032cf7133"
-  },
-  "rill-tests/print/test_18312.R#negative-text-width-outside-integer-range": {
-   "class": "internal-call",
-   "reason": "R's header shows an expression of formatC()'s own code; Rill names the user's call (clean room), the message the same",
-   "sha256": "9625d7f5b1569a1da975c26fb87eceac1ba0c25072f9f5a322a812de2110f2e8"
+  "rill-tests/print/test_17230.R#fmtc-17230-grouping-space": {
+   "class": "r-inexact",
+   "reason": "formatC(digits = 0) of an integer longer than 10 characters: R 4.5.3 cuts it short, Rill refuses it",
+   "sha256": "ec0fd53c0e0538aece73649f6625b81e2a7e74f2a0508b2eaa39ebd790f02fe6"
   },
   "rill-tests/print/test_22297.R#fmtc-22297-negative-width-zero-flag": {
    "class": "r-inexact",
    "reason": "a deliberate deviation: R pads a left-justified number with zeros on the right, which changes its value; C's printf says \"-\" overrides \"0\", so Rill pads with spaces (design/rill.md §14)",
-   "sha256": "bc6d357d7c9b456478729c4668d001116c347efff60d8c27c6617eaa4bdd6c4b"
+   "sha256": "8cac561cd5e44b965f3ce0a47c8c204b61a579977315fbdddcd28c61aa0c3060"
   },
   "rill-tests/print/test_4.R#pval-out-dec": {
    "class": "not-implemented",
@@ -544,16 +1034,6 @@
    "class": "not-implemented",
    "reason": "lm() of a factor variable, whose dummy columns come with model.frame and model.matrix (A3)",
    "sha256": "81c1e9385570b40959bdd52bdcfa4c75eceb2c0fbed3899be521a8e70a23b919"
-  },
-  "rill-tests/str/test_14.R#formatC-string-width-compared-as-string": {
-   "class": "internal-call",
-   "reason": "R's header shows an expression of formatC()'s own code; Rill names the user's call (clean room), the message the same",
-   "sha256": "38056b85bb3dcfb49cbfa3512ed7f7a1817dd9a033c0c08504ce473a320b720d"
-  },
-  "rill-tests/str/test_14.R#formatC-string-width-leading-space": {
-   "class": "internal-call",
-   "reason": "R's header shows an expression of formatC()'s own code; Rill names the user's call (clean room), the message the same",
-   "sha256": "eb671d04a38934ac1c328f834063b08d8a3449b95e2ebe0bbd288fbd3fbe3100"
   },
   "rill-tests/str/test_3.R#sprintf-s-precision-mid-character": {
    "class": "not-implemented",
@@ -854,26 +1334,6 @@
    "class": "not-implemented",
    "reason": "`[<-`(f, i, v) with the value unnamed: R 4.5.3's `[<-.factor` errors (\"value\" missing) under the method's call (not fitted); refused (B)",
    "sha256": "2c91f937b62419bef327dadef67368a8a962ab79b63faeebe24a8fff9618ad61"
-  },
-  "rill-tests/fac/test_16984.R#fac-16984-duplicated-levels-error": {
-   "class": "internal-call",
-   "reason": "R's header shows an expression of factor()'s own code; Rill names the user's call (clean room), the message the same",
-   "sha256": "4854fb64a8fda32e99c7e1f1513eb8b38ef6ec50bc65bfc289a47de1829d921f"
-  },
-  "rill-tests/fac/test_16984.R#fac-16984-duplicated-levels-error-in-function": {
-   "class": "internal-call",
-   "reason": "R's header shows an expression of factor()'s own code; Rill names the user's call (clean room), the message and the frames the same",
-   "sha256": "db97d56247b59c88d15f0249f2df4130355592aaa03b2351981a2a48c5ec1aa7"
-  },
-  "rill-tests/fac/test_16984.R#fac-16984-duplicated-levels-error-later": {
-   "class": "internal-call",
-   "reason": "R's header shows an expression of factor()'s own code; Rill names the user's call (clean room), the message the same",
-   "sha256": "86d8988af6466acb11c0ef9c012407650bd075b4775e586c96f970c34e9f23cf"
-  },
-  "rill-tests/fac/test_16984.R#fac-16984-duplicated-levels-error-ordered": {
-   "class": "internal-call",
-   "reason": "R's header shows an expression of factor()'s own code; Rill names the user's call (clean room), the message the same",
-   "sha256": "bfaa6c28cb0f99ec145a2173652f4eeafe6483be4f28bbf04ec1010d08ae9e14"
   },
   "rill-tests/apply/test_2.R#with-callback-of-the-callers-name": {
    "class": "not-implemented",
@@ -1755,85 +2215,40 @@
    "reason": "big.mark with a number within 2^-53 of its size from half a unit of its last digit, 22 or more places from the units: R doesn't always follow the exact value there, so it is refused (A3)",
    "sha256": "8b65cc848610711b0b653be82bb7467bec1d8acdd8768cdc64779b79ea21587f"
   },
-  "rill-tests/print/test_7.R#formatC-fixed-significant-carry": {
-   "class": "not-implemented",
-   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (B)",
-   "sha256": "347123697d28dfba9c9283e9a68566ad002d49acd4af585643e2cef8e632aeb8"
-  },
-  "rill-tests/print/test_9.R#formatC-small-negative-carry": {
-   "class": "not-implemented",
-   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (B)",
-   "sha256": "347123697d28dfba9c9283e9a68566ad002d49acd4af585643e2cef8e632aeb8"
-  },
   "rill-tests/print/test_9.R#formatC-carry-exponent-grid": {
-   "class": "not-implemented",
-   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (B)",
-   "sha256": "347123697d28dfba9c9283e9a68566ad002d49acd4af585643e2cef8e632aeb8"
-  },
-  "rill-tests/print/test_9.R#formatC-positive-small-carry": {
-   "class": "not-implemented",
-   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (B)",
-   "sha256": "347123697d28dfba9c9283e9a68566ad002d49acd4af585643e2cef8e632aeb8"
-  },
-  "rill-tests/print/test_22297.R#fmtc-22297-fg-small-unpadded": {
-   "class": "not-implemented",
-   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (B)",
-   "sha256": "7149a25f5f2d779b24cf34a226140eeceae33d9f93f3c827228d42fcdcce98da"
-  },
-  "rill-tests/print/test_6.R#formatc-conversions": {
-   "class": "not-implemented",
-   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (B)",
-   "sha256": "2cf52cddcc7e0c33ddd5acdf2c77edd9cbb2a495340218a770d3b99894236178"
-  },
-  "rill-tests/print/test_17230.R#fmtc-17230-fg-zero-controls": {
-   "class": "not-implemented",
-   "reason": "A1.6: fg with digits = 0 is refused for a number other than 0",
-   "sha256": "73fad2dbbe130f36eb2b5810f476c5fe1a7f7a709624fcd631bf08342b934dc9"
+   "class": "r-inexact",
+   "reason": "formatC(format = \"fg\") of a negative number that rounds up to a power of ten: R 4.5.3 loses its sign, Rill refuses it",
+   "sha256": "a239a3fb3de3077191254e193cc5d8407ddd360c367bfcdfac0253b99ac61474"
   },
   "rill-tests/print/test_8.R#formatC-negative-carry": {
-   "class": "not-implemented",
-   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (B)",
-   "sha256": "347123697d28dfba9c9283e9a68566ad002d49acd4af585643e2cef8e632aeb8"
-  },
-  "rill-tests/print/test_8.R#formatC-negative-noncarry": {
-   "class": "not-implemented",
-   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (B)",
-   "sha256": "347123697d28dfba9c9283e9a68566ad002d49acd4af585643e2cef8e632aeb8"
+   "class": "r-inexact",
+   "reason": "formatC(format = \"fg\") of a negative number that rounds up to a power of ten: R 4.5.3 loses its sign, Rill refuses it",
+   "sha256": "a239a3fb3de3077191254e193cc5d8407ddd360c367bfcdfac0253b99ac61474"
   },
   "rill-tests/print/test_10.R#fg-nonzero-scientific-neighbors": {
-   "class": "not-implemented",
-   "reason": "formatC() in format fg of a number that its digits round up to a power of ten; refused (B)",
-   "sha256": "347123697d28dfba9c9283e9a68566ad002d49acd4af585643e2cef8e632aeb8"
-  },
-  "rill-tests/print/test_14.R#fg-close-below-a-power-refused": {
-   "class": "not-implemented",
-   "reason": "formatC() in format fg of a number less than 3e-12 of it below a power of ten; refused (B)",
-   "sha256": "347123697d28dfba9c9283e9a68566ad002d49acd4af585643e2cef8e632aeb8"
+   "class": "r-inexact",
+   "reason": "formatC(format = \"fg\") of a negative number that rounds up to a power of ten: R 4.5.3 loses its sign, Rill refuses it",
+   "sha256": "a239a3fb3de3077191254e193cc5d8407ddd360c367bfcdfac0253b99ac61474"
   },
   "rill-tests/print/test_14.R#fg-no-digits-refused": {
    "class": "not-implemented",
    "reason": "formatC() in format fg with digits = 0; refused (B)",
-   "sha256": "993207eec36fea3f029753883f1719fd428a858021d0612235fc91adf40d5704"
+   "sha256": "00122a6f19722375f4b85caa2588db128dbcc90c7af902e2168ad27a50d78b32"
   },
   "rill-tests/fuzz/test_16043.R#fuzz-16043-formatc-digits-zero-controls": {
-   "class": "not-implemented",
-   "reason": "formatC() in format fg with digits = 0; refused (B)",
-   "sha256": "2cf9bf8b6aca011ce783cf8f0aff34f5e63d58e5c21f8deb3dc9d74c180f3520"
+   "class": "r-inexact",
+   "reason": "formatC(digits = 0) of an integer longer than 10 characters: R 4.5.3 cuts it short, Rill refuses it",
+   "sha256": "ec0fd53c0e0538aece73649f6625b81e2a7e74f2a0508b2eaa39ebd790f02fe6"
   },
-  "rill-tests/print/test_10.R#fg-zero-no-scientific-carry": {
-   "class": "not-implemented",
-   "reason": "formatC() in format fg with digits = 0; refused (B)",
-   "sha256": "73fad2dbbe130f36eb2b5810f476c5fe1a7f7a709624fcd631bf08342b934dc9"
+  "rill-tests/fuzz/test_16043.R#fuzz-16043-formatc-digits-zero": {
+   "class": "r-inexact",
+   "reason": "formatC(digits = 0) of an integer longer than 10 characters: R 4.5.3 cuts it short, Rill refuses it",
+   "sha256": "ec0fd53c0e0538aece73649f6625b81e2a7e74f2a0508b2eaa39ebd790f02fe6"
   },
-  "rill-tests/print/test_22297.R#fmtc-22297-fg-negative-fractional-digits": {
-   "class": "not-implemented",
-   "reason": "formatC() in format fg with digits = 0; refused (B)",
-   "sha256": "438dd3edd0edbee0ea30689f3de4821d97a0b4272303927e2a98f97d291e0f97"
-  },
-  "rill-tests/print/test_22297.R#fmtc-22297-negative-text-width": {
-   "class": "not-implemented",
-   "reason": "formatC() in format fg with digits = 0; refused (B)",
-   "sha256": "891b0af1af8fb1a48155ed4d7fae35c96bfa96ad7384e09961f3c1c8c60783f5"
+  "rill-tests/fuzz/test_16043.R#fuzz-16043-formatc-digits-zero-flags": {
+   "class": "r-inexact",
+   "reason": "formatC(digits = 0) of an integer longer than 10 characters: R 4.5.3 cuts it short, Rill refuses it",
+   "sha256": "ec0fd53c0e0538aece73649f6625b81e2a7e74f2a0508b2eaa39ebd790f02fe6"
   },
   "rill-tests/pretty/test_2.R#eps-correct-zero-end-tiny": {
    "class": "not-implemented",
@@ -1854,16 +2269,6 @@
    "class": "not-implemented",
    "reason": "pretty() of a range wider than the largest double (B)",
    "sha256": "9f54823953f39bcfb58ee1e486a7479cea8f90c87aa4c2723628e9b42a596806"
-  },
-  "rill-tests/print/test_14.R#fg-below-a-power-without-a-carry-refused": {
-   "class": "not-implemented",
-   "reason": "formatC() in format fg of a number less than 3e-12 of it below a power of ten (B)",
-   "sha256": "1ca51ecc4c818420729084326cae9f6dd92aa8d7cc34662a5a847fb317d2b1b5"
-  },
-  "rill-tests/print/test_14.R#fg-double-below-its-power-with-a-point-refused": {
-   "class": "not-implemented",
-   "reason": "formatC(flag = \"#\") in format fg of the double below a power of ten past 1e22 (B)",
-   "sha256": "347123697d28dfba9c9283e9a68566ad002d49acd4af585643e2cef8e632aeb8"
   },
   "rill-tests/rng/test_7.R#sample-text-just-below": {
    "class": "not-implemented",
@@ -4019,6 +4424,61 @@
    "class": "not-implemented",
    "reason": "a formula made in a function, whose variables R finds there (B)",
    "sha256": "4c46e1fff4db4c8c44ebf996f9de9b03d5d2dc792a7db9af8f35f276252c02c1"
+  },
+  "rill-tests/vec/test_901.R#own-as-character": {
+   "class": "not-implemented",
+   "reason": "a value with a class and methods of the user's own is refused (A3)",
+   "sha256": "7410a91c630f37afc5b08b2de906e8687bec0f8688a19019f998f89ff9749543"
+  },
+  "rill-tests/vec/test_901.R#own-length": {
+   "class": "not-implemented",
+   "reason": "a value with a class and methods of the user's own is refused (A3)",
+   "sha256": "7410a91c630f37afc5b08b2de906e8687bec0f8688a19019f998f89ff9749543"
+  },
+  "rill-tests/vec/test_901.R#own-replacement-method": {
+   "class": "not-implemented",
+   "reason": "a value with a class and methods of the user's own is refused (A3)",
+   "sha256": "7410a91c630f37afc5b08b2de906e8687bec0f8688a19019f998f89ff9749543"
+  },
+  "rill-tests/vec/test_902.R#nm-types-11": {
+   "class": "not-implemented",
+   "reason": "as.POSIXct() is not there yet (A3)",
+   "sha256": "79e49ec6dab865067589f4f582f5835bc66c31c3604506eda5ddc6dda3537c66"
+  },
+  "rill-tests/vec/test_902.R#nm-types-12": {
+   "class": "not-implemented",
+   "reason": "as.POSIXlt() is not there yet (A3)",
+   "sha256": "9abdf0c240124d4cb2785d4d54e61edd3afdb76693fbeb53dccc45e4ddb4b8e2"
+  },
+  "rill-tests/vec/test_902.R#nm-types-20": {
+   "class": "not-implemented",
+   "reason": "pairlist() is not there yet (A3)",
+   "sha256": "4688c3f0867be5f62a8aa7910bcb38c72e75da6dad2b6905c8c31d23d66d8246"
+  },
+  "rill-tests/vec/test_902.R#nm-types-8": {
+   "class": "not-implemented",
+   "reason": "raw vectors (A3)",
+   "sha256": "b8379960d0c5edf057ff9128fc00ef2d906363154f85b7e4cdf81d15752407bf"
+  },
+  "rill-tests/fac/test_913.R#af-factor-own-unique-refused": {
+   "class": "not-implemented",
+   "reason": "factor() with a method of the program's own that R calls: refused (A3)",
+   "sha256": "dfcc5c82d0ac33865d41d33d4a554b7c1d9ed3c4e7bdd34cb93d7b3a595d3eac"
+  },
+  "rill-tests/fac/test_913.R#af-factor-own-levels-refused": {
+   "class": "not-implemented",
+   "reason": "factor() with a method of the program's own that R calls: refused (A3)",
+   "sha256": "c5793dc27ad7912b605f3a90c06414b2a1d9b7bf156563e97cc66387d88c9b92"
+  },
+  "rill-tests/fac/test_913.R#af-factor-own-names-refused": {
+   "class": "not-implemented",
+   "reason": "factor() with a method of the program's own that R calls: refused (A3)",
+   "sha256": "e14d7454fd9c92b3d580cc42baf26da086256843d489fb31aa112697692723f9"
+  },
+  "rill-tests/fac/test_913.R#af-factor-own-date-refused": {
+   "class": "not-implemented",
+   "reason": "factor() with a method of the program's own that R calls: refused (A3)",
+   "sha256": "c80e14f757cd59316185bd893deefb957ee5ed85ba5f2a060892f15080fd70eb"
   }
  },
  "format": 1

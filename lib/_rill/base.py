@@ -2037,6 +2037,8 @@ def _lazy(module, name):
 
 factor_ = _lazy("mkfactor", "factor")
 ordered_ = _lazy("mkfactor", "ordered")
+as_factor_ = _lazy("mkfactor", "as.factor")
+as_ordered_ = _lazy("mkfactor", "as.ordered")
 formatc_ = _lazy("formatc", "formatC")
 warning_ = _lazy("warnings", "warning")
 complex_ = _lazy("rare", "complex")
@@ -2581,6 +2583,8 @@ FORMALS = {
                            "P.values", "has.Pvalue", "eps.Pvalue", "na.print", "quote", "right", DOTS, required=("x",)),
     "factor": Closure("x", "levels", "labels", "exclude", "ordered", "nmax"),
     "ordered": Closure("x", "levels", "labels", "exclude", "nmax"),
+    "as.factor": Closure("x"),
+    "as.ordered": Closure("x"),
     "levels": Primitive("x"),
     "nlevels": Closure("x", required=("x",)),
     "is.factor": Closure("x", required=("x",)),
@@ -2596,7 +2600,7 @@ FORMALS = {
     "interaction": Closure(DOTS, "drop", "sep", "lex.order"),
     "relevel": Closure("x", "ref", DOTS),
     "addNA": Closure("x", "ifany"),
-    "gl": Closure("n", "k", "length", "labels", "ordered", required=("n", "k")),
+    "gl": Closure("n", "k", "length", "labels", "ordered"),
     "as.vector": Closure("x", "mode", required=("x",)),
     "cut": Closure("x", "breaks", "labels", "include.lowest", "right", "dig.lab", "ordered_result", DOTS,
                    required=("x",)),
@@ -3203,6 +3207,8 @@ BUILTINS["qf"] = qf_
 # A3: factors (factors.py)
 BUILTINS["factor"] = factor_
 BUILTINS["ordered"] = ordered_
+BUILTINS["as.factor"] = as_factor_
+BUILTINS["as.ordered"] = as_ordered_
 BUILTINS["levels"] = levels
 BUILTINS["nlevels"] = nlevels
 BUILTINS["is.factor"] = is_factor_
@@ -3683,7 +3689,8 @@ ARRAY_BUILTINS = frozenset((
     "==", "!=", "<", ">", "<=", ">=", "!", "nrow", "ncol", "any", "all", "as.numeric", "as.double", "as.integer",
     "as.logical", "as.character", "which.max", "which.min", "seq_along", "isTRUE", "isFALSE", "paste", "invisible",
     "barplot", "toupper", "order", "median", "names<-", "rev", "as.vector", "union", "setdiff",
-    "intersect", "is.element", "noquote", "[", "upper.tri", "lower.tri", "row", "col", "rle", "str", "identity"))
+    "intersect", "is.element", "noquote", "[", "upper.tri", "lower.tri", "row", "col", "rle", "str", "identity",
+    "formatC"))
 
 METHODS = {"seq": ("seq", "seq.default"), "str": ("str", "str.default"), "mean": ("mean", "mean.default"),
            "diff": ("diff", "diff.default"), "cut": ("cut", "cut.default"),

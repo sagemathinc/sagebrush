@@ -1,0 +1,91 @@
+{
+ "cases": [
+  {
+   "id": "af-formatc-table-one-way",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\n  1   2 \n\"2\" \"1\" \n"
+  },
+  {
+   "id": "af-formatc-table-width",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\n       a        b \n\"     1\" \"     2\" \n"
+  },
+  {
+   "id": "af-formatc-table-two-way",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   h\ng   u   v  \n  a \"1\" \"0\"\n  b \"0\" \"2\"\n"
+  },
+  {
+   "id": "af-formatc-table-digits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\n      a       b \n\"0.333\" \"0.667\" \n"
+  },
+  {
+   "id": "af-formatc-table-flag",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\n     10      20 \n\"00002\" \"00001\" \n"
+  },
+  {
+   "id": "af-formatc-table-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n"
+  },
+  {
+   "id": "af-formatc-array-one-extent",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1.5\" \"22\"  \"3\"  \n     a      b      c \n\"1   \" \"2   \" \"3   \" \nk\n    a     b \n\"  u\" \" vv\" \n[1] 2\n[1] \"k\"\n"
+  },
+  {
+   "id": "af-formatc-table-what-next",
+   "status": 0,
+   "stderr": "",
+   "stdout": "001 002 \n    b \n\"002\" \n[1] \"a 001\" \"b 002\"\n[1] \"array\"\n[1] TRUE\n"
+  },
+  {
+   "id": "af-formatc-table-named-arguments",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\n     a      b \n\"   1\" \"   2\" \n\n  a   b \n\"1\" \"2\" \n\n         a          b \n\"3.33e-01\" \"6.67e-01\" \n"
+  },
+  {
+   "id": "af-formatc-cut-table",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\n (0,10] (10,20] \n \"   3\"  \"   2\" \n     a      b \n \"5.0\" \"12.3\" \n"
+  },
+  {
+   "id": "af-formatc-array-three-extents",
+   "status": 0,
+   "stderr": "",
+   "stdout": ", , 1\n\n     [,1]  [,2] \n[1,] \"  1\" \"  3\"\n[2,] \"  2\" \"  4\"\n\n, , 2\n\n     [,1]  [,2] \n[1,] \"  5\" \"  7\"\n[2,] \"  6\" \"  8\"\n\n, ,  = a\n\n   \n    1   \n  1 \"01\"\n  2 \"00\"\n\n, ,  = b\n\n   \n    1   \n  1 \"00\"\n  2 \"01\"\n\n"
+  },
+  {
+   "id": "af-formatc-array-other-arguments",
+   "status": 1,
+   "stderr": "Error: the condition has length > 1\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "af-formatc-arrays-of-one",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"   1\"\n[1] \"  1\" \"  2\"\n[1] \"   1\" \"   2\"\n[1] \"    a\" \"    b\"\n[1] \"00001\" \"00002\"\n"
+  },
+  {
+   "id": "af-formatc-array-width",
+   "status": 1,
+   "stderr": "Error: the condition has length > 1\nExecution halted\n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/fac/test_915.R",
+ "format": "rill-out",
+ "v": 1
+}

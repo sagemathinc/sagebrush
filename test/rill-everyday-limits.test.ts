@@ -26,7 +26,7 @@ test("combn, row and modifyList refuse what is too large", { timeout: 300000 }, 
       ["matrix(1:4, 2)[cbind(" + at + ")]", "a matrix subscript past the integer range"]),
     ["m <- matrix(1:4, 2); m[cbind(Inf, 1)] <- 9L", "indexing an array by these coordinates"],
     // (a list with something in it whose text isn't written yet, or is too long: once an internal signal that escaped)
-    ...["data.frame(A = 1)", "list(1, sum)", "as.numeric(1:120000) * 1.5"].flatMap((v): [string, string][] => [
+    ...["list(1, sum)", "as.numeric(1:120000) * 1.5"].flatMap((v): [string, string][] => [
       ["casefold(list(" + v + "))", "casefold() of a list with this in it"],
       ["tryCatch(strtrim(list('x', " + v + "), 5), error = function(e) 1)", "strtrim() of a list with this in it"]]),
   ];
@@ -38,6 +38,16 @@ test("combn, row and modifyList refuse what is too large", { timeout: 300000 }, 
     assert.equal(out, "", forms[i][0]);
     assert.equal(status, 1, forms[i][0]);
     assert.ok(err.includes(forms[i][1]), forms[i][0] + ": " + err);
+  }
+});
+
+test("casefold() and strtrim() of a list with a data frame in it take its text", () => {
+  // (R 4.5.3's answers)
+  for (const [form, text] of [["casefold(list(data.frame(A = 1)))", '[1] "list(a = 1)"\n'],
+    ["strtrim(list('x', data.frame(A = 1)), 5)", '[1] "x"     "list("\n']]) {
+    const r = spawnSync(process.execPath, [CLI, "-c", "import _rill\nprint(_rill.run_cases([('a', " + JSON.stringify(form + "\n") + ")])[0]['stdout'], end='')"],
+      { encoding: "utf8", timeout: 120000 });
+    assert.equal(r.stdout, text, r.stderr);
   }
 });
 
