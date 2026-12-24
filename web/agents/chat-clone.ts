@@ -7,6 +7,7 @@
 // the chat's last few exchanges, given to the clone with its first message (the preamble a switch of agents uses).
 // A host's chat is cloned by its host (chat.clone, autohost src/main.ts cloneChat); a browser's here. Plain DOM.
 import { sinceClear, type Artifact, type Thread, type Turn, type UserEntry } from "../workspace/agent-chat/events";
+import { messageKey } from "../workspace/agent-chat/preface";
 
 /** `tags`, `coordinator`: the authority the person left ticked (all of the source's, by default) */
 export type CloneOpts = { summary: number; sensors: boolean; handle?: string; title: string; tags?: string[]; coordinator?: boolean };
@@ -72,9 +73,9 @@ export function lastExchanges(t: Thread, n: number): string {
   let i = 0;
   for (const e of sinceClear(t.entries)) {
     i++;
-    if (e.kind === "user") { const from = (e as UserEntry & { from?: { handle: string } }).from; if (e.mode !== "note" && e.mode !== "queued" && e.text.trim()) { const x: Ex = { said: [`**${from ? `@${from.handle}` : "Person"}:** ${e.text}`], order: i }; ex.push(x); of.set(e.id, x); } continue; }
+    if (e.kind === "user") { const from = (e as UserEntry & { from?: { handle: string } }).from; if (e.mode !== "note" && e.mode !== "queued" && e.text.trim()) { const x: Ex = { said: [`**${from ? `@${from.handle}` : "Person"}:** ${e.text}`], order: i }; ex.push(x); of.set(messageKey(e.id), x); } continue; }
     const text = (e as Turn).parts.filter((p): p is Extract<typeof p, { kind: "message" }> => p.kind === "message").map((p) => p.text).join("\n\n").trim();
-    if (text) { const x = of.get((e as Turn).answers ?? "") ?? ex.at(-1) ?? (ex[0] = { said: [], order: i }); x.said.push(`**Agent:** ${text}`); x.order = i; }
+    if (text) { const x = of.get(messageKey((e as Turn).answers ?? "")) ?? ex.at(-1) ?? (ex[0] = { said: [], order: i }); x.said.push(`**Agent:** ${text}`); x.order = i; }
   }
   ex.sort((a, b) => a.order - b.order);
   const s = ex.slice(-Math.max(1, n)).map((x) => x.said.join("\n\n")).join("\n\n");

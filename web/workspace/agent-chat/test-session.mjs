@@ -2599,6 +2599,10 @@ for (const atOnce of [true, false]) {
   t.entries.push({ kind: "user", id: "u0", text: "earlier", mode: "sent", time: 1 }, { kind: "turn", turn_id: "T0", state: "completed", outcome: "completed", parts: [], tools: {}, attention: {}, agent: "Claude", answers: "u0" });
   s.merged([t.id]);
   check(t.entries.map((e) => e.turn_id ?? e.text).join() === "go,earlier,T0,T1" && s.isRunning(t), "a turn of another tab's put after the one running here: before it", t.entries.map((e) => e.turn_id ?? e.text));
+  // (its message a copy from before it went out with a note, under its first id: the turn names it by the marked one)
+  t.entries.push({ kind: "user", id: "u5", text: "with a note", mode: "sent", time: 2 }, { kind: "turn", turn_id: "T5", state: "completed", outcome: "completed", parts: [], tools: {}, attention: {}, agent: "Claude", answers: "sbp.6.u5" });
+  s.merged([t.id]);
+  check(t.entries.map((e) => e.turn_id ?? e.text).join() === "go,earlier,T0,with a note,T5,T1", "...and with its message, also where that is still under its first id", t.entries.map((e) => e.turn_id ?? e.text));
 }
 
 // two tabs of one browser with the chats' store (thread-store.ts): what one writes comes into the other's chat while its
