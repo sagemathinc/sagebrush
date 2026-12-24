@@ -37,6 +37,12 @@ export function replaced(h: Host, n: Note): boolean {
   const now = [...h.notes.values()].filter((x) => x.kind === "brief" && x.name === n.name && x.scope === n.scope && !x.archived && approvedNow(x)).reduce<Note | undefined>((a, x) => (a && a.created >= x.created ? a : x), undefined);
   return now !== n && (!!n.superseded_by || (!!now && approvedNow(n)));
 }
+/** What its computer looks up for a note: its task's pull request first (unless one of its own checks is that), then its
+ *  own (host/src/memory/store.ts, checksOf). */
+export function checksOf(n: Note): Check[] {
+  const own = n.checks ?? [], pr = n.pr;
+  return pr && !own.some((c) => c.kind === "gh-pr" && c.repo === pr.repo && c.number === pr.number) ? [{ kind: "gh-pr", ...pr }, ...own] : own;
+}
 /** Kept, and not replaced or put away. */
 export const current = (h: Host, n: Note) => !n.archived && !replaced(h, n);
 /** What an agent wrote that holds only once the person says so: a decision or a word about them that it passed on, a new
