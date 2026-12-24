@@ -14,15 +14,15 @@ What dplyr 1.2.1 does, observed as a black box on R 4.5.3 (rill-tests/dplyr/):
 import contextlib
 import math
 
-from ..eval import Callback, LazyArg, NotSupported, RError
+from ..eval import Callback, LazyArg, NotSupported, Piped, PipedCall, PipeFrame, RError, _InEnvironment, _Promise, _ScopedPromise
 from ..factors import is_factor
 from .. import mem
 from ..frames import _pick_reservation, is_df, nrow_of
-from ..values import NULL, Lang, RList, RVector, Sym, lgl
+from ..values import NULL, Lang, RBuiltin, RClosure, RExpr, RList, RVector, Sym, lgl
 from ..tibble import head_tbl_df, index_tbl_df, print_tbl_df, tail_tbl_df
 from .rlang import RlangError
 from .frame import TBL_CLASS, classed, columns, like, take, tibble_of
-from .mask import Dot, Mask, Quosure, _Piped, column_name, evaluate, pronoun_get, quosures
+from .mask import Dot, Mask, Quosure, column_name, _symbols, enclosing, evaluate, pronoun_get, quosures
 from .tidyselect import Names, SelectError, select_columns
 
 
@@ -341,46 +341,143 @@ def _value(lhs):
     return lhs
 
 
-def _has_dot(e):
-    if isinstance(e, Sym):
-        return e.name == "."
-    if isinstance(e, Lang) and _inner_pipe(e):
-        return _has_dot(_dot_left(e))
-    return isinstance(e, Lang) and (_has_dot(e.fn) or any(_has_dot(a) for _, a in e.args))
+# (calls that change or give the environment they are written in, or keep it)
+_ENVIRONMENT = {"<-", "<<-", "=", "assign", "delayedAssign", "makeActiveBinding", "rm", "remove", "eval", "evalq", "for",
+                "environment", "ls", "get", "get0", "mget", "exists", "substitute", "missing", "function", "~", "local",
+                "{", "new.env", "sys.function", "sys.call", "parent.frame", "source", "match.arg", "bquote"}
 
 
-def _pipe(sess, call, args):
-    """lhs %>% rhs: rhs called with lhs as its first argument, or in place of each `.` among its arguments.  lhs is
-    passed as its expression, so it is evaluated only if and when the call needs it, as magrittr's promise is; a `.`
-    inside an argument's own call (magrittr binds it too) is refused."""
+def _outside(sess, e):
+    """Whether e, a call among a model formula's variables, gives the same outside the pipe's environment: all its calls
+    are Rill's own and leave the environment alone."""
+    if not isinstance(e, Lang):
+        return True
+    name = e.fn.name if isinstance(e.fn, Sym) else None
+    return name in sess.builtins and name not in _ENVIRONMENT and sess._binding(name, sess.frame)[0] is None and \
+        all(_outside(sess, a) for _, a in e.args)
+
+
+class _Inside(Lang):
+    """The call of a pipe that isn't its chain's last: a return() there has no function to leave (dplyr 1.2.1:
+    3 %>% return() is 3, and 3 %>% return() %>% sum(1) an error)."""
+    __slots__ = ()
+
+
+def _returns(rhs):
+    return isinstance(rhs, Lang) and isinstance(rhs.fn, Sym) and rhs.fn.name == "return"
+
+
+def _with_dot(rhs):
+    """The call rhs, a pipe's right side that isn't in parentheses, makes: with `.` first, but where it is an argument."""
+    if isinstance(rhs, Sym):
+        rhs = Lang(rhs, [])
+    if not isinstance(rhs, Lang) or isinstance(rhs.fn, Sym) and rhs.fn.name == "function":
+        raise NotSupported("this right-hand side of %>%")
+    if not any(isinstance(a, Sym) and a.name == "." for _, a in rhs.args):
+        rhs = type(rhs)(rhs.fn, [(None, Sym(".")), *rhs.args])
+    return rhs
+
+
+def _parenthesized(rhs):
+    return isinstance(rhs, Lang) and isinstance(rhs.fn, Sym) and rhs.fn.name == "("
+
+
+def _chained(lhs):
+    """lhs, a pipe's: one that is a pipe itself shows as its last call, and a return() there is marked."""
+    if not isinstance(lhs, Lang) or not _inner_pipe(lhs):
+        return lhs
+    name, rhs = lhs.args[1]
+    if type(rhs) is _Made:
+        return PipedCall(lhs.fn, lhs.args, None)
+    shown = _with_dot(rhs)
+    if _returns(shown):
+        rhs = _Inside(shown.fn, shown.args)
+    return PipedCall(lhs.fn, [lhs.args[0], (name, rhs)], shown)
+
+
+@_unevaluated
+def pipe(sess, call, args):
+    """lhs %>% rhs: rhs called with `.` as its first argument, unless one of its arguments is a `.`, in an environment
+    of the pipe's own, where `.` is lhs, one promise evaluated where the pipe is written, at most once and only if
+    used, however often it appears, also inside an argument's own call: c(1, 2) %>% sum(length(.)) is sum(c(1, 2), 2).
+    So `.` is what the call has written (dplyr 1.2.1: a <- 4; a %>% cbind(b = 2) has the columns "." and "b"), and
+    what it assigns stays in the pipe: x <- 1; x %>% c({x <- 4; x}) is 1 4 and leaves x."""
     if len(args) != 2:
         raise NotSupported("%>% with these arguments")
     lhs = _value(args[0][1].expr)
     rhs = args[1][1].expr
-    if isinstance(rhs, Sym):
-        return (yield Lang(rhs, [(None, lhs)]))
-    if not isinstance(rhs, Lang) or (isinstance(rhs.fn, Sym) and rhs.fn.name in ("(", "{", "function")):
-        raise NotSupported("this right-hand side of %>%")
-    dots = [i for i, (_, a) in enumerate(rhs.args) if isinstance(a, Sym) and a.name == "."]
-    nested = _has_dot(rhs.fn) or any(_has_dot(a) for i, (_, a) in enumerate(rhs.args) if i not in dots)
-    if nested or len(dots) > 1:
-        # (`.` is one promise in magrittr, evaluated at most once and only if used, however often it appears; one
-        # inside an argument's own call is lhs too: c(1, 2) %>% sum(length(.)) is sum(c(1, 2), 2).  The promise
-        # runs where the pipe is written, among the data there: dplyr 1.2.1, x <- 1; with(list(x = 2), x %>% c(., .)) is
-        # 2 2.)
-        data = sess._data() if sess.scopes or sess.data_columns is not None else None
-        dot = Dot(_Piped(lhs), sess.frame, data)
-        args = [(n, _dot_replaced(a, dot)) for n, a in rhs.args]
-        return (yield Lang(_dot_replaced(rhs.fn, dot), args if dots else [(None, dot)] + args))
-    if dots:
-        new = [(n, lhs if i in dots else a) for i, (n, a) in enumerate(rhs.args)]
-    else:
-        new = [(None, lhs)] + list(rhs.args)
-    return (yield Lang(rhs.fn, new))
+    # (among the data there: x <- 1; with(list(x = 2), x %>% c(., .)) is 2 2)
+    data = sess._data() if sess.scopes or sess.data_columns is not None else None
+    # (visible as its call's value is: x %>% print() prints once)
+    if any(_parenthesized(step) for step in _steps(lhs, rhs)):
+        return Callback(_prepared(sess, call, lhs, rhs, data), preserve_visibility=True, frame_call=call)
+    return Callback(_one(_step(sess, lhs, rhs, data)), preserve_visibility=True, frame_call=call)
 
 
-# (visible as its call's value is: x %>% print() prints once)
-pipe = _trampolined(_pipe, preserve_visibility=True)
+def _step(sess, lhs, rhs, data):
+    """What evaluates the pipe's last call."""
+    rhs, lhs = _with_dot(rhs), _chained(lhs)
+    if _returns(rhs) and not isinstance(rhs, _Inside):
+        # (it leaves the pipe alone, dplyr 1.2.1: h <- function(x) { x %>% return(); 9 } gives 9)
+        if len(rhs.args) != 1:
+            raise NotSupported("%>% return() with an argument of its own")
+        rhs = rhs.args[0][1]
+    if sess.data_columns is None:
+        return _InEnvironment(rhs, _dot_frame(sess, lhs, data), False, None)
+    if not isinstance(rhs, Lang) or not _outside(sess, rhs):
+        raise NotSupported("%>% in a model formula's variable")
+    dot = Dot(Piped(lhs), sess.frame, data)
+    return Lang(_dot_replaced(rhs.fn, dot), [(n, _dot_replaced(a, dot)) for n, a in rhs.args])
+
+
+def _one(step):
+    return (yield step)
+
+
+def _dot_frame(sess, lhs, data):
+    """The pipe's own environment, with lhs as its `.`."""
+    frame = PipeFrame(enclosing(sess), None)
+    frame.bindings["."] = _Promise(lhs, sess.frame) if data is None else _ScopedPromise(lhs, sess.frame, data)
+    sess.note_bindings(frame.bindings)
+    return frame
+
+
+class _Made(Lang):
+    """The call of `.` by the function that a pipe's parentheses gave."""
+    piped = True  # (eval._named_call)
+    __slots__ = ()
+
+
+def _steps(lhs, rhs):
+    """The right sides of a chain of pipes, the last first."""
+    yield rhs
+    while isinstance(lhs, Lang) and _inner_pipe(lhs):
+        yield lhs.args[1][1]
+        lhs = lhs.args[0][1]
+
+
+def _prepared(sess, call, lhs, rhs, data):
+    """A chain with parentheses on a right side, x %>% (e): each e is evaluated where the pipe is written, the last
+    first, before anything else of the chain, and gives the function to call with `.` (dplyr 1.2.1: . <- 10;
+    5 %>% (function(x) x + .) is 15; k <- 1; 3 %>% ({k <- 5; sum}) %>% (function(x) k + x) is 8)."""
+    steps = []
+    for step in _steps(lhs, rhs):
+        if _parenthesized(step):
+            f = yield step
+            step = _Made(f, [(None, Sym("."))])
+        steps.append(step)
+    made = [step.fn for step in steps if type(step) is _Made]
+    if any(isinstance(f, (Lang, Sym, RExpr)) for f in made):
+        raise NotSupported("%>% of a call made in parentheses")
+    if not all(isinstance(f, (RClosure, RBuiltin)) for f in made):
+        raise RError("attempt to apply non-function", call)
+    pipes = []
+    while len(pipes) < len(steps) - 1:
+        pipes.append(lhs)
+        lhs = lhs.args[0][1]
+    for e, step in zip(reversed(pipes), reversed(steps[1:])):
+        lhs = Lang(e.fn, [(e.args[0][0], lhs), (e.args[1][0], step)])
+    return (yield _step(sess, lhs, steps[0], data))
 
 
 def _dot_replaced(e, value):

@@ -231,10 +231,39 @@ refused with any other package attached.
 A promise is forced in its own environment, without the data of a with() around the lookup that forces it; only an
 argument of a builtin called inside with() sees that data (eval._DataPromise).  A function of the user's called there,
 a method too, sees the variables of where it was made and not the data's; its arguments, written among the data,
-see the data wherever they are forced (eval._ScopedPromise).  Refused: a function made there, and parent.frame() of one
-called there, whose environments would be the data's own.  A return(), break or next written in an argument belongs to
+see the data wherever they are forced (eval._ScopedPromise).  A return(), break or next written in an argument belongs to
 the data it is written among, not to a with() in which it is evaluated later.  x <<- v in a dplyr verb starts at the
-function the verb is called in; .env, which hides a variable of that name in a verb, is refused.
+function the verb is called in; .env, which hides a variable of that name in a verb, is refused.  with(), subset(),
+within() and transform() in a function find the data's variables first, then the function's own; Recall(), match.call(),
+UseMethod() and match.arg() without choices, which there don't see the function, are refused.
+
+An expression of with(), subset(), within() or transform() that makes a function or asks for its environment (local(),
+eval(), environment(), get(), get0(), mget(), exists(), assign(), ls()), or that names a function of the program's which uses
+parent.frame(), eval.parent() or UseMethod(), is evaluated as eval() evaluates one in a list: in
+an environment of the data's variables over the current one, which a function made there keeps (withdata.own_environment,
+evalenv.among).  The others are evaluated over the data (Session.scopes).  In a dplyr verb both are refused.  A function's
+own `...` handed to one of the four is the expression as first written, evaluated among the data and then in that function;
+through lapply()'s or sapply()'s own arguments it is refused, but for the cases with() and transform() have at top level.
+An error in such an expression is shown by its message, and under a call only where the program wrote one; its "Calls:"
+line names subset(), within() or transform() and the program's functions, none of R's own functions between them, which R's
+line lists.
+
+parent.frame() is the environment a function was called from: of one called in with(), the data's; of one called in an
+argument that a function of R's evaluates (suppressWarnings(f())), or by do.call(), where that call is written; of a method,
+where its generic was called, after NextMethod() too.  Refused (envs._caller): a function that lapply(), a tryCatch()
+handler or another of R's functions calls, itself or by do.call(), and a method of as.vector(), unlist(), cbind() or
+rbind(), whose parent.frame() is a frame of R's own; parent.frame() written in with()'s
+expression itself; and any n that reaches a frame of R's eval() (rill-tests/env/test_19.R).
+
+A return() of the environment local() is called from, evaluated late inside local(), ends local() with its value.
+
+get(), get0(), mget(), exists(), assign() and delayedAssign() as the function argument of lapply(), Map() or another of
+R's functions run in that function's own frame, whose parents are base's namespace and the global environment: never the
+environment that call is in.  What they bind there is gone.  A name that frame has itself, and a variable named as one of
+base's, are refused (envs._made_in; rill-tests/env/test_18.R).
+
+A list that repeats a name keeps each value for eval() and with(): rm() uncovers the next (envs.DataFrame).  An unsorted
+listing of such an environment is refused.
 
 Code evaluated in an attached object's environment finds names past it as R does, never in the global environment:
 where Rill's lookup, along the whole search path, may find a name R's wouldn't, it is refused, and once the object is

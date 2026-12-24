@@ -24,8 +24,8 @@ Scoped to the verbs' arguments: no general rlang (no quosures as values, no !! o
 import contextlib
 import re
 
-from ..eval import (EMPTY_DOT, MISSING, UNFORCED, EnvFrame, NotSupported, RError, _DataPromise, _dot_index, _Entry,
-                    _Literal, _LoopJump, _Promise, _ReturnJump, _ScopedPromise, MaskScope, ended, still_there)
+from ..eval import (EMPTY_DOT, MISSING, UNFORCED, EnvFrame, NotSupported, PlainCall, RError, _DataPromise, _dot_index,
+                    _Entry, _Literal, _LoopJump, _Promise, _ReturnJump, _ScopedPromise, MaskScope, ended, still_there)
 from ..deparse import deparse, deparse_lines
 from ..fmt import DEPARSE_CUTOFF, deparse_symbol, syntactic
 from ..values import NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym
@@ -100,20 +100,9 @@ PRONOUN_CLASS = "rlang_data_pronoun"
 
 
 class Dot(_ScopedPromise):
-    """The pipe's `.`: lhs (a _Piped) as one promise (attach.py's pipe), which sees the data around the pipe, shown
+    """The pipe's `.`: lhs (a Piped) as one promise (attach.py's pipe), which sees the data around the pipe, shown
     as `.` wherever an argument is deparsed."""
     __slots__ = ()
-
-
-class _Piped(_Entry):
-    """lhs, not to be read as the argument's own code."""
-    __slots__ = ("expr",)
-
-    def __init__(self, expr):
-        self.expr = expr
-
-    def enter(self, sess, konts):
-        return "eval", self.expr, None
 
 
 class Quosure(_Entry):
@@ -619,7 +608,7 @@ def failing_call(sess, err, expr):
     f <- function(x = nope) mutate(d, z = x) is "in `f()`", with {{ x }} it is not."""
     from ..errors import stop_call
     stop, call = stop_call(sess), err.call
-    own = call is None or call is stop
+    own = call is None or call is stop or isinstance(call, PlainCall)
     name = re.match("(?:object '(.*)' not found|argument \"(.*)\" is missing, with no default)$", err.message)
     if name and call is not None:
         calls = _frame_calls(expr) + [getattr(sess.frame, "call", None)]

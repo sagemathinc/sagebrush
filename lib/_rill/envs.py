@@ -8,11 +8,11 @@ import collections
 
 from . import mem
 from .collate import key
-from .eval import (DATASETS, PLAIN, UNFORCED, Callback, EnvFrame, LazyArg, MaskScope, NotSupported, RError, _Frame, _Promise,
-                   _missing_error, plain_call)
+from .eval import (DATASETS, PLAIN, UNFORCED, Callback, EnvFrame, LazyArg, MaskScope, NotSupported, NullScope, RError,
+                   ValuesCall, _Frame, _Promise, _missing_error, plain_call)
 from .r_names import NAMES
-from .values import (BASE_ENV, EMPTY_ENV, GLOBAL_ENV, INNER, MISSING, NULL, ExitFunction, HiddenCall, Lang, PathFrame,
-                     check_name,
+from .values import (BASE_ENV, EMPTY_ENV, GLOBAL_ENV, INNER, MISSING, NULL, ExitFunction, HiddenCall, Lang, MadeCall,
+                     PathFrame, check_name,
                      RBuiltin, RClosure, REnv, RList, RPairlist,
                      RVector, SpecialFrame, Sym, sym, user_marked)
 
@@ -22,13 +22,14 @@ HIDDEN = "%s of an expression sapply(, eval) evaluates"
 
 
 class HiddenFrame(EnvFrame):
-    """The frame of R's own lapply(), where sapply(exprs, eval) evaluates (evalenv.py): no user variable is in it, and
-    what would read or change its own is refused (_HiddenBindings)."""
+    """The frame of R's own lapply(), where sapply(exprs, eval) evaluates (evalenv.py), or of another of its functions
+    that calls get(), assign() and the like as its function argument (_made_in): no user variable is in it, and what
+    would read or change its own is refused (_HiddenBindings)."""
     __slots__ = ()
 
-    def __init__(self, sess):
+    def __init__(self, sess, bindings=None):
         EnvFrame.__init__(self, None, None)
-        self.bindings = _HiddenBindings()
+        self.bindings = _HiddenBindings() if bindings is None else bindings
         self.bindings.sess = sess
 
     def past(self, name):
@@ -61,6 +62,51 @@ class _HiddenBindings(dict):
 
     __getitem__ = __setitem__ = __delitem__ = __iter__ = __len__ = _refuse
     keys = values = items = pop = update = setdefault = clear = copy = _refuse
+
+
+# (the arguments of R's functions that call another, ?lapply, ?mapply, ?rapply, ?eapply, ?apply, and the i of the call
+# they show, FUN(X[[i]], ...): the first ones for those that show it)
+_LAPPLY_OWN = frozenset(("X", "FUN", "i", "FUN.VALUE", "USE.NAMES", "..."))
+_CALLERS_OWN = _LAPPLY_OWN | frozenset((
+    "MoreArgs", "SIMPLIFY", "f", "classes", "deflt", "how", "object", "env", "MARGIN", "simplify"))
+
+
+class _CallerBindings(_HiddenBindings):
+    """The bindings of the frame get(), assign() and the like run in as the function argument of one of R's functions:
+    what they bind is gone with it."""
+
+    def __init__(self, own, what):
+        self.own, self.what = own, what
+
+    def _own(self, name):
+        if name in self.own:
+            raise NotSupported("%s called by a function like lapply() of a name that function uses itself" % self.what)
+
+    def __contains__(self, name):
+        self._own(name)
+        maps = getattr(self.sess.values, "maps", ())[:-1]
+        if name in self.sess.globals or any(name in m for m in maps):
+            from .base_names import BASE
+            if name in BASE:
+                raise NotSupported("%s called by a function like lapply() of a variable named as one of base's" % self.what)
+        return False
+
+    def __setitem__(self, name, value):
+        self._own(name)
+
+    def _refuse(self, *args):
+        raise NotSupported("%s called by a function like lapply()" % self.what)
+
+
+def _made_in(sess, call, what):
+    """The frame the default environment of get(), assign() and the like is where one of R's functions calls them as its
+    function argument, never the one its own call is in (R 4.5.3: x <- 9; f <- function() { x <- 1; sapply("x", get) };
+    f() is 9), or None for another call."""
+    if not getattr(call, "made", False) and not isinstance(call, MadeCall):
+        return None
+    from .apply import FUN_CALL
+    own = _LAPPLY_OWN if getattr(call, "shown", None) is FUN_CALL else _CALLERS_OWN
+    return HiddenFrame(sess, _CallerBindings(own, what))
 
 
 # (names of R's other packages a user's variable often has, not base's)
@@ -111,6 +157,22 @@ class AttachedFrame(EnvFrame):
             k = seen[n] = seen.get(n, -1) + 1
             out.append(self.older[n][-k] if k else v)
         return out
+
+
+class DataFrame(EnvFrame):
+    """An environment of a list that repeats a name, for eval() and with(): older as in AttachedFrame."""
+    __slots__ = ("older",)
+    places = {}
+
+    def __init__(self, parent, older):
+        EnvFrame.__init__(self, parent, None)
+        self.older = older
+
+    def check_repeated(self, what):
+        """(a repeated name's value is the first, then the next once rm() took that: R 4.5.3)"""
+
+    def removing(self, name):
+        """(rm() takes one: unbind())"""
 
 
 def names_of(frame, bindings):
@@ -366,7 +428,10 @@ def _where(sess, args, call, what, default=-1):
     pos = _arg(args, "pos", _arg(args, "where"))
     if pos is not None:
         return _frame(sess, pos, call, what, kind="pos")
-    return _current(sess, what) if default == -1 else None
+    if default != -1:
+        return None
+    made = _made_in(sess, call, what)
+    return _current(sess, what) if made is None else made
 
 
 def _bindings(sess, frame, what):
@@ -565,6 +630,8 @@ def order(sess, frame, every, what):
         names = []
     elif isinstance(frame, AttachedFrame):
         names = _attached_order(frame)
+    elif isinstance(frame, DataFrame) and any(frame.older.values()):
+        raise NotSupported("%s of an environment of data that repeats a name" % what)
     elif isinstance(frame, EnvFrame):
         names = frame.bindings if frame.hashed else reversed(list(frame.bindings))
     else:
@@ -735,6 +802,52 @@ def _called_by_builtin(konts, i):
                       konts[i - 1][0] == "environment" and isinstance(konts[i - 1][4], ExitFunction))
 
 
+def _written_call(konts, i):
+    """Whether the function whose entry is konts[i], under a builtin's Callback, was called where the builtin was: by a
+    call the program wrote in an argument the builtin evaluates (suppressWarnings(f())), or by a do.call() that was
+    itself."""
+    call, i = konts[i][1].call, _before(konts, i)
+    return type(call) is Lang and isinstance(call.fn, (Sym, Lang)) or \
+        isinstance(call, ValuesCall) and _is_do_call(konts, i) and _written_do_call(konts, i)
+
+
+def _is_do_call(konts, i):
+    return i >= 0 and konts[i][0] == "callback" and (konts[i][1].frame_names or ("",))[-1] == "do.call"
+
+
+def _written_do_call(konts, i):
+    """Whether the program called the do.call() of konts[i], or another such do.call() did: lapply(list(f), do.call,
+    args = list()) calls f from a frame of lapply()'s."""
+    while True:
+        call = konts[i][1].frame_call
+        if getattr(call, "made", False):
+            return False
+        call = getattr(call, "shown", None) or call
+        if type(call) is Lang and isinstance(call.fn, (Sym, Lang)):
+            return True
+        i = _before(konts, i)
+        if not (isinstance(call, ValuesCall) and _is_do_call(konts, i)):
+            return False
+
+
+def _generic_called(konts, i):
+    """The place of what called the builtin generic of the method whose entry is konts[i]."""
+    i = _before(konts, i)
+    while i >= 0 and (konts[i][0] == "paren" or konts[i][0] == "callback" and konts[i][1].frame_call is None):
+        i -= 1
+    return i
+
+
+def _before(konts, i):
+    """The place of what called the function or builtin whose entry is konts[i], past the mark of with(NULL, ...)."""
+    return i - 2 if i and _null_data(data_around(konts, i)) else i - 1
+
+
+def _null_data(data):
+    """Whether data (data_around) is only that of with(NULL, f()), evaluated in the environment around it."""
+    return data is not None and data[1] is None and all(type(scope) is NullScope for scope, _ in data[0])
+
+
 # (the arguments, of builtins that are closures in R, that R forces in the function's own frame, besides sysframes.py's:
 # R 4.5.3, f <- function() { x <- 2; mget("x", envir = as.environment(-1)) }; f() has f's x)
 _OWN_FRAME = {("environmentName", "env"), ("parent.env", "env"), ("mget", "envir"), ("rm", "envir"),
@@ -804,7 +917,7 @@ def local(sess, call, args):
     if expr is None:
         raise NotSupported("local() without an expression")
     envir = _arg(args, "envir")
-    callback = Callback(None, preserve_visibility=True, jump_call=call, inline=envir is None)
+    callback = Callback(None, preserve_visibility=True, jump_call=call, inline=envir is None, ends=sess.frame)
     callback.steps = _local(sess, callback, call, expr.expr, envir)
     if envir is None:
         _set_local_call(callback)
@@ -1016,7 +1129,9 @@ def _delayed_assign(sess, callback, call, args, xa):
     if value is None:
         raise NotSupported("delayedAssign() without a value")
     ev, av = _arg(args, "eval.env"), _arg(args, "assign.env")
-    here = _current(sess, "delayedAssign()") if ev is None or av is None else None
+    here = None
+    if ev is None or av is None:
+        here = _made_in(sess, call, "delayedAssign()") or _current(sess, "delayedAssign()")
     # (both are forced in delayedAssign()'s own frame)
     callback.depth = 1
     eval_frame = here if ev is None else _frame(sess, (yield from _lazy(ev)), call, "delayedAssign()",
@@ -1142,7 +1257,11 @@ def parent_frame(sess, call, args):
 
 def ancestor(sess, frame, n):
     """The environment n calls up from frame's function."""
+    from .withdata import NULLS
     for _ in range(n):
+        if any(around is frame for around, _ in NULLS):
+            # (with(NULL, f()) evaluates by eval() in the environment around it: parent.frame(2) in f)
+            raise NotSupported("parent.frame() of an eval call")
         for konts in reversed(sess.stacks):
             for k in reversed(konts):
                 if k[0] in ("closure", "closure_exit"):
@@ -1177,10 +1296,21 @@ def _caller(sess, frame):
                 if frame.via_recall:
                     frame = k[2]
                     continue
-                if _called_by_builtin(konts, i):
+                if frame.s3 is not None and frame.s3.made is None:
+                    # (a method UseMethod() or NextMethod() called has the generic's caller, R 4.5.3)
+                    frame = k[2]
+                    continue
+                at = _generic_called(konts, i) if frame.s3 is not None else -1
+                if frame.s3 is not None and (frame.s3.made or _is_do_call(konts, at) and not _written_do_call(konts, at)):
+                    raise NotSupported("parent.frame() of a method a function like lapply() called")
+                data = data_around(konts, i)
+                null = _null_data(data)
+                if _called_by_builtin(konts, i - 1 if null else i) and not (
+                        _is_do_call(konts, at) or _written_call(konts, i)) or \
+                        null and any(scope.made for scope, _ in data[0]):
                     # (R's apply functions are closures: their frame would be FUN's parent)
                     raise NotSupported("parent.frame() of a function a builtin called")
-                if data_around(konts, i):
+                if data and not null:
                     # (with()'s environment, which Rill marks but doesn't keep)
                     raise NotSupported("parent.frame() of a function called inside with()'s data")
                 return k[2]

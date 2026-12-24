@@ -24,8 +24,8 @@ elements shared with x, is reserved before it is built.
 """
 
 from . import mem
-from .eval import NESTED_TOO_DEEPLY, PLAIN, LazyArg, NotSupported, RError, _LoopJump, _Promise, ended
-from .values import MISSING, Lang, RVector, sym
+from .eval import EMPTY_DOT, NESTED_TOO_DEEPLY, PLAIN, LazyArg, NotSupported, RError, _LoopJump, _Promise, ended
+from .values import MISSING, Lang, RList, RVector, sym
 
 _DF_FORMALS = ("subset", "select", "drop")
 _DEFAULT_FORMALS = ("subset",)
@@ -104,19 +104,26 @@ def _jumps(e):
 
 
 def _evaluate(sess, expr, scope):
-    """expr's value, evaluated in scope (None: as an ordinary argument); an error or a jump inside is refused."""
+    """expr's value, evaluated in scope (None: as an ordinary argument); a jump inside is refused."""
+    from .withdata import Enclosed, own_environment, relay
     if isinstance(expr, RVector):
         return expr
+    if scope is not None and own_environment(sess, expr):
+        with Enclosed(sess, RList(list(scope.values()), {"names": RVector("character", list(scope))})):
+            return _evaluate(sess, expr, None)
     konts = sess.stacks[-1]
     if scope is not None:
         sess.note_bindings(scope)
         sess.scopes.append([scope, len(sess.stacks)])
     try:
         return sess.evaluate(expr)
-    except (RError, _LoopJump) as err:
-        if isinstance(err, RError) and err.args[0] == NESTED_TOO_DEEPLY:
+    except _LoopJump:
+        raise NotSupported("return, break or next inside subset()")
+    except RError as err:
+        if err.args[0] == NESTED_TOO_DEEPLY:
             raise NotSupported("subset() nested this deeply")
-        raise NotSupported("an error inside subset()'s arguments")
+        relay(sess, err, ("subset",))
+        raise
     except RecursionError:
         # (each subset() evaluates its condition by a nested evaluation: hundreds of subset() calls nested in
         # one another's conditions are refused, never a host exception)
@@ -204,11 +211,16 @@ def _vector(sess, call, x, got):
 
 def subset_(sess, call, args):
     from .frames import is_df
+    from .withdata import forwarded
     x = next((v for n, v in args if n == "x"), MISSING)
     if x is MISSING:
         raise NotSupported("subset() without x")
     rest = [(n, v.expr if isinstance(v, LazyArg) else v) for n, v in args if n != "x"]
-    if any(isinstance(e, _Promise) for _, e in rest):
+    # (an empty argument a function's own `...` hands on is one here too: R 4.5.3, f <- function(...) subset(d, ...);
+    # f(, b))
+    rest = [(n, MISSING if forwarded(sess, call, e) is EMPTY_DOT else e) for n, e in rest]
+    written = {id(e): forwarded(sess, call, e) for _, e in rest}
+    if any(isinstance(e, _Promise) for e in written.values()):
         # (lapply(frames, subset, cond) hands every call one promise, whose value the first frame fixes: R
         # evaluates cond afresh among each frame's columns; refused rather than reuse the first answer)
         raise NotSupported("subset() called by lapply() or another function's callback")
@@ -216,8 +228,11 @@ def subset_(sess, call, args):
     if not frame and not isinstance(x, RVector):
         raise NotSupported("subset() of this kind of value")
     got = _match(rest, _DF_FORMALS if frame else _DEFAULT_FORMALS)
-    if any(_jumps(e) for e in got.values()):
+    if any(_jumps(written.get(id(e), e)) for e in got.values()):
         raise NotSupported("return, break or next inside subset()")
+    if frame:
+        # (a vector's condition is an ordinary argument, a frame's drop too: evaluated where they were written)
+        got.update((f, written.get(id(got[f]), got[f])) for f in ("subset", "select") if f in got)
     return _frame(sess, call, x, got) if frame else _vector(sess, call, x, got)
 
 
