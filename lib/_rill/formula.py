@@ -26,7 +26,7 @@ came before, otherwise 2 (`y ~ a + a:b` codes a:b's a 2, its b 1).
 
 from . import fmt, mem
 from .eval import PLAIN, NotSupported, RError
-from .values import GLOBAL_ENV, MISSING, NULL, Formals, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, sym
+from .values import GLOBAL_ENV, MISSING, NULL, Formals, Lang, RBuiltin, RClosure, REnv, RExpr, RList, RVector, Sym, sym
 
 FORMULA_OPS = frozenset(("+", "-", ":", "*", "/", "%in%", "^", "("))
 # a variable's deparse while it is built: its pieces (each a string and a list slot, about three a part) and their
@@ -56,8 +56,7 @@ def mark_with(sess, f):
         # implemented; model evaluation must not silently fall back to globals.
         return Lang(f.fn, f.args, {**f.attrs, ".Environment": LEXICAL_ENV})
     if sess.scopes and is_formula(f):
-        from .withdata import own_scopes
-        if own_scopes(sess):
+        if sess._own_scopes():
             return Lang(f.fn, f.args, {**f.attrs, ".Environment": WITH_ENV})
     return f
 
@@ -130,8 +129,10 @@ def class_of(v):
         return ["environment"]
     if isinstance(v, (RClosure, RBuiltin)):
         return ["function"]
-    if isinstance(v, RList) and not (v.attrs and "dim" in v.attrs):
-        return ["list"]
+    if isinstance(v, (RList, RExpr)) and not (v.attrs and "dim" in v.attrs):
+        return [v.type]
+    if v is MISSING:
+        return ["name"]
     if isinstance(v, (RVector, RList)):
         dim = v.attrs.get("dim") if v.attrs else None
         if dim is not None:
@@ -172,7 +173,9 @@ def inherits(sess, call, args):
         raise RError("'which' must be a length 1 logical vector", call)
     else:
         raise NotSupported("inherits() with this 'which'")
-    cls = class_of(x)
+    own = x.attrs.get("class") if isinstance(x, RList) and x.attrs else None
+    # (a missing argument's error: conditions.SomeClasses)
+    cls = own.data if own is not None and not flag and hasattr(own.data, "known") else class_of(x)
     if flag:
         with mem.reserve(len(what.data), "integer"):
             return RVector("integer", [cls.index(w) + 1 if w in cls else 0 for w in what.data])
@@ -199,8 +202,8 @@ def _attr_args(args):
     rest = iter(v for name, v in args if name is None)
     for f in ATTR_FORMALS:
         if f not in got:
-            v = next(rest, MISSING)
-            if v is not MISSING:
+            v = next(rest, None)
+            if v is not None:
                 got[f] = v
     return got
 
@@ -222,7 +225,7 @@ def attr(sess, call, args):
     if len(which.data) != 1:
         raise RError("exactly one attribute 'which' must be given", call)
     w = which.data[0]
-    if isinstance(x, (Sym, RClosure, RBuiltin)) or x is NULL or w is None:
+    if isinstance(x, (Sym, RClosure, RBuiltin)) or x is NULL or x is MISSING or w is None:
         return NULL
     if isinstance(x, REnv):
         from .envs import attributes
@@ -250,7 +253,11 @@ def environment(sess, call, args):
     """The current environment, a closure's or formula's own, or NULL for a vector."""
     fun = args[0][1] if args else NULL
     if fun is NULL:
-        return GLOBAL_ENV if sess.frame is None else REnv(sess.frame)
+        from .envs import _env
+        if sess.data_columns is not None or sess._own_scopes():
+            # (the data's own, R 4.5.3: environmentName(with(list(a = 1), environment())) is "")
+            raise NotSupported("environment() among with()'s data")
+        return _env(sess.frame)
     if isinstance(fun, RClosure):
         return GLOBAL_ENV if fun.enclosing is None else REnv(fun.enclosing)
     if isinstance(fun, Lang) and fun.attrs is not None:

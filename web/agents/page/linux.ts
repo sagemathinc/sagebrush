@@ -115,7 +115,7 @@ function linuxRun(actor: string, method: string, params: unknown, chat: string, 
     if (!workspace || !/^agent:(claude|codex)-in-browser$/.test(actor)) return resolve({ error: { code: "missing", message: "The Sagebrush workspace isn't open on the page." } });
     if (!LINUX_RUN_VERBS.has(method) || !(RUN_VERBS as readonly string[]).includes(method)) return resolve({ error: { code: "invalid", message: `no run verb ${method}` } });
     const thread = state.threads.find((t) => t.id === chat);
-    const turn = thread ? runningTurn(thread) : null;
+    const turn = thread ? runningTurn(thread, "page") : null;
     if (!thread || !turn || signal.aborted) return resolve({ error: { code: "invalid", message: "no running turn in that chat" } });
     if (linuxRunVerbs?.ws !== workspace) linuxRunVerbs = { ws: workspace, verbs: runVerbsFor(agentRuns(workspace)) };
     const verbs = linuxRunVerbs.verbs;

@@ -102,11 +102,8 @@ def match(call, sig, name, multiline=False):
         else:
             unused.append(i)
     if unused:
-        word = "argument" if len(unused) == 1 else "arguments"
-        from .callfns import deparse_args
-        err = RError("unused %s %s" % (word, deparse_args(call, unused, multiline)), call)
-        err.unused = unused
-        raise err
+        from .callfns import Unused
+        raise Unused(call, unused, multiline)
     return plan
 
 
@@ -141,6 +138,17 @@ TEXT_FORMAL = {"grepl": "x", "grep": "x", "sub": "x", "gsub": "x", "regexpr": "t
                "chartr": None, "strtoi": None, "regmatches": None, "regmatches<-": None, "strsplit": None}
 
 
+def _no_formula(call):
+    """Refuse points(formula = y ~ x), which has no x: R draws it (?plot.formula)."""
+    from .eval import FORMULA_DRAWN, NotSupported, argument_expr
+    from .values import Lang, Sym
+    name = getattr(call.fn, "name", None)
+    if name in FORMULA_DRAWN and call.args and call.args[0][0] and "formula".startswith(call.args[0][0]):
+        e = argument_expr(call.args[0][1])
+        if isinstance(e, Sym) or isinstance(e, Lang) and getattr(e.fn, "name", None) == "~":
+            raise NotSupported("%s() of a formula" % name)
+
+
 def check_required(call, sig, plan):
     """R's error for a formal with no default that no argument matched, before any argument is evaluated
     (astra's and daybreak3's #999 MISSING-2 / FORMALS-1; rill-tests/access/#is-vector-missing-x-first)."""
@@ -148,6 +156,7 @@ def check_required(call, sig, plan):
         if formal not in plan:
             if getattr(call.fn, "name", None) in TEXT_FORMAL and formal != sig.required[0]:
                 return  # (R evaluates the ones before it first; textfns._framed raises the error then)
+            _no_formula(call)
             err = RError('argument "%s" is missing, with no default' % formal, call)
             name = getattr(call.fn, "name", None)
             frames = MISSING_FRAMES.get(name)

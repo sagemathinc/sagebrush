@@ -34,8 +34,10 @@ The evaluator enters a method through _Method (methcall.py), which carries what 
 """
 
 from .args import Closure, match
-from .eval import (EMPTY_DOT, Callback, NotSupported, PlainCall, RError, _alias_frames, _as_method, _DefaultCall, _Frame, _Literal,
+from .eval import (EMPTY_DOT, Callback, NotSupported, PlainCall, RError, _DefaultCall, _Frame, _Literal,
                    _Promise)
+from .errors import _alias_frames, _as_method
+from .marks import CONDITION_CLASSES
 from .methcall import _Method, _Unmatched, call_args, values_call
 from .values import (MISSING, NULL, Lang, RBuiltin, RClosure, RVector, Sym, chr_, int_, lgl, sym, user_marked,
                      written_args)
@@ -61,10 +63,24 @@ def dispatch_class(v):
 def caller_of(sess, frame):
     """The frame the closure of frame was called from (None: the global environment)."""
     for konts in reversed(sess.stacks):
-        for k in reversed(konts):
+        for i in range(len(konts) - 1, -1, -1):
+            k = konts[i]
             if k[0] in ("closure", "closure_exit") and k[1] is frame:
                 return k[2]
     raise NotSupported("a method called from a function that has returned")
+
+
+def _target_among(sess, *args):
+    """_target(), of a call in a function: a method by that name among with()'s data, which R finds where the call or
+    one around it was made among data, is refused (find_method)."""
+    saved = sess.scopes
+    if sess.data_left:
+        sess.scopes = saved + [entry for konts in sess.stacks for k in konts if k[0] == "environment"
+                               for entry in (*k[2], *([[k[3], 0]] if k[3] else ()))]
+    try:
+        return _target(sess, *args)
+    finally:
+        sess.scopes = saved
 
 
 def find_method(sess, name, frame):
@@ -101,8 +117,8 @@ DISPATCHES = frozenset((
     "!", "!=", "$", "$<-", "%%", "%/%", "&", "*", "+", "-", "/", "<", "<=", "==", ">", ">=", "Arg", "Conj", "Im",
     "Mod", "Re", "[", "[<-", "[[", "[[<-", "^", "abs", "acos", "aggregate", "all", "all.equal", "any", "as.Date",
     "as.character", "as.complex", "as.double", "as.environment", "as.integer", "as.list", "as.logical", "as.raw",
-    "as.vector", "asin", "atan", "barplot", "boxplot", "c", "cbind", "ceiling", "chol", "close", "conditionMessage",
-    "cos", "cospi", "crossprod", "cummax", "cummin", "cumprod", "cumsum", "cut", "diff", "dim", "dim<-", "dimnames",
+    "as.vector", "asin", "atan", "barplot", "boxplot", "c", "cbind", "ceiling", "chol", "close", "conditionCall",
+    "conditionMessage", "cos", "cospi", "crossprod", "cummax", "cummin", "cumprod", "cumsum", "cut", "diff", "dim", "dim<-", "dimnames",
     "droplevels", "duplicated", "exp", "expm1", "floor", "format", "formula", "gamma", "head", "hist", "is.finite",
     "is.infinite", "is.na", "is.nan", "is.numeric", "julian", "labels", "length", "levels", "lines", "log", "log10",
     "log1p", "log2", "max", "mean", "median", "merge", "min", "model.frame", "model.matrix", "months", "names",
@@ -124,7 +140,8 @@ GROUP = {n: g for g, ns in (
 GENERICS = {n: Closure(*f.split()) for n, f in (
     ("aggregate", "x ..."), ("all.equal", "target current ..."), ("as.Date", "x ..."), ("as.list", "x ..."),
     ("as.vector", "x mode"), ("barplot", "height ..."), ("boxplot", "x ..."), ("cbind", "... deparse.level"),
-    ("rbind", "... deparse.level"), ("chol", "x ..."), ("close", "con ..."), ("conditionMessage", "c"),
+    ("rbind", "... deparse.level"), ("chol", "x ..."), ("close", "con ..."), ("conditionCall", "c"),
+    ("conditionMessage", "c"),
     ("cut", "x ..."), ("diff", "x ..."), ("droplevels", "x ..."), ("duplicated", "x incomparables ..."),
     ("format", "x ..."), ("formula", "x ..."), ("head", "x ..."), ("hist", "x ..."), ("julian", "x ..."),
     ("labels", "object ..."), ("levels", "x"), ("lines", "x ..."), ("mean", "x ..."), ("median", "x na.rm ..."),
@@ -186,7 +203,9 @@ def _users(sess, generic, v):
     from .attrs import _rs_class
     if not user_marked(v) or "class" not in v.attrs:
         return None
-    classes, passed = list(v.attrs["class"].data), None
+    classes = v.attrs["class"].data
+    # (known: a missing argument's error, conditions.SomeClasses)
+    classes, passed = list(getattr(classes, "known", classes)), None
     for i, c in enumerate(classes):
         found = _of_class(sess, generic, c, sess.frame)
         if found is not None:
@@ -373,6 +392,30 @@ def print_method(sess, v, given=()):
     return _entered(sess, "print", None, found, call, actuals, ("<Anonymous>",))
 
 
+class _InsideMethod(_Method):
+    """A method of conditionMessage() or conditionCall() called by R's own code, which finds R's own method for a
+    "condition" before the user's, from NextMethod() too."""
+    __slots__ = ()
+
+
+def condition_method(sess, name, found, v, e):
+    """The _Method for the user's method found of name, conditionMessage() or conditionCall(), for condition v, called
+    by e; or, e None, by R's own code, whose call isn't shown (conditions.own_method)."""
+    f, method, classes = found
+    from .conditions import _from_inside
+    inside = e is None or _from_inside(e)
+    if e is None:
+        from .conditions import ANONYMOUS
+        from .values import INNER
+        return _InsideMethod(f, _inner(Lang(sym(method), [(None, ANONYMOUS)])), [(None, _forced(ANONYMOUS, None, v))], name,
+                             list(classes), None, (INNER,))
+    tag, own = e.args[0]
+    own = own.expr if isinstance(own, _Promise) else own
+    # (the generic is on the "Calls:" line already, conditions._forced's)
+    return (_InsideMethod if inside else _Method)(f, _call(name, e, method), [(tag, _forced(own, sess.frame, v))], name,
+                                                  list(classes), None if inside else sess.frame)
+
+
 def once(method):
     """A generator, for Callback: enters method and gives its value."""
     return (yield method)
@@ -399,7 +442,9 @@ def _target(sess, generic, classes, frame, grouped=True):
 
 
 IMPLICIT = frozenset(("matrix", "array", "integer", "double", "numeric", "function", "character", "logical", "complex",
-                      "list", "NULL", "name", "call", "environment"))
+                      "list", "NULL", "name", "call", "environment",
+                      # (a condition's own: Rill's functions tell them apart as R's methods do)
+                      *CONDITION_CLASSES))
 
 
 def _string(v, what):
@@ -430,7 +475,7 @@ def use_method(sess, call):
     # (an argument given as nothing, f(, 2), is R's empty symbol: f.name's or f.default's, R 4.5.3)
     classes = ["name"] if obj is MISSING else dispatch_class(obj)
     where = caller_of(sess, frame)
-    found = _target(sess, generic, classes, where)
+    found = _target_among(sess, generic, classes, where)
     if found is None:
         shown = "c('%s')" % "', '".join(classes) if len(classes) > 1 else classes[0]
         raise RError("no applicable method for '%s' applied to an object of class \"%s\"" % (generic, shown), call)
@@ -468,18 +513,32 @@ def next_method(sess, call):
     # (from a method of the function's own R 4.5.3 looks for no group's: sum.foo's NextMethod() passes Summary.bar over,
     # as Summary.foo's doesn't)
     grouped = m.classes and getattr(m.call.fn, "name", "").startswith(GROUP.get(m.generic, m.generic) + ".")
-    found = _target(sess, m.generic, m.classes[1:], m.frame, grouped)
+    rest = m.classes[1:]
+    if type(m) is _InsideMethod and "condition" in rest:
+        own = rest.index("condition")
+        found = _target_among(sess, m.generic, rest[:own], None, grouped)
+        found = found[:2] + (found[2] + rest[own:],) if found is not None and found[2] else (RBuiltin(m.generic), m.generic, [])
+    else:
+        found = _target_among(sess, m.generic, rest, m.frame, grouped)
+        if m.generic in ("conditionMessage", "conditionCall") and "condition" not in rest and found is not None and \
+                isinstance(found[0], RBuiltin) and found[0].name == found[1]:
+            # (R's own is a method for a "condition", not a default)
+            found = None
     if found is None:
         err = RError("no method to invoke", call)
         err.frames = ["NextMethod"]
         raise err
     f, name, rest = found
     shown = [(t, a) for t, a in call_args(frame.call) if t is None or t not in [x for x, _ in added]] + added
-    return (yield _Method(f, values_call(name, shown), actuals, m.generic, rest, m.frame))
+    kind = _InsideMethod if type(m) is _InsideMethod else _Method
+    return (yield kind(f, values_call(name, shown), actuals, m.generic, rest, m.frame))
 
 
 def enter(sess, name, call, konts):
     """A call of UseMethod() or NextMethod(): (mode, expr, val) for the evaluator's loop."""
+    if sess._in_eval():
+        # (R 4.5.3 gives errors of its own for a quoted NextMethod() evaluated there)
+        raise NotSupported("%s() evaluated as quoted code" % name)
     if name == "UseMethod":
         # (its value is returned from the generic: nothing after it runs)
         konts.append(("return_value",))
@@ -530,6 +589,15 @@ def _builtin_name(sess, f):
     return _BUILTIN_NAMES.get(id(f))
 
 
+def _condition_only(sess, args):
+    """Whether the user-marked values among args are conditions (conditions.py) that R's own code, seeing them as any
+    other condition, calls no method of the user's for."""
+    from .base import _is_condition
+    return all(_is_condition(v) and set(v.attrs) == {"names", "class"} and
+               not any(_users(sess, g, v) for g in ("as.character", "format", "length", "names", "$", "[["))
+               for _, v in args if getattr(v, "attrs", None) and user_marked(v))
+
+
 def checked(sess, f, name, args, e):
     """A value with attributes or a class of the user's own (values.user_marked) goes to the user's method when R would
     call one (builtin_method: returned as a Callback that enters it); else it reaches only the builtins R 4.5.3 was
@@ -547,6 +615,6 @@ def checked(sess, f, name, args, e):
         done = apply(sess, f, name, args, e)
         if done is not None:
             return done
-    if name not in USER_OK:
+    if name not in USER_OK and not _condition_only(sess, args):
         raise NotSupported("%s() of a value with attributes or a class of its own" % name)
     return stripped_args(name, args)

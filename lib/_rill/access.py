@@ -15,7 +15,7 @@ import re
 
 from . import mem
 from .eval import PLAIN, NotSupported, RError
-from .values import MISSING, NULL, Lang, REnv, RList, RVector, Sym, cplx_na, cplx_parts, has_class, sym, unmatched
+from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_na, cplx_parts, has_class, sym, unmatched, user_marked
 
 INT_MAX = 2147483647
 TYPES = ("logical", "integer", "double", "complex", "character")
@@ -106,31 +106,21 @@ def names_(sess, call, args):
 def index(sess, call, args):
     """x[i], read-only (`[<-` is A1.5's)."""
     from .frames import index_df, is_df
+    if not args:
+        # (`[`() with no argument at all, R 4.5.3)
+        return NULL
+    if isinstance(args[0][1], (RClosure, RBuiltin)):
+        from .callfns import not_subsettable
+        raise not_subsettable(sess, args[0][1], call)
     if isinstance(args[0][1], REnv):
         raise RError("object of type 'environment' is not subsettable", call)
-    if len(args) == 2 and args[1][0] == "drop":
-        # (x[drop =] has no subscript: a matrix is itself, whatever drop is, R 4.5.3)
-        if is_df(args[0][1]):
-            raise NotSupported("`[` of a data frame with drop = alone")
-        if isinstance(args[0][1], RVector) and "dim" in (args[0][1].attrs or ()) and "levels" not in args[0][1].attrs:
-            return args[0][1]
     if is_df(args[0][1]):
         return index_df(args[0][1], args, call)
     from .mat import dims
     from .factors import is_factor
     if is_factor(args[0][1]) and dims(args[0][1]) is None:
         return _index_factor(sess, call, args)
-    drop = None
-    if dims(args[0][1]) is None and any(name == "drop" for name, _ in args[1:]):
-        # (drop = is `[`'s own argument, never a subscript: x[, drop = TRUE] of a vector is x; a factor's drop = TRUE
-        # keeps only the levels its elements use.  Only the first drop = is the argument: a second is a subscript,
-        # so c(10, 20)[2, drop = FALSE, drop = TRUE] has too many dimensions, R 4.5.3)
-        at = next(k for k, (name, _) in enumerate(args) if k and name == "drop")
-        args = args[:at] + args[at + 1:]
-        # (a plain vector or a list ignores drop =, whatever it is: c(20)[drop = 1] is 20)
-        # (x[, drop =]: the empty subscript left is the whole vector)
-        if len(args) == 2 and args[1][1] is MISSING:
-            args = args[:1]
+    args = _without_drop(args, call)
     if len(args) > 2:
         x = args[0][1]
         if dims(x) is not None and set(x.attrs) <= {"dim", "dimnames"}:
@@ -142,8 +132,8 @@ def index(sess, call, args):
                 if dims(b) is not None:
                     return _matrix_index(b, args[1:], call)
             raise NotSupported("indexing an array")
-        if x is NULL and all(v is MISSING or isinstance(v, RVector) for _, v in args[1:]):
-            # (NULL[1, 1] is NULL, R 4.5.3)
+        if x is NULL:
+            # (NULL[1, 1] and NULL[list(1), 1] are NULL, R 4.5.3: drop-null-any-subscript)
             return NULL
         raise RError("incorrect number of dimensions", call)
     if isinstance(args[0][1], RList):
@@ -199,9 +189,60 @@ def index(sess, call, args):
         return RVector(x.type, data)
 
 
-# R's `[.factor` (R 4.5.3, checked as a black box), step by step: its arguments are matched (drop = once, x = would
-# name the factor itself); the codes are picked (`[.default`'s errors); codes that aren't integers are an invalid
-# object; drop is read; then the levels are remade (codes past them are a malformed factor).
+def _without_drop(args, call):
+    """`[`'s arguments without drop = when at most one subscript is left, where it changes nothing (base/Extract.html:
+    "relevant for matrices and arrays").  The first argument named drop isn't a subscript and its value isn't read: a
+    string, a list, NULL, NA and an empty one all give x[2] (drop-any-value).  A later one is a subscript like any
+    other: x[drop = FALSE, drop = 2] is x[2], x[2, drop = 1, drop = 2] has two subscripts (drop-repeated).  Two or more
+    subscripts keep it for the matrix functions, and a vector's error is the same with it."""
+    at = [k for k, (name, _) in enumerate(args) if k and name == "drop"]
+    if not at:
+        return args
+    x = args[0][1]
+    if len(at) > 1:
+        for cls in ("Date", "difftime"):
+            if has_class(x, cls):
+                # (a Date's and a difftime's drop = is given once: drop-date, drop-difftime; a table's: tablefns.py)
+                raise RError('formal argument "drop" matched by multiple actual arguments')
+    rest = args[:at[0]] + args[at[0] + 1:]
+    if len(rest) > 2:
+        # (a vector's second subscript is the error whatever drop = is: x[1, 2, drop = TRUE])
+        return args
+    return rest
+
+
+def drop_twice(call, x):
+    """x[...] where drop = is given twice, x having run and the other arguments not yet: to a factor, a Date, a difftime,
+    a table and a data frame it is a matching error, and none of their values runs (drop-factor-duplicate-unforced-effect,
+    drop-twice-unforced).  In any other x a repeated drop = is an ordinary subscript; for a class not known here the
+    values must be at hand."""
+    if sum(name == "drop" for name, _ in call.args[1:]) < 2:
+        return
+    from .factors import is_factor
+    if is_factor(x):
+        raise _factor_drop_twice(call)
+    classes = x.attrs["class"].data
+    if any(cls in classes for cls in ("Date", "difftime", "table", "data.frame")):
+        raise RError('formal argument "drop" matched by multiple actual arguments')
+    if not user_marked(x) and "noquote" not in classes and any(_at_hand(v) is None for _, v in call.args[1:]):
+        raise NotSupported("drop = given more than once beside a value that has to be computed")
+
+
+def _factor_drop_twice(call):
+    err = RError('formal argument "drop" matched by multiple actual arguments', Lang(sym("[.factor"), call.args))
+    err.frames = ["["]
+    return err
+
+
+def _at_hand(v):
+    """The value an argument has without running anything: a constant, a value passed on (do.call's, a promise that has
+    run or stands for a constant), or MISSING; else None."""
+    from .eval import UNFORCED, _Literal, _Promise
+    if isinstance(v, _Literal):
+        v = v.value
+    if isinstance(v, _Promise):
+        v = v.expr if v.value is UNFORCED else v.value
+    return v if v is MISSING or v is NULL or isinstance(v, (RVector, RList)) else None
 
 
 def _index_factor(sess, call, args):
@@ -214,9 +255,7 @@ def _index_factor(sess, call, args):
         raise NotSupported("`[` of a factor with an argument named x")
     drops = [v for name, v in rest if name == "drop"]
     if len(drops) > 1:
-        err = RError('formal argument "drop" matched by multiple actual arguments', Lang(sym("[.factor"), call.args))
-        err.frames = ["["]
-        raise err
+        raise _factor_drop_twice(call)
     subs = [v for name, v in rest if name != "drop"]
     if len(subs) == 1 and subs[0] is MISSING:
         subs = []
@@ -528,6 +567,9 @@ def dollar(sess, call, args):
         return NULL
     if isinstance(x, RVector):
         raise RError("$ operator is invalid for atomic vectors", call)
+    if isinstance(x, (RClosure, RBuiltin)):
+        from .callfns import not_subsettable
+        raise not_subsettable(sess, x, call)
     if isinstance(x, REnv):
         f = call.args[1][1]
         name = getattr(f, "name", None) or (f.data[0] if isinstance(f, RVector) and f.type == "character" and len(f.data) == 1 else None)
@@ -739,7 +781,12 @@ def _coercion(to):
     def conv(sess, call, args):
         if not args:
             return RVector(to, [])
-        v = _atomic(args[0][1], "as.%s()" % to)
+        v = args[0][1]
+        if to == "character" and isinstance(v, RList) and v.attrs and "class" in v.attrs and \
+                "condition" in v.attrs["class"].data:
+            from .conditions import as_text
+            return RVector("character", [as_text(v)])
+        v = _atomic(v, "as.%s()" % to)
         if v is NULL:
             return RVector(to, [])
         if to == "character" and has_class(v, "Date"):
@@ -909,6 +956,7 @@ def options(sess, call, args):
         if name is None:
             raise NotSupported("options() with an unnamed argument")
         if name == "digits":
+            sess.digits_set = True
             sess.options["digits"] = _digits_option(v, call, sess)
         elif name == "expressions":
             from .base import _integer_scalar
@@ -937,6 +985,7 @@ def options(sess, call, args):
             used = 0 if k is None else max(-9, min(9999, k))
             if used != k:
                 sess.warn("invalid 'scipen' %d, used %d" % (-2147483648 if k is None else k, used), call)
+            sess.digits_set = True
             sess.options["scipen"] = used
         elif name in ("width", "max.print"):
             if v is NULL:

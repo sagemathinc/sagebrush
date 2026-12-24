@@ -14,12 +14,15 @@ def classed(v, name):
 
 
 def take(col, rows):
-    """Column `col` at `rows` (0-based), keeping its class and other attributes but its names."""
+    """Column `col` at `rows` (0-based), keeping its class and other attributes, its elements with their names."""
     if is_factor(col):
         return _take(col, rows)
     attrs = {k: v for k, v in (col.attrs or {}).items() if k != "names"} or None
     if isinstance(col, RList):
         return RList([col.data[r] for r in rows], attrs)
+    if col.attrs and "names" in col.attrs:
+        names = col.attrs["names"].data
+        attrs = {"names": RVector("character", [names[r] for r in rows]), **(attrs or {})}
     return RVector(col.type, [col.data[r] for r in rows], attrs)
 
 

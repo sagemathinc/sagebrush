@@ -52,6 +52,8 @@ export type LibManifest = {
   packages: { registry: unknown; dirs: Record<string, string> };
   /** group -> its offline item (web/offline-inventory.mts), set by web/build.ts */
   items?: Record<string, string>;
+  /** compiler code, only on a decorated call */
+  jit?: ChunkRef;
   /** the pinned zone data's index (web/tzdata-chunks.mts), for a browser's time */
   tzdata?: ChunkRef & { version: string };
 };
@@ -98,6 +100,7 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
   // routing from A1's first file, so no later phase renames or removes a group, design/rill.md §6.1)
   if (top === "_rill") {
     if (/^_rill\/ggplot2\//.test(path)) return "rill-ggplot2";
+    if (path === "_rill/dplyr/across.py") return "rill-dplyr-more"; // across, pick, if_any, if_all, where, cur_column, group_modify, group_map, group_walk
     if (/^_rill\/(dplyr\/|tibble\.py$)/.test(path)) return "rill-dplyr";
     if (/^_rill\/data\//.test(path)) return "rill-data";
     if (path === "_rill/graphics.py") return "rill-graphics";
@@ -111,7 +114,9 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
     if (/^_rill\/(attrs|marks|methcall|printing|replace|s3)\.py$/.test(path)) return "rill-s3"; // attributes and S3 classes
     if (/^_rill\/(callfns|sysframes)\.py$/.test(path)) return "rill-calls"; // match.arg, match.call, on.exit, sys.nframe, Tailcall, Exec
     if (/^_rill\/(listops|framecol|listassign)\.py$/.test(path)) return "rill-lists"; // lists as operands and as columns
-    if (/^_rill\/(combn|everyday|noquote|onneed|runs|setops|tri)\.py$/.test(path)) return "rill-everyday"; // union, noquote and other everyday functions
+    // calls, symbols and expressions as values, eval(); an error or a warning, its handlers, its call's text
+    if (/^_rill\/(conditions|deparse|errors|evalenv|jumps|language|messages|tries|warnings)\.py$/.test(path)) return "rill-language";
+    if (/^_rill\/(combn|everyday|noquote|onneed|runs|setops|tri|writetab)\.py$/.test(path)) return "rill-everyday"; // union, noquote and other everyday functions
     return "rill-more";
   }
   // (Sprig's files no start uses, the same way: plotting is its own group, anything else sprig-more, never mod-sprig;
@@ -174,8 +179,8 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
 }
 // Sage-layer modules whose group is their own though they import another at module level: Graph imports sage_plot,
 // and in its group plot()'s users, more than Graph's, would fetch Graph's 66 kB too (16 kB compressed), to save
-// Graph's users one fetch
-const SAGE_OWN_GROUP = new Set(["_sage_graph"]);
+// Graph's users one fetch; _sage_nf imports its ideals inside functions, so a number field alone doesn't fetch them
+const SAGE_OWN_GROUP = new Set(["_sage_graph", "_sage_nf_ideal"]);
 // The group of Sage-layer module `top` no start uses: its DEPS parent's, while that isn't a start's, else its own
 function sageDomainGroup(top: string, sets: Record<string, Set<string>>): string {
   return "mod-sage-" + sageDomainRoot(top, sets).replace(/^_?sage_/, "").replace(/_/g, "-");

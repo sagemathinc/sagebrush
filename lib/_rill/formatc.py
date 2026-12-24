@@ -12,19 +12,30 @@ from .values import MISSING, NULL, RVector
 
 
 def _fixed_significant(x, flags, width, precision):
+    """formatC(format = "fg") of one number: ?formatC: "fixed format as "f", but digits as the minimum number of
+    significant digits", trailing zeros dropped without the "#" flag.  With e the exponent of x, whose first digit stands
+    for 10^e, that is digits - e - 1 decimals, none when x has more digits before the point.  A number that rounds up to
+    the next power of ten at so many digits (9.96 to 10) is refused: R's texts there aren't this rule's.  So is one less
+    than 3e-12 of it below a power of ten, at any digits (R 4.5.3 has other digits than these up to 2.2e-12 below, not
+    from 2.4e-12 on: rill-tests/print/test_14.R, fg-near-a-power, fg-close-below-a-power-refused), and no digits at all
+    but for 0 (R rounds 62591 to 100000 there)."""
     if x == 0:
         return ["0"]
+    if precision == 0:
+        raise NotSupported("formatC() in format fg with digits = 0")
     digits = max(1, precision)
     e, _ = fmt._significant(x, digits)
+    if abs(x) < float("1e%d" % e):
+        # (below the double that 10^e is, so the rounding gave it one more digit; 1e-6 itself, a double a little below
+        # its decimal value, isn't)
+        raise NotSupported("formatC() in format fg of a number that its digits round up to a power of ten")
+    if float("1e%d" % (e + 1)) * (1 - 3e-12) < abs(x) <= float("1e%d" % (e + 1)):
+        raise NotSupported("formatC() in format fg of a number this close below a power of ten")
+    if "#" in flags and e > 22 and abs(x) < 10 ** e:
+        # (the double nearest 10^e, below it, as 1e23 is: R 4.5.3 adds a digit after the point there)
+        raise NotSupported("formatC() in format fg of a number that its digits round up to a power of ten")
     decimals = max(0, digits - e - 1)
-    original_e, _ = fmt._significant(x, 17)
-    rounded = float("%.*e" % (digits - 1, x)) if e > original_e else x
-    if e > original_e and e >= 2 and decimals == 0:
-        rounded = abs(rounded)
-    scientific_carry = e > original_e and e == 1 and digits == 1
-    if scientific_carry and precision == 0:
-        raise NotSupported("formatC(format = \"fg\", digits = 0) at a scientific carry boundary")
-    raw = ("%" + "".join(c for c in "+ #" if c in flags) + (".*e" if scientific_carry else ".*f")) % (decimals, rounded)
+    raw = ("%" + "".join(c for c in "+ #" if c in flags) + ".*f") % (decimals, x)
     if "#" not in flags and decimals:
         raw = raw.rstrip("0").rstrip(".")
     if "0" in flags and "-" not in flags:
@@ -40,9 +51,10 @@ _IGNORED = frozenset(chr(c) for c in list(range(1, 9)) + list(range(14, 32)) + [
 
 
 def _text_width_negative(v):
-    """Whether v is one string that R's formatC() takes as negative for strings: it compares the string itself
-    with "0", in its collation (R 4.5.3: "-0", "-0.5" and " 5" are, "5", "0.5" and "5<tab>" aren't), which its first
-    character not ignored decides."""
+    """Whether v is one string that counts as a negative width when x is character: one that sorts before "0"
+    (?Comparison: strings compare in the locale's collation), whatever number it reads as.  R 4.5.3's outputs: "-0",
+    "-0.5" and " 5" are negative, "5", "0.5" and "5<tab>" aren't (rill-tests/print/test_22297.R,
+    #fmtc-22297-negative-text-width).  The first character that collation doesn't ignore decides."""
     if not (isinstance(v, RVector) and v.type == "character" and len(v.data) == 1 and v.data[0] is not None):
         return False
     for c in v.data[0]:

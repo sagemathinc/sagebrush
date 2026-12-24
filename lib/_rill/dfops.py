@@ -451,7 +451,9 @@ def _factor_compared(sess, name, a, b, n):
 
 
 def _operator(sess, name, f, e, args):
-    first = next(v for _, v in args if _frame(v))
+    first = next((v for _, v in args if _frame(v)), None)
+    if first is None:
+        raise NotSupported("an operator on this kind of list")
     nr, nc = nrow_of(first), len(first.data)
     if len(first.attrs["class"].data) != 1 and _own_rows(first):
         raise NotSupported("an operator on this kind of data frame")
@@ -551,7 +553,10 @@ def as_data_frame(sess, call, args):
             return x
         if list(x.attrs["class"].data) != ["tbl_df", "tbl", "data.frame"]:
             raise NotSupported("as.data.frame() of this kind of data frame")
-        out = make_df(x.data, list(_names(x)), x.attrs["row.names"])
+        # (its columns lose their elements' names, as a plain data frame's don't)
+        out = make_df([RVector(c.type, c.data, {k: a for k, a in c.attrs.items() if k != "names"} or None)
+                       if isinstance(c, RVector) and c.attrs and "names" in c.attrs else c for c in x.data],
+                      list(_names(x)), x.attrs["row.names"])
         # (a tibble's order, R 4.5.3 with tibble 3.3)
         return RList(out.data, {k: out.attrs[k] for k in ("row.names", "names", "class")})
     if table:

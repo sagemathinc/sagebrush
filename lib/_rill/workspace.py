@@ -29,7 +29,7 @@ import re
 from . import envs, mem
 from .collate import key
 from .eval import NotSupported, RError
-from .values import NULL, RVector, Sym
+from .values import NULL, RVector, Sym, check_name
 
 
 def _arg(args, formal):
@@ -48,7 +48,8 @@ def _flag(v, what):
 def _frame(sess):
     """The environment ls, rm and exists(inherits = FALSE) act on: the innermost with() environment, else the
     global one (rill-tests/env/test_2.R)."""
-    return sess.scopes[-1][0] if sess.scopes else sess._bindings(sess.frame)
+    own = sess._own_scopes()
+    return own[-1] if own else sess._bindings(sess.frame)
 
 
 def _target(sess, call, args, what):
@@ -61,7 +62,7 @@ def _target(sess, call, args, what):
         pos = _arg(args, "name")
         pos = _arg(args, "pos") if pos is None else pos
         if pos is None:
-            return _frame(sess), (False if sess.scopes else sess.frame)
+            return _frame(sess), (False if sess._own_scopes() else sess.frame)
         frame = envs._frame(sess, pos, call, what, kind="pos")
     return envs._bindings(sess, frame, what), frame
 
@@ -85,7 +86,7 @@ def _name_arg(sess, call, args):
     error is R's warning, and the name is ignored when envir is given (R 4.5.3: ls(stop("bad"), envir =
     globalenv()) is character(0) with "'stop("bad")' converted to character string").  Returns args with the
     name's value, or without it."""
-    from .eval import UNFORCED, Callback, Caught, _DataPromise, _Promise
+    from .eval import UNFORCED, Callback, Catching, Caught, _DataPromise, _Promise
     from .values import Lang, sym
     a = _arg(args, "name")
     if not isinstance(a, _Promise):
@@ -94,7 +95,9 @@ def _name_arg(sess, call, args):
         return [(f, a.value if f == "name" else x) for f, x in args]
     if isinstance(a, _DataPromise):
         # (inside with(), whose data's names it may use)
-        v = yield Callback.catching(a)
+        from .conditions import Handler, established
+        token = object()
+        v = yield from established(sess, [Handler("error", None, token)], Catching(a, token))
         if isinstance(v, Caught):
             raise NotSupported("ls() of a name that raises an error inside with()")
         return [(f, v if f == "name" else x) for f, x in args]
@@ -104,7 +107,7 @@ def _name_arg(sess, call, args):
         return [(f, v if f == "name" else x) for f, x in args]
     if _arg(args, "envir") is None:
         raise NotSupported("ls() of a name that raises an error")
-    from .fmt import deparse
+    from .deparse import deparse
     from .library import _quote
     sess.warn("%s converted to character string" % _quote(sess, deparse(a.expr)), call)
     return [(f, x) for f, x in args if f != "name"]
@@ -129,6 +132,9 @@ def _ls(sess, call, args):
     a = _arg(args, "sorted")
     srt = True if a is None else _flag(a, "sorted")
     env, frame = _target(sess, call, args, "ls()")
+    if ".data" in env or getattr(frame, "mask", None) is not None:
+        # (dplyr's masks: what R lists for one isn't its columns)
+        raise NotSupported("ls() of a dplyr verb's environment")
     env = envs.names_of(frame, env)
     if not srt and frame is False:
         raise NotSupported("ls(sorted = FALSE) of a with() environment")
@@ -217,6 +223,7 @@ def _exists(sess, call, args):
     n = "NA" if x.data[0] is None else x.data[0]
     if n == "":
         raise RError("invalid first argument", call)
+    check_name(n, call)
     mode = envs._mode(_arg(args, "mode"), call)
     envir, where = _arg(args, "envir"), _arg(args, "where")
     if envir is not None or where is not None or mode != "any":

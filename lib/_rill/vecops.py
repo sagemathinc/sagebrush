@@ -290,6 +290,8 @@ def range_(sess, call, args):
             na_rm = True
         rest = [("na.rm", RVector("logical", [na_rm]))]
         before = len(sess.warnings)
+        # (min's and max's own warnings are under calls range() makes of them, not under range's: conditions.py)
+        sess.applying = None
         lo = min_(sess, call, [(None, x)] + rest)
         hi = max_(sess, call, [(None, x)] + rest)
         if len(sess.warnings) > before:
@@ -352,7 +354,8 @@ def _cumulative(sess, call, args, op):
             else:
                 # (NaN and the infinities go through the extended arithmetic: Inf - Inf is NaN from there)
                 v = _LD.of(float(e))
-                # (a sum starts from +0, so cumsum(-0) is 0; a product from its first factor)
+                # (a sum starts from +0, so cumsum(-0) is 0 (rill-tests/vec/test_4.R#cumulative-signed-zero); a product
+                # from its first factor, which is 1 times it exactly, IEEE 754)
                 if acc is None:
                     acc = _LD().add(v) if op == "cumsum" else v
                 else:
@@ -682,6 +685,10 @@ def _match(sess, call, args, x, table):
 
 
 def in_(sess, call, args):
+    if args[0][0] is not None or args[1][0] is not None:
+        from .args import Closure, match
+        plan = match(call, Closure("x", "table"), "%in%")
+        args = sorted(((plan[j], v) for j, (_, v) in enumerate(args)), key=lambda a: a[0] == "table")
     x, table = _vec(args[0][1], "%in%"), _vec(args[1][1], "%in%")
     with _label_reserve(x, table):
         return _in(*_both_labels(x, table))
@@ -892,7 +899,8 @@ def _order_of(x, decreasing, skey):
     return good, bad
 
 
-# (a sort of this many numbers runs on the runtime's argsort, kernels.py, which reserves its own scratch)
+# (a sort of this many numbers runs on the runtime's argsort, kernels.py, which reserves its own scratch.  Speed only:
+# a stable order of given keys is unique, so both ways give the same one; below this the call costs more than it saves)
 KERNEL_MIN = 256
 
 
@@ -937,7 +945,8 @@ def sort(sess, call, args):
     with _sorting(lambda extra: mem.reserve(n, x.type, (n, "integer"), *_keys_peak(n, keyed, x.type, 1),
                                             *([(n, "list")] if nm is not None else []), *_factor_extra(x),
                                             extra_bytes=extra), _strings(x)) as skey:
-        # (complex numbers without names by R's Shellsort; with names R sorts by order(), which is stable)
+        # (complex numbers without names by _shell_order; with names in a stable order, as order() gives it: R 4.5.3,
+        # rill-tests/vec/test_9.R#sort-complex-named-stable)
         if x.type == "complex" and nm is None:
             good, bad = _shell_order(x, decreasing)
         else:

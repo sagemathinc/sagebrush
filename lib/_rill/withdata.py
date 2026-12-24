@@ -34,7 +34,8 @@ per element of data, are reserved (as strings) for as long as expr runs.
 """
 
 from . import mem
-from .eval import PLAIN, Forcing, LazyArg, NotSupported, RError, _dot_index, _LoopJump, _Promise, pending_calls
+from .eval import (LOOP_FRAMES, NO_JUMP, PLAIN, Forcing, LazyArg, NotSupported, NullScope, RError, _dot_index, _LoopJump,
+                   _own_entry, _Promise, _ReturnJump, ended, pending_calls)
 from .values import NULL, Lang, RList, RVector, Sym
 
 # (R 4.5.3's primitives among Rill's builtins and evaluator forms, recorded from the oracle with is.primitive():
@@ -80,7 +81,7 @@ def _pending(sess, base):
 def warning_call(sess, scopes=None):
     """The call R names for a warning raised inside with() without a call of its own: the innermost closure whose
     argument is being evaluated, else eval's; None where a builtin forces its own formal, whose warnings are named
-    as outside with() (Session._context_call)."""
+    as outside with() (errors.context_call)."""
     from .base import METHODS
     scopes = scopes or sess.scopes
     for c in reversed(_pending(sess, scopes[-1][1])):
@@ -101,14 +102,43 @@ def warning_call(sess, scopes=None):
     return PLAIN
 
 
-class NullScope(dict):
-    """with(NULL, ...)'s scope: no variables, and R evaluates in the enclosing (global) environment itself, so a
-    formula made there keeps the global environment (R 4.5.3: with(NULL, y ~ x) prints y ~ x)."""
+def _loop_around(sess, depth):
+    """Whether a loop runs in the evaluations up to stack depth depth, for a break in with(NULL, ...) to end."""
+    return any(k[0] in LOOP_FRAMES for konts in sess.stacks[:depth] for k in konts)
 
 
-def own_scopes(sess):
-    """The with() scopes that are an environment of their own (not NULL data's)."""
-    return [s for s, _ in sess.scopes if not isinstance(s, NullScope)]
+def _loop_among(sess, variables):
+    """Whether a loop runs in the environment of variables, an entry of Session.scopes whose evaluation is running."""
+    if variables is None or variables[1] <= 0:
+        return False
+    for k in sess.stacks[variables[1]]:
+        if k[0] in LOOP_FRAMES:
+            return True
+        if k[0] in ("closure", "closure_exit", "promise", "environment", "eval_exit"):
+            break
+    return False
+
+
+# the with(NULL, ...) calls running: (Session.frame, the entry of Session.scopes) of the environment around each
+NULLS = []
+
+
+def no_jump_through(sess, entry, variables):
+    """Whether entry (of Session.scopes) is with()'s, whose eval() ends a break or next: an error under the call it is
+    an argument of (R 4.5.3, "Error in f(break) :").  A dplyr verb's lets one written outside it through, and with()'s
+    one written among the data variables (an entry too) around it, to a loop there."""
+    from .dplyr.mask import MASKS
+    if variables is not entry and _loop_among(sess, variables):
+        return False
+    if type(entry[0]) is NullScope or any(e is entry for e in MASKS):
+        return not _loop_around(sess, entry[1])
+    return type(entry[0]) is dict
+
+
+def in_function(sess, scopes):
+    """Whether a function of the user's called since the data scopes is running: a warning there is under its call, one
+    in an argument written among the data too (R 4.5.3, with(list(y = "a"), f(as.integer(y))): "In f(as.integer(y))")."""
+    return any(k[0] in ("closure", "closure_exit") for konts in sess.stacks[scopes[-1][1]:] for k in konts)
 
 
 def _scope(data):
@@ -165,10 +195,10 @@ class _DataScope:
         self.held = sess.scopes, sess.data_columns
         if self.alone:
             sess.scopes, sess.data_columns = [], None
-        sess.scopes.append((self.scope, len(sess.stacks)))
+        sess.scopes.append([self.scope, len(sess.stacks)])
 
     def __exit__(self, *error):
-        self.sess.scopes.pop()
+        ended(self.sess.scopes.pop())
         self.sess.scopes, self.sess.data_columns = self.held
 
 
@@ -216,13 +246,34 @@ def with_(sess, call, args):
         if isinstance(scope, dict):
             # (an element named like syntax is a binding R's call lookup sees: eval.SYNTAX_CALLS)
             sess.note_bindings(scope)
+        null, alone = type(scope) is NullScope, expr is not given
+        around = sess.frame, None if alone else _own_entry(sess.scopes)
+        if null:
+            NULLS.append(around)
+        entry = None
         try:
-            with _DataScope(sess, scope, expr is not given):
+            with _DataScope(sess, scope, alone):
+                entry = sess.scopes[-1]
                 return sess.evaluate(expr)
+        except _ReturnJump as jump:
+            # (return() ends R's eval() with its value: R 4.5.3, with(list(a = 1), return(a)); 5 prints 1 and 5.  One
+            # written elsewhere goes on to where it was written: F <- function(x) function() x; with(list(y = 2), {
+            # g <- F(return(y)); with(list(), g()); 9 }) is 2.  with(NULL, ...) runs in the environment around it)
+            if jump.written is not (around[1] if null else entry) or null and jump.frame is not around[0]:
+                raise
+            sess.visible = jump.visible
+            return jump.value
         except (RError, _LoopJump) if expr is not given else ():
             # (R's frames begin with the callback's: lapply -> FUN -> with.default)
             raise NotSupported("an error inside with() called by lapply() or another function's callback")
-        except _LoopJump:
+        except _LoopJump as jump:
+            if jump.scope[1] is not entry and _loop_among(sess, jump.scope[1]):
+                raise
+            if isinstance(scope, NullScope) and _loop_around(sess, len(sess.stacks)):
+                # (evaluated in the loop's own environment: R 4.5.3, for (i in 1:3) with(NULL, break) ends the loop)
+                closure, sequence, opaque, uncalled, _ = jump.state or NO_JUMP
+                jump.state = closure or PLAIN, sequence, opaque, uncalled, True
+                raise
             # (break or next with no loop inside expr: R's eval() has none to jump to)
             err = RError("no loop for break/next, jumping to top level", PLAIN)
             err.frames = FRAMES
@@ -232,7 +283,9 @@ def with_(sess, call, args):
                 raise
             pending = getattr(err, "pending", None) or ()
             frames = list(FRAMES) + _closure_frames(sess, pending)
-            if err.call is None:
+            if err.no_call or err.callless:
+                pass
+            elif err.call is None:
                 if not err.message.startswith("object '"):
                     raise NotSupported("this error inside with()")
                 err.call = PLAIN
@@ -240,17 +293,26 @@ def with_(sess, call, args):
                 # (Rill leaves frames unset where R's only frame is the call's function: a closure is one, a
                 # primitive none, and a function that isn't found none)
                 name = getattr(err.call.fn, "name", None)
-                if name not in PRIMITIVES and not err.message.startswith("could not find function") and not any(
+                if name not in PRIMITIVES and not hasattr(err, "unused") and not err.message.startswith(
+                        "could not find function") and not any(
                         c is err.call or getattr(c, "written", None) is err.call for c in pending):
                     # (a stop() in an argument is under the call it is the argument of, pending already)
                     frames.append(name)
             frames += list(err.frames or ())
-            from . import _calls_line
+            if len(sess.stacks) == 1 and (sess.handlers or sess.restarts):
+                from .errors import frame_names
+                outer, whole = frame_names(sess, sess.stacks[0])
+                # (under suppressWarnings() and in a running handler R's line stops above with(): call_context)
+                frames = outer if whole else outer + frames
+            from .errors import _calls_line
             if _calls_line(frames) is None:
                 raise NotSupported("an already shortened \"Calls:\" line inside with()")
             err.frames = tuple(frames)
             err.pending = None
             raise
+        finally:
+            if null:
+                NULLS.pop()
 
 
 # ---------------------------------------------------------------- transform()

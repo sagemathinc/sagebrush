@@ -1,5 +1,5 @@
 // The Agents page (web/agents/page.ts): the conversation.
-import { runningTurn, type Thread } from "../../workspace/agent-chat/events";
+import type { Thread } from "../../workspace/agent-chat/events";
 import { ChatSession } from "../../workspace/agent-chat/session";
 import { startFakeTurn } from "../fake-agent";
 import { NOT_SENT, mayDemo } from "./connection";
@@ -9,6 +9,7 @@ import { speed } from "./send";
 import { LINUX_PROTO, STORE, agentCellsByPath, linuxClaude, linuxOf, pageAgent, pairing, setOpenArtifact, workspace } from "./state";
 import { uiNext } from "./ui-flag";
 import { fileMode } from "./home";
+import { closedElsewhere } from "./pane";
 import { chatStoreNow, openChatStore, type ChatStore } from "../../workspace/agent-chat/thread-store";
 
 // ---------------------------------------------------------------------------
@@ -25,10 +26,10 @@ export let storeWaiting = false;
 // single key, so it's merged in and left as it is, and going back to the classic page loses nothing (it doesn't see the
 // next UI's newer chats until the next UI is on again; they're kept in the store).
 export const chatStore: ChatStore | null = uiNext() ? chatStoreNow({ keepLegacy: true }) ?? (await openChatStore({ keepLegacy: true }).catch(() => null)) : null;
-/** The turns this tab runs now (its agents', in it): running here, not merely shown as running. */
+/** The turns this tab runs now (its agents', in it), and their chats: running here, not merely shown as running. */
 function liveTurns(threads: Thread[]): string[] {
   const out: string[] = [];
-  for (const t of threads) if (session.isRunning(t)) { const r = runningTurn(t); if (r) out.push(r.turn_id); }
+  for (const t of threads) if (session.isRunning(t)) out.push(t.id, ...session.turnsHere(t));
   return out;
 }
 /** A chat another tab changed or deleted, merged into this tab's memory: the page draws what changed. */
@@ -38,6 +39,8 @@ function chatsChanged(ids: string[], removed: string[]) {
   // (Home shown keeps its own file open: only a chat's pane closes with its chat)
   if (!state.threads.length) { session.newThread(); if (!fileMode) setOpenArtifact(null); renderAll(); return; }
   if (!state.threads.some((t) => t.id === state.current)) { state.current = state.threads.at(-1)!.id; if (!fileMode) setOpenArtifact(null); session.save(); renderAll(); return; }
+  // (a file closed there is closed here too, as its ✕ here would, never opened again by this tab's having it shown)
+  if (ids.includes(state.current)) closedElsewhere(state.current);
   if (ids.includes(state.current) || removed.length) renderAll();
   else schedule();
 }
@@ -76,6 +79,7 @@ export const session = new ChatSession({
   // (a chat whose agent runs in this page (an open model, the next UI): to it, whatever else is connected)
   demo: (prompt, emit, chat, opened) => (chat && pageAgent?.has(chat) ? pageAgent.turn(prompt, emit, chat, opened) : linuxClaude && chat ? linuxClaude.turn(prompt, emit, chat) : startFakeTurn(prompt, emit, speed())),
   inPage: (t) => !!pageAgent?.has(t.id),
+  elsewhere: () => chatStore?.liveElsewhere() ?? new Set(),
   opened: (chat) => (pageAgent?.has(chat) ? pageAgent.opened(chat) : undefined),
   // (the /linux/ prototype: no scripted reply ever; a chat goes to Claude in browser or waits for it)
   mayDemo: (t) => !!pageAgent?.has(t.id) || (LINUX_PROTO ? !!linuxOf(t.id) : mayDemo(t)),
@@ -106,9 +110,9 @@ export const session = new ChatSession({
   },
   changed: (all) => (all ? renderAll() : renderComposer()),
   notSent(why) {
-    // (over a runner, each cause in its own words: a queue that's full now, or a message over the connection's limit)
+    // (each cause in its own words: over a runner, a queue that's full now; a message over the connection's limit)
     if (why === "full") toast(NOT_SENT.full(agentName()), 6000);
-    else if (why === "over") toast(NOT_SENT.over, 6000);
+    else if (why === "over") toast(pairing?.link ? NOT_SENT.over : NOT_SENT.overDirect, 6000);
     else toast("The agent is disconnected");
   },
 });
@@ -116,7 +120,8 @@ export const state = session.state;
 if (chatStore) {
   chatStore.handlers({
     hidden: () => document.hidden,
-    changed: (ids, removed) => chatsChanged(ids, removed),
+    // (the session hears of each: a message another tab sent, a chat it deleted, a turn of the agent's it saw)
+    changed: (ids, removed) => { session.merged(ids, removed); chatsChanged(ids, removed); },
     failed: () => {
       if (Date.now() - storeFullSaid > 60_000) { storeFullSaid = Date.now(); toast("Your chats couldn't be saved: this browser's storage for them is full. Delete a chat you don't need.", 8000); }
     },

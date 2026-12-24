@@ -622,9 +622,12 @@ def index_tbl_df(sess, call, args):
     given itself, and more stay a tibble, even of one row.  A grouped tibble's result is grouped again by its variables
     that are still columns, except with drop = TRUE (dplyr 1.2.1)."""
     from .base import index
+    from .eval import RError
     from .frames import _auto_rows, is_df
     from .values import RList, RVector, lgl
     x, drop = args[0][1], False
+    if sum(n == "drop" for n, _ in args[1:]) > 1:
+        raise RError('formal argument "drop" matched by multiple actual arguments')  # (drop-tibble)
     if len([n for n, _ in args[1:] if n != "drop"]) >= 2:
         given = dict(args).get("drop")
         drop = isinstance(given, RVector) and given.type == "logical" and list(given.data) == [True]
