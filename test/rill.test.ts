@@ -3406,6 +3406,34 @@ print(json.dumps([float(exact[0])] + [float(abs(Fraction(float(g)) / e - 1)) for
   assert.ok(f < 1e-8, `F is off by ${f} of itself`);
 });
 
+// weighted.mean() is the double nearest the exact mean of its doubles (lib/_rill/weighted.py): random lists, wide ranges
+// among them, against rational arithmetic
+test("weighted.mean() is the exact mean, rounded once", () => {
+  const src = `
+import random, sys
+sys.path.insert(0, "lib")
+from fractions import Fraction
+from _rill.weighted import weighted_mean
+rnd = random.Random(1)
+kinds = [lambda: rnd.uniform(-1, 1), lambda: float(rnd.randint(-5, 5)), lambda: rnd.gauss(0, 1) * 10.0 ** rnd.randint(-150, 150),
+         lambda: rnd.randint(-9, 9) * 5e-324, lambda: rnd.choice([0.1, 0.2, 0.3, -0.3])]
+done = 0
+for _ in range(3000):
+    f, g, k = rnd.choice(kinds), rnd.choice(kinds), rnd.randint(1, 12)
+    xs, ws = [f() for _ in range(k)], [g() for _ in range(k)]
+    top = sum((Fraction(x) * Fraction(w) for x, w in zip(xs, ws)), Fraction(0))
+    total = sum(map(Fraction, ws))
+    if not top or not total or any(abs(x * w) == float("inf") for x, w in zip(xs, ws)):
+        continue
+    assert weighted_mean(xs, ws) == float(top / total), (xs, ws)
+    done += 1
+print(done)
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(Number(r.stdout) > 2000, r.stdout);
+});
+
 // (review of lm) the design matrix is built inside lm's reservation, never before it: on a 3000-row fit the
 // measured peak, the design, the QR's working copy and the fit included, stays within what was reserved
 test("§8.5: lm() builds its design inside its reservation (measured)", () => {
