@@ -647,9 +647,10 @@ def _count_range(number, name):
     raise ValueError("%s must be a tuple, a list, an Integer or a Python int" % name)
 
 
-def _random_count(ends):
-    """A random number between two ends; more than two are a TypeError."""
-    return _random.randint(*[_operator.index(x) for x in ends])
+def _random_number(ends):
+    """A random integer from ends[0] to ends[1]; a TypeError if one is no
+    integer (random.randint has a ValueError before Python 3.12)."""
+    return _random.randint(*map(_operator.index, ends))
 
 
 class StaticErrorRateChannel(Channel):
@@ -694,7 +695,7 @@ class StaticErrorRateChannel(Channel):
         F = V.base_ring()
         n = int(V.dimension())
         w = list(message)
-        k = _random_count(self._number_errors)
+        k = _random_number(self._number_errors)
         nonzero = [x for x in _elements(F) if x != 0]
         for i in _random.sample(range(n), k):
             w[i] = w[i] + _random.choice(nonzero)
@@ -757,7 +758,7 @@ class ErrorErasureChannel(Channel):
         F = V.base_ring()
         n = int(V.dimension())
         w = list(message)
-        errors, erasures = _random_count(self._ne), _random_count(self._nr)
+        errors, erasures = _random_number(self._ne), _random_number(self._nr)
         pos = _random.sample(range(n), errors + erasures)
         nonzero = [x for x in _elements(F) if x != 0]
         for i in pos[:errors]:
