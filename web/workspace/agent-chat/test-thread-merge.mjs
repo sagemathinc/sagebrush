@@ -118,5 +118,17 @@ for (let seed = FIRST; seed < FIRST + N; seed++) {
   try { entries += sequence(seed); } catch (e) { const f = failures.get(e.message) ?? { n: 0, seed, more: e.more, stack: e.more ? "" : e.stack }; f.n++; failures.set(e.message, f); }
 }
 for (const [what, f] of failures) console.log("FAIL", what, `(${f.n} of ${N}, first seed ${f.seed})`, process.env.TRACE ? JSON.stringify(f.more, null, 1) : (JSON.stringify(f.more) ?? "").slice(0, 300), f.stack);
+// What a web tool was given isn't kept: a copy an earlier page wrote with it doesn't bring it back, whichever is merged into which
+// (the one that has it is further on: its row is the one taken).
+{
+  const copy = (input) => ({ id: "k", title: "K", artifacts: [], entries: [{ kind: "turn", turn_id: "t", state: "completed", outcome: "completed", parts: [{ kind: "tool", call: "a" }, { kind: "tool", call: "b" }], attention: {}, started: 1, finished: 2, tools: {
+    a: { call: "a", tool: "WebSearch", name: "WebSearch", summary: "", status: "ok", output: input ? "further on" : "", ...(input ? { input } : {}) },
+    b: { call: "b", tool: "run_python", name: "run_python", summary: "", status: "ok", output: "", input: "print(1)" } } }] });
+  for (const [mine, theirs] of [["orchid colors", ""], ["", "orchid colors"], ["orchid colors", "orchid colors"]]) for (const old of [false, true]) {
+    const got = JSON.stringify(mergeThread(undefined, copy(mine), copy(theirs), old));
+    if (/orchid/.test(got) || !/print\(1\)/.test(got)) { console.log("FAIL a search's words came back in a merge", [mine, theirs, old], got); process.exit(1); }
+  }
+}
+
 console.log(failures.size ? "test-thread-merge: failed" : `ok: the merge of a chat's copies, ${N} sequences (${entries} entries)`);
 process.exit(failures.size ? 1 : 0);
