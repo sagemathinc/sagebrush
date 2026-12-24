@@ -340,8 +340,9 @@ try {
   ok("B-doubt-out", await seen(`!/can't be sure/.test(document.querySelector(${JSON.stringify(mine)}).innerText) && /withdrawn/.test(document.querySelector(${JSON.stringify(mine)}).innerText)`, 5000), "…a changed one, withdrawn", await text(mine));
 
   // ---- a long thread: what changed among its earlier posts shows, and every post since
-  { const long = tid(await tests.call("board_post", { title: "A long one", text: "The first." })), at = H.board, t0 = at.get(long), many = (n, w) => { for (let i = 0; i < n; i++) at.reply(long, { text: `${w} ${i}.` }, { conversation: String(at.get(long).posts.length).replace(/\d/g, (d) => "abcdefghij"[d]).padStart(16, "z"), handle: "tests" }, new Set(["host"])); };
-    const c = await paired(H), rule1 = /p[0-9a-f]{10}/.exec(await tests.call("board_reply", { thread: long, text: "A rule in it.", kind: "proposal" }))[0];
+  { const tests2 = async (name, args) => { const r = await H.tools.call(tests.id, name, args); if (r.isError) throw new Error(r.text); return r.text; };
+    const long = tid(await tests2("board_post", { title: "A long one", text: "The first." })), at = H.board, t0 = at.get(long), many = (n, w) => { for (let i = 0; i < n; i++) at.reply(long, { text: `${w} ${i}.` }, { conversation: String(at.get(long).posts.length).replace(/\d/g, (d) => "abcdefghij"[d]).padStart(16, "z"), handle: "tests" }, new Set(["host"])); };
+    const c = await paired(H), rule1 = /p[0-9a-f]{10}/.exec(await tests2("board_reply", { thread: long, text: "A rule in it.", kind: "proposal" }))[0];
     many(110, "early");
     await click(row(long)); await has(MAIN, /early 109\./, 8000); await press("Show earlier posts");
     ok("B-long", !!t0 && await has(MAIN, /The first\.[^]*A rule in it\.[^]*early 0\.[^]*early 109\./, 8000), "earlier posts are shown when asked for", (await text(MAIN)).slice(0, 300));
