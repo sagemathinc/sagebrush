@@ -543,6 +543,7 @@ class Session:
         self.report = None
         self.last_warnings = []
         self.warnings = []      # (call or None, message), printed after the statement
+        self.on_warning = None  # called for each warning first (envs.py _force_quiet)
         self.write_out = write_out
         self.write_err = write_err
         self.visible = True
@@ -589,6 +590,8 @@ class Session:
 
     def warn(self, message, call=None, *, caller=None):
         """caller is warning()'s call. flag, or None for a builtin's own diagnostic."""
+        if self.on_warning is not None:
+            self.on_warning()
         if self.handlers is not None and self.handlers[0].suppresses():
             return
         from .errors import warn

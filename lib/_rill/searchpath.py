@@ -61,7 +61,7 @@ def _objects(sess, what, call):
         bindings = _bindings(sess, _frame(sess, what, call, "attach()"), "attach()")
         if any(isinstance(v, _Promise) for v in bindings.values()):
             raise NotSupported("attach() of an environment holding unforced promises")
-        # (of a name an attached list repeats, the oldest value left: R 4.5.3, rill-tests/env/test_10.R, attached-again)
+        # (of a name an attached list repeats, the oldest value left: R 4.5.3, rill-tests/env/test_16.R, attached-again)
         older = getattr(what.frame, "older", None) or {}
         return {n: older[n][0] if older.get(n) else v for n, v in bindings.items()}
     if what is NULL:

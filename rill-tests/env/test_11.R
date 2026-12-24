@@ -41,3 +41,13 @@ e <- attach(list(a = 1, a = 2, b = 3)); for (i in 1:23) assign(paste0("c", i), i
 e <- attach(list(a = 1, a = 2, b = 3)); for (i in 1:23) assign(paste0("c", i), i, envir = e); rm(c1, envir = e); attach(e, name = "copy", warn.conflicts = FALSE); get("a", "copy")
 #-- attached-repeated-24-removed
 e <- attach(list(a = 1, a = 2, b = 3)); for (i in 1:22) assign(paste0("c", i), i, envir = e); rm(c1, envir = e); as.list(e, sorted = TRUE)$a
+#-- promises-nested-listing
+p <- new.env(); delayedAssign("x", 1 + 1, assign.env = p); delayedAssign("y", 2 + 2, assign.env = p); delayedAssign("data", as.list(p, sorted = TRUE)); e <- new.env(); delayedAssign("a", .GlobalEnv$data$x, assign.env = e); delayedAssign("b", 1 + 2, assign.env = e); as.list(e, sorted = TRUE)$a
+#-- promises-nested-listing-by-name
+p <- new.env(); delayedAssign("x", 1 + 1, assign.env = p); delayedAssign("y", 2 + 2, assign.env = p); delayedAssign("data", as.list(p, sorted = TRUE)); e <- new.env(); delayedAssign("a", data$x, assign.env = e); delayedAssign("b", 1 + 2, assign.env = e); str(as.list(e, sorted = TRUE)); as.integer("q")
+#-- promises-nested-listing-warns
+p <- new.env(); delayedAssign("x", as.integer("u"), assign.env = p); delayedAssign("y", 2 + 2, assign.env = p); delayedAssign("data", as.list(p, sorted = TRUE)); e <- new.env(); delayedAssign("a", .GlobalEnv$data$y, assign.env = e); delayedAssign("b", 1 + 2, assign.env = e); as.list(e, sorted = TRUE)$a
+#-- promises-through-environment-order-shows
+e <- new.env(); p <- new.env(); x <- 1; delayedAssign("y", {x <- 2; x}, assign.env = p); delayedAssign("b", x, assign.env = e); delayedAssign("a", p$y, assign.env = e); as.list(e, sorted = TRUE)$b
+#-- promises-through-environments
+e <- new.env(); p <- new.env(); q <- new.env(); p$q <- q; p$self <- p; delayedAssign("y", 2 + 3, assign.env = q); delayedAssign("b", 1 + 1, assign.env = e); delayedAssign("a", p$self$q$y, assign.env = e); str(as.list(e, sorted = TRUE))

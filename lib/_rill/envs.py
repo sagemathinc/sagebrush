@@ -104,7 +104,7 @@ class AttachedFrame(EnvFrame):
 
     def values_of(self, names, values):
         """values, of names as order() gives them, a repeated name's newest value first, the one get() finds (R 4.5.3:
-        rill-tests/env/test_10.R, attached-twice)."""
+        rill-tests/env/test_16.R, attached-twice)."""
         seen, out = {}, []
         for n, v in zip(names, values):
             k = seen[n] = seen.get(n, -1) + 1
@@ -1226,17 +1226,34 @@ _QUIET = frozenset((
     "range", "abs", "sqrt", "exp", "log", "floor", "ceiling", "trunc", "round", "sign", "sin", "cos", "tan", "length",
     "names", "nchar", "toupper", "tolower", "rev", "sort", "unique", "paste", "paste0", "numeric", "character",
     "logical", "integer", "vector", "matrix", "data.frame", "quote", "is.na", "any", "all", "as.character",
-    "as.numeric", "as.integer", "as.logical", "nrow", "ncol", "dim", "t"))
+    "as.numeric", "as.integer", "as.logical", "as.list", "nrow", "ncol", "dim", "t"))
 
 
 def _force_quiet(sess, waiting, what):
     """Force several promises of an environment whose order R's listing makes, when no order of them can show: each is
-    made of _QUIET functions and constants, of names bound to values, and of other such promises.  Refused where one
-    may do more, or raises an error or a warning: the first would be seen."""
+    made of _QUIET functions and constants, of names bound to values, and of other such promises, those of an
+    environment it can reach through a value among them.  Refused where one may do more, or raises an error or a
+    warning: the first would be seen."""
     def refuse(*_, **__):
         raise NotSupported("%s of an environment with several promises whose order could show" % what)
-    todo, seen = [(v.expr, v.env) for v in waiting], set()
-    while todo:
+    todo, seen, values = [(v.expr, v.env) for v in waiting], set(), []
+    while todo or values:
+        if values:
+            v = values.pop()
+            if isinstance(v, _Promise):
+                if v.value is UNFORCED:
+                    if id(v) not in seen:
+                        seen.add(id(v))
+                        todo.append((v.expr, v.env))
+                    continue
+                v = v.value
+            if isinstance(v, (RList, REnv)) and id(getattr(v, "frame", v)) not in seen:
+                seen.add(id(getattr(v, "frame", v)))
+                if isinstance(v, RList):
+                    values += v.data
+                elif not isinstance(v.frame, SpecialFrame):
+                    values += _bindings(sess, v.frame, what).values()
+            continue
         e, env = todo.pop()
         if isinstance(e, Lang):
             f = e.fn.name if isinstance(e.fn, Sym) else None
@@ -1250,18 +1267,17 @@ def _force_quiet(sess, waiting, what):
             v, _ = sess._binding(e.name, env)
             if v is MISSING or user_marked(v):
                 refuse()
-            if isinstance(v, _Promise) and v.value is UNFORCED and id(v) not in seen:
-                seen.add(id(v))
-                todo.append((v.expr, v.env))
-    sess.warn = refuse
+            values.append(v)
+    outer = sess.on_warning  # (a listing inside a promise has the outer one's)
     try:
+        sess.on_warning = refuse
         for v in waiting:
             if v.value is UNFORCED:
                 sess.evaluate(v)
     except RError:
         refuse()
     finally:
-        del sess.warn
+        sess.on_warning = outer
 
 
 def as_list(sess, call, args):

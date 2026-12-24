@@ -1550,27 +1550,27 @@
    "reason": "a missing argument's error handled as getvarError, which in R is the class in a function with a loop: Rill doesn't know its first class, so it is refused (A3: conditions)",
    "sha256": "05ddfea7c874ff7d792bb7095da4f87ca78ee7da185b131211a80b412323dbed"
   },
-  "rill-tests/env/test_10.R#list2env-101": {
+  "rill-tests/env/test_16.R#list2env-101": {
    "class": "layout-undocumented",
    "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list); here it is the order they were made (design/rill.md section 5.9)",
    "sha256": "e2465a039aa000cd7354be0eb7bbf3b4ef73185af43f495808d694e96cf9604c"
   },
-  "rill-tests/env/test_10.R#list2env-hash": {
+  "rill-tests/env/test_16.R#list2env-hash": {
    "class": "layout-undocumented",
    "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list); here it is the order they were made (design/rill.md section 5.9)",
    "sha256": "b42b1f74b17007d6822370df6baf0c7116203e2c7d62f4700d493cdd42f41595"
   },
-  "rill-tests/env/test_10.R#order-after-rm": {
+  "rill-tests/env/test_16.R#order-after-rm": {
    "class": "layout-undocumented",
    "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list); here it is the order they were made (design/rill.md section 5.9)",
    "sha256": "d0c5c2dc901d35b1cbb592e9289d9624d3a95e8841c22d4cb6a319df31da5a1f"
   },
-  "rill-tests/env/test_10.R#order-global-after-rm": {
+  "rill-tests/env/test_16.R#order-global-after-rm": {
    "class": "layout-undocumented",
    "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list); here it is the order they were made (design/rill.md section 5.9)",
    "sha256": "87d5702e4b48939f7c00f08e4a884fcfb4d5c94d601c6be60f3a42c467ad709c"
   },
-  "rill-tests/env/test_10.R#order-attached": {
+  "rill-tests/env/test_16.R#order-attached": {
    "class": "layout-undocumented",
    "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list); here it is the order they were made (design/rill.md section 5.9)",
    "sha256": "4e744e99ffb41f1581ea5f7d44d76579d7d6eb6950ab62cfecccf570dfbc5106"
@@ -1755,7 +1755,7 @@
    "reason": "R's quotient or remainder here, or its zero's sign, is not the exact one's; Rill's is, rounded once (documented deviation, design/rill.md section 14)",
    "sha256": "afe14e2c9ee6615f8f4daa18d8dcb9450294415645fc99a1e12a4403b7252190"
   },
-  "rill-tests/env/test_10.R#order-attached-made-again": {
+  "rill-tests/env/test_16.R#order-attached-made-again": {
    "class": "layout-undocumented",
    "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list); here it is the order they were made (design/rill.md section 5.9)",
    "sha256": "1209d7334e372923ff4aac79876a9a00042df7d6136a1f6dc94cc6c9e4891451"
@@ -1829,6 +1829,16 @@
    "class": "not-implemented",
    "reason": "an attached list that repeats a name, grown past 24 names: R can give the older value, Rill refuses the reading (A3: environments; design/rill.md section 5.9)",
    "sha256": "5eaf15ed321ce3f078007e94aebfcceb2f5da84b755550ac91a0e25675e0c38d"
+  },
+  "rill-tests/env/test_11.R#promises-nested-listing-warns": {
+   "class": "not-implemented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list), and here the promises' order shows in the output: refused by name (A3: environments; design/rill.md section 5.9)",
+   "sha256": "b4799f709becb4b73aac851f77d1f2ae53c2931b8922579abf3094e1ec6b8b07"
+  },
+  "rill-tests/env/test_11.R#promises-through-environment-order-shows": {
+   "class": "not-implemented",
+   "reason": "R's order of a hashed environment's names is arbitrary (?ls, ?as.list), and here the promises' order shows in the output: refused by name (A3: environments; design/rill.md section 5.9)",
+   "sha256": "b4799f709becb4b73aac851f77d1f2ae53c2931b8922579abf3094e1ec6b8b07"
   }
  },
  "format": 1

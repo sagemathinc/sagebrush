@@ -125,6 +125,36 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 2\n"
+  },
+  {
+   "id": "promises-nested-listing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "promises-nested-listing-by-name",
+   "status": 0,
+   "stderr": "Warning message:\nNAs introduced by coercion \n",
+   "stdout": "List of 2\n $ a: num 2\n $ b: num 3\n[1] NA\n"
+  },
+  {
+   "id": "promises-nested-listing-warns",
+   "status": 0,
+   "stderr": "Warning message:\nIn as.list.environment(p, sorted = TRUE) : NAs introduced by coercion\n",
+   "stdout": "[1] 4\n"
+  },
+  {
+   "id": "promises-through-environment-order-shows",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "promises-through-environments",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 2\n $ a: num 5\n $ b: num 2\n"
   }
  ],
  "file": "rill-tests/env/test_11.R",
