@@ -3689,7 +3689,8 @@ ARRAY_BUILTINS = frozenset((
     "==", "!=", "<", ">", "<=", ">=", "!", "nrow", "ncol", "any", "all", "as.numeric", "as.double", "as.integer",
     "as.logical", "as.character", "which.max", "which.min", "seq_along", "isTRUE", "isFALSE", "paste", "invisible",
     "barplot", "toupper", "order", "median", "names<-", "rev", "as.vector", "union", "setdiff",
-    "intersect", "is.element", "noquote", "[", "upper.tri", "lower.tri", "row", "col", "rle", "str", "identity"))
+    "intersect", "is.element", "noquote", "[", "upper.tri", "lower.tri", "row", "col", "rle", "str", "identity",
+    "formatC"))
 
 METHODS = {"seq": ("seq", "seq.default"), "str": ("str", "str.default"), "mean": ("mean", "mean.default"),
            "diff": ("diff", "diff.default"), "cut": ("cut", "cut.default"),
