@@ -68,12 +68,12 @@
   "rill-tests/access/test_5.R#drop-factor-duplicate-unforced-effect": {
    "class": "not-implemented",
    "reason": "x[...] with a repeated drop = that is not a constant (a factor's [ forces neither, a vector's both; x's class is known only once x runs), refused first (C)",
-   "sha256": "8deeb9a1a2572086a1144a95f7e37fbdcf3032e128e61c8c63bb780b57b5e6dd"
+   "sha256": "84af299bde7a85959e6a7417b65682520086ef852355c76b3a97a03e5bc2956b"
   },
   "rill-tests/access/test_5.R#drop-factor-duplicate-unforced-error": {
    "class": "not-implemented",
    "reason": "x[...] with a repeated drop = that is not a constant (a factor's [ forces neither, a vector's both; x's class is known only once x runs), refused first (C)",
-   "sha256": "8deeb9a1a2572086a1144a95f7e37fbdcf3032e128e61c8c63bb780b57b5e6dd"
+   "sha256": "84af299bde7a85959e6a7417b65682520086ef852355c76b3a97a03e5bc2956b"
   },
   "rill-tests/args/test_1.R#options-old-visible": {
    "class": "not-implemented",
@@ -2144,6 +2144,31 @@
    "class": "not-implemented",
    "reason": "a complex power with products past 2^25, where the last digits of the angle show (B)",
    "sha256": "4c625cd8becc94f20b110c28356ec1899edabb69460015b9a6dbb45eff460a3f"
+  },
+  "rill-tests/access/test_6.R#drop-forwarded-factor-computed": {
+   "class": "not-implemented",
+   "reason": "drop = given twice to a factor beside a value that has to be computed: refused, since R 4.5.3 reports it before the values run (A3)",
+   "sha256": "84af299bde7a85959e6a7417b65682520086ef852355c76b3a97a03e5bc2956b"
+  },
+  "rill-tests/access/test_6.R#drop-forwarded-data-frame-computed": {
+   "class": "not-implemented",
+   "reason": "drop = given twice to a data frame beside a value that has to be computed: refused, since R 4.5.3 reports it before the values run (A3)",
+   "sha256": "84af299bde7a85959e6a7417b65682520086ef852355c76b3a97a03e5bc2956b"
+  },
+  "rill-tests/access/test_6.R#drop-assign-factor-twice": {
+   "class": "not-implemented",
+   "reason": "x[i, j] <- value of a factor, an error in R 4.5.3: refused (A3)",
+   "sha256": "e54358996ba31c674b85d0252be8d32c20c90fdd532969d5daf279c654351944"
+  },
+  "rill-tests/access/test_6.R#drop-assign-data-frame": {
+   "class": "not-implemented",
+   "reason": "df[i, j, drop =] <- value, an error in R 4.5.3: refused (A3)",
+   "sha256": "768d824e366b8c4891da07b0f7030165c7198f92813f6e8db85a123fd8b81fbd"
+  },
+  "rill-tests/access/test_6.R#drop-assign-difftime": {
+   "class": "not-implemented",
+   "reason": "t[drop = 1] <- value of a difftime, an error in R 4.5.3: refused (A3)",
+   "sha256": "3e0234264c81bf2cef347b2486f8878817e1f6b378342d54caa26dbd118d3274"
   }
  },
  "format": 1
