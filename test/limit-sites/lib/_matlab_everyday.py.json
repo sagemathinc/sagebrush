@@ -1,0 +1,12 @@
+{
+ "lib/_matlab_everyday.py :: _tol_steps :: big = np.maximum(big, np.max(np.where(np.isnan(M), 0.0, np.abs(M)), axis=0)) #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "a tolerance's scale and MATLAB's own error for too many outputs, not a limit"
+ },
+ "lib/_matlab_everyday.py :: findgroups_ :: raise _err(\"Too many output arguments.\", \"MATLAB:maxlhs\") #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "a tolerance's scale and MATLAB's own error for too many outputs, not a limit"
+ }
+}

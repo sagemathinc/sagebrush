@@ -1,7 +1,7 @@
 // The agents chat's conversation, apart from any page that draws it (the Agents page, and the chat panel to come): the
 // threads, the person's messages and their queue, the paired agent's turns and permission cards, and a scripted turn
 // where the page offers one. Drawing, persistence and the page's words are the host's, passed in.
-import { apply, awayTurn, chatAgent, newThread, type Draft, type Gap, type RunPlace, type Thread, type Turn, type TurnEvent, type UserEntry } from "./events";
+import { apply, awayTurn, chatAgent, dropWithheldInputs, newThread, type Draft, type Gap, type RunPlace, type Thread, type Turn, type TurnEvent, type UserEntry } from "./events";
 import { putRuns, runsOf } from "./thread-merge";
 import type { AgentPairing } from "../agent-pair";
 import { PermissionCards } from "../agent-cards";
@@ -181,10 +181,17 @@ export class ChatSession {
   private readonly logged = new Set<string>(); // (threads whose log is in, or given up, over this connection)
   private together = 0; // (changes under way that are kept as one, atOnce)
   private unkept = false;
+  private pageOver = false; // (end)
+
+  /** the kept chats held what may not be kept (dropWithheldInputs): written again without it, once the host can draw */
+  private readonly rewrite: boolean = false;
 
   constructor(private readonly host: SessionHost) {
     const kept = host.load();
-    if (kept && Array.isArray(kept.threads) && kept.threads.length > 0) this.state = kept;
+    if (kept && Array.isArray(kept.threads) && kept.threads.length > 0) {
+      this.state = kept;
+      this.rewrite = kept.threads.map(dropWithheldInputs).includes(true);
+    }
     else {
       const t = newThread(id(), "New chat");
       this.state = { threads: [t], current: t.id };
@@ -210,6 +217,7 @@ export class ChatSession {
       this.unnamed(t);
       if (this.host.inPage?.(t)) this.goOn(t);
     }
+    if (this.rewrite) this.save();
   }
   /** The thread's turns that no session runs any more (`skip`: another tab does: left to it, never ended here; whether
    *  there was one). */
@@ -406,6 +414,8 @@ export class ChatSession {
    *  here from now on, but for those written for another agent than the one connected here: each goes only once this
    *  agent's log says it hasn't gone. Whether there were any. */
   private adopt(t: Thread): boolean {
+    // (what waits in the kept chats is the next page's to send, once this one is over)
+    if (this.pageOver) return false;
     const own = this.waiting(t), more = this.queued(t, own).filter((e) => this.host.inPage?.(t) || e.to?.agent === undefined || e.to.agent === this.run?.name);
     if (more.length) this.queues.set(t.id, [...own, ...more]);
     return more.length > 0;
@@ -1116,6 +1126,15 @@ export class ChatSession {
       this.atEnd.set(thread.id, f);
       this.interrupt(thread);
     });
+  }
+
+  /** The page is over (gone into the back/forward cache, its chats kept by then): the turns that run in it are stopped,
+   *  and no message waiting behind one begins another. The paired agent's go on, at the agent. */
+  end() {
+    this.pageOver = true;
+    this.queues.clear();
+    this.atEnd.clear();
+    for (const l of [...this.local.values()]) l.turn.interrupt();
   }
 
   interrupt(thread: Thread) {

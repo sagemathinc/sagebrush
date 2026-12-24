@@ -1,7 +1,7 @@
 // memoryview: a one-dimensional view of the bytes of a buffer exporter
 // (bytes, bytearray, array.array), sharing memory with it.
 
-import { T, PyBytes, PyByteArray, NotImplemented, Ellipsis, raise, typeName, typeOf, tuple, isinstance, table, sig, unbox } from "./object";
+import { T, DONE, PyBytes, PyByteArray, NotImplemented, Ellipsis, raise, typeName, typeOf, tuple, isinstance, table, sig, unbox } from "./object";
 import * as O from "./ops";
 import { ssizeArg } from "./argconv";
 import * as Ty from "./types";
@@ -179,6 +179,26 @@ function make(x: any): PyMemoryView {
   raise(T.TypeError, `memoryview: a bytes-like object is required, not '${typeName(x)}'`);
 }
 
+// (each item read when it is asked for; of a view released since, CPython's ValueError at each step)
+class MemoryIter {
+  i = 0;
+  constructor(public m: PyMemoryView | null) {
+    m!.raw();
+  }
+  $next(): any {
+    if (this.m !== null) {
+      if (this.i < this.m.n) {
+        const v = this.m.get(this.i);
+        this.i++;
+        return v;
+      }
+      this.m = null;
+    }
+    return DONE;
+  }
+}
+Ty.iteratorType("memory_iterator", MemoryIter);
+
 // Items of another buffer, for comparisons and slice assignment.
 function otherItems(o: any): [string, any[]] | undefined {
   if (o instanceof PyMemoryView) return [o.fmt, o.items()];
@@ -207,7 +227,7 @@ M("__getitem__", (m: PyMemoryView, k: any) => {
     return share(m, new PyMemoryView(m.obj, m.fmt, m.itemsize, m.offset(start), n, m.step * step, m.readonly));
   }
   if (!O.isPyInt(k) && Ty.lookupDunder(k, "__index__") === undefined) raise(T.TypeError, "memoryview: invalid slice key");
-  let i = Number(O.index(k));
+  let i = O.seqIndexRaw(k, "memoryview");
   if (i < 0) i += m.n;
   if (i < 0 || i >= m.n) raise(T.IndexError, "index out of bounds on dimension 1");
   return m.get(i);
@@ -233,13 +253,13 @@ M("__setitem__", (m: PyMemoryView, k: any, v: any) => {
     for (let i = 0, j = start; i < n; i++, j += step) m.set(j, items[i]);
     return null;
   }
-  let i = Number(O.index(k));
+  let i = O.seqIndexRaw(k, "memoryview");
   if (i < 0) i += m.n;
   if (i < 0 || i >= m.n) raise(T.IndexError, "index out of bounds on dimension 1");
   m.set(i, v);
   return null;
 });
-M("__iter__", (m: PyMemoryView) => (m.zeroDim ? zeroDimIndex() : new O.ListIter(m.items())));
+M("__iter__", (m: PyMemoryView) => (m.zeroDim ? zeroDimIndex() : new MemoryIter(m)));
 M("__eq__", (m: PyMemoryView, o: any) => {
   if (m === o) return true;
   const b = otherItems(o);
@@ -293,6 +313,7 @@ Ty.method(MV, "cast", (m: PyMemoryView, fmt: any, shape: any = undefined) => {
     if (shape.length > 64) raise(T.ValueError, "memoryview: number of dimensions must not exceed 64");
     if (m.zeroDim && shape.length !== 1) raise(T.TypeError, "memoryview: cast must be 1D -> ND or ND -> 1D");
   }
+  if (/[^\x00-\x7f]/.test(fmt)) Ty.encode(fmt, "ascii"); // (its UnicodeEncodeError)
   if (!(fmt in FORMATS)) raise(T.ValueError, "memoryview: destination format must be a native single character format prefixed with an optional '@'");
   const byteFormat = (f: string) => f === "B" || f === "b" || f === "c";
   if (!byteFormat(m.fmt) && !byteFormat(fmt)) raise(T.TypeError, "memoryview: cannot cast between two non-byte formats");

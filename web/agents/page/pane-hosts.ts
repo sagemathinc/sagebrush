@@ -9,7 +9,7 @@ import { locations } from "../../workspace/locations";
 import { mountPlaceTexFrame, placeAddress, placeHead } from "./place-views";
 import { uiNext } from "./ui-flag";
 import { $, esc, toast } from "./dom";
-import { mountFile, mountTexFrame } from "./files";
+import { askFrame, mountFile, mountTexFrame } from "./files";
 import { pinTab, threadOfKey } from "./tabs";
 import { hooks } from "./hooks";
 import { type Host, renderArtifacts, renderBar, shownHost } from "./pane";
@@ -81,6 +81,7 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     h.nb = nb;
     h.copy = nb.copyText;
     h.flush = nb.flush;
+    h.leave = nb.leave;
     h.release = nb.release;
     h.dispose = nb.dispose;
     h.download = nb.download;
@@ -111,6 +112,14 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
       host.className = "board-host";
       host.append(frame);
       body.append(host);
+      // (this page about to load afresh, back from the browser's cache: a board whose last changes aren't kept in the
+      //  files says no)
+      h.leave = () => askFrame(frame, "html[data-asks]");
+      // (and closing asks the same: a frame taken away takes what it was still saving with it)
+      h.release = async () => {
+        if (await h.leave!()) return { ok: true };
+        return { ok: false, why: `${name}: the board's last changes aren't saved yet, or it didn't answer within 30 seconds.` };
+      };
     });
     let json: string | null = null;
     void ws.read(path).then((r) => { json = JSON.stringify(r.content, null, 2); }, () => {});
@@ -157,10 +166,19 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     const ws = workspace, path = a.path;
     let m: SpaceHost | null = null, gone = false;
     h.copy = () => m?.copy() ?? "";
+    // (the object last selected is written a moment after; and edits in the view that aren't saved)
+    h.leave = async () => !m || (await m.leave());
+    h.unsaved = () => !!m?.unsaved();
     h.dispose = async () => { gone = true; await m?.dispose(); };
     h.release = async () => {
+      // (the selection written, 3 s at most, and looked at again after: another object selected or an edit made meanwhile
+      //  isn't in the file)
+      for (const until = Date.now() + 3000; m && !m.dirty() && m.unsaved(); ) {
+        if (!(await Promise.race([m.leave(), new Promise<boolean>((r) => setTimeout(r, Math.max(0, until - Date.now()), false))]))) break;
+      }
       if (m?.dirty()) return { ok: false, why: "Unsaved changes in the 3D view. Save the space before closing." };
-      await h.dispose();
+      if (m?.unsaved()) return { ok: false, why: "The object selected last in the 3D view isn't saved in the file yet." };
+      await h.dispose!();
       return { ok: true };
     };
     void (import(new URL("../sagebrush-space3d.js", import.meta.url).href) as Promise<typeof import("../../workspace/space3d")>).then(
@@ -186,6 +204,7 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     h.settle = f.settle;
     h.stay = f.stay;
     h.flush = f.flush;
+    h.leave = f.leave;
     h.release = f.release;
     h.dispose = f.dispose;
     h.download = f.download;
@@ -197,6 +216,8 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     if (bh) { const body = Object.assign(document.createElement("div"), { className: "file-body" }); h.el.replaceChildren(bh.head, body); }
     else h.el.innerHTML = `<div class="file-path">${esc(a.path)} <span class="saved"></span></div><div class="file-body"></div>`;
     const f = mountFile(a, $(".file-body", h.el), $(".saved", h.el));
+    h.leave = f.leave;
+    h.unsaved = f.unsaved;
     h.copy = f.text;
     h.flush = f.flush;
     h.release = f.release;
