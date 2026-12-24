@@ -83,7 +83,9 @@ export function forgetKept(host?: string, tab = false, chat: (id: string) => boo
   edit(BOARD_DRAFTS, (v) => { const its = v["new/host"] === host; return without(v, (k) => host === undefined || k.split("/")[0] === host || (its && k.startsWith("new/")) || (k === "last/host" && v[k] === host)); }, () => sessionStorage);
   edit(HOST_CHAT_PINS, (v) => without(v, (id) => host === undefined || ids.has(id) || chat(id)));
   // (at a sign-out, by what the id is: one deleted on its host from elsewhere is in no list any more)
-  edit(DRAFTS_KEY, (v) => without(v, (id) => ids.has(id) || chat(id) || (host === undefined && (isNewHostChat(id) || isHostChat(id)))));
+  // (and the marks beside them, under "", of those that had no room)
+  const drops = (id: string) => ids.has(id) || chat(id) || (host === undefined && (isNewHostChat(id) || isHostChat(id)));
+  edit(DRAFTS_KEY, (v) => { const now = without(v, drops); if (now[""] && typeof now[""] === "object") { now[""] = without(now[""], drops); if (!Object.keys(now[""]).length) delete now[""]; } return now; });
   edit(HOST_ANSWERS, (v) => without(v, (k) => host === undefined || ids.has(k.split("/")[0]) || chat(k.split("/")[0])));
   if (host !== undefined) edit(HOST_EARLY, (v) => (Array.isArray(v) ? v.filter((x) => !ids.has(x?.chat) && !chat(x?.chat)) : []));
   edit(HOST_SENT, (v) => (Array.isArray(v) && host !== undefined ? v.filter((x) => x?.host !== host) : []));

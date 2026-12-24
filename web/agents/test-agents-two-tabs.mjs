@@ -292,6 +292,70 @@ try {
       await S.ev(`(localStorage.setItem("sagebrush-agents-drafts-v1", "{}"), true)`); await front(S); await newChat(S); await sleep(500);
     }
     {
+      // (a draft that has room, and another chat's in two tabs, whose two are one after a reload)
+      await newChat(S); await note(S, "roomy"); await sleep(600); const a = await S.ev(`document.querySelector("#threads .thread.on").dataset.thread`); await fill(S, "A log".repeat(6000));
+      const { id, all: [U] } = await inTabs("one of two", "B log".repeat(2000), "C log".repeat(102000));
+      await shut(U); await again(S); await sleep(1500); await goTo(S, a);
+      const n = (await box(S)).length, d = await stored();
+      ok(n === 30000 && d[a]?.length === 30000 && d[id]?.length === 520002, "a long text of a closed tab joined to the draft: another chat's draft stays", [n, d[a]?.length, d[id]?.length]);
+      for (const x of [a, id]) { await goTo(S, x); await put(S, ""); await sleep(400); }
+    }
+    {
+      // (another tab has no room for what was typed here: it stays here, and is said not to be kept)
+      const long = "A log".repeat(90000), len = (T) => T.ev(`[...document.querySelectorAll("#editor textarea, #editor .mb-block")].map((e) => e.value ?? e.innerText).join("").length`);
+      await newChat(S); await note(S, "typed here"); await sleep(600); const a = await S.ev(`document.querySelector("#threads .thread.on").dataset.thread`); await fill(S, long); await sleep(500);
+      const { id, all: [U] } = await inTabs("in the other tab", "B log".repeat(80000), "C log".repeat(60000));
+      await sleep(500); const out = !((await stored())[a]);
+      await goTo(S, a); const back = await len(S), says = await unkept(S);
+      ok(out && back === 450000 && /no more room/.test(says), "a long text another tab had no room for stays in the tab it was typed in, which says that it isn't kept", [out, back, says]);
+      // (once there's room it's kept again; sent in the other tab, it's gone in both)
+      await goTo(U, id); await put(U, ""); await sleep(500); await goTo(S, id); await put(S, ""); await sleep(600);
+      const again1 = (await stored())[a]?.length;
+      await goTo(U, a); const there = await len(U); await put(U, ""); await note(U, "sent there"); await sleep(600);
+      await goTo(S, a); const s1 = await box(S);
+      ok(again1 === 450000 && there === 450000 && s1 === "" && await unkept(S) === "", "…with room again it's kept; and sent in the other tab, it doesn't come back in this one", [again1, there, s1.slice(0, 40), await unkept(S)]);
+      // (in the box as it goes; then its chat deleted in the other tab)
+      await newChat(S); await note(S, "a third"); await sleep(600); const c = await S.ev(`document.querySelector("#threads .thread.on").dataset.thread`); await fill(S, "E log".repeat(24000)); await goTo(S, a);
+      await fill(S, long); await sleep(500);
+      await goTo(U, id); await fill(U, "D log".repeat(100000)); await sleep(700);
+      const out2 = !((await stored())[a]), says2 = await unkept(S); await goTo(S, id); await sleep(300); await goTo(S, a);
+      ok(out2 && /no more room/.test(says2) && await len(S) === 450000, "…one in the box as it goes: said at once, and there after another chat", [out2, says2, await len(S)]);
+      await goTo(S, id); await front(U);
+      await U.ev(`(window.confirm = () => true, document.querySelector('#threads .trow:has([data-thread="${a}"]) .thread-more').click(), [...document.querySelectorAll(".tmenu button")].find((b) => b.textContent === "Delete").click(), true)`); await sleep(500);
+      await U.ev(`([...document.querySelectorAll("dialog[open] button")].find((b) => /^Delete/.test(b.textContent))?.click(), true)`); await S.until(`!document.querySelector('#threads [data-thread="${a}"]')`);
+      await goTo(U, id); await put(U, ""); await sleep(600); await fill(S, "short"); await sleep(300); const d = await stored(); await again(S); await sleep(800);
+      ok(!(a in d) && !(a in (await stored())) && await S.ev(`!document.querySelector('#threads [data-thread="${a}"]')`), "…and its chat deleted in the other tab: neither comes back", Object.keys(d));
+      await shut(U); for (const x of [id, c]) { await goTo(S, x); await put(S, ""); await sleep(500); }
+    }
+    {
+      // (a tab that only shows a draft another tab has no room for: it never writes it, whatever is typed or sent later)
+      const chats = async (...titles) => { const l = []; for (const t of titles) { await front(S); await newChat(S); await note(S, t); await sleep(500); l.push(await S.ev(`document.querySelector("#threads .thread.on").dataset.thread`)); } return l; };
+      const write = async (id, text) => { await goTo(S, id); await fill(S, text); await sleep(400); }, len = async (T) => (await box(T)).length;
+      const show = async (T, id) => { await goTo(T, id); await sleep(300); };
+      for (const how of ["shortened", "sent"]) {
+        const [a, b, c] = await chats(`only shown, ${how}`, `beside it, ${how}`, `and more, ${how}`);
+        await write(a, "keep this" + "A log".repeat(90000));
+        const U = await tab(); await show(U, a); const saw = await len(U);
+        await write(b, "B log".repeat(80000)); await write(c, "C log".repeat(60000));
+        const out = !(a in (await stored()));
+        if (how === "shortened") await show(U, b);
+        await write(c, "");
+        if (how === "shortened") {
+          await write(a, "keep this"); await again(U); await again(S); await show(S, a); await show(U, a);
+          ok(saw === 450009 && out && await box(S) === "keep this" && await box(U) === "keep this" && (await stored())[a] === "keep this", "a long draft another tab showed, shortened where it was typed: both loaded again, it stays short", [saw, out, await len(S), await len(U)]);
+        } else {
+          await show(S, a);
+          await S.ev(`((document.querySelector("#editor textarea") ?? (document.querySelector("#editor .mb-block").click(), document.querySelector("#editor textarea"))).focus(), true)`);
+          await note(S, ""); await sleep(1500); const went = await len(S) === 0;
+          const line = await unkept(U);
+          ok(line === "", "…sent: a tab that shows it still doesn't say there's no room for it", line);
+          await show(U, b); await show(U, a); const back = await len(U); await again(U); await show(U, a);
+          ok(saw === 450009 && out && went && back === 0 && await len(U) === 0 && !(a in (await stored())), "…and it doesn't come back there, nor after a reload", [saw, out, went, back, await len(U)]);
+        }
+        await shut(U); for (const x of [a, b, c]) await write(x, "");
+      }
+    }
+    {
       // (nine chats' words of other pages, each near the limit)
       const ids = await S.ev(`[...document.querySelectorAll("#threads .thread")].map((x) => x.dataset.thread).filter((x) => x !== document.querySelector("#threads .thread.on").dataset.thread)`), total = TOTAL, each = Math.ceil(total / ids.length) - 100;
       await S.ev(`(localStorage.setItem("${EARLY}", JSON.stringify(${JSON.stringify(ids)}.map((chat, i) => ({ chat, page: "p" + i, of: "", at: Date.now(), text: String.fromCharCode(97 + i).repeat(${each} + i) })))), true)`);
