@@ -42,12 +42,15 @@ export function keepHost(r: HostRecord, storage: Storage = localStorage): boolea
 }
 export function forgetHostRecord(id: string, storage: Storage = localStorage) { put(hostRecords(storage).filter((x) => x.id !== id), storage); }
 
-/** The ways to reach a host, the relay first (it works from anywhere), then loopback. */
-export function addressesOf(r: { id?: string; host?: string; key: string; relay?: string; port?: number }): HostAddress[] {
+/** The ways to reach a host, the relay first (it works from anywhere), then loopback; `near`: loopback first. */
+export function addressesOf(r: { id?: string; host?: string; key: string; relay?: string; port?: number }, near = false): HostAddress[] {
   const host = (r.id ?? r.host)!;
+  if (near) return addressesOf(r).reverse();
   return [...(r.relay ? [{ host, key: r.key, way: { relay: r.relay } }] : []), ...(r.port ? [{ host, key: r.key, way: { port: r.port } }] : [])];
 }
 
+/** how long this device is tried before the relay */
+const NEAR_MS = 1500;
 export type PairOptions = Omit<ConnectOptions, "device"> & {
   device?: DeviceKey; relays: readonly string[]; storage?: Storage; name?: string; now?: () => number;
   /** (tests: a stand-in for connectHost) */
@@ -143,10 +146,15 @@ export async function openHost(r: HostRecord, o: Omit<PairOptions, "storage" | "
   try { device = o.device ?? (await deviceKey()); } catch (e) { return { failed: (e as Error).message }; }
   let last = "the host couldn't be reached";
   const fails: Failure[] = [];
-  for (const a of addressesOf(r)) {
+  // (a host on this very device is reached at once by its port, without going through the relay and back. Tried first
+  //  only where the browser won't ask the person about it, and briefly: on another computer nothing listens there, or
+  //  something that isn't this host, whose key it then can't show)
+  const near = !!r.port && !!r.relay && (await (o.loopback ?? loopbackState)()) === "granted";
+  if (linkEpoch() !== epoch) return signedOut;
+  for (const a of addressesOf(r, near)) {
     if (linkEpoch() !== epoch) return signedOut;
     if ("relay" in a.way && !allowedRelay(a.way.relay, o.relays)) continue;
-    const c = await dial(a, { ...o, device });
+    const c = await dial(a, { ...o, device, ...(near && "port" in a.way ? { handshakeMs: NEAR_MS, askMs: NEAR_MS } : {}) });
     if ("failed" in c) { last = c.failed.reason || `closed (${c.failed.code})`; fails.push({ way: a.way, ...c.failed }); continue; }
     const h = await hello(c.client);
     if (linkEpoch() !== epoch) { c.client.close(1000, "signed out"); return signedOut; }

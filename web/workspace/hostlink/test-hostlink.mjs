@@ -232,6 +232,21 @@ const rec = hostRecords(storage)[0];
   ok(list.result?.devices?.some((d) => d.current && d.name === "test browser" && d.kind === "browser"), "the host lists this browser, kind browser, by its name", list.result);
   ok((await o.client.call("chat.echo", { text: "hi" })).result?.said === "hi", "and a call goes through");
   o.client.close();
+  // (a page that may reach this device without asking: the host's own port first; not there, or not this host's: the relay)
+  const ways = [], seenBy = (a, o) => { ways.push("port" in a.way ? "port" : "relay"); return connectHost(a, o); }, may = async () => "granted";
+  const direct = await openHost({ ...rec, port: H.loopbackPort }, { ...opts, connect: seenBy, loopback: may });
+  ok(!!direct.client && ways.join() === "port", "a host on this device, where the browser won't ask: reached by its port, not through the relay", ways);
+  direct.client?.close(); ways.length = 0;
+  const silent = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
+  for (const port of [await freePort(), silent.port]) {
+    const t0 = Date.now(), far = await openHost({ ...rec, port }, { ...opts, connect: seenBy, loopback: may });
+    ok(!!far.client && ways.join() === "port,relay" && Date.now() - t0 < 4000, "…it isn't on this device (nothing at that port, or something that never answers): the relay, soon", { ways, ms: Date.now() - t0 });
+    far.client?.close(); ways.length = 0;
+  }
+  silent.stop(true);
+  const asks = await openHost({ ...rec, port: H.loopbackPort }, { ...opts, connect: seenBy, loopback: async () => "prompt" });
+  ok(!!asks.client && ways.join() === "relay", "…where the browser would ask the person: the relay first, as ever", ways);
+  asks.client?.close();
   const loop = await openHost({ ...rec, relay: undefined, port: H.loopbackPort }, opts);
   ok("client" in loop && loop.hello.result?.paired === "known", "the same device key over the host's loopback way in", loop);
   if ("client" in loop) loop.client.close();

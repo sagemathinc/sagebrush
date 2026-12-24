@@ -1,8 +1,8 @@
-// A terminal on one of the person's hosts, in the Agents page: a dock at the foot of the page, over the host's term.*
-// verbs (host/src/verbs/term.ts) on its one connection (host-live.ts). Opened from a host chat's header (its shell), a
+// A terminal on one of the person's hosts, in the Agents page: a panel over the page, dragged by its head and resized from
+// its edges, light or dark, over the host's term.* verbs (host/src/verbs/term.ts) on its one connection (host-live.ts). Opened by the >_ beside a host chat's agent (its shell), a
 // host's own page (its shell), a folder's menu in Files (a shell there), and a sign-in's button (hooks.hostSignIn).
 //
-// - Hiding the dock ends nothing: what's open in it stays, and is there when it's shown again. End this shell ends one.
+// - Hiding the panel ends nothing: what's open in it stays, and is there when it's shown again. End this shell ends one.
 // - The connection dropping isn't the shell's end. What's typed meanwhile waits (up to 64 KiB) and goes in once, in order;
 //   the output goes on from the byte this page has. A shell that ended meanwhile takes no typing meant for it.
 // - xterm's parser is the trust boundary: its setup is every terminal's here (web/term/xterm-view.ts: no clipboard, links
@@ -11,7 +11,7 @@
 //   again those were answered long ago, and with the shell open in two browsers only the one in use answers (the host
 //   says which: the last the person went to or typed in. The shell has that one's size too).
 // - A reload ends nothing either: this browser's own terminals (a folder's shell, a sign-in) are remembered for the tab,
-//   and are back in the dock when it's next opened.
+//   and are back in the panel when it's next opened.
 import { HOSTS_CHANGED, type HostRecord } from "../../workspace/hostlink/hosts";
 import { HOST_TERMS, HOSTS_FORGOTTEN, HOSTS_KEY } from "../../workspace/hostlink/sign-out";
 import type { HostClient, Reply } from "../../workspace/hostlink/host-client";
@@ -28,7 +28,9 @@ const CALL_MAX = 32 << 10, WAIT_MAX = 64 << 10, ACK_EVERY = 64 << 10;
 /** calls of typing on their way at once: a slow link's keys go out as they're typed, not one at a time */
 const AT_ONCE = 8;
 const ANSWER_MS = 15_000, AGAIN_MS = [500, 1000, 2000, 4000, 8000, 15_000];
-const SIZE = "sb-host-term-height";
+const PLACE = "sb-host-term-place", LOOK = "sb-term-theme";
+const MIN_W = 320, MIN_H = 160;
+const get = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } }, set = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch {} };
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}, ...kids: (Node | string)[]) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const b64 = (b: Uint8Array) => { let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
 const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
@@ -36,11 +38,14 @@ const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (x) => 
 /** The line icon of a terminal: a prompt. */
 const icon = () => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 16 16"); s.setAttribute("width", "15"); s.setAttribute("height", "15"); s.setAttribute("fill", "none"); s.setAttribute("stroke", "currentColor"); s.setAttribute("stroke-width", "1.5"); s.setAttribute("aria-hidden", "true"); const p = document.createElementNS("http://www.w3.org/2000/svg", "path"); p.setAttribute("d", "M3 4.5 6.5 8 3 11.5M8.5 11.5H13"); s.append(p); return s; };
 
-/** xterm's colours, from this page's (each drawn at a readable contrast: xterm-view.ts). */
-function theme() {
-  const css = getComputedStyle(document.documentElement), v = (n: string) => css.getPropertyValue(n).trim();
-  return { background: v("--card"), foreground: v("--ink"), cursor: v("--ink"), selectionBackground: v("--line"), red: v("--bad"), green: v("--ok"), brightBlack: v("--muted"), white: v("--muted"), brightWhite: v("--ink") };
-}
+/** The terminal's own look, light or dark, whatever the page's: dark until the person says otherwise (each colour is
+ *  drawn at a readable contrast: xterm-view.ts). */
+const THEMES = {
+  dark: { background: "#0e1116", foreground: "#e6edf3", cursor: "#e6edf3", selectionBackground: "#3b4a5f" },
+  light: { background: "#fbfbf8", foreground: "#1f2328", cursor: "#1f2328", selectionBackground: "#c8d7ee", black: "#1f2328", brightBlack: "#57606a", white: "#6e7781", brightWhite: "#8c959f", yellow: "#9a6700", brightYellow: "#7d4e00" },
+};
+const look = (): keyof typeof THEMES => (get(LOOK) === "light" ? "light" : "dark");
+const theme = () => THEMES[look()];
 
 let kit: Promise<Kit> | null = null;
 const loadKit = () => (kit ??= import(/* @vite-ignore */ new URL("../sagebrush-remote-terminal.js", import.meta.url).href).catch((e) => { kit = null; throw e; }) as Promise<Kit>);
@@ -304,22 +309,30 @@ class Session {
 
 // ---- the dock: the terminals open in this page, one shown
 const CSS = `
-#host-term { flex: none; display: flex; flex-direction: column; position: relative; min-height: 120px; max-height: 85vh; background: var(--card); border-top: 1px solid var(--line); }
+#host-term { --t-bg: #0e1116; --t-head: #1b212b; --t-ink: #e6edf3; --t-muted: #9aa7b4; --t-line: #303a47; position: fixed; z-index: 40; display: flex; flex-direction: column; box-sizing: border-box; background: var(--t-bg); color: var(--t-ink); border: 1px solid var(--t-line); border-radius: 12px; box-shadow: 0 12px 40px #00000059; overflow: hidden; }
+#host-term.light { --t-bg: #fbfbf8; --t-head: #eceee9; --t-ink: #1f2328; --t-muted: #57606a; --t-line: #cfd4cb; }
 #host-term[hidden] { display: none; }
-#host-term.full { position: fixed; inset: 0; height: auto !important; max-height: none; z-index: 40; }
-#host-term .ht-grip { position: absolute; left: 0; right: 0; top: -4px; height: 8px; cursor: row-resize; touch-action: none; }
+#host-term.full { left: 8px !important; top: 8px !important; width: calc(100vw - 16px) !important; height: calc(100vh - 16px) !important; }
+#host-term .ht-grip { position: absolute; z-index: 6; touch-action: none; }
+#host-term .ht-n, #host-term .ht-s { left: 10px; right: 10px; height: 6px; cursor: ns-resize; } #host-term .ht-n { top: 0; } #host-term .ht-s { bottom: 0; }
+#host-term .ht-w, #host-term .ht-e { top: 10px; bottom: 10px; width: 6px; cursor: ew-resize; } #host-term .ht-w { left: 0; } #host-term .ht-e { right: 0; }
+#host-term .ht-nw, #host-term .ht-ne, #host-term .ht-sw, #host-term .ht-se { width: 14px; height: 14px; }
+#host-term .ht-nw { left: 0; top: 0; cursor: nwse-resize; } #host-term .ht-se { right: 0; bottom: 0; cursor: nwse-resize; }
+#host-term .ht-ne { right: 0; top: 0; cursor: nesw-resize; } #host-term .ht-sw { left: 0; bottom: 0; cursor: nesw-resize; }
 #host-term.full .ht-grip { display: none; }
-#host-term .ht-head { display: flex; align-items: center; gap: 4px; padding: 3px 8px; font-size: 13px; color: var(--muted); min-width: 0; }
+#host-term .ht-head { flex: none; display: flex; align-items: center; gap: 4px; padding: 5px 8px 5px 10px; font-size: 13px; background: var(--t-head); color: var(--t-muted); min-width: 0; cursor: move; touch-action: none; user-select: none; }
+#host-term.full .ht-head { cursor: default; }
 #host-term .ht-tabs { display: flex; gap: 2px; min-width: 0; overflow-x: auto; }
-#host-term button { font: inherit; background: none; border: 0; color: inherit; padding: 3px 8px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
-#host-term button:hover, #host-term button:focus-visible { background: var(--line); color: var(--ink); }
-#host-term .ht-tab[aria-selected=true] { color: var(--ink); }
+#host-term button { font: inherit; background: none; border: 0; color: inherit; padding: 4px 8px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
+#host-term button:hover, #host-term button:focus-visible { background: var(--t-line); color: var(--t-ink); }
+#host-term .ht-tab[aria-selected=true] { color: var(--t-ink); font-weight: 600; }
 #host-term .ht-say { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#host-term .ht-body { flex: 1; min-height: 0; padding: 0 0 4px 10px; }
+#host-term .ht-body { flex: 1; min-height: 0; padding: 6px 4px 6px 10px; }
 #host-term .ht-body[hidden], #host-term .ht-body[hidden] + .ht-keys { display: none; }
-#host-term .ht-menu { position: absolute; right: 8px; top: 32px; z-index: 5; display: flex; flex-direction: column; min-width: 180px; padding: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 28px #0000002a; }
+#host-term .ht-menu { position: absolute; right: 8px; top: 36px; z-index: 7; display: flex; flex-direction: column; min-width: 180px; padding: 4px; background: var(--t-head); border: 1px solid var(--t-line); border-radius: 10px; box-shadow: 0 8px 28px #0000004a; }
 #host-term .ht-menu button { text-align: left; }
-.top-tools .ht-open:not([hidden]) { display: inline-flex; align-items: center; }`;
+.ht-open:not([hidden]) { display: inline-flex; align-items: center; margin-left: 6px; }
+body.chat-on-host #lp-term-btn { display: none; }`;
 
 let dock: ReturnType<typeof makeDock> | null = null;
 function makeDock() {
@@ -329,18 +342,53 @@ function makeDock() {
   const tabs = el("div", { className: "ht-tabs", role: "tablist" }), say = el("span", { className: "ht-say", role: "status" });
   const again = el("button", { type: "button", className: "ht-again", hidden: true }), more = el("button", { type: "button", className: "ht-more", textContent: "⋯", title: "More" }), hide = el("button", { type: "button", className: "ht-hide", textContent: "✕", title: "Hide the terminal (its shell goes on)" });
   more.setAttribute("aria-label", "More for this terminal"); more.setAttribute("aria-haspopup", "menu"); hide.setAttribute("aria-label", "Hide the terminal");
-  const grip = el("div", { className: "ht-grip" });
-  const root = el("section", { id: "host-term", hidden: true }, grip, el("div", { className: "ht-head" }, tabs, say, again, more, hide));
+  const look2 = el("button", { type: "button", className: "ht-look" }), whole = el("button", { type: "button", className: "ht-full" });
+  const grips = ["n", "s", "w", "e", "nw", "ne", "sw", "se"].map((k) => { const g = el("div", { className: `ht-grip ht-${k}` }); g.dataset.edge = k; return g; });
+  const head = el("div", { className: "ht-head", title: "Drag to move" }, tabs, say, again, look2, whole, more, hide);
+  const root = el("section", { id: "host-term", hidden: true }, head, ...grips);
   root.setAttribute("aria-label", "Terminal");
   document.body.append(root);
-  const height = (px?: number) => { if (px !== undefined) { try { localStorage.setItem(SIZE, String(px)); } catch {} } let h = px ?? 0; if (!h) try { h = Number(localStorage.getItem(SIZE)) || 0; } catch {} root.style.height = `${Math.max(120, Math.min(innerHeight * 0.85, h || innerHeight * 0.38))}px`; };
-  height();
-  grip.onpointerdown = (e) => {
-    e.preventDefault(); grip.setPointerCapture(e.pointerId);
-    const bottom = root.getBoundingClientRect().bottom, move = (ev: PointerEvent) => height(Math.round(bottom - ev.clientY));
-    grip.addEventListener("pointermove", move);
-    grip.addEventListener("lostpointercapture", () => grip.removeEventListener("pointermove", move), { once: true });
+  // ---- its place and size, kept in this browser; always wholly on the screen, however small the window is now
+  type Box = { x: number; y: number; w: number; h: number };
+  const box = (): Box => { const r = root.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; };
+  const first = (): Box => { const w = Math.min(760, innerWidth - 24), h = Math.min(480, innerHeight - 90); return { x: innerWidth - w - 12, y: 60, w, h }; };
+  const place = (b?: Box, save = false) => {
+    if (!b) { try { const k = JSON.parse(get(PLACE) ?? "null"); if (k && [k.x, k.y, k.w, k.h].every(Number.isFinite)) b = k as Box; } catch {} }
+    b ??= first();
+    const w = Math.max(Math.min(MIN_W, innerWidth), Math.min(b.w, innerWidth)), h = Math.max(Math.min(MIN_H, innerHeight), Math.min(b.h, innerHeight));
+    const x = Math.max(0, Math.min(b.x, innerWidth - w)), y = Math.max(0, Math.min(b.y, innerHeight - h));
+    Object.assign(root.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` });
+    if (save) set(PLACE, JSON.stringify({ x, y, w, h }));
   };
+  place();
+  /** Follow the pointer from `e` until it's let go. */
+  const drag = (on: HTMLElement, e: PointerEvent, to: (dx: number, dy: number, was: Box) => Box) => {
+    if (e.button || root.classList.contains("full")) return;
+    e.preventDefault(); on.setPointerCapture(e.pointerId);
+    const was = box(), x0 = e.clientX, y0 = e.clientY, move = (ev: PointerEvent) => place(to(ev.clientX - x0, ev.clientY - y0, was));
+    on.addEventListener("pointermove", move);
+    on.addEventListener("lostpointercapture", () => { on.removeEventListener("pointermove", move); place(box(), true); shown?.term?.focus(); }, { once: true });
+  };
+  head.onpointerdown = (e) => { if (!(e.target as Element).closest("button")) drag(head, e, (dx, dy, b) => ({ ...b, x: b.x + dx, y: b.y + dy })); };
+  head.ondblclick = (e) => { if (!(e.target as Element).closest("button")) fullOr(); };
+  for (const g of grips) g.onpointerdown = (e) => drag(g, e, (dx, dy, b) => {
+    const k = g.dataset.edge!, n = { ...b };
+    if (k.includes("e")) n.w = Math.max(MIN_W, b.w + dx);
+    if (k.includes("s")) n.h = Math.max(MIN_H, b.h + dy);
+    if (k.includes("w")) { n.w = Math.max(MIN_W, b.w - dx); n.x = b.x + b.w - n.w; }
+    if (k.includes("n")) { n.h = Math.max(MIN_H, b.h - dy); n.y = b.y + b.h - n.h; }
+    return n;
+  });
+  const dress = () => {
+    const l = look() === "light", f = root.classList.contains("full");
+    root.classList.toggle("light", l);
+    look2.textContent = l ? "Dark" : "Light"; look2.title = `Draw the terminal ${l ? "dark" : "light"}`;
+    whole.textContent = f ? "Smaller" : "Full screen"; whole.title = f ? "Back to its panel" : "Fill the window";
+    for (const s of sessions) s.fit();
+  };
+  const fullOr = () => { root.classList.toggle("full"); dress(); if (shown) show(shown); };
+  look2.onclick = () => { set(LOOK, look() === "light" ? "dark" : "light"); dress(); shown?.term?.focus(); };
+  whole.onclick = fullOr;
   const draw = () => {
     for (const s of sessions) {
       const on = s === shown;
@@ -352,7 +400,7 @@ function makeDock() {
   };
   const show = (s: Session) => { shown = s; draw(); s.fit(); s.term?.focus(); };
   const hideIt = () => {
-    root.hidden = true; root.classList.remove("full"); hidden++;
+    root.hidden = true; root.classList.remove("full"); dress(); hidden++;
     // (one that's over has nothing more to show)
     for (const s of sessions.filter((x) => x.over)) remove(s);
   };
@@ -372,19 +420,17 @@ function makeDock() {
     const out = (e: Event) => { if (!m.contains(e.target as Node) && e.target !== more) close(); };
     const close = () => { m.remove(); removeEventListener("pointerdown", out, true); };
     m.onkeydown = (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); more.focus(); } };
-    m.append(item(root.classList.contains("full") ? "Leave full screen" : "Full screen", () => { root.classList.toggle("full"); if (shown) show(shown); }));
     if (s && !s.over) m.append(s.signIn ? item("Stop the sign-in", () => { if (!s.reached) toast(`${s.record.name} isn't connected: the sign-in goes on there, 10 minutes at most.`, 5000); remove(s); }) : item("End this shell", () => { if (confirm(`End this shell on ${s.record.name}? What runs in it stops.`)) void s.stop(); }));
     if (s?.over) m.append(item("Close this one", () => remove(s)));
     root.append(m);
     addEventListener("pointerdown", out, true);
-    (m.firstElementChild as HTMLElement).focus();
+    (m.firstElementChild as HTMLElement | null)?.focus();
   };
-  addEventListener("resize", () => height());
-  // (the page's colours changed: the terminals follow)
-  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { for (const s of sessions) s.fit(); });
+  addEventListener("resize", () => { if (!root.hidden) place(); });
+  dress();
   return {
     async open(record: HostRecord, what: What, name: string, done?: () => void) {
-      root.hidden = false; height();
+      root.hidden = false; place();
       // (the shell, here already: shown; pressed while it's shown: hidden)
       const link = linkOf(record), main = what.folder === undefined && !what.signIn;
       const had = main ? sessions.find((s) => s.shell && s.record.id === record.id && !s.over) : undefined;
@@ -429,17 +475,19 @@ if (typeof window !== "undefined" && uiNext()) {
     void theDock().open(host, { signIn: which }, `Sign in: ${which.id}`, done);
   };
   // (in a host chat's header: its host's shell, shown or hidden)
-  hooks.start.push(({ headerTools }) => {
+  hooks.start.push(() => {
     const b = el("button", { type: "button", className: "ghost ht-open", hidden: true }, icon());
     let of: HostRecord | undefined;
     hooks.headerRender.push((t) => {
       const h = hostAgents?.hosts().find((x) => x.chats.some((c) => c.id === t.id));
       of = h && ourHosts()?.find((r) => r.id === h.id);
       b.hidden = !of;
+      // (the in-browser agents' own terminal isn't this chat's)
+      document.body.classList.toggle("chat-on-host", !!of);
       if (of) { b.title = `Terminal on ${of.name}`; b.setAttribute("aria-label", b.title); }
     });
     b.onclick = () => { if (!of) return; if (dock?.shows(of.id)) dock.hide(); else openHostShell(of); };
-    headerTools.append(b);
+    (document.getElementById("who") ?? document.body).after(b);
   });
   // (as the page starts it may not know yet whose the hosts are: nothing is forgotten for that)
   const gone = () => { const now = ourHosts(); if (now) keep((l) => l.filter((x) => now.some((r) => r.id === x.host))); dock?.gone(); };

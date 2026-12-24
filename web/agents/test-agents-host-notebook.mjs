@@ -284,11 +284,18 @@ try {
     try { H = startHost({ ...hostOpts, port: p, ...o }); } finally { VerbTable.prototype.register = reg; }
   };
   // (the program its release address has: a small one that runs the built sagebrush)
-  let there = false;
+  let there = false, other = "";
   const pin = release(STUB_VERSION);
-  await restart({ kernels: { command: () => (there ? sagebrushCommand(hostOpts.dir, {}, () => null, home) : null), program: { pinned: pin.pinned, url: pin.url } } });
+  await restart({ kernels: { command: () => (other ? [other] : there ? sagebrushCommand(hostOpts.dir, {}, () => null, home) : null), program: { pinned: pin.pinned, url: pin.url } } });
   ok("HN-ended", await seen(`/ended|isn't running/.test(${word("hnb-kstate")} + ${word("hnb-warn")} + ${pane}.innerText) || /error/.test(${word("hnb-kstate")})`, 30000), "the host restarted: its kernel is gone, and that's shown", await ev(word("hnb-kstate")));
   await sleep(1000);
+  // (a sagebrush there that is another program, or one from before notebooks: it ends at once, and the right one is offered)
+  const wrong = join(home, "old-sagebrush");
+  writeFileSync(wrong, "#!/bin/sh\necho 'The sagebrush command.' >&2\nexit 2\n", { mode: 0o755 });
+  other = wrong;
+  await run("first");
+  ok("HN-wrong-program", await seen(`/old-sagebrush/.test(${word("hnb-warn")}) && /can't run notebooks/.test(${word("hnb-warn")}) && /Install it \\(/.test(${word("hnb-warn")})`, 20000), "a sagebrush there that can't run notebooks: said, and the right one offered", await ev(`[${word("hnb-warn")}, ${out("first")}]`));
+  other = "";
   await run("first");
   ok("HN-no-program", await seen(`/sagebrush program/.test(${word("hnb-warn")})`, 20000), "a host without the program: said, with what to do", await ev(`[${word("hnb-warn")}, ${out("first")}]`));
   const button = (t) => `[...document.querySelectorAll('#artifacts .hnb-warn button')].find((b) => b.textContent.startsWith(${JSON.stringify(t)}))`;

@@ -37,7 +37,7 @@ import { accountHash } from "../sync-protocol/protocol";
 
 export const MY_FILES = {
   /** others' changes looked for this often while the page is visible */
-  pullMs: 5000,
+  pullMs: 30_000,
   /** a local change is synced this long after it (a burst of saves goes up as one) */
   settleMs: 800,
   /** the pending count read again at most this often */
@@ -583,7 +583,8 @@ export class MyFiles {
     if (!s) return;
     switch (s.state) {
       case "pulling": this.askedAt = Date.now(); // (and on, as pushing)
-      case "pushing": this.set({ state: "syncing", message: undefined, quota: undefined }); break;
+      // (the look for others' changes, every pullMs, isn't said: a line that came and went would move the list each time)
+      case "pushing": if (this.view.pending > 0 || this.view.state !== "saved") this.set({ state: "syncing", message: undefined, quota: undefined }); break;
       case "idle":
         if (s.conflicts.length) this.addConflicts(s.conflicts);
         this.tooLarge = new Map(Object.entries(s.too_large_at ?? {}));

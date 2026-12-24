@@ -488,6 +488,8 @@ try {
     await a.ev(`mf.flush()`);
     const synced = await quiet(d.until(`settled()`, 15000)) !== null;
     ok(synced && (await hasText(a, "after a failed first unlock")) && (await d.ev(`asked.length`)) === 1, "17: …tried again by itself (the passphrase not asked again), then syncing: its change goes up", await d.ev(`view()`));
+    const words = await d.ev(`(async () => { const seen = new Set(); let asks = 0; const p = mf.sync.sync; mf.sync.sync = function (...a) { asks++; return p.apply(this, a); }; const t = setInterval(() => seen.add(view().state), 4); await sleep(5000); clearInterval(t); mf.sync.sync = p; return { seen: [...seen], asks }; })()`);
+    ok(words.asks > 1 && words.seen.join() === "saved", "17: looking for others' changes says nothing by itself: the line never comes and goes", words);
     origins[1].rewrite(null);
     await d.send("Page.close").catch(() => {});
   }

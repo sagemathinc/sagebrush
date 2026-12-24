@@ -66,6 +66,8 @@ export const ranMark = (mode: string, text: string, sent: string) => `${hash(`${
 export const sameText = (mark: string | undefined, mode: string, text: string) => mark?.split(" ")[0] === hash(`${mode}\n${text}`);
 export const sameSent = (mark: string | undefined, mode: string, sent: string) => mark?.split(" ")[1] === hash(`${mode}\n${sent}`);
 
+/** the host's words when the program it found ended before it served */
+const NOT_IT = /^it didn't start: (.+?) ended with status \d+/;
 export type Offer = { version: string; size: number };
 /** Install the sagebrush program on the host (the person's yes), told how far it is; throws why it couldn't. The host
  *  goes on by itself: a dropped connection only waits. */
@@ -245,6 +247,17 @@ export class HostKernelWorker {
     }
     this.fail(r.error.message);
   }
+  /** The sagebrush on the host ended at once: another program of that name, or one from before notebooks. The host can
+   *  install the right one beside it, and uses that from then on. */
+  private async wrongProgram(why: string) {
+    const { conn, label } = this.o.place, r = await conn.call("kernel.install", {});
+    if (this.dead) return;
+    const f = r.result as { version?: unknown; size?: unknown; state?: string } | undefined;
+    const t = `the kernel on ${label} ended: ${why.slice(0, 20_000)}`;
+    if (!f || f.state === "installed" || typeof f.version !== "string" || typeof f.size !== "number") { this.fail(t); return; }
+    this.o.cannot(`The sagebrush program on ${label} (${NOT_IT.exec(why)![1]}) can't run notebooks: it's an older one, or another program. The right one can be installed beside it; yours stays as it is.`, { version: f.version, size: f.size });
+    this.fail(t);
+  }
   /** The host has no notebooks (it's older, or was put back to an older version). */
   private old() { const t = `${this.o.place.label} runs an older Sagebrush host, which can't run notebooks: update it.`; this.o.cannot(t); this.fail(t); }
   /** Take the kernel back: the messages after the last one had come first, then the answer. */
@@ -331,7 +344,7 @@ export class HostKernelWorker {
   private told(method: string, params: unknown) {
     const p = params as { id?: unknown; n?: unknown; m?: unknown; dropped?: unknown; why?: unknown } | null;
     if (this.dead || !p || p.id !== this.id) return;
-    if (method === "kernel.exit") { this.fail(`the kernel on ${this.o.place.label} ended: ${String(p.why ?? "").slice(0, 20_000)}`, true, this.ready); return; }
+    if (method === "kernel.exit") { if (!this.ready && NOT_IT.test(String(p.why ?? ""))) { void this.wrongProgram(String(p.why)); return; } this.fail(`the kernel on ${this.o.place.label} ended: ${String(p.why ?? "").slice(0, 20_000)}`, true, this.ready); return; }
     if (method !== "kernel.msg" || typeof p.n !== "number" || p.n <= this.have) return;
     this.have = p.n;
     if (typeof p.dropped === "number") { this.o.say(`An output of ${Math.ceil(p.dropped / 1e6)} MB was too large to show.`); return; }

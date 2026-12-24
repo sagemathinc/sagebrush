@@ -143,7 +143,40 @@ try {
   ok("HT-runs", await has(/^a42b$/m), "what's typed runs there", await ev(text));
   const pid = async () => Number(/mypid=(\d+)\./.exec((await ev(text)).split("\n").filter((l) => /^mypid=\d/.test(l)).at(-1) ?? "")?.[1]);
   const first = await pid();
-  ok("HT-quiet", (await ev(said)) === "" && await ev(`${D}.querySelectorAll('.ht-head button:not([hidden]):not(.ht-tab)').length === 2`), "connected, it says nothing; ⋯ and ✕ are its only buttons", await ev(said));
+  ok("HT-quiet", (await ev(said)) === "" && await ev(`${D}.querySelectorAll('.ht-head button:not([hidden]):not(.ht-tab)').length === 4`), "connected, it says nothing; its look, full screen, ⋯ and ✕ are its only buttons", await ev(said));
+  ok("HT-beside", await ev(`document.querySelector('#who').nextElementSibling === document.querySelector('.ht-open') && document.body.classList.contains('chat-on-host')`), "its button is beside the chat's agent, and is the only terminal's there");
+
+  // ---- the panel: moved by its head, resized from its edges, light or dark, whole on the screen; all kept
+  const rect = () => ev(`(() => { const r = ${D}.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`);
+  const cols = () => ev(`${D}.querySelector('.ht-body:not([hidden]) .xterm-rows > div').getBoundingClientRect().width`);
+  const drag = async (x, y, dx, dy) => {
+    await send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 });
+    for (const f of [0.5, 1]) await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: x + dx * f, y: y + dy * f, button: "left", buttons: 1 });
+    await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: x + dx, y: y + dy, button: "left", clickCount: 1 });
+    await sleep(150);
+  };
+  const near = (a, b) => ["x", "y", "w", "h"].every((k) => Math.abs(a[k] - b[k]) < 1.5);
+  const p0 = await rect(), at0 = await ev(`(() => { const r = ${D}.querySelector('.ht-say').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+  await drag(at0.x, at0.y, -300, 120);
+  const p1 = await rect();
+  ok("HT-move", near(p1, { ...p0, x: p0.x - 300, y: p0.y + 120 }), "dragged by its head: moved, its size as it was", { p0, p1 });
+  const c0 = await cols();
+  await drag(p1.x + 4, p1.y + p1.h - 4, -160, 90);
+  const p2 = await rect();
+  ok("HT-resize", near(p2, { x: p1.x - 160, y: p1.y, w: p1.w + 160, h: p1.h + 90 }) && (await cols()) > c0 + 100, "dragged at a corner: larger, the opposite corner where it was, and the shell with it", { p1, p2 });
+  await drag(at0.x - 300, at0.y + 120, 4000, 4000);
+  const p3 = await rect();
+  ok("HT-inside", p3.x + p3.w <= 1601 && p3.y + p3.h <= 901, "dragged past the window's edge: it stays whole on the screen", p3);
+  const bg = () => ev(`getComputedStyle(${D}).backgroundColor`), ink = () => ev(`getComputedStyle(${D}.querySelector('.ht-body:not([hidden]) .xterm-rows')).color`), dark = [await bg(), await ink()];
+  await press(btn("Light", D)); await sleep(200);
+  const light = [await bg(), await ink()], lum = (c) => c.match(/\d+/g).slice(0, 3).reduce((a, x) => a + +x, 0);
+  ok("HT-look", lum(dark[0]) < 150 && lum(dark[1]) > 500 && lum(light[0]) > 650 && lum(light[1]) < 200, "dark, then light: each readable", { dark, light });
+  await press(btn("Full screen", D)); await sleep(200);
+  const p4 = await rect();
+  await press(btn("Smaller", D)); await sleep(200);
+  ok("HT-full", p4.w > 1570 && p4.h > 870 && near(await rect(), p3), "full screen, and back to its place", p4);
+  ok("HT-keep", await ev(`!!localStorage.getItem('sb-host-term-place') && localStorage.getItem('sb-term-theme') === 'light'`), "its place, size and look are kept in this browser");
+  await press(btn("Dark", D));
 
   // ---- hidden and shown
   await press(`${D}.querySelector('.ht-hide')`);
