@@ -35,6 +35,7 @@ import { delegateUi, draftOf, editor, openArtifact, setHostAgents, setOpenArtifa
 import { renderHeader } from "./header";
 import { uiNext } from "./ui-flag";
 import { bare, mountApprovals, syncApprovals, syncUse, useOf } from "./host-may";
+import { cloneHost, clonesWaiting, mountClones } from "./host-clone";
 
 const LISTS = HOST_CHAT_LISTS, PINS = HOST_CHAT_PINS, LAST = HOST_CHAT_CHOICE, DRAFT = HOST_DRAFT;
 const readJson = <T>(k: string, def: T): T => { try { const v = JSON.parse(localStorage.getItem(k) ?? "null"); return v && typeof v === "object" ? (v as T) : def; } catch { return def; } };
@@ -115,7 +116,8 @@ function sync() {
     if (Array.isArray(lists[id])) l.chats.chats = lists[id].filter((c) => c && typeof c.id === "string").map((c) => ({ ...c, running: false, approvals: undefined }));
     const onNotify = (m: string, p: unknown) => l.chats.notify(m, p), onState = () => { void catchUp(l); redraw(); };
     link.notify.add(onNotify); link.state.add(onState); link.tried.add(redraw); updates.told.add(redraw);
-    l.off = () => { link.notify.delete(onNotify); link.state.delete(onState); link.tried.delete(redraw); updates.told.delete(redraw); };
+    const clonesOff = cloneHost(id, link);
+    l.off = () => { clonesOff(); link.notify.delete(onNotify); link.state.delete(onState); link.tried.delete(redraw); updates.told.delete(redraw); };
     link.busy = () => l.chats.chats.filter((c) => c.running).length;
     live.set(id, l);
     void openLink(r, link).then(() => { void catchUp(l); redraw(); });
@@ -394,11 +396,33 @@ async function create(host: string) {
   if (state.current === d.thread.id) editor.focus();
 }
 
+/** The most a message to a host may be (host/src/chats/chats.ts MAX_MESSAGE). */
+const MESSAGE_MAX = 64_000;
+/** A message longer than that: a file of it, and its line in the box in its place. */
+async function asFile(id: string, text: string) {
+  // (sent, it had no blanks at its ends: the file has it as it was typed)
+  const now = unsentIn(nowId(id)), whole = now.trim() === text.trim() ? now : text;
+  // (the chat stays in the list till the file's line is in its box, though nothing else is)
+  hostAgents.attaching(id, true);
+  try {
+    // (a new chat may have been made on its host since)
+    const put = attachTo(nowId(id));
+    if (!put) throw new Error("its host isn't in this browser any more.");
+    const path = await put("message.md", new TextEncoder().encode(whole)), at = nowId(id), have = unsentIn(at);
+    // (written on meanwhile: that stays, the line after it)
+    setUnsent(at, have === whole || !have.trim() ? `File: \`${path}\`` : `${have}\n\nFile: \`${path}\``);
+  } catch (e) { toast(`Not attached: ${String((e as Error)?.message ?? e).slice(0, 200)}`, 6000); }
+  finally { hostAgents.attaching(id, false); }
+}
 /** The person's message in a chat on a host. */
 function submit(id: string, text: string, mode: UserEntry["mode"]): boolean {
   if (mode === "note") { toast("A chat on a host has no notes of its own yet.", 4000); return false; }
   const d = drafts.get(id), l = d ? live.get(d.host) : hostOf(id);
   if (!l) return false;
+  if (text.length > MESSAGE_MAX) {
+    toast(`This message has ${text.length.toLocaleString("en")} characters; at most ${MESSAGE_MAX.toLocaleString("en")} can be sent.`, 12_000, { label: "Attach it as a file", run: () => void asFile(id, text) });
+    return false;
+  }
   if (d?.making) { toast(`The chat is still being made on ${l.record.name}: send this once it is.`, 4000); return false; }
   // (nor while it's still read what the host has since the last message without an answer: that one may be in the box)
   // (nor to one that updates: it takes none till it's done)
@@ -889,10 +913,11 @@ function attachTo(id: string) {
 }
 
 /** What a chat's agent waits to hear from the person, for the list: its open questions, or, on a host whose questions
- *  have no ids, the last one's words; and what it waits to be allowed (host-may.ts). */
+ *  have no ids, the last one's words; what it waits to be allowed (host-may.ts); and the clones it asks for
+ *  (host-clone.ts). */
 function asksOf(c: ChatSummary) {
-  const its = questionsOf(c), qs = openOf(c.id, its), old = its.length ? undefined : c.asking, may = approvalsOf(c).map((a) => ({ text: inShort({ text: bare(a.text) }), at: a.at }));
-  return { waiting: !!(qs.length || old || may.length), questions: [...may, ...(qs.length ? qs.map((q) => ({ id: q.id, text: inShort(q), at: q.at })) : old ? [{ text: inShort({ text: old }), at: c.updated }] : [])] };
+  const its = questionsOf(c), qs = openOf(c.id, its), old = its.length ? undefined : c.asking, clones = clonesWaiting(c.id), may = approvalsOf(c).map((a) => ({ text: inShort({ text: bare(a.text) }), at: a.at }));
+  return { waiting: !!(qs.length || old || clones.length || may.length), questions: [...may, ...(qs.length ? qs.map((q) => ({ id: q.id, text: inShort(q), at: q.at })) : old ? [{ text: inShort({ text: old }), at: c.updated }] : []), ...clones] };
 }
 /** The chat's questions beside it (page/questions.ts), and the bar over the message box. */
 function asks(t: Thread) { syncQuestions(); syncApprovals(); askBar(t); }
@@ -942,6 +967,12 @@ export function newChatMenu(anchor: HTMLElement, here: () => void): boolean {
 // (with no host paired there is nothing here: no section, no menu)
 if (typeof window !== "undefined" && uiNext()) {
   setHostAgents(hostAgents);
+  mountClones({
+    of(id) { const l = drafts.has(id) ? undefined : hostOf(id), s = summaryOf(id); return l && s ? { record: l.record, link: l.link, title: titleOf(s) } : null; },
+    model: (host, agent, slug) => { const l = live.get(host); return (l && modelsOf(l, agent).find((m) => m.slug === slug)?.name) ?? ""; },
+    made(host, id) { const l = live.get(host); if (l) void l.chats.refresh().then(() => (session.chat(id) ? show(id) : undefined)); },
+    dialog, redraw,
+  });
   mountApprovals({
     of(id) { const l = drafts.has(id) ? undefined : hostOf(id), x = l && hostAgents.label(id); return l && x ? { host: l.record.name, agent: x.agent, chats: l.chats } : null; },
     waiting(id) { const c = summaryOf(id); return c ? approvalsOf(c) : []; },
@@ -960,6 +991,8 @@ if (typeof window !== "undefined" && uiNext()) {
     has(id, mid) { const l = hostOf(id); return l?.chats.thread(id)?.entries.some((e) => e.kind === "user" && e.id === mid) || (l?.link.client && !l.catching && l.gen === l.link.gen && looked.has(id) && !loads.has(id) ? false : undefined); },
     redraw,
   });
+  // (a chat there has no notes: none offered)
+  hooks.threadRender.push((t) => { const n = document.querySelector<HTMLElement>("#note"); if (n) n.hidden = drafts.has(t.id) || !!hostOf(t.id); });
   hooks.threadRender.push((t) => { if (!up) { up = true; queueMicrotask(goWanted); } asks(t); });
   // (a file opened beside a host's chat is a tab of it, kept with it here)
   hooks.paneShown.push(() => { if (!fileMode && drafts.has(state.current)) keepDrafts(); const l = !fileMode && openArtifact !== undefined ? hostOf(state.current) : undefined; if (l) keep(l, state.current); });

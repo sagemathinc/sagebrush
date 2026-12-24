@@ -165,7 +165,7 @@ export function syncApprovals() {
 
 function card(chat: string, a: Approval): HTMLElement {
   const at = A!.of(chat)!, text = bare(a.text), lines = text.split("\n").length;
-  const pre = el("pre", { textContent: text, tabIndex: 0 }), note = el("p", { className: "apq-note" });
+  const pre = el("pre", { textContent: text, tabIndex: 0 }), note = el("p", { className: "clq-note" });
   pre.setAttribute("aria-label", "What it wants to do");
   note.setAttribute("role", "status");
   const facts = [a.cwd ? `in ${bare(a.cwd)}` : "", lines > 8 || text.length > 600 ? `${lines} ${lines === 1 ? "line" : "lines"}, ${text.length} characters: scroll to read it all` : ""].filter(Boolean).join(" · ");
@@ -189,32 +189,23 @@ function card(chat: string, a: Approval): HTMLElement {
     };
     return b;
   };
-  const c = el("section", { className: "apq" },
-    el("p", { className: "apq-ask", textContent: `${at.agent} asks to ${bare(a.what)} on ${at.host}` }),
+  const c = el("section", { className: "clq apq" },
+    el("p", { className: "clq-ask", textContent: `${at.agent} asks to ${bare(a.what)} on ${at.host}` }),
     pre,
-    ...(facts ? [el("p", { className: "apq-facts", textContent: facts })] : []),
-    ...(a.why ? [el("p", { className: "apq-why", textContent: `It says: “${bare(a.why)}”` })] : []),
-    ...(a.chat ? [el("p", { className: "apq-facts", textContent: `“Allow for this chat” covers: ${bare(a.chat)}` })] : []),
-    note, el("div", { className: "apq-row" }, button("Deny", "no"), ...(a.chat ? [button("Allow for this chat", "chat")] : []), button("Allow once", "once", "primary")));
+    ...(facts ? [el("p", { className: "clq-facts", textContent: facts })] : []),
+    ...(a.why ? [el("p", { className: "clq-why", textContent: `It says: “${bare(a.why)}”` })] : []),
+    ...(a.chat ? [el("p", { className: "clq-facts", textContent: `“Allow for this chat” covers: ${bare(a.chat)}` })] : []),
+    note, el("div", { className: "clq-row" }, button("Deny", "no"), ...(a.chat ? [button("Allow for this chat", "chat")] : []), button("Allow once", "once", "primary")));
   c.dataset.approval = a.id;
   c.setAttribute("aria-label", `${at.agent} asks before it goes on`);
   return c;
 }
 
 const CSS = `
-.apq { margin: 0 0 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); font-size: 14px; overflow-wrap: anywhere; }
-.apq p { margin: 0 0 4px; }
-.apq .apq-ask { font-weight: 600; }
-.apq .apq-why { white-space: pre-line; max-height: 6em; overflow-y: auto; }
-.apq .apq-facts { color: var(--muted); font-size: 13px; }
-.apq .apq-note:not(:empty) { color: var(--bad); font-size: 13px; }
-.apq .apq-row { display: flex; gap: 8px; justify-content: flex-end; }
-.apq .apq-row button { font: inherit; font-size: 13px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; padding: 5px 14px; cursor: pointer; }
-.apq .apq-row button.primary { background: var(--accent2); border-color: var(--accent2); color: #fff; }
 #host-approvals { max-width: 760px; margin: 0 auto; max-height: 50vh; overflow-y: auto; }
 .apq pre { margin: 6px 0; padding: 8px 10px; max-height: 30vh; overflow: auto; background: var(--side); border-radius: 8px; font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
-.apq .apq-facts { max-height: 4.6em; overflow-y: auto; }
-.apq .apq-row { flex-wrap: wrap; }
+.apq .clq-facts { max-height: 4.6em; overflow-y: auto; }
+.apq .clq-row { flex-wrap: wrap; }
 @media (max-width: 640px) { .apq pre { max-height: 17vh; } #host-approvals { max-height: 56vh; } }
-@media (pointer: coarse) { .apq .apq-row button { min-height: 42px; } }`;
+@media (pointer: coarse) { .apq .clq-row button { min-height: 42px; } }`;
 export function mountApprovals(a: Approver) { A = a; document.head.append(el("style", { textContent: CSS })); }
